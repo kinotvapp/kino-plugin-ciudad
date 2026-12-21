@@ -12,8 +12,8 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 3910,
-      "sha256": "a997ec130140ed1a92e6fad13fe63af406e279d24bca1918091a9cc82d6d83d3"
+      "bytes": 6054,
+      "sha256": "3c2af95c1769493894ddd372a24d1ea393e6181d63917a05c924eede941a47e5"
     },
     {
       "path": "game/index.html",
@@ -117,8 +117,8 @@
     },
     {
       "path": "game/kit/td-mesh.mjs",
-      "bytes": 3576,
-      "sha256": "76e2ccf8b0f2c36812a1c79a25988f8a29e41d5309c1392654de734c28ec89b7"
+      "bytes": 11573,
+      "sha256": "28118eeb01637f694bca4b6657dca3f2bd2e1172ece52bd7986095e4a1a3afb4"
     },
     {
       "path": "game/kit/text.mjs",
@@ -152,8 +152,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 8023,
-      "sha256": "21922a55050484162a6f9acfb8056d567bd39098e50df2aa3a00ef2f837a54c1"
+      "bytes": 7923,
+      "sha256": "6b0d4bdbdec6f37f69f0de25b6ce7a0604d8597694044df11f940940337af43c"
     },
     {
       "path": "game/sprites/kino.png",
@@ -162,8 +162,8 @@
     },
     {
       "path": "game/walker.mjs",
-      "bytes": 1488,
-      "sha256": "17e1c0913e84d702fa1d0acbc6c7565cd6caa54b66840c44cfaa550eeb28d1f4"
+      "bytes": 1459,
+      "sha256": "3b682cada5e363ecd3833afd82701fba3a475b121264b61f8fcc172be1fc7233"
     }
   ],
   "packs": {}
