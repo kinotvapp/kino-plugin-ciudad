@@ -21,6 +21,16 @@
       "sha256": "867b320a1d608c5de91c817d45b68f46e6775db504680910b5e54d61952a5b11"
     },
     {
+      "path": "game/health.mjs",
+      "bytes": 1601,
+      "sha256": "450945a9fefc0ea802db92bff5437fe1beb695e4d8e5654ea4fecf59b0843366"
+    },
+    {
+      "path": "game/hit.mjs",
+      "bytes": 4187,
+      "sha256": "38671e63f5eeb956d8b95555ad6910742f18fc103267a65c236d5bd0c801fc57"
+    },
+    {
       "path": "game/index.html",
       "bytes": 350,
       "sha256": "56352007362c0d71a49fc50754ce2124a3a2f1d60791135d5292b3b07d331102"

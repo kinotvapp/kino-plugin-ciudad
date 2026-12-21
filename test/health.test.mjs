@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHealth } from '../game/health.mjs';
+
+test('one hit per invulnerable window', () => {
+  const h = createHealth();
+  assert.equal(h.hit(30), true);
+  assert.equal(h.hit(30), false);
+  assert.equal(h.value, 70);
+  assert.equal(h.invulnerable, true);
+  h.update(1000);
+  assert.equal(h.invulnerable, false);
+  assert.equal(h.hit(10), true);
+});
+
+test('regen waits 4 s then climbs at 8/s up to max', () => {
+  const h = createHealth();
+  h.hit(50);
+  h.update(1000); // invulnerability over
+  h.update(3000);
+  assert.equal(h.value, 50);
+  h.update(1000);
+  assert.ok(Math.abs(h.value - 58) < 1e-9);
+  h.update(60000);
+  assert.equal(h.value, 100);
+});
+
+test('blink toggles every 100 ms while invulnerable', () => {
+  const h = createHealth();
+  assert.equal(h.blink, false);
+  h.hit(10);
+  h.update(50);
+  assert.equal(h.blink, false);
+  h.update(100);
+  assert.equal(h.blink, true);
+  h.update(100);
+  assert.equal(h.blink, false);
+  h.update(2000);
+  assert.equal(h.blink, false);
+});
+
+test('switch-off respawns once', () => {
+  const h = createHealth();
+  assert.equal(h.hit(150), true);
+  assert.equal(h.value, 0);
+  assert.equal(h.phase, 'off');
+  assert.equal(h.hit(10), false); // ignored while off
+  const out = [h.update(250), h.update(600), h.update(150)];
+  assert.deepEqual(out, [null, null, 'respawn']);
+  assert.equal(h.phase, 'alive');
+  assert.equal(h.value, 100);
+  assert.equal(h.invulnerable, true);
+  assert.equal(h.hit(10), false);
+  assert.equal(h.update(1500), null);
+  assert.equal(h.invulnerable, true);
+  assert.equal(h.update(600), null);
+  assert.equal(h.invulnerable, false);
+  assert.equal(h.update(1000), null);
+});

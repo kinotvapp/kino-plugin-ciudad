@@ -1,0 +1,90 @@
+// Car hits on Kino: oriented-box overlap, damage, knockback, getting unpinned, and where to respawn. Pure.
+import { moveBox, isSolidCell } from './collide.mjs';
+
+export const HIT_MIN_SPEED = 20;
+const KIND_FACTOR = { car: 1, moto: 0.6, heavy: 1.5 };
+
+/** Separating-axis test (4 axes) of the car's oriented box against the axis-aligned box { x, y, w, h }. */
+export function carOverlaps(car, box) {
+  const { hx, hy } = car, hl = car.vehicle.length / 2, hw = car.vehicle.width / 2;
+  const bx = box.x + box.w / 2, by = box.y + box.h / 2, dx = bx - car.x, dy = by - car.y;
+  const ex = box.w / 2, ey = box.h / 2;
+  // Axis = box x / y: the car's half-extent projected onto it.
+  if (Math.abs(dx) > ex + Math.abs(hx) * hl + Math.abs(hy) * hw) return false;
+  if (Math.abs(dy) > ey + Math.abs(hy) * hl + Math.abs(hx) * hw) return false;
+  // Axis = car heading / its normal: the box's half-extent projected onto it.
+  if (Math.abs(dx * hx + dy * hy) > hl + ex * Math.abs(hx) + ey * Math.abs(hy)) return false;
+  if (Math.abs(-dx * hy + dy * hx) > hw + ex * Math.abs(hy) + ey * Math.abs(hx)) return false;
+  return true;
+}
+
+export function hitDamage(speed, kind) {
+  if (speed < HIT_MIN_SPEED) return 0;
+  return Math.max(5, Math.round(Math.min(speed / 150, 1.3) * 30 * (KIND_FACTOR[kind] ?? 1)));
+}
+
+/** Velocity { vx, vy }: heading x speed x 0.8, plus 120 units/s sideways, away from the car's centre line. */
+export function knockback(car, box) {
+  const dx = box.x + box.w / 2 - car.x, dy = box.y + box.h / 2 - car.y;
+  const side = -dx * car.hy + dy * car.hx >= 0 ? 1 : -1; // normal = (-hy, hx)
+  return { vx: car.hx * car.speed * 0.8 - car.hy * side * 120, vy: car.hy * car.speed * 0.8 + car.hx * side * 120 };
+}
+
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+/** Moves the box out of the car along the shortest free side (via moveBox). False when walls keep it overlapping. */
+export function pushOut(car, box, grid) {
+  if (!carOverlaps(car, box)) return true;
+  const probe = { ...box };
+  const tries = DIRS.map(([ux, uy]) => {
+    probe.x = box.x; probe.y = box.y;
+    let d = 0;
+    while (d < 200 && carOverlaps(car, probe)) { d += 0.5; probe.x = box.x + ux * d; probe.y = box.y + uy * d; }
+    return { ux, uy, d: d + 0.05 };
+  }).sort((a, b) => a.d - b.d);
+  const { x, y } = box;
+  for (const t of tries) {
+    moveBox(box, t.ux * t.d, t.uy * t.d, grid);
+    if (!carOverlaps(car, box)) return true;
+    box.x = x; box.y = y;
+  }
+  return false;
+}
+
+/** Puts the box at the centre of the nearest non-solid cell where isClear(c, r) holds, ring by ring. */
+export function nearestFree(grid, box, isClear, maxR = 6) {
+  const s = grid.size, c0 = Math.floor((box.x + box.w / 2) / s), r0 = Math.floor((box.y + box.h / 2) / s);
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  for (let R = 0; R <= maxR; R++) {
+    let best = null, bd = Infinity;
+    for (let r = r0 - R; r <= r0 + R; r++) for (let c = c0 - R; c <= c0 + R; c++) {
+      if (Math.max(Math.abs(c - c0), Math.abs(r - r0)) !== R || isSolidCell(grid, c, r) || !isClear(c, r)) continue;
+      const d = ((c + 0.5) * s - cx) ** 2 + ((r + 0.5) * s - cy) ** 2;
+      if (d < bd) { bd = d; best = { c, r }; }
+    }
+    if (best) { box.x = (best.c + 0.5) * s - box.w / 2; box.y = (best.r + 0.5) * s - box.h / 2; return true; }
+  }
+  return false;
+}
+
+/** BFS from `from` within 40 cells: nearest sidewalk with no lane cell among its 4 neighbours, else nearest sidewalk, else spawn. */
+export function respawnCell(cols, rows, from, isSidewalk, isLane, spawn) {
+  const seen = new Set([from.r * cols + from.c]);
+  let layer = [from], fallback = null;
+  for (let depth = 0; depth <= 40 && layer.length; depth++) {
+    const next = [];
+    for (const { c, r } of layer) {
+      if (isSidewalk(c, r)) {
+        if (!DIRS.some(([dc, dr]) => isLane(c + dc, r + dr))) return { c, r };
+        fallback ??= { c, r };
+      }
+      for (const [dc, dr] of DIRS) {
+        const nc = c + dc, nr = r + dr, k = nr * cols + nc;
+        if (nc < 0 || nr < 0 || nc >= cols || nr >= rows || seen.has(k)) continue;
+        seen.add(k); next.push({ c: nc, r: nr });
+      }
+    }
+    layer = next;
+  }
+  return fallback ?? spawn;
+}
