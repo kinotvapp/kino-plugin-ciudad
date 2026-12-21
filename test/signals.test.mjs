@@ -40,9 +40,13 @@ test("at most one approach per junction is not red; sequence is green 5s, yellow
 test("non-stop nodes report -1; a 10 s jump equals stepping", () => {
   assert.equal(S.stateOf(L.at(14, 13, 2), 0), -1);
   const n = S.junctions[0].approaches[0].stopNodes[0];
-  let t = 123;
-  for (let k = 0; k < 20; k++) t += 500;
-  assert.equal(S.stateOf(n, t), S.stateOf(n, 123 + 10000));
+  const j = S.junctions[0];
+  for (let t0 = 0; t0 < 2 * j.cycle; t0 += 700) {
+    let t = t0;
+    for (let k = 0; k < 20; k++) t += 500;
+    assert.equal(S.stateOf(n, t), S.stateOf(n, t0 + 10000));
+    assert.equal(S.stateOf(n, t0), S.stateOf(n, t0 + 7 * j.cycle));
+  }
 });
 
 test("seeded: same seed same offsets, integer in [0, cycle)", () => {
@@ -59,9 +63,9 @@ const cRoad = (c, r) => c >= 0 && r >= 0 && c < N && r < N && (gid(c, r) === 0 |
 const CL = buildLanes(N, N, cRoad);
 const CS = buildSignals(CL, N, N, (c, r) => gid(c, r) === 3);
 
-test("real city: every junction has 2-4 approaches, distinct offsets", () => {
+test("real city: every junction has 3-4 approaches, distinct offsets", () => {
   assert.ok(CS.junctions.length > 10);
-  for (const j of CS.junctions) assert.ok(j.approaches.length >= 2 && j.approaches.length <= 4, `${j.cells[0].c},${j.cells[0].r}`);
+  for (const j of CS.junctions) assert.ok(j.approaches.length >= 3 && j.approaches.length <= 4, `${j.cells[0].c},${j.cells[0].r}`);
   assert.ok(new Set(CS.junctions.map((j) => j.offset)).size >= CS.junctions.length / 2);
 });
 
@@ -70,11 +74,35 @@ test("real city: every entry into a junction is a stop node or just past one", (
   CL.nodes.forEach((n, i) => {
     if (inJ.has(n.r * N + n.c)) return;
     if (!n.next.some((m) => CL.nodes[m].dir === n.dir && inJ.has(CL.nodes[m].r * N + CL.nodes[m].c))) return;
+    const want = CS.junctions.findIndex((jn) => n.next.some((m) => jn.cells.some((x) => x.c === CL.nodes[m].c && x.r === CL.nodes[m].r)));
     let k = i, ok = false;
     for (let g = 0; g < 6 && !ok; g++) {
-      if (CS.stopOf[k] >= 0) ok = true;
+      if (CS.stopOf[k] >= 0) ok = CS.stopOf[k] >> 2 === want;
+      if (ok) break;
+      if (CS.stopOf[k] >= 0) break;
       else k = CL.nodes[k].prev.find((p) => CL.nodes[p].dir === n.dir) ?? k;
     }
     assert.ok(ok, `${n.c},${n.r},${n.dir}`);
   });
+});
+
+test("real city: no stop node is claimed by two junctions", () => {
+  const seen = new Set();
+  for (const j of CS.junctions) for (const a of j.approaches) for (const i of a.stopNodes) { assert.ok(!seen.has(i), `node ${i}`); seen.add(i); }
+});
+
+test("dead-end U-turn cells are not junctions", () => {
+  const rows = Array.from({ length: 14 }, (_, r) => (r < 12 ? "..##.." : "......"));
+  const g = (c, r) => rows[r]?.[c] === "#";
+  const l = buildLanes(6, 14, g);
+  assert.ok(l.nodes.length > 0);
+  assert.equal(buildSignals(l, 6, 14, () => false).junctions.length, 0);
+});
+
+test("a road bend gets no signal", () => {
+  const f = (c, r) => c >= 0 && r >= 0 && c < 20 && r < 20 && ((c >= 4 && c < 6) || (r >= 4 && r < 6)) && c >= 4 && r >= 4;
+  const l = buildLanes(20, 20, f);
+  const s = buildSignals(l, 20, 20, () => false);
+  assert.equal(s.junctions.length, 0);
+  assert.ok(s.stopOf.every((x) => x === -1));
 });

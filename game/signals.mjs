@@ -52,11 +52,12 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
 
   const stopOf = new Int32Array(nodes.length).fill(-1);
   const rng = mulberry32(seed);
-  const junctions = cellsOf.map((cells, j) => {
+  const junctions = [];
+  cellsOf.forEach((cells, cl) => {
     const byDir = [[], [], [], []];
     nodes.forEach((n, i) => {
-      if (jOf[n.r * cols + n.c] === j) return;
-      for (const m of n.next) if (nodes[m].dir === n.dir && jOf[nodes[m].r * cols + nodes[m].c] === j) { byDir[n.dir].push(i); return; }
+      if (jOf[n.r * cols + n.c] === cl) return;
+      for (const m of n.next) if (nodes[m].dir === n.dir && jOf[nodes[m].r * cols + nodes[m].c] === cl) { byDir[n.dir].push(i); return; }
     });
     const approaches = [];
     for (let d = 0; d < 4; d++) {
@@ -71,14 +72,15 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
         }
         return i;
       });
-      const slot = approaches.length;
-      for (const i of stopNodes) if (stopOf[i] < 0) stopOf[i] = j * 4 + slot;
       approaches.push({ dir: d, stopNodes });
     }
-    const cycle = approaches.length * SLOT;
-    return { cells, approaches, cycle, offset: Math.floor(rng() * cycle) };
+    if (approaches.length < 3) return; // a road bend or a plain crossing of two lanes needs no signal
+    const j = junctions.length, cycle = approaches.length * SLOT;
+    approaches.forEach((a, slot) => { for (const i of a.stopNodes) if (stopOf[i] < 0) stopOf[i] = j * 4 + slot; });
+    junctions.push({ cells, approaches, cycle, offset: Math.floor(rng() * cycle) });
   });
 
+  // i must be a valid node index (0 <= i < nodes.length)
   function stateOf(i, tMs) {
     const s = stopOf[i];
     if (s < 0) return -1;

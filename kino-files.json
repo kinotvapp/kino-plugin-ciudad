@@ -192,8 +192,8 @@
     },
     {
       "path": "game/signals.mjs",
-      "bytes": 4019,
-      "sha256": "7ed09077d31bd5653aaefda71e175974a4f749fd932fd10b013c7c5477344c39"
+      "bytes": 4316,
+      "sha256": "f382cab8531d41342cf7661da0f5e0c2e951582ca61b88a2db85087d5b4906df"
     },
     {
       "path": "game/sprites/sheet.png",
