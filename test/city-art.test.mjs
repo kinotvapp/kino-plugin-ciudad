@@ -24,10 +24,10 @@ function rasterCtx(size) {
   return { ctx, at: (x, y) => px[y * size + x] };
 }
 
-test("paintAtlas returns 4 ground, roof, wall and trim rects and 4 props, inside 0..1, non-overlapping, inner cell only", () => {
+test("paintAtlas returns 8 ground, roof, wall and trim rects and 4 props, inside 0..1, non-overlapping, inner cell only", () => {
   const ctx = fakeCtx();
   const a = paintAtlas(ctx, 1024);
-  assert.equal(a.ground.length, 4); assert.equal(a.roof.length, 4); assert.equal(a.wall.length, 4); assert.equal(a.trim.length, 4);
+  assert.equal(a.ground.length, 8); assert.equal(a.roof.length, 4); assert.equal(a.wall.length, 4); assert.equal(a.trim.length, 4);
   assert.deepEqual(Object.keys(a.props).sort(), ["dark", "glass", "metal", "tank"]);
   const all = [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props)];
   for (const r of all) {

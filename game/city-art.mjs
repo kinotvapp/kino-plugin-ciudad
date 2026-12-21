@@ -23,6 +23,22 @@ const GROUND = [
     r("#3a3d42", 0, 0, N, N);
     for (let y = 8; y < N; y += 24) r("#e6e6e0", 4, y, N - 8, 12);
   },
+  (r) => { // water: blue with light ripples
+    r("#3c78a8", 0, 0, N, N);
+    for (let i = 0; i < 14; i++) r("#6aa3cc", (i * 47) % (N - 14), (i * 29) % N, 14, 2);
+  },
+  (r) => { // plaza: light paving stones
+    r("#cfc7b4", 0, 0, N, N);
+    for (let k = 0; k <= N; k += N / 4) { r("#b4ac98", 0, Math.min(k, N - 2), N, 2); r("#b4ac98", Math.min(k, N - 2), 0, 2, N); }
+  },
+  (r) => { // trees: dark canopy blobs on grass, flat
+    r("#4f7d43", 0, 0, N, N);
+    for (let i = 0; i < 9; i++) { const x = (i * 43) % (N - 30), y = (i * 61) % (N - 30); r("#2f5a2c", x, y, 30, 30); r("#3d6e38", x + 5, y + 5, 16, 16); }
+  },
+  (r) => { // lot: packed earth and gravel
+    r("#b39a74", 0, 0, N, N);
+    for (let i = 0; i < 70; i++) r(i % 2 ? "#c4ad88" : "#9d8560", (i * 37) % N, (i * 53) % N, 3, 3);
+  },
 ];
 
 // Roofs are seamless: every pattern repeats at half a cell (60 px) in both axes, with no frame and no centre mark,

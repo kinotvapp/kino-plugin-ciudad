@@ -19,7 +19,7 @@ globalThis.kino ??= {
   input: { on(cb) { addEventListener("click", (e) => cb({ type: "tap", x: e.clientX, y: e.clientY })); } },
 };
 
-const TILE = 32, FOV = Math.PI / 3, Z_WALK = 333, Z_RUN = 533;
+const TILE = 32, FLOOR_H = 32, KINO_SIZE = 22, KINO_BOX = 8, FOV = Math.PI / 3, Z_WALK = 420, Z_RUN = 650;
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
@@ -38,7 +38,9 @@ const title = (() => {
   m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
   return {
     update: (dt) => m.update(dt),
-    draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH); },
+    draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH);
+      ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.font = "10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.fillText(t({ es: "Mapa © OpenStreetMap contributors", en: "Map © OpenStreetMap contributors" }), view.viewW / 2, view.viewH - 6); },
     input: (e) => m.handle(e),
   };
 })();
@@ -48,7 +50,7 @@ const play = (() => {
   let city = null, problem = null;
   // A context restore that fails leaves the renderer dead: show the same message as a failed start.
   const gl = createTopdown(document.getElementById("city"), { kino, onError: (e) => { problem = e; } });
-  const walker = createWalker(), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
+  const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
   let camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
   let hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0;
   kino.app.onResume?.(() => scaler.hold());
@@ -65,12 +67,12 @@ const play = (() => {
 
   async function load() {
     if (!gl.available) throw new Error("webgl " + (gl.error || ""));
-    const map = await loadTiled("assets/city.tmj", { loadImage: async () => null });
+    const map = await loadTiled("assets/bogota_centro.tmj", { loadImage: async () => null });
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = atlasCanvas.height = 1024;
     const atlas = paintAtlas(atlasCanvas.getContext("2d"), 1024);
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.kino, 5, 8);
     gl.upload(buildChunks({
-      cols: map.cols, rows: map.rows, tile: TILE, floorH: 16, chunk: 16, props: atlas.props,
+      cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
       groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? atlas.ground[g.id] : null; },
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style] }; },
     }));
@@ -79,7 +81,7 @@ const play = (() => {
     // marks it so).
     const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
     const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => tileLayers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true));
-    const me = { x: map.properties.spawnCol * TILE + TILE / 2 - 7, y: map.properties.spawnRow * TILE + TILE / 2 - 7, w: 14, h: 14 };
+    const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     city = { grid, me, mapW: map.cols * TILE, mapH: map.rows * TILE };
   }
 
@@ -97,12 +99,12 @@ const play = (() => {
       lastDraw = now;
       if (problem) { overlayMessage(t({ es: "No se pudo dibujar la ciudad en este aparato.", en: "The city could not be drawn on this device." })); return; }
       if (!city) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads
-      const x = city.me.x + 7, y = city.me.y + 7;
+      const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2;
       meter.drawStart();
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
       clampCamera(cam, x, y, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
       gl.setCamera(cam.x, cam.y, camZ, FOV);
-      gl.sprite(x, y, 12, 32, 32, state.frame, state.dir);
+      gl.sprite(x, y, 12, KINO_SIZE, KINO_SIZE, state.frame, state.dir);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it, plus once to clear it when that stops.

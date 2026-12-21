@@ -1,19 +1,19 @@
 {
   "files": [
     {
-      "path": "game/assets/city.tmj",
-      "bytes": 18292,
-      "sha256": "dc01f6aff215a08efba710d5411c376a44b626ba2b19c06c19069d275f689e2f"
+      "path": "game/assets/bogota_centro.tmj",
+      "bytes": 4025,
+      "sha256": "449821244bc9fb60d97ed3473d84f1836eb2cb0d26057148981ce18bfed9df46"
     },
     {
-      "path": "game/assets/city.tsj",
-      "bytes": 1433,
-      "sha256": "96c9284f617bd109358b5c6e9638fcb3574f5876f15d40d06d8fd1944de44221"
+      "path": "game/assets/bogota_centro.tsj",
+      "bytes": 5108,
+      "sha256": "b49e494f18f74012e26cea7c25a3314a8852e3dfd3c9baa306f133093762b0a7"
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 6172,
-      "sha256": "4be8ec69c66699b758218a3b5c0d08099318d9794e52bc04f2e769a0a73e00df"
+      "bytes": 7099,
+      "sha256": "5252370dccf5daa34bcb90018a9c0168cc046158882c22c55acc890b13203974"
     },
     {
       "path": "game/collide.mjs",
@@ -138,7 +138,7 @@
     {
       "path": "game/kit/topdown-gl.mjs",
       "bytes": 10771,
-      "sha256": "86d4a8a12e4f113e76dc05e3cf5b98af052982c592686ccbbc960df80107635c"
+      "sha256": "393bc0d7c928747ac206f0e545883f06a6708e13898d2590a1cba7f09c683800"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -157,8 +157,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 8457,
-      "sha256": "4f19b04df5deea0533170641d5d6b9030d8d105db4a3b43f1beb6e0edafbd030"
+      "bytes": 9043,
+      "sha256": "c7f06662078962291d6dccc5d02e9d404c8ac18224e9ed462c175664d34fc4bc"
     },
     {
       "path": "game/res-scale.mjs",

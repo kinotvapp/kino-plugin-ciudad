@@ -5,7 +5,7 @@ import { perspective, lookDown, mul, groundRect } from "./td-math.mjs";
 import { visibleChunks } from "./td-mesh.mjs";
 
 // Camera z 333..533 and roofs <= 128: a tight depth range keeps 16-bit phone depth buffers precise.
-const NEAR = 100, FAR = 700;
+const NEAR = 100, FAR = 900;
 const MAX_SPRITES = 64, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 
 const VERT = `attribute vec3 aPos;
