@@ -1,78 +1,147 @@
-// Starter game: a title menu (Play / Options / Exit) and a box that jumps over boxes. Replace the art in sprites/ and grow from here.
+// Kino Ciudad: Kino walks a top-down city drawn with WebGL (#city); menus, joystick and HUD go on a 2D canvas above (#ui).
 // Everything the page needs is inside this folder (the page has no network): the kit lives in ./kit.
-import { fitScreen, input, loadAssets, loop, menu, button, slider, label, panel, records, scenes, overlaps, t, kinoTheme } from "./kit/index.mjs";
+import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, world, box, scenes, menu, button, label, t, kinoTheme, fpsMeter } from "./kit/index.mjs";
+import { buildChunks } from "./kit/td-mesh.mjs";
+import { createTopdown } from "./kit/topdown-gl.mjs";
+import { easeTo } from "./kit/td-math.mjs";
+import { paintAtlas } from "./city-art.mjs";
+import { createWalker } from "./walker.mjs";
 
-const canvas = document.getElementById("game");
-const ctx = canvas.getContext("2d");
-const view = fitScreen(canvas, { landscape: { w: 320, h: 180 }, portrait: { w: 180, h: 320 } });
-const assets = await loadAssets({ images: { player: "sprites/player.png", box: "sprites/box.png" } });
-const keys = input();
-const best = records("starter.records");
-const settings = { volume: 1 };
-const COLORS = { sky: "#1c2233", ground: "#3b4a6b", text: "#ffffff" };
-const manager = scenes({ size: () => view });
-
-const drawText = (text, x, y, size = 10, align = "center") => {
-  ctx.fillStyle = COLORS.text; ctx.font = `${size}px sans-serif`; ctx.textAlign = align; ctx.fillText(text, x, y);
+// Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
+globalThis.kino ??= {
+  device: {
+    get width() { return innerWidth; }, get height() { return innerHeight; }, dpr: devicePixelRatio, orientation: "landscape",
+    onChange(f) { addEventListener("resize", () => f(kino.device)); },
+  },
+  app: { exit() {}, onPause() {}, onResume() {}, ready() {} },
+  input: { on(cb) { addEventListener("click", (e) => cb({ type: "tap", x: e.clientX, y: e.clientY })); } },
 };
 
-// --- Title: Play / Options / Exit ---
+const TILE = 32, FOV = Math.PI / 3, Z_WALK = 333, Z_RUN = 533;
+const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
+const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
+const dpr = () => kino.device.dpr || 1;
+const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() - view.offsetX) / view.scale, y: (cy * dpr() - view.offsetY) / view.scale }) });
+const assets = await loadAssets({ images: { kino: "sprites/kino.png" } });
+const manager = scenes({ size: () => view });
+const FADE = { type: "fade", duration: 250 };
+// Preview only: ?autostart skips the title, ?hud starts with the HUD on (the app never opens the page with a query).
+const PREVIEW = new URLSearchParams(location.search);
+
+// --- Title: Walk / Exit ---
 const title = (() => {
   const m = menu({ fit: view, style: kinoTheme(), onBack: () => kino.app.exit() });
-  m.add(button(t({ es: "Jugar", en: "Play" }), () => manager.switch("play", null, { type: "fade", duration: 250 })));
-  m.add(button(t({ es: "Opciones", en: "Options" }), () => manager.push("options", null, null, { overlay: true })));
+  m.add(label(t({ es: "Kino Ciudad", en: "Kino Ciudad" })));
+  m.add(button(t({ es: "Caminar", en: "Walk" }), () => manager.switch("play", null, FADE)));
   m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
-  return { menu: m, enter() {}, update: (dt) => m.update(dt), draw() { background(); m.draw(ctx, view.viewW, view.viewH); }, input: (e) => m.handle(e) };
-})();
-
-// --- Options: a volume slider ---
-const options = (() => {
-  const m = menu({ fit: view, style: kinoTheme(), onBack: () => manager.pop() });
-  m.add(panel([
-    label(t({ es: "Opciones", en: "Options" })),
-    slider(t({ es: "Volumen", en: "Volume" }), { min: 0, max: 1, step: 0.1, value: settings.volume }, (v) => { settings.volume = v; }),
-    button(t({ es: "Volver", en: "Back" }), () => manager.pop()),
-  ]));
-  return { update: (dt) => m.update(dt), draw() { m.draw(ctx, view.viewW, view.viewH); }, input: (e) => m.handle(e) };
-})();
-
-// --- Play: OK / tap jumps the player over the boxes ---
-const play = (() => {
-  let player, boxes, score, spawn, over;
-  const groundY = () => Math.round(view.viewH * 0.75);
   return {
-    enter() { player = { x: 40, y: 0, w: 16, h: 16, vy: 0 }; player.y = groundY() - 16; boxes = []; score = 0; spawn = 0; over = 0; },
-    update(dt) {
-      if (over) { over -= dt; if (over <= 0) manager.switch("title", null, { type: "fade", duration: 250 }); return; }
-      const s = dt / 1000, g = groundY() - 16;
-      if (keys.pressed("ok") && player.y >= g) player.vy = -260; // OK, space or tap
-      player.vy += 700 * s; player.y = Math.min(g, player.y + player.vy * s);
-      if (player.y >= g) player.vy = 0;
-      spawn -= dt;
-      if (spawn <= 0) { boxes.push({ x: view.viewW, y: g, w: 16, h: 16 }); spawn = 900 + Math.random() * 900; }
-      for (const b of boxes) b.x -= 110 * s;
-      boxes = boxes.filter((b) => b.x > -16);
-      score += s * 10;
-      if (boxes.some((b) => overlaps(player, b))) { over = 1200; best.add(Math.floor(score)); }
-    },
-    draw() {
-      background();
-      ctx.fillStyle = COLORS.ground; ctx.fillRect(0, groundY(), view.viewW, view.viewH - groundY());
-      ctx.drawImage(assets.images.player, player.x, player.y);
-      for (const b of boxes) ctx.drawImage(assets.images.box, b.x, b.y);
-      drawText(`${t({ es: "Puntos", en: "Score" })} ${Math.floor(score)}`, 8, 14, 10, "left");
-      if (over) drawText(t({ es: "Fin del juego", en: "Game over" }), view.viewW / 2, view.viewH / 2, 14);
-    },
-    input() {},
+    update: (dt) => m.update(dt),
+    draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH); },
+    input: (e) => m.handle(e),
   };
 })();
 
-function background() {
-  ctx.fillStyle = COLORS.sky; ctx.fillRect(0, 0, view.viewW, view.viewH);
-}
+// --- Play: walk the city ---
+const play = (() => {
+  const gl = createTopdown(document.getElementById("city"), { kino });
+  const walker = createWalker();
+  let city = null, problem = null, camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
+  let scale = 1, hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0, overMs = 0, checkMs = 0;
 
-manager.add("title", title); manager.add("options", options); manager.add("play", play);
-manager.switch("title");
+  // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
+  P.onDown((q) => {
+    if (manager.current !== "play") { q.claimed = true; return; } // menus take taps through kino.input; no joystick there
+    if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
+  });
+  const stick = joystick({ pointers: P, side: "left", viewW: () => view.viewW, radius: 48 });
+
+  const resize = () => gl.resize(kino.device.width, kino.device.height, scale);
+  kino.device.onChange?.(() => { resize(); uiDirty = true; });
+
+  async function load() {
+    if (!gl.available) throw new Error("webgl " + (gl.error || ""));
+    const w = world({ cell: 1024 });
+    const map = await loadTiled("assets/city.tmj", { loadImage: async () => null, world: w });
+    const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = atlasCanvas.height = 1024;
+    const atlas = paintAtlas(atlasCanvas.getContext("2d"), 1024);
+    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.kino, 5, 8);
+    gl.upload(buildChunks({
+      cols: map.cols, rows: map.rows, tile: TILE, floorH: 16, chunk: 16,
+      groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? atlas.ground[g.id] : null; },
+      buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style] }; },
+    }));
+    resize();
+    const me = { x: map.properties.spawnCol * TILE + TILE / 2 - 7, y: map.properties.spawnRow * TILE + TILE / 2 - 7, w: 14, h: 14, vx: 0, vy: 0,
+      collider: box({ w: 14, h: 14 }), solid: true, group: "player", collidesWith: ["solid"] };
+    w.add(me);
+    city = { w, me };
+  }
+
+  return {
+    enter() { uiDirty = true; if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
+    update(dt) {
+      if (!city) return;
+      state = walker.update(stick.dx, stick.dy, stick.strength, dt);
+      city.me.vx = state.vx; city.me.vy = state.vy;
+      city.w.step(dt);
+      camZ = easeTo(camZ, state.running ? Z_RUN : Z_WALK, dt, 300);
+    },
+    draw() {
+      const now = performance.now();
+      if (lastDraw) frameTiming(now - lastDraw);
+      lastDraw = now;
+      if (problem) { overlayMessage(t({ es: "No se pudo dibujar la ciudad en este aparato.", en: "The city could not be drawn on this device." })); return; }
+      if (!city) return;
+      const x = city.me.x + 7, y = city.me.y + 7;
+      meter.drawStart();
+      gl.setCamera(x, y, camZ, FOV);
+      gl.sprite(x, y, 12, 32, 32, state.frame, state.dir);
+      gl.draw();
+      meter.drawEnd();
+      // #ui is only repainted while something shows on it, plus once to clear it when that stops.
+      const show = stick.active || hud;
+      if (show || uiDirty) {
+        ctx.clearRect(0, 0, view.viewW, view.viewH);
+        uiDirty = show;
+        if (stick.active) stick.draw(ctx);
+        if (hud) drawHud();
+      }
+    },
+    input(e) { if (e.type === "down" && e.key === "b") manager.switch("title", null, FADE); },
+    exit() { uiDirty = true; lastDraw = 0; },
+    markDirty() { uiDirty = true; },
+  };
+
+  // Real frame time feeds the meter; p95 over 18 ms for 2 s lowers the GL resolution by 0.25, down to 0.5.
+  function frameTiming(ms) {
+    if (ms > 500) return; // a load or pause gap, not render load: it must not count as 2 s of slow frames
+    meter.frame(ms);
+    if ((checkMs += ms) < 250) return;
+    if (scale > 0.5 && meter.stats().p95 > 18) overMs += checkMs; else overMs = 0;
+    checkMs = 0;
+    if (overMs >= 2000) { scale = Math.max(0.5, scale - 0.25); overMs = 0; meter = fpsMeter(); resize(); }
+  }
+  function drawHud() {
+    meter.draw(ctx, 4, 4);
+    const s = gl.stats;
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(4, 19, 170, 14);
+    ctx.fillStyle = "#fff"; ctx.font = "10px monospace"; ctx.textBaseline = "top";
+    ctx.fillText(`${t({ es: "llamadas", en: "draw calls" })} ${s.drawCalls}  ${t({ es: "triáng.", en: "tris" })} ${s.tris}  ${t({ es: "escala", en: "scale" })} ${scale}`, 6, 21);
+    ctx.restore();
+  }
+  function overlayMessage(text) {
+    ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH);
+    ctx.fillStyle = "#fff"; ctx.font = "14px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(text, view.viewW / 2, view.viewH / 2);
+  }
+})();
+
+manager.add("title", title); manager.add("play", play);
+manager.switch(PREVIEW.has("autostart") ? "play" : "title", null, {});
 kino.input.on((e) => manager.input(e));
 // The kit's loop pauses itself when Kino pauses the page and resumes it after.
-loop({ update: (dt) => { manager.update(dt); keys.endFrame(); }, draw: () => manager.draw(ctx) });
+loop({
+  update: (dt) => manager.update(dt),
+  draw: () => { if (manager.busy) play.markDirty(); manager.draw(ctx); },
+});

@@ -1,9 +1,24 @@
 {
   "files": [
     {
+      "path": "game/assets/city.tmj",
+      "bytes": 18292,
+      "sha256": "dc01f6aff215a08efba710d5411c376a44b626ba2b19c06c19069d275f689e2f"
+    },
+    {
+      "path": "game/assets/city.tsj",
+      "bytes": 1433,
+      "sha256": "96c9284f617bd109358b5c6e9638fcb3574f5876f15d40d06d8fd1944de44221"
+    },
+    {
+      "path": "game/city-art.mjs",
+      "bytes": 3910,
+      "sha256": "a997ec130140ed1a92e6fad13fe63af406e279d24bca1918091a9cc82d6d83d3"
+    },
+    {
       "path": "game/index.html",
-      "bytes": 261,
-      "sha256": "e7f0bcd775c7876660bdd00db07f648b587ebcc807d6ced0ba7b6e40ef810f93"
+      "bytes": 350,
+      "sha256": "56352007362c0d71a49fc50754ce2124a3a2f1d60791135d5292b3b07d331102"
     },
     {
       "path": "game/kit/achievements.mjs",
@@ -96,6 +111,16 @@
       "sha256": "17f61185e739da5b84dea4b6f7940f1bf7906c4a81e4be2015a76a819043370c"
     },
     {
+      "path": "game/kit/td-math.mjs",
+      "bytes": 1282,
+      "sha256": "2e46d801cc634c8346036ce25801541928c8e24dee7d41afe22d01fdaa8fc196"
+    },
+    {
+      "path": "game/kit/td-mesh.mjs",
+      "bytes": 3576,
+      "sha256": "76e2ccf8b0f2c36812a1c79a25988f8a29e41d5309c1392654de734c28ec89b7"
+    },
+    {
       "path": "game/kit/text.mjs",
       "bytes": 6267,
       "sha256": "c265e4f0581c6dbbdd1c5e1acd6b96f674fc9ecc9e19dfbef68925adaf4e4309"
@@ -104,6 +129,11 @@
       "path": "game/kit/tiled.mjs",
       "bytes": 18523,
       "sha256": "8dfc7f821901b55a31a52fd54bf04be31decc01faea98b77828b6a1cfe196d78"
+    },
+    {
+      "path": "game/kit/topdown-gl.mjs",
+      "bytes": 10456,
+      "sha256": "71be0275f81f04ce88b01d319eb96c3add79840ed516b0bc0cb7d7000dec8e16"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -122,18 +152,18 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 4221,
-      "sha256": "aaff0b56d352a4612deeb03ebafa71cba1576762052ba500e9e2f02c33228fdd"
+      "bytes": 7926,
+      "sha256": "b1d18b19d35baed661c09cceedc052334588ea6237358061fa0ff7b21fbdce0a"
     },
     {
-      "path": "game/sprites/box.png",
-      "bytes": 91,
-      "sha256": "2fbc7bcba7106871c010d13f4969114b680d37a6e5a8ff2c5af78dd8bd581219"
+      "path": "game/sprites/kino.png",
+      "bytes": 163073,
+      "sha256": "fb28d61aed2f2c99fd3ec2029611ba03f6796fea6dc1731c84598ec74120c4b3"
     },
     {
-      "path": "game/sprites/player.png",
-      "bytes": 91,
-      "sha256": "ba39ea9e6d92d60e55c23ed04d8ee456bc35c1c4ee408a270cb37a8ceca9ca5d"
+      "path": "game/walker.mjs",
+      "bytes": 1488,
+      "sha256": "17e1c0913e84d702fa1d0acbc6c7565cd6caa54b66840c44cfaa550eeb28d1f4"
     }
   ],
   "packs": {}
