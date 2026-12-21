@@ -1,0 +1,86 @@
+// Lane graph for right-hand traffic, built once from the map's road cells.
+export const DIR = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+export function buildLanes(cols, rows, isRoad) {
+  const road = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) road[r * cols + c] = isRoad(c, r) ? 1 : 0;
+  const R = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && road[r * cols + c] === 1;
+
+  // run length and index inside the run, along one axis
+  const wH = new Int16Array(cols * rows), iH = new Int16Array(cols * rows);
+  const wV = new Int16Array(cols * rows), iV = new Int16Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols;) {
+    if (!R(c, r)) { c++; continue; }
+    let e = c; while (R(e, r)) e++;
+    for (let k = c; k < e; k++) { wH[r * cols + k] = e - c; iH[r * cols + k] = k - c; }
+    c = e;
+  }
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows;) {
+    if (!R(c, r)) { r++; continue; }
+    let e = r; while (R(c, e)) e++;
+    for (let k = r; k < e; k++) { wV[k * cols + c] = e - r; iV[k * cols + c] = k - r; }
+    r = e;
+  }
+  const lanePair = (w) => (w <= 3 ? [0, w - 1] : [Math.floor(w / 2) - 1, Math.floor(w / 2)]);
+
+  const nodes = [];
+  const index = new Map(); // (r * cols + c) * 4 + dir -> node index
+  const key = (c, r, d) => (r * cols + c) * 4 + d;
+  const add = (c, r, d) => { index.set(key(c, r, d), nodes.length); nodes.push({ c, r, dir: d, next: [], prev: [] }); };
+
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const i = r * cols + c;
+    if (!road[i]) continue;
+    const h = wH[i], v = wV[i];
+    if (h >= 2 && h <= 8 && v >= 2 * h + 2) {
+      const [lo, hi] = lanePair(h);
+      if (iH[i] === lo) add(c, r, 2); else if (iH[i] === hi) add(c, r, 0);
+    } else if (v >= 2 && v <= 8 && h >= 2 * v + 2) {
+      const [lo, hi] = lanePair(v);
+      if (iV[i] === lo) add(c, r, 3); else if (iV[i] === hi) add(c, r, 1);
+    }
+  }
+
+  // junction extension: carry each lane through the crossing road cells
+  const seeds = nodes.slice();
+  for (const s of seeds) {
+    const [dx, dy] = DIR[s.dir];
+    let c = s.c + dx, r = s.r + dy;
+    for (let n = 0; n < 8 && R(c, r) && !index.has(key(c, r, s.dir)); n++) { add(c, r, s.dir); c += dx; r += dy; }
+  }
+
+  const link = () => {
+    for (const n of nodes) { n.next = []; n.prev = []; }
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n) continue;
+      const [dx, dy] = DIR[n.dir];
+      const s = index.get(key(n.c + dx, n.r + dy, n.dir));
+      if (s !== undefined) n.next.push(s);
+      for (const d of [(n.dir + 1) % 4, (n.dir + 3) % 4]) {
+        const t = index.get(key(n.c, n.r, d));
+        if (t !== undefined) n.next.push(t);
+      }
+    }
+    for (let i = 0; i < nodes.length; i++) for (const j of nodes[i].next) nodes[j].prev.push(i);
+  };
+
+  // prune dead ends until stable (relink after every compaction)
+  for (;;) {
+    link();
+    const kept = nodes.filter((n) => n.next.length && n.prev.length);
+    if (kept.length === nodes.length) break;
+    nodes.length = 0; nodes.push(...kept);
+    index.clear();
+    nodes.forEach((n, i) => index.set(key(n.c, n.r, n.dir), i));
+  }
+
+  const at = (c, r, d) => (c < 0 || r < 0 || c >= cols || r >= rows ? -1 : (index.get(key(c, r, d)) ?? -1));
+  return { nodes, at, cols, rows };
+}
+
+export function laneCells(lanes) {
+  const out = new Uint8Array(lanes.cols * lanes.rows);
+  for (const n of lanes.nodes) out[n.r * lanes.cols + n.c] = 1;
+  return out;
+}
