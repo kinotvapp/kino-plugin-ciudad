@@ -10,9 +10,11 @@ owner wants a traffic-light system, and wants it robust: no overlaps, no red-lig
 ## What
 
 - A traffic light at every junction of the city (map-agnostic: junctions are found from the lane graph).
-- Phases (my call, for robustness): one approach at a time gets green (north, east, south, west in turn), so no two
-  movements can conflict inside the junction. Each approach: green 5 s, yellow 2 s, all-red 1 s (cycle = approaches
-  x 8 s). Each junction starts at its own offset (seeded) so lights do not all change together.
+- Phases (ruling after Task 2's simulations): two phases per junction, north-south then east-west, with LEFT TURNS
+  BANNED at signalled junctions (cars go straight or turn right; common in Bogotá). Opposite straight movements and
+  right turns never cross, so the junction stays conflict-free by construction while each direction gets twice the
+  green. Per phase: green 8 s, yellow 2 s, all-red 1 s (cycle 22 s). The first design (one approach at a time, 5 s of
+  green in a 32 s cycle) was safe but cars moved only 22-28 % of the time. Each junction starts at its own offset.
 - Cars stop at the stop line (the lane node before the first crosswalk or junction cell of their approach) on red, and
   on yellow when they can still stop comfortably; a car already past the point of no return on yellow continues.
 - Box rule: even on green a car enters the junction only if it can reserve the cells up to the first cell after the
