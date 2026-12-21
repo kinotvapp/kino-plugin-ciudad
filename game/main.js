@@ -78,7 +78,7 @@ const play = (() => {
 
   async function load() {
     if (!gl.available) throw new Error("webgl " + (gl.error || ""));
-    const map = await loadTiled("assets/bogota_centro.tmj", { loadImage: async () => null });
+    const map = await loadTiled("assets/city.tmj", { loadImage: async () => null });
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = atlasCanvas.height = 1024;
     const atlas = paintAtlas(atlasCanvas.getContext("2d"), 1024);
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8);

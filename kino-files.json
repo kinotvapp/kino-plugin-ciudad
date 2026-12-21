@@ -1,14 +1,14 @@
 {
   "files": [
     {
-      "path": "game/assets/bogota_centro.tmj",
-      "bytes": 4025,
-      "sha256": "449821244bc9fb60d97ed3473d84f1836eb2cb0d26057148981ce18bfed9df46"
+      "path": "game/assets/city.tmj",
+      "bytes": 56371,
+      "sha256": "46520c433d49c1ec2e75a43506ac2a6e436abbdba5a287996940013990cdc489"
     },
     {
-      "path": "game/assets/bogota_centro.tsj",
-      "bytes": 5108,
-      "sha256": "b49e494f18f74012e26cea7c25a3314a8852e3dfd3c9baa306f133093762b0a7"
+      "path": "game/assets/city.tsj",
+      "bytes": 5099,
+      "sha256": "41d398819bbf0132a4ee4015a4231382b8d576569bd2109a0af28e5bfef87732"
     },
     {
       "path": "game/city-art.mjs",
@@ -177,8 +177,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 14628,
-      "sha256": "3ab99bd39585d271f4f2ac9d0f09309fc0f469b24453f1efa0d5c8eebe7f7462"
+      "bytes": 14619,
+      "sha256": "4da1375b12888e8142ef0fa777555902f49f5f03c6d49fb409de0a9bec8456ef"
     },
     {
       "path": "game/res-scale.mjs",
