@@ -1,8 +1,9 @@
 // Traffic signals derived from the lane graph. Pure: no DOM, stateOf allocates nothing.
 // A junction is a cluster of lane cells holding nodes of two perpendicular dirs.
 // Approaches are ordered by the lane's travel dir (0 north-bound, 1 east, 2 south, 3 west)
-// among those present; slot k is green during [k*8000, k*8000+5000), yellow 2000 more.
-const GREEN = 5000, YELLOW = 2000, SLOT = 8000;
+// among those present. Two phases: north-south approaches are green during [0, 8000), yellow 2000 more, then all-red
+// 1000; east-west the same from 11000. Cars never turn left at a signal, so a phase's movements never cross.
+const GREEN = 8000, YELLOW = 2000, PHASE = 11000, CYCLE = 2 * PHASE;
 
 function mulberry32(a) {
   return () => {
@@ -75,9 +76,9 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
       approaches.push({ dir: d, stopNodes });
     }
     if (approaches.length < 3) return; // a road bend or a plain crossing of two lanes needs no signal
-    const j = junctions.length, cycle = approaches.length * SLOT;
+    const j = junctions.length;
     approaches.forEach((a, slot) => { for (const i of a.stopNodes) if (stopOf[i] < 0) stopOf[i] = j * 4 + slot; });
-    junctions.push({ cells, approaches, cycle, offset: Math.floor(rng() * cycle) });
+    junctions.push({ cells, approaches, cycle: CYCLE, offset: Math.floor(rng() * CYCLE) });
   });
 
   // i must be a valid node index (0 <= i < nodes.length)
@@ -85,7 +86,7 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
     const s = stopOf[i];
     if (s < 0) return -1;
     const J = junctions[s >> 2];
-    const p = ((tMs + J.offset) % J.cycle + J.cycle) % J.cycle - (s & 3) * SLOT;
+    const p = ((tMs + J.offset) % CYCLE + CYCLE) % CYCLE - (J.approaches[s & 3].dir & 1) * PHASE;
     return p < 0 || p >= GREEN + YELLOW ? 2 : p < GREEN ? 0 : 1;
   }
   return { junctions, stopOf, stateOf };

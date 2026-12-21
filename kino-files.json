@@ -192,8 +192,8 @@
     },
     {
       "path": "game/signals.mjs",
-      "bytes": 4316,
-      "sha256": "f382cab8531d41342cf7661da0f5e0c2e951582ca61b88a2db85087d5b4906df"
+      "bytes": 4468,
+      "sha256": "b1b26e6efda53f4e969c25cc5a8b167af90e3282a49b11fa2f550b7bbea5ec54"
     },
     {
       "path": "game/sprites/sheet.png",
@@ -202,8 +202,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 20030,
-      "sha256": "85a10b47b156dda5352b9200d7ab63bdc490456dae3b2b64ff8c9e756ec04f7c"
+      "bytes": 22714,
+      "sha256": "f6c8c587b99449ffe729fdf11dc54a07795c3ed22077fbeb6652f1a62de0d007"
     },
     {
       "path": "game/vehicles.mjs",

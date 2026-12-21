@@ -25,16 +25,21 @@ test("4-way junction: 4 approaches, stop nodes sit before the crosswalk", () => 
   assert.equal(S.stopOf[L.at(14, 13, 2)], -1);
 });
 
-test("at most one approach per junction is not red; sequence is green 5s, yellow 2s, red", () => {
+test("two phases: one axis at a time is not red, both approaches of an axis share it; green 8s, yellow 2s, red", () => {
   for (const j of S.junctions) for (let t = 0; t < 2 * j.cycle; t += 250) {
-    const live = j.approaches.filter((a) => S.stateOf(a.stopNodes[0], t) !== 2).length;
-    assert.ok(live <= 1, `t=${t}`);
+    const st = (axis) => j.approaches.filter((a) => (a.dir & 1) === axis).map((a) => S.stateOf(a.stopNodes[0], t));
+    const ns = st(0), ew = st(1);
+    assert.ok(ns.every((x) => x === ns[0]) && ew.every((x) => x === ew[0]), `t=${t}: one state per axis`);
+    assert.ok(ns[0] === 2 || ew[0] === 2, `t=${t}: at most one phase not red`);
   }
-  const j = S.junctions[0], n = j.approaches[1].stopNodes[0];
-  const seq = [];
-  for (let t = 0; t < j.cycle; t += 1000) seq.push(S.stateOf(n, t - j.offset + 8000)); // slot 1 starts at +8000
-  assert.deepEqual(seq.slice(0, 8), [0, 0, 0, 0, 0, 1, 1, 2]);
-  assert.ok(seq.slice(8).every((s) => s === 2));
+  const j = S.junctions[0];
+  assert.equal(j.cycle, 22000);
+  const east = j.approaches.find((a) => a.dir === 1).stopNodes[0], north = j.approaches.find((a) => a.dir === 0).stopNodes[0];
+  const seq = (n, from) => { const out = []; for (let t = 0; t < j.cycle; t += 1000) out.push(S.stateOf(n, t - j.offset + from)); return out; };
+  const green8 = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2];
+  assert.deepEqual(seq(north, 0).slice(0, 11), green8); // north-south from 0
+  assert.deepEqual(seq(east, 11000).slice(0, 11), green8); // east-west from 11000
+  assert.ok(seq(north, 0).slice(10).every((s) => s === 2) && seq(east, 11000).slice(10).every((s) => s === 2));
 });
 
 test("non-stop nodes report -1; a 10 s jump equals stepping", () => {

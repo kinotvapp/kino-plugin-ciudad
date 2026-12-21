@@ -4,7 +4,33 @@ const CRUISE = { car: 150, moto: 170, heavy: 110 };
 const ACCEL = 120, BRAKE = 400, GAP = 20, TURN_MS = 150, TURN_LEN = 8, TRIES = 20, MAX_DT = 100, BREAK_MS = 20000, SLOW = 20, AHEAD = 3;
 // PLAN: route nodes known ahead (a stop line, its junction and the cells after it are held in one go);
 // TAILS: cells behind the last node that a long body still covers
-const PLAN = 24, TAILS = 4;
+const PLAN = 24, TAILS = 4, QUEUE = 320;
+// the 8 cells around a turn cell, as (a, b): a steps along the old heading, b along the new one
+const AROUND = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, -1, 1, -1, -1, 1];
+
+// Which of AROUND a turn sweeps (bit k = cell k) for a len x wid body on tile-sized cells. The body turns about its
+// centre: it reaches the turn cell's centre heading along a, then leaves along b while the angle left decays at least
+// as fast as exp(-moved / TURN_LEN) (time also turns it). Every angle between 0 and that bound is sampled; a cell
+// counts if the body gets more than 1 u into it (a body there keeps 1 u inside its lane cell, the test allows 2).
+function swingMask(len, wid, tile) {
+  const h = tile / 2;
+  let mask = 0;
+  for (let s = 0; s <= 2 * tile; s++) for (let left = 0, top = 90 * Math.exp(-s / TURN_LEN); left <= top + 1e-9; left += 2) {
+    const phi = (90 - Math.min(left, top)) * Math.PI / 180, hx = Math.sin(phi), hy = Math.cos(phi), qx = hy, qy = -hx;
+    for (let k = 0; k < 8; k++) {
+      if (mask & (1 << k)) continue;
+      const dx = AROUND[k * 2 + 1] * tile - s, dy = AROUND[k * 2] * tile; // cell centre from the body centre (x along b, y along a)
+      let apart = false;
+      for (let ax = 0; ax < 4 && !apart; ax++) {
+        const ux = ax === 0 ? 1 : ax === 1 ? 0 : ax === 2 ? hx : qx, uy = ax === 0 ? 0 : ax === 1 ? 1 : ax === 2 ? hy : qy;
+        const body = len / 2 * Math.abs(hx * ux + hy * uy) + wid / 2 * Math.abs(qx * ux + qy * uy), cell = h * (Math.abs(ux) + Math.abs(uy));
+        apart = Math.abs(dx * ux + dy * uy) > body + cell - 1;
+      }
+      if (!apart) mask |= 1 << k;
+    }
+  }
+  return mask;
+}
 
 function mulberry32(a) {
   return () => {
@@ -16,6 +42,8 @@ function mulberry32(a) {
 }
 
 // signals (optional, from signals.mjs): cars stop at red and keep junctions clear; without it there are no lights.
+export { swingMask }; // for tests
+
 export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1, signals = null }) {
   const rng = mulberry32(seed);
   const nodes = lanes.nodes;
@@ -25,6 +53,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   let now = 0;
   let total = 0;
   for (const v of vehicles) total += v.weight ?? 1;
+  const swings = new Map(signals ? vehicles.map((v) => [v, swingMask(v.length, v.width, tile)]) : []);
   for (let i = 0; i < count; i++) {
     let roll = rng() * total, vehicle = vehicles[vehicles.length - 1];
     for (const v of vehicles) { roll -= v.weight ?? 1; if (roll < 0) { vehicle = v; break; } }
@@ -33,7 +62,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       cruise: CRUISE[vehicle.kind] * (0.9 + 0.2 * rng()), placed: false, wait: 0,
       from: -1, to: -1, ahead: new Int32Array(PLAN), nres: 0, cf: -1, ct: -1,
       tailK: new Int32Array(TAILS), tailD: new Float64Array(TAILS), ntail: 0,
-      boxS: -1, boxQ: 0, jHold: -1, lineS: -1, lineF: 0, held: false, blk: -1,
+      boxS: -1, boxQ: 0, swC: -1, swK: new Int32Array(8), nsw: 0, swing: swings.get(vehicle) ?? 0, lineS: -1, lineF: 0, held: false, blk: -1,
     });
   }
 
@@ -55,8 +84,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   }
   // With signals the junction cells, the crosswalk run before them and the cells after them (as many as the longest
   // body needs) are contested too. A car enters past a stop node only with that whole box held; nobody spawns in it.
-  const inJ = new Uint8Array(size), noSpawn = new Uint8Array(size), jOf = new Int32Array(size).fill(-1);
-  const jCells = signals ? signals.junctions.map((j) => j.cells.map((x) => x.r * cols + x.c)) : [];
+  const inJ = new Uint8Array(size), noSpawn = new Uint8Array(size);
   const stopOf = signals ? signals.stopOf : null;
   const straightNext = (n) => { for (const m of nodes[n].next) if (nodes[m].dir === nodes[n].dir) return m; return -1; };
   // cells after a junction a box holds: stopping GAP behind whatever is beyond them keeps the centre out of the junction
@@ -64,7 +92,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   if (signals) {
     let most = 1;
     for (const v of vehicles) most = Math.max(most, exitCells(v));
-    signals.junctions.forEach((j, ji) => { for (const x of j.cells) { const k = x.r * cols + x.c; inJ[k] = noSpawn[k] = contested[k] = 1; jOf[k] = ji; } });
+    signals.junctions.forEach((j) => { for (const x of j.cells) { const k = x.r * cols + x.c; inJ[k] = noSpawn[k] = contested[k] = 1; } });
     for (let n = 0; n < nodes.length; n++) {
       if (stopOf[n] >= 0) for (let m = straightNext(n), g = 0; m >= 0 && g < 8 && !inJ[cellOf(m)]; m = straightNext(m), g++) noSpawn[cellOf(m)] = contested[cellOf(m)] = 1;
       if (inJ[cellOf(n)]) for (const m0 of nodes[n].next) for (let m = m0, g = 0; m >= 0 && g < most && !inJ[cellOf(m)]; m = straightNext(m), g++) contested[cellOf(m)] = 1;
@@ -73,9 +101,10 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
 
   const claim = (i, k) => { if (!contested[k] || owner[k] === i + 1) return true; if (owner[k] !== 0) return false; owner[k] = i + 1; return true; };
   function holds(car, k) {
-    if (k === car.cf || k === car.ct || (car.jHold >= 0 && jOf[k] === car.jHold)) return true;
+    if (k === car.cf || k === car.ct) return true;
     for (let q = 0; q < car.nres; q++) if (cellOf(car.ahead[q]) === k) return true;
     for (let q = 0; q < car.ntail; q++) if (car.tailK[q] === k) return true;
+    for (let q = 0; q < car.nsw; q++) if (car.swK[q] === k) return true;
     return false;
   }
   const drop = (car, i, k) => { if (k >= 0 && owner[k] === i + 1 && !holds(car, k)) owner[k] = 0; };
@@ -84,17 +113,18 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     free(i, car.cf); free(i, car.ct);
     for (let q = 0; q < car.nres; q++) free(i, cellOf(car.ahead[q]));
     for (let q = 0; q < car.ntail; q++) free(i, car.tailK[q]);
-    if (car.jHold >= 0) { const js = jCells[car.jHold]; for (let q = 0; q < js.length; q++) free(i, js[q]); }
-    car.cf = car.ct = -1; car.nres = car.ntail = 0; car.boxS = car.lineS = car.jHold = -1;
+    for (let q = 0; q < car.nsw; q++) free(i, car.swK[q]);
+    car.cf = car.ct = -1; car.nres = car.ntail = car.nsw = 0; car.boxS = car.lineS = car.swC = -1;
   }
-  // whole-junction hold of a turning car: let go once nothing it holds on its own is a junction cell
-  function releaseJunction(car, i) {
-    if (inJ[car.cf] || inJ[car.ct]) return;
-    for (let q = 0; q < car.nres; q++) if (inJ[cellOf(car.ahead[q])]) return;
-    for (let q = 0; q < car.ntail; q++) if (inJ[car.tailK[q]]) return;
-    const js = jCells[car.jHold];
-    car.jHold = -1;
-    for (let q = 0; q < js.length; q++) drop(car, i, js[q]);
+  // the cells a turn swings the body through go once the turn cell is behind us (only the tail may still be on it)
+  function releaseSwing(car, i, force) {
+    if (!force) {
+      if (car.cf === car.swC || car.ct === car.swC) return;
+      for (let q = 0; q < car.nres; q++) if (cellOf(car.ahead[q]) === car.swC) return;
+    }
+    const n = car.nsw;
+    car.nsw = 0; car.swC = -1;
+    for (let q = 0; q < n; q++) drop(car, i, car.swK[q]);
   }
   // a contested cell behind the car stays held until the tail has left it
   function addTail(car, i, k, d) {
@@ -156,23 +186,32 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (stopOf[car.ahead[p]] >= 0) { out = need; p++; break; } // the next junction's line: its own box takes over
     }
     if (out < need) return; // shortcut: a box longer than the plan never opens; PLAN covers 3x3 junctions with one turn
-    // A turn swings the body (a bus by most of a cell) into the cells around the turn cell: the turner takes the whole
-    // junction and needs those cells clear of other bodies.
-    let c = conflict(car, i, q, p), jt = -1;
-    for (let r = q + 1; r < p && c < 0; r++) {
-      const n = car.ahead[r], k = cellOf(n);
-      if (!inJ[k] || nodes[n].dir === nodes[car.ahead[r - 1]].dir) continue;
-      jt = jOf[k];
-      const js = jCells[jt];
-      for (let x = 0; x < js.length; x++) { const o = owner[js[x]]; if (o !== 0 && o !== i + 1) { c = o - 1; break; } }
-      for (let dr = -1; dr <= 1 && c < 0; dr++) for (let dc = -1; dc <= 1; dc++) {
-        const o = owner[k + dr * cols + dc] | 0; // | 0: off the grid reads as free
+    // A turn rotates the body about its centre on the turn cell, so its corners (a bus's by up to ~30 u) sweep some of
+    // the cells around it (swingMask). A turner holds those too.
+    let c = conflict(car, i, q, p), tc = -1, nsw = 0;
+    for (let r = q + 1; r < p && c < 0 && tc < 0; r++) {
+      const n = car.ahead[r], b = car.ahead[r - 1];
+      if (!inJ[cellOf(n)] || nodes[n].dir === nodes[b].dir) continue;
+      tc = cellOf(n);
+      const da = DIR[nodes[b].dir], db = DIR[nodes[n].dir];
+      for (let s2 = 0; s2 < 8; s2++) {
+        if (!(car.swing & (1 << s2))) continue;
+        const sa = AROUND[s2 * 2], sb = AROUND[s2 * 2 + 1], cc = nodes[n].c + sa * da[0] + sb * db[0], rr = nodes[n].r + sa * da[1] + sb * db[1];
+        if (cc < 0 || rr < 0 || cc >= cols || rr >= lanes.rows) continue;
+        const k = rr * cols + cc, o = owner[k];
         if (o !== 0 && o !== i + 1) { c = o - 1; break; }
+        if (contested[k]) car.swK[nsw++] = k;
       }
     }
-    if (c >= 0) { car.blk = c; if (car.wait <= BREAK_MS) return; stats.breakerFires++; }
+    if (c >= 0) {
+      car.blk = c;
+      // the route past the line is not held yet: draw it again, so a blocked turn or exit can give way to the other one
+      if (car.wait <= BREAK_MS) { for (let r = q; r < PLAN; r++) extend(car, r); return; }
+      stats.breakerFires++;
+    }
     for (let r = q; r < p; r++) claim(i, cellOf(car.ahead[r]));
-    if (jt >= 0) { const js = jCells[jt]; car.jHold = jt; for (let x = 0; x < js.length; x++) claim(i, js[x]); }
+    for (let r = 0; r < nsw; r++) claim(i, car.swK[r]);
+    car.nsw = nsw; car.swC = tc;
     car.nres = p; car.boxS = s; car.boxQ = q;
   }
 
@@ -220,11 +259,24 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     if (nx.length === 1) return nx[0];
     let straight = -1;
     for (let k = 0; k < nx.length; k++) if (nodes[nx[k]].dir === dir) straight = nx[k];
+    if (signals && inJ[cellOf(from)]) return pickAtLight(nx, dir, straight, straightOnly);
     if (straight < 0) return nx[(rng() * nx.length) | 0];
     if (straightOnly || rng() < 0.5) return straight;
     let k = (rng() * (nx.length - 1)) | 0;
     if (nx[k] === straight) k = nx.length - 1; // straight is skipped; the others share the rest evenly
     return nx[k];
+  }
+  // At a signal: straight on or right only. A phase lets both directions of an axis go, so a left turn would cross the
+  // oncoming lane; straight lines and right turns never cross. Half go straight when both exist.
+  function pickAtLight(nx, dir, straight, straightOnly) {
+    const left = (dir + 3) % 4;
+    let rights = 0;
+    for (let k = 0; k < nx.length; k++) { const d = nodes[nx[k]].dir; if (d !== dir && d !== left) rights++; }
+    if (straight >= 0 && (straightOnly || rights === 0 || rng() < 0.5)) return straight;
+    if (rights === 0) return nx[(rng() * nx.length) | 0]; // shortcut: a lane with only a left way on keeps it; none in our maps
+    let m = (rng() * rights) | 0;
+    for (let k = 0; k < nx.length; k++) { const d = nodes[nx[k]].dir; if (d !== dir && d !== left && m-- === 0) return nx[k]; }
+    return straight;
   }
   // one turn per junction crossing: no loops inside a box, so its route always fits the plan
   function turned(car, q) {
@@ -274,7 +326,8 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (noSpawn[k0] || noSpawn[k1] || (contested[k0] && owner[k0] !== 0) || (contested[k1] && owner[k1] !== 0)) continue;
       car.x = x; car.y = y;
       start(car, i, n, to, pickNext(to, false));
-      if (car.nres >= AHEAD && car.boxS < 0) return; // no popping in already committed to a light
+      // no popping in already committed to a light, nor at the back of a queue (a car within QUEUE ahead on the route)
+      if (car.nres >= AHEAD && car.boxS < 0 && !(signals && leadRoom(car, i, QUEUE) < QUEUE)) return;
       releaseAll(car, i); car.placed = false; car.x = car.y = -1e9; // would pop in with no room to stop: try another spot
     }
   }
@@ -305,7 +358,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
           const a = car.boxQ, b = car.nres;
           car.nres = a; car.boxS = -1;
           for (let q = a; q < b; q++) drop(car, i, cellOf(car.ahead[q]));
-          if (car.jHold >= 0) releaseJunction(car, i);
+          if (car.nsw) releaseSwing(car, i, true);
         }
       }
       // reservations: stop with the nose short of the first cell we do not hold (never past the centre of `to` without ahead[0])
@@ -345,7 +398,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       // the breaker clock runs only while a crossing car's reservation holds us back, not a light or a queue ahead
       const b = car.blk >= 0 ? cars[car.blk] : null;
       car.wait = car.speed < SLOW && car.nres < AHEAD && !car.held && !(signals && b && b.hx * hx + b.hy * hy >= 0.5) ? car.wait + dt * 1000 : 0;
-      if (car.jHold >= 0) releaseJunction(car, i);
+      if (car.nsw) releaseSwing(car, i, false);
       if (signals) countRedEntry(car, len);
       aim(car);
       const want = Math.atan2(car.hx, -car.hy);

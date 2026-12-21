@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildLanes, laneCells } from "../game/lanes.mjs";
-import { createTraffic } from "../game/traffic.mjs";
+import { createTraffic, swingMask } from "../game/traffic.mjs";
 import { buildSignals } from "../game/signals.mjs";
 
 const lattice = (w, p, size) => {
@@ -108,6 +108,15 @@ test("the vehicle mix follows the spawn weights (missing weight counts as 1)", (
   const ids = pick(3).split(",");
   assert.ok(ids.filter((v) => v === "a").length >= 150, "a dominates");
   assert.equal(pick(3), pick(3)); // deterministic per seed
+});
+
+test("a turn sweeps more cells around the turn cell for a longer body", () => {
+  // bits follow AROUND: +a, -a, +b, -b, +a+b, -a-b, +a-b, -a+b (a = old heading, b = new heading)
+  const bus = swingMask(85.33, 30, 32), sedan = swingMask(48, 25.7, 32), moto = swingMask(22.4, 12, 32);
+  assert.equal(bus & 0b111111, 0b111111, "a bus swings into the cells on both headings and both near diagonals");
+  assert.ok(sedan & (1 << 5), "a sedan's rear swings into the diagonal behind the turn");
+  assert.equal(moto, 1 << 2, "a moto only touches the cell it turns into");
+  assert.equal(bus & (1 << 6), 0, "nothing reaches the far diagonals");
 });
 
 // --- traffic lights (lattice junction at cells 14-15 x 14-15; southbound lane is column 14, its stop node (14,13)) ---
