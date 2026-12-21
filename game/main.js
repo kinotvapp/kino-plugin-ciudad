@@ -1,13 +1,19 @@
 // Kino Ciudad: Kino walks a top-down city drawn with WebGL (#city); menus, joystick and HUD go on a 2D canvas above (#ui).
 // Everything the page needs is inside this folder (the page has no network): the kit lives in ./kit.
-import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, scenes, menu, button, label, t, kinoTheme, fpsMeter } from "./kit/index.mjs";
+import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, scenes, menu, button, label, t, kinoTheme, fpsMeter, cameraFx } from "./kit/index.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
 import { easeTo, clampCamera } from "./kit/td-math.mjs";
 import { paintAtlas } from "./city-art.mjs";
 import { createWalker } from "./walker.mjs";
-import { solidGrid, moveBox } from "./collide.mjs";
+import { solidGrid, moveBox, isSolidCell } from "./collide.mjs";
 import { createScaler } from "./res-scale.mjs";
+import { buildLanes, laneCells } from "./lanes.mjs";
+import { createTraffic } from "./traffic.mjs";
+import { VEHICLES } from "./vehicles.mjs";
+import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
+import { createHealth } from "./health.mjs";
+import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -20,6 +26,7 @@ globalThis.kino ??= {
 };
 
 const TILE = 32, FLOOR_H = 32, KINO_SIZE = 22, KINO_BOX = 8, FOV = Math.PI / 3, Z_WALK = 420, Z_RUN = 650;
+const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
@@ -53,6 +60,10 @@ const play = (() => {
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
   let camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
   let hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0;
+  // Hits: knockback velocity decays to zero over KNOCK_MS; the shake offsets the camera, not Kino.
+  const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
+  let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, noiseI = 0, face = null;
+  const noise = [];
   kino.app.onResume?.(() => scaler.hold());
 
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
@@ -82,37 +93,97 @@ const play = (() => {
     const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
     const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => tileLayers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true));
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
-    city = { grid, me, mapW: map.cols * TILE, mapH: map.rows * TILE };
+    const { cols, rows } = map;
+    const lanes = buildLanes(cols, rows, (c, r) => { const id = map.tileAt("ground", c, r)?.id; return (id === 0 || id === 3) && !map.tileAt("buildings", c, r); });
+    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES });
+    // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
+    const cell = { x: 0, y: 0, w: TILE, h: TILE };
+    const clearOfCars = (c, r) => {
+      cell.x = c * TILE; cell.y = r * TILE;
+      for (let i = 0; i < traffic.cars.length; i++) if (traffic.cars[i].placed && carOverlaps(traffic.cars[i], cell)) return false;
+      return true;
+    };
+    const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);
+    const isLane = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && lane[r * cols + c] === 1;
+    // Kino's face for the meter: the head of his front-facing idle frame (sheet cell 0, 0).
+    face = document.createElement("canvas"); face.width = face.height = 32;
+    face.getContext("2d").drawImage(assets.images.sheet, 16, 14, 32, 32, 0, 0, 32, 32);
+    // TV static for the switch-off: four noise frames, cycled one per frame.
+    for (let k = 0; k < 4; k++) {
+      const n = document.createElement("canvas"); n.width = 160; n.height = 90;
+      const nc = n.getContext("2d"), img = nc.createImageData(160, 90);
+      for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
+      nc.putImageData(img, 0, 0); noise.push(n);
+    }
+    city = { grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, clearOfCars, isSidewalk, isLane, spawn: { c: map.properties.spawnCol, r: map.properties.spawnRow } };
   }
 
   return {
-    enter() { uiDirty = true; scaler.hold(); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
+    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
     update(dt) {
       if (!city) return;
-      state = walker.update(stick.dx, stick.dy, stick.strength, dt);
-      moveBox(city.me, state.vx * dt / 1000, state.vy * dt / 1000, city.grid);
+      const { me, grid, traffic } = city, alive = health.phase === "alive";
+      if (alive && knockLeft > 0) {
+        const k = knockLeft / KNOCK_MS;
+        state = walker.update(0, 0, 0, dt);
+        moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, grid);
+        knockLeft -= dt;
+      } else if (alive) {
+        state = walker.update(stick.dx, stick.dy, stick.strength, dt);
+        moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, grid);
+      }
       camZ = easeTo(camZ, state.running ? Z_RUN : Z_WALK, dt, 300);
+      // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
+      clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
+      const halfDiag = Math.hypot(cam.w, cam.h) / 2;
+      traffic.update(dt, cam.x, cam.y, 1.5 * halfDiag, 1.1 * halfDiag);
+      if (alive) {
+        for (let i = 0; i < traffic.cars.length; i++) {
+          const car = traffic.cars[i];
+          if (!car.placed || !carOverlaps(car, me)) continue;
+          const dmg = hitDamage(car.speed, car.vehicle.kind);
+          if (dmg > 0 && health.hit(dmg)) {
+            const kb = knockback(car, me);
+            knockVx = kb.vx; knockVy = kb.vy; knockLeft = KNOCK_MS; flashLeft = FLASH_MS;
+            shake.shake(6, 200);
+          }
+          if (!pushOut(car, me, grid)) nearestFree(grid, me, city.clearOfCars);
+        }
+      }
+      flashLeft -= dt; shake.update(dt);
+      offT = health.phase === "off" ? offT + dt : 0;
+      fadeIn = Math.max(0, fadeIn - dt);
+      if (health.update(dt) === "respawn") {
+        const at = respawnCell(city.cols, city.rows, { c: Math.floor((me.x + KINO_BOX / 2) / TILE), r: Math.floor((me.y + KINO_BOX / 2) / TILE) }, city.isSidewalk, city.isLane, city.spawn);
+        me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
+        knockLeft = 0; fadeIn = FADE_IN_MS;
+      }
     },
     draw() {
       const now = performance.now();
       if (lastDraw) frameTiming(now - lastDraw);
       lastDraw = now;
       if (problem) { overlayMessage(t({ es: "No se pudo dibujar la ciudad en este aparato.", en: "The city could not be drawn on this device." })); return; }
-      if (!city) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads
-      const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2;
+      if (!city || !cam.w) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads (cam is set by update)
+      const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
       meter.drawStart();
-      // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
-      clampCamera(cam, x, y, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
-      gl.setCamera(cam.x, cam.y, camZ, FOV);
-      gl.sprite(x, y, 12, KINO_SIZE, KINO_SIZE, state.frame, state.dir);
+      gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV);
+      for (let i = 0; i < cars.length; i++) {
+        const car = cars[i], v = car.vehicle;
+        if (car.placed) gl.quad(car.x, car.y, 2, v.width, v.length, v.u0, v.v0, v.u1, v.v1, car.angle);
+      }
+      if (!health.blink) gl.sprite(x, y, 12, KINO_SIZE, KINO_SIZE, state.frame, state.dir, flashLeft > 0 ? 2.5 : 1);
       gl.draw();
       meter.drawEnd();
-      // #ui is only repainted while something shows on it, plus once to clear it when that stops.
-      const show = stick.active || hud;
-      if (show || uiDirty) {
+      // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
+      const key = meterKey(health.value, health.max, health.blink);
+      const off = health.phase === "off" || fadeIn > 0, show = stick.active || hud || off;
+      if (show || uiDirty || key !== lastKey) {
         ctx.clearRect(0, 0, view.viewW, view.viewH);
-        uiDirty = show;
+        uiDirty = show; lastKey = key;
+        if (off) drawSwitchOff();
         if (stick.active) stick.draw(ctx);
+        drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
         if (hud) drawHud();
       }
     },
@@ -127,12 +198,25 @@ const play = (() => {
     if (scaler.frame(ms)) resize();
   }
   function drawHud() {
-    meter.draw(ctx, 4, 4);
+    meter.draw(ctx, 4, 28);
     const s = gl.stats;
     ctx.save();
-    ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(4, 19, 170, 14);
+    ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(4, 43, 170, 14);
     ctx.fillStyle = "#fff"; ctx.font = "10px monospace"; ctx.textBaseline = "top";
-    ctx.fillText(`${t({ es: "llamadas", en: "draw calls" })} ${s.drawCalls}  ${t({ es: "triáng.", en: "tris" })} ${s.tris}  ${t({ es: "escala", en: "scale" })} ${scaler.scale}`, 6, 21);
+    ctx.fillText(`${t({ es: "llamadas", en: "draw calls" })} ${s.drawCalls}  ${t({ es: "triáng.", en: "tris" })} ${s.tris}  ${t({ es: "escala", en: "scale" })} ${scaler.scale}`, 6, 45);
+    ctx.restore();
+  }
+  // Switch-off: static rises to 0.9 over the first half, then black fades to opaque; after the respawn black fades out.
+  function drawSwitchOff() {
+    ctx.save();
+    if (offT > 0) {
+      const p = offT / OFF_MS;
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = Math.min(0.9, 1.8 * p);
+      ctx.drawImage(noise[noiseI = (noiseI + 1) & 3], 0, 0, view.viewW, view.viewH);
+      ctx.globalAlpha = Math.min(1, Math.max(0, 2 * p - 1));
+    } else ctx.globalAlpha = fadeIn / FADE_IN_MS;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, view.viewW, view.viewH);
     ctx.restore();
   }
   function overlayMessage(text) {

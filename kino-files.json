@@ -21,6 +21,11 @@
       "sha256": "867b320a1d608c5de91c817d45b68f46e6775db504680910b5e54d61952a5b11"
     },
     {
+      "path": "game/health-hud.mjs",
+      "bytes": 1366,
+      "sha256": "17d0816adedb52b8cc3423507afc7fe74e1ee78b072879a61b9da608e4a994aa"
+    },
+    {
       "path": "game/health.mjs",
       "bytes": 1601,
       "sha256": "450945a9fefc0ea802db92bff5437fe1beb695e4d8e5654ea4fecf59b0843366"
@@ -172,8 +177,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 8922,
-      "sha256": "796300ffcce74c69035c39afc716fcec32dc7f75e1889e46c74c36e6cb174cd8"
+      "bytes": 14270,
+      "sha256": "e15bc73cf76eaa562e968ef8c610600962779c0b8cad586ae80ad8ec53ce525e"
     },
     {
       "path": "game/res-scale.mjs",
