@@ -1,0 +1,39 @@
+// Top-down camera math for Kino canvas/WebGL games (MIT, no dependencies): column-major Float32Array(16), no allocations.
+
+export function perspective(out, fovYRad, aspect, near, far) {
+  const f = 1 / Math.tan(fovYRad / 2), nf = 1 / (near - far);
+  out.fill(0);
+  out[0] = f / aspect; out[5] = f;
+  out[10] = (far + near) * nf; out[11] = -1; out[14] = 2 * far * near * nf;
+  return out;
+}
+
+// World: x right, y down the screen, z up toward the camera. Eye (x,y,z) looks at (x,y,0).
+export function lookDown(out, x, y, z) {
+  out.fill(0);
+  out[0] = 1; out[5] = -1; out[10] = 1; out[15] = 1;
+  out[12] = -x; out[13] = y; out[14] = -z;
+  return out;
+}
+
+// out = a * b (out must not alias a or b).
+export function mul(out, a, b) {
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) {
+      out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+    }
+  }
+  return out;
+}
+
+export function groundRect(out, camX, camY, camZ, fovYRad, aspect) {
+  out.h = 2 * camZ * Math.tan(fovYRad / 2);
+  out.w = out.h * aspect;
+  out.x = camX - out.w / 2;
+  out.y = camY - out.h / 2;
+  return out;
+}
+
+export function easeTo(current, target, dtMs, tauMs) {
+  return current + (target - current) * (1 - Math.exp(-dtMs / tauMs));
+}
