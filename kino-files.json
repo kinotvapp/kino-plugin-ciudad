@@ -11,6 +11,11 @@
       "sha256": "63d03a206c79ebbee05c5ecc5cfd7fee8963b4fea9e76d7c99c59bf126b8bfbf"
     },
     {
+      "path": "game/camera.mjs",
+      "bytes": 305,
+      "sha256": "11f64ece38d63b23e00fb5b7ee712b216e4d5bf7ff76a640aec05f2319bb8b96"
+    },
+    {
       "path": "game/city-art.mjs",
       "bytes": 7099,
       "sha256": "5252370dccf5daa34bcb90018a9c0168cc046158882c22c55acc890b13203974"
@@ -152,8 +157,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 11646,
-      "sha256": "97e207328a59aa02ffe3d87d82b69cb16d715b04afb04cf573cd9ea2fc3a43f4"
+      "bytes": 11444,
+      "sha256": "9b12230c86e0aa148d8349674da3e0b46e9cfba9deca7d196946cfe4818053b7"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -177,8 +182,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 14619,
-      "sha256": "4da1375b12888e8142ef0fa777555902f49f5f03c6d49fb409de0a9bec8456ef"
+      "bytes": 14624,
+      "sha256": "b3dc8a87b5195ec3622d945b754fa735addef69cae4b90074f606384f7d5acb3"
     },
     {
       "path": "game/res-scale.mjs",
