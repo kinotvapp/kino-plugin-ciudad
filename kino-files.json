@@ -32,8 +32,8 @@
     },
     {
       "path": "game/hit.mjs",
-      "bytes": 4187,
-      "sha256": "38671e63f5eeb956d8b95555ad6910742f18fc103267a65c236d5bd0c801fc57"
+      "bytes": 4549,
+      "sha256": "48123e04edd9c7961574d24a9e8372160c47d312354ba18120174e16bc3d070b"
     },
     {
       "path": "game/index.html",
@@ -172,13 +172,13 @@
     },
     {
       "path": "game/lanes.mjs",
-      "bytes": 4008,
-      "sha256": "2e2193cd4d0fa7e8192bfa77aba531d5078eba95a362d3528149001f8e1c59d6"
+      "bytes": 3983,
+      "sha256": "6650e47c90e4b9b4d00f931a1f5d2a8a276dc1d7c4d4f76aa8e701ef019e9c0b"
     },
     {
       "path": "game/main.js",
-      "bytes": 14270,
-      "sha256": "e15bc73cf76eaa562e968ef8c610600962779c0b8cad586ae80ad8ec53ce525e"
+      "bytes": 14628,
+      "sha256": "a1ed7efc6da3abe2ad25d0357d70ecd2222226f1d9f9cb898bcf401d203db47d"
     },
     {
       "path": "game/res-scale.mjs",
@@ -192,8 +192,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 9221,
-      "sha256": "a59f3c3417c1f0881474b6471d11efd86697dfece24e90080b41051598db452b"
+      "bytes": 9395,
+      "sha256": "2228d8148c2fd44bcec542c1b7a8b7e39a77065618eb3bf301b55e2423901e6f"
     },
     {
       "path": "game/vehicles.mjs",
@@ -202,8 +202,8 @@
     },
     {
       "path": "game/walker.mjs",
-      "bytes": 1459,
-      "sha256": "3b682cada5e363ecd3833afd82701fba3a475b121264b61f8fcc172be1fc7233"
+      "bytes": 1460,
+      "sha256": "4816ceeb3d08701ed96f4f896b76ab8f16a9aae6fdc2fbe59ca0c2d932194c50"
     }
   ],
   "packs": {}

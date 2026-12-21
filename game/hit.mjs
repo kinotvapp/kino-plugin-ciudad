@@ -33,18 +33,23 @@ export function knockback(car, box) {
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** Moves the box out of the car along the shortest free side (via moveBox). False when walls keep it overlapping. */
+const probe = { x: 0, y: 0, w: 0, h: 0 }, dist = [0, 0, 0, 0]; // reused: this runs every frame Kino presses into a car
 export function pushOut(car, box, grid) {
   if (!carOverlaps(car, box)) return true;
-  const probe = { ...box };
-  const tries = DIRS.map(([ux, uy]) => {
+  probe.w = box.w; probe.h = box.h;
+  for (let k = 0; k < 4; k++) {
+    const ux = DIRS[k][0], uy = DIRS[k][1];
     probe.x = box.x; probe.y = box.y;
     let d = 0;
     while (d < 200 && carOverlaps(car, probe)) { d += 0.5; probe.x = box.x + ux * d; probe.y = box.y + uy * d; }
-    return { ux, uy, d: d + 0.05 };
-  }).sort((a, b) => a.d - b.d);
+    dist[k] = d + 0.05;
+  }
   const { x, y } = box;
-  for (const t of tries) {
-    moveBox(box, t.ux * t.d, t.uy * t.d, grid);
+  for (let n = 0; n < 4; n++) {
+    let k = -1; // shortest remaining side (stable: first wins ties, like the old sort); Infinity marks it used
+    for (let j = 0; j < 4; j++) if (k < 0 || dist[j] < dist[k]) k = j;
+    const d = dist[k]; dist[k] = Infinity;
+    moveBox(box, DIRS[k][0] * d, DIRS[k][1] * d, grid);
     if (!carOverlaps(car, box)) return true;
     box.x = x; box.y = y;
   }

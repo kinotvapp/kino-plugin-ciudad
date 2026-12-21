@@ -1,4 +1,4 @@
-// Walker logic: joystick -> velocity, 8-way facing (row of kino.png), run after holding one direction.
+// Walker logic: joystick -> velocity, 8-way facing (row of sheet.png), run after holding one direction.
 export const DIRS = ["s", "se", "e", "ne", "n", "no", "o", "so"];
 
 // Screen y down: (0,1) -> 0 "s", (1,0) -> 2 "e", (0,-1) -> 4 "n".

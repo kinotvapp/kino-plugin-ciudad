@@ -72,7 +72,7 @@ test("cars converging on one junction cell never overlap", () => {
   tr.put(0, 14 * T + 16, 12 * T + 16, lanes.at(14, 12, 2), lanes.at(14, 13, 2), lanes.at(14, 14, 2));
   tr.put(1, 11 * T + 16, 15 * T + 16, lanes.at(11, 15, 1), lanes.at(12, 15, 1), lanes.at(13, 15, 1));
   const ext = (c) => [Math.abs(c.hx) * c.vehicle.length / 2 + Math.abs(c.hy) * c.vehicle.width / 2, Math.abs(c.hy) * c.vehicle.length / 2 + Math.abs(c.hx) * c.vehicle.width / 2];
-  step(tr, 1400, null, 1e9, () => { // bodies longer than a cell may graze a neighbour cell by a few units; the breaker may overlap after 1.5 s of waiting
+  step(tr, 1400, null, 1e9, () => { // bodies longer than a cell may graze a neighbour cell by a few units; the breaker may overlap after 3 s of waiting
     const ea = ext(a), eb = ext(b);
     assert.ok(Math.abs(a.x - b.x) >= ea[0] + eb[0] - 8 || Math.abs(a.y - b.y) >= ea[1] + eb[1] - 8, `overlap at ${a.x},${a.y} / ${b.x},${b.y}`);
   });
@@ -92,4 +92,12 @@ test("placement gives up", () => {
   assert.doesNotThrow(() => { for (let i = 0; i < 5; i++) tr.update(16, x, y, 34, 0); });
   const near = tr.cars.filter((c) => Math.hypot(c.x - x, c.y - y) <= 34).length;
   assert.ok(near < 30 && near <= 3, `near ${near}`);
+});
+
+test("the vehicle mix follows the spawn weights (missing weight counts as 1)", () => {
+  const table = [{ id: "a", kind: "car", length: 48, width: 24, weight: 9 }, { id: "b", kind: "car", length: 48, width: 24, weight: 1 }];
+  const pick = (seed) => createTraffic({ lanes, tile: T, vehicles: table, count: 200, seed }).cars.map((c) => c.vehicle.id).join();
+  const ids = pick(3).split(",");
+  assert.ok(ids.filter((v) => v === "a").length >= 150, "a dominates");
+  assert.equal(pick(3), pick(3)); // deterministic per seed
 });

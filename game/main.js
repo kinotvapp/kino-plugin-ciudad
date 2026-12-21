@@ -105,6 +105,10 @@ const play = (() => {
     };
     const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);
     const isLane = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && lane[r * cols + c] === 1;
+    const spawn = { c: map.properties.spawnCol, r: map.properties.spawnRow };
+    const at = respawnCell(cols, rows, spawn, isSidewalk, isLane, spawn); // the spawn cell itself is a live lane
+    me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
+    const clearOffLane = (c, r) => clearOfCars(c, r) && !isLane(c, r);
     // Kino's face for the meter: the head of his front-facing idle frame (sheet cell 0, 0).
     face = document.createElement("canvas"); face.width = face.height = 32;
     face.getContext("2d").drawImage(assets.images.sheet, 16, 14, 32, 32, 0, 0, 32, 32);
@@ -115,7 +119,7 @@ const play = (() => {
       for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
       nc.putImageData(img, 0, 0); noise.push(n);
     }
-    city = { grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, clearOfCars, isSidewalk, isLane, spawn: { c: map.properties.spawnCol, r: map.properties.spawnRow } };
+    city = { grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -147,7 +151,7 @@ const play = (() => {
             knockVx = kb.vx; knockVy = kb.vy; knockLeft = KNOCK_MS; flashLeft = FLASH_MS;
             shake.shake(6, 200);
           }
-          if (!pushOut(car, me, grid)) nearestFree(grid, me, city.clearOfCars);
+          if (!pushOut(car, me, grid) && !nearestFree(grid, me, city.clearOffLane)) nearestFree(grid, me, city.clearOfCars);
         }
       }
       flashLeft -= dt; shake.update(dt);

@@ -53,7 +53,6 @@ export function buildLanes(cols, rows, isRoad) {
     for (const n of nodes) { n.next = []; n.prev = []; }
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
-      if (!n) continue;
       const [dx, dy] = DIR[n.dir];
       const s = index.get(key(n.c + dx, n.r + dy, n.dir));
       if (s !== undefined) n.next.push(s);

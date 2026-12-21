@@ -135,7 +135,7 @@ and are not grid aligned; the grid stays static.
 ### Health meter (HUD)
 
 - Top left, always visible in the play scene: Kino's face (cut from his front-facing idle frame) and a battery-shaped
-  bar with a nub on the right. Green over 50 %, yellow over 25 %, red below; it blinks red during the invulnerable time.
+  bar with a nub on the right. Green over 50 %, yellow over 25 %, red below; it blinks white during the invulnerable time.
 - Drawn on the `#ui` canvas, repainted only when its value or blink state changes.
 - The debug HUD toggle stays on the top-left corner; the fps lines move below the meter.
 

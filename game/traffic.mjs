@@ -17,8 +17,11 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   const nodes = lanes.nodes;
   const half = tile / 2;
   const cars = [];
+  let total = 0;
+  for (const v of vehicles) total += v.weight ?? 1;
   for (let i = 0; i < count; i++) {
-    const vehicle = vehicles[(rng() * vehicles.length) | 0];
+    let roll = rng() * total, vehicle = vehicles[vehicles.length - 1];
+    for (const v of vehicles) { roll -= v.weight ?? 1; if (roll < 0) { vehicle = v; break; } }
     cars.push({
       x: -1e9, y: -1e9, angle: 0, speed: 0, vehicle, hx: 0, hy: -1,
       cruise: CRUISE[vehicle.kind] * (0.9 + 0.2 * rng()), placed: false, wait: 0,
