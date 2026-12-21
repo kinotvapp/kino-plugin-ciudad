@@ -66,9 +66,9 @@ const play = (() => {
     const atlas = paintAtlas(atlasCanvas.getContext("2d"), 1024);
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.kino, 5, 8);
     gl.upload(buildChunks({
-      cols: map.cols, rows: map.rows, tile: TILE, floorH: 16, chunk: 16,
+      cols: map.cols, rows: map.rows, tile: TILE, floorH: 16, chunk: 16, props: atlas.props,
       groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? atlas.ground[g.id] : null; },
-      buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style] }; },
+      buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style] }; },
     }));
     resize();
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - 7, y: map.properties.spawnRow * TILE + TILE / 2 - 7, w: 14, h: 14, vx: 0, vy: 0,

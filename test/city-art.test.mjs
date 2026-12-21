@@ -9,12 +9,29 @@ function fakeCtx() {
   return ctx;
 }
 
-test("paintAtlas returns 4 ground, 4 roof, 4 wall rects inside 0..1, non-overlapping, inner cell only", () => {
+// A ctx that rasterises fillRect into colour indices (gutter drawImage calls are ignored).
+function rasterCtx(size) {
+  const px = new Int16Array(size * size).fill(-1), colours = [];
+  const ctx = {
+    canvas: {}, fillStyle: "",
+    fillRect(x, y, w, h) {
+      let k = colours.indexOf(ctx.fillStyle);
+      if (k < 0) { k = colours.length; colours.push(ctx.fillStyle); }
+      for (let j = Math.max(0, Math.round(y)); j < Math.min(size, Math.round(y + h)); j++) for (let i = Math.max(0, Math.round(x)); i < Math.min(size, Math.round(x + w)); i++) px[j * size + i] = k;
+    },
+    drawImage() {},
+  };
+  return { ctx, at: (x, y) => px[y * size + x] };
+}
+
+test("paintAtlas returns 4 ground, roof, wall and trim rects and 4 props, inside 0..1, non-overlapping, inner cell only", () => {
   const ctx = fakeCtx();
   const a = paintAtlas(ctx, 1024);
-  const all = [...a.ground, ...a.roof, ...a.wall];
-  assert.equal(a.ground.length, 4); assert.equal(a.roof.length, 4); assert.equal(a.wall.length, 4);
+  assert.equal(a.ground.length, 4); assert.equal(a.roof.length, 4); assert.equal(a.wall.length, 4); assert.equal(a.trim.length, 4);
+  assert.deepEqual(Object.keys(a.props).sort(), ["dark", "glass", "metal", "tank"]);
+  const all = [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props)];
   for (const r of all) {
+    assert.deepEqual(Object.keys(r), ["u0", "v0", "u1", "v1"]);
     assert.ok(r.u0 >= 0 && r.v0 >= 0 && r.u1 <= 1 && r.v1 <= 1);
     assert.ok(Math.abs((r.u1 - r.u0) - 120 / 1024) < 1e-9);
     assert.ok(Math.abs((r.v1 - r.v0) - 120 / 1024) < 1e-9);
@@ -25,4 +42,31 @@ test("paintAtlas returns 4 ground, 4 roof, 4 wall rects inside 0..1, non-overlap
   }
   assert.ok(ctx.calls.some((c) => c[0] === "fillRect"));
   assert.ok(ctx.calls.some((c) => c[0] === "drawImage"), "gutter strips are drawn");
+});
+
+// Seamless: shifting a roof cell by half a cell in both axes gives the same picture, so it has no frame and no
+// centre mark, and neighbouring roof cells join without a grid. It still has a texture (more than one colour).
+test("roof cells are seamless textures without a frame or a centre mark", () => {
+  const { ctx, at } = rasterCtx(1024);
+  const a = paintAtlas(ctx, 1024);
+  for (const [k, r] of a.roof.entries()) {
+    const x0 = Math.round(r.u0 * 1024), y0 = Math.round(r.v0 * 1024), seen = new Set();
+    for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) {
+      const p = at(x0 + x, y0 + y);
+      assert.ok(p >= 0, `roof ${k} pixel ${x},${y} painted`);
+      assert.equal(p, at(x0 + ((x + 60) % 120), y0 + ((y + 60) % 120)), `roof ${k} pixel ${x},${y} repeats at half a cell`);
+      seen.add(p);
+    }
+    assert.ok(seen.size >= 2, `roof ${k} has a texture`);
+  }
+});
+
+// The parapet trim stretches along runs of any length: each row is one colour.
+test("trim cells are constant along each row", () => {
+  const { ctx, at } = rasterCtx(1024);
+  const a = paintAtlas(ctx, 1024);
+  for (const [k, r] of a.trim.entries()) {
+    const x0 = Math.round(r.u0 * 1024), y0 = Math.round(r.v0 * 1024);
+    for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) assert.equal(at(x0 + x, y0 + y), at(x0, y0 + y), `trim ${k} row ${y}`);
+  }
 });
