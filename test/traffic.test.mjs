@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildLanes, laneCells } from "../game/lanes.mjs";
 import { createTraffic } from "../game/traffic.mjs";
+import { buildSignals } from "../game/signals.mjs";
 
 const lattice = (w, p, size) => {
   const on = (x) => [0, 1, 2].some((k) => x >= 4 + k * p && x < 4 + k * p + w);
@@ -18,7 +19,7 @@ const vehicles = [
 ];
 const CAM = [SIZE * T / 2, SIZE * T / 2], KEEP = 600, PLACE = 100;
 const make = (o = {}) => createTraffic({ lanes, tile: T, vehicles, count: 12, seed: 7, ...o });
-const step = (tr, ms, cb, keep = KEEP, each = cb) => { for (let t = 0; t < ms; t += 16) { tr.update(16, CAM[0], CAM[1], keep, PLACE); each?.(); } };
+const step = (tr, ms, cb, keep = KEEP, each = cb, clock = () => 0) => { for (let t = 0; t < ms; t += 16) { tr.update(16, CAM[0], CAM[1], keep, PLACE, clock()); each?.(); } };
 
 test("deterministic for a seed", () => {
   const a = make(), b = make();
@@ -78,11 +79,18 @@ test("cars converging on one junction cell never overlap", () => {
   });
 });
 
+// With lights a car waits up to a red phase at each junction, so "flowing" means: no car waits longer than one cycle
+// plus 10 s and the gridlock breaker (a 20 s last resort) never fires.
 test("traffic keeps flowing", () => {
-  const tr = make({ count: 20 });
-  let moving = 0, frames = 0;
-  step(tr, 60000, null, 1e9, () => { for (const c of tr.cars) if (c.placed) { frames++; if (c.speed > 20) moving++; } });
-  assert.ok(moving / frames >= 0.6, `moving ${(moving / frames).toFixed(2)}`);
+  const signals = buildSignals(lanes, SIZE, SIZE, () => false);
+  const tr = make({ count: 20, signals });
+  const wait = new Float64Array(20);
+  let t = 0, worst = 0;
+  step(tr, 60000, null, 1e9, () => {
+    tr.cars.forEach((c, i) => { wait[i] = c.placed && c.speed <= 20 ? wait[i] + 16 : 0; worst = Math.max(worst, wait[i]); });
+  }, () => (t += 16));
+  assert.ok(worst < signals.junctions[0].cycle + 10000, `longest wait ${worst} ms`);
+  assert.equal(tr.stats.breakerFires, 0);
 });
 
 test("placement gives up", () => {
@@ -100,4 +108,66 @@ test("the vehicle mix follows the spawn weights (missing weight counts as 1)", (
   const ids = pick(3).split(",");
   assert.ok(ids.filter((v) => v === "a").length >= 150, "a dominates");
   assert.equal(pick(3), pick(3)); // deterministic per seed
+});
+
+// --- traffic lights (lattice junction at cells 14-15 x 14-15; southbound lane is column 14, its stop node (14,13)) ---
+const SIG = buildSignals(lanes, SIZE, SIZE, () => false);
+const LINE = 14 * T; // the stop node's cell edge toward the junction
+const lit = (light) => ({ ...SIG, stateOf: (i) => (SIG.stopOf[i] >= 0 ? light.state : -1) });
+const taxi = [vehicles[0]];
+const south = (tr, i, r) => tr.put(i, 14 * T + 16, r * T + 16, lanes.at(14, r, 2), lanes.at(14, r + 1, 2), lanes.at(14, r + 2, 2));
+const inJunction = (c) => { const k = Math.floor(c.x / T), r = Math.floor(c.y / T); return k >= 14 && k <= 15 && r >= 14 && r <= 15; };
+const run = (tr, ms, each) => { for (let t = 0; t < ms; t += 16) { tr.update(16, 14 * T, 10 * T, 1e9, 0, t); each?.(); } };
+
+test("lights: a car stops at the line on red and goes on green", () => {
+  assert.ok(SIG.stopOf[lanes.at(14, 13, 2)] >= 0);
+  const light = { state: 2 };
+  const tr = make({ count: 1, vehicles: taxi, signals: lit(light) });
+  const car = tr.cars[0];
+  south(tr, 0, 6);
+  run(tr, 6000, () => assert.ok(car.y + car.vehicle.length / 2 <= LINE, `nose ${car.y + car.vehicle.length / 2}`));
+  assert.ok(car.speed < 1 && car.y + car.vehicle.length / 2 > LINE - 6, `stopped at the line, nose ${car.y + car.vehicle.length / 2}`);
+  light.state = 0;
+  let entered = false;
+  run(tr, 4000, () => { entered ||= inJunction(car); });
+  assert.ok(entered, "crossed on green");
+  assert.equal(tr.stats.redEntries, 0);
+});
+
+test("lights: yellow past the point of no return goes on; yellow with room to stop stops", () => {
+  const light = { state: 0 };
+  const tr = make({ count: 1, vehicles: taxi, signals: lit(light) });
+  const car = tr.cars[0];
+  south(tr, 0, 6);
+  let slowest = Infinity, crossed = false;
+  run(tr, 4000, () => {
+    const room = LINE - (car.y + car.vehicle.length / 2);
+    if (light.state === 0 && room > 0 && room < car.speed * car.speed / (2 * 400) - 4) light.state = 1;
+    if (light.state === 1 && !crossed) { slowest = Math.min(slowest, car.speed); if (room < 0) crossed = true; }
+  });
+  assert.ok(crossed && slowest > 100, `crossed ${crossed}, slowest ${slowest}`);
+  const tr2 = make({ count: 1, vehicles: taxi, signals: lit({ state: 1 }) });
+  south(tr2, 0, 6);
+  run(tr2, 4000);
+  assert.ok(tr2.cars[0].speed < 1 && tr2.cars[0].y + tr2.cars[0].vehicle.length / 2 <= LINE, "stopped on yellow");
+});
+
+test("lights: on green a car waits at the line while its exits are blocked, never inside the junction", () => {
+  const tr = make({ count: 4, vehicles: taxi, signals: lit({ state: 0 }) });
+  const car = tr.cars[0], blocks = tr.cars.slice(1);
+  // a stopped car on each way out: straight on (south), right turn (west), left turn (east)
+  south(tr, 1, 17);
+  tr.put(2, 12 * T + 16, 14 * T + 16, lanes.at(12, 14, 3), lanes.at(11, 14, 3), lanes.at(10, 14, 3));
+  tr.put(3, 17 * T + 16, 15 * T + 16, lanes.at(17, 15, 1), lanes.at(18, 15, 1), lanes.at(19, 15, 1));
+  south(tr, 0, 6);
+  for (const b of blocks) b.cruise = 0;
+  run(tr, 8000, () => {
+    for (const b of blocks) b.speed = 0;
+    assert.ok(!(car.speed < 1 && inJunction(car)), `stopped in the junction at ${car.x},${car.y}`);
+  });
+  assert.ok(car.speed < 1 && car.y + car.vehicle.length / 2 <= LINE, `waits at the line, nose ${car.y + car.vehicle.length / 2}`);
+  for (const b of blocks) b.cruise = 150;
+  let entered = false;
+  run(tr, 8000, () => { entered ||= inJunction(car); assert.ok(!(car.speed < 1 && inJunction(car))); });
+  assert.ok(entered, "goes once the exits clear");
 });

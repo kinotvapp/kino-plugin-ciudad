@@ -11,6 +11,7 @@ import { solidGrid, moveBox, isSolidCell } from "./collide.mjs";
 import { createScaler } from "./res-scale.mjs";
 import { buildLanes, laneCells } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
+import { buildSignals } from "./signals.mjs";
 import { VEHICLES } from "./vehicles.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { createHealth } from "./health.mjs";
@@ -96,7 +97,9 @@ const play = (() => {
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
     const lanes = buildLanes(cols, rows, (c, r) => { const id = map.tileAt("ground", c, r)?.id; return (id === 0 || id === 3) && !map.tileAt("buildings", c, r); });
-    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES });
+    // A light at every junction; crosswalks (ground id 3) put the stop line before them.
+    const signals = buildSignals(lanes, cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
+    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals });
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
     const cell = { x: 0, y: 0, w: TILE, h: TILE };
     const clearOfCars = (c, r) => {
@@ -120,13 +123,15 @@ const play = (() => {
       for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
       nc.putImageData(img, 0, 0); noise.push(n);
     }
-    city = { grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
+    city = { grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
     enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
     update(dt) {
       if (!city) return;
+      city.clock += dt;
       const { me, grid, traffic } = city, alive = health.phase === "alive";
       if (alive && knockLeft > 0) {
         const k = knockLeft / KNOCK_MS;
@@ -141,7 +146,7 @@ const play = (() => {
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
       clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
       const halfDiag = Math.hypot(cam.w, cam.h) / 2;
-      traffic.update(dt, cam.x, cam.y, 1.5 * halfDiag, 1.1 * halfDiag);
+      traffic.update(dt, cam.x, cam.y, 1.5 * halfDiag, 1.1 * halfDiag, city.clock);
       if (alive) {
         for (let i = 0; i < traffic.cars.length; i++) {
           const car = traffic.cars[i];
