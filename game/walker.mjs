@@ -9,14 +9,15 @@ export function createWalker({ walkSpeed = 80, runSpeed = 160, runAfterMs = 2000
   let heldMs = 0, clock = 0, sector = -1;
   return {
     update(dx, dy, strength, dtMs) {
-      if (strength < minStrength || (dx === 0 && dy === 0)) {
+      if (strength <= 0 || (dx === 0 && dy === 0)) {
         state.vx = state.vy = 0; state.moving = state.running = false; state.frame = 0;
         heldMs = 0; clock = 0; sector = -1;
         return state;
       }
       const d = dirIndex(dx, dy), len = Math.hypot(dx, dy);
       if (d !== sector) { sector = d; heldMs = 0; }
-      heldMs += dtMs;
+      // Only a strong push (> minStrength) counts toward running; a weak one walks and resets the hold.
+      if (strength > minStrength) heldMs += dtMs; else heldMs = 0;
       state.dir = d; state.moving = true; state.running = heldMs >= runAfterMs;
       const speed = state.running ? runSpeed : walkSpeed;
       state.vx = (dx / len) * speed; state.vy = (dy / len) * speed;
