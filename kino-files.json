@@ -182,8 +182,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 15307,
-      "sha256": "aae4fad0fb2604ccff4273c65e32f41a232bc37a328cdab0f4389592339474c4"
+      "bytes": 17932,
+      "sha256": "f89d4d409d12cfee10d24f93e139b71b2764c7829b9ab30c7cdd4ebf52b2ff75"
     },
     {
       "path": "game/res-scale.mjs",
@@ -197,8 +197,8 @@
     },
     {
       "path": "game/sprites/sheet.png",
-      "bytes": 289289,
-      "sha256": "cb2e09c2e0924be52f736283a867629cbb358480b0a18dd84f8f10c486d0e319"
+      "bytes": 293512,
+      "sha256": "f44d65c01e4077ca46d076b9d128bb2f84b43c8537683de4ea3479b944fb0ce8"
     },
     {
       "path": "game/traffic.mjs",
@@ -207,8 +207,8 @@
     },
     {
       "path": "game/vehicles.mjs",
-      "bytes": 1487,
-      "sha256": "36f4d250b3586de2b8ed3df20e0a3f0bc01733ac70a6e2bb26ee64ee5c49b9c5"
+      "bytes": 1989,
+      "sha256": "b1c9f70c33d2ba47aabf631c34c14d52da0edbc068eff8fb161e9f0be8734797"
     },
     {
       "path": "game/walker.mjs",

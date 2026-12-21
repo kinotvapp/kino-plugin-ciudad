@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { VEHICLES, SHEET } from "../game/vehicles.mjs";
+import { VEHICLES, LIGHTS, SHEET } from "../game/vehicles.mjs";
 
 test("nine vehicles, unique ids, articulated bus not cut", () => {
   assert.equal(VEHICLES.length, 9);
@@ -33,4 +33,17 @@ test("sheet.png is 1024x512", () => {
   const b = readFileSync(new URL("../game/sprites/sheet.png", import.meta.url));
   assert.equal(b.readUInt32BE(16), 1024);
   assert.equal(b.readUInt32BE(20), 512);
+});
+
+test("light uv rects: three states each, inside the sheet, clear of vehicles and Kino", () => {
+  const rects = [...LIGHTS.head, ...LIGHTS.bar];
+  assert.equal(LIGHTS.head.length, 3);
+  assert.equal(LIGHTS.bar.length, 3);
+  const kino = { u0: 0, v0: 0, u1: 320 / 1024, v1: 1 };
+  for (const r of rects) assert.ok(r.u0 >= 0 && r.u1 <= 1 && r.v0 >= 0 && r.v1 <= 1 && r.u0 < r.u1 && r.v0 < r.v1);
+  const apart = (a, b) => a.u1 <= b.u0 || b.u1 <= a.u0 || a.v1 <= b.v0 || b.v1 <= a.v0;
+  for (const [i, a] of rects.entries()) {
+    for (const b of [...VEHICLES, kino]) assert.ok(apart(a, b), "light overlaps a sprite");
+    for (const b of rects.slice(i + 1)) assert.ok(apart(a, b), "lights overlap");
+  }
 });

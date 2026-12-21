@@ -6,7 +6,7 @@ Usage: python tools/cut_cars.py [--check]
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 KINO = ROOT / "tools" / "kino" / "kino-sheet.png"
@@ -28,6 +28,31 @@ TABLE = [
     ("delivery-truck", "heavy", 1737, 1933, 202, 622, 7, 1),
     ("police", "car", 1959, 2157, 213, 584, 4.5, 1),
 ]
+# Traffic-light cells in the free area (x 320.., y 200..), index 0 red, 1 yellow, 2 green; 4 px pitch gutter.
+LIGHT_X, HEAD_Y, BAR_Y, HEAD_PX, BAR_W, BAR_H, PITCH = 322, 200, 240, 32, 32, 8, 36
+LAMPS = [((235, 50, 50), (70, 20, 20)), ((250, 200, 40), (80, 65, 15)), ((60, 220, 90), (20, 70, 30))]
+
+
+def head_cell(state):
+    """Dark rounded head, three lamps top to bottom (red, yellow, green); only `state` is bright."""
+    k = 4  # supersample
+    im = Image.new("RGBA", (HEAD_PX * k, HEAD_PX * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, HEAD_PX * k - 1, HEAD_PX * k - 1), 9 * k, fill=(22, 24, 30, 255), outline=(70, 74, 84, 255), width=k)
+    for i, (on, off) in enumerate(LAMPS):
+        cy, r = (6 + i * 10) * k + 2 * k, 4 * k
+        if i == state:
+            d.ellipse((16 * k - r - 2 * k, cy - r - 2 * k, 16 * k + r + 2 * k, cy + r + 2 * k), fill=on + (90,))
+        d.ellipse((16 * k - r, cy - r, 16 * k + r, cy + r), fill=(on if i == state else off) + (255,))
+    return im.resize((HEAD_PX, HEAD_PX), Image.LANCZOS)
+
+
+def bar_cell(state):
+    """Solid strip with a 1 px darker edge."""
+    on = LAMPS[state][0]
+    im = Image.new("RGBA", (BAR_W, BAR_H), tuple(c * 6 // 10 for c in on) + (255,))
+    ImageDraw.Draw(im).rectangle((1, 1, BAR_W - 2, BAR_H - 2), fill=on + (255,))
+    return im
 
 
 def build():
@@ -49,6 +74,13 @@ def build():
         length = metres * UNIT
         width = min(MAX_W, length * (x1 - x0) / (y1 - y0))
         rows.append((vid, kind, rect, length, width, weight))
+    light_rects = {"head": [], "bar": []}
+    for i in range(3):
+        x = LIGHT_X + i * PITCH
+        sheet.alpha_composite(head_cell(i), (x, HEAD_Y))
+        sheet.alpha_composite(bar_cell(i), (x, BAR_Y))
+        light_rects["head"].append((x, HEAD_Y, x + HEAD_PX, HEAD_Y + HEAD_PX))
+        light_rects["bar"].append((x, BAR_Y, x + BAR_W, BAR_Y + BAR_H))
     SHEET_PNG.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(SHEET_PNG)
     lines = [
@@ -63,6 +95,12 @@ def build():
             f"length: {length:.2f}, width: {width:.2f}, weight: {weight} }},"
         )
     lines.append("];")
+    lines.append("// Traffic lights: index 0 red, 1 yellow, 2 green (head 32x32 px cell, bar 32x8 px strip).")
+    lines.append("export const LIGHTS = {")
+    for name in ("head", "bar"):
+        uv = ", ".join(f"{{ u0: {l / W:.6f}, v0: {t / H:.6f}, u1: {r / W:.6f}, v1: {b / H:.6f} }}" for l, t, r, b in light_rects[name])
+        lines.append(f"  {name}: [{uv}],")
+    lines.append("};")
     VEHICLES_MJS.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {SHEET_PNG} and {VEHICLES_MJS}")
 

@@ -12,7 +12,7 @@ import { createScaler } from "./res-scale.mjs";
 import { buildLanes, laneCells } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { buildSignals } from "./signals.mjs";
-import { VEHICLES } from "./vehicles.mjs";
+import { VEHICLES, LIGHTS } from "./vehicles.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
@@ -99,6 +99,22 @@ const play = (() => {
     const lanes = buildLanes(cols, rows, (c, r) => { const id = map.tileAt("ground", c, r)?.id; return (id === 0 || id === 3) && !map.tileAt("buildings", c, r); });
     // A light at every junction; crosswalks (ground id 3) put the stop line before them.
     const signals = buildSignals(lanes, cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
+    // Per junction: a ground rect for culling, stop bars (one per stop node) and four corner heads (one per approach present).
+    // The head for a driver heading in dir d sits on the corner at the driver's right before the junction: SE, SW, NW, NE.
+    const lights = signals.junctions.map((J) => {
+      let c0 = cols, c1 = -1, r0 = rows, r1 = -1;
+      for (const k of J.cells) { c0 = Math.min(c0, k.c); c1 = Math.max(c1, k.c); r0 = Math.min(r0, k.r); r1 = Math.max(r1, k.r); }
+      const x0 = c0 * TILE, y0 = r0 * TILE, x1 = (c1 + 1) * TILE, y1 = (r1 + 1) * TILE, bars = [], heads = [];
+      const corner = [[x1 + TILE / 2, y1 + TILE / 2], [x0 - TILE / 2, y1 + TILE / 2], [x0 - TILE / 2, y0 - TILE / 2], [x1 + TILE / 2, y0 - TILE / 2]];
+      for (const a of J.approaches) {
+        heads.push({ x: corner[a.dir][0], y: corner[a.dir][1], angle: (a.dir + 2) * Math.PI / 2, node: a.stopNodes[0] });
+        for (const i of a.stopNodes) {
+          const n = lanes.nodes[i], [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][n.dir];
+          bars.push({ x: n.c * TILE + TILE / 2 + dx * (TILE / 2 - 2), y: n.r * TILE + TILE / 2 + dy * (TILE / 2 - 2), angle: n.dir * Math.PI / 2, node: i });
+        }
+      }
+      return { x0, y0, x1: x1 + TILE, y1: y1 + TILE, bars, heads };
+    });
     const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals });
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
     const cell = { x: 0, y: 0, w: TILE, h: TILE };
@@ -124,7 +140,7 @@ const play = (() => {
       nc.putImageData(img, 0, 0); noise.push(n);
     }
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
-    city = { grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -178,9 +194,30 @@ const play = (() => {
       const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
       meter.drawStart();
       gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV);
+      // Sprite batch holds 128: cars + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
+      const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
+      let budget = 127;
+      for (let i = 0; i < cars.length; i++) if (cars[i].placed) budget--;
+      // bars under the cars, heads over them and under Kino; both only for junctions on screen
+      for (let j = 0; j < lights.length; j++) {
+        const L = lights[j];
+        if (L.x1 < camX || L.x0 > camX + cam.w || L.y1 < camY || L.y0 > camY + cam.h) continue;
+        for (let k = 0; k < L.bars.length && budget > 0; k++, budget--) {
+          const b = L.bars[k], u = LIGHTS.bar[2 - signals.stateOf(b.node, clock)];
+          gl.quad(b.x, b.y, 1.5, 28, 4, u.u0, u.v0, u.u1, u.v1, b.angle);
+        }
+      }
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i], v = car.vehicle;
         if (car.placed) gl.quad(car.x, car.y, 2, v.width, v.length, v.u0, v.v0, v.u1, v.v1, car.angle);
+      }
+      for (let j = 0; j < lights.length; j++) {
+        const L = lights[j];
+        if (L.x1 < camX || L.x0 > camX + cam.w || L.y1 < camY || L.y0 > camY + cam.h) continue;
+        for (let k = 0; k < L.heads.length && budget > 0; k++, budget--) {
+          const h = L.heads[k], u = LIGHTS.head[2 - signals.stateOf(h.node, clock)];
+          gl.quad(h.x, h.y, 40, 10, 10, u.u0, u.v0, u.u1, u.v1, h.angle);
+        }
       }
       if (!health.blink) gl.sprite(x, y, 12, KINO_SIZE, KINO_SIZE, state.frame, state.dir, flashLeft > 0 ? 2.5 : 1);
       gl.draw();
