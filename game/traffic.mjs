@@ -1,7 +1,7 @@
 import { DIR } from "./lanes.mjs";
 
 const CRUISE = { car: 150, moto: 170, heavy: 110 };
-const ACCEL = 120, BRAKE = 400, GAP = 20, TURN_MS = 150, TRIES = 20, MAX_DT = 100, BREAK_MS = 1500, SLOW = 20, AHEAD = 3;
+const ACCEL = 120, BRAKE = 400, GAP = 20, TURN_MS = 150, TRIES = 20, MAX_DT = 100, BREAK_MS = 3000, SLOW = 20, AHEAD = 3;
 
 function mulberry32(a) {
   return () => {
@@ -12,7 +12,7 @@ function mulberry32(a) {
   };
 }
 
-export function createTraffic({ lanes, tile = 32, vehicles, count = 30, seed = 1 }) {
+export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1 }) {
   const rng = mulberry32(seed);
   const nodes = lanes.nodes;
   const half = tile / 2;
