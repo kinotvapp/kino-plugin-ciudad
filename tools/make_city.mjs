@@ -46,7 +46,7 @@ export function makeCity(seed) {
   const gid = (floors) => B0 + floors - 1 + 1; // tile id 7+floors, gid = id+1
   for (const [r0, r1] of spans(sy)) for (const [c0, c1] of spans(sx)) {
     for (let r = r0 + 1; r < r1 - 1; r += 2) for (let c = c0 + 1; c < c1 - 1; c += 2) {
-      const grass = rnd() < 0.12, floors = 1 + Math.floor(rnd() * rnd() * 8 + rnd() * 3) % 8;
+      const grass = rnd() < 0.12, h = rnd(), floors = h < 0.82 ? 1 + Math.floor(rnd() * 4) : h < 0.93 ? 5 : 6 + Math.floor(rnd() * 3);
       for (let dr = 0; dr < 2 && r + dr < r1 - 1; dr++) for (let dc = 0; dc < 2 && c + dc < c1 - 1; dc++) {
         const i = (r + dr) * N + c + dc;
         if (grass) ground[i] = GRASS; else buildings[i] = gid(floors);
@@ -66,7 +66,7 @@ export function makeCity(seed) {
     width: N, height: N, tilewidth: 32, tileheight: 32, nextlayerid: 3, nextobjectid: 1,
     properties: [{ name: "spawnCol", type: "int", value: spawnCol }, { name: "spawnRow", type: "int", value: spawnRow }],
     tilesets: [{ firstgid: 1, source: "city.tsj" }],
-    layers: [layer(1, "ground", ground), layer(2, "buildings", buildings)],
+    layers: [layer(1, "ground", ground.map((t) => t + 1)), layer(2, "buildings", buildings)],
   };
   const tiles = [];
   for (let f = 1; f <= 8; f++) tiles.push({ id: 7 + f, properties: [

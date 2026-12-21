@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { loadTiled } from "../game/kit/tiled.mjs";
 import { makeCity } from "../tools/make_city.mjs";
 
 const N = 64;
@@ -29,7 +31,7 @@ test("building gids map to floors 1-8, some tall", () => {
 });
 
 test("streets are at least 2 wide", () => {
-  const street = (c, r) => ground[r * N + c] === 0 || ground[r * N + c] === 3;
+  const street = (c, r) => ground[r * N + c] === 1 || ground[r * N + c] === 4;
   for (let a = 1; a < N - 1; a++) {
     for (const horiz of [true, false]) {
       let run = 0;
@@ -53,4 +55,20 @@ test("spawn is clear", () => {
 
 test("building tiles are solid", () => {
   for (let id = 8; id <= 15; id++) assert.equal(prop(id, "solid"), true);
+});
+
+test("tall towers are a small share", () => {
+  const b = bld.filter(Boolean);
+  assert.ok(b.filter((g) => floorsOf(g) >= 6).length < b.length * 0.15);
+});
+
+test("ground tile ids through the real kit", async () => {
+  const url = new URL("../game/assets/city.tmj", import.meta.url);
+  const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
+  const id = (c, r) => map.tileAt("ground", c, r)?.id;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) assert.ok(map.tileAt("ground", c, r), "no tile at " + c + "," + r);
+  const p = Object.fromEntries(city.tmj.properties.map((x) => [x.name, x.value]));
+  assert.equal(id(p.spawnCol, p.spawnRow), 3);
+  const kinds = new Set(); for (let r = 1; r < N - 1; r++) for (let c = 1; c < N - 1; c++) kinds.add(id(c, r));
+  for (const k of [0, 1, 3]) assert.ok(kinds.has(k), "missing id " + k);
 });
