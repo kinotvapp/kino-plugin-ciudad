@@ -104,7 +104,7 @@ test("off-screen chunks issue no draw calls", () => {
   assert.deepEqual(td.stats, { drawCalls: 0, tris: 0 });
 });
 
-test("sprite: screen-aligned ground quad of the sheet cell, wound to survive culling, capped at 64", () => {
+test("sprite: screen-aligned ground quad of the sheet cell, wound to survive culling, capped at 128", () => {
   const { gl, td } = setup();
   td.setCamera(...CENTRE, FOV);
   td.sprite(1000, 1010, 12, 20, 40, 2, 3);
@@ -118,13 +118,58 @@ test("sprite: screen-aligned ground quad of the sheet cell, wound to survive cul
   assert.deepEqual([Math.min(...us), Math.max(...us)], [Math.fround(0.4), Math.fround(0.6)]);
   assert.deepEqual([Math.min(...vs), Math.max(...vs)], [3 / 8, 4 / 8]);
   // The first triangle of the quad (indices 0,1,2) lands clockwise on screen, like the roofs.
-  const idx = gl.named("bufferData").find((c) => c.args[0] === gl.ELEMENT_ARRAY_BUFFER && c.args[1].length === 64 * 6).args[1];
+  const idx = gl.named("bufferData").find((c) => c.args[0] === gl.ELEMENT_ARRAY_BUFFER && c.args[1].length === 128 * 6).args[1];
   const ndc = (o) => { const [x, y, z] = [d[o], d[o + 1], d[o + 2]], w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; return [(vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w, (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w]; };
   const [a, b, c] = [ndc(idx[0] * 6), ndc(idx[1] * 6), ndc(idx[2] * 6)];
   assert.ok((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) < 0);
-  for (let i = 0; i < 70; i++) td.sprite(1000, 1000, 12, 8, 8, 0, 0);
+  for (let i = 0; i < 140; i++) td.sprite(1000, 1000, 12, 8, 8, 0, 0);
   td.draw();
-  assert.equal(gl.last("drawElements").args[1], 64 * 6);
+  assert.equal(gl.last("drawElements").args[1], 128 * 6);
+});
+
+const flat = (td, gl) => { td.setCamera(...CENTRE, FOV); td.draw(); return gl.last("bufferSubData").args[2]; };
+const O = [0, 6, 12, 18];
+test("quad at angle 0 spans w along x and h along y", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.quad(100, 50, 12, 10, 40, 0, 0, 1, 1);
+  const d = flat(td, gl);
+  assert.deepEqual([Math.min(...O.map((o) => d[o])), Math.max(...O.map((o) => d[o])), Math.min(...O.map((o) => d[o + 1])), Math.max(...O.map((o) => d[o + 1]))], [95, 105, 30, 70]);
+  assert.ok(O.every((o) => (d[o + 4] === 0) === (d[o + 1] === 30)));
+});
+test("quad at pi/2 swaps the extents", () => {
+  const { gl, td } = setup();
+  td.quad(100, 50, 12, 10, 40, 0, 0, 1, 1, Math.PI / 2);
+  const d = flat(td, gl);
+  const near = (a, b) => Math.abs(a - b) < 1e-4;
+  assert.ok(near(Math.min(...O.map((o) => d[o])), 80) && near(Math.max(...O.map((o) => d[o])), 120));
+  assert.ok(near(Math.min(...O.map((o) => d[o + 1])), 45) && near(Math.max(...O.map((o) => d[o + 1])), 55));
+  assert.ok(O.every((o) => (d[o + 4] === 0) === near(d[o], 120)));
+});
+test("shade reaches the vertex", () => {
+  const { gl, td } = setup();
+  td.quad(100, 50, 12, 10, 40, 0, 0, 1, 1, 0.3, 1.7);
+  td.sprite(0, 0, 12, 8, 8, 0, 0, 2.5);
+  const d = flat(td, gl);
+  assert.deepEqual(O.map((o) => d[o + 5]), Array(4).fill(Math.fround(1.7)));
+  assert.deepEqual(O.map((o) => d[24 + o + 5]), Array(4).fill(2.5));
+});
+test("128 sprites fit, the 129th is dropped", () => {
+  const { td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  for (let i = 0; i < 129; i++) td.quad(1000, 1000, 12, 8, 8, 0, 0, 1, 1, i);
+  td.draw();
+  assert.equal(td.stats.tris, centreChunks.reduce((s, c) => s + c.tris, 0) + 256);
+});
+test("sprite and quad share one draw call", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.sprite(1000, 1000, 12, 8, 8, 0, 0);
+  td.quad(1000, 1000, 12, 8, 8, 0, 0, 1, 1, 1);
+  const m = gl.mark();
+  td.draw();
+  assert.equal(gl.since(m, "drawElements").length, 5);
+  assert.equal(gl.last("drawElements").args[1], 12);
 });
 
 test("context lost then restored: unavailable while lost, then draws again from re-created objects (Review Focus 2)", () => {
