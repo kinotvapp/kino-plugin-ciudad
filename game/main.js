@@ -105,7 +105,7 @@ const play = (() => {
       let c0 = cols, c1 = -1, r0 = rows, r1 = -1;
       for (const k of J.cells) { c0 = Math.min(c0, k.c); c1 = Math.max(c1, k.c); r0 = Math.min(r0, k.r); r1 = Math.max(r1, k.r); }
       const x0 = c0 * TILE, y0 = r0 * TILE, x1 = (c1 + 1) * TILE, y1 = (r1 + 1) * TILE, bars = [], heads = [];
-      const corner = [[x1 + TILE / 2, y1 + TILE / 2], [x0 - TILE / 2, y1 + TILE / 2], [x0 - TILE / 2, y0 - TILE / 2], [x1 + TILE / 2, y0 - TILE / 2]];
+      const q = TILE * 0.75, corner = [[x1 + q, y1 + q], [x0 - q, y1 + q], [x0 - q, y0 - q], [x1 + q, y0 - q]];
       for (const a of J.approaches) {
         heads.push({ x: corner[a.dir][0], y: corner[a.dir][1], angle: (a.dir + 2) * Math.PI / 2, node: a.stopNodes[0] });
         for (const i of a.stopNodes) {
@@ -113,7 +113,7 @@ const play = (() => {
           bars.push({ x: n.c * TILE + TILE / 2 + dx * (TILE / 2 - 2), y: n.r * TILE + TILE / 2 + dy * (TILE / 2 - 2), angle: n.dir * Math.PI / 2, node: i });
         }
       }
-      return { x0, y0, x1: x1 + TILE, y1: y1 + TILE, bars, heads };
+      return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads }; // padded: heads and stop bars lie outside the cell bbox
     });
     const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals });
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
@@ -140,7 +140,7 @@ const play = (() => {
       nc.putImageData(img, 0, 0); noise.push(n);
     }
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
-    city = { lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -206,6 +206,10 @@ const play = (() => {
           const b = L.bars[k], u = LIGHTS.bar[2 - signals.stateOf(b.node, clock)];
           gl.quad(b.x, b.y, 1.5, 28, 4, u.u0, u.v0, u.u1, u.v1, b.angle);
         }
+        for (let k = 0; k < L.heads.length && budget > 0; k++, budget--) {
+          const h = L.heads[k], u = LIGHTS.pole[0];
+          gl.quad(h.x, h.y, 1.4, 9, 9, u.u0, u.v0, u.u1, u.v1);
+        }
       }
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i], v = car.vehicle;
@@ -216,7 +220,7 @@ const play = (() => {
         if (L.x1 < camX || L.x0 > camX + cam.w || L.y1 < camY || L.y0 > camY + cam.h) continue;
         for (let k = 0; k < L.heads.length && budget > 0; k++, budget--) {
           const h = L.heads[k], u = LIGHTS.head[2 - signals.stateOf(h.node, clock)];
-          gl.quad(h.x, h.y, 40, 10, 10, u.u0, u.v0, u.u1, u.v1, h.angle);
+          gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
         }
       }
       if (!health.blink) gl.sprite(x, y, 12, KINO_SIZE, KINO_SIZE, state.frame, state.dir, flashLeft > 0 ? 2.5 : 1);

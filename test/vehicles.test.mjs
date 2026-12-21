@@ -36,7 +36,8 @@ test("sheet.png is 1024x512", () => {
 });
 
 test("light uv rects: three states each, inside the sheet, clear of vehicles and Kino", () => {
-  const rects = [...LIGHTS.head, ...LIGHTS.bar];
+  const rects = [...LIGHTS.head, ...LIGHTS.bar, ...LIGHTS.pole];
+  assert.equal(LIGHTS.pole.length, 1);
   assert.equal(LIGHTS.head.length, 3);
   assert.equal(LIGHTS.bar.length, 3);
   const kino = { u0: 0, v0: 0, u1: 320 / 1024, v1: 1 };

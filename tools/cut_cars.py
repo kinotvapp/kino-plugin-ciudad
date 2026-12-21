@@ -29,22 +29,32 @@ TABLE = [
     ("police", "car", 1959, 2157, 213, 584, 4.5, 1),
 ]
 # Traffic-light cells in the free area (x 320.., y 200..), index 0 red, 1 yellow, 2 green; 4 px pitch gutter.
-LIGHT_X, HEAD_Y, BAR_Y, HEAD_PX, BAR_W, BAR_H, PITCH = 322, 200, 240, 32, 32, 8, 36
+LIGHT_X, HEAD_Y, BAR_Y, HEAD_PX, BAR_W, BAR_H, PITCH, POLE_PX = 322, 200, 240, 32, 32, 8, 36, 16
 LAMPS = [((235, 50, 50), (70, 20, 20)), ((250, 200, 40), (80, 65, 15)), ((60, 220, 90), (20, 70, 30))]
 
 
 def head_cell(state):
-    """Dark rounded head, three lamps top to bottom (red, yellow, green); only `state` is bright."""
+    """Dark rounded head: the lit lamp is one big bright circle, the other two are small dim dots in the corners."""
     k = 4  # supersample
     im = Image.new("RGBA", (HEAD_PX * k, HEAD_PX * k), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     d.rounded_rectangle((0, 0, HEAD_PX * k - 1, HEAD_PX * k - 1), 9 * k, fill=(22, 24, 30, 255), outline=(70, 74, 84, 255), width=k)
-    for i, (on, off) in enumerate(LAMPS):
-        cy, r = (6 + i * 10) * k + 2 * k, 4 * k
-        if i == state:
-            d.ellipse((16 * k - r - 2 * k, cy - r - 2 * k, 16 * k + r + 2 * k, cy + r + 2 * k), fill=on + (90,))
-        d.ellipse((16 * k - r, cy - r, 16 * k + r, cy + r), fill=(on if i == state else off) + (255,))
+    on = LAMPS[state][0]
+    c = 16 * k
+    d.ellipse((c - 13 * k, c - 13 * k, c + 13 * k, c + 13 * k), fill=on + (90,))
+    d.ellipse((c - 10 * k, c - 10 * k, c + 10 * k, c + 10 * k), fill=on + (255,))
+    d.ellipse((c - 5 * k, c - 5 * k, c + 5 * k, c + 5 * k), fill=tuple(min(255, v + 90) for v in on) + (255,))
+    for i, (cx, cy) in zip([j for j in range(3) if j != state], ((6, 6), (26, 26))):
+        d.ellipse(((cx - 2) * k, (cy - 2) * k, (cx + 2) * k, (cy + 2) * k), fill=LAMPS[i][1] + (255,))
     return im.resize((HEAD_PX, HEAD_PX), Image.LANCZOS)
+
+
+def pole_cell():
+    """Soft dark disc: the pole's foot and shadow on the sidewalk."""
+    k = 4
+    im = Image.new("RGBA", (POLE_PX * k, POLE_PX * k), (0, 0, 0, 0))
+    ImageDraw.Draw(im).ellipse((0, 0, POLE_PX * k - 1, POLE_PX * k - 1), fill=(10, 10, 14, 200))
+    return im.resize((POLE_PX, POLE_PX), Image.LANCZOS)
 
 
 def bar_cell(state):
@@ -81,6 +91,9 @@ def build():
         sheet.alpha_composite(bar_cell(i), (x, BAR_Y))
         light_rects["head"].append((x, HEAD_Y, x + HEAD_PX, HEAD_Y + HEAD_PX))
         light_rects["bar"].append((x, BAR_Y, x + BAR_W, BAR_Y + BAR_H))
+    px = LIGHT_X + 3 * PITCH
+    sheet.alpha_composite(pole_cell(), (px, HEAD_Y))
+    light_rects["pole"] = [(px, HEAD_Y, px + POLE_PX, HEAD_Y + POLE_PX)]
     SHEET_PNG.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(SHEET_PNG)
     lines = [
@@ -97,7 +110,7 @@ def build():
     lines.append("];")
     lines.append("// Traffic lights: index 0 red, 1 yellow, 2 green (head 32x32 px cell, bar 32x8 px strip).")
     lines.append("export const LIGHTS = {")
-    for name in ("head", "bar"):
+    for name in ("head", "bar", "pole"):
         uv = ", ".join(f"{{ u0: {l / W:.6f}, v0: {t / H:.6f}, u1: {r / W:.6f}, v1: {b / H:.6f} }}" for l, t, r, b in light_rects[name])
         lines.append(f"  {name}: [{uv}],")
     lines.append("};")
