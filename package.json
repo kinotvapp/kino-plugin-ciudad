@@ -1,0 +1,15 @@
+{
+  "name": "kino-ciudad",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "node sdk/game/build-files.mjs .",
+    "sign": "node sdk/game/build-files.mjs . --sign kino-author-key.pem --repo your-user/your-repo",
+    "validate": "node sdk/validate.mjs .",
+    "push": "node sdk/dev.mjs push"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

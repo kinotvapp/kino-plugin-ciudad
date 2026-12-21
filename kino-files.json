@@ -1,0 +1,140 @@
+{
+  "files": [
+    {
+      "path": "game/index.html",
+      "bytes": 261,
+      "sha256": "e7f0bcd775c7876660bdd00db07f648b587ebcc807d6ced0ba7b6e40ef810f93"
+    },
+    {
+      "path": "game/kit/achievements.mjs",
+      "bytes": 8117,
+      "sha256": "f7cd376be711875c50e1a37cc7fa16b0920f853f9774a307e2aad5adbf904adf"
+    },
+    {
+      "path": "game/kit/audio.mjs",
+      "bytes": 4759,
+      "sha256": "0f717f95bb587ecdc939733e6b5a4eb35b2cb76f5fd23a0d3ba31bd231d4566e"
+    },
+    {
+      "path": "game/kit/cutscene.mjs",
+      "bytes": 3861,
+      "sha256": "344f767554929e6bf801c1d6cc1d9390daa42f9f5742504e3d70e4f9e470cd36"
+    },
+    {
+      "path": "game/kit/debug.mjs",
+      "bytes": 5415,
+      "sha256": "6975b1c408fc7aee95e8861faf5757543e2bdd0709bf69a28302082621e37225"
+    },
+    {
+      "path": "game/kit/dialogue.mjs",
+      "bytes": 10113,
+      "sha256": "22b873840fac5a3804eec8867fe982ddab4b5a4f7aec68ce252f87f2fd65ba23"
+    },
+    {
+      "path": "game/kit/engine.mjs",
+      "bytes": 11441,
+      "sha256": "ac0d23d24c3cc8a5e86a4e08b9cbaa20170d90c888213b4138ccfb23094a7878"
+    },
+    {
+      "path": "game/kit/fx.mjs",
+      "bytes": 5931,
+      "sha256": "f440eaedd37b6cafa90909c9a836de756c87eefac22aec65cf9cc1dd82e4af47"
+    },
+    {
+      "path": "game/kit/index.mjs",
+      "bytes": 728,
+      "sha256": "cca1c549a2ca1038170e1916293017e447c9b5affd70059d53774d65f2d5ad78"
+    },
+    {
+      "path": "game/kit/motion-input.mjs",
+      "bytes": 3167,
+      "sha256": "761ba97d55afab21e8715783143f38731f50b8854e93561c01ecf6e11a99ae03"
+    },
+    {
+      "path": "game/kit/motion.mjs",
+      "bytes": 5841,
+      "sha256": "c6cecc8c5e9b5018ae7462cd96f47233faf331a21f34ad2b80921071965010b9"
+    },
+    {
+      "path": "game/kit/packs.mjs",
+      "bytes": 4319,
+      "sha256": "0fe975f1b1c9b3529972f8437d42458cc9816d4647bc176ea9d0778b078c05a1"
+    },
+    {
+      "path": "game/kit/path.mjs",
+      "bytes": 8791,
+      "sha256": "8ac76369fb0f37d3f8a8520898ef2e87d8024af1e5eb6ad69e086fb4e75f98df"
+    },
+    {
+      "path": "game/kit/perspective.mjs",
+      "bytes": 5267,
+      "sha256": "82c8c8e4c0ff9a6798d46a2d229cd4ea64cce398d8d1305df9458816888e5a2a"
+    },
+    {
+      "path": "game/kit/physics.mjs",
+      "bytes": 7487,
+      "sha256": "29ff674fd9cd8f75185ea56bb697234fecbc78534c5d77b8435a4c931c2a5cbd"
+    },
+    {
+      "path": "game/kit/postfx.mjs",
+      "bytes": 14804,
+      "sha256": "9eac8728083df93a5aab1c0afee0056c5b7eef6486f4c907c4682089969dd5e3"
+    },
+    {
+      "path": "game/kit/scenes.mjs",
+      "bytes": 6049,
+      "sha256": "00649108c3bad5e85cb9c1eb838f6a5fb87e808aa5f372f6651ced758251ded8"
+    },
+    {
+      "path": "game/kit/skin.mjs",
+      "bytes": 2775,
+      "sha256": "c190d3ea5e7aea7f1ae64a6a675abdcd134573604fef9495213fae11529bb0f5"
+    },
+    {
+      "path": "game/kit/sprites.mjs",
+      "bytes": 7599,
+      "sha256": "17f61185e739da5b84dea4b6f7940f1bf7906c4a81e4be2015a76a819043370c"
+    },
+    {
+      "path": "game/kit/text.mjs",
+      "bytes": 6267,
+      "sha256": "c265e4f0581c6dbbdd1c5e1acd6b96f674fc9ecc9e19dfbef68925adaf4e4309"
+    },
+    {
+      "path": "game/kit/tiled.mjs",
+      "bytes": 18523,
+      "sha256": "8dfc7f821901b55a31a52fd54bf04be31decc01faea98b77828b6a1cfe196d78"
+    },
+    {
+      "path": "game/kit/touch.mjs",
+      "bytes": 6496,
+      "sha256": "462ca1774ddc941259afa2442bed61bdd9c45a7873c7dcd17d9b7da27b982cc4"
+    },
+    {
+      "path": "game/kit/ui.mjs",
+      "bytes": 28395,
+      "sha256": "6eb097759893509b7aae5c4b3ce961e7d00ed83dd3d0d8045742aeef71694137"
+    },
+    {
+      "path": "game/kit/world.mjs",
+      "bytes": 13849,
+      "sha256": "002289c0941dab70f1679faedb1456e190575d84a5e769a68130302c0c762e97"
+    },
+    {
+      "path": "game/main.js",
+      "bytes": 4221,
+      "sha256": "aaff0b56d352a4612deeb03ebafa71cba1576762052ba500e9e2f02c33228fdd"
+    },
+    {
+      "path": "game/sprites/box.png",
+      "bytes": 91,
+      "sha256": "2fbc7bcba7106871c010d13f4969114b680d37a6e5a8ff2c5af78dd8bd581219"
+    },
+    {
+      "path": "game/sprites/player.png",
+      "bytes": 91,
+      "sha256": "ba39ea9e6d92d60e55c23ed04d8ee456bc35c1c4ee408a270cb37a8ceca9ca5d"
+    }
+  ],
+  "packs": {}
+}

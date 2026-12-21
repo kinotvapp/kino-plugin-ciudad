@@ -1,0 +1,38 @@
+{
+  "id": "kino-ciudad",
+  "name": "Kino Ciudad",
+  "version": "0.1.0",
+  "apiVersion": 41,
+  "entry": "plugin.js",
+  "description": "Experimento: Kino pasea por una ciudad vista desde arriba.",
+  "hosts": [],
+  "capabilities": [
+    "screen"
+  ],
+  "categories": [
+    "games"
+  ],
+  "discoverable": false,
+  "screen": {
+    "label": "Kino Ciudad",
+    "labelEn": "Kino Ciudad",
+    "icon": "play",
+    "web": {
+      "entry": "game/index.html",
+      "orientation": "landscape",
+      "offline": true,
+      "index": {
+        "path": "kino-files.json",
+        "bytes": 4189,
+        "sha256": "5c04fc148563e7686d5a4f798398ff0bc33eb8d0639ef3bc51e0cf99a2df2ac6"
+      }
+    }
+  },
+  "enhancements": {
+    "42": {
+      "devices": [
+        "phone"
+      ]
+    }
+  }
+}
