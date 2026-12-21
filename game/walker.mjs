@@ -1,0 +1,28 @@
+// Walker logic: joystick -> velocity, 8-way facing (row of kino.png), run after holding one direction.
+export const DIRS = ["s", "se", "e", "ne", "n", "no", "o", "so"];
+
+// Screen y down: (0,1) -> 0 "s", (1,0) -> 2 "e", (0,-1) -> 4 "n".
+export const dirIndex = (dx, dy) => (Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) + 8) % 8;
+
+export function createWalker({ walkSpeed = 80, runSpeed = 160, runAfterMs = 2000, minStrength = 0.5 } = {}) {
+  const state = { vx: 0, vy: 0, dir: 0, moving: false, running: false, frame: 0 };
+  let heldMs = 0, clock = 0, sector = -1;
+  return {
+    update(dx, dy, strength, dtMs) {
+      if (strength < minStrength || (dx === 0 && dy === 0)) {
+        state.vx = state.vy = 0; state.moving = state.running = false; state.frame = 0;
+        heldMs = 0; clock = 0; sector = -1;
+        return state;
+      }
+      const d = dirIndex(dx, dy), len = Math.hypot(dx, dy);
+      if (d !== sector) { sector = d; heldMs = 0; }
+      heldMs += dtMs;
+      state.dir = d; state.moving = true; state.running = heldMs >= runAfterMs;
+      const speed = state.running ? runSpeed : walkSpeed;
+      state.vx = (dx / len) * speed; state.vy = (dy / len) * speed;
+      clock += dtMs * (state.running ? 14 : 8) / 1000;
+      state.frame = 1 + (Math.floor(clock) % 4);
+      return state;
+    },
+  };
+}
