@@ -208,7 +208,7 @@ const play = (() => {
         }
         for (let k = 0; k < L.heads.length && budget > 0; k++, budget--) {
           const h = L.heads[k], u = LIGHTS.pole[0];
-          gl.quad(h.x, h.y, 1.4, 9, 9, u.u0, u.v0, u.u1, u.v1);
+          gl.quad(h.x + 7, h.y + 7, 1.4, 14, 14, u.u0, u.v0, u.u1, u.v1);
         }
       }
       for (let i = 0; i < cars.length; i++) {

@@ -182,8 +182,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 18221,
-      "sha256": "fbf4f817bc329cdc800f5e87a6f8fbb5615789b3256c893703dc19af2bc2c567"
+      "bytes": 17944,
+      "sha256": "ca709c92f04acc514f0b9da5767cc19bf498dd57dea6a55081d3629f17e4fe67"
     },
     {
       "path": "game/res-scale.mjs",
