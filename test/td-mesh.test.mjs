@@ -86,13 +86,13 @@ test("one 2-floor building in a 3x3 map: 8 ground + 1 roof + 8 wall-floor + 4 si
   assert.deepEqual([ch.x0, ch.y0, ch.x1, ch.y1], [0, 0, 96, 96]);
 });
 
-test("reference 3x3 block: a 2-floor building covering a 3x3 map is 9 roofs + 24 wall floors + 12 edges x 3 parapet quads = 138 tris", () => {
+test("reference 3x3 block: a 2-floor building covering a 3x3 map is 9 roofs + 24 wall floors + 4 side runs x 3 parapet quads = 90 tris", () => {
   const [ch] = city(3, 3, () => 2);
   assert.equal(quads(ch, isRoof), 9);
   assert.equal(quads(ch, isWall), 24);
-  assert.equal(quads(ch, isParapet), 36);
+  assert.equal(quads(ch, isParapet), 12);
   assert.equal(quads(ch, isGround), 0);
-  assert.equal(ch.tris, 138);
+  assert.equal(ch.tris, 90);
 });
 
 test("shades: ground 1.0, roof tinted, walls south 0.85 / east-west 0.7 / north 0.55, one wall cell per floor", () => {
@@ -140,13 +140,27 @@ test("parapet faces: outer continues the wall plane with the wall shade, cap car
   assert.equal(inner, 4);
 });
 
-test("two adjacent equal-height buildings: 6 walls (12 wall-floor quads at 2 floors), parapet only on the 6 exterior edges", () => {
+test("two adjacent equal-height buildings: 6 walls (12 wall-floor quads at 2 floors), parapet only on the exterior edges (6 edges, 4 runs)", () => {
   const [ch] = city(4, 3, (c, r) => (r === 1 && (c === 1 || c === 2) ? 2 : 0));
   assert.equal(quads(ch, isWall), 12);
-  assert.equal(quads(ch, isParapet), 18);
+  assert.equal(quads(ch, isParapet), 12);
   // Nothing vertical stands on or next to the shared edge x = 64.
   assert.equal(quads(ch, (v, i) => isParapet(v, i) && !flatQuad(v, i) && [62, 64, 66].some((x) => v[i] === x && v[i + 6] === x && v[i + 12] === x)), 0);
-  assert.equal(ch.tris, (10 + 2 + 12 + 18) * 2);
+  assert.equal(ch.tris, (10 + 2 + 12 + 12) * 2);
+});
+
+test("parapet runs: one quad per face along a building side inside a chunk, split at chunk borders and trim changes", () => {
+  // 4x2 building (cols 2..5, rows 1..2) over the chunk border at x = 128.
+  const chunks = city(8, 4, (c, r) => (c >= 2 && c <= 5 && r >= 1 && r <= 2 ? 2 : 0), 4);
+  const north = chunks.flatMap((ch) => collect(ch, (v, i) => isParapet(v, i) && [1, 7, 13, 19].every((k) => v[i + k] === 32)));
+  assert.deepEqual(north.map((b) => [b.x0, b.x1]).sort((a, b) => a[0] - b[0]), [[64, 128], [128, 192]]);
+  const east = collect(chunks[1], (v, i) => isParapet(v, i) && [0, 6, 12, 18].every((k) => v[i + k] === 192));
+  assert.deepEqual(east.map((b) => [b.y0, b.y1]), [[32, 96]]);
+  // Two trims along one side: the run breaks where the trim changes.
+  const OTHER = { u0: 0.5, v0: 0.75, u1: 0.625, v1: 0.875 };
+  const [ch] = buildChunks({ cols: 4, rows: 3, tile: T, floorH: F, chunk: 16, groundAt: () => GROUND,
+    buildingAt: (c, r) => (r === 1 && c >= 1 && c <= 2 ? { floors: 2, roof: ROOF, wall: WALL, trim: c === 1 ? TRIM : OTHER } : null) });
+  assert.equal(quads(ch, (v, i) => (isParapet(v, i) || inRect(OTHER, v[i + 3], v[i + 4])) && [1, 7, 13, 19].every((k) => v[i + k] === 32)), 2);
 });
 
 test("1-floor next to 3-floor: only the taller keeps that wall (above the shorter roof) and gets a parapet on that side", () => {

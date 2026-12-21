@@ -74,14 +74,32 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
 
           // Parapet on the exterior edges (neighbour lower). North/south strips run the full cell width, east/west
           // strips stop short of them, so convex corners close without overlapping caps; inner faces stop at the
-          // crossing strip's inner face.
+          // crossing strip's inner face. Collinear edges of one building inside this chunk merge into one run (the
+          // trim is constant along its rows, so a stretched run looks the same and costs a third of the triangles).
           const zt = top + H, trim = b.trim ?? b.wall;
           const eN = fN < n, eS = fS < n, eE = fE < n, eW = fW < n;
-          const ix0 = eW ? x0 + W : x0, ix1 = eE ? x1 - W : x1, iy0 = eN ? y0 + W : y0, iy1 = eS ? y1 - W : y1;
-          if (eN) { side(x1, y0, x0, y0, top, zt, trim, NORTH); flat(x0, y0, x1, y0 + W, zt, trim, roofShade); side(ix0, y0 + W, ix1, y0 + W, top, zt, trim, PARAPET_IN); }
-          if (eS) { side(x0, y1, x1, y1, top, zt, trim, SOUTH); flat(x0, y1 - W, x1, y1, zt, trim, roofShade); side(ix1, y1 - W, ix0, y1 - W, top, zt, trim, PARAPET_IN); }
-          if (eE) { side(x1, y1, x1, y0, top, zt, trim, EAST_WEST); flat(x1 - W, iy0, x1, iy1, zt, trim, roofShade); side(x1 - W, iy0, x1 - W, iy1, top, zt, trim, PARAPET_IN); }
-          if (eW) { side(x0, y0, x0, y1, top, zt, trim, EAST_WEST); flat(x0, iy0, x0 + W, iy1, zt, trim, roofShade); side(x0 + W, iy1, x0 + W, iy0, top, zt, trim, PARAPET_IN); }
+          const ix0 = eW ? x0 + W : x0, iy0 = eN ? y0 + W : y0;
+          const runs = (cc, rr, dc, dr) => { const k = rr * cols + cc; return fl[k] === n && (cells[k].trim ?? cells[k].wall) === trim && floorsAt(cc + dc, rr + dr) < n; };
+          if (eN && !(c > c0 && runs(c - 1, r, 0, -1))) {
+            let e = c; while (e + 1 < c1 && runs(e + 1, r, 0, -1)) e++;
+            const xe = (e + 1) * tile, ixe = floorsAt(e + 1, r) < n ? xe - W : xe;
+            side(xe, y0, x0, y0, top, zt, trim, NORTH); flat(x0, y0, xe, y0 + W, zt, trim, roofShade); side(ix0, y0 + W, ixe, y0 + W, top, zt, trim, PARAPET_IN);
+          }
+          if (eS && !(c > c0 && runs(c - 1, r, 0, 1))) {
+            let e = c; while (e + 1 < c1 && runs(e + 1, r, 0, 1)) e++;
+            const xe = (e + 1) * tile, ixe = floorsAt(e + 1, r) < n ? xe - W : xe;
+            side(x0, y1, xe, y1, top, zt, trim, SOUTH); flat(x0, y1 - W, xe, y1, zt, trim, roofShade); side(ixe, y1 - W, ix0, y1 - W, top, zt, trim, PARAPET_IN);
+          }
+          if (eE && !(r > r0 && runs(c, r - 1, 1, 0))) {
+            let e = r; while (e + 1 < r1 && runs(c, e + 1, 1, 0)) e++;
+            const ye = (e + 1) * tile, iye = floorsAt(c, e + 1) < n ? ye - W : ye;
+            side(x1, ye, x1, y0, top, zt, trim, EAST_WEST); flat(x1 - W, iy0, x1, iye, zt, trim, roofShade); side(x1 - W, iy0, x1 - W, iye, top, zt, trim, PARAPET_IN);
+          }
+          if (eW && !(r > r0 && runs(c, r - 1, -1, 0))) {
+            let e = r; while (e + 1 < r1 && runs(c, e + 1, -1, 0)) e++;
+            const ye = (e + 1) * tile, iye = floorsAt(c, e + 1) < n ? ye - W : ye;
+            side(x0, y0, x0, ye, top, zt, trim, EAST_WEST); flat(x0, iy0, x0 + W, iye, zt, trim, roofShade); side(x0 + W, iye, x0 + W, iy0, top, zt, trim, PARAPET_IN);
+          }
           // Concave corner: neither side here is exterior, the diagonal is lower, and a same-height neighbour's
           // parapet ends at this corner; a W x W post closes the run.
           const post = (fa, fb, fd) => fd < n && fa >= n && fb >= n && (fa === n || fb === n);
