@@ -75,6 +75,26 @@ test("draw: one drawElements per visible chunk plus one for the sprite batch, an
   assert.equal(td.stats.drawCalls, 4);
 });
 
+// Kino's quad reaches past his collider; roofs next to him must not clip it, so the sprite batch ignores depth.
+test("draw: chunks with the depth test on, the sprite batch with it off, then back on", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.sprite(1024, 1024, 12, 32, 32, 0, 0);
+  const m = gl.mark();
+  td.draw();
+  const after = gl.calls.slice(m), depth = (c) => (c.fn === "enable" || c.fn === "disable") && c.args[0] === gl.DEPTH_TEST;
+  const draws = after.map((c, i) => [c, i]).filter(([c]) => c.fn === "drawElements").map(([, i]) => i);
+  const off = after.findIndex((c) => c.fn === "disable" && c.args[0] === gl.DEPTH_TEST);
+  const on = after.findLastIndex((c) => c.fn === "enable" && c.args[0] === gl.DEPTH_TEST);
+  assert.equal(after.filter(depth).length, 2);
+  assert.ok(off > draws.at(-2) && off < draws.at(-1), "disabled after the chunks, before the sprites");
+  assert.ok(on > draws.at(-1), "re-enabled after the sprites");
+  // A frame without sprites leaves the depth state alone.
+  const m2 = gl.mark();
+  td.draw();
+  assert.equal(gl.calls.slice(m2).filter(depth).length, 0);
+});
+
 test("off-screen chunks issue no draw calls", () => {
   const { gl, td } = setup();
   td.setCamera(-5000, -5000, 533, FOV);
@@ -128,6 +148,21 @@ test("context lost then restored: unavailable while lost, then draws again from 
   td.draw();
   assert.equal(td.stats.drawCalls, 5);
   assert.deepEqual(gl.errors, []); // nothing from before the loss was used
+});
+
+test("a failed restore reports through onError, releases the context and stays unavailable", () => {
+  const canvas = fakeCanvas(), gl = canvas.gl, errors = [];
+  const td = createTopdown(canvas, { kino: null, onError: (e) => errors.push(e) });
+  td.setAtlas(atlas); td.upload(chunks);
+  canvas.fire("webglcontextlost");
+  gl.getProgramParameter = () => false;
+  const m = gl.mark();
+  canvas.fire("webglcontextrestored");
+  assert.equal(td.available, false);
+  assert.equal(errors.length, 1);
+  assert.match(String(errors[0].message), /link/);
+  assert.match(td.error, /link/);
+  assert.equal(gl.since(m, "loseContext").length, 1);
 });
 
 test("resize(800, 400, 1) sets the viewport and the next projection uses aspect 2 (Review Focus 4)", () => {

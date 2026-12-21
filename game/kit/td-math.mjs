@@ -34,6 +34,15 @@ export function groundRect(out, camX, camY, camZ, fovYRad, aspect) {
   return out;
 }
 
+// Camera centre (out.x, out.y) so the visible ground at height z stays inside a mapW x mapH map; an axis where the map
+// is smaller than the view is centred. out.w/out.h get the visible ground size.
+export function clampCamera(out, x, y, z, fovYRad, aspect, mapW, mapH) {
+  groundRect(out, x, y, z, fovYRad, aspect);
+  out.x = out.w >= mapW ? mapW / 2 : Math.min(Math.max(x, out.w / 2), mapW - out.w / 2);
+  out.y = out.h >= mapH ? mapH / 2 : Math.min(Math.max(y, out.h / 2), mapH - out.h / 2);
+  return out;
+}
+
 export function easeTo(current, target, dtMs, tauMs) {
   return current + (target - current) * (1 - Math.exp(-dtMs / tauMs));
 }

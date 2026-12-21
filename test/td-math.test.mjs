@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { perspective, lookDown, mul, groundRect, easeTo } from "../game/kit/td-math.mjs";
+import { perspective, lookDown, mul, groundRect, easeTo, clampCamera } from "../game/kit/td-math.mjs";
 
 const FOV = Math.PI / 3;
 function project(m, x, y, z) {
@@ -52,4 +52,27 @@ test("functions write into and return out", () => {
     perspective(a, FOV, 1, 1, 10); lookDown(b, 1, 2, 3); mul(c, a, b); groundRect(r, 0, 0, 100, FOV, 1); easeTo(0, 1, 16, 300);
   } finally { globalThis.Float32Array = Orig; }
   assert.equal(n, 0);
+});
+
+// Map 2048 x 2048; at z 333, aspect 16/9 the visible ground is about 683.6 x 384.5.
+test("clampCamera keeps the visible ground inside the map; the middle of the map is left alone", () => {
+  const out = {}, M = 2048;
+  const g = groundRect({}, 0, 0, 333, FOV, 16 / 9);
+  assert.equal(clampCamera(out, 1000, 1100, 333, FOV, 16 / 9, M, M), out);
+  assert.deepEqual([out.x, out.y], [1000, 1100]);
+  clampCamera(out, 10, 20, 333, FOV, 16 / 9, M, M);
+  assert.ok(Math.abs(out.x - g.w / 2) < 1e-9 && Math.abs(out.y - g.h / 2) < 1e-9, `top-left ${out.x},${out.y}`);
+  clampCamera(out, M - 5, M + 50, 333, FOV, 16 / 9, M, M);
+  assert.ok(Math.abs(out.x - (M - g.w / 2)) < 1e-9 && Math.abs(out.y - (M - g.h / 2)) < 1e-9, `bottom-right ${out.x},${out.y}`);
+  // The clamp follows the camera height: higher shows more ground, so it stops farther in.
+  const hi = groundRect({}, 0, 0, 533, FOV, 16 / 9);
+  clampCamera(out, 0, 0, 533, FOV, 16 / 9, M, M);
+  assert.ok(Math.abs(out.x - hi.w / 2) < 1e-9 && Math.abs(out.y - hi.h / 2) < 1e-9);
+});
+
+test("clampCamera centres an axis where the map is smaller than the view", () => {
+  const out = {};
+  clampCamera(out, 50, 900, 333, FOV, 16 / 9, 400, 2048); // view about 684 wide > 400
+  assert.equal(out.x, 200);
+  assert.equal(out.y, 900);
 });

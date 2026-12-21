@@ -1,11 +1,13 @@
 // Kino Ciudad: Kino walks a top-down city drawn with WebGL (#city); menus, joystick and HUD go on a 2D canvas above (#ui).
 // Everything the page needs is inside this folder (the page has no network): the kit lives in ./kit.
-import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, world, box, scenes, menu, button, label, t, kinoTheme, fpsMeter } from "./kit/index.mjs";
+import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, scenes, menu, button, label, t, kinoTheme, fpsMeter } from "./kit/index.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
-import { easeTo } from "./kit/td-math.mjs";
+import { easeTo, clampCamera } from "./kit/td-math.mjs";
 import { paintAtlas } from "./city-art.mjs";
 import { createWalker } from "./walker.mjs";
+import { solidGrid, moveBox } from "./collide.mjs";
+import { createScaler } from "./res-scale.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -43,10 +45,13 @@ const title = (() => {
 
 // --- Play: walk the city ---
 const play = (() => {
-  const gl = createTopdown(document.getElementById("city"), { kino });
-  const walker = createWalker();
-  let city = null, problem = null, camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
-  let scale = 1, hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0, overMs = 0, checkMs = 0;
+  let city = null, problem = null;
+  // A context restore that fails leaves the renderer dead: show the same message as a failed start.
+  const gl = createTopdown(document.getElementById("city"), { kino, onError: (e) => { problem = e; } });
+  const walker = createWalker(), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
+  let camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
+  let hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0;
+  kino.app.onResume?.(() => scaler.hold());
 
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
   P.onDown((q) => {
@@ -55,13 +60,12 @@ const play = (() => {
   });
   const stick = joystick({ pointers: P, side: "left", viewW: () => view.viewW, radius: 48 });
 
-  const resize = () => gl.resize(kino.device.width, kino.device.height, scale);
+  const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
   kino.device.onChange?.(() => { resize(); uiDirty = true; });
 
   async function load() {
     if (!gl.available) throw new Error("webgl " + (gl.error || ""));
-    const w = world({ cell: 1024 });
-    const map = await loadTiled("assets/city.tmj", { loadImage: async () => null, world: w });
+    const map = await loadTiled("assets/city.tmj", { loadImage: async () => null });
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = atlasCanvas.height = 1024;
     const atlas = paintAtlas(atlasCanvas.getContext("2d"), 1024);
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.kino, 5, 8);
@@ -71,19 +75,20 @@ const play = (() => {
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style] }; },
     }));
     resize();
-    const me = { x: map.properties.spawnCol * TILE + TILE / 2 - 7, y: map.properties.spawnRow * TILE + TILE / 2 - 7, w: 14, h: 14, vx: 0, vy: 0,
-      collider: box({ w: 14, h: 14 }), solid: true, group: "player", collidesWith: ["solid"] };
-    w.add(me);
-    city = { w, me };
+    // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile; water if a map
+    // marks it so).
+    const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
+    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => tileLayers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true));
+    const me = { x: map.properties.spawnCol * TILE + TILE / 2 - 7, y: map.properties.spawnRow * TILE + TILE / 2 - 7, w: 14, h: 14 };
+    city = { grid, me, mapW: map.cols * TILE, mapH: map.rows * TILE };
   }
 
   return {
-    enter() { uiDirty = true; if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
+    enter() { uiDirty = true; scaler.hold(); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
     update(dt) {
       if (!city) return;
       state = walker.update(stick.dx, stick.dy, stick.strength, dt);
-      city.me.vx = state.vx; city.me.vy = state.vy;
-      city.w.step(dt);
+      moveBox(city.me, state.vx * dt / 1000, state.vy * dt / 1000, city.grid);
       camZ = easeTo(camZ, state.running ? Z_RUN : Z_WALK, dt, 300);
     },
     draw() {
@@ -94,7 +99,9 @@ const play = (() => {
       if (!city) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads
       const x = city.me.x + 7, y = city.me.y + 7;
       meter.drawStart();
-      gl.setCamera(x, y, camZ, FOV);
+      // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
+      clampCamera(cam, x, y, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
+      gl.setCamera(cam.x, cam.y, camZ, FOV);
       gl.sprite(x, y, 12, 32, 32, state.frame, state.dir);
       gl.draw();
       meter.drawEnd();
@@ -112,14 +119,10 @@ const play = (() => {
     markDirty() { uiDirty = true; },
   };
 
-  // Real frame time feeds the meter; p95 over 22 ms for 2 s lowers the GL resolution by 0.25, down to 0.5.
+  // Real frame time feeds the HUD meter and the resolution governor (res-scale.mjs: steps of 0.25 between 0.5 and 1).
   function frameTiming(ms) {
-    if (ms > 500) return; // a load or pause gap, not render load: it must not count as 2 s of slow frames
-    meter.frame(ms);
-    if ((checkMs += ms) < 250) return;
-    if (scale > 0.5 && meter.stats().p95 > 22) overMs += checkMs; else overMs = 0;
-    checkMs = 0;
-    if (overMs >= 2000) { scale = Math.max(0.5, scale - 0.25); overMs = 0; meter = fpsMeter(); resize(); }
+    if (ms <= 500) meter.frame(ms); // a load or pause gap is not render load
+    if (scaler.frame(ms)) resize();
   }
   function drawHud() {
     meter.draw(ctx, 4, 4);
@@ -127,7 +130,7 @@ const play = (() => {
     ctx.save();
     ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(4, 19, 170, 14);
     ctx.fillStyle = "#fff"; ctx.font = "10px monospace"; ctx.textBaseline = "top";
-    ctx.fillText(`${t({ es: "llamadas", en: "draw calls" })} ${s.drawCalls}  ${t({ es: "triáng.", en: "tris" })} ${s.tris}  ${t({ es: "escala", en: "scale" })} ${scale}`, 6, 21);
+    ctx.fillText(`${t({ es: "llamadas", en: "draw calls" })} ${s.drawCalls}  ${t({ es: "triáng.", en: "tris" })} ${s.tris}  ${t({ es: "escala", en: "scale" })} ${scaler.scale}`, 6, 21);
     ctx.restore();
   }
   function overlayMessage(text) {

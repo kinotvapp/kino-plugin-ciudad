@@ -6,10 +6,9 @@ const rect = (ctx, c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, 
 
 // Each painter draws into a 120x120 box with origin (0,0) via the translate helper `r(color,x,y,w,h)`.
 const GROUND = [
-  (r) => { // asphalt with a centred dashed lane mark; the cell edges stay plain so neighbours tile
+  (r) => { // plain asphalt with specks: no lane mark, since horizontal and vertical streets share this cell
     r("#3a3d42", 0, 0, N, N);
     for (let i = 0; i < 60; i += 3) r("#44474d", (i * 37) % N, (i * 53) % N, 2, 2);
-    r("#d8c768", N / 2 - 2, 10, 4, 40); r("#d8c768", N / 2 - 2, 70, 4, 40);
   },
   (r) => { // sidewalk: 2x2 slabs, joints sit on the cell border and the middle so tiles join seamlessly
     r("#a9a7a0", 0, 0, N, N);
@@ -89,7 +88,8 @@ const PROPS = {
 };
 
 export function paintAtlas(ctx, size = 1024) {
-  const per = size / CELL;
+  const per = size / CELL, smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false; // the gutter self-copies must repeat edge pixels exactly, not blend them
   let n = 0;
   const cell = (painters, id) => {
     const x0 = (n % per) * CELL + GUT, y0 = Math.floor(n / per) * CELL + GUT;
@@ -107,5 +107,6 @@ export function paintAtlas(ctx, size = 1024) {
   const ground = all(GROUND), roof = all(ROOFS), wall = all(WALLS), trim = all(TRIMS);
   const props = {};
   for (const k of Object.keys(PROPS)) props[k] = cell(PROPS, k);
+  ctx.imageSmoothingEnabled = smooth;
   return { ground, roof, wall, trim, props };
 }

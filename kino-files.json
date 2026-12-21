@@ -12,8 +12,13 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 6054,
-      "sha256": "3c2af95c1769493894ddd372a24d1ea393e6181d63917a05c924eede941a47e5"
+      "bytes": 6172,
+      "sha256": "4be8ec69c66699b758218a3b5c0d08099318d9794e52bc04f2e769a0a73e00df"
+    },
+    {
+      "path": "game/collide.mjs",
+      "bytes": 2577,
+      "sha256": "867b320a1d608c5de91c817d45b68f46e6775db504680910b5e54d61952a5b11"
     },
     {
       "path": "game/index.html",
@@ -112,8 +117,8 @@
     },
     {
       "path": "game/kit/td-math.mjs",
-      "bytes": 1282,
-      "sha256": "2e46d801cc634c8346036ce25801541928c8e24dee7d41afe22d01fdaa8fc196"
+      "bytes": 1796,
+      "sha256": "1c111d0df3df58c4ac75a64e09c2d0634f29ed855f7576834d6cde26a7fc95ee"
     },
     {
       "path": "game/kit/td-mesh.mjs",
@@ -132,8 +137,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 10456,
-      "sha256": "71be0275f81f04ce88b01d319eb96c3add79840ed516b0bc0cb7d7000dec8e16"
+      "bytes": 10771,
+      "sha256": "86d4a8a12e4f113e76dc05e3cf5b98af052982c592686ccbbc960df80107635c"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -152,8 +157,13 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 7923,
-      "sha256": "6b0d4bdbdec6f37f69f0de25b6ce7a0604d8597694044df11f940940337af43c"
+      "bytes": 8457,
+      "sha256": "4f19b04df5deea0533170641d5d6b9030d8d105db4a3b43f1beb6e0edafbd030"
+    },
+    {
+      "path": "game/res-scale.mjs",
+      "bytes": 1703,
+      "sha256": "d45cd58b214562060925de133d2aa0cde4e231bec50185a2f2f110a53f0b5259"
     },
     {
       "path": "game/sprites/kino.png",

@@ -70,3 +70,21 @@ test("trim cells are constant along each row", () => {
     for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) assert.equal(at(x0 + x, y0 + y), at(x0, y0 + y), `trim ${k} row ${y}`);
   }
 });
+
+// Horizontal and vertical streets share the asphalt cell, so it carries no directional lane mark.
+test("asphalt has no lane mark: only the base colour and its specks", () => {
+  const { ctx, at } = rasterCtx(1024);
+  const a = paintAtlas(ctx, 1024), r = a.ground[0], seen = new Set();
+  const x0 = Math.round(r.u0 * 1024), y0 = Math.round(r.v0 * 1024);
+  for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) seen.add(at(x0 + x, y0 + y));
+  assert.equal(seen.size, 2);
+});
+
+test("gutter copies run without image smoothing, and the previous setting comes back", () => {
+  const ctx = fakeCtx(), seen = new Set();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage = () => seen.add(ctx.imageSmoothingEnabled);
+  paintAtlas(ctx, 1024);
+  assert.deepEqual([...seen], [false]);
+  assert.equal(ctx.imageSmoothingEnabled, true);
+});

@@ -25,8 +25,9 @@ void main() {
   gl_FragColor = vec4(c.rgb * vShade, 1.0);
 }`;
 
-/** Returns { available, setAtlas, setSprites, upload, resize, setCamera, sprite, draw, stats, destroy, error? }. */
-export function createTopdown(canvas, { kino } = {}) {
+/** Returns { available, setAtlas, setSprites, upload, resize, setCamera, sprite, draw, stats, destroy, error? }.
+ *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
+export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
   const stats = { drawCalls: 0, tris: 0 };
   const proj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16);
@@ -196,14 +197,17 @@ export function createTopdown(canvas, { kino } = {}) {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, filled[queued]);
     pointers();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, spriteIB);
+    // Kino's quad reaches past his collider and the camera follows him, so nothing may cover him: no depth test.
+    gl.disable(gl.DEPTH_TEST);
     gl.drawElements(gl.TRIANGLES, queued * 6, gl.UNSIGNED_SHORT, 0);
+    gl.enable(gl.DEPTH_TEST);
     stats.drawCalls++; stats.tris += queued * 2;
   }
 
   const onLost = (e) => { e?.preventDefault?.(); lost = true; out.available = false; forget(); };
   const onRestored = () => {
     lost = false;
-    try { build(); out.available = true; } catch (err) { report(err); release(); }
+    try { build(); out.available = true; } catch (err) { report(err); release(); onError?.(err); }
   };
   function destroy() {
     canvas.removeEventListener?.("webglcontextlost", onLost);
