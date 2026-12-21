@@ -61,11 +61,18 @@ export function buildLanes(cols, rows, isRoad) {
         const t = index.get(key(n.c, n.r, d));
         if (t !== undefined) n.next.push(t);
       }
+      if (n.next.length) continue;
+      // dead end: turn around onto the nearest opposite-direction node to the driver's left
+      const [lx, ly] = DIR[(n.dir + 3) % 4];
+      for (let k = 1; k <= 8; k++) {
+        const t = index.get(key(n.c + lx * k, n.r + ly * k, (n.dir + 2) % 4));
+        if (t !== undefined) { n.next.push(t); break; }
+      }
     }
     for (let i = 0; i < nodes.length; i++) for (const j of nodes[i].next) nodes[j].prev.push(i);
   };
 
-  // prune dead ends until stable (relink after every compaction)
+  // prune nodes still lacking next or prev (link() already turned dead ends around)
   for (;;) {
     link();
     const kept = nodes.filter((n) => n.next.length && n.prev.length);

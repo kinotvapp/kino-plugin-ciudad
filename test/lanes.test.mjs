@@ -50,14 +50,17 @@ test("plus junction of two 2-wide streets: straight, right, left, never U-turn",
   assert.ok(reach.has("13,14,3"), "right (west)");
   assert.ok(reach.has("16,15,1"), "left (east)");
   for (const j of L.nodes[start].next) assert.notEqual(L.nodes[j].dir, 0);
-  for (const nd of L.nodes) for (const j of nd.next) assert.notEqual(L.nodes[j].dir, (nd.dir + 2) % 4);
+  // only dead-end turnarounds may reverse; a node with a straight successor never does
+  for (const nd of L.nodes) if (nd.next.some((j) => L.nodes[j].dir === nd.dir)) for (const j of nd.next) assert.notEqual(L.nodes[j].dir, (nd.dir + 2) % 4);
 });
 
-test("dead-end stub is pruned", () => {
-  // street that ends against buildings at the bottom: nothing links into it from elsewhere
+test("dead-end street turns around onto the opposite lane", () => {
   const rows = Array.from({ length: 14 }, (_, r) => (r < 12 ? "..##.." : "......"));
   const { L } = build(rows);
-  assert.equal(L.nodes.length, 0);
+  assert.ok(L.nodes.length > 0);
+  const last = L.nodes[L.at(2, 11, 2)];
+  assert.deepEqual(last.next, [L.at(3, 11, 0)]);
+  assert.ok(L.at(3, 0, 0) >= 0 && L.at(2, 0, 2) >= 0);
 });
 
 test("every node has next and prev and sits on a road cell", () => {
