@@ -107,7 +107,7 @@ const play = (() => {
     const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);
     const isLane = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && lane[r * cols + c] === 1;
     const spawn = { c: map.properties.spawnCol, r: map.properties.spawnRow };
-    const at = respawnCell(cols, rows, spawn, isSidewalk, isLane, spawn); // the spawn cell itself is a live lane
+    const at = respawnCell(cols, rows, spawn, isSidewalk, isLane, spawn); // safety net: the spawn is lane-free by construction
     me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
     const clearOffLane = (c, r) => clearOfCars(c, r) && !isLane(c, r);
     // Kino's face for the meter: the head of his front-facing idle frame (sheet cell 0, 0).

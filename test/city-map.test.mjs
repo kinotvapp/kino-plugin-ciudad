@@ -88,3 +88,11 @@ test("buildings vary", () => {
   assert.equal(styles.size, 4);
   assert.ok(low / cells >= 0.3, `low share ${(low / cells).toFixed(2)}`);
 });
+
+test("building floors match the design: ring is 2 floors, tallest is 8, none is 1", () => {
+  for (let i = 0; i < N; i++) for (const [c, r] of [[i, 0], [i, N - 1], [0, i], [N - 1, i]]) assert.equal(bld(c, r).properties.floors, 2, `${c},${r}`);
+  const hist = {};
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const b = bld(c, r); if (b) hist[b.properties.floors] = (hist[b.properties.floors] || 0) + 1; }
+  assert.equal(Math.max(...Object.keys(hist).map(Number)), 8, JSON.stringify(hist));
+  assert.equal(hist[1], undefined, JSON.stringify(hist));
+});

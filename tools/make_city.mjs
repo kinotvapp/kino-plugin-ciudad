@@ -1,5 +1,5 @@
 // Generates our own 112x112 city: game/assets/city.tmj + city.tsj. Run: node tools/make_city.mjs
-// Ground ids: 0 asphalt, 1 sidewalk, 2 grass, 3 crosswalk, 5 plaza, 6 trees, 7 lot. Building id = 8 + style * 8 + floors - 1.
+// Ground ids: 0 asphalt, 1 sidewalk, 2 grass, 3 crosswalk, 5 plaza, 6 trees, 7 lot. Building gid = 8 + style * 8 + floors (tile id + 1, firstgid 1).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { buildLanes, laneCells } from "../game/lanes.mjs";
@@ -47,7 +47,7 @@ export function makeCity(seed = 7) {
   const X = axis(rnd, 6, 12, 16, 2), Y = axis(rnd, 8, 8, 12, 3);
   const ground = new Array(N * N).fill(SIDEWALK), bld = new Array(N * N).fill(0);
   const at = (c, r) => r * N + c;
-  const gidOf = (floors, style) => 8 + style * 8 + floors - 1;
+  const gidOf = (floors, style) => 8 + style * 8 + floors;
 
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
     const a = X.cls[c], b = Y.cls[r];
