@@ -1,0 +1,82 @@
+// Recording fake of the WebGL 1 calls game/kit/topdown-gl.mjs makes, plus a canvas that fires context loss/restore.
+// Objects created before a loss (or deleted) are stale: using one is pushed to gl.errors.
+
+const CONSTANTS = {
+  TRIANGLES: 4, DEPTH_TEST: 2929, CULL_FACE: 2884, BACK: 1029, CW: 2304, CCW: 2305,
+  ARRAY_BUFFER: 34962, ELEMENT_ARRAY_BUFFER: 34963, STATIC_DRAW: 35044, DYNAMIC_DRAW: 35048,
+  FLOAT: 5126, UNSIGNED_SHORT: 5123, UNSIGNED_BYTE: 5121, RGBA: 6408,
+  TEXTURE_2D: 3553, TEXTURE0: 33984, TEXTURE_MIN_FILTER: 10241, TEXTURE_MAG_FILTER: 10240,
+  TEXTURE_WRAP_S: 10242, TEXTURE_WRAP_T: 10243, CLAMP_TO_EDGE: 33071, NEAREST: 9728, LINEAR: 9729,
+  LINEAR_MIPMAP_LINEAR: 9987, COLOR_BUFFER_BIT: 16384, DEPTH_BUFFER_BIT: 256,
+  VERTEX_SHADER: 35633, FRAGMENT_SHADER: 35632, COMPILE_STATUS: 35713, LINK_STATUS: 35714,
+};
+
+const PLAIN = ["shaderSource", "compileShader", "linkProgram", "bindAttribLocation", "uniform1i", "enable", "cullFace",
+  "frontFace", "clearColor", "clear", "viewport", "enableVertexAttribArray", "vertexAttribPointer", "activeTexture",
+  "texParameteri", "generateMipmap"];
+
+function fakeGL() {
+  const gl = { ...CONSTANTS, calls: [], errors: [], gen: 0, lost: false, bound: {} };
+  let next = 1;
+  const live = new Set();
+  const rec = (fn, args) => gl.calls.push({ fn, args });
+  const check = (fn, o) => { if (o && (o.gen !== gl.gen || !live.has(o))) gl.errors.push(`${fn}: stale ${o.kind} #${o.id}`); };
+  const copy = (d) => (ArrayBuffer.isView(d) ? Array.from(d) : d);
+  for (const n of PLAIN) gl[n] = (...a) => { rec(n, a); if (n !== "uniform1i" && a[0] && typeof a[0] === "object") check(n, a[0]); };
+  for (const kind of ["Shader", "Program", "Buffer", "Texture"]) {
+    gl["create" + kind] = (...a) => { rec("create" + kind, a); const o = { kind, id: next++, gen: gl.gen }; live.add(o); return o; };
+    gl["delete" + kind] = (o) => { rec("delete" + kind, [o]); live.delete(o); };
+  }
+  Object.assign(gl, {
+    attachShader(p, s) { rec("attachShader", [p, s]); check("attachShader", p); check("attachShader", s); },
+    getShaderParameter: () => true,
+    getProgramParameter: () => true,
+    getShaderInfoLog: () => "",
+    getProgramInfoLog: () => "",
+    getUniformLocation(p, name) { check("getUniformLocation", p); return { name, gen: gl.gen }; },
+    useProgram(p) { rec("useProgram", [p]); check("useProgram", p); },
+    bindBuffer(t, b) { rec("bindBuffer", [t, b]); check("bindBuffer", b); gl.bound[t] = b; },
+    bindTexture(t, x) { rec("bindTexture", [t, x]); check("bindTexture", x); gl.bound[t] = x; },
+    bufferData(t, d, usage) { rec("bufferData", [t, copy(d), usage]); },
+    bufferSubData(t, off, d) { rec("bufferSubData", [t, off, copy(d)]); },
+    texImage2D(...a) { rec("texImage2D", a); },
+    uniformMatrix4fv(loc, tr, m) { rec("uniformMatrix4fv", [loc, tr, Array.from(m)]); if (loc.gen !== gl.gen) gl.errors.push("stale uniform"); },
+    drawElements(mode, count, type, off) {
+      rec("drawElements", [mode, count, type, off]);
+      if (gl.lost) gl.errors.push("drawElements while lost");
+      check("drawElements", gl.bound[gl.ARRAY_BUFFER]);
+      check("drawElements", gl.bound[gl.ELEMENT_ARRAY_BUFFER]);
+    },
+    getExtension: (name) => (name === "WEBGL_lose_context" ? { loseContext: () => rec("loseContext", []) } : null),
+    isContextLost: () => gl.lost,
+    // Helpers for the tests.
+    named: (fn) => gl.calls.filter((c) => c.fn === fn),
+    last: (fn) => gl.calls.findLast((c) => c.fn === fn),
+    mark: () => gl.calls.length,
+    since: (mark, fn) => gl.calls.slice(mark).filter((c) => c.fn === fn),
+  });
+  return gl;
+}
+
+export function fakeCanvas({ noContext = false } = {}) {
+  const listeners = {};
+  const gl = fakeGL();
+  const canvas = {
+    width: 300, height: 150, style: {}, gl, listeners, contextOptions: null,
+    getContext(type, opts) {
+      if (noContext) return null;
+      canvas.contextOptions = opts;
+      return gl;
+    },
+    addEventListener(type, fn) { (listeners[type] ??= []).push(fn); },
+    removeEventListener(type, fn) { listeners[type] = (listeners[type] ?? []).filter((f) => f !== fn); },
+    fire(type) {
+      if (type === "webglcontextlost") gl.lost = true;
+      if (type === "webglcontextrestored") { gl.lost = false; gl.gen++; }
+      const e = { type, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      for (const fn of listeners[type] ?? []) fn(e);
+      return e;
+    },
+  };
+  return canvas;
+}

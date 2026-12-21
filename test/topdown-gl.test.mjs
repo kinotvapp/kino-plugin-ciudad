@@ -1,0 +1,193 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createTopdown } from "../game/kit/topdown-gl.mjs";
+import { buildChunks } from "../game/kit/td-mesh.mjs";
+import { fakeCanvas } from "./fake-gl.mjs";
+
+const FOV = Math.PI / 3;
+const UV = { u0: 0, v0: 0, u1: 0.125, v1: 0.125 };
+const chunks = buildChunks({
+  cols: 64, rows: 64, tile: 32, floorH: 16, chunk: 16,
+  groundAt: () => UV,
+  buildingAt: (c, r) => ((c + r) % 3 === 0 ? { floors: 1 + ((c * r) % 8), roof: UV, wall: UV } : null),
+});
+const atlas = { width: 1024, height: 1024 }, sheet = { width: 320, height: 512 };
+
+function setup() {
+  const canvas = fakeCanvas(), gl = canvas.gl;
+  const td = createTopdown(canvas, { kino: null });
+  td.setAtlas(atlas);
+  td.setSprites(sheet, 5, 8);
+  td.upload(chunks);
+  td.resize(800, 400, 1);
+  return { canvas, gl, td };
+}
+// Camera at the map centre, z 333, aspect 2: ground rect x 640..1408, y 832..1216 -> chunk cols 1-2, rows 1-2.
+const CENTRE = [1024, 1024, 333];
+const centreChunks = chunks.filter((c) => c.x0 >= 512 && c.x1 <= 1536 && c.y0 >= 512 && c.y1 <= 1536);
+
+test("context: WebGL 1 with a depth buffer, depth test and back-face culling with clockwise fronts", () => {
+  const { canvas, gl, td } = setup();
+  assert.equal(td.available, true);
+  assert.equal(canvas.contextOptions.depth, true);
+  assert.equal(canvas.contextOptions.antialias, false);
+  const enabled = gl.named("enable").map((c) => c.args[0]);
+  assert.ok(enabled.includes(gl.DEPTH_TEST) && enabled.includes(gl.CULL_FACE));
+  assert.equal(gl.last("frontFace").args[0], gl.CW); // proven against lookDown's mirror in td-mesh.test.mjs
+  assert.equal(gl.last("cullFace").args[0], gl.BACK);
+  assert.equal(gl.named("useProgram").length, 1);
+});
+
+test("textures: atlas mipmapped LINEAR_MIPMAP_LINEAR, sprite sheet NEAREST without mipmaps, both clamped", () => {
+  const canvas = fakeCanvas(), gl = canvas.gl, td = createTopdown(canvas, {});
+  let m = gl.mark();
+  td.setAtlas(atlas);
+  const params = (from) => Object.fromEntries(gl.since(from, "texParameteri").map((c) => [c.args[1], c.args[2]]));
+  assert.equal(gl.since(m, "generateMipmap").length, 1);
+  assert.equal(params(m)[gl.TEXTURE_MIN_FILTER], gl.LINEAR_MIPMAP_LINEAR);
+  assert.equal(params(m)[gl.TEXTURE_WRAP_S], gl.CLAMP_TO_EDGE);
+  m = gl.mark();
+  td.setSprites(sheet, 5, 8);
+  assert.equal(gl.since(m, "generateMipmap").length, 0);
+  assert.equal(params(m)[gl.TEXTURE_MIN_FILTER], gl.NEAREST);
+  assert.equal(params(m)[gl.TEXTURE_MAG_FILTER], gl.NEAREST);
+  assert.equal(params(m)[gl.TEXTURE_WRAP_S], gl.CLAMP_TO_EDGE);
+  assert.equal(params(m)[gl.TEXTURE_WRAP_T], gl.CLAMP_TO_EDGE);
+});
+
+test("draw: one drawElements per visible chunk plus one for the sprite batch, and stats match", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.sprite(1024, 1024, 12, 32, 32, 0, 0);
+  td.sprite(1040, 1024, 12, 32, 32, 1, 0);
+  const m = gl.mark();
+  td.draw();
+  const draws = gl.since(m, "drawElements");
+  assert.equal(centreChunks.length, 4);
+  assert.equal(draws.length, 5);
+  assert.equal(td.stats.drawCalls, 5);
+  assert.equal(td.stats.tris, centreChunks.reduce((s, c) => s + c.tris, 0) + 4);
+  assert.deepEqual(draws.slice(0, 4).map((d) => d.args[1]).sort(), centreChunks.map((c) => c.indices.length).sort());
+  assert.equal(draws[4].args[1], 12);
+  assert.deepEqual(gl.errors, []);
+  // The batch was flushed: the next frame without sprite() draws only chunks.
+  td.draw();
+  assert.equal(td.stats.drawCalls, 4);
+});
+
+test("off-screen chunks issue no draw calls", () => {
+  const { gl, td } = setup();
+  td.setCamera(-5000, -5000, 533, FOV);
+  const m = gl.mark();
+  td.draw();
+  assert.equal(gl.since(m, "drawElements").length, 0);
+  assert.deepEqual(td.stats, { drawCalls: 0, tris: 0 });
+});
+
+test("sprite: screen-aligned ground quad of the sheet cell, wound to survive culling, capped at 64", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.sprite(1000, 1010, 12, 20, 40, 2, 3);
+  td.draw();
+  const d = gl.last("bufferSubData").args[2], vp = gl.last("uniformMatrix4fv").args[2];
+  assert.equal(d.length, 24);
+  const xs = [0, 6, 12, 18].map((o) => d[o]), ys = [0, 6, 12, 18].map((o) => d[o + 1]);
+  assert.deepEqual([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], [990, 1010, 990, 1030]);
+  assert.ok([0, 6, 12, 18].every((o) => d[o + 2] === 12));
+  const us = [0, 6, 12, 18].map((o) => d[o + 3]), vs = [0, 6, 12, 18].map((o) => d[o + 4]);
+  assert.deepEqual([Math.min(...us), Math.max(...us)], [Math.fround(0.4), Math.fround(0.6)]);
+  assert.deepEqual([Math.min(...vs), Math.max(...vs)], [3 / 8, 4 / 8]);
+  // The first triangle of the quad (indices 0,1,2) lands clockwise on screen, like the roofs.
+  const idx = gl.named("bufferData").find((c) => c.args[0] === gl.ELEMENT_ARRAY_BUFFER && c.args[1].length === 64 * 6).args[1];
+  const ndc = (o) => { const [x, y, z] = [d[o], d[o + 1], d[o + 2]], w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; return [(vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w, (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w]; };
+  const [a, b, c] = [ndc(idx[0] * 6), ndc(idx[1] * 6), ndc(idx[2] * 6)];
+  assert.ok((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) < 0);
+  for (let i = 0; i < 70; i++) td.sprite(1000, 1000, 12, 8, 8, 0, 0);
+  td.draw();
+  assert.equal(gl.last("drawElements").args[1], 64 * 6);
+});
+
+test("context lost then restored: unavailable while lost, then draws again from re-created objects (Review Focus 2)", () => {
+  const { canvas, gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  const e = canvas.fire("webglcontextlost");
+  assert.equal(e.defaultPrevented, true);
+  assert.equal(td.available, false);
+  td.sprite(1024, 1024, 12, 32, 32, 0, 0);
+  let m = gl.mark();
+  td.draw();
+  assert.equal(gl.since(m, "drawElements").length, 0);
+  m = gl.mark();
+  canvas.fire("webglcontextrestored");
+  assert.equal(td.available, true);
+  assert.equal(gl.since(m, "createProgram").length, 1);
+  assert.equal(gl.since(m, "createBuffer").length, chunks.length * 2 + 2);
+  assert.equal(gl.since(m, "texImage2D").length, 2);
+  assert.ok(gl.since(m, "viewport").some((c) => c.args[2] === 800 && c.args[3] === 400));
+  td.sprite(1024, 1024, 12, 32, 32, 0, 0);
+  td.draw();
+  assert.equal(td.stats.drawCalls, 5);
+  assert.deepEqual(gl.errors, []); // nothing from before the loss was used
+});
+
+test("resize(800, 400, 1) sets the viewport and the next projection uses aspect 2 (Review Focus 4)", () => {
+  const { canvas, gl, td } = setup();
+  assert.deepEqual(gl.last("viewport").args, [0, 0, 800, 400]);
+  assert.equal(canvas.width, 800);
+  assert.equal(canvas.height, 400);
+  td.setCamera(...CENTRE, FOV);
+  td.draw();
+  let vp = gl.last("uniformMatrix4fv").args[2];
+  assert.ok(Math.abs(-vp[5] / vp[0] - 2) < 1e-5);
+  td.resize(300, 600, 0.5);
+  assert.deepEqual(gl.last("viewport").args, [0, 0, 150, 300]);
+  assert.deepEqual([canvas.width, canvas.height, canvas.style.width, canvas.style.height], [150, 300, "300px", "600px"]);
+  td.draw();
+  vp = gl.last("uniformMatrix4fv").args[2];
+  assert.ok(Math.abs(-vp[5] / vp[0] - 0.5) < 1e-5);
+});
+
+test("draw, sprite and setCamera create no typed arrays over 100 frames", () => {
+  const { td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.draw();
+  const Real = globalThis.Float32Array;
+  let made = 0;
+  globalThis.Float32Array = new Proxy(Real, { construct(t, a, nt) { made++; return Reflect.construct(t, a, nt); } });
+  try {
+    for (let i = 0; i < 100; i++) {
+      td.setCamera(1024 + i, 1024 + i, 333 + i, FOV);
+      td.sprite(1024 + i, 1024, 12, 32, 32, i % 5, i % 8);
+      td.draw();
+    }
+  } finally {
+    globalThis.Float32Array = Real;
+  }
+  assert.equal(made, 0);
+});
+
+test("no WebGL: available false and every method is a safe no-op", () => {
+  const canvas = fakeCanvas({ noContext: true });
+  const td = createTopdown(canvas, {});
+  assert.equal(td.available, false);
+  td.setAtlas(atlas); td.setSprites(sheet, 5, 8); td.upload(chunks); td.resize(800, 400, 1);
+  td.setCamera(...CENTRE, FOV); td.sprite(0, 0, 12, 32, 32, 0, 0); td.draw(); td.destroy();
+  assert.deepEqual(td.stats, { drawCalls: 0, tris: 0 });
+});
+
+test("upload replaces the chunk buffers; destroy frees everything and releases the context", () => {
+  const { canvas, gl, td } = setup();
+  let m = gl.mark();
+  td.upload(chunks.slice(0, 2));
+  assert.equal(gl.since(m, "deleteBuffer").length, chunks.length * 2);
+  assert.equal(gl.since(m, "createBuffer").length, 4);
+  m = gl.mark();
+  td.destroy();
+  assert.equal(td.available, false);
+  assert.equal(gl.since(m, "loseContext").length, 1);
+  assert.equal(gl.since(m, "deleteProgram").length, 1);
+  assert.equal(gl.since(m, "deleteTexture").length, 2);
+  assert.equal((canvas.listeners.webglcontextlost ?? []).length, 0);
+  assert.equal((canvas.listeners.webglcontextrestored ?? []).length, 0);
+  td.draw();
+});
