@@ -14,6 +14,7 @@ import { createTraffic } from "./traffic.mjs";
 import { buildSignals } from "./signals.mjs";
 import { VEHICLES, LIGHTS } from "./vehicles.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
+import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 
@@ -196,17 +197,18 @@ const play = (() => {
       gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV);
       // Sprite batch holds 128: cars + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
-      let budget = 127;
-      for (let i = 0; i < cars.length; i++) if (cars[i].placed) budget--;
+      const vis = lights.filter((L) => lightVisible(L, camX, camY, cam.w, cam.h));
+      const free = 127 - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0);
+      let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length, 0)); // heads come first in the budget: a shadow never outlives its head
+      let room = free - headRoom; // what is left for bars and shadows
       // bars under the cars, heads over them and under Kino; both only for junctions on screen
-      for (let j = 0; j < lights.length; j++) {
-        const L = lights[j];
-        if (L.x1 < camX || L.x0 > camX + cam.w || L.y1 < camY || L.y0 > camY + cam.h) continue;
-        for (let k = 0; k < L.bars.length && budget > 0; k++, budget--) {
+      for (let j = 0; j < vis.length; j++) {
+        const L = vis[j];
+        for (let k = 0; k < L.bars.length && room > 0; k++, room--) {
           const b = L.bars[k], u = LIGHTS.bar[2 - signals.stateOf(b.node, clock)];
           gl.quad(b.x, b.y, 1.5, 28, 4, u.u0, u.v0, u.u1, u.v1, b.angle);
         }
-        for (let k = 0; k < L.heads.length && budget > 0; k++, budget--) {
+        for (let k = 0; k < L.heads.length && room > 0; k++, room--) {
           const h = L.heads[k], u = LIGHTS.pole[0];
           gl.quad(h.x + 7, h.y + 7, 1.4, 14, 14, u.u0, u.v0, u.u1, u.v1);
         }
@@ -215,10 +217,9 @@ const play = (() => {
         const car = cars[i], v = car.vehicle;
         if (car.placed) gl.quad(car.x, car.y, 2, v.width, v.length, v.u0, v.v0, v.u1, v.v1, car.angle);
       }
-      for (let j = 0; j < lights.length; j++) {
-        const L = lights[j];
-        if (L.x1 < camX || L.x0 > camX + cam.w || L.y1 < camY || L.y0 > camY + cam.h) continue;
-        for (let k = 0; k < L.heads.length && budget > 0; k++, budget--) {
+      for (let j = 0; j < vis.length; j++) {
+        const L = vis[j];
+        for (let k = 0; k < L.heads.length && headRoom > 0; k++, headRoom--) {
           const h = L.heads[k], u = LIGHTS.head[2 - signals.stateOf(h.node, clock)];
           gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
         }

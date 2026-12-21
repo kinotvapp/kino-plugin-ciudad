@@ -85,12 +85,13 @@ test("traffic keeps flowing", () => {
   const signals = buildSignals(lanes, SIZE, SIZE, () => false);
   const tr = make({ count: 20, signals });
   const wait = new Float64Array(20);
-  let t = 0, worst = 0;
+  let t = 0, worst = 0, moving = 0, frames = 0;
   step(tr, 60000, null, 1e9, () => {
-    tr.cars.forEach((c, i) => { wait[i] = c.placed && c.speed <= 20 ? wait[i] + 16 : 0; worst = Math.max(worst, wait[i]); });
+    tr.cars.forEach((c, i) => { wait[i] = c.placed && c.speed <= 20 ? wait[i] + 16 : 0; worst = Math.max(worst, wait[i]); if (c.placed) { frames++; if (c.speed > 20) moving++; } });
   }, () => (t += 16));
   assert.ok(worst < signals.junctions[0].cycle + 10000, `longest wait ${worst} ms`);
   assert.equal(tr.stats.breakerFires, 0);
+  assert.ok(frames > 0 && moving / frames > 0.3, `moving ${moving}/${frames}`); // cars were placed and they drove
 });
 
 test("placement gives up", () => {

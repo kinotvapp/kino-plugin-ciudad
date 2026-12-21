@@ -31,7 +31,7 @@ owner wants a traffic-light system, and wants it robust: no overlaps, no red-lig
 - 10 simulated minutes on the real city with 40 cars and with 20 cars, 16 ms steps, several seeds: zero car-car
   overlaps, zero red-light entries, no car waits longer than one cycle plus 10 s, at least 40 % of car-frames moving, no left turn at a signalled junction,
   breaker never fires.
-- Every junction has 2-4 approaches, every lane node entering a junction from outside is a stop node.
+- Every junction has 3-4 approaches, every lane node entering a junction from outside is a stop node.
 
 ## Non-goals
 
@@ -39,6 +39,6 @@ Pedestrian signals or penalties for Kino, turn arrows, sensors, sound.
 
 ## Approaches
 
-(a) One approach green at a time (picked): conflict-free by construction. (b) Two phases (both directions of an axis)
+(a) One approach green at a time (the first try, replaced): conflict-free by construction. (b) Two phases (both directions of an axis, picked)
 with yielding left turns: shorter waits but left-turn conflicts need gap logic, the fragile part. (c) No lights, better
 reservations: does not give the owner the lights.

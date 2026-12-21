@@ -63,8 +63,9 @@ function simulate(seed, count) {
       if (jumped) { wait[i] = 0; ref[i] = -1; dir[i] = -1; was[i] = 1; if (!c.placed) continue; }
       m.frames++;
       if (c.speed > 20) { m.moving++; wait[i] = 0; } else m.maxWait = Math.max(m.maxWait, wait[i] += STEP);
-      const here = inJ[Math.floor(c.y / T) * cols + Math.floor(c.x / T)];
-      if (c.speed <= 20 && here) m.stoppedInJunction++; // same threshold as waiting / moving
+      const at = (k) => inJ[Math.floor((c.y + c.hy * k) / T) * cols + Math.floor((c.x + c.hx * k) / T)];
+      const here = at(0), half = c.vehicle.length / 2 - 2; // 2 u in from the ends: the stop line is the junction edge
+      if (c.speed <= 20 && (here || at(half) || at(-half))) m.stoppedInJunction++; // centre, nose or tail on a junction cell // same threshold as waiting / moving
       if (here && !was[i]) m.junctionEntries++;
       was[i] = here;
       // a left turn or a U-turn: the lane we head for swings counter-clockwise or reverses while we are on a junction cell
