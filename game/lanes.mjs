@@ -64,7 +64,7 @@ export function buildLanes(cols, rows, isRoad) {
       if (n.next.length) continue;
       // dead end: turn around onto the nearest opposite-direction node to the driver's left
       const [lx, ly] = DIR[(n.dir + 3) % 4];
-      for (let k = 1; k <= 8; k++) {
+      for (let k = 1; k <= 8 && R(n.c + lx * k, n.r + ly * k); k++) {
         const t = index.get(key(n.c + lx * k, n.r + ly * k, (n.dir + 2) % 4));
         if (t !== undefined) { n.next.push(t); break; }
       }

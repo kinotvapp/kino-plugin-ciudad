@@ -63,6 +63,20 @@ test("dead-end street turns around onto the opposite lane", () => {
   assert.ok(L.at(3, 0, 0) >= 0 && L.at(2, 0, 2) >= 0);
 });
 
+test("northbound dead end turns around looking west", () => {
+  const rows = Array.from({ length: 14 }, (_, r) => (r < 12 ? "..##.." : "......"));
+  const { L } = build(rows);
+  assert.deepEqual(L.nodes[L.at(3, 0, 0)].next, [L.at(2, 0, 2)]);
+});
+
+test("prev is the exact inverse of next", () => {
+  const { L } = build(lattice(2, 10, 30));
+  L.nodes.forEach((n, i) => {
+    for (const j of n.next) assert.ok(L.nodes[j].prev.includes(i));
+    for (const j of n.prev) assert.ok(L.nodes[j].next.includes(i));
+  });
+});
+
 test("every node has next and prev and sits on a road cell", () => {
   const rows = Array.from({ length: 24 }, (_, r) => Array.from({ length: 24 }, (_, c) => (c >= 5 && c < 7) || (c >= 16 && c < 18) || (r >= 5 && r < 7) || (r >= 16 && r < 18) ? "#" : ".").join(""));
   const { L, f } = build(rows);
@@ -83,6 +97,5 @@ test("Bogotá: at least 50% of asphalt cells hold a node and no node is on a bui
   for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
     if (isRoad(c, r)) { road++; if (lc[r * map.cols + c]) hit++; } else assert.equal(lc[r * map.cols + c], 0, `node off road ${c},${r}`);
   }
-  console.log(`bogota lanes: nodes=${L.nodes.length} road=${road} covered=${hit} (${(100 * hit / road).toFixed(1)}%)`);
   assert.ok(hit / road >= 0.5, `coverage ${(100 * hit / road).toFixed(1)}%`);
 });

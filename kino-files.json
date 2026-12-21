@@ -157,8 +157,8 @@
     },
     {
       "path": "game/lanes.mjs",
-      "bytes": 3882,
-      "sha256": "4d6f5f48be494b3eace04a7664fa8f02891d12a04d900bef498ae92fed39755c"
+      "bytes": 4008,
+      "sha256": "2e2193cd4d0fa7e8192bfa77aba531d5078eba95a362d3528149001f8e1c59d6"
     },
     {
       "path": "game/main.js",
