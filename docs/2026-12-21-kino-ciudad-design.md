@@ -18,7 +18,7 @@ than visual richness; every visual feature must earn its frame time.
 1. A WebGL renderer module for top-down 3D scenes, living in the game's `game/kit/` copy of the engine:
    - perspective camera looking straight down (no rotation, no tilt) at height `z` over `(x, y)`;
    - static city geometry: textured ground and extruded textured boxes (buildings) built from a map;
-   - flat sprites lying on the ground plane (Kino), depth-tested so buildings hide them correctly;
+   - flat sprites lying on the ground plane (Kino), drawn on top of the city (depth test off: the camera centres on Kino and buildings lean outward, so nothing can legitimately cover him; ruling 2026-12-21);
    - camera height eased toward a target that depends on the player's speed.
 2. A small city map made in Tiled (`.tmj`): a ground layer and a building-height layer.
 3. Kino walking with 8-direction sprites (idle + 4 walk frames per direction), driven by an on-screen joystick.
@@ -73,7 +73,7 @@ post-processing.
 - **Hidden faces removed at build time:** a wall is not emitted where the neighbour tile is a building at least as
   tall; ground under buildings is not emitted.
 - **Atlas is power-of-two with mipmaps** so zoomed-out views do not shimmer or waste bandwidth.
-- **Sprites in one dynamic batch** (a reused typed array, `bufferSubData`), drawn after the city with depth test on.
+- **Sprites in one dynamic batch** (a reused typed array, `bufferSubData`), drawn after the city with depth test off.
 - **No allocations in the frame loop.** Matrices and buffers are reused typed arrays.
 - **Resolution scale:** render the WebGL canvas below device pixel ratio (start at 1.0 CSS px, i.e. not DPR) and
   allow a lower scale if the measured frame time stays over budget. Nearest filtering on sprites.
@@ -115,9 +115,9 @@ post-processing.
 
 ### Collision
 
-- The kit's `world()` with the `tiles` collider from the building layer (solid where height > 0) and Kino as a small
-  box, created with `world({ cell: 1024 })` (the default cell 64 re-buckets every step and is about 30x slower,
-  measured in Kinoverse). Only if the HUD shows it costing real time, replace it with a direct grid lookup.
+- A per-axis grid sweep in game code (`game/collide.mjs`): move x, stop flush at the first solid building cell, then y.
+  It replaced the kit's `world()` (ruling 2026-12-21): the kit resolves overlaps along the shortest axis in ascending
+  cell order, so Kino stuck at tile seams sliding up or left. Cells outside the map count as solid.
 
 ### Testing
 
@@ -150,7 +150,7 @@ post-processing.
 
 Use as much of our SDK as possible; write new code only for what the kit lacks (the WebGL renderer). Expected reuse:
 `loop`, `fitScreen`, `input`, `loadAssets` (`engine.mjs`); `loadTiled` (`tiled.mjs`) for the map;
-`world` / `tiles` / `box` (`world.mjs`) for collision; `joystick` / `pointers` (`touch.mjs`); `Sheet` /
+`joystick` / `pointers` (`touch.mjs`); `Sheet` /
 `AnimPlayer` / `gridFrames` (`sprites.mjs`) for Kino's frames; `scenes.mjs` for the start screen; `text.mjs` /
 `ui.mjs` for overlay text; `debug.mjs` for the HUD if it fits; the SDK's `build-files`, `validate` and
 `dev.mjs push` tooling. The renderer itself follows `postfx.mjs`'s WebGL 1 patterns (context creation, loss and
