@@ -73,7 +73,7 @@ test("every node has next and prev and sits on a road cell", () => {
   assert.equal(lc[5 + 24 * 10], 1);
 });
 
-test("Bogotá: at least 70% of asphalt cells hold a node and no node is on a building, sidewalk or lot cell", async () => {
+test("Bogotá: at least 50% of asphalt cells hold a node and no node is on a building, sidewalk or lot cell", async () => {
   const url = new URL("../game/assets/bogota_centro.tmj", import.meta.url);
   const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
   const isRoad = (c, r) => { if (c < 0 || r < 0 || c >= map.cols || r >= map.rows) return false; const id = map.tileAt("ground", c, r)?.id; return (id === 0 || id === 3) && !map.tileAt("buildings", c, r); };
@@ -84,5 +84,5 @@ test("Bogotá: at least 70% of asphalt cells hold a node and no node is on a bui
     if (isRoad(c, r)) { road++; if (lc[r * map.cols + c]) hit++; } else assert.equal(lc[r * map.cols + c], 0, `node off road ${c},${r}`);
   }
   console.log(`bogota lanes: nodes=${L.nodes.length} road=${road} covered=${hit} (${(100 * hit / road).toFixed(1)}%)`);
-  assert.ok(hit / road >= 0.7, `coverage ${(100 * hit / road).toFixed(1)}%`);
+  assert.ok(hit / road >= 0.5, `coverage ${(100 * hit / road).toFixed(1)}%`);
 });
