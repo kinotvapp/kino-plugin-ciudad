@@ -157,8 +157,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 9070,
-      "sha256": "22ec31a85ce2a980b4095188830b7ab72c3d5053ab3439255c7cc545cf55d072"
+      "bytes": 8922,
+      "sha256": "796300ffcce74c69035c39afc716fcec32dc7f75e1889e46c74c36e6cb174cd8"
     },
     {
       "path": "game/res-scale.mjs",
@@ -166,9 +166,14 @@
       "sha256": "d45cd58b214562060925de133d2aa0cde4e231bec50185a2f2f110a53f0b5259"
     },
     {
-      "path": "game/sprites/kino.png",
-      "bytes": 163073,
-      "sha256": "fb28d61aed2f2c99fd3ec2029611ba03f6796fea6dc1731c84598ec74120c4b3"
+      "path": "game/sprites/sheet.png",
+      "bytes": 289289,
+      "sha256": "cb2e09c2e0924be52f736283a867629cbb358480b0a18dd84f8f10c486d0e319"
+    },
+    {
+      "path": "game/vehicles.mjs",
+      "bytes": 1487,
+      "sha256": "36f4d250b3586de2b8ed3df20e0a3f0bc01733ac70a6e2bb26ee64ee5c49b9c5"
     },
     {
       "path": "game/walker.mjs",

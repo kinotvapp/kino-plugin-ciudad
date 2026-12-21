@@ -24,7 +24,7 @@ const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
 const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() - view.offsetX) / view.scale, y: (cy * dpr() - view.offsetY) / view.scale }) });
-const assets = await loadAssets({ images: { kino: "sprites/kino.png" } });
+const assets = await loadAssets({ images: { sheet: "sprites/sheet.png" } });
 const manager = scenes({ size: () => view });
 const FADE = { type: "fade", duration: 250 };
 // Preview only: ?autostart skips the title, ?hud starts with the HUD on (the app never opens the page with a query).
@@ -70,7 +70,7 @@ const play = (() => {
     const map = await loadTiled("assets/bogota_centro.tmj", { loadImage: async () => null });
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = atlasCanvas.height = 1024;
     const atlas = paintAtlas(atlasCanvas.getContext("2d"), 1024);
-    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.kino, 5, 8);
+    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8);
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
       groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? atlas.ground[g.id] : null; },
