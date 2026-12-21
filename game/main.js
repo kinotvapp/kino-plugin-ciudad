@@ -3,7 +3,7 @@
 import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, scenes, menu, button, label, t, kinoTheme, fpsMeter, cameraFx } from "./kit/index.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
-import { FOV, Z_WALK, Z_RUN } from "./camera.mjs";
+import { FOV, Z_WALK, Z_RUN, kinoDrawSize } from "./camera.mjs";
 import { easeTo, clampCamera } from "./kit/td-math.mjs";
 import { paintAtlas } from "./city-art.mjs";
 import { createWalker } from "./walker.mjs";
@@ -28,7 +28,7 @@ globalThis.kino ??= {
   input: { on(cb) { addEventListener("click", (e) => cb({ type: "tap", x: e.clientX, y: e.clientY })); } },
 };
 
-const TILE = 32, FLOOR_H = 32, KINO_SIZE = 32, KINO_BOX = 8;
+const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
@@ -224,7 +224,7 @@ const play = (() => {
           gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
         }
       }
-      if (!health.blink) gl.sprite(x, y, 12, KINO_SIZE, KINO_SIZE, state.frame, state.dir, flashLeft > 0 ? 2.5 : 1);
+      if (!health.blink) gl.sprite(x, y, 12, kinoDrawSize(camZ), kinoDrawSize(camZ), state.frame, state.dir, flashLeft > 0 ? 2.5 : 1);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
