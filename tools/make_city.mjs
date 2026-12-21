@@ -47,7 +47,7 @@ export function makeCity(seed = 7) {
   const X = axis(rnd, 6, 12, 16, 2), Y = axis(rnd, 8, 8, 12, 3);
   const ground = new Array(N * N).fill(SIDEWALK), bld = new Array(N * N).fill(0);
   const at = (c, r) => r * N + c;
-  const gidOf = (floors, style) => 8 + style * 8 + floors - 1 + 1;
+  const gidOf = (floors, style) => 8 + style * 8 + floors - 1;
 
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
     const a = X.cls[c], b = Y.cls[r];
@@ -111,17 +111,18 @@ export function makeCity(seed = 7) {
     if (!best || d < best.d) best = { c, r, d };
   }
 
+  if (!best) throw new Error(`makeCity(${seed}): no sidewalk cell free of lanes for the spawn`);
   const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width: N, height: N, opacity: 1, visible: true, data });
   const tmj = {
     type: "map", version: "1.10", tiledversion: "1.10.2", orientation: "orthogonal", renderorder: "right-down", infinite: false,
     width: N, height: N, tilewidth: 32, tileheight: 32, nextlayerid: 3, nextobjectid: 1,
-    properties: [{ name: "spawnCol", type: "int", value: best.c }, { name: "spawnRow", type: "int", value: best.r }],
+    properties: [{ name: "spawnCol", type: "int", value: best.c }, { name: "spawnRow", type: "int", value: best.r }, { name: "seed", type: "int", value: seed }],
     tilesets: [{ firstgid: 1, source: "city.tsj" }],
     layers: [layer(1, "ground", ground.map((t) => t + 1)), layer(2, "buildings", bld)],
   };
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));
-  const tsj = { ...base, name: "city" };
+  const tsj = { ...base, name: "city", image: "city_tiles.png" };
   return { tmj, tsj };
 }
 

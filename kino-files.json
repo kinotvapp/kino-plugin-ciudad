@@ -2,13 +2,13 @@
   "files": [
     {
       "path": "game/assets/city.tmj",
-      "bytes": 56371,
-      "sha256": "46520c433d49c1ec2e75a43506ac2a6e436abbdba5a287996940013990cdc489"
+      "bytes": 56139,
+      "sha256": "68b81a71bf1e156f6fa67943cbe932d102057c60e4005c220919a380160bf759"
     },
     {
       "path": "game/assets/city.tsj",
-      "bytes": 5099,
-      "sha256": "41d398819bbf0132a4ee4015a4231382b8d576569bd2109a0af28e5bfef87732"
+      "bytes": 5090,
+      "sha256": "63d03a206c79ebbee05c5ecc5cfd7fee8963b4fea9e76d7c99c59bf126b8bfbf"
     },
     {
       "path": "game/city-art.mjs",

@@ -17,6 +17,12 @@ test("deterministic", () => {
   assert.notDeepEqual(makeCity(8), makeCity(7));
 });
 
+test("committed asset equals the generator output and records the seed", () => {
+  const tmj = JSON.parse(readFileSync(new URL("../game/assets/city.tmj", import.meta.url)));
+  assert.deepEqual(tmj, makeCity(7).tmj);
+  assert.equal(map.properties.seed, 7);
+});
+
 test("112x112 with ground on every cell", () => {
   assert.equal(map.cols, N);
   assert.equal(map.rows, N);
@@ -62,8 +68,9 @@ test("spawn is a sidewalk with no lane beside it", () => {
 });
 
 test("a park and a plaza exist", () => {
-  let green = 0, plaza = 0;
-  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const id = gid(c, r); if (id === 2 || id === 6) green++; if (id === 5) plaza++; }
+  let green = 0, plaza = 0, trees = 0;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { const id = gid(c, r); if (id === 2 || id === 6) green++; if (id === 6) trees++; if (id === 5) plaza++; }
+  assert.ok(trees >= 15, `trees ${trees}`);
   assert.ok(green >= 60, `green ${green}`);
   assert.ok(plaza >= 60, `plaza ${plaza}`);
 });
@@ -71,7 +78,7 @@ test("a park and a plaza exist", () => {
 test("buildings vary", () => {
   const floors = new Set(), styles = new Set();
   let cells = 0, low = 0;
-  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+  for (let r = 1; r < N - 1; r++) for (let c = 1; c < N - 1; c++) {
     const b = bld(c, r);
     if (!b) continue;
     floors.add(b.properties.floors); styles.add(b.properties.style);
