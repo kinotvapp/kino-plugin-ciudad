@@ -129,7 +129,7 @@ and are not grid aligned; the grid stays static.
 - If Kino ends up overlapping a car he cannot be pushed out of (pinned against a wall), he is moved to the nearest free
   walkable cell clear of cars (my call).
 - At zero: input stops, Kino's sprite and the screen fill with TV static, then a fade to black (about 1 s); Kino
-  reappears on the nearest sidewalk cell that is not next to a lane (searched outward; the map spawn if none), full health, with about 2 s of invulnerability,
+  reappears on the nearest sidewalk cell, preferring one with no lane beside it (searched outward; the map spawn if none), full health, with about 2 s of invulnerability,
   and the screen fades back in. No menu, no lives.
 
 ### Health meter (HUD)
