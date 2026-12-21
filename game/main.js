@@ -39,8 +39,8 @@ const title = (() => {
   return {
     update: (dt) => m.update(dt),
     draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH);
-      ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.font = "10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
-      ctx.fillText(t({ es: "Mapa © OpenStreetMap contributors", en: "Map © OpenStreetMap contributors" }), view.viewW / 2, view.viewH - 6); },
+      ctx.save(); ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.font = "10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.fillText(t({ es: "Mapa © OpenStreetMap contributors", en: "Map © OpenStreetMap contributors" }), view.viewW / 2, view.viewH - 6); ctx.restore(); },
     input: (e) => m.handle(e),
   };
 })();
