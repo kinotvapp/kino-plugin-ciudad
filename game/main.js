@@ -91,7 +91,7 @@ const play = (() => {
       if (lastDraw) frameTiming(now - lastDraw);
       lastDraw = now;
       if (problem) { overlayMessage(t({ es: "No se pudo dibujar la ciudad en este aparato.", en: "The city could not be drawn on this device." })); return; }
-      if (!city) return;
+      if (!city) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads
       const x = city.me.x + 7, y = city.me.y + 7;
       meter.drawStart();
       gl.setCamera(x, y, camZ, FOV);
@@ -112,12 +112,12 @@ const play = (() => {
     markDirty() { uiDirty = true; },
   };
 
-  // Real frame time feeds the meter; p95 over 18 ms for 2 s lowers the GL resolution by 0.25, down to 0.5.
+  // Real frame time feeds the meter; p95 over 22 ms for 2 s lowers the GL resolution by 0.25, down to 0.5.
   function frameTiming(ms) {
     if (ms > 500) return; // a load or pause gap, not render load: it must not count as 2 s of slow frames
     meter.frame(ms);
     if ((checkMs += ms) < 250) return;
-    if (scale > 0.5 && meter.stats().p95 > 18) overMs += checkMs; else overMs = 0;
+    if (scale > 0.5 && meter.stats().p95 > 22) overMs += checkMs; else overMs = 0;
     checkMs = 0;
     if (overMs >= 2000) { scale = Math.max(0.5, scale - 0.25); overMs = 0; meter = fpsMeter(); resize(); }
   }

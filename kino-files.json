@@ -152,8 +152,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 7926,
-      "sha256": "b1d18b19d35baed661c09cceedc052334588ea6237358061fa0ff7b21fbdce0a"
+      "bytes": 8023,
+      "sha256": "21922a55050484162a6f9acfb8056d567bd39098e50df2aa3a00ef2f837a54c1"
     },
     {
       "path": "game/sprites/kino.png",
