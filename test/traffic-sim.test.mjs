@@ -48,9 +48,9 @@ function depth(a, b) {
 
 function simulate(seed, count) {
   const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals });
-  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, leftTurns: 0, maxWait: 0, moving: 0, frames: 0 };
+  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, maxWait: 0, moving: 0, frames: 0 };
   const wait = new Float64Array(count), px = new Float64Array(count), py = new Float64Array(count);
-  const ref = new Int32Array(count).fill(-1), front = new Float64Array(count), dir = new Int8Array(count).fill(-1);
+  const ref = new Int32Array(count).fill(-1), front = new Float64Array(count), dir = new Int8Array(count).fill(-1), was = new Uint8Array(count);
   const per = SIM_MS / spots.length;
   for (let t = 0; t < SIM_MS; t += STEP) {
     const [x, y] = spots[Math.floor(t / per)];
@@ -60,14 +60,16 @@ function simulate(seed, count) {
       const c = tr.cars[i];
       const jumped = !c.placed || Math.hypot(c.x - px[i], c.y - py[i]) > 40;
       px[i] = c.x; py[i] = c.y;
-      if (jumped) { wait[i] = 0; ref[i] = -1; dir[i] = -1; if (!c.placed) continue; }
+      if (jumped) { wait[i] = 0; ref[i] = -1; dir[i] = -1; was[i] = 1; if (!c.placed) continue; }
       m.frames++;
       if (c.speed > 20) { m.moving++; wait[i] = 0; } else m.maxWait = Math.max(m.maxWait, wait[i] += STEP);
       const here = inJ[Math.floor(c.y / T) * cols + Math.floor(c.x / T)];
-      if (c.speed < 1 && here) m.stoppedInJunction++;
-      // a left turn: the lane we head for swings 90 degrees counter-clockwise while we are on a junction cell
+      if (c.speed <= 20 && here) m.stoppedInJunction++; // same threshold as waiting / moving
+      if (here && !was[i]) m.junctionEntries++;
+      was[i] = here;
+      // a left turn or a U-turn: the lane we head for swings counter-clockwise or reverses while we are on a junction cell
       const d = nodes[c.to].dir;
-      if (dir[i] >= 0 && d === (dir[i] + 3) % 4 && here) m.leftTurns++;
+      if (dir[i] >= 0 && (d === (dir[i] + 3) % 4 || d === (dir[i] + 2) % 4) && here) m.bannedTurns++;
       dir[i] = d;
       // red entry, measured here independently of the traffic module: the front crosses the stop line on red
       if (signals.stopOf[c.to] >= 0 && c.to !== ref[i]) { ref[i] = c.to; front[i] = -Infinity; }
@@ -106,7 +108,8 @@ for (const seed of SEEDS) for (const count of COUNTS) {
     assert.equal(m.statsRedEntries, 0, "red entries (stats)");
     assert.equal(m.breakerFires, 0, "breaker fires");
     assert.equal(m.stoppedInJunction, 0, "car-frames stopped inside a junction");
-    assert.equal(m.leftTurns, 0, "left turns at signalled junctions");
+    assert.equal(m.bannedTurns, 0, "left turns or U-turns at signalled junctions");
+    assert.ok(m.junctionEntries >= 500, `junction entries ${m.junctionEntries}`); // ~1 200 (20 cars) / ~2 200 (40) measured
     assert.ok(m.maxWait < CYCLE + 10000, `max wait ${m.maxWait} ms`);
     assert.ok(m.movingFraction >= 0.4, `moving ${m.movingFraction.toFixed(3)}`);
   });

@@ -180,3 +180,32 @@ test("lights: on green a car waits at the line while its exits are blocked, neve
   run(tr, 8000, () => { entered ||= inJunction(car); assert.ok(!(car.speed < 1 && inJunction(car))); });
   assert.ok(entered, "goes once the exits clear");
 });
+
+test("lights on short blocks: a turn's held cells never outlive it (no breaker, no overlap)", () => {
+  // streets every 4 cells: a car leaving a junction meets the next stop line 2 cells later, right after its turn
+  const N = 26, on = (x) => x >= 4 && x < 22 && (x - 4) % 4 < 2;
+  const rd = (c, r) => c >= 0 && r >= 0 && c < N && r < N && (on(c) || on(r));
+  const L = buildLanes(N, N, rd), S = buildSignals(L, N, N, () => false);
+  assert.ok(S.junctions.length >= 9);
+  const depth = (a, b) => {
+    let min = Infinity;
+    const sa = Math.sin(a.angle), ca = Math.cos(a.angle), sb = Math.sin(b.angle), cb = Math.cos(b.angle);
+    for (const [nx, ny] of [[sa, -ca], [ca, sa], [sb, -cb], [cb, sb]]) {
+      const ra = a.vehicle.length / 2 * Math.abs(sa * nx - ca * ny) + a.vehicle.width / 2 * Math.abs(ca * nx + sa * ny);
+      const rb = b.vehicle.length / 2 * Math.abs(sb * nx - cb * ny) + b.vehicle.width / 2 * Math.abs(cb * nx + sb * ny);
+      min = Math.min(min, ra + rb - Math.abs((b.x - a.x) * nx + (b.y - a.y) * ny));
+    }
+    return min;
+  };
+  for (const seed of [1, 2, 3]) {
+    const tr = createTraffic({ lanes: L, tile: T, vehicles, count: 10, seed, signals: S });
+    for (let t = 0; t < 120000; t += 16) {
+      tr.update(16, N * T / 2, N * T / 2, 1e9, 0, t);
+      for (let i = 0; i < tr.cars.length; i++) for (let j = i + 1; j < tr.cars.length; j++) {
+        const a = tr.cars[i], b = tr.cars[j];
+        if (a.placed && b.placed && Math.abs(a.x - b.x) < 90 && Math.abs(a.y - b.y) < 90) assert.ok(depth(a, b) <= 2, `seed ${seed} t ${t}: cars ${i} and ${j} overlap`);
+      }
+    }
+    assert.equal(tr.stats.breakerFires, 0, `seed ${seed}`);
+  }
+});
