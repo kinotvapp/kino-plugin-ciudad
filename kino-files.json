@@ -127,8 +127,8 @@
     },
     {
       "path": "game/health.mjs",
-      "bytes": 1763,
-      "sha256": "92dc18ca59d594b328994dc5e736307ad8919ca8d82cf99cbd767be3fc8d182b"
+      "bytes": 1912,
+      "sha256": "8330995a6e2d9beb9fdd200afefa696445044927ec68f1e3e7fa053aee882656"
     },
     {
       "path": "game/hit.mjs",
@@ -252,8 +252,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 61516,
-      "sha256": "a536c964dc636b4412ceb1714f2c8ac8ff4a53029257cb0d8a86ea76c8d80080"
+      "bytes": 63044,
+      "sha256": "3a7e9ace7a298f3dbf10ec228e2c4641f99dd9aa17384e5b3a4b5c075adc5473"
     },
     {
       "path": "game/memory.mjs",
@@ -302,8 +302,8 @@
     },
     {
       "path": "game/police-hud.mjs",
-      "bytes": 2293,
-      "sha256": "291ac299034cdb5316f627b5a1db118846b28caa22e84543a681d77c9b9891de"
+      "bytes": 7064,
+      "sha256": "674828b23a8b5977ba15e858b920996a17f710fc9f1ca03d5173b69569f27a53"
     },
     {
       "path": "game/police.mjs",

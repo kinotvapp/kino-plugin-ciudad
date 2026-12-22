@@ -63,6 +63,7 @@ async function open() {
   for (const t0 = Date.now(); Date.now() - t0 < 90000 && !__g.city && !__g.problem;) { step(); await new Promise((r) => setTimeout(r, 5)); }
   assert.ok(__g.city || __g.problem, "the city never comes");
   assert.ifError(__g.problem);
+  __g.city.police.report = () => {}; // not about them here: a catch would stop the world (police.test.mjs, police-hud.test.mjs)
   step(3);
   return __g;
 }

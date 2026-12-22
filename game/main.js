@@ -170,7 +170,8 @@ const play = (() => {
   // The fist button claims its finger before the joystick sees it.
   const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet });
   let lift = 0;
-  const canAct = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking;
+  const halted = () => !!city && (city.police.state === "caught" || city.policeHud.jailing); // by the police: the world stands still
+  const canAct = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking && !halted();
   const canPunch = () => canAct() && !city.ride.away && !talking.on;
   P.onDown((q) => { if (!q.claimed && city?.ride.down(q.x, q.y, q.id)) q.claimed = true; }); // boarding and fast travel, before the fist: the panel covers it
   P.onUp((q) => city?.ride.up(q.id));
@@ -193,7 +194,7 @@ const play = (() => {
     }
     return best;
   }
-  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on, image: assets.images.sheet,
+  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted(), image: assets.images.sheet,
     action: { label: t({ es: "Conversar", en: "Talk" }), can: talking.can, run: talking.start }, onOpen: talking.call, personAt, lines: (id) => city.people.card(id) });
   // The card follows its person; gone, under water or out of the view, it closes.
   function placeCard() {
@@ -387,7 +388,7 @@ const play = (() => {
     };
     police = createPolice({ officers: onBeat, summon: presence.summon, citizens, see, money: people.money, station, tell: (what, p, by) => people.tell(what, p, by),
       stop: (p) => { if (fight.foe === p) fight.reset(); brawls.stop(p); }, tile: TILE });
-    const policeHud = createPoliceHud({ police }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, cars: traffic.cars };
+    const policeHud = createPoliceHud({ police, pointers: P, choose: answered }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, cars: traffic.cars };
     city = { police, policeHud, copEnv, offence, posts, station, onDuty, ride, presence, routines, driving, taking, standing, busway, onBusway: busway.list, lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
@@ -401,6 +402,7 @@ const play = (() => {
       city.people.update();
       saveAll();
       scares.length = 0;
+      if (halted()) { shake.update(dt); if (city.policeHud.update(dt) === "there") release(); return; }
       const { fight } = city;
       const { me, grid, traffic, dip, ride, driving, taking } = city, alive = health.phase === "alive";
       city.busway.update(driving.on ? driving : null, city.standing.list, traffic.cars);
@@ -681,8 +683,34 @@ const play = (() => {
     k.car = driving.on; k.rolling = driving.on && Math.abs(driving.speed) > ROLLING; k.hidden = ride.away;
     if (fight.foe) city.offence("attack", fight.foe);
     police.update(dt, copEnv);
-    if (police.state === "caught") police.answer("go"); // the box comes with step 4
-    if (policeHud.update(dt)) { const cop = policeHud.nearest(k.x, k.y); if (cop) playAt("blip", cop.x, cop.y, 1, 1.6); } // shortcut: no voice, a whistle of sorts
+    if (police.state === "caught") arrest();
+    if (policeHud.update(dt) === "shout") { const cop = policeHud.nearest(k.x, k.y); if (cop) playAt("blip", cop.x, cop.y, 1, 1.6); } // shortcut: no voice, a whistle of sorts
+  }
+  // Caught: whatever he was at is over, and the box asks.
+  function arrest() {
+    const { fight, ride, posts, station } = city, far = (w) => Math.hypot(w.x - kinoState.x, w.y - kinoState.y), near = posts.reduce((a, b) => (far(b) < far(a) ? b : a));
+    station.x = near.x; station.y = near.y;
+    fight.reset(); talking.stop(); card.hide(); ride.close(); knockLeft = 0; flashLeft = 0;
+  }
+  function answered(choice) {
+    const out = city.police.answer(choice);
+    if (!out) return;
+    uiDirty = true;
+    if (!out.station) return;
+    city.night0 = out.station;
+    city.policeHud.jail(out.offended);
+  }
+  // The next morning, before the station's door: healthy, and the city as it is at that hour.
+  function release() {
+    const { me, driving, presence, pets, night0: at } = city;
+    clock.skipTo(at.until);
+    if (driving.on) driving.leave(); // a stolen car goes back
+    me.x = at.x - KINO_BOX / 2; me.y = at.y - KINO_BOX / 2;
+    health.restore(); knockLeft = 0; fadeIn = FADE_IN_MS; refill = true; uiDirty = true;
+    presence.clear(clock.ms, at.x, at.y, START_STATES);
+    pets.reset();
+    clampCamera(cam, at.x, at.y, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
+    kinoState.x = at.x; kinoState.y = at.y;
   }
   // His car against another one, or against something solid (car: null).
   function crash(car, blow, x, y) {

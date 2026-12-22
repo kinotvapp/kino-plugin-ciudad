@@ -1,11 +1,70 @@
-// What the police put on the screen: the shout over the officer and, while they are out of view, a mark at the edge they come from.
+// What the police put on the screen: the shout over the officer; while they are out of view, a mark at the edge they come from; the box
+// of a catch, and the black of the night at the station.
 import { toView } from "./fight-hud.mjs";
-import { t } from "./kit/text.mjs";
+import { measure, t } from "./kit/text.mjs";
+import { pesos } from "./prices.mjs";
 
-const SAY_MS = 1200, EDGE = 14;
+const SAY_MS = 1200, EDGE = 14, FADE_MS = 500, NIGHT_MS = 2200; // NIGHT_MS: black, the fade included, with the line read
+const PAD = 10, GAP = 8, MARGIN = 6, MAX_W = 520, OPTION_H = 44, LINE_H = 19;
+const LINE = "15px sans-serif", SAID = "bold 14px sans-serif";
 
-export function createPoliceHud({ police }) {
-  let word = "", ms = 0;
+/** choose(key): "pay", "go" or "offer", for police.answer. */
+export function createPoliceHud({ police, pointers, choose }) {
+  let word = "", ms = 0, night = -1, offended = false;
+  const buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
+  const inside = (q, b) => q.x >= b.x && q.x < b.x + b.w && q.y >= b.y && q.y < b.y + b.h;
+  pointers.onDown((q) => {
+    if (police.state !== "caught") return;
+    q.claimed = true; // nothing else is to be done until he has answered
+    const b = buttons.find((o) => inside(q, o));
+    if (b) choose(b.key);
+  });
+  // What the officer says, and what Kino may answer.
+  function asked({ crooked, price, canPay }) {
+    const go = { key: "go", text: t({ es: "Vamos a la estación", en: "Take me to the station" }) };
+    if (!crooked) return { line: t({ es: "Hasta aquí llegó. Me acompaña a la estación.", en: "That is as far as you go. You are coming to the station." }), options: [go, { key: "offer", text: t({ es: "Ofrecerle plata", en: "Offer money" }) }] };
+    const n = pesos(price);
+    return {
+      line: t({ es: `Esto se puede arreglar: ${n} y yo no vi nada. Si no, para la estación.`, en: `This can be sorted out: ${n} and I saw nothing. If not, to the station.` }),
+      options: canPay ? [{ key: "pay", text: t({ es: `Pagar ${n}`, en: `Pay ${n}` }) }, go] : [{ ...go, text: t({ es: "No me alcanza. Vamos", en: "I can't pay. Let's go" }) }],
+    };
+  }
+  function panel(ctx, b, fill) {
+    const r = 8, x1 = b.x + b.w, y1 = b.y + b.h;
+    ctx.beginPath();
+    ctx.moveTo(b.x + r, b.y);
+    ctx.arcTo(x1, b.y, x1, y1, r); ctx.arcTo(x1, y1, b.x, y1, r); ctx.arcTo(b.x, y1, b.x, b.y, r); ctx.arcTo(b.x, b.y, x1, b.y, r);
+    ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.2)"; ctx.lineWidth = 1; ctx.stroke();
+  }
+  const wrap = (ctx, font, s, maxWidth) => { ctx.font = font; return measure(font, s, { maxWidth, ctx }).lines; };
+  // shortcut: measured every frame it is drawn, which is only while the box is new or the screen is repainted.
+  function drawBox(ctx, viewW, viewH) {
+    const { line, options } = asked(police.offer), w = Math.min(MAX_W, viewW - 2 * MARGIN), said = wrap(ctx, LINE, line, w - 2 * PAD);
+    const top = 2 * PAD + said.length * LINE_H, h = top + OPTION_H + GAP, colW = (w - GAP * (options.length - 1)) / options.length;
+    box.x = (viewW - w) / 2; box.y = viewH - MARGIN - h; box.w = w; box.h = h;
+    panel(ctx, { x: box.x, y: box.y, w, h: top }, "rgba(16,19,28,0.92)");
+    ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.font = LINE; ctx.fillStyle = "#ffffff";
+    said.forEach((s, i) => ctx.fillText(s, box.x + PAD, box.y + PAD + i * LINE_H));
+    options.forEach((o, i) => {
+      const b = { key: o.key, x: box.x + i * (colW + GAP), y: box.y + top + GAP, w: colW, h: OPTION_H };
+      panel(ctx, b, "rgba(38,46,68,0.95)");
+      ctx.font = SAID; ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(o.text, b.x + b.w / 2, b.y + b.h / 2, b.w - PAD);
+      buttons.push(b);
+    });
+  }
+  function drawNight(ctx, viewW, viewH) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, night / FADE_MS);
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, viewW, viewH);
+    ctx.font = LINE; ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const lines = [t({ es: "Pasó la noche en la estación.", en: "He spent the night at the station." })];
+    if (offended) lines.unshift(t({ es: "«¿Plata a mí? Peor para usted.»", en: "«Money, to me? So much the worse for you.»" }));
+    lines.forEach((s, i) => ctx.fillText(s, viewW / 2, viewH / 2 + (i - (lines.length - 1) / 2) * 2 * LINE_H, viewW - 2 * MARGIN));
+    ctx.restore();
+  }
   const at = { x: 0, y: 0 };
   // The officer after him nearest to (x, y), or null.
   function nearest(x, y) {
@@ -18,18 +77,29 @@ export function createPoliceHud({ police }) {
   }
   return {
     nearest,
+    /** The options as last drawn: { key, x, y, w, h }. */
+    buttons,
+    /** He is taken to the station: the screen goes black; update() says when he is there. */
+    jail(money) { night = 0; offended = !!money; ms = 0; buttons.length = 0; },
+    get jailing() { return night >= 0; },
+    /** 0 to 1. */
+    get dark() { return night < 0 ? 0 : Math.min(1, night / FADE_MS); },
     /** Something to draw, or to clear. */
-    get on() { return ms > 0 || police.state === "chase"; },
-    /** Every frame, after police.update; true when a shout begins. */
+    get on() { return ms > 0 || night >= 0 || police.state === "chase" || police.state === "caught"; },
+    /** Every frame, after police.update; "shout" when one begins, "there" when the night at the station has been shown. */
     update(dt) {
+      if (night >= 0 && (night += dt) >= NIGHT_MS) { night = -1; return "there"; }
       ms -= dt;
       const say = police.say;
-      if (!say) return false;
+      if (!say) return null;
       word = t(say); ms = SAY_MS;
-      return true;
+      return "shout";
     },
     /** (x, y): Kino. */
     draw(ctx, x, y, cam, viewW, viewH) {
+      buttons.length = 0;
+      if (night >= 0) return drawNight(ctx, viewW, viewH);
+      if (police.state === "caught") { ctx.save(); drawBox(ctx, viewW, viewH); ctx.restore(); return; }
       const p = nearest(x, y);
       if (!p) return;
       toView(p.x, p.y - 26, cam, viewW, viewH, at);
