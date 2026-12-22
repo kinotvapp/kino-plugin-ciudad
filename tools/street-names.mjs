@@ -35,13 +35,6 @@ const PARKS = ["del Lago", "de los Pinos", "del Guayacán", "de los Cauchos", "d
 const STAIRS = ["de la Virgen", "del Reloj", "de la Cruz", "del Tanque", "de las Flores", "del Mirlo", "de la Capilla", "del Cielo",
   "de la Loma", "del Sol", "de la Luna", "del Pozo", "de la Escuela", "del Aljibe", "de la Niebla", "del Farol", "de los Gatos",
   "del Molino", "de la Cometa", "del Panadero", "de la Abuela", "del Viento", "de la Cumbre", "del Colibrí"];
-// La Candelaria's lanes, in the manner of the old street names
-const LANES = `del Embudo|de las Culebras|de la Fatiga|del Silencio|de la Cara de Perro|del Agua Vieja|del Cajoncito|de la Pajarera|de las Brujas|del Coliseo|de la Rosa|del Arco
-de la Toma|de los Chorritos|de la Peña|del Divorcio|del Camarín|de la Moneda|de los Plateros|de las Beatas|del Duende|de la Carbonera|del Violín|de los Suspiros|de la Sal|del Farolero
-del Trueno|de la Tinaja|de las Tejas|del Estudiante|de la Chicha|del Boticario|de la Botica Vieja|del Campanario|de los Balcones|del Sombrerero|de la Herradura|del Virrey|de los Poetas|de la Ventana
-del Rosal|de la Guitarra|del Relámpago|de las Velas|del Tejedor|de la Alcancía|del Caracol|de los Tres Pesos|del Chocolate|de las Almojábanas|del Bargueño|del Tintero|de la Celosía|del Alférez
-de la Clavellina|del Portón|de la Mantilla|del Sereno|de los Arrieros|de la Ruana Vieja|del Candil|de la Tertulia|del Zapatero|de la Alacena|del Ajedrez|de las Totumas
-del Agua Nueva|de la Mula Herrada|del Escribano|de las Hierbas|del Cedazo|de la Cometa Azul|del Florero|de los Santiguados|del Cerrojo|de la Espina|del Maestro|de las Paces`.split(/[|\n]/);
 const NAMES = `La Esperanza|El Mirador|La Alegría|El Progreso|La Unión|El Porvenir|La Paz|El Paraíso|La Aurora|El Recreo|La Fe|El Refugio
 La Gloria|El Descanso|La Perla|El Triunfo|La Ilusión|El Encanto|La Fortuna|El Edén|La Dicha|El Cariño|La Amistad|El Consuelo
 La Bondad|El Amparo|La Victoria|El Rocío|La Libertad|El Diamante|La Armonía|El Lucero|La Pradera|El Nogal|La Colina|El Arrayán
@@ -186,10 +179,14 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     take(cells.filter((i) => Math.floor(i / W) === top).sort((a, b) => a - b), true);
     spread(new Set(cells));
     for (const i of cells) alley.add(i);
-    label(runs.pop(), name, "callejon", short, { late: true });
+    label(runs.pop(), name, "callejon", short, { late: true, square: true });
   }
-  divide(quarter.lanes).forEach((run, k) => label(run, `Calle ${pick(LANES, k)}`, "callejon", plain(LANES[k]), { late: true }));
-  for (const i of quarter.lanes) alley.add(i);
+  // its streets for people are given with their names; each stretch counts on from the one before
+  for (const { name, along, ...b } of quarter.lanes) {
+    const run = { ...b, flat: b.w >= b.h, cells: range(b.y, b.y + b.h).flatMap((r) => range(b.x, b.x + b.w).map((c) => at(c, r))) };
+    for (const i of run.cells) { alley.add(i); if (!owner.has(i)) owner.set(i, run); }
+    label(run, name, "callejon", plain(name.replace(/^\S+ /, "")), { late: true, along });
+  }
   // the bits, merged row by row
   const bits = [...owner].filter(([i, run]) => !run.cells.includes(i)).sort((a, b) => a[0] - b[0]);
   for (let k = 0; k < bits.length; k++) {
@@ -248,7 +245,7 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     const even = s.flat ? b.y + b.h / 2 > s.y + s.h / 2 : b.x + b.w / 2 < s.x + s.w / 2; // below a flat one (west), left of the others (north)
     if (s.along !== undefined) { // numbered along the street from its start
       const t = s.flat ? x - s.x : y - s.y, len = s.flat ? s.w : s.h; // along a course the corners are the centres of their 2x2
-      const gone = s.run ? Math.max(0, Math.min(len, t)) : s.along + Math.max(-1, Math.min(len - 1, s.back ? len - 1 - t : t - 1));
+      const gone = s.run ? s.along + Math.max(0, Math.min(len, t)) : s.along + Math.max(-1, Math.min(len - 1, s.back ? len - 1 - t : t - 1));
       jobs.push({ set, late, even, raw: Math.max(0, gone) * 3, head: `${s.name} # `, pad: 1 });
       return;
     }
@@ -390,12 +387,13 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     stand(roadside(roads.find((s) => s.type === type)), [text]);
   }
   // few: the sign atlas has eleven rows, of six short lines or three long ones; the city's 39 lines take nine
+  // La Candelaria's squares go before its streets
   for (const [mine, most] of [[runs.filter((run) => !run.late), 6], [runs.filter((run) => run.late), quarter.signs]]) {
     let alleys = 0;
-    for (const run of mine.sort((a, b) => b.cells.length - a.cells.length)) {
+    for (const run of mine.sort((a, b) => !!b.square - !!a.square || b.cells.length - a.cells.length)) {
       if (alleys === most) break;
       // on the alley, or on the yard or lawn beside it
-      const cells = run.cells.map((i) => [i % W, Math.floor(i / W)]);
+      const cells = run.cells.map((i) => [i % W, Math.floor(i / W)]).filter(([c, r]) => Math.min(run.w, run.h) < 3 || Object.values(SIDES).some(([x, y]) => bld[at(c + x, r + y)])); // in a wide one, by its façades
       const around = cells.flatMap(([c, r]) => [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]]);
       const yard = (c, r) => walk(c, r) || (!bld[at(c, r)] && (ground[at(c, r)] === TREES || ground[at(c, r)] === LOT));
       if (run.short.length <= 12 && stand([...cells, ...around], [run.short], run.late, yard)) alleys++;

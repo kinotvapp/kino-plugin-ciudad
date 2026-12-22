@@ -7,14 +7,18 @@ import { loaded } from "./stalls.mjs";
 
 const MOST = 120, MOST_ELSEWHERE = 12, APART = 12, ROUND = 12, FROM_SPAWN = 8; // the last four in cells; ROUND: how near a junction counts as round it
 const PAST_JUNCTION = 4, PAST_BEND = 6, BEFORE_LINE = 5, BEFORE_BEND = 8, FROM_CROSSWALK = 2;
-const TRANSIT = ["Avenida Primera de Mayo", "Avenida Caracas", "Avenida Carrera 30", "Avenida El Dorado"]; // left free for it
+const TRANSIT = ["Avenida Primera de Mayo", "Avenida Caracas", "Avenida Carrera 30", "Avenida El Dorado"], CROSSED = "Carrera 8"; // left free for it; so is this one, crossed by people every few cells: a queue there has no room to let anybody past
 const KEEP_OFF = { police: 4, "police-post": 4, hospital: 4, "health-post": 4, gasolinera: 4, booth: 4 }; // cells round each; a booth is at a car park's way in
 const FIRST = ["Chapinero", "Chicó", "Restrepo"]; // they get the most: they choose first, from the last one, and each of the others has a limit
 const CARS = ["sedan-red", "sedan-blue", "sedan-silver", "suv-black", "taxi", "motorbike"], WEIGHTS = { "Chicó": [1, 6, 1, 6, 0, 0], "San Cristóbal": [2, 2, 2, 0, 1, 7] }, OTHERS = [5, 5, 5, 3, 2, 3];
+const QUARTER = "La Candelaria"; // on a stream of its own, after all the others
+// It used to share theirs. So that nothing outside it moves, theirs starts where it had taken its numbers for its lanes, and passes over the
+// two it took for each vehicle there, once this many others were parked.
+const STREAM = -447575368, PASSED = [56, 68, 70, 71, 71, 72];
 const TRUCK = 0.3, SHOP_NEAR = 4; // one in so many of those near a shop is a delivery truck
 
 export function parked(seed, tmj, tiles, { mulberry32, object, int, str }) {
-  const map = loaded(tmj, tiles), { cols, rows, objects } = map, rnd = mulberry32(seed + 13011), out = [];
+  const map = loaded(tmj, tiles), { cols, rows, objects } = map, others = mulberry32(seed + STREAM), own = mulberry32(seed + 13011), out = [];
   // laneRoad asks for the flip, which `loaded` leaves out
   const raw = tmj.layers.find((l) => l.name === "ground").data, id = (c, r) => map.tileAt("ground", c, r)?.id, road = laneRoad({ tileAt: (name, c, r) => { const t = map.tileAt(name, c, r); return t && { ...t, flipH: raw[r * cols + c] >= 2 ** 31 }; } });
   const lanes = buildLanes(cols, rows, road), { nodes } = lanes, signals = buildSignals(lanes, cols, rows, (c, r) => id(c, r) === 3), inJ = new Uint8Array(cols * rows);
@@ -42,12 +46,12 @@ export function parked(seed, tmj, tiles, { mulberry32, object, int, str }) {
   const spots = [];
   nodes.forEach((n, i) => {
     const [dx, dy] = DIR[n.dir], [lx, ly] = DIR[(n.dir + 3) % 4], beside = lanes.at(n.c + lx, n.r + ly, (n.dir + 2) % 4), street = streets.find((o) => within(o, n));
-    if (!plain[i] || beside < 0 || !street || TRANSIT.includes(street.name)) return;
+    if (!plain[i] || beside < 0 || !street || TRANSIT.includes(street.name) || street.name === CROSSED) return;
     for (let k = -PAST_JUNCTION; k <= BEFORE_LINE + 1; k++) if (!plain[lanes.at(n.c + lx + dx * k, n.r + ly + dy * k, (n.dir + 2) % 4)]) return;
     const behind = run(i, "prev"), ahead = run(i, "next");
     if (!enough(behind, PAST_JUNCTION, PAST_BEND) || !enough(ahead, BEFORE_LINE, BEFORE_BEND) || !fits(n, vehicle("suv-black"))) return;
     const barrio = barrios.find((o) => within(o, n)).name;
-    spots.push({ c: n.c, r: n.r, dir: n.dir, i, street: street.name, barrio, rank: 100 * FIRST.indexOf(barrio) + Math.min(behind.n, ahead.n, 8) + rnd() * 3 });
+    spots.push({ c: n.c, r: n.r, dir: n.dir, i, street: street.name, barrio, rank: 100 * FIRST.indexOf(barrio) + Math.min(behind.n, ahead.n, 8) + (barrio === QUARTER ? own : others)() * 3 - (barrio === QUARTER ? 200 : 0) });
   });
 
   // Buses and trucks never get past one, so they are routed round that street (pickMove). Every other lane they use today must
@@ -87,7 +91,9 @@ export function parked(seed, tmj, tiles, { mulberry32, object, int, str }) {
     const near = boxes.filter((b) => gap(b, { x: s.c * 32, y: s.r * 32, w: 32, h: 32 }) < ROUND);
     if (near.some((b) => b.n > 1) || placed.some((p) => same(s, p) && Math.hypot(s.c - p.c, s.r - p.r) < APART) || !heavyOk(s.i)) continue;
     for (const b of near) b.n++;
+    for (const n of PASSED) if (n === placed.length && s.barrio !== QUARTER) { others(); others(); }
     placed.push(s);
+    const rnd = s.barrio === QUARTER ? own : others;
     const weights = WEIGHTS[s.barrio] ?? OTHERS, truck = rnd() < TRUCK && shops.some((o) => gap(body(s, vehicle("suv-black")), o) < SHOP_NEAR) && fits(s, vehicle("delivery-truck"));
     let roll = rnd() * weights.reduce((a, b) => a + b);
     const name = truck ? "delivery-truck" : CARS[weights.findIndex((w) => (roll -= w) < 0)];

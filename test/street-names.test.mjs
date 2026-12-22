@@ -36,7 +36,7 @@ test("seed 7 has the plan's streets on the plan's cells, calles up and down the 
   for (const [r, name, x0 = 179, x1 = 342, h = 2] of [[72, "Carrera 10"], [86, "Carrera 11", 179, 364], [98, "Carrera 12", 163], [111, "Avenida Caracas", 163, 342, 3], [126, "Carrera 14", 163], [138, "Carrera 15", 179, 364], [150, "Carrera 16"], [163, "Carrera 17"]]) rects.push([name, x0, r, x1, r + h]);
   for (const [x, y, w, h] of [[3, 120, 61, 2], [62, 106, 2, 16], [62, 106, 45, 2], [105, 106, 2, 22], [105, 126, 60, 2]]) rects.push(["Diagonal del Lago", x, y, x + w, y + h]);
   // La Candelaria's one drive, out of the city and back
-  rects.push(["Calle 16", 214, 20, 216, 61], ["Carrera 8", 214, 20, 253, 22], ["Calle 14", 251, 12, 253, 22], ["Carrera 7", 251, 12, 269, 14], ["Calle 13", 267, 12, 269, 35], ["Carrera 9", 267, 33, 285, 35], ["Calle 12", 283, 33, 285, 61]);
+  rects.push(["Calle 16", 214, 20, 216, 61], ["Carrera 8", 214, 20, 285, 22], ["Calle 12", 283, 20, 285, 61]);
   const way = [[186, 30], [186, 10], [212, 10], [212, 44], [194, 44], [194, 62], [214, 62], [214, 104], [198, 104], [198, 124], [212, 124], [212, 152], [186, 152], [186, 82]].map(([c, r]) => [c + CX, r + CY]);
   for (let i = 1; i < way.length; i++) {
     const [[a, b], [c, d]] = [way[i - 1], way[i]];
@@ -67,9 +67,10 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   const named = new Set(roads.flatMap((o) => cells(rect(o)).map(String)));
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) assert.equal(named.has(`${c},${r}`), road(c, r) || middle_(c, r), `road ${c},${r}`);
   for (const o of alleys) for (const [c, r] of cells(rect(o))) assert.ok(walk(c, r), `${o.name} ${c},${r}`);
-  // one name, one alley: its pieces hang together, and no base name is used twice
+  // one name, one alley: its pieces hang together, and no base name is used twice; La Candelaria's straight streets go on across the drive, on the same line
   const byName = Map.groupBy(alleys, (o) => o.name);
   for (const [name, list] of byName) {
+    if (list.length > 1 && [["x", "width"], ["y", "height"]].some((ks) => ks.every((k) => list.every((o) => o[k] === list[0][k]))) && list.every((o) => o.y < 58 * 32 && Math.min(o.width, o.height) === 96)) continue;
     const todo = new Set(list.flatMap((o) => cells(rect(o)).map(String))), seen = [[...todo][0]];
     todo.delete(seen[0]);
     for (const k of seen) {
