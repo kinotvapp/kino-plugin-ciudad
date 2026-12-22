@@ -17,6 +17,9 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 KINO = ROOT / "tools" / "kino" / "kino-sheet.png"
 KINO_FIGHT = ROOT / "tools" / "kino" / "kino-fight-sheet.png"
+# Kino's walking cells as first published. Only their colours: the upper half's palette is made with them, so redrawing Kino
+# never shifts a colour of anybody else.
+KINO_PALETTE = ROOT / "tools" / "kino" / "kino-palette.png"
 FIGHT_COL, FIGHT_ROW, FIGHT_COLS = 5, 4, 11  # where the fight cells start, and their row length
 PIGEONS = ROOT / "tools" / "props" / "pigeon-sheet.png"
 PIGEON_X, PIGEON_Y, PIGEON_PX = 768, 448, 32  # six cells after Kino's fight cells (columns 12-15, row 7)
@@ -301,7 +304,7 @@ def png_bytes(a):
 def build():
     cars = Image.open(CARS).convert("RGBA")
     sheet = Image.new("RGBA", (W, HALF), (0, 0, 0, 0))
-    sheet.alpha_composite(Image.open(KINO).convert("RGBA"), (0, 0))
+    sheet.alpha_composite(Image.open(KINO_PALETTE).convert("RGBA"), (0, 0))
     rows = []
     for i, (vid, kind, x0, x1, y0, y1, metres, weight) in enumerate(TABLE):
         src = cars.crop((x0, y0, x1, y1))
@@ -336,6 +339,9 @@ def build():
     SHEET_PNG.parent.mkdir(parents=True, exist_ok=True)
     # 256-colour palette: ~5x smaller, same look; alpha stays in the palette (alpha-tested at 0.5 in the shader)
     base = sheet.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    kino = Image.open(KINO)
+    base.paste(base.getpixel((W - 1, HALF - 1)), (0, 0, *kino.size))  # that corner is empty
+    add_cells(base, kino, 0, 0, "Kino's walking cells")
     fight = Image.open(KINO_FIGHT)
     dx = [int(v) for v in fight.text["dx"].split(",")]  # see cut_kino.py
     add_cells(base, fight, FIGHT_COL * CELL, FIGHT_ROW * CELL, "Kino's fight cells")

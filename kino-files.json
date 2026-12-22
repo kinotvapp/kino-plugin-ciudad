@@ -387,8 +387,8 @@
     },
     {
       "path": "game/sprites/sheet.png",
-      "bytes": 253368,
-      "sha256": "681c61929ac82c90b1c77df65f313510d295bbfb38d867c80f06caa540519b71"
+      "bytes": 259476,
+      "sha256": "9b8173ff185291dac0fcb1a6560229c12604fa44b5bf4c70b04c3455b2097a96"
     },
     {
       "path": "game/stations.mjs",
@@ -402,13 +402,13 @@
     },
     {
       "path": "game/transit.mjs",
-      "bytes": 11384,
-      "sha256": "014e8131eddcc900c44d10ccd4b28c0e1be8ff3bca68271bec5a17e38c347012"
+      "bytes": 11919,
+      "sha256": "9649119d41601db18f29fc4a745b9d8e8104b40925b9c2883dd5a73ba5609ce7"
     },
     {
       "path": "game/vehicles.mjs",
-      "bytes": 7045,
-      "sha256": "fc96521ca8af2cd624acfb5fa00a1925be32234c68198a6149b444bbbc81fecd"
+      "bytes": 7046,
+      "sha256": "6848352c363802631d5a117d2aba549f1522f7ee29088f5c623bfb0d2453105e"
     },
     {
       "path": "game/walker.mjs",

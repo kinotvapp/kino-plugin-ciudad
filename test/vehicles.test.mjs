@@ -204,9 +204,12 @@ const PIECES = [
 ];
 const CARS = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black", "police"];
 
-test("the upper half is what it was before the sheet grew, to the pixel", () => {
+// Kino's own cells (tools/cut_kino.py redraws them; the tests of his size and feet are above) are left out.
+test("the upper half, Kino apart, is what it was before the sheet grew, to the pixel", () => {
   const { px } = decode("sheet.png"); // hidden pixels were and are transparent black
-  assert.equal(createHash("sha256").update(px.subarray(0, 1024 * 512 * 4)).digest("hex"), "5cfe2e797b65947faccec1c34d9665a10268179f3d0583ccef5473434b1a6653");
+  const cells = Array.from({ length: 40 }, (_, i) => [[i % 5, i / 5 | 0], [5 + (i % 11), 4 + Math.floor(i / 11)]]).flat();
+  for (const [cx, cy] of cells) for (let y = cy * 64; y < cy * 64 + 64; y++) px.fill(0, (y * 1024 + cx * 64) * 4, (y * 1024 + cx * 64 + 64) * 4);
+  assert.equal(createHash("sha256").update(px.subarray(0, 1024 * 512 * 4)).digest("hex"), "8e469404b560349e35731712127468fff87dfca95df477f471441d8383497ff9");
 });
 
 test("which vehicle has which states, and the effects and buses", () => {
@@ -271,3 +274,49 @@ test("open and dented vehicles: the body stays where it is, and only the door st
     }
   }
 });
+
+// The television alone in a 64 px cell (an 11x11 opening takes off antennas, legs, shoes and hands) and the whole figure's height.
+function measure(img, cx, cy) {
+  const solid = (x, y) => x >= 0 && x < 64 && y >= 0 && y < 64 && img.at(cx * 64 + x, cy * 64 + y) >= 128;
+  const all = (x, y) => { for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) if (!solid(x + i, y + j)) return false; return true; };
+  const tv = new Uint8Array(64 * 64);
+  let top = 64, bottom = -1, area = 0;
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    if (solid(x, y)) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+    if (all(x, y)) for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) tv[(y + j) * 64 + x + i] = 1;
+  }
+  for (const v of tv) area += v;
+  return { area, height: bottom + 1 - top };
+}
+const median = (v) => [...v].sort((a, b) => a - b)[v.length >> 1];
+const kinoWalk = (img, dir) => [0, 1, 2, 3, 4].map((f) => measure(img, f, dir));
+const near = (a, b, share) => Math.max(a, b) / Math.min(a, b) <= 1 + share;
+// Rows of the sheet: s, se, e, ne, n, nw, w, sw.
+const TWINS = [["e/w", 2, 6], ["ne/nw", 3, 5], ["se/sw", 1, 7]];
+
+test("Kino is the same size whichever way he looks", () => {
+  const img = decode("sheet.png");
+  const dirs = [0, 1, 2, 3, 4, 5, 6, 7].map((dir) => {
+    const cells = kinoWalk(img, dir);
+    for (let f = 0; f < 5; f++) assertCell(img, f, dir, `dir ${dir} frame ${f}`);
+    assert.ok(Math.max(...cells.map((c) => c.height)) - Math.min(...cells.map((c) => c.height)) <= 4, `dir ${dir} jumps: ${cells.map((c) => c.height)}`);
+    return { area: median(cells.map((c) => c.area)), height: median(cells.map((c) => c.height)) };
+  });
+  for (const [name, a, b] of TWINS) {
+    assert.ok(Math.abs(dirs[a].height - dirs[b].height) <= 1, `${name} heights ${dirs[a].height} ${dirs[b].height}`);
+    assert.ok(near(dirs[a].area, dirs[b].area, 0.03), `${name} areas ${dirs[a].area} ${dirs[b].area}`);
+  }
+  dirs.forEach((d, dir) => assert.ok(near(d.area, dirs[2].area, 0.1), `dir ${dir} area ${d.area}, east ${dirs[2].area}`));
+});
+
+test("Kino fights at the size he walks", () => {
+  const img = decode("sheet.png");
+  const fight = [0, 1, 2, 3, 4, 5, 6, 7].map((dir) => median(kinoWalk(img, dir).map((c) => c.area)));
+  fight.forEach((walking, dir) => {
+    // Guard, punch, kick, hurt: not the last, whose shoes are in front of the television.
+    const cells = [0, 1, 2, 3].map((k) => measure(img, 5 + ((dir * 5 + k) % 11), 4 + Math.floor((dir * 5 + k) / 11)));
+    const area = median(cells.map((c) => c.area));
+    assert.ok(near(area, walking, 0.1), `dir ${dir}: fighting ${area}, walking ${walking}`);
+  });
+});
+
