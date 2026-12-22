@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createMemory, EVENTS } from "../game/memory.mjs";
 
-const DAY = 86400000;
+const DAY = 1_440_000; // a game day in clock.ms
 function setup(o = {}) {
   const clock = { t: 1_800_000_000_000 }, disk = new Map(), writes = [];
   const storage = o.storage ?? { get: async (k) => disk.get(k) ?? null, set: async (k, v) => { writes.push(v); disk.set(k, v); } };
@@ -182,4 +182,111 @@ test("a phone clock set back neither stops saving nor keeps feelings for ever", 
   m.note(1, "bumped");
   await m.save();
   assert.equal(writes.length, 2);
+});
+
+test("on the game's clock: a day is 1 440 000, and the saved time keeps the game minute", async () => {
+  const { m, clock, make } = setup();
+  clock.t = 5 * DAY + 1500;
+  m.note(1, "hit");
+  clock.t += 6 * DAY + 1;
+  assert.ok(m.feels(1) === 0 && m.of(1)[0].at === 5 * DAY + 1000);
+  clock.t = 5 * DAY + 1500;
+  assert.equal(m.feels(1), -2);
+  await m.save(true);
+  const again = make();
+  await again.load();
+  assert.deepEqual(again.of(1), m.of(1));
+});
+
+test("who did it: Kino unless said, and two offenders are two memories", async () => {
+  const { m, make, writes, disk } = setup();
+  m.note(1, "hit", "Restrepo");
+  m.note(1, "hit", "Restrepo", 7);
+  m.note(1, "hit", "Restrepo", 0);
+  m.note(1, "hit", undefined, 7);
+  m.note(1, "hit", "Restrepo", "kino");
+  for (const bad of ["freddy", -1, 1.5, null, {}]) m.note(1, "hit", "Restrepo", bad);
+  assert.deepEqual(m.of(1).map((e) => [e.by, e.n]), [["kino", 2], [7, 2], [0, 1]]);
+  await m.save(true);
+  const rows = JSON.parse(writes[0]).p[0][1];
+  assert.deepEqual(rows.map((r) => [r.length, r[4]]), [[4, undefined], [5, 7], [5, 0]], "kino is not written");
+  const again = make();
+  await again.load();
+  assert.deepEqual(again.of(1), m.of(1));
+  const noted = make();
+  noted.note(1, "hit", "Restrepo", 7);
+  await noted.load();
+  assert.deepEqual(noted.of(1).map((e) => [e.by, e.n]), [[7, 3], ["kino", 2], [0, 1]]);
+  disk.set("ciudad.memory", JSON.stringify({ v: 1, p: [[1, [[1, 5, 1, null, "freddy"], [1, 5, 1]]]] }));
+  const tampered = make();
+  await tampered.load();
+  assert.deepEqual(tampered.of(1).map((e) => e.by), ["kino"]);
+});
+
+test("feels is about Kino only", () => {
+  const { m } = setup();
+  m.note(1, "hit", "Restrepo", 7); m.note(1, "lost_to_kino", "Restrepo", 7);
+  assert.equal(m.feels(1), 0);
+  m.note(1, "hit");
+  assert.equal(m.feels(1), -2);
+});
+
+test("a full list drops the neighbours before what Kino did", async () => {
+  const { m, clock, make } = setup();
+  m.note(1, "hit");
+  for (const by of [7, 8, 9]) for (const what of ["hit", "beat_kino", "lost_to_kino"]) { clock.t += 1000; m.note(1, what, "x", by); }
+  const list = m.of(1);
+  assert.equal(list.length, 8);
+  assert.deepEqual([list[0].by, list[0].what, list.at(-1).by], [9, "lost_to_kino", "kino"]);
+  assert.ok(!list.some((e) => e.by === 7 && e.what === "hit"), "the oldest neighbour's went");
+  await m.save(true);
+  const again = make();
+  again.note(1, "hit", "x", 10);
+  await again.load();
+  assert.ok(again.of(1).some((e) => e.by === "kino") && again.of(1)[0].by === 10 && again.of(1).length === 8);
+});
+
+test("only Kino's: the oldest goes, and never the one just added", () => {
+  const { m } = setup({ each: 2 });
+  m.note(1, "bumped"); m.note(1, "hit"); m.note(1, "talked");
+  assert.deepEqual(m.of(1).map((e) => e.what), ["talked", "hit"]);
+  m.note(1, "hit", "x", 7);
+  assert.deepEqual(m.of(1).map((e) => e.by), [7, "kino"]);
+});
+
+test("a drowned neighbour weighs on what they feel for Kino, whoever it was", () => {
+  const { m } = setup();
+  m.note(1, "neighbour_drowned", "el lago", 7);
+  assert.equal(m.feels(1), -1);
+});
+
+test("who was lost is never what gives way", () => {
+  const { m, clock } = setup();
+  m.note(1, "neighbour_drowned", "el lago", 9);
+  for (const what of EVENTS.filter((e) => e !== "neighbour_drowned").slice(0, 8)) { clock.t += 1000; m.note(1, what); }
+  const list = m.of(1);
+  assert.equal(list.length, 8);
+  assert.ok(list.some((e) => e.by === 9), "the loss stays");
+  assert.ok(!list.some((e) => e.what === "bumped"), "the oldest of the rest went");
+});
+
+test("robbed: saved last, weighs 3 for 10 days", () => {
+  const { m, clock } = setup();
+  assert.equal(EVENTS.at(-1), "robbed");
+  m.note(1, "robbed");
+  assert.equal(m.feels(1), -3);
+  clock.t += 8 * DAY;
+  assert.equal(m.feels(1), -1);
+  clock.t += 2 * DAY;
+  assert.equal(m.feels(1), 0);
+});
+
+test("drownings take at most 1 from what they feel for Kino", () => {
+  for (const drowned of [2, 4]) {
+    const { m } = setup();
+    for (let by = 0; by < drowned; by++) m.note(1, "neighbour_drowned", "el lago", by);
+    assert.equal(m.feels(1), -1, `${drowned}`);
+    m.note(1, "hit");
+    assert.equal(m.feels(1), -3, "beside what he did to them");
+  }
 });
