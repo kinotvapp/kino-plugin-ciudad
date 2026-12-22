@@ -1,7 +1,7 @@
 import { DIR } from "./lanes.mjs";
 
 const CRUISE = { car: 150, moto: 170, heavy: 110 };
-const ACCEL = 120, BRAKE = 400, GAP = 20, V_TURN = 60, TRIES = 20, MAX_DT = 100, BREAK_MS = 20000, SLOW = 20, AHEAD = 3;
+const ACCEL = 120, BRAKE = 400, STOP_BRAKE = BRAKE / 2, GAP = 20, V_TURN = 60, TRIES = 20, MAX_DT = 100, BREAK_MS = 20000, SLOW = 20, AHEAD = 3;
 // PLAN: route nodes known ahead (a stop line, its junction and the cells after it are held in one go);
 // TAILS: cells behind the last node that a long body still covers
 const PLAN = 24, TAILS = 4, QUEUE = 320;
@@ -352,7 +352,9 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     }
     return false;
   }
-  const extend = (car, q) => { car.ahead[q] = pickNext(q === 0 ? car.to : car.ahead[q - 1], signals !== null && turned(car, q - 1)); };
+  // a bend (outside junctions) gets one turn per cell too: the link back to the cell's other lane would make a 2-cycle
+  const sameCell = (car, q) => cellOf(q === 0 ? car.to : car.ahead[q - 1]) === cellOf(q === 0 ? car.from : q === 1 ? car.to : car.ahead[q - 2]);
+  const extend = (car, q) => { car.ahead[q] = pickNext(q === 0 ? car.to : car.ahead[q - 1], signals !== null && (turned(car, q - 1) || sameCell(car, q))); };
 
   // The body: the track point, except within `half` of a corner, where it rides the quarter circle of radius `half`
   // that joins the two legs (inside the turn cell; a U-turn's two corners make a half loop), heading along its tangent.
@@ -427,7 +429,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       const k0 = cellOf(n), k1 = cellOf(to);
       if (noSpawn[k0] || noSpawn[k1] || (contested[k0] && owner[k0] !== 0) || (contested[k1] && owner[k1] !== 0)) continue;
       car.tx = x; car.ty = y;
-      start(car, i, n, to, pickNext(to, false));
+      start(car, i, n, to, pickNext(to, signals !== null && cellOf(to) === cellOf(n)));
       // no popping in already committed to a light, nor at the back of a queue (a car within QUEUE ahead on the route),
       // nor too near a curve to slow down for it
       const v2 = car.speed * car.speed, curve = curveAhead(car, v2 / BRAKE);
@@ -476,7 +478,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
           // one frame of anticipation: braking starts before the stop point is within reach, never after
           let r = Math.max(0, pathTo(car, car.nres) - len / 2 - half - 2 - car.speed * dt);
           if (car.nres === 0) r = Math.max(0, Math.min(r, dTo - car.speed * dt));
-          target = Math.min(target, Math.sqrt(1.0 * BRAKE * r)); // half the brake: the stop point can move up to a cell nearer when nres drops
+          target = Math.min(target, Math.sqrt(STOP_BRAKE * r)); // half the brake: the stop point can move up to a cell nearer when nres drops
         }
       }
       if (car.speed < target) car.speed = Math.min(target, car.speed + ACCEL * dt);

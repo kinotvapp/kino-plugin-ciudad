@@ -245,12 +245,13 @@ test("lights: a bus sent on green never stops with any part of its body in the j
     tr.put(0, 14 * T + 16, 19 * T + 16 + 18, lanes.at(14, 19, 2), lanes.at(14, 20, 2), lanes.at(14, 21, 2));
     south(tr, 1, 6);
     lead.cruise = 0; lead.speed = 0;
-    const h = car.vehicle.length / 2 - 2;
+    const h = car.vehicle.length / 2 - 2, y0 = car.y;
     for (let t = 0; t < 12000; t += 16) {
       tr.update(16, 14 * T, 14 * T, 1e9, 0, green); lead.speed = 0;
       const inJ = jc(car.x, car.y) || jc(car.x + car.hx * h, car.y + car.hy * h) || jc(car.x - car.hx * h, car.y - car.hy * h);
       assert.ok(!(car.speed <= 20 && inJ), `seed ${seed}: stopped in the junction at ${car.x},${car.y}`);
     }
+    assert.ok(car.y - y0 > 50 && car.speed <= 20 && !jc(car.x, car.y), `seed ${seed}: bus moved ${car.y - y0} and waits before the line, y ${car.y}`);
   }
 });
 
