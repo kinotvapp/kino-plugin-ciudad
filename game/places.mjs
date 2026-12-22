@@ -65,6 +65,7 @@ const NAMES = {
   panaderia: both("la panadería", "the bakery"), corrientazo: both("el corrientazo", "the set-lunch place"), tienda: both("la tienda", "the corner shop"),
   banco: both("el banco", "the bank"), taller: both("el taller", "the repair shop"), hospital: both("el hospital", "the hospital"),
   plaza: both("la plaza de la estatua", "the statue plaza"), park: both("el parque", "the park"), court: both("la cancha", "the court"),
+  stall: both("el puesto", "the stall"), cafe: both("el café", "the café"),
   lake: both("el lago", "the lake"), stream: both("la quebrada", "the creek"), bridge: both("el puente", "the bridge"), jetty: both("el muelle", "the jetty"),
   playground: both("los juegos infantiles", "the playground"), gym: both("el gimnasio al aire libre", "the outdoor gym"),
 };
@@ -93,6 +94,9 @@ const FLOORS = [null, both("primer", "ground"), both("segundo", "second"), both(
   both("sexto", "sixth"), both("séptimo", "seventh"), both("octavo", "eighth"), both("noveno", "ninth"), both("décimo", "tenth")];
 // What a person would point at to say where they live.
 const REFERENCES = new Set(["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "hospital", "health-post", "school", "market", "police", "police-post", "church", "congress", "city-hall", "museum", "library", "airport", "hotel", "plaza", "park", "court", "playground"]);
+// Where those who work out of the map's places do it, in a building.
+const OFFICES = { office: both("una oficina", "an office"), salon: both("una peluquería", "a hairdresser's"), flowers: both("una floristería", "a flower shop"),
+  bookshop: both("una librería", "a bookshop"), vet: both("una veterinaria", "a vet's"), class: both("un salón de clase", "a classroom") };
 // "de el ..." contracts to "del ...".
 const de = (name) => `de ${name}`.replace(/^de el /, "del ");
 
@@ -391,5 +395,50 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
   }
   const whereIs = (x, y) => { const zone = zoneAt(x, y); return zone && { zone, outskirts: zone.where, side: sideAt(x, y), on: onAt(x, y), street: streetAt(x, y), near: near(x, y) }; };
 
-  return { zoneAt, whereIs, near, find, kinds, wayTo: (from, to) => wayTo(from, to, north), homes, homeOf, residents, address };
+  // Where people work, built the first time it is asked: doors with a shop or a `use`, the other doors of buildings (offices), and
+  // the landmarks without a door (parks, the court, the pumps...). x, y: walkable ground before it.
+  let places = null;
+  function workplaces() {
+    if (places) return places.list;
+    const list = [], walkable = (c, r) => c >= 0 && r >= 0 && c < map.cols && r < map.rows && walk[r * map.cols + c] === KIND.WALK;
+    const nearest = (x, y) => {
+      const c0 = Math.floor(x / CELL), r0 = Math.floor(y / CELL);
+      for (let k = 0; k < 40; k++) for (let r = r0 - k; r <= r0 + k; r++) for (let c = c0 - k; c <= c0 + k; c++) if (Math.max(Math.abs(r - r0), Math.abs(c - c0)) === k && walkable(c, r)) return { x: c * CELL + CELL / 2, y: r * CELL + CELL / 2 };
+      return null;
+    };
+    for (const o of map.objects) if (o.type === "door") {
+      const p = o.properties, kind = p.use ? USE_KINDS[p.use] ?? p.use : p.shop || "building", own = p.name || o.name;
+      if (!walkable(Math.floor(o.x / CELL), Math.floor(o.y / CELL))) continue;
+      const door = { x: p.face === "w" ? p.x0 : p.face === "e" ? p.x0 + p.w : o.x, y: p.face === "n" ? p.y0 : p.face === "s" ? p.y0 + p.h : o.y };
+      const floors = map.tileAt("buildings", p.x0 / CELL, p.y0 / CELL)?.properties.floors ?? 1;
+      list.push({ key: `${kind} ${o.x},${o.y}`, kind, name: kind === "building" ? null : own ? named(USES[p.use] ?? NAMES[kind]?.es.split(" ")[0] ?? "el", own) : NAMES[kind], x: o.x, y: o.y, door, floors, plate: p.plate ?? null, zone: zoneOf(Math.floor(o.x / CELL), Math.floor(o.y / CELL)).key });
+    }
+    const doors = [...list];
+    for (const s of spots) {
+      if (s.kind === "stream" || s.kind === "bridge" || doors.some((d) => d.kind === s.kind && Math.hypot(Math.max(s.x0 - d.x, d.x - s.x1, 0), Math.max(s.y0 - d.y, d.y - s.y1, 0)) <= 4 * CELL)) continue;
+      const x = (s.x0 + s.x1) / 2, y = (s.y0 + s.y1) / 2, at = nearest(x, y);
+      if (at) list.push({ key: `${s.kind} ${Math.round(x)},${Math.round(y)}`, kind: s.kind, name: s.name, ...at, door: null, floors: 1, plate: null, zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
+    }
+    places = { list, byKey: new Map(list.map((w) => [w.key, w])) };
+    return list;
+  }
+  const register = settled?.version === HOMES_VERSION ? settled : {};
+  // Where somebody works, as settled once: { kind, name, address, x, y, door, plate, floor }; null for whoever has no place.
+  function postOf(id) {
+    const [key, what, floor = 1] = register.posts?.[id] ?? [], w = key === undefined ? null : (workplaces(), places.byKey.get(key));
+    if (!w) return null;
+    const name = what ? OFFICES[what] : w.name, street = w.door ? w.plate?.split(" # ")[0] ?? streetAt(w.x, w.y)?.es.split(" con ")[0] : null;
+    const up = what && (floor > 1 || what === "office" || what === "class") && FLOORS[Math.min(floor, FLOORS.length - 1)];
+    const the = street && (/^(Callejón|Paseo)/.test(street) ? `del ${street}` : `de la ${street}`);
+    return { kind: what ?? w.kind, name, x: w.x, y: w.y, door: w.door, plate: w.plate, floor, address: both(
+      [`en ${name.es}`, up && `del ${up.es} piso`, the].filter(Boolean).join(" "),
+      `${what ? "in" : "at"} ${name.en}${up ? ` on the ${up.en} floor` : ""}${street ? `${up ? "," : ""} on ${street}` : ""}`) };
+  }
+  // { shift: "day" | "night", beat, partner } for the police; null for everybody else.
+  function officerOf(id) {
+    const o = register.officers?.[id];
+    return o ? { shift: o[0], beat: o[1], partner: o[2] } : null;
+  }
+
+  return { zoneAt, whereIs, near, find, kinds, wayTo: (from, to) => wayTo(from, to, north), homes, homeOf, residents, address, workplaces, postOf, officerOf };
 }

@@ -4,15 +4,18 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { KIND, PER_SECTOR, cityKinds, hash, personId, sectorOf } from "../game/citizens.mjs";
+import { KIND, cityKinds, hash, personId, sectorOf } from "../game/citizens.mjs";
 import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
 import { LOOKS } from "../game/looks.mjs";
-import { couple as married } from "../game/identity.mjs";
+import { couple as married, whoIs } from "../game/identity.mjs";
 import { HOMES_VERSION, createPlaces, doorFinder, flatOf, pointOf, roomOf } from "../game/places.mjs";
+import { assignPosts, chooseOfficers } from "./staff.mjs";
 
+// The streets show two of each block (citizens.mjs); the city has three.
+export const HOMES_PER_SECTOR = 3;
 const SECTOR = 8, NEAR = 12, FAR = 20; // cells; homes are looked for near, then far
 const WOOING = 3; // sectors: how far apart two who marry may be seen
 const SAME_SEX = 0.06; // of the marriages
@@ -47,7 +50,7 @@ const apart = (a, b) => Math.max(Math.abs(a.sx - b.sx), Math.abs(a.sy - b.sy));
 
 // Pure. sectors: [{ sx, sy, zone }]; doors: places.homes; previous: { id: [point, unit, spouse or null, plate?, flat?] }.
 // -> the same shape, for everybody. Those of `previous` who had to move are pushed to `moved` as [id, why].
-export function settle(sectors, doors, { previous = {}, couple = married, perSector = PER_SECTOR, seed = 1, sameSex = SAME_SEX, moved = [] } = {}) {
+export function settle(sectors, doors, { previous = {}, couple = married, perSector = HOMES_PER_SECTOR, seed = 1, sameSex = SAME_SEX, moved = [] } = {}) {
   const find = doorFinder(doors, previous), used = new Map(), out = {}, lost = new Map();
   const numbers = new Map(); // tower -> flat number -> who has it
   const inside = (map, h) => map.get(h) ?? map.set(h, new Map()).get(h);
@@ -140,25 +143,53 @@ export function settle(sectors, doors, { previous = {}, couple = married, perSec
   return Object.fromEntries(Object.entries(out).sort((a, b) => a[0] - b[0]));
 }
 
-export const write = (people) => `{"version":${HOMES_VERSION},"people":{\n${Object.entries(people).map(([id, e]) => `"${id}":${JSON.stringify(e)}`).join(",\n")}\n}}\n`;
+// homes.json: { version, people, posts, officers } and whatever other sections it grows, one line a person.
+export const write = ({ version, ...sections }) => `{"version":${HOMES_VERSION},${Object.entries(sections).map(([name, entries]) =>
+  `"${name}":{\n${Object.entries(entries).map(([id, e]) => `"${id}":${JSON.stringify(e)}`).join(",\n")}\n}`).join(",")}}\n`;
 
 export function settleMap(map, options) {
   const kinds = walkKindsOf(map), places = createPlaces(map, { kinds });
   return settle(sectorsOf(map, kinds, places), places.homes, options);
 }
 
-// The people of a homes.json. A file that is not one of ours is refused: settling over it would forget everybody.
+const SHOP_WORK = ["delivery", "school-bus"]; // they are out on the road, but start from their place
+const STUDIO = { hairdresser: "salon", florist: "flowers", bookseller: "bookshop", "old-books": "bookshop", vet: "vet" }; // on the ground floor
+
+// The whole register of a map: everybody's home, then the police, then the posts. previous: a register, or nothing.
+export function registerMap(map, { previous = {}, seed = 1, moved = [] } = {}) {
+  const kinds = walkKindsOf(map), bare = createPlaces(map, { kinds });
+  const people = settle(sectorsOf(map, kinds, bare), bare.homes, { previous: previous.people, seed, moved });
+  const places = createPlaces(map, { kinds, settled: { version: HOMES_VERSION, people } }), lookOf = (id) => hash(seed, id, 10) % LOOKS.length;
+  const asked = new Map(Object.keys(people).map(Number).map((id) => {
+    const house = places.homeOf(id), { sx, sy } = sectorOf(id), mate = house.residents.find((o) => o !== id);
+    return [id, { id, look: lookOf(id), home: places.zoneAt(house.x, house.y), seen: places.zoneAt(sx * SECTOR * 32, sy * SECTOR * 32), house, mate: mate === undefined ? null : { id: mate, look: lookOf(mate) }, seed }];
+  }));
+  const civil = new Map([...asked].map(([id, q]) => [id, whoIs(q)]));
+  const officers = chooseOfficers(new Map([...civil].map(([id, w]) => [id, { spouse: w.spouse, age: w.age, working: w.job.kind === "work", shift: whoIs({ ...asked.get(id), officer: true }).job.hours }])), previous.officers, seed);
+  const workers = [];
+  for (const [id, w] of civil) {
+    const { x, y } = asked.get(id).house, police = officers[id]?.[1], { key, at, place } = w.job;
+    if (police) {
+      const cai = police === "restrepo" || police === "sancristobal";
+      workers.push({ id, x, y, kind: cai ? "police-post" : "police", ...(cai && { zones: [police] }) });
+    } else if (at === "place" || SHOP_WORK.includes(key)) workers.push({ id, x, y, kind: place, job: key });
+    else if (at === "out") workers.push({ id, x, y, kind: "building", what: w.job.kind === "study" ? "class" : STUDIO[key] ?? "office", ground: key in STUDIO });
+  }
+  return { ...previous, version: HOMES_VERSION, people, officers, posts: assignPosts(workers, places.workplaces(), previous.posts) };
+}
+
+// A homes.json. A file that is not one of ours is refused: settling over it would forget everybody.
 export function previousOf(text) {
-  const { version, people } = JSON.parse(text) ?? {};
-  if (version !== HOMES_VERSION || !people || !Object.keys(people).length) throw new Error(`homes.json is not version ${HOMES_VERSION} with people in it (--fresh to settle from nothing)`);
-  return people;
+  const file = JSON.parse(text) ?? {};
+  if (file.version !== HOMES_VERSION || !file.people || !Object.keys(file.people).length) throw new Error(`homes.json is not version ${HOMES_VERSION} with people in it (--fresh to settle from nothing)`);
+  return file;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const previous = !process.argv.includes("--fresh") && existsSync(HOMES) ? previousOf(readFileSync(HOMES, "utf8")) : {};
-  const moved = [], people = settleMap(await loadMap(), { previous, moved }), text = write(people);
+  const moved = [], register = registerMap(await loadMap(), { previous, moved }), text = write(register), { people } = register;
   for (const [id, why] of moved) console.log(`moved ${id}: ${why}`);
-  console.log(`${Object.keys(people).length} people, ${moved.length} moved, ${Object.keys(people).filter((id) => !(id in previous)).length} new`);
+  console.log(`${Object.keys(people).length} people, ${moved.length} moved, ${Object.keys(people).filter((id) => !(id in (previous.people ?? {}))).length} new, ${Object.keys(register.posts).length} posts, ${Object.keys(register.officers).length} officers`);
   if (!process.argv.includes("--check")) writeFileSync(HOMES, text);
   else if (!existsSync(HOMES) || readFileSync(HOMES, "utf8").replace(/\r/g, "") !== text) { console.error("homes.json is not up to date: node tools/settle_people.mjs"); process.exit(1); }
 }

@@ -5,11 +5,11 @@ import { KIND, PER_SECTOR, hash, personId, sectorOf } from "../game/citizens.mjs
 import { LOOKS } from "../game/looks.mjs";
 import { couple } from "../game/identity.mjs";
 import { createPlaces, doorFinder, pointOf } from "../game/places.mjs";
-import { loadMap, previousOf, sectorsOf, settle, settleMap, walkKindsOf, write } from "../tools/settle_people.mjs";
+import { HOMES_PER_SECTOR, loadMap, previousOf, registerMap, sectorsOf, settle, settleMap, walkKindsOf, write } from "../tools/settle_people.mjs";
 
 const file = readFileSync(new URL("../game/assets/homes.json", import.meta.url), "utf8").replace(/\r/g, "");
 const map = await loadMap(), kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), sectors = sectorsOf(map, kinds, places);
-const committed = previousOf(file), settled = settleMap(map);
+const register = previousOf(file), committed = register.people, settled = settleMap(map);
 const key = (point, plate) => `${point} ${plate ?? ""}`;
 const doors = new Map(places.homes.map((h) => [key(pointOf(h), h.plate), h])), points = new Set(places.homes.map(pointOf));
 // after the map is rearranged and until homes.json is settled again on it, most of its doors are nowhere
@@ -21,7 +21,8 @@ const far = (id, h) => { const { sx, sy } = sectorOf(id); return Math.hypot(Math
 test("homes.json is up to date: settling again changes no entry", { skip: stale }, () => {
   const again = settle(sectors, places.homes, { previous: committed });
   assert.deepEqual(again, committed);
-  assert.equal(write(again), file);
+  assert.deepEqual(registerMap(map, { previous: register }), register);
+  assert.equal(write(register), file);
 });
 
 test("settling the map again changes no entry", () => {
@@ -29,7 +30,7 @@ test("settling the map again changes no entry", () => {
 });
 
 test("everybody who can be seen is settled, behind a door of the map", () => {
-  for (const s of sectors) for (let slot = 0; slot < PER_SECTOR; slot++) assert.ok(settled[personId(s.sx, s.sy, slot)], `${s.sx},${s.sy},${slot}`);
+  for (const s of sectors) for (let slot = 0; slot < HOMES_PER_SECTOR; slot++) assert.ok(settled[personId(s.sx, s.sy, slot)], `${s.sx},${s.sy},${slot}`);
   for (const [point, , , plate] of Object.values(settled)) assert.ok(doors.has(key(point, plate)), point);
 });
 
@@ -132,7 +133,7 @@ test("6 % of the marriages are of one's own sex", () => {
   const doors = Array.from({ length: 200 }, (_, i) => door(`${i}`, 200 + i, 4, "restrepo"));
   const people = settle(sectors, doors, { couple: () => true });
   const married = Object.entries(people).filter(([, e]) => e[2] !== null);
-  assert.deepEqual([married.length, married.filter(([id, e]) => sexOf(Number(id)) === sexOf(e[2])).length], [100, 6]); // 3 couples of 50
+  assert.deepEqual([married.length, married.filter(([id, e]) => sexOf(Number(id)) === sexOf(e[2])).length], [150, 10]); // 5 couples of 75
 });
 
 test("married to person 0, who moves too: moved once, into one home", () => {
