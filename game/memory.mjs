@@ -38,7 +38,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   function trim(newest) {
     for (let last = 0; last < 2; last++) for (const [id, list] of people) {
       if (people.size <= max) return;
-      if (id === newest || (!last && list.some((e) => e.what === "neighbour_drowned"))) continue;
+      if (id === newest || (!last && list.some((e) => e.what === "neighbour_drowned" && Math.abs(now() - e.at) < 3 * DAY))) continue;
       people.delete(id);
       forgot = true;
     }

@@ -227,6 +227,10 @@ test("run over by nobody: remembered without a word of Kino and without weight o
 
 test("a witness remembers where it happened", () => {
   const c = city([married, others[0]]), [a, b] = c.list;
+  // Two points within sight of each other that go by different names.
+  const name = (x) => JSON.stringify(places.near(x, a.y, 1, 160)[0]?.name ?? places.whereIs(x, a.y)?.street ?? places.zoneAt(x, a.y)?.name);
+  while (name(a.x) === name(a.x + 140)) a.x += 64;
+  b.y = a.y;
   b.x = a.x + 140;
   c.people.tell("hit", a);
   assert.deepEqual(c.memory.of(others[0])[0].where, c.memory.of(married)[0].where);
@@ -384,4 +388,39 @@ test("a brawl: who lost, who won, who saw it, and what they and theirs feel", ()
   const fights = brave(witness);
   assert.deepEqual([c.people.angry(witness), c.people.angry(witness, "kino")], [fights, fights]);
   assert.match(c.people.card(winner).card.join(" "), new RegExp(c.people.who(loser).first), "the card does not say with whom");
+});
+
+test("after many drownings the old ones give up their places like everybody else", () => {
+  let ms = 0;
+  const memory = createMemory({ storage: null, now: () => ms, max: 10 });
+  for (let id = 0; id < 10; id++) memory.note(id, "neighbour_drowned", null, 100 + id);
+  const kept = () => Array.from({ length: 5 }, (_, i) => memory.records(20 + i).length).reduce((a, b) => a + b);
+  for (let id = 20; id < 25; id++) memory.note(id, "bumped", null);
+  assert.equal(kept(), 1, "while it is fresh, a drowning stays");
+  ms = 3 * DAY;
+  for (let id = 20; id < 25; id++) memory.note(id, "bumped", null);
+  assert.equal(kept(), 5);
+});
+
+test("nobody turns back into a cell somebody has taken", () => {
+  const { citizens, p, kino, run } = field("scared"), all = { x: 0, y: 0, w: 768, h: 768 };
+  for (let n = 0; n < 500 && p.move !== 1; n++) run(20);
+  const q = citizens.at(1), { tx, ty } = p;
+  citizens.hold(q);
+  q.x = p.x; q.y = p.y;
+  kino.x = p.x + Math.sign(tx - p.x) * 30; kino.y = p.y + Math.sign(ty - p.y) * 30;
+  p.cool = 0;
+  citizens.update(20, kino, all, all);
+  assert.ok(p.wary > 0, "not scared");
+  assert.deepEqual([p.move, p.tx, p.ty], [1, tx, ty]);
+});
+
+test("one who drowned while still in the streets is not placed again once they are gone", () => {
+  const { citizens, p, kino } = field(null), id = p.id, all = { x: 0, y: 0, w: 768, h: 768 }, away = { x: 5000, y: 5000, w: 10, h: 10 };
+  citizens.drown(id);
+  citizens.update(20, kino, away, away);
+  assert.equal(citizens.count, 0);
+  citizens.fill(all);
+  assert.ok(citizens.count > 0);
+  for (let i = 0; i < citizens.count; i++) assert.notEqual(citizens.at(i).id, id);
 });
