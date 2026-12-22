@@ -9,6 +9,7 @@ import { PROPS } from "../game/props.mjs";
 import { CANVAS, CITY_AT, chicoAt, elDorado, joining } from "../tools/layout.mjs";
 import { cityPiece, chicoPiece } from "./pieces.mjs";
 import { houseScene } from "../game/houses.mjs";
+import { standIn } from "../tools/settle_people.mjs";
 
 const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 const map = await load("../game/assets/city.tmj");
@@ -784,7 +785,7 @@ for (const seed of [7, 8]) test(`apartment towers in Chicó (seed ${seed})`, asy
   const lakes = props.filter((o) => o.type === "lake").map((o) => [o.x + o.width / 2, o.y + o.width / 2, o.width / 2]);
   const boxOf = (o) => { const p = PROP_BOX[o.type]; return { x: o.x - p.w / 2, y: o.y - p.h / 2, w: p.w, h: p.h }; };
   const points = props.filter((o) => o.point && PROP_BOX[o.type] && prop(o, "z") === undefined);
-  const scene = houseScene(m.objects, { roof: [], houseWalls: [], houseRoofs: [], patios: {}, colonial: { ink: { base: [], wood: [] }, teja: {} }, civic: { signs: {} }, disc: {}, signs: {}, wall: [], covers: { cobble: {}, slab: {} }, props: {}, awnings: {}, signLine: () => ({ w: 40 }) }, PROPS, { tile: 32, floorH: 32 });
+  const scene = houseScene(m.objects, standIn, PROPS, { tile: 32, floorH: 32 });
   let behind = 0;
   for (const [i, o] of towers.entries()) {
     const [x, y, w, h] = [o.x, o.y, o.width, o.height].map((v) => v / 32), front = prop(o, "front"), at = `tower ${x},${y}`;

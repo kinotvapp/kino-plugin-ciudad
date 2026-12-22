@@ -147,17 +147,17 @@ function patches(map, id, starts, allowed = () => true) {
 
 // The walkable cell people use from a house's door: straight ahead over its front garden, else the nearest by a short way that
 // crosses no building nor water. null when there is none.
-function spotOf(map, walk, col, row, ahead) {
+function spotOf(map, walk, col, row, [dx, dy]) {
   const { cols, rows } = map;
   const open = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && !map.tileAt("buildings", c, r) && map.tileAt("ground", c, r)?.id !== 4;
   const walkable = (c, r) => walk[r * cols + c] === KIND.WALK;
-  for (let r = row, k = 0; k < STRAIGHT && open(col, r); k++, r += ahead) if (walkable(col, r)) return [col, r];
+  for (let c = col, r = row, k = 0; k < STRAIGHT && open(c, r); k++, c += dx, r += dy) if (walkable(c, r)) return [c, r];
   const seen = new Set([row * cols + col]);
   for (let ring = open(col, row) ? [[col, row]] : [], step = 1; ring.length && step <= ROUND; step++) {
     const next = [];
     for (const [c, r] of ring) {
       if (walkable(c, r)) return [c, r];
-      for (const [x, y] of [[c, r + ahead], [c - 1, r], [c + 1, r], [c, r - ahead]]) if (open(x, y) && !seen.has(y * cols + x)) { seen.add(y * cols + x); next.push([x, y]); }
+      for (const [x, y] of [[c + dx, r + dy], [c - Math.abs(dy), r - Math.abs(dx)], [c + Math.abs(dy), r + Math.abs(dx)], [c - dx, r - dy]]) if (open(x, y) && !seen.has(y * cols + x)) { seen.add(y * cols + x); next.push([x, y]); }
     }
     ring = next;
   }
@@ -184,14 +184,16 @@ function frontDoors(map, walk, zoneOf) {
   for (const o of map.objects) {
     if (o.type !== "house") continue;
     cover(housed, o);
-    const { front, floors, color, garage, plate, style, homes, lobby } = o.properties, tower = style === "tower" && homes > 0, ahead = front === "n" ? -1 : 1;
-    const door = { x: o.x + (garage ? o.w / 4 : o.w / 2), y: front === "n" ? o.y : o.y + o.h };
-    const col = Math.floor(door.x / CELL), row = door.y / CELL - (front === "n" ? 1 : 0);
-    const spot = spotOf(map, walk, col, row, ahead);
+    const { front, floors, color, garage, plate, style, homes, lobby, court } = o.properties, colonial = style === "colonial", tower = style === "tower" && homes > 0;
+    const face = FACES[front] ? front : "s", [dx, dy] = FACES[face], along = garage ? 4 : 2;
+    const door = dx ? { x: dx < 0 ? o.x : o.x + o.w, y: o.y + o.h / along } : { x: o.x + o.w / along, y: dy < 0 ? o.y : o.y + o.h };
+    // the cell just outside the door
+    const col = Math.floor(door.x / CELL) - (dx < 0 ? 1 : 0), row = Math.floor(door.y / CELL) - (dy < 0 ? 1 : 0);
+    const spot = spotOf(map, walk, col, row, [dx, dy]);
     if (!spot) continue;
     const [c, r] = spot;
     const pool = pools.some((p) => p.x > o.x - 3 * CELL && p.x < o.x + o.w + 3 * CELL && p.y > o.y - 3 * CELL && p.y < o.y + o.h + 3 * CELL);
-    add(c, r, c === col ? door.x : c * CELL + CELL / 2, door, zoneOf(o.x / CELL, o.y / CELL), tower ? "tower" : "house", tower ? floors || Math.ceil(homes / 4) : floors, COLOURS[color] ?? null, front, plate, { garden: Array.from({ length: Math.abs(r - row) }, (_, i) => ground(col, row + i * ahead)).some((g) => LAWN.has(g)), pool, ...(tower && { homes, lobby: lobby === true, name: o.name || null }) });
+    add(c, r, !dx && c === col ? door.x : c * CELL + CELL / 2, door, zoneOf(o.x / CELL, o.y / CELL), tower ? "tower" : "house", tower ? floors || Math.ceil(homes / 4) : floors, colonial ? null : COLOURS[color] ?? null, face, plate, { garden: Array.from({ length: Math.abs(dx ? c - col : r - row) }, (_, i) => ground(col + i * dx, row + i * dy)).some((g) => LAWN.has(g)), pool, ...(colonial && { style, court: Boolean(court) }), ...(tower && { homes, lobby: lobby === true, name: o.name || null }) });
   }
   // The green zone lives in houses only: no flats there.
   const green = (c, r) => zoneOf(c, r).key === "chico";
@@ -261,8 +263,10 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
 
   for (const o of map.objects) {
     const { type, x, y, w = 0, h = 0 } = o;
-    if (o.layer === "streets") streets.push({ name: o.name, x, y, w, h, pts: o.polyline?.map((p) => [x + p.x, y + p.y]) });
-    else if (type === "door") {
+    if (o.layer === "streets") {
+      streets.push({ name: o.name, x, y, w, h, pts: o.polyline?.map((p) => [x + p.x, y + p.y]) });
+      if (/^Plaza /.test(o.name)) add("plaza", x, y, x + w, y + h, 0, named("la", o.name)); // a square the streets name
+    } else if (type === "door") {
       const { use, x0, y0, w: bw, h: bh } = o.properties, own = o.properties.name || o.name;
       if (Object.hasOwn(USES, use)) { const kind = USE_KINDS[use] ?? use; add(kind, x0, y0, x0 + bw, y0 + bh, 0, own ? named(USES[use], own) : NAMES[kind]); }
     } else if (type === "path") paths.push({ half: o.properties.width / 2, pts: o.polyline.map((p) => [x + p.x, y + p.y]) });
@@ -345,8 +349,9 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     } else if (home.kind === "flat") what = both(`un apartamento en ${level.es}`, `a flat on ${level.en}`);
     else {
       const storeys = STOREYS[home.floors] ?? (home.floors ? both(`de ${home.floors} pisos`, `${home.floors}-storey`) : null);
-      const extra = home.pool ? both(" con piscina", " with a pool") : home.garden ? both(" con antejardín", " with a front garden") : both("", "");
-      what = both(["la casa", home.colour?.es, storeys?.es].filter(Boolean).join(" ") + extra.es, ["the", home.colour?.en, storeys?.en, "house"].filter(Boolean).join(" ") + extra.en);
+      const colonial = home.style === "colonial";
+      const extra = home.court ? both(" con patio", " with a courtyard") : home.pool ? both(" con piscina", " with a pool") : home.garden ? both(" con antejardín", " with a front garden") : both("", "");
+      what = both(["la casa", colonial && "colonial", home.colour?.es, storeys?.es].filter(Boolean).join(" ") + extra.es, ["the", home.colour?.en, storeys?.en, colonial && "colonial", "house"].filter(Boolean).join(" ") + extra.en);
       if (home.back && (zonesByKey(home.zone)?.stratum ?? 0) >= GUEST_HOUSE) what = both(`la casita de huéspedes de ${what.es}`, `the guest house of ${what.en}`);
       else if (home.back) what = both(`una pieza al fondo de ${what.es}`, `a room at the back of ${what.en}`);
       else if (home.floor > 1) what = both(`${level.es} de ${what.es}`, `${level.en} of ${what.en}`);

@@ -8,6 +8,7 @@ import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
 import { CITY_AT } from "../tools/layout.mjs";
+import { standIn } from "../tools/settle_people.mjs";
 
 const { SOLID, ROAD, WALK, CROSS, WATER } = KIND;
 const url = new URL("../game/assets/city.tmj", import.meta.url);
@@ -95,7 +96,7 @@ test("water: whatever its tile says and whatever stands in it, unless it is a bu
 });
 
 // The grid Kino collides with and the cells open to people, built as main.js does.
-const { solids, water } = houseScene(map.objects, { roof: [], houseWalls: [], houseRoofs: [], patios: {}, colonial: { ink: { base: [], wood: [] }, teja: {} }, civic: { signs: {} }, disc: {}, signs: {}, wall: [], covers: { cobble: {}, slab: {} }, props: {}, awnings: {}, signLine: () => ({ w: 40 }) }, PROPS, { tile: 32, floorH: 32 });
+const { solids, water } = houseScene(map.objects, standIn, PROPS, { tile: 32, floorH: 32 });
 const wet = solidGrid(N, map.rows, 32, () => false, water); // the lake's cells; Kino walks in, people do not
 const pumps = pumpCells(map.objects, 32), layers = map.layers.filter((L) => L.type === "tilelayer");
 const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => { const q = map.tileAt(L.name, c, r); return q?.properties.solid === true && q.id !== 4; }), solids);
@@ -116,7 +117,7 @@ test("cells with pumps or thin solids are closed to people, never a sidewalk or 
 
 // The city's kinds as main.js builds them, and which cells the lake reaches (its tile, or one of its rects).
 function lakeside() {
-  const { solids, water } = houseScene(map.objects, { roof: [], houseWalls: [], houseRoofs: [], patios: {}, colonial: { ink: { base: [], wood: [] }, teja: {} }, civic: { signs: {} }, disc: {}, signs: {}, wall: [], covers: { cobble: {}, slab: {} }, props: {}, awnings: {}, signLine: () => ({ w: 40 }) }, PROPS, { tile: 32, floorH: 32 });
+  const { solids, water } = houseScene(map.objects, standIn, PROPS, { tile: 32, floorH: 32 });
   const pumps = pumpCells(map.objects, 32), layers = map.layers.filter((L) => L.type === "tilelayer");
   const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => { const q = map.tileAt(L.name, c, r); return q?.properties.solid === true && q.id !== 4; }), solids);
   const wet = solidGrid(N, map.rows, 32, () => false, water);

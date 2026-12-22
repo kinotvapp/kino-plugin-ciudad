@@ -5,7 +5,7 @@ import { KIND, PER_SECTOR, hash, personId, sectorOf } from "../game/citizens.mjs
 import { LOOKS } from "../game/looks.mjs";
 import { couple } from "../game/identity.mjs";
 import { createPlaces, doorFinder, pointOf } from "../game/places.mjs";
-import { HOMES_PER_SECTOR, householdsOf, loadMap, previousOf, registerMap, sectorsOf, settle, settleMap, settleTenure, walkKindsOf, write } from "../tools/settle_people.mjs";
+import { HOMES_PER_SECTOR, householdsOf, loadMap, previousOf, registerMap, sectorsOf, settle, settleMap, settleTenure, standIn, walkKindsOf, write } from "../tools/settle_people.mjs";
 
 const file = readFileSync(new URL("../game/assets/homes.json", import.meta.url), "utf8").replace(/\r/g, "");
 const map = await loadMap(), kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), sectors = sectorsOf(map, kinds, places);
@@ -310,4 +310,11 @@ test("nobody lets more than 5 homes, even when more are wanted", () => {
   const held = settleTenure(made(500, 0, { stratum: 1 })), letting = new Map();
   for (const v of Object.values(held)) if (typeof v === "number") letting.set(v, (letting.get(v) ?? 0) + 0.5); // two to a home
   assert.equal(Math.max(...letting.values()), 5);
+});
+
+test("the tool's stand-in atlas serves whatever a scene asks of it", () => {
+  const house = { type: "house", x: 64, y: 64, w: 128, h: 128, properties: { style: "colonial", floors: 2, color: 3, front: "s", balcony: true, court: "3,3,2,2" } };
+  assert.equal(walkKindsOf({ cols: 20, rows: 20, layers: [], objects: [house], tileAt: () => null }).length, 400);
+  const { u0 } = standIn.not.drawn["yet"](1).at[0];
+  assert.deepEqual([+u0, +standIn.signLine("x").w, standIn.houseWalls[7 % standIn.houseWalls.length] != null], [0, 0, true]);
 });
