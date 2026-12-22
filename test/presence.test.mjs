@@ -166,14 +166,37 @@ test("a stray says nothing of a day that is not where they are", () => {
   assert.deepEqual([g.presence.says(7), g.presence.withDog(7)], [null, undefined]);
 });
 
-test("whoever is held is left alone: nobody hurries them off, their time stands still", () => {
-  const g = world({ 7: toWork(7, 1, 92, 120) });
-  g.run(6000);
-  const p = g.find(7), r = g.presence.lives.get(7), { at: then, tries } = r;
+test("whoever is held is left alone: their stay does not end, and nobody takes them away behind his back", () => {
+  const g = world({ 7: [stage("near", house(100), -5, 8, { key: "door" }), indoors("home", house(100), 8, 1e6)] });
+  g.run(4000);
+  const p = g.find(7), r = g.presence.lives.get(7), then = r.at;
   g.citizens.hold(p, "somebody");
-  p.lost = true;
-  g.run(5000);
-  assert.deepEqual([r.at, r.tries, r.ask, p.by], [then, tries, null, "somebody"]);
+  g.run(9000);
+  assert.deepEqual([r.at, r.s.what, p.id, p.by], [then, "near", 7, "somebody"]);
+  r.stray = true; // even one who is out of place, out of view
+  g.view.x += 2000;
+  g.run(1000);
+  assert.deepEqual([p.id, p.by], [7, "somebody"]);
+});
+
+test("near the edge of the view: put beside it, never in it", () => {
+  const days = {};
+  for (let i = 0; i < 8; i++) { days[i + 1] = byTheDoor(84); days[i + 11] = byTheDoor(116); } // in view from 85 to 115, and they stay two cells about
+  const g = world(days, { limit: 16 });
+  g.run(3000);
+  assert.ok(g.people.length > 3);
+  assert.deepEqual(g.bad, []);
+});
+
+test("whoever only fills the streets counts among the ten, too", () => {
+  const days = {};
+  for (let i = 0; i < 12; i++) days[i + 1] = byTheDoor(90 + 2 * i);
+  for (let id = 40; id < 400; id++) days[id] = byTheDoor(100);
+  const g = world(days, { known: (id) => id < 40 }), of = () => Object.keys(days).filter((id) => g.presence.fills(+id)).length;
+  g.presence.warm(g.ms, 0, 0);
+  assert.ok(of() > 0, "none may");
+  g.presence.fill(g.area, g.view);
+  assert.ok(g.people.length === 10 && of() === 0, `${g.people.length} about and ${of()} may`);
 });
 
 test("filled at once: in full view, too; but from then on nobody is put there", () => {
@@ -364,18 +387,29 @@ test("full or not, whoever sets off by a door in view comes out of it", () => {
   assert.ok(g.citizens.count <= 20);
 });
 
-test("whom Kino follows keeps their place out of view, and has it again when they are met", () => {
+test("whom Kino follows keeps their place out of view, however many are nearer", () => {
   const days = { 7: toWork(7, -2, 88, 190) };
-  for (let i = 0; i < 24; i++) days[i + 20] = byTheDoor(90 + 4 * i);
-  const g = world(days, { limit: 16, w: 640 });
-  const follow = (x) => { g.view.x = x - 320; g.area.x = x - 520; };
+  for (let i = 0; i < 60; i++) days[i + 20] = byTheDoor(90 + 2 * (i >> 1)); // two at every door
+  const g = world(days, { limit: 16, w: 640 }), follow = (x) => { g.view.x = x - 320; g.area.x = x - 520; };
   assert.ok(g.run(20000, () => !!g.find(7)) > 0);
-  // He walks behind them for a while, then stays a moment behind.
-  g.run(9000, () => { const p = g.find(7); if (p) follow(p.x - 60); });
-  const x = g.find(7).x;
-  g.run(9000, () => follow(x));
-  g.run(12000, () => { const w = g.presence.where(7); follow(w.x - 60); });
-  assert.ok(g.find(7), "lost in the crowd");
+  g.run(9000, () => follow(g.find(7).x - 60));
+  const { x } = g.find(7);
+  // He stays behind: they go on, out of view, until they are out of the area.
+  let last = x, gone = 0;
+  g.run(20000, () => { follow(x); const p = g.find(7); if (p) last = p.x; else if (last < x + 450) gone++; });
+  assert.ok(last > x + 450 && gone === 0, `given up at ${(last - x).toFixed(0)}, for ${gone} frames`);
+});
+
+test("whom Kino follows is there again when he meets them, though ten passers-by are in view", () => {
+  const days = { 7: toWork(7, -2, 88, 190) };
+  for (let i = 0; i < 12; i++) days[i + 20] = byTheDoor(150 + 2 * i);
+  const g = world(days, { limit: 16, w: 640 }), look = (x, w) => { g.view.x = x - w / 2; g.view.w = w; g.area.x = x - w / 2 - 200; g.area.w = w + 400; };
+  assert.ok(g.run(20000, () => !!g.find(7)) > 0);
+  g.run(9000, () => look(g.find(7).x - 60, 640));
+  look(at(160).x, 1300); // he runs on ahead: the crowd is all in view
+  g.run(3000);
+  assert.ok(!g.find(7) && g.people.length === 10, `${g.people.length}`);
+  assert.ok(g.run(30000, () => !!g.find(7)) > 0, "lost in the crowd");
 });
 
 test("no more than the limit: the nearest stay, the furthest out of view gives way", () => {

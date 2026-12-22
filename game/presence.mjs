@@ -21,7 +21,7 @@ const FIRST_DAY = 400, OTHER_DAYS = 200, UNSEEN = 4000; // cells searched in a f
 const SHARE = 0.4; // of those whose day is not known and who are not asleep: as many as are out at any hour of the day
 const REACH = 640; // units from their block to where they should be, for them to have walked there
 const PASSING = 10, EXTRA = 4; // passers-by at most; places over the limit for whoever comes first
-const FOLLOWED = 200, FOLLOW_MS = 3000, KEPT_MS = 60000; // units: whoever is nearest to the middle for so long is followed, and remembered so long after
+const FOLLOWED = 200, FOLLOW_MS = 6000, KEPT_MS = 60000; // units: whom he has walked so near to for so long, he follows; remembered so long after
 const NEARER = 96; // units nearer than the furthest out of view, to be given their place
 const BUS_MS = 15000; // at a stop, while somebody looks; then they walk on
 const SHUNNED_MS = 90000; // a crosswalk that did not get safe
@@ -39,7 +39,7 @@ const STROLLS = new Set(["dog", "running", "walk", "outing", "cycling", "stroll"
  *  roofed(c, r): is there a building on that cell? kinds, cols: the walk grid. */
 export function createPresence({ routines, ways, citizens, places, stops = [], ids, who, gone = () => false, roofed = () => false, kinds, cols, tile = 32 }) {
   const table = routines.timetable(ids), all = new Set(ids), lives = new Map(), records = [], verdicts = new Map(), found = [], spot = { x: 0, y: 0, dir: 0 };
-  let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false, over = 0, followed = -1, beside = -1, besideMs = 0, keptUntil = 0;
+  let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false, over = 0, followed = -1, keptUntil = 0, midX = 0, midY = 0;
 
   // ---- Places
   const cellOf = (x, y) => Math.floor(y / tile) * cols + Math.floor(x / tile), middle = (v) => (Math.floor(v / tile) + 0.5) * tile;
@@ -234,12 +234,17 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   const passing = () => { let n = 0; for (let i = 0; i < citizens.count; i++) if (passes(lives.get(citizens.at(i).id))) n++; return n; };
   // Out of a door in view, or followed by Kino: before the limit and before the passers-by.
   const isFirst = (r) => r.held || r.id === followed;
+  // Both walk, side by side or one behind the other; whoever stands at a door is only passed by.
   function follow(view, dt) {
-    let near = null, least = FOLLOWED;
-    for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i), d = fromMiddle(view, p.x, p.y); if (p.real && d < least) { least = d; near = p; } }
-    const id = near ? near.id : -1;
-    besideMs = id === beside ? besideMs + dt : 0; beside = id;
-    if (id !== -1 && besideMs >= FOLLOW_MS) { followed = id; keptUntil = now + KEPT_MS; }
+    const x = view.x + view.w / 2, y = view.y + view.h / 2, walking = Math.hypot(x - midX, y - midY) > dt / 100;
+    midX = x; midY = y;
+    let most = FOLLOW_MS;
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i], near = r.p && fromMiddle(view, r.p.x, r.p.y) < FOLLOWED;
+      if (!near) r.beside = 0; else if (walking && r.p.way) r.beside += dt;
+      if (near && r.id === followed) keptUntil = now + KEPT_MS;
+      if (r.beside >= most) { most = r.beside; followed = r.id; keptUntil = now + KEPT_MS; }
+    }
     if (now > keptUntil) followed = -1;
   }
   // Those who are due in the area and not there: who comes first, then the nearest to the middle of the view.
@@ -354,7 +359,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
 
   // ---- Who is near
-  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, range: 0, rest: 0, stray: false, dog: false }; lives.set(id, r); records.push(r); return r; }
+  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, beside: 0, range: 0, rest: 0, stray: false, dog: false }; lives.set(id, r); records.push(r); return r; }
   // From the end of the list to its beginning while going through it: the last one takes the place of whoever goes.
   function forget(r) { lives.delete(r.id); records[records.indexOf(r)] = records.at(-1); records.pop(); }
   // The timetable is asked with squares as high as the area, side by side.
