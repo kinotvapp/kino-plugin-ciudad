@@ -73,6 +73,13 @@ test("one that holds the traffic up: gone after 40 s, after 80 s also while he l
   traffic.cars = [CAR];
   const after = (seen, each = () => {}) => { const t = s.put(taxi, 300, 300, 0, "j"); for (let ms = 500; ms <= 200000; ms += 500) { each(ms); if (s.tidy(() => seen, 1, 500)) return ms; } s.take(t); return -1; };
   assert.deepEqual([after(false), after(true)], [40500, 80500]);
+  s.update(1000); // the last one is gone, too
+  // Before his eyes it dissolves within a second: whole until then, its street shut.
+  const t = s.put(taxi, 300, 300, 0, "f");
+  for (let ms = 500; ms <= 80500; ms += 500) s.tidy(() => true, 1, 500);
+  for (let ms = 0; ms < 960; ms += 40) { s.update(40); assert.ok(s.list.includes(t) && t.fade > 0 && t.fade < 1); }
+  s.update(60); assert.ok(!s.list.includes(t) && !t.placed);
+  s.update(40);
   assert.equal(after(true, (ms) => { CAR.speed = ms % 30000 < 500 ? 50 : 0; }), -1, "a red light");
   CAR.speed = 0; CAR.y = 100;
   assert.equal(after(true), -1, "it waits for something else");

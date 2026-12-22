@@ -47,8 +47,8 @@
     },
     {
       "path": "game/carhits.mjs",
-      "bytes": 22632,
-      "sha256": "cb4f7d5902541cd2967ed13d831fdcf48d138b717210292c80b5e9c73597ecce"
+      "bytes": 22673,
+      "sha256": "878f00eca2f0cce9e39f37ca072131d8e1e30e77d1a640ef4b4b8e287af35943"
     },
     {
       "path": "game/cinema.mjs",
@@ -212,8 +212,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 22167,
-      "sha256": "e994572d1e085f8fb332e2f10828187b64f18571a9ab0f1fc6705501ecd6657b"
+      "bytes": 22553,
+      "sha256": "ba09415ecf31cc35f07b2495134fbd58b097deed66b511b7299b49a717b538d4"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -252,8 +252,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 57556,
-      "sha256": "682b80c7a40244c9591f4467ed5876bb75fce898a13d1205bc4617cddf06f944"
+      "bytes": 57633,
+      "sha256": "e2651659c413749b331f231fa6cfaff52f027885cfbc4435b25d841d5e2f22dc"
     },
     {
       "path": "game/memory.mjs",
@@ -452,8 +452,8 @@
     },
     {
       "path": "game/standing.mjs",
-      "bytes": 4909,
-      "sha256": "0b80bfd48c3784be4f1040d5399fc1275170842a76d867b4b7e1e61454b8dfc9"
+      "bytes": 5453,
+      "sha256": "12894b8e64a6702e958e81a2adbff825f815ec50899b5f534c491f16fa67b819"
     },
     {
       "path": "game/stations.mjs",
@@ -462,8 +462,8 @@
     },
     {
       "path": "game/taking.mjs",
-      "bytes": 6126,
-      "sha256": "3a4cf400d19e7acde3936510786111c2b7e0afdc4c09fd63394503da97658269"
+      "bytes": 6137,
+      "sha256": "a3ac48553707a9f308b8facf23aa912a2593d6cf1b6398790fe54672024ffcd0"
     },
     {
       "path": "game/talk-check.mjs",

@@ -5,15 +5,19 @@ import { KIND } from "./citizens.mjs";
 import { carOverlaps, gapTo } from "./hit.mjs";
 
 const MOST = 6; // left by Kino at once
-const JAM_MS = 40000, SEEN_MS = 80000; // a car has stood right by it for so long: away with it, also while Kino looks
+// shortcut: it dissolves; its owner, or a tow, could come for it once there is one
+const JAM_MS = 40000, SEEN_MS = 80000, FADE_MS = 1000; // a car has stood right by it for so long: away with it, also while Kino looks
 /** For how long some car of the traffic has stood waiting right by that vehicle, dt later; was: until now. */
 export const jam = (was, t, cars, dt) => (cars.some((c) => c !== t && c.placed && !c.halted && c.speed < 5 && Math.abs(c.x - t.x) < 200 && Math.abs(c.y - t.y) < 200 && gapTo(t, c.x, c.y) < c.vehicle.length / 2 + 48) ? was + dt : 0);
 export const tooLong = (ms, seen) => ms > (seen ? SEEN_MS : JAM_MS);
+/** One more frame of a vehicle that dissolves in view (t.fade, 0 to 1). True when nothing is left of it. */
+export const fades = (t, dt) => (t.fade = (t.fade ?? 0) + dt / FADE_MS) >= 1;
 const MID = 16; // u: people walk in the middle of their cells: it is shut when the vehicle reaches this far around that
 
 /** parked: { list, solids, at } of the map; grid: what is solid for Kino (their solids are in it); kinds: where people walk (changed here);
  *  traffic: { cars, take, giveBack, passable }; onWay(thing): is it where the buses go? lists: arrays that are to hold those Kino leaves, as they come and go. */
 export function createStanding({ parked, grid, kinds, traffic, onWay = () => false, lists = [], tile = 32 }) {
+  let fading = null;
   const list = [], under = new Map(), solids = new Map(); // thing -> the cells it shuts, [cell, kind, ...]; and its rect in the grid
   const thingOf = (vehicle, x, y, angle, uid) => ({ uid, x, y, w: vehicle.length, h: vehicle.width, angle, hx: Math.sin(angle), hy: -Math.cos(angle), kind: vehicle.kind, vehicle, parked: false, empty: true, placed: true, halted: true, speed: 0 });
   const over = (t, i) => carOverlaps(t, { x: i % grid.cols * tile + MID / 2, y: Math.floor(i / grid.cols) * tile + MID / 2, w: MID, h: MID });
@@ -43,6 +47,8 @@ export function createStanding({ parked, grid, kinds, traffic, onWay = () => fal
 
   return {
     list,
+    /** Once a frame: the one that dissolves. */
+    update(dt) { if (fading && (!list.includes(fading) || fades(fading, dt))) { this.take(fading); fading = null; } },
     /** The parked one under that point, or null. Those Kino has left may stand askew: they are looked for as cars are. */
     at(x, y) {
       for (const [t, b] of solids) if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) return t;
@@ -71,12 +77,12 @@ export function createStanding({ parked, grid, kinds, traffic, onWay = () => fal
       return t;
     },
     /** Those he left, out of view (seen(thing)): away with one where the others cannot get past it, with the oldest of too many, with one left on another day of
-     *  the game than `day`: its owner has it back; and, seen or not, with one that holds the traffic up. dt: ms since the last time. */
+     *  the game than `day`: its owner has it back; and with one that holds the traffic up: before his eyes, if he looks, it dissolves. dt: ms since the last time. */
     tidy(seen, day = 0, dt = 0) {
       const left = list.filter((t) => !t.parked), over = left.length - MOST;
       for (const t of left) { t.day ??= day; t.jam = jam(t.jam ?? 0, t, traffic.cars ?? [], dt); }
       const t = left.find((t, i) => { const s = seen(t); return tooLong(t.jam, s) || (!s && (i < over || t.day !== day || !traffic.passable(t) || onWay(t))); });
-      if (t) this.take(t);
+      if (t && !seen(t)) this.take(t); else if (t) fading ??= t;
       return t ?? null;
     },
   };
