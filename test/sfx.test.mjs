@@ -56,7 +56,20 @@ test("code-made TV sounds have the right lengths and are not silent or clipped",
     let peak = 0; for (const v of b.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
     assert.ok(peak > 0.05 && peak <= 1, `${name} peak ${peak}`);
   }
-  assert.deepEqual(Object.keys(TV).sort(), ["blip", "tv-off", "tv-on", "tv-static", "zap"]);
+  assert.deepEqual(Object.keys(TV).sort(), ["blip", "bump", "kick", "punch", "swing", "tv-off", "tv-on", "tv-static", "zap"]);
+});
+
+test("the fight sounds: their lengths, within +-1, the same on every load, starting and ending near 0", () => {
+  const a = make().sfx.buffers, b = make().sfx.buffers;
+  for (const [name, secs] of [["swing", 0.12], ["punch", 0.14], ["kick", 0.2], ["bump", 0.12]]) {
+    assert.equal(a[name]?.length, Math.round(secs * SR), name);
+    assert.equal(a[name].sampleRate, SR, name);
+    const d = a[name].getChannelData(0);
+    assert.deepEqual(d, b[name].getChannelData(0), name + " deterministic");
+    let peak = 0; for (const v of d) peak = Math.max(peak, Math.abs(v));
+    assert.ok(peak > 0.05 && peak <= 1, `${name} peak ${peak}`);
+    assert.ok(Math.abs(d[0]) < 0.02 && Math.abs(d[d.length - 1]) < 0.02, `${name} ends ${d[0]} ${d[d.length - 1]}`);
+  }
 });
 
 test("positional play: panner, gain and a playback-rate ramp over the clip", async () => {
@@ -246,4 +259,19 @@ test("a refused 22.05 kHz context falls back to the default one; no Web Audio ma
   none.play("zap"); none.ambience(true); none.ambienceLevel(0.5); none.stopAll();
   await none.setMuted(true);
   assert.equal(none.muted, true);
+});
+
+test("the thuds carry on a phone speaker: enough of their first 60 ms is above 300 Hz", () => {
+  const { sfx } = make(), a = Math.exp(-2 * Math.PI * 300 / SR);
+  const rms = (name, poles = 1) => { // high-pass at 300 Hz, one or two poles
+    const d = sfx.buffers[name].getChannelData(0), n = Math.round(0.06 * SR);
+    let y = 0, x = 0, y2 = 0, x2 = 0, sum = 0;
+    for (let i = 0; i < n; i++) { y = a * (y + d[i] - x); x = d[i]; y2 = a * (y2 + y - x2); x2 = y; sum += (poles === 2 ? y2 : y) ** 2; }
+    return Math.sqrt(sum / n);
+  };
+  const zap = rms("zap");
+  for (const [name, share] of [["punch", 1 / 3], ["kick", 1 / 3], ["bump", 1 / 5]]) assert.ok(rms(name) >= zap * share, `${name} ${(rms(name) / zap).toFixed(2)} of zap`);
+  // a small speaker falls off steeper than one pole: the knock of kick and bump has to carry them there too
+  const steep = rms("zap", 2);
+  for (const [name, share] of [["punch", 2 / 3], ["kick", 2 / 3], ["bump", 1 / 3]]) assert.ok(rms(name, 2) >= steep * share, `${name} ${(rms(name, 2) / steep).toFixed(2)} of zap, two poles`);
 });

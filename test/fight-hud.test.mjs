@@ -1,0 +1,148 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createFistButton, drawEnergy, toView } from '../game/fight-hud.mjs';
+import { pointers, joystick } from '../game/kit/touch.mjs';
+
+function fakeTarget() {
+  const l = {};
+  const fire = (t, id, x, y) => l[t]?.forEach((f) => f({ pointerId: id, clientX: x, clientY: y, pointerType: 'touch' }));
+  return {
+    addEventListener(t, f) { (l[t] ||= []).push(f); }, removeEventListener() {},
+    down: (id, x, y) => fire('pointerdown', id, x, y), move: (id, x, y) => fire('pointermove', id, x, y), up: (id, x, y) => fire('pointerup', id, x, y),
+  };
+}
+// Records every call, and every fill/stroke with the style in force.
+function fakeCtx() {
+  const calls = [], rects = [];
+  const ctx = { calls, rects, fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1 };
+  for (const m of ['save', 'restore', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'arc', 'quadraticCurveTo', 'bezierCurveTo', 'translate', 'scale', 'rotate', 'strokeRect']) {
+    ctx[m] = (...a) => calls.push([m, ...a]);
+  }
+  ctx.fill = () => calls.push(['fill', ctx.fillStyle]);
+  ctx.stroke = () => calls.push(['stroke', ctx.strokeStyle]);
+  ctx.fillRect = (x, y, w, h) => { calls.push(['fillRect', x, y, w, h]); rects.push({ style: ctx.fillStyle, x, y, w, h }); };
+  return ctx;
+}
+function make(visible) {
+  const target = fakeTarget(), P = pointers({ target });
+  let punches = 0;
+  const button = createFistButton({ pointers: P, onPunch: () => punches++, visible });
+  button.layout(640, 360);
+  return { target, P, button, punches: () => punches };
+}
+
+test('one punch per touch, at touch down; held while the finger stays', () => {
+  const { target, button, punches } = make();
+  assert.equal(button.held, false);
+  target.down(1, 594, 314);
+  assert.equal(punches(), 1);
+  assert.equal(button.held, true);
+  target.move(1, 600, 320);
+  target.down(2, 594, 314); // a second finger on a held button does nothing
+  assert.equal(punches(), 1);
+  target.up(2, 594, 314);
+  assert.equal(button.held, true);
+  target.up(1, 594, 314);
+  assert.equal(button.held, false);
+  target.down(3, 594, 314);
+  assert.equal(punches(), 2);
+});
+
+test('radius 30 at (viewW - 46, viewH - 46), following the layout', () => {
+  const { target, button, punches } = make();
+  target.down(1, 594 - 31, 314); target.up(1, 563, 314);
+  assert.equal(punches(), 0);
+  target.down(1, 594 - 29, 314); target.up(1, 565, 314);
+  assert.equal(punches(), 1);
+  button.layout(800, 360);
+  target.down(1, 594, 314); target.up(1, 594, 314);
+  target.down(1, 754, 314); target.up(1, 754, 314);
+  assert.equal(punches(), 2);
+});
+
+test('the same 30 px above and below the centre', () => {
+  const { target, punches } = make();
+  for (const y of [314 - 31, 314 + 31]) { target.down(1, 594, y); target.up(1, 594, y); }
+  assert.equal(punches(), 0);
+  for (const y of [314 - 29, 314 + 29]) { target.down(1, 594, y); target.up(1, 594, y); }
+  assert.equal(punches(), 2);
+});
+
+test('dispose stops it reacting', () => {
+  const { target, button, punches } = make();
+  button.dispose();
+  target.down(1, 594, 314);
+  assert.equal(punches(), 0);
+  assert.equal(button.held, false);
+});
+
+test('never takes the joystick finger, and takes its own from a joystick made after it', () => {
+  const target = fakeTarget(), P = pointers({ target });
+  let punches = 0;
+  const stick = joystick({ pointers: P, x: 560, y: 314, radius: 48 });
+  const button = createFistButton({ pointers: P, onPunch: () => punches++ });
+  button.layout(640, 360);
+  target.down(1, 580, 314); // inside both: the joystick registered first and claims it
+  assert.equal(stick.active, true);
+  assert.equal(punches, 0);
+  assert.equal(button.held, false);
+
+  const t2 = fakeTarget(), P2 = pointers({ target: t2 });
+  const b2 = createFistButton({ pointers: P2, onPunch: () => {} });
+  b2.layout(640, 360);
+  const s2 = joystick({ pointers: P2, x: 560, y: 314, radius: 48 });
+  t2.down(1, 580, 314);
+  assert.equal(b2.held, true);
+  assert.equal(s2.active, false);
+});
+
+test('painted before any touch; hidden it neither paints nor punches', () => {
+  const shown = make();
+  const ctx = fakeCtx();
+  shown.button.draw(ctx);
+  assert.ok(ctx.calls.some(([m]) => m === 'fill'), 'painted from the start');
+
+  let on = false;
+  const { target, button, punches } = make(() => on);
+  const none = fakeCtx();
+  button.draw(none);
+  assert.equal(none.calls.length, 0);
+  target.down(1, 594, 314); target.up(1, 594, 314);
+  assert.equal(punches(), 0);
+  on = true;
+  target.down(1, 594, 314);
+  assert.equal(punches(), 1);
+});
+
+test('a white fist with black outlines, and pressed looks different', () => {
+  const { target, button } = make();
+  const idle = fakeCtx(); button.draw(idle);
+  assert.ok(idle.calls.some(([m, s]) => m === 'fill' && s === '#ffffff'), 'white glove');
+  assert.ok(idle.calls.some(([m, s]) => m === 'stroke' && s === '#000000'), 'black outline');
+  target.down(1, 594, 314);
+  const pressed = fakeCtx(); button.draw(pressed);
+  assert.notDeepEqual(pressed.calls, idle.calls);
+});
+
+test('energy bar: 34x6 centred on x, filled by frac in the health colours', () => {
+  for (const [frac, colour, share] of [[1, '#4caf50', 1], [0.4, '#f5c518', 0.4], [0.1, '#e53935', 0.1], [2, '#4caf50', 1]]) {
+    const ctx = fakeCtx();
+    drawEnergy(ctx, 100, 50, frac);
+    const [frame, fill] = ctx.rects;
+    assert.deepEqual([frame.x, frame.y, frame.w, frame.h], [83, 50, 34, 6]);
+    assert.equal(fill.style, colour);
+    assert.ok(Math.abs(fill.w - 32 * share) < 1e-9, `width ${fill.w} at ${frac}`);
+    assert.ok(fill.x === 84 && fill.y === 51 && fill.h === 4);
+  }
+  const empty = fakeCtx();
+  drawEnergy(empty, 100, 50, 0);
+  assert.equal(empty.rects.length, 1, 'only the frame');
+});
+
+test('toView maps the visible ground rect onto #ui and writes into out', () => {
+  const cam = { x: 1000, y: 500, w: 320, h: 180 }, out = { x: 0, y: 0 };
+  assert.equal(toView(1000, 500, cam, 640, 360, out), out);
+  assert.deepEqual(out, { x: 320, y: 180 });
+  assert.deepEqual(toView(840, 410, cam, 640, 360, out), { x: 0, y: 0 });
+  assert.deepEqual(toView(1160, 590, cam, 640, 360, out), { x: 640, y: 360 });
+});
