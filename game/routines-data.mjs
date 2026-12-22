@@ -53,7 +53,7 @@ export const ERRANDS = [
   { key: "mass", kinds: ["church"], dur: 60, w: 2, far: 80, ages: [35, 99], pair: true, does: [["oír misa", "oyendo misa", "hear mass", "hearing mass"]] },
   { key: "doctor", kinds: ["health-post", "hospital"], dur: 60, w: 1, far: 130, days: "week", hours: [420, 1080],
     does: [["cumplir una cita médica", "esperando turno para una cita médica", "keep a doctor's appointment", "waiting to see the doctor"]] },
-  { key: "bench", kinds: ["park", "plaza", "playground"], dur: 45, w: 5, far: 60, hours: [420, 1140], pair: true, does: [
+  { key: "bench", kinds: ["park", "plaza", "lake"], dur: 45, w: 5, far: 60, hours: [420, 1140], pair: true, does: [
     ["descansar en una banca", "descansando en una banca", "rest on a bench", "resting on a bench"],
     ["llevar un rato de sol", "llevando un rato de sol", "get some sun", "getting some sun"]] },
   { key: "walk", kinds: ["park", "plaza", "lake", "jetty"], dur: 50, w: 5, far: 70, hours: [360, 1290], pair: true, does: [

@@ -4,7 +4,7 @@
 //   ways: createWays (its tripBetween and alongWay); stops: the ones it was made with. person(id) -> whoIs, asked once for each.
 //   drowned(id) -> bool. changes(id) -> what happened to somebody (see dayOf) or null: then all that is said here counts with it.
 //
-//   dayOf(who, day, changed)   the stages that fill the day's 24 hours, one after another, all in whole game minutes:
+//   dayOf(who, day, changed)   the stages that fill the day's 24 hours, one after another, all in whole game minutes; not to be changed:
 //     { from, to (clock.ms), what, key, place, inside, with, start, for }
 //     what     sleep, home, near (outside their own door: key of NEAR), breakfast, lunch, supper, work, break, like (key of HOBBIES),
 //              goal (key of ERRANDS), visit, host, cv, queue, wait, police, held; between two places: way, bus
@@ -62,7 +62,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   const folk = new Map(), homePlace = (h) => ({ kind: "home", name: null, x: h.x, y: h.y, zone: h.zone });
   // What a day needs of whoIs, kept for good: the rest of it is several times as much.
   function keep({ id, sex, age, first, last, spouse, pet, job, lives, traits }) {
-    const officer = places.officerOf(id), p = { id, sex, age, first, last, spouse, pet, job, lives, traits, officer, home: homePlace(places.homeOf(id)) };
+    const officer = places.officerOf(id), door = places.homeOf(id), p = { id, sex, age, first, last, spouse, pet, job, lives, traits, officer, home: homePlace(door), house: door.kind === "house" };
     p.lead = Math.min(id, (officer ? officer.partner : spouse) ?? id); // whose dice the two share
     p.work = workOf(p, places.postOf(id));
     p.free = restOf(p);
@@ -134,20 +134,20 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   function workOf(p, post) {
     const { kind, key, at } = p.job, zone = (q) => places.zoneAt(q.x, q.y)?.key;
     if (kind !== "work" && kind !== "study") return null;
-    const own = post && { ...post, zone: zone(post) }, rounds = ROUNDS[p.officer ? "police" : key];
+    const own = post && { ...post, zone: zone(post) }, rounds = ROUNDS[p.officer ? "police" : key], reached = (place) => place && minutes(p.home, place, p.id) < Infinity ? place : p.home;
     if (p.officer) {
       const zones = BEATS[p.officer.beat] ?? [p.officer.beat], beat = places.workplaces().filter((w) => w.kind !== "building" && zones.includes(w.zone));
       const first = homePlace(places.homeOf(p.lead)); // the same for both
-      return { place: own ?? beat.find((w) => w.kind === "plaza") ?? pick(beat, first, first, p.lead, 100, Infinity) ?? first, say: "police", rounds, beat, inside: false };
+      return { place: reached(own ?? beat.find((w) => w.kind === "plaza") ?? pick(beat, first, first, p.lead, 100, Infinity)), say: "police", rounds, beat, inside: false };
     }
     if (rounds) {
-      const place = own ?? pick(homes(), p.home, p.home, p.id, 100, rounds.far, p.home) ?? p.home;
+      const place = reached(own ?? pick(homes(), p.home, p.home, p.id, 100, rounds.far, p.home));
       return { place, say: key, rounds, beat: homes().filter((q) => cells(place, q) <= rounds.far), inside: !!rounds.inside };
     }
     if (at === "home") return { place: p.home, say: "home", inside: true };
-    if (own && !DRIVES.has(key) && minutes(p.home, own, p.id) < Infinity) return { place: own, say: kind === "study" ? "study" : "place", inside: !OPEN_AIR.has(own.kind) };
+    if (own && !DRIVES.has(key) && reached(own) === own) return { place: own, say: kind === "study" ? "study" : "place", inside: !OPEN_AIR.has(own.kind) };
     // What the map has not: they leave by the nearest stop and are out of sight until they are back.
-    const stop = nearest(stops, p.home), away = stop && minutes(p.home, stop, p.id) < Infinity ? stop : p.home;
+    const away = reached(nearest(stops, p.home));
     return { place: { kind: "away", name: null, x: away.x, y: away.y, zone: zone(away) }, say: DRIVES.has(key) ? key.replace("airport-", "") : kind === "study" ? "study" : "away", inside: true };
   }
   const workKind = (p) => p.work.place.kind === "away" ? p.job.place : p.work.place.kind;
@@ -172,7 +172,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     if (p.job.kind === "study") to = Math.min(to, LAST_CLASS);
     return p.shift = [from, to];
   }
-  const toWork = (p) => minutes(p.home, p.work.place, p.id), home_ = (p) => minutes(p.work.place, p.home, p.id);
+  const toWork = (p) => minutes(p.home, p.work.place, p.id), fromWork = (p) => minutes(p.work.place, p.home, p.id);
   const trait = (p, en) => p.traits.some((t) => t.en === en);
 
   function wakeOf(p, day) {
@@ -180,7 +180,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     if (byNight(before)) return between(840, 40, p.id, day, 104);
     let at = p.rise + (today ? 0 : between(0, 30, p.id, day, 106) + (trait(p, "a night owl") ? 75 : 0));
     if (today && !byNight(today)) at = Math.min(at, today[0] - toWork(p) - READY);
-    return before ? Math.max(at, before[1] - NIGHT + home_(p) + 30 + 420) : at; // home late, up late
+    return before ? Math.max(at, before[1] - NIGHT + fromWork(p) + 30 + 420) : at; // home late, up late
   }
   const bedOf = (p) => 1350 + Math.round((p.rise - 405) / 2) + (trait(p, "a night owl") ? 60 : trait(p, "an early riser") ? -45 : 0);
 
@@ -322,7 +322,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
 
   // Up, the shift and home by the latest: what nothing else moves.
   const framed = lately(64, (p, day) => {
-    const shift = shiftOf(p, day), wake = wakeOf(p, day), end = wakeOf(p, day + 1) + NIGHT, latest = byNight(shift) ? shift[1] + home_(p) + 55 : end - SLEEP, list = [at("home", p.home, wake, wake), at("home", p.home, latest, latest)];
+    const shift = shiftOf(p, day), wake = wakeOf(p, day), end = wakeOf(p, day + 1) + NIGHT, latest = byNight(shift) ? shift[1] + fromWork(p) + 55 : end - SLEEP, list = [at("home", p.home, wake, wake), at("home", p.home, latest, latest)];
     if (shift) list.push(...(p.work.rounds ? shiftRound : shiftAt)(p, day, shift));
     if (byNight(shift) && !byNight(shiftOf(p, day - 1))) { // a nap before the first night
       const from = Math.max(wake + 240, shift[0] - toWork(p) - 260);
@@ -480,7 +480,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   // ---- From anchors to stages, in minutes of the life day
   function near(p, day, from, to, k, before = null) {
     const hour = mod(Math.floor(from / 60), 24), dog = (hour < 10 || hour === 12 || hour === 13 || hour > 16) && hasDog(p, day + Math.floor(from / NIGHT)) && roll(p.id, day * 128 + k, 190) < 0.6;
-    const keys = (dog ? ["dog"] : hour < 11 ? ["sweep", "plants", "stroll", "chat", "sun", "read"] : hour < 17 ? ["sun", "chat", "stroll", "read", "door"] : ["door", "chat", "stroll", "plants"]).filter((key) => dog || key !== before);
+    const keys = (dog ? ["dog"] : hour < 11 ? ["sweep", "plants", "stroll", "chat", "sun", "read"] : hour < 17 ? ["sun", "chat", "stroll", "read", "door"] : ["door", "chat", "stroll", "plants"]).filter((key) => dog || (key !== before && (p.house || (key !== "sweep" && key !== "plants"))));
     return at("near", p.home, from, to, { key: keys[Math.floor(roll(p.id, day * 128 + k, 192) * keys.length)], inside: false });
   }
   // At home and awake: a while in, a while out, never out twice running.
@@ -611,7 +611,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   function finish(text, p, i, spoken = false, words = {}) {
     const all = { d: [p.pet?.sex === "f" ? "la perrita" : "el perro", "the dog"][i], ...words }, put_ = (s) => s.replace(/%(\w)/g, (_, k) => all[k] ?? "");
     const said = put_(put_(text)).replace(/\[([^/\]]*)\/([^\]]*)\]/g, (_, told, own) => spoken ? own : told).replace(/\{([^{}|]*)\|([^{}]*)\}/g, (_, m, f) => p.sex === "f" ? f : m);
-    return i ? said : said.replace(/\b(a|de) el (?!Dorado)/g, (_, w) => w === "a" ? "al " : "del ");
+    return i ? said : said.replace(/\b(a|de) el /g, (_, w) => w === "a" ? "al " : "del ");
   }
 
   function lineOf(p, s, b, free) {
