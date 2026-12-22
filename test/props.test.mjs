@@ -22,6 +22,7 @@ const PLAN = {
   patrol: [1, 48, "h"], "patrol-moto": [1, 25, "h"],
   airliner: [2, 250, "h"], "airliner-mid": [1, 200, "h"], "light-plane": [2, 78, "w"], "fire-engine": [1, 66, "h"],
   luggage: [1, 74, "h"], stairs: [1, 48, "h"],
+  stall: [8, 37, "w"],
 };
 const png = readFileSync(new URL("../game/sprites/props.png", import.meta.url));
 const W = png.readUInt32BE(16), H = png.readUInt32BE(20);
@@ -38,30 +39,31 @@ test("all ids, variant counts and sizes from the plan", () => {
     const p = PROPS[id];
     assert.equal(p.cells.length, variants, id);
     assert.equal(p[axis], size, id);
-    for (const c of p.cells) assert.ok(Math.abs(p.w / p.h - (c.u1 - c.u0) / (c.v1 - c.v0)) < 0.02, `${id} aspect`);
+    for (const c of p.cells) assert.ok(Math.abs((c.u1 - c.u0) * p.h / p.w - (c.v1 - c.v0)) <= 1, `${id} aspect`); // to the pixel
   }
 });
 
 test("uv boxes are inside the PNG and their own cell's 4 px gutter, without overlap", () => {
-  const used = new Set();
+  const used = new Set(); // quarters of a cell, 64 px
   let blocks = 0;
   for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) {
-    const n = id === "airliner" || id === "airliner-mid" ? 2 : 1, s = n * 128; // the big planes take 2x2 cells
+    const n = id === "airliner" || id === "airliner-mid" ? 4 : Math.max(p.w, p.h) <= 35 ? 1 : 2, s = n * 64; // the big planes take 2x2 cells, small props a quarter of one
     assert.ok(c.u0 >= 0 && c.v0 >= 0 && c.u0 < c.u1 && c.v0 < c.v1 && c.u1 <= W && c.v1 <= H, JSON.stringify(c));
     const x = Math.floor(c.u0 / s), y = Math.floor(c.v0 / s);
     assert.ok(c.u0 >= x * s + 4 && c.v0 >= y * s + 4 && c.u1 <= x * s + s - 4 && c.v1 <= y * s + s - 4, JSON.stringify(c));
     for (let i = 0; i < n * n; i++) used.add(`${x * n + (i % n)},${y * n + Math.floor(i / n)}`);
     blocks += n * n;
   }
-  assert.equal(used.size, blocks, "one art per cell");
+  assert.equal(used.size, blocks, "one art per block");
+  for (const c of cells) assert.ok(Math.max(c.u1 - c.u0, c.v1 - c.v0) >= 56, `too small ${JSON.stringify(c)}`);
 });
 
-test("the garden, ladera, transit, colonial, patrol and airport ids sit in the second half, all the older ones in the first", () => {
+test("the garden, ladera, transit, colonial, patrol, airport and stall ids sit in the second half, all the older ones in the first", () => {
   const second = ["pine", "palm", "mailbox", "grill", "pool", "bridge", "duck", "rock",
     "pole", "tyres", "dish", "hen", "recycler", "stew", "sofa", "basin",
     "shelter", "stop-sign", "taxi-sign", "shelter-wood", "route-map", "taxi-booth",
     "fountain-stone", "lantern", "well", "cafe-table", "crafts", "geraniums", "bell", "easel", "patrol", "patrol-moto",
-    "airliner", "airliner-mid", "light-plane", "fire-engine", "luggage", "stairs"];
+    "airliner", "airliner-mid", "light-plane", "fire-engine", "luggage", "stairs", "stall"];
   for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) assert.equal(c.u0 >= 1024, second.includes(id), id);
 });
 
@@ -96,6 +98,11 @@ test("solids sit inside the art box, only where the plan has one", () => {
     assert.ok(solid.w > 0 && solid.h > 0, id);
     assert.ok(solid.dx >= -w / 2 && solid.dy >= -h / 2 && solid.dx + solid.w <= w / 2 + 1e-9 && solid.dy + solid.h <= h / 2 + 1e-9, id);
   }
+});
+
+test("a stall's solid is the cart at the bottom, small enough for one map cell", () => {
+  const { h, solid } = PROPS.stall;
+  assert.ok(solid.w <= 30 && solid.h <= 20 && solid.dy > 0 && Math.abs(solid.dy + solid.h - h / 2) < 0.02);
 });
 
 test("patrol car and bike block like the car and the bike", () => {

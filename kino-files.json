@@ -267,8 +267,8 @@
     },
     {
       "path": "game/props.mjs",
-      "bytes": 11011,
-      "sha256": "4a2a827cb2442e08525a48a2092eca7d50304904ba9ee523f9cc87b4babe273c"
+      "bytes": 11475,
+      "sha256": "5f879b8be0c40aa85b00c51b02f7babd545e1cb2fc42ceeb0f103fe4921e30d0"
     },
     {
       "path": "game/purse.mjs",
@@ -367,8 +367,8 @@
     },
     {
       "path": "game/sprites/props.png",
-      "bytes": 598413,
-      "sha256": "869372cd524527ec2b17ad25846eada0a437a13f78ef8d4fa1d47f2b6529096d"
+      "bytes": 467882,
+      "sha256": "b3cf1529bcecf766aea5e332daed16b475122d9fd1fdc79cd139a38598164f64"
     },
     {
       "path": "game/sprites/sheet.png",
