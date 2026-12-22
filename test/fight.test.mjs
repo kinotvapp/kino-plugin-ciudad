@@ -23,14 +23,14 @@ const NOWHERE = { x: -100, y: -100, w: 0, h: 0 };
 const MEEK = 100, FIGHTER = 30, STUBBORN = 0; // what limitOf gives: the energy at which they have had enough
 
 // Real citizens on a grid and a fight, in steps of 10 ms so every time in the rules is exact. `limit`: the character of the first person.
-function world({ rows = PLAZA, max = 1, limit = FIGHTER, hitKino = () => true, seed = 1, angry = () => false } = {}) {
+function world({ rows = PLAZA, max = 1, limit = FIGHTER, hitKino = () => true, seed = 1, angry = () => false, metal } = {}) {
   const cols = rows[0].length, kinds = grid(rows), area = { x: 0, y: 0, w: cols * 32, h: rows.length * 32 };
   const citizens = createCitizens({ cols, rows: rows.length, kinds, max });
   citizens.fill(area);
   const people = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)), p = people[0];
   while (limitOf(p.id, seed) !== limit) seed++;
   const w = { seed, citizens, people, p, area, kinds, cols, ms: 0, log: [], told: [], hits: [], cars: [], kino: { x: 400, y: 400, vx: 0, vy: 0, running: false, alive: true } };
-  w.fight = createFight({ citizens, seed, angry, hitKino: (damage) => { w.hits.push([w.ms, damage]); return hitKino(w); }, tell: (what, q, by) => w.told.push([what, q.id, by]) });
+  w.fight = createFight({ citizens, seed, angry, metal, hitKino: (damage) => { w.hits.push([w.ms, damage]); return hitKino(w); }, tell: (what, q, by) => w.told.push([what, q.id, by]) });
   w.run = (ms, each = () => {}) => {
     for (const end = w.ms + ms; w.ms < end;) {
       w.ms += 10;
@@ -1440,4 +1440,53 @@ test("random play: one foe at most, nobody in a wall, nobody left behind, events
   for (let i = 0; i < 1000; i++) step();
   assert.equal(fight.foe, null);
   for (let i = 0; i < citizens.count; i++) assert.deepEqual([citizens.held(citizens.at(i)), citizens.at(i).pose], [false, NONE]);
+});
+
+// A stand-in for carhits.mjs: metal to the east of him, 20 away.
+const sheet = () => { const m = { hits: [], there: true, near: (x, y, dir) => (m.there && dir === 2 ? { x: x + 20, y } : null), hit: (type) => m.hits.push(type) }; return m; };
+test("nobody within reach: his blows go to the metal in front of him, as they land; people come first", () => {
+  const metal = sheet(), w = world({ metal });
+  w.put(200, 0);
+  w.kino.dir = 2;
+  w.fight.punch(); w.run(70);
+  assert.deepEqual(metal.hits, [], "not before it lands");
+  w.run(300);
+  assert.deepEqual(metal.hits, ["punch"]);
+  assert.deepEqual(w.types(), ["swing"], "the sound and the rest are the other module's");
+  assert.equal(w.fight.foe, null);
+  for (let k = 0; k < 2; k++) { w.fight.punch(); w.run(230); }
+  assert.deepEqual(metal.hits.slice(-2), ["punch", "kick"], "three in a row as with anybody");
+  w.run(1000);
+  w.kino.dir = 6; w.walk(-60); w.run(10); w.walk(0); w.fight.punch(); w.run(300); // his back to it
+  assert.equal(metal.hits.length, 3);
+  w.kino.dir = 2; w.put(26, 0); w.run(1000);
+  w.fight.punch(); w.run(300);
+  assert.equal(metal.hits.length, 3, "somebody is in reach");
+  assert.ok(w.p.energy < 100);
+});
+
+test("the metal: not hit when he is hit first, nor once switched off", () => {
+  const metal = sheet(), w = world({ metal });
+  w.put(200, 0); w.kino.dir = 2;
+  w.fight.punch(); w.run(40); w.fight.reset(); w.run(300);
+  assert.deepEqual(metal.hits, []);
+});
+
+test("provoked: who gets out of a car takes him on, unless he has a foe, they are spent, or too far", () => {
+  const w = world({ max: 2, limit: STUBBORN }), [p, q] = w.people;
+  w.put(120, 0); w.run(10);
+  assert.equal(w.fight.provoke(p), false, "too far");
+  w.put(50, 0); w.put(-50, 0, q);
+  assert.equal(w.fight.provoke(p), true);
+  assert.equal(w.fight.foe, p);
+  assert.equal(p.pose, GUARD);
+  assert.equal(w.fight.provoke(q), false, "one at a time");
+  w.run(3000);
+  assert.ok(w.hits.length > 0 && w.hits[0][0] >= 600, "on guard before they hit");
+  const meek = world({ limit: MEEK });
+  meek.put(30, 0); meek.run(10);
+  assert.equal(meek.fight.provoke(meek.p), false);
+  const off = world({ limit: STUBBORN });
+  off.put(30, 0); off.kino.alive = false; off.run(10);
+  assert.equal(off.fight.provoke(off.p), false);
 });

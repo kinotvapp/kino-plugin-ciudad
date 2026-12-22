@@ -205,6 +205,29 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
 
   const lookOf = (id) => hash(seed, id, 10) % looks;
 
+  // Somebody comes into the streets at (x, y), off their cell's middle by (ox, oy).
+  function enterAt(id, x, y, ox, oy) {
+    const p = pool[count++];
+    active[id] = 1;
+    stop(p, IDLE);
+    p.id = id; p.x = x; p.y = y; p.ox = ox; p.oy = oy; p.clock = 0; p.energy = 100; p.sink = 0;
+    p.look = lookOf(id);
+    p.cool = 0;
+    p.pace = 30 + hash(seed, id, 11) % 21;
+    p.dir = hash(seed, id, 12) % 8;
+    p.rng = hash(seed, id, 13) || 1;
+    return p;
+  }
+
+  // Out of the pool: who was at i is nobody now.
+  function leave(i) {
+    const p = pool[i];
+    if (p.move !== SINKING && active[p.id] === 1) active[p.id] = 0; // the drowned stay taken: they never come back
+    p.id = -1; p.move = IDLE; p.after = 0; // nobody: neither held, nor after Kino, nor taken for who they were
+    pool[i] = pool[--count];
+    pool[count] = p;
+  }
+
   function activate(id, sx, sy, area, view) {
     if (left.size && left.get(id) > now) return;
     left.delete(id);
@@ -215,15 +238,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       const x = (c + 0.5) * tile + ox, y = (r + 0.5) * tile + oy;
       // Always the same spot for the same person: if there is no room now, they come later.
       if (!inside(area, x, y) || (view && inside(view, x, y)) || !vacant(null, r * cols + c, -1) || company(null, x, y) > 1) return;
-      const p = pool[count++];
-      active[id] = 1;
-      stop(p, IDLE);
-      p.id = id; p.x = x; p.y = y; p.ox = ox; p.oy = oy; p.clock = 0; p.energy = 100; p.sink = 0;
-      p.look = lookOf(id);
-      p.cool = 0;
-      p.pace = 30 + hash(seed, id, 11) % 21;
-      p.dir = hash(seed, id, 12) % 8;
-      p.rng = hash(seed, id, 13) || 1;
+      enterAt(id, x, y, ox, oy);
       return;
     }
   }
@@ -560,11 +575,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         step(p, dtMs, kino);
         // Over the limit (a slow device lowered it) people leave at once, but only off screen.
         if (p.sink < 1 && inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y))) continue;
-        if (p.move !== SINKING && active[p.id] === 1) active[p.id] = 0; // the drowned stay taken: they never come back
         if (p.out > 0) left.set(p.id, now + p.out);
-        p.id = -1; p.move = IDLE; p.after = 0; // nobody: neither held, nor after Kino, nor taken for who they were
-        pool[i] = pool[--count];
-        pool[count] = p;
+        leave(i);
       }
       since += dtMs;
       if (since >= 250) { since %= 250; spawn(area, view); }
@@ -580,6 +592,19 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     },
     held,
     lookOf,
+    kindAt,
+    // Puts that person in the streets at (x, y), whoever is near; null if they are there already, gone, or there is no room.
+    arrive(id, x, y) {
+      if (count >= max || active[id] || left.get(id) > now) return null;
+      return enterAt(id, x, y, 0, 0);
+    },
+    // Takes them off the streets for ms.
+    dismiss(p, ms) {
+      const i = pool.indexOf(p);
+      if (i < 0 || i >= count) return;
+      left.set(p.id, now + ms);
+      leave(i);
+    },
     drown(id) { if (id >= 0 && id < active.length) active[id] = 2; }, // never to be seen again
     // `by`: a name to know later whether they are still one's own: anybody else who holds, releases or scares them clears it.
     hold(p, by = null) { if (p.id >= 0 && p.move !== SINKING) { stop(p, HELD); p.by = by; } },

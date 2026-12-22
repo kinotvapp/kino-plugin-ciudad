@@ -39,7 +39,7 @@ export function moodOf(id, { memory, spouse = null, flees = false, ms }) {
     if (left <= 0) return;
     if (out === CALM) out = [];
     out.push({ kind, since: e.at, left, cause, by: e.by, blow: cause !== "loss" && struck(records, e.by), where: place(e) });
-    if (e.what === "robbed") out.at(-1).robbed = true;
+    if (e.what === "robbed" || e.what === "car") out.at(-1)[e.what] = true;
   };
   const today = ms === undefined ? -1 : Math.floor(ms / DAY) % YEAR;
   const celebrate = (whose) => {
@@ -53,9 +53,9 @@ export function moodOf(id, { memory, spouse = null, flees = false, ms }) {
   for (let i = 0; i < records.length; i++) {
     const e = records[i];
     if (e.what === "neighbour_drowned" && e.by === spouse) loss = e;
-    // Being robbed angers or frightens like a blow, but is no fight to be sad about.
+    // Being robbed or having the car dented angers or frightens like a blow, but is no fight to be sad about.
     const fought = FIGHT.includes(e.what);
-    if (!fought && e.what !== "robbed") continue;
+    if (!fought && e.what !== "robbed" && e.what !== "car") continue;
     if (fought) last = later(last, e);
     if (flees || beatenBy(records, e.by, memory)) { if (memory.age(e) < SCARED_MS) fear = later(fear, e); }
     else if (memory.age(e) < ANGRY_MS) anger = later(anger, e);

@@ -659,3 +659,27 @@ test("a robbery seen names who was robbed; who is without money says so on the c
   assert.ok(full("en", { broke: true }).card.includes("Got robbed, not a peso left"));
   assert.ok(!full("es").card.some((line) => /peso/.test(line)));
 });
+
+test("their car dented: said in both languages, of her and of him, with anger or fear", async () => {
+  for (const [sex, nerve, blow, es, mood, en, moodEn] of [
+    ["f", "brave", false, "Kino le abolló el carro", "Está brava con Kino: Kino le abolló el carro.", "Kino dented her car", "She is angry at Kino: Kino dented her car."],
+    ["m", "brave", false, "Kino le abolló el carro", "Está bravo con Kino: Kino le abolló el carro.", "Kino dented his car", "He is angry at Kino: Kino dented his car."],
+    ["f", "shy", true, "Kino le abolló el carro", "Le tiene miedo a Kino: Kino le pegó y le abolló el carro.", "Kino dented her car", "She is afraid of Kino: Kino hit her and dented her car."],
+    ["m", "shy", true, "Kino le abolló el carro", "Le tiene miedo a Kino: Kino le pegó y le abolló el carro.", "Kino dented his car", "He is afraid of Kino: Kino hit him and dented his car."],
+  ]) {
+    const memory = await memoryWith(), who = { ...rosa, sex, nerve };
+    if (blow) memory.note(person.id, "hit", "el parque");
+    memory.note(person.id, "car", "el parque");
+    const a = full("es", { who, memory }).facts, b = full("en", { who, memory }).facts;
+    for (const text of [es, mood]) assert.ok(a.includes(text), `${text} | ${a}`);
+    for (const text of [en, moodEn]) assert.ok(b.includes(text), `${text} | ${b}`);
+  }
+});
+
+test("beside their car: said so", () => {
+  const p = { pose: POSE.NONE, move: 4, curb: -1, scared: 0, sink: 0, by: "car" };
+  assert.equal(doingOf(p, { foe: null }), "by their car");
+  assert.ok(DOING.includes("by their car"));
+  assert.ok(full("es", { doing: "by their car" }).facts.includes("junto a su carro"));
+  assert.ok(full("en", { doing: "by their car" }).facts.includes("by her car"));
+});

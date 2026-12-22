@@ -7,6 +7,7 @@ import { neighbours, whoIs } from "./identity.mjs";
 import { LOOKS } from "./looks.mjs";
 import { createMoney } from "./money.mjs";
 import { moodOf } from "./moods.mjs";
+import { priceOf } from "./prices.mjs";
 
 const CACHE = 64, PER_FRAME = 2; // identities kept; moods looked at again each frame
 const SEE = 150, WITNESSES = 6, AGAIN_MS = 60000; // one fight is seen once: a game hour
@@ -144,7 +145,12 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
       }
       return amount;
     },
-    /** What happened to p in the street: "bumped", "hit", "lost_to_kino", "ran_away", "beat_kino", "run_over", "drowned". by: "kino", the id of
+    /** Have they drowned? */
+    gone: (id) => gone.has(id),
+    /** Their car has to go to the workshop, out of their pocket. */
+    repair(id) { const p = who(id); money.bill(p, priceOf("taller", "reparacion", p.lives.name.es)); },
+    /** What happened to p in the street: "bumped", "hit", "lost_to_kino", "ran_away", "beat_kino", "run_over", "drowned"; "car": he
+     *  dented the car they drive, { id, x, y }. by: "kino", the id of
      *  who they fought, or null. */
     tell(what, p, by = "kino") {
       if (!p) return;
