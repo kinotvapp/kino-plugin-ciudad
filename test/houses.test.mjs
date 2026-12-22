@@ -68,7 +68,7 @@ test("patio and court are flat decals near the ground, the lines above the court
   assert.deepEqual([...rect(patio), patio.uv], [0, 0, 64, 64, atlas.patios.earth]);
   assert.deepEqual([...rect(court), court.uv], [100, 100, 388, 292, atlas.court]);
   assert.equal(lines.length, 5);
-  for (const l of lines) { assert.equal(l.uv, atlas.line); assert.ok(l.z > court.z && l.z < 2); assert.ok(l.x0 >= 100 && l.x1 <= 388 && l.y0 >= 100 && l.y1 <= 292); }
+  for (const l of lines) { assert.equal(l.uv, atlas.line); assert.ok(l.z > court.z && l.z < 1); assert.ok(l.x0 >= 100 && l.x1 <= 388 && l.y0 >= 100 && l.y1 <= 292); } // below the ground shadows
   assert.ok(lines.some((l) => l.x0 === 243 && l.x1 === 245), "halfway line across the long side");
 });
 

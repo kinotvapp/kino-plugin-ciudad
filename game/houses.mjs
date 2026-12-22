@@ -1,6 +1,6 @@
 // The barrio's `houses` and `props` object layers turned into mesh input and collision rects. Pure.
 const RISE = 14, WALL_H = 14, DOOR_W = 12, DOOR_H = 18, GARAGE_W = 30, GARAGE_H = 20;
-const PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 1, LINE = 2;
+const PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
 const PROPS_W = 1024, PROPS_Y = 1024, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 1024x2048 atlas
 
 export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
