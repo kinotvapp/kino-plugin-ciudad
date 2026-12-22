@@ -243,18 +243,50 @@ test('not under the thumb or the fist button', () => {
   }
 });
 
-test('long names are cut with an ellipsis, one line each', () => {
-  const long = 'Maximiliano Alejandro Rodríguez de la Santísima Trinidad, 45 años';
-  const { card, tap } = make({ card: [long, long] });
+// What is drawn for one card of these lines, at 6 units a character.
+function shown(lines, viewW = 640, viewH = 360, mood = null) {
+  const { card, tap } = make({ card: lines, mood });
   tap(400, 200);
-  card.place(400, 300, 280);
-  const { texts, box } = paint(card);
-  assert.equal(texts.length, 2);
-  for (const t of texts) {
-    assert.ok(t.s.endsWith('…'), t.s);
-    assert.ok(t.x + t.s.length * 6 <= box.x1 - 8, `"${t.s}" leaves the panel`);
+  card.place(180, 300, 280);
+  const { texts, box } = paint(card, viewW, viewH);
+  for (const t of texts) assert.ok(t.x + t.s.length * 6 <= box.x1 - 8, `"${t.s}" leaves the panel`);
+  return { texts: texts.map((t) => t.s), width: box.x1 - box.x0, card };
+}
+
+test('the panel grows to what the longest line needs, up to 270 units, 300 in portrait', () => {
+  const line = 'x'.repeat(40); // 240 units of text
+  assert.deepEqual(shown(['Ana, 30 años', line]).texts[1], line);
+  assert.equal(shown(['Ana, 30 años', line]).width, 256);
+  const over = 'x'.repeat(60);
+  assert.equal(shown([over]).width <= 270 && shown([over]).width > 260, true);
+  assert.ok(shown([over]).texts[0].endsWith('…'));
+  const wide = shown([over], 360, 640).width;
+  assert.ok(wide > 290 && wide <= 300, `${wide}`);
+  const narrow = shown([over], 280, 640).width;
+  assert.ok(narrow > 260 && narrow <= 268, `inside the margins: ${narrow}`);
+});
+
+test('turned while open, the lines are cut anew from the whole ones', () => {
+  const line = 'x'.repeat(46); // 276 units: whole only in portrait
+  const { card, tap } = make({ card: ['Ana', line], mood: null });
+  tap(400, 200);
+  card.place(180, 300, 280);
+  assert.ok(paint(card).texts[1].s.endsWith('…'));
+  assert.equal(paint(card, 360, 640).texts[1].s, line);
+});
+
+test('a name too long loses the second surname before any letter', () => {
+  const full = 'María Fernanda Bohórquez Gutiérrez, 50 años'; // 43 characters: 258 units
+  assert.equal(shown([full], 360, 640).texts[0], full);
+  assert.equal(shown([full]).texts[0], 'María Fernanda Bohórquez, 50 años');
+  assert.equal(shown(['Ana Ruiz, 30 años']).texts[0], 'Ana Ruiz, 30 años');
+});
+
+test('the age is never cut', () => {
+  for (const age of ['45 años', '45']) {
+    const [line] = shown([`Maximiliano Alejandro Rodríguez de la Santísima Trinidad de Todos los Santos, ${age}`]).texts;
+    assert.ok(line.endsWith(`…, ${age}`), line);
   }
-  assert.ok(box.x1 - box.x0 > 220 && box.x1 - box.x0 <= 230);
 });
 
 test('dirty on opening, closing and moving a pixel or more, not otherwise', () => {

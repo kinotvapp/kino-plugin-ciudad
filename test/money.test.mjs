@@ -326,11 +326,11 @@ test("a real person from whoIs", (t) => {
   const people = Array.from({ length: 600 }, (_, id) => whoIs({ id, look: id % LOOKS.length, home: ZONES[0] }));
   if (people[0].job.kind === undefined) return t.skip("whoIs gives no job.kind yet");
   const { m } = setup();
-  const range = { study: [0.3 * 0.8, 0.3 * 1.3], retired: [0.8 * 0.8, 0.8 * 1.3], home: [0.8, 1.3], work: [0.8, 1.3] };
+  const range = { study: [0.3 * 0.8, 0.3 * 1.3], retired: [0.8 * 0.8, 0.8 * 1.3], home: [0.8, 1.3], work: [0.8, 1.3], seeking: [0.8 / 3, 1.3 / 3] };
   const base = [1500000, 2000000, 3000000, 5500000, 9000000, 18000000][ZONES[0].stratum - 1];
   for (const p of people) {
     const [low, high] = range[p.job.kind] ?? assert.fail(`unknown kind ${p.job.kind}`);
     assert.ok(m.salary(p) >= base * low - 5000 && m.salary(p) <= base * high + 5000, p.job.kind);
   }
-  for (const kind of ["study", "retired", "work"]) assert.ok(people.some((p) => p.job.kind === kind), kind);
+  for (const kind of ["study", "retired", "work", "seeking"]) assert.ok(people.some((p) => p.job.kind === kind), kind);
 });

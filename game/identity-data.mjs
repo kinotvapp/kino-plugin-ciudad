@@ -7,8 +7,9 @@
 // When a line may be said (all of its conditions):
 //   age, s (stratum): [from, to]     sex: "f"|"m"     zone (where they live), at (where they are seen): [zone keys], by HAS
 //   outskirts: they live there       inCity: they are seen in the city, not on the outskirts
-//   visitor: true|false              near: their work is where they are seen     dwelling: "house" (a whole one) | "flat"
-//   job, nojob: [job keys or tags; all but studying, being retired and keeping the house also have the tag "work"]
+//   visitor: true|false              near: they work out of home, where they are seen     dwelling: "house" (a whole one) | "flat"
+//   job, nojob: [job keys or tags; "seeking" is all the tags of whoever has none; whoever does not study, keep the house nor is
+//        retired has the tag "work"]
 //   hours, nerve, form: [values] (hours: "morning", "day", "afternoon", "evening", "night", "none")     married: true|false     past: ["separated", "widowed"]     unlike: [traits, in English]
 //   child, childAway, grandchild: [ages]     pet: "dog"|"cat"     kin: "grandmother"... (their family text names them)
 //   animal, food: the key of their favourite
@@ -148,7 +149,13 @@ export const RELATIVES = [
 ];
 
 // key, title, the kind of place of places.mjs where they do it (or null), ages, strata, hours, tags. At a stall the key is what it `sells`.
-const job = (key, es, en, place, age, s, shifts, tags = [], when = {}) => ({ key, es, en, place, age, s, shifts: shifts.split(" "), tags: [key, ...tags], ...when });
+// where: "home" and "street" are the ones here (the retired are at home), "place" those with a place, "out" is somewhere the map does not have.
+const AT_HOME = ["software", "designer", "translator", "call-centre", "tailor", "carpenter", "artisan", "restorer", "home"];
+const IN_THE_STREET = ["courier", "delivery", "plumber", "electrician", "manicurist", "taxi", "airport-taxi", "bus", "school-bus", "recycler", "sweeper", "guide"];
+const job = (key, es, en, place, age, s, shifts, tags = [], when = {}) => ({
+  key, es, en, place, age, s, shifts: shifts.split(" "), tags: [key, ...tags], ...when,
+  where: AT_HOME.includes(key) || tags.includes("retired") ? "home" : IN_THE_STREET.includes(key) ? "street" : place ? "place" : "out",
+});
 const RETIRED = { w: 3 }, COLONIAL = { zone: HAS.colonial, w: 5 }, AIRPORT = { zone: HAS.planes, w: 6 };
 const TRADES = [
   job("nursing-student", "estudiante de enfermería", "nursing student", "hospital", [18, 25], [1, 6], "morning", ["study"]),
@@ -292,12 +299,26 @@ const TRADES = [
 ];
 export const JOBS = [...TRADES, ...Object.entries(DRAWS).flatMap(([zone, keys]) => keys.map((key) => ({ ...TRADES.find((j) => j.key === key), at: [zone], visitor: true, w: 8 })))];
 
+// Who has lost their job and looks for one: how many of every 1000 with a job somebody else gives, by neighbourhood. Not the owners, nor
+// whoever sells in the street.
+export const SEEKING = { sancristobal: 180, centro: 145, restrepo: 125, chapinero: 80, chico: 55, candelaria: 120, fontibon: 150 };
+// What they look for, where the title is about one place; null: nobody looks for that.
+const COOK = both("cociner{o|a}", "cook"), WAITER = both("meser{o|a}", "{waiter|waitress}"), CASHIER = both("cajer{o|a}", "cashier"), SELLER = both("vendedor{|a}", "shop assistant"), CLEANER = both("operari{o|a} de aseo", "cleaner"), MANAGER = both("gerente", "manager");
+export const SOUGHT = {
+  cook: COOK, "cafe-cook": COOK, "house-cook": COOK, waiter: WAITER, "cafe-waiter": WAITER, "bakery-waiter": WAITER, "lunch-cashier": CASHIER, "cafe-cashier": CASHIER, "bakery-cashier": CASHIER, "drugstore-cashier": CASHIER,
+  "bakery-seller": SELLER, popcorn: SELLER, "cinema-cleaner": CLEANER, sweeper: CLEANER, "bank-manager": MANAGER, "flowers-manager": MANAGER, "health-post": both("enfermer{o|a}", "nurse"), petrol: both("{islero|islera}", "gas station attendant"),
+  "lake-keeper": both("cuidador{|a} de parques", "park keeper"), "town-hall": both("auxiliar administrativ{o|a}", "office assistant"), "school-bus": both("conductor{|a} de bus", "bus driver"), "airport-taxi": both("taxista", "taxi driver"),
+  baggage: both("operari{o|a} de equipajes", "baggage handler"), "clock-keeper": null, sacristan: null, recycler: null,
+};
+
 // Nobody draws this one: the police are given (whoIs, officer).
-export const POLICE = say("policía", "police officer", { key: "police", shifts: ["day", "night"], tags: ["police"] });
+export const POLICE = say("policía", "police officer", { key: "police", where: "place", shifts: ["day", "night"], tags: ["police"] });
 
 // Why somebody who lives in another neighbourhood is here; said after their name.
 export const REASONS = [
   say("trabaja por aquí cerca", "works near here", { job: ["work"], near: true, nojob: ["drive", "sells", "courier", "delivery", "build", "repairs", "teach", "gardener", "house-cook", "nanny"], w: 30 }),
+  say("vino a repartir hojas de vida", "came to hand out CVs", { job: ["seeking"], w: 40 }),
+  say("vino a una entrevista de trabajo y llegó con una hora de anticipación", "came for a job interview, an hour early", { job: ["seeking"], topic: "work", w: 30 }),
   say("patrulla por aquí", "patrols around here", { job: ["police"], w: 60 }),
   say("cuida los jardines de varias casas de por aquí", "looks after the gardens of several houses around here", { job: ["gardener"], w: 60 }),
   say("cocina en una casa de por aquí", "cooks in a house near here", { job: ["house-cook"], w: 60 }),
@@ -418,7 +439,7 @@ export const LIKES = [
 export const WORRIES = [
   say("que el arriendo suba otra vez en enero", "the rent going up again in January", { s: [1, 4], topic: "home" }),
   say("la cuota de la casa, que va para largo", "the mortgage, which has years to go", { s: [3, 6], age: [28, 60], topic: "home" }),
-  say("llegar tarde, porque el bus no perdona", "being late, because the bus waits for nobody", { s: [1, 4], job: ["work", "study"], nojob: ["drive", "own", "courier", "delivery"], topic: "bus", w: 1 }),
+  say("llegar tarde, porque el bus no perdona", "being late, because the bus waits for nobody", { s: [1, 4], job: ["work", "study"], nojob: ["drive", "own", "courier", "delivery", "software", "designer", "translator", "call-centre"], topic: "bus", w: 1 }),
   say("no pasar estadística", "failing statistics", { job: ["maths", "nursing-student", "vet-student"], nojob: ["night-school"], topic: "exam" }),
   say("la tesis, que sigue en la página tres", "{his|her} thesis, which is still on page three", { job: ["study"], nojob: ["night-school"], age: [21, 33], topic: "exam" }),
   say("no saber todavía en qué va a trabajar", "not knowing yet what work {he|she} will do", { job: ["study"], nojob: ["night-school"], topic: "future" }),
@@ -434,6 +455,10 @@ export const WORRIES = [
   say("el trancón de las seis de la tarde", "the six o'clock traffic jam", { job: ["drive"], topic: "work" }),
   say("que se le acabe el pan antes de las ocho", "running out of buns before eight", { job: ["hot-dogs"], topic: "work" }),
   say("que se nuble justo cuando salen los niños del colegio", "the sky clouding over just as the children come out of school", { job: ["ice-cream"], topic: "work" }),
+  say("que se le caiga el internet en plena entrega", "the internet going down right at a deadline", { job: ["software", "designer", "translator", "call-centre"], topic: "work" }),
+  say("que el teléfono suene justo cuando se quede sin batería", "the phone ringing just when the battery is dead", { job: ["seeking"] }),
+  say("que le pregunten por el espacio en blanco de la hoja de vida", "being asked about the gap in {his|her} CV", { job: ["seeking"] }),
+  say("no tener qué llevar cuando l{o|a} invitan", "having nothing to bring when people invite {him|her}", { job: ["seeking"] }),
   say("que se le vaya una mesa sin pagar por andar conversando", "a table leaving without paying while {he|she} is busy talking", { job: ["tables"], topic: "work" }),
   say("que al final del día no le cuadre la caja", "the till not adding up at the end of the day", { job: ["till"], topic: "work" }),
   say("que se le enfríe el almuerzo cada vez que suena el radio", "lunch going cold every time the radio goes off", { job: ["police"], topic: "work" }),
@@ -497,6 +522,9 @@ export const WISHES = [
   say("irse de viaje con {spouse}, sin celular", "to go on a trip with {spouse}, with no phones", { married: true, topic: "spouse" }),
   say("conocer a alguien que también baile mal", "to meet somebody who dances just as badly", { married: false, age: [22, 66], nojob: ["dance"], topic: "love", w: 2 }),
   say("volver a enamorarse, sin afán", "to fall in love again, in no hurry", { past: ["separated", "widowed"], topic: "love" }),
+  say("que una llamada diga por fin «empieza el lunes»", "for a phone call to say at last 'you start on Monday'", { job: ["seeking"] }),
+  say("invitar a toda la familia a almorzar con el primer sueldo", "to take the whole family out to lunch with the first pay", { job: ["seeking"] }),
+  say("volver a quejarse de los lunes, como todo el mundo", "to complain about Mondays again, like everybody else", { job: ["seeking"] }),
   say("ver una película completa, desde el comienzo", "to see a whole film, from the beginning", { job: ["cinema"], topic: "films" }),
   say("aprender a nadar", "to learn to swim", { topic: "swim" }),
   say("aprender a tocar guitarra", "to learn to play the guitar", { nojob: ["music"], topic: "music" }),
@@ -689,6 +717,15 @@ export const STORIES = [
   say("Le pagaron con un billete que tenía un corazón dibujado, y le dio pesar entregarlo en las vueltas.", "Somebody paid with a note that had a heart drawn on it, and {he|she} was sorry to give it out as change.", { job: ["till"], topic: "work" }),
   say("Esta tarde una pareja terminó en la mesa seis, y otra se conoció en la siete.", "This afternoon one couple broke up at table six, and another met at table seven.", { job: ["cafe"], topic: "work" }),
   say("Los de la mesa del fondo juegan dominó desde el almuerzo con un solo tinto para los cuatro.", "The four at the back table have been playing dominoes since lunch on a single coffee.", { job: ["tables"], topic: "work" }),
+  say("Lleva tres meses repartiendo hojas de vida, y tiene el pálpito de que ya va a salir algo.", "{He|She} has been handing out CVs for three months, and has a feeling that something is about to turn up.", { job: ["seeking"] }),
+  say("Mañana tiene entrevista, y media cuadra le ha dado consejos: que sonría, que no sonría tanto, que llegue temprano, que no llegue tan temprano.", "{He|She} has an interview tomorrow, and half the street has given advice: smile, do not smile so much, be early, do not be so early.", { job: ["seeking"] }),
+  say("Mientras sale algo les arregla las bicicletas a los niños de la cuadra, y ya hay fila los sábados.", "Until something turns up {he|she} fixes the bicycles of the children on the street, and on Saturdays there is now a queue.", { job: ["seeking"] }),
+  say("Está haciendo un curso gratis por las noches, y es {el primero|la primera} en llegar y {el último|la última} en irse.", "{He|She} is taking a free evening course, and is the first to arrive and the last to leave.", { job: ["seeking"] }),
+  say("Ayer l{o|a} llamaron de un número desconocido y alcanzó a contestar: quedaron de volver a llamar el lunes.", "Yesterday an unknown number called, and {he|she} got to it in time: they will call again on Monday.", { job: ["seeking"] }),
+  say("El señor de la papelería le imprime las hojas de vida y no le cobra, y ya le prometió el primer almuerzo del primer sueldo.", "The man at the stationer's prints {his|her} CVs for nothing, and {he|she} has promised him the first lunch out of the first pay.", { job: ["seeking"] }),
+  say("Ayer tuvo videollamada con camisa planchada y pantalón de pijama, y le tocó pararse.", "Yesterday {he|she} had a video call in an ironed shirt and pyjama trousers, and then had to stand up.", { job: ["software", "designer", "translator"], topic: "work" }),
+  say("Trabaja en la casa, y a las nueve en punto, apenas se sienta, el vecino prende el taladro.", "{He|She} works at home, and at nine sharp, as soon as {he|she} sits down, the neighbour starts the drill.", { job: ["software", "designer", "translator", "call-centre", "tailor"], topic: "neighbour" }),
+  say("Su oficina es la mesa del comedor, y a la hora del almuerzo le toca desocuparla.", "{His|Her} office is the dining table, and at lunchtime {he|she} has to clear out.", { job: ["software", "designer", "translator", "tailor"], topic: "work" }),
   say("Un señor tanqueó y dejó olvidado el perro, que estuvo ayudando a atender hasta que volvieron por él.", "A man filled up and drove off without the dog, which helped to serve customers until he came back for it.", { job: ["petrol"], topic: "work" }),
   say("Hoy se acabó el arroz a las doce y cuarto, y hubo silencio en todo el restaurante.", "Today the rice ran out at a quarter past twelve, and the whole place went silent.", { job: ["cook"], topic: "work" }),
   say("En la casa donde cocina le pidieron la receta de los fríjoles, y les dio una sin el secreto.", "The family {he|she} cooks for asked for {his|her} bean recipe, and {he|she} gave them one without the secret.", { job: ["house-cook"], topic: "recipe" }),

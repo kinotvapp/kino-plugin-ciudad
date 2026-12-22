@@ -2,7 +2,7 @@
 import { MOODS } from "./vehicles.mjs";
 
 const TAP_MS = 300, TAP_MOVE = 10, OPEN_MS = 6000;
-const MIN_W = 150, MAX_W = 230, PAD = 8, NAME_H = 17, LINE_H = 14, RADIUS = 8, MARGIN = 6, BEAK = 6;
+const MIN_W = 150, MAX_W = 270, PORTRAIT_W = 300, PAD = 8, NAME_H = 17, LINE_H = 14, RADIUS = 8, MARGIN = 6, BEAK = 6;
 const SIGN_W = 12, SIGN_H = SIGN_W * 38 / 32, SIGN_ROOM = SIGN_W + 3;
 // The corners where the thumb walks and where the fist button is (fight-hud.mjs).
 const THUMB = 130, FIST = 76;
@@ -19,6 +19,16 @@ function cut(ctx, s, max) {
   return `${chars.join("").trimEnd()}…`;
 }
 
+// "Name Surname Surname, 50 años": the second surname goes before any letter does, and the age never goes.
+function cutName(ctx, s, max) {
+  if (ctx.measureText(s).width <= max) return s;
+  const at = s.lastIndexOf(", ");
+  if (at < 0) return cut(ctx, s, max);
+  const words = s.slice(0, at).split(" "), age = s.slice(at);
+  if (words.length > 2) words.pop();
+  return cut(ctx, words.join(" "), max - ctx.measureText(age).width) + age;
+}
+
 /**
  * personAt(viewX, viewY) -> id or -1; lines(id) -> { card: [name, ...], mood: kind or null }, the mood's line being the second.
  * A tap is a finger that no control registered before this one has claimed. image: sprites/sheet.png, for the mood's sign.
@@ -26,17 +36,17 @@ function cut(ctx, s, max) {
 export function createCard({ pointers, visible = () => true, personAt, lines, onOpen, image }) {
   const taps = new Map(); // finger id -> { x, y, at }
   const box = { x: 0, y: 0, w: 0, h: 0 };
-  let id = -1, text = null, mood = null, cutDone = false, placed = false, dirty = false;
+  let id = -1, text = null, shown = null, mood = null, cutAt = 0, placed = false, dirty = false;
   let clock = 0, openFor = 0, px = 0, py = 0, head = 0;
 
   const close = () => {
     if (id === -1) return;
-    id = -1; text = null; placed = false; dirty = true; box.w = box.h = 0;
+    id = -1; text = shown = null; placed = false; dirty = true; box.w = box.h = 0;
   };
   const open = (who) => {
     const got = lines(who);
     if (!got?.card?.length) return close();
-    id = who; text = got.card.slice(); mood = got.mood ?? null; cutDone = false; placed = false; dirty = true; openFor = 0; box.w = box.h = 0;
+    id = who; text = got.card.slice(); shown = []; mood = got.mood ?? null; cutAt = 0; placed = false; dirty = true; openFor = 0; box.w = box.h = 0;
     onOpen?.(who);
   };
   const tapped = (x, y) => {
@@ -61,17 +71,17 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
     }),
   ];
 
-  function measure(ctx) {
+  function measure(ctx, max) {
     let widest = 0;
     for (let i = 0; i < text.length; i++) {
       const sign = i === 1 && mood ? SIGN_ROOM : 0;
       ctx.font = fontOf(i);
-      text[i] = cut(ctx, text[i], MAX_W - 2 * PAD - sign);
-      widest = Math.max(widest, ctx.measureText(text[i]).width + sign);
+      shown[i] = (i ? cut : cutName)(ctx, text[i], max - 2 * PAD - sign);
+      widest = Math.max(widest, ctx.measureText(shown[i]).width + sign);
     }
-    box.w = clamp(Math.ceil(widest) + 2 * PAD, MIN_W, MAX_W);
+    box.w = clamp(Math.ceil(widest) + 2 * PAD, MIN_W, max);
     box.h = 2 * PAD + NAME_H + (text.length - 1) * LINE_H;
-    cutDone = true;
+    cutAt = max;
   }
 
   function layout(viewW, viewH) {
@@ -118,7 +128,8 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
       dirty = false;
       if (id === -1 || !placed || !visible()) return;
       ctx.save();
-      if (!cutDone) measure(ctx);
+      const max = Math.min(viewH > viewW ? PORTRAIT_W : MAX_W, viewW - 2 * MARGIN);
+      if (max !== cutAt) measure(ctx, max);
       layout(viewW, viewH);
       outline(ctx);
       ctx.fillStyle = PANEL; ctx.fill();
@@ -136,7 +147,7 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
         if (felt) x += SIGN_ROOM;
         ctx.font = fontOf(i);
         ctx.fillStyle = felt ? MOOD_COLOURS[mood] ?? "#ffffff" : i ? "#d5d9e4" : "#ffffff";
-        ctx.fillText(text[i], x, y + lh / 2);
+        ctx.fillText(shown[i], x, y + lh / 2);
         y += lh;
       }
       ctx.restore();
