@@ -210,14 +210,31 @@ test("Kino talks with one of two: the other waits near them, off the crosswalk, 
     citizens.release(one);
     assert.ok(run(25000, () => p.there && q.x > 32 * 14) > 0, "never went on");
   }
-  // Where a crosswalk begins they would be in everybody's way: over it first.
-  const s = streets(["wwwwwwwwww", "....XX....", "....XX....", "wwwwwwwwww"]), p = s.put(1, 3, 0), q = s.put(2, 4, 0);
-  s.citizens.pair(q, p);
-  s.send(p, 4, 3); s.send(q, 9, 3);
-  s.citizens.hold(p, "talk");
-  s.run(20000);
-  assert.equal(s.kindOf(q), WALK);
-  assert.notEqual(s.cell(q), "4,0");
+  // Where a crosswalk begins they would be in everybody's way: a step off it, and not over it, however safe it gets.
+  for (const [first, off] of [["wwwwwwwwww", true], ["##########", false]]) {
+    let safe = false;
+    const s = streets([first, "wwwwwwwwww", "....XX....", "....XX....", "wwwwwwwwww"], { mayCross: () => safe }), p = s.put(1, 3, 1), q = s.put(2, 4, 1), over = (a) => s.cell(a)[2] === "4";
+    s.citizens.pair(q, p);
+    s.send(p, 8, 4); s.send(q, 8, 4);
+    assert.ok(s.run(5000, () => p.curb >= 0 || q.curb >= 0) >= 0, "neither gets to the kerb");
+    const [one, other] = p.curb >= 0 ? [q, p] : [p, q];
+    s.citizens.hold(one, "talk");
+    safe = true;
+    s.run(20000);
+    assert.ok(!over(other) && s.kindOf(other) === WALK && other.move === 0);
+    assert.equal(["4,1", "5,1"].includes(s.cell(other)), !off, s.cell(other));
+    s.citizens.release(one);
+    assert.ok(s.run(20000, () => over(p) && over(q)) > 0, "never crossed");
+  }
+  // Two on patrol have no way, only a place to stay about.
+  const g = streets(Array.from({ length: 9 }, () => "wwwwwwwwwwww")), a = g.put(1, 5, 4), b = g.put(2, 6, 4);
+  g.citizens.pair(b, a);
+  g.citizens.keep(a, a.x, a.y, 5, 8); g.citizens.keep(b, a.x, a.y, 5, 8);
+  g.citizens.hold(b, "talk");
+  g.run(1500);
+  const { x, y } = a;
+  g.run(20000);
+  assert.deepEqual([a.x, a.y], [x, y]);
 });
 
 test("only the neighbours that may fill the streets do", () => {

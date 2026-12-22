@@ -451,8 +451,6 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     const i = r * cols + c;
     p.halt = 0;
     if (p.lost) { p.wait = ASK_MS; return; }
-    // Kino talks with whom they walk with: they wait, clear of the crosswalk.
-    if (p.mate?.id === p.mateId && p.mate.by === "talk" && kinds[i] === WALK && !mouth(i)) { p.dir = dirIndex(p.mate.x - p.x, p.mate.y - p.y); p.wait = ASK_MS; return; }
     // The first of two waits for the other, clear of the crosswalk.
     if (p.leads && p.mate?.id === p.mateId && p.mate.way) {
       if ((p.mate.x - p.x) ** 2 + (p.mate.y - p.y) ** 2 <= APART * APART) p.alone = 0;
@@ -499,6 +497,16 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     if (p.leaving) p.gone = true; else p.move = IDLE;
   }
 
+  // Kino talks with whom they walk with: they wait there, looking at them, a step off where a crosswalk begins if there is room.
+  const waits = (p) => p.mate?.id === p.mateId && p.mate.by === "talk" && !driven(p) && kindAt(p.x, p.y) === WALK;
+  function waitForMate(p, i) {
+    if (mouth(i)) for (let d = 0; d < 8; d += 2) {
+      const j = i + DY[d] * cols + DX[d];
+      if (kinds[j] === WALK && !mouth(j) && vacant(p, j, i)) return goTo(p, j % cols, Math.floor(j / cols), WALKING);
+    }
+    p.dir = dirIndex(p.mate.x - p.x, p.mate.y - p.y); p.wait = ASK_MS;
+  }
+
   // ban: a cell not to choose, -1 for none.
   function decide(p, ban = -1) {
     const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
@@ -511,6 +519,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     const c1 = c + DX[p.dir], r1 = r + DY[p.dir];
     if (kind(c, r) === CROSS && !(p.dir & 1) && walkable(c1, r1)) return goTo(p, c1, r1, WALKING);
     if (p.scared > 0) return runOff(p, c, r);
+    if (waits(p)) return waitForMate(p, r * cols + c);
     if ((p.lost ? kind(c, r) === WALK : p.way) && !driven(p)) return errand(p, c, r);
     let total = 0, back = 0, taken = -1, nearest = -1; // taken: the way on that somebody is in; nearest: to Kino, for who goes after him
     for (let d = 0; d < 8; d++) {
@@ -627,6 +636,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     if (p.dazed > 0) p.dazed -= dtMs;
     if (p.after > 0) { p.after -= dtMs; p.fromX = kino.x; p.fromY = kino.y; }
     else if (p.move !== DODGING && mind(p, feels, dtMs, kino)) return;
+    if (p.curb >= 0 && waits(p)) p.curb = -1; // not over the street without them
     if (p.curb >= 0 && (p.curbMs += dtMs) >= (p.way && !driven(p) ? PATIENT_MS : GIVE_UP_MS)) {
       const ban = p.curb;
       p.curb = -1; p.wait = 0;

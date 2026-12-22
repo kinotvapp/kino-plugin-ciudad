@@ -164,7 +164,7 @@ const play = (() => {
     return best;
   }
   const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on, image: assets.images.sheet,
-    action: { label: t({ es: "Conversar", en: "Talk" }), can: talking.can, run: talking.start }, personAt, lines: (id) => city.people.card(id) });
+    action: { label: t({ es: "Conversar", en: "Talk" }), can: talking.can, run: talking.start }, onOpen: talking.call, personAt, lines: (id) => city.people.card(id) });
   // The card follows its person; gone, under water or out of the view, it closes.
   function placeCard() {
     if (card.id === -1) return;

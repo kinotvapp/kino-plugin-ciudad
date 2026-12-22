@@ -7,7 +7,7 @@ import { cheer } from "./needs.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { dirIndex } from "./walker.mjs";
 
-const NEAR = 45, APART = 70, BESIDE = 90, PULL = 0.6; // PULL: of the stick, to walk away
+const NEAR = 45, APART = 70, BESIDE = 90, WAIT_MS = 4000, PULL = 0.6; // PULL: of the stick, to walk away
 const CPS = 60, DOTS_MS = 300, AFTER_MS = 2500, CLOSE_MS = 3500, ARM_MS = 250; // ARM_MS: a tap that completes the line takes no option
 const LONG_WORD = /(\S{30})(?=\S)/g;
 const PAD = 10, GAP = 6, MARGIN = 6, MAX_W = 620, WIDE = 520, OPTION_H = 44;
@@ -21,7 +21,7 @@ const LINE_H = 19, SAID_H = 17;
 export function createTalking({ pointers, city, kino, health, memory, clock, films = null, image, lang, make = null }) {
   const heard = new Map(), buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
   let talk = null, p = null, id = -1, name = "", turn = null, text = "", options = [];
-  let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0;
+  let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0, called = -1;
 
   let dirty = false, drawn = null;
   const wrapped = { text: null, options: null, w: 0, said: [], lines: [], rows: [] };
@@ -33,7 +33,15 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
 
   function can(who) {
     const c = city(), q = !talk && make && c?.people.find(who);
-    return !!q && calm(c) && talkable(q, c) && !c.citizens.held(q) && !c.citizens.inStreet(q) && apart(q) <= NEAR;
+    return !!q && calm(c) && talkable(q, c) && !c.citizens.held(q) && !c.citizens.inStreet(q) && apart(q) <= (who === called ? APART : NEAR);
+  }
+
+  // He tapped them: whoever is within reach stops at the next cell and looks at him for a while, which is time to press the button.
+  function call(who) {
+    called = -1;
+    if (!can(who)) return;
+    called = who;
+    city().citizens.look(city().people.find(who), kino.x, kino.y, WAIT_MS);
   }
 
   function stop() {
@@ -120,6 +128,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     /** The options as last drawn. */
     buttons,
     can,
+    call,
     stop,
     async load() {
       await (make ?? import("./talk.mjs").then((m) => { make = m.createTalk; }, (e) => console.warn("talk", e)));

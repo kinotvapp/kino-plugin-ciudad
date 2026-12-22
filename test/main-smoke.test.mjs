@@ -689,6 +689,7 @@ test("money read late: no balance and no hand until it is, then the balance is p
   assert.ok(written.includes(pesos(kept)), "not repainted");
 });
 
+const people = () => Array.from({ length: citizens.count }, (_, i) => citizens.at(i));
 // The stick pushed a little to the right, `k` of the way.
 const push = (k) => Object.assign(stick, { dx: k, dy: 0, strength: k });
 // Somebody calm on the pavement, Kino beside them, and the card's button pressed.
@@ -787,6 +788,23 @@ test("a talk with somebody on their way: it is about the moment of the day they 
   const from = { x: p.x, y: p.y };
   assert.ok(until(() => p.id !== r.id || Math.hypot(p.x - from.x, p.y - from.y) > 40, 1500), "stands there still");
   assert.ok(p.id !== r.id || r.p === p, "nobody's any more");
+});
+
+test("somebody walking by who is tapped waits for him to press the button", async () => {
+  await talkTo([], (q) => q.move === 1);
+  __g.talking.stop();
+  assert.ok(until(() => people().some((q) => q.move === 1 && !q.pose && !citizens.inStreet(q) && !(q.wary > 0) && !(q.scared > 0)), 1500));
+  const p = people().find((q) => q.move === 1 && !q.pose && !citizens.inStreet(q) && !(q.wary > 0) && !(q.scared > 0));
+  put(p.x - 24, p.y);
+  step(1);
+  tap(p);
+  step(90); // he takes his time
+  assert.equal(card.id, p.id);
+  assert.ok(__g.talking.can(p.id), `${Math.hypot(p.x - centre().x, p.y - centre().y)} away`);
+  step(300);
+  card.hide();
+  const from = { x: p.x, y: p.y };
+  assert.ok(until(() => p.id === -1 || Math.hypot(p.x - from.x, p.y - from.y) > 30, 1200), "waits for ever");
 });
 
 test("leaving in the middle: a pull of the stick, a blow and a hidden page all close it", async () => {
