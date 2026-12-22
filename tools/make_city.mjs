@@ -7,6 +7,7 @@ import { clear, pave, plant } from "./avenues.mjs";
 import { civic } from "./civic.mjs";
 import { candelaria } from "./candelaria.mjs";
 import { callesOf, CANVAS, compose } from "./layout.mjs";
+import { stalls } from "./stalls.mjs";
 import { nameCity } from "./street-names.mjs";
 import { towers } from "./towers.mjs";
 
@@ -1301,6 +1302,11 @@ export function makeCity(seed = 7) {
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));
   const tsj = { ...base, name: "city", image: "city_tiles.png" };
+  const [[x, y], [x1, y1]] = [0, -1].map((i) => quarter.squares[0].cells.at(i)).map((i) => [i % width, Math.floor(i / width)]); // the Plaza de Bolívar's frame
+  const carts = stalls(seed, tmj, base.tiles, { heads: named.heads, park, plaza, uses, bolivar: { x, y, w: x1 - x + 1, h: y1 - y + 1 }, avenues: [roads.dorado, roads.trunk.y] },
+    { mulberry32, str, placer, artBox, hit, nearRect, propBox: PROP_BOX });
+  for (const o of carts) o.id = tmj.nextobjectid++;
+  tmj.layers.find((l) => l.name === "props").objects.push(...carts);
   return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter, avenues: roads, towers: high.sites };
 }
 

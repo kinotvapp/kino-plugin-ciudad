@@ -77,7 +77,7 @@ for (const seed of [7, 8]) {
       assert.ok(lamps >= 8 && trees >= 8, `${name}: ${lamps} lamps, ${trees} trees`);
       for (const o of list) {
         const f = foot(o);
-        if (f) for (const [c, r] of cellsOf(f)) assert.ok(![1, 2, 3, 5].includes(id(c, r)), `${o.type} ${o.x},${o.y} stands on ${c},${r}`);
+        if (f && o.type !== "stall") for (const [c, r] of cellsOf(f)) assert.ok(![1, 2, 3, 5].includes(id(c, r)), `${o.type} ${o.x},${o.y} stands on ${c},${r}`);
         for (const [c, r] of cellsOf(box(o))) assert.ok(!built(c, r), `${o.type} ${o.x},${o.y} in a building`);
       }
     }
