@@ -9,6 +9,7 @@ import { toView } from "./fight-hud.mjs";
 const EDGE = 28, TOP = 56, FIST = 90; // the arrow: inset from the edges, under the meter, clear of the fist
 const BOX_W = 200, METER_W = 190, MARGIN = 6, PAD = 6, LINE_H = 15, HEAD = 20;
 const BANNER_MS = 3000, BANNER_PAD = 10, BANNER_Y = 0.22;
+const ARROW_R = 14; // the arrow and its outline
 const PANEL = "rgba(16,19,28,0.92)", YELLOW = "#f5c518", DARK = "rgba(0,0,0,0.85)";
 const GOAL_FONT = "bold 12px sans-serif", SMALL_FONT = "11px sans-serif", BANNER_FONT = "bold 16px sans-serif";
 const CARRY = { es: "Lleva: ", en: "Carrying: " };
@@ -57,15 +58,28 @@ export function createStoryHud({ lang } = {}) {
   const mark = { kind: NONE, x: 0, y: 0, angle: 0, on: false };
   const seen = { kind: NONE, x: 0, y: 0, es: undefined, en: undefined, ces: undefined, cen: undefined, banner: 0 };
   let title = "", note = "", left = 0, banner = 0, shows = 0, version = 0, w = 640, h = 360;
-  let carried = null, carriedLine = "";
+  let carried = null, carriedLine = "", bottom = 0; // of the goal box as last drawn
 
   function locate({ goal, target, cam, headY }) {
-    mark.kind = NONE; mark.x = mark.y = 0;
-    if (!target) return;
-    arrowTo(target, cam, w, h, mark);
-    if (!mark.on) { if (goal) mark.kind = ARROW; return; }
+    mark.kind = NONE;
+    if (target) arrowTo(target, cam, w, h, mark);
+    if (!target || (!mark.on && !goal)) { mark.x = mark.y = 0; return; } // nothing painted: nothing for key() to follow
+    if (!mark.on) {
+      mark.kind = ARROW;
+      const boxLeft = w - MARGIN - boxWidth();
+      if (mark.x + ARROW_R > boxLeft && mark.y < bottom + ARROW_R) mark.y = bottom + ARROW_R;
+      return;
+    }
     mark.kind = goal ? STEP : GIVER;
     mark.y = target.person && headY !== null ? headY : mark.y - HEAD;
+  }
+
+  const boxWidth = () => Math.min(BOX_W, w - METER_W - MARGIN);
+
+  // What is painted now, as key() compares it.
+  function remember({ goal, carrying }) {
+    seen.kind = mark.kind; seen.x = mark.x; seen.y = mark.y; seen.banner = banner;
+    seen.es = goal?.es; seen.en = goal?.en; seen.ces = carrying?.es; seen.cen = carrying?.en;
   }
 
   function lines(ctx, b, x, y, lh) {
@@ -74,7 +88,7 @@ export function createStoryHud({ lang } = {}) {
   }
 
   function drawGoal(ctx, goal, carrying) {
-    const boxW = Math.min(BOX_W, w - METER_W - MARGIN), max = boxW - 2 * PAD, x = w - MARGIN - boxW;
+    const boxW = boxWidth(), max = boxW - 2 * PAD, x = w - MARGIN - boxW;
     const text = say(goal);
     let extra = "";
     if (carrying) {
@@ -83,7 +97,9 @@ export function createStoryHud({ lang } = {}) {
       extra = carriedLine;
     }
     const g = goalText(ctx, GOAL_FONT, text, max), c = carryText(ctx, SMALL_FONT, extra, max);
-    ctx.fillStyle = PANEL; ctx.fillRect(x, MARGIN, boxW, 2 * PAD + LINE_H * (g.lines.length + c.lines.length));
+    const boxH = 2 * PAD + LINE_H * (g.lines.length + c.lines.length);
+    bottom = MARGIN + boxH;
+    ctx.fillStyle = PANEL; ctx.fillRect(x, MARGIN, boxW, boxH);
     ctx.font = GOAL_FONT; ctx.fillStyle = "#ffffff";
     const y = lines(ctx, g, x + PAD, MARGIN + PAD, LINE_H);
     ctx.font = SMALL_FONT; ctx.fillStyle = "#d5d9e4";
@@ -132,18 +148,18 @@ export function createStoryHud({ lang } = {}) {
       const { goal, carrying } = state;
       if (mark.kind !== seen.kind || Math.abs(mark.x - seen.x) >= 2 || Math.abs(mark.y - seen.y) >= 2 || banner !== seen.banner
         || goal?.es !== seen.es || goal?.en !== seen.en || carrying?.es !== seen.ces || carrying?.en !== seen.cen) {
-        seen.kind = mark.kind; seen.x = mark.x; seen.y = mark.y; seen.banner = banner;
-        seen.es = goal?.es; seen.en = goal?.en; seen.ces = carrying?.es; seen.cen = carrying?.en;
+        remember(state);
         version++;
       }
       return version;
     },
     draw(ctx, state, viewW, viewH) {
       w = viewW; h = viewH;
-      locate(state);
       ctx.save();
       ctx.textAlign = "left"; ctx.textBaseline = "middle";
       if (state.goal) drawGoal(ctx, state.goal, state.carrying);
+      locate(state); // after the box: the arrow goes under it
+      remember(state);
       if (banner) drawBanner(ctx);
       if (mark.kind !== NONE) drawMark(ctx); // last: the arrow rotates the canvas, and it must show over the panels
       ctx.restore();

@@ -112,3 +112,46 @@ test("the key holds for a 1 px move and changes for 4 px, or when something pain
   state.goal = null;
   assert.notEqual(hud.key(state), carrying);
 });
+
+test("an offer whose giver is out of view keeps its key however he moves", () => {
+  const hud = createStoryHud({ lang: "es" }), target = { id: 1, x: 9000, y: 1000, person: true };
+  const state = at({ goal: null, target }), first = hud.key(state);
+  for (const [x, y] of [[9000, 5000], [-9000, 1000], [1000, -9000]]) {
+    Object.assign(target, { x, y });
+    assert.equal(hud.key(state), first);
+  }
+});
+
+test("the arrow to the north east goes under the goal box, and key() agrees with draw()", () => {
+  for (const [w, h] of [[640, 360], [360, 640]]) {
+    for (const goal of [{ es: "Ve" }, GOAL]) {
+      for (const carrying of [null, BAG]) {
+        const view = { x: 1000, y: 1000, w, h };
+        // view points on the top and right insets, round the box's corner
+        const aims = [[w - 120, 56], [w - 60, 56], [w - 28, 56], [w - 28, 64], [w - 28, 75]];
+        for (const [vx, vy] of aims) {
+          const target = { id: 1, x: 1000 + 10 * (vx - w / 2), y: 1000 + 10 * (vy - h / 2), person: true };
+          const state = at({ goal, carrying, target, cam: view }), hud = createStoryHud({ lang: "es" });
+          const before = hud.key(state), ctx = painted(state, "es", w, h, hud);
+          assert.equal(hud.key(state), before, "drawing moved nothing for the key");
+          const [box] = ctx.rects, [[x, y]] = ctx.moves, bottom = box.y + box.h;
+          const dx = x - Math.max(box.x, Math.min(x, box.x + box.w)), dy = y - Math.max(box.y, Math.min(y, bottom));
+          assert.ok(Math.hypot(dx, dy) > 12.1, `${w}x${h} at ${x},${y}, box down to ${bottom}`);
+          assert.ok(y <= Math.max(vy, bottom + 14) + 1e-9, "no lower than just under the box");
+        }
+      }
+    }
+  }
+});
+
+test("after the goal or what he carries changes, the key settles once drawn", () => {
+  const hud = createStoryHud({ lang: "es" }), state = at({ goal: { es: "Ve" }, target: { id: 1, x: 9000, y: -3000, person: true } });
+  let ctx = painted(state, "es", 640, 360, hud);
+  const [[, high]] = ctx.moves, first = hud.key(state);
+  Object.assign(state, { goal: GOAL, carrying: BAG });
+  const changed = hud.key(state);
+  assert.notEqual(changed, first);
+  ctx = painted(state, "es", 640, 360, hud);
+  assert.ok(ctx.moves[0][1] > high, "lower under the taller box");
+  assert.equal(hud.key(state), changed);
+});
