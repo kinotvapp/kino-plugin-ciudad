@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/city.tmj",
-      "bytes": 76615,
-      "sha256": "e2a7744150ec7079702bf7d0b28149ca7829686e8ecdc6b6745eacef565ada37"
+      "bytes": 363448,
+      "sha256": "89acc3589ee1f49f3047ea8991ea924196962b7e7d3313d0dd52f99de9b6eff3"
     },
     {
       "path": "game/assets/city.tsj",
@@ -27,13 +27,13 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 11489,
-      "sha256": "38be6dbcee236879449c2718a193e3ccdd8b47d94cc8c2c74d9c7ec5f8ff33eb"
+      "bytes": 14637,
+      "sha256": "c9bb14922f9421c9946de7fccff90612d00065643a38f30465a275653cb768ad"
     },
     {
       "path": "game/collide.mjs",
-      "bytes": 2577,
-      "sha256": "867b320a1d608c5de91c817d45b68f46e6775db504680910b5e54d61952a5b11"
+      "bytes": 4378,
+      "sha256": "1b359832e36e2c870692484637169cd9b318bf140772c377b93bad09ce6ba2ea"
     },
     {
       "path": "game/health-hud.mjs",
@@ -49,6 +49,11 @@
       "path": "game/hit.mjs",
       "bytes": 4549,
       "sha256": "48123e04edd9c7961574d24a9e8372160c47d312354ba18120174e16bc3d070b"
+    },
+    {
+      "path": "game/houses.mjs",
+      "bytes": 3128,
+      "sha256": "151f330ad5787b28a10653209f745e20854aa6e5a2ad7ee4f7e62faa6c423551"
     },
     {
       "path": "game/index.html",
@@ -97,8 +102,8 @@
     },
     {
       "path": "game/kit/td-mesh.mjs",
-      "bytes": 12556,
-      "sha256": "2ceedef603a45aa754b99d022552a8fa61978a0276a8da9710e1d9dca06e409a"
+      "bytes": 16855,
+      "sha256": "20ad4baf2dc93a0c1d7da4c2d2c0ea2942ae0a5f44202a71c97c4f142aedbba1"
     },
     {
       "path": "game/kit/text.mjs",
@@ -142,8 +147,13 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 20728,
-      "sha256": "84e860fc054e67933196cfce38ded61e3f81c3cbf5d747ed453c238b3d2b2266"
+      "bytes": 21162,
+      "sha256": "8a4f3f606f7548e3aa15e9ff818e1fa3411c38704e2df8a8cb3887c04b6c3f56"
+    },
+    {
+      "path": "game/props.mjs",
+      "bytes": 2685,
+      "sha256": "ee1355bb5d68aee28f2551e669aab73cea6f76c8fbf3c1d3146435c319a70c30"
     },
     {
       "path": "game/res-scale.mjs",
@@ -229,6 +239,11 @@
       "path": "game/sprites/people.png",
       "bytes": 586064,
       "sha256": "3ca5ec80a3fb35fe6bb7beaa8030f7253b78b20d2dccb36113a4a7b8d22bddc7"
+    },
+    {
+      "path": "game/sprites/props.png",
+      "bytes": 65727,
+      "sha256": "13761079ac0d015a3069be29d07b430f469176f8ef8a5170277b8cef981a1d05"
     },
     {
       "path": "game/sprites/sheet.png",
