@@ -6,9 +6,10 @@ const SLAB_Z = 0.42, COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75,
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
 // Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves. Water covers sand and path.
 const SAND_Z = 0.2, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.85, DUCK_Z = 0.9;
-// A sign's plate is over people's heads, its post under them.
+// The room the map keeps for a sign: plates of PLATE_H from half a plate under its point up, and the post down from it.
 export const PLATE_H = 12, POST_W = 3, POST_DROP = 18;
-const PLATE_Z = 16.5, POST_Z = 3;
+// The plates are drawn smaller and lower, over the kerb: higher up they hid whoever waits there. Over people's heads, the post under them.
+const SHOWN = 0.8, HANG = 14, PLATE_Z = 16.5, POST_Z = 3;
 // The lamps at the kerb lean back as people do: the foot is lower than whoever stands before it, the light over the cars.
 export const LEANING = new Set(["streetlamp", "streetlantern"]);
 export const leanZ = (up) => 1.5 + up / 2; // the height of the art `up` units above its foot
@@ -167,12 +168,11 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       if (w >= h) line(x + (w - LINE) / 2, y + LINE, x + (w + LINE) / 2, y1 - LINE);
       else line(x + LINE, y + (h - LINE) / 2, x1 - LINE, y + (h + LINE) / 2);
     } else if (type === "sign") {
-      // (x, y) is the middle of a two-line sign's art: the foot stays put and lines stack up from y + 6.
       const lines = p.lines.split("|");
       flat(x - POST_W / 2, y, x + POST_W / 2, y + POST_DROP, POST_Z, atlas.signPost);
       lines.forEach((text, i) => {
-        const s = atlas.signLine(text), y0 = y + PLATE_H / 2 - (lines.length - i) * PLATE_H;
-        flat(x - s.w / 2, y0, x + s.w / 2, y0 + PLATE_H, PLATE_Z, s.uv);
+        const s = atlas.signLine(text), w = s.w * SHOWN, h = PLATE_H * SHOWN, y0 = y + HANG - (lines.length - i) * h;
+        flat(x - w / 2, y0, x + w / 2, y0 + h, PLATE_Z, s.uv);
       });
     } else if (type !== "pigeons" && Object.hasOwn(PROPS, type)) { // the pigeons are alive: pigeons.mjs
       const d = PROPS[type], px = d.cells[(p.variant ?? 0) % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;
