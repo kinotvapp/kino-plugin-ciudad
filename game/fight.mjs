@@ -1,5 +1,5 @@
 // Kino's fights (no DOM, no GL): walking into people, his punches and kicks, one opponent at a time who hits back, and
-// people run over by the traffic.
+// people run over by the traffic or pushed into the water.
 // People belong to citizens.mjs: here they are held, posed, pushed and let go. Times in ms, distances in units.
 import { POSE, hash, random } from "./citizens.mjs";
 import { carOverlaps, hitDamage, knockback } from "./hit.mjs";
@@ -7,7 +7,7 @@ import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN, KICK } = POSE;
 const REACH = 34, REMEMBER_MS = 200, ROW_MS = 700; // his blows and theirs; the third of his in a row is a kick
-const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, push: 8 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, push: 16 }, [HURT]: { ms: 250 } };
+const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 8 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16 }, [HURT]: { ms: 250 } };
 const BUMP = 14, STARE_MS = 2000, CALM_MS = 3000; // calm: not bumped again
 const HURT_MS = 300, DOWN_MS = 3500, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
 const CHASE = 70, CLOSE = 24, STRIKE = 30, STRIKE_MS = 260, STRIKE_LANDS = 120, STRIKE_DAMAGE = 8;
@@ -19,7 +19,7 @@ const BAR_MS = 2000, NO_CARS = [];
 export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; return n < 50 ? 100 : n < 85 ? 30 : 0; };
 
 /** hitKino(damage): takes his health; false when he cannot be hurt now. Events: { type, x, y, dx, dy }, x, y where it happens
- *  and dx, dy the unit vector of the push (0, 0 for a swing). Every punch and kick starts with a swing. */
+ *  and dx, dy the unit vector of the push (0, 0 for a swing and a splash). Every punch and kick starts with a swing. */
 export function createFight({ citizens, hitKino, seed = 1 }) {
   const events = [], states = new Map(), dice = { rng: hash(seed, 0, 15) || 1 };
   let count = 0, pose = NONE, dir = -1, kx = 0, ky = 0;
@@ -59,6 +59,16 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     last = p; lastId = p.id; barMs = BAR_MS;
   }
 
+  // Returns whether they are still there to be held: in the water they are out of it all.
+  function push(p, dx, dy) {
+    citizens.move(p, dx, dy);
+    if (citizens.held(p)) return true;
+    if (p === foe) foe = null;
+    if (p === last) barMs = 0;
+    emit("splash", p.x, p.y, 0, 0);
+    return false;
+  }
+
   // They run for fleeMs, or just walk on.
   function letGo(p, fleeMs = 0) {
     const s = stateOf(p);
@@ -73,8 +83,8 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     s.calm -= dt; s.safe -= dt;
     if (s.slide > 0) {
       const k = s.slide / SLIDE_MS * Math.min(dt, s.slide) / 1000;
-      citizens.move(p, s.vx * k, s.vy * k);
       s.slide -= dt;
+      push(p, s.vx * k, s.vy * k);
     }
     if (s.hold <= 0) return;
     if (p.pose === NONE) p.dir = facing(p);
@@ -115,13 +125,13 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     emit("swing", kx, ky, 0, 0);
   }
 
-  function land({ type, damage, push }) {
+  function land({ type, damage, back }) {
     const p = target, dx = p.x - kx, dy = p.y - ky, d = Math.hypot(dx, dy) || 1;
     target = null;
     if (p.id !== targetId || p.pose === DOWN || d > AWAY) return; // not there any more
     hurt(p, damage, HURT, HURT_MS);
     emit(type, p.x, p.y, dx / d, dy / d);
-    citizens.move(p, dx / d * push, dy / d * push);
+    if (!push(p, dx / d * back, dy / d * back)) return;
     if (!foe && !spent(p)) { foe = p; foeId = p.id; nextStrike = roll(); followMs = followed = 0; }
     if (p.energy === 0 && limitOf(p.id, seed) === 0) { hold(p, DOWN, DOWN_MS); emit("down", p.x, p.y, dx / d, dy / d); }
   }
@@ -141,21 +151,26 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
       return;
     }
     if (d <= STRIKE && nextStrike <= 0) { foe.pose = PUNCH; strikeMs = 0; toLand = true; nextStrike = roll(); return; }
-    const step = Math.min(CHASE * dt / 1000, d - CLOSE), moved = step > 0 && citizens.move(foe, dx / d * step, dy / d * step);
-    // Too far behind, or something in between: their patience is for the whole fight.
-    if (d <= AWAY && (moved || d <= STRIKE)) return;
-    followMs += dt;
-    if (moved) followed += step;
+    const { x, y } = foe, step = Math.min(CHASE * dt / 1000, d - CLOSE);
+    if (step > 0) citizens.move(foe, dx / d * step, dy / d * step, true);
+    const came = Math.hypot(foe.x - x, foe.y - y);
+    // Too far behind, or something in between that they can only slide along: their patience is for the whole fight.
+    if (d <= AWAY && (d <= STRIKE || came > step / 2)) return;
+    followMs += dt; followed += came;
     if (followMs >= FOLLOW_MS || followed >= FOLLOW) letGo(foe);
   }
 
-  // Somebody ahead of him within BUMP, unless they have just been bumped.
+  // Ahead of him, and not just bumped or hurt.
+  function inHisWay(p, { vx, vy }) {
+    const s = stateOf(p);
+    return (p.x - kx) * vx + (p.y - ky) * vy > 0 && s.hold <= 0 && s.calm <= 0;
+  }
+
   // shortcut: looks at the two nearest only; look at everybody if crowds ever get that tight.
   function bump(kino) {
-    const ahead = (p) => p && (p.x - kx) * kino.vx + (p.y - ky) * kino.vy > 0 && stateOf(p).hold <= 0 && stateOf(p).calm <= 0;
     let p = citizens.nearest(kx, ky, BUMP);
-    if (p && !ahead(p)) p = citizens.nearest(kx, ky, BUMP, p);
-    if (!ahead(p)) return;
+    if (p && !inHisWay(p, kino)) p = citizens.nearest(kx, ky, BUMP, p);
+    if (!p || !inHisWay(p, kino)) return;
     hold(p, NONE, STARE_MS);
     const d = Math.hypot(kx - p.x, ky - p.y) || 1;
     emit("bump", p.x, p.y, (kx - p.x) / d, (ky - p.y) / d);

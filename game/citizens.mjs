@@ -3,15 +3,15 @@
 // (fight.mjs) until released or scared away. All objects are created once.
 import { dirIndex } from "./walker.mjs";
 
-export const KIND = { SOLID: 0, ROAD: 1, WALK: 2, CROSS: 3 };
-const { SOLID, ROAD, WALK, CROSS } = KIND;
+export const KIND = { SOLID: 0, ROAD: 1, WALK: 2, CROSS: 3, WATER: 4 };
+const { SOLID, ROAD, WALK, CROSS, WATER } = KIND;
 
 // blocked(c, r): cells the map's tiles do not show as solid (pumps, walls, trunks, furniture).
 export function cityKinds(map, blocked = () => false) {
   const { cols, rows } = map, out = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const g = map.tileAt("ground", c, r), id = g?.id, solid = g?.properties.solid;
-    out[r * cols + c] = map.tileAt("buildings", c, r) || solid === true || solid === "true" || blocked(c, r) ? SOLID
+    out[r * cols + c] = map.tileAt("buildings", c, r) ? SOLID : id === 4 ? WATER : solid === true || solid === "true" || blocked(c, r) ? SOLID
       : id === 1 || id === 2 || id === 5 ? WALK : id === 3 ? CROSS : ROAD;
   }
   closePockets(map, out);
@@ -20,9 +20,9 @@ export function cityKinds(map, blocked = () => false) {
 
 // Walkable cells joined by their sides with no sidewalk (ground id 1) among them are a closed yard: SOLID.
 function closePockets(map, out) {
-  const { cols } = map, seen = new Uint8Array(out.length);
+  const { cols } = map, seen = new Uint8Array(out.length), walkable = (i) => out[i] === WALK || out[i] === CROSS;
   for (let start = 0; start < out.length; start++) {
-    if (seen[start] || out[start] < WALK) continue;
+    if (seen[start] || !walkable(start)) continue;
     const group = [start];
     let open = false;
     seen[start] = 1;
@@ -30,7 +30,7 @@ function closePockets(map, out) {
       const i = group[k], c = i % cols;
       open ||= map.tileAt("ground", c, (i - c) / cols)?.id === 1;
       for (const j of [i - cols, i + cols, c > 0 ? i - 1 : -1, c < cols - 1 ? i + 1 : -1]) {
-        if (j >= 0 && j < out.length && !seen[j] && out[j] >= WALK) { seen[j] = 1; group.push(j); }
+        if (j >= 0 && j < out.length && !seen[j] && walkable(j)) { seen[j] = 1; group.push(j); }
       }
     }
     if (!open) for (const i of group) out[i] = SOLID;
@@ -45,8 +45,8 @@ export const mirrored = (p) => p.dir > 4 || (!p.pose && (p.dir === 0 || p.dir ==
 
 const SECTOR = 8, DX = [0, 1, 1, 1, 0, -1, -1, -1], DY = [1, 1, 0, -1, -1, -1, 0, 1]; // by dirIndex
 const ASK_MS = 300, GIVE_UP_MS = 4000; // at a crosswalk that is not safe
-const FLEE_SPEED = 130;
-const IDLE = 0, WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4; // tucked: standing at the edge of their cell while Kino passes
+const FLEE_SPEED = 130, SINK_MS = 900;
+const IDLE = 0, WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4, SINKING = 5; // tucked: standing at the edge of their cell while Kino passes
 
 export function hash(seed, id, salt) {
   let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b);
@@ -68,7 +68,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   const sectorsX = Math.ceil(cols / SECTOR), sectorsY = Math.ceil(rows / SECTOR), span = SECTOR * tile;
   const active = new Uint8Array(sectorsX * sectorsY * perSector);
   // pool[0..count) are the active people.
-  const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: -1, pose: POSE.NONE, energy: 100,
+  const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: -1, pose: POSE.NONE, energy: 100, sink: 0,
     pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, curb: -1, curbMs: 0,
     scared: 0, fromX: 0, fromY: 0 })); // scared: ms left of running away from (fromX, fromY)
   const sorted = [], weights = new Uint8Array(8);
@@ -76,6 +76,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
 
   const kind = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows ? kinds[r * cols + c] : SOLID;
   const walkable = (c, r) => { const k = kind(c, r); return k === WALK || k === CROSS; };
+  const kindAt = (x, y) => kind(Math.floor(x / tile), Math.floor(y / tile));
   // The way (by dirIndex) from every street cell to the nearest sidewalk, for whoever ends up there; 8 where there is none.
   const wayBack = new Uint8Array(cols * rows).fill(8), queue = [];
   for (let i = 0; i < wayBack.length; i++) if (kinds[i] === WALK) queue.push(i);
@@ -100,7 +101,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       const p = pool[count++];
       active[id] = 1;
       stop(p, IDLE);
-      p.id = id; p.x = x; p.y = y; p.ox = ox; p.oy = oy; p.clock = 0; p.energy = 100;
+      p.id = id; p.x = x; p.y = y; p.ox = ox; p.oy = oy; p.clock = 0; p.energy = 100; p.sink = 0;
       p.look = hash(seed, id, 10) % looks;
       p.pace = 30 + hash(seed, id, 11) % 21;
       p.dir = hash(seed, id, 12) % 8;
@@ -232,6 +233,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
 
   function step(p, dtMs, kino) {
     if (p.move === HELD) return;
+    if (p.move === SINKING) { p.sink += dtMs / SINK_MS; return; }
     if (p.scared > 0) p.scared -= dtMs; // too scared to step aside
     else if (p.move !== DODGING) dodge(p, kino);
     if (p.move === TUCKED) { p.phase = 0; return; }
@@ -254,16 +256,17 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     if (!arrived) return;
     if (dodging && p.tuck) { p.move = TUCKED; p.phase = 0; return; }
     p.move = IDLE;
-    if (!(p.scared > 0) && kind(Math.floor(p.x / tile), Math.floor(p.y / tile)) === WALK && random(p) % 20 === 0) p.wait = 1000 + random(p) % 3001;
+    if (!(p.scared > 0) && kindAt(p.x, p.y) === WALK && random(p) % 20 === 0) p.wait = 1000 + random(p) % 3001;
     else decide(p);
   }
 
   const held = (p) => p.move === HELD;
+  const shut = (x, y, dry) => { const k = kindAt(x, y); return k === SOLID || (dry && k === WATER); };
 
   return {
     get count() { return count; },
     at: (i) => pool[i], // 0 to count - 1, in no order
-    inStreet(p) { const k = kind(Math.floor(p.x / tile), Math.floor(p.y / tile)); return k === ROAD || k === CROSS; },
+    inStreet(p) { const k = kindAt(p.x, p.y); return k === ROAD || k === CROSS; },
     get limit() { return limit; },
     set limit(v) { limit = Math.min(max, Math.max(16, Math.floor(v))); },
     fill(area) { spawn(area, null); },
@@ -273,8 +276,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         const p = pool[i];
         step(p, dtMs, kino);
         // Over the limit (a slow device lowered it) people leave at once, but only off screen.
-        if (inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y))) continue;
-        active[p.id] = 0;
+        if (p.sink < 1 && inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y))) continue;
+        if (p.move !== SINKING) active[p.id] = 0; // the drowned stay taken: they never come back
         p.id = -1; p.move = IDLE; // nobody: neither held nor taken for who they were
         pool[i] = pool[--count];
         pool[count] = p;
@@ -282,31 +285,33 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       since += dtMs;
       if (since >= 250) { since %= 250; spawn(area, view); }
     },
-    // The nearest person on their feet within reach of a point, or null.
+    // The nearest person on their feet (neither down nor in the water) within reach of a point, or null.
     nearest(x, y, reach, skip = null) {
       let best = null, bestD = reach * reach;
       for (let i = 0; i < count; i++) {
         const p = pool[i], d = (p.x - x) ** 2 + (p.y - y) ** 2;
-        if (d <= bestD && p !== skip && p.pose !== POSE.DOWN) { bestD = d; best = p; }
+        if (d <= bestD && p !== skip && p.pose !== POSE.DOWN && p.move !== SINKING) { bestD = d; best = p; }
       }
       return best;
     },
     held,
-    hold(p) { if (p.id >= 0) stop(p, HELD); },
+    hold(p) { if (p.id >= 0 && p.move !== SINKING) stop(p, HELD); },
     release(p) { if (held(p)) stop(p, IDLE); },
     // Runs from the point (x, y) for ms, starting with their back to it.
     flee(p, x, y, ms) {
+      if (p.move === SINKING) return;
       stop(p, IDLE);
       p.scared = ms; p.fromX = x; p.fromY = y;
       p.dir = dirIndex(p.x - x, p.y - y);
     },
-    // Pushes a held person, x and then y, in steps no longer than a cell. Returns whether they moved.
-    move(p, dx, dy) {
-      if (!held(p)) return false;
+    // Moves a held person, x and then y, in steps no longer than a cell. Returns whether they moved. In the water they sink and
+    // nobody holds them any more; `dry` keeps them out of it: a step of their own, not a push.
+    move(p, dx, dy, dry = false) {
       const { x, y } = p, n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / tile);
-      for (let i = 0; i < n; i++) {
-        if (kind(Math.floor((p.x + dx / n) / tile), Math.floor(p.y / tile)) !== SOLID) p.x += dx / n;
-        if (kind(Math.floor(p.x / tile), Math.floor((p.y + dy / n) / tile)) !== SOLID) p.y += dy / n;
+      for (let i = 0; i < n && held(p); i++) {
+        if (!shut(p.x + dx / n, p.y, dry)) p.x += dx / n;
+        if (!shut(p.x, p.y + dy / n, dry)) p.y += dy / n;
+        if (kindAt(p.x, p.y) === WATER) p.move = SINKING;
       }
       return p.x !== x || p.y !== y;
     },

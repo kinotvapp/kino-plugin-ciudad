@@ -8,7 +8,7 @@ import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
 
-const { SOLID, ROAD, WALK, CROSS } = KIND;
+const { SOLID, ROAD, WALK, CROSS, WATER } = KIND;
 const url = new URL("../game/assets/city.tmj", import.meta.url);
 const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 const kinds = cityKinds(map);
@@ -25,7 +25,7 @@ const kindAt = (k, cols, x, y) => k[Math.floor(y / 32) * cols + Math.floor(x / 3
 const snap = (c) => people(c).map((p) => [p.id, p.look, p.x, p.y]).sort((a, b) => a[0] - b[0]);
 
 // 8x8 grid (one sector) from rows of "#" solid, "." road, "w" walk, "X" crosswalk.
-const grid = (rows) => Uint8Array.from(rows.join(""), (ch) => ({ "#": SOLID, ".": ROAD, w: WALK, X: CROSS })[ch]);
+const grid = (rows) => Uint8Array.from(rows.join(""), (ch) => ({ "#": SOLID, ".": ROAD, w: WALK, X: CROSS, "~": WATER })[ch]);
 // First seed whose single neighbour has a home accepted by `ok`.
 function lone(rows, ok = () => true, mayCross = undefined) {
   const k = grid(rows), area = { x: 0, y: 0, w: 256, h: 256 };
@@ -73,6 +73,15 @@ test("city kinds", () => {
   const fake = { cols: 7, rows: 1, tileAt: (l, c, r) => l === "ground" ? tiles[c + "," + r] : c === 6 ? { id: 8, properties: {} } : null };
   assert.deepEqual([...cityKinds(fake)], [WALK, WALK, WALK, CROSS, ROAD, SOLID, SOLID]);
   for (const k of [SOLID, ROAD, WALK, CROSS]) assert.ok(kinds.includes(k), "city lacks kind " + k);
+});
+
+test("water: whatever its tile says and whatever stands in it, unless it is a building; not part of a yard", () => {
+  assert.equal(WATER, 4);
+  // ground ids, x building, 4 water: solid, or closed by something thin in the third column.
+  const rows = ["1442", "x4x2"];
+  const fake = { cols: 4, rows: 2, tileAt: (l, c, r) => (l === "ground" ? { id: Number(rows[r][c]) || 4, properties: { solid: rows[r][c] === "4" } } : rows[r][c] === "x" ? {} : null) };
+  // The grass beyond it is a yard: water leads nowhere.
+  assert.deepEqual([...cityKinds(fake, (c) => c === 2)], [WALK, WATER, WATER, SOLID, SOLID, WATER, SOLID, SOLID]);
 });
 
 test("cells with pumps or thin solids are closed to people, never a sidewalk or a crosswalk", () => {
@@ -634,12 +643,8 @@ function promenade(rows = ["#".repeat(32), "w".repeat(32), "#".repeat(32)], opts
   }
   assert.fail("no seed gives a home");
 }
-// Holds a person and takes them to a point, across whatever is open on the way.
-function put(c, p, x, y) {
-  c.hold(p);
-  for (let i = 0; i < 100 && (p.x !== x || p.y !== y); i++) c.move(p, x - p.x, y - p.y);
-  assert.deepEqual([p.x, p.y], [x, y]);
-}
+// Holds a person and puts them at a point.
+function put(c, p, x, y) { c.hold(p); p.x = x; p.y = y; }
 
 test("nearest active person in reach", () => {
   const c = city(), x = 1744, y = 1712;
@@ -878,4 +883,73 @@ test("a long push does not jump over a building", () => {
   b.c.hold(b.p);
   b.c.move(b.p, 0, y < 32 ? 70 : -70);
   assert.equal(b.p.y < 32, y < 32, `from ${y} to ${b.p.y}`);
+});
+
+// A lake with a sidewalk round it, two cells wide in the south.
+const LAKE = ["wwwwwwwwwwww", ...Array(5).fill("w~~~~~~~~~~w"), "wwwwwwwwwwww", "wwwwwwwwwwww"];
+
+test("only a push takes somebody into the water", () => {
+  const { c, p } = promenade(LAKE);
+  put(c, p, 100, 200);
+  assert.equal(c.move(p, 0, -20, true), false, "a step of their own stops at the shore");
+  assert.deepEqual([p.y, c.held(p)], [200, true]);
+  c.move(p, 10, -20, true);
+  assert.deepEqual([p.x, p.y], [110, 200]);
+  assert.equal(c.move(p, 0, -20), true);
+  assert.deepEqual([p.y, c.held(p)], [180, false]);
+});
+
+test("in the water they sink in 900 ms, out of everybody's reach, and never come back", () => {
+  for (const leaves of [false, true]) {
+    const { c, p, area, tick } = promenade(LAKE, { perSector: 3 }), { id } = p, before = c.count;
+    assert.ok(before > 3);
+    put(c, p, 100, 200);
+    p.pose = POSE.HURT;
+    // A long push stops where it gets wet.
+    c.move(p, 0, -100);
+    const { x, y } = p;
+    assert.ok(y < 192 && y > 150, "at " + y);
+    assert.equal(p.sink, 0);
+    for (let ms = 10; ms <= 890; ms += 10) {
+      tick(10, FAR, 10);
+      assert.ok(Math.abs(p.sink - ms / 900) < 1e-9);
+      c.hold(p); c.release(p); c.flee(p, x, y + 20, 1000); c.move(p, 5, 5);
+      assert.deepEqual([p.x, p.y, p.pose, c.held(p), c.nearest(x, y, 1)], [x, y, POSE.HURT, false, null]);
+      if (leaves && ms === 500) break;
+    }
+    assert.equal(c.count, before);
+    if (leaves) { c.update(10, FAR, AWAY, NONE); assert.equal(c.count, 0); c.fill(area); } else tick(20, FAR, 10);
+    assert.equal(c.count, before - 1);
+    // Their place is not taken by the same person again, however often the streets fill up.
+    for (let i = 0; i < 20; i++) {
+      c.update(300, FAR, AWAY, NONE);
+      assert.equal(c.count, 0);
+      c.fill(area);
+      c.update(300, FAR, area, NONE);
+      assert.equal(c.count, before - 1);
+      assert.ok(people(c).every((q) => q.id !== id && q.sink === 0), "back from the dead");
+      assert.equal(new Set(people(c)).size, c.count);
+    }
+  }
+});
+
+test("ten minutes by a lake, walking, running away or jumping aside: nobody gets wet", () => {
+  // The street by it has a crosswalk that ends in the water.
+  const rows = [...LAKE.map((row) => row + "..ww"), "XX..XX....XX..ww"], k = grid(rows), cols = 16, area = { x: 0, y: 0, w: 512, h: 288 };
+  const c = createCitizens({ cols, rows: 9, kinds: k, seed: 3 }), at = new Map();
+  c.fill(area);
+  assert.ok(c.count > 4);
+  let shore = 0;
+  for (let i = 0; i < 37500; i++) {
+    for (const p of people(c)) at.set(p, [p.x, p.y]);
+    const kino = i % 2000 < 1000 ? FAR : hunt(c, Math.floor(i / 7));
+    if (i % 500 === 0) { const p = c.at(i / 500 % c.count); c.flee(p, p.x + 20 * Math.cos(i), p.y + 20 * Math.sin(i), 4000); }
+    c.update(16, kino, area, NONE);
+    for (const p of people(c)) {
+      const [x, y] = at.get(p);
+      for (let s = 1; s <= 4; s++) if (kindAt(k, cols, x + (p.x - x) * s / 4, y + (p.y - y) * s / 4) === WATER) assert.fail(`${p.id} in the water at ${p.x},${p.y}, step ${i}`);
+      if (p.x > 32 && p.x < 352 && p.y < 224) shore++;
+    }
+  }
+  assert.ok(shore > 10000, "hardly anybody by the water: " + shore);
 });
