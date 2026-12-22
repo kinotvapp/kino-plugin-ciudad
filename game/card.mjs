@@ -7,6 +7,7 @@ const BUTTON_H = 44, SIDE = 20; // thumb high; SIDE: clear of the person beside 
 const SIGN_W = 12, SIGN_H = SIGN_W * 38 / 32, SIGN_ROOM = SIGN_W + 3;
 // The corners where the thumb walks and where the fist button is (fight-hud.mjs).
 const THUMB = 130, FIST = 76;
+const HUD_W = 172, HUD_H = 28; // the meter and the money, top left (main.js)
 const PANEL = "rgba(16,19,28,0.92)", BORDER = "rgba(255,255,255,0.2)";
 const MOOD_COLOURS = { sad: "#7ab8ff", angry: "#ff6b6b", scared: "#ffe58a", happy: "#d6ee6b" };
 const fontOf = (i) => (i ? "11px sans-serif" : "bold 13px sans-serif");
@@ -99,7 +100,7 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
     let x = clamp(px - w / 2, MARGIN, maxX), y = head - BEAK - h;
     if (y < MARGIN) y = 2 * py - head + BEAK; // below their feet
     // No room above or below: beside them, from the top.
-    if (y > maxY && head - BEAK - h < MARGIN) { x = px + SIDE + w <= viewW - MARGIN ? px + SIDE : px - SIDE - w; y = MARGIN; }
+    if (y > maxY && head - BEAK - h < MARGIN) { x = px + SIDE + w <= viewW - MARGIN ? px + SIDE : px - SIDE - w; y = x < HUD_W ? HUD_H : MARGIN; }
     y = clamp(y, MARGIN, maxY);
     const above = y + h <= py;
     if (x < THUMB && y + h > viewH - THUMB) { if (above) y = viewH - THUMB - h - BEAK; else x = THUMB; }
@@ -110,13 +111,13 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
   // One outline for the panel and its beak, so the border goes round both.
   function outline(ctx) {
     const { x, y, w, h } = box, r = x + w, b = y + h;
-    const tip = clamp(px, x + RADIUS + BEAK, r - RADIUS - BEAK);
+    const tip = clamp(px, x + RADIUS + BEAK, r - RADIUS - BEAK), beside = px < x - SIDE / 2 || px > r + SIDE / 2;
     ctx.beginPath();
     ctx.moveTo(x + RADIUS, y);
-    if (y >= py) { ctx.lineTo(tip - BEAK, y); ctx.lineTo(tip, y - BEAK); ctx.lineTo(tip + BEAK, y); }
+    if (y >= py && !beside) { ctx.lineTo(tip - BEAK, y); ctx.lineTo(tip, y - BEAK); ctx.lineTo(tip + BEAK, y); }
     ctx.arcTo(r, y, r, b, RADIUS);
     ctx.arcTo(r, b, x, b, RADIUS);
-    if (b <= py) { ctx.lineTo(tip + BEAK, b); ctx.lineTo(tip, b + BEAK); ctx.lineTo(tip - BEAK, b); }
+    if (b <= py && !beside) { ctx.lineTo(tip + BEAK, b); ctx.lineTo(tip, b + BEAK); ctx.lineTo(tip - BEAK, b); }
     ctx.arcTo(x, b, x, y, RADIUS);
     ctx.arcTo(x, y, r, y, RADIUS);
     ctx.closePath();

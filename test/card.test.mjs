@@ -352,3 +352,18 @@ test('a tall card with no room above or below goes beside them', () => {
   const [x, y, w, h] = rects.at(-1), left = x - 8, bottom = y + h + 8;
   assert.ok(left >= 320 + 16 || left + w + 16 <= 320 - 16 || bottom <= 165, `over them: ${left} ${w} ${bottom}`);
 });
+
+test('beside them the card points at nobody and leaves the meter and the money in sight', () => {
+  const target = fakeTarget(), P = pointers({ target });
+  const card = createCard({ pointers: P, personAt: () => 4, lines: () => ({ card: Array(7).fill('Rosa, 40 años'), mood: null }), image: 'sheet', action: { label: 'Conversar', can: () => true, run() {} } });
+  target.down(1, 300, 200); target.up(1, 300, 200);
+  for (const at of [320, 400]) { // to their right, to their left
+    card.place(at, 180, 165);
+    const rects = [], points = [], add = (...a) => points.push(a);
+    const ctx = new Proxy({ fillRect: (...a) => rects.push(a), measureText: () => ({ width: 250 }), fillText() {}, moveTo: add, lineTo: add, arcTo: add }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+    card.draw(ctx, 640, 360);
+    const [x, y, , h] = rects.at(-1), top = y + h + 8 - (16 + 17 + 6 * 14 + 52);
+    assert.ok(points.every((p) => p[1] >= top && p[1] <= y + h + 8), `a beak at ${at}`);
+    assert.ok(x - 8 >= 172 || top >= 28, `over the meter at ${at}: ${x - 8}, ${top}`);
+  }
+});

@@ -37,8 +37,8 @@
     },
     {
       "path": "game/card.mjs",
-      "bytes": 8137,
-      "sha256": "88873528abe013ed7ed0eefa73df41d541e01f3f7b6af79f6f5174ceb9c50558"
+      "bytes": 8306,
+      "sha256": "666ba66242e6b80179f4dfbc2af903c7cf1ee609bc514ce1660009d329d96b34"
     },
     {
       "path": "game/citizens.mjs",
