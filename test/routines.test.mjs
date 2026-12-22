@@ -527,12 +527,14 @@ test("on pay day many go to the bank or do the shopping", () => {
 });
 
 test("they leave later instead of waiting, and never go from a stop to the same stop", () => {
-  let waits = 0, long = 0;
+  let waits = 0, long = 0, longest = 0;
   all((p, s) => {
     if (s.start) assert.ok(!same(s.start, s.place), tell(p, s));
     if (s.what !== "wait") return;
     waits++; long += minutes(s) > 30;
+    if (s.from % DAY && s.to % DAY) longest = Math.max(longest, minutes(s));
   });
+  assert.ok(longest <= 60, `a wait of ${longest} minutes`);
   assert.ok(waits < people.length * 8 * 0.06, `${waits} waits`);
   assert.ok(long < people.length * 8 * 0.01, `${long} of them over half an hour`);
 });
@@ -603,4 +605,18 @@ test("before midnight the timetable has today and tomorrow, and after it goes on
   assert.ok(table.ready(2) && table.ready(3));
   table.step(3 * DAY, 200);
   assert.ok(table.ready(3) && !table.ready(2));
+});
+
+test("whoever works indoors all day goes out for some air, and sleeps before a first night", () => {
+  let naps = 0;
+  for (const p of people) {
+    const post = places.postOf(p.id);
+    for (let day = 1; day < WEEK; day++) {
+      if (routines.freeDays(p).includes(day)) continue;
+      const list = weeks.get(p.id)[day];
+      if (post && p.job.at !== "street" && p.job.hours === "day" && ["office", "banco", "tienda", "drogueria"].includes(post.kind)) assert.ok(list.some((s) => s.what === "break" && !s.inside), `${p.id} ${p.job.key} day ${day}`);
+      if (p.job.hours === "night" && routines.freeDays(p).includes(day - 1)) { naps++; assert.ok(list.some((s) => s.what === "sleep" && hourOf(s) >= 10 && minutes(s) >= 120), `${p.id} ${p.job.key} day ${day}: no nap`); }
+    }
+  }
+  assert.ok(naps > 20);
 });

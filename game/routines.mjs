@@ -291,7 +291,11 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       const from = Math.max(lo, a.to + far(a.place, place)), until = Math.min(hi, b.from - dur - far(last.place, b.place));
       if (!(from <= until)) return null;
       const at = Math.min(until, Math.max(from, want)), short = (x, y, free) => free > 0 && !same(x, p.home) && !same(y, p.home) && free < far(x, p.home) + far(p.home, y) + 40;
-      return !sure ? at : short(a.place, place, at - from) ? from : short(last.place, b.place, until - at) ? until : at;
+      if (!sure) return at;
+      const start = short(a.place, place, at - from) ? from : short(last.place, b.place, until - at) ? until : at;
+      // Rather not at all than standing about for more than an hour.
+      const before = start - a.to - far(a.place, place), after = b.from - start - dur - far(last.place, b.place);
+      return short(a.place, place, before - 60) || short(last.place, b.place, after - 60) ? null : start;
     };
     for (let i = 1; i < list.length; i++) {
       const gap = [list[i - 1], list[i]], s = start(gap, atLeast);
@@ -376,7 +380,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   // A shift from place to place, that ends where it began. Two officers have the same one: that of the lower id.
   function shiftRound(p, day, [from, to]) {
     const { place, inside, around: houses } = workOf(p), { rounds } = p, mate = p.officer?.partner ?? null, paired = mate !== null && !drowned(mate), lead = p.officer ? get(p.lead) : p;
-    const more = paired ? { inside, with: mate } : { inside }, whose = walker(p, paired ? mate : null), go = (a, b) => minutes(a, b, whose), out = [], [least, most] = rounds.stay, spots = houses ?? groundOf(beatOn(p, day));
+    const more = paired ? { inside, with: mate } : { inside }, whose = walker(p, paired ? mate : null), go = (a, b) => minutes(a, b, whose), out = [], [least, most] = rounds.stay, spots = (houses ?? groundOf(beatOn(p, day))).filter((q) => mod(day, 7) < 5 || !REST_AT_WEEKENDS.has(q.kind));
     const lunch = mealOf(lead, day, "lunch"), supper = mealOf(lead, day, "supper"), m = from <= lunch.at - 30 && to >= 810 ? lunch : from <= supper.at && to > NIGHT ? supper : null;
     const last = [place]; // they do not go to and fro between two places
     let here = place, t = from, due = m ? Math.max(m.at, from + 90) : Infinity;
@@ -398,7 +402,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
         if (q && !trip(here, q, whose).times) next = q;
       }
       // Never one that closes before they leave it: the way there may be long.
-      const stays = (q) => isOpenIn(q, [end + go(here, q), end + go(here, q) + most]);
+      const stays = (q) => isOpenIn(q, [end + go(here, q), end + go(here, q) + most + (due < Infinity ? 40 : 0)]);
       if (p.officer && !(next && stays(next))) {
         const back = (q) => last.some((y) => same(q, y)); // where they have just been, when there is nothing else
         next = spots.filter((q) => !same(q, here) && isOpenIn(q, open)).sort((a, b) => back(a) - back(b) || cells(here, a) - cells(here, b)).slice(0, 4).find(stays) ?? null;
@@ -653,7 +657,6 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     // Two of a home have supper together, when both are in.
     if (mate) {
       const [a, b] = p.id < mate.id ? [p, mate] : [mate, p], m = mealOf(a, day, "supper"), theirs = daily(mate, day).list, laid = lay(p, [part("supper", p.home, LASTS.supper, WINDOW.supper)]);
-      supper.at = m.at;
       if (![m, mealOf(b, day, "supper")].some((x) => x.place !== "home") && ![list, theirs].some((l) => l.some((x) => x.what === "supper"))) {
         const from = p === a ? meet(a, list, laid, b, theirs, laid, m.at) : meet(a, theirs, laid, b, list, laid, m.at);
         if (from !== null) put(list, laid.map((x) => ({ ...x, with: mate.id })), from);
@@ -878,7 +881,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   const isThere = (id, what, place, ms, me) => { const o = stageAt(get(id), ms); return o.what === what && same(o.place, place) && (me === undefined || o.with === me); };
   function lineOf(p, s, b, free, ms) {
     if (!s.start) {
-      if (s.what === "host") return isThere(b.with, "visit", s.place, ms, p.id) ? SAY.host : SAY.home;
+      if (s.what === "host") return b.with == null ? SAY.home : SAY.host;
       if (s.what === "visit") return isThere(b.with, "host", s.place, ms) ? SAY.visit : SAY.wait;
       if (s.what === "party") return partyLine(p, s, ms);
       return s.what === "work" ? WORK[p.say].at : s.what === "near" ? NEAR[s.key] : s.what === "goal" ? (s.key === "outing" ? SAY.outing : SAY.like) : s.what === "break" && p.job.kind === "study" ? SAY.recess : s.what === "home" && free ? SAY.off : SAY[s.what];
@@ -899,7 +902,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     return line.startsWith(from) ? to + line.slice(from.length) : `${line}${[", en el bus", " by bus"][i]}`;
   }
   function sayStage(who, ms, { spoken = false } = {}) {
-    const p = self(who), s = stageAt(p, ms), b = s.start ? { ...s.for, inside: true } : s, mate = mateOf(p), free = p.works && isFree(p, Math.floor(ms / DAY)), line = lineOf(p, s, b, free, ms);
+    const p = self(who), s = stageAt(p, ms), b = s.start ? { ...s.for, inside: true } : s.what === "host" ? { ...s, with: blockOf(p).find((id) => isThere(id, "visit", s.place, ms, p.id)) } : s, mate = mateOf(p), free = p.works && isFree(p, Math.floor(ms / DAY)), line = lineOf(p, s, b, free, ms);
     let beside = false; // together is only said when the other one's day says so too
     if (mate) { const o = stageAt(mate, ms); beside = o.what === s.what && same(o.place, s.place) && (s.with === mate.id ? o.with === p.id : s.what in MEALS); }
     const does = beside && b.key === "coffee" ? COFFEE : doesOf(b), wife = mate?.sex === "f", [es, en] = [0, 1].map((i) => {
