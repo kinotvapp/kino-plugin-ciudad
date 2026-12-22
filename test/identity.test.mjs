@@ -188,7 +188,7 @@ test("jobs fit age, stratum and hours", () => {
   for (const p of people) {
     if (p.job.kind === "seeking") {
       const { trade, ...job } = p.job, known = JOBS.find((j) => j.key === trade.key);
-      assert.deepEqual({ ...job, title: 0 }, { key: "seeking", title: 0, kind: "seeking", place: null, hours: "none" });
+      assert.deepEqual({ ...job, title: 0 }, { key: "seeking", title: 0, kind: "seeking", at: "home", place: null, hours: "none" });
       assert.ok(inside(p.age, [20, 62]) && inside(p.age, known.age) && inside(p.lives.stratum, known.s) && trade.place === known.place && !known.tags.some((t) => ["study", "retired", "home", "own", "street"].includes(t)), `${p.age}: ${trade.key}`);
       assert.equal(job.title.es, `busca trabajo de ${trade.title.es}`);
       assert.match(job.title.en, new RegExp(`^looking for work as an? ${trade.title.en}$`));
@@ -206,6 +206,24 @@ test("jobs fit age, stratum and hours", () => {
   for (const j of cinema) assert.deepEqual([j.place, j.shifts], ["cine", ["afternoon", "evening"]], j.key); // the showings are at 15:00, 18:00 and 21:00
   for (const p of people) assert.equal(p.job.hours === "none", ["retired", "home", "seeking"].includes(p.job.kind));
   assert.deepEqual(new Set(people.map((p) => p.job.kind)), new Set(["study", "retired", "home", "work", "seeking"]));
+});
+
+test("every job says where it is done", () => {
+  const where = new Map();
+  for (const { job } of [...people, ...officers]) {
+    assert.ok(["place", "home", "street", "out"].includes(job.at), `${job.key} ${job.at}`);
+    assert.equal(where.get(job.key) ?? job.at, job.at, job.key);
+    where.set(job.key, job.at);
+    if (job.at === "place") assert.ok(job.place, job.key);
+    if (job.at === "out" || job.at === "home") assert.equal(job.place, null, job.key);
+    if (job.kind === "home" || job.kind === "retired") assert.equal(job.at, "home", job.key);
+  }
+  for (const p of everybody) if (p.job.at === "home") {
+    assert.doesNotMatch(p.reason?.es ?? "", /^(trabaja|dicta|estudia)/, `${p.job.key} works at home`);
+    assert.doesNotMatch(p.worry.es, /el bus no perdona/, p.job.key);
+  }
+  const all = { software: "home", designer: "home", translator: "home", tailor: "home", courier: "street", plumber: "street", electrician: "street", taxi: "street", bus: "street", delivery: "street", coffee: "place", baker: "place", nurse: "place", police: "place", lawyer: "out", "law-student": "out" };
+  assert.deepEqual(Object.fromEntries(Object.keys(all).map((key) => [key, where.get(key)])), all);
 });
 
 test("character: the one they fight with, two traits, and a way of talking that goes with them", () => {
