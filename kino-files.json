@@ -292,13 +292,13 @@
     },
     {
       "path": "game/routines-data.mjs",
-      "bytes": 17650,
-      "sha256": "e1816e27c9ee4c8f9e5291b45a9e0afac45b89c1c11bc8a4737b0296cd1e2f72"
+      "bytes": 17995,
+      "sha256": "65f19c404cb2da7964a0ab46d6bb85d45ff721baf18090e0e50aad267f4c82fc"
     },
     {
       "path": "game/routines.mjs",
-      "bytes": 75357,
-      "sha256": "57729ca68d4f700ab471a29c3846b24b2314a19f3517ef89389625dbc6d6c534"
+      "bytes": 76028,
+      "sha256": "c4481860e3ea3c6a335deb14010e5fc76c3fb3932a976dc68af087e09ac33b4c"
     },
     {
       "path": "game/sfx.mjs",
