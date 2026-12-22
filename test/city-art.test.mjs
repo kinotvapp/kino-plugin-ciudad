@@ -121,8 +121,8 @@ test("isVerticalStreet looks past the other crosswalk cells of a three-lane stre
 
 test("city.tmj: no run of adjacent crosswalk cells mixes stripe directions", () => {
   const { width: w, height: h, layers } = JSON.parse(readFileSync(new URL("../game/assets/city.tmj", import.meta.url), "utf8"));
-  const data = layers.find((l) => l.name === "ground").data; // gid = tile id + 1
-  const id = (c, r) => (c >= 0 && r >= 0 && c < w && r < h ? data[r * w + c] - 1 : undefined);
+  const data = layers.find((l) => l.name === "ground").data; // gid = tile id + 1, and the flip bit, which the game reads apart (two crosswalk cells have it)
+  const id = (c, r) => (c >= 0 && r >= 0 && c < w && r < h ? (data[r * w + c] & 0x1fffffff) - 1 : undefined);
   const mixed = [];
   let seen = 0;
   for (const [dc, dr] of [[1, 0], [0, 1]]) for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {

@@ -13,7 +13,7 @@ import { createTraffic } from "../game/traffic.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
 import { FOV, Z_RUN, placeRadius, keepRadius } from "../game/camera.mjs";
 import { clampCamera } from "../game/kit/td-math.mjs";
-import { CITY_AT, OLD, chicoAt, joining } from "../tools/layout.mjs";
+import { CARRERA_30, CITY_AT, OLD, chicoAt, elDorado, joining } from "../tools/layout.mjs";
 import { drawPieces } from "../tools/make_city.mjs";
 
 const FULL = !!process.env.KINO_SIM_FULL;
@@ -22,9 +22,9 @@ const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: 
 const map = await load("../game/assets/city.tmj");
 const { cols, rows } = map;
 // the pieces of the map: a cell of the city, San Cristóbal or Chicó where it was drawn -> where it is
-const calles = drawPieces(7).calles, [CX, CY] = CITY_AT, ZY = chicoAt(calles)[1];
+const { calles, cols: classes } = drawPieces(7), [CX, CY] = CITY_AT, ZY = chicoAt(calles)[1];
 const city = (c, r) => ({ c: c + CX, r: r + CY }), chico = (c, r) => ({ c, r: r + ZY });
-const inCity = (n) => n.c >= CX && n.c < CX + 165;
+const inCity = (n) => n.c >= CX && n.c < CX + 166;
 const gid = (c, r) => map.tileAt("ground", c, r)?.id;
 const lanes = buildLanes(cols, rows, laneRoad(map));
 const signals = buildSignals(lanes, cols, rows, (c, r) => gid(c, r) === 3);
@@ -65,7 +65,8 @@ function turnsLeft(c, s) {
 const cam = { x: 0, y: 0, w: 0, h: 0 };
 const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), city(4, 4), barrioJ[4].cells[0], city(163, 29), // the barrio, and the ring junction of a hillside street
   chico(38, 138), chico(105, 144), // the suburb: a junction of its winding street and one of its bends
-  { c: 170, r: joining(calles)[1].y + CY }]; // a street that joins Chicó to the city
+  { c: 170, r: joining(calles)[1].y + CY }, // a street that joins Chicó to the city
+  { c: elDorado(classes)[0] + 3, r: CARRERA_30[0] + 1 }]; // Carrera 30 at El Dorado
 const spots = spotCells.map(({ c, r }) => {
   clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   return [cam.x, cam.y];

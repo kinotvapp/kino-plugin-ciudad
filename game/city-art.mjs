@@ -429,7 +429,7 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size) {
     plates.set(line, plate);
     return plate;
   };
-  const covers = { earth: earthCover, stairs, cement, asphalt: ground[0], sidewalk: ground[1] };
+  const covers = { earth: earthCover, stairs, cement, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
   return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, signLine, signPost };
 }

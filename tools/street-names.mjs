@@ -10,7 +10,7 @@ import { buildSignals } from "../game/signals.mjs";
 import { headCorner } from "../game/light-cull.mjs";
 import { CANVAS, CENTRO, CITY_AT, OLD } from "./layout.mjs";
 
-const ASPHALT = 0, SIDEWALK = 1, CROSSWALK = 3, TREES = 6, LOT = 7;
+const ASPHALT = 0, SIDEWALK = 1, GRASS = 2, CROSSWALK = 3, WATER = 4, PLAZA = 5, TREES = 6, LOT = 7;
 const SIDES = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 // The whole numbering: calles grow to the left, from the city's first one on the right; carreras grow downwards, from its first one
 // at the top. An avenue uses up the number of its place. ring: what the sides of the Circunvalar count as at a crossing.
@@ -28,7 +28,7 @@ export const BARRIOS = [
 ];
 const PARKS = ["del Lago", "de los Pinos", "del Guayacán", "de los Cauchos", "del Sauce", "de las Acacias", "del Cerezo", "de los Alisos",
   "del Roble", "de las Orquídeas", "de los Nogales", "del Arrayán", "de los Urapanes", "de las Magnolias", "del Sietecueros",
-  "de la Quebrada", "del Puente", "de los Eucaliptos"]; // the loop, the zone's footpaths, the two over the creek, the one from the city to the second
+  "de la Quebrada", "del Puente"]; // the loop, the zone's footpaths, the two over the creek
 const STAIRS = ["de la Virgen", "del Reloj", "de la Cruz", "del Tanque", "de las Flores", "del Mirlo", "de la Capilla", "del Cielo",
   "de la Loma", "del Sol", "de la Luna", "del Pozo", "de la Escuela", "del Aljibe", "de la Niebla", "del Farol", "de los Gatos",
   "del Molino", "de la Cometa", "del Panadero", "de la Abuela", "del Viento", "de la Cumbre", "del Colibrí"];
@@ -60,7 +60,7 @@ const plain = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase();
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const touches = (a, b, gap = 0) => a.x - gap < b.x + b.w && b.x < a.x + a.w + gap && a.y - gap < b.y + b.h && b.y < a.y + a.h + gap;
 
-export function nameCity({ width: W, height: H, ground, bld, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, propBox }) {
+export function nameCity({ width: W, height: H, ground, bld, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, avenues, publics, propBox }) {
   const at = (c, r) => r * W + c, inMap = (c, r) => c >= 0 && r >= 0 && c < W && r < H;
   const road = (c, r) => inMap(c, r) && !flipped.has(at(c, r)) && !bld[at(c, r)] && (ground[at(c, r)] === ASPHALT || ground[at(c, r)] === CROSSWALK);
   const walk = (c, r) => inMap(c, r) && !bld[at(c, r)] && ground[at(c, r)] === SIDEWALK;
@@ -68,19 +68,24 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
   // runs of consecutive numbers as [first, length]
   const bands = (list) => list.reduce((out, v) => { const l = out.at(-1); if (l && v === l[0] + l[1]) l[1]++; else out.push([v, 1]); return out; }, []);
 
-  // Streets: the full-length bands of the city; the outer ones are the ring, but for the south street, which has a number.
-  const [cx, cy] = CITY_AT, [zx, zy] = chico;
-  const [west, ...ns] = bands(range(cx, cx + OLD.CITY_W).filter((c) => range(cy + 5, cy + OLD.SOUTH).every((r) => road(c, r)))), east = ns.pop();
+  // Streets: the full-length bands of the city; the outer ones are the ring, but for the south street, which has a number, and the right side, which is Primera de Mayo.
+  const [cx, cy] = CITY_AT, [zx, zy] = chico, { trunk, down, mayo, foot } = avenues;
+  const [west, ...ns] = bands(range(cx, mayo.x).filter((c) => range(cy + 5, cy + OLD.SOUTH).every((r) => road(c, r))));
   const [north, ...ew] = bands(range(cy, cy + OLD.SOUTH + 2).filter((r) => range(cx + 5, cx + OLD.CITY_W - 5).every((c) => road(c, r)))), south = ew.at(-1);
-  const ringX0 = west[0], ringX1 = east[0] + east[1], ringY0 = north[0], ringY1 = south[0] + south[1];
+  const ringX0 = west[0], ringX1 = mayo.x + mayo.w, ringY0 = north[0], ringY1 = south[0] + south[1];
   const streets = []; // {name, type, short, number?, cross?, x, y, w, h, flat} in cells
   const street = (name, type, short, x, y, w, h, more = {}) => streets.push({ name, type, short, x, y, w, h, flat: w >= h, ...more });
   const ring = (side, x, y, w, h) => street("Avenida Circunvalar", "avenida", "CIRCUNVALAR", x, y, w, h, { cross: RING[side] });
-  ring("w", ringX0, ringY0, west[1], ringY1 - ringY0); ring("e", east[0], ringY0, east[1], ringY1 - ringY0);
+  ring("w", ringX0, ringY0, west[1], ringY1 - ringY0);
+  // Primera de Mayo took the ring's right side and made it wider: metres on the streets it meets still count from the old cells (at)
+  const end = trunk.y + trunk.h, at_ = { x: mayo.x, w: 2 };
+  const reach = (x, y0) => ([foot.edge, foot.back, trunk.x].includes(x) ? foot.low + 2 : down.some((s) => s.x === x) ? end : y0); // the calles that go on down
+  const primera = (x, y, w, h) => street("Avenida Primera de Mayo", "avenida", "AV 1 DE MAYO", x, y, w, h, { cross: RING.e, at: at_ });
+  primera(ringX1 - 2, ringY0, 2, mayo.y - ringY0); primera(mayo.x, mayo.y, mayo.w, mayo.h);
   ring("n", ringX0, ringY0, ringX1 - ringX0, north[1]);
   ns.reverse().forEach(([x, w], i) => {
     const number = FIRST.calle + i, s = w > 2 ? ["Avenida El Dorado", "avenida", "AV EL DORADO"] : [`Calle ${number}`, "calle", `CL ${number}`];
-    street(...s, x, ringY0, w, ringY1 - ringY0, { number, cross: number });
+    street(...s, x, ringY0, w, reach(x, ringY1) - ringY0, { number, cross: number });
   });
   const dirt = way[1][0]; // where the two connectors of the hillside meet its dirt street
   const zoneX0 = zx + 3, zoneX1 = zx + OLD.CITY_W - 3, zoneY0 = zy + OLD.SOUTH, zoneY1 = zoneY0 + OLD.CHICO_H, joined = [];
@@ -96,8 +101,12 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
   avenue(joined[0] - 1, zoneX0, zoneY0, zoneX1 - zoneX0, 2); avenue(joined.at(-1) + 1, zoneX0, zoneY1 - 2, zoneX1 - zoneX0, 2);
   inner.forEach(([x, w], i) => {
     const number = CHICO + 1 + i;
-    street(`Calle ${number}`, "calle", `CL ${number}`, x, zoneY0, w, zoneY1 - zoneY0, { number, cross: number });
+    street(`Calle ${number}`, "calle", `CL ${number}`, x, zoneY0, w, reach(x, zoneY1) - zoneY0, { number, cross: number });
   });
+  street("Avenida Carrera 30", "avenida", "AV KR 30", trunk.x, trunk.y, trunk.w, trunk.h, { number: 30, cross: 30 });
+  street("Carrera 31", "carrera", "KR 31", foot.edge, foot.low, ringX1 - foot.edge, 2, { number: 31, cross: 31 });
+  street("Carrera 31", "carrera", "KR 31", trunk.x, foot.low, foot.back + 2 - trunk.x, 2, { number: 31, cross: 31 });
+  street("Calle 9", "calle", "CL 9", ringX1 - 2, end, 2, foot.low + 2 - end, { number: 9, cross: 9 });
 
   // Straight pieces of a 2-wide way, each with the distance along the street where it starts.
   const course = (name, type, short, pts) => {
@@ -184,22 +193,45 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
   };
   // the cells just outside side `f` of a building
   const beside = (b, f) => SIDES[f][0] ? range(b.y, b.y + b.h).map((r) => [f === "w" ? b.x - 1 : b.x + b.w, r]) : range(b.x, b.x + b.w).map((c) => [c, f === "n" ? b.y - 1 : b.y + b.h]);
-  const jobs = []; // one per plate: {raw metres, even side, head, set}
+  // Where one stands before a house's painted door: the walkway straight ahead over the front garden, or by a short way round.
+  const doorstep = (b, front, garage) => {
+    const dy = SIDES[front][1], open = (c, r) => inMap(c, r) && !bld[at(c, r)] && ground[at(c, r)] !== WATER, tread = (c, r) => open(c, r) && [SIDEWALK, GRASS, PLAZA].includes(ground[at(c, r)]);
+    const col = Math.floor(b.x + b.w / (garage ? 4 : 2)), row = dy > 0 ? b.y + b.h : b.y - 1;
+    for (let r = row, k = 0; k < 5 && open(col, r); k++, r += dy) if (tread(col, r)) return [col, r];
+    if (!open(col, row)) return null;
+    const ways = [[col, row, 0]], seen = new Set([at(col, row)]);
+    for (const [c, r, far] of ways) {
+      if (tread(c, r)) return [c, r];
+      if (far < 5) for (const [x, y] of [[c, r + dy], [c - 1, r], [c + 1, r], [c, r - dy]]) if (open(x, y) && !seen.has(at(x, y))) { seen.add(at(x, y)); ways.push([x, y, far + 1]); }
+    }
+    return null;
+  };
+  // the streets whose cells lie nearest to that spot, by name: the alley it is in, else those whose sidewalk it is
+  const nearStreets = (c, r) => {
+    const found = new Map();
+    for (let d = 0; d < 8 && !found.size; d++) for (let y = r - d; y <= r + d; y++) for (let x = c - d; x <= c + d; x++) {
+      const i = at(x, y), list = alley.has(i) ? [...runs.filter((q) => q.cells.includes(i)), owner.get(i)] : road(x, y) ? under(x, y) : [];
+      for (const s of list) if (!found.has(s.name)) found.set(s.name, s);
+    }
+    return found;
+  };
+  const jobs = []; // one per plate: {late, raw metres, even side, head, set}
+  let late = 0; // plates handed out later never take a number from an older one: 0 the first ones, 1 the corrected ones, 2 the public buildings'
   const address = (b, s, [x, y], set) => { // [x, y]: the door in cells
     const even = s.flat ? b.y + b.h / 2 > s.y + s.h / 2 : b.x + b.w / 2 < s.x + s.w / 2; // below a flat one (west), left of the others (north)
     if (s.along !== undefined) { // numbered along the street from its start
       const t = s.flat ? x - s.x : y - s.y, len = s.flat ? s.w : s.h; // along a course the corners are the centres of their 2x2
       const gone = s.run ? Math.max(0, Math.min(len, t)) : s.along + Math.max(-1, Math.min(len - 1, s.back ? len - 1 - t : t - 1));
-      jobs.push({ set, even, raw: Math.max(0, gone) * 3, head: `${s.name} # `, pad: 1 });
+      jobs.push({ late, set, even, raw: Math.max(0, gone) * 3, head: `${s.name} # `, pad: 1 });
       return;
     }
     const crossings = roads.filter((q) => q.cross !== undefined && q.flat !== s.flat && touches(q, s)).map((q) => {
-      const after = s.flat ? q.x > x : q.y > y;
-      return { n: q.cross, after, d: s.flat ? (after ? q.x - x : x - q.x - q.w) : (after ? q.y - y : y - q.y - q.h) };
+      const after = s.flat ? q.x > x : q.y > y, { x: x0, w } = q.at ?? q;
+      return { n: q.cross, after, d: s.flat ? (after ? x0 - x : x - x0 - w) : (after ? q.y - y : y - q.y - q.h) };
     });
     // the nearest corner on each side of the door, then the lower number of the two
     const corner = [true, false].map((side) => crossings.filter((q) => q.after === side).sort((a, b) => a.d - b.d)[0]).filter(Boolean).sort((a, b) => a.n - b.n)[0];
-    jobs.push({ set, even, raw: Math.max(0, corner.d) * 3, head: `${s.name} # ${corner.n}-`, pad: 2 });
+    jobs.push({ late, set, even, raw: Math.max(0, corner.d) * 3, head: `${s.name} # ${corner.n}-`, pad: 2 });
   };
 
   const str = (name, value) => ({ name, type: "string", value });
@@ -213,8 +245,14 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     const cells = beside(b, face), [c, r] = cells[cells.length >> 1], [dx, dy] = SIDES[face];
     let k = 0; // a suburb or barrio front may look over a yard: go on to the walkway
     while (k < 6 && !walk(c + dx * k, r + dy * k)) k++;
-    const s = (k < 6 && onStreet(c + dx * k, r + dy * k, face)) || nearest(c, r);
-    address(b, s, dx ? [dx > 0 ? b.x + b.w : b.x, b.y + b.h / 2] : [b.x + b.w / 2, dy > 0 ? b.y + b.h : b.y], (plate) => o.properties.push(str("plate", plate)));
+    const s = (k < 6 && onStreet(c + dx * k, r + dy * k, face)) || nearest(c, r), set = (plate) => o.properties.push(str("plate", plate));
+    // A side that touches another street's sidewalk is not where the door is: the painted one, on the front, decides.
+    const spot = doorstep(b, front, prop(o, "garage")), here = spot && nearStreets(...spot);
+    if (!here || here.has(s.name)) { address(b, s, dx ? [dx > 0 ? b.x + b.w : b.x, b.y + b.h / 2] : [b.x + b.w / 2, dy > 0 ? b.y + b.h : b.y], set); continue; }
+    late = 1;
+    const own = onStreet(...spot, front);
+    address(b, own && here.has(own.name) ? own : here.values().next().value, [b.x + b.w / 2, front === "s" ? b.y + b.h : b.y], set);
+    late = 0;
   }
 
   // Doors: every lot and shop of the old city that touches a sidewalk.
@@ -237,10 +275,17 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     address(b, onStreet(c, r, face) ?? nearest(c, r), [c + 0.5, r + 0.5], (plate) => { door.plate = plate; });
   }
 
+  late = 2;
+  for (const { b, face, use, name, cell: [c, r] } of publics) {
+    const door = { x: c * 32 + 16, y: r * 32 + 16, b, face, use, name };
+    doors.push(door);
+    address(b, onStreet(c, r, face) ?? nearest(c, r), [c + 0.5, r + 0.5], (plate) => { door.plate = plate; });
+  }
+
   // Unique over the whole map: the parity of its side first, then the next free number of it.
   const taken = new Set();
   let moved = 0;
-  for (const j of [...jobs].sort((a, b) => a.raw - b.raw)) {
+  for (const j of [...jobs].sort((a, b) => a.late - b.late || a.raw - b.raw)) {
     let n = Math.round(j.raw);
     if ((n % 2 === 0) !== j.even) n += j.raw < n && n > 0 ? -1 : 1;
     const plate = () => j.head + String(n).padStart(j.pad, "0");
@@ -334,7 +379,7 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     moved,
     barrios: BARRIOS.map(({ name, rect: [c, r, w, h], estrato, afueras }) => object("barrio", c * 32, r * 32, w * 32, h * 32, [int("estrato", estrato), { name: "afueras", type: "bool", value: afueras }], { name })),
     signs: signs.map((s) => object("sign", s.x, s.y, 0, 0, [str("lines", s.lines)], { point: true })),
-    doors: doors.map(({ x, y, b, face, plate }) => object("door", x, y, 0, 0, [str("plate", plate), int("x0", b.x * 32), int("y0", b.y * 32), int("w", b.w * 32), int("h", b.h * 32), str("face", face), ...(b.shop ? [str("shop", b.shop)] : [])], { point: true })),
+    doors: doors.map(({ x, y, b, face, plate, use, name }) => object("door", x, y, 0, 0, [str("plate", plate), int("x0", b.x * 32), int("y0", b.y * 32), int("w", b.w * 32), int("h", b.h * 32), str("face", face), ...(b.shop ? [str("shop", b.shop)] : []), ...(use ? [str("use", use), str("name", name)] : [])], { point: true })),
     streets: [
       ...streets.map((s) => object(s.type, s.x * 32, s.y * 32, s.w * 32, s.h * 32, [...(s.number ? [int("number", s.number)] : []), str("short", s.short)], { name: s.name })),
       ...paths.map((p, i) => object("paseo", p.x, p.y, 0, 0, [str("short", plain(PARKS[i]))], { name: `Paseo ${PARKS[i]}`, polyline: p.polyline })),

@@ -26,12 +26,13 @@ test("plates.json is the map's plates", () => {
 test("seed 7 has the plan's streets on the plan's cells, calles up and down the screen", () => {
   const streets = makeCity(7).tmj.layers.find((l) => l.name === "streets").objects;
   const rects = []; // [name, x0, y0, x1, y1] in cells, ends excluded
-  const ring = "Avenida Circunvalar", chico = "Avenida Chicó"; // no side of the Circunvalar in the south: that street is Carrera 17
-  rects.push([ring, 179, 59, 181, 165], [ring, 339, 59, 341, 165], [ring, 179, 59, 341, 61]);
+  const ring = "Avenida Circunvalar", chico = "Avenida Chicó", mayo = "Avenida Primera de Mayo"; // no side of the Circunvalar in the south and the east: those are Carrera 17 and Primera de Mayo
+  rects.push([ring, 179, 59, 181, 165], [ring, 179, 59, 342, 61], [mayo, 340, 59, 342, 72], [mayo, 339, 72, 342, 228]);
+  rects.push(["Avenida Carrera 30", 38, 223, 342, 228], ["Carrera 31", 38, 240, 128, 242], ["Carrera 31", 302, 240, 342, 242], ["Calle 9", 340, 228, 342, 242]);
   rects.push([chico, 3, 89, 5, 147], [chico, 163, 89, 165, 147], [chico, 3, 89, 165, 91], [chico, 3, 145, 165, 147]);
-  for (const [c, name, w = 2] of [[321, "Calle 10"], [302, "Calle 11"], [283, "Calle 12"], [267, "Calle 13"], [251, "Calle 14"], [232, "Avenida El Dorado", 3], [214, "Calle 16"], [196, "Calle 17"]]) rects.push([name, c, 59, c + w, 165]);
-  for (const [c, name] of [[126, "Calle 20"], [38, "Calle 21"]]) rects.push([name, c, 89, c + 2, 147]);
-  for (const [r, name, x0 = 179, x1 = 341, h = 2] of [[72, "Carrera 10"], [86, "Carrera 11", 179, 364], [98, "Carrera 12", 163], [111, "Avenida Caracas", 163, 341, 3], [126, "Carrera 14", 163], [138, "Carrera 15", 179, 364], [150, "Carrera 16"], [163, "Carrera 17"]]) rects.push([name, x0, r, x1, r + h]);
+  for (const [c, name, w = 2, end = 165] of [[321, "Calle 10"], [302, "Calle 11", 2, 242], [283, "Calle 12"], [267, "Calle 13", 2, 228], [251, "Calle 14"], [232, "Avenida El Dorado", 3, 228], [214, "Calle 16", 2, 228], [196, "Calle 17"]]) rects.push([name, c, 59, c + w, end]);
+  for (const [c, name] of [[126, "Calle 20"], [38, "Calle 21"]]) rects.push([name, c, 89, c + 2, 242]);
+  for (const [r, name, x0 = 179, x1 = 342, h = 2] of [[72, "Carrera 10"], [86, "Carrera 11", 179, 364], [98, "Carrera 12", 163], [111, "Avenida Caracas", 163, 342, 3], [126, "Carrera 14", 163], [138, "Carrera 15", 179, 364], [150, "Carrera 16"], [163, "Carrera 17"]]) rects.push([name, x0, r, x1, r + h]);
   for (const [x, y, w, h] of [[3, 120, 61, 2], [62, 106, 2, 16], [62, 106, 45, 2], [105, 106, 2, 22], [105, 126, 60, 2]]) rects.push(["Diagonal del Lago", x, y, x + w, y + h]);
   const way = [[186, 30], [186, 10], [212, 10], [212, 44], [194, 44], [194, 62], [214, 62], [214, 104], [198, 104], [198, 124], [212, 124], [212, 152], [186, 152], [186, 82]].map(([c, r]) => [c + CX, r + CY]);
   for (let i = 1; i < way.length; i++) {
@@ -56,9 +57,11 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   const roads = streets.filter((o) => !["callejon", "escalera", "paseo"].includes(o.type));
   const alleys = streets.filter((o) => ["callejon", "escalera"].includes(o.type));
 
-  // every road cell has a name; a road stretch is all road; alleys lie on sidewalks
+  // every road cell has a name; a road stretch is all road, but for the crosswalks' middle: Carrera 30's refuges and the two that end a lane of Primera de Mayo; alleys lie on sidewalks
+  const { trunk, mayo } = city.avenues, id = (c, r) => (ground[r * W + c] & 0xffff) - 1;
+  const middle_ = (c, r) => (r === trunk.y + 2 && c >= trunk.x && c < trunk.x + trunk.w && id(c, r) === 1 && [-2, -1, 1, 2].every((k) => id(c, r + k) === 3)) || (c === mayo.x + 1 && id(c, r) === 3 && ground[r * W + c] > 0x7fffffff);
   const named = new Set(roads.flatMap((o) => cells(rect(o)).map(String)));
-  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) assert.equal(named.has(`${c},${r}`), road(c, r), `road ${c},${r}`);
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) assert.equal(named.has(`${c},${r}`), road(c, r) || middle_(c, r), `road ${c},${r}`);
   for (const o of alleys) for (const [c, r] of cells(rect(o))) assert.ok(walk(c, r), `${o.name} ${c},${r}`);
   // one name, one alley: its pieces hang together, and no base name is used twice
   const byName = Map.groupBy(alleys, (o) => o.name);
@@ -79,7 +82,7 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   // one door per old-city building with a sidewalk side, on a sidewalk cell next to it
   const key = (b) => `${b.x},${b.y},${b.w},${b.h}`;
   const beside = (b) => [...range(b.x, b.x + b.w).flatMap((c) => [[c, b.y - 1], [c, b.y + b.h]]), ...range(b.y, b.y + b.h).flatMap((r) => [[b.x - 1, r], [b.x + b.w, r]])];
-  const buildings = new Map([...city.lots, ...layer("shops").objects.filter((o) => o.type !== "pump" && o.x < (CX + 165) * 32).map(rect)].map((b) => [key(b), b]));
+  const buildings = new Map([...layer("civic").objects.filter((o) => prop(o, "part") === "main").map(rect), ...city.lots, ...layer("shops").objects.filter((o) => o.type !== "pump" && o.x < (CX + 165) * 32).map(rect)].map((b) => [key(b), b]));
   const fronts = doors.map((o) => ({ o, x: prop(o, "x0") / 32, y: prop(o, "y0") / 32, w: prop(o, "w") / 32, h: prop(o, "h") / 32 }));
   assert.deepEqual(fronts.map(key).sort(), [...buildings.values()].filter((b) => beside(b).some(([c, r]) => walk(c, r))).map(key).sort());
   for (const d of fronts) {
@@ -105,8 +108,9 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
     gone += Math.max(p.w, p.h) - 2;
   }
   // the avenues round the city and round Chicó count as the next number on their side; Chicó's top and bottom as the carreras outside the joining ones
-  const ringCross = (name, b) => (name === "Avenida Chicó" ? (b.w > b.h ? (b.y < CY + 60 ? 11 : 15) : (b.x < 80 ? 22 : 19)) : b.w > b.h ? 9 : b.x < CX + 84 ? 18 : 9);
-  const crossings = roads.filter((o) => prop(o, "number") || ["Avenida Circunvalar", "Avenida Chicó"].includes(o.name)).map((o) => ({ n: prop(o, "number") ?? ringCross(o.name, rect(o)), ...rect(o) }));
+  const ringCross = (name, b) => (name === "Avenida Primera de Mayo" ? 9 : name === "Avenida Chicó" ? (b.w > b.h ? (b.y < CY + 60 ? 11 : 15) : (b.x < 80 ? 22 : 19)) : b.w > b.h ? 9 : b.x < CX + 84 ? 18 : 9);
+  const crossings = roads.filter((o) => prop(o, "number") || ["Avenida Circunvalar", "Avenida Chicó", "Avenida Primera de Mayo"].includes(o.name)).map((o) => ({ n: prop(o, "number") ?? ringCross(o.name, rect(o)), ...rect(o) }));
+  for (const q of crossings.filter((o) => o.x >= mayo.x && o.y < trunk.y && o.h > o.w)) Object.assign(q, { x: mayo.x, w: 2 }); // metres count from the ring's side as it was before Primera de Mayo made it wider
   const off = (m, [a, b], from, sign) => { const [p, q] = [(a - from) * sign * 3, (b - from) * sign * 3].sort((x, y) => x - y); return Math.max(0, p - m, m - q); };
   let far = 0;
   for (const l of lots) {
@@ -136,6 +140,26 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   }
   assert.ok(far <= city.moved, `${far} plates off their distance, ${city.moved} moved`);
 
+  // the street a plate names is the one before the painted door: the alley or road nearest to the cell one steps out on
+  const owners = new Map();
+  for (const o of [...roads, ...alleys]) for (const [c, r] of cells(rect(o))) (owners.get(r * W + c) ?? owners.set(r * W + c, new Set()).get(r * W + c)).add(o.name);
+  const nearest = (c, r) => { for (let d = 0; ; d++) { const s = new Set(); for (let y = r - d; y <= r + d; y++) for (let x = c - d; x <= c + d; x++) for (const n of owners.get(y * W + x) ?? []) s.add(n); if (s.size) return s; } };
+  const open = (c, r) => !built(c, r) && id(c, r) !== 4, tread = (c, r) => open(c, r) && [1, 2, 5].includes(id(c, r));
+  const step = (o) => { // straight ahead over the front garden, else by a short way round; null where a neighbour's wall shuts the door
+    const b = rect(o), dy = prop(o, "front") === "n" ? -1 : 1, c0 = Math.floor(b.x + b.w / (prop(o, "garage") ? 4 : 2)), r0 = dy < 0 ? b.y - 1 : b.y + b.h;
+    for (let k = 0; k < 5 && open(c0, r0 + k * dy); k++) if (tread(c0, r0 + k * dy)) return [c0, r0 + k * dy];
+    let ring = open(c0, r0) ? [[c0, r0]] : [];
+    for (let k = 0, been = new Set(); k < 6 && ring.length; k++) {
+      const hit = ring.find(([c, r]) => tread(c, r));
+      if (hit) return hit;
+      ring = ring.flatMap(([c, r]) => [[c, r + dy], [c - 1, r], [c + 1, r], [c, r - dy]]).filter(([c, r]) => open(c, r) && !been.has(`${c},${r}`) && been.add(`${c},${r}`));
+    }
+    return null;
+  };
+  const wrong = [...houses.map((o) => [prop(o, "plate"), step(o)]), ...doors.map((o) => [prop(o, "plate"), [Math.floor(o.x / 32), Math.floor(o.y / 32)]])]
+    .filter(([plate, at]) => at && !nearest(...at).has(plate.split(" # ")[0])).map(([plate, at]) => `${plate} at ${at}`);
+  assert.deepEqual(wrong, [], "plates of another street");
+
   // signs
   const signs = props.filter((o) => o.type === "sign");
   const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -147,7 +171,7 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   const art = (o) => signArt(o.x, o.y, prop(o, "lines").split("|"));
   // the traffic lights' heads, built as main.js does
   const map = await loadTiled("city.tmj", { loadJson: async (u) => u === "city.tmj" ? tmj : city.tsj, loadImage: async () => null });
-  const atlas = { roof: [], houseWalls: [], houseRoofs: [], patios: {}, covers: {}, signLine: () => ({ w: 40 }) };
+  const atlas = { roof: [], houseWalls: [], houseRoofs: [], patios: {}, covers: {}, props: {}, awnings: {}, civic: { signs: {} }, signLine: () => ({ w: 40 }) };
   const scene = houseScene(map.objects, atlas, PROPS, { tile: 32, floorH: 32 });
   const pumps = pumpCells(map.objects, 32), tiles = map.layers.filter((L) => L.type === "tilelayer");
   const grid = solidGrid(W, H, 32, (c, r) => pumps.has(`${c},${r}`) || tiles.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), [...scene.solids, ...scene.water]);

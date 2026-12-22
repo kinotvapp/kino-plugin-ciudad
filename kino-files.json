@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/city.tmj",
-      "bytes": 1823560,
-      "sha256": "63474641e4ff2038d9a9f55f4baeab2d99c5e7f50ad588f683b1b506f5ca16b1"
+      "bytes": 1868599,
+      "sha256": "1f298c35b34c25672a899fc35f6a5a175d24ae8affdd706890c7c2582fb9949c"
     },
     {
       "path": "game/assets/city.tsj",
@@ -27,8 +27,13 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 24539,
-      "sha256": "cb4d14593c87d6622360eae0ee24f1e66987473b9f042ce4f56146475984dc06"
+      "bytes": 27968,
+      "sha256": "1a1ec313764a4691366885c31f32b893978f247c0f1102e39fa262c689609533"
+    },
+    {
+      "path": "game/civic.mjs",
+      "bytes": 6473,
+      "sha256": "3125100830cb3c326b8e579a967af1c0e64b0d6c635e393b50cea7130c74efb8"
     },
     {
       "path": "game/collide.mjs",
@@ -57,8 +62,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 9687,
-      "sha256": "50e94bb66d9e7dd1f8ff2462264e9bd4cc7ba0166676751ac8accc4a1d5a9905"
+      "bytes": 9944,
+      "sha256": "c56d3ef1e9a2df3c364855327ec73569c39b1a41f16fdd6a880a81cf006fe763"
     },
     {
       "path": "game/index.html",
@@ -142,8 +147,8 @@
     },
     {
       "path": "game/lanes.mjs",
-      "bytes": 5730,
-      "sha256": "90ea39070e15c9babdeec9b1b858c5bc976cbafcdafea69d3ae005bdf2ecd315"
+      "bytes": 7429,
+      "sha256": "b1c91ef577ebba8ad8e40ac8651fc9af51949bb5a253b91ccf16fe2157f4b33d"
     },
     {
       "path": "game/light-cull.mjs",
@@ -157,8 +162,8 @@
     },
     {
       "path": "game/props.mjs",
-      "bytes": 7733,
-      "sha256": "63db866e6716461f36e360f7bb11cd4aba8673c6b1df33821fc41a94d20d459f"
+      "bytes": 11011,
+      "sha256": "4a2a827cb2442e08525a48a2092eca7d50304904ba9ee523f9cc87b4babe273c"
     },
     {
       "path": "game/res-scale.mjs",
@@ -177,8 +182,8 @@
     },
     {
       "path": "game/signals.mjs",
-      "bytes": 7703,
-      "sha256": "fc1a32a9f11e0696734d6df91f75ad267fc197961b3858a936ca5fa38c8e2d7a"
+      "bytes": 9600,
+      "sha256": "dcfa16403b2d234aa539671d44d2f3243ec9d95ddf9e35142cd4a2044c3052cc"
     },
     {
       "path": "game/sound-events.mjs",
@@ -247,8 +252,8 @@
     },
     {
       "path": "game/sprites/props.png",
-      "bytes": 417847,
-      "sha256": "f37709542a9c90cadc21876f3e461cfa9ab6cf9e95b557c86d41ffa23aeac242"
+      "bytes": 598413,
+      "sha256": "869372cd524527ec2b17ad25846eada0a437a13f78ef8d4fa1d47f2b6529096d"
     },
     {
       "path": "game/sprites/sheet.png",

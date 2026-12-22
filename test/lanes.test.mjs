@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { buildLanes, laneCells, laneRoad, DIR } from "../game/lanes.mjs";
+import { CARRERA_30 } from "../tools/layout.mjs";
 
 const grid = (rows) => {
   const f = (c, r) => rows[r]?.[c] === "#";
@@ -94,8 +95,10 @@ test("City: at least 90% of asphalt cells hold a node and no node is on a buildi
   const L = buildLanes(map.cols, map.rows, isRoad);
   const lc = laneCells(L);
   let road = 0, hit = 0;
+  // Carrera 30's busway and median carry no lane on purpose, so they are counted on their own
+  const top = CARRERA_30[0] + 2, inner = (c, r) => r >= top && r < top + 3;
   for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
-    if (isRoad(c, r)) { road++; if (lc[r * map.cols + c]) hit++; } else assert.equal(lc[r * map.cols + c], 0, `node off road ${c},${r}`);
+    if (inner(c, r)) { if (lc[r * map.cols + c]) assert.ok(L.nodes.every((n) => n.c !== c || n.r !== r || n.dir % 2 === 0), `a lane along the busway ${c},${r}`); } else if (isRoad(c, r)) { road++; if (lc[r * map.cols + c]) hit++; } else assert.equal(lc[r * map.cols + c], 0, `node off road ${c},${r}`);
   }
   assert.ok(hit / road >= 0.9, `coverage ${(100 * hit / road).toFixed(1)}%`);
 });
