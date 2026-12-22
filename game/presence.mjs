@@ -190,7 +190,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     }
     if (r.stray) return;
     if (s.inside) { if (bus(p.x, p.y)) citizens.leave(p); else if ((r.waited += dt) > BUS_MS) walkOn(r); return; } // at a stop
-    r.at += dt * (r.at < now ? HURRY : 1);
+    if (r.at < now) r.at = Math.min(now, r.at + dt * HURRY); // never ahead of the clock, which stands while Kino talks
     if (r.at >= s.to) return advance(r);
     if (!nextTo(p, s.place, r.range + 4)) citizens.halt(p); // driven off: back again
     else if (tick && p.range === 1) settle(r); // keeps up with whom they are with
@@ -220,12 +220,12 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   // As far as the picture is wide: whoever is out of it above or below is further off than those at its sides.
   const fromMiddle = (view, x, y) => Math.sqrt((x - view.x - view.w / 2) ** 2 + ((y - view.y - view.h / 2) * view.w / view.h) ** 2);
   // Somebody out of view and clearly further off gives up their place, from the next update on; whoever is only there to fill the streets, first.
-  // Not those on their way in to where they should have been already, nor whom Kino follows. Whether there was one. passing: only of the passers-by.
+  // Not those on their way in to where they should have been already, nor whom Kino follows or talks with. Whether there was one. passing: only of the passers-by.
   function makeRoom(r, view, passing) {
     let last = null, most = r.far + NEARER;
     for (let i = 0; i < citizens.count; i++) {
       const q = citizens.at(i), far = q.real ? fromMiddle(view, q.x, q.y) : Infinity;
-      if (far > most && q.id !== followed && (!passing || passes(lives.get(q.id))) && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
+      if (far > most && q.id !== followed && !citizens.talks(q) && (!passing || passes(lives.get(q.id))) && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
     }
     if (last) citizens.leave(last);
     return !!last;
@@ -411,7 +411,20 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     else if (linked && r.id > p.mateId && !m) citizens.pair(p, null);
   }
 
+  // The moment of their day they are living, or null while nobody knows it. On the street nobody is indoors yet, at work or on the bus: they are
+  // still on the way there.
+  function time(id) {
+    const r = lives.get(id);
+    if (!r?.s || r.stray) return null;
+    if (!r.p || !r.s.inside) return Math.max(r.s.from, Math.min(r.at, r.s.to - 1));
+    for (let k = 0, s = r.s; k < BACK; k++) { const at = s.from - 1; s = routines.stageAt(whoOf(r), at); if (!s.inside) return at; }
+    return null;
+  }
+
   return {
+    time,
+    /** Do they stand at a stop, waiting for a bus? */
+    atStop(id) { const r = lives.get(id); return r?.s?.what === "bus" && !!r.p && !r.p.way && !r.stray; },
     /** Every frame, after citizens.update. ms: the clock's; area: where people live; view: what the camera shows and a margin; unseen: the
      *  screen is black. */
     update(dt, ms, area, view, unseen = false) {
@@ -479,14 +492,10 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       const k = s.start ? Math.min(1, (now - s.from) / (s.to - s.from)) : 1, from = s.start ?? s.place;
       return { x: from.x + (s.place.x - from.x) * k, y: from.y + (s.place.y - from.y) * k, inside: s.inside, stage: s };
     },
-    /** What they are at, in words, { es, en }; null while nobody knows. On the street nobody is said to be indoors yet, at work or on the bus:
-     *  they are still on the way there. */
+    /** What they are at, in words, { es, en }; null while nobody knows. */
     says(id) {
-      const r = lives.get(id);
-      if (!r?.s || r.stray) return null;
-      if (!r.p || !r.s.inside) return routines.sayStage(whoOf(r), Math.max(r.s.from, Math.min(r.at, r.s.to - 1)));
-      for (let k = 0, s = r.s; k < BACK; k++) { const at = s.from - 1; s = routines.stageAt(whoOf(r), at); if (!s.inside) return routines.sayStage(whoOf(r), at); }
-      return null;
+      const at = time(id);
+      return at === null ? null : routines.sayStage(whoOf(lives.get(id)), at);
     },
     /** The like they do on a day, { key, from, to }, or false for none; undefined while nobody knows. */
     liked(id, day) {

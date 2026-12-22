@@ -8,18 +8,19 @@ import { isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { pesos } from "../game/prices.mjs";
-import { EFFECTS, KINO_FIGHT, VEHICLES } from "../game/vehicles.mjs";
+import { EFFECTS, KINO_FIGHT, MOODS, VEHICLES } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
 const written = []; // every text painted; "rob", "wheel", "getout", "fist": the round button
+let talkButton = null; // the card's button as last painted (44 high)
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
 let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
 const unanswered = []; // what a hung one was asked: each may still be answered
 
 const ctx2d = () => new Proxy({
   createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s) => written.push(s),
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); if (h === 44 && w > 100) talkButton = { x, y, w, h }; }, fillText: (s) => written.push(s),
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.png$/)?.[1]); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
@@ -50,7 +51,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking };\n" + anchor);
 // Opens the page again: what was stored is all that is left.
 let opened = 0;
 async function open() {
@@ -689,6 +690,184 @@ test("money read late: no balance and no hand until it is, then the balance is p
   assert.ok(written.includes(pesos(kept)), "not repainted");
 });
 
+const people = () => Array.from({ length: citizens.count }, (_, i) => citizens.at(i));
+// The stick pushed a little to the right, `k` of the way.
+const push = (k) => Object.assign(stick, { dx: k, dy: 0, strength: k });
+// Somebody calm on the pavement, Kino beside them, and the card's button pressed.
+async function talkTo(skip = [], fits = () => true) {
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  city.fight.reset();
+  hold(0, 0);
+  await new Promise((r) => setTimeout(r, 100)); // the words of the talks are loaded behind the walk
+  step(60);
+  for (let round = 0; round < 60; round++, step(60)) for (let i = 0; i < citizens.count; i++) {
+    const p = citizens.at(i);
+    if (skip.includes(p.id) || citizens.held(p) || citizens.inStreet(p) || p.pose || p.scared > 0 || p.sink || !fits(p)) continue;
+    put(p.x - 24, p.y);
+    step(1);
+    if (!__g.talking.can(p.id)) continue;
+    talkButton = null;
+    tap(p);
+    step(2);
+    if (card.id !== p.id || !talkButton) continue;
+    tapAt(talkButton.x + talkButton.w / 2, talkButton.y + talkButton.h / 2);
+    step(2);
+    assert.equal(__g.talking.on, true, "the button does not start a talk");
+    assert.equal(card.id, -1, "the card stays");
+    return p;
+  }
+  assert.fail("nobody to talk to");
+}
+const settle = () => new Promise((r) => setTimeout(r, 5));
+// Frames until the options show, the line completed by a tap.
+async function options() {
+  for (let i = 0; i < 40 && __g.talking.on && !__g.talking.buttons.length; i++) {
+    tapAt(__g.view.viewW / 2, __g.view.viewH - 30);
+    await settle();
+    step(20);
+  }
+  return __g.talking.buttons;
+}
+const press = (b) => { tapAt(b.x + b.w / 2, b.y + 4); step(2); };
+
+test("a whole talk with ClaudIA at hand and never asked: the city's clock and Kino stand, and it is remembered after a reload", async () => {
+  const asked = [];
+  kino.plugins = { call: async (alias, call) => { asked.push(`${alias} ${call}`); throw new Error("no"); } };
+  const p = await talkTo(), at = clock.ms, stood = centre();
+  assert.equal(citizens.held(p), true);
+  const quad = __g.gl.quad, signs = [];
+  __g.gl.quad = (...a) => { if (a[5] === MOODS.talking.x / 64 && a[6] === MOODS.talking.y / 64) signs.push(a); quad(...a); };
+  step();
+  __g.gl.quad = quad;
+  assert.ok(signs.length === 1 && Math.abs(signs[0][0] - p.x) < 1, "no talking sign");
+  punchButton();
+  push(0.4); // above the stick's dead zone, not yet walking away
+  step(60);
+  hold(0, 0);
+  assert.equal(__g.talking.on, true);
+  assert.ok(toView(stood.x, stood.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y < __g.view.viewH * 0.4, "the picture does not go up");
+  tap(p);
+  step(2);
+  assert.equal(card.id, -1, "a card over the talk");
+  assert.equal(clock.ms, at, "the clock runs while they talk");
+  assert.equal(city.fight.busy, false, "the fist does not rest");
+  assert.deepEqual(centre(), stood);
+  let taken = 0;
+  for (; __g.talking.on && taken < 20; taken++) {
+    const list = await options();
+    if (!list.length) break;
+    press(list[0]);
+  }
+  for (let i = 0; i < 40 && __g.talking.on; i++) step(60);
+  assert.equal(__g.talking.on, false, "never ends");
+  assert.ok(taken >= 2, `${taken}`);
+  assert.equal(citizens.held(p), false, "still held");
+  assert.ok(memory.of(p.id).some((e) => e.what === "talked"), "not remembered");
+  for (const f of paused) f();
+  await settle();
+  ({ city, health, stick, clock, memory, card } = await open());
+  assert.ok(memory.records(p.id).some((e) => e.what === "talked" && e.about.topics.length), "forgotten after a reload");
+  delete kino.plugins;
+  assert.ok(asked.length && asked.every((call) => call === "claudia discover"), `only the films are asked for: ${asked}`);
+});
+
+test("a talk with somebody on their way: it is about the moment of the day they live, which waits with the clock, and then they go on", async () => {
+  const p = await talkTo([], (q) => q.way && city.presence.time(q.id) !== null && city.presence.time(q.id) <= clock.ms && city.presence.lives.get(q.id).s.start), { presence, routines } = city;
+  const r = presence.lives.get(p.id), stage = r.s, own = presence.time(p.id), at = clock.ms, asked = [], { stageAt } = routines;
+  assert.ok(own <= at);
+  routines.stageAt = (who, ms) => { asked.push([who.id, ms]); return stageAt(who, ms); };
+  for (let k = 0; __g.talking.on && k < 20; k++) {
+    const list = await options();
+    if (!list.length) break;
+    press(list[0]);
+  }
+  for (let i = 0; i < 40 && __g.talking.on; i++) step(60);
+  assert.equal(__g.talking.on, false);
+  assert.ok(asked.filter(([id]) => id === p.id).some(([, ms]) => ms === own), "the talk knows nothing of their day");
+  assert.ok(presence.time(p.id) - own < 1000 && clock.ms - at < 3000 && r.s === stage, "their day went on without them");
+  const from = { x: p.x, y: p.y };
+  assert.ok(until(() => p.id !== r.id || Math.hypot(p.x - from.x, p.y - from.y) > 40, 1500), "stands there still");
+  assert.ok(p.id !== r.id || r.p === p, "nobody's any more");
+});
+
+test("somebody walking by who is tapped waits for him to press the button", async () => {
+  await talkTo([], (q) => q.move === 1);
+  __g.talking.stop();
+  assert.ok(until(() => people().some((q) => q.move === 1 && !q.pose && !citizens.inStreet(q) && !(q.wary > 0) && !(q.scared > 0)), 1500));
+  const p = people().find((q) => q.move === 1 && !q.pose && !citizens.inStreet(q) && !(q.wary > 0) && !(q.scared > 0));
+  put(p.x - 24, p.y);
+  step(1);
+  tap(p);
+  step(90); // he takes his time
+  assert.equal(card.id, p.id);
+  assert.ok(__g.talking.can(p.id), `${Math.hypot(p.x - centre().x, p.y - centre().y)} away`);
+  step(300);
+  card.hide();
+  const from = { x: p.x, y: p.y };
+  assert.ok(until(() => p.id === -1 || p.curb >= 0 || Math.hypot(p.x - from.x, p.y - from.y) > 30, 1200), "waits for ever"); // at a kerb they wait to cross
+});
+
+test("while they talk both are over the box, level with it from any side, and the eye stays above them; the card knows where Kino is", async () => {
+  const cameras = [], places = [];
+  for (const south of [true, false]) {
+    const p = await talkTo(), { gl } = __g;
+    __g.talking.stop();
+    put(p.x, p.y + (south ? -30 : 30));
+    citizens.release(p);
+    const place = card.place;
+    card.place = (...a) => { places.push([a, toView(centre().x, centre().y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 })]); place.apply(card, a); };
+    step(1);
+    tap(p);
+    step(3);
+    card.place = place;
+    if (!__g.talking.can(p.id)) continue;
+    __g.talking.start(p.id);
+    if (!__g.talking.on) continue;
+    await options();
+    const set = gl.setCamera;
+    gl.setCamera = (...a) => { cameras.push(a); set.apply(gl, a); };
+    step(90);
+    const k = centre(), at = (y) => toView(k.x, y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y, middle = (at(k.y) + at(p.y)) / 2, up = cameras.at(-1)[4];
+    assert.ok(Math.abs(middle - __g.view.viewH * (0.5 - __g.talking.lift)) < 3, `the middle of the two is at ${middle.toFixed(0)}`);
+    assert.ok(up > 40 && Math.abs(cameras.at(-1)[1] - up - k.y) < 1, `the eye is ${(cameras.at(-1)[1] - up - k.y).toFixed(0)} from him`);
+    __g.talking.stop();
+    step(120);
+    assert.ok(Math.abs(cameras.at(-1)[4]) < 1, "and comes down again");
+    gl.setCamera = set;
+  }
+  assert.ok(cameras.length > 100, "no talk");
+  assert.ok(places.length && places.every(([a, k]) => Math.abs(a[3] - k.x) < 3 && Math.abs(a[4] - k.y) < 3), "the card is not told where he is");
+});
+
+test("leaving in the middle: a pull of the stick, a blow and a hidden page all close it", async () => {
+  const ways = [() => { hold(1, 0); step(3); hold(0, 0); }, () => { health.hit(5, true); step(2); }, () => { for (const f of paused) f(); step(1); for (const f of resumed) f(); }];
+  for (const [n, way] of ways.entries()) {
+    const p = await talkTo();
+    press((await options())[0]);
+    await settle();
+    step(2);
+    way();
+    assert.equal(__g.talking.on, false, `way ${n}`);
+    assert.equal(citizens.held(p), false, `way ${n}: still held`);
+    assert.ok(memory.of(p.id).some((e) => e.what === "talked"), `way ${n}: not kept`);
+  }
+});
+
+test("the back key leaves the talk and nothing else", async () => {
+  const p = await talkTo();
+  listeners.input({ type: "down", key: "b" });
+  step(2);
+  assert.equal(__g.talking.on, false);
+  assert.equal(citizens.held(p), false);
+  const at = clock.ms, stood = centre();
+  push(0.4);
+  step(30);
+  hold(0, 0);
+  assert.ok(clock.ms > at, "left for the title");
+  assert.notDeepEqual(centre(), stood, "that push never moved him");
+});
+
 test("the city is lit for the hour of the clock", () => {
   const { draw } = city.night;
   let hour;
@@ -710,10 +889,13 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   knowAll();
   // Whose door and whose work fit in one picture, a little later.
   let id = -1, way = null;
-  for (const key of Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game))).people)) {
-    if (city.people.gone(+key)) continue; // drowned in the tests before: they have no day
-    const s = city.routines.dayOf(city.people.who(+key), 8).find((x, i, list) => x.what === "way" && x.for.what === "work" && x.start.kind === "home" && list[i - 1]?.inside);
-    if (s && s.from > clock.ms + 15000 && s.from < clock.ms + 120000 && Math.abs(s.start.x - s.place.x) < 700 && Math.abs(s.start.y - s.place.y) < 250 && s.for.place.door && !s.with && s.place === s.for.place && (!way || s.to - s.from < way.to - way.from)) { id = +key; way = s; }
+  const days = Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game))).people).filter((key) => !city.people.gone(+key)) // drowned in the tests before: they have no day
+    .map((key) => [key, city.routines.dayOf(city.people.who(+key), 8)]);
+  // Not beside a shop: at that hour so many go in there that somebody may have to wait inside their own door for longer than is asked here.
+  const shops = new Map(days.flatMap(([, day]) => day.filter((x) => x.place.kind !== "home").map((x) => [`${x.place.x},${x.place.y}`, x.place]))), quiet = (a) => [...shops.values()].every((b) => Math.hypot(a.x - b.x, a.y - b.y) > 100);
+  for (const [key, day] of days) {
+    const s = day.find((x, i, list) => x.what === "way" && x.for.what === "work" && x.start.kind === "home" && list[i - 1]?.inside);
+    if (s && s.from > clock.ms + 15000 && s.from < clock.ms + 120000 && Math.abs(s.start.x - s.place.x) < 700 && Math.abs(s.start.y - s.place.y) < 250 && s.for.place.door && !s.with && s.place === s.for.place && (!way || s.to - s.from < way.to - way.from) && quiet(s.start)) { id = +key; way = s; }
   }
   assert.ok(way, "nobody works near home");
   let best = Infinity;
@@ -959,6 +1141,61 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   assert.ok(met > 5, `${met} people in four places`);
 });
 
+test("TransmiKino and the talks: nobody to talk to from a bus or on the way, no ride buttons in a talk, and at once from a talk to the other end", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  await new Promise((r) => setTimeout(r, 100));
+  step(150);
+  const { ride, transit, presence } = city, { wallet } = city.people.money, { view, talking } = __g, x = view.viewW - 46, travelY = view.viewH - 46 - 76, at = transit.stops.find((s) => s.name === "Calle 16");
+  wallet.earn(20000);
+  // Somebody calm beside him, wherever he is: brought there.
+  const beside = () => {
+    const p = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q.move < 2 && !q.pose && !(q.wary > 0) && !(q.scared > 0));
+    if (!p) return null;
+    citizens.hold(p, "x");
+    p.x = Math.floor(centre().x / 32) * 32 + 48; p.y = Math.floor(centre().y / 32) * 32 + 16;
+    citizens.release(p);
+    return p;
+  };
+  const p = beside();
+  assert.ok(p);
+  put(at.x, at.y); beside(); step(2);
+  const q = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((o) => talking.can(o.id));
+  assert.ok(q, "nobody on the platform");
+  talking.start(q.id);
+  assert.ok(talking.on);
+  written.length = 0; step(90);
+  assert.ok(!written.some((s) => /Fast travel|^To /.test(s)), "ride buttons over the talk");
+  tapAt(x, travelY); step(2);
+  assert.ok(talking.on && !ride.busy);
+  talking.stop();
+  assert.equal(citizens.held(q), false);
+
+  // Straight on to the other end: the clock jumps, nobody is held there, and there he can talk again.
+  const id = q.id, { stops } = transit.lines[0], far = Math.abs(stops[0].x - at.x) > Math.abs(stops.at(-1).x - at.x) ? 0 : stops.length - 1, before = clock.ms;
+  step(2);
+  tapAt(x, travelY); step(2);
+  assert.ok(ride.busy && !talking.can(id), "talks while he chooses");
+  talking.start(id);
+  assert.equal(talking.on, false);
+  tapAt(view.viewW / 2, view.viewH / 2 - 4 * 44 + 44 * (far + 1.5));
+  let away = 0;
+  assert.ok(until(() => { if (ride.away) { away++; assert.ok(!Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).some((o) => talking.can(o.id))); } return away && !ride.busy; }, 60));
+  assert.ok(clock.ms - before > 20000);
+  step(60);
+  for (let i = 0; i < citizens.count; i++) assert.ok(citizens.at(i).by !== "talk", "held since the other end");
+  assert.ok(presence.time(id) === null || Math.abs(presence.time(id) - clock.ms) < 60000, "lives before the jump");
+
+  // Aboard: whoever stands on the platform as he passes is not to be talked to.
+  assert.ok(until(() => transit.openAt(stops[far], 0) ?? transit.openAt(stops[far], 1), 9000), "no bus comes");
+  step();
+  tapAt(x, travelY - (transit.openAt(stops[far], 0) ? 152 : 76)); step(2);
+  assert.ok(ride.aboard);
+  assert.ok(!Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).some((o) => talking.can(o.id)));
+  written.length = 0; step(5);
+  ride.close();
+});
+
 // What the cars were last told to brake for.
 function obstacleNow() {
   const { traffic } = city, set = traffic.setObstacle;
@@ -1115,6 +1352,7 @@ test("whoever waits at a stop in view is gone when the buseta is beside them: no
     for (const c of traffic.cars) c.placed = false;
     citizens.halt(p); // only now, or they would be sent on along the way they were on
     assert.ok(until(() => p.move === 0 && !p.way && !p.lost && !r.ask, 600) && there(), "they do not stand and wait");
+    r.stray = false; // where they were put there may be no way to it, and they would be taken for somebody who is only passing
     assert.ok(at(-75, 32) && at(-40, 32) && at(75, 32) && at(-20, 32), "gone, and the bus is not there yet");
     assert.ok(at(0, 64), "gone with one across the street");
     assert.ok(!at(-10, 32), "still waiting beside the bus");
@@ -1122,7 +1360,8 @@ test("whoever waits at a stop in view is gone when the buseta is beside them: no
 });
 
 test("the city is made behind the title, once, also when he sets out before it is done; the day of those about is worked out there", async () => {
-  const { fetch: get } = globalThis, { search } = location, asked = [];
+  const { fetch: get } = globalThis, { search } = location, asked = [], calls = [];
+  kino.plugins = { call: async (...a) => { calls.push(a.slice(0, 2).join(" ")); throw new Error("no"); } };
   globalThis.fetch = (url) => { asked.push(String(url).split("/").at(-1)); return get(url); };
   location.search = "";
   try {
@@ -1134,8 +1373,12 @@ test("the city is made behind the title, once, also when he sets out before it i
     step(60);
     table.step = more;
     assert.ok(clock.ms === left && states > 60 * 1000, `${states} states behind the title`);
+    await new Promise((done) => setTimeout(done, 20));
+    assert.deepEqual(calls, [], "other plugins are asked before anybody has touched anything");
     tapAtWalk();
     assert.ok(until(() => clock.ms > left, 120) && g.city === city, "the city he sees is another");
+    await new Promise((done) => setTimeout(done, 20));
+    assert.deepEqual(calls, ["claudia discover"]);
     asked.length = 0;
     for (const type of Object.keys(listeners)) delete listeners[type];
     globalThis.__g = null;
@@ -1147,7 +1390,7 @@ test("the city is made behind the title, once, also when he sets out before it i
     const from = __g.clock.ms;
     assert.ok(until(() => __g.clock.ms > from, 120), "he never sets out");
     assert.deepEqual(asked.filter((f) => f === "homes.json"), ["homes.json"]);
-  } finally { globalThis.fetch = get; location.search = search; }
+  } finally { globalThis.fetch = get; location.search = search; delete kino.plugins; }
 });
 
 test("no car is put on the street where it would run over somebody who is crossing", () => {
@@ -1170,4 +1413,18 @@ test("no car is put on the street where it would run over somebody who is crossi
   };
   const free = placed({ count: 0 }), among = placed({ count: crowd.length, at: (i) => crowd[i] });
   assert.ok(free >= 50 && among <= free * 0.7, `${free} cars, ${among} with somebody on every crosswalk`);
+});
+
+test("running, the camera goes up and everybody keeps their size in the city: Kino, people and birds", () => {
+  const { gl } = __g, { sprite, person, quad, setCamera } = gl, seen = { kino: new Set(), people: new Set(), z: new Set() };
+  city.fight.reset();
+  gl.sprite = (...a) => { seen.kino.add(a[3]); sprite(...a); };
+  gl.person = (...a) => { seen.people.add(a[3]); person(...a); };
+  gl.setCamera = (...a) => { seen.z.add(Math.round(a[2])); setCamera(...a); };
+  try {
+    hold(1, 0);
+    step(260);
+  } finally { hold(0, 0); Object.assign(gl, { sprite, person, quad, setCamera }); }
+  assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
+  assert.deepEqual([[...seen.kino], [...seen.people]], [[32], [32]]);
 });

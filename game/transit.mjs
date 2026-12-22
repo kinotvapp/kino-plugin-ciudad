@@ -11,10 +11,12 @@
 //   terminal(bus), following(bus)  the stop where its way ends, and the next one it drives to; arriving(bus): it is about to stop there
 //   travelMs(from, to, hour)  how long it takes on average between two stops of a line, the wait included
 //   starts   how many times it began anew
+//   onWay(car)  is it on a busway? The buses do not brake for it.
 //   update(dt, clock, hour)  ms, the traffic lights' clock after dt, and the hour of the day (game/clock.mjs), which run alike
 //
 // Lights, stops and the bus ahead make a closed formula of the clock too tangled, so this is a small simulation in ticks of the
 // lights' clock: how the frames fall changes nothing. A clock set to another time starts it again, WARM ms earlier on an empty road.
+import { carOverlaps } from "./hit.mjs";
 import { DIR } from "./lanes.mjs";
 
 const TICK = 50, WARM = 300000, H = TICK / 1000, FLEET = 20;
@@ -141,6 +143,10 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
     }
   }
 
+  // Each way from end to end, as wide as a bus.
+  const strips = lines.flatMap((l) => l.legs).map(({ x0, y0, hx, hy, halts }) => { const s = halts.at(-1).at, half = width / 2; return { x: Math.min(x0, x0 + hx * s) - Math.abs(hy) * half, y: Math.min(y0, y0 + hy * s) - Math.abs(hx) * half, w: Math.abs(hx) * s + Math.abs(hy) * width, h: Math.abs(hy) * s + Math.abs(hx) * width }; });
+  const onWay = (car) => strips.some((b) => carOverlaps(car, b));
+
   const haltsOf = (b) => b.line.legs[b.leg].halts, terminal = (b) => haltsOf(b)[haltsOf(b).length - 1].stop;
   const following = (b) => haltsOf(b)[b.doors && b.next !== terminal(b) ? b.halt + 1 : b.halt].stop;
   const arriving = (b) => !b.doors && haltsOf(b)[b.halt].at - b.s < NEAR;
@@ -178,5 +184,5 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
       b.x = leg.x0 + leg.hx * c; b.y = leg.y0 + leg.hy * c;
     }
   }
-  return { lines, stops, buses, update, openAt, terminal, following, arriving, travelMs, get starts() { return starts; } };
+  return { lines, stops, buses, update, onWay, openAt, terminal, following, arriving, travelMs, get starts() { return starts; } };
 }

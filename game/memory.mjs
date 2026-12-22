@@ -24,16 +24,26 @@ const FEELINGS = {
   stole_car: [-3, 10], // and this is as being robbed
 };
 const BY_KINO = FEELINGS.robbed; // run over by Kino himself
+const TALK = new Set(["talked", "apologised"]); // more of them on one game day do not count again; where it was is not kept
+const SEEN = new Set([...TALK, "bumped", "saw_fight", "saw_run_over", "saw_robbery"]); // nothing of this happened to them
 const MORE = 0.5, TIMES = 4; // each repeat adds half as much again, up to the fourth
 const DROWNED_MOST = -1; // all the drownings together
 const KEY = "ciudad.memory", MAX_BYTES = 40 * 1024, SAVE_MS = 5000;
 
 const NONE = Object.freeze([]);
+const TOPICS = 48, SAID = 90; // kept of a conversation, at most: topics of that day and the length of its sentence
 const cut = (s) => typeof s === "string" && s ? s.replace(/\s+/g, " ").slice(0, 40) : null;
 // A place is kept as a name, or as its [es, en] names.
 const pack = (w) => cut(w) ?? (cut(w?.es) && cut(w?.en) ? [cut(w.es), cut(w.en)] : null);
 const offender = (by) => by === "kino" || by === null || (Number.isInteger(by) && by >= 0); // null: nobody did it
 const unpack = (w) => Array.isArray(w) ? { es: w[0], en: w[1] } : w ?? undefined;
+// What a conversation was about: { topics: [keys], line, old: [keys of other days] }, saved as ["key key", line, "key key"].
+const keys = (list) => (Array.isArray(list) ? list : []).filter((k) => typeof k === "string" && /^\w{1,20}$/.test(k)).slice(0, TOPICS);
+const about = (a) => {
+  const topics = keys(a?.topics);
+  return topics.length ? { topics, line: typeof a.line === "string" ? a.line.replace(/\s+/g, " ").slice(0, SAID) : "", old: keys(a.old) } : null;
+};
+const sameDay = (a, b) => Math.floor(a / DAY) === Math.floor(b / DAY);
 export const place = (e) => unpack(e.where); // of one of records()
 
 export function createMemory({ storage, now, max = 120, each = 8 }) {
@@ -41,23 +51,34 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   // unread: what is saved has not been read yet, so nothing may be written over it. forgot: somebody has been dropped.
   let unread = true, forgot = false;
 
-  // The oldest people go first; who holds a drowning, after everybody else; newest (the one just noted), never.
+  // Who is forgotten first when there is no room: 0 who has only talked, 1 who has only seen something, 2 whom something happened to, 3 who lost
+  // somebody in these three days; of each, the oldest.
+  const LAST = 3, weightOf = (list) => list.some((e) => e.what === "neighbour_drowned" && Math.abs(now() - e.at) < 3 * DAY) ? LAST : list.every((e) => TALK.has(e.what)) ? 0 : list.every((e) => SEEN.has(e.what)) ? 1 : 2;
+
+  // Down to `max`: who has only talked goes first, then who has only seen, then the oldest, last those of 3. newest, the one just noted, stays; but for a talk only who has
+  // seen something makes room, or the talk is not kept.
   function trim(newest) {
-    for (let last = 0; last < 2; last++) for (const [id, list] of people) {
+    const talk = people.has(newest) && weightOf(people.get(newest)) === 0;
+    for (const goes of [(w) => w === 0, (w) => w === 1, talk ? null : (w) => w < LAST, () => true]) {
+      if (!goes) people.delete(newest);
+      else for (const [id, list] of people) {
+        if (people.size <= max) return;
+        if (id === newest || !goes(weightOf(list))) continue;
+        people.delete(id);
+        forgot = true;
+      }
       if (people.size <= max) return;
-      if (id === newest || (!last && list.some((e) => e.what === "neighbour_drowned" && Math.abs(now() - e.at) < 3 * DAY))) continue;
-      people.delete(id);
-      forgot = true;
     }
   }
 
   const aboutKino = (e) => e.by === "kino" || e.what === "saw_robbery";
 
-  // Over the limit the oldest of what is not Kino's goes, never the one just added; nor who was lost.
+  // Over the limit the oldest of what is not Kino's goes, never the one just added; nor who was lost; then what only was seen or said.
   function fit(list) {
     while (list.length > each) {
       let i = list.length - 1;
       while (i > 0 && (aboutKino(list[i]) || list[i].what === "neighbour_drowned")) i--;
+      if (i === 0) for (i = list.length - 1; i > 0 && !SEEN.has(list[i].what); i--);
       if (i === 0) for (i = list.length - 1; i > 0 && list[i].what === "neighbour_drowned"; i--);
       if (i > 0) list.splice(i, 1); else list.pop();
     }
@@ -75,28 +96,45 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
         if (!Array.isArray(e) || !Number.isInteger(e[0]) || !EVENTS[e[0]] || !Number.isFinite(e[1]) || !(e[2] >= 1)) continue;
         const w = e[3], by = e[4] === undefined ? "kino" : e[4]; // written only when it was not Kino
         if (!offender(by)) continue;
-        list.push({ what: EVENTS[e[0]], at: e[1] * 1000, n: e[2], by, where: Array.isArray(w) ? pack({ es: w[0], en: w[1] }) : pack(w), ...(e[5] === 1 && { wheel: true }) });
+        const talk = about(Array.isArray(e[5]) && typeof e[5][0] === "string" ? { topics: e[5][0].split(" "), line: e[5][1], old: typeof e[5][2] === "string" ? e[5][2].split(" ") : [] } : null);
+        list.push({ what: EVENTS[e[0]], at: e[1] * 1000, n: e[2], by, where: Array.isArray(w) ? pack({ es: w[0], en: w[1] }) : pack(w), ...(talk && { about: talk }), ...(e[5] === 1 && { wheel: true }) });
       }
       if (list.length) out.set(row[0], fit(list));
     }
     return out;
   }
 
-  // The newest people that fit, oldest first.
+  // One person's row. less: 1 without the topics of other days, 2 without the sentence either.
+  function rowOf(id, list, less) {
+    return JSON.stringify([id, list.map((e) => {
+      const out = [EVENTS.indexOf(e.what), Math.floor(e.at / 1000), e.n, e.where], talk = e.about;
+      if (e.by !== "kino" || talk || e.wheel) out.push(e.by);
+      if (talk) out.push([talk.topics.join(" "), less > 1 ? "" : talk.line, ...(talk.old.length && !less ? [talk.old.join(" ")] : [])]);
+      else if (e.wheel) out.push(1);
+      return out;
+    })]);
+  }
+
+  // All that fits, oldest first. Over the limit what was said goes first, of the oldest; then people, as in trim().
   function serialise() {
-    const rows = [], size = new TextEncoder();
-    let bytes = 24;
-    for (const [id, list] of [...people].reverse()) {
-      const row = JSON.stringify([id, list.map((e) => {
-        const out = [EVENTS.indexOf(e.what), Math.floor(e.at / 1000), e.n, e.where];
-        if (e.by !== "kino" || e.wheel) out.push(e.by);
-        if (e.wheel) out.push(1);
-        return out;
-      })]);
-      if ((bytes += size.encode(row).length + 1) >= MAX_BYTES) { forgot = true; break; }
-      rows.push(row);
+    const size = new TextEncoder(), rows = [...people].map(([id, list]) => ({ id, list, weight: weightOf(list), text: rowOf(id, list, 0) }));
+    let bytes = rows.reduce((sum, row) => sum + (row.bytes = size.encode(row.text).length + 1), 24);
+    for (let less = 1; less < 3; less++) for (const row of rows) {
+      if (bytes < MAX_BYTES) break;
+      if (!row.list.some((e) => e.about)) continue;
+      row.text = rowOf(row.id, row.list, less);
+      const length = size.encode(row.text).length + 1;
+      bytes += length - row.bytes;
+      row.bytes = length;
     }
-    return `{"v":1,${forgot ? '"f":1,' : ""}"p":[${rows.reverse().join(",")}]}`;
+    for (let weight = 0; weight <= LAST; weight++) for (const row of rows) {
+      if (bytes < MAX_BYTES) break;
+      if (row.weight !== weight) continue;
+      bytes -= row.bytes;
+      row.text = null;
+      forgot = true;
+    }
+    return `{"v":1,${forgot ? '"f":1,' : ""}"p":[${rows.map((row) => row.text).filter(Boolean).join(",")}]}`;
   }
 
   // What was noted meanwhile is newer than what was saved, and adds to it.
@@ -104,7 +142,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     for (const [id, list] of people) {
       for (const o of old.get(id) ?? []) {
         const e = list.find((n) => n.what === o.what && n.by === o.by);
-        if (e) { e.n += o.n; if (o.wheel) e.wheel = true; } else list.push(o);
+        if (e) { e.n += o.n; if (o.about && !e.about) e.about = o.about; if (o.wheel) e.wheel = true; } else list.push(o);
       }
       old.delete(id); old.set(id, fit(list));
     }
@@ -134,24 +172,29 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   }
 
   return {
-    /** wheel: Kino himself was driving; run over "by kino" without it, they were running from him and it was another car. by: who did it, "kino", a person's id or null for nobody; for neighbour_drowned and saw_robbery, the id of who drowned or was robbed. */
-    note(id, what, where, by = "kino", wheel = false) {
+    /** by: who did it, "kino", a person's id or null for nobody; for neighbour_drowned and saw_robbery, the id of who drowned or was robbed.
+     *  talk: for "talked", what about: { topics: [keys] of the day, line, old: [keys] of other days }. wheel: Kino himself was driving; run over "by kino" without it, they
+     *  were running from him and it was another car. */
+    note(id, what, where, by = "kino", talk = null, wheel = false) {
       if (!FEELINGS[what] || !offender(by)) return;
       const list = people.get(id) ?? [], i = list.findIndex((e) => e.what === what && e.by === by), e = i < 0 ? { what, by, n: 0 } : list.splice(i, 1)[0];
-      e.n++; e.at = now(); e.where = pack(where);
+      if (!e.n || !TALK.has(what) || !sameDay(e.at, now())) e.n++;
+      e.at = now(); e.where = TALK.has(what) ? null : pack(where);
       if (wheel) e.wheel = true;
+      const said = about(talk);
+      if (said) e.about = said;
       list.unshift(e);
       fit(list);
       people.delete(id); people.set(id, list);
       trim(id);
       dirty = true;
     },
-    /** Newest first: { what, by, where, at, n, ago }, and wheel: true. */
+    /** Newest first: { what, by, where, at, n, ago } and, of a conversation, `about`; by Kino's own car, wheel: true. */
     of(id) {
       const t = now();
-      return (people.get(id) ?? []).map(({ what, by, where, at, n, wheel }) => {
+      return (people.get(id) ?? []).map(({ what, by, where, at, n, about: talk, wheel }) => {
         const minute = Math.floor(at / 1000) * 1000; // what is saved: the game minute
-        return { what, by, where: unpack(where), at: minute, n, ago: Math.abs(t - minute), ...(wheel && { wheel }) };
+        return { what, by, where: unpack(where), at: minute, n, ago: Math.abs(t - minute), ...(talk && { about: talk }), ...(wheel && { wheel }) };
       });
     },
     /** Their records themselves, without a copy: read only. */

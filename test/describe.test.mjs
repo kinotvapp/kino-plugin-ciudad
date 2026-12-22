@@ -708,7 +708,7 @@ test("run over by Kino, or their car stolen: the card's text names him, in both 
   ]) {
     const memory = await memoryWith(), who = { ...rosa, sex, nerve };
     if (blow) memory.note(person.id, "hit", "el parque");
-    memory.note(person.id, what, "el parque", "kino", what === "run_over");
+    memory.note(person.id, what, "el parque", "kino", null, what === "run_over");
     const a = full("es", { who, memory }).facts, b = full("en", { who, memory }).facts;
     for (const text of [`${es} (`, mood]) assert.ok(a.includes(text), `${text} | ${a}`);
     for (const text of [`${en} (`, moodEn]) assert.ok(b.includes(text), `${text} | ${b}`);
@@ -720,5 +720,13 @@ test("run over by Kino, or their car stolen: the card's text names him, in both 
     memory.note(person.id, "run_over", "el parque", by);
     const { facts } = full("es", { who: rosa, memory });
     assert.ok(facts.includes("La atropelló un carro") && !facts.includes("con un carro"), facts);
+  }
+});
+
+test("whatever they can remember of him has its words, in both languages", async () => {
+  for (const what of EVENTS) for (const [lang, label] of [["es", "De Kino recuerda"], ["en", "Remembers about Kino"]]) {
+    const memory = await memoryWith();
+    memory.note(person.id, what, "el parque", what === "saw_robbery" ? 7001 : "kino");
+    assert.ok(full(lang, { memory, people: [freddy] }).facts.includes(label), `${what}, ${lang}`);
   }
 });

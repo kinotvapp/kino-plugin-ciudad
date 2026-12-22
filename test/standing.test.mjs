@@ -7,13 +7,13 @@ import { createStanding } from "../game/standing.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
 
 const T = 32, N = 20, taxi = VEHICLES.find((v) => v.id === "taxi");
-function street() {
+function street({ onWay } = {}) {
   const parked = createParked([{ id: 7, type: "parked", x: 5 * T + 16, y: 5 * T + 16, properties: { vehicle: "taxi", dir: 1 } }, { id: 8, type: "parked", x: 12 * T + 16, y: 5 * T + 16, properties: { vehicle: "motorbike", dir: 0 } }], VEHICLES);
   const grid = solidGrid(N, N, T, () => false, parked.solids), kinds = new Uint8Array(N * N).fill(KIND.WALK), log = [], shut = new Set(), lists = [[], []];
   const traffic = { take: (t) => log.push(["take", t.uid]), giveBack: (t) => log.push(["giveBack", t.uid]), passable: (t) => !shut.has(t.uid) };
-  const s = createStanding({ parked, grid, kinds, traffic, lists }), closed = () => kinds.reduce((n, k) => n + (k === KIND.SOLID ? 1 : 0), 0);
+  const s = createStanding({ parked, grid, kinds, traffic, onWay, lists }), closed = () => kinds.reduce((n, k) => n + (k === KIND.SOLID ? 1 : 0), 0);
   const stops = (x, y) => { const b = { x: x - 60, y: y - 4, w: 8, h: 8 }; moveBox(b, 200, 0, grid); return b.x < x + 60; };
-  return { s, kinds, log, shut, lists, closed, stops, parked };
+  return { s, kinds, log, shut, lists, closed, stops, parked, traffic };
 }
 
 test("the map's parked ones: found by a point, shut to people, solid; taken, nothing of them is left", () => {
@@ -66,4 +66,18 @@ test("left on another day, and unseen: its owner has it back", () => {
   assert.equal(s.tidy(() => false, 5), null, "the same day");
   assert.equal(s.tidy(() => true, 6), null, "he sees it");
   assert.equal(s.tidy(() => false, 6), t);
+});
+
+test("one that holds the traffic up: gone after 40 s, after 80 s also while he looks; not beside cars that move now and then; on the busway as soon as he does not", () => {
+  const { s, traffic } = street(), CAR = { vehicle: taxi, x: 300, y: 240, placed: true, halted: false, speed: 0 };
+  traffic.cars = [CAR];
+  const after = (seen, each = () => {}) => { const t = s.put(taxi, 300, 300, 0, "j"); for (let ms = 500; ms <= 200000; ms += 500) { each(ms); if (s.tidy(() => seen, 1, 500)) return ms; } s.take(t); return -1; };
+  assert.deepEqual([after(false), after(true)], [40500, 80500]);
+  assert.equal(after(true, (ms) => { CAR.speed = ms % 30000 < 500 ? 50 : 0; }), -1, "a red light");
+  CAR.speed = 0; CAR.y = 100;
+  assert.equal(after(true), -1, "it waits for something else");
+  const bus = street({ onWay: () => true });
+  bus.s.put(taxi, 300, 300, 0, "b");
+  assert.equal(bus.s.tidy(() => true), null);
+  assert.ok(bus.s.tidy(() => false));
 });

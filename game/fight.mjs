@@ -147,11 +147,10 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   // Kino's own car over somebody, wherever they are. Slower than he walks it only pushes them aside.
   function runDown(p, car) {
     const s = stateOf(p), v = Math.abs(car.speed);
-    if (p.pose === DOWN || s.safe > 0 || p.sink > 0 || p.move === DOORWAY) return;
+    if (p.pose === DOWN || p.sink > 0 || p.move === DOORWAY) return; // down: for longer than any takes to pass over them
     box.x = p.x - box.w / 2; box.y = p.y - box.h / 2;
-    if (!carOverlaps(car, box)) { if (s.car === car) s.car = null; return; }
-    if (s.car === car) return; // it is still passing over them
-    if (v < CRAWL) {
+    if (!carOverlaps(car, box)) return;
+    if (v < CRAWL || s.safe > 0) { // or they have just got up
       const rx = p.x - car.x, ry = p.y - car.y, b = ry * car.hx - rx * car.hy, half = car.vehicle.width / 2 + box.w / 2 + 1, side = b < 0 ? -1 : 1;
       if (!citizens.shove(p, -car.hy * (side * half - b), car.hx * (side * half - b)) && !citizens.shove(p, -car.hy * (-side * half - b), car.hx * (-side * half - b))) {
         const on = car.vehicle.length / 2 + box.w / 2 + 1 - Math.abs(rx * car.hx + ry * car.hy), way = Math.sign(rx * car.hx + ry * car.hy) || 1;
@@ -162,7 +161,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     const { vx, vy } = knockback(car, box), w = Math.hypot(vx, vy);
     hurt(p, hitDamage(v, car.vehicle.kind) + FALL, DOWN, RUN_OVER_MS);
     if (p.energy === 0) knockOut(p);
-    s.car = car; s.vx = vx; s.vy = vy; s.slide = SLIDE_MS;
+    s.vx = vx; s.vy = vy; s.slide = SLIDE_MS;
     emit("over", p.x, p.y, vx / w, vy / w);
     tell("run_over", p, "kino", true);
   }

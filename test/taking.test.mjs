@@ -98,3 +98,35 @@ test("broken down: he has to get out, and cannot get in again", () => {
   w.step();
   assert.equal(w.taking.can, null);
 });
+
+// A lane shut at its lower end, between two walls: the taxi stands across it, Kino could get out on either side.
+const deadEnd = (c, r) => c !== 12 || r > 15;
+test("across a dead end he gets out on the side he can walk away from, whichever way the car faces", () => {
+  for (const angle of [Math.PI / 2, -Math.PI / 2]) {
+    const w = world({ walls: deadEnd, at: [400, 100] });
+    w.driving.enter(vehicle("taxi"), 400, 430, angle, 7);
+    w.taking.press(); w.run(500);
+    assert.ok(!w.driving.on && w.me.y < 420, `${w.me.y}`);
+  }
+});
+
+test("shut in by a wreck: after a while it is gone; not one that he can walk away from, nor one that still runs", () => {
+  for (const [y, broken, stays] of [[450, true, false], [380, true, true], [450, false, true]]) {
+    const w = world({ walls: deadEnd, at: [400, y] });
+    w.driving.enter(vehicle("taxi"), 400, 420, Math.PI / 2, 7); w.driving.leave();
+    w.thing.placed = false;
+    w.standing.put(vehicle("taxi"), 400, 420, Math.PI / 2, 7);
+    w.broken = broken;
+    w.run(2500);
+    assert.equal(w.standing.list.length, 1);
+    w.run(1500);
+    assert.equal(w.standing.list.length, stays ? 1 : 0, `${y} ${broken}`);
+  }
+});
+
+test("a wreck with no room round it at all: he is out, and it is gone", () => {
+  const w = world({ room: () => false, at: [600, 600] });
+  w.driving.enter(vehicle("taxi"), 400, 400, 0, 7);
+  w.broken = true; w.run(200);
+  assert.deepEqual([w.driving.on, w.standing.list.filter((t) => t.x === 400 && t !== w.thing).length, w.me.x + 4, w.me.y + 4], [false, 0, 400, 400]);
+});

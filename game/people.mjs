@@ -82,7 +82,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
 
   function note(id, what, by = "kino", x, y, wheel = false) {
     const p = x === undefined ? find(id) : null;
-    memory.note(id, what, spot(p?.x ?? x, p?.y ?? y), by, wheel);
+    memory.note(id, what, spot(p?.x ?? x, p?.y ?? y), by, null, wheel);
   }
 
   function saw(what, x, y, by = "kino", exceptId = -1) {
@@ -139,8 +139,21 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     return write();
   }
 
+  // describe()'s card and facts of p, who is in the streets.
+  function told(p, language) {
+    const id = p.id, me = who(id), where = places.whereIs(p.x, p.y), others = new Set(neighbours(id)), rival = brawls?.against(id) ?? -1;
+    if (me.spouse !== null) others.add(me.spouse);
+    for (const e of memory.records(id)) if (Number.isInteger(e.by)) others.add(e.by);
+    if (rival >= 0) others.add(rival);
+    return describe(p, { broke: !!money.robbed(id), who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, language);
+  }
+
   return {
     who, note, saw, find, money, did,
+    here: (p) => places.whereIs(p.x, p.y),
+    home: places.homeOf,
+    /** What an AI may know of them, or "" when they are not there. */
+    facts(id, language) { const p = find(id); return p ? told(p, language).facts : ""; },
     /** The drowned of earlier days, before the streets are first filled, and the money. A read that fails writes nothing over them. */
     load: () => Promise.all([load(), money.load()]),
     /** Writes the drowned that are owed (reading first if it could not: at most once every 5 s) and the money, `leaving` now. A promise only when it tries. */
@@ -197,11 +210,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     card(id) {
       const p = find(id);
       if (!p) return null;
-      const me = who(id), where = places.whereIs(p.x, p.y), others = new Set(neighbours(id)), rival = brawls?.against(id) ?? -1;
-      if (me.spouse !== null) others.add(me.spouse);
-      for (const e of memory.records(id)) if (Number.isInteger(e.by)) others.add(e.by);
-      if (rival >= 0) others.add(rival);
-      const { card } = describe(p, { broke: !!money.robbed(id), who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, lang);
+      const me = who(id), { card } = told(p, lang);
       look(id);
       // The colour of the card's second line: their own birthday or their mourning stand there when they have them.
       const widowed = me.spouse !== null && memory.records(id).some((e) => e.what === "neighbour_drowned" && e.by === me.spouse);

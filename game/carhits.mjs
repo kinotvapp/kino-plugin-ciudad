@@ -3,6 +3,7 @@
 // else has them (fight.mjs, a brawl, the police, the floor) is waited for. Times in ms, distances in units.
 import { KIND } from "./citizens.mjs";
 import { limitOf } from "./fight.mjs";
+import { jam, tooLong } from "./standing.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const OURS = "car", DAY = 1_440_000;
@@ -83,7 +84,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   function recordOf(car) {
     let r = cars.get(car);
     if (r) return r;
-    cars.set(car, r = { car, uid: nameOf(car), body: bodyOf(car), id: driverOf(car), state: IN, told: false, inside: false, p: null, energy: 100, ms: 0, back: 0, fought: false, drowned: false, way: null, c0: 0, r0: 0 });
+    cars.set(car, r = { car, uid: nameOf(car), body: bodyOf(car), id: driverOf(car), state: IN, told: false, inside: false, p: null, energy: 100, ms: 0, back: 0, fought: false, drowned: false, jam: 0, way: null, c0: 0, r0: 0 });
     keepIn(r);
     return r;
   }
@@ -320,7 +321,12 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
       return forget(r);
     }
     if (r.state === OUT || r.state === BACK) return outside(r, dt, kino, view, fight);
-    if (r.state === LEFT) { if (!inView(car, view)) { traffic.remove(car); bodies.delete(r.uid); forget(r); } return; }
+    if (r.state === LEFT) {
+      r.jam = jam(r.jam, car, traffic.cars, dt);
+      const seen = inView(car, view);
+      if (!seen || tooLong(r.jam, seen)) { traffic.remove(car); bodies.delete(r.uid); forget(r); }
+      return;
+    }
     if (r.state === IN) return;
     if (!broken(r) && (!(kino.alive || kino.wheel) || Math.hypot(car.x - kx, car.y - ky) > FAR)) return driveOn(r);
     r.ms += dt;

@@ -412,10 +412,10 @@ test("after many drownings the old ones give up their places like everybody else
   const memory = createMemory({ storage: null, now: () => ms, max: 10 });
   for (let id = 0; id < 10; id++) memory.note(id, "neighbour_drowned", null, 100 + id);
   const kept = () => Array.from({ length: 5 }, (_, i) => memory.records(20 + i).length).reduce((a, b) => a + b);
-  for (let id = 20; id < 25; id++) memory.note(id, "bumped", null);
+  for (let id = 20; id < 25; id++) memory.note(id, "hit", null);
   assert.equal(kept(), 1, "while it is fresh, a drowning stays");
   ms = 3 * DAY;
-  for (let id = 20; id < 25; id++) memory.note(id, "bumped", null);
+  for (let id = 20; id < 25; id++) memory.note(id, "hit", null);
   assert.equal(kept(), 5);
 });
 

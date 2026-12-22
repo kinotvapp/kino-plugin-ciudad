@@ -6,11 +6,12 @@ const REACH = 40, SIDE = 7, AT = 3, WALK_MS = 3000; // to its body; from its sid
 const LOCK_MS = 1500, IN_MS = 400;
 const CRAWL = 60; // u/s: as fast as he walks: slower than that he can get out
 const PUSH = 0.3; // so much of the stick and he thinks better of it
+const WAY = 24, STRIDE = 8, SHUT_MS = 3000; // he can get away if he can walk so many strides; so long shut in by a wreck and it is gone
 const NONE = 0, TO_DOOR = 1, LOCK = 2, IN = 3;
 
 /** driving: driving.mjs; standing: standing.mjs; traffic, carhits: theirs; me: Kino's box, moved when he gets out; free(x, y): can he stand there? */
 export function createTaking({ driving, standing, traffic, carhits, me, free }) {
-  let phase = NONE, ms = 0, side = -1, leaving = false; // side: of the vehicle, -1 left
+  let phase = NONE, ms = 0, side = -1, leaving = false, shut = 0; // side: of the vehicle, -1 left; shut: for how long he has been by a wreck
   const mx = () => me.x + me.w / 2, my = () => me.y + me.h / 2, at = { x: 0, y: 0 };
   // The point a ahead of the middle of a vehicle and b to its right.
   const spot = (t, a, b) => { at.x = t.x + a * t.hx - b * t.hy; at.y = t.y + a * t.hy + b * t.hx; return at; };
@@ -27,6 +28,16 @@ export function createTaking({ driving, standing, traffic, carhits, me, free }) 
     }
     return best;
   }
+  // Can he walk away from there, or is it a dead end?
+  function leads(x, y, own) {
+    const seen = new Set([0]), todo = [[0, 0]];
+    for (const [i, j] of todo) {
+      if (Math.abs(i) + Math.abs(j) >= WAY) return true;
+      for (const [u, v] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) if (!seen.has(u * 100 + v) && free(x + u * STRIDE, y + v * STRIDE, own)) { seen.add(u * 100 + v); todo.push([u, v]); }
+    }
+    return false;
+  }
+  const isWreck = (t) => !t.parked && Math.abs(t.x - mx()) < 120 && Math.abs(t.y - my()) < 120 && carhits.broken(t);
   function stop() { phase = NONE; api.dx = api.dy = 0; }
   // On the side he is on, or where there is room.
   function begin(t) {
@@ -50,17 +61,16 @@ export function createTaking({ driving, standing, traffic, carhits, me, free }) 
     stop();
     api.can = null;
   }
-  // Out where there is room: by the doors, along the sides, before and behind.
+  // Out where there is room and he can get away: by the doors, along the sides, before and behind; else where there is room. Without any, a wreck is gone.
   function getOut() {
     const { vehicle: v, x, y, angle, uid } = driving, w = v.width / 2 + SIDE + 1, l = v.length / 2;
-    for (const [a, b] of [[0, -w], [0, w], [-l * 0.7, -w], [l * 0.7, -w], [-l * 0.7, w], [l * 0.7, w], [l + 9, 0], [-l - 9, 0]]) {
-      spot(driving, a, b);
-      if (!free(at.x, at.y, driving)) continue;
-      me.x = at.x - me.w / 2; me.y = at.y - me.h / 2;
-      driving.leave();
-      return standing.put(v, x, y, angle, uid);
-    }
-    return null;
+    const spots = [[0, -w], [0, w], [-l * 0.7, -w], [l * 0.7, -w], [-l * 0.7, w], [l * 0.7, w], [l + 9, 0], [-l - 9, 0]].map(([a, b]) => ({ ...spot(driving, a, b) })).filter((p) => free(p.x, p.y, driving));
+    const to = spots.find((p) => leads(p.x, p.y, driving)) ?? spots[0];
+    if (!to && !carhits.broken(driving)) return false;
+    me.x = (to ?? driving).x - me.w / 2; me.y = (to ?? driving).y - me.h / 2;
+    driving.leave();
+    if (to) standing.put(v, x, y, angle, uid);
+    return true;
   }
 
   const api = {
@@ -82,7 +92,13 @@ export function createTaking({ driving, standing, traffic, carhits, me, free }) 
         leaving = driving.stopping = false;
         return left ? "out" : "stays";
       }
-      if (phase === NONE) { api.can = ready ? nearest() : null; return null; }
+      if (phase === NONE) {
+        api.can = ready ? nearest() : null;
+        const t = standing.list.find(isWreck);
+        if (!t) shut = 0;
+        else if ((shut += dt) > SHUT_MS) { shut = 0; if (!leads(mx(), my(), t)) standing.take(t); }
+        return null;
+      }
       const t = api.can;
       ms += dt;
       if (!ready || push > PUSH || !open(t) || (phase === TO_DOOR && ms > WALK_MS)) { stop(); return null; }

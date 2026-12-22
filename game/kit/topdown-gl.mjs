@@ -85,7 +85,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let atlasImg = null, sheetImg = null, cols = 1, rows = 1, chunks = [];
   let peopleImg = null, peopleCols = 1, peopleRows = 1;
   let vw = canvas.width || 1, vh = canvas.height || 1, aspect = vw / vh;
-  let camX = 0, camY = 0, camZ = 333, fov = Math.PI / 3, dirty = true;
+  let camX = 0, camY = 0, camZ = 333, fov = Math.PI / 3, eyeUp = 0, dirty = true;
   let split = -1; // sprites queued before the frame's first person() or shadow(): ground marks, drawn under them
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
 
@@ -206,8 +206,10 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     dirty = true;
     if (ready()) gl.viewport(0, 0, vw, vh);
   }
-  function setCamera(x, y, z, fovYRad) {
-    camX = x; camY = y; camZ = z; fov = fovYRad; dirty = true;
+  // up: how far up from (x, y) the eye stands, the picture staying where it is: the ground shows the same, and what has a height leans
+  // away from there.
+  function setCamera(x, y, z, fovYRad, up = 0) {
+    camX = x; camY = y; camZ = z; fov = fovYRad; eyeUp = up; dirty = true;
   }
   // Ground-parallel quad centred on (x, y) at height z. h runs along the sprite's up (the v0 edge is the front), w across.
   // angle (radians) turns it clockwise on screen from facing up (-y): east = PI/2, i.e. atan2(hx, -hy). shade > 1 brightens.
@@ -361,7 +363,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (!ready()) return;
     if (dirty) {
       perspective(proj, fov, aspect, NEAR, FAR);
-      lookDown(view, camX, camY, camZ);
+      proj[9] = -eyeUp / (camZ * Math.tan(fov / 2));
+      lookDown(view, camX, camY - eyeUp, camZ);
       mul(vp, proj, view);
       groundRect(rect, camX, camY, camZ, fov, aspect);
       gl.uniformMatrix4fv(uVP, false, vp);

@@ -509,3 +509,21 @@ test("Kino's car never touches an animal, at any speed or rate of frames: they a
   tick(yard, { area: all });
   for (let a = 0; a < 12; a += 0.06) { top.hx = Math.cos(a); top.hy = Math.sin(a); tick(yard, { car: top, area: all }); assert.ok(clear(yard.list[0], top), `${a}`); }
 });
+
+test("one that walks into the car's way is out of it within the same frame; one that had to jump into the road goes back to the pavement", () => {
+  const all = { x: 0, y: 0, w: 1280, h: 1280 }, cat = field({ petOf: () => null, strays: [{ x: 640, y: 600 }] }), van = { x: 640, y: 640, hx: 1, hy: 0, speed: 0, vehicle: { length: 48, width: 26 } };
+  tick(cat, { area: all });
+  const [p] = cat.list;
+  for (let k = 0; k < 40; k++) {
+    p.x = 640; p.y = 614; p.mode = 2; p.t = 9000; p.tx = 640; p.ty = 700; p.sit = false; // off to the other side of it
+    tick(cat, { car: van, area: all }, 100);
+    assert.ok(Math.abs(p.y - 640) >= 24.9, `${p.y}`);
+  }
+  // A pavement one cell wide, a wall above it and the road below.
+  const lane = Uint8Array.from({ length: 1600 }, (_, i) => { const r = Math.floor(i / 40); return r === 19 ? WALK : r > 19 ? ROAD : SOLID; }), kerb = field({ petOf: () => null, kinds: lane, strays: [{ x: 640, y: 624 }] }), car = { x: 400, y: 620, hx: 1, hy: 0, speed: 200, vehicle: van.vehicle };
+  tick(kerb, { area: all });
+  const [q] = kerb.list;
+  let road = 0;
+  for (let k = 0; k < 400; k++) { car.x += 3.2; tick(kerb, { car, area: all }); if (q.y >= 640) road++; }
+  assert.ok(road > 5 && kerb.list[0] === q && q.y < 640, `${road} frames in the road, at ${q.y}`);
+});

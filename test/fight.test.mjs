@@ -1522,3 +1522,22 @@ test("who leaps out of the way of his car and under another one: his doing", () 
     assert.deepEqual(w.told, [["run_over", p.id, by]]);
   }
 });
+
+test("somebody who has just got up is pushed aside by his car, not hit again; the longest one hits once as it passes", () => {
+  const w = world(), { p } = w, wheel = own({ x: 100, speed: 61, vehicle: { length: 90, width: 30, kind: "heavy" } });
+  w.citizens.hold(p); p.x = 200; p.y = 203;
+  let over = 0;
+  const go = (ms, from = 0) => { for (let t = 0; t < ms; t += 16) { wheel.x += wheel.speed * 0.016; w.citizens.update(16, w.kino, w.area, NOWHERE); w.fight.update(16, { ...w.kino, alive: false }, [], wheel); for (let k = 0; k < w.fight.count; k++) if (w.fight.events[k].type === "over") over++; if (from && w.p.pose === 0) break; } };
+  go(4500);
+  assert.equal(over, 1);
+  const v = world(), q = v.p, car = own({ x: 130, speed: 150, vehicle: SEDAN });
+  v.citizens.hold(q); q.x = 200; q.y = 203;
+  const step = () => { v.citizens.update(16, v.kino, v.area, NOWHERE); v.fight.update(16, { ...v.kino, alive: false }, [], car); };
+  while (q.pose !== DOWN) { car.x += 2.4; step(); }
+  car.x = -500; car.speed = 0;
+  while (q.pose === DOWN) step();
+  const { energy } = q;
+  v.citizens.hold(q); car.x = q.x - 10; car.y = q.y - 3; car.speed = 150;
+  step();
+  assert.ok(q.energy === energy && q.pose !== DOWN && Math.abs(q.y - car.y) >= 17, `${q.y - car.y}`);
+});
