@@ -1,4 +1,5 @@
 // The barrio's `houses` and `props` object layers turned into mesh input and collision rects. Pure.
+import { civicScene } from "./civic.mjs";
 const RISE = 14, ZINC_RISE = 5, COLUMN = 3, COLUMN_H = 12, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 18, GARAGE_W = 30, GARAGE_H = 20;
 const COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
@@ -151,5 +152,9 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       if (p.z === undefined && d.solid) solids.push({ x: x + d.solid.dx, y: y + d.solid.dy, w: d.solid.w, h: d.solid.h });
     }
   }
+  const civic = civicScene(objects, atlas, { tile, floorH }); // the public buildings' layer
+  civic.cells.forEach((over, key) => cells.set(key, over));
+  boxes.push(...civic.boxes);
+  decals.push(...civic.decals);
   return { houseAt: (c, r) => cells.get(`${c},${r}`) ?? null, boxes, decals, gables, solids, water: shore(circles, jetties) };
 }

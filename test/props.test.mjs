@@ -19,6 +19,7 @@ const PLAN = {
   "route-map": [1, 28, "w"], "taxi-booth": [1, 44, "w"],
   "fountain-stone": [1, 60, "w"], lantern: [1, 13, "w"], well: [1, 30, "w"], "cafe-table": [1, 32, "w"], crafts: [1, 38, "w"],
   geraniums: [3, 20, "w"], bell: [1, 34, "w"], easel: [1, 28, "w"],
+  patrol: [1, 48, "h"], "patrol-moto": [1, 25, "h"],
 };
 const png = readFileSync(new URL("../game/sprites/props.png", import.meta.url));
 const W = png.readUInt32BE(16), H = png.readUInt32BE(20);
@@ -50,11 +51,11 @@ test("uv boxes are inside the PNG and their own cell's 4 px gutter, without over
   assert.equal(used.size, cells.length, "one art per cell");
 });
 
-test("the garden, ladera, transit and colonial ids sit in the second half, all the older ones in the first", () => {
+test("the garden, ladera, transit, colonial and patrol ids sit in the second half, all the older ones in the first", () => {
   const second = ["pine", "palm", "mailbox", "grill", "pool", "bridge", "duck", "rock",
     "pole", "tyres", "dish", "hen", "recycler", "stew", "sofa", "basin",
     "shelter", "stop-sign", "taxi-sign", "shelter-wood", "route-map", "taxi-booth",
-    "fountain-stone", "lantern", "well", "cafe-table", "crafts", "geraniums", "bell", "easel"];
+    "fountain-stone", "lantern", "well", "cafe-table", "crafts", "geraniums", "bell", "easel", "patrol", "patrol-moto"];
   for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) assert.equal(c.u0 >= 1024, second.includes(id), id);
 });
 
@@ -82,4 +83,8 @@ test("solids sit inside the art box, only where the plan has one", () => {
     assert.ok(solid.w > 0 && solid.h > 0, id);
     assert.ok(solid.dx >= -w / 2 && solid.dy >= -h / 2 && solid.dx + solid.w <= w / 2 + 1e-9 && solid.dy + solid.h <= h / 2 + 1e-9, id);
   }
+});
+
+test("patrol car and bike block like the car and the bike", () => {
+  for (const id of ["patrol", "patrol-moto"]) assert.deepEqual(PROPS[id].solid, { dx: -PROPS[id].w / 2, dy: -PROPS[id].h / 2, w: PROPS[id].w, h: PROPS[id].h }, id);
 });

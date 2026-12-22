@@ -166,3 +166,21 @@ test("sign font: every letter and digit has its own shape, accents and the tilde
   assert.ok(shapes.every(Boolean));
   assert.equal(new Set(shapes).size, chars.length);
 });
+
+test("civic cells: the extension's last row, no old cell moves, signs full size, the rest quarters; plates stop above them", () => {
+  const { c, fills } = ctx();
+  const a = paintAtlas(c, 1024, 2048, 2048), px = (r) => [r.u0 * 2048, r.v0 * 2048, r.u1 * 2048, r.v1 * 2048];
+  const signs = Object.values(a.civic.signs).map(px), flats = Object.entries(a.civic).filter(([k]) => k !== "signs").map(([, r]) => px(r));
+  assert.deepEqual(Object.keys(a.civic.signs), ["police", "hospital", "health", "school", "market"]);
+  assert.equal(flats.length, 10);
+  for (const [list, side] of [[signs, 120], [flats, 56]]) for (const [x0, y0, x1, y1] of list) {
+    assert.deepEqual([x1 - x0, y1 - y0], [side, side]);
+    assert.ok(x0 >= 1028 && x1 <= 2044 && y0 >= 900 && y1 <= 1020);
+  }
+  const all = [...signs, ...flats];
+  for (const [i, p] of all.entries()) for (const q of all.slice(i + 1)) assert.ok(p[2] < q[0] || q[2] < p[0] || p[3] < q[1] || q[3] < p[1], "overlap");
+  fills.length = 0;
+  let n = 0;
+  assert.throws(() => { for (; n < 200; n++) assert.ok(a.signLine(`LA ESPERANZA ${n}`).uv.v1 * 2048 <= 892); }, /no room/);
+  assert.ok(n >= 30, `${n} of the longest plates`);
+});

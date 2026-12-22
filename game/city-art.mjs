@@ -284,6 +284,52 @@ const SLAB = (r) => {
 };
 const CHALK = (r) => r("#d9ccb0", 0, 0, N, N);
 
+// Public buildings. Roof signs in the shops' style, and flat colours for their walls, roofs and the market's crates.
+const poly = (r, c, pts) => {
+  for (let y = 0; y < N; y += 2) {
+    const at = y + 1, xs = [];
+    pts.forEach(([ax, ay], i) => { const [bx, by] = pts[(i + 1) % pts.length]; if ((ay <= at) !== (by <= at)) xs.push(ax + ((at - ay) * (bx - ax)) / (by - ay)); });
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) r(c, Math.round(xs[i]), y, Math.round(xs[i + 1]) - Math.round(xs[i]), 2);
+  }
+};
+const STAR = [...Array(10)].map((_, i) => { const a = (i * Math.PI) / 5, d = i % 2 ? 19 : 48; return [60 + d * Math.sin(a), 64 - d * Math.cos(a)]; });
+const cross = (c) => (r) => { r(c, 45, 19, 30, 82); r(c, 19, 45, 82, 30); };
+const CIVIC_SIGNS = {
+  police: sign(W, "#0f5c2e", (r) => poly(r, W, STAR)),
+  hospital: sign("#d32024", W, cross("#d32024")),
+  health: sign("#238636", W, cross("#238636")),
+  school: sign(W, "#1e56a8", (r, bg) => { // open book
+    poly(r, W, [[14, 30], [58, 42], [58, 96], [14, 84]]); poly(r, W, [[106, 30], [62, 42], [62, 96], [106, 84]]);
+    for (let y = 50; y <= 74; y += 12) { poly(r, bg, [[22, y - 6], [50, y + 2], [50, y + 6], [22, y - 2]]); poly(r, bg, [[98, y - 6], [70, y + 2], [70, y + 6], [98, y - 2]]); }
+  }),
+  market: sign(W, "#ee8a14", (r) => { // basket of fruit
+    disc(r, "#c62828", 40, 52, 18); disc(r, "#238636", 80, 52, 18); disc(r, "#ffd21e", 60, 40, 19);
+    poly(r, "#6b3409", [[16, 58], [104, 58], [90, 100], [30, 100]]);
+    r("#ffd98a", 20, 66, 80, 6); r("#ffd98a", 26, 82, 68, 6);
+  }),
+};
+const windows = (r) => { for (const x of [14, 50, 86]) { r("#8a8e92", x - 2, 44, 24, 52); r("#35485c", x, 46, 20, 48); r("#8a8e92", x, 68, 20, 3); } };
+const crate = (tones) => (r) => {
+  r("#6b4423", 0, 0, N, N);
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) disc(r, tones[(i + j) % tones.length], 22 + 38 * i, 22 + 38 * j, 17);
+};
+const CIVIC_FLATS = {
+  wallPolice: (r) => { r("#f4f5f2", 0, 0, N, N); r("#1e8a46", 0, 0, N, 30); windows(r); r("#1e8a46", 0, N - 10, N, 10); },
+  wallWhite: (r) => { r("#f4f5f2", 0, 0, N, N); r("#c9ccc8", 0, 0, N, 8); windows(r); r("#9a9d99", 0, N - 10, N, 10); },
+  roof: (r) => { r("#eef0ec", 0, 0, N, N); for (let i = 0; i < 24; i++) r("#e2e4df", (i * 37) % (N - 4), (i * 53) % (N - 4), 4, 4); },
+  green: (r) => r("#1e8a46", 0, 0, N, N),
+  red: (r) => r("#e3262b", 0, 0, N, N),
+  blue: (r) => r("#1f5fe0", 0, 0, N, N),
+  fruit: crate(["#e3262b", "#ffa81e", "#ffd21e"]),
+  veg: crate(["#3f9b3a", "#8fc24a", "#e3262b"]),
+  flag: (r) => { r("#fcd116", 0, 0, N, 60); r("#0038a8", 0, 60, N, 30); r("#ce1126", 0, 90, N, 30); }, // Colombia
+  helipad: (r) => {
+    r("#8a8d90", 0, 0, N, N); disc(r, W, 60, 60, 56); disc(r, "#8a8d90", 60, 60, 44);
+    r(W, 36, 30, 14, 60); r(W, 70, 30, 14, 60); r(W, 50, 53, 20, 14);
+  },
+};
+
 // Street-name plates. 5x7 pixel font, a row per base-32 digit; an accent takes the top two rows and the letter squeezes into five.
 const FONT = Object.fromEntries(("A:ehhvhhh B:uhhuhhu C:ehggghe D:uhhhhhu E:vgguggv F:vgguggg G:ehgnhhf H:hhhvhhh I:e44444e J:72222ic K:hikokih L:ggggggv M:hrllhhh " +
   "N:hhpljhh O:ehhhhhe P:uhhuggg Q:ehhhlid R:uhhukih S:fgge11u T:v444444 U:hhhhhhe V:hhhhha4 W:hhhllla X:hha4ahh Y:hhha444 Z:v1248gv " +
@@ -299,6 +345,7 @@ const TEXELS = 4, PLATE_MIN = 40, PLATE_MAX = 64, PLATE_PX = 12 * TEXELS, FONT_P
 const columns = (line) => [...line.toUpperCase().normalize("NFC")].reduce((n, ch) => n + (glyph(ch) ? 6 : 4), -1);
 export const plateWidth = (line) => Math.min(PLATE_MAX, Math.max(PLATE_MIN, Math.ceil((columns(line) * FONT_PX + 2 * PAD) / TEXELS)));
 const SIGNS_Y = 2 * CELL; // the extension's first two rows hold the discs, planks and ladera cells
+const CIVIC_ROW = 7; // the public buildings take the extension's last row, so the plates stop above it
 
 /** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, ripple, planks and barrio cells into those right of it;
  *  `height` and `width` are the full canvas size (u and v are relative to it). */
@@ -346,11 +393,15 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size) {
   const ripple = right(RIPPLE, 3, false), planks = right(PLANKS, 4), planksV = right(PLANKS_V, 5);
   const [brick, cementWall, zinc, earthCover, stairs, cement, slab, chalk] = [BRICK, CEMENT_WALL, ZINC, EARTH, STAIRS, CEMENT, SLAB, CHALK].map((draw, i) => right(draw, 6 + i));
   const houseWalls = [...painted, brick, cementWall];
+  let k = CIVIC_ROW * per;
+  const civicSigns = Object.fromEntries(Object.entries(CIVIC_SIGNS).map(([key, draw]) => [key, right(draw, k++)]));
+  const civicFlats = Object.fromEntries(Object.entries(CIVIC_FLATS).map(([key, draw], i) =>
+    [key, paint(draw, size + ((k + (i >> 2)) % per) * CELL + (i % 2) * (CELL / 2) + GUT, CIVIC_ROW * CELL + ((i >> 1) % 2) * (CELL / 2) + GUT, CELL / 2)]));
   // Sign plates are painted when the map asks for them, in shelves below the extension's cells; call before uploading.
   let sx = 0, sy = SIGNS_Y;
   const shelf = (w, h) => {
     if (sx + w + 2 * GUT > size) { sx = 0; sy += PLATE_PX + 2 * GUT; }
-    if (sy + h + 2 * GUT > size) throw new Error("city-art: no room for more sign plates");
+    if (sy + h + 2 * GUT > CIVIC_ROW * CELL) throw new Error("city-art: no room for more sign plates");
     const x = size + sx + GUT, y = sy + GUT;
     sx += w + 2 * GUT;
     return [x, y, { u0: x / width, v0: y / height, u1: (x + w) / width, v1: (y + h) / height }];
@@ -380,5 +431,5 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size) {
   };
   const covers = { earth: earthCover, stairs, cement, asphalt: ground[0], sidewalk: ground[1] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers, signLine, signPost };
+  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, signLine, signPost };
 }

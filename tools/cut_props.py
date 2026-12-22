@@ -21,9 +21,9 @@ SHEETS = {"yard": (ROOT / "tools" / "props" / "yard-sheet.png", 4, 2), "street":
           "transit": (ROOT / "tools" / "props" / "transit-sheet.png", 3, 2),
           "colonial": (ROOT / "tools" / "props" / "colonial-sheet.png", 4, 2)}
 # these sheets fill the second half of props.png
-SECOND_HALF = ("garden", "ladera", "transit", "colonial")
+SECOND_HALF = ("garden", "ladera", "transit", "colonial", "patrol")
 # each of these gets 128 colours of its own, see repaint
-OWN_PALETTE = ("ladera", "transit", "colonial")
+OWN_PALETTE = ("ladera", "transit", "colonial", "patrol")
 # the sofa starts left of its grid cell: move that edge into the gap after the stew, {(sheet, row, column): x}
 EDGES = {("ladera", 1, 2): 846}
 # drawings that cross their grid cell, cut by outline instead: {(sheet, row, column): (left, top, right, bottom)}
@@ -51,6 +51,8 @@ REGIONS = {"cart": UMBRELLA}
 FLIPPED = {"goal-back"}
 CAR_IDS = ("sedan-red", "sedan-blue", "sedan-silver", "taxi", "suv-black")
 CAR_BOXES = {v[0]: v[2:6] for v in VEHICLES}
+# the police bike is the red one in a white tank with green ends
+TANK = [(0, 0.3), (1, 0.3), (1, 0.66), (0, 0.66)]
 
 # id, sheet, col, row, world size, axis the size refers to, solid, variants
 TABLE = [
@@ -131,6 +133,9 @@ TABLE = [
     ("geraniums", "colonial", 1, 1, 20, "w", None, [[], [(*RED, 330, 0.6, 1.08)], [(*RED, 0, 0.05, 1.1)]]),
     ("bell", "colonial", 2, 1, 34, "w", ("part", 0, 0.75, 1, 1), [[]]),
     ("easel", "colonial", 3, 1, 28, "w", ("part", 0, 2 / 3, 1, 1), [[]]),
+    # no sheet of their own: the police car of the traffic sheet and the parked bike repainted
+    ("patrol", "patrol", 0, 0, 48, "h", "full", [[]]),
+    ("patrol-moto", "patrol", 0, 0, 25, "h", "full", [[(*RED, 135, 0.95, 0.8)]]),
 ]
 
 
@@ -252,12 +257,17 @@ def compose():
     used = [0, 0]  # cells taken in each half
     masks = {s: np.zeros((height, 2 * W), bool) for s in OWN_PALETTE}
     for pid, src, col, row, size, axis, solid, variants in TABLE:
-        arts = [cut_car(v) for v in CAR_IDS] if src == "cars" else [cut(src, col, row)] * len(variants)
+        if src == "patrol":
+            arts = [cut_car("police") if pid == "patrol" else cut("pets", 0, 1)]
+        else:
+            arts = [cut_car(v) for v in CAR_IDS] if src == "cars" else [cut(src, col, row)] * len(variants)
         cells = []
         for art, rules in zip(arts, variants):
             painted = recolour(art, rules)
             if pid in REGIONS:
                 painted = np.where(inside(art, REGIONS[pid])[..., None], painted, art)
+            if pid == "patrol-moto":
+                painted = np.where(inside(art, TANK)[..., None], recolour(art, [(*RED, 0, 0.03, 1.15)]), painted)
             if pid in FLIPPED:
                 painted = painted[::-1]
             g = shrink(painted)
