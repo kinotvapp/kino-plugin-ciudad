@@ -13,6 +13,7 @@ const BUMP = 14, STARE_MS = 2000, STARE_STREET_MS = 600, CALM_MS = 3000; // in t
 const HURT_MS = 200, DOWN_MS = 3500, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
 const CHASE = 70, CHASE_AWAY = 55, CLOSE = 24; // away: slower than he walks
 const STRIKE = 30, STRIKE_MS = 180, STRIKE_LANDS = 120, STRIKE_DAMAGE = 9, STRIKE_GAP = 1300, STRIKE_SPREAD = 601;
+const MERCY_MS = 1000; // one blow of theirs at most hurts him in this long, counters included; cars are not theirs
 // % of the blows on their guard they stop: when he takes EASY_MS from one to the next, and when he rushes them (RUSH_MS or less).
 const FIGHTER_BLOCKS = [55, 97], STUBBORN_BLOCKS = [60, 100], EASY_MS = 1000, RUSH_MS = 300, BLOCK_DAMAGE = 1;
 const AWAY = 64, FOLLOW_MS = 3000, FOLLOW = 160;
@@ -30,7 +31,7 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
   // Kino: what he is doing, for how long, which way and to whom (null once it has landed).
   let act = NONE, actMs = 0, actDir = -1, target = null, targetId = -1, wanted = 0, sinceBlow = Infinity, inRow = 0, rush = 0;
   // The foe: how long their blow has lasted and whether it is still to land, the wait for the next one, how far they have followed.
-  let foe = null, foeId = -1, strikeMs = 0, toLand = false, nextStrike = 0, followMs = 0, followed = 0;
+  let foe = null, foeId = -1, strikeMs = 0, toLand = false, nextStrike = 0, followMs = 0, followed = 0, mercy = 0;
   let last = null, lastId = -1, barMs = 0; // the last one hurt
   const box = { x: 0, y: 0, w: 8, h: 8 };
 
@@ -165,7 +166,8 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
       if (strikeMs >= STRIKE_MS) foe.pose = GUARD;
       if (!toLand || strikeMs < STRIKE_LANDS) return;
       toLand = false;
-      if (d > REACH || !hitKino(STRIKE_DAMAGE)) return;
+      if (d > REACH || mercy > 0 || !hitKino(STRIKE_DAMAGE)) return;
+      mercy = MERCY_MS;
       emit("hurt", kx, ky, dx / d, dy / d);
       act = HURT; actMs = 0; actDir = dirIndex(-dx, -dy); target = null;
       return;
@@ -224,7 +226,7 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
       kx = kino.x; ky = kino.y;
       const standing = kino.vx === 0 && kino.vy === 0;
       if (!standing) dir = -1;
-      actMs += dt; sinceBlow += dt; strikeMs += dt; nextStrike -= dt; barMs -= dt;
+      actMs += dt; sinceBlow += dt; strikeMs += dt; nextStrike -= dt; barMs -= dt; mercy -= dt;
       if (foe && (foe.id !== foeId || !citizens.held(foe))) foe = null; // recycled
       if (!kino.alive) reset();
       for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); wait(p, dt); runOver(p, cars); }
