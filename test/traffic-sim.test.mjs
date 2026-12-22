@@ -443,8 +443,8 @@ function simulateParked(seed, { count = 30, ms = SIM_MS, changeMs = 0 }) {
   const { places, list: at, rnd } = parkedPlaces(seed), tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals }), DT = 1000 / 60;
   let list = at, bodies = list.map((i) => asCar(parkedAt(i)));
   tr.setParked(list.map(parkedAt));
-  const m = { things: list.length, rounds: 0, longest: 0, overlaps: 0, onThing: 0, stoppedInJunction: 0, snaps: 0, turnRate: 0, speedOut: 0, offRoad: 0, moving: 0, frames: 0, leftHalfway: 0, came: 0 };
-  const x = new Float64Array(count), y = new Float64Array(count), v = new Float64Array(count), a0 = new Float64Array(count), was = new Uint8Array(count), first = new Int32Array(count).fill(-1), since = new Float64Array(count);
+  const m = { things: list.length, rounds: 0, longest: 0, held: 0, overlaps: 0, onThing: 0, stoppedInJunction: 0, snaps: 0, turnRate: 0, speedOut: 0, offRoad: 0, moving: 0, frames: 0, leftHalfway: 0, came: 0 };
+  const x = new Float64Array(count), y = new Float64Array(count), v = new Float64Array(count), a0 = new Float64Array(count), was = new Uint8Array(count), first = new Int32Array(count).fill(-1), since = new Float64Array(count), held = new Float64Array(count);
   for (let t = DT, next = changeMs || Infinity; t <= ms; t += DT) {
     const at = places[Math.min(3, Math.floor(t / ms * 4))];
     clampCamera(cam, at.c * T + 16, at.r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
@@ -462,6 +462,7 @@ function simulateParked(seed, { count = 30, ms = SIM_MS, changeMs = 0 }) {
       const out = !c.arc && Math.abs(c.x - c.tx) + Math.abs(c.y - c.ty) > 8;
       if (out) { if (!was[i]) m.rounds++; m.speedOut = Math.max(m.speedOut, c.speed); if (inJ[Math.floor(c.y / T) * cols + Math.floor(c.x / T)] || !isRoad(Math.floor(c.x / T), Math.floor(c.y / T))) m.offRoad++; }
       was[i] = out;
+      m.held = Math.max(m.held, held[i] = c.go >= 0 ? held[i] + DT : 0); // the cells of both lanes
       // how long the first in line waits behind one it can pass, but for what keeps the way shut for good
       const ahead = c.speed < 20 && !out && c.vehicle.kind !== "heavy" ? thingAhead(c, list) ?? -1 : -1;
       if (!same || ahead !== first[i]) { first[i] = ahead; since[i] = 0; }
@@ -503,6 +504,7 @@ for (const seed of [1, 2, 3, 4, 5]) {
     const m = simulateParked(seed, {});
     if (FULL) console.log(`parked, seed ${seed}`, JSON.stringify(m));
     checkParked(m);
+    assert.ok(m.held > 2000 && m.held <= 4500, `both lanes held for ${m.held} ms`); // nobody stops on the way
     assert.ok(m.things >= 10 && m.rounds >= 15, `${m.rounds} went round ${m.things}`);
   });
 }

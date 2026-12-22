@@ -898,3 +898,151 @@ test("parked: on an avenue with a strip between its lanes nobody goes round; dri
   assert.equal(came, 0);
   assert.equal(tr.stats.breakerFires, 0);
 });
+
+// The first in line behind one stands beside the other, whose way round is kept clear: nobody would ever get to either.
+test("parked: two on opposite sides, too close for a car to wait between them: nobody is sent into the street", () => {
+  for (let gap = 3; gap <= 9; gap += 0.5) {
+    const tr = createTraffic({ lanes: longLanes, tile: T, vehicles: taxi, count: 14, seed: 5, signals: longSig }), still = new Float64Array(14);
+    tr.setParked([inLane(19), { x: 5 * T + 16, y: (19 - gap) * T + 16, w: 48, h: 26, angle: 0, kind: "car" }]);
+    let longest = 0; // standing in that street
+    drive(tr, 240000, () => tr.cars.forEach((c, i) => {
+      still[i] = c.placed && c.speed < 5 && c.x < 6 * T && c.x > 4 * T && c.y > 6 * T && c.y < 34 * T ? still[i] + DT : 0;
+      longest = Math.max(longest, still[i]);
+    }));
+    assert.ok(longest < 30000, `${gap} cells apart: somebody stands for ${Math.round(longest / 1000)} s`);
+    assert.equal(tr.stats.breakerFires, 0);
+  }
+});
+
+// A T with crosswalks: the first behind the thing waits for the bus at the light beside it, the bus for the second car, which
+// stands where the bus swings through its only turn, and the second car for the first.
+test("parked: three that wait for each other round one get going again", () => {
+  const T3 = buildLanes(LONG, LONG, (c, r) => c >= 0 && r >= 0 && c < LONG && r <= 35 && (wide(c) || wide(r))), stem = (c, r) => (c === 34 || c === 35) && (r === 32 || r === 33), S = buildSignals(T3, LONG, LONG, stem);
+  const tr = createTraffic({ lanes: T3, tile: T, vehicles: [taxi[0], { ...bus, weight: 1e-9 }], count: 3, seed: 2, signals: S }), [first, second, coach] = tr.cars;
+  Object.assign(coach, { vehicle: bus, cls: 1, swing: swingMask(bus.length, bus.width, T) });
+  const up = (i, c, r, d) => { const dy = d ? 1 : -1; tr.put(i, c * T + 16, r * T + 16, T3.at(c, r, d), T3.at(c, r + dy, d), T3.at(c, r + 2 * dy, d)); };
+  tr.setParked([{ x: 35 * T + 16, y: 27 * T + 16, w: 48, h: 26, angle: 0, kind: "car" }]);
+  up(0, 35, 31, 0); up(1, 35, 33, 0); up(2, 34, 27, 2);
+  let ring = false, over = 0;
+  const end = drive(tr, 180000, () => {
+    ring ||= first.speed < 1 && second.speed < 1 && coach.speed < 1 && coach.blk === 1 && second.lead === 0;
+    if (apart(coach, first) < -2 || apart(coach, second) < -2 || apart(first, second) < -2) over++;
+    return first.y < 20 * T && coach.x < 30 * T;
+  });
+  assert.ok(ring, "the three do wait for each other");
+  assert.ok(end > 0, `first at ${first.x / T},${first.y / T}, bus at ${coach.x / T},${coach.y / T}`);
+  assert.equal(over, 0, "overlap frames");
+});
+
+// how long it is out of its lane at most: nothing on its way makes it stop, or it would not have set off
+const heldFor = (tr, ms, each) => { let since = 0, longest = 0; drive(tr, ms, (t) => { since = tr.cars[0].go >= 0 ? since + DT : 0; longest = Math.max(longest, since); return each?.(t); }); return longest; };
+test("parked: it never sets off without the road to come back: not over a crosswalk or a line, not behind who stands ahead, not into one in the next lane", () => {
+  const S = buildSignals(longLanes, LONG, LONG, (c, r) => (c === 4 || c === 5) && (r === 32 || r === 33)), lamp = (light) => ({ ...S, stateOf: (i) => (S.stopOf[i] >= 0 ? light : -1), leftStateOf: (i) => (S.stopOf[i] >= 0 ? light : -1) });
+  assert.ok(S.stopOf[longLanes.at(4, 31, 2)] >= 0);
+  const tally = { line: [0, 0], ahead: [0, 0], beside: [0, 0] }, score = (what, went) => tally[what][went ? 1 : 0]++;
+  for (const light of [0, 2]) for (let r = 24; r < 32; r += 0.25) { // ever nearer to the crosswalk
+    const tr = street({ signals: lamp(light) }), car = tr.cars[0];
+    go(tr, 0, 4, 18, 2); tr.setParked([inLane(r)]);
+    let went = false;
+    const held = heldFor(tr, 15000, () => { if (car.go >= 0) { went = true; assert.ok(car.y + car.hy * 24 <= 32 * T, `row ${r}: over the line, nose ${(car.y + car.hy * 24) / T}`); assert.ok(car.boxS < 0, "it holds the junction before it is back"); } });
+    assert.ok(held <= 4500, `row ${r}, light ${light}: ${held} ms on the way`); score("line", went);
+  }
+  for (let r = 17; r < 27; r += 0.25) { // somebody stands ahead
+    const tr = street({ count: 2 }), [car, ahead] = tr.cars, body = boxOf(inLane(14));
+    tr.put(1, 4 * T + 16, r * T, longLanes.at(4, Math.floor(r) - 1, 2), longLanes.at(4, Math.floor(r) + 1, 2), longLanes.at(4, Math.floor(r) + 2, 2)); ahead.cruise = 0; ahead.speed = 0;
+    if (apart(ahead, body) < 4) continue;
+    go(tr, 0, 4, 7, 2); tr.setParked([inLane(14)]);
+    let went = false;
+    const held = heldFor(tr, 15000, () => { went ||= car.go >= 0; assert.ok(apart(car, ahead) > 2); });
+    assert.ok(held <= 4500, `standing at ${r}: ${held} ms on the way`); score("ahead", went);
+  }
+  for (let r = 8; r < 28; r += 0.25) { // one in the next lane
+    const other = { x: 5 * T + 16, y: r * T, w: 48, h: 26, angle: 0, kind: "car" }, tr = street(), car = tr.cars[0];
+    go(tr, 0, 4, 8, 2); tr.setParked([inLane(18), other]);
+    let went = false;
+    const held = heldFor(tr, 15000, () => { went ||= car.go >= 0; assert.ok(apart(car, boxOf(other)) > 0.3); });
+    assert.ok(held <= 4500, `one at ${r} in the next lane: ${held} ms on the way`); score("beside", went);
+  }
+  for (const [what, [no, yes]] of Object.entries(tally)) assert.ok(no >= 4 && yes >= 4, `${what}: ${yes} set off, ${no} did not`);
+});
+
+test("parked: what stands askew by the kerb is in the lane for everybody or for nobody", () => {
+  let inIt = 0, clear = 0;
+  for (let a = 0; a <= 90; a += 15) for (let off = 12; off <= 60; off += 4) {
+    const askew = { x: 6 * T + off - 16, y: 16 * T + 16, w: 48, h: 26, angle: a * Math.PI / 180, kind: "car" };
+    const tr = street(), car = tr.cars[0]; // northbound, in its lane
+    go(tr, 0, 5, 26, 0); tr.setParked([askew]);
+    let slowed = false;
+    drive(tr, 3000, () => { slowed ||= car.speed < 30; });
+    const two = street(), past = two.cars[0]; // southbound, round one beside it
+    go(two, 0, 4, 8, 2); two.setParked([inLane(16), askew]);
+    drive(two, 15000, () => past.y > 24 * T);
+    assert.equal(past.y > 24 * T, !slowed, `${a} degrees, ${off - 16} past the kerb: ${slowed ? "in" : "not in"} the lane, and the other ${past.y > 24 * T ? "goes" : "does not go"} by`);
+    if (slowed) inIt++; else clear++;
+  }
+  assert.ok(inIt >= 10 && clear >= 10, `${inIt} in the lane, ${clear} clear of it`);
+});
+
+test("parked: Kino on the sidewalk is safe where the body passes the kerb, and stops nobody elsewhere", () => {
+  let near = 0;
+  // his box against the far kerb or the near one; there before it sets off, or stepping there ahead of its nose
+  for (const v of DRIVERS) for (const x of [6 * T, 4 * T - 8]) for (const early of [true, false]) for (let y = early ? 12 : 15.25; y < 22; y += 0.25) {
+    const tr = street({ vehicles: [v] }), car = tr.cars[0], kino = { x, y: y * T, w: 8, h: 8 }, name = `${v.id}, Kino at ${x / T},${y}`;
+    go(tr, 0, 4, 8, 2); tr.setParked([inLane(16)]);
+    if (!early) drive(tr, 20000, () => car.go >= 0);
+    tr.setObstacle(kino);
+    let hit = 0;
+    drive(tr, 9000, () => { if (carOverlaps(car, kino)) hit = Math.max(hit, car.speed); });
+    assert.equal(hit, 0, `${name}: hit at ${hit}`);
+    if (car.y < 23 * T) near++;
+    if (y > 20.5 || (x > 5 * T ? y > 18 : y > 15.5 && y < 17)) assert.ok(car.y > 23 * T, `${name}: it stands at ${car.y / T}`);
+    tr.setObstacle(null);
+    drive(tr, 9000, () => car.y > 23 * T);
+    assert.ok(car.y > 23 * T, `${name}, who is gone: it stands at ${car.y / T}`);
+  }
+  assert.ok(near >= 20, `${near} stopped for him`);
+});
+
+test("parked: two going round face to face take turns where their ways meet", () => {
+  let near = 0;
+  for (let gap = 6; gap <= 12; gap += 0.25) {
+    const list = [inLane(14), { x: 5 * T + 16, y: (14 + gap) * T + 16, w: 48, h: 26, angle: 0, kind: "car" }], tr = street({ count: 2 }), [a, b] = tr.cars;
+    go(tr, 0, 4, 7, 2); go(tr, 1, 5, 33, 0); tr.setParked(list);
+    let both = false; // on their way at once, for there is room for both
+    drive(tr, 40000, (t) => {
+      if (a.look > 0 && b.look > 0) { a.look = b.look; a.goAt = b.goAt; } // they make up their minds at the same moment
+      both ||= a.go >= 0 && b.go >= 0;
+      assert.ok(apart(a, b) > 2, `${gap} cells apart, t ${t}`); for (const p of list) assert.ok(apart(a, boxOf(p)) > 0.3 && apart(b, boxOf(p)) > 0.3); return a.y > 28 * T && b.y < 12 * T; });
+    assert.ok(a.y > 28 * T && b.y < 12 * T, `${gap} cells apart: at ${a.y / T} and ${b.y / T}`);
+    if (!both) near++;
+  }
+  assert.ok(near >= 3, `${near} took turns`);
+});
+
+test("parked: a stream that never ends lets it out", () => {
+  const tr = street({ count: 8 }), [car, ...stream] = tr.cars;
+  for (let i = 1; i < 8; i++) { go(tr, i, 34, 6 + 3 * i, 2); stream[i - 1].cruise = 0; } // waiting for their turn elsewhere
+  go(tr, 0, 4, 6, 2); tr.setParked([inLane(14)]);
+  let wait = 0;
+  const off = drive(tr, 60000, () => {
+    wait = Math.max(wait, car.look);
+    const next = stream.findIndex((o) => o.cruise === 0 || o.y < 7 * T);
+    // far enough apart not to stop before the cells beside it, too near for a gap to go round in
+    if (next >= 0 && !stream.some((o) => o.x < 6 * T && o.y > 20.5 * T)) { go(tr, next + 1, 5, 33, 0); stream[next].cruise = stream[next].speed = 150; }
+    return out(car);
+  });
+  assert.ok(off > 0 && wait > 9000 && wait < 20000, `off at ${off}, after ${wait} ms`);
+});
+
+test("parked: a motorbike behind one that lies on the stop line does not hold the junction", () => {
+  let waits = 0;
+  for (let y = 33; y < 34; y += 0.05) {
+    const tr = street({ vehicles: [VEHICLES.find((v) => v.kind === "moto")] }), car = tr.cars[0];
+    go(tr, 0, 4, 26, 2); tr.setParked([{ x: 4 * T + 16, y: y * T, w: 22, h: 12, angle: Math.PI / 2, kind: "moto" }]);
+    drive(tr, 8000);
+    if (car.y > 34 * T || car.speed > 1) continue;
+    waits++;
+    assert.ok(car.boxS < 0, `one at ${y}: the box is open, from ${car.y / T}`);
+  }
+  assert.ok(waits >= 10, `waits ${waits}`);
+});
