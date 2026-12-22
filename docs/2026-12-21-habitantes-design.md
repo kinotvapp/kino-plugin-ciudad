@@ -1,6 +1,6 @@
 # Citizens: people living in Kino Ciudad
 
-Date: 2026-12-21. Status: waiting for the owner's approval. Extends `2026-12-21-kino-ciudad-design.md`, where pedestrians
+Date: 2026-12-21. Status: approved by the owner on 2026-12-21. Extends `2026-12-21-kino-ciudad-design.md`, where pedestrians
 were a non-goal of the first PoC.
 
 ## Intent
