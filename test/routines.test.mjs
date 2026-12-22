@@ -10,6 +10,7 @@ import { HOBBIES, hobbyOn, likesOf, mealsOf } from "../game/needs.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { HOURS, isOpen } from "../game/prices.mjs";
 import { createRoutines } from "../game/routines.mjs";
+import { LENT } from "../game/routines-data.mjs";
 import { createWays, lawnOf, stopsOf } from "../game/ways.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
@@ -777,4 +778,27 @@ test("who buys stands at `buyers`, on the pavement, and only while the stall is 
     assert.ok(s.from >= open && s.to <= close, `closed: ${tell(p, s)}`);
   }
   assert.ok(bought > 100, String(bought));
+});
+
+test("the ten hot dog carts are lent by turns too: two sellers at most, never both", () => {
+  const carts = places.workplaces().filter((w) => w.cart), sellers = people.filter((p) => p.job.key === "hot-dogs" && !places.postOf(p.id));
+  assert.deepEqual([...LENT], sellers.map((p) => p.id).sort((a, b) => a - b), "LENT (game/routines-data.mjs) is out of date");
+  let attended = 0, open = 0, borrowers = 0;
+  for (const w of carts) {
+    const crew = sellers.filter((p) => weeks.get(p.id).flat().some((s) => s.what === "work" && same(s.place, w)));
+    borrowers += crew.length;
+    assert.ok(crew.length >= 1 && crew.length <= 2, `${crew.length} at ${w.key}`);
+    for (let day = 0; day < WEEK; day++) {
+      const [from, to] = openMs(w, day), there = crew.map((p) => stageOf(p, day).filter((s) => !s.start && DUTY_HERE.has(s.what) && same(s.place, w)));
+      for (const [i, list] of there.entries()) for (const s of list) {
+        assert.ok(s.from >= from && s.to <= to, `closed: ${tell(crew[i], s)}`);
+        for (const other of there.slice(i + 1).flat()) assert.ok(s.to <= other.from || other.to <= s.from, `two at once: ${tell(crew[i], s)}`);
+      }
+      const ms = there.flat().reduce((sum, s) => sum + s.to - s.from, 0);
+      if (crew.length === 2) assert.equal(ms, to - from, `${w.key} day ${day}`);
+      attended += ms; open += to - from;
+    }
+  }
+  assert.equal(borrowers, Math.min(sellers.length, 2 * carts.length));
+  assert.ok(attended / open >= 0.8, `${(attended / open * 100).toFixed(1)} %`);
 });

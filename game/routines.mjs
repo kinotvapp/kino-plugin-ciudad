@@ -32,7 +32,7 @@ import { YEAR, yearDayOf } from "./calendar.mjs";
 import { hash, personId, sectorOf } from "./citizens.mjs";
 import { HOBBIES, SHIFTS, SHOWS, hobbyOn, likesOf, mealsOf } from "./needs.mjs";
 import { HOURS } from "./prices.mjs";
-import { BEATS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, FRONT, HABITS, INDOORS, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK } from "./routines-data.mjs";
+import { BEATS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, FRONT, HABITS, INDOORS, LENT, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK } from "./routines-data.mjs";
 
 const MIN = 1000, DAY = 1440 * MIN, CELL = 32;
 const WALK = 80, BUS = 160; // units a game minute, out of sight. On screen they walk at half of it: the streets make up for that
@@ -71,7 +71,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   const folk = new Map(), homePlace = (h) => ({ kind: "home", name: null, x: h.x, y: h.y, zone: h.zone });
   // What a day needs of whoIs, kept for good: the rest of it is several times as much.
   function keep({ id, sex, age, first, last, spouse, pet, job, lives, traits }) {
-    const officer = places.officerOf(id), door = places.homeOf(id), at = places.postOf(id) ?? cartOf(id, job, door), rounds = ROUNDS[officer ? "police" : job.key];
+    const officer = places.officerOf(id), door = places.homeOf(id), at = places.postOf(id) ?? cartOf(id), rounds = ROUNDS[officer ? "police" : job.key];
     const post = at && { ...at, zone: places.zoneAt(at.x, at.y)?.key }, works = job.kind === "work" || job.kind === "study";
     const p = { id, sex, age, first, last, spouse, pet, job, lives, traits, officer, post, works, rounds, home: homePlace(door), house: door.kind === "house" };
     p.lead = Math.min(id, (officer ? officer.partner : spouse) ?? id); // whose dice the two share
@@ -84,10 +84,21 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     folk.set(id, p);
     return p;
   }
-  // Who sells and has no stall of their own: one of the carts of what they sell, lent.
-  function cartOf(id, job, door) {
-    const cart = job.place === "stall" ? pick(places.workplaces().filter((w) => w.cart && w.sells === job.key), door, door, id, 100, Infinity) : null;
-    return cart && { ...cart, address: { es: `en ${cart.name.es}`, en: `at ${cart.name.en}` } };
+  // Who sells and has no stall of their own: one of the carts of what they sell, lent to two at most, who take turns as at a stall. The
+  // carts with nobody go first, each to the one it is nearest to in the order of the ids; who finds none sells as if there were no carts.
+  let lent = null;
+  function cartOf(id) {
+    if (!lent) {
+      lent = new Map();
+      const crews = new Map(places.workplaces().filter((w) => w.cart).map((w) => [w, []]));
+      for (const other of LENT) {
+        const door = places.homeOf(other), list = [...crews.keys()], empty = list.filter((w) => !crews.get(w).length);
+        const cart = door && !places.postOf(other) && pick(empty.length ? empty : list.filter((w) => crews.get(w).length < 2), door, door, other, 100, Infinity);
+        if (cart) crews.get(cart).push(other);
+      }
+      for (const [cart, crew] of crews) crew.forEach((other, turn) => lent.set(other, { ...cart, turn: [turn, crew], address: { es: `en ${cart.name.es}`, en: `at ${cart.name.en}` } }));
+    }
+    return lent.get(id) ?? null;
   }
   // Four or five things to do by their door, theirs for good, two of them good for the evening too.
   function habitsOf({ id, age, house }) {
