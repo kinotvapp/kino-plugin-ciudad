@@ -2,7 +2,7 @@
 // and the clock: nothing is stored per person. Only Kino's body is saved (createBody, at the end).
 //
 //   HOBBIES                 { key, es, en, done, place, thing, hours [from, to] in minutes, cost, lift 1 to 3, who, w }
-//   likesOf(who)            { weekend, weekdays: [a, b] }, three keys
+//   likesOf(who)            { weekend, weekdays: [a, b] }, three keys; remembered with the who object (do not change it)
 //   hobbyOn(who, day)       { key, from, to } in clock.ms, or null
 //   mealsOf(who, day)       { breakfast, lunch, supper }, each { meal, at, place ("home" or a shop), thing, price }
 //   hunger(who, ms, opts)   0 just eaten to 1 (six hours awake). opts.missed: true, or (meal) => true, for a bought meal they could not pay
@@ -14,7 +14,7 @@ import { priceOf } from "./prices.mjs";
 
 const HOUR = 60000, DAY = 24 * HOUR, MIN = 1000;
 const HUNGRY_MS = 6 * HOUR, CHEER_MS = 8 * HOUR, BED = 22.5 * HOUR;
-// Meals are up to 7.5 h apart: only an overdue one weakens, so that most fight at 1. Kino's hunger stops at 1, so his starts at 0.7.
+// Meals are rarely more than 7.5 h apart: only an overdue one weakens, so that most fight at 1. Kino's hunger stops at 1, so his starts at 0.7.
 const WEAK_FROM = 7.5 * HOUR, WEAK_TO = 10.5 * HOUR, KINO_WEAK_FROM = 0.7;
 
 const hobby = (key, es, en, doneEs, doneEn, place, thing, from, to, lift, w, who = {}) =>
@@ -29,7 +29,7 @@ export const HOBBIES = [
   hobby("pigeons", "echarles maíz a las palomas", "feeding the pigeons", "Viene de echarles maíz a las palomas", "Just back from feeding the pigeons", "plaza", null, 7, 18, 1, 1.5, { ages: [40, 99], traits: ["patient", "nostalgic"] }),
   hobby("museum", "ir al museo", "going to museums", "Viene del museo", "Just back from the museum", "museum", null, 9, 17, 2, 0.8, { traits: ["curious", "thoughtful"] }),
   hobby("mass", "ir a misa", "going to mass", "Viene de misa", "Just back from mass", "church", null, 6, 20, 2, 1.15, { ages: [35, 99] }),
-  hobby("coffee", "echar un tinto con {un amigo|una amiga}", "having a coffee with a friend", "Viene de echar un tinto con {un amigo|una amiga}", "Just back from a coffee with a friend", "cafe", "tinto", 8, 21, 2, 1, { traits: ["talkative", "fond of gossip"] }),
+  hobby("coffee", "echar un tinto con {un amigo|una amiga}", "having a coffee with a friend", "Viene de echar un tinto con {un amigo|una amiga}", "Just back from a coffee with a friend", "panaderia", "tinto", 8, 20, 2, 1, { traits: ["talkative", "fond of gossip"] }),
   hobby("running", "salir a trotar junto al lago", "running by the lake", "Viene de trotar", "Just back from a run", "lake", null, 5, 20, 2, 1.2, { ages: [18, 62], traits: ["an early riser"] }),
   hobby("dancing", "ir a la rumba del parque", "dancing in the park", "Viene de la rumba en el parque", "Just back from dancing in the park", "park", null, 7, 21, 3, 0.9, { traits: ["cheerful", "fond of parties"] }),
   hobby("cooking", "cocinar para la familia", "cooking for the family", "Acaba de cocinar para la familia", "Has just cooked for the family", "home", null, 9, 21, 2, 0.85, { traits: ["generous", "affectionate"] }),
@@ -68,24 +68,59 @@ function draw(who, key, list, own) {
 const together = (who) => who.spouse != null && roll(Math.min(who.id, who.spouse), 0, 52) < 2 / 3;
 const weekendKey = (who) => together(who) ? Math.min(who.id, who.spouse) : who.id;
 
-export function likesOf(who) {
-  const mine = HOBBIES.filter((h) => may(h, who));
+// Shifts in minutes of a working or study day (identity's job.hours; films at 15:00, 18:00 and 21:00 as in films.mjs).
+const SHIFTS = { morning: [360, 840], day: [480, 1020], afternoon: [840, 1140], evening: [1110, 1410], night: [1320, 1800] };
+const PREFER = { morning: 15 * 60, day: 18 * 60, afternoon: 10 * 60, evening: 10 * 60, night: 17 * 60 };
+const SHOWS = [15 * 60, 18 * 60, 21 * 60];
+
+// The minute an hour of it starts on a week or weekend day, or null when their shift leaves no room.
+function startOf(h, who, weekend) {
+  const kind = who.job?.kind ?? "work", working = !weekend && (kind === "work" || kind === "study");
+  const hours = working ? who.job?.hours ?? "day" : null, shift = SHIFTS[hours], [open, close] = h.hours;
+  const clear = (from, to, s) => s + 60 <= from || s >= to;
+  const free = (s) => s >= open && s + 60 <= close && (!shift || clear(shift[0], shift[1], s) && clear(shift[0] - 1440, shift[1] - 1440, s));
+  const wants = working ? PREFER[hours] ?? 18 * 60 : weekend && kind !== "retired" && kind !== "home" ? 11 * 60 : 10 * 60;
+  if (h.key === "cinema") return SHOWS.find((s) => s >= wants && free(s)) ?? SHOWS.find(free) ?? null;
+  const start = Math.max(open, Math.min(close - 60, wants));
+  return free(start) ? start : null;
+}
+
+// What has been worked out of somebody, kept as long as their whoIs is: it is asked a few times a second.
+const known = new WeakMap();
+function of(who) {
+  let k = known.get(who);
+  if (!k) known.set(who, k = { likes: null, times: null, meals: new Map(), hobbies: new Map() });
+  return k;
+}
+function keep(map, day, make) {
+  let v = map.get(day);
+  if (v === undefined) {
+    if (map.size >= 8) map.clear(); // a few days are all that is ever asked at once
+    map.set(day, v = make());
+  }
+  return v;
+}
+
+export const likesOf = (who) => of(who).likes ??= drawLikes(who);
+function drawLikes(who) {
+  const mine = HOBBIES.filter((h) => may(h, who)), week = mine.filter((h) => startOf(h, who, false) !== null);
   const weekend = together(who) ? draw(who, weekendKey(who), mine.filter((h) => !h.who.ages), false) : draw(who, who.id, mine, true);
-  const a = draw(who, who.id + 0x100000, mine.filter((h) => h.key !== weekend), true);
-  const b = draw(who, who.id + 0x200000, mine.filter((h) => h.key !== weekend && h.key !== a), true);
+  const a = draw(who, who.id + 0x100000, week.filter((h) => h.key !== weekend), true);
+  const b = draw(who, who.id + 0x200000, week.filter((h) => h.key !== weekend && h.key !== a), true);
   return { weekend, weekdays: [a, b] };
 }
 const weekendDay = (who, key) => key === "mass" || roll(Math.min(who.id, who.spouse ?? who.id), 0, 54) < 0.5 ? 6 : 5; // 5 Saturday, 6 Sunday
 
-export function hobbyOn(who, day) {
+export const hobbyOn = (who, day) => keep(of(who).hobbies, day, () => planned(who, day));
+function planned(who, day) {
   const { weekend, weekdays } = likesOf(who), wd = mod(day, 7);
   let key = null;
   if (wd >= 5) key = wd === weekendDay(who, weekend) ? weekend : null;
   else if (wd !== 2) key = weekdays[(wd % 3 + (roll(who.id, 0, 56) < 0.5)) % 2]; // Monday and Thursday one, Tuesday and Friday the other
   if (!key) return null;
-  const kind = who.job?.kind ?? "work", [open, close] = byKey.get(key).hours;
-  const wants = kind === "retired" || kind === "home" || who.job?.hours === "evening" || who.job?.hours === "night" ? 10 * 60 : kind === "study" ? 16 * 60 : wd >= 5 ? 11 * 60 : 18 * 60;
-  const from = day * DAY + Math.max(open, Math.min(close - 60, wants)) * MIN;
+  const start = startOf(byKey.get(key), who, wd >= 5);
+  if (start === null) return null;
+  const from = day * DAY + start * MIN;
   return { key, from, to: from + HOUR };
 }
 
@@ -97,9 +132,10 @@ export function cheer(who, ms) {
   return null;
 }
 
-// Meals. The times are each person's own, the same every day. shortcut: night shifts eat and sleep like everybody else.
+// Meals. The times are each person's own, the same every day. shortcut: night shifts eat and sleep like everybody else (most
+// shops are shut when they would eat); give them their own day when somebody is seen doing it.
 const minute = (who, salt, from, span) => from + Math.floor(roll(who.id, 0, salt) * span);
-const times = (who) => [minute(who, 60, 6 * 60, 150), minute(who, 62, 12 * 60, 90), minute(who, 64, 18 * 60 + 30, 75)];
+const times = (who) => of(who).times ??= [minute(who, 60, 6 * 60, 150), minute(who, 62, 12 * 60, 90), minute(who, 64, 18 * 60 + 30, 75)];
 const LUNCH_OUT = [0.4, 0.5, 0.6, 0.7, 0.75, 0.8];
 const SHOPS = {
   breakfast: [["panaderia", "desayuno"]],
@@ -107,7 +143,8 @@ const SHOPS = {
   supper: [["stall", "arepas"], ["stall", "hot-dogs"], ["stall", "empanadas"], ["panaderia", "pan"]],
 };
 
-export function mealsOf(who, day) {
+export const mealsOf = (who, day) => keep(of(who).meals, day, () => cooked(who, day));
+function cooked(who, day) {
   const [b, l, s] = times(who), kind = who.job?.kind ?? "work", weekend = mod(day, 7) >= 5, date = mod(day, 30);
   const working = !weekend && (kind === "work" || kind === "study"), stratum = who.lives?.stratum ?? 1;
   const purse = date >= 23 ? 0.5 : date < 7 ? 1.1 : 1; // short of money at the end of the month
@@ -132,11 +169,14 @@ function awake(from, to, wake) {
 const hungerSince = (from, to, wake) => Math.min(1, awake(from, to, wake) / HUNGRY_MS);
 const share = (x, from, to) => Math.max(0, Math.min(1, (x - from) / (to - from))); // of the most that hunger can take
 
+const eaten = (m, missed) => m.place === "home" || !(typeof missed === "function" ? missed(m) : missed);
+const LATEST = ["supper", "lunch", "breakfast"];
 function lastMeal(who, ms, missed) {
   for (let day = Math.floor(ms / DAY), i = 0; i < 3; i++, day--) {
-    const { breakfast, lunch, supper } = mealsOf(who, day);
-    for (const m of [supper, lunch, breakfast]) {
-      if (m.at <= ms && (m.place === "home" || !(typeof missed === "function" ? missed(m) : missed))) return m;
+    const meals = mealsOf(who, day);
+    for (const name of LATEST) {
+      const m = meals[name];
+      if (m.at <= ms && eaten(m, missed)) return m;
     }
   }
   return null;
@@ -150,9 +190,10 @@ export const hunger = (who, ms, { missed } = {}) => Math.min(1, fasted(who, ms, 
 
 // Been to the gym in the last four days (Monday and Thursday, or Tuesday and Friday: never longer apart).
 function trains(who, ms) {
+  if (!likesOf(who).weekdays.includes("gym")) return false; // once a week, at the weekend, makes nobody strong
   for (let day = Math.floor(ms / DAY), i = 0; i < 5; i++, day--) {
     const h = hobbyOn(who, day);
-    if (h?.key === "gym" && h.to <= ms && ms - h.to < 4 * DAY) return true;
+    if (h?.key === "gym" && mod(day, 7) < 5 && h.to <= ms && ms - h.to < 4 * DAY) return true;
   }
   return false;
 }
@@ -167,16 +208,17 @@ const gender = (s, who) => s.replace(/\{([^{}|]*)\|([^{}]*)\}/g, (_, m, f) => wh
 export function sayLikes(who) {
   const { weekend, weekdays } = likesOf(who), [a, b, w] = [...weekdays, weekend].map((k) => byKey.get(k)), sunday = weekendDay(who, weekend) === 6;
   return {
-    es: gender(`Le gusta ${a.es} y ${b.es} entre semana, y ${w.es} los ${sunday ? "domingos" : "sábados"}`, who),
+    es: gender(`Le gusta ${a.es} y ${b.es} entre semana, y ${w.es} los ${sunday ? "domingos" : "sábados"}`, who).replace(/ y (?=h?i(?![ae]))/g, " e "), // "e ir"
     en: `Likes ${a.en} and ${b.en} on weekdays, and ${w.en} on ${sunday ? "Sundays" : "Saturdays"}`,
   };
 }
 const NOT_YET = { breakfast: ["no ha desayunado", "no breakfast yet"], lunch: ["no ha almorzado", "no lunch yet"], supper: ["no ha cenado", "no supper yet"] };
 export function sayHunger(who, ms, opts) {
   if (hunger(who, ms, opts) <= KINO_WEAK_FROM) return null;
-  // The meal that should have followed the last one they ate.
-  const last = lastMeal(who, ms, opts?.missed)?.meal;
-  const [es, en] = NOT_YET[last === "breakfast" ? "lunch" : last === "lunch" ? "supper" : "breakfast"];
+  // Only a meal of today that was due and that they went without is named.
+  const meals = mealsOf(who, Math.floor(ms / DAY)), due = LATEST.find((name) => meals[name].at <= ms);
+  if (!due || eaten(meals[due], opts?.missed)) return { es: "Tiene hambre", en: "Hungry" };
+  const [es, en] = NOT_YET[due];
   return { es: `Tiene hambre: ${es}`, en: `Hungry: ${en}` };
 }
 export function sayCheer(who, ms) {
@@ -209,10 +251,11 @@ export function createBody({ storage, now }) {
       let s = null;
       try { s = JSON.parse(text); } catch { /* starts over */ }
       if (s?.v === 1 && s.h >= 0 && s.h <= 1 && typeof s.h === "number" && Number.isFinite(s.at)) {
-        if (!ate) { h = s.h; at = s.at; } // eaten before this was read: that stands
-        gym = [...new Set([...(Array.isArray(s.gym) ? s.gym.filter(Number.isInteger) : []), ...gym])].slice(-3);
-        if (Number.isFinite(s.trained)) trained = latest(trained, s.trained);
-        if (Number.isFinite(s.studied)) studied = latest(studied, s.studied);
+        // what is later than now is from before the clock was set back
+        if (!ate) { h = s.h; at = Math.min(s.at, now()); } // eaten before this was read: that stands
+        gym = [...new Set([...(Array.isArray(s.gym) ? s.gym.filter((d) => Number.isInteger(d) && d <= today()) : []), ...gym])].slice(-3);
+        if (Number.isFinite(s.trained) && s.trained <= now()) trained = latest(trained, s.trained);
+        if (Number.isFinite(s.studied) && s.studied <= now()) studied = latest(studied, s.studied);
       } else { if (!ate) at = now(); dirty = true; } // a new game: from now, and kept
     } catch { /* not read: tried again at the next save */ }
     loading = false;

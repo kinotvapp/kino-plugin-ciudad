@@ -5,9 +5,11 @@ import { PRICES, isOpen, priceOf } from "../game/prices.mjs";
 
 const HOUR = 60000, DAY = 1440000;
 const BARRIOS = ["Restrepo", "Chapinero", "Chicó", "San Cristóbal", "Centro"];
+const SHIFTS = { morning: [360, 840], day: [480, 1020], afternoon: [840, 1140], evening: [1110, 1410], night: [1320, 1800] };
+const jobOf = (kind, hours, id) => ({ kind, hours: hours ?? (kind === "work" || kind === "study" ? Object.keys(SHIFTS)[id % 5] : "none") });
 const who = (id, o = {}) => ({
   id, sex: id % 2 ? "f" : "m", age: o.age ?? 18 + (id * 7) % 60, spouse: o.spouse ?? null, pet: o.pet ?? null, traits: o.traits ?? [],
-  lives: { stratum: o.stratum ?? 1 + id % 6, name: { es: o.barrio ?? BARRIOS[id % 5], en: "" } }, job: { kind: o.kind ?? ["work", "study", "retired", "home"][id % 4] },
+  lives: { stratum: o.stratum ?? 1 + id % 6, name: { es: o.barrio ?? BARRIOS[id % 5], en: "" } }, job: jobOf(o.kind ?? ["work", "study", "retired", "home"][id % 4], o.hours, id),
 });
 const many = Array.from({ length: 2000 }, (_, id) => who(id, id % 3 ? {} : { pet: { kind: "dog" } }));
 const keys = (l) => [l.weekend, ...l.weekdays];
@@ -142,7 +144,7 @@ test("cheer: what they did, for 8 game hours", () => {
 test("what they like, in words", () => {
   for (const p of many.slice(0, 300)) {
     const { es, en } = sayLikes(p);
-    assert.match(es, /^Le gusta .+ y .+ entre semana, y .+ los (sábados|domingos)$/);
+    assert.match(es, /^Le gusta .+ [ye] .+ entre semana, [ye] .+ los (sábados|domingos)$/);
     assert.match(en, /^Likes .+ and .+ on weekdays, and .+ on (Saturdays|Sundays)$/);
     assert.ok(!/[{|}]/.test(es + en), es);
   }
@@ -227,4 +229,60 @@ test("Kino: saved and loaded; a failed read writes nothing and is tried again; b
     await c.b.load();
     assert.equal(c.b.hunger, 0, text);
   }
+});
+
+test("no sentence says \"y i\"", () => {
+  let e = 0;
+  for (const p of many) { const { es } = sayLikes(p); assert.ok(!/ y h?i(?![ae])/.test(es), es); e += / e ir /.test(es); }
+  assert.ok(e > 100, String(e));
+});
+
+test("hunger names only a meal that was due and missed", () => {
+  const p = many.find((p) => { const m = mealsOf(p, 1); return m.breakfast.place === "home" && m.lunch.place === "home" && m.supper.place !== "home"; });
+  const { lunch, supper } = mealsOf(p, 1);
+  assert.deepEqual(sayHunger(p, supper.at - 1, { missed: true }), { es: "Tiene hambre", en: "Hungry" });
+  assert.deepEqual(sayHunger(p, lunch.at + 5 * HOUR), { es: "Tiene hambre", en: "Hungry" });
+  assert.equal(sayHunger(p, supper.at + HOUR, { missed: true }).es, "Tiene hambre: no ha cenado");
+});
+
+test("nobody goes to a hobby during their shift", () => {
+  for (const p of many) {
+    const shift = SHIFTS[p.job.hours];
+    for (let day = 7; day < 14; day++) {
+      const h = hobbyOn(p, day);
+      if (!h) continue;
+      const from = (h.from - day * DAY) / 1000, to = (h.to - day * DAY) / 1000, o = HOBBIES.find((x) => x.key === h.key);
+      assert.ok(from >= o.hours[0] && to <= o.hours[1], `${h.key} at ${from}`);
+      if (shift && day % 7 < 5) for (const [a, b] of [shift, [shift[0] - 1440, shift[1] - 1440]]) assert.ok(to <= a || from >= b, `${p.job.hours} ${h.key} at ${from}`);
+      if (h.key === "cinema") assert.ok([900, 1080, 1260].includes(from), String(from));
+    }
+  }
+  for (const p of many.filter((p) => p.job.hours === "day")) for (const k of likesOf(p).weekdays) assert.ok(!["museum", "market"].includes(k), k);
+});
+
+test("coffee is at the bakery", () => {
+  const c = HOBBIES.find((h) => h.key === "coffee");
+  assert.deepEqual([c.place, c.thing, c.cost], ["panaderia", "tinto", 1800]);
+});
+
+test("only the gym of the week days makes a regular", () => {
+  const p = many.filter((p) => p.age < 50).find((p) => likesOf(p).weekend === "gym");
+  for (let day = 7; day < 21; day++) assert.ok(strength(p, mealsOf(p, day).lunch.at) <= 1, `day ${day}`);
+});
+
+test("Kino: a clock set back does not freeze him", async () => {
+  const saved = JSON.stringify({ v: 1, h: 0.5, at: clock(40, 8), gym: [39, 40], trained: clock(40, 8), studied: clock(40, 8) });
+  const { b, t } = body(new Map([["ciudad.body", saved]]), clock(2, 8));
+  await b.load();
+  assert.deepEqual([b.hunger, b.strength, b.cheer], [0.5, 1, null]);
+  t.ms += 3 * HOUR;
+  assert.equal(b.hunger, 1);
+  t.ms = clock(40, 8);
+  assert.equal(b.cheer, null);
+  assert.ok(b.strength <= 1);
+});
+
+test("likes are remembered for the same person object", () => {
+  const p = who(5);
+  assert.equal(likesOf(p), likesOf(p));
 });
