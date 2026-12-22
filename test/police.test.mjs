@@ -821,6 +821,15 @@ test("at the wheel he is caught only when he stands; hidden on a bus nobody sees
   assert.equal(w.police.state, "calm");
 });
 
+test("nobody is brought in where the streets do not reach: he would be gone at the next step", () => {
+  const w = seen();
+  w.env.area = w.area; w.margin = 40;
+  w.police.alarm(2, w.kino);
+  w.run(2000);
+  assert.ok(w.mine().length >= 1 && w.police.crew.every((m) => m.p.x >= w.area.x && m.p.x <= w.area.x + w.area.w && m.p.y >= w.area.y && m.p.y <= w.area.y + w.area.h));
+  assert.notEqual(w.police.state, "calm");
+});
+
 test("who comes is the officer who is there, whatever his post says", () => {
   const w = world({ posts: [at(200, 200), at(200, 200), at(36, 42), at(36, 42)] });
   const cop = w.put(1, at(34, 39), 60000), victim = w.put(900, at(34, 34), 60000), list = w.police;

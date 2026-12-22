@@ -28,7 +28,7 @@ export const crookedOf = (id, seed) => hash(seed, id, 60) % 100 < CROOKED;
 export function createPolice({ officers, citizens, see, seed = 1, tell = () => {}, money, station, stop = () => {}, tile = 32,
   summon = null }) {
   let state = "calm", heat = 0, heatMs = 0, now = 0, clockMs = 0, offer = null, say = null, calls = 0;
-  let comeMs = 0, unseen = 0, lookMs = 0, chaseMs = 0, shoutMs = 0, sent = 0, scene = { x: 0, y: 0 };
+  let area = null, comeMs = 0, unseen = 0, lookMs = 0, chaseMs = 0, shoutMs = 0, sent = 0, scene = { x: 0, y: 0 };
   let job = null; // the angry one being taken away
   const trail = { x: 0, y: 0 }; // where one of them last saw him: they do not know more than that
   const crew = []; // those after Kino: { id, p, near }
@@ -134,12 +134,12 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   const inView = (p, view, more = MARGIN) => p.x >= view.x - more && p.x <= view.x + view.w + more && p.y >= view.y - more && p.y <= view.y + view.h + more;
 
   // The nearest cell of sidewalk, by walking from `from`, that the camera does not see (nor `more` beyond it) and where the
-  // streets still are; null if there is none.
+  // streets still are (`area`: whoever is out of it is dropped by citizens.mjs); null if there is none.
   function outOfView(from, view, more = 0) {
     wayTo(from.x, from.y);
     for (let k = 0; k < reached.length; k++) {
       const c = c0 + reached[k] % WIDE, r = r0 + Math.floor(reached[k] / WIDE), spot = { x: (c + 0.5) * tile, y: (r + 0.5) * tile };
-      if (kindOf(c, r) === KIND.WALK && !inView(spot, view, MARGIN + more) && inView(spot, view, BEYOND + more)) return spot;
+      if (kindOf(c, r) === KIND.WALK && !inView(spot, view, MARGIN + more) && inView(spot, view, BEYOND + more) && (!area || inView(spot, area, -MARGIN))) return spot;
     }
     return null;
   }
@@ -386,8 +386,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     },
     /** After citizens.update and fight.update. kino: { x, y, alive, hurt, car, rolling, hidden }: hurt, in the water or run over; car: at the
      *  wheel; rolling: and moving; hidden: on the bus; view: what the camera sees. */
-    update(dt, { kino, clock, view, cars = NO_CARS }) {
-      now += dt; clockMs = clock.ms; say = null;
+    update(dt, { kino, clock, view, cars = NO_CARS, area: streets = null }) {
+      area = streets; now += dt; clockMs = clock.ms; say = null;
       if (kept.size) for (const [id, until] of kept) if (clockMs >= until) { kept.delete(id); citizens.absent(id, false); }
       if (state === "calm" && heat > 0 && (heatMs += dt) >= HOUR_MS) { heat--; heatMs = 0; }
       if (!kino.alive) { if (state !== "calm") end(); dropJob(); return; }
