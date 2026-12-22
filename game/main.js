@@ -3,7 +3,7 @@
 import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, scenes, menu, button, label, t, kinoTheme, fpsMeter, cameraFx } from "./kit/index.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
-import { FOV, Z_WALK, Z_RUN, kinoDrawSize } from "./camera.mjs";
+import { FOV, Z_WALK, Z_RUN, kinoDrawSize, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera } from "./kit/td-math.mjs";
 import { paintAtlas } from "./city-art.mjs";
 import { createWalker } from "./walker.mjs";
@@ -163,7 +163,7 @@ const play = (() => {
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
       clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
       const halfDiag = Math.hypot(cam.w, cam.h) / 2;
-      traffic.update(dt, cam.x, cam.y, 1.5 * halfDiag, 1.1 * halfDiag, city.clock);
+      traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
       if (alive) {
         for (let i = 0; i < traffic.cars.length; i++) {
           const car = traffic.cars[i];

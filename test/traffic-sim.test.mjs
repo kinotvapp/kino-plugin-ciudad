@@ -9,7 +9,7 @@ import { buildLanes, DIR } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
-import { FOV, Z_RUN } from "../game/camera.mjs";
+import { FOV, Z_RUN, placeRadius, keepRadius } from "../game/camera.mjs";
 import { clampCamera } from "../game/kit/td-math.mjs";
 
 const FULL = !!process.env.KINO_SIM_FULL;
@@ -31,7 +31,7 @@ const spots = [0, 8, 17, 26, 34].map((k) => signals.junctions[k].cells[0]).map((
   clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   return [cam.x, cam.y];
 });
-const halfDiag = Math.hypot(cam.w, cam.h) / 2, KEEP = 1.5 * halfDiag, PLACE = 1.1 * halfDiag;
+const halfDiag = Math.hypot(cam.w, cam.h) / 2, KEEP = keepRadius(halfDiag), PLACE = placeRadius(halfDiag);
 
 // penetration depth of two cars' oriented bodies (separating axis test); <= 0 means apart
 function depth(a, b) {
@@ -48,10 +48,10 @@ function depth(a, b) {
 
 function simulate(seed, count) {
   const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals });
-  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, maxWait: 0, moving: 0, frames: 0 };
+  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0 };
   const wait = new Float64Array(count), px = new Float64Array(count), py = new Float64Array(count);
   const ref = new Int32Array(count).fill(-1), front = new Float64Array(count), dir = new Int8Array(count).fill(-1), was = new Uint8Array(count);
-  const per = SIM_MS / spots.length;
+  const per = SIM_MS / spots.length, drop = new Float64Array(count);
   for (let t = 0; t < SIM_MS; t += STEP) {
     const [x, y] = spots[Math.floor(t / per)];
     tr.update(STEP, x, y, KEEP, PLACE, t + STEP);
@@ -60,8 +60,10 @@ function simulate(seed, count) {
       const c = tr.cars[i];
       const jumped = !c.placed || Math.hypot(c.x - px[i], c.y - py[i]) > 40;
       px[i] = c.x; py[i] = c.y;
-      if (jumped) { wait[i] = 0; ref[i] = -1; dir[i] = -1; was[i] = 1; if (!c.placed) continue; }
+      if (jumped) { drop[i] = c.speed; wait[i] = 0; ref[i] = -1; dir[i] = -1; was[i] = 1; if (!c.placed) continue; }
       m.frames++;
+      if (drop[i] - c.speed > 400 * STEP / 1000 + 1e-6) m.snaps++;
+      drop[i] = c.speed;
       if (c.speed > 20) { m.moving++; wait[i] = 0; } else m.maxWait = Math.max(m.maxWait, wait[i] += STEP);
       const at = (k) => inJ[Math.floor((c.y + c.hy * k) / T) * cols + Math.floor((c.x + c.hx * k) / T)];
       const here = at(0), half = c.vehicle.length / 2 - 2; // 2 u in from the ends: the stop line is the junction edge
@@ -109,9 +111,39 @@ for (const seed of SEEDS) for (const count of COUNTS) {
     assert.equal(m.statsRedEntries, 0, "red entries (stats)");
     assert.equal(m.breakerFires, 0, "breaker fires");
     assert.equal(m.stoppedInJunction, 0, "car-frames stopped inside a junction");
+    assert.equal(m.snaps, 0, "frames where speed dropped faster than the brake");
     assert.equal(m.bannedTurns, 0, "left turns or U-turns at signalled junctions");
     assert.ok(m.junctionEntries >= 500, `junction entries ${m.junctionEntries}`); // ~1 200 (20 cars) / ~2 200 (40) measured
     assert.ok(m.maxWait < CYCLE + 10000, `max wait ${m.maxWait} ms`);
     assert.ok(m.movingFraction >= 0.4, `moving ${m.movingFraction.toFixed(3)}`);
   });
 }
+
+// portrait phone (1080x2400): the placement ring must clear the visible rect and still hold the fleet
+test("portrait screen: no car is placed inside the view, and the fleet stays mostly placed", () => {
+  const pc = { x: 0, y: 0, w: 0, h: 0 }, count = 20;
+  const [sx, sy] = [signals.junctions[17].cells[0].c * T + 16, signals.junctions[17].cells[0].r * T + 16];
+  clampCamera(pc, sx, sy, Z_RUN, FOV, 1080 / 2400, cols * T, rows * T);
+  const hd = Math.hypot(pc.w, pc.h) / 2;
+  const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed: 3, signals });
+  const was = new Uint8Array(count);
+  let placements = 0, inView = 0, placedSum = 0, frames = 0;
+  for (let t = 0; t < 60000; t += STEP) {
+    tr.update(STEP, pc.x, pc.y, keepRadius(hd), placeRadius(hd), t);
+    let n = 0;
+    for (let i = 0; i < count; i++) {
+      const c = tr.cars[i];
+      if (c.placed) n++;
+      if (c.placed && !was[i]) {
+        placements++;
+        const r = Math.hypot(c.vehicle.length, c.vehicle.width) / 2;
+        if (Math.abs(c.x - pc.x) < pc.w / 2 + r && Math.abs(c.y - pc.y) < pc.h / 2 + r) inView++;
+      }
+      was[i] = c.placed ? 1 : 0;
+    }
+    if (t >= 10000) { placedSum += n; frames++; }
+  }
+  assert.ok(placements > 0);
+  assert.equal(inView, 0, "placements inside the visible rect");
+  assert.ok(placedSum / frames >= 0.7 * count, `mean placed ${(placedSum / frames).toFixed(1)}`);
+});

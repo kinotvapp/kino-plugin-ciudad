@@ -12,8 +12,8 @@
     },
     {
       "path": "game/camera.mjs",
-      "bytes": 473,
-      "sha256": "866afc96e72bf281f0edd8f9367b5b6c6043f4b017fbe983c2251c3f377f9614"
+      "bytes": 750,
+      "sha256": "fa8068dc91938079ecc157c00a729a87ea061f070a09f14d6a32ca911076ffc7"
     },
     {
       "path": "game/city-art.mjs",
@@ -187,8 +187,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 18082,
-      "sha256": "1ada3c5c775a5ddb51366cf4bcf64c9b749dc59ff7b382874a6142902854464e"
+      "bytes": 18408,
+      "sha256": "5775417d8474a0af296dac2d5cc2ac749b387b0b589de20ef94ae10f57018e57"
     },
     {
       "path": "game/res-scale.mjs",
@@ -207,8 +207,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 23878,
-      "sha256": "dc7aa39a920a6ffccabe765725314811d9521d235a0e78c77ff8d52cc5478848"
+      "bytes": 24150,
+      "sha256": "e3308e8626dfad26d1be3b869b3c7df480878f1bce0a72334788a01df942cf76"
     },
     {
       "path": "game/vehicles.mjs",

@@ -44,6 +44,7 @@ function mulberry32(a) {
 // signals (optional, from signals.mjs): cars stop at red and keep junctions clear; without it there are no lights.
 export { swingMask }; // for tests
 
+const TAU = Math.PI * 2;
 export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1, signals = null }) {
   const rng = mulberry32(seed);
   const nodes = lanes.nodes;
@@ -87,8 +88,8 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   const inJ = new Uint8Array(size), noSpawn = new Uint8Array(size);
   const stopOf = signals ? signals.stopOf : null;
   const straightNext = (n) => { for (const m of nodes[n].next) if (nodes[m].dir === nodes[n].dir) return m; return -1; };
-  // cells after a junction a box holds: stopping GAP behind whatever is beyond them keeps the centre out of the junction
-  const exitCells = (v) => Math.ceil((v.length / 2 + GAP) / tile);
+  // cells after a junction a box holds: a follower stops GAP behind whatever is beyond them, so the whole body (L + GAP) must fit
+  const exitCells = (v) => Math.ceil((v.length + GAP) / tile);
   if (signals) {
     let most = 1;
     for (const v of vehicles) most = Math.max(most, exitCells(v));
@@ -321,6 +322,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     tryReserve(car, i);
     aim(car);
     car.angle = Math.atan2(car.hx, -car.hy);
+    if (car.angle < 0) car.angle += TAU;
   }
 
   function place(car, i, camX, camY, keepR, placeR) {
@@ -384,8 +386,8 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
           const dTo = Math.hypot(cx(car.to) - car.x, cy(car.to) - car.y);
           // one frame of anticipation: braking starts before the stop point is within reach, never after
           let r = Math.max(0, pathTo(car, car.nres) - len / 2 - half - 2 - car.speed * dt);
-          if (car.nres === 0 && r > dTo) r = dTo;
-          target = Math.min(target, Math.sqrt(2 * BRAKE * r));
+          if (car.nres === 0) r = Math.max(0, Math.min(r, dTo - car.speed * dt));
+          target = Math.min(target, Math.sqrt(1.0 * BRAKE * r)); // half the brake: the stop point can move up to a cell nearer when nres drops
         }
       }
       if (car.speed < target) car.speed = Math.min(target, car.speed + ACCEL * dt);
@@ -422,6 +424,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       diff -= Math.PI * 2 * Math.round(diff / (Math.PI * 2));
       // the body straightens with distance as well as time: a long one is square to its lane before it passes the next car
       car.angle += diff * (1 - Math.exp(-dt * 1000 / TURN_MS - moved / TURN_LEN));
+      if (car.angle < 0) car.angle += TAU; else if (car.angle >= TAU) car.angle -= TAU;
     }
   }
 

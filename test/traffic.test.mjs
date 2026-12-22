@@ -182,6 +182,41 @@ test("lights: on green a car waits at the line while its exits are blocked, neve
   assert.ok(entered, "goes once the exits clear");
 });
 
+test("lights: a bus sent on green never stops with any part of its body in the junction (30 seeds)", () => {
+  const bus = [vehicles[2]], stop = lanes.at(14, 13, 2);
+  const jc = (x, y) => { const k = Math.floor(x / T), r = Math.floor(y / T); return k >= 14 && k <= 15 && r >= 14 && r <= 15; };
+  for (let seed = 1; seed <= 30; seed++) {
+    const tr = createTraffic({ lanes, tile: T, vehicles: bus, count: 2, seed, signals: SIG });
+    const [lead, car] = tr.cars;
+    let green = 0; while (SIG.stateOf(stop, green) !== 0) green += 100;
+    // 88 u of road after the junction: less than the bus's length + gap
+    tr.put(0, 14 * T + 16, 19 * T + 16 + 18, lanes.at(14, 19, 2), lanes.at(14, 20, 2), lanes.at(14, 21, 2));
+    south(tr, 1, 6);
+    lead.cruise = 0; lead.speed = 0;
+    const h = car.vehicle.length / 2 - 2;
+    for (let t = 0; t < 12000; t += 16) {
+      tr.update(16, 14 * T, 14 * T, 1e9, 0, green); lead.speed = 0;
+      const inJ = jc(car.x, car.y) || jc(car.x + car.hx * h, car.y + car.hy * h) || jc(car.x - car.hx * h, car.y - car.hy * h);
+      assert.ok(!(car.speed <= 20 && inJ), `seed ${seed}: stopped in the junction at ${car.x},${car.y}`);
+    }
+  }
+});
+
+test("a car's angle stays in [0, 2pi) and its speed never drops faster than the brake", () => {
+  const tr = make({ count: 12, signals: SIG });
+  const prev = new Float64Array(12);
+  for (let t = 0; t < 120000; t += 16) {
+    tr.update(16, CAM[0], CAM[1], KEEP, PLACE, t);
+    for (let i = 0; i < 12; i++) {
+      const c = tr.cars[i];
+      if (!c.placed) { prev[i] = 0; continue; }
+      assert.ok(c.angle >= 0 && c.angle < 2 * Math.PI, `angle ${c.angle}`);
+      assert.ok(prev[i] - c.speed <= 400 * 16 / 1000 + 1e-6, `speed ${prev[i]} -> ${c.speed}`);
+      prev[i] = c.speed;
+    }
+  }
+});
+
 test("lights on short blocks: a turn's held cells never outlive it (no breaker, no overlap)", () => {
   // streets every 4 cells: a car leaving a junction meets the next stop line 2 cells later, right after its turn
   const N = 26, on = (x) => x >= 4 && x < 22 && (x - 4) % 4 < 2;
