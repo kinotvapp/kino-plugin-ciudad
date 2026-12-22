@@ -263,4 +263,11 @@ export const PROPS = {
     { u0: 1676, v0: 644, u1: 1779, v1: 764 },
     { u0: 1804, v0: 644, u1: 1907, v1: 764 },
   ] },
+  streetlamp: { w: 26.76, h: 44, solid: null, cells: [
+    { u0: 1947, v0: 644, u1: 2020, v1: 764 },
+    { u0: 1051, v0: 772, u1: 1124, v1: 892 },
+  ] },
+  streetlantern: { w: 13, h: 21.08, solid: null, cells: [
+    { u0: 1742, v0: 260, u1: 1777, v1: 316 },
+  ] },
 };

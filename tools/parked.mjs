@@ -5,7 +5,7 @@ import { buildSignals } from "../game/signals.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
 import { loaded } from "./stalls.mjs";
 
-const MOST = 120, MOST_ELSEWHERE = 13, APART = 12, ROUND = 12, FROM_SPAWN = 8; // the last four in cells; ROUND: how near a junction counts as round it
+const MOST = 120, MOST_ELSEWHERE = 12, APART = 12, ROUND = 12, FROM_SPAWN = 8; // the last four in cells; ROUND: how near a junction counts as round it
 const PAST_JUNCTION = 4, PAST_BEND = 6, BEFORE_LINE = 5, BEFORE_BEND = 8, FROM_CROSSWALK = 2;
 const TRANSIT = ["Avenida Primera de Mayo", "Avenida Caracas", "Avenida Carrera 30", "Avenida El Dorado"]; // left free for it
 const KEEP_OFF = { police: 4, "police-post": 4, hospital: 4, "health-post": 4, gasolinera: 4, booth: 4 }; // cells round each; a booth is at a car park's way in
@@ -14,7 +14,7 @@ const CARS = ["sedan-red", "sedan-blue", "sedan-silver", "suv-black", "taxi", "m
 const TRUCK = 0.3, SHOP_NEAR = 4; // one in so many of those near a shop is a delivery truck
 
 export function parked(seed, tmj, tiles, { mulberry32, object, int, str }) {
-  const map = loaded(tmj, tiles), { cols, rows, objects } = map, rnd = mulberry32(seed + 13000), out = [];
+  const map = loaded(tmj, tiles), { cols, rows, objects } = map, rnd = mulberry32(seed + 13011), out = [];
   // laneRoad asks for the flip, which `loaded` leaves out
   const raw = tmj.layers.find((l) => l.name === "ground").data, id = (c, r) => map.tileAt("ground", c, r)?.id, road = laneRoad({ tileAt: (name, c, r) => { const t = map.tileAt(name, c, r); return t && { ...t, flipH: raw[r * cols + c] >= 2 ** 31 }; } });
   const lanes = buildLanes(cols, rows, road), { nodes } = lanes, signals = buildSignals(lanes, cols, rows, (c, r) => id(c, r) === 3), inJ = new Uint8Array(cols * rows);

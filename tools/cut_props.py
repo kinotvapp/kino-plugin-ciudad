@@ -24,11 +24,15 @@ SHEETS = {"yard": (ROOT / "tools" / "props" / "yard-sheet.png", 4, 2), "street":
           "transit": (ROOT / "tools" / "props" / "transit-sheet.png", 3, 2),
           "colonial": (ROOT / "tools" / "props" / "colonial-sheet.png", 4, 2),
           "airport": (ROOT / "tools" / "props" / "airport-sheet.png", 3, 2),
-          "stalls": (ROOT / "tools" / "props" / "stalls-sheet.png", 4, 2)}
+          "stalls": (ROOT / "tools" / "props" / "stalls-sheet.png", 4, 2),
+          "kerb": (ROOT / "tools" / "props" / "pets-sheet.png", 3, 2),  # the lamp again: from the second half it leaves the first one's colours alone
+          "lane": (ROOT / "tools" / "props" / "colonial-sheet.png", 4, 2)}
 # these sheets fill the second half of props.png
-SECOND_HALF = ("garden", "ladera", "transit", "colonial", "patrol", "airport", "stalls")
+SECOND_HALF = ("garden", "ladera", "transit", "colonial", "patrol", "airport", "stalls", "kerb", "lane")
 # each of these gets 128 colours of its own, see repaint
 OWN_PALETTE = ("ladera", "transit", "colonial", "patrol", "airport", "stalls")
+# art of another sheet cut again: painted with that one's colours, giving it none
+BORROWED = {"lane": "colonial"}
 # these take a 2x2 block of cells
 BIG = {"airliner", "airliner-mid"}
 # the sofa starts left of its grid cell: move that edge into the gap after the stew, {(sheet, row, column): x}
@@ -60,6 +64,8 @@ UMBRELLA = [(0, 0), (1, 0), (1, 0.34), (0.94, 0.36), (0.82, 0.42), (0.73, 0.51),
 REGIONS = {"cart": UMBRELLA}
 # upside down: the net goes south and the mouth opens north
 FLIPPED = {"goal-back"}
+# the second variant looks the other way
+MIRRORED = {"streetlamp"}
 CAR_IDS = ("sedan-red", "sedan-blue", "sedan-silver", "taxi", "suv-black")
 CAR_BOXES = {v[0]: v[2:6] for v in VEHICLES}
 # the police bike is the red one in a white tank with green ends
@@ -157,6 +163,9 @@ TABLE = [
     ("stairs", "airport", 2, 1, 48, "h", "full", [[]]),
     # one variant per drawing of its sheet; the body under the awning, inside one map cell
     ("stall", "stalls", 0, 0, 37, "w", ("part", 0.08, 0.58, 0.86, 1), [[] for _ in range(8)]),
+    # a thin post at the kerb, walked past: the arm to the left, then to the right
+    ("streetlamp", "kerb", 2, 1, 44, "h", None, [[], []]),
+    ("streetlantern", "lane", 1, 0, 13, "w", None, [[]]),
 ]
 
 
@@ -321,6 +330,8 @@ def compose():
                 painted = np.where(inside(art, TANK)[..., None], recolour(art, [(*RED, 0, 0.03, 1.15)]), painted)
             if pid in FLIPPED:
                 painted = painted[::-1]
+            if pid in MIRRORED and cells:
+                painted = painted[:, ::-1]
 
             def fitted(span):
                 g = shrink(painted, span * QUARTER - GUTTERS)
@@ -328,8 +339,8 @@ def compose():
 
             span = 4 if pid in BIG else 2
             g = fitted(span)
-            own, half = src if src in OWN_PALETTE else "", int(src in SECOND_HALF)
-            if own or not half:  # from the full size, so that repacking changes no colour
+            own, half = BORROWED.get(src, src if src in OWN_PALETTE else ""), int(src in SECOND_HALF)
+            if (own or not half) and src not in BORROWED:  # from the full size, so that repacking changes no colour
                 a = np.asarray(g)
                 pixels[own].append(a[a[..., 3] == 255][:, :3])
             # every variant shares one silhouette, so the last crop stands for all

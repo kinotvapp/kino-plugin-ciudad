@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/city.tmj",
-      "bytes": 2197479,
-      "sha256": "a971622858597944fffc24ba832440cd4100b824410136d08b74cadc4b6be2b8"
+      "bytes": 2300872,
+      "sha256": "d82abea1b643b432f07c29518ac6254d4b1d9729d4b38d2fa26ff127ecbb022f"
     },
     {
       "path": "game/assets/city.tsj",
@@ -107,8 +107,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 12123,
-      "sha256": "f95cb08701f551511685303046d1fd772a7126f917f1a6d014817a1d7254f514"
+      "bytes": 12708,
+      "sha256": "4c47859f7f13a8c11c83a8750bafe1ab1ec80e0f23530566b6b97844540da117"
     },
     {
       "path": "game/identity-data.mjs",
@@ -212,8 +212,8 @@
     },
     {
       "path": "game/lights.mjs",
-      "bytes": 9168,
-      "sha256": "e4f95e29ad4a035c0d78cc195d2f434095c1a87811507dab6ee6acae96b38270"
+      "bytes": 9512,
+      "sha256": "d7a8565363a116f6d3dbf466dfdd740cdba3986c53452060238c52f71b9c1b95"
     },
     {
       "path": "game/looks.mjs",
@@ -222,8 +222,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 38990,
-      "sha256": "d9d4af296be4dbfcd7cbaa80c4c2a9712706b5960701e1376771a979c76e5f4f"
+      "bytes": 40065,
+      "sha256": "a05b32a1d47493ba4008e493df45fc48b7faf9f843abd98799d8bc054426e28c"
     },
     {
       "path": "game/memory.mjs",
@@ -244,6 +244,11 @@
       "path": "game/needs.mjs",
       "bytes": 19321,
       "sha256": "2e90f5882e9d5c446a8c7de5c60106c2648e836f5664eef575df655d0ee9c5f7"
+    },
+    {
+      "path": "game/parked.mjs",
+      "bytes": 1160,
+      "sha256": "22a14379a15e2208d8f19ec66b89f9ec170d3f0cab90fdee4254d94208ffd79c"
     },
     {
       "path": "game/people.mjs",
@@ -267,8 +272,8 @@
     },
     {
       "path": "game/props.mjs",
-      "bytes": 11475,
-      "sha256": "5f879b8be0c40aa85b00c51b02f7babd545e1cb2fc42ceeb0f103fe4921e30d0"
+      "bytes": 11740,
+      "sha256": "9512ebb4437376f65f4d49786b8ceaa697ccf358a88f27a67d40d1b9be7826e5"
     },
     {
       "path": "game/purse.mjs",
@@ -367,8 +372,8 @@
     },
     {
       "path": "game/sprites/props.png",
-      "bytes": 467882,
-      "sha256": "b3cf1529bcecf766aea5e332daed16b475122d9fd1fdc79cd139a38598164f64"
+      "bytes": 477746,
+      "sha256": "5a1579ca27a9e9696b9d4ae580ec938bad68bf2c2b846fc685ca1ce78af1036c"
     },
     {
       "path": "game/sprites/sheet.png",

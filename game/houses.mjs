@@ -9,6 +9,9 @@ const SAND_Z = 0.2, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.8
 // A sign's plate is over people's heads, its post under them.
 export const PLATE_H = 12, POST_W = 3, POST_DROP = 18;
 const PLATE_Z = 16.5, POST_Z = 3;
+// The lamps at the kerb lean back as people do: the foot is lower than whoever stands before it, the light over the cars.
+export const LEANING = new Set(["streetlamp", "streetlantern"]);
+export const leanZ = (up) => 1.5 + up / 2; // the height of the art `up` units above its foot
 const LOBBY_W = 22, LOBBY_H = 24, TANK_H = 14, ROOF_Z = 15; // ROOF_Z: over a roof, as the roof props
 const PATH_STEP = 8, BEACH = 10, BANK = 6, RIPPLES = 3, RIPPLE = 48, STRIP = 4;
 
@@ -176,7 +179,10 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       // Ground props share one height above the walls: their art never overlaps, and one low height keeps the art over
       // its footprint. Pots and bikes stand on sidewalks: under the people (z 4 up). Roof props clear the roof details (14).
       const z = p.z !== undefined ? p.z + 15 : type === "pot" || type === "bike" ? 3 : type === "duck" ? DUCK_Z : 16;
-      flat(x0, y0, x0 + d.w, y0 + d.h, z, propUv(px));
+      if (LEANING.has(type)) {
+        const { u0, v0, u1, v1 } = propUv(px), x1 = x0 + d.w, y1 = y0 + d.h, top = leanZ(d.h), foot = leanZ(0);
+        decals.push({ x0, y0, x1, y1, quad: [[x0, y0, top, u0, v0], [x1, y0, top, u1, v0], [x1, y1, foot, u1, v1], [x0, y1, foot, u0, v1]], shade: 1 });
+      } else flat(x0, y0, x0 + d.w, y0 + d.h, z, propUv(px));
       if (p.z === undefined && d.solid) solids.push({ x: x + d.solid.dx, y: y + d.solid.dy, w: d.solid.w, h: d.solid.h });
     }
   }
