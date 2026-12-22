@@ -74,6 +74,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       from: -1, to: -1, ahead: new Int32Array(PLAN), nres: 0, cf: -1, ct: -1,
       tailK: new Int32Array(TAILS), tailD: new Float64Array(TAILS), ntail: 0,
       boxS: -1, boxQ: 0, swC: -1, swK: new Int32Array(NEAR), nsw: 0, swing: swings.get(vehicle) ?? 0, lineS: -1, lineF: 0, held: false, blk: -1, lead: -1, move: 0, skip: -1,
+      blockedByKino: false, kinoMs: 0, // stopping for Kino (setObstacle), and for how long (ms)
     });
   }
 
@@ -228,8 +229,14 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     const st = light(car, s, q), v = car.speed;
     if (st <= 0 || v * v / (2 * BRAKE) > room) return false;
     if (s !== car.to || step === 0) return true;
+    const d = brakeDist(v);
+    return d === 0 || d < pathTo(car, -1);
+  }
+  // distance covered braking at BRAKE from speed v, starting this frame (speed is lowered by BRAKE * step, then moves)
+  function brakeDist(v) {
+    if (step === 0) return 0;
     const b = BRAKE * step, m = Math.ceil(v / b) - 1; // frames that start faster than b
-    return m <= 0 || step * (m * v - b * m * (m + 1) / 2) < pathTo(car, -1);
+    return m <= 0 ? 0 : step * (m * v - b * m * (m + 1) / 2);
   }
   const stopBefore = (car, q) => signals !== null && stopOf[q === 0 ? car.to : car.ahead[q - 1]] >= 0;
 
@@ -387,6 +394,26 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     return false;
   }
 
+  // Kino (setObstacle): his box, or null while he is off. obOn: his centre is on a lane cell (never on a sidewalk).
+  let ob = null, obX = 0, obY = 0, obOn = false;
+  // route distance from the track point to Kino's near edge when his box overlaps the corridor ahead of the nose (half a
+  // lane each side of the route's centre line) within `look`; Infinity if not
+  function kinoEdge(car, look) {
+    const ex = ob.w / 2, ey = ob.h / 2, nose = car.vehicle.length / 2;
+    let x0 = car.tx, y0 = car.ty, s0 = 0;
+    for (let q = -1; q < PLAN && s0 <= look; q++) {
+      const n = q < 0 ? car.to : car.ahead[q], x1 = cx(n), y1 = cy(n), L = Math.hypot(x1 - x0, y1 - y0);
+      if (L > 1e-6) {
+        const ux = (x1 - x0) / L, uy = (y1 - y0) / L, dx = obX - x0, dy = obY - y0, a = dx * ux + dy * uy;
+        const ea = ex * Math.abs(ux) + ey * Math.abs(uy), ep = ex * Math.abs(uy) + ey * Math.abs(ux);
+        if (Math.abs(dx * -uy + dy * ux) < half + ep && a + ea >= 0 && a - ea <= L && s0 + a + ea > nose) return s0 + a - ea <= look ? s0 + a - ea : Infinity;
+        s0 += L;
+      }
+      x0 = x1; y0 = y1;
+    }
+    return Infinity;
+  }
+
   function pickNext(car, from, straightOnly) {
     const nx = nodes[from].next, dir = nodes[from].dir;
     if (nx.length === 1) return nx[0];
@@ -522,6 +549,12 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   function update(dtMs, camX, camY, keepR, placeR, tMs = 0) {
     const dt = Math.min(dtMs, MAX_DT) / 1000;
     now = tMs; step = dt;
+    obOn = false;
+    if (ob) {
+      obX = ob.x + ob.w / 2; obY = ob.y + ob.h / 2;
+      const c = Math.floor(obX / tile), r = Math.floor(obY / tile);
+      obOn = c >= 0 && r >= 0 && c < cols && r < lanes.rows && seen[r * cols + c] === 1;
+    }
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
       if (car.placed && Math.hypot(car.x - camX, car.y - camY) > keepR) {
@@ -531,7 +564,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     }
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
-      if (!car.placed) continue;
+      if (!car.placed) { car.blockedByKino = false; car.kinoMs = 0; continue; }
       car.held = false; car.blk = -1;
       const len = car.vehicle.length, hx = car.hx, hy = car.hy;
       const room = leadRoom(car, i, len + GAP + (car.speed * car.speed) / (2 * BRAKE));
@@ -563,6 +596,17 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
           target = Math.min(target, Math.sqrt(STOP_BRAKE * r)); // half the brake: the stop point can move up to a cell nearer when nres drops
         }
       }
+      // Kino in the corridor: stop GAP behind him when the brake stops the nose short of him (a car this slow always
+      // can); one that cannot keeps going and hits him (the game's hit test)
+      let kino = false;
+      if (obOn) {
+        const v = car.speed, e = kinoEdge(car, len / 2 + v * v / (2 * BRAKE) + GAP + half);
+        if (e < Infinity && (v < SLOW || brakeDist(v) < e - len / 2 - 1)) {
+          kino = true;
+          target = Math.min(target, Math.sqrt(2 * BRAKE * Math.max(0, e - len / 2 - GAP - car.speed * dt)));
+        }
+      }
+      car.blockedByKino = kino; car.kinoMs = kino ? car.kinoMs + dt * 1000 : 0;
       if (car.speed < target) car.speed = Math.min(target, car.speed + ACCEL * dt);
       else car.speed = Math.max(target, car.speed - BRAKE * dt);
 
@@ -590,9 +634,10 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       // The breaker clock runs only while a crossing car's reservation holds us back, not a light or a queue ahead. It is
       // reset by moving or by following the car ahead in our lane; at a red, or while the cars holding us back end at a
       // light or a moving car, it pauses: a gridlock running through cars that wait at lights adds up over the cycles.
+      // Waiting for Kino (or for a car that waits for him) is not a gridlock: it pauses too.
       const b = car.blk >= 0 ? cars[car.blk] : null;
       if (car.speed >= SLOW || car.nres >= AHEAD || (signals && b && b.hx * hx + b.hy * hy >= 0.5)) car.wait = 0;
-      else if (!car.held && !(signals && b && inLine(i))) car.wait += dt * 1000;
+      else if (!car.held && !kino && !(signals && b && inLine(i))) car.wait += dt * 1000;
       if (car.nsw) releaseSwing(car, i, false);
       if (signals) countRedEntry(car, len);
       pose(car);
@@ -606,7 +651,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     let j = cars[i].blk;
     for (let g = 0; g < cars.length && j >= 0 && j !== i; g++) {
       const o = cars[j];
-      if (o.speed >= SLOW) return true;
+      if (o.speed >= SLOW || o.blockedByKino) return true;
       const next = o.blk >= 0 ? o.blk : o.lead;
       if (next < 0) return o.held;
       j = next;
@@ -634,5 +679,8 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     start(car, i, n, to, after);
   }
 
-  return { cars, update, put, stats };
+  /** Kino's box { x, y, w, h } (read each update, kept by reference), or null while he is off. */
+  const setObstacle = (box) => { ob = box; };
+
+  return { cars, update, put, stats, setObstacle };
 }

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { buildLanes, laneCells, DIR } from "../game/lanes.mjs";
 import { createTraffic, swingMask } from "../game/traffic.mjs";
 import { buildSignals } from "../game/signals.mjs";
+import { carOverlaps, HIT_MIN_SPEED } from "../game/hit.mjs";
+import { createSoundEvents } from "../game/sound-events.mjs";
 
 const lattice = (w, p, size) => {
   const on = (x) => [0, 1, 2].some((k) => x >= 4 + k * p && x < 4 + k * p + w);
@@ -391,4 +393,121 @@ test("lights: a gridlock through cars waiting at lights still trips the breaker,
   }
   assert.ok(tr.stats.breakerFires > 0, "breaker fires");
   assert.ok(moving / frames > 0.15, `moving in the last minute ${(moving / frames).toFixed(3)}`); // breakerFires > 0 is what distinguishes the fix; this only guards that traffic still flows
+});
+
+// --- Kino in the road (southbound lane is column 14; column 13 is the sidewalk beside it) ---
+const kinoAt = (x, y) => ({ x: x - 4, y: y - 4, w: 8, h: 8 }); // his 8 u box around a centre
+const still = { moving: false, running: false, frame: 0 };
+
+test("kino: a car stops GAP behind Kino in its lane, honks after ~0.7 s and every ~3 s, and goes on when he leaves", () => {
+  const tr = make({ count: 1, vehicles: taxi }), car = tr.cars[0], ev = createSoundEvents({ tile: T });
+  const kino = kinoAt(14 * T + 16, 12 * T + 16);
+  south(tr, 0, 6);
+  tr.setObstacle(kino);
+  const horns = [];
+  let stoppedAt = -1;
+  for (let t = 0; t < 9000; t += 16) {
+    tr.update(16, 14 * T, 10 * T, 1e9, 0, t);
+    assert.ok(!carOverlaps(car, kino), `touched Kino at t ${t}`);
+    if (stoppedAt < 0 && car.speed < 1) stoppedAt = t;
+    ev.update(16, false, true, kino.x + 4, kino.y + 4, tr.cars, still);
+    for (let k = 0; k < ev.count; k++) if (ev.events[k].name.startsWith("horn")) horns.push(t);
+  }
+  const gap = kino.y - (car.y + car.vehicle.length / 2);
+  assert.ok(car.speed < 1 && car.blockedByKino && car.kinoMs > 5000, `stopped ${car.speed}, blocked ${car.blockedByKino}, ${car.kinoMs} ms`);
+  assert.ok(gap >= 18 && gap <= 24, `gap ${gap}`);
+  assert.equal(tr.stats.breakerFires, 0);
+  assert.ok(horns.length >= 2 && horns[0] <= stoppedAt + 1000, `horns ${horns}, stopped at ${stoppedAt}`);
+  assert.ok(Math.abs(horns[1] - horns[0] - 3000) <= 50, `repeat ${horns[1] - horns[0]} ms`);
+  tr.setObstacle(null); // he walks off
+  for (let t = 9000; t < 12000; t += 16) tr.update(16, 14 * T, 10 * T, 1e9, 0, t);
+  assert.ok(!car.blockedByKino && car.kinoMs === 0 && car.y > kino.y + 40, `moved on to ${car.y}`);
+});
+
+test("kino: a stopped or crawling car with Kino at its nose stays put (no run-over from a standstill)", () => {
+  for (const v of [0, 15]) {
+    const tr = make({ count: 1, vehicles: taxi }), car = tr.cars[0];
+    south(tr, 0, 6);
+    car.speed = v;
+    const kino = kinoAt(14 * T + 16, car.y + car.vehicle.length / 2 + 2); // overlapping the bumper
+    tr.setObstacle(kino);
+    const y0 = car.y;
+    for (let t = 0; t < 3000; t += 16) {
+      tr.update(16, 14 * T, 10 * T, 1e9, 0, t);
+      assert.ok(car.speed < HIT_MIN_SPEED, `speed ${car.speed}`);
+    }
+    assert.ok(car.speed === 0 && car.blockedByKino && car.y - y0 < 1, `v ${v}: speed ${car.speed}, moved ${car.y - y0}`);
+  }
+});
+
+test("kino: a car that cannot stop in time keeps going and hits him; one that can, never touches him", () => {
+  let hits = 0, stops = 0;
+  for (let d = 0; d <= 80; d += 2) {
+    const tr = make({ count: 1, vehicles: taxi }), car = tr.cars[0];
+    south(tr, 0, 6);
+    const kino = kinoAt(14 * T + 16, car.y + car.vehicle.length / 2 + d + 4); // his near edge d ahead of the nose
+    tr.setObstacle(kino);
+    let hit = false, touched = false, blocked = false;
+    for (let t = 0; t < 3000; t += 16) {
+      tr.update(16, 14 * T, 10 * T, 1e9, 0, t);
+      if (!touched && car.blockedByKino) blocked = true; // braked for him before any contact
+      if (carOverlaps(car, kino)) { touched = true; if (car.speed >= HIT_MIN_SPEED) hit = true; }
+    }
+    if (blocked) { stops++; assert.ok(!touched, `d ${d}: a car that braked still touched Kino`); } else { hits++; assert.ok(hit, `d ${d}: a car that did not brake should hit`); }
+  }
+  assert.ok(hits >= 3 && stops >= 20, `hits ${hits}, stops ${stops}`);
+});
+
+test("kino: on the sidewalk beside the lane he never stops a car", () => {
+  const tr = make({ count: 1, vehicles: vehicles }), car = tr.cars[0];
+  for (const kind of [0, 2]) { // a taxi and a bus
+    tr.cars[0].vehicle = vehicles[kind];
+    south(tr, 0, 6);
+    const v0 = car.speed, kino = kinoAt(14 * T - 4, 9 * T + 16); // his box ends at the lane cell's edge
+    tr.setObstacle(kino);
+    for (let t = 0; t < 1200; t += 16) { // past him, short of braking for the junction at row 14
+      tr.update(16, 14 * T, 10 * T, 1e9, 0, t);
+      assert.ok(!car.blockedByKino, `${car.vehicle.id} stopped for Kino on the sidewalk`);
+      assert.ok(car.speed >= v0 - 1e-6, `${car.vehicle.id} slowed to ${car.speed}`);
+    }
+    assert.ok(car.y > kino.y + 40, `${car.vehicle.id} drove past him`);
+  }
+});
+
+test("kino: a moving car's side hitting him is still a hit", () => {
+  const tr = make({ count: 1, vehicles: taxi }), car = tr.cars[0];
+  south(tr, 0, 6);
+  tr.update(16, 14 * T, 10 * T, 1e9, 0, 0);
+  const kino = kinoAt(car.x + car.vehicle.width / 2 + 2, car.y); // stepping into its side
+  tr.setObstacle(kino);
+  const v = car.speed;
+  tr.update(16, 14 * T, 10 * T, 1e9, 0, 16);
+  assert.ok(!car.blockedByKino && car.speed >= v - 1e-6, "no brake for Kino at its side");
+  assert.ok(carOverlaps(car, kino) && car.speed >= HIT_MIN_SPEED, "the side hits him");
+});
+
+test("kino: a car inside a junction when he steps in waits there; the car it holds up never trips the breaker", () => {
+  const tr = make({ count: 2, vehicles: taxi, signals: lit({ state: 0 }) }), [car, cross] = tr.cars;
+  south(tr, 0, 6);
+  // west along row 14, across its path; straight on or right (north), never toward Kino south of the junction
+  tr.put(1, 22 * T + 16, 14 * T + 16, lanes.at(22, 14, 3), lanes.at(21, 14, 3), lanes.at(20, 14, 3));
+  cross.cruise = 0; cross.speed = 0; // held back until the southbound car is in the junction
+  let kino = null, t = 0;
+  for (; t < 6000 && !kino; t += 16) {
+    tr.update(16, 14 * T, 12 * T, 1e9, 0, t);
+    if (inJunction(car)) { kino = kinoAt(14 * T + 16, car.y + car.vehicle.length / 2 + 40); tr.setObstacle(kino); cross.cruise = 150; }
+  }
+  assert.ok(kino, "the car reached the junction");
+  for (const end = t + 40000; t < end; t += 16) {
+    tr.update(16, 14 * T, 12 * T, 1e9, 0, t);
+    assert.ok(!carOverlaps(car, kino), "touched Kino");
+  }
+  assert.ok(car.speed < 1 && car.blockedByKino && inJunction(car), `waits in the junction at ${car.x},${car.y}`);
+  assert.ok(cross.speed < 1 && cross.x > 16 * T && !cross.blockedByKino && cross.blk === 0, "the crossing car waits for the junction, held by the car");
+  assert.equal(tr.stats.breakerFires, 0, "breaker fires");
+  tr.setObstacle(null);
+  let crossed = false;
+  for (const end = t + 8000; t < end; t += 16) { tr.update(16, 14 * T, 12 * T, 1e9, 0, t); crossed ||= cross.x < 14 * T || cross.y < 13 * T; }
+  assert.ok(crossed && car.y > kino.y, "both go on once he leaves");
+  assert.equal(tr.stats.breakerFires, 0);
 });

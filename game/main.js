@@ -175,6 +175,7 @@ const play = (() => {
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
       clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
       const halfDiag = Math.hypot(cam.w, cam.h) / 2;
+      traffic.setObstacle(alive ? me : null); // cars brake for Kino in their way; switched off, he is not there
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
       if (alive) {
         for (let i = 0; i < traffic.cars.length; i++) {

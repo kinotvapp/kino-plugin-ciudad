@@ -1,10 +1,11 @@
 // Which sounds start this frame, from the play state: car pass-bys, horns, hard brakes, Kino's footsteps, and the city
 // ambience level. Pure (no Web Audio): update() fills preallocated event records and allocates nothing per frame.
-// Cars are traffic.cars entries ({ x, y, hx, hy, speed, wait, placed, vehicle.kind }), indexed by their slot.
+// Cars are traffic.cars entries ({ x, y, hx, hy, speed, wait, blockedByKino, kinoMs, placed, vehicle.kind }), indexed by
+// their slot.
 
 // PASS_LOOK: a moto at its top cruise (187 u/s) covers ~9 tiles in PASS_LEAD, so the approach is checked out to 10 tiles
 const PASS_NEAR = 3, PASS_LOOK = 10, PASS_REARM = 11, PASS_LEAD = 1.5, PASS_MIN_SPEED = 30, PAN_SPAN = 3; // tiles; s (clip peak); u/s; tiles
-const HORN_GAP_MS = 2000, HORN_WAIT_MS = 8000, HORN_NEAR = 8, TOUCH_REARM_MS = 3000;
+const HORN_GAP_MS = 2000, HORN_WAIT_MS = 8000, HORN_NEAR = 8, TOUCH_REARM_MS = 3000, KINO_HORN_MS = 700, KINO_REPEAT_MS = 3000;
 const BRAKE_HARD = 350, BRAKE_CALM = 100, BRAKE_MIN_SPEED = 60, BRAKE_NEAR = 4, BRAKE_GAP_MS = 3000; // u/s^2, u/s, tiles
 const AMB_NEAR = 8, AMB_FULL = 5, AMB_MIN = 0.4; // tiles; cars for full level; level with no car near
 const PASS = { heavy: "passby-bus", moto: "passby-moto", car: "passby-car" };
@@ -13,11 +14,12 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
   const events = Array.from({ length: pool }, () => ({ name: "", pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 }));
-  let cap = 0, armed, prevSpeed, wasPlaced, braking, waitHonked, touchHonked, touching, touchedAgo;
+  let cap = 0, armed, prevSpeed, wasPlaced, braking, waitHonked, touchHonked, touching, touchedAgo, kinoNext;
   let hornCool = 0, brakeCool = 0, prevFrame = 0, stepN = 0;
   const grow = (n) => { // per-car state, sized once for the car count
     cap = n; armed = new Uint8Array(n).fill(1); prevSpeed = new Float32Array(n); wasPlaced = new Uint8Array(n);
     braking = new Uint8Array(n); waitHonked = new Uint8Array(n); touchHonked = new Uint8Array(n); touching = new Uint8Array(n); touchedAgo = new Float32Array(n).fill(Infinity);
+    kinoNext = new Float32Array(n).fill(KINO_HORN_MS);
   };
   grow(64);
   const api = { events, count: 0, level: AMB_MIN };
@@ -39,7 +41,7 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i], kind = c.vehicle.kind;
       const touched = touching[i] === 1; touching[i] = 0;
-      if (!c.placed) { armed[i] = 1; wasPlaced[i] = 0; waitHonked[i] = 0; touchHonked[i] = 0; touchedAgo[i] = Infinity; continue; }
+      if (!c.placed) { armed[i] = 1; wasPlaced[i] = 0; waitHonked[i] = 0; touchHonked[i] = 0; touchedAgo[i] = Infinity; kinoNext[i] = KINO_HORN_MS; continue; }
       const dx = c.x - kx, dy = c.y - ky, dist = Math.hypot(dx, dy), v = c.speed, vx = c.hx * v, vy = c.hy * v;
       if (dist <= AMB_NEAR * tile) near++;
       // pass-by: fire when the predicted closest approach is near and about PASS_LEAD s away (the clip peaks mid-way)
@@ -57,6 +59,12 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
       else if ((touchedAgo[i] += dt) > TOUCH_REARM_MS) touchHonked[i] = 0;
       if (touched && !touchHonked[i] && hornCool <= 0) {
         touchHonked[i] = 1; hornCool = HORN_GAP_MS;
+        emit(HORN[kind] || HORN.car, clamp(dx / span, -1, 1), clamp(dx / span, -1, 1), 0.8, 1, 1);
+      }
+      // a car stopped by Kino honks after a moment, then again every few seconds while he stays in its way
+      if (!c.blockedByKino) kinoNext[i] = KINO_HORN_MS;
+      else if (c.kinoMs >= kinoNext[i] && hornCool <= 0) {
+        kinoNext[i] = c.kinoMs + KINO_REPEAT_MS; hornCool = HORN_GAP_MS;
         emit(HORN[kind] || HORN.car, clamp(dx / span, -1, 1), clamp(dx / span, -1, 1), 0.8, 1, 1);
       }
       if (c.wait < HORN_WAIT_MS) waitHonked[i] = 0;

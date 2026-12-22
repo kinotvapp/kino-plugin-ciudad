@@ -94,6 +94,25 @@ test("a car stuck waiting more than 8 s near Kino honks once per wait", () => {
   assert.equal(horns(10, (f) => (f < 5 ? 0 : 9000)).length, 0, "too far to hear");
 });
 
+test("a car blocked by Kino honks after ~0.7 s, then every ~3 s while blocked, and again on a new block", () => {
+  const ev = createSoundEvents(), c = car({ x: 0, y: -2 * T, speed: 0, vehicle: { kind: "heavy" } });
+  const block = (f) => { c.blockedByKino = true; c.kinoMs = (f + 1) * DT; };
+  const at = run(ev, [c], 480, { step: block }).filter((e) => e.name.startsWith("horn")).map((e) => (e.f + 1) * DT);
+  assert.equal(at.length, 3, `horns at ${at}`); // 8 s: ~0.7, ~3.7, ~6.7
+  assert.ok(Math.abs(at[0] - 700) <= DT && Math.abs(at[1] - at[0] - 3000) <= DT && Math.abs(at[2] - at[1] - 3000) <= DT, `horns at ${at}`);
+  assert.equal(run(ev, [c], 60, { step: () => { c.blockedByKino = false; c.kinoMs = 0; } }).length, 0, "free: quiet");
+  const again = run(ev, [c], 60, { step: block }).filter((e) => e.name.startsWith("horn"));
+  assert.deepEqual(again.map((e) => e.name), ["horn-bus"], "a new block honks again, bus horn");
+});
+
+test("the blocked-by-Kino horn waits for the global horn rate limit", () => {
+  const ev = createSoundEvents(), c = car({ x: 0, y: -2 * T, speed: 0 }), other = car({ x: T, y: 0, speed: 5 });
+  // the other car touches Kino at 0.5 s: its horn takes the 2 s slot
+  const out = run(ev, [c, other], 300, { step: (f) => { c.blockedByKino = true; c.kinoMs = (f + 1) * DT; }, before: (f) => { if (f === 30) ev.touch(1); } }).filter((e) => e.name.startsWith("horn"));
+  assert.equal(out.length, 2);
+  assert.ok(out[1].f - out[0].f >= 2000 / DT - 1, `${out[0].f} -> ${out[1].f}`);
+});
+
 test("a hard brake near Kino plays once per stop; normal braking does not", () => {
   const ev = createSoundEvents(), c = car({ x: 2 * T, y: 0, speed: 150 });
   const brakes = (n, decel) => run(ev, [c], n, { step: () => { c.speed = Math.max(0, c.speed - decel * DT / 1000); } }).filter((e) => e.name === "brake");

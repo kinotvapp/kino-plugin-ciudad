@@ -6,7 +6,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, DIR, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, DIR, laneRoad, laneCells } from "../game/lanes.mjs";
+import { carOverlaps, HIT_MIN_SPEED } from "../game/hit.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
@@ -53,11 +54,22 @@ function turnsLeft(c, s) {
 
 // camera radii as main.js computes them while Kino runs on a 2400x1080 phone
 const cam = { x: 0, y: 0, w: 0, h: 0 };
-const spots = [...[0, 8, 17, 26, 34].map((k) => signals.junctions[k].cells[0]), { c: 4, r: 4 }].map(({ c, r }) => {
+const spotCells = [...[0, 8, 17, 26, 34].map((k) => signals.junctions[k].cells[0]), { c: 4, r: 4 }];
+const spots = spotCells.map(({ c, r }) => {
   clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   return [cam.x, cam.y];
 });
 const halfDiag = Math.hypot(cam.w, cam.h) / 2, KEEP = keepRadius(halfDiag), PLACE = placeRadius(halfDiag);
+// Kino on the sidewalk cell nearest each camera spot that borders a lane, his 8 u box pressed against the curb
+const lane = laneCells(lanes), isLane = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && lane[r * cols + c] === 1;
+function curbBox(c0, r0) {
+  for (let R = 0; R < 20; R++) for (let r = r0 - R; r <= r0 + R; r++) for (let c = c0 - R; c <= c0 + R; c++) {
+    if (Math.max(Math.abs(c - c0), Math.abs(r - r0)) !== R || c < 0 || r < 0 || c >= cols || r >= rows || isLane(c, r)) continue;
+    for (const [dc, dr] of DIR) if (isLane(c + dc, r + dr)) return { x: c * T + 12 + dc * 12, y: r * T + 12 + dr * 12, w: 8, h: 8 };
+  }
+  throw new Error("no sidewalk near " + c0 + "," + r0);
+}
+const curbs = spotCells.map(({ c, r }) => curbBox(c, r));
 
 // penetration depth of two cars' oriented bodies (separating axis test); <= 0 means apart
 function depth(a, b) {
@@ -93,13 +105,14 @@ function turnMetrics(m, c, before, mx, my, moved) {
 
 function simulate(seed, count) {
   const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals });
-  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, leftTurns: 0, leftsAt4: 0, heavyOuter: 0, maxWait4: 0, maxWaitT: 0, ringIn: 0, ringOut: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0, roadChecks: 0, cornerChecks: 0 };
+  const m = { kinoBlocked: 0, overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, leftTurns: 0, leftsAt4: 0, heavyOuter: 0, maxWait4: 0, maxWaitT: 0, ringIn: 0, ringOut: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0, roadChecks: 0, cornerChecks: 0 };
   const wait = new Float64Array(count), px = new Float64Array(count), py = new Float64Array(count), pa = new Float64Array(count);
   const pf = new Int32Array(count).fill(-1), pt = new Int32Array(count).fill(-1), pn = new Int32Array(count).fill(-1);
   const lastTo = new Int32Array(count), ref = new Int32Array(count).fill(-1), front = new Float64Array(count), dir = new Int8Array(count).fill(-1), was = new Uint8Array(count);
   const per = SIM_MS / spots.length, drop = new Float64Array(count);
   for (let t = 0; t < SIM_MS; t += STEP) {
     const [x, y] = spots[Math.floor(t / per)];
+    tr.setObstacle(curbs[Math.floor(t / per)]);
     tr.update(STEP, x, y, KEEP, PLACE, t + STEP);
     const now = t + STEP;
     for (let i = 0; i < count; i++) {
@@ -113,6 +126,7 @@ function simulate(seed, count) {
       else turnMetrics(m, c, pa[i], mx, my, moved);
       pa[i] = c.angle;
       m.frames++;
+      if (c.blockedByKino) m.kinoBlocked++;
       if (drop[i] - c.speed > 400 * STEP / 1000 + 1e-6) m.snaps++;
       drop[i] = c.speed;
       if (c.speed > 20) { m.moving++; wait[i] = 0; } else {
@@ -165,6 +179,7 @@ for (const seed of SEEDS) for (const count of COUNTS) {
   test(`real city, seed ${seed}, ${count} cars, 10 min: no overlap, no red entry, no jam`, () => {
     const m = simulate(seed, count);
     if (FULL) console.log(`seed ${seed} cars ${count}`, JSON.stringify({ ...m, movingFraction: +m.movingFraction.toFixed(3) }));
+    assert.equal(m.kinoBlocked, 0, "car-frames stopped by Kino on the sidewalk");
     assert.equal(m.overlaps, 0, `overlap frames ${m.overlaps}, worst depth ${m.worstDepth.toFixed(1)}`);
     assert.equal(m.redEntries, 0, "red entries (measured)");
     assert.equal(m.statsRedEntries, 0, "red entries (stats)");
@@ -261,3 +276,60 @@ test("portrait screen: no car is placed inside the view, and the fleet stays mos
   assert.equal(inView, 0, "placements inside the visible rect");
   assert.ok(placedSum / frames >= 0.7 * count, `mean placed ${(placedSum / frames).toFixed(1)}`);
 });
+
+// Kino stands in a lane for a minute (mid-block before a light, and inside a junction), then walks off: cars stop for him
+// (none touches him), nothing overlaps, the breaker never fires, and traffic recovers once he is gone.
+function kinoCaused(tr, c) {
+  for (let g = 0; g <= tr.cars.length && c; g++) {
+    if (c.blockedByKino) return true;
+    const j = c.blk >= 0 ? c.blk : c.lead;
+    c = j >= 0 ? tr.cars[j] : null;
+  }
+  return false;
+}
+const upstream = (n, k) => { for (let g = 0; g < k; g++) n = nodes[n].prev.find((p) => nodes[p].dir === nodes[n].dir) ?? n; return n; };
+const standSpots = [
+  { name: "mid-block", node: upstream(signals.junctions[8].approaches[0].stopNodes[0], 3) },
+  { name: "junction", cell: signals.junctions[17].cells[0] },
+];
+for (const spot of standSpots) {
+  test(`kino stands in a lane (${spot.name}) for a minute: cars stop for him, no overlap, no breaker, traffic recovers`, () => {
+    const { c, r } = spot.cell ?? nodes[spot.node];
+    if (spot.cell) assert.ok(inJ[r * cols + c], "Kino stands on a junction cell");
+    else assert.ok(isLane(c, r) && !inJ[r * cols + c], "Kino stands on a plain lane cell");
+    const kino = { x: c * T + 12, y: r * T + 12, w: 8, h: 8 }, count = 30;
+    clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
+    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed: 1, signals });
+    const wait = new Float64Array(count), m = { blocked: 0, touches: 0, hits: 0, overlaps: 0, stoppedInJunction: 0, kinoWaitsInJunction: 0, maxWaitAfter: 0, moving: 0, frames: 0, longestBlock: 0 };
+    const ON = 20000, OFF = 80000, END = 200000;
+    for (let t = 0; t < END; t += STEP) {
+      const here = t >= ON && t < OFF;
+      tr.setObstacle(here ? kino : null);
+      tr.update(STEP, cam.x, cam.y, KEEP, PLACE, t + STEP);
+      for (let i = 0; i < count; i++) {
+        const a = tr.cars[i];
+        if (!a.placed) { wait[i] = 0; continue; }
+        if (a.blockedByKino) { m.blocked++; m.longestBlock = Math.max(m.longestBlock, a.kinoMs); }
+        if (here && carOverlaps(a, kino)) { m.touches++; if (a.speed >= HIT_MIN_SPEED) m.hits++; }
+        wait[i] = a.speed > 20 ? 0 : wait[i] + STEP;
+        if (t >= OFF) { m.maxWaitAfter = Math.max(m.maxWaitAfter, t - OFF < wait[i] ? t - OFF : wait[i]); } // waits counted from when he leaves
+        if (t >= END - 60000) { m.frames++; if (a.speed > 20) m.moving++; }
+        const at = (k) => inJ[Math.floor((a.y + a.hy * k) / T) * cols + Math.floor((a.x + a.hx * k) / T)], h = a.vehicle.length / 2 - 2;
+        if (a.speed <= 20 && (at(0) || at(h) || at(-h))) { if (kinoCaused(tr, a)) m.kinoWaitsInJunction++; else m.stoppedInJunction++; }
+        for (let j = i + 1; j < count; j++) {
+          const b = tr.cars[j];
+          if (b.placed && Math.abs(a.x - b.x) < 90 && Math.abs(a.y - b.y) < 90 && depth(a, b) > 2) m.overlaps++;
+        }
+      }
+    }
+    m.breakerFires = tr.stats.breakerFires; m.movingFraction = +(m.moving / m.frames).toFixed(3);
+    if (FULL) console.log("kino", spot.name, JSON.stringify(m));
+    assert.ok(m.longestBlock >= 30000, `a car waited for him (longest ${m.longestBlock} ms)`);
+    assert.equal(m.hits, 0, `hits (touches ${m.touches})`);
+    assert.equal(m.overlaps, 0, "car overlap frames");
+    assert.equal(m.breakerFires, 0, "breaker fires");
+    assert.equal(m.stoppedInJunction, 0, "car-frames stopped in a junction not caused by Kino");
+    assert.ok(m.maxWaitAfter < CYCLE + 10000, `longest wait after he left ${m.maxWaitAfter} ms`);
+    assert.ok(m.movingFraction >= 0.4, `moving in the last minute ${m.movingFraction}`);
+  });
+}
