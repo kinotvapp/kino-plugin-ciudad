@@ -344,7 +344,7 @@ export const WORRIES = [
   say("que {child} haga las tareas a última hora", "{child} leaving homework to the last minute", { child: [7, 14], topic: "child" }),
   say("que {childAway} trabaje tanto y llame tan poquito", "{childAway} working so much and calling so little", { childAway: [20, 62], topic: "childAway" }),
   say("que {grandchild} crezca tan rápido", "{grandchild} growing up so fast", { grandchild: [1, 16], topic: "grandchild" }),
-  say("que {spouse} ande tan callad{spouse:o|a} estos días", "{spouse} being so quiet these days", { married: true, topic: "spouse" }),
+  say("que {spouse} ande tan callad{spouse:o|a} estos días", "{spouse} being so quiet these days", { married: true, topic: "spouse", w: 2 }),
   say("que esta semana hayan entrado tan pocos clientes", "how few customers have come in this week", { job: ["own"], topic: "work" }),
   say("que llueva justo a la hora de más venta", "rain at the very hour {he|she} sells the most", { job: ["street"], topic: "work" }),
   say("el trancón de las seis de la tarde", "the six o'clock traffic jam", { job: ["drive"], topic: "work" }),
