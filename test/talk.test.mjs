@@ -545,7 +545,7 @@ test("nor among those he has bumped into, those he knows already and those who a
 test("nor among those he has hurt and those in mourning, whoever they are and however long ago it was", () => {
   const shy = (p) => p.nerve === "shy", bold = (p) => p.nerve !== "shy", wed = (p) => p.spouse !== null, { OPEN, REFUSE } = T;
   const NOW = /hace un rato|mismo día|volvi[óo]|volviste|Todavía no lo creo|me cuesta hablar/, THEN = /Anoche|una noche|almohada|otra calle|hoy no me iba a asustar|Ayer|me habría dicho/;
-  for (const [past, some, lists] of [["hit", shy, [OPEN.scared]], ["robbed", shy, [OPEN.scared]], ["lost", shy, [OPEN.scared]], ["ran", shy, [OPEN.scared]], ["hit", bold, [OPEN.angry_hit, OPEN.angry, REFUSE]], ["robbed", bold, [OPEN.angry_robbed, OPEN.angry, REFUSE]], ["widowed", wed, [OPEN.mourning]]]) for (const hours of [1, 20]) {
+  for (const [past, some, lists] of [["hit", shy, [OPEN.scared]], ["robbed", shy, [OPEN.scared]], ["lost", shy, [OPEN.scared]], ["ran", shy, [OPEN.scared]], ["hit", bold, [OPEN.angry_hit, OPEN.angry, REFUSE]], ["robbed", bold, [OPEN.angry_robbed, OPEN.angry, REFUSE]], ["won", bold, [OPEN.angry_fight, OPEN.angry, REFUSE]], ["widowed", wed, [OPEN.mourning]]]) for (const hours of [1, 20]) {
     const people = everybody.filter(some).slice(0, 60), c = city(T0, { gone: past === "widowed" ? people.filter((p, n) => n % 2).map((p) => p.spouse) : [] }), heard = new Map(), begun = [], own = lists.flat().map(([es]) => es);
     for (const p of people.filter((q) => past !== "widowed" || c.gone.has(q.spouse))) {
       c.clock.ms = T0; PASTS[past](c.memory, p); if (past === "robbed") c.money.rob(p);

@@ -392,13 +392,13 @@ export const OPEN = {
     ["Esa plata no crece en los árboles, Kino.", "That money doesn't grow on trees, Kino."],
     ["¡Ojo con los bolsillos, que llegó Kino!", "Mind your pockets, everybody, Kino's here!"],
   ],
-  angry_fight: [
+  angry_fight: [ // said by who beat him: who lost to him, or ran, is afraid (moods.mjs)
     ["La pelea no se me ha olvidado. ¿Qué [quiere/quieres] ahora?", "I haven't forgotten the fight. What do you want now?"],
     ["¿[Viene/Vienes] por la revancha? Porque hoy no estoy para bobadas.", "Are you here for a rematch? Because I'm in no mood for nonsense today."],
     ["Ah, [usted/tú]. El de los puños.", "Oh, you. The one with the fists."],
     ["¿Otra vez con ganas de pelea? Yo no. Eso cansa.", "In the mood for a fight again? I'm not. It's tiring."],
     ["Esa pelea no tenía por qué pasar, Kino.", "That fight didn't have to happen, Kino."],
-    ["Ganar una pelea no es tener la razón, Kino. Que conste.", "Winning a fight isn't the same as being right, Kino. Just so you know."],
+    ["En una pelea pierden los dos, Kino. Que conste.", "In a fight both of you lose, Kino. Just so you know."],
   ],
   angry_car: [ // nobody can say them yet: memory.mjs has no event `car` until Kino can dent one
     ["¡Ah, el que me abolló el carro!", "Oh, the one who dented my car!"],

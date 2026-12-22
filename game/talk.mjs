@@ -137,7 +137,7 @@ function familyOf(who) {
 
 const SOUR = new Set(["fond of gossip", "wary", "grumpy with a good heart", "absent-minded", "always in a hurry", "easily startled", "proud", "quiet", "serious"]);
 const HARMS = [["robbed", ["robbed"], 10], ["hit", ["hit"], 8], ["fight", ["lost_to_kino", "ran_away"], 8], ["bumped", ["bumped"], 2], ["saw_robbery", ["saw_robbery"], 5], ["saw_fight", ["saw_fight"], 4]]; // the worst first; days it is remembered
-const DEEDS = new Set(HARMS.flatMap(([, whats]) => whats));
+const DEEDS = new Set([...HARMS.flatMap(([, whats]) => whats), "beat_kino"]); // since when: the fight they won, too
 const HELLO = [[5, "Buenas noches", "Good evening"], [12, "Buenos días", "Good morning"], [19, "Buenas tardes", "Good afternoon"], [24, "Buenas noches", "Good evening"]];
 const jobOf = (p) => p.job.trade?.title ?? p.job.title;
 const GOODS = { arepas: both("arepas", "arepas"), fruit: both("fruta fresca", "fresh fruit"), wafers: both("obleas", "wafers"), coffee: both("tinto caliente", "hot coffee"), "hot-dogs": both("perros calientes", "hot dogs"), "ice-cream": both("helados", "ice cream"), empanadas: both("empanadas", "empanadas"), sweets: both("dulces", "sweets"), flowers: both("flores", "flowers") };
