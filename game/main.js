@@ -34,6 +34,7 @@ import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents } from "./sound-events.mjs";
 import { createFistButton } from "./fight-hud.mjs";
 import { createPigeons } from "./pigeons.mjs";
+import { createDip } from "./water.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -103,7 +104,7 @@ const play = (() => {
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
   // The fist button claims its finger before the joystick sees it.
-  const canPunch = () => manager.current === "play" && !!city && !problem && health.phase === "alive";
+  const canPunch = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking;
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: () => sfx.play("swing") });
   fist.layout(view.viewW, view.viewH);
   let fistShown = 0; // 0 hidden, 1 up, 2 held: what #ui last showed
@@ -129,10 +130,11 @@ const play = (() => {
     }));
     resize();
     // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not
-    // the water tile (id 4): the lake is round, so its own rects block, not whole cells.
+    // the water tile (id 4): he can walk into the lake, and falls in (water.mjs).
     const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
     const pumps = pumpCells(map.objects, TILE);
-    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), [...barrio.solids, ...barrio.water]); // the lake blocks Kino until he can fall in
+    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids);
+    const wet = solidGrid(map.cols, map.rows, TILE, () => false, barrio.water); // the lake's cells, closed to people and pigeons
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
     const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);
@@ -184,7 +186,7 @@ const play = (() => {
     // Asked while people walk (never during load), so city is set and its clock is the one the lights and traffic run on.
     const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);
     // People walk cell to cell, so a cell with any solid in it is closed to them.
-    const citizens = createCitizens({ cols, rows, kinds: cityKinds(map, (c, r) => touchesSolid(grid, c, r)), mayCross });
+    const citizens = createCitizens({ cols, rows, kinds: cityKinds(map, (c, r) => touchesSolid(grid, c, r) || touchesSolid(wet, c, r)), mayCross });
     citizens.limit = Math.round(MAX_CITIZENS * scaler.scale);
     // Pigeons stand on open ground: not solid, not road (ids 0, 3), not water (id 4). Sampled once: tileAt allocates.
     const open = new Uint8Array(cols * rows);
@@ -198,11 +200,12 @@ const play = (() => {
     };
     const isFree = (x, y) => {
       const c = Math.floor(x / TILE), r = Math.floor(y / TILE), i = r * cols + c;
-      return c >= 0 && r >= 0 && c < cols && r < rows && open[i] === 1 && !inRect(grid.buckets?.[i], x, y);
+      return c >= 0 && r >= 0 && c < cols && r < rows && open[i] === 1 && !inRect(grid.buckets?.[i], x, y) && !inRect(wet.buckets?.[i], x, y);
     };
     const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree });
+    const dip = createDip({ rects: barrio.water });
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
-    city = { citizens, pigeons, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { citizens, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -210,8 +213,9 @@ const play = (() => {
     update(dt) {
       if (!city) return;
       city.clock += dt;
-      const { me, grid, traffic } = city, alive = health.phase === "alive";
-      if (alive && knockLeft > 0) {
+      const { me, grid, traffic, dip } = city, alive = health.phase === "alive";
+      if (dip.sinking) state = walker.update(0, 0, 0, dt); // going under: no control
+      else if (alive && knockLeft > 0) {
         const k = knockLeft / KNOCK_MS;
         state = walker.update(0, 0, 0, dt);
         moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, grid);
@@ -224,9 +228,9 @@ const play = (() => {
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
       clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
       const halfDiag = Math.hypot(cam.w, cam.h) / 2;
-      traffic.setObstacle(alive ? me : null); // cars brake for Kino in their way; switched off, he is not there
+      traffic.setObstacle(alive && !dip.sinking ? me : null); // cars brake for Kino in their way; switched off or under water, he is not there
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
-      if (alive) {
+      if (alive && !dip.sinking) {
         for (let i = 0; i < traffic.cars.length; i++) {
           const car = traffic.cars[i];
           if (!car.placed || !carOverlaps(car, me)) continue;
@@ -239,6 +243,18 @@ const play = (() => {
             if (health.phase === "off") sfx.play("tv-static");
           } else if (dmg === 0) sounds.touch(i); // a slow car pushing Kino: a horn
           if (!pushOut(car, me, grid) && !nearestFree(grid, me, city.clearOffLane)) nearestFree(grid, me, city.clearOfCars);
+        }
+      }
+      // The lake. Not asked while he is switched off: he stays under until the respawn.
+      if (dip.sinking || health.phase === "alive") {
+        const ev = dip.update(dt, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2);
+        if (ev === "splash") {
+          knockLeft = 0;
+          sfx.play("splash"); sfx.play("zap");
+          if (health.hit(dip.damage) && health.phase === "off") sfx.play("tv-static");
+        } else if (ev === "back" && health.phase === "alive") {
+          me.x = dip.spot.x - KINO_BOX / 2; me.y = dip.spot.y - KINO_BOX / 2;
+          fadeIn = FADE_IN_MS;
         }
       }
       flashLeft -= dt; shake.update(dt);
@@ -260,7 +276,7 @@ const play = (() => {
       for (let k = 0; k < sounds.count; k++) sfx.play(sounds.events[k].name, sounds.events[k]);
       sfx.ambienceLevel(sounds.level);
       // People: Kino stands still for them while knocked back or switched off.
-      const moving = alive && knockLeft <= 0;
+      const moving = alive && knockLeft <= 0 && !dip.sinking;
       kinoState.x = me.x + KINO_BOX / 2; kinoState.y = me.y + KINO_BOX / 2;
       kinoState.vx = moving ? state.vx : 0; kinoState.vy = moving ? state.vy : 0; kinoState.running = moving && state.running;
       around(seen, camZ, 48);
@@ -310,7 +326,8 @@ const play = (() => {
       // Order matters: sprites queued before the first shadow() or person() are ground marks and draw under people.
       // People and every shadow have their own batches; a shadow stays on the ground when its owner jumps.
       const size = kinoDrawSize(camZ), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
-      if (!health.blink) gl.shadow(x, y + feet, shadowW, shadowH);
+      const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
+      if (!health.blink && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
       const order = city.citizens.order(kinoState);
       for (let i = 0; i < order.length; i++) {
         const p = order[i];
@@ -336,7 +353,7 @@ const play = (() => {
         }
       }
       for (let i = 0; i < pigeons.count; i++) if (pigeons.list[i].flying) drawBird(pigeons.list[i], bird);
-      if (!health.blink) gl.sprite(x, y, 12, size, size, state.frame, state.dir, flashLeft > 0 ? 2.5 : 1);
+      if (!health.blink && afloat > 0) gl.sprite(x, y, 12, size * afloat, size * afloat, state.frame, state.dir, flashLeft > 0 ? 2.5 : 1);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
