@@ -10,6 +10,9 @@ const SIDE = 3; // cells of garden beside a tower
 const ROWS = [{ front: "s", line: 106, count: 5, gap: 2 }, { front: "n", line: 166, count: 4, gap: 3 }];
 const FIRST = 6, LAST = 160; // Chicó's columns along the ring
 
+// In building order: people say "el apartamento 502 de la Torre Los Cerezos", so a name is as fixed as a plate.
+const NAMES = ["Torre Los Cerezos", "Torre del Virrey", "Torre Los Urapanes", "Torre Santa Bárbara", "Torre del Parque", "Torre Los Nogales", "Torre del Lago", "Torre La Cabrera", "Torre Los Magnolios", "Torre El Retiro"];
+
 export function towers(seed, { ground, bld, cols: W, chico: [zx, zy], woods }, { mulberry32, object, int, str, placer, artBox, hit, PROP_BOX }) {
   const rnd = mulberry32(seed + 8000), int_ = (n) => Math.floor(rnd() * n);
   const houses = [], props = [], sites = [];
@@ -21,6 +24,7 @@ export function towers(seed, { ground, bld, cols: W, chico: [zx, zy], woods }, {
   const total = ROWS.reduce((n, s) => n + s.count, 0);
 
   let homes = 0, i = 0;
+  let named = 0;
   for (const { front, line, count, gap } of ROWS) {
     const slot = Math.floor((LAST - FIRST) / count), down = front === "s";
     for (let k = 0; k < count; k++, i++) {
@@ -40,7 +44,7 @@ export function towers(seed, { ground, bld, cols: W, chico: [zx, zy], woods }, {
       const flats = up * Math.max(2, Math.min(4, Math.round((HOMES - homes) / ((total - i) * up))));
       homes += flats;
       for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++) bld[at(c, r)] = 8 + style * 8 + floors;
-      object(houses, "house", x * 32, y * 32, w * 32, h * 32, [int("floors", floors), int("color", style), str("roof", "flat"), str("style", "tower"), str("front", front), int("homes", flats), { name: "lobby", type: "bool", value: true }]);
+      object(houses, "house", x * 32, y * 32, w * 32, h * 32, [int("floors", floors), int("color", style), str("roof", "flat"), str("style", "tower"), str("front", front), int("homes", flats), { name: "lobby", type: "bool", value: true }], { name: NAMES[named++] });
 
       // the garden's own frame: u cells along the front, v cells from the sidewalk inwards
       const cell = (u, v) => [x + u, down ? y + h + gap - 1 - v : y - gap + v];
