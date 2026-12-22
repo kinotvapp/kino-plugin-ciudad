@@ -95,7 +95,7 @@ function of(who) {
 function keep(map, day, make) {
   let v = map.get(day);
   if (v === undefined) {
-    if (map.size >= 8) map.clear(); // a few days are all that is ever asked at once
+    if (map.size >= 2) map.delete(map.keys().next().value); // today and the day after are all that is asked of everybody
     map.set(day, v = make());
   }
   return v;
