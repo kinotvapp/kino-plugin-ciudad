@@ -22,8 +22,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 8621,
-      "sha256": "38efbd98621dd6d24e09965096c4306a4f3815a5c12464ecd99baed1c201009f"
+      "bytes": 12321,
+      "sha256": "e8c545b69ee0788aec1b020b7bffbfe3ac876902fdd5c9fcd0f50263a047550e"
     },
     {
       "path": "game/city-art.mjs",
@@ -32,8 +32,13 @@
     },
     {
       "path": "game/collide.mjs",
-      "bytes": 4378,
-      "sha256": "1b359832e36e2c870692484637169cd9b318bf140772c377b93bad09ce6ba2ea"
+      "bytes": 4539,
+      "sha256": "28c26d4468dbc511ef6bf153fde3c401d94d92f05bf8c2562007d503a0b70ab0"
+    },
+    {
+      "path": "game/crossing.mjs",
+      "bytes": 4689,
+      "sha256": "80cbbbef1f19acfcbbd4af541c4bfab1fd46646c40f50ab8003d3cee8f8ea489"
     },
     {
       "path": "game/health-hud.mjs",
@@ -52,8 +57,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 3425,
-      "sha256": "471b47c8f0c22ff3f94d601c4ff6cde5bb79269bc1fb1cecb54cabdec80cd252"
+      "bytes": 3428,
+      "sha256": "ed38013b772b725447bd6831a504261779b6fd4a5ddbbc473f9c574b1632ccae"
     },
     {
       "path": "game/index.html",
@@ -117,8 +122,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 14463,
-      "sha256": "9f6f29eafbbb2cd5b70aabd4dd372055dcaeea000e6ad2cedda4d221e07c9b0b"
+      "bytes": 15206,
+      "sha256": "914e5f279aa9d5186d69d1a1a58d9589b68aa6f3d1286e67e8b8c0fc04627c75"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -147,8 +152,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 21162,
-      "sha256": "8a4f3f606f7548e3aa15e9ff818e1fa3411c38704e2df8a8cb3887c04b6c3f56"
+      "bytes": 24221,
+      "sha256": "8ca83d406d88297f4283d181371828ad3622ae649be18fad6a636b6e0cfa3e8a"
     },
     {
       "path": "game/props.mjs",

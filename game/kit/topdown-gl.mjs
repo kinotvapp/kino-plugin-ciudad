@@ -1,6 +1,7 @@
 // Top-down WebGL 1 city renderer for Kino canvas games (MIT, no dependencies beyond the kit).
-// One program, static chunk VBOs (from td-mesh.mjs) drawn when they touch the camera's ground rect, then the ground
-// shadows, the people and one sprite batch, all from one dynamic buffer. Nothing called per frame allocates.
+// One program, static chunk VBOs (from td-mesh.mjs) drawn when they touch the camera's ground rect, then the sprite
+// batch's ground marks, the ground shadows, the people and the rest of the sprites, all from one dynamic buffer.
+// Nothing called per frame allocates.
 import { perspective, lookDown, mul, groundRect } from "./td-math.mjs";
 import { visibleChunks } from "./td-mesh.mjs";
 
@@ -61,6 +62,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let peopleImg = null, peopleCols = 1, peopleRows = 1;
   let vw = canvas.width || 1, vh = canvas.height || 1, aspect = vw / vh;
   let camX = 0, camY = 0, camZ = 333, fov = Math.PI / 3, dirty = true;
+  let split = -1; // sprites queued before the frame's first person() or shadow(): ground marks, drawn under them
 
   const out = { available: false, stats, setAtlas, setSprites, setPeople, upload, resize, setCamera, sprite, quad, person, shadow, draw, destroy };
   const ready = () => out.available && !lost;
@@ -203,12 +205,14 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   }
   // Square ground quad of people cell (col, row); lean raises the upper edge above z, like the buildings.
   function person(x, y, z, size, col, row, mirror = false, lean = 0) {
+    if (split < 0) split = sprites.n;
     const h = size / 2, left = col / peopleCols, right = (col + 1) / peopleCols;
     face(people, x - h, x + h, y - h, y + h, z + lean, z,
       mirror ? right : left, row / peopleRows, mirror ? left : right, (row + 1) / peopleRows, 1);
   }
   // Ellipse of w x h on the ground; the negative shade is what tells the fragment shader.
   function shadow(x, y, w, h) {
+    if (split < 0) split = sprites.n;
     face(shadows, x - w / 2, x + w / 2, y - h / 2, y + h / 2, 1, 1, 0, 0, 1, 1, -1);
   }
   const pointers = (base = 0) => {
@@ -216,17 +220,30 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, STRIDE, base + 12);
     gl.vertexAttribPointer(2, 1, gl.FLOAT, false, STRIDE, base + 20);
   };
-  const flush = (batch, count) => {
+  const send = (batch, count) => {
     gl.bindBuffer(gl.ARRAY_BUFFER, spriteVB);
     gl.bufferSubData(gl.ARRAY_BUFFER, batch.offset, batch.filled[count]);
+  };
+  // Draws quads [first, first + count) of a batch already sent to the buffer.
+  const elements = (batch, first, count) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, spriteVB);
     pointers(batch.offset);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, spriteIB);
-    gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_SHORT, 0);
+    gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_SHORT, first * 12); // 6 uint16 indices per quad
     stats.drawCalls++; stats.tris += count * 2;
+  };
+  const drawSprites = (first, count) => {
+    gl.bindTexture(gl.TEXTURE_2D, sheetTex);
+    // Kino's quad reaches past his collider and the camera follows him, so nothing may cover him: no depth test.
+    gl.disable(gl.DEPTH_TEST);
+    elements(sprites, first, count);
+    gl.enable(gl.DEPTH_TEST);
   };
   function draw() {
     const queued = sprites.n, nShadows = shadows.n, nPeople = people.n;
+    const early = split < 0 ? 0 : split;
     sprites.n = shadows.n = people.n = 0;
+    split = -1;
     stats.drawCalls = 0; stats.tris = 0;
     if (!ready()) return;
     if (dirty) {
@@ -249,23 +266,22 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       gl.drawElements(gl.TRIANGLES, e.count, gl.UNSIGNED_SHORT, 0);
       stats.drawCalls++; stats.tris += e.count / 3;
     }
+    if (queued) send(sprites, queued);
+    if (early) drawSprites(0, early);
     if (nShadows) { // blended over the ground, hidden by buildings, leaving the depth buffer for the people
       gl.depthMask(false);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      flush(shadows, nShadows);
+      send(shadows, nShadows);
+      elements(shadows, 0, nShadows);
       gl.disable(gl.BLEND);
       gl.depthMask(true);
     }
     if (nPeople && peopleTex) {
       gl.bindTexture(gl.TEXTURE_2D, peopleTex);
-      flush(people, nPeople);
+      send(people, nPeople);
+      elements(people, 0, nPeople);
     }
-    if (!queued) return;
-    gl.bindTexture(gl.TEXTURE_2D, sheetTex);
-    // Kino's quad reaches past his collider and the camera follows him, so nothing may cover him: no depth test.
-    gl.disable(gl.DEPTH_TEST);
-    flush(sprites, queued);
-    gl.enable(gl.DEPTH_TEST);
+    if (queued > early) drawSprites(early, queued - early);
   }
 
   const onLost = (e) => { e?.preventDefault?.(); lost = true; out.available = false; forget(); };

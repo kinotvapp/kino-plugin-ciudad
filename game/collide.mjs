@@ -21,6 +21,9 @@ export function isSolidCell(g, c, r) {
   return c < 0 || r < 0 || c >= g.cols || r >= g.rows || g.cells[r * g.cols + c] === 1;
 }
 
+/** True when the cell is solid or any rect reaches into it. */
+export const touchesSolid = (g, c, r) => isSolidCell(g, c, r) || !!g.buckets?.[r * g.cols + c];
+
 // True when any cell of column c between rows r0..r1 (or of row r between columns, with byRow) is solid.
 const lineSolid = (g, fixed, a0, a1, byRow) => {
   for (let i = a0; i <= a1; i++) if (byRow ? isSolidCell(g, i, fixed) : isSolidCell(g, fixed, i)) return true;

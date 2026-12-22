@@ -1,0 +1,80 @@
+// When a crosswalk is safe to step onto. Pure; safe() allocates nothing.
+import { DIR } from "./lanes.mjs";
+import { carOverlaps } from "./hit.mjs";
+
+// For a street two cells wide. LIGHT_MS: the lights must stay red this long. ACROSS_S: the time the slowest people (PACE)
+// need, in which a car may also speed up (ACCEL, as in traffic.mjs). Every further cell adds what it takes them to walk it.
+const LIGHT_MS = 2500, ACROSS_S = 3, PACE = 30, ACCEL = 120;
+
+/** isCross(c, r): a crosswalk cell. safe(c, r, cars, clock): can somebody step onto that cell now? */
+export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 }) {
+  const { nodes } = lanes, inJ = new Uint8Array(cols * rows);
+  for (const j of signals.junctions) for (const x of j.cells) inJ[x.r * cols + x.c] = 1;
+  const cross = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && isCross(c, r);
+  const cell = (i) => nodes[i].r * cols + nodes[i].c;
+  const onward = (i, links) => nodes[i][links].find((m) => nodes[m].dir === nodes[i].dir);
+
+  // A strip is the run of crosswalk cells across the street.
+  const stripOf = new Int32Array(cols * rows).fill(-1), strips = [];
+  nodes.forEach((n, i) => {
+    if (!cross(n.c, n.r) || stripOf[cell(i)] >= 0) return;
+    const [dr, dc] = DIR[n.dir].map(Math.abs); // across the lane
+    let c0 = n.c, r0 = n.r, len = 1;
+    while (cross(c0 - dc, r0 - dr)) { c0 -= dc; r0 -= dr; }
+    while (cross(c0 + dc * len, r0 + dr * len)) len++;
+    for (let k = 0; k < len; k++) stripOf[(r0 + dr * k) * cols + c0 + dc * k] = strips.length;
+    // stops: the stop nodes whose lane runs through it; turns: those a turn leads through it from
+    const more = Math.max(0, len - 2) * tile / PACE;
+    strips.push({ lightMs: LIGHT_MS + more * 1000, acrossS: ACROSS_S + more, stops: [], turns: [], box: { x: c0 * tile, y: r0 * tile, w: (dc * (len - 1) + 1) * tile, h: (dr * (len - 1) + 1) * tile } });
+  });
+  nodes.forEach((n, i) => {
+    // back along the lane to its stop line, over the crosswalk and, for a lane that leaves a junction, through it
+    if (stripOf[cell(i)] >= 0) for (let at = i; at !== undefined; at = onward(at, "prev")) {
+      if (signals.stopOf[at] >= 0) { strips[stripOf[cell(i)]].stops.push(at); break; }
+      if (stripOf[cell(at)] < 0 && !inJ[cell(at)]) break;
+    }
+    if (signals.stopOf[i] < 0) return;
+    let e = i;
+    while (e !== undefined && !inJ[cell(e)]) e = onward(e, "next");
+    if (e === undefined) return;
+    for (const [k, lamp] of [[1, signals.stateOf], [3, signals.leftStateOf]]) {
+      let x = signals.exitOf(e, k);
+      for (; x >= 0 && stripOf[cell(x)] >= 0; x = onward(x, "next") ?? -1) {
+        strips[stripOf[cell(x)]].turns.push({ stop: i, lamp, dist: (Math.abs(nodes[x].c - n.c) + Math.abs(nodes[x].r - n.r)) * tile });
+      }
+    }
+  });
+
+  const red = (lamp, i, clock, ms) => lamp(i, clock) === 2 && lamp(i, clock + ms) === 2;
+
+  // Can the car get to the strip meanwhile?
+  function coming(car, strip, clock) {
+    const v = car.speed, half = car.vehicle.length / 2, { turns, lightMs, acrossS } = strips[strip];
+    const near = v < 5 ? 0 : v * lightMs / 1000 + half + tile;
+    let look = Math.min(v * acrossS + ACCEL * acrossS * acrossS / 2, Math.max(v, car.cruise) * acrossS) + half + tile;
+    let x = car.tx, y = car.ty, d = 0;
+    for (let q = -1; q < car.ahead.length; q++) {
+      const i = q < 0 ? car.to : car.ahead[q], nx = (nodes[i].c + 0.5) * tile, ny = (nodes[i].r + 0.5) * tile;
+      d += Math.hypot(nx - x, ny - y);
+      if (d > look) return false;
+      if (stripOf[cell(i)] === strip) return true;
+      if (signals.stopOf[i] >= 0 && d + tile / 2 >= half) { // its nose is still behind the line
+        // At the line traffic may draw the route again: any turn it could get counts.
+        for (let k = 0; k < turns.length; k++) if (turns[k].stop === i && d + turns[k].dist <= look && !red(turns[k].lamp, i, clock, lightMs)) return true;
+        if (red(signals.stateOf, i, clock, lightMs) && red(signals.leftStateOf, i, clock, lightMs)) look = near; // it will not speed up
+      }
+      x = nx; y = ny;
+    }
+    return false;
+  }
+
+  function safe(c, r, cars, clock) {
+    const s = c >= 0 && r >= 0 && c < cols && r < rows ? stripOf[r * cols + c] : -1;
+    if (s < 0) return true; // no lane there
+    const { stops, box, lightMs } = strips[s];
+    for (let k = 0; k < stops.length; k++) if (!red(signals.stateOf, stops[k], clock, lightMs) || !red(signals.leftStateOf, stops[k], clock, lightMs)) return false;
+    for (let i = 0; i < cars.length; i++) if (cars[i].placed && (carOverlaps(cars[i], box) || coming(cars[i], s, clock))) return false;
+    return true;
+  }
+  return { safe };
+}
