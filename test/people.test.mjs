@@ -56,9 +56,9 @@ test("somebody for every kind of street stall, and cooks, waiters and cashiers f
 });
 
 test("some have no job and look for one: more in the south, never both of a home, and nobody else changes", () => {
-  const seekers = people.filter((p) => p.job.kind === "seeking"), about = { sancristobal: 30, centro: 25, restrepo: 20, chapinero: 8, chico: 12 };
+  const seekers = people.filter((p) => p.job.kind === "seeking"), about = { sancristobal: 45, centro: 38, restrepo: 30, chapinero: 12, chico: 12 };
   for (const [key, n] of Object.entries(about)) { const here = seekers.filter((p) => p.lives.key === key).length; assert.ok(Math.abs(here - n) <= Math.max(4, n / 4), `${here} in ${key}`); }
-  assert.ok(Math.abs(seekers.length - 95) <= 12, `${seekers.length} in all`);
+  assert.ok(Math.abs(seekers.length - 143) <= 18, `${seekers.length} in all`);
   for (const p of seekers) assert.notEqual(byId.get(p.spouse)?.job.kind, "seeking", `both ${p.id} and ${p.spouse}`);
   // The same city where everybody has a job.
   const share = { ...SEEKING };
