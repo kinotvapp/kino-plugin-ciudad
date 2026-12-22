@@ -227,7 +227,7 @@ const play = (() => {
       }
       return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads }; // padded: heads and stop bars lie outside the cell bbox
     });
-    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals });
+    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals, fits: (car) => !crossing.endangers(car, city.citizens, city.clock) }); // no car appears where it would run over somebody who is crossing
     traffic.setParked(parked.list);
     // The buses keep to their lights as strictly as the cars, so mayCross needs no word of them. vehicles: all that can run somebody over.
     const transit = createTransit({ objects: map.objects, signals, isCross: (c, r) => idAt(c, r) === 3, vehicle: BUS, tile: TILE }), vehicles = traffic.cars.concat(transit.buses);
