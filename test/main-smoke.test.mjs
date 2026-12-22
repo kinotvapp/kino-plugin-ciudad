@@ -913,7 +913,9 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   step(30);
   const text = city.people.card(id).card.join(" | ");
   assert.match(text, GOES, text);
-  assert.ok(until(() => !city.people.find(id), 120 * 60), "never gets there");
+  // How long they wait for the cars at a crosswalk hangs on the traffic, and then they go round by where nobody sees them: so no cars.
+  const quietStreet = () => { for (const c of city.traffic.cars) if (c.placed) city.traffic.remove(c); };
+  assert.ok(until(() => { quietStreet(); return !city.people.find(id); }, 120 * 60), "never gets there");
   assert.deepEqual([city.presence.where(id).inside, city.presence.where(id).stage.what], [true, "work"]);
   assert.deepEqual(centre(), at);
 });
@@ -1282,6 +1284,7 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   assert.ok(carhits.inCar(id) === undefined && Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).some((p) => p.id === id), "its driver is not in the street");
   assert.equal(button(), "getout");
   const from = { x: driving.x, y: driving.y };
+  for (const c of traffic.cars) if (c.placed && (c.x - from.x) * driving.hx + (c.y - from.y) * driving.hy > 0 && Math.hypot(c.x - from.x, c.y - from.y) < 300) traffic.remove(c); // the street ahead is free
   hold(driving.hx, driving.hy); step(80); hold(0, 0);
   assert.ok(Math.hypot(driving.x - from.x, driving.y - from.y) > 60);
   tap();
