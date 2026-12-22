@@ -271,3 +271,144 @@ test("upload replaces the chunk buffers; destroy frees everything and releases t
   assert.equal((canvas.listeners.webglcontextrestored ?? []).length, 0);
   td.draw();
 });
+
+const people = { width: 256, height: 128 };
+function peopleSetup() {
+  const s = setup();
+  s.td.setPeople(people, 4, 2);
+  s.td.setCamera(...CENTRE, FOV);
+  return s;
+}
+// The state that was in force at each draw call recorded after `from` (draw() leaves the default state behind).
+function passes(gl, from) {
+  const state = { depth: true, write: true, blend: false, tex: null }, out = [];
+  for (const { fn, args } of gl.calls.slice(from)) {
+    if ((fn === "enable" || fn === "disable") && args[0] === gl.DEPTH_TEST) state.depth = fn === "enable";
+    if ((fn === "enable" || fn === "disable") && args[0] === gl.BLEND) state.blend = fn === "enable";
+    if (fn === "depthMask") state.write = args[0];
+    if (fn === "bindTexture") state.tex = args[1];
+    if (fn === "drawElements") out.push({ count: args[1], ...state });
+  }
+  return { draws: out, state };
+}
+
+test("people pass: chunks, shadows, people, then sprites, each with its state, and the state restored", () => {
+  const { gl, td } = peopleSetup();
+  td.sprite(1024, 1024, 12, 32, 32, 0, 0);
+  td.person(1024, 1024, 2, 32, 0, 0);
+  td.person(1050, 1024, 2, 32, 1, 0);
+  td.shadow(1024, 1034, 20, 10);
+  const m = gl.mark();
+  td.draw();
+  const { draws, state } = passes(gl, m), [shadows, folk, sprites] = draws.slice(4);
+  assert.equal(draws.length, 7);
+  assert.deepEqual([shadows.count, shadows.depth, shadows.write, shadows.blend], [6, true, false, true]);
+  assert.deepEqual([folk.count, folk.depth, folk.write, folk.blend], [12, true, true, false]);
+  assert.deepEqual([sprites.count, sprites.depth, sprites.write, sprites.blend], [6, false, true, false]);
+  assert.notEqual(folk.tex, draws[0].tex);
+  assert.notEqual(folk.tex, sprites.tex);
+  assert.deepEqual([state.depth, state.write, state.blend], [true, true, false]);
+  assert.deepEqual(gl.last("blendFunc").args, [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA]);
+  assert.equal(td.stats.drawCalls, 7);
+  assert.equal(td.stats.tris, centreChunks.reduce((s, c) => s + c.tris, 0) + 8);
+  assert.deepEqual(gl.errors, []);
+  // Flushed: the next frame has only chunks and touches no pass state.
+  const m2 = gl.mark();
+  td.draw();
+  assert.equal(gl.since(m2, "drawElements").length, 4);
+  for (const fn of ["enable", "disable", "depthMask", "bufferSubData"]) assert.equal(gl.since(m2, fn).length, 0, fn);
+});
+
+// Vertex order of a quad: top-left, top-right, bottom-right, bottom-left.
+const column = (d, k) => O.map((o) => d[o + k]);
+const queuedData = (gl, td, queue) => { queue(); const m = gl.mark(); td.draw(); return gl.since(m, "bufferSubData")[0].args[2]; };
+
+test("person: square ground quad of the people cell, upper edge raised by lean", () => {
+  const { gl, td } = peopleSetup();
+  const d = queuedData(gl, td, () => td.person(100, 50, 2, 40, 1, 1, false, 6));
+  assert.deepEqual(column(d, 0), [80, 120, 120, 80]);
+  assert.deepEqual(column(d, 1), [30, 30, 70, 70]);
+  assert.deepEqual(column(d, 2), [8, 8, 2, 2]);
+  assert.deepEqual(column(d, 3), [0.25, 0.5, 0.5, 0.25]);
+  assert.deepEqual(column(d, 4), [0.5, 0.5, 1, 1]);
+  assert.deepEqual(column(d, 5), [1, 1, 1, 1]);
+});
+
+test("person: mirror swaps u only, so the winding stays; no lean is flat", () => {
+  const { gl, td } = peopleSetup();
+  const d = queuedData(gl, td, () => td.person(100, 50, 2, 40, 1, 1, true));
+  assert.deepEqual(column(d, 0), [80, 120, 120, 80]);
+  assert.deepEqual(column(d, 2), [2, 2, 2, 2]);
+  assert.deepEqual(column(d, 3), [0.5, 0.25, 0.25, 0.5]);
+});
+
+test("shadow: ellipse quad at z 1, uv 0..1, negative shade", () => {
+  const { gl, td } = peopleSetup();
+  const d = queuedData(gl, td, () => td.shadow(100, 50, 20, 10));
+  assert.deepEqual(column(d, 0), [90, 110, 110, 90]);
+  assert.deepEqual(column(d, 1), [45, 45, 55, 55]);
+  assert.deepEqual(column(d, 2), [1, 1, 1, 1]);
+  assert.deepEqual(column(d, 3), [0, 1, 1, 0]);
+  assert.deepEqual(column(d, 4), [0, 0, 1, 1]);
+  assert.deepEqual(column(d, 5), [-1, -1, -1, -1]);
+});
+
+test("64 people and 65 shadows fit, the rest are dropped", () => {
+  const { gl, td } = peopleSetup();
+  for (let i = 0; i < 70; i++) { td.person(1024, 1024, 2, 32, 0, 0); td.shadow(1024, 1024, 20, 10); }
+  const m = gl.mark();
+  td.draw();
+  assert.deepEqual(gl.since(m, "drawElements").slice(4).map((c) => c.args[1]), [65 * 6, 64 * 6]);
+});
+
+test("people texture: NEAREST and clamped without mipmaps, rebuilt after a context loss, freed by destroy", () => {
+  const { canvas, gl, td } = setup();
+  let m = gl.mark();
+  td.setPeople(people, 4, 2);
+  const params = Object.fromEntries(gl.since(m, "texParameteri").map((c) => [c.args[1], c.args[2]]));
+  assert.equal(gl.since(m, "generateMipmap").length, 0);
+  assert.equal(params[gl.TEXTURE_MIN_FILTER], gl.NEAREST);
+  assert.equal(params[gl.TEXTURE_MAG_FILTER], gl.NEAREST);
+  assert.equal(params[gl.TEXTURE_WRAP_S], gl.CLAMP_TO_EDGE);
+  assert.equal(params[gl.TEXTURE_WRAP_T], gl.CLAMP_TO_EDGE);
+  canvas.fire("webglcontextlost");
+  td.person(0, 0, 2, 32, 0, 0); td.shadow(0, 0, 8, 8); td.draw();
+  m = gl.mark();
+  canvas.fire("webglcontextrestored");
+  assert.ok(gl.since(m, "texImage2D").some((c) => c.args.at(-1) === people));
+  td.setCamera(...CENTRE, FOV);
+  td.person(1024, 1024, 2, 32, 0, 0);
+  td.draw();
+  assert.equal(td.stats.drawCalls, 5);
+  assert.deepEqual(gl.errors, []);
+  m = gl.mark();
+  td.destroy();
+  assert.equal(gl.since(m, "deleteTexture").length, 3);
+});
+
+test("person and shadow create no typed arrays over 100 frames", () => {
+  const { td } = peopleSetup();
+  td.draw();
+  const Real = globalThis.Float32Array;
+  let made = 0;
+  globalThis.Float32Array = new Proxy(Real, { construct(t, a, nt) { made++; return Reflect.construct(t, a, nt); } });
+  const sub = Real.prototype.subarray;
+  Real.prototype.subarray = function (...a) { made++; return sub.apply(this, a); };
+  try {
+    for (let i = 0; i < 100; i++) {
+      td.person(1024 + i, 1024, 2, 32, i % 4, i % 2, i % 2 === 0, 4);
+      td.shadow(1024 + i, 1024, 20, 10);
+      td.draw();
+    }
+  } finally {
+    globalThis.Float32Array = Real;
+    Real.prototype.subarray = sub;
+  }
+  assert.equal(made, 0);
+});
+
+test("no WebGL: the people calls are safe no-ops", () => {
+  const td = createTopdown(fakeCanvas({ noContext: true }), {});
+  td.setPeople(people, 4, 2); td.person(0, 0, 2, 32, 0, 0); td.shadow(0, 0, 8, 8); td.draw(); td.destroy();
+  assert.equal(td.available, false);
+});
