@@ -659,3 +659,18 @@ test("a robbery seen names who was robbed; who is without money says so on the c
   assert.ok(full("en", { broke: true }).card.includes("Got robbed, not a peso left"));
   assert.ok(!full("es").card.some((line) => /peso/.test(line)));
 });
+
+test("what they are at that hour is said while nothing else is going on, whole or without its end, with the hour if it fits", () => {
+  const clock = createClock({ storage: { get: async () => null, set: async () => {} }, start: 750 }), to = both("Va para la panadería, a comer pan", "On her way to the bakery, to buy bread");
+  const line = (stage, over = {}, lang = "es") => full(lang, { stage, doing: "walking", now: clock, ...over });
+  assert.ok(line(to).card.includes("Va para la panadería, a comer pan · 12:30 p. m."), line(to).card.join("\n"));
+  assert.ok(line(to).facts.includes("Va para la panadería, a comer pan."));
+  const full48 = both("Va para la droguería, a reclamar una fórmula", "x");
+  assert.ok(line(full48).card.includes("Va para la droguería, a reclamar una fórmula"), "with no room for the hour");
+  assert.ok(line(to, {}, "en").card.some((l) => l.startsWith("On her way to the bakery")));
+  const long = both("Está conversando con los vecinos, cerca de la casa", "x");
+  assert.ok(line(long).card.some((l) => l.startsWith("Está conversando con los vecinos ·")), line(long).card.join("\n"));
+  assert.ok(line(both("Cenando", "x")).card.includes("Cenando · Restrepo · 12:30 p. m."));
+  for (const doing of ["fighting Kino", "unconscious"]) assert.ok(!line(to, { doing }).card.join().includes("panadería,"), doing);
+  assert.ok(line(null).card.includes("Caminando · Restrepo · 12:30 p. m."));
+});

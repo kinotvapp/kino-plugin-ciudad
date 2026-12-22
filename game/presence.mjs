@@ -70,7 +70,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   // ---- What they are doing
   const walks = (s) => s.what === "way", left = (r) => (r.s.to - r.at) / UNIT_MS; // the units they have still to go
   const isDog = (s) => (s.start ? s.for.key : s.key) === "dog";
-  // The stage of the moment `at`; r.s is null while their day is not worked out.
+  // The stage of the moment `at`; r.s is null while their day is not worked out. A record stands for whoIs: routines.mjs has what it needs of
+  // whoever it has worked out, by their id.
   function live(r, at) {
     const s = routines.stageAt(r, at);
     r.s = s.simple ? null : s;
@@ -98,7 +99,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (p.refused >= 0) { shun(p.refused); p.refused = -1; }
     r.ask = ways.ask({ x: p.x, y: p.y }, to, who, true, isSlow);
   }
-  // A crosswalk somebody waited at in vain: for a while the others look for another one.
+  // A crosswalk somebody waited at in vain: for a while whoever asks for a way is led to another one.
   const slow = new Map(), isSlow = (i) => slow.get(i) > now;
   function shun(i) {
     slow.set(i, now + SHUNNED_MS);
@@ -351,7 +352,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     else if (linked && r.id > p.mateId && !m) citizens.pair(p, null);
   }
 
-  const people = {
+  return {
     /** Every frame, after citizens.update. ms: the clock's; area: where people live; view: what the camera shows and a margin; unseen: the
      *  screen is black. */
     update(dt, ms, area, view, unseen = false) {
@@ -424,5 +425,4 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     withDog: (id) => { const r = lives.get(id); return r?.s && !r.stray ? r.dog : undefined; },
     lives, table,
   };
-  return people;
 }

@@ -8,6 +8,7 @@ import { createFight, limitOf } from "../game/fight.mjs";
 import { neighbours, whoIs } from "../game/identity.mjs";
 import { createMemory } from "../game/memory.mjs";
 import { createMoney } from "../game/money.mjs";
+import { hobbyOn } from "../game/needs.mjs";
 import { createPeople } from "../game/people.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { loadMap } from "../tools/settle_people.mjs";
@@ -473,4 +474,28 @@ test("the money knows their homes and who has drowned", async () => {
   assert.equal(d.people.money.landlordOf(d.people.who(tenant)), landlord);
   d.people.tell("drowned", d.list[0]);
   assert.notEqual(d.people.money.landlordOf(d.people.who(tenant)), landlord);
+});
+
+test("what changes somebody's day is told at once, and read from what they remember", async () => {
+  const told = [], c = city([married, others[0]]), days = { changed: (id, at) => told.push([id, at]), says: (id) => ({ es: `Va para la casa ${id}`, en: "x" }), liked: (id, day) => (day === 3 ? undefined : false) };
+  const people = createPeople({ places, memory: c.memory, clock: c.clock, citizens: { count: 2, at: (i) => c.list[i], lookOf: (id) => hash(1, id, 10) % 60, drown() {} }, storage: { get: async () => null, set: async () => {} }, lang: "es", days });
+  const [p, q] = c.list;
+  people.tell("hit", p);
+  assert.deepEqual([told, people.change(p.id)], [[], null]);
+  people.tell("lost_to_kino", p);
+  assert.deepEqual([told.pop(), people.change(p.id)], [[p.id, 5_000_000], { what: "hurt", at: 5_000_000 }]);
+  c.clock.ms += 2000;
+  c.memory.note(p.id, "robbed", null);
+  assert.deepEqual(people.change(p.id), { what: "robbed", at: 5_002_000 });
+  c.clock.ms += 3 * DAY;
+  assert.equal(people.change(p.id), null, "days ago");
+  people.tell("run_over", q, null);
+  assert.equal(people.change(q.id).what, "hurt");
+  assert.match(people.card(q.id).card.join(" | "), new RegExp(`Va para la casa ${q.id}`));
+  told.length = 0;
+  people.tell("drowned", p);
+  assert.deepEqual(told.map(([id]) => id), [married, mate]);
+  assert.deepEqual([people.gone(married), people.gone(mate)], [true, false]);
+  assert.equal(people.did(people.who(q.id), 4), null);
+  assert.deepEqual(people.did(people.who(q.id), 3), hobbyOn(people.who(q.id), 3));
 });

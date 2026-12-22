@@ -281,3 +281,17 @@ test("a run looks at no more cells than it is given", () => {
   assert.equal(again.run(2), true);
   assert.equal(ways.ask(at(0, 0), at(50, 0)).run(1), true, "no way at all is known at once");
 });
+
+test("on foot however far, and round a crosswalk that is to be avoided when another leads there", () => {
+  const rows = ["wwwwwwwwwwww", "..XX....XX..", "..XX....XX..", "wwwwwwwwwwww"], cols = 12, kinds = Uint8Array.from(rows.join(""), (ch) => ({ w: KIND.WALK, ".": KIND.ROAD, X: KIND.CROSS })[ch]);
+  const ways = createWays({ cols, rows: 4, kinds }), at = (c, r) => ({ x: c * 32 + 16, y: r * 32 + 16 }), over = (slow) => { const a = ways.ask(at(2, 0), at(2, 3), 1, true, slow); a.run(Infinity); return a.trip.first; };
+  assert.equal(over(null).length, 96);
+  assert.ok(over((i) => i % cols < 4).length > 96 + 2 * 5 * 32, "over the one to avoid");
+  assert.equal(over(() => true).length, 96, "both are: the nearer");
+  assert.equal(over(null).length, 96, "avoided for good");
+  let k = 0;
+  while (!city.ways.tripBetween(...pair(k), k).ride) k++;
+  const far = city.ways.ask(...pair(k), k, true);
+  far.run(Infinity);
+  assert.deepEqual([far.trip.ride, far.trip.last, far.trip.first.cells.at(-1)], [0, null, cellOf(pair(k)[1])]);
+});
