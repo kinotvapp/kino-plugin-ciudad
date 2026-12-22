@@ -252,8 +252,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 57678,
-      "sha256": "5ce751c6efb7eb8962f47954f0d053afe26eee3ec856f9646c92166912d65633"
+      "bytes": 61516,
+      "sha256": "a536c964dc636b4412ceb1714f2c8ac8ff4a53029257cb0d8a86ea76c8d80080"
     },
     {
       "path": "game/memory.mjs",
@@ -301,9 +301,14 @@
       "sha256": "d57d1f6eb99c3cc8b08198d7d253cc86a0181d45c81626a4a0bb11c7487795da"
     },
     {
+      "path": "game/police-hud.mjs",
+      "bytes": 2293,
+      "sha256": "291ac299034cdb5316f627b5a1db118846b28caa22e84543a681d77c9b9891de"
+    },
+    {
       "path": "game/police.mjs",
-      "bytes": 19370,
-      "sha256": "e0f8fa93d9e75e48fc62d97da15fef9ee598a21f4bb42335e78814b9c229d728"
+      "bytes": 20142,
+      "sha256": "ee5552a268efc751288dcbd314bec40664cd297f15bf4437b7d631596076a4f6"
     },
     {
       "path": "game/presence.mjs",

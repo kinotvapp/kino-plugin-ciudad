@@ -157,7 +157,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
 
   // The nearest first, each with their partner behind.
   function onDuty(at) {
-    const list = officers().slice().sort((a, b) => dist(a, at) - dist(b, at)), out = [];
+    const list = officers().slice().sort((a, b) => dist(find(a.id) ?? a, at) - dist(find(b.id) ?? b, at)), out = []; // in the streets, where they are
     for (const o of list) for (const q of [o, list.find((other) => other.id === o.partner)]) if (q && !out.includes(q)) out.push(q);
     return out;
   }
@@ -190,7 +190,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     state = "chase"; unseen = lookMs = chaseMs = shoutMs = 0;
   }
 
-  const seesIt = (o, at) => inCells(o, at, SIGHT_CELLS) && see(o, at);
+  const seesIt = (o, at) => !at.hidden && inCells(o, at, SIGHT_CELLS) && see(o, at);
   // An officer in the streets, awake and in nobody else's hands, who sees it.
   function watches(o, at) {
     const p = find(o.id);
@@ -268,7 +268,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   function chasing(dt, kino, view, cars) {
     for (let i = crew.length - 1; i >= 0; i--) if (!ours(crew[i])) crew.splice(i, 1);
     if (OFFICERS[heat] > sent) send(OFFICERS[heat], kino, view);
-    if (!crew.length) return end();
+    if (!crew.length && !(kino.car && unseen < LOST_MS)) return end(); // driven out of their streets, he is still looked for
     let inSight = false, near = false;
     for (const m of crew) {
       if (inCells(m.p, kino, LOST_CELLS)) near = true;
@@ -277,7 +277,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     chaseMs += dt;
     unseen = inSight ? 0 : unseen + dt;
     if (inSight || !chaseMs || chaseMs <= dt) { trail.x = kino.x; trail.y = kino.y; }
-    const over = !near || chaseMs >= CHASE_MOST;
+    const over = (!near && !kino.car) || chaseMs >= CHASE_MOST;
     if (lookMs > 0) {
       if (inSight && !over) lookMs = 0;
       else if ((lookMs -= dt) <= 0) return end();
@@ -292,8 +292,9 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       for (let j = 0; j < i && !wait; j++) wait = dist(crew[j].p, m.p) < APART && kindOf(Math.floor(m.p.x / tile), Math.floor(m.p.y / tile)) === KIND.WALK;
       if (!wait) walk(m.p, inSight ? kino : trail, pace * RUN_SPEED * dt / 1000, cars, i % 2 ? SIDE : -SIDE);
       const d = dist(m.p, kino);
-      m.near = !kino.hurt && d <= CATCH.near ? m.near + dt : 0;
-      if (kino.hurt || d > CATCH.far || Math.hypot(kino.x - m.x, kino.y - m.y) > CATCH.still) { m.x = kino.x; m.y = kino.y; m.wait = 0; }
+      const free = kino.hurt || kino.rolling || kino.hidden; // at the wheel he is had only when he stands
+      m.near = !free && d <= CATCH.near ? m.near + dt : 0;
+      if (free || d > CATCH.far || Math.hypot(kino.x - m.x, kino.y - m.y) > CATCH.still) { m.x = kino.x; m.y = kino.y; m.wait = 0; }
       else m.wait += dt;
       if (state === "chase" && (m.near >= CATCH.ms || m.wait >= CATCH.wait)) caught(m);
     }
@@ -349,12 +350,17 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     get offer() { return offer; },
     /** What is shouted this update, { es, en }, or null. */
     get say() { return say; },
+    /** Those after him: [{ id, p }]. */
+    get crew() { return crew; },
     answer,
     /** A blow to them takes no energy (fight.mjs). */
     untouchable: (id) => isOfficer(id),
     /** Kept at the station until the next morning: not in the streets. */
     detained: (id) => (kept.get(id) ?? 0) > clockMs,
-    /** { what: "blow" (Kino hit p) | "robbed" (he took p's money) | "attack" (p came for him or hit him), p }. */
+    /** ?police=n: heat n, and officers come for him at once. */
+    alarm(level, at) { heat = level; heatMs = 0; state = "coming"; scene = { x: at.x, y: at.y }; comeMs = 0; },
+    /** { what: "blow" (Kino hit p) | "robbed" (he took p's money) | "attack" (p came for him or hit him) | "vehicle" (dented or taken) |
+     *  "run_over", p: { id, x, y }, id -1 for nobody }. */
     report({ what, p }) {
       const known = met.get(p.id), first = known && known.until > now ? known.first : null;
       if (what === "attack") {
@@ -366,9 +372,11 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       if (what === "blow" && job?.cop && (p.id === job.id || p.id === job.cop.id)) return;
       const officer = isOfficer(p.id);
       if (what === "blow" && !officer && first === "them") { met.set(p.id, { first, until: now + MINUTE_MS }); return; }
-      met.set(p.id, { first: "kino", until: now + MINUTE_MS });
-      victims.set(p.id, { x: p.x, y: p.y });
-      let level = 2;
+      if (p.id >= 0) {
+        met.set(p.id, { first: "kino", until: now + MINUTE_MS });
+        victims.set(p.id, { x: p.x, y: p.y });
+      }
+      let level = officer && what !== "robbed" ? 3 : 2;
       if (what === "blow") {
         blows = blows.filter((at) => now - at < MINUTE_MS);
         blows.push(now);
@@ -376,7 +384,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       }
       offence(level, p);
     },
-    /** After citizens.update and fight.update. kino: { x, y, alive, hurt }: hurt, in the water or run over; view: what the camera sees. */
+    /** After citizens.update and fight.update. kino: { x, y, alive, hurt, car, rolling, hidden }: hurt, in the water or run over; car: at the
+     *  wheel; rolling: and moving; hidden: on the bus; view: what the camera sees. */
     update(dt, { kino, clock, view, cars = NO_CARS }) {
       now += dt; clockMs = clock.ms; say = null;
       if (kept.size) for (const [id, until] of kept) if (clockMs >= until) { kept.delete(id); citizens.absent(id, false); }

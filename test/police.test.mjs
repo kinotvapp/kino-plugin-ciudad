@@ -39,7 +39,7 @@ function world({ seed = 1, dt = 100, posts = [at(34, 50), at(36, 50), at(50, 34)
   };
   w.find = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return citizens.at(i); return null; };
   w.officers = OFFICERS.slice(0, posts.length);
-  const officers = () => w.officers.map((id, i) => { const p = w.find(id); return { id, x: p?.x ?? posts[i].x, y: p?.y ?? posts[i].y, partner: OFFICERS[i ^ 1], place: null }; });
+  const officers = () => w.officers.map((id, i) => { const p = w.stale ? null : w.find(id); return { id, x: p?.x ?? posts[i].x, y: p?.y ?? posts[i].y, partner: OFFICERS[i ^ 1], place: null }; });
   w.police = createPolice({ officers, citizens, see, seed, money, station: at(10, 7), stop: stop ?? ((p) => w.fight?.foe === p && w.fight.reset()), tell: (what, p, by) => w.told.push([what, p.id, by]) });
   // Puts somebody in the streets: a neighbour, or an officer on his beat.
   w.put = (id, spot, stand = 0) => { const p = citizens.arrive(id, spot.x, spot.y); assert.ok(p, `${id} could not be put`); if (stand) p.wait = stand; return p; };
@@ -793,4 +793,40 @@ test("four of them do not pile up", () => {
     for (let i = 0; i < m.length; i++) for (let j = 0; j < i; j++) { n++; if (Math.hypot(m[i].x - m[j].x, m[i].y - m[j].y) < 8) on++; }
   }
   assert.ok(n > 200 && on < n / 10, `${on} of ${n}`);
+});
+
+test("what he does at the wheel: a dent or a theft, and running somebody over, are heat 2; an officer run over, 3", () => {
+  for (const [what, id, heat] of [["vehicle", -1, 2], ["run_over", 900, 2], ["run_over", 1, 3]]) {
+    const w = seen();
+    w.police.report({ what, p: { x: w.victim.x, y: w.victim.y, id } });
+    assert.deepEqual([w.police.heat, w.police.state], [heat, "chase"], `${what} ${id}`);
+  }
+});
+
+test("at the wheel he is caught only when he stands; hidden on a bus nobody sees him; out of their streets the chase goes on 10 s", () => {
+  for (const [more, caught] of [[{ car: true, rolling: true }, false], [{ hidden: true }, false], [{ car: true, rolling: false }, true]]) {
+    const w = seen();
+    w.hit(w.victim);
+    Object.assign(w.kino, more);
+    w.run(8000);
+    assert.equal(w.police.state === "caught", caught, JSON.stringify(more));
+  }
+  const w = seen();
+  w.hit(w.victim);
+  w.run(500);
+  Object.assign(w.kino, { car: true, rolling: true, x: w.kino.x + 40 * TILE });
+  w.run(9000);
+  assert.equal(w.police.state, "chase", "driven off, 10 s");
+  w.run(8000);
+  assert.equal(w.police.state, "calm");
+});
+
+test("who comes is the officer who is there, whatever his post says", () => {
+  const w = world({ posts: [at(200, 200), at(200, 200), at(36, 42), at(36, 42)] });
+  const cop = w.put(1, at(34, 39), 60000), victim = w.put(900, at(34, 34), 60000), list = w.police;
+  w.stale = true;
+  w.run(100);
+  w.hit(victim);
+  w.run(100);
+  assert.ok(list.crew.some((m) => m.p === cop), list.crew.map((m) => m.id).join());
 });
