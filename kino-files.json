@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/city.tmj",
-      "bytes": 2305028,
-      "sha256": "b915b975a282b2c476f010879f1b8e74a25ce05caf7dddc1d468dd075024ffe7"
+      "bytes": 2305405,
+      "sha256": "3753eeb372afc91a03dbef89376b95542527df83ea17ce689d31b363761f692c"
     },
     {
       "path": "game/assets/city.tsj",
@@ -42,8 +42,8 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 33410,
-      "sha256": "bea91141bf9005a6ca03fcb648d3161bb1d8b6ec2d7e71d784fc891aff47caed"
+      "bytes": 33650,
+      "sha256": "c3e993d90ccdb72b53df4f628fcfd31e9031590c80e42e9b1ef786235f83e045"
     },
     {
       "path": "game/civic.mjs",
@@ -382,8 +382,8 @@
     },
     {
       "path": "game/stations.mjs",
-      "bytes": 3697,
-      "sha256": "ed5bd627b3f090e8d4407bdf0b00b18d50ba709f4ec334e4d2855f9967386034"
+      "bytes": 3989,
+      "sha256": "b21c709cd9c509dcae13a8de651e13b8d887c6c252d40cf0d594ca6ca19e0b89"
     },
     {
       "path": "game/traffic.mjs",
