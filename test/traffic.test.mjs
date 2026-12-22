@@ -1046,3 +1046,68 @@ test("parked: a motorbike behind one that lies on the stop line does not hold th
   }
   assert.ok(waits >= 10, `waits ${waits}`);
 });
+
+// --- parked near a bend: a ring road with a street across its middle; buses and lorries in the fleet, whose swing makes the
+// cells round a bend shared two cells out ---
+const RING = 48, ringLanes = buildLanes(RING, RING, (c, r) => c >= 2 && r >= 2 && c < RING - 2 && r < RING - 2 && (c < 4 || c >= RING - 4 || r < 4 || r >= RING - 4 || c === 23 || c === 24)), ringSig = buildSignals(ringLanes, RING, RING, () => false);
+// a taxi and the black van, alone in a fleet of every kind
+const lone = ["taxi", "suv-black"].map((id) => { for (let seed = 1; ; seed++) if (createTraffic({ lanes: ringLanes, tile: T, vehicles: VEHICLES, count: 1, seed, signals: ringSig }).cars[0].vehicle.id === id) return seed; });
+const ringTraffic = (seed, count = 1) => createTraffic({ lanes: ringLanes, tile: T, vehicles: VEHICLES, count, seed, signals: ringSig });
+// the way along the top of the ring and round a corner, either way: its nodes, and the first one past the bend
+const bends = [[26, 1], [21, 3]].map(([c, d]) => {
+  const start = ringLanes.at(c, d === 1 ? 3 : 2, d), dc = DIR[d][0], tr = ringTraffic(1);
+  const from = (t) => t.put(0, c * T + 16, ringLanes.nodes[start].r * T + 16, start, ringLanes.at(c + dc, ringLanes.nodes[start].r, d), ringLanes.at(c + 2 * dc, ringLanes.nodes[start].r, d));
+  from(tr);
+  const way = [start, tr.cars[0].to];
+  for (let n = way[1]; way.length < 44; way.push(n)) { const { next, dir } = ringLanes.nodes[n]; n = next.find((m) => ringLanes.nodes[m].dir === dir) ?? next[0]; }
+  const turn = way.findIndex((n) => ringLanes.nodes[n].dir !== d);
+  return { way, turn, from };
+});
+// a thing `at` cells along the way, counted from the bend
+const nearBend = ({ way, turn }, at) => { const n = ringLanes.nodes[way[turn + Math.round(at)]], [dx, dy] = DIR[n.dir], f = (at - Math.round(at)) * T; return { x: n.c * T + 16 + dx * f, y: n.r * T + 16 + dy * f, w: 48, h: 26, angle: n.dir * Math.PI / 2, kind: "car" }; };
+
+test("parked: past a bend, whoever is sent into the street gets past it", () => {
+  let open = 0, shut = 0;
+  for (const bend of bends) for (let at = 2; at <= 11; at += 0.25) {
+    const thing = nearBend(bend, at), body = boxOf(thing), street = new Set(bend.way.slice(0, bend.turn + Math.floor(at) - 1));
+    const gets = lone.map((seed) => {
+      const tr = ringTraffic(seed), car = tr.cars[0];
+      tr.setParked([thing]); bend.from(tr);
+      return drive(tr, 30000, () => { assert.ok(apart(car, body) > 0.3); return (car.x - body.x) * body.hx + (car.y - body.y) * body.hy > 60 && Math.abs((car.x - body.x) * body.hy - (car.y - body.y) * body.hx) < 40; }) > 0;
+    });
+    const tr = ringTraffic(3, 24);
+    tr.setParked([thing]);
+    let sent = false;
+    drive(tr, 15000, () => { sent ||= tr.cars.some((c) => c.placed && c.vehicle.kind !== "heavy" && street.has(c.to)); });
+    assert.ok(!sent || (gets[0] && gets[1]), `${at} cells past the bend: drivers are sent in, but do taxi and van get past? ${gets}`);
+    if (sent) open++; else shut++;
+  }
+  assert.ok(open >= 8 && shut >= 8, `open ${open}, shut ${shut}`);
+});
+
+test("parked: before a bend it does not set off if it would end where cars wait for room round the bend", () => {
+  let went = 0;
+  for (const bend of bends) for (let at = -12; at <= -2; at += 0.25) for (const seed of lone) {
+    const tr = ringTraffic(seed), car = tr.cars[0];
+    tr.setParked([nearBend(bend, at), nearBend(bend, 4)]); bend.from(tr); // the second leaves no room past the bend
+    const held = heldFor(tr, 25000);
+    assert.ok(held <= 4500, `${-at} cells before the bend: ${held} ms on the way`);
+    if (held > 0) went++;
+  }
+  assert.ok(went >= 8, `${went} went round`);
+});
+
+// A T without crosswalks: the bus at the line beside it stands on cells the first in line needs, and swings through his
+test("parked: two that wait for each other, by the cells they hold, get going again", () => {
+  const L = buildLanes(LONG, LONG, (c, r) => c >= 0 && r >= 0 && c < LONG && r <= 35 && (wide(c) || wide(r))), S = buildSignals(L, LONG, LONG, () => false);
+  for (const y of [29.65, 29.75]) {
+    const tr = createTraffic({ lanes: L, tile: T, vehicles: [VEHICLES[0], bus], count: 2, seed: 2, signals: S }), [car, coach] = tr.cars;
+    Object.assign(car, { vehicle: VEHICLES[0], cls: 2, cruise: 150, swing: swingMask(48, 25.88, T) }); Object.assign(coach, { vehicle: bus, cls: 1, cruise: 110, swing: swingMask(bus.length, bus.width, T) });
+    tr.setParked([{ x: 35 * T + 16, y: y * T, w: 48, h: 26, angle: 0, kind: "car" }]);
+    tr.put(0, 35 * T + 16, 33 * T + 16, L.at(35, 33, 0), L.at(35, 32, 0), L.at(35, 31, 0)); tr.put(1, 34 * T + 16, 27 * T + 16, L.at(34, 27, 2), L.at(34, 28, 2), L.at(34, 29, 2));
+    let ring = false;
+    const end = drive(tr, 180000, () => { ring ||= car.speed < 1 && coach.blk === 0 && car.look > 5000; assert.ok(apart(car, coach) > -2); return car.y < 20 * T && coach.x < 30 * T; });
+    assert.ok(ring, "they do wait for each other");
+    assert.ok(end > 0, `car at ${car.y / T}, bus at ${coach.y / T}`);
+  }
+});

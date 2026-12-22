@@ -531,15 +531,16 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     // k: cells along the lane from the one we are in; p: how far into it we are
     const p = half + (x - c0 * tile - half) * dx + (y - r0 * tile - half) * dy, lo = Math.floor((p - SWEEP * len) / tile), hi = Math.floor((p + end + len / 2 + 8) / tile), last = Math.floor((p + end) / tile);
     if (hi - lo >= WAY) return false;
-    // no bend within two cells of the tail: a car held up there waits before the bend (bendRoom)
-    for (let k = Math.floor((p - len / 2) / tile) - 2; k < -2; k++) { const n = lanes.at(c0 + k * dx, r0 + k * dy, d); if (n >= 0 && !plain[n] && !inJ[cellOf(n)]) return false; }
-    // plain lanes both, two cells further at each end, and the nose behind the stop line at the end
+    // no bend within three cells of the tail: a car held up there waits before the bend (bendRoom)
+    for (let k = Math.floor((p - len / 2) / tile) - 3; k < -2; k++) { const n = lanes.at(c0 + k * dx, r0 + k * dy, d); if (n >= 0 && !plain[n] && !inJ[cellOf(n)]) return false; }
+    // plain lanes both, two cells further at each end; at the end the nose is behind the stop line, and before the cells round a
+    // bend, where it might have to wait for room past it
     w.n = 0;
     for (let k = Math.min(-2, lo); k <= Math.max(last + 2, hi); k++) {
       const n = lanes.at(c0 + k * dx, r0 + k * dy, d), m = lanes.at(c0 + k * dx + nx, r0 + k * dy + ny, lane);
       if (n < 0 || m < 0 || !plain[n] || !plain[m] || inJ[cellOf(n)] || inJ[cellOf(m)]) { w.n = 0; return false; }
       if (k < lo || k > hi) continue;
-      if (noSpawn[cellOf(n)] || noSpawn[cellOf(m)]) { w.n = 0; return false; }
+      if (noSpawn[cellOf(n)] || noSpawn[cellOf(m)] || (k >= last && contested[cellOf(n)])) { w.n = 0; return false; }
       w.cells[w.n * 2] = cellOf(n); w.cells[w.n++ * 2 + 1] = cellOf(k <= Math.floor((p + end - CLOSE) / tile) ? m : n);
     }
     w.x = x; w.y = y; w.dx = dx; w.dy = dy; w.nx = nx; w.ny = ny; w.off = off; w.rOut = rOut; w.lOut = lOut; w.rBack = rBack; w.lBack = lBack;
@@ -565,7 +566,8 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     return false;
   }
 
-  // set off round what stands ahead, if the way is free: every cell of it at once, or none
+  // Set off round what stands ahead, if the way is free: every cell of it at once, or none. The way may lead over a crosswalk
+  // without lights in mid-block, which is not known here: people are safe on it because crossing.safe sees the car coming.
   function goRound(car, i) {
     const w = car.way, len = car.vehicle.length;
     car.shut = -1;
@@ -581,7 +583,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     car.go = 0;
     const room = leadRoom(car, i, w.end + len / 2 + GAP + 4);
     car.go = -1;
-    if (room < w.end + 4) { car.shut = leadCar; return; }
+    if (room < w.end + 4) return;
     if (car.look > ASK_MS) for (let q = 0; q < n; q++) asked[w.cells[q * 2 + 1]] = clock + 3 * AGAIN_MS;
     for (let q = 0; q < n * 2; q++) { const o = owner[w.cells[q]]; if (o !== 0 && o !== i + 1) { car.shut = o - 1; return; } }
     w.n = n; // comes() reads it
