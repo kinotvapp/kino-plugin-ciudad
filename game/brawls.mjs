@@ -76,10 +76,15 @@ export function createBrawls({ citizens, isAngry, nerveOf, seed = 1, tile = 32 }
 
   // Few are ever this near each other, so who is angry is asked last.
   function find(seen) {
-    for (let i = 1; i < citizens.count; i++) for (let j = 0; j < i; j++) {
-      const p = citizens.at(i), q = citizens.at(j);
-      if ((p.x - q.x) ** 2 + (p.y - q.y) ** 2 > NEAR * NEAR || !inside(seen, p) || !inside(seen, q)) continue;
-      if (citizens.settled(p, q) && citizens.settled(q, p) && !metLately(p.id, q.id) && isAngry(p.id) && isAngry(q.id)) return start(p, q);
+    const { count } = citizens;
+    for (let i = 1; i < count; i++) {
+      const p = citizens.at(i);
+      if (!inside(seen, p)) continue;
+      for (let j = 0; j < i; j++) {
+        const q = citizens.at(j), dx = p.x - q.x, dy = p.y - q.y;
+        if (dx * dx + dy * dy > NEAR * NEAR || !inside(seen, q) || !citizens.settled(p, q) || !citizens.settled(q, p)) continue;
+        if (!metLately(p.id, q.id) && isAngry(p.id) && isAngry(q.id)) return start(p, q);
+      }
     }
   }
 

@@ -923,6 +923,10 @@ test("who holds them is known until anybody else takes them, lets go of them or 
     next();
     assert.equal(p.by, null);
   }
+  const shore = promenade(["#".repeat(32), "w".repeat(32), "~".repeat(32)]);
+  shore.c.hold(shore.p, "me");
+  shore.c.move(shore.p, 0, 40);
+  assert.deepEqual([shore.p.by, shore.c.held(shore.p)], [null, false], "in the water");
 });
 
 test("settled: walking or standing on open sidewalk, away from water, alone in their cell", () => {
@@ -978,6 +982,13 @@ test("look: whoever walks stops at the next cell and faces the place, then walks
   c.release(p); p.curb = 5;
   c.look(p, 0, 0, 500);
   assert.equal(p.wait, 0);
+  // Nor anybody in the street, who would stay in it: let go there, or crossing.
+  const zebra = promenade(["####..####", "wwwwXXwwww", "wwwwXXwwww", "####..####"]);
+  for (const y of [16, 48]) {
+    put(zebra.c, zebra.p, 150, y); zebra.c.release(zebra.p);
+    for (let t = 0; t < 4000 && kindAt(zebra.k, zebra.cols, zebra.p.x, zebra.p.y) !== WALK; t += 16) { zebra.c.look(zebra.p, 300, 48, 1000); zebra.tick(16); }
+    assert.equal(kindAt(zebra.k, zebra.cols, zebra.p.x, zebra.p.y), WALK, "stands in the street");
+  }
 });
 
 test("everybody appears with full energy and no pose", () => {

@@ -484,9 +484,9 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       for (let k = 0; k < count; k++) if (pool[k] !== p && pool[k] !== other && claims(pool[k], i)) return false;
       return true;
     },
-    // Whoever stands turns to the point (x, y) and stays ms more; whoever walks stops for it at the next cell of sidewalk.
+    // On the sidewalk: whoever stands turns to the point (x, y) and stays ms; whoever walks stops for it at the next cell.
     look(p, x, y, ms) {
-      if ((p.move !== IDLE && p.move !== WALKING) || p.scared > 0 || p.curb >= 0) return;
+      if ((p.move !== IDLE && p.move !== WALKING) || p.scared > 0 || p.curb >= 0 || kindAt(p.x, p.y) !== WALK) return;
       p.wait = Math.max(p.wait, ms);
       if (p.move === IDLE) p.dir = dirIndex(x - p.x, y - p.y);
     },
@@ -504,7 +504,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       for (let i = 0; i < n && held(p); i++) {
         if (!shut(p.x + dx / n, p.y, dry)) p.x += dx / n;
         if (!shut(p.x, p.y + dy / n, dry)) p.y += dy / n;
-        if (kindAt(p.x, p.y) === WATER) p.move = SINKING;
+        if (kindAt(p.x, p.y) === WATER) { p.move = SINKING; p.by = null; }
       }
       return p.x !== x || p.y !== y;
     },
