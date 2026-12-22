@@ -1,13 +1,20 @@
-// Generates our own 168x112 city (the 112x112 centre plus a barrio of houses east of it): game/assets/city.tmj + city.tsj. Run: node tools/make_city.mjs
+// Generates our own 168x168 city (the 112x112 centre, a barrio of houses east of it and a green suburb south of both): game/assets/city.tmj + city.tsj. Run: node tools/make_city.mjs
 // Ground ids: 0 asphalt, 1 sidewalk, 2 grass, 3 crosswalk, 5 plaza, 6 trees, 7 lot. Building gid = 8 + style * 8 + floors (tile id + 1, firstgid 1).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { buildLanes, laneCells } from "../game/lanes.mjs";
 
-const N = 112, W = 168; // N rows, also the old centre's width; W columns
+const N = 112, W = 168; // N rows of the old centre (and its width); W columns
+const H = 168, ZONE = 109; // H rows; the green suburb starts below the old south ring road, now an ordinary street
+// The suburb's winding street as [col, row, w, h]; its junctions and bends as their 2x2 cells (bends with the outer direction).
+const WINDING = [[5, 138, 59, 2], [62, 124, 2, 16], [62, 124, 45, 2], [105, 124, 2, 22], [105, 144, 58, 2]];
+const WINDING_JUNCTIONS = [[3, 138], [38, 138], [126, 144], [163, 144]];
+const BENDS = [[62, 124, -1, -1], [105, 124, 1, -1], [62, 138, 1, 1], [105, 144, -1, 1]];
+const CONNECTORS = [38, 39, 126, 127]; // streets of the committed seed that run on to the new south ring road; for another seed the west one may only start there
+const LAKE_C = [84 * 32, 137 * 32]; // lake centre, px
 const CUT = 109; // the centre keeps columns 0..108 of its old axis (its east ring road is now a street)
 const BARRIO = [15, 15, 14]; // block interior widths
-const ASPHALT = 0, SIDEWALK = 1, GRASS = 2, CROSSWALK = 3, PLAZA = 5, TREES = 6, LOT = 7;
+const ASPHALT = 0, SIDEWALK = 1, GRASS = 2, CROSSWALK = 3, WATER = 4, PLAZA = 5, TREES = 6, LOT = 7;
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 function mulberry32(a) {
@@ -249,6 +256,239 @@ function shopPass(seed, ground, bld, lots, empty, gidOf) {
   return objects;
 }
 
+// Footpaths as control points in cells; each end is on a sidewalk or on another path.
+const PATHS = [
+  [[79, 126.7], [79.5, 127.6], [81.5, 128.4], [84, 128.8]], // the lake loop from north, west, east
+  [[64.7, 133], [67, 133.5], [68.8, 136.5], [71, 137]],
+  [[104.3, 138], [102, 138.5], [100, 136], [97, 137]],
+  [[84, 145.2], [80, 148.5], [85, 153], [82, 157], [83, 162.3]],
+  [[70, 109.7], [72, 113], [68.5, 117], [73, 120.5], [78, 123.3]],
+  [[5.7, 122], [13, 120.5], [21, 124], [29, 121], [37.3, 124]],
+  [[24, 109.7], [20, 116], [26, 121], [23, 130], [25, 137.3]],
+  [[40.7, 121], [47, 123.5], [52, 119.5], [57, 126], [61.3, 128]],
+  [[5.7, 151], [12, 149.5], [20, 152.5], [29, 149.5], [37.3, 151]],
+  [[40.7, 151], [48, 149.5], [55, 151.5], [59, 146], [58, 140.7]],
+  [[107.6, 128.6], [112, 124], [117, 127], [121, 121], [125.3, 120]],
+  [[128.7, 125], [136, 121], [143, 127], [152, 122], [162.3, 128]],
+  [[149.5, 109.7], [144, 117], [151, 126], [146, 134], [152, 143.3]],
+  [[128.7, 154], [137, 151], [145, 154.5], [154, 150.5], [162.3, 153]],
+];
+const MEADOWS = [[23, 122, 7, 4], [86, 151, 10, 4.5]]; // [col, row, rx, ry] in cells; a path crosses each
+const LOOP = { rx: 13 * 32, ry: 8.2 * 32 };
+// Jetties run from the loop path into the lake: the step towards the water, and the lane [col or row] to try first.
+const JETTIES = [{ dx: 1, dy: 0, lane: 136 }, { dx: 0, dy: -1, lane: 87 }];
+// lake circles as [dx, dy, diameter] from the centre
+const LAKE = [[0, 0, 384], [-170, -20, 270], [-255, 35, 190], [160, 25, 310], [250, -25, 200], [60, -55, 230], [-70, 40, 260]];
+
+// Catmull-Rom through the points, sampled every `step` units or a little less.
+function smooth(pts, closed, step = 32) {
+  const n = pts.length, at = (i) => closed ? pts[(i + n) % n] : pts[Math.max(0, Math.min(n - 1, i))];
+  const fine = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) for (let k = 0; k < 40; k++) {
+    const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)], t = k / 40;
+    fine.push([0, 1].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t)));
+  }
+  fine.push(closed ? pts[0] : pts[n - 1]);
+  const lens = fine.map(() => 0);
+  for (let i = 1; i < fine.length; i++) lens[i] = lens[i - 1] + Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1]);
+  const total = lens.at(-1), parts = Math.ceil(total / step), out = [];
+  for (let p = 0, i = 1; p <= parts; p++) {
+    const d = total * p / parts;
+    while (i < fine.length - 1 && lens[i] < d) i++;
+    const t = (d - lens[i - 1]) / (lens[i] - lens[i - 1] || 1);
+    out.push([0, 1].map((j) => Math.round(fine[i - 1][j] + (fine[i][j] - fine[i - 1][j]) * t)));
+  }
+  return out;
+}
+const nearRect = (x, y, r) => Math.hypot(x - Math.max(r.x, Math.min(x, r.x + r.w)), y - Math.max(r.y, Math.min(y, r.y + r.h)));
+
+// The green suburb south of the city: footpaths, a lake, detached houses with gardens, woods. Own random stream.
+function zonePass(seed, ground, bld, gidOf) {
+  const rnd = mulberry32(seed + 4000), int_ = (n) => Math.floor(rnd() * n), jit = (n) => (rnd() * 2 - 1) * n;
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = int_(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const houses = [], props = [];
+  const { rect, put } = placer(rnd, props);
+  const at = (c, r) => r * W + c, cellsOf = (b) => {
+    const out = [];
+    for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) out.push([c, r]);
+    return out;
+  };
+  const lawn = (c, r) => r >= ZONE && r < H - 5 && c >= 5 && c < W - 5 && ground[at(c, r)] === TREES && !bld[at(c, r)];
+
+  const lake = LAKE.map(([dx, dy, d], i) => ({ x: LAKE_C[0] + dx + (i ? Math.round(jit(14)) : 0), y: LAKE_C[1] + dy + (i ? Math.round(jit(10)) : 0), r: d / 2 }));
+  const inLake = (b, pad) => lake.some((l) => nearRect(l.x, l.y, b) < l.r + pad);
+  for (const l of lake) object(props, "lake", l.x - l.r, l.y - l.r, l.r * 2, l.r * 2, [], { ellipse: true });
+
+  const loop = Array.from({ length: 14 }, (_, i) => {
+    const a = i / 14 * Math.PI * 2, k = 1 + (i % 7 ? jit(0.035) : 0);
+    return [LAKE_C[0] + Math.cos(a) * LOOP.rx * k, LAKE_C[1] + Math.sin(a) * LOOP.ry * k];
+  });
+  // the centre's streets move with the seed, and their T aprons with them: slide an end on the north sidewalk clear
+  const clear = (c) => [-1, 0, 1].every((k) => ground[at(Math.floor(c) + k, ZONE)] === SIDEWALK);
+  const free = ([c, r]) => [r < ZONE + 1 ? [0, 1, -1, 2, -2, 3, -3, 4, -4].map((k) => c + k).find(clear) : c, r];
+  const trails = [{ pts: smooth(loop, true), width: 36 }, ...PATHS.map(([a, ...p]) => [free(a), ...p]).map((p) => ({
+    pts: smooth(p.map(([c, r], i) => [c * 32 + (i && i < p.length - 1 ? jit(16) : 0), r * 32 + (i && i < p.length - 1 ? jit(16) : 0)])), width: 28 + 4 * int_(3),
+  }))];
+  const dots = []; // [x, y, radius] every few units, for every clearance test
+  for (const { pts, width } of trails) {
+    const [x, y] = pts[0];
+    object(props, "path", x, y, 0, 0, [int("width", width)], { polyline: pts.map(([px, py]) => ({ x: px - x, y: py - y })) });
+    for (let i = 1; i < pts.length; i++) for (let k = 0; k < 8; k++) dots.push([0, 1].map((j) => pts[i - 1][j] + (pts[i][j] - pts[i - 1][j]) * k / 8).concat(width / 2));
+    dots.push([...pts.at(-1), width / 2]);
+  }
+  const onPath = (b, pad = 0) => dots.some(([x, y, r]) => nearRect(x, y, b) < r + pad);
+  for (const [x, y, r] of dots) {
+    for (const [c, row] of cellsOf({ x: x - r, y: y - r, w: r * 2, h: r * 2 })) {
+      if (nearRect(x, y, { x: c * 32, y: row * 32, w: 32, h: 32 }) >= r) continue;
+      const id = ground[at(c, row)];
+      if (id === ASPHALT || id === CROSSWALK) throw new Error(`path on the road at ${c},${row}`);
+      if (id === TREES) ground[at(c, row)] = GRASS;
+    }
+    if (inLake({ x, y, w: 0, h: 0 }, r + 5)) throw new Error(`path in the lake at ${x},${y}`);
+  }
+  for (const [mc, mr, rx, ry] of MEADOWS) for (let r = Math.floor(mr - ry); r <= mr + ry; r++) for (let c = Math.floor(mc - rx); c <= mc + rx; c++) {
+    if (((c - mc) / rx) ** 2 + ((r - mr) / ry) ** 2 <= 1 && lawn(c, r)) ground[at(c, r)] = GRASS;
+  }
+
+  // path ends are round: the sidewalk is painted back over whatever reaches onto it
+  const covers = new Set();
+  for (const [x, y, r] of dots) for (const [c, row] of cellsOf({ x: x - r, y: y - r, w: r * 2, h: r * 2 })) {
+    if (ground[at(c, row)] === SIDEWALK && nearRect(x, y, { x: c * 32, y: row * 32, w: 32, h: 32 }) < r) covers.add(at(c, row));
+  }
+  for (const i of covers) rect("patio", { x: (i % W) * 32, y: Math.floor(i / W) * 32, w: 32, h: 32 }, [str("surface", "sidewalk")]);
+
+  for (let r = ZONE; r < H - 5; r++) for (let c = 5; c < W - 5; c++) if (lake.some((l) => Math.hypot(c * 32 + 16 - l.x, r * 32 + 16 - l.y) < l.r)) {
+    if (ground[at(c, r)] !== TREES) throw new Error(`lake over a path or street at ${c},${r}`);
+    ground[at(c, r)] = WATER;
+  }
+  // a jetty: 2 cells wide, from the last path cell, 4-5 long, with water along both sides for 2 cells or more
+  const taken = []; // rects nothing else may cover: jetties, drives and terraces
+  const jetties = JETTIES.map(({ dx, dy, lane }) => {
+    for (const k of [0, -1, 1, -2, 2, -3, 3, -4, 4]) {
+      // cell i along the jetty, j across it (-1 and 2 are the water beside it), counted from outside the loop inwards
+      const cell = (i, j) => (dx ? [Math.floor(LAKE_C[0] / 32) - dx * 16 + dx * i, lane + k + j] : [lane + k + j, Math.floor(LAKE_C[1] / 32) - dy * 12 + dy * i]);
+      const is = (i, j, id) => ground[at(...cell(i, j))] === id;
+      let i = 0;
+      while (i < 14 && !is(i, 0, GRASS) && !is(i, 1, GRASS)) i++;
+      while (i < 14 && (is(i, 0, GRASS) || is(i, 1, GRASS))) i++;
+      for (const len of [4, 5]) {
+        const along = [...Array(len).keys()].map((n) => i + n);
+        if (!along.every((n) => [0, 1].every((j) => is(n, j, TREES) || is(n, j, WATER)))) continue;
+        if ([-1, 2].some((j) => along.filter((n) => is(n, j, WATER)).length < 2) || ![0, 1].some((j) => is(i - 1, j, GRASS))) continue;
+        const cells = along.flatMap((n) => [cell(n, 0), cell(n, 1)]), cs = cells.map((c) => c[0]), rs = cells.map((c) => c[1]);
+        for (const [c, r] of cells) ground[at(c, r)] = PLAZA;
+        const box = { x: Math.min(...cs) * 32, y: Math.min(...rs) * 32, w: (Math.max(...cs) - Math.min(...cs) + 1) * 32, h: (Math.max(...rs) - Math.min(...rs) + 1) * 32 };
+        taken.push(box); rect("jetty", box);
+        return box;
+      }
+    }
+    throw new Error(`no room for the jetty at lane ${lane}`);
+  });
+
+  // Houses along the east-west sidewalks: [sidewalk row, side the house faces, first col, last col].
+  const lines = shuffle([[109, "n", 6, 162], [162, "s", 6, 162], [137, "s", 6, 61], [140, "n", 6, 61], [123, "s", 65, 104], [143, "s", 108, 162], [146, "n", 108, 162]]);
+  const near = (a, b, gap) => a.x - gap < b.x + b.w && b.x < a.x + a.w + gap && a.y - gap < b.y + b.h && b.y < a.y + a.h + gap; // cells
+  for (const [sr, front, from, to] of [...lines, ...lines]) { // the second round fills gaps the first one left
+    let s = 1 + int_(3);
+    for (let c = from + int_(4); c + 4 <= to && houses.length < 66;) {
+      const w = 4 + [0, 0, 1, 1, 2][int_(5)], d = 4 + int_(2);
+      s = 1 + (s + int_(2)) % 3; // never the neighbour's setback
+      const h = { x: c, y: front === "n" ? sr + 1 + s : sr - s - d, w, h: d, front, s, sr };
+      const yard = { x: c, y: front === "n" ? sr + 1 : sr - s, w, h: s };
+      const free = c + w <= to && [...Array(w).keys()].every((i) => ground[at(c + i, sr)] === SIDEWALK)
+        && !houses.some((o) => near(h, o, 2)) && [h, yard].every((a) => cellsOf({ x: a.x * 32, y: a.y * 32, w: a.w * 32, h: a.h * 32 }).every(([x, y]) => lawn(x, y)))
+        && !onPath({ x: c * 32, y: h.y * 32, w: w * 32, h: d * 32 }, 6) && !onPath({ x: c * 32, y: yard.y * 32, w: w * 32, h: s * 32 }) && !inLake({ x: c * 32, y: h.y * 32, w: w * 32, h: d * 32 }, 64);
+      if (!free) { c++; continue; }
+      houses.push(Object.assign(h, { floors: rnd() < 0.4 ? 1 : 2, color: int_(8), roof: rnd() < 0.85 ? "gable" : "flat", tiles: int_(3), ridge: rnd() < 0.7 ? "x" : "y", garage: rnd() < 0.8 }));
+      c += w + 2 + (rnd() < 0.25 ? 1 : 0);
+    }
+  }
+
+  const houseObjects = [], art = []; // art: boxes of the props placed so far
+  for (const o of houses) {
+    for (let r = o.y; r < o.y + o.h; r++) for (let c = o.x; c < o.x + o.w; c++) bld[at(c, r)] = gidOf(o.floors, o.color % 4);
+    object(houseObjects, "house", o.x * 32, o.y * 32, o.w * 32, o.h * 32, [int("floors", o.floors), int("color", o.color), str("roof", o.roof), int("tiles", o.tiles), str("ridge", o.ridge), str("front", o.front), { name: "garage", type: "bool", value: o.garage }]);
+  }
+  for (const o of houses) {
+    if (o.garage) {
+      const drive = { x: o.x * 32 + Math.round(o.w * 32 * 0.68) - 16, y: (o.front === "n" ? o.sr + 1 : o.sr - o.s) * 32, w: 32, h: o.s * 32 };
+      taken.push(drive); rect("patio", drive, [str("surface", rnd() < 0.5 ? "tile" : "asphalt")]);
+      if (rnd() < 0.55) {
+        const type = o.s > 1 && rnd() < 0.8 ? "car" : "moto";
+        put(type, drive.x + 16, drive.y + drive.h / 2); art.push(artBox(type, drive.x + 16, drive.y + drive.h / 2));
+      }
+    }
+    if (rnd() < 0.45) {
+      const len = 2 + int_(o.w - 2), terrace = { x: (o.x + int_(o.w - len + 1)) * 32, y: (o.front === "n" ? o.y + o.h : o.y - 1) * 32, w: len * 32, h: 32 };
+      if (cellsOf(terrace).every(([c, r]) => lawn(c, r)) && !onPath(terrace)) { o.terrace = terrace; taken.push(terrace); rect("patio", terrace, [str("surface", "tile")]); }
+    }
+  }
+
+  // A ground prop: off the road, buildings, lake, drives and other art; its solid part off sidewalks and paths.
+  // `over`: a canopy may hang over a path; `onto`: a terrace it may stand on.
+  function add(type, x, y, { over = false, onto } = {}) {
+    x = Math.round(x); y = Math.round(y);
+    const b = artBox(type, x, y), sb = PROP_BOX[type].solid, foot = sb && { x: x + sb[0], y: y + sb[1], w: sb[2], h: sb[3] };
+    if (art.some((a) => hit(a, b)) || taken.some((t) => t !== onto && hit(t, b))) return false;
+    if (cellsOf(b).some(([c, r]) => r < ZONE || r >= H - 3 || c < 3 || c >= W - 3 || bld[at(c, r)] || [ASPHALT, CROSSWALK, WATER].includes(ground[at(c, r)]) || (ground[at(c, r)] === SIDEWALK && !type.startsWith("tree")))) return false;
+    if (foot && cellsOf(foot).some(([c, r]) => ground[at(c, r)] === SIDEWALK || bld[at(c, r)])) return false;
+    if (inLake(b, 4) || (over ? foot && onPath(foot, 6) : onPath(b, 2))) return false;
+    art.push(b); put(type, x, y); return true;
+  }
+
+  // gardens: a few things round each house
+  for (const [i, o] of houses.entries()) {
+    const x0 = o.x * 32, y0 = o.y * 32, w = o.w * 32, h = o.h * 32;
+    if (o.terrace) add("table", o.terrace.x + o.terrace.w / 2, o.terrace.y + 14, { onto: o.terrace });
+    let want = 1 + int_(3);
+    for (const type of [...(i % 7 === 3 ? [rnd() < 0.5 ? "slide" : "swing"] : []), ...shuffle(["clothesline", "doghouse", "tree-small", "bush", "bush", "pot", "tree"])]) {
+      if (!want) break;
+      for (let n = 0; n < 16; n++) if (add(type, x0 - 56 + rnd() * (w + 112), y0 - 40 + rnd() * (h + 80))) { want--; break; }
+    }
+  }
+
+  // a lamp or a bench by the landward end of each jetty
+  for (const [i, j] of jetties.entries()) {
+    const type = i ? "bench" : "lamp", end = JETTIES[i].dx ? [j.x, j.y + j.h / 2] : [j.x + j.w / 2, j.y + j.h];
+    [40, 56, 72, 90].some((d) => [-1, 1].some((s) => [0, 16, -16, 32, -32, 48, -56, -72, -88].some((b) => (JETTIES[i].dx ? add(type, end[0] + b, end[1] + s * d) : add(type, end[0] + s * d, end[1] + b)))));
+  }
+
+  // benches, lamps and bins beside the paths; benches round the lake stand on its north side, so they face it
+  trails.forEach(({ pts, width }, t) => {
+    let side = 1, since = 0, k = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      if ((since += 32) < (t ? 190 : 130)) continue;
+      const dx = pts[i + 1][0] - pts[i - 1][0], dy = pts[i + 1][1] - pts[i - 1][1], len = Math.hypot(dx, dy) || 1;
+      const type = ["lamp", "bench", "lamp", "bench", "bin"][k % 5];
+      // the loop runs clockwise, so +1 is its outer side; on the south half a bench would turn its back to the water
+      const sides = t || (type === "bench" && pts[i][1] > LAKE_C[1]) ? [side, -side] : [1];
+      const box = PROP_BOX[type], off = width / 2 + 6 + (Math.abs(dy) * box.w + Math.abs(dx) * box.h) / len / 2;
+      if (t === 0 && type === "bench" && pts[i][1] > LAKE_C[1]) { k++; continue; }
+      if (sides.some((s) => add(type, pts[i][0] + s * dy / len * off, pts[i][1] - s * dx / len * off))) { since = 0; side = -side; k++; }
+    }
+  });
+
+  // woods in clumps, then flowers in little groups and a few animals
+  const spot = (pad) => {
+    for (;;) {
+      const c = 5 + int_(W - 10), r = ZONE + int_(H - 5 - ZONE);
+      if (lawn(c, r) && !houses.some((o) => near({ x: c, y: r, w: 1, h: 1 }, o, pad)) && !inLake({ x: c * 32, y: r * 32, w: 32, h: 32 }, pad * 32)) return [c * 32 + 16, r * 32 + 16];
+    }
+  };
+  for (let clump = 0; clump < 44; clump++) {
+    const [cx, cy] = spot(3), big = rnd() < 0.5;
+    for (let n = 0, want = 5 + int_(9); n < 60 && want; n++) if (add(rnd() < (big ? 0.6 : 0.2) ? "tree" : "tree-small", cx + jit(130), cy + jit(100), { over: true })) want--;
+  }
+  const flowers = (cx, cy) => { for (let n = 0, want = 3 + int_(3); n < 20 && want; n++) if (add("bush", cx + jit(52), cy + jit(36))) want--; };
+  for (let i = 0; i < 26; i++) flowers(...spot(2));
+  for (let i = 0; i < 12; i++) flowers(LAKE_C[0] + Math.cos(i / 12 * 6.283) * (LOOP.rx - 58), LAKE_C[1] + Math.sin(i / 12 * 6.283) * (LOOP.ry - 50));
+  for (const [type, n] of [["dog", 6], ["cat", 6], ["pigeons", 8]]) for (let i = 0; i < n;) {
+    const [x, y] = dots[int_(dots.length)];
+    if (add(type, x + jit(60), y + jit(60))) i++;
+  }
+  return { houses: houseObjects, props };
+}
+
 // What fills the unbuilt lots: relative share and the ground it looks best on.
 const USES = { pocket: [10, GRASS], parking: [9, LOT], food: [5], site: [5, LOT], gym: [3, GRASS], garden: [3] };
 
@@ -411,7 +651,7 @@ function lotPass(seed, ground, bld, lots, park, plaza, props) {
 export function makeCity(seed = 7) {
   const rnd = mulberry32(seed);
   const X = axis(rnd, 6, 12, 16, 2), Y = axis(rnd, 8, 8, 12, 3);
-  const ground = new Array(W * N).fill(SIDEWALK), bld = new Array(W * N).fill(0);
+  const ground = new Array(W * H).fill(SIDEWALK), bld = new Array(W * H).fill(0);
   const at = (c, r) => r * W + c;
   const gidOf = (floors, style) => 8 + style * 8 + floors;
 
@@ -426,29 +666,51 @@ export function makeCity(seed = 7) {
   cols.push("A", "A", "E", "E", "R");
   if (cols.length !== W) throw new Error(`axis length ${cols.length}`);
 
-  for (let r = 0; r < N; r++) for (let c = 0; c < W; c++) {
-    const a = cols[c], b = Y.cls[r];
+  // Below the old south ring road only the connectors, the side ring roads and the edges keep their column class.
+  const zcols = cols.map((a, c) => (CONNECTORS.includes(c) ? "A" : c <= 4 || c >= W - 5 ? a : "I"));
+  const rows = [...Y.cls.slice(0, ZONE), "S", ...Array(H - ZONE - 7).fill("I"), "S", "A", "A", "E", "E", "R"];
+  const colsAt = (r) => (r < ZONE ? cols : zcols);
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+    const a = colsAt(r)[c], b = rows[r];
     if (a === "R" || b === "R") bld[at(c, r)] = gidOf(2, 3);
     else if (a === "E" || b === "E") continue;
     else if (a === "A" || b === "A") ground[at(c, r)] = ASPHALT;
   }
+  for (const [x, y, w, h] of WINDING) for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++) ground[at(c, r)] = ASPHALT;
+  const paved = (c, r) => ground[at(c, r)] === ASPHALT || ground[at(c, r)] === CROSSWALK;
+  const beside = (c, r, test) => [-1, 0, 1].some((dr) => [-1, 0, 1].some((dc) => test(c + dc, r + dr)));
+  // the suburb: lawn everywhere, one cell of sidewalk along every street
+  for (let r = ZONE; r < H - 5; r++) for (let c = 5; c < W - 5; c++) if (!paved(c, r)) ground[at(c, r)] = beside(c, r, paved) ? SIDEWALK : TREES;
   // Crosswalks: the 2 asphalt cells before each junction on every approach.
   // A ring-road cell next to the perpendicular ring road is a bend (no light, cars never stop): no crosswalk there.
-  const ringOf = (len) => (i) => i === 3 || i === 4 || i === len - 5 || i === len - 4, ringC = ringOf(W), ringR = ringOf(N);
+  const ringOf = (len) => (i) => i === 3 || i === 4 || i === len - 5 || i === len - 4, ringC = ringOf(W), ringR = ringOf(H);
   const near = (cls, i, skip) => { for (const d of [1, 2]) for (const j of [i - d, i + d]) if (cls[j] === "A" && !skip?.(j)) return true; return false; };
-  for (let r = 0; r < N; r++) for (let c = 0; c < W; c++) {
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+    const xs = colsAt(r);
     if (ground[at(c, r)] !== ASPHALT) continue;
-    if (cols[c] === "A" && Y.cls[r] !== "A" && near(Y.cls, r, ringC(c) ? ringR : null)) ground[at(c, r)] = CROSSWALK;
-    else if (Y.cls[r] === "A" && cols[c] !== "A" && near(cols, c, ringR(r) ? ringC : null)) ground[at(c, r)] = CROSSWALK;
+    if (xs[c] === "A" && rows[r] !== "A" && near(rows, r, ringC(c) ? ringR : null)) ground[at(c, r)] = CROSSWALK;
+    else if (rows[r] === "A" && xs[c] !== "A" && near(xs, c, ringR(r) ? ringC : null)) ground[at(c, r)] = CROSSWALK;
   }
+  for (const [x, y] of WINDING_JUNCTIONS) for (const k of [-2, -1, 2, 3]) for (const [c, r] of [[x, y + k], [x + 1, y + k], [x + k, y], [x + k, y + 1]]) if (ground[at(c, r)] === ASPHALT) ground[at(c, r)] = CROSSWALK;
 
-  // Aprons: at the 4 ring-road bends, and where a street meets the ring (a T: its left turns use the outer lane), the inner
-  // edge-sidewalk cells beside it become asphalt (drawn flipped, so buildLanes' laneRoad skips them): a long body turning in
+  // Aprons: at the 4 ring-road bends, and where a street meets another as a T (its left turns use the outer lane), the outer
+  // sidewalk cells beside it become asphalt (drawn flipped, so buildLanes' laneRoad skips them): a long body turning in
   // the outermost lane overhangs the road edge by up to ~21 u. A T's apron runs one cell past the street on each side.
+  // The suburb's own bends and Ts get the same.
   const APRON = 0x80000000, span = (i, len) => (i >= 2 && i <= 5) || (i >= len - 6 && i <= len - 3), edgeIn = (i, len) => i === 2 || i === len - 3;
   const street = (cls, i, ring) => [i - 1, i, i + 1].some((j) => cls[j] === "A" && !ring(j));
-  const apron = (c, r) => (edgeIn(c, W) && (span(r, N) || street(Y.cls, r, ringR))) || (edgeIn(r, N) && (span(c, W) || street(cols, c, ringC)));
-  for (let r = 0; r < N; r++) for (let c = 0; c < W; c++) if (apron(c, r)) ground[at(c, r)] = ASPHALT;
+  const aprons = new Set();
+  const flag = (c, r) => { if (!paved(c, r)) aprons.add(at(c, r)); };
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+    if ((edgeIn(c, W) && (span(r, H) || street(rows, r, ringR))) || (edgeIn(r, H) && (span(c, W) || street(colsAt(r), c, ringC)))) flag(c, r);
+    if (r === ZONE && !CONNECTORS.some((k) => Math.abs(k - c) <= 1) && street(cols, c, ringC)) flag(c, r);
+  }
+  for (const [x, y, sx, sy] of BENDS) for (let k = -1; k <= 2; k++) { flag(sx < 0 ? x - 1 : x + 2, y + k); flag(x + k, sy < 0 ? y - 1 : y + 2); }
+  for (const c of [2, W - 3]) for (let k = -1; k <= 2; k++) flag(c, (c === 2 ? 138 : 144) + k);
+  for (const i of aprons) ground[i] = ASPHALT;
+  const apron = (c, r) => aprons.has(at(c, r));
+  // where an apron took the only sidewalk, the lawn behind it takes over
+  for (let r = ZONE; r < H - 5; r++) for (let c = 5; c < W - 5; c++) if (ground[at(c, r)] === TREES && beside(c, r, apron)) ground[at(c, r)] = SIDEWALK;
 
   // Park and plaza blocks: inside the grid, never on the outer row or column of blocks.
   const inner = [];
@@ -496,11 +758,14 @@ export function makeCity(seed = 7) {
   const block = ([i, j]) => ({ x: X.blocks[i].start, y: Y.blocks[j].start, w: X.blocks[i].size, h: Y.blocks[j].size });
   const uses = lotPass(seed, ground, bld, unbuilt, block(park), block(plaza), barrioObjects.props);
   objects.push(...barrioObjects.shops);
-  [...objects, ...barrioObjects.houses, ...barrioObjects.props].forEach((o, i) => { o.id = i + 1; });
+  const zone = zonePass(seed, ground, bld, gidOf);
+  // the suburb's objects are numbered last, so every older object keeps its id
+  const all = [...objects, ...barrioObjects.houses, ...barrioObjects.props, ...zone.houses, ...zone.props];
+  all.forEach((o, i) => { o.id = i + 1; });
 
   // Spawn: the sidewalk cell nearest the centre with no lane on it or its 4 neighbours.
-  const road = (c, r) => c >= 0 && r >= 0 && c < W && r < N && !apron(c, r) && (ground[at(c, r)] === ASPHALT || ground[at(c, r)] === CROSSWALK) && !bld[at(c, r)];
-  const lc = laneCells(buildLanes(W, N, road));
+  const road = (c, r) => c >= 0 && r >= 0 && c < W && r < H && !apron(c, r) && (ground[at(c, r)] === ASPHALT || ground[at(c, r)] === CROSSWALK) && !bld[at(c, r)];
+  const lc = laneCells(buildLanes(W, H, road));
   let best = null;
   for (let r = 1; r < N - 1; r++) for (let c = 1; c < N - 1; c++) {
     if (ground[at(c, r)] !== SIDEWALK || bld[at(c, r)]) continue;
@@ -510,14 +775,14 @@ export function makeCity(seed = 7) {
   }
 
   if (!best) throw new Error(`makeCity(${seed}): no sidewalk cell free of lanes for the spawn`);
-  const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width: W, height: N, opacity: 1, visible: true, data });
+  const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width: W, height: H, opacity: 1, visible: true, data });
   const group = (id, name, objects) => ({ id, name, type: "objectgroup", draworder: "topdown", x: 0, y: 0, opacity: 1, visible: true, objects });
   const tmj = {
     type: "map", version: "1.10", tiledversion: "1.10.2", orientation: "orthogonal", renderorder: "right-down", infinite: false,
-    width: W, height: N, tilewidth: 32, tileheight: 32, nextlayerid: 6, nextobjectid: objects.length + barrioObjects.houses.length + barrioObjects.props.length + 1,
+    width: W, height: H, tilewidth: 32, tileheight: 32, nextlayerid: 6, nextobjectid: all.length + 1,
     properties: [{ name: "spawnCol", type: "int", value: best.c }, { name: "spawnRow", type: "int", value: best.r }, { name: "seed", type: "int", value: seed }],
     tilesets: [{ firstgid: 1, source: "city.tsj" }],
-    layers: [layer(1, "ground", ground.map((t, i) => t + 1 + (apron(i % W, (i / W) | 0) ? APRON : 0))), layer(2, "buildings", bld), group(3, "shops", objects), group(4, "houses", barrioObjects.houses), group(5, "props", barrioObjects.props)],
+    layers: [layer(1, "ground", ground.map((t, i) => t + 1 + (apron(i % W, (i / W) | 0) ? APRON : 0))), layer(2, "buildings", bld), group(3, "shops", objects), group(4, "houses", [...barrioObjects.houses, ...zone.houses]), group(5, "props", [...barrioObjects.props, ...zone.props])],
   };
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));

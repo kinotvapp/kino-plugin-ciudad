@@ -5,7 +5,7 @@ import { houseScene } from "../game/houses.mjs";
 const uv = (n) => ({ n });
 const atlas = {
   houseWalls: Array.from({ length: 8 }, (_, i) => uv("w" + i)), houseRoofs: [uv("r0"), uv("r1"), uv("r2")],
-  roof: Array.from({ length: 4 }, (_, i) => uv("roof" + i)), door: uv("door"), garage: uv("garage"), fence: uv("fence"), court: uv("court"), line: uv("line"),
+  roof: Array.from({ length: 4 }, (_, i) => uv("roof" + i)), disc: { path: uv("path"), sand: uv("sand"), water: uv("water") }, ripple: uv("ripple"), planks: uv("planks"), planksV: uv("planksV"), door: uv("door"), garage: uv("garage"), fence: uv("fence"), court: uv("court"), line: uv("line"),
   patios: { grass: uv("grass"), tile: uv("tile"), earth: uv("earth"), asphalt: uv("asphalt"), soil: uv("soil") },
 };
 const cell = (u0) => ({ u0, v0: 0, u1: u0 + 120, v1: 60 });
@@ -25,7 +25,7 @@ const rect = (b) => [b.x0, b.y0, b.x1, b.y1];
 test("no objects, or only other layers: empty results", () => {
   for (const s of [scene(), houseScene([obj("tienda", 0, 0, 64, 64), obj("pump", 0, 0, 32, 32)], {}, {}, O)]) {
     assert.equal(s.houseAt(0, 0), null);
-    for (const k of ["boxes", "decals", "gables", "solids"]) assert.deepEqual(s[k], []);
+    for (const k of ["boxes", "decals", "gables", "solids", "water"]) assert.deepEqual(s[k], []);
   }
 });
 
@@ -93,7 +93,7 @@ test("props: decals centred on the point, atlas uv below y 1024, one height abov
   const s = scene(obj("tree", 200, 300, 0, 0, { variant: 1 }), obj("bush", 200, 500, 0, 0), obj("tree", 200, 3500, 0, 0));
   const [a, b, c] = s.decals;
   assert.deepEqual(rect(a), [168, 260, 232, 340]);
-  assert.deepEqual(a.uv, { u0: 132 / 1024, v0: 1024 / 2048, u1: 252 / 1024, v1: 1084 / 2048 });
+  assert.deepEqual(a.uv, { u0: 132 / 2048, v0: 1024 / 2048, u1: 252 / 2048, v1: 1084 / 2048 });
   assert.deepEqual([a.z, b.z, c.z], [16, 16, 16]);
   for (const t of ["pot", "bike"]) { const z = scene(obj(t, 200, 300, 0, 0)).decals[0].z; assert.ok(z > 1 && z < 4, `${t} under the people`); }
   assert.deepEqual(s.solids, [{ x: 195, y: 332, w: 10, h: 8 }, { x: 195, y: 3532, w: 10, h: 8 }]);
@@ -104,4 +104,78 @@ test("a roof tank sits just above its roof and is not solid; on the ground it is
   assert.ok(up.decals[0].z > 78 && up.decals[0].z < 82);
   assert.deepEqual(up.solids, []);
   assert.equal(scene(obj("tank", 100, 100, 0, 0)).solids.length, 1);
+});
+
+const centre = (d) => [(d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2];
+
+test("path: discs of its width every 8 units at most along the polyline, end to end, under the water and the shadows", () => {
+  const s = scene({ ...obj("path", 100, 200, 0, 0, { width: 30 }), polyline: [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: -28 }] });
+  const at = s.decals.map(centre);
+  assert.deepEqual([at[0], at.at(-1)], [[100, 200], [140, 172]]);
+  assert.ok(at.some(([x, y]) => x === 140 && y === 200), "a disc on the bend");
+  for (let i = 1; i < at.length; i++) assert.ok(Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]) <= 8 + 1e-9, `gap ${i}`);
+  for (const d of s.decals) assert.deepEqual([d.x1 - d.x0, d.y1 - d.y0, d.uv, d.z], [30, 30, atlas.disc.path, 0.35]);
+  assert.deepEqual([s.solids, s.water], [[], []]);
+});
+
+// Two overlapping circles and one that only just touches them, at uneven places.
+const LAKE = [[401, 503, 210], [640, 531, 150], [650, 700, 90]];
+const lake = () => scene(...LAKE.map(([x, y, r]) => ({ ...obj("lake", x - r, y - r, 2 * r, 2 * r), ellipse: true })));
+
+test("lake: sand under water under ripples, a few ripples inside each circle, the same every time", () => {
+  const s = lake(), of = (uv) => s.decals.filter((d) => d.uv === uv);
+  const sand = of(atlas.disc.sand), water = of(atlas.disc.water), ripples = of(atlas.ripple);
+  assert.deepEqual(sand.map(rect), LAKE.map(([x, y, r]) => [x - r - 10, y - r - 10, x + r + 10, y + r + 10]));
+  assert.deepEqual(water.map(rect), LAKE.map(([x, y, r]) => [x - r, y - r, x + r, y + r]));
+  assert.ok(ripples.length >= LAKE.length * 2);
+  for (const d of ripples) {
+    const [x, y] = centre(d), half = (d.x1 - d.x0) / 2;
+    assert.ok(LAKE.some(([cx, cy, r]) => Math.hypot(x - cx, y - cy) + half <= r), "ripple on the water");
+  }
+  // sand < path (0.35) < water, the court lines at 0.75 and the shadows at 1 above all of it; 0.1 apart for 16 bit depth
+  const z = [0, sand[0].z, 0.35, water[0].z, ripples[0].z, 1];
+  for (let i = 1; i < z.length; i++) assert.ok(z[i] - z[i - 1] >= 0.1, `heights ${z}`);
+  assert.deepEqual(s.decals, lake().decals);
+});
+
+const hit = (list, x, y) => list.some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h);
+
+test("lake: its water comes apart from the solids, in merged rects that keep to the drawn shore", () => {
+  const { solids, water } = lake();
+  assert.deepEqual(solids, []);
+  assert.ok(water.length < 300, `${water.length} rects`);
+  for (const q of water) assert.ok(q.h > 0 && q.h % 4 === 0 && q.y % 4 === 0 && q.w > 0);
+  for (const a of water) for (const b of water) if (a !== b) {
+    assert.ok(a.y + a.h <= b.y || b.y + b.h <= a.y || a.x + a.w < b.x || b.x + b.w < a.x, "unmerged side by side");
+    assert.ok(a.y + a.h !== b.y || a.x !== b.x || a.w !== b.w, "unmerged one above the other");
+  }
+  let wet = 0, dry = 0;
+  for (let y = 280.5; y < 820; y++) for (let x = 180.5; x < 810; x++) {
+    const out = Math.min(...LAKE.map(([cx, cy, r]) => Math.hypot(x - cx, y - cy) - r)); // < 0: that deep in the water
+    if (out < -1.5) { wet++; assert.ok(hit(water, x, y), `dry water at ${x},${y}`); }
+    if (out > 3.5) { dry++; assert.ok(!hit(water, x, y), `wet shore at ${x},${y}`); }
+  }
+  assert.ok(wet > 1000 && dry > 1000);
+});
+
+test("jetty: planks tiled per cell above the water, and the lake's water leaves out exactly its cells", () => {
+  const J = { x: 384, y: 256, w: 64, h: 192 }; // over the north shore of the first circle
+  const lakes = LAKE.map(([x, y, r]) => obj("lake", x - r, y - r, 2 * r, 2 * r));
+  const s = scene(obj("jetty", J.x, J.y, J.w, J.h), ...lakes), planks = s.decals.filter((d) => d.uv === atlas.planks);
+  assert.equal(planks.length, 12);
+  for (const d of planks) assert.deepEqual([d.x1 - d.x0, d.y1 - d.y0, d.x0 % 32, d.y0 % 32, d.z], [32, 32, 0, 0, 0.85]);
+  assert.equal(new Set(planks.map((d) => `${d.x0},${d.y0}`)).size, 12);
+  for (const q of s.water) assert.ok(Math.ceil((q.x + q.w) / 32) <= J.x / 32 || Math.floor(q.x / 32) >= (J.x + J.w) / 32
+    || Math.ceil((q.y + q.h) / 32) <= J.y / 32 || Math.floor(q.y / 32) >= (J.y + J.h) / 32, `water in a jetty cell at ${q.x},${q.y}`);
+  const open = scene(...lakes).water;
+  assert.ok(hit(open, 416.5, 400.5), "the jetty is over water");
+  for (let y = 250.5; y < 460; y++) for (let x = 350.5; x < 480; x++)
+    assert.equal(hit(s.water, x, y), hit(open, x, y) && !(x > J.x && x < J.x + J.w && y > J.y && y < J.y + J.h), `${x},${y}`);
+  assert.deepEqual(s.solids, []);
+});
+
+test("a jetty that runs east-west gets the turned planks, so the boards still lie across it", () => {
+  const d = scene(obj("jetty", 0, 0, 128, 64)).decals;
+  assert.equal(d.length, 8);
+  assert.ok(d.every((q) => q.uv === atlas.planksV));
 });

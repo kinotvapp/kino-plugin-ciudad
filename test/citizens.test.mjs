@@ -77,7 +77,8 @@ test("city kinds", () => {
 
 test("cells with pumps or thin solids are closed to people, never a sidewalk or a crosswalk", () => {
   // The grid Kino collides with, built as main.js does.
-  const { solids } = houseScene(map.objects, { roof: [], houseWalls: [], houseRoofs: [], patios: {} }, PROPS, { tile: 32, floorH: 32 });
+  const scene = houseScene(map.objects, { roof: [], houseWalls: [], houseRoofs: [], patios: {} }, PROPS, { tile: 32, floorH: 32 });
+  const solids = [...scene.solids, ...(scene.water ?? [])]; // the lake's strips block Kino too
   const pumps = pumpCells(map.objects, 32), layers = map.layers.filter((L) => L.type === "tilelayer");
   const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true), solids);
   const closed = cityKinds(map, (c, r) => touchesSolid(g, c, r));
