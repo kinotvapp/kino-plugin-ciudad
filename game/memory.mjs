@@ -165,6 +165,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
         try {
           const old = parse(text);
           for (const [what, by] of later) drop(old, what, by);
+          later.length = 0;
           merge(old);
         } catch { forgot = true; }
       }
@@ -174,7 +175,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
 
   async function write() {
     if (unread) await load();
-    if (unread) return;
+    if (unread || !dirty) return; // only a pending forget brought it here, and it took nothing
     dirty = false;
     try { await storage.set(KEY, serialise()); } catch { dirty = true; }
   }
@@ -230,7 +231,8 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     load,
     /** Writes at most once every 5 s; `leaving` writes now. Cheap to call every frame: a promise only when it writes. */
     save(leaving = false) {
-      if (!dirty || loading || (!leaving && Math.abs(now() - savedAt) < SAVE_MS)) return;
+      // A pending forget tries the read again by itself: nobody will ask for it a second time.
+      if ((!dirty && !(unread && later.length)) || loading || (!leaving && Math.abs(now() - savedAt) < SAVE_MS)) return;
       savedAt = now();
       return write();
     },

@@ -431,3 +431,19 @@ test("forget before the load: applied to what is read, not to what is noted afte
   await m.save(true);
   assert.equal(JSON.parse(disk.get("ciudad.memory")).p.length, 2);
 });
+
+test("a pending forget retries the read, at most once every 5 s, and writes only if something went", async () => {
+  let fail = true, reads = 0;
+  const writes = [], storage = { get: async () => { reads++; if (fail) throw new Error("no"); return STORED; }, set: async (k, v) => writes.push(v) };
+  const { m, clock } = setup({ storage });
+  await m.load();
+  m.forget("neighbour_drowned", 9);
+  await m.save();
+  await m.save();
+  assert.equal(reads, 2);
+  fail = false;
+  clock.t += 5000;
+  await m.save();
+  assert.deepEqual([reads, writes.length, m.of(1).length], [3, 0, 1]);
+  assert.equal(m.save(true), undefined, "nothing left to do");
+});
