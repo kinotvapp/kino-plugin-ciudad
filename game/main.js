@@ -107,8 +107,8 @@ const play = (() => {
   async function load() {
     if (!gl.available) throw new Error("webgl " + (gl.error || ""));
     const map = await loadTiled("assets/city.tmj", { loadImage: async () => null });
-    const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = 1024; atlasCanvas.height = 2048;
-    const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048);
+    const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = 2048; atlasCanvas.height = 2048;
+    const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H });
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8); gl.setPeople(assets.images.people, 32, 19);
@@ -120,11 +120,11 @@ const play = (() => {
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r) }; },
     }));
     resize();
-    // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile; water if a map
-    // marks it so).
+    // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not
+    // the water tile (id 4): the lake is round, so its own rects block, not whole cells.
     const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
     const pumps = pumpCells(map.objects, TILE);
-    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true), barrio.solids);
+    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), [...barrio.solids, ...barrio.water]); // the lake blocks Kino until he can fall in
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
     const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);

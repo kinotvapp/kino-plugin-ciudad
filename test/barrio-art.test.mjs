@@ -48,3 +48,62 @@ test("house walls have a plain top band (gable ends sample it); house roofs are 
   for (const r of a.houseRoofs.map(cell))
     for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) assert.equal(r[y * 120 + x], r[((y + 60) % 120) * 120 + ((x + 60) % 120)]);
 });
+
+test("2048 wide canvas: old cells keep their pixels; discs and ripple sit at x >= 1024, y < 1024", () => {
+  const { c, fills } = ctx();
+  const a = paintAtlas(c, 1024, 2048, 2048), b = paintAtlas(ctx().c, 1024, 2048);
+  const px = (r, w) => [r.u0 * w, r.v0 * 2048, r.u1 * w, r.v1 * 2048];
+  const before = [...old(b), ...barrio(b)];
+  assert.deepEqual([...old(a), ...barrio(a)].map((r) => px(r, 2048)), before.map((r) => px(r, 1024)));
+  assert.deepEqual(Object.keys(a.disc), ["path", "sand", "water"]);
+  const added = [...Object.values(a.disc), a.ripple, a.planks].map((r) => px(r, 2048));
+  for (const [i, [x0, y0, x1, y1]] of added.entries()) {
+    assert.deepEqual([x1 - x0, y1 - y0], [120, 120]);
+    assert.ok(x0 >= 1028 && x1 <= 2044 && y0 >= 4 && y1 <= 1020);
+    for (const q of added.slice(i + 1)) assert.ok(x1 < q[0] || q[2] < x0 || y1 < q[1] || q[3] < y0, "overlap");
+  }
+  // every fill of the whole 128 px cell, gutter included, in cell art coordinates
+  const painted = ([x0, y0]) => {
+    const px = new Map(), times = new Map();
+    for (const [col, x, y, w, h] of fills) if (x >= x0 - 4 && y >= y0 - 4 && x + w <= x0 + 124 && y + h <= y0 + 124)
+      for (let j = y - y0; j < y - y0 + h; j++) for (let i = x - x0; i < x - x0 + w; i++) { const k = `${i},${j}`; px.set(k, col); times.set(k, (times.get(k) ?? 0) + 1); }
+    return { px, times };
+  };
+  const [path, sand, water, ripple] = added.slice(0, 4).map(painted);
+  const parts = (col) => /^rgba\((\d+,\d+,\d+),([\d.]+)\)$/.exec(col);
+  const tones = new Set();
+  for (const d of [path, sand, water]) {
+    assert.equal(d.px.size, 128 * 128);
+    assert.ok([...d.times.values()].every((n) => n === 1), "the edge replaces the faint fill, it does not add to it");
+    const rgb = new Set();
+    for (const [k, col] of d.px) {
+      const [x, y] = k.split(",").map(Number), r = Math.hypot(x + 0.5 - 60, y + 0.5 - 60), [, tone, alpha] = parts(col);
+      rgb.add(tone);
+      assert.ok(Math.abs(alpha - Math.max(0.1, Math.min(1, 60 - r + 0.5))) < 0.001, `alpha ${alpha} at ${k}`);
+    }
+    assert.equal(rgb.size, 1, "one colour, also where faint: filtering has nothing darker to blend in");
+    tones.add([...rgb][0]);
+  }
+  assert.equal(tones.size, 3);
+  assert.equal(ripple.px.size, 128 * 128);
+  const faint = [...ripple.px.values()].filter((c) => parts(c));
+  assert.ok(faint.length > 128 * 128 * 3 / 4, "a few strokes, mostly faint");
+  const [, tone, alpha] = parts(faint[0]), solid = new Set([...ripple.px.values()].filter((c) => !parts(c)));
+  assert.equal(alpha, "0.1");
+  assert.deepEqual([...solid], ["#" + tone.split(",").map((n) => (+n).toString(16).padStart(2, "0")).join("")]);
+  assert.equal(a.patios.sidewalk, a.ground[1]);
+});
+
+test("planks: boards across with darker gaps, the same at both ends so 32 unit tiles join", () => {
+  const { c, fills } = ctx();
+  const a = paintAtlas(c, 1024, 2048, 2048), x0 = a.planks.u0 * 2048, y0 = a.planks.v0 * 2048, col = [];
+  for (const [colour, x, y, w, h] of fills) if (x === x0 && w === 120 && y >= y0 && y + h <= y0 + 120)
+    for (let j = y - y0; j < y - y0 + h; j++) col[j] = colour;
+  assert.equal(col.filter(Boolean).length, 120, "every row runs the whole width");
+  assert.equal(new Set(col).size, 3);
+  const vx = a.planksV.u0 * 2048, down = [];
+  for (const [colour, x, y, w, h] of fills) if (h === 120 && y === y0 && x >= vx && x + w <= vx + 120)
+    for (let i = x - vx; i < x - vx + w; i++) down[i] = colour;
+  assert.deepEqual(down, col, "the turned cell is the same boards, standing up");
+  for (let y = 0; y < 100; y++) assert.equal(col[y], col[y + 20], `row ${y}`);
+});

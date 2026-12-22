@@ -56,7 +56,8 @@ function turnsLeft(c, s) {
 
 // camera radii as main.js computes them while Kino runs on a 2400x1080 phone
 const cam = { x: 0, y: 0, w: 0, h: 0 };
-const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), { c: 4, r: 4 }, ...[4, 13].map((k) => barrioJ[k].cells[0])];
+const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), { c: 4, r: 4 }, ...[4, 13].map((k) => barrioJ[k].cells[0]),
+  { c: 38, r: 138 }, { c: 105, r: 144 }]; // the suburb: a junction of its winding street and one of its bends
 const spots = spotCells.map(({ c, r }) => {
   clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   return [cam.x, cam.y];
@@ -208,13 +209,15 @@ for (const seed of SEEDS) for (const count of COUNTS) {
   });
 }
 
-// the ring road's corner bends: cells outside junctions where a link changes direction
+// the ring road's corner bends and one of the suburb street's: cells outside junctions where a link changes direction.
+// One interior bend keeps the run short; they are all alike.
 const corners = new Map();
-for (const n of nodes) if (!inJ[n.r * cols + n.c] && n.next.some((j) => nodes[j].dir !== n.dir)) corners.set(n.r * cols + n.c, { c: n.c, r: n.r });
+const ringCell = (n) => (n.c <= 4 || n.c >= cols - 5) && (n.r <= 4 || n.r >= rows - 5), sample = (n) => n.c >= 62 && n.c <= 63 && n.r >= 124 && n.r <= 125;
+for (const n of nodes) if (!inJ[n.r * cols + n.c] && (ringCell(n) || sample(n)) && n.next.some((j) => nodes[j].dir !== n.dir)) corners.set(n.r * cols + n.c, { c: n.c, r: n.r });
 
 // dense fleet with the camera parked on a corner: a bend allows one turn per cell, so no 2-cycle phantom turn jams it
-test("ring corners: 30 cars, camera on each corner, no breaker, no overlap, no snap, slow and smooth turns", () => {
-  assert.ok(corners.size >= 4, `ring corner cells ${corners.size}`);
+test("ring corners and a suburb bend: 30 cars, camera on each, no breaker, no overlap, no snap, slow and smooth turns", () => {
+  assert.ok(corners.size > 4, `ring corner cells ${corners.size}`);
   const count = 30, ms = 3 * 60000, tot = { fires: 0, overlaps: 0, snaps: 0, turnSpeed: 0, turnRate: 0, turnFrames: 0, worst: 0 };
   for (const { c: cc, r: rr } of corners.values()) {
     const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed: 1, signals });
