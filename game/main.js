@@ -57,6 +57,7 @@ globalThis.kino ??= {
 
 const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
+const STORAGE_MS = 2000; // the longest the start waits for what was kept
 const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs; the sign over a head, in world units
 const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16; // u past the camera's ground: the shake and half a bird
 // The sound of each of the fight's events, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
@@ -101,10 +102,12 @@ const play = (() => {
   const gl = createTopdown(document.getElementById("city"), { kino, onError: (e) => { problem = e; sfx.ambience(false); } });
   // The city's clock (not city.clock, the lights'): it moves with play, and memories run on it.
   const timed = PREVIEW.has("hour") || PREVIEW.has("day");
-  const clock = createClock({ storage: timed ? { get: async () => null, set: async () => {} } : kino.storage, start: timed ? (Number(PREVIEW.get("day")) || 0) * 1440 + (Number(PREVIEW.get("hour") ?? 7)) * 60 : undefined });
+  // Such a preview keeps nothing: neither the hour, nor what is remembered, nor who drowned.
+  const storage = timed ? { get: async () => null, set: async () => {} } : kino.storage;
+  const clock = createClock({ storage, start: timed ? (Number(PREVIEW.get("day")) || 0) * 1440 + (Number(PREVIEW.get("hour") ?? 7)) * 60 : undefined });
   const lightHour = PREVIEW.has("light") ? () => Number(PREVIEW.get("light")) : () => clock.hour; // the hour the city is lit for
-  const memory = createMemory({ storage: kino.storage, now: () => clock.ms });
-  const saveAll = (leaving) => { clock.save(leaving); memory.save(leaving); };
+  const memory = createMemory({ storage, now: () => clock.ms });
+  const saveAll = (leaving) => { clock.save(leaving); memory.save(leaving); city?.people.save(leaving); };
   kino.app.onPause?.(() => saveAll(true));
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
   let camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
@@ -189,8 +192,6 @@ const play = (() => {
     // The ground people walk on: the homes were settled on this same grid (tools/settle_people.mjs).
     const walk = cityKinds(map, (c, r) => touchesSolid(grid, c, r), (c, r) => coverOf(wet, c, r));
     const places = createPlaces(map, { kinds: walk, settled: await (await fetch("assets/homes.json")).json() });
-    await clock.load(); // before anything is remembered or forgotten by its time
-    await memory.load();
     const lanes = buildLanes(cols, rows, laneRoad(map));
     // A light at every junction; crosswalks (ground id 3) put the stop line before them.
     const signals = buildSignals(lanes, cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
@@ -257,9 +258,10 @@ const play = (() => {
     };
     const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree });
     const dip = createDip({ rects: barrio.water });
-    const fight = createFight({ citizens, hitKino, tell: (what, p) => city.people.tell(what, p) });
-    const people = createPeople({ places, memory, clock, citizens, fight, storage: kino.storage, seen });
-    await people.load(); // the drowned of earlier days, before the streets are filled
+    const fight = createFight({ citizens, hitKino, tell: (what, p, by) => city.people.tell(what, p, by) });
+    const people = createPeople({ places, memory, clock, citizens, fight, storage, seen });
+    // What was kept, the drowned before the streets are filled. A storage that never answers is not waited for: unread, nothing is written over it.
+    await Promise.race([Promise.all([clock.load(), memory.load(), people.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createCitizens, hash, KIND, sectorOf } from "../game/citizens.mjs";
 import { DAY, yearDayOf } from "../game/calendar.mjs";
 import { createFight, limitOf } from "../game/fight.mjs";
-import { whoIs } from "../game/identity.mjs";
+import { neighbours, whoIs } from "../game/identity.mjs";
 import { createMemory } from "../game/memory.mjs";
 import { createPeople } from "../game/people.mjs";
 import { createPlaces } from "../game/places.mjs";
@@ -13,18 +13,19 @@ import { loadMap } from "../tools/settle_people.mjs";
 
 const map = await loadMap(), settled = JSON.parse(readFileSync(new URL("../game/assets/homes.json", import.meta.url), "utf8"));
 const places = createPlaces(map, { settled });
-const married = Number(Object.keys(settled.people).find((id) => settled.people[id][2] != null));
+// Married, both of them in the streets (slots 0 and 1: the third of a block is only in the register).
+const married = Number(Object.keys(settled.people).find((id) => id % 4 < 2 && settled.people[id][2] != null && settled.people[id][2] % 4 < 2));
 
-function city(ids, { saved = {} } = {}) {
+function city(ids, { saved = {}, fails = {} } = {}) {
   const home = places.homeOf(married);
   const list = ids.map((id, i) => ({ id, look: hash(1, id, 10) % 60, x: home.x + i * 20, y: home.y, pose: 0, sink: 0, move: 0, curb: -1, scared: 0 }));
   const drowned = [];
   const citizens = { get count() { return list.length; }, at: (i) => list[i], lookOf: (id) => hash(1, id, 10) % 60, drown: (id) => drowned.push(id) };
-  const store = { ...saved }, storage = { get: async (k) => store[k] ?? null, set: async (k, v) => { store[k] = v; } };
+  const store = { ...saved }, storage = { get: async (k) => { if (fails.get) throw 1; return store[k] ?? null; }, set: async (k, v) => { if (fails.set) throw 1; store[k] = v; } };
   const clock = { ms: 5_000_000, weekdayName: () => "lunes", minuteOfDay: 600, partName: () => "de la mañana", text: () => "10:00 a. m." };
   const memory = createMemory({ storage, now: () => clock.ms });
   const people = createPeople({ places, memory, clock, citizens, storage, lang: "es" });
-  return { people, memory, clock, list, drowned, store, turn: () => { for (let i = 0; i < ids.length; i++) people.update(); } };
+  return { people, memory, clock, list, drowned, store, fails, turn: () => { for (let i = 0; i < ids.length; i++) people.update(); } };
 }
 const mate = settled.people[married][2], others = Object.keys(settled.people).map(Number).filter((id) => id !== married && id !== mate);
 
@@ -50,7 +51,7 @@ test("a blow: remembered once, with the name of the place, and seen by at most s
   for (const id of saw) assert.equal(memory.of(id)[0].n, 1, "one fight, seen once");
   turn();
   assert.ok(["angry", "scared"].includes(people.mood(married)), "no sign over their head");
-  assert.equal(people.manner(married), people.mood(married));
+  assert.equal(people.manner(married), `sad ${people.mood(married)}`);
   assert.equal(people.mood(ids[9]), null);
 });
 
@@ -69,8 +70,7 @@ test("who drowns is kept: their neighbours and their spouse hear of it, once, an
   await c.people.load();
   c.people.tell("drowned", c.list[0]);
   c.people.tell("drowned", c.list[0]);
-  const { sx, sy, slot } = sectorOf(married), neighbour = (sy * 64 + sx) * 4 + (1 - slot);
-  for (const id of new Set([mate, neighbour])) assert.deepEqual(c.memory.of(id).map((e) => [e.what, e.by, e.n]), [["neighbour_drowned", married, 1]], `${id}`);
+  for (const id of new Set([mate, ...neighbours(married)])) assert.deepEqual(c.memory.of(id).map((e) => [e.what, e.by, e.n]), [["neighbour_drowned", married, 1]], `${id}`);
   assert.deepEqual(c.drowned, [married]);
   assert.deepEqual(JSON.parse(c.store["ciudad.gone"]), [married]);
   const again = city([], { saved: c.store });
@@ -170,4 +170,195 @@ test("on their birthday they are happy, and their spouse too, with nothing remem
   const { card, mood } = c.people.card(married);
   assert.match(card[1], /cumple/i);
   assert.equal(mood, "happy");
+});
+
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+test("a drowning that could not be written, or before the list was read, is written later", async () => {
+  const gone = JSON.stringify([others[5]]);
+  for (const fail of ["set", "get"]) {
+    const c = city([married], { saved: { "ciudad.gone": gone }, fails: { [fail]: true } });
+    await c.people.load();
+    c.people.tell("drowned", c.list[0]);
+    await settle();
+    assert.equal(c.store["ciudad.gone"], gone, `${fail}: nothing written`);
+    c.fails[fail] = false;
+    c.clock.ms += 6000;
+    await c.people.save();
+    assert.deepEqual(JSON.parse(c.store["ciudad.gone"]).sort(), [married, others[5]].sort(), fail);
+    assert.ok(c.drowned.includes(others[5]));
+    assert.equal(c.people.save(), undefined, "nothing owed");
+  }
+});
+
+test("widowed for good: the card says so when the memory of the drowning is gone", async () => {
+  const c = city([married, mate]);
+  await c.people.load();
+  c.people.tell("drowned", c.list[0]);
+  const fresh = createPeople({ places, memory: createMemory({ storage: { get: async () => null, set: async () => {} }, now: () => c.clock.ms }), clock: c.clock,
+    citizens: { count: 1, at: () => c.list[1], lookOf: (id) => hash(1, id, 10) % 60, drown() {} }, storage: { get: async () => c.store["ciudad.gone"], set: async () => {} }, lang: "es" });
+  await fresh.load();
+  const card = fresh.card(mate).card.join(" | ");
+  assert.match(card, /viud[ao]/);
+  assert.doesNotMatch(card, /casad[ao]/);
+});
+
+test("who holds a drowning is the last to be forgotten", () => {
+  const memory = createMemory({ storage: null, now: () => 0, max: 3 });
+  memory.note(1, "neighbour_drowned", null, 9);
+  for (let id = 2; id < 8; id++) memory.note(id, "bumped", null);
+  assert.deepEqual([1, 5, 6, 7].map((id) => memory.records(id).length), [1, 0, 1, 1]);
+});
+
+test("run over by nobody: remembered without a word of Kino and without weight on him", async () => {
+  const c = city([married, others[0]]);
+  c.people.tell("run_over", c.list[0], null);
+  assert.deepEqual(c.memory.of(married).map((e) => [e.what, e.by]), [["run_over", null]]);
+  assert.deepEqual(c.memory.of(others[0]).map((e) => [e.what, e.by]), [["saw_run_over", null]]);
+  assert.equal(c.memory.feels(married), 0);
+  const card = c.people.card(married).card.join(" | ");
+  assert.doesNotMatch(card, /Con Kino/);
+  await c.memory.load();
+  await c.memory.save(true);
+  const again = createMemory({ storage: { get: async () => c.store["ciudad.memory"], set: async () => {} }, now: () => c.clock.ms });
+  await again.load();
+  assert.equal(again.records(married)[0].by, null, "not kept");
+});
+
+test("a witness remembers where it happened", () => {
+  const c = city([married, others[0]]), [a, b] = c.list;
+  b.x = a.x + 140;
+  c.people.tell("hit", a);
+  assert.deepEqual(c.memory.of(others[0])[0].where, c.memory.of(married)[0].where);
+});
+
+test("who has nothing to feel is not looked up", () => {
+  const c = city([married]);
+  let asked = 0;
+  const homeOf = places.homeOf, counted = { ...places, address: (h) => { asked++; return places.address(h); } };
+  const people = createPeople({ places: counted, memory: c.memory, clock: c.clock, citizens: { count: 1, at: () => c.list[0], lookOf: () => 0 }, storage: null });
+  people.update();
+  assert.deepEqual([asked, homeOf === counted.homeOf], [0, true]);
+});
+
+test("the police know they are police", () => {
+  const id = Number(Object.keys(settled.officers).find((n) => n % 4 < 2)), { people } = city([id]);
+  assert.equal(people.who(id).job.key, "police");
+});
+
+test("sad also when fear or anger is what shows", () => {
+  const c = city([married]);
+  c.people.tell("hit", c.list[0]);
+  c.turn();
+  assert.match(c.people.manner(married), /^sad (scared|angry)$/);
+  c.clock.ms += 9 * 60000; // nine game hours: the sadness is gone, the rest is not
+  c.turn();
+  assert.match(c.people.manner(married), /^(scared|angry)$/);
+});
+
+// Two sidewalks joined by a crosswalk six cells long, and somebody for Kino to stand in front of.
+function crossingRun(manner, watch) {
+  const cols = 18, rows = 12, kinds = new Uint8Array(cols * rows).fill(KIND.WALK), area = { x: 0, y: 0, w: cols * 32, h: rows * 32 };
+  for (let r = 0; r < rows; r++) for (let c = 6; c < 12; c++) kinds[r * cols + c] = KIND.CROSS;
+  const citizens = createCitizens({ cols, rows, kinds, manner: () => manner, perSector: 4 }), kind = (x, y) => kinds[Math.floor(y / 32) * cols + Math.floor(x / 32)];
+  citizens.fill(area);
+  const kino = { x: -999, y: -999, vx: 0, vy: 0, running: false };
+  for (let t = 0; t < 120000; t += 20) {
+    // Somebody on their way over: Kino stands where they are going.
+    let p = null;
+    for (let i = 0; i < citizens.count && !p; i++) { const q = citizens.at(i); if (q.move === 1 && (kind(q.x, q.y) === KIND.CROSS || kind(q.tx, q.ty) === KIND.CROSS)) p = q; }
+    if (p) { kino.x = p.x + Math.sign(p.tx - p.x) * 30; kino.y = p.y; }
+    const was = p && { x: p.x, tx: p.tx, ty: p.ty };
+    citizens.update(20, kino, area, area);
+    if (p) watch(p, was);
+  }
+}
+
+test("over a crosswalk nobody turns back, stops to look or walks sadly", () => {
+  for (const manner of ["sad", "sad scared", "sad angry", "scared", "angry"]) {
+    let steps = 0;
+    crossingRun(manner, (p, was) => {
+      if (Math.abs(was.tx - was.x) < 2) return;
+      steps++;
+      const went = (p.x - was.x) * Math.sign(was.tx - was.x), full = Math.min(p.pace * 0.02, Math.abs(was.tx - was.x));
+      assert.ok(went > full * 0.9, `${manner}: ${went} of ${full}`);
+    });
+    assert.ok(steps > 100, `${manner}: ${steps} steps watched`);
+  }
+});
+
+test("who sees it: on their feet and on screen", () => {
+  const c = city([married, others[0], others[1], others[2]]), [a, wet, off, near] = c.list;
+  wet.sink = 0.5;
+  const people = createPeople({ places, memory: c.memory, clock: c.clock, citizens: { count: 4, at: (i) => c.list[i], lookOf: () => 0 }, storage: null, seen: { x: a.x - 10, y: a.y - 10, w: 80, h: 20 } });
+  off.y += 30;
+  near.x = a.x + 5;
+  people.saw("saw_fight", a.x, a.y, "kino", a.id);
+  assert.deepEqual([wet, off, near].map((p) => c.memory.records(p.id).length), [0, 0, 1]);
+});
+
+test("at most 64 identities are kept; the drowned mourn nobody; others do not make them mind Kino", () => {
+  const c = city([married, mate]), first = c.people.who(others[0]);
+  for (const id of others.slice(1, 66)) c.people.who(id);
+  assert.notEqual(c.people.who(others[0]), first);
+  c.people.tell("drowned", c.list[1]);
+  c.people.tell("drowned", c.list[0]);
+  assert.equal(c.memory.records(mate).filter((e) => e.by === married).length, 0);
+  const d = city([married]);
+  d.memory.note(married, "hit", "x", others[0]);
+  d.turn();
+  assert.equal(d.people.manner(married), "sad");
+});
+
+// Kino and one of a field, for what the fight tells.
+function brawl(limit, hitKino = () => true) {
+  const area = { x: 0, y: 0, w: 768, h: 768 }, citizens = createCitizens({ cols: 24, rows: 24, kinds: new Uint8Array(576).fill(KIND.WALK) });
+  citizens.fill(area);
+  const told = [], fight = createFight({ citizens, hitKino, tell: (what, q, by) => told.push([what, q.id, by]) });
+  let p = null;
+  for (let i = 0; i < citizens.count && !p; i++) if (limitOf(citizens.at(i).id, 1) === limit) p = citizens.at(i);
+  const kino = { x: p.x - 20, y: p.y, vx: 0, vy: 0, running: false, alive: true, dir: 2 };
+  const run = (ms, cars) => { for (let t = 0; t < ms; t += 20) { citizens.update(20, kino, area, area); fight.update(20, kino, cars); } };
+  return { citizens, fight, told, p, kino, run, said: () => told.filter((t) => t[1] === p.id).map((t) => t[0]) };
+}
+
+test("a bump, and a defeat without a flight of the one who was down, are told", () => {
+  const a = brawl(100);
+  a.kino.x = a.p.x - 10; a.kino.vx = 60;
+  a.run(20);
+  assert.deepEqual(a.said(), ["bumped"]);
+  const b = brawl(0, () => false);
+  for (let n = 0; n < 60 && b.p.pose !== 4; n++) { b.kino.x = b.p.x - 20; b.kino.y = b.p.y; b.fight.punch(); b.run(1200); }
+  b.run(12000);
+  assert.ok(b.said().includes("lost_to_kino"));
+  assert.ok(!b.said().includes("ran_away"), "down, and told as running");
+});
+
+test("run over: nobody's doing, unless his blow or his chasing put them there", () => {
+  const car = { placed: true, speed: 100, hx: 1, hy: 0, vehicle: { length: 48, width: 26, kind: "car" } };
+  for (const [why, by] of [["calm", null], ["hit", "kino"], ["scared", "kino"]]) {
+    const b = brawl(100, () => false);
+    if (why === "hit") { b.fight.punch(); b.run(100); }
+    if (why === "scared") b.citizens.flee(b.p, b.kino.x, b.kino.y, 4000);
+    b.citizens.inStreet = (q) => q === b.p;
+    b.run(20, [{ ...car, get x() { return b.p.x; }, get y() { return b.p.y; } }]);
+    assert.deepEqual(b.told.find((t) => t[0] === "run_over"), ["run_over", b.p.id, by], why);
+  }
+});
+
+test("scared once every few seconds, not of who is behind, and a hold forgets it", () => {
+  const { citizens, p, kino, run } = field("scared");
+  run(100);
+  p.dir = 2; kino.x = p.x - 60; kino.y = p.y;
+  citizens.update(20, kino, { x: 0, y: 0, w: 768, h: 768 }, { x: 0, y: 0, w: 768, h: 768 });
+  assert.ok(!(p.wary > 0), "seen from behind");
+  kino.x = p.x + 30;
+  run(100);
+  assert.ok(p.wary > 0);
+  citizens.hold(p);
+  assert.equal(p.wary, 0);
+  citizens.release(p);
+  kino.x = p.x + 20;
+  run(100);
+  assert.ok(!(p.wary > 0), "minded him again at once");
 });

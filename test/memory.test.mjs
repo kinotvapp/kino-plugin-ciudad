@@ -205,7 +205,7 @@ test("who did it: Kino unless said, and two offenders are two memories", async (
   m.note(1, "hit", "Restrepo", 0);
   m.note(1, "hit", undefined, 7);
   m.note(1, "hit", "Restrepo", "kino");
-  for (const bad of ["freddy", -1, 1.5, null, {}]) m.note(1, "hit", "Restrepo", bad);
+  for (const bad of ["freddy", -1, 1.5, {}]) m.note(1, "hit", "Restrepo", bad);
   assert.deepEqual(m.of(1).map((e) => [e.by, e.n]), [["kino", 2], [7, 2], [0, 1]]);
   await m.save(true);
   const rows = JSON.parse(writes[0]).p[0][1];

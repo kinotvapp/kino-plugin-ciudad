@@ -190,9 +190,9 @@ function short(s, max = LINE_MAX) {
 
 /**
  * person: from citizens.mjs; who: what whoIs() of identity.mjs gives; look: LOOKS[person.look]; where: whereIs(); doing: doingOf();
- * memory: from createMemory(); people: whoIs of their neighbours; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
+ * memory: from createMemory(); people: whoIs of their neighbours; dead: their spouse drowned; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
  */
-export function describe(person, { who, look, where, doing, memory, people, now }, lang) {
+export function describe(person, { who, look, where, doing, memory, people, now, dead = false }, lang) {
   const W = WORDS[t({ es: "es", en: "en" }, lang)];
   // A text of who or where, in this language, on one line and without its full stop; "" when there is none.
   const say = (v) => String((typeof v === "object" && v ? t(v, lang) : v) ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
@@ -217,7 +217,7 @@ export function describe(person, { who, look, where, doing, memory, people, now 
   const spouse = who.spouse != null && (people ?? []).find((n) => n.id === who.spouse);
   const civil = who.civil === "married" || who.civil === "single" ? who.civil : null;
   // Widowed once they know their partner drowned: nothing that is said after may suppose otherwise.
-  const lost = who.spouse != null && all.find((e) => e.what === "neighbour_drowned" && e.by === who.spouse);
+  const lost = who.spouse != null && (all.find((e) => e.what === "neighbour_drowned" && e.by === who.spouse) || (dead && {})); // dead: known even when forgotten
   const partnerName = spouse ? say(spouse.first) : "", partnerWord = spouse && W.partner[spouse.sex === "f" ? 0 : 1];
   const gone = lost && [W.lost(partnerName, partnerWord, woman), say(lost.where) && `${W.at} ${say(lost.where)}`].filter(Boolean).join(partnerName ? ", " : " ");
   const supposes = (text) => lost && (/espos[oa]|pareja|husband|wife|partner/i.test(text) || (partnerName && text.includes(partnerName)));
@@ -230,7 +230,7 @@ export function describe(person, { who, look, where, doing, memory, people, now 
   const recall = (e) => {
     const days = Math.floor((e.at + e.ago) / DAY) - Math.floor(e.at / DAY);
     const extra = [e.n > 1 && e.what !== "neighbour_drowned" && W.times(e.n), say(e.where) && `${W.at} ${say(e.where)}`, W.ago(e.ago, days)].filter(Boolean).join(", ");
-    const told = e.by === "kino" ? g(W.events[e.what]) : e.what === "neighbour_drowned" ? W.drowned(nameOf(e.by) === W.stranger ? "" : nameOf(e.by)) : W.theirs[e.what]?.(nameOf(e.by), woman);
+    const told = e.by === "kino" || e.by === null ? g(W.events[e.what]) : e.what === "neighbour_drowned" ? W.drowned(nameOf(e.by) === W.stranger ? "" : nameOf(e.by)) : W.theirs[e.what]?.(nameOf(e.by), woman);
     return told && `${told} (${extra})`;
   };
   const remembered = events.map(recall), others = all.filter((e) => e.by !== "kino" && e !== lost).map(recall).filter(Boolean);

@@ -25,7 +25,7 @@ const NONE = Object.freeze([]);
 const cut = (s) => typeof s === "string" && s ? s.replace(/\s+/g, " ").slice(0, 40) : null;
 // A place is kept as a name, or as its [es, en] names.
 const pack = (w) => cut(w) ?? (cut(w?.es) && cut(w?.en) ? [cut(w.es), cut(w.en)] : null);
-const offender = (by) => by === "kino" || (Number.isInteger(by) && by >= 0);
+const offender = (by) => by === "kino" || by === null || (Number.isInteger(by) && by >= 0); // null: nobody did it
 const unpack = (w) => Array.isArray(w) ? { es: w[0], en: w[1] } : w ?? undefined;
 export const place = (e) => unpack(e.where); // of one of records()
 
@@ -34,8 +34,14 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   // unread: what is saved has not been read yet, so nothing may be written over it. forgot: somebody has been dropped.
   let unread = true, forgot = false;
 
-  function trim() {
-    for (const id of people.keys()) { if (people.size <= max) return; people.delete(id); forgot = true; }
+  // The oldest people go first; who holds a drowning, after everybody else; newest (the one just noted), never.
+  function trim(newest) {
+    for (let last = 0; last < 2; last++) for (const [id, list] of people) {
+      if (people.size <= max) return;
+      if (id === newest || (!last && list.some((e) => e.what === "neighbour_drowned"))) continue;
+      people.delete(id);
+      forgot = true;
+    }
   }
 
   // Over the limit the oldest of what is not Kino's goes, never the one just added; nor who was lost.
@@ -118,7 +124,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   }
 
   return {
-    /** by: who did it, "kino" or a person's id; for neighbour_drowned, the id of who drowned. */
+    /** by: who did it, "kino", a person's id or null for nobody; for neighbour_drowned, the id of who drowned. */
     note(id, what, where, by = "kino") {
       if (!FEELINGS[what] || !offender(by)) return;
       const list = people.get(id) ?? [], i = list.findIndex((e) => e.what === what && e.by === by), e = i < 0 ? { what, by, n: 0 } : list.splice(i, 1)[0];
@@ -126,7 +132,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
       list.unshift(e);
       fit(list);
       people.delete(id); people.set(id, list);
-      trim();
+      trim(id);
       dirty = true;
     },
     /** Newest first: { what, by, where, at, n, ago }. */
