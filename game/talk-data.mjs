@@ -121,7 +121,7 @@ export const RECALL = {
 
 // ---- Afraid or angry: what is left to say, and the apology
 export const WHY = {
-  ask: { scared: [["¿Me [tiene/tienes] miedo?", "Are you afraid of me?"], ["¿[Le/Te] doy miedo?", "Do I scare you?"]], angry: [["¿Por qué [está/estás] brav{o|a}?", "Why are you angry?"], ["¿Qué [tiene/tienes] contra mí?", "What have you got against me?"]] },
+  ask: { scared: [["¿Me [tiene/tienes] miedo?", "Are you afraid of me?"], ["¿[Le/Te] doy miedo?", "Do I scare you?"]], angry: [["¿Por qué [está/estás] brav{o|a}?", "Why are you angry?"], ["¿Por qué me [mira/miras] así?", "Why are you looking at me like that?"]] },
   scared: {
     hit: [["Sí. Me [pegó/pegaste], y todavía camino mirando para atrás.", "Yes. You hit me, and I still walk looking over my shoulder."], ["¿Y cómo no? Esas manos no son de adorno.", "What do you expect? Those hands aren't just for show."], ["Un poquito. Me acuerdo del golpe y se me encogen los hombros.", "A little. I remember the blow and my shoulders go up."]],
     robbed: [["Sí. Me [quitó/quitaste] la plata, y ahora agarro los bolsillos cuando alguien pasa.", "Yes. You took my money, and now I hold on to my pockets when somebody walks by."], ["¿Y cómo no? Me [robó/robaste] cuando no me podía ni levantar.", "What do you expect? You robbed me when I couldn't even get up."], ["Un poquito. Uno ya no camina igual después de que le roban.", "A little. You don't walk the same way after being robbed."]],
