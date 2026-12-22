@@ -80,7 +80,9 @@ export const PROP_BOX = {
   fountain: prop(72, 74, 1, [-36, -23, 72, 60]), statue: prop(44, 70, 2, [-22, 0, 44, 35]), cart: prop(34, 44, 3, [-17, 0, 34, 22]),
   parasol: prop(46, 51, 3, [-13, 0, 26, 22]), pigeons: prop(24, 20), gym: prop(24, 30, 2, [-12, 0, 24, 15]), mixer: prop(42, 42, 1, true),
   lettuce: prop(11, 11, 2), dog: prop(18, 11, 3), cat: prop(11, 12, 3), moto: prop(16, 25, 3, true), car: prop(26, 48, 5, true),
-  lamp: prop(28, 44, 1, [2, 14, 12, 8]),
+  lamp: prop(28, 44, 1, [2, 14, 12, 8]), pine: prop(50, 64, 2, [-4, 24.9, 8, 7.1]), palm: prop(52, 54, 1, [-4.5, 19.9, 9, 7.1]),
+  mailbox: prop(14, 18, 3, [-2, 4.9, 4, 4.1]), grill: prop(18, 21, 1, [-9, 0, 18, 10.5]), pool: prop(92, 64, 1, true),
+  bridge: prop(96, 64), duck: prop(13, 12, 3), rock: prop(30, 26, 2, [-15, -4.4, 30, 17.5]),
 };
 const artBox = (type, x, y) => ({ x: x - PROP_BOX[type].w / 2, y: y - PROP_BOX[type].h / 2, w: PROP_BOX[type].w, h: PROP_BOX[type].h });
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -279,6 +281,9 @@ const LOOP = { rx: 13 * 32, ry: 8.2 * 32 };
 const JETTIES = [{ dx: 1, dy: 0, lane: 136 }, { dx: 0, dy: -1, lane: 87 }];
 // lake circles as [dx, dy, diameter] from the centre
 const LAKE = [[0, 0, 384], [-170, -20, 270], [-255, 35, 190], [160, 25, 310], [250, -25, 200], [60, -55, 230], [-70, 40, 260]];
+// The stream in cells, from the lake to its pond: straight north-south where the loop path crosses it, east of the south jetty and path.
+const STREAM = { width: 40, pts: [[87.5, 141.2], [87.5, 142.8], [87.5, 144.2], [87.5, 145.8], [87.8, 147.6], [89.2, 148.9], [91.5, 149.4], [93.5, 151]] };
+const POND = [[93.5, 151, 170], [95.2, 150.4, 120]]; // [col, row, diameter]
 
 // Catmull-Rom through the points, sampled every `step` units or a little less.
 function smooth(pts, closed, step = 32) {
@@ -424,11 +429,44 @@ function zonePass(seed, ground, bld, gidOf) {
     }
   }
 
+  // The stream, its pond and the bridge come after the houses, so those stay where they were.
+  const course = smooth(STREAM.pts.map(([c, r]) => [c * 32, r * 32]), false), half = STREAM.width / 2;
+  object(props, "stream", course[0][0], course[0][1], 0, 0, [int("width", STREAM.width)], { polyline: course.map(([x, y]) => ({ x: x - course[0][0], y: y - course[0][1] })) });
+  const bx = STREAM.pts[0][0] * 32;
+  const over = dots.filter(([x, y]) => Math.abs(x - bx) < 16 && y > LAKE_C[1] && y < LAKE_C[1] + LOOP.ry + 64);
+  const by = (Math.round(over.reduce((a, d) => a + d[1], 0) / over.length / 32) - 1) * 32;
+  const bridge = { x: bx - 48, y: by, w: 96, h: 64 };
+  for (const [c, r] of cellsOf(bridge)) ground[at(c, r)] = PLAZA; // keeps the water off it, below
+  taken.push(bridge); rect("bridge", bridge);
+  const pond = POND.map(([c, r, d]) => ({ x: Math.round(c * 32), y: Math.round(r * 32), r: d / 2 }));
+  for (const l of pond) object(props, "lake", l.x - l.r, l.y - l.r, l.r * 2, l.r * 2, [], { ellipse: true });
+  const added = [...pond];
+  for (let i = 1; i < course.length; i++) for (let k = 0; k <= 8; k++) {
+    const [x, y] = [0, 1].map((j) => course[i - 1][j] + (course[i][j] - course[i - 1][j]) * k / 8);
+    added.push({ x, y, r: half });
+  }
+  for (const l of added) for (const [c, r] of cellsOf({ x: l.x - l.r, y: l.y - l.r, w: l.r * 2, h: l.r * 2 })) {
+    const id = ground[at(c, r)];
+    if (Math.hypot(c * 32 + 16 - l.x, r * 32 + 16 - l.y) >= l.r || id === PLAZA || id === WATER) continue;
+    if ((id !== TREES && id !== GRASS) || bld[at(c, r)]) throw new Error(`stream over a street or house at ${c},${r}`);
+    ground[at(c, r)] = WATER;
+  }
+  for (const [c, r] of cellsOf(bridge)) ground[at(c, r)] = GRASS; // the corners show round the art
+  if (added.some((l) => taken.some((t) => t !== bridge && nearRect(l.x, l.y, t) < l.r) || dots.some(([x, y, r]) => Math.hypot(x - l.x, y - l.y) < l.r + r && nearRect(x, y, bridge) > r))) throw new Error("stream over a drive, jetty or path");
+  // the stream cuts the meadow's north-east corner off from the south: two cells of grass join it to the loop path
+  for (const c of [(bridge.x + bridge.w) / 32, (bridge.x + bridge.w) / 32 + 1]) if (ground[at(c, by / 32 + 2)] === TREES) ground[at(c, by / 32 + 2)] = GRASS;
+  // and a tip of meadow the pond leaves on its own goes back to woods
+  for (let r = ZONE; r < H - 5; r++) for (let c = 5; c < W - 5; c++) {
+    if (ground[at(c, r)] === GRASS && ![at(c - 1, r), at(c + 1, r), at(c, r - 1), at(c, r + 1)].some((i) => [SIDEWALK, GRASS, PLAZA].includes(ground[i]))) ground[at(c, r)] = TREES;
+  }
+  lake.push(...added); // from here on every clearance test sees them
+
   // A ground prop: off the road, buildings, lake, drives and other art; its solid part off sidewalks and paths.
   // `over`: a canopy may hang over a path; `onto`: a terrace it may stand on.
   function add(type, x, y, { over = false, onto } = {}) {
     x = Math.round(x); y = Math.round(y);
     const b = artBox(type, x, y), sb = PROP_BOX[type].solid, foot = sb && { x: x + sb[0], y: y + sb[1], w: sb[2], h: sb[3] };
+    if (type === "tree-small") b.h += 1; // its trunk reaches half a unit past its art
     if (art.some((a) => hit(a, b)) || taken.some((t) => t !== onto && hit(t, b))) return false;
     if (cellsOf(b).some(([c, r]) => r < ZONE || r >= H - 3 || c < 3 || c >= W - 3 || bld[at(c, r)] || [ASPHALT, CROSSWALK, WATER].includes(ground[at(c, r)]) || (ground[at(c, r)] === SIDEWALK && !type.startsWith("tree")))) return false;
     if (foot && cellsOf(foot).some(([c, r]) => ground[at(c, r)] === SIDEWALK || bld[at(c, r)])) return false;
@@ -436,10 +474,38 @@ function zonePass(seed, ground, bld, gidOf) {
     art.push(b); put(type, x, y); return true;
   }
 
+  // a mailbox by the sidewalk, beside the drive or the door
+  for (const o of houses) {
+    if (rnd() >= 0.9) continue;
+    const y = o.front === "n" ? (o.sr + 1) * 32 + 10 : o.sr * 32 - 10, x = (o.x + o.w * (o.garage ? 0.68 : 0.5)) * 32;
+    shuffle([-26, 26]).some((dx) => add("mailbox", x + dx, y));
+  }
+  // pools in the back gardens with room for one, some with a palm or a table by them
+  let pools = 0, palms = 0;
+  for (const o of shuffle([...houses])) {
+    if (pools === 10) break;
+    const back = o.front === "n" ? (o.y + o.h) * 32 : o.y * 32, out = o.front === "n" ? 1 : -1;
+    let x, y, found = false;
+    for (let n = 0; n < 40 && !found; n++) {
+      x = o.x * 32 + 46 + rnd() * (o.w * 32 - 92); y = back + out * (36 + rnd() * 52);
+      found = add("pool", x, y);
+    }
+    if (!found) continue;
+    pools++;
+    if (rnd() < 0.6) {
+      const type = palms < 3 ? "palm" : "table";
+      if ([-76, 76, -92, 92].some((dx) => add(type, x + dx, y)) && type === "palm") palms++;
+    }
+  }
+
   // gardens: a few things round each house
   for (const [i, o] of houses.entries()) {
     const x0 = o.x * 32, y0 = o.y * 32, w = o.w * 32, h = o.h * 32;
-    if (o.terrace) add("table", o.terrace.x + o.terrace.w / 2, o.terrace.y + 14, { onto: o.terrace });
+    const t = o.terrace;
+    if (t) {
+      add("table", t.x + t.w / 2, t.y + 14, { onto: t });
+      if (rnd() < 0.75) [t.w - 9, 9, t.w + 11, -11].some((dx) => add("grill", t.x + dx, t.y + 14, { onto: t }));
+    }
     let want = 1 + int_(3);
     for (const type of [...(i % 7 === 3 ? [rnd() < 0.5 ? "slide" : "swing"] : []), ...shuffle(["clothesline", "doghouse", "tree-small", "bush", "bush", "pot", "tree"])]) {
       if (!want) break;
@@ -468,6 +534,25 @@ function zonePass(seed, ground, bld, gidOf) {
     }
   });
 
+  // palms on the lake shore, rocks in twos and threes on the shores and in the woods
+  const shore = (circles, pad) => { const l = circles[int_(circles.length)], a = rnd() * Math.PI * 2; return [l.x + Math.cos(a) * (l.r + pad), l.y + Math.sin(a) * (l.r + pad)]; };
+  const main = lake.slice(0, LAKE.length);
+  for (let n = 0; n < 600 && palms < 8; n++) {
+    const [x, y] = shore(main, 30 + rnd() * 30);
+    if (add("palm", x, y, { over: true })) palms++;
+  }
+  const rocks = (next, clumps) => {
+    for (let n = 0; n < 400 && clumps; n++) {
+      const [x, y] = next();
+      if (!add("rock", x, y)) continue;
+      let want = 1 + int_(2);
+      for (let k = 0; k < 40 && want; k++) if (add("rock", x + jit(46), y + jit(36))) want--;
+      clumps--;
+    }
+  };
+  rocks(() => shore(main, 24 + rnd() * 14), 2);
+  rocks(() => shore(pond, 24 + rnd() * 14), 1);
+
   // woods in clumps, then flowers in little groups and a few animals
   const spot = (pad) => {
     for (;;) {
@@ -475,9 +560,10 @@ function zonePass(seed, ground, bld, gidOf) {
       if (lawn(c, r) && !houses.some((o) => near({ x: c, y: r, w: 1, h: 1 }, o, pad)) && !inLake({ x: c * 32, y: r * 32, w: 32, h: 32 }, pad * 32)) return [c * 32 + 16, r * 32 + 16];
     }
   };
+  rocks(() => spot(3), 3);
   for (let clump = 0; clump < 44; clump++) {
     const [cx, cy] = spot(3), big = rnd() < 0.5;
-    for (let n = 0, want = 5 + int_(9); n < 60 && want; n++) if (add(rnd() < (big ? 0.6 : 0.2) ? "tree" : "tree-small", cx + jit(130), cy + jit(100), { over: true })) want--;
+    for (let n = 0, want = 5 + int_(9); n < 60 && want; n++) if (add(rnd() < 0.4 ? "pine" : rnd() < (big ? 0.6 : 0.2) ? "tree" : "tree-small", cx + jit(130), cy + jit(100), { over: true })) want--;
   }
   const flowers = (cx, cy) => { for (let n = 0, want = 3 + int_(3); n < 20 && want; n++) if (add("bush", cx + jit(52), cy + jit(36))) want--; };
   for (let i = 0; i < 26; i++) flowers(...spot(2));
@@ -486,6 +572,19 @@ function zonePass(seed, ground, bld, gidOf) {
     const [x, y] = dots[int_(dots.length)];
     if (add(type, x + jit(60), y + jit(60))) i++;
   }
+  // ducks: well inside the water and clear of the decks; the first two by the jetties
+  const afloat = (circles, n, next) => {
+    for (let tries = 0; tries < 4000 && n; tries++) {
+      const [x, y] = next(n).map(Math.round), b = artBox("duck", x, y);
+      const wet = [-16, 0, 16].every((dx) => [-16, 0, 16].every((dy) => circles.some((l) => Math.hypot(x + dx - l.x, y + dy - l.y) < l.r)));
+      if (!wet || art.some((a) => hit(a, b)) || taken.some((t) => nearRect(x, y, t) < 30)) continue;
+      art.push({ x: x - 24, y: y - 20, w: 48, h: 40 }); put("duck", x, y); n--;
+    }
+  };
+  const within = (circles) => () => { const l = circles[int_(circles.length)]; return [l.x + jit(l.r), l.y + jit(l.r)]; };
+  afloat(main, 2, (n) => { const j = jetties[n - 1]; return [j.x + j.w / 2 + jit(110), j.y + j.h / 2 + jit(110)]; });
+  afloat(main, 5, within(main));
+  afloat(pond, 3, within(pond));
   return { houses: houseObjects, props };
 }
 
