@@ -252,8 +252,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 57377,
-      "sha256": "8918f9d9ac0bf5f0649f6e1f4ec1eb28a0ee4757398ab2c76870ef072b1b5bde"
+      "bytes": 57624,
+      "sha256": "c8815c4273810ec0c4bf966bcd03c5322c39c8fc00560d2e105d300f825accf1"
     },
     {
       "path": "game/memory.mjs",
@@ -302,13 +302,13 @@
     },
     {
       "path": "game/police.mjs",
-      "bytes": 19201,
-      "sha256": "7ef8aa53aef3bb40a62578fcb9434c9502442339c15ace956ba7ca67002abc17"
+      "bytes": 19321,
+      "sha256": "962225143a5acfa94ea65f588bce1e33152cb59edc4161b969518822a7c333ed"
     },
     {
       "path": "game/presence.mjs",
-      "bytes": 30892,
-      "sha256": "9de34e22b34ab3e9aabc7ec0698e409ad91538eae30ccfe8a4b581ad256ac2f4"
+      "bytes": 32071,
+      "sha256": "be384275fdd25c6c8eb766f2cf68e7b8bc62f2a2c9816585c8abb51a15420987"
     },
     {
       "path": "game/prices.mjs",
@@ -342,8 +342,8 @@
     },
     {
       "path": "game/routines.mjs",
-      "bytes": 83032,
-      "sha256": "1a6d69256c9ea0507df78a9e3c4bd842be57dc420c8d6a24b290700b51a7f528"
+      "bytes": 83435,
+      "sha256": "b5575565d92d248915ab60685a9aa5b8fc82c74aa7cf7dcb292ef6d1c7b0a572"
     },
     {
       "path": "game/sfx.mjs",

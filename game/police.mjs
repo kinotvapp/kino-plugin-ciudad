@@ -22,10 +22,11 @@ const ALTO = Object.freeze({ es: "¡Alto!", en: "Stop!" }), OURS = "police", NO_
 /** Does this officer take money? For good, by who they are. */
 export const crookedOf = (id, seed) => hash(seed, id, 60) % 100 < CROOKED;
 
-/** officers() -> [{ id, x, y, partner }] on duty near the camera; see(a, b): nothing built between two points; station: { x, y },
+/** officers() -> [{ id, x, y, partner }] on duty; summon(id, x, y, by): presence.mjs's; see(a, b): nothing built between two points; station: { x, y },
  *  the free cell before its door; money: people.money; stop(p): let go of somebody (fight.reset, brawls.stop) so that they can be taken;
  *  tell(what, person, by) as in fight.mjs. */
-export function createPolice({ officers, citizens, see, seed = 1, tell = () => {}, money, station, stop = () => {}, tile = 32 }) {
+export function createPolice({ officers, citizens, see, seed = 1, tell = () => {}, money, station, stop = () => {}, tile = 32,
+  summon = (id, x, y, by) => { const p = find(id) ?? citizens.arrive(id, x, y); if (p) citizens.hold(p, by); return !!p; } }) {
   let state = "calm", heat = 0, heatMs = 0, now = 0, clockMs = 0, offer = null, say = null, calls = 0;
   let comeMs = 0, unseen = 0, lookMs = 0, chaseMs = 0, shoutMs = 0, sent = 0, scene = { x: 0, y: 0 };
   let job = null; // the angry one being taken away
@@ -144,15 +145,11 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
 
   // An officer for work near `at`: one in the streets if nobody has them, else one brought in out of view.
   function take(o, at, view) {
-    let p = find(o.id);
-    if (p) {
-      if (citizens.held(p) || !awake(p)) return null;
-    } else {
-      const spot = outOfView(at, view);
-      p = spot && citizens.arrive(o.id, spot.x, spot.y);
-      if (!p) return null;
-    }
-    citizens.hold(p, OURS);
+    const seen = find(o.id);
+    if (seen && (citizens.held(seen) || !awake(seen))) return null;
+    const spot = seen ?? outOfView(at, view);
+    if (!spot || !summon(o.id, spot.x, spot.y, OURS)) return null;
+    const p = find(o.id);
     p.pose = POSE.NONE;
     return { id: o.id, p, near: 0, wait: 0, x: 0, y: 0 };
   }

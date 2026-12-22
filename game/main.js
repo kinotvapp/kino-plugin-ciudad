@@ -62,6 +62,7 @@ import { createLights } from "./lights.mjs";
 import { createTransit } from "./transit.mjs";
 import { createBusway } from "./busway.mjs";
 import { stationScene } from "./stations.mjs";
+import { dutyCell } from "./uniform.mjs";
 import { createRide } from "./ride.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
@@ -353,7 +354,8 @@ const play = (() => {
     const taking = createTaking({ driving, standing, traffic, carhits, me, free: roomAt });
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
-    city = { ride, presence, routines, driving, taking, standing, busway, onBusway: busway.list, lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    const officers = new Set(places.officers()), onDuty = (id) => officers.has(id) && routines.onDuty(people.who(id), clock.ms);
+    city = { onDuty, ride, presence, routines, driving, taking, standing, busway, onBusway: busway.list, lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -549,9 +551,10 @@ const play = (() => {
           gl.person(p.x, p.y, 4, size, n % 32, n / 32 | 0, flip, LEAN);
           continue;
         }
-        const n = cellOf(p), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
+        duty.onDuty = city.onDuty(p.id);
+        const { cell: n, mirror } = dutyCell(p, duty, worn), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
         if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH);
-        gl.person(p.x, p.y, p.z - 8, left, n % 32, n / 32 | 0, mirrored(p), LEAN);
+        gl.person(p.x, p.y, p.z - 8, left, n % 32, n / 32 | 0, mirror, LEAN);
       }
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs

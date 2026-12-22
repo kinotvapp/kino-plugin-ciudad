@@ -775,3 +775,24 @@ test("who gives way: whoever only fills the streets first, never somebody walkin
   assert.equal(left[0], first, `${left} for ${first}, other ${never}, ${g.people.map((p) => p.id + "@" + (p.x / 32 | 0)).join(" ")}`);
   assert.ok(!left.includes(never));
 });
+
+test("summon: brought to a point out of view, never twice; let go, they go on with their day from there", () => {
+  const work = shop(125);
+  const g = world({ 1: [indoors("sleep", house(20), -600, 600)], 2: [stage("work", work, -600, 600)] });
+  g.run(1000);
+  const p = at(120);
+  assert.equal(g.find(1), undefined);
+  assert.equal(g.presence.summon(1, at(100).x, at(100).y, "story"), false, "never in view");
+  assert.equal(g.presence.summon(1, p.x, p.y, "story"), true);
+  assert.equal(g.find(1).by, "story");
+  assert.equal(g.presence.summon(1, p.x, p.y, "police"), false, "somebody else has them");
+  g.run(3000);
+  assert.equal(g.find(1).x, p.x, "held");
+  assert.equal(g.people.filter((q) => q.id === 1).length, 1);
+  g.presence.changed(1);
+  g.citizens.release(g.find(1));
+  g.days[1] = [stage("work", work, -600, 600)];
+  g.run(8000);
+  assert.ok(g.find(1) && g.find(1).x > p.x, "walks on to where their day has them");
+  assert.deepEqual(g.bad, []);
+});
