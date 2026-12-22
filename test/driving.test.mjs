@@ -171,13 +171,14 @@ const car = (id, x, y, face, speed = 0) => ({ vehicle: vehicle(id), x, y, hx: fa
 function among(id, others, o = {}) { const w = drive(id, o), d = createDriving({ grids: [o.grid ?? open], cars: [others] }); d.enter(vehicle(id), w.d.x, w.d.y, w.d.angle, 5); w.d = d; w.crashes = []; const { step } = w; w.step = (stick = [0, 0], strength = 1) => { d.update(w.dt, stick[0] * strength, stick[1] * strength, stick[0] || stick[1] ? strength : 0); w.ms += w.dt; for (let k = 0; k < d.crashes.count; k++) w.crashes.push({ ...d.crashes[k] }); }; w.run = (ms, stick, strength, until) => { for (const end = w.ms + ms; w.ms < end;) { w.step(stick, strength); if (until?.()) return true; } return false; }; return w; }
 const overlap = (d, c) => Math.max(...d.circles().map(([x, y, r]) => { const rx = x - c.x, ry = y - c.y, a = Math.max(-c.vehicle.length / 2, Math.min(c.vehicle.length / 2, rx * c.hx + ry * c.hy)), b = Math.max(-c.vehicle.width / 2, Math.min(c.vehicle.width / 2, ry * c.hx - rx * c.hy)); return r - Math.hypot(rx * c.hx + ry * c.hy - a, ry * c.hx - rx * c.hy - b); }));
 
-test("into the back of a standing car: it stops there, once, and says whom it hit and how hard", () => {
+test("into the back of a standing car: it bounces off and stops there, and says whom it hit and how hard", () => {
   for (const dt of [1000 / 60, 50]) {
     const other = car("sedan-red", 130 * T, 100.5 * T, E), w = among("taxi", [other], { dt });
-    let deep = 0;
-    w.run(8000, E, 1, () => { deep = Math.max(deep, overlap(w.d, other)); return false; });
+    let deep = 0, back = 0, far = 0;
+    w.run(8000, E, 1, () => { deep = Math.max(deep, overlap(w.d, other)); far = Math.max(far, w.d.x); if (w.crashes.length) back = Math.max(back, far - w.d.x); return false; });
+    assert.ok(back > 3 && back < 30, `it bounced ${back}`);
     assert.ok(w.d.speed < 1 && w.d.x < 130 * T - 45 && deep < 1.5, `${w.d.speed}, ${deep} deep`);
-    assert.equal(w.crashes.length, 1);
+    assert.ok(w.crashes.slice(1).every((c) => c.blow < 60), "it bounces off, and noses up to it again");
     assert.ok(w.crashes[0].car === other && Math.abs(w.crashes[0].blow - 204) < 6 && Math.abs(w.crashes[0].x - (other.x - 24)) < 3);
     assert.equal(w.d.hit, 0, "not a wall");
   }

@@ -15,6 +15,7 @@ const BEND = 0.5; // of its speed is left when the stick is at a right angle to 
 const BACK = 120 * DEG, FRONT = 70 * DEG, GEAR_MS = 600; // into reverse with the stick further back than this, out of it below that; or stopped by something: at least so long
 const FULL_LOCK = 20 * DEG, HANDS = 9; // the wheel is all the way round from here on; how fast it gets there, of the whole way a second
 const AXIS = 12 * DEG;
+const REBOUND = 0.25, DAZE_MS = 350; // of a crash head on it bounces back; and for so long it does not go
 const APART_MS = 400, REACH = 70; // apart from another vehicle for so long, the next touch is a new crash; those nearer than this are looked at
 const TOUCH_MS = 120, BLOW = 30, SLIP = 30, STUCK = 12, STUCK_MS = 150; // how long a touch is remembered; less than BLOW u/s into a wall is no blow; how much faster than it gets on
 // along a wall it may think it is going; slower than STUCK for so long it is stopped
@@ -29,7 +30,7 @@ export function straighten(a) {
  *  against something solid (u/s, 0: none), and crashes[0..crashes.count) those with others: { car, blow, x, y }, blow by the speed of both.
  *  stopping: it brakes, whatever the stick says; dead: it only rolls out. uid: the vehicle's name. */
 export function createDriving({ grids, cars = [] }) {
-  let gear = 1, side = 1, gearMs = 0, stuckMs = 0, wheel = 0, touchMs = 0, nx = 0, ny = 0; // side: which way it turns when held right back; (nx, ny): off the wall it touches
+  let gear = 1, side = 1, gearMs = 0, stuckMs = 0, dazeMs = 0, wheel = 0, touchMs = 0, nx = 0, ny = 0; // side: which way it turns when held right back; (nx, ny): off the wall it touches
   const hit = { d: 0, nx: 0, ny: 0, car: null };
   const near = [], touched = new Map(), crashes = []; // those close by; whom it touches -> ms since
   crashes.count = 0;
@@ -39,7 +40,7 @@ export function createDriving({ grids, cars = [] }) {
       Object.assign(body, { vehicle, x, y, uid, speed: 0, placed: true, on: true, hit: 0, stopping: false, dead: false });
       crashes.count = 0; touched.clear();
       face(angle);
-      gear = 1; gearMs = stuckMs = wheel = touchMs = 0;
+      gear = 1; gearMs = stuckMs = dazeMs = wheel = touchMs = 0;
     },
     leave() { body.on = body.placed = false; body.speed = body.hit = crashes.count = 0; },
     update, circles,
@@ -113,7 +114,8 @@ export function createDriving({ grids, cars = [] }) {
   function update(dt, dx, dy, strength) {
     body.hit = crashes.count = 0;
     if (!body.on) return;
-    if (body.stopping || body.dead) strength = 0;
+    dazeMs -= dt;
+    if (body.stopping || body.dead || dazeMs > 0) strength = 0;
     for (const [c, ms] of touched) if (ms > APART_MS) touched.delete(c); else touched.set(c, ms + dt);
     near.length = 0;
     for (const list of cars) for (let k = 0; k < list.length; k++) { const c = list[k]; if (c !== body && c.placed && Math.abs(c.x - body.x) < REACH + c.vehicle.length / 2 && Math.abs(c.y - body.y) < REACH + c.vehicle.length / 2) near.push(c); }
@@ -169,6 +171,7 @@ export function createDriving({ grids, cars = [] }) {
     }
     const got = Math.hypot(body.x - x, body.y - y) / s;
     if (stopped) body.speed = Math.sign(body.speed) * Math.min(Math.abs(body.speed), got < STUCK ? got : got + SLIP);
+    if (crashes.count) { const c = crashes[0], front = (c.x - body.x) * body.hx + (c.y - body.y) * body.hy; if (Math.abs(body.speed) < c.blow * REBOUND) { dazeMs = DAZE_MS; body.speed = -Math.sign(front) * Math.min(c.blow, 200) * REBOUND * Math.abs(body.hx * nx + body.hy * ny); } }
     // Stopped by it, or its tail against it, with somewhere else to go: the other gear.
     stuckMs = stopped && strength > 0 && (got < STUCK || gear < 0) && Math.abs(off) > FULL_LOCK ? stuckMs + dt : 0;
     if (stuckMs > STUCK_MS) { gear = -gear; gearMs = GEAR_MS; stuckMs = 0; side = Math.sign(off); }

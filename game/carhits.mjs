@@ -10,7 +10,7 @@ const DAMAGE = { punch: 8, kick: 14 }, DENTED = 70, SMOKING = 40; // of 100; und
 const REACH = 24, FRONT = 0.38; // from his middle to the bodywork, and how much in front of him (a cosine)
 const MOST = 4; // cars stopped at once: one more only takes dents
 const SLOW = 5; // u/s: it stands
-const SOFT = 40, WEAR = 0.2; // a crash: from so many u/s on, and what every one more takes of the health
+const SOFT = 40, WEAR = 0.3; // a crash: from so many u/s on, and what every one more takes of the health
 const LOOK_MS = 2000, FAR = 12 * 32, OUT_MS = 40000; // before they open; Kino this far from the car, or this long out: back to it
 const PACE = 70, DAZED = 0.6, FLEE_MS = 2500, SIGHT = 160, KEEN_MS = 8000, NEAR = 64, CLOSE = 24; // keen: the longest they come after him
 const LONG_MS = 60000; // walking back; then they give it up
