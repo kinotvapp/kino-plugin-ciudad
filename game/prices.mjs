@@ -10,6 +10,8 @@ export const PRICES = {
   gasolinera: { recarga: 15000 }, // Kino's battery
   market: { fruta: 5000, mercado: 45000, jugo: 6000 },
   cafe: { tinto: 3000, torta: 9000 },
+  // street stalls, by what they sell
+  stall: { "ice-cream": 5000, arepas: 6000, wafers: 4500, fruit: 5000, coffee: 1500, empanadas: 2500, sweets: 1000, flowers: 12000 },
   hospital: { urgencias: 40000 },
   "health-post": { consulta: 5000 },
   hotel: { noche: 140000 },
