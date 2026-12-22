@@ -412,3 +412,13 @@ test("no WebGL: the people calls are safe no-ops", () => {
   td.setPeople(people, 4, 2); td.person(0, 0, 2, 32, 0, 0); td.shadow(0, 0, 8, 8); td.draw(); td.destroy();
   assert.equal(td.available, false);
 });
+
+test("people queued without a people texture issue no draw call", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.person(1024, 1024, 2, 32, 0, 0);
+  const m = gl.mark();
+  td.draw();
+  assert.equal(gl.since(m, "drawElements").length, 4);
+  assert.equal(gl.since(m, "bufferSubData").length, 0);
+});

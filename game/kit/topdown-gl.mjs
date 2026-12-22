@@ -256,7 +256,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       gl.disable(gl.BLEND);
       gl.depthMask(true);
     }
-    if (nPeople) {
+    if (nPeople && peopleTex) {
       gl.bindTexture(gl.TEXTURE_2D, peopleTex);
       flush(people, nPeople);
     }
