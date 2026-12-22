@@ -795,6 +795,27 @@ test("pushed onto the road, whoever is let go or runs finds the way back", () =>
   }
 });
 
+test("scared on the road, they take the nearest sidewalk that is not towards him, if there is one", () => {
+  // There is one at the end of the street as well, further off.
+  const lane = ".".repeat(15) + "w", rows = ["w".repeat(16), lane, lane, lane, "w".repeat(16)];
+  // From the first lane, him on the sidewalk beside it; from the middle; from the first lane, him in the road.
+  for (const [y, from, to] of [[48, 16, 4], [48, 30, 4], [80, 60, 4], [80, 100, 0], [48, 70, 0]]) {
+    const { c, p, tick } = promenade(rows);
+    put(c, p, 240, y);
+    c.flee(p, 236, from, 4000);
+    for (let t = 0, d = Math.abs(y - from); t < 2000 && p.y > 32 && p.y < 128; t += 16) { tick(16); assert.ok(Math.abs(p.y - from) >= d - 1e-9, "towards him"); d = Math.abs(p.y - from); }
+    assert.equal(Math.floor(p.y / 32), to, `from ${y}, him at ${from}`);
+  }
+  // Nobody scares them any more: simply the nearest.
+  const { c, p, tick } = promenade(rows);
+  put(c, p, 240, 48);
+  c.flee(p, 236, 16, 100);
+  put(c, p, 240, 48);
+  c.release(p);
+  for (let t = 0; t < 2000 && p.y > 32; t += 16) tick(16);
+  assert.equal(Math.floor(p.y / 32), 0);
+});
+
 test("the way back from the road goes round a wall", () => {
   const { c, p, k, cols, tick } = promenade(["....w....", ".#######.", "........."]);
   for (const [x, y] of [[16, 16], [16, 80], [144, 80]]) put(c, p, x, y); // round to the far side of it
