@@ -6,11 +6,11 @@ export function createDip({ rects, damage = 30, sinkMs = 700 }) {
   const spot = { x: 0, y: 0 };
   let t = 0, sink = 0, sinking = false, known = false, latched = false;
 
-  // Distance from (x, y) to the nearest rect, 0 inside one.
+  // Squared distance from (x, y) to the nearest rect, 0 inside one. No Math.hypot: it allocates, over hundreds of rects.
   function gap(x, y) {
     let best = Infinity;
     for (let i = 0; i < rects.length; i++) {
-      const q = rects[i], d = Math.hypot(Math.max(q.x - x, 0, x - q.x - q.w), Math.max(q.y - y, 0, y - q.y - q.h));
+      const q = rects[i], dx = Math.max(q.x - x, 0, x - q.x - q.w), dy = Math.max(q.y - y, 0, y - q.y - q.h), d = dx * dx + dy * dy;
       if (d < best) best = d;
     }
     return best;
@@ -39,7 +39,7 @@ export function createDip({ rects, damage = 30, sinkMs = 700 }) {
       const d = gap(x, y);
       if (d === 0) { sinking = true; t = 0; return "splash"; }
       // Until he has been well clear of the water, the first dry spot serves.
-      if (d >= SAFE || !known) { spot.x = x; spot.y = y; known = true; }
+      if (d >= SAFE * SAFE || !known) { spot.x = x; spot.y = y; known = true; }
       return null;
     },
   };

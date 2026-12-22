@@ -50,7 +50,7 @@ globalThis.kino ??= {
 
 const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
-const LEAN = 12, MAX_CITIZENS = 64, BIRD_MARGIN = 16; // u past the camera's ground: the shake and half a bird
+const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16; // u past the camera's ground: the shake and half a bird
 // The sound of each of the fight's events, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch" };
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true };
@@ -267,7 +267,7 @@ const play = (() => {
           const mx = me.x + KINO_BOX / 2 - kinoState.x, my = me.y + KINO_BOX / 2 - kinoState.y, k = 12 / (Math.hypot(mx, my) || 1);
           knockVx = mx * k; knockVy = my * k; knockLeft = 0;
           fight.reset();
-          scares.push(kinoState); // the pigeons hear it where he was last
+          scares.push(kinoState); // updated below, before the pigeons hear it: where he went in
           sfx.play("splash"); sfx.play("zap");
           if (health.hit(dip.damage, true) && health.phase === "off") sfx.play("tv-static");
         } else if (ev === "back" && health.phase === "alive") {
@@ -354,8 +354,9 @@ const play = (() => {
       // People and every shadow have their own batches; a shadow stays on the ground when its owner jumps.
       const size = kinoDrawSize(camZ), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
-      const blink = health.blink && !city.dip.sinking; // no blinking while he goes under
-      if (!blink && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
+      // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
+      const hidden = health.blink && !city.dip.sinking && !city.fight.foe;
+      if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
       const order = city.citizens.order(kinoState);
       for (let i = 0; i < order.length; i++) {
         const p = order[i];
@@ -381,7 +382,7 @@ const play = (() => {
         }
       }
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
-      if (!blink && afloat > 0) drawKino(x, y, size * afloat);
+      if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
@@ -394,7 +395,8 @@ const play = (() => {
         ctx.clearRect(0, 0, view.viewW, view.viewH);
         uiDirty = show; lastKey = key;
         if (foe) {
-          toView(foe.x, foe.y - size / 2 - 6, cam, view.viewW, view.viewH, barAt);
+          // Over their head, or under their feet when they are below him: there it would cover his face.
+          toView(foe.x, foe.y + (foe.y > y ? size / 2 + 2 : -size / 2 - 6), cam, view.viewW, view.viewH, barAt);
           drawEnergy(ctx, barAt.x, barAt.y, city.fight.energy);
         }
         if (off) drawSwitchOff();
@@ -411,7 +413,8 @@ const play = (() => {
 
   // A blow from the foe; false when Kino cannot be hurt now (fight.mjs).
   function hitKino(damage) {
-    if (!health.hit(damage)) return false;
+    // No window: whoever a punch throws under a car is run over (fight.mjs keeps their blows apart).
+    if (!health.hit(damage, false, 0)) return false;
     flashLeft = FLASH_MS;
     shake.shake(3, 150);
     if (health.phase === "off") sfx.play("tv-static");
@@ -435,7 +438,7 @@ const play = (() => {
   // his feet stay put.
   function drawKino(x, y, size) {
     const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : fight.pose, dir = state.dir;
-    const shade = flashLeft > 0 ? 2.5 : 1;
+    const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
     if (pose === POSE.NONE) return gl.sprite(x, y, 12, size, size, state.frame, dir, shade);
     const i = dir * 5 + FIGHT_K[pose];
     gl.sprite(x + KINO_FIGHT.dx[i] / 64 * size, y, 12, size, size, KINO_FIGHT.col + i % KINO_FIGHT.cols, KINO_FIGHT.row + Math.floor(i / KINO_FIGHT.cols), shade);
