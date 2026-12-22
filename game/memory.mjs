@@ -50,11 +50,11 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   // somebody in these three days; of each, the oldest.
   const LAST = 3, weightOf = (list) => list.some((e) => e.what === "neighbour_drowned" && Math.abs(now() - e.at) < 3 * DAY) ? LAST : list.every((e) => TALK.has(e.what)) ? 0 : list.every((e) => SEEN.has(e.what)) ? 1 : 2;
 
-  // Down to `max`: who has only talked goes first, then the oldest, last those of 3. newest, the one just noted, stays; but for a talk only who has
+  // Down to `max`: who has only talked goes first, then who has only seen, then the oldest, last those of 3. newest, the one just noted, stays; but for a talk only who has
   // seen something makes room, or the talk is not kept.
   function trim(newest) {
     const talk = people.has(newest) && weightOf(people.get(newest)) === 0;
-    for (const goes of [(w) => w === 0, talk ? (w) => w === 1 : (w) => w < LAST, talk ? null : () => true]) {
+    for (const goes of [(w) => w === 0, (w) => w === 1, talk ? null : (w) => w < LAST, () => true]) {
       if (!goes) people.delete(newest);
       else for (const [id, list] of people) {
         if (people.size <= max) return;

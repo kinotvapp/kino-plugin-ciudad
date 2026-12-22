@@ -353,6 +353,11 @@ test("at the limit of people a talk takes the place of nobody hurt, robbed, run 
   clock.t += 5 * DAY; // no drowning is fresh any more
   for (let id = 1000; id < 1119; id++) { clock.t += 1000; m.note(id, "talked", null, "kino", talkOf(id)); }
   for (const id of [0, 1, 2, 3, 10, 125]) assert.ok(m.of(id).length, `${id} is gone`);
+  // Nor does who only saw something, while there is somebody else who only saw.
+  const { m: street } = setup({ max: 20 });
+  for (let id = 0; id < 10; id++) street.note(id, "robbed");
+  for (let id = 100; id < 140; id++) street.note(id, "saw_fight");
+  assert.ok(Array.from({ length: 10 }, (_, id) => street.of(id).length).every(Boolean));
   // With room, or among who only saw something, a talk is kept.
   const { m: free } = setup({ max: 3 });
   free.note(1, "hit"); free.note(2, "saw_fight"); free.note(3, "saw_fight"); free.note(4, "talked"); free.note(5, "talked");
