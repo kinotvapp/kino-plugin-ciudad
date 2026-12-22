@@ -24,7 +24,7 @@ import { createScaler } from "./res-scale.mjs";
 import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { buildSignals } from "./signals.mjs";
-import { VEHICLES, LIGHTS } from "./vehicles.mjs";
+import { VEHICLES, LIGHTS, PIGEON } from "./vehicles.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { lightVisible, headCorner } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
@@ -33,6 +33,7 @@ import { createSfx } from "./sfx.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents } from "./sound-events.mjs";
 import { createFistButton } from "./fight-hud.mjs";
+import { createPigeons } from "./pigeons.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -93,6 +94,7 @@ const play = (() => {
   const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false };
   const seen = { x: 0, y: 0, w: 0, h: 0 }, area = { x: 0, y: 0, w: 0, h: 0 };
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
+  const scares = [], flap = { pan0: 0, pan1: 0, gain: 0.8 }; // reused: loud things the pigeons hear, and their sound
   kino.app.onResume?.(() => scaler.hold());
 
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
@@ -184,8 +186,23 @@ const play = (() => {
     // People walk cell to cell, so a cell with any solid in it is closed to them.
     const citizens = createCitizens({ cols, rows, kinds: cityKinds(map, (c, r) => touchesSolid(grid, c, r)), mayCross });
     citizens.limit = Math.round(MAX_CITIZENS * scaler.scale);
+    // Pigeons stand on open ground: not solid, not road (ids 0, 3), not water (id 4). Sampled once: tileAt allocates.
+    const open = new Uint8Array(cols * rows);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const id = map.tileAt("ground", c, r)?.id;
+      open[r * cols + c] = id !== undefined && id !== 0 && id !== 3 && id !== 4 && !isSolidCell(grid, c, r) ? 1 : 0;
+    }
+    const inRect = (list, x, y) => {
+      if (list) for (let i = 0; i < list.length; i++) { const q = list[i]; if (x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h) return true; }
+      return false;
+    };
+    const isFree = (x, y) => {
+      const c = Math.floor(x / TILE), r = Math.floor(y / TILE), i = r * cols + c;
+      return c >= 0 && r >= 0 && c < cols && r < rows && open[i] === 1 && !inRect(grid.buckets?.[i], x, y);
+    };
+    const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree });
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
-    city = { citizens, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { citizens, pigeons, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -250,6 +267,14 @@ const play = (() => {
       around(area, Z_RUN, 128);
       city.citizens.update(dt, kinoState, area, seen);
       if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
+      const { pigeons } = city;
+      pigeons.update(dt, kinoState, scares, area);
+      if (pigeons.took >= 3 && health.phase === "alive") {
+        let sum = 0, n = 0;
+        for (let i = 0; i < pigeons.count; i++) if (pigeons.list[i].flying) { sum += pigeons.list[i].x; n++; }
+        flap.pan0 = flap.pan1 = n ? Math.max(-1, Math.min(1, (sum / n - kinoState.x) / (3 * TILE))) : 0; // as the street sounds pan
+        sfx.play("flap", flap);
+      }
     },
     draw() {
       const now = performance.now();
@@ -260,12 +285,15 @@ const play = (() => {
       const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
       meter.drawStart();
       gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV);
-      // Sprite batch holds 128: cars + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
+      // Sprite batch holds 128: cars + pigeons + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
       const vis = lights.filter((L) => lightVisible(L, camX, camY, cam.w, cam.h));
-      const free = 127 - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0);
+      const { pigeons } = city, bird = 16 * camZ / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
+      const free = 127 - pigeons.count - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0);
       let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length, 0)); // heads come first in the budget: a shadow never outlives its head
       let room = free - headRoom; // what is left for bars and shadows
+      // Birds on the ground are ground marks (under people); flying ones go after the cars.
+      for (let i = 0; i < pigeons.count; i++) if (!pigeons.list[i].flying) drawBird(pigeons.list[i], bird);
       // bars under the cars, heads over them and under Kino; both only for junctions on screen
       for (let j = 0; j < vis.length; j++) {
         const L = vis[j];
@@ -291,6 +319,10 @@ const play = (() => {
         gl.shadow(p.x, p.y + feet, shadowW, shadowH);
         gl.person(p.x, p.y, p.z - 8, size, n % 32, n / 32 | 0, mirrored(p), LEAN);
       }
+      for (let i = 0; i < pigeons.count; i++) {
+        const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
+        gl.shadow(b.x, b.y + bird * 0.3, bird * 0.5 * k, bird * 0.22 * k);
+      }
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i], v = car.vehicle;
         if (car.placed) gl.quad(car.x, car.y, 2, v.width, v.length, v.u0, v.v0, v.u1, v.v1, car.angle);
@@ -303,6 +335,7 @@ const play = (() => {
           gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
         }
       }
+      for (let i = 0; i < pigeons.count; i++) if (pigeons.list[i].flying) drawBird(pigeons.list[i], bird);
       if (!health.blink) gl.sprite(x, y, 12, size, size, state.frame, state.dir, flashLeft > 0 ? 2.5 : 1);
       gl.draw();
       meter.drawEnd();
@@ -326,6 +359,11 @@ const play = (() => {
     markDirty() { uiDirty = true; },
   };
 
+  // Birds face right in the sheet: mirrored by swapping u.
+  function drawBird(b, size) {
+    const u = PIGEON[b.cell];
+    gl.quad(b.x, b.y, 2 + b.z, size, size, b.mirror ? u.u1 : u.u0, u.v0, b.mirror ? u.u0 : u.u1, u.v1);
+  }
   // Ground rect at height z around the camera centre (clamped to the map, not Kino), grown by margin; written into out.
   function around(out, z, margin) {
     groundRect(out, cam.x, cam.y, z, FOV, kino.device.width / kino.device.height);
