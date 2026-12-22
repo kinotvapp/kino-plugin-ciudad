@@ -1,5 +1,5 @@
 // Long runs on the real city with its lights, crosswalks and people: Kino goes from car to car and mashes the button, walks off, is switched
-// off and comes back. Nobody is in two places, every driver has a car and every open car a driver, four cars stopped at most, nobody let
+// off and comes back. Nobody is in two places, whoever is out has their car waiting with its door open, no car waits for somebody who never comes, four cars stopped at most, nobody let
 // across a crosswalk is hit, and once he leaves them alone the streets flow again. KINO_SIM_FULL=1 prints the numbers.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -132,7 +132,7 @@ const all = { out: 0, back: 0, fights: 0, broken: 0 };
 for (const [name, options] of [
   ["from car to car", { junction: pick(0.1), seed: 1 }], ["from car to car, elsewhere", { junction: pick(0.45), seed: 2 }], ["a third place", { junction: pick(0.8), seed: 3 }],
   ["mashing on a queue", { junction: pick(0.3), seed: 4, queue: true }], ["another queue", { junction: pick(0.6), seed: 5, queue: true }],
-]) test(`real city, ${name}: nobody twice, every open car has its driver, and the streets flow again`, () => {
+]) test(`real city, ${name}: nobody twice, every driver who is out has a car waiting, and the streets flow again`, () => {
   const m = play(options);
   if (FULL) console.log(name, JSON.stringify(m), "\n  without blows", JSON.stringify(play({ ...options, blows: false })));
   for (const k of Object.keys(all)) all[k] += m[k];
