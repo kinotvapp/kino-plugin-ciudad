@@ -1,0 +1,61 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { KIND } from "../game/citizens.mjs";
+import { isSolidCell, moveBox, solidGrid } from "../game/collide.mjs";
+import { createParked } from "../game/parked.mjs";
+import { createStanding } from "../game/standing.mjs";
+import { VEHICLES } from "../game/vehicles.mjs";
+
+const T = 32, N = 20, taxi = VEHICLES.find((v) => v.id === "taxi");
+function street() {
+  const parked = createParked([{ id: 7, type: "parked", x: 5 * T + 16, y: 5 * T + 16, properties: { vehicle: "taxi", dir: 1 } }, { id: 8, type: "parked", x: 12 * T + 16, y: 5 * T + 16, properties: { vehicle: "motorbike", dir: 0 } }], VEHICLES);
+  const grid = solidGrid(N, N, T, () => false, parked.solids), kinds = new Uint8Array(N * N).fill(KIND.WALK), log = [], shut = new Set(), lists = [[], []];
+  const traffic = { take: (t) => log.push(["take", t.uid]), giveBack: (t) => log.push(["giveBack", t.uid]), passable: (t) => !shut.has(t.uid) };
+  const s = createStanding({ parked, grid, kinds, traffic, lists }), closed = () => kinds.reduce((n, k) => n + (k === KIND.SOLID ? 1 : 0), 0);
+  const stops = (x, y) => { const b = { x: x - 60, y: y - 4, w: 8, h: 8 }; moveBox(b, 200, 0, grid); return b.x < x + 60; };
+  return { s, kinds, log, shut, lists, closed, stops, parked };
+}
+
+test("the map's parked ones: found by a point, shut to people, solid; taken, nothing of them is left", () => {
+  const w = street(), t = w.s.at(5 * T + 30, 5 * T + 16);
+  assert.deepEqual([t.uid, t.parked, t.empty, t.hx, w.s.list.length], ["p7", true, true, 1, 2]);
+  assert.ok(w.closed() >= 2 && w.stops(t.x, t.y));
+  assert.equal(w.kinds[5 * N + 5], KIND.SOLID);
+  assert.ok(w.s.take(t) && !w.s.take(t));
+  assert.deepEqual([w.s.at(t.x, t.y), w.kinds[5 * N + 5], w.stops(t.x, t.y), w.s.list.length], [null, KIND.WALK, false, 1]);
+  assert.deepEqual(w.log, [["take", "p7"]]);
+  assert.equal(w.s.at(12 * T + 16, 5 * T + 16).uid, "p8", "the other one");
+});
+
+test("one that Kino leaves: in everybody's list under its own name, people walk round it; taken again, as if it had never been", () => {
+  const w = street(), before = w.closed(), t = w.s.put(taxi, 300, 420, 0.7, "p7");
+  assert.deepEqual([w.lists[0], w.lists[1], w.log], [[t], [t], [["giveBack", "p7"]]]);
+  assert.ok(w.closed() > before && w.closed() <= before + 4 && w.kinds[Math.floor(420 / T) * N + Math.floor(300 / T)] === KIND.SOLID);
+  assert.equal(w.s.at(300, 420), null);
+  w.s.take(t);
+  assert.deepEqual([w.lists[0].length, w.lists[1].length, w.closed()], [0, 0, before]);
+});
+
+test("two over the same cells: the cell opens when both are gone", () => {
+  const w = street(), a = w.s.put(taxi, 300, 420, 0, 1), b = w.s.put(taxi, 312, 420, 0, 2), i = Math.floor(420 / T) * N + Math.floor(300 / T);
+  w.s.take(b); assert.equal(w.kinds[i], KIND.SOLID);
+  w.s.take(a); assert.equal(w.kinds[i], KIND.WALK);
+  const c = w.s.put(taxi, 300, 420, 0, 3), d = w.s.put(taxi, 312, 420, 0, 4);
+  w.s.take(c); assert.equal(w.kinds[i], KIND.SOLID, "under the second");
+  w.s.take(d); assert.equal(w.kinds[i], KIND.WALK);
+});
+
+test("tidying up: unseen, one that shuts the street goes, and the oldest of more than six; the map's never", () => {
+  const w = street(), seen = new Set();
+  const left = Array.from({ length: 7 }, (_, i) => w.s.put(taxi, 100 + 60 * i, 500, 0, i + 1));
+  left.forEach((t) => seen.add(t));
+  assert.equal(w.s.tidy((t) => seen.has(t)), null);
+  w.shut.add(3); seen.delete(left[2]); seen.delete(left[4]);
+  assert.equal(w.s.tidy((t) => seen.has(t)), left[2]);
+  assert.equal(w.s.tidy((t) => seen.has(t)), null, "six may stay");
+  w.s.put(taxi, 100, 560, 0, 9); seen.delete(left[0]);
+  assert.equal(w.s.tidy((t) => seen.has(t)), left[0]);
+  w.shut.add("p7");
+  for (let k = 0; k < 9; k++) w.s.tidy(() => false);
+  assert.ok(w.s.list.some((t) => t.uid === "p7"));
+});

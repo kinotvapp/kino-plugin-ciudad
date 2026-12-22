@@ -217,3 +217,28 @@ test("trucks and small buses are not left to drive round one block: at 331,66 th
     for (const c of tr.cars) if (c.placed) assert.ok(![[322, 0, 0, -1], [0, 60, 1, 0], [340, 0, 0, 1], [0, 72, -1, 0]].some((w) => on(c, ...w)), `a ${c.vehicle.id} at ${c.x / T},${c.y / T}`);
   }
 });
+test("taken and given back: cars drive where one stood, go round one that is left, and it is as if all had been set anew", () => {
+  const { lanes, signals, parked } = cities[7], tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES.filter((v) => v.kind === "car"), count: 20, seed: 2, signals }), [first] = parked.list;
+  tr.setParked(parked.list);
+  const uids = new Set(), dir = first.angle / (Math.PI / 2), n = lanes.at(Math.floor(first.x / T), Math.floor(first.y / T), dir);
+  // How many drive over the spot where it stands, and how many go round.
+  const passing = (ms, from) => { let over = 0; for (let t = from; t < from + ms; t += 16) { tr.update(16, first.x, first.y, 900, 0, t); for (const c of tr.cars) { if (!c.placed) continue; uids.add(c.uid); if (Math.hypot(c.x - first.x, c.y - first.y) < 12) over++; } } return over; };
+  assert.equal(passing(40000, 0), 0, "through it");
+  tr.take(first);
+  assert.ok(passing(60000, 40000) > 0, "nobody drives where it stood");
+  for (const c of tr.cars) if (c.placed && Math.hypot(c.x - first.x, c.y - first.y) < 160) tr.remove(c);
+  const left = { ...first, halted: true };
+  tr.giveBack(left);
+  assert.equal(tr.passable(left), true);
+  assert.equal(passing(40000, 100000), 0, "through the one that was left");
+  const [car] = tr.cars, { uid } = car;
+  tr.take(car);
+  assert.ok(!car.placed);
+  passing(3000, 140000);
+  assert.ok(!car.placed || car.uid !== uid, "the same one again");
+  assert.ok(uids.size > 20 && n >= 0);
+  // One across a street with no room beside it shuts it.
+  const across = { x: first.x, y: first.y, w: 80, h: 26, angle: first.angle + Math.PI / 2, halted: true };
+  tr.take(left); tr.giveBack(across);
+  assert.equal(tr.passable(across), false);
+});

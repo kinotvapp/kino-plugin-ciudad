@@ -84,7 +84,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   const half = tile / 2;
   const cars = [];
   const stats = { breakerFires: 0, redEntries: 0 };
-  let now = 0, step = 0, clock = 0; // the city's clock (ms), this frame's dt (s), and time as counted here (ms)
+  let uids = 0, now = 0, step = 0, clock = 0; // the city's clock (ms), this frame's dt (s), and time as counted here (ms)
   let total = 0;
   for (const v of vehicles) total += v.weight ?? 1;
   const swings = new Map(signals ? vehicles.map((v) => [v, swingMask(v.length, v.width, tile)]) : []);
@@ -107,6 +107,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       // got on while halting; wake: ms until it drives on, -1 not told to; clear: it is
       // in nobody's way there; pace: its cruise, which is 0 while it stands
       halting: false, halted: false, stuck: 0, wake: -1, clear: false, pace: 0,
+      uid: 0, // its name, a new one each time it is put on the street
     });
   }
 
@@ -305,7 +306,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       while (e > car.nres && pathTo(car, e - 1) + half > leadAt) e--;
       if (e < AHEAD && !stopBefore(car, e)) car.blk = leadCar;
       e = bendRoom(car, i, e);
-      if (things.length && car.go < 0) e = keepRoom(car, i, car.nres, e);
+      if (things.length && car.go < 0) { e = keepRoom(car, i, car.nres, e); e = shortOf(car, e); }
     }
     if (e > car.nres) {
       const c = conflict(car, i, car.nres, e);
@@ -365,6 +366,18 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (leadAt - leadHalf - GAP < out) { car.blk = leadCar; if (leadThing) car.behind = true; return r; }
     }
     return b;
+  }
+
+  // Past its line, but not yet in the junction, and no room after it any more (elsewhere): it waits there.
+  function shortOf(car, e) {
+    for (let r = car.nres; r < e; r++) if (inJ[cellOf(car.ahead[r])] && !inJ[cellOf(r > 0 ? car.ahead[r - 1] : car.to)]) {
+      let p = r;
+      while (p + 1 < PLAN && inJ[cellOf(car.ahead[p + 1])]) p++;
+      if (thingAhead(car, pathTo(car, PLAN - 1)) - car.vehicle.length - GAP >= pathTo(car, p) + half) continue;
+      car.behind = true;
+      return r;
+    }
+    return e;
   }
 
   // Box rule: leaving stop node S (plan q - 1) needs every cell up to the junction, through it and enough after it for
@@ -745,7 +758,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   }
 
   function start(car, i, n, to, after) {
-    car.from = n; car.to = to; car.wait = car.look = 0; car.placed = true; car.skip = -1; car.behind = false;
+    car.uid = ++uids; car.from = n; car.to = to; car.wait = car.look = 0; car.placed = true; car.skip = -1; car.behind = false;
     car.ahead[0] = after;
     for (let q = 1; q < PLAN; q++) extend(car, q);
     car.cf = cellOf(n); car.ct = cellOf(to); car.nres = car.ntail = 0; car.boxS = car.lineS = -1;
@@ -1091,11 +1104,13 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     }
     return false;
   }
+  const nearby = (t, u) => Math.abs(u.x - t.x) < NEARBY && Math.abs(u.y - t.y) < NEARBY;
   let kept = [], closed = []; // the things of setParked, and the lanes shut to trucks because of them
   const lineEnd = new Set(); // see effect
-  function thingOf({ x, y, w, h, angle }) {
+  function thingOf(of) {
+    const { x, y, w, h, angle } = of;
     const hx = Math.abs(Math.sin(angle)), hy = Math.abs(Math.cos(angle)), ex = (w * hx + h * hy) / 2, ey = (w * hy + h * hx) / 2;
-    const t = { x, y, ex, ey, box: { x: x - ex, y: y - ey, w: ex * 2, h: ey * 2 }, cells: [], first: null, then: null };
+    const t = { of, x, y, ex, ey, box: { x: x - ex, y: y - ey, w: ex * 2, h: ey * 2 }, cells: [], first: null, then: null };
     // more than 1 u into a cell, as thingAhead and wayBeside measure it
     for (let r = Math.floor((y - ey + 1) / tile); r * tile < y + ey - 1; r++) for (let c = Math.floor((x - ex + 1) / tile); c * tile < x + ex - 1; c++) if (inMap(c, r) && seen[r * cols + c]) t.cells.push([c, r]);
     return t;
@@ -1143,7 +1158,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     block.fill(0); avoid.fill(0); beside.fill(0); lineEnd.clear();
     for (const t of things) for (const [c, r] of t.cells) block[r * cols + c] = 1;
     if (!signals) return;
-    const alone = kept.map((t) => !stood.some((u) => Math.abs(u.x - t.x) < NEARBY && Math.abs(u.y - t.y) < NEARBY));
+    const alone = kept.map((t) => !stood.some((u) => nearby(t, u)));
     things.forEach((t, i) => {
       const { marks, clear, ends } = alone[i] ? t.first ??= effect(t) : effect(t);
       for (let k = 0; k < marks.length; k += 2) spread(marks[k], marks[k + 1]);
@@ -1167,6 +1182,72 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       let q = r;
       while (q < PLAN && !(avoid[car.ahead[q]] & car.cls)) q++;
       if (q < PLAN) for (; r < PLAN; r++) extend(car, r);
+      if (!car.halted && car.go < 0 && car.nres) { elsewhere(car, cars.indexOf(car)); beforeBend(car, cars.indexOf(car)); }
+    }
+  }
+  // Something has come to stand where a car that is past its line would wait with its tail in the junction, for good if it cannot go round it: it
+  // takes another way out, if there is one that it can have now, or stops short of the junction.
+  function elsewhere(car, i) {
+    const at = (p) => (p < 0 ? car.to : car.ahead[p]), len = car.vehicle.length, all = pathTo(car, PLAN - 1);
+    let q = -1;
+    if (inJ[cellOf(car.from)]) return;
+    while (q < car.nres && !inJ[cellOf(at(q))]) q++;
+    if (q >= car.nres) return;
+    // from plan node q on, the junction's first: the last node in it; is there room for the whole car after that?
+    const last = () => { let p = q; while (p + 1 < PLAN && inJ[cellOf(at(p + 1))]) p++; return p; };
+    const clears = () => thingAhead(car, all) - len - GAP >= pathTo(car, last()) + half;
+    // its turn there: where, over which contested cells it swings, and whether something stands on one (thing) or somebody has it (taken)
+    const turning = (end) => {
+      const t = { cell: -1, cells: [], thing: false, taken: false };
+      for (let r = q + 1; r < end && t.cell < 0; r++) {
+        const n = car.ahead[r], b = at(r - 1);
+        if (!inJ[cellOf(n)] || nodes[n].dir === nodes[b].dir) continue;
+        t.cell = cellOf(n);
+        for (let s2 = 0; s2 < NEAR; s2++) {
+          const c = car.swing & (1 << s2) ? swept(b, n, s2) : -1;
+          if (c < 0) continue;
+          t.thing ||= block[c] === 1; t.taken ||= owner[c] !== 0 && owner[c] !== i + 1;
+          if (contested[c]) t.cells.push(c);
+        }
+      }
+      return t;
+    };
+    if (clears() && !turning(car.nres).thing) return;
+    const entry = at(q), old = car.ahead.slice(), had = car.nres, move = car.move, turn = old.find((n, p) => p > q && nodes[n].dir !== nodes[entry].dir && inJ[cellOf(n)]);
+    for (const k of [0, 1, 3]) {
+      const x = signals.exitOf(entry, k);
+      if (k === (turn === undefined ? 0 : (nodes[turn].dir - nodes[entry].dir + 4) % 4) || x < 0 || avoid[x] & car.cls || (car.cls === HEAVY && (k === 3 || !heavyOk[x] || (k === 1 && wideTurn[entry])))) continue;
+      car.move = k;
+      for (let p = q + 1; p < PLAN; p++) if (p === q + 1) car.ahead[p] = pickNext(car, entry, false); else extend(car, p);
+      const p = Math.min(PLAN, last() + 1 + exitCells(car.vehicle)), t = turning(p);
+      if (!clears() || t.thing || t.taken || conflict(car, i, 0, p) >= 0) { car.ahead.set(old); continue; }
+      car.nres = p;
+      releaseSwing(car, i, true);
+      for (let r = 0; r < had; r++) drop(car, i, cellOf(old[r]));
+      for (let r = 0; r < p; r++) claim(i, cellOf(car.ahead[r]));
+      t.cells.forEach((c, r) => { claim(i, c); car.swK[r] = c; });
+      car.nsw = t.cells.length; car.swC = t.cell;
+      return;
+    }
+    car.move = move;
+    // there is none: it stops before the junction, if it still can
+    if (holdOff(car, i, q)) car.boxS = -1;
+  }
+  // The cells of the plan from node q on are given back, if the car can still stop before them.
+  function holdOff(car, i, q) {
+    if (q < 0 || pathTo(car, q) - half - car.vehicle.length / 2 < brakeDist(car.speed) + 1) return false;
+    const had = car.nres;
+    car.nres = q;
+    for (let r = q; r < had; r++) drop(car, i, cellOf(car.ahead[r]));
+    releaseSwing(car, i, true);
+    return true;
+  }
+  // Nor does it go on into a bend where it would swing over what stands there now (tryReserve would not have let it).
+  function beforeBend(car, i) {
+    for (let r = 0; r < car.nres; r++) {
+      const n = car.ahead[r], b = r > 0 ? car.ahead[r - 1] : car.to;
+      if (inJ[cellOf(n)] || cellOf(n) !== cellOf(b) || nodes[n].dir === nodes[b].dir) continue;
+      for (let s2 = 0; s2 < NEAR; s2++) { const c = car.swing & (1 << s2) ? swept(b, n, s2) : -1; if (c >= 0 && block[c]) { holdOff(car, i, r - 1); return; } }
     }
   }
 
@@ -1185,6 +1266,24 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   /** It drives on: at once if it had not come to stand, else in START_MS and when nobody is on their way round it. If one was
    * halted on its way round it (car.go >= 0), free that one first: this one waits for it. */
   function resume(car) { if (car.halted) { if (car.wake < 0) { car.wake = START_MS; car.cruise = car.pace; } } else stand(car); }
+  // One of those that stand comes or goes: what it is to the others near it is worked out anew.
+  function change(t, list) {
+    for (const o of kept) if (nearby(o, t)) o.first = o.then = null;
+    kept = list;
+    renew();
+  }
+  /** Somebody else drives it from here. what: a car of the fleet, whose place is taken by another out of sight; or one that stands, as given to
+   * setParked or giveBack. */
+  function take(what) {
+    if (cars.includes(what)) return remove(what);
+    const t = kept.find((o) => o.of === what);
+    if (t) change(t, kept.filter((o) => o !== t));
+  }
+  /** It stands there now, { x, y, w, h, angle } as in setParked, wherever that is: the others go round it where they can. */
+  function giveBack(what) {
+    const t = thingOf(what);
+    if (t.cells.length) change(t, [...kept, t]);
+  }
   /** Off the street, to be placed again elsewhere out of sight, like any other car. */
   function remove(car) {
     const was = car.halted;
@@ -1194,10 +1293,10 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   }
 
   /** It stands, the others can go round it, and no bus or truck is shut in behind any of those that stand: it may stay for good. */
-  const passable = (car) => car.halted && !((avoid[car.from] | avoid[car.to]) & LIGHT) && !cars.some((o) => o !== car && o.placed && o.cls === HEAVY && avoid[o.to] & HEAVY);
+  const passable = (car) => car.halted && !(cars.includes(car) ? (avoid[car.from] | avoid[car.to]) & LIGHT : kept.some((t) => t.of === car && t.cells.some(([c, r]) => [0, 1, 2, 3].some((d) => { const n = lanes.at(c, r, d); return n >= 0 && avoid[n] & LIGHT; })))) && !cars.some((o) => o !== car && o.placed && o.cls === HEAVY && avoid[o.to] & HEAVY);
 
   /** Kino's box { x, y, w, h } (read each update, kept by reference), or null while he is off. */
   const setObstacle = (box) => { ob = box; };
 
-  return { cars, update, put, stats, setObstacle, setParked, halt, resume, remove, passable };
+  return { cars, update, put, stats, setObstacle, setParked, halt, resume, remove, take, giveBack, passable };
 }

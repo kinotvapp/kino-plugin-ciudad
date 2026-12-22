@@ -480,7 +480,8 @@ function simulateParked(seed, { count = 30, ms = SIM_MS, changeMs = 0 }) {
     if (busy >= 0) m.leftHalfway++;
     list = list.filter((_, k) => k !== gone);
     const free = nodes.flatMap((n, i) => (Math.hypot(n.c - at.c, n.r - at.r) <= 18 && along[i] && KINDS.some((ok) => ok(along[i])) && list.every((j) => apartBy(i, j) >= 4)
-      && !tr.cars.some((c) => c.placed && Math.hypot(c.x - n.c * T - 16, c.y - n.r * T - 16) < 130) ? [i] : []));
+      // nor where one that is in a junction by now, or as good as, would have no room left behind it
+      && !tr.cars.some((c) => c.placed && Math.hypot(c.x - n.c * T - 16, c.y - n.r * T - 16) < ([c.to, c.ahead[0], c.ahead[1]].some((n) => inJ[nodes[n].r * cols + nodes[n].c]) ? 230 : 130)) ? [i] : []));
     if (free.length) { list.push(free[Math.floor(rnd() * free.length)]); m.came++; }
     bodies = list.map((i) => asCar(parkedAt(i)));
     tr.setParked(list.map(parkedAt));
