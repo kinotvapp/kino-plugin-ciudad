@@ -64,6 +64,7 @@ import { createBusway } from "./busway.mjs";
 import { stationScene } from "./stations.mjs";
 import { createRide } from "./ride.mjs";
 import { createMovies } from "./movies.mjs";
+import { createStreetPill } from "./street-pill.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -362,6 +363,7 @@ const play = (() => {
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
     city = { ride, movies, presence, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city.pill = createStreetPill({ places });
   }
 
   return {
@@ -492,6 +494,7 @@ const play = (() => {
       if ((sinceTidy += dt) >= 500) { city.standing.tidy((t) => inView(t, cam, 2 * CAR_MARGIN), Math.floor(clock.ms / DAY), sinceTidy); sinceTidy = 0; }
       talking.update(dt, stick);
       if (talking.on) state.dir = talking.dir;
+      city.pill.update(dt, kinoState.x, kinoState.y, canAct() && !ride.busy && !movies.busy && !talking.on && !fight.bar && card.id === -1);
       if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons, pets } = city;
       pets.update(dt, { kino: ride.away || movies.away ? NOBODY : kinoState, citizens: city.citizens, view: seen, area, pigeons, car: driving.on ? driving : null });
@@ -620,6 +623,7 @@ const play = (() => {
       const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "rob", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
+      if (city.pill.dirty) uiDirty = true;
       if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.movies.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
         fistShown = fistNow;
@@ -635,6 +639,7 @@ const play = (() => {
         fist.draw(ctx);
         drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
         city.purse.draw(ctx, assets.images.rob);
+        city.pill.draw(ctx, view.viewW);
         card.draw(ctx, view.viewW, view.viewH);
         talking.draw(ctx, view.viewW, view.viewH);
         city.ride.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
