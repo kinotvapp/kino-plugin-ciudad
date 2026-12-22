@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { makeCity } from "../tools/make_city.mjs";
 
@@ -68,7 +69,31 @@ test("ground tile ids through the real kit", async () => {
   const id = (c, r) => map.tileAt("ground", c, r)?.id;
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) assert.ok(map.tileAt("ground", c, r), "no tile at " + c + "," + r);
   const p = Object.fromEntries(city.tmj.properties.map((x) => [x.name, x.value]));
-  assert.equal(id(p.spawnCol, p.spawnRow), 3);
+  assert.equal(id(p.spawnCol, p.spawnRow), 0);
   const kinds = new Set(); for (let r = 1; r < N - 1; r++) for (let c = 1; c < N - 1; c++) kinds.add(id(c, r));
   for (const k of [0, 1, 3]) assert.ok(kinds.has(k), "missing id " + k);
+});
+
+test("sidewalks and crosswalks form one connected area", () => {
+  const walk = (i) => (ground[i] === 2 || ground[i] === 4) && !bld[i]; // gid = tile id + 1
+  const left = new Set([...ground.keys()].filter(walk));
+  let parts = 0;
+  for (const start of left) {
+    parts++;
+    left.delete(start);
+    const todo = [start];
+    while (todo.length) {
+      const i = todo.pop();
+      // the solid outer ring keeps the +-1 neighbours from wrapping across rows
+      for (const j of [i - 1, i + 1, i - N, i + N]) if (left.delete(j)) todo.push(j);
+    }
+  }
+  assert.equal(parts, 1);
+});
+
+test("streets and buildings did not move", () => {
+  const sha = (x) => createHash("sha256").update(JSON.stringify(x)).digest("hex");
+  const street = [...ground.keys()].filter((i) => ground[i] === 1 || ground[i] === 4);
+  assert.equal(sha(street), "cf2439935c0af5a5348e403248a43ecc3b290f64a17b909fa3cc8df4ee155910");
+  assert.equal(sha(bld), "ea98f3062691feaab07212d0c6755a524ab3d0f022e9ca6f8cd5b26f4b003929");
 });
