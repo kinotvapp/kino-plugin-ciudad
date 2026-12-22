@@ -72,13 +72,17 @@ for (const seed of [7, 8]) {
     }
   });
 
-  test(`lights: buses and who turns off never together, nor the calle and the avenue (seed ${seed})`, () => {
+  test(`lights: buses and who turns off never together, nor the calle and the avenue; straight on is green in both (seed ${seed})`, () => {
     for (const J of inner) {
       const [ahead, aside] = strands(J), seen = new Set(), off = (way.dir + 2) % 4;
       assert.deepEqual([J.phases.map((p) => p.green), J.cycle], [[5000, 4000, 7000], 29000]);
       for (let t = 0; t < J.cycle; t += 100) {
         const bus = [way.dir, off].map((d) => signals.greenAt(J, d, t)), turn = signals.stateOf(aside, t), calle = [0, 2].map((d) => signals.stateOf(stops(J, d)[0], t));
-        assert.deepEqual(bus, [signals.stateOf(ahead, t), signals.stateOf(ahead, t)]);
+        const go = signals.stateOf(ahead, t), at = (t + J.offset) % J.cycle;
+        assert.equal(bus[0], bus[1]);
+        assert.equal(bus[0], at < 5000 ? 0 : at < 7000 ? 1 : 2);
+        assert.equal(go, at < 12000 ? 0 : at < 14000 ? 1 : 2); // from the buses' green to the end of the arrows'
+        assert.ok(go === 2 || calle[0] === 2);
         assert.equal(turn, signals.leftStateOf(aside, t));
         assert.equal(turn, signals.leftStateOf(ahead, t)); // what the lamp and the people read
         assert.equal(calle[0], calle[1]);
@@ -104,7 +108,7 @@ for (const seed of [7, 8]) {
         assert.ok(safe[0] === safe[1] && safe[1] === safe[2], "one strip");
         if (!safe[0]) continue;
         free += 100;
-        for (let k = 0; k <= 3500; k += 100) assert.equal(signals.greenAt(J, way.dir, t + k), 2, "three cells take the slowest 3.2 s");
+        for (let k = 0; k <= 3500; k += 100) assert.equal(Math.min(signals.greenAt(J, way.dir, t + k), signals.stateOf(strands(J)[0], t + k)), 2, "three cells take the slowest 3.2 s");
       }
       assert.ok(free >= 5000, `${free} ms at ${c}`);
     }
@@ -156,8 +160,7 @@ for (const seed of [7, 8]) {
     if (process.env.KINO_SIM_FULL) console.log(`seed ${seed} cars ${count}`, JSON.stringify(old), JSON.stringify(m));
     assert.ok(m.off > 10 && m.into > 10, `turned off ${m.off}, into ${m.into}`);
     assert.ok(m.longest < 29000 + 10000, `longest stop on it ${m.longest}`);
-    // One lane where there were two, and each driver waits for whoever is before them and wants the other light: 0.06 to 0.08 less on it over
-    // eight seeds, 0.01 to 0.02 less all round.
+    // One lane where there were two, so seeds differ a lot: over eight or twelve it is as it was with 20 cars, and up to 0.04 less with 40.
     assert.ok(m.avenue > old.avenue - 0.15 && m.city > old.city - 0.05, `moving ${m.avenue.toFixed(3)} on it, it was ${old.avenue.toFixed(3)}; all round ${m.city.toFixed(3)}, ${old.city.toFixed(3)}`);
   });
 }

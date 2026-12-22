@@ -9,9 +9,10 @@
 // approach whose left leads into the stem (4 s), the stem left and right (8 s): 33 s. A left turn never shares a phase
 // with oncoming traffic. U-turns have no phase. A phase that drives across a 5-wide avenue has 2 s of all-red: a bus at
 // ~100 u/s needs up to 3.5 s for the crosswalk, the 5 cells and its own length.
-// Where a one-way avenue with bus lanes (busways in lanes.mjs) meets a calle: the avenue straight on, buses both ways too (5 s: one of
-// 205 u that sets off LAG after the green is across after 5.5 s); the cars that turn off it, left and right, over a bus lane that has
-// red (4 s); the calle straight and right (7 s): 29 s. Its ends are Ts without the phases of what cannot be driven there.
+// Where a one-way avenue with bus lanes (busways in lanes.mjs) meets a calle: the avenue straight on and its buses, both ways (5 s: one of
+// 205 u that sets off LAG after the green is across after 5.5 s); then, the buses at red, whoever turns off it too, left and right over
+// the bus lanes (4 s; straight on stays green all along, or in the one lane they would hold each other up); the calle straight and right
+// (7 s): 29 s. Its ends are Ts without the phases of what cannot be driven there.
 const AVENUE = 5000, CALLE = 7000, GO = 8000, ARROW = 4000, YELLOW = 2000, CLEAR = 1000, CLEAR_WIDE = 2000, ON_FOOT = 4000;
 
 function mulberry32(a) {
@@ -108,15 +109,15 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
     if (one.length) {
       const [{ dir }] = one, calle = dirs.filter((d) => d !== dir), goesOn = one.some((n) => n.next.some((m) => nodes[m].oneWay && jOf[nodes[m].r * cols + nodes[m].c] !== cl));
       through = goesOn && dirs.includes(dir);
-      if (through) phases = [[AVENUE, [dir], []], [ARROW, [], [dir]], [CALLE, calle, []]];
+      if (through) phases = [[AVENUE, [dir], []], [ARROW, [dir], [dir]], [CALLE, calle, []]];
       else phases = [[GO, calle, []], goesOn ? [ARROW, [], [(dir + 1) % 4]] : [GO, [dir], [dir]]];
     }
     let at = 0, wide = 0;
     for (const x of cells) wide |= wideAt[x.r * cols + x.c];
-    for (const a of approaches) a.goAt = a.goMs = a.leftAt = a.leftMs = -1;
+    for (const a of approaches) a.goAt = a.goMs = a.busMs = a.leftAt = a.leftMs = -1;
     const list = phases.map(([green, go, left]) => {
       for (const a of approaches) {
-        if (go.includes(a.dir)) { a.goAt = at; a.goMs = green; }
+        if (go.includes(a.dir)) { if (a.goAt < 0) { a.goAt = at; a.busMs = green; } a.goMs = at + green - a.goAt; } // busMs: of the first phase alone
         if (left.includes(a.dir)) { a.leftAt = at; a.leftMs = green; }
       }
       const p = { at, green, go, left };
@@ -150,11 +151,11 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
   }
 
   // For what is not on the lane graph (the buses on an avenue's busway): junction J's straight-on lamp for travel dir, as
-  // stateOf; no such approach is always red. On a one-way avenue (buses: the cars' direction) both directions have the cars' lamp.
+  // stateOf; no such approach is always red. On a one-way avenue (buses: the cars' direction) the buses' own lamp, one for both directions.
   const goOf = (J, dir) => { if (J.buses === (dir + 2) % 4) dir = J.buses; for (let q = 0; q < J.approaches.length; q++) if (J.approaches[q].dir === dir) return J.approaches[q]; return null; };
   function greenAt(J, dir, tMs) {
     const a = goOf(J, dir);
-    return a ? lamp(J, a.goAt, a.goMs, tMs) : 2;
+    return a ? lamp(J, a.goAt, a.busMs, tMs) : 2;
   }
   // the first time >= tMs that lamp turns green, Infinity if never
   function nextGreen(J, dir, tMs) {

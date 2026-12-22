@@ -132,11 +132,11 @@ export function createLights(objects, PROPS) {
     }
     for (let j = 0; j < junctions.length; j++) {
       const { bars, heads } = junctions[j];
-      for (let i = 0; i < bars.length; i++) signal(gl, bars[i], shown(signals, bars[i].node, clock), 48, 20, 0);
-      for (let i = 0; i < heads.length; i++) signal(gl, heads[i], shown(signals, heads[i].node, clock), 48, 48, 20);
+      for (let i = 0; i < bars.length; i++) signal(gl, bars[i], shown(signals, bars[i], clock), 48, 20, 0);
+      for (let i = 0; i < heads.length; i++) signal(gl, heads[i], shown(signals, heads[i], clock), 48, 48, 20);
     }
   }
   return { list, draw };
 }
-// The colour the head shows: a left arrow on its own phase wins over the red.
-const shown = (signals, node, ms) => { const g = signals.stateOf(node, ms); return g === 2 ? Math.min(2, signals.leftStateOf(node, ms)) : g; };
+// The colour a head or bar shows: a left arrow on its own phase wins over the red. J, dir: a bar of the buses'.
+const shown = (signals, { node, J, dir }, ms) => { if (J) return signals.greenAt(J, dir, ms); const g = signals.stateOf(node, ms); return g === 2 ? Math.min(2, signals.leftStateOf(node, ms)) : g; };

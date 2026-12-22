@@ -236,7 +236,11 @@ const play = (() => {
           bars.push({ x: n.c * TILE + TILE / 2 + dx * (TILE / 2 - 2), y: n.r * TILE + TILE / 2 + dy * (TILE / 2 - 2), angle: n.dir * Math.PI / 2, node: i });
         }
       }
-      return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads, both: J.buses === undefined ? 0 : 1 }; // padded: heads and stop bars lie outside the cell bbox; both: its arrow is for left and right
+      if (J.buses !== undefined) { // the buses' own bars: on the right of the cars' one, and across the junction for those that come the other way
+        const b = bars.find((q) => lanes.nodes[q.node].dir === J.buses), x = b.x + Math.cos(b.angle) * TILE, y = b.y + Math.sin(b.angle) * TILE;
+        bars.push({ x, y, angle: b.angle, J, dir: J.buses }, { x: x0 + x1 - x, y: y0 + y1 - y, angle: b.angle + Math.PI, J, dir: (J.buses + 2) % 4 });
+      }
+      return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads, both: J.buses === undefined ? 0 : 2 }; // padded: heads and stop bars lie outside the cell bbox; both: how many more marks its arrows take, being for left and right beside the green
     });
     const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals, fits: (car) => !crossing.endangers(car, city.citizens, city.clock) }); // no car appears where it would run over somebody who is crossing
     traffic.setParked(parked.list);
@@ -468,9 +472,9 @@ const play = (() => {
       for (let j = 0; j < vis.length; j++) {
         const L = vis[j];
         for (let k = 0; k < L.bars.length && room > 0; k++, room--) {
-          const b = L.bars[k], g = signals.stateOf(b.node, clock), l = g === 2 ? signals.leftStateOf(b.node, clock) : 2;
+          const b = L.bars[k], g = b.J ? signals.greenAt(b.J, b.dir, clock) : signals.stateOf(b.node, clock), l = !b.J && (g === 2 || L.both) ? signals.leftStateOf(b.node, clock) : 2;
           const u = l < 2 ? LIGHTS.arrowBar[l] : LIGHTS.bar[2 - g]; // a left arrow on its own phase shows an arrow mark
-          if (l < 2 && L.both && room > 1) { turns(b, 1.5, 14, 8, u, -7); room--; }
+          if (l < 2 && L.both && room > 2) { turns(b, 1.5, 9, 8, u, -9.5); room -= 2; const s = LIGHTS.bar[2 - g]; gl.quad(b.x, b.y, 1.5, 10, 8, s.u0, s.v0, s.u1, s.v1, b.angle); }
           else gl.quad(b.x, b.y, 1.5, 28, l < 2 ? 8 : 4, u.u0, u.v0, u.u1, u.v1, b.angle);
         }
         for (let k = 0; k < L.heads.length && room > 0; k++, room--) {
@@ -517,9 +521,14 @@ const play = (() => {
       for (let j = 0; j < vis.length; j++) {
         const L = vis[j];
         for (let k = 0; k < L.heads.length && headRoom > 0; k++, headRoom--) {
-          const h = L.heads[k], g = signals.stateOf(h.node, clock), l = g === 2 ? signals.leftStateOf(h.node, clock) : 2;
+          const h = L.heads[k], g = signals.stateOf(h.node, clock), l = g === 2 || L.both ? signals.leftStateOf(h.node, clock) : 2;
           const u = l < 2 ? LIGHTS.arrowHead[l] : LIGHTS.head[2 - g];
-          if (l < 2 && L.both && headRoom > 1) { turns(h, 20, 14, 14, u, 7); headRoom--; }
+          if (l < 2 && L.both && headRoom > 2) { // the green for straight on, and nearer the driver the arrows
+            const s = LIGHTS.head[2 - g], x = -Math.sin(h.angle) * 7, y = Math.cos(h.angle) * 7;
+            gl.quad(h.x + x, h.y + y, 20, 14, 14, s.u0, s.v0, s.u1, s.v1, h.angle);
+            turns({ x: h.x - x, y: h.y - y, angle: h.angle }, 20, 14, 14, u, 7);
+            headRoom -= 2;
+          }
           else gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
         }
       }

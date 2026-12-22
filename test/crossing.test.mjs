@@ -172,7 +172,7 @@ function simulate({ junction, seed, count = 20, looks = true, parked = [] }) {
 
 test("real traffic for 3 minutes: people cross and no moving car touches them", () => {
   // The last two are by avenues three cells wide, with seeds in which cars that set off late reach the last lane if
-  // people allow only the time for two cells: tried so (more = 0 in crossing.mjs), 4 of seeds 1 to 40 catch it at the first, on Avenida Caracas, only 19 at the other.
+  // people allow only the time for two cells: tried so (more = 0 in crossing.mjs), 8 of seeds 1 to 40 catch it at the first, on Avenida Caracas, only 19 at the other.
   // They have to be looked for again whenever the lights or the traffic change.
   for (const [junction, seed, count, avenue] of [[[56, 16], 1, 20, 0], [[91, 30], 2, 20, 0], [[20, 70], 3, 20, 0], [[56, 55], 33, 40, 1], [[56, 94], 19, 20, 1]]) {
     const { crossed, overlaps } = simulate({ junction, seed, count });
