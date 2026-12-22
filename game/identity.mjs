@@ -172,7 +172,7 @@ function familyOf(c, home) {
 /**
  * id, look: the person, as citizens.mjs has them. home: the zone of places.mjs where they live. seen: the one where they are seen, always
  * the same (their sector's, not where they happen to be walking). house: homeOf(id), or null; its `visitor` says that seen is not home.
- * address: address(house). mate: { id, look } of whom they are married to, or null. officer: they are police; nothing else about who they
+ * address: address(house). mate: { id, look } of whom they are married to, or null. officer: they are police, true or the key of their beat (which says where they report); nothing else about who they
  * are changes, only what they do and talk about. Whoever looks for a job has job.kind "seeking" and job.trade, what they know how to do.
  */
 export function whoIs({ id, look, home, seen = home, house = null, address = null, mate = null, officer = false, seed = 1 }) {
@@ -209,7 +209,7 @@ export function whoIs({ id, look, home, seen = home, house = null, address = nul
     c.trade = { key: trade.key, title, place: trade.place };
     employ({ key: "seeking", es: `busca trabajo de ${title.es}`, en: `looking for work as ${/^[aeiou](?!ni)/i.test(title.en) ? "an" : "a"} ${title.en}`, where: "home", shifts: ["none"], tags: ["seeking"] }, null);
   }
-  if (officer) employ(POLICE, HAS["police-post"].includes(seen.key) ? "police-post" : "police");
+  if (officer) employ(POLICE, HAS["police-post"].includes(typeof officer === "string" ? officer : seen.key) ? "police-post" : "police");
 
   // What they say.
   const family = familyOf(c, shared), reason = c.visitor ? pick(REASONS, c) : null;
