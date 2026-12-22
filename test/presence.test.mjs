@@ -20,7 +20,7 @@ const indoors = (what, place, from, to) => stage(what, place, from, to, { inside
 const walk = (start, place, from, more = {}) => stage("way", place, from, from + Math.ceil((Math.abs(start.x - place.x) + Math.abs(start.y - place.y)) / 80), { start, for: { what: "work", place }, ...more });
 
 // days: id -> stages; the first and the last go on for ever. known(id): is their day worked out? Kino's camera looks at column `cam`.
-function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [], stalls = [], doors = [] } = {}) {
+function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [], stalls = [], doors = [], bus } = {}) {
   const kinds = Uint8Array.from(GROUND);
   for (const c of cross) kinds[5 * COLS + c] = kinds[5 * COLS + c + 1] = KIND.CROSS; // and under it the lane beside the houses across
   if (cross.length) for (let c = 0; c < COLS; c++) kinds[6 * COLS + c] = WALK;
@@ -38,7 +38,7 @@ function world(days, { known = () => true, gone = () => false, asleep = false, c
       near(x, y, r, ms, out) { let n = 0; for (const id of ids) if (!gone(id)) { const s = routines.stageAt({ id, whole: true }, ms); if (!s.inside && !s.simple) out[n++] = id; } return n; } }),
   };
   const view = { x: cam * 32 - w / 2, y: 0, w, h: 440 }, area = { x: view.x - 200, y: -200, w: w + 400, h: 840 }, stops = [at(20), at(110), at(180)];
-  const presence = createPresence({ routines, ways, citizens, places: { homes: [...homes, ...doors], workplaces: () => [shop(80), shop(120), PARK, ...stalls] }, stops, ids, who: (id) => ({ id, whole: true }), gone, kinds, cols: COLS });
+  const presence = createPresence({ routines, ways, citizens, places: { homes: [...homes, ...doors], workplaces: () => [shop(80), shop(120), PARK, ...stalls] }, stops, ids, who: (id) => ({ id, whole: true }), gone, bus, kinds, cols: COLS });
   const seen = (p) => p.x >= view.x && p.x < view.x + view.w && p.y >= view.y && p.y < view.y + view.h, shown = new Map(), bad = [];
   const g = { ms: NINE, citizens, presence, view, area, days, again, said, asked, bad, seen,
     get people() { return Array.from({ length: citizens.count }, (_, i) => citizens.at(i)); }, find: (id) => g.people.find((p) => p.id === id),
@@ -156,6 +156,21 @@ test("Kino is elsewhere all at once, forty minutes later: nobody stays as they w
   g.presence.clear(g.ms, g.view.x + 480, 200); tick(); g.presence.fill(g.area, g.view);
   assert.deepEqual(g.people.map((p) => p.id).sort(), [4, 5, 6, 7, 8]);
   for (const id of [4, 5, 6, 7]) assert.ok(Math.abs(g.presence.lives.get(id).at - g.ms) < 100 && !g.presence.lives.get(id).stray, `${id} lives in the past`);
+});
+
+test("in full view at the stop: they wait, and are gone with the next bus that comes by, not before", () => {
+  let by = null; // where a bus is
+  const way = walk(house(100), STOP, 1), end = (way.to - NINE) / MIN, bus = (x, y) => by !== null && Math.abs(x - by) < 64;
+  const g = world({ 4: [indoors("home", house(100), -999, 1), way, stage("bus", at(180), end, end + 20, { inside: true, start: STOP, for: { what: "work" } }), indoors("work", shop(120), end + 20, 1e6)] }, { bus });
+  by = at(104).x; // one that passes while they are on the way there takes nobody
+  assert.ok(g.run(60000, () => g.presence.lives.get(4)?.s?.what === "bus" && !g.find(4)?.way && g.find(4)?.move === 0) > 0);
+  by = null;
+  g.run(5000);
+  assert.ok(g.find(4), "gone without a bus");
+  by = at(110).x;
+  g.run(100);
+  assert.ok(!g.find(4) && g.presence.where(4).inside);
+  assert.deepEqual(g.bad.map((b) => b.split(" at ")[0]), ["4 vanishes"]);
 });
 
 test("a stray says nothing of a day that is not where they are", () => {

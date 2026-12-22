@@ -23,7 +23,7 @@ const REACH = 640; // units from their block to where they should be, for them t
 const PASSING = 10, EXTRA = 4; // passers-by at most; places over the limit for whoever comes first
 const FOLLOWED = 200, FOLLOW_MS = 6000, KEPT_MS = 60000; // units: whom he has walked so near to for so long, he follows; remembered so long after
 const NEARER = 96; // units nearer than the furthest out of view, to be given their place
-const BUS_MS = 15000; // at a stop, while somebody looks; then they walk on
+const BUS_MS = 60000; // at a stop, while somebody looks and no bus comes; then they walk on
 const SHUNNED_MS = 90000; // a crosswalk that did not get safe
 const AT_THE_DOOR = 3000, WAIT_OUT = 10000; // ms: just setting off, by a door in view, they wait inside for room in the street, so long at most
 const BACK = 5; // stages looked back over, for a way that comes from out of view
@@ -36,8 +36,8 @@ const NO_DOOR = new Set(["stall", "gasolinera", "stop", "away", "street"]);
 const STROLLS = new Set(["dog", "running", "walk", "outing", "cycling", "stroll"]);
 
 /** routines, ways, citizens, places: as made by their modules; stops: those of ways. ids: everybody. who(id): whoIs. gone(id): drowned.
- *  roofed(c, r): is there a building on that cell? kinds, cols: the walk grid. */
-export function createPresence({ routines, ways, citizens, places, stops = [], ids, who, gone = () => false, roofed = () => false, kinds, cols, tile = 32 }) {
+ *  roofed(c, r): is there a building on that cell? bus(x, y): is one going by there? kinds, cols: the walk grid. */
+export function createPresence({ routines, ways, citizens, places, stops = [], ids, who, gone = () => false, roofed = () => false, bus = () => false, kinds, cols, tile = 32 }) {
   const table = routines.timetable(ids), all = new Set(ids), lives = new Map(), records = [], verdicts = new Map(), found = [], spot = { x: 0, y: 0, dir: 0 };
   let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false, over = 0, followed = -1, keptUntil = 0, midX = 0, midY = 0;
 
@@ -189,7 +189,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       return;
     }
     if (r.stray) return;
-    if (s.inside) { if ((r.waited += dt) > BUS_MS) walkOn(r); return; } // at a stop
+    if (s.inside) { if (bus(p.x, p.y)) citizens.leave(p); else if ((r.waited += dt) > BUS_MS) walkOn(r); return; } // at a stop
     r.at += dt * (r.at < now ? HURRY : 1);
     if (r.at >= s.to) return advance(r);
     if (!nextTo(p, s.place, r.range + 4)) citizens.halt(p); // driven off: back again
