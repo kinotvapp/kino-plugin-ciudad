@@ -989,7 +989,8 @@ function laderaPass(seed, ground, bld, aprons, blocksY, gidOf) {
   const flow = dense([course[0], ...course]);
   const bridges = [], covers = new Set(), trod = [];
   for (const p of paths) {
-    const y = (p + 1) * 32, pts = smooth([[165.7, 0], [168, 0.6], [171, 0], [174, 0], [177, -0.6], [180.5, 0]].map(([x, d]) => [x * 32, y + d * 32]), false);
+    // the ring street is a cell wider beside some junctions: start on the sidewalk, wherever it is
+    const y = (p + 1) * 32, from = [p, p + 1].some((r) => paved(at(165, r))) ? 166.7 : 165.7, pts = smooth([[from, 0], [168.2, 0.6], [171, 0], [174, 0], [177, -0.6], [180.5, 0]].map(([x, d]) => [x * 32, y + d * 32]), false);
     lay("path", pts, 32);
     for (const [x, py] of dense([pts[0], ...pts])) {
       trod.push({ x, y: py, r: 16 });
