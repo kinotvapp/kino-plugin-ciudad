@@ -34,9 +34,5 @@
         "phone"
       ]
     }
-  },
-  "signature": {
-    "authorKey": "82b87b938e0a95b142467c815a8823cb54310a13a828c3c4c77b1eda43294ae6",
-    "value": "ac7dc3a58cb05ef3cb0d444c2bf46a7959fea69e1169ace77a5496ef935d6b15795c031ca31e405ef354d4970eb1aedf548bd92b7ea9c4306851b6eb942b1c04"
   }
 }
