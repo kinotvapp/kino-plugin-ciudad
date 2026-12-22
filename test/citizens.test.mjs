@@ -127,17 +127,22 @@ test("appears only off screen, never over the limit", () => {
   assert.ok(appeared > 20, "only " + appeared + " appeared");
 });
 
-test("lowering the limit removes nobody at once", () => {
-  const c = city();
+test("over the limit, only people off screen leave, and at once", () => {
+  const c = city(), view = { x: 0, y: 0, w: SIZE, h: 1000 };
   c.fill(ALL);
   assert.equal(c.count, 64);
+  const seen = () => people(c).filter((p) => p.y < 990).map((p) => p.id); // 10 inside, so one step cannot take them out
+  const before = seen();
+  assert.ok(before.length > 4 && before.length < 30, before.length + " on screen");
+  c.limit = 32;
+  c.update(16, FAR, ALL, view);
+  assert.equal(c.count, 32);
+  for (const id of before) assert.ok(people(c).some((p) => p.id === id), `id ${id} vanished on screen`);
   c.limit = 16;
-  assert.equal(c.limit, 16);
+  c.update(16, FAR, ALL, ALL);
+  assert.equal(c.count, 32, "everybody is on screen");
   c.update(300, FAR, ALL, NONE);
-  assert.equal(c.count, 64);
-  c.update(300, FAR, AWAY, NONE);
-  c.update(300, FAR, ALL, NONE);
-  assert.ok(c.count > 0 && c.count <= 16);
+  assert.equal(c.count, 16);
   c.limit = 1;
   assert.equal(c.limit, 16);
   c.limit = 999;
@@ -147,6 +152,38 @@ test("lowering the limit removes nobody at once", () => {
   none.update(300, FAR, ALL, NONE);
   assert.equal(none.limit, 0);
   assert.equal(none.count, 0);
+});
+
+// What main.js passes with Kino at the spawn (cell 54,53) of a 20:9 screen: the camera's rect while running,
+// grown by 128, and while he stands, grown by 48.
+const NEAR = { x: 966, y: 1292, w: 1556, h: 841 }, SEEN = { x: 1208, y: 1445, w: 1071, h: 535 };
+
+test("the streets fill evenly at any limit", () => {
+  // Share of the people in each quarter of the area, top to bottom.
+  const quarters = (max) => {
+    const c = city({ max }), q = [0, 0, 0, 0];
+    c.fill(NEAR);
+    for (const p of people(c)) q[Math.floor((p.y - NEAR.y) / NEAR.h * 4)] += 1 / c.count;
+    return q;
+  };
+  const all = quarters(1000);
+  for (const max of [16, 32, 48]) quarters(max).forEach((v, i) => assert.ok(Math.abs(v - all[i]) < 0.12, `limit ${max}, quarter ${i}: ${v.toFixed(2)}, ${all[i].toFixed(2)} without one`));
+});
+
+test("while Kino stands still the streets stay as lively as at first", () => {
+  const c = city();
+  const kino = { x: 1744, y: 1712, vx: 0, vy: 0, running: false };
+  const seen = () => people(c).filter((p) => p.x >= SEEN.x && p.x < SEEN.x + SEEN.w && p.y >= SEEN.y && p.y < SEEN.y + SEEN.h).length;
+  c.fill(NEAR);
+  const n = c.count, first = seen();
+  assert.ok(first > 15 && n > 50);
+  let sum = 0, times = 0;
+  for (let ms = 0; ms < 300000; ms += 50) {
+    c.update(50, kino, NEAR, SEEN);
+    if (ms >= 240000) { sum += seen(); times++; }
+  }
+  assert.equal(c.count, n);
+  assert.ok(sum / times >= first * 0.7, `${(sum / times).toFixed(1)} on screen after 4 minutes, ${first} at first`);
 });
 
 const PLAZA = Array(8).fill("wwwwwwww");
@@ -327,6 +364,22 @@ test("pushed away from the curb, they start over from where they land", () => {
     }
   }
   assert.ok(pushed > 10, "only " + pushed);
+});
+
+test("at the edge of the area they turn round, on a square or before a crosswalk that leads out", () => {
+  let turned = 0;
+  for (const rows of [PLAZA, STREET]) for (let n = 0; n < 20; n++) {
+    let skip = n;
+    const { c, p } = lone(rows, (q) => q.x < 96 && skip-- <= 0), area = { x: 0, y: 0, w: 140, h: 256 };
+    let last = -1;
+    for (let i = 0; i < 2000; i++) {
+      c.update(16, FAR, area, AWAY);
+      assert.equal(c.count, 1, `walked out at ${p.x},${p.y}`);
+      if (last === 2 && p.dir === 6) turned++;
+      last = p.dir;
+    }
+  }
+  assert.ok(turned > 20, "only " + turned);
 });
 
 test("order", () => {

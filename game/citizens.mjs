@@ -35,6 +35,7 @@ function random(p) {
   p.rng = s;
   return s >>> 0;
 }
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
 export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max = 64, perSector = 3, seed = 1, mayCross = () => true }) {
@@ -44,10 +45,14 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: 0,
     pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, home: 0, curb: -1, held: 0 }));
   const sorted = [], weights = new Uint8Array(8);
-  let count = 0, limit = max, since = 0;
+  let count = 0, limit = max, since = 0, bounds = null; // bounds: the area of the last update
 
   const kind = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows ? kinds[r * cols + c] : SOLID;
   const walkable = (c, r) => { const k = kind(c, r); return k === WALK || k === CROSS; };
+
+  // Is the spot this person would take in that cell inside the area? They turn round at its edge: who walks out while Kino
+  // stands still cannot come back if their home is on screen, and the streets would slowly empty.
+  const stays = (p, c, r) => inside(bounds, (c + 0.5) * tile + p.ox, (r + 0.5) * tile + p.oy);
 
   function activate(id, sx, sy, area, view) {
     for (let i = 0; i < 8; i++) {
@@ -71,9 +76,13 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   function spawn(area, view) {
     const x0 = Math.max(0, Math.floor(area.x / span)), x1 = Math.min(sectorsX - 1, Math.floor((area.x + area.w) / span));
     const y0 = Math.max(0, Math.floor(area.y / span)), y1 = Math.min(sectorsY - 1, Math.floor((area.y + area.h) / span));
-    for (let sy = y0; sy <= y1; sy++) for (let sx = x0; sx <= x1; sx++) for (let slot = 0; slot < perSector; slot++) {
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, n = w * h;
+    // The first neighbour of every sector, then the second... in golden-ratio strides, so any limit spreads them evenly.
+    let stride = Math.round(n * 0.618);
+    while (gcd(stride, n) > 1) stride++;
+    for (let slot = 0; slot < perSector; slot++) for (let i = 0, k = 0; i < n; i++, k = (k + stride) % n) {
       if (count >= limit) return;
-      const id = (sy * sectorsX + sx) * perSector + slot;
+      const sx = x0 + k % w, sy = y0 + Math.floor(k / w), id = (sy * sectorsX + sx) * perSector + slot;
       if (!active[id]) activate(id, sx, sy, area, view);
     }
   }
@@ -86,9 +95,9 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   }
 
   // From the sidewalk: a cell of sidewalk, or a crosswalk with sidewalk at its far end (some at the city's edge have none).
-  function leads(c, r, d) {
+  function leads(p, c, r, d) {
     while (kind(c, r) === CROSS) { c += DX[d]; r += DY[d]; }
-    return kind(c, r) === WALK;
+    return kind(c, r) === WALK && stays(p, c, r);
   }
 
   // Onto the crosswalk from the sidewalk only when it is safe; until then they stand facing it.
@@ -122,7 +131,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     for (let d = 0; d < 8; d++) {
       // A diagonal (odd d) also needs both cells beside it, all sidewalk: crosswalks are crossed straight.
       const c2 = c + DX[d], r2 = r + DY[d];
-      const open = d & 1 ? kind(c2, r2) === WALK && kind(c2, r) === WALK && kind(c, r2) === WALK : kind(c, r) === WALK ? leads(c2, r2, d) : walkable(c2, r2);
+      const open = d & 1 ? kind(c2, r2) === WALK && kind(c2, r) === WALK && kind(c, r2) === WALK && stays(p, c2, r2) : kind(c, r) === WALK ? leads(p, c2, r2, d) : walkable(c2, r2);
       const turn = (d - p.dir + 8) % 8;
       weights[d] = !open || r2 * cols + c2 === ban ? 0 : turn === 0 ? 10 : turn <= 2 || turn >= 6 ? 2 : 1;
       if (turn >= 3 && turn <= 5) back += weights[d]; else total += weights[d];
@@ -206,10 +215,12 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     set limit(v) { limit = Math.min(max, Math.max(16, Math.floor(v))); },
     fill(area) { spawn(area, null); },
     update(dtMs, kino, area, view) {
+      bounds = area;
       for (let i = count - 1; i >= 0; i--) {
         const p = pool[i];
         step(p, dtMs, kino);
-        if (inside(area, p.x, p.y)) continue;
+        // Over the limit (a slow device lowered it) people leave at once, but only off screen.
+        if (inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y))) continue;
         active[p.id] = 0;
         pool[i] = pool[--count];
         pool[count] = p;
