@@ -1,4 +1,5 @@
 // Day and night: the hour's colour, the map's lights in a grid, and the ones to draw each frame. Pure; only createLights allocates.
+import { MARQUEE_Z, cinemas } from "./cinema.mjs";
 import { LEANING, leanZ } from "./houses.mjs";
 
 export const MAX_LIGHTS = 64; // the most seen, running past the busiest junctions
@@ -32,22 +33,23 @@ export const lampsOn = (hour, id) => { const h = wrap(hour); return h >= 17.75 +
 
 // Colours are how much of the way from the hour's colour to full daylight a light goes in each channel, so a pool never
 // saturates with a hard rim and pales as the day comes. Over 1 widens the bright middle.
-const LAMP = [1, 0.8, 0.36], LANTERN = [1, 0.66, 0.18], POLE = [1, 0.62, 0.14], WINDOW = [1, 0.68, 0.2], PUMP = [0.85, 0.92, 0.95], STATION = [0.95, 0.8, 0.6];
+const LAMP = [1, 0.8, 0.36], LANTERN = [1, 0.66, 0.18], POLE = [1, 0.62, 0.14], WINDOW = [1, 0.68, 0.2], PUMP = [0.85, 0.92, 0.95], STATION = [0.95, 0.8, 0.6], BULBS = [0.75, 0.44, 0.06], PLATE = [1.2, 1.05, 0.85], SPARK = [1, 0.95, 0.75];
 const LAMPS = { lamp: { rgb: LAMP, size: 270, u: 0.25, v: 0.38 }, streetlamp: { rgb: LAMP, size: 230, u: 0.25, v: 0.38 }, lantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.3 }, streetlantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.3 }, pole: { rgb: POLE, size: 260, u: 0.85, v: 0.53 } }; // u, v: the bulb in the art; a mirrored variant has it on the other side
 const SHOPS = {
   tienda: [0.4, 0.8, 0.45], panaderia: [0.9, 0.6, 0.28], drogueria: [0.3, 0.7, 0.9], corrientazo: [0.95, 0.45, 0.3],
-  banco: [0.7, 0.62, 0.4], cine: [0.95, 0.75, 0.3], taller: [0.85, 0.55, 0.3], gasolinera: [0.95, 0.75, 0.7],
+  banco: [0.7, 0.62, 0.4], taller: [0.85, 0.55, 0.3], gasolinera: [0.95, 0.75, 0.7],
 };
 const HEAD = [1.3, 1.2, 0.85], TAIL = [1.2, 0.05, 0.03], BLUE = [0, 0.3, 1.5], RED = [1.3, 0, 0.05], SCREEN = [0.45, 0.62, 0.9];
 const SIGNAL = [[0.8, 1.6, 1], [1.6, 1.4, 0.6], [1.6, 0.7, 0.6]]; // green, yellow, red
 const FLOOR_H = 32, SIGN_Z = 16, STATION_Z = 20, BEACON_MS = 260;
+const LAST_SHOWING = 23.5, RUN_MS = 2400, RUNNERS = 3; // the lights that run along the flagship's marquee, and how long one takes
 
 /** { list, draw }: list = the map's lights. */
 export function createLights(objects, PROPS) {
   const list = [], grid = new Map();
   // until: the hour it goes out if that comes before dawn (over 24: after midnight), 30 = stays on till dawn.
-  const add = (id, x, y, z, w, h, [r, g, b], k = 1, until = 30, angle = 0, cone = 0) => {
-    const L = { id, x, y, z, w, h, r: r * k, g: g * k, b: b * k, until, angle, cone }, key = Math.floor(y / CELL) * 4096 + Math.floor(x / CELL);
+  const add = (id, x, y, z, w, h, [r, g, b], k = 1, until = 30, angle = 0, cone = 0, runX = 0, runY = 0, phase = 0) => {
+    const L = { id, x, y, z, w, h, r: r * k, g: g * k, b: b * k, until, angle, cone, runX, runY, phase }, key = Math.floor(y / CELL) * 4096 + Math.floor(x / CELL);
     list.push(L);
     (grid.get(key) ?? grid.set(key, []).get(key)).push(L);
   };
@@ -56,6 +58,13 @@ export function createLights(objects, PROPS) {
     const dx = face === "e" ? 1 : face === "w" ? -1 : 0, dy = face === "s" ? 1 : face === "n" ? -1 : 0, out = long / 2 - 8;
     add(id, x + w / 2 + dx * (w / 2 + out), y + h / 2 + dy * (h / 2 + out), 0, wide, long, rgb, k, until, Math.atan2(dx, -dy), 1);
   };
+  for (const { id, top, face, flagship, marquee: m, plate, clapper } of cinemas(objects, FLOOR_H)) {
+    const lit = (r, z, more, rgb) => add(id, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, z, r.x1 - r.x0 + more, r.y1 - r.y0 + more, rgb, 1, LAST_SHOWING);
+    lit(m, MARQUEE_Z, 170, BULBS); lit(plate, top + SIGN_Z, 60, PLATE); lit(clapper, top + SIGN_Z, 50, PLATE);
+    if (!flagship) continue;
+    const along = face === "n" || face === "s", dx = along ? m.x1 - m.x0 : 0, dy = along ? 0 : m.y1 - m.y0;
+    for (let i = 0; i < RUNNERS; i++) add(id, (m.x0 + m.x1) / 2, (m.y0 + m.y1) / 2, MARQUEE_Z, 44, 44, SPARK, 1, LAST_SHOWING, 0, 0, dx, dy, i / RUNNERS);
+  }
   // Who is still up: most go to bed between 21:00 and 22:30, one in eight is up all night.
   const windows = (id, x, y, w, h, face) => { if (hash(id, 2) < 0.45) spill(id, x, y, w, h, face, 90, 80, WINDOW, 1, hash(id, 3) < 0.125 ? 30 : 21 + 1.5 * hash(id, 4)); };
   for (const { id, type, x, y, w, h, properties: p } of objects) {
@@ -115,7 +124,12 @@ export function createLights(objects, PROPS) {
     const c0 = Math.floor((view.x - 128) / CELL), c1 = Math.floor((view.x + view.w + 128) / CELL), r1 = Math.floor((view.y + view.h + 128) / CELL);
     for (let r = Math.floor((view.y - 128) / CELL); r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const cell = grid.get(r * 4096 + c);
-      if (cell) for (let i = 0; i < cell.length; i++) { const L = cell[i]; if (since < L.until && lampsOn(hour, L.id)) offer(L.x, L.y, L.z, L.w, L.h, L.r, L.g, L.b, L.angle, L.cone); }
+      if (cell) for (let i = 0; i < cell.length; i++) { const L = cell[i];
+        if (since >= L.until || !lampsOn(hour, L.id)) continue;
+        // -0.5 to 0.5 along the run, dark at both ends; a light that stands still stays at 0, full on
+        const t = L.runX || L.runY ? (clock / RUN_MS + L.phase) % 1 - 0.5 : 0, k = Math.cos(Math.PI * t);
+        offer(L.x + L.runX * t, L.y + L.runY * t, L.z, L.w, L.h, L.r * k, L.g * k, L.b * k, L.angle, L.cone);
+      }
     }
     // When there are too many, the farthest fade out; the reach moves slowly, so one more light does not dim the others at once.
     const want = n > MAX_LIGHTS ? near[MAX_LIGHTS].d : 2 * Math.hypot(camW, camH);

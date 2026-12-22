@@ -12,7 +12,7 @@ export function shopBoxes(objects, atlas, { tile, floorH }) {
       const px = x + (w - PUMP_W) / 2, py = y + (h - PUMP_D) / 2;
       add(px, py, px + PUMP_W, py + PUMP_D, 0, PUMP_H, atlas.pump);
     }
-    if (!atlas.signs[type]) continue;
+    if (!atlas.signs[type] || type === "cine") continue; // cinema.mjs builds the cinemas
     const faces = p.faces ?? "";
     for (let i = 0; i < w; i += tile) {
       const a = x + i, b = Math.min(a + tile, x + w);
