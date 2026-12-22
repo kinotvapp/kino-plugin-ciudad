@@ -8,11 +8,12 @@ export function createHealth({ max = 100, invulnMs = 1000, regenDelayMs = 4000, 
     get phase() { return phase; },
     get invulnerable() { return invuln > 0; },
     get blink() { return blink; },
-    hit(damage) {
-      if (phase !== 'alive' || invuln > 0) return false;
+    // sure: the invulnerable window does not save him (the lake).
+    hit(damage, sure = false) {
+      if (phase !== 'alive' || (invuln > 0 && !sure)) return false;
       value = Math.max(0, value - damage);
       sinceHit = 0;
-      if (value === 0) { phase = 'off'; offLeft = offMs; invuln = 0; } else invuln = invulnMs;
+      if (value === 0) { phase = 'off'; offLeft = offMs; invuln = 0; } else invuln = Math.max(invuln, invulnMs);
       blinkT = 0;
       return true;
     },
