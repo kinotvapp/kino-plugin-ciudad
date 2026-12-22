@@ -189,7 +189,7 @@ function short(s, max = LINE_MAX) {
 }
 
 /**
- * person: from citizens.mjs; who: whoIs(person); look: LOOKS[person.look]; where: whereIs(); doing: doingOf();
+ * person: from citizens.mjs; who: what whoIs() of identity.mjs gives; look: LOOKS[person.look]; where: whereIs(); doing: doingOf();
  * memory: from createMemory(); people: whoIs of their neighbours; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
  */
 export function describe(person, { who, look, where, doing, memory, people, now }, lang) {

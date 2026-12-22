@@ -4,13 +4,13 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { KIND, cityKinds, hash } from "../game/citizens.mjs";
+import { KIND, PER_SECTOR, cityKinds, hash, personId, sectorOf } from "../game/citizens.mjs";
 import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
 import { LOOKS } from "../game/looks.mjs";
-import { couple as married, PER_SECTOR, personId, sectorOf } from "../game/identity.mjs";
+import { couple as married } from "../game/identity.mjs";
 import { HOMES_VERSION, createPlaces, doorFinder, flatOf, pointOf, roomOf } from "../game/places.mjs";
 
 const SECTOR = 8, NEAR = 12, FAR = 20; // cells; homes are looked for near, then far

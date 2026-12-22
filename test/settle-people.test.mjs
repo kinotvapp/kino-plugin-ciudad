@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { KIND, hash } from "../game/citizens.mjs";
+import { KIND, PER_SECTOR, hash, personId, sectorOf } from "../game/citizens.mjs";
 import { LOOKS } from "../game/looks.mjs";
-import { couple, PER_SECTOR, personId, sectorOf } from "../game/identity.mjs";
+import { couple } from "../game/identity.mjs";
 import { createPlaces, doorFinder, pointOf } from "../game/places.mjs";
 import { loadMap, previousOf, sectorsOf, settle, settleMap, walkKindsOf, write } from "../tools/settle_people.mjs";
 

@@ -1,8 +1,6 @@
 // Where a point of the city is (neighbourhood, side, ground, street, landmarks) and where its people live. Built once from the map
 // and homes.json; answers are computed when asked. Pure.
-import { KIND, cityKinds, hash } from "./citizens.mjs";
-// shortcut: replace with `sectorOf` of citizens.mjs when it exports it.
-import { sectorOf } from "./identity.mjs";
+import { KIND, cityKinds, hash, sectorOf } from "./citizens.mjs";
 const CELL = 32, M = 3 / 32, BLOCK_M = 50, BLOCK = BLOCK_M / M; // 32 units = 3 m
 const PARK_CELLS = 16; // smaller grass patches are not a park
 
