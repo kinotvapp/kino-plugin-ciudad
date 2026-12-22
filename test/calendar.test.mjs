@@ -40,3 +40,11 @@ test("days to a date, and birthdays gone by since day 0", () => {
     assert.equal(birthdaysSince0(7, ms), passed, `${ms}`);
   }
 });
+
+test("born on the 1st of January: the age identity gives on day 0, a year more on day 360", () => {
+  for (const id of [581, 1625, 4369, 5196]) {
+    assert.equal(yearDayOf(id), 0);
+    assert.deepEqual([0, 1, 359, 360, 720].map((d) => birthdaysSince0(id, day(d))), [0, 0, 0, 1, 2], `${id}`);
+    assert.equal(daysTo(birthdayOf(id), 0), 0, "and they do celebrate");
+  }
+});

@@ -19,5 +19,5 @@ export const yearDayOf = (id, seed = 1) => hash(seed, id, SALT) % YEAR;
 export const birthdayOf = (id, seed = 1) => { const d = yearDayOf(id, seed); return { day: d % MONTH + 1, month: Math.floor(d / MONTH) + 1 }; };
 /** Days until the date comes round: 0 on the day. */
 export const daysTo = (date, ms) => ofYear(yearDay(date) - dayOf(ms));
-/** How many birthdays they have had from day 0 to today, both included. */
-export const birthdaysSince0 = (id, ms) => Math.floor((dayOf(ms) - yearDayOf(id)) / YEAR) + 1;
+/** How many birthdays they have had after day 0 (on which identity's age is theirs, birthday or not). */
+export const birthdaysSince0 = (id, ms) => Math.floor((dayOf(ms) - yearDayOf(id)) / YEAR) - Math.floor(-yearDayOf(id) / YEAR);

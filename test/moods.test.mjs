@@ -187,3 +187,9 @@ test("fear and anger come first, happiness before the partner's sadness", () => 
   b.memory.note(9, "hit");
   assert.deepEqual(b.told(7, { spouse: 9 }), ["happy:birthday:7", "sad:spouse:kino"]);
 });
+
+test("happy since 0:00, their own before their partner's", () => {
+  const { mood, told } = on(SEVEN); // 10:00; 281 was born the same day
+  assert.deepEqual(mood(7, { ms: SEVEN * DAY + 600_000 }).map((m) => [m.since, m.left]), [[SEVEN * DAY, DAY - 600_000]]);
+  assert.deepEqual(told(7, { spouse: 281 }), ["happy:birthday:7", "happy:birthday:281"]);
+});

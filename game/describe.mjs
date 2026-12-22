@@ -4,7 +4,7 @@ import { POSE } from "./citizens.mjs";
 import { birthdayOf, birthdaysSince0, dateOf, daysTo, sayDate, yearDayOf, YEAR } from "./calendar.mjs";
 import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
-import { moodOf } from "./moods.mjs";
+import { moodOf, SCARED_MS } from "./moods.mjs";
 
 export const DOING = ["walking", "waiting to cross", "crossing", "standing", "fighting Kino", "running away", "on the floor", "startled"];
 const WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4; // p.move, private in citizens.mjs
@@ -71,7 +71,8 @@ const WORDS = {
     manner: { angry: (by) => `Cuando habla de ${by || "Kino"} se le nota la rabia`, scared: (by) => `Cuando habla de ${by || "Kino"} le tiembla la voz`, sad: () => "Habla bajito y sin muchas ganas", happy: () => "Habla con una sonrisa" },
     today: (day, date, time, part) => `Hoy es ${day} ${date}, ${time} ${part}`, birthdayNow: (age) => age ? `Hoy es su cumpleaños: cumple ${age} años` : "Hoy es su cumpleaños",
     birthdayOn: (date, days) => days === 1 ? "Cumple años mañana" : days <= 7 ? `Cumple años en ${days} días` : `Cumple años el ${date}`,
-    turns: (age) => age ? `¡Hoy cumple ${age} años!` : "¡Hoy es su cumpleaños!", andToday: () => ", ¡y en su cumpleaños!",
+    turns: (age) => age ? `¡Hoy cumple ${age} años!` : "¡Hoy es su cumpleaños!",
+    bothNow: (age) => `Hoy cumplen años los dos${age ? `: cumple ${age} años` : ""}`, bothTurn: "¡Hoy cumplen años los dos!", andToday: () => ", ¡y en su cumpleaños!",
     pet: (pet, coat) => `Tiene ${{ dog: ["una perra", "un perro"], cat: ["una gata", "un gato"] }[pet.kind][pet.sex === "f" ? 0 : 1]}${coat ? ` ${coat}` : ""}`, noPet: () => "No tiene mascota",
     years: (n) => `${n} años`,
     who: (name, age, woman) => `${name} es ${woman ? "una mujer" : "un hombre"}${age ? ` de ${age} años` : ""}`,
@@ -128,7 +129,7 @@ const WORDS = {
       },
       spouse: (name, partner, woman, blow) => `${woman ? "She" : "He"} is sad: ${name ? `${name}, ${woman ? "her" : "his"} ${partner},` : `${woman ? "her" : "his"} partner`} ${blow ? "was hit" : "got into a fight"}`,
       loss: (woman) => `${woman ? "She" : "He"} is in mourning`,
-      happy: (woman) => `${woman ? "She" : "He"} is happy`, glad: (woman, name, partner) => `${woman ? "She" : "He"} is glad: it is ${name ? `${name}'s birthday, ${woman ? "her" : "his"} ${partner}` : `${woman ? "her" : "his"} partner's birthday`}`,
+      happy: (woman) => `${woman ? "She" : "He"} is happy`, glad: (woman, name, partner) => `${woman ? "She" : "He"} is glad: it is ${woman ? "her" : "his"} ${name ? `${partner} ${name}` : "partner"}'s birthday`,
     },
     moodShort: { glad: (woman, name) => `Glad: it is ${name ? `${name}'s` : "their partner's"} birthday`, angry: (woman, by) => `Angry at ${by || "Kino"}`, scared: (woman, by) => `Afraid of ${by || "Kino"}`, sad: (woman, by) => `Sad after the fight with ${by || "Kino"}`,
       spouse: (name, blow) => `Sad: ${name || "their partner"} ${blow ? "was hit" : "got into a fight"}` },
@@ -139,7 +140,8 @@ const WORDS = {
     manner: { angry: (by) => `Anger shows when talking about ${by || "Kino"}`, scared: (by) => `The voice shakes when talking about ${by || "Kino"}`, sad: () => "Speaks softly, without much spirit", happy: () => "Speaks with a smile" },
     today: (day, date, time, part) => `Today is ${day} ${date}, ${time} ${part}`, birthdayNow: (age, woman) => `Today is ${woman ? "her" : "his"} birthday${age ? `: ${woman ? "she" : "he"} turns ${age}` : ""}`,
     birthdayOn: (date, days) => days === 1 ? "Birthday tomorrow" : days <= 7 ? `Birthday in ${days} days` : `Birthday on ${date}`,
-    turns: (age) => age ? `Turns ${age} today!` : "Birthday today!", andToday: (woman) => `, and on ${woman ? "her" : "his"} birthday!`,
+    turns: (age) => age ? `Turns ${age} today!` : "Birthday today!",
+    bothNow: (age, woman) => `They both have a birthday today${age ? `: ${woman ? "she" : "he"} turns ${age}` : ""}`, bothTurn: "Both have a birthday today!", andToday: (woman) => `, and on ${woman ? "her" : "his"} birthday!`,
     pet: (pet, coat, woman) => { const words = `${coat ? `${coat} ` : ""}${pet.kind}`; return `${woman ? "She" : "He"} has ${/^[aeiou]/i.test(words) ? "an" : "a"} ${words}`; }, noPet: (woman) => `${woman ? "She" : "He"} has no pet`,
     years: (n) => `${n}`,
     who: (name, age, woman) => `${name} is a ${woman ? "woman" : "man"}${age ? `, ${age} years old` : ""}`,
@@ -237,11 +239,13 @@ export function describe(person, { who, look, where, doing, memory, people, now 
   const whom = (m) => m.by === "kino" ? "" : nameOf(m.by); // "" is Kino
   const top = moods[0], sore = moods.some((m) => m.by === "kino" && (m.kind === "angry" || m.kind === "scared")); // then Kino is not said to be liked
   const upset = moods.some((m) => m.kind === "angry" || m.kind === "scared");
-  const spouseDay = moods.some((m) => m.cause === "birthday" && m.by !== person.id);
+  const spouseDay = moods.some((m) => m.cause === "birthday" && m.by !== person.id), both = birthday && spouseDay;
+  const joyless = upset || moods.some((m) => m.cause === "loss"); // no joy is said beside these
   // A blow or a theft on a birthday of theirs is told as such, once.
-  let onBirthday = moods.find((m) => (m.kind === "angry" || m.kind === "scared") && (m.blow || m.robbed) && Math.floor(m.since / DAY) % YEAR === yearDayOf(person.id));
+  const onBirthday = moods.find((m) => (m.kind === "angry" || m.kind === "scared") && memory.records(person.id).some((e) =>
+    (e.what === "hit" || e.what === "robbed") && e.by === m.by && memory.age(e) < SCARED_MS && Math.floor(e.at / DAY) % YEAR === yearDayOf(person.id)));
   const feeling = (m) => {
-    if (m.cause === "birthday") return m.by !== person.id ? W.mood.glad(woman, partnerName, partnerWord) : !upset && W.mood.happy(woman);
+    if (m.cause === "birthday") return m.by === person.id ? !joyless && W.mood.happy(woman) : !upset && !both && W.mood.glad(woman, partnerName, partnerWord);
     const text = told(m);
     return m === onBirthday ? `${text}${W.andToday(woman)}` : text;
   };
@@ -269,7 +273,7 @@ export function describe(person, { who, look, where, doing, memory, people, now 
     labelled(W.family, kin),
     petLine,
     now && (dated ? W.today(now.weekdayName(lang), sayDate(dateOf(ms), lang), time, part) : W.clock(now.weekdayName(lang), time, part)),
-    born && (birthday ? W.birthdayNow(age, woman) : W.birthdayOn(sayDate(born, lang), left)),
+    born && (both ? W.bothNow(age, woman) : birthday ? W.birthdayNow(age, woman) : W.birthdayOn(sayDate(born, lang), left)),
     here && W.here(here, woman),
     there && W.there(there.name, woman),
     around.length && labelled(W.near, around.map((n) => [n.name, n.metres != null && `(${[`${n.metres} m`, n.dir].filter(Boolean).join(" ")})`].filter(Boolean).join(" ")).join(", ")),
@@ -301,13 +305,13 @@ export function describe(person, { who, look, where, doing, memory, people, now 
   const lives = home && W.liveShort(home, who.visitor), addressed = lives && plate && `${lives} · ${plate}`;
   const at = [doingNow, zone].filter(Boolean).join(" · "), timed = [at, now?.text(lang)].filter(Boolean).join(" · ");
   // The mood that shows: a birthday of their own has its line, and leaves the mood's to fear, anger or grief.
-  const shown = moods.find((m) => !(m.cause === "birthday" && m.by === person.id));
+  const shown = moods.find((m) => !(m.cause === "birthday" && (m.by === person.id || both)));
   const moodLine = lost && moods.some((m) => m.cause === "loss") ? W.lost(partnerName, partnerWord, woman)
     : !shown ? "" : shown.cause === "birthday" ? W.moodShort.glad(woman, partnerName)
     : shown.cause === "spouse" ? W.moodShort.spouse(partnerName, shown.blow) : W.moodShort[shown.kind](woman, whom(shown));
   const card = [
     age ? `${name}, ${W.years(age)}` : name,
-    birthday && W.turns(age),
+    both ? W.bothTurn : birthday && W.turns(age),
     moodLine,
     [say(who.job?.title), lost ? g(W.widowed) : civil && g(W[civil])].filter(Boolean).join(" · "),
     addressed && addressed.length <= LINE_MAX ? addressed : lives,
