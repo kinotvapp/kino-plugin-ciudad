@@ -430,10 +430,10 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
       const x = (s.x0 + s.x1) / 2, y = (s.y0 + s.y1) / 2, at = nearest(x, y);
       if (at) list.push({ key: `${s.kind} ${Math.round(x)},${Math.round(y)}`, kind: s.kind, name: s.name, ...at, door: null, floors: 1, plate: null, cells: cellsOf(s), zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
     }
-    // The hot dog carts are stalls until those come: what is sold there, and nothing else, is sold by one who works there.
+    // The hot dog carts are stalls until those come. The register gives no post there (tools/staff.mjs): routines.mjs lends them to the sellers.
     for (const o of map.objects) if (o.type === "cart") {
       const at = nearest(o.x, o.y);
-      if (at) list.push({ key: `stall ${Math.round(o.x)},${Math.round(o.y)}`, kind: "stall", sells: "hot-dogs", name: CART, ...at, door: null, floors: 1, plate: null, zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
+      if (at) list.push({ key: `stall ${Math.round(o.x)},${Math.round(o.y)}`, kind: "stall", sells: "hot-dogs", cart: true, name: CART, ...at, door: null, floors: 1, plate: null, zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
     }
     places = { list, byKey: new Map(list.map((w) => [w.key, w])) };
     return list;

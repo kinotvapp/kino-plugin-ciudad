@@ -61,7 +61,7 @@ export const ERRANDS = [
   { key: "drugstore", kinds: ["drogueria"], dur: 15, w: 2, far: 80, does: [
     ["comprar un remedio", "comprando un remedio", "buy some medicine", "buying some medicine"],
     ["reclamar una fórmula", "reclamando una fórmula", "pick up a prescription", "picking up a prescription"]] },
-  { key: "mechanic", kinds: ["taller"], dur: 30, w: 1, far: 80, does: [
+  { key: "mechanic", kinds: ["taller"], dur: 30, w: 1, far: 80, ages: [18, 65], does: [
     ["mandar arreglar la cicla", "mandando arreglar la cicla", "have the bike fixed", "having the bike fixed"],
     ["preguntar por un repuesto", "preguntando por un repuesto", "ask about a spare part", "asking about a spare part"]] },
   { key: "mass", kinds: ["church"], dur: 60, w: 2, far: 80, ages: [35, 99], pair: true, does: [["oír misa", "oyendo misa", "hear mass", "hearing mass"]] },
