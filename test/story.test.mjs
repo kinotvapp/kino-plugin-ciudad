@@ -184,22 +184,24 @@ test("a failing write is tried again 10 s later, or at once on leaving", async (
   assert.equal(f.sets, 5);
 });
 
-test("a change during a slow write ends up on disk last", async () => {
-  const started = [], pending = [];
-  let disk = null;
-  const s = createStory({ storage: { get: async () => null, set: (k, v) => new Promise((r) => { started.push(v); pending.push(() => { disk = v; r(); }); }) } });
+test("a change during a slow write is written by the same call", async () => {
+  const pending = [];
+  let disk = null, sets = 0, flying = 0;
+  const s = createStory({ storage: { get: async () => null, set: (k, v) => new Promise((r) => {
+    sets++;
+    assert.equal(++flying, 1, "one write at a time");
+    pending.push(() => { flying--; disk = v; r(); });
+  }) } });
   await s.load();
   s.talked(2416, 0);
   const first = s.save();
   s.reach(...at(377, 129));
-  assert.equal(s.save(), undefined);
-  assert.equal(s.save(true), undefined);
-  assert.equal(started.length, 1, "one write at a time");
+  assert.equal(s.save(true), undefined);                      // leaving, and never called again
   pending[0]();
+  await new Promise(setImmediate);
+  pending[1]?.();
   await first;
-  const second = s.save();
-  pending[1]();
-  await second;
+  assert.equal(sets, 2);
   assert.equal(JSON.parse(disk).step, 1);
 });
 

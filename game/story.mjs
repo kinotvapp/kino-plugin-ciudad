@@ -11,8 +11,10 @@
 //   talkWith(id)      { lines, options } (options may be null) or null; an offer's options are [accept, decline]
 //   talked(id, choice)  an offer starts with choice 0; a talk step ends with any, kept in choices["<mission>.<step>"]
 //   reach(x, y)       ends an "ir" step within `near` cells
-//   load()            once at start; broken saved data starts over. A read that fails is tried again at the next save
-//   save(leaving)     writes only when something changed, one write at a time: what changes meanwhile goes in a later save.
+//   load()            once at start; broken saved data starts over. A read that fails is tried again by save (10 s later, or
+//                     at once when leaving)
+//   save(leaving)     writes only when something changed, one write at a time: the call that is writing also writes
+//                     what changes meanwhile.
 //                     After a failed read or write it tries again no sooner than 10 s later, `leaving` at once.
 //                     A promise only when it reads or writes
 import { CAST, MISSIONS } from "./story-data.mjs";
@@ -51,12 +53,12 @@ export function createStory({ storage, missions = MISSIONS, cast = CAST, onEvent
   async function write() {
     writing = true;
     if (unread) await load();
-    if (!unread && dirty) {
+    while (!unread && dirty) {
       dirty = false;
       try {
         await storage.set(KEY, JSON.stringify({ v: 1, done, mission: active?.id ?? null, step, choices }));
         failedAt = -Infinity;
-      } catch { dirty = true; failedAt = now(); }
+      } catch { dirty = true; failedAt = now(); break; }
     }
     writing = false;
   }
