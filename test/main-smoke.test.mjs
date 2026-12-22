@@ -45,7 +45,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx };\n" + anchor);
 // Opens the page again: what was stored is all that is left.
 let opened = 0;
 async function open() {
@@ -380,6 +380,80 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
   citizens.inStreet = inStreet;
   city.people.tell = tell;
   assert.deepEqual(told.find((t) => t[0] === "run_over" && t[1] === p.id), ["run_over", p.id, null]);
+});
+
+// Somebody who stands and fights, free to walk, with nothing to remember; and a cell of open sidewalk in view, for them or for two.
+const braves = () => Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).filter((p) => limitOf(p.id, 1) !== 100 && !p.sink && !(p.out > 0) && p !== city.fight.foe && !memory.of(p.id).length);
+const free = (p, x, y) => { citizens.hold(p); p.x = x; p.y = y; p.energy = 100; citizens.release(p); p.wait = 2000; };
+function inTheOpen(p, q, ok) {
+  const { cam } = __g, x0 = Math.floor((cam.x - cam.w / 2) / 32) + 2, y0 = Math.floor((cam.y - cam.h / 2) / 32) + 2;
+  for (let r = y0; r < y0 + cam.h / 32 - 3; r++) for (let c = x0; c < x0 + cam.w / 32 - 4; c++) {
+    const x = c * 32 + 16, y = r * 32 + 16;
+    if (!ok(x, y)) continue;
+    free(p, x, y); if (q) free(q, x + 32, y);
+    if (q ? citizens.settled(p, q) && citizens.settled(q, p) : citizens.settled(p, { x: -99, y: -99 })) return { x, y };
+  }
+  assert.fail("no open sidewalk in view");
+}
+
+test("two who are angry fight: it is heard, one is out for half a minute, and both remember it", () => {
+  here();
+  city.fight.reset();
+  step(150);
+  const [p, q] = braves();
+  assert.ok(q, "nobody to fight");
+  for (const o of [p, q]) memory.note(o.id, "hit", "x", 3999); // by somebody who is not here: Kino is nothing to them
+  assert.ok(until(() => city.people.mood(p.id) === "angry" && city.people.mood(q.id) === "angry", 120));
+  const me = centre(), at = inTheOpen(p, q, (x, y) => { const d = Math.hypot(x - me.x, y - me.y); return d > 60 && d < 250; }); // within hearing
+  const played = [], { sfx } = __g, { play } = sfx, scared = [], { update } = city.pigeons;
+  sfx.play = (name, place) => { if (place && !name.startsWith("pass")) played.push(name); };
+  city.pigeons.update = (dt, k, scares, area) => { scared.push(...scares.map((e) => e.type)); update(dt, k, scares, area); };
+  const { who } = city.people, asked = new Set();
+  city.people.who = (id) => (asked.add(id), who(id));
+  assert.ok(until(() => p.by === "brawl" && q.by === "brawl", 200), "they do not fight");
+  city.people.who = who;
+  assert.ok(asked.has(p.id) && asked.has(q.id), "their nerve is not asked");
+  assert.ok(until(() => p.out > 0 || q.out > 0, 800), "nobody falls");
+  sfx.play = play; city.pigeons.update = update;
+  assert.ok(played.filter((n) => n === "punch").length > 2 && played.includes("kick"), played.join());
+  assert.ok(scared.includes("blow") && scared.includes("down"), "the birds hear nothing");
+  const [up, down] = p.out > 0 ? [q, p] : [p, q], of = (o, by) => memory.of(o.id).filter((e) => e.by === by.id).map((e) => e.what);
+  assert.deepEqual([of(down, up), of(up, down)], [["lost_to_kino", "hit"], ["beat_kino"]]);
+  assert.ok(until(() => city.people.mood(down.id) === "scared", 120));
+  assert.ok(!over(signsDrawn(), down), "a sign over who is out");
+  const { x, y } = down, id = down.id, from = clock.ms;
+  assert.ok(Math.hypot(x - at.x, y - at.y) < 60);
+  until(() => down.pose !== 4, 2400);
+  assert.ok(down.id === id && Math.abs(clock.ms - from - 30000) < 2600, `${clock.ms - from} ms on the floor`);
+  assert.ok(until(() => !citizens.held(down), 80), "does not get up");
+});
+
+test("who is angry with him comes for him, with the sign over their head, and the fight is on; not who is angry with another", () => {
+  here();
+  city.fight.reset();
+  step(150);
+  const chasing = (by) => {
+    const p = braves()[0];
+    memory.note(p.id, "hit", "x", by);
+    assert.ok(until(() => city.people.mood(p.id) === "angry", 120));
+    let went = false;
+    for (let n = 0; n < 12 && !went; n++) {
+      // Three cells to his left, both on open sidewalk.
+      const at = inTheOpen(p, null, (x, y) => { free(p, x + 96, y); return citizens.settled(p, { x: -99, y: -99 }) && citizens.sees({ x, y, dir: 2 }, x + 96, y); });
+      put(at.x + 96, at.y);
+      p.dir = 2;
+      step(3);
+      went = p.after > 0;
+      if (!went) city.fight.update(0, { x: -9000, y: -9000, vx: 0, vy: 0, alive: true }); // they part, to meet again
+    }
+    return went && p;
+  };
+  assert.equal(chasing(3999), false, "after him for what somebody else did");
+  const p = chasing("kino");
+  assert.ok(p, "never comes");
+  assert.ok(over(signsDrawn(), p), "no sign");
+  assert.ok(until(() => city.fight.foe === p, 500), "never gets to him");
+  city.fight.reset();
 });
 
 test("the card closes when they are gone, out of sight or on leaving, and a tap on nobody opens nothing", () => {

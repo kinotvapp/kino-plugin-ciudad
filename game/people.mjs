@@ -79,7 +79,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
     const where = spot(x, y); // where it happened, not where each one stood
     for (let i = 0, n = 0; i < citizens.count && n < WITNESSES; i++) {
       const p = citizens.at(i);
-      if (p.id === exceptId || p.sink > 0 || Math.hypot(p.x - x, p.y - y) > SEE) continue;
+      if (p.id === exceptId || p.id === by || p.sink > 0 || Math.hypot(p.x - x, p.y - y) > SEE) continue;
       if (seen && (p.x < seen.x || p.x > seen.x + seen.w || p.y < seen.y || p.y > seen.y + seen.h)) continue;
       memory.note(p.id, what, where, by);
       n++;
@@ -130,7 +130,8 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
     load,
     /** Writes the drowned that are owed, reading first if it could not: at most once every 5 s, `leaving` now. A promise only when it tries. */
     save,
-    /** What happened to p in the street: "bumped", "hit", "lost_to_kino", "ran_away", "beat_kino", "run_over", "drowned". by: "kino", or null. */
+    /** What happened to p in the street: "bumped", "hit", "lost_to_kino", "ran_away", "beat_kino", "run_over", "drowned". by: "kino", the id of
+     *  who they fought, or null. */
     tell(what, p, by = "kino") {
       if (!p) return;
       if (what === "drowned") return drowned(p);
@@ -146,6 +147,8 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
     mood: (id) => felt.get(id) ?? null,
     /** What changes the way they walk: "sad", "scared" (of Kino), "angry" (with Kino), or null. */
     manner: (id) => manners.get(id) ?? null,
+    /** Would they fight now? Kino, if they are angry with him; else anybody, if anger is what shows. */
+    angry: (id, by) => (by === "kino" ? !!manners.get(id)?.endsWith("angry") : felt.get(id) === "angry"),
     /** { card, mood } for card.mjs, or null when they are not there. */
     card(id) {
       const p = find(id);

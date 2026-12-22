@@ -362,3 +362,26 @@ test("scared once every few seconds, not of who is behind, and a hold forgets it
   run(100);
   assert.ok(!(p.wary > 0), "minded him again at once");
 });
+
+test("a brawl: who lost, who won, who saw it, and what they and theirs feel", () => {
+  // Somebody married who stands and fights, against another who does.
+  const brave = (id) => limitOf(id, 1) !== 100, loser = Number(Object.keys(settled.people).find((id) => brave(id) && settled.people[id][2] != null));
+  const winner = others.find((id) => brave(id) && id !== loser && settled.people[loser][2] !== id), spouse = settled.people[loser][2], witness = others.find((id) => ![loser, winner, spouse].includes(id));
+  const c = city([loser, winner, witness, spouse]), [a, b] = c.list, of = (id) => c.memory.of(id).map((e) => [e.what, e.by]);
+  c.list[3].x += 900;
+  c.people.tell("hit", a, winner);
+  c.people.tell("lost_to_kino", a, winner);
+  c.people.tell("beat_kino", b, loser);
+  assert.deepEqual([of(loser), of(winner), of(witness), of(spouse)], [[["lost_to_kino", winner], ["hit", winner]], [["beat_kino", loser]], [["saw_fight", winner]], []]);
+  assert.deepEqual([loser, winner, witness, spouse].map((id) => c.memory.feels(id)), [0, 0, 0, 0], "held against Kino");
+  c.turn();
+  assert.deepEqual([loser, winner, witness, spouse].map(c.people.mood), ["scared", "angry", null, "sad"]);
+  assert.deepEqual([loser, winner].map(c.people.manner), ["sad", "sad"], "neither is about Kino");
+  // Ready for a brawl is who shows it; for Kino, only who is angry with him.
+  assert.deepEqual([loser, winner, witness].map((id) => [c.people.angry(id), c.people.angry(id, "kino")]), [[false, false], [true, false], [false, false]]);
+  c.people.tell("hit", c.list[2]);
+  c.turn();
+  const fights = brave(witness);
+  assert.deepEqual([c.people.angry(witness), c.people.angry(witness, "kino")], [fights, fights]);
+  assert.match(c.people.card(winner).card.join(" "), new RegExp(c.people.who(loser).first), "the card does not say with whom");
+});
