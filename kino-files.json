@@ -202,8 +202,8 @@
     },
     {
       "path": "game/sfx.mjs",
-      "bytes": 9876,
-      "sha256": "81f14d72fe5d00e996540a6e414368520bb449d9f1067ef0b0d7e4f9f8a1a823"
+      "bytes": 10349,
+      "sha256": "c10de11eb818a47e89922fa5f18912ab7e5009a522e85eacd29332aeaeb42714"
     },
     {
       "path": "game/signals.mjs",
@@ -242,8 +242,8 @@
     },
     {
       "path": "game/sounds/manifest.json",
-      "bytes": 2223,
-      "sha256": "a3eba53f2735705a44b7f3220140a6b201ef0bab4918d13b5909024f14538b89"
+      "bytes": 2500,
+      "sha256": "2708c93c82832139f0952a9f4bfb16faa1d542b0175e5fcd67ce04c6b77e7aa2"
     },
     {
       "path": "game/sounds/passby-bus.mp3",

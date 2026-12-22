@@ -2,7 +2,7 @@
 // the ambience looping in a buffer (never a media element), audio focus, and mute persisted by the kit.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSfx, SR, TV } from "../game/sfx.mjs";
+import { createSfx, SR, TV, AMB_CONTENT } from "../game/sfx.mjs";
 
 const param = (v = 0) => ({ value: v, ramps: [], setValueAtTime(x) { this.value = x; }, linearRampToValueAtTime(x, t) { this.ramps.push([x, t]); }, cancelScheduledValues() {} });
 const node = (extra = {}) => ({ connected: [], connect(n) { this.connected.push(n); return n; }, disconnect() { this.connected = []; }, ...extra });
@@ -12,7 +12,7 @@ function fakeContext({ panner = true } = {}) {
     createGain: () => node({ gain: param(1) }),
     createBufferSource() {
       const s = node({ buffer: null, playbackRate: param(1), started: false, stopped: false, onended: null,
-        start() { this.started = true; }, stop() { this.stopped = true; this.onended?.(); } });
+        start(when, offset = 0) { this.started = true; this.startOffset = offset; }, stop() { this.stopped = true; this.onended?.(); } });
       ac.sources.push(s); return s;
     },
     createBuffer(ch, length, sampleRate) { const d = new Float32Array(length); return { numberOfChannels: ch, length, sampleRate, duration: length / sampleRate, getChannelData: () => d }; },
@@ -113,6 +113,20 @@ test("the ambience loops in a buffer source with a fade-in and a settable level,
   assert.equal(fade.gain.ramps.at(-1)[0], 0, "fades out");
   assert.equal(ac.media.length, 0);
   assert.equal(sfx.diagState().amb, "stopped");
+});
+
+test("the ambience loops over its real content, whether or not the decoder kept the MP3 delay and padding", async () => {
+  for (const [duration, start] of [[12, 0], [12 + 2 * 1105 / SR, 1105 / SR]]) {
+    const { ac, sfx } = make();
+    ac.decodeAudioData = async (bytes) => ({ ...ac.createBuffer(1, Math.round(duration * SR), SR), url: bytes.url });
+    sfx.ambience(true);
+    await sfx.ready;
+    const [src] = ambSources(ac), d = src.buffer.duration;
+    assert.ok(Math.abs(src.loopStart - start) < 1e-4, "loopStart " + src.loopStart);
+    assert.ok(Math.abs(src.loopEnd - (start + AMB_CONTENT)) < 1e-4, "loopEnd " + src.loopEnd);
+    assert.ok(src.loopStart >= 0 && src.loopEnd > src.loopStart && src.loopEnd <= d + 1e-9, `inside (0, ${d})`);
+    assert.equal(src.startOffset, src.loopStart, "starts on the content");
+  }
 });
 
 test("mute persists through the kit and silences effects and ambience", async () => {

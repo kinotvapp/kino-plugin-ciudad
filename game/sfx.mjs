@@ -10,6 +10,9 @@ const FILES = ["passby-car", "passby-bus", "passby-moto", "horn-car", "horn-bus"
 export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
 const AMB_FADE = 0.8, DUCK = 0.3; // s; master gain while another app ducks us
+// The ambience loop's real length (manifest.json contentDuration; a test keeps them equal). A decoder that keeps the MP3
+// encoder delay (1105 samples at the start) and padding would otherwise put a gap or click at every wrap.
+export const AMB_CONTENT = 12, MP3_DELAY = 1105 / SR;
 
 // 22.05 kHz if the WebView takes it, else its default rate; null with no Web Audio at all
 const newContext = () => {
@@ -45,9 +48,11 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
     if (amb || !wantAmb || bank.muted || focusLost || !b) return;
     const t = ac.currentTime;
     amb = ac.createBufferSource(); amb.buffer = b; amb.loop = true;
+    amb.loopStart = b.duration - AMB_CONTENT > 0.001 ? Math.min(b.duration - AMB_CONTENT, MP3_DELAY) : 0;
+    amb.loopEnd = Math.min(b.duration, amb.loopStart + AMB_CONTENT);
     ambFade = ac.createGain(); ambFade.gain.setValueAtTime(0, t); ambFade.gain.linearRampToValueAtTime(1, t + AMB_FADE);
     amb.connect(ambFade); ambFade.connect(ambLevel);
-    amb.start(0);
+    amb.start(0, amb.loopStart);
   };
   const ambOff = (fade) => {
     if (!amb) return;

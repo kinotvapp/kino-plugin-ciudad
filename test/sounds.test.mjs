@@ -4,7 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { mp3Info } from './mp3-info.mjs';
-import { TV } from '../game/sfx.mjs';
+import { TV, AMB_CONTENT } from '../game/sfx.mjs';
 
 const dir = new URL('../game/sounds/', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'));
@@ -29,6 +29,10 @@ test('every expected sound is in the manifest and on disk, duration in window', 
     assert.equal(statSync(new URL(m.file, dir)).size, m.bytes, name + ' bytes');
   }
   assert.equal(manifest.length, WINDOWS.length);
+});
+
+test('the ambience loop length in sfx.mjs is the decoded content length the tool wrote', () => {
+  assert.equal(manifest.find((m) => m.name === 'ambience').contentDuration, AMB_CONTENT);
 });
 
 test('shipped files <= 350 KB in total', () => {

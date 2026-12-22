@@ -112,7 +112,8 @@ for (const name of ['passby-car', 'passby-bus', 'passby-moto', 'horn-car', 'horn
   x.forEach((v, i) => { if (Math.abs(v) > pk) { pk = Math.abs(v); pi = i; } sq += v * v; });
   const db = (v) => Math.round(20 * Math.log10(v) * 10) / 10;
   const sha256 = createHash('sha256').update(readFileSync(path)).digest('hex');
-  manifest.push({ name, file, duration, bytes, peakDb: db(pk), rmsDb: db(Math.sqrt(sq / x.length)), sha256 });
+  // contentDuration: exact decoded length (ffmpeg drops the MP3 encoder delay/padding); sfx.mjs loops the ambience on it
+  manifest.push({ name, file, duration, contentDuration: Math.round(x.length / R * 1e4) / 1e4, bytes, peakDb: db(pk), rmsDb: db(Math.sqrt(sq / x.length)), sha256 });
   report.push(`${name}: ${duration}s ${bytes}B peak ${(20 * Math.log10(pk)).toFixed(1)} dBFS at ${(pi / R).toFixed(2)}s rms ${(10 * Math.log10(sq / x.length)).toFixed(1)} dBFS`);
 }
 writeFileSync(new URL('manifest.json', OUT), JSON.stringify(manifest, null, 2) + '\n');
