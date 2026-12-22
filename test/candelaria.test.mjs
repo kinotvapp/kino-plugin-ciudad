@@ -189,8 +189,9 @@ for (const seed of [7, 8]) {
   test(`La Candelaria changes nothing outside its site (seed ${seed})`, () => {
     const was = composed(seed), site = SITE, moved = [];
     const high = towersOn(seed, was.ground, was.bld, was.chico, was.props), avenues = avenuesOn(seed, was, high.props); // the other passes after the layout
+    const mid = m.city.avenues.trunk.y + 2, station = (c, r) => r === mid && was.ground[r * W + c] === 0 && id(c, r) === 1; // tools/transit.mjs, last of all
     for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
-      const i = r * W + c, same = was.ground[i] === id(c, r) && was.bld[i] === m.bld[i] && was.flipped.has(i) === m.ground[i] > 0x7fffffff;
+      const i = r * W + c, same = (was.ground[i] === id(c, r) || station(c, r)) && was.bld[i] === m.bld[i] && was.flipped.has(i) === m.ground[i] > 0x7fffffff;
       if (within(site, c, r)) { if (!same && r >= SEAM) moved.push(c); } else assert.ok(same, `${c},${r}`);
     }
     assert.ok(moved.length && moved.every((c) => m.city.quarter.streets.some((s) => s.y + s.h > SEAM && c >= s.x - 1 && c <= s.x + 2)), `seam ${moved}`);
