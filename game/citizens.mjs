@@ -15,10 +15,11 @@ export function cityKinds(map) {
   return out;
 }
 
-export const cellOf = (p) => 40 + p.look * 10 + (p.dir > 4 ? 8 - p.dir : p.dir) * 2 + (p.phase & 1);
+export const cellOf = (p) => p.look * 10 + (p.dir > 4 ? 8 - p.dir : p.dir) * 2 + (p.phase & 1);
 export const mirrored = (p) => p.dir > 4 || ((p.dir === 0 || p.dir === 4) && p.phase === 3);
 
 const SECTOR = 8, DX = [0, 1, 1, 1, 0, -1, -1, -1], DY = [1, 1, 0, -1, -1, -1, 0, 1]; // by dirIndex
+const ASK_MS = 300, GIVE_UP_MS = 4000; // at a crosswalk that is not safe
 const IDLE = 0, WALKING = 1, DODGING = 2, TUCKED = 3; // tucked: standing at the edge of their cell while Kino passes
 
 function hash(seed, id, salt) {
@@ -36,12 +37,12 @@ function random(p) {
 }
 const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
-export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max = 64, perSector = 3, seed = 1 }) {
+export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max = 64, perSector = 3, seed = 1, mayCross = () => true }) {
   const sectorsX = Math.ceil(cols / SECTOR), sectorsY = Math.ceil(rows / SECTOR), span = SECTOR * tile;
   const active = new Uint8Array(sectorsX * sectorsY * perSector);
   // pool[0..count) are the active people.
   const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: 0,
-    pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, home: 0 }));
+    pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, home: 0, curb: -1, held: 0 }));
   const sorted = [], weights = new Uint8Array(8);
   let count = 0, limit = max, since = 0;
 
@@ -57,7 +58,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       if (!inside(area, x, y) || (view && inside(view, x, y))) return;
       const p = pool[count++];
       active[id] = 1;
-      p.id = id; p.x = x; p.y = y; p.ox = ox; p.oy = oy; p.z = 12; p.phase = 0; p.move = IDLE; p.wait = 0; p.clock = 0;
+      p.id = id; p.x = x; p.y = y; p.ox = ox; p.oy = oy; p.z = 12; p.phase = 0; p.move = IDLE; p.wait = 0; p.clock = 0; p.curb = -1;
       p.home = r * cols + c; // last WALK or CROSS cell stood on
       p.look = hash(seed, id, 10) % looks;
       p.pace = 30 + hash(seed, id, 11) % 21;
@@ -84,7 +85,24 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     p.dir = dirIndex(p.tx - p.x, p.ty - p.y);
   }
 
-  function decide(p) {
+  // From the sidewalk: a cell of sidewalk, or a crosswalk with sidewalk at its far end (some at the city's edge have none).
+  function leads(c, r, d) {
+    while (kind(c, r) === CROSS) { c += DX[d]; r += DY[d]; }
+    return kind(c, r) === WALK;
+  }
+
+  // Onto the crosswalk from the sidewalk only when it is safe; until then they stand facing it.
+  function enter(p, c, r) {
+    if (kind(c, r) !== CROSS || kind(Math.floor(p.x / tile), Math.floor(p.y / tile)) !== WALK || mayCross(c, r)) {
+      p.curb = -1;
+      return goTo(p, c, r, WALKING);
+    }
+    if (p.curb < 0) { p.curb = r * cols + c; p.held = 0; goTo(p, c, r, IDLE); }
+    p.wait = ASK_MS;
+  }
+
+  // ban: a cell not to choose, -1 for none.
+  function decide(p, ban = -1) {
     const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
     p.move = IDLE;
     if (kind(c, r) === ROAD) {
@@ -98,12 +116,15 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       if (best >= 0) goTo(p, c + DX[best], r + DY[best], WALKING);
       return;
     }
+    const c1 = c + DX[p.dir], r1 = r + DY[p.dir];
+    if (kind(c, r) === CROSS && !(p.dir & 1) && walkable(c1, r1)) return goTo(p, c1, r1, WALKING);
     let total = 0, back = 0;
     for (let d = 0; d < 8; d++) {
-      // A diagonal (odd d) also needs both cells beside it.
-      const open = walkable(c + DX[d], r + DY[d]) && (!(d & 1) || (walkable(c + DX[d], r) && walkable(c, r + DY[d])));
+      // A diagonal (odd d) also needs both cells beside it, all sidewalk: crosswalks are crossed straight.
+      const c2 = c + DX[d], r2 = r + DY[d];
+      const open = d & 1 ? kind(c2, r2) === WALK && kind(c2, r) === WALK && kind(c, r2) === WALK : kind(c, r) === WALK ? leads(c2, r2, d) : walkable(c2, r2);
       const turn = (d - p.dir + 8) % 8;
-      weights[d] = !open ? 0 : turn === 0 ? 10 : turn <= 2 || turn >= 6 ? 2 : 1;
+      weights[d] = !open || r2 * cols + c2 === ban ? 0 : turn === 0 ? 10 : turn <= 2 || turn >= 6 ? 2 : 1;
       if (turn >= 3 && turn <= 5) back += weights[d]; else total += weights[d];
     }
     // Backwards (135 and 180 degrees) only when nothing else is open.
@@ -114,7 +135,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     for (let d = 0; d < 8; d++) {
       const turn = (d - p.dir + 8) % 8;
       if ((turn >= 3 && turn <= 5) !== onlyBack) continue;
-      if (pick < weights[d]) return goTo(p, c + DX[d], r + DY[d], WALKING);
+      if (pick < weights[d]) return enter(p, c + DX[d], r + DY[d]);
       pick -= weights[d];
     }
   }
@@ -145,7 +166,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     } else if (vertical) p.ty = (r + s * dr + 0.5) * tile + p.oy;
     else p.tx = (c + s * dc + 0.5) * tile + p.ox;
     p.total = Math.hypot(p.tx - p.x, p.ty - p.y);
-    p.wait = 0;
+    p.wait = 0; p.curb = -1;
     p.move = p.total > 0 ? DODGING : TUCKED;
     if (p.total > 0) p.dir = dirIndex(p.tx - p.x, p.ty - p.y);
     p.jump = !!kino.running && !p.tuck;
@@ -154,7 +175,12 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   function step(p, dtMs, kino) {
     if (p.move !== DODGING) dodge(p, kino);
     if (p.move === TUCKED) { p.phase = 0; return; }
-    if (p.wait > 0) p.wait -= dtMs;
+    if (p.curb >= 0 && (p.held += dtMs) >= GIVE_UP_MS) {
+      const ban = p.curb;
+      p.curb = -1; p.wait = 0;
+      decide(p, ban);
+    } else if (p.wait > 0) p.wait -= dtMs;
+    else if (p.curb >= 0) enter(p, p.curb % cols, Math.floor(p.curb / cols));
     else if (p.move === IDLE) decide(p);
     if (p.move === IDLE) { p.phase = 0; return; }
     const dodging = p.move === DODGING;
