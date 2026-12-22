@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { paintAtlas } from "../game/city-art.mjs";
+import { paintAtlas, isVerticalStreet } from "../game/city-art.mjs";
 
 function fakeCtx() {
   const calls = [];
@@ -87,4 +87,25 @@ test("gutter copies run without image smoothing, and the previous setting comes 
   paintAtlas(ctx, 1024);
   assert.deepEqual([...seen], [false]);
   assert.equal(ctx.imageSmoothingEnabled, true);
+});
+
+test("crossV is one extra cell with vertical stripes that overlaps no other rect", () => {
+  const { ctx, at } = rasterCtx(1024);
+  const a = paintAtlas(ctx, 1024), q = a.crossV;
+  assert.equal(a.ground.length, 8);
+  assert.ok(Math.abs((q.u1 - q.u0) - 120 / 1024) < 1e-9 && Math.abs((q.v1 - q.v0) - 120 / 1024) < 1e-9);
+  for (const p of [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props)])
+    assert.ok(p.u1 <= q.u0 || q.u1 <= p.u0 || p.v1 <= q.v0 || q.v1 <= p.v0);
+  // It is the horizontal crosswalk transposed.
+  const h = a.ground[3], px = (r, x, y) => at(Math.round(r.u0 * 1024) + x, Math.round(r.v0 * 1024) + y);
+  for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) assert.equal(px(q, x, y), px(h, y, x), `pixel ${x},${y}`);
+});
+
+test("isVerticalStreet tells which way a crosswalk's street runs", () => {
+  // 1 sidewalk, 3 crosswalk, 0 asphalt: a two-lane street between two sidewalks.
+  const vertical = [[1, 3, 3, 1], [1, 0, 0, 1]];
+  const horizontal = [[1, 1], [3, 0], [3, 0], [1, 1]];
+  const at = (g) => (c, r) => g[r]?.[c];
+  for (const c of [1, 2]) assert.equal(isVerticalStreet(at(vertical), c, 0), true);
+  for (const r of [1, 2]) assert.equal(isVerticalStreet(at(horizontal), 0, r), false);
 });

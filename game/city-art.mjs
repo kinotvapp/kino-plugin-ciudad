@@ -41,6 +41,15 @@ const GROUND = [
   },
 ];
 
+// The same crosswalk with vertical stripes, for vertical streets. Kept out of GROUND, whose indices are tile ids.
+const CROSS_V = (r) => {
+  r("#3a3d42", 0, 0, N, N);
+  for (let x = 8; x < N; x += 24) r("#e6e6e0", x, 4, 12, N - 8);
+};
+
+// True when the street through (c, r) runs vertically: a sidewalk (ground id 1) sits directly left or right.
+export const isVerticalStreet = (idAt, c, r) => idAt(c - 1, r) === 1 || idAt(c + 1, r) === 1;
+
 // Roofs are seamless: every pattern repeats at half a cell (60 px) in both axes, with no frame and no centre mark,
 // so the roof cells of one building join into one surface. The parapet and the roof details add the 3D edge.
 const H2 = N / 2;
@@ -123,6 +132,7 @@ export function paintAtlas(ctx, size = 1024) {
   const ground = all(GROUND), roof = all(ROOFS), wall = all(WALLS), trim = all(TRIMS);
   const props = {};
   for (const k of Object.keys(PROPS)) props[k] = cell(PROPS, k);
+  const crossV = cell([CROSS_V], 0); // last, so no other cell moves
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, roof, wall, trim, props };
+  return { ground, roof, wall, trim, props, crossV };
 }
