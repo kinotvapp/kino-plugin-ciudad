@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { composed, makeCity, PROP_BOX } from "../tools/make_city.mjs";
+import { composed, makeCity, PROP_BOX, towersOn } from "../tools/make_city.mjs";
 import { QUARTER, SITE } from "../tools/candelaria.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { buildLanes, laneRoad } from "../game/lanes.mjs";
@@ -188,6 +188,7 @@ for (const seed of [7, 8]) {
 
   test(`La Candelaria changes nothing outside its site (seed ${seed})`, () => {
     const was = composed(seed), site = SITE, moved = [];
+    towersOn(seed, was.ground, was.bld, was.chico, was.props); // the other pass after the layout
     for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
       const i = r * W + c, same = was.ground[i] === id(c, r) && was.bld[i] === m.bld[i] && was.flipped.has(i) === m.ground[i] > 0x7fffffff;
       if (within(site, c, r)) { if (!same && r >= SEAM) moved.push(c); } else assert.ok(same, `${c},${r}`);
@@ -203,7 +204,10 @@ for (const seed of [7, 8]) {
 
 test("the plates of before La Candelaria are the same", () => {
   const plates = JSON.parse(readFileSync(new URL("../tools/plates.json", import.meta.url)));
-  const old = Object.entries(plates).filter(([k]) => { const [x, y] = k.split(",").map(Number); return !within(quarter, x / 32, y / 32); }).sort();
+  // the towers came after that snapshot; their plates are pinned in city-map.test.mjs
+  const towers = new Set(makeCity(7).tmj.layers.find((l) => l.name === "houses").objects.filter((o) => prop(o, "style") === "tower").map((o) => `${o.x},${o.y}`));
+  assert.equal(towers.size, 9);
+  const old = Object.entries(plates).filter(([k]) => { const [x, y] = k.split(",").map(Number); return !within(quarter, x / 32, y / 32) && !towers.has(k); }).sort();
   assert.equal(old.length, 775);
   assert.equal(createHash("sha256").update(JSON.stringify(old)).digest("hex"), "99e11fc3a87d23088be65876903775f6059a96d7681468473d8ed1b0789da80d");
 });

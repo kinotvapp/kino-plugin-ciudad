@@ -24,6 +24,17 @@ export function isSolidCell(g, c, r) {
 /** True when the cell is solid or any rect reaches into it. */
 export const touchesSolid = (g, c, r) => isSolidCell(g, c, r) || !!g.buckets?.[r * g.cols + c];
 
+/** The share of the cell under the grid's rects, 0..1; rects that do not overlap one another. */
+export function coverOf(g, c, r) {
+  const list = g.buckets?.[r * g.cols + c], s = g.size;
+  let area = 0;
+  for (let i = 0; list && i < list.length; i++) {
+    const q = list[i];
+    area += (Math.min(q.x + q.w, (c + 1) * s) - Math.max(q.x, c * s)) * (Math.min(q.y + q.h, (r + 1) * s) - Math.max(q.y, r * s));
+  }
+  return area / (s * s);
+}
+
 // True when any cell of column c between rows r0..r1 (or of row r between columns, with byRow) is solid.
 const lineSolid = (g, fixed, a0, a1, byRow) => {
   for (let i = a0; i <= a1; i++) if (byRow ? isSolidCell(g, i, fixed) : isSolidCell(g, fixed, i)) return true;

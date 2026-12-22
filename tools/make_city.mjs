@@ -6,6 +6,7 @@ import { buildLanes, laneCells } from "../game/lanes.mjs";
 import { candelaria } from "./candelaria.mjs";
 import { callesOf, CANVAS, compose } from "./layout.mjs";
 import { nameCity } from "./street-names.mjs";
+import { towers } from "./towers.mjs";
 
 const N = 112, W = 168; // N rows of the old centre (and its width); W columns
 const H = 168, ZONE = 109; // H rows; the green suburb starts below the old south ring road, now an ordinary street
@@ -1253,13 +1254,17 @@ export function composed(seed) {
   return { pieces, ...compose(pieces, seed, { mulberry32, object, int, str, placer, artBox, hit, smooth, nearRect, propBox: PROP_BOX, edge: 8 + 3 * 8 + 2 }) };
 }
 
+// the towers' pass over a composed city: changes ground, bld and woods in place
+export const towersOn = (seed, ground, bld, chico, woods) => towers(seed, { ground, bld, cols: CANVAS.W, chico, woods }, { mulberry32, object, int, str, placer, artBox, hit, PROP_BOX });
+
 export function makeCity(seed = 7) {
   const { pieces, chico, joins, ground: land, bld: built, flipped, props: added, lots, uses, park, plaza, spawn, way, alleyCells } = composed(seed);
   const { city, zone, hill } = pieces, { W: width, H: height } = CANVAS;
   const quarter = candelaria({ ground: land, bld: built, flipped, props: added }, seed, { width, height, calles: callesOf(pieces.cols), mulberry32, object, int, str, placer, artBox, hit, propBox: PROP_BOX, gidOf: (floors, style) => 8 + style * 8 + floors });
+  const high = towersOn(seed, land, built, chico, added);
   // each new area's objects are numbered last; the woods that make room for La Candelaria leave gaps
-  const all = [...city.shops, ...city.houses, ...city.props, ...zone.houses, ...zone.props, ...hill.shops, ...hill.houses, ...hill.props, ...added];
-  const shops = [...city.shops, ...hill.shops], houses = [...city.houses, ...zone.houses, ...hill.houses], props = [...city.props, ...zone.props, ...hill.props, ...added.filter((o) => !quarter.gone.has(o)), ...quarter.props];
+  const all = [...city.shops, ...city.houses, ...city.props, ...zone.houses, ...zone.props, ...hill.shops, ...hill.houses, ...hill.props, ...added, ...high.houses, ...high.props];
+  const shops = [...city.shops, ...hill.shops], houses = [...city.houses, ...zone.houses, ...hill.houses, ...high.houses], props = [...city.props, ...zone.props, ...hill.props, ...added.filter((o) => !quarter.gone.has(o)), ...quarter.props, ...high.props];
   const winding = WINDING.map(([c, r, w, h]) => [c + chico[0], r + chico[1], w, h]);
   const named = nameCity({ width, height, ground: land, bld: built, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, quarter, propBox: PROP_BOX });
   shops.push(...quarter.shops); houses.push(...quarter.houses);
@@ -1278,7 +1283,7 @@ export function makeCity(seed = 7) {
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));
   const tsj = { ...base, name: "city", image: "city_tiles.png" };
-  return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter };
+  return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter, towers: high.sites };
 }
 
 // "x,y" -> plate of every house and door, the content of tools/plates.json.

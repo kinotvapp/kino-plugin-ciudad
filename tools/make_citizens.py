@@ -1,7 +1,10 @@
 """Build game/sprites/people.png: 60 citizens assembled from parts, seen a bit from above.
 
-Sheet: 32 cols x 19 rows of 64x64, cell i = row * 32 + col; cells 600-607 are empty.
+Sheet: 32 cols x 38 rows of 64x64, cell i = row * 32 + col; cells 600-607 and 1208-1215 are empty.
   Look 0..59:  i = look * 10 + d * 2 + step; d = s, se, e, ne, n; step 0 idle, 1 step.
+  Fighting:    i = 608 + look * 10 + side * 3 + pose; side = s, e, n; pose 0 guard, 1 punch, 2 hurt.
+               i = 608 + look * 10 + 9: down (the hurt figure facing e, on its back).
+A missing fight-N.png or heads-hurt.png / heads-angry.png falls back to the art there is.
 Saved as a 256-colour palette PNG with hard alpha.
 
 Usage: python tools/make_citizens.py          build the sheet
@@ -17,9 +20,10 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "citizens"
 OUT = ROOT / "game" / "sprites" / "people.png"
-CELL, COLS, ROWS, FEET = 64, 32, 19, 60
+CELL, COLS, ROWS, FEET = 64, 32, 38, 60
 LOOKS, DIRS, STEPS = 60, 5, 2
-MAX_BYTES = 900 * 1024
+FIGHT0, FIGHT_PER_LOOK, SIDES = 608, 10, (0, 2, 4)  # sides are the source columns s, e, n
+MAX_BYTES = 1_300_000
 
 SKIN = ["#FFE0C4", "#F1C27D", "#D9A066", "#B5763F", "#8D5524", "#5C3317"]
 HAIR = ["#1F1A17", "#4A2C17", "#8B5A2B", "#D8B25A", "#B5502A", "#9A9A9A"]
@@ -91,12 +95,24 @@ def assemble(body, head):
     return fig.crop(box), neck - left - box[0]
 
 
+def art(name, cols, rows, fallback, what):
+    """parts(), or the fallback (and say so) while that drawing does not exist."""
+    if (SRC / f"{name}.png").exists():
+        return parts(name, cols, rows)
+    print(f"fallback: no {name}.png, {what}")
+    return fallback
+
+
 def render():
     """The sheet as PNG bytes, and the scale used."""
     bodies = [parts(f"body-{n}", DIRS, 3) for n in range(1, 5)]
     heads = parts("heads-1", DIRS, 4)
+    fights = [art(f"fight-{n}", DIRS, 3, [b[0], b[1], b[1]], f"body {n} fights with its walking body")  # guard, punch, hurt
+              for n, b in enumerate(bodies, 1)]
+    angry = art("heads-angry", DIRS, 4, heads, "angry heads are the calm ones")
+    hurt = art("heads-hurt", DIRS, 4, angry, "hurt heads are the angry ones")
     rng = random.Random(7)
-    figures = []  # in cell order
+    figures, fighting = [], []  # in cell order
     for look in range(LOOKS):
         body, head = bodies[look % 4], (look // 4) % 4
         skin, hair, top, bottom = (rng.choice(p) for p in (SKIN, HAIR, TOP, BOTTOM))
@@ -106,23 +122,41 @@ def render():
             for step in range(STEPS):
                 figures.append(assemble(recolour(body[step][d], skin, hair, top, bottom),
                                         recolour(heads[head][d], skin, hair, top, bottom)))
+        for d in SIDES:
+            for body_art, face in zip(fights[look % 4], (angry, angry, hurt)):
+                fighting.append(assemble(recolour(body_art[d], skin, hair, top, bottom),
+                                         recolour(face[head][d], skin, hair, top, bottom)))
+        f = fighting[-4][0].transpose(Image.ROTATE_90)  # hurt facing e, turned onto its back
+        fighting.append((f, f.width / 2))
     k = min(FEET / max(f.height for f, _ in figures), (CELL - 2) / max(f.width for f, _ in figures))
 
     sheet = Image.new("RGBA", (COLS * CELL, ROWS * CELL), (0, 0, 0, 0))
-    for i, (f, neck) in enumerate(figures):
-        w, h = max(1, round(f.width * k)), max(1, round(f.height * k))
+    shrunk = []
+    placed = [*enumerate(figures), *enumerate(fighting, FIGHT0)]  # the scale comes from the walking cells alone
+    for i, (f, neck) in placed:
+        kf = k if i < FIGHT0 else min(k, FEET / f.height, (CELL - 2) / f.width)  # a taller or wider fight pose must still fit
+        if kf < k:
+            shrunk.append(kf / k)
+        w, h = max(1, round(f.width * kf)), max(1, round(f.height * kf))
         g = f.resize((w, h), Image.LANCZOS)
-        x = min(max(CELL // 2 - round(neck * k), 1), CELL - 1 - w)
+        x = min(max(CELL // 2 - round(neck * kf), 1), CELL - 1 - w)
         bottom = max(FEET, h + 1)  # a 60 px figure sits one lower to stay off the top border
         cx, cy = cell_box(i)[:2]
         sheet.alpha_composite(g, (cx + x, cy + bottom - h))
+    if shrunk:
+        print(f"{len(shrunk)} fight cells shrunk to fit, the most to {min(shrunk):.3f}")
     a = np.array(sheet)
     solid = a[:, :, 3] >= 128  # hard alpha
     # Only the opaque pixels are quantized; index 0 is transparent. An RGBA octree speckles the flat colours.
-    q = Image.fromarray(a[solid][None, :, :3]).quantize(colors=255, method=Image.Quantize.MEDIANCUT, kmeans=3,
-                                                        dither=Image.Dither.NONE)
+    # The palette comes from the walking cells alone, so the fight cells cannot shift their colours.
+    walk = solid.copy()
+    walk[FIGHT0 // COLS * CELL:] = False
+    q = Image.fromarray(a[walk][None, :, :3]).quantize(colors=255, method=Image.Quantize.MEDIANCUT, kmeans=3,
+                                                       dither=Image.Dither.NONE)
+    fight = solid & ~walk
     index = np.zeros(solid.shape, np.uint8)
-    index[solid] = np.asarray(q)[0] + 1
+    index[walk] = np.asarray(q)[0] + 1
+    index[fight] = np.asarray(Image.fromarray(a[fight][None, :, :3]).quantize(palette=q, dither=Image.Dither.NONE))[0] + 1
     png = Image.fromarray(index, "P")
     png.putpalette([0, 0, 0] + q.getpalette())
     out = io.BytesIO()
@@ -151,12 +185,14 @@ def check():
     tallest = 0
     for i, cell in enumerate(cells):
         a = cell[:, :, 3]
-        if i >= LOOKS * DIRS * STEPS:
+        walking = i < LOOKS * DIRS * STEPS
+        if not walking and not FIGHT0 <= i < FIGHT0 + LOOKS * FIGHT_PER_LOOK:
             assert not a.any(), f"cell {i} should be empty"
             continue
         assert a.any(), f"empty cell {i}"
         rows = np.where(a.any(axis=1))[0]
-        tallest = max(tallest, rows[-1] + 1 - rows[0])
+        if walking:
+            tallest = max(tallest, rows[-1] + 1 - rows[0])
         bottom = rows[-1] + 1
         assert abs(bottom - FEET) <= 1, f"cell {i} feet {bottom}"
         assert not (a[0].any() or a[-1].any() or a[:, 0].any() or a[:, -1].any()), f"cell {i} touches a border"

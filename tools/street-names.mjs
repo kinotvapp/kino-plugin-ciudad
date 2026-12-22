@@ -214,12 +214,12 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
   const beside = (b, f) => SIDES[f][0] ? range(b.y, b.y + b.h).map((r) => [f === "w" ? b.x - 1 : b.x + b.w, r]) : range(b.x, b.x + b.w).map((c) => [c, f === "n" ? b.y - 1 : b.y + b.h]);
   const jobs = []; // one per plate: {raw metres, even side, head, set}
   let late = false; // La Candelaria's plates are handed out after all the older ones
-  const address = (b, s, [x, y], set) => { // [x, y]: the door in cells
+  const address = (b, s, [x, y], set, later = late) => { // [x, y]: the door in cells; later: built later, takes what is left
     const even = s.flat ? b.y + b.h / 2 > s.y + s.h / 2 : b.x + b.w / 2 < s.x + s.w / 2; // below a flat one (west), left of the others (north)
     if (s.along !== undefined) { // numbered along the street from its start
       const t = s.flat ? x - s.x : y - s.y, len = s.flat ? s.w : s.h; // along a course the corners are the centres of their 2x2
       const gone = s.run ? Math.max(0, Math.min(len, t)) : s.along + Math.max(-1, Math.min(len - 1, s.back ? len - 1 - t : t - 1));
-      jobs.push({ late, set, even, raw: Math.max(0, gone) * 3, head: `${s.name} # `, pad: 1 });
+      jobs.push({ late: later, set, even, raw: Math.max(0, gone) * 3, head: `${s.name} # `, pad: 1 });
       return;
     }
     const crossings = roads.filter((q) => q.cross !== undefined && q.flat !== s.flat && touches(q, s)).map((q) => {
@@ -228,7 +228,7 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     });
     // the nearest corner on each side of the door, then the lower number of the two
     const corner = [true, false].map((side) => crossings.filter((q) => q.after === side).sort((a, b) => a.d - b.d)[0]).filter(Boolean).sort((a, b) => a.n - b.n)[0];
-    jobs.push({ late, set, even, raw: Math.max(0, corner.d) * 3, head: `${s.name} # ${corner.n}-`, pad: 2 });
+    jobs.push({ late: later, set, even, raw: Math.max(0, corner.d) * 3, head: `${s.name} # ${corner.n}-`, pad: 2 });
   };
 
   const str = (name, value) => ({ name, type: "string", value });
@@ -243,7 +243,7 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     let k = 0; // a suburb or barrio front may look over a yard: go on to the walkway
     while (k < 6 && !walk(c + dx * k, r + dy * k)) k++;
     const s = (k < 6 && onStreet(c + dx * k, r + dy * k, face)) || nearest(c, r);
-    address(b, s, dx ? [dx > 0 ? b.x + b.w : b.x, b.y + b.h / 2] : [b.x + b.w / 2, dy > 0 ? b.y + b.h : b.y], (plate) => o.properties.push(str("plate", plate)));
+    address(b, s, dx ? [dx > 0 ? b.x + b.w : b.x, b.y + b.h / 2] : [b.x + b.w / 2, dy > 0 ? b.y + b.h : b.y], (plate) => o.properties.push(str("plate", plate)), late || prop(o, "style") === "tower");
   };
   houses.forEach(housePlate);
 

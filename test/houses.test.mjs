@@ -184,6 +184,11 @@ test("a jetty that runs east-west gets the turned planks, so the boards still li
   assert.ok(d.every((q) => q.uv === atlas.planksV));
 });
 
+test("pigeons are not baked into the ground: they are alive (pigeons.mjs)", () => {
+  const s = houseScene([obj("pigeons", 100, 100, 0, 0)], atlas, { ...PROPS, pigeons: { w: 24, h: 20, solid: null, cells: [cell(772)] } }, O);
+  assert.deepEqual([s.decals, s.solids], [[], []]);
+});
+
 const STREAM = { ...obj("stream", 600, 600, 0, 0, { width: 40 }), polyline: [{ x: 0, y: 0 }, { x: 30, y: 40 }, { x: 40, y: 80 }, { x: 40, y: 120 }, { x: 10, y: 150 }] };
 const POND = obj("lake", 550, 680, 140, 140);
 
@@ -374,4 +379,17 @@ test("public colonial buildings: cross on the church, dome on its tower, columns
   assert.equal(civ("congress", "main", {}, 14, 3).decals.filter((d) => d.uv === oldTown.covers.cement).length, 42);
   assert.equal(civ("city-hall", "main", { balcony: true, front: "e" }, 5, 14).boxes.filter((b) => b.z0 >= 32).length, 8, "balconies on both upper floors");
   for (const [type, art] of [["museum", "banco"], ["library", "book"]]) assert.ok(civ(type, "main", { court: "4,4,2,2" }, 6, 7).boxes.some((b) => b.top.n === art));
+});
+
+test("tower: its cells only swap the roof, a lobby door on the front, a tank and plants on the roof, no atlas of its own", () => {
+  const tower = (front) => houseScene([house({ style: "tower", floors: 6, roof: "flat", color: 2, front }, 64, 96, 192, 160)], { roof: atlas.roof, door: atlas.door, slab: atlas.slab }, PROPS, O);
+  for (const front of ["n", "s"]) {
+    const s = tower(front), [door, tank] = s.boxes;
+    assert.deepEqual(s.houseAt(2, 3), { roof: atlas.roof[0] });
+    assert.equal(s.houseAt(8, 3), null);
+    assert.deepEqual([door.top, door.y0, door.y1, door.z0], [atlas.door, ...(front === "n" ? [95, 96] : [256, 257]), 0]);
+    assert.deepEqual([tank.z0, tank.z1], [192, 206]);
+    assert.ok(s.decals.length >= 3 && s.decals.every((d) => d.z > 192 && d.x0 >= 64 && d.x1 <= 256 && d.y0 >= 96 && d.y1 <= 256));
+    assert.deepEqual([s.gables, s.solids, s.water], [[], [], []]);
+  }
 });
