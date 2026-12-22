@@ -113,6 +113,12 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       if (narrow(c, r, v, 1 - v, false) && !strip[r * cols + c]) { strip[r * cols + c] = n; cells.push(r * cols + c); }
     }
   }
+  // The cell each end opens onto is part of it: the last boards of a bridge may have open shore beside them.
+  const ends = [];
+  strip.forEach((n, i) => {
+    if (n) for (let d = 0; d < 8; d += 2) if (walkable(i % cols + DX[d], Math.floor(i / cols) + DY[d])) ends.push([i + DY[d] * cols + DX[d], n]);
+  });
+  for (const [i, n] of ends) strip[i] ||= n;
   // Forgets whatever they were up to: waiting at a curb, a jump, a pose, running away.
   const stop = (p, move) => { p.move = move; p.pose = POSE.NONE; p.phase = 0; p.z = 12; p.wait = 0; p.curb = -1; p.stuck = 0; p.pass = false; p.scared = 0; };
 
