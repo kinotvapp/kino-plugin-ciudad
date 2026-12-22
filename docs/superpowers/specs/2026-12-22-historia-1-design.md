@@ -70,12 +70,16 @@ congelado. Celdas en columna,fila.
 | **Carlos Arbeláez Rodríguez**, 56 | 2416 | Tendero | El primer trabajo honesto | Tienda (230,66) |
 | **Ómar Camacho Rojas**, 52 | 1936 | Farmaceuta, desconfiado y orgulloso | **Don Ómar**, prestamista gota a gota | Droguería (288,61) |
 | **Esperanza Peña Valencia**, 71 | 6257 | Vendedora de obleas en San Cristóbal | Recibe el primer mandado | Su puerta (377,129) |
-| **Leonardo Riaño Zapata**, 59 | 2170 | Vende arepas. "Un cliente fijo siempre le paga mañana" | Deudor que paga | Su puesto (211,64) |
-| **Adriana Bernal Moreno**, 53 | 616 | Vende helados. "Un desconocido la saludó por el nombre" | Deudora que ruega | Su puesto (235,55) |
-| **Iván Sánchez Lozano**, 37 | 3397 | Vende helados en Restrepo | Deudor que pelea | Su puesto (311,101) |
-| **Juan Sebastián Hernández**, 22 | 2245 | Vende frutas en San Cristóbal | Deudor que huye | Su puesto (345,84) |
+| **Leonardo Riaño Zapata**, 59 | 2170 | Vende arepas. "Un cliente fijo siempre le paga mañana" | Deudor que paga | Su puesto (211,63) |
+| **Adriana Bernal Moreno**, 53 | 616 | Vende helados. "Un desconocido la saludó por el nombre" | Deudora que ruega | Su puesto (234,54) |
+| **Iván Sánchez Lozano**, 37 | 3397 | Vende helados en Restrepo | Deudor que pelea | Su puesto (310,100) |
+| **Juan Sebastián Hernández**, 22 | 2245 | Vende frutas en San Cristóbal | Deudor que huye | Su puesto (343,84) |
 
 Kino vive en la casa de Olga Lucía. No se agrega ninguna casa.
+
+Las celdas de los puestos son donde se para quien vende, según `places.postOf(id)`; al programar se leen de ahí. Los cambios de mapa se le
+piden a la sesión "Planificación de tipos de tiendas y negocios". Los carros robados se venden parando en el carril junto al taller
+(columna 234, filas 64 a 69): no hace falta una bahía.
 
 ## Las misiones [P]
 
