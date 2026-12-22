@@ -36,7 +36,7 @@ in parallel: only the last task runs `npm run build` and commits `kino-files.jso
 - Draw order: chunks, then shadows (depth test on, depth writes off, blending on), then people (depth test on, blending off),
   then the existing sprite batch exactly as today. A pass with nothing queued issues no call. State is restored after each pass.
 - `paintAtlas` also returns `crossV`, the crosswalk with vertical stripes, not part of `ground`; and `isVerticalStreet(idAt, c, r)`:
-  true when the ground id directly left or right is 1. Do not disturb the existing cells, `props` or `trim`.
+  true when, going left or right past crosswalk cells (id 3), the first other ground id is 1. Do not disturb the existing cells, `props` or `trim`.
 - Tests (fake GL): order of the passes and their state; lean and mirror vertex data; winding survives culling; caps; nothing queued
   means today's call count; context restore; no typed arrays made per frame; existing tests unchanged.
 
