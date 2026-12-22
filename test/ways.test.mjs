@@ -4,6 +4,7 @@ import { KIND, hash } from "../game/citizens.mjs";
 import { BUS_FROM, avenueCorners, createWays, lawnOf, stopsOf, waitsOf } from "../game/ways.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
+import { kerbOf } from "./kerb.mjs";
 
 const { SOLID, ROAD, WALK, CROSS, WATER } = KIND, T = 32;
 // A map from rows of "#" solid, "." road, "w" walk, "," lawn, "X" crosswalk.
@@ -203,7 +204,7 @@ test("the bus stops where the map says, and far from there at the crosswalks of 
 });
 
 const map = await loadMap(), kinds = walkKindsOf(map), places = createPlaces(map, { kinds });
-const CITY = { cols: map.cols, rows: map.rows, kinds }, lawn = lawnOf(map), waits = waitsOf(map), corners = stopsOf(map, kinds);
+const CITY = { cols: map.cols, rows: map.rows, kinds }, lawn = lawnOf(map), waits = waitsOf(map), corners = stopsOf(map, kinds, kerbOf(map));
 const city = { ...CITY, ways: createWays({ ...CITY, lawn, waits, stops: corners }) };
 // Every door: the homes' and those of the shops and the rest.
 const doors = [...places.homes, ...map.objects.filter((o) => o.type === "door")], cellOf = ({ x, y }) => Math.floor(y / T) * map.cols + Math.floor(x / T);
@@ -328,8 +329,8 @@ test("on foot however far, and round a crosswalk that is to be avoided when anot
 });
 
 test("nobody takes a TransmiKino station for the stop of their bus yet, and the corners by them stay", () => {
-  const near = map.objects.filter((o) => o.type === "stop" && o.properties.kind === "transmikino"), all = stopsOf(map, kinds);
+  const near = map.objects.filter((o) => o.type === "stop" && o.properties.kind === "transmikino"), all = stopsOf(map, kinds, kerbOf(map));
   assert.ok(near.length > 0);
   assert.ok(near.every((s) => all.every((q) => q.x !== s.x || q.y !== s.y)));
-  assert.equal(all.length, stopsOf({ ...map, objects: map.objects.filter((o) => !near.includes(o)), tileAt: map.tileAt }, kinds).length);
+  assert.equal(all.length, stopsOf({ ...map, objects: map.objects.filter((o) => !near.includes(o)), tileAt: map.tileAt }, kinds, kerbOf(map)).length);
 });

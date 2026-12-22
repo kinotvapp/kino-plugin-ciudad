@@ -263,11 +263,12 @@ export function waitsOf(map) {
   return (c, r) => cells.has(r * map.cols + c);
 }
 
-/** stops for createWays: the map's own (`stop` in its layer `transit`), and corners of the avenues where those are far. */
-export function stopsOf(map, kinds, tile = 32) {
+/** stops for createWays: the map's own (`stop` in its layer `transit`), and corners of the avenues where those are far. kerb(x, y): does a
+ *  lane for cars pass there? Where only the big buses do no buseta comes (berths of buseta.mjs). */
+export function stopsOf(map, kinds, kerb = () => true, tile = 32) {
   // shortcut: not TransmiKino's stations yet: nobody waits on its platforms until people ride its buses.
   const own = map.objects.filter((o) => o.type === "stop" && o.layer === "transit" && o.properties?.kind !== "transmikino");
-  return [...own, ...avenueCorners(map, kinds, tile).filter((p) => own.every((s) => Math.abs(s.x - p.x) + Math.abs(s.y - p.y) > CORNER_FROM * tile))];
+  return [...own, ...avenueCorners(map, kinds, tile).filter((p) => kerb(p.x, p.y) && own.every((s) => Math.abs(s.x - p.x) + Math.abs(s.y - p.y) > CORNER_FROM * tile))];
 }
 
 /** The corners at the crosswalks of the avenues. */

@@ -342,6 +342,8 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     alarm(thing) { bodyOf(thing).alarm = ALARM_MS; },
     /** Is there nobody at the wheel of that car of the traffic? */
     empty: (car) => !!cars.get(car)?.body.open,
+    /** Has he stopped it, or is its driver out of it? Then nobody else tells it to drive on. */
+    holds: (car) => (cars.get(car)?.state ?? IN) !== IN,
     broken: (thing) => bodies.get(nameOf(thing))?.health === 0,
     /** Kino drives it from now on: its driver, if it had one, is let go where they are; what it has taken stays on it. */
     take(thing) {

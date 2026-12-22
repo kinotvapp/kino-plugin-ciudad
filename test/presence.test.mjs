@@ -158,9 +158,22 @@ test("Kino is elsewhere all at once, forty minutes later: nobody stays as they w
   for (const id of [4, 5, 6, 7]) assert.ok(Math.abs(g.presence.lives.get(id).at - g.ms) < 100 && !g.presence.lives.get(id).stray, `${id} lives in the past`);
 });
 
+test("at a stop they stay by it; on to the next one, also when they lose their way, and not to where the bus would have gone", () => {
+  const way = walk(house(100), STOP, 1), end = (way.to - NINE) / MIN; // the bus goes to column 20; the next stop is at 180
+  const g = world({ 4: [indoors("home", house(100), -999, 1), way, stage("bus", at(20), end, end + 20, { inside: true, start: STOP, for: { what: "work" } }), indoors("work", shop(80), end + 20, 1e6)] }, { cam: 140, w: 3600 });
+  assert.ok(g.run(60000, () => g.presence.waiting([]).length === 1) > 0);
+  let far = 0;
+  g.run(30000, () => { const [w] = g.presence.waiting([]); if (w) { far = Math.max(far, Math.abs(g.find(4).x - STOP.x)); assert.deepEqual([w.x, w.y], [STOP.x, STOP.y]); } });
+  assert.ok(far <= 48, `${far} from it`);
+  assert.ok(g.run(90000, () => !!g.find(4).way && g.find(4).x > at(125).x) > 0, "never walks on");
+  g.find(4).way = null; g.find(4).lost = true;
+  assert.ok(g.run(120000, () => Math.abs(g.find(4).x - at(180).x) < 40 && g.presence.waiting([]).length === 1) > 0, `at ${g.find(4)?.x / 32}`);
+  assert.deepEqual(g.bad, []);
+});
+
 test("in full view at the stop: they wait, and are gone with the next bus that comes by, not before", () => {
   let by = null; // where a bus is
-  const way = walk(house(100), STOP, 1), end = (way.to - NINE) / MIN, bus = (x, y) => by !== null && Math.abs(x - by) < 64;
+  const way = walk(house(100), STOP, 1), end = (way.to - NINE) / MIN, bus = (x, y) => (by !== null && Math.abs(x - by) < 64 ? { x: by, y: at(0, 5).y - 6 } : null);
   const g = world({ 4: [indoors("home", house(100), -999, 1), way, stage("bus", at(180), end, end + 20, { inside: true, start: STOP, for: { what: "work" } }), indoors("work", shop(120), end + 20, 1e6)] }, { bus });
   by = at(104).x; // one that passes while they are on the way there takes nobody
   assert.ok(g.run(60000, () => g.presence.lives.get(4)?.s?.what === "bus" && !g.find(4)?.way && g.find(4)?.move === 0) > 0);
@@ -169,8 +182,10 @@ test("in full view at the stop: they wait, and are gone with the next bus that c
   assert.ok(g.find(4), "gone without a bus");
   by = at(110).x;
   g.run(100);
-  assert.ok(!g.find(4) && g.presence.where(4).inside);
-  assert.deepEqual(g.bad.map((b) => b.split(" at ")[0]), ["4 vanishes"]);
+  assert.equal(g.find(4).move, DOORWAY, "not on their way in");
+  assert.ok(g.run(3000, () => !g.find(4)) > 0 && g.presence.where(4).inside);
+  assert.deepEqual(g.bad.map((b) => b.replace(/ at .*/, "")), ["4 vanishes"], "in at its door, on the road");
+  assert.ok(/ at 110,5$/.test(g.bad[0]));
 });
 
 test("Kino talks with whoever waits at the stop: a bus may go by meanwhile, they take the next", () => {
@@ -300,7 +315,7 @@ test("at a stop nobody vanishes while somebody looks: they wait, walk on, and ta
   g.run(12000);
   assert.ok(g.find(4) && g.seen(g.find(4)), "gone in full view");
   let last = null;
-  assert.ok(g.run(60000, () => { const p = g.find(4); if (p) last = p.x; return !p; }) > 0, "waits for ever");
+  assert.ok(g.run(90000, () => { const p = g.find(4); if (p) last = p.x; return !p; }) > 0, "waits for ever");
   assert.ok(last >= g.view.x + g.view.w && last < g.view.x + g.view.w + 40, `still about where nobody looks: ${last} of ${g.view.x + g.view.w}`);
   assert.deepEqual(g.bad, []);
 });

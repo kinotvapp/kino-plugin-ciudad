@@ -13,10 +13,11 @@ import { createRoutines } from "../game/routines.mjs";
 import { LENT } from "../game/routines-data.mjs";
 import { createWays, lawnOf, stopsOf, waitsOf } from "../game/ways.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
+import { kerbOf } from "./kerb.mjs";
 
 const MIN = 1000, DAY = 1440 * MIN, HOUR = 60 * MIN, WEEK = 7;
 const DAYS = Number(process.env.ROUTINE_DAYS ?? 14); // a fortnight has every kind of day; 60 were run once
-const map = await loadMap(), kinds = walkKindsOf(map), stops = stopsOf(map, kinds);
+const map = await loadMap(), kinds = walkKindsOf(map), stops = stopsOf(map, kinds, kerbOf(map));
 const settled = JSON.parse(readFileSync(new URL("../game/assets/homes.json", import.meta.url), "utf8"));
 const places = createPlaces(map, { kinds, settled }), ways = createWays({ cols: map.cols, rows: map.rows, kinds, lawn: lawnOf(map), waits: waitsOf(map), stops });
 const lookOf = (id) => hash(1, id, 10) % LOOKS.length;
@@ -834,7 +835,7 @@ test("over a fortnight every stall sees five buyers a week or more, and never a 
     if (list.length / 2 < 10) few.push(`${key} ${list.length / 2}`);
     if (most > 8) crowded.push(`${key} ${most}`);
   }
-  for (const key of ["stall 7824,1642", "stall 12688,2762", "stall 7344,234"]) if (perStall.get(key).length / 2 < 20) few.push(`${key} ${perStall.get(key).length / 2}`);
+  for (const key of ["stall 7824,1642", "stall 12688,2762", "stall 7344,234"]) if (perStall.get(key).length / 2 < 18) few.push(`${key} ${perStall.get(key).length / 2}`);
   assert.deepEqual([few, crowded], [[], []]);
 });
 

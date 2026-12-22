@@ -124,6 +124,7 @@ test("Kino walks off: she goes back to the car, gets in, closes the door and dri
   w.beside(0); w.blow();
   w.run(6000, () => w.fight.foe);
   const { id } = w.driver();
+  assert.ok(w.hits.holds(car), "somebody else might tell it to drive on");
   w.kino.x = 20 * T; w.kino.y = 30 * T; // 19 cells away
   const at = w.run(40000, () => w.hits.inCar(id));
   assert.ok(at > 0, `she is at ${w.driver()?.x / T},${w.driver()?.y / T}`);
@@ -131,6 +132,7 @@ test("Kino walks off: she goes back to the car, gets in, closes the door and dri
   car.pace = 150;
   w.run(8000, () => car.y > 24 * T);
   assert.ok(!car.halted && car.y > 24 * T, "the car stays there");
+  assert.equal(w.hits.holds(car), false);
   car.cruise = 0;
   w.run(2000);
   w.beside(0); w.blow();

@@ -1363,23 +1363,22 @@ test("at the wheel he runs somebody over: thrown, his doing in their memory, a t
   assert.ok(over >= 2 && clear >= 2 && heard.filter((n) => n === "kick").length >= over, `${over} under it, ${clear} clear of it`);
 });
 
-test("whoever waits at a stop in view is gone when the buseta is beside them: not one that is still coming, nor one across the street", async () => {
+test("whoever waits at a stop in view gets into a buseta that stands there for them, and it drives on", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   here();
-  const p = somebody(), { id } = p, { traffic, presence } = city, { update } = traffic, r = presence.lives.get(id), bus = traffic.cars.find((c) => c.vehicle.id === "buseta");
-  put(p.x + 60, p.y);
-  Object.assign(r, { s: { ...r.s, what: "bus", key: undefined, inside: true, with: undefined, place: { kind: "stop", x: p.x, y: p.y }, from: clock.ms - 1, to: clock.ms + 1e6 }, way: null, ask: null, back: null, stray: false, at: clock.ms, waited: 0 });
-  const there = () => p.id === id && !p.gone, at = (dx, dy) => { Object.assign(bus, { placed: true, speed: 150, hx: 1, hy: 0, x: p.x + dx, y: p.y + dy }); step(3); return there(); };
-  traffic.update = () => {}; // it stands where it is put
-  try {
-    for (const c of traffic.cars) c.placed = false;
-    citizens.halt(p); // only now, or they would be sent on along the way they were on
-    assert.ok(until(() => p.move === 0 && !p.way && !p.lost && !r.ask, 600) && there(), "they do not stand and wait");
-    r.stray = false; // where they were put there may be no way to it, and they would be taken for somebody who is only passing
-    assert.ok(at(-75, 32) && at(-40, 32) && at(75, 32) && at(-20, 32), "gone, and the bus is not there yet");
-    assert.ok(at(0, 64), "gone with one across the street");
-    assert.ok(!at(-10, 32), "still waiting beside the bus");
-  } finally { traffic.update = update; }
+  const p = somebody(), { id } = p, { traffic, presence, stops } = city, r = presence.lives.get(id), far = (s) => Math.hypot(s.x - centre().x, s.y - centre().y), stop = stops.reduce((a, b) => (far(b) < far(a) ? b : a));
+  put(stop.x, stop.y + 8);
+  const way = { ...r.s, what: "bus", key: undefined, inside: true, with: undefined, place: { kind: "stop", x: stop.x, y: stop.y }, from: clock.ms - 1, to: clock.ms + 1e6 };
+  Object.assign(p, { x: stop.x, y: stop.y, tx: stop.x, ty: stop.y });
+  Object.assign(r, { s: way, way: null, ask: null, back: null, stray: false, at: clock.ms, waited: 0 });
+  citizens.halt(p); // only now, or they would be sent on along the way they were on
+  const busetas = traffic.cars.filter((c) => c.vehicle.id === "buseta"), stands = () => busetas.find((c) => c.halted && c.speed === 0 && Math.hypot(c.x - stop.x, c.y - stop.y) < 5 * 32);
+  assert.ok(until(() => p.id !== id || (p.leaving && p.move === 6), 60 * 85), "nobody comes for them");
+  const bus = stands();
+  assert.ok(bus && p.id === id, "gone, and no buseta stands there");
+  assert.ok(until(() => p.id !== id, 300) && presence.where(id).inside && Math.hypot(r.x - bus.x, r.y - bus.y) < 60, "they are not in it");
+  const { x, y } = bus;
+  assert.ok(until(() => !bus.placed || Math.hypot(bus.x - x, bus.y - y) > 40, 60 * 50), "it never drives on");
 });
 
 test("the city is made behind the title, once, also when he sets out before it is done; the day of those about is worked out there", async () => {

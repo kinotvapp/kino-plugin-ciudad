@@ -1,0 +1,90 @@
+// The busetas stop for who waits: the real map's streets, lights and traffic, with somebody standing at a stop.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createBerths, createBusetas } from "../game/buseta.mjs";
+import { hash } from "../game/citizens.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
+import { buildSignals } from "../game/signals.mjs";
+import { createTraffic } from "../game/traffic.mjs";
+import { VEHICLES } from "../game/vehicles.mjs";
+import { stopsOf } from "../game/ways.mjs";
+import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
+
+const T = 32, map = await loadMap(), { cols, rows } = map, kinds = walkKindsOf(map), lanes = buildLanes(cols, rows, laneRoad(map), busways(map));
+const isCross = (c, r) => map.tileAt("ground", c, r)?.id === 3, signals = buildSignals(lanes, cols, rows, isCross), berths = createBerths({ lanes, signals, isCross }), kerb = (x, y) => berths(x, y).length > 0;
+const stops = stopsOf(map, kinds, kerb), VIEW = [374, 169]; // half of what the camera shows
+
+// Somebody waits at `stop` in the middle of the picture. As the game does it: whoever is offered a door walks there, and is in.
+function street(stop, seed, { count = 20, holds = () => false } = {}) {
+  const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals }), view = { x: stop.x - VIEW[0] - 48, y: stop.y - VIEW[1] - 48, w: 2 * VIEW[0] + 96, h: 2 * VIEW[1] + 96 };
+  const busetas = createBusetas({ traffic, lanes, berths, holds }), waiting = [{ x: stop.x, y: stop.y, waited: 0 }], g = { traffic, busetas, waiting, view, t: 0, boarded: null, by: null, popped: [] }, was = new Map();
+  g.step = (n = 1) => { for (let k = 0; k < n; k++) {
+    g.t += 1000 / 30;
+    traffic.update(1000 / 30, stop.x, stop.y, 1000, 520, g.t + seed * 7919);
+    for (const w of waiting) w.waited += 1000 / 30;
+    busetas.update(1000 / 30, waiting, view);
+    for (const c of traffic.cars) { const o = was.get(c), here = c.placed && c.x > view.x && c.x < view.x + view.w && c.y > view.y && c.y < view.y + view.h; if (here && (!o || Math.hypot(o.x - c.x, o.y - c.y) > 30)) g.popped.push(c.vehicle.id); was.set(c, c.placed ? { x: c.x, y: c.y } : null); }
+    for (const w of [...waiting]) { const door = busetas.door(w.x, w.y); if (!door) continue; g.by = traffic.cars.find((c) => c.vehicle.id === "buseta" && Math.hypot(c.x - door.x, c.y - door.y) < 60); g.boarded = { t: g.t, door: { ...door }, w, speed: g.by?.speed, halted: g.by?.halted }; waiting.splice(waiting.indexOf(w), 1); }
+  } };
+  return g;
+}
+const some = (n, salt) => Array.from({ length: n }, (_, k) => stops[hash(3, k, salt) % stops.length]);
+
+test("a stop has a lane for cars at its kerb: not where only the big buses pass", () => {
+  assert.ok(stops.length > 300 && stops.every((s) => kerb(s.x, s.y)));
+  for (const s of stops) for (const b of berths(s.x, s.y)) for (const d of [-42, -20, 0, 20, 42]) {
+    const x = b.x + (b.dir & 1 ? d : 0), y = b.y + (b.dir & 1 ? 0 : d), c = Math.floor(x / T), r = Math.floor(y / T);
+    assert.ok(lanes.at(c, r, b.dir) >= 0 && !isCross(c, r) && !signals.junctions.some((j) => j.cells.some((k) => k.c === c && k.r === r)), "part of it on a crosswalk or in a junction");
+  }
+  const all = stopsOf(map, kinds), caracas = map.objects.find((o) => o.type === "busway");
+  const left = all.filter((s) => !kerb(s.x, s.y));
+  assert.ok(left.length > 40 && left.some((s) => Math.abs(s.y - caracas.y) < 3 * T));
+});
+
+test("it comes within 80 s, and people get in only where it stands: its door by them, at their kerb", () => {
+  const waits = [];
+  for (const [k, stop] of some(24, 1).entries()) {
+    const g = street(stop, k + 1);
+    while (!g.boarded && g.t < 80000) g.step();
+    assert.deepEqual(g.popped, [], "put in the picture");
+    waits.push(g.boarded ? g.t / 1000 : Infinity);
+    if (!g.boarded) continue; // held up at the lights: they walk on (presence.mjs)
+    const { door, w, speed, halted } = g.boarded;
+    assert.deepEqual([speed, halted], [0, true]);
+    assert.ok(Math.hypot(door.x - w.x, door.y - w.y) < 3.5 * T, `${Math.hypot(door.x - w.x, door.y - w.y)} away`);
+  }
+  waits.sort((a, b) => a - b);
+  assert.ok(waits[12] < 40 && waits[22] <= 80, `${waits.map((s) => s.toFixed(0)).join(" ")} s`); // 156 of 160 stops
+});
+
+test("it stands for two or three seconds and drives on; the others wait or go round, and nothing jams", () => {
+  for (const [k, stop] of some(6, 1).entries()) {
+    const g = street(stop, k + 1);
+    while (!g.boarded && g.t < 100000) g.step();
+    const c = g.by, { x, y } = c, from = g.t;
+    let stood = 0, moved = 0;
+    while (!moved && g.t < from + 45000) { g.step(); if (!stood && !c.halted) stood = g.t - from; if (!c.placed || Math.hypot(c.x - x, c.y - y) > 40) moved = g.t - from; }
+    assert.ok(stood > 2000 && stood < 8000, `stood for ${stood} ms`); // 2.5 s, and what traffic.mjs takes to set off
+    assert.ok(moved, "never drove on"); // it may have a red light ahead of it
+    g.step(30 * 60);
+    assert.deepEqual([g.traffic.stats.breakerFires, g.traffic.stats.redEntries], [0, 0]);
+  }
+});
+
+test("two who wait get in one after the other, and it waits for both", () => {
+  const stop = some(1, 4)[0], g = street(stop, 5), times = [];
+  g.waiting.push({ x: stop.x + 6, y: stop.y, waited: 0 });
+  while (times.length < 2 && g.t < 120000) { const n = g.waiting.length; g.step(); if (g.waiting.length < n) times.push(g.t); }
+  assert.ok(times.length === 2 && times[1] - times[0] >= 300 && times[1] - times[0] < 4000, `${times}`);
+});
+
+test("one that Kino has stopped stays his: it is not told to drive on, and nobody gets in", () => {
+  const stop = some(1, 1)[0];
+  let his = null;
+  const g = street(stop, 1, { holds: (c) => c === his });
+  while (!g.traffic.cars.some((c) => c.vehicle.id === "buseta" && c.halted) && g.t < 100000) { g.step(); if (g.boarded) break; }
+  his = g.traffic.cars.find((c) => c.vehicle.id === "buseta" && c.halted);
+  g.boarded = null; g.waiting.push({ x: stop.x, y: stop.y, waited: 0 });
+  g.step(30 * 20);
+  assert.ok(his.halted && !g.boarded);
+});

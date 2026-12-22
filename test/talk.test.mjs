@@ -17,6 +17,7 @@ import { createPlaces } from "../game/places.mjs";
 import { check, createTalk, MAX_LINE, MAX_OPTION, mine, promptOf, saysOf, topicsOf } from "../game/talk.mjs";
 import * as T from "../game/talk-data.mjs";
 import { createRoutines } from "../game/routines.mjs";
+import { kerbOf } from "./kerb.mjs";
 import { createWays, lawnOf, stopsOf, waitsOf } from "../game/ways.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
@@ -41,7 +42,7 @@ await films.load();
 assert.equal(films.list.length, 3);
 
 // The day of everybody, as in the game.
-const stops = stopsOf(map, kinds_), REAL = createRoutines({ places, stops, person: who, ways: createWays({ cols: map.cols, rows: map.rows, kinds: kinds_, lawn: lawnOf(map), waits: waitsOf(map), stops }) });
+const stops = stopsOf(map, kinds_, kerbOf(map)), REAL = createRoutines({ places, stops, person: who, ways: createWays({ cols: map.cols, rows: map.rows, kinds: kinds_, lawn: lawnOf(map), waits: waitsOf(map), stops }) });
 // A city at a moment. routines: REAL, or a stand-in with its interface for a day made to measure.
 const ROUTINES = {
   stageAt: (p, ms) => ({ what: "way", from: ms - 5000, to: ms + 40000, start: {}, for: { what: "like", key: "cinema" } }),

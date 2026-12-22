@@ -1,0 +1,109 @@
+// The busetas stop for who waits at the kerb. Pure: they are cars of traffic.mjs, told to halt and to resume.
+//
+// createBerths({ lanes, signals, isCross })  -> berths(x, y): where a buseta can stand for who waits at that point of the pavement, on its right: all
+//   of it on plain lane, before the crosswalk or behind it; [{ x, y (its middle), dir, node (under its nose) }], the nearest door first; [] when none can
+// createBusetas({ traffic, lanes, berths, holds, fits })  holds(car): has somebody else stopped it, or got into it? fits(car): may it be put there?
+//   update(dt, waiting, view)  after traffic.update; waiting: those who stand at a stop, { x, y, waited (ms) } each; view: where no car may appear
+//   door(x, y)  into the one that stands there for who waits at that point: { x, y }, once every BOARD_MS; else null
+import { DIR } from "./lanes.mjs";
+import { VEHICLES } from "./vehicles.mjs";
+
+const { length: LENGTH, width: WIDTH } = VEHICLES.find((v) => v.id === "buseta");
+const SEARCH = 5, REACH = 3.5; // cells along the lane; cells from somebody to its door, at most
+const DOOR = 0.3 * LENGTH; // its front door, ahead of its middle
+const STAND_MS = 2500, BOARD_MS = 500, LONG_MS = 8000; // it stands for so long, one gets in every so often; at most
+const ROUND_MS = 10000, AGAIN_MS = 1000; // after so long one is sent for them; tried again
+const AWAY = 160, UP = 24, ROOM = 220; // u: from the last stop on it may stop again; nodes up its way it is looked for a place (traffic.mjs knows 24 ahead); u to the nearest car there
+const BRAKE = 400; // u/s2, as traffic.mjs
+
+export function createBerths({ lanes, signals, isCross, tile = 32 }) {
+  const { nodes } = lanes, inJ = new Set(signals.junctions.flatMap((j) => j.cells.map((k) => k.r * lanes.cols + k.c))), known = new Map();
+  const plain = (c, r, d) => { const n = lanes.at(c, r, d); return n >= 0 && !isCross(c, r) && !inJ.has(r * lanes.cols + c) && nodes[n].next.length === 1 && nodes[n].prev.length === 1 && nodes[nodes[n].next[0]].dir === d ? n : -1; };
+  const cells = Math.ceil((LENGTH + 4) / tile); // under it, its nose at the edge of the first
+  function find(c, r) {
+    const out = [];
+    for (let d = 0; d < 4; d++) {
+      const [hx, hy] = DIR[d], c0 = c + hy, r0 = r - hx; // the lane on their left as they look along it
+      if (lanes.at(c0, r0, d) < 0) continue;
+      let best = null, far = REACH * tile;
+      for (let k = -SEARCH; k <= SEARCH; k++) {
+        const node = plain(c0 + hx * k, r0 + hy * k, d);
+        let ok = node >= 0;
+        for (let q = 1; q < cells && ok; q++) ok = plain(c0 + hx * (k - q), r0 + hy * (k - q), d) >= 0;
+        const s = (k + 0.5) * tile - 2 - LENGTH / 2, apart = Math.hypot(s + DOOR, tile); // of its middle from theirs, along
+        if (ok && apart < far) { far = apart; best = { x: (c0 + 0.5) * tile + hx * s, y: (r0 + 0.5) * tile + hy * s, dir: d, node, apart }; }
+      }
+      if (best) out.push(best);
+    }
+    return out.sort((a, b) => a.apart - b.apart);
+  }
+  return (x, y) => { const c = Math.floor(x / tile), r = Math.floor(y / tile), key = r * lanes.cols + c; return known.get(key) ?? known.set(key, find(c, r)).get(key); };
+}
+
+export function createBusetas({ traffic, lanes, berths, holds = () => false, fits = () => true, tile = 32 }) {
+  const { nodes } = lanes, mine = traffic.cars.filter((c) => c.vehicle.id === "buseta"), stands = new Map(), at = { x: 0, y: 0 }; // stands: car -> { ms, next, left }
+  let sinceSent = AGAIN_MS;
+  const inside = (v, x, y) => x > v.x - LENGTH / 2 && x < v.x + v.w + LENGTH / 2 && y > v.y - LENGTH / 2 && y < v.y + v.h + LENGTH / 2;
+  const near = (c, { x, y }) => { const s = (y - c.y) * c.hx - (x - c.x) * c.hy; return s > tile / 2 && s < 1.6 * tile && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy - DOOR) < REACH * tile; };
+  // How far it has yet to go to that berth, along its lane; Infinity when it is not on its way there.
+  const ahead = (c, b) => { const [hx, hy] = DIR[b.dir]; return c.hx === hx && c.hy === hy && Math.abs((b.y - c.y) * hx - (b.x - c.x) * hy) < 2 ? (b.x - c.x) * hx + (b.y - c.y) * hy : Infinity; };
+
+  // Before the berth on some way to it, out of the picture, on a plain piece with nobody about; and only if its way leads by.
+  function send(w, view) {
+    const car = mine.find((c) => !stands.has(c) && !holds(c) && !c.halted && !c.halting && !(c.placed && inside(view, c.x, c.y)));
+    if (!car) return;
+    const i = traffic.cars.indexOf(car);
+    for (const b of berths(w.x, w.y)) {
+      const todo = [b.node], seen = new Set(todo); // the nearest first, round corners too
+      for (let k = 0, left = 1; k < UP && todo.length; left--) {
+        if (!left) { k++; left = todo.length; }
+        const n = todo.shift(), [to] = nodes[n].next, x = (nodes[n].c + 0.5) * tile, y = (nodes[n].r + 0.5) * tile;
+        for (const m of nodes[n].prev) if (!seen.has(m)) { seen.add(m); todo.push(m); }
+        if (n === b.node || inside(view, x, y) || nodes[n].next.length > 1 || nodes[n].prev.length > 1 || nodes[to].next.length > 1 || nodes[to].dir !== nodes[n].dir) continue;
+        if (traffic.cars.some((c) => c !== car && c.placed && Math.hypot(c.x - x, c.y - y) < ROOM)) continue;
+        for (let turn = 0; turn < 12; turn++) {
+          traffic.put(i, x, y, n, to, nodes[to].next[0]);
+          if (car.ahead.includes(b.node) && fits(car)) return;
+        }
+        traffic.remove(car);
+      }
+    }
+  }
+
+  return {
+    update(dt, waiting, view) {
+      for (const c of mine) {
+        const s = stands.get(c);
+        if (!s) {
+          if (!c.placed || c.halted || c.halting || holds(c)) continue;
+          for (const w of waiting) for (const b of berths(w.x, w.y)) {
+            const d = ahead(c, b);
+            if (d > -tile / 2 && d <= c.speed * (c.speed / (2 * BRAKE) + dt / 1000) + 1 && !stands.has(c) && traffic.halt(c)) stands.set(c, { ms: 0, next: 0, left: false, x: 0, y: 0 });
+          }
+          continue;
+        }
+        if (!c.placed || holds(c)) { stands.delete(c); continue; }
+        if (s.left) { if (!c.halted && Math.hypot(c.x - s.x, c.y - s.y) > AWAY) stands.delete(c); continue; }
+        if (!c.halted) continue; // braking, or rolling on to where it can stand
+        s.ms += dt; s.next -= dt;
+        if (s.ms >= LONG_MS || (s.ms >= STAND_MS && !waiting.some((w) => near(c, w)))) { s.left = true; s.x = c.x; s.y = c.y; traffic.resume(c); }
+      }
+      if ((sinceSent += dt) < AGAIN_MS) return;
+      // The one who has waited longest, unless one is on its way to them.
+      let w = null;
+      for (const q of waiting) if (q.waited > ROUND_MS && (!w || q.waited > w.waited)) w = q;
+      if (!w || mine.some((c) => c.placed && berths(w.x, w.y).some((b) => (ahead(c, b) > 0 && ahead(c, b) < Infinity) || c.ahead.includes(b.node)))) return;
+      sinceSent = 0;
+      send(w, view);
+    },
+    door(x, y) {
+      for (const [c, s] of stands) {
+        if (s.left || !c.halted || s.next > 0 || !near(c, { x, y })) continue;
+        s.next = BOARD_MS;
+        at.x = c.x + c.hx * DOOR - c.hy * (WIDTH / 2 - 6); at.y = c.y + c.hy * DOOR + c.hx * (WIDTH / 2 - 6);
+        return at;
+      }
+      return null;
+    },
+  };
+}
