@@ -96,9 +96,9 @@ for (const seed of [7, 8]) {
     }
   });
 
-  test(`they were added last: every older object keeps its id (seed ${seed})`, () => {
-    const ids = map.objects.filter((o) => o.type !== "stall").map((o) => o.id), mine = tmj.layers.find((l) => l.name === "props").objects.slice(-stalls.length);
+  test(`they were added after the city, before the street lamps: every older object keeps its id (seed ${seed})`, () => {
+    const ids = map.objects.filter((o) => !["stall", "streetlamp"].includes(o.type)).map((o) => o.id), mine = tmj.layers.find((l) => l.name === "props").objects.filter((o) => o.type !== "streetlamp").slice(-stalls.length);
     assert.ok(mine.every((o) => o.type === "stall") && Math.min(...mine.map((o) => o.id)) > Math.max(...ids));
-    assert.equal(tmj.nextobjectid, Math.max(...mine.map((o) => o.id)) + 1);
+    assert.equal(Math.min(...of("streetlamp").map((o) => o.id)), Math.max(...mine.map((o) => o.id)) + 1);
   });
 }
