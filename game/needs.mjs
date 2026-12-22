@@ -7,7 +7,8 @@
 //   mealsOf(who, day)       { breakfast, lunch, supper }, each { meal, at, place ("home" or a shop), thing, price }
 //   hunger(who, ms, opts)   0 just eaten to 1 (six hours awake). opts.missed: true, or (meal) => true, for a bought meal they could not pay
 //   strength(who, ms, opts) 0.6 to 1.4; 1 is what the fights are balanced for
-//   cheer(who, ms)          { key, since } for 8 h after a hobby, or null
+//   cheer(who, ms, opts)    { key, since } for 8 h after a hobby, or null
+//                           opts.did(who, day): the hobby they really did that day, as hobbyOn gives it (people.mjs knows); without it, what they meant to
 //   sayLikes, sayHunger, sayCheer -> { es, en }, the last two or null
 import { hash } from "./citizens.mjs";
 import { priceOf } from "./prices.mjs";
@@ -124,9 +125,9 @@ function planned(who, day) {
   return { key, from, to: from + HOUR };
 }
 
-export function cheer(who, ms) {
+export function cheer(who, ms, { did = hobbyOn } = {}) {
   for (let day = Math.floor(ms / DAY), i = 0; i < 2; i++, day--) {
-    const h = hobbyOn(who, day);
+    const h = did(who, day);
     if (h && ms >= h.to && ms - h.to < CHEER_MS) return { key: h.key, since: h.to };
   }
   return null;
@@ -189,17 +190,17 @@ function fasted(who, ms, missed) {
 export const hunger = (who, ms, { missed } = {}) => Math.min(1, fasted(who, ms, missed) / HUNGRY_MS);
 
 // Been to the gym in the last four days (Monday and Thursday, or Tuesday and Friday: never longer apart).
-function trains(who, ms) {
+function trains(who, ms, did) {
   if (!likesOf(who).weekdays.includes("gym")) return false; // once a week, at the weekend, makes nobody strong
   for (let day = Math.floor(ms / DAY), i = 0; i < 5; i++, day--) {
-    const h = hobbyOn(who, day);
+    const h = did(who, day);
     if (h?.key === "gym" && mod(day, 7) < 5 && h.to <= ms && ms - h.to < 4 * DAY) return true;
   }
   return false;
 }
 const two = (n) => Math.round(n * 100) / 100;
-export function strength(who, ms, { missed } = {}) {
-  const gym = trains(who, ms) ? 1.25 + Math.floor(roll(who.id, 0, 66) * 16) / 100 : 1;
+export function strength(who, ms, { missed, did = hobbyOn } = {}) {
+  const gym = trains(who, ms, did) ? 1.25 + Math.floor(roll(who.id, 0, 66) * 16) / 100 : 1;
   return two(Math.max(0.6, Math.min(1.4, gym * (who.age > 55 ? 0.9 : 1) - 0.35 * share(fasted(who, ms, missed), WEAK_FROM, WEAK_TO))));
 }
 
@@ -221,8 +222,8 @@ export function sayHunger(who, ms, opts) {
   const [es, en] = NOT_YET[due];
   return { es: `Tiene hambre: ${es}`, en: `Hungry: ${en}` };
 }
-export function sayCheer(who, ms) {
-  const c = cheer(who, ms);
+export function sayCheer(who, ms, opts) {
+  const c = cheer(who, ms, opts);
   if (!c) return null;
   const { done } = byKey.get(c.key);
   return { es: gender(done.es, who), en: done.en };

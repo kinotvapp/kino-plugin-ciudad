@@ -273,7 +273,7 @@ const play = (() => {
     const fight = createFight({ citizens, hitKino, tell, angry: (id) => city.people.angry(id, "kino") });
     const brawls = createBrawls({ citizens, tell, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
     const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure,
-      days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id) } });
+      days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id), liked: (id, day) => city.presence.liked(id, day) } });
     const routines = createRoutines({ places, ways, stops, person: people.who, drowned: people.gone, changes: people.change });
     const presence = createPresence({ routines, ways, citizens, places, stops, ids: Object.keys(settled.people).map(Number), who: people.who, gone: people.gone, kinds: walk, cols,
       roofed: (c, r) => !!map.tileAt("buildings", c, r) });

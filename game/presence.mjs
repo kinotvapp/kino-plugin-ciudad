@@ -53,6 +53,9 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   for (const w of places.workplaces()) if (OPEN.has(w.kind)) sizes.set(keyOf(w), w.cells); else addDoor(w);
   const doorOf = (place) => OPEN.has(place.kind) || place.kind === "stop" || place.kind === "away" ? null : doors.get(keyOf(place)) ?? null;
 
+  // The way in to where a stage is spent; null for a stop, whether they wait for the bus or for a job out of town.
+  const wayIn = (s) => s.what === "bus" ? null : doorOf(s.place);
+
   function about(s) {
     if (s.key !== undefined && STROLLS.has(s.key) && s.what === "near") return STROLL;
     if (OPEN.has(s.place.kind)) return [Math.max(3, Math.min(9, Math.round(Math.sqrt(sizes.get(keyOf(s.place)) ?? 9) / 2))), s.what === "work" || STROLLS.has(s.key) ? 8 : 3];
@@ -111,7 +114,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   function begin(r) {
     const { p, s } = r;
     if (!s || p.move === DOORWAY) return;
-    if (!walks(s) && nextTo(p, s.place, s.inside ? 0 : about(s)[0])) return arrived(r);
+    if (s.what === "bus" || (!walks(s) && nextTo(p, s.place, s.inside ? 0 : about(s)[0]))) return arrived(r);
     citizens.halt(p); // until the way is there
   }
   function advance(r) { live(r, Math.max(r.at, r.s.to) + r.ahead); begin(r); }
@@ -122,7 +125,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (r.stray) { r.stray = false; live(r, now); return begin(r); } // from here on their day is their own again
     if (walks(s)) return advance(r);
     if (!s.inside) return settle(r);
-    const door = s.what === "bus" ? null : doorOf(s.place);
+    const door = wayIn(s);
     if (door) { if (!nextTo(p, s.place, 0) || !citizens.goIn(p, door.x, door.y)) citizens.halt(p); return; }
     if (!p.range) citizens.keep(p, p.x, p.y, 2, 2); // no door here: they wait until nobody looks
   }
@@ -150,7 +153,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     }
     const { s } = r;
     if (!calm(p)) return;
-    if ((r.stray || (s.inside && !doorOf(s.place))) && !inside(view, p.x, p.y)) { r.at = Math.max(r.at, s.from); return citizens.leave(p); }
+    if ((r.stray || (s.inside && !wayIn(s))) && !inside(view, p.x, p.y)) { r.at = Math.max(r.at, s.from); return citizens.leave(p); }
     if (r.ask) {
       if (!search(r)) return;
       if (!r.way) { r.stray = true; p.lost = false; return; } // no way from here: about until nobody looks
@@ -402,6 +405,12 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     says(id) {
       const r = lives.get(id);
       return r?.s && !r.stray ? routines.sayStage(r, Math.max(r.s.from, Math.min(r.at, r.s.to - 1))) : null;
+    },
+    /** The like they do on a day, { key, from, to }, or false for none; undefined while nobody knows. */
+    liked(id, day) {
+      if (Math.abs(day - Math.floor(now / DAY)) > 1) return undefined; // other days are not worked out
+      const list = routines.dayOf(who(id), day);
+      return list[0].simple ? undefined : list.find((s) => s.what === "like") ?? false;
     },
     /** Are they out with the dog? undefined while nobody knows. */
     withDog: (id) => { const r = lives.get(id); return r?.s && !r.stray ? r.dog : undefined; },

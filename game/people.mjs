@@ -7,6 +7,7 @@ import { neighbours, whoIs } from "./identity.mjs";
 import { LOOKS } from "./looks.mjs";
 import { createMoney } from "./money.mjs";
 import { moodOf } from "./moods.mjs";
+import { hobbyOn } from "./needs.mjs";
 
 const CACHE = 64, PER_FRAME = 2; // identities kept; moods looked at again each frame
 const SEE = 150, WITNESSES = 6, AGAIN_MS = 60000; // one fight is seen once: a game hour
@@ -18,12 +19,14 @@ const SAD = { null: "sad", scared: "sad scared", angry: "sad angry" };
 const CHANGES = { robbed: "robbed", lost_to_kino: "hurt", run_over: "hurt" };
 
 export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure, days = null }) {
-  // days: presence.mjs, { changed(id, at), says(id) }.
+  // days: presence.mjs, { changed(id, at), says(id), liked(id, day) }.
   const known = new Map(), felt = new Map(), manners = new Map(), witnessed = new Map(), gone = new Set(), mates = new Map();
   // unread: the saved drowned are not read yet, and nothing may be written over them. owed: some are not written yet.
   let turn = 0, unread = true, owed = false, reading = false, writing = false, triedAt = -Infinity;
 
-  const money = createMoney({ storage, now: () => clock.ms, tenure, person: who, homeOf: places.homeOf, drowned: (id) => gone.has(id) });
+  const money = createMoney({ storage, now: () => clock.ms, tenure, person: who, homeOf: places.homeOf, drowned: (id) => gone.has(id), did });
+  // The like they really did on a day; what they meant to do while their day is not worked out. For cheer() and strength() of needs.mjs, too.
+  function did(p, day) { const real = days?.liked(p.id, day); return real === undefined ? hobbyOn(p, day) : real || null; }
   const lookOf = (id) => ({ id, look: citizens.lookOf(id) });
   // Whom they are married to, or null: kept, for homeOf() makes a new object each time.
   function mateOf(id) {
@@ -134,7 +137,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
   }
 
   return {
-    who, note, saw, find, money,
+    who, note, saw, find, money, did,
     /** The drowned of earlier days, before the streets are first filled, and the money. A read that fails writes nothing over them. */
     load: () => Promise.all([load(), money.load()]),
     /** Writes the drowned that are owed (reading first if it could not: at most once every 5 s) and the money, `leaving` now. A promise only when it tries. */

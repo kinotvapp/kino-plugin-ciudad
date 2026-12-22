@@ -385,7 +385,7 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
   const car = city.traffic.cars[0], { update } = city.traffic, inStreet = citizens.inStreet;
   city.traffic.update = noop;
   let p = null;
-  for (let i = 0; i < citizens.count && !p; i++) { const q = citizens.at(i); if (q.scared <= 0 && q.sink === 0 && q.pose === 0) p = q; }
+  for (let i = 0; i < citizens.count && !p; i++) { const q = citizens.at(i); if (q.scared <= 0 && q.sink === 0 && q.pose === 0 && q.move !== 6 && !memory.of(q.id).some((e) => e.what === "hit")) p = q; }
   citizens.inStreet = (q) => q === p;
   put(p.x + 200, p.y);
   Object.assign(car, { placed: true, x: p.x, y: p.y, speed: 100, hx: 1, hy: 0 });
@@ -399,7 +399,7 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
 
 // Who stands and fights, free to walk, with nothing to remember, the nearest first: those far off may leave the streets.
 const away = (p) => Math.hypot(p.x - centre().x, p.y - centre().y);
-const braves = () => Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).filter((p) => limitOf(p.id, 1) !== 100 && !p.sink && !(p.out > 0) && p !== city.fight.foe && !memory.of(p.id).length).sort((a, b) => away(a) - away(b));
+const braves = () => Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).filter((p) => limitOf(p.id, 1) !== 100 && !p.sink && !(p.out > 0) && p.move !== 6 && p !== city.fight.foe && !memory.of(p.id).length).sort((a, b) => away(a) - away(b));
 const free = (p, x, y) => { citizens.hold(p); p.x = x; p.y = y; p.energy = 100; citizens.release(p); p.wait = 2000; };
 const alone = (p) => citizens.settled(p, { x: -99, y: -99 });
 // Kino goes to the end of a row of four cells of wide sidewalk, away from water and crosswalks, with `n` of those about: the nth
@@ -422,7 +422,11 @@ function wideSidewalk(n) {
 
 test("two who are angry fight: it is heard, one is out for half a minute, and both remember it", () => {
   here();
-  const at = wideSidewalk(2), [p, q] = braves();
+  const at = wideSidewalk(3);
+  // Those hit in the tests before may be at it already: theirs is over, and half a minute after it.
+  step(1900);
+  assert.ok(until(() => !city.brawls.active && braves().length >= 3, 3000));
+  const [p, ...others] = braves(), q = others.find((o) => !city.people.kin(p.id, o.id)); // two who are married never do
   for (const o of [p, q]) memory.note(o.id, "hit", "x", 3999); // by somebody who is not here: Kino is nothing to them
   assert.ok(until(() => city.people.mood(p.id) === "angry" && city.people.mood(q.id) === "angry", 120));
   assert.ok(until(() => { free(p, at.x, at.y); free(q, at.x + 32, at.y); return citizens.settled(p, q) && citizens.settled(q, p); }), "somebody in the way");
@@ -660,4 +664,58 @@ test("the city is lit for the hour of the clock", () => {
   step();
   city.night.draw = draw;
   assert.equal(hour, __g.clock.hour);
+});
+
+const DAY = 1440000, GOES = /trabaj|turno|clase|recoger|barr|recicl|work|shift|class|pick up|sweep|recycl/i;
+// Everybody's day worked out at once, as nobody waits for in the game.
+function knowAll() { const day = Math.floor(clock.ms / DAY); for (let k = 0; k < 4000 && !city.presence.table.ready(day); k++) city.presence.warm(clock.ms, me.x, me.y, 20000); }
+
+test("in the morning somebody comes out of their door, goes to work and goes in; the card says so", async () => {
+  store.set("ciudad.clock", JSON.stringify({ v: 1, ms: 8 * DAY + 6.6 * 3600 * 1000 / 60 })); // a Tuesday
+  store.delete("ciudad.memory");
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  knowAll();
+  // Whose door and whose work fit in one picture, a little later.
+  let id = -1, way = null;
+  for (const key of Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game))).people)) {
+    const s = city.routines.dayOf(city.people.who(+key), 8).find((x) => x.what === "way" && x.for.what === "work" && x.start.kind === "home");
+    if (s && s.from > clock.ms + 15000 && s.from < clock.ms + 120000 && Math.abs(s.start.x - s.place.x) < 700 && Math.abs(s.start.y - s.place.y) < 250 && s.for.place.door && !s.with && s.place === s.for.place && (!way || s.to - s.from < way.to - way.from)) { id = +key; way = s; }
+  }
+  assert.ok(way, "nobody works near home");
+  let best = Infinity;
+  const mx = (way.start.x + way.place.x) / 2, my = (way.start.y + way.place.y) / 2;
+  for (let r = 0; r < city.rows; r++) for (let c = 0; c < city.cols; c++) { const x = c * 32 + 16, y = r * 32 + 16, d = Math.hypot(x - mx, y - my); if (d < best && city.isSidewalk(c, r)) { best = d; put(x, y); } }
+  assert.ok(until(() => clock.ms >= way.from - 3000, 8000));
+  if (city.people.find(id)) assert.ok(until(() => !city.people.find(id), 600), "out by the door just before"); // in again first
+  assert.ok(until(() => city.people.find(id) && clock.ms >= way.from, 1200), "never comes out");
+  const p = city.people.find(id), at = centre();
+  assert.equal(p.move, 6, "not out of a door");
+  assert.ok(Math.hypot(p.x - way.start.x, p.y - way.start.y) < 90);
+  assert.ok(until(() => p.move !== 6, 300));
+  step(30);
+  const text = city.people.card(id).card.join(" | ");
+  assert.match(text, GOES, text);
+  assert.ok(until(() => !city.people.find(id), 120 * 60), "never gets there");
+  assert.deepEqual([city.presence.where(id).inside, city.presence.where(id).stage.what], [true, "work"]);
+  assert.deepEqual(centre(), at);
+});
+
+test("beaten, somebody on their way to work goes home instead, and is still at home after loading again", async () => {
+  const { presence, people } = city, going = () => { for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i), s = presence.lives.get(p.id)?.s; if (s?.what === "way" && s.for.what === "work" && p.move < 2 && !p.mate) return p; } return null; };
+  home();
+  assert.ok(until(going, 3000), "nobody goes to work");
+  const p = going(), { id } = p;
+  p.energy = 1;
+  citizens.knockOut(p);
+  people.tell("lost_to_kino", p);
+  assert.ok(until(() => { const s = presence.lives.get(id)?.s; return s && (s.what === "home" || s.for?.what === "home" || s.for?.place.kind === "home"); }, 400), "goes to work all the same");
+  for (const f of paused) f();
+  await new Promise((r) => setTimeout(r, 5));
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  assert.equal(city.people.change(id)?.what, "hurt");
+  knowAll();
+  const later = city.routines.stageAt(city.people.who(id), clock.ms + 90000);
+  assert.ok(later.place.kind === "home" && !later.simple, `${later.what} at ${later.place.kind}`);
 });
