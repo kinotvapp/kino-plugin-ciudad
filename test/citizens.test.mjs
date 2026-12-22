@@ -92,6 +92,13 @@ test("cells with pumps or thin solids are closed to people, never a sidewalk or 
   assert.ok(parkClosed > 0 && parkOpen > parkClosed, `park grass: ${parkOpen} open, ${parkClosed} closed`);
 });
 
+test("people stand clear of the north edge of their cell, so the wall behind does not cut their heads", () => {
+  const c = city({ max: 1000 });
+  c.fill(ALL);
+  const ys = people(c).map((p) => (p.y % 32) - 16);
+  assert.deepEqual([Math.min(...ys), Math.max(...ys)], [-3, 6]);
+});
+
 test("same seed, same neighbours", () => {
   const area = { x: 200, y: 200, w: 600, h: 600 };
   const a = city(), b = city();

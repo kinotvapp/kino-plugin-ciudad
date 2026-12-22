@@ -59,7 +59,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     for (let i = 0; i < 8; i++) {
       const h = hash(seed, id, i), c = sx * SECTOR + (h & 7), r = sy * SECTOR + ((h >>> 3) & 7);
       if (kind(c, r) !== WALK) continue;
-      const ox = hash(seed, id, 8) % 13 - 6, oy = hash(seed, id, 9) % 13 - 6;
+      const ox = hash(seed, id, 8) % 13 - 6, oy = hash(seed, id, 9) % 10 - 3; // further north the wall behind hides the head
       const x = (c + 0.5) * tile + ox, y = (r + 0.5) * tile + oy;
       if (!inside(area, x, y) || (view && inside(view, x, y))) return;
       const p = pool[count++];
