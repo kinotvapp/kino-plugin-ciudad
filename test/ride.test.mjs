@@ -30,14 +30,14 @@ function play({ start = FARE * 10, hour = 7, h = H, w = W } = {}) {
   const ctx = new Proxy({ measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
   let lights = 0, sat = 0, events = [], ready = true;
   const g = {
-    clock, wallet, transit, people, me, ride, centre, events, stop: (name) => transit.stops.find((s) => s.name === name), set ready(v) { ready = v; },
+    clock, wallet, transit, people, me, ride, centre, events, stop: (name, row) => transit.stops.find((s) => s.name === name && (row === undefined || Math.floor(s.y / 32) === row)), set ready(v) { ready = v; },
     step(ms = DT) { for (let t = 0; t < ms - 1e-6; t += DT) { lights += DT; clock.advance(DT); transit.update(DT, lights, clock.hour); const e = ride.update(DT, ready); if (e) events.push(e); } },
     until(done, ms = 300000) { for (let t = 0; t < ms && !done(); t += DT) g.step(); assert.ok(done(), String(done)); },
     set(ms) { lights += ms; },
     put(at) { me.x = at.x - 4; me.y = at.y - 4; g.step(); },
     painted() { written.length = 0; ride.draw(ctx, w, h, 1); return written.map((q) => q.s); },
     tap(x, y) { ride.draw(ctx, w, h, 1); const took = ride.down(x, y, 1); ride.up(1); return took; },
-    here: () => transit.stops.find((s) => centre().x >= s.wait.x && centre().x < s.wait.x + s.wait.w),
+    here: () => transit.stops.find((s) => centre().x >= s.wait.x && centre().x < s.wait.x + s.wait.w && centre().y >= s.wait.y && centre().y < s.wait.y + s.wait.h),
     // side: 0 the upper button, 1 the lower; else the one that shows
     board(side = ride.aboard ? sat : +!transit.openAt(g.here(), 0)) { if (!ride.aboard) sat = side; return g.tap(w - 46, h - 46 - 76 * (3 - side)); }, travel: () => g.tap(w - 46, h - 46 - 76),
     choose(name) { g.painted(); const q = written.find((o) => o.s === name); return g.tap(q.x + 5, q.y); },
@@ -244,4 +244,88 @@ test("nothing is painted anew while nothing changes", () => {
   assert.equal(g.ride.dirty, false);
   g.board(); g.step();
   assert.equal(g.ride.dirty, true);
+});
+
+// Line B: a stop for each direction, on the pavements of Avenida Caracas.
+test("at the kerb one direction stops, so there is one button; the bus, the pill, the portal where it turns", () => {
+  for (const [row, to, says] of [[110, "Portal Norte", "To Portal Norte · $3.500"], [114, "Portal Sur", "To Portal Sur · $3.500"]]) {
+    const g = play(), at = g.stop("Caracas - Calle 13", row);
+    g.put(at); g.open(at); g.step();
+    assert.deepEqual(g.painted(), [says, "Fast travel"]);
+    g.board(); g.step();
+    assert.deepEqual([g.ride.aboard, g.wallet.balance, g.bus().line.name], [true, FARE * 9, "B"]);
+    assert.ok(g.painted().at(-1).startsWith(`B · ${to} · `));
+    g.until(() => !g.ride.aboard);
+    const { me, transit } = g, end = g.stop(to);
+    assert.ok(g.centre().y > end.wait.y && g.centre().y < end.wait.y + 32 && g.centre().x > end.wait.x && g.centre().x < end.wait.x + end.wait.w && !touchesSolid(grid, Math.floor(me.x / 32), Math.floor(me.y / 32)), "not where the buses leave from");
+    assert.equal(g.ride.dir, to === "Portal Norte" ? 4 : 0, "he looks at the road");
+    assert.ok(transit.stops.filter((s) => s.name === to).length === 1);
+  }
+});
+
+test("fast travel at the kerb: the places of its own line, once each; here is here on either side", () => {
+  const places = ["Portal Norte", "Caracas - Calle 16", "Caracas - Calle 13", "Portal Sur"];
+  for (const row of [110, 114]) {
+    const g = play(), at = g.stop("Caracas - Calle 16", row);
+    g.put(at); g.travel(); g.step();
+    const said = g.painted();
+    assert.deepEqual(said.filter((s) => g.transit.stops.some((q) => q.name === s)), places);
+    assert.equal(said.filter((s) => s === "You are here").length, 1);
+    g.choose("Caracas - Calle 16"); g.step();
+    assert.ok(g.ride.busy && g.wallet.balance === FARE * 10);
+    g.choose("Portal Sur"); g.until(() => !g.ride.away);
+    assert.equal(g.here().name, "Portal Sur");
+  }
+});
+
+test("a transfer: within 60 game minutes of getting off the next boarding is free, once; after them it is not", () => {
+  // from line K's Calle 13 to the stop of line B by the same calle, and back
+  for (const [a, b] of [[["Calle 13"], ["Caracas - Calle 13", 110]], [["Caracas - Calle 13", 114], ["Calle 13"]]]) for (const late of [false, true]) {
+    const g = play({ hour: 12 }), from = g.stop(...a), to = g.stop(...b);
+    g.put(from); g.open(from); g.step(); g.board(); g.step(600); g.board();
+    g.until(() => !g.ride.aboard);
+    assert.equal(g.wallet.balance, FARE * 9);
+    const off = g.clock.ms;
+    if (late) g.clock.advance(60000 - 100); // it runs out while he looks on
+    g.step(600);
+    g.put(to); g.open(to); g.step();
+    if (late) g.until(() => g.clock.ms >= off + 60000 && anyAt(g, to));
+    else g.clock.advance(Math.max(0, off + 58000 - g.clock.ms)); // the last moment
+    g.step();
+    const said = g.painted().filter((s) => s.startsWith("To "));
+    assert.ok(said.length && said.every((s) => s.endsWith(late ? " · $3.500" : " · Free transfer")), said.join());
+    g.board(); g.step();
+    assert.deepEqual([g.ride.aboard, g.wallet.balance], [true, FARE * (late ? 8 : 9)]);
+    if (late) continue;
+    g.step(600); g.board(); g.until(() => !g.ride.aboard); g.step(600);
+    const at = g.here(); g.open(at); g.step();
+    assert.ok(g.painted().some((s) => s.startsWith("To ") && s.endsWith(" · $3.500")), "a transfer after a transfer");
+  }
+});
+
+test("a long ride does not eat up the transfer; with no money left it still takes him; fast travel is always paid", () => {
+  const g = play({ start: FARE }), from = g.stop("Portal Norte");
+  g.put(from); g.open(from); g.step(); g.board(); g.step();
+  const on = g.clock.ms;
+  g.until(() => !g.ride.aboard);
+  assert.ok(g.clock.ms - on > 60000 && g.wallet.balance === 0);
+  g.travel(); g.step(); g.choose("Portal Norte"); g.step();
+  assert.ok(!g.ride.away && g.wallet.balance === 0);
+  g.ride.close();
+  const at = g.stop("Portal Sur");
+  g.step(600); g.until(() => anyAt(g, at), 55000); g.step(); g.board(); g.step();
+  assert.deepEqual([g.ride.aboard, g.wallet.balance], [true, 0]);
+});
+
+test("a bus held up on its way: he stays aboard, and gets there", () => {
+  const g = play(), { transit } = g, { update } = transit, wall = [];
+  transit.update = (dt, clock, hour) => update(dt, clock, hour, wall);
+  g.getOn(); const bus = g.bus();
+  g.until(() => !bus.doors && bus.speed > 100);
+  wall.push({ x: bus.x + bus.hx * 400, y: bus.y, w: 48, h: 24, angle: bus.angle });
+  g.step(90000);
+  assert.ok(g.ride.aboard && bus.speed === 0 && Math.abs(g.centre().x - bus.x) < 1);
+  wall.length = 0; g.board();
+  g.until(() => !g.ride.aboard);
+  assert.ok(g.here());
 });

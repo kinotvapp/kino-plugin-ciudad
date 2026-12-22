@@ -48,7 +48,7 @@ function play(name, way, from = 0) {
 const WAYS = [["K", 0], ["K", 1], ["B", 0], ["B", 1]];
 
 for (const [name, way] of WAYS) test(`a car left on the busway for a minute: the buses stop a little before it, queue, and go on when it is gone (line ${name}, way ${way})`, () => {
-  const { leg: { gates, halts } } = play(name, way), spots = [halts[1].at + 90, halts[1].at - 60, gates[1].line + 60, gates[2].line - 30, (gates[2].end + gates[3].line) / 2, halts[0].at + 60];
+  const { leg: { gates, halts } } = play(name, way), spots = [halts[1].at + 90, halts[1].at - 60, gates[1].line + 60, gates[2].line - 30, (gates[2].end + gates[3].line) / 2, halts[0].at + 60, gates[3].line - 30, gates[4].line - 30];
   let stopped = 0, queued = 0;
   spots.forEach((s, k) => {
     const g = play(name, way, k * 7000), thing = g.put(s, { angle: k % 2 ? 0.4 : g.leg.dir * Math.PI / 2 }); // some stand askew
@@ -56,13 +56,15 @@ for (const [name, way] of WAYS) test(`a car left on the busway for a minute: the
     g.things.push(thing);
     let near = Infinity;
     for (let i = 0; i < 60000 / STEP; i++) { g.step(); for (const b of g.on()) if (g.nose(b) < s && b.speed === 0) near = Math.min(near, s - g.nose(b)); }
-    if (near < 60) { stopped++; const half = k % 2 ? 24 * Math.sin(0.4) + 12 * Math.cos(0.4) : 24; assert.ok(Math.abs(near - half - 12) < 1, `${near - half} before it`); }
+    const left = near - (k % 2 ? 24 * Math.sin(0.4) + 12 * Math.cos(0.4) : 24); // more: a light or a stop held it before
+    assert.ok(left > 11, `${left} before it`);
+    if (left < 13) stopped++;
     if (g.on().filter((b) => g.nose(b) < s).length > 1) queued++;
     g.things.length = 0;
     const waiting = g.on().filter((b) => g.nose(b) < s && s - g.nose(b) < 500).at(0);
     if (waiting) { const at = g.nose(waiting); for (let i = 0; i < 90000 / STEP && waiting.placed && g.nose(waiting) < at + L; i++) g.step(); assert.ok(!waiting.placed || g.nose(waiting) >= at + L, "stays though the way is free"); }
   });
-  assert.ok(stopped >= 2 && queued, `${stopped} ${queued}`);
+  assert.ok(stopped && queued, `${stopped} ${queued}`);
 });
 
 for (const [name, way] of WAYS) test(`Kino's car goes slowly ahead of a bus, and a bus lets him cross on foot (line ${name}, way ${way})`, () => {

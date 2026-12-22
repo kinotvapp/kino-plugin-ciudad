@@ -252,8 +252,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 59227,
-      "sha256": "d44efb9b94b05a098b2cea99f1b8cf7a73b4b0e983e34842c935862c740a2759"
+      "bytes": 59529,
+      "sha256": "5f08f8413ea9e99de5cbda2be53e72ca8d13bb9f740bd6db2920d3871758eadf"
     },
     {
       "path": "game/memory.mjs",
@@ -327,8 +327,8 @@
     },
     {
       "path": "game/ride.mjs",
-      "bytes": 14728,
-      "sha256": "985659ae45e20e60a6ca394fce5fbb72887cc045056c6a45ed521e498a96f817"
+      "bytes": 14850,
+      "sha256": "7f73ca28d503ee56c01d332deea6c73378e02d265ea4a2dafad64efcbd09c871"
     },
     {
       "path": "game/routines-data.mjs",
@@ -492,8 +492,8 @@
     },
     {
       "path": "game/transit.mjs",
-      "bytes": 13699,
-      "sha256": "767baee2bd7e25e56ac9acc6046116f4e0ec9605337baba015abb607b77abae3"
+      "bytes": 15341,
+      "sha256": "56ef2bb1e775e925a8a4ee14eed13421a29aca36a32b2709c34cd7c3116a482f"
     },
     {
       "path": "game/uniform.mjs",

@@ -4,6 +4,7 @@
 // createRide({ transit, wallet, clock, citizens, me }): wallet, of money.mjs; clock, of clock.mjs; me, Kino's box, moved here.
 //   update(dt, ready)  after transit.update; ready: he can act. What has happened: "on", "off" (now on a platform beside), "moved"
 //                      (far away: the camera and the streets have to follow at once) or null
+//   A fare paid gives a transfer: the next boarding, on any line, is free within 60 game minutes of the end of the ride.
 //   down(x, y, id), up(id)  a finger, in view units; down: true when it is taken
 //   aboard   on a bus: not to be drawn. away: that, or on his way: nobody and nothing sees him. busy: that, or choosing: he does not walk
 //   lead     what to add to his place for the camera, so that it glides to the bus and back
