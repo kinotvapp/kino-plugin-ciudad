@@ -386,3 +386,10 @@ test("Kino still counts beside somebody else's blow", async () => {
   assert.ok(facts.includes("De Kino recuerda: Habló con Kino") && facts.includes("Kino le cae bien."), facts);
   assert.ok(card.includes("Con Kino: le cae bien"), card.join("|"));
 });
+
+test("a favourite that says «su» is joined like any other", () => {
+  const favourites = { colour: "el rojo", animal: "los copetones", food: "su propio sancocho" };
+  const facts = (f) => full("es", { who: { ...rosa, favourites: f } }).facts;
+  assert.ok(facts(favourites).includes("Su color favorito es el rojo, su animal favorito, los copetones, y su comida favorita, su propio sancocho."), facts(favourites));
+  assert.ok(facts({ food: "su propio sancocho" }).includes("Su comida favorita es su propio sancocho."));
+});

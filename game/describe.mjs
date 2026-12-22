@@ -81,7 +81,8 @@ const WORDS = {
     married: ["casada", "casado"], single: ["soltera", "soltero"], civil: (spouse, woman, married) => married ? `Está ${woman ? "casada" : "casado"}${spouse ? ` con ${spouse}` : ""}` : woman ? "Es soltera y vive sola" : "Es soltero y vive solo",
     favourites: ({ colour, animal, food }) => {
       const parts = [colour && ["color favorito", colour], animal && ["animal favorito", animal], food && ["comida favorita", food]].filter(Boolean);
-      return parts.map(([what, v], i) => `${i ? "su" : "Su"} ${what}${i ? "," : " es"} ${v}`).join(", ").replace(/, (su (?!.*, su )[^]*)$/, ", y $1");
+      const said = parts.map(([what, v], i) => `${i ? "su" : "Su"} ${what}${i ? "," : " es"} ${v}`);
+      return said.length > 1 ? `${said.slice(0, -1).join(", ")}, y ${said.at(-1)}` : said[0];
     },
     tastes: "Le gustan",
     here: (parts) => `Ahora está ${parts}`, there: (place) => `Está en ${place}`, thereShort: (place) => `En ${place}`, inSide: (s) => `en ${s} de la ciudad`, near: "Cerca", now: (doing) => `En este momento está ${doing}`,
