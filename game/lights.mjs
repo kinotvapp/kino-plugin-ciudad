@@ -1,5 +1,5 @@
 // Day and night: the hour's colour, the map's lights in a grid, and the ones to draw each frame. Pure; only createLights allocates.
-export const MAX_LIGHTS = 64;
+export const MAX_LIGHTS = 80; // the most seen, running past the busiest junctions; with 48 signals it is what the renderer holds
 const CELL = 512, FADE = 0.25; // FADE: the part of the reach over which the farthest lights go out
 
 // hour, r, g, b. Night is the floor: Kino and the people must stay readable.
@@ -31,7 +31,7 @@ export const lampsOn = (hour, id) => { const h = wrap(hour); return h >= 17.75 +
 // Colours are how much of the way from the hour's colour to full daylight a light goes in each channel, so a pool never
 // saturates with a hard rim and pales as the day comes. Over 1 widens the bright middle.
 const LAMP = [1, 0.8, 0.36], LANTERN = [1, 0.66, 0.18], POLE = [1, 0.62, 0.14], WINDOW = [1, 0.68, 0.2], PUMP = [0.85, 0.92, 0.95];
-const LAMPS = { lamp: { rgb: LAMP, size: 270, u: 0.25, v: 0.38 }, lantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.3 }, pole: { rgb: POLE, size: 260, u: 0.85, v: 0.53 } }; // u, v: the bulb in the art
+const LAMPS = { lamp: { rgb: LAMP, size: 270, u: 0.25, v: 0.38 }, streetlamp: { rgb: LAMP, size: 230, u: 0.25, v: 0.38 }, lantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.3 }, pole: { rgb: POLE, size: 260, u: 0.85, v: 0.53 } }; // u, v: the bulb in the art; a mirrored variant has it on the other side
 const SHOPS = {
   tienda: [0.4, 0.8, 0.45], panaderia: [0.9, 0.6, 0.28], drogueria: [0.3, 0.7, 0.9], corrientazo: [0.95, 0.45, 0.3],
   banco: [0.7, 0.62, 0.4], cine: [0.95, 0.75, 0.3], taller: [0.85, 0.55, 0.3], gasolinera: [0.95, 0.75, 0.7],
@@ -59,8 +59,8 @@ export function createLights(objects, PROPS) {
   for (const { id, type, x, y, w, h, properties: p } of objects) {
     const lamp = LAMPS[type], shop = SHOPS[type];
     if (lamp) {
-      const art = PROPS[type] ?? { w: 0, h: 0 };
-      add(id, x + (lamp.u - 0.5) * art.w, y + (lamp.v - 0.5) * art.h + 8, 0, lamp.size, lamp.size, lamp.rgb); // a little below the bulb: both it and the ground at the foot are lit
+      const art = PROPS[type] ?? { w: 0, h: 0 }, u = p.variant ? 1 - lamp.u : lamp.u;
+      add(id, x + (u - 0.5) * art.w, y + (lamp.v - 0.5) * art.h + 8, 0, lamp.size, lamp.size, lamp.rgb); // a little below the bulb: both it and the ground at the foot are lit
     } else if (shop) {
       const until = type === "gasolinera" ? 30 : 21.7 + 0.6 * hash(id, 3), roof = (p.floors ?? 1) * FLOOR_H + SIGN_Z;
       add(id, x + w / 2, y + h / 2, roof, 110, 110, shop, 1, until);
