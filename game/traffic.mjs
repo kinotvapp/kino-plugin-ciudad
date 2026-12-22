@@ -19,6 +19,8 @@ const V_ROUND = 70, ARC = 12, OUT = 59 * Math.PI / 180, BACK = 45 * Math.PI / 18
 const LOOK_MS = 600, LOOK_MORE = 900, AGAIN_MS = 150, ASK_MS = 10000, WAY = 24, SWEEP = 0.24, CLOSE = 18, KERB = 7;
 const HEAVY = 1, LIGHT = 2; // who cannot get past (avoid)
 const IN_LINE = 8; // cells: three cars waiting behind a parked thing
+const NEARBY = 14 * 32; // u: further apart two things in the road are nothing to each other
+const LOOP = 150; // lane cells: fewer than round two blocks; a truck that can only drive round those is seen to
 // A halted car (halt) that stands in the way there stays if it could not roll on for GIVE_UP_MS. Told to drive on, it does after
 // START_MS: people who set foot on a crosswalk ahead while it was sure to stand (crossing.safe) are across by then.
 const GIVE_UP_MS = 1500, START_MS = 3500;
@@ -164,8 +166,9 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   // any one to any other (straight and right moves through junctions; a bend's turn, then straight on).
   // Nor do they turn right off a 5-wide avenue or onto it: they would swing up to 17 u over the busway beside its lane. wideTurn: by entry node.
   const heavyOk = new Uint8Array(nodes.length).fill(1), wideTurn = nodes.map((n, e) => { const x = signals ? signals.exitOf(e, 1) : -1; return x >= 0 && !!(n.wide || nodes[x].wide); });
+  const heavyOut = nodes.map(() => []); // where they can go on to from each node off the junctions
   if (signals) {
-    const out = nodes.map(() => []), inn = nodes.map(() => []);
+    const out = heavyOut, inn = nodes.map(() => []);
     const add = (n, x) => { out[n].push(x); inn[x].push(n); };
     for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)]) for (const m of nodes[n].next) {
       if (inJ[cellOf(m)]) { for (const k of [0, 1]) { const x = signals.exitOf(m, k); if (x >= 0 && !(k && wideTurn[m])) add(n, x); } }
@@ -199,10 +202,11 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     return c < 0 || r < 0 || c >= cols || r >= lanes.rows ? -1 : r * cols + c;
   }
   // From the last node before each junction (end), where a bus or truck can go: straight on, and to the right; -1: it cannot.
-  const heavyWays = [];
+  const heavyWays = [], heavyWay = []; // and by that node
   if (signals) for (let n = 0; n < nodes.length; n++) {
     const e = straightNext(n), ok = (x) => (x >= 0 && heavyOk[x] ? x : -1);
     if (!inJ[cellOf(n)] && e >= 0 && inJ[cellOf(e)]) heavyWays.push({ end: n, on: ok(signals.exitOf(e, 0)), right: wideTurn[e] ? -1 : ok(signals.exitOf(e, 1)) });
+    if (heavyWays.at(-1)?.end === n) heavyWay[n] = heavyWays.at(-1);
   }
   const claim = (i, k) => { if (!contested[k] || owner[k] === i + 1) return true; if (owner[k] !== 0) return false; owner[k] = i + 1; return true; };
   function holds(car, k) {
@@ -1058,57 +1062,102 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
    * junction, or a bus stops with its tail in it; and 12 cells or more from one on the other side of the street: nearer, the two
    * may close it both ways while they stand. */
   function setParked(list) {
-    parked = list.map(({ x, y, w, h, angle }) => ({ x, y, w, h, angle }));
+    kept = list.map(thingOf).filter((t) => t.cells.length); closed = [];
     renew();
-  }
-  let parked = [];
-  // the things in the road: those of setParked and the halted cars
-  function renew() {
-    things.length = 0; block.fill(0); avoid.fill(0); beside.fill(0);
-    const list = parked.slice();
-    for (const c of cars) if (c.halted) list.push({ x: c.x, y: c.y, w: c.vehicle.length, h: c.vehicle.width, angle: c.angle });
-    for (const p of list) {
-      const hx = Math.abs(Math.sin(p.angle)), hy = Math.abs(Math.cos(p.angle)), ex = (p.w * hx + p.h * hy) / 2, ey = (p.w * hy + p.h * hx) / 2;
-      const t = { x: p.x, y: p.y, ex, ey, box: { x: p.x - ex, y: p.y - ey, w: ex * 2, h: ey * 2 }, cells: [] };
-      // more than 1 u into a cell, as thingAhead and wayBeside measure it
-      for (let r = Math.floor((p.y - ey + 1) / tile); r * tile < p.y + ey - 1; r++) for (let c = Math.floor((p.x - ex + 1) / tile); c * tile < p.x + ex - 1; c++) {
-        if (inMap(c, r) && seen[r * cols + c]) { block[r * cols + c] = 1; t.cells.push([c, r]); }
-      }
-      if (t.cells.length) things.push(t);
-    }
     if (!signals) return;
-    for (const t of things) for (const [c, r] of t.cells) for (let d = 0; d < 4; d++) {
+    // Trucks are kept out of the loops of a block or two that the parked things leave them. Shutting one may make another: until there is none.
+    for (;;) {
+      const trapped = [];
+      roam.fill(0);
+      for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)] && heavyOk[n] && !(avoid[n] & HEAVY) && !roams(n)) trapped.push(n);
+      if (!trapped.length) return;
+      closed.push(...trapped);
+      renew();
+    }
+  }
+  // Can a bus or truck get from there to LOOP cells or more? roam: 1 where it can, else who asked last.
+  const roam = new Int32Array(nodes.length), todo = new Int32Array(LOOP + 2);
+  function roams(n) {
+    let end = 1;
+    todo[0] = n; roam[n] = n + 2;
+    for (let k = 0; k < end; k++) {
+      const m = todo[k], w = heavyWay[m], out = heavyOut[m];
+      for (let q = 0; q < (w ? 2 : out.length); q++) {
+        const x = !w ? out[q] : q === 0 ? w.on : lineEnd.has(m) ? -1 : w.right;
+        if (x < 0 || avoid[x] & HEAVY || roam[x] === n + 2) continue;
+        if (roam[x] === 1 || end >= LOOP) { roam[n] = 1; return true; }
+        roam[x] = n + 2; todo[end++] = x;
+      }
+    }
+    return false;
+  }
+  let kept = [], closed = []; // the things of setParked, and the lanes shut to trucks because of them
+  const lineEnd = new Set(); // see effect
+  function thingOf({ x, y, w, h, angle }) {
+    const hx = Math.abs(Math.sin(angle)), hy = Math.abs(Math.cos(angle)), ex = (w * hx + h * hy) / 2, ey = (w * hy + h * hx) / 2;
+    const t = { x, y, ex, ey, box: { x: x - ex, y: y - ey, w: ex * 2, h: ey * 2 }, cells: [], first: null, then: null };
+    // more than 1 u into a cell, as thingAhead and wayBeside measure it
+    for (let r = Math.floor((y - ey + 1) / tile); r * tile < y + ey - 1; r++) for (let c = Math.floor((x - ex + 1) / tile); c * tile < x + ex - 1; c++) if (inMap(c, r) && seen[r * cols + c]) t.cells.push([c, r]);
+    return t;
+  }
+  // What a thing does to the streets, given those near it. marks: up to which node who is held up (node, who, ...); clear: the cells beside it to
+  // keep clear; ends: where the line behind it reaches back to a junction.
+  function effect(t) {
+    const marks = [], clear = [], ends = [];
+    for (const [c, r] of t.cells) for (let d = 0; d < 4; d++) {
       const n = lanes.at(c, r, d), [dx, dy] = DIR[d];
       if (n < 0) continue;
+      ends.push(lineEnds(c, r, d));
       // where the first in line would stand; if another thing stands there, that one decides
       const x = dx ? t.x - dx * (t.ex + GAP + longest / 2) : cx(n), y = dy ? t.y - dy * (t.ey + GAP + longest / 2) : cy(n);
       const taken = things.some((u) => u !== t && Math.abs(u.x - x) < u.ex + (dx ? longest / 2 : half - 1) && Math.abs(u.y - y) < u.ey + (dy ? longest / 2 : half - 1));
       const can = !taken && wayRound(probe, x, y, d, longest, widest);
-      if (can) for (let q = 0; q < probe.n; q++) if (probe.cells[q * 2 + 1] !== probe.cells[q * 2]) beside[probe.cells[q * 2 + 1]] = 1;
-      spread(n, taken || can ? HEAVY : HEAVY | LIGHT);
+      if (can) for (let q = 0; q < probe.n; q++) if (probe.cells[q * 2 + 1] !== probe.cells[q * 2]) clear.push(probe.cells[q * 2 + 1]);
+      marks.push(n, taken || can ? HEAVY : HEAVY | LIGHT);
     }
-    // and where the first in line would stand beside another one: nobody is let in there (keepRoom), so nobody would get that far
-    for (const t of things) for (const [c, r] of t.cells) for (let d = 0; d < 4; d++) {
+    // and whoever would sweep over it in a bend beside it (tryReserve waits before that bend)
+    for (const [c, r] of t.cells) for (let k = 0; k < 100; k++) {
+      const n = lanes.at(c - 2 + k % 5, r - 2 + (k / 5 | 0) % 5, k / 25 | 0);
+      if (n < 0 || inJ[cellOf(n)]) continue;
+      for (const m of nodes[n].next) if (cellOf(m) === cellOf(n)) for (const [v, mask] of swings) for (let s2 = 0; s2 < NEAR; s2++) if (mask & (1 << s2) && swept(n, m, s2) === r * cols + c) marks.push(n, v.kind === "heavy" ? HEAVY : LIGHT);
+    }
+    return { marks, clear, ends };
+  }
+  // The nodes from which the first in line would stand beside another one: nobody is let in there (keepRoom), so nobody would get that far.
+  function shutBeside(t) {
+    const out = [];
+    for (const [c, r] of t.cells) for (let d = 0; d < 4; d++) {
       const n = lanes.at(c, r, d), [dx, dy] = DIR[d];
       if (n >= 0) for (const s of [0, longest / 2, longest]) {
         const q = dx ? Math.floor((t.x - dx * (t.ex + GAP + s)) / tile) : c, p = dy ? Math.floor((t.y - dy * (t.ey + GAP + s)) / tile) : r;
-        if (inMap(q, p) && beside[p * cols + q]) spread(n, LIGHT);
+        if (inMap(q, p) && beside[p * cols + q]) out.push(n);
       }
     }
-    // and whoever would sweep over one in a bend beside it (tryReserve waits before that bend)
-    for (const t of things) for (const [c, r] of t.cells) for (let k = 0; k < 100; k++) {
-      const n = lanes.at(c - 2 + k % 5, r - 2 + (k / 5 | 0) % 5, k / 25 | 0);
-      if (n < 0 || inJ[cellOf(n)]) continue;
-      for (const m of nodes[n].next) if (cellOf(m) === cellOf(n)) for (const [v, mask] of swings) for (let s2 = 0; s2 < NEAR; s2++) if (mask & (1 << s2) && swept(n, m, s2) === r * cols + c) spread(n, v.kind === "heavy" ? HEAVY : LIGHT);
-    }
+    return out;
+  }
+  // The things in the road: those of setParked and the halted cars. What a kept one does is worked out once, and again only with a halted one near it.
+  function renew() {
+    const stood = [];
+    for (const c of cars) if (c.halted) { const t = thingOf({ x: c.x, y: c.y, w: c.vehicle.length, h: c.vehicle.width, angle: c.angle }); if (t.cells.length) stood.push(t); }
+    things.length = 0; things.push(...kept, ...stood);
+    block.fill(0); avoid.fill(0); beside.fill(0); lineEnd.clear();
+    for (const t of things) for (const [c, r] of t.cells) block[r * cols + c] = 1;
+    if (!signals) return;
+    const alone = kept.map((t) => !stood.some((u) => Math.abs(u.x - t.x) < NEARBY && Math.abs(u.y - t.y) < NEARBY));
+    things.forEach((t, i) => {
+      const { marks, clear, ends } = alone[i] ? t.first ??= effect(t) : effect(t);
+      for (let k = 0; k < marks.length; k += 2) spread(marks[k], marks[k + 1]);
+      for (const k of clear) beside[k] = 1;
+      for (const n of ends) lineEnd.add(n);
+    });
+    things.forEach((t, i) => { for (const n of alone[i] ? t.then ??= shutBeside(t) : shutBeside(t)) spread(n, LIGHT); });
+    for (const n of closed) avoid[n] |= HEAVY;
     // Nor a bus or truck into a street from whose end it has no way on. Its right turn there is none where the line behind a parked thing ends at
     // that corner: it swings over the last one, who waits for the lane that it is in. Shutting one street may leave another without: until none is.
-    const ends = new Set();
-    for (const t of things) for (const [c, r] of t.cells) for (let d = 0; d < 4; d++) if (lanes.at(c, r, d) >= 0) ends.add(lineEnds(c, r, d));
     const free = (n) => n >= 0 && !(avoid[n] & HEAVY);
     for (let more = true; more;) {
       more = false;
-      for (const { end, on, right } of heavyWays) if (free(end) && !free(on) && (!free(right) || ends.has(end))) { spread(end, HEAVY); more = true; }
+      for (const { end, on, right } of heavyWays) if (free(end) && !free(on) && (!free(right) || lineEnd.has(end))) { spread(end, HEAVY); more = true; }
     }
     // routes drawn before: again from the first stop line not passed yet
     for (const car of cars) {
