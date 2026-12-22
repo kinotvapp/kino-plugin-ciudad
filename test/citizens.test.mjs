@@ -366,6 +366,29 @@ test("pushed away from the curb, they start over from where they land", () => {
   assert.ok(pushed > 10, "only " + pushed);
 });
 
+test("squeezed against a wall by the crosswalk, they still cross it straight", () => {
+  // Walls both sides of the sidewalk, a crosswalk three cells deep: room to turn on it.
+  const rows = ["########", "########", "###XX###", "wwwXXwww", "###XX###", "########", "########", "########"];
+  let slanted = 0;
+  for (let n = 0; n < 40; n++) {
+    let asked = false, ok = false, skip = n;
+    const { c, p, k, area } = lone(rows, () => skip-- <= 0, () => { asked = true; return ok; });
+    for (let i = 0; i < 1500 && !asked; i++) c.update(16, FAR, area, NONE);
+    if (!asked) continue;
+    const y = p.y, east = p.dir === 2 ? 1 : -1, side = n & 1 ? 1 : -1;
+    // His line 3 units to one side of them: they tuck against the wall on the other.
+    for (let i = 0; i < 20; i++) c.update(16, { x: p.x - east * 30, y: y - side * 3, vx: east * 60, vy: 0, running: false }, area, NONE);
+    assert.ok(Math.abs(p.y - 112) >= 11 - 1e-9, "not tucked");
+    if (Math.abs(p.y - y) > 14) slanted++; // over 22.5 degrees on the next step
+    ok = true;
+    for (let i = 0, was = null; i < 1000; i++) {
+      c.update(16, FAR, area, NONE);
+      if (onCross(k, p)) { was ??= p.dir; assert.deepEqual([p.dir, Math.floor(p.y / 32)], [was & 1 ? -1 : was, 3], "turned on the crosswalk"); } else if (was !== null) break;
+    }
+  }
+  assert.ok(slanted > 3, "only " + slanted);
+});
+
 test("at the edge of the area they turn round, on a square or before a crosswalk that leads out", () => {
   let turned = 0;
   for (const rows of [PLAZA, STREET]) for (let n = 0; n < 20; n++) {

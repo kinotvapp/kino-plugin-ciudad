@@ -91,7 +91,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   function goTo(p, c, r, move) {
     p.tx = (c + 0.5) * tile + p.ox; p.ty = (r + 0.5) * tile + p.oy;
     p.move = move;
-    p.dir = dirIndex(p.tx - p.x, p.ty - p.y);
+    // Onto a crosswalk they face straight across, though a dodge may have left them off their usual line: they keep the heading.
+    p.dir = kind(c, r) === CROSS ? dirIndex(c - Math.floor(p.x / tile), r - Math.floor(p.y / tile)) : dirIndex(p.tx - p.x, p.ty - p.y);
   }
 
   // From the sidewalk: a cell of sidewalk, or a crosswalk with sidewalk at its far end (some at the city's edge have none).
