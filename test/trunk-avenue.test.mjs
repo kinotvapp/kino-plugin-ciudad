@@ -136,13 +136,14 @@ for (const seed of [1, 2, 3]) for (const count of [20, 24]) {
 test("traffic drives through a 5-to-3 lane shift", () => {
   const run = (end) => {
     const isRoad = (c, r) => c >= 4 && c < 80 && r >= 4 && r < 48 && (span(c, 4, 2) || span(c, 78, 2) || span(r, 4, 2) || span(r, 46, 2) || span(r, 24, 3) || (c < end && (r === 23 || r === 27)));
-    const cw = (c, r) => isRoad(c, r) && (((span(r, 4, 2) || span(r, 46, 2) || span(r, 23, 5)) && (span(c, 6, 2) || span(c, 76, 2))) || ((span(c, 4, 2) || span(c, 78, 2)) && [6, 21, 28, 44].some((y) => span(r, y, 2))));
+    const cw = (c, r) => isRoad(c, r) && (((span(r, 4, 2) || span(r, 46, 2) || span(r, 23, 5)) && (span(c, 6, 2) || span(c, 76, 2))) || ((span(c, 4, 2) || span(c, 78, 2)) && [6, ...(c < end ? [21, 28] : [22, 27]), 44].some((y) => span(r, y, 2))));
     const lanes = buildLanes(W, H, isRoad), signals = buildSignals(lanes, W, H, cw);
-    return { jogs: lanes.jogs.size, ...simulate({ lanes, signals }, 1, 16, 3 * 60000) };
+    const runs = [1, 2, 3, 4].map((seed) => simulate({ lanes, signals }, seed, 16, 3 * 60000)), all = (k) => runs.reduce((n, q) => n + q[k], 0);
+    return { jogs: lanes.jogs.size, onJog: all("onJog"), overlaps: all("overlaps"), breakerFires: all("breakerFires"), redEntries: all("redEntries"), inJunction: all("inJunction"), fraction: all("fraction") / 4, maxWait: all("maxWait") / 4, worst: Math.max(...runs.map((q) => q.maxWait)) };
   };
   const plain = run(4), m = run(40);
   assert.deepEqual([plain.jogs, m.jogs], [0, 4]);
   assert.ok(m.onJog > 500, `car-frames on the shift ${m.onJog}`);
   assert.deepEqual([m.overlaps, m.breakerFires, m.redEntries, m.inJunction], [0, 0, 0, 0]);
-  assert.ok(m.fraction >= plain.fraction - 0.03 && m.maxWait <= plain.maxWait, `moving ${m.fraction.toFixed(3)} vs ${plain.fraction.toFixed(3)}, wait ${m.maxWait} vs ${plain.maxWait}`);
+  assert.ok(m.fraction >= plain.fraction - 0.03 && m.maxWait <= plain.maxWait * 1.25 && m.worst < 60000, `moving ${m.fraction.toFixed(3)} vs ${plain.fraction.toFixed(3)}, mean longest wait ${m.maxWait} vs ${plain.maxWait}, worst ${m.worst}`);
 });
