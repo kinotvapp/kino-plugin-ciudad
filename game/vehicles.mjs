@@ -3,7 +3,7 @@
 export const SHEET = { w: 1024, h: 1024, cols: 16, rows: 16 };
 // Kino's fight cells: cell i = dir * 5 + k (guard, punch, kick, hurt, down) at column col + i % cols, row row + i // cols.
 // dx[i]: draw cell i this many sheet px to the right (negative: left) so that Kino stands where he stood.
-export const KINO_FIGHT = { col: 5, row: 4, cols: 11, dx: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -6, -1, 0, 0, 0, 0, 0, 0, 0] };
+export const KINO_FIGHT = { col: 5, row: 4, cols: 11, dx: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1, -3, 0, 0, 0, -2, 0, 0, 0, 0, 0, 0, 0, 0] };
 // Pigeons, facing right: stand, step, peck, wings up, wings level, wings down.
 export const PIGEON = [{ u0: 0.750000, v0: 0.437500, u1: 0.781250, v1: 0.468750 }, { u0: 0.781250, v0: 0.437500, u1: 0.812500, v1: 0.468750 }, { u0: 0.812500, v0: 0.437500, u1: 0.843750, v1: 0.468750 }, { u0: 0.843750, v0: 0.437500, u1: 0.875000, v1: 0.468750 }, { u0: 0.875000, v0: 0.437500, u1: 0.906250, v1: 0.468750 }, { u0: 0.906250, v0: 0.437500, u1: 0.937500, v1: 0.468750 }];
 // Signs over the heads, in sheet px (tools/ui/moods-sheet.png).

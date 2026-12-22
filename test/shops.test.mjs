@@ -26,11 +26,11 @@ test("awnings: one thin piece per tile on each face, 10 out from the wall", () =
 
 test("roof sign: square, centred, inside the building, top at roof + 16, dark sides", () => {
   for (const [w, h, size] of [[160, 128, 52], [32, 96, 24], [96, 48, 40]]) {
-    const [s, ...rest] = shopBoxes([shop("cine", 32, 64, w, h, "", 3)], atlas, O);
+    const [s, ...rest] = shopBoxes([shop("banco", 32, 64, w, h, "", 3)], atlas, O);
     assert.equal(rest.length, 0);
     assert.deepEqual(rect(s), [32 + (w - size) / 2, 64 + (h - size) / 2, 32 + (w + size) / 2, 64 + (h + size) / 2]);
     assert.deepEqual([s.z0, s.z1], [96, 112]);
-    assert.equal(s.top, atlas.signs.cine);
+    assert.equal(s.top, atlas.signs.banco);
     assert.equal(s.side, atlas.props.dark);
   }
 });
