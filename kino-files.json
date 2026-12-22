@@ -222,8 +222,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 40145,
-      "sha256": "ac40fd995bd914bdc80be1a65186771b8991aaab39ab4f3fdd44e64c21318041"
+      "bytes": 40164,
+      "sha256": "47979d8e3e6f736005f981a3261c6773c3b75332fa736d4c9fff4ffff23e9220"
     },
     {
       "path": "game/memory.mjs",
@@ -252,8 +252,8 @@
     },
     {
       "path": "game/pets.mjs",
-      "bytes": 16606,
-      "sha256": "07182f1d88240f9bc22b9f182ad361d4d0fe58e494fa672066e54fc86addfb59"
+      "bytes": 21091,
+      "sha256": "9c5bd91e102e9059575eaee1aa64d52d430509927fe3e364247d0b06d2a3241a"
     },
     {
       "path": "game/pigeons.mjs",
@@ -367,8 +367,8 @@
     },
     {
       "path": "game/sprites/people.png",
-      "bytes": 1267985,
-      "sha256": "85bb06167a276cc838b55f00e7c85ad72d9e3ed7aef509946bb903ca88dfb227"
+      "bytes": 1267236,
+      "sha256": "9f02dc8aa34ec225e3ceb4f0f57aae2053e62a23dcb1ec6e3bc3be6b808ffb93"
     },
     {
       "path": "game/sprites/props.png",
