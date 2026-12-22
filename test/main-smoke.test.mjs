@@ -1155,7 +1155,8 @@ test("whoever waits at a stop in view is gone when the buseta is beside them: no
 });
 
 test("the city is made behind the title, once, also when he sets out before it is done; the day of those about is worked out there", async () => {
-  const { fetch: get } = globalThis, { search } = location, asked = [];
+  const { fetch: get } = globalThis, { search } = location, asked = [], calls = [];
+  kino.plugins = { call: async (...a) => { calls.push(a.slice(0, 2).join(" ")); throw new Error("no"); } };
   globalThis.fetch = (url) => { asked.push(String(url).split("/").at(-1)); return get(url); };
   location.search = "";
   try {
@@ -1167,8 +1168,12 @@ test("the city is made behind the title, once, also when he sets out before it i
     step(60);
     table.step = more;
     assert.ok(clock.ms === left && states > 60 * 1000, `${states} states behind the title`);
+    await new Promise((done) => setTimeout(done, 20));
+    assert.deepEqual(calls, [], "other plugins are asked before anybody has touched anything");
     tapAtWalk();
     assert.ok(until(() => clock.ms > left, 120) && g.city === city, "the city he sees is another");
+    await new Promise((done) => setTimeout(done, 20));
+    assert.deepEqual(calls, ["claudia discover"]);
     asked.length = 0;
     for (const type of Object.keys(listeners)) delete listeners[type];
     globalThis.__g = null;
@@ -1180,7 +1185,7 @@ test("the city is made behind the title, once, also when he sets out before it i
     const from = __g.clock.ms;
     assert.ok(until(() => __g.clock.ms > from, 120), "he never sets out");
     assert.deepEqual(asked.filter((f) => f === "homes.json"), ["homes.json"]);
-  } finally { globalThis.fetch = get; location.search = search; }
+  } finally { globalThis.fetch = get; location.search = search; delete kino.plugins; }
 });
 
 test("no car is put on the street where it would run over somebody who is crossing", () => {
