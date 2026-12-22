@@ -66,7 +66,7 @@ const WORDS = {
     },
     tastes: "Le gustan",
     here: (parts) => `Ahora está ${parts}`, there: (place) => `Está en ${place}`, thereShort: (place) => `En ${place}`, inSide: (s) => `en ${s} de la ciudad`, near: "Cerca", now: (doing) => `En este momento está ${doing}`,
-    never: "Nunca ha tratado con Kino", remembers: "De Kino recuerda", proud: ["Está orgullosa de haberle ganado a Kino", "Está orgulloso de haberle ganado a Kino"],
+    clock: (day, time, part) => `Es ${day}, ${time} ${part}`, never: "Nunca ha tratado con Kino", remembers: "De Kino recuerda", proud: ["Está orgullosa de haberle ganado a Kino", "Está orgulloso de haberle ganado a Kino"],
     job: "Oficio", family: "Familia", is: "Es", likes: "Le gusta", worry: "Le preocupa", wish: "Quisiera", story: "Tiene en la cabeza",
     form: { tu: "Tutea", usted: "Trata de usted" }, says: "Suele decir", pace: "Ritmo al hablar", knows: "Conoce a sus vecinos",
     liveShort: (name, visitor) => visitor ? `De visita; vive en ${name}` : `Vive en ${name}`, withKino: "Con Kino",
@@ -111,7 +111,7 @@ const WORDS = {
     },
     tastes: "Likes",
     here: (parts, woman) => `Right now ${woman ? "she" : "he"} is ${parts}`, there: (place, woman) => `${woman ? "She" : "He"} is at ${place}`, thereShort: (place) => `At ${place}`, inSide: (s) => `in ${s} of the city`, near: "Nearby", now: (doing, woman) => `At this moment ${woman ? "she" : "he"} is ${doing}`,
-    never: "Has never had anything to do with Kino", remembers: "Remembers about Kino", proud: ["She is proud of having beaten Kino", "He is proud of having beaten Kino"],
+    clock: (day, time, part) => `It is ${day}, ${time} ${part}`, never: "Has never had anything to do with Kino", remembers: "Remembers about Kino", proud: ["She is proud of having beaten Kino", "He is proud of having beaten Kino"],
     job: "Job", family: "Family", is: "Character", likes: "Likes", worry: "Worried about", wish: "Wishes", story: "On their mind",
     form: { tu: "Speaks informally", usted: "Speaks formally" }, says: "Often says", pace: "Pace of speech", knows: "Knows the neighbours",
     liveShort: (name, visitor) => visitor ? `Visiting; lives in ${name}` : `Lives in ${name}`, withKino: "With Kino",
@@ -123,9 +123,9 @@ const short = (s, max = LINE_MAX) => s.length <= max ? s : `${s.slice(0, max - 1
 
 /**
  * person: from citizens.mjs; who: whoIs(person); look: LOOKS[person.look]; where: whereIs(); doing: doingOf();
- * memory: from createMemory(); people: whoIs of their neighbours. Returns { card: [lines], facts }.
+ * memory: from createMemory(); people: whoIs of their neighbours; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
  */
-export function describe(person, { who, look, where, doing, memory, people }, lang) {
+export function describe(person, { who, look, where, doing, memory, people, now }, lang) {
   const W = WORDS[t({ es: "es", en: "en" }, lang)];
   // A text of who or where, in this language, on one line and without its full stop; "" when there is none.
   const say = (v) => String((typeof v === "object" && v ? t(v, lang) : v) ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
@@ -165,6 +165,7 @@ export function describe(person, { who, look, where, doing, memory, people }, la
     civil && W.civil(spouse ? fullName(spouse) : "", woman, civil === "married"),
     home && W.lives(home, who.lives.stratum, who.visitor, house, plate),
     labelled(W.family, say(who.family)),
+    now && W.clock(now.weekdayName(lang), `${Math.floor(now.minuteOfDay / 60) % 12 || 12}:${String(now.minuteOfDay % 60).padStart(2, "0")}`, now.partName(lang)),
     here && W.here(here, woman),
     there && W.there(there.name, woman),
     around.length && labelled(W.near, around.map((n) => [n.name, n.metres != null && `(${[`${n.metres} m`, n.dir].filter(Boolean).join(" ")})`].filter(Boolean).join(" ")).join(", ")),
@@ -191,11 +192,12 @@ export function describe(person, { who, look, where, doing, memory, people }, la
 
   const nearest = there ?? near[0];
   const lives = home && W.liveShort(home, who.visitor), addressed = lives && plate && `${lives} · ${plate}`;
+  const at = [doingNow, zone].filter(Boolean).join(" · "), timed = [at, now?.text(lang)].filter(Boolean).join(" · ");
   const card = [
     who.age ? `${name}, ${W.years(who.age)}` : name,
     [say(who.job?.title), civil && g(W[civil])].filter(Boolean).join(" · "),
     addressed && addressed.length <= LINE_MAX ? addressed : lives,
-    [doingNow, zone].filter(Boolean).join(" · "),
+    timed.length <= LINE_MAX ? timed : at,
     nearest && (nearest === there ? W.thereShort(there.name) : `${W.near}: ${nearest.name}${nearest.metres != null ? ` (${nearest.metres} m)` : ""}`),
     events.length && `${W.withKino}: ${g(W.feels[feels + 3][1])}`,
     favoured.length ? `${W.tastes}: ${favoured.join(" · ")}` : labelled(W.likes, say(who.likes)),

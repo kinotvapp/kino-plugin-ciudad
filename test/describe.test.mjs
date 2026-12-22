@@ -194,3 +194,32 @@ test("when it does not all fit, tastes go before who, home, Kino and what is on 
   assert.ok(facts.length <= 1400);
   for (const s of ["Vive en la Calle 16", "Está casada", "De Kino recuerda", "Canela", "Trata de usted", "color favorito"]) assert.ok(facts.includes(s), `${s}\n${facts}`);
 });
+
+// The parts of clock.mjs that describe reads.
+const clockAt = (hour, minute, part, es, en) => ({ minuteOfDay: hour * 60 + minute, weekdayName: (l) => l === "es" ? "martes" : "Tuesday",
+  partName: (l) => l === "es" ? es : en, text: (l) => `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "a" : "p"}${l === "es" ? ". m." : "m"}` });
+
+test("the day and the hour, noon and midnight included", () => {
+  for (const [now, es, en] of [
+    [clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon"), "Es martes, 4:20 de la tarde.", "It is Tuesday, 4:20 in the afternoon."],
+    [clockAt(12, 0, "afternoon", "de la tarde", "in the afternoon"), "Es martes, 12:00 de la tarde.", "It is Tuesday, 12:00 in the afternoon."],
+    [clockAt(0, 5, "early morning", "de la madrugada", "in the early hours"), "Es martes, 12:05 de la madrugada.", "It is Tuesday, 12:05 in the early hours."],
+    [clockAt(1, 0, "early morning", "de la madrugada", "in the early hours"), "Es martes, 1:00 de la madrugada.", "It is Tuesday, 1:00 in the early hours."],
+  ]) {
+    assert.ok(full("es", { now }).facts.includes(es), full("es", { now }).facts);
+    assert.ok(full("en", { now }).facts.includes(en), full("en", { now }).facts);
+  }
+});
+
+test("the card adds the hour where it fits, and nothing without a clock", () => {
+  const now = clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon");
+  assert.equal(full("es", { now }).card[3], "Cruzando la calle · El Sur · 4:20 p. m.");
+  assert.equal(full("en", { now }).card[3], "Crossing the street · El Sur · 4:20 pm");
+  assert.equal(full("es", { now, doing: null, where: undefined }).card[3], "4:20 p. m.");
+  const far = { ...where, zone: { ...ZONE, name: both("El Barrio de Nombre Muy Largo", "A Very Long Neighbourhood Name") } };
+  assert.equal(full("es", { now, where: far }).card[3], "Cruzando la calle · El Barrio de Nombre Muy…");
+  for (const missing of [undefined, null]) {
+    const { card, facts } = full("es", { now: missing });
+    assert.doesNotMatch(facts + card.join(" "), /Es martes|p\. m\./);
+  }
+});
