@@ -510,6 +510,7 @@ test("down a street: nobody begins as one of the twelve before did, and they har
       let turn = talk.open();
       const key = newest(heard);
       assert.ok(!begun.slice(-12).includes(key), `${key} again after ${begun.slice(-12).indexOf(key)}`);
+      assert.doesNotMatch(turn.line, /[,:;] Buen[ao]s/, "a capital in the middle of a sentence");
       begun.push(key); met++;
       for (let k = 0; turn.state === "open"; k++) turn = await after(talk, k > 2 && (met + k) % 3 === 0 ? turn.options.length - 1 : Math.max(0, pickKind(turn, k % 2 ? "more" : "topic")));
       const bye = newest(heard);
@@ -518,6 +519,27 @@ test("down a street: nobody begins as one of the twelve before did, and they har
     }
   }
   assert.ok(met > 200 && again / parted < 0.1, `${again} of ${parted} goodbyes heard a moment ago, ${met} met`);
+});
+
+test("nor among those he has bumped into, those he knows already and those who are sad; and not all of them speak of the TV set", () => {
+  const says = (past, days = 0) => {
+    const c = city(T0), heard = new Map(), begun = [];
+    for (const p of everybody.slice(300, 340)) {
+      past(c.memory, p); c.clock.ms += days * DAY;
+      const talk = talkWith(p, { ctx: { ...c.ctx, heard } });
+      talk.open(); c.clock.ms -= days * DAY;
+      const key = newest(heard);
+      assert.ok(!begun.slice(-12).includes(key), `${key} again after ${begun.slice(-12).reverse().indexOf(key) + 1}`);
+      begun.push(key);
+    }
+    return begun;
+  };
+  const bumped = says(PASTS.bumped);
+  assert.ok(bumped.some((x) => T.OPEN.wary.some(([es]) => es === x)));
+  says((m, p) => m.note(p.id, "talked", "x", "kino", { topics: ["trait"], line: "x" }), 1);
+  says((m, p) => p.spouse !== null && m.note(p.spouse, "hit", "x", 109));
+  const c = city(T0), all = everybody.filter((_, n) => n % 5 === 0).map((p) => talkWith(p, { ctx: { ...c.ctx, heard: new Map() } }).open().line), tv = all.filter((x) => /televis|pantalla|antena|canal|enchufe|electrodom/i.test(x)).length;
+  assert.ok(tv / all.length < 0.75, `${(100 * tv / all.length).toFixed(0)} % speak of the TV set`);
 });
 
 test("what they are doing is in how they begin, and only what is true: sellers, dogs, the kerb, the park, the beat, their own door, two together", () => {
@@ -535,6 +557,7 @@ test("what they are doing is in how they begin, and only what is true: sellers, 
     [way("work", undefined, "office"), {}, (p) => p.job.kind === "work", /para el trabajo/], [way("home", undefined, "home"), {}, undefined, /para la casa/], [at_("queue", "cinema", "cine"), {}, undefined, /esta fila/],
   ];
   const plain = as({ ...nobody, inside: true });
+  assert.match(as(way("goal", "walk", "park"), {}, () => true), /para el parque/);
   for (const [stage, beside, find, says] of cases) { assert.match(as(stage, beside, find), says); assert.doesNotMatch(plain, says); }
   // An officer by a cart sells nothing.
   assert.doesNotMatch(as(at_("work", undefined, "stall", { sells: "hot-dogs" }), {}, trade("police")), /perros calientes|hot dogs/i);
@@ -548,10 +571,10 @@ test("what they are doing is in how they begin, and only what is true: sellers, 
 });
 
 test("every way to begin and to part can be said: both languages, both voices, both sexes, nothing missing, nothing too long, no hint of what is behind", () => {
-  const lines = [...T.OPEN.first, ...T.OPEN.kind, ...T.OPEN.doing, ...T.KINO_BYE, ...T.BYE.any, ...T.BYE.warm, ...T.GO.any];
+  const lines = [...T.OPEN.first, ...T.OPEN.kind, ...T.OPEN.doing, ...T.OPEN.known, ...T.OPEN.today, ...T.OPEN.friend, ...T.OPEN.wary, ...T.OPEN.sad, ...T.OPEN.glad, ...T.KINO_BYE, ...T.BYE.any, ...T.BYE.warm, ...T.GO.any];
   assert.ok(T.OPEN.first.length + T.OPEN.kind.length + T.OPEN.doing.length >= 8 + 25);
   assert.equal(new Set(lines.map(([es]) => es)).size, lines.length);
-  const words = { hello: ["Buenos días", "Good morning"], goods: ["perros calientes", "hot dogs"], spouse: ["Maximiliano", "Maximiliano"], pet: ["Princesa", "Princesa"] };
+  const words = { hello: ["Buenos días", "Good morning"], goods: ["perros calientes", "hot dogs"], name: ["Maximiliana", "Maximiliana"], spouse: ["Maximiliano", "Maximiliano"], pet: ["Princesa", "Princesa"] };
   for (const line of lines) for (const i of [0, 1]) for (const form of ["$1", "$2"]) for (const sex of ["$1", "$2"]) {
     const said = line[i].replace(/\[([^\]/]*)\/([^\]]*)\]/g, form).replace(/\{(?:\w+:)?([^{}|]*)\|([^{}]*)\}/g, sex).replace(/\{(\w+)\}/g, (_, slot) => { const w = words[slot[0].toLowerCase() + slot.slice(1)]?.[i]; assert.ok(w, `${slot} in ${line[i]}`); return w; });
     assert.doesNotMatch(said, BROKEN, line[i]);

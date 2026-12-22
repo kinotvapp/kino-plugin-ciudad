@@ -57,7 +57,7 @@ const list = (items, and) => items.join(", ").replace(/, ([^,]*)$/, ` ${and} $1`
 /** A text in one language (i: 0 Spanish, 1 English), or null when something it needs is not known. */
 function fill(text, c, i) {
   let whole = true;
-  const said = text.replace(/\[([^[\]/]*)\/([^[\]]*)\]/g, (_, usted, tu) => c.form === "tu" ? tu : usted).replace(/\{(?:(\w+):)?([^{}|]*)(?:\|([^{}]*))?\}/g, (_, whose, m, f) => {
+  const said = text.replace(/\[([^[\]/]*)\/([^[\]]*)\]/g, (_, usted, tu) => c.form === "tu" ? tu : usted).replace(/\{(?:(\w+):)?([^{}|]*)(?:\|([^{}]*))?\}/g, (_, whose, m, f, at, all) => {
     if (f !== undefined) {
       const sex = whose ? c.sex[whose] : c.who.sex;
       if (!sex) whole = false;
@@ -65,6 +65,7 @@ function fill(text, c, i) {
     }
     const low = m[0].toLowerCase() + m.slice(1), raw = pick(c.s[low] ?? "", i), v = raw && fill(raw, c, i);
     if (!v) whole = false;
+    if (low === "hello" && /[,:;] $/.test(all.slice(0, at))) return v[0].toLowerCase() + v.slice(1); // the only one that is written with a capital
     return v && low !== m ? cap(v) : v;
   });
   if (!whole) return null;
@@ -163,7 +164,7 @@ function caseOf(who, ctx) {
     pet: who.pet, dog: who.pet?.kind === "dog", cat: who.pet?.kind === "cat", feels: memory?.feels(who.id) ?? 0, harm, sore, sorryToday: today(sorry) && sorry.at >= last, since: Math.floor(last / DAY), sameDay: Math.floor(last / DAY) === day || ms - last < 12 * HOUR, justLost: !!loss && memory.age(loss) < 2 * DAY, byKino: !!recent("robbed", 1, isKino), broke: !!ctx.money?.robbed(who.id), talked: records.some((e) => e.what === "talked"),
     last: talks && { ...talks.about, today: today(talks) }, mourning: moods.some((m) => m.cause === "loss"), low: moods.some((m) => m.kind === "sad" || (!isKino(m.by) && m.kind !== "happy")), birthday: daysTo(birthdayOf(who.id), ms) === 0,
     s: {
-      hello: both(helloEs, helloEn), goods: doing.what === "work" && !doing.way && who.job.key === doing.sells && GOODS[doing.sells], spouse: lost ? "" : mate?.first, mate: mate && (mate.sex === "f" ? both("esposa", "wife") : both("esposo", "husband")), pet: who.pet?.name,
+      hello: both(helloEs, helloEn), name: who.first, goods: doing.what === "work" && !doing.way && who.job.key === doing.sells && GOODS[doing.sells], spouse: lost ? "" : mate?.first, mate: mate && (mate.sex === "f" ? both("esposa", "wife") : both("esposo", "husband")), pet: who.pet?.name,
       barrio: centro ? both("el Centro", "the Centro") : name, in_barrio: centro ? both("en el Centro", "in the Centro") : both(`en ${name.es}`, `in ${name.en}`), of_barrio: centro ? both("del Centro", "the Centro") : both(`de ${name.es}`, name.en),
       both: !mate || lost ? "" : women ? "las dos" : "los dos", neither: women ? "ninguna de las dos" : "ninguno de los dos", novios: women ? "novias" : "novios", casados: women ? "casadas" : "casados", nosotros: women ? "nosotras" : "nosotros",
     },
