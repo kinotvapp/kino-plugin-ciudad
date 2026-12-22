@@ -1,7 +1,8 @@
 // The barrio's `houses` and `props` object layers turned into mesh input and collision rects. Pure.
 import { civicScene } from "./civic.mjs";
+import { colonialScene } from "./colonial.mjs";
 const RISE = 14, ZINC_RISE = 5, COLUMN = 3, COLUMN_H = 12, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 18, GARAGE_W = 30, GARAGE_H = 20;
-const COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
+const SLAB_Z = 0.42, COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
 // Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves. Water covers sand and path.
 const SAND_Z = 0.2, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.85, DUCK_Z = 0.9;
@@ -89,7 +90,9 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
     for (let i = 0; 24 + i * 40 < w - 12; i++) on("bush", x + 24 + i * 40, y + h - 20, i);
     for (let i = 0; i < 2 && hash(x, y, 0) < 0.5; i++) on("parasol", x + w - 36 - i * 52, y + 36, i);
   };
-  for (const { type, x, y, w, h, properties: p, polyline } of objects) {
+  for (const o of objects) {
+    const { type, x, y, w, h, properties: p, polyline } = o;
+    if (colonialScene(o, atlas, { tile, floorH }, { cells, boxes, decals, gables, solids })) continue;
     if (type === "house" && p.style === "tower") {
       tower(x, y, w, h, p);
     } else if (type === "house") {
@@ -140,7 +143,15 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
     } else if (type === "jetty" || type === "cover") {
       const jetty = type === "jetty", deck = jetty || p.deck;
       if (deck) jetties.push({ x, y, w, h });
-      tiled(x, y, w, h, deck ? JETTY_Z : COVER_Z, jetty ? (w > h ? atlas.planksV : atlas.planks) : covers[p.surface]);
+      const uv = jetty ? (w > h ? atlas.planksV : atlas.planks) : covers[p.surface];
+      // Stones turn a quarter at a time by a hash of the cell: never mirrored, which would draw butterflies. A slab band
+      // may cross a cobbled square, so it lies a step higher.
+      if (p.surface === "cobble" || p.surface === "slab") for (let j = y; j < y + h; j += tile) for (let i = x; i < x + w; i += tile) {
+        const turn = hash(i / tile | 0, j / tile | 0, 7) * 4 | 0, z = p.surface === "slab" ? SLAB_Z : COVER_Z;
+        const at = [[i, j], [i + tile, j], [i + tile, j + tile], [i, j + tile]], uvs = [[uv.u0, uv.v0], [uv.u1, uv.v0], [uv.u1, uv.v1], [uv.u0, uv.v1]];
+        decals.push({ x0: i, y0: j, x1: i + tile, y1: j + tile, z, uv, quad: at.map((q, k) => [...q, z, ...uvs[(k + turn) % 4]]), shade: 1 });
+      }
+      else tiled(x, y, w, h, deck ? JETTY_Z : COVER_Z, uv);
     } else if (type === "booth") {
       boxes.push({ x0: x, y0: y, x1: x + w, y1: y + h, z0: 0, z1: BOOTH_H, top: atlas.roof[3], side: atlas.houseWalls[0] });
       solids.push({ x, y, w, h });

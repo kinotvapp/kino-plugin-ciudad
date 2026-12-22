@@ -66,7 +66,8 @@ const cam = { x: 0, y: 0, w: 0, h: 0 };
 const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), city(4, 4), barrioJ[4].cells[0], city(163, 29), // the barrio, and the ring junction of a hillside street
   chico(38, 138), chico(105, 144), // the suburb: a junction of its winding street and one of its bends
   { c: 170, r: joining(calles)[1].y + CY }, // a street that joins Chicó to the city
-  { c: elDorado(classes)[0] + 3, r: CARRERA_30[0] + 1 }]; // Carrera 30 at El Dorado
+  { c: elDorado(classes)[0] + 3, r: CARRERA_30[0] + 1 }, // Carrera 30 at El Dorado
+  { c: 251, r: 20 }]; // a bend of La Candelaria's drive
 const spots = spotCells.map(({ c, r }) => {
   clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   return [cam.x, cam.y];
@@ -240,15 +241,15 @@ test("a bus on the outer ring lane can always leave it, and from every lane of t
   }
 });
 
-// the ring road's corner bends, one of the suburb street's and one of the hillside's: cells outside junctions where a link changes direction.
+// the ring road's corner bends, one of the suburb street's, one of the hillside's and one of La Candelaria's: cells outside junctions where a link changes direction.
 // One interior bend keeps the run short; they are all alike.
 const corners = new Map();
 const box = ({ c, r }, w = 2) => (n) => n.c >= c && n.c < c + w && n.r >= r && n.r < r + 2;
-const ringCell = (n) => [[3, 3], [163, 3], [3, OLD.SOUTH], [163, OLD.SOUTH]].some(([c, r]) => box(city(c, r))(n)), sample = (n) => box(chico(62, 124))(n) || box(city(212, 10), 1)(n);
+const ringCell = (n) => [[3, 3], [163, 3], [3, OLD.SOUTH], [163, OLD.SOUTH]].some(([c, r]) => box(city(c, r))(n)), sample = (n) => box(chico(62, 124))(n) || box(city(212, 10), 1)(n) || box({ c: 251, r: 20 }, 1)(n);
 for (const n of nodes) if (!inJ[n.r * cols + n.c] && (ringCell(n) || sample(n)) && n.next.some((j) => nodes[j].dir !== n.dir)) corners.set(n.r * cols + n.c, { c: n.c, r: n.r });
 
 // dense fleet with the camera parked on a corner: a bend allows one turn per cell, so no 2-cycle phantom turn jams it
-test("ring corners, a suburb bend and a hillside one: 30 cars, camera on each, no breaker, no overlap, no snap, slow and smooth turns", () => {
+test("ring corners, a suburb bend, a hillside one and one of La Candelaria: 30 cars, camera on each, no breaker, no overlap, no snap, slow and smooth turns", () => {
   assert.ok(corners.size > 4, `ring corner cells ${corners.size}`);
   const count = 30, ms = 3 * 60000, tot = { fires: 0, overlaps: 0, snaps: 0, turnSpeed: 0, turnRate: 0, turnFrames: 0, worst: 0 };
   for (const { c: cc, r: rr } of corners.values()) {

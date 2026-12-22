@@ -1,11 +1,12 @@
-// The public buildings of the map: layer `civic`, their doors and what stands before them (tools/civic.mjs).
+// The public buildings by the avenues (La Candelaria's have candelaria.test.mjs): layer `civic`, their doors and what stands before them (tools/civic.mjs).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeCity, PROP_BOX } from "../tools/make_city.mjs";
+import { QUARTER } from "../tools/candelaria.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 
-const T = 32, prop = (o, k) => o.properties.find((p) => p.name === k)?.value;
+const T = 32, [QX, QY, QW, QH] = QUARTER, there = (o) => o.x < QX * 32 || o.y < QY * 32 || o.x >= (QX + QW) * 32 || o.y >= (QY + QH) * 32, prop = (o, k) => o.properties.find((p) => p.name === k)?.value;
 const USES = ["police", "police-post", "hospital", "health-post", "school", "market"], PARTS = ["main", "wing", "tower", "helipad", "yard", "hall", "forecourt"];
 const NAMES = { "Estación Central de Policía": "police", "Hospital Kino": "hospital", "Colegio del Centro": "school", "Plaza de Mercado": "market", "CAI Restrepo": "police-post",
   "Colegio San Cristóbal": "school", "Puesto de Salud San Cristóbal": "health-post", "CAI San Cristóbal": "police-post" };
@@ -14,7 +15,7 @@ const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b
 for (const seed of [7, 8]) {
   const city = makeCity(seed), { tmj, avenues: { trunk, down } } = city;
   const map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : city.tsj), loadImage: async () => null });
-  const layer = (n) => tmj.layers.find((l) => l.name === n).objects, civic = layer("civic"), doors = layer("doors").filter((o) => prop(o, "use")), props = layer("props");
+  const layer = (n) => tmj.layers.find((l) => l.name === n).objects, civic = layer("civic").filter(there), doors = layer("doors").filter((o) => prop(o, "use") && there(o)), props = layer("props");
   const id = (c, r) => map.tileAt("ground", c, r)?.id, floors = (c, r) => map.tileAt("buildings", c, r)?.properties.floors;
   const cells = (o) => Array.from({ length: o.width / T * (o.height / T) }, (_, i) => [o.x / T + i % (o.width / T), o.y / T + Math.floor(i / (o.width / T))]);
   const groups = Map.groupBy(civic, (o) => o.name);
