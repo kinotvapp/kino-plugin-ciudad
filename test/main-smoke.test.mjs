@@ -928,7 +928,7 @@ test("beaten, somebody on their way to work goes home instead, and is still at h
   p.energy = 1;
   citizens.knockOut(p);
   people.tell("lost_to_kino", p);
-  assert.ok(until(() => { const s = presence.lives.get(id)?.s; return s && (s.what === "home" || s.for?.what === "home" || s.for?.place.kind === "home"); }, 400), "goes to work all the same");
+  assert.ok(until(() => { const s = presence.lives.get(id)?.s; return s && (s.what === "home" || s.for?.what === "home" || s.for?.place.kind === "home"); }, 2600), "goes to work all the same"); // once they are up again, 30 s later, if not at once
   for (const f of paused) f();
   await new Promise((r) => setTimeout(r, 5));
   ({ city, health, stick, clock, memory, card } = await open());
@@ -1079,7 +1079,7 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   assert.ok(ride.aboard && bus && wallet.balance === had - 3500 && shows() === 0 && obstacleNow() === null);
   assert.ok(Math.hypot(__g.cam.x - at.x, __g.cam.y - at.y) < 40, "the camera jumps to the bus");
   const whole = health.value;
-  assert.ok(until(() => !bus.doors, 600));
+  assert.ok(until(() => !bus.doors, 3000)); // they stay open while its light is red
   const next = bus.next;
   step(60);
   tapAt(x, view.viewH - 46); // no fist on a bus
