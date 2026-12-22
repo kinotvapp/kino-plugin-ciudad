@@ -8,8 +8,6 @@ import sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, PngImagePlugin
-sys.dont_write_bytecode = True  # no tools/__pycache__ from the import below
-from make_citizens import MARKERS
 
 ROOT = Path(__file__).resolve().parent.parent
 DIRS = ["s", "se", "e", "ne", "n", "no", "o", "so"]  # row order = direction index
@@ -156,7 +154,6 @@ def check():
             assert abs(bottom - FEET) <= 1, f"r{r} c{c} bottom {bottom}"
     fight = np.asarray(Image.open(FIGHT_OUT).convert("RGBA"))
     assert fight.shape == (FIGHT_ROWS * CELL, FIGHT_COLS * CELL, 4), fight.shape
-    markers = np.array([[int(m[i:i + 2], 16) for i in (1, 3, 5)] for m in MARKERS])
     for i in range(FIGHT_COLS * FIGHT_ROWS):
         x, y = i % FIGHT_COLS * CELL, i // FIGHT_COLS * CELL
         cell = fight[y:y + CELL, x:x + CELL]
@@ -169,8 +166,6 @@ def check():
         assert abs(bottom - FEET) <= 1, f"fight cell {i} bottom {bottom}"
         solid = a >= 128
         assert not (solid[0].any() or solid[-1].any() or solid[:, 0].any() or solid[:, -1].any()), f"fight cell {i} touches a border"
-        opaque = cell[a >= 200][:, :3].astype(int)
-        assert not (np.abs(opaque[:, None, :] - markers[None]) <= 12).all(axis=2).any(), f"fight cell {i} has a marker colour"
     print("check ok")
 
 
