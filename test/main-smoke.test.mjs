@@ -844,3 +844,44 @@ function obstacleNow() {
 }
 // "Walk", the first button of the title.
 const tapAtWalk = () => { listeners.input({ type: "down", key: "ok" }); };
+
+test("at the wheel (?drive): the stick drives, the camera goes higher and ahead, he is out of everybody's way, and nobody appears or vanishes on the screen", async () => {
+  location.search = "?autostart&drive=taxi&at=60,228"; // Carrera 30, eastwards
+  ({ city, health, stick, clock, memory, card } = await open());
+  location.search = "?autostart";
+  ({ me, citizens, grid, dip } = city);
+  const { driving, traffic, pets } = city, { cam, gl } = __g, { sprite, quad } = gl, walking = cam.h;
+  assert.ok(driving.on && driving.hx === 1 && Math.abs(driving.y - 227.5 * 32) < 1, `${driving.x / 32},${driving.y / 32}`);
+  // Who is there, by name: the animals' objects are used again, so where they were counts too.
+  const there = () => { const m = new Map(); for (let i = 0; i < citizens.count; i++) m.set(citizens.at(i).id, { ...citizens.at(i) }); traffic.cars.forEach((c, i) => { if (c.placed) m.set(`car ${i}`, { x: c.x, y: c.y }); }); for (let i = 0; i < pets.count; i++) if (pets.list[i].kind === "dog") m.set(pets.list[i], { x: pets.list[i].x, y: pets.list[i].y }); return m; };
+  const shown = (o) => Math.abs(o.x - cam.x) < cam.w / 2 + 10 && Math.abs(o.y - cam.y) < cam.h / 2 + 10, moved = (a, b) => !b || Math.hypot(a.x - b.x, a.y - b.y) > 60;
+  step(30); // the animals of the start come over some frames
+  let before = there(), seen = 0, sprites = 0;
+  gl.sprite = (...a) => { sprites++; sprite(...a); };
+  const { x } = driving, { value } = health;
+  hold(1, 0);
+  for (let k = 0; k < 900; k++) {
+    step();
+    const now = there();
+    for (const [id, o] of now) if (shown(o)) { seen++; assert.ok(!moved(o, before.get(id)), `${id.kind ?? id} appears at ${o.x - cam.x},${o.y - cam.y}, frame ${k}`); }
+    for (const [id, o] of before) if (shown(o)) assert.ok(!moved(o, now.get(id)), `${id.kind ?? id} vanishes at ${o.x - cam.x},${o.y - cam.y}, frame ${k}`);
+    before = now;
+  }
+  gl.sprite = sprite;
+  assert.ok(seen > 900 * 5, "an empty city");
+  assert.ok(driving.speed > 200 && driving.x - x > 2600, `${driving.speed} u/s, ${driving.x - x} u`);
+  assert.deepEqual([centre().x, centre().y], [driving.x, driving.y]);
+  assert.ok(cam.h > walking * 1.3 && cam.x > driving.x + 50, "the camera");
+  assert.equal(sprites, 0, "Kino is drawn");
+  assert.equal(health.value, value);
+  const box = obstacleNow(), quads = [];
+  assert.ok(box.w === 48 && Math.abs(box.x + box.w / 2 - driving.x) < 1, "the others do not brake for the car");
+  gl.quad = (...a) => { quads.push(a); quad(...a); };
+  written.length = 0;
+  step();
+  gl.quad = quad;
+  assert.ok(quads.some((a) => a[0] === driving.x && a[1] === driving.y && a[5] === driving.vehicle.u0), "the car is not drawn");
+  assert.ok(!written.includes("fist"), "a fist at the wheel");
+  hold(0, 0);
+  assert.ok(until(() => driving.speed === 0, 200));
+});
