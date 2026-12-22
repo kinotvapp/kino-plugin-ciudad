@@ -22,7 +22,7 @@ const PLAN = {
   patrol: [1, 48, "h"], "patrol-moto": [1, 25, "h"],
   airliner: [2, 250, "h"], "airliner-mid": [1, 200, "h"], "light-plane": [2, 78, "w"], "fire-engine": [1, 66, "h"],
   luggage: [1, 74, "h"], stairs: [1, 48, "h"],
-  stall: [8, 37, "w"],
+  stall: [8, 37, "w"], streetlamp: [2, 44, "h"], streetlantern: [1, 13, "w"],
 };
 const png = readFileSync(new URL("../game/sprites/props.png", import.meta.url));
 const W = png.readUInt32BE(16), H = png.readUInt32BE(20);
@@ -58,18 +58,24 @@ test("uv boxes are inside the PNG and their own cell's 4 px gutter, without over
   for (const c of cells) assert.ok(Math.max(c.u1 - c.u0, c.v1 - c.v0) >= 56, `too small ${JSON.stringify(c)}`);
 });
 
-test("the garden, ladera, transit, colonial, patrol, airport and stall ids sit in the second half, all the older ones in the first", () => {
+test("the garden, ladera, transit, colonial, patrol, airport, stall and street lamp ids sit in the second half, all the older ones in the first", () => {
   const second = ["pine", "palm", "mailbox", "grill", "pool", "bridge", "duck", "rock",
     "pole", "tyres", "dish", "hen", "recycler", "stew", "sofa", "basin",
     "shelter", "stop-sign", "taxi-sign", "shelter-wood", "route-map", "taxi-booth",
     "fountain-stone", "lantern", "well", "cafe-table", "crafts", "geraniums", "bell", "easel", "patrol", "patrol-moto",
-    "airliner", "airliner-mid", "light-plane", "fire-engine", "luggage", "stairs", "stall"];
+    "airliner", "airliner-mid", "light-plane", "fire-engine", "luggage", "stairs", "stall", "streetlamp", "streetlantern"];
   for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) assert.equal(c.u0 >= 1024, second.includes(id), id);
 });
 
 test("the lamp's solid is the post base only, right of centre", () => {
   const { w, h, solid } = PROPS.lamp;
   assert.ok(solid.dx > 0 && solid.w < w / 2 && solid.h < h / 4);
+});
+
+test("the street lamp is the lamp, as drawn and mirrored", () => {
+  assert.deepEqual([PROPS.streetlamp.w, PROPS.streetlamp.h], [PROPS.lamp.w, PROPS.lamp.h]);
+  const [a, b, c] = [...PROPS.streetlamp.cells, ...PROPS.lamp.cells].map((q) => [q.u1 - q.u0, q.v1 - q.v0]);
+  assert.deepEqual([a, b], [c, c]);
 });
 
 test("the pole's solid is the post base only, left of centre", () => {
@@ -92,7 +98,7 @@ test("planes block along the fuselage only", () => {
 });
 
 test("solids sit inside the art box, only where the plan has one", () => {
-  const none = ["bush", "pot", "clothesline", "bike", "swing", "goal", "pigeons", "lettuce", "goal-back", "dog", "cat", "ball", "bridge", "duck", "dish", "hen", "shelter", "shelter-wood", "geraniums"];
+  const none = ["bush", "pot", "clothesline", "bike", "swing", "goal", "pigeons", "lettuce", "goal-back", "dog", "cat", "ball", "bridge", "duck", "dish", "hen", "shelter", "shelter-wood", "geraniums", "streetlamp", "streetlantern"];
   for (const [id, { w, h, solid }] of Object.entries(PROPS)) {
     if (none.includes(id)) { assert.equal(solid, null, id); continue; }
     assert.ok(solid.w > 0 && solid.h > 0, id);

@@ -12,6 +12,7 @@ import { makeCity } from "../tools/make_city.mjs";
 import { walkKindsOf } from "../tools/settle_people.mjs";
 import { signArt } from "../tools/street-names.mjs";
 
+const LAMPS = ["streetlamp", "streetlantern"];
 const SELLS = ["ice-cream", "arepas", "wafers", "fruit", "coffee", "empanadas", "sweets", "flowers"], SIDES = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const cellsOf = (b) => { const out = []; for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) out.push([c, r]); return out; };
@@ -96,9 +97,9 @@ for (const seed of [7, 8]) {
     }
   });
 
-  test(`they were added last: every older object keeps its id (seed ${seed})`, () => {
-    const ids = map.objects.filter((o) => o.type !== "stall").map((o) => o.id), mine = tmj.layers.find((l) => l.name === "props").objects.slice(-stalls.length);
+  test(`they were added after the city, before the street lamps: every older object keeps its id (seed ${seed})`, () => {
+    const ids = map.objects.filter((o) => !["stall", ...LAMPS].includes(o.type)).map((o) => o.id), mine = tmj.layers.find((l) => l.name === "props").objects.filter((o) => !LAMPS.includes(o.type)).slice(-stalls.length);
     assert.ok(mine.every((o) => o.type === "stall") && Math.min(...mine.map((o) => o.id)) > Math.max(...ids));
-    assert.equal(tmj.nextobjectid, Math.max(...mine.map((o) => o.id)) + 1);
+    assert.equal(Math.min(...LAMPS.flatMap(of).map((o) => o.id)), Math.max(...mine.map((o) => o.id)) + 1);
   });
 }

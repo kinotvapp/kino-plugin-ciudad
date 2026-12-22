@@ -10,6 +10,8 @@ import { CANVAS, CITY_AT, chicoAt, elDorado, joining } from "../tools/layout.mjs
 import { cityPiece, chicoPiece } from "./pieces.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { standIn } from "../tools/settle_people.mjs";
+// a street lamp's foot is on the pavement and its art reaches over the asphalt: street-lamps.test.mjs
+const leans = (o) => o.type === "streetlamp";
 
 const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 const map = await load("../game/assets/city.tmj");
@@ -333,7 +335,7 @@ for (const seed of [7, 8]) test(`barrio (seed ${seed})`, async () => {
     const b = box(o), at = `${o.type} ${o.x},${o.y}`;
     for (const q of onGround.slice(i + 1)) assert.ok(!overlap(b, box(q)), `${at} overlaps ${q.type}`);
     for (const w of walls) assert.ok(!overlap(b, w), `${at} in a wall`);
-    for (const [c, r] of cells(b)) assert.ok(!solidTile(c, r) && ground(c, r) !== 0 && ground(c, r) !== 3, `${at} on ${c},${r}`);
+    for (const [c, r] of cells(b)) assert.ok(!solidTile(c, r) && (ground(c, r) !== 0 || leans(o)) && ground(c, r) !== 3, `${at} on ${c},${r}`);
     // people get past a stall: stalls.test.mjs
     if (foot(o) && o.type !== "stall") for (const [c, r] of cells(foot(o))) assert.notEqual(ground(c, r), 1, `${at} solid on a sidewalk`);
   }
@@ -522,8 +524,8 @@ for (const seed of [7, 8]) test(`green suburb (seed ${seed})`, async () => {
   for (const o of points) {
     const s = PROP_BOX[o.type].solid, at = `${o.type} ${o.x},${o.y}`, b = box(o);
     const duck = o.type === "duck";
-    for (const [c, r] of cells(b)) assert.ok(!built(c, r) && !road(c, r) && (ground(c, r) === 4) === duck, `${at} on ${c},${r}`);
-    if (!o.type.startsWith("tree")) for (const [c, r] of cells(b)) assert.notEqual(ground(c, r), 1, `${at} over a sidewalk`);
+    for (const [c, r] of cells(b)) assert.ok(!built(c, r) && (!road(c, r) || (leans(o) && ground(c, r) === 0)) && (ground(c, r) === 4) === duck, `${at} on ${c},${r}`);
+    if (!o.type.startsWith("tree") && !leans(o)) for (const [c, r] of cells(b)) assert.notEqual(ground(c, r), 1, `${at} over a sidewalk`);
     assert.ok(jetties.every((j) => !overlap(b, j)), `${at} on a jetty`);
     if (duck) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0], [0.5, 1]]) assert.ok(inAny(all_, [b.x + dx * b.w, b.y + dy * b.h]), `${at} on the shore`);
     else assert.ok(!wet(b), `${at} in the water`);
@@ -660,7 +662,7 @@ for (const seed of [7, 8]) test(`hillside barrio (seed ${seed})`, async () => {
     const b = box(o), at = `${o.type} ${o.x},${o.y}`;
     for (const q of ground_.slice(i + 1)) assert.ok(!overlap(b, box(q)), `${at} overlaps ${q.type}`);
     for (const w of walls) assert.ok(!overlap(b, w), `${at} in a wall`);
-    for (const [c, r] of cells(b)) assert.ok(!built(c, r) && ![0, 3, 4].includes(ground(c, r)), `${at} on ${c},${r}`);
+    for (const [c, r] of cells(b)) assert.ok(!built(c, r) && ![3, 4].includes(ground(c, r)) && (ground(c, r) !== 0 || leans(o)), `${at} on ${c},${r}`);
   }
   for (const [i, o] of roof.entries()) {
     const b = box(o), h = houses.find((q) => b.x >= q.x && b.y >= q.y && b.x + b.w <= q.x + q.w && b.y + b.h <= q.y + q.h);

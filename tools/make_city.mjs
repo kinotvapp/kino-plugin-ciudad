@@ -8,6 +8,7 @@ import { civic } from "./civic.mjs";
 import { candelaria } from "./candelaria.mjs";
 import { callesOf, CANVAS, compose } from "./layout.mjs";
 import { stalls } from "./stalls.mjs";
+import { streetLamps } from "./street-lamps.mjs";
 import { nameCity } from "./street-names.mjs";
 import { towers } from "./towers.mjs";
 
@@ -102,7 +103,7 @@ export const PROP_BOX = {
   patrol: prop(26, 48, 1, true), "patrol-moto": prop(16, 25, 1, true),
   airliner: prop(203, 250, 2, [-24.4, -125, 48.8, 250]), "airliner-mid": prop(162, 200, 1, [-19.4, -100, 38.8, 200]), "light-plane": prop(78, 73, 2, [-9.4, -36.5, 18.8, 73]),
   "fire-engine": prop(28, 66, 1, true), luggage: prop(23, 74, 1, true), stairs: prop(21, 48, 1, true),
-  stall: prop(37, 43.2, 8, [-15.6, 3.4, 29, 18.2]),
+  stall: prop(37, 43.2, 8, [-15.6, 3.4, 29, 18.2]), streetlamp: prop(28, 44, 2), streetlantern: prop(13, 22),
 };
 const artBox = (type, x, y) => ({ x: x - PROP_BOX[type].w / 2, y: y - PROP_BOX[type].h / 2, w: PROP_BOX[type].w, h: PROP_BOX[type].h });
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -1303,10 +1304,11 @@ export function makeCity(seed = 7) {
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));
   const tsj = { ...base, name: "city", image: "city_tiles.png" };
   const [[x, y], [x1, y1]] = [0, -1].map((i) => quarter.squares[0].cells.at(i)).map((i) => [i % width, Math.floor(i / width)]); // the Plaza de Bolívar's frame
-  const carts = stalls(seed, tmj, base.tiles, { heads: named.heads, park, plaza, uses, bolivar: { x, y, w: x1 - x + 1, h: y1 - y + 1 }, avenues: [roads.dorado, roads.trunk.y] },
-    { mulberry32, str, placer, artBox, hit, nearRect, propBox: PROP_BOX });
-  for (const o of carts) o.id = tmj.nextobjectid++;
-  tmj.layers.find((l) => l.name === "props").objects.push(...carts);
+  const tools = { mulberry32, str, placer, artBox, hit, nearRect, propBox: PROP_BOX };
+  const carts = stalls(seed, tmj, base.tiles, { heads: named.heads, park, plaza, uses, bolivar: { x, y, w: x1 - x + 1, h: y1 - y + 1 }, avenues: [roads.dorado, roads.trunk.y] }, tools);
+  const add = (objects) => { for (const o of objects) o.id = tmj.nextobjectid++; tmj.layers.find((l) => l.name === "props").objects.push(...objects); };
+  add(carts);
+  add(streetLamps(seed, tmj, base.tiles, named.heads, tools));
   return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter, avenues: roads, towers: high.sites };
 }
 
