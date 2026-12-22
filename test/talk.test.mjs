@@ -1016,9 +1016,9 @@ test("what the player writes is only something said: cut, answered in the role, 
 });
 
 test("nothing in a frame: the topics and an answer of everybody take little", () => {
-  const c = city(T0), start = performance.now();
+  const c = city(T0), start = process.cpuUsage(); // its own time, not that of a busy computer
   for (const p of everybody.slice(0, 200)) topicsOf(p, c.ctx);
-  const each = (performance.now() - start) / 200;
+  const { user, system } = process.cpuUsage(start), each = (user + system) / 200e3;
   assert.ok(each < 6, `${each.toFixed(2)} ms`);
 });
 

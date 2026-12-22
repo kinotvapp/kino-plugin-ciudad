@@ -963,6 +963,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   // Nor does it go onto one, wanted or not, without room for all of it after that: a queue would stand on it.
   function giveWay(car, i, dt) {
     const w = walkers(), len = car.vehicle.length, v = car.speed;
+    if (!w.near(car.tx, car.ty, SEES)) { car.yieldTo = car.passes = -1; return Infinity; }
     let edge = Math.hypot(cx(car.to) - car.tx, cy(car.to) - car.ty) - half, last = -1, passing = w.zoneOf(cellOf(car.from)) === car.passes; // edge: how far it is to the near edge
     for (let q = -1; q < PLAN && edge <= SEES; q++, edge += q < PLAN ? seg(planAt(car, q - 1), car.ahead[q]) : 0) {
       const z = w.zoneOf(cellOf(planAt(car, q)));

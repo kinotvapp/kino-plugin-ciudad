@@ -89,3 +89,9 @@ test("Kino at the kerb: they stop for him while he walks up to it or waits a mom
   const none = run(null).gives, stands = run(stand(0)), walks = run(stand(1));
   assert.ok(stands.gives - none > 500 && stands.gives - none < 14000 && walks.gives - none > 40000, `${none}, ${stands.gives}, ${walks.gives} ms`);
 });
+
+test("far from every crosswalk without lights no car looks for one: near() says so, and never no within the distance", () => {
+  assert.ok(places.length > 0);
+  for (const [c, r] of places.flat()) for (const [dx, dy] of [[500, 0], [-500, 0], [0, 500], [0, -500]]) assert.ok(finder.near(c * T + 16 + dx, r * T + 16 + dy, 540));
+  assert.equal(finder.near(-9999, -9999, 540), false);
+});

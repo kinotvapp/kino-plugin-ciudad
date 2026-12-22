@@ -1317,7 +1317,7 @@ test("halt: remove takes it off the street; it is placed again far from the came
 
 test("halt: people may cross ahead of it, and are across before it drives on; it makes no noise and hurts nobody", () => {
   const plain = (c, r) => zebra(c, r) || ((c === 4 || c === 5) && r === 20), S = { ...buildSignals(longLanes, LONG, LONG, plain), stateOf: () => 0, leftStateOf: () => 0 }, tr = street({ signals: S }), car = tr.cars[0];
-  const crossing = createCrossing({ lanes: longLanes, signals: S, cols: LONG, rows: LONG, isCross: plain }), safe = (t) => crossing.safe(4, 20, tr.cars, t) && crossing.safe(5, 20, tr.cars, t);
+  const crossing = createCrossing({ lanes: longLanes, signals: S, cols: LONG, rows: LONG, near: () => true, isCross: plain }), safe = (t) => crossing.safe(4, 20, tr.cars, t) && crossing.safe(5, 20, tr.cars, t);
   const ev = createSoundEvents({ tile: T });
   go(tr, 0, 4, 8, 2);
   drive(tr, 3000, () => car.y > 16 * T);
@@ -1543,7 +1543,7 @@ test("held off a junction, and stopped by something before it got to its line: o
 
 // --- giving way at a crosswalk without lights: in rows 24 and 25 of the street down columns 4 and 5 ---
 function walking(o = {}, wanted = 0) {
-  const zone = (k) => { const c = k % longLanes.cols, r = Math.floor(k / longLanes.cols); return (c === 4 || c === 5) && (r === 24 || r === 25) ? 0 : -1; }, w = { wanted, zoneOf: zone, isCross: (k) => zone(k) >= 0 || o.cross?.(k) || false };
+  const zone = (k) => { const c = k % longLanes.cols, r = Math.floor(k / longLanes.cols); return (c === 4 || c === 5) && (r === 24 || r === 25) ? 0 : -1; }, w = { wanted, zoneOf: zone, near: () => true, isCross: (k) => zone(k) >= 0 || o.cross?.(k) || false };
   const tr = street({ ...o, walkers: () => ({ ...w, wanted: () => w.wanted }) });
   return { tr, w, car: tr.cars[0] };
 }
