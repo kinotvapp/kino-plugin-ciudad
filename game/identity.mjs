@@ -65,7 +65,7 @@ function household(me, mate, seed) {
     return { sex, age: years, first };
   };
   const youngest = Math.min(...adults.map((p) => p.age)), mother = Math.max(...(adults.some((p) => p.sex === "f") ? adults.filter((p) => p.sex === "f") : adults).map((p) => p.age));
-  const kids = [], grandkids = [], eldest = youngest - PARENT, last = Math.max(1, mother - LAST_CHILD);
+  const kids = [], grandkids = [], eldest = youngest - PARENT, last = Math.max(b ? 1 : 5, mother - LAST_CHILD); // the small ones of the separated come at weekends
   if ((b || past) && eldest >= last && roll(100) < 75) {
     for (let years = between(last, eldest); years >= last; years -= 2 + roll(4)) {
       kids.push(born(years));

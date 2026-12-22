@@ -100,7 +100,7 @@ test("children fit their parents", () => {
     assert.ok(ages.length > 0 && Math.min(...ages) >= 1, part);
     if (/niet/.test(part)) { grand++; assert.ok(youngest - Math.max(...ages) >= 40, `${p.age}: ${part}`); continue; }
     assert.ok(youngest - Math.max(...ages) >= 18, `${p.age}: ${part}`);
-    if (/aparte/.test(part)) { grown++; assert.ok(Math.min(...ages) >= 18, part); } else { small++; assert.ok(Math.max(...ages) < 18, part); }
+    if (/aparte/.test(part)) { grown++; assert.ok(Math.min(...ages) >= 18, part); } else { small++; assert.ok(Math.max(...ages) < 18 && Math.min(...ages) >= (p.civil === "single" ? 5 : 1), part); } // no baby comes only at weekends
   }
   assert.ok(small > 50 && grown > 50 && grand > 20, `${small} ${grown} ${grand}`);
 });
