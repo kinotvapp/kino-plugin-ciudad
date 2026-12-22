@@ -19,7 +19,7 @@ import { shopBoxes, pumpCells } from "./shops.mjs";
 import { houseScene } from "./houses.mjs";
 import { PROPS } from "./props.mjs";
 import { createWalker } from "./walker.mjs";
-import { solidGrid, moveBox, isSolidCell, touchesSolid } from "./collide.mjs";
+import { solidGrid, moveBox, isSolidCell, touchesSolid, coverOf } from "./collide.mjs";
 import { createScaler } from "./res-scale.mjs";
 import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
@@ -141,7 +141,7 @@ const play = (() => {
     const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
     const pumps = pumpCells(map.objects, TILE);
     const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids);
-    const wet = solidGrid(map.cols, map.rows, TILE, () => false, barrio.water); // the cells the lake reaches: water to people, closed to pigeons
+    const wet = solidGrid(map.cols, map.rows, TILE, () => false, barrio.water); // the lake's rects by cell, for people and pigeons
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
     const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);
@@ -193,7 +193,7 @@ const play = (() => {
     // Asked while people walk (never during load), so city is set and its clock is the one the lights and traffic run on.
     const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);
     // People walk cell to cell, so a cell with any solid in it is closed to them.
-    const citizens = createCitizens({ cols, rows, kinds: cityKinds(map, (c, r) => touchesSolid(grid, c, r), (c, r) => touchesSolid(wet, c, r)), mayCross });
+    const citizens = createCitizens({ cols, rows, kinds: cityKinds(map, (c, r) => touchesSolid(grid, c, r), (c, r) => coverOf(wet, c, r)), mayCross });
     citizens.limit = Math.round(MAX_CITIZENS * scaler.scale);
     // Pigeons stand on open ground: not solid, not road (ids 0, 3), not water (id 4). Sampled once: tileAt allocates.
     const open = new Uint8Array(cols * rows);

@@ -6,14 +6,15 @@ import { dirIndex } from "./walker.mjs";
 export const KIND = { SOLID: 0, ROAD: 1, WALK: 2, CROSS: 3, WATER: 4 };
 const { SOLID, ROAD, WALK, CROSS, WATER } = KIND;
 
-// blocked(c, r): cells the map's tiles do not show as solid (pumps, walls, trunks, furniture). wet(c, r): cells the lake's
-// round shore reaches into: water, except those people can walk on, which are closed.
-export function cityKinds(map, blocked = () => false, wet = () => false) {
+// blocked(c, r): cells the map's tiles do not show as solid (pumps, walls, trunks, furniture). wet(c, r): the share of the
+// cell the lake's round shore covers. Ground the lake reaches is water; ground people walk on stays open with a quarter or
+// less covered (they stand near the centre, which is dry), and is closed with more.
+export function cityKinds(map, blocked = () => false, wet = () => 0) {
   const { cols, rows } = map, out = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const g = map.tileAt("ground", c, r), id = g?.id, solid = g?.properties.solid;
-    const walk = id === 1 || id === 2 || id === 5;
-    out[r * cols + c] = map.tileAt("buildings", c, r) ? SOLID : id === 4 ? WATER : blocked(c, r) ? SOLID : wet(c, r) ? (walk ? SOLID : WATER)
+    const walk = id === 1 || id === 2 || id === 5, share = wet(c, r);
+    out[r * cols + c] = map.tileAt("buildings", c, r) ? SOLID : id === 4 ? WATER : blocked(c, r) ? SOLID : share > (walk ? 0.25 : 0) ? (walk ? SOLID : WATER)
       : solid === true || solid === "true" ? SOLID : walk ? WALK : id === 3 ? CROSS : ROAD;
   }
   closePockets(map, out);

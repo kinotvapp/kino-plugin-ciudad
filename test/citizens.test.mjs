@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { KIND, POSE, cityKinds, createCitizens, cellOf, mirrored } from "../game/citizens.mjs";
-import { solidGrid, touchesSolid } from "../game/collide.mjs";
+import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
@@ -91,8 +91,8 @@ test("cells with pumps or thin solids are closed to people, never a sidewalk or 
   const wet = solidGrid(N, map.rows, 32, () => false, water); // the lake's cells; Kino walks in, people do not
   const pumps = pumpCells(map.objects, 32), layers = map.layers.filter((L) => L.type === "tilelayer");
   const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => { const q = map.tileAt(L.name, c, r); return q?.properties.solid === true && q.id !== 4; }), solids);
-  const closed = cityKinds(map, (c, r) => touchesSolid(g, c, r), (c, r) => touchesSolid(wet, c, r));
-  for (const q of water) assert.ok([SOLID, KIND.WATER].includes(kindAt(closed, N, q.x + q.w / 2, q.y + q.h / 2)), `water at ${q.x},${q.y}`);
+  const closed = cityKinds(map, (c, r) => touchesSolid(g, c, r), (c, r) => coverOf(wet, c, r));
+  closed.forEach((k, i) => { if (coverOf(wet, i % N, Math.floor(i / N)) > 0.25) assert.ok(k === SOLID || k === KIND.WATER, `under water: ${i % N},${Math.floor(i / N)}`); });
   for (const q of solids) assert.equal(kindAt(closed, N, q.x + q.w / 2, q.y + q.h / 2), SOLID, `solid at ${q.x},${q.y}`);
   for (const key of pumps) { const [c, r] = key.split(",").map(Number); assert.equal(closed[r * N + c], SOLID, `pump ${key}`); }
   let parkOpen = 0, parkClosed = 0;
@@ -110,12 +110,13 @@ function lakeside() {
   const pumps = pumpCells(map.objects, 32), layers = map.layers.filter((L) => L.type === "tilelayer");
   const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => { const q = map.tileAt(L.name, c, r); return q?.properties.solid === true && q.id !== 4; }), solids);
   const wet = solidGrid(N, map.rows, 32, () => false, water);
-  const shore = cityKinds(map, (c, r) => touchesSolid(g, c, r), (c, r) => touchesSolid(wet, c, r));
+  const shore = cityKinds(map, (c, r) => touchesSolid(g, c, r), (c, r) => coverOf(wet, c, r));
   return { shore, lake: (i) => map.tileAt("ground", i % N, Math.floor(i / N))?.id === 4 || touchesSolid(wet, i % N, Math.floor(i / N)) };
 }
 
-// Walkable ground the lake reaches stays closed (a wall to a push); everything else the lake reaches is water to them.
-test("on the lake's shore only walkable ground stops a push", () => {
+// Walkable ground more than a quarter under water stays closed (a wall to a push); other ground the lake reaches is water to
+// them, or with a quarter or less under water, open.
+test("a push goes through nine sides in ten where open ground meets the lake", () => {
   const { shore, lake } = lakeside();
   let sides = 0, through = 0;
   shore.forEach((k, i) => {
@@ -127,7 +128,21 @@ test("on the lake's shore only walkable ground stops a push", () => {
       else assert.ok([1, 2, 5].includes(map.tileAt("ground", j % N, Math.floor(j / N))?.id), `a wall at ${j % N},${Math.floor(j / N)}`);
     }
   });
-  assert.ok(through >= 44, `${through} of ${sides} sides`);
+  assert.ok(sides > 20 && through >= 0.9 * sides, `${through} of ${sides} sides`);
+});
+
+test("nobody can stand on drawn water: the lake's circles clear every spot of an open cell", () => {
+  const { shore } = lakeside(), circles = map.objects.filter((o) => o.type === "lake"), jetties = map.objects.filter((o) => o.type === "jetty");
+  const planks = (x, y) => jetties.some((j) => x >= j.x && x <= j.x + j.w && y >= j.y && y <= j.y + j.h);
+  assert.ok(circles.length > 0);
+  shore.forEach((k, i) => {
+    if (k !== WALK && k !== CROSS) return;
+    const cx = (i % N) * 32 + 16, cy = Math.floor(i / N) * 32 + 16;
+    // A person stands at the centre, -6..6 across and -3..6 down.
+    for (let x = cx - 6; x <= cx + 6; x++) for (let y = cy - 3; y <= cy + 6; y++) {
+      if (!planks(x, y)) for (const o of circles) assert.ok(Math.hypot(x - o.x - o.w / 2, y - o.y - o.w / 2) >= o.w / 2, `water under ${x},${y}`);
+    }
+  });
 });
 
 test("ten minutes around the lake, running at them or letting them be: nobody walks in", () => {
