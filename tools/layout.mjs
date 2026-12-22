@@ -7,6 +7,8 @@ export const CITY_AT = [176, 56]; // where cell 0,0 of the old map goes, for the
 // Rows and columns, ends included, that avenues to come will take; Avenida El Dorado will go on down from the city, 3 cells free on each side.
 export const CARRERA_30 = [222, 228], PRIMERA_DE_MAYO = [CITY_AT[0] + 161, CITY_AT[0] + 168];
 export const elDorado = (cols) => { const c = CITY_AT[0] + cols.findIndex((a, i) => a === "A" && cols[i + 1] === "A" && cols[i + 2] === "A"); return [c - 3, c + 5]; };
+// the first column of each street of the city that runs up and down, but for the ring's sides
+export const callesOf = (cols) => cols.flatMap((a, i) => (a === "A" && cols[i - 1] !== "A" && i > 4 && i < OLD.CITY_W - 5 ? [CITY_AT[0] + i] : []));
 export const CENTRO = CITY_AT[0] + 39; // its first column, in the middle of Calle 16
 export const OLD = { W: 224, H: 168, CITY_W: 168, SOUTH: 107, CHICO_H: 58, HILL: 166 }; // SOUTH: the street the city and Chicó shared, now each has its own; CHICO_H: Chicó's rows from ring street to ring street
 const LAGO = 144, LAGO_JOIN = 4; // the row where the winding street ends in the east; it lines up with this street of the city

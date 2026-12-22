@@ -184,3 +184,29 @@ test("civic cells: the extension's last row, no old cell moves, signs full size,
   assert.throws(() => { for (; n < 200; n++) assert.ok(a.signLine(`LA ESPERANZA ${n}`).uv.v1 * 2048 <= 892); }, /no room/);
   assert.ok(n >= 30, `${n} of the longest plates`);
 });
+
+test("La Candelaria: cells in the extension over no other; the cobble border is one profile, the same both ways", () => {
+  const { c, fills } = ctx();
+  const a = paintAtlas(c, 1024, 2048, 2048), px = (r) => [r.u0 * 2048, r.v0 * 2048, r.u1 * 2048, r.v1 * 2048].map(Math.round);
+  const mine = [a.covers.cobble, a.covers.slab, a.colonial.teja, a.colonial.wall, a.colonial.bloom].map(px);
+  const others = [...Object.values(a.disc), a.ripple, a.planks, a.planksV, a.zinc, a.slab, a.chalk, a.covers.earth, a.covers.stairs, a.covers.cement,
+    ...Object.values(a.civic.signs), ...Object.entries(a.civic).filter(([k]) => k !== "signs").map(([, r]) => r)].map(px);
+  for (const [i, p] of mine.entries()) {
+    assert.ok(p[0] >= 1028 && p[2] <= 2044 && p[1] >= 4 && p[3] <= 1020, `${p}`);
+    for (const q of [...others, ...mine.slice(i + 1)]) assert.ok(p[2] < q[0] || q[2] < p[0] || p[3] < q[1] || q[3] < p[1], `overlap ${p} ${q}`);
+  }
+  const [x0, y0] = mine[0], at = new Map();
+  for (const [col, x, y, w, h] of fills) if (x >= x0 && y >= y0 && x + w <= x0 + 120 && y + h <= y0 + 120)
+    for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) at.set(`${i - x0},${j - y0}`, col);
+  assert.equal(at.size, 120 * 120);
+  const side = (f) => [...Array(120).keys()].map((t) => at.get(f(t)));
+  const top = side((t) => `${t},0`);
+  for (const other of [side((t) => `${t},119`), side((t) => `0,${t}`), side((t) => `119,${t}`), side((t) => `${119 - t},0`)]) assert.deepEqual(other, top);
+  // whitewash keeps its top plain for the gable ends
+  const [wx, wy] = mine[3];
+  for (const [col, x, y] of fills) if (x >= wx && x < wx + 56 && y > wy && y < wy + 11) assert.equal(col, "#f1ede2");
+  const { base, wood, plaster } = a.colonial.ink;
+  assert.equal(new Set([...base, ...wood, plaster].map((p) => `${p.u0},${p.v0}`)).size, 17);
+  for (const p of [...base, ...wood]) assert.ok(p.u0 === p.u1 && p.v0 === p.v1);
+});
+

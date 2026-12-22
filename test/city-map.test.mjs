@@ -14,7 +14,7 @@ const map = await load("../game/assets/city.tmj");
 const N = 168, W = 224, CITY = 107; // rows and columns of a piece, columns that are still the old centre
 const OW = 168; // the city before the hillside barrio: its ring road still closes it at columns 163-164
 const SOUTH = 107, ZONE = 109; // the city's south street and Chicó's north one; the first row below it
-const APRONS = 26 * 7 + 4 * 5 + 2 * 7 * 4 + (4 + 4) * 4 + 4 * 4 + 4 + 4; // see the ring road test
+const APRONS = (26 + 6) * 7 - 2 * 4 + 4 * 5 + 2 * 7 * 4 + (4 + 4) * 4 + 4 * 4 + 4 + 4; // see the ring road test
 const read = async (city) => loadTiled("city.tmj", { loadJson: async (u) => u === "city.tmj" ? city.tmj : city.tsj, loadImage: async () => null });
 const city7 = makeCity(7), old = await read(cityPiece(city7)), chico = await read(chicoPiece(city7)); // the pieces of the committed map
 const roadOf = (m) => (c, r) => c >= 0 && r >= 0 && c < m.cols && r < m.rows && laneRoad(m)(c, r); // lane road: no corner aprons
@@ -135,7 +135,10 @@ test("a 2-wide ring road runs round the city and round Chicó, inside edge sidew
     const shift = m === old ? 0 : CITY_AT[1] - chicoAt(drawPieces(7).calles)[1], crossed = (r) => joins.some(({ y, h }) => r >= y + shift && r < y + shift + h);
     // outside the ring: sidewalk, two deep or one deep behind an apron, but where a street crosses it
     const walk = (c, r) => id(c, r) === 1, behind = (c, r, dc, dr) => assert.ok(walk(c, r) || (m.tileAt("ground", c, r).flipH && walk(c + dc, r + dr)), `edge sidewalk ${c},${r}`);
-    for (let c = 2; c < OW - 2; c++) { behind(c, top - 1, 0, -1); behind(c, bottom + 2, 0, 1); }
+    for (let c = 2; c < OW - 2; c++) {
+      if (m === old && [38, 39, 107, 108].includes(c)) assert.deepEqual([id(c, 1), id(c, 2)], [3, 3], `crosswalk to La Candelaria ${c}`); else behind(c, top - 1, 0, -1);
+      behind(c, bottom + 2, 0, 1);
+    }
     for (let r = top; r < bottom + 2; r++) {
       if (m === old && crossed(r)) assert.deepEqual([id(1, r), id(2, r)], [3, 3], `crosswalk ${r}`); else behind(2, r, -1, 0);
       if (m === chico && crossed(r)) assert.deepEqual([id(OW - 3, r), id(OW - 2, r)], [3, 3], `crosswalk ${r}`);
@@ -146,9 +149,10 @@ test("a 2-wide ring road runs round the city and round Chicó, inside edge sidew
   for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) if (map.tileAt("ground", c, r).flipH) {
     aprons++; assert.equal(gid(c, r), 0); assert.ok(!isRoad(c, r), "apron is not lane road");
     const x = c - CITY_AT[0], y = r - CITY_AT[1];
-    assert.ok(x < 0 || x >= OW || x === 2 || y === 2 || x === OW - 3 || y === ZONE, `apron ${c},${r}`);
+    assert.ok(x < 0 || x >= OW || y < 0 || x === 2 || y === 2 || x === OW - 3 || y === ZONE, `apron ${c},${r}`);
   }
   // 26 corners and bends (the city's 4, Chicó's 4 and its street's 4, the hillside's 14), avenue Ts (El Dorado's two, Caracas' east end and where it meets Chicó),
+  // La Candelaria's 6 bends, whose drive makes two of the northern Ts 4-ways,
   // the city's 7 streets north and south, its 4 west and 4 east that end there, the 4 ends of Chicó's calles, its winding street's west end and Carrera 12's
   assert.equal(aprons, APRONS, "7 per corner and bend, 4 per T of a 2-wide street, 5 per avenue T");
 });
@@ -636,10 +640,12 @@ for (const seed of [7, 8]) test(`the pieces moved whole and the new land between
   const all = tmj.layers.find((l) => l.name === "props").objects.filter((o) => o.type !== "sign"), prop = (o, k) => o.properties.find((p) => p.name === k)?.value;
   const cell = (c, r) => [(ground[r * cols + c] & 0xffff) - 1, built[r * cols + c], ground[r * cols + c] > 0x7fffffff].join(), id = (c, r) => (ground[r * cols + c] & 0xffff) - 1;
   const before = (c, r) => { const i = r * W + c; return [was.ground[i], was.bld[i], was.flipped.has(i)].join(); };
+  const drive = now.quarter.streets.filter((s) => s.y + s.h > cy + 3).map((s) => s.x), mine = new Set([...now.quarter.houses, ...now.quarter.props]);
+  assert.equal(drive.length, 2);
   const joins = now.joins, by = (r, ys) => ys.some(({ y, h }) => r >= y - 2 && r <= y + h + 1);
   // seams: the shared street and the cells beside it, and the ends of the joining streets
   const pieces = [
-    [[1, 1, 166, ZONE + 1], CITY_AT, (c, r) => r >= SOUTH - 2 || (c <= 2 && by(r + cy, joins))],
+    [[1, 1, 166, ZONE + 1], CITY_AT, (c, r) => r >= SOUTH - 2 || (c <= 2 && by(r + cy, joins)) || (r <= 2 && drive.some((x) => c + cx >= x - 1 && c + cx <= x + 2))],
     [[166, 1, W - 1, N - 1], CITY_AT, (c, r) => c === 166 && r > ZONE + 1],
     [[1, SOUTH, 166, N - 1], [zx, zy], (c, r) => r <= ZONE + 1 || (c >= 160 && by(r + zy, joins))],
   ];
@@ -653,7 +659,7 @@ for (const seed of [7, 8]) test(`the pieces moved whole and the new land between
   const trimmed = (o, at) => o.type === "path" && [1, 2].some((n) => have.has(key({ ...o, polyline: o.polyline.slice(0, -n) }, ...at))), have = new Set(tmj.layers.filter((l) => l.objects).flatMap((l) => l.objects.map((o) => key(o)))), lost = [];
   for (const [piece, at] of [[was.city, CITY_AT], [was.hill, CITY_AT], [was.zone, [zx, zy]]]) for (const o of [...(piece.shops ?? []), ...piece.houses, ...piece.props]) if (!have.has(key(o, ...at)) && !trimmed(o, at)) lost.push(o);
   assert.ok(lost.length <= 9 && lost.every((o) => o.type === "stream" || prop(o, "surface") === "sidewalk" || (o.point && o.x > 160 * 32 && o.x < 163 * 32)), lost.map((o) => `${o.type} ${o.x / 32},${o.y / 32}`).join());
-  if (seed === 7) assert.equal(tmj.layers.find((l) => l.name === "houses").objects.length, 499);
+  if (seed === 7) assert.equal(tmj.layers.find((l) => l.name === "houses").objects.filter((o) => !mine.has(o)).length, 499);
 
   // the joining streets: sidewalks on both sides all the way
   assert.equal(joins.length, 3);
@@ -672,7 +678,7 @@ for (const seed of [7, 8]) test(`the pieces moved whole and the new land between
   // woods: art on new lawn only, clear of each other, the creek and the streets; bare land where later plans build
   const box = (o) => { const p = PROP_BOX[o.type]; return { x: o.x - p.w / 2, y: o.y - p.h / 2, w: p.w, h: p.h }; };
   const cells = (b) => { const out = []; for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) out.push([c, r]); return out; };
-  const fresh = all.filter((o) => o.point && !old[Math.floor(o.y / 32) * cols + Math.floor(o.x / 32)]);
+  const fresh = all.filter((o) => o.point && !mine.has(o) && !old[Math.floor(o.y / 32) * cols + Math.floor(o.x / 32)]);
   assert.ok(fresh.length > 1000 && fresh.length < 2600, `woods ${fresh.length}`);
   for (const [i, o] of fresh.entries()) {
     const b = box(o), at = `${o.type} ${o.x},${o.y}`;

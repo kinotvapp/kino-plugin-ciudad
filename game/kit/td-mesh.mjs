@@ -24,7 +24,9 @@ function hash(c, r, seed) {
  *  with `props` ({ metal, tank, glass, dark } uv rects) about one roof cell in four gets a small box, placed by `seed`.
  *  `boxes` ({ x0, y0, x1, y1, z0, z1, top, side }, world units, top/side uv rects) are extra solids without a bottom.
  *  A `gable: true` building has walls only; its roof comes from `gables` ({ x0, y0, x1, y1, z, h, ridge: "x" | "y",
- *  roof, wall }: two slopes and two triangular ends). `decals` ({ x0, y0, x1, y1, z, uv }) are upward quads. */
+ *  roof, wall }: two slopes and two triangular ends). `decals` ({ x0, y0, x1, y1, z, uv }) are upward quads. Either
+ *  list also takes a free `quad` (4 x [x, y, z, u, v], corners in the order of a flat quad) with its `shade`: the
+ *  mitred corners of a court roof, turned cobbles. */
 export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [] }) {
   // Whole-map pass first, so parapets, tints and details agree across chunk borders.
   const cells = new Array(cols * rows), fl = new Int32Array(cols * rows);
@@ -69,6 +71,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       const wall = (ax, ay, bx, by, from, floors, uv, s) => {
         for (let f = from; f < floors; f++) side(ax, ay, bx, by, f * floorH, f * floorH + floorH, uv, s);
       };
+      const free = ({ quad: q, shade }) => { for (const [x, y, z, u, w] of q) { vert(x, y, z, u, w, shade); if (z > maxZ) maxZ = z; } quad(); };
       // Top and four sides; the bottom is never seen.
       const block = (x0, y0, x1, y1, z0, z1, top, uv) => {
         flat(x0, y0, x1, y1, z1, top);
@@ -209,8 +212,8 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       const grow = (b) => { bx0 = Math.min(bx0, b.x0); by0 = Math.min(by0, b.y0); bx1 = Math.max(bx1, b.x1); by1 = Math.max(by1, b.y1); };
       const key = (r0 / chunk) * perRow + c0 / chunk;
       for (const b of boxesBy[key] ?? []) { block(b.x0, b.y0, b.x1, b.y1, b.z0, b.z1, b.top, b.side); grow(b); }
-      for (const g of gablesBy[key] ?? []) { gable(g); grow(g); }
-      for (const d of decalsBy[key] ?? []) { flat(d.x0, d.y0, d.x1, d.y1, d.z, d.uv); if (d.z > maxZ) maxZ = d.z; grow(d); }
+      for (const g of gablesBy[key] ?? []) { if (g.quad) free(g); else gable(g); grow(g); }
+      for (const d of decalsBy[key] ?? []) { if (d.quad) free(d); else flat(d.x0, d.y0, d.x1, d.y1, d.z, d.uv); if (d.z > maxZ) maxZ = d.z; grow(d); }
       if (v.length / 6 > 65536) throw new Error(`td-mesh: chunk at ${c0},${r0} has more than 65536 vertices; use a smaller chunk`);
       chunks.push({
         x0: bx0, y0: by0, x1: bx1, y1: by1, maxZ,

@@ -8,6 +8,7 @@ import { PLATE_H, POST_W, POST_DROP } from "../game/houses.mjs";
 import { buildLanes } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { headCorner } from "../game/light-cull.mjs";
+import { QUARTER } from "./candelaria.mjs";
 import { CANVAS, CENTRO, CITY_AT, OLD } from "./layout.mjs";
 
 const ASPHALT = 0, SIDEWALK = 1, CROSSWALK = 3, TREES = 6, LOT = 7;
@@ -19,11 +20,13 @@ const SIDES = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 const FIRST = { calle: 10, carrera: 10 }, RING = { w: 18, e: 9, n: 9 }, CHICO = 19;
 // The neighbourhoods: together their rects [col, row, cols, rows] tile the map. One name may have several.
 const [CX] = CITY_AT, column = (name, from, to, estrato, afueras) => ({ name, rect: [from, 0, to - from, CANVAS.H], estrato, afueras });
+const [QX, , QW, QH] = QUARTER, below = (name, from, to, ...more) => ({ ...column(name, from, to, ...more), rect: [from, QH, to - from, CANVAS.H - QH] });
 export const BARRIOS = [
   column("Chicó", 0, CX - 4, 6, true),
-  column("Chapinero", CX - 4, CENTRO, 4, false),
-  column("Centro", CENTRO, CX + 107, 3, false),
-  column("Restrepo", CX + 107, CX + OLD.HILL, 2, false),
+  column("Chapinero", CX - 4, QX, 4, false), below("Chapinero", QX, CENTRO, 4, false),
+  { name: "La Candelaria", rect: QUARTER, estrato: 3, afueras: true },
+  below("Centro", CENTRO, CX + 107, 3, false),
+  below("Restrepo", CX + 107, QX + QW, 2, false), column("Restrepo", QX + QW, CX + OLD.HILL, 2, false),
   column("San Cristóbal", CX + OLD.HILL, CANVAS.W, 1, true),
 ];
 const PARKS = ["del Lago", "de los Pinos", "del Guayacán", "de los Cauchos", "del Sauce", "de las Acacias", "del Cerezo", "de los Alisos",
@@ -32,6 +35,13 @@ const PARKS = ["del Lago", "de los Pinos", "del Guayacán", "de los Cauchos", "d
 const STAIRS = ["de la Virgen", "del Reloj", "de la Cruz", "del Tanque", "de las Flores", "del Mirlo", "de la Capilla", "del Cielo",
   "de la Loma", "del Sol", "de la Luna", "del Pozo", "de la Escuela", "del Aljibe", "de la Niebla", "del Farol", "de los Gatos",
   "del Molino", "de la Cometa", "del Panadero", "de la Abuela", "del Viento", "de la Cumbre", "del Colibrí"];
+// La Candelaria's lanes, in the manner of the old street names
+const LANES = `del Embudo|de las Culebras|de la Fatiga|del Silencio|de la Cara de Perro|del Agua Vieja|del Cajoncito|de la Pajarera|de las Brujas|del Coliseo|de la Rosa|del Arco
+de la Toma|de los Chorritos|de la Peña|del Divorcio|del Camarín|de la Moneda|de los Plateros|de las Beatas|del Duende|de la Carbonera|del Violín|de los Suspiros|de la Sal|del Farolero
+del Trueno|de la Tinaja|de las Tejas|del Estudiante|de la Chicha|del Boticario|de la Botica Vieja|del Campanario|de los Balcones|del Sombrerero|de la Herradura|del Virrey|de los Poetas|de la Ventana
+del Rosal|de la Guitarra|del Relámpago|de las Velas|del Tejedor|de la Alcancía|del Caracol|de los Tres Pesos|del Chocolate|de las Almojábanas|del Bargueño|del Tintero|de la Celosía|del Alférez
+de la Clavellina|del Portón|de la Mantilla|del Sereno|de los Arrieros|de la Ruana Vieja|del Candil|de la Tertulia|del Zapatero|de la Alacena|del Ajedrez|de las Totumas
+del Agua Nueva|de la Mula Herrada|del Escribano|de las Hierbas|del Cedazo|de la Cometa Azul|del Florero|de los Santiguados|del Cerrojo|de la Espina|del Maestro|de las Paces`.split(/[|\n]/);
 const NAMES = `La Esperanza|El Mirador|La Alegría|El Progreso|La Unión|El Porvenir|La Paz|El Paraíso|La Aurora|El Recreo|La Fe|El Refugio
 La Gloria|El Descanso|La Perla|El Triunfo|La Ilusión|El Encanto|La Fortuna|El Edén|La Dicha|El Cariño|La Amistad|El Consuelo
 La Bondad|El Amparo|La Victoria|El Rocío|La Libertad|El Diamante|La Armonía|El Lucero|La Pradera|El Nogal|La Colina|El Arrayán
@@ -60,7 +70,7 @@ const plain = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase();
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const touches = (a, b, gap = 0) => a.x - gap < b.x + b.w && b.x < a.x + a.w + gap && a.y - gap < b.y + b.h && b.y < a.y + a.h + gap;
 
-export function nameCity({ width: W, height: H, ground, bld, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, propBox }) {
+export function nameCity({ width: W, height: H, ground, bld, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, quarter, propBox }) {
   const at = (c, r) => r * W + c, inMap = (c, r) => c >= 0 && r >= 0 && c < W && r < H;
   const road = (c, r) => inMap(c, r) && !flipped.has(at(c, r)) && !bld[at(c, r)] && (ground[at(c, r)] === ASPHALT || ground[at(c, r)] === CROSSWALK);
   const walk = (c, r) => inMap(c, r) && !bld[at(c, r)] && ground[at(c, r)] === SIDEWALK;
@@ -113,53 +123,71 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
   course("Diagonal del Lago", "diagonal", "DG LAGO", [[zoneX0, winding[0][1]], ...turns.flat(), [zoneX1 - 2, winding.at(-1)[1]]]
     .filter((p, i, a) => !i || String(p) !== String(a[i - 1])));
   course("Transversal de la Loma", "transversal", "TV LOMA", way.slice(1, -1));
+  // La Candelaria's: its up-down stretches bear the name of the calle they run on from, or the nearest one's
+  for (const { carrera, ...b } of quarter.streets) {
+    if (carrera) { street(`Carrera ${carrera}`, "carrera", `KR ${carrera}`, b.x, b.y, b.w, b.h, { number: carrera, cross: carrera, late: true }); continue; }
+    const { name, type, short, number } = streets.filter((s) => s.type === "calle").reduce((p, q) => (Math.abs(q.x - b.x) < Math.abs(p.x - b.x) ? q : p));
+    street(name, type, short, b.x, b.y, b.w, b.h, { number, cross: number, late: true });
+  }
   const roads = [...streets];
 
   // Alleys: straight runs of 3 or more, longest first; a run next to a parallel one already named adds nothing.
   const alley = new Set([...alleyCells].filter((i) => walk(i % W, Math.floor(i / W))));
   const stairs = new Set(props.filter((o) => o.type === "cover" && o.properties.some((p) => p.value === "stairs"))
     .flatMap((o) => range(o.y / 32, (o.y + o.height) / 32).flatMap((r) => range(o.x / 32, (o.x + o.width) / 32).map((c) => at(c, r)))));
-  const lines = [];
-  for (const flat of [true, false]) {
-    const step = flat ? 1 : W;
-    for (const i of [...alley].sort((a, b) => a - b)) {
-      if (alley.has(i - step)) continue;
-      const cells = [];
-      for (let j = i; alley.has(j); j += step) cells.push(j);
-      if (cells.length >= 3) lines.push({ cells, flat });
-    }
-  }
-  lines.sort((a, b) => b.cells.length - a.cells.length || a.cells[0] - b.cells[0]);
   const owner = new Map(), runs = [];
   const take = (cells, flat) => {
     const run = { cells, flat, x: cells[0] % W, y: Math.floor(cells[0] / W), w: flat ? cells.length : 1, h: flat ? 1 : cells.length };
     runs.push(run);
     for (const i of cells) if (!owner.has(i)) owner.set(i, run);
   };
-  for (const { cells, flat } of lines) {
-    const across = flat ? W : 1;
-    if (cells.filter((i) => !owner.has(i) && ![i - across, i + across].some((j) => owner.get(j)?.flat === flat)).length >= 3) take(cells, flat);
-  }
   // shorter bits take the name of the run they touch; one that touches none is a run of its own
-  const spread = () => { const todo = [...owner.keys()]; for (const i of todo) for (const j of [i - 1, i + 1, i - W, i + W]) if (alley.has(j) && !owner.has(j)) { owner.set(j, owner.get(i)); todo.push(j); } };
-  spread();
-  for (const i of alley) if (!owner.has(i)) { take([i], true); spread(); }
-  runs.sort((a, b) => a.y - b.y || a.x - b.x);
+  const spread = (cells) => { const todo = [...owner.keys()].filter((i) => cells.has(i)); for (const i of todo) for (const j of [i - 1, i + 1, i - W, i + W]) if (cells.has(j) && !owner.has(j)) { owner.set(j, owner.get(i)); todo.push(j); } };
+  const divide = (cells) => {
+    const lines = [], first = runs.length;
+    for (const flat of [true, false]) {
+      const step = flat ? 1 : W;
+      for (const i of [...cells].sort((a, b) => a - b)) {
+        if (cells.has(i - step)) continue;
+        const line = [];
+        for (let j = i; cells.has(j); j += step) line.push(j);
+        if (line.length >= 3) lines.push({ line, flat });
+      }
+    }
+    lines.sort((a, b) => b.line.length - a.line.length || a.line[0] - b.line[0]);
+    for (const { line, flat } of lines) {
+      const across = flat ? W : 1;
+      if (line.filter((i) => !owner.has(i) && ![i - across, i + across].some((j) => owner.get(j)?.flat === flat)).length >= 3) take(line, flat);
+    }
+    spread(cells);
+    for (const i of cells) if (!owner.has(i)) { take([i], true); spread(cells); }
+    return runs.splice(first).sort((a, b) => a.y - b.y || a.x - b.x);
+  };
+  const pick = (list, k) => { if (!list[k]) throw new Error("street-names: out of alley names"); return list[k]; };
+  const label = (run, name, type, short, more = {}) => { Object.assign(run, { run: true, name, type, short, along: 0 }, more); runs.push(run); streets.push(run); };
   let nextStair = 0, nextName = 0;
-  for (const run of runs) {
+  for (const run of divide(alley)) {
     const up = run.cells.filter((i) => stairs.has(i)).length * 2 > run.cells.length;
-    const base = up && nextStair < STAIRS.length ? STAIRS[nextStair++] : NAMES[nextName++];
-    if (!base) throw new Error("street-names: out of alley names");
-    Object.assign(run, { run: true, name: `${up ? "Escaleras" : "Callejón"} ${base}`, type: up ? "escalera" : "callejon", short: plain(base), along: 0 });
-    streets.push(run);
+    const base = up && nextStair < STAIRS.length ? STAIRS[nextStair++] : pick(NAMES, nextName++);
+    label(run, `${up ? "Escaleras" : "Callejón"} ${base}`, up ? "escalera" : "callejon", plain(base));
   }
+  // La Candelaria's squares go by their frame, its top side first
+  for (const { name, short, cells } of quarter.squares) {
+    const top = Math.min(...cells.map((i) => Math.floor(i / W)));
+    take(cells.filter((i) => Math.floor(i / W) === top).sort((a, b) => a - b), true);
+    spread(new Set(cells));
+    for (const i of cells) alley.add(i);
+    label(runs.pop(), name, "callejon", short, { late: true });
+  }
+  divide(quarter.lanes).forEach((run, k) => label(run, `Calle ${pick(LANES, k)}`, "callejon", plain(LANES[k]), { late: true }));
+  for (const i of quarter.lanes) alley.add(i);
   // the bits, merged row by row
   const bits = [...owner].filter(([i, run]) => !run.cells.includes(i)).sort((a, b) => a[0] - b[0]);
   for (let k = 0; k < bits.length; k++) {
     const [i, run] = bits[k];
     let n = 1;
     while (bits[k + 1]?.[0] === i + n && bits[k + 1][1] === run && (i + n) % W) { n++; k++; }
-    streets.push({ name: run.name, type: run.type, short: run.short, x: i % W, y: Math.floor(i / W), w: n, h: 1 });
+    streets.push({ name: run.name, type: run.type, short: run.short, late: run.late, x: i % W, y: Math.floor(i / W), w: n, h: 1 });
   }
 
   // Plates. A building is a rect in cells; its street is what lies past its door.
@@ -185,12 +213,13 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
   // the cells just outside side `f` of a building
   const beside = (b, f) => SIDES[f][0] ? range(b.y, b.y + b.h).map((r) => [f === "w" ? b.x - 1 : b.x + b.w, r]) : range(b.x, b.x + b.w).map((c) => [c, f === "n" ? b.y - 1 : b.y + b.h]);
   const jobs = []; // one per plate: {raw metres, even side, head, set}
+  let late = false; // La Candelaria's plates are handed out after all the older ones
   const address = (b, s, [x, y], set) => { // [x, y]: the door in cells
     const even = s.flat ? b.y + b.h / 2 > s.y + s.h / 2 : b.x + b.w / 2 < s.x + s.w / 2; // below a flat one (west), left of the others (north)
     if (s.along !== undefined) { // numbered along the street from its start
       const t = s.flat ? x - s.x : y - s.y, len = s.flat ? s.w : s.h; // along a course the corners are the centres of their 2x2
       const gone = s.run ? Math.max(0, Math.min(len, t)) : s.along + Math.max(-1, Math.min(len - 1, s.back ? len - 1 - t : t - 1));
-      jobs.push({ set, even, raw: Math.max(0, gone) * 3, head: `${s.name} # `, pad: 1 });
+      jobs.push({ late, set, even, raw: Math.max(0, gone) * 3, head: `${s.name} # `, pad: 1 });
       return;
     }
     const crossings = roads.filter((q) => q.cross !== undefined && q.flat !== s.flat && touches(q, s)).map((q) => {
@@ -199,14 +228,14 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     });
     // the nearest corner on each side of the door, then the lower number of the two
     const corner = [true, false].map((side) => crossings.filter((q) => q.after === side).sort((a, b) => a.d - b.d)[0]).filter(Boolean).sort((a, b) => a.n - b.n)[0];
-    jobs.push({ set, even, raw: Math.max(0, corner.d) * 3, head: `${s.name} # ${corner.n}-`, pad: 2 });
+    jobs.push({ late, set, even, raw: Math.max(0, corner.d) * 3, head: `${s.name} # ${corner.n}-`, pad: 2 });
   };
 
   const str = (name, value) => ({ name, type: "string", value });
   const int = (name, value) => ({ name, type: "int", value });
   const prop = (o, k) => o.properties.find((p) => p.name === k)?.value;
   const cellRect = (o) => ({ x: o.x / 32, y: o.y / 32, w: o.width / 32, h: o.height / 32 });
-  for (const o of houses) {
+  const housePlate = (o) => {
     const b = cellRect(o), front = prop(o, "front");
     // the front, unless only another side has a walkway (hillside houses)
     const face = [front, ..."nswe"].find((f) => beside(b, f).every(([c, r]) => walk(c, r))) ?? front;
@@ -215,7 +244,8 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     while (k < 6 && !walk(c + dx * k, r + dy * k)) k++;
     const s = (k < 6 && onStreet(c + dx * k, r + dy * k, face)) || nearest(c, r);
     address(b, s, dx ? [dx > 0 ? b.x + b.w : b.x, b.y + b.h / 2] : [b.x + b.w / 2, dy > 0 ? b.y + b.h : b.y], (plate) => o.properties.push(str("plate", plate)));
-  }
+  };
+  houses.forEach(housePlate);
 
   // Doors: every lot and shop of the old city that touches a sidewalk.
   const buildings = new Map(lots.map((l) => [`${l.x},${l.y},${l.w},${l.h}`, { x: l.x, y: l.y, w: l.w, h: l.h }]));
@@ -237,10 +267,18 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     address(b, onStreet(c, r, face) ?? nearest(c, r), [c + 0.5, r + 0.5], (plate) => { door.plate = plate; });
   }
 
+  late = true;
+  quarter.houses.forEach(housePlate);
+  for (const { b, face, use, name, cell: [c, r] } of quarter.doors) {
+    const door = { x: c * 32 + 16, y: r * 32 + 16, b, face, use, name, late };
+    doors.push(door);
+    address(b, onStreet(c, r, face) ?? nearest(c, r), [c + 0.5, r + 0.5], (plate) => { door.plate = plate; });
+  }
+
   // Unique over the whole map: the parity of its side first, then the next free number of it.
   const taken = new Set();
   let moved = 0;
-  for (const j of [...jobs].sort((a, b) => a.raw - b.raw)) {
+  for (const j of [...jobs].sort((a, b) => a.late - b.late || a.raw - b.raw)) {
     let n = Math.round(j.raw);
     if ((n % 2 === 0) !== j.even) n += j.raw < n && n > 0 ? -1 : 1;
     const plate = () => j.head + String(n).padStart(j.pad, "0");
@@ -270,7 +308,7 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     });
   });
   const signs = [], STEPS = [0, -8, 8, -14, 14, 2, 6, 10, -16, 15]; // where in its cell a sign may stand
-  const stand = (cells, text, ok = walk) => {
+  const stand = (cells, text, late, ok = walk) => {
     for (const [c, r] of cells) {
       if (!ok(c, r)) continue;
       for (const dy of STEPS) for (const dx of STEPS) {
@@ -280,7 +318,7 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
         // the long lists last: the search is long where nothing fits
         if (heads.some((q) => hit(grow(q, 4), plate)) || boxes.some((q) => hit(q, plate) || hit(q, post))) continue;
         boxes.push(plate, post);
-        signs.push({ x, y, lines: text.join("|") });
+        signs.push({ x, y, lines: text.join("|"), late });
         return true;
       }
     }
@@ -308,7 +346,7 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
       cells.push([sx < 0 ? j.x - 1 - dx : j.x + j.w + dx, sy < 0 ? j.y - 1 - dy : j.y + j.h + dy, dx + dy]);
     }
     cells.sort((a, b) => a[2] - b[2]);
-    stand(cells, text); // where nothing fits, the junction goes without
+    stand(cells, text, j.on.every((s) => s.late)); // where nothing fits, the junction goes without
   }
   const roadside = (s) => range(6, 30).flatMap((k) => {
     const t = (s.flat ? s.x : s.y) + (s.back ? (s.flat ? s.w : s.h) - 1 - k : k);
@@ -317,26 +355,30 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
   for (const [type, text] of [["diagonal", "DEL LAGO"], ["transversal", "DE LA LOMA"]]) {
     stand(roadside(roads.find((s) => s.type === type)), [text]);
   }
-  let alleys = 0; // few: the sign atlas holds 36 distinct lines
-  for (const run of [...runs].sort((a, b) => b.cells.length - a.cells.length)) {
-    if (alleys === 6) break;
-    // on the alley, or on the yard or lawn beside it
-    const cells = run.cells.map((i) => [i % W, Math.floor(i / W)]);
-    const around = cells.flatMap(([c, r]) => [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]]);
-    const yard = (c, r) => walk(c, r) || (!bld[at(c, r)] && (ground[at(c, r)] === TREES || ground[at(c, r)] === LOT));
-    if (run.short.length <= 12 && stand([...cells, ...around], [run.short], yard)) alleys++;
+  // few: the sign atlas holds 36 distinct lines
+  for (const [mine, most] of [[runs.filter((run) => !run.late), 6], [runs.filter((run) => run.late), quarter.signs]]) {
+    let alleys = 0;
+    for (const run of mine.sort((a, b) => b.cells.length - a.cells.length)) {
+      if (alleys === most) break;
+      // on the alley, or on the yard or lawn beside it
+      const cells = run.cells.map((i) => [i % W, Math.floor(i / W)]);
+      const around = cells.flatMap(([c, r]) => [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]]);
+      const yard = (c, r) => walk(c, r) || (!bld[at(c, r)] && (ground[at(c, r)] === TREES || ground[at(c, r)] === LOT));
+      if (run.short.length <= 12 && stand([...cells, ...around], [run.short], run.late, yard)) alleys++;
+    }
   }
 
   // Objects in map form, ids still to be given.
-  const object = (type, x, y, w, h, properties, extra = {}) => ({ id: 0, name: "", type, x, y, width: w, height: h, rotation: 0, visible: true, ...extra, properties });
+  const newer = new Set(); // La Candelaria's
+  const object = (type, x, y, w, h, properties, extra = {}, late = false) => { const o = { id: 0, name: "", type, x, y, width: w, height: h, rotation: 0, visible: true, ...extra, properties }; if (late) newer.add(o); return o; };
   const paths = props.filter((o) => o.type === "path");
   return {
-    moved,
+    moved, late: newer,
     barrios: BARRIOS.map(({ name, rect: [c, r, w, h], estrato, afueras }) => object("barrio", c * 32, r * 32, w * 32, h * 32, [int("estrato", estrato), { name: "afueras", type: "bool", value: afueras }], { name })),
-    signs: signs.map((s) => object("sign", s.x, s.y, 0, 0, [str("lines", s.lines)], { point: true })),
-    doors: doors.map(({ x, y, b, face, plate }) => object("door", x, y, 0, 0, [str("plate", plate), int("x0", b.x * 32), int("y0", b.y * 32), int("w", b.w * 32), int("h", b.h * 32), str("face", face), ...(b.shop ? [str("shop", b.shop)] : [])], { point: true })),
+    signs: signs.map((s) => object("sign", s.x, s.y, 0, 0, [str("lines", s.lines)], { point: true }, s.late)),
+    doors: doors.map(({ x, y, b, face, plate, use, name, late }) => object("door", x, y, 0, 0, [str("plate", plate), int("x0", b.x * 32), int("y0", b.y * 32), int("w", b.w * 32), int("h", b.h * 32), str("face", face), ...(b.shop ? [str("shop", b.shop)] : []), ...(use ? [str("use", use), str("name", name)] : [])], { point: true }, late)),
     streets: [
-      ...streets.map((s) => object(s.type, s.x * 32, s.y * 32, s.w * 32, s.h * 32, [...(s.number ? [int("number", s.number)] : []), str("short", s.short)], { name: s.name })),
+      ...streets.map((s) => object(s.type, s.x * 32, s.y * 32, s.w * 32, s.h * 32, [...(s.number ? [int("number", s.number)] : []), str("short", s.short)], { name: s.name }, s.late)),
       ...paths.map((p, i) => object("paseo", p.x, p.y, 0, 0, [str("short", plain(PARKS[i]))], { name: `Paseo ${PARKS[i]}`, polyline: p.polyline })),
     ],
   };

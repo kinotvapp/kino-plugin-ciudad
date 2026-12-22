@@ -293,3 +293,85 @@ test("door points and the streets layer draw nothing", () => {
   const s = scene(...kinds.map((k) => ({ ...obj(k, 0, 0, 64, 32, { plate: "Calle 10 # 11-12", shop: "tienda" }), polyline: [{ x: 0, y: 0 }, { x: 9, y: 9 }] })));
   for (const k of ["boxes", "decals", "gables", "solids", "water"]) assert.deepEqual(s[k], []);
 });
+
+const inks = { base: [..."01234567"].map((i) => uv("base" + i)), wood: [..."01234567"].map((i) => uv("wood" + i)), plaster: uv("plaster"), stone: uv("stone"), stoneDark: uv("stoneDark"), iron: uv("iron") };
+const cell01 = { u0: 0, v0: 0, u1: 1, v1: 1 };
+const oldTown = {
+  ...atlas, wall: [uv("wall0")], signs: { banco: uv("banco") }, civic: { flag: uv("flag"), signs: { school: uv("book") } },
+  covers: { ...atlas.covers, cobble: cell01, slab: cell01, cement: uv("cement") },
+  colonial: { wall: uv("whitewash"), teja: cell01, bloom: uv("bloom"), beams: uv("beams"), ink: inks },
+};
+const town = (...o) => houseScene(o, oldTown, PROPS, O);
+const colonial = (p, c = 2, r = 3, w = 3, h = 3) => obj("house", c * 32, r * 32, w * 32, h * 32, { style: "colonial", color: 2, floors: 1, front: "s", roof: "gable", ...p });
+// shoelace in plan: a flat quad wound like the mesher's has a positive area, so it faces up
+const area = (q) => q.reduce((n, a, i) => { const b = q[(i + 1) % q.length]; return n + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
+
+test("colonial house: whitewash, tile gable with eaves over front and back only, beam ends within 5 units", () => {
+  const s = town(colonial({}));
+  assert.deepEqual(s.houseAt(2, 3), { wall: oldTown.colonial.wall, trim: oldTown.colonial.wall, roof: oldTown.colonial.teja, gable: true });
+  assert.deepEqual(s.gables.map((g) => [...rect(g), g.ridge]), [[64, 92, 160, 196, "x"]]);
+  const beams = s.decals.filter((d) => d.uv === oldTown.colonial.beams);
+  assert.equal(beams.length, 6);
+  for (const d of beams) assert.ok(d.y0 >= 91 && d.y1 <= 197 && d.z < s.gables[0].z);
+  const [base, door] = s.boxes;
+  assert.deepEqual([base.top, door.top, base.z1, door.z1], [inks.base[2], inks.wood[2], 8, 19]);
+  assert.equal(s.boxes.length, 2, "one floor: no balcony");
+  assert.equal(town(colonial({ front: "w" })).gables[0].ridge, "y");
+});
+
+test("colonial balcony: at the second floor, 6 deep, on the front, whichever way it faces", () => {
+  for (const [front, out] of [["s", (b) => b.y1 - 192], ["n", (b) => 96 - b.y0], ["e", (b) => b.x1 - 160], ["w", (b) => 64 - b.x0]]) {
+    const up = town(colonial({ floors: 2, balcony: true, front })).boxes.filter((b) => b.z0 >= 32);
+    assert.equal(up.length, 4);
+    assert.equal(Math.max(...up.map(out)), 6, front);
+  }
+});
+
+test("court house: the patio carries no cell, the roof falls both ways and meets in mitres, facing up", () => {
+  const s = town(colonial({ roof: "court", court: "4,5,3,2", floors: 2 }, 2, 3, 7, 6));
+  assert.equal(s.houseAt(4, 5), null);
+  assert.ok(s.houseAt(3, 5) && s.houseAt(7, 5) && s.houseAt(4, 4));
+  assert.ok(s.gables.every((g) => g.quad));
+  let sum = 0;
+  for (const g of s.gables) {
+    assert.ok(area(g.quad) >= 0);
+    sum += area(g.quad);
+    for (const [x, y, z, u, v] of g.quad) assert.ok(u >= -1e-9 && u <= 1 + 1e-9 && v >= 0 && v <= 1 && z >= 62 && z <= 76 && !(x > 4 * 32 + 3 && x < 7 * 32 - 3 && y > 5 * 32 + 3 && y < 7 * 32 - 3));
+  }
+  // eave rectangle (front and back stand 4 out) less the patio's (3 in): the eight slopes cover it once
+  assert.equal(Math.round(sum), 224 * 200 - 90 * 58);
+});
+
+test("yard wall, statue base and flag", () => {
+  const s = town(obj("wall", 0, 0, 96, 6, { style: "colonial", flowers: true }), obj("statue-base", 320, 320, 96, 96), obj("flag", 500, 500, 0, 0));
+  assert.deepEqual([s.boxes[0].z1, s.boxes[0].top], [14, inks.plaster]);
+  assert.ok(s.decals.some((d) => d.uv === oldTown.colonial.teja) && s.decals.some((d) => d.uv === oldTown.colonial.bloom));
+  const steps = s.boxes.slice(1, 4);
+  assert.deepEqual(steps.map((b) => [b.x1 - b.x0, b.z1]), [[92, 4], [68, 8], [44, 12]]);
+  assert.ok(s.decals.some((d) => d.uv === oldTown.civic.flag));
+  assert.equal(s.solids.length, 2);
+  assert.equal(town(obj("wall", 0, 0, 96, 6)).boxes[0].top, atlas.fence, "other walls stay brick");
+});
+
+test("cobble and slab covers: a quarter turn per cell by position, slab above cobble", () => {
+  const s = town(obj("cover", 0, 0, 320, 320, { surface: "cobble" }), obj("cover", 0, 0, 64, 32, { surface: "slab" }));
+  assert.equal(s.decals.length, 102);
+  assert.equal(new Set(s.decals.slice(0, 100).map((d) => String(d.quad[0].slice(3)))).size, 4);
+  for (const d of s.decals) { assert.ok(area(d.quad) > 0); assert.equal(area(d.quad.map((q) => q.slice(3))), 1, "turned, never mirrored"); }
+  assert.ok(s.decals[100].z - s.decals[0].z >= 0.1);
+});
+
+test("public colonial buildings: cross on the church, dome on its tower, columns before the congress, signs on museum and library", () => {
+  const civ = (type, part, p = {}, w = 7, h = 9) => town(obj(type, 64, 64, w * 32, h * 32, { part, floors: 3, front: "s", ...p }));
+  const church = civ("church", "main");
+  assert.equal(church.gables[0].ridge, "y", "the nave runs back from the facade");
+  assert.equal(church.decals.filter((d) => d.uv === inks.iron).length, 2);
+  assert.equal(church.houseAt(2, 2).wall, oldTown.wall[0]);
+  assert.deepEqual(civ("church", "tower", { floors: 5 }, 2, 2).decals.filter((d) => d.uv === atlas.disc.sand || d.uv === atlas.disc.path).length, 2);
+  const columns = civ("congress", "columns", {}, 14, 1);
+  assert.ok(columns.boxes.length > 12 && columns.solids.length > 10);
+  assert.equal(columns.houseAt(2, 2), null);
+  assert.equal(civ("congress", "main", {}, 14, 3).decals.filter((d) => d.uv === oldTown.covers.cement).length, 42);
+  assert.equal(civ("city-hall", "main", { balcony: true, front: "e" }, 5, 14).boxes.filter((b) => b.z0 >= 32).length, 8, "balconies on both upper floors");
+  for (const [type, art] of [["museum", "banco"], ["library", "book"]]) assert.ok(civ(type, "main", { court: "4,4,2,2" }, 6, 7).boxes.some((b) => b.top.n === art));
+});

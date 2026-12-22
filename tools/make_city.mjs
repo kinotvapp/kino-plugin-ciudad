@@ -3,7 +3,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { buildLanes, laneCells } from "../game/lanes.mjs";
-import { CANVAS, compose } from "./layout.mjs";
+import { candelaria } from "./candelaria.mjs";
+import { callesOf, CANVAS, compose } from "./layout.mjs";
 import { nameCity } from "./street-names.mjs";
 
 const N = 112, W = 168; // N rows of the old centre (and its width); W columns
@@ -90,6 +91,13 @@ export const PROP_BOX = {
   pole: prop(30, 40, 1, [-4, 14.4, 5.3, 5.2]), tyres: prop(16, 19, 1, [-8, 0, 16, 9.5]), dish: prop(16, 20), hen: prop(15, 15, 3),
   recycler: prop(32, 27, 1, [-16, 0, 25.6, 13.4]), stew: prop(22, 26, 1, [-11, 0, 22, 12.5]),
   sofa: prop(30, 21, 3, [-15, -3.5, 30, 13.7]), basin: prop(28, 22, 1, [-14, -3.7, 28, 14.5]),
+  shelter: prop(72, 41), "stop-sign": prop(15, 27, 3, [-2.5, 9, 5, 4.1]), "taxi-sign": prop(15, 26, 1, [-2.5, 8.6, 5, 4.1]), "shelter-wood": prop(60, 49),
+  "route-map": prop(28, 28, 1, [-14, 4.5, 28, 9.2]), "taxi-booth": prop(44, 44, 1, [-22, 0, 44, 22]),
+  "fountain-stone": prop(60, 52, 1, [-30, -19.6, 60, 45.4]), lantern: prop(13, 22, 1, [-2.5, 6.5, 5, 4.1]), well: prop(30, 38, 1, [-15, 0, 30, 19]),
+  "cafe-table": prop(32, 22, 1, [-8, -7, 16, 18]), crafts: prop(38, 36, 1, [-19, -5.9, 38, 23.5]), geraniums: prop(20, 20, 3), bell: prop(34, 34, 1, [-17, 8.3, 34, 8.5]), easel: prop(28, 31, 1, [-14, 5, 28, 10.3]),
+  patrol: prop(26, 48, 1, true), "patrol-moto": prop(16, 25, 1, true),
+  airliner: prop(203, 250, 2, [-24.4, -125, 48.8, 250]), "airliner-mid": prop(162, 200, 1, [-19.4, -100, 38.8, 200]), "light-plane": prop(78, 73, 2, [-9.4, -36.5, 18.8, 73]),
+  "fire-engine": prop(28, 66, 1, true), luggage: prop(23, 74, 1, true), stairs: prop(21, 48, 1, true),
 };
 const artBox = (type, x, y) => ({ x: x - PROP_BOX[type].w / 2, y: y - PROP_BOX[type].h / 2, w: PROP_BOX[type].w, h: PROP_BOX[type].h });
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -1248,26 +1256,29 @@ export function composed(seed) {
 export function makeCity(seed = 7) {
   const { pieces, chico, joins, ground: land, bld: built, flipped, props: added, lots, uses, park, plaza, spawn, way, alleyCells } = composed(seed);
   const { city, zone, hill } = pieces, { W: width, H: height } = CANVAS;
-  // each new area's objects are numbered last
+  const quarter = candelaria({ ground: land, bld: built, flipped, props: added }, seed, { width, height, calles: callesOf(pieces.cols), mulberry32, object, int, str, placer, artBox, hit, propBox: PROP_BOX, gidOf: (floors, style) => 8 + style * 8 + floors });
+  // each new area's objects are numbered last; the woods that make room for La Candelaria leave gaps
   const all = [...city.shops, ...city.houses, ...city.props, ...zone.houses, ...zone.props, ...hill.shops, ...hill.houses, ...hill.props, ...added];
-  const shops = [...city.shops, ...hill.shops], houses = [...city.houses, ...zone.houses, ...hill.houses], props = [...city.props, ...zone.props, ...hill.props, ...added];
+  const shops = [...city.shops, ...hill.shops], houses = [...city.houses, ...zone.houses, ...hill.houses], props = [...city.props, ...zone.props, ...hill.props, ...added.filter((o) => !quarter.gone.has(o)), ...quarter.props];
   const winding = WINDING.map(([c, r, w, h]) => [c + chico[0], r + chico[1], w, h]);
-  const named = nameCity({ width, height, ground: land, bld: built, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, propBox: PROP_BOX });
-  all.push(...named.signs, ...named.streets, ...named.doors, ...named.barrios);
+  const named = nameCity({ width, height, ground: land, bld: built, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, quarter, propBox: PROP_BOX });
+  shops.push(...quarter.shops); houses.push(...quarter.houses);
+  const labels = [...named.signs, ...named.streets, ...named.doors], late = (o) => named.late.has(o);
+  all.push(...labels.filter((o) => !late(o)), ...quarter.shops, ...quarter.houses, ...quarter.props, ...quarter.civic, ...labels.filter(late), ...named.barrios);
   all.forEach((o, i) => { o.id = i + 1; });
   const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width, height, opacity: 1, visible: true, data });
   const group = (id, name, objects) => ({ id, name, type: "objectgroup", draworder: "topdown", x: 0, y: 0, opacity: 1, visible: true, objects });
   const tmj = {
     type: "map", version: "1.10", tiledversion: "1.10.2", orientation: "orthogonal", renderorder: "right-down", infinite: false,
-    width, height, tilewidth: 32, tileheight: 32, nextlayerid: 9, nextobjectid: all.length + 1,
+    width, height, tilewidth: 32, tileheight: 32, nextlayerid: 10, nextobjectid: all.length + 1,
     properties: [{ name: "spawnCol", type: "int", value: spawn.c }, { name: "spawnRow", type: "int", value: spawn.r }, { name: "seed", type: "int", value: seed }, { name: "north", type: "string", value: "left" }],
     tilesets: [{ firstgid: 1, source: "city.tsj" }],
-    layers: [layer(1, "ground", land.map((t, i) => t + 1 + (flipped.has(i) ? APRON : 0))), layer(2, "buildings", built), group(3, "shops", shops), group(4, "houses", houses), group(5, "props", [...props, ...named.signs]), group(6, "streets", named.streets), group(7, "doors", named.doors), group(8, "barrios", named.barrios)],
+    layers: [layer(1, "ground", land.map((t, i) => t + 1 + (flipped.has(i) ? APRON : 0))), layer(2, "buildings", built), group(3, "shops", shops), group(4, "houses", houses), group(5, "props", [...props, ...named.signs]), group(6, "streets", named.streets), group(7, "doors", named.doors), group(9, "civic", quarter.civic), group(8, "barrios", named.barrios)],
   };
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));
   const tsj = { ...base, name: "city", image: "city_tiles.png" };
-  return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins };
+  return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter };
 }
 
 // "x,y" -> plate of every house and door, the content of tools/plates.json.

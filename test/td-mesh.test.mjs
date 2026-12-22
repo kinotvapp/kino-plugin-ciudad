@@ -468,3 +468,21 @@ test("decals: one upward quad each, in the chunk holding the centre; gables and 
   assert.deepEqual([other.x0, other.x1, other.y1, other.maxZ], [120, 256, 140, 28]);
   assert.deepEqual(city(16, 16, checker, 8, { props: PROPS, gables: [], decals: [] }), city(16, 16, checker, 8, { props: PROPS }));
 });
+
+test("a free quad, as a gable or a decal: its own corners, uvs and shade, and it grows maxZ", () => {
+  const quad = [[0, 0, 5, 0.1, 0.2], [8, 0, 9, 0.3, 0.2], [8, 8, 9, 0.3, 0.4], [0, 8, 5, 0.1, 0.4]], item = { x0: 0, y0: 0, x1: 8, y1: 8, quad, shade: 0.5 };
+  for (const list of ["gables", "decals"]) {
+    const [c] = buildChunks({ cols: 1, rows: 1, tile: 32, floorH: 32, chunk: 16, groundAt: () => null, buildingAt: () => null, [list]: [item] });
+    assert.deepEqual([c.tris, c.maxZ, c.vertices.length], [2, 9, 24]);
+    assert.deepEqual([...c.vertices.slice(6, 12)].map((n) => +n.toFixed(3)), [8, 0, 9, 0.3, 0.2, 0.5]);
+  }
+});
+
+test("a free quad, as a gable or a decal: its own corners, uvs and shade, and it grows maxZ", () => {
+  const quad = [[0, 0, 5, 0.1, 0.2], [8, 0, 9, 0.3, 0.2], [8, 8, 9, 0.3, 0.4], [0, 8, 5, 0.1, 0.4]], item = { x0: 0, y0: 0, x1: 8, y1: 8, quad, shade: 0.5 };
+  for (const list of ["gables", "decals"]) {
+    const [c] = buildChunks({ cols: 1, rows: 1, tile: 32, floorH: 32, chunk: 16, groundAt: () => null, buildingAt: () => null, [list]: [item] });
+    assert.deepEqual([c.tris, c.maxZ, c.vertices.length], [2, 9, 24]);
+    assert.deepEqual([...c.vertices.slice(6, 12)].map((n) => +n.toFixed(3)), [8, 0, 9, 0.3, 0.2, 0.5]);
+  }
+});
