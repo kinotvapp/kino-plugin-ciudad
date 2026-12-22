@@ -1,0 +1,251 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createMoney } from "../game/money.mjs";
+
+const HOUR = 60000, DAY = 1440000; // game ms: 1000 = one game minute
+const who = (id, stratum = 3, kind) => ({ id, lives: { stratum }, job: kind ? { kind } : {} });
+function setup(o = {}) {
+  const disk = o.disk ?? new Map(), writes = [], t = { ms: o.at ?? 7 * HOUR, broken: false };
+  const storage = {
+    get: async (k) => { if (t.broken) throw new Error("no disk"); return disk.get(k) ?? null; },
+    set: async (k, v) => { writes.push(v); disk.set(k, v); },
+  };
+  const m = createMoney({ storage, now: () => t.ms, start: o.start });
+  return { m, t, disk, writes, storage };
+}
+const all = (m, person, days = 2000) => Array.from({ length: days }, (_, day) => m.carries(person, day));
+// Days 7 to 22 of each month, where the table holds as it is.
+const mid = (m, person) => all(m, person, 4000).filter((_, day) => day % 30 >= 7 && day % 30 <= 22);
+const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+
+test("what somebody leaves home with goes by stratum, times 0.4 to 1.7 by the day", () => {
+  const { m } = setup();
+  for (const [stratum, low, high] of [[1, 6000, 25500], [2, 10000, 42500], [3, 18000, 76500], [4, 36000, 153000], [5, 60000, 255000], [6, 88000, 374000]]) {
+    const days = mid(m, who(9, stratum));
+    assert.ok(days.every((n) => n >= low && n <= high && n % 500 === 0), `stratum ${stratum}`);
+    assert.ok(Math.min(...days) < low * 1.1 && Math.max(...days) > high * 0.95, `spread of stratum ${stratum}`);
+  }
+});
+
+test("students carry about 0.4 of that, the retired 0.7, never nothing", () => {
+  const { m } = setup();
+  for (const [kind, low, high] of [["study", 7000, 30500], ["retired", 12500, 53500], ["home", 18000, 76500], ["work", 18000, 76500]]) {
+    const days = mid(m, who(9, 3, kind));
+    assert.ok(days.every((n) => n >= low && n <= high && n % 500 === 0), kind);
+    assert.ok(Math.max(...days) > high * 0.95, kind);
+  }
+  assert.ok(all(m, who(9, 1, "study")).every((n) => n >= 1500)); // the poorest student, at the end of the month
+});
+
+test("stable for the same id and day, different between days and people", () => {
+  const a = setup().m, b = setup().m;
+  assert.deepEqual(all(a, who(5), 50), all(b, who(5), 50));
+  assert.ok(new Set(all(a, who(5), 50)).size > 30);
+  assert.notDeepEqual(all(a, who(5), 50), all(a, who(6), 50));
+});
+
+test("has: today's amount, and the day begins at 6:00", () => {
+  const { m, t } = setup({ at: DAY + 6 * HOUR - 1 });
+  assert.equal(m.has(who(3)), m.carries(who(3), 0));
+  t.ms = DAY + 6 * HOUR;
+  assert.equal(m.has(who(3)), m.carries(who(3), 1));
+});
+
+test("rob takes all they carry, once", () => {
+  const { m, t } = setup();
+  const p = who(3), n = m.has(p);
+  assert.ok(n > 0);
+  assert.equal(m.robbed(3), null);
+  assert.equal(m.rob(p), n);
+  assert.equal(m.wallet.balance, 20000 + n);
+  assert.deepEqual(m.wallet.last, { n, what: "rob", at: 420000 });
+  assert.deepEqual(m.robbed(3), { at: 420000, amount: n });
+  assert.equal(m.has(p), 0);
+  t.ms += HOUR;
+  assert.equal(m.rob(p), 0);
+  assert.equal(m.wallet.balance, 20000 + n);
+  assert.deepEqual(m.robbed(3), { at: 420000, amount: n });
+});
+
+test("empty until 6:00 of the next morning", () => {
+  const { m, t } = setup({ at: 15 * HOUR });
+  m.rob(who(3));
+  t.ms = DAY + 5 * HOUR + 59000;
+  assert.equal(m.has(who(3)), 0);
+  assert.ok(m.robbed(3));
+  t.ms = DAY + 6 * HOUR;
+  assert.equal(m.robbed(3), null);
+  assert.equal(m.has(who(3)), m.carries(who(3), 1));
+  assert.ok(m.rob(who(3)) > 0);
+});
+
+test("robbed after midnight: full again at 6:00 that same morning", () => {
+  const { m, t } = setup({ at: DAY + 30000 });
+  m.rob(who(3));
+  t.ms = DAY + 5 * HOUR + 59000;
+  assert.equal(m.has(who(3)), 0);
+  t.ms = DAY + 6 * HOUR;
+  assert.ok(m.has(who(3)) > 0);
+});
+
+test("the wallet pays, earns and loses whole pesos, never below 0", () => {
+  const { m, t } = setup();
+  const w = m.wallet;
+  assert.equal(w.balance, 20000);
+  assert.equal(w.last, null);
+  assert.deepEqual([w.has(20000), w.has(20001)], [true, false]);
+  assert.equal(w.pay(20001, "boleta"), false);
+  assert.equal(w.pay(3500, "gaseosa"), true);
+  assert.deepEqual([w.balance, w.last], [16500, { n: -3500, what: "gaseosa", at: 420000 }]);
+  t.ms += 1000;
+  assert.equal(w.earn(500, "tip"), true);
+  assert.deepEqual([w.balance, w.last], [17000, { n: 500, what: "tip", at: 421000 }]);
+  assert.equal(w.pay(0, "alimentador"), true);
+  assert.equal(w.balance, 17000);
+  assert.equal(w.lose(0.5), 8500);
+  assert.deepEqual([w.balance, w.last], [8500, { n: -8500, what: "lose", at: 421000 }]);
+  assert.equal(w.lose(0.3333), 2833);
+  assert.equal(w.lose(1), 5667);
+  assert.deepEqual([w.balance, w.lose(1), w.pay(1, "x")], [0, 0, false]);
+});
+
+test("nonsense is refused", () => {
+  const { m } = setup();
+  const w = m.wallet;
+  for (const bad of [NaN, -1, 1.5, Infinity, "100", undefined, null]) {
+    assert.deepEqual([w.has(bad), w.pay(bad, "x"), w.earn(bad, "x")], [false, false, false], String(bad));
+  }
+  for (const bad of [NaN, -0.5, 1.5, Infinity, "1", undefined]) assert.equal(w.lose(bad), 0, String(bad));
+  assert.deepEqual([w.balance, w.last], [20000, null]);
+});
+
+test("saved and loaded, at most every 10 s, and on leaving", async () => {
+  const a = setup();
+  await a.m.load();
+  assert.equal(a.m.save(true), undefined); // nothing to write
+  const n = a.m.rob(who(3));
+  await a.m.save();
+  a.m.wallet.pay(1000, "pan");
+  a.t.ms += 9999;
+  assert.equal(a.m.save(), undefined);
+  a.t.ms += 1;
+  await a.m.save();
+  assert.equal(a.writes.length, 2);
+  a.m.wallet.pay(1000, "pan");
+  await a.m.save(true);
+  assert.equal(a.writes.length, 3);
+  const b = setup({ disk: a.disk, at: a.t.ms });
+  await b.m.load();
+  assert.equal(b.m.wallet.balance, 18000 + n);
+  assert.deepEqual(b.m.robbed(3), { at: 420000, amount: n });
+});
+
+test("a read that fails writes nothing; what was done meanwhile is added later", async () => {
+  const disk = new Map([["ciudad.money", '{"v":1,"balance":50000,"robbed":[[4,420000,9000,9000]]}']]);
+  const { m, t, writes } = setup({ disk });
+  t.broken = true;
+  await m.load();
+  m.wallet.pay(3000, "tinto");
+  const n = m.rob(who(3));
+  await m.save(true);
+  assert.equal(writes.length, 0);
+  t.broken = false;
+  await m.save(true);
+  assert.equal(m.wallet.balance, 47000 + n);
+  assert.deepEqual(m.robbed(4), { at: 420000, amount: 9000 });
+  assert.deepEqual(m.robbed(3), { at: 420000, amount: n });
+  assert.equal(JSON.parse(writes[0]).balance, 47000 + n);
+});
+
+test("broken saved data starts over", async () => {
+  for (const text of ["", "{", "null", "7", '{"v":2,"balance":1}', '{"v":1,"balance":-5,"robbed":[]}', '{"v":1,"balance":1.5}', '{"v":1,"balance":"9"}']) {
+    const { m } = setup({ disk: new Map([["ciudad.money", text]]) });
+    await m.load();
+    assert.equal(m.wallet.balance, 20000, text);
+  }
+  const { m } = setup({ disk: new Map([["ciudad.money", '{"v":1,"balance":10,"robbed":[null,[1],["2",1,5,5],[3,"x",5,5],[5,420000,-1,5],[7,420000,5],[6,420000,500,500]]}']]) });
+  await m.load();
+  assert.equal(m.wallet.balance, 10);
+  assert.deepEqual([1, 2, 3, 5, 7, 6].map((id) => m.robbed(id)?.amount), [undefined, undefined, undefined, undefined, undefined, 500]);
+});
+
+test("only this month's robberies are kept", async () => {
+  const { m, t, writes } = setup();
+  await m.load();
+  for (let day = 0; day < 90; day++) {
+    t.ms = day * DAY + 12 * HOUR;
+    m.rob(who(100 + day));
+    await m.save(true);
+  }
+  const kept = JSON.parse(writes.at(-1)).robbed;
+  assert.deepEqual([kept.length, kept[0][0], kept.at(-1)[0]], [30, 160, 189]);
+  t.ms += DAY;
+  m.wallet.pay(1, "x");
+  await m.save(true);
+  assert.deepEqual(JSON.parse(writes.at(-1)).robbed, []);
+});
+
+test("a salary by where they live, stable, 0.8 to 1.3 by person", () => {
+  const { m } = setup();
+  for (const [stratum, low, high] of [[1, 1200000, 1950000], [2, 1600000, 2600000], [3, 2400000, 3900000], [4, 4400000, 7150000], [5, 7200000, 11700000], [6, 14400000, 23400000]]) {
+    const pay = Array.from({ length: 500 }, (_, id) => m.salary(who(id, stratum)));
+    assert.ok(pay.every((n) => n >= low && n <= high && n % 10000 === 0), `stratum ${stratum}`);
+    assert.ok(Math.min(...pay) < low * 1.05 && Math.max(...pay) > high * 0.95, `spread of stratum ${stratum}`);
+    assert.equal(setup().m.salary(who(7, stratum)), m.salary(who(7, stratum)));
+  }
+  for (const [kind, low, high] of [["study", 720000, 1170000], ["retired", 1920000, 3120000], ["home", 2400000, 3900000]]) {
+    const pay = Array.from({ length: 500 }, (_, id) => m.salary(who(id, 3, kind)));
+    assert.ok(pay.every((n) => n >= low && n <= high), kind);
+  }
+});
+
+test("pay day is every 30 days at 6:00", () => {
+  const { m } = setup();
+  for (const [ms, days] of [[6 * HOUR, 0], [DAY + 5 * HOUR + 59000, 0], [DAY + 6 * HOUR, 29], [29 * DAY + 6 * HOUR, 1], [30 * DAY + 5 * HOUR + 59000, 1],
+    [30 * DAY + 6 * HOUR, 0], [31 * DAY + 6 * HOUR, 29], [60 * DAY + 6 * HOUR, 0], [0, 1]]) assert.equal(m.payday(ms), days, String(ms));
+});
+
+test("savings go from the salary to about a tenth, and are full again on pay day", () => {
+  const { m, t } = setup();
+  const p = who(3), pay = m.salary(p);
+  assert.equal(m.savings(p), pay);
+  t.ms = 15 * DAY + 12 * HOUR;
+  assert.ok(Math.abs(m.savings(p) - pay * 0.5345) <= 500);
+  t.ms = 30 * DAY + 5 * HOUR + 59000;
+  assert.ok(Math.abs(m.savings(p) - pay * 0.1) <= 500);
+  t.ms = 30 * DAY + 6 * HOUR;
+  assert.equal(m.savings(p), pay);
+});
+
+test("more in the pocket after pay day, less at the end of the month", () => {
+  const { m } = setup();
+  const days = all(m, who(9, 3), 6000);
+  const [first, middle, last] = [[0, 6], [7, 22], [23, 29]].map(([a, b]) => mean(days.filter((_, d) => d % 30 >= a && d % 30 <= b)));
+  assert.ok(first / middle > 1.2 && first / middle < 1.4, String(first / middle));
+  assert.ok(last / middle > 0.5 && last / middle < 0.7, String(last / middle));
+});
+
+test("robberies come out of this month's savings, never below 0, never carrying more than that", () => {
+  const { m, t } = setup();
+  const p = who(3), pay = m.salary(p);
+  const first = m.rob(p);
+  assert.equal(m.savings(p), pay - first);
+  t.ms = DAY + 7 * HOUR;
+  const before = m.savings(p), second = m.rob(p);
+  assert.ok(second >= 18000 * 1.3 - 500);
+  assert.equal(m.savings(p), before - second);
+  t.ms = 30 * DAY + 6 * HOUR;
+  assert.equal(m.savings(p), pay);
+});
+
+test("somebody robbed of nearly all the month has only what is left", async () => {
+  const p = who(3);
+  const pay = setup().m.salary(p);
+  const disk = new Map([["ciudad.money", JSON.stringify({ v: 1, balance: 0, robbed: [[3, 7 * HOUR, 500, pay - 1000]] })]]);
+  const { m, t } = setup({ disk, at: DAY + 7 * HOUR });
+  await m.load();
+  assert.equal(m.carries(p, 0), 1000); // day 0: all but 1000 of the salary is gone
+  assert.equal(m.savings(p), 0); // day 1: the month's curve is already below what was taken
+  t.ms = 20 * DAY + 7 * HOUR;
+  assert.deepEqual([m.savings(p), m.has(p), m.rob(p)], [0, 0, 0]);
+});
