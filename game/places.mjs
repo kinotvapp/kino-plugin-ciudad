@@ -72,7 +72,8 @@ const NAMES = {
 const USES = { cinema: "el", hospital: "el", "health-post": "el", school: "el", market: "el", police: "la", "police-post": "el", church: "la", congress: "el", "city-hall": "la", museum: "el", library: "la", airport: "el", hotel: "el" }; // what a door's `use` may be, with its article
 const USE_KINDS = { cinema: "cine" }; // a `use` that is the same landmark as a shop's type
 // A proper name, with the article of its kind: `el Cine Kino`, `the Cine Kino`.
-const named = (article, own) => both(/^(el|la) /i.test(own) ? own : `${article} ${own}`, /^the /i.test(own) ? own : `the ${own}`);
+const FEMININE = /^(plaza|casa|biblioteca|iglesia|catedral|estación|alcaldía)(\s|$)/i; // whatever the article of its kind
+const named = (article, own) => both(/^(el|la) /i.test(own) ? own : `${FEMININE.test(own) ? "la" : article} ${own}`, /^the /i.test(own) ? own : `the ${own}`);
 // Where two are on the same spot, the smaller or more special one is told: lower first.
 const RANK = { bridge: 0, jetty: 0, hospital: 1, "health-post": 1, school: 1, market: 1, police: 1, "police-post": 1, church: 1, congress: 1, "city-hall": 1, museum: 1, library: 1, airport: 1, hotel: 1, court: 1, playground: 1, gym: 1, plaza: 3, stream: 4, park: 5, lake: 5 };
 const PROP_KINDS = { slide: "playground", swing: "playground" };
@@ -415,7 +416,9 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     }
     const doors = [...list];
     for (const s of spots) {
-      if (s.kind === "stream" || s.kind === "bridge" || doors.some((d) => d.kind === s.kind && Math.hypot(Math.max(s.x0 - d.x, d.x - s.x1, 0), Math.max(s.y0 - d.y, d.y - s.y1, 0)) <= 4 * CELL)) continue;
+      // a door close by is the same place, and so is one anywhere with its proper name
+      const same = (d) => (s.name !== NAMES[s.kind] && d.name?.es === s.name.es) || Math.hypot(Math.max(s.x0 - d.x, d.x - s.x1, 0), Math.max(s.y0 - d.y, d.y - s.y1, 0)) <= 4 * CELL;
+      if (s.kind === "stream" || s.kind === "bridge" || doors.some((d) => d.kind === s.kind && same(d))) continue;
       const x = (s.x0 + s.x1) / 2, y = (s.y0 + s.y1) / 2, at = nearest(x, y);
       if (at) list.push({ key: `${s.kind} ${Math.round(x)},${Math.round(y)}`, kind: s.kind, name: s.name, ...at, door: null, floors: 1, plate: null, zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
     }

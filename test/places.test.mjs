@@ -8,13 +8,12 @@ import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
-import { settleMap } from "../tools/settle_people.mjs";
+import { settleMap, standIn } from "../tools/settle_people.mjs";
 
 const url = new URL("../game/assets/city.tmj", import.meta.url);
 const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 // The grid the people really walk on, as main.js builds it.
-const atlas = { houseWalls: [], houseRoofs: [], roof: [], patios: {}, disc: {}, covers: {}, signLine: () => ({ w: 0 }) };
-const scene = houseScene(map.objects, atlas, PROPS, { tile: 32, floorH: 28 });
+const scene = houseScene(map.objects, standIn, PROPS, { tile: 32, floorH: 28 });
 const pumps = pumpCells(map.objects, 32);
 const solid = solidGrid(map.cols, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || map.layers.some((l) => { const g = map.tileAt(l.name, c, r); return g?.properties.solid === true && g.id !== 4; }), scene.solids);
 const wet = solidGrid(map.cols, map.rows, 32, () => false, scene.water);
@@ -460,4 +459,18 @@ test("a place with a name of its own is said by it, with the article of its kind
   // a shop may carry its own name too
   assert.equal(say([{ ...shop("cine", 288, 384), name: "Cine Kino Chapinero" }]).es, "la casa, frente al Cine Kino Chapinero");
   assert.equal(say([{ ...shop("panaderia", 288, 384), name: "Panadería La Espiga" }]).es, "la casa, frente a la Panadería La Espiga");
+});
+
+test("every home can be left on foot: nobody lives in a house with no way out", () => {
+  const net = new Set(), seen = (i) => (walk[i] === KIND.WALK || walk[i] === KIND.CROSS) && !net.has(i);
+  const spot = (h) => Math.floor(h.y / 32) * map.cols + Math.floor(h.x / 32), todo = [spot(places.homes[0])];
+  while (todo.length) {
+    const i = todo.pop(), c = i % map.cols;
+    if (!seen(i)) continue;
+    net.add(i);
+    if (c > 0) todo.push(i - 1);
+    if (c < map.cols - 1) todo.push(i + 1);
+    todo.push(i - map.cols, i + map.cols);
+  }
+  assert.deepEqual(places.homes.filter((h) => !net.has(spot(h))).map((h) => h.plate), []);
 });

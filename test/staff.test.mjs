@@ -6,7 +6,7 @@ import { hash, sectorOf } from "../game/citizens.mjs";
 import { whoIs } from "../game/identity.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import { createPlaces } from "../game/places.mjs";
-import { assignPosts, chooseOfficers } from "../tools/staff.mjs";
+import { CAPACITY, assignPosts, chooseOfficers } from "../tools/staff.mjs";
 import { loadMap, previousOf, registerMap, standIn, walkKindsOf } from "../tools/settle_people.mjs";
 
 const place = (kind, x, extra = {}) => ({ key: `${kind} ${x}`, kind, x, y: 0, zone: "centro", ...extra });
@@ -26,10 +26,11 @@ test("the nearest place with a post free, so many a place, kept for good", () =>
 
 test("whoever works out of the map's places gets a door of a building in Chapinero or the Centro, with a floor", () => {
   const out = (id, extra = {}) => worker(id, 0, "building", { what: "office", ...extra });
-  const places = [place("building", 0, { floors: 9, zone: "restrepo" }), place("building", 10, { floors: 4 }), place("building", 20, { floors: 1, zone: "chapinero" })];
-  const posts = assignPosts([out(1), out(2), out(3, { what: "salon", ground: true }), out(4), out(5), out(6)], places);
-  assert.deepEqual([1, 2, 3, 4].map((id) => posts[id]), [["building 10", "office", 2], ["building 10", "office", 3], ["building 10", "salon", 1], ["building 10", "office", 4]]); // four floors, four posts
-  assert.deepEqual([posts[5], posts[6]], [["building 20", "office", 1], undefined]);
+  const places = [place("building", 0, { floors: 9, zone: "restrepo" }), place("building", 10, { floors: 3 }), place("building", 20, { floors: 1, zone: "chapinero" })];
+  const workers = [out(1), out(2), out(3, { what: "salon", ground: true }), ...[4, 5, 6, 7, 8, 9].map((id) => out(id))];
+  const posts = assignPosts(workers, places);
+  assert.deepEqual([1, 2, 3, 4].map((id) => posts[id]), [["building 10", "office", 2], ["building 10", "office", 3], ["building 10", "salon", 1], ["building 10", "office", 2]]);
+  assert.deepEqual(workers.map((w) => posts[w.id]?.[0]), [...Array(6).fill("building 10"), "building 20", "building 20", undefined]); // two posts a floor
   assert.deepEqual(assignPosts([out(1), out(2)], places, { 1: posts[1], 2: posts[2] }), { 1: posts[1], 2: posts[2] });
 });
 
@@ -69,7 +70,7 @@ const who = new Map(ids.map((id) => [id, ask(id)]));
 
 test("the city's officers know they are police, on the shift of their pair", () => {
   const officers = ids.filter((id) => places.officerOf(id));
-  assert.equal(officers.length, 48);
+  assert.equal(officers.length, 48 + 8 * ["candelaria", "fontibon"].filter((beat) => places.homes.some((h) => h.zone === beat)).length);
   for (const id of officers) {
     const o = places.officerOf(id), w = who.get(id);
     assert.deepEqual([w.job.key, w.job.hours, w.job.place], ["police", o.shift, o.beat === "restrepo" || o.beat === "sancristobal" ? "police-post" : "police"]);
@@ -175,4 +176,19 @@ test("the officers of a CAI work in the CAI of their beat", () => {
     assert.equal(post.kind, cai ? "police-post" : "police", `${id} ${beat}`);
     if (cai) assert.equal(zoneOf(post), beat, id);
   }
+});
+
+// A door and the thing that stands for the same place further along the block, as the public buildings come.
+const sign = (use, x, name) => ({ layer: "doors", type: "door", name: "", x: x + 16, y: 176, w: 0, h: 0, properties: { use, name, x0: x, y0: 64, w: 96, h: 96, face: "s" } });
+const town = (...objects) => createPlaces({ cols: 60, rows: 20, layers: [], properties: {}, objects, tileAt: (layer) => layer === "buildings" ? null : { id: 1, properties: {} } }).workplaces();
+
+test("a landmark that has a door of its name is one place, and a Plaza takes its own article", () => {
+  const station = { layer: "civic", type: "police", name: "Estación Central de Policía", x: 1500, y: 64, w: 96, h: 96, properties: {} };
+  assert.deepEqual(town(sign("police", 64, station.name), station).map((w) => w.door ? "door" : "spot"), ["door"]);
+  assert.deepEqual(town(sign("police", 64, "Otra Estación"), station).length, 2);
+  for (const [name, es] of [["Plaza de Mercado", "la Plaza de Mercado"], ["Casa Cural", "la Casa Cural"], ["Mercado Viejo", "el Mercado Viejo"]]) assert.equal(town(sign("school", 64, name))[0].name.es, es);
+});
+
+test("the public buildings take as many as work there", () => {
+  assert.deepEqual(["school", "health-post", "church", "museum", "library", "city-hall", "police", "hospital"].map((kind) => CAPACITY[kind]), [50, 14, 8, 14, 12, 18, 60, 60]);
 });
