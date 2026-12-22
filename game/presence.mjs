@@ -95,7 +95,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
   // On foot from where they stand to where their stage ends, by other streets each time they have to ask.
   function askAgain(r, to = r.s.place) {
-    const { p, s } = r, who = s.with != null && !r.tries ? Math.min(r.id, s.with) : r.id + r.tries * 65536;
+    const { p, s } = r, who = Math.min(r.id, s.with ?? r.id) + r.tries * 65536;
     r.tries++; r.way = null;
     if (p.refused >= 0) { shun(p.refused); p.refused = -1; }
     r.ask = ways.ask({ x: p.x, y: p.y }, to, who, true, isSlow);
@@ -345,7 +345,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (v && v.look > now) return;
     stages--;
     if (routines.stageAt(who(p.id), now).simple) { verdicts.set(p.id, { ok: true, until: Infinity, look: now + 1000 }); return; }
-    const r = record(p.id);
+    const r = lives.get(p.id) ?? record(p.id); // gather() may have seen them first
     r.p = p; r.stray = true;
     live(r, now);
     begin(r);

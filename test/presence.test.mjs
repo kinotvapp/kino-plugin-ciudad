@@ -51,6 +51,7 @@ function world(days, { known = () => true, gone = () => false, asleep = false, c
         for (const p of g.people) {
           const wall = kinds[Math.floor(p.y / 32) * COLS + Math.floor(p.x / 32)] === SOLID, was = shown.get(p.id);
           if (now.has(p.id)) bad.push(`${p.id} twice`);
+          if (p.real && p.sink === 0 && presence.lives.get(p.id)?.p !== p) bad.push(`${p.id} is nobody's`);
           now.add(p.id);
           if (seen(p) && !wall && (!was || Math.hypot(p.x - was.x, p.y - was.y) > 8)) bad.push(`${p.id} pops up at ${p.x / 32 | 0},${p.y / 32 | 0}`);
           shown.set(p.id, { x: p.x, y: p.y, wall });
@@ -347,14 +348,15 @@ test("driven off from where they stay, they come back to it", () => {
 test("a filler whose place is near goes there and lives their day from then on", () => {
   let known = false;
   const g = world({ 48: [stage("near", house(100), -5, 400, { key: "door" }), indoors("home", house(100), 400, 1e6)] }, { known: () => known });
-  let p = null;
-  for (let id = 48; !p && id < 49; id++) p = g.citizens.come(id, at(96).x, at(96).y);
+  const p = g.citizens.come(48, at(96).x, at(96).y);
   p.real = false; // as the streets fill them
   g.run(1500);
   known = true;
+  g.presence.fill(g.area, g.view); // asks who is about before anybody has looked at them
+  assert.equal(g.presence.lives.size, 1);
   assert.ok(g.run(30000, () => p.range === 2) > 0);
   const r = g.presence.lives.get(48);
-  assert.deepEqual([r.stray, r.s.what, g.presence.says(48).es], [false, "near", "48 near"]);
+  assert.deepEqual([r.stray, r.s.what, g.presence.says(48).es, g.bad.filter((b) => !/96,4/.test(b))], [false, "near", "48 near", []]); // at 96,4 they were put in view, here
 });
 
 test("the clock set to another hour: those in the street go where they should be, nobody else is remembered", () => {

@@ -62,7 +62,7 @@ const FIT = 30; // energy: what they get up with, and the least to go after Kino
 const SIT_MS = 800, DAZED_MS = 10000, DAZED_PACE = 0.6, THROWN_MS = 300, KERB_SPEED = 160;
 const WATCH = 80, WATCH_EVERY = 250, WATCH_MS = 1500, GAPE_MS = 5000; // lookers: how near, how long after being asked, how long at whoever is out
 const PATIENT_MS = 20000, BEHIND_MS = 6000, ROAM_MS = 4000; // on their way: at a curb, and behind somebody, before they walk about for a while and look for another way
-const APART = 80, WAIT_MATE_MS = 8000; // two who go together: further from each other than this the first one waits, so long at most
+const APART = 80, WAIT_MATE_MS = 15000; // two who go together: further from each other than this the first one waits, so long at most
 const IDLE = 0, WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4, SINKING = 5; // tucked: standing at the edge of their cell while Kino passes
 export const DOORWAY = 6; // between the sidewalk and the inside of a house: nobody's to touch
 
@@ -448,9 +448,9 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     p.halt = 0;
     if (p.lost) { p.wait = ASK_MS; return; }
     // The first of two waits for the other, clear of the crosswalk.
-    if (p.leads && p.mate?.id === p.mateId && p.mate.way && !p.mate.lost && !driven(p.mate) && (p.mate.x - p.x) ** 2 + (p.mate.y - p.y) ** 2 > APART * APART && p.alone < WAIT_MATE_MS && kinds[i] === WALK && !mouth(i)) {
-      p.wait = ASK_MS; p.alone += ASK_MS;
-      return;
+    if (p.leads && p.mate?.id === p.mateId && p.mate.way) {
+      if ((p.mate.x - p.x) ** 2 + (p.mate.y - p.y) ** 2 <= APART * APART) p.alone = 0;
+      else if (p.alone < WAIT_MATE_MS && kinds[i] === WALK && !mouth(i)) { p.wait = ASK_MS; p.alone += ASK_MS; return; }
     }
     let to = beside(p, i);
     if (to === i) return;
