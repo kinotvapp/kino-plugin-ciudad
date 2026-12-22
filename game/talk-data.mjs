@@ -427,7 +427,7 @@ export const TOPICS = {
   robbed: {
     group: "kino", tone: "grave", about: ["de la plata que le quitó", "the money he took"],
     ask: [["¿[Le/Te] hizo falta la plata?", "Did you need that money?"]],
-    lines: [["La plata va y viene. La confianza se demora más.", "Money comes and goes. Trust takes longer."], ["Claro que me hizo falta. A mí nadie me la regala.", "Of course I did. Nobody gives it to me for free."], ["Ese día me fui a la casa con los bolsillos al aire. Y con la cara, también.", "That day I went home with my pockets hanging out. My face too."]],
+    lines: [["La plata va y viene. La confianza se demora más.", "Money comes and goes. Trust takes longer."], ["Claro que me hizo falta. A mí nadie me la regala.", "Of course I did. Nobody gives it to me for free."], ["Ese día me fui a la casa con los bolsillos al aire. Ni para el bus.", "That day I went home with my pockets hanging out. Not even enough for the bus."]],
     more: [{ ask: [["¿Y si un día la devuelvo?", "What if I give it back one day?"]], lines: [["Ese día [le/te] sirvo tinto. Antes, no.", "That day I'll pour you a coffee. Not before."], ["Sería bonito. Lo anoto, pero con lápiz.", "That would be nice. I'll write it down, but in pencil."], ["Ese día hablamos distinto. Yo espero.", "That day we'll talk differently. I can wait."]] }],
   },
   fight: {
