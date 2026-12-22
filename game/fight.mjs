@@ -24,8 +24,9 @@ const BAR_MS = 2000, NO_CARS = [];
 export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; return n < 50 ? 100 : n < 85 ? 30 : 0; };
 
 /** hitKino(damage): takes his health; false when he cannot be hurt now. Events: { type, x, y, dx, dy }, x, y where it happens
- *  and dx, dy the unit vector of the push (0, 0 for a swing and a splash). Every punch and kick starts with a swing. */
-export function createFight({ citizens, hitKino, seed = 1 }) {
+ *  and dx, dy the unit vector of the push (0, 0 for a swing and a splash). Every punch and kick starts with a swing.
+ *  tell(what, person): what has just happened to somebody, for their memory (people.mjs). */
+export function createFight({ citizens, hitKino, seed = 1, tell = () => {} }) {
   const events = [], states = new Map(), dice = { rng: hash(seed, 0, 15) || 1 };
   let count = 0, pose = NONE, dir = -1, kx = 0, ky = 0;
   // Kino: what he is doing, for how long, which way and to whom (null once it has landed).
@@ -66,11 +67,13 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
 
   // Returns whether they are still there to be held: in the water they are out of it all.
   function push(p, dx, dy) {
+    if (!citizens.held(p)) return false; // already in the water
     citizens.move(p, dx, dy);
     if (citizens.held(p)) return true;
     if (p === foe) foe = null;
     if (p === last) barMs = 0;
     emit("splash", p.x, p.y, 0, 0);
+    tell("drowned", p);
     return false;
   }
 
@@ -98,7 +101,10 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     if (p.pose === DOWN) s.safe = SAFE_MS;
     if (p.pose === NONE) letGo(p);
     else if (p === foe && !spent(p)) p.pose = GUARD;
-    else letGo(p, p.pose === DOWN ? FLEE_DOWN_MS : FLEE_MS);
+    else {
+      if (p.pose === HURT) tell("ran_away", p);
+      letGo(p, p.pose === DOWN ? FLEE_DOWN_MS : FLEE_MS);
+    }
   }
 
   // A moving car over somebody in the street, unless they are down, just up, or the last one is still passing over them.
@@ -116,6 +122,7 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
       hurt(p, damage + FALL, DOWN, RUN_OVER_MS);
       s.car = car; s.vx = vx; s.vy = vy; s.slide = SLIDE_MS;
       emit("down", p.x, p.y, vx / v, vy / v);
+      tell("run_over", p);
       return;
     }
   }
@@ -153,9 +160,10 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     }
     hurt(p, damage, HURT, HURT_MS);
     emit(type, p.x, p.y, dx / d, dy / d);
+    tell("hit", p);
     if (!push(p, dx / d * back, dy / d * back)) return;
     if (!foe && !spent(p)) { foe = p; foeId = p.id; nextStrike = roll(); followMs = followed = 0; }
-    if (p.energy === 0 && limitOf(p.id, seed) === 0) { hold(p, DOWN, DOWN_MS); emit("down", p.x, p.y, dx / d, dy / d); }
+    if (p.energy === 0 && limitOf(p.id, seed) === 0) { hold(p, DOWN, DOWN_MS); emit("down", p.x, p.y, dx / d, dy / d); tell("lost_to_kino", p); }
   }
 
   // The foe on guard or hitting; hurt or down, wait() has them.
@@ -197,6 +205,7 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     hold(p, NONE, citizens.inStreet(p) ? STARE_STREET_MS : STARE_MS);
     const d = Math.hypot(kx - p.x, ky - p.y) || 1;
     emit("bump", p.x, p.y, (kx - p.x) / d, (ky - p.y) / d);
+    tell("bumped", p);
   }
 
   function reset() {
