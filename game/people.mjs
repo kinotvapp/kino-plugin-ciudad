@@ -34,13 +34,15 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     return null;
   };
 
+  function tellOf(id) {
+    const house = places.homeOf(id), { sx, sy } = sectorOf(id), sighted = places.zoneAt(sx * SECTOR_PX, sy * SECTOR_PX), mate = mateOf(id);
+    return whoIs({ ...lookOf(id), home: house ? places.zoneAt(house.x, house.y) : sighted, seen: sighted, house,
+      address: house && places.address(house), mate: mate === null ? null : lookOf(mate), officer: places.officerOf(id) !== null, seed });
+  }
   function who(id) {
     let p = known.get(id);
     if (p) return p;
-    const house = places.homeOf(id), { sx, sy } = sectorOf(id), sighted = places.zoneAt(sx * SECTOR_PX, sy * SECTOR_PX), mate = mateOf(id);
-    p = whoIs({ ...lookOf(id), home: house ? places.zoneAt(house.x, house.y) : sighted, seen: sighted, house,
-      address: house && places.address(house), mate: mate === null ? null : lookOf(mate), officer: places.officerOf(id) !== null, seed });
-    known.set(id, p);
+    known.set(id, p = tellOf(id));
     if (known.size > CACHE) known.delete(known.keys().next().value);
     return p;
   }
@@ -145,6 +147,8 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
       }
       return amount;
     },
+    /** who(id) of somebody asked about only once: not kept, so nobody in the streets is pushed out. */
+    glance: (id) => known.get(id) ?? tellOf(id),
     /** Have they drowned? */
     gone: (id) => gone.has(id),
     /** Their car has to go to the workshop, out of their pocket. */

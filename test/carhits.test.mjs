@@ -1,7 +1,7 @@
 // Blows on cars and the driver who gets out, with the real traffic, people and fight on a small city: two streets each way, sidewalk around.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cellFor, createCarhits, driverFor } from "../game/carhits.mjs";
+import { cellFor, createCarhits } from "../game/carhits.mjs";
 import { KIND, POSE, createCitizens } from "../game/citizens.mjs";
 import { createFight, limitOf } from "../game/fight.mjs";
 import { carOverlaps } from "../game/hit.mjs";
@@ -57,12 +57,14 @@ function world({ cars = 1, kinds = ["taxi"], drivers = STUBBORN, parked = null, 
     w.kino.x = x - side * hy * off; w.kino.y = y + side * hx * off; w.kino.dir = dirIndex(side * hy, -side * hx);
     w.kino.vx = 1; w.fight.update(0, w.kino, []); w.kino.vx = 0; // he has just walked there
   };
+  // Kicks one after another, without the fight: who stands in between does not take them.
+  w.kick = (n = 1) => { for (let k = 0; k < n; k++) { w.hits.hit("kick", w.kino.x, w.kino.y, w.kino.dir); for (let i = 0; i < w.hits.count; i++) w.log.push(w.hits.events[i].type); w.hits.update(0, w.kino, w.view, w.fight); } };
   w.blow = (n = 1) => { for (let k = 0; k < n; k++) { w.fight.punch(); w.run(400); } };
   return w;
 }
 const count = (list, what) => list.filter((e) => (Array.isArray(e) ? e[0] : e) === what).length;
 
-test("a car takes 8 of a punch and 14 of a kick, and shows it: dents, smoke, and at 0 it stands", () => {
+test("a car takes 8 of a punch and 14 of a kick, and shows it: dents and smoke; with nobody to get out it honks and drives on, however bad", () => {
   const w = world({ kinds: ["buseta"], drivers: [-1] }), car = w.car(0, 4, 20, 2);
   assert.deepEqual(w.hits.look(car), { dents: 0, smoke: 0, door: false, fallen: false });
   w.beside(0);
@@ -74,14 +76,11 @@ test("a car takes 8 of a punch and 14 of a kick, and shows it: dents, smoke, and
   assert.ok(w.run(400, () => w.hits.star) > 0, "a star where it landed");
   w.run(300); w.blow(2); // 54, 40, 32
   assert.deepEqual(w.hits.look(car), { dents: 1, smoke: 1, door: false, fallen: false });
-  assert.equal(car.halted, false, "nobody to get out: it honks");
   assert.ok(count(w.log, "horn-bus") >= 1);
   w.blow(4);
   assert.deepEqual(w.hits.look(car), { dents: 1, smoke: 2, door: false, fallen: false });
-  assert.equal(count(w.log, "breakdown"), 1);
   w.run(500);
-  assert.ok(car.halted);
-  assert.equal(w.hits.star, null);
+  assert.deepEqual([count(w.log, "breakdown"), car.halted, w.hits.star], [0, false, null]);
   assert.equal(w.people().length, 0);
 });
 
@@ -172,11 +171,15 @@ test("she wins: back in the car; he knocks her out: she lies, gets up and goes b
 
 test("broken down: nobody goes back; it stands, smoking, until nobody sees it, and is another car afterwards", () => {
   const w = world(), car = w.car(0, 4, 18, 2);
-  w.beside(0, 1);
-  for (let k = 0; k < 14 && w.hits.look(car).smoke < 2; k++) { const p = w.driver(); if (p) { w.citizens.hold(p, "police"); p.x = 900; p.y = 900; } w.beside(0, 1); w.blow(); }
-  assert.equal(w.hits.look(car).smoke, 2);
+  w.beside(0, 1); w.kick(1); w.run(500);
+  const p = w.driver();
+  w.citizens.hold(p, "police"); p.x = p.y = 900;
+  w.beside(0, 1); w.kick(7);
+  assert.deepEqual([w.hits.look(car).smoke, w.hits.look(car).door, count(w.log, "breakdown")], [2, true, 1]);
   assert.deepEqual([w.bills.length, count(w.told, "car")], [3, 4], "a repair for each stage; told at the first blow and at each");
-  w.citizens.release(w.driver());
+  w.kick(3); w.run(50);
+  assert.deepEqual([w.bills.length, count(w.told, "car"), count(w.log, "breakdown")], [3, 4, 1], "it cannot get worse");
+  w.citizens.release(p);
   w.kino.x = 1200; w.kino.y = 1200;
   w.run(50000);
   assert.ok(car.placed && car.halted && w.driver(), "it goes while it is seen, or she got in");
@@ -185,6 +188,20 @@ test("broken down: nobody goes back; it stands, smoking, until nobody sees it, a
   assert.equal(car.placed, false);
   assert.deepEqual(w.hits.look(car), { dents: 0, smoke: 0, door: false, fallen: false });
   assert.ok(w.driver(), "she is still about, on foot");
+});
+
+test("where the others cannot get past it does not break down: it smokes, and its driver, once back, drives it off", () => {
+  const w = world({ cars: 2, kinds: ["taxi"] }), car = w.car(0, 4, 32, 2); // at the line of a junction
+  w.beside(0, 1); w.kick(1); w.run(500);
+  const p = w.driver();
+  w.citizens.hold(p, "police"); p.x = p.y = 900;
+  w.beside(0, 1); w.kick(12); w.run(50);
+  assert.deepEqual([w.traffic.passable(car), w.hits.look(car).smoke, count(w.log, "breakdown"), w.bills.length], [false, 2, 0, 3]);
+  w.citizens.release(p); p.x = car.x + 60; p.y = car.y - 60;
+  w.kino.x = 200; w.kino.y = 200;
+  assert.ok(w.run(60000, () => w.hits.inCar(STUBBORN[0])) > 0, "she does not come back");
+  car.pace = 150; w.run(9000);
+  assert.ok(!car.halted && w.hits.look(car).smoke === 2, "off she goes, smoking");
 });
 
 test("broken while its driver walks back: they are let go, and nobody drives it", () => {
@@ -207,7 +224,7 @@ test("four cars stopped at most: a fifth only takes dents, and never breaks down
   w.run(100);
   assert.equal(cars.filter((c) => c.halted).length, 4);
   for (let k = 0; k < 14; k++) { for (const p of w.people()) { w.citizens.hold(p, "police"); p.x = p.y = 900; } w.beside(4); w.blow(); }
-  assert.deepEqual([cars[4].halted, w.hits.look(cars[4]).smoke], [false, 1], "it did not break down");
+  assert.deepEqual([cars[4].halted, w.hits.look(cars[4]).smoke], [false, 2], "it did not break down");
   assert.equal(w.people().length, 4);
 });
 
@@ -323,24 +340,6 @@ test("a parked car: dents and an alarm by its id, nobody gets out, Kino's side o
   assert.deepEqual(w.hits.look({ ...own, id: 8 }), { dents: 0, smoke: 0, door: false, fallen: false });
   clock.ms += 1_440_000;
   assert.deepEqual(w.hits.look(own), { dents: 0, smoke: 0, door: false, fallen: false });
-});
-
-test("who drives: always the same, old enough, not about, and nobody for the patrol car", () => {
-  const who = (id) => ({ id, age: 10 + id % 80, job: { key: id % 50 === 3 ? "taxi" : id % 10 === 4 ? "bus" : id % 7 === 0 ? "police" : "cook" }, lives: { stratum: 1 + id % 6 } }), all = { ids, who, free: () => true };
-  let buses = 0, rich = 0;
-  for (const v of VEHICLES) for (let i = 0; i < 40; i++) {
-    const id = driverFor({ vehicle: v }, i, all);
-    if (v.id === "police") { assert.equal(id, -1); continue; }
-    const w = who(id);
-    assert.ok(w.age >= 18 && w.age <= 75 && w.job.key !== "police", `${v.id} ${id}`);
-    if (v.id === "buseta" && w.job.key === "bus") buses++;
-    if (v.id === "suv-black" && w.lives.stratum >= 4) rich++;
-    assert.equal(driverFor({ vehicle: v }, i, all), id);
-    assert.notEqual(driverFor({ vehicle: v }, i, { ...all, free: (n) => n !== id }), id);
-  }
-  assert.ok(rich >= 30, `${rich} of 40 SUVs in the hands of the upper half`);
-  assert.ok(buses >= 12, `${buses} of 40 buses by one of the tenth who do that for a living`);
-  assert.equal(driverFor({ vehicle: VEHICLES[0] }, 1, { ...all, free: () => false }), -1);
 });
 
 test("the small bus and the truck: their drivers get out at the front, and are back and off again", () => {

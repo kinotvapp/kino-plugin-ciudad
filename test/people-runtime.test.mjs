@@ -37,6 +37,10 @@ test("who somebody is: their home, their address and whom they married, the same
   assert.equal(p.lives.key, places.homeOf(married).zone);
   assert.ok(p.lives.address);
   assert.equal(people.who(married), p);
+  assert.equal(people.glance(married), p);
+  assert.deepEqual(people.glance(others[0]), people.who(others[0]));
+  for (const id of others.slice(1, 80)) people.glance(id);
+  assert.equal(people.who(married), p, "pushed out by some who were only looked at");
 });
 
 test("a blow: remembered once, with the name of the place, and seen by at most six near by", () => {

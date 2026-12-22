@@ -212,3 +212,15 @@ test("with cars parked in the lanes near the crosswalks, cars go round them and 
   }
   assert.ok(rounds >= 10 && crossed > 200, `${rounds} went round, ${crossed} crossed`);
 });
+
+test("a car about to be put on the street endangers whoever is on a crosswalk it touches or gets to, or is stepping onto it; nobody else", () => {
+  const c = crossing(), at = (x, y, o = {}) => ({ x: (x + 0.5) * T, y: (y + 0.5) * T, tx: (x + 0.5) * T, ty: (y + 0.5) * T, move: 0, ...o }), people = (...list) => ({ count: list.length, at: (i) => list[i] });
+  const coming = car(150, run(14, 5, 2, 6)), leaving = car(150, run(14, 10, 2, 2)), onIt = car(0, run(14, 8, 2, 3));
+  assert.equal(c.endangers(coming, people(at(15, 8)), 0), true);
+  assert.equal(c.endangers(coming, people(at(13, 8, { move: 1, tx: 14.5 * T })), 0), true, "stepping onto it");
+  assert.equal(c.endangers(coming, people(at(13, 8)), 0), false, "waiting beside it");
+  assert.equal(c.endangers(coming, people(at(5, 5), at(14, 5)), 0), false, "elsewhere");
+  assert.equal(c.endangers(coming, people(), 0), false);
+  assert.equal(c.endangers(leaving, people(at(15, 8)), 0), false);
+  assert.equal(c.endangers(onIt, people(at(15, 8)), 0), true, "it stands on it");
+});

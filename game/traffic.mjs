@@ -75,7 +75,7 @@ function mulberry32(a) {
 export { swingMask }; // for tests
 
 const TAU = Math.PI * 2;
-export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1, signals = null }) {
+export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1, signals = null, fits = null }) {
   const rng = mulberry32(seed);
   const nodes = lanes.nodes;
   const half = tile / 2;
@@ -86,7 +86,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   for (const v of vehicles) total += v.weight ?? 1;
   const swings = new Map(signals ? vehicles.map((v) => [v, swingMask(v.length, v.width, tile)]) : []);
   for (let i = 0; i < count; i++) {
-    let roll = rng() * total, vehicle = vehicles[vehicles.length - 1];
+    let roll = (i + rng()) / count * total, vehicle = vehicles[vehicles.length - 1];
     for (const v of vehicles) { roll -= v.weight ?? 1; if (roll < 0) { vehicle = v; break; } }
     cars.push({
       // x, y, angle, hx, hy: the body (pose()); tx, ty: its point on the track of node centres, which the rules use;
@@ -793,7 +793,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       // no popping in already committed to a light, nor at the back of a queue (a car within QUEUE ahead on the route),
       // nor too near a curve to slow down for it
       const v2 = car.speed * car.speed, curve = curveAhead(car, v2 / BRAKE);
-      if (car.nres >= AHEAD && car.boxS < 0 && !(signals && leadRoom(car, i, QUEUE) < QUEUE) && 2 * BRAKE * curve >= v2 - V_TURN * V_TURN) return;
+      if (car.nres >= AHEAD && car.boxS < 0 && !(signals && leadRoom(car, i, QUEUE) < QUEUE) && 2 * BRAKE * curve >= v2 - V_TURN * V_TURN && (!fits || fits(car))) return;
       releaseAll(car, i); car.placed = false; car.x = car.y = -1e9; // would pop in with no room to stop: try another spot
     }
   }
@@ -1116,8 +1116,11 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     if (was) renew();
   }
 
+  /** It stands, the others can go round it, and no bus or truck is shut in behind any of those that stand: it may stay for good. */
+  const passable = (car) => car.halted && !((avoid[car.from] | avoid[car.to]) & LIGHT) && !cars.some((o) => o !== car && o.placed && o.cls === HEAVY && avoid[o.to] & HEAVY);
+
   /** Kino's box { x, y, w, h } (read each update, kept by reference), or null while he is off. */
   const setObstacle = (box) => { ob = box; };
 
-  return { cars, update, put, stats, setObstacle, setParked, halt, resume, remove };
+  return { cars, update, put, stats, setObstacle, setParked, halt, resume, remove, passable };
 }

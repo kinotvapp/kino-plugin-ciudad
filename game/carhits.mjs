@@ -1,7 +1,7 @@
 // Kino's blows on cars, and the driver who gets out (no DOM, no GL). Cars belong to traffic.mjs (halt, resume, remove) and people to
 // citizens.mjs: a driver is held here, under a name, only while they walk up to him, wait for their turn or walk back to the car; whoever
 // else has them (fight.mjs, a brawl, the police, the floor) is waited for. Times in ms, distances in units.
-import { KIND, hash } from "./citizens.mjs";
+import { KIND } from "./citizens.mjs";
 import { limitOf } from "./fight.mjs";
 import { dirIndex } from "./walker.mjs";
 
@@ -26,34 +26,7 @@ export function cellFor(v, { dents, door, fallen }) {
   return (door ? (dents && v.dentedOpen) || v.open || (dents && v.dented) : dents && v.dented) || v;
 }
 
-// Who would drive what: the first who fits, else anybody old enough. Nobody of the register drives the TransmiKino, whose driver stays in, nor
-// the patrol car, which is for police.mjs.
-const STAYS = new Set(["transmikino", "police"]), AGES = [18, 75];
-// shortcut: who somebody is takes 0.25 ms on a PC and this is asked in the middle of a blow, so few are looked at and most taxis are driven
-// by somebody with another job; right once presence.mjs says who is on their way by car.
-const TRIES = 6;
-const FITS = {
-  taxi: (w) => w.job.key === "taxi" || w.job.key === "airport-taxi", buseta: (w) => w.job.key === "bus" || w.job.key === "school-bus", "suv-black": (w) => w.lives.stratum >= 4, motorbike: (w) => w.age <= 50 && w.lives.stratum <= 4,
-  "delivery-truck": (w) => w.age <= 65 && w.lives.stratum <= 3,
-};
-/** The id of who drives the car of slot `index` of the traffic, always the same while they are free, or -1. ids: the register; who(id): whoIs;
- *  free(id): neither in the streets, nor drowned, nor in another car. */
-export function driverFor(car, index, { ids, who, free, seed = 1 }) {
-  if (STAYS.has(car.vehicle.id)) return -1;
-  const fits = FITS[car.vehicle.id] ?? ((w) => w.lives.stratum >= 2);
-  let any = -1;
-  for (let k = 0; k < TRIES; k++) {
-    const id = ids[hash(hash(seed, index, 70), k, 71) % ids.length];
-    if (!free(id)) continue;
-    const w = who(id);
-    if (w.age < AGES[0] || w.age > AGES[1] || w.job.key === "police") continue;
-    if (fits(w)) return id;
-    if (any < 0) any = id;
-  }
-  return any;
-}
-
-/** traffic: { cars, halt, resume, remove }; driverOf(car): the id of who is in it, or -1: they stay in and honk; tell(what, person, by) as in
+/** traffic: { cars, halt, resume, remove, passable }; driverOf(car): the id of who is in it, or -1: they stay in and honk; tell(what, person, by) as in
  *  fight.mjs: "car", he has dented it; bill(id): they have to pay for a repair; parked: { at(x, y) -> { id, x, y, ... } | null }, cars nobody
  *  is in; clock: { ms }, for those. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
 export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = () => {}, bill = () => {}, parked = null, clock = null, seed = 1, tile = 32 }) {
@@ -69,7 +42,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const shut = (x, y) => { const k = citizens.kindAt(x, y); return k === KIND.SOLID || k === KIND.WATER; };
   const onRoad = (x, y) => { const k = citizens.kindAt(x, y); return k === KIND.ROAD || k === KIND.CROSS; };
-  const stage = (h) => h >= DENTED ? 0 : h >= SMOKING ? 1 : h > 0 ? 2 : 3;
+  const stage = (h) => h >= DENTED ? 0 : h >= SMOKING ? 1 : h > 1 ? 2 : 3; // 3: done for, or about to be
   // Is there room for one more to stop? Those about to drive on still count.
   const roomFor = (car) => { let n = 0; for (const c of traffic.cars) if (c !== car && (c.halted || c.halting)) n++; return n < MOST; };
   const today = () => clock ? Math.floor(clock.ms / DAY) : 0;
@@ -82,8 +55,9 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     const n = dir & 1 ? Math.SQRT1_2 : 1, fx = DX[dir] * n, fy = DY[dir] * n;
     let best = REACH;
     for (const car of traffic.cars) {
-      if (!car.placed || Math.abs(car.x - x) > 80 || Math.abs(car.y - y) > 80) continue;
-      const { hx, hy } = car, l = car.vehicle.length / 2, w = car.vehicle.width / 2, rx = x - car.x, ry = y - car.y;
+      const l = car.vehicle.length / 2, w = car.vehicle.width / 2, far = l + w + REACH;
+      if (!car.placed || Math.abs(car.x - x) > far || Math.abs(car.y - y) > far) continue;
+      const { hx, hy } = car, rx = x - car.x, ry = y - car.y;
       const a = Math.max(-l, Math.min(l, rx * hx + ry * hy)), b = Math.max(-w, Math.min(w, ry * hx - rx * hy));
       const px = car.x + a * hx - b * hy, py = car.y + a * hy + b * hx, dx = px - x, dy = py - y, d = Math.hypot(dx, dy);
       if (d >= best || (d > 1 && dx * fx + dy * fy < FRONT * d)) continue;
@@ -100,13 +74,13 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   function bodyOf(thing) {
     const moves = thing.speed !== undefined, key = moves ? thing : thing.id;
     let b = bodies.get(key);
-    if (!b || (!moves && b.day !== today())) bodies.set(key, b = { health: 100, open: false, tipped: false, fallen: false, day: moves ? null : today(), alarm: 0, x: thing.x, y: thing.y });
+    if (!b || (!moves && b.day !== today())) bodies.set(key, b = { health: 100, down: false, open: false, tipped: false, fallen: false, day: moves ? null : today(), alarm: 0, x: thing.x, y: thing.y });
     return b;
   }
   function recordOf(car) {
     let r = cars.get(car);
     if (r) return r;
-    cars.set(car, r = { car, body: bodyOf(car), id: driverOf(car), state: IN, told: false, inside: false, p: null, energy: 100, ms: 0, back: 0, fought: false, drowned: false, honk: 0, x: car.x, y: car.y, way: null, c0: 0, r0: 0 });
+    cars.set(car, r = { car, body: bodyOf(car), id: driverOf(car), state: IN, told: false, inside: false, p: null, energy: 100, ms: 0, back: 0, fought: false, drowned: false, honk: 0, way: null, c0: 0, r0: 0 });
     keepIn(r);
     return r;
   }
@@ -119,18 +93,19 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     const dx = spot.x - x, dy = spot.y - y, d = Math.hypot(dx, dy) || 1;
     star.x = spot.x; star.y = spot.y; starMs = STAR_MS;
     emit("metal", spot.x, spot.y, dx / d, dy / d);
-    body.health = Math.max(r?.state === IN && !roomFor(thing) ? 1 : 0, body.health - DAMAGE[type]);
+    // It only breaks down where the others get past it: a wreck stays for as long as Kino looks.
+    body.health = Math.max(r && !traffic.passable(thing) ? 1 : 0, body.health - DAMAGE[type]);
     const now = stage(body.health);
     if (!before && now) { emit("glass", spot.x, spot.y); glass.x = spot.x; glass.y = spot.y; glassMs = GLASS_MS; }
     body.tipped ||= type === "kick";
-    if (before < 3 && now === 3) emit("breakdown", thing.x, thing.y);
+    if (!body.health && !body.down) { body.down = true; emit("breakdown", thing.x, thing.y); }
     if (!r) { body.alarm = ALARM_MS; return; }
     if (r.id >= 0 && (!r.told || now > before)) { r.told = true; tell("car", { id: r.id, x: thing.x, y: thing.y }, "kino"); }
     if (r.id >= 0 && now > before) bill(r.id);
-    if (r.state !== IN || (!broken(r) && thing.speed >= SLOW)) return;
-    if (r.id < 0 && !broken(r)) { if (r.honk <= 0) { r.honk = HONK_MS; emit(thing.vehicle.kind === "heavy" ? "horn-bus" : "horn-car", thing.x, thing.y); } return; }
+    if (r.state !== IN || thing.speed >= SLOW) return;
+    if (r.id < 0) { if (r.honk <= 0) { r.honk = HONK_MS; emit(thing.vehicle.kind === "heavy" ? "horn-bus" : "horn-car", thing.x, thing.y); } return; }
     if (!roomFor(thing) || !traffic.halt(thing)) return;
-    r.state = r.id < 0 ? LEFT : CALLED; r.ms = 0;
+    r.state = CALLED; r.ms = 0;
   }
 
   // ---- The street around a car
@@ -262,12 +237,11 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     driveOn(r);
   }
 
-  // Not in the streets any more. Where nobody sees it they have got in; else nobody comes for the car.
+  // Not in the streets any more. Drowned: nobody comes for the car. Else they are back in it as soon as nobody sees it, or their time is over.
   function lost(r, view) {
-    if (r.drowned || broken(r) || inView(r.car, view)) return giveUp(r);
-    r.p = null;
-    keepIn(r);
-    driveOn(r);
+    if (r.drowned || broken(r)) return giveUp(r);
+    if (r.p) { r.p = null; keepIn(r); }
+    if (r.ms >= OUT_MS || !inView(r.car, view)) driveOn(r);
   }
 
   // Up to him, round the car, and then it is a fight; on guard by the car while he has another.
@@ -285,9 +259,9 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
 
   function outside(r, dt, kino, view, fight) {
     const { p, car } = r;
-    if (p.id === r.id && p.sink > 0) r.drowned = true;
-    if (p.id !== r.id || r.drowned) return lost(r, view);
     r.ms += dt;
+    if (p?.id === r.id && p.sink > 0) r.drowned = true;
+    if (p?.id !== r.id || r.drowned) return lost(r, view);
     const theirs = citizens.held(p) && p.by !== OURS;
     if (fight.foe === p) r.fought = true;
     if (theirs || p.scared > 0 || p.after > 0) { r.state = OUT; return; } // somebody has them, or fear
@@ -295,8 +269,10 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     if (r.state === OUT) {
       if (kino.alive && !far && !r.fought && !(p.dazed > 0) && !spent(p) && dist(p, kino) <= SIGHT && r.ms < OUT_MS) return goAfter(r, dt, fight);
       if (broken(r)) return giveUp(r);
-      if (kino.alive && !far && r.ms < OUT_MS && !(p.dazed > 0)) { if (mine(p)) citizens.release(p); return; }
-      if (!takes(r)) return;
+      const waits = kino.alive && !far && r.ms < OUT_MS && !(p.dazed > 0);
+      if (waits && onRoad(p.x, p.y)) { if (mine(p)) citizens.release(p); return; } // off the street first
+      if (!mine(p) && !takes(r)) return;
+      if (waits) { p.dir = dirIndex(kx - p.x, ky - p.y); p.phase = 0; return; } // watching him from where they ran to
       r.state = BACK; r.back = 0;
       wayBack(r);
     }
@@ -306,23 +282,22 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     r.back += dt;
     const at = doorOf(r, true), seen = inView(p, view) || inView(car, view);
     if (at && dist(p, at) <= AT_DOOR) return getIn(r);
-    if (!seen && r.back > LONG_MS / 2) return getIn(r);
-    if (r.back > LONG_MS) return giveUp(r);
+    if (r.back > (seen ? LONG_MS : LONG_MS / 2)) return getIn(r); // better seen to vanish than to hold up the street
     if (at && dist(p, at) <= 3 * tile && clear(p, at)) round(p, at, car);
-    else if (!onward(r, p)) return seen ? giveUp(r) : getIn(r);
+    else if (!onward(r, p)) return getIn(r);
     if (onRoad(aim.x, aim.y) && !onRoad(p.x, p.y) && threat(aim.x, aim.y, car)) return; // they look before they step down
     walk(p, aim, PACE * dt / 1000);
   }
 
   function step(r, dt, kino, view, fight) {
     const { car } = r;
-    const another = !car.placed || Math.abs(car.x - r.x) + Math.abs(car.y - r.y) > JUMP;
-    if (another || (r.p && !car.halted)) { // somebody else has taken it: whoever is out has no car to go back to
+    const gone = !bodies.has(car);
+    if (gone || (r.state >= OUT && !car.halted)) { // or somebody else has taken it: whoever is out has no car to go back to
       if (r.p && mine(r.p)) citizens.release(r.p);
-      if (another) bodies.delete(car);
+      r.body.open = r.body.fallen = false;
       return forget(r);
     }
-    r.x = car.x; r.y = car.y; r.honk -= dt;
+    r.honk -= dt;
     if (r.state === OUT || r.state === BACK) return outside(r, dt, kino, view, fight);
     if (r.state === LEFT) { if (!inView(car, view)) { traffic.remove(car); bodies.delete(car); forget(r); } return; }
     if (r.state === IN) return;
@@ -354,6 +329,11 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     /** After citizens.update and before fight.update, whose blows land here. kino: { x, y, alive }; view: what the camera shows, { x, y, w, h }. */
     update(dt, kino, view, fight) {
       count = 0; starMs -= dt; glassMs -= dt; kx = kino.x; ky = kino.y;
+      for (const [car, b] of bodies) {
+        if (b.day !== null) continue; // parked
+        if (!car.placed || Math.abs(car.x - b.x) + Math.abs(car.y - b.y) > JUMP) bodies.delete(car);
+        b.x = car.x; b.y = car.y;
+      }
       for (const r of cars.values()) step(r, dt, kino, view, fight);
       for (const b of bodies.values()) {
         if (b.alarm <= 0) continue;
