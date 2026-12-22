@@ -1,5 +1,8 @@
-// Where a point of the city is (neighbourhood, side, ground, street, landmarks) and where its people live. Built once from the map; answers are computed when asked. Pure.
+// Where a point of the city is (neighbourhood, side, ground, street, landmarks) and where its people live. Built once from the map
+// and homes.json; answers are computed when asked. Pure.
 import { KIND, cityKinds, hash } from "./citizens.mjs";
+// shortcut: replace with `sectorOf` of citizens.mjs when it exports it.
+import { sectorOf } from "./identity.mjs";
 const CELL = 32, M = 3 / 32, BLOCK_M = 50, BLOCK = BLOCK_M / M; // 32 units = 3 m
 const PARK_CELLS = 16; // smaller grass patches are not a park
 
@@ -71,12 +74,7 @@ const GROUND = { 0: "street", 1: "sidewalk", 3: "crosswalk", 5: "plaza", 7: "all
 const LAWN = new Set([2, 6]); // grass and closed lawn: a garden, when it is in front of a door
 const GUEST_HOUSE = 5; // from this stratum on, a second home behind a house is a guest house, not a room
 
-const SECTOR = 8, HOME_REACH = 12, HOME_FAR = 20; // cells; SECTOR as in citizens.mjs. Homes are looked for near, then far
 const HOUSE_HOMES = 2, FLAT_HOMES = 6; // at most, per house and per building door (two a floor)
-// Whoever finds no home within HOME_FAR lives in one of these and is a visitor where seen. Today's zones and today's map only,
-// so that what is built later changes none of it.
-const AWAY = ["restrepo", "chapinero", "centro", "sancristobal"], TODAY = { cols: 224, rows: 168 };
-const today = (c, r) => c < TODAY.cols && r < TODAY.rows;
 const STRAIGHT = 5, ROUND = 6; // cells from a house's door to the walkable ground: straight ahead, else by a short way round
 const FLAT_STEP = 3; // a flat door every few cells of a facade
 const BESIDE = 64; // a street's sidewalk: this close to its road cells one is on that street
@@ -203,85 +201,9 @@ function frontDoors(map, walk, zoneOf) {
   return out;
 }
 
-// shortcut: the ids' formula; replace with `personId` of citizens.mjs when it exports it.
-const personId = (sx, sy, slot) => (sy * 64 + sx) * 4 + slot;
-const doorKey = (h) => h.door.y * 16384 + h.door.x; // by place, never by index or map width: a map that grows keeps its homes
-const PAIRS = [[[0, 1], [0, 2], [0, 3]], [[2, 3], [1, 2], [1, 3]]]; // two tries at a couple per sector, each with its stand-ins
-
-// Who lives where and with whom. A home is a house, its second floor or back room, or a flat, with one or two people in it.
-// Everybody within HOME_FAR of a door is housed first, those of their own neighbourhood before the rest, then those sent away.
-// Sectors go column by column from the west, today's before later ones: a map that grows moves nobody housed out of the new doors'
-// reach. What can change: someone near the new part (within HOME_FAR), and who was sent to a door those took.
-function settler(map, walk, zoneOf, doors, perSector, couple) {
-  const { cols, rows } = map;
-  let table = null;
-  const off = (s, h) => Math.hypot(Math.max(s.sx * SECTOR - h.c, h.c - (s.sx + 1) * SECTOR + 1, 0), Math.max(s.sy * SECTOR - h.r, h.r - (s.sy + 1) * SECTOR + 1, 0));
-  const walkable = (sx, sy) => {
-    for (let r = sy * SECTOR; r < Math.min(rows, (sy + 1) * SECTOR); r++) for (let c = sx * SECTOR; c < Math.min(cols, (sx + 1) * SECTOR); c++) if (walk[r * cols + c] === KIND.WALK) return true;
-    return false;
-  };
-  // About half the people live as two, when `couple` allows the pair.
-  function pairUp(sx, sy) {
-    const free = new Set(Array.from({ length: perSector }, (_, i) => i)), out = [];
-    PAIRS.forEach((tries, n) => {
-      if (hash(4, personId(sx, sy, n), 0) & 1) return;
-      const pair = tries.find(([a, b]) => free.has(a) && free.has(b) && couple(personId(sx, sy, a), personId(sx, sy, b)));
-      if (!pair) return;
-      pair.forEach((slot) => free.delete(slot));
-      out.push(pair);
-    });
-    return [...out, ...[...free].map((slot) => [slot])].sort((a, b) => a[0] - b[0]);
-  }
-  function settle() {
-    const out = new Map(), taken = new Map(), sectors = [], later = [];
-    for (let sx = 0; sx * SECTOR < cols; sx++) for (let sy = 0; sy * SECTOR < rows; sy++) {
-      if (!walkable(sx, sy)) continue;
-      const s = { sx, sy, zone: zoneOf(sx * SECTOR, sy * SECTOR).key, at: { x: (sx + 0.5) * SECTOR, y: (sy + 0.5) * SECTOR }, waiting: pairUp(sx, sy) }; // a sector's zone: its corner's
-      s.near = doors.map((h) => ({ h, d: off(s, h) })).filter((n) => n.d <= HOME_FAR);
-      (today(sx * SECTOR, sy * SECTOR) ? sectors : later).push(s);
-    }
-    sectors.push(...later);
-    const free = (h) => (taken.get(h) ?? 0) < (h.kind === "house" ? HOUSE_HOMES : Math.min(FLAT_HOMES, 2 * h.floors));
-    // Near before far, an empty house before a second home in one, then by the sector's first door: neighbours share a street.
-    const pick = (s, list) => {
-      let best = null, score = Infinity;
-      for (const { h, d } of list) {
-        if (!free(h)) continue;
-        const v = (d > HOME_REACH ? 1e6 : 0) + (taken.get(h) ?? 0) * 1e4 + Math.hypot(h.c - s.at.x, h.r - s.at.y);
-        if (v < score || (v === score && doorKey(h) < doorKey(best))) { best = h; score = v; }
-      }
-      return best;
-    };
-    const move = (s, slots, door) => {
-      const unit = taken.get(door) ?? 0, mix = hash(1, doorKey(door), 0);
-      taken.set(door, unit + 1);
-      const back = door.kind === "house" && unit > 0 && door.floors < 2;
-      const floor = door.floors < 2 ? 1 : door.kind === "flat" ? 2 + (mix + unit) % (door.floors - 1) : 1 + unit;
-      const home = { ...door, floor, flat: unit + 1, unit, back, visitor: door.zone !== s.zone, residents: slots.map((slot) => personId(s.sx, s.sy, slot)) };
-      for (const id of home.residents) out.set(id, home);
-      s.at = { x: door.c, y: door.r };
-    };
-    // Their own neighbourhood first, everybody; only then whoever found no room there goes to another.
-    for (const own of [true, false]) for (const s of sectors) {
-      const list = own ? s.near.filter(({ h }) => h.zone === s.zone) : s.near;
-      s.waiting = s.waiting.filter((slots) => {
-        const door = pick(s, list);
-        if (door) move(s, slots, door);
-        return !door;
-      });
-    }
-    // Sent away: a third to each of the other neighbourhoods, the door by a draw of their own.
-    for (const s of sectors) for (const slots of s.waiting) {
-      const id = personId(s.sx, s.sy, slots[0]), zones = AWAY.filter((z) => z !== s.zone), first = hash(5, id, 0) % zones.length;
-      const open = doors.filter(free), draw = (list) => list.reduce((a, h) => !a || hash(6, id, doorKey(h)) < hash(6, id, doorKey(a)) ? h : a, null);
-      const of = (zone) => open.filter((h) => h.zone === zone && today(h.c, h.r));
-      const door = draw(zones.map((_, i) => of(zones[(first + i) % zones.length])).find((list) => list.length) ?? open);
-      if (door) move(s, slots, door);
-    }
-    return out;
-  }
-  return (id) => (table ??= settle()).get(id) ?? null;
-}
+// A door's name in homes.json: its plate when the map has one, else where it stands on the wall.
+export const doorId = (h) => h.plate ?? `${h.door.x},${h.door.y}`;
+export const roomOf = (h) => h.kind === "house" ? HOUSE_HOMES : Math.min(FLAT_HOMES, 2 * (h.floors ?? 1));
 
 const inRect = (x, y) => (o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h;
 const toSegment = (x, y, [ax, ay], [bx, by]) => {
@@ -289,8 +211,8 @@ const toSegment = (x, y, [ax, ay], [bx, by]) => {
   return Math.hypot(x - ax - dx * k, y - ay - dy * k);
 };
 
-// `kinds`: main.js's cityKinds grid (without it, the ground alone: props do not block). `perSector`: how many people a sector has (citizens.mjs); `couple(idA, idB)`: whether those two may share a home.
-export function createPlaces(map, { kinds: walk = cityKinds(map), perSector = 3, couple = () => true } = {}) {
+// `kinds`: main.js's cityKinds grid (without it, the ground alone: props do not block). `settled`: homes.json (tools/settle_people.mjs).
+export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null } = {}) {
   // A spot is a rect grown by radius `rad`.
   const north = map.properties?.north ?? "up";
   // The city's centre: the statue of the plaza, else a place called Plaza de Bolívar, else the middle of the map.
@@ -358,7 +280,16 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), perSector = 3,
   const near = (x, y, n = 3, max = 480) => scan(x, y, max).filter((h, i) => !i || Math.round(h.d * M)).slice(0, n).map((h) => landmark(x, y, h));
   const find = (kind, x, y) => { const [h] = scan(x, y, Infinity, kind); return h ? landmark(x, y, h) : null; };
 
-  const homes = frontDoors(map, walk, zoneOf), homeOf = settler(map, walk, zoneOf, homes, perSector, couple);
+  const homes = frontDoors(map, walk, zoneOf), byId = new Map(homes.map((h) => [doorId(h), h]));
+  // Where somebody lives, as settled once: a house, its second floor or back room, or a flat. null for nobody.
+  function homeOf(id) {
+    const entry = settled?.people[id], door = entry && byId.get(entry[0]);
+    if (!door) return null;
+    const [, unit, spouse] = entry, { sx, sy } = sectorOf(id), house = door.kind === "house", floors = door.floors ?? 1;
+    const floor = floors < 2 ? 1 : house ? 1 + unit : 2 + (hash(1, door.door.x, door.door.y) + unit) % (floors - 1);
+    return { ...door, floor, flat: unit + 1, unit, back: house && unit > 0 && floors < 2,
+      visitor: door.zone !== zoneOf(sx * 8, sy * 8).key, residents: spouse ? [id, spouse].sort((a, b) => a - b) : [id] };
+  }
   const residents = (home) => home?.residents ?? [];
   // How people say where a home is, and its plate when the map carries one. What is not known is left out.
   function address(home) {

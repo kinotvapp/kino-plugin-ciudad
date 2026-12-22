@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { ZONES, createPlaces, wayTo, nearPhrase } from "../game/places.mjs";
 import { KIND, cityKinds } from "../game/citizens.mjs";
@@ -19,7 +18,9 @@ const pumps = pumpCells(map.objects, 32);
 const solid = solidGrid(map.cols, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || map.layers.some((l) => { const g = map.tileAt(l.name, c, r); return g?.properties.solid === true && g.id !== 4; }), scene.solids);
 const wet = solidGrid(map.cols, map.rows, 32, () => false, scene.water);
 const walk = cityKinds(map, (c, r) => touchesSolid(solid, c, r), (c, r) => coverOf(wet, c, r));
-const places = createPlaces(map, { kinds: walk });
+const settled = JSON.parse(readFileSync(new URL("../game/assets/homes.json", import.meta.url)));
+const places = createPlaces(map, { kinds: walk, settled });
+const everybody = Object.keys(settled.people).map(Number);
 const at = (c, r) => [c * 32 + 16, r * 32 + 16];
 const zone = (c, r) => places.zoneAt(...at(c, r)).key;
 
@@ -109,14 +110,6 @@ test("wayTo and nearPhrase", () => {
   assert.equal(nearPhrase({ name: { es: "la plaza", en: "the plaza" } }).es, "cerca de la plaza");
 });
 
-const idOf = (sx, sy, slot) => (sy * 64 + sx) * 4 + slot;
-// The map before La Ladera, from git.
-const loadOld = () => loadTiled(url.href, { loadJson: async (u) => u.endsWith(".tmj") ? JSON.parse(execFileSync("git", ["show", "c910711:game/assets/city.tmj"], { maxBuffer: 1e8 })) : JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
-const walkableSectors = [];
-for (let sy = 0; sy * 8 < map.rows; sy++) for (let sx = 0; sx * 8 < map.cols; sx++) {
-  if ([...Array(64).keys()].some((i) => sx * 8 + (i & 7) < map.cols && walk[(sy * 8 + (i >> 3)) * map.cols + sx * 8 + (i & 7)] === KIND.WALK)) walkableSectors.push({ sx, sy });
-}
-
 test("San Cristóbal is a neighbourhood with its creek, bridges and homes", () => {
   assert.equal(zone(166, 60), "sancristobal");
   assert.equal(zone(200, 120), "sancristobal");
@@ -154,102 +147,6 @@ test("every house has its door, also behind a front garden", () => {
   assert.match(places.address({ ...green.find((h) => h.pool), floor: 1 }).text.es, /^la casa .+ con piscina, /);
 });
 
-test("at most two homes in a house and six in a building door, empty houses first", () => {
-  const p = createPlaces(map), doors = new Map();
-  for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < 3; slot++) {
-    const h = p.homeOf(idOf(sx, sy, slot)), key = h.index;
-    (doors.get(key) ?? doors.set(key, new Set()).get(key)).add(h.flat);
-  }
-  for (const [i, units] of doors) {
-    const h = p.homes[i];
-    assert.ok(units.size <= (h.kind === "house" ? 2 : Math.min(6, 2 * h.floors)), `${h.kind} ${h.c},${h.r}: ${units.size}`);
-  }
-});
-
-test("everybody of a walkable sector has a home, the same every time and near", () => {
-  const off = (sx, sy, o) => Math.hypot(Math.max(sx * 8 - o.c, o.c - sx * 8 - 7, 0), Math.max(sy * 8 - o.r, o.r - sy * 8 - 7, 0));
-  for (const perSector of [2, 4]) {
-    const p = createPlaces(map, { perSector }), again = createPlaces(map, { perSector });
-    for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < perSector; slot++) {
-      const id = idOf(sx, sy, slot), h = p.homeOf(id);
-      assert.ok(h, `id ${id} has no home`);
-      assert.deepEqual(again.homeOf(id), h);
-      // 20 cells with two per sector, but for round the lake, whose 59 houses do not hold everybody who walks there
-      if (perSector === 2 && zone(sx * 8, sy * 8) !== "chico") assert.ok(off(sx, sy, h) <= 20, `id ${id}: ${off(sx, sy, h)} cells`);
-    }
-  }
-  assert.equal(places.homeOf(-1), null);
-  assert.equal(places.homeOf(idOf(walkableSectors[0].sx, walkableSectors[0].sy, 3)), null); // three per sector by default
-});
-
-test("a home holds one or two: two are a couple, about half of the people live so", () => {
-  for (const perSector of [2, 3]) {
-    const p = createPlaces(map, { perSector }), units = new Map();
-    let people = 0, paired = 0;
-    for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < perSector; slot++) {
-      const id = idOf(sx, sy, slot), h = p.homeOf(id), ids = p.residents(h), unit = `${h.index},${h.flat}`;
-      assert.ok(ids.includes(id) && (ids.length === 1 || ids.length === 2), `${id}: ${ids}`);
-      assert.equal(units.get(unit) ?? ids.join(), ids.join(), `two households in ${unit}`);
-      units.set(unit, ids.join());
-      people++;
-      if (ids.length === 2) paired++;
-    }
-    assert.ok(paired / people > 0.35 && paired / people < 0.6, `${perSector}: ${paired / people}`);
-  }
-  assert.ok([...new Set(walkableSectors.map(({ sx, sy }) => places.homeOf(idOf(sx, sy, 0))))].length > 500);
-  assert.deepEqual(places.residents(null), []);
-});
-
-test("who finds no home within 20 cells lives in another neighbourhood and is a visitor", () => {
-  const away = {};
-  let n = 0;
-  for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < 3; slot++) {
-    const h = places.homeOf(idOf(sx, sy, slot)), here = zone(sx * 8, sy * 8);
-    assert.equal(h.visitor, h.zone !== here);
-    if (Math.hypot(Math.max(sx * 8 - h.c, h.c - sx * 8 - 7, 0), Math.max(sy * 8 - h.r, h.r - sy * 8 - 7, 0)) <= 20) continue;
-    assert.ok(h.visitor && h.zone !== "chico", `sector ${sx},${sy}: far, in ${h.zone}`);
-    if (here === "chico") { away[h.zone] = (away[h.zone] ?? 0) + 1; n++; }
-  }
-  assert.deepEqual(Object.keys(away).sort(), ["centro", "chapinero", "restrepo", "sancristobal"]);
-  for (const count of Object.values(away)) assert.ok(count / n > 0.12 && count / n < 0.4, JSON.stringify(away));
-});
-
-test("a map that grows past today's edges sends nobody elsewhere", () => {
-  const wide = createPlaces({ ...map, cols: 280, rows: 200 });
-  for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < 3; slot++) {
-    const a = places.homeOf(idOf(sx, sy, slot)), b = wide.homeOf(idOf(sx, sy, slot));
-    assert.deepEqual([b.x, b.y, b.flat, b.residents], [a.x, a.y, a.flat, a.residents]);
-  }
-});
-
-test("only those `couple` allows share a home", () => {
-  const couple = (a, b) => (a + b) % 4 === 1; // slots 0+1 and 2+3 refused, some stand-ins allowed
-  for (const [rule, some] of [[() => false, false], [couple, true]]) {
-    const p = createPlaces(map, { perSector: 4, couple: rule });
-    let pairs = 0;
-    for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < 4; slot++) {
-      const ids = p.residents(p.homeOf(idOf(sx, sy, slot)));
-      if (ids.length === 2) { pairs++; assert.ok(rule(...ids)); }
-    }
-    assert.equal(pairs > 0, some);
-  }
-});
-
-test("homes west of the hillside stay when the map grows to the east", async () => {
-  // the 168-wide map of before La Ladera (git c910711). Its east wall (columns 163 up) was taken down: sectors with that wall in reach had to move.
-  const old = createPlaces(await loadOld());
-  const gist = (h) => h && [h.x, h.y, h.kind, h.floor, h.flat, h.residents];
-  let n = 0;
-  const near = (sx, sy, h) => Math.hypot(Math.max(sx * 8 - h.c, h.c - sx * 8 - 7, 0), Math.max(sy * 8 - h.r, h.r - sy * 8 - 7, 0)) <= 20;
-  for (const { sx, sy } of walkableSectors) if (sx * 8 + 8 + 20 <= 163) for (let slot = 0; slot < 3; slot++) {
-    const a = old.homeOf(idOf(sx, sy, slot)), b = places.homeOf(idOf(sx, sy, slot));
-    if (!near(sx, sy, a) || !near(sx, sy, b)) continue; // sent further than 20 cells: whatever is free, anywhere
-    n++;
-    assert.deepEqual(gist(a), gist(b), `sector ${sx},${sy} slot ${slot}`);
-  }
-  assert.ok(n > 800, `${n}`);
-});
-
 test("the outskirts are told apart", () => {
   assert.deepEqual(ZONES.filter((z) => z.outskirts).map((z) => z.key).sort(), ["chico", "fontibon", "sancristobal"]);
   assert.equal(places.whereIs(...at(10, 120)).outskirts.es, "a las afueras, al sur de la ciudad");
@@ -257,8 +154,29 @@ test("the outskirts are told apart", () => {
   assert.equal(places.whereIs(...at(54, 53)).outskirts, null);
 });
 
+test("homeOf is a lookup in homes.json", () => {
+  for (const id of everybody) {
+    const h = places.homeOf(id), [door, unit, spouse] = settled.people[id];
+    assert.deepEqual([h.flat, places.residents(h).includes(id), places.residents(h).length], [unit + 1, true, spouse ? 2 : 1], `${id} at ${door}`);
+  }
+  assert.equal(places.homeOf(-1), null);
+  assert.equal(createPlaces(map, { kinds: walk }).homeOf(everybody[0]), null); // nothing settled
+  assert.deepEqual(places.residents(null), []);
+});
+
+test("units, floors and visitors follow from the entry", () => {
+  const p = (entry, id = 4) => createPlaces(tiny([house(64, 64), house(384, 64, { floors: 1 })]), { settled: { people: { [id]: entry } } }).homeOf(id);
+  assert.deepEqual([p(["128,160", 0, 0]).floor, p(["128,160", 1, 0]).floor, p(["128,160", 1, 0]).back], [1, 2, false]);
+  assert.deepEqual([p(["448,160", 1, 0]).floor, p(["448,160", 1, 0]).back, p(["448,160", 0, 0]).back], [1, true, false]);
+  assert.deepEqual(p(["128,160", 0, 9]).residents, [4, 9]);
+  assert.equal(p(["gone", 0, 0]), null);
+  assert.equal(createPlaces(tiny([house(64, 64, { plate: "Calle 1 # 2-03" })]), { settled: { people: { 4: ["Calle 1 # 2-03", 0, 0] } } }).homeOf(4).plate, "Calle 1 # 2-03");
+  // the tiny map is Chapinero; id 236 is seen in its column 59, the Centro
+  assert.deepEqual([p(["128,160", 0, 0]).visitor, p(["128,160", 0, 0], 236).visitor], [false, true]);
+});
+
 test("an address in both languages, no plate while the map has none", () => {
-  for (const h of [...walkableSectors.flatMap(({ sx, sy }) => [0, 1, 2].map((slot) => places.homeOf(idOf(sx, sy, slot))))]) {
+  for (const h of everybody.map((id) => places.homeOf(id))) {
     const a = places.address(h);
     assert.equal(a.plate, h.plate);
     for (const lang of ["es", "en"]) assert.ok(a.text[lang] && !/undefined|null|NaN|\bde el\b|\ba el\b/.test(a.text[lang]), a.text[lang]);
