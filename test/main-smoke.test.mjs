@@ -11,14 +11,14 @@ import { KINO_FIGHT } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
-let talkButton = null; // the card's button as last painted (40 high)
+let talkButton = null; // the card's button as last painted (44 high)
 const written = []; // every text painted
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
 let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
 
 const ctx2d = () => new Proxy({
   createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); if (h === 40) talkButton = { x, y, w, h }; }, fillText: (s) => written.push(s),
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); if (h === 44 && w > 100) talkButton = { x, y, w, h }; }, fillText: (s) => written.push(s),
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
   { get: (o, k) => (k in o ? o[k] : k === k.toUpperCase?.() ? 1 : () => ({})) });
@@ -640,12 +640,15 @@ test("money read late: no balance and no hand until it is, then the balance is p
   assert.ok(written.includes(pesos(kept)), "not repainted");
 });
 
+// The stick pushed a little to the right, `k` of the way.
+const push = (k) => Object.assign(stick, { dx: k, dy: 0, strength: k });
 // Somebody calm on the pavement, Kino beside them, and the card's button pressed.
 async function talkTo(skip = []) {
   ({ city, health, stick, clock, memory, card } = await open());
   here();
   city.fight.reset();
   hold(0, 0);
+  await new Promise((r) => setTimeout(r, 100)); // the words of the talks are loaded behind the walk
   step(60);
   for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i);
@@ -680,8 +683,20 @@ const press = (b) => { tapAt(b.x + b.w / 2, b.y + 4); step(2); };
 test("a whole talk without ClaudIA: the city's clock and Kino stand, and it is remembered after a reload", async () => {
   const p = await talkTo(), at = clock.ms, stood = centre();
   assert.equal(citizens.held(p), true);
+  const quad = __g.gl.quad, signs = [];
+  __g.gl.quad = (...a) => { if (a[5] === 940 / 64) signs.push(a); quad(...a); };
+  step();
+  __g.gl.quad = quad;
+  assert.ok(signs.length === 1 && Math.abs(signs[0][0] - p.x) < 1, "no talking sign");
   punchButton();
+  push(0.4); // above the stick's dead zone, not yet walking away
   step(60);
+  hold(0, 0);
+  assert.equal(__g.talking.on, true);
+  assert.ok(toView(stood.x, stood.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y < __g.view.viewH * 0.4, "the picture does not go up");
+  tap(p);
+  step(2);
+  assert.equal(card.id, -1, "a card over the talk");
   assert.equal(clock.ms, at, "the clock runs while they talk");
   assert.equal(city.fight.busy, false, "the fist does not rest");
   assert.deepEqual(centre(), stood);
@@ -716,6 +731,7 @@ test("a talk with ClaudIA: her line is the one shown", async () => {
   step(120);
   delete kino.plugins;
   assert.ok(asked.includes("claudia askJson"), `${asked}`);
+  assert.ok(asked.includes("claudia discover"), "the films are not asked for");
   assert.ok(written.join(" ").includes("esto se lo digo yo."), "her line is not shown");
 });
 
@@ -731,6 +747,20 @@ test("leaving in the middle: a pull of the stick, a blow and a hidden page all c
     assert.equal(citizens.held(p), false, `way ${n}: still held`);
     assert.ok(memory.of(p.id).some((e) => e.what === "talked"), `way ${n}: not kept`);
   }
+});
+
+test("the back key leaves the talk and nothing else", async () => {
+  const p = await talkTo();
+  listeners.input({ type: "down", key: "b" });
+  step(2);
+  assert.equal(__g.talking.on, false);
+  assert.equal(citizens.held(p), false);
+  const at = clock.ms, stood = centre();
+  push(0.4);
+  step(30);
+  hold(0, 0);
+  assert.ok(clock.ms > at, "left for the title");
+  assert.notDeepEqual(centre(), stood, "that push never moved him");
 });
 
 test("the city is lit for the hour of the clock", () => {

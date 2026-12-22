@@ -475,10 +475,10 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0, show = stick.active || hud || off || !!foe || city.purse.moving || talking.on;
+      const off = health.phase === "off" || fadeIn > 0, show = stick.active || hud || off || !!foe || city.purse.moving;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + (city.purse.hand ? 2 : 0) : 0;
       placeCard();
-      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || city.purse.balance !== pesosShown) {
+      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || talking.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
         fistShown = fistNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);

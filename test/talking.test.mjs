@@ -8,15 +8,17 @@ import { pointers } from "../game/kit/touch.mjs";
 const LONG = "Me preocupa que Jeronimo ya no me cuente las cosas, y eso que antes hablaba hasta por los codos, imaginese usted, todas las noches en la cocina hasta tarde.";
 const OPTION = "¿Y cómo hago para que me cuente las cosas otra vez, así?";
 
-function setup({ turns = {} } = {}) {
+function setup({ turns = {}, make: maker } = {}) {
   const listeners = {};
   const target = { addEventListener: (type, f) => (listeners[type] ??= []).push(f), removeEventListener() {} };
   const person = { id: 7, x: 30, y: 0, pose: 0, sink: 0, scared: 0, out: 0, after: 0, dir: 0, by: null, move: 0 };
-  let held = false, street = false, rival = -1;
-  const citizens = { get count() { return 1; }, at: () => person, held: () => held, inStreet: () => street,
-    hold(q, by) { held = true; q.by = by; }, release(q) { held = false; q.by = null; } };
-  const city = { citizens, fight: { foe: null, busy: false }, brawls: { against: () => rival }, purse: { bending: false },
-    people: { find: (id) => (id === person.id ? person : null), who: () => ({ first: "Maritza", last: "Martínez Díaz" }), gone: () => false, facts: () => "", here: () => null, money: {} } };
+  let held = false, street = false, rival = -1, released = 0;
+  const other = { id: 8, x: 300, y: 0, pose: 0, sink: 0, scared: 0, out: 0, after: 0, by: null }; // fights nobody unless told
+  const rivals = new Map();
+  const citizens = { get count() { return 2; }, at: (i) => [person, other][i], held: () => held, inStreet: () => street,
+    hold(q, by) { held = true; q.by = by; }, release(q) { released++; held = false; q.by = null; } };
+  const city = { citizens, fight: { foe: null, busy: false }, brawls: { against: (id) => (id === person.id ? rival : rivals.get(id) ?? -1) }, purse: { bending: false },
+    people: { find: (id) => [person, other].find((q) => q.id === id) ?? null, who: () => ({ first: "Maritza", last: "Martínez Díaz" }), gone: () => false, facts: () => "", here: () => null, money: {} } };
   const kino = { x: 0, y: 0, alive: true }, health = { value: 100 }, store = new Map();
   let talk, said = [], left = 0;
   const open = { state: "open", line: LONG, after: null, options: [0, 1, 2, 3].map(() => ({ text: OPTION })), mood: "happy", ...turns.open };
@@ -26,22 +28,24 @@ function setup({ turns = {} } = {}) {
     choose(n) { said.push(n); return (this.turn = { state: "thinking", said: OPTION, options: [] }); },
     leave() { left++; return (this.turn = { state: "over", line: null, options: [] }); },
   });
-  const talking = createTalking({ pointers: pointers({ target }), city: () => city, kino, health, memory: {}, clock: { ms: 0 }, image: "sheet", lang: "es", make,
+  const P = pointers({ target });
+  const talking = createTalking({ pointers: P, city: () => city, kino, health, memory: {}, clock: { ms: 0 }, image: "sheet", lang: "es", make: maker === undefined ? make : maker,
     storage: { get: async (k) => store.get(k) ?? null, set: async (k, v) => store.set(k, v) } });
   const stick = { dx: 0, dy: 0, strength: 0 };
   const run = (ms, step = 50) => { for (let i = 0; i < ms; i += step) talking.update(step, stick); };
   const texts = [];
-  const ctx = new Proxy({ fillText: (s, x, y) => texts.push({ s, x, y }), measureText: (s) => ({ width: s.length * 7 }) }, { get: (o, k) => (k in o ? o[k] : () => ({})), set: () => true });
+  let measured = 0;
+  const ctx = new Proxy({ fillText: (s, x, y) => texts.push({ s, x, y }), measureText: (s) => (measured++, { width: s.length * 7 }) }, { get: (o, k) => (k in o ? o[k] : () => ({})), set: () => true });
   const draw = (w = 640, h = 360) => { texts.length = 0; talking.draw(ctx, w, h); return texts.map((x) => x.s).join(" "); };
   const tap = (x, y) => { for (const type of ["pointerdown", "pointerup"]) for (const f of listeners[type] ?? []) f({ pointerId: 1, pointerType: "touch", clientX: x, clientY: y }); };
-  return { talking, person, city, kino, health, store, stick, run, draw, tap, texts, said, get talk() { return talk; }, get left() { return left; },
+  return { P, talking, person, other, rivals, target, listeners, city, kino, get measured() { return measured; }, get released() { return released; }, health, store, stick, run, draw, tap, texts, said, get talk() { return talk; }, get left() { return left; },
     set held(v) { held = v; }, set street(v) { street = v; }, set rival(v) { rival = v; } };
 }
 
 test("who can be talked to: within 45, on their feet, calm, off the street and nobody's", () => {
   const s = setup(), { talking, person, city, kino } = s;
   assert.ok(talking.can(7));
-  assert.ok(!talking.can(8));
+  assert.ok(!talking.can(8), "too far");
   for (const [key, value] of [["x", 46], ["sink", 0.1], ["out", 1], ["scared", 1], ["after", 1], ["pose", POSE.DOWN]]) {
     const was = person[key];
     person[key] = value;
@@ -49,7 +53,8 @@ test("who can be talked to: within 45, on their feet, calm, off the street and n
     person[key] = was;
   }
   for (const [set, undo] of [[() => (s.held = true), () => (s.held = false)], [() => (s.street = true), () => (s.street = false)], [() => (s.rival = 3), () => (s.rival = -1)],
-    [() => (city.fight.foe = {}), () => (city.fight.foe = null)], [() => (kino.alive = false), () => (kino.alive = true)]]) {
+    [() => (city.fight.foe = {}), () => (city.fight.foe = null)], [() => (kino.alive = false), () => (kino.alive = true)],
+    [() => (city.fight.busy = true), () => (city.fight.busy = false)], [() => (city.purse.bending = true), () => (city.purse.bending = false)]]) {
     set();
     assert.ok(!talking.can(7));
     undo();
@@ -60,7 +65,10 @@ test("both stand face to face, and it closes by itself when something happens", 
   const happenings = {
     "Kino hurt": (s) => (s.health.value = 90),
     "a fight": (s) => (s.city.fight.foe = {}),
-    "a brawl beside them": (s) => (s.rival = 3),
+    "a brawl of theirs": (s) => (s.rival = 3),
+    "a brawl beside them": (s) => { s.other.x = 100; s.rivals.set(8, 9); },
+    "Kino throws a blow": (s) => (s.city.fight.busy = true),
+    "Kino bends to take": (s) => (s.city.purse.bending = true),
     "somebody else takes them": (s) => (s.person.by = "brawl"),
     "they are moved apart": (s) => (s.person.x = 200),
     "they are gone": (s) => (s.person.id = 9),
@@ -157,4 +165,76 @@ test("only the first time: who gives them their voice", async () => {
   again.talking.start(7);
   again.run(50);
   assert.doesNotMatch(again.draw(), /ClaudIA/);
+});
+
+test("a brawl far from them goes on without closing it", () => {
+  const s = setup();
+  s.talking.start(7);
+  s.rivals.set(8, 9);
+  s.run(200);
+  assert.ok(s.talking.on);
+});
+
+test("taken by somebody else is not released", () => {
+  const s = setup();
+  s.talking.start(7);
+  s.person.by = "brawl";
+  s.run(50);
+  assert.ok(!s.talking.on);
+  assert.equal(s.released, 0);
+});
+
+test("the tap that completes the line takes no option, and the box keeps its finger", () => {
+  const s = setup(), claimed = [];
+  s.talking.start(7);
+  s.P.onDown((q) => claimed.push(!!q.claimed));
+  s.run(100);
+  s.tap(300, 200); // outside the box: the stick may have it
+  s.draw();
+  const [b] = s.talking.buttons;
+  s.tap(b.x + 5, b.y + 5);
+  assert.deepEqual(s.said, [], "an option taken with the line's tap");
+  s.run(300);
+  s.tap(b.x + 5, b.y + 5);
+  assert.deepEqual(s.said, [0]);
+  assert.equal(claimed.at(-1), true, "the box did not claim");
+});
+
+test("a word without end stays inside the box", () => {
+  const word = "a".repeat(200);
+  const s = setup({ turns: { open: { line: word, options: [{ text: "b".repeat(60) }] } } });
+  s.talking.start(7);
+  s.tap(5, 5);
+  s.run(10000);
+  s.draw(360, 640);
+  for (const { s: said } of s.texts) assert.ok(said.length * 7 <= 348, `${said.length} characters in one line`);
+  assert.equal(s.texts.map((x) => x.s).join("").replace(/[^a]/g, "").length >= 200, true, "cut");
+});
+
+test("repainted only when it changes, and the words are wrapped once", () => {
+  const s = setup();
+  assert.ok(!s.talking.dirty);
+  s.talking.start(7);
+  assert.ok(s.talking.dirty);
+  s.draw();
+  assert.ok(!s.talking.dirty);
+  s.run(100);
+  assert.ok(s.talking.dirty, "the line grows");
+  s.tap(5, 5);
+  s.draw();
+  const measured = s.measured;
+  assert.ok(s.measured > 0);
+  s.run(1000);
+  assert.ok(!s.talking.dirty, "nothing moves");
+  s.draw();
+  assert.equal(s.measured, measured, "wrapped again");
+  s.talking.stop();
+  assert.ok(s.talking.dirty, "the box has to be cleared");
+});
+
+test("the words are loaded behind: no button until they are there", async () => {
+  const s = setup({ make: null });
+  assert.ok(!s.talking.can(7));
+  await s.talking.load();
+  assert.ok(s.talking.can(7));
 });

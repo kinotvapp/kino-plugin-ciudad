@@ -3,31 +3,35 @@
 // wrap them, four of them a thumb can hit do not fit a phone in landscape.
 import { POSE } from "./citizens.mjs";
 import { measure, t } from "./kit/text.mjs";
-import { createTalk } from "./talk.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const NEAR = 45, APART = 70, BESIDE = 90, PULL = 0.6; // PULL: of the stick, to walk away
 const CPS = 60, DOTS_MS = 300, AFTER_MS = 2500, CLOSE_MS = 3500, ARM_MS = 250; // ARM_MS: a tap that completes the line takes no option
+const LONG_WORD = /(\S{30})(?=\S)/g;
 const PAD = 10, GAP = 6, MARGIN = 6, MAX_W = 620, WIDE = 520, OPTION_H = 44, KEY = "ciudad.talk";
 const NAME = "bold 13px sans-serif", LINE = "15px sans-serif", SAID = "14px sans-serif", NOTE = "11px sans-serif";
 const LINE_H = 19, SAID_H = 17;
 
 /**
  * city(): main.js's city, or null. kino: { x, y, alive }. storage: only whether they have talked before. image: the sheet, for the mood.
- * make: createTalk. While `on`, the stick and the fist rest.
+ * make: createTalk, else load() brings talk.mjs behind the walk. While `on`, the stick and the fist rest.
  */
-export function createTalking({ pointers, city, kino, health, memory, clock, films = null, storage, image, lang, make = createTalk }) {
+export function createTalking({ pointers, city, kino, health, memory, clock, films = null, storage, image, lang, make = null }) {
   const heard = new Map(), buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
   let talk = null, p = null, id = -1, name = "", note = null, turn = null, text = "", options = [];
   let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0, before = false;
 
+  let dirty = false, drawn = null;
+  const wrapped = { text: null, options: null, w: 0, said: [], lines: [], rows: [] };
+  const split = (s) => s.replace(LONG_WORD, "$1 "); // a word without end would leave the box
+  const dots = () => (waited < DOTS_MS ? 0 : 1 + Math.floor(waited / DOTS_MS) % 3);
   const talkable = (q, c) => q.sink === 0 && !(q.out > 0) && !(q.scared > 0) && !(q.after > 0) && q.pose === POSE.NONE && c.brawls.against(q.id) < 0;
   const calm = (c) => kino.alive && !c.fight.foe && !c.fight.busy && !c.purse.bending;
   const apart = (q) => Math.hypot(q.x - kino.x, q.y - kino.y);
 
   function can(who) {
-    const c = city(), q = !talk && c?.people.find(who);
+    const c = city(), q = !talk && make && c?.people.find(who);
     return !!q && calm(c) && talkable(q, c) && !c.citizens.held(q) && !c.citizens.inStreet(q) && apart(q) <= NEAR;
   }
 
@@ -38,6 +42,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     talk = p = turn = null;
     buttons.length = 0;
     lift = 0;
+    dirty = true;
   }
 
   // Has anything happened to them or to Kino?
@@ -55,13 +60,16 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
   // The turn there is now, from its start.
   function take() {
     turn = talk.turn;
+    dirty = true;
     if (turn.state === "thinking") { waited = 0; options = []; return; }
     if (turn.line == null) return stop();
-    text = turn.line; chars = typed = 0; after = false; options = turn.options;
+    text = split(turn.line); chars = typed = 0; after = false; options = turn.options;
   }
   const full = () => chars >= text.length;
+  // What of the turn shows now, as one number.
+  const shown = () => (turn.state === "thinking" ? -1 - dots() : full() ? text.length + 1 : Math.floor(chars));
   function more() {
-    if (turn.after && !after) { after = true; text = turn.after; chars = typed = 0; } else stop();
+    if (turn.after && !after) { after = true; text = split(turn.after); chars = typed = 0; dirty = true; } else stop();
   }
 
   pointers.onDown((q) => {
@@ -70,7 +78,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     const n = buttons.findIndex(inside);
     if (n >= 0 || inside(box)) q.claimed = true; // the box takes its finger; elsewhere the stick may have it
     if (turn.state === "thinking") return;
-    if (!full()) { chars = text.length; typed = 0; }
+    if (!full()) { chars = text.length; typed = 0; dirty = true; }
     else if (n >= 0 && typed >= ARM_MS) { buttons.length = 0; talk.choose(n); take(); }
     else if (turn.state === "over") more();
   });
@@ -86,6 +94,13 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     ctx.strokeStyle = "rgba(255,255,255,0.2)"; ctx.lineWidth = 1; ctx.stroke();
   }
   const wrap = (ctx, font, s, maxWidth) => { ctx.font = font; return measure(font, s, { maxWidth, ctx }).lines; };
+  // Once a turn and a width: measuring text every frame is not free.
+  function lay(ctx, w, colW, cols) {
+    if (wrapped.text === text && wrapped.options === options && wrapped.w === w) return wrapped;
+    Object.assign(wrapped, { text, options, w, said: wrap(ctx, LINE, text, w - 2 * PAD), lines: options.map((o) => wrap(ctx, SAID, split(o.text), colW - 2 * PAD)), rows: [] });
+    for (let i = 0; i < wrapped.lines.length; i += cols) wrapped.rows.push(Math.max(OPTION_H, ...wrapped.lines.slice(i, i + cols).map((l) => l.length * SAID_H + 12)));
+    return wrapped;
+  }
 
   return {
     get on() { return talk !== null; },
@@ -97,11 +112,18 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     get id() { return p ? id : -1; },
     /** Over whose head the talking sign goes: theirs while their line appears, Kino's while the answer is on its way. */
     get sign() { return !talk ? null : turn.state === "thinking" ? { x: kino.x, y: kino.y } : full() ? null : { x: p.x, y: p.y }; },
+    /** Something on the box changed since it was drawn, or it has to be cleared. */
+    get dirty() { return dirty; },
     /** The options as last drawn. */
     buttons,
     can,
     stop,
-    async load() { try { before ||= !!(await storage.get(KEY)); } catch { /* the note is said again */ } },
+    async load() {
+      await Promise.all([
+        make ?? import("./talk.mjs").then((m) => { make = m.createTalk; }, (e) => console.warn("talk", e)),
+        Promise.resolve(storage.get(KEY)).then((v) => { before ||= !!v; }, () => {}), // unread: the note is said again
+      ]);
+    },
     start(who) {
       if (!can(who)) return;
       const c = city();
@@ -125,20 +147,20 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       p.dir = dirIndex(kino.x - p.x, kino.y - p.y);
       if (talk.turn !== turn) take();
       if (!talk) return;
-      if (turn.state === "thinking") { waited += dt; return; }
-      if (!full()) { chars += dt * CPS / 1000; return; }
-      typed += dt;
-      if (turn.state === "over" && typed >= (turn.after && !after ? AFTER_MS : CLOSE_MS)) more();
+      if (turn.state === "thinking") waited += dt;
+      else if (!full()) chars += dt * CPS / 1000;
+      else if ((typed += dt) >= (turn.after && !after ? AFTER_MS : CLOSE_MS) && turn.state === "over") more();
+      if (talk && shown() !== drawn) dirty = true;
     },
     draw(ctx, viewW, viewH) {
+      dirty = false;
       if (!talk) return;
-      const thinking = turn.state === "thinking", dots = thinking && waited >= DOTS_MS;
+      drawn = shown();
+      const thinking = turn.state === "thinking";
       const w = Math.min(MAX_W, viewW - 2 * MARGIN), x = (viewW - w) / 2, cols = viewW >= WIDE ? 2 : 1;
       const colW = (w - GAP * (cols - 1)) / cols;
       ctx.save();
-      const said = wrap(ctx, LINE, text, w - 2 * PAD), rows = [];
-      const wrapped = (turn.state === "thinking" ? [] : options).map((o) => wrap(ctx, SAID, o.text, colW - 2 * PAD));
-      for (let i = 0; i < wrapped.length; i += cols) rows.push(Math.max(OPTION_H, ...wrapped.slice(i, i + cols).map((l) => l.length * SAID_H + 12)));
+      const { said, lines, rows } = lay(ctx, w, colW, cols);
       const top = 2 * PAD + 18 + Math.max(2, said.length) * LINE_H + (note ? 14 : 0);
       // While they think the box keeps its height, so the picture does not jump.
       const h = thinking ? Math.max(box.h, top) : top + rows.reduce((sum, r) => sum + r + GAP, 0);
@@ -152,7 +174,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       ctx.font = NAME; ctx.fillStyle = "#d6ee6b"; ctx.fillText(name, left, y);
       y += 18;
       ctx.font = LINE; ctx.fillStyle = "#ffffff";
-      if (dots) ctx.fillText(".".repeat(1 + Math.floor(waited / DOTS_MS) % 3), x + PAD, y);
+      if (thinking && dots()) ctx.fillText(".".repeat(dots()), x + PAD, y);
       else {
         let n = thinking ? text.length : Math.floor(chars);
         for (const line of said) {
@@ -165,11 +187,11 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       buttons.length = 0;
       if (!thinking && full()) {
         let oy = box.y + top + GAP;
-        for (let i = 0; i < wrapped.length; i++) {
+        for (let i = 0; i < lines.length; i++) {
           const b = { x: x + (i % cols) * (colW + GAP), y: oy, w: colW, h: rows[Math.floor(i / cols)] };
           panel(ctx, b, "rgba(38,46,68,0.95)");
           ctx.font = SAID; ctx.fillStyle = "#ffffff";
-          wrapped[i].forEach((line, k) => ctx.fillText(line, b.x + PAD, b.y + (b.h - wrapped[i].length * SAID_H) / 2 + k * SAID_H + 1));
+          lines[i].forEach((line, k) => ctx.fillText(line, b.x + PAD, b.y + (b.h - lines[i].length * SAID_H) / 2 + k * SAID_H + 1));
           buttons.push(b);
           if (i % cols === cols - 1) oy += b.h + GAP;
         }
