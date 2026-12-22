@@ -1211,16 +1211,16 @@ test("no car is put on the street where it would run over somebody who is crossi
   assert.ok(free >= 50 && among <= free * 0.7, `${free} cars, ${among} with somebody on every crosswalk`);
 });
 
-test("running, the camera goes up and everybody keeps their size in the city: Kino, people and birds", () => {
-  const { gl } = __g, { sprite, person, quad, setCamera } = gl, seen = { kino: new Set(), people: new Set(), z: new Set() };
-  city.fight.reset();
+test("running, the camera goes up and everybody keeps their size in the city: Kino, people and birds", async () => {
+  ({ city, health, stick } = await open()); // a new game: nobody has moved him
+  here();
+  const { gl } = __g, { sprite, person, setCamera } = gl, seen = { kino: new Set(), people: new Set(), z: new Set() }, { x } = me;
   gl.sprite = (...a) => { seen.kino.add(a[3]); sprite(...a); };
   gl.person = (...a) => { seen.people.add(a[3]); person(...a); };
   gl.setCamera = (...a) => { seen.z.add(Math.round(a[2])); setCamera(...a); };
   try {
-    hold(1, 0);
-    step(260);
-  } finally { hold(0, 0); Object.assign(gl, { sprite, person, quad, setCamera }); }
+    for (let i = 0; i < 260; i++) { hold(1, 0); if (me.x > x + 60) me.x = x; step(); }
+  } finally { hold(0, 0); Object.assign(gl, { sprite, person, setCamera }); }
   assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
   assert.deepEqual([[...seen.kino], [...seen.people]], [[32], [32]]);
 });
