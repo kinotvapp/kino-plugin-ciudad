@@ -3,60 +3,90 @@
     "name": "passby-car",
     "file": "passby-car.mp3",
     "duration": 3,
-    "bytes": 18564
+    "bytes": 18564,
+    "peakDb": -1.9,
+    "rmsDb": -20.2,
+    "sha256": "171dba72636d18306a2f103d1d32681307728d9bfae3f3d228a1808ac4bc7b6c"
   },
   {
     "name": "passby-bus",
     "file": "passby-bus.mp3",
     "duration": 3,
-    "bytes": 18564
+    "bytes": 18564,
+    "peakDb": -1.1,
+    "rmsDb": -16,
+    "sha256": "bc51a69f34f690567d70952d03ba5f7fbbfa563555caddce6f5ee86144492dc9"
   },
   {
     "name": "passby-moto",
     "file": "passby-moto.mp3",
     "duration": 3,
-    "bytes": 18564
+    "bytes": 18564,
+    "peakDb": -1.3,
+    "rmsDb": -17.9,
+    "sha256": "f24e39fbc0c1489ca339f30a1c4639480ca89ed2816b1ef403231ec89ba0f071"
   },
   {
     "name": "horn-car",
     "file": "horn-car.mp3",
-    "duration": 0.53,
-    "bytes": 3831
+    "duration": 0.83,
+    "bytes": 5555,
+    "peakDb": -3.4,
+    "rmsDb": -13.4,
+    "sha256": "d6165b2b28ce14c711d327694fc9574d8a2677790c817d358c7e1b1ef061184d"
   },
   {
     "name": "horn-bus",
     "file": "horn-bus.mp3",
     "duration": 1.5,
-    "bytes": 9630
+    "bytes": 9630,
+    "peakDb": -3.1,
+    "rmsDb": -10.2,
+    "sha256": "bd036417045c65ccb594ccdb60728f9d05fb6b623ea36114187d7243c3aaa939"
   },
   {
     "name": "horn-moto",
     "file": "horn-moto.mp3",
-    "duration": 0.34,
-    "bytes": 2734
+    "duration": 0.44,
+    "bytes": 3204,
+    "peakDb": -3,
+    "rmsDb": -12.5,
+    "sha256": "60f35c2ac2d3280e5ee1ad29b25b60c8ec782fb002ebebddf9cc6d3df5685936"
   },
   {
     "name": "brake",
     "file": "brake.mp3",
-    "duration": 1.44,
-    "bytes": 9316
+    "duration": 1.59,
+    "bytes": 10100,
+    "peakDb": -5.1,
+    "rmsDb": -20.4,
+    "sha256": "384e715d5397dfa8ddb80f7103be41748851a0194a32c79153c328683d4f723b"
   },
   {
     "name": "step-1",
     "file": "step-1.mp3",
     "duration": 0.3,
-    "bytes": 2420
+    "bytes": 2420,
+    "peakDb": -6.8,
+    "rmsDb": -24.4,
+    "sha256": "f470ab34bd1a7976373365e785d08aace0d76132fdb7cea09d8fd029ea5fc03f"
   },
   {
     "name": "step-2",
     "file": "step-2.mp3",
     "duration": 0.3,
-    "bytes": 2420
+    "bytes": 2420,
+    "peakDb": -6.7,
+    "rmsDb": -24.5,
+    "sha256": "b628da353412a2bb9f2ec8a130165f62a1c5f7b72ae5f858fb86cbf1f7e3f29d"
   },
   {
     "name": "ambience",
     "file": "ambience.mp3",
     "duration": 28,
-    "bytes": 112448
+    "bytes": 112448,
+    "peakDb": -11.5,
+    "rmsDb": -25.5,
+    "sha256": "2a96c83e571323dc4cd9d57733ab73ccde108e105fc83e4b3b76654282779d62"
   }
 ]
