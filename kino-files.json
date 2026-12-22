@@ -217,8 +217,8 @@
     },
     {
       "path": "game/memory.mjs",
-      "bytes": 7767,
-      "sha256": "a111a95bc0f34197d1512712bc1de982a1d5e976997df361debd4e88dbc0d76c"
+      "bytes": 7803,
+      "sha256": "df8c4fc85c4c8a9a9d395d0171ce96c91f86b529182f28c9a4a7980b65015349"
     },
     {
       "path": "game/money.mjs",
