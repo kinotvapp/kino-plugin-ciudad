@@ -13,7 +13,27 @@ export function cityKinds(map, blocked = () => false) {
     out[r * cols + c] = map.tileAt("buildings", c, r) || solid === true || solid === "true" || blocked(c, r) ? SOLID
       : id === 1 || id === 2 || id === 5 ? WALK : id === 3 ? CROSS : ROAD;
   }
+  closePockets(map, out);
   return out;
+}
+
+// Walkable cells joined by their sides with no sidewalk (ground id 1) among them are a closed yard: SOLID.
+function closePockets(map, out) {
+  const { cols } = map, seen = new Uint8Array(out.length);
+  for (let start = 0; start < out.length; start++) {
+    if (seen[start] || out[start] < WALK) continue;
+    const group = [start];
+    let open = false;
+    seen[start] = 1;
+    for (let k = 0; k < group.length; k++) {
+      const i = group[k], c = i % cols;
+      open ||= map.tileAt("ground", c, (i - c) / cols)?.id === 1;
+      for (const j of [i - cols, i + cols, c > 0 ? i - 1 : -1, c < cols - 1 ? i + 1 : -1]) {
+        if (j >= 0 && j < out.length && !seen[j] && out[j] >= WALK) { seen[j] = 1; group.push(j); }
+      }
+    }
+    if (!open) for (const i of group) out[i] = SOLID;
+  }
 }
 
 export const cellOf = (p) => p.look * 10 + (p.dir > 4 ? 8 - p.dir : p.dir) * 2 + (p.phase & 1);
