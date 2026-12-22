@@ -79,7 +79,7 @@ function startOf(h, who, weekend) {
   const hours = working ? who.job?.hours ?? "day" : null, shift = SHIFTS[hours], [open, close] = h.hours;
   const clear = (from, to, s) => s + 60 <= from || s >= to;
   const free = (s) => s >= open && s + 60 <= close && (!shift || clear(shift[0], shift[1], s) && clear(shift[0] - 1440, shift[1] - 1440, s));
-  const wants = working ? PREFER[hours] ?? 18 * 60 : weekend && kind !== "retired" && kind !== "home" ? 11 * 60 : 10 * 60;
+  const wants = working ? PREFER[hours] ?? 18 * 60 : weekend && (kind === "work" || kind === "study") ? 11 * 60 : 10 * 60; // no job, as at home
   if (h.key === "cinema") return SHOWS.find((s) => s >= wants && free(s)) ?? SHOWS.find(free) ?? null;
   const start = Math.max(open, Math.min(close - 60, wants));
   return free(start) ? start : null;

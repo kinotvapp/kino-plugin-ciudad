@@ -5,7 +5,7 @@ import { KIND, PER_SECTOR, hash, personId, sectorOf } from "../game/citizens.mjs
 import { LOOKS } from "../game/looks.mjs";
 import { couple } from "../game/identity.mjs";
 import { createPlaces, doorFinder, pointOf } from "../game/places.mjs";
-import { loadMap, previousOf, sectorsOf, settle, settleMap, walkKindsOf, write } from "../tools/settle_people.mjs";
+import { householdsOf, loadMap, previousOf, sectorsOf, settle, settleMap, settleTenure, tenureOf, walkKindsOf, write } from "../tools/settle_people.mjs";
 
 const file = readFileSync(new URL("../game/assets/homes.json", import.meta.url), "utf8").replace(/\r/g, "");
 const map = await loadMap(), kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), sectors = sectorsOf(map, kinds, places);
@@ -21,7 +21,9 @@ const far = (id, h) => { const { sx, sy } = sectorOf(id); return Math.hypot(Math
 test("homes.json is up to date: settling again changes no entry", { skip: stale }, () => {
   const again = settle(sectors, places.homes, { previous: committed });
   assert.deepEqual(again, committed);
-  assert.equal(write(again), file);
+  const tenure = settleTenure(householdsOf(map, again), { previous: tenureOf(file) });
+  assert.deepEqual(tenure, tenureOf(file));
+  assert.equal(write(again, tenure), file);
 });
 
 test("settling the map again changes no entry", () => {
@@ -237,4 +239,44 @@ test("a flat number is kept for good, and no two households get one", () => {
 test("the tool reads a map with street signs", () => {
   const sign = { type: "sign", x: 64, y: 64, w: 0, h: 0, properties: { lines: "CALLE 21|CARRERA 11" } };
   assert.equal(walkKindsOf({ cols: 20, rows: 20, layers: [], objects: [sign], tileAt: () => null }).length, 400);
+});
+
+const households = householdsOf(map, committed), held = tenureOf(file), of = (h) => held[h.ids[0]];
+
+test("everybody's home is held some way, spouses alike", () => {
+  assert.deepEqual(Object.keys(held), Object.keys(committed));
+  for (const h of households) for (const id of h.ids) assert.equal(held[id], of(h), String(id));
+});
+
+test("owners by the stratum of where they live", () => {
+  for (const [stratum, share] of [[1, 0.4], [2, 0.45], [3, 0.45], [4, 0.55], [6, 0.85]]) {
+    const here = households.filter((h) => h.stratum === stratum), own = here.filter((h) => of(h) === "o").length / here.length;
+    assert.ok(Math.abs(own - share) < 0.01, `stratum ${stratum}: ${own}`);
+  }
+  const owns = (list) => list.filter((h) => of(h) === "o").length / list.length;
+  const old = owns(households.filter((h) => h.age > 50)), young = owns(households.filter((h) => h.age < 35));
+  assert.ok(old > young + 0.15, `${old} ${young}`);
+  const students = households.filter((h) => h.student);
+  assert.ok(students.filter((h) => of(h) === "f").length > students.length * 0.6);
+});
+
+test("every rented home has a landlord who owns theirs, 1 to 5 each, many of them in Chicó", () => {
+  const byId = new Map(households.flatMap((h) => h.ids.map((id) => [id, h]))), letting = new Map();
+  for (const h of households) if (typeof of(h) === "number") letting.set(of(h), (letting.get(of(h)) ?? 0) + 1);
+  for (const [id, n] of letting) {
+    assert.equal(held[id], "o", String(id));
+    assert.ok(n >= 1 && n <= 5, `${id}: ${n}`);
+  }
+  const chico = [...letting.keys()].filter((id) => byId.get(id).zone === "chico").length;
+  assert.ok(chico > households.filter((h) => h.zone === "chico" && of(h) === "o").length * 0.45, String(chico));
+});
+
+test("tenure once settled stays, and newcomers get theirs", () => {
+  const some = Object.fromEntries(Object.entries(held).filter((_, i) => i % 3));
+  const again = settleTenure(households, { previous: some });
+  for (const h of households) {
+    const was = h.ids.map((id) => some[id]).find((v) => v !== undefined);
+    for (const id of h.ids) assert.ok(again[id] !== undefined && (was === undefined || again[id] === was), String(id));
+  }
+  assert.deepEqual(settleTenure(households, { previous: held }), held);
 });

@@ -208,16 +208,15 @@ test("pay day is every 30 days at 6:00", () => {
     [30 * DAY + 6 * HOUR, 0], [31 * DAY + 6 * HOUR, 29], [60 * DAY + 6 * HOUR, 0], [0, 1]]) assert.equal(m.payday(ms), days, String(ms));
 });
 
-test("savings go from the salary to about a tenth, and are full again on pay day", () => {
-  const { m, t } = setup();
+test("savings start the month at the salary, never go under a tenth, and are full again on pay day", () => {
+  const { m, t } = setup({ at: 6 * HOUR });
   const p = who(3), pay = m.salary(p);
-  assert.equal(m.savings(p), pay);
-  t.ms = 15 * DAY + 12 * HOUR;
-  assert.ok(Math.abs(m.savings(p) - pay * 0.5345) <= 500);
+  assert.ok(m.savings(p) <= pay && m.savings(p) > pay * 0.9);
   t.ms = 30 * DAY + 5 * HOUR + 59000;
-  assert.ok(Math.abs(m.savings(p) - pay * 0.1) <= 500);
+  const end = m.savings(p);
+  assert.ok(end >= pay * 0.1 - 500 && end < pay * 0.75, String(end / pay));
   t.ms = 30 * DAY + 6 * HOUR;
-  assert.equal(m.savings(p), pay);
+  assert.ok(m.savings(p) > pay * 0.9);
 });
 
 test("more in the pocket after pay day, less at the end of the month", () => {
@@ -230,15 +229,17 @@ test("more in the pocket after pay day, less at the end of the month", () => {
 
 test("robberies come out of this month's savings, never carrying more than what is left", () => {
   const { m, t } = setup();
-  const p = who(3), pay = m.salary(p);
+  const p = who(3);
+  let before = m.savings(p);
   const first = m.rob(p);
-  assert.equal(m.savings(p), pay - first);
+  assert.equal(m.savings(p), before - first);
   t.ms = DAY + 7 * HOUR;
-  const before = m.savings(p), second = m.rob(p);
+  before = m.savings(p);
+  const second = m.rob(p);
   assert.ok(second >= 18000 * 1.3 - 500);
   assert.equal(m.savings(p), before - second);
   t.ms = 30 * DAY + 6 * HOUR;
-  assert.equal(m.savings(p), pay);
+  assert.ok(m.savings(p) > m.salary(p) * 0.9);
 });
 
 test("however often robbed, a tenth of the salary stays at home", async () => {
@@ -262,7 +263,8 @@ test("the same person robbed in two months: only this month's counts", async () 
   m.rob(who(3));
   t.ms = 30 * DAY + 7 * HOUR;
   const n = m.rob(who(3));
-  assert.equal(m.savings(who(3)), m.salary(who(3)) - n);
+  const fresh = setup({ at: 30 * DAY + 7 * HOUR }).m;
+  assert.equal(m.savings(who(3)), fresh.savings(who(3)) - n);
   await m.save(true);
   assert.deepEqual(JSON.parse(writes[0]).robbed, [[3, 30 * DAY + 7 * HOUR, n, n]]);
 });

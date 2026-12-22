@@ -282,6 +282,16 @@ test("Kino: a clock set back does not freeze him", async () => {
   assert.ok(b.strength <= 1);
 });
 
+test("somebody looking for work has no shift: hobbies and meals as at home", () => {
+  for (let id = 0; id < 300; id++) {
+    const a = who(id, { kind: "seeking", age: 30 }), b = who(id, { kind: "home", age: 30 });
+    for (let day = 0; day < 14; day++) {
+      assert.deepEqual(hobbyOn(a, day), hobbyOn(b, day));
+      assert.deepEqual(mealsOf(a, day), mealsOf(b, day));
+    }
+  }
+});
+
 test("likes are remembered for the same person object", () => {
   const p = who(5);
   assert.equal(likesOf(p), likesOf(p));

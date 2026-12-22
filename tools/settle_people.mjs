@@ -1,5 +1,6 @@
 // Settles everybody once: who lives behind which door and who is married to whom -> game/assets/homes.json. The game only reads it.
 // An entry never changes while its door exists; only new people, and those whose door is gone, are given a home from what is free.
+// Then, once too, how each home is held, in `tenure`: { id: "o" (their own), "f" (the family's) or the id of their landlord }.
 // Run: node tools/settle_people.mjs (--check: fails if the file is not up to date; --fresh: forget everybody and settle again).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -10,7 +11,7 @@ import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
 import { LOOKS } from "../game/looks.mjs";
-import { couple as married } from "../game/identity.mjs";
+import { couple as married, whoIs } from "../game/identity.mjs";
 import { HOMES_VERSION, createPlaces, doorFinder, flatOf, pointOf, roomOf } from "../game/places.mjs";
 
 const SECTOR = 8, NEAR = 12, FAR = 20; // cells; homes are looked for near, then far
@@ -140,7 +141,77 @@ export function settle(sectors, doors, { previous = {}, couple = married, perSec
   return Object.fromEntries(Object.entries(out).sort((a, b) => a[0] - b[0]));
 }
 
-export const write = (people) => `{"version":${HOMES_VERSION},"people":{\n${Object.entries(people).map(([id, e]) => `"${id}":${JSON.stringify(e)}`).join(",\n")}\n}}\n`;
+// Owners by the stratum of where they live (owner); about half of those of Chicó and one in eight of the centre own more.
+const OWNERS = [0.4, 0.45, 0.45, 0.55, 0.7, 0.85];
+const LANDLORDS = { chico: 1 / 2, chapinero: 1 / 8, centro: 1 / 8, candelaria: 1 / 8 };
+const HOMES_EACH = 5; // the most one lets
+
+// Pure. households: [{ ids, zone, stratum, age, student }]; previous: { id: tenure }, kept as it is. -> the tenure of everybody.
+export function settleTenure(households, { previous = {}, seed = 1 } = {}) {
+  const out = {}, give = (h, value) => h.ids.forEach((id) => { out[id] = value; });
+  const luck = (h, salt) => hash(seed, h.ids[0], salt) / 2 ** 32;
+  const fresh = [];
+  for (const h of households) {
+    const was = h.ids.map((id) => previous[id]).find((v) => v !== undefined);
+    if (was === undefined) fresh.push(h); else give(h, was);
+  }
+  // Owners: the share of each stratum exactly; the older and the married come first.
+  const score = (h) => luck(h, 71) + (h.age > 50 ? 0.25 : h.age < 35 ? -0.25 : 0) + (h.ids.length > 1 ? 0.1 : -0.1);
+  for (let s = 1; s <= OWNERS.length; s++) {
+    const here = households.filter((h) => h.stratum === s), already = here.filter((h) => out[h.ids[0]] === "o").length;
+    const free = fresh.filter((h) => h.stratum === s && !h.student).sort((a, b) => score(b) - score(a));
+    for (const h of free.slice(0, Math.max(0, Math.round(OWNERS[s - 1] * here.length) - already))) give(h, "o");
+  }
+  // Who is left lives on the family's (most students, some of the young) or pays rent.
+  const waiting = [];
+  for (const h of fresh.filter((h) => out[h.ids[0]] === undefined).sort((a, b) => luck(a, 73) - luck(b, 73))) {
+    if (luck(h, 72) < (h.student ? 0.75 : h.age < 28 ? 0.5 : 0)) give(h, "f"); else waiting.push(h);
+  }
+
+  // Landlords: one of an owning home. Those settled before go on, then the share of each neighbourhood, then whoever is needed.
+  const letting = new Map(); // landlord -> homes let
+  for (const h of households) { const v = out[h.ids[0]]; if (typeof v === "number") letting.set(v, (letting.get(v) ?? 0) + 1); }
+  const owning = households.filter((h) => out[h.ids[0]] === "o").sort((a, b) => luck(a, 74) - luck(b, 74));
+  const isOne = (h) => h.ids.some((id) => letting.has(id)), enlist = (h) => letting.set(h.ids[hash(seed, h.ids[0], 75) % h.ids.length], 0);
+  if (waiting.length) for (const [zone, share] of Object.entries(LANDLORDS)) {
+    const here = owning.filter((h) => h.zone === zone);
+    for (const h of here.filter((h) => !isOne(h)).slice(0, Math.max(0, Math.round(share * here.length) - here.filter(isOne).length))) enlist(h);
+  }
+  const spare = owning.filter((h) => !isOne(h)).sort((a, b) => (b.zone === "chico") - (a.zone === "chico"));
+  // First one each, then as many as each cares to let (1 to 5), then up to 5, then more landlords.
+  const cares = (id) => 1 + hash(seed, id, 76) % HOMES_EACH;
+  let next = 0;
+  const hand = (most) => {
+    for (let gave = true; gave && next < waiting.length;) {
+      gave = false;
+      for (const [id, n] of letting) if (next < waiting.length && n < most(id)) { give(waiting[next++], id); letting.set(id, n + 1); gave = true; }
+    }
+  };
+  hand(() => 1);
+  for (const [id] of letting) while (next < waiting.length && letting.get(id) < cares(id)) { give(waiting[next++], id); letting.set(id, letting.get(id) + 1); }
+  hand(() => HOMES_EACH);
+  while (next < waiting.length && spare.length) { enlist(spare.shift()); hand(() => HOMES_EACH); }
+  for (; next < waiting.length; next++) give(waiting[next], "f"); // nobody owns anything
+  return Object.fromEntries(Object.entries(out).sort((a, b) => a[0] - b[0]));
+}
+
+// The households of `people` as settle() gives them, with what tenure goes by, told by identity as the game tells it.
+export function householdsOf(map, people, { seed = 1 } = {}) {
+  const places = createPlaces(map, { settled: { version: HOMES_VERSION, people } }), look = (id) => hash(seed, id, 10) % LOOKS.length;
+  const who = (id) => {
+    const house = places.homeOf(id), { sx, sy } = sectorOf(id), mate = people[id][2] ?? null;
+    return whoIs({ id, look: look(id), home: places.zoneAt(house.x, house.y), seen: places.zoneAt(sx * SECTOR * 32, sy * SECTOR * 32), house, address: places.address(house),
+      mate: mate === null ? null : { id: mate, look: look(mate) }, seed });
+  };
+  return Object.entries(people).map(([key, e]) => [Number(key), e[2] ?? null]).filter(([id, mate]) => mate === null || id < mate).map(([id, mate]) => {
+    const both = (mate === null ? [id] : [id, mate]).map(who);
+    return { ids: both.map((p) => p.id), zone: both[0].lives.key, stratum: both[0].lives.stratum, age: Math.max(...both.map((p) => p.age)), student: both.every((p) => p.job.kind === "study") };
+  });
+}
+
+const block = (entries) => Object.entries(entries).map(([id, e]) => `"${id}":${JSON.stringify(e)}`).join(",\n");
+export const write = (people, tenure) => `{"version":${HOMES_VERSION},"people":{\n${block(people)}\n}${tenure ? `,"tenure":{\n${block(tenure)}\n}` : ""}}\n`;
+export const tenureOf = (text) => JSON.parse(text).tenure ?? {};
 
 export function settleMap(map, options) {
   const kinds = walkKindsOf(map), places = createPlaces(map, { kinds });
@@ -155,8 +226,9 @@ export function previousOf(text) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const previous = !process.argv.includes("--fresh") && existsSync(HOMES) ? previousOf(readFileSync(HOMES, "utf8")) : {};
-  const moved = [], people = settleMap(await loadMap(), { previous, moved }), text = write(people);
+  const old = !process.argv.includes("--fresh") && existsSync(HOMES) ? readFileSync(HOMES, "utf8") : null, previous = old ? previousOf(old) : {};
+  const map = await loadMap(), moved = [], people = settleMap(map, { previous, moved });
+  const text = write(people, settleTenure(householdsOf(map, people), { previous: old ? tenureOf(old) : {} }));
   for (const [id, why] of moved) console.log(`moved ${id}: ${why}`);
   console.log(`${Object.keys(people).length} people, ${moved.length} moved, ${Object.keys(people).filter((id) => !(id in previous)).length} new`);
   if (!process.argv.includes("--check")) writeFileSync(HOMES, text);
