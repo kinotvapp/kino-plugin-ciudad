@@ -6,7 +6,7 @@ import { createSfx, SR, TV, AMB_CONTENT } from "../game/sfx.mjs";
 
 const param = (v = 0) => ({ value: v, ramps: [], setValueAtTime(x) { this.value = x; }, linearRampToValueAtTime(x, t) { this.ramps.push([x, t]); }, cancelScheduledValues() {} });
 const node = (extra = {}) => ({ connected: [], connect(n) { this.connected.push(n); return n; }, disconnect() { this.connected = []; }, ...extra });
-function fakeContext({ panner = true } = {}) {
+function fakeContext({ panner = true, compressor = false } = {}) {
   const ac = {
     currentTime: 0, destination: node(), sources: [], decoded: [], media: [],
     createGain: () => node({ gain: param(1) }),
@@ -21,6 +21,7 @@ function fakeContext({ panner = true } = {}) {
     state: "running", resumes: 0, suspends: 0,
     resume() { ac.resumes++; ac.state = "running"; }, suspend() { ac.suspends++; ac.state = "suspended"; },
   };
+  if (compressor) ac.createDynamicsCompressor = () => node({ threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() });
   if (panner) ac.createStereoPanner = () => node({ pan: param(0) });
   return ac;
 }
@@ -89,6 +90,33 @@ test("at most 8 voices: the quietest goes first, the oldest among equals", async
   assert.ok(ac.sources[0].stopped && !ac.sources[1].stopped, "then the oldest");
   ac.sources[1].onended();
   assert.equal(sfx.voices, 7, "a voice that ends frees its slot");
+});
+
+test("a limiter sits between the master and the destination when the context has one", async () => {
+  const { ac, sfx } = make({ compressor: true });
+  await sfx.ready;
+  const m = sfx.bank.master, lim = m.connected[0];
+  assert.ok(lim.threshold && lim !== ac.destination, "master feeds the compressor");
+  assert.deepEqual(lim.connected, [ac.destination]);
+  assert.equal(lim.threshold.value, -6);
+});
+
+test("a voice dropped by the cap fades out over 10 ms instead of stopping dry", async () => {
+  const { ac, sfx } = make();
+  await sfx.ready;
+  for (let i = 0; i < 8; i++) sfx.play("step-1", { gain: i === 3 ? 0.1 : 0.5 });
+  ac.currentTime = 2;
+  sfx.play("step-2", { gain: 0.5 });
+  const g = ac.sources[3].connected[0].connected[0];
+  assert.deepEqual(g.gain.ramps.at(-1), [0, 2.01]);
+});
+
+test("the ambience starts even when an effect file failed to load", async () => {
+  const ac = fakeContext();
+  const sfx = createSfx({ kino: fakeKino(), audio: ac, fetchBytes: async (url) => { if (url.includes("brake")) throw new Error("HTTP 404"); return { url }; } });
+  sfx.ambience(true);
+  await sfx.ready.catch(() => {});
+  assert.equal(ambSources(ac).length, 1);
 });
 
 test("the ambience loops in a buffer source with a fade-in and a settable level, never a media element", async () => {

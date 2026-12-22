@@ -37,6 +37,11 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
   const tracked = async (u) => { try { return await getBytes(u); } catch (e) { diag.bankErr = `${u}: ${e && e.message || e}`; throw e; } };
   const bank = sound(Object.fromEntries(FILES.map((n) => [n, `${base}${n}.mp3`])), { kino, audio: ac, fetchBytes: tracked });
   for (const [name, s] of Object.entries(TV)) bank.buffers[name] = tvSound(ac, name, s);
+  if (bank.master && ac.createDynamicsCompressor) { // limiter: two pass-bys plus the ambience would clip at +-1
+    const lim = ac.createDynamicsCompressor();
+    lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.25;
+    bank.master.disconnect(); bank.master.connect(lim); lim.connect(ac.destination);
+  }
   const out = bank.master || ac.destination;
   // ambience: per start a looping source -> its fade gain; then one level gain (cars near) -> master
   const ambLevel = ac.createGain(); ambLevel.connect(out);
@@ -84,7 +89,8 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
       if (voices.length >= maxVoices) { // drop the quietest; the oldest among equals
         let q = voices[0];
         for (const v of voices) if (v.gain < q.gain) q = v;
-        drop(q); try { q.src.stop(); } catch { /* already ended */ }
+        drop(q); // a 10 ms fade, not a dry stop (click)
+        try { const e = ac.currentTime; q.g.gain.setValueAtTime(q.g.gain.value, e); q.g.gain.linearRampToValueAtTime(0, e + 0.01); q.src.stop(e + 0.01); } catch { /* already ended */ }
       }
       const t = ac.currentTime, src = ac.createBufferSource(), g = ac.createGain();
       const { pan0 = 0, pan1 = pan0, gain = 1, rate0 = 1, rate1 = rate0 } = o;
@@ -98,7 +104,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
         src.connect(pan); pan.connect(g);
       } else src.connect(g);
       g.connect(bank.sfx || ac.destination);
-      const v = { src, gain };
+      const v = { src, gain, g };
       src.onended = () => { drop(v); g.disconnect(); };
       voices.push(v);
       src.start(0);
@@ -129,7 +135,8 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
     },
   };
   // the saved mute is known once the kit has read it, and the ambience once decoded: start it now if it is wanted
-  api.ready = bank.ready.then(() => { applyMaster(); ambOn(); return api; });
+  // (also when a file failed: the ambience still plays if its own buffer decoded)
+  api.ready = bank.ready.then(() => { applyMaster(); ambOn(); return api; }, (e) => { applyMaster(); ambOn(); throw e; });
   api.ready.then(() => { diag.bank = "ok"; }, (e) => { diag.bank = "error"; diag.bankErr ||= String(e && e.message || e); });
   return api;
 }

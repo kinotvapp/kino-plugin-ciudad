@@ -157,7 +157,7 @@ const play = (() => {
   }
 
   return {
-    enter() { uiDirty = true; lastKey = null; scaler.hold(); sfx.ambience(true); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
+    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!problem) sfx.ambience(true); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
     update(dt) {
       if (!city) return;
       city.clock += dt;
