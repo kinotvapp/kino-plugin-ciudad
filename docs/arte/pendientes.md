@@ -1,7 +1,7 @@
 # Dibujos pendientes del dueño
 
-**Pendiente: solo la 5** (carros con la puerta abierta y abollados, pedida el 2026-12-22). Las demás ya llegaron y están en su sitio (columna
-"Va en"); los textos quedan por si hay que repetir alguna. Todas: 1536x1024, fondo transparente; llegan con un resplandor de colores de alfa
+**Nada pendiente.** Las siete hojas llegaron el 2026-12-22 y están en su sitio (columna "Va en"); los textos quedan por si hay que repetir
+alguna. Todas: 1536x1024, fondo transparente; llegan con un resplandor de colores de alfa
 bajo: al recortar, solo cuenta el alfa de 200 o más.
 
 | # | Dibujo | Se adjunta | Va en | Sirve para |
