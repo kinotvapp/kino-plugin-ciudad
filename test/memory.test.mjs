@@ -88,11 +88,11 @@ test("stays under 40 KB with everybody full", async () => {
 });
 
 test("broken or old saved data, or a storage that fails, never breaks the game", async () => {
-  for (const bad of [null, "", "{", "null", "[]", '{"v":0,"p":[]}', '{"v":1,"p":5}', '{"v":1,"p":[5,[1],[2,"x"],[3,[null,[99,1,1],[0,"a",1],[0,1,-1]]]]}']) {
+  for (const bad of [null, "", "{", "null", "[]", '{"v":0,"p":[]}', '{"v":1,"p":5}', '{"v":1,"p":[5,[1],[2,"x"],[3,[null,[99,1,1],[0,"a",1],[0,1,-1],["length",1,1],["0",1,1],["__proto__",1,1]]]]}']) {
     const { m, disk } = setup();
     disk.set("ciudad.memory", bad);
     await m.load();
-    for (const id of [1, 2, 3]) assert.deepEqual(m.of(id), []);
+    for (const id of [1, 2, 3]) { assert.deepEqual(m.of(id), []); assert.equal(m.feels(id), 0); }
     m.note(1, "hit");
     assert.equal(m.of(1).length, 1);
   }
@@ -116,4 +116,70 @@ test("a save does not wipe what is still loading", async () => {
   await loading;
   assert.equal(m.of(1).length, 1);
   assert.equal(m.of(2).length, 1);
+});
+
+const STORED = JSON.stringify({ v: 1, p: [[1, [[1, 1_799_000_000, 2]]]] }); // two blows
+
+test("a read that fails is tried again, and nothing saved is lost", async () => {
+  let fail = true, disk = STORED;
+  const writes = [], storage = { get: async () => { if (fail) throw new Error("no"); return disk; }, set: async (k, v) => { writes.push(v); disk = v; } };
+  const { m, clock } = setup({ storage });
+  await m.load();
+  assert.equal(m.complete, false);
+  m.note(2, "talked");
+  await m.save(true);
+  assert.equal(writes.length, 0, "never over what could not be read");
+  fail = false;
+  clock.t += 5000;
+  await m.save();
+  assert.equal(writes.length, 1);
+  assert.equal(m.complete, true);
+  assert.equal(m.of(1)[0].n, 2);
+  assert.equal(m.of(2).length, 1);
+  assert.match(disk, /\[1,\[\[1,/);
+});
+
+test("what is noted before the load adds to what was saved, once", async () => {
+  const { m, disk } = setup();
+  disk.set("ciudad.memory", STORED);
+  m.note(1, "hit");
+  await m.load();
+  await m.load();
+  assert.deepEqual(m.of(1).map((e) => [e.what, e.n]), [["hit", 3]]);
+});
+
+test("complete: loaded, and nobody ever forgotten", async () => {
+  const a = setup({ max: 1 });
+  assert.equal(a.m.complete, false);
+  await a.m.load();
+  assert.equal(a.m.complete, true);
+  a.m.note(1, "hit"); a.m.note(2, "hit");
+  assert.equal(a.m.complete, false);
+  await a.m.save(true);
+  const again = a.make();
+  await again.load();
+  assert.equal(again.complete, false, "kept with what is saved");
+  const full = setup();
+  await full.m.load();
+  for (let id = 0; id < 120; id++) for (const what of EVENTS) full.m.note(100000 + id, what, { es: "Occidente ñandú", en: "The West side" });
+  await full.m.save(true);
+  const after = full.make();
+  await after.load();
+  assert.equal(after.complete, false, "what did not fit is forgotten too");
+  const broken = setup();
+  broken.disk.set("ciudad.memory", "{");
+  await broken.m.load();
+  assert.equal(broken.m.complete, false);
+});
+
+test("a phone clock set back neither stops saving nor keeps feelings for ever", async () => {
+  const { m, clock, writes } = setup();
+  m.note(1, "hit");
+  await m.save();
+  clock.t -= 30 * DAY;
+  assert.equal(m.feels(1), 0);
+  assert.equal(m.of(1)[0].ago, 30 * DAY);
+  m.note(1, "bumped");
+  await m.save();
+  assert.equal(writes.length, 2);
 });

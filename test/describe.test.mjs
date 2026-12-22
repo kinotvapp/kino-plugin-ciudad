@@ -17,13 +17,16 @@ const where = { zone: ZONE, side: "south", on: "sidewalk", near: [{ kind: "drugs
 const neighbour = { first: "Álvaro", last: "Ruiz", sex: "m", age: 70, job: { title: both("pensionado", "retired"), place: null } };
 const person = { id: 7, look: 3 };
 
-function memoryWith(...events) {
-  const clock = { t: 1_800_000_000_000 }, m = createMemory({ storage: {}, now: () => clock.t });
+async function memoryWith(...events) {
+  const clock = { t: 1_800_000_000_000 }, m = createMemory({ storage: { get: async () => null }, now: () => clock.t });
+  await m.load();
   for (const what of events) m.note(person.id, what, ZONE.name);
   clock.t += 2 * 86400000;
+  m.clock = clock;
   return m;
 }
-const full = (lang, over = {}) => describe(person, { who: rosa, look: DRESS, where, doing: "crossing", memory: memoryWith("hit", "beat_kino"), people: [neighbour], ...over }, lang);
+const usual = await memoryWith("hit", "beat_kino");
+const full = (lang, over = {}) => describe(person, { who: rosa, look: DRESS, where, doing: "crossing", memory: usual, people: [neighbour], ...over }, lang);
 
 test("says everything, in both languages", () => {
   const es = full("es"), en = full("en");
@@ -43,18 +46,18 @@ test("clothes follow the drawing", () => {
   assert.match(full("en", { look: { ...DRESS, top: "orange", outfit: "pants" } }).facts, /an orange top and navy blue trousers/);
 });
 
-test("a man, a visitor, somebody Kino has never met", () => {
+test("a man, a visitor, somebody Kino has never met", async () => {
   const who = { ...rosa, first: "Jairo", sex: "m", visitor: true, nerve: "shy", lives: { key: "norte", name: both("El Norte", "El Norte"), stratum: 5 } };
-  const { facts, card } = full("es", { who, look: { ...DRESS, sex: "m", outfit: "pants", head: "short" }, memory: memoryWith(), doing: "standing" });
+  const { facts, card } = full("es", { who, look: { ...DRESS, sex: "m", outfit: "pants", head: "short" }, memory: await memoryWith(), doing: "standing" });
   for (const s of ["hombre", "quieto", "tímido", "De visita", "Vive en El Norte", "Nunca ha tratado con Kino"]) assert.ok(facts.includes(s), `${s}\n${facts}`);
   assert.doesNotMatch(facts, /mujer|quieta|tímida|vestido/);
   assert.ok(!card.join("\n").includes("Con Kino"));
 });
 
-test("within its limits, never undefined, unknown things left out", () => {
+test("within its limits, never undefined, unknown things left out", async () => {
   const long = both("muy ".repeat(200), "very ".repeat(200));
   const huge = { ...rosa, family: long, likes: long, worry: long, wish: long, story: long, job: { title: long } };
-  const all = memoryWith(...EVENTS);
+  const all = await memoryWith(...EVENTS);
   for (const lang of ["es", "en"]) {
     for (const ctx of [{ who: huge, memory: all, people: Array(40).fill(neighbour) }, { who: { first: "Ana", last: "Gil", sex: "f", age: 20 }, look: undefined, where: undefined, doing: null, memory: undefined, people: undefined }, { where: { near: [] }, who: { ...rosa, speech: {}, traits: [], job: {} }, look: {} }, {}]) {
       const { card, facts } = full(lang, ctx);
@@ -96,4 +99,57 @@ test("what they are doing, from the real people", async () => {
   assert.equal(doingOf(p, {}), "startled");
   citizens.flee(p, 0, 0, 1000);
   assert.equal(doingOf(p, {}), "running away");
+});
+
+test("at a landmark they are there, not 0 m away", () => {
+  const there = { ...where, on: "plaza", near: [{ name: both("la plaza", "the plaza"), metres: 0, dir: "east" }, ...where.near] };
+  const es = full("es", { where: there, memory: undefined }), en = full("en", { where: there, memory: undefined });
+  assert.ok(es.facts.includes("Está en la plaza."), es.facts);
+  assert.equal(es.facts.split("en la plaza").length, 2, "said once");
+  assert.ok(en.facts.includes("She is at the plaza."), en.facts);
+  assert.ok(es.card.includes("En la plaza") && en.card.includes("At the plaza"), es.card.join("|"));
+  assert.doesNotMatch(es.facts + es.card + en.facts + en.card, /\b0 m/);
+});
+
+test("English reads in full sentences", () => {
+  const { facts } = full("en");
+  assert.ok(facts.includes("Right now she is in El Sur, in the south of the city, on the sidewalk."), facts);
+  assert.ok(facts.includes("At this moment she is crossing the street."), facts);
+});
+
+test("pride lasts while Kino is not disliked, and 8 days", async () => {
+  const proud = (memory) => full("es", { memory }).facts.includes("orgullosa");
+  assert.ok(!proud(await memoryWith("beat_kino", "hit", "hit", "hit", "ran_away")));
+  const m = await memoryWith("beat_kino");
+  assert.ok(proud(m));
+  m.clock.t += 7 * 86400000;
+  assert.ok(!proud(m));
+});
+
+test("never says they have not met him unless that is known", async () => {
+  const never = (memory) => full("es", { memory }).facts.includes("Nunca ha tratado");
+  assert.ok(never(await memoryWith()));
+  assert.ok(!never(createMemory({ storage: {}, now: () => 0 })), "not loaded");
+  const small = createMemory({ storage: { get: async () => null }, now: () => 0, max: 1 });
+  await small.load();
+  small.note(98, "hit"); small.note(99, "hit");
+  assert.ok(!never(small), "somebody was forgotten");
+});
+
+test("how long ago, and a drowned neighbour has no count", async () => {
+  const m = await memoryWith("neighbour_drowned", "neighbour_drowned", "bumped");
+  const after = (ms) => { m.clock.t = 1_800_000_000_000 + ms; return full("es", { memory: m }).facts; };
+  assert.match(after(90 * 60000), /se ahogó \(en El Sur, hace un rato\)/);
+  assert.match(after(2 * 3600000), /hace unas horas/);
+  assert.doesNotMatch(after(0), /2 veces/);
+});
+
+test("no doubled punctuation nor line breaks from the data", async () => {
+  const m = await memoryWith();
+  m.note(person.id, "hit", "La\nEsquina?");
+  const who = { ...rosa, first: "Rosa\n", story: both("¿Volverá el perro?", "Will the dog come back?"), wish: both("¡Ganar!", "To win!") };
+  for (const lang of ["es", "en"]) {
+    const { facts, card } = full(lang, { who, memory: m, where: { ...where, zone: { ...ZONE, about: both("Casas.\n\nTiendas…", "Houses.\nShops…") } } });
+    assert.doesNotMatch(facts + card.join(" "), /[?!…]\.|\n|  /);
+  }
 });

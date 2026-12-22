@@ -19,26 +19,29 @@ const FEELINGS = {
 const MORE = 0.5, TIMES = 4; // each repeat adds half as much again, up to the fourth
 const KEY = "ciudad.memory", MAX_BYTES = 40 * 1024, SAVE_MS = 5000;
 
-const cut = (s) => typeof s === "string" && s ? s.slice(0, 40) : null;
+const cut = (s) => typeof s === "string" && s ? s.replace(/\s+/g, " ").slice(0, 40) : null;
 // A place is kept as a name, or as its [es, en] names.
 const pack = (w) => cut(w) ?? (cut(w?.es) && cut(w?.en) ? [cut(w.es), cut(w.en)] : null);
 const unpack = (w) => Array.isArray(w) ? { es: w[0], en: w[1] } : w ?? undefined;
 
 export function createMemory({ storage, now, max = 120, each = 8 }) {
   let people = new Map(), dirty = false, loading = false, savedAt = -Infinity; // id -> events newest first; oldest person first
+  // unread: what is saved has not been read yet, so nothing may be written over it. forgot: somebody has been dropped.
+  let unread = true, forgot = false;
 
   function trim() {
-    for (const id of people.keys()) { if (people.size <= max) return; people.delete(id); }
+    for (const id of people.keys()) { if (people.size <= max) return; people.delete(id); forgot = true; }
   }
 
   function parse(text) {
     const out = new Map(), data = JSON.parse(text);
-    if (data?.v !== 1) return out;
+    if (data?.v !== 1) throw new Error("unknown data");
+    if (data.f) forgot = true;
     for (const row of data.p) {
       if (!Array.isArray(row) || !Number.isInteger(row[0]) || !Array.isArray(row[1])) continue;
       const list = [];
       for (const e of row[1]) {
-        if (!Array.isArray(e) || !EVENTS[e[0]] || !Number.isFinite(e[1]) || !(e[2] >= 1)) continue;
+        if (!Array.isArray(e) || !Number.isInteger(e[0]) || !EVENTS[e[0]] || !Number.isFinite(e[1]) || !(e[2] >= 1)) continue;
         const w = e[3];
         list.push({ what: EVENTS[e[0]], at: e[1] * 1000, n: e[2], where: Array.isArray(w) ? pack({ es: w[0], en: w[1] }) : pack(w) });
       }
@@ -50,13 +53,47 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   // The newest people that fit, oldest first.
   function serialise() {
     const rows = [], size = new TextEncoder();
-    let bytes = 16;
+    let bytes = 24;
     for (const [id, list] of [...people].reverse()) {
       const row = JSON.stringify([id, list.map((e) => [EVENTS.indexOf(e.what), Math.floor(e.at / 1000), e.n, e.where ?? undefined])]);
-      if ((bytes += size.encode(row).length + 1) >= MAX_BYTES) break;
+      if ((bytes += size.encode(row).length + 1) >= MAX_BYTES) { forgot = true; break; }
       rows.push(row);
     }
-    return `{"v":1,"p":[${rows.reverse().join(",")}]}`;
+    return `{"v":1,${forgot ? '"f":1,' : ""}"p":[${rows.reverse().join(",")}]}`;
+  }
+
+  // What was noted meanwhile is newer than what was saved, and adds to it.
+  function merge(old) {
+    for (const [id, list] of people) {
+      for (const o of old.get(id) ?? []) {
+        const e = list.find((n) => n.what === o.what);
+        if (e) e.n += o.n; else list.push(o);
+      }
+      old.delete(id); old.set(id, list.slice(0, each));
+    }
+    people = old;
+    trim();
+  }
+
+  // A read that fails leaves `unread`, to be tried again; only what was read and makes no sense is given up.
+  async function load() {
+    if (!unread || loading) return;
+    loading = true;
+    try {
+      const text = await storage.get(KEY);
+      unread = false;
+      if (text != null && text !== "") {
+        try { merge(parse(text)); } catch { forgot = true; }
+      }
+    } catch { /* tried again at the next save */ }
+    loading = false;
+  }
+
+  async function write() {
+    if (unread) await load();
+    if (unread) return;
+    dirty = false;
+    try { await storage.set(KEY, serialise()); } catch { dirty = true; }
   }
 
   return {
@@ -73,36 +110,25 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     /** Newest first: { what, where, at, n, ago }. */
     of(id) {
       const t = now();
-      return (people.get(id) ?? []).map(({ what, where, at, n }) => ({ what, where: unpack(where), at: Math.floor(at / 1000) * 1000, n, ago: Math.max(0, t - at) }));
+      return (people.get(id) ?? []).map(({ what, where, at, n }) => ({ what, where: unpack(where), at: Math.floor(at / 1000) * 1000, n, ago: Math.abs(t - at) }));
     },
     /** -3 (hates or fears Kino) to 3 (likes him). */
     feels(id) {
       let sum = 0;
       for (const { what, at, n } of people.get(id) ?? []) {
-        const [weight, days] = FEELINGS[what], left = days ? 1 - (now() - at) / (days * DAY) : 0;
+        const [weight, days] = FEELINGS[what], left = days ? 1 - Math.abs(now() - at) / (days * DAY) : 0; // abs: the phone's clock may be set back
         if (left > 0) sum += weight * (1 + MORE * (Math.min(n, TIMES) - 1)) * Math.min(1, left);
       }
       return Math.max(-3, Math.min(3, Math.round(sum))) || 0;
     },
-    async load() {
-      loading = true;
-      try {
-        const old = parse(await storage.get(KEY));
-        for (const [id, list] of people) { // noted while loading: newer than what was saved
-          const before = old.get(id)?.filter((o) => !list.some((e) => e.what === o.what)) ?? [];
-          old.delete(id); old.set(id, [...list, ...before].slice(0, each));
-        }
-        people = old;
-        trim();
-      } catch { /* nothing usable saved: start afresh */ }
-      loading = false;
-    },
+    /** Loaded and nobody ever dropped: only then does an empty of() mean they have never had to do with him. */
+    get complete() { return !unread && !forgot; },
+    load,
     /** Writes at most once every 5 s; `leaving` writes now. Cheap to call every frame: a promise only when it writes. */
     save(leaving = false) {
-      if (!dirty || loading || (!leaving && now() - savedAt < SAVE_MS)) return;
-      dirty = false;
+      if (!dirty || loading || (!leaving && Math.abs(now() - savedAt) < SAVE_MS)) return;
       savedAt = now();
-      return (async () => { try { await storage.set(KEY, serialise()); } catch { dirty = true; } })();
+      return write();
     },
   };
 }
