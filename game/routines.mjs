@@ -966,8 +966,8 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
    * Who is outdoors near a place, for all `ids` at once, today and tomorrow: only what is outdoors, 12 bytes a stage.
    *   step(ms, n, x, y)  every frame, a bit more: first the day of ms, then the next one, those who live or work near (x, y) first, wherever
    *                 that is by then. n: the states of ways.mjs it may look at; besides, one person is worked out (0.2 ms on a PC), or
-   *                 one for every PERSON of n. Of the first day only what is left of it. Behind the title or a black screen 1500: all
-   *                 those near are there after some 30 s of it; then 400 until the first day is ready, and 200 from there on
+   *                 one for every PERSON of n. Of the first day only what is left of it. Behind the title or a black screen 1500: nine
+   *                 in ten of those near are there after 30 s of it; then 400 until the first day is ready, and 200 from there on
    *   ready(day)
    *   near(x, y, r, ms, out)  the ids of those who are within the square of side 2 r round (x, y), or on a way whose ground it touches:
    *                 how many, in `out`. Where they are on it, stageAt and askWay know. Who is not worked out yet is not among them
