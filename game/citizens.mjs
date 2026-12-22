@@ -263,6 +263,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   return {
     get count() { return count; },
     at: (i) => pool[i], // 0 to count - 1, in no order
+    inStreet(p) { const k = kind(Math.floor(p.x / tile), Math.floor(p.y / tile)); return k === ROAD || k === CROSS; },
     get limit() { return limit; },
     set limit(v) { limit = Math.min(max, Math.max(16, Math.floor(v))); },
     fill(area) { spawn(area, null); },

@@ -664,6 +664,11 @@ test("everybody active can be listed", () => {
   assert.deepEqual(new Set(Array.from({ length: c.count }, (_, i) => c.at(i))), new Set(people(c)));
 });
 
+test("who stands on a street cell: road or crosswalk", () => {
+  const { c, p } = promenade(["########", "wwwwwwww", "XXXXXXXX", "........"]);
+  for (const [y, street] of [[48, false], [80, true], [112, true]]) { put(c, p, p.x, y); assert.equal(c.inStreet(p), street, "at " + y); }
+});
+
 test("a held person stays put, whatever they were doing", () => {
   const still = (c, p, area, kino) => {
     c.hold(p);

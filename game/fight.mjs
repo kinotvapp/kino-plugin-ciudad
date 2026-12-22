@@ -1,6 +1,8 @@
-// Kino's fights (no DOM, no GL): walking into people, his punches and kicks, and one opponent at a time who hits back.
+// Kino's fights (no DOM, no GL): walking into people, his punches and kicks, one opponent at a time who hits back, and
+// people run over by the traffic.
 // People belong to citizens.mjs: here they are held, posed, pushed and let go. Times in ms, distances in units.
 import { POSE, hash, random } from "./citizens.mjs";
+import { carOverlaps, hitDamage, knockback } from "./hit.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN, KICK } = POSE;
@@ -10,6 +12,8 @@ const BUMP = 14, STARE_MS = 2000, CALM_MS = 3000; // calm: not bumped again
 const HURT_MS = 300, DOWN_MS = 3500, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
 const CHASE = 70, CLOSE = 24, STRIKE = 30, STRIKE_MS = 260, STRIKE_LANDS = 120, STRIKE_DAMAGE = 8;
 const AWAY = 64, FOLLOW_MS = 3000, FOLLOW = 160;
+const FALL = 10, RUN_OVER_MS = 2000, SLIDE_MS = 250, SAFE_MS = 2000; // safe: not run over again, once up
+const BAR_MS = 2000, NO_CARS = [];
 
 /** The energy at which somebody has had enough, always the same for them: 50 % run at the first blow, 35 % at 30, 15 % at 0. */
 export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; return n < 50 ? 100 : n < 85 ? 30 : 0; };
@@ -23,6 +27,8 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
   let act = NONE, actMs = 0, actDir = -1, target = null, targetId = -1, wanted = 0, sinceBlow = Infinity, inRow = 0;
   // The foe: how long their blow has lasted and whether it is still to land, the wait for the next one, how far they have followed.
   let foe = null, foeId = -1, strikeMs = 0, toLand = false, nextStrike = 0, followMs = 0, followed = 0;
+  let last = null, lastId = -1, barMs = 0; // the last one hurt
+  const box = { x: 0, y: 0, w: 8, h: 8 };
 
   function emit(type, x, y, dx, dy) {
     const e = events[count++] ??= { type: "", x: 0, y: 0, dx: 0, dy: 0 };
@@ -32,12 +38,12 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
   const spent = (p) => p.energy <= limitOf(p.id, seed);
   const facing = (p) => dirIndex(kx - p.x, ky - p.y);
 
-  // hold: ms left held (staring, hurt or down); calm: ms left in which they cannot be bumped. Blank for somebody new in the
-  // same object: people are recycled.
+  // ms left of: hold (staring, hurt or down), calm (cannot be bumped), safe (from cars), slide (at vx, vy); car: the one that
+  // ran them over. Blank for somebody new in the same object: people are recycled.
   function stateOf(p) {
     let s = states.get(p);
-    if (!s) states.set(p, s = { id: -1, hold: 0, calm: 0 });
-    if (s.id !== p.id || (s.hold > 0 && !citizens.held(p))) { s.id = p.id; s.hold = s.calm = 0; }
+    if (!s) states.set(p, s = { id: -1, hold: 0, calm: 0, safe: 0, slide: 0, vx: 0, vy: 0, car: null });
+    if (s.id !== p.id || (s.hold > 0 && !citizens.held(p))) { s.id = p.id; s.hold = s.calm = s.safe = s.slide = 0; s.car = null; }
     return s;
   }
 
@@ -45,6 +51,12 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     citizens.hold(p);
     p.pose = as; p.dir = facing(p);
     stateOf(p).hold = ms;
+  }
+
+  function hurt(p, damage, as, ms) {
+    hold(p, as, ms);
+    p.energy = Math.max(0, p.energy - damage);
+    last = p; lastId = p.id; barMs = BAR_MS;
   }
 
   // They run for fleeMs, or just walk on.
@@ -58,13 +70,38 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
   // Whoever is staring, hurt or down, until their time is up.
   function wait(p, dt) {
     const s = stateOf(p);
-    s.calm -= dt;
+    s.calm -= dt; s.safe -= dt;
+    if (s.slide > 0) {
+      const k = s.slide / SLIDE_MS * Math.min(dt, s.slide) / 1000;
+      citizens.move(p, s.vx * k, s.vy * k);
+      s.slide -= dt;
+    }
     if (s.hold <= 0) return;
     if (p.pose === NONE) p.dir = facing(p);
     if ((s.hold -= dt) > 0) return;
+    if (p.pose === DOWN) s.safe = SAFE_MS;
     if (p.pose === NONE) letGo(p);
     else if (p === foe && !spent(p)) p.pose = GUARD;
     else letGo(p, p.pose === DOWN ? FLEE_DOWN_MS : FLEE_MS);
+  }
+
+  // A moving car over somebody in the street, unless they are down, just up, or the last one is still passing over them.
+  function runOver(p, cars) {
+    const s = stateOf(p);
+    if (p.pose === DOWN || s.safe > 0) return;
+    box.x = p.x - box.w / 2; box.y = p.y - box.h / 2;
+    if (s.car?.placed && carOverlaps(s.car, box)) return;
+    s.car = null;
+    if (!citizens.inStreet(p)) return;
+    for (let i = 0; i < cars.length; i++) {
+      const car = cars[i], damage = car.placed && carOverlaps(car, box) ? hitDamage(car.speed, car.vehicle.kind) : 0;
+      if (damage === 0) continue;
+      const { vx, vy } = knockback(car, box), v = Math.hypot(vx, vy);
+      hurt(p, damage + FALL, DOWN, RUN_OVER_MS);
+      s.car = car; s.vx = vx; s.vy = vy; s.slide = SLIDE_MS;
+      emit("down", p.x, p.y, vx / v, vy / v);
+      return;
+    }
   }
 
   function start() {
@@ -82,8 +119,7 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     const p = target, dx = p.x - kx, dy = p.y - ky, d = Math.hypot(dx, dy) || 1;
     target = null;
     if (p.id !== targetId || p.pose === DOWN || d > AWAY) return; // not there any more
-    hold(p, HURT, HURT_MS);
-    p.energy = Math.max(0, p.energy - damage);
+    hurt(p, damage, HURT, HURT_MS);
     emit(type, p.x, p.y, dx / d, dy / d);
     citizens.move(p, dx / d * push, dy / d * push);
     if (!foe && !spent(p)) { foe = p; foeId = p.id; nextStrike = roll(); followMs = followed = 0; }
@@ -132,6 +168,8 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     wanted = 0;
   }
 
+  const bar = () => foe ?? (barMs > 0 && last.id === lastId ? last : null);
+
   return {
     events, reset,
     get count() { return count; },
@@ -139,16 +177,18 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     get dir() { return dir; },
     get busy() { return act !== NONE; },
     get foe() { return foe; },
-    get energy() { return foe ? foe.energy / 100 : 0; },
+    /** Whose energy to show: the foe's, else for a while that of the last one hurt, or null; energy is theirs, 0 to 1. */
+    get bar() { return bar(); },
+    get energy() { return (bar()?.energy ?? 0) / 100; },
     punch() { wanted = REMEMBER_MS; },
-    /** After citizens.update. kino: { x, y, vx, vy, running, alive }. */
-    update(dt, kino) {
+    /** After citizens.update. kino: { x, y, vx, vy, running, alive }; cars: those of traffic.mjs. */
+    update(dt, kino, cars = NO_CARS) {
       count = 0;
       kx = kino.x; ky = kino.y;
-      actMs += dt; sinceBlow += dt; nextStrike -= dt;
+      actMs += dt; sinceBlow += dt; nextStrike -= dt; barMs -= dt;
       if (foe && (foe.id !== foeId || !citizens.held(foe))) foe = null; // recycled
       if (!kino.alive) reset();
-      for (let i = 0; i < citizens.count; i++) wait(citizens.at(i), dt);
+      for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); wait(p, dt); runOver(p, cars); }
       if (!kino.alive) return;
       if (target && actMs >= ACTS[act].lands) land(ACTS[act]);
       if (act !== NONE && actMs >= ACTS[act].ms) act = NONE;
