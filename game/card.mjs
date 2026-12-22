@@ -3,7 +3,7 @@ import { MOODS } from "./vehicles.mjs";
 
 const TAP_MS = 300, TAP_MOVE = 10, OPEN_MS = 6000;
 const MIN_W = 150, MAX_W = 270, PORTRAIT_W = 300, PAD = 8, NAME_H = 17, LINE_H = 14, RADIUS = 8, MARGIN = 6, BEAK = 6;
-const BUTTON_H = 40; // thumb high
+const BUTTON_H = 44, SIDE = 20; // thumb high; SIDE: clear of the person beside them
 const SIGN_W = 12, SIGN_H = SIGN_W * 38 / 32, SIGN_ROOM = SIGN_W + 3;
 // The corners where the thumb walks and where the fist button is (fight-hud.mjs).
 const THUMB = 130, FIST = 76;
@@ -98,6 +98,8 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
     const { w, h } = box, maxX = viewW - MARGIN - w, maxY = viewH - MARGIN - h;
     let x = clamp(px - w / 2, MARGIN, maxX), y = head - BEAK - h;
     if (y < MARGIN) y = 2 * py - head + BEAK; // below their feet
+    // No room above or below: beside them, from the top.
+    if (y > maxY && head - BEAK - h < MARGIN) { x = px + SIDE + w <= viewW - MARGIN ? px + SIDE : px - SIDE - w; y = MARGIN; }
     y = clamp(y, MARGIN, maxY);
     const above = y + h <= py;
     if (x < THUMB && y + h > viewH - THUMB) { if (above) y = viewH - THUMB - h - BEAK; else x = THUMB; }

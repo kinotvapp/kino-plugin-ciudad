@@ -333,11 +333,22 @@ test('the button shows while it can be used; its finger is claimed, the card clo
   card.draw(ctx, 640, 360);
   assert.ok(texts.includes('Conversar'));
   const [x, y, w, h] = rects.at(-1);
-  assert.ok(h >= 40);
+  assert.ok(h >= 44);
   able = false; card.update(16); card.draw(ctx, 640, 360);
   able = true; card.update(16); texts.length = 0; card.draw(ctx, 640, 360);
   assert.ok(texts.includes('Conversar'), 'back again');
   claimed.length = 0;
   target.down(2, x + w / 2, y + h / 2);
   assert.deepEqual([ran, claimed, card.id], [[4], [true], -1]);
+});
+
+test('a tall card with no room above or below goes beside them', () => {
+  const target = fakeTarget(), P = pointers({ target });
+  const card = createCard({ pointers: P, personAt: () => 4, lines: () => ({ card: Array(7).fill('Rosa, 40 años'), mood: null }), image: 'sheet', action: { label: 'Conversar', can: () => true, run() {} } });
+  target.down(1, 300, 200); target.up(1, 300, 200);
+  card.place(320, 180, 165);
+  const rects = [], ctx = new Proxy({ fillRect: (...a) => rects.push(a), measureText: () => ({ width: 250 }), fillText() {} }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+  card.draw(ctx, 640, 360);
+  const [x, y, w, h] = rects.at(-1), left = x - 8, bottom = y + h + 8;
+  assert.ok(left >= 320 + 16 || left + w + 16 <= 320 - 16 || bottom <= 165, `over them: ${left} ${w} ${bottom}`);
 });
