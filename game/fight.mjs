@@ -28,8 +28,8 @@ export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; retur
 /** hitKino(damage): takes his health; false when he cannot be hurt now. Events: { type, x, y, dx, dy }, x, y where it happens
  *  and dx, dy the unit vector of the push (0, 0 for a swing and a splash). Every punch and kick starts with a swing.
  *  tell(what, person, by): what has just happened to somebody, for their memory (people.mjs); by null: nobody did it.
- *  angry(id): are they angry with him? */
-export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angry = () => false }) {
+ *  angry(id): are they angry with him? untouchable(id): an officer, who stops every blow and loses nothing. */
+export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angry = () => false, untouchable = () => false }) {
   const events = [], states = new Map(), dice = { rng: hash(seed, 0, 15) || 1 };
   let count = 0, pose = NONE, dir = -1, kx = 0, ky = 0;
   // Kino: what he is doing, for how long, which way and to whom (null once it has landed).
@@ -169,6 +169,10 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     const p = target, dx = p.x - kx, dy = p.y - ky, d = Math.hypot(dx, dy) || 1;
     target = null;
     if (p.id !== targetId || p.pose === DOWN || d > AWAY) return; // not there any more
+    if (untouchable(p.id)) {
+      emit("block", p.x, p.y, dx / d, dy / d);
+      return tell("hit", p);
+    }
     if (blocks(p, damage)) {
       p.energy -= BLOCK_DAMAGE;
       emit("block", p.x, p.y, dx / d, dy / d);

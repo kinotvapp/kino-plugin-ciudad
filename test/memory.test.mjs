@@ -272,7 +272,7 @@ test("who was lost is never what gives way", () => {
 
 test("robbed: saved last, weighs 3 for 10 days", () => {
   const { m, clock } = setup();
-  assert.equal(EVENTS.at(-2), "robbed");
+  assert.equal(EVENTS.indexOf("robbed"), 10);
   m.note(1, "robbed");
   assert.equal(m.feels(1), -3);
   clock.t += 8 * DAY;
@@ -293,7 +293,7 @@ test("drownings take at most 1 from what they feel for Kino", () => {
 
 test("saw_robbery: saved last, is about Kino, weighs a little more than a fight seen", () => {
   const { m, clock } = setup();
-  assert.equal(EVENTS.at(-1), "saw_robbery");
+  assert.equal(EVENTS.indexOf("saw_robbery"), 11);
   m.note(1, "saw_robbery", "el parque", 9); // by: who was robbed; the robber is always Kino
   m.note(2, "saw_fight");
   clock.t += DAY;
@@ -301,4 +301,13 @@ test("saw_robbery: saved last, is about Kino, weighs a little more than a fight 
   // It is Kino's: what others did goes first when there is no room.
   for (const by of [11, 12, 13, 14, 15, 16, 17, 18]) { clock.t += 1000; m.note(1, "bumped", "x", by); }
   assert.ok(m.of(1).some((e) => e.what === "saw_robbery"));
+});
+
+test("arrested and bribed: saved last, light", () => {
+  const { m } = setup();
+  assert.deepEqual(EVENTS.slice(-2), ["arrested", "bribed"]);
+  m.note(1, "hit"); m.note(1, "arrested");
+  assert.equal(m.feels(1), -1, "less angry than after the blow alone");
+  m.note(2, "bribed");
+  assert.equal(m.feels(2), 0);
 });
