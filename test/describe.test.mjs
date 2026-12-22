@@ -153,3 +153,44 @@ test("no doubled punctuation nor line breaks from the data", async () => {
     assert.doesNotMatch(facts + card.join(" "), /[?!…]\.|\n|  /);
   }
 });
+
+const julian = { id: 9, first: "Julián", last: "Peña", sex: "m" };
+const favourites = { colour: both("el rojo", "red"), animal: both("el perro", "the dog"), food: both("el ajiaco", "ajiaco") };
+const settled = { ...rosa, civil: "married", spouse: 9, favourites, lives: { key: "cancha", name: both("La Cancha", "La Cancha"), stratum: 2, address: { text: both("la casa amarilla de dos pisos, a una cuadra de la panadería", "the yellow two-storey house, 1 block from the bakery"), plate: "Calle 16 # 11-34" } } };
+
+test("home, marriage and favourites, in both languages", () => {
+  const es = full("es", { who: settled, people: [neighbour, julian] }), en = full("en", { who: settled, people: [neighbour, julian] });
+  for (const s of ["Está casada con Julián Peña.", "Vive en la Calle 16 # 11-34, la casa amarilla de dos pisos, a una cuadra de la panadería, en La Cancha, estrato 2.", "Su color favorito es el rojo, su animal favorito, el perro, y su comida favorita, el ajiaco.", "Le gusta: la salsa.", "Conoce a sus vecinos: Álvaro Ruiz."]) assert.ok(es.facts.includes(s), `${s}\n${es.facts}`);
+  for (const s of ["She is married to Julián Peña.", "Lives at Calle 16 # 11-34, the yellow two-storey house, 1 block from the bakery, in La Cancha, stratum 2.", "Her favourite colour is red, her favourite animal is the dog and her favourite food is ajiaco.", "Likes: salsa music."]) assert.ok(en.facts.includes(s), `${s}\n${en.facts}`);
+  assert.deepEqual([es.card[1], es.card[2], es.card[6]], ["Panadera · casada", "Vive en La Cancha · Calle 16 # 11-34", "Le gustan: el rojo · el perro · el ajiaco"]);
+  assert.deepEqual([en.card[1], en.card[2], en.card[6]], ["Baker · married", "Lives in La Cancha · Calle 16 # 11-34", "Likes: red · the dog · ajiaco"]);
+  assert.equal(es.card.length, 7);
+});
+
+test("single, a spouse not at hand, no plate, one favourite, a long plate", () => {
+  const who = { ...settled, sex: "m", civil: "single", spouse: undefined, job: {}, favourites: { food: favourites.food }, lives: { ...settled.lives, address: { text: settled.lives.address.text, plate: null } } };
+  const es = full("es", { who }), en = full("en", { who });
+  assert.ok(es.facts.includes("Es soltero y vive solo.") && en.facts.includes("He is single and lives alone."), es.facts);
+  assert.ok(es.facts.includes("Vive en la casa amarilla") && en.facts.includes("Lives in the yellow"), es.facts);
+  assert.ok(es.facts.includes("Su comida favorita es el ajiaco.") && en.facts.includes("His favourite food is ajiaco."), es.facts);
+  assert.deepEqual([es.card[1], es.card[2], es.card.at(-1)], ["Soltero", "Vive en La Cancha", "Le gustan: el ajiaco"]);
+  assert.ok(full("es", { who: { ...settled, spouse: 1234 } }).facts.includes("Está casada."));
+  const alley = full("es", { who: { ...settled, lives: { ...settled.lives, address: { plate: "Callejón La Esperanza # 6" } } } });
+  assert.ok(alley.facts.includes("Vive en el Callejón La Esperanza # 6, en La Cancha"), alley.facts);
+  const long = full("es", { who: { ...settled, visitor: true, lives: { ...settled.lives, address: { plate: "Avenida Circunvalar # 11-43" } } } });
+  assert.equal(long.card[2], "De visita; vive en La Cancha");
+});
+
+test("the street they are on, and the outskirts", () => {
+  const out = { ...where, street: both("Calle 16 con Carrera 7", "Calle 16 with Carrera 7"), zone: { ...ZONE, outskirts: true, where: both("a las afueras, al sur de la ciudad", "on the southern outskirts") } };
+  assert.ok(full("es", { where: out }).facts.includes("Ahora está en El Sur, en la Calle 16 con Carrera 7, a las afueras, al sur de la ciudad, en el andén."), full("es", { where: out }).facts);
+  assert.ok(full("en", { where: out }).facts.includes("Right now she is in El Sur, on Calle 16 with Carrera 7, on the southern outskirts, on the sidewalk."), full("en", { where: out }).facts);
+  assert.ok(full("es", { where: { ...where, zone: { ...ZONE, outskirts: true } } }).facts.includes("a las afueras"));
+});
+
+test("when it does not all fit, tastes go before who, home, Kino and what is on their mind", () => {
+  const filler = both("muy ".repeat(120), "very ".repeat(120));
+  const { facts } = full("es", { who: { ...settled, family: filler, worry: filler, wish: filler }, people: [julian] });
+  assert.ok(facts.length <= 1400);
+  for (const s of ["Vive en la Calle 16", "Está casada", "De Kino recuerda", "Canela", "Trata de usted", "color favorito"]) assert.ok(facts.includes(s), `${s}\n${facts}`);
+});
