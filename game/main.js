@@ -34,7 +34,7 @@ import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents } from "./sound-events.mjs";
 import { createFistButton, drawEnergy, toView } from "./fight-hud.mjs";
 import { createFight } from "./fight.mjs";
-import { createPigeons, createFlap } from "./pigeons.mjs";
+import { createPigeons, createFlap, inView } from "./pigeons.mjs";
 import { createDip } from "./water.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
@@ -50,7 +50,7 @@ globalThis.kino ??= {
 
 const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
-const LEAN = 12, MAX_CITIZENS = 64;
+const LEAN = 12, MAX_CITIZENS = 64, BIRD_MARGIN = 16; // u past the camera's ground: the shake and half a bird
 // The sound of each of the fight's events, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch" };
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true };
@@ -311,9 +311,9 @@ const play = (() => {
       const { pigeons } = city;
       pigeons.update(dt, kinoState, scares, area);
       if (wings(dt, pigeons.took) && health.phase === "alive") {
-        let sum = 0, n = 0;
-        for (let i = 0; i < pigeons.count; i++) if (pigeons.list[i].flying) { sum += pigeons.list[i].x; n++; }
-        playAt("flap", n ? sum / n - kinoState.x : 0, 0.8);
+        let sx = 0, sy = 0, n = 0;
+        for (let i = 0; i < pigeons.count; i++) if (pigeons.list[i].flying) { sx += pigeons.list[i].x; sy += pigeons.list[i].y; n++; }
+        if (n) playAt("flap", sx / n, sy / n, 0.8);
       }
     },
     draw() {
@@ -329,11 +329,14 @@ const play = (() => {
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
       const vis = lights.filter((L) => lightVisible(L, camX, camY, cam.w, cam.h));
       const { pigeons } = city, bird = 16 * camZ / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
-      const free = 127 - pigeons.count - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0);
+      // Only the birds on screen are queued, so those elsewhere take nothing from the lights.
+      let birds = 0;
+      for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
+      const free = 127 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0);
       let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length, 0)); // heads come first in the budget: a shadow never outlives its head
       let room = free - headRoom; // what is left for bars and shadows
       // Birds on the ground are ground marks (under people); flying ones go after the cars.
-      for (let i = 0; i < pigeons.count; i++) if (!pigeons.list[i].flying) drawBird(pigeons.list[i], bird);
+      for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (!b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
       // bars under the cars, heads over them and under Kino; both only for junctions on screen
       for (let j = 0; j < vis.length; j++) {
         const L = vis[j];
@@ -363,7 +366,7 @@ const play = (() => {
       }
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
-        gl.shadow(b.x, b.y + bird * 0.3, bird * 0.5 * k, bird * 0.22 * k);
+        if (inView(b, cam, BIRD_MARGIN)) gl.shadow(b.x, b.y + bird * 0.3, bird * 0.5 * k, bird * 0.22 * k);
       }
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i], v = car.vehicle;
@@ -377,7 +380,7 @@ const play = (() => {
           gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
         }
       }
-      for (let i = 0; i < pigeons.count; i++) if (pigeons.list[i].flying) drawBird(pigeons.list[i], bird);
+      for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
       if (!blink && afloat > 0) drawKino(x, y, size * afloat);
       gl.draw();
       meter.drawEnd();
@@ -414,15 +417,16 @@ const play = (() => {
     if (health.phase === "off") sfx.play("tv-static");
     return true;
   }
-  // A sound from dx units to Kino's side, panned as the street sounds are.
-  function playAt(name, dx, gain) {
+  // A sound at (x, y): panned as the street sounds are, gone 12 tiles from Kino.
+  function playAt(name, x, y, loud = 1) {
+    const dx = x - kinoState.x, gain = loud * (1 - Math.hypot(dx, y - kinoState.y) / (12 * TILE));
+    if (gain <= 0) return;
     place.pan0 = place.pan1 = Math.max(-1, Math.min(1, dx / (3 * TILE)));
     place.gain = gain;
     sfx.play(name, place);
   }
   function onFight(e) {
-    const dx = e.x - kinoState.x, gain = 1 - Math.hypot(dx, e.y - kinoState.y) / (12 * TILE);
-    if (gain > 0) playAt(FIGHT_SOUND[e.type], dx, gain);
+    playAt(FIGHT_SOUND[e.type], e.x, e.y);
     if (LOUD[e.type]) scares.push(e);
     if (PUSH[e.type]) { knockVx = e.dx * PUSH[e.type]; knockVy = e.dy * PUSH[e.type]; knockLeft = KNOCK_MS; }
     if (e.type === "kick") shake.shake(2, 120);

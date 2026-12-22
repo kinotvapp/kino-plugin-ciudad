@@ -25,6 +25,9 @@ export function createFlap({ need = 3, windowMs = 300, restMs = 600 } = {}) {
   };
 }
 
+/** Is the bird within `margin` of the ground the camera sees (cam: centre and size)? A high one only looks further out. */
+export const inView = (b, cam, margin) => Math.abs(b.x - cam.x) <= cam.w / 2 + margin && Math.abs(b.y - cam.y) <= cam.h / 2 + margin;
+
 export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }) {
   let s = seed >>> 0;
   const rand = () => { // mulberry32

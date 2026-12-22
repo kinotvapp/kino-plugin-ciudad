@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createPigeons, createFlap } from "../game/pigeons.mjs";
+import { createPigeons, createFlap, inView } from "../game/pigeons.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { PROPS } from "../game/props.mjs";
@@ -365,4 +365,10 @@ test("wings are heard when 3 birds take off within 300 ms, then not again for 60
 test("a wave of one bird every frame is heard", () => {
   const flap = createFlap();
   assert.deepEqual([flap(16, 1), flap(16, 1), flap(16, 1)], [false, false, true]);
+});
+
+test("only birds in the camera's ground rect and 16 u around it are on screen", () => {
+  const cam = { x: 100, y: 200, w: 300, h: 100 };
+  assert.ok(inView({ x: 266, y: 134 }, cam, 16));
+  for (const b of [{ x: 266.1, y: 200 }, { x: -66.1, y: 200 }, { x: 100, y: 266.1 }, { x: 100, y: 133.9 }]) assert.ok(!inView(b, cam, 16), `${b.x},${b.y}`);
 });
