@@ -75,6 +75,13 @@ test("past whoever lies in the way: round them where there is room, else they wa
   assert.notEqual(narrow.cell(q), narrow.cell(out));
 });
 
+test("whoever ran into a cell with others steps out of it before going on, at a kerb too", () => {
+  const { citizens, put, send, run, cell } = streets(["wwwwww", "wwwwww", "..XX..", "..XX..", "wwwwww"], { mayCross: () => false }), all = [0, 1, 2, 3].map((k) => put(k + 1, k, 0));
+  for (const p of all) { citizens.hold(p); p.x = 80 + p.ox; p.y = 48 + p.oy; citizens.release(p); send(p, 2, 4); }
+  run(4000);
+  assert.equal(new Set(all.map(cell)).size, 4, all.map(cell).join(" "));
+});
+
 test("whoever stays about a place keeps near it, at rest most of the time but not on its doorstep", () => {
   const { citizens, put, at, run, cell } = streets(straight), p = put(1, 5, 1), still = {};
   citizens.keep(p, at(5, 1).x, at(5, 1).y, 2, 1, true);

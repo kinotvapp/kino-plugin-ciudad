@@ -431,11 +431,22 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     return best;
   }
 
+  // Whoever ran shares a cell with others at times: out of it, to one beside it. Whether they do.
+  function stepAside(p, i) {
+    if (vacant(p, i, i)) return false;
+    for (let d = 0; d < 8; d += 2) {
+      const j = i + DY[d] * cols + DX[d];
+      if (kinds[j] === WALK && vacant(p, j, i)) { p.curb = -1; goTo(p, j % cols, Math.floor(j / cols), WALKING); return true; }
+    }
+    return false;
+  }
+
   // One cell on along their way, by the rules of everybody. What is in the way is waited for, changed places with or gone round.
   function errand(p, c, r) {
     const i = r * cols + c;
     p.halt = 0;
     if (p.lost) { p.wait = ASK_MS; return; }
+    if (kinds[i] === WALK && stepAside(p, i)) return;
     // The first of two waits for the other, clear of the crosswalk.
     if (p.leads && p.mate?.id === p.mateId && p.mate.way && !p.mate.lost && !driven(p.mate) && (p.mate.x - p.x) ** 2 + (p.mate.y - p.y) ** 2 > APART * APART && p.alone < WAIT_MATE_MS && kinds[i] === WALK && !mouth(i)) {
       p.wait = ASK_MS; p.alone += ASK_MS;
@@ -622,7 +633,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       if (p.way && !driven(p)) { giveUp(p); p.refused = ban; }
       decide(p, ban);
     } else if (p.wait > 0) p.wait -= dtMs;
-    else if (p.curb >= 0) enter(p, p.curb % cols, Math.floor(p.curb / cols));
+    else if (p.curb >= 0) { if (!(p.way && stepAside(p, cellAt(p.x, p.y)))) enter(p, p.curb % cols, Math.floor(p.curb / cols)); }
     else if (p.move === IDLE) decide(p);
     if (p.move === IDLE) { if (!p.mate || (p.halt += dtMs) > 150) p.phase = 0; return; } // whoever keeps beside somebody stops for a frame at times
     const dodging = p.move === DODGING, sad = feels?.startsWith("sad");
