@@ -74,17 +74,17 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   // ---- What they are doing
   const walks = (s) => s.what === "way", left = (r) => (r.s.to - r.at) / UNIT_MS; // the units they have still to go
   const isDog = (s) => (s.start ? s.for.key : s.key) === "dog";
-  // The stage of the moment `at`; r.s is null while their day is not worked out. A record stands for whoIs: routines.mjs has what it needs of
-  // whoever it has worked out, by their id.
+  const whoOf = (r) => r.who ??= who(r.id);
+  // The stage of the moment `at`; r.s is null while their day is not worked out.
   function live(r, at) {
-    const s = routines.stageAt(r, at);
+    const s = routines.stageAt(whoOf(r), at);
     r.s = s.simple ? null : s;
     r.way = r.ask = r.back = null; r.at = at; r.tries = 0; r.waited = 0; r.ahead = 0;
     if (!r.s) return;
     r.since = 0;
     [r.range, r.rest] = about(s);
-    r.dog = isDog(s) || (!!s.start && isDog(routines.stageAt(r, s.from - 1))); // home again with it, too
-    if (walks(s)) r.ask = routines.askWay(r, s);
+    r.dog = isDog(s) || (!!s.start && isDog(routines.stageAt(whoOf(r), s.from - 1))); // home again with it, too
+    if (walks(s)) r.ask = routines.askWay(whoOf(r), s);
   }
   // Goes on with the search for a way; true when it is there (or there is none).
   function search(r) {
@@ -276,7 +276,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
 
   // Where they are is in view: they come walking, by the way they took to get there, or by one before it; a bit late.
-  const stageBefore = (r, s, n) => { stages--; const q = routines.stageAt(r, s.from - 1); return { s: q, ask: walks(q) ? routines.askWay(r, q) : null, way: null, other: false, n }; };
+  const stageBefore = (r, s, n) => { stages--; const q = routines.stageAt(whoOf(r), s.from - 1); return { s: q, ask: walks(q) ? routines.askWay(whoOf(r), q) : null, way: null, other: false, n }; };
   function comeWalking(r, area, view) {
     const { s, at } = r;
     if (!r.back && stages <= 0) return;
@@ -330,7 +330,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
 
   // ---- Who is near
-  function record(id) { const r = { id, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, range: 0, rest: 0, stray: false, dog: false }; lives.set(id, r); records.push(r); return r; }
+  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, range: 0, rest: 0, stray: false, dog: false }; lives.set(id, r); records.push(r); return r; }
   // From the end of the list to its beginning while going through it: the last one takes the place of whoever goes.
   function forget(r) { lives.delete(r.id); records[records.indexOf(r)] = records.at(-1); records.pop(); }
   // The timetable is asked with squares as high as the area, side by side.
@@ -442,7 +442,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     /** What they are at, in words, { es, en }; null while nobody knows. */
     says(id) {
       const r = lives.get(id);
-      return r?.s && !r.stray ? routines.sayStage(r, Math.max(r.s.from, Math.min(r.at, r.s.to - 1))) : null;
+      return r?.s && !r.stray ? routines.sayStage(whoOf(r), Math.max(r.s.from, Math.min(r.at, r.s.to - 1))) : null;
     },
     /** The like they do on a day, { key, from, to }, or false for none; undefined while nobody knows. */
     liked(id, day) {

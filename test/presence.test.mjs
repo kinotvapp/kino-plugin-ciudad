@@ -30,10 +30,10 @@ function world(days, { known = () => true, gone = () => false, asleep = false, c
   citizens.come = (...a) => { const p = come.apply(citizens, a); if (p) asked.came++; return p; };
   const ids = Object.keys(days).map(Number), again = [], said = [], asked = { step: [], at: [], came: 0 };
   const routines = {
-    stageAt({ id, whole }, ms) { assert.ok(!gone(id), "the day of somebody who drowned"); assert.ok(whole || known(id), `${id} is not worked out: only whoIs says who they are`); asked.at.push(ms); return known(id) ? days[id].find((s) => ms < s.to) ?? days[id].at(-1) : { what: asleep ? "sleep" : "home", place: days[id][0].place, from: 0, to: 1e12, inside: true, simple: true }; },
+    stageAt({ id, whole }, ms) { assert.ok(!gone(id), "the day of somebody who drowned"); assert.ok(whole, `${id}: only whoIs says who they are, also after again()`); asked.at.push(ms); return known(id) ? days[id].find((s) => ms < s.to) ?? days[id].at(-1) : { what: asleep ? "sleep" : "home", place: days[id][0].place, from: 0, to: 1e12, inside: true, simple: true }; },
     dayOf({ id }) { return known(id) ? days[id] : [{ simple: true }]; },
-    askWay({ id }, s) { const out = { way: null, run() { out.way = ways.wayBetween(s.start, s.place, Math.min(id, s.with ?? id)); return true; } }; return out; },
-    sayStage({ id }, ms) { said.push([id, ms]); return { es: `${id} ${this.stageAt({ id }, ms).what}`, en: "" }; },
+    askWay({ id, whole }, s) { assert.ok(whole); const out = { way: null, run() { out.way = ways.wayBetween(s.start, s.place, Math.min(id, s.with ?? id)); return true; } }; return out; },
+    sayStage({ id }, ms) { said.push([id, ms]); return { es: `${id} ${this.stageAt({ id, whole: true }, ms).what}`, en: "" }; },
     timetable: () => ({ ready: () => ids.every(known), step(ms, n) { asked.step.push(n); }, again: (id) => again.push(id),
       near(x, y, r, ms, out) { let n = 0; for (const id of ids) if (!gone(id)) { const s = routines.stageAt({ id, whole: true }, ms); if (!s.inside && !s.simple) out[n++] = id; } return n; } }),
   };
