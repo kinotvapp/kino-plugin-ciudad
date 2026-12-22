@@ -2,8 +2,8 @@
 //
 // createTransit({ objects, signals, isCross, vehicle }): objects, the map's; signals, of signals.mjs; isCross(c, r), a crosswalk
 // cell; vehicle { length, width, kind }, as long as front, bellows and rear together.
-//   lines    [{ name, stops, roof, legs }], stops from one portal to the other; roof: half a portal's length
-//   stops    [{ name, x, y, lines, wait }], x, y by the turnstiles; wait { x, y, w, h }, where people wait
+//   lines    [{ name, stops, roof, legs }], stops from one portal to the other, one a place; roof: half a portal's length
+//   stops    [{ name, x, y, lines, wait }], x, y by the turnstiles or at the kerb; at the kerb each direction has its own, of the same name; wait { x, y, w, h }, where people wait
 //   buses    a fixed array: { x, y, angle, hx, hy, placed, speed, vehicle, line, next (the stop it is at or goes to), doors (open),
 //            inside (some of it is under a portal's roof) }
 //   For whoever rides (game/ride.mjs):
@@ -39,10 +39,10 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
   });
   const middle = (o) => [o.x + o.w / 2, o.y + o.h / 2];
 
-  // One way of a line. All along it is measured from the middle of the portal it starts from, in units; halts and lines: where a nose stops.
-  function legOf([ax, ay], [bx, by], places) {
+  // One way of a line; side: from the portals' middle to its lane, on the right. All along it is measured from the middle of the portal it starts from, in units; halts and lines: where a nose stops.
+  function legOf([ax, ay], [bx, by], places, side) {
     const dir = DIR.findIndex(([x, y]) => x === Math.sign(bx - ax) && y === Math.sign(by - ay)), [hx, hy] = DIR[dir];
-    const side = tile - (tile - width) / 2, x0 = ax - hy * side, y0 = ay + hx * side, along = (x, y) => (x - x0) * hx + (y - y0) * hy, end = along(bx, by); // the busway on the right, close along its platforms: a car that turns out of the lane beside swings its tail in
+    const x0 = ax - hy * side, y0 = ay + hx * side, along = (x, y) => (x - x0) * hx + (y - y0) * hy, end = along(bx, by);
     const halts = places.map(({ stop, at }) => ({ stop, at: along(...at) + length / 2 })).sort((a, b) => a.at - b.at), gates = [];
     // cell by cell: a portal is an even number of them long, so its middle is the edge of one
     const cell = (s) => [Math.floor((x0 + hx * s) / tile), Math.floor((y0 + hy * s) / tile)];
@@ -61,7 +61,12 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
   }
   const lines = [...new Set(stops.flatMap((s) => s.lines))].map((name) => {
     const mine = objects.filter((o) => ["portal", "station"].includes(o.type) && has(o, name)), ends = mine.filter((o) => o.type === "portal").map(middle);
-    const places = mine.map((o) => ({ stop: stops.find((s) => s.name === o.name), at: middle(o) })), legs = [legOf(ends[0], ends[1], places), legOf(ends[1], ends[0], places)];
+    // a median serves both ways, a stop at the kerb the one that has it on its right; at a portal there is one stop for all
+    const [[ax, ay], [bx, by]] = ends, right = (o, k) => { const [x, y] = middle(o); return k * ((y - ay) * Math.sign(bx - ax) - (x - ax) * Math.sign(by - ay)); };
+    const stopOf = (o) => stops.find((s) => s.name === o.name && (o.type === "portal" || (s.x >= o.x && s.x < o.x + o.w && s.y >= o.y && s.y < o.y + o.h)));
+    const names = mine.filter((o) => o.type === "portal").map((o) => o.name), placesOf = (k) => mine.filter((o) => o.type === "portal" || (!names.includes(o.name) && right(o, k) >= 0)).map((o) => ({ stop: stopOf(o), at: middle(o) }));
+    // close along the platforms, as a car that turns out of the lane beside swings its tail in
+    const side = tile + (mine.some((o) => right(o, 1)) ? 1 : -1) * (tile - width) / 2, legs = [legOf(ends[0], ends[1], placesOf(1), side), legOf(ends[1], ends[0], placesOf(-1), side)];
     const portal = mine.find((o) => o.type === "portal"), roof = Math.max(portal.w, portal.h) / 2;
     return { name, roof, stops: legs[0].halts.map((q) => q.stop), legs };
   });
@@ -152,7 +157,7 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
     return null;
   }
   function travelMs(from, to, hour) {
-    const { halts } = lines.find((l) => l.stops.includes(from) && l.stops.includes(to)).legs[0], at = (stop) => halts.find((q) => q.stop === stop).at;
+    const { halts } = lines.find((l) => from.lines.includes(l.name) && to.lines.includes(l.name)).legs[0], at = ({ name }) => halts.find((q) => q.stop.name === name).at;
     return headway(hour) * 1000 / 2 + Math.abs(at(to) - at(from)) / MEAN * 1000; // a game minute is a second
   }
 
