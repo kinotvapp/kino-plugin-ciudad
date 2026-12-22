@@ -905,12 +905,12 @@ test("whoever waits at a stop in view is gone when the buseta is beside them: no
   const p = somebody(), { id } = p, { traffic, presence } = city, { update } = traffic, r = presence.lives.get(id), bus = traffic.cars.find((c) => c.vehicle.id === "buseta");
   put(p.x + 60, p.y);
   Object.assign(r, { s: { ...r.s, what: "bus", key: undefined, inside: true, with: undefined, place: { kind: "stop", x: p.x, y: p.y }, from: clock.ms - 1, to: clock.ms + 1e6 }, way: null, ask: null, back: null, stray: false, at: clock.ms, waited: 0 });
-  citizens.halt(p); // after it, or they would be sent on along the way they were on
-  step(2);
-  const { x, y } = p, there = () => p.id === id && !p.gone, at = (dx, dy) => { Object.assign(bus, { placed: true, speed: 150, hx: 1, hy: 0, x: x + dx, y: y + dy }); step(3); return there(); };
+  const there = () => p.id === id && !p.gone, at = (dx, dy) => { Object.assign(bus, { placed: true, speed: 150, hx: 1, hy: 0, x: p.x + dx, y: p.y + dy }); step(3); return there(); };
   traffic.update = () => {}; // it stands where it is put
   try {
-    traffic.cars.forEach((c) => { if (c !== bus) c.placed = false; });
+    for (const c of traffic.cars) c.placed = false;
+    citizens.halt(p); // only now, or they would be sent on along the way they were on
+    assert.ok(until(() => p.move === 0 && !p.way && !p.lost && !r.ask, 600) && there(), "they do not stand and wait");
     assert.ok(at(-75, 32) && at(-40, 32) && at(75, 32) && at(-20, 32), "gone, and the bus is not there yet");
     assert.ok(at(0, 64), "gone with one across the street");
     assert.ok(!at(-10, 32), "still waiting beside the bus");
