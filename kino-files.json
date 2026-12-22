@@ -312,8 +312,8 @@
     },
     {
       "path": "game/routines.mjs",
-      "bytes": 82275,
-      "sha256": "38bad73d45d0ce36f46799183776f0a04d97f49fee5fd7eafc5ce3817444ca3d"
+      "bytes": 83032,
+      "sha256": "1a6d69256c9ea0507df78a9e3c4bd842be57dc420c8d6a24b290700b51a7f528"
     },
     {
       "path": "game/sfx.mjs",
