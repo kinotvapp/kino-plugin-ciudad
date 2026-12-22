@@ -701,15 +701,15 @@ for (const seed of [7, 8]) test(`the pieces moved whole and the new land between
 
 // Handed out for good with their plates: people live there. "x,y": [plate, floors, homes]
 const TOWERS = {
-  "672,2560": ["Avenida Chicó # 21-41", 5, 16],
-  "1568,2592": ["Avenida Chicó # 20-223", 5, 16],
-  "2720,2560": ["Avenida Chicó # 20-115", 6, 15],
-  "3328,2560": ["Avenida Chicó # 20-59", 5, 16],
-  "4608,2560": ["Avenida Chicó # 19-47", 7, 18],
-  "832,4864": ["Avenida Chicó # 21-28", 7, 18],
-  "1824,4864": ["Avenida Chicó # 20-200", 7, 18],
-  "3424,4864": ["Avenida Chicó # 20-50", 5, 16],
-  "4640,4864": ["Avenida Chicó # 19-46", 5, 16],
+  "672,2560": ["Avenida Chicó # 21-41", 5, 16, "Torre Los Cerezos"],
+  "1568,2592": ["Avenida Chicó # 20-223", 5, 16, "Torre del Virrey"],
+  "2720,2560": ["Avenida Chicó # 20-115", 6, 15, "Torre Los Urapanes"],
+  "3328,2560": ["Avenida Chicó # 20-59", 5, 16, "Torre Santa Bárbara"],
+  "4608,2560": ["Avenida Chicó # 19-47", 7, 18, "Torre del Parque"],
+  "832,4864": ["Avenida Chicó # 21-28", 7, 18, "Torre Los Nogales"],
+  "1824,4864": ["Avenida Chicó # 20-200", 7, 18, "Torre del Lago"],
+  "3424,4864": ["Avenida Chicó # 20-50", 5, 16, "Torre La Cabrera"],
+  "4640,4864": ["Avenida Chicó # 19-46", 5, 16, "Torre Los Magnolios"],
 };
 
 for (const seed of [7, 8]) test(`apartment towers in Chicó (seed ${seed})`, async () => {
@@ -721,7 +721,8 @@ for (const seed of [7, 8]) test(`apartment towers in Chicó (seed ${seed})`, asy
   const ground = (c, r) => m.tileAt("ground", c, r).id, built = (c, r) => m.tileAt("buildings", c, r);
   const rect = (o) => ({ x: o.x, y: o.y, w: o.width, h: o.height });
   const all = layer("houses"), towers = all.filter((o) => prop(o, "style") === "tower"), props = layer("props");
-  if (seed === 7) assert.deepEqual(Object.fromEntries(towers.map((o) => [`${o.x},${o.y}`, ["plate", "floors", "homes"].map((k) => prop(o, k))])), TOWERS);
+  if (seed === 7) assert.deepEqual(Object.fromEntries(towers.map((o) => [`${o.x},${o.y}`, [...["plate", "floors", "homes"].map((k) => prop(o, k)), o.name]])), TOWERS);
+  assert.equal(new Set(towers.map((o) => o.name)).size, towers.length, "every tower has a name of its own");
   assert.ok(towers.length >= 8 && towers.length <= 10, `towers ${towers.length}`);
   const total = towers.reduce((n, o) => n + prop(o, "homes"), 0);
   assert.ok(total >= 130 && total <= 170, `homes ${total}`);
