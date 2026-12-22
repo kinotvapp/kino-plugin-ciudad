@@ -61,12 +61,11 @@ export function buildLanes(cols, rows, isRoad) {
     let c = s.c - dx, r = s.r - dy;
     for (let n = 0; n < 8 && R(c, r) && !index.has(key(c, r, s.dir)); n++) { add(c, r, s.dir); back.push(nodes.at(-1)); c -= dx; r -= dy; }
   }
-  // An overrun cell is kept only for a bend: a turn there must lead onto a lane that starts at that cell and runs on for
-  // 2 more cells. At a T the stem's overrun cell would join the cross street's through lane (a left turn at a light).
+  // An overrun cell is kept only where a turn there leads onto a lane that runs on for 2 more cells: a bend, or a T's
+  // stem turning left onto the cross street (on its own phase, signals.mjs).
   const runs = (c, r, d, sgn) => { const [dx, dy] = DIR[d]; return index.has(key(c + sgn * dx, r + sgn * dy, d)) && index.has(key(c + 2 * sgn * dx, r + 2 * sgn * dy, d)); };
   const sides = (d) => [(d + 1) % 4, (d + 3) % 4];
-  const joins = (c, r, t) => { const [dx, dy] = DIR[t]; return index.has(key(c - dx, r - dy, t)); }; // t is a through lane here
-  const bendTo = (n) => sides(n.dir).some((t) => index.has(key(n.c, n.r, t)) && runs(n.c, n.r, t, 1) && !joins(n.c, n.r, t));
+  const bendTo = (n) => sides(n.dir).some((t) => index.has(key(n.c, n.r, t)) && runs(n.c, n.r, t, 1));
   const drop = new Set([
     ...fwd.filter((n) => !index.has(key(n.c + DIR[n.dir][0], n.r + DIR[n.dir][1], n.dir)) && !bendTo(n)),
     ...back.filter((n) => !index.has(key(n.c - DIR[n.dir][0], n.r - DIR[n.dir][1], n.dir)) && !sides(n.dir).some((t) => index.has(key(n.c, n.r, t)) && runs(n.c, n.r, t, -1))),

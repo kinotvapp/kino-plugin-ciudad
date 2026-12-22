@@ -73,7 +73,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       cruise: CRUISE[vehicle.kind] * (0.9 + 0.2 * rng()), placed: false, wait: 0,
       from: -1, to: -1, ahead: new Int32Array(PLAN), nres: 0, cf: -1, ct: -1,
       tailK: new Int32Array(TAILS), tailD: new Float64Array(TAILS), ntail: 0,
-      boxS: -1, boxQ: 0, swC: -1, swK: new Int32Array(NEAR), nsw: 0, swing: swings.get(vehicle) ?? 0, lineS: -1, lineF: 0, held: false, blk: -1,
+      boxS: -1, boxQ: 0, swC: -1, swK: new Int32Array(NEAR), nsw: 0, swing: swings.get(vehicle) ?? 0, lineS: -1, lineF: 0, held: false, blk: -1, lead: -1, move: 0, skip: -1,
     });
   }
 
@@ -183,11 +183,25 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     for (let p = 0; p <= q; p++) { d += seg(prev, car.ahead[p]); prev = car.ahead[p]; }
     return d;
   }
-  // red, or yellow while the nose can still stop by the line `room` ahead, says stop. With the line one node ahead a car
-  // also stops by the centre of `to` at the latest (nothing past it is held), which for a motorbike comes first: it
-  // must not get there in a frame it starts faster than one frame's brake (speed is lowered by BRAKE * step, then moves).
-  function mustStop(car, s, room) {
-    const st = signals.stateOf(s, now), v = car.speed;
+  // the move (0 straight, 1 right, 3 left) of the route from plan node q (-1: `to`) through the junction past stop node s
+  function moveOf(car, s, q) {
+    const d = nodes[s].dir;
+    let inside = false;
+    for (let p = q; p < PLAN; p++) {
+      const n = p < 0 ? car.to : car.ahead[p];
+      if (inJ[cellOf(n)]) inside = true; else if (inside) return 0;
+      if (nodes[n].dir !== d) return (nodes[n].dir - d + 4) % 4;
+    }
+    return 0;
+  }
+  // the light stop node s shows this car: the left arrow if it turns left there, else the straight-and-right lamp
+  const light = (car, s, q) => (moveOf(car, s, q) === 3 ? signals.leftStateOf(s, now) : signals.stateOf(s, now));
+  // red, or yellow while the nose can still stop by the line `room` ahead, says stop (the light for the route from plan
+  // node q on). With the line one node ahead a car also stops by the centre of `to` at the latest (nothing past it is
+  // held), which for a motorbike comes first: it must not get there in a frame it starts faster than one frame's brake
+  // (speed is lowered by BRAKE * step, then moves).
+  function mustStop(car, s, q, room) {
+    const st = light(car, s, q), v = car.speed;
     if (st <= 0 || v * v / (2 * BRAKE) > room) return false;
     if (s !== car.to || step === 0) return true;
     const b = BRAKE * step, m = Math.ceil(v / b) - 1; // frames that start faster than b
@@ -208,6 +222,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       leadRoom(car, i, pathTo(car, e - 1) + half);
       while (e > car.nres && pathTo(car, e - 1) + half > leadAt) e--;
       if (e < AHEAD && !stopBefore(car, e)) car.blk = leadCar;
+      e = bendRoom(car, i, e);
     }
     if (e > car.nres) {
       const c = conflict(car, i, car.nres, e);
@@ -232,11 +247,37 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     }
     if (car.nres < AHEAD && stopBefore(car, car.nres)) openBox(car, i, car.nres);
   }
+  // A plain bend is kept clear like a junction: the run of contested cells around it is entered only with room for the
+  // whole body after it, even if the car ahead stops now, so a queue that backs up into the bend never parks in the cells
+  // the other lane's turn sweeps. Returns the window end, cut to where the run starts if there is no room.
+  function bendRoom(car, i, e) {
+    for (let r = car.nres; r < e; r++) {
+      const k = cellOf(car.ahead[r]), back = r > 0 ? car.ahead[r - 1] : car.to;
+      if (!contested[k] || inJ[k] || (contested[cellOf(back)] && !inJ[cellOf(back)])) continue; // not the start of a run
+      let z = r, bend = false;
+      for (; z + 1 < PLAN && contested[cellOf(car.ahead[z + 1])] && !inJ[cellOf(car.ahead[z + 1])]; z++) {
+        const n = car.ahead[z + 1];
+        if (cellOf(n) === cellOf(car.ahead[z]) && nodes[n].dir !== nodes[car.ahead[z]].dir) bend = true;
+      }
+      if (!bend) { r = z; continue; }
+      const out = pathTo(car, z) + half + car.vehicle.length;
+      leadRoom(car, i, out + GAP);
+      if (leadCar >= 0 && leadAt - cars[leadCar].vehicle.length / 2 - GAP < out) { car.blk = leadCar; return r; }
+      return e;
+    }
+    return e;
+  }
+
   // Box rule: leaving stop node S (plan q - 1) needs every cell up to the junction, through it and enough after it for
   // the whole body, all at once; on red, or yellow with room to stop, the car waits at the line instead.
   function openBox(car, i, q) {
     const s = q === 0 ? car.to : car.ahead[q - 1], line = pathTo(car, q - 1) + half;
-    if (mustStop(car, s, line - car.vehicle.length / 2)) { car.held = true; return; }
+    if (mustStop(car, s, q, line - car.vehicle.length / 2)) {
+      car.held = true;
+      // a move whose green went by with its way out blocked is given up for another one, rather than waiting a whole cycle
+      if (car.skip >= 0) { skip = car.skip; keep = car.skip; car.skip = -1; for (let r = q; r < PLAN; r++) extend(car, r); skip = keep = -1; }
+      return;
+    }
     if (queued(car, i, line)) return; // the box is for the first car in line, not one stuck behind it
     if (car.nsw) return; // the last turn still holds its swept cells (short block): wait at the line until it lets go
     const need = exitCells(car.vehicle);
@@ -267,8 +308,9 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     }
     if (c >= 0) {
       car.blk = c;
+      car.skip = moveOf(car, s, q);
       // the route past the line is not held yet: draw it again, so a blocked turn or exit can give way to the other one
-      if (car.wait <= BREAK_MS) { for (let r = q; r < PLAN; r++) extend(car, r); return; }
+      if (car.wait <= BREAK_MS) { redraw = s; keep = car.skip; for (let r = q; r < PLAN; r++) extend(car, r); redraw = keep = -1; return; }
       stats.breakerFires++;
     }
     for (let r = q; r < p; r++) claim(i, cellOf(car.ahead[r]));
@@ -319,29 +361,38 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     return false;
   }
 
-  function pickNext(from, straightOnly) {
+  function pickNext(car, from, straightOnly) {
     const nx = nodes[from].next, dir = nodes[from].dir;
     if (nx.length === 1) return nx[0];
     let straight = -1;
     for (let k = 0; k < nx.length; k++) if (nodes[nx[k]].dir === dir) straight = nx[k];
-    if (signals && inJ[cellOf(from)]) return pickAtLight(nx, dir, straight, straightOnly);
+    if (signals && inJ[cellOf(from)]) {
+      // at a signal the car keeps the move it picked at the junction's first node: turn where that move turns, else on
+      if (!straightOnly && car.move) { const t = signals.turnAt(from, car.move); if (t >= 0) return t; }
+      return straight >= 0 ? straight : nx[0]; // shortcut: no straight way only where the picked move turns; a stale move (put()) takes the first link
+    }
     if (straight < 0) return nx[(rng() * nx.length) | 0];
     if (straightOnly || rng() < 0.5) return straight;
     let k = (rng() * (nx.length - 1)) | 0;
     if (nx[k] === straight) k = nx.length - 1; // straight is skipped; the others share the rest evenly
     return nx[k];
   }
-  // At a signal: straight on or right only. A phase lets both directions of an axis go, so a left turn (or a U-turn
-  // link) would cross the oncoming lane; straight lines and right turns never cross. Half go straight when both exist.
-  function pickAtLight(nx, dir, straight, straightOnly) {
-    const right = (dir + 1) % 4;
-    let rights = 0;
-    for (let k = 0; k < nx.length; k++) if (nodes[nx[k]].dir === right) rights++;
-    if (straight >= 0 && (straightOnly || rights === 0 || rng() < 0.5)) return straight;
-    if (rights === 0) return nx[(rng() * nx.length) | 0]; // shortcut: a lane with only a left or U way on keeps it; none in our maps
-    let m = (rng() * rights) | 0;
-    for (let k = 0; k < nx.length; k++) if (nodes[nx[k]].dir === right && m-- === 0) return nx[k];
-    return straight;
+  // A move through a signalled junction, picked at its first node: straight 40 %, right 30 %, left 30 % among those the
+  // junction has (signals.exitOf: never a U-turn; a left only at a T, on its own arrow: light()). A route drawn again at the line
+  // (redraw: its stop node) only swaps to a move that is green now, a move given up (skip) is left out, and with nothing
+  // else allowed the move it had (keep) stays: a swap to a red move would wait a whole cycle.
+  let redraw = -1, skip = -1, keep = -1;
+  const greenNow = (k) => redraw < 0 || (k === 3 ? signals.leftStateOf(redraw, now) : signals.stateOf(redraw, now)) === 0;
+  function pickMove(car, e) {
+    const st = skip !== 0 && signals.exitOf(e, 0) >= 0 && greenNow(0) ? 0.4 : 0, rt = skip !== 1 && signals.exitOf(e, 1) >= 0 && greenNow(1) ? 0.3 : 0;
+    // shortcut: a bus or truck turning left (a one-cell quarter circle in the far junction cell) swings ~5 u over the sidewalk
+    // corner, so heavy vehicles go straight or right; upgrade with a wider left-turn curve
+    const lt = skip !== 3 && car.vehicle.kind !== "heavy" && signals.exitOf(e, 3) >= 0 && greenNow(3) ? 0.3 : 0;
+    const k = keep;
+    redraw = skip = keep = -1; // only the junction right after the line
+    if (st + rt + lt === 0) return k; // nothing else allowed: the move it had
+    const x = rng() * (st + rt + lt);
+    return x < st ? 0 : x < st + rt ? 1 : 3;
   }
   // one turn per junction crossing: no loops inside a box, so its route always fits the plan
   function turned(car, q) {
@@ -354,7 +405,11 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   }
   // a bend (outside junctions) gets one turn per cell too: the link back to the cell's other lane would make a 2-cycle
   const sameCell = (car, q) => cellOf(q === 0 ? car.to : car.ahead[q - 1]) === cellOf(q === 0 ? car.from : q === 1 ? car.to : car.ahead[q - 2]);
-  const extend = (car, q) => { car.ahead[q] = pickNext(q === 0 ? car.to : car.ahead[q - 1], signals !== null && (turned(car, q - 1) || sameCell(car, q))); };
+  const extend = (car, q) => {
+    const from = q === 0 ? car.to : car.ahead[q - 1];
+    if (signals && inJ[cellOf(from)] && !inJ[cellOf(q === 0 ? car.from : q === 1 ? car.to : car.ahead[q - 2])]) car.move = pickMove(car, from);
+    car.ahead[q] = pickNext(car, from, signals !== null && (turned(car, q - 1) || sameCell(car, q)));
+  };
 
   // The body: the track point, except within `half` of a corner, where it rides the quarter circle of radius `half`
   // that joins the two legs (inside the turn cell; a U-turn's two corners make a half loop), heading along its tangent.
@@ -398,7 +453,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   }
 
   function start(car, i, n, to, after) {
-    car.from = n; car.to = to; car.wait = 0; car.placed = true;
+    car.from = n; car.to = to; car.wait = 0; car.placed = true; car.skip = -1;
     car.ahead[0] = after;
     for (let q = 1; q < PLAN; q++) extend(car, q);
     car.cf = cellOf(n); car.ct = cellOf(to); car.nres = car.ntail = 0; car.boxS = car.lineS = -1;
@@ -425,11 +480,11 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
         if (Math.hypot(o.tx - x, o.ty - y) < need) { ok = false; break; }
       }
       if (!ok) continue;
-      const to = pickNext(n, false);
+      const to = pickNext(car, n, false);
       const k0 = cellOf(n), k1 = cellOf(to);
       if (noSpawn[k0] || noSpawn[k1] || (contested[k0] && owner[k0] !== 0) || (contested[k1] && owner[k1] !== 0)) continue;
       car.tx = x; car.ty = y;
-      start(car, i, n, to, pickNext(to, signals !== null && cellOf(to) === cellOf(n)));
+      start(car, i, n, to, pickNext(car, to, signals !== null && cellOf(to) === cellOf(n)));
       // no popping in already committed to a light, nor at the back of a queue (a car within QUEUE ahead on the route),
       // nor too near a curve to slow down for it
       const v2 = car.speed * car.speed, curve = curveAhead(car, v2 / BRAKE);
@@ -454,6 +509,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       car.held = false; car.blk = -1;
       const len = car.vehicle.length, hx = car.hx, hy = car.hy;
       const room = leadRoom(car, i, len + GAP + (car.speed * car.speed) / (2 * BRAKE));
+      car.lead = leadCar;
       let target = car.cruise;
       if (room < Infinity) target = Math.min(target, room > 0 ? Math.sqrt(2 * BRAKE * room) : 0);
       // curves at V_TURN, braking for them with half the brake
@@ -463,7 +519,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (car.boxS >= 0) {
         const r = pathTo(car, car.boxQ - 1) + half - len / 2;
         if (r < 0) car.boxS = -1;
-        else if (mustStop(car, car.boxS, r)) {
+        else if (mustStop(car, car.boxS, car.boxQ, r)) {
           const a = car.boxQ, b = car.nres;
           car.nres = a; car.boxS = -1;
           for (let q = a; q < b; q++) drop(car, i, cellOf(car.ahead[q]));
@@ -507,22 +563,34 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       }
       // the breaker clock runs only while a crossing car's reservation holds us back, not a light or a queue ahead
       const b = car.blk >= 0 ? cars[car.blk] : null;
-      car.wait = car.speed < SLOW && car.nres < AHEAD && !car.held && !(signals && b && b.hx * hx + b.hy * hy >= 0.5) ? car.wait + dt * 1000 : 0;
+      car.wait = car.speed < SLOW && car.nres < AHEAD && !car.held && !(signals && b && (b.hx * hx + b.hy * hy >= 0.5 || inLine(i))) ? car.wait + dt * 1000 : 0;
       if (car.nsw) releaseSwing(car, i, false);
       if (signals) countRedEntry(car, len);
       pose(car);
     }
   }
 
-  // a red entry: the nose crosses a stop node's line (its cell edge toward the junction) while that light is red
+  // The cars holding car i back (each one's blocker, else the car it follows) end at one waiting at a light or at one
+  // that moves: a queue that drains, not a gridlock. A chain back to i, or into a stopped car nothing holds, is one.
+  function inLine(i) {
+    let j = cars[i].blk;
+    for (let g = 0; g < cars.length && j >= 0 && j !== i; g++) {
+      const o = cars[j];
+      if (o.held || o.speed >= SLOW) return true;
+      j = o.blk >= 0 ? o.blk : o.lead;
+    }
+    return false;
+  }
+
+  // a red entry: the nose crosses a stop node's line (its cell edge toward the junction) while the car's light is red
   function countRedEntry(car, len) {
     const dTo = Math.hypot(cx(car.to) - car.tx, cy(car.to) - car.ty);
-    let s = -1, dist = 0;
-    if (stopOf[car.from] >= 0) { s = car.from; dist = dTo - seg(car.from, car.to); }
+    let s = -1, dist = 0, q = 0;
+    if (stopOf[car.from] >= 0) { s = car.from; dist = dTo - seg(car.from, car.to); q = -1; }
     else if (stopOf[car.to] >= 0) { s = car.to; dist = dTo; }
     if (s < 0) return;
     const f = len / 2 - dist - half;
-    if (s === car.lineS && car.lineF <= 0 && f > 0 && signals.stateOf(s, now) === 2) stats.redEntries++;
+    if (s === car.lineS && car.lineF <= 0 && f > 0 && light(car, s, q) === 2) stats.redEntries++;
     car.lineS = s; car.lineF = f;
   }
 

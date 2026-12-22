@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildLanes, laneCells } from "../game/lanes.mjs";
+import { buildLanes, laneCells, DIR } from "../game/lanes.mjs";
 import { createTraffic, swingMask } from "../game/traffic.mjs";
 import { buildSignals } from "../game/signals.mjs";
 
@@ -148,7 +148,7 @@ test("a turn sweeps more cells around the turn cell for a longer body", () => {
 // --- traffic lights (lattice junction at cells 14-15 x 14-15; southbound lane is column 14, its stop node (14,13)) ---
 const SIG = buildSignals(lanes, SIZE, SIZE, () => false);
 const LINE = 14 * T; // the stop node's cell edge toward the junction
-const lit = (light) => ({ ...SIG, stateOf: (i) => (SIG.stopOf[i] >= 0 ? light.state : -1) });
+const lit = (light) => ({ ...SIG, stateOf: (i) => (SIG.stopOf[i] >= 0 ? light.state : -1), leftStateOf: (i) => (SIG.stopOf[i] >= 0 ? light.state : -1) });
 const taxi = [vehicles[0]];
 const south = (tr, i, r) => tr.put(i, 14 * T + 16, r * T + 16, lanes.at(14, r, 2), lanes.at(14, r + 1, 2), lanes.at(14, r + 2, 2));
 const inJunction = (c) => { const k = Math.floor(c.x / T), r = Math.floor(c.y / T); return k >= 14 && k <= 15 && r >= 14 && r <= 15; };
@@ -212,6 +212,66 @@ test("lights: a motorbike caught by yellow in the stop node's cell stops without
   assert.ok(cases >= 500, `cases ${cases}`);
   assert.equal(snaps, 0, `snaps ${snaps}, worst drop ${worst.toFixed(1)} u/s`);
   assert.equal(reds, 0, "red entries");
+});
+
+// Watch every car's nose cross a stop line: is its route through that junction a left turn, and was its light (the arrow
+// for a left, else the straight-and-right lamp) red then? Counts lefts and other moves per junction kind (3 a T, 4 a 4-way).
+function lineCrossings(L, S, n, count, ms) {
+  const J = new Uint8Array(n * n);
+  for (const j of S.junctions) for (const x of j.cells) J[x.r * n + x.c] = j.approaches.length;
+  const turnsLeft = (route, s) => {
+    const d = L.nodes[s].dir;
+    let inside = false;
+    for (let p = route.indexOf(s) + 1; p < route.length; p++) {
+      const nd = L.nodes[route[p]];
+      if (J[nd.r * n + nd.c]) inside = true; else if (inside) return false;
+      if (nd.dir === (d + 3) % 4) return true;
+    }
+    return false;
+  };
+  const tr = createTraffic({ lanes: L, tile: T, vehicles, count, seed: 7, signals: S });
+  const ref = new Int32Array(count).fill(-1), front = new Float64Array(count);
+  const out = { lefts: { 3: 0, 4: 0 }, others: 0, wrong: [], tr };
+  for (let t = 16; t <= ms; t += 16) {
+    tr.update(16, n * T / 2, n * T / 2, 1e9, 0, t);
+    tr.cars.forEach((c, i) => {
+      if (!c.placed) return;
+      if (S.stopOf[c.to] >= 0 && c.to !== ref[i]) { ref[i] = c.to; front[i] = -Infinity; }
+      if (ref[i] < 0) return;
+      const s = L.nodes[ref[i]], [dx, dy] = DIR[s.dir];
+      const f = (c.x + c.hx * c.vehicle.length / 2 - s.c * T - 16 - dx * 16) * dx + (c.y + c.hy * c.vehicle.length / 2 - s.r * T - 16 - dy * 16) * dy;
+      if (front[i] <= 0 && f > 0) { // the nose crosses the line now
+        const left = turnsLeft([c.from, c.to, ...c.ahead], ref[i]), kind = S.junctions[S.stopOf[ref[i]] >> 2].approaches.length;
+        if (left) out.lefts[kind]++; else out.others++;
+        if ((left ? S.leftStateOf : S.stateOf)(ref[i], t) === 2) out.wrong.push(`${left ? "left" : "go"} t=${t}`);
+      }
+      front[i] = f;
+      if (f > 2 * T) ref[i] = -1;
+    });
+  }
+  return out;
+}
+
+test("lights: no left turn at a 4-way junction; straight and right only on their phase", () => {
+  const { lefts, others, wrong, tr } = lineCrossings(lanes, SIG, SIZE, 20, 180000);
+  assert.ok(others >= 30, `straight or right ${others}`);
+  assert.equal(lefts[4], 0, "left turns at 4-way junctions");
+  assert.deepEqual(wrong, []);
+  assert.equal(tr.stats.redEntries, 0);
+  assert.equal(tr.stats.breakerFires, 0);
+});
+
+test("lights: at a T a car turns left only on its arrow (or the stem's phase)", () => {
+  // a ring road with a street across its middle: two T junctions, four bends
+  const n = 28, rd = (c, r) => c >= 2 && r >= 2 && c < n - 2 && r < n - 2 && (c < 4 || c >= n - 4 || r < 4 || r >= n - 4 || (c >= 13 && c < 15));
+  const L = buildLanes(n, n, rd), S = buildSignals(L, n, n, () => false);
+  assert.equal(S.junctions.length, 2);
+  assert.ok(S.junctions.every((j) => j.approaches.length === 3 && j.cycle === 29000));
+  const { lefts, others, wrong, tr } = lineCrossings(L, S, n, 10, 240000);
+  assert.ok(lefts[3] >= 10 && others >= 10, `lefts ${lefts[3]}, straight or right ${others}`);
+  assert.deepEqual(wrong, []);
+  assert.equal(tr.stats.redEntries, 0);
+  assert.equal(tr.stats.breakerFires, 0);
 });
 
 test("lights: on green a car waits at the line while its exits are blocked, never inside the junction", () => {

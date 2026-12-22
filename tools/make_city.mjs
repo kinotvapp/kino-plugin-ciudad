@@ -65,10 +65,12 @@ export function makeCity(seed = 7) {
     else if (Y.cls[r] === "A" && X.cls[c] !== "A" && near(X.cls, c, ringIdx(r))) ground[at(c, r)] = CROSSWALK;
   }
 
-  // Corner aprons: at the 4 ring-road bends the inner edge-sidewalk cells beside the corner become asphalt (drawn flipped, so
-  // buildLanes' laneRoad skips them): a long body turning in the outermost corner cell overhangs the road edge by up to ~21 u.
+  // Aprons: at the 4 ring-road bends, and where a street meets the ring (a T: its left turns use the outer lane), the inner
+  // edge-sidewalk cells beside it become asphalt (drawn flipped, so buildLanes' laneRoad skips them): a long body turning in
+  // the outermost lane overhangs the road edge by up to ~21 u. A T's apron runs one cell past the street on each side.
   const APRON = 0x80000000, span = (i) => (i >= 2 && i <= 5) || (i >= N - 6 && i <= N - 3), edgeIn = (i) => i === 2 || i === N - 3;
-  const apron = (c, r) => (edgeIn(c) && span(r)) || (edgeIn(r) && span(c));
+  const street = (cls, i) => [i - 1, i, i + 1].some((j) => cls[j] === "A" && !ringIdx(j));
+  const apron = (c, r) => (edgeIn(c) && (span(r) || street(Y.cls, r))) || (edgeIn(r) && (span(c) || street(X.cls, c)));
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (apron(c, r)) ground[at(c, r)] = ASPHALT;
 
   // Park and plaza blocks: inside the grid, never on the outer row or column of blocks.

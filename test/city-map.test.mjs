@@ -97,7 +97,7 @@ test("building floors match the design: ring is 2 floors, tallest is 8, none is 
   assert.equal(hist[1], undefined, JSON.stringify(hist));
 });
 
-test("a 2-wide ring road runs inside two edge-sidewalk rows on all four sides; corner aprons are flipped asphalt", () => {
+test("a 2-wide ring road runs inside two edge-sidewalk rows on all four sides; aprons at its corners and Ts are flipped asphalt", () => {
   for (let i = 3; i < N - 3; i++) for (const k of [3, 4, N - 5, N - 4]) {
     assert.ok(isRoad(i, k), `row ${k} col ${i}`);
     assert.ok(isRoad(k, i), `col ${k} row ${i}`);
@@ -105,5 +105,5 @@ test("a 2-wide ring road runs inside two edge-sidewalk rows on all four sides; c
   for (let i = 1; i < N - 1; i++) for (const [c, r] of [[i, 1], [i, N - 2], [1, i], [N - 2, i]]) assert.equal(gid(c, r), 1, `outer edge sidewalk ${c},${r}`);
   let aprons = 0;
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (map.tileAt("ground", c, r).flipH) { aprons++; assert.equal(gid(c, r), 0); assert.ok(!isRoad(c, r), "apron is not lane road"); assert.ok(c === 2 || r === 2 || c === N - 3 || r === N - 3); }
-  assert.equal(aprons, 4 * 7, "7 apron cells per corner");
+  assert.equal(aprons, 4 * 7 + 20 * 4 + 4 * 5, "7 apron cells per corner, 4 per T of a 2-wide street (20), 5 per avenue T (4)");
 });

@@ -32,3 +32,13 @@ strongly connected (every lane node can reach every other), and the outer ring l
 (a) Protected arrows on fixed timing (picked): conflict-free with the box rule, timing stays a pure function of time.
 (b) Permissive lefts that yield to oncoming traffic: shorter cycles but gap acceptance is the fragile part.
 (c) Arrows only when a car waits (actuated): better flow, but the light state would depend on traffic, harder to test.
+
+## Ruling (after the first implementation)
+
+Arrows only at T junctions. At 4-way junctions the two opposing lefts need each other's first cell on this grid, so a
+shared 4 s arrow lets one through and starves the other; with arrows on every 4-way the sims measured moving 0.31-0.36
+and waits up to 55 s. 4-way junctions keep the two-phase 22 s cycle (straight and right only, no left or U-turn); T
+junctions keep the three phases above (29 s). Max wait is bounded per junction kind: its cycle + 10 s (4-way 32 s, T
+39 s). Buses and trucks never turn left (their tight left curve swings over the sidewalk corner). A left or straight
+move whose green goes by with its way out blocked is given up for another move at the next red. A vehicle-actuated
+arrow is the future option for 4-way junctions.

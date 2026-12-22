@@ -1,5 +1,6 @@
-// Long traffic simulations on the real city with lights: no car-car overlap, no red-light entry, no gridlock breaker,
-// no car stopped inside a junction, no left turn at a light, waits under a cycle + 10 s, >= 40 % of car-frames moving.
+// Long traffic simulations on the real city with lights: no car-car overlap, no red-light entry (a left turn obeys its
+// arrow), no gridlock breaker, no car stopped inside a junction, no U-turn at a light, left turns at T junctions only,
+// the outer ring lane gets cars in and out, waits under the junction's cycle + 10 s, >= 40 % of car-frames moving.
 // Seeds 1-3 x 20/40 cars x 10 min take ~10 s; KINO_SIM_FULL=1 also prints the numbers.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -22,8 +23,33 @@ const lanes = buildLanes(cols, rows, laneRoad(map));
 const signals = buildSignals(lanes, cols, rows, (c, r) => gid(c, r) === 3);
 const nodes = lanes.nodes;
 const inJ = new Uint8Array(cols * rows);
-for (const j of signals.junctions) for (const x of j.cells) inJ[x.r * cols + x.c] = 1;
+for (const j of signals.junctions) for (const x of j.cells) inJ[x.r * cols + x.c] = j.approaches.length; // 3 a T, 4 a 4-way
 const CYCLE = Math.max(...signals.junctions.map((j) => j.cycle));
+const CYCLE4 = signals.junctions.find((j) => j.approaches.length === 4).cycle, CYCLE_T = signals.junctions.find((j) => j.approaches.length === 3).cycle;
+// the kind of junction (3 or 4 approaches) whose stop line comes first on a car's route, 0 if none in its plan
+function nextJunction(c) {
+  for (let p = 0; p < c.ahead.length + 2; p++) {
+    const n = p === 0 ? c.from : p === 1 ? c.to : c.ahead[p - 2];
+    if (signals.stopOf[n] >= 0) return signals.junctions[signals.stopOf[n] >> 2].approaches.length;
+  }
+  return 0;
+}
+// the outer lane of the ring road (counter-clockwise: west on top, south on the left, east at the bottom, north on the right)
+let cMin = Infinity, cMax = -1, rMin = Infinity, rMax = -1;
+for (const n of nodes) { cMin = Math.min(cMin, n.c); cMax = Math.max(cMax, n.c); rMin = Math.min(rMin, n.r); rMax = Math.max(rMax, n.r); }
+const outer = nodes.map((n) => (n.r === rMin && n.dir === 3) || (n.c === cMin && n.dir === 2) || (n.r === rMax && n.dir === 1) || (n.c === cMax && n.dir === 0));
+// does the route after stop node s turn left inside the junction it leads to? (route: from, to, then the plan)
+function turnsLeft(c, s) {
+  const d = nodes[s].dir;
+  let inside = false, p = c.from === s ? 0 : c.to === s ? 1 : -1;
+  if (p < 0) { p = c.ahead.indexOf(s) + 2; if (p < 2) return false; }
+  for (p++; p < c.ahead.length + 2; p++) {
+    const n = nodes[p === 1 ? c.to : c.ahead[p - 2]];
+    if (inJ[n.r * cols + n.c]) inside = true; else if (inside) return false;
+    if (n.dir === (d + 3) % 4) return true;
+  }
+  return false;
+}
 
 // camera radii as main.js computes them while Kino runs on a 2400x1080 phone
 const cam = { x: 0, y: 0, w: 0, h: 0 };
@@ -67,10 +93,10 @@ function turnMetrics(m, c, before, mx, my, moved) {
 
 function simulate(seed, count) {
   const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals });
-  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0, roadChecks: 0, cornerChecks: 0 };
+  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, leftTurns: 0, leftsAt4: 0, maxWait4: 0, maxWaitT: 0, ringIn: 0, ringOut: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0, roadChecks: 0, cornerChecks: 0 };
   const wait = new Float64Array(count), px = new Float64Array(count), py = new Float64Array(count), pa = new Float64Array(count);
   const pf = new Int32Array(count).fill(-1), pt = new Int32Array(count).fill(-1), pn = new Int32Array(count).fill(-1);
-  const ref = new Int32Array(count).fill(-1), front = new Float64Array(count), dir = new Int8Array(count).fill(-1), was = new Uint8Array(count);
+  const lastTo = new Int32Array(count), ref = new Int32Array(count).fill(-1), front = new Float64Array(count), dir = new Int8Array(count).fill(-1), was = new Uint8Array(count);
   const per = SIM_MS / spots.length, drop = new Float64Array(count);
   for (let t = 0; t < SIM_MS; t += STEP) {
     const [x, y] = spots[Math.floor(t / per)];
@@ -89,23 +115,30 @@ function simulate(seed, count) {
       m.frames++;
       if (drop[i] - c.speed > 400 * STEP / 1000 + 1e-6) m.snaps++;
       drop[i] = c.speed;
-      if (c.speed > 20) { m.moving++; wait[i] = 0; } else m.maxWait = Math.max(m.maxWait, wait[i] += STEP);
+      if (c.speed > 20) { m.moving++; wait[i] = 0; } else {
+        m.maxWait = Math.max(m.maxWait, wait[i] += STEP);
+        const k = nextJunction(c);
+        if (k === 4) m.maxWait4 = Math.max(m.maxWait4, wait[i]); else if (k === 3) m.maxWaitT = Math.max(m.maxWaitT, wait[i]);
+      }
       const at = (k) => inJ[Math.floor((c.y + c.hy * k) / T) * cols + Math.floor((c.x + c.hx * k) / T)];
       const here = at(0), half = c.vehicle.length / 2 - 2; // 2 u in from the ends: the stop line is the junction edge
       if (c.speed <= 20 && (here || at(half) || at(-half))) m.stoppedInJunction++; // centre, nose or tail on a junction cell // same threshold as waiting / moving
       if (here && !was[i]) m.junctionEntries++;
       was[i] = here;
-      // a left turn or a U-turn: the lane we head for swings counter-clockwise or reverses while we are on a junction cell
+      // a U-turn (the lane we head for reverses) or a left turn (it swings counter-clockwise) while on a junction cell
       const d = nodes[c.to].dir;
-      if (dir[i] >= 0 && (d === (dir[i] + 3) % 4 || d === (dir[i] + 2) % 4) && here) m.bannedTurns++;
+      if (dir[i] >= 0 && d === (dir[i] + 2) % 4 && here) m.bannedTurns++;
+      if (dir[i] >= 0 && d === (dir[i] + 3) % 4 && here) { m.leftTurns++; if (here === 4) m.leftsAt4++; }
       dir[i] = d;
+      if (!jumped && c.to !== lastTo[i]) { if (outer[c.to] && !outer[lastTo[i]]) m.ringIn++; if (!outer[c.to] && outer[lastTo[i]]) m.ringOut++; }
+      lastTo[i] = c.to;
       // red entry, measured here independently of the traffic module: the front crosses the stop line on red
       if (signals.stopOf[c.to] >= 0 && c.to !== ref[i]) { ref[i] = c.to; front[i] = -Infinity; }
       if (ref[i] >= 0) {
         const s = nodes[ref[i]], [dx, dy] = DIR[s.dir];
         const lx = s.c * T + 16 + dx * 16, ly = s.r * T + 16 + dy * 16;
         const f = (c.x + c.hx * c.vehicle.length / 2 - lx) * dx + (c.y + c.hy * c.vehicle.length / 2 - ly) * dy;
-        if (front[i] <= 0 && f > 0 && signals.stateOf(ref[i], now) === 2) m.redEntries++;
+        if (front[i] <= 0 && f > 0 && (turnsLeft(c, ref[i]) ? signals.leftStateOf : signals.stateOf)(ref[i], now) === 2) m.redEntries++;
         front[i] = f;
         if (f > 2 * T) ref[i] = -1;
       }
@@ -137,9 +170,14 @@ for (const seed of SEEDS) for (const count of COUNTS) {
     assert.equal(m.breakerFires, 0, "breaker fires");
     assert.equal(m.stoppedInJunction, 0, "car-frames stopped inside a junction");
     assert.equal(m.snaps, 0, "frames where speed dropped faster than the brake");
-    assert.equal(m.bannedTurns, 0, "left turns or U-turns at signalled junctions");
+    assert.equal(m.bannedTurns, 0, "U-turns at signalled junctions");
+    assert.ok(m.leftTurns > m.leftsAt4, "left turns on T arrows");
+    assert.equal(m.leftsAt4, 0, "left turns at 4-way junctions");
+    assert.ok(m.ringIn > 0 && m.ringOut > 0, `outer ring lane entered ${m.ringIn}, left ${m.ringOut}`);
     assert.ok(m.junctionEntries >= 500, `junction entries ${m.junctionEntries}`); // ~1 200 (20 cars) / ~2 200 (40) measured
     assert.ok(m.maxWait < CYCLE + 10000, `max wait ${m.maxWait} ms`);
+    assert.ok(m.maxWait4 < CYCLE4 + 10000, `max wait before a 4-way ${m.maxWait4} ms`);
+    assert.ok(m.maxWaitT < CYCLE_T + 10000, `max wait before a T ${m.maxWaitT} ms`);
     assert.ok(m.movingFraction >= 0.4, `moving ${m.movingFraction.toFixed(3)}`);
     assert.ok(m.turnFrames >= 1000, `turning frames ${m.turnFrames}`);
     assert.ok(m.turnRate <= 8, `heading change ${m.turnRate.toFixed(1)} deg/frame`);
@@ -174,7 +212,7 @@ test("ring corners: 30 cars, camera on each corner, no breaker, no overlap, no s
           if (d > 0.01) { tot.turnFrames++; tot.turnRate = Math.max(tot.turnRate, d); tot.turnSpeed = Math.max(tot.turnSpeed, a.speed); }
         }
         was[i] = 1; pv[i] = a.speed; pa[i] = a.angle; px[i] = a.x; py[i] = a.y;
-        if (tr.stats.breakerFires === 0) for (let j = i + 1; j < count; j++) {
+        for (let j = i + 1; j < count; j++) {
           const b = tr.cars[j];
           if (b.placed && Math.abs(a.x - b.x) < 90 && Math.abs(a.y - b.y) < 90 && depth(a, b) > 2) tot.overlaps++;
         }
@@ -185,10 +223,8 @@ test("ring corners: 30 cars, camera on each corner, no breaker, no overlap, no s
     tot.fires += tr.stats.breakerFires;
   }
   if (FULL) console.log("corners", corners.size, JSON.stringify(tot));
-  // shortcut: a standing red-light queue that spills back to a corner can still hold a car past the 20 s breaker (one event, ~7
-  // frames of fires); the 2-cycle jam is gone, queue spillback is not solved. Overlaps are counted until the first fire.
-  assert.ok(tot.worst <= 8, `breaker fires on one corner ${tot.worst}`);
-  assert.equal(tot.overlaps, 0, "overlap frames before any breaker fire");
+  assert.equal(tot.fires, 0, `breaker fires (worst corner ${tot.worst})`);
+  assert.equal(tot.overlaps, 0, "overlap frames");
   assert.equal(tot.snaps, 0, "speed drops faster than the brake");
   assert.ok(tot.turnFrames > 0);
   assert.ok(tot.turnSpeed <= 70, `turn speed ${tot.turnSpeed.toFixed(1)}`);
