@@ -179,7 +179,7 @@ const PASTS = {
   nothing: () => {}, hit: (m, p) => m.note(p.id, "hit", { es: "la plaza", en: "the plaza" }), robbed: (m, p) => { m.note(p.id, "hit"); m.note(p.id, "robbed"); }, lost: (m, p) => { m.note(p.id, "hit"); m.note(p.id, "lost_to_kino"); },
   won: (m, p) => m.note(p.id, "beat_kino"), ran: (m, p) => m.note(p.id, "ran_away"), bumped: (m, p) => m.note(p.id, "bumped"), saw: (m, p) => m.note(p.id, "saw_fight"), sawRobbery: (m, p) => m.note(p.id, "saw_robbery", "el parque", 109),
   spouse: (m, p) => p.spouse !== null && m.note(p.spouse, "hit"), spouseOther: (m, p) => p.spouse !== null && m.note(p.spouse, "hit", "x", 109), fought: (m, p) => m.note(p.id, "hit", "x", 109), others: (m, p) => m.note(p.id, "saw_fight", "x", 109),
-  accident: (m, p) => m.note(p.id, "run_over", "x", null), sawAccident: (m, p) => m.note(p.id, "saw_run_over", "x", null), drowned: (m, p) => m.note(p.id, "neighbour_drowned", "el lago", 109), widowed: (m, p) => p.spouse !== null && m.note(p.id, "neighbour_drowned", "el lago", p.spouse),
+  accident: (m, p) => m.note(p.id, "run_over", "x", null), both: (m, p) => { m.note(p.id, "run_over", "x", null); m.note(p.id, "hit", "x", 109); }, sawAccident: (m, p) => m.note(p.id, "saw_run_over", "x", null), drowned: (m, p) => m.note(p.id, "neighbour_drowned", "el lago", 109), widowed: (m, p) => p.spouse !== null && m.note(p.id, "neighbour_drowned", "el lago", p.spouse),
 };
 const texts = (turn) => [turn.line, turn.after].filter(Boolean);
 
@@ -285,6 +285,33 @@ test("the afraid and the angry are won back slowly: an apology a day, and it ope
     if (next.state === "over") { denied++; assert.ok(next.after); assert.ok(!city_.memory.of(x.id).some((e) => e.what === "talked")); }
   }
   assert.ok(denied > 10 && denied < 50, `${denied} of 60 deny`);
+});
+
+test("their expressions: here and there, once each in a conversation, and never on top of grief", async () => {
+  let with_ = 0, all = 0, sad = 0;
+  for (const p of everybody.filter((_, n) => n % 7 === 0)) {
+    const c = city(T0), talk = talkWith(p, c), words = p.speech.words.filter((w) => T.SEASON[w.es]).map((w) => w.es), used = [];
+    let turn = talk.open();
+    while (turn.state === "open") {
+      const i = Math.max(0, pickKind(turn, "topic")), { topic } = turn.options[i];
+      turn = await after(talk, i);
+      const raw = topic && saysOf(topic, "es").map((x) => x.text).find((x) => turn.line === x || turn.line.startsWith(x.slice(0, -1)) || turn.line.endsWith(` ${x}`));
+      if (topic) assert.ok(raw, turn.line);
+      if (raw && raw !== turn.line) { with_++; const added = turn.line.replace(raw.slice(0, -1), "").toLowerCase(); used.push(...words.filter((w) => added.includes(w))); }
+      all++;
+    }
+    assert.equal(new Set(used).size, used.length, used.join(" "));
+    if (p.spouse === null) continue;
+    const grief = city(T0, { gone: [p.spouse] });
+    PASTS.widowed(grief.memory, p);
+    const low = talkWith(p, grief), first = low.open(), i = first.options.findIndex((o) => o.topic?.key === "loss");
+    if (i < 0) continue;
+    const next = await after(low, i);
+    assert.ok(saysOf(first.options[i].topic, "es").some((x) => x.text === next.line), next.line);
+    sad++;
+  }
+  assert.ok(with_ / all > 0.08 && with_ / all < 0.4, `${with_} of ${all}`);
+  assert.ok(sad > 100, `${sad}`);
 });
 
 test("anger that passes while they talk does not break the talk", async () => {
@@ -507,6 +534,8 @@ test("what the player writes is only something said: cut, answered in the role, 
   const angry = talkWith(plainOne, cross); angry.open();
   const no = await angry.say("¿Tiene mascota?").reply;
   assert.ok(!no.options.some((o) => o.kind === "topic"));
+  angry.leave();
+  assert.ok(!cross.memory.of(plainOne.id).some((e) => e.what === "talked"), "that was no conversation");
 });
 
 test("nothing in a frame: the topics and an answer of everybody take little", () => {
