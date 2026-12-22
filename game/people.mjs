@@ -14,8 +14,11 @@ const SPOT = 160; // a landmark this close names where something happened
 const SECTOR_PX = 8 * 32, GONE = "ciudad.gone", SAVE_MS = 5000;
 // What changes a walk, made once: manner() is asked for everybody on screen every frame.
 const SAD = { null: "sad", scared: "sad scared", angry: "sad angry" };
+// What changes somebody's day, as routines.mjs calls it. It is read from their memory, which is kept: so it holds after a reload.
+const CHANGES = { robbed: "robbed", lost_to_kino: "hurt", run_over: "hurt" };
 
-export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure }) {
+export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure, days = null }) {
+  // days: presence.mjs, { changed(id, at), says(id) }.
   const known = new Map(), felt = new Map(), manners = new Map(), witnessed = new Map(), gone = new Set(), mates = new Map();
   // unread: the saved drowned are not read yet, and nothing may be written over them. owed: some are not written yet.
   let turn = 0, unread = true, owed = false, reading = false, writing = false, triedAt = -Infinity;
@@ -66,6 +69,8 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     felt.set(id, kind); manners.set(id, manner);
   }
 
+  const upset = (id) => { if (days) days.changed(id, clock.ms); };
+
   // Where something happened, by name: a landmark close by, else the street, else the neighbourhood.
   const spot = (x, y) => places.near(x, y, 1, SPOT)[0]?.name ?? places.whereIs(x, y)?.street ?? places.zoneAt(x, y)?.name;
 
@@ -97,6 +102,8 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     const missed = new Set(neighbours(p.id)), mate = mateOf(p.id);
     if (mate !== null) missed.add(mate);
     for (const id of missed) if (!gone.has(id)) note(id, "neighbour_drowned", p.id, p.x, p.y);
+    upset(p.id);
+    if (mate !== null) upset(mate);
   }
 
   async function load() {
@@ -141,6 +148,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
       if (amount) {
         note(p.id, "robbed", "kino", p.x, p.y);
         saw("saw_robbery", p.x, p.y, p.id, p.id);
+        upset(p.id);
       }
       return amount;
     },
@@ -150,8 +158,17 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
       if (!p) return;
       if (what === "drowned") return drowned(p);
       note(p.id, what, by, p.x, p.y);
+      if (CHANGES[what]) upset(p.id);
       if (what === "hit") saw("saw_fight", p.x, p.y, by, p.id);
       else if (what === "run_over") saw("saw_run_over", p.x, p.y, by, p.id);
+    },
+    /** Drowned? */
+    gone: (id) => gone.has(id),
+    /** The last thing that changed their day, { what, at }, as `changes` of routines.mjs wants it, or null. */
+    change(id) {
+      let last = null;
+      for (const e of memory.records(id)) if (CHANGES[e.what] && (!last || e.at > last.at)) last = e;
+      return last && Math.abs(clock.ms - last.at) < 2 * DAY ? { what: CHANGES[last.what], at: last.at } : null;
     },
     /** A few people's moods a frame: everybody on screen within half a second. */
     update() {
@@ -173,7 +190,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
       if (me.spouse !== null) others.add(me.spouse);
       for (const e of memory.records(id)) if (Number.isInteger(e.by)) others.add(e.by);
       if (rival >= 0) others.add(rival);
-      const { card } = describe(p, { broke: !!money.robbed(id), who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, lang);
+      const { card } = describe(p, { broke: !!money.robbed(id), who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, lang);
       look(id);
       // The colour of the card's second line: their own birthday or their mourning stand there when they have them.
       const widowed = me.spouse !== null && memory.records(id).some((e) => e.what === "neighbour_drowned" && e.by === me.spouse);

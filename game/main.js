@@ -43,6 +43,9 @@ import { createPlaces } from "./places.mjs";
 import { createMemory } from "./memory.mjs";
 import { createClock } from "./clock.mjs";
 import { createPeople } from "./people.mjs";
+import { createPresence } from "./presence.mjs";
+import { createRoutines } from "./routines.mjs";
+import { createWays, lawnOf, stopsOf } from "./ways.mjs";
 import { createCard } from "./card.mjs";
 import { createPurse } from "./purse.mjs";
 import { MOODS } from "./vehicles.mjs";
@@ -62,6 +65,7 @@ globalThis.kino ??= {
 const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const STORAGE_MS = 2000; // the longest the start waits for what was kept
+const START_STATES = 40000; // of the timetable, worked out before the first picture (presence.mjs)
 const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs; the sign over a head, in world units
 const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16; // u past the camera's ground: the shake and half a bird
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
@@ -93,7 +97,7 @@ const title = (() => {
   m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
   sfx.ready.catch((e) => console.warn("sound", e));
   return {
-    update: (dt) => { soundOn.value = !sfx.muted; m.update(dt); }, // the kit reads the saved mute after the menu is built
+    update: (dt) => { soundOn.value = !sfx.muted; m.update(dt); play.idle(); }, // the kit reads the saved mute after the menu is built
     draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH); },
     input: (e) => m.handle(e),
   };
@@ -246,7 +250,8 @@ const play = (() => {
     // Asked while people walk (never during load), so city is set and its clock is the one the lights and traffic run on.
     const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);
     // People walk cell to cell, so a cell with any solid in it is closed to them.
-    const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, manner: (id) => city.people.manner(id) });
+    const stops = stopsOf(map, walk), ways = createWays({ cols, rows, kinds: walk, lawn: lawnOf(map), stops });
+    const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, manner: (id) => city.people.manner(id), next: ways.nextCell, perSector: 3, fills: (id) => city.presence.fills(id) });
     citizens.limit = Math.round(MAX_CITIZENS * scaler.scale);
     // Pigeons stand on open ground: not solid, not road (ids 0, 3), not water (id 4). Sampled once: tileAt allocates.
     const open = new Uint8Array(cols * rows);
@@ -267,17 +272,24 @@ const play = (() => {
     const tell = (what, p, by) => city.people.tell(what, p, by);
     const fight = createFight({ citizens, hitKino, tell, angry: (id) => city.people.angry(id, "kino") });
     const brawls = createBrawls({ citizens, tell, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
-    const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure });
+    const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure,
+      days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id) } });
+    const routines = createRoutines({ places, ways, stops, person: people.who, drowned: people.gone, changes: people.change });
+    const presence = createPresence({ routines, ways, citizens, places, stops, ids: Object.keys(settled.people).map(Number), who: people.who, gone: people.gone, kinds: walk, cols,
+      roofed: (c, r) => !!map.tileAt("buildings", c, r) });
     const markets = map.objects.filter((o) => o.type === "door" && o.properties.use === "market");
     const pets = createPets({ petOf: (id) => people.who(id).pet, people: settled.people, zoneAt: places.zoneAt, kinds: walk, cols, rows,
       strays: strayHomes({ kinds: walk, cols, rows, people: Object.keys(settled.people).length, markets }) });
+    const { withDog } = pets;
+    pets.withDog = (id) => presence.withDog(id) ?? withDog(id); // some of those whose day is not known yet, too
     // What was kept, the drowned before the streets are filled. A storage that never answers is not waited for: unread, nothing is written over it.
     await Promise.race([Promise.all([clock.load(), memory.load(), people.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);
+    presence.warm(clock.ms, me.x, me.y, START_STATES);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
-    city = { pets, purse, night: createLights(map.objects, PROPS), people, citizens, fight, brawls, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { presence, routines, pets, purse, night: createLights(map.objects, PROPS), people, citizens, fight, brawls, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -373,6 +385,7 @@ const play = (() => {
       around(area, Z_RUN, 128);
       kinoState.alive = health.phase === "alive" && !dip.sinking;
       city.citizens.update(dt, kinoState, area, seen);
+      city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9);
       fight.update(dt, kinoState, traffic.cars);
       city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
@@ -380,7 +393,7 @@ const play = (() => {
       const { brawls } = city;
       brawls.update(dt, kinoState, seen); // after the fight, which may have taken one of them
       for (let i = 0; i < brawls.count; i++) onFight(brawls.events[i]);
-      if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
+      if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons, pets } = city;
       pets.update(dt, { kino: kinoState, citizens: city.citizens, view: seen, area, pigeons });
       for (let i = 0; i < pets.scares.length; i++) scares.push(pets.scares[i]);
@@ -504,6 +517,8 @@ const play = (() => {
     input(e) { if (e.type === "down" && e.key === "b") manager.switch("title", null, FADE); },
     exit() { uiDirty = true; lastDraw = 0; card.hide(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
+    // On the title nothing moves: the timetable goes on, faster.
+    idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); },
   };
 
   // A blow from the foe; false when Kino cannot be hurt now (fight.mjs).

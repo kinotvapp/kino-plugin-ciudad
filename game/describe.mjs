@@ -23,6 +23,7 @@ export function doingOf(p, fight, on) {
   return on === "crosswalk" || on === "street" ? "crossing" : "walking";
 }
 
+const CALM = new Set(["walking", "standing", "crossing", "waiting to cross"]);
 const PRIDE_MS = 8 * DAY; // as long as beat_kino weighs in memory.mjs
 const WHILE_MS = 2 * 60000; // two game hours
 const FACTS_MAX = 1400, CARD_LINES = 7, LINE_MAX = 48;
@@ -196,9 +197,10 @@ function short(s, max = LINE_MAX) {
 
 /**
  * person: from citizens.mjs; who: what whoIs() of identity.mjs gives; look: LOOKS[person.look]; where: whereIs(); doing: doingOf(); rival: the id of whom they are "fighting";
+ * stage: what they are at that hour, { es, en }, as sayStage() of routines.mjs, or null: said while nothing else is going on;
  * memory: from createMemory(); people: whoIs of their neighbours; dead: their spouse drowned; broke: robbed and not home yet; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
  */
-export function describe(person, { who, look, where, doing, rival, memory, people, now, dead = false, broke = false }, lang) {
+export function describe(person, { who, look, where, doing, stage = null, rival, memory, people, now, dead = false, broke = false }, lang) {
   const W = WORDS[t({ es: "es", en: "en" }, lang)];
   // A text of who or where, in this language, on one line and without its full stop; "" when there is none.
   const say = (v) => String((typeof v === "object" && v ? t(v, lang) : v) ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
@@ -218,6 +220,7 @@ export function describe(person, { who, look, where, doing, rival, memory, peopl
   const aboutKino = (e) => e.by === "kino" || e.what === "saw_robbery"; // by: there, who was robbed
   const all = memory?.of(person.id) ?? [], events = all.filter(aboutKino), feels = memory?.feels(person.id) ?? 0;
   const nameOf = (id) => say((people ?? []).find((n) => n.id === id)?.first) || W.stranger;
+  const errand = CALM.has(doing) ? say(stage) : "";
   const doingNow = doing === "fighting" ? W.doing.fighting(nameOf(rival)) : g(W.doing[doing]);
 
   const address = who.lives?.address, plate = say(address?.plate), house = say(address?.text);
@@ -286,6 +289,7 @@ export function describe(person, { who, look, where, doing, rival, memory, peopl
     there && W.there(there.name, woman),
     around.length && labelled(W.near, around.map((n) => [n.name, n.metres != null && `(${[`${n.metres} m`, n.dir].filter(Boolean).join(" ")})`].filter(Boolean).join(" ")).join(", ")),
     doingNow && W.now(doingNow, woman),
+    errand,
     ...moods.map(feeling),
     memory?.complete && !events.length && !feels && W.never, // not beside a feeling about him
     labelled(W.remembers, remembered.slice(0, 4).join("; ")),
@@ -311,7 +315,8 @@ export function describe(person, { who, look, where, doing, rival, memory, peopl
 
   const nearest = there ?? near[0];
   const lives = home && W.liveShort(home, who.visitor), addressed = lives && plate && `${lives} · ${plate}`;
-  const at = [doingNow, zone].filter(Boolean).join(" · "), timed = [at, now?.text(lang)].filter(Boolean).join(" · ");
+  const time_ = now?.text(lang), line = (...parts) => parts.filter(Boolean).join(" · "), fits = (text) => text.length <= LINE_MAX;
+  const at = errand ? (fits(errand) ? errand : errand.replace(/,[^,]*$/, "")) : line(doingNow, zone), timed = [errand && line(at, zone, time_), line(at, time_)].find((text) => text && fits(text)) ?? at;
   // The mood that shows: a birthday of their own has its line, and leaves the mood's to fear, anger or grief.
   const shown = moods.find((m) => !(m.cause === "birthday" && (m.by === person.id || both)));
   const moodLine = lost && moods.some((m) => m.cause === "loss") ? W.lost(partnerName, partnerWord, woman)
@@ -324,7 +329,7 @@ export function describe(person, { who, look, where, doing, rival, memory, peopl
     broke && W.broke,
     [say(who.job?.title), lost ? g(W.widowed) : civil && g(W[civil])].filter(Boolean).join(" · "),
     addressed && addressed.length <= LINE_MAX ? addressed : lives,
-    timed.length <= LINE_MAX ? timed : at,
+    timed,
     nearest && (nearest === there ? W.thereShort(there.name) : `${W.near}: ${nearest.name}${nearest.metres != null ? ` (${nearest.metres} m)` : ""}`),
     (events.length || feels !== 0) && !sore && `${W.withKino}: ${g(W.feels[feels + 3][1])}`,
     favoured.length ? `${W.tastes}: ${favoured.join(" · ")}` : labelled(W.likes, own(who.likes)),

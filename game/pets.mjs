@@ -1,7 +1,7 @@
 // The dogs and cats near the camera (no DOM, no GL). A dog out with its owner walks in their steps, so it goes only where
 // they went and is never alone on the road; a cat keeps to the sidewalk by its house; a few dogs are nobody's. None
 // appears or vanishes on screen, except a cat that gets over a wall. Twelve at most, their objects made once.
-import { hash, KIND, POSE } from "./citizens.mjs";
+import { DOORWAY, hash, KIND, POSE } from "./citizens.mjs";
 
 const { SOLID, WALK, CROSS } = KIND;
 const OUT_WITH_DOG = 6; // of ten dog owners in the street; later their routine says (withDog)
@@ -30,7 +30,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   const random = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
   const pool = Array.from({ length: max }, () => ({ on: false, x: 0, y: 0, kind: "dog", coat: "brown", name: "", role: "own", owner: -1,
     view: FRONT, frame: 0, mirror: false, sit: false, t: 0, walked: 0, still: 0, ox: 0, oy: 0, hx: 0, hy: 0, tx: 0, ty: 0, mode: 0, home: null,
-    aside: false, turned: 0, barks: 0, calm: 0, alone: 0, cold: 0, fx: 0, fy: 0, bx: 0, by: 0, off: 0, side: 1, lag: 0, trail: new Float32Array(2 * TRAIL), head: 0, len: 0 }));
+    aside: false, inside: false, turned: 0, barks: 0, calm: 0, alone: 0, cold: 0, fx: 0, fy: 0, bx: 0, by: 0, off: 0, side: 1, lag: 0, trail: new Float32Array(2 * TRAIL), head: 0, len: 0 }));
   const known = new Map(); // id -> its pet, or null: whoIs is not asked twice
   const houses = new Map(); // bucket (a number: nothing is built per frame) -> [{ id, x, y, away }]
   for (const [key, entry] of Object.entries(people)) {
@@ -79,7 +79,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   function start(p, kind, coat, name, role, x, y) {
     p.on = true; p.kind = kind; p.coat = coat; p.name = name; p.role = role; p.x = x; p.y = y; p.view = FRONT; p.frame = 0;
     p.mirror = random() < 0.5; p.sit = role !== "own"; p.t = random() * 3000; p.walked = 0; p.still = 0; p.mode = 0; p.head = 0; p.len = 0; p.owner = -1; p.home = null;
-    p.turned = -TURN_MS; p.aside = false; p.barks = 0; p.calm = 0; p.alone = 0; p.cold = 0;
+    p.turned = -TURN_MS; p.aside = p.inside = false; p.barks = 0; p.calm = 0; p.alone = 0; p.cold = 0;
   }
 
   function face(p, dx, dy) {
@@ -159,6 +159,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
 
   function beside(p, o, citizens, dt) {
     mind(p, o, dt);
+    p.inside = !!o.leaving;
     // Stood on top of them: it steps out beside before it sits, and stays there until they move on.
     if (o.pose !== POSE.NONE || p.still <= STANDS_MS) p.aside = false;
     else if (!p.aside && len(p.x - o.x, p.y - o.y) < ON_TOP) p.aside = spotBeside(p, o, citizens);
@@ -263,10 +264,11 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
       const mate = people[o.id]?.[2]; // one dog a home: not while the other of the two has it out
       if (mate != null && has("owner", mate)) continue;
       const pet = lookUp(o.id);
-      if (pet?.kind !== "dog" || !api.withDog(o.id) || !hidden(view, o.x, o.y)) continue;
+      const comes = o.move === DOORWAY && !o.leaving; // out of a door with them, from behind the wall
+      if (pet?.kind !== "dog" || !api.withDog(o.id) || o.leaving || !(comes || hidden(view, o.x, o.y))) continue;
       const p = slot(view, true);
       if (!p) return;
-      const at = place(o, citizens);
+      const at = comes ? { side: 1, off: 0, y: o.y } : place(o, citizens);
       if (!at) continue;
       start(p, "dog", pet.coat.key, pet.name, "own", o.x + at.off, at.y);
       p.owner = o.id; p.ox = o.x; p.oy = o.y; p.hx = 0; p.hy = 0;
@@ -404,6 +406,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
         }
         if (o && o.sink === 0 && len(o.x - p.ox, o.y - p.oy) <= JUMP) { p.alone = 0; beside(p, o, citizens, dtMs); }
         else if (!inRect(view, p.x, p.y)) away(p);
+        else if (p.inside) { p.x = p.bx; p.y = p.by; if (go(p, p.ox, p.oy, 60, dtMs)) away(p); p.bx = p.x; p.by = p.y; } // after them, through the door
         else alone(p, dtMs);
       } else if (!inRect(area, p.x, p.y)) p.on = false;
       else if (p.role === "cat") cat(p, dtMs, kino, pigeons, view);

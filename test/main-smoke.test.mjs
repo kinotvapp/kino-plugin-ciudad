@@ -73,14 +73,19 @@ let obstacle;
 const setObstacle = city.traffic.setObstacle.bind(city.traffic);
 city.traffic.setObstacle = (o) => { obstacle = o; setObstacle(o); };
 
+// Only those who are really about are in the streets, and by the lake or on a hillside they may be nobody: where he set out from there are always some.
+const home = () => put((city.spawn.c + 0.5) * 32, (city.spawn.r + 0.5) * 32);
+const about = (n = 8) => { if (citizens.count >= n) return; home(); assert.ok(until(() => citizens.count >= n, 1500), `${citizens.count} people about`); };
 // Somebody with nothing solid around, to stand next to.
-function somebody(skip) {
+function somebody(skip, again = false) {
+  about();
   for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i), c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
-    let open = p !== skip;
+    let open = p !== skip && p.move !== 6; // not in a doorway
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
     if (open) return p;
   }
+  if (!again) { home(); step(600); return somebody(skip, true); }
   assert.fail("nobody in the open");
 }
 // Kino `dy` under or over them, both standing still; nobody else's blows or stares in the way.
@@ -175,12 +180,17 @@ test("a switch-off: the foe is let go, he lies down, and respawns whole", () => 
   fall();
   hold(0, 0);
   assert.equal(health.phase, "off");
+  const { fill } = city.presence;
+  let filled = null;
+  city.presence.fill = (area, view) => { filled = [centre(), { ...area }]; fill(area, view); };
   step(2);
   assert.equal(city.fight.foe, null);
   assert.ok(until(() => health.phase === "alive", 120), "never came back");
   step(2);
   assert.deepEqual([health.value, dip.sinking], [100, false]);
-  assert.ok(citizens.count > 0, "an empty city after the respawn");
+  city.presence.fill = fill;
+  // Whoever is really about there, at once; by the lake it may be nobody.
+  assert.ok(filled && Math.abs(filled[1].x + filled[1].w / 2 - __g.cam.x) < 1 && Math.hypot(filled[0].x - centre().x, filled[0].y - centre().y) < 1, "the streets are not filled where he comes back");
 });
 
 // A finger down and up where the person is drawn.
@@ -210,7 +220,7 @@ test("who drowns is told to the city", () => {
   step(150);
   const map = JSON.parse(readFileSync(new URL("assets/city.tmj", game)));
   const jetty = map.layers.flatMap((l) => l.objects ?? []).find((o) => o.type === "jetty");
-  const x = jetty.x + jetty.width / 2, y = jetty.y + jetty.height / 2, p = citizens.at(0), id = p.id;
+  const x = jetty.x + jetty.width / 2, y = jetty.y + jetty.height / 2, p = somebody(), id = p.id;
   for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
     citizens.hold(p);
     p.x = x; p.y = y; // to the middle of the jetty, and off it blow by blow
@@ -288,14 +298,15 @@ function signsDrawn() {
 }
 const over = (signs, p) => signs.some((s) => Math.abs(s.x - p.x) < 0.5 && s.y < p.y);
 // Somebody who stays to fight, or one who runs, standing by Kino.
-function meet(fights) {
+function meet(fights, again = false) {
   step(150);
   city.fight.reset();
+  about();
   for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i);
     if ((limitOf(p.id, 1) !== 100) !== fights || city.fight.foe === p) continue;
     const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
-    let open = p.sink === 0;
+    let open = p.sink === 0 && p.move !== 6;
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
     if (!open) continue;
     citizens.hold(p);
@@ -303,12 +314,14 @@ function meet(fights) {
     step(2);
     return p;
   }
+  if (!again) { home(); step(900); return meet(fights, true); }
   assert.fail("nobody to meet");
 }
 
 test("the register reaches the streets, and the walk asks how they feel", () => {
   here();
   step(60);
+  about();
   const p = citizens.at(0);
   assert.ok(city.people.who(p.id).lives.address, "nobody has a home");
   // Somebody off the screen sees nothing.
@@ -540,6 +553,7 @@ test("?hour keeps nothing, and a storage that never answers is not waited for", 
 test("a drowning that could not be written is written when the page is hidden", async () => {
   ({ city, health, stick, clock, memory, card } = await open()); // the last page never read what was kept
   here();
+  about();
   const settle = () => new Promise((r) => setTimeout(r, 5)), before = JSON.parse(store.get("ciudad.gone"));
   let p = null;
   for (let i = 0; i < citizens.count && !p; i++) if (!before.includes(citizens.at(i).id)) p = citizens.at(i);

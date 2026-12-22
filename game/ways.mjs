@@ -12,7 +12,8 @@
 //                                 not ask where two of them cross each other
 //   tripBetween(a, b, who)        { first, ride: 0, last: null } on foot, or { first, ride, last } by bus: a way to the stop, the units
 //                                 the bus runs, a way from the stop; null
-//   ask(a, b, who)                the same trip little by little: { run(nodes), trip }. run looks at so many cells more at most and says
+//   ask(a, b, who, onFoot, slow)  the same trip little by little (on foot however far; slow(cell): is this crosswalk to be avoided if it
+//                                 can be?): { run(nodes), trip }. run looks at so many cells more at most and says
 //                                 whether it is done; then `trip` is what tripBetween answers. Any other question may come in between.
 //                                 200 cells take about 0.07 ms on a PC; the longest trip looks at some 13 000
 // Keep each person's trip while they are on it: what is kept here does not help who asks for everybody in turn. And spread the asking
@@ -26,7 +27,7 @@ const CORNER_FROM = 60; // cells: with no stop of the map nearer, the bus stops 
 const DX = [0, 1, 0, -1], DY = [1, 0, -1, 0]; // south, east, north, west: half of citizens' `dir`
 // What a way costs, in half cells: each cell, more over a lawn, a street to cross (they wait), a corner. A line (a row or a column of
 // cells) costs each person up to a fifth more: they keep to one side of the street, and choose among the streets that lead there.
-const CELL = 2, LAWN = 1, CROSSING = 4, TURN = 2, TENTHS = 10, TASTES = 3;
+const CELL = 2, LAWN = 1, CROSSING = 4, SLOW = 120, TURN = 2, TENTHS = 10, TASTES = 3;
 const KEPT = 512; // ways remembered
 const FAR = 0x7fffffff;
 
@@ -105,7 +106,7 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
   const desks = [], takeDesk = () => desks.pop() ?? { best: new Int32Array(n * 4), from: new Int32Array(n * 4), heap: [], left: 0 };
 
   // A*. A state is a cell and the direction one came in: cell * 4 + direction.
-  function* search(a, b, who, desk) {
+  function* search(a, b, who, desk, slow) {
     const { best, from, heap } = desk;
     // The guess is what lines cost on average: at times a hair longer than the best way, in half the time.
     const goal = cells[b], guess = (node) => apart(cells[node], goal) * CELL * (TENTHS + 1);
@@ -118,6 +119,7 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
         let t = to[at * 4 + d], w = cost[at * 4 + d];
         if (t < 0 || (state >= 0 && d === (state + 2) % 4)) continue;
         if (t === to[b * 4 + d] && w > cost[b * 4 + d]) { t = b; w -= cost[b * 4 + d]; } // the end is on this stretch
+        if (slow) { const j = beside(i, d); if (kinds[j] === CROSS && slow(j)) w += SLOW; }
         const line = d & 1 ? Math.floor(i / cols) : i % cols, next = t * 4 + d;
         const v = g + w * (TENTHS + hash(who, line, d & 1) % TASTES) + (state >= 0 && d !== state % 4 ? TURN * TENTHS : 0);
         if (v < best[next]) { best[next] = v; from[next] = state; push(heap, (v + guess(t)) * n * 4 + next); }
@@ -141,10 +143,11 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
   }
 
   const kept = new Map();
-  function* findWay(from, to, who, desk) {
+  function* findWay(from, to, who, desk, slow = null) {
     const a = nodeOf(from), b = nodeOf(to);
     if (a < 0 || b < 0 || kinds[cells[b]] !== WALK) return null;
     if (a === b) return { cells: [cells[a]], length: 0 };
+    if (slow) return yield* search(a, b, who, desk, slow); // true today only: not kept
     const key = `${a},${b},${who}`;
     let way = kept.get(key);
     if (way === undefined) way = yield* search(a, b, who, desk); else kept.delete(key);
@@ -195,7 +198,8 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
 
   const middle = (node) => ({ x: (cells[node] % cols + 0.5) * tile, y: (Math.floor(cells[node] / cols) + 0.5) * tile });
   // shortcut: from any stop a bus goes to any other; by `lines` when they run
-  function* findTrip(from, to, who, desk) {
+  function* findTrip(from, to, who, desk, onFoot = false, slow = null) {
+    if (onFoot) { const first = yield* findWay(from, to, who, desk, slow); return first && { first, ride: 0, last: null }; }
     const a = nodeOf(from), b = nodeOf(to);
     if (a < 0 || b < 0 || kinds[cells[b]] !== WALK) return null;
     const s = stopOf[a], t = stopOf[b], stops = s >= 0 && t >= 0 && s !== t, ride = stops ? apart(cells[s], cells[t]) : 0;
@@ -214,9 +218,9 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
     desks.push(desk);
     return value;
   };
-  function ask(from, to, who = 0) {
+  function ask(from, to, who = 0, onFoot = false, slow = null) {
     let desk = takeDesk();
-    const steps = findTrip(from, to, who, desk), asked = {
+    const steps = findTrip(from, to, who, desk, onFoot, slow), asked = {
       trip: null,
       run(nodes) {
         if (!desk) return true;
