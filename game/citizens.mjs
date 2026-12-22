@@ -1,6 +1,7 @@
 // Citizens logic (no DOM, no GL): neighbours fixed per 8x8 sector, recycled around the camera, walking cell to cell
 // on sidewalks and crosswalks and stepping off a running Kino's line. Whoever is held is somebody else's to move and pose
-// (fight.mjs) until released or scared away. They keep apart: one to a cell. All objects are created once.
+// (fight.mjs, brawls.mjs) until released or scared away; whoever is knocked out lies here until they get up. They keep apart: one
+// to a cell. All objects are created once.
 import { dirIndex } from "./walker.mjs";
 
 export const KIND = { SOLID: 0, ROAD: 1, WALK: 2, CROSS: 3, WATER: 4 };
@@ -52,6 +53,12 @@ const STUCK_MS = 1200; // behind somebody before turning back: longer than the s
 const NEAR = 72; // no more than two others this close, seen from where they are going: 64 on their way there
 const FLEE_SPEED = 130, SINK_MS = 900;
 const SAD_PACE = 0.75, SCARED_AT = 90, NOTICE = 40, ANGRY_AT = 60, WARY_MS = 2500, LOOK_MS = 1200, MIND_MS = 5000;
+const AFTER_PACE = 55; // going after Kino: slower than he walks
+// With no energy left, whatever did it: how long on the floor, then sitting up, then walking slowly. A car's throw is over in THROWN_MS.
+export const OUT_MS = 30000;
+const FIT = 30; // energy: what they get up with, and the least to go after Kino or to brawl
+const SIT_MS = 800, DAZED_MS = 10000, DAZED_PACE = 0.6, THROWN_MS = 300, KERB_SPEED = 160;
+const WATCH = 80, WATCH_EVERY = 250, WATCH_MS = 1500, GAPE_MS = 5000; // lookers: how near, how long after being asked, how long at whoever is out
 const IDLE = 0, WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4, SINKING = 5; // tucked: standing at the edge of their cell while Kino passes
 
 export function hash(seed, id, salt) {
@@ -74,6 +81,7 @@ export const PER_SECTOR = 2;
 const ROW = 64, SLOTS = 4;
 export const personId = (sx, sy, slot) => (sy * ROW + sx) * SLOTS + slot;
 export const sectorOf = (id) => ({ sx: Math.floor(id / SLOTS) % ROW, sy: Math.floor(id / SLOTS / ROW), slot: id % SLOTS });
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
@@ -84,21 +92,30 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   // pool[0..count) are the active people.
   const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: -1, pose: POSE.NONE, energy: 100, sink: 0,
     pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, curb: -1, curbMs: 0, stuck: 0, pass: false,
-    scared: 0, fromX: 0, fromY: 0, wary: 0, cool: 0, glare: 0 })); // scared: ms left of running away from (fromX, fromY); stuck: ms behind somebody; pass: stepping past them
-  // By mood (manner(id)): ms left of walking away from (fromX, fromY), until they mind Kino again, and of looking at him.
+    scared: 0, fromX: 0, fromY: 0, wary: 0, cool: 0, glare: 0, by: null, out: 0, dazed: 0, after: 0 })); // scared: ms left of running away from (fromX, fromY); stuck: ms behind somebody; pass: stepping past them
+  // By mood (manner(id)): ms left of walking away from (fromX, fromY), until they mind Kino again, and of looking at him. by: who holds them, if they said so.
+  // ms left of being knocked out, of walking slowly after it, and of going after Kino, who is then at (fromX, fromY).
   const sorted = [], weights = new Uint8Array(8);
   let count = 0, limit = max, since = 0, bounds = null; // bounds: the area of the last update
 
   const kind = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows ? kinds[r * cols + c] : SOLID;
   const walkable = (c, r) => { const k = kind(c, r); return k === WALK || k === CROSS; };
   const kindAt = (x, y) => kind(Math.floor(x / tile), Math.floor(y / tile));
-  // The way (by dirIndex) from every street cell to the nearest sidewalk, for whoever ends up there; 8 where there is none.
-  const wayBack = new Uint8Array(cols * rows).fill(8), queue = [];
-  for (let i = 0; i < wayBack.length; i++) if (kinds[i] === WALK) queue.push(i);
-  for (let k = 0; k < queue.length; k++) for (let d = 0; d < 8; d += 2) {
-    const c = queue[k] % cols + DX[d], r = Math.floor(queue[k] / cols) + DY[d], i = r * cols + c;
-    if ((kind(c, r) === ROAD || kind(c, r) === CROSS) && wayBack[i] === 8) { wayBack[i] = (d + 4) % 8; queue.push(i); }
+  // The way (by dirIndex) from every cell that is `over` to the nearest `end`; 8 at the ends and where there is none.
+  function waysTo(end, over) {
+    const way = new Uint8Array(cols * rows).fill(8), queue = [];
+    for (let i = 0; i < way.length; i++) if (end(i)) queue.push(i);
+    for (let k = 0; k < queue.length; k++) for (let d = 0; d < 8; d += 2) {
+      const c = queue[k] % cols + DX[d], r = Math.floor(queue[k] / cols) + DY[d], i = r * cols + c;
+      if (c >= 0 && r >= 0 && c < cols && r < rows && over(i) && way[i] === 8) { way[i] = (d + 4) % 8; queue.push(i); }
+    }
+    return way;
   }
+  const street = (i) => kinds[i] === ROAD || kinds[i] === CROSS;
+  // Where a crosswalk ends: whoever lay there would be in everybody's way.
+  const mouth = (i) => kinds[i] === WALK && [0, 2, 4, 6].some((d) => kind(i % cols + DX[d], Math.floor(i / cols) + DY[d]) === CROSS);
+  // For whoever ends up in the street: back to the sidewalk, on foot; and to the kerb, clear of the crosswalks, thrown.
+  const wayBack = waysTo((i) => kinds[i] === WALK, street), kerbWay = waysTo((i) => kinds[i] === WALK && !mouth(i), (i) => street(i) || mouth(i));
   // Closed-in strips up to two cells wide (a jetty, a bridge), numbered from 1: water or a wall on both sides somewhere, and on
   // from there while nothing walkable opens beside them. narrow: is this cell of one, dc and dr across it; shut: with no street beside.
   const strip = new Uint16Array(cols * rows);
@@ -124,7 +141,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   });
   for (const [i, n] of ends) strip[i] ||= n;
   // Forgets whatever they were up to: waiting at a curb, a jump, a pose, running away.
-  const stop = (p, move) => { p.move = move; p.pose = POSE.NONE; p.phase = 0; p.z = 12; p.wait = 0; p.curb = -1; p.stuck = 0; p.pass = false; p.scared = 0; p.wary = 0; p.glare = 0; };
+  const stop = (p, move) => { p.move = move; p.pose = POSE.NONE; p.phase = 0; p.z = 12; p.wait = 0; p.curb = -1; p.stuck = 0; p.pass = false; p.scared = 0; p.wary = 0; p.glare = 0; p.by = null; p.out = 0; p.dazed = 0; p.after = 0; };
 
   // Is the spot this person would take in that cell inside the area? They turn round at its edge: who walks out while Kino
   // stands still cannot come back if their home is on screen, and the streets would slowly empty.
@@ -332,6 +349,14 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
 
   const away = (p, c, r) => ((c + 0.5) * tile - p.fromX) ** 2 + ((r + 0.5) * tile - p.fromY) ** 2;
 
+  // Seen: ahead of them or to a side, or too close to miss.
+  const faces = (p, dx, dy, d) => d <= NOTICE || DX[p.dir] * dx + DY[p.dir] * dy >= 0;
+
+  // On people's ground, on their own two feet and with nothing else in mind; not off to cross.
+  const free = (p) => (p.move === IDLE || p.move === WALKING) && !(p.scared > 0) && !(p.wary > 0) && !(p.after > 0) && kindAt(p.x, p.y) === WALK;
+
+  const fit = (p) => p.energy >= FIT && !(p.dazed > 0);
+
   // Who is scared of Kino and sees him coming walks away from him; who is angry stops to look. True while they only look.
   function mind(p, feels, dtMs, kino) {
     if (p.wary > 0) p.wary -= dtMs;
@@ -350,8 +375,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       p.dir = dirIndex(dx, dy); p.glare = LOOK_MS; p.cool = MIND_MS; p.phase = 0;
       return true;
     }
-    // Seen: ahead of them or to a side, or too close to miss.
-    if (d > SCARED_AT || (d > NOTICE && DX[p.dir] * dx + DY[p.dir] * dy < 0)) return false;
+    if (d > SCARED_AT || !faces(p, dx, dy, d)) return false;
     p.wary = WARY_MS; p.cool = MIND_MS; p.fromX = kino.x; p.fromY = kino.y; p.wait = 0;
     // Turns back if the cell they are in is still nobody's; else at the next one.
     const here = cellAt(p.x, p.y);
@@ -372,7 +396,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     const c1 = c + DX[p.dir], r1 = r + DY[p.dir];
     if (kind(c, r) === CROSS && !(p.dir & 1) && walkable(c1, r1)) return goTo(p, c1, r1, WALKING);
     if (p.scared > 0) return runOff(p, c, r);
-    let total = 0, back = 0, taken = -1; // taken: the way on that somebody is in
+    let total = 0, back = 0, taken = -1, nearest = -1; // taken: the way on that somebody is in; nearest: to Kino, for who goes after him
     for (let d = 0; d < 8; d++) {
       const turn = (d - p.dir + 8) % 8;
       weights[d] = !open(p, c, r, d) || (r + DY[d]) * cols + c + DX[d] === ban ? 0 : turn === 0 ? 10 : turn <= 2 || turn >= 6 ? 2 : 1;
@@ -381,7 +405,13 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         if (weights[d] > 1 && kind(c + DX[d], r + DY[d]) === WALK && (taken < 0 || turn === 0)) taken = d;
         weights[d] = 0;
       }
+      if (p.after > 0 && weights[d] && away(p, c + DX[d], r + DY[d]) < away(p, c + (DX[nearest] ?? 0), r + (DY[nearest] ?? 0))) nearest = d;
       if (turn >= 3 && turn <= 5) back += weights[d]; else total += weights[d];
+    }
+    if (p.after > 0) {
+      if (nearest >= 0) return enter(p, c + DX[nearest], r + DY[nearest]);
+      p.dir = dirIndex(p.fromX - p.x, p.fromY - p.y); p.wait = ASK_MS;
+      return;
     }
     // Somebody in the only way on: past them, or a little patience.
     if (total === 0 && taken >= 0 && p.stuck < STUCK_MS) {
@@ -434,14 +464,50 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     p.jump = !p.tuck;
   }
 
+  // On the sidewalk, neither afraid nor after somebody nor at a curb: whoever stands turns to the point (x, y) and stays ms; whoever
+  // walks stops for it at the next cell.
+  function look(p, x, y, ms) {
+    if (!free(p) || p.curb >= 0) return;
+    p.wait = Math.max(p.wait, ms);
+    if (p.move === IDLE) p.dir = dirIndex(x - p.x, y - p.y);
+  }
+
+  // Half of those who are near stop to look, always the same ones; the others go round.
+  function onlookers(x, y) {
+    for (let k = 0; k < count; k++) {
+      const p = pool[k];
+      if (hash(seed, p.id, 19) & 1 && (p.x - x) ** 2 + (p.y - y) ** 2 < WATCH * WATCH) look(p, x, y, WATCH_MS);
+    }
+  }
+
+  // Whoever is knocked out. In the street or where it is crossed they slide on to the kerb, never through a wall: from cell to cell.
+  function lie(p, dtMs) {
+    p.out -= dtMs;
+    if (p.out <= 0) {
+      stop(p, IDLE);
+      p.dir = (p.dir + 4) % 8; p.dazed = DAZED_MS; p.energy = FIT;
+      return;
+    }
+    if (p.out <= SIT_MS) { p.pose = POSE.HURT; return; }
+    const lain = OUT_MS + SIT_MS - p.out;
+    if (lain < GAPE_MS && Math.floor(lain / WATCH_EVERY) !== Math.floor((lain - dtMs) / WATCH_EVERY)) onlookers(p.x, p.y);
+    if (lain < THROWN_MS) return;
+    const i = cellAt(p.x, p.y), d = kerbWay[i], x = (i % cols + (DX[d] ?? 0)) * tile, y = (Math.floor(i / cols) + (DY[d] ?? 0)) * tile;
+    const most = Math.min(tile / 2, KERB_SPEED * dtMs / 1000);
+    p.x += clamp(clamp(p.x, x + 8, x + tile - 8) - p.x, -most, most);
+    p.y += clamp(clamp(p.y, y + 8, y + tile - 8) - p.y, -most, most);
+  }
+
   function step(p, dtMs, kino) {
-    if (p.move === HELD) return;
+    if (p.move === HELD) { if (p.out > 0) lie(p, dtMs); return; }
     if (p.move === SINKING) { p.sink += dtMs / SINK_MS; return; }
     if (p.scared > 0) p.scared -= dtMs; // too scared to step aside
-    else if (p.move !== DODGING) dodge(p, kino);
+    else if (p.move !== DODGING && !(p.after > 0)) dodge(p, kino);
     if (p.move === TUCKED) { p.phase = 0; return; }
     const feels = manner(p.id);
-    if (p.move !== DODGING && mind(p, feels, dtMs, kino)) return;
+    if (p.dazed > 0) p.dazed -= dtMs;
+    if (p.after > 0) { p.after -= dtMs; p.fromX = kino.x; p.fromY = kino.y; }
+    else if (p.move !== DODGING && mind(p, feels, dtMs, kino)) return;
     if (p.curb >= 0 && (p.curbMs += dtMs) >= GIVE_UP_MS) {
       const ban = p.curb;
       p.curb = -1; p.wait = 0;
@@ -451,7 +517,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     else if (p.move === IDLE) decide(p);
     if (p.move === IDLE) { p.phase = 0; return; }
     const dodging = p.move === DODGING, sad = feels?.startsWith("sad");
-    const reach = (dodging ? (p.jump ? 220 : 90) : p.scared > 0 ? FLEE_SPEED : sad && kindAt(p.x, p.y) !== CROSS && kindAt(p.tx, p.ty) !== CROSS ? p.pace * SAD_PACE : p.pace) * dtMs / 1000; // over the street nobody dawdles
+    const slow = p.dazed > 0 ? DAZED_PACE : sad ? SAD_PACE : 1, crossing = slow < 1 && (kindAt(p.x, p.y) === CROSS || kindAt(p.tx, p.ty) === CROSS); // over the street nobody dawdles
+    const reach = (dodging ? (p.jump ? 220 : 90) : p.scared > 0 ? FLEE_SPEED : p.after > 0 ? AFTER_PACE : crossing ? p.pace : p.pace * slow) * dtMs / 1000;
     const dx = p.tx - p.x, dy = p.ty - p.y, left = Math.hypot(dx, dy);
     const arrived = reach >= left; // never past the target in one update
     if (arrived) { p.x = p.tx; p.y = p.ty; } else { p.x += dx / left * reach; p.y += dy / left * reach; }
@@ -468,7 +535,9 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     }
     if (dodging && p.tuck) { p.move = TUCKED; p.phase = 0; return; }
     p.move = IDLE;
-    if (!(p.scared > 0) && !(p.wary > 0) && kindAt(p.x, p.y) === WALK && random(p) % (sad ? 10 : 20) === 0) p.wait = 1000 + random(p) % 2501 + (sad ? 1500 : 0);
+    const rests = free(p);
+    if (rests && p.wait > 0) return; // something to look at
+    if (rests && random(p) % (sad ? 10 : 20) === 0) p.wait = 1000 + random(p) % 2501 + (sad ? 1500 : 0);
     else decide(p);
   }
 
@@ -509,8 +578,42 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     held,
     lookOf,
     drown(id) { if (id >= 0 && id < active.length) active[id] = 2; }, // never to be seen again
-    hold(p) { if (p.id >= 0 && p.move !== SINKING) stop(p, HELD); },
+    // `by`: a name to know later whether they are still one's own: anybody else who holds, releases or scares them clears it.
+    hold(p, by = null) { if (p.id >= 0 && p.move !== SINKING) { stop(p, HELD); p.by = by; } },
     release(p) { if (held(p)) stop(p, IDLE); },
+    // Walking or standing, fit to brawl, where they may stay a while and others can go round: on sidewalk two cells wide or more, not on a jetty or a
+    // bridge, no crosswalk beside their cell nor water within 40 of it, and nobody else in it or heading for it but maybe `other`, who
+    // is in another one.
+    settled(p, other) {
+      const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile), i = r * cols + c;
+      if (!free(p) || !fit(p) || strip[i] || cellAt(other.x, other.y) === i) return false;
+      if ((!walkable(c - 1, r) && !walkable(c + 1, r)) || (!walkable(c, r - 1) && !walkable(c, r + 1))) return false;
+      for (let y = r - 2; y <= r + 2; y++) for (let x = c - 2; x <= c + 2; x++) {
+        const k = kind(x, y);
+        if (k === WATER || (k === CROSS && Math.abs(x - c) < 2 && Math.abs(y - r) < 2)) return false;
+      }
+      for (let k = 0; k < count; k++) if (pool[k] !== p && pool[k] !== other && claims(pool[k], i)) return false;
+      return true;
+    },
+    look, onlookers,
+    // No energy left. They are nobody's until they get up, unless somebody takes them.
+    knockOut(p) {
+      if (p.id < 0 || p.move === SINKING) return;
+      stop(p, HELD);
+      p.by = "out"; p.pose = POSE.DOWN; p.energy = 0; p.out = OUT_MS + SIT_MS;
+    },
+    // Do they see the point (x, y), with nothing solid between?
+    sees(p, x, y) {
+      const dx = x - p.x, dy = y - p.y, d = Math.sqrt(dx * dx + dy * dy), n = Math.ceil(d / (tile / 2));
+      for (let i = 1; i < n; i++) if (kindAt(p.x + dx * i / n, p.y + dy * i / n) === SOLID) return false;
+      return faces(p, dx, dy, d);
+    },
+    // Goes after Kino for ms by the rules of everybody. Returns false for who cannot now: held, afraid, worn out, or off to cross.
+    chase(p, ms) {
+      if (!free(p) || !fit(p) || p.pass || (p.move === WALKING && kindAt(p.tx, p.ty) !== WALK)) return false;
+      p.after = ms; p.glare = 0; p.wait = 0; p.curb = -1;
+      return true;
+    },
     // Runs from the point (x, y) for ms, starting with their back to it.
     flee(p, x, y, ms) {
       if (p.move === SINKING) return;
@@ -525,7 +628,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       for (let i = 0; i < n && held(p); i++) {
         if (!shut(p.x + dx / n, p.y, dry)) p.x += dx / n;
         if (!shut(p.x, p.y + dy / n, dry)) p.y += dy / n;
-        if (kindAt(p.x, p.y) === WATER) p.move = SINKING;
+        if (kindAt(p.x, p.y) === WATER) { p.move = SINKING; p.by = null; }
       }
       return p.x !== x || p.y !== y;
     },

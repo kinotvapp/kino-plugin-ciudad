@@ -34,6 +34,7 @@ import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents } from "./sound-events.mjs";
 import { createFistButton, drawEnergy, toView } from "./fight-hud.mjs";
 import { createFight } from "./fight.mjs";
+import { createBrawls } from "./brawls.mjs";
 import { createPigeons, createFlap, inView } from "./pigeons.mjs";
 import { createDip } from "./water.mjs";
 import { createPlaces } from "./places.mjs";
@@ -61,9 +62,9 @@ const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const STORAGE_MS = 2000; // the longest the start waits for what was kept
 const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs; the sign over a head, in world units
 const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16; // u past the camera's ground: the shake and half a bird
-// The sound of each of the fight's events, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
-const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch" };
-const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true };
+// The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
+const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump" };
+const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true };
 // Kino's fight cells in the sheet, by pose: guard 0, punch 1, kick 2, hurt 3, down 4.
 const FIGHT_K = { [POSE.GUARD]: 0, [POSE.PUNCH]: 1, [POSE.KICK]: 2, [POSE.HURT]: 3, [POSE.DOWN]: 4 };
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
@@ -261,15 +262,17 @@ const play = (() => {
     };
     const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree, max: 60 });
     const dip = createDip({ rects: barrio.water });
-    const fight = createFight({ citizens, hitKino, tell: (what, p, by) => city.people.tell(what, p, by) });
-    const people = createPeople({ places, memory, clock, citizens, fight, storage, seen, tenure: settled.tenure });
+    const tell = (what, p, by) => city.people.tell(what, p, by);
+    const fight = createFight({ citizens, hitKino, tell, angry: (id) => city.people.angry(id, "kino") });
+    const brawls = createBrawls({ citizens, tell, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
+    const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure });
     // What was kept, the drowned before the streets are filled. A storage that never answers is not waited for: unread, nothing is written over it.
     await Promise.race([Promise.all([clock.load(), memory.load(), people.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
-    city = { purse, night: createLights(map.objects, PROPS), people, citizens, fight, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { purse, night: createLights(map.objects, PROPS), people, citizens, fight, brawls, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -368,6 +371,9 @@ const play = (() => {
       city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
       for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
+      const { brawls } = city;
+      brawls.update(dt, kinoState, seen); // after the fight, which may have taken one of them
+      for (let i = 0; i < brawls.count; i++) onFight(brawls.events[i]);
       if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons } = city;
       pigeons.update(dt, kinoState, scares, area);
@@ -445,7 +451,7 @@ const play = (() => {
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
       // Signs over the heads, with what is left of the batch: the first to be left out.
       for (let i = 0; i < order.length && room > 0; i++) {
-        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.sink === 0 && signs[city.people.mood(p.id)];
+        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
         if (!sign || !inView(p, cam, BIRD_MARGIN)) continue;
         gl.quad(p.x, p.y - size * 0.55 + Math.sin(city.clock / 300 + p.id), p.z + 4, SIGN_W, SIGN_W * 38 / 32, sign.u0, sign.v0, sign.u1, sign.v1);
         room--;
@@ -502,7 +508,7 @@ const play = (() => {
     sfx.play(name, place);
   }
   function onFight(e) {
-    playAt(FIGHT_SOUND[e.type], e.x, e.y);
+    if (FIGHT_SOUND[e.type]) playAt(FIGHT_SOUND[e.type], e.x, e.y);
     if (LOUD[e.type]) scares.push(e);
     if (PUSH[e.type]) { knockVx = e.dx * PUSH[e.type]; knockVy = e.dy * PUSH[e.type]; knockLeft = KNOCK_MS; }
     if (e.type === "kick") shake.shake(2, 120);

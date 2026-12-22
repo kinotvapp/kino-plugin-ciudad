@@ -21,6 +21,11 @@
       "sha256": "75c616cfad666de19b1f36e7de1c624244e92d2a109e5367a01e289f566ace75"
     },
     {
+      "path": "game/brawls.mjs",
+      "bytes": 9172,
+      "sha256": "2c936f68e950d1e7d40025ae4ac1ef96f052914dcd3795076515472affeff7be"
+    },
+    {
       "path": "game/calendar.mjs",
       "bytes": 1748,
       "sha256": "bf43002902f6493116ec22a93fd435646c7be5e07f178e7216f9506cb648c7f2"
@@ -37,8 +42,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 28750,
-      "sha256": "8174d9893a31fb8c2ac8d4d736013a70c769239d8153958586244b20a57bc4c2"
+      "bytes": 35015,
+      "sha256": "19c2404a2096db4890623c73a4c7c235586304aab2bca98034a3c88f897764d0"
     },
     {
       "path": "game/city-art.mjs",
@@ -72,8 +77,8 @@
     },
     {
       "path": "game/describe.mjs",
-      "bytes": 32681,
-      "sha256": "aacd51e79cae542925d0958163802d3456cff05f8638506f01d2bccaa6196bc8"
+      "bytes": 33205,
+      "sha256": "c78248867eb2415b20a9797872d5fbd7be759d45445f859fbb8760415dfa5983"
     },
     {
       "path": "game/fight-hud.mjs",
@@ -82,8 +87,8 @@
     },
     {
       "path": "game/fight.mjs",
-      "bytes": 12867,
-      "sha256": "a2ca9ab848e43f09441d64ca5b1dfdef836eb35eb1649b1203c4e5c947505ce3"
+      "bytes": 14546,
+      "sha256": "9f483153c4143f39a873c77d1d555b7e291465e187bceb32a8e52ce0ac540f03"
     },
     {
       "path": "game/films.mjs",
@@ -222,8 +227,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 38948,
-      "sha256": "9f5419c65efa90d44bec19ec1ed20fd146f5e75f7a177601e396a820c52cd53a"
+      "bytes": 39544,
+      "sha256": "b2b62ead28b4d1ec051af5cb73d89eb9ea665a6fcd0e14dad708336f2b5e5fdd"
     },
     {
       "path": "game/memory.mjs",
@@ -247,8 +252,8 @@
     },
     {
       "path": "game/people.mjs",
-      "bytes": 8646,
-      "sha256": "76faddc471aa5112012c3e8c0dfbd16916bc1249632544d90c641f0382932cf5"
+      "bytes": 9084,
+      "sha256": "d7c2420614227a2a1cba11e751d5475a25bd083507ee8f1d5450584b106ecda3"
     },
     {
       "path": "game/pigeons.mjs",

@@ -47,7 +47,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx };\n" + anchor);
 // Opens the page again: what was stored is all that is left.
 let opened = 0;
 async function open() {
@@ -382,6 +382,91 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
   citizens.inStreet = inStreet;
   city.people.tell = tell;
   assert.deepEqual(told.find((t) => t[0] === "run_over" && t[1] === p.id), ["run_over", p.id, null]);
+});
+
+// Who stands and fights, free to walk, with nothing to remember, the nearest first: those far off may leave the streets.
+const away = (p) => Math.hypot(p.x - centre().x, p.y - centre().y);
+const braves = () => Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).filter((p) => limitOf(p.id, 1) !== 100 && !p.sink && !(p.out > 0) && p !== city.fight.foe && !memory.of(p.id).length).sort((a, b) => away(a) - away(b));
+const free = (p, x, y) => { citizens.hold(p); p.x = x; p.y = y; p.energy = 100; citizens.release(p); p.wait = 2000; };
+const alone = (p) => citizens.settled(p, { x: -99, y: -99 });
+// Kino goes to the end of a row of four cells of wide sidewalk, away from water and crosswalks, with `n` of those about: the nth
+// such place of the map. Returns the middle of its first cell.
+let rowsUsed = 0;
+function wideSidewalk(n) {
+  city.fight.reset();
+  for (let i = 0, found = 0; i < 4000; i++) {
+    // All over the map, in the same order every time.
+    const c = 3 + (i * 37) % (city.cols - 8), r = 3 + (i * 61) % (city.rows - 6), x = c * 32 + 16, y = r * 32 + 16, probe = citizens.at(0);
+    if (![0, 1, 2, 3].every((k) => { free(probe, x + k * 32, y); return alone(probe); })) continue;
+    if (found++ < rowsUsed) continue;
+    rowsUsed = found;
+    put(x + 96, y);
+    step(60); // those of the last place are gone
+    if (until(() => braves().length >= n, 400)) return { x, y };
+  }
+  assert.fail("no wide sidewalk with somebody brave about");
+}
+
+test("two who are angry fight: it is heard, one is out for half a minute, and both remember it", () => {
+  here();
+  const at = wideSidewalk(2), [p, q] = braves();
+  for (const o of [p, q]) memory.note(o.id, "hit", "x", 3999); // by somebody who is not here: Kino is nothing to them
+  assert.ok(until(() => city.people.mood(p.id) === "angry" && city.people.mood(q.id) === "angry", 120));
+  assert.ok(until(() => { free(p, at.x, at.y); free(q, at.x + 32, at.y); return citizens.settled(p, q) && citizens.settled(q, p); }), "somebody in the way");
+  const played = [], { sfx } = __g, { play } = sfx, scared = [], { update } = city.pigeons;
+  sfx.play = (name, place) => { if (place && !name.startsWith("pass")) played.push(name); };
+  city.pigeons.update = (dt, k, scares, area) => { scared.push(...scares.map((e) => e.type)); update(dt, k, scares, area); };
+  const { who, kin } = city.people, asked = new Set(), pairs = [];
+  city.people.kin = (a, b) => (pairs.push(a, b), kin(a, b));
+  city.people.who = (id) => (asked.add(id), who(id));
+  assert.ok(until(() => p.by === "brawl" && q.by === "brawl", 200), "they do not fight");
+  city.people.who = who; city.people.kin = kin;
+  assert.ok(pairs.includes(p.id) && pairs.includes(q.id), "nobody asks whether they are married");
+  assert.ok(asked.has(p.id) && asked.has(q.id), "their nerve is not asked");
+  const says = (o) => city.people.card(o.id).card.join(" | ");
+  assert.match(says(p), new RegExp(`(peleando con|fighting with) ${who(q.id).first}`, "i"));
+  assert.ok(until(() => p.out > 0 || q.out > 0, 800), "nobody falls");
+  sfx.play = play; city.pigeons.update = update;
+  assert.ok(played.filter((n) => n === "punch").length > 2 && played.includes("kick"), played.join());
+  assert.ok(scared.includes("blow") && scared.includes("down"), "the birds hear nothing");
+  const [up, down] = p.out > 0 ? [q, p] : [p, q], of = (o, by) => memory.of(o.id).filter((e) => e.by === by.id).map((e) => e.what);
+  assert.deepEqual([of(down, up), of(up, down)], [["lost_to_kino", "hit"], ["beat_kino"]]);
+  assert.ok(until(() => city.people.mood(down.id) === "scared", 120));
+  assert.ok(!over(signsDrawn(), down), "a sign over who is out");
+  assert.match(says(down), /inconsciente|unconscious/i);
+  const { x, y } = down, id = down.id, from = clock.ms;
+  assert.ok(Math.hypot(x - at.x, y - at.y) < 60);
+  until(() => down.pose !== 4, 2400);
+  assert.ok(down.id === id && Math.abs(clock.ms - from - 30000) < 2600, `${clock.ms - from} ms on the floor`);
+  assert.ok(until(() => !citizens.held(down), 80), "does not get up");
+});
+
+test("who is angry with him comes for him, with the sign over their head, and the fight is on; not who is angry with another", () => {
+  here();
+  const at = wideSidewalk(2);
+  const chasing = (by) => {
+    const [p] = braves();
+    memory.note(p.id, "hit", "x", by);
+    assert.ok(until(() => city.people.mood(p.id) === "angry", 120));
+    let went = false;
+    for (let n = 0; n < 12 && !went; n++) {
+      // Three cells to his left.
+      assert.ok(until(() => { free(p, at.x, at.y); return alone(p); }), "somebody in the way");
+      p.dir = 2;
+      step(3);
+      went = p.after > 0;
+      if (!went) city.fight.update(0, { x: -9000, y: -9000, vx: 0, vy: 0, alive: true }); // they part, to meet again
+    }
+    if (!went) p.x = 1e6; // out of the streets, with their anger: they would fight in the way of the next one
+    return went && p;
+  };
+  assert.equal(chasing(3999), false, "after him for what somebody else did");
+  const p = chasing("kino");
+  assert.ok(p, "never comes");
+  assert.ok(over(signsDrawn(), p), "no sign");
+  assert.match(city.people.card(p.id).card.join(" | "), /persiguiendo a Kino|going after Kino/i);
+  assert.ok(until(() => city.fight.foe === p, 500), "never gets to him");
+  city.fight.reset();
 });
 
 test("the card closes when they are gone, out of sight or on leaving, and a tap on nobody opens nothing", () => {
