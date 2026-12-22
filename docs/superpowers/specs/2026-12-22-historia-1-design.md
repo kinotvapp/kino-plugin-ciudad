@@ -1,6 +1,6 @@
 # La historia de Kino, primera entrega: "El rebusque"
 
-Fecha: 2026-12-22. Estado: por aprobar por el dueño. Rama: `feat/historia`.
+Fecha: 2026-12-22. Estado: aprobado por el dueño el 2026-12-22. Rama: `feat/historia`.
 
 Marcas: **[D]** lo dijo o lo aprobó el dueño. **[P]** propuesta de esta sesión, por confirmar al leer.
 
@@ -80,7 +80,7 @@ Kino vive en la casa de Olga Lucía. No se agrega ninguna casa.
 
 La deuda con Olga Lucía es de tres meses: **$ 600.000**, alcanzable con lo que pagan las misiones y unos tintos. Kino le abona
 hablándole, lo que quiera y cuando quiera. No crece ni bloquea la historia; al llegar a cero, ella se lo agradece con una escena
-corta. Por confirmar con el dueño. Los montos son de partida y se ajustan jugando.
+corta. [D] Los montos son de partida y se ajustan jugando.
 
 ### Parte 1. Reemplazado
 
