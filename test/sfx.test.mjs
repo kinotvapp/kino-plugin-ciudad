@@ -119,6 +119,20 @@ test("the ambience starts even when an effect file failed to load", async () => 
   assert.equal(ambSources(ac).length, 1);
 });
 
+test("a failed effect that rejects before the ambience decoded: the ambience starts once its buffer exists", async () => {
+  const ac = fakeContext(), decode = ac.decodeAudioData;
+  ac.decodeAudioData = async (b) => { if (b.url.includes("ambience")) await new Promise((r) => setTimeout(r, 40)); return decode(b); };
+  const sfx = createSfx({ kino: fakeKino(), audio: ac, fetchBytes: async (url) => { if (url.includes("brake")) throw new Error("HTTP 404"); return { url }; } });
+  sfx.ambience(true);
+  await sfx.ready.catch(() => {});
+  sfx.ambienceLevel(0.5);
+  assert.equal(ambSources(ac).length, 0, "not decoded yet");
+  await new Promise((r) => setTimeout(r, 80));
+  sfx.ambienceLevel(0.6);
+  sfx.ambienceLevel(0.7);
+  assert.equal(ambSources(ac).length, 1, "started once");
+});
+
 test("the ambience loops in a buffer source with a fade-in and a settable level, never a media element", async () => {
   const { ac, sfx } = make();
   sfx.ambience(true); // asked before the buffer is decoded: starts once it is

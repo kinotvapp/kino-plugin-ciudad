@@ -192,8 +192,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 20459,
-      "sha256": "83fe1824bcc0e23c88258c1919bb37c58d8a5f704318ea31b3b53367c2fb859b"
+      "bytes": 20480,
+      "sha256": "99320399c7c8a8dfd4a4e92a56057410b335772c75997ecf856ac0045c2ddad8"
     },
     {
       "path": "game/res-scale.mjs",
@@ -202,8 +202,8 @@
     },
     {
       "path": "game/sfx.mjs",
-      "bytes": 11026,
-      "sha256": "a05573d21edc9eb931051d74e8544eb0c49db4dabd80fbd6af246bba19ab5893"
+      "bytes": 11144,
+      "sha256": "3d891bc3041f21830791d1d2a5fe93af159e099ae7a125a7e753546b9b77ffc2"
     },
     {
       "path": "game/signals.mjs",

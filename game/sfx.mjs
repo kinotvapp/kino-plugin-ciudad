@@ -127,7 +127,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
     /** Starts (true) or fades out (false) the city ambience; it starts once its buffer is decoded. */
     ambience(on) { wantAmb = on; if (on) ambOn(); else ambOff(true); },
     /** Ambience level 0..1 (cars near): written to its gain only when it moves by more than 0.01. */
-    ambienceLevel(v) { if (Math.abs(v - level) > 0.01) ambLevel.gain.value = level = v; },
+    ambienceLevel(v) { ambOn(); /* the kit's ready rejects at the first failed file, maybe before the ambience decoded: retry every frame */ if (Math.abs(v - level) > 0.01) ambLevel.gain.value = level = v; },
     setMuted(v) {
       const done = bank.setMuted(v);
       if (v) { api.stopAll(); ambOff(false); } else ambOn();

@@ -69,7 +69,7 @@ const title = (() => {
 const play = (() => {
   let city = null, problem = null;
   // A context restore that fails leaves the renderer dead: show the same message as a failed start.
-  const gl = createTopdown(document.getElementById("city"), { kino, onError: (e) => { problem = e; } });
+  const gl = createTopdown(document.getElementById("city"), { kino, onError: (e) => { problem = e; sfx.ambience(false); } });
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
   let camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
   let hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0;
