@@ -42,8 +42,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 47799,
-      "sha256": "c252241c107d4eb537bdc88fb2fa37512751b65cc1f6fae14fe7717d9b3d6092"
+      "bytes": 47897,
+      "sha256": "17dc8ad3c4534f9de8a424431447f9e7c6de9fcf4dc6e42200f6923464b1f1bf"
     },
     {
       "path": "game/city-art.mjs",
@@ -82,8 +82,8 @@
     },
     {
       "path": "game/fight-hud.mjs",
-      "bytes": 2498,
-      "sha256": "e4022e19e0ba715d796ddbc2b610c2876b1f82f59b36c0e8aafdfa49fd22d61f"
+      "bytes": 2571,
+      "sha256": "be6c0caf38c29ea077f851102e3e9b5db8b0c4dfeb243f1b62fbc0cf00603775"
     },
     {
       "path": "game/fight.mjs",
@@ -227,8 +227,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 44977,
-      "sha256": "78c16493e12a7688264d22a6969b2d0042813af79e07f6821e2cb13702f0e44f"
+      "bytes": 46192,
+      "sha256": "a54f106cd6611de23e37d6a50bbce199d21264c06a28249091d8efae79851756"
     },
     {
       "path": "game/memory.mjs",
@@ -262,8 +262,8 @@
     },
     {
       "path": "game/pets.mjs",
-      "bytes": 23650,
-      "sha256": "497e23f983e80258c949609220ae9175b734dee97a5f1b4a0fa2821c20d9c016"
+      "bytes": 23680,
+      "sha256": "c1b89648b49e7446ac6eb6d04e1425f262fdfa61124c7beaf2655f5b303621d7"
     },
     {
       "path": "game/pigeons.mjs",
@@ -277,8 +277,8 @@
     },
     {
       "path": "game/presence.mjs",
-      "bytes": 26694,
-      "sha256": "eb3145a15fa4aabf00c6966b42cf32d2ba86eea46d3c199db7051aa75163ff6b"
+      "bytes": 29799,
+      "sha256": "12e382fd6d548db9183375d395091af863438276103e29fb629e7903c7891a2a"
     },
     {
       "path": "game/prices.mjs",
@@ -301,14 +301,19 @@
       "sha256": "d45cd58b214562060925de133d2aa0cde4e231bec50185a2f2f110a53f0b5259"
     },
     {
+      "path": "game/ride.mjs",
+      "bytes": 14155,
+      "sha256": "6c2e23476aed623a7ee5f39487b1ed68b99e1f18d02d26d3c7f9c6ee5faf07ca"
+    },
+    {
       "path": "game/routines-data.mjs",
       "bytes": 18589,
       "sha256": "63b9f72dd5026f9b068942219d7c706d093a849d30e175a4b8d0ee3c5cca3a04"
     },
     {
       "path": "game/routines.mjs",
-      "bytes": 82211,
-      "sha256": "ba7b3fd1887c65a823d73e70dd579a7887ee13ba1f7594f0a4abb0ad7eb95303"
+      "bytes": 82275,
+      "sha256": "38bad73d45d0ce36f46799183776f0a04d97f49fee5fd7eafc5ce3817444ca3d"
     },
     {
       "path": "game/sfx.mjs",
@@ -322,8 +327,8 @@
     },
     {
       "path": "game/signals.mjs",
-      "bytes": 9600,
-      "sha256": "dcfa16403b2d234aa539671d44d2f3243ec9d95ddf9e35142cd4a2044c3052cc"
+      "bytes": 9789,
+      "sha256": "ebd148b5314b9fc962327d98b988ca9f7ec77a9d7b0d6c42584e34cddc424c6e"
     },
     {
       "path": "game/sound-events.mjs",
@@ -422,8 +427,8 @@
     },
     {
       "path": "game/transit.mjs",
-      "bytes": 9622,
-      "sha256": "afd8eed4515907337bce25f220e1ac20ffc265327cb2ea649e9c502a00b778a3"
+      "bytes": 11384,
+      "sha256": "014e8131eddcc900c44d10ccd4b28c0e1be8ff3bca68271bec5a17e38c347012"
     },
     {
       "path": "game/uniform.mjs",

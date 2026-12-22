@@ -427,6 +427,14 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       for (let i = 0; i < records.length; i++) { const r = records[i]; if (r.p?.id === r.id && r.s && !r.stray) { if (r.s.with != null && !r.s.inside) bring(r, area, view); pairUp(r); } }
       for (let i = 0; i < citizens.count; i++) adopt(citizens.at(i));
     },
+    /** Kino is elsewhere all at once, or the clock jumped, and the screen is black: whoever is up and about goes, for `fill` to find them where
+     *  they should be. Before citizens.update. (x, y): where he is now; n: states to work out if the day is not known yet. */
+    clear(ms, x, y, n = 0) {
+      now = ms;
+      for (let i = citizens.count - 1; i >= 0; i--) { const p = citizens.at(i); if (!(p.out > 0)) citizens.leave(p); }
+      for (let i = records.length - 1; i >= 0; i--) if (!(records[i].p?.out > 0) && !(records[i].lies > now)) forget(records[i]);
+      if (!table.ready(Math.floor(ms / DAY))) table.step(ms, n, x, y);
+    },
     /** Everybody who is about in the area, at once and in view too: the camera has not been there. */
     fill(area, view) {
       eager = true;

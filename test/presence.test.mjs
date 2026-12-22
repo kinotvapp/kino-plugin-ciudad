@@ -142,6 +142,22 @@ test("the card never says that somebody on the street is indoors, at work or on 
   assert.equal(g.presence.says(6).es, "6 work", "indoors they are at work");
 });
 
+test("Kino is elsewhere all at once, forty minutes later: nobody stays as they were, everybody is where the new hour puts them", () => {
+  const door = (c, to) => [stage("near", house(c), -5, to, { key: "door" }), indoors("home", house(c), to, 1e6)];
+  // 1 to 3 are in by then, 4 to 6 have come out, 7 is there all the time; the place is so near that all of them are in both areas.
+  const days = { 1: door(98, 10), 2: door(100, 12), 3: door(102, 14), 7: door(104, 900), 8: door(106, 900) };
+  for (let i = 4; i < 7; i++) days[i] = [indoors("home", house(90 + 2 * i), -999, 20 + i), stage("near", house(90 + 2 * i), 20 + i, 900, { key: "door" }), indoors("home", house(90 + 2 * i), 900, 1e6)];
+  const g = world(days), tick = () => { g.citizens.update(20, FAR, g.area, g.view); g.presence.update(20, g.ms, g.area, g.view); };
+  tick(); g.presence.fill(g.area, g.view); g.run(3000);
+  assert.deepEqual(g.people.map((p) => p.id).sort(), [1, 2, 3, 7, 8]);
+  g.citizens.knockOut(g.find(8)); // out cold: still lying there afterwards
+  tick();
+  g.ms += 40 * MIN; g.view.x += 64; g.area.x += 64;
+  g.presence.clear(g.ms, g.view.x + 480, 200); tick(); g.presence.fill(g.area, g.view);
+  assert.deepEqual(g.people.map((p) => p.id).sort(), [4, 5, 6, 7, 8]);
+  for (const id of [4, 5, 6, 7]) assert.ok(Math.abs(g.presence.lives.get(id).at - g.ms) < 100 && !g.presence.lives.get(id).stray, `${id} lives in the past`);
+});
+
 test("a stray says nothing of a day that is not where they are", () => {
   const g = world({ 7: toWork(7, 1, 92, 120) });
   g.run(5000);
