@@ -231,8 +231,9 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
       if (!kino.alive) return;
       if (target && actMs >= ACTS[act].lands) land(ACTS[act]);
       if (act !== NONE && actMs >= ACTS[act].ms) act = NONE;
-      if (wanted > 0) { if (act === NONE) start(kino); else wanted -= dt; }
+      // Theirs before his next one starts: a blow that has just begun would be cancelled, and still make the one after it a rushed one.
       if (foe && (foe.pose === GUARD || foe.pose === PUNCH)) fightBack(dt, kino);
+      if (wanted > 0) { if (act === NONE) start(kino); else wanted -= dt; }
       if (!standing && !kino.running && !foe && act === NONE) bump(kino);
       pose = act !== NONE ? act : foe && standing ? GUARD : NONE;
       dir = act !== NONE ? actDir : pose === GUARD ? dirIndex(foe.x - kx, foe.y - ky) : dir;
