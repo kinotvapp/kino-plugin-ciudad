@@ -322,6 +322,22 @@ test("memory: what they talked about, picked up another day; never twice the sam
   assert.deepEqual([last.state, last.options, !!last.after], ["over", [], true]);
 });
 
+test("a story they have already told is not told as new: how it ended, and not the first question again", async () => {
+  let seen = 0;
+  for (const p of everybody.slice(0, 120)) {
+    const c = city(T0);
+    c.memory.note(p.id, "talked", "x", "kino", { topics: ["story"], line: "x" });
+    c.clock.ms += DAY;
+    const talk = talkWith(p, c), turn = talk.open(), i = turn.options.findIndex((o) => o.topic?.key === "story");
+    if (i < 0) continue;
+    seen++;
+    assert.equal(turn.options[i].text, T.TOPICS.story.again.ask[0][0].replace(/\[(.*)\/(.*)\]/, p.speech.form === "tu" ? "$2" : "$1"));
+    const next = await after(talk, i), first = saysOf(turn.options[i].topic, "es").find((x) => x.kind === "ask").text;
+    assert.ok(next.options[0].kind === "more" && next.options[0].text !== first, first);
+  }
+  assert.ok(seen > 15, `${seen}`);
+});
+
 test("they go when they have to: with their day, before their shift, at lunch; and after 4 to 8 answers", async () => {
   const run = async (p, c) => { const talk = talkWith(p, c); let turn = talk.open(), n = 0; while (turn.state === "open") { turn = await after(talk, Math.max(0, pickKind(turn, "topic"))); n++; } return { turn, n }; };
   const day = (start) => ({ ...ROUTINES, stageAt: (p, ms) => (ms < T0 + 5000 ? { what: "near", from: 0, to: T0 + 5000 } : { what: "way", from: T0 + 5000, to: T0 + 9000, start }), sayStage: (p, ms) => (ms < T0 + 5000 ? { es: "Estoy en la puerta de la casa", en: "I'm at the front door" } : { es: "Voy a trabajar en la panadería", en: "I'm on my way to work at the bakery" }) });

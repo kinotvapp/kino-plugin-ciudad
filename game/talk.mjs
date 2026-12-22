@@ -534,7 +534,7 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
     count++;
     if (o.kind === "topic") {
       ({ topic } = o);
-      thread = { topic, step: 0 };
+      thread = { topic, step: topic.again && TOPICS[topic.key].again ? 1 : 0 }; // the first question about it was for the first time
       today.set(topic.key, topic.about[language]);
       line = season(choose(topic.lines, topic.c), topic.tone);
     } else if (o.kind === "more") {

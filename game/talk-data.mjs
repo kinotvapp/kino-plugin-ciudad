@@ -107,8 +107,8 @@ export const RECALL = {
   money: [["¡Kino! De plata no hablemos hoy, ¿sí?", "Kino! Let's not talk about money today, all right?"]],
   tv: [["¡Kino! Prendí el televisor de la casa y lo saludé. No me contestó.", "Kino! I turned on the TV at home and said hello. It didn't answer."]],
   rain: [["¡Kino! ¿Y qué dicen hoy las antenas? ¿Llueve?", "Kino! What do those antennas say today? Rain?"]],
-  film: [["¡Kino! Todavía no he ido a cine. No me [mire/mires] así.", "Kino! I still haven't been to the cinema. Don't look at me like that.", (c) => c.films && !c.cinema]],
-  seeking: [["¡Kino! Todavía nada de trabajo, pero ya tengo buena cara.", "Kino! No job yet, but at least I look cheerful."]],
+  film: [["¡Kino! Pasé por el Cine Kino y me acordé de [usted/ti].", "Kino! I walked past Cine Kino and thought of you."]],
+  seeking: [["¡Kino! [Llegó/Llegaste] justo: estaba dándole los últimos toques a la hoja de vida.", "Kino! Perfect timing: I was just putting the last touches to my CV."]],
   job: [["¡Kino! Aquí me [tiene/tienes], entre el trabajo y la casa.", "Kino! Here I am, between work and home.", (c) => c.kind === "work" && !c.athome]],
 };
 
