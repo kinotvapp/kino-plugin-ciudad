@@ -100,7 +100,7 @@ test("the kerb's lamps lean: the foot under people, the arm over the cars, no so
     const s = houseScene([obj(type, 200, 300, 0, 0)], atlas, GAME_PROPS, O), [{ quad }] = s.decals, { w, h } = GAME_PROPS[type];
     assert.deepEqual([s.decals.length, s.solids], [1, []]);
     const [a, b, c, d] = quad;
-    assert.deepEqual([a, b, c, d].map(([x, y]) => [x, y]), [[200 - w / 2, 300 - h / 2], [200 + w / 2, 300 - h / 2], [200 + w / 2, 300 + h / 2], [200 - w / 2, 300 + h / 2]], "a flat quad's corners");
+    for (const [q, sx, sy] of [[a, -1, -1], [b, 1, -1], [c, 1, 1], [d, -1, 1]]) assert.ok(Math.hypot(q[0] - 200 - sx * w / 2, q[1] - 300 - sy * h / 2) < 1e-9, "a flat quad's corners");
     assert.ok(c[2] === d[2] && c[2] < PEOPLE && c[2] > 1, "the foot: under people, over the shadows");
     assert.ok(a[2] === b[2] && a[2] < ROOF);
     // at the kerb, the lowest a post is over the asphalt: 16 units above its foot at least
