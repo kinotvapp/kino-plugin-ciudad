@@ -60,7 +60,7 @@ export const OPEN = {
   mourning: [
     ["Hola, Kino. Estoy de luto. Hablemos bajito.", "Hello, Kino. I'm in mourning. Let's keep our voices down."],
     ["{hello}. Son días tristes. Pero [quédese/quédate], no me molesta.", "{hello}. These are sad days. But stay, I don't mind."],
-    ["Hola. Ando sin muchas palabras estos días.", "Hello. I haven't got many words these days."],
+    ["Hola. Ando sin muchas palabras estos días.", "Hello. I haven't got many words these days.", SETTLED],
   ],
   glad: [
     ["¡{hello}, Kino! Ando de buen genio: [aproveche/aprovecha].", "{hello}, Kino! I'm in a good mood: make the most of it."],
@@ -192,7 +192,7 @@ export const GO = {
   lunch: [["Me voy a almorzar, que la sopa no espera.", "I'm off to lunch, soup waits for nobody."], ["El estómago manda, Kino: me voy a almorzar.", "My stomach is the boss, Kino: I'm off to lunch."], ["Hora de almuerzo. ¡Chao, Kino!", "Lunchtime. Bye, Kino!"]],
   sad: [["Me voy a caminar un rato. Gracias por oírme.", "I'm going to walk for a bit. Thanks for listening."], ["Bueno, Kino. Quiero estar un rato en silencio.", "Well, Kino. I'd like to be quiet for a while."], ["Ya me tengo que ir. Hablar me hizo bien.", "I have to go now. It did me good to talk."]],
   scared: [["Ya. Me tengo que ir. No me [siga/sigas], por favor.", "That's it. I have to go. Please don't follow me."], ["Me voy. Gracias por... hablar suave.", "I'm going. Thanks for... speaking gently."], ["Bueno, hasta aquí. Otro día, con más calma.", "All right, that's enough. Another day, when I'm calmer."]],
-  angry: [["Ya hablamos suficiente.", "We've talked enough."], ["Me voy antes de que me vuelva la rabia.", "I'm going before I get angry again."], ["Hasta aquí, Kino.", "That's all, Kino."]],
+  angry: [["Ya hablamos suficiente.", "We've talked enough."], ["Me voy antes de que me dé más rabia.", "I'm going before I get any angrier."], ["Hasta aquí, Kino.", "That's all, Kino."]],
   wary: [["Bueno, por hoy está bien. Vamos paso a paso.", "Well, that'll do for today. One step at a time."], ["Me voy. Y otro día seguimos, si [sigue/sigues] así.", "I'm off. We'll go on another day, if you keep this up."], ["Hasta aquí por hoy, Kino. No [estuvo/estuviste] mal.", "That's it for today, Kino. You weren't bad."]],
 };
 

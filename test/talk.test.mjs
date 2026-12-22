@@ -543,7 +543,7 @@ test("in grief they are only asked about who they lost, their family and their p
     c.clock.ms += 3 * HOUR;
     const heard = await hears(p, c);
     for (const key of keysOf(heard)) { grief++; assert.ok(["loss", "children", "grown", "grand", "family", "pet"].includes(key), key); }
-    assert.doesNotMatch(heard.lines.join(" "), /todavía la dejo|aprendiendo a decir/, "that takes days");
+    assert.doesNotMatch([heard.open, ...heard.lines].join(" "), /todavía la dejo|aprendiendo a decir|estos días/, "that takes days");
     assert.doesNotMatch(heard.last?.after ?? "", /vida entera|de todo\./);
     const low = city(T0);
     PASTS.spouseOther(low.memory, p);
@@ -585,6 +585,7 @@ test("an apology refused is refused all day, and is not asked for again; the nex
     const talk = talkWith(p, c), i = pickKind(talk.open(), "sorry"), no = await after(talk, i);
     if (no.state !== "over") continue;
     refused++;
+    assert.doesNotMatch(no.after, /antes de que me vuelva/, "the anger never left");
     for (const minutes of [2, 90, 400]) {
       c.clock.ms += minutes * 1000;
       const again = talkWith(p, c), turn = again.open();
