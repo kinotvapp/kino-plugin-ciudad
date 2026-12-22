@@ -267,8 +267,8 @@
     },
     {
       "path": "game/places.mjs",
-      "bytes": 38819,
-      "sha256": "1a8a4b9e7dd6aca462aa01bca799a631388315439df905d680a4b510695a56c4"
+      "bytes": 39302,
+      "sha256": "d57d1f6eb99c3cc8b08198d7d253cc86a0181d45c81626a4a0bb11c7487795da"
     },
     {
       "path": "game/prices.mjs",
@@ -292,13 +292,13 @@
     },
     {
       "path": "game/routines-data.mjs",
-      "bytes": 17995,
-      "sha256": "65f19c404cb2da7964a0ab46d6bb85d45ff721baf18090e0e50aad267f4c82fc"
+      "bytes": 18589,
+      "sha256": "63b9f72dd5026f9b068942219d7c706d093a849d30e175a4b8d0ee3c5cca3a04"
     },
     {
       "path": "game/routines.mjs",
-      "bytes": 76028,
-      "sha256": "c4481860e3ea3c6a335deb14010e5fc76c3fb3932a976dc68af087e09ac33b4c"
+      "bytes": 82211,
+      "sha256": "ba7b3fd1887c65a823d73e70dd579a7887ee13ba1f7594f0a4abb0ad7eb95303"
     },
     {
       "path": "game/sfx.mjs",
