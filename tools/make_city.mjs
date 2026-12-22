@@ -1,4 +1,4 @@
-// Generates our own 168x168 city (the 112x112 centre, a barrio of houses east of it and a green suburb south of both): game/assets/city.tmj + city.tsj. Run: node tools/make_city.mjs
+// Generates our own 224x168 city (the 112x112 centre, a barrio of houses east of it, a green suburb south of both and a hillside barrio further east): game/assets/city.tmj + city.tsj. Run: node tools/make_city.mjs
 // Ground ids: 0 asphalt, 1 sidewalk, 2 grass, 3 crosswalk, 5 plaza, 6 trees, 7 lot. Building gid = 8 + style * 8 + floors (tile id + 1, firstgid 1).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL, fileURLToPath } from "node:url";
@@ -6,6 +6,7 @@ import { buildLanes, laneCells } from "../game/lanes.mjs";
 
 const N = 112, W = 168; // N rows of the old centre (and its width); W columns
 const H = 168, ZONE = 109; // H rows; the green suburb starts below the old south ring road, now an ordinary street
+const LW = 224; // the map's width; everything but the hillside barrio is built W columns wide and then copied into it
 // The suburb's winding street as [col, row, w, h]; its junctions and bends as their 2x2 cells (bends with the outer direction).
 const WINDING = [[5, 138, 59, 2], [62, 124, 2, 16], [62, 124, 45, 2], [105, 124, 2, 22], [105, 144, 58, 2]];
 const WINDING_JUNCTIONS = [[3, 138], [38, 138], [126, 144], [163, 144]];
@@ -83,6 +84,9 @@ export const PROP_BOX = {
   lamp: prop(28, 44, 1, [2, 14, 12, 8]), pine: prop(50, 64, 2, [-4, 24.9, 8, 7.1]), palm: prop(52, 54, 1, [-4.5, 19.9, 9, 7.1]),
   mailbox: prop(14, 18, 3, [-2, 4.9, 4, 4.1]), grill: prop(18, 21, 1, [-9, 0, 18, 10.5]), pool: prop(92, 64, 1, true),
   bridge: prop(96, 64), duck: prop(13, 12, 3), rock: prop(30, 26, 2, [-15, -4.4, 30, 17.5]),
+  pole: prop(30, 40, 1, [-4, 14.4, 5.3, 5.2]), tyres: prop(16, 19, 1, [-8, 0, 16, 9.5]), dish: prop(16, 20), hen: prop(15, 15, 3),
+  recycler: prop(32, 27, 1, [-16, 0, 25.6, 13.4]), stew: prop(22, 26, 1, [-11, 0, 22, 12.5]),
+  sofa: prop(30, 21, 3, [-15, -3.5, 30, 13.7]), basin: prop(28, 22, 1, [-14, -3.7, 28, 14.5]),
 };
 const artBox = (type, x, y) => ({ x: x - PROP_BOX[type].w / 2, y: y - PROP_BOX[type].h / 2, w: PROP_BOX[type].w, h: PROP_BOX[type].h });
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -747,6 +751,359 @@ function lotPass(seed, ground, bld, lots, park, plaza, props) {
   return uses;
 }
 
+// The hillside barrio east of everything: a green strip with a creek, one dirt street looping out of the ring road and back, and
+// small houses grown in bands between crooked alleys. Own random stream; works on the full-width arrays, only from column 163 on.
+const BOXES = { court: [200, 80, 8, 5], squares: [[190, 30], [192, 112], [204, 134]] };
+const BLOBS = [[196, 18], [206, 34], [190, 56], [206, 74], [193, 90], [208, 116], [192, 132], [206, 146]]; // where the clusters gather
+function laderaPass(seed, ground, bld, aprons, blocksY, gidOf) {
+  const rnd = mulberry32(seed + 5000), int_ = (n) => Math.floor(rnd() * n), jit = (n) => (rnd() * 2 - 1) * n;
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = int_(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const houses = [], props = [], shops = [];
+  const { rect, put } = placer(rnd, props);
+  const at = (c, r) => r * LW + c, cellsOf = (b) => {
+    const out = [];
+    for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) out.push([c, r]);
+    return out;
+  };
+  const is = (c, r, id) => ground[at(c, r)] === id && !bld[at(c, r)];
+  const free = (c, r) => is(c, r, TREES);
+  const cover = new Map(); // cell -> surface
+
+  // the east building ring gives way to lawn; the new edges close as the old ones do
+  for (let r = 1; r < H - 1; r++) for (let c = W - 2; c < LW - 1; c++) { ground[at(c, r)] = TREES; bld[at(c, r)] = 0; }
+  for (let c = W - 1; c < LW; c++) for (const r of [0, H - 1]) bld[at(c, r)] = gidOf(2, 3);
+  for (let r = 0; r < H; r++) bld[at(LW - 1, r)] = gidOf(2, 3);
+
+  // two connectors run on from streets that already end at the ring road, so those junctions are now 4-ways
+  const [a, b] = [1, 5].map((i) => blocksY[i].start + blocksY[i].size + 1);
+  const way = [[165, a], [186, a], [186, 10], [212, 10], [212, 44], [194, 44], [194, 62], [214, 62], [214, 104], [198, 104], [198, 124], [212, 124], [212, 152], [186, 152], [186, b], [165, b]];
+  const road = new Set();
+  for (let i = 1; i < way.length; i++) {
+    const [x0, y0] = way[i - 1], [x1, y1] = way[i];
+    for (let r = Math.min(y0, y1); r < Math.max(y0, y1) + 2; r++) for (let c = Math.min(x0, x1); c < Math.max(x0, x1) + 2; c++) { road.add(at(c, r)); ground[at(c, r)] = ASPHALT; }
+  }
+  const bends = new Set();
+  for (let i = 1; i < way.length - 1; i++) {
+    const [x, y] = way[i], out = (j) => Math.sign(way[i][j] - way[i - 1][j]) - Math.sign(way[i + 1][j] - way[i][j]), sx = out(0), sy = out(1);
+    for (let k = -1; k <= 2; k++) for (const [c, r] of [[sx < 0 ? x - 1 : x + 2, y + k], [x + k, sy < 0 ? y - 1 : y + 2]]) if (!road.has(at(c, r))) bends.add(at(c, r));
+  }
+  for (const i of bends) { aprons.add(i); ground[i] = ASPHALT; }
+  for (const s of [a, b]) for (let k = -1; k <= 2; k++) { // a 4-way has no left turns, so no apron opposite the new street
+    aprons.delete(at(W - 3, s + k));
+    ground[at(W - 3, s + k)] = k < 0 || k > 1 ? SIDEWALK : CROSSWALK;
+    if (k === 0 || k === 1) ground[at(W - 2, s + k)] = CROSSWALK;
+  }
+  const paved = (i) => road.has(i) || aprons.has(i);
+  for (let r = 1; r < H - 1; r++) for (let c = W - 2; c < LW - 1; c++) {
+    if (free(c, r) && [-1, 0, 1].some((dr) => [-1, 0, 1].some((dc) => paved(at(c + dc, r + dr))))) ground[at(c, r)] = SIDEWALK;
+  }
+  for (let r = 1; r < H - 1; r++) for (let c = 180; c < LW - 1; c++) if (paved(at(c, r))) cover.set(at(c, r), "earth");
+
+  // vertical alleys, wandering a cell now and then; some stretches are stairs
+  const alleyCells = new Set(); // alley cells, the only sidewalk that may go back to lawn
+  const open = (c, r) => { if (free(c, r)) { ground[at(c, r)] = SIDEWALK; alleyCells.add(at(c, r)); return true; } return false; };
+  const alleys = [180, 191, 204, 219].map((base, i) => {
+    const xs = [];
+    for (let r = 3, x = base, hold = 6 + int_(10), climb = 0, rest = 4 + int_(10); r < H - 3; r++) {
+      xs[r] = [x];
+      if (!--hold) { const to = base + (x === base ? (i ? int_(3) - 1 : int_(2)) : 0); if (to !== x) xs[r].push(to); x = to; hold = 7 + int_(12); }
+      if (!climb && !--rest) climb = 3 + int_(4);
+      for (const v of xs[r]) if (open(v, r) && climb) cover.set(at(v, r), "stairs");
+      if (climb && !--climb) rest = 6 + int_(12);
+    }
+    return xs;
+  });
+  // a path westwards from a cell to the first alley or sidewalk
+  const link = (c, r) => { for (; c > 180 && !is(c, r, SIDEWALK) && !is(c, r, PLAZA); c--) open(c, r); };
+  const yard = (c, r) => { if (free(c, r)) ground[at(c, r)] = LOT; };
+
+  // the dirt pitch with room round it, and small cement squares with a yard below each
+  const [kc, kr, kw, kh] = BOXES.court;
+  for (let r = kr - 1; r <= kr + kh; r++) for (let c = kc - 1; c <= kc + kw; c++) {
+    if (r >= kr && r < kr + kh && c >= kc && c < kc + kw) { ground[at(c, r)] = PLAZA; cover.delete(at(c, r)); } else open(c, r);
+  }
+  for (let c = kc - 1; c <= kc + kw; c++) yard(c, kr + kh + 1);
+  link(kc - 2, kr + 2);
+  const court = { x: kc * 32, y: kr * 32, w: kw * 32, h: kh * 32 };
+  rect("court", court, [{ name: "dirt", type: "bool", value: true }]);
+  for (const [sc, sr] of BOXES.squares) {
+    for (let r = sr; r < sr + 3; r++) for (let c = sc; c < sc + 4; c++) { open(c, r); if (is(c, r, SIDEWALK)) cover.set(at(c, r), "cement"); }
+    for (let c = sc; c < sc + 4; c++) { yard(c, sr + 3); yard(c, sr + 4); }
+    link(sc - 1, sr + 1);
+  }
+
+  // bands between alleys, each column of the barrio with its own rows so nothing lines up
+  const bands = [];
+  for (let i = 0; i + 1 < alleys.length; i++) for (let r = 4 + int_(3); r < H - 8;) {
+    const h = [2, 3, 3, 3, 4, 4, 5, 5, 6][int_(9)], rows = Array.from({ length: h }, (_, k) => r + k).filter((k) => k < H - 3);
+    const L = Math.max(...rows.flatMap((k) => alleys[i][k])) + 1, R = Math.min(...rows.flatMap((k) => alleys[i + 1][k]));
+    const near = Math.min(...BLOBS.map(([x, y]) => Math.hypot((L + R) / 2 - x, r + h / 2 - y)));
+    bands.push({ i, r, h: rows.length, L, R, score: near + rnd() * 9 });
+    r += h + (rnd() < 0.15 ? 2 : 1);
+  }
+  bands.sort((p, q) => p.score - q.score);
+  const row = (y, i) => { if (y >= 3 && y < H - 3) for (let c = Math.min(...alleys[i][y]); c <= Math.max(...alleys[i + 1][y]); c++) open(c, y); };
+  const fronted = (x, y, w, d, f) => Array.from({ length: f === "n" || f === "s" ? w : d }, (_, k) => f === "n" ? [x + k, y - 1] : f === "s" ? [x + k, y + d] : f === "w" ? [x - 1, y + k] : [x + w, y + k]).every(([c, r]) => is(c, r, SIDEWALK));
+  for (const { i, r, h, L, R } of bands) {
+    if (houses.length >= 156) break;
+    row(r - 1, i); row(r + h, i);
+    if (rnd() < 0.35) for (let c = L; c < R; c++) if (is(c, r + h, SIDEWALK)) cover.set(at(c, r + h), "cement");
+    const top = h < 4 ? h : h === 4 ? 2 : h === 6 ? 3 : 2 + int_(2);
+    const strips = h < 4 ? [[r, h, rnd() < 0.5 ? "n" : "s"]] : [[r, top, "n"], [r + top, h - top, "s"]];
+    for (const [y0, depth, side] of strips) {
+      if (depth < 2) continue;
+      for (let x = L + (rnd() < 0.2 ? 1 : 0); x + 2 <= R;) {
+        const w = Math.min(R - x, [2, 2, 3, 3, 3, 4][int_(6)]), d = depth === 3 && rnd() < 0.3 ? 2 : depth, y = side === "s" ? y0 + depth - d : y0;
+        const clear = cellsOf({ x: x * 32, y: y * 32, w: w * 32, h: d * 32 }).every(([c, k]) => free(c, k));
+        const front = clear && [side, side === "n" ? "s" : "n", "w", "e"].find((f) => fronted(x, y, w, d, f));
+        if (rnd() < 0.14 || !front) { x++; continue; }
+        houses.push({ x, y, w, h: d, front: front === "w" || front === "e" ? side : front });
+        for (let k = y; k < y + d; k++) for (let c = x; c < x + w; c++) bld[at(c, k)] = gidOf(1, 0);
+        x += w + (rnd() < 0.2 ? 1 : 0);
+      }
+    }
+    for (let y = r; y < r + h; y++) for (let c = L; c < R; c++) yard(c, y);
+  }
+
+  // the shops are picked among the first houses
+  const faces = (o) => [..."nsew"].filter((f) => fronted(o.x, o.y, o.w, o.h, f)).join("");
+  const shopAt = farthestPair(houses.filter((o) => o.w >= 3 && o.h >= 3 && faces(o)));
+  const first = houses.length, paths = [Math.round((a + b) / 2), 124];
+
+  // then the lawns fill up: houses on whatever alley or sidewalk still has room, and crooked side alleys into the rest.
+  // Its own stream, so the creek below keeps its course.
+  const more = mulberry32(seed + 6000), pick = (n) => Math.floor(more() * n);
+  const mix = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = pick(i + 1); [l[i], l[j]] = [l[j], l[i]]; } return l; };
+  const room = (c, r) => c > 180 && c < LW - 2 && r > 1 && r < H - 2 && (free(c, r) || is(c, r, LOT));
+  const walkway = (c, r) => is(c, r, SIDEWALK);
+  const DIRS = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
+  // a house with side `side` (of the house) on the walkway cell c,r
+  const settle = (c, r, side) => {
+    const w = [2, 2, 2, 3, 3, 4][pick(6)], d = 2 + pick(2), [dx, dy] = DIRS[side];
+    const x = dx ? (dx > 0 ? c - w : c + 1) : c - pick(w), y = dy ? (dy > 0 ? r - d : r + 1) : r - pick(d);
+    // thinner towards the creek and the map's edge
+    if (houses.length >= 248 || more() < (x >= 216 || x <= 182 || y < 9 || y + d > 158 ? 0.75 : 0)) return false;
+    if (!cellsOf({ x: x * 32, y: y * 32, w: w * 32, h: d * 32 }).every(([i, j]) => room(i, j)) || !fronted(x, y, w, d, side)) return false;
+    houses.push({ x, y, w, h: d, front: dy ? side : more() < 0.5 ? "n" : "s" });
+    for (let k = y; k < y + d; k++) for (let i = x; i < x + w; i++) bld[at(i, k)] = gidOf(1, 0);
+    return true;
+  };
+  const along = (c, r) => mix(Object.keys(DIRS)).forEach((side) => settle(c, r, side));
+  const walkways = () => { const out = []; for (let r = 2; r < H - 2; r++) for (let c = 180; c < LW - 1; c++) if (walkway(c, r)) out.push([c, r]); return out; };
+  for (const [c, r] of mix(walkways())) if (more() < 0.8) along(c, r);
+  const heads = walkways();
+  for (let n = 0; n < 6000 && houses.length < 240; n++) {
+    let [c, r] = heads[pick(heads.length)];
+    const [dx, dy] = DIRS["nswwee"[pick(6)]];
+    const cut = [];
+    for (let k = 3 + pick(7); k && room(c + dx, r + dy) && !walkway(c + dx + dy, r + dy + dx) && !walkway(c + dx - dy, r + dy - dx); k--) {
+      c += dx; r += dy; cut.push([c, r]);
+    }
+    if (cut.length < 3) continue;
+    const was = cut.map(([i, j]) => ground[at(i, j)]), before = houses.length;
+    for (const [i, j] of cut) { ground[at(i, j)] = SIDEWALK; alleyCells.add(at(i, j)); }
+    for (const [i, j] of cut) along(i, j);
+    if (houses.length === before) cut.forEach(([i, j], k) => { ground[at(i, j)] = was[k]; alleyCells.delete(at(i, j)); });
+    else heads.push(...cut);
+  }
+
+  // an alley with no house beside it is dropped, unless something else needs it to reach a street
+  const keep = (i) => {
+    const c = i % LW, r = Math.floor(i / LW);
+    if ([-1, 0, 1].some((dr) => [-1, 0, 1].some((dc) => bld[at(c + dc, r + dr)]))) return true;
+    const by = ([x, y, w, h]) => c >= x - 1 && c <= x + w && r >= y - 1 && r <= y + h;
+    return by(BOXES.court) || BOXES.squares.some(([x, y]) => by([x, y, 4, 3])) || (c <= 182 && paths.some((p) => r === p || r === p + 1));
+  };
+  const joined = () => {
+    const seen = new Set(), todo = [];
+    const go = (i) => { if (!seen.has(i) && !bld[i] && (ground[i] === SIDEWALK || ground[i] === PLAZA)) { seen.add(i); todo.push(i); } };
+    for (let i = 0; i < ground.length; i++) if (i % LW >= W - 3 && ground[i] === SIDEWALK && !alleyCells.has(i)) go(i);
+    for (const i of todo) for (const j of [i - 1, i + 1, i - LW, i + LW]) go(j);
+    return seen;
+  };
+  let reached = joined();
+  for (const i of mix([...alleyCells])) {
+    if (ground[i] !== SIDEWALK || keep(i)) continue;
+    ground[i] = TREES;
+    const after = joined();
+    if ([...reached].some((j) => j !== i && !after.has(j))) ground[i] = SIDEWALK;
+    else { reached = after; cover.delete(i); }
+  }
+  // the lawn left among the houses is trodden into yards
+  for (const odds of [0.95, 0.7]) {
+    const next = [];
+    for (let r = 2; r < H - 2; r++) for (let c = 182; c < 217; c++) {
+      if (free(c, r) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => bld[at(c + dc, r + dr)] || is(c + dc, r + dr, LOT)) && more() < odds) next.push([c, r]);
+    }
+    for (const [c, r] of next) yard(c, r);
+  }
+  // vegetable patches
+  const plots = [];
+  for (const [c, r] of mix(Array.from({ length: (H - 8) * 36 }, (_, i) => [182 + (i % 36), 4 + Math.floor(i / 36)]))) {
+    if (plots.length >= 9) break;
+    const cells = cellsOf({ x: c * 32, y: r * 32, w: 96, h: 64 });
+    if (!cells.every(([i, j]) => room(i, j)) || plots.some((p) => Math.hypot(p.x / 32 - c, p.y / 32 - r) < 14)) continue;
+    for (const [i, j] of cells) ground[at(i, j)] = LOT;
+    plots.push({ x: c * 32, y: r * 32, w: 96, h: 64 });
+  }
+  for (const p of plots) {
+    rect("patio", p, [str("surface", "soil")]);
+    const kind = pick(2);
+    for (const y of [p.y + 18, p.y + 46]) for (let x = p.x + 8; x <= p.x + p.w - 7; x += 14) put("lettuce", x, y, [], kind);
+  }
+  // a front is on the north or south walkway whenever there is one
+  for (const o of houses) {
+    const fronts = ["n", "s"].filter((f) => fronted(o.x, o.y, o.w, o.h, f));
+    if (fronts.length && !fronts.includes(o.front)) o.front = fronts[0];
+  }
+
+  // colours and roofs; two floors mostly where no alley is right north or south, so nothing hides one
+  for (const [i, o] of houses.entries()) {
+    const roll = i < first ? rnd : more, n = (k) => Math.floor(roll() * k);
+    const alley = fronted(o.x, o.y, o.w, o.h, "n") || fronted(o.x, o.y, o.w, o.h, "s");
+    const roof = roll() < 0.5 ? "zinc" : roll() < 0.7 ? "flat" : "gable";
+    Object.assign(o, { floors: roll() < (alley ? 0.22 : 0.65) ? 2 : 1, color: roll() < 0.5 ? (roll() < 0.7 ? 8 : 9) : n(8), roof, unfinished: roof === "flat" && roll() < 0.25, tiles: n(3), ridge: roll() < 0.6 ? "x" : "y", garage: roll() < 0.03 });
+  }
+  for (const [i, o] of shopAt.entries()) {
+    Object.assign(o, { floors: 2, roof: "flat", unfinished: false, garage: false, shop: true });
+    object(shops, ["tienda", "panaderia"][i], o.x * 32, o.y * 32, o.w * 32, o.h * 32, shopProps(faces(o), 2));
+  }
+  const houseObjects = [];
+  for (const o of houses) {
+    for (let r = o.y; r < o.y + o.h; r++) for (let c = o.x; c < o.x + o.w; c++) bld[at(c, r)] = gidOf(o.floors, o.color % 4);
+    object(houseObjects, "house", o.x * 32, o.y * 32, o.w * 32, o.h * 32, [int("floors", o.floors), int("color", o.color), str("roof", o.roof), int("tiles", o.tiles), str("ridge", o.ridge), str("front", o.front), { name: "garage", type: "bool", value: o.garage }, { name: "unfinished", type: "bool", value: o.unfinished }]);
+  }
+
+  // the creek: straight north-south under the streets (on a cell edge) and under the two footbridges (on a cell's middle)
+  const keys = [[1, 170 + jit(2)], [13, 170.5 + jit(2)]];
+  const flat = (y, x) => keys.push([y - 4, x], [y + 6, x]);
+  flat(a, 172); keys.push([(a + paths[0]) / 2 + 1, 170 + jit(2)]); flat(paths[0], 172.5); flat(b, 172); keys.push([(b + paths[1]) / 2, 172 + jit(3)]); flat(paths[1], 172.5); keys.push([147, 171 + jit(3)], [H - 1, 173 + jit(2)]);
+  const course = Array.from({ length: H - 1 }, (_, k) => {
+    const y = k + 1, j = Math.max(1, keys.findIndex((q) => q[0] >= y)), [y0, x0] = keys[j - 1], [y1, x1] = keys[j];
+    const t = Math.max(0, Math.min(1, (y - y0) / (y1 - y0 || 1)));
+    return [Math.round((x0 + (x1 - x0) * t * t * (3 - 2 * t)) * 32), y * 32];
+  });
+  const lay = (type, pts, width) => object(props, type, pts[0][0], pts[0][1], 0, 0, [int("width", width)], { polyline: pts.map(([x, y]) => ({ x: x - pts[0][0], y: y - pts[0][1] })) });
+  const dense = (pts) => pts.slice(1).flatMap((p, i) => Array.from({ length: 16 }, (_, k) => [0, 1].map((j) => pts[i][j] + (p[j] - pts[i][j]) * (k + 1) / 16)));
+  lay("stream", course, 40);
+  const flow = dense([course[0], ...course]);
+  const bridges = [], covers = new Set(), trod = [];
+  for (const p of paths) {
+    const y = (p + 1) * 32, pts = smooth([[165.7, 0], [168, 0.6], [171, 0], [174, 0], [177, -0.6], [180.5, 0]].map(([x, d]) => [x * 32, y + d * 32]), false);
+    lay("path", pts, 32);
+    for (const [x, py] of dense([pts[0], ...pts])) {
+      trod.push({ x, y: py, r: 16 });
+      for (const [c, r] of cellsOf({ x: x - 16, y: py - 16, w: 32, h: 32 })) {
+        if (nearRect(x, py, { x: c * 32, y: r * 32, w: 32, h: 32 }) >= 16) continue;
+        if (ground[at(c, r)] === SIDEWALK) covers.add(at(c, r)); else if (free(c, r)) ground[at(c, r)] = GRASS;
+      }
+    }
+    const bridge = { x: 171 * 32, y: p * 32, w: 96, h: 64 };
+    bridges.push(bridge); rect("bridge", bridge);
+  }
+  for (const i of covers) rect("patio", { x: (i % LW) * 32, y: Math.floor(i / LW) * 32, w: 32, h: 32 }, [str("surface", "sidewalk")]);
+  const under = (c, r) => bridges.some((q) => inside({ x: c * 32, y: r * 32, w: 32, h: 32 }, q));
+  const deck = new Map();
+  for (const [x, y] of flow) for (const [c, r] of cellsOf({ x: x - 20, y: y - 20, w: 40, h: 40 })) {
+    if (bld[at(c, r)] || nearRect(x, y, { x: c * 32, y: r * 32, w: 32, h: 32 }) >= 20) continue;
+    const id = ground[at(c, r)];
+    if (id === ASPHALT || id === CROSSWALK || (id === SIDEWALK && !covers.has(at(c, r)))) deck.set(at(c, r), id === SIDEWALK ? "sidewalk" : "asphalt");
+    else if ((id === TREES || id === GRASS) && !under(c, r) && Math.hypot(c * 32 + 16 - x, r * 32 + 16 - y) < 20) ground[at(c, r)] = WATER;
+  }
+
+  // equal cells run into rects, row by row
+  for (const [cells, extra] of [[cover, []], [deck, [{ name: "deck", type: "bool", value: true }]]]) {
+    const last_ = new Map();
+    for (let r = 0; r < H; r++) for (let c = 0; c < LW;) {
+      const s = cells.get(at(c, r));
+      if (!s) { c++; continue; }
+      let e = c + 1; while (e < LW && cells.get(at(e, r)) === s) e++;
+      const key = `${c},${e},${s}`, last = last_.get(key);
+      if (last && last.y + last.height === r * 32) last.height += 32;
+      else { rect("cover", { x: c * 32, y: r * 32, w: (e - c) * 32, h: 32 }, [str("surface", s), ...extra]); last_.set(key, props.at(-1)); }
+      c = e;
+    }
+  }
+
+  // things on the ground: art clear of walls, houses, streets, water and other art; solid parts off every walkable cell
+  const art = [court, ...bridges, ...plots];
+  const walk = (c, r) => !bld[at(c, r)] && [SIDEWALK, GRASS, PLAZA].includes(ground[at(c, r)]);
+  function add(type, x, y) {
+    x = Math.round(x); y = Math.round(y);
+    const p = PROP_BOX[type], box = artBox(type, x, y), foot = p.solid && { x: x + p.solid[0], y: y + p.solid[1], w: p.solid[2], h: p.solid[3] };
+    if (type === "tree-small") box.h += 1; // its trunk reaches half a unit past its art
+    if (art.some((q) => hit(q, box))) return false;
+    if (cellsOf(box).some(([c, r]) => c < W - 2 || c >= LW - 1 || r < 1 || r >= H - 1 || bld[at(c, r)] || [ASPHALT, CROSSWALK, WATER].includes(ground[at(c, r)]))) return false;
+    if (foot && cellsOf(foot).some(([c, r]) => walk(c, r))) return false;
+    if (trod.some((t) => nearRect(t.x, t.y, box) < t.r + 2) || flow.some(([fx, fy]) => nearRect(fx, fy, box) < 24)) return false;
+    art.push(box); put(type, x, y); return true;
+  }
+  const where = (test) => { const out = []; for (let r = 2; r < H - 2; r++) for (let c = 180; c < LW - 1; c++) if (test(c, r)) out.push([c, r]); return shuffle(out); };
+  const sides = (c, r, test) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => test(c + dc, r + dr));
+  const soft = (c, r) => !bld[at(c, r)] && (ground[at(c, r)] === LOT || ground[at(c, r)] === TREES);
+  // puts up to `n` of a type, trying a few spots in each cell of the list
+  const sow = (type, n, list, gap = 0) => {
+    const mine = [];
+    for (const [c, r] of list) {
+      if (mine.length >= n) break;
+      if (mine.some(([x, y]) => Math.hypot(c - x, r - y) < gap)) continue;
+      for (let k = 0; k < 10; k++) if (add(type, c * 32 + 16 + jit(14), r * 32 + 16 + jit(14))) { mine.push([c, r]); break; }
+    }
+    return mine;
+  };
+  // pitch: a goal at each end and a ball
+  put("goal", court.x + court.w / 2, court.y + 20); put("goal-back", court.x + court.w / 2, court.y + court.h - 20); put("ball", court.x + court.w / 2 + 22, court.y + court.h / 2);
+  const beside = (rx, ry, rw, rh) => shuffle(where((c, r) => soft(c, r) && c >= rx - 2 && c < rx + rw + 2 && r >= ry - 2 && r < ry + rh + 2));
+  const plazas = BOXES.squares.flatMap(([c, r]) => beside(c, r, 4, 5));
+  sow("stew", 3, BOXES.squares.flatMap(([c, r]) => beside(c, r, 4, 5).slice(0, 8)), 8);
+  sow("table", 7, plazas, 2);
+  sow("tyres", 3, beside(kc, kr, kw, kh));
+  const street = where((c, r) => soft(c, r) && sides(c, r, (x, y) => is(x, y, SIDEWALK) && sides(x, y, (u, v) => paved(at(u, v)))));
+  sow("recycler", 3, street, 30);
+  const edges = where((c, r) => soft(c, r) && sides(c, r, (x, y) => is(x, y, SIDEWALK)));
+  sow("pole", 16, edges, 12);
+  const yards = where((c, r) => is(c, r, LOT)), byHouse = where((c, r) => soft(c, r) && sides(c, r, (x, y) => !!bld[at(x, y)]));
+  sow("sofa", 5, byHouse, 14);
+  for (const [c, r] of sow("basin", 12, yards, 4)) [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => add("clothesline", (c + dc) * 32 + 16, (r + dr) * 32 + 16));
+  sow("tyres", 5, byHouse, 6);
+  sow("hen", 10, yards, 5);
+  for (const [type, n, gap] of [["doghouse", 8, 8], ["clothesline", 14, 4], ["bin", 8, 9], ["moto", 8, 9], ["bike", 10, 6], ["pot", 36, 2], ["dog", 9, 9], ["cat", 9, 9], ["pigeons", 5, 14], ["bush", 30, 3]]) sow(type, n, byHouse, gap);
+  // the hillside and the strip: trees, bushes and rocks
+  const green = shuffle([...where((c, r) => free(c, r)), ...Array.from({ length: 900 }, () => [167 + int_(12), 2 + int_(H - 4)])]);
+  sow("rock", 34, green, 5); sow("pine", 40, green, 3); sow("tree", 30, green, 3); sow("tree-small", 90, green, 2); sow("bush", 60, green, 2);
+
+  // thickets in the strip east of the creek
+  for (let n = 0; n < 34; n++) {
+    const cx = 168 + int_(11), cy = 3 + int_(H - 6);
+    for (let k = 0, want = 4 + int_(5); k < 30 && want; k++) if (add(["pine", "tree", "tree-small", "tree-small", "bush", "bush", "rock"][int_(7)], (cx + jit(2.2)) * 32, (cy + jit(2.2)) * 32)) want--;
+  }
+
+  // low retaining walls along some terraces, inside yard cells
+  for (const [c, r] of where((c, r) => is(c, r, LOT))) {
+    if (rnd() >= 0.05) continue;
+    const wall = { x: c * 32, y: r * 32 + 28, w: 32, h: 4 };
+    if (!art.some((q) => hit(q, wall))) { art.push(wall); rect("wall", wall); }
+  }
+
+  // tanks and dishes on the roofs
+  for (const o of houses) {
+    if (o.shop) continue;
+    const mine = [];
+    const roof = (type) => {
+      const { w, h } = PROP_BOX[type];
+      for (let k = 0; k < 8; k++) {
+        const x = Math.round(o.x * 32 + w / 2 + 2 + rnd() * (o.w * 32 - w - 4)), y = Math.round(o.y * 32 + h / 2 + 2 + rnd() * (o.h * 32 - h - 4)), box = artBox(type, x, y);
+        if (mine.some((q) => hit(q, box))) continue;
+        mine.push(box); put(type, x, y); props.at(-1).properties.push(int("z", o.floors * 32));
+        return;
+      }
+    };
+    if (o.roof === "flat" && rnd() < 0.7) roof("tank");
+    if (rnd() < 0.07) roof("dish");
+  }
+  return { shops, houses: houseObjects, props };
+}
+
 export function makeCity(seed = 7) {
   const rnd = mulberry32(seed);
   const X = axis(rnd, 6, 12, 16, 2), Y = axis(rnd, 8, 8, 12, 3);
@@ -858,10 +1215,6 @@ export function makeCity(seed = 7) {
   const uses = lotPass(seed, ground, bld, unbuilt, block(park), block(plaza), barrioObjects.props);
   objects.push(...barrioObjects.shops);
   const zone = zonePass(seed, ground, bld, gidOf);
-  // the suburb's objects are numbered last, so every older object keeps its id
-  const all = [...objects, ...barrioObjects.houses, ...barrioObjects.props, ...zone.houses, ...zone.props];
-  all.forEach((o, i) => { o.id = i + 1; });
-
   // Spawn: the sidewalk cell nearest the centre with no lane on it or its 4 neighbours.
   const road = (c, r) => c >= 0 && r >= 0 && c < W && r < H && !apron(c, r) && (ground[at(c, r)] === ASPHALT || ground[at(c, r)] === CROSSWALK) && !bld[at(c, r)];
   const lc = laneCells(buildLanes(W, H, road));
@@ -874,14 +1227,20 @@ export function makeCity(seed = 7) {
   }
 
   if (!best) throw new Error(`makeCity(${seed}): no sidewalk cell free of lanes for the spawn`);
-  const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width: W, height: H, opacity: 1, visible: true, data });
+  const widen = (a, fill) => Array.from({ length: LW * H }, (_, i) => (i % LW < W ? a[Math.floor(i / LW) * W + (i % LW)] : fill));
+  const land = widen(ground, TREES), built = widen(bld, 0), flipped = new Set([...aprons].map((i) => Math.floor(i / W) * LW + (i % W)));
+  const hill = laderaPass(seed, land, built, flipped, Y.blocks, gidOf);
+  // each new area's objects are numbered last, so every older object keeps its id
+  const all = [...objects, ...barrioObjects.houses, ...barrioObjects.props, ...zone.houses, ...zone.props, ...hill.shops, ...hill.houses, ...hill.props];
+  all.forEach((o, i) => { o.id = i + 1; });
+  const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width: LW, height: H, opacity: 1, visible: true, data });
   const group = (id, name, objects) => ({ id, name, type: "objectgroup", draworder: "topdown", x: 0, y: 0, opacity: 1, visible: true, objects });
   const tmj = {
     type: "map", version: "1.10", tiledversion: "1.10.2", orientation: "orthogonal", renderorder: "right-down", infinite: false,
-    width: W, height: H, tilewidth: 32, tileheight: 32, nextlayerid: 6, nextobjectid: all.length + 1,
+    width: LW, height: H, tilewidth: 32, tileheight: 32, nextlayerid: 6, nextobjectid: all.length + 1,
     properties: [{ name: "spawnCol", type: "int", value: best.c }, { name: "spawnRow", type: "int", value: best.r }, { name: "seed", type: "int", value: seed }],
     tilesets: [{ firstgid: 1, source: "city.tsj" }],
-    layers: [layer(1, "ground", ground.map((t, i) => t + 1 + (apron(i % W, (i / W) | 0) ? APRON : 0))), layer(2, "buildings", bld), group(3, "shops", objects), group(4, "houses", [...barrioObjects.houses, ...zone.houses]), group(5, "props", [...barrioObjects.props, ...zone.props])],
+    layers: [layer(1, "ground", land.map((t, i) => t + 1 + (flipped.has(i) ? APRON : 0))), layer(2, "buildings", built), group(3, "shops", [...objects, ...hill.shops]), group(4, "houses", [...barrioObjects.houses, ...zone.houses, ...hill.houses]), group(5, "props", [...barrioObjects.props, ...zone.props, ...hill.props])],
   };
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));

@@ -13,6 +13,8 @@ const PLAN = {
   cat: [3, 11, "w"], moto: [3, 25, "h"], ball: [1, 7, "w"], lamp: [1, 44, "h"], car: [5, 48, "h"],
   pine: [2, 50, "w"], palm: [1, 52, "w"], mailbox: [3, 14, "w"], grill: [1, 18, "w"], pool: [1, 92, "w"],
   bridge: [1, 96, "w"], duck: [3, 13, "w"], rock: [2, 30, "w"],
+  pole: [1, 30, "w"], tyres: [1, 16, "w"], dish: [1, 16, "w"], hen: [3, 15, "w"], recycler: [1, 32, "w"], stew: [1, 22, "w"],
+  sofa: [3, 30, "w"], basin: [1, 28, "w"],
 };
 const png = readFileSync(new URL("../game/sprites/props.png", import.meta.url));
 const W = png.readUInt32BE(16), H = png.readUInt32BE(20);
@@ -44,9 +46,10 @@ test("uv boxes are inside the PNG and their own cell's 4 px gutter, without over
   assert.equal(used.size, cells.length, "one art per cell");
 });
 
-test("the garden ids sit in the second half, all the older ones in the first", () => {
-  const garden = ["pine", "palm", "mailbox", "grill", "pool", "bridge", "duck", "rock"];
-  for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) assert.equal(c.u0 >= 1024, garden.includes(id), id);
+test("the garden and ladera ids sit in the second half, all the older ones in the first", () => {
+  const second = ["pine", "palm", "mailbox", "grill", "pool", "bridge", "duck", "rock",
+    "pole", "tyres", "dish", "hen", "recycler", "stew", "sofa", "basin"];
+  for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) assert.equal(c.u0 >= 1024, second.includes(id), id);
 });
 
 test("the lamp's solid is the post base only, right of centre", () => {
@@ -54,8 +57,13 @@ test("the lamp's solid is the post base only, right of centre", () => {
   assert.ok(solid.dx > 0 && solid.w < w / 2 && solid.h < h / 4);
 });
 
+test("the pole's solid is the post base only, left of centre", () => {
+  const { w, h, solid } = PROPS.pole;
+  assert.ok(solid.dx < 0 && solid.dx + solid.w < w / 4 && solid.w < w / 4 && solid.h < h / 4);
+});
+
 test("solids sit inside the art box, only where the plan has one", () => {
-  const none = ["bush", "pot", "clothesline", "bike", "swing", "goal", "pigeons", "lettuce", "goal-back", "dog", "cat", "ball", "bridge", "duck"];
+  const none = ["bush", "pot", "clothesline", "bike", "swing", "goal", "pigeons", "lettuce", "goal-back", "dog", "cat", "ball", "bridge", "duck", "dish", "hen"];
   for (const [id, { w, h, solid }] of Object.entries(PROPS)) {
     if (none.includes(id)) { assert.equal(solid, null, id); continue; }
     assert.ok(solid.w > 0 && solid.h > 0, id);

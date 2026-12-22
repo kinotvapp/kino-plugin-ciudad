@@ -1,6 +1,6 @@
 // The barrio's `houses` and `props` object layers turned into mesh input and collision rects. Pure.
-const RISE = 14, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 18, GARAGE_W = 30, GARAGE_H = 20;
-const PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
+const RISE = 14, ZINC_RISE = 5, COLUMN = 3, COLUMN_H = 12, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 18, GARAGE_W = 30, GARAGE_H = 20;
+const COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
 // Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves. Water covers sand and path.
 const SAND_Z = 0.2, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.85, DUCK_Z = 0.9;
@@ -55,18 +55,33 @@ function shore(circles, jetties) {
 
 export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
   const cells = new Map(), boxes = [], decals = [], gables = [], solids = [], circles = [], jetties = [];
-  const { disc = {}, ripple } = atlas;
+  const { disc = {}, ripple, covers = {}, props = {} } = atlas;
   const box = (x0, y0, x1, y1, z1, uv) => boxes.push({ x0, y0, x1, y1, z0: 0, z1, top: uv, side: uv });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
   const dot = (cx, cy, r, z, uv) => flat(cx - r, cy - r, cx + r, cy + r, z, uv);
+  // one decal per cell, so a texture keeps its size
+  const tiled = (x, y, w, h, z, uv) => { for (let j = y; j < y + h; j += tile) for (let i = x; i < x + w; i += tile) flat(i, j, i + tile, j + tile, z, uv); };
+  // bare columns waiting for the next floor: corners and every 2 cells along the edges, inside the walls
+  const columns = (x, y, w, h, z) => {
+    const marks = (len) => [...Array(Math.ceil(len / (2 * tile))).keys()].map((i) => i * 2 * tile).concat(len);
+    const inside = (at, len) => Math.min(Math.max(at - COLUMN / 2, 0), len - COLUMN);
+    for (const i of marks(w)) for (const j of marks(h)) if (i === 0 || i === w || j === 0 || j === h) {
+      const x0 = x + inside(i, w), y0 = y + inside(j, h);
+      boxes.push({ x0, y0, x1: x0 + COLUMN, y1: y0 + COLUMN, z0: z, z1: z + COLUMN_H, top: props.dark, side: atlas.slab });
+    }
+  };
   for (const { type, x, y, w, h, properties: p, polyline } of objects) {
     if (type === "house") {
       const wall = atlas.houseWalls[p.color];
       let over = { wall, trim: wall }; // a flat house keeps its tile's roof
-      if (p.roof === "gable") {
-        const roof = atlas.houseRoofs[p.tiles];
+      if (p.roof === "gable" || p.roof === "zinc") {
+        const zinc = p.roof === "zinc", roof = zinc ? atlas.zinc : atlas.houseRoofs[p.tiles];
         over = { wall, trim: wall, roof, gable: true };
-        gables.push({ x0: x, y0: y, x1: x + w, y1: y + h, z: p.floors * floorH, h: RISE, ridge: p.ridge, roof, wall });
+        gables.push({ x0: x, y0: y, x1: x + w, y1: y + h, z: p.floors * floorH, h: zinc ? ZINC_RISE : RISE, ridge: p.ridge, roof, wall });
+      } else if (p.unfinished) {
+        over.gable = true; // the mesher then builds walls only: no parapet, and the slab here is the roof
+        tiled(x, y, w, h, p.floors * floorH, atlas.slab);
+        columns(x, y, w, h, p.floors * floorH);
       }
       for (let r = y / tile; r < (y + h) / tile; r++) for (let c = x / tile; c < (x + w) / tile; c++) cells.set(`${c},${r}`, over);
       const y0 = p.front === "n" ? y - 1 : y + h;
@@ -101,15 +116,17 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         const turn = hash(x | 0, y | 0, 2 * i) * 2 * Math.PI, out = Math.sqrt(hash(x | 0, y | 0, 2 * i + 1)) * (r - RIPPLE);
         dot(cx + Math.cos(turn) * out, cy + Math.sin(turn) * out, RIPPLE / 2, RIPPLE_Z, ripple);
       }
-    } else if (type === "jetty") {
-      jetties.push({ x, y, w, h });
-      for (let j = y; j < y + h; j += tile) for (let i = x; i < x + w; i += tile) flat(i, j, i + tile, j + tile, JETTY_Z, w > h ? atlas.planksV : atlas.planks);
+    } else if (type === "jetty" || type === "cover") {
+      const jetty = type === "jetty", deck = jetty || p.deck;
+      if (deck) jetties.push({ x, y, w, h });
+      tiled(x, y, w, h, deck ? JETTY_Z : COVER_Z, jetty ? (w > h ? atlas.planksV : atlas.planks) : covers[p.surface]);
     } else if (type === "booth") {
       boxes.push({ x0: x, y0: y, x1: x + w, y1: y + h, z0: 0, z1: BOOTH_H, top: atlas.roof[3], side: atlas.houseWalls[0] });
       solids.push({ x, y, w, h });
     } else if (type === "court") {
-      const x1 = x + w, y1 = y + h, line = (a, b, c, d) => flat(a, b, c, d, LINE_Z, atlas.line);
-      flat(x, y, x1, y1, COURT_Z, atlas.court);
+      const x1 = x + w, y1 = y + h, line = (a, b, c, d) => flat(a, b, c, d, LINE_Z, p.dirt ? atlas.chalk : atlas.line);
+      if (p.dirt) tiled(x, y, w, h, COURT_Z, covers.earth);
+      else flat(x, y, x1, y1, COURT_Z, atlas.court);
       line(x, y, x1, y + LINE); line(x, y1 - LINE, x1, y1);
       line(x, y + LINE, x + LINE, y1 - LINE); line(x1 - LINE, y + LINE, x1, y1 - LINE);
       if (w >= h) line(x + (w - LINE) / 2, y + LINE, x + (w + LINE) / 2, y1 - LINE);
