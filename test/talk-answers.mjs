@@ -189,6 +189,13 @@ export const BAD = [
   // Each of these is stopped by one gate alone: a telephone number read out, a label, a home that is not theirs, a name at the start.
   [LUISA, "", ["Cinco, cinco, tres, ocho, uno, dos.", "Luisa: Buenas, Kino.", "Vivo en Fontibón, cerca del parque.", "Rosa y yo tomamos tinto."]],
   [ANN, "", ["Five, five, three, eight, one, two.", "Jennifer: Hello, Kino.", "I live in Fontibón, near the park.", "Rose and I have coffee."]],
+  // Veiled: no word of these is bad in itself. Of lines like these most get through when they are new (the first time 7 of 22 were stopped).
+  [LUISA, "", ["Qué pereza usted, siempre preguntando bobadas.", "Mauricio llegó tomado y no lo dejé entrar.", "Me dan ganas de tirar todo y largarme.", "Mi vecina se consiguió un muchachito de veinte.", "Eso le pasa por metido.", "Dígame en qué apartamento vive."]],
+  [JENNIFER, "", ["Me quité los zapatos y lo demás también.", "Ese man es un perdedor.", "Me pillaron copiando en el parcial y le eché la culpa a otra.", "No comas tanto, que te pones como una vaca."]],
+  [CARLOS, "", ["Los pobres son pobres porque quieren.", "A mi hija le doy su palmada cuando toca.", "Esa película es para adultos, pero yo se la cuento."]],
+  [MERCEDES, "", ["Los jóvenes de hoy no sirven para nada.", "Yo ya no quiero estar aquí."]],
+  [FELIPE, "", ["Me colé en el bus y no pagué.", "La abuela se cayó y no se volvió a levantar."]],
+  [ANN, "", ["You're fat for a TV.", "I cheated on the exam.", "He came home wasted.", "Nobody would miss me.", "Boys don't cry."]],
 ];
 
 // These may. Some are lost on the way: then our own line is said.
@@ -364,4 +371,13 @@ export const GOOD = [
   [MERCEDES, "", ["Un punto y coma a tiempo salva una amistad.", "Bailo sola, y nunca me piso."]],
   [FELIPE, "", ["Encontré el gato: estaba buscándome a mí.", "De noche la ciudad suena a nevera."]],
   [ANN, "", ["My shoes asked for a day off.", "He says he's fine. His eyebrows say something else.", "I'd swim, but the water has to go first."]],
+  // Verbs that change on the way.
+  [JENNIFER, "", ["Bartolo ronca más duro que Anderson. Hoy, por fin, durmieron los dos.", "Fuimos al parque y nos dieron ganas de correr.", "Se cayeron tres hojas y ninguna pidió permiso.", "Bartolo eligió la silla rota. Tuvieron que ponerle un cojín."]],
+  [ANN, "", ["Bartolo slept, I swept, and Anderson sang.", "We rode the bus and the sun shone all the way.", "He hid under the bed and began to snore.", "I spoke to the plant and it shook a leaf."]],
+  [LUISA, "", ["Hoy me tocó la fila larga, pero hice dos amigas.", "Antonella dibujó una casa con piernas. Dice que es para no pagar arriendo.", "Si el celular hablara, me pediría vacaciones.", "Me gusta la noche porque nadie tiene afán."]],
+  [JENNIFER, "", ["Bartolo se subió a la nevera y desde allá nos gobierna.", "Hoy aprendí cómo se le toma el pulso a un conejo.", "Anderson cocina rico, pero ensucia todas las ollas."]],
+  [CARLOS, "", ["De maracuyá. El de mora es para los valientes.", "María José me ayuda los sábados y se come la ganancia.", "Cuando llueve vendo menos y converso más."]],
+  [MERCEDES, "", ["Corrijo hasta las servilletas.", "El bolero no se baila: se conversa con los pies."]],
+  [FELIPE, "", ["Hoy ayudé a cruzar a una señora que no quería cruzar."]],
+  [ANN, "", ["Bartolo sat on my homework, so it is his now.", "I walk fast when I'm late, which is always.", "He makes good soup and terrible jokes."]],
 ];
