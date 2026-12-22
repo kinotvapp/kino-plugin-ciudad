@@ -1210,3 +1210,17 @@ test("no car is put on the street where it would run over somebody who is crossi
   const free = placed({ count: 0 }), among = placed({ count: crowd.length, at: (i) => crowd[i] });
   assert.ok(free >= 50 && among <= free * 0.7, `${free} cars, ${among} with somebody on every crosswalk`);
 });
+
+test("running, the camera goes up and everybody keeps their size in the city: Kino, people and birds", () => {
+  const { gl } = __g, { sprite, person, quad, setCamera } = gl, seen = { kino: new Set(), people: new Set(), z: new Set() };
+  city.fight.reset();
+  gl.sprite = (...a) => { seen.kino.add(a[3]); sprite(...a); };
+  gl.person = (...a) => { seen.people.add(a[3]); person(...a); };
+  gl.setCamera = (...a) => { seen.z.add(Math.round(a[2])); setCamera(...a); };
+  try {
+    hold(1, 0);
+    step(260);
+  } finally { hold(0, 0); Object.assign(gl, { sprite, person, quad, setCamera }); }
+  assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
+  assert.deepEqual([[...seen.kino], [...seen.people]], [[32], [32]]);
+});

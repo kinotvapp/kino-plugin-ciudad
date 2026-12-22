@@ -10,7 +10,7 @@ import { fpsMeter } from "./kit/debug.mjs";
 import { cameraFx } from "./kit/fx.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
-import { FOV, Z_WALK, Z_RUN, kinoDrawSize, placeRadius, keepRadius } from "./camera.mjs";
+import { FOV, Z_WALK, Z_RUN, KINO_SIZE, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
 import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
 import { cityKinds, createCitizens, cellOf, KIND, mirrored, POSE } from "./citizens.mjs";
@@ -182,7 +182,7 @@ const play = (() => {
     toView(p.x, p.y, cam, view.viewW, view.viewH, at2);
     const x = at2.x, y = at2.y;
     if (x < 0 || y < 0 || x > view.viewW || y > view.viewH) return card.hide();
-    toView(p.x, p.y - kinoDrawSize(camZ) / 2, cam, view.viewW, view.viewH, at2);
+    toView(p.x, p.y - KINO_SIZE / 2, cam, view.viewW, view.viewH, at2);
     const head = at2.y;
     toView(kinoState.x, kinoState.y, cam, view.viewW, view.viewH, at2);
     card.place(x, y, head, at2.x, at2.y);
@@ -456,7 +456,7 @@ const play = (() => {
       // Sprite batch holds 192: cars + pigeons + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
       const vis = lights.filter((L) => lightVisible(L, camX, camY, cam.w, cam.h));
-      const { pigeons, parked } = city, bird = 16 * camZ / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
+      const { pigeons, parked } = city, bird = 16; // the standing bird fills 22 of its 32 px: 11 u
       // Only the birds on screen are queued, so those elsewhere take nothing from the lights.
       let birds = 0, standing = 0;
       const { buses } = city.transit;
@@ -483,7 +483,7 @@ const play = (() => {
       }
       // Order matters: sprites queued before the first shadow() or person() are ground marks and draw under people.
       // People and every shadow have their own batches; a shadow stays on the ground when its owner jumps.
-      const size = kinoDrawSize(camZ), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
+      const size = KINO_SIZE, feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
       // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
       const hidden = city.ride.aboard || health.blink && !city.dip.sinking && !city.fight.foe;

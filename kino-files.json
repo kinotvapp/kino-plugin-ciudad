@@ -32,8 +32,8 @@
     },
     {
       "path": "game/camera.mjs",
-      "bytes": 839,
-      "sha256": "680b2a9ef198c317cff4342aa6ec18c206a6db2ce2a2c98900d509d1781b4e3d"
+      "bytes": 813,
+      "sha256": "6ef696dc0c41aae688f87f134622d293264636187bd0e86d9e8322417ccd1ee0"
     },
     {
       "path": "game/card.mjs",
@@ -232,8 +232,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 48314,
-      "sha256": "a89162b0721d480b197d961dfa8229dc1a57cf088d0b10bc078edd9289af95d8"
+      "bytes": 48277,
+      "sha256": "383cc759646cff6eb78da3dcb621849bd55d0b8d1e73cc8e22175116732e73dc"
     },
     {
       "path": "game/memory.mjs",
