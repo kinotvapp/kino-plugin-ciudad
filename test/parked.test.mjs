@@ -67,8 +67,9 @@ for (const seed of [7, 8]) {
 
   test(`parked: added after all but the stations, and nothing else in the map changed for them (seed ${seed})`, () => {
     const props = tmj.layers.find((l) => l.name === "props").objects, mine = props.slice(-cars.length), buses = tmj.layers.find((l) => l.name === "transit").objects, others = tmj.layers.flatMap((l) => l.objects ?? []).filter((o) => o.type !== "parked" && !buses.includes(o)).map((o) => o.id);
-    assert.ok(mine.every((o, k) => o.type === "parked" && o.id === Math.max(...others) + 1 + k));
-    assert.equal(buses[0].id, mine.at(-1).id + 1);
+    const late = mine.filter((o) => o.x < 200 * T || o.x >= 301 * T || o.y >= 58 * T), ids = late.map((o) => o.id); // La Candelaria was redrawn later: its own have numbers of its old objects
+    assert.ok(mine.every((o) => o.type === "parked") && ids[0] > Math.max(...others) && ids.every((id, k) => !k || id > ids[k - 1]));
+    assert.ok(buses[0].id > ids.at(-1));
   });
 
   // Buses never get past one: they keep out of its street from the junction before it. By the graph, as in traffic-sim.test.mjs.

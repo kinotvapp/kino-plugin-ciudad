@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/city.tmj",
-      "bytes": 2305405,
-      "sha256": "3753eeb372afc91a03dbef89376b95542527df83ea17ce689d31b363761f692c"
+      "bytes": 2163099,
+      "sha256": "c9b8b7b94c65c40512dc616ceafa674203abaf50f91a99bb50fe6ee55181204f"
     },
     {
       "path": "game/assets/city.tsj",
@@ -12,8 +12,8 @@
     },
     {
       "path": "game/assets/homes.json",
-      "bytes": 262270,
-      "sha256": "28a4faebf661fe39cdfa53f2e14185e02cc9a36960c76fc9efc973e09007635b"
+      "bytes": 263621,
+      "sha256": "e33512f325d86100a59be2f01d4f94f88f3d14fd8cc8427080f5eac2f4b1ca73"
     },
     {
       "path": "game/audio-diag.mjs",

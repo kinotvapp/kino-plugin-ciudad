@@ -18,7 +18,7 @@ const map = await load("../game/assets/city.tmj");
 const N = 168, W = 224, CITY = 107; // rows and columns of a piece, columns that are still the old centre
 const OW = 168; // the city before the hillside barrio: its ring road still closes it at columns 163-164
 const SOUTH = 107, ZONE = 109; // the city's south street and Chicó's north one; the first row below it
-const APRONS = (29 + 6) * 7 - 2 * 4 + 4 * 5 + (7 + 4) * 4 + (4 + 5) * 4 + 2 * 4 + 4 + 4 + 2 * 4 + 2 * 7; // see the ring road test
+const APRONS = (29 + 2) * 7 - 2 * 4 + 4 * 5 + (7 + 4) * 4 + (4 + 5) * 4 + 2 * 4 + 4 + 4 + 2 * 4 + 2 * 7; // see the ring road test
 const read = async (city) => loadTiled("city.tmj", { loadJson: async (u) => u === "city.tmj" ? city.tmj : city.tsj, loadImage: async () => null });
 const city7 = makeCity(7), old = await read(cityPiece(city7)), chico = await read(chicoPiece(city7)); // the pieces of the committed map
 const roadOf = (m) => (c, r) => c >= 0 && r >= 0 && c < m.cols && r < m.rows && laneRoad(m)(c, r); // lane road: no corner aprons
@@ -191,7 +191,7 @@ test("a 2-wide ring road runs round the city and round Chicó, inside edge sidew
   assert.deepEqual(stops, [mayo.y + 2, mayo.y + 3, end, end + 1].map((r) => [mayo.x + 1, r]));
   // 29 corners and bends (the city's 3, Chicó's 4 and its street's 4, the hillside's 14, 4 below Carrera 30), avenue Ts (El Dorado's two, Caracas' east end and where it
   // meets Chicó), the city's 7 streets north and the 4 of them that end in the south, its 4 west and 5 east that end there, the 2 upper ends of Chicó's calles, its winding
-  // street's west end and Carrera 12's, two calles at Carrera 30, and that one's own two ends; La Candelaria's 6 bends, whose drive makes two of the northern Ts 4-ways
+  // street's west end and Carrera 12's, two calles at Carrera 30, and that one's own two ends; La Candelaria's 2 bends, whose drive makes two of the northern Ts 4-ways
   assert.equal(aprons, APRONS, "7 per corner and bend, 4 per T of a 2-wide street, 5 per avenue T, 7 at Carrera 30's ends");
 });
 
@@ -730,12 +730,12 @@ for (const seed of [7, 8]) test(`the pieces moved whole and the new land between
   const cells = (b) => { const out = []; for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) out.push([c, r]); return out; };
   const grown = new Set(composed(seed).props.map((o) => key(o))), recent = all.filter((o) => o.point && PROP_BOX[o.type] && !old[Math.floor(o.y / 32) * cols + Math.floor(o.x / 32)]);
   const fresh = recent.filter((o) => grown.has(key(o)));
-  // a tree of the woods goes only where a new street or building, or what stands beside it, comes, or by a tower's garden
+  // a tree of the woods goes only where a new street or building, or what stands beside it, comes, or by a tower's garden, or where it reached into La Candelaria, whose first plan felled some at its edge
   const gardens = now.towers.map((g) => ({ x: g.x - 32, y: g.y - 32, w: g.w + 64, h: g.h + 64 }));
   const then = composed(seed), still = new Set(all.map((o) => key(o))), others = all.filter((o) => o.point && PROP_BOX[o.type] && !grown.has(key(o))).map(box);
   for (const o of then.props) if (o.point && !still.has(key(o))) {
     const b = box(o), cells = []; for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) cells.push(r * cols + c);
-    assert.ok(cells.some((i) => (ground[i] & 0xffff) - 1 !== then.ground[i] || built[i] !== then.bld[i]) || [...others, ...gardens].some((q) => overlap(q, b)), `${o.type} ${o.x},${o.y} felled for nothing`);
+    assert.ok(cells.some((i) => (ground[i] & 0xffff) - 1 !== then.ground[i] || built[i] !== then.bld[i]) || [...others, ...gardens, { x: 200 * 32, y: 0, w: 101 * 32, h: 58 * 32 }].some((q) => overlap(q, b)), `${o.type} ${o.x},${o.y} felled for nothing`);
   }
   for (const [i, o] of recent.entries()) for (const q of recent.slice(i + 1)) assert.ok(!overlap(box(o), box(q)), `${o.type} ${o.x},${o.y} overlaps ${q.type}`);
   assert.ok(fresh.length > 1000 && fresh.length < 2600, `woods ${fresh.length}`);

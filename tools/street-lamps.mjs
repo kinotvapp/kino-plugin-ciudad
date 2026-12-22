@@ -14,6 +14,7 @@ const WORTH = { street: 1, alley: 6 }; // dark cells one more lamp must light: a
 const ART = { streetlamp: { post: 7.9, half: 5.5, foot: { n: 16, other: 28 } }, streetlantern: { post: 0, half: 6.5, foot: { n: 24, other: 28 } } };
 const SIDES = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 const AWNING = 10;
+const STOOD = [[212, 54.9375], [288, 52.9375], [253, 55.9375], [272, 55.9375], [220, 54.9375]].map(([c, r]) => ({ c, r })); // La Candelaria's lanterns by the city's top street before it was redrawn: that street's lamps still keep their distance, so none moves
 
 export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBox, hit, propBox }) {
   const map = loaded(tmj, tiles), kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), { cols: W, rows: H, objects } = map, raw = tmj.layers.find((l) => l.name === "ground").data;
@@ -108,11 +109,17 @@ export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBo
 
     fill(kerb, kerb.map((q) => spot(q.c, q.r, q.side)).filter(Boolean), WORTH.street);
   };
+  lights.push(...STOOD);
   line(false);
   // San Cristóbal's stairs, alleys and little squares
   const alleys = [];
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (walk(c, r) && [SIDEWALK, PLAZA].includes(ground(c, r)) && zone(c, r) === "sancristobal") alleys.push({ c, r });
   fill(alleys, alleys.map((q) => spot(q.c, q.r)).filter(Boolean), WORTH.alley);
+  for (const s of STOOD) lights.splice(lights.indexOf(s), 1);
   line(true); // La Candelaria last, so that its lanterns move no lamp
+  // its streets for people: by the façades, where two cells or more are left beside them
+  const own = [], front = (c, r) => Object.values(SIDES).some(([x, y]) => built(c + x, r + y) && walk(c - x, r - y) && walk(c - 2 * x, r - 2 * y));
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (walk(c, r) && zone(c, r) === "candelaria" && ground(c, r) === SIDEWALK) own.push({ c, r });
+  fill(own, own.filter((q) => front(q.c, q.r)).map((q) => spot(q.c, q.r)).filter(Boolean), WORTH.alley);
   return out;
 }

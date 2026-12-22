@@ -67,7 +67,7 @@ const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), city(4
   chico(38, 138), chico(105, 144), // the suburb: a junction of its winding street and one of its bends
   { c: 170, r: joining(calles)[1].y + CY }, // a street that joins Chicó to the city
   { c: elDorado(classes)[0] + 3, r: CARRERA_30[0] + 1 }, // Carrera 30 at El Dorado
-  { c: 251, r: 20 }]; // a bend of La Candelaria's drive
+  { c: 214, r: 20 }]; // a bend of La Candelaria's drive
 const spots = spotCells.map(({ c, r }) => {
   clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   return [cam.x, cam.y];
@@ -245,7 +245,7 @@ test("a bus on the outer ring lane can always leave it, and from every lane of t
 // One interior bend keeps the run short; they are all alike.
 const corners = new Map();
 const box = ({ c, r }, w = 2) => (n) => n.c >= c && n.c < c + w && n.r >= r && n.r < r + 2;
-const ringCell = (n) => [[3, 3], [163, 3], [3, OLD.SOUTH], [163, OLD.SOUTH]].some(([c, r]) => box(city(c, r))(n)), sample = (n) => box(chico(62, 124))(n) || box(city(212, 10), 1)(n) || box({ c: 251, r: 20 }, 1)(n);
+const ringCell = (n) => [[3, 3], [163, 3], [3, OLD.SOUTH], [163, OLD.SOUTH]].some(([c, r]) => box(city(c, r))(n)), sample = (n) => box(chico(62, 124))(n) || box(city(212, 10), 1)(n) || box({ c: 214, r: 20 }, 1)(n);
 for (const n of nodes) if (!inJ[n.r * cols + n.c] && (ringCell(n) || sample(n)) && n.next.some((j) => nodes[j].dir !== n.dir)) corners.set(n.r * cols + n.c, { c: n.c, r: n.r });
 
 // dense fleet with the camera parked on a corner: a bend allows one turn per cell, so no 2-cycle phantom turn jams it
