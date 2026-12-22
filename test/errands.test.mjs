@@ -72,6 +72,23 @@ test("where somebody waits to cross, the other lane of the crosswalk serves", ()
   assert.ok(both);
 });
 
+test("two who jumped into one cell of an alley do not shut it: both lines get through, and so do they", () => {
+  const { citizens, put, send, run } = streets(["##################", "wwwwwwwwwwwwwwwwww", "##################"]), row = (from, id) => [0, 1, 2, 3, 4, 5, 6].map((k) => put(id + k, from + k, 1));
+  // The first of each line in the cell between them, as a dodge leaves them, and the lines close behind.
+  const a = put(20, 8, 1), b = put(21, 16, 1), east = [...row(1, 1), a], west = [b, ...row(9, 11)], all = [...east, ...west];
+  citizens.hold(b); b.x = 8 * 32 + 16; citizens.release(b);
+  for (const p of east) send(p, 17, 1);
+  for (const p of west) send(p, 0, 1);
+  const got = new Set(), to = new Map(all.map((p) => [p, east.includes(p) ? 17 : 0]));
+  const t = run(60000, () => {
+    for (const [p, c] of to) {
+      if (p.there) { got.add(p.id); to.delete(p); citizens.leave(p); } else if (p.lost && !(p.roam > 0) && p.move === 0) send(p, c, 1); // as presence.mjs does
+    }
+    return to.size === 0;
+  });
+  assert.ok(t > 0, `${got.size} of 16 got there`);
+});
+
 test("past whoever lies in the way: round them where there is room, else they walk about and then need another way", () => {
   const wide = streets(["##########", "wwwwwwwwww", "wwwwwwwwww", "##########"]), p = wide.put(1, 0, 1), down = wide.put(2, 4, 1);
   wide.citizens.knockOut(down);

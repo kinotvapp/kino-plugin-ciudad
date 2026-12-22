@@ -42,8 +42,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 47744,
-      "sha256": "c283eae261be3d039e1d49a668f247061adcd59e76915bcd0f5082b524e6d957"
+      "bytes": 47799,
+      "sha256": "c252241c107d4eb537bdc88fb2fa37512751b65cc1f6fae14fe7717d9b3d6092"
     },
     {
       "path": "game/city-art.mjs",

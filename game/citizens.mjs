@@ -312,13 +312,16 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     const c2 = c + DX[d], r2 = r + DY[d], i = r * cols + c, j = r2 * cols + c2;
     let q = null;
     if (d & 1 || (strip[i] !== strip[j] && !p.way)) return false;
+    const onWay = p.way && !driven(p);
     for (let k = 0; k < count; k++) {
       const o = pool[k];
       if (o === p) continue;
-      if (claims(o, i)) return false;
+      // A step aside from Kino may leave two in one cell: whoever is on their way gets past them all the same, else they would shut an alley.
+      if (claims(o, i)) { if (onWay && o.move === IDLE) continue; return false; }
       if (!claims(o, j)) continue;
-      if (q || o.move !== IDLE || (o.curb >= 0 && !(p.way && !driven(p)))) return false;
-      q = o;
+      if (o.move !== IDLE || (o.curb >= 0 && !onWay) || (q && !onWay)) return false;
+      // Whoever waits to go on where p would go too stays: changing places with them helps nobody.
+      if (!onWay || !o.way || next(o.way, j) !== next(p.way, j)) q ??= o;
     }
     if (!q || (!(p.real && q.real) && (!inside(bounds, Math.min(c, c2) * tile, Math.min(r, r2) * tile) || !inside(bounds, Math.max(c, c2) * tile + tile - 1, Math.max(r, r2) * tile + tile - 1)))) return false;
     const by = (d % 4 === 0 ? p.x > q.x : p.y > q.y) ? 14 : -14;
@@ -467,7 +470,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     if (kinds[to] === CROSS && kinds[i] === WALK) {
       if (!queued(p, c2, r2, d, 3)) return enter(p, c2, r2);
     } else if (vacant(p, to, i)) return goTo(p, c2, r2, WALKING);
-    if (!sameWay(p, to) && trade(p, c, r, d)) return;
+    if (trade(p, c, r, d)) return;
     // Somebody waits where the way crosses the street, and here is the other lane of that crosswalk.
     const over = kinds[to] === WALK ? next(p.way, to) - to : 0, lane = i + over;
     if (over && kinds[to + over] === CROSS && kinds[lane] === CROSS && !queued(p, lane % cols, Math.floor(lane / cols), Math.abs(over) === 1 ? 2 : 0, 3)) return enter(p, lane % cols, Math.floor(lane / cols));
@@ -479,12 +482,6 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       return goTo(p, c3, r3, WALKING);
     }
     if (p.stuck > BEHIND_MS) giveUp(p);
-  }
-
-  // Is whoever stands in cell i, ahead of p, waiting to go on where p would go too? Then changing places helps nobody.
-  function sameWay(p, i) {
-    for (let k = 0; k < count; k++) { const q = pool[k]; if (q !== p && q.way && claims(q, i)) return next(q.way, i) === next(p.way, i); }
-    return false;
   }
 
   // Walks about for a while as anybody does, and then needs another way.
