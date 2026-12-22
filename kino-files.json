@@ -192,8 +192,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 20480,
-      "sha256": "99320399c7c8a8dfd4a4e92a56057410b335772c75997ecf856ac0045c2ddad8"
+      "bytes": 20593,
+      "sha256": "98ac9dec4595cea348582f5e67cef9bb9388a9396707d456541cd2aa6cbf0170"
     },
     {
       "path": "game/res-scale.mjs",
@@ -212,8 +212,8 @@
     },
     {
       "path": "game/sound-events.mjs",
-      "bytes": 5689,
-      "sha256": "38efe0a6b0b24e6762bfed4f922eda1410f4610ddc54672312ec4aaa315026a5"
+      "bytes": 6254,
+      "sha256": "b28fb96ecfc481befa0ab48c8a40f8f224e28f0dcd8582defe69c28fbf20ca99"
     },
     {
       "path": "game/sounds/ambience.mp3",
@@ -277,8 +277,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 36422,
-      "sha256": "49f7426387a459db69f4bb9c416a1c0a5f609b4cf9b0fc79d77ad6d0527a6cb2"
+      "bytes": 39107,
+      "sha256": "9530aee7409b9cd4041512d75c53e279f595463f956424eb2488b13ac69af917"
     },
     {
       "path": "game/vehicles.mjs",
