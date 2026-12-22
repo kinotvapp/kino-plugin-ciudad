@@ -81,5 +81,6 @@ in parallel: only the last task runs `npm run build` and commits `kino-files.jso
   z `p.z - 8`, lean `LEAN = 12`; the shadow sits under the feet (`y + size * 0.44`, about 0.62 x 0.26 of the size) and does not
   rise in a jump. Kino's own sprite is drawn exactly as today.
 - Crosswalk cells on vertical streets use `atlas.crossV`.
+- On a device size change, refresh the rects and call `citizens.fill(area)`.
 - When the resolution scale changes, `citizens.limit = Math.round(64 * scaler.scale)`. HUD line shows the people count.
 - `npm run build`, `npm test`, `npm run validate`. Then the leader checks browser and Redmi (with and without people).
