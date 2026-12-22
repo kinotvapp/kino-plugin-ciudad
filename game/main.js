@@ -498,7 +498,7 @@ const play = (() => {
       if ((sinceTidy += dt) >= 500) { city.standing.tidy((t) => inView(t, cam, 2 * CAR_MARGIN), Math.floor(clock.ms / DAY), sinceTidy); sinceTidy = 0; }
       talking.update(dt, stick);
       if (talking.on) state.dir = talking.dir;
-      city.pill.update(dt, kinoState.x, kinoState.y, canAct() && !ride.busy && !movies.busy && !talking.on && !fight.bar && card.id === -1);
+      city.pill.update(dt, kinoState.x, kinoState.y, canAct() && !ride.busy && !movies.busy && !city.shopping.busy && !talking.on && !fight.bar && card.id === -1);
       if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons, pets } = city;
       pets.update(dt, { kino: ride.away || movies.away ? NOBODY : kinoState, citizens: city.citizens, view: seen, area, pigeons, car: driving.on ? driving : null });
