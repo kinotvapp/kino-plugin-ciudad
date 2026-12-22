@@ -32,8 +32,8 @@
     },
     {
       "path": "game/camera.mjs",
-      "bytes": 739,
-      "sha256": "80c824e9e6cdd6105b7672a357094c0ffe1be9e462202f1076cb7d6b8810ad42"
+      "bytes": 839,
+      "sha256": "680b2a9ef198c317cff4342aa6ec18c206a6db2ce2a2c98900d509d1781b4e3d"
     },
     {
       "path": "game/card.mjs",

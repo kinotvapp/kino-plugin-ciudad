@@ -78,7 +78,7 @@ city.traffic.setObstacle = (o) => { obstacle = o; setObstacle(o); };
 const home = () => put((city.spawn.c + 0.5) * 32, (city.spawn.r + 0.5) * 32);
 const about = (n = 8) => { if (citizens.count >= n) return; home(); assert.ok(until(() => citizens.count >= n, 1500), `${citizens.count} people about`); };
 // Nobody else so near that he could hit them instead.
-const byThemselves = (p) => { for (let i = 0; i < citizens.count; i++) { const q = citizens.at(i); if (q !== p && Math.hypot(q.x - p.x, q.y - p.y) < 70) return false; } return true; };
+const byThemselves = (p) => { for (let i = 0; i < citizens.count; i++) { const q = citizens.at(i); if (q !== p && Math.hypot(q.x - p.x, q.y - p.y) < 80) return false; } return true; };
 // Somebody with nothing solid around, to stand next to.
 function somebody(skip, tries = 0) {
   about();
