@@ -14,7 +14,7 @@ import { createTraffic } from "./traffic.mjs";
 import { buildSignals } from "./signals.mjs";
 import { VEHICLES, LIGHTS } from "./vehicles.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
-import { lightVisible } from "./light-cull.mjs";
+import { lightVisible, headCorner } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 
@@ -97,6 +97,7 @@ const play = (() => {
     const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => tileLayers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true));
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
+    const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);
     const lanes = buildLanes(cols, rows, laneRoad(map));
     // A light at every junction; crosswalks (ground id 3) put the stop line before them.
     const signals = buildSignals(lanes, cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
@@ -106,9 +107,10 @@ const play = (() => {
       let c0 = cols, c1 = -1, r0 = rows, r1 = -1;
       for (const k of J.cells) { c0 = Math.min(c0, k.c); c1 = Math.max(c1, k.c); r0 = Math.min(r0, k.r); r1 = Math.max(r1, k.r); }
       const x0 = c0 * TILE, y0 = r0 * TILE, x1 = (c1 + 1) * TILE, y1 = (r1 + 1) * TILE, bars = [], heads = [];
-      const q = TILE * 0.75, corner = [[x1 + q, y1 + q], [x0 - q, y1 + q], [x0 - q, y0 - q], [x1 + q, y0 - q]];
+      const q = TILE * 0.75;
       for (const a of J.approaches) {
-        heads.push({ x: corner[a.dir][0], y: corner[a.dir][1], angle: (a.dir + 2) * Math.PI / 2, node: a.stopNodes[0] });
+        const hc = headCorner(x0, y0, x1, y1, a.dir, q, TILE, isSidewalk);
+        heads.push({ x: hc.x, y: hc.y, angle: (a.dir + 2) * Math.PI / 2, node: a.stopNodes[0] });
         for (const i of a.stopNodes) {
           const n = lanes.nodes[i], [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][n.dir];
           bars.push({ x: n.c * TILE + TILE / 2 + dx * (TILE / 2 - 2), y: n.r * TILE + TILE / 2 + dy * (TILE / 2 - 2), angle: n.dir * Math.PI / 2, node: i });
@@ -124,7 +126,6 @@ const play = (() => {
       for (let i = 0; i < traffic.cars.length; i++) if (traffic.cars[i].placed && carOverlaps(traffic.cars[i], cell)) return false;
       return true;
     };
-    const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);
     const isLane = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && lane[r * cols + c] === 1;
     const spawn = { c: map.properties.spawnCol, r: map.properties.spawnRow };
     const at = respawnCell(cols, rows, spawn, isSidewalk, isLane, spawn); // safety net: the spawn is lane-free by construction
@@ -208,7 +209,7 @@ const play = (() => {
         for (let k = 0; k < L.bars.length && room > 0; k++, room--) {
           const b = L.bars[k], g = signals.stateOf(b.node, clock), l = g === 2 ? signals.leftStateOf(b.node, clock) : 2;
           const u = l < 2 ? LIGHTS.arrowBar[l] : LIGHTS.bar[2 - g]; // a left arrow on its own phase shows an arrow mark
-          gl.quad(b.x, b.y, 1.5, 28, 4, u.u0, u.v0, u.u1, u.v1, b.angle);
+          gl.quad(b.x, b.y, 1.5, 28, l < 2 ? 8 : 4, u.u0, u.v0, u.u1, u.v1, b.angle);
         }
         for (let k = 0; k < L.heads.length && room > 0; k++, room--) {
           const h = L.heads[k], u = LIGHTS.pole[0];

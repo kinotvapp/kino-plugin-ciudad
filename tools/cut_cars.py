@@ -65,7 +65,7 @@ def arrow_head_cell(state):
 def arrow_bar_cell(state):
     """Stop-bar strip with a dark arrow pointing left (the bar quad is rotated per approach, so left stays the driver's left)."""
     im = bar_cell(2 - state)
-    ImageDraw.Draw(im).polygon([(5, 4), (12, 1), (12, 3), (27, 3), (27, 5), (12, 5), (12, 7)], fill=(20, 22, 26, 255))
+    ImageDraw.Draw(im).polygon([(4, 4), (18, 0), (18, 3), (28, 3), (28, 4), (18, 4), (18, 7)], fill=(20, 22, 26, 255))
     return im
 
 

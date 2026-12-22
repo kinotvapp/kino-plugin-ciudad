@@ -182,13 +182,13 @@
     },
     {
       "path": "game/light-cull.mjs",
-      "bytes": 286,
-      "sha256": "c825d9aec866170035e168a37e6927c895b02a36cb1933f6f7fc56fd93c7d9d2"
+      "bytes": 1104,
+      "sha256": "eb46c9dac21e6f5a14e382015831c079f1db93732dfb73f7671e27576e374f9c"
     },
     {
       "path": "game/main.js",
-      "bytes": 18548,
-      "sha256": "58672141dff07e732ba536ca757049c434c6140a7a6f81140b137caf3ec126a8"
+      "bytes": 18540,
+      "sha256": "1fa86eb0fa2c8a23f9706508a2482f4aee244fcf3dfa5df55bc3b2a6e47e327f"
     },
     {
       "path": "game/res-scale.mjs",
@@ -202,8 +202,8 @@
     },
     {
       "path": "game/sprites/sheet.png",
-      "bytes": 299582,
-      "sha256": "797e63ac3bcdee7982673ff670017ceb0e17990f162eca22cbe102095255db23"
+      "bytes": 299605,
+      "sha256": "cd3d620057618a98b273f9499e722fa92a61bef9ab54bbf8ed7b01b614666f61"
     },
     {
       "path": "game/traffic.mjs",
