@@ -183,7 +183,7 @@ test("a title search is not what is on now, and films older than last year are d
 test("without IMDb's data the better list stays, and it is asked again in a day", async () => {
   const bare = () => doors({ "claudia.discover": { items: [item(1)] }, "imdb.fromTmdb": () => { throw new Error("rate limited"); } });
   for (const [list, kept] of [[[of("drama", "Old")], "Old"], [[{ title: "Old" }], "Film 1"], [[], "Film 1"]]) {
-    const storage = memory(JSON.stringify({ v: 1, at: 0, lang: "es", list }));
+    const storage = memory(JSON.stringify({ v: 1, at: NOW - 8 * ONE_DAY, lang: "es", list }));
     let now = NOW;
     const plugins = bare(), films = await filled(plugins, storage, { now: () => now });
     assert.equal(films.list[0].title, kept);
@@ -199,9 +199,9 @@ test("without IMDb's data the better list stays, and it is asked again in a day"
 
 test("a list fetched while storage failed is written once it reads, unless what is saved is newer or better", async () => {
   for (const [saved, plugins, kept] of [
-    [{ at: 1, list: [of("drama", "Old")] }, good(), "Film 1"],
+    [{ at: NOW - 8 * ONE_DAY, list: [of("drama", "Old")] }, good(), "Film 1"],
     [{ at: NOW + 1, list: [of("drama", "Newer")] }, good(), "Newer"],
-    [{ at: 1, list: [of("drama", "Better")] }, doors({ "claudia.discover": { items: [item(1)] } }), "Better"],
+    [{ at: NOW - 8 * ONE_DAY, list: [of("drama", "Better")] }, doors({ "claudia.discover": { items: [item(1)] } }), "Better"],
   ]) {
     const storage = memory(JSON.stringify({ v: 1, lang: "es", ...saved }));
     let fail = true;
@@ -270,4 +270,42 @@ test("what they thought: loved from 8.5, liked from 7, so-so from 5.5, with thei
     }
   }
   assert.deepEqual([...starts].sort(), [784, 884, 984]); // 8.5, plus a third for no genre, less the chance of -1, 0 or 1
+});
+
+const bareDoors = () => doors({ "claudia.discover": { items: [item(1)] } });
+const oldList = { v: 1, at: NOW - 8 * ONE_DAY, got: NOW - 8 * ONE_DAY, lang: "es", list: [of("drama", "Old")] };
+
+test("IMDb gone for good: the old list stays two weeks from when it was fetched, then the fresh one wins", async () => {
+  const storage = memory(JSON.stringify(oldList));
+  let now = NOW;
+  const films = await filled(bareDoors(), storage, { now: () => now });
+  for (let day = 1; day <= 5; day++) { now = NOW + day * (ONE_DAY + 1); await films.load(); await flush(); }
+  assert.equal(films.list[0].title, "Old");
+  assert.equal(JSON.parse(storage.text).got, oldList.got);
+  now = NOW + 6 * (ONE_DAY + 1); await films.load(); await flush();
+  assert.equal(films.list[0].title, "Film 1");
+  assert.equal(JSON.parse(storage.text).got, now);
+});
+
+test("a rating alone does not replace a list with genres", async () => {
+  const films = await filled(doors({ "claudia.discover": { items: [item(1)] }, "imdb.fromTmdb": { id: "tt0000001" }, "imdb.title": { rating: 9, directors: ["Ana"] } }),
+    memory(JSON.stringify(oldList)), { now: () => NOW });
+  assert.equal(films.list[0].title, "Old");
+});
+
+test("a kept list keeps its language, and the other one is asked for once a day", async () => {
+  const storage = memory(JSON.stringify(oldList)), plugins = bareDoors();
+  let now = NOW;
+  const films = await filled(plugins, storage, { lang: "en", now: () => now });
+  assert.equal(JSON.parse(storage.text).lang, "es");
+  const again = await filled(plugins, storage, { lang: "en", now: () => now });
+  await films.load(); await again.load(); await flush();
+  assert.equal(plugins.calls.filter((c) => c === "claudia.discover").length, 1);
+  now += ONE_DAY + 1; await again.load(); await flush();
+  assert.equal(plugins.calls.filter((c) => c === "claudia.discover").length, 2);
+});
+
+test("Bélico is war", async () => {
+  const films = await filled(doors({ "claudia.discover": { items: [item(1, { genres: ["Bélico"] })] } }));
+  assert.deepEqual(films.list[0].genres, ["war"]);
 });

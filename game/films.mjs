@@ -12,7 +12,7 @@
 import { hash } from "./citizens.mjs";
 import { t } from "./kit/text.mjs";
 
-const KEY = "ciudad.films", DAY = 86400000, WEEK = 7 * DAY, GAME_DAY = 1440000, MAX = 6, SEED = 1;
+const KEY = "ciudad.films", DAY = 86400000, WEEK = 7 * DAY, KEPT = 2 * WEEK, GAME_DAY = 1440000, MAX = 6, SEED = 1;
 const CINEMAS = ["Cine Kino", "Cine Kino Chapinero"], SHOWS = [15 * 60, 18 * 60, 21 * 60];
 const NAMES = { // the key, then what else the doors may call it (lower case, no accents)
   action: ["accion"], adventure: ["aventura"], animation: ["animacion"], comedy: ["comedia"], crime: ["crimen"], documentary: ["documental"],
@@ -42,19 +42,17 @@ function film(x) {
   return title && { title, year: num(x.year, 1890, 2100), genres: genresOf(x.genres), rating: num(x.rating, 0, 10), director: person(x.director), overview: clean(x.overview, 420) };
 }
 
-// { list, rated }: rated, when API KIMDb gave data of some film.
 async function ask(plugins, lang, year) {
   const found = new Map(); // tmdb id -> the answer's item
   try {
     const query = lang === "es" ? "películas en cartelera en cines esta semana" : "movies now playing in theaters this week";
     const r = await plugins.call("claudia", "discover", { query, count: 8 }); // its ceiling: series are dropped after
-    if (r?.search === "buscar") return { list: [] }; // a title search, not what is on now
+    if (r?.search === "buscar") return []; // a title search, not what is on now
     for (const x of Array.isArray(r?.items) ? r.items.slice(0, 40) : []) {
       if (found.size < MAX && Number.isInteger(x?.tmdb) && x.tmdb > 0 && (!x.kind || x.kind === "movie") && clean(x.title, 60) && !(x.year < year - 1)) found.set(x.tmdb, x);
     }
-  } catch { return { list: [] }; }
+  } catch { return []; }
   const items = [...found.values()], list = [];
-  let rated = false;
   // At most 4 calls at once, the page's limit for door calls.
   await Promise.all([0, 1, 2, 3].map(async (k) => {
     for (let i = k; i < items.length; i += 4) {
@@ -65,14 +63,13 @@ async function ask(plugins, lang, year) {
         if (typeof ref?.id === "string" && /^tt\d{5,10}$/.test(ref.id)) info = await plugins.call("imdb", "title", { id: ref.id });
       } catch { /* the film stays without IMDb's extras */ }
       const director = Array.isArray(info?.directors) ? info.directors[0] : null;
-      rated ||= num(info?.rating, 0, 10) !== null || !!director || genresOf(info?.genres).length > 0;
       list[i] = film({
         title: x.title, year: x.year, rating: num(info?.rating, 0, 10) ?? x.rating, director: director?.name ?? director,
         genres: Array.isArray(info?.genres) && info.genres.length ? info.genres : x.genres, overview: info?.overview || x.overview,
       });
     }
   }));
-  return { list: list.filter(Boolean), rated };
+  return list.filter(Boolean);
 }
 
 const hasGenres = (list) => list.some((f) => f.genres.length);
@@ -133,7 +130,8 @@ export function sayFilm(who, seenFilm, { seen = false } = {}, lang) {
 
 export function createFilms({ plugins = globalThis.kino?.plugins, storage, now = Date.now, lang = globalThis.kino?.device?.lang }) {
   const language = String(lang || "es").slice(0, 2).toLowerCase();
-  let list = [], at = null, savedLang = null, unread = true, reading = null, asking = false, dirty = false;
+  // at: when to count the next ask from. got, savedLang: of the list itself. asked: the language last asked for.
+  let list = [], at = null, got = null, savedLang = null, asked = null, unread = true, reading = null, asking = false, dirty = false;
 
   async function read() {
     try {
@@ -141,10 +139,10 @@ export function createFilms({ plugins = globalThis.kino?.plugins, storage, now =
       unread = false;
       const saved = JSON.parse(text);
       const films = saved?.v === 1 && Number.isFinite(saved.at) && Array.isArray(saved.list) ? saved.list.slice(0, MAX).map(film).filter(Boolean) : [];
-      const newer = at === null || saved?.at > at;
-      if (films.length && (newer || (!hasGenres(list) && hasGenres(films)))) {
-        list = films; savedLang = saved.lang;
-        if (newer) { at = saved.at; dirty = false; } // else the better list, with the retry of the one it replaces
+      const newer = at === null || saved?.at > at, theirs = Number.isFinite(saved?.got) ? saved.got : saved?.at;
+      if (films.length && (newer || (!hasGenres(list) && hasGenres(films) && Math.abs(now() - theirs) < KEPT))) {
+        list = films; savedLang = saved.lang; got = theirs;
+        if (newer) { at = saved.at; asked = saved.asked ?? saved.lang; dirty = false; } // else the better list, with the retry of the one it replaces
       }
     } catch { /* not read: tried again at the next load; or nothing usable saved */ }
   }
@@ -153,16 +151,18 @@ export function createFilms({ plugins = globalThis.kino?.plugins, storage, now =
   async function write() {
     if (unread || !dirty) return;
     dirty = false;
-    try { await storage.set(KEY, JSON.stringify({ v: 1, at, lang: savedLang, list })); } catch { dirty = true; }
+    try { await storage.set(KEY, JSON.stringify({ v: 1, at, got, lang: savedLang, asked, list })); } catch { dirty = true; }
   }
 
   async function refresh() {
     asking = true;
-    const { list: films, rated } = await ask(plugins, language, new Date(now()).getUTCFullYear());
+    const films = await ask(plugins, language, new Date(now()).getUTCFullYear());
     if (films.length) {
-      if (rated || !hasGenres(list)) list = films;
-      at = rated ? now() : now() - WEEK + DAY; // without IMDb's data, again in a day
-      savedLang = language; dirty = true;
+      const full = hasGenres(films);
+      // A list with genres is better than one without, but not for ever.
+      if (full || !hasGenres(list) || Math.abs(now() - got) >= KEPT) { list = films; got = now(); savedLang = language; }
+      at = full ? now() : now() - WEEK + DAY; // without IMDb's data, again in a day
+      asked = language; dirty = true;
       await write();
     }
     asking = false;
@@ -174,7 +174,7 @@ export function createFilms({ plugins = globalThis.kino?.plugins, storage, now =
       if (unread) await (reading ??= read().finally(() => { reading = null; }));
       await write();
       const saved = list;
-      if (!asking && (at === null || savedLang !== language || Math.abs(now() - at) > WEEK)) refresh();
+      if (!asking && (at === null || asked !== language || Math.abs(now() - at) > WEEK)) refresh();
       return saved;
     },
     wants: (who) => wantedIn(list, who),
