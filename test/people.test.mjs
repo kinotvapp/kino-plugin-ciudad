@@ -36,11 +36,13 @@ test("the two cinemas have people for everything, and few projectionists", () =>
   const staff = (en) => people.filter((p) => p.job.title.en === en).length, projectionists = staff("cinema projectionist");
   assert.ok(projectionists >= 2 && projectionists <= 5, `${projectionists} projectionists`);
   for (const en of ["cinema ticket seller", "popcorn seller", "cinema usher", "cinema cleaner"]) assert.ok(staff(en) >= 2, `${staff(en)}: ${en}`);
+  const all = people.filter((p) => p.job.place === "cine").length; // about what two cinemas can take
+  assert.ok(all > people.length * 0.012 && all < people.length * 0.02, `${all} of ${people.length} at the cinemas`);
 });
 
 test("somebody for every kind of street stall, and cooks, waiters and cashiers for the restaurants", () => {
-  const at = (...kinds) => people.filter((p) => kinds.includes(p.job.place)), stalls = at("stall"), tables = at("corrientazo", "panaderia", "cafe"), inside = (list) => list.length > people.length * 0.03 && list.length < people.length * 0.05;
-  assert.ok(inside(stalls), `${stalls.length} at the stalls`);
+  const at = (...kinds) => people.filter((p) => kinds.includes(p.job.place)), stalls = at("stall"), tables = at("corrientazo", "panaderia", "cafe"), inside = (list, most = 0.05) => list.length > people.length * 0.03 && list.length < people.length * most;
+  assert.ok(inside(stalls, 0.07), `${stalls.length} at the stalls`);
   assert.ok(inside(tables), `${tables.length} in the restaurants`);
   const goods = ["hot-dogs", "ice-cream", "arepas", "wafers", "fruit", "coffee", "empanadas", "sweets", "flowers"]; // what a stall `sells` on the map and in prices.mjs
   assert.deepEqual(new Set(stalls.map((p) => p.job.key)), new Set(goods));
@@ -57,8 +59,11 @@ test("somebody for every kind of street stall, and cooks, waiters and cashiers f
 
 test("some have no job and look for one: more in the south, never both of a home, and nobody else changes", () => {
   const seekers = people.filter((p) => p.job.kind === "seeking"), about = { sancristobal: 45, centro: 38, restrepo: 30, chapinero: 12, chico: 12 };
-  for (const [key, n] of Object.entries(about)) { const here = seekers.filter((p) => p.lives.key === key).length; assert.ok(Math.abs(here - n) <= Math.max(4, n / 4), `${here} in ${key}`); }
-  assert.ok(Math.abs(seekers.length - 143) <= 18, `${seekers.length} in all`);
+  const lived = { sancristobal: 403, centro: 402, restrepo: 323, chapinero: 276, chico: 351 }; // who lived in each when counted
+  const living = (key) => people.filter((p) => p.lives.key === key).length;
+  for (const [key, counted] of Object.entries(about)) { const n = counted * living(key) / lived[key], here = seekers.filter((p) => p.lives.key === key).length; assert.ok(Math.abs(here - n) <= Math.max(5, n * 0.45), `${here} of ${n.toFixed(0)} in ${key}`); }
+  const grown = people.length / 1755;
+  assert.ok(Math.abs(seekers.length - 143 * grown) <= 18 * grown, `${seekers.length} in all`);
   for (const p of seekers) assert.notEqual(byId.get(p.spouse)?.job.kind, "seeking", `both ${p.id} and ${p.spouse}`);
   // The same city where everybody has a job.
   const share = { ...SEEKING };

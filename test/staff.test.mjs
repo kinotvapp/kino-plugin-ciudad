@@ -6,8 +6,8 @@ import { hash, sectorOf } from "../game/citizens.mjs";
 import { whoIs } from "../game/identity.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import { createPlaces } from "../game/places.mjs";
-import { assignPosts, chooseOfficers } from "../tools/staff.mjs";
-import { loadMap, previousOf, walkKindsOf } from "../tools/settle_people.mjs";
+import { CAPACITY, assignPosts, chooseOfficers } from "../tools/staff.mjs";
+import { loadMap, previousOf, registerMap, standIn, walkKindsOf } from "../tools/settle_people.mjs";
 
 const place = (kind, x, extra = {}) => ({ key: `${kind} ${x}`, kind, x, y: 0, zone: "centro", ...extra });
 const worker = (id, x, kind, extra = {}) => ({ id, x, y: 0, kind, ...extra });
@@ -26,10 +26,11 @@ test("the nearest place with a post free, so many a place, kept for good", () =>
 
 test("whoever works out of the map's places gets a door of a building in Chapinero or the Centro, with a floor", () => {
   const out = (id, extra = {}) => worker(id, 0, "building", { what: "office", ...extra });
-  const places = [place("building", 0, { floors: 9, zone: "restrepo" }), place("building", 10, { floors: 4 }), place("building", 20, { floors: 1, zone: "chapinero" })];
-  const posts = assignPosts([out(1), out(2), out(3, { what: "salon", ground: true }), out(4), out(5), out(6)], places);
-  assert.deepEqual([1, 2, 3, 4].map((id) => posts[id]), [["building 10", "office", 2], ["building 10", "office", 3], ["building 10", "salon", 1], ["building 10", "office", 4]]); // four floors, four posts
-  assert.deepEqual([posts[5], posts[6]], [["building 20", "office", 1], undefined]);
+  const places = [place("building", 0, { floors: 9, zone: "restrepo" }), place("building", 10, { floors: 3 }), place("building", 20, { floors: 1, zone: "chapinero" })];
+  const workers = [out(1), out(2), out(3, { what: "salon", ground: true }), ...[4, 5, 6, 7, 8, 9].map((id) => out(id))];
+  const posts = assignPosts(workers, places);
+  assert.deepEqual([1, 2, 3, 4].map((id) => posts[id]), [["building 10", "office", 2], ["building 10", "office", 3], ["building 10", "salon", 1], ["building 10", "office", 2]]);
+  assert.deepEqual(workers.map((w) => posts[w.id]?.[0]), [...Array(6).fill("building 10"), "building 20", "building 20", undefined]); // two posts a floor
   assert.deepEqual(assignPosts([out(1), out(2)], places, { 1: posts[1], 2: posts[2] }), { 1: posts[1], 2: posts[2] });
 });
 
@@ -63,16 +64,16 @@ const places = createPlaces(map, { kinds, settled }), ids = Object.keys(settled.
 const lookOf = (id) => hash(1, id, 10) % LOOKS.length;
 const ask = (id) => {
   const house = places.homeOf(id), { sx, sy } = sectorOf(id), mate = house.residents.find((o) => o !== id);
-  return whoIs({ id, look: lookOf(id), home: places.zoneAt(house.x, house.y), seen: places.zoneAt(sx * 256, sy * 256), house, mate: mate === undefined ? null : { id: mate, look: lookOf(mate) }, officer: !!places.officerOf(id) });
+  return whoIs({ id, look: lookOf(id), home: places.zoneAt(house.x, house.y), seen: places.zoneAt(sx * 256, sy * 256), house, mate: mate === undefined ? null : { id: mate, look: lookOf(mate) }, officer: places.officerOf(id)?.beat ?? false });
 };
 const who = new Map(ids.map((id) => [id, ask(id)]));
 
 test("the city's officers know they are police, on the shift of their pair", () => {
   const officers = ids.filter((id) => places.officerOf(id));
-  assert.equal(officers.length, 48);
+  assert.equal(officers.length, 48 + 8 * ["candelaria", "fontibon"].filter((beat) => places.homes.some((h) => h.zone === beat)).length);
   for (const id of officers) {
     const o = places.officerOf(id), w = who.get(id);
-    assert.deepEqual([w.job.key, w.job.hours], ["police", o.shift]);
+    assert.deepEqual([w.job.key, w.job.hours, w.job.place], ["police", o.shift, o.beat === "restrepo" || o.beat === "sancristobal" ? "police-post" : "police"]);
     assert.ok(w.age >= 21 && w.age <= 55, `${id} is ${w.age}`);
     assert.deepEqual(places.officerOf(o.partner), { shift: o.shift, beat: o.beat, partner: id });
   }
@@ -111,4 +112,83 @@ test("an office, a salon and a shop, as people say them", () => {
   const shop = say([at("panaderia").key]);
   assert.deepEqual([shop.kind, shop.name.es, shop.address.es, shop.plate, shop.floor], ["panaderia", "la panadería", "en la panadería de la Carrera 16", "Carrera 16 # 11-34", 1]);
   assert.equal(say(["panaderia 0,0"]), null);
+});
+
+test("a post whose place is gone goes to the nearest of its kind to where it was, before anybody new", () => {
+  const park = (x, extra) => place("park", x, extra), folk = [worker(1, 0, "park"), worker(2, 0, "park")];
+  const key = (x) => ({ key: `park ${x},0` });
+  const before = assignPosts(folk, [park(1000, key(1000))]);
+  const moved = assignPosts([...folk, worker(0, 0, "park")], [park(1010, key(1010)), park(0, key(0))], before);
+  assert.deepEqual([moved[1], moved[2]], [["park 1010,0"], ["park 1010,0"]]); // near where they were, not near home
+  assert.deepEqual(moved[0], ["park 0,0"]);
+});
+
+test("a door is found by its plate too, a floor that is gone and posts over capacity are given anew", () => {
+  const shop = (x, plate) => place("tienda", x, { key: `tienda ${x},0`, plate }), folk = [1, 2, 3].map((id) => worker(id, 0, "tienda"));
+  const posts = assignPosts(folk, [shop(10, "A"), shop(900, "B")]);
+  assert.deepEqual(posts[1], ["tienda 10,0", null, 1, "A"]);
+  // rearranged: every door somewhere else, the plates go with them
+  assert.deepEqual(assignPosts(folk, [shop(20, "Z"), shop(700, "A")], posts)[1], ["tienda 700,0", null, 1, "A"]);
+  // renumbered: the door where it was keeps its people
+  assert.deepEqual(assignPosts([...folk, worker(4, 0, "tienda")], [shop(10, "C"), shop(900, "A")], posts)[1], ["tienda 10,0", null, 1, "C"]);
+  const office = (floors) => [place("building", 10, { floors })], out = [worker(1, 0, "building", { what: "office" })];
+  assert.deepEqual(assignPosts(out, office(3), { 1: ["building 10", "office", 6] }), { 1: ["building 10", "office", 2] });
+  const many = Object.fromEntries([1, 2, 3, 4].map((id) => [id, ["tienda 10,0", null, 1, "A"]]));
+  const over = assignPosts([...folk, worker(4, 0, "tienda")], [shop(10, "A"), shop(900, "B")], many);
+  assert.deepEqual([1, 2, 3, 4].map((id) => over[id][3]), ["A", "A", "A", "B"]);
+});
+
+test("each new neighbourhood brings its beats", () => {
+  const officers = Object.values(chooseOfficers(folk(600), {}, 1, ["candelaria", "fontibon", "centro"]));
+  assert.equal(officers.length, 64); // 48 and two pairs a shift each
+  assert.deepEqual(["candelaria", "fontibon"].map((beat) => officers.filter((o) => o[1] === beat).length), [8, 8]);
+});
+
+test("a post that cannot be read is no post", () => {
+  const post = (entry) => createPlaces(map, { kinds, settled: { ...settled, posts: { 4: entry } } }).postOf(4);
+  const building = places.workplaces().find((w) => w.kind === "building");
+  for (const entry of [7, "x", {}, [], [1], [building.key], [building.key, "throne", 2]]) assert.equal(post(entry), null, JSON.stringify(entry));
+  assert.equal(post([building.key, "office", 1]).address.es.includes("piso"), false); // the ground floor goes unsaid
+});
+
+test("the tool's stand-in art answers whatever a scene asks of it", () => {
+  assert.deepEqual([+standIn.civic.flag.u0, +standIn.awnings.not.there(3)[0], +standIn.signLine("x").w], [0, 0, 0]);
+});
+
+test("registering again keeps what was there: a post, the police, a section the tool does not know", () => {
+  const posts = Object.entries(settled.posts), [a, one] = posts.find(([, e]) => e[0].startsWith("panaderia")), [b, other] = posts.find(([, e]) => e[0].startsWith("panaderia") && e[0] !== one[0]);
+  const officers = Object.entries(settled.officers), [c, here] = officers.find(([, o]) => o[1] === "central"), [d, there] = officers.find(([, o]) => o[0] === here[0] && o[1] === "chico");
+  const previous = { ...settled, posts: { ...settled.posts, [a]: other, [b]: one }, officers: { ...settled.officers, [c]: [there[0], there[1], there[2]], [there[2]]: [there[0], there[1], +c], [d]: [here[0], here[1], here[2]], [here[2]]: [here[0], here[1], +d] }, extra: { 1: 2 } };
+  const again = registerMap(map, { previous });
+  assert.deepEqual([again.posts[a], again.posts[b], again.extra], [other, one, { 1: 2 }]);
+  assert.deepEqual(again.officers, previous.officers);
+});
+
+test("the officers of a CAI work in the CAI of their beat", () => {
+  const zoneOf = (o) => places.zoneAt(o.x, o.y).key; // a station before the door of some house of each neighbourhood
+  const objects = [...map.objects, ...[["restrepo", "police-post"], ["sancristobal", "police-post"], ["centro", "police"]].map(([zone, use]) => {
+    const h = places.homes.find((h) => h.zone === zone);
+    return { layer: "doors", type: "door", name: "", x: h.x, y: h.y, w: 0, h: 0, properties: { use, x0: h.x - 16, y0: h.y - 48, w: 32, h: 32, face: "s" } };
+  })];
+  const town = { ...map, objects }, next = registerMap(town, { previous: settled }), p = createPlaces(town, { kinds: walkKindsOf(town), settled: next });
+  for (const [id, [, beat]] of Object.entries(next.officers)) {
+    const post = p.postOf(+id), cai = beat === "restrepo" || beat === "sancristobal";
+    assert.equal(post.kind, cai ? "police-post" : "police", `${id} ${beat}`);
+    if (cai) assert.equal(zoneOf(post), beat, id);
+  }
+});
+
+// A door and the thing that stands for the same place further along the block, as the public buildings come.
+const sign = (use, x, name) => ({ layer: "doors", type: "door", name: "", x: x + 16, y: 176, w: 0, h: 0, properties: { use, name, x0: x, y0: 64, w: 96, h: 96, face: "s" } });
+const town = (...objects) => createPlaces({ cols: 60, rows: 20, layers: [], properties: {}, objects, tileAt: (layer) => layer === "buildings" ? null : { id: 1, properties: {} } }).workplaces();
+
+test("a landmark that has a door of its name is one place, and a Plaza takes its own article", () => {
+  const station = { layer: "civic", type: "police", name: "Estación Central de Policía", x: 1500, y: 64, w: 96, h: 96, properties: {} };
+  assert.deepEqual(town(sign("police", 64, station.name), station).map((w) => w.door ? "door" : "spot"), ["door"]);
+  assert.deepEqual(town(sign("police", 64, "Otra Estación"), station).length, 2);
+  for (const [name, es] of [["Plaza de Mercado", "la Plaza de Mercado"], ["Casa Cural", "la Casa Cural"], ["Mercado Viejo", "el Mercado Viejo"]]) assert.equal(town(sign("school", 64, name))[0].name.es, es);
+});
+
+test("the public buildings take as many as work there", () => {
+  assert.deepEqual(["school", "health-post", "church", "museum", "library", "city-hall", "police", "hospital"].map((kind) => CAPACITY[kind]), [50, 14, 8, 14, 12, 18, 60, 60]);
 });
