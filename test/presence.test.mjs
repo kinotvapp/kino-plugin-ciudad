@@ -816,3 +816,13 @@ test("summoned, they give up their place to nobody, however far they are and how
   g.run(5000);
   assert.equal(g.find(1)?.by, "police");
 });
+
+test("summon: not into a wall or the road, nor where the streets do not reach", () => {
+  const g = world({ 1: [indoors("sleep", house(20), -600, 600)] });
+  g.run(1000);
+  for (const [p, why] of [[at(116, 5), "road"], [at(116, 2), "wall"], [at(150), "out of the streets"]]) {
+    assert.equal(g.presence.summon(1, p.x, p.y, "story"), false, why);
+    assert.equal(g.presence.summon(1, p.x, p.y, "story", true), false, why);
+  }
+  assert.equal(g.find(1), undefined);
+});

@@ -39,7 +39,7 @@ const STROLLS = new Set(["dog", "running", "walk", "outing", "cycling", "stroll"
  *  roofed(c, r): is there a building on that cell? bus(x, y): is one going by there? kinds, cols: the walk grid. */
 export function createPresence({ routines, ways, citizens, places, stops = [], ids, who, gone = () => false, roofed = () => false, bus = () => false, kinds, cols, tile = 32 }) {
   const table = routines.timetable(ids), all = new Set(ids), lives = new Map(), records = [], verdicts = new Map(), found = [], spot = { x: 0, y: 0, dir: 0 };
-  let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false, over = 0, seenNow = { x: 0, y: 0, w: 0, h: 0 }, followed = -1, keptUntil = 0, midX = 0, midY = 0;
+  let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false, over = 0, seenNow = { x: 0, y: 0, w: 0, h: 0 }, streets = null, followed = -1, keptUntil = 0, midX = 0, midY = 0;
 
   // ---- Places
   const cellOf = (x, y) => Math.floor(y / tile) * cols + Math.floor(x / tile), middle = (v) => (Math.floor(v / tile) + 0.5) * tile;
@@ -426,13 +426,14 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
 
   return {
     time,
-    /** Somebody is wanted at (x, y), by the police or by the story, whatever their day says: held under `by`. In the streets already, they are
-     *  held where they are. False if that cannot be: drowned, on the floor, in somebody else's hands, or (x, y) in view (not asked while the screen is black: unseen). citizens.release lets
+    /** Somebody is wanted at (x, y), by the police or by the story, whatever their day says: held under `by`. Somebody already in the street is held
+     *  where they are, whatever (x, y). False if that cannot be: drowned, on the floor, in somebody else's hands; or (x, y) in a wall or the
+     *  road, beyond where the streets reach, or in view (not asked while the screen is black: unseen). citizens.release lets
      *  them go on with their day from there. */
     summon(id, x, y, by, unseen = false) {
       if (gone(id)) return false;
       let p = find(id);
-      if (p ? citizens.held(p) || p.out > 0 || p.sink > 0 : lives.get(id)?.lies || (!unseen && inside(seenNow, x, y)) || !(p = citizens.arrive(id, x, y))) return false;
+      if (p ? citizens.held(p) || p.out > 0 || p.sink > 0 : lives.get(id)?.lies || (!unseen && inside(seenNow, x, y)) || !walkable(x, y) || (streets && !inside(streets, x, y)) || !(p = citizens.arrive(id, x, y))) return false;
       citizens.hold(p, by);
       if (!citizens.held(p)) return false;
       const r = lives.get(id) ?? record(id);
@@ -445,7 +446,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
      *  screen is black. */
     update(dt, ms, area, view, unseen = false) {
       if (Math.abs(ms - now) > 60000) for (let i = records.length - 1; i >= 0; i--) if (records[i].p) records[i].stray = true; else forget(records[i]); // the clock was set
-      now = ms; seenNow = view;
+      now = ms; seenNow = view; streets = area;
       stages = STAGES; states = STATES;
       table.step(ms, unseen ? UNSEEN : table.ready(Math.floor(ms / DAY)) ? OTHER_DAYS : FIRST_DAY, area.x + area.w / 2, area.y + area.h / 2);
       sinceTick += dt; sinceAsk += dt;

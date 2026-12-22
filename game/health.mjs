@@ -19,6 +19,7 @@ export function createHealth({ max = 100, invulnMs = 1000, regenDelayMs = 4000, 
       blinkT = 0;
       return true;
     },
+    heal(n) { if (phase === 'alive') value = Math.min(max, value + n); },
     update(dt) {
       let ev = null;
       if (phase === 'off') {

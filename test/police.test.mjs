@@ -839,3 +839,11 @@ test("who comes is the officer who is there, whatever his post says", () => {
   w.run(100);
   assert.ok(list.crew.some((m) => m.p === cop), list.crew.map((m) => m.id).join());
 });
+
+test("restore: the heat he left with, and nothing else; rubbish is nothing", () => {
+  for (const [kept, heat] of [[2, 2], [3, 3], [9, 0], [-1, 0], [1.5, 0], [NaN, 0]]) {
+    const w = world();
+    w.police.restore(kept);
+    assert.deepEqual([w.police.heat, w.police.state], [heat, "calm"], `${kept}`);
+  }
+});

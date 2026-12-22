@@ -75,6 +75,8 @@ export function createTaking({ driving, standing, traffic, carhits, me, free }) 
 
   const api = {
     can: null, dx: 0, dy: 0,
+    /** Whatever he was at by the door of a car is over (he was caught). */
+    stop() { stop(); api.can = null; },
     /** He is on his way in: the stick does not walk him. */
     get busy() { return phase !== NONE; },
     /** The button: into what is there, or out. False when there is neither. */

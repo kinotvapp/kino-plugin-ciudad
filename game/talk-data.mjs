@@ -891,7 +891,7 @@ export const TOPICS = {
   arrested: {
     group: "heart", about: ["de cuando agarraron a Kino", "the day Kino was caught"],
     ask: [["¿Qué se cuenta de la policía?", "What's the word about the police?"]],
-    lines: [["Que a [usted/ti] se lo llevaron. Aquí todo se sabe.", "That they took you away. Everything gets known around here."], ["Supe que [durmió/dormiste] en la estación. ¿Qué tal la cobija?", "I heard you slept at the station. How was the blanket?"], ["Que hay un televisor con antecedentes. No digo nombres.", "That there's a TV set with a record. I'm naming no names."]],
+    lines: [["Que a [usted se lo/ti te] llevaron. Aquí todo se sabe.", "That they took you away. Everything gets known around here."], ["Supe que [durmió/dormiste] en la estación. ¿Qué tal la cobija?", "I heard you slept at the station. How was the blanket?"], ["Que hay un televisor con antecedentes. No digo nombres.", "That there's a TV set with a record. I'm naming no names."]],
     more: [{ ask: [["Fue una noche no más.", "It was just one night."]], lines: [["Una noche alcanza para que el barrio hable un mes.", "One night is enough for the neighbourhood to talk for a month."], ["Pues que sea la última, ¿sí?", "Well, let it be the last one, all right?"], ["Eso dicen todos los que vuelven.", "That's what everybody who goes back says."]] }],
   },
   bribed: {
@@ -902,9 +902,9 @@ export const TOPICS = {
   },
   took_bribe: {
     group: "heart", tone: "grave", about: ["de la plata que recibió", "the money {he|she} took"],
-    ask: [["¿Y la plata que le di?", "What about the money I gave you?"]],
-    lines: [["¿Cuál plata? Yo a [usted/ti] no [le/te] conozco.", "What money? I don't know you."], ["[Baje/Baja] la voz. Eso nunca pasó.", "Keep your voice down. That never happened."], ["Se fue en el arriendo, si quiere saber. Con este sueldo...", "It went on the rent, if you must know. On this pay..."]],
-    more: [{ ask: [["Tranquilo, no digo nada.", "Relax, I won't say anything."]], lines: [["Más [le/te] vale. Que yo sé dónde está la estación.", "You'd better not. I know where the station is."], ["Así nos entendemos.", "Then we understand each other."], ["Mejor para los dos.", "Better for both of us."]] }],
+    ask: [["¿Y la plata que [le/te] di?", "What about the money I gave you?"]],
+    lines: [["¿Cuál plata? Yo a [usted/ti] no [le/te] conozco.", "What money? I don't know you."], ["[Baje/Baja] la voz. Eso nunca pasó.", "Keep your voice down. That never happened."], ["Se me fue en deudas, si [quiere/quieres] saber. Con este sueldo...", "It went on debts, if you must know. On this pay..."]],
+    more: [{ ask: [["Tranquil{o|a}, no digo nada.", "Relax, I won't say anything."]], lines: [["Más [le/te] vale. Que yo sé dónde está la estación.", "You'd better not. I know where the station is."], ["Así nos entendemos.", "Then we understand each other."], ["Mejor para los dos.", "Better for both of us."]] }],
   },
   accident: {
     group: "heart", about: ["del accidente", "the accident"],

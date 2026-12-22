@@ -118,3 +118,13 @@ test("with the sheet, the coin and the bundle of an amount that floats are its c
   assert.deepEqual(drawn, [["rob", 576, 0], ["rob", 384, 0]]);
 });
 
+
+test("an officer is not to be robbed, though he lies there", () => {
+  const list = [out(1, 20), out(2, 30)], clock = { ms: 1000 };
+  const people = { money: { read: true, wallet: { balance: 0, last: null }, has: () => 100 }, who: (id) => ({ id }), rob: () => 100 };
+  const purse = createPurse({ people, citizens: { get count() { return list.length; }, at: (i) => list[i] }, fight: { foe: null, busy: false }, kino: { x: 0, y: 0 }, clock, untouchable: (id) => id === 1 });
+  purse.update(false); clock.ms += 700;
+  assert.ok(purse.hand, "the neighbour");
+  list.pop();
+  assert.ok(!purse.hand);
+});

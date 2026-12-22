@@ -357,6 +357,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     untouchable: (id) => isOfficer(id),
     /** Kept at the station until the next morning: not in the streets. */
     detained: (id) => (kept.get(id) ?? 0) > clockMs,
+    /** The heat he left with when the page was closed: a catch costs the same. Anything but 1 to 3 is nothing. */
+    restore(kept) { if (Number.isInteger(kept) && kept > 0 && kept <= 3) { heat = kept; heatMs = 0; } },
     /** ?police=n: heat n, and officers come for him at once. */
     alarm(level, at) { heat = level; heatMs = 0; state = "coming"; scene = { x: at.x, y: at.y }; comeMs = 0; },
     /** { what: "blow" (Kino hit p) | "robbed" (he took p's money) | "attack" (p came for him or hit him) | "vehicle" (dented or taken) |
