@@ -1351,14 +1351,14 @@ test("random play: one foe at most, nobody in a wall, nobody left behind, events
   const cols = 24, kinds = grid(rows), area = { x: 0, y: 0, w: 768, h: 768 };
   const citizens = createCitizens({ cols, rows: 24, kinds, perSector: 4 }), health = createHealth({ max: 24 }); // three blows
   const kino = { x: 16, y: 16, vx: 0, vy: 0, running: false, alive: true };
-  const fight = createFight({ citizens, hitKino: (d) => health.hit(d) });
+  const fight = createFight({ citizens, hitKino: (d) => health.hit(d), angry: (id) => id % 3 === 0 }); // some come for him
   citizens.fill(area);
   assert.ok(citizens.count > 20);
   let rnd = 5, left = 0, speed = 0, a = 0, mash = 0;
   const rand = (n) => { rnd ^= rnd << 13; rnd ^= rnd >>> 17; rnd ^= rnd << 5; return (rnd >>> 0) % n; };
   const solid = (x, y) => x < 0 || y < 0 || x >= 768 || y >= 768 || kinds[Math.floor(y / 32) * cols + Math.floor(x / 32)] === KIND.SOLID;
   const n = { bump: 0, swing: 0, punch: 0, kick: 0, hurt: 0, down: 0, block: 0 }, events = fight.events, records = new Set();
-  let deaths = 0, foes = new Set();
+  let deaths = 0, chases = 0, foes = new Set();
   const cars = [336, 720, 368, 720, 336, 690].map((y, i) => car(i * 250, y, 150, i % 2 ? BUS : SEDAN));
   let mostDown = 0;
   const step = () => {
@@ -1374,6 +1374,10 @@ test("random play: one foe at most, nobody in a wall, nobody left behind, events
       if (p.pose === GUARD || p.pose === PUNCH) { angry++; if (p !== fight.foe) assert.fail("a second foe"); }
     }
     if (angry > 1) assert.fail("two foes");
+    let after = 0;
+    for (let i = 0; i < citizens.count; i++) if (citizens.at(i).after > 0) after++;
+    if (after > (fight.foe ? 0 : 1)) assert.fail(`${after} after him`);
+    chases += after;
     mostDown = Math.max(mostDown, down);
     if (fight.foe) foes.add(fight.foe.id);
   };
@@ -1395,7 +1399,7 @@ test("random play: one foe at most, nobody in a wall, nobody left behind, events
     step();
   }
   assert.ok(Object.values(n).every((v) => v > 3) && foes.size > 5 && deaths > 0, JSON.stringify([n, foes.size, deaths]));
-  assert.ok(mostDown > 1, "never two down at once");
+  assert.ok(mostDown > 1 && chases > 100, "never two down at once, or nobody after him");
   assert.ok(records.size <= 6 && fight.events === events && events.length === records.size, "records are not reused: " + records.size);
   // Left alone, they all go back to their walk.
   kino.x = kino.y = -5000; kino.vx = kino.vy = 0; cars.length = 0;

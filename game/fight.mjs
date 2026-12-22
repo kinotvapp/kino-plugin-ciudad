@@ -217,10 +217,11 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     if (s.keen === 2 && citizens.chase(p, CHASE_MS)) { s.keen = 1; chaser = p; }
   }
 
-  // Until they reach him, give up, or somebody has them: a blow, a brawl, recycling.
-  function chase(alive) {
-    if (!(chaser.after > 0)) chaser = null;
-    else if (foe || !alive) { chaser.after = 0; chaser = null; }
+  function callOff() { if (chaser) chaser.after = 0; chaser = null; }
+
+  // Until they reach him, give up, or somebody has them: a blow, recycling.
+  function chase() {
+    if (foe || !(chaser.after > 0)) callOff();
     else if ((chaser.x - kx) ** 2 + (chaser.y - ky) ** 2 <= STRIKE * STRIKE) {
       citizens.hold(chaser);
       chaser.pose = GUARD; chaser.dir = facing(chaser);
@@ -249,6 +250,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   function reset() {
     if (foe && foe.pose !== DOWN) letGo(foe); // who is down stays down their time
     foe = target = null;
+    callOff();
     act = pose = NONE; dir = -1;
     wanted = 0;
   }
@@ -277,13 +279,13 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       if (foe && (foe.id !== foeId || !citizens.held(foe))) foe = null; // recycled
       if (!kino.alive) reset();
       for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); wait(p, dt); runOver(p, cars); if (kino.alive) seek(p); }
-      if (chaser) chase(kino.alive);
       if (!kino.alive) return;
       if (target && actMs >= ACTS[act].lands) land(ACTS[act]);
       if (act !== NONE && actMs >= ACTS[act].ms) act = NONE;
       // Theirs before his next one starts: a blow that has just begun would be cancelled, and still make the one after it a rushed one.
       if (foe && (foe.pose === GUARD || foe.pose === PUNCH)) fightBack(dt, kino);
       if (wanted > 0) { if (act === NONE) start(kino); else wanted -= dt; }
+      if (chaser) chase();
       if (!standing && !kino.running && !foe && act === NONE) bump(kino);
       pose = act !== NONE ? act : foe && standing ? GUARD : NONE;
       dir = act !== NONE ? actDir : pose === GUARD ? dirIndex(foe.x - kx, foe.y - ky) : dir;

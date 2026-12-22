@@ -387,7 +387,7 @@ function soak({ kinds, cols, rows, seed, dt, ms, trouble = true, spots = null })
   const nerveOf = (id) => ({ 100: "shy", 30: "brave", 0: "stubborn" })[limitOf(id, seed)];
   let angry = true, rnd = seed * 7919 + dt | 1, t = 0, wander = 0, brawl = null, was = false;
   const rand = (n) => { rnd ^= rnd << 13; rnd ^= rnd >>> 17; rnd ^= rnd << 5; return (rnd >>> 0) % n; };
-  const brawls = createBrawls({ citizens, isAngry: () => angry, nerveOf, seed }), fight = createFight({ citizens, seed, hitKino: () => true });
+  const brawls = createBrawls({ citizens, isAngry: () => angry, nerveOf, seed }), fight = createFight({ citizens, seed, hitKino: () => true, angry: () => angry });
   const kino = { x: cols * 16, y: rows * 16, vx: 0, vy: 0, running: false, alive: true, dir: 0 }, camera = { x: kino.x, y: kino.y };
   const rect = (w, h) => ({ x: camera.x - w / 2, y: camera.y - h / 2, w, h });
   const cellOf = (p) => Math.floor(p.y / 32) * cols + Math.floor(p.x / 32), long = new Map();
@@ -397,7 +397,7 @@ function soak({ kinds, cols, rows, seed, dt, ms, trouble = true, spots = null })
     t += dt;
     citizens.update(dt, kino, rect(1556, 841), rect(975, 439));
     fight.update(dt, kino);
-    for (let i = 0; i < fight.count; i++) { const { type } = fight.events[i]; if (type === "bump") n.bumps++; else if (type === "punch" || type === "kick") n.blows++; }
+    for (let i = 0; i < fight.count; i++) { const { type } = fight.events[i]; if (type === "bump") n.bumps++; else if (type === "punch" || type === "kick") n.blows++; else if (type === "down" && was) brawl.knocked = "by Kino"; }
     brawls.update(dt, kino, rect(1071, 535));
     const ours = mine();
     assert.ok(ours.length <= 2 && (brawls.active || !ours.length), "somebody left behind");
@@ -415,7 +415,7 @@ function soak({ kinds, cols, rows, seed, dt, ms, trouble = true, spots = null })
       if (e.winner < 0) { assert.ok(brawl.touched && e.loser < 0 && !ours.length, "nobody won and nobody interfered"); n.cut++; continue; }
       const up = brawl.pair[brawl.ids.indexOf(e.winner)], down = brawl.pair[brawl.ids.indexOf(e.loser)];
       assert.ok(up !== down && up.pose !== DOWN && down.pose === DOWN, `${e.winner} beat ${e.loser}`);
-      if (brawl.knocked === down) { n.knocks++; continue; }
+      if (brawl.knocked) { n.knocks++; continue; }
       n.whole++;
       n.shortest = Math.min(n.shortest, t - brawl.began); n.longest = Math.max(n.longest, t - brawl.began);
       if ((nerveOf(e.winner) === "shy") !== (nerveOf(e.loser) === "shy")) { n.boldVsShy++; if (nerveOf(e.loser) === "shy") n.boldWon++; }
