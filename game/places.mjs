@@ -404,7 +404,7 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
   const whereIs = (x, y) => { const zone = zoneAt(x, y); return zone && { zone, outskirts: zone.where, side: sideAt(x, y), on: onAt(x, y), street: streetAt(x, y), near: near(x, y) }; };
 
   // Where people work, built the first time it is asked: doors with a shop or a `use`, the other doors of buildings (offices), and
-  // the landmarks without a door (parks, the court, the pumps...). x, y: walkable ground before it.
+  // the landmarks without a door (parks, the court, the pumps...), these with the `cells` people have there. x, y: walkable ground before it.
   let places = null;
   function workplaces() {
     if (places) return places.list;
@@ -422,12 +422,19 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
       list.push({ key: `${kind} ${o.x},${o.y}`, kind, name: kind === "building" ? null : own ? named(USES[p.use] ?? NAMES[kind]?.es.split(" ")[0] ?? "el", own) : NAMES[kind], x: o.x, y: o.y, door, floors, plate: p.plate ?? null, zone: zoneOf(Math.floor(o.x / CELL), Math.floor(o.y / CELL)).key });
     }
     const doors = [...list];
+    // People's ground on a landmark, in cells; but for a court and a plaza, with the three round it, where one walks and sits.
+    const cellsOf = (s) => {
+      const pad = s.rad + (s.kind === "court" || s.kind === "plaza" ? 0 : 3 * CELL);
+      let n = 0;
+      for (let r = Math.floor((s.y0 - pad) / CELL); r * CELL < s.y1 + pad; r++) for (let c = Math.floor((s.x0 - pad) / CELL); c * CELL < s.x1 + pad; c++) n += walkable(c, r);
+      return n;
+    };
     for (const s of spots) {
       // a door close by is the same place, and so is one anywhere with its proper name
       const same = (d) => (s.name !== NAMES[s.kind] && d.name?.es === s.name.es) || Math.hypot(Math.max(s.x0 - d.x, d.x - s.x1, 0), Math.max(s.y0 - d.y, d.y - s.y1, 0)) <= 4 * CELL;
       if (s.kind === "stream" || s.kind === "bridge" || s.kind === "stall" || doors.some((d) => d.kind === s.kind && same(d))) continue;
       const x = (s.x0 + s.x1) / 2, y = (s.y0 + s.y1) / 2, at = nearest(x, y);
-      if (at) list.push({ key: `${s.kind} ${Math.round(x)},${Math.round(y)}`, kind: s.kind, name: s.name, ...at, door: null, floors: 1, plate: null, zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
+      if (at) list.push({ key: `${s.kind} ${Math.round(x)},${Math.round(y)}`, kind: s.kind, name: s.name, ...at, door: null, floors: 1, plate: null, cells: cellsOf(s), zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
     }
     for (const o of map.objects) if (o.type === "stall" || o.type === "cart") list.push(stallAt(o, walkable));
     places = { list, byKey: new Map(list.map((w) => [w.key, w])) };
@@ -447,9 +454,21 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
       free.sort((a, b) => Math.hypot(a.x - o.x, a.y - o.y) - Math.hypot(b.x - o.x, b.y - o.y));
       [seller, ...buyers] = free.slice(0, 3);
     }
-    return { key: `${o.type} ${Math.round(o.x)},${Math.round(o.y)}`, kind: o.type, name: NAMES[o.type] ?? CART, sells: o.type === "cart" ? "hot-dogs" : o.properties.sells, seller, buyers, ...seller, door: null, floors: 1, plate: null, zone: zoneOf(c, r).key };
+    // a cart is a stall of hot dogs with no post in the register (tools/staff.mjs): routines.mjs lends it
+    const cart = o.type === "cart";
+    return { key: `stall ${Math.round(o.x)},${Math.round(o.y)}`, kind: "stall", ...(cart && { cart }), name: cart ? CART : NAMES.stall, sells: cart ? "hot-dogs" : o.properties.sells, seller, buyers, ...seller, door: null, floors: 1, plate: null, zone: zoneOf(c, r).key };
   }
   const register = settled?.version === HOMES_VERSION ? settled : {};
+  // The ids with a post at a stall, the lowest first: they take turns (routines.mjs).
+  let crews = null;
+  function crewOf(key) {
+    if (!crews) {
+      crews = new Map();
+      for (const [id, [at]] of Object.entries(register.posts ?? {})) if (at.startsWith("stall ")) (crews.get(at) ?? crews.set(at, []).get(at)).push(Number(id));
+      for (const list of crews.values()) list.sort((a, b) => a - b);
+    }
+    return crews.get(key) ?? [];
+  }
   // Where somebody works, as settled once: { kind, name, address, x, y, door, plate, floor }; null for whoever has no place.
   function postOf(id) {
     const entry = register.posts?.[id];
@@ -459,7 +478,8 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     const name = what ? OFFICES[what] : w.name, street = w.door ? w.plate?.split(" # ")[0] ?? streetAt(w.x, w.y)?.es.split(" con ")[0] : null;
     const up = what && floor > 1 && FLOORS[Math.min(floor, FLOORS.length - 1)];
     const the = street && (/^(Callejón|Paseo)/.test(street) ? `del ${street}` : `de la ${street}`);
-    return { kind: what ?? w.kind, name, x: w.x, y: w.y, door: w.door, plate: w.plate, floor, address: both(
+    const turn = w.kind === "stall" ? { sells: w.sells, turn: [crewOf(key).indexOf(Number(id)), crewOf(key)] } : null;
+    return { ...turn, kind: what ?? w.kind, name, x: w.x, y: w.y, door: w.door, plate: w.plate, floor, address: both(
       [`en ${name.es}`, up && `del ${up.es} piso`, the].filter(Boolean).join(" "),
       `${what ? "in" : "at"} ${name.en}${up ? ` on the ${up.en} floor` : ""}${street ? `${up ? "," : ""} on ${street}` : ""}`) };
   }
@@ -469,5 +489,12 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     return o ? { shift: o[0], beat: o[1], partner: o[2] } : null;
   }
 
-  return { zoneAt, whereIs, near, find, kinds, wayTo: (from, to) => wayTo(from, to, north), homes, homeOf, residents, address, workplaces, postOf, officerOf };
+  // The ids of the police; and roughly where everybody lives and works: [{ id, home, post or null }], points, without looking up each one.
+  const officers = () => Object.keys(register.officers ?? {}).map(Number);
+  const living = () => Object.entries(people).map(([id, [point]]) => {
+    const at = (text) => { const [x, y] = text.split(",").map(Number); return Number.isFinite(x + y) ? { x, y } : null; }, post = register.posts?.[id]?.[0];
+    return { id: Number(id), home: at(point), post: typeof post === "string" ? at(post.slice(post.lastIndexOf(" ") + 1)) : null };
+  });
+
+  return { zoneAt, whereIs, near, find, kinds, wayTo: (from, to) => wayTo(from, to, north), homes, homeOf, residents, address, workplaces, postOf, officerOf, officers, living };
 }
