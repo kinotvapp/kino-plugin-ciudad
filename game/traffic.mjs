@@ -59,7 +59,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   const half = tile / 2;
   const cars = [];
   const stats = { breakerFires: 0, redEntries: 0 };
-  let now = 0;
+  let now = 0, step = 0; // this frame's clock and dt (s)
   let total = 0;
   for (const v of vehicles) total += v.weight ?? 1;
   const swings = new Map(signals ? vehicles.map((v) => [v, swingMask(v.length, v.width, tile)]) : []);
@@ -179,12 +179,14 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     return d;
   }
   // red, or yellow while the nose can still stop by the line `room` ahead, says stop. With the line one node ahead a car
-  // stops by the centre of `to` at the latest (nothing past it is held), which for a motorbike comes first; 1 u spare
-  // keeps one creeping onto that centre stopping.
+  // also stops by the centre of `to` at the latest (nothing past it is held), which for a motorbike comes first: it
+  // must not get there in a frame it starts faster than one frame's brake (speed is lowered by BRAKE * step, then moves).
   function mustStop(car, s, room) {
-    const st = signals.stateOf(s, now);
-    if (s === car.to) room = Math.min(room, pathTo(car, -1) + 1);
-    return st > 0 && (car.speed * car.speed) / (2 * BRAKE) <= room;
+    const st = signals.stateOf(s, now), v = car.speed;
+    if (st <= 0 || v * v / (2 * BRAKE) > room) return false;
+    if (s !== car.to || step === 0) return true;
+    const b = BRAKE * step, m = Math.ceil(v / b) - 1; // frames that start faster than b
+    return m <= 0 || step * (m * v - b * m * (m + 1) / 2) < pathTo(car, -1);
   }
   const stopBefore = (car, q) => signals !== null && stopOf[q === 0 ? car.to : car.ahead[q - 1]] >= 0;
 
@@ -289,9 +291,9 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   function queued(car, i, line) {
     for (let j = 0; j < cars.length; j++) {
       const o = cars[j];
-      if (j === i || !o.placed || o.hx * car.hx + o.hy * car.hy < 0.5) continue;
-      const dx = o.tx - car.tx, dy = o.ty - car.ty, along = dx * car.hx + dy * car.hy;
-      if (along > 0 && along <= line + o.vehicle.length / 2 && Math.abs(dx * -car.hy + dy * car.hx) <= half) return true;
+      if (j === i || !o.placed || o.hx * car.ux + o.hy * car.uy < 0.5) continue;
+      const dx = o.tx - car.tx, dy = o.ty - car.ty, along = dx * car.ux + dy * car.uy;
+      if (along > 0 && along <= line + o.vehicle.length / 2 && Math.abs(dx * -car.uy + dy * car.ux) <= half) return true;
     }
     return false;
   }
@@ -415,7 +417,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
 
   function update(dtMs, camX, camY, keepR, placeR, tMs = 0) {
     const dt = Math.min(dtMs, MAX_DT) / 1000;
-    now = tMs;
+    now = tMs; step = dt;
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
       if (car.placed && Math.hypot(car.x - camX, car.y - camY) > keepR) {

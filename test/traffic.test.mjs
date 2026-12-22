@@ -187,6 +187,33 @@ test("lights: yellow past the point of no return goes on; yellow with room to st
   assert.ok(tr2.cars[0].speed < 1 && tr2.cars[0].y + tr2.cars[0].vehicle.length / 2 <= LINE, "stopped on yellow");
 });
 
+// A motorbike stops at the centre of its stop node (shorter than half a cell past it): with the box open in that cell and
+// the light turning yellow, it either stops there without a snap or goes on, and never enters on red.
+test("lights: a motorbike caught by yellow in the stop node's cell stops without a snap or goes on, never on red", () => {
+  const moto = [vehicles[1]];
+  let snaps = 0, worst = 0, cases = 0, reds = 0;
+  for (let v = 40; v <= 190; v += 10) for (let y = 13 * T; y < 13 * T + 16; y += 0.25) {
+    const light = { state: 0 };
+    const tr = make({ count: 1, vehicles: moto, signals: lit(light) });
+    const car = tr.cars[0];
+    tr.put(0, 14 * T + 16, y, lanes.at(14, 12, 2), lanes.at(14, 13, 2), lanes.at(14, 14, 2));
+    if (car.boxS < 0) continue;
+    cases++;
+    car.cruise = car.speed = v;
+    light.state = 1;
+    for (let t = 0; t < 3000; t += 16) {
+      if (t >= 2000) light.state = 2;
+      const before = car.speed;
+      tr.update(16, 14 * T, 10 * T, 1e9, 0, t);
+      if (before - car.speed > 400 * 16 / 1000 + 1e-6) { snaps++; worst = Math.max(worst, before - car.speed); }
+    }
+    reds += tr.stats.redEntries;
+  }
+  assert.ok(cases >= 500, `cases ${cases}`);
+  assert.equal(snaps, 0, `snaps ${snaps}, worst drop ${worst.toFixed(1)} u/s`);
+  assert.equal(reds, 0, "red entries");
+});
+
 test("lights: on green a car waits at the line while its exits are blocked, never inside the junction", () => {
   const tr = make({ count: 4, vehicles: taxi, signals: lit({ state: 0 }) });
   const car = tr.cars[0], blocks = tr.cars.slice(1);

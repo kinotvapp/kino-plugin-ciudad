@@ -58,6 +58,7 @@ function turnMetrics(m, c, before, mx, my, moved) {
   m.turnFrames++; m.turnRate = Math.max(m.turnRate, d); m.turnSpeed = Math.max(m.turnSpeed, c.speed);
   if (!inJ[Math.floor(c.y / T) * cols + Math.floor(c.x / T)]) return;
   const l = c.vehicle.length / 2 - 1, w = c.vehicle.width / 2 - 1;
+  m.roadChecks++;
   for (const [u, v] of [[l, w], [l, -w], [-l, w], [-l, -w]]) {
     const x = c.x + sa * u + ca * v, y = c.y - ca * u + sa * v;
     if (!isRoad(Math.floor(x / T), Math.floor(y / T))) m.offRoad++;
@@ -66,7 +67,7 @@ function turnMetrics(m, c, before, mx, my, moved) {
 
 function simulate(seed, count) {
   const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals });
-  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0 };
+  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0, roadChecks: 0 };
   const wait = new Float64Array(count), px = new Float64Array(count), py = new Float64Array(count), pa = new Float64Array(count);
   const pf = new Int32Array(count).fill(-1), pt = new Int32Array(count).fill(-1), pn = new Int32Array(count).fill(-1);
   const ref = new Int32Array(count).fill(-1), front = new Float64Array(count), dir = new Int8Array(count).fill(-1), was = new Uint8Array(count);
@@ -144,6 +145,7 @@ for (const seed of SEEDS) for (const count of COUNTS) {
     assert.ok(m.turnRate <= 8, `heading change ${m.turnRate.toFixed(1)} deg/frame`);
     assert.ok(m.slip <= 15, `body off travel ${m.slip.toFixed(1)} deg`);
     assert.ok(m.turnSpeed <= 70, `speed while turning ${m.turnSpeed.toFixed(1)}`);
+    assert.ok(m.roadChecks >= 1000, `junction turn frames checked ${m.roadChecks}`);
     assert.equal(m.offRoad, 0, "body corners off road while turning in a junction");
   });
 }
