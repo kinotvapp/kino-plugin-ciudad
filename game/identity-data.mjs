@@ -5,7 +5,7 @@
 // sister, brother, grandmother.
 // When a line may be said (all of its conditions):
 //   age, s (stratum): [from, to]     sex: "f"|"m"     zone (where they live), at (where they are seen): [zone keys]
-//   outskirts: they live there       inCity: they are seen in the city, not on the outskirts     visitor: true|false
+//   outskirts: they live there       inCity: they are seen in the city, not on the outskirts     visitor: true|false     near: their work is there
 //   job, nojob: [job keys or tags; all but studying, being retired and keeping the house also have the tag "work"]
 //   hours, nerve, form: [values]     married: true|false     past: ["separated", "widowed"]
 //   child, childAway, grandchild: [ages]     pet: "dog"|"cat"     kin: "grandmother"... (their family text names them)
@@ -14,12 +14,15 @@ const say = (es, en, when = {}) => ({ es, en, ...when });
 const both = (es, en) => ({ es, en });
 
 // To be replaced by `export { ZONES } from "./places.mjs";`, where the names are the owner's to change.
-export const ZONES = [["chico", "Chicó", 6, true], ["chapinero", "Chapinero", 4, false], ["centro", "Centro", 3, false], ["restrepo", "Restrepo", 2, false], ["sancristobal", "San Cristóbal", 1, true], ["candelaria", "La Candelaria", 3, false]]
+export const ZONES = [["chico", "Chicó", 6, true], ["chapinero", "Chapinero", 4, false], ["centro", "Centro", 3, false], ["restrepo", "Restrepo", 2, false], ["sancristobal", "San Cristóbal", 1, true], ["candelaria", "La Candelaria", 3, false], ["fontibon", "Fontibón", 3, true]]
   .map(([key, name, stratum, outskirts]) => ({ key, name: both(name, name), stratum, outskirts }));
-// What each neighbourhood has. The lines below go by this, so a change on the map is a change here.
-const HAS = {
+// What each neighbourhood has, and where the places of a kind are when not everywhere. The lines below go by this: a change on the map is
+// a change here.
+export const HAS = {
   lake: ["chico"], court: ["restrepo"], hill: ["sancristobal"], colonial: ["candelaria"], plaza: ["centro"], squares: ["centro", "candelaria"], cafes: ["chapinero", "chico", "candelaria"], offices: ["chapinero", "centro"],
-  flats: ["chapinero", "centro"], streets: ["chapinero", "centro", "restrepo"], trade: ["centro", "restrepo"], barrio: ["restrepo", "sancristobal"],
+  flats: ["chapinero", "centro"], streets: ["chapinero", "centro", "restrepo"], trade: ["centro", "restrepo"], planes: ["fontibon"], barrio: ["restrepo", "sancristobal"],
+  banco: ["chapinero", "centro"], cine: ["chapinero", "centro"], gasolinera: ["chapinero", "centro"], police: ["chapinero", "centro"], "police-post": ["restrepo", "sancristobal"], "health-post": ["sancristobal"],
+  airport: ["fontibon"], church: ["candelaria", "centro"], congress: ["candelaria", "centro"], "city-hall": ["candelaria", "centro"], museum: ["candelaria"], library: ["candelaria"],
 };
 // Jobs that bring people from other neighbourhoods to each one: its visitors have them more often.
 const DRAWS = {
@@ -29,6 +32,7 @@ const DRAWS = {
   restrepo: ["mechanic", "coach", "shopkeeper", "bakery-seller", "primary-teacher", "electrician", "arepa-seller", "police-post"],
   sancristobal: ["health-post", "primary-teacher", "maths-teacher", "bus", "master-builder", "bricklayer", "police-post"],
   candelaria: ["town-hall", "librarian", "museum-guide", "waiter", "lecturer", "history-student", "language-student", "music-student"],
+  fontibon: ["pilot", "attendant", "baggage", "airport-taxi", "receptionist", "warehouse", "mechanic"],
 };
 
 // [the oldest age of a generation, its names]
@@ -57,7 +61,7 @@ export const PETS = [
   { kind: "cat", sex: "f", names: ["Luna", "Kiara", "Sombra", "Pantera", "Pepa", "Arepa"], ...both("una gata", "a cat") },
 ];
 
-// Family of somebody single, who lives alone: they all live elsewhere. brings: who the line names. KIN: [sex, years older than them]
+// The rest of the family, who all live elsewhere. brings: who the line names. KIN: [sex, years older than them]
 export const KIN = { mother: ["f", 26], father: ["m", 29], sister: ["f", -3], brother: ["m", 4], grandmother: ["f", 52] };
 export const RELATIVES = [
   say("su abuela {grandmother} l{o|a} llama todos los domingos", "{his|her} grandmother {grandmother} calls every Sunday", { age: [18, 30], brings: ["grandmother"], topic: "grandmother", w: 3 }),
@@ -77,10 +81,10 @@ export const RELATIVES = [
 ];
 
 // Every kind of place of places.mjs that a job may need. A job whose place the map does not have is nobody's.
-export const KINDS = ["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "plaza", "park", "court", "lake", "hospital", "health-post", "school", "market", "police", "police-post", "church", "congress", "city-hall", "museum", "library"];
+export const KINDS = ["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "plaza", "park", "court", "lake", "hospital", "health-post", "school", "market", "police", "police-post", "church", "congress", "city-hall", "museum", "library", "airport", "hotel"];
 // key, title, place, ages, strata, hours, tags
 const job = (key, es, en, place, age, s, shifts, tags = [], when = {}) => ({ key, es, en, place, age, s, shifts: shifts.split(" "), tags: [key, ...tags], ...when });
-const RETIRED = { w: 3 }, COLONIAL = { zone: HAS.colonial, w: 5 };
+const RETIRED = { w: 3 }, COLONIAL = { zone: HAS.colonial, w: 5 }, AIRPORT = { zone: HAS.planes, w: 6 };
 const TRADES = [
   job("nursing-student", "estudiante de enfermería", "nursing student", "hospital", [18, 25], [1, 6], "morning", ["study"]),
   job("systems-student", "estudiante de ingeniería de sistemas", "computer engineering student", null, [18, 25], [1, 6], "morning evening", ["study", "maths"]),
@@ -117,10 +121,10 @@ const TRADES = [
   job("house-cook", "cociner{o|a} en una casa de familia", "cook in a family home", null, [24, 68], [1, 3], "morning day", ["cooks"]),
   job("chef", "chef", "chef", null, [25, 62], [3, 6], "evening", ["cooks", "food"]),
   job("cafe-owner", "dueñ{o|a} de un café", "café owner", null, [27, 66], [3, 6], "day", ["own", "food", "coffee"]),
-  job("arepa-seller", "vendedor{|a} de arepas", "arepa seller", null, [20, 72], [1, 3], "morning evening", ["street", "food"]),
-  job("fruit-seller", "vendedor{|a} de frutas", "fruit seller", null, [20, 74], [1, 3], "day", ["street", "food"]),
-  job("wafer-seller", "vendedor{|a} de obleas", "wafer seller", null, [28, 76], [1, 3], "day", ["street", "food"]),
-  job("coffee-seller", "vendedor{|a} de tinto", "street coffee seller", null, [22, 74], [1, 3], "morning", ["street", "food", "coffee"]),
+  job("arepa-seller", "vendedor{|a} de arepas", "arepa seller", null, [20, 72], [1, 3], "morning evening", ["sells", "street", "food"]),
+  job("fruit-seller", "vendedor{|a} de frutas", "fruit seller", null, [20, 74], [1, 3], "day", ["sells", "street", "food"]),
+  job("wafer-seller", "vendedor{|a} de obleas", "wafer seller", null, [28, 76], [1, 3], "day", ["sells", "street", "food"]),
+  job("coffee-seller", "vendedor{|a} de tinto", "street coffee seller", null, [22, 74], [1, 3], "morning", ["sells", "street", "food", "coffee"]),
   job("corn-seller", "vendedor{|a} de maíz para las palomas", "seller of corn for the pigeons", "plaza", [38, 78], [1, 3], "day", ["street"]),
   job("plaza-photographer", "fotógraf{o|a} de la plaza", "plaza photographer", "plaza", [40, 76], [1, 3], "day", ["street"]),
   job("shoeshiner", "embolador{|a}", "shoeshiner", "plaza", [28, 74], [1, 3], "day", ["street"]),
@@ -187,6 +191,13 @@ const TRADES = [
   job("old-books", "librer{o|a} de libros usados", "second-hand bookseller", null, [28, 80], [3, 3], "day", ["own", "counter", "books"], COLONIAL),
   job("puppeteer", "titiriter{o|a}", "puppeteer", null, [22, 74], [3, 3], "evening", ["freelance"], COLONIAL),
 
+  job("pilot", "piloto de avión", "airline pilot", "airport", [28, 60], [3, 6], "morning night"),
+  job("attendant", "auxiliar de vuelo", "flight attendant", "airport", [21, 50], [3, 6], "morning night"),
+  job("baggage", "operari{o|a} de equipajes del aeropuerto", "airport baggage handler", "airport", [20, 58], [1, 3], "morning night", [], AIRPORT),
+  job("airport-taxi", "taxista del aeropuerto", "airport taxi driver", "airport", [24, 70], [1, 3], "day night", ["drive", "taxi"], AIRPORT),
+  job("warehouse", "operari{o|a} de bodega", "warehouse worker", null, [19, 62], [1, 3], "day", [], AIRPORT),
+  job("receptionist", "recepcionista de hotel", "hotel receptionist", "hotel", [20, 58], [2, 4], "day night"),
+
   job("retired-teacher", "profesor{|a} jubilad{o|a}", "retired teacher", null, [60, 82], [1, 6], "none", ["retired"], RETIRED),
   job("retired-driver", "conductor{|a} de bus jubilad{o|a}", "retired bus driver", null, [62, 82], [1, 3], "none", ["retired"], RETIRED),
   job("retired-railway", "ferroviari{o|a} jubilad{o|a}", "retired railway worker", null, [66, 82], [1, 3], "none", ["retired"], RETIRED),
@@ -205,13 +216,13 @@ export const JOBS = [...TRADES, ...Object.entries(DRAWS).flatMap(([zone, keys]) 
 
 // Why somebody who lives in another neighbourhood is here; said after their name.
 export const REASONS = [
-  say("trabaja por aquí cerca", "works near here", { job: ["work"], nojob: ["drive", "street", "courier", "delivery", "build", "repairs", "teach", "gardener", "house-cook", "nanny"], w: 30 }),
+  say("trabaja por aquí cerca", "works near here", { job: ["work"], near: true, nojob: ["drive", "sells", "courier", "delivery", "build", "repairs", "teach", "gardener", "house-cook", "nanny"], w: 30 }),
   say("cuida los jardines de varias casas de por aquí", "looks after the gardens of several houses around here", { job: ["gardener"], w: 60 }),
   say("cocina en una casa de por aquí", "cooks in a house near here", { job: ["house-cook"], w: 60 }),
   say("cuida a los niños de una casa de por aquí", "looks after the children of a house near here", { job: ["nanny"], w: 60 }),
   say("trajo a alguien hasta aquí en el taxi y está estirando las piernas", "brought a passenger here and is stretching {his|her} legs", { job: ["taxi"], w: 60 }),
   say("termina su ruta por aquí y está en el descanso", "ends {his|her} route near here and is on a break", { job: ["bus", "school-bus"], w: 60 }),
-  say("vende por aquí porque pasa más gente que en su barrio", "sells around here because more people walk by than back home", { job: ["street"], w: 50 }),
+  say("vende por aquí porque pasa más gente que en su barrio", "sells around here because more people walk by than back home", { job: ["sells"], w: 50 }),
   say("vino a hacer una entrega", "came to make a delivery", { job: ["courier", "delivery"], w: 60 }),
   say("tiene una obra por aquí", "is working on a building site near here", { job: ["build"], w: 60 }),
   say("vino a hacer un arreglo en una casa", "came to fix something in a house", { job: ["repairs"], w: 60 }),
@@ -314,6 +325,7 @@ export const LIKES = [
   say("descubrir cafés donde todavía no l{o|a} conocen", "finding cafés where nobody knows {him|her} yet", { zone: HAS.cafes, age: [18, 60], w: 2 }),
   say("sentarse en la plaza a ver pasar la gente", "sitting in the plaza to watch people go by", { zone: HAS.plaza }),
   say("oír la lluvia en el tejado de barro", "listening to the rain on the clay roof tiles", { zone: HAS.colonial }),
+  say("ver aterrizar los aviones con un paquete de papas", "watching the planes land with a bag of crisps", { zone: HAS.planes }),
   say("desayunar tamal con chocolate", "having a tamal and hot chocolate for breakfast", { zone: HAS.colonial, food: "tamal" }),
   say("caminar por las calles empedradas cuando no hay nadie", "walking the cobbled streets when nobody is about", { zone: HAS.colonial }),
 ];
@@ -322,7 +334,7 @@ export const LIKES = [
 export const WORRIES = [
   say("que el arriendo suba otra vez en enero", "the rent going up again in January", { s: [1, 4], topic: "home" }),
   say("la cuota de la casa, que va para largo", "the mortgage, which has years to go", { s: [3, 6], age: [28, 60], topic: "home" }),
-  say("llegar tarde, porque el bus no perdona", "being late, because the bus waits for nobody", { job: ["work", "study"], nojob: ["drive", "own"], topic: "bus", w: 1 }),
+  say("llegar tarde, porque el bus no perdona", "being late, because the bus waits for nobody", { s: [1, 4], job: ["work", "study"], nojob: ["drive", "own"], topic: "bus", w: 1 }),
   say("no pasar estadística", "failing statistics", { job: ["study"], nojob: ["night-school"], topic: "exam" }),
   say("la tesis, que sigue en la página tres", "{his|her} thesis, which is still on page three", { job: ["study"], nojob: ["night-school"], age: [21, 33], topic: "exam" }),
   say("no saber todavía en qué va a trabajar", "not knowing yet what work {he|she} will do", { job: ["study"], nojob: ["night-school"], topic: "future" }),
@@ -362,6 +374,7 @@ export const WORRIES = [
   say("no conocer a casi ninguno de sus vecinos", "hardly knowing any of {his|her} neighbours", { zone: HAS.lake, topic: "neighbour" }),
   say("que le quiten un pedazo a la cancha para parquear", "part of the court being turned into parking", { zone: HAS.court, topic: "football" }),
   say("que las tejas no aguanten el próximo aguacero", "the roof tiles not surviving the next downpour", { zone: HAS.colonial, topic: "home" }),
+  say("que un avión no l{o|a} deje oír el final de la novela", "a plane drowning out the last episode of the soap opera", { zone: HAS.planes, topic: "films" }),
 ];
 
 // After "quiere" / "wants".
@@ -414,6 +427,7 @@ export const WISHES = [
   say("cruzar el lago a nado", "to swim across the lake", { zone: HAS.lake, age: [18, 60], topic: "swim" }),
   say("una terraza llena de matas", "a terrace full of plants", { zone: HAS.flats, topic: "plants" }),
   say("que su casa vieja cumpla otros doscientos años", "for {his|her} old house to last another two hundred years", { zone: HAS.colonial, topic: "home" }),
+  say("montar en uno de los aviones que pasan por encima de su casa", "to fly in one of the planes that pass over {his|her} house", { zone: HAS.planes, nojob: ["pilot", "attendant"], topic: "travel" }),
 ];
 
 // Favourites. The first nine colours are the keys of `top` and `cap` in looks.mjs.
@@ -439,9 +453,9 @@ export const FOODS = [
   say("el arroz con pollo", "chicken and rice", { key: "chicken-rice" }), say("la papa criolla", "fried baby yellow potatoes", { key: "potatoes" }), say("el cuchuco con espinazo", "wheat soup with pork ribs", { key: "cuchuco" }), say("la natilla", "cinnamon custard", { key: "natilla" }),
   say("el bocadillo con queso", "guava paste with cheese", { key: "bocadillo" }), say("el caldo de costilla", "beef rib broth", { key: "broth" }), say("el salpicón", "fruit punch with chunks", { key: "salpicon" }), say("el mango biche con limón", "green mango with lime", { key: "mango" }),
   say("las hormigas culonas", "toasted leafcutter ants", { key: "ants", age: [30, 82] }), say("el arroz con leche", "rice pudding", { key: "rice-pudding" }), say("la chocolatina que tiene escondida en la casa", "the chocolate bar {he|she} hides at home", { key: "chocolate-bar" }),
-  say("el pan caliente, recién salido del horno", "hot bread straight from the oven", { key: "bread", job: ["bakery"], w: 90 }), say("su propio sancocho", "{his|her} own sancocho", { key: "own-sancocho", job: ["cooks"], nojob: ["study"], w: 60 }),
+  say("el pan caliente, recién salido del horno", "hot bread straight from the oven", { key: "bread", job: ["bakery"], w: 90 }), say("el sancocho que {él mismo|ella misma} prepara", "{his|her} own sancocho", { key: "own-sancocho", job: ["cooks"], nojob: ["study"], w: 60 }),
   say("las arepas que {él mismo|ella misma} hace", "the arepas {he|she} makes {himself|herself}", { key: "own-arepas", job: ["arepa-seller"], w: 200 }), say("la papaya bien madura", "a properly ripe papaya", { key: "papaya", job: ["fruit-seller"], w: 200 }),
-  say("sus propias obleas, con doble arequipe", "{his|her} own wafers, with double caramel", { key: "own-obleas", job: ["wafer-seller"], w: 200 }), say("el pandeyuca con tinto", "cassava bread with black coffee", { key: "coffee-bread", job: ["coffee"], w: 90 }),
+  say("las obleas que {él mismo|ella misma} vende, con doble arequipe", "{his|her} own wafers, with double caramel", { key: "own-obleas", job: ["wafer-seller"], w: 200 }), say("el pandeyuca con tinto", "cassava bread with black coffee", { key: "coffee-bread", job: ["coffee"], w: 90 }),
 ];
 
 // Usual expressions. form: only of whoever addresses people so.
@@ -455,8 +469,8 @@ export const WORDS = [
   say("vecino", "neighbour", { age: [25, 82], s: [1, 4], w: 2 }), say("parce", "mate", { age: [18, 40], w: 3 }), say("de una", "right away", { age: [18, 45], w: 2 }), say("a lo bien", "for real", { age: [18, 34], s: [1, 3], w: 2 }), say("bacano", "cool", { age: [18, 52] }), say("severo", "awesome", { age: [18, 32] }),
   say("chévere", "great", { age: [18, 70] }), say("tal cual", "exactly", { age: [18, 52] }), say("súper", "super", { age: [18, 42] }), say("¡qué nota!", "how great!", { age: [34, 64] }), say("¡qué jartera!", "what a drag!", { age: [18, 64] }), say("mucho camello", "loads of work", { age: [20, 62], job: ["work"], w: 1 }),
   say("pilas", "watch out", { age: [18, 62] }), say("fresco", "no worries", { age: [18, 52] }), say("¿quiubo?", "what's up?", { age: [18, 64] }), say("al pelo", "just perfect", { age: [28, 78] }), say("¡qué belleza!", "how lovely!", { age: [30, 82] }), say("listo", "all right then"), say("ni modo", "oh well"), say("la verdad", "to be honest"), say("eso sí", "mind you"), say("¡uy, no!", "oh no!"),
-  say("hoy toca bajar a la ciudad", "today I have to go down into the city", { zone: HAS.hill, w: 4 }), say("hoy me toca ir al Centro", "today I have to go to the Centro", { outskirts: true, w: 3 }), say("allá en el Centro", "over in the Centro", { outskirts: true, w: 2 }),
-  say("¡pero qué chusco!", "how charming!", { zone: HAS.colonial, age: [50, 82], w: 6 }), say("regio", "splendid", { zone: HAS.colonial, age: [40, 82], w: 6 }), say("mi chino", "my lad", { zone: HAS.colonial, age: [55, 82], w: 5 }), say("aquí en el centro histórico", "here in the old quarter", { zone: HAS.colonial, w: 4 }),
+  say("cuando bajo a la ciudad", "when I go down into the city", { zone: HAS.hill, w: 4 }), say("cuando voy al Centro", "when I go to the Centro", { outskirts: true, w: 3 }), say("eso en el Centro se consigue", "you can get that in the Centro", { outskirts: true, w: 2 }),
+  say("espere que pase el avión", "wait till the plane goes by", { zone: HAS.planes, form: "usted", w: 6 }), say("¡pero qué chusco!", "how charming!", { zone: HAS.colonial, age: [50, 82], w: 6 }), say("regio", "splendid", { zone: HAS.colonial, age: [40, 82], w: 6 }), say("mi chino", "my lad", { zone: HAS.colonial, age: [55, 82], w: 5 }), say("el centro histórico tiene lo suyo", "the old quarter has its charm", { zone: HAS.colonial, w: 4 }),
 ];
 export const PACES = [
   say("tranquilo", "easy", { w: 2 }), say("pausado y claro", "calm and clear", { age: [35, 82] }), say("despacio, como quien tiene toda la tarde", "slow, as if there were all afternoon", { age: [55, 82], w: 2 }), say("rápido, casi sin puntos", "fast, hardly stopping for breath", { age: [18, 60], w: 2 }),
@@ -467,8 +481,8 @@ export const PACES = [
 // What is on their mind: whole sentences, the hook of a conversation.
 export const STORIES = [
   say("Le contó a todo el mundo que vio un televisor corriendo por la calle, y nadie le cree.", "{He|She} has told everybody about the TV set {he|she} saw running down the street, and nobody believes {him|her}.", { w: 2 }),
-  say("Caminó quince cuadras porque el bus que pasa cada cinco minutos no pasó en media hora.", "{He|She} walked fifteen blocks because the bus that comes every five minutes did not come for half an hour.", { nojob: ["drive"], topic: "bus" }),
-  say("Se queda dormid{o|a} en el bus y así ha conocido barrios que ni sabía que existían.", "{He|She} keeps falling asleep on the bus and has got to know neighbourhoods {he|she} never knew existed.", { nojob: ["drive"], topic: "bus" }),
+  say("Caminó quince cuadras porque el bus que pasa cada cinco minutos no pasó en media hora.", "{He|She} walked fifteen blocks because the bus that comes every five minutes did not come for half an hour.", { s: [1, 4], nojob: ["drive"], topic: "bus" }),
+  say("Se queda dormid{o|a} en el bus y así ha conocido barrios que ni sabía que existían.", "{He|She} keeps falling asleep on the bus and has got to know neighbourhoods {he|she} never knew existed.", { s: [1, 4], nojob: ["drive"], topic: "bus" }),
   say("Se encontró un llavero con un pato de peluche y anda preguntando de quién es.", "{He|She} found a set of keys with a fluffy duck on it and is asking around for the owner."),
   say("En marzo le prestó el paraguas a un vecino, y todos los días lo ve pasar con él como si nada.", "{He|She} lent a neighbour an umbrella in March, and sees him walk by with it every day as if nothing had happened.", { topic: "neighbour" }),
   say("Busca la receta del ajiaco de su abuela: le falta un ingrediente y en la familia nadie confiesa cuál es.", "{He|She} is after {his|her} grandmother's ajiaco recipe: one ingredient is missing and nobody in the family will say which.", { food: "ajiaco", topic: "recipe" }),
@@ -488,8 +502,8 @@ export const STORIES = [
   say("Está aprendiendo a montar en bicicleta y practica tempranito para que nadie l{o|a} vea.", "{He|She} is learning to ride a bicycle and practises very early so that nobody sees {him|her}.", { age: [35, 70], topic: "bike" }),
   say("Le dijeron que se parece a {un actor|una actriz} de novela, y desde entonces se despide con la mano muy despacio.", "Somebody said {he|she} looks like a soap opera star, and {he|she} has waved goodbye very slowly ever since."),
   say("Del pueblo le mandaron un bulto entero de papa, y le está regalando papa a todo el que conoce.", "{His|Her} family sent {him|her} a whole sack of potatoes from the country, and {he|she} is giving them to everybody {he|she} meets."),
-  say("Llegó de la costa hace dos años y todavía le discute al frío todas las mañanas.", "{He|She} came from the coast two years ago and still argues with the cold every morning.", { age: [20, 66], topic: ["origin", "sea"] }),
-  say("Llegó del Pacífico hace un año y todavía busca dónde venden un buen borojó.", "{He|She} came from the Pacific coast a year ago and is still looking for a place that sells good borojó fruit.", { age: [20, 66], topic: ["origin", "sea"] }),
+  say("Llegó de la costa hace dos años y todavía le discute al frío todas las mañanas.", "{He|She} came from the coast two years ago and still argues with the cold every morning.", { married: false, age: [20, 45], w: 1, topic: ["origin", "sea"] }),
+  say("Llegó del Pacífico hace un año y todavía busca dónde venden un buen borojó.", "{He|She} came from the Pacific coast a year ago and is still looking for a place that sells good borojó fruit.", { married: false, age: [20, 45], w: 1, topic: ["origin", "sea"] }),
   say("Salió por leche hace dos horas, se ha encontrado con tres conocidos y todavía no llega a la tienda.", "{He|She} went out for milk two hours ago, has bumped into three friends and still has not reached the shop.", { age: [50, 82], job: ["retired", "home"] }),
 
   say("Desde su ventana se ve toda la ciudad prendida, y tiene una libreta con las luces que ya reconoce.", "From {his|her} window you can see the whole city lit up, and {he|she} keeps a notebook of the lights {he|she} knows.", { zone: HAS.hill, topic: "hill" }),
@@ -516,6 +530,8 @@ export const STORIES = [
   say("El papayuelo de su patio lo sembró el bisabuelo, y los turistas se asoman a tomarle fotos.", "{His|Her} great-grandfather planted the papayuelo tree in the yard, and tourists look in to photograph it.", { zone: HAS.colonial, topic: "plants" }),
   say("Con tanta piedra en la calle los zapatos no le duran, y ya es {el mejor cliente|la mejor clienta} del zapatero.", "The cobbles wear {his|her} shoes out so fast that {he|she} is now the cobbler's best customer.", { zone: HAS.colonial, nojob: ["cobbler"] }),
   say("Todas las noches alguien toca guitarra debajo de su balcón, y nunca ha alcanzado a ver quién es.", "Every night somebody plays the guitar under {his|her} balcony, and {he|she} has never managed to see who.", { zone: HAS.colonial, topic: "neighbour" }),
+  say("Reconoce los aviones por el ruido, y sabe cuál viene tarde sin mirar el reloj.", "{He|She} can tell the planes apart by their sound, and knows which one is late without looking at the clock.", { zone: HAS.planes }),
+  say("Todas las tardes les dice adiós a los aviones desde la terraza, y jura que una vez un piloto le contestó.", "{He|She} waves at the planes from the roof every afternoon, and swears that a pilot once waved back.", { zone: HAS.planes, nojob: ["pilot"] }),
 
   say("Mañana tiene examen de matemáticas y por ahora solo entiende el título del capítulo.", "{He|She} has a maths exam tomorrow, and so far only understands the chapter title.", { job: ["maths"], topic: "exam" }),
   say("Hizo {solo|sola} el trabajo en grupo, y en la exposición los otros tres aplaudieron.", "{He|She} did the group project alone, and at the presentation the other three clapped.", { job: ["study"], topic: "exam" }),
@@ -590,6 +606,12 @@ export const STORIES = [
   say("Dentro de un escritorio de cien años encontró un cajón secreto con una sola canica.", "Inside a hundred-year-old desk {he|she} found a secret drawer with a single marble in it.", { job: ["restorer"], topic: "work" }),
   say("Se inventó un fantasma para los turistas, y ahora los vecinos juran que lo han visto.", "{He|She} made up a ghost for the tourists, and now the neighbours swear they have seen it.", { job: ["guide"], topic: "work" }),
   say("Se le perdió la cabeza del títere principal, y la función es el sábado.", "The head of {his|her} main puppet has gone missing, and the show is on Saturday.", { job: ["puppeteer"], topic: "work" }),
+  say("Ha aterrizado en veinte países, y se marea en el bus.", "{He|She} has landed in twenty countries, and gets dizzy on the bus.", { job: ["pilot"], topic: "bus" }),
+  say("En un cumpleaños le pidieron la demostración del chaleco salvavidas, y l{o|a} aplaudieron más que a la torta.", "At a birthday party they asked {him|her} for the life jacket demonstration, and it got more applause than the cake.", { job: ["attendant"], topic: "work" }),
+  say("Hay una maleta verde que lleva un mes dando vueltas en la banda, y ya le da los buenos días.", "A green suitcase has been going round the belt for a month, and {he|she} now says good morning to it.", { job: ["baggage"], topic: "work" }),
+  say("Recogió a un señor que venía para otra ciudad, y le mostró esta con tantas ganas que se quedó.", "{He|She} picked up a man who had flown to the wrong city, and showed him round this one so proudly that he stayed.", { job: ["airport-taxi"], topic: "work" }),
+  say("Un huésped llegó por una noche hace tres semanas, y ya ayuda a servir el desayuno.", "A guest came for one night three weeks ago, and now helps to serve breakfast.", { job: ["receptionist"], topic: "work" }),
+  say("En la bodega apareció una caja sin dueño, y adentro hay cuatrocientos patos de caucho.", "A box nobody owns has turned up in the warehouse, with four hundred rubber ducks inside.", { job: ["warehouse"], topic: "work" }),
   say("Lleva dos días pensando cómo se dice «tusa» en inglés.", "{He|She} has spent two days trying to find an English word for 'tusa', what is left of you after a break-up.", { job: ["translator", "language-student", "english-teacher"], topic: "work" }),
   say("Un colibrí vuelve cada año a la misma rama, y hoy llegó.", "A hummingbird comes back to the same branch every year, and today it arrived.", { job: ["garden"], animal: "hummingbird", topic: "work" }),
   say("Ayer sacó ocho perros a la vez, y no quedó claro quién paseaba a quién.", "Yesterday {he|she} took out eight dogs at once, and it was not clear who was walking whom.", { job: ["dog-walker"], animal: "dog", topic: "work" }),

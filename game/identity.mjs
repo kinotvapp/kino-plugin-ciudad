@@ -3,7 +3,7 @@
 import { hash, random } from "./citizens.mjs";
 import { limitOf } from "./fight.mjs";
 import { LOOKS } from "./looks.mjs";
-import { ANIMALS, COLOURS, FAMOUS, FIRST, FOODS, JOBS, KIN, KINDS, LAST, LIKES, PACES, PETS, REASONS, RELATIVES, STORIES, TRAITS, WISHES, WORDS, WORRIES, ZONES } from "./identity-data.mjs";
+import { ANIMALS, COLOURS, FAMOUS, FIRST, FOODS, HAS, JOBS, KIN, KINDS, LAST, LIKES, PACES, PETS, REASONS, RELATIVES, STORIES, TRAITS, WISHES, WORDS, WORRIES, ZONES } from "./identity-data.mjs";
 
 // To be replaced by: import { PER_SECTOR, personId, sectorOf } from "./citizens.mjs";
 export const PER_SECTOR = 2, personId = (sx, sy, slot) => (sy * 64 + sx) * 4 + slot, sectorOf = (id) => ({ sx: Math.floor(id / 4) % 64, sy: Math.floor(id / 256), slot: id % 4 });
@@ -87,6 +87,7 @@ const FITS = {
   age: (v, c) => within(c.age, v), s: (v, c) => within(c.zone.stratum, v), sex: (v, c) => v === c.sex,
   zone: (v, c) => v.includes(c.zone.key), at: (v, c) => v.includes(c.at.key), visitor: (v, c) => v === c.visitor,
   outskirts: (v, c) => v === !!c.zone.outskirts, inCity: (v, c) => v === !c.at.outskirts, place: (v, c) => !v || c.kinds.includes(v),
+  near: (_, c) => !HAS[c.place] || HAS[c.place].includes(c.at.key),
   job: (v, c) => v.some((k) => c.tags.includes(k)), nojob: (v, c) => !v.some((k) => c.tags.includes(k)),
   hours: (v, c) => v.includes(c.hours), nerve: (v, c) => v.includes(c.nerve), form: (v, c) => v === c.form,
   married: (v, c) => v === c.married, past: (v, c) => v.includes(c.past), pet: (v, c) => v === c.people.pet?.[0].kind, kin: (v, c) => !!c.people[v],
@@ -110,7 +111,7 @@ function pick(list, c, roll) {
 function text(line, c) {
   const one = (name) => somebody(c, name, line[name]);
   const fill = (s) => s.replace(/\{(?:(\w+):)?([^{}|]*)(?:\|([^{}]*))?\}/g, (_, whose = "self", m, f) => f === undefined ? one(m).first : one(whose).sex === "f" ? f : m);
-  return { es: fill(line.es), en: fill(line.en) };
+  return { es: fill(line.es).replace(/ y (?=H?[IÍ])/g, " e "), en: fill(line.en) }; // Ana e Iván
 }
 
 const NUMBERS = { es: ["", "un", "dos", "tres"], en: ["", "a", "two", "three"] };
@@ -121,7 +122,7 @@ function count(people, es, en) {
 }
 const named = (people, and) => people.map((p) => `${p.first} (${p.age})`).join(", ").replace(/, ([^,]*)$/, ` ${and} $1`);
 
-// Their family in short phrases, from their side. Somebody single lives alone: all of theirs live elsewhere.
+// Their family in short phrases, from their side: whoever is not married lives alone, so all of theirs live elsewhere.
 function familyOf(c, home, roll) {
   const lines = [], { child, childAway } = c.people, years = home.years;
   const group = (people, es, en, thenEs, thenEn) => {
@@ -136,7 +137,7 @@ function familyOf(c, home, roll) {
   else group(child, ...CHILD, [" que l{o|a} visita los fines de semana", " que l{o|a} visitan los fines de semana"], [" who visits at weekends", " who visit at weekends"]);
   group(childAway, ...CHILD, [" que ya vive aparte", " que ya viven aparte"], [" who has left home", " who have left home"]);
   group(c.people.grandchild, ["nieto", "nieta"], ["grandson", "granddaughter", "grandchildren"], ["", ""], ["", ""]);
-  if (!c.married) for (let n = lines.length > 1 ? 1 : 2; n > 0; n--) {
+  for (let n = (c.married ? 1 : 2) - (home.kids.length ? 1 : 0); n > 0; n--) {
     const line = pick(RELATIVES, c, roll);
     for (const who of line.brings ?? []) {
       const [sex, older] = KIN[who];
@@ -167,6 +168,7 @@ export function whoIs({ id, look, home, house = null, address = null, mate = nul
   const family = familyOf(c, shared, roll), job = pick(JOBS, c, roll);
   c.tags = ["study", "retired", "home"].some((k) => job.tags.includes(k)) ? job.tags : [...job.tags, "work"];
   c.hours = job.shifts[roll(job.shifts.length)];
+  c.place = job.place;
   // Bogotá says "usted" even between friends; "tú" comes with youth and with money.
   c.form = roll(100) < (age >= 60 ? 10 : zone.stratum > 3 ? 75 : age < 35 ? 35 : 20) ? "tu" : "usted";
   const reason = c.visitor ? pick(REASONS, c, roll) : null;
