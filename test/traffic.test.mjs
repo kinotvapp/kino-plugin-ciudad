@@ -308,7 +308,7 @@ test("lights: at a T a car turns left only on its arrow (or the stem's phase)", 
   const n = 28, rd = (c, r) => c >= 2 && r >= 2 && c < n - 2 && r < n - 2 && (c < 4 || c >= n - 4 || r < 4 || r >= n - 4 || (c >= 13 && c < 15));
   const L = buildLanes(n, n, rd), S = buildSignals(L, n, n, () => false);
   assert.equal(S.junctions.length, 2);
-  assert.ok(S.junctions.every((j) => j.approaches.length === 3 && j.cycle === 29000));
+  assert.ok(S.junctions.every((j) => j.approaches.length === 3 && j.cycle === 33000));
   const { lefts, others, wrong, tr } = lineCrossings(L, S, n, 10, 240000);
   assert.ok(lefts[3] >= 10 && others >= 10, `lefts ${lefts[3]}, straight or right ${others}`);
   assert.deepEqual(wrong, []);
@@ -414,7 +414,9 @@ test("lights: a gridlock through cars waiting at lights still trips the breaker,
     if (t > 240000) for (const c of tr.cars) { frames++; if (c.speed > 20) moving++; }
   }
   assert.ok(tr.stats.breakerFires > 0, "breaker fires");
-  assert.ok(moving / frames > 0.15, `moving in the last minute ${(moving / frames).toFixed(3)}`); // breakerFires > 0 is what distinguishes the fix; this only guards that traffic still flows
+  // breakerFires > 0 is what distinguishes the fix; this only guards that traffic still flows: over 20 seeds 0.13 to 0.24, this one the
+  // least (0.15 to 0.30, and again this one, before the lights had their 4 s for those on foot).
+  assert.ok(moving / frames > 0.1, `moving in the last minute ${(moving / frames).toFixed(3)}`);
 });
 
 // --- Kino in the road (southbound lane is column 14; column 13 is the sidewalk beside it) ---

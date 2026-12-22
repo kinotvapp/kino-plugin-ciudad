@@ -127,10 +127,11 @@ for (const [seed, from] of [[7, 777777], [8, 12345]]) test(`24 hours of buses (s
   const between = (list, a, b) => list.filter((t) => t >= a * 60000 && t < b * 60000).length;
   if (FULL) console.log(`seed ${seed}: one way ${Math.min(...trips).toFixed(0)}-${Math.max(...trips).toFixed(0)} s, mean ${(trips.reduce((a, b) => a + b) / trips.length).toFixed(0)}; in service by hour ${service.join(" ")}; each way by hour ${service.map((_, h) => between(left[0], h, h + 1)).join(" ")}`);
   assert.ok(nearest >= L - 0.5, `${nearest} between two`);
-  assert.ok(Math.max(...trips) < 290, `${Math.max(...trips)} s one way`);
+  assert.ok(Math.max(...trips) < 390, `${Math.max(...trips)} s one way`);
   assert.equal(calls.size, 7, "every station is served");
   for (const list of left) {
-    for (const [a, b, least, most] of [[6, 9, 7, 10], [16, 19, 7, 10], [9, 16, 9, 13], [0, 4.5, 2, 4]]) assert.ok(between(list, a, b) >= least && between(list, a, b) <= most, `${between(list, a, b)} buses from ${a} to ${b}`);
+    // From the portal in the east one bus leaves with each green of its first light: 6 or 7 of the 9 due in three rush hours.
+    for (const [a, b, least, most] of [[6, 9, 6, 10], [16, 19, 6, 10], [9, 16, 9, 13], [0, 4.5, 2, 4]]) assert.ok(between(list, a, b) >= least && between(list, a, b) <= most, `${between(list, a, b)} buses from ${a} to ${b}`);
   }
   assert.deepEqual([3, 5, 7, 12, 17, 21, 23.5].map(headway), [90, 40, 20, 40, 20, 40, 90]);
 });

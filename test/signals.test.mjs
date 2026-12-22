@@ -39,13 +39,13 @@ function onePhase(s, j, t) {
   return j.phases.some((p) => on.every(([k, d]) => p[k].includes(d)));
 }
 
-test("4-way: N-S go, then E-W go; green 8 s, yellow 2 s, all-red 1 s; 22 s; no left arrow", () => {
+test("4-way: N-S go, then E-W go; green 8 s, yellow 2 s, all-red 1 s, then 4 s for those on foot; 26 s; no left arrow", () => {
   const j = junctionAt(14, 14);
-  assert.equal(j.cycle, 22000);
+  assert.equal(j.cycle, 26000);
   assert.deepEqual(j.phases.map((p) => [p.at, p.green, p.go, p.left]), [[0, 8000, [0, 2], []], [11000, 8000, [1, 3], []]]);
-  for (const d of [0, 2]) assert.equal(lampRun(j, S.stateOf, stopAt(j, d)), lamp(0, 8, 22), `go ${d}`);
-  for (const d of [1, 3]) assert.equal(lampRun(j, S.stateOf, stopAt(j, d)), lamp(11, 8, 22), `go ${d}`);
-  for (const d of [0, 1, 2, 3]) assert.equal(lampRun(j, S.leftStateOf, stopAt(j, d)), "2".repeat(22), `no arrow ${d}`);
+  for (const d of [0, 2]) assert.equal(lampRun(j, S.stateOf, stopAt(j, d)), lamp(0, 8, 26), `go ${d}`);
+  for (const d of [1, 3]) assert.equal(lampRun(j, S.stateOf, stopAt(j, d)), lamp(11, 8, 26), `go ${d}`);
+  for (const d of [0, 1, 2, 3]) assert.equal(lampRun(j, S.leftStateOf, stopAt(j, d)), "2".repeat(26), `no arrow ${d}`);
   for (const jn of S.junctions) for (let t = 0; t < 2 * jn.cycle; t += 250) assert.ok(onePhase(S, jn, t), `t=${t}: one phase at a time`);
 });
 
@@ -132,14 +132,14 @@ test("T-junction: through go, the arrow into the stem, then the stem left and ri
   const j = s.junctions.find((x) => x.cells.some((y) => y.c === 4 && y.r === 4));
   assert.ok(j, "T gets a signal");
   assert.equal(j.approaches.length, 3);
-  assert.equal(j.cycle, 29000);
+  assert.equal(j.cycle, 33000);
   // the stem drives south (2); eastbound (1) turns left into it (north)
   assert.deepEqual(j.phases.map((p) => [p.at, p.green, p.go, p.left]), [[0, 8000, [1, 3], []], [11000, 4000, [], [1]], [18000, 8000, [2], [2]]]);
-  for (const d of [1, 3]) assert.equal(lampRun(j, s.stateOf, stopAt(j, d)), lamp(0, 8, 29), `go ${d}`);
-  assert.equal(lampRun(j, s.leftStateOf, stopAt(j, 1)), lamp(11, 4, 29), "eastbound arrow");
-  assert.equal(lampRun(j, s.leftStateOf, stopAt(j, 3)), "2".repeat(29), "westbound has no left");
-  assert.equal(lampRun(j, s.stateOf, stopAt(j, 2)), lamp(18, 8, 29), "stem right");
-  assert.equal(lampRun(j, s.leftStateOf, stopAt(j, 2)), lamp(18, 8, 29), "stem left");
+  for (const d of [1, 3]) assert.equal(lampRun(j, s.stateOf, stopAt(j, d)), lamp(0, 8, 33), `go ${d}`);
+  assert.equal(lampRun(j, s.leftStateOf, stopAt(j, 1)), lamp(11, 4, 33), "eastbound arrow");
+  assert.equal(lampRun(j, s.leftStateOf, stopAt(j, 3)), "2".repeat(33), "westbound has no left");
+  assert.equal(lampRun(j, s.stateOf, stopAt(j, 2)), lamp(18, 8, 33), "stem right");
+  assert.equal(lampRun(j, s.leftStateOf, stopAt(j, 2)), lamp(18, 8, 33), "stem left");
   for (let t = 0; t < 2 * j.cycle; t += 250) assert.ok(onePhase(s, j, t), `t=${t}: one phase at a time`);
 });
 
@@ -213,4 +213,13 @@ test("T-junction: the stem turns right or left at the light, never straight or b
   assert.equal(s.exitOf(e, 3), l.at(6, 11, 1), "left: east");
   // westbound's left would run into the stem's incoming lane: no such movement
   assert.equal(s.exitOf(l.at(5, 10, 3), 3), -1);
+});
+
+test("once a cycle every lamp of a junction is red for 4 s and what was left of the last phase, for those on foot", () => {
+  for (const j of S.junctions) {
+    const red = (t) => j.approaches.every((a) => S.stateOf(a.stopNodes[0], t - j.offset) === 2 && S.leftStateOf(a.stopNodes[0], t - j.offset) === 2);
+    let most = 0, n = 0;
+    for (let t = 0; t < 2 * j.cycle; t += 100) { n = red(t) ? n + 100 : 0; most = Math.max(most, n); }
+    assert.ok(most >= 5000 && most <= 6100, `${most} ms`);
+  }
 });
