@@ -22,7 +22,7 @@ import { PROPS } from "./props.mjs";
 import { createWalker } from "./walker.mjs";
 import { solidGrid, moveBox, isSolidCell, touchesSolid, coverOf } from "./collide.mjs";
 import { createScaler } from "./res-scale.mjs";
-import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
+import { buildLanes, busways, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
@@ -192,7 +192,7 @@ const play = (() => {
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = 2048; atlasCanvas.height = 2048;
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
-    const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
+    const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, 32, PEOPLE_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
@@ -217,7 +217,7 @@ const play = (() => {
     const walk = cityKinds(map, (c, r) => touchesSolid(grid, c, r) && !parkedOn.has(r * cols + c), (c, r) => coverOf(wet, c, r));
     const settled = await (await fetch("assets/homes.json")).json();
     const places = createPlaces(map, { kinds: walk, settled });
-    const lanes = buildLanes(cols, rows, laneRoad(map));
+    const lanes = buildLanes(cols, rows, laneRoad(map), busways(map));
     // A light at every junction; crosswalks (ground id 3) put the stop line before them.
     const signals = buildSignals(lanes, cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
     // Per junction: a ground rect for culling, stop bars (one per stop node) and four corner heads (one per approach present).
@@ -231,11 +231,12 @@ const play = (() => {
         const hc = headCorner(x0, y0, x1, y1, a.dir, q, TILE, isSidewalk);
         heads.push({ x: hc.x, y: hc.y, angle: (a.dir + 2) * Math.PI / 2, node: a.stopNodes[0] });
         for (const i of a.stopNodes) {
+          if (lanes.nodes[i].turns) continue; // the other one there draws its arrow
           const n = lanes.nodes[i], [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][n.dir];
           bars.push({ x: n.c * TILE + TILE / 2 + dx * (TILE / 2 - 2), y: n.r * TILE + TILE / 2 + dy * (TILE / 2 - 2), angle: n.dir * Math.PI / 2, node: i });
         }
       }
-      return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads }; // padded: heads and stop bars lie outside the cell bbox
+      return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads, both: J.buses === undefined ? 0 : 1 }; // padded: heads and stop bars lie outside the cell bbox; both: its arrow is for left and right
     });
     const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals, fits: (car) => !crossing.endangers(car, city.citizens, city.clock) }); // no car appears where it would run over somebody who is crossing
     traffic.setParked(parked.list);
@@ -452,17 +453,24 @@ const play = (() => {
       for (let i = 0; i < parked.list.length; i++) if (inView(parked.list[i], cam, CAR_MARGIN)) standing++;
       for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
       const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - standing;
-      let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length, 0)); // heads come first in the budget: a shadow never outlives its head
+      let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length + L.both, 0)); // heads come first in the budget: a shadow never outlives its head
       let room = free - headRoom; // what is left for bars and shadows
       // Birds on the ground are ground marks (under people); flying ones go after the cars.
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (!b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
+      // An arrow and its mirror image, side by side; left: where along the mark's own x the driver's left is.
+      const turns = (m, z, w, h, u, left) => {
+        const x = Math.cos(m.angle) * left, y = Math.sin(m.angle) * left;
+        gl.quad(m.x + x, m.y + y, z, w, h, u.u0, u.v0, u.u1, u.v1, m.angle);
+        gl.quad(m.x - x, m.y - y, z, w, h, u.u1, u.v0, u.u0, u.v1, m.angle);
+      };
       // bars under the cars, heads over them and under Kino; both only for junctions on screen
       for (let j = 0; j < vis.length; j++) {
         const L = vis[j];
         for (let k = 0; k < L.bars.length && room > 0; k++, room--) {
           const b = L.bars[k], g = signals.stateOf(b.node, clock), l = g === 2 ? signals.leftStateOf(b.node, clock) : 2;
           const u = l < 2 ? LIGHTS.arrowBar[l] : LIGHTS.bar[2 - g]; // a left arrow on its own phase shows an arrow mark
-          gl.quad(b.x, b.y, 1.5, 28, l < 2 ? 8 : 4, u.u0, u.v0, u.u1, u.v1, b.angle);
+          if (l < 2 && L.both && room > 1) { turns(b, 1.5, 14, 8, u, -7); room--; }
+          else gl.quad(b.x, b.y, 1.5, 28, l < 2 ? 8 : 4, u.u0, u.v0, u.u1, u.v1, b.angle);
         }
         for (let k = 0; k < L.heads.length && room > 0; k++, room--) {
           const h = L.heads[k], u = LIGHTS.pole[0];
@@ -510,7 +518,8 @@ const play = (() => {
         for (let k = 0; k < L.heads.length && headRoom > 0; k++, headRoom--) {
           const h = L.heads[k], g = signals.stateOf(h.node, clock), l = g === 2 ? signals.leftStateOf(h.node, clock) : 2;
           const u = l < 2 ? LIGHTS.arrowHead[l] : LIGHTS.head[2 - g];
-          gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
+          if (l < 2 && L.both && headRoom > 1) { turns(h, 20, 14, 14, u, 7); headRoom--; }
+          else gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
         }
       }
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }

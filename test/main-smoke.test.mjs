@@ -719,7 +719,9 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   const mx = (way.start.x + way.place.x) / 2, my = (way.start.y + way.place.y) / 2;
   for (let r = 0; r < city.rows; r++) for (let c = 0; c < city.cols; c++) { const x = c * 32 + 16, y = r * 32 + 16, d = Math.hypot(x - mx, y - my); if (d < best && city.isSidewalk(c, r)) { best = d; put(x, y); } }
   assert.ok(until(() => clock.ms >= way.from - 3000, 8000));
+  city.citizens.limit += 4; // with the street full they may stay in for good (WAIT_OUT in presence.mjs), and who is about hangs on the traffic
   assert.ok(until(() => city.people.find(id) && clock.ms >= way.from, 1200), "never comes out");
+  city.citizens.limit -= 4;
   const p = city.people.find(id), at = centre();
   assert.equal(p.move, 6, "not out of a door");
   assert.ok(Math.hypot(p.x - way.start.x, p.y - way.start.y) < 90);

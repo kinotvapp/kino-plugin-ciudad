@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { cinemas, cinemaScene, MARQUEE_Z } from "../game/cinema.mjs";
 import { paintAtlas } from "../game/city-art.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { createLights, MAX_LIGHTS } from "../game/lights.mjs";
 import { PROPS } from "../game/props.mjs";
 import { shopBoxes } from "../game/shops.mjs";
@@ -82,7 +82,7 @@ test("lit from dusk until the last showing ends", () => {
 });
 
 test("a busy night by the cinemas stays within MAX_LIGHTS", () => {
-  const lanes = buildLanes(map.cols, map.rows, laneRoad(map)), signals = buildSignals(lanes, map.cols, map.rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
+  const lanes = buildLanes(map.cols, map.rows, laneRoad(map), busways(map)), signals = buildSignals(lanes, map.cols, map.rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
   const night = createLights(objects, PROPS), most = [];
   for (const o of both) {
     const cars = createTraffic({ lanes, tile: T, vehicles: VEHICLES, signals }), [x, y] = [o.x + o.w / 2, o.y + o.h / 2];

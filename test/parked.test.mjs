@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, DIR, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, DIR, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
 import { createParked } from "../game/parked.mjs";
@@ -16,7 +16,7 @@ const inside = (o, x, y) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o
 const cities = {};
 for (const seed of [7, 8]) {
   const { tmj, tsj } = makeCity(seed), map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
-  const { cols, rows, objects } = map, id = (c, r) => map.tileAt("ground", c, r)?.id, lanes = buildLanes(cols, rows, laneRoad(map)), signals = buildSignals(lanes, cols, rows, (c, r) => id(c, r) === 3), { nodes } = lanes;
+  const { cols, rows, objects } = map, id = (c, r) => map.tileAt("ground", c, r)?.id, lanes = buildLanes(cols, rows, laneRoad(map), busways(map)), signals = buildSignals(lanes, cols, rows, (c, r) => id(c, r) === 3), { nodes } = lanes;
   const inJ = new Uint8Array(cols * rows), parked = createParked(objects, VEHICLES), of = (...types) => objects.filter((o) => types.includes(o.type));
   for (const j of signals.junctions) for (const x of j.cells) inJ[x.r * cols + x.c] = 1;
   const junction = (n) => inJ[nodes[n].r * cols + nodes[n].c] === 1, straight = (n) => !junction(n) && nodes[n].next.length === 1 && nodes[n].prev.length === 1 && nodes[nodes[n].next[0]].dir === nodes[n].dir && nodes[nodes[n].prev[0]].dir === nodes[n].dir;

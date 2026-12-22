@@ -7,7 +7,7 @@ import { createPlaces } from "../game/places.mjs";
 import { PROPS } from "../game/props.mjs";
 import { createLights } from "../game/lights.mjs";
 import { headCorner } from "../game/light-cull.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { QUARTER } from "../tools/candelaria.mjs";
 import { makeCity } from "../tools/make_city.mjs";
@@ -93,7 +93,7 @@ for (const seed of [7, 8]) {
     });
     for (const h of places.homes) boxes.push(cell(h.c, h.r));
     const sidewalk = (c, r) => ground(c, r) === 1 && !built(c, r);
-    for (const J of buildSignals(buildLanes(W, map.rows, road), W, map.rows, (c, r) => ground(c, r) === 3).junctions) {
+    for (const J of buildSignals(buildLanes(W, map.rows, road, busways(map)), W, map.rows, (c, r) => ground(c, r) === 3).junctions) {
       const cs = J.cells.map((k) => k.c), rs = J.cells.map((k) => k.r);
       for (const a of J.approaches) { const h = headCorner(Math.min(...cs) * 32, Math.min(...rs) * 32, (Math.max(...cs) + 1) * 32, (Math.max(...rs) + 1) * 32, a.dir, 24, 32, sidewalk); boxes.push({ x: h.x - 10, y: h.y - 10, w: 24, h: 24 }); }
     }

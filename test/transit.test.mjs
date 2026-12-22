@@ -6,7 +6,7 @@ import { loadTiled } from "../game/kit/tiled.mjs";
 import { KIND } from "../game/citizens.mjs";
 import { createCrossing } from "../game/crossing.mjs";
 import { carOverlaps } from "../game/hit.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { createLights } from "../game/lights.mjs";
 import { PROPS } from "../game/props.mjs";
 import { buildSignals } from "../game/signals.mjs";
@@ -22,7 +22,7 @@ const cities = {};
 for (const seed of [7, 8]) {
   const { tmj, tsj, avenues: { trunk, dorado } } = makeCity(seed), map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
   const { cols, rows, objects } = map, id = (c, r) => map.tileAt("ground", c, r)?.id, isCross = (c, r) => id(c, r) === 3;
-  const lanes = buildLanes(cols, rows, laneRoad(map)), signals = buildSignals(lanes, cols, rows, isCross), mid = trunk.y + 2;
+  const lanes = buildLanes(cols, rows, laneRoad(map), busways(map)), signals = buildSignals(lanes, cols, rows, isCross), mid = trunk.y + 2;
   const fleet = () => createTransit({ objects, signals, isCross, vehicle: VEHICLE });
   cities[seed] = { map, trunk, lanes, signals, isCross, fleet, mid };
   const of = (type) => objects.filter((o) => o.type === type), kinds = walkKindsOf(map), walk = (c, r) => kinds[r * cols + c] === KIND.WALK;
@@ -62,7 +62,7 @@ for (const seed of [7, 8]) {
 
   test(`added last, and nothing else changed but median cells (seed ${seed})`, () => {
     const layer = tmj.layers.at(-1), others = tmj.layers.slice(0, -1).flatMap((l) => l.objects ?? []).map((o) => o.id);
-    assert.deepEqual([layer.name, layer.objects.length, tmj.nextlayerid], ["transit", 14, layer.id + 1]);
+    assert.deepEqual([layer.name, layer.objects.length, tmj.nextlayerid], ["transit", 15, layer.id + 1]);
     layer.objects.forEach((o, k) => assert.equal(o.id, Math.max(...others) + 1 + k));
     assert.equal(tmj.nextobjectid, layer.objects.at(-1).id + 1);
     assert.equal(tmj.layers.slice(0, -1).flatMap((l) => l.objects ?? []).filter((o) => ["station", "portal", "stop"].includes(o.type)).length, 0);

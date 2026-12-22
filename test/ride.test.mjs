@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { createClock } from "../game/clock.mjs";
 import { solidGrid, touchesSolid } from "../game/collide.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { createMoney } from "../game/money.mjs";
 import { createRide } from "../game/ride.mjs";
 import { buildSignals } from "../game/signals.mjs";
@@ -17,7 +17,7 @@ import { standIn } from "../tools/settle_people.mjs";
 const DT = 1000 / 60, FARE = 3500, W = 915, H = 412, storage = { get: async () => null, set: async () => {} };
 const map = await loadTiled("city.tmj", { loadJson: async (u) => JSON.parse(readFileSync(new URL(`../game/assets/${u.split("/").pop()}`, import.meta.url))), loadImage: async () => null });
 const { cols, rows, objects } = map, isCross = (c, r) => map.tileAt("ground", c, r)?.id === 3;
-const signals = buildSignals(buildLanes(cols, rows, laneRoad(map)), cols, rows, isCross);
+const signals = buildSignals(buildLanes(cols, rows, laneRoad(map), busways(map)), cols, rows, isCross);
 const grid = solidGrid(cols, rows, 32, () => false, stationScene(objects, standIn, { tile: 32 }).solids);
 
 const anyAt = ({ transit }, at) => transit.openAt(at, 0) ?? transit.openAt(at, 1);

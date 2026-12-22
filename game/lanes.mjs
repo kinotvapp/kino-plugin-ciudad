@@ -8,9 +8,14 @@ export const laneRoad = (map) => (c, r) => {
   return !!g && (g.id === 0 || g.id === 3) && !g.flipH && !map.tileAt("buildings", c, r);
 };
 
+// The one-way avenues of a map with a bus lane at each kerb, for buildLanes: 3 cells across; dir: which way the cars go.
+export const busways = (map) => map.objects.filter((o) => o.type === "busway").map((o) => ({ x: o.x / map.tileWidth, y: o.y / map.tileWidth, w: o.w / map.tileWidth, h: o.h / map.tileWidth, dir: o.properties.dir }));
+
 const ISLAND = 11; // the most cells in a row without asphalt on a median: a portal's 9 and the refuge
 
-export function buildLanes(cols, rows, isRoad) {
+const FILTER = 3; // cells before a junction from which cars that turn off a busway's avenue wait apart: the crosswalk's 2 and the one at the line
+
+export function buildLanes(cols, rows, isRoad, oneWay = []) {
   const road = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) road[r * cols + c] = isRoad(c, r) ? 1 : 0;
   const R = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && road[r * cols + c] === 1;
@@ -53,6 +58,8 @@ export function buildLanes(cols, rows, isRoad) {
       const [lo, hi] = lanePair(h);
       if (iH[i] === lo) add(c, r, 2, h === 5); else if (iH[i] === hi) add(c, r, 0, h === 5);
     } else if (v >= 2 && v <= 8 && h >= 2 * v + 2) {
+      const one = oneWay.find((b) => c >= b.x && c < b.x + b.w && r >= b.y && r < b.y + b.h);
+      if (one) { if (iV[i] === 1) add(c, r, one.dir); continue; }
       const [lo, hi] = lanePair(v);
       if (iV[i] === lo) add(c, r, 3, v === 5); else if (iV[i] === hi) add(c, r, 1, v === 5);
     }
@@ -130,6 +137,32 @@ export function buildLanes(cols, rows, isRoad) {
     nodes.length = 0; nodes.push(...kept);
     index.clear();
     nodes.forEach((n, i) => index.set(key(n.c, n.r, n.dir), i));
+  }
+
+  // On a one-way avenue whoever turns off waits for another light than who drives on, and the lamps are told apart by the stop
+  // node alone. So the lane has two strands from there on, on the same cells: `at` finds the one that goes on; `turns`: the other.
+  for (const b of oneWay) {
+    const [dx, dy] = DIR[b.dir], on = (n) => n.next.find((m) => nodes[m].dir === b.dir), crossed = (n) => R(n.c + 2 * dy, n.r + 2 * dx);
+    const lane = nodes.filter((n) => n.dir === b.dir && n.c >= b.x && n.c < b.x + b.w && n.r >= b.y && n.r < b.y + b.h);
+    for (const n of lane) n.oneWay = true;
+    for (const n of lane) {
+      if (crossed(n)) continue;
+      const run = [];
+      for (let m = on(n); m !== undefined && run.length < 12 && (run.length < FILTER || crossed(nodes[m])); m = on(nodes[m])) run.push(m);
+      const last = nodes[run.at(-1)];
+      if (run.length <= FILTER || run.slice(0, FILTER).some((m) => crossed(nodes[m])) || !crossed(nodes[run[FILTER]]) || on(last) === undefined) continue;
+      let from = n;
+      for (const m of run) {
+        const k = nodes[m], aside = k.next.filter((t) => nodes[t].dir !== b.dir);
+        from.next.push(nodes.length);
+        nodes.push(from = { c: k.c, r: k.r, dir: b.dir, next: aside, prev: [], turns: true });
+        k.next = k.next.filter((t) => !aside.includes(t));
+      }
+    }
+  }
+  if (oneWay.length) {
+    for (const n of nodes) n.prev = [];
+    nodes.forEach((n, i) => { for (const m of n.next) nodes[m].prev.push(i); });
   }
 
   const at = (c, r, d) => (c < 0 || r < 0 || c >= cols || r >= rows ? -1 : (index.get(key(c, r, d)) ?? -1));

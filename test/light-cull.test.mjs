@@ -14,7 +14,7 @@ test("lights cull against the view around the camera centre", () => {
 
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { headCorner } from "../game/light-cull.mjs";
 
@@ -23,7 +23,7 @@ test("every light head of the real city stands on a sidewalk cell", async () => 
   const { cols, rows } = map, T = 32;
   const layers = map.layers.filter((L) => L.type === "tilelayer");
   const walk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !layers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true);
-  const sg = buildSignals(buildLanes(cols, rows, laneRoad(map)), cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
+  const sg = buildSignals(buildLanes(cols, rows, laneRoad(map), busways(map)), cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
   const bad = [];
   for (const J of sg.junctions) {
     let c0 = cols, c1 = -1, r0 = rows, r1 = -1;

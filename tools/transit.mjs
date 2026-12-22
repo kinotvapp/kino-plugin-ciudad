@@ -1,11 +1,12 @@
-// TransmiKino on Avenida Carrera 30: its stations on the median and a portal at each end. The last pass over the finished map: it
+// TransmiKino on Avenida Carrera 30: its stations on the median and a portal at each end; and Avenida Caracas, whose kerb lanes
+// are the buses' and whose cars all go the same way (`busway`, dir: that way, as in game/lanes.mjs). The last pass over the finished map: it
 // only adds, takes no random numbers and changes no ground but the median's cells people stand on.
 // Plan: docs/superpowers/plans/2026-12-22-transmikino.md. What it looks like: game/stations.mjs; the buses: game/transit.mjs.
 import { cellsOf, loaded } from "./stalls.mjs";
 
 const SIDEWALK = 1, LINE = "K", PLATFORM = 7, HALL = 8, CROSSING = 2; // cells: of a platform, of a portal's hall, which hides a bus of 6.4, of a crosswalk
 
-export function transit(tmj, tiles, { trunk, down, mayo, dorado }, { object, str, propBox }) {
+export function transit(tmj, tiles, { trunk, down, mayo, dorado }, { object, int, str, propBox }) {
   const map = loaded(tmj, tiles), { objects } = map, mid = trunk.y + 2, out = [], cells = [];
   const over = (o, c, r) => c * 32 >= o.x && c * 32 < o.x + o.w && r * 32 >= o.y && r * 32 < o.y + o.h;
   const police = objects.find((o) => o.type === "police"), barrio = (c) => objects.find((o) => o.type === "barrio" && over(o, c, mid)).name;
@@ -38,5 +39,8 @@ export function transit(tmj, tiles, { trunk, down, mayo, dorado }, { object, str
     add("station", name, gate, { x, y: mid, w: PLATFORM, h: 1 }, gate === "w" ? x + 1 : x + PLATFORM - 2, PLATFORM - 1);
   }
   add("portal", `Portal ${street(mayo.x)}`, "e", { x: east - HALL, y: mid - 1, w: HALL, h: 3 }, east - 1, HALL);
+  // West: the cars on it are on the move for more of the time than going east (measured), and the rest of the city does not mind.
+  const caracas = objects.find((o) => o.layer === "streets" && o.name === "Avenida Caracas");
+  object(out, "busway", caracas.x, caracas.y, caracas.w, caracas.h, [int("dir", 3)], { name: caracas.name });
   return { objects: out, cells, id: SIDEWALK };
 }

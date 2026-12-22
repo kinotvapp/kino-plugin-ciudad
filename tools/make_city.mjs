@@ -1322,7 +1322,7 @@ export function makeCity(seed = 7) {
   add(carts);
   add(streetLamps(seed, tmj, base.tiles, named.heads, tools));
   add(parked(seed, tmj, base.tiles, { mulberry32, object, int, str }));
-  const buses = transit(tmj, base.tiles, roads, { object, str, propBox: PROP_BOX });
+  const buses = transit(tmj, base.tiles, roads, { object, int, str, propBox: PROP_BOX });
   for (const i of buses.cells) tmj.layers[0].data[i] = buses.id + 1;
   number(buses.objects);
   for (const o of waiting) o.id = held.shift() ?? next++;
