@@ -19,7 +19,7 @@ export const cellOf = (p) => 40 + p.look * 10 + (p.dir > 4 ? 8 - p.dir : p.dir) 
 export const mirrored = (p) => p.dir > 4 || ((p.dir === 0 || p.dir === 4) && p.phase === 3);
 
 const SECTOR = 8, DX = [0, 1, 1, 1, 0, -1, -1, -1], DY = [1, 1, 0, -1, -1, -1, 0, 1]; // by dirIndex
-const IDLE = 0, WALKING = 1, DODGING = 2;
+const IDLE = 0, WALKING = 1, DODGING = 2, TUCKED = 3; // tucked: standing at the edge of their cell while Kino passes
 
 function hash(seed, id, salt) {
   let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b);
@@ -41,7 +41,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   const active = new Uint8Array(sectorsX * sectorsY * perSector);
   // pool[0..count) are the active people.
   const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: 0,
-    pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, wait: 0, clock: 0, home: 0 }));
+    pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, home: 0 }));
   const sorted = [], weights = new Uint8Array(8);
   let count = 0, limit = max, since = 0;
 
@@ -119,29 +119,41 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     }
   }
 
-  // Steps to an orthogonal neighbour of the cell stood in: any point of two such cells joins in a straight line.
+  // Steps straight away from Kino's line into a cell beside the one stood in, or to the edge of their own cell if there is
+  // none. Only someone 8 units or less from the line may step across it.
   function dodge(p, kino) {
-    const speed = Math.hypot(kino.vx, kino.vy);
-    if (!speed) return;
-    const rx = p.x - kino.x, ry = p.y - kino.y, reach = kino.running ? 72 : 40;
-    const perp = (kino.vx * ry - kino.vy * rx) / speed;
-    if (rx * kino.vx + ry * kino.vy <= 0 || rx * rx + ry * ry > reach * reach || Math.abs(perp) > 20) return;
-    const vertical = Math.abs(kino.vx) >= Math.abs(kino.vy);
-    const side = (perp >= 0 ? 1 : -1) * Math.sign(vertical ? kino.vx : -kino.vy);
-    const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
-    for (let s = side, i = 0; i < 2; i++, s = -s) {
-      const nc = vertical ? c : c + s, nr = vertical ? r + s : r;
-      if (kind(nc, nr) === SOLID) continue;
-      goTo(p, nc, nr, DODGING);
-      p.jump = !!kino.running;
-      p.total = Math.hypot(p.tx - p.x, p.ty - p.y);
-      p.wait = 0;
+    const speed = Math.hypot(kino.vx, kino.vy), reach = kino.running ? 72 : 40;
+    const rx = p.x - kino.x, ry = p.y - kino.y;
+    if (!speed || rx * kino.vx + ry * kino.vy <= 0 || rx * rx + ry * ry > reach * reach) {
+      if (p.move === TUCKED) p.move = IDLE;
       return;
     }
+    const perp = (kino.vx * ry - kino.vy * rx) / speed, off = Math.abs(perp);
+    if (off > 20) return; // someone tucked stays so until he is past
+    const vertical = Math.abs(kino.vx) >= Math.abs(kino.vy);
+    const side = (perp >= 0 ? 1 : -1) * Math.sign(vertical ? kino.vx : -kino.vy);
+    const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile), dc = vertical ? 0 : side, dr = vertical ? side : 0;
+    const own = kind(c + dc, r + dr);
+    const s = own === WALK || own === CROSS ? 1 : off <= 8 && walkable(c - dc, r - dr) ? -1 : own === ROAD ? 1 : 0;
+    p.tuck = s === 0;
+    // The other axis stays put: drifting along it could cross a diagonal line.
+    p.tx = p.x; p.ty = p.y;
+    if (p.tuck) {
+      // Already further out than 11: they stay there rather than step back toward him.
+      if (vertical) p.ty = (r + 0.5) * tile + side * Math.max(11, side * (p.y - (r + 0.5) * tile));
+      else p.tx = (c + 0.5) * tile + side * Math.max(11, side * (p.x - (c + 0.5) * tile));
+    } else if (vertical) p.ty = (r + s * dr + 0.5) * tile + p.oy;
+    else p.tx = (c + s * dc + 0.5) * tile + p.ox;
+    p.total = Math.hypot(p.tx - p.x, p.ty - p.y);
+    p.wait = 0;
+    p.move = p.total > 0 ? DODGING : TUCKED;
+    if (p.total > 0) p.dir = dirIndex(p.tx - p.x, p.ty - p.y);
+    p.jump = !!kino.running && !p.tuck;
   }
 
   function step(p, dtMs, kino) {
     if (p.move !== DODGING) dodge(p, kino);
+    if (p.move === TUCKED) { p.phase = 0; return; }
     if (p.wait > 0) p.wait -= dtMs;
     else if (p.move === IDLE) decide(p);
     if (p.move === IDLE) { p.phase = 0; return; }
@@ -156,6 +168,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
     if (walkable(c, r)) p.home = r * cols + c;
     if (!arrived) return;
+    if (dodging && p.tuck) { p.move = TUCKED; p.phase = 0; return; }
     p.move = IDLE;
     if (kind(c, r) === WALK && random(p) % 20 === 0) p.wait = 1000 + random(p) % 3001;
     else decide(p);
