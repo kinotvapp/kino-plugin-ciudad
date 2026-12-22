@@ -267,7 +267,7 @@ const play = (() => {
           const mx = me.x + KINO_BOX / 2 - kinoState.x, my = me.y + KINO_BOX / 2 - kinoState.y, k = 12 / (Math.hypot(mx, my) || 1);
           knockVx = mx * k; knockVy = my * k; knockLeft = 0;
           fight.reset();
-          scares.push(kinoState); // the pigeons hear it where he was last
+          scares.push(kinoState); // updated below, before the pigeons hear it: where he went in
           sfx.play("splash"); sfx.play("zap");
           if (health.hit(dip.damage, true) && health.phase === "off") sfx.play("tv-static");
         } else if (ev === "back" && health.phase === "alive") {
@@ -395,7 +395,8 @@ const play = (() => {
         ctx.clearRect(0, 0, view.viewW, view.viewH);
         uiDirty = show; lastKey = key;
         if (foe) {
-          toView(foe.x, foe.y - size / 2 - 6, cam, view.viewW, view.viewH, barAt);
+          // Over their head, or under their feet when they are below him: there it would cover his face.
+          toView(foe.x, foe.y + (foe.y > y ? size / 2 + 2 : -size / 2 - 6), cam, view.viewW, view.viewH, barAt);
           drawEnergy(ctx, barAt.x, barAt.y, city.fight.energy);
         }
         if (off) drawSwitchOff();
@@ -412,7 +413,8 @@ const play = (() => {
 
   // A blow from the foe; false when Kino cannot be hurt now (fight.mjs).
   function hitKino(damage) {
-    if (!health.hit(damage)) return false;
+    // No window: whoever a punch throws under a car is run over (fight.mjs keeps their blows apart).
+    if (!health.hit(damage, false, 0)) return false;
     flashLeft = FLASH_MS;
     shake.shake(3, 150);
     if (health.phase === "off") sfx.play("tv-static");
@@ -493,7 +495,9 @@ manager.add("title", title); manager.add("play", play);
 manager.switch(PREVIEW.has("autostart") ? "play" : "title", null, {});
 kino.input.on((e) => manager.input(e));
 // The kit's loop pauses itself when Kino pauses the page and resumes it after.
+let faded = false;
 loop({
   update: (dt) => manager.update(dt),
-  draw: () => { if (manager.busy) play.markDirty(); manager.draw(ctx); },
+  // one more clear after the fade ends: its last frame would stay on #ui, half dark after a slow load
+  draw: () => { if (manager.busy || faded) play.markDirty(); faded = manager.busy; manager.draw(ctx); },
 });

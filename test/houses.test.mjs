@@ -276,3 +276,38 @@ test("a dirt court: earth per cell, so it is not blown up, and faded lines", () 
   assert.equal(lines.length, 5);
   assert.ok(lines.every((l) => l.uv === atlas.chalk));
 });
+
+const signAtlas = { ...atlas, signPost: uv("post"), signLine: (t) => ({ uv: uv(t), w: t.length > 5 ? 56 : 40 }) };
+const sign = (lines) => houseScene([obj("sign", 100, 200, 0, 0, { lines })], signAtlas, PROPS, O);
+
+test("sign: stacked plates over people's heads on a post under them, not solid", () => {
+  const s = sign("CL 16|AV KINO"), [post, a, b] = s.decals;
+  assert.deepEqual([...rect(post), post.z, post.uv.n], [98.5, 200, 101.5, 218, 3, "post"]);
+  assert.deepEqual([...rect(a), a.z, a.uv.n], [80, 182, 120, 194, 16.5, "CL 16"]);
+  assert.deepEqual([...rect(b), b.z, b.uv.n], [72, 194, 128, 206, 16.5, "AV KINO"]);
+  assert.deepEqual([s.decals.length, s.solids, s.boxes], [3, [], []]);
+});
+
+test("a one line sign keeps its foot and hangs its plate where the lower line would be", () => {
+  const [post, plate, ...more] = sign("LA LOMA").decals;
+  assert.deepEqual([post.y1, plate.y0, plate.y1, more], [218, 194, 206, []]);
+});
+
+test("door points and the streets layer draw nothing", () => {
+  const kinds = ["door", "calle", "carrera", "avenida", "diagonal", "transversal", "callejon", "escalera", "paseo"];
+  const s = scene(...kinds.map((k) => ({ ...obj(k, 0, 0, 64, 32, { plate: "Calle 10 # 11-12", shop: "tienda" }), polyline: [{ x: 0, y: 0 }, { x: 9, y: 9 }] })));
+  for (const k of ["boxes", "decals", "gables", "solids", "water"]) assert.deepEqual(s[k], []);
+});
+
+test("tower: its cells only swap the roof, a lobby door on the front, a tank and plants on the roof, no atlas of its own", () => {
+  const tower = (front) => houseScene([house({ style: "tower", floors: 6, roof: "flat", color: 2, front }, 64, 96, 192, 160)], { roof: atlas.roof, door: atlas.door, slab: atlas.slab }, PROPS, O);
+  for (const front of ["n", "s"]) {
+    const s = tower(front), [door, tank] = s.boxes;
+    assert.deepEqual(s.houseAt(2, 3), { roof: atlas.roof[0] });
+    assert.equal(s.houseAt(8, 3), null);
+    assert.deepEqual([door.top, door.y0, door.y1, door.z0], [atlas.door, ...(front === "n" ? [95, 96] : [256, 257]), 0]);
+    assert.deepEqual([tank.z0, tank.z1], [192, 206]);
+    assert.ok(s.decals.length >= 3 && s.decals.every((d) => d.z > 192 && d.x0 >= 64 && d.x1 <= 256 && d.y0 >= 96 && d.y1 <= 256));
+    assert.deepEqual([s.gables, s.solids, s.water], [[], [], []]);
+  }
+});

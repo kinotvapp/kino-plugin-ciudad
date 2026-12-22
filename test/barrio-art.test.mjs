@@ -119,3 +119,50 @@ test("ladera cells: full cells in the extension, none over another or over the d
   }
   assert.deepEqual([a.covers.asphalt, a.covers.sidewalk], [a.ground[0], a.ground[1]]);
 });
+
+// Pixels of a sign line, gutter included: at(x, y) relative to the plate's top-left.
+function plate(line) {
+  const { c, fills } = ctx();
+  const a = paintAtlas(c, 1024, 2048, 2048);
+  fills.length = 0;
+  const s = a.signLine(line), x0 = s.uv.u0 * 2048, y0 = s.uv.v0 * 2048, w = s.uv.u1 * 2048 - x0, h = s.uv.v1 * 2048 - y0, px = new Map();
+  for (const [col, x, y, fw, fh] of fills) {
+    assert.ok([x, y, fw, fh].every(Number.isInteger));
+    for (let j = y; j < y + fh; j++) for (let i = x; i < x + fw; i++) px.set(`${i - x0},${j - y0}`, col);
+  }
+  return { a, s, w, h, at: (x, y) => px.get(`${x},${y}`), px };
+}
+const white = (p) => [...p.px].filter(([k, col]) => { const [x, y] = k.split(",").map(Number); return col === p.at(0, 0) && x >= 6 && y >= 6 && x < p.w - 6 && y < p.h - 6; }).map(([k]) => k).sort().join(";");
+
+test("sign line: a green plate with a white border that runs on into the gutter, white letters inside", () => {
+  const p = plate("CL 16");
+  assert.deepEqual([p.s.w, p.w, p.h], [40, 160, 48]);
+  assert.equal(p.px.size, 168 * 56);
+  for (const [x, y] of [[-4, -4], [0, 0], [163, 51], [80, 2], [2, 24]]) assert.equal(p.at(x, y), p.at(0, 0));
+  assert.notEqual(p.at(4, 4), p.at(0, 0));
+  assert.ok(white(p).length > 0);
+});
+
+test("sign line: painted once; wider for long names, up to 64 units, inside the free part of the extension", () => {
+  const { c, fills } = ctx();
+  const a = paintAtlas(c, 1024, 2048, 2048), first = a.signLine("CL 16"), n = fills.length;
+  assert.equal(a.signLine("cl 16"), first);
+  assert.equal(fills.length, n);
+  assert.equal(a.signLine("LA ESPERANZA").w, 64);
+  const long = a.signLine("AV KINO").w;
+  assert.ok(long > 40 && long < 64);
+  const rects = [first, { uv: a.signPost }, a.signLine("LA ESPERANZA")];
+  for (let i = 10; i < 30; i++) rects.push(a.signLine(`KR ${i}`), a.signLine(`CALLEJON ${i}`));
+  const px = rects.map((r) => [r.uv.u0, r.uv.v0, r.uv.u1, r.uv.v1].map((v) => v * 2048));
+  for (const [i, [x0, y0, x1, y1]] of px.entries()) {
+    assert.ok(x0 >= 1028 && x1 <= 2044 && y0 >= 260 && y1 <= 1020, `${[x0, y0, x1, y1]}`); // below the ladera cells
+    for (const q of px.slice(i + 1)) assert.ok(x1 + 8 <= q[0] || q[2] + 8 <= x0 || y1 + 8 <= q[1] || q[3] + 8 <= y0, "gutters overlap");
+  }
+});
+
+test("sign font: every letter and digit has its own shape, accents and the tilde too", () => {
+  const chars = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ÁÉÍÓÚÑ"];
+  const shapes = chars.map((ch) => white(plate(ch)));
+  assert.ok(shapes.every(Boolean));
+  assert.equal(new Set(shapes).size, chars.length);
+});

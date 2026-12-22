@@ -11,6 +11,7 @@ import { FOV, Z_RUN, placeRadius, keepRadius } from "../game/camera.mjs";
 import { clampCamera } from "../game/kit/td-math.mjs";
 import { KIND, cityKinds, createCitizens } from "../game/citizens.mjs";
 import { createCrossing } from "../game/crossing.mjs";
+import { CITY_AT } from "../tools/layout.mjs";
 
 // Two-lane streets at cells 4-5, 14-15 and 24-25 both ways. The junction at 14-15 x 14-15 has crosswalks two cells deep on
 // its north (rows 12-13) and south (rows 16-17) arms; row 8 is a crosswalk with no lights, half way up the street. Southbound is column 14, northbound 15, eastbound row 15.
@@ -130,11 +131,11 @@ test("a slow car that speeds up counts as coming", () => {
 // cars that touch somebody who was let across. Not counted: cars put on the map after that, off screen and at full
 // speed, which can reach people near the edge (traffic.mjs places them without looking at people).
 const map = await loadTiled(new URL("../game/assets/city.tmj", import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
-// junction: its first cell [c, r]; junction numbers move when the map grows.
+// junction: its first cell [c, r] in the city; junction numbers move when the map grows.
 function simulate({ junction, seed, count = 20, looks = true, parked = [] }) {
   const { cols, rows } = map, kinds = cityKinds(map), cross = (c, r) => kinds[r * cols + c] === KIND.CROSS;
   const lanes = buildLanes(cols, rows, laneRoad(map)), signals = buildSignals(lanes, cols, rows, cross);
-  const at = signals.junctions.map((j) => j.cells[0]).find((k) => k.c === junction[0] && k.r === junction[1]), cam = { x: 0, y: 0, w: 0, h: 0 };
+  const at = signals.junctions.map((j) => j.cells[0]).find((k) => k.c === junction[0] + CITY_AT[0] && k.r === junction[1] + CITY_AT[1]), cam = { x: 0, y: 0, w: 0, h: 0 };
   clampCamera(cam, at.c * T, at.r * T, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   const half = Math.hypot(cam.w, cam.h) / 2, area = { x: cam.x - cam.w / 2 - 128, y: cam.y - cam.h / 2 - 128, w: cam.w + 256, h: cam.h + 256 };
   const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, seed, count, signals }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
@@ -170,8 +171,9 @@ function simulate({ junction, seed, count = 20, looks = true, parked = [] }) {
 }
 
 test("real traffic for 3 minutes: people cross and no moving car touches them", () => {
-  // The last two are by avenues three cells wide, where cars that set off late used to reach the last lane.
-  for (const [junction, seed, count, avenue] of [[[56, 16], 1, 20, 0], [[91, 30], 2, 20, 0], [[20, 70], 3, 20, 0], [[56, 55], 19, 40, 1], [[56, 94], 18, 20, 1]]) {
+  // The last two are by avenues three cells wide, with seeds in which cars that set off late reach the last lane if
+  // people allow only the time for two cells.
+  for (const [junction, seed, count, avenue] of [[[56, 16], 1, 20, 0], [[91, 30], 2, 20, 0], [[20, 70], 3, 20, 0], [[56, 55], 16, 40, 1], [[56, 94], 7, 20, 1]]) {
     const { crossed, overlaps } = simulate({ junction, seed, count });
     assert.ok(crossed[2] > 50 && crossed[3] >= avenue * 30, `junction ${junction}: only ${JSON.stringify(crossed)} crossed`);
     assert.equal(overlaps, 0, `junction ${junction}: overlaps in ${JSON.stringify(crossed)} crossings`);
@@ -204,7 +206,7 @@ test("with cars parked in the lanes near the crosswalks, cars go round them and 
   assert.ok(places.length >= 4, `${places.length} junctions`);
   let rounds = 0, crossed = 0;
   for (let k = 0; k < 4; k++) {
-    const { cell, parked } = places[Math.floor(k * places.length / 4)], m = simulate({ junction: [cell.c, cell.r], seed: k + 1, parked });
+    const { cell, parked } = places[Math.floor(k * places.length / 4)], m = simulate({ junction: [cell.c - CITY_AT[0], cell.r - CITY_AT[1]], seed: k + 1, parked });
     assert.equal(m.overlaps, 0, `junction ${cell.c},${cell.r}: overlaps in ${JSON.stringify(m.crossed)} crossings`);
     rounds += m.rounds; crossed += m.crossed[2] + m.crossed[3];
   }

@@ -4,6 +4,10 @@ const COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
 // Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves. Water covers sand and path.
 const SAND_Z = 0.2, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.85, DUCK_Z = 0.9;
+// A sign's plate is over people's heads, its post under them.
+export const PLATE_H = 12, POST_W = 3, POST_DROP = 18;
+const PLATE_Z = 16.5, POST_Z = 3;
+const LOBBY_W = 22, LOBBY_H = 24, TANK_H = 14, ROOF_Z = 15; // ROOF_Z: over a roof, as the roof props
 const PATH_STEP = 8, BEACH = 10, BANK = 6, RIPPLES = 3, RIPPLE = 48, STRIP = 4;
 
 // 0..1 from integers: ripples look scattered but stay put.
@@ -70,8 +74,24 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       boxes.push({ x0, y0, x1: x0 + COLUMN, y1: y0 + COLUMN, z0: z, z1: z + COLUMN_H, top: props.dark, side: atlas.slab });
     }
   };
+  // A tower keeps its tile's glass walls: only the lobby door and the roof terrace are added.
+  const tower = (x, y, w, h, p) => {
+    for (let r = y / tile; r < (y + h) / tile; r++) for (let c = x / tile; c < (x + w) / tile; c++) cells.set(`${c},${r}`, { roof: atlas.roof[0] });
+    const cx = x + w / 2, cy = p.front === "n" ? y - 1 : y + h;
+    box(cx - LOBBY_W / 2, cy, cx + LOBBY_W / 2, cy + 1, LOBBY_H, atlas.door);
+    const top = p.floors * floorH;
+    boxes.push({ x0: x + 10, y0: y + 10, x1: x + 42, y1: y + 36, z0: top, z1: top + TANK_H, top: atlas.slab, side: atlas.slab });
+    const on = (type, px, py, k) => {
+      const d = PROPS[type];
+      if (d) flat(px - d.w / 2, py - d.h / 2, px + d.w / 2, py + d.h / 2, top + ROOF_Z, propUv(d.cells[k % d.cells.length]));
+    };
+    for (let i = 0; 24 + i * 40 < w - 12; i++) on("bush", x + 24 + i * 40, y + h - 20, i);
+    for (let i = 0; i < 2 && hash(x, y, 0) < 0.5; i++) on("parasol", x + w - 36 - i * 52, y + 36, i);
+  };
   for (const { type, x, y, w, h, properties: p, polyline } of objects) {
-    if (type === "house") {
+    if (type === "house" && p.style === "tower") {
+      tower(x, y, w, h, p);
+    } else if (type === "house") {
       const wall = atlas.houseWalls[p.color];
       let over = { wall, trim: wall }; // a flat house keeps its tile's roof
       if (p.roof === "gable" || p.roof === "zinc") {
@@ -131,6 +151,14 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       line(x, y + LINE, x + LINE, y1 - LINE); line(x1 - LINE, y + LINE, x1, y1 - LINE);
       if (w >= h) line(x + (w - LINE) / 2, y + LINE, x + (w + LINE) / 2, y1 - LINE);
       else line(x + LINE, y + (h - LINE) / 2, x1 - LINE, y + (h + LINE) / 2);
+    } else if (type === "sign") {
+      // (x, y) is the middle of a two-line sign's art: the foot stays put and lines stack up from y + 6.
+      const lines = p.lines.split("|");
+      flat(x - POST_W / 2, y, x + POST_W / 2, y + POST_DROP, POST_Z, atlas.signPost);
+      lines.forEach((text, i) => {
+        const s = atlas.signLine(text), y0 = y + PLATE_H / 2 - (lines.length - i) * PLATE_H;
+        flat(x - s.w / 2, y0, x + s.w / 2, y0 + PLATE_H, PLATE_Z, s.uv);
+      });
     } else if (type !== "pigeons" && Object.hasOwn(PROPS, type)) { // the pigeons are alive: pigeons.mjs
       const d = PROPS[type], px = d.cells[(p.variant ?? 0) % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;
       // Ground props share one height above the walls: their art never overlaps, and one low height keeps the art over
