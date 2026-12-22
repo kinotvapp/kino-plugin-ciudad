@@ -6,14 +6,16 @@ import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
 import { moodOf, SCARED_MS } from "./moods.mjs";
 
-export const DOING = ["walking", "waiting to cross", "crossing", "standing", "fighting Kino", "running away", "on the floor", "startled"];
+export const DOING = ["walking", "waiting to cross", "crossing", "standing", "fighting Kino", "running away", "on the floor", "startled", "fighting", "unconscious", "going after Kino"];
 const WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4; // p.move, private in citizens.mjs
 
 /** What they are doing now, or null (in the water). `on`: whereIs().on, without which crossing looks like walking. */
 export function doingOf(p, fight, on) {
   if (p.sink > 0) return null;
-  if (p.pose === POSE.DOWN) return "on the floor";
+  if (p.pose === POSE.DOWN) return p.out > 0 ? "unconscious" : "on the floor";
   if (fight?.foe === p) return "fighting Kino";
+  if (p.by === "brawl") return "fighting";
+  if (p.after > 0) return "going after Kino";
   if (p.pose || p.move === HELD || p.move === DODGING || p.move === TUCKED) return "startled";
   if (p.scared > 0) return "running away";
   if (p.curb >= 0) return "waiting to cross";
@@ -34,7 +36,8 @@ const list = (items, and) => items.length > 1 ? `${items.slice(0, -1).join(", ")
 // Per language; pairs are [feminine, masculine].
 const WORDS = {
   es: {
-    doing: { walking: "caminando", "waiting to cross": "esperando para cruzar", crossing: "cruzando la calle", standing: "de pie", "fighting Kino": "peleando con Kino", "running away": "huyendo", "on the floor": "en el piso", startled: ["sobresaltada", "sobresaltado"] },
+    doing: { walking: "caminando", "waiting to cross": "esperando para cruzar", crossing: "cruzando la calle", standing: "de pie", "fighting Kino": "peleando con Kino", "running away": "huyendo", "on the floor": "en el piso", startled: ["sobresaltada", "sobresaltado"],
+      fighting: (rival) => `peleando con ${rival}`, unconscious: "inconsciente", "going after Kino": "persiguiendo a Kino" },
     dir: { north: "al norte", south: "al sur", east: "al oriente", west: "al occidente", "north-east": "al nororiente", "north-west": "al noroccidente", "south-east": "al suroriente", "south-west": "al suroccidente" },
     side: { north: "el norte", south: "el sur", east: "el oriente", west: "el occidente", "north-east": "el nororiente", "north-west": "el noroccidente", "south-east": "el suroriente", "south-west": "el suroccidente", centre: "el centro" },
     on: { grass: "en el pasto", sidewalk: "en el andén", crosswalk: "en el paso peatonal", street: "en la calle", park: "en un parque", plaza: "en la plaza", path: "en un sendero", jetty: "en un muelle", bridge: "en el puente", alley: "en un callejón" },
@@ -107,7 +110,8 @@ const WORDS = {
     liveShort: (name, visitor) => visitor ? `De visita; vive en ${name}` : `Vive en ${name}`, withKino: "Con Kino",
   },
   en: {
-    doing: { walking: "walking", "waiting to cross": "waiting to cross", crossing: "crossing the street", standing: "standing", "fighting Kino": "fighting Kino", "running away": "running away", "on the floor": "on the floor", startled: "startled" },
+    doing: { walking: "walking", "waiting to cross": "waiting to cross", crossing: "crossing the street", standing: "standing", "fighting Kino": "fighting Kino", "running away": "running away", "on the floor": "on the floor", startled: "startled",
+      fighting: (rival) => `fighting with ${rival}`, unconscious: "unconscious", "going after Kino": "going after Kino" },
     dir: { north: "north", south: "south", east: "east", west: "west", "north-east": "north-east", "north-west": "north-west", "south-east": "south-east", "south-west": "south-west" },
     side: { north: "the north", south: "the south", east: "the east", west: "the west", "north-east": "the north-east", "north-west": "the north-west", "south-east": "the south-east", "south-west": "the south-west", centre: "the centre" },
     on: { grass: "on the grass", sidewalk: "on the sidewalk", crosswalk: "on the crosswalk", street: "in the street", park: "in a park", plaza: "in the plaza", path: "on a path", jetty: "on a jetty", bridge: "on the bridge", alley: "in an alley" },
@@ -191,10 +195,10 @@ function short(s, max = LINE_MAX) {
 }
 
 /**
- * person: from citizens.mjs; who: what whoIs() of identity.mjs gives; look: LOOKS[person.look]; where: whereIs(); doing: doingOf();
+ * person: from citizens.mjs; who: what whoIs() of identity.mjs gives; look: LOOKS[person.look]; where: whereIs(); doing: doingOf(); rival: the id of whom they are "fighting";
  * memory: from createMemory(); people: whoIs of their neighbours; dead: their spouse drowned; broke: robbed and not home yet; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
  */
-export function describe(person, { who, look, where, doing, memory, people, now, dead = false, broke = false }, lang) {
+export function describe(person, { who, look, where, doing, rival, memory, people, now, dead = false, broke = false }, lang) {
   const W = WORDS[t({ es: "es", en: "en" }, lang)];
   // A text of who or where, in this language, on one line and without its full stop; "" when there is none.
   const say = (v) => String((typeof v === "object" && v ? t(v, lang) : v) ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
@@ -207,13 +211,14 @@ export function describe(person, { who, look, where, doing, memory, people, now,
   const age = who.age && dated ? who.age + birthdaysSince0(person.id, ms) : who.age;
   const born = dated && birthdayOf(person.id), left = born && daysTo(born, ms), birthday = left === 0;
   const colour = (key, i) => { const c = W.colour[key]; return Array.isArray(c) ? c[i] : c; };
-  const doingNow = g(W.doing[doing]), zone = say(where?.zone?.name), home = say(who.lives?.name);
+  const zone = say(where?.zone?.name), home = say(who.lives?.name);
   const near = (where?.near ?? []).slice(0, 3).map((n) => ({ kind: n.kind, name: say(n.name), metres: n.metres, dir: W.dir[n.dir] })).filter((n) => n.name);
   const there = near.find((n) => n.metres === 0), around = near.filter((n) => n.metres !== 0); // at two at once: the first
   // What Kino did, and what others did: somebody's first name when they are at hand.
   const aboutKino = (e) => e.by === "kino" || e.what === "saw_robbery"; // by: there, who was robbed
   const all = memory?.of(person.id) ?? [], events = all.filter(aboutKino), feels = memory?.feels(person.id) ?? 0;
   const nameOf = (id) => say((people ?? []).find((n) => n.id === id)?.first) || W.stranger;
+  const doingNow = doing === "fighting" ? W.doing.fighting(nameOf(rival)) : g(W.doing[doing]);
 
   const address = who.lives?.address, plate = say(address?.plate), house = say(address?.text);
   const street = say(where?.street), outskirts = where?.zone?.outskirts && (say(where.zone.where) || W.outskirts);

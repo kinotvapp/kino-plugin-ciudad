@@ -1,3 +1,4 @@
+import { PETS, PEOPLE_ROWS, UNIFORMS } from "../game/looks.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -100,7 +101,7 @@ test("Kino's 40 fight cells are drawn in the free area of the sheet", () => {
 
 test("people.png holds the citizens' fight cells from 608", () => {
   const img = alphaOf("people.png");
-  assert.deepEqual([img.w, img.h], [2048, 2432]);
+  assert.deepEqual([img.w, img.h], [2048, PEOPLE_ROWS * 64]);
   for (let i = 608; i < 608 + 60 * 10; i++) assertCell(img, i % 32, Math.floor(i / 32), `people cell ${i}`);
 });
 
@@ -191,3 +192,22 @@ test("the eight signs: 32x38 cells with a gutter in the block at x 896, y 0, fil
     assert.ok(n > 500, `cell ${i} has ${n} pixels`);
   }
 });
+
+test("dogs and cats: five coats each, eleven cells a coat, in people.png after the fight cells", () => {
+  assert.deepEqual(Object.keys(PETS.dog), ["brown", "black", "spotted", "golden", "grey"]);
+  assert.deepEqual(Object.keys(PETS.cat), ["grey", "orange", "black", "spotted", "siamese"]);
+  const img = alphaOf("people.png"), used = new Set();
+  for (const [kind, coats] of Object.entries(PETS)) for (const [name, first] of Object.entries(coats)) for (let k = 0; k < 11; k++) {
+    const i = first + k;
+    assert.ok(i >= 1216 && i < 1344, `${kind} ${name} ${k} at ${i}`);
+    used.add(i);
+    assertCell(img, i % 32, Math.floor(i / 32), `${kind} ${name} ${k}`);
+  }
+  assert.equal(used.size, 110);
+});
+
+test("people.png holds the police's cells: filled, feet on the line, off the borders", () => {
+  const img = alphaOf("people.png"), cells = new Set(UNIFORMS.flatMap((u) => [...u.duty, ...u.fight]));
+  for (const i of cells) assertCell(img, i % 32, Math.floor(i / 32), `police cell ${i}`);
+});
+

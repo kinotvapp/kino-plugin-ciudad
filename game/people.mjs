@@ -15,7 +15,7 @@ const SECTOR_PX = 8 * 32, GONE = "ciudad.gone", SAVE_MS = 5000;
 // What changes a walk, made once: manner() is asked for everybody on screen every frame.
 const SAD = { null: "sad", scared: "sad scared", angry: "sad angry" };
 
-export function createPeople({ places, memory, clock, citizens, fight = null, storage, seen = null, seed = 1, lang, tenure }) {
+export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure }) {
   const known = new Map(), felt = new Map(), manners = new Map(), witnessed = new Map(), gone = new Set(), mates = new Map();
   // unread: the saved drowned are not read yet, and nothing may be written over them. owed: some are not written yet.
   let turn = 0, unread = true, owed = false, reading = false, writing = false, triedAt = -Infinity;
@@ -81,7 +81,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
     const where = spot(x, y); // where it happened, not where each one stood
     for (let i = 0, n = 0; i < citizens.count && n < WITNESSES; i++) {
       const p = citizens.at(i);
-      if (p.id === exceptId || p.sink > 0 || (p.pose === POSE.DOWN && p.energy === 0) || Math.hypot(p.x - x, p.y - y) > SEE) continue;
+      if (p.id === exceptId || p.id === by || p.sink > 0 || (p.pose === POSE.DOWN && p.energy === 0) || Math.hypot(p.x - x, p.y - y) > SEE) continue;
       if (seen && (p.x < seen.x || p.x > seen.x + seen.w || p.y < seen.y || p.y > seen.y + seen.h)) continue;
       memory.note(p.id, what, where, by);
       n++;
@@ -144,7 +144,8 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
       }
       return amount;
     },
-    /** What happened to p in the street: "bumped", "hit", "lost_to_kino", "ran_away", "beat_kino", "run_over", "drowned". by: "kino", or null. */
+    /** What happened to p in the street: "bumped", "hit", "lost_to_kino", "ran_away", "beat_kino", "run_over", "drowned". by: "kino", the id of
+     *  who they fought, or null. */
     tell(what, p, by = "kino") {
       if (!p) return;
       if (what === "drowned") return drowned(p);
@@ -160,14 +161,19 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
     mood: (id) => felt.get(id) ?? null,
     /** What changes the way they walk: "sad", "scared" (of Kino), "angry" (with Kino), or null. */
     manner: (id) => manners.get(id) ?? null,
+    /** Are they married to each other? */
+    kin: (a, b) => mateOf(a) === b,
+    /** Would they fight now? Kino, if they are angry with him; else anybody, if anger is what shows. */
+    angry: (id, by) => (by === "kino" ? !!manners.get(id)?.endsWith("angry") : felt.get(id) === "angry"),
     /** { card, mood } for card.mjs, or null when they are not there. */
     card(id) {
       const p = find(id);
       if (!p) return null;
-      const me = who(id), where = places.whereIs(p.x, p.y), others = new Set(neighbours(id));
+      const me = who(id), where = places.whereIs(p.x, p.y), others = new Set(neighbours(id)), rival = brawls?.against(id) ?? -1;
       if (me.spouse !== null) others.add(me.spouse);
       for (const e of memory.records(id)) if (Number.isInteger(e.by)) others.add(e.by);
-      const { card } = describe(p, { broke: !!money.robbed(id), who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, lang);
+      if (rival >= 0) others.add(rival);
+      const { card } = describe(p, { broke: !!money.robbed(id), who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, lang);
       look(id);
       // The colour of the card's second line: their own birthday or their mourning stand there when they have them.
       const widowed = me.spouse !== null && memory.records(id).some((e) => e.what === "neighbour_drowned" && e.by === me.spouse);
