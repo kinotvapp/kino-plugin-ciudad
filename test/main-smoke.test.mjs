@@ -343,7 +343,7 @@ test("after a blow a sign over their head; not over the foe, and the first to be
   assert.ok(signsDrawn().length >= 2);
   const { cars, update } = city.traffic, n = cars.length, counts = [];
   city.traffic.update = noop;
-  for (let i = 0; i < 130; i++) cars.push({ ...cars[0], placed: true, x: -5000, y: -5000, speed: 0 });
+  for (let i = 0; i < 200; i++) cars.push({ ...cars[0], placed: true, x: -5000, y: -5000, speed: 0 });
   assert.equal(signsDrawn().length, 0, "signs outside the budget");
   while (cars.length > n && counts.at(-1) !== 1) { cars.pop(); counts.push(signsDrawn().length); if (counts.at(-1)) break; }
   assert.equal(counts.at(-1), 1, "signs outside the budget");
