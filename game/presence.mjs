@@ -23,6 +23,7 @@ const REACH = 640; // units from their block to where they should be, for them t
 const NEARER = 96; // units nearer than the furthest out of view, to be given their place
 const BUS_MS = 15000; // at a stop, while somebody looks; then they walk on
 const SHUNNED_MS = 90000; // a crosswalk that did not get safe
+const AT_THE_DOOR = 3000, WAIT_OUT = 10000; // ms: just setting off, by a door in view, they wait inside for room in the street, so long at most
 const BACK = 5; // stages looked back over, for a way that comes from out of view
 const STEP = 40; // cells from a stop to the one they walk on to, at least
 const FACE = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] }, INSIDE = 30; // from a door inwards, so far that the roof hides them
@@ -183,7 +184,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
 
   // ---- Out of sight
   function drift(r, dt) {
-    if (r.lies) { if (now > r.lies) r.lies = 0; } else if (r.s && !r.ahead && r.at < now) r.at = Math.min(now, r.at + dt * UNSEEN_HURRY);
+    if (r.held) r.held = false; else if (r.lies) { if (now > r.lies) r.lies = 0; } else if (r.s && !r.ahead && r.at < now) r.at = Math.min(now, r.at + dt * UNSEEN_HURRY);
   }
   // The stage they are at, when it is over or not known.
   function renew(r) {
@@ -223,6 +224,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (!r.lies) at = walks(r.s) ? ways.alongWay(r.way, r.way.length - left(r), spot) : r.s.place;
       if (!inside(area, at.x, at.y)) continue;
       r.far = fromMiddle(view, at.x, at.y);
+      r.held = !r.lies && walks(r.s) && r.at - r.s.from < AT_THE_DOOR && now - r.at < WAIT_OUT && inside(view, r.s.start.x, r.s.start.y) && !!doorOf(r.s.start);
       due.push(r);
     }
     due.sort(nearest);
@@ -317,7 +319,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
 
   // ---- Who is near
-  function record(id) { const r = { id, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, stray: false, dog: false }; lives.set(id, r); return r; }
+  function record(id) { const r = { id, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, stray: false, dog: false }; lives.set(id, r); return r; }
   // The timetable is asked with squares as high as the area, side by side.
   function gather(area) {
     const wide = area.w >= area.h, r = Math.min(area.w, area.h) / 2 + AHEAD, long = Math.max(area.w, area.h) / 2 + AHEAD, cx = area.x + area.w / 2, cy = area.y + area.h / 2, n = Math.ceil(long / r);
