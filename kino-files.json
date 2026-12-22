@@ -482,13 +482,13 @@
     },
     {
       "path": "game/talk-data.mjs",
-      "bytes": 282587,
-      "sha256": "d5e83a729f78175a2d4bafd88ed6c4ab1f8229c115157fe5dbeaaba175745f62"
+      "bytes": 285296,
+      "sha256": "d99e09e6eab255596903061ee75077e355968f7937f2fd051ed2a4d7e29b2cff"
     },
     {
       "path": "game/talk.mjs",
-      "bytes": 58321,
-      "sha256": "1c5f08f30a8ca09f4a39568b2b23bffe033a73f1ac49665b40cf73004d819a40"
+      "bytes": 58987,
+      "sha256": "fa480945bd2c818a3f706f821a9eb36ab0c275c88ae15518382837e5549ad4e0"
     },
     {
       "path": "game/talking.mjs",
