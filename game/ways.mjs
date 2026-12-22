@@ -1,7 +1,7 @@
 // How people walk from one door to another: by sidewalks and paths, over the street only straight across a crosswalk. Pure.
 //
 // createWays({ cols, rows, kinds, lawn, stops, tile = 32 }): kinds is cityKinds' grid; lawn(c, r) the open ground people would rather
-// not cross (lawnOf); stops [{ x, y }] where the bus stops (avenueCorners until the map has them). Points are { x, y } in units; `who`
+// not cross (lawnOf); stops [{ x, y }] where people wait for the bus (stopsOf). Points are { x, y } in units; `who`
 // is a person's id: each has their own side and streets, always the same. Two who walk side by side ask with one `who`.
 //   wayBetween(a, b, who)         { cells: [first, corners..., last], length } or null: cells as r * cols + c, length in units;
 //                                 the last ways asked for are kept and given again: not to be changed
@@ -12,11 +12,14 @@
 //                                 not ask where two of them cross each other
 //   tripBetween(a, b, who)        { first, ride: 0, last: null } on foot, or { first, ride, last } by bus: a way to the stop, the units
 //                                 the bus runs, a way from the stop; null
+// Keep each person's trip while they are on it: what is kept here does not help who asks for everybody in turn. And spread the asking
+// over frames: most ways take well under 1 ms on a PC, the worst (round San Cristóbal's ring) about 10, a phone four times that.
 import { KIND, hash } from "./citizens.mjs";
 const { WALK, CROSS } = KIND;
 
 export const BUS_FROM = 110; // cells: nearer they walk
-export const BUS_SPEED = 4; // times as fast as people: who saves no time by bus walks
+export const BUS_SPEED = 2; // times as fast as people out of sight (160 units a second, 80): who saves no time by bus walks
+const CORNER_FROM = 60; // cells: with no stop of the map nearer, the bus stops at the corners of the avenues
 const DX = [0, 1, 0, -1], DY = [1, 0, -1, 0]; // south, east, north, west: half of citizens' `dir`
 // What a way costs, in half cells: each cell, more over a lawn, a street to cross (they wait), a corner. A line (a row or a column of
 // cells) costs each person up to a fifth more: they keep to one side of the street, and choose among the streets that lead there.
@@ -87,6 +90,12 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
       if (j >= 0) reach(nodeAt[j], stopOf[a], stopFar[a] + apart(cells[a], j));
     }
   }
+  // Who is on a crosswalk goes by the nearer of its ends.
+  for (let a = 0; a < n; a++) if (kinds[cells[a]] === CROSS) for (let d = 0; d < 4; d++) {
+    const j = step(cells[a], d), b = nodeAt[j];
+    if (j < 0 || stopOf[b] < 0 || stopFar[b] + apart(cells[a], j) >= stopFar[a]) continue;
+    stopFar[a] = stopFar[b] + apart(cells[a], j); stopOf[a] = stopOf[b];
+  }
 
   // A*. A state is a cell and the direction one came in: cell * 4 + direction.
   const best = new Int32Array(n * 4), from = new Int32Array(n * 4);
@@ -136,7 +145,7 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
   }
 
   function alongWay(way, distance, out = { x: 0, y: 0, dir: 0 }) {
-    let left = Math.max(0, distance) / tile, c = way.cells[0] % cols, r = Math.floor(way.cells[0] / cols);
+    let left = distance > 0 ? distance / tile : 0, c = way.cells[0] % cols, r = Math.floor(way.cells[0] / cols);
     out.dir = 0;
     for (let k = 1; k < way.cells.length; k++) {
       const dc = way.cells[k] % cols - c, dr = Math.floor(way.cells[k] / cols) - r, far = Math.abs(dc + dr), go = Math.min(left, far);
@@ -176,9 +185,10 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
   }
 
   const middle = (node) => ({ x: (cells[node] % cols + 0.5) * tile, y: (Math.floor(cells[node] / cols) + 0.5) * tile });
+  // shortcut: from any stop a bus goes to any other; by `lines` when they run
   function tripBetween(from, to, who = 0) {
     const a = nodeOf(from), b = nodeOf(to);
-    if (a < 0 || b < 0) return null;
+    if (a < 0 || b < 0 || kinds[cells[b]] !== WALK) return null;
     const s = stopOf[a], t = stopOf[b], stops = s >= 0 && t >= 0 && s !== t, ride = stops ? apart(cells[s], cells[t]) : 0;
     const byBus = stops ? stopFar[a] + stopFar[b] + ride / BUS_SPEED : Infinity, air = apart(cells[a], cells[b]);
     // When even as the crow flies it is too far there is no need to look for the way on foot.
@@ -193,17 +203,27 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
 /** lawn for createWays on a Tiled map: grass off the footpaths, and the sports courts. */
 export function lawnOf(map, tile = 32) {
   const { cols } = map, path = new Set(), courts = map.objects.filter((o) => o.type === "court");
-  for (const { type, x, y, polyline, properties } of map.objects) if (type === "path") for (const p of polyline) {
-    const half = properties.width / 2, cell = (v) => Math.floor(v / tile);
-    for (let r = cell(y + p.y - half); r <= cell(y + p.y + half); r++) for (let c = cell(x + p.x - half); c <= cell(x + p.x + half); c++) path.add(r * cols + c);
-  }
+  const cell = (v) => Math.floor(v / tile);
+  for (const { type, x, y, polyline, properties } of map.objects) if (type === "path") polyline.forEach((p, k) => {
+    const q = polyline[k - 1] ?? p, half = properties.width / 2, n = Math.ceil(Math.hypot(p.x - q.x, p.y - q.y) / (tile / 2)) || 1;
+    for (let i = 1; i <= n; i++) {
+      const px = x + q.x + (p.x - q.x) * i / n, py = y + q.y + (p.y - q.y) * i / n;
+      for (let r = cell(py - half); r <= cell(py + half); r++) for (let c = cell(px - half); c <= cell(px + half); c++) path.add(r * cols + c);
+    }
+  });
   return (c, r) => {
     const x = (c + 0.5) * tile, y = (r + 0.5) * tile;
     return (map.tileAt("ground", c, r)?.id === 2 && !path.has(r * cols + c)) || courts.some((o) => x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h);
   };
 }
 
-/** stops for createWays until the map has its own: the corners at the crosswalks of the avenues. */
+/** stops for createWays: the map's own (`stop` in its layer `transit`), and corners of the avenues where those are far. */
+export function stopsOf(map, kinds, tile = 32) {
+  const own = map.objects.filter((o) => o.type === "stop" && o.layer === "transit");
+  return [...own, ...avenueCorners(map, kinds, tile).filter((p) => own.every((s) => Math.abs(s.x - p.x) + Math.abs(s.y - p.y) > CORNER_FROM * tile))];
+}
+
+/** The corners at the crosswalks of the avenues. */
 export function avenueCorners(map, kinds, tile = 32) {
   const { cols, rows } = map, out = [];
   for (const { type, x, y, w, h } of map.objects) if (type === "avenida") {
