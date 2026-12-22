@@ -77,8 +77,8 @@
     },
     {
       "path": "game/crossing.mjs",
-      "bytes": 4689,
-      "sha256": "80cbbbef1f19acfcbbd4af541c4bfab1fd46646c40f50ab8003d3cee8f8ea489"
+      "bytes": 5359,
+      "sha256": "585bbd9a5b8e3663c73d0a9d3461ea274ee873e8ee8cb667b1973bb9184c300e"
     },
     {
       "path": "game/describe.mjs",
@@ -232,8 +232,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 46642,
-      "sha256": "47216a7d61790238b8994f49d4a7266ec67f77ee6ad7c9c0d5f8a86cabbd50e7"
+      "bytes": 46777,
+      "sha256": "cf968568e45b3fb2c2ffddb960b0dbf3e4070e0e5e31cedb755d407f58ecbf3b"
     },
     {
       "path": "game/memory.mjs",
@@ -427,13 +427,13 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 69607,
-      "sha256": "ee2ac5d2b7557450f82051f000eed23fbfe0cdcc93bf3c7cb52e83167806e459"
+      "bytes": 72123,
+      "sha256": "b03f82b54042d2ac3b316a3ab1b492fbeb17dc51b39610172b5e45b7f6475fcf"
     },
     {
       "path": "game/transit.mjs",
-      "bytes": 11384,
-      "sha256": "014e8131eddcc900c44d10ccd4b28c0e1be8ff3bca68271bec5a17e38c347012"
+      "bytes": 11919,
+      "sha256": "9649119d41601db18f29fc4a745b9d8e8104b40925b9c2883dd5a73ba5609ce7"
     },
     {
       "path": "game/uniform.mjs",

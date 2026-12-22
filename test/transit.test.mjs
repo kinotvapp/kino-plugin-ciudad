@@ -92,7 +92,8 @@ for (const [seed, from] of [[7, 777777], [8, 12345]]) test(`24 hours of buses (s
     return { J, a: a * T, b: b * T };
   });
   const was = tr.buses.map(() => ({ placed: false, x: 0, y: 0, speed: 0, doors: false, since: 0, at: 0, seen: 0 })), left = [[], []], calls = new Map(), service = Array(24).fill(0), trips = [];
-  let nearest = Infinity;
+  const open = [];
+  let nearest = Infinity, shut = 0;
   for (let k = 0; k < 24 * 60000 / DAY_DT; k++) {
     const clock = from + k * DAY_DT, hour = clock === from ? 0 : (k * DAY_DT / 60000) % 24;
     tr.update(k ? DAY_DT : 0, clock, hour);
@@ -115,7 +116,9 @@ for (const [seed, from] of [[7, 777777], [8, 12345]]) test(`24 hours of buses (s
           const hall = cities[seed].map.objects.find((o) => ["station", "portal"].includes(o.type) && o.name === b.next.name);
           assert.ok(b.speed === 0 && Math.abs(b.x - hall.x - hall.w / 2) < 0.01, `${b.next.name}: not at the platform`);
           if (!w.doors) { w.since = k; calls.set(b.next.name, (calls.get(b.next.name) ?? 0) + 1); }
-        } else if (w.doors && w.since) assert.ok(Math.abs((k - w.since) * DAY_DT - 7000) < 60, `doors open ${(k - w.since) * DAY_DT}`);
+        } else if (w.doors && w.since) { const ms = (k - w.since) * DAY_DT; assert.ok(ms > 6940 && ms < 90000, `doors open ${ms}`); open.push(ms); }
+        // shut, but still standing by the platform it just served
+        if (!b.doors && b.speed === 0 && w.placed && !w.doors) { const o = cities[seed].map.objects.find((q) => q.type === "station" && Math.abs((b.x - q.x - q.w / 2) * b.hx - 32) <= 32); if (o && o.name !== b.next.name) shut++; }
       } else if (w.placed) {
         if (w.at) trips.push((k - w.at) * DAY_DT / 1000);
         assert.ok(cities[seed].map.objects.some((o) => o.type === "portal" && w.x - L / 2 >= o.x && w.x + L / 2 <= o.x + o.w), "turns in the street");
@@ -129,6 +132,8 @@ for (const [seed, from] of [[7, 777777], [8, 12345]]) test(`24 hours of buses (s
   assert.ok(nearest >= L - 0.5, `${nearest} between two`);
   assert.ok(Math.max(...trips) < 390, `${Math.max(...trips)} s one way`);
   assert.equal(calls.size, 7, "every station is served");
+  assert.equal(shut, 0, "stood by a platform with its doors shut");
+  if (FULL) console.log(`doors open ${(open.reduce((a, b) => a + b) / open.length / 1000).toFixed(1)} s on average, at most ${Math.max(...open) / 1000}`);
   for (const list of left) {
     // From the portal in the east one bus leaves with each green of its first light: 6 or 7 of the 9 due in three rush hours.
     for (const [a, b, least, most] of [[6, 9, 6, 10], [16, 19, 6, 10], [9, 16, 9, 13], [0, 4.5, 2, 4]]) assert.ok(between(list, a, b) >= least && between(list, a, b) <= most, `${between(list, a, b)} buses from ${a} to ${b}`);
@@ -175,32 +180,35 @@ function depth(a, b) {
   }
   return min;
 }
-// shortcut: a buseta or truck that turns right out of the lane beside swings its tail up to 17 u over the busway, and nothing in
-// traffic.mjs keeps it from doing so beside a bus: those turns are counted, not judged. To be judged once traffic.mjs knows the buses.
-for (const seed of [7, 8]) test(`cars and buses on Carrera 30 keep apart (seed ${seed})`, () => {
-  const { lanes, signals, fleet, trunk } = cities[seed];
-  let near = 0, moved = 0, swings = 0, swung = false;
+// A small bus or a truck that turned right off the avenue or onto it would swing up to 17 u over the busway: they do not (traffic.mjs, wideTurn).
+for (const seed of [7, 8]) test(`cars and buses on Carrera 30 keep apart, and no small bus or truck is ever over a busway (seed ${seed})`, () => {
+  const { map: { cols }, lanes, signals, fleet, trunk } = cities[seed], inJ = new Set(signals.junctions.flatMap((j) => j.cells.map((q) => q.r * cols + q.c)));
+  const busway = (x, y) => { const c = Math.floor(x / T), r = Math.floor(y / T); return (r === trunk.y + 1 || r === trunk.y + 3) && !inJ.has(r * cols + c); };
+  let near = 0, moved = 0, heavies = 0;
   for (const [k, c] of [45, 126, 214, 233, 267, 302, 330].entries()) {
     const tr = fleet(), cars = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count: 20, seed: seed * 10 + k, signals });
     for (let t = DT, start = k * 50000; t < 90000; t += DT) {
       cars.update(DT, c * T, (trunk.y + 2) * T, 900, 520, start + t); tr.update(DT, start + t, 17);
-      let swing = false;
+      for (const q of cars.cars) if (q.placed && q.vehicle.kind === "heavy" && Math.abs(q.y - (trunk.y + 2.5) * T) < 160) {
+        heavies++;
+        for (const a of [-0.5, 0, 0.5]) for (const b of [-0.5, 0.5]) {
+          const { length: l, width: w } = q.vehicle, x = q.x + q.hx * a * l - q.hy * b * w, y = q.y + q.hy * a * l + q.hx * b * w;
+          assert.ok(!busway(x, y), `${q.vehicle.id} at ${q.x / T},${q.y / T} is over the busway, clock ${start + t}`);
+        }
+      }
       all(tr, (b) => {
         if (Math.abs(b.x - c * T) > 1000) return;
         for (const q of cars.cars) if (q.placed && Math.abs(q.x - b.x) < 170 && Math.abs(q.y - b.y) < 90) {
           near++; if (q.speed > 20) moved++;
           const d = depth(q, b), beside = Math.abs(q.y - b.y) > 24; // out of the lane beside, not across the busway
-          if (q.vehicle.kind === "heavy" && q.speed > 0 && beside && q.y !== (Math.floor(q.y / T) + 0.5) * T) { if (d > 2) swing = true; continue; }
           assert.ok(d <= (Math.abs(q.hy) > 0.02 && beside ? 4 : 2), `${q.vehicle.id} at ${q.x / T},${q.y / T} on the bus at ${b.x / T}, ${d} deep, clock ${start + t}`); // 4: the corner of a tail in a turn
         }
       });
-      if (swing && !swung) swings++;
-      swung = swing;
     }
     assert.equal(cars.stats.redEntries, 0);
   }
-  if (FULL) console.log(`seed ${seed}: ${swings} tails of a buseta or truck over a bus in 10 minutes`);
-  assert.ok(near > 1000 && moved > 300, `${near} ${moved}`);
+  if (FULL) console.log(`seed ${seed}: ${near} near a bus, ${moved} of them moving, ${heavies} frames of small buses and trucks on the avenue`);
+  assert.ok(near > 1000 && moved > 300 && heavies > 1000, `${near} ${moved} ${heavies}`);
 });
 
 test("by night: two lights a bus outside the portals, stations lit until 23:30, all within the renderer's batches", () => {

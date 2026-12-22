@@ -292,10 +292,9 @@ test("portrait screen: no car is placed inside the view, and the fleet stays mos
   const [sx, sy] = [centreJ[17].cells[0].c * T + 16, centreJ[17].cells[0].r * T + 16];
   clampCamera(pc, sx, sy, Z_RUN, FOV, 1080 / 2400, cols * T, rows * T);
   const hd = Math.hypot(pc.w, pc.h) / 2;
-  const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed: 3, signals });
-  const was = new Uint8Array(count);
   let placements = 0, inView = 0, placedSum = 0, frames = 0;
-  for (let t = 0; t < 60000; t += STEP) {
+  // Six fleets: how many are about hangs on the luck of one (11.9 to 14.4 of 20, 12.9 on average, before trucks and motorbikes were in it).
+  for (let seed = 1; seed <= 6; seed++) for (let t = 0, tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals }), was = new Uint8Array(count); t < 60000; t += STEP) {
     tr.update(STEP, pc.x, pc.y, keepRadius(hd), placeRadius(hd), t);
     let n = 0;
     for (let i = 0; i < count; i++) {
