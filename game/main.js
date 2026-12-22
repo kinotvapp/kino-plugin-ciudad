@@ -129,6 +129,8 @@ const play = (() => {
   kino.app.onPause?.(() => saveAll(true));
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
   const ahead = { x: 0, y: 0 }, box = { x: 0, y: 0, w: 0, h: 0 }; // where the camera looks ahead of the car he drives; the box around that car
+  let wheel = 0; // 0 on foot to 1 at the wheel: people grow with the camera's height so that Kino stays the same on the screen; seen from a car they do not, or they would be as long as it
+  const figureZ = () => camZ + (Z_WALK - camZ) * wheel;
   let camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
   const signs = {}; // the mood signs' places in the sheet
   let hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0;
@@ -354,6 +356,7 @@ const play = (() => {
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, grid);
       }
       camZ = easeTo(camZ, driving.on ? Z_DRIVE : state.running || ride.aboard ? Z_RUN : Z_WALK, dt, 300);
+      wheel = easeTo(wheel, driving.on ? 1 : 0, dt, 300);
       ahead.x = easeTo(ahead.x, driving.hx * driving.speed * LEAD_S, dt, 500); ahead.y = easeTo(ahead.y, driving.hy * driving.speed * LEAD_S, dt, 500);
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
       clampCamera(cam, me.x + KINO_BOX / 2 + ride.lead.x + ahead.x, me.y + KINO_BOX / 2 + ride.lead.y + ahead.y, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
@@ -455,7 +458,7 @@ const play = (() => {
       // Sprite batch holds 192: cars + pigeons + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
       const vis = lights.filter((L) => lightVisible(L, camX, camY, cam.w, cam.h));
-      const { pigeons, parked } = city, bird = 16 * camZ / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
+      const { pigeons, parked } = city, bird = 16 * figureZ() / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
       // Only the birds on screen are queued, so those elsewhere take nothing from the lights.
       let birds = 0, standing = 0;
       const { buses } = city.transit;
@@ -482,7 +485,7 @@ const play = (() => {
       }
       // Order matters: sprites queued before the first shadow() or person() are ground marks and draw under people.
       // People and every shadow have their own batches; a shadow stays on the ground when its owner jumps.
-      const size = kinoDrawSize(camZ), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
+      const size = kinoDrawSize(figureZ()), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
       // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
       const hidden = city.ride.aboard || city.driving.on || health.blink && !city.dip.sinking && !city.fight.foe;
