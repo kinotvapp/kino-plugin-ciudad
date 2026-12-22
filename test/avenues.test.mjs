@@ -49,7 +49,8 @@ for (const seed of [7, 8]) {
   test(`green medians with room to pass a stopped car, kerb lanes clear of the crossings (seed ${seed})`, () => {
     const grass = props.filter((o) => o.type === "cover" && prop(o, "surface") === "grass"), solids = points.map(foot).filter(Boolean);
     const covered = new Set(grass.flatMap((o) => cellsOf({ x: o.x, y: o.y, w: o.width, h: o.height })).map(String));
-    for (const k of covered) { const [c, r] = k.split(",").map(Number); assert.ok(id(c, r) === 0 && road(c, r) && !signals.junctions.some((j) => j.cells.some((x) => x.c === c && x.r === r)), `green ${k}`); }
+    const platform = (c, r) => r === mid && id(c, r) === 1 && layer("transit").some((o) => { const out = o.type === "portal" ? T : 0; return prop(o, "gate") && c * T >= o.x - out && c * T < o.x + o.width + out && id(c, mid - 1) === 0; }); // a station's cells and the open one before a portal
+    for (const k of covered) { const [c, r] = k.split(",").map(Number); assert.ok(platform(c, r) || (id(c, r) === 0 && road(c, r) && !signals.junctions.some((j) => j.cells.some((x) => x.c === c && x.r === r))), `green ${k}`); }
     for (const o of grass) {
       const flat = o.y / T === mid, n = Math.max(o.width, o.height) / T, x = o.x / T, y = o.y / T;
       const free = Array.from({ length: n }, (_, k) => !solids.some((s) => hit(s, { x: (flat ? x + k : x) * T, y: (flat ? y : y + k) * T, w: T, h: T })));
@@ -58,7 +59,7 @@ for (const seed of [7, 8]) {
       assert.ok(gaps >= (n >= 20 ? 2 : n >= 6 ? 1 : 0), `median ${x},${y} of ${n}: ${gaps} gaps`);
       if (flat) assert.ok(free.slice(0, 8).every(Boolean) && free.slice(-8).every(Boolean), "room for a station at both crosswalks");
     }
-    for (let c = trunk.x; c < trunk.x + trunk.w; c++) assert.equal(covered.has(`${c},${mid}`), id(c, mid) === 0 && !road(c, trunk.y - 1) && !road(c, trunk.y + trunk.h) && c > trunk.x + 1 && c < mayo.x, `median ${c}`);
+    for (let c = trunk.x; c < trunk.x + trunk.w; c++) assert.equal(covered.has(`${c},${mid}`), (id(c, mid) === 0 || platform(c, mid)) && !road(c, trunk.y - 1) && !road(c, trunk.y + trunk.h) && c > trunk.x + 1 && c < mayo.x, `median ${c}`);
     let bays = 0;
     for (const r of [trunk.y - 1, trunk.y + trunk.h]) for (let c = trunk.x; c < mayo.x; c++) if (id(c, r) === 7) {
       bays++;

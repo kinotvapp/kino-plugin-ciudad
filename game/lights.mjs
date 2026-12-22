@@ -32,7 +32,7 @@ export const lampsOn = (hour, id) => { const h = wrap(hour); return h >= 17.75 +
 
 // Colours are how much of the way from the hour's colour to full daylight a light goes in each channel, so a pool never
 // saturates with a hard rim and pales as the day comes. Over 1 widens the bright middle.
-const LAMP = [1, 0.8, 0.36], LANTERN = [1, 0.66, 0.18], POLE = [1, 0.62, 0.14], WINDOW = [1, 0.68, 0.2], PUMP = [0.85, 0.92, 0.95];
+const LAMP = [1, 0.8, 0.36], LANTERN = [1, 0.66, 0.18], POLE = [1, 0.62, 0.14], WINDOW = [1, 0.68, 0.2], PUMP = [0.85, 0.92, 0.95], STATION = [0.95, 0.8, 0.6];
 const LAMPS = { lamp: { rgb: LAMP, size: 270, u: 0.25, v: 0.38 }, streetlamp: { rgb: LAMP, size: 230, u: 0.25, v: 0.38 }, lantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.3 }, streetlantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.3 }, pole: { rgb: POLE, size: 260, u: 0.85, v: 0.53 } }; // u, v: the bulb in the art; a mirrored variant has it on the other side
 const SHOPS = {
   tienda: [0.4, 0.8, 0.45], panaderia: [0.9, 0.6, 0.28], drogueria: [0.3, 0.7, 0.9], corrientazo: [0.95, 0.45, 0.3],
@@ -40,7 +40,7 @@ const SHOPS = {
 };
 const HEAD = [1.3, 1.2, 0.85], TAIL = [1.2, 0.05, 0.03], BLUE = [0, 0.3, 1.5], RED = [1.3, 0, 0.05], SCREEN = [0.45, 0.62, 0.9];
 const SIGNAL = [[0.8, 1.6, 1], [1.6, 1.4, 0.6], [1.6, 0.7, 0.6]]; // green, yellow, red
-const FLOOR_H = 32, SIGN_Z = 16, BEACON_MS = 260;
+const FLOOR_H = 32, SIGN_Z = 16, STATION_Z = 20, BEACON_MS = 260;
 
 /** { list, draw }: list = the map's lights. */
 export function createLights(objects, PROPS) {
@@ -67,7 +67,8 @@ export function createLights(objects, PROPS) {
       const until = type === "gasolinera" ? 30 : 21.7 + 0.6 * hash(id, 3), roof = (p.floors ?? 1) * FLOOR_H + SIGN_Z;
       add(id, x + w / 2, y + h / 2, roof, 110, 110, shop, 1, until);
       for (const f of p.faces ?? "") spill(id, x, y, w, h, f, (f === "n" || f === "s" ? w : h) + 60, 110, shop, 1, until);
-    } else if (type === "pump") add(id, x + w / 2, y + h / 2, 14, 170, 170, PUMP);
+    } else if (type === "station" || type === "portal") add(id, x + w / 2, y + h / 2, STATION_Z, w + 60, h + 90, STATION, 1, 23.5);
+    else if (type === "pump") add(id, x + w / 2, y + h / 2, 14, 170, 170, PUMP);
     else if (type === "house") windows(id, x, y, w, h, p.front === "n" ? "n" : "s");
     else if (type === "door" && !p.shop && p.w) windows(id, p.x0, p.y0, p.w, p.h, p.face);
   }
@@ -101,7 +102,7 @@ export function createLights(objects, PROPS) {
   const signal = (gl, m, g, w, h, z) => { const c = SIGNAL[g]; if (c) gl.light(m.x, m.y, z, w, h, c[0] * (1 - sky[0]), c[1] * (1 - sky[1]), c[2] * (1 - sky[2]), m.angle); };
 
   /** Queues the hour's colour and lights on the renderer. The camera's centre and ground size,
-   *  the cars, Kino and his size, the junctions on screen, their signals and clock (ms). By day it queues nothing. */
+   *  the cars (one that is `inside`, under a roof, shows no lights), Kino and his size, the junctions on screen, their signals and clock (ms). By day it queues nothing. */
   function draw(gl, hour, camX, camY, camW, camH, cars, kinoX, kinoY, kinoSize, junctions, signals, clock) {
     ambientAt(hour, sky);
     gl.ambient(sky[0], sky[1], sky[2]);
@@ -110,7 +111,7 @@ export function createLights(objects, PROPS) {
     view.camX = camX; view.camY = camY; view.w = camW; view.h = camH; view.x = camX - camW / 2; view.y = camY - camH / 2;
     n = 0;
     offer(kinoX, kinoY, 12, kinoSize * 2.6, kinoSize * 2.6, SCREEN[0], SCREEN[1], SCREEN[2]);
-    for (let i = 0; i < cars.length; i++) if (cars[i].placed) car(cars[i], i, hour, clock);
+    for (let i = 0; i < cars.length; i++) if (cars[i].placed && !cars[i].inside) car(cars[i], i, hour, clock);
     const c0 = Math.floor((view.x - 128) / CELL), c1 = Math.floor((view.x + view.w + 128) / CELL), r1 = Math.floor((view.y + view.h + 128) / CELL);
     for (let r = Math.floor((view.y - 128) / CELL); r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const cell = grid.get(r * 4096 + c);

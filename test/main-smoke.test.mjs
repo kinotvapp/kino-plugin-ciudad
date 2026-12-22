@@ -342,7 +342,7 @@ test("the register reaches the streets, and the walk asks how they feel", () => 
   city.people.manner = (id) => (asked.add(id), manner(id));
   step(2);
   city.people.manner = manner;
-  assert.ok(asked.has(p.id), "moods do not change the walk");
+  assert.ok([...asked].filter((id) => city.people.find(id)).length > 3, "moods do not change the walk"); // whoever jumps aside or is held is not asked
 });
 
 test("after a blow a sign over their head; not over the foe, and the first to be left out", () => {

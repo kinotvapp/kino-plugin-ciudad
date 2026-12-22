@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/city.tmj",
-      "bytes": 2300872,
-      "sha256": "d82abea1b643b432f07c29518ac6254d4b1d9729d4b38d2fa26ff127ecbb022f"
+      "bytes": 2305405,
+      "sha256": "3753eeb372afc91a03dbef89376b95542527df83ea17ce689d31b363761f692c"
     },
     {
       "path": "game/assets/city.tsj",
@@ -47,8 +47,8 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 33299,
-      "sha256": "31de5acb278e162adb03fb71f6f76bb0c4d1aec5625e2a2d1e7b179486037320"
+      "bytes": 33650,
+      "sha256": "c3e993d90ccdb72b53df4f628fcfd31e9031590c80e42e9b1ef786235f83e045"
     },
     {
       "path": "game/civic.mjs",
@@ -207,8 +207,8 @@
     },
     {
       "path": "game/lanes.mjs",
-      "bytes": 7429,
-      "sha256": "b1c91ef577ebba8ad8e40ac8651fc9af51949bb5a253b91ccf16fe2157f4b33d"
+      "bytes": 7625,
+      "sha256": "0a88383848a3ba1ef5de721ac8326146bc288db541c8637a05dc52a350e788eb"
     },
     {
       "path": "game/light-cull.mjs",
@@ -217,8 +217,8 @@
     },
     {
       "path": "game/lights.mjs",
-      "bytes": 9512,
-      "sha256": "d7a8565363a116f6d3dbf466dfdd740cdba3986c53452060238c52f71b9c1b95"
+      "bytes": 9759,
+      "sha256": "aecb32217923d940637b042c8b9f91cadb17d5073b5c5cd95725d94bd424c2a2"
     },
     {
       "path": "game/looks.mjs",
@@ -227,8 +227,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 43526,
-      "sha256": "921ad2f7f159dfc4ed35100116bc405f3793bb376ce26e3bbd1c875f063838dc"
+      "bytes": 44977,
+      "sha256": "78c16493e12a7688264d22a6969b2d0042813af79e07f6821e2cb13702f0e44f"
     },
     {
       "path": "game/memory.mjs",
@@ -407,13 +407,23 @@
     },
     {
       "path": "game/sprites/sheet.png",
-      "bytes": 99563,
-      "sha256": "7040edf3d1215b3cd9a0dd18e0e7db1c7b47ffc17c7824ac9f36ab93d306c903"
+      "bytes": 253368,
+      "sha256": "681c61929ac82c90b1c77df65f313510d295bbfb38d867c80f06caa540519b71"
+    },
+    {
+      "path": "game/stations.mjs",
+      "bytes": 4015,
+      "sha256": "ce9e45d3b5b61fa7730f5ed33b17c72d7d4b992c2fdda104773e8ef110d3af0d"
     },
     {
       "path": "game/traffic.mjs",
       "bytes": 69607,
       "sha256": "ee2ac5d2b7557450f82051f000eed23fbfe0cdcc93bf3c7cb52e83167806e459"
+    },
+    {
+      "path": "game/transit.mjs",
+      "bytes": 9622,
+      "sha256": "afd8eed4515907337bce25f220e1ac20ffc265327cb2ea649e9c502a00b778a3"
     },
     {
       "path": "game/uniform.mjs",
@@ -422,8 +432,8 @@
     },
     {
       "path": "game/vehicles.mjs",
-      "bytes": 3666,
-      "sha256": "52ec294c05420b3f802de18c7f02a97e527fa25bb1cab8209678d9eb40ba2f48"
+      "bytes": 7045,
+      "sha256": "fc96521ca8af2cd624acfb5fa00a1925be32234c68198a6149b444bbbc81fecd"
     },
     {
       "path": "game/walker.mjs",
@@ -437,8 +447,8 @@
     },
     {
       "path": "game/ways.mjs",
-      "bytes": 15158,
-      "sha256": "1388393aab5c4fc43d2f63186c2b7e171255832133d661f735014a5ec4180283"
+      "bytes": 15304,
+      "sha256": "7f96768819856cf528d2f5052d9fceb73331d1990f1c916ba44cd2bfa755c544"
     }
   ],
   "packs": {}

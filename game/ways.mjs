@@ -255,7 +255,8 @@ export function lawnOf(map, tile = 32) {
 
 /** stops for createWays: the map's own (`stop` in its layer `transit`), and corners of the avenues where those are far. */
 export function stopsOf(map, kinds, tile = 32) {
-  const own = map.objects.filter((o) => o.type === "stop" && o.layer === "transit");
+  // shortcut: not TransmiKino's stations yet: nobody waits on its platforms until people ride its buses.
+  const own = map.objects.filter((o) => o.type === "stop" && o.layer === "transit" && o.properties?.kind !== "transmikino");
   return [...own, ...avenueCorners(map, kinds, tile).filter((p) => own.every((s) => Math.abs(s.x - p.x) + Math.abs(s.y - p.y) > CORNER_FROM * tile))];
 }
 

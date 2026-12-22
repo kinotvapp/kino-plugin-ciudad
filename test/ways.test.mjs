@@ -295,3 +295,10 @@ test("on foot however far, and round a crosswalk that is to be avoided when anot
   far.run(Infinity);
   assert.deepEqual([far.trip.ride, far.trip.last, far.trip.first.cells.at(-1)], [0, null, cellOf(pair(k)[1])]);
 });
+
+test("nobody takes a TransmiKino station for the stop of their bus yet, and the corners by them stay", () => {
+  const near = map.objects.filter((o) => o.type === "stop" && o.properties.kind === "transmikino"), all = stopsOf(map, kinds);
+  assert.ok(near.length > 0);
+  assert.ok(near.every((s) => all.every((q) => q.x !== s.x || q.y !== s.y)));
+  assert.equal(all.length, stopsOf({ ...map, objects: map.objects.filter((o) => !near.includes(o)), tileAt: map.tileAt }, kinds).length);
+});
