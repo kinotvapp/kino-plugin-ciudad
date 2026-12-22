@@ -183,6 +183,8 @@ const play = (() => {
   const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
   kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); uiDirty = true; refill = true; });
 
+  let started = false;
+  const start = () => { if (!started && !problem) { started = true; load().catch((e) => { problem = e; console.error(e); }); } };
   async function load() {
     if (!gl.available) throw new Error("webgl " + (gl.error || ""));
     const map = await loadTiled("assets/city.tmj", { loadImage: async () => null });
@@ -312,7 +314,7 @@ const play = (() => {
   }
 
   return {
-    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!problem) sfx.ambience(true); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
+    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!problem) sfx.ambience(true); start(); },
     update(dt) {
       if (!city) return;
       city.clock += dt;
@@ -550,8 +552,8 @@ const play = (() => {
     input(e) { if (e.type === "down" && e.key === "b") manager.switch("title", null, FADE); },
     exit() { uiDirty = true; lastDraw = 0; card.hide(); city?.ride.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
-    // On the title nothing moves: the timetable goes on, faster.
-    idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); },
+    // On the title nothing moves: the city is made there, and the timetable goes on, faster.
+    idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); else start(); },
   };
 
   // A blow from the foe; false when Kino cannot be hurt now (fight.mjs).

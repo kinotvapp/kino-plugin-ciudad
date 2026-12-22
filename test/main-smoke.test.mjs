@@ -898,3 +898,32 @@ function obstacleNow() {
 }
 // "Walk", the first button of the title.
 const tapAtWalk = () => { listeners.input({ type: "down", key: "ok" }); };
+
+test("the city is made behind the title, once, also when he sets out before it is done; the day of those about is worked out there", async () => {
+  const { fetch: get } = globalThis, { search } = location, asked = [];
+  globalThis.fetch = (url) => { asked.push(String(url).split("/").at(-1)); return get(url); };
+  location.search = "";
+  try {
+    const g = await open(); // nobody has touched anything
+    assert.deepEqual(asked.filter((f) => f === "homes.json"), ["homes.json"]);
+    const { clock, city } = g, { table } = city.presence, left = clock.ms, { step: more } = table;
+    let states = 0;
+    table.step = (ms, n, ...a) => { states += n; more(ms, n, ...a); };
+    step(60);
+    table.step = more;
+    assert.ok(clock.ms === left && states > 60 * 1000, `${states} states behind the title`);
+    tapAtWalk();
+    assert.ok(until(() => clock.ms > left, 120) && g.city === city, "the city he sees is another");
+    asked.length = 0;
+    for (const type of Object.keys(listeners)) delete listeners[type];
+    globalThis.__g = null;
+    await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
+    step(5);
+    tapAtWalk(); // at once
+    for (const t0 = Date.now(); Date.now() - t0 < 90000 && !__g.city && !__g.problem;) { step(); await new Promise((r) => setTimeout(r, 5)); }
+    assert.ifError(__g.problem);
+    const from = __g.clock.ms;
+    assert.ok(until(() => __g.clock.ms > from, 120), "he never sets out");
+    assert.deepEqual(asked.filter((f) => f === "homes.json"), ["homes.json"]);
+  } finally { globalThis.fetch = get; location.search = search; }
+});
