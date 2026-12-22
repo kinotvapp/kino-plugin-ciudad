@@ -354,8 +354,9 @@ const play = (() => {
       // People and every shadow have their own batches; a shadow stays on the ground when its owner jumps.
       const size = kinoDrawSize(camZ), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
-      const blink = health.blink && !city.dip.sinking; // no blinking while he goes under
-      if (!blink && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
+      // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
+      const hidden = health.blink && !city.dip.sinking && !city.fight.foe;
+      if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
       const order = city.citizens.order(kinoState);
       for (let i = 0; i < order.length; i++) {
         const p = order[i];
@@ -381,7 +382,7 @@ const play = (() => {
         }
       }
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
-      if (!blink && afloat > 0) drawKino(x, y, size * afloat);
+      if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
@@ -435,7 +436,7 @@ const play = (() => {
   // his feet stay put.
   function drawKino(x, y, size) {
     const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : fight.pose, dir = state.dir;
-    const shade = flashLeft > 0 ? 2.5 : 1;
+    const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
     if (pose === POSE.NONE) return gl.sprite(x, y, 12, size, size, state.frame, dir, shade);
     const i = dir * 5 + FIGHT_K[pose];
     gl.sprite(x + KINO_FIGHT.dx[i] / 64 * size, y, 12, size, size, KINO_FIGHT.col + i % KINO_FIGHT.cols, KINO_FIGHT.row + Math.floor(i / KINO_FIGHT.cols), shade);
