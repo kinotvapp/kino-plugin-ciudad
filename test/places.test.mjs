@@ -38,7 +38,7 @@ test("known spots give the right zone", () => {
 
 test("every walkable cell has a zone, side and ground", () => {
   const SIDES = /^(centre|north|south|east|west|(north|south)-(east|west))$/;
-  const ON = new Set(["sidewalk", "crosswalk", "street", "park", "plaza", "path", "jetty", "bridge", "alley"]);
+  const ON = new Set(["sidewalk", "crosswalk", "street", "park", "grass", "plaza", "path", "jetty", "bridge", "alley"]);
   for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
     if (map.tileAt("buildings", c, r)) continue;
     const w = places.whereIs(...at(c, r));
@@ -287,7 +287,7 @@ test("doors, plates and streets of the map are used the day it has them", () => 
   assert.ok(p.homes.some((h) => h.kind === "house" && p.address(h).plate === null));
   assert.equal(p.whereIs(100, 3232).street.es, "Calle 12");
   assert.equal(p.whereIs(100, 3170).street.es, "Calle 12"); // its sidewalk
-  assert.deepEqual(p.whereIs(600, 3180).street, { es: "Calle 12 con Carrera 5", en: "Calle 12 with Carrera 5" });
+  assert.deepEqual(p.whereIs(600, 3180).street, { es: "Calle 12 con Carrera 5", en: "Calle 12 and Carrera 5" });
   assert.equal(p.whereIs(3100, 5020).street.en, "Paseo del Lago");
   assert.equal(p.whereIs(2000, 2000).street, null);
   assert.equal(places.whereIs(100, 3232).street, null);
@@ -361,4 +361,79 @@ test("standing in two places, the smaller or more special one is told", () => {
     assert.ok(!list.some(([k, m]) => k === not && !m), `${c},${r}: ${list}`);
     assert.equal(list.filter(([, m]) => !m).length, 1);
   }
+});
+
+// A made-up map, all sidewalk unless `ground` says otherwise: for what the real one cannot pin.
+const tiny = (objects = [], ground = () => 1, buildings = () => null, cols = 40, rows = 40) => ({
+  cols, rows, layers: [], objects, properties: {},
+  tileAt: (layer, c, r) => c < 0 || r < 0 || c >= cols || r >= rows ? null : layer === "buildings" ? buildings(c, r) : buildings(c, r) ? null : { id: ground(c, r), properties: {} },
+});
+const shop = (type, x, y, w = 64, h = 64) => ({ layer: "shops", type, x, y, w, h, properties: {} });
+const house = (x, y, properties = {}, w = 128, h = 96) => ({ type: "house", x, y, w, h, properties: { front: "s", floors: 2, color: 0, ...properties } });
+const home = (extra) => ({ kind: "house", x: 320, y: 320, face: "s", floor: 1, floors: 2, colour: { es: "azul", en: "blue" }, plate: null, zone: "chapinero", ...extra });
+
+test("an address leaves out what it does not know", () => {
+  const p = createPlaces(tiny());
+  assert.equal(p.address(home({ colour: null })).text.es, "la casa de dos pisos");
+  assert.equal(p.address(home({ floors: undefined })).text.es, "la casa azul");
+  assert.equal(p.address(home({ colour: null, floors: undefined })).text.en, "the house");
+  assert.equal(p.address(home({ floors: 7 })).text.en, "the blue 7-storey house");
+});
+
+test("opposite, next to, near and blocks away", () => {
+  const where = (x, y, face = "s") => createPlaces(tiny([shop("banco", x, y)])).address(home({ face, colour: null, floors: 0 })).text;
+  assert.equal(where(288, 384).es, "la casa, frente al banco"); // 6 m, the way the door faces
+  assert.equal(where(288, 384, "n").es, "la casa, al lado del banco");
+  assert.equal(where(288, 384, "n").en, "the house, next to the bank");
+  assert.equal(where(288, 512).es, "la casa, cerca del banco"); // 18 m
+  assert.equal(where(288, 672).es, "la casa, a una cuadra del banco"); // 33 m
+  assert.equal(where(288, 1152).en, "the house, two blocks from the bank"); // 78 m
+});
+
+test("a back room, an upper floor, a guest house in Chicó, a flat above a shop", () => {
+  const p = createPlaces(tiny([shop("banco", 288, 384)])), bare = { colour: null, floors: 0 };
+  assert.match(p.address(home({ ...bare, back: true })).text.es, /^una pieza al fondo de la casa,/);
+  assert.match(p.address(home({ ...bare, back: true, zone: "chico" })).text.es, /^la casita de huéspedes de la casa,/);
+  assert.match(p.address(home({ ...bare, floor: 2 })).text.en, /^the second floor of the house,/);
+  assert.equal(p.address(home({ kind: "flat", floor: 2, shop: "panaderia" })).text.es, "un apartamento en el segundo piso, encima de la panadería");
+  assert.equal(p.address(home({ kind: "flat", floor: 3, shop: "tienda" })).text.en, "a flat on the third floor, above the corner shop");
+  assert.ok(places.homes.filter((h) => h.shop).length > 50);
+});
+
+test("doors: by `face`, past a garage, with a garden that is lawn and a pool close by", () => {
+  const doorOf = (objects, ground) => createPlaces(tiny(objects, ground)).homes[0];
+  for (const [face, at] of [["n", [80, 64]], ["s", [80, 160]], ["w", [64, 100]], ["e", [160, 100]]]) {
+    const h = doorOf([{ layer: "doors", type: "door", x: face === "w" ? 40 : face === "e" ? 180 : 80, y: face === "n" ? 40 : face === "s" ? 180 : 100, w: 0, h: 0, properties: { x0: 64, y0: 64, w: 96, h: 96, face } }]);
+    assert.deepEqual([h.door.x, h.door.y], at, face);
+  }
+  assert.equal(doorOf([house(64, 64)]).door.x, 128);
+  assert.equal(doorOf([house(64, 64, { garage: true })]).door.x, 96);
+  const behind = (id) => doorOf([house(64, 64)], (c, r) => r === 5 || r === 6 ? id : 1);
+  assert.equal(behind(1).garden, false);
+  const walkAll = createPlaces(tiny([house(64, 64)], (c, r) => r === 5 || r === 6 ? 7 : 1), { kinds: Uint8Array.from({ length: 1600 }, (_, i) => i >= 200 && i < 280 ? KIND.SOLID : KIND.WALK) }).homes[0];
+  assert.deepEqual([walkAll.garden, walkAll.r], [false, 7]); // an alley or a yard is no garden
+  const lawn = createPlaces(tiny([house(64, 64)], (c, r) => r === 5 || r === 6 ? 6 : 1), { kinds: Uint8Array.from({ length: 1600 }, (_, i) => i >= 200 && i < 280 ? KIND.SOLID : KIND.WALK) }).homes[0];
+  assert.equal(lawn.garden, true);
+  const pool = (x) => doorOf([house(64, 64), { type: "pool", x, y: 100, w: 0, h: 0, properties: {} }]).pool;
+  assert.deepEqual([pool(270), pool(300)], [true, false]); // three cells of the walls
+});
+
+test("a door's way out crosses no water, a lake is measured to its shore, nobody lives above petrol pumps", () => {
+  const solid = Uint8Array.from({ length: 1600 }, (_, i) => i >= 200 && i < 280 ? KIND.SOLID : KIND.WALK);
+  const out = (ground) => createPlaces(tiny([house(64, 64)], ground), { kinds: solid }).homes;
+  assert.equal(out(() => 1).length, 1);
+  assert.equal(out((c, r) => r === 5 ? 4 : 1).length, 0);
+  const lake = createPlaces(tiny([{ type: "lake", x: 320, y: 320, w: 320, h: 320, properties: {} }])).find("lake", 0, 480);
+  assert.deepEqual([lake.metres, lake.x], [30, 320]); // 320 units to the shore, not 480 to the middle
+  const block = (c, r) => c >= 5 && c < 9 && r >= 5 && r < 9 ? { id: 8, properties: { floors: 3 } } : null;
+  assert.ok(createPlaces(tiny([], () => 1, block)).homes.length > 0);
+  assert.equal(createPlaces(tiny([shop("gasolinera", 160, 160, 128, 128)], () => 1, block)).homes.length, 0);
+});
+
+test("somewhere that is no point, and lawns", () => {
+  assert.equal(places.zoneAt(NaN, 3), null);
+  assert.equal(places.whereIs(NaN, NaN), null);
+  assert.deepEqual(places.near(NaN, 1), []);
+  assert.equal(places.whereIs(...at(20, 120)).on, "grass"); // a lawn of Chicó, no park
+  assert.equal(createPlaces(tiny([], () => 2)).whereIs(80, 80).on, "park");
 });
