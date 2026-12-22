@@ -39,7 +39,9 @@ const PROP_KINDS = { slide: "playground", swing: "playground" };
 const DIRS = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"];
 const GROUND = { 0: "street", 1: "sidewalk", 3: "crosswalk", 5: "plaza", 7: "alley" }; // grass, closed lawn and the rest: "park"
 
-const SECTOR = 8, HOME_REACH = 12; // cells; SECTOR as in citizens.mjs
+const SECTOR = 8, HOME_REACH = 12, HOME_FAR = 20; // cells; SECTOR as in citizens.mjs. Homes are looked for near, then far
+const HOUSE_HOMES = 2, FLAT_HOMES = 6; // at most, per house and per building door (two a floor)
+const STRAIGHT = 5, ROUND = 6; // cells from a house's door to the walkable ground: straight ahead, else by a short way round
 const FLAT_STEP = 3; // a flat door every few cells of a facade
 const BESIDE = 64; // a street's sidewalk: this close to its road cells one is on that street
 const FACES = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
@@ -106,60 +108,86 @@ function walkKinds(map) {
   return cityKinds(map, (c, r) => touchesSolid(grid, c, r));
 }
 
-// Every front door: the houses', then flats: the old city's from the map's `doors`, the rest (all of them without `doors`) along the building fronts.
-// The green zone's buildings open onto their gardens, not onto a sidewalk.
+// The walkable cell people use from a house's door: straight ahead over its front garden, else the nearest by a short way that
+// crosses no building nor water. null when there is none.
+function spotOf(map, walk, col, row, ahead) {
+  const { cols, rows } = map;
+  const open = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && !map.tileAt("buildings", c, r) && map.tileAt("ground", c, r)?.id !== 4;
+  const walkable = (c, r) => walk[r * cols + c] === KIND.WALK;
+  for (let r = row, k = 0; k < STRAIGHT && open(col, r); k++, r += ahead) if (walkable(col, r)) return [col, r];
+  const seen = new Set([row * cols + col]);
+  for (let ring = open(col, row) ? [[col, row]] : [], step = 1; ring.length && step <= ROUND; step++) {
+    const next = [];
+    for (const [c, r] of ring) {
+      if (walkable(c, r)) return [c, r];
+      for (const [x, y] of [[c, r + ahead], [c - 1, r], [c + 1, r], [c, r - ahead]]) if (open(x, y) && !seen.has(y * cols + x)) { seen.add(y * cols + x); next.push([x, y]); }
+    }
+    ring = next;
+  }
+  return null;
+}
+
+// Every front door: the houses', then the old city's flats, from the map's `doors` or, without them, along the building fronts.
+// A home's `x, y` is the spot on walkable ground; `door` is at the wall, the last bit one walks going home.
 function frontDoors(map, walk) {
   const { cols, rows } = map, out = [], taken = new Set(), housed = new Set(), pumps = new Set();
   const ground = (c, r) => map.tileAt("ground", c, r)?.id;
   const floorsAt = (c, r) => map.tileAt("buildings", c, r)?.properties.floors;
-  const add = (c, r, x, kind, floor, floors, colour, face, plate) => {
+  const add = (c, r, x, door, zone, kind, floors, colour, face, plate, extra) => {
     taken.add(r * cols + c);
-    out.push({ index: out.length, zone: zoneOfCell(c, r).key, x, y: r * CELL + CELL / 2, c, r, kind, floor, floors, colour, face, plate: plate ?? null });
+    out.push({ index: out.length, zone: zone.key, x, y: r * CELL + CELL / 2, c, r, door, kind, floors, colour, face, plate: plate ?? null, ...extra });
   };
-  const flat = (c, r, x, i, floors, face, plate) => add(c, r, x, "flat", floors > 1 ? 2 + hash(1, i, 0) % (floors - 1) : 1, floors, null, face, plate);
+  const flat = (c, r, x, door, floors, face, plate) => add(c, r, x, door, zoneOfCell(c, r), "flat", floors, null, face, plate);
   const cover = (set, { x, y, w, h }) => {
     for (let r = Math.floor(y / CELL); r * CELL < y + h; r++) for (let c = Math.floor(x / CELL); c * CELL < x + w; c++) set.add(r * cols + c);
   };
   for (const o of map.objects) if (o.type === "gasolinera") cover(pumps, o);
+  const pools = map.objects.filter((o) => o.type === "pool");
   for (const o of map.objects) {
     if (o.type !== "house") continue;
     cover(housed, o);
-    const { front, floors, color, garage, plate } = o.properties, r = front === "n" ? o.y / CELL - 1 : (o.y + o.h) / CELL;
-    const door = o.x + (garage ? o.w / 4 : o.w / 2), at = Math.floor(door / CELL);
-    const ahead = Array.from({ length: o.w / CELL }, (_, i) => o.x / CELL + i).sort((a, b) => Math.abs(a - at) - Math.abs(b - at));
-    const free = (c) => walk[r * cols + c] === KIND.WALK && !taken.has(r * cols + c);
-    const c = ahead.find((c) => free(c) && ground(c, r) === 1) ?? ahead.find(free);
-    if (c !== undefined) add(c, r, c === at ? door : c * CELL + CELL / 2, "house", 1, floors, COLOURS[color] ?? null, front, plate);
+    const { front, floors, color, garage, plate } = o.properties, ahead = front === "n" ? -1 : 1;
+    const door = { x: o.x + (garage ? o.w / 4 : o.w / 2), y: front === "n" ? o.y : o.y + o.h };
+    const col = Math.floor(door.x / CELL), row = door.y / CELL - (front === "n" ? 1 : 0);
+    const spot = spotOf(map, walk, col, row, ahead);
+    if (!spot) continue;
+    const [c, r] = spot;
+    const pool = pools.some((p) => p.x > o.x - 3 * CELL && p.x < o.x + o.w + 3 * CELL && p.y > o.y - 3 * CELL && p.y < o.y + o.h + 3 * CELL);
+    add(c, r, c === col ? door.x : c * CELL + CELL / 2, door, zoneOfCell(o.x / CELL, o.y / CELL), "house", floors, COLOURS[color] ?? null, front, plate, { garden: Math.abs(r - row) > 0, pool });
   }
+  // The green zone lives in houses only: no flats there.
+  const green = (c, r) => zoneOfCell(c, r).key === "lago";
   const doors = map.objects.filter((o) => o.type === "door");
   for (const { x, y, properties: p } of doors) {
     const c = Math.floor(x / CELL), r = Math.floor(y / CELL), bc = p.x0 / CELL, br = p.y0 / CELL, floors = floorsAt(bc, br) ?? 1;
-    if ((p.shop && floors < 2) || walk[r * cols + c] !== KIND.WALK || pumps.has(br * cols + bc)) continue;
-    flat(c, r, x, r * 1024 + c, floors, p.face, p.plate);
+    if ((p.shop && floors < 2) || walk[r * cols + c] !== KIND.WALK || pumps.has(br * cols + bc) || green(c, r)) continue;
+    flat(c, r, x, { x: p.face === "w" ? p.x0 : p.face === "e" ? p.x0 + p.w : x, y: p.face === "n" ? p.y0 : p.face === "s" ? p.y0 + p.h : y }, floors, p.face, p.plate);
   }
+  if (doors.length) return out;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const floors = floorsAt(c, r), i = r * cols + c;
-    if (!floors || housed.has(i) || pumps.has(i) || (doors.length && zoneOfCell(c, r).key !== "lago")) continue; // `doors` covers the old city
+    if (!floors || housed.has(i) || pumps.has(i)) continue;
     for (const [face, [dx, dy]] of Object.entries(FACES)) {
       const x = c + dx, y = r + dy;
-      if ((dx ? r : c) % FLAT_STEP || x < 0 || y < 0 || x >= cols || y >= rows || walk[y * cols + x] !== KIND.WALK || (ground(x, y) !== 1 && zoneOfCell(x, y).key !== "lago") || taken.has(y * cols + x)) continue;
-      flat(x, y, x * CELL + CELL / 2, r * 1024 + c, floors, face);
+      if ((dx ? r : c) % FLAT_STEP || x < 0 || y < 0 || x >= cols || y >= rows || walk[y * cols + x] !== KIND.WALK || ground(x, y) !== 1 || taken.has(y * cols + x) || green(x, y)) continue;
+      flat(x, y, x * CELL + CELL / 2, { x: (x - dx / 2) * CELL + CELL / 2, y: (y - dy / 2) * CELL + CELL / 2 }, floors, face);
     }
   }
   return out;
 }
 
-// shortcut: the ids' formula; replace with `sectorOf` / `personId` of citizens.mjs when it exports them.
+// shortcut: the ids' formula; replace with `personId` of citizens.mjs when it exports it.
 const personId = (sx, sy, slot) => (sy * 64 + sx) * 4 + slot;
-const sectorOfId = (id) => ({ sx: Math.floor(id / 4) % 64, sy: Math.floor(id / 256), slot: id % 4 });
-const doorKey = (h) => h.r * 1024 + h.c; // by cell, never by index or map width: a map that grows keeps its homes
+const doorKey = (h) => h.door.y * 16384 + h.door.x; // by place, never by index or map width: a map that grows keeps its homes
 const PAIRS = [[[0, 1], [0, 2], [0, 3]], [[2, 3], [1, 2], [1, 3]]]; // two tries at a couple per sector, each with its stand-ins
 
-// Who lives where and with whom: one sector at a time, from its own people and the doors around it. A home is a door's house,
-// floor, back room or flat, with one or two people in it.
+// Who lives where and with whom. A home is a house, its second floor or back room, or a flat, with one or two people in it.
+// Sectors take theirs column by column from the west, those of their own neighbourhood first, so a map that grows to the east
+// moves nobody who lives out of reach of the new doors.
 function settler(map, walk, doors, perSector, couple) {
-  const { cols, rows } = map, households = new Map();
-  const off = (sx, sy, h) => Math.hypot(Math.max(sx * SECTOR - h.c, h.c - (sx + 1) * SECTOR + 1, 0), Math.max(sy * SECTOR - h.r, h.r - (sy + 1) * SECTOR + 1, 0));
+  const { cols, rows } = map;
+  let table = null;
+  const off = (s, h) => Math.hypot(Math.max(s.sx * SECTOR - h.c, h.c - (s.sx + 1) * SECTOR + 1, 0), Math.max(s.sy * SECTOR - h.r, h.r - (s.sy + 1) * SECTOR + 1, 0));
   const walkable = (sx, sy) => {
     for (let r = sy * SECTOR; r < Math.min(rows, (sy + 1) * SECTOR); r++) for (let c = sx * SECTOR; c < Math.min(cols, (sx + 1) * SECTOR); c++) if (walk[r * cols + c] === KIND.WALK) return true;
     return false;
@@ -176,45 +204,47 @@ function settler(map, walk, doors, perSector, couple) {
     });
     return [...out, ...[...free].map((slot) => [slot])].sort((a, b) => a[0] - b[0]);
   }
-  // The doors a sector's homes open on: its own; with none, a few around it, within reach if there are any, of its neighbourhood if possible.
-  function doorsOf(sx, sy) {
-    const zone = zoneOfCell(sx * SECTOR, sy * SECTOR).key, key = sy * 64 + sx; // a sector's zone: its corner's
-    let near = doors.filter((h) => off(sx, sy, h) <= HOME_REACH);
-    const own = near.filter((h) => !off(sx, sy, h) && h.zone === zone);
-    if (own.length) { // from the one nearest the middle outwards: neighbours share a street
-      const from = (at) => (a, b) => Math.hypot(a.c - at.c, a.r - at.r) - Math.hypot(b.c - at.c, b.r - at.r) || doorKey(a) - doorKey(b);
-      const first = own.sort(from({ c: (sx + 0.5) * SECTOR, r: (sy + 0.5) * SECTOR }))[0];
-      return own.sort(from(first));
+  function settle() {
+    const out = new Map(), taken = new Map(), sectors = [];
+    for (let sx = 0; sx * SECTOR < cols; sx++) for (let sy = 0; sy * SECTOR < rows; sy++) {
+      if (!walkable(sx, sy)) continue;
+      const s = { sx, sy, zone: zoneOfCell(sx * SECTOR, sy * SECTOR).key, at: { x: (sx + 0.5) * SECTOR, y: (sy + 0.5) * SECTOR }, waiting: pairUp(sx, sy) }; // a sector's zone: its corner's
+      s.near = doors.map((h) => ({ h, d: off(s, h) })).filter((n) => n.d <= HOME_FAR);
+      sectors.push(s);
     }
-    // the middle of a park is further than that from any door: the closest ones
-    if (!near.length) { const least = Math.min(...doors.map((h) => off(sx, sy, h))); near = doors.filter((h) => off(sx, sy, h) <= least + 8); }
-    const same = near.filter((h) => h.zone === zone);
-    // scattered, so that sectors without doors of their own do not all knock on one
-    return (same.length ? same : near).sort((a, b) => hash(3, key, doorKey(a)) - hash(3, key, doorKey(b)));
+    const free = (h) => (taken.get(h) ?? 0) < (h.kind === "house" ? HOUSE_HOMES : Math.min(FLAT_HOMES, 2 * h.floors));
+    // Near before far, an empty house before a second home in one, then by the sector's first door: neighbours share a street.
+    const pick = (s, list) => {
+      let best = null, score = Infinity;
+      for (const { h, d } of list) {
+        if (!free(h)) continue;
+        const v = (d > HOME_REACH ? 1e6 : 0) + (taken.get(h) ?? 0) * 1e4 + Math.hypot(h.c - s.at.x, h.r - s.at.y);
+        if (v < score || (v === score && doorKey(h) < doorKey(best))) { best = h; score = v; }
+      }
+      return best;
+    };
+    const move = (s, slots, door) => {
+      const unit = taken.get(door) ?? 0, mix = hash(1, doorKey(door), 0);
+      taken.set(door, unit + 1);
+      const back = door.kind === "house" && unit > 0 && door.floors < 2;
+      const floor = door.floors < 2 ? 1 : door.kind === "flat" ? 2 + (mix + unit) % (door.floors - 1) : 1 + unit;
+      const home = { ...door, floor, flat: unit + 1, unit, back, residents: slots.map((slot) => personId(s.sx, s.sy, slot)) };
+      for (const id of home.residents) out.set(id, home);
+      s.at = { x: door.c, y: door.r };
+    };
+    // Their own neighbourhood first, everybody; only then whoever found no room there goes to another.
+    for (const own of [true, false]) for (const s of sectors) {
+      const list = own ? s.near.filter(({ h }) => h.zone === s.zone) : s.near;
+      s.waiting = s.waiting.filter((slots) => {
+        // further than HOME_FAR only when everything within it is full (the middle of the park)
+        const door = pick(s, list) ?? (own ? null : pick(s, doors.map((h) => ({ h, d: off(s, h) })).sort((a, b) => a.d - b.d).filter((n) => free(n.h)).slice(0, 4)));
+        if (door) move(s, slots, door);
+        return !door;
+      });
+    }
+    return out;
   }
-  function settle(sx, sy) {
-    const list = walkable(sx, sy) ? doorsOf(sx, sy) : [];
-    const bySlot = [];
-    if (!list.length) return bySlot;
-    pairUp(sx, sy).forEach((slots, i) => {
-      // A door each while there are doors; then another floor or a room at the back, before going further away.
-      const door = list[i % list.length], unit = Math.floor(i / list.length), mix = hash(1, doorKey(door), sy * 64 + sx);
-      // a number no other sector gives at this door
-      const flat = ((sy - Math.floor(door.r / SECTOR) + 8) * 16 + sx - Math.floor(door.c / SECTOR) + 8) * 4 + i + 1;
-      const floor = door.floors < 2 ? 1 : door.kind === "flat" ? 2 + (mix + unit) % (door.floors - 1) : 1 + unit % door.floors;
-      const back = door.kind === "house" && unit >= door.floors;
-      const home = { ...door, floor: back ? 1 : floor, flat, unit, back, residents: slots.map((slot) => personId(sx, sy, slot)) };
-      for (const slot of slots) bySlot[slot] = home;
-    });
-    return bySlot;
-  }
-  return (id) => {
-    if (!(id >= 0)) return null;
-    const { sx, sy, slot } = sectorOfId(id), key = sy * 64 + sx;
-    let homes = households.get(key);
-    if (!homes) households.set(key, homes = settle(sx, sy));
-    return homes[slot] ?? null;
-  };
+  return (id) => (table ??= settle()).get(id) ?? null;
 }
 
 const toSegment = (x, y, [ax, ay], [bx, by]) => {
@@ -285,6 +315,8 @@ export function createPlaces(map, { perSector = 3, couple = () => true } = {}) {
     if (home.kind === "flat") what = both(`un apartamento en el ${floor("es")} piso`, `a flat on the ${floor("en")} floor`);
     else {
       what = both(`la casa ${home.colour.es} ${STOREYS[home.floors]?.es ?? `de ${home.floors} pisos`}`, `the ${home.colour.en} ${STOREYS[home.floors]?.en ?? `${home.floors}-storey`} house`);
+      const extra = home.pool ? both(" con piscina", " with a pool") : home.garden ? both(" con antejardín", " with a front garden") : both("", "");
+      what = both(what.es + extra.es, what.en + extra.en);
       if (home.back) what = both(`una pieza al fondo de ${what.es}`, `a room at the back of ${what.en}`);
       else if (home.floor > 1) what = both(`el ${floor("es")} piso de ${what.es}`, `the ${floor("en")} floor of ${what.en}`);
     }
@@ -315,8 +347,10 @@ export function createPlaces(map, { perSector = 3, couple = () => true } = {}) {
   }
 
   const zoneAt = (x, y) => zoneOfCell(Math.floor(x / CELL), Math.floor(y / CELL));
-  const third = (v, size, low, high) => v < size / 3 ? low : v >= size * 2 / 3 ? high : "";
-  const sideAt = (x, y) => [third(y, map.rows * CELL, "north", "south"), third(x, map.cols * CELL, "west", "east")].filter(Boolean).join("-") || "centre";
+  // As people say it, from the statue of the plaza: the middle box is the centre, the old city's other parts lie around it.
+  const heart = map.objects.find((o) => o.type === "statue") ?? { x: map.cols * CELL / 2, y: map.rows * CELL / 2 };
+  const band = (d, back, on, low, high) => d < -back * CELL ? low : d >= on * CELL ? high : "";
+  const sideAt = (x, y) => [band(y - heart.y, 21, 19, "north", "south"), band(x - heart.x, 45, 25, "west", "east")].filter(Boolean).join("-") || "centre";
 
   const inRect = (x, y) => (o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h;
   function onAt(x, y) {

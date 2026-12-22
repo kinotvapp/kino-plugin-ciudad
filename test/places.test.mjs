@@ -41,9 +41,8 @@ test("every walkable cell has a zone, side and ground", () => {
 
 test("side and ground of known spots", () => {
   const w = (c, r) => places.whereIs(...at(c, r));
-  assert.equal(w(84, 66).side, "centre");
-  assert.equal(w(10, 10).side, "north-west");
-  assert.equal(w(160, 160).side, "south-east");
+  // from the plaza: the old city's parts, and La Cancha to the east
+  for (const [c, r, side] of [[84, 66, "centre"], [54, 53, "centre"], [54, 8, "north"], [10, 60, "west"], [54, 100, "south"], [130, 47, "east"], [10, 10, "north-west"], [160, 160, "south-east"]]) assert.equal(w(c, r).side, side, `${c},${r}`);
   assert.equal(w(80, 60).on, "plaza");
   assert.equal(w(86, 144).on, "bridge");
   assert.equal(w(72, 136).on, "jetty");
@@ -85,7 +84,7 @@ test("a hospital and a wider map work the day they exist", () => {
   const wide = { ...map, cols: 250, width: 250 * 32, objects: [...map.objects, { type: "hospital", x: 200 * 32, y: 320, w: 128, h: 128 }] };
   const p = createPlaces(wide), h = p.near(...at(199, 11))[0];
   assert.deepEqual([h.kind, h.zone, h.dir], ["hospital", "ladera", "east"]);
-  assert.equal(p.whereIs(...at(80, 84)).side, "west");
+  assert.equal(p.whereIs(...at(80, 84)).side, "south");
 });
 
 test("wayTo and nearPhrase", () => {
@@ -119,33 +118,59 @@ test("La Ladera is a neighbourhood with its creek, bridges and homes", () => {
   assert.ok(places.homes.filter((h) => h.zone === "ladera").length > 100);
 });
 
-test("every door is on walkable ground, in front of its building", () => {
+test("every door is on walkable ground, a short way from its wall", () => {
   assert.ok(places.homes.length > 500);
   for (const [i, h] of places.homes.entries()) {
     assert.equal(h.index, i);
     // WALK already means joined to a sidewalk: closed yards are SOLID in cityKinds
     assert.equal(walk[h.r * map.cols + h.c], KIND.WALK, `door ${i} at ${h.c},${h.r}`);
     assert.deepEqual([Math.floor(h.x / 32), Math.floor(h.y / 32)], [h.c, h.r]);
-    assert.equal(h.zone, zone(h.c, h.r));
+    assert.ok(Math.hypot(h.x - h.door.x, h.y - h.door.y) <= 7 * 32, `door ${i} is ${h.x},${h.y} from ${h.door.x},${h.door.y}`);
+    if (h.kind !== "flat") continue;
+    assert.notEqual(h.zone, "lago");
     const back = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] }[h.face];
     assert.ok(map.tileAt("buildings", h.c + back[0], h.r + back[1]), `door ${i} has no building behind`);
-    if (h.kind === "flat") for (const o of map.objects) if (o.type === "gasolinera") {
+    for (const o of map.objects) if (o.type === "gasolinera") {
       const x = (h.c + back[0]) * 32, y = (h.r + back[1]) * 32;
       assert.ok(!(x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h), `flat ${i} above a petrol station`);
     }
   }
 });
 
-test("everybody of a walkable sector has a home nearby, the same every time", () => {
-  const again = createPlaces(map, { perSector: 4 }), four = createPlaces(map, { perSector: 4 });
-  for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < 4; slot++) {
-    const id = idOf(sx, sy, slot), h = four.homeOf(id);
-    assert.ok(h, `id ${id} has no home`);
-    assert.deepEqual(again.homeOf(id), h);
-    // the middle of the park round the lake is further than 12 cells from any door: there, one of the closest
-    const off = (o) => Math.hypot(Math.max(sx * 8 - o.c, o.c - sx * 8 - 7, 0), Math.max(sy * 8 - o.r, o.r - sy * 8 - 7, 0));
-    const d = off(h), nearest = Math.min(...places.homes.map(off));
-    assert.ok(nearest <= 12 ? d <= 12 : d <= nearest + 8 && d <= 32, `id ${id}: ${d} cells`);
+test("every house has its door, also behind a front garden", () => {
+  const houses = map.objects.filter((o) => o.type === "house"), doors = places.homes.filter((h) => h.kind === "house");
+  // three hillside houses have their front wall against another building: no way out, nobody lives there
+  assert.equal(doors.length, houses.length - 3);
+  const green = doors.filter((h) => h.zone === "lago");
+  assert.equal(green.length, 59);
+  assert.ok(green.filter((h) => h.garden).length > 40);
+  assert.ok(green.some((h) => h.pool));
+  assert.match(places.address({ ...green.find((h) => h.pool), floor: 1 }).text.es, /^la casa .+ con piscina, /);
+});
+
+test("at most two homes in a house and six in a building door, empty houses first", () => {
+  const p = createPlaces(map), doors = new Map();
+  for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < 3; slot++) {
+    const h = p.homeOf(idOf(sx, sy, slot)), key = h.index;
+    (doors.get(key) ?? doors.set(key, new Set()).get(key)).add(h.flat);
+  }
+  for (const [i, units] of doors) {
+    const h = p.homes[i];
+    assert.ok(units.size <= (h.kind === "house" ? 2 : Math.min(6, 2 * h.floors)), `${h.kind} ${h.c},${h.r}: ${units.size}`);
+  }
+});
+
+test("everybody of a walkable sector has a home, the same every time and near", () => {
+  const off = (sx, sy, o) => Math.hypot(Math.max(sx * 8 - o.c, o.c - sx * 8 - 7, 0), Math.max(sy * 8 - o.r, o.r - sy * 8 - 7, 0));
+  for (const perSector of [2, 4]) {
+    const p = createPlaces(map, { perSector }), again = createPlaces(map, { perSector });
+    for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < perSector; slot++) {
+      const id = idOf(sx, sy, slot), h = p.homeOf(id);
+      assert.ok(h, `id ${id} has no home`);
+      assert.deepEqual(again.homeOf(id), h);
+      // 20 cells with two per sector, but for round the lake, whose 59 houses do not hold everybody who walks there
+      if (perSector === 2 && zone(sx * 8, sy * 8) !== "lago") assert.ok(off(sx, sy, h) <= 20, `id ${id}: ${off(sx, sy, h)} cells`);
+    }
   }
   assert.equal(places.homeOf(-1), null);
   assert.equal(places.homeOf(idOf(walkableSectors[0].sx, walkableSectors[0].sy, 3)), null); // three per sector by default
@@ -156,7 +181,7 @@ test("a home holds one or two: two are a couple, about half of the people live s
     const p = createPlaces(map, { perSector }), units = new Map();
     let people = 0, paired = 0;
     for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < perSector; slot++) {
-      const id = idOf(sx, sy, slot), h = p.homeOf(id), ids = p.residents(h), unit = `${h.c},${h.r},${h.flat}`;
+      const id = idOf(sx, sy, slot), h = p.homeOf(id), ids = p.residents(h), unit = `${h.index},${h.flat}`;
       assert.ok(ids.includes(id) && (ids.length === 1 || ids.length === 2), `${id}: ${ids}`);
       assert.equal(units.get(unit) ?? ids.join(), ids.join(), `two households in ${unit}`);
       units.set(unit, ids.join());
@@ -187,10 +212,14 @@ test("homes west of the hillside stay when the map grows to the east", async () 
   const old = createPlaces(await loadOld());
   const gist = (h) => h && [h.x, h.y, h.kind, h.floor, h.flat, h.residents];
   let n = 0;
-  for (const { sx, sy } of walkableSectors) if (sx * 8 + 8 + 12 <= 163) for (let slot = 0; slot < 3; slot++, n++) {
-    assert.deepEqual(gist(old.homeOf(idOf(sx, sy, slot))), gist(places.homeOf(idOf(sx, sy, slot))), `sector ${sx},${sy} slot ${slot}`);
+  const near = (sx, sy, h) => Math.hypot(Math.max(sx * 8 - h.c, h.c - sx * 8 - 7, 0), Math.max(sy * 8 - h.r, h.r - sy * 8 - 7, 0)) <= 20;
+  for (const { sx, sy } of walkableSectors) if (sx * 8 + 8 + 20 <= 163) for (let slot = 0; slot < 3; slot++) {
+    const a = old.homeOf(idOf(sx, sy, slot)), b = places.homeOf(idOf(sx, sy, slot));
+    if (!near(sx, sy, a) || !near(sx, sy, b)) continue; // sent further than 20 cells: whatever is free, anywhere
+    n++;
+    assert.deepEqual(gist(a), gist(b), `sector ${sx},${sy} slot ${slot}`);
   }
-  assert.ok(n > 1000);
+  assert.ok(n > 800, `${n}`);
 });
 
 test("the outskirts are told apart", () => {
@@ -206,7 +235,7 @@ test("an address in both languages, no plate while the map has none", () => {
     assert.equal(a.plate, h.plate);
     for (const lang of ["es", "en"]) assert.ok(a.text[lang] && !/undefined|null|NaN|\bde el\b|\ba el\b/.test(a.text[lang]), a.text[lang]);
   }
-  assert.match(places.address({ ...places.homes.find((h) => h.kind === "house"), floor: 1 }).text.en, /^the .+ (one|two|three)-storey house, /);
+  assert.match(places.address({ ...places.homes.find((h) => h.kind === "house"), floor: 1 }).text.en, /^the .+ (one|two|three)-storey house( with [a-z ]+)?, /);
   assert.match(places.address({ ...places.homes.find((h) => h.kind === "flat"), floor: 2 }).text.es, /^un apartamento en el segundo piso, /);
 });
 
