@@ -20,6 +20,8 @@ const PLAN = {
   "fountain-stone": [1, 60, "w"], lantern: [1, 13, "w"], well: [1, 30, "w"], "cafe-table": [1, 32, "w"], crafts: [1, 38, "w"],
   geraniums: [3, 20, "w"], bell: [1, 34, "w"], easel: [1, 28, "w"],
   patrol: [1, 48, "h"], "patrol-moto": [1, 25, "h"],
+  airliner: [2, 250, "h"], "airliner-mid": [1, 200, "h"], "light-plane": [2, 78, "w"], "fire-engine": [1, 66, "h"],
+  luggage: [1, 74, "h"], stairs: [1, 48, "h"],
 };
 const png = readFileSync(new URL("../game/sprites/props.png", import.meta.url));
 const W = png.readUInt32BE(16), H = png.readUInt32BE(20);
@@ -42,20 +44,24 @@ test("all ids, variant counts and sizes from the plan", () => {
 
 test("uv boxes are inside the PNG and their own cell's 4 px gutter, without overlap", () => {
   const used = new Set();
-  for (const c of cells) {
+  let blocks = 0;
+  for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) {
+    const n = id === "airliner" || id === "airliner-mid" ? 2 : 1, s = n * 128; // the big planes take 2x2 cells
     assert.ok(c.u0 >= 0 && c.v0 >= 0 && c.u0 < c.u1 && c.v0 < c.v1 && c.u1 <= W && c.v1 <= H, JSON.stringify(c));
-    const x = Math.floor(c.u0 / 128), y = Math.floor(c.v0 / 128);
-    assert.ok(c.u0 >= x * 128 + 4 && c.v0 >= y * 128 + 4 && c.u1 <= x * 128 + 124 && c.v1 <= y * 128 + 124, JSON.stringify(c));
-    used.add(`${x},${y}`);
+    const x = Math.floor(c.u0 / s), y = Math.floor(c.v0 / s);
+    assert.ok(c.u0 >= x * s + 4 && c.v0 >= y * s + 4 && c.u1 <= x * s + s - 4 && c.v1 <= y * s + s - 4, JSON.stringify(c));
+    for (let i = 0; i < n * n; i++) used.add(`${x * n + (i % n)},${y * n + Math.floor(i / n)}`);
+    blocks += n * n;
   }
-  assert.equal(used.size, cells.length, "one art per cell");
+  assert.equal(used.size, blocks, "one art per cell");
 });
 
-test("the garden, ladera, transit, colonial and patrol ids sit in the second half, all the older ones in the first", () => {
+test("the garden, ladera, transit, colonial, patrol and airport ids sit in the second half, all the older ones in the first", () => {
   const second = ["pine", "palm", "mailbox", "grill", "pool", "bridge", "duck", "rock",
     "pole", "tyres", "dish", "hen", "recycler", "stew", "sofa", "basin",
     "shelter", "stop-sign", "taxi-sign", "shelter-wood", "route-map", "taxi-booth",
-    "fountain-stone", "lantern", "well", "cafe-table", "crafts", "geraniums", "bell", "easel", "patrol", "patrol-moto"];
+    "fountain-stone", "lantern", "well", "cafe-table", "crafts", "geraniums", "bell", "easel", "patrol", "patrol-moto",
+    "airliner", "airliner-mid", "light-plane", "fire-engine", "luggage", "stairs"];
   for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) assert.equal(c.u0 >= 1024, second.includes(id), id);
 });
 
@@ -73,6 +79,13 @@ test("the sign and lantern posts' solid is the post base only", () => {
   for (const id of ["stop-sign", "taxi-sign", "lantern"]) {
     const { h, solid } = PROPS[id];
     assert.deepEqual([solid.dx, solid.w, solid.h, solid.dy + solid.h], [-2.5, 5, 4, h / 2], id);
+  }
+});
+
+test("planes block along the fuselage only", () => {
+  for (const id of ["airliner", "airliner-mid", "light-plane"]) {
+    const { w, h, solid } = PROPS[id];
+    assert.ok(Math.abs(solid.w / w - 0.24) < 0.01 && Math.abs(solid.dx + solid.w / 2) < 0.02 && solid.h === h, id);
   }
 });
 
