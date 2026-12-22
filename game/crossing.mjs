@@ -2,9 +2,9 @@
 import { DIR } from "./lanes.mjs";
 import { carOverlaps } from "./hit.mjs";
 
-// LIGHT_MS: the lights must stay red this long. ACROSS_S: the slowest people's time across two lanes, in which a car may
-// also speed up (ACCEL, as in traffic.mjs).
-const LIGHT_MS = 2500, ACROSS_S = 3, ACCEL = 120;
+// For a street two cells wide. LIGHT_MS: the lights must stay red this long. ACROSS_S: the time the slowest people (PACE)
+// need, in which a car may also speed up (ACCEL, as in traffic.mjs). Every further cell adds what it takes them to walk it.
+const LIGHT_MS = 2500, ACROSS_S = 3, PACE = 30, ACCEL = 120;
 
 /** isCross(c, r): a crosswalk cell. safe(c, r, cars, clock): can somebody step onto that cell now? */
 export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 }) {
@@ -24,7 +24,8 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
     while (cross(c0 + dc * len, r0 + dr * len)) len++;
     for (let k = 0; k < len; k++) stripOf[(r0 + dr * k) * cols + c0 + dc * k] = strips.length;
     // stops: the stop nodes whose lane runs through it; turns: those a turn leads through it from
-    strips.push({ stops: [], turns: [], box: { x: c0 * tile, y: r0 * tile, w: (dc * (len - 1) + 1) * tile, h: (dr * (len - 1) + 1) * tile } });
+    const more = Math.max(0, len - 2) * tile / PACE;
+    strips.push({ lightMs: LIGHT_MS + more * 1000, acrossS: ACROSS_S + more, stops: [], turns: [], box: { x: c0 * tile, y: r0 * tile, w: (dc * (len - 1) + 1) * tile, h: (dr * (len - 1) + 1) * tile } });
   });
   nodes.forEach((n, i) => {
     // back along the lane to its stop line, over the crosswalk and, for a lane that leaves a junction, through it
@@ -44,13 +45,13 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
     }
   });
 
-  const red = (lamp, i, clock) => lamp(i, clock) === 2 && lamp(i, clock + LIGHT_MS) === 2;
+  const red = (lamp, i, clock, ms) => lamp(i, clock) === 2 && lamp(i, clock + ms) === 2;
 
   // Can the car get to the strip meanwhile?
   function coming(car, strip, clock) {
-    const v = car.speed, half = car.vehicle.length / 2, { turns } = strips[strip];
-    const near = v < 5 ? 0 : v * LIGHT_MS / 1000 + half + tile;
-    let look = Math.min(v * ACROSS_S + ACCEL * ACROSS_S * ACROSS_S / 2, Math.max(v, car.cruise) * ACROSS_S) + half + tile;
+    const v = car.speed, half = car.vehicle.length / 2, { turns, lightMs, acrossS } = strips[strip];
+    const near = v < 5 ? 0 : v * lightMs / 1000 + half + tile;
+    let look = Math.min(v * acrossS + ACCEL * acrossS * acrossS / 2, Math.max(v, car.cruise) * acrossS) + half + tile;
     let x = car.tx, y = car.ty, d = 0;
     for (let q = -1; q < car.ahead.length; q++) {
       const i = q < 0 ? car.to : car.ahead[q], nx = (nodes[i].c + 0.5) * tile, ny = (nodes[i].r + 0.5) * tile;
@@ -59,8 +60,8 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
       if (stripOf[cell(i)] === strip) return true;
       if (signals.stopOf[i] >= 0 && d + tile / 2 >= half) { // its nose is still behind the line
         // At the line traffic may draw the route again: any turn it could get counts.
-        for (let k = 0; k < turns.length; k++) if (turns[k].stop === i && d + turns[k].dist <= look && !red(turns[k].lamp, i, clock)) return true;
-        if (red(signals.stateOf, i, clock) && red(signals.leftStateOf, i, clock)) look = near; // it will not speed up
+        for (let k = 0; k < turns.length; k++) if (turns[k].stop === i && d + turns[k].dist <= look && !red(turns[k].lamp, i, clock, lightMs)) return true;
+        if (red(signals.stateOf, i, clock, lightMs) && red(signals.leftStateOf, i, clock, lightMs)) look = near; // it will not speed up
       }
       x = nx; y = ny;
     }
@@ -70,8 +71,8 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
   function safe(c, r, cars, clock) {
     const s = c >= 0 && r >= 0 && c < cols && r < rows ? stripOf[r * cols + c] : -1;
     if (s < 0) return true; // no lane there
-    const { stops, box } = strips[s];
-    for (let k = 0; k < stops.length; k++) if (!red(signals.stateOf, stops[k], clock) || !red(signals.leftStateOf, stops[k], clock)) return false;
+    const { stops, box, lightMs } = strips[s];
+    for (let k = 0; k < stops.length; k++) if (!red(signals.stateOf, stops[k], clock, lightMs) || !red(signals.leftStateOf, stops[k], clock, lightMs)) return false;
     for (let i = 0; i < cars.length; i++) if (cars[i].placed && (carOverlaps(cars[i], box) || coming(cars[i], s, clock))) return false;
     return true;
   }
