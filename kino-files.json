@@ -37,13 +37,13 @@
     },
     {
       "path": "game/card.mjs",
-      "bytes": 8306,
-      "sha256": "666ba66242e6b80179f4dfbc2af903c7cf1ee609bc514ce1660009d329d96b34"
+      "bytes": 8816,
+      "sha256": "d00ebe862e39d608789bec0e95a9b79c2bd6c57986f431358c3ca8e7173def56"
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 47799,
-      "sha256": "c252241c107d4eb537bdc88fb2fa37512751b65cc1f6fae14fe7717d9b3d6092"
+      "bytes": 48537,
+      "sha256": "2bac3da61b98262a5e04c4afd994896831113ba986f6fb73c5a5c2d4bc72f95e"
     },
     {
       "path": "game/city-art.mjs",
@@ -187,8 +187,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 21917,
-      "sha256": "6c1b2b6ee09e3a197a3582cec0cfac01b35858218bf05d63d28f1821209220e4"
+      "bytes": 22167,
+      "sha256": "e994572d1e085f8fb332e2f10828187b64f18571a9ab0f1fc6705501ecd6657b"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -227,8 +227,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 44617,
-      "sha256": "2202e2bf045dd2893236e0297d2f21e386a3287ad71909143fde4c24f998332f"
+      "bytes": 44835,
+      "sha256": "b246adf74233ff2a9dd71c741df542839525bebdb2aae90dd4c742689e5ba327"
     },
     {
       "path": "game/memory.mjs",
@@ -277,8 +277,8 @@
     },
     {
       "path": "game/presence.mjs",
-      "bytes": 26694,
-      "sha256": "eb3145a15fa4aabf00c6966b42cf32d2ba86eea46d3c199db7051aa75163ff6b"
+      "bytes": 27007,
+      "sha256": "f7aa72eeb29779cdadcadccca300fa8eb63da25bd66e18b4c2c36069f426a6fe"
     },
     {
       "path": "game/prices.mjs",
@@ -417,18 +417,18 @@
     },
     {
       "path": "game/talk-data.mjs",
-      "bytes": 226369,
-      "sha256": "1d70d3f920bb3b6effa3f9a3433da70cc1a6cc3368bc8d2f3b404df76c100949"
+      "bytes": 226634,
+      "sha256": "5714afb17ebf39b7202a92e76c5ebe49148d252cd22d6f4e0fb0dd1fde8a4173"
     },
     {
       "path": "game/talk.mjs",
-      "bytes": 54388,
-      "sha256": "4ab22686dd46bcdff12d8780504c7e7aaccec5c1f8fe6b73f25483c3a18c0664"
+      "bytes": 54598,
+      "sha256": "8108d036486d43d792ca96d660b4934b4a9dee7edaa40372a83162be64a48641"
     },
     {
       "path": "game/talking.mjs",
-      "bytes": 9657,
-      "sha256": "2b00dec10afd4713f99b7ac40f1efad5b104284d7fe1c903e70d2072df8c9186"
+      "bytes": 11372,
+      "sha256": "f1af07d526a60b64067d8f6a4e7b9c046b4607e6a07f3f28c1beec4a51da8224"
     },
     {
       "path": "game/traffic.mjs",
