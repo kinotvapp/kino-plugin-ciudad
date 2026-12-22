@@ -130,10 +130,11 @@ test("a slow car that speeds up counts as coming", () => {
 // cars that touch somebody who was let across. Not counted: cars put on the map after that, off screen and at full
 // speed, which can reach people near the edge (traffic.mjs places them without looking at people).
 const map = await loadTiled(new URL("../game/assets/city.tmj", import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
+// junction: its first cell [c, r]; junction numbers move when the map grows.
 function simulate({ junction, seed, count = 20, looks = true }) {
   const { cols, rows } = map, kinds = cityKinds(map), cross = (c, r) => kinds[r * cols + c] === KIND.CROSS;
   const lanes = buildLanes(cols, rows, laneRoad(map)), signals = buildSignals(lanes, cols, rows, cross);
-  const at = signals.junctions[junction].cells[0], cam = { x: 0, y: 0, w: 0, h: 0 };
+  const at = signals.junctions.map((j) => j.cells[0]).find((k) => k.c === junction[0] && k.r === junction[1]), cam = { x: 0, y: 0, w: 0, h: 0 };
   clampCamera(cam, at.c * T, at.r * T, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   const half = Math.hypot(cam.w, cam.h) / 2, area = { x: cam.x - cam.w / 2 - 128, y: cam.y - cam.h / 2 - 128, w: cam.w + 256, h: cam.h + 256 };
   const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, seed, count, signals }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
@@ -168,11 +169,11 @@ function simulate({ junction, seed, count = 20, looks = true }) {
 
 test("real traffic for 3 minutes: people cross and no moving car touches them", () => {
   // The last two are by avenues three cells wide, where cars that set off late used to reach the last lane.
-  for (const [junction, seed, count, avenue] of [[8, 1, 20, 0], [17, 2, 20, 0], [34, 3, 20, 0], [29, 19, 40, 1], [50, 18, 20, 1]]) {
+  for (const [junction, seed, count, avenue] of [[[56, 16], 1, 20, 0], [[91, 30], 2, 20, 0], [[20, 70], 3, 20, 0], [[56, 55], 19, 40, 1], [[56, 94], 18, 20, 1]]) {
     const { crossed, overlaps } = simulate({ junction, seed, count });
     assert.ok(crossed[2] > 50 && crossed[3] >= avenue * 30, `junction ${junction}: only ${JSON.stringify(crossed)} crossed`);
     assert.equal(overlaps, 0, `junction ${junction}: overlaps in ${JSON.stringify(crossed)} crossings`);
   }
-  const blind = simulate({ junction: 8, seed: 1, looks: false });
+  const blind = simulate({ junction: [56, 16], seed: 1, looks: false });
   assert.ok(blind.overlaps > 5, `control: ${blind.overlaps} overlaps when nobody looks`);
 });
