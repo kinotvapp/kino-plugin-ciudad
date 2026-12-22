@@ -42,6 +42,64 @@ function axis(rnd, n, lo, hi, avenueAfter) {
   return { cls, blocks };
 }
 
+const LOW = ["tienda", "panaderia", "drogueria", "corrientazo", "taller"], HIGH = ["banco", "drogueria", "panaderia", "corrientazo"];
+const SIDES = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+const dist = (a, b) => Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2);
+const farthestPair = (list) => list.flatMap((a, i) => list.slice(i + 1).map((b) => [a, b])).sort((p, q) => dist(...q) - dist(...p))[0];
+
+// Its own random stream, so adding shops leaves streets and buildings as they were.
+function shopPass(seed, ground, bld, lots, empty, gidOf) {
+  const rnd = mulberry32(seed + 1000);
+  const open = (c, r) => ground[r * N + c] === SIDEWALK && !bld[r * N + c];
+  const faces = ({ x, y, w, h }) => [..."nsew"].filter((f) => {
+    const [dx, dy] = SIDES[f];
+    return Array.from({ length: dx ? h : w }, (_, i) => dx ? open(dx < 0 ? x - 1 : x + w, y + i) : open(x + i, dy < 0 ? y - 1 : y + h)).every(Boolean);
+  }).join("");
+  const objects = [];
+  const add = (type, { x, y, w, h }, properties = []) => objects.push({ id: objects.length + 1, name: "", type, x: x * 32, y: y * 32, width: w * 32, height: h * 32, rotation: 0, visible: true, properties });
+  const shop = (kind, rect, f, floors) => add(kind, rect, [{ name: "faces", type: "string", value: f }, { name: "floors", type: "int", value: floors }]);
+
+  // Gas stations take unbuilt lots; the minimum size relaxes only if a seed has fewer than two that fit.
+  const fronted = empty.map((l) => ({ ...l, faces: faces(l) }));
+  let fit = [];
+  for (const [a, b] of [[5, 4], [4, 4], [4, 3], [3, 3]]) {
+    fit = fronted.filter((l) => l.faces && ((l.w >= a && l.h >= b) || (l.w >= b && l.h >= a)));
+    if (fit.length >= 2) break;
+  }
+  if (fit.length < 2) throw new Error(`makeCity(${seed}): no room for two gas stations`);
+  for (const l of farthestPair(fit)) {
+    const depth = (f) => SIDES[f][0] ? l.w : l.h;
+    const front = [...l.faces].sort((a, b) => depth(b) - depth(a))[0], [dx, dy] = SIDES[front];
+    const len = dx ? l.h : l.w, deep = depth(front);
+    // u runs along the kiosk, v from the back of the lot towards the entrance
+    const rect = (u, v, uw, vh) => {
+      const t = dx + dy > 0 ? v : deep - v - vh;
+      return dx ? { x: l.x + t, y: l.y + u, w: vh, h: uw } : { x: l.x + u, y: l.y + t, w: uw, h: vh };
+    };
+    for (let r = l.y; r < l.y + l.h; r++) for (let c = l.x; c < l.x + l.w; c++) ground[r * N + c] = LOT;
+    const kiosk = rect(0, 0, len, 2);
+    for (let r = kiosk.y; r < kiosk.y + kiosk.h; r++) for (let c = kiosk.x; c < kiosk.x + kiosk.w; c++) bld[r * N + c] = gidOf(2, 2);
+    shop("gasolinera", kiosk, front, 2);
+    for (const u of len >= 5 ? [1, len - 2] : [0, len - 1]) add("pump", rect(u, 2 + Math.floor((deep - 2) / 2), 1, 1));
+  }
+
+  const eligible = lots.map((l) => ({ ...l, faces: faces(l), floors: (bld[l.y * N + l.x] - 9) % 8 + 1 })).filter((l) => l.faces);
+  const cines = farthestPair(eligible.filter((l) => l.floors >= 3).sort((a, b) => b.w * b.h - a.w * a.h).slice(0, 8));
+  // Weighted sample without replacement: corners count double.
+  const picked = eligible.filter((l) => !cines.includes(l)).map((l) => ({ l, key: rnd() ** (l.faces.length > 1 ? 0.5 : 1) }))
+    .sort((a, b) => b.key - a.key).slice(0, Math.round(eligible.length / 3) - 2).map((p) => p.l);
+  const placed = [];
+  for (const l of cines) shop("cine", l, l.faces, l.floors);
+  for (const l of picked) {
+    // the kind whose nearest twin is farthest; a kind not yet in the city wins outright
+    const best = (l.floors <= 3 ? LOW : HIGH).map((kind) => ({ kind, d: Math.min(Infinity, ...placed.filter((p) => p.kind === kind).map((p) => dist(p, l))), tie: rnd() }))
+      .sort((a, b) => (a.d === b.d ? a.tie - b.tie : b.d - a.d))[0];
+    placed.push({ ...l, kind: best.kind });
+    shop(best.kind, l, l.faces, l.floors);
+  }
+  return objects;
+}
+
 export function makeCity(seed = 7) {
   const rnd = mulberry32(seed);
   const X = axis(rnd, 6, 12, 16, 2), Y = axis(rnd, 8, 8, 12, 3);
@@ -85,8 +143,10 @@ export function makeCity(seed = 7) {
     const t = Math.max(0, 1 - d * 1.25);
     return Math.max(2, Math.min(8, Math.round(2 + 6 * t ** 1.3 + (rnd() * 2 - 0.6))));
   };
+  const lots = [], empty = []; // built and unbuilt rectangles, for the shop pass
   const lot = (x0, y0, w, h) => {
-    if (rnd() < 1 / 6) { fill(x0, y0, w, h, rnd() < 0.5 ? LOT : GRASS); return; }
+    if (rnd() < 1 / 6) { empty.push({ x: x0, y: y0, w, h }); fill(x0, y0, w, h, rnd() < 0.5 ? LOT : GRASS); return; }
+    lots.push({ x: x0, y: y0, w, h });
     const floors = floorsAt(x0 + w / 2, y0 + h / 2);
     const style = floors <= 3 && rnd() < 0.6 ? 1 : floors <= 3 ? [0, 2, 3][Math.floor(rnd() * 3)] : Math.floor(rnd() * 4);
     for (let r = y0; r < y0 + h; r++) for (let c = x0; c < x0 + w; c++) bld[at(c, r)] = gidOf(floors, style);
@@ -110,6 +170,8 @@ export function makeCity(seed = 7) {
     } else split(x0, y0, w, h);
   }));
 
+  const objects = shopPass(seed, ground, bld, lots, empty, gidOf);
+
   // Spawn: the sidewalk cell nearest the centre with no lane on it or its 4 neighbours.
   const road = (c, r) => c >= 0 && r >= 0 && c < N && r < N && !apron(c, r) && (ground[at(c, r)] === ASPHALT || ground[at(c, r)] === CROSSWALK) && !bld[at(c, r)];
   const lc = laneCells(buildLanes(N, N, road));
@@ -125,15 +187,15 @@ export function makeCity(seed = 7) {
   const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width: N, height: N, opacity: 1, visible: true, data });
   const tmj = {
     type: "map", version: "1.10", tiledversion: "1.10.2", orientation: "orthogonal", renderorder: "right-down", infinite: false,
-    width: N, height: N, tilewidth: 32, tileheight: 32, nextlayerid: 3, nextobjectid: 1,
+    width: N, height: N, tilewidth: 32, tileheight: 32, nextlayerid: 4, nextobjectid: objects.length + 1,
     properties: [{ name: "spawnCol", type: "int", value: best.c }, { name: "spawnRow", type: "int", value: best.r }, { name: "seed", type: "int", value: seed }],
     tilesets: [{ firstgid: 1, source: "city.tsj" }],
-    layers: [layer(1, "ground", ground.map((t, i) => t + 1 + (apron(i % N, (i / N) | 0) ? APRON : 0))), layer(2, "buildings", bld)],
+    layers: [layer(1, "ground", ground.map((t, i) => t + 1 + (apron(i % N, (i / N) | 0) ? APRON : 0))), layer(2, "buildings", bld), { id: 3, name: "shops", type: "objectgroup", draworder: "topdown", x: 0, y: 0, opacity: 1, visible: true, objects }],
   };
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));
   const tsj = { ...base, name: "city", image: "city_tiles.png" };
-  return { tmj, tsj };
+  return { tmj, tsj, lots };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

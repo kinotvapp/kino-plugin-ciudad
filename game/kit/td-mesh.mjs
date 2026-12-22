@@ -20,14 +20,20 @@ function hash(c, r, seed) {
  *  floors below a neighbour's roof. Walls get one quad per floor so each maps the whole one-floor atlas cell.
  *  Roofs: a parapet (`parapetH` high, `parapetW` thick, uv from `buildingAt(...).trim`, else the wall) runs along
  *  every roof edge whose neighbour has fewer floors; each building (same-floors 4-connected cells) gets one roof tint;
- *  with `props` ({ metal, tank, glass, dark } uv rects) about one roof cell in four gets a small box, placed by `seed`. */
-export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null }) {
+ *  with `props` ({ metal, tank, glass, dark } uv rects) about one roof cell in four gets a small box, placed by `seed`.
+ *  `boxes` ({ x0, y0, x1, y1, z0, z1, top, side }, world units, top/side uv rects) are extra solids without a bottom. */
+export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [] }) {
   // Whole-map pass first, so parapets, tints and details agree across chunk borders.
   const cells = new Array(cols * rows), fl = new Int32Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const b = buildingAt(c, r) ?? null; cells[r * cols + c] = b; fl[r * cols + c] = b ? b.floors : 0; }
   const floorsAt = (c, r) => (c < 0 || r < 0 || c >= cols || r >= rows ? 0 : fl[r * cols + c]);
   const tint = buildingTints(cols, rows, fl, seed);
   const W = parapetW, H = parapetH;
+
+  // Each box goes to the chunk holding its centre (clamped: an overhang may stick out of the map).
+  const span = chunk * tile, at = (p, n) => Math.min(Math.max(Math.floor(p / span), 0), Math.ceil(n / chunk) - 1);
+  const perRow = Math.ceil(cols / chunk), baked = [];
+  for (const b of boxes) (baked[at((b.y0 + b.y1) / 2, rows) * perRow + at((b.x0 + b.x1) / 2, cols)] ??= []).push(b);
 
   const chunks = [];
   for (let r0 = 0; r0 < rows; r0 += chunk) {
@@ -53,6 +59,15 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       // Floors `from`..floors-1, one quad per floor.
       const wall = (ax, ay, bx, by, from, floors, uv, s) => {
         for (let f = from; f < floors; f++) side(ax, ay, bx, by, f * floorH, f * floorH + floorH, uv, s);
+      };
+      // Top and four sides; the bottom is never seen.
+      const block = (x0, y0, x1, y1, z0, z1, top, uv) => {
+        flat(x0, y0, x1, y1, z1, top);
+        side(x0, y1, x1, y1, z0, z1, uv, SOUTH);
+        side(x1, y0, x0, y0, z0, z1, uv, NORTH);
+        side(x1, y1, x1, y0, z0, z1, uv, EAST_WEST);
+        side(x0, y0, x0, y1, z0, z1, uv, EAST_WEST);
+        if (z1 > maxZ) maxZ = z1;
       };
       for (let r = r0; r < r1; r++) {
         for (let c = c0; c < c1; c++) {
@@ -112,7 +127,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           if (zt > maxZ) maxZ = zt;
 
           // Roof detail: EDGE_CLEAR from exterior edges (so clear of the parapet), INNER_CLEAR from the other
-          // edges and beyond any corner post. Top and four sides; the bottom is never seen.
+          // edges and beyond any corner post.
           if (!props) continue;
           const h = hash(c, r, seed);
           if ((h & 3) !== 0) continue;
@@ -125,18 +140,18 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           const sx = Math.floor(hx - lx - dw), sy = Math.floor(hy - ly - dd);
           if (sx < 0 || sy < 0) continue;
           const bx0 = lx + (((h >>> 5) & 1023) % (sx + 1)), by0 = ly + (((h >>> 15) & 1023) % (sy + 1));
-          const bx1 = bx0 + dw, by1 = by0 + dd, bz = top + dh;
-          flat(bx0, by0, bx1, by1, bz, uv);
-          side(bx0, by1, bx1, by1, top, bz, uv, SOUTH);
-          side(bx1, by0, bx0, by0, top, bz, uv, NORTH);
-          side(bx1, by1, bx1, by0, top, bz, uv, EAST_WEST);
-          side(bx0, by0, bx0, by1, top, bz, uv, EAST_WEST);
-          if (bz > maxZ) maxZ = bz;
+          block(bx0, by0, bx0 + dw, by0 + dd, top, top + dh, uv, uv);
         }
+      }
+      // The chunk's rect grows with its boxes, or an overhang would vanish while still on screen.
+      let bx0 = c0 * tile, by0 = r0 * tile, bx1 = c1 * tile, by1 = r1 * tile;
+      for (const b of baked[(r0 / chunk) * perRow + c0 / chunk] ?? []) {
+        block(b.x0, b.y0, b.x1, b.y1, b.z0, b.z1, b.top, b.side);
+        bx0 = Math.min(bx0, b.x0); by0 = Math.min(by0, b.y0); bx1 = Math.max(bx1, b.x1); by1 = Math.max(by1, b.y1);
       }
       if (v.length / 6 > 65536) throw new Error(`td-mesh: chunk at ${c0},${r0} has more than 65536 vertices; use a smaller chunk`);
       chunks.push({
-        x0: c0 * tile, y0: r0 * tile, x1: c1 * tile, y1: r1 * tile, maxZ,
+        x0: bx0, y0: by0, x1: bx1, y1: by1, maxZ,
         vertices: new Float32Array(v), indices: new Uint16Array(idx), tris: idx.length / 3,
       });
     }

@@ -135,3 +135,30 @@ test("city.tmj: no run of adjacent crosswalk cells mixes stripe directions", () 
   assert.ok(seen > 0);
   assert.deepEqual(mixed, []);
 });
+
+const KINDS = ["tienda", "panaderia", "drogueria", "corrientazo", "banco", "cine", "taller", "gasolinera"];
+
+test("shop cells are appended after crossV, inside the atlas, without overlap", () => {
+  const a = paintAtlas(fakeCtx(), 1024);
+  assert.deepEqual([a.crossV.u0 * 1024, a.crossV.v0 * 1024], [4, 3 * 128 + 4]); // cell 24: nothing moved
+  for (const set of [a.signs, a.awnings, a.awningsV]) assert.deepEqual(Object.keys(set), KINDS);
+  const added = [...Object.values(a.signs), ...Object.values(a.awnings), ...Object.values(a.awningsV), a.pump];
+  const all = [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props), a.crossV, ...added];
+  const index = (r) => ((r.v0 * 1024 - 4) / 128) * 8 + (r.u0 * 1024 - 4) / 128;
+  for (const r of added) assert.ok(index(r) > 24 && r.u1 <= 1 && r.v1 <= 1);
+  assert.equal(new Set(all.map(index)).size, all.length);
+});
+
+test("each sign has its own background; awning stripes run outward from the wall", () => {
+  const { ctx, at } = rasterCtx(1024);
+  const a = paintAtlas(ctx, 1024), px = (r, x, y) => at(Math.round(r.u0 * 1024) + x, Math.round(r.v0 * 1024) + y);
+  assert.equal(new Set(KINDS.map((k) => px(a.signs[k], 13, 13))).size, 8);
+  for (const k of KINDS) {
+    assert.notEqual(px(a.signs[k], 1, 1), px(a.signs[k], 13, 13), `${k} has a border`);
+    assert.notEqual(px(a.awnings[k], 5, 60), px(a.awnings[k], 25, 60), `${k} has two tones`);
+    for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) {
+      assert.equal(px(a.awnings[k], x, y), px(a.awnings[k], x, 0));
+      assert.equal(px(a.awningsV[k], x, y), px(a.awnings[k], y, x));
+    }
+  }
+});
