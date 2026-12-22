@@ -405,7 +405,7 @@ const FONT = Object.fromEntries(("A:ehhvhhh B:uhhuhhu C:ehggghe D:uhhhhhu E:vggu
   "N:hhpljhh O:ehhhhhe P:uhhuggg Q:ehhhlid R:uhhukih S:fgge11u T:v444444 U:hhhhhhe V:hhhhha4 W:hhhllla X:hha4ahh Y:hhha444 Z:v1248gv " +
   "0:ehjlphe 1:4c4444e 2:eh1248v 3:v2421he 4:26aiv22 5:vgu11he 6:68guhhe 7:v124888 8:ehhehhe 9:ehhf12c").split(" ").map((g) => g.split(":")));
 const MARKS = { "\u0301": "24", "\u0303": "dm" };
-const glyph = (ch) => {
+export const glyph = (ch) => {
   const [base, mark] = ch.normalize("NFD"), rows = FONT[base];
   return rows && (MARKS[mark] ? MARKS[mark] + rows[0] + rows.slice(2, 5) + rows[6] : rows);
 };

@@ -62,8 +62,8 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 33763,
-      "sha256": "d80af17877331ce467d3d1af0b7d142886b03874e89c348591af7bd127a1f513"
+      "bytes": 33770,
+      "sha256": "ff084fbab21c1800c4bed46d3babc8b16bb01d8d02e61a415c1c9b4adee59ff9"
     },
     {
       "path": "game/civic.mjs",
@@ -457,8 +457,8 @@
     },
     {
       "path": "game/stations.mjs",
-      "bytes": 5862,
-      "sha256": "5892eaf5d72860c5d6f5fd665b8f264c48e4f50b3fc1c587c6f64857f11ccf6a"
+      "bytes": 6746,
+      "sha256": "2fc7d2e74e9042a52e6f2d10c8825078aa7cfcb0c400a15140d7e47cd6527088"
     },
     {
       "path": "game/taking.mjs",
