@@ -1,9 +1,9 @@
-# TransMilenio on the main avenues
+# TransmiKino on the main avenues
 
-Date: 2026-12-22. The owner: "on those main avenues there is a transport service of the city called TransMilenio, with stations
+Date: 2026-12-22. The owner: "on those main avenues there is a transport service of the city of the kind of Bogotá's TransMilenio, with stations
 always along the same route". Long red articulated buses on their own lanes in the middle of the avenue, stations on the median.
 
-## The avenue with TransMilenio: 5 road cells
+## The avenue with TransmiKino: 5 road cells
 
 `sidewalk | cars -> | busway -> | median + stations | <- busway | <- cars | sidewalk`
 
@@ -29,7 +29,7 @@ always along the same route". Long red articulated buses on their own lanes in t
   as agreed for all buses. Full at rush hours: people squeeze in.
 - Kino: walks in by the turnstile, waits, boards when the doors open; the camera follows the bus; or fast travel between stations.
 - Bodies: an articulated bus is two sprites (front, rear) joined at the bellows, about 5.5 cells long and 1 wide.
-- Name: the owner decides whether the published game uses the real name.
+- Name (owner): TransmiKino, everywhere: stations, signs, people's talk. The real name is not used in the game.
 
 ## Agreed with the session "Habitantes de la ciudad"
 
@@ -39,3 +39,10 @@ always along the same route". Long red articulated buses on their own lanes in t
 - No double-parked cars and no stops of ordinary buses in the car lanes of Caracas and Carrera 30.
 - The big buses are a fixed array updated in place: x, y, angle, placed, speed, vehicle.length, vehicle.width.
 - Length by looks: the phone (landscape) shows about 30 x 14 cells walking, 40 x 18 running; 6-9 cells read well.
+
+## Art (tools/cars/trunk-buses-sheet.png, 1254 x 1254, transparent, noses up)
+
+Outlines (x, y, w, h in px): front 242,42 168x574; rear 834,46 172x572; bellows 200,852 242x186 (drawn wider than the bus: scale it to the
+bus's width); feeder 832,692 176x512. At 28 units wide the front is about 96 long, the rear 93, the bellows 21 (overlapping a
+little under both): some 205 units in all, 6.4 cells. The feeder is about 82 long. They move, so they belong to the sprite
+sheet of the live vehicles, not to props.png.
