@@ -1,4 +1,4 @@
-"""Cut the 8 Kino source sheets into game/sprites/kino.png (5 cols x 8 rows of 64x64).
+"""Cut the 8 Kino source sheets into tools/kino/kino-sheet.png (5 cols x 8 rows of 64x64).
 
 Usage: python tools/cut_kino.py [--check]
 """
@@ -9,7 +9,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 DIRS = ["s", "se", "e", "ne", "n", "no", "o", "so"]  # row order = direction index
-OUT = ROOT / "game" / "sprites" / "kino.png"
+OUT = ROOT / "tools" / "kino" / "kino-sheet.png"
 CELL, COLS, FEET = 64, 5, 60
 EMPTY, MIN_AREA = 16, 200  # alpha <= EMPTY is empty; smaller specks are not figures
 
