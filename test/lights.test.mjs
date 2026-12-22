@@ -128,7 +128,7 @@ test("a lamp's light falls under its bulb, a lantern's is warmer, a wall's goes 
   assert.ok(own.z > 5 && own.z < left.z);
   assert.ok(left.w === right.w && left.w < a.w);
   for (const [f, dx, dy] of [["n", 0, -1], ["e", 1, 0], ["s", 0, 1], ["w", -1, 0]]) {
-    const q = createLights([{ id: 1, type: "cine", x: 0, y: 0, w: 100, h: 100, properties: { faces: f } }], PROPS).list[1];
+    const q = createLights([{ id: 1, type: "banco", x: 0, y: 0, w: 100, h: 100, properties: { faces: f } }], PROPS).list[1];
     assert.deepEqual([Math.sign(Math.round(q.x - 50)), Math.sign(Math.round(q.y - 50))], [dx, dy]);
     assert.ok(Math.abs(Math.sin(q.angle) - dx) < 1e-9 && Math.abs(-Math.cos(q.angle) - dy) < 1e-9);
   }

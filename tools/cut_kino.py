@@ -19,6 +19,10 @@ FIGHT_COLS, FIGHT_ROWS = 11, 4
 BORROW = {"se": ("e", False), "ne": ("e", False), "o": ("e", True), "so": ("e", True), "no": ("ne", True)}
 WALK_FRAMES = (0, 1, 3, 0, 0)  # s and n without art: walking frames for guard, punch, kick, hurt, down
 EMPTY, MIN_AREA = 16, 200  # alpha <= EMPTY is empty; smaller specks are not figures
+# The sheets are drawn at different scales (west 20 % larger than north-west), so each one gets its own.
+BODY = 31.0  # the television's size in a cell (square root of its area): what the east sheet had
+BODY_R = 45  # source px: thinner than twice this is not the television
+NUDGE = {"o": 0.99, "s": 1.03}  # by eye: west keeps 1 px from east in height; the front view looked small
 
 
 def figures(path):
@@ -45,6 +49,22 @@ def figures(path):
         xs = np.where((arr[:, :, 3] > 0).any(axis=0))[0]
         out.append(Image.fromarray(arr).crop((xs[0], 0, xs[-1] + 1, arr.shape[0])))
     return out
+
+
+def body_area(g):
+    """Pixels of the television alone: an opening takes the antennas, legs, shoes and hands off the figure."""
+    r = BODY_R
+    n = 2 * r + 1
+    def box(a):  # how many set pixels in the n x n square around each
+        p = np.pad(a.astype(np.int32), ((r + 1, r), (r + 1, r))).cumsum(0).cumsum(1)
+        return p[n:, n:] - p[:-n, n:] - p[n:, :-n] + p[:-n, :-n]
+    solid = np.pad(np.asarray(g)[:, :, 3] >= 128, r + 1)
+    return int((box(box(solid) == n * n) > 0).sum())
+
+
+def scale_for(figs, d):
+    """Source px -> cell px for one sheet: its typical television comes out BODY px a side."""
+    return BODY * NUDGE.get(d, 1) / np.sqrt(np.median([body_area(f) for f in figs]))
 
 
 def feet_middle(g):
@@ -100,7 +120,7 @@ def fight_cells(walk):
         row = cut[path] = cut.get(path) or figures(path)
         if flip:
             row = [f.transpose(Image.FLIP_LEFT_RIGHT) for f in row]
-        k = (box[3] - box[1]) / row[0].height
+        k = scale_for(row[:4], d)  # not the last: somebody sitting has his shoes in front of the television
         for pose, f in enumerate(row):
             kf = min(k, FEET / f.height, (CELL - 2) / f.width)  # must fit inside the cell
             if kf < k:
@@ -118,17 +138,18 @@ def fight_cells(walk):
 
 def build():
     rows = [figures(ROOT / "tools" / "kino" / f"kino-{d}.png") for d in DIRS]
-    frames = [f for r in rows for f in r]
-    k = min(60 / max(f.height for f in frames), CELL / max(f.width for f in frames))
     sheet = Image.new("RGBA", (COLS * CELL, len(DIRS) * CELL), (0, 0, 0, 0))
     for r, row in enumerate(rows):
+        k = scale_for(row, DIRS[r])
+        print(f"kino {DIRS[r]} scale={k:.4f}")
         for c, f in enumerate(row):
+            assert max(f.height * k, f.width * k) <= CELL - 5, f"{DIRS[r]} frame {c} does not fit its cell"
             w, h = max(1, round(f.width * k)), max(1, round(f.height * k))
             g = f.resize((w, h), Image.LANCZOS)
             sheet.alpha_composite(g, (c * CELL + 32 - w // 2, r * CELL + FEET - h))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(OUT)
-    print(f"wrote {OUT} scale={k:.4f}")
+    print(f"wrote {OUT}")
     fight = Image.new("RGBA", (FIGHT_COLS * CELL, FIGHT_ROWS * CELL), (0, 0, 0, 0))
     cells, dx = fight_cells(sheet)
     for i, cell in enumerate(cells):
