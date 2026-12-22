@@ -300,6 +300,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   // junction); a car that has waited too long takes them anyway (brief overlap accepted). Past a stop node only the
   // whole box goes (openBox).
   function tryReserve(car, i) {
+    if (car.short && holdOff(car, i, afterLine(car))) car.short = false; // something else stopped it before its line: it asks the light again
     if (car.nres >= AHEAD) return;
     if (car.short) { // past its line, and held off the junction (elsewhere): on through it with all its cells at once, or not at all
       const q = entryOf(car), w = q > -2 ? through(car, i, q) : null;
@@ -1234,6 +1235,11 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       }
     }
     return { good, open: good && open && conflict(car, i, 0, end) < 0, end, turn, cells };
+  }
+  // The plan index of the first node past the line of the junction ahead, or -1.
+  function afterLine(car) {
+    for (let p = -1; p < PLAN && !inJ[cellOf(planAt(car, p))]; p++) if (stopOf[planAt(car, p)] >= 0) return p + 1;
+    return -1;
   }
   function takeBox(car, i, { end, turn, cells }) {
     car.nres = end;

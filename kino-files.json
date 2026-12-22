@@ -26,6 +26,11 @@
       "sha256": "2c936f68e950d1e7d40025ae4ac1ef96f052914dcd3795076515472affeff7be"
     },
     {
+      "path": "game/busway.mjs",
+      "bytes": 1719,
+      "sha256": "f83294970b849ccebb954d14b9489d3242091b7a07a41fe7595b048876068119"
+    },
+    {
       "path": "game/calendar.mjs",
       "bytes": 1748,
       "sha256": "bf43002902f6493116ec22a93fd435646c7be5e07f178e7216f9506cb648c7f2"
@@ -247,8 +252,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 57139,
-      "sha256": "9648e31bc50eebbe013bf0185eabd5c2c9f4c4e5e9217eff79311ebf6b92130b"
+      "bytes": 57377,
+      "sha256": "8918f9d9ac0bf5f0649f6e1f4ec1eb28a0ee4757398ab2c76870ef072b1b5bde"
     },
     {
       "path": "game/memory.mjs",
@@ -482,13 +487,13 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 82540,
-      "sha256": "7729b91d0dd7dfdefaf1fbedfd84e8d74d89446cfbed730969dfa1a43eec98d1"
+      "bytes": 82927,
+      "sha256": "0edc001f2a2feba76bbb70e971e4cc9bb5e6344c7961105c9da5382a3e8b3655"
     },
     {
       "path": "game/transit.mjs",
-      "bytes": 12485,
-      "sha256": "0e1b5180d7fd1a486f581d20eec9e9a7ad9ad51d5b3355262e6038a4f80b137e"
+      "bytes": 11919,
+      "sha256": "9649119d41601db18f29fc4a745b9d8e8104b40925b9c2883dd5a73ba5609ce7"
     },
     {
       "path": "game/uniform.mjs",

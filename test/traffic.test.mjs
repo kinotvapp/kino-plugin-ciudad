@@ -1522,3 +1522,21 @@ test("left right in front of a car: it backs up as far as it needs, then goes ro
     assert.ok(behind);
   }
 });
+
+test("held off a junction, and stopped by something before it got to its line: once the way is open it asks the light; past the line it goes on", () => {
+  let light = 2;
+  const lamp = { ...allLit(0), stateOf: (i) => (zebraSig.stopOf[i] < 0 ? -1 : light), leftStateOf: (i) => (zebraSig.stopOf[i] < 0 ? -1 : light) };
+  // With the crosswalk's cells as it had them, or none.
+  for (const holds of [true, false]) for (const [v, r, goes] of [["taxi", 29, false], ["taxi", 30, false], ["taxi", 31, true], ["motorbike", 30, false], ["motorbike", 32, true]]) for (const dt of STEPS) {
+    light = 2;
+    const tr = city({ signals: lamp, vehicles: [VEHICLES.find((o) => o.id === v)] }), [car] = tr.cars;
+    go(tr, 0, 4, r, 2);
+    if (holds) { light = 0; drive(tr, 4000, () => car.boxS >= 0, dt); if (!goes) assert.ok(car.boxS >= 0 && car.nres > 3); light = 2; car.boxS = -1; car.nres = car.ahead.findIndex((n) => longLanes.nodes[n].r >= 34); }
+    car.short = true; car.speed = 0; // as in a long run of thefts: the vehicle that Kino had left there is gone, and the light is red by now
+    drive(tr, 5000, null, dt);
+    const over = car.y + car.vehicle.length / 2 > 32 * T + 1 || Math.abs(car.x - 4.5 * T) > 1;
+    assert.deepEqual([over, tr.stats.redEntries], [goes, 0], `${v} from row ${r}: at ${car.x / T},${car.y / T}`);
+    light = 0;
+    assert.ok(goes || drive(tr, 9000, () => car.y > 36 * T || Math.abs(car.x - 4.5 * T) > 3 * T, dt) > 0, "it stays");
+  }
+});

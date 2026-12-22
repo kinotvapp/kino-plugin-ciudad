@@ -1315,6 +1315,23 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   assert.deepEqual([driving.uid, standing.list.includes(p), standing.at(p.x, p.y)], [p.uid, false, null]);
 });
 
+test("beside a vehicle that can be taken: in a talk there is no wheel and no getting in; at the wheel nobody can be talked to", async () => {
+  const p = await talkTo([], (q) => q.move < 2), { standing, taking, driving } = city, { view } = __g;
+  assert.ok(__g.talking.on);
+  const x = centre().x + 40, y = centre().y;
+  standing.put(VEHICLES.find((v) => v.id === "motorbike"), x, y, 0, "beside him");
+  written.length = 0; step(5);
+  assert.ok(!taking.can && !written.includes("wheel"));
+  tapAt(view.viewW - 46, view.viewH - 46); step(5);
+  assert.ok(!taking.busy && !driving.on);
+  __g.talking.stop(); step(3);
+  assert.ok(taking.can, "not even after it");
+  driving.enter(VEHICLES.find((v) => v.id === "taxi"), centre().x, centre().y, 0, "his"); step(2);
+  p.x = centre().x + 30; p.y = centre().y;
+  assert.ok(!__g.talking.can(p.id));
+  driving.leave();
+});
+
 test("at the wheel he runs somebody over: thrown, his doing in their memory, a thump, the car slower; those who see it coming jump", async () => {
   location.search = "?autostart&drive=taxi&at=60,228";
   ({ city, health, stick, clock, memory, card } = await open());

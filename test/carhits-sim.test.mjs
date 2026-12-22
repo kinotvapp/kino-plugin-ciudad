@@ -133,7 +133,7 @@ function play({ junction, seed, blows = true, queue = false, drives = false, fit
     } else if (active) bot();
     kino.alive = active && !(off > 0) && !driving.on; // and then he is gone
     if (active || driving.on) look(kino.x, kino.y);
-    if (drives && !driving.on) standing.tidy((t) => clock < ACTIVE + QUIET - UNSEEN && t.x > seen.x - 64 && t.x < seen.x + seen.w + 64 && t.y > seen.y - 64 && t.y < seen.y + seen.h + 64);
+    if (drives) standing.tidy((t) => clock < ACTIVE + QUIET - UNSEEN && t.x > seen.x - 64 && t.x < seen.x + seen.w + 64 && t.y > seen.y - 64 && t.y < seen.y + seen.h + 64, 0, DT);
     traffic.setObstacle(driving.on ? { x: driving.x - 20, y: driving.y - 20, w: 40, h: 40 } : kino.alive ? { x: kino.x - 4, y: kino.y - 4, w: 8, h: 8 } : null);
     traffic.update(DT, cam.x, cam.y, keepRadius(half), placeRadius(half), clock); transit.update(DT, clock, 12);
     traffic.cars.forEach((c, i) => { if (!c.placed || Math.hypot(c.x - was[i].px, c.y - was[i].py) > 30) born[i] = clock; was[i].px = c.x; was[i].py = c.y; });
@@ -209,7 +209,7 @@ for (const [name, options] of [["the Centro", { junction: pick(0.45), seed: 11 }
   assert.ok(m.taken >= 4 && m.taken - m.gotOut === 0 && m.crashes > 3, `${m.taken} taken, ${m.gotOut} left, ${m.crashes} crashes`);
   assert.ok(m.most <= 4 && m.standing <= 6);
   assert.deepEqual([m.halted, m.outside], [0, 0]);
-  assert.ok(m.longest < CYCLE + 40000, `a car has stood for ${Math.round(m.longest / 1000)} s`);
+  for (const ms of [m.behind, m.longest]) assert.ok(ms < 120000, `a car has stood for ${Math.round(ms / 1000)} s`); // with what he left in view, and after that
   assert.deepEqual([m.red, m.breaker], [0, 0]);
 });
 test("... and there were enough of them", () => assert.ok(all.out >= 30 && all.back >= 10 && all.fights > 0, JSON.stringify(all)));
