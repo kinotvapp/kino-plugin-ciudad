@@ -9,15 +9,37 @@
 //   isNight      from 19:00 to 6:00
 //   text(lang)   "7:05 p. m." in Spanish, "7:05 pm" in English
 //   advance(dtMs)  every update of the play scene
-//   load()       once at start; broken saved data leaves it at `start`
+//   load()       once at start; broken saved data leaves it at `start`. A read that fails writes nothing: it is tried again
+//                at the next save, and what was played meanwhile is added
 //   save(leaving)  writes at most every 10 s of play, `leaving` writes now; a promise only when it writes
 import { t } from "./kit/text.mjs";
 
 const MINUTE = 1000, DAY = 1440 * MINUTE, SAVE_MS = 10000, KEY = "ciudad.clock";
 
 export function createClock({ storage, start = 7 * 60 }) {
-  let ms = start * MINUTE, savedMs = -1, loading = false; // savedMs: ms at the last write, -1 before the first
+  const first = start * MINUTE;
+  // ms at the last write and at the last try, -1 before the first. unread: nothing may be written over what is not read yet.
+  let ms = first, savedMs = -1, triedMs = -1, unread = true, loading = false;
   const minuteOfDay = () => Math.floor(ms % DAY / MINUTE);
+
+  async function load() {
+    if (!unread || loading) return;
+    loading = true;
+    try {
+      const text = await storage.get(KEY);
+      unread = false;
+      const saved = JSON.parse(text);
+      if (saved?.v === 1 && Number.isFinite(saved.ms) && saved.ms >= 0) ms = saved.ms + (ms - first); // plus what was played meanwhile
+    } catch { /* not read: tried again at the next save; or nothing usable saved */ }
+    loading = false;
+  }
+
+  async function write() {
+    if (unread) await load();
+    if (unread) return;
+    const at = ms;
+    try { await storage.set(KEY, JSON.stringify({ v: 1, ms: at })); savedMs = triedMs = at; } catch { /* next time */ }
+  }
 
   return {
     get ms() { return ms; },
@@ -30,20 +52,11 @@ export function createClock({ storage, start = 7 * 60 }) {
       return `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${t({ es: `${half}. m.`, en: `${half}m` }, lang)}`;
     },
     advance(dtMs) { if (dtMs > 0 && dtMs < Infinity) ms += dtMs; },
-    async load() {
-      loading = true;
-      const before = ms;
-      try {
-        const saved = JSON.parse(await storage.get(KEY));
-        if (saved?.v === 1 && Number.isFinite(saved.ms) && saved.ms >= 0) ms = saved.ms + (ms - before); // plus what was played meanwhile
-      } catch { /* nothing usable saved */ }
-      loading = false;
-    },
+    load,
     save(leaving = false) {
-      if (loading || ms === savedMs || (!leaving && savedMs >= 0 && ms - savedMs < SAVE_MS)) return;
-      const previous = savedMs, value = JSON.stringify({ v: 1, ms });
-      savedMs = ms;
-      return (async () => { try { await storage.set(KEY, value); } catch { savedMs = previous; } })();
+      if (loading || ms === savedMs || (!leaving && triedMs >= 0 && ms - triedMs < SAVE_MS)) return;
+      triedMs = ms;
+      return write();
     },
   };
 }
