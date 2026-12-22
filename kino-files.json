@@ -22,8 +22,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 12321,
-      "sha256": "e8c545b69ee0788aec1b020b7bffbfe3ac876902fdd5c9fcd0f50263a047550e"
+      "bytes": 13190,
+      "sha256": "3505f7c9efdf018090bd035359ff8872402d5eb936014df114eabb50040b9693"
     },
     {
       "path": "game/city-art.mjs",
@@ -152,8 +152,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 24221,
-      "sha256": "8ca83d406d88297f4283d181371828ad3622ae649be18fad6a636b6e0cfa3e8a"
+      "bytes": 24666,
+      "sha256": "3c0f9d3fa4a697be2a5b0cb08769422982b5d940e2db3f701b2e7abeb3ea5b19"
     },
     {
       "path": "game/props.mjs",

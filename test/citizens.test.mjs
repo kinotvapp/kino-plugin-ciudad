@@ -92,6 +92,47 @@ test("cells with pumps or thin solids are closed to people, never a sidewalk or 
   assert.ok(parkClosed > 0 && parkOpen > parkClosed, `park grass: ${parkOpen} open, ${parkClosed} closed`);
 });
 
+test("people stand clear of the north edge of their cell, so the wall behind does not cut their heads", () => {
+  const c = city({ max: 1000 });
+  c.fill(ALL);
+  const ys = people(c).map((p) => (p.y % 32) - 16);
+  assert.deepEqual([Math.min(...ys), Math.max(...ys)], [-3, 6]);
+});
+
+test("a yard with no sidewalk is closed", () => {
+  // 1 sidewalk, 2 grass, 3 crosswalk, x building: the yard on the right holds grass and crosswalk only.
+  const rows = ["12x23", "33x2x", "xxxx2"];
+  const fake = { cols: 5, rows: 3, tileAt: (l, c, r) => (l === "ground" ? { id: Number(rows[r][c]) || 0, properties: {} } : rows[r][c] === "x" ? {} : null) };
+  assert.deepEqual([...cityKinds(fake)], [WALK, WALK, SOLID, SOLID, SOLID, CROSS, CROSS, SOLID, SOLID, SOLID, SOLID, SOLID, SOLID, SOLID, SOLID]);
+});
+
+test("every walkable cell of the city leads to a sidewalk", () => {
+  const seen = new Uint8Array(kinds.length), todo = [];
+  const go = (i) => { if ((kinds[i] === WALK || kinds[i] === CROSS) && !seen[i]) { seen[i] = 1; todo.push(i); } };
+  for (let i = 0; i < kinds.length; i++) if (map.tileAt("ground", i % N, Math.floor(i / N))?.id === 1) go(i);
+  while (todo.length) {
+    const i = todo.pop(), c = i % N;
+    if (c > 0) go(i - 1);
+    if (c < N - 1) go(i + 1);
+    if (i >= N) go(i - N);
+    if (i + N < kinds.length) go(i + N);
+  }
+  kinds.forEach((k, i) => assert.ok((k !== WALK && k !== CROSS) || seen[i], `closed cell ${i % N},${Math.floor(i / N)}`));
+  assert.equal(kinds[9 * N + 45], SOLID, "the yard at 45,9");
+});
+
+test("a person recycled in the middle of a walk starts idle and clean", () => {
+  const { c, p, area } = lone(PLAZA, middle);
+  for (let i = 0; i < 500 && p.move !== 1; i++) c.update(16, FAR, area, NONE);
+  assert.ok(p.move === 1 && p.clock > 0, "never walked");
+  c.update(16, FAR, NONE, NONE);
+  assert.equal(c.count, 0);
+  p.wait = 1234; p.curb = 5; // what a person waiting at a crosswalk leaves behind
+  c.fill(area);
+  assert.equal(people(c)[0], p, "the same object is reused");
+  assert.deepEqual([p.move, p.wait, p.clock, p.curb, p.phase], [0, 0, 0, -1, 0]);
+});
+
 test("same seed, same neighbours", () => {
   const area = { x: 200, y: 200, w: 600, h: 600 };
   const a = city(), b = city();

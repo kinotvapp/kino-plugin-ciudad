@@ -229,6 +229,9 @@ const play = (() => {
         const at = respawnCell(city.cols, city.rows, { c: Math.floor((me.x + KINO_BOX / 2) / TILE), r: Math.floor((me.y + KINO_BOX / 2) / TILE) }, city.isSidewalk, city.isLane, city.spawn);
         me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
         knockLeft = 0; fadeIn = FADE_IN_MS;
+        // He may be far away: move the camera now and fill the streets there, under the fade from black.
+        clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
+        refill = true;
       } else if (alive && hpBefore < health.max && health.value >= health.max) sfx.play("blip");
       sounds.update(dt, sfx.muted, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state);
       for (let k = 0; k < sounds.count; k++) sfx.play(sounds.events[k].name, sounds.events[k]);
@@ -239,8 +242,8 @@ const play = (() => {
       kinoState.vx = moving ? state.vx : 0; kinoState.vy = moving ? state.vy : 0; kinoState.running = moving && state.running;
       around(seen, camZ, 48);
       around(area, Z_RUN, 128);
-      if (refill) { refill = false; city.citizens.fill(area); }
       city.citizens.update(dt, kinoState, area, seen);
+      if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
     },
     draw() {
       const now = performance.now();
@@ -270,6 +273,7 @@ const play = (() => {
           gl.quad(h.x + 7, h.y + 7, 1.4, 14, 14, u.u0, u.v0, u.u1, u.v1);
         }
       }
+      // Order matters: sprites queued before the first shadow() or person() are ground marks and draw under people.
       // People and every shadow have their own batches; a shadow stays on the ground when its owner jumps.
       const size = kinoDrawSize(camZ), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
       if (!health.blink) gl.shadow(x, y + feet, shadowW, shadowH);

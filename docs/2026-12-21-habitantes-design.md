@@ -2,6 +2,7 @@
 
 Date: 2026-12-21. Status: approved by the owner on 2026-12-21. Extends `2026-12-21-kino-ciudad-design.md`, where pedestrians
 were a non-goal of the first PoC.
+The sheet, drawing, limits and crossing were replaced by `docs/superpowers/plans/2026-12-22-habitantes-main.md`.
 
 ## Intent
 
