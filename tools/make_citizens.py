@@ -1,4 +1,4 @@
-"""Build game/sprites/people.png: 60 citizens assembled from parts, seen a bit from above.
+"""Build game/sprites/people.png: 60 citizens assembled from parts, seen a bit from above; and game/looks.mjs: what each one wears.
 
 Sheet: 32 cols x 38 rows of 64x64, cell i = row * 32 + col; cells 600-607 and 1208-1215 are empty.
   Look 0..59:  i = look * 10 + d * 2 + step; d = s, se, e, ne, n; step 0 idle, 1 step.
@@ -7,8 +7,8 @@ Sheet: 32 cols x 38 rows of 64x64, cell i = row * 32 + col; cells 600-607 and 12
 A missing fight-N.png or heads-hurt.png / heads-angry.png falls back to the art there is.
 Saved as a 256-colour palette PNG with hard alpha.
 
-Usage: python tools/make_citizens.py          build the sheet
-       python tools/make_citizens.py --check  check the built sheet
+Usage: python tools/make_citizens.py          build both
+       python tools/make_citizens.py --check  check both
 """
 import io
 import random
@@ -20,6 +20,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "citizens"
 OUT = ROOT / "game" / "sprites" / "people.png"
+LOOKS_OUT = ROOT / "game" / "looks.mjs"
 CELL, COLS, ROWS, FEET = 64, 32, 38, 60
 LOOKS, DIRS, STEPS = 60, 5, 2
 FIGHT0, FIGHT_PER_LOOK, SIDES = 608, 10, (0, 2, 4)  # sides are the source columns s, e, n
@@ -29,6 +30,12 @@ SKIN = ["#FFE0C4", "#F1C27D", "#D9A066", "#B5763F", "#8D5524", "#5C3317"]
 HAIR = ["#1F1A17", "#4A2C17", "#8B5A2B", "#D8B25A", "#B5502A", "#9A9A9A"]
 TOP = ["#D64541", "#E67E22", "#F4D03F", "#27AE60", "#16A0A0", "#2E86DE", "#8E44AD", "#E86FA0", "#ECECEC"]
 BOTTOM = ["#2C3E66", "#3B3B3B", "#7A5C3E", "#B8A678", "#6B2D3A", "#4F6B3A"]
+NAMES = dict(zip(SKIN + HAIR + TOP + BOTTOM, [
+    "very light", "light", "tan", "brown", "dark brown", "black",
+    "black", "dark brown", "brown", "blond", "red", "grey",
+    "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "white",
+    "navy", "charcoal", "brown", "khaki", "wine", "olive"], strict=True))
+OUTFITS, HEADS = ["pants", "dress", "skirt", "shorts"], ["short", "long", "curly", "cap"]  # body-N.png, the rows of heads-1.png
 MARKERS = ["#FFD800", "#E00000", "#00C800", "#0050FF"]
 
 
@@ -103,6 +110,29 @@ def art(name, cols, rows, fallback, what):
     return fallback
 
 
+def choices():
+    """(skin, hair or cap, top, bottom) of every look: the one draw behind the sheet and looks.mjs."""
+    rng, out = random.Random(7), []
+    for look in range(LOOKS):
+        skin, hair, top, bottom = (rng.choice(p) for p in (SKIN, HAIR, TOP, BOTTOM))
+        if HEADS[(look // 4) % 4] == "cap":  # the cap is dyed like a top
+            hair = rng.choice(TOP)
+        out.append((skin, hair, top, bottom))
+    return out
+
+
+def looks_module():
+    lines = ["// Written by tools/make_citizens.py: what each look of sprites/people.png wears. A dress is all of the colour `top`."]
+    lines.append("export const LOOKS = [")
+    for look, colours in enumerate(choices()):
+        outfit, head = OUTFITS[look % 4], HEADS[(look // 4) % 4]
+        skin, hair, top, bottom = (NAMES[c] for c in colours)
+        sex = "f" if outfit in ("dress", "skirt") or head == "long" else "m"
+        lines.append(f'  {{ sex: "{sex}", outfit: "{outfit}", head: "{head}", skin: "{skin}", {"cap" if head == "cap" else "hair"}: "{hair}", '
+                     f'top: "{top}", bottom: "{bottom}" }},')
+    return "\n".join([*lines, "];", ""]).encode()
+
+
 def render():
     """The sheet as PNG bytes, and the scale used."""
     bodies = [parts(f"body-{n}", DIRS, 3) for n in range(1, 5)]
@@ -111,13 +141,9 @@ def render():
               for n, b in enumerate(bodies, 1)]
     angry = art("heads-angry", DIRS, 4, heads, "angry heads are the calm ones")
     hurt = art("heads-hurt", DIRS, 4, angry, "hurt heads are the angry ones")
-    rng = random.Random(7)
     figures, fighting = [], []  # in cell order
-    for look in range(LOOKS):
+    for look, (skin, hair, top, bottom) in enumerate(choices()):
         body, head = bodies[look % 4], (look // 4) % 4
-        skin, hair, top, bottom = (rng.choice(p) for p in (SKIN, HAIR, TOP, BOTTOM))
-        if head == 3:  # the cap is dyed like a top
-            hair = rng.choice(TOP)
         for d in range(DIRS):
             for step in range(STEPS):
                 figures.append(assemble(recolour(body[step][d], skin, hair, top, bottom),
@@ -168,6 +194,7 @@ def build():
     data, k = render()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_bytes(data)
+    LOOKS_OUT.write_bytes(looks_module())
     print(f"wrote {OUT} scale={k:.4f} {len(data)} bytes")
 
 
@@ -202,6 +229,7 @@ def check():
     assert tallest == FEET, f"tallest figure {tallest}"
     idle = {cells[look * DIRS * STEPS].tobytes() for look in range(LOOKS)}
     assert len(idle) == LOOKS, f"only {len(idle)} different looks"
+    assert LOOKS_OUT.read_bytes() == looks_module(), "looks.mjs is stale"
     assert data == render()[0], "people.png is stale"
     print("check ok")
 
