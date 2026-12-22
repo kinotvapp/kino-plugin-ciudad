@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { VEHICLES, LIGHTS, SHEET, KINO_FIGHT, PIGEON } from "../game/vehicles.mjs";
+import { VEHICLES, LIGHTS, SHEET, KINO_FIGHT, PIGEON, MOODS } from "../game/vehicles.mjs";
 
 test("nine vehicles, unique ids, articulated bus not cut", () => {
   assert.equal(VEHICLES.length, 9);
@@ -173,4 +173,21 @@ test("pigeons: feet on one line on the ground, the body still between the wing c
   for (const i of [0, 1, 2]) assert.equal(look(i).bottom, 30, `cell ${i}`);
   const [up, level, down] = [3, 4, 5].map((i) => look(i).orange); // the beak: the only orange in the air
   for (const b of [level, down]) assert.ok(Math.hypot(b[0] - up[0], b[1] - up[1]) <= 1.2, `beak moved: ${up} -> ${b}`);
+});
+
+test("the eight signs: 32x38 cells with a gutter in the block at x 896, y 0, filled and off their borders", () => {
+  assert.deepEqual(Object.keys(MOODS), ["sad", "angry", "scared", "happy", "love", "surprise", "sleepy", "talking"]);
+  const img = alphaOf("sheet.png"), cells = Object.values(MOODS);
+  for (const [i, r] of cells.entries()) {
+    assert.deepEqual([r.w, r.h], [32, 38]);
+    assert.ok(r.x >= 896 && r.x + r.w <= 1024 && r.y >= 0 && r.y + r.h <= 224, `cell ${i} outside the block`);
+    assert.ok(cells.every((o) => o === r || Math.abs(o.x - r.x) > r.w || Math.abs(o.y - r.y) > r.h), `cell ${i} has no gutter`);
+    let n = 0;
+    for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) {
+      if (img.at(r.x + x, r.y + y) < 128) continue;
+      n++;
+      assert.ok(x > 0 && x < 31 && y > 0 && y < 37, `cell ${i} touches a border`);
+    }
+    assert.ok(n > 500, `cell ${i} has ${n} pixels`);
+  }
 });

@@ -284,6 +284,22 @@ const SLAB = (r) => {
 };
 const CHALK = (r) => r("#d9ccb0", 0, 0, N, N);
 
+// Street-name plates. 5x7 pixel font, a row per base-32 digit; an accent takes the top two rows and the letter squeezes into five.
+const FONT = Object.fromEntries(("A:ehhvhhh B:uhhuhhu C:ehggghe D:uhhhhhu E:vgguggv F:vgguggg G:ehgnhhf H:hhhvhhh I:e44444e J:72222ic K:hikokih L:ggggggv M:hrllhhh " +
+  "N:hhpljhh O:ehhhhhe P:uhhuggg Q:ehhhlid R:uhhukih S:fgge11u T:v444444 U:hhhhhhe V:hhhhha4 W:hhhllla X:hha4ahh Y:hhha444 Z:v1248gv " +
+  "0:ehjlphe 1:4c4444e 2:eh1248v 3:v2421he 4:26aiv22 5:vgu11he 6:68guhhe 7:v124888 8:ehhehhe 9:ehhf12c").split(" ").map((g) => g.split(":")));
+const MARKS = { "\u0301": "24", "\u0303": "dm" };
+const glyph = (ch) => {
+  const [base, mark] = ch.normalize("NFD"), rows = FONT[base];
+  return rows && (MARKS[mark] ? MARKS[mark] + rows[0] + rows.slice(2, 5) + rows[6] : rows);
+};
+// Plate sizes in texels, 4 per world unit; FONT_PX is a font pixel, narrowed when a long name hits PLATE_MAX.
+const TEXELS = 4, PLATE_MIN = 40, PLATE_MAX = 64, PLATE_PX = 12 * TEXELS, FONT_PX = 5, PAD = 8, BORDER = 3;
+// The columns of font pixels a line takes, and from them the plate's width in world units (tools/street-names.mjs places by it).
+const columns = (line) => [...line.toUpperCase().normalize("NFC")].reduce((n, ch) => n + (glyph(ch) ? 6 : 4), -1);
+export const plateWidth = (line) => Math.min(PLATE_MAX, Math.max(PLATE_MIN, Math.ceil((columns(line) * FONT_PX + 2 * PAD) / TEXELS)));
+const SIGNS_Y = 2 * CELL; // the extension's first two rows hold the discs, planks and ladera cells
+
 /** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, ripple, planks and barrio cells into those right of it;
  *  `height` and `width` are the full canvas size (u and v are relative to it). */
 export function paintAtlas(ctx, size = 1024, height = size, width = size) {
@@ -330,7 +346,39 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size) {
   const ripple = right(RIPPLE, 3, false), planks = right(PLANKS, 4), planksV = right(PLANKS_V, 5);
   const [brick, cementWall, zinc, earthCover, stairs, cement, slab, chalk] = [BRICK, CEMENT_WALL, ZINC, EARTH, STAIRS, CEMENT, SLAB, CHALK].map((draw, i) => right(draw, 6 + i));
   const houseWalls = [...painted, brick, cementWall];
+  // Sign plates are painted when the map asks for them, in shelves below the extension's cells; call before uploading.
+  let sx = 0, sy = SIGNS_Y;
+  const shelf = (w, h) => {
+    if (sx + w + 2 * GUT > size) { sx = 0; sy += PLATE_PX + 2 * GUT; }
+    if (sy + h + 2 * GUT > size) throw new Error("city-art: no room for more sign plates");
+    const x = size + sx + GUT, y = sy + GUT;
+    sx += w + 2 * GUT;
+    return [x, y, { u0: x / width, v0: y / height, u1: (x + w) / width, v1: (y + h) / height }];
+  };
+  const [gx, gy, signPost] = shelf(8, 8);
+  rect(ctx, "#9aa0a6", gx - GUT, gy - GUT, 8 + 2 * GUT, 8 + 2 * GUT);
+  const plates = new Map();
+  /** { uv, w: world width } of the green plate with this line; its height is 12 world units. */
+  const signLine = (text) => {
+    const line = text.toUpperCase();
+    if (plates.has(line)) return plates.get(line);
+    const glyphs = [...line.normalize("NFC")].map(glyph); // a space, or anything the font lacks, is a 3 column gap
+    const cols = columns(line), w = plateWidth(line), pw = w * TEXELS;
+    const [x, y, uv] = shelf(pw, PLATE_PX), fx = Math.min(FONT_PX, (pw - 2 * PAD) / cols);
+    rect(ctx, "#f4f4ee", x - GUT, y - GUT, pw + 2 * GUT, PLATE_PX + 2 * GUT); // the border runs into the gutter
+    rect(ctx, "#0b6b3a", x + BORDER, y + BORDER, pw - 2 * BORDER, PLATE_PX - 2 * BORDER);
+    const at = (col) => Math.round(x + (pw - cols * fx) / 2 + col * fx), top = y + (PLATE_PX - 7 * FONT_PX + 1) / 2;
+    let col = 0;
+    for (const g of glyphs) {
+      if (g) for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++)
+        if (parseInt(g[j], 32) & (16 >> i)) rect(ctx, "#f4f4ee", at(col + i), Math.floor(top) + j * FONT_PX, at(col + i + 1) - at(col + i), FONT_PX);
+      col += g ? 6 : 4;
+    }
+    const plate = { uv, w };
+    plates.set(line, plate);
+    return plate;
+  };
   const covers = { earth: earthCover, stairs, cement, asphalt: ground[0], sidewalk: ground[1] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers };
+  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers, signLine, signPost };
 }

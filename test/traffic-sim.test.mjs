@@ -13,12 +13,18 @@ import { createTraffic } from "../game/traffic.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
 import { FOV, Z_RUN, placeRadius, keepRadius } from "../game/camera.mjs";
 import { clampCamera } from "../game/kit/td-math.mjs";
+import { CITY_AT, OLD, chicoAt, joining } from "../tools/layout.mjs";
+import { drawPieces } from "../tools/make_city.mjs";
 
 const FULL = !!process.env.KINO_SIM_FULL;
 const SEEDS = [1, 2, 3], COUNTS = [20, 40], SIM_MS = 10 * 60000, STEP = 16, T = 32;
 const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 const map = await load("../game/assets/city.tmj");
 const { cols, rows } = map;
+// the pieces of the map: a cell of the city, San Cristóbal or Chicó where it was drawn -> where it is
+const calles = drawPieces(7).calles, [CX, CY] = CITY_AT, ZY = chicoAt(calles)[1];
+const city = (c, r) => ({ c: c + CX, r: r + CY }), chico = (c, r) => ({ c, r: r + ZY });
+const inCity = (n) => n.c >= CX && n.c < CX + 165;
 const gid = (c, r) => map.tileAt("ground", c, r)?.id;
 const lanes = buildLanes(cols, rows, laneRoad(map));
 const signals = buildSignals(lanes, cols, rows, (c, r) => gid(c, r) === 3);
@@ -28,7 +34,7 @@ for (const j of signals.junctions) for (const x of j.cells) inJ[x.r * cols + x.c
 const CYCLE = Math.max(...signals.junctions.map((j) => j.cycle));
 const CYCLE4 = signals.junctions.find((j) => j.approaches.length === 4).cycle, CYCLE_T = signals.junctions.find((j) => j.approaches.length === 3).cycle;
 // the junctions of the old centre, in the same order as before the barrio, so the scenarios below stay put
-const centreJ = signals.junctions.filter((j) => j.cells[0].c <= 108), barrioJ = signals.junctions.filter((j) => j.cells[0].c > 108);
+const centreJ = signals.junctions.filter((j) => inCity(j.cells[0]) && j.cells[0].c <= CX + 108), barrioJ = signals.junctions.filter((j) => j.cells[0].c > CX + 108);
 // the kind of junction (3 or 4 approaches) whose stop line comes first on a car's route, 0 if none in its plan
 function nextJunction(c) {
   for (let p = 0; p < c.ahead.length + 2; p++) {
@@ -39,9 +45,9 @@ function nextJunction(c) {
 }
 // the outer lane of the ring road (counter-clockwise: west on top, south on the left, east at the bottom, north on the right)
 let cMin = Infinity, cMax = -1, rMin = Infinity, rMax = -1;
-for (const n of nodes) if (n.c < 165) { // the ring, not the hillside streets east of it
+for (const n of nodes) if (inCity(n) && n.r > CY && n.r <= CY + OLD.SOUTH + 1) { // the city's ring, not the hillside's streets nor Chicó's
   cMin = Math.min(cMin, n.c); cMax = Math.max(cMax, n.c); rMin = Math.min(rMin, n.r); rMax = Math.max(rMax, n.r); }
-const outer = nodes.map((n) => (n.r === rMin && n.dir === 3) || (n.c === cMin && n.dir === 2) || (n.r === rMax && n.dir === 1) || (n.c === cMax && n.dir === 0));
+const outer = nodes.map((n) => inCity(n) && ((n.r === rMin && n.dir === 3) || (n.c === cMin && n.dir === 2) || (n.r === rMax && n.dir === 1) || (n.c === cMax && n.dir === 0)));
 // does the route after stop node s turn left inside the junction it leads to? (route: from, to, then the plan)
 function turnsLeft(c, s) {
   const d = nodes[s].dir;
@@ -57,8 +63,9 @@ function turnsLeft(c, s) {
 
 // camera radii as main.js computes them while Kino runs on a 2400x1080 phone
 const cam = { x: 0, y: 0, w: 0, h: 0 };
-const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), { c: 4, r: 4 }, barrioJ[4].cells[0], { c: 163, r: 29 }, // the barrio, and the ring junction of a hillside street
-  { c: 38, r: 138 }, { c: 105, r: 144 }]; // the suburb: a junction of its winding street and one of its bends
+const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), city(4, 4), barrioJ[4].cells[0], city(163, 29), // the barrio, and the ring junction of a hillside street
+  chico(38, 138), chico(105, 144), // the suburb: a junction of its winding street and one of its bends
+  { c: 170, r: joining(calles)[1].y + CY }]; // a street that joins Chicó to the city
 const spots = spotCells.map(({ c, r }) => {
   clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   return [cam.x, cam.y];
@@ -211,7 +218,7 @@ for (const seed of SEEDS) for (const count of COUNTS) {
 // no left turns for buses, so the outer lane was a trap; since the hillside streets a right turn on the east side leaves it
 // A bus never turns left at a light, so the outer ring lane is a trap unless a right turn leads off it. By the graph, not by
 // waiting for one to turn: it happens about once in ten minutes at one junction.
-test("a bus on the outer ring lane can always leave it", () => {
+test("a bus on the outer ring lane can always leave it, and from every lane of the map it can reach the city and come back", () => {
   const cell = (n) => nodes[n].r * cols + nodes[n].c;
   const moves = (n) => nodes[n].next.flatMap((m) => (inJ[cell(m)] ? [0, 1].map((k) => signals.exitOf(m, k)).filter((x) => x >= 0) : [m]));
   const back = nodes.map(() => []);
@@ -221,12 +228,22 @@ test("a bus on the outer ring lane can always leave it", () => {
   assert.ok(todo.length > 0, "no way off the outer lane");
   while (todo.length) for (const b of back[todo.pop()]) if (!free[b]) { free[b] = 1; todo.push(b); }
   for (let n = 0; n < nodes.length; n++) if (outer[n] && !inJ[cell(n)]) assert.ok(free[n], `trapped at ${nodes[n].c},${nodes[n].r}`);
+  // off a junction a bend's turn is followed by its way on: one turn per cell
+  const out = nodes.map((n, i) => (inJ[cell(i)] ? [] : moves(i).flatMap((m) => (cell(m) === cell(i) ? nodes[m].next.filter((x) => nodes[x].dir === nodes[m].dir) : [m])))), inn = nodes.map(() => []);
+  out.forEach((xs, i) => xs.forEach((x) => inn[x].push(i)));
+  const main = nodes.findIndex((n, i) => inCity(n) && n.c === CX + 56 && !inJ[cell(i)] && inn[i].length);
+  for (const [adj, what] of [[inn, "cannot get to the city"], [out, "is never reached from it"]]) {
+    const got = new Set([main]);
+    for (const i of got) for (const j of adj[i]) got.add(j);
+    for (let n = 0; n < nodes.length; n++) if (!inJ[cell(n)] && inn[n].length) assert.ok(got.has(n), `a bus at ${nodes[n].c},${nodes[n].r} dir ${nodes[n].dir} ${what}`);
+  }
 });
 
 // the ring road's corner bends, one of the suburb street's and one of the hillside's: cells outside junctions where a link changes direction.
 // One interior bend keeps the run short; they are all alike.
 const corners = new Map();
-const ringCell = (n) => (n.c <= 4 || n.c === 163 || n.c === 164) && (n.r <= 4 || n.r >= rows - 5), sample = (n) => (n.c >= 62 && n.c <= 63 && n.r >= 124 && n.r <= 125) || (n.c === 212 && n.r >= 10 && n.r <= 11);
+const box = ({ c, r }, w = 2) => (n) => n.c >= c && n.c < c + w && n.r >= r && n.r < r + 2;
+const ringCell = (n) => [[3, 3], [163, 3], [3, OLD.SOUTH], [163, OLD.SOUTH]].some(([c, r]) => box(city(c, r))(n)), sample = (n) => box(chico(62, 124))(n) || box(city(212, 10), 1)(n);
 for (const n of nodes) if (!inJ[n.r * cols + n.c] && (ringCell(n) || sample(n)) && n.next.some((j) => nodes[j].dir !== n.dir)) corners.set(n.r * cols + n.c, { c: n.c, r: n.r });
 
 // dense fleet with the camera parked on a corner: a bend allows one turn per cell, so no 2-cycle phantom turn jams it
