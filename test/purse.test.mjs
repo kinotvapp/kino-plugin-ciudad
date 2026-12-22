@@ -106,3 +106,15 @@ test("until the money is read: no hand, and no balance", () => {
   assert.ok(purse.hand);
   assert.equal(purse.balance, "$ 20.000");
 });
+
+test("with the sheet, the coin and the bundle of an amount that floats are its cells 3 and 2", () => {
+  const p = out(1, 20), { purse } = setup([p]), drawn = [];
+  const ctx = new Proxy({ drawImage: (...a) => drawn.push(a.slice(0, 3)) }, { get: (o, k) => (k in o ? o[k] : () => ({})), set: () => true });
+  purse.draw(ctx, "rob");
+  assert.deepEqual(drawn, [["rob", 576, 0]]);
+  purse.press();
+  drawn.length = 0;
+  purse.draw(ctx, "rob");
+  assert.deepEqual(drawn, [["rob", 576, 0], ["rob", 384, 0]]);
+});
+
