@@ -32,7 +32,8 @@ Ella, la que Kino quiere, también está conectada y él no lo sabe. Al apagar l
    - **1b. La historia:** las otras ocho misiones y las piezas que les faltan (`vender`, `cobrar`, `quitar`, `escapar`, `escena`), una
      por una sobre ese sistema.
 2. Todos conectados: lo que saben vecinos y policías, y la IA moviendo la hora.
-3. Manejar libremente: robar carros y venderlos.
+3. Robar carros y venderlos. Que Kino maneje lo hace la sesión "Habitantes de la ciudad" (Tarea 20 de su plan, `feat/fichas`); aquí va
+   solo la venta en el taller y sus misiones.
 4. La conexión, el apagón y el final (partes 4 y 5).
 
 Cada una tendrá su propio diseño.
