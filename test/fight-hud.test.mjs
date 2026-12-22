@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createFistButton, drawEnergy, toView } from '../game/fight-hud.mjs';
 import { pointers, joystick } from '../game/kit/touch.mjs';
@@ -11,22 +12,20 @@ function fakeTarget() {
     down: (id, x, y) => fire('pointerdown', id, x, y), move: (id, x, y) => fire('pointermove', id, x, y), up: (id, x, y) => fire('pointerup', id, x, y),
   };
 }
-// Records every call, and every fill/stroke with the style in force.
+// Records every call, and every fillRect with the style in force.
 function fakeCtx() {
   const calls = [], rects = [];
-  const ctx = { calls, rects, fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1 };
-  for (const m of ['save', 'restore', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'arc', 'quadraticCurveTo', 'bezierCurveTo', 'translate', 'scale', 'rotate', 'strokeRect']) {
-    ctx[m] = (...a) => calls.push([m, ...a]);
-  }
-  ctx.fill = () => calls.push(['fill', ctx.fillStyle]);
-  ctx.stroke = () => calls.push(['stroke', ctx.strokeStyle]);
-  ctx.fillRect = (x, y, w, h) => { calls.push(['fillRect', x, y, w, h]); rects.push({ style: ctx.fillStyle, x, y, w, h }); };
+  const ctx = { calls, rects, fillStyle: '', globalAlpha: 1, imageSmoothingEnabled: false, imageSmoothingQuality: 'low' };
+  for (const m of ['save', 'restore']) ctx[m] = () => calls.push([m]);
+  ctx.drawImage = (...a) => calls.push(['drawImage', ...a, ctx.globalAlpha, ctx.imageSmoothingEnabled, ctx.imageSmoothingQuality]);
+  ctx.fillRect = (x, y, w, h) => { rects.push({ style: ctx.fillStyle, x, y, w, h }); };
   return ctx;
 }
+const painted = (ctx) => ctx.calls.filter(([m]) => m === 'drawImage').map(([, ...a]) => a);
 function make(visible) {
   const target = fakeTarget(), P = pointers({ target });
   let punches = 0;
-  const button = createFistButton({ pointers: P, onPunch: () => punches++, visible });
+  const button = createFistButton({ pointers: P, onPunch: () => punches++, visible, image: 'fist' });
   button.layout(640, 360);
   return { target, P, button, punches: () => punches };
 }
@@ -100,7 +99,7 @@ test('painted before any touch; hidden it neither paints nor punches', () => {
   const shown = make();
   const ctx = fakeCtx();
   shown.button.draw(ctx);
-  assert.ok(ctx.calls.some(([m]) => m === 'fill'), 'painted from the start');
+  assert.equal(painted(ctx).length, 1, 'painted from the start');
 
   let on = false;
   const { target, button, punches } = make(() => on);
@@ -114,14 +113,21 @@ test('painted before any touch; hidden it neither paints nor punches', () => {
   assert.equal(punches(), 1);
 });
 
-test('a white fist with black outlines, and pressed looks different', () => {
+test('draws its cell of the sheet at 60x60: see-through at rest, solid and the other cell while pressed, smoothed', () => {
   const { target, button } = make();
   const idle = fakeCtx(); button.draw(idle);
-  assert.ok(idle.calls.some(([m, s]) => m === 'fill' && s === '#ffffff'), 'white glove');
-  assert.ok(idle.calls.some(([m, s]) => m === 'stroke' && s === '#000000'), 'black outline');
+  assert.deepEqual(painted(idle), [['fist', 0, 0, 192, 192, 564, 284, 60, 60, 0.85, true, 'high']]);
   target.down(1, 594, 314);
   const pressed = fakeCtx(); button.draw(pressed);
-  assert.notDeepEqual(pressed.calls, idle.calls);
+  assert.deepEqual(painted(pressed), [['fist', 192, 0, 192, 192, 564, 284, 60, 60, 1, true, 'high']]);
+  assert.deepEqual([idle.calls[0], idle.calls.at(-1)], [['save'], ['restore']]);
+});
+
+test('the sheet is two 192x192 cells in a small palette PNG', () => {
+  const png = readFileSync(new URL('../game/sprites/fist.png', import.meta.url));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20), png[25]], [384, 192, 3]);
+  assert.ok(png.includes('tRNS'), 'with alpha');
+  assert.ok(png.length < 20 * 1024, `${png.length} bytes`);
 });
 
 test('energy bar: 34x6 centred on x, filled by frac in the health colours', () => {

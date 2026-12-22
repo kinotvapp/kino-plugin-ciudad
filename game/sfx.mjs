@@ -7,7 +7,7 @@ import { sound } from "./kit/engine.mjs";
 export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~2.5 MB in memory
 const FILES = ["passby-car", "passby-bus", "passby-moto", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience"];
 /** Code-made TV and fight sounds and their lengths in seconds. */
-export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12 };
+export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
 const AMB_FADE = 0.8, DUCK = 0.3; // s; master gain while another app ducks us
 // The ambience loop's real length (manifest.json contentDuration; a test keeps them equal). A decoder that keeps the MP3
@@ -141,6 +141,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
   return api;
 }
 
+const BUBBLES = [[0.17, 420], [0.27, 560], [0.37, 480]]; // splash: start s, Hz
 // TV and fight sounds filled sample by sample (no OfflineAudioContext needed). The noise is a fixed LCG, so they are the same
 // on every load.
 function tvSound(ac, name, secs) {
@@ -180,6 +181,14 @@ function tvSound(ac, name, secs) {
     } else if (name === "bump") { // soft: a low rounded knock, no noise
       ph += 2 * Math.PI * (150 - 60 * p) / SR;
       v = 0.3 * Math.sin(ph) * Math.min(1, ts / 0.01) * (1 - p) * (1 - p) + knock(420, 0.14, ts);
+    } else if (name === "splash") { // somebody falls in: noise through a closing low-pass, then three rising bubbles
+      lp += (noise() - lp) * (0.04 + 0.7 * Math.exp(-ts / 0.08));
+      v = 0.7 * lp * Math.min(1, ts / 0.004) * Math.exp(-ts / 0.11);
+      for (const [at, hz] of BUBBLES) {
+        const u = (ts - at) / 0.07; // each lasts 70 ms and ends at twice its starting pitch
+        if (u > 0 && u < 1) v += 0.22 * Math.sin(2 * Math.PI * hz * 0.07 * (u + u * u / 2)) * Math.sin(Math.PI * u);
+      }
+      v *= Math.min(1, (secs - ts) / 0.03);
     } else { // blip: two quick rising notes for a full meter
       ph += 2 * Math.PI * (p < 0.5 ? 880 : 1320) / SR;
       v = 0.4 * Math.sin(ph) * Math.min(1, ts / 0.005) * Math.min(1, (secs - ts) / 0.02);
