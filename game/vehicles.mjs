@@ -12,9 +12,11 @@ export const VEHICLES = [
   { id: "delivery-truck", kind: "heavy", u0: 0.751953, v0: 0.060547, u1: 0.810547, v1: 0.312500, length: 74.67, width: 30.00, weight: 1 },
   { id: "police", kind: "car", u0: 0.814453, v0: 0.078125, u1: 0.873047, v1: 0.296875, length: 48.00, width: 25.62, weight: 1 },
 ];
-// Traffic lights: index 0 red, 1 yellow, 2 green (head 32x32 px cell, bar 32x8 px strip).
+// Traffic lights: index 0 red, 1 yellow, 2 green (head 32x32 px cell, bar 32x8 px strip); arrowHead/arrowBar: 0 green, 1 yellow left arrow.
 export const LIGHTS = {
   head: [{ u0: 0.314453, v0: 0.390625, u1: 0.345703, v1: 0.453125 }, { u0: 0.349609, v0: 0.390625, u1: 0.380859, v1: 0.453125 }, { u0: 0.384766, v0: 0.390625, u1: 0.416016, v1: 0.453125 }],
   bar: [{ u0: 0.314453, v0: 0.468750, u1: 0.345703, v1: 0.484375 }, { u0: 0.349609, v0: 0.468750, u1: 0.380859, v1: 0.484375 }, { u0: 0.384766, v0: 0.468750, u1: 0.416016, v1: 0.484375 }],
   pole: [{ u0: 0.419922, v0: 0.390625, u1: 0.435547, v1: 0.421875 }],
+  arrowHead: [{ u0: 0.455078, v0: 0.390625, u1: 0.486328, v1: 0.453125 }, { u0: 0.490234, v0: 0.390625, u1: 0.521484, v1: 0.453125 }],
+  arrowBar: [{ u0: 0.455078, v0: 0.468750, u1: 0.486328, v1: 0.484375 }, { u0: 0.490234, v0: 0.468750, u1: 0.521484, v1: 0.484375 }],
 };

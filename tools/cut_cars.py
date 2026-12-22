@@ -49,6 +49,26 @@ def head_cell(state):
     return im.resize((HEAD_PX, HEAD_PX), Image.LANCZOS)
 
 
+def arrow_head_cell(state):
+    """Dark head with one big arrow in the lamp colour (state 0 green, 1 yellow). Drawn pointing right: the head quad is
+    rotated to face its approach, which turns "right in the cell" into the driver's left."""
+    k = 4
+    im = Image.new("RGBA", (HEAD_PX * k, HEAD_PX * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((0, 0, HEAD_PX * k - 1, HEAD_PX * k - 1), 9 * k, fill=(22, 24, 30, 255), outline=(70, 74, 84, 255), width=k)
+    on = LAMPS[2 - state][0]
+    pts = [(5, 12), (17, 12), (17, 5), (28, 16), (17, 27), (17, 20), (5, 20)]
+    d.polygon([(x * k, y * k) for x, y in pts], fill=on + (255,), outline=tuple(min(255, v + 90) for v in on) + (255,), width=k)
+    return im.resize((HEAD_PX, HEAD_PX), Image.LANCZOS)
+
+
+def arrow_bar_cell(state):
+    """Stop-bar strip with a dark arrow pointing left (the bar quad is rotated per approach, so left stays the driver's left)."""
+    im = bar_cell(2 - state)
+    ImageDraw.Draw(im).polygon([(5, 4), (12, 1), (12, 3), (27, 3), (27, 5), (12, 5), (12, 7)], fill=(20, 22, 26, 255))
+    return im
+
+
 def pole_cell():
     """Soft dark disc: the pole's foot and shadow on the sidewalk."""
     k = 4
@@ -84,13 +104,19 @@ def build():
         length = metres * UNIT
         width = min(MAX_W, length * (x1 - x0) / (y1 - y0))
         rows.append((vid, kind, rect, length, width, weight))
-    light_rects = {"head": [], "bar": []}
+    light_rects = {"head": [], "bar": [], "arrowHead": [], "arrowBar": []}
     for i in range(3):
         x = LIGHT_X + i * PITCH
         sheet.alpha_composite(head_cell(i), (x, HEAD_Y))
         sheet.alpha_composite(bar_cell(i), (x, BAR_Y))
         light_rects["head"].append((x, HEAD_Y, x + HEAD_PX, HEAD_Y + HEAD_PX))
         light_rects["bar"].append((x, BAR_Y, x + BAR_W, BAR_Y + BAR_H))
+    for i in range(2):  # arrow cells after the pole: index 0 green, 1 yellow
+        x = LIGHT_X + (4 + i) * PITCH
+        sheet.alpha_composite(arrow_head_cell(i), (x, HEAD_Y))
+        sheet.alpha_composite(arrow_bar_cell(i), (x, BAR_Y))
+        light_rects["arrowHead"].append((x, HEAD_Y, x + HEAD_PX, HEAD_Y + HEAD_PX))
+        light_rects["arrowBar"].append((x, BAR_Y, x + BAR_W, BAR_Y + BAR_H))
     px = LIGHT_X + 3 * PITCH
     sheet.alpha_composite(pole_cell(), (px, HEAD_Y))
     light_rects["pole"] = [(px, HEAD_Y, px + POLE_PX, HEAD_Y + POLE_PX)]
@@ -108,13 +134,13 @@ def build():
             f"length: {length:.2f}, width: {width:.2f}, weight: {weight} }},"
         )
     lines.append("];")
-    lines.append("// Traffic lights: index 0 red, 1 yellow, 2 green (head 32x32 px cell, bar 32x8 px strip).")
+    lines.append("// Traffic lights: index 0 red, 1 yellow, 2 green (head 32x32 px cell, bar 32x8 px strip); arrowHead/arrowBar: 0 green, 1 yellow left arrow.")
     lines.append("export const LIGHTS = {")
-    for name in ("head", "bar", "pole"):
+    for name in ("head", "bar", "pole", "arrowHead", "arrowBar"):
         uv = ", ".join(f"{{ u0: {l / W:.6f}, v0: {t / H:.6f}, u1: {r / W:.6f}, v1: {b / H:.6f} }}" for l, t, r, b in light_rects[name])
         lines.append(f"  {name}: [{uv}],")
     lines.append("};")
-    VEHICLES_MJS.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    VEHICLES_MJS.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     print(f"wrote {SHEET_PNG} and {VEHICLES_MJS}")
 
 

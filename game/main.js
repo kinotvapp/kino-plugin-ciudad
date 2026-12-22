@@ -37,7 +37,7 @@ const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() 
 const assets = await loadAssets({ images: { sheet: "sprites/sheet.png" } });
 const manager = scenes({ size: () => view });
 const FADE = { type: "fade", duration: 250 };
-// Preview only: ?autostart skips the title, ?hud starts with the HUD on (the app never opens the page with a query).
+// Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino (the app never opens the page with a query).
 const PREVIEW = new URLSearchParams(location.search);
 
 // --- Title: Walk / Exit ---
@@ -129,6 +129,7 @@ const play = (() => {
     const spawn = { c: map.properties.spawnCol, r: map.properties.spawnRow };
     const at = respawnCell(cols, rows, spawn, isSidewalk, isLane, spawn); // safety net: the spawn is lane-free by construction
     me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
+    const pv = PREVIEW.get("at")?.split(",").map(Number); if (pv?.length === 2) { me.x = pv[0] * TILE + TILE / 2 - KINO_BOX / 2; me.y = pv[1] * TILE + TILE / 2 - KINO_BOX / 2; } // preview only: ?at=col,row
     const clearOffLane = (c, r) => clearOfCars(c, r) && !isLane(c, r);
     // Kino's face for the meter: the head of his front-facing idle frame (sheet cell 0, 0).
     face = document.createElement("canvas"); face.width = face.height = 32;
@@ -205,7 +206,8 @@ const play = (() => {
       for (let j = 0; j < vis.length; j++) {
         const L = vis[j];
         for (let k = 0; k < L.bars.length && room > 0; k++, room--) {
-          const b = L.bars[k], u = LIGHTS.bar[2 - signals.stateOf(b.node, clock)];
+          const b = L.bars[k], g = signals.stateOf(b.node, clock), l = g === 2 ? signals.leftStateOf(b.node, clock) : 2;
+          const u = l < 2 ? LIGHTS.arrowBar[l] : LIGHTS.bar[2 - g]; // a left arrow on its own phase shows an arrow mark
           gl.quad(b.x, b.y, 1.5, 28, 4, u.u0, u.v0, u.u1, u.v1, b.angle);
         }
         for (let k = 0; k < L.heads.length && room > 0; k++, room--) {
@@ -220,7 +222,8 @@ const play = (() => {
       for (let j = 0; j < vis.length; j++) {
         const L = vis[j];
         for (let k = 0; k < L.heads.length && headRoom > 0; k++, headRoom--) {
-          const h = L.heads[k], u = LIGHTS.head[2 - signals.stateOf(h.node, clock)];
+          const h = L.heads[k], g = signals.stateOf(h.node, clock), l = g === 2 ? signals.leftStateOf(h.node, clock) : 2;
+          const u = l < 2 ? LIGHTS.arrowHead[l] : LIGHTS.head[2 - g];
           gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
         }
       }
