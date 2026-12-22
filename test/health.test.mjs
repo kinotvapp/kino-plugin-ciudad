@@ -57,3 +57,14 @@ test('switch-off respawns once', () => {
   assert.equal(h.invulnerable, false);
   assert.equal(h.update(1000), null);
 });
+
+test('a sure hit (the lake) costs health inside the invulnerable window, never while off', () => {
+  const h = createHealth();
+  h.hit(30);
+  assert.equal(h.hit(30, true), true);
+  assert.equal(h.value, 40);
+  assert.equal(h.invulnerable, true);
+  assert.equal(h.hit(40, true), true);
+  assert.equal(h.phase, 'off');
+  assert.equal(h.hit(30, true), false);
+});

@@ -264,7 +264,7 @@ const play = (() => {
           fight.reset();
           scares.push(kinoState); // the pigeons hear it where he was last
           sfx.play("splash"); sfx.play("zap");
-          if (health.hit(dip.damage) && health.phase === "off") sfx.play("tv-static");
+          if (health.hit(dip.damage, true) && health.phase === "off") sfx.play("tv-static");
         } else if (ev === "back" && health.phase === "alive") {
           me.x = dip.spot.x - KINO_BOX / 2; me.y = dip.spot.y - KINO_BOX / 2;
           fadeIn = FADE_IN_MS;
@@ -344,7 +344,8 @@ const play = (() => {
       // People and every shadow have their own batches; a shadow stays on the ground when its owner jumps.
       const size = kinoDrawSize(camZ), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
-      if (!health.blink && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
+      const blink = health.blink && !city.dip.sinking; // no blinking while he goes under
+      if (!blink && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
       const order = city.citizens.order(kinoState);
       for (let i = 0; i < order.length; i++) {
         const p = order[i];
@@ -370,7 +371,7 @@ const play = (() => {
         }
       }
       for (let i = 0; i < pigeons.count; i++) if (pigeons.list[i].flying) drawBird(pigeons.list[i], bird);
-      if (!health.blink && afloat > 0) drawKino(x, y, size * afloat);
+      if (!blink && afloat > 0) drawKino(x, y, size * afloat);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
