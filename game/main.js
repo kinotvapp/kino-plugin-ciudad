@@ -13,14 +13,14 @@ import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, kinoDrawSize, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
 import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
-import { cityKinds, createCitizens, cellOf, KIND, mirrored, POSE } from "./citizens.mjs";
+import { cityKinds, createCitizens, cellOf, mirrored, POSE } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
 import { cinemaScene } from "./cinema.mjs";
 import { houseScene } from "./houses.mjs";
 import { PROPS } from "./props.mjs";
 import { createWalker, dirIndex } from "./walker.mjs";
-import { solidGrid, moveBox, isSolidCell, touchesSolid, coverOf } from "./collide.mjs";
+import { solidGrid, moveBox, boxSolid, isSolidCell, touchesSolid, coverOf } from "./collide.mjs";
 import { createScaler } from "./res-scale.mjs";
 import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
@@ -40,6 +40,8 @@ import { createFistButton, drawEnergy, toView } from "./fight-hud.mjs";
 import { cellFor, createCarhits } from "./carhits.mjs";
 import { createDrivers } from "./drivers.mjs";
 import { createDriving } from "./driving.mjs";
+import { createStanding } from "./standing.mjs";
+import { createTaking } from "./taking.mjs";
 import { createFight } from "./fight.mjs";
 import { createBrawls } from "./brawls.mjs";
 import { createPigeons, createFlap, inView } from "./pigeons.mjs";
@@ -87,7 +89,7 @@ const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
 const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() - view.offsetX) / view.scale, y: (cy * dpr() - view.offsetY) / view.scale }) });
-const assets = await loadAssets({ images: { sheet: "sprites/sheet.png", people: "sprites/people.png", props: "sprites/props.png", fist: "sprites/fist.png", rob: "sprites/rob.png" } });
+const assets = await loadAssets({ images: { sheet: "sprites/sheet.png", people: "sprites/people.png", props: "sprites/props.png", fist: "sprites/fist.png", rob: "sprites/rob.png", wheel: "sprites/wheel.png", getout: "sprites/getout.png" } });
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
 for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)
@@ -154,10 +156,13 @@ const play = (() => {
   });
   // The fist button claims its finger before the joystick sees it.
   const canAct = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking;
-  const canPunch = () => canAct() && !city.ride.away && !city.driving.on;
+  const canPunch = () => canAct() && !city.ride.away;
   P.onDown((q) => { if (!q.claimed && city?.ride.down(q.x, q.y, q.id)) q.claimed = true; }); // boarding and fast travel, before the fist: the panel covers it
   P.onUp((q) => city?.ride.up(q.id));
-  const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: () => city.purse.press() || city.fight.punch(), other: () => city.purse.hand ? assets.images.rob : null });
+  const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: press, other: () => assets.images[buttonNow()] ?? null });
+  // What the round button is for: out of the car he drives, the pockets of who lies there, into a car, or his fists.
+  const buttonNow = () => city.driving.on ? "getout" : city.purse.hand ? "rob" : city.taking.can ? "wheel" : "fist";
+  function press() { if (buttonNow() === "rob" ? !city.purse.press() : !city.taking.press()) city.fight.punch(); }
   fist.layout(view.viewW, view.viewH);
   let pesosShown = null;
   let fistShown = 0; // 0 hidden, 1 up, 2 held: what #ui last showed
@@ -242,14 +247,13 @@ const play = (() => {
       return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads }; // padded: heads and stop bars lie outside the cell bbox
     });
     const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals, fits: (car) => !crossing.endangers(car, city.citizens, city.clock) }); // no car appears where it would run over somebody who is crossing
-    traffic.setParked(parked.list);
     // The buses keep to their lights as strictly as the cars, so mayCross needs no word of them. vehicles: all that can run somebody over.
-    const transit = createTransit({ objects: map.objects, signals, isCross: (c, r) => idAt(c, r) === 3, vehicle: BUS, tile: TILE }), vehicles = traffic.cars.concat(transit.buses);
+    const transit = createTransit({ objects: map.objects, signals, isCross: (c, r) => idAt(c, r) === 3, vehicle: BUS, tile: TILE }), vehicles = traffic.cars.concat(transit.buses), lit = vehicles.slice(); // lit: those, and the one Kino drives; both, and those he leaves standing
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
     const cell = { x: 0, y: 0, w: TILE, h: TILE };
     const clearOfCars = (c, r) => {
       cell.x = c * TILE; cell.y = r * TILE;
-      if (parked.at(cell.x + TILE / 2, cell.y + TILE / 2)) return false;
+      if (standing.at(cell.x + TILE / 2, cell.y + TILE / 2)) return false;
       for (let i = 0; i < vehicles.length; i++) if (vehicles[i].placed && carOverlaps(vehicles[i], cell)) return false;
       return true;
     };
@@ -275,7 +279,8 @@ const play = (() => {
     // People walk cell to cell, so a cell with any solid in it is closed to them.
     const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, manner: (id) => city.people.manner(id) });
     // Nobody runs or is thrown through a parked car. Only now: to the citizens the pavement beside a wall would be a closed-in strip.
-    for (const i of parkedOn) walk[i] = KIND.SOLID;
+    const standing = createStanding({ parked, grid, kinds: walk, traffic, lists: [vehicles, lit], tile: TILE });
+    traffic.setParked(standing.list);
     citizens.limit = Math.round(MAX_CITIZENS * scaler.scale);
     // Pigeons stand on open ground: not solid, not road (ids 0, 3), not water (id 4). Sampled once: tileAt allocates.
     const open = new Uint8Array(cols * rows);
@@ -296,7 +301,7 @@ const play = (() => {
     const tell = (what, p, by) => city.people.tell(what, p, by);
     const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined; };
     const drivers = createDrivers({ cars: traffic.cars, ids: Object.keys(settled.people).map(Number), who: (id) => people.glance(id), free });
-    const carhits = createCarhits({ traffic, vehicles, citizens, tell, clock, parked, bill: (id) => people.repair(id), driverOf: drivers.of });
+    const carhits = createCarhits({ traffic, vehicles, street: lit, citizens, tell, clock, parked: standing, bill: (id) => people.repair(id), driverOf: drivers.of });
     const fight = createFight({ citizens, hitKino, tell, metal: carhits, angry: (id) => city.people.angry(id, "kino") });
     const brawls = createBrawls({ citizens, tell, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
     const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure });
@@ -308,15 +313,21 @@ const play = (() => {
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
-    const driving = createDriving({ grids: [grid, wet] }); // shortcut: the lake is a wall to him at the wheel, until it can sink
+    const driving = createDriving({ grids: [grid, wet], cars: [lit, standing.list] }); // shortcut: the lake is a wall to him at the wheel, until it can sink
     const wheels = VEHICLES.find((v) => v.id === PREVIEW.get("drive")); // preview only: at the wheel from the start, on the nearest lane, along it
     if (wheels) {
       const far = (n) => Math.hypot((n.c + 0.5) * TILE - me.x, (n.r + 0.5) * TILE - me.y) + (parked.at((n.c + 0.5) * TILE, (n.r + 0.5) * TILE) ? 1e9 : 0), n = lanes.nodes.reduce((a, b) => (far(b) < far(a) ? b : a));
-      driving.enter(wheels, (n.c + 0.5) * TILE, (n.r + 0.5) * TILE, n.dir * Math.PI / 2);
+      driving.enter(wheels, (n.c + 0.5) * TILE, (n.r + 0.5) * TILE, n.dir * Math.PI / 2, "drive");
     }
+    lit.push(driving);
+    const box = { x: 0, y: 0, w: KINO_BOX, h: KINO_BOX }, roomAt = (x, y) => {
+      box.x = x - KINO_BOX / 2; box.y = y - KINO_BOX / 2;
+      return !boxSolid(grid, box) && !boxSolid(wet, box) && !lit.some((c) => c.placed && carOverlaps(c, box));
+    };
+    const taking = createTaking({ driving, standing, traffic, carhits, me, free: roomAt });
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
-    city = { ride, driving, lit: vehicles.concat(driving), pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { ride, driving, taking, standing, lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -330,11 +341,14 @@ const play = (() => {
       saveAll();
       scares.length = 0;
       const { fight } = city;
-      const { me, grid, traffic, dip, ride, driving } = city, alive = health.phase === "alive";
+      const { me, grid, traffic, dip, ride, driving, taking } = city, alive = health.phase === "alive";
       city.transit.update(dt, city.clock, clock.hour); // before him: he may be on one of them
-      const went = ride.update(dt, canAct() && !driving.on), away = ride.away || driving.on;
+      const went = ride.update(dt, canAct() && !driving.on), away = ride.away || driving.on; // before he gets in or out in this frame
       if (went) { knockLeft = 0; state.dir = ride.dir; }
       if (went === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; } // as after a respawn; dt: it is taken off below, and this frame is all black
+      const { purse } = city, took = taking.update(dt, canAct() && !away && !ride.busy && !purse.bending && !fight.foe && !fight.busy && knockLeft <= 0, stick.strength);
+      if (took === "out") state.dir = dirIndex(me.x + KINO_BOX / 2 - driving.x, me.y + KINO_BOX / 2 - driving.y);
+      if (took && took !== "locked") playAt(FIGHT_SOUND.door, me.x, me.y);
       const strength = dip.steer(stick.strength); // asked every update, so that letting go is always seen
       if (dip.sinking) { // going under: no control, still sliding in
         state = walker.update(0, 0, 0, dt);
@@ -344,15 +358,16 @@ const play = (() => {
         driving.update(dt, stick.dx, stick.dy, strength);
         me.x = driving.x - KINO_BOX / 2; me.y = driving.y - KINO_BOX / 2;
         state.dir = dirIndex(driving.hx, driving.hy);
-        if (driving.hit) { playAt(FIGHT_SOUND.metal, driving.x, driving.y, Math.min(1, driving.hit / 150), PITCH.metal); shake.shake(Math.min(6, driving.hit / 30), 150); }
+        if (driving.hit) crash(null, driving.hit, driving.x + driving.hx * driving.vehicle.length / 2, driving.y + driving.hy * driving.vehicle.length / 2);
+        for (let i = 0; i < driving.crashes.count; i++) { const c = driving.crashes[i]; crash(c.car, c.blow, c.x, c.y); }
       } else if (alive && knockLeft > 0) {
         const k = knockLeft / KNOCK_MS;
         state = walker.update(0, 0, 0, dt);
         moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, grid);
         knockLeft -= dt;
       } else if (alive) {
-        const push = fight.busy || city.purse.bending || ride.busy ? 0 : strength; // no walking in the middle of a blow or a theft
-        state = walker.update(push ? stick.dx : 0, push ? stick.dy : 0, push, dt);
+        const door = taking.busy, push = door ? (taking.dx || taking.dy ? 0.5 : 0) : fight.busy || city.purse.bending || ride.busy ? 0 : strength; // 0.5: he walks to the door, never runs. // no walking in the middle of a blow or a theft
+        state = walker.update(push ? (door ? taking : stick).dx : 0, push ? (door ? taking : stick).dy : 0, push, dt);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, grid);
       }
       camZ = easeTo(camZ, driving.on ? Z_DRIVE : state.running || ride.aboard ? Z_RUN : Z_WALK, dt, 300);
@@ -422,7 +437,7 @@ const play = (() => {
       kinoState.dir = state.dir;
       around(seen, camZ, 48);
       around(area, Math.max(Z_RUN, camZ), 128); // higher up, at the wheel, it goes along: nobody may appear in view
-      kinoState.alive = health.phase === "alive" && !dip.sinking && !away;
+      kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !driving.on; kinoState.wheel = driving.on;
       city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
       city.drivers.update();
       city.carhits.update(dt, kinoState, seen, fight);
@@ -434,6 +449,7 @@ const play = (() => {
       for (let i = 0; i < carhits.count; i++) onFight(carhits.events[i]);
       brawls.update(dt, kinoState, seen); // after the fight, which may have taken one of them
       for (let i = 0; i < brawls.count; i++) onFight(brawls.events[i]);
+      if (!driving.on) city.standing.tidy((t) => inView(t, cam, 2 * CAR_MARGIN));
       if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons, pets } = city;
       pets.update(dt, { kino: kinoState, citizens: city.citizens, view: seen, area, pigeons });
@@ -458,14 +474,14 @@ const play = (() => {
       // Sprite batch holds 192: cars + pigeons + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
       const vis = lights.filter((L) => lightVisible(L, camX, camY, cam.w, cam.h));
-      const { pigeons, parked } = city, bird = 16 * figureZ() / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
+      const { pigeons, standing } = city, bird = 16 * figureZ() / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
       // Only the birds on screen are queued, so those elsewhere take nothing from the lights.
-      let birds = 0, standing = 0;
+      let birds = 0, stand = 0;
       const { buses } = city.transit;
-      for (let i = 0; i < buses.length; i++) if (buses[i].placed && inView(buses[i], cam, BUS_MARGIN)) standing += 3;
-      for (let i = 0; i < parked.list.length; i++) if (inView(parked.list[i], cam, CAR_MARGIN)) standing++;
+      for (let i = 0; i < buses.length; i++) if (buses[i].placed && inView(buses[i], cam, BUS_MARGIN)) stand += 3;
+      for (let i = 0; i < standing.list.length; i++) if (inView(standing.list[i], cam, CAR_MARGIN)) stand++;
       for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
-      const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - standing - 1; // 1: the car he drives
+      const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - stand - 1; // 1: the car he drives
       let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length, 0)); // heads come first in the budget: a shadow never outlives its head
       let room = free - headRoom; // what is left for bars and shadows
       // Birds on the ground are ground marks (under people); flying ones go after the cars.
@@ -514,10 +530,11 @@ const play = (() => {
       for (let i = 0; i < cars.length; i++) if (cars[i].placed) drawCar(cars[i]);
       if (city.driving.on) drawCar(city.driving, city.driving.vehicle.kino);
       for (let i = 0; i < buses.length; i++) if (buses[i].placed && inView(buses[i], cam, BUS_MARGIN)) drawBus(buses[i]);
-      for (let i = 0; i < parked.list.length; i++) if (inView(parked.list[i], cam, CAR_MARGIN)) drawCar(parked.list[i]);
+      for (let i = 0; i < standing.list.length; i++) if (inView(standing.list[i], cam, CAR_MARGIN)) drawCar(standing.list[i]);
       // What Kino has done to them, with what is left of the batch.
       for (let i = 0; i < cars.length && room > 0; i++) if (cars[i].placed) room -= drawHurt(cars[i], room);
-      for (let i = 0; i < parked.list.length && room > 0; i++) if (inView(parked.list[i], cam, CAR_MARGIN)) room -= drawHurt(parked.list[i], room);
+      for (let i = 0; i < standing.list.length && room > 0; i++) if (inView(standing.list[i], cam, CAR_MARGIN)) room -= drawHurt(standing.list[i], room);
+      if (city.driving.on && room > 0) room -= drawHurt(city.driving, room);
       if (glass && room > 0) { drawEffect(EFFECTS.glass, glass.x, glass.y, 5); room--; }
       if (star && room > 0) { drawEffect(EFFECTS.star, star.x, star.y, 14); room--; }
       for (let j = 0; j < vis.length; j++) {
@@ -544,7 +561,7 @@ const play = (() => {
       const key = meterKey(health.value, health.max, health.blink);
       const foe = city.fight.bar;
       const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving;
-      const fistNow = canPunch() ? (fist.held ? 2 : 1) + (city.purse.hand ? 2 : 0) : 0;
+      const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "rob", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
       if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || city.ride.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
@@ -579,6 +596,14 @@ const play = (() => {
     shake.shake(3, 150);
     if (health.phase === "off") { sfx.play("tv-static"); city.people.tell("beat_kino", city.fight.foe); }
     return true;
+  }
+  // His car against another one, or against something solid (car: null).
+  function crash(car, blow, x, y) {
+    const { carhits, driving } = city;
+    if (car) { if (!car.line && !car.empty) car.speed = 0; carhits.crash(car, blow, x, y); } else blow *= 0.7; // walls are softer: a thumb runs into many
+    carhits.crash(driving, blow, x, y);
+    playAt(FIGHT_SOUND.metal, x, y, Math.min(1, blow / 150), PITCH.metal);
+    shake.shake(Math.min(6, blow / 30), 150);
   }
   // A sound at (x, y): panned as the street sounds are, gone 12 tiles from Kino.
   function playAt(name, x, y, loud = 1, pitch = 1) {
