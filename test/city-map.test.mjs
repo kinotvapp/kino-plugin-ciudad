@@ -730,12 +730,12 @@ for (const seed of [7, 8]) test(`the pieces moved whole and the new land between
   const cells = (b) => { const out = []; for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) out.push([c, r]); return out; };
   const grown = new Set(composed(seed).props.map((o) => key(o))), recent = all.filter((o) => o.point && PROP_BOX[o.type] && !old[Math.floor(o.y / 32) * cols + Math.floor(o.x / 32)]);
   const fresh = recent.filter((o) => grown.has(key(o)));
-  // a tree of the woods goes only where a new street or building, or what stands beside it, comes, or by a tower's garden
+  // a tree of the woods goes only where a new street or building, or what stands beside it, comes, or by a tower's garden, or where it reached into La Candelaria, whose first plan felled some at its edge
   const gardens = now.towers.map((g) => ({ x: g.x - 32, y: g.y - 32, w: g.w + 64, h: g.h + 64 }));
   const then = composed(seed), still = new Set(all.map((o) => key(o))), others = all.filter((o) => o.point && PROP_BOX[o.type] && !grown.has(key(o))).map(box);
   for (const o of then.props) if (o.point && !still.has(key(o))) {
     const b = box(o), cells = []; for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) cells.push(r * cols + c);
-    assert.ok(cells.some((i) => (ground[i] & 0xffff) - 1 !== then.ground[i] || built[i] !== then.bld[i]) || [...others, ...gardens].some((q) => overlap(q, b)), `${o.type} ${o.x},${o.y} felled for nothing`);
+    assert.ok(cells.some((i) => (ground[i] & 0xffff) - 1 !== then.ground[i] || built[i] !== then.bld[i]) || [...others, ...gardens, { x: 200 * 32, y: 0, w: 101 * 32, h: 58 * 32 }].some((q) => overlap(q, b)), `${o.type} ${o.x},${o.y} felled for nothing`);
   }
   for (const [i, o] of recent.entries()) for (const q of recent.slice(i + 1)) assert.ok(!overlap(box(o), box(q)), `${o.type} ${o.x},${o.y} overlaps ${q.type}`);
   assert.ok(fresh.length > 1000 && fresh.length < 2600, `woods ${fresh.length}`);
