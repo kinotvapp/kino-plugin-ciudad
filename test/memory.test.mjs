@@ -342,3 +342,60 @@ test("a broken `about` is left out, not the event", async () => {
   await m.load();
   assert.deepEqual(m.of(1)[0].about, { topics: ["pet"], line: "", old: [] });
 });
+
+// Talking is cheap: it takes nobody's place who was hurt, or lost somebody.
+const HURT = { robbed: ["hit", "robbed"], hit: ["hit"], "run over": ["run_over"], widow: ["neighbour_drowned"] };
+const talkOf = (n) => ({ topics: ["story", "worry", "wish", "pet", "job", "home"], line: `Habló con Kino de lo que le pasó, de Bibiana Arbeláez, de su sueño y del cine (${n}).`.slice(0, 90), old: ["money", "prices", "film", "food", "animal", "colour", "hobby", "tv"] });
+test("at the limit of people a talk takes the place of nobody hurt, robbed, run over or widowed", () => {
+  const { m, clock } = setup({ max: 120 });
+  Object.values(HURT).forEach((events, id) => { for (const what of events) m.note(id, what, "el parque", what === "neighbour_drowned" ? 900 : "kino"); });
+  for (let id = 10; id < 126; id++) { clock.t += 1000; m.note(id, "hit", "el parque"); }
+  clock.t += 5 * DAY; // no drowning is fresh any more
+  for (let id = 1000; id < 1119; id++) { clock.t += 1000; m.note(id, "talked", null, "kino", talkOf(id)); }
+  for (const id of [0, 1, 2, 3, 10, 125]) assert.ok(m.of(id).length, `${id} is gone`);
+  // Nor does who only saw something, while there is somebody else who only saw.
+  const { m: street } = setup({ max: 20 });
+  for (let id = 0; id < 10; id++) street.note(id, "robbed");
+  for (let id = 100; id < 140; id++) street.note(id, "saw_fight");
+  assert.ok(Array.from({ length: 10 }, (_, id) => street.of(id).length).every(Boolean));
+  // With room, or among who only saw something, a talk is kept.
+  const { m: free } = setup({ max: 3 });
+  free.note(1, "hit"); free.note(2, "saw_fight"); free.note(3, "saw_fight"); free.note(4, "talked"); free.note(5, "talked");
+  assert.deepEqual([1, 2, 3, 4, 5].map((id) => free.of(id).length), [1, 0, 1, 0, 1]);
+  free.note(6, "bumped"); // who has only talked makes room for anything that happens
+  assert.deepEqual([1, 3, 5, 6].map((id) => free.of(id).length), [1, 1, 0, 1]);
+});
+
+test("over the 40 KB what was said goes first: a hundred talks lose neither victim nor widow", async () => {
+  const { m, clock, disk, make } = setup();
+  const where = { es: "Plaza de Bolívar", en: "Plaza de Bolívar" };
+  for (let id = 0; id < 100; id++) for (const what of ["saw_fight", "saw_run_over", "saw_robbery"]) { clock.t += 1000; m.note(id, what, where, what === "saw_robbery" ? 500 + id : "kino"); }
+  for (let id = 0; id < 18; id++) { m.note(id, "hit", where); m.note(id, "robbed", where); }
+  m.note(18, "neighbour_drowned", where, 900);
+  for (let id = 0; id < 100; id++) { clock.t += 1000; m.note((id + 50) % 100, "talked", null, "kino", talkOf(id)); }
+  await m.save(true);
+  assert.ok(new TextEncoder().encode(disk.get("ciudad.memory")).length < 40 * 1024);
+  const again = make();
+  await again.load();
+  assert.equal(Array.from({ length: 100 }, (_, id) => again.of(id).length).filter(Boolean).length, 100, "everybody is there");
+  for (let id = 0; id < 18; id++) assert.ok(again.of(id).some((e) => e.what === "robbed"), `victim ${id}`);
+  assert.ok(again.of(18).some((e) => e.what === "neighbour_drowned"));
+  const talks = Array.from({ length: 100 }, (_, id) => again.of(id).find((e) => e.what === "talked").about);
+  assert.ok(talks.every((a) => a.topics.length === 6), "what about is kept of all");
+  assert.ok(talks.some((a) => a.line && a.old.length) && talks.some((a) => !a.old.length), "the topics of other days go first");
+  // Far more than fits: people go, but those hurt last.
+  const crowd = setup();
+  for (let id = 0; id < 110; id++) for (const what of ["hit", "robbed", "bumped", "saw_fight", "saw_run_over", "run_over"].slice(0, id < 10 ? 6 : 1).map((w) => (id < 10 ? w : "saw_fight"))) { crowd.clock.t += 1000; crowd.m.note(id, what, { es: "ñ".repeat(40), en: "ñ".repeat(40) }); crowd.m.note(id, "bumped", { es: "ñ".repeat(40), en: "ñ".repeat(40) }); crowd.m.note(id, "saw_run_over", { es: "ñ".repeat(40), en: "ñ".repeat(40) }); }
+  await crowd.m.save(true);
+  const small = crowd.make();
+  await small.load();
+  for (let id = 0; id < 10; id++) assert.ok(small.of(id).some((e) => e.what === "robbed"), `victim ${id} of the crowd`);
+  assert.ok(Array.from({ length: 110 }, (_, id) => small.of(id).length).some((n) => !n), "somebody had to go");
+});
+
+test("among one's own events what was only seen or said goes before a blow; a talk keeps no place", () => {
+  const { m } = setup({ each: 3 });
+  for (const what of ["hit", "robbed", "saw_fight", "apologised", "talked"]) m.note(1, what, "el parque");
+  assert.deepEqual(m.of(1).map((e) => e.what), ["talked", "robbed", "hit"]);
+  assert.equal(m.of(1)[0].where, undefined);
+});
