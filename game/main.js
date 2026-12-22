@@ -1,6 +1,6 @@
 // Kino Ciudad: Kino walks a top-down city drawn with WebGL (#city); menus, joystick and HUD go on a 2D canvas above (#ui).
 // Everything the page needs is inside this folder (the page has no network): the kit lives in ./kit.
-import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, scenes, menu, button, label, t, kinoTheme, fpsMeter, cameraFx } from "./kit/index.mjs";
+import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, scenes, menu, button, label, toggle, t, kinoTheme, fpsMeter, cameraFx } from "./kit/index.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, Z_WALK, Z_RUN, kinoDrawSize, placeRadius, keepRadius } from "./camera.mjs";
@@ -17,6 +17,8 @@ import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } 
 import { lightVisible, headCorner } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
+import { createSfx } from "./sfx.mjs";
+import { createSoundEvents } from "./sound-events.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -26,6 +28,7 @@ globalThis.kino ??= {
   },
   app: { exit() {}, onPause() {}, onResume() {}, ready() {} },
   input: { on(cb) { addEventListener("click", (e) => cb({ type: "tap", x: e.clientX, y: e.clientY })); } },
+  storage: { get: async (k) => localStorage.getItem(k), set: async (k, v) => localStorage.setItem(k, v) },
 };
 
 const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
@@ -35,6 +38,8 @@ const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w:
 const dpr = () => kino.device.dpr || 1;
 const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() - view.offsetX) / view.scale, y: (cy * dpr() - view.offsetY) / view.scale }) });
 const assets = await loadAssets({ images: { sheet: "sprites/sheet.png" } });
+// Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
+const sfx = createSfx({ kino });
 const manager = scenes({ size: () => view });
 const FADE = { type: "fade", duration: 250 };
 // Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino (the app never opens the page with a query).
@@ -45,7 +50,10 @@ const title = (() => {
   const m = menu({ fit: view, style: kinoTheme(), onBack: () => kino.app.exit() });
   m.add(label(t({ es: "Kino Ciudad", en: "Kino Ciudad" })));
   m.add(button(t({ es: "Caminar", en: "Walk" }), () => manager.switch("play", null, FADE)));
+  const soundOn = toggle(t({ es: "Sonido", en: "Sound" }), !sfx.muted, (v) => sfx.setMuted(!v));
+  m.add(soundOn);
   m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
+  sfx.ready.then(() => { soundOn.value = !sfx.muted; }, (e) => console.warn("sound", e));
   return {
     update: (dt) => m.update(dt),
     draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH);
@@ -66,7 +74,7 @@ const play = (() => {
   // Hits: knockback velocity decays to zero over KNOCK_MS; the shake offsets the camera, not Kino.
   const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
   let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, noiseI = 0, face = null;
-  const noise = [];
+  const noise = [], sounds = createSoundEvents({ tile: TILE });
   kino.app.onResume?.(() => scaler.hold());
 
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
@@ -147,7 +155,7 @@ const play = (() => {
   }
 
   return {
-    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
+    enter() { uiDirty = true; lastKey = null; scaler.hold(); sfx.ambience(true); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
     update(dt) {
       if (!city) return;
       city.clock += dt;
@@ -175,18 +183,27 @@ const play = (() => {
             const kb = knockback(car, me);
             knockVx = kb.vx; knockVy = kb.vy; knockLeft = KNOCK_MS; flashLeft = FLASH_MS;
             shake.shake(6, 200);
-          }
+            sfx.play("zap");
+            if (health.phase === "off") sfx.play("tv-static");
+          } else if (dmg === 0) sounds.touch(i); // a slow car pushing Kino: a horn
           if (!pushOut(car, me, grid) && !nearestFree(grid, me, city.clearOffLane)) nearestFree(grid, me, city.clearOfCars);
         }
       }
       flashLeft -= dt; shake.update(dt);
+      const offBefore = offT;
       offT = health.phase === "off" ? offT + dt : 0;
+      if (offBefore < OFF_MS / 2 && offT >= OFF_MS / 2) sfx.play("tv-off"); // the picture collapses as the black comes in
       fadeIn = Math.max(0, fadeIn - dt);
+      const hpBefore = health.value;
       if (health.update(dt) === "respawn") {
+        sfx.play("tv-on");
         const at = respawnCell(city.cols, city.rows, { c: Math.floor((me.x + KINO_BOX / 2) / TILE), r: Math.floor((me.y + KINO_BOX / 2) / TILE) }, city.isSidewalk, city.isLane, city.spawn);
         me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
         knockLeft = 0; fadeIn = FADE_IN_MS;
-      }
+      } else if (alive && hpBefore < health.max && health.value >= health.max) sfx.play("blip");
+      sounds.update(dt, sfx.muted, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state);
+      for (let k = 0; k < sounds.count; k++) sfx.play(sounds.events[k].name, sounds.events[k]);
+      sfx.ambienceLevel(sounds.level);
     },
     draw() {
       const now = performance.now();
@@ -244,7 +261,7 @@ const play = (() => {
       }
     },
     input(e) { if (e.type === "down" && e.key === "b") manager.switch("title", null, FADE); },
-    exit() { uiDirty = true; lastDraw = 0; },
+    exit() { uiDirty = true; lastDraw = 0; sfx.ambience(false); },
     markDirty() { uiDirty = true; },
   };
 
