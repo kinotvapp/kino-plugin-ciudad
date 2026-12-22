@@ -13,7 +13,7 @@ import { neighbours, whoIs } from "../game/identity.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import { createMemory } from "../game/memory.mjs";
 import { createMoney } from "../game/money.mjs";
-import { HOBBIES } from "../game/needs.mjs";
+import { HOBBIES, likesOf, mealsOf } from "../game/needs.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { check, createTalk, MAX_LINE, MAX_OPTION, mine, promptOf, saysOf, topicsOf } from "../game/talk.mjs";
 import * as T from "../game/talk-data.mjs";
@@ -443,6 +443,226 @@ test("people do not sound alike", async () => {
   begin.forEach((line, n) => assert.ok(!begin.slice(Math.max(0, n - 3), n).includes(line), `${line} again after ${begin.slice(Math.max(0, n - 3), n).join(" | ")}`));
   const two = await Promise.all(everybody.slice(100, 140).map(async (p) => { const talk = talkWith(p, c); talk.open(); const t = await after(talk, 0); talk.leave(); return t.line; }));
   assert.equal(new Set(two).size, two.length);
+});
+
+// ---- What must not be heard, by hour and by fact
+
+// All that somebody says and is asked in a conversation where Kino takes one topic after another, and how they part when he leaves at once.
+async function hears(p, c, o = {}) {
+  const lang = o.lang ?? "es", quick = talkWith(p, c, { lang }), begin = quick.open(), out = { open: begin.line, bye: null, lines: [], options: [...begin.options], last: null };
+  if (begin.state === "open") out.bye = (await after(quick, begin.options.length - 1)).line;
+  const talk = talkWith(p, c, { lang });
+  let turn = talk.open();
+  while (turn.state === "open") { turn = await after(talk, Math.max(0, pickKind(turn, "topic"))); out.lines.push(turn.line); out.options.push(...turn.options); out.last = turn; }
+  return out;
+}
+const sample = everybody.filter((_, n) => n % 61 === 0), keysOf = (heard) => new Set(heard.options.filter((o) => o.topic).map((o) => o.topic.key));
+const every = (p, c, lang = "es") => topicsOf(p, c.ctx).flatMap((x) => saysOf(x, lang).map((y) => y.text));
+
+test("by the hour: how they greet and how they part", async () => {
+  const MORNING = /Buenos días/, AFTERNOON = /Buenas tardes/, NIGHT = /Buenas noches/, TO_BED = /descans|a dormir|haya luz/, SUN = /sombra, que|rinda el día/, EVENING = /bien la tarde/;
+  for (const [h, m, never] of [
+    [4, 50, [MORNING, AFTERNOON, SUN, EVENING]], [5, 5, [AFTERNOON, NIGHT, TO_BED, EVENING]], [11, 55, [AFTERNOON, NIGHT, TO_BED, EVENING]], [12, 5, [MORNING, NIGHT, TO_BED, EVENING, /rinda el día/]],
+    [15, 0, [MORNING, NIGHT, TO_BED, SUN]], [18, 55, [MORNING, NIGHT, TO_BED, SUN, EVENING]], [19, 5, [MORNING, AFTERNOON, SUN, EVENING]], [23, 0, [MORNING, AFTERNOON, SUN, EVENING]],
+  ]) for (const p of sample) {
+    const c = city(at(43, h, m)), heard = await hears(p, c);
+    for (const text of [heard.open, heard.bye]) for (const wrong of never) assert.doesNotMatch(text, wrong, `${h}:${m}`);
+  }
+  // Leaving before a word: no thanks for what was not said.
+  for (const p of sample) assert.doesNotMatch((await hears(p, city(at(43, 9)))).bye, /Gracias por|pesa menos|alegr(?:ó|aste) el rato|Hablar ayuda|(?:estuvo|estuviste) mejor/);
+});
+
+test("by the fact: numbers, ages, homes, small children, and who has drowned", () => {
+  const c = city(at(43, 10)), has = (p, key, o = c) => topicsOf(p, o.ctx).find((x) => x.key === key), texts = (topic) => saysOf(topic, "es").map((x) => x.text).join("\n");
+  assert.match(texts(has(plainOne, "prices")), /en Chicó vale 5\.400 pesos; en San Cristóbal, 1\.250/);
+  assert.match(texts(has(plainOne, "prices")), /en Chapinero vale 20\.800; en el Centro, 16\.000/);
+  for (const p of sample) {
+    const years = city(at(360 * 3 + daysTo(birthdayOf(p.id), 0), 12)), today = texts(has(p, "birthday_today", years));
+    assert.match(today, new RegExp(`Cumplo ${p.age + (daysTo(birthdayOf(p.id), 0) > 0 ? 4 : 3)}\\.`), `${p.age}`);
+  }
+  let small = 0, rented = 0, owned = 0;
+  for (const p of everybody) {
+    const child = has(p, "children"), home = has(p, "home"), tenure = c.money.tenure(p);
+    const age = child && Number(/, de (?:(\d+)|un) años?/.exec(texts(child))?.[1] ?? 1);
+    if (child && age < 3) { small++; assert.doesNotMatch(texts(child), /muñequitos|quiere ser|dinosaurios/); }
+    if (!home) continue; // an address too long to be said
+    if (tenure === "rent") { rented++; assert.doesNotMatch(texts(home), /[Pp]ropia|Cada ladrillo|es ella: pide|de la familia/); } else { owned++; assert.doesNotMatch(texts(home), /arriendo|Arrendada|Es de do[nñ]/); }
+  }
+  assert.ok(small > 20 && rented > 300 && owned > 300, `${small} ${rented} ${owned}`);
+  // Everybody of the block has drowned: only the topic about it names them.
+  for (const p of sample) {
+    const { sx, sy } = sectorOf(p.id), block = ids.filter((id) => { const o = sectorOf(id); return id !== p.id && id !== p.spouse && o.sx === sx && o.sy === sy; });
+    if (!block.length) continue;
+    const g = city(at(43, 10), { gone: block });
+    g.memory.note(p.id, "neighbour_drowned", "el lago", block[0]); g.memory.note(p.id, "saw_fight", "x", block[0]); g.memory.note(p.id, "hit", "x", block[0]); g.memory.note(p.id, "saw_robbery", "x", block[0]);
+    const topics = topicsOf(p, g.ctx);
+    assert.ok(topics.some((x) => x.key === "drowned"));
+    assert.ok(!topics.some((x) => ["neighbour", "gossip", "fought", "others_fight", "saw_robbery"].includes(x.key)), topics.map((x) => x.key).join(" "));
+  }
+});
+
+test("neighbours next door live next door; who worries about not knowing them talks of none; no drowned partner in a neighbour's story", () => {
+  const c = city(at(43, 10));
+  let doors = 0, lonely = 0;
+  for (const p of everybody) {
+    const topics = topicsOf(p, c.ctx), next = topics.find((x) => x.key === "neighbour");
+    if (/conocer a casi ninguno/.test(p.worry.es)) { lonely++; assert.ok(!next && !topics.some((x) => x.key === "gossip")); }
+    if (!next) continue;
+    doors++;
+    const { sx, sy } = sectorOf(p.id), there = ids.map(who).filter((q) => { const o = sectorOf(q.id); return o.sx === sx && o.sy === sy && next.c.s.n === `${q.first} ${q.last.split(" ")[0]}`; });
+    assert.ok(there.some((q) => q.lives.key === p.lives.key), `${p.id}: ${next.c.s.n}`);
+  }
+  assert.ok(doors > 1000 && lonely > 10, `${doors} ${lonely}`);
+  let told = 0;
+  for (const p of everybody) {
+    const topic = topicsOf(p, c.ctx).find((x) => x.key === "gossip"), of = topic && ids.map(who).find((q) => q.story === topic.c.s.gstory);
+    if (!of || of.spouse === null || !of.story.es.includes(who(of.spouse).first)) continue;
+    told++;
+    const after_ = topicsOf(p, city(at(43, 10), { gone: [of.spouse] }).ctx).find((x) => x.key === "gossip");
+    assert.ok(!after_ || after_.c.s.gstory !== of.story, of.story.es);
+  }
+  assert.ok(told > 20, `${told}`);
+});
+
+test("two who are married tell the same story of how they met", async () => {
+  let couples = 0;
+  const met = async (p) => { for (let d = 0; d < 40; d++) { const talk = talkWith(p, city(T0 + d * DAY)), i = talk.open().options.findIndex((o) => o.topic?.key === "spouse"); if (i < 0) continue; const t = await after(talk, i); if (!/se conocieron/.test(t.options[0]?.text)) return null; return (await after(talk, 0)).line.slice(0, 24); } return null; };
+  for (const p of everybody.filter((x) => x.spouse !== null && x.id < x.spouse).slice(0, 120)) {
+    const [one, other] = [await met(p), await met(who(p.spouse))];
+    if (one && other) { couples++; assert.equal(one, other); }
+  }
+  assert.ok(couples > 60, `${couples}`);
+});
+
+test("in grief they are only asked about who they lost, their family and their pet; the sad about nothing cheerful", async () => {
+  const cheerful = new Set(Object.entries(T.TOPICS).filter(([, x]) => x.tone === "up").map(([key]) => key));
+  let grief = 0;
+  for (const p of everybody.filter((x) => x.spouse !== null).filter((_, n) => n % 9 === 0)) {
+    const c = city(T0, { gone: [p.spouse] });
+    PASTS.widowed(c.memory, p);
+    c.clock.ms += 3 * HOUR;
+    const heard = await hears(p, c);
+    for (const key of keysOf(heard)) { grief++; assert.ok(["loss", "children", "grown", "grand", "family", "pet"].includes(key), key); }
+    assert.doesNotMatch(heard.lines.join(" "), /todavía la dejo|aprendiendo a decir/, "that takes days");
+    assert.doesNotMatch(heard.last?.after ?? "", /vida entera|de todo\./);
+    const low = city(T0);
+    PASTS.spouseOther(low.memory, p);
+    for (const key of keysOf(await hears(p, low))) assert.ok(!cheerful.has(key), key);
+  }
+  assert.ok(grief > 200, `${grief}`);
+});
+
+test("the same day nothing is told as if it were long ago, and who was robbed has no money", async () => {
+  const byKino = /(?:Usted sabe|Tú sabes) por qué|(?:usted tiene|tú tienes) algo que ver/;
+  for (const p of sample) for (const past of ["robbed", "hit", "lost", "sawRobbery"]) {
+    const c = city(at(43, 9));
+    PASTS[past](c.memory, p);
+    if (past === "robbed") assert.ok(c.money.rob(p) > 0);
+    c.clock.ms += 2 * HOUR;
+    assert.equal(topicsOf(p, c.ctx).some((x) => x.key === "broke"), past === "robbed");
+    const may = every(p, c), heard = await hears(p, c), all = [heard.open, ...heard.lines, ...may].join("\n");
+    assert.doesNotMatch(all, /[Ee]se día (?:me|iba|guard)|ese día\.|no duermo igual/, past);
+    if (past === "robbed") { assert.doesNotMatch(all, /[Hh]oy pagaron|Alcanza\. No sobra|medio sueldo|media pensión|No me quejo, Kino|el rebusque/); assert.match(all, byKino); assert.doesNotMatch(all, /ni vi quién fue/); }
+    // Days later it may be.
+    c.clock.ms += 2 * DAY;
+    if (past === "robbed") { assert.match(every(p, c).join("\n"), /Ese día me fui/); assert.ok(!topicsOf(p, c.ctx).some((x) => x.key === "broke")); }
+  }
+  // Robbed without knowing by whom: nobody accuses him.
+  for (const p of sample) {
+    const c = city(at(43, 9));
+    c.money.rob(p);
+    const may = every(p, c), heard = await hears(p, c), all = [heard.open, ...heard.lines, ...may, ...heard.options.map((o) => o.text)].join("\n");
+    assert.match(all, /ni vi quién fue/);
+    assert.doesNotMatch(all, /(?:Usted sabe|Tú sabes) por qué|algo que ver|me (?:robó|robaste|quitó|quitaste)|Perdón por lo de la plata/);
+  }
+});
+
+test("an apology refused is refused all day, and is not asked for again; the next day it can be", async () => {
+  let refused = 0, next = 0;
+  for (const p of everybody.filter((x) => x.nerve !== "shy").slice(0, 200)) {
+    const c = city(T0);
+    PASTS.hit(c.memory, p);
+    const talk = talkWith(p, c), i = pickKind(talk.open(), "sorry"), no = await after(talk, i);
+    if (no.state !== "over") continue;
+    refused++;
+    for (const minutes of [2, 90, 400]) {
+      c.clock.ms += minutes * 1000;
+      const again = talkWith(p, c), turn = again.open();
+      assert.ok(turn.options.length === 3 && turn.options.every((o) => ["why", "calm", "bye"].includes(o.kind)), turn.options.map((o) => o.kind).join(" "));
+      const end = await after(again, 0);
+      assert.deepEqual([end.state, !!end.after], ["over", true]);
+    }
+    assert.ok(!c.memory.of(p.id).some((e) => e.what === "talked"));
+    c.clock.ms += DAY;
+    const morning = talkWith(p, c).open();
+    if (pickKind(morning, "sorry", "topic") >= 0) next++;
+  }
+  assert.ok(refused > 60 && next > refused * 0.95, `${refused} ${next}`);
+  // A new blow after an apology that was taken is a new quarrel.
+  const c = city(T0), p = shyOne;
+  PASTS.hit(c.memory, p);
+  const talk = talkWith(p, c); await after(talk, pickKind(talk.open(), "sorry")); talk.leave();
+  c.clock.ms += HOUR; PASTS.hit(c.memory, p); c.clock.ms += HOUR;
+  const again = talkWith(p, c).open();
+  assert.ok(pickKind(again, "sorry") >= 0 && pickKind(again, "topic") < 0, "hit again: afraid again");
+});
+
+test("with the real days: outdoors they are only cut short by what does not wait, and do not say twice where they are off to", async () => {
+  let talks = 0, short_ = 0;
+  for (const [n, p] of everybody.entries()) {
+    if (n % 6) continue;
+    const ms = at(3 + (n % 25), 7 + (n % 14), (n * 7) % 60);
+    if (!REAL.outdoors(p, ms)) continue;
+    const c = city(ms, { routines: REAL }), talk = talkWith(p, c), told = [];
+    let turn = talk.open(), k = 0;
+    for (; turn.state === "open"; k++) { const e = turn.options.findIndex((o) => o.topic?.key === "errand"); turn = await after(talk, e >= 0 ? e : Math.max(0, pickKind(turn, "topic"))); told.push(turn.line); }
+    talks++;
+    const now = REAL.stageAt(p, ms), then = now.start ? now : REAL.stageAt(p, now.to), next = then.start ? then.for : then;
+    if (k < 4) { short_++; assert.ok(["work", "queue", "cv", "party", "police"].includes(next.what) || ["cinema", "mass", "doctor"].includes(next.key), `${k} answers, then ${next.what} ${next.key}`); assert.ok(now.what !== "work" && next.key !== "round"); }
+    const place = /(?:Voy|Llevo) [^.]*/.exec(turn.after)?.[0];
+    if (place) assert.ok(!told.some((line) => line.includes(place)), `${told.join(" | ")} || ${turn.after}`);
+    assert.doesNotMatch(turn.after, /Est(?:oy|á) /, "a goodbye says where they are off to, not what they are doing");
+  }
+  assert.ok(talks > 120 && short_ / talks < 0.2, `${short_} of ${talks} cut short`);
+});
+
+test("before their shift and before lunch, without their day: the police have hours of their own, and nobody goes to a lunch they cannot pay", async () => {
+  const police = (hours) => everybody.find((p) => p.job.key === "police" && p.job.hours === hours && p.nerve !== "shy"), end = async (p, c) => { const talk = talkWith(p, c); let turn = talk.open(), n = 0; while (turn.state === "open") { turn = await after(talk, Math.max(0, pickKind(turn, "topic"))); n++; } return { after: turn.after, n }; };
+  for (const [hours, h] of [["day", 5], ["night", 17]]) assert.match((await end(police(hours), city(at(42, h, 40)))).after, /a las seis/);
+  assert.doesNotMatch((await end(police("day"), city(at(42, 7, 40)))).after, /entro/);
+  let home = 0, bought = 0;
+  for (const p of everybody) {
+    if (home > 25 && bought > 25) break;
+    const { lunch } = mealsOf(p, 43), c = city(lunch.at - 20 * 1000);
+    if (lunch.place === "home" ? home++ > 25 : bought++ > 25) continue;
+    assert.match((await end(p, c)).after, /almorzar|almuerzo/);
+    if (lunch.place === "home") continue;
+    const poor = city(lunch.at - 5 * HOUR);
+    poor.money.rob(p); poor.clock.ms = lunch.at - 20 * 1000;
+    assert.doesNotMatch((await end(p, poor)).after, /almorzar|almuerzo/);
+  }
+});
+
+test("the question to ClaudIA carries our answer to our own questions, nothing to hers, and the other day", async () => {
+  const c = city(T0), p = plainOne;
+  c.memory.note(p.id, "talked", null, "kino", { topics: ["story"], line: "Habló con Kino de su sueño." });
+  c.clock.ms += DAY;
+  const plugins = door((arg) => says(`Pues mire, Kino: ${subjectOf(arg)}`, ["¿Y después?", "¿Me la cuenta toda?"])), talk = createTalk({ who: p, ctx: c.ctx, plugins, lang: "es" });
+  talk.open();
+  const turn = await after(talk, pickKind(talk.turn, "topic")), ours = plugins.calls[0].arg.prompt;
+  assert.match(ours, /Una respuesta posible/);
+  assert.match(ours, /OTRO DÍA: Habló con Kino de su sueño\./);
+  await after(talk, pickKind(turn, "free"));
+  const hers = plugins.calls[1].arg.prompt;
+  assert.doesNotMatch(hers, /Una respuesta posible/);
+  assert.ok(!T.DODGE.some(([es]) => hers.includes(es.replace(/\[([^/\]]*)\/[^\]]*\]/g, "$1"))), "our way round a question is no answer to give her");
+  talk.leave();
+});
+
+test("a hobby without its note does no harm", () => {
+  const p = everybody.find((x) => likesOf(x).weekdays[0] === "library"), note = T.HOBBY_NOTES.library;
+  delete T.HOBBY_NOTES.library;
+  try { assert.ok(topicsOf(p, city(T0).ctx).length > 12); } finally { T.HOBBY_NOTES.library = note; }
 });
 
 // ---- ClaudIA
