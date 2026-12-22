@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeCity, platesOf, PROP_BOX } from "../tools/make_city.mjs";
-import { paintAtlas } from "../game/city-art.mjs";
+import { paintAtlas, plateWidth } from "../game/city-art.mjs";
 import { signArt, BARRIOS } from "../tools/street-names.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
@@ -178,7 +178,7 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   const art = (o) => signArt(o.x, o.y, prop(o, "lines").split("|"));
   // the traffic lights' heads, built as main.js does
   const map = await loadTiled("city.tmj", { loadJson: async (u) => u === "city.tmj" ? tmj : city.tsj, loadImage: async () => null });
-  const atlas = { roof: [], houseWalls: [], houseRoofs: [], patios: {}, colonial: { ink: { base: [], wood: [] }, teja: {} }, civic: { signs: {} }, disc: {}, signs: {}, wall: [], covers: { cobble: {}, slab: {} }, props: {}, awnings: {}, signLine: () => ({ w: 40 }) };
+  const atlas = { roof: [], houseWalls: [], houseRoofs: [], patios: {}, colonial: { ink: { base: [], wood: [] }, teja: {} }, civic: { signs: {} }, disc: {}, signs: {}, wall: [], covers: { cobble: {}, slab: {} }, props: {}, awnings: {}, signLine: (line) => ({ w: plateWidth(line) }) };
   const scene = houseScene(map.objects, atlas, PROPS, { tile: 32, floorH: 32 });
   const pumps = pumpCells(map.objects, 32), tiles = map.layers.filter((L) => L.type === "tilelayer");
   const grid = solidGrid(W, H, 32, (c, r) => pumps.has(`${c},${r}`) || tiles.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), [...scene.solids, ...scene.water]);
@@ -190,6 +190,11 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
     });
   });
   assert.ok(heads.length > 100);
+  // as drawn, lower than the room the map keeps: clear of the lights (their black boxes, 20 wide); two reach over the tip of a park lamp or tree
+  const plates = scene.decals.filter((d) => d.z === 16.5).map((d) => ({ x: d.x0, y: d.y0, w: d.x1 - d.x0, h: d.y1 - d.y0 }));
+  assert.equal(plates.length, signs.flatMap((o) => prop(o, "lines").split("|")).length);
+  assert.deepEqual(plates.filter((b) => heads.some((h) => hit({ ...h, w: 20, h: 20 }, b))), []);
+  assert.ok(plates.filter((b) => others.some((q) => hit(q, b))).length <= 2);
   const lines = new Set();
   for (const [i, o] of signs.entries()) {
     const at = `sign ${o.x},${o.y} ${prop(o, "lines")}`, text = prop(o, "lines").split("|"), { plate, post } = art(o);
