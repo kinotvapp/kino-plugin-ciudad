@@ -12,7 +12,8 @@ import { DOORWAY, KIND, hash, sectorOf } from "./citizens.mjs";
 const { WALK, CROSS } = KIND;
 
 const DAY = 1440000, UNIT_MS = 12.5; // of the timetable, for each unit of a way
-const HURRY = 2, HURRY_IN = 4; // how much faster own time runs when it is behind: outdoors, indoors
+const HURRY = 2, UNSEEN_HURRY = 4; // how much faster own time runs when it is behind: at a place on the street, out of sight
+const LATE_MS = 30000, HASTE = 1.3; // behind by more than this they walk so much faster
 const TICK_MS = 100, ASK_MS = 250; // between two looks at who may come, and two questions of who is near
 const AHEAD = 192; // units past the area for which their stage and their way are got ready
 const STAGES = 2, STATES = 250; // stages looked up and cells searched in a frame, for those here
@@ -161,6 +162,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (tick && walks(s) && !r.stray) {
         const done = ways.distanceAt(p.way, cellOf(p.x, p.y));
         if (done >= 0) r.at = s.to - (p.way.length - done) * UNIT_MS;
+        p.haste = now - r.at - r.ahead > LATE_MS ? HASTE : 1;
       }
       // At a door they go in; elsewhere, where others stand already, near enough will do.
       if (p.there || (p.stuck > 0 && p.move === 0 && !s.inside && (!walks(s) || s.for.what === "queue" || !doorOf(s.place)) && nextTo(p, s.place, 2) && walkable(p.x, p.y))) arrived(r);
@@ -176,7 +178,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
 
   // ---- Out of sight
   function drift(r, dt) {
-    if (r.lies) { if (now > r.lies) r.lies = 0; } else if (r.s && !r.ahead && r.at < now) r.at = Math.min(now, r.at + dt * (r.s.inside ? HURRY_IN : HURRY));
+    if (r.lies) { if (now > r.lies) r.lies = 0; } else if (r.s && !r.ahead && r.at < now) r.at = Math.min(now, r.at + dt * UNSEEN_HURRY);
   }
   // The stage they are at, when it is over or not known.
   function renew(r) {
