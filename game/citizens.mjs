@@ -104,7 +104,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   // ms left of being knocked out, of walking slowly after it, and of going after Kino, who is then at (fromX, fromY).
   // real: way, `there` at its end, `lost` when it cannot be followed from where they are; roam: ms left of walking about before they look for
   // another; along: cells to go in alongDir, past somebody. Or, staying: no more than `range` cells from (hc, hr), at rest after one step in
-  // `rest`. refused: the first cell of the crosswalk that did not get safe, for presence.mjs. haste: how much faster than usual they walk on their way. mate: whom they walk with, and who of the two leads. leaving: through a door, or `gone`: at the next update.
+  // `rest`. refused: the first cell of the crosswalk that did not get safe, for presence.mjs. haste: how much faster than usual they walk on
+  // their way. mate: whom they walk with, and who of the two leads. leaving: through a door; gone: from the streets, at the next update.
   const sorted = [], weights = new Uint8Array(8), left = new Map(); // left: whoever was out when the streets were left behind -> { until: when they would be up, x, y }
   let count = 0, limit = max, since = 0, now = 0, bounds = null; // bounds: the area of the last update
 
@@ -468,8 +469,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     } else if (vacant(p, to, i)) return goTo(p, c2, r2, WALKING);
     if (!sameWay(p, to) && trade(p, c, r, d)) return;
     // Somebody waits where the way crosses the street, and here is the other lane of that crosswalk.
-    const over = kinds[to] === WALK ? next(p.way, to) - to : 0;
-    if (over && kinds[to + over] === CROSS && kinds[i + over] === CROSS && !queued(p, (i + over) % cols, Math.floor((i + over) / cols), d, 3)) return enter(p, (i + over) % cols, Math.floor((i + over) / cols));
+    const over = kinds[to] === WALK ? next(p.way, to) - to : 0, lane = i + over;
+    if (over && kinds[to + over] === CROSS && kinds[lane] === CROSS && !queued(p, lane % cols, Math.floor(lane / cols), Math.abs(over) === 1 ? 2 : 0, 3)) return enter(p, lane % cols, Math.floor(lane / cols));
     p.dir = d; p.wait = ASK_MS;
     if ((p.stuck += ASK_MS) > 2 * ASK_MS) for (let k = -2; k <= 2; k += 4) { // round them: a cell to the side and two along
       const e = (d + k + 8) % 8, c3 = c + DX[e], r3 = r + DY[e];

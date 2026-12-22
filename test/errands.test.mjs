@@ -60,6 +60,18 @@ test("behind somebody who waits to go the same way they wait too, and do not cha
   assert.ok(run(20000, () => p.there) > 0);
 });
 
+test("where somebody waits to cross, the other lane of the crosswalk serves", () => {
+  let safe = false;
+  const { put, send, run, kindOf } = streets(["wwwwww", "..XX..", "..XX..", "wwwwww"], { mayCross: () => safe }), p = put(1, 2, 0), q = put(2, 3, 0);
+  send(p, 2, 3); send(q, 2, 3);
+  run(3000);
+  assert.ok(p.curb >= 0 && q.curb >= 0 && p.curb !== q.curb, `${p.curb} ${q.curb}`);
+  safe = true;
+  let both = false;
+  run(3000, () => { both ||= kindOf(p) === CROSS && kindOf(q) === CROSS; });
+  assert.ok(both);
+});
+
 test("past whoever lies in the way: round them where there is room, else they walk about and then need another way", () => {
   const wide = streets(["##########", "wwwwwwwwww", "wwwwwwwwww", "##########"]), p = wide.put(1, 0, 1), down = wide.put(2, 4, 1);
   wide.citizens.knockOut(down);
