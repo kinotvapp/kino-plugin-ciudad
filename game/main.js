@@ -25,7 +25,7 @@ import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
-import { SHEET, VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
+import { SHEET, VEHICLES, BUSES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { lightVisible, headCorner } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
@@ -45,6 +45,8 @@ import { createCard } from "./card.mjs";
 import { createPurse } from "./purse.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { createLights } from "./lights.mjs";
+import { createTransit } from "./transit.mjs";
+import { stationScene } from "./stations.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -61,7 +63,8 @@ const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const STORAGE_MS = 2000; // the longest the start waits for what was kept
 const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs; the sign over a head, in world units
-const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16, CAR_MARGIN = 48; // u past the camera's ground: the shake and half a bird, or half a truck
+const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
+const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each of the fight's events, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch" };
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true };
@@ -173,12 +176,12 @@ const play = (() => {
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = 2048; atlasCanvas.height = 2048;
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
-    const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H });
+    const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE });
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, 32, 38);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
-      boxes: [...shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), ...barrio.boxes], gables: barrio.gables, decals: barrio.decals,
+      boxes: [...shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), ...barrio.boxes, ...stations.boxes], gables: barrio.gables, decals: barrio.decals.concat(stations.decals),
       groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? (g.id === 3 && isVerticalStreet(idAt, c, r) ? atlas.crossV : atlas.ground[g.id]) : null; },
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r) }; },
     }));
@@ -187,7 +190,7 @@ const play = (() => {
     // the water tile (id 4): he can walk into the lake, and falls in (water.mjs).
     const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
     const pumps = pumpCells(map.objects, TILE), parked = createParked(map.objects, VEHICLES);
-    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids.concat(parked.solids));
+    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids.concat(parked.solids, stations.solids));
     const wet = solidGrid(map.cols, map.rows, TILE, () => false, barrio.water); // the lake's rects by cell, for people and pigeons
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
@@ -220,12 +223,14 @@ const play = (() => {
     });
     const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals });
     traffic.setParked(parked.list);
+    // The buses keep to their lights as strictly as the cars, so mayCross needs no word of them. vehicles: all that can run somebody over.
+    const transit = createTransit({ objects: map.objects, signals, isCross: (c, r) => idAt(c, r) === 3, vehicle: BUS, tile: TILE }), vehicles = traffic.cars.concat(transit.buses);
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
     const cell = { x: 0, y: 0, w: TILE, h: TILE };
     const clearOfCars = (c, r) => {
       cell.x = c * TILE; cell.y = r * TILE;
       if (parked.at(cell.x + TILE / 2, cell.y + TILE / 2)) return false;
-      for (let i = 0; i < traffic.cars.length; i++) if (traffic.cars[i].placed && carOverlaps(traffic.cars[i], cell)) return false;
+      for (let i = 0; i < vehicles.length; i++) if (vehicles[i].placed && carOverlaps(vehicles[i], cell)) return false;
       return true;
     };
     const isLane = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && lane[r * cols + c] === 1;
@@ -276,7 +281,7 @@ const play = (() => {
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
-    city = { purse, night: createLights(map.objects, PROPS), people, citizens, fight, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { purse, night: createLights(map.objects, PROPS), people, citizens, fight, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -311,9 +316,10 @@ const play = (() => {
       const halfDiag = Math.hypot(cam.w, cam.h) / 2;
       traffic.setObstacle(alive && !dip.sinking ? me : null); // cars brake for Kino in their way; switched off or under water, he is not there
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
+      city.transit.update(dt, city.clock, clock.hour);
       if (alive && !dip.sinking) {
-        for (let i = 0; i < traffic.cars.length; i++) {
-          const car = traffic.cars[i];
+        for (let i = 0; i < city.vehicles.length; i++) {
+          const car = city.vehicles[i];
           if (!car.placed || !carOverlaps(car, me)) continue;
           const dmg = hitDamage(car.speed, car.vehicle.kind);
           if (dmg > 0 && health.hit(dmg)) {
@@ -371,7 +377,7 @@ const play = (() => {
       around(area, Z_RUN, 128);
       kinoState.alive = health.phase === "alive" && !dip.sinking;
       city.citizens.update(dt, kinoState, area, seen);
-      fight.update(dt, kinoState, traffic.cars);
+      fight.update(dt, kinoState, city.vehicles);
       city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
       for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
@@ -399,6 +405,8 @@ const play = (() => {
       const { pigeons, parked } = city, bird = 16 * camZ / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
       // Only the birds on screen are queued, so those elsewhere take nothing from the lights.
       let birds = 0, standing = 0;
+      const { buses } = city.transit;
+      for (let i = 0; i < buses.length; i++) if (buses[i].placed && inView(buses[i], cam, BUS_MARGIN)) standing += 3;
       for (let i = 0; i < parked.list.length; i++) if (inView(parked.list[i], cam, CAR_MARGIN)) standing++;
       for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
       const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - standing;
@@ -442,6 +450,7 @@ const play = (() => {
         const car = cars[i], v = car.vehicle;
         if (car.placed) gl.quad(car.x, car.y, 2, v.width, v.length, v.u0, v.v0, v.u1, v.v1, car.angle);
       }
+      for (let i = 0; i < buses.length; i++) if (buses[i].placed && inView(buses[i], cam, BUS_MARGIN)) drawBus(buses[i]);
       for (let i = 0; i < parked.list.length; i++) {
         const p = parked.list[i], v = p.vehicle;
         if (inView(p, cam, CAR_MARGIN)) gl.quad(p.x, p.y, 2, p.h, p.w, v.u0, v.v0, v.u1, v.v1, p.angle);
@@ -463,7 +472,7 @@ const play = (() => {
         room--;
       }
       if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
-      city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, cars, x, y, size * afloat, vis, signals, clock);
+      city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, city.vehicles, x, y, size * afloat, vis, signals, clock);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
@@ -528,6 +537,12 @@ const play = (() => {
     const i = dir * 5 + FIGHT_K[pose];
     gl.sprite(x + KINO_FIGHT.dx[i] / 64 * size, y, 12, size, size, KINO_FIGHT.col + i % KINO_FIGHT.cols, KINO_FIGHT.row + Math.floor(i / KINO_FIGHT.cols), shade);
   }
+  // The bellows first: both halves lap over it.
+  function drawBus(b) {
+    const { front, rear, bellows } = BUSES, half = b.vehicle.length / 2;
+    part(b, (rear.length - front.length) / 2, bellows); part(b, half - front.length / 2, front); part(b, rear.length / 2 - half, rear);
+  }
+  function part(b, along, u) { gl.quad(b.x + b.hx * along, b.y + b.hy * along, 2, u.width, u.length, u.u0, u.v0, u.u1, u.v1, b.angle); }
   // Birds face right in the sheet: mirrored by swapping u.
   function drawBird(b, size) {
     const u = PIGEON[b.cell];
