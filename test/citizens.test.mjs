@@ -181,6 +181,41 @@ test("returns from the road", () => {
   assert.equal(kindAt(k, 8, p.x, p.y), WALK);
 });
 
+// How far one 16 ms update takes a fresh plaza neighbour, with Kino placed relative to them.
+// A walking dodge moves 90 * 0.016 = 1.44 units along one axis; walking moves at most 0.8.
+function firstStep(dx, dy, vx, vy) {
+  const { c, p, area } = lone(PLAZA, middle);
+  const x = p.x, y = p.y;
+  c.update(16, { x: x + dx, y: y + dy, vx, vy, running: false }, area, NONE);
+  return [p.x - x, p.y - y].map((v) => Math.round(v * 100) / 100 + 0);
+}
+
+test("steps to the side already stood on", () => {
+  assert.deepEqual(firstStep(-30, -8, 80, 0), [0, 1.44]); // east, person south of his line
+  assert.deepEqual(firstStep(-30, 8, 80, 0), [0, -1.44]); // east, person north
+  assert.deepEqual(firstStep(-8, 30, 0, -80), [1.44, 0]); // north, person east
+  assert.deepEqual(firstStep(8, 30, 0, -80), [-1.44, 0]); // north, person west
+});
+
+test("no dodge when Kino is far, past or off line", () => {
+  const moved = (...a) => Math.hypot(...firstStep(...a));
+  assert.ok(moved(-39, 0, 80, 0) > 1.4, "control: in reach");
+  assert.ok(moved(-41, 0, 80, 0) <= 0.81, "beyond 40 units");
+  assert.ok(moved(30, 0, 80, 0) <= 0.81, "behind Kino");
+  assert.ok(moved(-25, -22, 80, 0) <= 0.81, "more than 20 units off his line");
+});
+
+test("returns from two cells into the road", () => {
+  const rows = ["########", "########", "########", "wwwwwwww", "........", "........", "########", "########"];
+  const { c, p, k, area } = lone(rows, (q) => q.x > 64 && q.x < 192);
+  const row = () => Math.floor(p.y / 32);
+  // Kino stays on their heels until they have been pushed two rows off the sidewalk.
+  for (let i = 0; i < 100 && row() !== 5; i++) c.update(16, { x: p.x - 39, y: p.y, vx: 80, vy: 0, running: false }, area, NONE);
+  assert.equal(row(), 5);
+  for (let ms = 0; kindAt(k, 8, p.x, p.y) !== WALK && ms < 5000; ms += 16) c.update(16, FAR, area, NONE);
+  assert.equal(kindAt(k, 8, p.x, p.y), WALK);
+});
+
 test("poses", () => {
   assert.equal(cellOf({ look: 2, dir: 6, phase: 1 }), 40 + 20 + 4 + 1);
   assert.equal(cellOf({ look: 0, dir: 4, phase: 2 }), 48);
