@@ -1,8 +1,8 @@
 // What each person has lived with Kino (no DOM, no GL), and how they feel about him for it. Kept in kino.storage under one key.
 export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked"]; // saved by position: only append
 
-const DAY = 86400000;
-// What each event weighs (below 0 against Kino) and the days until it no longer does; it fades evenly. A feeling is the
+export const DAY = 1_440_000; // a game day: `now` is the game's clock (clock.ms), 1000 to the game minute
+// What each event weighs (below 0 against Kino) and the game days until it no longer does; it fades evenly. A feeling is the
 // rounded sum, so it is back to 0 before the days are up: a bump after one day, a blow after six.
 const FEELINGS = {
   bumped: [-1, 2],
@@ -23,6 +23,7 @@ const cut = (s) => typeof s === "string" && s ? s.replace(/\s+/g, " ").slice(0, 
 // A place is kept as a name, or as its [es, en] names.
 const pack = (w) => cut(w) ?? (cut(w?.es) && cut(w?.en) ? [cut(w.es), cut(w.en)] : null);
 const unpack = (w) => Array.isArray(w) ? { es: w[0], en: w[1] } : w ?? undefined;
+export const place = (e) => unpack(e.where); // of what last() gives
 
 export function createMemory({ storage, now, max = 120, each = 8 }) {
   let people = new Map(), dirty = false, loading = false, savedAt = -Infinity; // id -> events newest first; oldest person first
@@ -110,13 +111,23 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     /** Newest first: { what, where, at, n, ago }. */
     of(id) {
       const t = now();
-      return (people.get(id) ?? []).map(({ what, where, at, n }) => ({ what, where: unpack(where), at: Math.floor(at / 1000) * 1000, n, ago: Math.abs(t - at) }));
+      return (people.get(id) ?? []).map(({ what, where, at, n }) => {
+        const minute = Math.floor(at / 1000) * 1000; // what is saved: the game minute
+        return { what, where: unpack(where), at: minute, n, ago: Math.abs(t - minute) };
+      });
     },
+    /** The record of one event, or null, without a copy: read only. */
+    last(id, what) {
+      const list = people.get(id);
+      if (list) for (let i = 0; i < list.length; i++) if (list[i].what === what) return list[i];
+      return null;
+    },
+    age: (e) => Math.abs(now() - e.at),
     /** -3 (hates or fears Kino) to 3 (likes him). */
     feels(id) {
       let sum = 0;
       for (const { what, at, n } of people.get(id) ?? []) {
-        const [weight, days] = FEELINGS[what], left = days ? 1 - Math.abs(now() - at) / (days * DAY) : 0; // abs: the phone's clock may be set back
+        const [weight, days] = FEELINGS[what], left = days ? 1 - Math.abs(now() - at) / (days * DAY) : 0; // abs: a clock that starts over
         if (left > 0) sum += weight * (1 + MORE * (Math.min(n, TIMES) - 1)) * Math.min(1, left);
       }
       return Math.max(-3, Math.min(3, Math.round(sum))) || 0;

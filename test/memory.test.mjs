@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createMemory, EVENTS } from "../game/memory.mjs";
 
-const DAY = 86400000;
+const DAY = 1_440_000; // a game day in clock.ms
 function setup(o = {}) {
   const clock = { t: 1_800_000_000_000 }, disk = new Map(), writes = [];
   const storage = o.storage ?? { get: async (k) => disk.get(k) ?? null, set: async (k, v) => { writes.push(v); disk.set(k, v); } };
@@ -182,4 +182,18 @@ test("a phone clock set back neither stops saving nor keeps feelings for ever", 
   m.note(1, "bumped");
   await m.save();
   assert.equal(writes.length, 2);
+});
+
+test("on the game's clock: a day is 1 440 000, and the saved time keeps the game minute", async () => {
+  const { m, clock, make } = setup();
+  clock.t = 5 * DAY + 1500;
+  m.note(1, "hit");
+  clock.t += 6 * DAY + 1;
+  assert.ok(m.feels(1) === 0 && m.of(1)[0].at === 5 * DAY + 1000);
+  clock.t = 5 * DAY + 1500;
+  assert.equal(m.feels(1), -2);
+  await m.save(true);
+  const again = make();
+  await again.load();
+  assert.deepEqual(again.of(1), m.of(1));
 });
