@@ -952,6 +952,8 @@ test("settled: walking or standing on open sidewalk, away from water, alone in t
   assert.deepEqual([c.settled(p, { x: 0, y: 0 }), c.settled(p, q)], [false, false]);
   put(c, q, 440, 200);
   assert.deepEqual([c.settled(p, { x: 0, y: 0 }), c.settled(p, q)], [true, true]);
+  c.release(q); q.move = 1; q.tx = 400; q.ty = 208; // walking into it
+  assert.deepEqual([c.settled(p, { x: 0, y: 0 }), c.settled(p, q)], [false, true]);
 });
 
 test("look: whoever walks stops at the next cell and faces the place, then walks on", () => {

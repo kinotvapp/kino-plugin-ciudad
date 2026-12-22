@@ -85,6 +85,7 @@ test("two angry people: they square up, trade blows, one falls and one stays on 
   w.until(() => loser.pose !== DOWN);
   assert.ok(Math.abs(w.ms - fell - 6000) <= 10, `${w.ms - fell} ms down`);
   assert.equal(w.brawls.active, false);
+  assert.ok(loser.scared > 2000, "does not run");
   w.free();
   w.run(2500);
   assert.ok(Math.hypot(loser.x - x, loser.y - y) > 100, "has not left");
@@ -132,13 +133,15 @@ test("who does not fight: the calm, the far, the held, the scared, whoever the c
   };
   world().start(); // control
   none({ angry: () => false });
-  const { p } = world();
+  const { p, q } = world();
   none({ angry: (id) => id === p.id });
+  none({ angry: (id) => id === q.id });
   none({ b: [441, 208] });
   none({ a: [402, 208], b: [410, 208] }); // one of them in the other's cell
   none({}, (w) => w.citizens.hold(w.q));
   none({}, (w) => w.citizens.flee(w.q, 0, 0, 3000));
   none({}, (w) => { w.seen = { x: 0, y: 0, w: 420, h: 768 }; });
+  none({}, (w) => { w.seen = { x: 420, y: 0, w: 348, h: 768 }; });
 });
 
 test("only where people may stop: never on the road, a crosswalk, a jetty, a bridge or near the water", () => {
@@ -174,6 +177,12 @@ test("one brawl at a time, one every 30 s, and the same two not again for 2 game
     assert.ok(mine.length > 1);
     for (let i = 1; i < mine.length; i++) assert.ok(mine[i][0] - mine[i - 1][2] >= 119900 && mine[i][0] - mine[i - 1][2] < 160000, `again after ${mine[i][0] - mine[i - 1][2]}`);
   }
+  // Nor when they are found the other way round.
+  const v = world();
+  v.start();
+  v.until(() => !v.brawls.active);
+  [v.p.id, v.q.id] = [v.q.id, v.p.id];
+  v.run(119000, () => { v.stand(v.p, 400, 208); v.stand(v.q, 434, 208); assert.equal(v.brawls.active, false); });
 });
 
 // One brawl to its end; ids: whom to take the two for.
@@ -207,6 +216,7 @@ test("the outcome does not depend on the step, nor on who stands where", () => {
       assert.ok(Math.abs(it.length - one.length) <= dt + 10, `${it.length} ms, not ${one.length}`);
     }
     assert.equal(duel(seed, nerves, 16.67, true).winner, one.winner, "seen from the other side");
+    assert.equal(duel(1, nerves, 100, false, [seed * 5, seed]).winner, duel(1, nerves, 100, false, [seed, seed * 5]).winner, "whoever is found first");
   }
 });
 
@@ -221,7 +231,7 @@ test("Kino hits one of the two: he has them, the other walks off and nobody has 
     w.until(() => !w.brawls.active, 200); // a blow never stops at their guard: it is not against him
     assert.deepEqual(w.log.at(-1).type, "end");
     assert.deepEqual([w.log.at(-1).winner, w.log.at(-1).loser], [-1, -1]);
-    assert.deepEqual([citizens.held(q), q.pose, p.pose], [false, NONE, HURT]);
+    assert.deepEqual([citizens.held(q), q.pose, p.pose, q.dir], [false, NONE, HURT, 2], "q walks away from p");
     w.run(300);
     if (limitOf(p.id, seed) === 100) { assert.equal(citizens.held(p), false); assert.ok(p.scared > 0); fled++; } else { assert.equal(fight.foe, p); fought++; }
     kino.x = kino.y = -5000;
@@ -230,6 +240,24 @@ test("Kino hits one of the two: he has them, the other walks off and nobody has 
     assert.equal(w.of("end").length, 1);
   }
   assert.ok(fought > 10 && fled > 10);
+});
+
+test("once one has fallen, whatever happens to one of them is nothing to the other", () => {
+  for (const side of ["winner", "loser"]) for (const way of ["hit", "recycled"]) {
+    if (side === "loser" && way === "hit") continue; // nobody hits who is down
+    const w = world(), { citizens } = w;
+    w.start();
+    w.until(() => w.of("end").length);
+    const [end] = w.of("end"), p = w.byId(end[side]), o = w.other(p), fell = w.ms;
+    w.run(300);
+    if (way === "hit") { w.kino.x = p.x + (p.x > o.x ? 20 : -20); w.kino.y = p.y; w.fight.punch(); w.until(() => p.pose === HURT, 200); w.run(100); assert.equal(p.pose, HURT); }
+    else { p.x = -500; w.run(10); citizens.fill(w.area); assert.equal(p.by, null); w.run(500, () => assert.equal(p.pose, NONE, "somebody new, in the pose of who was here")); }
+    w.run(fell + 5900 - w.ms, () => { if (side === "winner") assert.deepEqual([o.pose, o.by], [DOWN, "brawl"]); });
+    w.kino.x = w.kino.y = -5000;
+    w.run(12000);
+    w.free();
+    assert.equal(w.of("end").length, 1);
+  }
 });
 
 test("whoever stands when the other is knocked down by somebody else has won", () => {
@@ -312,8 +340,10 @@ test("Kino walking into them changes nothing", () => {
 
 test("some of those who are near stop to look; nobody walks into them", () => {
   let facing = 0, passing = 0;
+  const asked = new Set(), near = new Set();
   for (let seed = 1; seed <= 20; seed++) {
-    const w = world({ max: 16, seed, perSector: 4, angry: (id) => id === w.p.id || id === w.q.id });
+    const w = world({ max: 16, seed, perSector: 4, angry: (id) => id === w.p.id || id === w.q.id }), { look } = w.citizens;
+    w.citizens.look = (o, ...at) => { if (o !== w.p && o !== w.q) asked.add(seed * 1000 + o.id); assert.ok(Math.hypot(o.x - 417, o.y - 208) < 82, "too far to see it"); look(o, ...at); };
     w.start();
     w.until(() => {
       for (let i = 0; i < w.citizens.count; i++) {
@@ -321,12 +351,14 @@ test("some of those who are near stop to look; nobody walks into them", () => {
         if (o === w.p || o === w.q) continue;
         assert.ok(!w.citizens.held(o) && [w.p, w.q].every((f) => Math.floor(f.x / 32) !== Math.floor(o.x / 32) || Math.floor(f.y / 32) !== Math.floor(o.y / 32)), "in their cell");
         if (d > 80) continue;
+        near.add(seed * 1000 + o.id);
         if (o.wait > 0 && Math.abs(Math.atan2(208 - o.y, 417 - o.x) - Math.atan2([1, 1, 0, -1, -1, -1, 0, 1][o.dir], [0, 1, 1, 1, 0, -1, -1, -1][o.dir])) % 6 < 0.5) facing++; else passing++;
       }
       return w.of("end").length;
     });
   }
   assert.ok(facing > 2000 && passing > 500, `${facing} steps looking, ${passing} passing`);
+  assert.ok(asked.size > near.size * 0.3 && asked.size < near.size * 0.7, `${asked.size} of ${near.size} stop`);
 });
 
 test("nobody angry, nothing done: hardly a question, no events, no new records", () => {

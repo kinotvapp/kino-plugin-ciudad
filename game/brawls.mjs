@@ -16,7 +16,7 @@ const WATCH = 80, WATCH_MS = 1000;
  *  stopped) and "down" where `on`, an id, stands, (dx, dy) the way it goes; "end" with the ids of both, -1 when nobody won. */
 export function createBrawls({ citizens, isAngry, nerveOf, seed = 1, tile = 32 }) {
   const events = [], dice = { rng: hash(seed, 0, 16) || 1 };
-  // Who will win and who will lose, null once let go, and where each was left: people are recycled.
+  // Who will win and who will lose, null once let go, and where each was left: whoever is somewhere else has been recycled.
   const win = { p: null, id: -1, x: 0, y: 0 }, lose = { p: null, id: -1, x: 0, y: 0 };
   const met = Array.from({ length: 8 }, () => ({ a: -1, b: -1, until: 0 })); // more than fit in AGAIN_MS
   let count = 0, now = 0, beat = 0, nextAt = 0, pair = 0;
@@ -35,7 +35,7 @@ export function createBrawls({ citizens, isAngry, nerveOf, seed = 1, tile = 32 }
   // Is this one still ours? Whoever Kino only walks into is held by his fight, with no pose, and later let go: they are taken back.
   function keeps(s) {
     const { p } = s;
-    if (!p || p.id !== s.id) return false;
+    if (!p) return false;
     if (p.by !== OURS && p.pose === NONE && p.x === s.x && p.y === s.y) citizens.hold(p, OURS);
     return p.by === OURS && citizens.held(p);
   }
@@ -143,7 +143,7 @@ export function createBrawls({ citizens, isAngry, nerveOf, seed = 1, tile = 32 }
 
   // Before anybody fell. Whoever still stands has won if somebody else knocked the other one down.
   function cutShort(standsWin, standsLose) {
-    const down = (s) => s.p.id === s.id && s.p.pose === DOWN;
+    const down = (s) => s.p.pose === DOWN;
     const up = standsWin && down(lose) ? win : standsLose && down(win) ? lose : null;
     emit("end", (win.x + lose.x) / 2, (win.y + lose.y) / 2, 0, 0, -1, up ? up.id : -1, up ? other(up).id : -1);
     letGo(win); letGo(lose);
