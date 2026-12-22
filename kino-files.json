@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/city.tmj",
-      "bytes": 2305405,
-      "sha256": "3753eeb372afc91a03dbef89376b95542527df83ea17ce689d31b363761f692c"
+      "bytes": 2163099,
+      "sha256": "c9b8b7b94c65c40512dc616ceafa674203abaf50f91a99bb50fe6ee55181204f"
     },
     {
       "path": "game/assets/city.tsj",
