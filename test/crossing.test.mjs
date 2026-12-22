@@ -132,14 +132,16 @@ test("a slow car that speeds up counts as coming", () => {
 // speed, which can reach people near the edge (traffic.mjs places them without looking at people).
 const map = await loadTiled(new URL("../game/assets/city.tmj", import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 // junction: its first cell [c, r] in the city; junction numbers move when the map grows.
-function simulate({ junction, seed, count = 20, looks = true }) {
+function simulate({ junction, seed, count = 20, looks = true, parked = [] }) {
   const { cols, rows } = map, kinds = cityKinds(map), cross = (c, r) => kinds[r * cols + c] === KIND.CROSS;
   const lanes = buildLanes(cols, rows, laneRoad(map)), signals = buildSignals(lanes, cols, rows, cross);
   const at = signals.junctions.map((j) => j.cells[0]).find((k) => k.c === junction[0] + CITY_AT[0] && k.r === junction[1] + CITY_AT[1]), cam = { x: 0, y: 0, w: 0, h: 0 };
   clampCamera(cam, at.c * T, at.r * T, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   const half = Math.hypot(cam.w, cam.h) / 2, area = { x: cam.x - cam.w / 2 - 128, y: cam.y - cam.h / 2 - 128, w: cam.w + 256, h: cam.h + 256 };
   const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, seed, count, signals }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
-  let clock = 0;
+  traffic.setParked(parked);
+  let clock = 0, rounds = 0;
+  const wasOut = traffic.cars.map(() => false); // going round a parked one
   const citizens = createCitizens({ cols, rows, kinds, seed, perSector: 3, mayCross: looks ? (c, r) => crossing.safe(c, r, traffic.cars, clock) : undefined });
   const kino = { x: -9000, y: -9000, vx: 0, vy: 0, running: false }, view = { x: cam.x - cam.w / 2, y: cam.y - cam.h / 2, w: cam.w, h: cam.h };
   // let: when each person on their way across was let onto the crosswalk; placed: when each car was last put on the map
@@ -149,7 +151,7 @@ function simulate({ junction, seed, count = 20, looks = true }) {
   while (clock < 180000) {
     clock += 16;
     traffic.update(16, cam.x, cam.y, keepRadius(half), placeRadius(half), clock);
-    traffic.cars.forEach((car, i) => { const p = placed[i]; if (Math.hypot(car.x - p.x, car.y - p.y) > 30) p.at = clock; p.x = car.x; p.y = car.y; });
+    traffic.cars.forEach((car, i) => { const p = placed[i]; if (Math.hypot(car.x - p.x, car.y - p.y) > 30) p.at = clock; p.x = car.x; p.y = car.y; const out = car.placed && !car.arc && Math.hypot(car.x - car.tx, car.y - car.ty) > 8; if (out && !wasOut[i]) rounds++; wasOut[i] = out; });
     citizens.update(16, kino, area, view);
     for (const p of citizens.order(kino)) {
       if (p === kino) continue;
@@ -165,7 +167,7 @@ function simulate({ junction, seed, count = 20, looks = true }) {
       traffic.cars.forEach((car, i) => { if (car.placed && car.speed > 0 && placed[i].at <= l.at && carOverlaps(car, box)) hits.add(`${p.id} ${l.at} ${i}`); });
     }
   }
-  return { crossed, overlaps: hits.size };
+  return { crossed, overlaps: hits.size, rounds };
 }
 
 test("real traffic for 3 minutes: people cross and no moving car touches them", () => {
@@ -178,4 +180,35 @@ test("real traffic for 3 minutes: people cross and no moving car touches them", 
   }
   const blind = simulate({ junction: [56, 16], seed: 1, looks: false });
   assert.ok(blind.overlaps > 5, `control: ${blind.overlaps} overlaps when nobody looks`);
+});
+
+// A car that goes round a parked one drives on the other side of the road; its route (tx, ty, to, ahead) stays in its lane.
+test("a car on the wrong side of the road counts: over the strip, and coming to it", () => {
+  const wrong = (c) => ({ ...c, x: c.x + T }), c = crossing(); // southbound, in the northbound lane
+  for (const col of [14, 15]) {
+    assert.equal(c.safe(col, 12, [wrong(car(0, run(14, 12, 2, 8)))], 0), false, `${col}: it stands on the strip`);
+    assert.equal(c.safe(col, 8, [wrong(car(70, run(14, 3, 2, 9)))], 0), false, `${col}: it comes to the crosswalk with no lights`);
+    assert.equal(c.safe(col, 8, [wrong(car(70, run(14, 11, 2, 9)))], 0), true, `${col}: it drives away`);
+  }
+});
+
+// Junctions and parking places from the lane graph: a street with room for somebody to go round before the stop line, six cells
+// from it, on as many arms as there are.
+test("with cars parked in the lanes near the crosswalks, cars go round them and touch nobody who was let across", () => {
+  const { cols, rows } = map, kinds = cityKinds(map), lanes = buildLanes(cols, rows, laneRoad(map)), { nodes } = lanes;
+  const signals = buildSignals(lanes, cols, rows, (c, r) => kinds[r * cols + c] === KIND.CROSS), inJ = new Set(signals.junctions.flatMap((j) => j.cells.map((k) => k.r * cols + k.c)));
+  const plain = (i) => i >= 0 && !inJ.has(nodes[i].r * cols + nodes[i].c) && nodes[i].next.length === 1 && nodes[i].prev.length === 1 && nodes[nodes[i].next[0]].dir === nodes[i].dir && nodes[nodes[i].prev[0]].dir === nodes[i].dir;
+  const places = signals.junctions.filter((j) => j.cells.every((k) => k.c > 20 && k.r > 10 && k.c < cols - 20 && k.r < rows - 10)).map((j) => ({ cell: j.cells[0], parked: j.approaches.flatMap(({ dir, stopNodes: [stop] }) => {
+    const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][dir], [lx, ly] = [[0, -1], [1, 0], [0, 1], [-1, 0]][(dir + 3) % 4], n = nodes[stop];
+    for (let k = 0; k <= 12; k++) if (!plain(lanes.at(n.c - dx * k, n.r - dy * k, dir)) || lanes.at(n.c - dx * k + lx, n.r - dy * k + ly, (dir + 2) % 4) < 0) return [];
+    return [{ x: (n.c - dx * 6 + 0.5) * T, y: (n.r - dy * 6 + 0.5) * T, w: 48, h: 26, angle: dir * Math.PI / 2, kind: "car" }];
+  }) })).filter((p) => p.parked.length >= 2);
+  assert.ok(places.length >= 4, `${places.length} junctions`);
+  let rounds = 0, crossed = 0;
+  for (let k = 0; k < 4; k++) {
+    const { cell, parked } = places[Math.floor(k * places.length / 4)], m = simulate({ junction: [cell.c - CITY_AT[0], cell.r - CITY_AT[1]], seed: k + 1, parked });
+    assert.equal(m.overlaps, 0, `junction ${cell.c},${cell.r}: overlaps in ${JSON.stringify(m.crossed)} crossings`);
+    rounds += m.rounds; crossed += m.crossed[2] + m.crossed[3];
+  }
+  assert.ok(rounds >= 10 && crossed > 200, `${rounds} went round, ${crossed} crossed`);
 });
