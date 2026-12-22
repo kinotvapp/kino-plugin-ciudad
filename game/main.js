@@ -268,7 +268,7 @@ const play = (() => {
       }
       return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads, both: J.buses === undefined ? 0 : 2 }; // padded: heads and stop bars lie outside the cell bbox; both: how many more marks its arrows take, being for left and right beside the green
     });
-    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals, fits: (car) => !transit.hits(car) && !crossing.endangers(car, city.citizens, city.clock) }); // no car appears on a bus, nor where it would run over somebody who is crossing
+    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals, fits: (car) => !transit.hits(car) && !crossing.endangers(car, city.citizens, city.clock), walkers: () => crossing }); // no car appears on a bus, nor where it would run over somebody who is crossing
     // The buses keep to their lights as strictly as the cars, so mayCross needs no word of them. vehicles: all that can run somebody over.
     const transit = createTransit({ objects: map.objects, signals, isCross: (c, r) => idAt(c, r) === 3, vehicle: BUS, tile: TILE }), vehicles = traffic.cars.concat(transit.buses), lit = vehicles.slice(); // lit: those, and the one Kino drives; both, and those he leaves standing
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
@@ -361,7 +361,7 @@ const play = (() => {
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
-    city = { ride, movies, presence, routines, driving, taking, standing, busway, onBusway: busway.list, lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { ride, movies, presence, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -414,6 +414,7 @@ const play = (() => {
       clampCamera(cam, me.x + KINO_BOX / 2 + ride.lead.x + ahead.x, me.y + KINO_BOX / 2 + ride.lead.y + ahead.y + lift, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
       const halfDiag = Math.hypot(cam.w, cam.h) / 2;
       traffic.setObstacle(driving.on ? boxOf(driving) : alive && !dip.sinking && !away ? me : null); // cars brake for Kino in their way, or for his car; switched off, under water or on a bus, he is not there
+      city.crossing.watch(city.citizens, alive && !dip.sinking && !away ? kinoState : null, dt); // where there are no lights the cars give way
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
       if (alive && !dip.sinking && !away) {
         for (let i = 0; i < city.vehicles.length; i++) {

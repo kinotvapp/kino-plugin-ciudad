@@ -42,8 +42,8 @@
     },
     {
       "path": "game/card.mjs",
-      "bytes": 8816,
-      "sha256": "d00ebe862e39d608789bec0e95a9b79c2bd6c57986f431358c3ca8e7173def56"
+      "bytes": 8823,
+      "sha256": "c0abd5f0a4bd892c66e82790824d23ce6cb7848c1801c6e1a957648ae95bef6a"
     },
     {
       "path": "game/carhits.mjs",
@@ -87,8 +87,8 @@
     },
     {
       "path": "game/crossing.mjs",
-      "bytes": 5359,
-      "sha256": "585bbd9a5b8e3663c73d0a9d3461ea274ee873e8ee8cb667b1973bb9184c300e"
+      "bytes": 8544,
+      "sha256": "47a610307bc1eab90d144e2c78f9c24f681c16619f207d031b5b38b6554adfb3"
     },
     {
       "path": "game/describe.mjs",
@@ -127,8 +127,8 @@
     },
     {
       "path": "game/health.mjs",
-      "bytes": 1763,
-      "sha256": "92dc18ca59d594b328994dc5e736307ad8919ca8d82cf99cbd767be3fc8d182b"
+      "bytes": 1837,
+      "sha256": "9f68f2bc98e245aa3bbc8ec97b614ee54159bd6fd13779d5d10106cd77f7dba8"
     },
     {
       "path": "game/hit.mjs",
@@ -252,8 +252,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 59529,
-      "sha256": "5f08f8413ea9e99de5cbda2be53e72ca8d13bb9f740bd6db2920d3871758eadf"
+      "bytes": 60577,
+      "sha256": "512cf1a2bb562a2979622b7b2bdd85da55cfabe3cb5bf0a99e4899495461b203"
     },
     {
       "path": "game/memory.mjs",
@@ -269,6 +269,11 @@
       "path": "game/moods.mjs",
       "bytes": 4110,
       "sha256": "612ba91243036023ab41c8301e954b256537d60a20955725ffbb0e45e03233c4"
+    },
+    {
+      "path": "game/movies.mjs",
+      "bytes": 13461,
+      "sha256": "9f9bb911dfdf658674a500c282ec8b561d22ad1ef4bd7c26455bc925b9979149"
     },
     {
       "path": "game/needs.mjs",
@@ -327,8 +332,8 @@
     },
     {
       "path": "game/ride.mjs",
-      "bytes": 14850,
-      "sha256": "7f73ca28d503ee56c01d332deea6c73378e02d265ea4a2dafad64efcbd09c871"
+      "bytes": 14965,
+      "sha256": "3349955e84e1b139ee40838e4fd4a1d4cd7ec4e4e4aaf9b5c8ebde2542d7e1f3"
     },
     {
       "path": "game/routines-data.mjs",
@@ -487,8 +492,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 82927,
-      "sha256": "0edc001f2a2feba76bbb70e971e4cc9bb5e6344c7961105c9da5382a3e8b3655"
+      "bytes": 87421,
+      "sha256": "24f054c8d3f9c03da0aeaa2abb1f7975291982f6bbea725dbb0ad62b1c0e87b7"
     },
     {
       "path": "game/transit.mjs",
