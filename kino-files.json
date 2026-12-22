@@ -32,8 +32,8 @@
     },
     {
       "path": "game/camera.mjs",
-      "bytes": 839,
-      "sha256": "680b2a9ef198c317cff4342aa6ec18c206a6db2ce2a2c98900d509d1781b4e3d"
+      "bytes": 974,
+      "sha256": "f3071f6de3d7d6a889ae0b70bc863807d43efc0155a1f20cc6be081df4604d5d"
     },
     {
       "path": "game/card.mjs",
@@ -94,6 +94,11 @@
       "path": "game/drivers.mjs",
       "bytes": 3132,
       "sha256": "60f6fc8cf094dda1abcd69d02b336cd5c35b09f6a5eff1256df1a3a7c73fb636"
+    },
+    {
+      "path": "game/driving.mjs",
+      "bytes": 9040,
+      "sha256": "1dc136679d71cb8d8530d879127a1a8e3c4a62db427eb623a168a3f23767f9f5"
     },
     {
       "path": "game/fight-hud.mjs",
@@ -242,8 +247,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 48347,
-      "sha256": "56b1e38eb2560d695b3040beec52fe371938cd68b104fb065512a0e564aaff70"
+      "bytes": 51059,
+      "sha256": "5e9a4b0425bebcee6094b0da4af6fa33566721ce7fa73a84342240e324da960b"
     },
     {
       "path": "game/memory.mjs",
@@ -422,8 +427,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 72123,
-      "sha256": "b03f82b54042d2ac3b316a3ab1b492fbeb17dc51b39610172b5e45b7f6475fcf"
+      "bytes": 74766,
+      "sha256": "84bb8b6ab9e929cb6f02b5eaaf107a92a1489bd8790a1e4848717f5b17a7212b"
     },
     {
       "path": "game/transit.mjs",
