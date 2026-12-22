@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { KIND, POSE, cityKinds, createCitizens, cellOf, mirrored } from "../game/citizens.mjs";
+import { KIND, POSE, PER_SECTOR, cityKinds, createCitizens, cellOf, mirrored, personId, sectorOf } from "../game/citizens.mjs";
 import { solidGrid, touchesSolid } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
@@ -159,6 +159,43 @@ test("same seed, same neighbours", () => {
   const other = city({ seed: 2 });
   other.fill(area);
   assert.notDeepEqual(snap(other), first);
+});
+
+test("a person's id says their sector, whatever the size of the map", () => {
+  assert.ok(PER_SECTOR >= 1 && PER_SECTOR <= 4);
+  assert.equal(personId(0, 0, 0), 0);
+  assert.equal(personId(5, 3, 2), (3 * 64 + 5) * 4 + 2);
+  const ids = new Set();
+  for (let sy = 0; sy < 30; sy++) for (let sx = 0; sx < 64; sx++) for (let slot = 0; slot < 4; slot++) {
+    const id = personId(sx, sy, slot);
+    assert.deepEqual(sectorOf(id), { sx, sy, slot });
+    ids.add(id);
+  }
+  assert.equal(ids.size, 30 * 64 * 4);
+  const c = city({ max: 2000 });
+  c.fill(ALL);
+  assert.ok(c.count > 400);
+  for (const p of people(c)) {
+    const { sx, sy, slot } = sectorOf(p.id);
+    assert.deepEqual([sx, sy], [Math.floor(p.x / 256), Math.floor(p.y / 256)]);
+    assert.ok(slot < PER_SECTOR);
+  }
+});
+
+test("people keep who they are when the map grows to the east", () => {
+  // 56 columns more, copied from the west.
+  const cols = N + 56, wide = Uint8Array.from({ length: cols * map.rows }, (_, i) => kinds[Math.floor(i / cols) * N + i % cols % N]);
+  const who = (c) => new Map(people(c).map((p) => [p.id, [p.look, p.pace, p.x, p.y, p.dir]]));
+  const whole = (opts) => { const c = city({ max: 2000, ...opts }); c.fill({ ...ALL, w: cols * 32 }); return who(c); };
+  const before = whole({}), after = whole({ cols, kinds: wide });
+  let same = 0;
+  for (const [id, is] of before) if (after.has(id)) { same++; assert.deepEqual(after.get(id), is, "person " + id); }
+  // Who is out depends a little on the order they come in: nobody appears too near two others.
+  assert.ok(same > before.size * 0.8, `${same} of ${before.size} still there`);
+  assert.ok(after.size > before.size * 1.2, "nobody in the new streets");
+  // Around the same spot, exactly the same people.
+  const near = (opts) => { const c = city(opts); c.fill(NEAR); return who(c); };
+  assert.deepEqual(near({ cols, kinds: wide }), near({}));
 });
 
 test("stays off buildings and roads", () => {
@@ -969,7 +1006,7 @@ const rects = (c, r) => [[975, 439], [1071, 535], [1556, 841]].map(([w, h]) => (
 const within = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
 
 // Seeds that gather five in one place if people look only at who is near them, not near those they join.
-for (const [place, c0, r0, seed, least, most] of [["centre", 54, 53, 13, 9, 14], ["barrio", 126, 53, 10, 9, 14], ["green zone", 87, 144, 12, 6, 11.5]]) test("believable streets: " + place, () => {
+for (const [place, c0, r0, seed, least, most] of [["centre", 54, 53, 16, 9, 14], ["barrio", 126, 53, 20, 9, 14], ["green zone", 87, 144, 7, 6, 11.5]]) test("believable streets: " + place, () => {
   const c = city({ kinds: closed, seed }), [screen, seen, area] = rects(c0, r0), was = new Map(), still = new Map();
   let on = 0, times = 0, close = 0, many = 0, set = 0;
   c.limit = LIMIT;
@@ -984,8 +1021,9 @@ for (const [place, c0, r0, seed, least, most] of [["centre", 54, 53, 13, 9, 14],
         const q = all.find((o) => o !== p && shares(o, to, N));
         assert.ok(!q, `${p.id} into the cell of ${q?.id} at ${p.x},${p.y}, ${ms} ms`);
       }
+      // Off screen somebody may be shut in for a while between another and the edge of the area.
       still.set(p.id, old && old.x === p.x && old.y === p.y && p.curb < 0 ? still.get(p.id) + 33 : 0);
-      assert.ok(still.get(p.id) <= 5000, `${p.id} stands there for no reason`);
+      assert.ok(still.get(p.id) <= 5000 || !within(seen, p), `${p.id} stands there for no reason`);
       was.set(p.id, { x: p.x, y: p.y, to, kind: kindAt(closed, N, p.x, p.y) });
     }
     if (ms % 495) continue;
@@ -1004,7 +1042,7 @@ for (const [place, c0, r0, seed, least, most] of [["centre", 54, 53, 13, 9, 14],
 });
 
 test("new people come one to a cell, with no more than one other near", () => {
-  const c = city({ perSector: 12, max: 400 });
+  const c = city({ perSector: 4, max: 400 });
   c.fill({ x: 960, y: 960, w: 1600, h: 1600 });
   assert.ok(c.count > 60, "only " + c.count);
   for (let i = 0; i < c.count; i++) {
@@ -1018,7 +1056,7 @@ test("two at most on a jetty and on a bridge", () => {
   // The boards with water on both sides (from the beach the first of them is level with the path), and the bridge.
   for (const [c0, r0, w, h] of [[73, 136, 3, 2], [83, 140, 2, 4], [86, 144, 3, 2]]) {
     const boards = { x: c0 * 32, y: r0 * 32, w: w * 32, h: h * 32 }, area = { x: boards.x - 320, y: boards.y - 320, w: 740, h: 740 };
-    const c = city({ kinds: closed, perSector: 8, seed: 4 }), on = () => people(c).filter((p) => within(boards, p)).length;
+    const c = city({ kinds: closed, perSector: 4, seed: 4 }), on = () => people(c).filter((p) => within(boards, p)).length;
     let two = 0;
     c.fill(area);
     assert.ok(on() <= 2);
@@ -1057,7 +1095,7 @@ test("behind somebody who stays they wait a little and turn back; once that one 
   c.hold(q);
   const taken = cellOn(8, q.x, q.y);
   let stood = 0, most = 0, backs = 0;
-  for (let i = 0, dir = p.dir; i < 3000; i++) {
+  for (let i = 0, dir = p.dir; i < 400000; i++) { // long enough for them to have rested right behind that one
     const { x } = p;
     c.update(16, FAR, area, NONE);
     assert.notEqual(cellOn(8, p.x, p.y), taken);
@@ -1114,8 +1152,25 @@ test("whoever is let go on a crosswalk gets off it even if somebody waits at bot
   assert.ok(!onCross(k, p));
 });
 
+test("four left in a huddle on a sidewalk two cells wide walk out of it, others around or not", () => {
+  const k = Uint8Array.from({ length: 16 * 8 }, (_, i) => [SOLID, SOLID, SOLID, WALK, WALK, ROAD, ROAD, ROAD][i >> 4]), area = { x: 0, y: 0, w: 512, h: 256 };
+  let huddles = 0;
+  for (let seed = 1; seed < 200; seed++) {
+    const c = createCitizens({ cols: 16, rows: 8, kinds: k, perSector: 4, seed });
+    c.fill(area);
+    if (c.count < 4) continue;
+    huddles++;
+    const four = [0, 1, 2, 3].map((i) => c.at(i));
+    four.forEach((p, i) => { c.hold(p); c.release(p); p.x = 208 + 32 * (i & 1); p.y = 112 + 32 * (i >> 1); });
+    let ms = 0;
+    for (; four.some((p) => four.every((q) => apart(p, q) < 64)) && ms < 20000; ms += 16) c.update(16, FAR, area, area);
+    assert.ok(ms <= 5000, `seed ${seed}: together for ${ms} ms`);
+  }
+  assert.ok(huddles > 100, "only " + huddles);
+});
+
 test("a third goes another way when two already wait at a crosswalk", () => {
-  const c = city({ mayCross: () => false, perSector: 6 }), [, seen, area] = rects(54, 53);
+  const c = city({ mayCross: () => false, perSector: 4 }), [, seen, area] = rects(54, 53);
   let twos = 0;
   c.fill(area);
   for (let i = 0; i < 4000; i++) {

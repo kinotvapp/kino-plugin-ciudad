@@ -63,12 +63,18 @@ export function random(p) {
   p.rng = s;
   return s >>> 0;
 }
+// Who is who: neighbour `slot` (up to 4) of sector (sx, sy). It does not depend on the size of the map, so people stay
+// themselves when it grows. shortcut: maps up to 64 sectors (512 cells) wide; a wider one needs new numbers, and everybody changes.
+export const PER_SECTOR = 2;
+const ROW = 64, SLOTS = 4;
+export const personId = (sx, sy, slot) => (sy * ROW + sx) * SLOTS + slot;
+export const sectorOf = (id) => ({ sx: Math.floor(id / SLOTS) % ROW, sy: Math.floor(id / SLOTS / ROW), slot: id % SLOTS });
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
-export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max = 64, perSector = 2, seed = 1, mayCross = () => true }) {
+export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max = 64, perSector = PER_SECTOR, seed = 1, mayCross = () => true }) {
   const sectorsX = Math.ceil(cols / SECTOR), sectorsY = Math.ceil(rows / SECTOR), span = SECTOR * tile;
-  const active = new Uint8Array(sectorsX * sectorsY * perSector);
+  const active = new Uint8Array(personId(0, sectorsY, 0));
   // pool[0..count) are the active people.
   const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: -1, pose: POSE.NONE, energy: 100, sink: 0,
     pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, curb: -1, curbMs: 0, stuck: 0, pass: false,
@@ -174,8 +180,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       if (kind(c, r) !== WALK) continue;
       const ox = hash(seed, id, 8) % 13 - 6, oy = hash(seed, id, 9) % 10 - 3; // further north the wall behind hides the head
       const x = (c + 0.5) * tile + ox, y = (r + 0.5) * tile + oy;
-      if (!inside(area, x, y) || (view && inside(view, x, y))) return;
-      if (!vacant(null, r * cols + c, -1) || company(null, x, y) > 1) continue;
+      // Always the same spot for the same person: if there is no room now, they come later.
+      if (!inside(area, x, y) || (view && inside(view, x, y)) || !vacant(null, r * cols + c, -1) || company(null, x, y) > 1) return;
       const p = pool[count++];
       active[id] = 1;
       stop(p, IDLE);
@@ -197,7 +203,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     while (gcd(stride, n) > 1) stride++;
     for (let slot = 0; slot < perSector; slot++) for (let i = 0, k = 0; i < n; i++, k = (k + stride) % n) {
       if (count >= limit) return;
-      const sx = x0 + k % w, sy = y0 + Math.floor(k / w), id = (sy * sectorsX + sx) * perSector + slot;
+      const sx = x0 + k % w, sy = y0 + Math.floor(k / w), id = personId(sx, sy, slot);
       if (!active[id]) activate(id, sx, sy, area, view);
     }
   }
