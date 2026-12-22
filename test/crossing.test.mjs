@@ -232,6 +232,8 @@ test("where there are no lights: who waits at the kerb is seen, who is on it mor
   const scene = { lanes, signals: SIG, isCross: (c, r) => isCross(c, r) || MID(c, r) }, c = crossing({}, scene), k = (x, y) => y * SIZE + x, z = c.zoneOf(k(14, 20));
   assert.ok(z >= 0 && [[15, 20], [14, 21], [15, 21]].every(([x, y]) => c.zoneOf(k(x, y)) === z), "both rows are one crosswalk");
   assert.equal(c.zoneOf(k(14, 12)), -1, "at a light");
+  // Another one, far from it (row 8): near each of them, not between or beside the two.
+  assert.ok(c.near(14.5 * T, 20 * T, 50) && c.near(15 * T, 8.5 * T, 50) && !c.near(15 * T, 14 * T, 50) && !c.near(9 * T, 14 * T, 50));
   const at = (x, y, o) => ({ x: (x + 0.5) * T, y: (y + 0.5) * T, tx: (x + 0.5) * T, ty: (y + 0.5) * T, move: 0, curb: -1, ...o }), look = (list, kino = null, ms = 16) => { c.watch({ count: list.length, at: (i) => list[i] }, kino, ms); return c.wanted(z); };
   assert.deepEqual([look([]), look([at(13, 20)]), look([at(13, 20, { curb: k(14, 20) })]), look([at(13, 21, { move: 1, tx: 14.5 * T })]), look([at(15, 20, { move: 1 })]), look([at(15, 20)])], [0, 0, 1, 2, 2, 0]);
   const EAST = 2, SOUTH = 0, kino = { x: 14 * T - 10, y: 20.5 * T, vx: 0, vy: 0, dir: EAST };

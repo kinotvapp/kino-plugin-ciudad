@@ -553,7 +553,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       far = a + ea; off = Math.max(off, l + el + wid / 2 + CLEAR);
       rOut = Math.max(ARC, off / (1 - Math.cos(OUT)) - ARC); lOut = Math.sqrt(off * (2 * (ARC + rOut) - off));
       rBack = Math.max(ARC, off / (1 - Math.cos(BACK)) - ARC); lBack = Math.sqrt(off * (2 * (ARC + rBack) - off));
-      back = Math.max(far + AXLE * len + 4, lOut); end = back + lBack;
+      back = Math.max(far + AXLE * len + 4, lOut, far + len / 2 + 2 - lBack / 2); end = back + lBack; // the last: past something small with a small shift the way back is short, and its tail would come in on it
       j = -1; // again with the new end
     }
     if (!far || off > tile) return false;

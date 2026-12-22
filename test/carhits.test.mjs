@@ -571,8 +571,8 @@ test("he takes the car of somebody who is out: they remember it, and drive none 
   assert.equal(w.hits.onFoot(id), false);
 });
 
-test("a wreck by which a car stands while he looks: after 80 s it dissolves within a second, and is gone; one that holds nobody up stays", () => {
-  for (const waits of [true, false]) {
+test("a wreck by which a car stands while he looks: after 80 s it dissolves within a second, and is gone, also when that car gets away meanwhile; one that holds nobody up stays", () => {
+  for (const [waits, leaves] of [[true, false], [true, true], [false, false]]) {
     const w = world({ cars: 2 }), car = w.car(0, 4, 18, 2);
     w.beside(0);
     for (let k = 0; k < 30 && !w.hits.broken(car); k++) { for (const p of w.people()) { w.citizens.hold(p, "police"); p.x = p.y = 900; } w.beside(0); w.kick(1); w.run(100); }
@@ -581,7 +581,7 @@ test("a wreck by which a car stands while he looks: after 80 s it dissolves with
     w.car(1, waits ? 5 : 35, 17, 0); // it stands beside it, for whatever reason
     let faded = 0;
     const from = w.ms;
-    w.run(100000, () => { if (car.fade > 0) { faded++; assert.ok(car.placed); } return !car.placed; });
+    w.run(100000, () => { if (car.fade > 0) { faded++; assert.ok(car.placed); if (leaves && faded === 5) w.traffic.remove(w.traffic.cars[1]); } return !car.placed; });
     assert.equal(car.placed, !waits);
     if (waits) assert.ok(faded > 50 && faded < 66 && !car.fade && w.ms - from > 80000, `${faded} frames, ${w.ms - from} ms`);
   }

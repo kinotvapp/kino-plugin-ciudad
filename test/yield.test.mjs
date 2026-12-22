@@ -127,3 +127,15 @@ test("a car that has to stop as it drives over such a crosswalk rolls off it fir
     assert.ok(car?.halted && !on, `${a},${b}: ${car?.vehicle.id} ${on}`);
   }
 });
+test("something is left right behind it that nobody can get past, while cars are on their way: none of them stops on the crosswalk, and people get across", () => {
+  const z = 5, cells = places[z].map(([a, b]) => ({ x: a * T + 2, y: b * T + 2, w: T - 4, h: T - 4 })), left = { x: 215 * T, y: 35.2 * T, w: 48, h: 26, angle: Math.PI, halted: true };
+  let given = 0, on = 0, waited = 0;
+  const m = cross(z, { every: 8000, ms: 120000, seed: 6, count: 30, each: ({ clock, traffic }) => {
+    if (!given && clock > 30000 && !traffic.cars.some((o) => o.placed && Math.hypot(o.x - left.x, o.y - left.y) < 60)) { traffic.giveBack(left); given = clock; }
+    if (!given || clock < given + 5000) return;
+    assert.equal(traffic.passable(left), false);
+    for (const o of traffic.cars) if (o.placed && o.speed < 1) { waited++; if (cells.some((q) => carOverlaps(o, q))) on++; }
+  } });
+  assert.ok(given && waited > 1000, "no car came");
+  assert.ok(!on && m.across === m.asked && m.longest <= 30000 && !m.hit, JSON.stringify({ on, ...m }));
+});

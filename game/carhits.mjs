@@ -324,7 +324,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     if (r.state === LEFT) {
       r.jam = jam(r.jam, car, traffic.cars, dt);
       const seen = inView(car, view);
-      if (!seen || (tooLong(r.jam, seen) && fades(car, dt))) { car.fade = 0; traffic.remove(car); bodies.delete(r.uid); forget(r); }
+      if (!seen || ((car.fade || tooLong(r.jam, seen)) && fades(car, dt))) { car.fade = 0; traffic.remove(car); bodies.delete(r.uid); forget(r); }
       return;
     }
     if (r.state === IN) return;

@@ -67,10 +67,12 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
   });
   const zoneOf = (k) => (stripOf[k] >= 0 ? zone[stripOf[k]] : -1);
   const zoneAt = (x, y) => { const c = Math.floor(x / tile), r = Math.floor(y / tile); return cross(c, r) ? zoneOf(r * cols + c) : -1; };
-  // Is there any of them within d of that point? All of them stand in one part of the city: a box round them will do.
-  const all = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-  strips.forEach(({ box: b }, s) => { if (zone[s] < 0) return; all.x0 = Math.min(all.x0, b.x); all.y0 = Math.min(all.y0, b.y); all.x1 = Math.max(all.x1, b.x + b.w); all.y1 = Math.max(all.y1, b.y + b.h); });
-  const near = (x, y, d) => x > all.x0 - d && x < all.x1 + d && y > all.y0 - d && y < all.y1 + d;
+  // Is any of them within d of that point, each way?
+  for (const z of zones) { const bs = z.strips.map((s) => strips[s].box); z.x0 = Math.min(...bs.map((b) => b.x)); z.y0 = Math.min(...bs.map((b) => b.y)); z.x1 = Math.max(...bs.map((b) => b.x + b.w)); z.y1 = Math.max(...bs.map((b) => b.y + b.h)); }
+  function near(x, y, d) {
+    for (let k = 0; k < zones.length; k++) { const z = zones[k]; if (x > z.x0 - d && x < z.x1 + d && y > z.y0 - d && y < z.y1 + d) return true; }
+    return false;
+  }
   let kinoZone = -1, stillMs = 0, thereMs = 0; // where he is, on it or at its kerb; how long he has stood still there, and been there
   /** Once a frame, before the cars move: who wants to cross where there are no lights. people: { count, at(i) }; kino: { x, y, vx, vy, dir }, null when he is not
    *  on foot. */
