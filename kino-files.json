@@ -37,8 +37,8 @@
     },
     {
       "path": "game/card.mjs",
-      "bytes": 7902,
-      "sha256": "6c0e918bb14a1d5774333a2603231ad404d93c0a044c502359e43e64b7399958"
+      "bytes": 8137,
+      "sha256": "88873528abe013ed7ed0eefa73df41d541e01f3f7b6af79f6f5174ceb9c50558"
     },
     {
       "path": "game/citizens.mjs",
@@ -227,8 +227,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 40641,
-      "sha256": "4a299a249951d4d0a014263a38e61d939ccac192c41e27a10412d84e0ecbabba"
+      "bytes": 40644,
+      "sha256": "c20d4535ab721ffd6ebc547d11d47fe9ec3655171bcf280a4b89eca3b854a17f"
     },
     {
       "path": "game/memory.mjs",
@@ -392,8 +392,8 @@
     },
     {
       "path": "game/talking.mjs",
-      "bytes": 9106,
-      "sha256": "c860850aa067e425b166c1b894d7fe4ce26ebf83c7c66561f7e1f96fda0934d6"
+      "bytes": 10298,
+      "sha256": "455d0d77eb1796074b33e388f2bd68d4de176b3e0d8e4b68ae191a60faf05f20"
     },
     {
       "path": "game/traffic.mjs",
