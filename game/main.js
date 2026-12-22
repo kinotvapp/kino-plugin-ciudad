@@ -136,7 +136,7 @@ const play = (() => {
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
   // The fist button claims its finger before the joystick sees it.
-  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, storage, image: assets.images.sheet });
+  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet });
   let lift = 0;
   const canPunch = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking && !talking.on;
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: () => city.purse.press() || city.fight.punch(), badge: () => city.purse.hand ? "$" : null });

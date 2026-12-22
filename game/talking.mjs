@@ -2,25 +2,25 @@
 // closes. What is said is talk.mjs's. The kit's dialogue is not used: its choices are one column above the box that does not
 // wrap them, four of them a thumb can hit do not fit a phone in landscape.
 import { POSE } from "./citizens.mjs";
-import { measure, t } from "./kit/text.mjs";
+import { measure } from "./kit/text.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const NEAR = 45, APART = 70, BESIDE = 90, PULL = 0.6; // PULL: of the stick, to walk away
 const CPS = 60, DOTS_MS = 300, AFTER_MS = 2500, CLOSE_MS = 3500, ARM_MS = 250; // ARM_MS: a tap that completes the line takes no option
 const LONG_WORD = /(\S{30})(?=\S)/g;
-const PAD = 10, GAP = 6, MARGIN = 6, MAX_W = 620, WIDE = 520, OPTION_H = 44, KEY = "ciudad.talk";
-const NAME = "bold 13px sans-serif", LINE = "15px sans-serif", SAID = "14px sans-serif", NOTE = "11px sans-serif";
+const PAD = 10, GAP = 6, MARGIN = 6, MAX_W = 620, WIDE = 520, OPTION_H = 44;
+const NAME = "bold 13px sans-serif", LINE = "15px sans-serif", SAID = "14px sans-serif";
 const LINE_H = 19, SAID_H = 17;
 
 /**
- * city(): main.js's city, or null. kino: { x, y, alive }. storage: only whether they have talked before. image: the sheet, for the mood.
+ * city(): main.js's city, or null. kino: { x, y, alive }. image: the sheet, for the mood.
  * make: createTalk, else load() brings talk.mjs behind the walk. While `on`, the stick and the fist rest.
  */
-export function createTalking({ pointers, city, kino, health, memory, clock, films = null, storage, image, lang, make = null }) {
+export function createTalking({ pointers, city, kino, health, memory, clock, films = null, image, lang, make = null }) {
   const heard = new Map(), buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
-  let talk = null, p = null, id = -1, name = "", note = null, turn = null, text = "", options = [];
-  let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0, before = false;
+  let talk = null, p = null, id = -1, name = "", turn = null, text = "", options = [];
+  let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0;
 
   let dirty = false, drawn = null;
   const wrapped = { text: null, options: null, w: 0, said: [], lines: [], rows: [] };
@@ -119,10 +119,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     can,
     stop,
     async load() {
-      await Promise.all([
-        make ?? import("./talk.mjs").then((m) => { make = m.createTalk; }, (e) => console.warn("talk", e)),
-        Promise.resolve(storage.get(KEY)).then((v) => { before ||= !!v; }, () => {}), // unread: the note is said again
-      ]);
+      await (make ?? import("./talk.mjs").then((m) => { make = m.createTalk; }, (e) => console.warn("talk", e)));
     },
     start(who) {
       if (!can(who)) return;
@@ -131,9 +128,6 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       c.citizens.hold(p, "talk");
       const person = c.people.who(who);
       name = `${person.first} ${person.last.split(" ")[0]}`;
-      note = before ? null : t({ es: "Con ClaudIA instalada, ella les pone la voz.", en: "With ClaudIA installed, she gives them their voice." }, lang);
-      before = true;
-      storage.set(KEY, "1").catch?.(() => {});
       talk = make({ who: person, lang, memory, now: () => clock.ms,
         ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, here: c.people.here(p), about: (language) => c.people.facts(id, language) } });
       hurt = health.value; armed = false;
@@ -161,7 +155,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       const colW = (w - GAP * (cols - 1)) / cols;
       ctx.save();
       const { said, lines, rows } = lay(ctx, w, colW, cols);
-      const top = 2 * PAD + 18 + Math.max(2, said.length) * LINE_H + (note ? 14 : 0);
+      const top = 2 * PAD + 18 + Math.max(2, said.length) * LINE_H;
       // While they think the box keeps its height, so the picture does not jump.
       const h = thinking ? Math.max(box.h, top) : top + rows.reduce((sum, r) => sum + r + GAP, 0);
       box.x = x; box.w = w; box.h = h; box.y = viewH - MARGIN - h;
@@ -183,7 +177,6 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
           n -= line.length + 1; y += LINE_H;
         }
       }
-      if (note) { ctx.font = NOTE; ctx.fillStyle = "#9aa3b5"; ctx.fillText(note, x + PAD, box.y + top - PAD - 10); }
       buttons.length = 0;
       if (!thinking && full()) {
         let oy = box.y + top + GAP;

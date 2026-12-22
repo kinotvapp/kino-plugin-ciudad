@@ -680,7 +680,9 @@ async function options() {
 }
 const press = (b) => { tapAt(b.x + b.w / 2, b.y + 4); step(2); };
 
-test("a whole talk without ClaudIA: the city's clock and Kino stand, and it is remembered after a reload", async () => {
+test("a whole talk with ClaudIA at hand and never asked: the city's clock and Kino stand, and it is remembered after a reload", async () => {
+  const asked = [];
+  kino.plugins = { call: async (alias, call) => { asked.push(`${alias} ${call}`); throw new Error("no"); } };
   const p = await talkTo(), at = clock.ms, stood = centre();
   assert.equal(citizens.held(p), true);
   const quad = __g.gl.quad, signs = [];
@@ -715,24 +717,8 @@ test("a whole talk without ClaudIA: the city's clock and Kino stand, and it is r
   await settle();
   ({ city, health, stick, clock, memory, card } = await open());
   assert.ok(memory.records(p.id).some((e) => e.what === "talked" && e.about.topics.length), "forgotten after a reload");
-});
-
-test("a talk with ClaudIA: her line is the one shown", async () => {
-  const asked = [], line = "Pues mire, esto se lo digo yo.";
-  kino.plugins = { call: async (alias, call) => {
-    asked.push(`${alias} ${call}`);
-    if (call !== "askJson") throw new Error("no");
-    return { json: JSON.stringify({ line, options: ["¿Y entonces?"], mood: "happy" }) };
-  } };
-  await talkTo();
-  press((await options())[0]);
-  await settle();
-  written.length = 0;
-  step(120);
   delete kino.plugins;
-  assert.ok(asked.includes("claudia askJson"), `${asked}`);
-  assert.ok(asked.includes("claudia discover"), "the films are not asked for");
-  assert.ok(written.join(" ").includes("esto se lo digo yo."), "her line is not shown");
+  assert.ok(asked.length && asked.every((call) => call === "claudia discover"), `only the films are asked for: ${asked}`);
 });
 
 test("leaving in the middle: a pull of the stick, a blow and a hidden page all close it", async () => {
