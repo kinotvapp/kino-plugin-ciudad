@@ -360,3 +360,95 @@ test("after a respawn the animals are there at once", () => {
   tick(pets, { view: ALL });
   assert.equal(pets.count, 1);
 });
+
+test("a standing owner is not stood upon: the dog steps beside them before it sits", () => {
+  const pets = field(), o = person({ x: 300, y: 300 }), all = crowd(o);
+  tick(pets, { citizens: all });
+  const d = pets.list[0];
+  for (const [dx, dy] of [[4, 0], [-6, 5], [0, -12]]) {
+    walkTo(pets, o, all, o.x + 60, o.y);
+    Object.assign(o, { x: d.x + dx, y: d.y + dy }); // they stop right by it
+    for (let i = 0; i < 200; i++) tick(pets, { citizens: all });
+    assert.ok(dist(d, o) >= 18 && dist(d, o) <= 28 && d.sit, `${d.x - o.x}, ${d.y - o.y} ${d.sit}`);
+  }
+});
+
+test("trotting ahead it clips no wall's corner", () => {
+  // two lanes north to south joined by steps: a dog ahead of a turning owner is by many a corner
+  const W = 12, H = 40, map = Uint8Array.from({ length: W * H }, (_, i) => (i % W === 3 || i % W === 4 || (i / W | 0) % 6 === 0 ? WALK : SOLID));
+  for (let seed = 1; seed <= 6; seed++) {
+    const pets = make({ kinds: map, cols: W, rows: H, seed }), o = person({ x: 112, y: 208 }), all = crowd(o);
+    tick(pets, { citizens: all });
+    const d = pets.list[0];
+    const check = () => assert.equal(map[Math.floor(d.y / 32) * W + Math.floor(d.x / 32)], WALK, `seed ${seed}: ${d.x},${d.y}`);
+    for (const [x, y] of [[112, 1150], [112, 980], [330, 980], [40, 980], [112, 980], [112, 400], [200, 400], [112, 400], [112, 600]]) walkTo(pets, o, all, x, y, check);
+  }
+});
+
+test("after some calm a new quarrel is barked at again", () => {
+  const pets = field(), o = person({ x: 300, y: 300 }), all = crowd(o);
+  tick(pets, { citizens: all });
+  const barks = () => { let n = 0; for (let i = 0; i < 600; i++) { tick(pets, { citizens: all }); if (pets.bark) n++; } return n; };
+  o.pose = POSE.HURT;
+  assert.equal(barks(), 3);
+  assert.equal(barks(), 0, "the same quarrel");
+  o.pose = POSE.NONE; barks();
+  o.pose = POSE.HURT;
+  assert.equal(barks(), 3);
+});
+
+test("somebody coming up does not make the dog cross to the other side; a wall does", () => {
+  const pets = field(), o = person({ x: 300, y: 100 }), b = person({ id: 8, x: 900, y: 900 }), all = crowd(o, b);
+  pets.withDog = (id) => id === 7;
+  tick(pets, { citizens: all });
+  const d = pets.list[0];
+  walkTo(pets, o, all, 300, 200);
+  const side = Math.sign(d.x - o.x);
+  walkTo(pets, o, all, 300, 300, () => { b.x = o.x + side * 24; b.y = o.y; });
+  assert.equal(Math.sign(d.x - o.x), side, "it stayed");
+  const lane = Uint8Array.from({ length: 10 * 40 }, (_, i) => (i % 10 === 4 || i % 10 === 5 ? WALK : SOLID)); // two cells wide
+  for (let seed = 1; seed <= 6; seed++) for (const [from, to, sign] of [[150, 184, -1], [170, 136, 1]]) {
+    const tight = make({ kinds: lane, cols: 10, rows: 40, seed }), q = person({ x: from, y: 100 }), one = crowd(q);
+    tick(tight, { citizens: one });
+    walkTo(tight, q, one, from, 300);
+    walkTo(tight, q, one, to, 600);
+    assert.ok((tight.list[0].x - q.x) * sign >= 18, `seed ${seed}, by the wall: ${tight.list[0].x} ${q.x}`);
+  }
+});
+
+test("a cat with nowhere to run in the open crouches; it does not vanish", () => {
+  const map = Uint8Array.from({ length: 81 }, (_, i) => (i === 40 ? WALK : ROAD)); // a sidewalk cell in the middle of the road
+  // tiles of 8 u: no leap of the cat's ends on sidewalk
+  const pets = make({ petOf: () => CAT, people: { 3: ["36,36", 0, null] }, kinds: map, cols: 9, rows: 9, tile: 8 }), view = { x: 0, y: 0, w: 72, h: 72 };
+  for (let i = 0; !pets.count; i++) tick(pets);
+  const c = pets.list[0];
+  for (let i = 0; i < 300; i++) tick(pets, { kino: { x: c.x - 30, y: c.y, vx: 90, vy: 0, running: true }, view });
+  assert.equal(pets.count, 1);
+});
+
+test("no leading where the straight way would cut through a wall", () => {
+  const map = [WALK, SOLID, WALK, WALK];
+  const pets = make({ kinds: Uint8Array.from(map), cols: 2, rows: 2 }), o = person({ x: 19, y: 40 }), all = crowd(o);
+  tick(pets, { citizens: all });
+  const d = pets.list[0];
+  Object.assign(d, { x: 28, y: 20, bx: 28, by: 20, off: 0 });
+  o.x = 20; // a step east: the dog is ahead of them
+  for (let i = 0; i < 12; i++) {
+    tick(pets, { citizens: all });
+    assert.ok(!(d.x >= 32 && d.y < 32), `${d.x},${d.y}`);
+  }
+});
+
+test("a dog on its way home takes its owner back when they come near it", () => {
+  const pets = field({ people: { 7: ["900,300", 0, null] } }), o = person({ x: 300, y: 300 }), all = crowd(o), view = { x: 0, y: 0, w: 1280, h: 1280 };
+  tick(pets, { citizens: all });
+  const d = pets.list[0];
+  o.x = 100; o.y = 1000;
+  for (let i = 0; i < 1500; i++) tick(pets, { citizens: all, view });
+  assert.ok(d.x > 420, `on its way: ${d.x}`);
+  o.x = d.x + 30; o.y = d.y;
+  tick(pets, { citizens: all, view });
+  for (let i = 0; i < 500; i++) { if (i < 300) o.y += 0.6; tick(pets, { citizens: all, view }); } // on screen all along
+  assert.ok(dist(d, o) <= 28, `left behind: ${dist(d, o)}`);
+});
+
