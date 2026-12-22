@@ -26,6 +26,15 @@ const GROUND = [
   },
 ];
 
+// The same crosswalk with vertical stripes, for vertical streets. Kept out of GROUND: ground index 4 is reserved for water.
+const CROSS_V = (r) => {
+  r("#3a3d42", 0, 0, N, N);
+  for (let x = 8; x < N; x += 24) r("#e6e6e0", x, 4, 12, N - 8);
+};
+
+// True when the street through (c, r) runs vertically: a sidewalk (ground id 1) sits directly left or right.
+export const isVerticalStreet = (idAt, c, r) => idAt(c - 1, r) === 1 || idAt(c + 1, r) === 1;
+
 const ROOFS = [
   (r) => { r("#8a8f96", 0, 0, N, N); r("#6f747b", 0, 0, N, 6); r("#6f747b", 0, N - 6, N, 6); r("#6f747b", 0, 0, 6, N); r("#6f747b", N - 6, 0, 6, N); r("#555a60", 40, 40, 40, 40); },
   (r) => { r("#b0533f", 0, 0, N, N); r("#8f3f2f", 0, 0, N, 5); r("#8f3f2f", 0, N - 5, N, 5); r("#8f3f2f", 0, 0, 5, N); r("#8f3f2f", N - 5, 0, 5, N); for (let y = 15; y < N; y += 15) r("#9c4635", 5, y, N - 10, 2); },
@@ -58,5 +67,5 @@ export function paintAtlas(ctx, size = 1024) {
     return { u0: x0 / size, v0: y0 / size, u1: (x0 + INNER) / size, v1: (y0 + INNER) / size };
   };
   const all = (painters) => painters.map((_, i) => cell(painters, i));
-  return { ground: all(GROUND), roof: all(ROOFS), wall: all(WALLS) };
+  return { ground: all(GROUND), roof: all(ROOFS), wall: all(WALLS), crossV: cell([CROSS_V], 0) };
 }
