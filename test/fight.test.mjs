@@ -1150,7 +1150,7 @@ function runOverInTheCity(junction, seed, looks = true) {
   const half = Math.hypot(cam.w, cam.h) / 2, around = (m) => ({ x: cam.x - cam.w / 2 - m, y: cam.y - cam.h / 2 - m, w: cam.w + 2 * m, h: cam.h + 2 * m }), area = around(128), view = around(0);
   const traffic = createTraffic({ lanes, tile: 32, vehicles: VEHICLES, seed, count: 40, signals }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
   let clock = 0, down = 0, steps = 0;
-  const citizens = createCitizens({ cols, rows, kinds, seed, mayCross: looks ? (c, r) => crossing.safe(c, r, traffic.cars, clock) : undefined });
+  const citizens = createCitizens({ cols, rows, kinds, seed, perSector: 3, mayCross: looks ? (c, r) => crossing.safe(c, r, traffic.cars, clock) : undefined });
   const kino = { x: -9000, y: -9000, vx: 0, vy: 0, running: false, alive: true }, fight = createFight({ citizens, hitKino: () => false });
   citizens.fill(area);
   while (clock < 180000) {
@@ -1180,7 +1180,7 @@ test("random play: one foe at most, nobody in a wall, nobody left behind, events
     return x > 1 && x < 7 && y > 1 && y < 7 && !(x === 4 && y > 3) ? "#" : "w";
   }).join(""));
   const cols = 24, kinds = grid(rows), area = { x: 0, y: 0, w: 768, h: 768 };
-  const citizens = createCitizens({ cols, rows: 24, kinds }), health = createHealth({ max: 24 }); // three blows
+  const citizens = createCitizens({ cols, rows: 24, kinds, perSector: 4 }), health = createHealth({ max: 24 }); // three blows
   const kino = { x: 16, y: 16, vx: 0, vy: 0, running: false, alive: true };
   const fight = createFight({ citizens, hitKino: (d) => health.hit(d) });
   citizens.fill(area);
