@@ -1,6 +1,6 @@
 # Dibujos pendientes del dueño
 
-**Pendientes: la 5 y la 6** (los carros, pedidas el 2026-12-22; el dueño ofreció dibujarlas). Las cuatro primeras ya llegaron y están en su sitio
+**Pendientes: la 5, la 6 y la 7** (los carros y conducir, pedidas el 2026-12-22; el dueño ofreció dibujarlas). Las cuatro primeras ya llegaron y están en su sitio
 (columna "Va en"); los textos quedan por si hay que repetir alguna. Todas: 1536x1024, fondo transparente; llegan con un resplandor de colores de alfa
 bajo: al recortar, solo cuenta el alfa de 200 o más.
 
@@ -12,6 +12,7 @@ bajo: al recortar, solo cuenta el alfa de 200 o más.
 | 4 | Puestos ambulantes | carrito.png | tools/props/stalls-sheet.png | Vendedores (Tarea 12) |
 | 5 | Carros con la puerta abierta y abollados | carros-1.png | tools/cars/damage-sheet.png | Golpear carros (Tarea 19) |
 | 6 | Moto sin conductor, furgón, humo y vidrios | carros-2.png | tools/cars/effects-sheet.png | Golpear carros (Tarea 19) |
+| 7 | Botón de timón, botón de bajarse y Kino en moto | conducir.png | tools/ui/drive-sheet.png | Conducir (Tarea 20) |
 
 ## 1. Cuerpo del policía
 
@@ -139,4 +140,27 @@ Fila 2:
 
 Línea negra gruesa y colores planos, igual a la plantilla. Sin personas, fuego,
 letras, sombras, brillos, resplandor ni fondo.
+```
+
+## 7. Botón de timón, botón de bajarse y Kino en moto
+
+```
+Usa la imagen adjunta como referencia exacta de estilo. Arriba están los botones
+del juego; abajo, la moto vista desde arriba y Kino, un televisor negro con borde
+rojo y dos antenas, visto por detrás.
+
+Dibuja una hoja de 1536x1024 con fondo transparente, en cuadrícula de 2 columnas
+x 2 filas, un dibujo por casilla, centrado y sin tocar los bordes:
+
+1. Botón redondo gris oscuro con borde blanco, del mismo tamaño que el de la
+   plantilla: un timón de carro blanco, grueso y simple, con línea negra.
+2. El mismo botón en rojo y el timón un poco más pequeño (es el botón oprimido).
+3. Botón redondo gris oscuro con borde blanco: la puerta abierta de un carro en
+   blanco y una flecha blanca que sale de ella (es para bajarse).
+4. La misma moto roja de la plantilla, vista desde arriba y mirando hacia arriba,
+   manejada por Kino en lugar de la persona: se ven la parte de arriba del
+   televisor, las dos antenas y sus manos blancas en el manubrio.
+
+Colores planos, formas simples, línea negra gruesa. Sin letras, otras personas,
+sombras, brillos, resplandor ni fondo.
 ```
