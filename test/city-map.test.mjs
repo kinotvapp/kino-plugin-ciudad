@@ -291,7 +291,7 @@ for (const seed of [7, 8]) test(`barrio (seed ${seed})`, async () => {
   const layer = (name) => m.objects.filter((o) => o.layer === name);
   const cells = (o) => { const out = []; for (let r = Math.floor(o.y / 32); r * 32 < o.y + o.h; r++) for (let c = Math.floor(o.x / 32); c * 32 < o.x + o.w; c++) out.push([c, r]); return out; };
   const houses = layer("houses").filter((o) => o.y < ZONE * 32 && o.x < OW * 32), shops = layer("shops").filter((o) => o.x >= CITY * 32 && o.x < OW * 32);
-  const all = layer("props").filter((o) => o.type !== "sign" && o.x >= CITY * 32 && o.x < 163 * 32 && o.y < ZONE * 32), of = (t) => all.filter((o) => o.type === t);
+  const all = layer("props").filter((o) => !["sign", "parked"].includes(o.type) && o.x >= CITY * 32 && o.x < 163 * 32 && o.y < ZONE * 32), of = (t) => all.filter((o) => o.type === t);
   const walls = of("wall"), patios = of("patio"), court = of("court"), points = all.filter((o) => o.point);
 
   // houses cover exactly the barrio's building cells inside the ring, and each front is a sidewalk
@@ -366,7 +366,7 @@ for (const seed of [7, 8]) test(`empty lots, park and plaza (seed ${seed})`, asy
   const city = cityPiece(makeCity(seed));
   const m = await loadTiled("city.tmj", { loadJson: async (u) => u === "city.tmj" ? city.tmj : city.tsj, loadImage: async () => null });
   const ground = (c, r) => m.tileAt("ground", c, r).id, built = (c, r) => !!m.tileAt("buildings", c, r);
-  const all = m.objects.filter((o) => o.layer === "props" && o.type !== "sign"), points = all.filter((o) => o.point && o.properties.z === undefined);
+  const all = m.objects.filter((o) => o.layer === "props" && !["sign", "parked"].includes(o.type)), points = all.filter((o) => o.point && o.properties.z === undefined);
   const box = (o) => ({ x: o.x - PROP_BOX[o.type].w / 2, y: o.y - PROP_BOX[o.type].h / 2, w: PROP_BOX[o.type].w, h: PROP_BOX[o.type].h });
   const foot = (o) => { const s = PROP_BOX[o.type].solid; return s && { x: o.x + s[0], y: o.y + s[1], w: s[2], h: s[3] }; };
   const inArea = (a, o) => { const x = o.point ? o.x : o.x + o.w / 2, y = o.point ? o.y : o.y + o.h / 2; return x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h; };
@@ -419,7 +419,7 @@ for (const seed of [7, 8]) test(`green suburb (seed ${seed})`, async () => {
   const cells = (o) => { const out = []; for (let r = Math.floor(o.y / 32); r * 32 < o.y + o.h; r++) for (let c = Math.floor(o.x / 32); c * 32 < o.x + o.w; c++) out.push([c, r]); return out; };
   const size = (o) => ({ x: o.x, y: o.y, w: o.width, h: o.height });
   const houses = raw("houses").map((o) => ({ ...size(o), front: prop(o, "front"), garage: prop(o, "garage") }));
-  const all = raw("props").filter((o) => o.type !== "sign"), of = (t) => all.filter((o) => o.type === t), points = all.filter((o) => o.point);
+  const all = raw("props").filter((o) => !["sign", "parked"].includes(o.type)), of = (t) => all.filter((o) => o.type === t), points = all.filter((o) => o.point);
   assert.equal(raw("shops").length, 0, "no shops");
 
   assert.ok(houses.length >= 50 && houses.length <= 70, `houses ${houses.length}`);
@@ -568,7 +568,7 @@ for (const seed of [7, 8]) test(`hillside barrio (seed ${seed})`, async () => {
   const prop = (o, k) => o.properties.find((p) => p.name === k)?.value;
   const size = (o) => ({ x: o.x, y: o.y, w: o.width, h: o.height });
   const cells = (o) => { const out = []; for (let r = Math.floor(o.y / 32); r * 32 < o.y + o.h; r++) for (let c = Math.floor(o.x / 32); c * 32 < o.x + o.w; c++) out.push([c, r]); return out; };
-  const all = raw("props").filter((o) => o.type !== "sign"), of = (t) => all.filter((o) => o.type === t), points = all.filter((o) => o.point);
+  const all = raw("props").filter((o) => !["sign", "parked"].includes(o.type)), of = (t) => all.filter((o) => o.type === t), points = all.filter((o) => o.point);
   const houses = raw("houses").map((o) => ({ ...size(o), ...Object.fromEntries(o.properties.map((p) => [p.name, p.value])) }));
 
   assert.ok(houses.length >= 230 && houses.length <= 260, `houses ${houses.length}`);

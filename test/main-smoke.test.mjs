@@ -303,7 +303,7 @@ function signsDrawn() {
   gl.quad = quad;
   return drawn;
 }
-const over = (signs, p) => signs.some((s) => Math.abs(s.x - p.x) < 0.5 && s.y < p.y);
+const over = (signs, p) => signs.some((s) => Math.abs(s.x - p.x) < 0.5 && s.y < p.y && p.y - s.y < 40); // not that of somebody further up
 // Somebody who stays to fight, or one who runs, standing by Kino.
 function meet(fights, tries = 0) {
   step(150);
@@ -402,6 +402,7 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
   assert.match(text, /peleando con Kino|fighting Kino/i, text);
   health.hit(health.value - 5, true);
   step(70);
+  told.length = 0; // somebody angry may have beaten him before
   assert.equal(__g.hitKino(9), true);
   assert.deepEqual(told.find((t) => t[0] === "beat_kino")?.slice(0, 2), ["beat_kino", foe.id]);
   assert.ok(until(() => health.phase === "alive", 200));
@@ -762,4 +763,33 @@ test("the people's batch is queued far to near, the animals among the people", (
   gl.person = person; city.pets.update = update;
   assert.ok(ys.length > 5 && ys.includes(dog.y), `${ys.length}`);
   assert.deepEqual(ys, [...ys].sort((a, b) => a - b));
+});
+
+test("a parked car is drawn where it stands, stops Kino without hurting him, and nobody walks into it", () => {
+  here();
+  step(150);
+  const p = city.parked.list.find((q) => q.kind === "car"), box = city.parked.solids[city.parked.list.indexOf(p)], { gl } = __g, { quad } = gl, { update } = city.traffic;
+  city.traffic.update = noop; // nobody drives over him meanwhile
+  for (const car of city.traffic.cars) Object.assign(car, { placed: false, x: -1e9, y: -1e9 });
+  put(box.x + box.w / 2, box.y - 12);
+  const before = health.value;
+  hold(0, 1);
+  step(60);
+  hold(0, 0);
+  assert.ok(Math.abs(me.y + me.h - box.y) < 0.01, `stopped at ${me.y + me.h}, the car begins at ${box.y}`);
+  assert.ok(health.value >= before, "it hurt him");
+  const drawn = [];
+  gl.quad = (...a) => { drawn.push(a); quad(...a); };
+  step();
+  gl.quad = quad;
+  city.traffic.update = update;
+  assert.equal(drawn.filter((a) => a[0] === p.x && a[1] === p.y && a[2] === 2 && a[3] === p.h && a[4] === p.w && a[9] === p.angle).length, 1);
+  assert.equal(city.parked.at(p.x, p.y), p);
+  // somebody thrown at it stays outside
+  const q = somebody(); // by the car there may be nobody about
+  citizens.hold(q);
+  q.x = p.x; q.y = box.y - 40;
+  for (let i = 0; i < 20; i++) citizens.move(q, 0, 4);
+  assert.ok(q.y > box.y - 40 && q.y <= box.y, `thrown to ${q.y}`);
+  citizens.release(q);
 });

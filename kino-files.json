@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/city.tmj",
-      "bytes": 2281364,
-      "sha256": "5b5ddd896030b592269b2e3ba325ac399092529c213c2d142023eef09a7615d1"
+      "bytes": 2300872,
+      "sha256": "d82abea1b643b432f07c29518ac6254d4b1d9729d4b38d2fa26ff127ecbb022f"
     },
     {
       "path": "game/assets/city.tsj",
@@ -227,8 +227,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 42451,
-      "sha256": "4a683a78e118ce183cda3ff89cb1a849ccb75430bb0e623ac8ed629921850a82"
+      "bytes": 43526,
+      "sha256": "921ad2f7f159dfc4ed35100116bc405f3793bb376ce26e3bbd1c875f063838dc"
     },
     {
       "path": "game/memory.mjs",
@@ -249,6 +249,11 @@
       "path": "game/needs.mjs",
       "bytes": 19581,
       "sha256": "a2b427123671dd2c9b22becac1757fd5d2cc5c70a17b45e564f6bd8886db05a4"
+    },
+    {
+      "path": "game/parked.mjs",
+      "bytes": 1160,
+      "sha256": "22a14379a15e2208d8f19ec66b89f9ec170d3f0cab90fdee4254d94208ffd79c"
     },
     {
       "path": "game/people.mjs",
@@ -407,8 +412,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 62778,
-      "sha256": "628a8741e09844ed0f6628235a039d8940acfbde3d27ae5d0f2f429e9191a3e4"
+      "bytes": 69607,
+      "sha256": "ee2ac5d2b7557450f82051f000eed23fbfe0cdcc93bf3c7cb52e83167806e459"
     },
     {
       "path": "game/uniform.mjs",
