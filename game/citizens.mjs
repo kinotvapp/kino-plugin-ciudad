@@ -80,6 +80,7 @@ export const PER_SECTOR = 2;
 const ROW = 64, SLOTS = 4;
 export const personId = (sx, sy, slot) => (sy * ROW + sx) * SLOTS + slot;
 export const sectorOf = (id) => ({ sx: Math.floor(id / SLOTS) % ROW, sy: Math.floor(id / SLOTS / ROW), slot: id % SLOTS });
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
@@ -347,14 +348,6 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
 
   const away = (p, c, r) => ((c + 0.5) * tile - p.fromX) ** 2 + ((r + 0.5) * tile - p.fromY) ** 2;
 
-  // Turns that way here if the cell they are in is still nobody's; else at the next one.
-  function turn(p, dx, dy) {
-    const here = cellAt(p.x, p.y);
-    if (p.move === WALKING && !vacant(p, here, here)) return;
-    p.move = IDLE;
-    p.dir = dirIndex(dx, dy);
-  }
-
   // Seen: ahead of them or to a side, or too close to miss.
   const faces = (p, dx, dy, d) => d <= NOTICE || DX[p.dir] * dx + DY[p.dir] * dy >= 0;
 
@@ -381,7 +374,10 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     }
     if (d > SCARED_AT || !faces(p, dx, dy, d)) return false;
     p.wary = WARY_MS; p.cool = MIND_MS; p.fromX = kino.x; p.fromY = kino.y; p.wait = 0;
-    turn(p, -dx, -dy);
+    // Turns back if the cell they are in is still nobody's; else at the next one.
+    const here = cellAt(p.x, p.y);
+    if (p.move !== WALKING) p.dir = dirIndex(-dx, -dy);
+    else if (vacant(p, here, here)) { p.move = IDLE; p.dir = dirIndex(-dx, -dy); }
     return false;
   }
 
@@ -494,8 +490,9 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     if (lain < GAPE_MS && Math.floor(lain / WATCH_EVERY) !== Math.floor((lain - dtMs) / WATCH_EVERY)) onlookers(p.x, p.y);
     if (lain < THROWN_MS) return;
     const i = cellAt(p.x, p.y), d = kerbWay[i], x = (i % cols + (DX[d] ?? 0)) * tile, y = (Math.floor(i / cols) + (DY[d] ?? 0)) * tile;
-    const most = Math.min(tile / 2, KERB_SPEED * dtMs / 1000), towards = (v, lo) => v + Math.max(-most, Math.min(most, Math.max(lo + 8, Math.min(lo + tile - 8, v)) - v));
-    p.x = towards(p.x, x); p.y = towards(p.y, y);
+    const most = Math.min(tile / 2, KERB_SPEED * dtMs / 1000);
+    p.x += clamp(clamp(p.x, x + 8, x + tile - 8) - p.x, -most, most);
+    p.y += clamp(clamp(p.y, y + 8, y + tile - 8) - p.y, -most, most);
   }
 
   function step(p, dtMs, kino) {
@@ -612,7 +609,6 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     chase(p, ms) {
       if (!free(p) || p.pass || (p.move === WALKING && kindAt(p.tx, p.ty) !== WALK)) return false;
       p.after = ms; p.glare = 0; p.wait = 0; p.curb = -1;
-      turn(p, DX[p.dir], DY[p.dir]);
       return true;
     },
     // Runs from the point (x, y) for ms, starting with their back to it.
