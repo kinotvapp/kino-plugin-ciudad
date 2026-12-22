@@ -631,3 +631,14 @@ test("a couple born the same day: said once", async () => {
   assert.doesNotMatch(es.facts + es.card.join("|"), /Está contenta|Contenta|Hoy es su cumpleaños/);
   assert.deepEqual([es.card[1], en.card[1]], ["¡Hoy cumplen años los dos!", "Both have a birthday today!"]);
 });
+
+test("a robbery seen names who was robbed; who is without money says so on the card, never how much", async () => {
+  const memory = await memoryWith();
+  memory.note(person.id, "saw_robbery", "el parque", 7001);
+  assert.ok(full("es", { memory, people: [freddy] }).facts.includes("Vio a Kino robar a Freddy (en el parque"), full("es", { memory, people: [freddy] }).facts);
+  assert.ok(full("en", { memory, people: [freddy] }).facts.includes("She saw Kino rob Freddy"));
+  assert.ok(full("es", { memory }).facts.includes("Vio a Kino robar a alguien del barrio"));
+  assert.ok(full("es", { broke: true }).card.includes("Le robaron, anda sin un peso"));
+  assert.ok(full("en", { broke: true }).card.includes("Got robbed, not a peso left"));
+  assert.ok(!full("es").card.some((line) => /peso/.test(line)));
+});

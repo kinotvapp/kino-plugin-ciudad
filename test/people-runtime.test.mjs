@@ -7,6 +7,7 @@ import { DAY, yearDayOf } from "../game/calendar.mjs";
 import { createFight, limitOf } from "../game/fight.mjs";
 import { neighbours, whoIs } from "../game/identity.mjs";
 import { createMemory } from "../game/memory.mjs";
+import { createMoney } from "../game/money.mjs";
 import { createPeople } from "../game/people.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { loadMap } from "../tools/settle_people.mjs";
@@ -24,7 +25,7 @@ function city(ids, { saved = {}, fails = {} } = {}) {
   const store = { ...saved }, storage = { get: async (k) => { if (fails.get) throw 1; return store[k] ?? null; }, set: async (k, v) => { if (fails.set) throw 1; store[k] = v; } };
   const clock = { ms: 5_000_000, weekdayName: () => "lunes", minuteOfDay: 600, partName: () => "de la mañana", text: () => "10:00 a. m." };
   const memory = createMemory({ storage, now: () => clock.ms });
-  const people = createPeople({ places, memory, clock, citizens, storage, lang: "es" });
+  const people = createPeople({ places, memory, clock, citizens, storage, lang: "es", tenure: settled.tenure });
   return { people, memory, clock, list, drowned, store, fails, turn: () => { for (let i = 0; i < ids.length; i++) people.update(); } };
 }
 const mate = settled.people[married][2], others = Object.keys(settled.people).map(Number).filter((id) => id !== married && id !== mate);
@@ -400,4 +401,42 @@ test("one who drowned while still in the streets is not placed again once they a
   citizens.fill(all);
   assert.ok(citizens.count > 0);
   for (let i = 0; i < citizens.count; i++) assert.notEqual(citizens.at(i).id, id);
+});
+
+test("a robbery: Kino takes all they carry once, they and those who see it remember, and it is kept", async () => {
+  const c = city([married, others[0], others[1]]);
+  await c.people.load();
+  const [p, near, out] = c.list, { money } = c.people;
+  near.x = p.x + 40;
+  out.x = p.x + 60; out.pose = 4; out.energy = 0; // unconscious: sees nothing
+  p.pose = 4; p.energy = 0;
+  const carried = money.has(c.people.who(married));
+  assert.ok(carried >= 500);
+  assert.equal(c.people.rob(p), carried);
+  assert.equal(c.people.rob(p), 0);
+  assert.equal(money.wallet.balance, 20000 + carried);
+  assert.deepEqual(c.memory.of(married).map((e) => [e.what, e.by, e.n]), [["robbed", "kino", 1]]);
+  assert.deepEqual(c.memory.of(others[0]).map((e) => [e.what, e.by]), [["saw_robbery", married]]);
+  assert.deepEqual(c.memory.of(others[1]), []);
+  assert.match(c.people.card(married).card.join("\n"), /Le robaron, anda sin un peso/);
+  await c.people.save(true);
+  await new Promise((r) => setTimeout(r, 5));
+  const again = city([married], { saved: c.store });
+  await again.people.load();
+  assert.equal(again.people.money.wallet.balance, 20000 + carried);
+  assert.equal(again.people.rob(again.list[0]), 0, "robbed again after loading");
+});
+
+test("the money knows their homes and who has drowned", async () => {
+  const tenants = Object.keys(settled.tenure).map(Number).filter((id) => typeof settled.tenure[id] === "number");
+  const c = city([married]), who = c.people.who, { money } = c.people;
+  const rent = (homeOf, id) => createMoney({ storage: null, now: () => 0, tenure: settled.tenure, person: who, homeOf }).budget(who(id), c.clock.ms).rent;
+  const sized = tenants.find((id) => rent(places.homeOf, id) !== rent(() => null, id));
+  assert.ok(sized !== undefined, "no home whose size shows in the rent");
+  assert.equal(money.budget(who(sized), c.clock.ms).rent, rent(places.homeOf, sized));
+  const tenant = tenants[0], landlord = settled.tenure[tenant], d = city([landlord]);
+  await d.people.load();
+  assert.equal(d.people.money.landlordOf(d.people.who(tenant)), landlord);
+  d.people.tell("drowned", d.list[0]);
+  assert.notEqual(d.people.money.landlordOf(d.people.who(tenant)), landlord);
 });

@@ -1,10 +1,11 @@
 // The people of the city at run time (no DOM, no GL): who somebody is, their card, how they feel, what they remember of
 // what happens in the street and who drowned. main.js only calls.
 import { DAY, YEAR, yearDayOf } from "./calendar.mjs";
-import { sectorOf } from "./citizens.mjs";
+import { POSE, sectorOf } from "./citizens.mjs";
 import { describe, doingOf } from "./describe.mjs";
 import { neighbours, whoIs } from "./identity.mjs";
 import { LOOKS } from "./looks.mjs";
+import { createMoney } from "./money.mjs";
 import { moodOf } from "./moods.mjs";
 
 const CACHE = 64, PER_FRAME = 2; // identities kept; moods looked at again each frame
@@ -14,11 +15,12 @@ const SECTOR_PX = 8 * 32, GONE = "ciudad.gone", SAVE_MS = 5000;
 // What changes a walk, made once: manner() is asked for everybody on screen every frame.
 const SAD = { null: "sad", scared: "sad scared", angry: "sad angry" };
 
-export function createPeople({ places, memory, clock, citizens, fight = null, storage, seen = null, seed = 1, lang }) {
+export function createPeople({ places, memory, clock, citizens, fight = null, storage, seen = null, seed = 1, lang, tenure }) {
   const known = new Map(), felt = new Map(), manners = new Map(), witnessed = new Map(), gone = new Set(), mates = new Map();
   // unread: the saved drowned are not read yet, and nothing may be written over them. owed: some are not written yet.
   let turn = 0, unread = true, owed = false, reading = false, writing = false, triedAt = -Infinity;
 
+  const money = createMoney({ storage, now: () => clock.ms, tenure, person: who, homeOf: places.homeOf, drowned: (id) => gone.has(id) });
   const lookOf = (id) => ({ id, look: citizens.lookOf(id) });
   // Whom they are married to, or null: kept, for homeOf() makes a new object each time.
   function mateOf(id) {
@@ -79,7 +81,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
     const where = spot(x, y); // where it happened, not where each one stood
     for (let i = 0, n = 0; i < citizens.count && n < WITNESSES; i++) {
       const p = citizens.at(i);
-      if (p.id === exceptId || p.sink > 0 || Math.hypot(p.x - x, p.y - y) > SEE) continue;
+      if (p.id === exceptId || p.sink > 0 || (p.pose === POSE.DOWN && p.energy === 0) || Math.hypot(p.x - x, p.y - y) > SEE) continue;
       if (seen && (p.x < seen.x || p.x > seen.x + seen.w || p.y < seen.y || p.y > seen.y + seen.h)) continue;
       memory.note(p.id, what, where, by);
       n++;
@@ -125,11 +127,23 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
   }
 
   return {
-    who, note, saw, find,
-    /** The drowned of earlier days, before the streets are first filled. A read that fails writes nothing over them. */
-    load,
-    /** Writes the drowned that are owed, reading first if it could not: at most once every 5 s, `leaving` now. A promise only when it tries. */
-    save,
+    who, note, saw, find, money,
+    /** The drowned of earlier days, before the streets are first filled, and the money. A read that fails writes nothing over them. */
+    load: () => Promise.all([load(), money.load()]),
+    /** Writes the drowned that are owed (reading first if it could not: at most once every 5 s) and the money, `leaving` now. A promise only when it tries. */
+    save(leaving = false) {
+      const paid = money.save(leaving);
+      return save(leaving) ?? paid;
+    },
+    /** Kino takes all p carries: the pesos, 0 if nothing. They and those who see it remember. */
+    rob(p) {
+      const amount = money.rob(who(p.id));
+      if (amount) {
+        note(p.id, "robbed", "kino", p.x, p.y);
+        saw("saw_robbery", p.x, p.y, p.id, p.id);
+      }
+      return amount;
+    },
     /** What happened to p in the street: "bumped", "hit", "lost_to_kino", "ran_away", "beat_kino", "run_over", "drowned". by: "kino", or null. */
     tell(what, p, by = "kino") {
       if (!p) return;
@@ -153,7 +167,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
       const me = who(id), where = places.whereIs(p.x, p.y), others = new Set(neighbours(id));
       if (me.spouse !== null) others.add(me.spouse);
       for (const e of memory.records(id)) if (Number.isInteger(e.by)) others.add(e.by);
-      const { card } = describe(p, { who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, lang);
+      const { card } = describe(p, { broke: !!money.robbed(id), who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, lang);
       look(id);
       // The colour of the card's second line: their own birthday or their mourning stand there when they have them.
       const widowed = me.spouse !== null && memory.records(id).some((e) => e.what === "neighbour_drowned" && e.by === me.spouse);

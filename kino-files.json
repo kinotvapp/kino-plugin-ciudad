@@ -72,13 +72,13 @@
     },
     {
       "path": "game/describe.mjs",
-      "bytes": 32253,
-      "sha256": "2489911da7616c3dd47ab84029df721ae76eff6e2c018da9c20e1b07fc537ca0"
+      "bytes": 32681,
+      "sha256": "aacd51e79cae542925d0958163802d3456cff05f8638506f01d2bccaa6196bc8"
     },
     {
       "path": "game/fight-hud.mjs",
-      "bytes": 2247,
-      "sha256": "bdb98b17bfd1b4f65c1808d643f6520fdacbf98ca6fa108e9ef0fdcf33cd9da6"
+      "bytes": 2662,
+      "sha256": "08aa3ab9e17cca88058aa887a9d60b9d80dbc75c9b7cfbd6417c860363c2ccfc"
     },
     {
       "path": "game/fight.mjs",
@@ -222,18 +222,18 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 38420,
-      "sha256": "1a3f4f1d1b9bdd7a7cc17fcd3a44078feefa45ba1798f2fffa9beba7b720e43e"
+      "bytes": 38948,
+      "sha256": "9f5419c65efa90d44bec19ec1ed20fd146f5e75f7a177601e396a820c52cd53a"
     },
     {
       "path": "game/memory.mjs",
-      "bytes": 7803,
-      "sha256": "df8c4fc85c4c8a9a9d395d0171ce96c91f86b529182f28c9a4a7980b65015349"
+      "bytes": 8008,
+      "sha256": "22bc0a56b7a1f97adb61403806ff9e282d7bab30bcea074497aa53d8486d80a3"
     },
     {
       "path": "game/money.mjs",
-      "bytes": 15103,
-      "sha256": "38ccdf6b01973007fd33176f18eb076e9a07dd6ec0f91442c70540546887b9f7"
+      "bytes": 15226,
+      "sha256": "97a8ed4fd5a7c969bcb3b272c79f0b264a53547f688729d74f665323ab8cab26"
     },
     {
       "path": "game/moods.mjs",
@@ -247,8 +247,8 @@
     },
     {
       "path": "game/people.mjs",
-      "bytes": 7891,
-      "sha256": "6dba3284c1fac2e5f7dcbb002f1093e5b4f5deaa0ca5c9265e336bb6c7d171ee"
+      "bytes": 8646,
+      "sha256": "76faddc471aa5112012c3e8c0dfbd16916bc1249632544d90c641f0382932cf5"
     },
     {
       "path": "game/pigeons.mjs",
@@ -269,6 +269,11 @@
       "path": "game/props.mjs",
       "bytes": 11011,
       "sha256": "4a2a827cb2442e08525a48a2092eca7d50304904ba9ee523f9cc87b4babe273c"
+    },
+    {
+      "path": "game/purse.mjs",
+      "bytes": 3533,
+      "sha256": "ae470fc762e48811af4a8315e9c143c0cee2e89e24b8e76f0c9d467be136a894"
     },
     {
       "path": "game/res-scale.mjs",

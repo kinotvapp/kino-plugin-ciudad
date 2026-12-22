@@ -66,6 +66,7 @@ const WORDS = {
       spouse: (name, blow) => blow ? `Triste: a ${name || "su pareja"} le pegaron` : `Triste: ${name || "su pareja"} se metió en una pelea` },
     lost: (name, partner) => `Perdió a ${name ? `su ${partner}, ${name}` : "su pareja"}`, widowed: ["viuda", "viudo"], drowned: (name) => name ? `${name} se ahogó` : "Alguien del barrio se ahogó",
     stranger: "alguien del barrio", also: "También recuerda",
+    sawRobbery: (who) => `Vio a Kino robar a ${who}`, broke: "Le robaron, anda sin un peso",
     theirs: { bumped: (by, woman) => `${cap(by)} se tropezó con ${woman ? "ella" : "él"}`, hit: (by) => `${cap(by)} le pegó`, beat_kino: (by) => `Le ganó una pelea a ${by}`, lost_to_kino: (by) => `Perdió una pelea con ${by}`, ran_away: (by) => `Salió corriendo de ${by}`, saw_fight: (by) => `Vio a ${by} peleando`, talked: (by) => `Habló con ${by}`, robbed: (by) => `${cap(by)} le robó la plata que llevaba` },
     partner: ["esposa", "esposo"],
     manner: { angry: (by) => `Cuando habla de ${by || "Kino"} se le nota la rabia`, scared: (by) => `Cuando habla de ${by || "Kino"} le tiembla la voz`, sad: () => "Habla bajito y sin muchas ganas", happy: () => "Habla con una sonrisa" },
@@ -135,6 +136,7 @@ const WORDS = {
       spouse: (name, blow) => `Sad: ${name || "their partner"} ${blow ? "was hit" : "got into a fight"}` },
     lost: (name, partner, woman) => `${woman ? "She" : "He"} lost ${woman ? "her" : "his"} ${name ? `${partner}, ${name}` : "partner"}`, widowed: ["widowed", "widowed"], drowned: (name) => name ? `${name} drowned` : "A neighbour drowned",
     stranger: "another neighbour", also: "Also remembers",
+    sawRobbery: (who, woman) => `${woman ? "She" : "He"} saw Kino rob ${who}`, broke: "Got robbed, not a peso left",
     theirs: { bumped: (by, woman) => `${cap(by)} bumped into ${woman ? "her" : "him"}`, hit: (by, woman) => `${cap(by)} hit ${woman ? "her" : "him"}`, beat_kino: (by, woman) => `${woman ? "She" : "He"} won a fight against ${by}`, lost_to_kino: (by, woman) => `${woman ? "She" : "He"} lost a fight to ${by}`, ran_away: (by, woman) => `${woman ? "She" : "He"} ran away from ${by}`, saw_fight: (by, woman) => `${woman ? "She" : "He"} saw ${by} fighting`, talked: (by, woman) => `${woman ? "She" : "He"} talked with ${by}`, robbed: (by, woman) => `${cap(by)} robbed ${woman ? "her" : "him"} of the money ${woman ? "she" : "he"} had` },
     partner: ["wife", "husband"],
     manner: { angry: (by) => `Anger shows when talking about ${by || "Kino"}`, scared: (by) => `The voice shakes when talking about ${by || "Kino"}`, sad: () => "Speaks softly, without much spirit", happy: () => "Speaks with a smile" },
@@ -190,9 +192,9 @@ function short(s, max = LINE_MAX) {
 
 /**
  * person: from citizens.mjs; who: what whoIs() of identity.mjs gives; look: LOOKS[person.look]; where: whereIs(); doing: doingOf();
- * memory: from createMemory(); people: whoIs of their neighbours; dead: their spouse drowned; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
+ * memory: from createMemory(); people: whoIs of their neighbours; dead: their spouse drowned; broke: robbed and not home yet; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
  */
-export function describe(person, { who, look, where, doing, memory, people, now, dead = false }, lang) {
+export function describe(person, { who, look, where, doing, memory, people, now, dead = false, broke = false }, lang) {
   const W = WORDS[t({ es: "es", en: "en" }, lang)];
   // A text of who or where, in this language, on one line and without its full stop; "" when there is none.
   const say = (v) => String((typeof v === "object" && v ? t(v, lang) : v) ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
@@ -209,7 +211,8 @@ export function describe(person, { who, look, where, doing, memory, people, now,
   const near = (where?.near ?? []).slice(0, 3).map((n) => ({ kind: n.kind, name: say(n.name), metres: n.metres, dir: W.dir[n.dir] })).filter((n) => n.name);
   const there = near.find((n) => n.metres === 0), around = near.filter((n) => n.metres !== 0); // at two at once: the first
   // What Kino did, and what others did: somebody's first name when they are at hand.
-  const all = memory?.of(person.id) ?? [], events = all.filter((e) => e.by === "kino"), feels = memory?.feels(person.id) ?? 0;
+  const aboutKino = (e) => e.by === "kino" || e.what === "saw_robbery"; // by: there, who was robbed
+  const all = memory?.of(person.id) ?? [], events = all.filter(aboutKino), feels = memory?.feels(person.id) ?? 0;
   const nameOf = (id) => say((people ?? []).find((n) => n.id === id)?.first) || W.stranger;
 
   const address = who.lives?.address, plate = say(address?.plate), house = say(address?.text);
@@ -230,10 +233,10 @@ export function describe(person, { who, look, where, doing, memory, people, now,
   const recall = (e) => {
     const days = Math.floor((e.at + e.ago) / DAY) - Math.floor(e.at / DAY);
     const extra = [e.n > 1 && e.what !== "neighbour_drowned" && W.times(e.n), say(e.where) && `${W.at} ${say(e.where)}`, W.ago(e.ago, days)].filter(Boolean).join(", ");
-    const told = e.by === "kino" || e.by === null ? g(W.events[e.what]) : e.what === "neighbour_drowned" ? W.drowned(nameOf(e.by) === W.stranger ? "" : nameOf(e.by)) : W.theirs[e.what]?.(nameOf(e.by), woman);
+    const told = e.what === "saw_robbery" ? W.sawRobbery(nameOf(e.by), woman) : e.by === "kino" || e.by === null ? g(W.events[e.what]) : e.what === "neighbour_drowned" ? W.drowned(nameOf(e.by) === W.stranger ? "" : nameOf(e.by)) : W.theirs[e.what]?.(nameOf(e.by), woman);
     return told && `${told} (${extra})`;
   };
-  const remembered = events.map(recall), others = all.filter((e) => e.by !== "kino" && e !== lost).map(recall).filter(Boolean);
+  const remembered = events.map(recall), others = all.filter((e) => !aboutKino(e) && e !== lost).map(recall).filter(Boolean);
   // How they are: the partner's sex gives the word for them; the first mood is the one that shows.
   const moods = memory ? moodOf(person.id, { memory, spouse: who.spouse, flees: who.nerve === "shy", ms: dated ? ms : undefined }) : [];
   const whom = (m) => m.by === "kino" ? "" : nameOf(m.by); // "" is Kino
@@ -313,6 +316,7 @@ export function describe(person, { who, look, where, doing, memory, people, now,
     age ? `${name}, ${W.years(age)}` : name,
     both ? W.bothTurn : birthday && W.turns(age),
     moodLine,
+    broke && W.broke,
     [say(who.job?.title), lost ? g(W.widowed) : civil && g(W[civil])].filter(Boolean).join(" · "),
     addressed && addressed.length <= LINE_MAX ? addressed : lives,
     timed.length <= LINE_MAX ? timed : at,

@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { toView } from "../game/fight-hud.mjs";
+import { pesos } from "../game/prices.mjs";
+import { KINO_FIGHT } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
@@ -450,6 +452,92 @@ test("a drowning that could not be written is written when the page is hidden", 
   await settle();
   assert.ok(JSON.parse(store.get("ciudad.gone")).includes(p.id));
   for (const f of resumed) f();
+});
+
+// The fist button, pressed where it is drawn (bottom right of a 915x412 page).
+const punchButton = () => tapAt(__g.view.viewW - 46, __g.view.viewH - 46);
+
+test("a robbery: the hand beside who lies unconscious, one press takes it all, once, remembered and saved", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  city.fight.reset();
+  const p = faceOff(-20, 0), { money } = city.people;
+  p.pose = 4; p.energy = 0; // POSE.DOWN
+  const had = money.wallet.balance;
+  written.length = 0;
+  step(2);
+  assert.ok(!written.includes("$"), "the hand at once");
+  step(45);
+  assert.ok(written.includes("$"), "no hand on the button");
+  const carried = money.has(city.people.who(p.id));
+  assert.ok(carried > 0);
+  punchButton();
+  step(2);
+  assert.equal(money.wallet.balance, had + carried);
+  assert.equal(city.fight.busy, false, "it threw a punch");
+  const stood = centre();
+  hold(1, 0);
+  step(3);
+  hold(0, 0);
+  assert.deepEqual(centre(), stood, "walked off while bending");
+  const { gl } = __g, { sprite } = gl, drawn = [];
+  gl.sprite = (...a) => { drawn.push(`${a[5]} ${a[6]}`); sprite(...a); };
+  step();
+  gl.sprite = sprite;
+  const guard = Array.from({ length: 8 }, (_, d) => `${KINO_FIGHT.col + d * 5 % KINO_FIGHT.cols} ${KINO_FIGHT.row + Math.floor(d * 5 / KINO_FIGHT.cols)}`);
+  assert.ok(guard.includes(drawn.at(-1)), `not bending: ${drawn.at(-1)}`);
+  assert.ok(memory.of(p.id).some((e) => e.what === "robbed" && e.by === "kino"));
+  assert.ok(written.includes(`+${pesos(carried)}`), "nothing floats");
+  step(30);
+  written.length = 0;
+  punchButton();
+  step(2);
+  assert.equal(city.fight.busy, true, "the fist is back: it punches");
+  assert.equal(money.wallet.balance, had + carried, "robbed twice");
+  assert.ok(!written.includes("$") && !written.includes("0"));
+  assert.equal(memory.of(p.id).find((e) => e.what === "robbed").n, 1);
+  for (const f of paused) f();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(JSON.parse(store.get("ciudad.money")).balance, had + carried);
+  for (const f of resumed) f();
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  assert.equal(city.people.money.wallet.balance, had + carried);
+});
+
+test("who rents says so: the tenure reaches the money", () => {
+  const settled = JSON.parse(readFileSync(new URL("assets/homes.json", game)));
+  const id = Number(Object.keys(settled.tenure).find((k) => typeof settled.tenure[k] === "number"));
+  assert.equal(city.people.money.tenure(city.people.who(id)), "rent");
+});
+
+test("leaving writes the money even right after the last write", async () => {
+  const settle = () => new Promise((r) => setTimeout(r, 5)), { wallet } = city.people.money;
+  const hide = async () => { for (const f of paused) f(); await settle(); for (const f of resumed) f(); };
+  wallet.earn(100);
+  await hide();
+  wallet.earn(100);
+  await hide();
+  assert.equal(JSON.parse(store.get("ciudad.money")).balance, wallet.balance);
+});
+
+test("money read late: no balance and no hand until it is, then the balance is painted", async () => {
+  const kept = JSON.parse(store.get("ciudad.money")).balance;
+  slow = 2500; // longer than the start waits
+  written.length = 0;
+  ({ city, health, stick, clock, memory, card } = await open());
+  slow = 0;
+  here();
+  const p = faceOff(-20, 0);
+  p.pose = 4; p.energy = 0;
+  step(60);
+  assert.ok(written.includes("…") && !written.includes("$"), "robbed before the money was read");
+  p.pose = 0; p.energy = 100; // nothing else is to change on the screen
+  step(60);
+  await new Promise((r) => setTimeout(r, 800));
+  written.length = 0;
+  step();
+  assert.ok(written.includes(pesos(kept)), "not repainted");
 });
 
 test("the city is lit for the hour of the clock", () => {

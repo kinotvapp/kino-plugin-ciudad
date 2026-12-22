@@ -7,9 +7,9 @@ const R = 30, MARGIN = 46, CELL = 192; // CELL: one state in sprites/fist.png (t
 /**
  * The punch button, bottom right. layout(viewW, viewH) places it, draw(ctx) paints it, `held` while a finger is on it.
  * onPunch fires once per touch, at touch down. visible(): false hides it and ignores touches.
- * image: sprites/fist.png, the normal cell then the pressed one.
+ * image: sprites/fist.png, the normal cell then the pressed one. badge(): a text over the fist, or null.
  */
-export function createFistButton({ pointers, onPunch, visible = () => true, image }) {
+export function createFistButton({ pointers, onPunch, visible = () => true, image, badge = () => null }) {
   // The kit button sees only unclaimed fingers while shown, so it never takes the joystick's.
   const own = {
     onUp: pointers.onUp,
@@ -31,6 +31,12 @@ export function createFistButton({ pointers, onPunch, visible = () => true, imag
       ctx.globalAlpha = down ? 1 : 0.85;
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
       ctx.drawImage(image, down ? CELL : 0, 0, CELL, CELL, button.x - R, button.y - R, 2 * R, 2 * R);
+      const sign = badge();
+      if (sign) {
+        ctx.globalAlpha = 1; ctx.font = "bold 30px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.strokeStyle = "rgba(0,0,0,0.85)"; ctx.lineWidth = 5; ctx.strokeText(sign, button.x, button.y);
+        ctx.fillStyle = "#f5c518"; ctx.fillText(sign, button.x, button.y);
+      }
       ctx.restore();
     },
     dispose: button.dispose,

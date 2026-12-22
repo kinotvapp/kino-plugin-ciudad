@@ -1,5 +1,5 @@
 // What each person has lived with Kino (no DOM, no GL), and how they feel about him for it. Kept in kino.storage under one key.
-export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked", "robbed"]; // saved by position: only append
+export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked", "robbed", "saw_robbery"]; // saved by position: only append
 
 export const DAY = 1_440_000; // a game day: `now` is the game's clock (clock.ms), 1000 to the game minute
 // What each event weighs (below 0 against Kino) and the game days until it no longer does; it fades evenly. A feeling is the
@@ -16,6 +16,7 @@ const FEELINGS = {
   neighbour_drowned: [-1.5, 10],
   talked: [1, 6],
   robbed: [-3, 10],
+  saw_robbery: [-1, 5], // by: who was robbed, the robber is always Kino
 };
 const MORE = 0.5, TIMES = 4; // each repeat adds half as much again, up to the fourth
 const DROWNED_MOST = -1; // all the drownings together
@@ -44,11 +45,13 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     }
   }
 
+  const aboutKino = (e) => e.by === "kino" || e.what === "saw_robbery";
+
   // Over the limit the oldest of what is not Kino's goes, never the one just added; nor who was lost.
   function fit(list) {
     while (list.length > each) {
       let i = list.length - 1;
-      while (i > 0 && (list[i].by === "kino" || list[i].what === "neighbour_drowned")) i--;
+      while (i > 0 && (aboutKino(list[i]) || list[i].what === "neighbour_drowned")) i--;
       if (i === 0) for (i = list.length - 1; i > 0 && list[i].what === "neighbour_drowned"; i--);
       if (i > 0) list.splice(i, 1); else list.pop();
     }
@@ -124,7 +127,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   }
 
   return {
-    /** by: who did it, "kino", a person's id or null for nobody; for neighbour_drowned, the id of who drowned. */
+    /** by: who did it, "kino", a person's id or null for nobody; for neighbour_drowned and saw_robbery, the id of who drowned or was robbed. */
     note(id, what, where, by = "kino") {
       if (!FEELINGS[what] || !offender(by)) return;
       const list = people.get(id) ?? [], i = list.findIndex((e) => e.what === what && e.by === by), e = i < 0 ? { what, by, n: 0 } : list.splice(i, 1)[0];
@@ -149,8 +152,9 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     /** -3 (hates or fears Kino) to 3 (likes him); what others did to them does not count, but who drowned does. */
     feels(id) {
       let sum = 0, drowned = 0;
-      for (const { what, by, at, n } of people.get(id) ?? []) {
-        if (by !== "kino" && what !== "neighbour_drowned") continue;
+      for (const e of people.get(id) ?? []) {
+        const { what, at, n } = e;
+        if (!aboutKino(e) && what !== "neighbour_drowned") continue;
         const [weight, days] = FEELINGS[what], left = days ? 1 - Math.abs(now() - at) / (days * DAY) : 0; // abs: a clock that starts over
         if (left <= 0) continue;
         const felt = weight * (1 + MORE * (Math.min(n, TIMES) - 1)) * Math.min(1, left);
