@@ -322,6 +322,8 @@ test("their expressions: here and there, once each in a conversation, and never 
     if (j < 0) continue;
     const said = await after(later, j);
     assert.ok(saysOf(then.options[j].topic, "es").some((x) => x.text === said.line), said.line);
+    const more = pickKind(said, "more"), deeper = more < 0 ? said : await after(later, more);
+    assert.ok(saysOf(then.options[j].topic, "es").some((x) => x.text === deeper.line), deeper.line);
     days++;
   }
   assert.ok(with_ / all > 0.08 && with_ / all < 0.4, `${with_} of ${all}`);
