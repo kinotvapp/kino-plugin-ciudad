@@ -8,7 +8,7 @@
 // violence for laughs, no politics, no religion, nobody made fun of. UP lines are not said by the sad.
 const UP = (c) => !c.low;
 // c.sameDay: what Kino did was today or a few hours ago. c.justLost: their partner has been gone for less than two days. c.answered: they have said something
-const LATER = (c) => !c.sameDay, TODAY = (c) => c.sameDay, SETTLED = (c) => !c.justLost, ANSWERED = (c) => c.answered;
+const LATER = (c) => !c.sameDay, TODAY = (c) => c.sameDay, SETTLED = (c) => !c.justLost, ANSWERED = (c) => c.answered, BACK = (c) => !c.s.at;
 
 // ---- How they begin
 export const OPEN = {
@@ -187,10 +187,10 @@ export const GO = {
     ["Listo, Kino, sigo en lo mío. [Vuelva/Vuelve] cuando [quiera/quieras].", "Right, Kino, back to my own business. Come again whenever you like."],
     ["Me voy, que ya es tarde y la cama llama.", "I'm off, it's late and my bed is calling.", (c) => (c.hour >= 21 || c.hour < 4) && c.hours !== "night"]],
   stage: [["Bueno, [lo/te] dejo. {next}.", "Well, I'll leave you. {next}."], ["Me tengo que ir, Kino. {next}.", "I have to go, Kino. {next}."], ["Ya es hora. {next}. ¡Chao, Kino!", "It's time. {next}. Bye, Kino!"]],
-  work: [["Bueno, me voy, que entro {at}.", "Well, I'm off, I start work {at}."], ["Me toca correr: entro {at} y no me gusta llegar tarde.", "I have to run: I start {at} and I don't like being late."], ["Se acabó el recreo, Kino. Entro {at}.", "Break's over, Kino. I start {at}."]],
-  study: [["Bueno, me voy, que tengo clase {at}.", "Well, I'm off, I have class {at}."], ["Me toca correr: la clase es {at}.", "I have to run: class is {at}."], ["Se acabó el recreo, Kino. Tengo clase {at}.", "Break's over, Kino. I have class {at}."]],
+  work: [["Bueno, me voy, que entro {at}.", "Well, I'm off, I start work {at}."], ["Me toca correr: entro {at} y no me gusta llegar tarde.", "I have to run: I start {at} and I don't like being late."], ["Se acabó el recreo, Kino. Entro {at}.", "Break's over, Kino. I start {at}."], ["Ya tengo que volver a entrar.", "I have to go back in now.", BACK], ["Se acabó el recreo, Kino. Me toca volver.", "Break's over, Kino. I have to go back.", BACK]],
+  study: [["Bueno, me voy, que tengo clase {at}.", "Well, I'm off, I have class {at}."], ["Me toca correr: la clase es {at}.", "I have to run: class is {at}."], ["Se acabó el recreo, Kino. Tengo clase {at}.", "Break's over, Kino. I have class {at}."], ["Ya tengo que volver a clase.", "I have to go back to class now.", BACK]],
   lunch: [["Me voy a almorzar, que la sopa no espera.", "I'm off to lunch, soup waits for nobody."], ["El estómago manda, Kino: me voy a almorzar.", "My stomach is the boss, Kino: I'm off to lunch."], ["Hora de almuerzo. ¡Chao, Kino!", "Lunchtime. Bye, Kino!"]],
-  sad: [["Me voy a caminar un rato. Gracias por oírme.", "I'm going to walk for a bit. Thanks for listening."], ["Bueno, Kino. Quiero estar un rato en silencio.", "Well, Kino. I'd like to be quiet for a while."], ["Ya me tengo que ir. Hablar me hizo bien.", "I have to go now. It did me good to talk."]],
+  sad: [["Me voy a caminar un rato. Gracias por oírme.", "I'm going to walk for a bit. Thanks for listening.", ANSWERED], ["Bueno, Kino. Quiero estar un rato en silencio.", "Well, Kino. I'd like to be quiet for a while."], ["Ya me tengo que ir. Hablar me hizo bien.", "I have to go now. It did me good to talk.", ANSWERED], ["Hoy ya no tengo más palabras, Kino.", "I have no more words left today, Kino."]],
   scared: [["Ya. Me tengo que ir. No me [siga/sigas], por favor.", "That's it. I have to go. Please don't follow me."], ["Me voy. Gracias por... hablar suave.", "I'm going. Thanks for... speaking gently."], ["Bueno, hasta aquí. Otro día, con más calma.", "All right, that's enough. Another day, when I'm calmer."]],
   angry: [["Ya hablamos suficiente.", "We've talked enough."], ["Me voy antes de que me dé más rabia.", "I'm going before I get any angrier."], ["Hasta aquí, Kino.", "That's all, Kino."]],
   wary: [["Bueno, por hoy está bien. Vamos paso a paso.", "Well, that'll do for today. One step at a time."], ["Me voy. Y otro día seguimos, si [sigue/sigues] así.", "I'm off. We'll go on another day, if you keep this up."], ["Hasta aquí por hoy, Kino. No [estuvo/estuviste] mal.", "That's it for today, Kino. You weren't bad."]],

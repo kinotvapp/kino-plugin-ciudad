@@ -12,6 +12,7 @@
 //   they already talked about today. fresh: it is of now (how they feel, what just happened, today's plan)
 //
 // createTalk({ who, ctx, plugins, memory, lang, now, onTurn })
+//   plugins      Kino's, for ClaudIA to be asked. Without them she is not, and every line is ours
 //   open()       the first turn, at once
 //   choose(i)    takes an option; say(text) what the player writes. Both give at once { state: "thinking", said, reply }: `reply` is a promise of the
 //                next turn, which never fails. Without ClaudIA it is there in the same frame
@@ -150,7 +151,7 @@ function caseOf(who, ctx) {
   return {
     who, ctx, person, gone, memory, records, recent, moods, ms, day, minute, hour, weekday: (day % 7 + 7) % 7, woman, form: who.speech.form, age: who.age, stratum: who.lives.stratum, zone: who.lives.key,
     kind: who.job.kind, hours: who.job.hours, athome: who.job.at === "home", cinema: who.job.place === "cine", films: !!ctx.films?.wants(who), family, mate: lost ? null : mate, partner: mate, lost, married: who.spouse !== null && !lost, past: family.past, bothWomen: women,
-    pet: who.pet, dog: who.pet?.kind === "dog", cat: who.pet?.kind === "cat", feels: memory?.feels(who.id) ?? 0, harm, sore, sorryToday: today(sorry) && sorry.at >= last, sameDay: Math.floor(last / DAY) === day || ms - last < 12 * HOUR, justLost: !!loss && memory.age(loss) < 2 * DAY, byKino: !!recent("robbed", 1, isKino), broke: !!ctx.money?.robbed(who.id), talked: records.some((e) => e.what === "talked"),
+    pet: who.pet, dog: who.pet?.kind === "dog", cat: who.pet?.kind === "cat", feels: memory?.feels(who.id) ?? 0, harm, sore, sorryToday: today(sorry) && sorry.at >= last, since: Math.floor(last / DAY), sameDay: Math.floor(last / DAY) === day || ms - last < 12 * HOUR, justLost: !!loss && memory.age(loss) < 2 * DAY, byKino: !!recent("robbed", 1, isKino), broke: !!ctx.money?.robbed(who.id), talked: records.some((e) => e.what === "talked"),
     last: talks && { ...talks.about, today: today(talks) }, mourning: moods.some((m) => m.cause === "loss"), low: moods.some((m) => m.kind === "sad" || (!isKino(m.by) && m.kind !== "happy")), birthday: daysTo(birthdayOf(who.id), ms) === 0,
     s: {
       hello: both(helloEs, helloEn), spouse: lost ? "" : mate?.first, mate: mate && (mate.sex === "f" ? both("esposa", "wife") : both("esposo", "husband")), pet: who.pet?.name,
@@ -392,16 +393,16 @@ export function promptOf({ who, facts, topic, before, turns, said, idea, lang })
 // ---- The conversation
 
 const HOURS = [["doce", "twelve"], ["una", "one"], ["dos", "two"], ["tres", "three"], ["cuatro", "four"], ["cinco", "five"], ["seis", "six"], ["siete", "seven"], ["ocho", "eight"], ["nueve", "nine"], ["diez", "ten"], ["once", "eleven"]];
-/** "a las dos", "a la una y media", "a las 7:50": to the next five minutes. */
+/** "a las dos", "a la una y media", to the next five minutes; null at any other time: then they are not starting, they are back from a break. */
 function sayAt(ms) {
-  const minute = Math.ceil(ms % DAY / MIN / 5) * 5, h = Math.floor(minute / 60) % 12, m = minute % 60, [es, en] = HOURS[h], a = h === 1 ? "a la" : "a las", clock = `${h || 12}:${String(m).padStart(2, "0")}`;
-  return m === 0 ? both(`${a} ${es}`, `at ${en}`) : m === 30 ? both(`${a} ${es} y media`, `at half past ${en}`) : both(`${a} ${clock}`, `at ${clock}`);
+  const minute = Math.ceil(ms % DAY / MIN / 5) * 5, h = Math.floor(minute / 60) % 12, m = minute % 60, [es, en] = HOURS[h], a = h === 1 ? "a la" : "a las";
+  return m === 0 ? both(`${a} ${es}`, `at ${en}`) : m === 30 ? both(`${a} ${es} y media`, `at half past ${en}`) : null;
 }
 // What does not wait: by what a stage of routines.mjs is, or by its key.
 const PUNCTUAL = new Set(["work", "queue", "cv", "party", "police", "cinema", "mass", "doctor"]);
 const POLICE = { day: 360, night: 1080 }; // they work twelve hours
 
-export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memory = ctx.memory, lang = globalThis.kino?.device?.lang, now = ctx.now, onTurn = () => {} }) {
+export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang = globalThis.kino?.device?.lang, now = ctx.now, onTurn = () => {} }) {
   const language = t({ es: "es", en: "en" }, lang), i = language === "es" ? 0 : 1, { id } = who, heard = ctx.heard ?? new Map(), city = { ...ctx, memory, now };
   let turn = { state: "over", line: null, after: null, options: [], mood: null }; // before it opens
   let c = null, opened = 0, count = 0, limit = 0, closed = false, sore = null, denies = false, wary = false, thread = null, down = !plugins?.call, asked = 0, answer = null;
@@ -442,7 +443,7 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
 
   const moodNow = () => c.moods[0]?.kind ?? null;
   const temper = () => (closed ? sore : c.mourning ? "sad" : wary ? "wary" : c.low ? "sad" : c.feels >= 2 ? "warm" : "any");
-  const look = () => { c = caseOf(who, city); };
+  const look = () => { c = caseOf(who, city); c.answered = count > 0; };
 
   // What comes next, when it is near: { kind, own, only: true when it can wait } or null. Only what does not wait cuts a conversation, and never
   // before its second answer.
@@ -527,8 +528,8 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
   // The next turn by our own means: always whole.
   function own(o) {
     let line = null, over = false, time = null, topic = thread?.topic;
-    look();
     count++;
+    look();
     if (o.kind === "topic") {
       ({ topic } = o);
       thread = { topic, step: topic.again && TOPICS[topic.key].again ? 1 : 0 }; // the first question about it was for the first time
@@ -605,7 +606,6 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
     turn = { state: "thinking", said: o.text, line: null, after: null, options: [], mood: turn.mood, reply: promise };
     if (o.kind === "bye") {
       look();
-      c.answered = count > 0;
       const how = temper();
       const bye = { state: "over", line: choose(BYE[how] ?? BYE.any), after: null, options: [], mood: moodNow() };
       Promise.resolve().then(() => { if (my === asked) settle(bye); });
@@ -639,7 +639,8 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
       look();
       opened = c.ms || 1;
       ({ sore } = c); // as they are when it begins: it may pass while they talk
-      denies = sore === "angry" && (roll(id, c.day, 270) * 100 < REFUSES || roll(id, c.day, 274) < 0.3); // the whole day
+      const no = (day) => roll(id, day, 270) * 100 < REFUSES || roll(id, day, 274) < 0.3;
+      denies = sore === "angry" && no(c.day) && !(c.since < c.day && no(c.day - 1)); // the whole day, and never two days running: they said "tomorrow"
       closed = !!sore && (denies || !c.sorryToday);
       wary = !closed && (!!sore || c.feels < 0 || c.moods.some((m) => m.cause === "spouse" && m.by === "kino"));
       const chatty = who.traits.some((x) => x.en === "talkative" || x.en === "fond of gossip"), quiet = who.nerve === "shy" || who.traits.some((x) => x.en === "quiet");

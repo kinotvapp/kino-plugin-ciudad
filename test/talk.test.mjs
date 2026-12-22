@@ -405,12 +405,12 @@ test("a story they have already told is not told as new: how it ended, and not t
 test("they go when they have to: with their day, before their shift, at lunch; and after 4 to 8 answers", async () => {
   const run = async (p, c) => { const talk = talkWith(p, c); let turn = talk.open(), n = 0; while (turn.state === "open") { turn = await after(talk, Math.max(0, pickKind(turn, "topic"))); n++; } return { turn, n }; };
   // A day made to measure: at the front door for five minutes more, then this.
-  const day = (then, way = true) => ({ ...ROUTINES, stageAt: (p, ms) => (ms < T0 + 5000 ? { what: "near", from: 0, to: T0 + 5000 } : way ? { what: "way", from: T0 + 5000, to: T0 + 20 * 1000, start: {}, for: then } : { ...then, from: T0 + 5000, to: T0 + HOUR }),
+  const day = (then, way = true) => ({ ...ROUTINES, stageAt: (p, ms) => (ms < T0 + 5000 ? { what: "near", from: 0, to: T0 + 5000 } : way ? { what: "way", from: T0 + 5000, to: T0 + 30 * 1000, start: {}, for: then } : { ...then, from: T0 + 5000, to: T0 + HOUR }),
     sayStage: (p, ms) => (ms < T0 + 5000 ? { es: "Estoy en la puerta de la casa", en: "I'm at the front door" } : { es: "Voy para la biblioteca, a leer un rato", en: "I'm on my way to the library, to read for a while" }) });
   const goes = (then, way) => run(plainOne, city(T0, { routines: day(then, way) }));
   for (const then of [{ what: "work", key: "job" }, { what: "queue", key: "cinema" }, { what: "goal", key: "doctor" }, { what: "party" }]) assert.equal((await goes(then)).n, 2, `${then.what} does not wait`);
-  assert.match((await goes({ what: "work" })).turn.after, /entro a las 10:20/);
-  assert.match((await goes({ what: "work" }, false)).turn.after, /entro a las 10:05/);
+  assert.match((await goes({ what: "work" })).turn.after, /entro a las diez y media/);
+  assert.match((await goes({ what: "work" }, false)).turn.after, /Ya tengo que volver a entrar|Me toca volver/);
   for (const then of [{ what: "like", key: "library" }, { what: "home" }, { what: "work", key: "round" }, { what: "goal", key: "bread" }, { what: "lunch" }]) assert.ok((await goes(then)).n >= 4, `${then.what} ${then.key} can wait`);
   assert.doesNotMatch((await goes({ what: "like", key: "library" }, false)).turn.after, /biblioteca|puerta/, "where they are off to is only said of a way");
   // Work in an hour is no hurry yet; and what is said of a way is a goodbye only when it says where to.
@@ -557,7 +557,7 @@ test("two who are married tell the same story of how they met", async () => {
 
 test("in grief they are only asked about who they lost, their family and their pet; the sad about nothing cheerful", async () => {
   const cheerful = new Set(Object.entries(T.TOPICS).filter(([, x]) => x.tone === "up").map(([key]) => key));
-  let grief = 0;
+  let grief = 0, short_ = 0;
   for (const p of everybody.filter((x) => x.spouse !== null).filter((_, n) => n % 9 === 0)) {
     const c = city(T0, { gone: [p.spouse] });
     PASTS.widowed(c.memory, p);
@@ -567,11 +567,14 @@ test("in grief they are only asked about who they lost, their family and their p
     assert.doesNotMatch([heard.open, ...heard.lines].join(" "), /todavía la dejo|aprendiendo a decir|estos días/, "that takes days");
     for (const { es } of p.speech.words.filter((w) => T.SEASON[w.es])) assert.ok(!heard.lines.some((line) => line.toLowerCase().includes(`, ${es.toLowerCase()}`)), `${es}: ${heard.lines.join(" ")}`);
     assert.doesNotMatch(heard.last?.after ?? "", /vida entera|de todo\./);
+    // Another talk that day may have nothing left to ask: then there is nothing to thank Kino for.
+    const again = talkWith(p, c).open();
+    if (again.state === "over") { short_++; assert.doesNotMatch(again.after, /Gracias|me hizo bien/); }
     const low = city(T0);
     PASTS.spouseOther(low.memory, p);
     for (const key of keysOf(await hears(p, low))) assert.ok(!cheerful.has(key), key);
   }
-  assert.ok(grief > 200, `${grief}`);
+  assert.ok(grief > 200 && short_ > 20, `${grief} ${short_}`);
 });
 
 test("the same day nothing is told as if it were long ago, and who was robbed has no money", async () => {
@@ -616,9 +619,12 @@ test("an apology refused is refused all day, and is not asked for again; the nex
       assert.deepEqual([end.state, !!end.after], ["over", true]);
     }
     assert.ok(!c.memory.of(p.id).some((e) => e.what === "talked"));
-    c.clock.ms += DAY;
+    c.clock.ms = T0 + DAY - 2 * HOUR; // eight in the morning
     const morning = talkWith(p, c).open();
     if (pickKind(morning, "sorry", "topic") >= 0) next++;
+    if (pickKind(morning, "sorry") < 0) continue;
+    const then = talkWith(p, c);
+    assert.equal((await after(then, pickKind(then.open(), "sorry"))).state, "open", "told to come back tomorrow, and refused again");
   }
   assert.ok(refused > 60 && next > refused * 0.95, `${refused} ${next}`);
   // A new blow after an apology that was taken is a new quarrel.
@@ -644,6 +650,7 @@ test("with the real days: outdoors they are only cut short by what does not wait
     if (k < 4) { short_++; assert.ok(["work", "queue", "cv", "party", "police"].includes(next.what) || ["cinema", "mass", "doctor"].includes(next.key), `${k} answers, then ${next.what} ${next.key}`); assert.ok(now.what !== "work" && next.key !== "round"); }
     const place = /(?:Voy|Llevo) [^.]*/.exec(turn.after)?.[0];
     if (place) assert.ok(!told.some((line) => line.includes(place)), `${told.join(" | ")} || ${turn.after}`);
+    assert.doesNotMatch(turn.after, /\d:\d\d/, "nobody goes in at 1:25: they go back in");
     assert.doesNotMatch(turn.after, /Est(?:oy|á) /, "a goodbye says where they are off to, not what they are doing");
   }
   assert.ok(talks > 120 && short_ / talks < 0.2, `${short_} of ${talks} cut short`);
@@ -738,6 +745,18 @@ test("where we have an answer of our own, hers has to be about the same", async 
   assert.ok(check(JSON.stringify({ line }), { form: plainOne.speech.form, lang: "es" }), "nothing wrong with it in itself");
   assert.notEqual((await after(talk, pickKind(talk.open(), "topic"))).line, line);
   assert.equal((await talk.say("¿Y la luna?").reply).line, line);
+});
+
+test("ClaudIA is asked only when somebody hands her over: a kino.plugins in the page is not enough", async () => {
+  const had = globalThis.kino, plugins = door(says("El tinto, caliente."));
+  globalThis.kino = { plugins };
+  try {
+    const talk = createTalk({ who: plainOne, ctx: city(T0).ctx, lang: "es" });
+    let turn = talk.open();
+    turn = await talk.say("¿Le gusta el tinto?").reply;
+    while (turn.state === "open") turn = await after(talk, 0);
+    assert.equal(plugins.calls.length, 0);
+  } finally { if (had === undefined) delete globalThis.kino; else globalThis.kino = had; }
 });
 
 test("a bad answer costs that turn only; an error, or none within 6 s, the rest of the conversation; nobody notices", async () => {
