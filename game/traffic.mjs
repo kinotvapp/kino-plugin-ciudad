@@ -128,6 +128,30 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     }
   }
 
+  // Heavy vehicles never turn left at a light, and the outer ring lane is entered and left only by a left at a T: a bus
+  // placed there would circle it until taken off. They are placed only on the largest set of lanes they can drive from
+  // any one to any other (straight and right moves through junctions; a bend's turn, then straight on).
+  const heavyOk = new Uint8Array(nodes.length).fill(1);
+  if (signals) {
+    const out = nodes.map(() => []), inn = nodes.map(() => []);
+    const add = (n, x) => { out[n].push(x); inn[x].push(n); };
+    for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)]) for (const m of nodes[n].next) {
+      if (inJ[cellOf(m)]) { for (const k of [0, 1]) { const x = signals.exitOf(m, k); if (x >= 0) add(n, x); } }
+      else if (cellOf(m) === cellOf(n)) { const x = straightNext(m); if (x >= 0) add(n, x); }
+      else add(n, m);
+    }
+    const reach = (s0, adj) => { const seen = new Uint8Array(nodes.length), todo = [s0]; seen[s0] = 1; while (todo.length) for (const x of adj[todo.pop()]) if (!seen[x]) { seen[x] = 1; todo.push(x); } return seen; };
+    const done = new Uint8Array(nodes.length);
+    for (let s0 = 0, half = 0; s0 < nodes.length; s0++) {
+      if (inJ[cellOf(s0)] || done[s0] || !inn[s0].length) continue;
+      if (!half) for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)]) half += 0.5;
+      const f = reach(s0, out), b = reach(s0, inn);
+      let size = 0;
+      for (let n = 0; n < nodes.length; n++) if (f[n] && b[n]) { size++; done[n] = 1; }
+      if (size > half) { for (let n = 0; n < nodes.length; n++) heavyOk[n] = f[n] & b[n]; break; }
+    }
+  }
+
   // cell AROUND[s2] of the turn from node b onto node n (same cell), -1 off the map
   function swept(b, n, s2) {
     const da = DIR[nodes[b].dir], db = DIR[nodes[n].dir], sa = AROUND[s2 * 2], sb = AROUND[s2 * 2 + 1];
@@ -269,14 +293,15 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   }
 
   // Box rule: leaving stop node S (plan q - 1) needs every cell up to the junction, through it and enough after it for
-  // the whole body, all at once; on red, or yellow with room to stop, the car waits at the line instead.
+  // the whole body, all at once; on red, or yellow with room to stop, the car waits at the line instead (and notes what
+  // would block its box, so a gridlock through a car waiting at a light shows in the chain of blockers: inLine).
   function openBox(car, i, q) {
     const s = q === 0 ? car.to : car.ahead[q - 1], line = pathTo(car, q - 1) + half;
-    if (mustStop(car, s, q, line - car.vehicle.length / 2)) {
+    const held = mustStop(car, s, q, line - car.vehicle.length / 2);
+    if (held) {
       car.held = true;
       // a move whose green went by with its way out blocked is given up for another one, rather than waiting a whole cycle
       if (car.skip >= 0) { skip = car.skip; keep = car.skip; car.skip = -1; for (let r = q; r < PLAN; r++) extend(car, r); skip = keep = -1; }
-      return;
     }
     if (queued(car, i, line)) return; // the box is for the first car in line, not one stuck behind it
     if (car.nsw) return; // the last turn still holds its swept cells (short block): wait at the line until it lets go
@@ -306,6 +331,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
         if (contested[k]) car.swK[nsw++] = k;
       }
     }
+    if (held) { if (c >= 0) car.blk = c; return; }
     if (c >= 0) {
       car.blk = c;
       car.skip = moveOf(car, s, q);
@@ -316,7 +342,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     for (let r = q; r < p; r++) claim(i, cellOf(car.ahead[r]));
     for (let r = 0; r < nsw; r++) claim(i, car.swK[r]);
     car.nsw = nsw; car.swC = tc;
-    car.nres = p; car.boxS = s; car.boxQ = q;
+    car.nres = p; car.boxS = s; car.boxQ = q; car.skip = -1;
   }
 
   // follow: the nearest car ahead on our route (this lane and the ones it turns into within `look`) gives the room left
@@ -390,7 +416,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     const lt = skip !== 3 && car.vehicle.kind !== "heavy" && signals.exitOf(e, 3) >= 0 && greenNow(3) ? 0.3 : 0;
     const k = keep;
     redraw = skip = keep = -1; // only the junction right after the line
-    if (st + rt + lt === 0) return k; // nothing else allowed: the move it had
+    if (st + rt + lt === 0) return k < 0 ? 0 : k; // nothing else allowed: the move it had (none: straight on)
     const x = rng() * (st + rt + lt);
     return x < st ? 0 : x < st + rt ? 1 : 3;
   }
@@ -470,7 +496,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     for (let t = 0; t < TRIES; t++) {
       const n = (rng() * nodes.length) | 0;
       const x = cx(n), y = cy(n), d = Math.hypot(x - camX, y - camY);
-      if (d < placeR || d > keepR) continue;
+      if (d < placeR || d > keepR || (car.vehicle.kind === "heavy" && !heavyOk[n])) continue;
       let ok = true;
       for (let j = 0; j < cars.length; j++) {
         const o = cars[j];
@@ -561,23 +587,29 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
         car.tailD[q] += moved;
         if (car.tailD[q] - half > len / 2 + 2) removeTail(car, i, q); else q++;
       }
-      // the breaker clock runs only while a crossing car's reservation holds us back, not a light or a queue ahead
+      // The breaker clock runs only while a crossing car's reservation holds us back, not a light or a queue ahead. It is
+      // reset by moving or by following the car ahead in our lane; at a red, or while the cars holding us back end at a
+      // light or a moving car, it pauses: a gridlock running through cars that wait at lights adds up over the cycles.
       const b = car.blk >= 0 ? cars[car.blk] : null;
-      car.wait = car.speed < SLOW && car.nres < AHEAD && !car.held && !(signals && b && (b.hx * hx + b.hy * hy >= 0.5 || inLine(i))) ? car.wait + dt * 1000 : 0;
+      if (car.speed >= SLOW || car.nres >= AHEAD || (signals && b && b.hx * hx + b.hy * hy >= 0.5)) car.wait = 0;
+      else if (!car.held && !(signals && b && inLine(i))) car.wait += dt * 1000;
       if (car.nsw) releaseSwing(car, i, false);
       if (signals) countRedEntry(car, len);
       pose(car);
     }
   }
 
-  // The cars holding car i back (each one's blocker, else the car it follows) end at one waiting at a light or at one
-  // that moves: a queue that drains, not a gridlock. A chain back to i, or into a stopped car nothing holds, is one.
+  // The cars holding car i back (each one's blocker, else the car it follows) end at one that moves, or at one first at
+  // a red with its way through free: a queue that drains, not a gridlock. A chain back to i, or into a stopped car
+  // nothing holds and no light stops, is one.
   function inLine(i) {
     let j = cars[i].blk;
     for (let g = 0; g < cars.length && j >= 0 && j !== i; g++) {
       const o = cars[j];
-      if (o.held || o.speed >= SLOW) return true;
-      j = o.blk >= 0 ? o.blk : o.lead;
+      if (o.speed >= SLOW) return true;
+      const next = o.blk >= 0 ? o.blk : o.lead;
+      if (next < 0) return o.held;
+      j = next;
     }
     return false;
   }

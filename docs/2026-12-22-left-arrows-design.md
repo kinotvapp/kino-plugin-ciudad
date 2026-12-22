@@ -39,6 +39,7 @@ Arrows only at T junctions. At 4-way junctions the two opposing lefts need each 
 shared 4 s arrow lets one through and starves the other; with arrows on every 4-way the sims measured moving 0.31-0.36
 and waits up to 55 s. 4-way junctions keep the two-phase 22 s cycle (straight and right only, no left or U-turn); T
 junctions keep the three phases above (29 s). Max wait is bounded per junction kind: its cycle + 10 s (4-way 32 s, T
-39 s). Buses and trucks never turn left (their tight left curve swings over the sidewalk corner). A left or straight
+39 s). Buses and trucks never turn left (their tight left curve swings over the sidewalk corner), so they can
+neither enter nor leave the outer ring lane (only a left at a T does); they are never placed on it. A left or straight
 move whose green goes by with its way out blocked is given up for another move at the next red. A vehicle-actuated
 arrow is the future option for 4-way junctions.

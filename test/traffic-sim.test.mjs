@@ -93,7 +93,7 @@ function turnMetrics(m, c, before, mx, my, moved) {
 
 function simulate(seed, count) {
   const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals });
-  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, leftTurns: 0, leftsAt4: 0, maxWait4: 0, maxWaitT: 0, ringIn: 0, ringOut: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0, roadChecks: 0, cornerChecks: 0 };
+  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, leftTurns: 0, leftsAt4: 0, heavyOuter: 0, maxWait4: 0, maxWaitT: 0, ringIn: 0, ringOut: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0, roadChecks: 0, cornerChecks: 0 };
   const wait = new Float64Array(count), px = new Float64Array(count), py = new Float64Array(count), pa = new Float64Array(count);
   const pf = new Int32Array(count).fill(-1), pt = new Int32Array(count).fill(-1), pn = new Int32Array(count).fill(-1);
   const lastTo = new Int32Array(count), ref = new Int32Array(count).fill(-1), front = new Float64Array(count), dir = new Int8Array(count).fill(-1), was = new Uint8Array(count);
@@ -132,6 +132,7 @@ function simulate(seed, count) {
       dir[i] = d;
       if (!jumped && c.to !== lastTo[i]) { if (outer[c.to] && !outer[lastTo[i]]) m.ringIn++; if (!outer[c.to] && outer[lastTo[i]]) m.ringOut++; }
       lastTo[i] = c.to;
+      if (c.vehicle.kind === "heavy" && (outer[c.from] || outer[c.to])) m.heavyOuter++; // no left turn, so it could never leave
       // red entry, measured here independently of the traffic module: the front crosses the stop line on red
       if (signals.stopOf[c.to] >= 0 && c.to !== ref[i]) { ref[i] = c.to; front[i] = -Infinity; }
       if (ref[i] >= 0) {
@@ -173,6 +174,7 @@ for (const seed of SEEDS) for (const count of COUNTS) {
     assert.equal(m.bannedTurns, 0, "U-turns at signalled junctions");
     assert.ok(m.leftTurns > m.leftsAt4, "left turns on T arrows");
     assert.equal(m.leftsAt4, 0, "left turns at 4-way junctions");
+    assert.equal(m.heavyOuter, 0, "bus or truck frames on the outer ring lane");
     assert.ok(m.ringIn > 0 && m.ringOut > 0, `outer ring lane entered ${m.ringIn}, left ${m.ringOut}`);
     assert.ok(m.junctionEntries >= 500, `junction entries ${m.junctionEntries}`); // ~1 200 (20 cars) / ~2 200 (40) measured
     assert.ok(m.maxWait < CYCLE + 10000, `max wait ${m.maxWait} ms`);

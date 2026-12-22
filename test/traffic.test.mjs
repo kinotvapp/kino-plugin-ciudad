@@ -261,6 +261,24 @@ test("lights: no left turn at a 4-way junction; straight and right only on their
   assert.equal(tr.stats.breakerFires, 0);
 });
 
+test("lights: a junction offering no move at all sends cars straight on, never into a left turn", () => {
+  // signals that allow nothing: the move picked at the entry must fall back to straight on, not to an unknown move
+  const none = { ...SIG, exitOf: () => -1 }, onJunction = new Uint8Array(SIZE * SIZE);
+  for (const j of SIG.junctions) for (const x of j.cells) onJunction[x.r * SIZE + x.c] = 1;
+  const tr = make({ count: 12, signals: none }), N = lanes.nodes;
+  let t = 0, lefts = 0, through = 0;
+  step(tr, 30000, null, 1e9, () => {
+    for (const c of tr.cars) for (let q = 1; q < c.ahead.length; q++) {
+      const a = N[c.ahead[q - 1]], b = N[c.ahead[q]];
+      if (!onJunction[b.r * SIZE + b.c]) continue;
+      if (a.c === b.c && a.r === b.r && b.dir === (a.dir + 3) % 4) lefts++; // a left link inside a junction in the plan
+      if (b.dir === a.dir) through++;
+    }
+  }, () => (t += 16));
+  assert.ok(through > 0);
+  assert.equal(lefts, 0, "planned left turns");
+});
+
 test("lights: at a T a car turns left only on its arrow (or the stem's phase)", () => {
   // a ring road with a street across its middle: two T junctions, four bends
   const n = 28, rd = (c, r) => c >= 2 && r >= 2 && c < n - 2 && r < n - 2 && (c < 4 || c >= n - 4 || r < 4 || r >= n - 4 || (c >= 13 && c < 15));
@@ -357,4 +375,20 @@ test("lights on short blocks: a turn's held cells never outlive it (no breaker, 
     }
     assert.equal(tr.stats.breakerFires, 0, `seed ${seed}`);
   }
+});
+
+// A real gridlock under lights: on 2-cell blocks 30 cars fill the loops around blocks, so each queue's head waits (at its
+// green or its red) for the tail of the next queue. Nothing drains, so the breaker must still fire and get traffic going.
+test("lights: a gridlock through cars waiting at lights still trips the breaker, and traffic moves again", () => {
+  const N = 26, on = (x) => x >= 4 && x < 22 && (x - 4) % 4 < 2;
+  const rd = (c, r) => c >= 0 && r >= 0 && c < N && r < N && (on(c) || on(r));
+  const L = buildLanes(N, N, rd), S = buildSignals(L, N, N, () => false);
+  const tr = createTraffic({ lanes: L, tile: T, vehicles, count: 30, seed: 2, signals: S });
+  let moving = 0, frames = 0;
+  for (let t = 16; t <= 300000; t += 16) {
+    tr.update(16, N * T / 2, N * T / 2, 1e9, 0, t);
+    if (t > 240000) for (const c of tr.cars) { frames++; if (c.speed > 20) moving++; }
+  }
+  assert.ok(tr.stats.breakerFires > 0, "breaker fires");
+  assert.ok(moving / frames > 0.15, `moving in the last minute ${(moving / frames).toFixed(3)}`); // 0.04 when the breaker never fired
 });
