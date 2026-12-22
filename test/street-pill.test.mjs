@@ -9,8 +9,8 @@ const DT = 20;
 // A pill over a city that is told: where() gives [the streets, nearest first, the neighbourhood].
 function pillOver(where, places = { whereIs: () => { const [streets, zone] = where(); return { zone: { name: { es: zone, en: zone } }, street: streets.length ? { es: streets.join(" con "), en: streets.join(" and ") } : null }; } }) {
   const pill = createStreetPill({ places });
-  let painted = [], alpha = 0, plateAt = null, repaints = 0;
-  const ctx = new Proxy({ measureText: (s) => ({ width: 7 * s.length }), fillText: (s) => { painted.push(s); alpha = ctx.globalAlpha; }, moveTo: (x, y) => { plateAt = y; } }, { get: (o, k) => (k in o ? o[k] : () => {}) });
+  let painted = [], alpha = 0, plateAt = null, repaints = 0, right = 0;
+  const ctx = new Proxy({ measureText: (s) => ({ width: 7 * s.length }), fillText: (s) => { painted.push(s); alpha = ctx.globalAlpha; }, moveTo: (x, y) => { plateAt = y; }, arcTo: (x) => { right = Math.max(right, x); } }, { get: (o, k) => (k in o ? o[k] : () => {}) });
   return {
     pill, seen: [],
     /** Goes on for ms; draws only when dirty, as main.js does. What came to be on screen is added to `seen`. */
@@ -25,7 +25,7 @@ function pillOver(where, places = { whereIs: () => { const [streets, zone] = whe
       }
       return this;
     },
-    get text() { return painted.join("|"); }, get alpha() { return alpha; }, get top() { return plateAt; }, get repaints() { return repaints; },
+    get text() { return painted.join("|"); }, get alpha() { return alpha; }, get top() { return plateAt; }, get right() { return right; }, get repaints() { return repaints; },
   };
 }
 
@@ -93,9 +93,16 @@ test("while something else needs the place it is gone at once, and what is new b
   assert.equal(v.run(DT).text, "Carrera 11");
 });
 
-test("beside the purse there is no room on a narrow view: lower", () => {
-  assert.equal(pillOver(() => [["Calle 13"], "Centro"]).run(1500).top, 6);
-  assert.equal(pillOver(() => [["Calle 13"], "Centro"]).run(1500, { viewW: 360 }).top, 34);
+test("between the purse and the mission a long name is cut; on a narrow view it goes whole under them", () => {
+  const long = () => pillOver(() => [["Callejón de los Arrieros de San Cristóbal"], "Centro"]);
+  for (const viewW of [640, 800]) {
+    const v = long().run(1500, { viewW });
+    assert.equal(v.top, 6);
+    assert.ok(v.right <= viewW - 206 && viewW - v.right >= 206, `${v.right} of ${viewW}`);
+  }
+  assert.match(long().run(1500, { viewW: 640 }).text, /^Callejón.*…\|Centro$/);
+  const narrow = pillOver(() => [["Calle 13"], "Centro"]).run(1500, { viewW: 360 });
+  assert.deepEqual([narrow.top, narrow.text], [69, "Calle 13|Centro"]);
 });
 
 test("in the city: along a kerb past every corner one street, walking and driving; round the corner the other", async () => {

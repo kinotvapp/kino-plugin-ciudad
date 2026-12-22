@@ -4,11 +4,13 @@
 // createStreetPill({ places })
 //   update(dt, x, y, free)  where he is; free: nothing else needs that place. While it is not, nothing shows; what is new by then is told after
 //   dirty    something of draw() has changed
+import { cut } from "./card.mjs";
 import { t } from "./kit/text.mjs";
 import { FONT, PANEL, PURSE, YELLOW, plate, text } from "./ride.mjs";
 
 export const SETTLE_MS = 800, SHOW_MS = 2500, FADE_MS = 400, AGAIN_MS = 20000;
 const LOOK_MS = 100, STEPS = 8; // STEPS: of the fade, each one a repaint
+const GOAL = 206, UNDER = 69, LEAST = 120, PAD = 28; // GOAL: the width of what is top right, the mission; UNDER: below it, where between it and the purse there is less than LEAST
 const SMALL = "11px sans-serif";
 
 export function createStreetPill({ places }) {
@@ -56,13 +58,14 @@ export function createStreetPill({ places }) {
       ctx.save();
       ctx.globalAlpha = step / STEPS;
       ctx.textBaseline = "middle";
+      const between = viewW - 2 * Math.max(PURSE, GOAL), fits = between >= LEAST, most = (fits ? between : viewW - 16) - PAD, y = fits ? 6 : UNDER;
       ctx.font = SMALL;
-      const under = lines[1] ? ctx.measureText(lines[1]).width : 0;
+      const zoneName = lines[1] && cut(ctx, lines[1], most), under = zoneName ? ctx.measureText(zoneName).width : 0;
       ctx.font = FONT;
-      const w = Math.max(ctx.measureText(lines[0]).width, under) + 28, h = lines[1] ? 38 : 26, x = (viewW - w) / 2, y = x < PURSE ? 34 : 6; // as the ride's
-      plate(ctx, x, y, w, h, 13, PANEL);
-      text(ctx, lines[0], viewW / 2, y + 14, "#fff", "center");
-      if (lines[1]) { ctx.font = SMALL; text(ctx, lines[1], viewW / 2, y + 28, YELLOW, "center"); }
+      const name = cut(ctx, lines[0], most), w = Math.max(ctx.measureText(name).width, under) + PAD;
+      plate(ctx, (viewW - w) / 2, y, w, zoneName ? 38 : 26, 13, PANEL);
+      text(ctx, name, viewW / 2, y + 14, "#fff", "center");
+      if (zoneName) { ctx.font = SMALL; text(ctx, zoneName, viewW / 2, y + 28, YELLOW, "center"); }
       ctx.restore();
     },
   };
