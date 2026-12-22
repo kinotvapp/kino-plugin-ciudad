@@ -207,10 +207,26 @@ test("the walkable grid: pumps and the lake are in the way", () => {
 });
 
 test("a tower takes the households it says, and Chicó moves there before being sent away", () => {
-  const tower = (c, homes, z = "a") => door("tower", c, 4, z, { kind: "tower", homes, floors: 10 });
+  const tower = (c, homes, z = "a") => door("tower", c, c === 4 ? 4 : 9, z, { kind: "tower", homes, floors: 10 });
   assert.equal(Object.keys(at([tower(4, 5)], { perSector: 4 }, [S[0], { sx: 1, sy: 0, zone: "a" }])).length, 5);
-  const people = at([door("away", 90, 4, "restrepo"), tower(90, 4, "chico")], { perSector: 4 }, [{ sx: 0, sy: 0, zone: "chico" }]);
-  assert.deepEqual(Object.values(people).map((e) => e[0]), ["90,4", "90,4", "90,4", "90,4"]);
+  const chico = [{ sx: 0, sy: 0, zone: "chico" }], doorsOf = (people) => Object.values(people).map((e) => e[0]);
+  const all = ["95,9", "95,9", "95,9", "95,9"];
+  assert.deepEqual(doorsOf(at([door("away", 90, 4, "restrepo"), tower(85, 9, "chapinero"), tower(95, 9, "chico")], { perSector: 4 }, chico)), all);
+  // also before a house of another neighbourhood that is near
+  assert.deepEqual(doorsOf(at([door("near", 10, 4, "restrepo"), tower(95, 9, "chico")], { perSector: 4 }, chico)), all);
+});
+
+test("a flat number is kept for good, and no two households get one", () => {
+  const tower = (homes, floors) => [door("t", 4, 4, "a", { kind: "tower", homes, floors })];
+  const flats = (people) => Object.values(people).map((e) => e[4]);
+  const before = at(tower(8, 4), { perSector: 4 });
+  assert.deepEqual(flats(before), [101, 102, 201, 202]);
+  assert.deepEqual(at(tower(8, 2), { perSector: 4, previous: before }), before);
+  const more = at(tower(8, 2), { perSector: 4, previous: before }, [S[0], { sx: 1, sy: 0, zone: "a" }]);
+  assert.deepEqual(flats(more), [101, 102, 201, 202, 103, 104, 203, 204]);
+  const moved = [], less = at(tower(2, 4), { perSector: 4, previous: before, moved });
+  assert.deepEqual(less, { 0: before[0], 1: before[1] });
+  assert.deepEqual(moved, [[2, "their unit no longer exists"], [3, "their unit no longer exists"]]);
 });
 
 test("the tool reads a map with street signs", () => {
