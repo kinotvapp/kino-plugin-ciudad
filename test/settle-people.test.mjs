@@ -280,3 +280,35 @@ test("tenure once settled stays, and newcomers get theirs", () => {
   }
   assert.deepEqual(settleTenure(households, { previous: held }), held);
 });
+
+// Made-up households: a `previous` that no fresh draw would give, the shifts, the most one lets.
+const made = (n, from, o = {}) => Array.from({ length: n }, (_, i) => {
+  const id = from + i * 2, one = { zone: "restrepo", stratum: 2, age: 40, student: false, ...o };
+  return { ...one, ids: o.alone ? [id] : [id, id + 1] };
+});
+const owners = (held, list) => list.filter((h) => held[h.ids[0]] === "o").length;
+
+test("what was settled stays, however unlikely, and counts for the newcomers' share", () => {
+  const old = made(100, 0, { age: 20, alone: true }), before = Object.fromEntries(old.map((h) => [h.ids[0], "o"]));
+  const newcomers = made(100, 1000, { age: 70 });
+  const held = settleTenure([...old, ...newcomers], { previous: before });
+  for (const h of old) assert.equal(held[h.ids[0]], "o");
+  assert.equal(owners(held, newcomers), 0); // 45 % of 200 is 90: there are 100 owners already
+  const some = settleTenure([...made(20, 0), ...newcomers], { previous: before });
+  assert.equal(owners(some, newcomers), 34); // 45 % of 120 is 54, less the 20 there are
+  const tenant = settleTenure(old, { previous: { 0: "o", 2: 0, 4: "f" } });
+  assert.deepEqual([tenant[0], tenant[2], tenant[4]], ["o", 0, "f"]);
+});
+
+test("the older own more, and so do those who do not live alone", () => {
+  const old = made(500, 0, { age: 60 }), young = made(500, 2000, { age: 25 });
+  assert.ok(owners(settleTenure([...old, ...young]), old) > 320);
+  const two = made(500, 0), alone = made(500, 2000, { alone: true }), held = settleTenure([...two, ...alone]);
+  assert.ok(owners(held, two) - owners(held, alone) > 60, `${owners(held, two)} ${owners(held, alone)}`);
+});
+
+test("nobody lets more than 5 homes, even when more are wanted", () => {
+  const held = settleTenure(made(500, 0, { stratum: 1 })), letting = new Map();
+  for (const v of Object.values(held)) if (typeof v === "number") letting.set(v, (letting.get(v) ?? 0) + 0.5); // two to a home
+  assert.equal(Math.max(...letting.values()), 5);
+});

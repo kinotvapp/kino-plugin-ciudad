@@ -199,7 +199,7 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
       if (id === null) parts.push({ es: "La casa está en sucesión", en: "The house is tied up in an inheritance" });
       else if (l) {
         const she = l.sex === "f", where = l.lives.name;
-        parts.push({ es: `La casa es de ${she ? "doña" : "don"} ${nameOf(l)}, ${she ? "la" : "el"} de ${where.es}`, en: `The house is ${she ? "doña" : "don"} ${nameOf(l)}'s, from ${where.en}` });
+        parts.push({ es: `La casa es de ${she ? "doña" : "don"} ${nameOf(l)}, ${she ? "la" : "el"} ${where.es === "Centro" ? "del" : "de"} ${where.es}`, en: `The house is ${she ? "doña" : "don"} ${nameOf(l)}'s, from ${where.en}` });
       }
     }
     const said = { es: parts.map((p) => p.es).join(". "), en: parts.map((p) => p.en).join(". ") };
@@ -218,7 +218,9 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
     if (left < e.pay / 4) return { es: "Ya no me queda casi nada del sueldo", en: "There is hardly anything left of my pay" };
     let lunches = 0;
     for (let d = day - dateOf(day); d <= day; d++) lunches += mealsOf(who, d).lunch.price;
-    return lunches > e.pay / 5 ? { es: "Ya se me fue medio sueldo en almuerzos", en: "Half my pay has gone on lunches" } : { es: "Ya se me fue medio sueldo", en: "Half my pay is already gone" };
+    // of what they have spent out of the house: the rest at home would hide anything else
+    const out = e.before[dateOf(day)] + spentOn(who, day, e.atHome, ms) - e.atHome * (dateOf(day) + 1);
+    return lunches > out / 2 ? { es: "Ya se me fue medio sueldo en almuerzos", en: "Half my pay has gone on lunches" } : { es: "Ya se me fue medio sueldo", en: "Half my pay is already gone" };
   }
 
   return {
@@ -232,7 +234,7 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
     sayBudget,
     missed(who, meal) {
       const r = victims.get(who.id), day = dayOf(meal.at);
-      return !!r && dayOf(r.at) === day && meal.at >= r.at || carries(who, day) < meal.price;
+      return !!r && dayOf(r.at) === day && meal.at >= r.at || savingsOn(who, day) < meal.price;
     },
     savings: (who) => savingsOn(who, dayOf(now()), now()),
     payday,

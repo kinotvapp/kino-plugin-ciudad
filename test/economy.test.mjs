@@ -154,3 +154,56 @@ test("how the month is going, in words", () => {
   assert.ok(said.en);
   assert.equal(m.sayBudget(who(4, { kind: "seeking" }), at(3, 8)).es, "Vive del rebusque mientras le sale trabajo");
 });
+
+test("nobody robbed and money at home: no bought meal is missed", () => {
+  const people = Array.from({ length: 200 }, (_, id) => who(id + 100, { stratum: 1, barrio: "San Cristóbal", kind: ["work", "study", "seeking"][id % 3] }));
+  const { m, t } = city(people, {});
+  let bought = 0;
+  for (const p of people) for (const day of [0, 3, 15, 28, 29]) {
+    t.ms = at(day, 6);
+    for (const meal of Object.values(mealsOf(p, day))) if (meal.price) { bought++; assert.equal(m.missed(p, meal), false, `${p.id} day ${day} ${meal.price} ${m.savings(p)}`); }
+  }
+  assert.ok(bought > 100, String(bought));
+});
+
+test("in words: \"del Centro\"", () => {
+  const near = { ...landlord, lives: { stratum: 3, name: { es: "Centro", en: "Centro" } } };
+  assert.match(city([who(2), near], { 2: 9 }).m.sayHome(who(2)).es, /don Carlos López, el del Centro$/);
+});
+
+test("\"en almuerzos\" only when lunches are a good part of what has been spent", () => {
+  const people = Array.from({ length: 1500 }, (_, id) => who(id + 100, { stratum: 1 + id % 6 === 5 ? 6 : 1 + id % 6 })), { m } = city(people, {});
+  const said = { with: 0, without: 0 };
+  for (const p of people) {
+    const s = m.sayBudget(p, at(25, 20));
+    if (!s?.es.startsWith("Ya se me fue medio sueldo")) continue;
+    let lunches = 0;
+    for (let day = 0; day <= 25; day++) lunches += mealsOf(p, day).lunch.price;
+    const start = m.budget(p, at(0, 6)), now = m.budget(p, at(25, 20));
+    const spent = start.left + start.spentToday - now.left; // no rent here, nobody robbed
+    const out = spent - 26 * m.budget(p, at(5, 6)).spentToday; // less the rest at home: day 5 at 6:00 is only that
+    const on = s.es.endsWith("en almuerzos");
+    said[on ? "with" : "without"]++;
+    if (on) assert.ok(lunches > out / 2 - 500, `${lunches} of ${out}`);
+    else assert.ok(lunches <= out / 2 + 500, `${lunches} of ${out}`);
+  }
+  assert.ok(said.with > 0 && said.without > 0, JSON.stringify(said));
+});
+
+test("rent is split by what each earns, not in halves", () => {
+  const a = who(2, { spouse: 3 }), b = who(3, { spouse: 2, kind: "study" }), { m } = city([a, b], { 2: 9, 3: 9 });
+  const x = m.budget(a, 0).rent, y = m.budget(b, 0).rent, total = x + y;
+  assert.ok(x > y * 2, `${x} ${y}`); // a student earns 0.3 of a salary
+  assert.equal(x, Math.round(total * m.salary(a) / (m.salary(a) + m.salary(b)) / 500) * 500);
+});
+
+test("a drowned landlord earns no more", () => {
+  const { m } = city([who(2), landlord], { 2: 9 }, { drowned: [9] });
+  assert.equal(m.rentIncome(landlord), 0);
+});
+
+test("the month worked out is renewed the next month", () => {
+  const p = who(2), used = city([p], {}), fresh = city([p], {});
+  used.m.budget(p, at(29, 20));
+  for (const day of [30, 35, 59, 61]) assert.deepEqual(used.m.budget(p, at(day, 20)), fresh.m.budget({ ...p }, at(day, 20)), `day ${day}`);
+});
