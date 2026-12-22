@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { hash, sectorOf } from "../game/citizens.mjs";
+import { KIND, hash, sectorOf } from "../game/citizens.mjs";
 import { whoIs } from "../game/identity.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import { createPlaces } from "../game/places.mjs";
@@ -88,6 +88,7 @@ test("everybody's post is of their trade, with a name and an address", () => {
     posted++;
     const fromPlace = job.at === "place" || ["delivery", "school-bus"].includes(job.key);
     assert.ok(fromPlace || job.at === "out", `${id} ${job.key} ${job.at}`);
+    if (post.kind === "stall") assert.equal(places.workplaces().find((w) => w.x === post.x && w.y === post.y && w.kind === "stall").sells, job.key, `${id}`);
     if (fromPlace) assert.equal(post.kind, job.place, `${id} ${job.key}`);
     else {
       offices++;
@@ -191,4 +192,37 @@ test("a landmark that has a door of its name is one place, and a Plaza takes its
 
 test("the public buildings take as many as work there", () => {
   assert.deepEqual(["school", "health-post", "church", "museum", "library", "city-hall", "police", "hospital"].map((kind) => CAPACITY[kind]), [50, 14, 8, 14, 12, 18, 60, 60]);
+});
+
+test("a stall takes two who sell just that, the nearest home first", () => {
+  const places = [place("stall", 0, { sells: "arepas" }), place("stall", 500, { sells: "coffee" }), place("cart", 1, { sells: "hot-dogs" })];
+  const folk = [[1, 300, "arepas"], [2, 10, "arepas"], [3, 20, "arepas"], [4, 0, "coffee"], [5, 0, "hot-dogs"]].map(([id, x, job]) => worker(id, x, "stall", { job }));
+  assert.deepEqual(assignPosts(folk, places), { 2: ["stall 0"], 3: ["stall 0"], 4: ["stall 500"] });
+});
+
+test("the 40 stalls and the ten carts, with a free cell for whoever sells and for whoever buys", () => {
+  const kinds = walkKindsOf(map), list = createPlaces(map, { kinds }).workplaces();
+  const free = ({ x, y }) => kinds[Math.floor(y / 32) * map.cols + Math.floor(x / 32)] === KIND.WALK, cell = (q) => [Math.floor(q.x / 32), Math.floor(q.y / 32)];
+  const stalls = map.objects.filter((o) => o.type === "stall"), carts = map.objects.filter((o) => o.type === "cart");
+  assert.deepEqual([list.filter((w) => w.kind === "stall").length, list.filter((w) => w.kind === "cart").length], [stalls.length, carts.length]);
+  assert.equal(stalls.length, 40);
+  const taken = new Set();
+  for (const o of [...stalls, ...carts]) {
+    const w = list.find((w) => w.key === `${o.type} ${Math.round(o.x)},${Math.round(o.y)}`), at = w.key;
+    assert.equal(w.sells, o.type === "cart" ? "hot-dogs" : o.properties.sells, at);
+    assert.ok(w.name.es && w.name.en && w.buyers.length >= 1 && [w.seller, ...w.buyers].every(free), at);
+    for (const q of [w.seller, ...w.buyers]) { assert.ok(!taken.has(`${cell(q)}`), `${at} shares ${cell(q)}`); taken.add(`${cell(q)}`); }
+    assert.deepEqual([w.x, w.y], [w.seller.x, w.seller.y]);
+    if (o.type === "cart") continue;
+    const [c, r] = cell(o), [dx, dy] = { n: [0, -1], e: [1, 0], w: [-1, 0] }[o.properties.seller];
+    assert.deepEqual(cell(w.seller), [c + dx, r + dy], at);
+    for (const q of w.buyers) assert.ok(cell(q)[1] === r + 1 && Math.abs(cell(q)[0] - c) <= 1, at);
+  }
+});
+
+test("every stall gets a first seller before any gets a second", () => {
+  const places = [0, 100, 900].map((x) => place("stall", x, { sells: "fruit" })), folk = [1, 2, 3, 4].map((id) => worker(id, id, "stall", { job: "fruit" }));
+  const posts = assignPosts(folk, places), at = (key) => Object.values(posts).filter(([k]) => k === key).length;
+  assert.deepEqual(places.map((p) => at(p.key)), [2, 1, 1]);
+  assert.deepEqual(posts[1], ["stall 0"]);
 });
