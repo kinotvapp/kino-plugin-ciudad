@@ -597,7 +597,7 @@ test("three quick blows that get through: the kick still reaches, whatever the f
 // style: "mash" (as fast as it goes), a number (ms between taps), "timed" (one a second, never into their blow) or "once".
 function duel(seed, limit, style, dt) {
   const w = world({ limit, seed: seed * 1000 }), { p, citizens, kino, area } = w, health = createHealth(), log = {};
-  const fight = createFight({ citizens, seed: w.seed, hitKino: (damage) => health.hit(damage) });
+  const fight = createFight({ citizens, seed: w.seed, hitKino: (damage) => health.hit(damage, false, 0) });
   let knock = 0, next = 0, met = false;
   w.put(14 + seed % 12, 0);
   for (let t = 0; t < 90000; t += dt) {
@@ -761,8 +761,8 @@ test("somebody down when Kino is switched off stays down their time", () => {
   const w = world({ limit: STUBBORN }), { p, citizens, fight } = w;
   p.energy = 20;
   w.put(20, 0);
-  fight.punch(); w.run(250); w.put(20, 0); fight.punch(); w.run(100);
-  assert.equal(p.pose, DOWN);
+  fight.punch(); w.run(250); fight.punch(); w.run(100);
+  assert.deepEqual([p.pose, fight.foe], [DOWN, p]); // still the foe: reset() is what must leave them down
   w.kino.alive = false;
   w.run(3300);
   assert.deepEqual([p.pose, fight.foe], [DOWN, null]);
