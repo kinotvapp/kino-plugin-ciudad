@@ -1,6 +1,13 @@
 // Kino Ciudad: Kino walks a top-down city drawn with WebGL (#city); menus, joystick and HUD go on a 2D canvas above (#ui).
 // Everything the page needs is inside this folder (the page has no network): the kit lives in ./kit.
-import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, scenes, menu, button, label, toggle, t, kinoTheme, fpsMeter, cameraFx } from "./kit/index.mjs";
+import { fitScreen, loadAssets, loop } from "./kit/engine.mjs";
+import { loadTiled } from "./kit/tiled.mjs";
+import { pointers, joystick } from "./kit/touch.mjs";
+import { scenes } from "./kit/scenes.mjs";
+import { menu, button, label, toggle } from "./kit/ui.mjs";
+import { t, kinoTheme } from "./kit/text.mjs";
+import { fpsMeter } from "./kit/debug.mjs";
+import { cameraFx } from "./kit/fx.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, Z_WALK, Z_RUN, kinoDrawSize, placeRadius, keepRadius } from "./camera.mjs";
@@ -58,9 +65,7 @@ const title = (() => {
   sfx.ready.catch((e) => console.warn("sound", e));
   return {
     update: (dt) => { soundOn.value = !sfx.muted; m.update(dt); }, // the kit reads the saved mute after the menu is built
-    draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH);
-      ctx.save(); ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.font = "10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
-      ctx.fillText(t({ es: "Mapa © OpenStreetMap contributors", en: "Map © OpenStreetMap contributors" }), view.viewW / 2, view.viewH - 6); ctx.restore(); },
+    draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH); },
     input: (e) => m.handle(e),
   };
 })();
