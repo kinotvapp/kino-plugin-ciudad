@@ -18,16 +18,16 @@ const places = createPlaces(map, { settled });
 // Married, both of them in the streets (slots 0 and 1: the third of a block is only in the register).
 const married = Number(Object.keys(settled.people).find((id) => id % 4 < 2 && settled.people[id][2] != null && settled.people[id][2] % 4 < 2));
 
-function city(ids, { saved = {}, fails = {} } = {}) {
+function city(ids, { saved = {}, fails = {}, spared } = {}) {
   const home = places.homeOf(married);
   const list = ids.map((id, i) => ({ id, look: hash(1, id, 10) % 60, x: home.x + i * 20, y: home.y, pose: 0, sink: 0, move: 0, curb: -1, scared: 0 }));
-  const drowned = [];
-  const citizens = { get count() { return list.length; }, at: (i) => list[i], lookOf: (id) => hash(1, id, 10) % 60, drown: (id) => drowned.push(id) };
-  const store = { ...saved }, storage = { get: async (k) => { if (fails.get) throw 1; return store[k] ?? null; }, set: async (k, v) => { if (fails.set) throw 1; store[k] = v; } };
+  const drowned = [], pulled = [];
+  const citizens = { get count() { return list.length; }, at: (i) => list[i], lookOf: (id) => hash(1, id, 10) % 60, drown: (id) => drowned.push(id), spare: (id) => pulled.push(id) };
+  const store = { ...saved }, storage = { get: async (k) => { if (fails.get === true || fails.get === k) throw 1; return store[k] ?? null; }, set: async (k, v) => { if (fails.set) throw 1; store[k] = v; } };
   const clock = { ms: 5_000_000, weekdayName: () => "lunes", minuteOfDay: 600, partName: () => "de la mañana", text: () => "10:00 a. m." };
   const memory = createMemory({ storage, now: () => clock.ms });
-  const people = createPeople({ places, memory, clock, citizens, storage, lang: "es", tenure: settled.tenure });
-  return { people, memory, clock, list, drowned, store, fails, turn: () => { for (let i = 0; i < ids.length; i++) people.update(); } };
+  const people = createPeople({ places, memory, clock, citizens, storage, lang: "es", tenure: settled.tenure, spared });
+  return { people, memory, clock, list, drowned, pulled, store, fails, turn: () => { for (let i = 0; i < ids.length; i++) people.update(); } };
 }
 const mate = settled.people[married][2], others = Object.keys(settled.people).map(Number).filter((id) => id !== married && id !== mate);
 
@@ -79,6 +79,66 @@ test("who drowns is kept: their neighbours and their spouse hear of it, once, an
   const again = city([], { saved: c.store });
   await again.people.load();
   assert.deepEqual(again.drowned, [married]);
+});
+
+test("a spared person comes out of the water", async () => {
+  const c = city([married, mate], { spared: (id) => id === married });
+  let changed = 0;
+  const writes = [];
+  const people = createPeople({ places, memory: c.memory, clock: c.clock, storage: { get: async () => null, set: async (k) => writes.push(k) },
+    citizens: { count: 2, at: (i) => c.list[i], lookOf: () => 0, drown: () => assert.fail("drowned"), spare: (id) => c.pulled.push(id) }, spared: (id) => id === married, days: { changed: () => changed++ } });
+  await people.load();
+  people.tell("drowned", c.list[0]);
+  await people.save(true);
+  assert.deepEqual([c.pulled, people.gone(married), changed, writes], [[married], false, 0, []]);
+  for (const id of new Set([mate, ...neighbours(married)])) assert.deepEqual(c.memory.records(id), [], `${id}`);
+});
+
+test("an old save brings them back", async () => {
+  const noted = city([]);
+  await noted.memory.load();
+  noted.memory.note(1, "neighbour_drowned", null, 2416);
+  noted.memory.note(1, "neighbour_drowned", null, 500);
+  noted.memory.note(2, "neighbour_drowned", null, 2416);
+  await noted.memory.save(true);
+  const saved = { "ciudad.gone": "[2416,500]", "ciudad.memory": noted.store["ciudad.memory"] };
+  // memory read first, read last, and the drowned read only when they are first written.
+  for (const order of ["memory first", "memory last", "read failed"]) {
+    const c = city([], { saved, fails: { get: order === "read failed" }, spared: (id) => id === 2416 });
+    if (order === "memory first") await c.memory.load();
+    await c.people.load();
+    if (order === "read failed") { c.fails.get = false; c.clock.ms += 6000; } else {
+      await c.memory.load();
+      assert.deepEqual([c.people.gone(2416), c.people.gone(500), c.drowned], [false, true, [500]], order);
+    }
+    await c.people.save();
+    await c.memory.load();
+    assert.deepEqual(JSON.parse(c.store["ciudad.gone"]), [500], order);
+    assert.deepEqual([1, 2].map((id) => c.memory.records(id).map((e) => e.by)), [[500], []], order);
+    await c.memory.save(true);
+    assert.doesNotMatch(c.store["ciudad.memory"], /2416/, order);
+  }
+});
+
+test("only the memory could not be read: the forgetting is tried again by itself", async () => {
+  const noted = city([]);
+  await noted.memory.load();
+  noted.memory.note(1, "neighbour_drowned", null, 2416);
+  noted.memory.note(1, "neighbour_drowned", null, 500);
+  noted.memory.note(2, "hit", "x");
+  await noted.memory.save(true);
+  const old = noted.store["ciudad.memory"];
+  const c = city([], { saved: { "ciudad.gone": "[2416,500]", "ciudad.memory": old }, fails: { get: "ciudad.memory" }, spared: (id) => id === 2416 });
+  await Promise.all([c.memory.load(), c.people.load()]);
+  await c.people.save();
+  await c.memory.save(true);
+  assert.deepEqual([c.store["ciudad.gone"], c.store["ciudad.memory"]], ["[500]", old]);
+  c.fails.get = false;
+  c.clock.ms += 6000;
+  await c.memory.save();
+  const again = createMemory({ storage: { get: async () => c.store["ciudad.memory"] }, now: () => c.clock.ms });
+  await again.load();
+  for (const m of [c.memory, again]) assert.deepEqual([1, 2].map((id) => m.records(id).map((e) => [e.what, e.by])), [[["neighbour_drowned", 500]], [["hit", "kino"]]]);
 });
 
 test("a read that fails writes nothing over the drowned", async () => {

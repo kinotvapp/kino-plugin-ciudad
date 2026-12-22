@@ -1348,6 +1348,22 @@ test("in the water they sink in 900 ms, out of everybody's reach, and never come
   }
 });
 
+test("a spared one who sank can come back", () => {
+  for (const [spared, out] of [[true, false], [true, true], [false, false]]) {
+    const { c, p, tick } = promenade(LAKE), { id } = p;
+    put(c, p, 100, 200);
+    if (out) { c.knockOut(p); p.x = 100; p.y = 200; }
+    c.move(p, 0, -100);
+    if (spared) c.spare(id);
+    assert.equal(c.come(id, 100, 200), null, "a second one while they sink");
+    tick(500);
+    c.update(500, FAR, AWAY, NONE); // out of the streets, and nobody new where nobody looks
+    assert.equal(c.count, 0);
+    assert.equal(c.back(id), null);
+    assert.equal(c.come(id, 100, 200)?.id ?? null, spared ? id : null);
+  }
+});
+
 test("ten minutes by a lake, walking, running away or jumping aside: nobody gets wet", () => {
   // The street by it has a crosswalk that ends in the water.
   const rows = [...LAKE.map((row) => row + "..ww"), "XX..XX....XX..ww"], k = grid(rows), cols = 16, area = { x: 0, y: 0, w: 512, h: 288 };
