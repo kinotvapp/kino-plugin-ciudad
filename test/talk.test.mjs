@@ -75,7 +75,10 @@ const wrongs = (p, text, lang, max, key) => {
     if (NOT_ES.test(text)) out.push("Spanish");
     if ((p.speech.form === "tu" ? USTED : TU).test(text)) out.push("voice");
     if (!OTHERS.has(key) && (p.sex === "f" ? HIM : HER).test(text)) out.push("gender");
-  } else if (/[¿¡]/.test(text)) out.push("Spanish in English");
+  } else {
+    if (/[¿¡]/.test(text)) out.push("Spanish in English");
+    if (/(?<!\p{L})(?:(?:who is|work as) (?!an? |the |in |late)|[Aa] [aeio](?!ne-)|[Aa]n [^aeiouEh])/u.test(text)) out.push("article");
+  }
   return out;
 };
 
@@ -314,6 +317,26 @@ test("their expressions: here and there, once each in a conversation, and never 
   assert.ok(sad > 100, `${sad}`);
 });
 
+test("what happened once is always told the same, whoever told something like it before", async () => {
+  let seen = 0;
+  for (const p of everybody.filter((x) => x.spouse !== null).slice(0, 150)) {
+    const say = async (heard) => {
+      const c = city(T0);
+      heard.forEach((line, n) => c.ctx.heard.set(line, n)); c.ctx.heard.set("n", heard.length);
+      const talk = talkWith(p, c), turn = talk.open(), i = turn.options.findIndex((o) => o.topic?.key === "spouse");
+      if (i < 0) return null;
+      await after(talk, i);
+      assert.match(talk.turn.options[0].text, /se conocieron/);
+      return (await after(talk, 0)).line.slice(0, 20);
+    };
+    const [met] = T.TOPICS.spouse.more, lines = met.lines.map(([es]) => es), one = await say([]);
+    if (!one) continue;
+    seen++;
+    for (const line of lines) assert.equal(await say([line]), one);
+  }
+  assert.ok(seen > 15, `${seen}`);
+});
+
 test("anger that passes while they talk does not break the talk", async () => {
   for (const p of [plainOne, shyOne]) for (const first of ["why", "calm", "sorry"]) {
     const c = city(T0);
@@ -407,7 +430,9 @@ test("people do not sound alike", async () => {
     talk.leave();
   }
   assert.ok(lines.size / all > 0.65, `${lines.size} different lines of ${all}`);
-  // One after the other never say the same.
+  // One after the other they do not even begin the same.
+  const fresh = city(T0), begin = everybody.slice(0, 60).map((p) => talkWith(p, fresh).open().line.replace(/[^\p{L} ]/gu, "").split(" ").slice(-3).join(" "));
+  begin.forEach((line, n) => assert.ok(!begin.slice(Math.max(0, n - 3), n).includes(line), `${line} again after ${begin.slice(Math.max(0, n - 3), n).join(" | ")}`));
   const two = await Promise.all(everybody.slice(100, 140).map(async (p) => { const talk = talkWith(p, c); talk.open(); const t = await after(talk, 0); talk.leave(); return t.line; }));
   assert.equal(new Set(two).size, two.length);
 });
@@ -434,6 +459,7 @@ test("with ClaudIA: she is asked with the facts, her line and her questions come
   const then = await after(talk, 0);
   assert.ok(then.line);
   assert.ok(plugins.calls[1].arg.prompt.includes("Pues mire, Kino, eso tiene su historia."), "she is told what was said");
+  assert.ok(!then.options.some((o) => /Y después/.test(o.text)), "what Kino has just asked is not offered again");
   let last = then;
   while (last.state === "open") last = await after(talk, 0);
   assert.ok(last.after, "they leave by our own words");

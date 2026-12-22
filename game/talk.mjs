@@ -414,7 +414,7 @@ const POLICE = { day: 360, night: 1080 }; // they work twelve hours
 export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memory = ctx.memory, lang = globalThis.kino?.device?.lang, now = ctx.now, onTurn = () => {} }) {
   const language = t({ es: "es", en: "en" }, lang), i = language === "es" ? 0 : 1, { id } = who, heard = ctx.heard ?? new Map(), city = { ...ctx, memory, now };
   let turn = { state: "over", line: null, after: null, options: [], mood: null }; // before it opens
-  let c = null, opened = 0, count = 0, limit = 0, closed = false, sore = null, refused = false, wary = false, thread = null, down = !plugins?.call, asked = 0, answer = null, ended = false;
+  let c = null, opened = 0, count = 0, limit = 0, closed = false, sore = null, refused = false, wary = false, thread = null, down = !plugins?.call, asked = 0, answer = null;
   // What was said; the topics of this conversation, with what they are called; the turn each was last offered; what has had its turn.
   const spoken = [], today = new Map(), offered = new Map(), done = new Set();
 
@@ -614,10 +614,8 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
     return turn;
   }
 
-  // Once, however it ends: what they talked about, if they did.
+  // However it ends: what they talked about, if they did.
   function finish() {
-    if (ended) return;
-    ended = true;
     if (!memory || closed || !(today.size || done.has("free"))) return;
     const last = c.last ?? { topics: [], old: [] }, topics = [...new Set([...today.keys(), ...(last.today ? last.topics : [])])];
     const old = [...new Set([...(last.today ? [] : last.topics), ...last.old])].filter((key) => !topics.includes(key));
