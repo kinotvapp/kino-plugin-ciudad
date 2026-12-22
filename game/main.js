@@ -4,7 +4,7 @@ import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, world, box,
 import { buildChunks } from "./kit/td-mesh.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
 import { easeTo } from "./kit/td-math.mjs";
-import { paintAtlas } from "./city-art.mjs";
+import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
 import { createWalker } from "./walker.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
@@ -65,9 +65,10 @@ const play = (() => {
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = atlasCanvas.height = 1024;
     const atlas = paintAtlas(atlasCanvas.getContext("2d"), 1024);
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.kino, 5, 8);
+    const idAt = (c, r) => map.tileAt("ground", c, r)?.id;
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: 16, chunk: 16,
-      groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? atlas.ground[g.id] : null; },
+      groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? (g.id === 3 && isVerticalStreet(idAt, c, r) ? atlas.crossV : atlas.ground[g.id]) : null; },
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style] }; },
     }));
     resize();
