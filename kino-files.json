@@ -272,8 +272,8 @@
     },
     {
       "path": "game/police.mjs",
-      "bytes": 19183,
-      "sha256": "2520e635dffcb25266ad052ec9baa168a596da0f880835be5e1009d700d94b77"
+      "bytes": 19184,
+      "sha256": "392d2d07ebb146988f5dc33260a33dcf59dba9903b97edc63837de1409b2a672"
     },
     {
       "path": "game/prices.mjs",

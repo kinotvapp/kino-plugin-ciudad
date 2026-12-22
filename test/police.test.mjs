@@ -250,6 +250,23 @@ test("whoever takes an officer from them ends it cleanly, caught or not", () => 
   assert.equal(c.police.offer, null);
 });
 
+test("both officers lost at once while he is caught, whichever of them caught him: it ends", () => {
+  for (const near of [0, 1]) {
+    const w = world();
+    w.victim = w.put(900, at(34, 34), 60000);
+    w.put(OFFICERS[near], at(34, 37), 60000);
+    w.put(OFFICERS[1 - near], at(34, 41), 60000);
+    w.run(100);
+    w.hit(w.victim);
+    w.run(20000, () => w.police.state === "caught");
+    assert.equal(w.police.offer?.officer, OFFICERS[near]);
+    assert.equal(w.mine().length, 2);
+    for (const p of w.mine()) w.citizens.hold(p); // a car over both
+    w.step();
+    assert.deepEqual([w.police.state, w.police.offer, w.mine().length], ["calm", null, 0]);
+  }
+});
+
 test("Kino switched off or under water: it is over", () => {
   const w = seen();
   w.hit(w.victim);

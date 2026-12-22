@@ -304,7 +304,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   function holding() {
     for (let i = crew.length - 1; i >= 0; i--) {
       if (ours(crew[i])) continue;
-      if (crew[i].id === offer.officer) { offer = null; state = "chase"; }
+      if (crew[i].id === offer?.officer) { offer = null; state = "chase"; }
       crew.splice(i, 1);
     }
     if (!crew.length) end();
