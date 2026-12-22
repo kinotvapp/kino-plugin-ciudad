@@ -24,7 +24,7 @@ const WOOING = 3; // sectors: how far apart two who marry may be seen
 const SAME_SEX = 0.06; // of the marriages
 // Whoever finds no home within FAR cells lives in one of these, and is a visitor where seen.
 const AWAY = ["restrepo", "chapinero", "centro", "sancristobal"];
-// Rebuilt after the register was frozen: who lived there was given another house there, and no newcomer comes to a settled city.
+// Rebuilt after the register was frozen: who lived there was given another house there (resettle()).
 const REBUILT = { candelaria: { x: 200, y: 0, w: 101, h: 58 } }; // cells
 const MAP = new URL("../game/assets/city.tmj", import.meta.url), HOMES = new URL("../game/assets/homes.json", import.meta.url);
 
@@ -83,7 +83,7 @@ export function settle(sectors, doors, { previous = {}, couple = married, perSec
     const { sx, sy } = sectorOf(id);
     return { id, sx, sy, zone: zoneOf.get(`${sx},${sy}`), look: hash(seed, id, 10) % LOOKS.length, draw: hash(seed, id, 30) };
   };
-  const fresh = sectors.flatMap((s) => Array.from({ length: perSector }, (_, slot) => personId(s.sx, s.sy, slot))).filter((id) => !(id in previous)).map(person).filter((p) => !(p.zone in REBUILT && Object.keys(previous).length));
+  const fresh = sectors.flatMap((s) => Array.from({ length: perSector }, (_, slot) => personId(s.sx, s.sy, slot))).filter((id) => !(id in previous)).map(person);
   // Matchmaking: in each neighbourhood, until half of its newcomers are married, each draws the nearest one they would marry.
   const households = [], wed = new Set();
   for (const zone of new Set(fresh.map((p) => p.zone))) {

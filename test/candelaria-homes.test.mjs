@@ -21,8 +21,11 @@ while (queue.length) {
 }
 const reached = ({ x, y }) => seen[Math.floor(y / 32) * map.cols + Math.floor(x / 32)] === 1;
 
+// The new neighbours of the streets that opened: only added.
+const added = Object.fromEntries(before.newcomers.map((id) => [id, 1]));
+
 test("nothing changed but the homes of who lived there and the posts in it", () => {
-  const rest = [without(now.people, before.residents), now.officers, now.tenure, without(now.posts, before.posts)];
+  const old = (o) => without(o, added), rest = [without(old(now.people), before.residents), now.officers, old(now.tenure), without(old(now.posts), before.posts)];
   assert.equal(createHash("sha256").update(JSON.stringify(rest)).digest("hex"), before.rest);
 });
 
@@ -55,4 +58,12 @@ test("whoever had a post in it has it still, together with the same people", () 
 
 test("the step does nothing a second time", () => {
   assert.deepEqual(resettle(map, now), now);
+});
+
+test("the new neighbours live in La Candelaria, behind a door reached on foot", () => {
+  for (const id of before.newcomers) {
+    const home = places.homeOf(id);
+    assert.equal(home.zone, "candelaria", `${id}`);
+    assert.ok(reached(home), `${id}`);
+  }
 });
