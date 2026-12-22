@@ -3,7 +3,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createCitizens, hash, KIND, sectorOf } from "../game/citizens.mjs";
+import { DAY, yearDayOf } from "../game/calendar.mjs";
 import { createFight, limitOf } from "../game/fight.mjs";
+import { whoIs } from "../game/identity.mjs";
 import { createMemory } from "../game/memory.mjs";
 import { createPeople } from "../game/people.mjs";
 import { createPlaces } from "../game/places.mjs";
@@ -152,4 +154,20 @@ test("the fight tells what happens to whom, once", () => {
   fight.punch();
   run(1000);
   assert.deepEqual(told, [["hit", p.id], ["ran_away", p.id]]);
+});
+
+test("put together as identity wants it: where they live, where they are seen, whom they married", () => {
+  const { people } = city([married]), house = places.homeOf(married), { sx, sy } = sectorOf(married), look = (id) => hash(1, id, 10) % 60;
+  assert.deepEqual(people.who(married), whoIs({ id: married, look: look(married), home: places.zoneAt(house.x, house.y), seen: places.zoneAt(sx * 256, sy * 256),
+    house, address: places.address(house), mate: { id: mate, look: look(mate) } }));
+});
+
+test("on their birthday they are happy, and their spouse too, with nothing remembered", () => {
+  const c = city([married, mate]);
+  c.clock.ms = yearDayOf(married) * DAY + DAY / 2;
+  c.turn();
+  assert.deepEqual([c.people.mood(married), c.people.mood(mate), c.people.manner(married)], ["happy", "happy", null]);
+  const { card, mood } = c.people.card(married);
+  assert.match(card[1], /cumple/i);
+  assert.equal(mood, "happy");
 });

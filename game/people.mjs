@@ -1,5 +1,6 @@
 // The people of the city at run time (no DOM, no GL): who somebody is, their card, how they feel, what they remember of
 // what happens in the street and who drowned. main.js only calls.
+import { DAY, YEAR, yearDayOf } from "./calendar.mjs";
 import { sectorOf } from "./citizens.mjs";
 import { describe, doingOf } from "./describe.mjs";
 import { neighbours, whoIs } from "./identity.mjs";
@@ -27,7 +28,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
     if (p) return p;
     const house = places.homeOf(id), { sx, sy } = sectorOf(id), sighted = places.zoneAt(sx * SECTOR_PX, sy * SECTOR_PX), mate = mateOf(id);
     p = whoIs({ ...lookOf(id), home: house ? places.zoneAt(house.x, house.y) : sighted, seen: sighted, house,
-      address: house && places.address(house), housemates: mate === undefined ? [] : [lookOf(mate)], kinds: places.kinds, seed });
+      address: house && places.address(house), mate: mate === undefined ? null : lookOf(mate), seed });
     known.set(id, p);
     if (known.size > CACHE) known.delete(known.keys().next().value);
     return p;
@@ -35,11 +36,13 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
 
   const moodsOf = (p) => moodOf(p.id, { memory, spouse: p.spouse, flees: p.nerve === "shy", ms: clock.ms });
 
+  const born = (id) => id !== null && yearDayOf(id) === Math.floor(clock.ms / DAY) % YEAR; // today is their birthday
+
   function look(id) {
     const p = who(id);
     let kind = null, manner = null;
-    // Nothing remembered by either: calm, and nothing is made.
-    if (memory.records(id).length || (p.spouse !== null && memory.records(p.spouse).length)) {
+    // Nothing remembered by either and nobody's birthday: calm, and nothing is made.
+    if (born(id) || born(p.spouse) || memory.records(id).length || (p.spouse !== null && memory.records(p.spouse).length)) {
       const moods = moodsOf(p);
       kind = moods[0]?.kind ?? null;
       for (let i = 0; i < moods.length; i++) {
@@ -116,7 +119,9 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
       for (const e of memory.records(id)) if (e.by !== "kino") others.add(e.by);
       const { card } = describe(p, { who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), memory, people: [...others].map(who), now: clock }, lang);
       look(id);
-      return { card, mood: felt.get(id) };
+      // The colour of the card's second line: their own birthday or their mourning stand there when they have them.
+      const widowed = me.spouse !== null && memory.records(id).some((e) => e.what === "neighbour_drowned" && e.by === me.spouse);
+      return { card, mood: born(id) ? "happy" : widowed && felt.get(id) ? "sad" : felt.get(id) };
     },
   };
 }
