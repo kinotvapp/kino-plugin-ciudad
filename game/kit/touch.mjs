@@ -34,6 +34,7 @@ export function pointers({ target, toLogical } = {}) {
     if (!q) return;
     if (e.clientX !== undefined) Object.assign(q, at(e));
     q.pressed = false;
+    q.cancelled = e.type === "pointercancel"; // an up all the same, but nobody meant it
     if (q.type !== "mouse") map.delete(q.id);
     fire("up", q);
   };
@@ -123,8 +124,10 @@ export function touchButton(o = {}) {
   const offs = [
     P.onDown((q) => {
       o.input?.touched?.(q);
-      if (id.v !== null || !visible() || Math.hypot(q.x - b.x, q.y - b.y) > r) return;
-      id.v = q.id; q.claimed = true; b.held = true; feed("down");
+      if (!visible() || Math.hypot(q.x - b.x, q.y - b.y) > r) return;
+      q.claimed = true; // a second finger on a held button is the button's too, not a tap on the street
+      if (id.v !== null) return;
+      id.v = q.id; b.held = true; feed("down");
     }),
     P.onUp((q) => { if (q.id === id.v) { id.v = null; b.held = false; feed("up"); } }),
   ];
