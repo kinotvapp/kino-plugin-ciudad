@@ -154,3 +154,42 @@ test("robbed: angry or scared as for a blow, no sadness of a fight", () => {
   assert.deepEqual(kinds(1, { flees: true }), ["scared:fight"]);
   assert.deepEqual(mood(2, { spouse: 1 }), []);
 });
+
+const DAY = 1_440_000, SEVEN = 195, NINE = 325; // the days of the year 7 and 9 were born
+function on(day, minute = 600) {
+  const s = setup();
+  s.clock.ms = day * DAY + minute * 1000;
+  return { ...s, told: (id, o) => s.mood(id, { ms: s.clock.ms, ...o }).map((m) => `${m.kind}:${m.cause}:${m.by}`) };
+}
+
+test("happy the whole of their birthday, from 0:00 to 24:00", () => {
+  const { mood } = on(SEVEN);
+  assert.deepEqual(mood(7, { ms: SEVEN * DAY }), [{ kind: "happy", since: SEVEN * DAY, left: DAY, cause: "birthday", by: 7, blow: false, where: undefined }]);
+  assert.equal(mood(7, { ms: (SEVEN + 1) * DAY - 1 })[0].left, 1);
+  assert.equal(mood(7, { ms: (SEVEN + 361) * DAY - 1 })[0].kind, "happy", "every year");
+  assert.equal(mood(7, { ms: SEVEN * DAY - 1 }), mood(7, { ms: (SEVEN + 1) * DAY }));
+  assert.equal(mood(7, { ms: 0 }), mood(2), "the shared empty list, and without a day nobody is");
+});
+
+test("the partner is happy too, unless they lost them", () => {
+  assert.deepEqual(on(NINE).told(7, { spouse: 9 }), ["happy:birthday:9"]);
+  const widow = on(NINE);
+  widow.memory.note(7, "neighbour_drowned", "x", 9);
+  assert.deepEqual(widow.told(7, { spouse: 9 }), ["sad:loss:9"]);
+});
+
+test("fear and anger come first, happiness before the partner's sadness", () => {
+  const a = on(SEVEN);
+  a.memory.note(7, "hit");
+  assert.deepEqual(a.told(7), ["angry:fight:kino", "sad:fight:kino", "happy:birthday:7"]);
+  assert.equal(a.told(7, { flees: true })[0], "scared:fight:kino");
+  const b = on(SEVEN);
+  b.memory.note(9, "hit");
+  assert.deepEqual(b.told(7, { spouse: 9 }), ["happy:birthday:7", "sad:spouse:kino"]);
+});
+
+test("happy since 0:00, their own before their partner's", () => {
+  const { mood, told } = on(SEVEN); // 10:00; 281 was born the same day
+  assert.deepEqual(mood(7, { ms: SEVEN * DAY + 600_000 }).map((m) => [m.since, m.left]), [[SEVEN * DAY, DAY - 600_000]]);
+  assert.deepEqual(told(7, { spouse: 281 }), ["happy:birthday:7", "happy:birthday:281"]);
+});
