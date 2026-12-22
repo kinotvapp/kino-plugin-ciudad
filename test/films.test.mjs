@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createFilms, sayFilm } from "../game/films.mjs";
 import { whoIs } from "../game/identity.mjs";
-import { ZONES } from "../game/identity-data.mjs";
 
 const WEEK = 7 * 86400000, DAY = 1440000, KEY = "ciudad.films";
 const flush = () => new Promise((r) => setTimeout(r, 5));
@@ -131,7 +130,7 @@ test("shy people avoid horror, parents of small children lean to family films", 
   assert.ok(count({ family: { en: "a daughter at home: Sol (6)" } }, "family") > 0.6);
   assert.ok(count({ family: { en: "two grandsons: Juan (6) and Luis (8)" } }, "family") < 0.4);
   // and identity.mjs really writes small children that way
-  const parent = Array.from({ length: 400 }, (_, id) => whoIs({ id, look: 0, home: ZONES[0] })).filter((w) => /\b(son|daughter|children)\b[^;]*\((\d|1[0-2])\)/.test(w.family.en));
+  const parent = Array.from({ length: 400 }, (_, id) => whoIs({ id, look: 0, home: { key: "chapinero", name: "Chapinero", stratum: 4 } })).filter((w) => /\b(son|daughter|children)\b[^;]*\((\d|1[0-2])\)/.test(w.family.en));
   assert.ok(parent.length > 5);
 });
 
