@@ -16,6 +16,7 @@ import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
 import { cityKinds, createCitizens, cellOf, KIND, mirrored, POSE } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
+import { cinemaScene } from "./cinema.mjs";
 import { houseScene } from "./houses.mjs";
 import { PROPS } from "./props.mjs";
 import { createWalker } from "./walker.mjs";
@@ -181,14 +182,14 @@ const play = (() => {
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = 2048; atlasCanvas.height = 2048;
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
-    const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE });
+    const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, 32, 38);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
-      boxes: [...shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), ...barrio.boxes, ...stations.boxes], gables: barrio.gables, decals: barrio.decals.concat(stations.decals),
+      boxes: [...shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), ...barrio.boxes, ...stations.boxes, ...cinema.boxes], gables: barrio.gables, decals: barrio.decals.concat(stations.decals, cinema.decals),
       groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? (g.id === 3 && isVerticalStreet(idAt, c, r) ? atlas.crossV : atlas.ground[g.id]) : null; },
-      buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r) }; },
+      buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r), ...cinema.cells.get(`${c},${r}`) }; },
     }));
     resize();
     // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not

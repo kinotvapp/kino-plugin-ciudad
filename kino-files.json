@@ -36,14 +36,19 @@
       "sha256": "5a19c9c33419a0ff4560cb66dcdeb8c2204730b8468ca0874bcbb7bbb6de4f42"
     },
     {
+      "path": "game/cinema.mjs",
+      "bytes": 7638,
+      "sha256": "db607e2d090d86e7fb85046a5fdb71314f850604bc35a53ae238fd4ed0a72448"
+    },
+    {
       "path": "game/citizens.mjs",
       "bytes": 28750,
       "sha256": "8174d9893a31fb8c2ac8d4d736013a70c769239d8153958586244b20a57bc4c2"
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 33650,
-      "sha256": "c3e993d90ccdb72b53df4f628fcfd31e9031590c80e42e9b1ef786235f83e045"
+      "bytes": 33744,
+      "sha256": "d5337ba285a905b9d7746f155517ac604abb7ae6a040af5c95b3ac774d57e763"
     },
     {
       "path": "game/civic.mjs",
@@ -212,8 +217,8 @@
     },
     {
       "path": "game/lights.mjs",
-      "bytes": 9759,
-      "sha256": "aecb32217923d940637b042c8b9f91cadb17d5073b5c5cd95725d94bd424c2a2"
+      "bytes": 10214,
+      "sha256": "11f481ea32ad5842e4817b9fd1fe0f91be2ba2807ea4020e0bb8f20353bca3bb"
     },
     {
       "path": "game/looks.mjs",
@@ -222,8 +227,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 42658,
-      "sha256": "a581400c0358f2395ec9573fe33042c9b4f4aca4e5cc472bd8cac608ac12de80"
+      "bytes": 42843,
+      "sha256": "f35c2a0eb7dcdcff8fa98b14459896f587821c11dc3bca5fe71d71b50a367372"
     },
     {
       "path": "game/memory.mjs",
@@ -297,8 +302,8 @@
     },
     {
       "path": "game/shops.mjs",
-      "bytes": 1993,
-      "sha256": "331077d7f9f1e416288d63a5a3cfab6be6e266ea1176ee4264e4e62616ae5038"
+      "bytes": 2045,
+      "sha256": "a25ff5118d9b690577f1fc56f5c78f583e35c4c4212ba488c91da0aabd19cac2"
     },
     {
       "path": "game/signals.mjs",
