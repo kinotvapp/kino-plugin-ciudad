@@ -281,6 +281,11 @@
       "sha256": "d45cd58b214562060925de133d2aa0cde4e231bec50185a2f2f110a53f0b5259"
     },
     {
+      "path": "game/script.mjs",
+      "bytes": 1709,
+      "sha256": "c4c1d6ab1cdadfa7713b46d1415f8647a8d06cc6cfe1c9959775707ccf7089f4"
+    },
+    {
       "path": "game/sfx.mjs",
       "bytes": 13295,
       "sha256": "efdb5ac5ab355095a62c8169d61a0a8e878add32e92678296d16e9355909a4a9"
@@ -374,6 +379,21 @@
       "path": "game/sprites/sheet.png",
       "bytes": 99563,
       "sha256": "7040edf3d1215b3cd9a0dd18e0e7db1c7b47ffc17c7824ac9f36ab93d306c903"
+    },
+    {
+      "path": "game/story-data.mjs",
+      "bytes": 1863,
+      "sha256": "0d82c0a16c673537e99e28a2be0a2fa0423595512a38d45c650a6a49db5ce8c8"
+    },
+    {
+      "path": "game/story-hud.mjs",
+      "bytes": 7795,
+      "sha256": "c5e31d1c130491ccd80a4d19d428c806f992662cfaf69c594677a40a17a3a1ae"
+    },
+    {
+      "path": "game/story.mjs",
+      "bytes": 5519,
+      "sha256": "67b6428f707adcc324dfb136e2e61629b694766d4780da0d513d7c6503b61895"
     },
     {
       "path": "game/traffic.mjs",
