@@ -427,12 +427,12 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   return {
     time,
     /** Somebody is wanted at (x, y), by the police or by the story, whatever their day says: held under `by`. In the streets already, they are
-     *  held where they are. False if that cannot be: drowned, on the floor, in somebody else's hands, or (x, y) in view. citizens.release lets
+     *  held where they are. False if that cannot be: drowned, on the floor, in somebody else's hands, or (x, y) in view (not asked while the screen is black: unseen). citizens.release lets
      *  them go on with their day from there. */
-    summon(id, x, y, by) {
+    summon(id, x, y, by, unseen = false) {
       if (gone(id)) return false;
       let p = find(id);
-      if (p ? citizens.held(p) || p.out > 0 || p.sink > 0 : lives.get(id)?.lies || inside(seenNow, x, y) || !(p = citizens.arrive(id, x, y))) return false;
+      if (p ? citizens.held(p) || p.out > 0 || p.sink > 0 : lives.get(id)?.lies || (!unseen && inside(seenNow, x, y)) || !(p = citizens.arrive(id, x, y))) return false;
       citizens.hold(p, by);
       if (!citizens.held(p)) return false;
       const r = lives.get(id) ?? record(id);

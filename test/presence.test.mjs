@@ -797,6 +797,16 @@ test("summon: brought to a point out of view, never twice; let go, they go on wi
   assert.deepEqual(g.bad, []);
 });
 
+test("summon while the screen is black: in view as well, once, and nothing else is let through", () => {
+  const g = world({ 1: [indoors("sleep", house(20), -600, 600)] });
+  g.run(1000);
+  assert.equal(g.presence.summon(1, at(100).x, at(100).y, "story"), false);
+  assert.equal(g.presence.summon(1, at(100).x, at(100).y, "story", true), true);
+  assert.equal(g.presence.summon(1, at(100).x, at(100).y, "story", true), false, "held already");
+  assert.equal(g.people.filter((q) => q.id === 1).length, 1);
+  assert.equal(g.find(1).by, "story");
+});
+
 test("summoned, they give up their place to nobody, however far they are and however full the streets", () => {
   const days = { 1: [indoors("sleep", house(20), -600, 600)] };
   for (let i = 2; i < 30; i++) days[i] = [indoors("sleep", house(20), -600, 3), stage("near", house(2 * (40 + i % 4)), 3, 600)];
