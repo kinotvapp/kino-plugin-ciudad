@@ -13,13 +13,15 @@
 //   travelMs(from, to, hour)  how long it takes on average between two stops of a line, the wait included
 //   hits(car)  is a bus there? No car may be put on the road on one: those that turn off leave a junction where the buses pass
 //   starts   how many times it began anew
-//   update(dt, clock, hour)  ms, the traffic lights' clock after dt, and the hour of the day (game/clock.mjs), which run alike
+//   update(dt, clock, hour, things)  ms, the traffic lights' clock after dt, and the hour of the day (game/clock.mjs), which run alike;
+//            things: what stands in a bus's way, { x, y, w (length), h (width), angle } each (game/busway.mjs): the buses stop before it
 //
 // Lights, stops and the bus ahead make a closed formula of the clock too tangled, so this is a small simulation in ticks of the
 // lights' clock: how the frames fall changes nothing. A clock set to another time starts it again, WARM ms earlier on an empty road.
 import { carOverlaps } from "./hit.mjs";
 import { DIR } from "./lanes.mjs";
 
+const NOTHING = [], SPACE = 12, HARD = 400; // SPACE: what a bus leaves to a thing in its way; HARD: how it brakes, at most, when there is no room for BRAKE
 const TICK = 50, WARM = 300000, H = TICK / 1000, FLEET = 20;
 const CRUISE = 170, ACCEL = 60, BRAKE = 90, LOOK = 260; // LOOK: from how far a light is judged, more than it takes to stop
 const DOORS_MS = 7000, TURN_MS = 6000, BY = 64; // DOORS_MS: at least; BY: a light or a bus this close ahead is waited for at the stop
@@ -35,6 +37,8 @@ export const headway = (hour) => { for (let i = 0; i < EVERY.length; i++) if (ho
 
 // The speed a tick on for a bus at v with d ahead of it, so that it can still stop there.
 const speedTo = (v, d) => Math.max(0, Math.min(CRUISE, v + ACCEL * H, BRAKE * (Math.sqrt(H * H / 4 + 2 * Math.max(0, d - v * H / 2) / BRAKE) - H / 2)));
+// The same, harder when it is too late for that.
+const brakeTo = (v, d) => { const w = speedTo(v, d); return v - w > 1.5 * BRAKE * H ? Math.max(w, v - Math.min(HARD, d > 0 ? v * v / (2 * d) : HARD) * H) : w; };
 
 export function createTransit({ objects, signals, isCross, vehicle, tile = 32 }) {
   const { length, width } = vehicle, GAP = length, has = (o, name) => o.properties.lines.split("|").includes(name);
@@ -76,6 +80,7 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
     return { name, roof, stops: legs[0].halts.map((q) => q.stop), legs, least: kerb ? KERB_LEAST : 0, mean: kerb ? KERB_MEAN : MEAN };
   });
 
+  let things = NOTHING;
   // s, v: nose and speed at the tick, a: until the next; halt, gate: the next stop and the next light it has no leave to pass; wait: ms left at a stop or in the portal
   const buses = lines.flatMap((line) => Array.from({ length: FLEET }, () => ({ x: -1e9, y: -1e9, angle: 0, hx: 1, hy: 0, placed: false, speed: 0, vehicle, line, next: null, doors: false, inside: false, leg: 0, s: 0, v: 0, a: 0, halt: 0, gate: 0, wait: 0 })));
 
@@ -84,12 +89,25 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
     for (let i = 0; i < buses.length; i++) { const o = buses[i]; if (o !== b && o.placed && o.line === b.line && o.leg === b.leg && o.s >= b.s && (!best || o.s < best.s)) best = o; }
     return best;
   }
+  // Where a nose has to stop for the nearest thing in a leg's lane that is not all behind s; Infinity: nothing is.
+  function before(leg, s) {
+    let at = Infinity;
+    for (let i = 0; i < things.length; i++) {
+      const o = things[i], dx = o.x - leg.x0, dy = o.y - leg.y0, sin = Math.sin(o.angle), cos = Math.cos(o.angle);
+      const along = Math.abs(sin * leg.hx - cos * leg.hy), across = Math.abs(sin * leg.hy + cos * leg.hx), reach = (o.w * along + o.h * across) / 2;
+      const s0 = dx * leg.hx + dy * leg.hy;
+      if (Math.abs(dy * leg.hx - dx * leg.hy) < (o.w * across + o.h * along + width) / 2 && s0 + reach > s) at = Math.min(at, s0 - reach - SPACE);
+    }
+    return at;
+  }
   // May it drive through the junction of gate g? Only if it finds the light green (for LAG already), is out again, tail and all, before the
   // light is red, and there is room behind the bus ahead now.
   function leave(b, leg, g, front, t) {
     const { J, line, end } = leg.gates[g];
     if (front && front.s - length - GAP < end + length) return false;
-    const goal = Math.min(leg.halts[b.halt].at, g + 1 < leg.gates.length ? leg.gates[g + 1].line : Infinity);
+    const thing = before(leg, b.s);
+    if (thing < end + length) return false;
+    const goal = Math.min(thing, leg.halts[b.halt].at, g + 1 < leg.gates.length ? leg.gates[g + 1].line : Infinity);
     let s = b.s, v = b.v, into = s >= line ? t : -1;
     for (let k = 1; k < 600; k++) {
       const w = speedTo(v, goal - s);
@@ -103,10 +121,10 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
     return false;
   }
 
-  // Would it only roll on to a red light by the stop, or to the bus ahead? Then it keeps its doors open: who sees it stand there can get on.
+  // Would it only roll on to a red light by the stop, to the bus ahead or to a thing in its way? Then it keeps its doors open: who sees it stand there can get on.
   function held(b, leg, t) {
     const front = ahead(b), gate = leg.gates[b.gate];
-    return (!!front && front.s - length - GAP - b.s < BY) || (!!gate && gate.line - b.s < BY && !leave(b, leg, b.gate, front, t));
+    return (!!front && front.s - length - GAP - b.s < BY) || before(leg, b.s) - b.s < BY || (!!gate && gate.line - b.s < BY && !leave(b, leg, b.gate, front, t));
   }
 
   function tick(t, hour) {
@@ -126,7 +144,7 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
         else if (leg.due) {
           b.s = length / 2;
           const front = ahead(b);
-          if (front && front.s - length - GAP < b.s) continue;
+          if ((front && front.s - length - GAP < b.s) || before(leg, b.s - length) < b.s) continue;
           leg.due = false;
           b.gate = 0; b.wait = DOORS_MS; b.placed = b.doors = true;
         }
@@ -140,14 +158,15 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
         if (held(b, leg, t)) { b.halt--; b.wait = TICK; continue; }
         b.doors = false;
       }
-      const front = ahead(b), stop = leg.halts[b.halt].at;
+      const front = ahead(b), stop = leg.halts[b.halt].at, thing = before(leg, b.s);
       if (stop - b.s < 0.5 && b.v < 5) { b.s = stop; b.v = b.a = 0; b.wait = DOORS_MS; b.doors = true; continue; }
-      let goal = front ? Math.min(stop, front.s - length - GAP) : stop;
+      let goal = Math.min(stop, thing, front ? front.s - length - GAP : Infinity);
+      if (thing < stop && b.gate && b.s < leg.gates[b.gate - 1].line) b.gate--; // it was let through a light that may be red by the time it gets there
       if (b.gate < leg.gates.length && leg.gates[b.gate].line < goal) {
         if (leg.gates[b.gate].line - b.s < LOOK && leave(b, leg, b.gate, front, t)) b.gate++;
         else goal = leg.gates[b.gate].line;
       }
-      b.a = (speedTo(b.v, goal - b.s) - b.v) / H;
+      b.a = (brakeTo(b.v, goal - b.s) - b.v) / H;
     }
   }
 
@@ -184,7 +203,8 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
     for (let i = 0; i < buses.length; i++) { const b = buses[i]; b.placed = b.doors = false; b.leg = i % 2; b.wait = b.v = b.a = b.halt = 0; b.s = length / 2; }
     for (let l = 0; l < lines.length; l++) for (let d = 0; d < 2; d++) { lines[l].legs[d].slot = -1; lines[l].legs[d].due = false; }
   }
-  function update(dt, clock, hour) {
+  function update(dt, clock, hour, inTheWay = NOTHING) {
+    things = inTheWay;
     if (last < 0 || Math.abs(clock - dt - last) > 1) start(clock);
     last = clock;
     while ((n + 1) * TICK <= clock) { n++; tick(n * TICK, (((hour - (clock - n * TICK) / 60000) % 24) + 24) % 24); }

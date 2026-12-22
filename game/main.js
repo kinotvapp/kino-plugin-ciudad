@@ -150,6 +150,7 @@ const play = (() => {
   const noise = [], sounds = createSoundEvents({ tile: TILE });
   // Mutated in place: Kino at his centre, what the camera shows and where people live.
   const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false, alive: true, dir: 0 };
+  const onFoot = { x: 0, y: 0, w: KINO_BOX, h: KINO_BOX, angle: 0 }; // as the things of onBusway
   const seen = { x: 0, y: 0, w: 0, h: 0 }, area = { x: 0, y: 0, w: 0, h: 0 };
   const queue = []; // people and animals of a frame, far to near
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
@@ -374,7 +375,8 @@ const play = (() => {
       const { fight } = city;
       const { me, grid, traffic, dip, ride, driving, taking } = city, alive = health.phase === "alive";
       city.busway.update(driving.on ? driving : null, city.standing.list, traffic.cars);
-      city.transit.update(dt, city.clock, clock.hour); // before him: he may be on one of them
+      if (alive && !dip.sinking && !ride.away && !driving.on) { onFoot.x = me.x + KINO_BOX / 2; onFoot.y = me.y + KINO_BOX / 2; city.onBusway.push(onFoot); } // the buses brake for him too
+      city.transit.update(dt, city.clock, clock.hour, city.onBusway); // before him: he may be on one of them
       const went = ride.update(dt, canAct() && !driving.on && !talking.on), away = ride.away || driving.on; // before he gets in or out in this frame
       if (went) { knockLeft = 0; state.dir = ride.dir; }
       if (went === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
