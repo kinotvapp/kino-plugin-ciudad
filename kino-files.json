@@ -447,8 +447,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 82032,
-      "sha256": "562d0314559f606b2f259189ade6f00efdd7676fec25eb23286ddeadb26df573"
+      "bytes": 82519,
+      "sha256": "2313910807ba2168b6dbd3eb7e2ebb04a19ed9385ed83b5a75acf76a12a2ef55"
     },
     {
       "path": "game/transit.mjs",

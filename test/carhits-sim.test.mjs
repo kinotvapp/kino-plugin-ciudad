@@ -138,9 +138,9 @@ function play({ junction, seed, blows = true, queue = false, drives = false, fit
     traffic.update(DT, cam.x, cam.y, keepRadius(half), placeRadius(half), clock); transit.update(DT, clock, 12);
     traffic.cars.forEach((c, i) => { if (!c.placed || Math.hypot(c.x - was[i].px, c.y - was[i].py) > 30) born[i] = clock; was[i].px = c.x; was[i].py = c.y; });
     for (let i = 0; i < citizens.count; i++) {
-      const p = citizens.at(i), calm = !citizens.held(p) && !(p.scared > 0) && p.pose === 0 && !(p.after > 0);
-      if (!cross(Math.floor(p.x / T), Math.floor(p.y / T)) && !(p.move === 1 && cross(Math.floor(p.tx / T), Math.floor(p.ty / T)))) walkers.delete(p.id);
-      else walkers.set(p.id, calm ? walkers.get(p.id) ?? clock : -1);
+      const p = citizens.at(i), on = cross(Math.floor(p.x / T), Math.floor(p.y / T)), calm = !citizens.held(p) && !(p.scared > 0) && p.pose === 0 && !(p.after > 0);
+      if (!on && !(p.move === 1 && cross(Math.floor(p.tx / T), Math.floor(p.ty / T)))) walkers.delete(p.id);
+      else walkers.set(p.id, calm ? walkers.get(p.id) ?? (on ? -1 : clock) : -1); // on it, and never seen coming: thrown there in a fight
     }
     citizens.update(DT, kino, area, seen);
     crew.update();

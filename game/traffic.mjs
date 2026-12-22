@@ -193,6 +193,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   // Vehicles standing in the road (setParked), as boxes along the axes. block: the lane cells they are on. avoid: per node,
   // who would end up behind one on this street and never get past it.
   const things = [], block = new Uint8Array(size), avoid = new Uint8Array(nodes.length);
+  const lasting = new Uint8Array(nodes.length); // the same by the parked ones alone, without the cars that have halted
   // beside: the cells beside one that can be passed, kept clear (keepRoom); asked: nobody drives in until then (clock, ms),
   // because somebody has waited long to go round.
   const beside = new Uint8Array(size), asked = new Float64Array(size);
@@ -695,16 +696,17 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   // else allowed the move it had (keep) stays: a swap to a red move would wait a whole cycle.
   let redraw = -1, skip = -1, keep = -1;
   const greenNow = (k) => redraw < 0 || (k === 3 ? signals.leftStateOf(redraw, now) : signals.stateOf(redraw, now)) === 0;
-  const can = (e, k, who) => { if (skip === k) return false; const x = signals.exitOf(e, k); return x >= 0 && greenNow(k) && !(avoid[x] & who) && (who !== HEAVY || heavyOk[x]); };
+  const can = (e, k, who, marks) => { if (skip === k) return false; const x = signals.exitOf(e, k); return x >= 0 && greenNow(k) && !(marks[x] & who) && (who !== HEAVY || heavyOk[x]); };
   function pickMove(car, e) {
-    // not into a street where a parked thing would hold it up for good, unless there is no other
+    // not into a street where a parked thing would hold it up for good, unless there is no other; then rather behind one that only waits there
     let st = 0, rt = 0, lt = 0;
-    for (let who = car.cls; ; who = 0) {
-      st = can(e, 0, who) ? 0.4 : 0; rt = can(e, 1, who) && !(car.cls === HEAVY && wideTurn[e]) ? 0.3 : 0;
+    for (let tier = 0; ; tier++) {
+      const who = tier < 2 ? car.cls : 0, marks = tier ? lasting : avoid;
+      st = can(e, 0, who, marks) ? 0.4 : 0; rt = can(e, 1, who, marks) && !(car.cls === HEAVY && wideTurn[e]) ? 0.3 : 0;
       // shortcut: a bus or truck turning left (a one-cell quarter circle in the far junction cell) swings ~5 u over the sidewalk
       // corner, so heavy vehicles go straight or right; upgrade with a wider left-turn curve
-      lt = car.vehicle.kind !== "heavy" && can(e, 3, who) ? 0.3 : 0;
-      if (st + rt + lt > 0 || who === 0 || (keep >= 0 && !(avoid[signals.exitOf(e, keep)] & who))) break;
+      lt = car.vehicle.kind !== "heavy" && can(e, 3, who, marks) ? 0.3 : 0;
+      if (st + rt + lt > 0 || tier === 2 || (keep >= 0 && !(marks[signals.exitOf(e, keep)] & who))) break;
     }
     const k = keep;
     redraw = skip = keep = -1; // only the junction right after the line
@@ -1090,7 +1092,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
    * may close it both ways while they stand. */
   function setParked(list) {
     kept = list.map(thingOf).filter((t) => t.cells.length); closed = [];
-    renew();
+    renew(true);
     if (!signals) return;
     // Trucks are kept out of the loops of a block or two that the parked things leave them. Shutting one may make another: until there is none.
     for (;;) {
@@ -1099,7 +1101,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)] && heavyOk[n] && !(avoid[n] & HEAVY) && !roams(n)) trapped.push(n);
       if (!trapped.length) return;
       closed.push(...trapped);
-      renew();
+      renew(true);
     }
   }
   // Can a bus or truck get from there to LOOP cells or more? roam: 1 where it can, else who asked last.
@@ -1165,9 +1167,24 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     return out;
   }
   // The things in the road: those of setParked and the halted cars. What a kept one does is worked out once, and again only with a halted one near it.
-  function renew() {
+  function renew(anew = false) { // anew: the kept ones have changed
     const stood = [];
     for (const c of cars) if (c.halted) { const t = thingOf({ x: c.x, y: c.y, w: c.vehicle.length, h: c.vehicle.width, angle: c.angle }); if (t.cells.length) stood.push(t); }
+    if (anew || !stood.length) { workOut([]); lasting.set(avoid); }
+    if (stood.length) workOut(stood);
+    if (!signals) return;
+    // routes drawn before: again from the first stop line not passed yet
+    for (const car of cars) {
+      if (!car.placed) continue;
+      let r = car.nres;
+      while (r < PLAN && !stopBefore(car, r)) r++;
+      let q = r;
+      while (q < PLAN && !(avoid[car.ahead[q]] & car.cls)) q++;
+      if (q < PLAN) for (; r < PLAN; r++) extend(car, r);
+      if (!car.halted && car.go < 0 && car.nres) { elsewhere(car, cars.indexOf(car)); beforeBend(car, cars.indexOf(car)); }
+    }
+  }
+  function workOut(stood) {
     things.length = 0; things.push(...kept, ...stood);
     block.fill(0); avoid.fill(0); beside.fill(0); lineEnd.clear();
     for (const t of things) for (const [c, r] of t.cells) block[r * cols + c] = 1;
@@ -1187,16 +1204,6 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     for (let more = true; more;) {
       more = false;
       for (const { end, on, right } of heavyWays) if (free(end) && !free(on) && (!free(right) || lineEnd.has(end))) { spread(end, HEAVY); more = true; }
-    }
-    // routes drawn before: again from the first stop line not passed yet
-    for (const car of cars) {
-      if (!car.placed) continue;
-      let r = car.nres;
-      while (r < PLAN && !stopBefore(car, r)) r++;
-      let q = r;
-      while (q < PLAN && !(avoid[car.ahead[q]] & car.cls)) q++;
-      if (q < PLAN) for (; r < PLAN; r++) extend(car, r);
-      if (!car.halted && car.go < 0 && car.nres) { elsewhere(car, cars.indexOf(car)); beforeBend(car, cars.indexOf(car)); }
     }
   }
   const planAt = (car, p) => (p < 0 ? car.to : car.ahead[p]);
@@ -1294,7 +1301,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   function change(t, list) {
     for (const o of kept) if (nearby(o, t)) o.first = o.then = null;
     kept = list;
-    renew();
+    renew(true);
   }
   /** Somebody else drives it from here. what: a car of the fleet, whose place is taken by another out of sight; or one that stands, as given to
    * setParked or giveBack. */
