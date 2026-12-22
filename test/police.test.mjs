@@ -258,8 +258,11 @@ test("both officers lost at once while he is caught, whichever of them caught hi
     w.put(OFFICERS[1 - near], at(34, 41), 60000);
     w.run(100);
     w.hit(w.victim);
+    w.run(2000, () => w.police.state === "chase");
+    const [p, q] = [near, 1 - near].map((i) => w.find(OFFICERS[i])); // they change places on the way: the other one gets there first
+    [p.x, p.y, q.x, q.y] = [q.x, q.y, p.x, p.y];
     w.run(20000, () => w.police.state === "caught");
-    assert.equal(w.police.offer?.officer, OFFICERS[near]);
+    assert.equal(w.police.offer?.officer, q.id);
     assert.equal(w.mine().length, 2);
     for (const p of w.mine()) w.citizens.hold(p); // a car over both
     w.step();
