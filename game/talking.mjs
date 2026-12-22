@@ -7,7 +7,7 @@ import { cheer } from "./needs.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { dirIndex } from "./walker.mjs";
 
-const NEAR = 45, APART = 70, BESIDE = 90, WITH = 64, WAIT_MS = 4000, FACING = 28, STEP = 60, PULL = 0.6; // PULL: of the stick, to walk away
+const NEAR = 45, APART = 70, BESIDE = 90, WITH = 64, STATION = 480, STREETS = 1440, WAIT_MS = 4000, FACING = 28, STEP = 60, PULL = 0.6; // PULL: of the stick, to walk away
 const CPS = 60, DOTS_MS = 300, AFTER_MS = 2500, CLOSE_MS = 3500, ARM_MS = 250; // ARM_MS: a tap that completes the line takes no option
 const LONG_WORD = /(\S{30})(?=\S)/g;
 const PAD = 10, GAP = 6, MARGIN = 6, MAX_W = 620, WIDE = 520, OPTION_H = 44;
@@ -28,7 +28,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
   const split = (s) => s.replace(LONG_WORD, "$1 "); // a word without end would leave the box
   const dots = () => (waited < DOTS_MS ? 0 : 1 + Math.floor(waited / DOTS_MS) % 3);
   const talkable = (q, c) => q.sink === 0 && !(q.out > 0) && !(q.scared > 0) && !(q.after > 0) && q.pose === POSE.NONE && q.move !== DOORWAY && c.brawls.against(q.id) < 0;
-  const calm = (c) => kino.alive && !c.fight.foe && !c.fight.busy && !c.purse.bending;
+  const calm = (c) => kino.alive && !c.fight.foe && !c.fight.busy && !c.purse.bending && !c.ride.busy;
   const apart = (q) => Math.hypot(q.x - kino.x, q.y - kino.y);
 
   function can(who) {
@@ -56,8 +56,10 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
 
   // What Kino sees beside them, before they turn to him.
   function beside(q, person, c) {
-    const near = (o) => !!o && Math.hypot(o.x - q.x, o.y - q.y) <= WITH;
-    return { dog: c.pets.list.some((o) => o.role === "own" && o.owner === q.id && near(o)), mate: person.spouse != null && near(c.people.find(person.spouse)), curb: q.curb >= 0 };
+    const near = (o) => !!o && Math.hypot(o.x - q.x, o.y - q.y) <= WITH, home = c.people.home(q.id);
+    const station = (o, far) => !!o && c.transit.stops.some((s) => Math.hypot(o.x - s.x, o.y - s.y) <= far); // of TransmiKino
+    return { dog: c.pets.list.some((o) => o.role === "own" && o.owner === q.id && near(o)), mate: person.spouse != null && near(c.people.find(person.spouse)), curb: q.curb >= 0,
+      stop: c.presence.atStop(q.id), station: station(q, STATION), homeStation: station(home, STREETS) };
   }
 
   // On top of him nobody sees who talks: a step back, away from him if there is free pavement, else to another side. Who sells at a stall stays.

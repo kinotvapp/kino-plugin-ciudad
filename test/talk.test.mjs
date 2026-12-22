@@ -589,7 +589,7 @@ test("what they are doing is in how they begin, and only what is true: sellers, 
     for (const p of everybody.filter(find).slice(0, 150)) { const c = city(T0, { routines }); for (const lang of ["es", "en"]) { const talk = talkWith(p, { ctx: { ...c.ctx, beside, heard: new Map() } }, { lang }); said.add(talk.open().line); } }
     return [...said].join("\n");
   };
-  const at_ = (what, key, kind, more = {}) => ({ what, key, place: { kind, ...more } }), way = (what, key, kind) => ({ what: "way", place: { kind }, start: {}, for: { what, key, place: { kind } } });
+  const at_ = (what, key, kind, more = {}, n) => ({ what, key, n, place: { kind, ...more } }), way = (what, key, kind) => ({ what: "way", place: { kind }, start: {}, for: { what, key, place: { kind } } });
   const trade = (key) => (p) => p.job.key === key, nobody = at_("home", undefined, "home");
   const cases = [
     [at_("work", undefined, "stall", { sells: "wafers" }), {}, trade("wafers"), /obleas/i], [at_("work", undefined, "stall", { sells: "flowers" }), {}, trade("flowers"), /flores/i],
@@ -601,6 +601,14 @@ test("what they are doing is in how they begin, and only what is true: sellers, 
   assert.match(as(way("goal", "walk", "park"), {}, () => true), /para el parque/);
   assert.doesNotMatch(as(way("work", undefined, "park"), {}, trade("dog-walker")), /para el parque/, "who works there is not out for a walk");
   for (const [stage, beside, find, says] of cases) { assert.match(as(stage, beside, find), says); assert.doesNotMatch(plain, says); }
+  // Who waits for the bus says so; the TransmiKino is named only near it, and nobody says that they take it: they do not yet (ways.mjs).
+  const stop = as(way("work", undefined, "office"), { stop: true }), station = as(at_("goal", "walk", "plaza"), { station: true }), all = [stop, station, as(way("home", undefined, "home"), { stop: true, station: true })].join("\n");
+  assert.match(stop, /buseta/); assert.match(station, /TransmiKino/);
+  assert.doesNotMatch(as(way("work", undefined, "office")), /buseta|TransmiKino/); assert.doesNotMatch(plain, /buseta|TransmiKino/);
+  assert.doesNotMatch(all, /(?:[Tt]omo|[Cc]ojo|[Mm]e monto|[Vv]oy|[Ee]spero|[Ee]sperando) (?:en )?el TransmiKino|I take the TransmiKino|waiting for the TransmiKino/);
+  // At a stall to buy something.
+  assert.match(as(at_("goal", "buy", "stall", {}, "wafers"), {}, () => true), /una oblea/);
+  assert.doesNotMatch(as(at_("goal", "buy", "stall", {}, "flowers"), {}, () => true), /antojo/i);
   // An officer by a cart sells nothing.
   assert.doesNotMatch(as(at_("work", undefined, "stall", { sells: "hot-dogs" }), {}, trade("police")), /perros calientes|hot dogs/i);
   assert.match(as(at_("near", "stroll", "home"), { curb: true }), /pasar la calle/);
@@ -616,7 +624,7 @@ test("every way to begin and to part can be said: both languages, both voices, b
   const lines = [...T.OPEN.first, ...T.OPEN.kind, ...T.OPEN.doing, ...T.OPEN.known, ...T.OPEN.today, ...T.OPEN.friend, ...T.OPEN.wary, ...T.OPEN.sad, ...T.OPEN.glad, ...T.OPEN.scared, ...T.OPEN.angry, ...T.OPEN.angry_hit, ...T.OPEN.angry_robbed, ...T.OPEN.angry_fight, ...T.OPEN.angry_car, ...T.OPEN.still, ...T.OPEN.brawl, ...T.OPEN.mourning, ...T.REFUSE, ...T.KINO_BYE, ...T.BYE.any, ...T.BYE.warm, ...T.GO.any];
   assert.ok(T.OPEN.first.length + T.OPEN.kind.length + T.OPEN.doing.length >= 8 + 25);
   assert.equal(new Set(lines.map(([es]) => es)).size, lines.length);
-  const words = { hello: ["Buenos días", "Good morning"], goods: ["perros calientes", "hot dogs"], name: ["Maximiliana", "Maximiliana"], gone: ["Maximiliano", "Maximiliano"], spouse: ["Maximiliano", "Maximiliano"], pet: ["Princesa", "Princesa"] };
+  const words = { hello: ["Buenos días", "Good morning"], goods: ["perros calientes", "hot dogs"], buy: ["un perro caliente", "a hot dog"], name: ["Maximiliana", "Maximiliana"], gone: ["Maximiliano", "Maximiliano"], spouse: ["Maximiliano", "Maximiliano"], pet: ["Princesa", "Princesa"] };
   for (const line of lines) for (const i of [0, 1]) for (const form of ["$1", "$2"]) for (const sex of ["$1", "$2"]) {
     const said = line[i].replace(/\[([^\]/]*)\/([^\]]*)\]/g, form).replace(/\{(?:\w+:)?([^{}|]*)\|([^{}]*)\}/g, sex).replace(/\{(\w+)\}/g, (_, slot) => { const w = words[slot[0].toLowerCase() + slot.slice(1)]?.[i]; assert.ok(w, `${slot} in ${line[i]}`); return w; });
     assert.doesNotMatch(said, BROKEN, line[i]);
@@ -656,6 +664,11 @@ test("by the hour: how they greet and how they part", async () => {
 test("by the fact: numbers, ages, homes, small children, and who has drowned", () => {
   const c = city(at(43, 10)), has = (p, key, o = c) => topicsOf(p, o.ctx).find((x) => x.key === key), texts = (topic) => saysOf(topic, "es").map((x) => x.text).join("\n");
   assert.match(texts(has(plainOne, "prices")), /en Chicó vale 5\.400 pesos; en San Cristóbal, 1\.250/);
+  assert.match(texts(has(plainOne, "prices")), /El TransmiKino vale 3\.500 pesos; la buseta, 3\.200/);
+  const up = everybody.find((p) => p.lives.key === "sancristobal"), blocks = (beside) => texts(has(up, "barrio", { ...c, ctx: { ...c.ctx, beside } }));
+  assert.match(blocks({ homeStation: true }), /TransmiKino pasa a unas cuadras/);
+  assert.doesNotMatch(blocks({}), /TransmiKino/);
+  for (const p of everybody.filter((x) => x.lives.key === "candelaria")) assert.doesNotMatch(texts(has(p, "barrio")), /angost|estrech|callejon/, "its streets are straight and wide now");
   assert.match(texts(has(plainOne, "prices")), /en Chapinero vale 20\.800; en el Centro, 16\.000/);
   for (const p of sample) {
     const years = city(at(360 * 3 + daysTo(birthdayOf(p.id), 0), 12)), today = texts(has(p, "birthday_today", years));

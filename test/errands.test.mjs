@@ -237,6 +237,18 @@ test("Kino talks with one of two: the other waits near them, off the crosswalk, 
   assert.deepEqual([a.x, a.y], [x, y]);
 });
 
+test("over the limit whoever is out of view leaves, but not who talks with Kino nor whom they are with", () => {
+  const { citizens, put, run } = streets(Array.from({ length: 6 }, () => "wwwwwwwwwwwwwwwwwwwwwwww")), all = [];
+  for (let i = 0; i < 24; i++) all.push(put(i + 1, 1 + 2 * (i % 12), i < 12 ? 1 : 4));
+  const [one, other] = all.slice(-2); // the first that would go
+  citizens.pair(other, one);
+  citizens.hold(one, "talk");
+  citizens.limit = 16;
+  run(100);
+  assert.equal(citizens.count, 16);
+  assert.deepEqual([one.id, other.id], [23, 24], "gone in the middle of a talk");
+});
+
 test("a cell is free for whoever stands in it alone", () => {
   const { citizens, put, at } = streets(straight), p = put(1, 2, 1), { x, y } = at(2, 1);
   put(2, 4, 1);

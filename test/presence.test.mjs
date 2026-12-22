@@ -173,6 +173,37 @@ test("in full view at the stop: they wait, and are gone with the next bus that c
   assert.deepEqual(g.bad.map((b) => b.split(" at ")[0]), ["4 vanishes"]);
 });
 
+test("Kino talks with whoever waits at the stop: a bus may go by meanwhile, they take the next", () => {
+  let by = null;
+  const way = walk(house(100), STOP, 1), end = (way.to - NINE) / MIN, bus = (x) => by !== null && Math.abs(x - by) < 64;
+  const g = world({ 4: [indoors("home", house(100), -999, 1), way, stage("bus", at(180), end, end + 20, { inside: true, start: STOP, for: { what: "work" } }), indoors("work", shop(120), end + 20, 1e6)] }, { bus });
+  assert.equal(g.presence.atStop(4), false);
+  assert.ok(g.run(60000, () => g.presence.lives.get(4)?.s?.what === "bus" && !g.find(4)?.way && g.find(4)?.move === 0) > 0);
+  assert.deepEqual([g.presence.atStop(4), g.presence.says(4).es], [true, "4 way"]);
+  assert.equal(g.presence.time(4), way.to - 1, "on the street they are still on the way there");
+  g.citizens.hold(g.find(4), "talk"); g.stopped = true;
+  g.run(1000); by = at(110).x; g.run(3000); by = null; g.run(1000);
+  assert.ok(g.find(4), "the bus took them out of the talk");
+  g.citizens.release(g.find(4)); g.stopped = false;
+  g.run(5000);
+  assert.ok(g.find(4), "gone without a bus");
+  by = at(110).x; g.run(100);
+  assert.ok(!g.find(4));
+});
+
+test("whoever talks with Kino and whom they are with give up their place to nobody, in view or not", () => {
+  const two = (other) => [stage("near", house(100), -5, 900, { key: "door", with: other }), indoors("home", house(100), 900, 1e6)], days = { 7: two(8), 8: two(7) };
+  for (let i = 0; i < 18; i++) { const h = house(92 + 2 * (i >> 1)); days[i + 20] = [indoors("home", h, -999, 12), stage("near", h, 12, 900, { key: "door" }), indoors("home", h, 900, 1e6)]; } // later they all come out
+  const g = world(days, { limit: 16, w: 640 }), left = [], { leave } = g.citizens;
+  assert.ok(g.run(9000, () => g.find(8)?.mate && g.find(8).mate === g.find(7)) > 0, "not together");
+  g.citizens.hold(g.find(7), "talk");
+  Object.assign(g.find(8), { x: at(113).x, y: at(113).y, move: 0 }); // left behind, out of the picture
+  g.citizens.leave = (p) => { left.push(p.id); leave(p); };
+  g.run(25000);
+  assert.ok(g.people.length >= 10 && g.find(7) && g.find(8), `${g.people.map((p) => p.id)}`);
+  assert.deepEqual(left.filter((id) => id < 10), []);
+});
+
 test("a stray says nothing of a day that is not where they are", () => {
   const g = world({ 7: toWork(7, 1, 92, 120) });
   g.run(5000);

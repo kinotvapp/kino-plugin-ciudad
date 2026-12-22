@@ -6,7 +6,8 @@
 //   person(id) -> whoIs  gone(id) -> they drowned    money: createMoney    films: createFilms    routines: createRoutines
 //   here: places.whereIs of where they stand         about(lang) -> describe()'s `facts` of this person, for ClaudIA
 //   at() -> the moment of their day they are living, by `routines`: on the street they are behind the clock. now() without it
-//   beside: what is seen in the street: { dog: their dog is with them, mate: so is whom they are married to, curb: they wait to cross }
+//   beside: what is seen in the street: { dog: their dog is with them, mate: so is whom they are married to, curb: they wait to cross, stop: for a
+//      bus, station: one of TransmiKino is here, homeStation: or a few streets from their home }
 //   cheer(who, ms) -> { key, since } or null: the hobby they have really done (needs.mjs's when not given)
 //   heard: a Map that this module fills, given again to every conversation, so that two people in a row do not say the same
 //
@@ -31,6 +32,7 @@ import { DAY } from "./memory.mjs";
 import { moodOf } from "./moods.mjs";
 import { cheer, HOBBIES, likesOf, mealsOf, sayHunger, sayLikes, SHIFTS } from "./needs.mjs";
 import { priceOf } from "./prices.mjs";
+import { BUYS } from "./routines-data.mjs";
 import { alike, check, decent, MAX_LINE, MAX_OPTION } from "./talk-check.mjs";
 import { BARRIOS, BYE, CALM, DAYS, DODGE, ENOUGH, GO, HOBBY_NOTES, KINO_BYE, KINO_LEAVES, MINE, NOT_NOW, OPEN, RECALL, REFUSE, SEASON, SORRY, TOLD, TOPICS, TRADES, WEEK, WHY } from "./talk-data.mjs";
 
@@ -144,7 +146,7 @@ const GOODS = { arepas: both("arepas", "arepas"), fruit: both("fruta fresca", "f
 // What they are at, for whoever sees them in the street: nothing of their day while they are indoors or nobody knows it.
 function doingOf(who, { routines, beside }, at) {
   const s = routines?.stageAt(who, at), goes = s?.start ? s.for : s;
-  return { ...beside, ...(s && !s.simple && (s.start || !s.inside) && { way: !!s.start, what: goes.what, key: goes.key, place: goes.place?.kind, sells: goes.place?.sells }) };
+  return { ...beside, ...(s && !s.simple && (s.start || !s.inside) && { way: !!s.start, what: goes.what, key: goes.key, place: goes.place?.kind, sells: goes.place?.sells, buys: goes.key === "buy" ? goes.n : null }) };
 }
 
 function caseOf(who, ctx) {
@@ -164,7 +166,7 @@ function caseOf(who, ctx) {
     pet: who.pet, dog: who.pet?.kind === "dog", cat: who.pet?.kind === "cat", feels: memory?.feels(who.id) ?? 0, harm, sore, sorryToday: today(sorry) && sorry.at >= last, since: Math.floor(last / DAY), sameDay: Math.floor(last / DAY) === day || ms - last < 12 * HOUR, justLost: !!loss && memory.age(loss) < 2 * DAY, byKino: !!recent("robbed", 1, isKino), broke: !!ctx.money?.robbed(who.id), talked: records.some((e) => e.what === "talked"),
     last: talks && { ...talks.about, today: today(talks) }, mourning: moods.some((m) => m.cause === "loss"), brawled: moods.some((m) => m.cause === "fight" && !isKino(m.by) && m.kind !== "sad"), low: moods.some((m) => m.kind === "sad" || (!isKino(m.by) && m.kind !== "happy")), birthday: daysTo(birthdayOf(who.id), ms) === 0,
     s: {
-      hello: both(helloEs, helloEn), name: who.first, gone: lost ? mate?.first : "", goods: doing.what === "work" && !doing.way && who.job.key === doing.sells && GOODS[doing.sells], spouse: lost ? "" : mate?.first, mate: mate && (mate.sex === "f" ? both("esposa", "wife") : both("esposo", "husband")), pet: who.pet?.name,
+      hello: both(helloEs, helloEn), name: who.first, gone: lost ? mate?.first : "", buy: doing.buys && BUYS[doing.buys] && both(BUYS[doing.buys][0].replace("comprar ", ""), BUYS[doing.buys][2].replace("buy ", "")), goods: doing.what === "work" && !doing.way && who.job.key === doing.sells && GOODS[doing.sells], spouse: lost ? "" : mate?.first, mate: mate && (mate.sex === "f" ? both("esposa", "wife") : both("esposo", "husband")), pet: who.pet?.name,
       barrio: centro ? both("el Centro", "the Centro") : name, in_barrio: centro ? both("en el Centro", "in the Centro") : both(`en ${name.es}`, `in ${name.en}`), of_barrio: centro ? both("del Centro", "the Centro") : both(`de ${name.es}`, name.en),
       both: !mate || lost ? "" : women ? "las dos" : "los dos", neither: women ? "ninguna de las dos" : "ninguno de los dos", novios: women ? "novias" : "novios", casados: women ? "casadas" : "casados", nosotros: women ? "nosotras" : "nosotros",
     },
@@ -288,7 +290,7 @@ const WHEN = {
   oddjobs: (c) => !c.broke && c.kind === "seeking" && { weight: 22, facts: [both("Vive del rebusque mientras le sale trabajo", "Gets by on odd jobs")], s: { budget: both("Vivo del rebusque mientras me sale trabajo", "I get by on odd jobs while I look for work") } },
   prices: () => ({
     weight: 14, facts: [both("El norte (Chicó) es más caro; el sur, más barato", "The north (Chicó) is dearer; the south, cheaper")],
-    s: { dear: sum(priceOf("cafe", "tinto", "Chicó")), cheap: sum(priceOf("panaderia", "tinto", "San Cristóbal")), dearLunch: sum(priceOf("corrientazo", "almuerzo", "Chapinero")), cheapLunch: sum(priceOf("corrientazo", "almuerzo", "Centro")) },
+    s: { dear: sum(priceOf("cafe", "tinto", "Chicó")), cheap: sum(priceOf("panaderia", "tinto", "San Cristóbal")), dearLunch: sum(priceOf("corrientazo", "almuerzo", "Chapinero")), cheapLunch: sum(priceOf("corrientazo", "almuerzo", "Centro")), trunk: sum(priceOf("transit", "transmikino")), fare: sum(priceOf("transit", "bus")) },
   }),
   film: (c) => {
     const film = c.ctx.films?.wants(c.who);

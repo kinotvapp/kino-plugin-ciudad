@@ -337,7 +337,7 @@ const play = (() => {
       const { fight } = city;
       const { me, grid, traffic, dip, ride } = city, alive = health.phase === "alive";
       city.transit.update(dt, city.clock, clock.hour); // before him: he may be on one of them
-      const went = ride.update(dt, canAct()), away = ride.away;
+      const went = ride.update(dt, canAct() && !talking.on), away = ride.away;
       if (went) { knockLeft = 0; state.dir = ride.dir; }
       if (went === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
       const strength = dip.steer(stick.strength); // asked every update, so that letting go is always seen

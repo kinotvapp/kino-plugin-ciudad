@@ -497,6 +497,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     if (p.leaving) p.gone = true; else p.move = IDLE;
   }
 
+  // Kino talks with them, or with whom they walk with: neither gives up their place in the streets.
+  const talks = (p) => p.by === "talk" || (p.mate?.id === p.mateId && p.mate.by === "talk");
   // Kino talks with whom they walk with: they wait there, looking at them, a step off where a crosswalk begins if there is room.
   const waits = (p) => p.mate?.id === p.mateId && p.mate.by === "talk" && !driven(p) && kindAt(p.x, p.y) === WALK;
   function waitForMate(p, i) {
@@ -695,7 +697,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         const p = pool[i];
         step(p, dtMs, kino);
         // Over the limit (a slow device lowered it) people leave at once, but only off screen.
-        if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y))) continue;
+        if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y) || talks(p))) continue;
         if (p.move !== SINKING && active[p.id] === 1) active[p.id] = 0; // the drowned stay taken: they never come back
         if (p.out > 0) left.set(p.id, { until: now + p.out, x: p.x, y: p.y });
         p.id = -1; p.move = IDLE; p.after = 0; p.way = p.mate = null; // nobody: neither held, nor after Kino, nor taken for who they were
@@ -714,7 +716,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       }
       return best;
     },
-    held,
+    held, talks,
     lookOf,
     drown(id) { if (id >= 0 && id < active.length) active[id] = 2; }, // never to be seen again
     /** There is a door at the cell of (x, y): nobody stands about there. */

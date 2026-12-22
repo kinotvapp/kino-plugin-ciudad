@@ -148,6 +148,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
   return {
     who, note, saw, find, money, did,
     here: (p) => places.whereIs(p.x, p.y),
+    home: places.homeOf,
     /** What an AI may know of them, or "" when they are not there. */
     facts(id, language) { const p = find(id); return p ? told(p, language).facts : ""; },
     /** The drowned of earlier days, before the streets are first filled, and the money. A read that fails writes nothing over them. */

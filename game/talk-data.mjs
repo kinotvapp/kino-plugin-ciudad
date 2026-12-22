@@ -12,7 +12,8 @@ const LATER = (c) => !c.sameDay, TODAY = (c) => c.sameDay, SETTLED = (c) => !c.j
 
 // ---- How they begin
 // Of the first meeting, which the player hears most of all: `first` can be said by anybody, `kind` by who they are and at what hour, `doing` by what
-// they are at. c.doing: { way, what, key, place, sells } of their stage, on their way to it or there; and as seen in the street { dog, mate, curb }.
+// they are at. c.doing: { way, what, key, place, sells, buys } of their stage, on their way to it or there; and as seen in the street { dog, mate, curb, stop,
+// station, homeStation } (`beside` of talk.mjs). Nobody takes the TransmiKino yet, they go by buseta (ways.mjs): so nobody says they do.
 const is = (...traits) => (c) => c.who.traits.some((x) => traits.includes(x.en)), hour = (a, b) => (c) => (a < b ? c.hour >= a && c.hour < b : c.hour >= a || c.hour < b);
 const here = (f) => (c) => c.doing.way === false && f(c.doing, c), going = (f) => (c) => c.doing.way === true && f(c.doing, c);
 const home = (...keys) => here((d) => d.what === "near" && keys.includes(d.key)), job = (...keys) => here((d, c) => d.what === "work" && keys.includes(c.who.job.key));
@@ -157,6 +158,18 @@ export const OPEN = {
     ["{hello}. Aquí, esperando para pasar la calle. ¿[Usted/Tú] también?", "{hello}. Just waiting to cross the street. You too?", (c) => c.doing.curb],
     ["Ojo al pasar la calle, que los televisores no rebotan. {hello}.", "Mind how you cross the street, TV sets don't bounce. {hello}.", (c) => c.doing.curb],
     ["Mientras esperamos para pasar la calle: ¿[usted/tú] qué canal [es/eres]?", "While we wait to cross the street: what channel are you?", (c) => c.doing.curb],
+    // At the stop, and by the TransmiKino.
+    ["{hello}. Aquí, esperando la buseta. ¿[Usted/Tú] también, o [anda/andas] a pie?", "{hello}. Just waiting for the bus. You too, or are you on foot?", (c) => c.doing.stop],
+    ["{hello}. La buseta se demora, pero conversando se demora menos.", "{hello}. The bus is taking its time, but it takes less if we talk.", (c) => c.doing.stop],
+    ["Si llega la buseta, que siga. No todos los días me habla un televisor.", "If the bus comes, let it go. It's not every day a TV set talks to me.", (c) => c.doing.stop],
+    ["Ojalá en la buseta haya puesto. ¿[Usted/Tú] [paga/pagas] pasaje, o [viaja/viajas] como equipaje?", "I hope there's a seat on the bus. Do you pay a fare, or do you travel as luggage?", (c) => c.doing.stop],
+    ["{hello}. ¿Ya [se montó/te montaste] en el TransmiKino? Pasa aquí no más, por la Carrera 30.", "{hello}. Have you been on the TransmiKino yet? It runs right here, along Carrera 30.", (c) => c.doing.station],
+    ["{hello}. Tan rojo el TransmiKino, y [usted/tú] con tenis rojos. ¿Son familia?", "{hello}. The TransmiKino so red, and you in red trainers. Are you related?", (c) => c.doing.station],
+    // At a stall, to buy something.
+    ["{hello}. Vine por {buy}, y me encontré con la televisión.", "{hello}. I came for {buy}, and ran into television.", here((d) => d.buys)],
+    ["Yo solo venía por {buy}. ¿Y [usted/tú] qué [va/vas] a pedir?", "I only came for {buy}. And what are you going to have?", here((d) => d.buys && d.buys !== "flowers")],
+    ["Voy por {buy}. Antojo es antojo. {hello}.", "I'm off to get {buy}. A craving is a craving. {hello}.", going((d) => d.buys && d.buys !== "flowers")],
+    ["Voy por unas flores. No, no son para [usted/ti], qué pena. {hello}.", "I'm off to buy some flowers. No, they're not for you, sorry. {hello}.", going((d) => d.buys === "flowers")],
     // On their way.
     ["Voy para el trabajo. Si llego tarde, voy a decir la verdad: me paró un televisor.", "I'm on my way to work. If I'm late I'll tell them the truth: a TV set stopped me.", going((d, c) => d.what === "work" && c.kind === "work" && d.key !== "round")],
     ["¡{hello}! Voy de carrera, pero a un televisor no se le dice que no.", "{hello}! I'm in a rush, but you don't say no to a TV set.", going((d) => (d.what === "work" && d.key !== "round") || ["cinema", "doctor", "mass"].includes(d.key))],
@@ -891,7 +904,8 @@ export const TOPICS = {
   prices: {
     group: "work", about: ["de los precios", "prices"],
     ask: [["¿Todo está muy caro?", "Is everything very expensive?"], ["¿Dónde es más caro todo?", "Where is everything dearest?"]],
-    lines: [["Un tinto en Chicó vale {dear} pesos; en San Cristóbal, {cheap}. Y el agua es la misma.", "A coffee in Chicó is {dear} pesos; in San Cristóbal, {cheap}. And it's the same water."], ["En Chicó, {dear} pesos un tinto. ¿Será que viene con silla?", "In Chicó, {dear} pesos for a coffee. Maybe the chair comes with it."], ["Un almuerzo en Chapinero vale {dearLunch}; en el Centro, {cheapLunch}. Por eso la gente camina.", "Lunch in Chapinero is {dearLunch}; in the Centro, {cheapLunch}. That's why people walk."], ["En el norte la plata se acaba primero que el almuerzo. En el sur todavía rinde.", "In the north your money runs out before your lunch does. In the south it still goes a long way."]],
+    lines: [["Un tinto en Chicó vale {dear} pesos; en San Cristóbal, {cheap}. Y el agua es la misma.", "A coffee in Chicó is {dear} pesos; in San Cristóbal, {cheap}. And it's the same water."],
+      ["El TransmiKino vale {trunk} pesos; la buseta, {fare}. Caminar sigue siendo gratis.", "The TransmiKino is {trunk} pesos; the bus, {fare}. Walking is still free."], ["En Chicó, {dear} pesos un tinto. ¿Será que viene con silla?", "In Chicó, {dear} pesos for a coffee. Maybe the chair comes with it."], ["Un almuerzo en Chapinero vale {dearLunch}; en el Centro, {cheapLunch}. Por eso la gente camina.", "Lunch in Chapinero is {dearLunch}; in the Centro, {cheapLunch}. That's why people walk."], ["En el norte la plata se acaba primero que el almuerzo. En el sur todavía rinde.", "In the north your money runs out before your lunch does. In the south it still goes a long way."]],
     more: [{ ask: [["¿Y dónde rinde más?", "Where does it go furthest?"]], lines: [["En San Cristóbal y en Restrepo. Y donde lo conozcan a uno, mejor.", "In San Cristóbal and Restrepo. And best of all, where they know you."], ["En la plaza de mercado, al final: ya nadie quiere cargar nada de vuelta.", "At the market, late: by then nobody wants to carry anything back."], ["Donde pregunten por la familia antes de cobrar.", "Wherever they ask after your family before they charge you."]] }],
   },
 
@@ -1040,8 +1054,9 @@ export const TRADES = [
 
 // ---- What they say of their neighbourhood, by the keys of places.mjs; "" for one that is not here
 export const BARRIOS = {
-  sancristobal: [["Queda en la loma. Se sube con las piernas y se baja saludando.", "It's up on the hill. You climb with your legs and come down saying hello."], ["Las casas las levantó la misma gente, piso por piso. Por eso nadie se quiere ir.", "People built the houses themselves, floor by floor. That's why nobody wants to leave."], ["De noche se ve toda la ciudad prendida. Eso no lo venden en ninguna tienda.", "At night you can see the whole city lit up. No shop sells that."]],
-  candelaria: [["Es viejo y presumido: cada puerta se cree museo.", "It's old and vain: every door thinks it's a museum."], ["Allá las piedras saben más historia que los guías.", "The stones there know more history than the guides."], ["Casas viejas, calles angostas y chocolate caliente. ¿Qué más [quiere/quieres]?", "Old houses, narrow streets and hot chocolate. What more do you want?"]],
+  sancristobal: [["Queda en la loma. Se sube con las piernas y se baja saludando.", "It's up on the hill. You climb with your legs and come down saying hello."], ["Las casas las levantó la misma gente, piso por piso. Por eso nadie se quiere ir.", "People built the houses themselves, floor by floor. That's why nobody wants to leave."], ["De noche se ve toda la ciudad prendida. Eso no lo venden en ninguna tienda.", "At night you can see the whole city lit up. No shop sells that."],
+    ["El TransmiKino pasa a unas cuadras de mi casa, y yo sigo prefiriendo la buseta. La costumbre.", "The TransmiKino runs a few streets from my home, and I still like the old bus better. Force of habit.", (c) => c.doing.homeStation]],
+  candelaria: [["Es viejo y presumido: cada puerta se cree museo.", "It's old and vain: every door thinks it's a museum."], ["Allá las piedras saben más historia que los guías.", "The stones there know more history than the guides."], ["Casas viejas, calles de piedra y chocolate caliente. ¿Qué más [quiere/quieres]?", "Old houses, cobbled streets and hot chocolate. What more do you want?"]],
   fontibon: [["Los aviones pasan tan bajito que uno les lee el nombre.", "The planes fly so low you can read their names."], ["Es de viajeros: siempre hay alguien llegando con una maleta.", "It's full of travellers: somebody is always turning up with a suitcase."], ["Allá se aprende a conversar entre avión y avión.", "You learn to talk between one plane and the next."]],
   chico: [["Muy verde y muy callado. Se oye cuando un pato opina.", "Very green and very quiet. You can hear a duck having an opinion."], ["Árboles, agua y silencio. A veces hasta demasiado silencio.", "Trees, water and silence. Sometimes a bit too much silence."], ["Bonito es. Pero allá hasta el tinto se viste de gala, y cobra.", "It's pretty. But even the coffee dresses up there, and charges for it."]],
   restrepo: [["Las puertas están abiertas, y el chisme entra sin timbrar.", "The doors are open, and the gossip comes in without ringing."], ["Todo pasa en la cancha: los partidos, los amores y los bazares.", "Everything happens on the court: matches, romances and street fairs."], ["Ropa al sol, música en la ventana y alguien que siempre ofrece tinto.", "Washing in the sun, music at the window and somebody always offering coffee."]],

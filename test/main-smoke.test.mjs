@@ -1069,6 +1069,61 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   assert.ok(met > 5, `${met} people in four places`);
 });
 
+test("TransmiKino and the talks: nobody to talk to from a bus or on the way, no ride buttons in a talk, and at once from a talk to the other end", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  await new Promise((r) => setTimeout(r, 100));
+  step(150);
+  const { ride, transit, presence } = city, { wallet } = city.people.money, { view, talking } = __g, x = view.viewW - 46, travelY = view.viewH - 46 - 76, at = transit.stops.find((s) => s.name === "Calle 16");
+  wallet.earn(20000);
+  // Somebody calm beside him, wherever he is: brought there.
+  const beside = () => {
+    const p = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q.move < 2 && !q.pose && !(q.wary > 0) && !(q.scared > 0));
+    if (!p) return null;
+    citizens.hold(p, "x");
+    p.x = Math.floor(centre().x / 32) * 32 + 48; p.y = Math.floor(centre().y / 32) * 32 + 16;
+    citizens.release(p);
+    return p;
+  };
+  const p = beside();
+  assert.ok(p);
+  put(at.x, at.y); beside(); step(2);
+  const q = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((o) => talking.can(o.id));
+  assert.ok(q, "nobody on the platform");
+  talking.start(q.id);
+  assert.ok(talking.on);
+  written.length = 0; step(90);
+  assert.ok(!written.some((s) => /Fast travel|^To /.test(s)), "ride buttons over the talk");
+  tapAt(x, travelY); step(2);
+  assert.ok(talking.on && !ride.busy);
+  talking.stop();
+  assert.equal(citizens.held(q), false);
+
+  // Straight on to the other end: the clock jumps, nobody is held there, and there he can talk again.
+  const id = q.id, { stops } = transit.lines[0], far = Math.abs(stops[0].x - at.x) > Math.abs(stops.at(-1).x - at.x) ? 0 : stops.length - 1, before = clock.ms;
+  step(2);
+  tapAt(x, travelY); step(2);
+  assert.ok(ride.busy && !talking.can(id), "talks while he chooses");
+  talking.start(id);
+  assert.equal(talking.on, false);
+  tapAt(view.viewW / 2, view.viewH / 2 - 4 * 44 + 44 * (far + 1.5));
+  let away = 0;
+  assert.ok(until(() => { if (ride.away) { away++; assert.ok(!Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).some((o) => talking.can(o.id))); } return away && !ride.busy; }, 60));
+  assert.ok(clock.ms - before > 20000);
+  step(60);
+  for (let i = 0; i < citizens.count; i++) assert.ok(citizens.at(i).by !== "talk", "held since the other end");
+  assert.ok(presence.time(id) === null || Math.abs(presence.time(id) - clock.ms) < 60000, "lives before the jump");
+
+  // Aboard: whoever stands on the platform as he passes is not to be talked to.
+  assert.ok(until(() => transit.openAt(stops[far], 0) ?? transit.openAt(stops[far], 1), 9000), "no bus comes");
+  step();
+  tapAt(x, travelY - (transit.openAt(stops[far], 0) ? 152 : 76)); step(2);
+  assert.ok(ride.aboard);
+  assert.ok(!Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).some((o) => talking.can(o.id)));
+  written.length = 0; step(5);
+  ride.close();
+});
+
 // What the cars were last told to brake for.
 function obstacleNow() {
   const { traffic } = city, set = traffic.setObstacle;

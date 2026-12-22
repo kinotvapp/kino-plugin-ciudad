@@ -220,12 +220,12 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   // As far as the picture is wide: whoever is out of it above or below is further off than those at its sides.
   const fromMiddle = (view, x, y) => Math.sqrt((x - view.x - view.w / 2) ** 2 + ((y - view.y - view.h / 2) * view.w / view.h) ** 2);
   // Somebody out of view and clearly further off gives up their place, from the next update on; whoever is only there to fill the streets, first.
-  // Not those on their way in to where they should have been already, nor whom Kino follows. Whether there was one. passing: only of the passers-by.
+  // Not those on their way in to where they should have been already, nor whom Kino follows or talks with. Whether there was one. passing: only of the passers-by.
   function makeRoom(r, view, passing) {
     let last = null, most = r.far + NEARER;
     for (let i = 0; i < citizens.count; i++) {
       const q = citizens.at(i), far = q.real ? fromMiddle(view, q.x, q.y) : Infinity;
-      if (far > most && q.id !== followed && (!passing || passes(lives.get(q.id))) && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
+      if (far > most && q.id !== followed && !citizens.talks(q) && (!passing || passes(lives.get(q.id))) && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
     }
     if (last) citizens.leave(last);
     return !!last;
@@ -423,6 +423,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
 
   return {
     time,
+    /** Do they stand at a stop, waiting for a bus? */
+    atStop(id) { const r = lives.get(id); return r?.s?.what === "bus" && !!r.p && !r.p.way && !r.stray; },
     /** Every frame, after citizens.update. ms: the clock's; area: where people live; view: what the camera shows and a margin; unseen: the
      *  screen is black. */
     update(dt, ms, area, view, unseen = false) {
