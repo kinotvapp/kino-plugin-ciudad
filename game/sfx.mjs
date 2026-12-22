@@ -148,6 +148,7 @@ function tvSound(ac, name, secs) {
   let seed = 12345, lp = 0, ph = 0, lo = 0;
   const noise = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 2147483648 - 1; };
   const click = (i, at) => (i >= at && i < at + 60 ? (1 - (i - at) / 60) * 0.6 : 0);
+  const knock = (hz, amp, ts) => amp * Math.sin(2 * Math.PI * hz * ts) * Math.exp(-ts / 0.025) * Math.min(1, ts / 0.003);
   for (let i = 0; i < n; i++) {
     const p = i / n, ts = i / SR;
     let v = 0;
@@ -175,9 +176,10 @@ function tvSound(ac, name, secs) {
       ph += 2 * Math.PI * (low ? 110 : 190) * Math.pow(0.35, p) / SR;
       lp += (noise() - lp) * (low ? 0.15 : 0.35);
       v = (0.7 * Math.sin(ph) + 0.6 * lp * Math.exp(-ts / 0.012)) * Math.min(1, ts / 0.002) * (1 - p) * (1 - p);
+      if (low) v += knock(450, 0.3, ts); // phone speakers drop the low sine
     } else if (name === "bump") { // soft: a low rounded knock, no noise
       ph += 2 * Math.PI * (150 - 60 * p) / SR;
-      v = 0.3 * Math.sin(ph) * Math.min(1, ts / 0.01) * (1 - p) * (1 - p);
+      v = 0.3 * Math.sin(ph) * Math.min(1, ts / 0.01) * (1 - p) * (1 - p) + knock(420, 0.14, ts);
     } else { // blip: two quick rising notes for a full meter
       ph += 2 * Math.PI * (p < 0.5 ? 880 : 1320) / SR;
       v = 0.4 * Math.sin(ph) * Math.min(1, ts / 0.005) * Math.min(1, (secs - ts) / 0.02);

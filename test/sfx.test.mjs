@@ -260,3 +260,18 @@ test("a refused 22.05 kHz context falls back to the default one; no Web Audio ma
   await none.setMuted(true);
   assert.equal(none.muted, true);
 });
+
+test("the thuds carry on a phone speaker: enough of their first 60 ms is above 300 Hz", () => {
+  const { sfx } = make(), a = Math.exp(-2 * Math.PI * 300 / SR);
+  const rms = (name, poles = 1) => { // high-pass at 300 Hz, one or two poles
+    const d = sfx.buffers[name].getChannelData(0), n = Math.round(0.06 * SR);
+    let y = 0, x = 0, y2 = 0, x2 = 0, sum = 0;
+    for (let i = 0; i < n; i++) { y = a * (y + d[i] - x); x = d[i]; y2 = a * (y2 + y - x2); x2 = y; sum += (poles === 2 ? y2 : y) ** 2; }
+    return Math.sqrt(sum / n);
+  };
+  const zap = rms("zap");
+  for (const [name, share] of [["punch", 1 / 3], ["kick", 1 / 3], ["bump", 1 / 5]]) assert.ok(rms(name) >= zap * share, `${name} ${(rms(name) / zap).toFixed(2)} of zap`);
+  // a small speaker falls off steeper than one pole: the knock of kick and bump has to carry them there too
+  const steep = rms("zap", 2);
+  for (const [name, share] of [["punch", 2 / 3], ["kick", 2 / 3], ["bump", 1 / 3]]) assert.ok(rms(name, 2) >= steep * share, `${name} ${(rms(name, 2) / steep).toFixed(2)} of zap, two poles`);
+});
