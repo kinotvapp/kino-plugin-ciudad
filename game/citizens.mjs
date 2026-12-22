@@ -605,6 +605,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       left.set(p.id, now + ms);
       leave(i);
     },
+    // Somewhere else, a car, for as long as it says so: they do not turn up in the streets.
+    absent(id, yes) { if (yes) left.set(id, Infinity); else left.delete(id); },
     drown(id) { if (id >= 0 && id < active.length) active[id] = 2; }, // never to be seen again
     // `by`: a name to know later whether they are still one's own: anybody else who holds, releases or scares them clears it.
     hold(p, by = null) { if (p.id >= 0 && p.move !== SINKING) { stop(p, HELD); p.by = by; } },

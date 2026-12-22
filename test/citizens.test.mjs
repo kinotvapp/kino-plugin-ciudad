@@ -1598,3 +1598,23 @@ test("a third goes another way when two already wait at a crosswalk", () => {
   }
   assert.ok(twos > 100, "hardly ever two");
 });
+
+test("put in the streets, taken off them and kept away: the same person, never twice", () => {
+  const cols = 24, rows = 24, area = { x: 0, y: 0, w: 768, h: 768 }, far = { x: -9000, y: -9000, vx: 0, vy: 0, running: false }, none = { x: -9000, y: -9000, w: 0, h: 0 };
+  const citizens = createCitizens({ cols, rows, kinds: new Uint8Array(cols * rows).fill(KIND.WALK) });
+  citizens.fill(area);
+  const p = citizens.at(0), { id, look } = p, others = citizens.count - 1, here = () => { let n = 0; for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) n++; return n; };
+  assert.equal(citizens.arrive(id, 100, 100), null, "they are there already");
+  citizens.dismiss(p, Infinity);
+  assert.deepEqual([here(), citizens.count], [0, others]);
+  for (let t = 0; t < 20000; t += 100) citizens.update(100, far, area, none);
+  assert.equal(here(), 0, "their block does not bring them back");
+  assert.equal(citizens.arrive(id, 100, 100), null);
+  citizens.absent(id, false);
+  const again = citizens.arrive(id, 100, 100);
+  assert.deepEqual([again.id, again.look, again.x, again.y, here()], [id, look, 100, 100, 1]);
+  citizens.dismiss(again, 0); citizens.absent(id, true);
+  assert.equal(citizens.arrive(id, 100, 100), null);
+  citizens.drown(id); citizens.absent(id, false);
+  assert.equal(citizens.arrive(id, 100, 100), null, "the drowned never");
+});
