@@ -8,7 +8,8 @@ function setup(list) {
   const clock = { ms: 1000 }, taken = [], robbed = new Set(), fight = { foe: null, busy: false }, kino = { x: 0, y: 0 };
   const wallet = { balance: 20000, last: null };
   const people = {
-    money: { wallet, robbed: (id) => (robbed.has(id) ? {} : null) },
+    money: { wallet, has: (who) => (robbed.has(who.id) ? 0 : 14500) },
+    who: (id) => ({ id }),
     rob(p) {
       if (robbed.has(p.id)) return 0;
       robbed.add(p.id); taken.push(p.id);
@@ -17,7 +18,10 @@ function setup(list) {
     },
   };
   const citizens = { get count() { return list.length; }, at: (i) => list[i] };
-  return { purse: createPurse({ people, citizens, fight, kino, clock }), clock, taken, robbed, fight, wallet };
+  const purse = createPurse({ people, citizens, fight, kino, clock });
+  purse.update(false); // they go down now
+  clock.ms += 700;
+  return { purse, clock, taken, robbed, fight, wallet };
 }
 // What is painted: every text.
 function painted(purse) {
@@ -49,7 +53,7 @@ test("never in the middle of a fight: with a foe standing or a blow under way th
   assert.deepEqual(taken, [1]);
 });
 
-test("one press takes it and Kino bends for 0.4 s; the one with something first; then 0", () => {
+test("one press takes it and Kino bends for 0.4 s; beside the robbed or the penniless the button stays the fist", () => {
   const { purse, clock, taken, robbed } = setup([out(1, 5), out(2, 20)]);
   robbed.add(1);
   assert.ok(purse.press());
@@ -57,10 +61,27 @@ test("one press takes it and Kino bends for 0.4 s; the one with something first;
   clock.ms += 399;
   assert.ok(purse.bending && purse.press(), "a press while bending does nothing");
   clock.ms += 1;
-  assert.ok(!purse.bending);
-  assert.ok(purse.press());
+  assert.ok(!purse.bending && !purse.hand);
+  assert.equal(purse.press(), false, "the button hits");
   assert.deepEqual(taken, [2]);
-  assert.ok(painted(purse).includes("0"));
+  assert.ok(!painted(purse).includes("0"));
+});
+
+test("the hand comes 0.7 s after they have gone down, once the finger has been lifted", () => {
+  const p = out(1, 10), { purse, clock } = setup([p]);
+  const downAgain = () => { p.pose = POSE.GUARD; purse.update(true); p.pose = POSE.DOWN; purse.update(true); };
+  downAgain();
+  clock.ms += 5000;
+  purse.update(true);
+  assert.ok(!purse.hand && !purse.press(), "the finger never left");
+  purse.update(false);
+  assert.ok(purse.hand);
+  downAgain();
+  purse.update(false);
+  clock.ms += 699;
+  assert.ok(!purse.hand && !purse.press(), "a mash right after the knock-out");
+  clock.ms += 1;
+  assert.ok(purse.hand && purse.press());
 });
 
 test("Kino's pesos, with what came in or went out floating for a second", () => {

@@ -212,8 +212,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 38903,
-      "sha256": "c5d41859fa14d22aaa9869b8c342868ef7d297b9c1391b4313f05dc8281b8663"
+      "bytes": 38939,
+      "sha256": "eabec3ff5e22e8a7e6fa07cf22632b862c1e6f035fb6b63477432b0987861089"
     },
     {
       "path": "game/memory.mjs",
@@ -262,8 +262,8 @@
     },
     {
       "path": "game/purse.mjs",
-      "bytes": 2979,
-      "sha256": "d50ac2b97fc9bc99ca167bb5583eb4bbcfc3d9c388b4c8f6fc5c5e37b7f9382c"
+      "bytes": 3434,
+      "sha256": "5d377d634f478bca0271cc3fdeb09abdff150b9d6ec4b468aacf91f025092ea1"
     },
     {
       "path": "game/res-scale.mjs",

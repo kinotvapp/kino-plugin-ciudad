@@ -365,6 +365,7 @@ const play = (() => {
       kinoState.alive = health.phase === "alive" && !dip.sinking;
       city.citizens.update(dt, kinoState, area, seen);
       fight.update(dt, kinoState, traffic.cars);
+      city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
       for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
       if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside

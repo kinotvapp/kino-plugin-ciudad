@@ -465,6 +465,8 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   const had = money.wallet.balance;
   written.length = 0;
   step(2);
+  assert.ok(!written.includes("$"), "the hand at once");
+  step(45);
   assert.ok(written.includes("$"), "no hand on the button");
   const carried = money.has(city.people.who(p.id));
   assert.ok(carried > 0);
@@ -480,11 +482,12 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   assert.ok(memory.of(p.id).some((e) => e.what === "robbed" && e.by === "kino"));
   assert.ok(written.includes(`+${pesos(carried)}`), "nothing floats");
   step(30);
-  punchButton();
   written.length = 0;
+  punchButton();
   step(2);
+  assert.equal(city.fight.busy, true, "the fist is back: it punches");
   assert.equal(money.wallet.balance, had + carried, "robbed twice");
-  assert.ok(written.includes("0"));
+  assert.ok(!written.includes("$") && !written.includes("0"));
   assert.equal(memory.of(p.id).find((e) => e.what === "robbed").n, 1);
   for (const f of paused) f();
   await new Promise((r) => setTimeout(r, 5));
