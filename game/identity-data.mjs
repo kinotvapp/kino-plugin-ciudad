@@ -1,38 +1,41 @@
-// What identity.mjs builds people from: names, jobs, families, tastes and what is on their mind. Only data, to be edited freely.
+// What identity.mjs builds people from: names, jobs, families, tastes and what is on their mind. Only data.
+// Adding, removing or rewording a line changes only those who say it: everybody else stays who they are. The names (FIRST, LAST), the
+// jobs and what a neighbourhood HAS are another matter: changing them makes some people somebody else.
 //
 // Texts are { es, en }. {o|a} is the form for a man | a woman; {child} the name of somebody in their life and {child:hijo|hija}
-// the form for that somebody: spouse, child (under 18), childAway (grown up, lives elsewhere), grandchild, pet, mother, father,
-// sister, brother, grandmother.
+// the form for that somebody: spouse, child (under 18), childAway (grown up, lives elsewhere), grandchild, pet, or one of KIN.
 // When a line may be said (all of its conditions):
-//   age, s (stratum): [from, to]     sex: "f"|"m"     zone (where they live), at (where they are seen): [zone keys]
-//   outskirts: they live there       inCity: they are seen in the city, not on the outskirts     visitor: true|false     near: their work is there
+//   age, s (stratum): [from, to]     sex: "f"|"m"     zone (where they live), at (where they are seen): [zone keys], by HAS
+//   outskirts: they live there       inCity: they are seen in the city, not on the outskirts
+//   visitor: true|false              near: their work is where they are seen     dwelling: "house" (a whole one) | "flat"
 //   job, nojob: [job keys or tags; all but studying, being retired and keeping the house also have the tag "work"]
-//   hours, nerve, form: [values]     married: true|false     past: ["separated", "widowed"]
+//   hours, nerve, form: [values]     married: true|false     past: ["separated", "widowed"]     unlike: [traits, in English]
 //   child, childAway, grandchild: [ages]     pet: "dog"|"cat"     kin: "grandmother"... (their family text names them)
-// topic: nobody gets two lines about the same thing. animal, food: the favourite the line gives away. w: how often.
+//   animal, food: the key of their favourite
+// topic: nobody gets two lines about the same thing. w: how often.
 const say = (es, en, when = {}) => ({ es, en, ...when });
 const both = (es, en) => ({ es, en });
 
-// To be replaced by `export { ZONES } from "./places.mjs";`, where the names are the owner's to change.
-export const ZONES = [["chico", "Chicó", 6, true], ["chapinero", "Chapinero", 4, false], ["centro", "Centro", 3, false], ["restrepo", "Restrepo", 2, false], ["sancristobal", "San Cristóbal", 1, true], ["candelaria", "La Candelaria", 3, false], ["fontibon", "Fontibón", 3, true]]
-  .map(([key, name, stratum, outskirts]) => ({ key, name: both(name, name), stratum, outskirts }));
-// What each neighbourhood has, and where the places of a kind are when not everywhere. The lines below go by this: a change on the map is
-// a change here.
+// What each neighbourhood has, by its key in places.mjs, and where the places of a kind are (a kind that is not here is everywhere). The
+// lines below go by this: a change on the map is a change here.
 export const HAS = {
-  lake: ["chico"], court: ["restrepo"], hill: ["sancristobal"], colonial: ["candelaria"], plaza: ["centro"], squares: ["centro", "candelaria"], cafes: ["chapinero", "chico", "candelaria"], offices: ["chapinero", "centro"],
-  flats: ["chapinero", "centro"], streets: ["chapinero", "centro", "restrepo"], trade: ["centro", "restrepo"], planes: ["fontibon"], barrio: ["restrepo", "sancristobal"],
-  banco: ["chapinero", "centro"], cine: ["chapinero", "centro"], gasolinera: ["chapinero", "centro"], police: ["chapinero", "centro"], "police-post": ["restrepo", "sancristobal"], "health-post": ["sancristobal"],
-  airport: ["fontibon"], church: ["candelaria", "centro"], congress: ["candelaria", "centro"], "city-hall": ["candelaria", "centro"], museum: ["candelaria"], library: ["candelaria"],
+  lake: ["chico"], court: ["restrepo", "sancristobal"], hill: ["sancristobal"], working: ["restrepo"], colonial: ["candelaria"], planes: ["fontibon"], plaza: ["centro"], squares: ["centro", "candelaria"],
+  cafes: ["chapinero", "chico", "candelaria"], offices: ["chapinero", "centro"], flats: ["chapinero", "centro"], streets: ["chapinero", "centro", "restrepo"], trade: ["centro", "restrepo"], barrio: ["restrepo", "sancristobal"],
+  cats: ["restrepo", "sancristobal", "chico", "candelaria", "fontibon"],
+  banco: ["chapinero", "centro"], cine: ["chapinero", "centro"], gasolinera: ["chapinero", "centro"], taller: ["chapinero", "centro"], corrientazo: ["chapinero", "centro"],
+  drogueria: ["chapinero", "centro", "restrepo"], panaderia: ["chapinero", "centro", "restrepo", "sancristobal"], tienda: ["chapinero", "centro", "restrepo", "sancristobal"],
+  hospital: ["chapinero"], "health-post": ["sancristobal"], school: ["chapinero", "centro", "sancristobal"], market: ["chapinero"], police: ["centro"], "police-post": ["restrepo", "sancristobal"],
+  church: ["candelaria"], congress: ["candelaria"], "city-hall": ["candelaria"], museum: ["candelaria"], library: ["candelaria"], airport: ["fontibon"], hotel: ["fontibon"],
 };
 // Jobs that bring people from other neighbourhoods to each one: its visitors have them more often.
 const DRAWS = {
   chico: ["gardener", "house-cook", "nanny", "lake-keeper", "guard", "dog-walker", "delivery"],
-  chapinero: ["secretary", "software", "lawyer", "designer", "call-centre", "waiter", "lecturer", "doorkeeper", "hairdresser", "language-student", "design-student", "police"],
-  centro: ["bakery-seller", "drugstore-cashier", "bank-teller", "bank-manager", "office-assistant", "cook", "ticket-seller", "coffee-seller", "shoeshiner", "nurse", "courier"],
-  restrepo: ["mechanic", "coach", "shopkeeper", "bakery-seller", "primary-teacher", "electrician", "arepa-seller", "police-post"],
+  chapinero: ["secretary", "software", "lawyer", "designer", "call-centre", "waiter", "lecturer", "doorkeeper", "hairdresser", "nurse", "market", "bank-teller", "english-teacher", "language-student", "design-student"],
+  centro: ["bakery-seller", "drugstore-cashier", "bank-manager", "office-assistant", "cook", "ticket-seller", "mechanic", "coffee-seller", "shoeshiner", "courier", "police"],
+  restrepo: ["coach", "shopkeeper", "bakery-seller", "drugstore-cashier", "electrician", "arepa-seller", "police-post"],
   sancristobal: ["health-post", "primary-teacher", "maths-teacher", "bus", "master-builder", "bricklayer", "police-post"],
-  candelaria: ["town-hall", "librarian", "museum-guide", "waiter", "lecturer", "history-student", "language-student", "music-student"],
-  fontibon: ["pilot", "attendant", "baggage", "airport-taxi", "receptionist", "warehouse", "mechanic"],
+  candelaria: ["town-hall", "librarian", "museum-guide", "lecturer", "history-student", "music-student"],
+  fontibon: ["pilot", "attendant", "baggage", "airport-taxi", "receptionist", "warehouse"],
 };
 
 // [the oldest age of a generation, its names]
@@ -51,38 +54,99 @@ export const FIRST = {
   ],
 };
 export const LAST = ["Rodríguez", "Gómez", "González", "Martínez", "García", "López", "Hernández", "Sánchez", "Ramírez", "Pérez", "Díaz", "Muñoz", "Rojas", "Moreno", "Jiménez", "Vargas", "Castro", "Ortiz", "Gutiérrez", "Suárez", "Romero", "Ruiz", "Torres", "Álvarez", "Quintero", "Ospina", "Arbeláez", "Cárdenas", "Mendoza", "Mosquera", "Palacios", "Valencia", "Arango", "Cifuentes", "Chacón", "Beltrán", "Forero", "Pulido", "Barrera", "Acosta", "Herrera", "Parra", "Medina", "Bernal", "Guerrero", "León", "Peña", "Salazar", "Velásquez", "Zapata", "Murillo", "Caicedo", "Tovar", "Camacho", "Cortés", "Duarte", "Molina", "Rincón", "Buitrago", "Villamil", "Montoya", "Mejía", "Novoa", "Riaño", "Cubillos", "Sarmiento", "Lozano", "Arévalo", "Bohórquez", "Cuesta"];
-// Names that already belong to somebody well known.
-export const FAMOUS = new Set(["Carlos Sánchez", "Daniel Muñoz", "Daniel Torres", "Daniel Martínez", "Daniel Quintero", "Camilo Vargas", "Camilo Torres", "Santiago Buitrago", "David Ospina", "William Ospina", "Fabio Parra", "Andrés Parra", "Andrés Caicedo", "Carolina Gómez", "Miguel Ángel López", "Miguel Ángel Rodríguez", "Mario Hernández", "Mario Mendoza", "Gabriel García", "Guillermo Valencia", "Guillermo León", "Álvaro Gómez", "Hernando Gómez", "Germán Castro", "Germán Vargas", "Luis Fernando Montoya", "Gilberto Rodríguez", "Gonzalo Rodríguez", "Manuela Beltrán", "Mauricio Cárdenas", "Daniela Álvarez", "Vanessa Mendoza", "Laura González", "Valentina Acosta", "Jorge Rojas"]);
+// Names that already belong to somebody well known, for good or for bad: nobody here has them.
+export const FAMOUS = new Set(Object.entries({
+  "Laura": "González León Moreno Gómez", "Valentina": "Acosta", "Daniela": "Ospina Álvarez Montoya Castro", "Natalia": "Jiménez Gutiérrez",
+  "Paula": "Moreno", "Juliana": "Velásquez", "Angie": "Rodríguez", "María Fernanda": "Herrera Suárez Rojas", "Karen": "Martínez", "Sara": "López",
+  "Manuela": "Beltrán González Gómez", "Stefanía": "Gómez", "Catalina": "Gómez García Ruiz", "Jennifer": "López", "Vanessa": "Mendoza",
+  "Melissa": "Martínez", "Ana María": "Arango Sánchez", "Verónica": "Castro", "Juanita": "Gómez León Acosta Molina",
+  "Sandra": "Suárez Ramírez Ortiz Torres", "Patricia": "Velásquez Guerrero", "Mónica": "Rodríguez", "Adriana": "Arango Romero Gutiérrez",
+  "Nancy": "Gutiérrez", "Diana": "Salazar Ospina", "Maritza": "Rodríguez", "Andrea": "López Tovar", "Carolina": "Gómez Ramírez Herrera Arbeláez",
+  "Johanna": "Ortiz", "Olga Lucía": "Ramírez Velásquez", "Lina": "Moreno Arbeláez", "Alexandra": "Montoya Moreno", "Constanza": "García Gutiérrez",
+  "Érika": "Zapata", "Gloria": "Valencia Gómez Ramírez Díaz Ortiz", "Luz Marina": "Bernal", "Carmenza": "Gómez",
+  "Beatriz": "González Gutiérrez Sánchez", "Teresa": "Gutiérrez", "Leonor": "González", "Martha": "Ramírez Rodríguez Gómez", "Margarita": "Muñoz",
+  "Yolanda": "Ruiz", "Cecilia": "Álvarez López", "Esperanza": "Gómez", "Bertha": "Hernández",
+  "Andrés": "Parra Caicedo López Suárez Gómez Ospina García", "Juan Sebastián": "Quintero Muñoz Gómez",
+  "Camilo": "Vargas Torres Romero Gómez González Sánchez", "Santiago": "Buitrago Castro Peña Medina Valencia Rojas",
+  "Daniel": "Muñoz Torres Martínez Quintero Palacios Ruiz Mejía Rojas Hernández Barrera", "Felipe": "López Muñoz González Torres",
+  "Brayan": "León Moreno Medina", "Julián": "Álvarez Arango Caicedo", "Diego": "Torres Montoya Murillo Novoa Palacios López Sánchez Velásquez",
+  "Kevin": "Acosta Quintero", "Mateo": "García", "David": "Ospina González Sánchez", "Esteban": "Quintero",
+  "Juan Camilo": "Hernández Mosquera Cárdenas", "Alejandro": "González Riaño Buitrago", "Sergio": "Vargas Ramírez Herrera", "Duván": "Zapata",
+  "Jeison": "Murillo Medina Palacios", "Miguel Ángel": "López Rodríguez Mejía Jiménez Muñoz", "Juan David": "Arbeláez Ortiz Pérez",
+  "Nicolás": "Castro Gómez Rodríguez García Hernández Mejía Guerrero", "Steven": "Mendoza", "Tomás": "Rincón González Medina",
+  "Sebastián": "Pérez Gómez Muñoz Martínez Hernández Caicedo Montoya", "Gabriel": "García Gómez", "Víctor": "Cuesta Muñoz Peña Suárez",
+  "Carlos": "Sánchez Cuesta Moreno Muñoz Medina Caicedo Ramírez Quintero Torres Camacho", "Wilson": "Gutiérrez Ruiz Pérez", "Edgar": "Ramírez",
+  "Freddy": "Rincón Beltrán", "Jhon Jairo": "Velásquez Mosquera", "Óscar": "Cortés Muñoz Murillo Pérez Ruiz Romero",
+  "Fernando": "González Torres Ruiz Castro", "Mauricio": "Cárdenas Molina Gómez Rodríguez García Vargas", "Javier": "Hernández Acosta Mejía Álvarez",
+  "William": "Ospina", "Ricardo": "Mejía", "Henry": "Rincón Cárdenas", "Juan Carlos": "Vargas Ramírez García Ortiz Martínez Gutiérrez Arango",
+  "Luis Fernando": "Montoya Ramírez Díaz Suárez Mosquera", "Giovanny": "Moreno Hernández", "Alexánder": "López Mejía", "Néstor": "Martínez",
+  "Mario": "Hernández Mendoza Montoya Moreno Vargas Duarte Ruiz Gómez Parra", "César": "Rincón López Pérez Valencia",
+  "Iván": "Velásquez Mejía Moreno Ramírez Parra", "Milton": "Rodríguez", "Harold": "Lozano Mosquera", "Raúl": "García Gómez Castro Jiménez González",
+  "Jorge": "Rojas Cárdenas Pulido Villamil Tovar Vargas", "Edwin": "Valencia", "Fabián": "Vargas Ramírez Díaz", "Leonardo": "Castro",
+  "Ómar": "Pérez Murillo Rincón", "Pablo": "Montoya Beltrán", "Hernando": "Gómez Valencia", "Álvaro": "Gómez Mejía Ruiz Rodríguez Castro García",
+  "Jairo": "Ospina", "Luis Eduardo": "Díaz Arango", "Germán": "Castro Vargas Quintero Gutiérrez", "Rafael": "Martínez Novoa Hernández Forero",
+  "Gilberto": "Rodríguez García Molina", "Héctor": "Buitrago Rojas Quintero Moreno Beltrán Herrera",
+  "Guillermo": "Valencia León Torres Buitrago García Díaz Mendoza", "Hugo": "Sánchez Gómez Ospina Zapata", "Pedro Pablo": "Montoya",
+  "Ramiro": "Suárez Valencia", "Orlando": "Valencia Beltrán", "Efraín": "Forero Sánchez", "Libardo": "López", "Marco Tulio": "Gutiérrez",
+  "Rodrigo": "Tovar Guerrero García Hernández Díaz", "Eduardo": "Ramírez Vargas Cifuentes", "Gonzalo": "Rodríguez Arango Jiménez Sánchez Rojas",
+  "Aníbal": "Velásquez", "Saúl": "Álvarez Hernández", "Fabio": "Parra Lozano Valencia Duarte", "Nelson": "Rodríguez Velásquez", "Ernesto": "Rojas",
+}).flatMap(([first, lasts]) => lasts.split(" ").map((last) => `${first} ${last}`)));
 
-export const PETS = [
-  { kind: "dog", sex: "m", names: ["Toby", "Rocky", "Coco", "Manchas", "Café", "Tango", "Zeus", "Firulais"], ...both("un perro", "a dog") },
-  { kind: "dog", sex: "f", names: ["Canela", "Lulú", "Motas", "Princesa", "Nala", "Pelusa", "Mona", "Trufa"], ...both("una perra", "a dog") },
-  { kind: "cat", sex: "m", names: ["Michi", "Bigotes", "Misifú", "Tinto", "Don Gato", "Pirata"], ...both("un gato", "a cat") },
-  { kind: "cat", sex: "f", names: ["Luna", "Kiara", "Sombra", "Pantera", "Pepa", "Arepa"], ...both("una gata", "a cat") },
-];
+export const PETS = {
+  dog: { m: ["Toby", "Rocky", "Coco", "Tango", "Zeus", "Firulais", "Max", "Bruno"], f: ["Lulú", "Princesa", "Nala", "Pelusa", "Trufa", "Chispa", "Reina", "Lola"] },
+  cat: { m: ["Michi", "Bigotes", "Misifú", "Don Gato", "Félix", "Rulo"], f: ["Luna", "Kiara", "Pepa", "Arepa", "Mimí", "Duquesa"] },
+};
+// By the key they are drawn with; m, f: more names for that coat.
+export const COATS = {
+  dog: [
+    say("café", "brown", { key: "brown", m: ["Café", "Bizcocho"], f: ["Canela", "Panela"] }), say("negr{pet:o|a} con patas cafés", "black and tan", { key: "black", m: ["Carbón"], f: ["Sombra"] }),
+    say("crema con manchas", "cream with patches", { key: "spotted", m: ["Manchas"], f: ["Motas"] }), say("dorad{pet:o|a}", "golden", { key: "golden", m: ["Sol"], f: ["Mona", "Miel"] }), say("gris", "grey", { key: "grey", m: ["Lobo"], f: ["Ceniza"] }),
+  ],
+  cat: [
+    say("gris", "grey", { key: "grey", m: ["Humo"], f: ["Niebla"] }), say("naranja", "orange", { key: "orange", m: ["Mango"], f: ["Mandarina"] }), say("negr{pet:o|a}", "black", { key: "black", m: ["Tinto"], f: ["Pantera"] }),
+    say("blanc{pet:o|a} con manchas", "white with patches", { key: "spotted", m: ["Pirata"], f: ["Pecas"] }), say("{pet:siamés|siamesa}", "siamese", { key: "siamese", m: ["Faraón"], f: ["Cleo"] }),
+  ],
+};
 
 // The rest of the family, who all live elsewhere. brings: who the line names. KIN: [sex, years older than them]
-export const KIN = { mother: ["f", 26], father: ["m", 29], sister: ["f", -3], brother: ["m", 4], grandmother: ["f", 52] };
+export const KIN = { mother: ["f", 26], father: ["m", 29], sister: ["f", -3], brother: ["m", 4], grandmother: ["f", 52], aunt: ["f", 24], cousin: ["f", 2], niece: ["f", -27], compadre: ["m", 1] };
 export const RELATIVES = [
-  say("su abuela {grandmother} l{o|a} llama todos los domingos", "{his|her} grandmother {grandmother} calls every Sunday", { age: [18, 30], brings: ["grandmother"], topic: "grandmother", w: 3 }),
-  say("su mamá, {mother}, vive en un pueblo de Boyacá", "{his|her} mother, {mother}, lives in a small town in Boyacá", { age: [18, 54], brings: ["mother"], topic: ["parents", "origin"] }),
-  say("sus papás, {mother} y {father}, viven en otro barrio", "{his|her} parents, {mother} and {father}, live in another neighbourhood", { age: [18, 48], brings: ["mother", "father"], topic: ["parents", "origin"] }),
+  say("su abuela {grandmother} l{o|a} llama todos los domingos", "{his|her} grandmother {grandmother} calls every Sunday", { age: [18, 30], brings: ["grandmother"], topic: "grandmother" }),
+  say("su mamá, {mother}, vive en un pueblo de Boyacá", "{his|her} mother, {mother}, lives in a small town in Boyacá", { age: [18, 54], brings: ["mother"], topic: ["parents", "origin"], w: 0.7 }),
+  say("sus papás, {mother} y {father}, viven en otro barrio", "{his|her} parents, {mother} and {father}, live in another neighbourhood", { age: [18, 48], brings: ["mother", "father"], topic: ["parents", "origin"], w: 0.8 }),
   say("sus papás, {mother} y {father}, tienen una finquita en el Tolima", "{his|her} parents, {mother} and {father}, have a little farm in Tolima", { age: [20, 50], brings: ["mother", "father"], topic: ["parents", "origin"] }),
-  say("su papá, {father}, vive en Santander y le manda bocadillo cada mes", "{his|her} father, {father}, lives in Santander and sends guava sweets every month", { age: [18, 48], brings: ["father"], topic: ["parents", "origin"] }),
-  say("su mamá, {mother}, vive en la costa y siempre le pregunta si ya se abrigó", "{his|her} mother, {mother}, lives on the coast and always asks if {he|she} is wrapped up warm", { age: [18, 50], brings: ["mother"], topic: ["parents", "origin", "sea"] }),
-  say("su familia es del Pacífico y se reúne completa una vez al año", "{his|her} family is from the Pacific coast and all get together once a year", { topic: ["parents", "origin", "sea"] }),
-  say("su hermana {sister} vive cerca y almuerzan {juntos|juntas} los domingos", "{his|her} sister {sister} lives nearby and they have Sunday lunch together", { age: [22, 82], brings: ["sister"], topic: "siblings" }),
-  say("su hermana {sister} trabaja en Medellín", "{his|her} sister {sister} works in Medellín", { age: [24, 60], brings: ["sister"], topic: "siblings" }),
-  say("su hermano {brother} siempre le guarda puesto en la mesa", "{his|her} brother {brother} always keeps {him|her} a place at the table", { brings: ["brother"], topic: "siblings" }),
+  say("su papá, {father}, vive en Santander y le manda bocadillo cada mes", "{his|her} father, {father}, lives in Santander and sends guava sweets every month", { age: [18, 48], brings: ["father"], topic: ["parents", "origin"], w: 0.8 }),
+  say("su mamá, {mother}, vive en la costa y siempre le pregunta si ya se abrigó", "{his|her} mother, {mother}, lives on the coast and always asks if {he|she} is wrapped up warm", { age: [18, 50], brings: ["mother"], topic: ["parents", "origin", "sea"], w: 0.75 }),
+  say("su familia es del Pacífico y se reúne completa una vez al año", "{his|her} family is from the Pacific coast and all get together once a year", { topic: ["parents", "origin", "sea"], w: 0.7 }),
+  say("su hermana {sister} vive cerca y almuerzan {juntos|juntas} los domingos", "{his|her} sister {sister} lives nearby and they have Sunday lunch together", { age: [22, 82], brings: ["sister"], topic: "siblings", w: 0.7 }),
+  say("su hermana {sister} trabaja en Medellín", "{his|her} sister {sister} works in Medellín", { age: [24, 60], brings: ["sister"], topic: "siblings", w: 0.7 }),
+  say("su hermano {brother} siempre le guarda puesto en la mesa", "{his|her} brother {brother} always keeps {him|her} a place at the table", { brings: ["brother"], topic: "siblings", w: 0.6 }),
   say("su hermano {brother} vive en Cali y promete visita desde hace años", "{his|her} brother {brother} lives in Cali and has been promising to visit for years", { age: [24, 82], brings: ["brother"], topic: "siblings" }),
+  say("tiene {un hermano gemelo|una hermana gemela} en Barranquilla, y por teléfono todavía l{o|a} confunden", "{he|she} has a twin {brother|sister} in Barranquilla, and people still mix them up on the phone", { age: [18, 66], topic: "siblings", w: 0.45 }),
+  say("la abuela dejó un recetario, y los primos se lo turnan, un mes cada uno", "their grandmother left a recipe book, and the cousins take turns with it, a month each", { age: [26, 62], topic: ["cousins", "recipe", "grandmother"] }),
+  say("en el grupo de mensajes de la familia hay ochenta y dos personas, y todas dan los buenos días", "there are eighty-two people in the family group chat, and every one of them says good morning", { topic: "chat", w: 0.4 }),
   say("es {el|la} menor de siete hermanos", "{he|she} is the youngest of seven", { age: [35, 75], topic: "siblings" }),
   say("tiene tres sobrinos que adora", "{he|she} adores {his|her} three nephews", { age: [30, 82], topic: "nephews" }),
-  say("es {el tío favorito|la tía favorita} de dos sobrinas gemelas", "{he|she} is the favourite {uncle|aunt} of twin nieces", { age: [24, 82], topic: "nephews" }),
+  say("es {el tío favorito|la tía favorita} de dos sobrinas gemelas", "{he|she} is the favourite {uncle|aunt} of twin nieces", { age: [24, 82], topic: "nephews", w: 0.7 }),
+  say("con su hermano {brother} todavía discuten quién era el preferido de la mamá", "{he|she} and {his|her} brother {brother} still argue over who was their mother's favourite", { age: [40, 82], brings: ["brother"], topic: "siblings" }),
+  say("su hermana {sister} l{o|a} llama todas las noches, apenas se acaba la novela", "{his|her} sister {sister} calls every night, as soon as the soap opera ends", { age: [45, 82], brings: ["sister"], topic: "siblings" }),
+  say("fueron once hermanos, y para reunirse tienen que alquilar un salón", "there were eleven of them at home, and they have to hire a hall to get together", { age: [55, 82], topic: "siblings" }),
+  say("su sobrina {niece} l{o|a} llama a contarle los chismes de la familia", "{his|her} niece {niece} calls with all the family gossip", { age: [46, 82], brings: ["niece"], topic: "nephews" }),
+  say("le enseñó a manejar a su sobrina {niece}, y todavía frena desde el puesto de al lado", "{he|she} taught {his|her} niece {niece} to drive, and still brakes from the passenger seat", { age: [46, 74], brings: ["niece"], topic: "nephews" }),
+  say("su prima {cousin} es como otra hermana", "{his|her} cousin {cousin} is like another sister", { brings: ["cousin"], topic: "cousins", w: 0.45 }),
+  say("sus primos de Tunja llegan sin avisar dos veces al año", "{his|her} cousins from Tunja turn up unannounced twice a year", { age: [28, 82], topic: "cousins", w: 0.8 }),
+  say("tiene familia en Nariño, que le manda queso y noticias", "{he|she} has family in Nariño, who send cheese and news", { age: [25, 82], topic: "origin" }),
+  say("los domingos son veinte para almorzar en la casa de sus abuelos", "on Sundays there are twenty of them for lunch at {his|her} grandparents'", { age: [18, 45], topic: ["grandmother", "origin"] }),
+  say("su madrina todavía le manda una tarjeta con plata en cada cumpleaños", "{his|her} godmother still sends a birthday card with money in it", { age: [18, 52], topic: "godchildren", w: 0.7 }),
+  say("su primo maneja un bus intermunicipal, y lleva y trae los paquetes de la familia", "{his|her} cousin drives a long-distance coach, and carries the family's parcels back and forth", { age: [18, 66], topic: "cousins", w: 0.6 }),
+  say("su cuñado l{o|a} quiere convencer de montar un negocio de empanadas", "{his|her} brother-in-law is trying to talk {him|her} into opening an empanada business", { age: [24, 62], topic: "inlaws", w: 0.8 }),
+  say("su hermano {brother} le pide consejo para todo, y no le hace caso en nada", "{his|her} brother {brother} asks for advice about everything, and takes none of it", { age: [22, 66], brings: ["brother"], topic: "siblings", w: 0.8 }),
+  say("tiene cuatro ahijados, y se sabe los cumpleaños de todos", "{he|she} has four godchildren, and knows all their birthdays", { age: [38, 82], topic: "godchildren" }),
+  say("con su compadre {compadre} se conocen desde la escuela", "{he|she} and {his|her} old friend {compadre} have known each other since school", { age: [40, 82], brings: ["compadre"], topic: "friends" }),
+  say("su tía {aunt} le enseñó a cocinar, y todavía le corrige la sal", "{his|her} aunt {aunt} taught {him|her} to cook, and still says there is too much salt", { age: [22, 56], brings: ["aunt"], topic: "recipe", w: 0.7 }),
 ];
 
-// Every kind of place of places.mjs that a job may need. A job whose place the map does not have is nobody's.
-export const KINDS = ["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "plaza", "park", "court", "lake", "hospital", "health-post", "school", "market", "police", "police-post", "church", "congress", "city-hall", "museum", "library", "airport", "hotel"];
-// key, title, place, ages, strata, hours, tags
+// key, title, the kind of place of places.mjs where they do it (or null), ages, strata, hours, tags
 const job = (key, es, en, place, age, s, shifts, tags = [], when = {}) => ({ key, es, en, place, age, s, shifts: shifts.split(" "), tags: [key, ...tags], ...when });
 const RETIRED = { w: 3 }, COLONIAL = { zone: HAS.colonial, w: 5 }, AIRPORT = { zone: HAS.planes, w: 6 };
 const TRADES = [
@@ -165,16 +229,16 @@ const TRADES = [
   job("hairdresser", "peluquer{o|a}", "hairdresser", null, [19, 66], [1, 4], "day", ["salon", "counter"]),
   job("manicurist", "manicurista", "manicurist", null, [19, 58], [1, 3], "day", ["salon"]),
   job("tailor", "{sastre|modista}", "{tailor|dressmaker}", null, [28, 76], [1, 4], "day", ["own"]),
-  job("cobbler", "zapater{o|a}", "cobbler", null, [35, 76], [1, 3], "day", ["own"]),
+  job("cobbler", "reparador{|a} de zapatos", "cobbler", null, [35, 76], [1, 3], "day", ["own"]),
   job("florist", "florista", "florist", null, [22, 74], [1, 6], "day", ["own", "counter"]),
-  job("bookseller", "librer{o|a}", "bookseller", null, [28, 76], [2, 6], "day", ["own", "counter", "books"]),
+  job("bookseller", "dueñ{o|a} de una librería", "bookshop owner", null, [28, 76], [2, 6], "day", ["own", "counter", "books"]),
   job("librarian", "bibliotecari{o|a}", "librarian", "library", [24, 66], [2, 6], "day", ["books"]),
   job("museum-guide", "guía de museo", "museum guide", "museum", [22, 66], [2, 6], "day"),
   job("sacristan", "{sacristán|sacristana} de la catedral", "sexton of the cathedral", "church", [30, 76], [1, 3], "morning"),
-  job("clock-keeper", "{relojero|relojera} del Capitolio", "keeper of the Capitol's clocks", "congress", [36, 74], [2, 4], "day"),
+  job("clock-keeper", "encargad{o|a} de los relojes del Capitolio", "keeper of the Capitol's clocks", "congress", [36, 74], [2, 4], "day"),
   job("translator", "traductor{|a}", "translator", null, [25, 72], [3, 6], "day", ["languages", "freelance"]),
-  job("musician", "músic{o|a}", "musician", null, [20, 66], [1, 6], "evening", ["music", "freelance"]),
-  job("gardener", "jardiner{o|a}", "gardener", "park", [24, 72], [1, 3], "morning", ["garden"]),
+  job("musician", "guitarrista", "guitarist", null, [20, 66], [1, 6], "evening", ["music", "freelance"]),
+  job("gardener", "encargad{o|a} de jardines", "gardener", "park", [24, 72], [1, 3], "morning", ["garden"]),
   job("lake-keeper", "cuidador{|a} del lago", "lake keeper", "lake", [26, 70], [1, 3], "morning day", ["garden"]),
   job("dog-walker", "paseador{|a} de perros", "dog walker", "park", [18, 42], [1, 6], "morning"),
   job("coach", "entrenador{|a} de fútbol", "football coach", "court", [24, 66], [1, 3], "evening"),
@@ -183,12 +247,12 @@ const TRADES = [
   job("courier", "mensajer{o|a} en bicicleta", "bicycle courier", null, [18, 45], [1, 4], "day"),
   job("nanny", "niñer{o|a}", "nanny", null, [20, 62], [1, 4], "day"),
   job("yoga", "instructor{|a} de yoga", "yoga teacher", null, [22, 62], [3, 6], "morning evening", ["freelance"]),
-  job("home", "{amo|ama} de casa", "homemaker", null, [28, 76], [1, 6], "none"),
+  job("home", "{amo|ama} de casa", "homemaker", null, [28, 76], [1, 6], "none", [], { married: true, w: 2 }),
 
   job("artisan", "artesan{o|a}", "artisan", null, [22, 78], [3, 3], "day", ["own"], COLONIAL),
   job("restorer", "restaurador{|a} de muebles antiguos", "antique furniture restorer", null, [28, 78], [3, 3], "day", ["own"], COLONIAL),
   job("guide", "guía de turismo", "tour guide", null, [21, 66], [3, 3], "morning day", ["languages"], COLONIAL),
-  job("old-books", "librer{o|a} de libros usados", "second-hand bookseller", null, [28, 80], [3, 3], "day", ["own", "counter", "books"], COLONIAL),
+  job("old-books", "vendedor{|a} de libros usados", "second-hand bookseller", null, [28, 80], [3, 3], "day", ["own", "counter", "books"], COLONIAL),
   job("puppeteer", "titiriter{o|a}", "puppeteer", null, [22, 74], [3, 3], "evening", ["freelance"], COLONIAL),
 
   job("pilot", "piloto de avión", "airline pilot", "airport", [28, 60], [3, 6], "morning night"),
@@ -202,8 +266,8 @@ const TRADES = [
   job("retired-driver", "conductor{|a} de bus jubilad{o|a}", "retired bus driver", null, [62, 82], [1, 3], "none", ["retired"], RETIRED),
   job("retired-railway", "ferroviari{o|a} jubilad{o|a}", "retired railway worker", null, [66, 82], [1, 3], "none", ["retired"], RETIRED),
   job("retired-tailor", "{sastre jubilado|modista jubilada}", "retired {tailor|dressmaker}", null, [62, 82], [1, 4], "none", ["retired"], RETIRED),
-  job("retired-postman", "carter{o|a} jubilad{o|a}", "retired {postman|postwoman}", null, [62, 82], [1, 4], "none", ["retired"], RETIRED),
-  job("retired-musician", "músic{o|a} de orquesta jubilad{o|a}", "retired dance band musician", null, [62, 82], [1, 6], "none", ["retired", "music"], RETIRED),
+  job("retired-postman", "emplead{o|a} del correo jubilad{o|a}", "retired postal worker", null, [62, 82], [1, 4], "none", ["retired"], RETIRED),
+  job("retired-musician", "trompetista jubilad{o|a}", "retired trumpeter", null, [62, 82], [1, 6], "none", ["retired", "music"], RETIRED),
   job("retired-telephonist", "telefonista jubilad{o|a}", "retired telephone operator", null, [64, 82], [1, 4], "none", ["retired"], RETIRED),
   job("retired-nurse", "enfermer{o|a} jubilad{o|a}", "retired nurse", null, [60, 82], [1, 6], "none", ["retired"], RETIRED),
   job("retired-carpenter", "carpinter{o|a} jubilad{o|a}", "retired carpenter", null, [62, 82], [1, 3], "none", ["retired"], RETIRED),
@@ -221,13 +285,13 @@ export const REASONS = [
   say("cocina en una casa de por aquí", "cooks in a house near here", { job: ["house-cook"], w: 60 }),
   say("cuida a los niños de una casa de por aquí", "looks after the children of a house near here", { job: ["nanny"], w: 60 }),
   say("trajo a alguien hasta aquí en el taxi y está estirando las piernas", "brought a passenger here and is stretching {his|her} legs", { job: ["taxi"], w: 60 }),
-  say("termina su ruta por aquí y está en el descanso", "ends {his|her} route near here and is on a break", { job: ["bus", "school-bus"], w: 60 }),
+  say("termina su ruta por aquí y está en el descanso", "ends {his|her} route near here and is on a break", { near: true, job: ["bus", "school-bus"], w: 60 }),
   say("vende por aquí porque pasa más gente que en su barrio", "sells around here because more people walk by than back home", { job: ["sells"], w: 50 }),
   say("vino a hacer una entrega", "came to make a delivery", { job: ["courier", "delivery"], w: 60 }),
   say("tiene una obra por aquí", "is working on a building site near here", { job: ["build"], w: 60 }),
   say("vino a hacer un arreglo en una casa", "came to fix something in a house", { job: ["repairs"], w: 60 }),
-  say("dicta clase por aquí", "teaches near here", { job: ["teach"], w: 40 }),
-  say("estudia por aquí cerca", "studies near here", { job: ["study"], w: 20 }),
+  say("dicta clase por aquí", "teaches near here", { near: true, job: ["teach"], w: 40 }),
+  say("estudia por aquí cerca", "studies near here", { near: true, job: ["study"], w: 20 }),
   say("vino a hacer un trabajo en grupo y l{o|a} dejaron esperando", "came to do a group assignment and has been left waiting", { job: ["study"], w: 10 }),
   say("vino a visitar a su {childAway:hijo|hija} {childAway}", "came to visit {his|her} {childAway:son|daughter} {childAway}", { childAway: [18, 62], w: 5, topic: "childAway" }),
   say("vino a cuidar a {grandchild} esta tarde", "came to look after {grandchild} this afternoon", { grandchild: [1, 11], w: 5, topic: "grandchild" }),
@@ -334,8 +398,8 @@ export const LIKES = [
 export const WORRIES = [
   say("que el arriendo suba otra vez en enero", "the rent going up again in January", { s: [1, 4], topic: "home" }),
   say("la cuota de la casa, que va para largo", "the mortgage, which has years to go", { s: [3, 6], age: [28, 60], topic: "home" }),
-  say("llegar tarde, porque el bus no perdona", "being late, because the bus waits for nobody", { s: [1, 4], job: ["work", "study"], nojob: ["drive", "own"], topic: "bus", w: 1 }),
-  say("no pasar estadística", "failing statistics", { job: ["study"], nojob: ["night-school"], topic: "exam" }),
+  say("llegar tarde, porque el bus no perdona", "being late, because the bus waits for nobody", { s: [1, 4], job: ["work", "study"], nojob: ["drive", "own", "courier", "delivery"], topic: "bus", w: 1 }),
+  say("no pasar estadística", "failing statistics", { job: ["maths", "nursing-student", "vet-student"], nojob: ["night-school"], topic: "exam" }),
   say("la tesis, que sigue en la página tres", "{his|her} thesis, which is still on page three", { job: ["study"], nojob: ["night-school"], age: [21, 33], topic: "exam" }),
   say("no saber todavía en qué va a trabajar", "not knowing yet what work {he|she} will do", { job: ["study"], nojob: ["night-school"], topic: "future" }),
   say("que todos sus amigos parezcan saber qué hacer con la vida", "all {his|her} friends seeming to know what to do with their lives", { age: [18, 32], topic: "future" }),
@@ -397,8 +461,8 @@ export const WISHES = [
   say("hacer su propio videojuego", "to make {his|her} own video game", { job: ["software", "designer", "systems-student", "design-student"], topic: "games" }),
   say("unas vacaciones de verdad, sin que l{o|a} llamen", "a real holiday, with nobody calling {him|her}", { job: ["work"], age: [25, 66], topic: "rest", w: 1 }),
   say("trabajar menos y leer más", "to work less and read more", { job: ["work"], s: [3, 6], age: [28, 66], topic: "rest", w: 2 }),
-  say("echarle a la casa el piso que le falta", "to build the floor {his|her} house is still missing", { zone: HAS.hill, age: [28, 78], topic: "home", w: 2 }),
-  say("una casa con patio y un limonero", "a house with a yard and a lemon tree", { zone: HAS.flats, topic: "home" }),
+  say("echarle a la casa el piso que le falta", "to build the floor {his|her} house is still missing", { zone: HAS.hill, dwelling: "house", age: [28, 78], topic: "home", w: 2 }),
+  say("una casa con patio y un limonero", "a house with a yard and a lemon tree", { zone: HAS.flats, dwelling: "flat", topic: "home" }),
   say("que {child} entre a la universidad", "for {child} to get into university", { child: [14, 17], topic: "child" }),
   say("que {childAway} venga a almorzar más seguido", "for {childAway} to come to lunch more often", { childAway: [18, 62], topic: "childAway" }),
   say("enseñarle a {grandchild} a hacer cometas", "to teach {grandchild} to make kites", { grandchild: [5, 14], topic: "grandchild" }),
@@ -409,6 +473,9 @@ export const WISHES = [
   say("aprender a nadar", "to learn to swim", { topic: "swim" }),
   say("aprender a tocar guitarra", "to learn to play the guitar", { nojob: ["music"], topic: "music" }),
   say("bailar salsa sin contar los pasos en voz alta", "to dance salsa without counting the steps out loud", { nojob: ["dance"], topic: "dance" }),
+  say("aprender a silbar con los dedos", "to learn to whistle with two fingers"),
+  say("tener una biblioteca de esas que llevan escalera", "to have one of those bookcases with a ladder"),
+  say("ganarse por fin un concurso de la radio", "to win a radio contest at last", { nojob: ["radio"] }),
   say("ver nevar una vez en la vida", "to see snow once in {his|her} life", { topic: "travel" }),
   say("montar en globo", "to ride in a hot-air balloon", { topic: "travel" }),
   say("conocer el Amazonas", "to see the Amazon", { topic: "travel" }),
@@ -422,17 +489,17 @@ export const WISHES = [
   say("bailar otra vez hasta el amanecer", "to dance until dawn one more time", { age: [58, 82], topic: "dance" }),
   say("manejar el computador sin pedirle ayuda a nadie", "to use the computer without asking anybody for help", { age: [60, 82] }),
   say("celebrar los ochenta con todos los amigos en una sola mesa", "to turn eighty with all {his|her} friends at one table", { age: [68, 79], topic: "friends" }),
-  say("un parque con árboles en su cuadra", "a park with trees on {his|her} street", { zone: HAS.court, topic: "neighbourhood" }),
+  say("un parque con árboles en su cuadra", "a park with trees on {his|her} street", { zone: HAS.working, topic: "neighbourhood" }),
   say("que le pongan luces a la cancha para jugar de noche", "for the court to get lights, to play at night", { zone: HAS.court, topic: "football" }),
   say("cruzar el lago a nado", "to swim across the lake", { zone: HAS.lake, age: [18, 60], topic: "swim" }),
   say("una terraza llena de matas", "a terrace full of plants", { zone: HAS.flats, topic: "plants" }),
-  say("que su casa vieja cumpla otros doscientos años", "for {his|her} old house to last another two hundred years", { zone: HAS.colonial, topic: "home" }),
+  say("que su casa vieja cumpla otros doscientos años", "for {his|her} old house to last another two hundred years", { zone: HAS.colonial, dwelling: "house", topic: "home" }),
   say("montar en uno de los aviones que pasan por encima de su casa", "to fly in one of the planes that pass over {his|her} house", { zone: HAS.planes, nojob: ["pilot", "attendant"], topic: "travel" }),
 ];
 
 // Favourites. The first nine colours are the keys of `top` and `cap` in looks.mjs.
 export const COLOURS = {
-  red: both("el rojo", "red"), orange: both("el naranja", "orange"), yellow: both("el amarillo", "yellow"), green: both("el verde", "green"), teal: both("el verde azulado", "teal"), blue: both("el azul", "blue"), purple: both("el morado", "purple"), pink: both("el rosado", "pink"), white: both("el blanco", "white"),
+  red: both("el rojo", "red"), orange: both("el naranja", "orange"), yellow: both("el amarillo", "yellow"), green: both("el verde", "green"), teal: both("el aguamarina", "teal"), blue: both("el azul", "blue"), purple: both("el morado", "purple"), pink: both("el rosado", "pink"), white: both("el blanco", "white"),
   black: both("el negro", "black"), wine: both("el vinotinto", "wine red"), sky: both("el azul cielo", "sky blue"), lilac: both("el lila", "lilac"), brown: both("el café", "brown"), gold: both("el dorado", "gold"), grey: both("el gris", "grey"),
 };
 export const ANIMALS = [
@@ -462,10 +529,10 @@ export const FOODS = [
 export const WORDS = [
   say("sumercé", "my dear", { age: [45, 82], form: "usted", w: 4 }), say("¡qué pena con usted!", "so sorry to trouble you!", { form: "usted", w: 2 }), say("¿cómo le acabó de ir?", "how did it all turn out?", { form: "usted", age: [35, 82] }),
   say("¿sí me entiende?", "you know what I mean?", { form: "usted" }), say("hágale", "go for it", { form: "usted", age: [18, 66], w: 2 }), say("cuénteme", "tell me", { form: "usted" }), say("imagínese", "just imagine", { form: "usted", age: [30, 82] }),
-  say("como le digo", "as I was saying", { form: "usted", age: [38, 82] }), say("hágame un catorce", "do me a favour", { form: "usted", age: [45, 82] }), say("¿si pilla?", "get it?", { form: "usted", age: [18, 34], s: [1, 3], w: 2 }),
+  say("como le digo", "as I was saying", { form: "usted", age: [38, 82] }), say("hágame un catorce", "do me a favour", { form: "usted", age: [45, 82] }), say("¿sí pilla?", "get it?", { form: "usted", age: [18, 34], s: [1, 3], w: 2 }),
   say("¿me entiendes?", "you see?", { form: "tu" }), say("dale", "go for it", { form: "tu", age: [18, 50], w: 2 }), say("cuéntame", "tell me", { form: "tu" }), say("imagínate", "just imagine", { form: "tu" }), say("¡qué pena contigo!", "so sorry to bother you!", { form: "tu", w: 2 }), say("¿te parece?", "how does that sound?", { form: "tu" }),
   say("¡carachas!", "goodness me!", { age: [60, 82], w: 3 }), say("¡ala!", "I say!", { age: [62, 82], s: [3, 6], w: 3 }), say("en mis tiempos", "in my day", { age: [60, 82], w: 3 }), say("mijo", "my boy", { age: [60, 82], w: 3 }), say("hombre", "man", { sex: "m", age: [38, 82] }),
-  say("a la orden", "at your service", { job: ["counter", "street", "own"], w: 8 }), say("bien pueda, siga", "come in, come in", { job: ["counter", "food"], w: 5 }), say("mi rey", "my king", { job: ["street", "salon", "market"], sex: "f", w: 5 }), say("con mucho gusto", "with pleasure", { job: ["work"], w: 1 }),
+  say("a la orden", "at your service", { job: ["counter", "street", "own"], w: 8 }), say("bien pueda, siga", "come in, come in", { form: "usted", job: ["counter", "food"], w: 5 }), say("mi rey", "my king", { job: ["street", "salon", "market"], sex: "f", w: 5 }), say("con mucho gusto", "with pleasure", { job: ["work"], w: 1 }),
   say("vecino", "neighbour", { age: [25, 82], s: [1, 4], w: 2 }), say("parce", "mate", { age: [18, 40], w: 3 }), say("de una", "right away", { age: [18, 45], w: 2 }), say("a lo bien", "for real", { age: [18, 34], s: [1, 3], w: 2 }), say("bacano", "cool", { age: [18, 52] }), say("severo", "awesome", { age: [18, 32] }),
   say("chévere", "great", { age: [18, 70] }), say("tal cual", "exactly", { age: [18, 52] }), say("súper", "super", { age: [18, 42] }), say("¡qué nota!", "how great!", { age: [34, 64] }), say("¡qué jartera!", "what a drag!", { age: [18, 64] }), say("mucho camello", "loads of work", { age: [20, 62], job: ["work"], w: 1 }),
   say("pilas", "watch out", { age: [18, 62] }), say("fresco", "no worries", { age: [18, 52] }), say("¿quiubo?", "what's up?", { age: [18, 64] }), say("al pelo", "just perfect", { age: [28, 78] }), say("¡qué belleza!", "how lovely!", { age: [30, 82] }), say("listo", "all right then"), say("ni modo", "oh well"), say("la verdad", "to be honest"), say("eso sí", "mind you"), say("¡uy, no!", "oh no!"),
@@ -473,25 +540,33 @@ export const WORDS = [
   say("espere que pase el avión", "wait till the plane goes by", { zone: HAS.planes, form: "usted", w: 6 }), say("¡pero qué chusco!", "how charming!", { zone: HAS.colonial, age: [50, 82], w: 6 }), say("regio", "splendid", { zone: HAS.colonial, age: [40, 82], w: 6 }), say("mi chino", "my lad", { zone: HAS.colonial, age: [55, 82], w: 5 }), say("el centro histórico tiene lo suyo", "the old quarter has its charm", { zone: HAS.colonial, w: 4 }),
 ];
 export const PACES = [
-  say("tranquilo", "easy", { w: 2 }), say("pausado y claro", "calm and clear", { age: [35, 82] }), say("despacio, como quien tiene toda la tarde", "slow, as if there were all afternoon", { age: [55, 82], w: 2 }), say("rápido, casi sin puntos", "fast, hardly stopping for breath", { age: [18, 60], w: 2 }),
-  say("bajito y corto", "soft and brief", { nerve: ["shy"], w: 2 }), say("fuerte, como de un andén al otro", "loud, as if from across the street", { nerve: ["brave", "stubborn"] }), say("con pausas para pensar", "with pauses to think"), say("cantadito", "with a lilt"),
-  say("con la cortesía de antes, sin afán", "with old-fashioned courtesy, in no hurry", { zone: HAS.colonial, age: [45, 82], w: 6 }),
+  say("tranquilo", "easy", { unlike: ["always in a hurry", "easily startled"], w: 2 }), say("pausado y claro", "calm and clear", { age: [35, 82], unlike: ["always in a hurry", "easily startled"] }),
+  say("despacio, como quien tiene toda la tarde", "slow, as if there were all afternoon", { age: [55, 82], unlike: ["always in a hurry", "easily startled"], w: 2 }),
+  say("rápido, casi sin puntos", "fast, hardly stopping for breath", { age: [18, 60], unlike: ["quiet", "calm", "patient", "a good listener", "serious"], w: 2 }),
+  say("bajito y corto", "soft and brief", { nerve: ["shy"], unlike: ["fond of gossip", "fond of parties"], w: 2 }), say("fuerte, como de un andén al otro", "loud, as if from across the street", { nerve: ["brave", "stubborn"], unlike: ["quiet", "calm", "a good listener"] }),
+  say("con pausas para pensar", "with pauses to think", { unlike: ["always in a hurry"] }), say("cantadito", "with a lilt", { unlike: ["serious", "grumpy with a good heart"] }),
+  say("atropellado, como si l{o|a} estuvieran esperando", "tumbling, as if somebody were waiting for {him|her}", { unlike: ["quiet", "calm", "patient", "a good listener", "serious"] }),
+  say("con la cortesía de antes, sin afán", "with old-fashioned courtesy, in no hurry", { zone: HAS.colonial, age: [45, 82], unlike: ["always in a hurry", "easily startled"], w: 6 }),
 ];
 
 // What is on their mind: whole sentences, the hook of a conversation.
 export const STORIES = [
   say("Le contó a todo el mundo que vio un televisor corriendo por la calle, y nadie le cree.", "{He|She} has told everybody about the TV set {he|she} saw running down the street, and nobody believes {him|her}.", { w: 2 }),
-  say("Caminó quince cuadras porque el bus que pasa cada cinco minutos no pasó en media hora.", "{He|She} walked fifteen blocks because the bus that comes every five minutes did not come for half an hour.", { s: [1, 4], nojob: ["drive"], topic: "bus" }),
-  say("Se queda dormid{o|a} en el bus y así ha conocido barrios que ni sabía que existían.", "{He|She} keeps falling asleep on the bus and has got to know neighbourhoods {he|she} never knew existed.", { s: [1, 4], nojob: ["drive"], topic: "bus" }),
+  say("Caminó quince cuadras porque el bus que pasa cada cinco minutos no pasó en media hora.", "{He|She} walked fifteen blocks because the bus that comes every five minutes did not come for half an hour.", { s: [1, 4], nojob: ["drive", "courier", "delivery"], topic: "bus" }),
+  say("Se queda dormid{o|a} en el bus y así ha conocido barrios que ni sabía que existían.", "{He|She} keeps falling asleep on the bus and has got to know neighbourhoods {he|she} never knew existed.", { s: [1, 4], nojob: ["drive", "courier", "delivery"], topic: "bus" }),
   say("Se encontró un llavero con un pato de peluche y anda preguntando de quién es.", "{He|She} found a set of keys with a fluffy duck on it and is asking around for the owner."),
   say("En marzo le prestó el paraguas a un vecino, y todos los días lo ve pasar con él como si nada.", "{He|She} lent a neighbour an umbrella in March, and sees him walk by with it every day as if nothing had happened.", { topic: "neighbour" }),
-  say("Busca la receta del ajiaco de su abuela: le falta un ingrediente y en la familia nadie confiesa cuál es.", "{He|She} is after {his|her} grandmother's ajiaco recipe: one ingredient is missing and nobody in the family will say which.", { food: "ajiaco", topic: "recipe" }),
+  say("Busca la receta del ajiaco de su abuela: le falta un ingrediente y en la familia nadie confiesa cuál es.", "{He|She} is after {his|her} grandmother's ajiaco recipe: one ingredient is missing and nobody in the family will say which.", { topic: "recipe" }),
   say("Se ganó una licuadora en una rifa y ya tenía dos; la cambia por una plancha.", "{He|She} won a blender in a raffle and already had two; {he|she} would swap it for an iron."),
   say("El número de su boleta salió en la rifa del barrio, y ahora no encuentra la boleta.", "{His|Her} number came up in the neighbourhood raffle, and now {he|she} cannot find the ticket."),
   say("Quedó de llevar el postre a una reunión esta noche y se acaba de acordar.", "{He|She} promised to bring the dessert to a get-together tonight and has only just remembered.", { hours: ["morning", "day", "none"] }),
+  say("Cambió la clave del celular para tener más cuidado, y ahora no se acuerda de cuál puso.", "{He|She} changed the password on {his|her} phone to be more careful, and now cannot remember what it is."),
+  say("Encontró su cuaderno de primero de primaria: decía que de grande iba a ser astronauta.", "{He|She} found {his|her} first school notebook: it says {he|she} was going to be an astronaut."),
+  say("Quiso arreglar una gotera en la cocina, y ahora tiene dos.", "{He|She} tried to fix a leak in the kitchen, and now there are two.", { nojob: ["repairs", "build"], topic: "home" }),
+  say("Hace un mes le contesta los buenos días a un señor que en realidad está saludando al perro.", "For a month {he|she} has been answering the good mornings of a man who is in fact talking to the dog."),
   say("Un desconocido l{o|a} saludó por el nombre y lleva todo el día tratando de acordarse de dónde lo conoce.", "A stranger greeted {him|her} by name, and {he|she} has spent all day trying to remember where they met."),
   say("Sembró un tomate en una lata y ya le salió la primera flor; le toma una foto diaria.", "{He|She} planted a tomato in a tin and it has its first flower; {he|she} takes a picture of it every day.", { topic: "plants" }),
-  say("El vecino de arriba está aprendiendo a tocar trompeta, y lo peor es que ya le está gustando.", "The upstairs neighbour is learning the trumpet, and the worst part is that {he|she} is starting to like it.", { zone: HAS.flats, topic: "neighbour" }),
+  say("El vecino de al lado está aprendiendo a tocar trompeta, y lo peor es que ya le está gustando.", "The neighbour next door is learning the trumpet, and the worst part is that {he|she} is starting to like it.", { topic: "neighbour" }),
   say("Sueña con la misma casa desde hace años, y hoy vio una igualita.", "{He|She} has dreamt of the same house for years, and today {he|she} saw one exactly like it.", { topic: "home" }),
   say("Dejó el portacomidas en el bus; se lo devolvieron vacío, lavado y con una nota que pedía la receta.", "{He|She} left {his|her} lunch box on the bus; it came back empty, washed and with a note asking for the recipe.", { topic: "bus" }),
   say("Con sus hermanos no se ponen de acuerdo sobre el piano de la familia: pesa una tonelada y nadie lo quiere.", "{He|She} and {his|her} brothers and sisters cannot agree about the family piano: it weighs a ton and nobody wants it.", { age: [30, 78] }),
@@ -508,26 +583,32 @@ export const STORIES = [
 
   say("Desde su ventana se ve toda la ciudad prendida, y tiene una libreta con las luces que ya reconoce.", "From {his|her} window you can see the whole city lit up, and {he|she} keeps a notebook of the lights {he|she} knows.", { zone: HAS.hill, topic: "hill" }),
   say("Contó las gradas para subir a su casa: son ciento doce, y ya les puso nombre a los descansos.", "{He|She} counted the steps up to {his|her} house: there are a hundred and twelve, and every landing has a name.", { zone: HAS.hill, topic: "hill" }),
+  say("Con los vecinos sembraron una huerta en un lote vacío, y la primera lechuga se la comió una gallina.", "{He|She} and the neighbours planted a vegetable patch on an empty lot, and a hen ate the first lettuce.", { zone: HAS.hill, topic: "plants" }),
   say("Con los vecinos están pintando las fachadas de la cuadra, y hay una discusión muy seria entre el amarillo y el azul.", "{He|She} and the neighbours are painting the housefronts on their street, and there is a very serious argument between yellow and blue.", { zone: HAS.hill, topic: "neighbour" }),
   say("Cada vez que va al Centro le encargan tantas cosas que tiene que hacer una lista por casas.", "Whenever {he|she} goes to the Centro {he|she} gets so many requests that {he|she} has to write a list house by house.", { outskirts: true, topic: "neighbour" }),
   say("El domingo es la final del torneo del barrio, y a su equipo le falta arquero.", "The neighbourhood final is on Sunday, and {his|her} team has no goalkeeper.", { zone: HAS.court, age: [18, 60], topic: "football" }),
-  say("En su cuadra hay un gato que duerme en una casa, desayuna en otra y almuerza en la suya.", "There is a cat on {his|her} street that sleeps in one house, has breakfast in another and lunch in {his|hers}.", { zone: HAS.barrio, animal: "cat" }),
-  say("L{o|a} pusieron a cargo de la lechona para el bazar de la cuadra, y nunca ha hecho una.", "{He|She} has been put in charge of the roast pork for the street fair, and {he|she} has never made one.", { zone: HAS.barrio, age: [25, 75], nojob: ["cooks"], food: "lechona", topic: "recipe" }),
-  say("Su cuadra le ganó a la de enfrente en el concurso de sancocho, y la revancha es este domingo.", "{His|Her} street beat the one opposite in the sancocho contest, and the rematch is this Sunday.", { zone: HAS.court, food: "sancocho", topic: "recipe" }),
+  say("En su cuadra hay un gato que duerme en una casa, desayuna en otra y almuerza en la suya.", "There is a cat on {his|her} street that sleeps in one house, has breakfast in another and lunch in {his|hers}.", { zone: HAS.barrio }),
+  say("L{o|a} pusieron a cargo de la lechona para el bazar de la cuadra, y nunca ha hecho una.", "{He|She} has been put in charge of the roast pork for the street fair, and {he|she} has never made one.", { zone: HAS.barrio, age: [25, 75], nojob: ["cooks"], topic: "recipe" }),
+  say("Su cuadra le ganó a la de enfrente en el concurso de sancocho, y la revancha es este domingo.", "{His|Her} street beat the one opposite in the sancocho contest, and the rematch is this Sunday.", { zone: HAS.barrio, topic: "recipe" }),
+  say("Los sábados sacan la mesa a la calle y comen con los vecinos, y esta semana le toca a {él|ella} el arroz.", "On Saturdays they take the table out to the street and eat with the neighbours, and this week the rice is up to {him|her}.", { zone: HAS.barrio, topic: "recipe" }),
+  say("En la tienda de la esquina dejan los recados de media cuadra, y hoy le tocó repartirlos.", "Half the street leaves its messages at the corner shop, and today it was {his|her} turn to pass them on.", { zone: HAS.barrio, topic: "neighbour" }),
   say("Hay un pato del lago que l{o|a} sigue a todas partes; ya le puso Ramón.", "One of the ducks on the lake follows {him|her} everywhere; {he|she} has named it Ramón.", { zone: HAS.lake, animal: "duck", topic: "lake" }),
   say("Sus vecinos hicieron una reunión de dos horas para escoger el color de los buzones.", "{His|Her} neighbours held a two-hour meeting to choose the colour of the mailboxes.", { zone: HAS.lake, topic: "neighbour" }),
+  say("Una vecina le regala limones cada semana, y no sabe cómo decirle que ya tiene doce frascos de mermelada.", "A neighbour gives {him|her} lemons every week, and {he|she} does not know how to say that there are already twelve jars of marmalade.", { zone: HAS.lake, topic: "recipe" }),
+  say("Se le voló la cometa al jardín de una vecina que no conocía, y ya van por el segundo café.", "{His|Her} kite flew into the garden of a neighbour {he|she} had never met, and they are now on their second coffee.", { zone: HAS.lake, topic: "neighbour" }),
   say("Invitó a toda la cuadra a un asado y ahora se acuerda de que no sabe prender el asador.", "{He|She} invited the whole street to a barbecue and now remembers that {he|she} cannot light the grill.", { zone: HAS.lake, age: [25, 75], nojob: ["cooks"], topic: "recipe" }),
   say("Se quedó encerrad{o|a} en el ascensor de un banco con una desconocida, y desde ese día almuerzan {juntos|juntas}.", "{He|She} got stuck in the lift of a bank with a stranger, and they have had lunch together ever since.", { zone: HAS.flats, topic: "neighbour" }),
   say("Ha probado seis cafés del barrio buscando uno que sepa como el de la casa de su abuela.", "{He|She} has tried six cafés in the area looking for a coffee that tastes like the one at {his|her} grandmother's.", { zone: HAS.cafes, nojob: ["coffee"], w: 2 }),
   say("En el café de siempre le guardan la mesa de la ventana, y hoy había alguien sentado ahí, leyendo su libro favorito.", "{His|Her} usual café keeps the window table for {him|her}, and today somebody was sitting there, reading {his|her} favourite book.", { zone: HAS.cafes, nojob: ["coffee"], w: 2 }),
-  say("Todo el edificio comparte la clave del internet, y nadie se acuerda de quién lo paga.", "The whole building shares one internet password, and nobody remembers who pays for it.", { zone: HAS.flats, age: [18, 50], topic: "neighbour" }),
+  say("Todo el edificio comparte la clave del internet, y nadie se acuerda de quién lo paga.", "The whole building shares one internet password, and nobody remembers who pays for it.", { zone: HAS.flats, dwelling: "flat", age: [18, 50], topic: "neighbour" }),
   say("Jura que una paloma de la plaza l{o|a} reconoce: se le para siempre en el mismo zapato.", "{He|She} swears that one of the plaza pigeons knows {him|her}: it always lands on the same shoe.", { zone: HAS.plaza, animal: "pigeon" }),
   say("En la plaza le pidieron que tomara una foto y terminó de testigo de una propuesta de matrimonio.", "Somebody in the plaza asked {him|her} to take a photo, and {he|she} ended up witnessing a marriage proposal.", { zone: HAS.plaza }),
+  say("Cerca de su casa hay tres relojes de pared a la vista, y con ninguno ha llegado a tiempo.", "There are three wall clocks in sight near {his|her} home, and {he|she} has never been on time by any of them.", { zone: HAS.plaza }),
   say("Vive cerca de una panadería y l{o|a} despierta el olor del pan a las cuatro de la mañana.", "{He|She} lives near a bakery, and the smell of bread wakes {him|her} at four in the morning.", { zone: HAS.flats, nojob: ["bakery"], hours: ["morning", "day", "none"], topic: "sleep" }),
   say("El taller de su cuadra tiene un radio que solo coge una emisora, y ya se sabe todos los comerciales.", "The repair shop on {his|her} street has a radio that only gets one station, and {he|she} knows all the adverts by heart.", { zone: HAS.flats, nojob: ["workshop"] }),
   say("Les puso nombre a los huecos de su cuadra, y al más grande le celebraron el cumpleaños con torta.", "{He|She} gave every pothole on {his|her} street a name, and the biggest one got a birthday cake.", { zone: HAS.flats }),
   say("En su casa hay un baúl de la bisabuela que nadie ha podido abrir, y hoy por fin viene el cerrajero.", "There is a trunk of {his|her} great-grandmother's at home that nobody can open, and today the locksmith is finally coming.", { zone: HAS.colonial, topic: "memories" }),
-  say("El papayuelo de su patio lo sembró el bisabuelo, y los turistas se asoman a tomarle fotos.", "{His|Her} great-grandfather planted the papayuelo tree in the yard, and tourists look in to photograph it.", { zone: HAS.colonial, topic: "plants" }),
+  say("El papayuelo de su patio lo sembró el bisabuelo, y los turistas se asoman a tomarle fotos.", "{His|Her} great-grandfather planted the papayuelo tree in the yard, and tourists look in to photograph it.", { zone: HAS.colonial, dwelling: "house", topic: "plants" }),
   say("Con tanta piedra en la calle los zapatos no le duran, y ya es {el mejor cliente|la mejor clienta} del zapatero.", "The cobbles wear {his|her} shoes out so fast that {he|she} is now the cobbler's best customer.", { zone: HAS.colonial, nojob: ["cobbler"] }),
   say("Todas las noches alguien toca guitarra debajo de su balcón, y nunca ha alcanzado a ver quién es.", "Every night somebody plays the guitar under {his|her} balcony, and {he|she} has never managed to see who.", { zone: HAS.colonial, topic: "neighbour" }),
   say("Reconoce los aviones por el ruido, y sabe cuál viene tarde sin mirar el reloj.", "{He|She} can tell the planes apart by their sound, and knows which one is late without looking at the clock.", { zone: HAS.planes }),
@@ -537,9 +618,9 @@ export const STORIES = [
   say("Hizo {solo|sola} el trabajo en grupo, y en la exposición los otros tres aplaudieron.", "{He|She} did the group project alone, and at the presentation the other three clapped.", { job: ["study"], topic: "exam" }),
   say("Se cambió de carrera hace un mes y todavía no les ha contado a sus papás.", "{He|She} changed degrees a month ago and has not told {his|her} parents yet.", { job: ["study"], nojob: ["night-school"], age: [18, 25], topic: "future" }),
   say("Es {el primero|la primera} de la familia que entra a la universidad, y la abuela se lo cuenta hasta al del bus.", "{He|She} is the first in the family to go to university, and {his|her} grandmother tells even the bus driver.", { job: ["study"], nojob: ["night-school"], s: [1, 3], age: [18, 27], topic: "future" }),
-  say("Se sienta en la primera fila del nocturno, y en el recreo es {él|ella} quien reparte las empanadas.", "{He|She} sits in the front row at night school, and at break time {he|she} is the one who hands out the empanadas.", { job: ["night-school"], food: "empanadas", topic: "exam", w: 30 }),
+  say("Se sienta en la primera fila del nocturno, y en el recreo es {él|ella} quien reparte las empanadas.", "{He|She} sits in the front row at night school, and at break time {he|she} is the one who hands out the empanadas.", { job: ["night-school"], topic: "exam", w: 30 }),
   say("Practica los vendajes en la casa: ya no queda un cojín sin vendar.", "{He|She} practises bandaging at home: there is not one cushion left without a bandage.", { job: ["nursing-student"], topic: "exam", w: 30 }),
-  say("Le tocó bañar a un gato en clase, y ganó el gato.", "{He|She} had to give a cat a bath in class, and the cat won.", { job: ["vet-student"], animal: "cat", w: 30 }),
+  say("Le tocó bañar a un gato en clase, y ganó el gato.", "{He|She} had to give a cat a bath in class, and the cat won.", { job: ["vet-student"], w: 30 }),
   say("Su maqueta viajó en bus con puesto propio: le tocó pagar dos pasajes.", "{His|Her} scale model travelled by bus in its own seat: {he|she} had to pay two fares.", { job: ["architecture-student"], topic: "bus", w: 30 }),
   say("Una señora le pidió en la calle una canción que no conoce, y desde entonces la está buscando.", "A lady in the street asked {him|her} for a song {he|she} does not know, and {he|she} has been looking for it ever since.", { job: ["music"], topic: "music" }),
   say("En el examen de cocina se le fue la mano en la sal, y el profesor repitió plato.", "{He|She} put too much salt in the exam dish, and the teacher asked for a second helping.", { job: ["cooking-student"], topic: "exam", w: 30 }),
@@ -557,14 +638,14 @@ export const STORIES = [
   say("Le llevaron un carro que «solo hace un ruidito», y adentro encontró una cuchara.", "Somebody brought {him|her} a car that 'just makes a little noise', and {he|she} found a spoon inside.", { job: ["workshop"], topic: "work" }),
   say("Una clienta le lleva galletas, y los compañeros ya se pelean por atenderla.", "One customer brings {him|her} biscuits, and the others at work now fight over who serves her.", { job: ["bank-teller", "drugstore"], topic: "work" }),
   say("Ha visto el final de doscientas películas y el comienzo de casi ninguna.", "{He|She} has seen the end of two hundred films and the beginning of hardly any.", { job: ["cinema"], topic: "films" }),
-  say("Un señor tanqueó y se fue sin su perro; el perro le ayudó a atender hasta que volvió.", "A man filled up and left without his dog; the dog helped {him|her} serve customers until he came back.", { job: ["petrol"], animal: "dog", topic: "work" }),
+  say("Un señor tanqueó y dejó olvidado el perro, que estuvo ayudando a atender hasta que volvieron por él.", "A man filled up and drove off without the dog, which helped to serve customers until he came back for it.", { job: ["petrol"], topic: "work" }),
   say("Hoy se acabó el arroz a las doce y cuarto, y hubo silencio en todo el restaurante.", "Today the rice ran out at a quarter past twelve, and the whole place went silent.", { job: ["cook"], topic: "work" }),
-  say("En la casa donde cocina le pidieron la receta de los fríjoles, y les dio una sin el secreto.", "The family {he|she} cooks for asked for {his|her} bean recipe, and {he|she} gave them one without the secret.", { job: ["house-cook"], food: "beans", topic: "recipe" }),
+  say("En la casa donde cocina le pidieron la receta de los fríjoles, y les dio una sin el secreto.", "The family {he|she} cooks for asked for {his|her} bean recipe, and {he|she} gave them one without the secret.", { job: ["house-cook"], topic: "recipe" }),
   say("Lleva una semana sin anotar los pedidos, para ejercitar la memoria, y hoy le sirvió sopa a quien pidió la cuenta.", "{He|She} has gone a week without writing orders down, to train {his|her} memory, and today served soup to somebody who asked for the bill.", { job: ["waiter"], topic: "work" }),
   say("Puso en la carta el plato de su mamá, y ella fue a decirle que así no es.", "{He|She} put {his|her} mother's dish on the menu, and she came in to say that is not how it is done.", { job: ["chef", "cafe-owner"], age: [25, 56], topic: ["recipe", "parents"] }),
   say("Tiene una foto de un niño entre las palomas, de hace veinte años, y quiere encontrarlo para dársela.", "{He|She} has a photo of a boy among the pigeons, taken twenty years ago, and wants to find him and give it to him.", { job: ["plaza-photographer"], topic: "work" }),
   say("Adivina el oficio de la gente por los zapatos, y hoy falló por primera vez en meses.", "{He|She} can tell people's jobs from their shoes, and today {he|she} got one wrong for the first time in months.", { job: ["shoeshiner"], topic: "work" }),
-  say("Las palomas ya l{o|a} saludan antes que a la estatua, y eso que la estatua lleva más años.", "The pigeons now greet {him|her} before the statue, and the statue has been there longer.", { job: ["corn-seller"], animal: "pigeon", topic: "work" }),
+  say("Las palomas ya l{o|a} saludan antes que a la estatua, y eso que la estatua lleva más años.", "The pigeons now greet {him|her} before the statue, and the statue has been there longer.", { job: ["corn-seller"], topic: "work" }),
   say("Un cliente le cuenta una película por capítulos, uno diario, y hoy le prometió el final.", "One customer is telling {him|her} a film in instalments, one a day, and has promised the ending for today.", { job: ["arepa-seller", "fruit-seller", "wafer-seller", "coffee-seller"], topic: "films" }),
   say("Le preguntaron para qué sirven las fracciones y terminó partiendo una torta para todo el salón.", "A pupil asked what fractions are for, and {he|she} ended up cutting a cake for the whole class.", { job: ["primary-teacher", "maths-teacher"], topic: "work" }),
   say("Tiene cuarenta exámenes por calificar, y con tal de no empezar ya limpió toda la casa.", "{He|She} has forty exams to mark, and has cleaned the whole house so as not to start.", { job: ["teach"], nojob: ["dance"], topic: "work" }),
@@ -572,7 +653,7 @@ export const STORIES = [
   say("Sale del turno de noche tan despistad{o|a} que hoy les dio las buenas noches a los del desayuno.", "{He|She} comes off the night shift so muddled that {he|she} said good night to the people having breakfast.", { job: ["work"], hours: ["night"], topic: "work" }),
   say("Las señoras del barrio le llevan sopa al puesto de salud, para que quien cuida también coma.", "The ladies of the neighbourhood bring soup to the health post, so that whoever does the caring eats too.", { job: ["health-post"], topic: "work" }),
   say("En las fiestas todo el mundo le sonríe con la boca cerrada.", "At parties everybody smiles at {him|her} with their mouth shut.", { job: ["dentist"], topic: "work" }),
-  say("Atiende a un loro que repite todo lo que dice el dueño, y ya sabe demasiado.", "One of {his|her} patients is a parrot that repeats everything its owner says, and {he|she} already knows too much.", { job: ["vet"], animal: "parrot", topic: "work" }),
+  say("Atiende a un loro que repite todo lo que dice el dueño, y ya sabe demasiado.", "One of {his|her} patients is a parrot that repeats everything its owner says, and {he|she} already knows too much.", { job: ["vet"], topic: "work" }),
   say("En las reuniones siempre hay alguien que le dice «una preguntica», y se le va la noche oyendo.", "At every party somebody says 'just one little question', and {he|she} spends the night listening.", { job: ["psychologist", "doctor", "lawyer"], topic: "work" }),
   say("Una señora le pidió ayuda para buscar las gafas, y las tenía puestas. Hoy le llevó tinto.", "A lady asked {him|her} to help find her glasses, and she was wearing them. Today she brought {him|her} a coffee.", { job: ["police"], topic: "work" }),
   say("Los niños de la cuadra le preguntan a qué hora prende la sirena, y ya le tocó prometerles una vuelta.", "The children on the block keep asking when {he|she} will turn the siren on, and {he|she} has had to promise them a ride.", { job: ["police"], topic: "work" }),
@@ -600,7 +681,7 @@ export const STORIES = [
   say("Dentro de un libro usado encontró una lista de mercado y una declaración de amor, y quiere saber qué pasó con esos dos.", "Inside a second-hand book {he|she} found a shopping list and a declaration of love, and wants to know what became of those two.", { job: ["books", "history-student"], topic: "work" }),
   say("Hoy le devolvieron un libro prestado en 1987, con una carta pidiendo perdón.", "Today somebody returned a book borrowed in 1987, with a letter saying sorry.", { job: ["librarian"], topic: "work" }),
   say("Un niño le preguntó si la estatua del museo se aburre de noche, y desde entonces le da las buenas noches.", "A child asked {him|her} whether the statue in the museum gets bored at night, and {he|she} has said good night to it ever since.", { job: ["museum-guide"], topic: "work" }),
-  say("Cada vez que toca las campanas, el perro de la esquina canta con ellas. Ya tiene público.", "Whenever {he|she} rings the bells, the dog on the corner sings along. It already has an audience.", { job: ["sacristan"], animal: "dog", topic: "work" }),
+  say("Cada vez que toca las campanas, el perro de la esquina canta con ellas. Ya tiene público.", "Whenever {he|she} rings the bells, the dog on the corner sings along. It already has an audience.", { job: ["sacristan"], topic: "work" }),
   say("El reloj grande se adelanta un minuto al día, y {él|ella} es {el único|la única} que lo sabe.", "The big clock gains a minute a day, and {he|she} is the only one who knows.", { job: ["clock-keeper"], topic: "work" }),
   say("Una turista le compró una vasija torcida, y le mandó la foto: la tiene de primera en la sala, en Japón.", "A tourist bought a crooked pot from {him|her} and sent a photo: it has pride of place in her living room, in Japan.", { job: ["artisan"], topic: "work" }),
   say("Dentro de un escritorio de cien años encontró un cajón secreto con una sola canica.", "Inside a hundred-year-old desk {he|she} found a secret drawer with a single marble in it.", { job: ["restorer"], topic: "work" }),
@@ -613,10 +694,10 @@ export const STORIES = [
   say("Un huésped llegó por una noche hace tres semanas, y ya ayuda a servir el desayuno.", "A guest came for one night three weeks ago, and now helps to serve breakfast.", { job: ["receptionist"], topic: "work" }),
   say("En la bodega apareció una caja sin dueño, y adentro hay cuatrocientos patos de caucho.", "A box nobody owns has turned up in the warehouse, with four hundred rubber ducks inside.", { job: ["warehouse"], topic: "work" }),
   say("Lleva dos días pensando cómo se dice «tusa» en inglés.", "{He|She} has spent two days trying to find an English word for 'tusa', what is left of you after a break-up.", { job: ["translator", "language-student", "english-teacher"], topic: "work" }),
-  say("Un colibrí vuelve cada año a la misma rama, y hoy llegó.", "A hummingbird comes back to the same branch every year, and today it arrived.", { job: ["garden"], animal: "hummingbird", topic: "work" }),
-  say("Ayer sacó ocho perros a la vez, y no quedó claro quién paseaba a quién.", "Yesterday {he|she} took out eight dogs at once, and it was not clear who was walking whom.", { job: ["dog-walker"], animal: "dog", topic: "work" }),
+  say("Un colibrí vuelve cada año a la misma rama, y hoy llegó.", "A hummingbird comes back to the same branch every year, and today it arrived.", { job: ["garden"], topic: "work" }),
+  say("Ayer sacó ocho perros a la vez, y no quedó claro quién paseaba a quién.", "Yesterday {he|she} took out eight dogs at once, and it was not clear who was walking whom.", { job: ["dog-walker"], topic: "work" }),
   say("Su equipo perdió ocho a uno, y celebraron el uno como si fuera la copa.", "{His|Her} team lost eight-one, and they celebrated the one as if it were the cup.", { job: ["coach"], topic: "football" }),
-  say("Se sabe el nombre de todos los gatos del edificio, pero no el de los dueños.", "{He|She} knows the name of every cat in the building, but not those of their owners.", { job: ["door"], animal: "cat", topic: "work" }),
+  say("Se sabe el nombre de todos los gatos del edificio, pero no el de los dueños.", "{He|She} knows the name of every cat in the building, but not those of their owners.", { job: ["door"], topic: "work" }),
   say("Le tocó llevar un ramo de flores, y la señora resultó ser su profesora de tercero.", "{He|She} had to deliver a bunch of flowers, and the lady turned out to be {his|her} third-grade teacher.", { job: ["courier", "delivery"], topic: "work" }),
   say("El niño que cuida aprendió a silbar, y ya van tres días.", "The little boy {he|she} looks after has learnt to whistle, and that was three days ago.", { job: ["nanny"], topic: "work" }),
   say("Enseña a respirar hondo, y esta mañana le gritó a un semáforo.", "{He|She} teaches people to breathe deeply, and this morning {he|she} shouted at a traffic light.", { job: ["yoga"], topic: "work" }),
