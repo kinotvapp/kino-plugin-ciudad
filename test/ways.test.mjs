@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { KIND, hash } from "../game/citizens.mjs";
-import { BUS_FROM, avenueCorners, createWays, lawnOf, stopsOf } from "../game/ways.mjs";
+import { BUS_FROM, avenueCorners, createWays, lawnOf, stopsOf, waitsOf } from "../game/ways.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
@@ -203,8 +203,8 @@ test("the bus stops where the map says, and far from there at the crosswalks of 
 });
 
 const map = await loadMap(), kinds = walkKindsOf(map), places = createPlaces(map, { kinds });
-const CITY = { cols: map.cols, rows: map.rows, kinds }, lawn = lawnOf(map), corners = stopsOf(map, kinds);
-const city = { ...CITY, ways: createWays({ ...CITY, lawn, stops: corners }) };
+const CITY = { cols: map.cols, rows: map.rows, kinds }, lawn = lawnOf(map), waits = waitsOf(map), corners = stopsOf(map, kinds);
+const city = { ...CITY, ways: createWays({ ...CITY, lawn, waits, stops: corners }) };
 // Every door: the homes' and those of the shops and the rest.
 const doors = [...places.homes, ...map.objects.filter((o) => o.type === "door")], cellOf = ({ x, y }) => Math.floor(y / T) * map.cols + Math.floor(x / T);
 const random = (k, salt) => hash(5, k, salt) >>> 3, pair = (k) => [doors[random(k, 1) % doors.length], doors[random(k, 2) % doors.length]];
@@ -232,6 +232,37 @@ test("in the city people keep off the lawn and the courts unless they live there
   assert.ok(over / 300 < 1, `${over / 300} cells of lawn a way`);
 });
 
+test("where people wait for a bus nobody walks through who has no business there: by the walls, not by the kerb", () => {
+  const rows = ["wwwwwwwwwwww", "wwwwwwwwwwww", "............"], waits = (c, r) => r === 1 && c >= 3 && c < 9, world = town(rows, { waits });
+  const through = (a, b, who) => fair(world, world.ways.wayBetween(a, b, who)).filter((i) => waits(i % 12, Math.floor(i / 12))).length;
+  for (let who = 0; who < 20; who++) {
+    assert.equal(through(at(0, 1), at(11, 1), who), 0);
+    assert.equal(through(at(11, 1), at(0, 0), who), 0);
+    assert.equal(through(at(0, 0), at(6, 1), who), 1, "to their own place there straight from the walls");
+    assert.equal(through(at(5, 1), at(6, 0), who), 1, "and out again");
+  }
+  // It is no wall: where there is no other way it leads through.
+  const narrow = town(["wwwwwwwwwwww", "............"], { waits: (c) => c >= 3 && c < 9 });
+  assert.equal(narrow.ways.wayBetween(at(0, 0), at(11, 0)).length, 11 * T);
+});
+
+test("in the city nobody walks through where people wait, but for those who live behind it", () => {
+  const spots = kinds.map((k, i) => k === WALK && waits(i % map.cols, Math.floor(i / map.cols)) ? 1 : 0);
+  assert.equal(spots.reduce((a, b) => a + b), 11 * 6 + 2 * 8, "people can stand at all of them, on the platforms too");
+  const kerb = map.objects.filter((o) => o.type === "stop" && o.properties.lines === "B");
+  let near = 0;
+  for (let k = 0; k < 400; k++) {
+    // along the avenue: from a door on one side of a stop to one on the other
+    const stop = kerb[k % kerb.length], by = doors.filter((d) => Math.abs(d.y - stop.y) < 12 * T && Math.abs(d.x - stop.x) < 45 * T);
+    const west = by.filter((d) => d.x < stop.x - 6 * T), east = by.filter((d) => d.x > stop.x + 6 * T);
+    if (!west.length || !east.length) continue;
+    const a = west[random(k, 3) % west.length], b = east[random(k, 4) % east.length], cells = walked(city, city.ways.wayBetween(a, b, k));
+    if (cells.some((i) => Math.abs(Math.floor(i / map.cols) - Math.floor(stop.y / T)) < 2 && Math.abs(i % map.cols - Math.floor(stop.x / T)) < 3)) near++;
+    assert.equal(cells.slice(1, -1).filter((i) => spots[i]).length, 0, `${cellOf(a)} to ${cellOf(b)}`);
+  }
+  assert.ok(near > 20, `only ${near} came by a stop`);
+});
+
 test("in the city the bus takes whoever goes far from corner to corner of the avenues", () => {
   const stops = new Set(corners.map(cellOf));
   let rides = 0;
@@ -248,7 +279,7 @@ test("in the city the bus takes whoever goes far from corner to corner of the av
 });
 
 test("a trip asked for little by little is the same, whatever is asked in between", () => {
-  const whole = createWays({ ...CITY, lawn, stops: corners }), sliced = createWays({ ...CITY, lawn, stops: corners });
+  const whole = createWays({ ...CITY, lawn, waits, stops: corners }), sliced = createWays({ ...CITY, lawn, waits, stops: corners });
   let pauses = 0, most = 0;
   for (let k = 0; k < 300; k++) {
     const [a, b] = pair(k), asked = sliced.ask(a, b, k), other = sliced.ask(...pair(k + 1000), k);

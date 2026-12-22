@@ -52,7 +52,7 @@ import { createClock } from "./clock.mjs";
 import { createPeople } from "./people.mjs";
 import { createPresence } from "./presence.mjs";
 import { createRoutines } from "./routines.mjs";
-import { createWays, lawnOf, stopsOf } from "./ways.mjs";
+import { createWays, lawnOf, stopsOf, waitsOf } from "./ways.mjs";
 import { createCard } from "./card.mjs";
 import { createPurse } from "./purse.mjs";
 import { createTalking } from "./talking.mjs";
@@ -298,7 +298,7 @@ const play = (() => {
     // Asked while people walk (never during load), so city is set and its clock is the one the lights and traffic run on.
     const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);
     // People walk cell to cell, so a cell with any solid in it is closed to them.
-    const stops = stopsOf(map, walk), ways = createWays({ cols, rows, kinds: walk, lawn: lawnOf(map), stops });
+    const stops = stopsOf(map, walk), ways = createWays({ cols, rows, kinds: walk, lawn: lawnOf(map), waits: waitsOf(map), stops });
     const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, manner: (id) => city.people.manner(id), next: ways.nextCell, perSector: 3, fills: (id) => city.presence.fills(id) });
     // Nobody runs or is thrown through a parked car. Only now: to the citizens the pavement beside a wall would be a closed-in strip.
     const busway = createBusway({ lines: transit.lines, width: BUS.width });

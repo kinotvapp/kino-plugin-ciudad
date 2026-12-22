@@ -252,8 +252,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 59708,
-      "sha256": "6ffdb8a916fa4f365e8ecfe038b2d9584c0c782f816b612b8664a4ad39c8363f"
+      "bytes": 59738,
+      "sha256": "e14d811f3a2d17cd654d6df8193036c1014c8449d97e253c1ccc7a6e964bac11"
     },
     {
       "path": "game/memory.mjs",
@@ -517,8 +517,8 @@
     },
     {
       "path": "game/ways.mjs",
-      "bytes": 15304,
-      "sha256": "7f96768819856cf528d2f5052d9fceb73331d1990f1c916ba44cd2bfa755c544"
+      "bytes": 15916,
+      "sha256": "a8617936092c796350f7ac8c144046f3dcc0c2a14f35d7a050bfa05217751f3f"
     }
   ],
   "packs": {}

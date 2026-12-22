@@ -1,7 +1,7 @@
 // How people walk from one door to another: by sidewalks and paths, over the street only straight across a crosswalk. Pure.
 //
-// createWays({ cols, rows, kinds, lawn, stops, tile = 32 }): kinds is cityKinds' grid; lawn(c, r) the open ground people would rather
-// not cross (lawnOf); stops [{ x, y }] where people wait for the bus (stopsOf). Points are { x, y } in units; `who`
+// createWays({ cols, rows, kinds, lawn, waits, stops, tile = 32 }): kinds is cityKinds' grid; lawn(c, r) the open ground people would rather
+// not cross (lawnOf); waits(c, r) where others wait for a bus, to be walked round (waitsOf); stops [{ x, y }] where people get on one (stopsOf). Points are { x, y } in units; `who`
 // is a person's id: each has their own side and streets, always the same. Two who walk side by side ask with one `who`.
 //   wayBetween(a, b, who)         { cells: [first, corners..., last], length } or null: cells as r * cols + c, length in units;
 //                                 the last ways asked for are kept and given again: not to be changed
@@ -27,11 +27,11 @@ const CORNER_FROM = 60; // cells: with no stop of the map nearer, the bus stops 
 const DX = [0, 1, 0, -1], DY = [1, 0, -1, 0]; // south, east, north, west: half of citizens' `dir`
 // What a way costs, in half cells: each cell, more over a lawn, a street to cross (they wait), a corner. A line (a row or a column of
 // cells) costs each person up to a fifth more: they keep to one side of the street, and choose among the streets that lead there.
-const CELL = 2, LAWN = 1, CROSSING = 4, SLOW = 120, TURN = 2, TENTHS = 10, TASTES = 3;
+const CELL = 2, LAWN = 1, WAITING = 12, CROSSING = 4, SLOW = 120, TURN = 2, TENTHS = 10, TASTES = 3;
 const KEPT = 512; // ways remembered
 const FAR = 0x7fffffff;
 
-export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], tile = 32 }) {
+export function createWays({ cols, rows, kinds, lawn = () => false, waits = () => false, stops = [], tile = 32 }) {
   const size = cols * rows, nodeAt = new Int32Array(size).fill(-1), open = [];
   for (let i = 0; i < size; i++) if (kinds[i] === WALK || kinds[i] === CROSS) { nodeAt[i] = open.length; open.push(i); }
   const cells = Int32Array.from(open), n = cells.length;
@@ -52,7 +52,7 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
   };
 
   // The graph: from every cell in each direction straight on `to` the first cell where one can turn or must stop, and its `cost`.
-  const to = new Int32Array(n * 4).fill(-1), cost = new Uint16Array(n * 4), over = cells.map((i) => lawn(i % cols, Math.floor(i / cols)) ? LAWN : 0);
+  const to = new Int32Array(n * 4).fill(-1), cost = new Uint16Array(n * 4), over = cells.map((i) => { const c = i % cols, r = Math.floor(i / cols); return (lawn(c, r) ? LAWN : 0) + (waits(c, r) ? WAITING : 0); });
   for (let d = 0; d < 4; d++) for (let k = 0; k < n; k++) {
     const a = DX[d] + DY[d] > 0 ? n - 1 - k : k, i = cells[a], j = step(i, d); // the furthest first: the rest of the way is known
     if (j < 0) continue;
@@ -251,6 +251,16 @@ export function lawnOf(map, tile = 32) {
     const x = (c + 0.5) * tile, y = (r + 0.5) * tile;
     return (map.tileAt("ground", c, r)?.id === 2 && !path.has(r * cols + c)) || courts.some((o) => x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h);
   };
+}
+
+/** waits for createWays: the cells by the stops of the map's layer `transit`. */
+export function waitsOf(map) {
+  const cells = new Set();
+  for (const { type, properties: p } of map.objects) if (type === "stop" && p?.wait) {
+    const [c0, r0, w, h] = p.wait.split(",").map(Number);
+    for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) cells.add(r * map.cols + c);
+  }
+  return (c, r) => cells.has(r * map.cols + c);
 }
 
 /** stops for createWays: the map's own (`stop` in its layer `transit`), and corners of the avenues where those are far. */

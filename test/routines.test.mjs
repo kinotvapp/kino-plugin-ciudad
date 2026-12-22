@@ -11,14 +11,14 @@ import { createPlaces } from "../game/places.mjs";
 import { HOURS, isOpen } from "../game/prices.mjs";
 import { createRoutines } from "../game/routines.mjs";
 import { LENT } from "../game/routines-data.mjs";
-import { createWays, lawnOf, stopsOf } from "../game/ways.mjs";
+import { createWays, lawnOf, stopsOf, waitsOf } from "../game/ways.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
 const MIN = 1000, DAY = 1440 * MIN, HOUR = 60 * MIN, WEEK = 7;
 const DAYS = Number(process.env.ROUTINE_DAYS ?? 14); // a fortnight has every kind of day; 60 were run once
 const map = await loadMap(), kinds = walkKindsOf(map), stops = stopsOf(map, kinds);
 const settled = JSON.parse(readFileSync(new URL("../game/assets/homes.json", import.meta.url), "utf8"));
-const places = createPlaces(map, { kinds, settled }), ways = createWays({ cols: map.cols, rows: map.rows, kinds, lawn: lawnOf(map), stops });
+const places = createPlaces(map, { kinds, settled }), ways = createWays({ cols: map.cols, rows: map.rows, kinds, lawn: lawnOf(map), waits: waitsOf(map), stops });
 const lookOf = (id) => hash(1, id, 10) % LOOKS.length;
 function ask(id, at = places) {
   const house = at.homeOf(id), { sx, sy } = sectorOf(id), mate = house.residents.find((o) => o !== id);
