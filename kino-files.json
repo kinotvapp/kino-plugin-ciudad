@@ -152,8 +152,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 24837,
-      "sha256": "6b4e46d52840ccf21973c8262829346639150f2b9b8f3830a7d930a8942f4d10"
+      "bytes": 24990,
+      "sha256": "4bf927da54cc1ad37c9ef517304f77e3b068a8fb772b3f55445c34a5d3522693"
     },
     {
       "path": "game/props.mjs",
