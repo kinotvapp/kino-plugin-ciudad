@@ -1,0 +1,241 @@
+// Kino buys, trains and reads (game/shopping.mjs), with the city's own map, prices, wallet and body. Then main.js with it, on the smallest
+// stand-ins. The presses are fingers on what draw() has painted.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createClock } from "../game/clock.mjs";
+import { createHealth } from "../game/health.mjs";
+import { loadTiled } from "../game/kit/tiled.mjs";
+import { createMoney } from "../game/money.mjs";
+import { createBody } from "../game/needs.mjs";
+import { createPlaces } from "../game/places.mjs";
+import { PRICES, isOpen, pesos, priceOf } from "../game/prices.mjs";
+import { createShopping } from "../game/shopping.mjs";
+
+const DT = 1000 / 60, W = 800, H = 360, CSS = 360 / 412, HOUR = 60000, DAY = 24 * HOUR, storage = { get: async () => null, set: async () => {} };
+const map = await loadTiled("city.tmj", { loadJson: async (u) => JSON.parse(readFileSync(new URL(`../game/assets/${u.split("/").pop()}`, import.meta.url))), loadImage: async () => null });
+const { objects } = map, places = createPlaces(map), all = places.workplaces(), of = (kind, sells) => all.find((w) => w.kind === kind && w.sells === sells);
+const SELL = ["tienda", "panaderia", "drogueria", "corrientazo", "market", "hospital", "health-post", "gasolinera", "stall"];
+const inBarrio = (kind, name) => all.find((w) => w.kind === kind && w.door && places.zoneAt(w.x, w.y).name.es === name);
+const cost = (n) => pesos(n).replace(" ", ""), near = (a, b) => Math.abs(a - b) < 0.01;
+
+function play({ hour = 12, start = 100000, at = inBarrio("tienda", "Centro"), stops = [], seller = true, list = places } = {}) {
+  const clock = createClock({ storage, start: hour * 60 }), { wallet } = createMoney({ storage, now: () => clock.ms, start }), health = createHealth(), body = createBody({ storage, now: () => clock.ms }), me = { x: 0, y: 0, w: 8, h: 8 };
+  const people = [], citizens = { get count() { return people.length; }, at: (i) => people[i] }, bought = [], written = [], events = [];
+  const shop = createShopping({ objects, places: list, citizens, transit: { stops }, wallet, body, clock, health, me });
+  shop.onBuy = (place, thing) => bought.push([place.key, thing]);
+  const ctx = new Proxy({ measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
+  let ready = true;
+  const g = {
+    clock, wallet, health, body, me, shop, people, bought, events, set ready(v) { ready = v; },
+    step(ms = DT) { for (let q = 0; q < ms - 1e-6; q += DT) { clock.advance(DT); const e = shop.update(DT, ready); if (e) events.push(e); } },
+    put(x, y) { me.x = x - 4; me.y = y - 4; g.step(); },
+    painted() { written.length = 0; shop.draw(ctx, W, H, CSS); return written.map((q) => q.s); },
+    tap(x, y) { g.painted(); const took = shop.down(x, y, 1); shop.up(1); return took; },
+    press: () => g.tap(W - 46, H - 46 - 76),
+    on(s) { g.painted(); const q = written.find((o) => o.s.startsWith(s)); assert.ok(q, `${s} is not there`); const took = g.tap(q.x, q.y); g.step(); return took; },
+    open() { g.press(); g.step(); assert.ok(shop.busy, "no panel"); return g.painted(); },
+    go(w) { if (w.seller) { people.length = 0; if (seller) people.push({ ...w.seller, sink: 0, out: 0 }); } const p = w.kind === "gasolinera" ? objects.find((o) => o.type === "pump" && Math.hypot(o.x - w.x, o.y - w.y) < 400) : null; g.put(p ? p.x + 16 : (w.buyers?.[0] ?? w).x, p ? p.y + 48 : (w.buyers?.[0] ?? w).y); },
+  };
+  g.go(at);
+  return g;
+}
+
+test("in reach: a door step, the buyers' cells, the pumps; not from further, not on a platform, not while he is busy", () => {
+  const shop = inBarrio("tienda", "Centro"), g = play({ at: shop });
+  assert.deepEqual(g.painted(), ["Corner shop"]);
+  assert.equal(g.tap(W - 46, H - 46), false, "the fist's own finger");
+  const alone = { ...places, workplaces: () => [shop] }, h = play({ at: shop, list: alone });
+  h.put(shop.x + 47, shop.y); assert.deepEqual(h.painted(), ["Corner shop"]);
+  h.put(shop.x + 49, shop.y); assert.deepEqual([h.painted(), h.press()], [[], false]);
+  const stall = of("stall", "arepas"), s = play({ at: stall, list: { ...places, workplaces: () => [stall] } });
+  for (const b of stall.buyers) { s.put(b.x + 14, b.y - 14); assert.deepEqual(s.painted(), ["Arepas"]); }
+  s.put(stall.buyers[0].x, stall.buyers[0].y + 26); assert.deepEqual(s.painted(), []);
+  assert.deepEqual(play({ at: of("gasolinera") }).painted(), ["Gas station"]);
+  assert.deepEqual(play({ at: shop, stops: [{ wait: { x: shop.x - 16, y: shop.y - 16, w: 32, h: 32 } }] }).painted(), []);
+  g.open();
+  g.ready = false; g.step();
+  assert.deepEqual([g.shop.busy, g.painted(), g.press()], [false, [], false]);
+});
+
+test("each place that sells is there with its things at the neighbourhood's prices, and nothing else is", () => {
+  for (const kind of [...SELL, "gym", "library"]) assert.ok(all.some((w) => w.kind === kind), kind);
+  const met = new Set();
+  for (const w of all) {
+    const g = play({ hour: 11.5, at: w, list: { ...places, workplaces: () => [w] } });
+    if (w.kind === "gym" || w.kind === "library") { assert.equal(g.painted().length, 1); continue; }
+    if (!SELL.includes(w.kind)) { assert.deepEqual(g.painted(), [], w.kind); continue; }
+    const seen = g.open(), barrio = places.zoneAt(w.x, w.y).name.es, things = w.sells ? [w.sells] : Object.keys(PRICES[w.kind]).filter((k) => k !== "mercado");
+    assert.equal(seen.filter((s) => /^\$\d/.test(s)).length, things.length);
+    for (const thing of things) assert.ok(seen.includes(cost(priceOf(w.kind, thing, barrio))), `${w.key} ${thing}`);
+    met.add(w.cart ? "cart" : w.sells ?? w.kind);
+  }
+  assert.deepEqual([...met].sort(), [...SELL.slice(0, -1), ...Object.keys(PRICES.stall).filter((k) => k !== "hot-dogs"), "cart"].sort()); // hot dogs are sold from the carts
+  assert.ok(play({ at: inBarrio("corrientazo", "Centro") }).open().includes("$16.000") && play({ at: inBarrio("corrientazo", "Chapinero") }).open().includes("$20.800"));
+  const cafe = { ...inBarrio("tienda", "Centro"), kind: "cafe" }; // the map has none yet
+  assert.ok(play({ at: cafe, list: { ...places, workplaces: () => [cafe] } }).open().includes("Cake"));
+});
+
+test("what is food feeds him, the rest does not, and every purchase does something", () => {
+  for (const w of [...SELL.slice(0, -1).map((k) => of(k)), ...Object.keys(PRICES.stall).map((s) => of("stall", s))]) {
+    for (const thing of w.sells ? [w.sells] : Object.keys(PRICES[w.kind]).filter((k) => k !== "mercado")) {
+      const g = play({ hour: 11.5, at: w, start: 1e6 }), eaten = [], { eat } = g.body;
+      g.body.eat = (x) => { eaten.push(x); return eat(x); };
+      g.health.hit(99); g.clock.advance(DAY); // when all of them are open
+      g.step();
+      const hungry = g.body.hunger, from = g.health.value;
+      g.open(); g.on(cost(priceOf(w.kind, thing, places.zoneAt(w.x, w.y).name.es)));
+      assert.deepEqual(g.bought, [[w.key, thing]]);
+      const gift = thing === "flowers" || thing === "sweets", care = ["drogueria", "hospital", "health-post", "gasolinera"].includes(w.kind);
+      assert.deepEqual(eaten, gift || care ? [] : [thing]);
+      assert.equal(g.body.hunger < hungry, !gift && !care, thing);
+      assert.equal(g.health.value - from >= (gift ? 0 : care ? 30 : 10) && (!gift || near(g.health.value, from)), true, thing);
+      assert.equal(g.shop.gift, gift ? thing : null);
+    }
+  }
+});
+
+test("paid once a press, with thanks and how he is; a double tap buys once", () => {
+  const g = play({ at: inBarrio("corrientazo", "Centro") });
+  g.clock.advance(23 * HOUR + 30 * 1000); g.step(); // nothing since yesterday
+  assert.ok(g.open().includes("Kino is hungry"));
+  g.on("$16.000"); g.on("$16.000");
+  assert.deepEqual([g.wallet.balance, g.bought.length, g.wallet.last.n], [84000, 1, -16000]);
+  const seen = g.painted();
+  assert.ok(seen.includes("Enjoy!") && seen.includes("Kino is full"), seen.join());
+  g.step(2100);
+  assert.ok(g.painted().includes("Hours: 11:00 am to 4:00 pm"));
+  assert.equal((g.step(), g.shop.dirty), false, "painted anew for nothing");
+  g.on("$7.000");
+  assert.equal(g.wallet.balance, 77000);
+  g.on("Soup"); assert.equal(g.wallet.balance, 77000, "only the price is a button");
+});
+
+test("not enough: it says so for two seconds and nothing is bought", () => {
+  const g = play({ at: inBarrio("corrientazo", "Centro"), start: 15999 });
+  g.open(); g.on("$16.000");
+  assert.equal(g.painted()[0], "Not enough money: $16.000");
+  assert.deepEqual([g.wallet.balance, g.bought, g.body.hunger > 0], [15999, [], true]);
+  g.step(2100);
+  assert.equal(g.painted()[0], "Set lunches");
+});
+
+test("closed: the hours and no prices, minute by minute with the panel open; what never closes says so", () => {
+  const w = inBarrio("tienda", "Centro"), g = play({ at: w, hour: 5 + 58 / 60 });
+  assert.deepEqual(g.open(), ["Corner shop", "Closed · opens at 6:00 am", "Hours: 6:00 am to 10:00 pm"]);
+  for (let y = H / 2 - 40; y < H / 2 + 40; y += 8) g.tap(W / 2 + 200, y);
+  assert.equal(g.wallet.balance, 100000);
+  g.step(); g.painted(); g.step(2100);
+  assert.ok(g.shop.dirty && g.painted().includes("$3.500"));
+  const late = play({ at: w, hour: 21 + 59 / 60 });
+  late.open(); late.step(1100);
+  assert.deepEqual(late.painted(), ["Corner shop", "Closed · opens at 6:00 am", "Hours: 6:00 am to 10:00 pm"]);
+  assert.ok(play({ at: of("hospital"), hour: 3 }).open().includes("Open 24 hours"));
+});
+
+test("a stall: nobody serves while nobody stands in the seller's cell", () => {
+  const w = of("stall", "arepas"), g = play({ at: w, seller: false }), price = cost(priceOf("stall", "arepas", places.zoneAt(w.x, w.y).name.es));
+  assert.deepEqual(g.open(), ["Arepas", "Nobody is serving", "Hours: 11:00 am to 8:00 pm"]);
+  g.people.push({ ...w.seller, sink: 0, out: 0 }); g.step();
+  assert.ok(g.painted().includes(price));
+  g.people[0].out = 5000; g.step();
+  assert.ok(!g.painted().includes(price), "sold by who lies unconscious");
+  assert.ok(play({ at: w, hour: 22 }).open().includes("Closed · opens at 11:00 am"));
+});
+
+test("a gift: one in hand, not the same twice; whoever takes it frees the hand", () => {
+  const flowers = of("stall", "flowers"), sweets = of("stall", "sweets"), g = play({ at: flowers }), price = (w) => cost(priceOf("stall", w.sells, places.zoneAt(w.x, w.y).name.es));
+  g.open(); g.on(price(flowers));
+  const left = g.wallet.balance;
+  assert.ok(left < 100000 && g.shop.gift === "flowers");
+  g.step(600); g.on(price(flowers));
+  assert.deepEqual([g.wallet.balance, g.painted()[0]], [left, "You already have it in hand"]);
+  g.go(sweets); g.open(); g.step(600); g.on(price(sweets));
+  assert.equal(g.shop.gift, "sweets");
+  g.painted(); g.shop.gift = null; g.step();
+  assert.ok(g.shop.dirty && g.shop.gift === null);
+});
+
+test("the gym once a day and the library in its hours: a short dark, half an hour later; a blow stops it", () => {
+  const g = play({ at: of("gym"), hour: 10 });
+  const train = () => { g.press(); const from = g.clock.ms; g.step(300); return g.clock.ms - from > 30000; };
+  assert.deepEqual(g.painted(), ["Work out"]);
+  g.press(); assert.ok(g.shop.busy); g.step(100); assert.ok(g.shop.dark > 0.3); g.ready = false; g.step();
+  assert.deepEqual([g.shop.busy, g.shop.dark, g.body.strength], [false, 0, 1]);
+  g.ready = true; g.step();
+  assert.ok(train());
+  assert.deepEqual([g.events, g.body.strength, g.shop.busy, g.shop.dark], [["moved"], 1.1, false, 0]);
+  assert.equal(train(), false);
+  assert.deepEqual(g.painted(), ["Already worked out today"]);
+  g.clock.advance(DAY - 4 * HOUR); g.step(2100);
+  assert.ok(train());
+  assert.equal(g.events.length, 2);
+  const l = play({ at: of("library"), hour: 7 });
+  l.press(); l.step(300);
+  assert.deepEqual([l.painted(), l.body.cheer], [["Closed · opens at 8:00 am"], null]);
+  l.clock.advance(2 * HOUR); l.step(2100); l.press(); l.step(300);
+  assert.deepEqual([l.events, l.body.cheer.key, l.wallet.balance], [["moved"], "library", 100000]);
+});
+
+test("the back key, the cross and leaving shut the panel, and so does walking away", () => {
+  const g = play({ at: of("hospital") });
+  g.open(); assert.equal(g.shop.back(), true); g.step(); assert.equal(g.shop.busy, false); assert.equal(g.shop.back(), false);
+  g.open(); g.tap(W / 2 + 290 - 20, H / 2 - 1.5 * 38.4 + 19); g.step(); assert.equal(g.shop.busy, false, "the cross");
+  g.open(); g.shop.close(); g.step(); assert.equal(g.shop.busy, false);
+  g.open(); g.put(0, 0); assert.equal(g.shop.busy, false);
+});
+
+test("main.js with it: at the panel he stands still, a lunch is paid and eaten and kept, and the gym moves the clock", async () => {
+  const game = new URL("../game/", import.meta.url), noop = () => {}, written = [], listeners = {}, store = new Map(), settle = () => new Promise((r) => setTimeout(r, 5)), place = inBarrio("corrientazo", "Centro"), gym = of("gym");
+  const two = () => new Proxy({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: (s) => ({ width: 7 * String(s).length }), fillText: (s, x, y) => written.push({ s, x, y }) },
+    { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
+  const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null }, { get: (o, k) => (k in o ? o[k] : k === k.toUpperCase?.() ? 1 : () => ({})) });
+  const element = () => { const c = two(); return { width: 300, height: 150, style: {}, addEventListener: (type, f) => (listeners[type] ??= []).push(f), removeEventListener: noop, getContext: (type) => (type === "2d" ? c : gl) }; };
+  const els = { ui: element(), city: element() };
+  let frame = null, now = 0, back = null;
+  store.set("ciudad.clock", JSON.stringify({ v: 1, ms: 12 * HOUR })); store.set("ciudad.body", JSON.stringify({ v: 1, h: 0.5, at: 11 * HOUR, gym: [], trained: null, studied: null }));
+  Object.assign(globalThis, {
+    document: { getElementById: (id) => els[id], createElement: element },
+    Image: class { set src(url) { this.url = String(url); this.width = this.height = 64; queueMicrotask(() => this.onload()); } },
+    fetch: async (url) => ({ ok: true, json: async () => JSON.parse(readFileSync(new URL(String(url).replace(/^.*?assets\//, "assets/"), game))) }),
+    location: { search: `?autostart&at=${Math.floor(place.x / 32)},${Math.floor(place.y / 32)}` }, innerWidth: 915, innerHeight: 412, devicePixelRatio: 2,
+    requestAnimationFrame: (f) => { frame = f; return 1; }, cancelAnimationFrame: () => { frame = null; },
+    kino: {
+      device: { width: 915, height: 412, dpr: 2, lang: "es", orientation: "landscape", onChange: noop },
+      app: { exit: noop, onPause: noop, onResume: noop, ready: noop }, input: { on: (f) => (back = f) },
+      storage: { get: async (k) => { if (k === "ciudad.clock") await settle(); return store.get(k) ?? null; }, set: async (k, v) => { store.set(k, v); } }, // the clock comes last
+    },
+  });
+  performance.now = () => now;
+  const step = (n = 1) => { for (let i = 0; i < n; i++) { now += 1000 / 60 + 1e-6; const f = frame; frame = null; f?.(now); } };
+  const anchor = "  return {\n    enter() {", source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
+  assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
+  await import("data:text/javascript," + encodeURIComponent(source.replace(anchor, "  globalThis.__s = { get city() { return city; }, get problem() { return problem; }, health, stick, view, clock };\n" + anchor)));
+  for (const t0 = Date.now(); Date.now() - t0 < 50000 && !__s.city && !__s.problem;) { step(); await settle(); }
+  assert.ifError(__s.problem);
+  const { city, clock, stick, view } = __s, { shopping, body, me } = city, { wallet } = city.people.money;
+  const tap = (x, y) => { const e = { pointerId: 7, pointerType: "touch", clientX: (x * view.scale + view.offsetX) / 2, clientY: (y * view.scale + view.offsetY) / 2, preventDefault: noop }; for (const type of ["pointerdown", "pointerup"]) for (const f of listeners[type]) f(e); };
+  const said = (s) => { const q = written.findLast((o) => String(o.s).startsWith(s)); assert.ok(q, `${s} is not painted`); return q; }, button = () => { tap(view.viewW - 46, view.viewH - 46 - 76); step(2); };
+  step(5); await settle(); step(2);
+  assert.ok(body.hunger > 0.6 && body.hunger < 0.8, `${body.hunger}: read before the clock`);
+  said("Corrientazo"); wallet.earn(50000);
+  const had = wallet.balance, x = me.x, bought = [];
+  shopping.onBuy = (p, thing) => bought.push(p.kind, thing);
+  button();
+  stick.dx = 1; stick.strength = 1; step(5); stick.strength = 0;
+  assert.ok(shopping.busy && me.x === x && said("Horario: 11:00 a. m. a 4:00 p. m."), "he walks at the panel");
+  back({ type: "down", key: "b" }); step(2);
+  assert.ok(!shopping.busy, "the back key"); button();
+  const lunch = said("$16.000"); tap(lunch.x, lunch.y); step(2);
+  assert.deepEqual([wallet.balance, bought, body.hunger < 0.01], [had - 16000, ["corrientazo", "almuerzo"], true]);
+  said("¡Que aproveche!"); said("Kino está lleno");
+  back({ type: "down", key: "b" }); step(2);
+  me.x = gym.x - 4; me.y = gym.y - 4; step(3); said("Entrenar");
+  const { fill } = city.presence, from = clock.ms; let fills = 0;
+  city.presence.fill = (...a) => { fills++; fill(...a); };
+  button(); step(30);
+  assert.ok(clock.ms - from > 30000 && clock.ms - from < 31500 && fills === 1 && body.strength === 1.1, `${clock.ms - from} ${fills} ${body.strength}`);
+  back({ type: "down", key: "b" }); step(60); await settle(); // to the title: all is kept
+  assert.equal(JSON.parse(store.get("ciudad.body")).gym.length, 1);
+  frame = null;
+});
