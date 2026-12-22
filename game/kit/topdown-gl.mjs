@@ -24,6 +24,7 @@ const FRAG = `precision mediump float;
 uniform sampler2D uTex;
 varying vec2 vUv;
 varying float vShade;
+float bayer(vec2 p) { p = mod(floor(p), 2.0); return 2.0 * abs(p.x - p.y) + p.y; } // 0 to 3
 void main() {
   if (vShade < 0.0) { // ground shadow: uv runs 0..1 over the quad, only the inscribed ellipse is painted
     vec2 d = vUv - 0.5;
@@ -33,6 +34,12 @@ void main() {
   }
   vec4 c = texture2D(uTex, vUv);
   if (c.a < 0.5) discard;
+  if (vShade > 3.5) { // 4 to 5: dissolves, pixel by pixel in 16 steps
+    vec2 p = gl_FragCoord.xy / 2.0;
+    if ((4.0 * bayer(p) + bayer(p / 2.0) + 0.5) / 16.0 < vShade - 4.0) discard;
+    gl_FragColor = vec4(c.rgb, 1.0);
+    return;
+  }
   gl_FragColor = vec4(c.rgb * vShade, 1.0);
 }`;
 const LIGHT_VERT = `attribute vec3 aPos;
@@ -212,7 +219,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     camX = x; camY = y; camZ = z; fov = fovYRad; eyeUp = up; dirty = true;
   }
   // Ground-parallel quad centred on (x, y) at height z. h runs along the sprite's up (the v0 edge is the front), w across.
-  // angle (radians) turns it clockwise on screen from facing up (-y): east = PI/2, i.e. atan2(hx, -hy). shade > 1 brightens.
+  // angle (radians) turns it clockwise on screen from facing up (-y): east = PI/2, i.e. atan2(hx, -hy). shade > 1 brightens; 4 to 5: it
+  // dissolves, whole at 4 and gone at 5.
   // A rotation keeps the winding, so the culling is the same as the roofs at every angle.
   function quad(x, y, z, w, h, u0, v0, u1, v1, angle = 0, shade = 1) {
     if (sprites.n >= MAX_SPRITES) return;
