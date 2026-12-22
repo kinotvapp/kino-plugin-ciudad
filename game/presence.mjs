@@ -20,6 +20,8 @@ const STAGES = 2, STATES = 250; // stages looked up and cells searched in a fram
 const FIRST_DAY = 400, OTHER_DAYS = 200, UNSEEN = 4000; // cells searched in a frame for the timetable; unseen: with nothing moving on the screen
 const SHARE = 0.4; // of those whose day is not known and who are not asleep: as many as are out at any hour of the day
 const REACH = 640; // units from their block to where they should be, for them to have walked there
+const PASSING = 10, EXTRA = 4; // passers-by at most; places over the limit for whoever comes first
+const FOLLOWED = 200, FOLLOW_MS = 3000, KEPT_MS = 60000; // units: whoever is nearest to the middle for so long is followed, and remembered so long after
 const NEARER = 96; // units nearer than the furthest out of view, to be given their place
 const BUS_MS = 15000; // at a stop, while somebody looks; then they walk on
 const SHUNNED_MS = 90000; // a crosswalk that did not get safe
@@ -37,20 +39,24 @@ const STROLLS = new Set(["dog", "running", "walk", "outing", "cycling", "stroll"
  *  roofed(c, r): is there a building on that cell? kinds, cols: the walk grid. */
 export function createPresence({ routines, ways, citizens, places, stops = [], ids, who, gone = () => false, roofed = () => false, kinds, cols, tile = 32 }) {
   const table = routines.timetable(ids), all = new Set(ids), lives = new Map(), records = [], verdicts = new Map(), found = [], spot = { x: 0, y: 0, dir: 0 };
-  let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false;
+  let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false, over = 0, followed = -1, beside = -1, besideMs = 0, keptUntil = 0;
 
   // ---- Places
   const cellOf = (x, y) => Math.floor(y / tile) * cols + Math.floor(x / tile), middle = (v) => (Math.floor(v / tile) + 0.5) * tile;
   const walkable = (x, y) => kinds[cellOf(x, y)] === WALK, inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
   const doors = new Map(), sizes = new Map(), posts = new Set(), keyOf = (p) => p.y * 65536 + p.x;
+  // By the pavement before it, and by where it is in the wall: two homes may share their bit of pavement.
   function addDoor(p) {
-    if (doors.has(keyOf(p))) return;
+    const own = p.door && keyOf(p.door);
+    if (doors.has(own ?? keyOf(p))) return;
     let { door } = p, [dx, dy] = FACE[p.face] ?? [0, 0];
     if (door && !p.face) { const x = door.x - middle(p.x), y = door.y - middle(p.y); if (Math.abs(x) > Math.abs(y)) dx = Math.sign(x); else dy = Math.sign(y); }
     // A shop the map gives no door: the building beside it.
     if (!door) for (const [ex, ey] of Object.values(FACE)) if (roofed(Math.floor(p.x / tile) + ex, Math.floor(p.y / tile) + ey)) { dx = ex; dy = ey; door = { x: middle(p.x) + ex * tile / 2, y: middle(p.y) + ey * tile / 2 }; break; }
     if (!door) return;
-    doors.set(keyOf(p), { x: door.x + dx * INSIDE, y: door.y + dy * INSIDE });
+    const inner = { x: door.x + dx * INSIDE, y: door.y + dy * INSIDE };
+    if (own) doors.set(own, inner);
+    if (!doors.has(keyOf(p))) doors.set(keyOf(p), inner);
     citizens.doorstep(p.x, p.y);
   }
   places.homes.forEach(addDoor);
@@ -58,7 +64,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     posts.add(cellOf(w.seller.x, w.seller.y));
     citizens.post(w.seller.x, w.seller.y);
   }
-  const doorOf = (place) => OPEN.has(place.kind) || NO_DOOR.has(place.kind) ? null : doors.get(keyOf(place)) ?? null;
+  const doorOf = (place) => OPEN.has(place.kind) || NO_DOOR.has(place.kind) ? null : doors.get(keyOf(place.door ?? place.own ?? place)) ?? doors.get(keyOf(place)) ?? null;
 
   // The way in to where a stage is spent; null for a stop, whether they wait for the bus or for a job out of town.
   const wayIn = (s) => s.what === "bus" ? null : doorOf(s.place);
@@ -206,25 +212,38 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   // Puts them at (x, y) if it is free sidewalk; with `door`, coming out of it.
   function place(r, x, y, area, view, door = null) {
     if (!inside(area, x, y) || (!door && !eager && inside(view, x, y)) || !citizens.room(x, y)) return false;
-    const p = citizens.come(r.id, x, y, door);
+    const p = citizens.come(r.id, x, y, door, over);
     if (!p) return false;
     r.p = p; r.x = p.x; r.y = p.y;
     return true;
   }
   const fromMiddle = (view, x, y) => Math.sqrt((x - view.x - view.w / 2) ** 2 + (y - view.y - view.h / 2) ** 2);
   // Somebody out of view and clearly further off gives up their place, from the next update on; whoever is only there to fill the streets, first.
-  // Not those on their way in to where they should have been already. Whether there was one.
-  function makeRoom(r, view) {
+  // Not those on their way in to where they should have been already, nor whom Kino follows. Whether there was one. passing: only of the passers-by.
+  function makeRoom(r, view, passing) {
     let last = null, most = r.far + NEARER;
     for (let i = 0; i < citizens.count; i++) {
       const q = citizens.at(i), far = q.real ? fromMiddle(view, q.x, q.y) : Infinity;
-      if (far > most && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
+      if (far > most && q.id !== followed && (!passing || passes(lives.get(q.id))) && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
     }
     if (last) citizens.leave(last);
     return !!last;
   }
-  // Those who are due in the area and not there, the nearest to the middle of the view first.
-  const due = [], nearest = (a, b) => a.far - b.far;
+  // On their way, by a door or at a shop; not at a park, a court or a plaza, in a queue or at a stall. Nor whoever lies there.
+  const passes = (r) => !r || (!r.lies && (!r.s || walks(r.s) || !(OPEN.has(r.s.place.kind) || r.s.place.kind === "stall" || r.s.what === "queue")));
+  const passing = () => { let n = 0; for (let i = 0; i < citizens.count; i++) if (passes(lives.get(citizens.at(i).id))) n++; return n; };
+  // Out of a door in view, or followed by Kino: before the limit and before the passers-by.
+  const isFirst = (r) => r.held || r.id === followed;
+  function follow(view, dt) {
+    let near = null, least = FOLLOWED;
+    for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i), d = fromMiddle(view, p.x, p.y); if (p.real && d < least) { least = d; near = p; } }
+    const id = near ? near.id : -1;
+    besideMs = id === beside ? besideMs + dt : 0; beside = id;
+    if (id !== -1 && besideMs >= FOLLOW_MS) { followed = id; keptUntil = now + KEPT_MS; }
+    if (now > keptUntil) followed = -1;
+  }
+  // Those who are due in the area and not there: who comes first, then the nearest to the middle of the view.
+  const due = [], nearest = (a, b) => isFirst(b) - isFirst(a) || a.far - b.far;
   function comeAll(area, view) {
     due.length = 0;
     for (let i = 0; i < records.length; i++) {
@@ -238,11 +257,16 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       due.push(r);
     }
     due.sort(nearest);
+    let passers = passing();
     for (let i = 0; i < due.length; i++) {
-      const r = due[i];
-      if (citizens.count < citizens.limit) { if (!r.p) enter(r, area, view); }
-      else if (now >= r.asked) { if (!makeRoom(r, view)) return; r.asked = now + 2000; } // once: there may be no room for them all the same
+      const r = due[i], full = citizens.count >= citizens.limit, many = passers >= PASSING && passes(r), first = isFirst(r);
+      over = first ? EXTRA : 0;
+      if (!r.p && ((!full && !many) || first)) { enter(r, area, view); if (r.p && passes(r)) passers++; }
+      if ((full || many) && now >= r.asked) { // once: there may be no room for them all the same
+        if (makeRoom(r, view, many)) r.asked = now + 2000; else if (full && !many && !first) break;
+      }
     }
+    over = 0;
   }
 
   // Along the way of a stage: where own time has them, or as near as there is room. In view already: back to where they were last out of
@@ -398,6 +422,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
         else { if (tick) drift(r, passed); renew(r); search(r); if (r.back) search(r.back); }
       }
       if (!tick) return;
+      follow(view, passed);
       comeAll(area, view);
       for (let i = 0; i < records.length; i++) { const r = records[i]; if (r.p?.id === r.id && r.s && !r.stray) { if (r.s.with != null && !r.s.inside) bring(r, area, view); pairUp(r); } }
       for (let i = 0; i < citizens.count; i++) adopt(citizens.at(i));
@@ -413,7 +438,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     },
     /** May this neighbour of a block walk about? Only while nobody knows where they should be, and not all of them. */
     fills(id) {
-      if (table.ready(Math.floor(now / DAY)) || !all.has(id) || lives.has(id) || hash(1, id, 61) % 100 >= SHARE * 100) return false;
+      if (table.ready(Math.floor(now / DAY)) || !all.has(id) || lives.has(id) || hash(1, id, 61) % 100 >= SHARE * 100 || passing() >= PASSING) return false;
       let v = verdicts.get(id);
       if (!v || v.until <= now) {
         const s = routines.stageAt(who(id), now), { sx, sy } = sectorOf(id), near = Math.abs(s.place.x - (sx * 8 + 4) * tile) + Math.abs(s.place.y - (sy * 8 + 4) * tile) < REACH;
@@ -439,10 +464,14 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       const k = s.start ? Math.min(1, (now - s.from) / (s.to - s.from)) : 1, from = s.start ?? s.place;
       return { x: from.x + (s.place.x - from.x) * k, y: from.y + (s.place.y - from.y) * k, inside: s.inside, stage: s };
     },
-    /** What they are at, in words, { es, en }; null while nobody knows. */
+    /** What they are at, in words, { es, en }; null while nobody knows. On the street nobody is said to be indoors yet, at work or on the bus:
+     *  they are still on the way there. */
     says(id) {
       const r = lives.get(id);
-      return r?.s && !r.stray ? routines.sayStage(whoOf(r), Math.max(r.s.from, Math.min(r.at, r.s.to - 1))) : null;
+      if (!r?.s || r.stray) return null;
+      if (!r.p || !r.s.inside) return routines.sayStage(whoOf(r), Math.max(r.s.from, Math.min(r.at, r.s.to - 1)));
+      for (let k = 0, s = r.s; k < BACK; k++) { const at = s.from - 1; s = routines.stageAt(whoOf(r), at); if (!s.inside) return routines.sayStage(whoOf(r), at); }
+      return null;
     },
     /** The like they do on a day, { key, from, to }, or false for none; undefined while nobody knows. */
     liked(id, day) {

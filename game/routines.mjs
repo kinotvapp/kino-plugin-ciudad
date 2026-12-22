@@ -69,7 +69,7 @@ const PAUSE = Symbol("no more searches in this frame");
 
 export function createRoutines({ places, ways, stops = [], person, drowned = () => false, changes = () => null }) {
   // ---- Who and where
-  const folk = new Map(), homePlace = (h) => ({ kind: "home", name: null, x: h.x, y: h.y, zone: h.zone });
+  const folk = new Map(), homePlace = (h) => ({ kind: "home", name: null, x: h.x, y: h.y, zone: h.zone, own: h.door }); // own: which of the doors on that bit of pavement
   // What a day needs of whoIs, kept for good: the rest of it is several times as much.
   function keep({ id, sex, age, first, last, spouse, pet, job, lives, traits }) {
     const officer = places.officerOf(id), door = places.homeOf(id), at = places.postOf(id) ?? cartOf(id), rounds = ROUNDS[officer ? "police" : job.key];
