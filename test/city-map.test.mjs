@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneCells, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneCells, laneRoad } from "../game/lanes.mjs";
 import { composed, drawPieces, makeCity, PROP_BOX } from "../tools/make_city.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { PROPS } from "../game/props.mjs";
@@ -619,7 +619,7 @@ for (const seed of [7, 8]) test(`hillside barrio (seed ${seed})`, async () => {
   for (let r = 0; r < N; r++) for (let c = 180; c < W; c++) assert.equal(earth.has(String([c, r])), !built(c, r) && ground(c, r) === 0, `earth ${c},${r}`);
   for (const k of stairs) { const [c, r] = k.split(",").map(Number); assert.ok(walk(c, r), `stairs ${k}`); }
   assert.ok(stairs.size > 30 && on((o) => prop(o, "surface") === "cement").size >= 36);
-  const whole = await read(makeCity(seed)), lanes = buildLanes(whole.cols, whole.rows, laneRoad(whole)), sig = buildSignals(lanes, whole.cols, whole.rows, (c, r) => whole.tileAt("ground", c, r).id === 3);
+  const whole = await read(makeCity(seed)), lanes = buildLanes(whole.cols, whole.rows, laneRoad(whole), busways(whole)), sig = buildSignals(lanes, whole.cols, whole.rows, (c, r) => whole.tileAt("ground", c, r).id === 3);
   assert.ok(sig.junctions.every((j) => j.cells.every((k) => k.c < CITY_AT[0] + 166)), "a junction in the hillside");
   for (const side of ["next", "prev"]) {
     const got = new Set([0]);

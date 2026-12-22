@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { composed, makeCity, PROP_BOX } from "../tools/make_city.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, DIR, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, DIR, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { CARRERA_30, CITY_AT, elDorado, OLD } from "../tools/layout.mjs";
 
@@ -17,7 +17,7 @@ for (const seed of [7, 8]) {
   const map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : city.tsj), loadImage: async () => null });
   const layer = (n) => tmj.layers.find((l) => l.name === n).objects, props = layer("props"), points = props.filter((o) => o.point && PROP_BOX[o.type] && prop(o, "z") === undefined);
   const id = (c, r) => map.tileAt("ground", c, r)?.id, built = (c, r) => !!map.tileAt("buildings", c, r), road = laneRoad(map);
-  const lanes = buildLanes(W, H, road), signals = buildSignals(lanes, W, H, (c, r) => id(c, r) === 3), mid = trunk.y + 2, dorado = down.find((s) => s.w === 3);
+  const lanes = buildLanes(W, H, road, busways(map)), signals = buildSignals(lanes, W, H, (c, r) => id(c, r) === 3), mid = trunk.y + 2, dorado = down.find((s) => s.w === 3);
 
   test(`where the avenues run (seed ${seed})`, () => {
     assert.ok(trunk.y > CARRERA_30[0] && trunk.y + trunk.h - 1 < CARRERA_30[1] && trunk.h === 5);
@@ -34,7 +34,7 @@ for (const seed of [7, 8]) {
 
   test(`every arm of every junction has its crosswalk, no lane shifts, no dead end (seed ${seed})`, () => {
     for (const j of signals.junctions) for (const a of j.approaches) {
-      assert.equal(a.stopNodes.length, 1);
+      assert.equal(new Set(a.stopNodes.map((i) => `${lanes.nodes[i].c},${lanes.nodes[i].r}`)).size, 1); // two on one cell where a busway's avenue has two strands
       const n = lanes.nodes[a.stopNodes[0]], [dx, dy] = DIR[n.dir];
       for (const k of [1, 2]) assert.equal(id(n.c + dx * k, n.r + dy * k), 3, `arm ${n.dir} of ${j.cells[0].c},${j.cells[0].r}`);
     }

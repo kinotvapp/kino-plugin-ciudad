@@ -9,7 +9,7 @@ import { carOverlaps } from "../game/hit.mjs";
 import { createInWay } from "../game/in-way.mjs";
 import { clampCamera } from "../game/kit/td-math.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { createParked } from "../game/parked.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
@@ -19,7 +19,7 @@ import { createWays } from "../game/ways.mjs";
 const T = 32, FULL = !!process.env.KINO_SIM_FULL;
 const map = await loadTiled(new URL("../game/assets/city.tmj", import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 const { cols, rows } = map, kinds = cityKinds(map), kind = (c, r) => kinds[r * cols + c], isCross = (c, r) => kind(c, r) === KIND.CROSS;
-const lanes = buildLanes(cols, rows, laneRoad(map)), signals = buildSignals(lanes, cols, rows, isCross), ways = createWays({ cols, rows, kinds });
+const lanes = buildLanes(cols, rows, laneRoad(map), busways(map)), signals = buildSignals(lanes, cols, rows, isCross), ways = createWays({ cols, rows, kinds });
 const parked = createParked(map.objects, VEHICLES);
 const finder = createCrossing({ lanes, signals, cols, rows, isCross });
 // Every crosswalk without lights: its cells, and the sidewalk at both ends.

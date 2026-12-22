@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { avenuesOn, composed, makeCity, PROP_BOX, towersOn } from "../tools/make_city.mjs";
 import { QUARTER, SITE } from "../tools/candelaria.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { CANVAS } from "../tools/layout.mjs";
 import { walkKindsOf } from "../tools/settle_people.mjs";
@@ -133,7 +133,7 @@ for (const seed of [7, 8]) {
 
   test(`La Candelaria: one drive with no junction inside, and every street and square open to people and to Kino (seed ${seed})`, async () => {
     const map = await m.load();
-    const lanes = buildLanes(W, H, laneRoad(map)), signals = buildSignals(lanes, W, H, (c, r) => id(c, r) === 3);
+    const lanes = buildLanes(W, H, laneRoad(map), busways(map)), signals = buildSignals(lanes, W, H, (c, r) => id(c, r) === 3);
     assert.ok(lanes.nodes.filter((n) => n.r < SEAM).length > 200);
     assert.ok(signals.junctions.every((j) => j.cells.every((k) => k.r > SEAM)), "no lights in the quarter");
     for (const n of lanes.nodes) if (n.r < SEAM) assert.ok(within(quarter, n.c, n.r));
@@ -234,7 +234,7 @@ for (const seed of [7, 8]) {
   });
 
   test(`La Candelaria: a crosswalk where each street meets the drive, and traffic that flows (seed ${seed})`, async () => {
-    const map = await m.load(), lanes = buildLanes(W, H, laneRoad(map)), signals = buildSignals(lanes, W, H, (c, r) => id(c, r) === 3), [a, row, b] = m.city.quarter.streets, stripes = [];
+    const map = await m.load(), lanes = buildLanes(W, H, laneRoad(map), busways(map)), signals = buildSignals(lanes, W, H, (c, r) => id(c, r) === 3), [a, row, b] = m.city.quarter.streets, stripes = [];
     for (const [c, r] of cellsOf({ ...quarter, h: SEAM })) if (id(c, r) === 3 && id(c - 1, r) !== 3 && id(c, r - 1) !== 3) stripes.push([c, r]);
     assert.equal(stripes.length, 9);
     for (const [c, r] of stripes) {
@@ -289,5 +289,5 @@ test("redrawing La Candelaria moved nothing outside it and renumbered nothing", 
   const out = (o) => !within(quarter, o.x / 32, o.y / 32) || ["stall", "barrio"].includes(o.type);
   for (const l of layers) seen.update(JSON.stringify(l.objects ? l.objects.filter(out) : l.data.map((v, i) => (within(quarter, i % W, Math.floor(i / W)) ? 0 : v))));
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(seen.digest("hex"), "52ae1886e13f8b002dcc44b4afe8187ac07869f8055f051bc131809c91a4f303");
+  assert.equal(seen.digest("hex"), "840959fda44885ef456de482380f3ccf94260822505dbd35475382102c08e15a");
 });

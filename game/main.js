@@ -22,7 +22,7 @@ import { PROPS } from "./props.mjs";
 import { createWalker, dirIndex } from "./walker.mjs";
 import { solidGrid, moveBox, boxSolid, isSolidCell, touchesSolid, coverOf } from "./collide.mjs";
 import { createScaler } from "./res-scale.mjs";
-import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
+import { buildLanes, busways, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
@@ -65,6 +65,7 @@ import { createInWay } from "./in-way.mjs";
 import { createBusway } from "./busway.mjs";
 import { stationScene } from "./stations.mjs";
 import { createRide } from "./ride.mjs";
+import { createMovies } from "./movies.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -155,6 +156,7 @@ const play = (() => {
   const noise = [], sounds = createSoundEvents({ tile: TILE });
   // Mutated in place: Kino at his centre, what the camera shows and where people live.
   const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false, alive: true, dir: 0 };
+  const onFoot = { x: 0, y: 0, w: KINO_BOX, h: KINO_BOX, angle: 0 }; // as the things of onBusway
   const seen = { x: 0, y: 0, w: 0, h: 0 }, area = { x: 0, y: 0, w: 0, h: 0 };
   const queue = []; // people and animals of a frame, far to near
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
@@ -171,9 +173,9 @@ const play = (() => {
   const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet });
   let lift = 0;
   const canAct = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking;
-  const canPunch = () => canAct() && !city.ride.away && !talking.on;
-  P.onDown((q) => { if (!q.claimed && city?.ride.down(q.x, q.y, q.id)) q.claimed = true; }); // boarding and fast travel, before the fist: the panel covers it
-  P.onUp((q) => city?.ride.up(q.id));
+  const canPunch = () => canAct() && !city.ride.away && !city.movies.away && !talking.on;
+  P.onDown((q) => { if (!q.claimed && (city?.ride.down(q.x, q.y, q.id) || city?.movies.down(q.x, q.y, q.id))) q.claimed = true; }); // the cinema, boarding and fast travel, before the fist: the panel covers it
+  P.onUp((q) => { city?.ride.up(q.id); city?.movies.up(q.id); });
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: press, other: () => assets.images[buttonNow()] ?? null });
   // What the round button is for: out of the car he drives, the pockets of who lies there, into a car, or his fists.
   const buttonNow = () => city.driving.on ? "getout" : city.purse.hand ? "rob" : city.taking.can ? "wheel" : "fist";
@@ -221,7 +223,7 @@ const play = (() => {
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = 2048; atlasCanvas.height = 2048;
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
-    const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
+    const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, 32, PEOPLE_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
@@ -246,7 +248,7 @@ const play = (() => {
     const walk = cityKinds(map, (c, r) => touchesSolid(grid, c, r) && !parkedOn.has(r * cols + c), (c, r) => coverOf(wet, c, r));
     const settled = await (await fetch("assets/homes.json")).json();
     const places = createPlaces(map, { kinds: walk, settled });
-    const lanes = buildLanes(cols, rows, laneRoad(map));
+    const lanes = buildLanes(cols, rows, laneRoad(map), busways(map));
     // A light at every junction; crosswalks (ground id 3) put the stop line before them.
     const signals = buildSignals(lanes, cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
     // Per junction: a ground rect for culling, stop bars (one per stop node) and four corner heads (one per approach present).
@@ -260,13 +262,18 @@ const play = (() => {
         const hc = headCorner(x0, y0, x1, y1, a.dir, q, TILE, isSidewalk);
         heads.push({ x: hc.x, y: hc.y, angle: (a.dir + 2) * Math.PI / 2, node: a.stopNodes[0] });
         for (const i of a.stopNodes) {
+          if (lanes.nodes[i].turns) continue; // the other one there draws its arrow
           const n = lanes.nodes[i], [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][n.dir];
           bars.push({ x: n.c * TILE + TILE / 2 + dx * (TILE / 2 - 2), y: n.r * TILE + TILE / 2 + dy * (TILE / 2 - 2), angle: n.dir * Math.PI / 2, node: i });
         }
       }
-      return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads }; // padded: heads and stop bars lie outside the cell bbox
+      if (J.buses !== undefined) { // the buses' own bars: on the right of the cars' one, and across the junction for those that come the other way
+        const b = bars.find((q) => lanes.nodes[q.node].dir === J.buses), x = b.x + Math.cos(b.angle) * TILE, y = b.y + Math.sin(b.angle) * TILE;
+        bars.push({ x, y, angle: b.angle, J, dir: J.buses }, { x: x0 + x1 - x, y: y0 + y1 - y, angle: b.angle + Math.PI, J, dir: (J.buses + 2) % 4 });
+      }
+      return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads, both: J.buses === undefined ? 0 : 2 }; // padded: heads and stop bars lie outside the cell bbox; both: how many more marks its arrows take, being for left and right beside the green
     });
-    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals, fits: (car) => !crossing.endangers(car, city.citizens, city.clock), walkers: () => crossing }); // no car appears where it would run over somebody who is crossing
+    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals, fits: (car) => !transit.hits(car) && !crossing.endangers(car, city.citizens, city.clock), walkers: () => crossing }); // no car appears on a bus, nor where it would run over somebody who is crossing
     // The buses keep to their lights as strictly as the cars, so mayCross needs no word of them. vehicles: all that can run somebody over.
     const transit = createTransit({ objects: map.objects, signals, isCross: (c, r) => idAt(c, r) === 3, vehicle: BUS, tile: TILE }), vehicles = traffic.cars.concat(transit.buses), lit = vehicles.slice(); // lit: those, and the one Kino drives; both, and those he leaves standing
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
@@ -358,7 +365,8 @@ const play = (() => {
     const taking = createTaking({ driving, standing, traffic, carhits, me, free: roomAt });
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
-    city = { ride, presence, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
+    city = { ride, movies, presence, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -366,19 +374,21 @@ const play = (() => {
     update(dt) {
       if (!city) return;
       city.clock += dt;
-      clock.advance(talking.on ? 0 : dt); // a minute of talk would be an hour
+      clock.advance(talking.on || city.movies.watching ? 0 : dt); // a minute of talk would be an hour
       card.update(dt);
       city.people.update();
       saveAll();
       scares.length = 0;
       const { fight } = city;
-      const { me, grid, traffic, dip, ride, driving, taking } = city, alive = health.phase === "alive";
+      const { me, grid, traffic, dip, ride, movies, driving, taking } = city, alive = health.phase === "alive";
       city.busway.update(driving.on ? driving : null, city.standing.list, traffic.cars);
-      city.transit.update(dt, city.clock, clock.hour); // before him: he may be on one of them
-      const went = ride.update(dt, canAct() && !driving.on && !talking.on), away = ride.away || driving.on; // before he gets in or out in this frame
+      if (alive && !dip.sinking && !ride.away && !movies.away && !driving.on) { onFoot.x = me.x + KINO_BOX / 2; onFoot.y = me.y + KINO_BOX / 2; city.onBusway.push(onFoot); } // the buses brake for him too
+      city.transit.update(dt, city.clock, clock.hour, city.onBusway); // before him: he may be on one of them
+      const went = ride.update(dt, canAct() && !driving.on && !talking.on), film = movies.update(dt, canAct() && !driving.on && !talking.on && !ride.busy && !taking.busy && !city.purse.bending && !fight.foe && !fight.busy), away = ride.away || movies.away || driving.on; // before he gets in or out in this frame
       if (went) { knockLeft = 0; state.dir = ride.dir; }
-      if (went === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
-      const { purse } = city, took = taking.update(dt, canAct() && !away && !talking.on && !ride.busy && !purse.bending && !fight.foe && !fight.busy && knockLeft <= 0, stick.strength);
+      if (film) { knockLeft = 0; state.dir = movies.dir; fadeIn = FADE_IN_MS + dt; }
+      if (went === "moved" || film === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
+      const { purse } = city, took = taking.update(dt, canAct() && !away && !talking.on && !ride.busy && !movies.busy && !purse.bending && !fight.foe && !fight.busy && knockLeft <= 0, stick.strength);
       if (took === "out") state.dir = dirIndex(me.x + KINO_BOX / 2 - driving.x, me.y + KINO_BOX / 2 - driving.y);
       if (took && took !== "locked") playAt(FIGHT_SOUND.door, me.x, me.y);
       const strength = dip.steer(stick.strength); // asked every update, so that letting go is always seen
@@ -398,7 +408,7 @@ const play = (() => {
         moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, grid);
         knockLeft -= dt;
       } else if (alive) {
-        const door = taking.busy, push = door ? (taking.dx || taking.dy ? 0.5 : 0) : fight.busy || city.purse.bending || ride.busy || talking.on ? 0 : strength; // 0.5: he walks to the door, never runs. // no walking in the middle of a blow or a theft
+        const door = taking.busy, push = door ? (taking.dx || taking.dy ? 0.5 : 0) : fight.busy || city.purse.bending || ride.busy || movies.busy || talking.on ? 0 : strength; // 0.5: he walks to the door, never runs. // no walking in the middle of a blow or a theft
         state = walker.update(push ? (door ? taking : stick).dx : 0, push ? (door ? taking : stick).dy : 0, push, dt);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, grid);
       }
@@ -465,9 +475,9 @@ const play = (() => {
         city.pets.reset(); // a new place: its animals are there at once
         fight.reset();
       } else if (alive && hpBefore < health.max && health.value >= health.max) sfx.play("blip");
-      sounds.update(dt, sfx.muted, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state);
+      sounds.update(dt, sfx.muted || movies.watching, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state);
       for (let k = 0; k < sounds.count; k++) sfx.play(sounds.events[k].name, sounds.events[k]);
-      sfx.ambienceLevel(sounds.level);
+      sfx.ambienceLevel(movies.watching ? 0 : sounds.level);
       // People: Kino stands still for them while knocked back or switched off.
       const moving = alive && knockLeft <= 0 && !dip.sinking, pace = driving.on ? driving.speed : 0;
       kinoState.x = me.x + KINO_BOX / 2; kinoState.y = me.y + KINO_BOX / 2;
@@ -475,7 +485,7 @@ const play = (() => {
       kinoState.dir = state.dir;
       around(seen, camZ, 48);
       around(area, Math.max(Z_RUN, camZ), 128); // higher up, at the wheel, it goes along: nobody may appear in view
-      kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !driving.on; kinoState.wheel = driving.on;
+      kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !movies.away && !driving.on; kinoState.wheel = driving.on;
       city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
       city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9);
       city.drivers.update();
@@ -499,7 +509,7 @@ const play = (() => {
       if (talking.on) state.dir = talking.dir;
       if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons, pets } = city;
-      pets.update(dt, { kino: ride.away ? NOBODY : kinoState, citizens: city.citizens, view: seen, area, pigeons, car: driving.on ? driving : null });
+      pets.update(dt, { kino: ride.away || movies.away ? NOBODY : kinoState, citizens: city.citizens, view: seen, area, pigeons, car: driving.on ? driving : null });
       for (let i = 0; i < pets.scares.length; i++) scares.push(pets.scares[i]);
       if (pets.bark) playAt("bark", pets.bark.x, pets.bark.y, 0.7);
       pigeons.update(dt, kinoState, scares, area);
@@ -529,17 +539,24 @@ const play = (() => {
       for (let i = 0; i < standing.list.length; i++) if (inView(standing.list[i], cam, CAR_MARGIN)) stand++;
       for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
       const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - stand - 1; // 1: the car he drives
-      let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length, 0)); // heads come first in the budget: a shadow never outlives its head
+      let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length + L.both, 0)); // heads come first in the budget: a shadow never outlives its head
       let room = free - headRoom; // what is left for bars and shadows
       // Birds on the ground are ground marks (under people); flying ones go after the cars.
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (!b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
+      // An arrow and its mirror image, side by side; left: where along the mark's own x the driver's left is.
+      const turns = (m, z, w, h, u, left) => {
+        const x = Math.cos(m.angle) * left, y = Math.sin(m.angle) * left;
+        gl.quad(m.x + x, m.y + y, z, w, h, u.u0, u.v0, u.u1, u.v1, m.angle);
+        gl.quad(m.x - x, m.y - y, z, w, h, u.u1, u.v0, u.u0, u.v1, m.angle);
+      };
       // bars under the cars, heads over them and under Kino; both only for junctions on screen
       for (let j = 0; j < vis.length; j++) {
         const L = vis[j];
         for (let k = 0; k < L.bars.length && room > 0; k++, room--) {
-          const b = L.bars[k], g = signals.stateOf(b.node, clock), l = g === 2 ? signals.leftStateOf(b.node, clock) : 2;
+          const b = L.bars[k], g = b.J ? signals.greenAt(b.J, b.dir, clock) : signals.stateOf(b.node, clock), l = !b.J && (g === 2 || L.both) ? signals.leftStateOf(b.node, clock) : 2;
           const u = l < 2 ? LIGHTS.arrowBar[l] : LIGHTS.bar[2 - g]; // a left arrow on its own phase shows an arrow mark
-          gl.quad(b.x, b.y, 1.5, 28, l < 2 ? 8 : 4, u.u0, u.v0, u.u1, u.v1, b.angle);
+          if (l < 2 && L.both && room > 2) { turns(b, 1.5, 9, 8, u, -9.5); room -= 2; const s = LIGHTS.bar[2 - g]; gl.quad(b.x, b.y, 1.5, 10, 8, s.u0, s.v0, s.u1, s.v1, b.angle); }
+          else gl.quad(b.x, b.y, 1.5, 28, l < 2 ? 8 : 4, u.u0, u.v0, u.u1, u.v1, b.angle);
         }
         for (let k = 0; k < L.heads.length && room > 0; k++, room--) {
           const h = L.heads[k], u = LIGHTS.pole[0];
@@ -587,9 +604,15 @@ const play = (() => {
       for (let j = 0; j < vis.length; j++) {
         const L = vis[j];
         for (let k = 0; k < L.heads.length && headRoom > 0; k++, headRoom--) {
-          const h = L.heads[k], g = signals.stateOf(h.node, clock), l = g === 2 ? signals.leftStateOf(h.node, clock) : 2;
+          const h = L.heads[k], g = signals.stateOf(h.node, clock), l = g === 2 || L.both ? signals.leftStateOf(h.node, clock) : 2;
           const u = l < 2 ? LIGHTS.arrowHead[l] : LIGHTS.head[2 - g];
-          gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
+          if (l < 2 && L.both && headRoom > 2) { // the green for straight on, and nearer the driver the arrows
+            const s = LIGHTS.head[2 - g], x = -Math.sin(h.angle) * 7, y = Math.cos(h.angle) * 7;
+            gl.quad(h.x + x, h.y + y, 20, 14, 14, s.u0, s.v0, s.u1, s.v1, h.angle);
+            turns({ x: h.x - x, y: h.y - y, angle: h.angle }, 20, 14, 14, u, 7);
+            headRoom -= 2;
+          }
+          else gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
         }
       }
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
@@ -609,10 +632,10 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving;
+      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "rob", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
-      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.purse.balance !== pesosShown) {
+      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.movies.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
         fistShown = fistNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
@@ -630,11 +653,12 @@ const play = (() => {
         card.draw(ctx, view.viewW, view.viewH);
         talking.draw(ctx, view.viewW, view.viewH);
         city.ride.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
+        city.movies.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         if (hud) drawHud();
       }
     },
-    input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : manager.switch("title", null, FADE); },
-    exit() { uiDirty = true; lastDraw = 0; card.hide(); lift = 0; city?.ride.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
+    input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : city?.movies.back() || manager.switch("title", null, FADE); },
+    exit() { uiDirty = true; lastDraw = 0; card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
     // On the title nothing moves: the city is made there, and the timetable goes on, faster.
     idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); else start(); },
@@ -768,7 +792,7 @@ const play = (() => {
       ctx.globalAlpha = Math.min(0.9, 1.8 * p);
       ctx.drawImage(noise[noiseI = (noiseI + 1) & 3], 0, 0, view.viewW, view.viewH);
       ctx.globalAlpha = Math.min(1, Math.max(0, 2 * p - 1));
-    } else ctx.globalAlpha = Math.max(fadeIn / FADE_IN_MS, city.ride.dark);
+    } else ctx.globalAlpha = Math.max(fadeIn / FADE_IN_MS, city.ride.dark, city.movies.dark);
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, view.viewW, view.viewH);
     ctx.restore();
   }
