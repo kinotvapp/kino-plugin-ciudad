@@ -236,7 +236,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     due.sort(nearest);
     for (let i = 0; i < due.length; i++) {
       const r = due[i];
-      if (citizens.count < citizens.limit) enter(r, area, view);
+      if (citizens.count < citizens.limit) { if (!r.p) enter(r, area, view); }
       else if (now >= r.asked) { if (!makeRoom(r, view)) return; r.asked = now + 2000; } // once: there may be no room for them all the same
     }
   }
@@ -351,6 +351,17 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     begin(r);
   }
 
+  // Two who are together live one time: whoever is in the streets has the other come, too, where they are.
+  function bring(r, area, view) {
+    const id = r.s.with, m = lives.get(id) ?? (gone(id) ? null : record(id));
+    if (!m || m.p || m.lies) return;
+    if (!m.s || m.s.from !== r.s.from || m.s.what !== r.s.what) { if (stages <= 0) return; stages--; live(m, r.s.from); }
+    if (m.s?.from !== r.s.from || m.s.with !== r.id) return; // it is not together, whatever it says of them (a guest and their host)
+    m.at = r.at;
+    if (walks(m.s) && r.way && !r.tries) { m.way = r.way; m.ask = null; }
+    m.far = r.far;
+    if (citizens.count < citizens.limit && (m.way || !walks(m.s))) enter(m, area, view);
+  }
   function pairUp(r) {
     const m = mateOf(r), { p } = r, linked = p.mate && p.mate.id === p.mateId;
     if (m && !linked && r.id > m.id && (m.p.x - p.x) ** 2 + (m.p.y - p.y) ** 2 < 200 * 200) citizens.pair(p, m.p);
@@ -376,7 +387,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       }
       if (!tick) return;
       comeAll(area, view);
-      for (let i = 0; i < records.length; i++) { const r = records[i]; if (r.p?.id === r.id && r.s) pairUp(r); }
+      for (let i = 0; i < records.length; i++) { const r = records[i]; if (r.p?.id === r.id && r.s && !r.stray) { if (r.s.with != null && !r.s.inside) bring(r, area, view); pairUp(r); } }
       for (let i = 0; i < citizens.count; i++) adopt(citizens.at(i));
     },
     /** Everybody who is about in the area, at once and in view too: the camera has not been there. */

@@ -261,6 +261,20 @@ test("two who go together set off together and are never far apart", () => {
   let most = 0, n = 0;
   g.run(14000, () => { const p = g.find(7), q = g.find(8); if (p?.way && q?.way) { n++; most = Math.max(most, Math.hypot(p.x - q.x, p.y - q.y)); } });
   assert.ok(n > 300 && most < 110, `${n} ${most}`);
+  // Seen from half way, where only one of them is due at first: the other is brought along, at the same hour of theirs.
+  const h = world({ 7: pair(7, 8), 8: pair(8, 7) }, { cam: 110, w: 320 });
+  const { room } = h.citizens;
+  let full = true;
+  h.citizens.room = (x, y) => (full && h.citizens.count ? false : room(x, y));
+  h.run(9000);
+  assert.equal(h.citizens.count, 1);
+  h.run(4000);
+  full = false;
+  h.run(300);
+  const [a, b] = [7, 8].map((id) => h.presence.lives.get(id));
+  assert.ok(a?.p && b?.p, "one of them alone");
+  assert.ok(Math.abs(a.at - b.at) < 2500, `${a.at - b.at} ms apart`);
+  assert.deepEqual(h.bad, []);
   assert.equal(g.find(8).mate, g.find(7));
   // Each on their own once their days part.
   g.days[7] = g.days[7].map((x) => ({ ...x, with: undefined })); g.days[8] = g.days[8].map((x) => ({ ...x, with: undefined }));
