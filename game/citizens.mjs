@@ -59,6 +59,9 @@ export const OUT_MS = 30000;
 const FIT = 30; // energy: what they get up with, and the least to go after Kino or to brawl
 const SIT_MS = 800, DAZED_MS = 10000, DAZED_PACE = 0.6, THROWN_MS = 300, KERB_SPEED = 160;
 const WATCH = 80, WATCH_EVERY = 250, WATCH_MS = 1500, GAPE_MS = 5000; // lookers: how near, how long after being asked, how long at whoever is out
+// Kino's car coming at them: from how far they notice, how long they take to (it is luck), how fast they jump and how far clear of it; slower than CRAWL it
+// only pushes. Those near are afraid for FRIGHT_MS, once every CALM_MS.
+const SEES_CAR = 120, REACT_MIN = 200, REACT_MORE = 950, CLEAR_OF = 14, CRAWL = 60, FRIGHT = 80, FRIGHT_MS = 2200, CALM_MS = 5000;
 const IDLE = 0, WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4, SINKING = 5; // tucked: standing at the edge of their cell while Kino passes
 
 export function hash(seed, id, salt) {
@@ -92,6 +95,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   // pool[0..count) are the active people.
   const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: -1, pose: POSE.NONE, energy: 100, sink: 0,
     pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, curb: -1, curbMs: 0, stuck: 0, pass: false,
+    alarm: 0, react: 0, calm: 0, leapt: false, // ms since they saw his car come at them, and until they jump; ms until they can take fright of it again
     scared: 0, fromX: 0, fromY: 0, wary: 0, cool: 0, glare: 0, by: null, out: 0, dazed: 0, after: 0 })); // scared: ms left of running away from (fromX, fromY); stuck: ms behind somebody; pass: stepping past them
   // By mood (manner(id)): ms left of walking away from (fromX, fromY), until they mind Kino again, and of looking at him. by: who holds them, if they said so.
   // ms left of being knocked out, of walking slowly after it, and of going after Kino, who is then at (fromX, fromY).
@@ -212,7 +216,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     stop(p, IDLE);
     p.id = id; p.x = x; p.y = y; p.ox = ox; p.oy = oy; p.clock = 0; p.energy = 100; p.sink = 0;
     p.look = lookOf(id);
-    p.cool = 0;
+    p.cool = p.alarm = p.calm = 0; p.leapt = false;
     p.pace = 30 + hash(seed, id, 11) % 21;
     p.dir = hash(seed, id, 12) % 8;
     p.rng = hash(seed, id, 13) || 1;
@@ -559,6 +563,19 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   }
 
   const held = (p) => p.move === HELD;
+  const dry = (x, y) => { const k = kindAt(x, y); return k !== SOLID && k !== WATER; };
+
+  // Off its way: to the side they are on, else to the other. b: how far they are to the right of its line, half: how near to that it reaches.
+  function leap(p, car, b, half) {
+    for (const side of b < 0 ? [-1, 1] : [1, -1]) {
+      const by = side * half - b, x = p.x - car.hy * by, y = p.y + car.hx * by;
+      if (!dry(x, y) || !dry((x + p.x) / 2, (y + p.y) / 2)) continue;
+      p.tx = x; p.ty = y; p.total = Math.abs(by);
+      p.move = DODGING; p.jump = p.leapt = true; p.tuck = p.pass = false; p.wait = p.stuck = 0; p.curb = -1; p.glare = 0; p.z = 12;
+      p.dir = dirIndex(x - p.x, y - p.y);
+      return;
+    }
+  }
   const shut = (x, y, dry) => { const k = kindAt(x, y); return k === SOLID || (dry && k === WATER); };
 
   return {
@@ -650,6 +667,32 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       stop(p, IDLE);
       p.scared = ms; p.fromX = x; p.fromY = y;
       p.dir = dirIndex(p.x - x, p.y - y);
+    },
+    // Once a frame while Kino drives, after update(): whoever is in the way of his car jumps aside if they notice in time; those near run from it.
+    beware(car, dtMs) {
+      const way = Math.sign(car.speed), v = Math.abs(car.speed), half = car.vehicle.width / 2 + CLEAR_OF;
+      for (let i = 0; i < count; i++) {
+        const p = pool[i], rx = p.x - car.x, ry = p.y - car.y, gap = (rx * car.hx + ry * car.hy) * way - car.vehicle.length / 2, b = ry * car.hx - rx * car.hy;
+        if (p.calm > 0) p.calm -= dtMs;
+        if (v < CRAWL || p.move === HELD || p.move === SINKING) { p.alarm = 0; continue; }
+        if (gap > -car.vehicle.length && gap < SEES_CAR && Math.abs(b) < half) {
+          if (!p.alarm) p.react = REACT_MIN + random(p) % REACT_MORE;
+          p.alarm += dtMs;
+          if (p.alarm >= p.react && p.move !== DODGING) leap(p, car, b, half);
+          continue;
+        }
+        p.alarm = 0;
+        if (p.move === DODGING || (!p.leapt && (p.calm > 0 || p.scared > 0 || rx * rx + ry * ry > FRIGHT * FRIGHT))) continue;
+        p.calm = CALM_MS; p.leapt = false;
+        this.flee(p, p.x + b * car.hy, p.y - b * car.hx, FRIGHT_MS); // away from its line, not along it
+      }
+    },
+    // Pushed out of the way by that much, on their feet, if there is room.
+    shove(p, dx, dy) {
+      if (p.move === SINKING || !dry(p.x + dx, p.y + dy)) return false;
+      p.x += dx; p.y += dy;
+      if (p.move !== HELD) { p.move = IDLE; p.wait = 500; p.curb = -1; p.pass = false; p.phase = 0; p.z = 12; p.dir = dirIndex(-dx, -dy); }
+      return true;
     },
     // Moves a held person, x and then y, in steps no longer than a cell. Returns whether they moved. In the water they sink and
     // nobody holds them any more; `dry` keeps them out of it: a step of their own, not a push.

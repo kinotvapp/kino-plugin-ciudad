@@ -461,3 +461,22 @@ test("animals and people are queued together, far to near by their feet", () => 
   assert.equal(farToNear(out, order.slice(0, 2), pets, 0), out, "the same array, shortened");
   assert.deepEqual(out.map((q) => q.name), ["owner", "front"]);
 });
+
+test("Kino's car never touches an animal, at any speed or rate of frames: they are out of its way in time", () => {
+  for (const speed of [40, 120, 235]) for (const dt of [16, 33, 100]) for (const y of [600, 608, 619]) {
+    const pets = field({ petOf: () => null, strays: [{ x: 640, y }] }), car = { x: 60, y: 610, hx: 1, hy: 0, speed, vehicle: { length: 48, width: 26 } };
+    tick(pets, { area: { x: 0, y: 0, w: 1280, h: 1280 } });
+    const p = pets.list[0];
+    let moved = 0;
+    while (car.x < 1150) { car.x += speed * dt / 1000; tick(pets, { car, area: { x: 0, y: 0, w: 1280, h: 1280 } }, dt); if (p.on) assert.ok(Math.abs(p.x - car.x) > 24 || Math.abs(p.y - car.y) > 13, `${speed}, ${dt}, ${y}: ${p.x - car.x}, ${p.y - car.y}`); moved ||= Math.abs(p.y - y); }
+    assert.ok(moved, "it had to jump");
+  }
+  // A lane between two walls, and a car that turns on the spot beside one.
+  const lane = Uint8Array.from({ length: 1600 }, (_, i) => (Math.floor(i / 40) === 19 ? WALK : SOLID)), alley = field({ petOf: () => null, kinds: lane, strays: [{ x: 640, y: 624 }] }), van = { x: 60, y: 624, hx: 1, hy: 0, speed: 200, vehicle: { length: 48, width: 26 } }, all = { x: 0, y: 0, w: 1280, h: 1280 };
+  tick(alley, { area: all });
+  const clear = (p, c) => Math.abs((p.x - c.x) * c.hx + (p.y - c.y) * c.hy) > 24 || Math.abs((p.y - c.y) * c.hx - (p.x - c.x) * c.hy) > 13;
+  for (; van.x < 1150; van.x += 3.2) { tick(alley, { car: van, area: all }); assert.ok(clear(alley.list[0], van), `${alley.list[0].x - van.x}`); }
+  const yard = field({ petOf: () => null, strays: [{ x: 640, y: 640 }] }), top = { x: 640, y: 612, hx: 1, hy: 0, speed: 40, vehicle: van.vehicle };
+  tick(yard, { area: all });
+  for (let a = 0; a < 12; a += 0.06) { top.hx = Math.cos(a); top.hy = Math.sin(a); tick(yard, { car: top, area: all }); assert.ok(clear(yard.list[0], top), `${a}`); }
+});

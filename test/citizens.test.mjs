@@ -1618,3 +1618,47 @@ test("put in the streets, taken off them and kept away: the same person, never t
   citizens.drown(id); citizens.absent(id, false);
   assert.equal(citizens.arrive(id, 100, 100), null, "the drowned never");
 });
+
+// Kino's car down a long pavement four cells wide, the road on one side and a wall on the other; people stand in its way.
+function drivenAt({ speed, dt, kind = { length: 48, width: 26, kind: "car" }, rows = 6, x = 40, y = 3.5 * 32 }) {
+  const cols = 400, kinds = Uint8Array.from({ length: cols * rows }, (_, i) => (i < cols ? KIND.SOLID : i >= cols * (rows - 1) ? KIND.ROAD : KIND.WALK)), area = { x: 0, y: 0, w: cols * 32, h: rows * 32 };
+  const citizens = createCitizens({ cols, rows, kinds, perSector: 4, max: 64 }), far = { x: -9000, y: -9000, vx: 0, vy: 0, running: false }, car = { x, y, hx: 1, hy: 0, speed, vehicle: kind, on: true };
+  citizens.limit = 64; citizens.fill(area);
+  const people = Array.from({ length: citizens.count }, (_, i) => citizens.at(i));
+  return { citizens, car, people, step() { car.x += car.speed * dt / 1000; citizens.update(dt, far, area, area); citizens.beware(car, dt); } };
+}
+test("his car comes at them: at full speed about half jump aside in time, slowly nearly all; at any rate of frames", () => {
+  for (const [speed, least, most] of [[204, 0.4, 0.72], [235, 0.35, 0.7], [100, 0.78, 1], [60, 0.78, 1]]) for (const dt of [1000 / 60, 1000 / 30, 100]) {
+    const w = drivenAt({ speed, dt }), met = new Set(), under = new Set();
+    for (const p of w.people) { w.citizens.hold(p); p.x = 12700; p.y = 40; } // out of the way until it is their turn
+    // They are put in its way as it comes, one every ten cells, standing or walking.
+    let next = 500, k = 0;
+    while (w.car.x < 390 * 32) {
+      if (w.car.x + 260 > next && k < w.people.length) { const p = w.people[k++]; w.citizens.release(p); p.x = next; p.y = w.car.y + (k % 5 - 2) * 5; p.move = 0; p.wait = k % 2 ? 3000 : 0; next += 180; met.add(p); }
+      w.step();
+      for (const p of met) if (p.x > w.car.x - 24 && p.x < w.car.x + 24 && Math.abs(p.y - w.car.y) < 17) under.add(p);
+    }
+    const free = 1 - under.size / met.size;
+    assert.ok(met.size > 40 && free >= least && free <= most, `${speed} u/s, ${Math.round(dt)} ms: ${free.toFixed(2)} of ${met.size} got away`);
+  }
+});
+
+test("who jumps lands clear of it, never in a wall; those near run from it for a while, once; a crawling car scares nobody", () => {
+  const w = drivenAt({ speed: 80, dt: 16, y: 1.5 * 32 }), [p, near, held] = w.people; // close by the wall
+  for (const q of w.people) { w.citizens.hold(q); q.x = 12000; q.y = 100; }
+  for (const [q, x, y] of [[p, 400, 1.5 * 32 - 3], [near, 420, 3.3 * 32], [held, 440, 1.5 * 32]]) { w.citizens.release(q); q.x = x; q.y = y; q.wait = 9000; }
+  w.citizens.hold(held);
+  let jumped = false, ran = 0;
+  while (w.car.x < 700) { w.step(); jumped ||= p.move === 2 && p.z > 12; if (near.scared > 0) ran++; assert.ok(p.y >= 32, "in the wall"); if (Math.abs(p.x - w.car.x) < 24) assert.ok(Math.abs(p.y - w.car.y) >= 17, `${p.y - w.car.y}`); }
+  assert.ok(jumped && ran > 20);
+  assert.deepEqual([held.x, held.y], [440, 1.5 * 32], "who is held stays");
+  const slow = drivenAt({ speed: 40, dt: 16 }), [q] = slow.people; q.x = 200; q.y = slow.car.y; q.wait = 9000; q.move = 0;
+  for (let k = 0; k < 200; k++) { slow.step(); assert.equal(q.scared, 0); assert.notEqual(q.move, 2); }
+});
+
+test("shove: out of its way on their feet, not into a wall or the water", () => {
+  const w = drivenAt({ speed: 0, dt: 16 }), [p] = w.people;
+  p.x = 1000; p.y = 40; p.move = 0;
+  assert.equal(w.citizens.shove(p, 0, -20), false);
+  assert.ok(w.citizens.shove(p, 0, 20) && p.y === 60 && p.pose === 0);
+});

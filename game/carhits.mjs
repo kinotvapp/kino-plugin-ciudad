@@ -330,6 +330,8 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
 
   return {
     events, near, hit, crash,
+    /** A bump at (x, y) that costs it no more than n of its health. */
+    bump(thing, x, y, n) { star.x = x; star.y = y; starMs = STAR_MS; if (n) wear(thing, n, false); },
     /** Its alarm goes off: somebody is at its door. */
     alarm(thing) { bodyOf(thing).alarm = ALARM_MS; },
     /** Is there nobody at the wheel of that car of the traffic? */

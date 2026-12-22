@@ -76,12 +76,13 @@ const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs;
 const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
 const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
-const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump",
+const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
   metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
 const FALLEN = Math.atan2(195, 95); // how far the drawing of the bike on its side is turned from facing up
 // How fast some are played, so higher or lower. shortcut: cars have no sounds of their own, the budget of sounds.test.mjs is full.
 const PITCH = { metal: 1.7, glass: 2.6, breakdown: 0.6, alarm: 1.5 };
-const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, metal: true, alarm: true };
+const FAST = 180; // u/s
+const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
 // Kino's fight cells in the sheet, by pose: guard 0, punch 1, kick 2, hurt 3, down 4.
 const FIGHT_K = { [POSE.GUARD]: 0, [POSE.PUNCH]: 1, [POSE.KICK]: 2, [POSE.HURT]: 3, [POSE.DOWN]: 4 };
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
@@ -441,7 +442,8 @@ const play = (() => {
       city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
       city.drivers.update();
       city.carhits.update(dt, kinoState, seen, fight);
-      fight.update(dt, kinoState, city.vehicles);
+      if (driving.on) city.citizens.beware(driving, dt);
+      fight.update(dt, kinoState, city.vehicles, driving);
       city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
       for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
@@ -452,7 +454,7 @@ const play = (() => {
       if (!driving.on) city.standing.tidy((t) => inView(t, cam, 2 * CAR_MARGIN));
       if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons, pets } = city;
-      pets.update(dt, { kino: kinoState, citizens: city.citizens, view: seen, area, pigeons });
+      pets.update(dt, { kino: kinoState, citizens: city.citizens, view: seen, area, pigeons, car: driving.on ? driving : null });
       for (let i = 0; i < pets.scares.length; i++) scares.push(pets.scares[i]);
       if (pets.bark) playAt("bark", pets.bark.x, pets.bark.y, 0.7);
       pigeons.update(dt, kinoState, scares, area);
@@ -618,6 +620,12 @@ const play = (() => {
     if (LOUD[e.type]) scares.push(e);
     if (PUSH[e.type]) { knockVx = e.dx * PUSH[e.type]; knockVy = e.dy * PUSH[e.type]; knockLeft = KNOCK_MS; }
     if (e.type === "kick") shake.shake(2, 120);
+    if (e.type === "over") { // under his own car: it slows down, and at full speed gets a scratch
+      const { driving, carhits } = city, fast = Math.abs(driving.speed) > FAST;
+      carhits.bump(driving, e.x, e.y, fast ? 5 : 0);
+      driving.speed *= driving.vehicle.kind === "heavy" ? 0.93 : 0.82;
+      shake.shake(4, 160);
+    }
   }
   // His walking cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell, moved so that
   // his feet stay put.

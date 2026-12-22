@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { POSE } from "../game/citizens.mjs";
 import { isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { toView } from "../game/fight-hud.mjs";
@@ -949,4 +950,28 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   sfx.play = play;
   assert.ok(frames > 110 && heard.some(([name, rate]) => name === "horn-car" && rate > 1), `${frames} frames, ${heard}`);
   assert.deepEqual([driving.uid, standing.list.includes(p), standing.at(p.x, p.y)], [p.uid, false, null]);
+});
+
+test("at the wheel he runs somebody over: thrown, his doing in their memory, a thump, the car slower; those who see it coming jump", async () => {
+  location.search = "?autostart&drive=taxi&at=60,228";
+  ({ city, health, stick, clock, memory, card } = await open());
+  location.search = "?autostart";
+  ({ me, citizens, grid, dip } = city);
+  const { driving, traffic } = city, { sfx } = __g, { play } = sfx, heard = [];
+  step(30);
+  sfx.play = (name, at) => { heard.push(name); play(name, at); };
+  let over = 0, clear = 0;
+  for (let round = 0; round < 12; round++) {
+    const p = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q.pose === 0 && !q.sink && !q.met);
+    p.met = true;
+    citizens.release(p); p.scared = 0; p.x = driving.x + 230; p.y = driving.y; p.wait = 9000;
+    hold(1, 0);
+    let fast = 0, slower = false;
+    assert.ok(until(() => { for (const c of traffic.cars) if (c.placed && Math.abs(c.y - driving.y) < 200) traffic.remove(c); if (p.pose === POSE.DOWN) slower ||= driving.speed < fast; else fast = driving.speed; return driving.x > p.x + 60 || p.pose === POSE.DOWN && slower; }, 400));
+    if (p.pose === POSE.DOWN && !slower) continue; // a bus of the avenue, not his car
+    if (p.pose === POSE.DOWN) { over++; assert.ok(p.energy < 100 && memory.records(p.id).some((e) => e.what === "run_over" && e.by === "kino"), "not his doing"); }
+    else { clear++; assert.equal(p.energy, 100); }
+  }
+  hold(0, 0); sfx.play = play;
+  assert.ok(over >= 2 && clear >= 2 && heard.filter((n) => n === "kick").length >= over, `${over} under it, ${clear} clear of it`);
 });

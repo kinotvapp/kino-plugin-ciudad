@@ -1490,3 +1490,34 @@ test("provoked: who gets out of a car takes him on, unless he has a foe, they ar
   off.put(30, 0); off.kino.alive = false; off.run(10);
   assert.equal(off.fight.provoke(off.p), false);
 });
+
+// Kino's own car, over whoever is on open ground.
+const own = (o = {}) => ({ on: true, placed: true, x: 0, y: 200, hx: 1, hy: 0, speed: 235, vehicle: { length: 28, width: 15, kind: "moto" }, ...o });
+test("his own car over somebody, on the pavement too: thrown, down for a while, told as his; nobody is skipped at 60, 30 or 10 frames a second", () => {
+  for (const dt of [1000 / 60, 1000 / 30, 100]) for (let from = 0; from < 30; from += 3) {
+    const w = world(), wheel = own({ x: from }), { p } = w;
+    w.citizens.hold(p); p.x = 200; p.y = 203;
+    let over = 0;
+    for (let t = 0; t < 1500; t += dt) { wheel.x += wheel.speed * dt / 1000; w.citizens.update(dt, w.kino, w.area, NOWHERE); w.fight.update(dt, { ...w.kino, alive: false }, [], wheel); for (let k = 0; k < w.fight.count; k++) if (w.fight.events[k].type === "over") over++; }
+    assert.equal(over, 1, `${Math.round(dt)} ms from ${from}`);
+    assert.ok(p.energy < 100 && p.pose === DOWN && Math.hypot(p.x - 200, p.y - 203) > 15, `${p.energy}: ${p.x},${p.y}`);
+    assert.deepEqual(w.told, [["run_over", p.id, "kino"]]);
+  }
+});
+
+test("his car at a crawl pushes them aside, unhurt; faster hurts more; over who lies there it does nothing", () => {
+  const w = world({ max: 1 }), [p] = w.people, wheel = own({ vehicle: { length: 48, width: 26, kind: "car" }, x: 150, speed: 40 }), go = (ms) => { for (let t = 0; t < ms; t += 16) { wheel.x += wheel.speed * 0.016; w.fight.update(16, { ...w.kino, alive: false }, [], wheel); } };
+  p.x = 200; p.y = 205; go(3000);
+  assert.ok(p.energy === 100 && p.pose === 0 && Math.abs(p.y - 200) >= 17, `${p.y}`);
+  const lost = [80, 150, 204].map((speed) => { const v = world({ max: 1 }), [q] = v.people; q.x = 200; q.y = 205; const c = own({ x: 190, speed, vehicle: wheel.vehicle }); v.fight.update(16, { ...v.kino, alive: false }, [], c); return 100 - q.energy; });
+  assert.ok(lost[0] < lost[1] && lost[1] < lost[2] && lost[2] < 100, `${lost}`);
+});
+
+test("who leaps out of the way of his car and under another one: his doing", () => {
+  for (const [leapt, by] of [[true, "kino"], [false, null]]) {
+    const w = world({ rows: STREET }), { p } = w;
+    w.citizens.hold(p); p.x = 200; p.y = 14.5 * 32; p.leapt = leapt;
+    w.fight.update(16, w.kino, [car(200, 14.5 * 32, 150)]);
+    assert.deepEqual(w.told, [["run_over", p.id, by]]);
+  }
+});
