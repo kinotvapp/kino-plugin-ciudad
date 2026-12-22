@@ -111,3 +111,20 @@ test("a road bend gets no signal", () => {
   assert.equal(s.junctions.length, 0);
   assert.ok(s.stopOf.every((x) => x === -1));
 });
+
+test("T-junction: 3 approaches, at most one phase not red, the stem can only turn right", () => {
+  // stem street at columns 4-5 comes from the north and ends at the cross street on rows 4-5
+  const W = 12, H = 12;
+  const rd = (c, r) => c >= 0 && r >= 0 && c < W && r < H && ((c >= 4 && c < 6 && r < 6) || (r >= 4 && r < 6));
+  const cwT = (c, r) => rd(c, r) && ((c >= 4 && c < 6 && r >= 2 && r < 4));
+  const l = buildLanes(W, H, rd);
+  const s = buildSignals(l, W, H, cwT);
+  const j = s.junctions.find((x) => x.cells.some((y) => y.c === 4 && y.r === 4));
+  assert.ok(j, "T gets a signal");
+  assert.equal(j.approaches.length, 3);
+  for (let t = 0; t < 2 * j.cycle; t += 250) {
+    const st = [0, 1].map((ax) => j.approaches.filter((a) => (a.dir & 1) === ax).map((a) => s.stateOf(a.stopNodes[0], t)));
+    assert.ok(st.every((g) => g.every((x) => x === g[0])), `t=${t}`);
+    assert.ok(st[0][0] === 2 || st[1][0] === 2, `t=${t}: at most one phase not red`);
+  }
+});

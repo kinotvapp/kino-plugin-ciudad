@@ -17,10 +17,10 @@ function mulberry32(a) {
   };
 }
 
-// One axis as a list of per-cell classes: R ring, E edge sidewalk, A asphalt, S block sidewalk, I block interior.
+// One axis as a list of per-cell classes: R building ring, E edge sidewalk, A asphalt (ring road + streets), S block sidewalk, I block interior.
 // `n` blocks with interior sizes in [lo, hi] that fill the axis; the avenue sits after block `avenueAfter`.
 function axis(rnd, n, lo, hi, avenueAfter) {
-  const fixed = 2 + 2 + (n - 2) * 2 + 3 + 2 * n * 1 + 2; // ring+edge, 2-wide streets, avenue asphalt, block sidewalks, avenue extra sidewalk
+  const fixed = 4 + 4 + (n - 2) * 2 + 3 + 2 * n * 1 + 2; // building ring+edge+ring road (4 per side), 2-wide streets, avenue asphalt, block sidewalks, avenue extra sidewalk
   const total = N - fixed;
   const w = new Array(n).fill(Math.floor(total / n));
   for (let i = 0, extra = total - w[0] * n; i < extra; i++) w[i]++;
@@ -28,7 +28,7 @@ function axis(rnd, n, lo, hi, avenueAfter) {
     const a = Math.floor(rnd() * n), b = Math.floor(rnd() * n);
     if (a !== b && w[a] < hi && w[b] > lo) { w[a]++; w[b]--; }
   }
-  const cls = ["R", "E"];
+  const cls = ["R", "E", "A", "A"];
   const blocks = [];
   w.forEach((size, i) => {
     const before = i === avenueAfter + 1 ? 2 : 1, after = i === avenueAfter ? 2 : 1;
@@ -37,7 +37,7 @@ function axis(rnd, n, lo, hi, avenueAfter) {
     cls.push(...Array(size).fill("I"), ...Array(after).fill("S"));
     if (i < n - 1) cls.push(...Array(i === avenueAfter ? 3 : 2).fill("A"));
   });
-  cls.push("E", "R");
+  cls.push("A", "A", "E", "R");
   if (cls.length !== N) throw new Error(`axis length ${cls.length}`);
   return { cls, blocks };
 }

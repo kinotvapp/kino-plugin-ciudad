@@ -42,11 +42,31 @@ export function buildLanes(cols, rows, isRoad) {
   }
 
   // junction extension: carry each lane through the crossing road cells
-  const seeds = nodes.slice();
+  const seeds = nodes.slice(), fwd = [], back = [];
   for (const s of seeds) {
     const [dx, dy] = DIR[s.dir];
     let c = s.c + dx, r = s.r + dy;
-    for (let n = 0; n < 8 && R(c, r) && !index.has(key(c, r, s.dir)); n++) { add(c, r, s.dir); c += dx; r += dy; }
+    for (let n = 0; n < 8 && R(c, r) && !index.has(key(c, r, s.dir)); n++) { add(c, r, s.dir); fwd.push(nodes.at(-1)); c += dx; r += dy; }
+  }
+  // T junction: a stem lane that starts at the cross street gets its entry cells carried back through it
+  for (const s of seeds) {
+    const [dx, dy] = DIR[s.dir];
+    let c = s.c - dx, r = s.r - dy;
+    for (let n = 0; n < 8 && R(c, r) && !index.has(key(c, r, s.dir)); n++) { add(c, r, s.dir); back.push(nodes.at(-1)); c -= dx; r -= dy; }
+  }
+  // At a bend the carried cells overshoot the corner: an overrun cell is kept only if a turn there leads onto a lane that
+  // runs on for 2 more cells (a T junction), else the lanes would loop inside the corner box.
+  const runs = (c, r, d, sgn) => { const [dx, dy] = DIR[d]; return index.has(key(c + sgn * dx, r + sgn * dy, d)) && index.has(key(c + 2 * sgn * dx, r + 2 * sgn * dy, d)); };
+  const sides = (d) => [(d + 1) % 4, (d + 3) % 4];
+  const drop = new Set([
+    ...fwd.filter((n) => !index.has(key(n.c + DIR[n.dir][0], n.r + DIR[n.dir][1], n.dir)) && !sides(n.dir).some((t) => index.has(key(n.c, n.r, t)) && runs(n.c, n.r, t, 1))),
+    ...back.filter((n) => !index.has(key(n.c - DIR[n.dir][0], n.r - DIR[n.dir][1], n.dir)) && !sides(n.dir).some((t) => index.has(key(n.c, n.r, t)) && runs(n.c, n.r, t, -1))),
+  ]);
+  if (drop.size) {
+    const kept = nodes.filter((n) => !drop.has(n));
+    nodes.length = 0; nodes.push(...kept);
+    index.clear();
+    nodes.forEach((n, i) => index.set(key(n.c, n.r, n.dir), i));
   }
 
   const link = () => {

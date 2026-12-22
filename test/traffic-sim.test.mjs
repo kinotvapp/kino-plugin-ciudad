@@ -47,7 +47,7 @@ function depth(a, b) {
 }
 
 // a frame where the body turned: heading change, speed, and (on a junction cell) the body corners, 1 u in, on road cells.
-// Edge U-turns (the only turns off junction cells here) overhang the edge sidewalk by the lane layout: Task 3 removes them.
+// Turns off junction cells are the ring road's 4 corner bends.
 const isRoad = (c, r) => (gid(c, r) === 0 || gid(c, r) === 3) && !map.tileAt("buildings", c, r);
 function turnMetrics(m, c, before, mx, my, moved) {
   const sa = Math.sin(c.angle), ca = Math.cos(c.angle);

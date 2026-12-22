@@ -99,3 +99,12 @@ test("City: at least 90% of asphalt cells hold a node and no node is on a buildi
   }
   assert.ok(hit / road >= 0.9, `coverage ${(100 * hit / road).toFixed(1)}%`);
 });
+
+test("City: no dead ends, so no U-turn links in the lane graph", async () => {
+  const url = new URL("../game/assets/city.tmj", import.meta.url);
+  const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
+  const isRoad = (c, r) => { if (c < 0 || r < 0 || c >= map.cols || r >= map.rows) return false; const id = map.tileAt("ground", c, r)?.id; return (id === 0 || id === 3) && !map.tileAt("buildings", c, r); };
+  const L = buildLanes(map.cols, map.rows, isRoad);
+  const uturns = L.nodes.filter((n) => n.next.some((m) => L.nodes[m].dir === (n.dir + 2) % 4));
+  assert.equal(uturns.length, 0, `${uturns.length} nodes link to the opposite direction`);
+});

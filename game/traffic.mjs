@@ -110,6 +110,17 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       const c = x.c + dc, r = x.r + dr;
       if (c >= 0 && r >= 0 && c < cols && r < lanes.rows && seen[r * cols + c]) contested[r * cols + c] = 1;
     }
+    let sweepBits = 0;
+    for (const m of swings.values()) sweepBits |= m;
+    // a plain bend (no signal) swings bodies into its neighbours the same way
+    for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)] && nodes[n].next.some((m) => cellOf(m) === cellOf(n))) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const c = nodes[n].c + dc, r = nodes[n].r + dr;
+      if (c >= 0 && r >= 0 && c < cols && r < lanes.rows && seen[r * cols + c]) contested[r * cols + c] = 1;
+    }
+    for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)]) for (const m of nodes[n].next) {
+      if (cellOf(m) !== cellOf(n)) continue;
+      for (let s2 = 8; s2 < NEAR; s2++) { const k = swept(n, m, s2); if (sweepBits & (1 << s2) && k >= 0 && seen[k]) contested[k] = 1; }
+    }
     // ... and those a long body sweeps two cells out from a turn, so a car waiting there owns them too
     let sweep = 0;
     for (const m of swings.values()) sweep |= m;
@@ -207,7 +218,23 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     if (e > car.nres) {
       const c = conflict(car, i, car.nres, e);
       if (c >= 0) { car.blk = c; if (car.wait <= BREAK_MS) return; stats.breakerFires++; }
+      // a plain bend (no stop line) holds the cells its turn swings the body through, like a junction box does
+      let tc = -1, nsw = 0;
+      if (!car.nsw) for (let r = car.nres; r < e && tc < 0; r++) {
+        const n = car.ahead[r], b = r > 0 ? car.ahead[r - 1] : car.to;
+        if (inJ[cellOf(n)] || cellOf(n) !== cellOf(b) || nodes[n].dir === nodes[b].dir) continue;
+        tc = cellOf(n);
+        for (let s2 = 0; s2 < NEAR; s2++) {
+          if (!(car.swing & (1 << s2))) continue;
+          const k = swept(b, n, s2);
+          if (k < 0) continue;
+          if (owner[k] !== 0 && owner[k] !== i + 1) { car.blk = owner[k] - 1; if (car.wait <= BREAK_MS) return; stats.breakerFires++; nsw = 0; break; }
+          if (contested[k]) car.swK[nsw++] = k;
+        }
+      }
       for (; car.nres < e; car.nres++) claim(i, cellOf(car.ahead[car.nres]));
+      for (let r = 0; r < nsw; r++) claim(i, car.swK[r]);
+      if (nsw) { car.nsw = nsw; car.swC = tc; }
     }
     if (car.nres < AHEAD && stopBefore(car, car.nres)) openBox(car, i, car.nres);
   }
@@ -298,12 +325,14 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     return false;
   }
 
+  const right4 = (d) => (d + 1) % 4;
   function pickNext(from, straightOnly) {
     const nx = nodes[from].next, dir = nodes[from].dir;
     if (nx.length === 1) return nx[0];
     let straight = -1;
     for (let k = 0; k < nx.length; k++) if (nodes[nx[k]].dir === dir) straight = nx[k];
-    if (signals && inJ[cellOf(from)]) return pickAtLight(nx, dir, straight, straightOnly);
+    // a T's stem lane runs on into a cell whose only way out is a left turn: at a light that is no straight
+    if (signals && inJ[cellOf(from)]) return pickAtLight(nx, dir, straight >= 0 && !nodes[straight].next.some((q) => nodes[q].dir === dir || nodes[q].dir === right4(dir)) ? -1 : straight, straightOnly);
     if (straight < 0) return nx[(rng() * nx.length) | 0];
     if (straightOnly || rng() < 0.5) return straight;
     let k = (rng() * (nx.length - 1)) | 0;

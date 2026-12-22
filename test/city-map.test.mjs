@@ -96,3 +96,11 @@ test("building floors match the design: ring is 2 floors, tallest is 8, none is 
   assert.equal(Math.max(...Object.keys(hist).map(Number)), 8, JSON.stringify(hist));
   assert.equal(hist[1], undefined, JSON.stringify(hist));
 });
+
+test("a 2-wide ring road runs just inside the edge sidewalk on all four sides", () => {
+  for (let i = 2; i < N - 2; i++) for (const k of [2, 3, N - 4, N - 3]) {
+    assert.ok(isRoad(i, k), `row ${k} col ${i}`);
+    assert.ok(isRoad(k, i), `col ${k} row ${i}`);
+  }
+  for (let i = 1; i < N - 1; i++) for (const [c, r] of [[i, 1], [i, N - 2], [1, i], [N - 2, i]]) assert.equal(gid(c, r), 1, `edge sidewalk ${c},${r}`);
+});
