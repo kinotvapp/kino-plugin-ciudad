@@ -68,7 +68,9 @@ const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs;
 const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16; // u past the camera's ground: the shake and half a bird
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump",
-  metal: "metal", glass: "glass", breakdown: "kick", door: "bump", alarm: "alarm", "horn-car": "horn-car", "horn-bus": "horn-bus" };
+  metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
+// How fast some are played, so higher or lower. shortcut: cars have no sounds of their own, the budget of sounds.test.mjs is full.
+const PITCH = { metal: 1.7, glass: 2.6, breakdown: 0.6, alarm: 1.5 };
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, metal: true, alarm: true };
 // Kino's fight cells in the sheet, by pose: guard 0, punch 1, kick 2, hurt 3, down 4.
 const FIGHT_K = { [POSE.GUARD]: 0, [POSE.PUNCH]: 1, [POSE.KICK]: 2, [POSE.HURT]: 3, [POSE.DOWN]: 4 };
@@ -535,15 +537,15 @@ const play = (() => {
     return true;
   }
   // A sound at (x, y): panned as the street sounds are, gone 12 tiles from Kino.
-  function playAt(name, x, y, loud = 1) {
+  function playAt(name, x, y, loud = 1, pitch = 1) {
     const dx = x - kinoState.x, gain = loud * (1 - Math.hypot(dx, y - kinoState.y) / (12 * TILE));
     if (gain <= 0) return;
     place.pan0 = place.pan1 = Math.max(-1, Math.min(1, dx / (3 * TILE)));
-    place.gain = gain;
+    place.gain = gain; place.rate0 = place.rate1 = pitch;
     sfx.play(name, place);
   }
   function onFight(e) {
-    if (FIGHT_SOUND[e.type]) playAt(FIGHT_SOUND[e.type], e.x, e.y);
+    if (FIGHT_SOUND[e.type]) playAt(FIGHT_SOUND[e.type], e.x, e.y, 1, PITCH[e.type]);
     if (LOUD[e.type]) scares.push(e);
     if (PUSH[e.type]) { knockVx = e.dx * PUSH[e.type]; knockVy = e.dy * PUSH[e.type]; knockLeft = KNOCK_MS; }
     if (e.type === "kick") shake.shake(2, 120);

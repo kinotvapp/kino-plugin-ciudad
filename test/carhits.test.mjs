@@ -187,6 +187,19 @@ test("broken down: nobody goes back; it stands, smoking, until nobody sees it, a
   assert.ok(w.driver(), "she is still about, on foot");
 });
 
+test("broken while its driver walks back: they are let go, and nobody drives it", () => {
+  const w = world(), car = w.car(0, 4, 18, 2);
+  w.beside(0); w.hits.hit("kick", w.kino.x, w.kino.y, w.kino.dir); w.run(3000, () => w.driver());
+  const p = w.driver();
+  w.kino.x = 1200; w.kino.y = 1200;
+  w.citizens.hold(p, "car"); p.x = 14 * T; p.y = 18 * T; // ten cells from it
+  w.run(1000);
+  assert.ok(p.by === "car" && p.x < 14 * T, "on the way back");
+  for (let k = 0; k < 7; k++) w.hits.hit("kick", car.x - 20, car.y, 2);
+  w.run(60000);
+  assert.deepEqual([w.hits.look(car).smoke, car.halted, w.hits.inCar(STUBBORN[0]), w.citizens.held(p)], [2, true, undefined, false]);
+});
+
 test("four cars stopped at most: a fifth only takes dents, and never breaks down", () => {
   const w = world({ cars: 5 });
   const cars = [12, 14, 16, 18, 20].map((r, i) => w.car(i, 4, r, 2));
@@ -207,8 +220,11 @@ test("two drivers: the second waits by their car on guard until he is done with 
   w.run(3000, () => w.driver(1));
   const second = w.driver(1);
   w.kino.x = at.x; w.kino.y = at.y + 30;
+  w.run(50);
+  const stood = [second.x, second.y];
   w.run(500);
   assert.equal(w.fight.foe, first);
+  assert.deepEqual([second.x, second.y], stood, "by their own car");
   assert.ok(second.by === "car" && w.citizens.held(second), "she waits for her turn");
   first.energy = 5; w.kino.x = first.x - 20; w.kino.y = first.y;
   w.fight.punch(); w.run(400);
