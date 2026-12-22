@@ -22,8 +22,8 @@
     },
     {
       "path": "game/brawls.mjs",
-      "bytes": 9172,
-      "sha256": "2c936f68e950d1e7d40025ae4ac1ef96f052914dcd3795076515472affeff7be"
+      "bytes": 9277,
+      "sha256": "c26f3a52b72393a2c6cd83d7609dd6b3d4159b7cf59f279d0cd5a224547bb5c3"
     },
     {
       "path": "game/calendar.mjs",
@@ -42,8 +42,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 36062,
-      "sha256": "53335f67a40fe140dc757ee918b3ed6c9fc5649d6760b96c9d031e8c0bbd001f"
+      "bytes": 36116,
+      "sha256": "b38d6ae4bf9cbc5177bd24fbb5e734b601f9307abbb86300fa439f770ba07b4c"
     },
     {
       "path": "game/city-art.mjs",
@@ -77,8 +77,8 @@
     },
     {
       "path": "game/describe.mjs",
-      "bytes": 33467,
-      "sha256": "c85e872ec38b2e9785c6cd532e4a992ef414470655d578b700c9822ea77a6ef3"
+      "bytes": 33576,
+      "sha256": "989b45177781466803bff4576dd493167b489acaef8a2b5a13dae3f65dbd0a6f"
     },
     {
       "path": "game/fight-hud.mjs",
@@ -87,8 +87,8 @@
     },
     {
       "path": "game/fight.mjs",
-      "bytes": 14753,
-      "sha256": "45c111bf3c46ce02badcfbb508a42be6c826a1bc8bf2fddc76874920c10c3dbe"
+      "bytes": 14774,
+      "sha256": "a463ef021630a34696818907b78c4ef78efe5fef9a00ac8b4393b78be5d4e2e2"
     },
     {
       "path": "game/films.mjs",
@@ -232,18 +232,18 @@
     },
     {
       "path": "game/memory.mjs",
-      "bytes": 8155,
-      "sha256": "9d618b84b6601ca4a197ee9cfb0426dfc779359a025d6413f6fc8213bc39e100"
+      "bytes": 8212,
+      "sha256": "bd314e7f4d3185953be3c630e258a4a1177bbb8313e4202b779e7ec98430e51e"
     },
     {
       "path": "game/money.mjs",
-      "bytes": 16237,
-      "sha256": "69f1974694a16af27c57982a8fa5e041e2ee6156fa05d4d8ec6a661cb43b1362"
+      "bytes": 16253,
+      "sha256": "0c038e128a0aee099deda4674687a27f95bca70f951e707fd429b8629cf82d4e"
     },
     {
       "path": "game/moods.mjs",
-      "bytes": 3918,
-      "sha256": "27463ecc7333848b3b741467f6cf865146fc22bfcdb1cb65c31ba53ade67b102"
+      "bytes": 4177,
+      "sha256": "cd81c7dae49840deb919daccb18d6610d01cb39719ea3efcad1ff5d9eba5a98b"
     },
     {
       "path": "game/needs.mjs",
@@ -272,8 +272,8 @@
     },
     {
       "path": "game/police.mjs",
-      "bytes": 16546,
-      "sha256": "88d569c58223db2da7b4d0b9b967607af32d89dd06f9a1c612bb423bc093435d"
+      "bytes": 19183,
+      "sha256": "2520e635dffcb25266ad052ec9baa168a596da0f880835be5e1009d700d94b77"
     },
     {
       "path": "game/prices.mjs",
@@ -402,8 +402,8 @@
     },
     {
       "path": "game/walker.mjs",
-      "bytes": 1460,
-      "sha256": "4816ceeb3d08701ed96f4f896b76ab8f16a9aae6fdc2fbe59ca0c2d932194c50"
+      "bytes": 1615,
+      "sha256": "abaee6193fb680d2a2a1f5745dc8e474a4a88e784b94e9a579787d46d9a58369"
     },
     {
       "path": "game/water.mjs",
