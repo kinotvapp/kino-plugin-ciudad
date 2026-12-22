@@ -24,7 +24,7 @@ import { createScaler } from "./res-scale.mjs";
 import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { buildSignals } from "./signals.mjs";
-import { VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
+import { SHEET, VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { lightVisible, headCorner } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
@@ -173,7 +173,7 @@ const play = (() => {
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8); gl.setPeople(assets.images.people, 32, 38);
+    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, 32, 38);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,

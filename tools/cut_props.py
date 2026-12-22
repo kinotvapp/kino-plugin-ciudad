@@ -3,14 +3,12 @@
 Reads tools/props/{yard,street,plaza,pets,garden,ladera,transit,colonial,airport,stalls}-sheet.png and tools/cars/vehicles-sheet.png (owner art).
 Usage: python tools/cut_props.py [--check]
 """
-import struct
 import sys
-import zlib
 from itertools import count
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
-from cut_cars import CARS, TABLE as VEHICLES
+from cut_cars import CARS, TABLE as VEHICLES, png_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
 PROPS_PNG = ROOT / "game" / "sprites" / "props.png"
@@ -384,16 +382,6 @@ def repaint(sheet, palettes):
         near = np.concatenate([((c[:, None] - colours) ** 2).sum(-1).argmin(1) for c in np.array_split(new, len(new) // 4096 + 1)])
         a[mask, :3] = colours[near[back.ravel()]]
     return a
-
-
-def png_bytes(a):
-    """Unfiltered rows: flat art deflates 40 % smaller than with PIL's adaptive filters, which it cannot turn off."""
-    def chunk(tag, data):
-        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
-
-    head = struct.pack(">IIBBBBB", a.shape[1], a.shape[0], 8, 6, 0, 0, 0)
-    rows = b"".join(b"\0" + row.tobytes() for row in a)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
 
 
 def outputs():
