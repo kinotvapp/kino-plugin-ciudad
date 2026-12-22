@@ -6,7 +6,7 @@ import { visibleChunks } from "./td-mesh.mjs";
 
 // Camera z 333..533 and roofs <= 128: a tight depth range keeps 16-bit phone depth buffers precise.
 const NEAR = 100, FAR = 700;
-const MAX_SPRITES = 64, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
+const MAX_SPRITES = 128, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 
 const VERT = `attribute vec3 aPos;
 attribute vec2 aUv;
@@ -147,11 +147,11 @@ export function createTopdown(canvas, { kino } = {}) {
   function setCamera(x, y, z, fovYRad) {
     camX = x; camY = y; camZ = z; fov = fovYRad; dirty = true;
   }
-  // Ground-parallel quad centred on (x, y) at height z, showing sheet cell (col, row); same winding as the roofs.
-  function sprite(x, y, z, w, h, col, row) {
+  // Ground-parallel quad centred on (x, y) at height z, showing sheet cell (col, row), flipped horizontally if mirror; same winding as the roofs.
+  function sprite(x, y, z, w, h, col, row, mirror = false) {
     if (nSprites >= MAX_SPRITES) return;
     const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2;
-    const u0 = col / cols, u1 = (col + 1) / cols, v0 = row / rows, v1 = (row + 1) / rows;
+    const u0 = (mirror ? col + 1 : col) / cols, u1 = (mirror ? col : col + 1) / cols, v0 = row / rows, v1 = (row + 1) / rows;
     const b = batch;
     let o = nSprites * SPRITE_FLOATS;
     b[o++] = x0; b[o++] = y0; b[o++] = z; b[o++] = u0; b[o++] = v0; b[o++] = 1;

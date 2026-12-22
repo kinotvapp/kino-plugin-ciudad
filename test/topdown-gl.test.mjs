@@ -84,7 +84,7 @@ test("off-screen chunks issue no draw calls", () => {
   assert.deepEqual(td.stats, { drawCalls: 0, tris: 0 });
 });
 
-test("sprite: screen-aligned ground quad of the sheet cell, wound to survive culling, capped at 64", () => {
+test("sprite: screen-aligned ground quad of the sheet cell, wound to survive culling, capped at 128", () => {
   const { gl, td } = setup();
   td.setCamera(...CENTRE, FOV);
   td.sprite(1000, 1010, 12, 20, 40, 2, 3);
@@ -98,13 +98,26 @@ test("sprite: screen-aligned ground quad of the sheet cell, wound to survive cul
   assert.deepEqual([Math.min(...us), Math.max(...us)], [Math.fround(0.4), Math.fround(0.6)]);
   assert.deepEqual([Math.min(...vs), Math.max(...vs)], [3 / 8, 4 / 8]);
   // The first triangle of the quad (indices 0,1,2) lands clockwise on screen, like the roofs.
-  const idx = gl.named("bufferData").find((c) => c.args[0] === gl.ELEMENT_ARRAY_BUFFER && c.args[1].length === 64 * 6).args[1];
+  const idx = gl.named("bufferData").find((c) => c.args[0] === gl.ELEMENT_ARRAY_BUFFER && c.args[1].length === 128 * 6).args[1];
   const ndc = (o) => { const [x, y, z] = [d[o], d[o + 1], d[o + 2]], w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; return [(vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w, (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w]; };
   const [a, b, c] = [ndc(idx[0] * 6), ndc(idx[1] * 6), ndc(idx[2] * 6)];
   assert.ok((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) < 0);
-  for (let i = 0; i < 70; i++) td.sprite(1000, 1000, 12, 8, 8, 0, 0);
+  for (let i = 0; i < 140; i++) td.sprite(1000, 1000, 12, 8, 8, 0, 0);
   td.draw();
-  assert.equal(gl.last("drawElements").args[1], 64 * 6);
+  assert.equal(gl.last("drawElements").args[1], 128 * 6);
+});
+
+test("mirror swaps u and keeps positions", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.sprite(1000, 1010, 12, 20, 40, 2, 3);
+  td.sprite(1000, 1010, 12, 20, 40, 2, 3, true);
+  td.draw();
+  const d = gl.last("bufferSubData").args[2];
+  const at = (sprite, v, f) => d[sprite * 24 + v * 6 + f];
+  for (let v = 0; v < 4; v++) for (const f of [0, 1, 2, 4, 5]) assert.equal(at(1, v, f), at(0, v, f));
+  assert.notEqual(at(0, 0, 3), at(0, 1, 3));
+  for (const [v, other] of [[0, 1], [1, 0], [2, 3], [3, 2]]) assert.equal(at(1, v, 3), at(0, other, 3));
 });
 
 test("context lost then restored: unavailable while lost, then draws again from re-created objects (Review Focus 2)", () => {
