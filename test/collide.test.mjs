@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { solidGrid, isSolidCell, moveBox } from "../game/collide.mjs";
+import { boxSolid, solidGrid, isSolidCell, moveBox } from "../game/collide.mjs";
 import { createWalker } from "../game/walker.mjs";
 
 const size = 32, cols = 16, rows = 16, DT = 1000 / 60, WALK = 80;
@@ -142,4 +142,9 @@ test("a box already overlapping a rect can leave it in any direction", () => {
 test("an empty rect list moves exactly like no rects", () => {
   const a = grid((c) => c === 6), b = solidGrid(cols, rows, size, (c) => c === 6, []);
   for (const [dx, dy] of [[500, 3], [-500, -7], [2.5, 900]]) assert.deepEqual(moveBox(kino(100, 100), dx, dy, a), moveBox(kino(100, 100), dx, dy, b));
+});
+
+test("boxSolid: a cell, a rect or the edge of the grid under any of the box; touching is not in it", () => {
+  const g = solidGrid(10, 10, 32, (c, r) => c === 3 && r === 3, [{ x: 200, y: 200, w: 6, h: 6 }]), at = (x, y) => boxSolid(g, { x, y, w: 8, h: 8 });
+  assert.deepEqual([at(90, 100), at(88, 100), at(128, 100), at(196, 196), at(192, 192), at(206, 200), at(-2, 50), at(50, 50)], [true, false, false, true, false, false, true, false]);
 });

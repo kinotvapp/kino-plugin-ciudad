@@ -193,3 +193,22 @@ test("happy since 0:00, their own before their partner's", () => {
   assert.deepEqual(mood(7, { ms: SEVEN * DAY + 600_000 }).map((m) => [m.since, m.left]), [[SEVEN * DAY, DAY - 600_000]]);
   assert.deepEqual(told(7, { spouse: 281 }), ["happy:birthday:7", "happy:birthday:281"]);
 });
+
+test("their car dented: angry or scared as for a robbery, and told apart from one", () => {
+  const { memory, mood, kinds } = setup();
+  memory.note(1, "car");
+  assert.deepEqual(mood().map((m) => [m.kind, m.left, m.car, m.robbed]), [["angry", 24 * HOUR, true, undefined]]);
+  assert.deepEqual(kinds(1, { flees: true }), ["scared:fight"]);
+});
+
+test("run over by Kino at the wheel, or their car stolen: angry or scared; not when it was another car", () => {
+  for (const [what, wheel] of [["run_over", true], ["stole_car", false]]) {
+    const { memory, mood, kinds } = setup();
+    memory.note(1, what, null, "kino", null, wheel);
+    assert.deepEqual(mood().map((m) => [m.kind, m.left, m[what]]), [["angry", 24 * HOUR, true]]);
+    assert.deepEqual(kinds(1, { flees: true }), ["scared:fight"]);
+  }
+  const { memory, mood } = setup();
+  memory.note(1, "run_over", null, "kino"); memory.note(1, "run_over", null, null);
+  assert.deepEqual(mood(), []);
+});

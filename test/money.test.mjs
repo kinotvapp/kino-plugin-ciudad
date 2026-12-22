@@ -334,3 +334,22 @@ test("a real person from whoIs", (t) => {
   }
   for (const kind of ["study", "retired", "work", "seeking"]) assert.ok(people.some((p) => p.job.kind === kind), kind);
 });
+
+test("a repair: paid from home, not taken from them: what they carry and their meals stay", async () => {
+  const { m, t, writes } = setup(), p = who(3, 4), before = m.savings(p), carried = m.has(p);
+  m.bill(p, 90000);
+  assert.equal(before - m.savings(p), 90000);
+  assert.deepEqual([m.has(p), m.robbed(3)], [carried, null]);
+  assert.equal(m.missed(p, { at: t.ms + 1000, price: 1000 }), false);
+  const n = m.rob(p); // robbed later that day: both count, and only the robbery empties them
+  assert.deepEqual([m.robbed(3).amount, m.has(p), before - m.savings(p)], [n, 0, 90000 + n]);
+  m.bill(p, 60000); // and dented again after it
+  assert.deepEqual([m.robbed(3).amount, before - m.savings(p)], [n, 150000 + n]);
+  assert.equal(m.wallet.balance, 20000 + n, "the repair is not Kino's money");
+  await m.save(true); await m.load(); await m.save(true);
+  const again = setup({ disk: new Map([["ciudad.money", writes.at(-1)]]) });
+  await again.m.load();
+  assert.equal(before - again.m.savings(p), 150000 + n);
+  t.ms += 31 * DAY;
+  assert.equal(m.savings(p), setup({ at: t.ms }).m.savings(p), "next month it is over");
+});

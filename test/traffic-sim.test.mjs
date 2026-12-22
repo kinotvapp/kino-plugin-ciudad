@@ -482,7 +482,8 @@ function simulateParked(seed, { count = 30, ms = SIM_MS, changeMs = 0 }) {
     if (busy >= 0) m.leftHalfway++;
     list = list.filter((_, k) => k !== gone);
     const free = nodes.flatMap((n, i) => (Math.hypot(n.c - at.c, n.r - at.r) <= 18 && along[i] && KINDS.some((ok) => ok(along[i])) && list.every((j) => apartBy(i, j) >= 4)
-      && !tr.cars.some((c) => c.placed && Math.hypot(c.x - n.c * T - 16, c.y - n.r * T - 16) < 130) ? [i] : []));
+      // nor where one that is in a junction by now, or as good as, would have no room left behind it
+      && !tr.cars.some((c) => c.placed && Math.hypot(c.x - n.c * T - 16, c.y - n.r * T - 16) < ([c.to, c.ahead[0], c.ahead[1]].some((n) => inJ[nodes[n].r * cols + nodes[n].c]) ? 230 : 130)) ? [i] : []));
     if (free.length) { list.push(free[Math.floor(rnd() * free.length)]); m.came++; }
     bodies = list.map((i) => asCar(parkedAt(i)));
     tr.setParked(list.map(parkedAt));
@@ -524,8 +525,8 @@ function comeAndGo(seeds) {
   assert.ok(halfway >= 5 && rounds >= 15, `${halfway} left halfway, ${rounds} went round`);
 }
 test("real city: parked cars that come and go every 6 s, also while somebody goes round them", () => comeAndGo([6, 7, 9]));
-// Of seeds 1 to 106 these five fail, each with a car that stops inside a junction.
-test("the same with the seeds that fail", { todo: "a rare fault of traffic.mjs with parked cars that come and go; nothing does so in this version (setParked is called once, when the city loads); to be cured before driving lands" }, () => comeAndGo([8, 42, 67, 81, 96]));
+// Of seeds 1 to 106 these five failed once, each with a car that stopped inside a junction.
+test("the same with the seeds that once failed", () => comeAndGo([8, 42, 67, 81, 96]));
 
 // --- cars told to stop (halt) at random, up to four at once, some with Kino in front of them, for 5 to 60 s; then they drive on
 // (resume) or are taken off (remove). In the last minutes nobody is stopped any more: what they held up must have cleared. ---

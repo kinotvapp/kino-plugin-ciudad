@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from '../game/hit.mjs';
+import { gapTo, carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from '../game/hit.mjs';
 import { solidGrid } from '../game/collide.mjs';
 
 const car = (o = {}) => ({ x: 100, y: 100, hx: 1, hy: 0, speed: 100, vehicle: { kind: 'car', length: 40, width: 20 }, ...o });
@@ -81,4 +81,10 @@ test('respawn fallback', () => {
   const spawn = { c: 3, r: 4 };
   assert.deepEqual(respawnCell(OPEN.cols, OPEN.rows, { c: 50, r: 50 }, () => false, () => false, spawn), spawn);
   assert.deepEqual(respawnCell(OPEN.cols, OPEN.rows, { c: 50, r: 50 }, (c) => c === 99, () => false, spawn), spawn); // beyond 40
+});
+
+test('gapTo: from a point to the body, whichever way it is turned; 0 in it', () => {
+  const car = { x: 100, y: 100, hx: 0, hy: -1, vehicle: { length: 48, width: 26 } }, turned = { ...car, hx: Math.SQRT1_2, hy: -Math.SQRT1_2 };
+  assert.deepEqual([gapTo(car, 100, 100), gapTo(car, 123, 100), gapTo(car, 100, 144), gapTo(car, 116, 128)], [0, 10, 20, 5]);
+  assert.ok(Math.abs(gapTo(turned, 100 + 40 * Math.SQRT1_2, 100 + 40 * Math.SQRT1_2) - 27) < 1e-9);
 });

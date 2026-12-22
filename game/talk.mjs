@@ -138,7 +138,7 @@ function familyOf(who) {
 // ---- Who they are at this moment: what the conditions and the slots of the texts look at
 
 const SOUR = new Set(["fond of gossip", "wary", "grumpy with a good heart", "absent-minded", "always in a hurry", "easily startled", "proud", "quiet", "serious"]);
-const HARMS = [["robbed", ["robbed"], 10], ["hit", ["hit"], 8], ["fight", ["lost_to_kino", "ran_away"], 8], ["bumped", ["bumped"], 2], ["saw_robbery", ["saw_robbery"], 5], ["saw_fight", ["saw_fight"], 4]]; // the worst first; days it is remembered
+const HARMS = [["robbed", ["robbed"], 10], ["run_over", ["run_over"], 10], ["stole_car", ["stole_car"], 10], ["hit", ["hit"], 8], ["fight", ["lost_to_kino", "ran_away"], 8], ["car", ["car"], 9], ["bumped", ["bumped"], 2], ["saw_robbery", ["saw_robbery"], 5], ["saw_fight", ["saw_fight"], 4]]; // the worst first; days it is remembered
 const DEEDS = new Set([...HARMS.flatMap(([, whats]) => whats), "beat_kino"]); // since when: the fight they won, too
 const HELLO = [[5, "Buenas noches", "Good evening"], [12, "Buenos días", "Good morning"], [19, "Buenas tardes", "Good afternoon"], [24, "Buenas noches", "Good evening"]];
 const jobOf = (p) => p.job.trade?.title ?? p.job.title;
@@ -151,11 +151,11 @@ function doingOf(who, { routines, beside }, at) {
 
 function caseOf(who, ctx) {
   const ms = ctx.now(), day = Math.floor(ms / DAY), minute = Math.floor(ms % DAY / MIN), hour = minute / 60, { memory } = ctx, person = ctx.person ?? (() => null), gone = ctx.gone ?? (() => false);
-  const records = memory?.records(who.id) ?? [], recent = (what, days, by) => records.find((e) => e.what === what && memory.age(e) < days * DAY && (by === undefined || by(e.by)));
+  const records = memory?.records(who.id) ?? [], recent = (what, days, by) => records.find((e) => e.what === what && memory.age(e) < days * DAY && (by === undefined || by(e.by, e)));
   const lost = who.spouse !== null && (gone(who.spouse) || records.some((e) => e.what === "neighbour_drowned" && e.by === who.spouse));
   const mate = who.spouse === null ? null : person(who.spouse), moods = memory ? moodOf(who.id, { memory, spouse: who.spouse, flees: who.nerve === "shy", ms }) : [];
-  const isKino = (by) => by === "kino", family = familyOf(who), woman = who.sex === "f", centro = who.lives.key === "centro", name = who.lives.name;
-  const last = records.reduce((at, e) => (DEEDS.has(e.what) && (isKino(e.by) || e.what === "saw_robbery") ? Math.max(at, e.at) : at), -Infinity), loss = records.find((e) => e.what === "neighbour_drowned" && e.by === who.spouse);
+  const isKino = (by, e) => by === "kino" && (e?.what !== "run_over" || !!e.wheel), family = familyOf(who), woman = who.sex === "f", centro = who.lives.key === "centro", name = who.lives.name;
+  const last = records.reduce((at, e) => (DEEDS.has(e.what) && (isKino(e.by, e) || e.what === "saw_robbery") ? Math.max(at, e.at) : at), -Infinity), loss = records.find((e) => e.what === "neighbour_drowned" && e.by === who.spouse);
   const harm = HARMS.find(([, whats, days]) => whats.some((what) => recent(what, days, what === "saw_robbery" ? undefined : isKino)))?.[0] ?? null;
   const sore = moods.find((m) => isKino(m.by) && m.cause === "fight" && (m.kind === "scared" || m.kind === "angry"))?.kind ?? null;
   const talks = records.find((e) => e.what === "talked" && e.about), sorry = records.find((e) => e.what === "apologised"), today = (e) => !!e && Math.floor(e.at / DAY) === day;
@@ -268,7 +268,7 @@ const WHEN = {
     return { weight: 24, facts: [both(`Conoce a ${short(p)}: es ${job.es}`, `Knows ${short(p)}: ${job.en}`), tells && told3(p)].filter(Boolean), sex: { n: p.sex }, s: { n: short(p), n1st: p.first, njob: job, a_njob: both(job.es, withA(job.en)), ntrait: trait, n2: q && short(q), nstory: tells && p.story } };
   },
   gossip: (c) => { const g = gossiped(c); return g && { weight: 30, tone: toldBy(g)?.tone ?? "story", facts: [told3(g)], sex: { g: g.sex }, s: { g: short(g), g1st: g.first, gstory: g.story } }; },
-  hit: kinoDid("hit"), robbed: kinoDid("robbed"), fight: kinoDid("fight"), bumped: kinoDid("bumped", 60), saw_fight: kinoDid("saw_fight", 70),
+  hit: kinoDid("hit"), robbed: kinoDid("robbed"), fight: kinoDid("fight"), bumped: kinoDid("bumped", 60), saw_fight: kinoDid("saw_fight", 70), run_over: kinoDid("run_over"), stole_car: kinoDid("stole_car"), car: kinoDid("car"),
   saw_robbery: (c) => { const { by } = c.harm === "saw_robbery" ? c.recent("saw_robbery", 5) : {}, victim = by !== undefined && !c.gone(by) && c.person(by); return victim && { weight: 75, fresh: true, facts: [], s: { victim: short(victim) } }; },
   won: (c) => c.recent("beat_kino", 8, (by) => by === "kino") && { weight: 50, fresh: c.recent("beat_kino", 1, (by) => by === "kino"), facts: [] },
   spouse_by_kino: (c) => c.mate && c.moods.some((m) => m.cause === "spouse" && m.by === "kino") && { weight: 90, fresh: true, facts: [] },
@@ -278,7 +278,7 @@ const WHEN = {
   drowned: (c) => { const e = c.recent("neighbour_drowned", 10, (by) => by !== c.who.spouse), p = e && c.person(e.by); return p && { weight: 55, fresh: c.memory.age(e) < DAY, facts: [both(`${short(p)} se ahogó`, `${short(p)} drowned`)], s: { gone: short(p) } }; },
   others_fight: (c) => { const e = c.recent("saw_fight", 4, (by) => by !== "kino" && by !== c.who.spouse), by = e && someone(c, e.by); return by && { weight: 55, fresh: c.memory.age(e) < DAY, facts: [both(`Vio a ${short(by)} peleando`, `Saw ${short(by)} fighting`)], s: { by: short(by) } }; },
   saw_accident: (c) => { const e = c.recent("saw_run_over", 3); return e && { weight: 45, fresh: c.memory.age(e) < DAY, facts: [] }; },
-  accident: (c) => { const e = c.recent("run_over", 3); return e && { weight: 65, fresh: c.memory.age(e) < DAY, facts: [] }; },
+  accident: (c) => { const e = c.recent("run_over", 3, (by, e) => !e.wheel); return e && { weight: 65, fresh: c.memory.age(e) < DAY, facts: [] }; },
   cheer: (c) => {
     const h = !c.low && (c.ctx.cheer ?? cheer)(c.who, c.ms), done = h && hobbies.get(h.key)?.done;
     return done && { weight: 50, fresh: true, facts: [done], s: { done: myOwn(done) } };
@@ -568,7 +568,7 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
       line = season(choose(m.lines, topic.c, m.fixed), topic.tone, true);
     } else if (o.kind === "why" || o.kind === "calm") {
       done.add(o.kind);
-      line = choose(o.kind === "why" ? WHY[sore][{ hit: "hit", robbed: "robbed" }[c.harm] ?? "fight"] : CALM[sore]);
+      line = choose(o.kind === "why" ? (WHY[sore][c.harm] ?? WHY[sore].fight) : CALM[sore]);
     } else if (o.kind === "sorry") {
       done.add("sorry");
       const how = closed ? sore : "wary", no = closed && denies;

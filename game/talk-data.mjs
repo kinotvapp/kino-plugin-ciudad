@@ -413,9 +413,21 @@ export const OPEN = {
     ["Esa pelea no tenía por qué pasar, Kino.", "That fight didn't have to happen, Kino."],
     ["En una pelea pierden los dos, Kino. Que conste.", "In a fight both of you lose, Kino. Just so you know."],
   ],
-  angry_car: [ // nobody can say them yet: memory.mjs has no event `car` until Kino can dent one
-    ["¡Ah, el que me abolló el carro!", "Oh, the one who dented my car!"],
-    ["Mi carro todavía se acuerda de [usted/ti], Kino. Y yo también.", "My car still remembers you, Kino. And so do I."],
+  angry_run_over: [
+    ["[Usted/Tú] me [atropelló/atropellaste], Kino. Eso no se arregla con un saludo.", "You ran me over, Kino. A hello doesn't fix that."],
+    ["¿Y hoy [viene/vienes] a pie? Mejor para todos.", "On foot today, are you? Better for everybody."],
+    ["Por [usted/ti] ahora miro dos veces, y hasta en el andén.", "Because of you I look twice now, even on the pavement."],
+    ["Un carro no es un juguete, Kino. Me [dejó/dejaste] en el piso.", "A car is not a toy, Kino. You left me on the ground."],
+  ],
+  angry_stole_car: [
+    ["Por [usted/ti] ando a pie. Y no es por deporte.", "I'm on foot because of you. And not for the exercise.", TODAY],
+    ["Lo que [se llevó/te llevaste] ya apareció. La confianza, no.", "What you drove off in has turned up. My trust hasn't.", LATER],
+    ["Bajarse un momento no es regalar las llaves, Kino.", "Getting out for a moment is not giving away the keys, Kino."],
+    ["¿Y [usted/tú] con qué cara me [habla/hablas], después de dejarme a pie?", "How can you look me in the eye after leaving me on foot?"],
+  ],
+  angry_car: [ // a car or a motorbike: memory.mjs does not know which
+    ["¡Ah, el que me abolló el vehículo!", "Oh, the one who dented my vehicle!"],
+    ["Mi vehículo todavía se acuerda de [usted/ti], Kino. Y yo también.", "My vehicle still remembers you, Kino. And so do I."],
     ["¿[Usted sabe/Tú sabes] lo que cobra un latonero? Yo ya averigüé.", "Do you know what a car body shop charges? I've already asked."],
     ["Los carros se lavan, Kino. No se les pega.", "You wash cars, Kino. You don't hit them."],
   ],
@@ -446,11 +458,17 @@ export const WHY = {
   scared: {
     hit: [["Sí. Me [pegó/pegaste], y todavía camino mirando para atrás.", "Yes. You hit me, and I still walk looking over my shoulder."], ["¿Y cómo no? Esas manos no son de adorno.", "What do you expect? Those hands aren't just for show."], ["Un poquito. Me acuerdo del golpe y se me encogen los hombros.", "A little. I remember the blow and my shoulders go up."]],
     robbed: [["Sí. Me [quitó/quitaste] la plata, y ahora agarro los bolsillos cuando alguien pasa.", "Yes. You took my money, and now I hold on to my pockets when somebody walks by."], ["¿Y cómo no? Me [robó/robaste] cuando no me podía ni levantar.", "What do you expect? You robbed me when I couldn't even get up."], ["Un poquito. Uno ya no camina igual después de que le roban.", "A little. You don't walk the same way after being robbed."]],
+    run_over: [["Sí. Oigo un motor y doy un brinco.", "Yes. I hear an engine and I jump."], ["¿Y cómo no? Me [atropelló/atropellaste]. Eso no se quita caminando.", "What do you expect? You ran me over. You don't walk that off."]],
+    stole_car: [["Sí. Me [dejó/dejaste] a pie en plena calle, y yo no supe qué hacer.", "Yes. You left me on foot in the middle of the street, and I didn't know what to do."], ["Un poquito. Ahora echo seguro hasta para saludar.", "A little. Now I lock the doors even to say hello."]],
+    car: [["Sí. El golpe fue al vehículo, pero el susto fue mío.", "Yes. The vehicle took the blow, but the fright was mine."], ["Un poquito. Uno adentro oye el golpe y no sabe qué sigue.", "A little. You hear the bang from inside, and you don't know what comes next."]],
     fight: [["Sí. Después de esa pelea no duermo igual.", "Yes. I haven't slept the same since that fight.", LATER], ["Sí. Todavía me tiemblan las manos.", "Yes. My hands are still shaking.", TODAY], ["¿Y cómo no? Todavía oigo mis propios pasos corriendo.", "What do you expect? I can still hear my own feet running."], ["Un poquito. A mí las peleas me dejan temblando varios días.", "A little. Fights leave me shaking for days."]],
   },
   angry: {
     hit: [["Porque me [pegó/pegaste]. ¿Se [le/te] olvidó? A mí no.", "Because you hit me. Did you forget? I didn't."], ["Por el golpe. Y porque nadie me dijo «perdón».", "Because of the blow. And because nobody said sorry."], ["Me [pegó/pegaste] en plena calle. ¿Qué [quería/querías], un aplauso?", "You hit me right there in the street. What did you want, applause?"]],
     robbed: [["Porque me [quitó/quitaste] la plata cuando yo no me podía ni levantar.", "Because you took my money when I couldn't even get up."], ["Por mi plata. No era mucha, pero era mía.", "Because of my money. It wasn't much, but it was mine."], ["Porque me [robó/robaste]. Y eso duele más en el orgullo que en el bolsillo.", "Because you robbed me. And that hurts my pride more than my pocket."]],
+    run_over: [["Porque me [atropelló/atropellaste]. ¿[Le/Te] parece poco?", "Because you ran me over. Isn't that enough?"], ["Por el atropello. El freno queda al lado del acelerador, Kino.", "Because you ran me over. The brake is right next to the accelerator, Kino."]],
+    stole_car: [["Porque [se llevó/te llevaste] lo mío y me [dejó/dejaste] a pie.", "Because you drove off in what was mine and left me on foot."], ["Porque eso no es pedir prestado, Kino. Eso es robar.", "Because that isn't borrowing, Kino. That's stealing."]],
+    car: [["Porque el arreglo lo pago yo, no [usted/tú].", "Because I'm the one who pays for the repair, not you."], ["Por la abolladura. Yo no [le/te] había hecho nada.", "Because of the dent. I hadn't done anything to you."]],
     fight: [["Por la pelea. Una cosa es jugar y otra es pegar.", "Because of the fight. Playing is one thing, hitting is another."], ["Porque peleamos y nadie dijo «ya, perdón».", "Because we fought and nobody said 'all right, sorry'."], ["Por lo que pasó. Yo iba en paz.", "Because of what happened. I was minding my own business."]],
   },
 };
@@ -459,6 +477,9 @@ export const SORRY = {
     hit: [["Perdón por el golpe. Estuvo mal.", "Sorry I hit you. It was wrong."], ["[Perdóneme/Perdóname]. No [le/te] vuelvo a pegar.", "Forgive me. I won't hit you again."]],
     robbed: [["Perdón por lo de la plata.", "Sorry about the money."], ["[Perdóneme/Perdóname]. Esa plata no era mía.", "Forgive me. That money wasn't mine."]],
     fight: [["Perdón por la pelea.", "Sorry about the fight."], ["[Perdóneme/Perdóname]. No quería asustar a nadie.", "Forgive me. I didn't mean to scare anybody."]],
+    run_over: [["Perdón por haber[l{o|a}/te] atropellado.", "Sorry I ran you over."], ["[Perdóneme/Perdóname]. Debí frenar.", "Forgive me. I should have braked."]],
+    stole_car: [["Perdón por llevarme lo que no era mío.", "Sorry I drove off in what wasn't mine."]],
+    car: [["Perdón por la abolladura.", "Sorry about the dent."]],
     bumped: [["Perdón por el tropezón.", "Sorry I bumped into you."]],
     saw: [["Perdón por lo que [vio/viste].", "Sorry about what you saw."]],
     spouse: [["Perdón por lo de {spouse}.", "Sorry about {spouse}."]],
@@ -774,6 +795,24 @@ export const TOPICS = {
     ask: [["¿[Le/Te] hizo falta la plata?", "Did you need that money?"]],
     lines: [["La plata va y viene. La confianza se demora más.", "Money comes and goes. Trust takes longer."], ["Claro que me hizo falta. A mí nadie me la regala.", "Of course I did. Nobody gives it to me for free."], ["Ese día me fui a la casa con los bolsillos al aire. Ni para el bus.", "That day I went home with my pockets hanging out. Not even enough for the bus.", LATER], ["Ando con los bolsillos al aire. Ni para el bus.", "My pockets are hanging out. Not even enough for the bus.", TODAY]],
     more: [{ ask: [["¿Y si un día la devuelvo?", "What if I give it back one day?"]], lines: [["Ese día [le/te] sirvo tinto. Antes, no.", "That day I'll pour you a coffee. Not before."], ["Sería bonito. Lo anoto, pero con lápiz.", "That would be nice. I'll write it down, but in pencil."], ["Ese día hablamos distinto. Yo espero.", "That day we'll talk differently. I can wait."]] }],
+  },
+  run_over: {
+    group: "kino", tone: "grave", about: ["del atropello", "being run over"],
+    ask: [["¿Ya [se siente/te sientes] mejor después del atropello?", "Are you better after I ran you over?"]],
+    lines: [["Las piernas, sí. El susto va más despacio.", "My legs are. The fright is taking longer."], ["Mejor, gracias. Pero cruzo mirando para los dos lados, y otra vez.", "Better, thanks. But I look both ways before I cross, and then again."], ["Ahí voy. Caminar con cuidado también es caminar.", "Getting there. Walking carefully is still walking."]],
+    more: [{ ask: [["Voy a manejar más despacio.", "I'll drive more slowly."]], lines: [["Eso. Los que vamos a pie [se lo/te lo] agradecemos.", "Good. Those of us on foot will thank you."], ["[Prométaselo/Prométeselo] a todo el andén, no solo a mí.", "Promise that to the whole pavement, not just me."], ["Despacio también se llega, y así llegamos todos.", "Slowly gets you there too, and that way we all do."]] }],
+  },
+  stole_car: {
+    group: "kino", tone: "grave", about: ["del vehículo que se llevó", "the vehicle he took"],
+    ask: [["¿Y ya apareció lo que me llevé?", "Has what I drove off in turned up?"]],
+    lines: [["Todavía no. Hoy ando a pie, y los zapatos protestan.", "Not yet. I'm on foot today, and my shoes are complaining.", TODAY], ["Sí, al otro día. Lo revisé tres veces, por si acaso.", "Yes, the next day. I checked it three times, just in case.", LATER], ["[Se llevó/Te llevaste] también un poquito de confianza. Esa se demora más.", "You drove off with a bit of my trust, too. That takes longer."], ["Eso no fue lo que más dolió. Dolió ver[lo/te] arrancar.", "That's not what hurt most. What hurt was watching you drive away."]],
+    more: [{ ask: [["No [le/te] vuelvo a quitar nada.", "I won't take anything from you again."]], lines: [["Me gusta oírlo. Más me va a gustar verlo.", "I like hearing it. I'll like seeing it even more."], ["Si [necesita/necesitas] que [lo/te] lleven, [pida/pide] el favor. Pedir es gratis.", "If you need a lift, ask. Asking is free."], ["Bueno. Pero yo sigo echando seguro.", "Good. But I'll go on locking the doors."]] }],
+  },
+  car: {
+    group: "kino", tone: "grave", about: ["de la abolladura", "the dent"],
+    ask: [["¿Y la abolladura?", "How is that dent?"]],
+    lines: [["En eso ando. El latonero dice que sale fácil. La cuenta, no tanto.", "I'm on it. The body shop says it comes out easily. The bill, not so much."], ["Ahí está. Yo le digo «la firma de Kino».", "Still there. I call it 'Kino's signature'."], ["De esa me encargo yo. [Usted encárguese/Tú encárgate] de no hacer otra.", "I'll take care of that one. You take care not to make another."]],
+    more: [{ ask: [["¿Y sale muy cara?", "Is it very expensive?"]], lines: [["Más que un tinto y menos que uno nuevo.", "More than a coffee and less than a new one."], ["Lo suficiente para mirar[lo/te] feo una semana.", "Enough to give you dirty looks for a week."], ["Toca pagarla. Las abolladuras no salen con agua y jabón.", "It has to be paid. Dents don't come out with soap and water."]] }],
   },
   fight: {
     group: "kino", tone: "grave", about: ["de la pelea", "the fight"],

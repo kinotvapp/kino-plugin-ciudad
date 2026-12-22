@@ -93,3 +93,9 @@ export function respawnCell(cols, rows, from, isSidewalk, isLane, spawn) {
   }
   return fallback ?? spawn;
 }
+
+/** How far the point is from the car's body, 0 inside. */
+export function gapTo({ x: cx, y: cy, hx, hy, vehicle: v }, x, y) {
+  const rx = x - cx, ry = y - cy;
+  return Math.hypot(Math.max(0, Math.abs(rx * hx + ry * hy) - v.length / 2), Math.max(0, Math.abs(ry * hx - rx * hy) - v.width / 2));
+}

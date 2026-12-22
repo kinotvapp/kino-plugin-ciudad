@@ -7,6 +7,7 @@ import { neighbours, whoIs } from "./identity.mjs";
 import { LOOKS } from "./looks.mjs";
 import { createMoney } from "./money.mjs";
 import { moodOf } from "./moods.mjs";
+import { priceOf } from "./prices.mjs";
 import { hobbyOn } from "./needs.mjs";
 
 const CACHE = 64, PER_FRAME = 2; // identities kept; moods looked at again each frame
@@ -16,7 +17,7 @@ const SECTOR_PX = 8 * 32, GONE = "ciudad.gone", SAVE_MS = 5000;
 // What changes a walk, made once: manner() is asked for everybody on screen every frame.
 const SAD = { null: "sad", scared: "sad scared", angry: "sad angry" };
 // What changes somebody's day, as routines.mjs calls it. It is read from their memory, which is kept: so it holds after a reload.
-const CHANGES = { robbed: "robbed", lost_to_kino: "hurt", run_over: "hurt" };
+const CHANGES = { robbed: "robbed", lost_to_kino: "hurt", run_over: "hurt", stole_car: "robbed" };
 
 export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure, days = null }) {
   // days: presence.mjs, { changed(id, at), says(id), liked(id, day) }.
@@ -39,13 +40,15 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     return null;
   };
 
+  function tellOf(id) {
+    const house = places.homeOf(id), { sx, sy } = sectorOf(id), sighted = places.zoneAt(sx * SECTOR_PX, sy * SECTOR_PX), mate = mateOf(id);
+    return whoIs({ ...lookOf(id), home: house ? places.zoneAt(house.x, house.y) : sighted, seen: sighted, house,
+      address: house && places.address(house), mate: mate === null ? null : lookOf(mate), officer: places.officerOf(id) !== null, seed });
+  }
   function who(id) {
     let p = known.get(id);
     if (p) return p;
-    const house = places.homeOf(id), { sx, sy } = sectorOf(id), sighted = places.zoneAt(sx * SECTOR_PX, sy * SECTOR_PX), mate = mateOf(id);
-    p = whoIs({ ...lookOf(id), home: house ? places.zoneAt(house.x, house.y) : sighted, seen: sighted, house,
-      address: house && places.address(house), mate: mate === null ? null : lookOf(mate), officer: places.officerOf(id) !== null, seed });
-    known.set(id, p);
+    known.set(id, p = tellOf(id));
     if (known.size > CACHE) known.delete(known.keys().next().value);
     return p;
   }
@@ -77,9 +80,9 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
   // Where something happened, by name: a landmark close by, else the street, else the neighbourhood.
   const spot = (x, y) => places.near(x, y, 1, SPOT)[0]?.name ?? places.whereIs(x, y)?.street ?? places.zoneAt(x, y)?.name;
 
-  function note(id, what, by = "kino", x, y) {
+  function note(id, what, by = "kino", x, y, wheel = false) {
     const p = x === undefined ? find(id) : null;
-    memory.note(id, what, spot(p?.x ?? x, p?.y ?? y), by);
+    memory.note(id, what, spot(p?.x ?? x, p?.y ?? y), by, null, wheel);
   }
 
   function saw(what, x, y, by = "kino", exceptId = -1) {
@@ -168,12 +171,17 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
       }
       return amount;
     },
-    /** What happened to p in the street: "bumped", "hit", "lost_to_kino", "ran_away", "beat_kino", "run_over", "drowned". by: "kino", the id of
-     *  who they fought, or null. */
-    tell(what, p, by = "kino") {
+    /** who(id) of somebody asked about only once: not kept, so nobody in the streets is pushed out. */
+    glance: (id) => known.get(id) ?? tellOf(id),
+    /** Their car has to go to the workshop, out of their pocket. */
+    repair(id) { const p = who(id); money.bill(p, priceOf("taller", "reparacion", p.lives.name.es)); },
+    /** What happened to p in the street: "bumped", "hit", "lost_to_kino", "ran_away", "beat_kino", "run_over", "drowned"; "car": he
+     *  dented the car they drive, { id, x, y }; "stole_car": he drove off in it. by: "kino", the id of
+     *  who they fought, or null. wheel: "run_over" by the car Kino drives. */
+    tell(what, p, by = "kino", wheel = false) {
       if (!p) return;
       if (what === "drowned") return drowned(p);
-      note(p.id, what, by, p.x, p.y);
+      note(p.id, what, by, p.x, p.y, wheel);
       if (CHANGES[what]) upset(p.id);
       if (what === "hit") saw("saw_fight", p.x, p.y, by, p.id);
       else if (what === "run_over") saw("saw_run_over", p.x, p.y, by, p.id);

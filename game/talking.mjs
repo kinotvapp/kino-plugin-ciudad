@@ -28,7 +28,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
   const split = (s) => s.replace(LONG_WORD, "$1 "); // a word without end would leave the box
   const dots = () => (waited < DOTS_MS ? 0 : 1 + Math.floor(waited / DOTS_MS) % 3);
   const talkable = (q, c) => q.sink === 0 && !(q.out > 0) && !(q.scared > 0) && !(q.after > 0) && q.pose === POSE.NONE && q.move !== DOORWAY && c.brawls.against(q.id) < 0;
-  const calm = (c) => kino.alive && !c.fight.foe && !c.fight.busy && !c.purse.bending && !c.ride.busy;
+  const calm = (c) => kino.alive && !c.fight.foe && !c.fight.busy && !c.purse.bending && !c.ride.busy && !c.taking?.busy;
   const apart = (q) => Math.hypot(q.x - kino.x, q.y - kino.y);
 
   function can(who) {

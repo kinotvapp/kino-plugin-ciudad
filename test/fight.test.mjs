@@ -23,14 +23,14 @@ const NOWHERE = { x: -100, y: -100, w: 0, h: 0 };
 const MEEK = 100, FIGHTER = 30, STUBBORN = 0; // what limitOf gives: the energy at which they have had enough
 
 // Real citizens on a grid and a fight, in steps of 10 ms so every time in the rules is exact. `limit`: the character of the first person.
-function world({ rows = PLAZA, max = 1, limit = FIGHTER, hitKino = () => true, seed = 1, angry = () => false } = {}) {
+function world({ rows = PLAZA, max = 1, limit = FIGHTER, hitKino = () => true, seed = 1, angry = () => false, metal } = {}) {
   const cols = rows[0].length, kinds = grid(rows), area = { x: 0, y: 0, w: cols * 32, h: rows.length * 32 };
   const citizens = createCitizens({ cols, rows: rows.length, kinds, max });
   citizens.fill(area);
   const people = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)), p = people[0];
   while (limitOf(p.id, seed) !== limit) seed++;
   const w = { seed, citizens, people, p, area, kinds, cols, ms: 0, log: [], told: [], hits: [], cars: [], kino: { x: 400, y: 400, vx: 0, vy: 0, running: false, alive: true } };
-  w.fight = createFight({ citizens, seed, angry, hitKino: (damage) => { w.hits.push([w.ms, damage]); return hitKino(w); }, tell: (what, q, by) => w.told.push([what, q.id, by]) });
+  w.fight = createFight({ citizens, seed, angry, metal, hitKino: (damage) => { w.hits.push([w.ms, damage]); return hitKino(w); }, tell: (what, q, by) => w.told.push([what, q.id, by]) });
   w.run = (ms, each = () => {}) => {
     for (const end = w.ms + ms; w.ms < end;) {
       w.ms += 10;
@@ -1441,4 +1441,103 @@ test("random play: one foe at most, nobody in a wall, nobody left behind, events
   for (let i = 0; i < 1000; i++) step();
   assert.equal(fight.foe, null);
   for (let i = 0; i < citizens.count; i++) assert.deepEqual([citizens.held(citizens.at(i)), citizens.at(i).pose], [false, NONE]);
+});
+
+// A stand-in for carhits.mjs: metal to the east of him, 20 away.
+const sheet = () => { const m = { hits: [], there: true, near: (x, y, dir) => (m.there && dir === 2 ? { x: x + 20, y } : null), hit: (type) => m.hits.push(type) }; return m; };
+test("nobody within reach: his blows go to the metal in front of him, as they land; people come first", () => {
+  const metal = sheet(), w = world({ metal });
+  w.put(200, 0);
+  w.kino.dir = 2;
+  w.fight.punch(); w.run(70);
+  assert.deepEqual(metal.hits, [], "not before it lands");
+  w.run(300);
+  assert.deepEqual(metal.hits, ["punch"]);
+  assert.deepEqual(w.types(), ["swing"], "the sound and the rest are the other module's");
+  assert.equal(w.fight.foe, null);
+  for (let k = 0; k < 2; k++) { w.fight.punch(); w.run(230); }
+  assert.deepEqual(metal.hits.slice(-2), ["punch", "kick"], "three in a row as with anybody");
+  w.run(1000);
+  w.kino.dir = 6; w.walk(-60); w.run(10); w.walk(0); w.fight.punch(); w.run(300); // his back to it
+  assert.equal(metal.hits.length, 3);
+  w.kino.dir = 2; w.put(26, 0); w.run(1000);
+  w.fight.punch(); w.run(300);
+  assert.equal(metal.hits.length, 3, "somebody is in reach");
+  assert.ok(w.p.energy < 100);
+});
+
+test("the metal: not hit when he is hit first, nor once switched off", () => {
+  const metal = sheet(), w = world({ metal });
+  w.put(200, 0); w.kino.dir = 2;
+  w.fight.punch(); w.run(40); w.fight.reset(); w.run(300);
+  assert.deepEqual(metal.hits, []);
+});
+
+test("provoked: who gets out of a car takes him on, unless he has a foe, they are spent, or too far", () => {
+  const w = world({ max: 2, limit: STUBBORN }), [p, q] = w.people;
+  w.put(120, 0); w.run(10);
+  assert.equal(w.fight.provoke(p), false, "too far");
+  w.put(50, 0); w.put(-50, 0, q);
+  assert.equal(w.fight.provoke(p), true);
+  assert.equal(w.fight.foe, p);
+  assert.equal(p.pose, GUARD);
+  assert.equal(w.fight.provoke(q), false, "one at a time");
+  w.run(3000);
+  assert.ok(w.hits.length > 0 && w.hits[0][0] >= 600, "on guard before they hit");
+  const meek = world({ limit: MEEK });
+  meek.put(30, 0); meek.run(10);
+  assert.equal(meek.fight.provoke(meek.p), false);
+  const off = world({ limit: STUBBORN });
+  off.put(30, 0); off.kino.alive = false; off.run(10);
+  assert.equal(off.fight.provoke(off.p), false);
+});
+
+// Kino's own car, over whoever is on open ground.
+const own = (o = {}) => ({ on: true, placed: true, x: 0, y: 200, hx: 1, hy: 0, speed: 235, vehicle: { length: 28, width: 15, kind: "moto" }, ...o });
+test("his own car over somebody, on the pavement too: thrown, down for a while, told as his; nobody is skipped at 60, 30 or 10 frames a second", () => {
+  for (const dt of [1000 / 60, 1000 / 30, 100]) for (let from = 0; from < 30; from += 3) {
+    const w = world(), wheel = own({ x: from }), { p } = w;
+    w.citizens.hold(p); p.x = 200; p.y = 203;
+    let over = 0;
+    for (let t = 0; t < 1500; t += dt) { wheel.x += wheel.speed * dt / 1000; w.citizens.update(dt, w.kino, w.area, NOWHERE); w.fight.update(dt, { ...w.kino, alive: false }, [], wheel); for (let k = 0; k < w.fight.count; k++) if (w.fight.events[k].type === "over") over++; }
+    assert.equal(over, 1, `${Math.round(dt)} ms from ${from}`);
+    assert.ok(p.energy < 100 && p.pose === DOWN && Math.hypot(p.x - 200, p.y - 203) > 15, `${p.energy}: ${p.x},${p.y}`);
+    assert.deepEqual(w.told, [["run_over", p.id, "kino"]]);
+  }
+});
+
+test("his car at a crawl pushes them aside, unhurt; faster hurts more; over who lies there it does nothing", () => {
+  const w = world({ max: 1 }), [p] = w.people, wheel = own({ vehicle: { length: 48, width: 26, kind: "car" }, x: 150, speed: 40 }), go = (ms) => { for (let t = 0; t < ms; t += 16) { wheel.x += wheel.speed * 0.016; w.fight.update(16, { ...w.kino, alive: false }, [], wheel); } };
+  p.x = 200; p.y = 205; go(3000);
+  assert.ok(p.energy === 100 && p.pose === 0 && Math.abs(p.y - 200) >= 17, `${p.y}`);
+  const lost = [80, 150, 204].map((speed) => { const v = world({ max: 1 }), [q] = v.people; q.x = 200; q.y = 205; const c = own({ x: 190, speed, vehicle: wheel.vehicle }); v.fight.update(16, { ...v.kino, alive: false }, [], c); return 100 - q.energy; });
+  assert.ok(lost[0] < lost[1] && lost[1] < lost[2] && lost[2] < 100, `${lost}`);
+});
+
+test("who leaps out of the way of his car and under another one: his doing", () => {
+  for (const [leapt, by] of [[true, "kino"], [false, null]]) {
+    const w = world({ rows: STREET }), { p } = w;
+    w.citizens.hold(p); p.x = 200; p.y = 14.5 * 32; p.leapt = leapt;
+    w.fight.update(16, w.kino, [car(200, 14.5 * 32, 150)]);
+    assert.deepEqual(w.told, [["run_over", p.id, by]]);
+  }
+});
+
+test("somebody who has just got up is pushed aside by his car, not hit again; the longest one hits once as it passes", () => {
+  const w = world(), { p } = w, wheel = own({ x: 100, speed: 61, vehicle: { length: 90, width: 30, kind: "heavy" } });
+  w.citizens.hold(p); p.x = 200; p.y = 203;
+  let over = 0;
+  const go = (ms, from = 0) => { for (let t = 0; t < ms; t += 16) { wheel.x += wheel.speed * 0.016; w.citizens.update(16, w.kino, w.area, NOWHERE); w.fight.update(16, { ...w.kino, alive: false }, [], wheel); for (let k = 0; k < w.fight.count; k++) if (w.fight.events[k].type === "over") over++; if (from && w.p.pose === 0) break; } };
+  go(4500);
+  assert.equal(over, 1);
+  const v = world(), q = v.p, car = own({ x: 130, speed: 150, vehicle: SEDAN });
+  v.citizens.hold(q); q.x = 200; q.y = 203;
+  const step = () => { v.citizens.update(16, v.kino, v.area, NOWHERE); v.fight.update(16, { ...v.kino, alive: false }, [], car); };
+  while (q.pose !== DOWN) { car.x += 2.4; step(); }
+  car.x = -500; car.speed = 0;
+  while (q.pose === DOWN) step();
+  const { energy } = q;
+  v.citizens.hold(q); car.x = q.x - 10; car.y = q.y - 3; car.speed = 150;
+  step();
+  assert.ok(q.energy === energy && q.pose !== DOWN && Math.abs(q.y - car.y) >= 17, `${q.y - car.y}`);
 });

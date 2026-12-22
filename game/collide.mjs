@@ -24,6 +24,16 @@ export function isSolidCell(g, c, r) {
 /** True when the cell is solid or any rect reaches into it. */
 export const touchesSolid = (g, c, r) => isSolidCell(g, c, r) || !!g.buckets?.[r * g.cols + c];
 
+/** Is any of the box { x, y, w, h } in something solid? */
+export function boxSolid(g, b) {
+  for (let r = Math.floor(b.y / g.size); r * g.size < b.y + b.h; r++) for (let c = Math.floor(b.x / g.size); c * g.size < b.x + b.w; c++) {
+    if (isSolidCell(g, c, r)) return true;
+    const list = g.buckets?.[r * g.cols + c];
+    if (list) for (let k = 0; k < list.length; k++) { const q = list[k]; if (q.x < b.x + b.w && q.x + q.w > b.x && q.y < b.y + b.h && q.y + q.h > b.y) return true; }
+  }
+  return false;
+}
+
 /** The share of the cell under the grid's rects, 0..1; rects that do not overlap one another. */
 export function coverOf(g, c, r) {
   const list = g.buckets?.[r * g.cols + c], s = g.size;

@@ -386,8 +386,24 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
     scares.push(e);
   }
 
-  // { kino: { x, y, vx, vy, running }, citizens, view: what is on screen, area: what may be soon, pigeons }
-  function update(dtMs, { kino, citizens, view, area, pigeons = null }) {
+  // Out of the way of Kino's car, always and in time: no animal is ever hurt. Returns whether it is at that.
+  function leap(p, car, dt) {
+    const v = Math.abs(car.speed), way = Math.sign(car.speed) || 1, rx = p.x - car.x, ry = p.y - car.y, gap = (rx * car.hx + ry * car.hy) * way - car.vehicle.length / 2, b = ry * car.hx - rx * car.hy, half = car.vehicle.width / 2 + 12;
+    if (Math.abs(b) >= half || gap < -car.vehicle.length - 6 || gap > v * 0.5 + 24) return false;
+    const by = (side) => side * half - b, there = (side) => { const k = kindAt(p.x - car.hy * by(side), p.y + car.hx * by(side)); return k === WALK ? 2 : k !== SOLID && k !== KIND.WATER ? 1 : 0; };
+    const near = b < 0 ? -1 : 1, side = there(near) >= there(-near) ? near : -near, d = Math.abs(by(side)) + 1, late = gap < v * dt / 500 + 4;
+    if (!there(side)) { // walls on both sides: over the car, to behind it
+      if (late) { const back = way * (car.vehicle.length / 2 + 14); p.x = car.x - car.hx * back; p.y = car.y - car.hy * back; }
+      return late;
+    }
+    if (walk(p.x, p.y)) { p.tx = p.x; p.ty = p.y; } // back there afterwards, from the road
+    go(p, p.x - car.hy * by(side) * 1.05, p.y + car.hx * by(side) * 1.05, late ? d * 2000 / dt : Math.max(260, 1.5 * d * v / gap), dt);
+    p.mode = 1; p.t = 1500; p.fx = car.x; p.fy = car.y; p.still = 0;
+    return true;
+  }
+
+  // { kino: { x, y, vx, vy, running }, citizens, view: what is on screen, area: what may be soon, pigeons, car: the one he drives, or null }
+  function update(dtMs, { kino, citizens, view, area, pigeons = null, car = null }) {
     clock += dtMs;
     looks = 0;
     deferred = false;
@@ -396,7 +412,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
     owners(dtMs, citizens, view);
     homesNear(view, area);
     for (const p of pool) {
-      if (!p.on) continue;
+      if (!p.on || (car && leap(p, car, dtMs))) continue;
       if (p.role === "own") {
         let o = null;
         for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === p.owner) { o = citizens.at(i); break; }
@@ -409,8 +425,10 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
         else if (p.inside) { p.x = p.bx; p.y = p.by; if (go(p, p.ox, p.oy, 60, dtMs)) away(p); p.bx = p.x; p.by = p.y; } // after them, through the door
         else alone(p, dtMs);
       } else if (!inRect(area, p.x, p.y)) p.on = false;
+      else if (p.mode === 1 && !walk(p.x, p.y)) go(p, p.tx, p.ty, 140, dtMs);
       else if (p.role === "cat") cat(p, dtMs, kino, pigeons, view);
       else stray(p, dtMs, kino);
+      if (p.on && car) leap(p, car, dtMs); // who has just stepped in
       // A dog on the move puts up the birds it runs into.
       if (p.on && p.kind === "dog" && !p.sit && pigeons) {
         for (let i = 0; i < pigeons.count; i++) {

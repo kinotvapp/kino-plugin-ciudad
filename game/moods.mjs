@@ -24,6 +24,8 @@ function beatenBy(records, by, memory) {
   return lost !== null && memory.age(lost) < SCARED_MS && !(won && won.at > lost.at);
 }
 
+// Not in a fight: robbed, run over by Kino at the wheel, or their car dented or stolen.
+const harmed = (e) => e.what === "robbed" || e.what === "car" || e.what === "stole_car" || (e.what === "run_over" && !!e.wheel);
 const struck = (records, by) => records.some((e) => e.what === "hit" && e.by === by);
 
 /**
@@ -39,7 +41,7 @@ export function moodOf(id, { memory, spouse = null, flees = false, ms }) {
     if (left <= 0) return;
     if (out === CALM) out = [];
     out.push({ kind, since: e.at, left, cause, by: e.by, blow: cause !== "loss" && struck(records, e.by), where: place(e) });
-    if (e.what === "robbed") out.at(-1).robbed = true;
+    if (harmed(e)) out.at(-1)[e.what] = true;
   };
   const today = ms === undefined ? -1 : Math.floor(ms / DAY) % YEAR;
   const celebrate = (whose) => {
@@ -53,9 +55,9 @@ export function moodOf(id, { memory, spouse = null, flees = false, ms }) {
   for (let i = 0; i < records.length; i++) {
     const e = records[i];
     if (e.what === "neighbour_drowned" && e.by === spouse) loss = e;
-    // Being robbed angers or frightens like a blow, but is no fight to be sad about.
+    // That angers or frightens like a blow, but is no fight to be sad about.
     const fought = FIGHT.includes(e.what);
-    if (!fought && e.what !== "robbed") continue;
+    if (!fought && !harmed(e)) continue;
     if (fought) last = later(last, e);
     if (flees || beatenBy(records, e.by, memory)) { if (memory.age(e) < SCARED_MS) fear = later(fear, e); }
     else if (memory.age(e) < ANGRY_MS) anger = later(anger, e);
