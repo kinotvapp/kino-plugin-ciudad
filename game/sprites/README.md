@@ -10,4 +10,5 @@ Drop your own art here and load it in `game/main.js` with `loadAssets({ images: 
 - `fist.png` is the punch button, two 192x192 cells (normal, pressed), cut from tools/ui/fist-sheet.png by `python tools/cut_fist.py` (`--check` to verify).
 - Use only letters, digits, `.`, `_` and `-` in file names. Each file up to 64 MB, 128 MB in total, 200 files.
 - After adding or changing a file run `npm run build` so Kino learns its size and hash (never write them by hand).
+- `wheel.png` (get in) and `getout.png` are buttons like `fist.png`, two 192x192 cells each, from tools/ui/drive-sheet.png by the same tool.
 - `rob.png` is four 192x192 cells from tools/ui/rob-sheet.png by `python tools/cut_fist.py`: the rob button, pressed, the bundle of notes, the coin.

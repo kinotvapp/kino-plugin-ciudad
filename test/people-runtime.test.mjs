@@ -38,6 +38,10 @@ test("who somebody is: their home, their address and whom they married, the same
   assert.equal(p.lives.key, places.homeOf(married).zone);
   assert.ok(p.lives.address);
   assert.equal(people.who(married), p);
+  assert.equal(people.glance(married), p);
+  assert.deepEqual(people.glance(others[0]), people.who(others[0]));
+  for (const id of others.slice(1, 80)) people.glance(id);
+  assert.equal(people.who(married), p, "pushed out by some who were only looked at");
 });
 
 test("a blow: remembered once, with the name of the place, and seen by at most six near by", () => {
@@ -534,6 +538,20 @@ test("the money knows their homes and who has drowned", async () => {
   assert.equal(d.people.money.landlordOf(d.people.who(tenant)), landlord);
   d.people.tell("drowned", d.list[0]);
   assert.notEqual(d.people.money.landlordOf(d.people.who(tenant)), landlord);
+});
+
+test("a dented car: its driver remembers it where it happened, though inside, and pays for the repair", async () => {
+  const c = city([others[0]]), who = c.people.who(married);
+  await c.people.load();
+  const home = places.homeOf(married), before = c.people.money.savings(who);
+  c.people.tell("car", { id: married, x: home.x, y: home.y }, "kino");
+  assert.deepEqual(c.memory.of(married).map((e) => [e.what, e.by]), [["car", "kino"]]);
+  assert.ok(c.memory.of(married)[0].where);
+  c.people.repair(married);
+  assert.ok(before - c.people.money.savings(who) >= 42000, "a repair at the prices of where they live");
+  assert.equal(c.people.gone(married), false);
+  c.people.tell("drowned", { id: married, x: home.x, y: home.y });
+  assert.equal(c.people.gone(married), true);
 });
 
 test("what changes somebody's day is told at once, and read from what they remember", async () => {

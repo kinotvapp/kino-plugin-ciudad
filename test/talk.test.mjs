@@ -185,6 +185,7 @@ const PASTS = {
   nothing: () => {}, hit: (m, p) => m.note(p.id, "hit", { es: "la plaza", en: "the plaza" }), robbed: (m, p) => { m.note(p.id, "hit"); m.note(p.id, "robbed"); }, lost: (m, p) => { m.note(p.id, "hit"); m.note(p.id, "lost_to_kino"); },
   won: (m, p) => m.note(p.id, "beat_kino"), ran: (m, p) => m.note(p.id, "ran_away"), bumped: (m, p) => m.note(p.id, "bumped"), saw: (m, p) => m.note(p.id, "saw_fight"), sawRobbery: (m, p) => m.note(p.id, "saw_robbery", "el parque", 109),
   spouse: (m, p) => p.spouse !== null && m.note(p.spouse, "hit"), spouseOther: (m, p) => p.spouse !== null && m.note(p.spouse, "hit", "x", 109), fought: (m, p) => m.note(p.id, "hit", "x", 109), others: (m, p) => m.note(p.id, "saw_fight", "x", 109),
+  under: (m, p) => m.note(p.id, "run_over", "x", "kino", null, true), stolen: (m, p) => { m.note(p.id, "car"); m.note(p.id, "stole_car"); }, dented: (m, p) => m.note(p.id, "car"),
   accident: (m, p) => m.note(p.id, "run_over", "x", null), both: (m, p) => { m.note(p.id, "run_over", "x", null); m.note(p.id, "hit", "x", 109); }, sawAccident: (m, p) => m.note(p.id, "saw_run_over", "x", null), drowned: (m, p) => m.note(p.id, "neighbour_drowned", "el lago", 109), widowed: (m, p) => p.spouse !== null && m.note(p.id, "neighbour_drowned", "el lago", p.spouse),
 };
 const texts = (turn) => [turn.line, turn.after].filter(Boolean);
@@ -621,7 +622,7 @@ test("what they are doing is in how they begin, and only what is true: sellers, 
 });
 
 test("every way to begin and to part can be said: both languages, both voices, both sexes, nothing missing, nothing too long, no hint of what is behind", () => {
-  const lines = [...T.OPEN.first, ...T.OPEN.kind, ...T.OPEN.doing, ...T.OPEN.known, ...T.OPEN.today, ...T.OPEN.friend, ...T.OPEN.wary, ...T.OPEN.sad, ...T.OPEN.glad, ...T.OPEN.scared, ...T.OPEN.angry, ...T.OPEN.angry_hit, ...T.OPEN.angry_robbed, ...T.OPEN.angry_fight, ...T.OPEN.angry_car, ...T.OPEN.still, ...T.OPEN.brawl, ...T.OPEN.mourning, ...T.REFUSE, ...T.KINO_BYE, ...T.BYE.any, ...T.BYE.warm, ...T.GO.any];
+  const lines = [...T.OPEN.first, ...T.OPEN.kind, ...T.OPEN.doing, ...T.OPEN.known, ...T.OPEN.today, ...T.OPEN.friend, ...T.OPEN.wary, ...T.OPEN.sad, ...T.OPEN.glad, ...T.OPEN.scared, ...T.OPEN.angry, ...T.OPEN.angry_hit, ...T.OPEN.angry_robbed, ...T.OPEN.angry_fight, ...T.OPEN.angry_car, ...T.OPEN.angry_run_over, ...T.OPEN.angry_stole_car, ...T.OPEN.still, ...T.OPEN.brawl, ...T.OPEN.mourning, ...T.REFUSE, ...T.KINO_BYE, ...T.BYE.any, ...T.BYE.warm, ...T.GO.any];
   assert.ok(T.OPEN.first.length + T.OPEN.kind.length + T.OPEN.doing.length >= 8 + 25);
   assert.equal(new Set(lines.map(([es]) => es)).size, lines.length);
   const words = { hello: ["Buenos días", "Good morning"], goods: ["perros calientes", "hot dogs"], buy: ["un perro caliente", "a hot dog"], name: ["Maximiliana", "Maximiliana"], gone: ["Maximiliano", "Maximiliano"], spouse: ["Maximiliano", "Maximiliano"], pet: ["Princesa", "Princesa"] };
@@ -1019,4 +1020,30 @@ test("nothing in a frame: the topics and an answer of everybody take little", ()
   for (const p of everybody.slice(0, 200)) topicsOf(p, c.ctx);
   const each = (performance.now() - start) / 200;
   assert.ok(each < 6, `${each.toFixed(2)} ms`);
+});
+
+test("run over by Kino, their vehicle dented or taken: they begin with it, say why, and he says sorry for that; under another car it is an accident", async () => {
+  const bold = everybody.filter((p) => p.nerve !== "shy").slice(0, 40), shy = everybody.filter((p) => p.nerve === "shy").slice(0, 40), es = (list) => list.map(([a]) => a.replace(/\[([^\]/]*)\/([^\]]*)\]/g, "§").replace(/\{[^}]*\}/g, "§").split("§").sort((a, b) => b.length - a.length)[0]);
+  const from = (list, text) => es(list).some((part) => text.includes(part));
+  for (const [what, wheel] of [["run_over", true], ["stole_car", false], ["car", false]]) for (const [people, sore] of [[bold, "angry"], [shy, "scared"]]) for (const hours of [1, 30]) {
+    let own = 0;
+    for (const p of people) {
+      const c = city(T0); c.memory.note(p.id, what, "el parque", "kino", null, wheel);
+      c.clock.ms = T0 + hours * HOUR;
+      const talk = talkWith(p, { ctx: c.ctx }), turn = talk.open();
+      if (from(T.OPEN[`angry_${what}`], turn.line)) own++;
+      if (turn.options.length < 3) continue; // they will not talk
+      const sorry = turn.options.findIndex((o) => from(T.SORRY.ask[what], o.text)), why = turn.options.findIndex((o) => from(T.WHY.ask[sore], o.text));
+      assert.ok(sorry >= 0 && (why >= 0) === (hours === 1 || sore === "scared"), `${what}: ${turn.options.map((o) => o.text)}`); // anger is over after a day
+      if (why < 0) continue;
+      talk.choose(why); while (talk.turn.state === "thinking") await null;
+      assert.ok(from(T.WHY[sore][what], talk.turn.line), `${what}, ${sore}: ${talk.turn.line}`);
+      assert.ok(!topicsOf(p, c.ctx).some((x) => x.key === "accident") && topicsOf(p, c.ctx).some((x) => x.key === what));
+    }
+    if (sore === "angry" && hours === 1) assert.ok(own > people.length / 3, `${what}: ${own} of ${people.length} begin with it`);
+  }
+  const [p] = bold, c = city(T0);
+  c.memory.note(p.id, "run_over", "el parque", "kino");
+  const keys = topicsOf(p, c.ctx).map((x) => x.key);
+  assert.ok(keys.includes("accident") && !keys.includes("run_over"));
 });

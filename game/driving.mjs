@@ -1,0 +1,180 @@
+// The vehicle Kino drives: where it is, where it points and how fast it goes, from the stick alone. Pure, and nothing is allocated per frame.
+// The stick says where to go, not how to steer. The nose turns there on an arc, so never on the spot; held back it brakes, backs up turning and
+// drives off the other way. Angles as in traffic.mjs (0 up, clockwise), units and u/s; `dt` in ms.
+
+const DEG = Math.PI / 180, wrap = (a) => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
+// top: full speed. accel: how it pulls away, less and less towards the top. brake: held back; let go it slows at ROLL of that.
+// tight, wide: the radius it turns on, crawling and at full speed.
+const FEEL = {
+  car: { top: 204, accel: 260, brake: 330, tight: 34, wide: 58 },
+  moto: { top: 235, accel: 360, brake: 380, tight: 24, wide: 50 },
+  heavy: { top: 150, accel: 130, brake: 230, tight: 52, wide: 74 },
+};
+const ROLL = 0.45, PULL = 0.8, REVERSE = 80; // PULL: how much of the accel is gone at the top. REVERSE: u/s backwards
+const BEND = 0.5; // of its speed is left when the stick is at a right angle to the nose
+const BACK = 120 * DEG, FRONT = 70 * DEG, GEAR_MS = 600; // into reverse with the stick further back than this, out of it below that; or stopped by something: at least so long
+const FULL_LOCK = 20 * DEG, HANDS = 9; // the wheel is all the way round from here on; how fast it gets there, of the whole way a second
+const AXIS = 12 * DEG;
+const REBOUND = 0.25, DAZE_MS = 350; // of a crash head on it bounces back; and for so long it does not go
+const APART_MS = 400, REACH = 70; // apart from another vehicle for so long, the next touch is a new crash; those nearer than this are looked at
+const TOUCH_MS = 120, BLOW = 30, SLIP = 30, STUCK = 12, STUCK_MS = 150; // how long a touch is remembered; less than BLOW u/s into a wall is no blow; how much faster than it gets on
+// along a wall it may think it is going; slower than STUCK for so long it is stopped
+
+/** The heading a thumb means: within AXIS of up, right, down or left it is that one, as the streets run; then more and more its own, and at 45 degrees just that. */
+export function straighten(a) {
+  const near = Math.round(a / (Math.PI / 2)) * (Math.PI / 2), off = a - near, m = Math.abs(off);
+  return wrap(near + (m <= AXIS ? 0 : Math.sign(off) * (m - AXIS) * 45 * DEG / (45 * DEG - AXIS)));
+}
+
+/** grids: what is solid for it, each a solidGrid (collide.mjs). cars: lists of the other vehicles, as traffic.mjs has them. After update(), hit is the blow
+ *  against something solid (u/s, 0: none), and crashes[0..crashes.count) those with others: { car, blow, x, y }, blow by the speed of both.
+ *  stopping: it brakes, whatever the stick says; dead: it only rolls out. uid: the vehicle's name. */
+export function createDriving({ grids, cars = [] }) {
+  let gear = 1, side = 1, gearMs = 0, stuckMs = 0, dazeMs = 0, wheel = 0, touchMs = 0, nx = 0, ny = 0; // side: which way it turns when held right back; (nx, ny): off the wall it touches
+  const hit = { d: 0, nx: 0, ny: 0, car: null };
+  const near = [], touched = new Map(), crashes = []; // those close by; whom it touches -> ms since
+  crashes.count = 0;
+  const body = {
+    x: 0, y: 0, hx: 0, hy: -1, angle: 0, speed: 0, vehicle: null, placed: false, on: false, hit: 0, crashes, uid: 0, stopping: false, dead: false,
+    enter(vehicle, x, y, angle, uid = 0) {
+      Object.assign(body, { vehicle, x, y, uid, speed: 0, placed: true, on: true, hit: 0, stopping: false, dead: false });
+      crashes.count = 0; touched.clear();
+      face(angle);
+      gear = 1; gearMs = stuckMs = dazeMs = wheel = touchMs = 0;
+    },
+    leave() { body.on = body.placed = false; body.speed = body.hit = crashes.count = 0; },
+    update, circles,
+  };
+  function face(a) { body.angle = wrap(a); body.hx = Math.sin(a); body.hy = -Math.cos(a); }
+
+  // The body as walls feel it: circles as wide as it is, from nose to tail.
+  const rows = () => Math.max(2, Math.ceil(body.vehicle.length / body.vehicle.width));
+  const along = (k, n) => (k / (n - 1) - 0.5) * (body.vehicle.length - body.vehicle.width);
+  function circles() { const n = rows(); return Array.from({ length: n }, (_, k) => [body.x + body.hx * along(k, n), body.y + body.hy * along(k, n), body.vehicle.width / 2]); }
+
+  // The box x0..x1, y0..y1 against a circle: into `hit` if it is deeper than what is there.
+  function against(x, y, r, x0, y0, x1, y1) {
+    const px = Math.max(x0, Math.min(x1, x)), py = Math.max(y0, Math.min(y1, y)), dx = x - px, dy = y - py, d = Math.hypot(dx, dy);
+    if (d >= r) return;
+    if (d > 1e-6) { if (r - d > hit.d) { hit.d = r - d; hit.nx = dx / d; hit.ny = dy / d; hit.car = null; } return; }
+    const l = x - x0, t = y - y0, m = Math.min(l, x1 - x, t, y1 - y); // its middle is inside: out by the nearest side
+    if (r + m > hit.d) { hit.car = null; hit.d = r + m; hit.nx = m === l ? -1 : m === x1 - x ? 1 : 0; hit.ny = hit.nx ? 0 : m === t ? -1 : 1; }
+  }
+  // The same against the turned box of another vehicle.
+  function againstCar(x, y, r, c) {
+    const l = c.vehicle.length / 2, w = c.vehicle.width / 2, rx = x - c.x, ry = y - c.y, a = rx * c.hx + ry * c.hy, b = ry * c.hx - rx * c.hy;
+    const da = a - Math.max(-l, Math.min(l, a)), db = b - Math.max(-w, Math.min(w, b)), d = Math.hypot(da, db);
+    if (d >= r) return;
+    let na = da / d, nb = db / d, deep = r - d;
+    if (d < 1e-6) { const m = Math.min(l - Math.abs(a), w - Math.abs(b)); na = m === l - Math.abs(a) ? Math.sign(a) || 1 : 0; nb = na ? 0 : Math.sign(b) || 1; deep = r + m; }
+    if (deep <= hit.d) return;
+    hit.d = deep; hit.nx = na * c.hx - nb * c.hy; hit.ny = na * c.hy + nb * c.hx; hit.car = c;
+  }
+  function deepest(x, y, r) {
+    hit.d = 0;
+    for (let k = 0; k < near.length; k++) againstCar(x, y, r, near[k]); // first: a parked one is in the grid as well
+    for (const g of grids) {
+      const s = g.size, c1 = Math.floor((x + r) / s), r1 = Math.floor((y + r) / s);
+      for (let q = Math.floor((y - r) / s); q <= r1; q++) for (let c = Math.floor((x - r) / s); c <= c1; c++) {
+        const inside = c >= 0 && q >= 0 && c < g.cols && q < g.rows;
+        if (!inside || g.cells[q * g.cols + c]) { against(x, y, r, c * s, q * s, (c + 1) * s, (q + 1) * s); continue; }
+        const list = g.buckets?.[q * g.cols + c];
+        if (list) for (let k = 0; k < list.length; k++) against(x, y, r, list[k].x, list[k].y, list[k].x + list[k].w, list[k].y + list[k].h);
+      }
+    }
+    return hit.d > 0;
+  }
+
+  // Out of whatever it is in. A touch off its middle turns it too, as far as a body of its length would. Returns whether there was any.
+  function push() {
+    const n = rows(), r = body.vehicle.width / 2, inertia = (body.vehicle.length ** 2 + body.vehicle.width ** 2) / 12;
+    let pushed = false;
+    for (let pass = 0; pass < 4; pass++) {
+      let any = false;
+      for (let k = 0; k < n; k++) {
+        const a = along(k, n);
+        if (!deepest(body.x + body.hx * a, body.y + body.hy * a, r)) continue;
+        const arm = a * (body.hx * hit.ny - body.hy * hit.nx), m = hit.d / (1 + arm * arm / inertia);
+        body.x += hit.nx * m; body.y += hit.ny * m;
+        if (arm) face(body.angle + arm * m / inertia);
+        nx = hit.nx; ny = hit.ny; any = pushed = true;
+        if (hit.car) crash(hit.car, body.x + body.hx * a - nx * r, body.y + body.hy * a - ny * r);
+      }
+      if (!any) break;
+    }
+    return pushed;
+  }
+  // It touches that one at (x, y): a crash, unless it was touching it already.
+  function crash(car, x, y) {
+    const blow = -((body.hx * body.speed - car.hx * car.speed) * nx + (body.hy * body.speed - car.hy * car.speed) * ny);
+    if (!touched.has(car) && blow > BLOW) { const c = crashes[crashes.count++] ??= {}; c.car = car; c.blow = blow; c.x = x; c.y = y; }
+    touched.set(car, 0);
+  }
+
+  function update(dt, dx, dy, strength) {
+    body.hit = crashes.count = 0;
+    if (!body.on) return;
+    dazeMs -= dt;
+    if (body.stopping || body.dead || dazeMs > 0) strength = 0;
+    for (const [c, ms] of touched) if (ms > APART_MS) touched.delete(c); else touched.set(c, ms + dt);
+    near.length = 0;
+    for (const list of cars) for (let k = 0; k < list.length; k++) { const c = list[k]; if (c !== body && c.placed && Math.abs(c.x - body.x) < REACH + c.vehicle.length / 2 && Math.abs(c.y - body.y) < REACH + c.vehicle.length / 2) near.push(c); }
+    const s = Math.min(dt, 50) / 1000, feel = FEEL[body.vehicle.kind];
+    touchMs -= dt; gearMs -= dt;
+    let off = 0, free = 1; // from the nose to where the stick points; how much of that a wall it touches lets through
+    if (strength > 0) {
+      let want = straighten(Math.atan2(dx, -dy));
+      if (touchMs > 0) { // along the wall, not into it
+        const wx = Math.sin(want), wy = -Math.cos(want), into = wx * nx + wy * ny;
+        if (into < 0) {
+          free = Math.sqrt(Math.max(0, 1 - into * into));
+          if (free > 0.3) want = Math.atan2(wx - into * nx, into * ny - wy);
+        }
+      }
+      off = wrap(want - body.angle);
+      if (gearMs <= 0) {
+        const next = Math.abs(off) > (gear < 0 ? FRONT : BACK) ? -1 : 1;
+        if (next < 0 && gear > 0) side = Math.abs(off) > 170 * DEG ? 1 : Math.sign(off); // right back: the tail goes into the road, not onto the pavement
+        gear = next;
+      }
+      if (gear < 0 && Math.abs(off) > 150 * DEG) off = side * Math.abs(off); // it has chosen a side
+    }
+    const v = body.speed, fast = Math.min(1, Math.abs(v) / feel.top);
+    const goal = strength <= 0 ? 0 : gear < 0 ? -REVERSE * strength : feel.top * strength * (1 - BEND * Math.min(1, Math.abs(off) / (90 * DEG))) * (free > 0.3 ? 1 : 0.3);
+    if (goal > v && v >= 0) body.speed = Math.min(goal, v + feel.accel * (1 - PULL * fast) * s);
+    else if (goal < v && v <= 0) body.speed = Math.max(goal, v - feel.accel * s);
+    else { // slower: hard when the stick points the other way, softly when it is let go or eased
+      const by = feel.brake * (goal * v < 0 || body.stopping ? 1 : strength > 0 && gear > 0 ? 0.8 : ROLL) * s;
+      body.speed = v > 0 ? Math.max(Math.max(goal, 0), v - by) : Math.min(Math.min(goal, 0), v + by);
+    }
+
+    const lock = strength > 0 ? Math.max(-1, Math.min(1, off / FULL_LOCK)) : 0;
+    wheel += Math.max(-HANDS * s, Math.min(HANDS * s, lock - wheel));
+    const way = Math.abs(body.speed) * s, radius = feel.tight + (feel.wide - feel.tight) * Math.min(1, Math.abs(body.speed) / feel.top);
+    const turn = strength > 0 ? Math.sign(wheel) * Math.min(Math.abs(wheel) * way / radius, Math.abs(off)) : 0;
+    const steps = Math.max(1, Math.ceil(way / (body.vehicle.width / 4)));
+    const { x, y } = body;
+    let stopped = false;
+    for (let k = 0; k < steps; k++) {
+      face(body.angle + turn / steps);
+      const d = body.speed * s / steps;
+      body.x += body.hx * d; body.y += body.hy * d;
+      if (!push()) continue;
+      stopped = true;
+      const into = Math.max(0, -(body.hx * nx + body.hy * ny) * Math.sign(body.speed)); // the part of its way that goes into the wall
+      if (touchMs <= 0) { // a blow: that part is gone
+        const blow = Math.abs(body.speed) * into;
+        if (blow > BLOW && !hit.car && !crashes.count) body.hit = Math.max(body.hit, blow);
+        body.speed *= 1 - into * into;
+      }
+      touchMs = TOUCH_MS;
+    }
+    const got = Math.hypot(body.x - x, body.y - y) / s;
+    if (stopped) body.speed = Math.sign(body.speed) * Math.min(Math.abs(body.speed), got < STUCK ? got : got + SLIP);
+    if (crashes.count) { const c = crashes[0], front = (c.x - body.x) * body.hx + (c.y - body.y) * body.hy; if (Math.abs(body.speed) < c.blow * REBOUND) { dazeMs = DAZE_MS; body.speed = -Math.sign(front) * Math.min(c.blow, 200) * REBOUND * Math.abs(body.hx * nx + body.hy * ny); } }
+    // Stopped by it, or its tail against it, with somewhere else to go: the other gear.
+    stuckMs = stopped && strength > 0 && (got < STUCK || gear < 0) && Math.abs(off) > FULL_LOCK ? stuckMs + dt : 0;
+    if (stuckMs > STUCK_MS) { gear = -gear; gearMs = GEAR_MS; stuckMs = 0; side = Math.sign(off); }
+  }
+  return body;
+}

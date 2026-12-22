@@ -43,10 +43,11 @@ TABLE = [
     ("sedan-silver", "car", 654, 850, 212, 581, 4.5, 3),
     ("suv-black", "car", 858, 1085, 196, 599, 4.8, 2),
     ("buseta", "heavy", 1110, 1315, 109, 662, 8, 1),
-    ("motorbike", "moto", 1557, 1717, 261, 559, 2.1, 2),
+    ("motorbike", "moto", 1557, 1717, 261, 559, 2.625, 2),  # drawn larger than its body: ZOOM
     ("delivery-truck", "heavy", 1737, 1933, 202, 622, 7, 1),
     ("police", "car", 1959, 2157, 213, 584, 4.5, 1),
 ]
+ZOOM = {"motorbike": 1.2}  # Kino on it is as big as on foot (people are drawn large beside the cars); its body for the walls stays smaller
 # Traffic-light cells in the free area (x 320.., y 200..), index 0 red, 1 yellow, 2 green; 4 px pitch gutter.
 LIGHT_X, HEAD_Y, BAR_Y, HEAD_PX, BAR_W, BAR_H, PITCH, POLE_PX = 322, 200, 240, 32, 32, 8, 36, 16
 DAMAGE = ROOT / "tools" / "cars" / "damage-sheet.png"
@@ -373,7 +374,8 @@ def build():
         *[f"  {n}: {{ x: {x}, y: {y}, w: {MOOD_W}, h: {MOOD_H} }}," for n, (x, y) in zip(MOOD_NAMES, MOOD_CELLS)],
         "};",
         "// open, dented, dentedOpen (motorbike: empty, fallen, kino): the vehicle in another state. width: world width to draw it, as long as",
-        "// the vehicle unless it has a length; dx: the picture's centre from the vehicle's, across it (negative: left, facing up).",
+        "// the vehicle unless it has a length; dx: the picture's centre from the vehicle's, across it (negative: left, facing up). zoom: all of its",
+        "// pictures are drawn that much larger.",
         "export const VEHICLES = [",
     ]
     for vid, kind, (l, t, r, b), length, width, weight in rows:
@@ -381,6 +383,8 @@ def build():
             f'  {{ id: "{vid}", kind: "{kind}", u0: {l / W:.6f}, v0: {t / H:.6f}, u1: {r / W:.6f}, v1: {b / H:.6f}, '
             f"length: {length:.2f}, width: {width:.2f}, weight: {weight}"
         )
+        if vid in ZOOM:
+            lines[-1] += f", zoom: {ZOOM[vid]}"
         states = [f"    {name.split()[1]}: {e}," for name, e in entries.items() if name.split()[0] == vid]
         lines[-1] += "," if states else " },"
         lines += [*states, "  },"] if states else []

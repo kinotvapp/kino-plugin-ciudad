@@ -18,7 +18,8 @@ export const MOODS = {
   talking: { x: 940, y: 92, w: 32, h: 38 },
 };
 // open, dented, dentedOpen (motorbike: empty, fallen, kino): the vehicle in another state. width: world width to draw it, as long as
-// the vehicle unless it has a length; dx: the picture's centre from the vehicle's, across it (negative: left, facing up).
+// the vehicle unless it has a length; dx: the picture's centre from the vehicle's, across it (negative: left, facing up). zoom: all of its
+// pictures are drawn that much larger.
 export const VEHICLES = [
   { id: "taxi", kind: "car", u0: 0.314453, v0: 0.039062, u1: 0.373047, v1: 0.147461, length: 48.00, width: 25.88, weight: 4,
     open: { u0: 0.003906, v0: 0.503906, u1: 0.079102, v1: 0.612305, width: 33.21, dx: -3.67 },
@@ -46,10 +47,10 @@ export const VEHICLES = [
     dentedOpen: { u0: 0.142578, v0: 0.618164, u1: 0.215820, v1: 0.722656, width: 36.05, dx: -3.60 },
   },
   { id: "buseta", kind: "heavy", u0: 0.626953, v0: 0.014648, u1: 0.685547, v1: 0.172852, length: 85.33, width: 30.00, weight: 1 },
-  { id: "motorbike", kind: "moto", u0: 0.689453, v0: 0.039062, u1: 0.748047, v1: 0.148438, length: 22.40, width: 12.03, weight: 2,
-    empty: { u0: 0.442383, v0: 0.618164, u1: 0.498047, v1: 0.727539, width: 11.45, dx: 0 },
-    fallen: { u0: 0.501953, v0: 0.618164, u1: 0.608398, v1: 0.705078, length: 17.89, width: 21.87 },
-    kino: { u0: 0.612305, v0: 0.618164, u1: 0.678711, v1: 0.727539, width: 13.63, dx: 0 },
+  { id: "motorbike", kind: "moto", u0: 0.689453, v0: 0.039062, u1: 0.748047, v1: 0.148438, length: 28.00, width: 15.03, weight: 2, zoom: 1.2,
+    empty: { u0: 0.442383, v0: 0.618164, u1: 0.498047, v1: 0.727539, width: 14.31, dx: 0 },
+    fallen: { u0: 0.501953, v0: 0.618164, u1: 0.608398, v1: 0.705078, length: 22.36, width: 27.34 },
+    kino: { u0: 0.612305, v0: 0.618164, u1: 0.678711, v1: 0.727539, width: 17.04, dx: 0 },
   },
   { id: "delivery-truck", kind: "heavy", u0: 0.751953, v0: 0.030273, u1: 0.810547, v1: 0.156250, length: 74.67, width: 30.00, weight: 1,
     open: { u0: 0.682617, v0: 0.618164, u1: 0.758789, v1: 0.744141, width: 39.00, dx: -4.50 },

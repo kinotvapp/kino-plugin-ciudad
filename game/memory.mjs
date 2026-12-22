@@ -1,5 +1,5 @@
 // What each person has lived with Kino (no DOM, no GL), and how they feel about him for it. Kept in kino.storage under one key.
-export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked", "robbed", "saw_robbery", "apologised"]; // saved by position: only append
+export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked", "robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car"]; // saved by position: only append
 
 export const DAY = 1_440_000; // a game day: `now` is the game's clock (clock.ms), 1000 to the game minute
 // What each event weighs (below 0 against Kino) and the game days until it no longer does; it fades evenly. A feeling is the
@@ -10,7 +10,7 @@ const FEELINGS = {
   beat_kino: [3, 8], // proud: outweighs the blows they took
   lost_to_kino: [-1, 8],
   ran_away: [-1, 6],
-  run_over: [0, 0], // the car did it
+  run_over: [0, 0], // the car did it; by the one Kino drives: BY_KINO
   saw_fight: [-0.7, 4], // witnesses care less than victims
   saw_run_over: [0, 0],
   neighbour_drowned: [-1.5, 10],
@@ -18,7 +18,12 @@ const FEELINGS = {
   robbed: [-3, 10],
   saw_robbery: [-1, 5], // by: who was robbed, the robber is always Kino
   apologised: [1, 8], // Kino said sorry
+  arrested: [1, 4], // heard he was caught: the anger wears off sooner
+  bribed: [-0.5, 5], // saw an officer take his money
+  car: [-2.5, 9], // Kino dented their car
+  stole_car: [-3, 10], // and this is as being robbed
 };
+const BY_KINO = FEELINGS.robbed; // run over by Kino himself
 const TALK = new Set(["talked", "apologised"]); // more of them on one game day do not count again; where it was is not kept
 const SEEN = new Set([...TALK, "bumped", "saw_fight", "saw_run_over", "saw_robbery"]); // nothing of this happened to them
 const MORE = 0.5, TIMES = 4; // each repeat adds half as much again, up to the fourth
@@ -93,7 +98,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
         const w = e[3], by = e[4] === undefined ? "kino" : e[4]; // written only when it was not Kino
         if (!offender(by)) continue;
         const talk = about(Array.isArray(e[5]) && typeof e[5][0] === "string" ? { topics: e[5][0].split(" "), line: e[5][1], old: typeof e[5][2] === "string" ? e[5][2].split(" ") : [] } : null);
-        list.push({ what: EVENTS[e[0]], at: e[1] * 1000, n: e[2], by, where: Array.isArray(w) ? pack({ es: w[0], en: w[1] }) : pack(w), ...(talk && { about: talk }) });
+        list.push({ what: EVENTS[e[0]], at: e[1] * 1000, n: e[2], by, where: Array.isArray(w) ? pack({ es: w[0], en: w[1] }) : pack(w), ...(talk && { about: talk }), ...(e[5] === 1 && { wheel: true }) });
       }
       if (list.length) out.set(row[0], fit(list));
     }
@@ -104,8 +109,9 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   function rowOf(id, list, less) {
     return JSON.stringify([id, list.map((e) => {
       const out = [EVENTS.indexOf(e.what), Math.floor(e.at / 1000), e.n, e.where], talk = e.about;
-      if (e.by !== "kino" || talk) out.push(e.by);
+      if (e.by !== "kino" || talk || e.wheel) out.push(e.by);
       if (talk) out.push([talk.topics.join(" "), less > 1 ? "" : talk.line, ...(talk.old.length && !less ? [talk.old.join(" ")] : [])]);
+      else if (e.wheel) out.push(1);
       return out;
     })]);
   }
@@ -146,7 +152,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     for (const [id, list] of people) {
       for (const o of old.get(id) ?? []) {
         const e = list.find((n) => n.what === o.what && n.by === o.by);
-        if (e) { e.n += o.n; if (o.about && !e.about) e.about = o.about; } else list.push(o);
+        if (e) { e.n += o.n; if (o.about && !e.about) e.about = o.about; if (o.wheel) e.wheel = true; } else list.push(o);
       }
       old.delete(id); old.set(id, fit(list));
     }
@@ -182,12 +188,14 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
 
   return {
     /** by: who did it, "kino", a person's id or null for nobody; for neighbour_drowned and saw_robbery, the id of who drowned or was robbed.
-     *  talk: for "talked", what about: { topics: [keys] of the day, line, old: [keys] of other days }. */
-    note(id, what, where, by = "kino", talk = null) {
+     *  talk: for "talked", what about: { topics: [keys] of the day, line, old: [keys] of other days }. wheel: Kino himself was driving; run over "by kino" without it, they
+     *  were running from him and it was another car. */
+    note(id, what, where, by = "kino", talk = null, wheel = false) {
       if (!FEELINGS[what] || !offender(by)) return;
       const list = people.get(id) ?? [], i = list.findIndex((e) => e.what === what && e.by === by), e = i < 0 ? { what, by, n: 0 } : list.splice(i, 1)[0];
       if (!e.n || !TALK.has(what) || !sameDay(e.at, now())) e.n++;
       e.at = now(); e.where = TALK.has(what) ? null : pack(where);
+      if (wheel) e.wheel = true;
       const said = about(talk);
       if (said) e.about = said;
       list.unshift(e);
@@ -201,12 +209,12 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
       drop(people, what, by);
       if (unread) later.push([what, by]);
     },
-    /** Newest first: { what, by, where, at, n, ago } and, of a conversation, `about`. */
+    /** Newest first: { what, by, where, at, n, ago } and, of a conversation, `about`; by Kino's own car, wheel: true. */
     of(id) {
       const t = now();
-      return (people.get(id) ?? []).map(({ what, by, where, at, n, about: talk }) => {
+      return (people.get(id) ?? []).map(({ what, by, where, at, n, about: talk, wheel }) => {
         const minute = Math.floor(at / 1000) * 1000; // what is saved: the game minute
-        return { what, by, where: unpack(where), at: minute, n, ago: Math.abs(t - minute), ...(talk && { about: talk }) };
+        return { what, by, where: unpack(where), at: minute, n, ago: Math.abs(t - minute), ...(talk && { about: talk }), ...(wheel && { wheel }) };
       });
     },
     /** Their records themselves, without a copy: read only. */
@@ -218,7 +226,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
       for (const e of people.get(id) ?? []) {
         const { what, at, n } = e;
         if (!aboutKino(e) && what !== "neighbour_drowned") continue;
-        const [weight, days] = FEELINGS[what], left = days ? 1 - Math.abs(now() - at) / (days * DAY) : 0; // abs: a clock that starts over
+        const [weight, days] = e.wheel ? BY_KINO : FEELINGS[what], left = days ? 1 - Math.abs(now() - at) / (days * DAY) : 0; // abs: a clock that starts over
         if (left <= 0) continue;
         const felt = weight * (1 + MORE * (Math.min(n, TIMES) - 1)) * Math.min(1, left);
         if (what === "neighbour_drowned") drowned += felt; else sum += felt;

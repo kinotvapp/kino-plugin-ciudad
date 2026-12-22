@@ -3,15 +3,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { POSE } from "../game/citizens.mjs";
 import { isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { pesos } from "../game/prices.mjs";
-import { KINO_FIGHT, MOODS } from "../game/vehicles.mjs";
+import { EFFECTS, KINO_FIGHT, MOODS, VEHICLES } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
-const written = []; // every text painted; "rob": the rob button, "fist": the punch button
+const written = []; // every text painted; "rob", "wheel", "getout", "fist": the round button
 let talkButton = null; // the card's button as last painted (44 high)
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
 let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
@@ -20,7 +21,7 @@ const unanswered = []; // what a hung one was asked: each may still be answered
 const ctx2d = () => new Proxy({
   createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); if (h === 44 && w > 100) talkButton = { x, y, w, h }; }, fillText: (s) => written.push(s),
-  drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.endsWith("rob.png") ? "rob" : "fist"); }, // a 60 px button
+  drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.png$/)?.[1]); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
   { get: (o, k) => (k in o ? o[k] : k === k.toUpperCase?.() ? 1 : () => ({})) });
@@ -772,7 +773,7 @@ test("a whole talk with ClaudIA at hand and never asked: the city's clock and Ki
 });
 
 test("a talk with somebody on their way: it is about the moment of the day they live, which waits with the clock, and then they go on", async () => {
-  const p = await talkTo([], (q) => q.way && city.presence.time(q.id) !== null && city.presence.lives.get(q.id).s.start), { presence, routines } = city;
+  const p = await talkTo([], (q) => q.way && city.presence.time(q.id) !== null && city.presence.time(q.id) <= clock.ms && city.presence.lives.get(q.id).s.start), { presence, routines } = city;
   const r = presence.lives.get(p.id), stage = r.s, own = presence.time(p.id), at = clock.ms, asked = [], { stageAt } = routines;
   assert.ok(own <= at);
   routines.stageAt = (who, ms) => { asked.push([who.id, ms]); return stageAt(who, ms); };
@@ -976,6 +977,77 @@ test("a parked car is drawn where it stands, stops Kino without hurting him, and
   citizens.release(q);
 });
 
+test("a standing car: his blows show on it, its driver gets out and remembers, and it drives on when they are back", async () => {
+  await open();
+  ({ city, health, stick, clock, memory, card } = __g); ({ me, citizens, grid, dip } = city);
+  const { traffic, carhits } = city, kinds = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black"];
+  // A car whose right side is free of walls for Kino to stand at.
+  const side = (c) => ({ x: c.x - c.hy * (c.vehicle.width / 2 + 10), y: c.y + c.hx * (c.vehicle.width / 2 + 10) });
+  let car;
+  const fits = (c) => { const at = side(c); return c.placed && kinds.includes(c.vehicle.id) && Math.abs(c.hx * c.hy) < 0.01 && !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)]; };
+  assert.ok(until(() => (car = traffic.cars.find(fits)), 1200), "no car to hit");
+  car.cruise = car.speed = 0;
+  const own = car.vehicle;
+  // Nobody else in the way of his blows: they would take them.
+  const beside = () => { const at = side(car); put(at.x, at.y); for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (p.id !== carhits.driver(car) && Math.hypot(p.x - at.x, p.y - at.y) < 60) { p.x += 200; } } city.fight.reset(); };
+  const quads = [], quad = __g.gl.quad;
+  __g.gl.quad = (...a) => { quads.push(a); quad(...a); };
+  for (let n = 0; n < 6 && carhits.look(car).dents < 1; n++) {
+    beside(); hold(car.hy, -car.hx); step(2); hold(0, 0); step(2);
+    city.fight.punch(); step(40);
+  }
+  assert.ok(carhits.look(car).dents >= 1, "his blows do not reach it");
+  const id = carhits.driver(car);
+  assert.ok(id >= 0 && city.people.who(id).age >= 18);
+  assert.ok(memory.of(id).some((e) => e.what === "car" && e.where));
+  assert.ok(until(() => carhits.inCar(id) === false, 300), "nobody got out");
+  quads.length = 0; step();
+  const { dentedOpen: u } = own, q = quads.find((a) => a[5] === u.u0 && a[6] === u.v0);
+  assert.ok(q, "not the dented one with its door open");
+  assert.deepEqual([q[3], q[4]], [u.width, own.length]);
+  assert.ok(Math.abs(q[0] - (car.x - car.hy * u.dx)) < 1e-6 && Math.abs(q[1] - (car.y + car.hx * u.dx)) < 1e-6, "its centre is to the left");
+  assert.ok(!quads.some((a) => a[0] === car.x && a[1] === car.y), "drawn twice");
+  assert.ok(carhits.look(car).door);
+  __g.gl.quad = quad;
+  const there = () => { let n = 0; for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) n++; return n; };
+  assert.equal(there(), 1);
+  city.fight.reset(); put(city.spawn.c * 32 + 16, city.spawn.r * 32 + 16);
+  const back = until(() => carhits.inCar(id) !== false, 3600);
+  assert.ok(back, "they never came back");
+  assert.equal(there(), 0);
+});
+
+test("a parked car: his blows land on it, with a star, its alarm and its dents; what has no drawing is shown another way", () => {
+  const { carhits, standing, traffic } = city, quads = [], heard = [], { gl, sfx } = __g, { quad } = gl, { play } = sfx;
+  for (const car of traffic.cars) if (car.placed) traffic.remove(car);
+  const { update } = traffic; traffic.update = noop;
+  gl.quad = (...a) => { quads.push(a); quad(...a); };
+  sfx.play = (name, at) => { heard.push([name, at?.rate0]); play(name, at); };
+  const p = standing.list.find((q) => q.kind === "car"), right = { x: Math.cos(p.angle), y: Math.sin(p.angle) }, off = p.h / 2 + 6;
+  for (let i = 0; i < citizens.count; i++) citizens.at(i).x += 3000; // nobody within reach
+  let star = false;
+  for (const side of [1, -1]) for (let n = 0; n < 6 && !carhits.look(p).dents; n++) {
+    put(p.x + side * right.x * off, p.y + side * right.y * off); hold(-side * right.x, -side * right.y); step(2); hold(0, 0); step(2);
+    city.fight.punch(); quads.length = 0; step(40);
+    star ||= quads.some((a) => a[5] === EFFECTS.star.u0 && a[3] === EFFECTS.star.w);
+  }
+  assert.ok(carhits.look(p).dents && star, "his blows do not reach it");
+  assert.ok(heard.some(([name, rate]) => name === "horn-car" && rate > 1), "no alarm");
+  quads.length = 0; step();
+  assert.ok(quads.some((a) => a[0] === p.x && a[1] === p.y && a[5] === p.vehicle.dented.u0), "no dents drawn");
+  // One of each that has fewer drawings, as carhits would describe them.
+  const { look } = carhits, of = (id, l) => { const car = traffic.cars.find((c) => c.vehicle.id === id); Object.assign(car, { placed: true, x: me.x, y: me.y + 60, hx: 1, hy: 0, angle: Math.PI / 2 }); carhits.look = (c) => (c === car ? l : look(c)); quads.length = 0; step(); Object.assign(car, { placed: false, x: -1e9, y: -1e9 }); return quads; };
+  const v = (id) => VEHICLES.find((o) => o.id === id), whole = { dents: 0, smoke: 0, door: false, fallen: false };
+  const bus = of("buseta", { ...whole, dents: 1, door: true });
+  assert.ok(bus.some((a) => a[5] === v("buseta").u0 && a[10] < 1) && bus.some((a) => a[3] === 3 && a[4] === 14), "the small bus shows neither dents nor door");
+  const { fallen } = v("motorbike"), bike = of("motorbike", { ...whole, door: true, fallen: true }).find((a) => a[5] === fallen.u0);
+  assert.deepEqual([bike[3], bike[4]], [fallen.width * 1.2, fallen.length * 1.2]);
+  assert.ok(Math.abs(bike[9] - (Math.PI / 2 - 1.12)) < 0.01, "the drawing leans: turned back");
+  assert.ok(!of("motorbike", { ...whole, door: true }).some((a) => a[3] === 3 && a[4] === 14), "a door beside a motorbike");
+  assert.ok(of("taxi", { ...whole, smoke: 2 }).some((a) => a[5] === EFFECTS.smokeBig.u0));
+  carhits.look = look; gl.quad = quad; sfx.play = play; traffic.update = update;
+});
+
 test("TransmiKino: from the platform onto a bus, the next stop, off again; then at once to the other end", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   here();
@@ -1136,6 +1208,155 @@ function obstacleNow() {
 // "Walk", the first button of the title.
 const tapAtWalk = () => { listeners.input({ type: "down", key: "ok" }); };
 
+test("at the wheel (?drive): the stick drives, the camera goes higher and ahead, he is out of everybody's way, and nobody appears or vanishes on the screen", async () => {
+  location.search = "?autostart&drive=taxi&at=60,228"; // Carrera 30, eastwards
+  ({ city, health, stick, clock, memory, card } = await open());
+  location.search = "?autostart";
+  ({ me, citizens, grid, dip } = city);
+  const { driving, traffic, pets } = city, { cam, gl } = __g, { sprite, quad } = gl, walking = cam.h;
+  assert.ok(driving.on && driving.hx === 1 && Math.abs(driving.y - 227.5 * 32) < 1, `${driving.x / 32},${driving.y / 32}`);
+  // Who is there, by name: the animals' objects are used again, so where they were counts too.
+  const there = () => { const m = new Map(); for (let i = 0; i < citizens.count; i++) m.set(citizens.at(i).id, { ...citizens.at(i) }); traffic.cars.forEach((c, i) => { if (c.placed) m.set(`car ${i}`, { x: c.x, y: c.y }); }); for (let i = 0; i < pets.count; i++) if (pets.list[i].kind === "dog") m.set(pets.list[i], { x: pets.list[i].x, y: pets.list[i].y }); return m; };
+  const shown = (o) => Math.abs(o.x - cam.x) < cam.w / 2 + 10 && Math.abs(o.y - cam.y) < cam.h / 2 + 10, moved = (a, b) => !b || Math.hypot(a.x - b.x, a.y - b.y) > 60;
+  // Nobody in his lane: they are taken off it while they are out of sight.
+  const clear = (all) => { for (const c of traffic.cars) if (c.placed && Math.abs(c.y - driving.y) < 20 && (all || !shown(c))) traffic.remove(c); };
+  clear(true);
+  step(30); // the animals of the start come over some frames
+  let before = there(), seen = 0, sprites = 0;
+  gl.sprite = (...a) => { sprites++; sprite(...a); };
+  const { x } = driving, { value } = health;
+  hold(1, 0);
+  for (let k = 0; k < 900; k++) {
+    clear();
+    step();
+    const now = there();
+    for (const [id, o] of now) if (shown(o)) { seen++; assert.ok(!moved(o, before.get(id)), `${id.kind ?? id} appears at ${o.x - cam.x},${o.y - cam.y}, frame ${k}`); }
+    for (const [id, o] of before) if (shown(o)) assert.ok(!moved(o, now.get(id)), `${id.kind ?? id} vanishes at ${o.x - cam.x},${o.y - cam.y}, frame ${k}`);
+    before = now;
+  }
+  gl.sprite = sprite;
+  assert.ok(seen > 900 * 3, `an empty city: ${seen}`); // people (16 at most in the area) and cars
+  assert.ok(driving.speed > 200 && driving.x - x > 2600, `${driving.speed} u/s, ${driving.x - x} u`);
+  assert.deepEqual([centre().x, centre().y], [driving.x, driving.y]);
+  assert.ok(cam.h > walking * 1.3 && cam.x > driving.x + 50, "the camera");
+  assert.equal(sprites, 0, "Kino is drawn");
+  assert.equal(health.value, value);
+  const box = obstacleNow(), quads = [];
+  assert.ok(box.w === 48 && Math.abs(box.x + box.w / 2 - driving.x) < 1, "the others do not brake for the car");
+  gl.quad = (...a) => { quads.push(a); quad(...a); };
+  written.length = 0;
+  step();
+  gl.quad = quad;
+  assert.ok(quads.some((a) => a[0] === driving.x && a[1] === driving.y && a[5] === driving.vehicle.u0), "the car is not drawn");
+  assert.ok(!written.includes("fist"), "a fist at the wheel");
+  hold(0, 0);
+  assert.ok(until(() => driving.speed === 0, 200));
+});
+
+test("a car whose driver is out: the wheel, in, off with its dents, out again, in again; a crash; and a parked one, with its alarm", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  const { traffic, carhits, standing, driving, taking } = city, { view, gl, sfx } = __g, tap = () => tapAt(view.viewW - 46, view.viewH - 46), button = () => { step(2); return written.findLast((s) => ["fist", "rob", "wheel", "getout"].includes(s)); };
+  const side = (c, k = 1) => ({ x: c.x - k * c.hy * (c.vehicle.width / 2 + 9), y: c.y + k * c.hx * (c.vehicle.width / 2 + 9) }), nobodyNear = () => { for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 90) p.x += 250; } city.fight.reset(); };
+  const open2 = (at) => !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)];
+  let car;
+  step(300); // who drives which car is found out one a frame
+  assert.ok(until(() => (car = traffic.cars.find((c) => c.placed && c.vehicle.dentedOpen && c.vehicle.id !== "police" && Math.abs(c.hx * c.hy) < 0.01 && open2(side(c)) && open2(side(c, -1)))), 1200), "no car");
+  car.cruise = car.speed = 0;
+  put(side(car).x, side(car).y); nobodyNear(); step(3);
+  assert.equal(button(), "fist", "its driver is in it");
+  const { uid, vehicle } = car;
+  for (let n = 0; n < 5; n++) carhits.crash(car, 100, car.x, car.y);
+  const id = carhits.driver(car);
+  assert.ok(until(() => carhits.empty(car), 400), "nobody got out");
+  for (let k = 0; k < 40; k++) { nobodyNear(); put(side(car).x, side(car).y); step(); }
+  assert.ok(until(() => { nobodyNear(); return taking.can === car; }, 200), "he cannot get in");
+  assert.equal(button(), "wheel");
+  tap(); step(); nobodyNear();
+  assert.ok(taking.busy);
+  assert.ok(until(() => { nobodyNear(); return driving.on; }, 300), "not in");
+  assert.ok(!car.placed && driving.uid === uid && driving.vehicle === vehicle && carhits.look(driving).dents === 1 && !carhits.look(driving).door);
+  assert.ok(carhits.inCar(id) === undefined && Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).some((p) => p.id === id), "its driver is not in the street");
+  assert.equal(button(), "getout");
+  const from = { x: driving.x, y: driving.y };
+  hold(driving.hx, driving.hy); step(80); hold(0, 0);
+  assert.ok(Math.hypot(driving.x - from.x, driving.y - from.y) > 60);
+  tap();
+  assert.ok(until(() => !driving.on, 200), "still in");
+  const left = standing.list.at(-1);
+  assert.ok(left.uid === uid && Math.hypot(centre().x - left.x, centre().y - left.y) < 50 && carhits.look(left).dents === 1);
+  assert.ok(until(() => taking.can === left, 60)); // his own again: no lock
+  tap(); assert.ok(until(() => driving.on, 200) && driving.uid === uid && !standing.list.includes(left));
+
+  // Into the back of one that stands.
+  const other = traffic.cars.find((c) => c.placed && c.vehicle.dented && c.vehicle.id !== "police" && Math.abs(c.hx * c.hy) < 0.01);
+  other.cruise = other.speed = 0;
+  driving.enter(vehicle, other.x - other.hx * 200, other.y - other.hy * 200, other.angle, uid);
+  const { quad } = gl; let stars = 0;
+  gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0) stars++; quad(...a); };
+  hold(other.hx, other.hy);
+  assert.ok(until(() => { other.speed = 0; return driving.crashes.count; }, 200), "he drives through it");
+  step(5); hold(0, 0); gl.quad = quad;
+  assert.ok(driving.speed < 30 && stars > 0 && carhits.driver(other) >= 0, `${driving.speed} ${stars}`);
+  const gap = (other.x - driving.x) * other.hx + (other.y - driving.y) * other.hy;
+  assert.ok(gap > (other.vehicle.length + vehicle.length) / 2 - 4, `${gap} apart`);
+  tap(); assert.ok(until(() => !driving.on, 200));
+
+  // A parked one.
+  const p = standing.list.find((q) => q.parked && q.kind === "car" && open2(side(q, 1.6)) ), heard = [], { play } = sfx;
+  sfx.play = (name, at) => { heard.push([name, at?.rate0]); play(name, at); };
+  put(side(p, 1.2).x, side(p, 1.2).y); step(2); nobodyNear();
+  assert.ok(until(() => { nobodyNear(); return taking.can === p; }, 60));
+  tap();
+  let frames = 0;
+  assert.ok(until(() => { nobodyNear(); frames++; return driving.on; }, 400), "locked for good");
+  sfx.play = play;
+  assert.ok(frames > 110 && heard.some(([name, rate]) => name === "horn-car" && rate > 1), `${frames} frames, ${heard}`);
+  assert.deepEqual([driving.uid, standing.list.includes(p), standing.at(p.x, p.y)], [p.uid, false, null]);
+});
+
+test("beside a vehicle that can be taken: in a talk there is no wheel and no getting in; at the wheel nobody can be talked to", async () => {
+  const p = await talkTo([], (q) => q.move < 2), { standing, taking, driving } = city, { view } = __g;
+  assert.ok(__g.talking.on);
+  const x = centre().x + 40, y = centre().y;
+  standing.put(VEHICLES.find((v) => v.id === "motorbike"), x, y, 0, "beside him");
+  written.length = 0; step(5);
+  assert.ok(!taking.can && !written.includes("wheel"));
+  tapAt(view.viewW - 46, view.viewH - 46); step(5);
+  assert.ok(!taking.busy && !driving.on);
+  __g.talking.stop(); step(3);
+  assert.ok(taking.can, "not even after it");
+  driving.enter(VEHICLES.find((v) => v.id === "taxi"), centre().x, centre().y, 0, "his"); step(2);
+  p.x = centre().x + 30; p.y = centre().y;
+  assert.ok(!__g.talking.can(p.id));
+  driving.leave();
+});
+
+test("at the wheel he runs somebody over: thrown, his doing in their memory, a thump, the car slower; those who see it coming jump", async () => {
+  location.search = "?autostart&drive=taxi&at=60,228";
+  ({ city, health, stick, clock, memory, card } = await open());
+  location.search = "?autostart";
+  ({ me, citizens, grid, dip } = city);
+  const { driving, traffic } = city, { sfx } = __g, { play } = sfx, heard = [];
+  step(30);
+  sfx.play = (name, at) => { heard.push(name); play(name, at); };
+  const ids = Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game))).people).map(Number); // hardly anybody is about there
+  let over = 0, clear = 0;
+  for (let round = 0; round < 12; round++) {
+    const p = citizens.arrive(ids[100 + 37 * round], driving.x + 230, driving.y);
+    if (!p) continue;
+    p.wait = 9000;
+    hold(1, 0);
+    let fast = 0, slower = false;
+    assert.ok(until(() => { for (const c of traffic.cars) if (c.placed && Math.abs(c.y - driving.y) < 200) traffic.remove(c); if (p.pose === POSE.DOWN) slower ||= driving.speed < fast; else fast = driving.speed; return driving.x > p.x + 60 || p.pose === POSE.DOWN && slower; }, 400));
+    if (p.pose === POSE.DOWN && !slower) continue; // a bus of the avenue, not his car
+    if (p.pose === POSE.DOWN) { over++; assert.ok(p.energy < 100 && memory.records(p.id).some((e) => e.what === "run_over" && e.by === "kino" && e.wheel) && city.people.card(p.id).card.some((l) => /: Kino (l[ao] atropelló con un carro|ran (her|him) over with a car)$/.test(l)), "not his doing"); }
+    else { clear++; assert.equal(p.energy, 100); }
+  }
+  hold(0, 0); sfx.play = play;
+  assert.ok(over >= 2 && clear >= 2 && heard.filter((n) => n === "kick").length >= over, `${over} under it, ${clear} clear of it`);
+});
+
 test("whoever waits at a stop in view is gone when the buseta is beside them: not one that is still coming, nor one across the street", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   here();
@@ -1209,4 +1430,18 @@ test("no car is put on the street where it would run over somebody who is crossi
   };
   const free = placed({ count: 0 }), among = placed({ count: crowd.length, at: (i) => crowd[i] });
   assert.ok(free >= 50 && among <= free * 0.7, `${free} cars, ${among} with somebody on every crosswalk`);
+});
+
+test("running, the camera goes up and everybody keeps their size in the city: Kino, people and birds", async () => {
+  ({ city, health, stick } = await open()); // a new game: nobody has moved him
+  here();
+  const { gl } = __g, { sprite, person, setCamera } = gl, seen = { kino: new Set(), people: new Set(), z: new Set() }, { x } = me;
+  gl.sprite = (...a) => { seen.kino.add(a[3]); sprite(...a); };
+  gl.person = (...a) => { seen.people.add(a[3]); person(...a); };
+  gl.setCamera = (...a) => { seen.z.add(Math.round(a[2])); setCamera(...a); };
+  try {
+    for (let i = 0; i < 260; i++) { hold(1, 0); if (me.x > x + 60) me.x = x; step(); }
+  } finally { hold(0, 0); Object.assign(gl, { sprite, person, setCamera }); }
+  assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
+  assert.deepEqual([[...seen.kino], [...seen.people]], [[32], [32]]);
 });

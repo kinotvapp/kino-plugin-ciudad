@@ -1,7 +1,7 @@
 // Kino's fights (no DOM, no GL): walking into people, his punches and kicks, one opponent at a time who hits back, the angry who
 // come for him, and people run over by the traffic or pushed into the water.
 // People belong to citizens.mjs: here they are held, posed, pushed and let go. Times in ms, distances in units.
-import { POSE, hash, random } from "./citizens.mjs";
+import { DOORWAY, POSE, hash, random } from "./citizens.mjs";
 import { carOverlaps, hitDamage, knockback } from "./hit.mjs";
 import { dirIndex } from "./walker.mjs";
 
@@ -17,6 +17,7 @@ const MERCY_MS = 1000; // one blow of theirs at most hurts him in this long, cou
 // % of the blows on their guard they stop: when he takes EASY_MS from one to the next, and when he rushes them (RUSH_MS or less).
 const FIGHTER_BLOCKS = [55, 97], STUBBORN_BLOCKS = [60, 100], EASY_MS = 1000, RUSH_MS = 300, BLOCK_DAMAGE = 1;
 const AWAY = 64, FOLLOW_MS = 3000, FOLLOW = 160;
+const CRAWL = 60; // u/s: slower than he walks, his car only pushes
 const FALL = 10, RUN_OVER_MS = 2000, SLIDE_MS = 250, SAFE_MS = 2000; // safe: not run over again, once up
 const BAR_MS = 2000, NO_CARS = [];
 const BLOW_MS = 3000; // run over this soon after his blow: his doing
@@ -28,8 +29,9 @@ export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; retur
 /** hitKino(damage): takes his health; false when he cannot be hurt now. Events: { type, x, y, dx, dy }, x, y where it happens
  *  and dx, dy the unit vector of the push (0, 0 for a swing and a splash). Every punch and kick starts with a swing.
  *  tell(what, person, by): what has just happened to somebody, for their memory (people.mjs); by null: nobody did it.
- *  angry(id): are they angry with him? */
-export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angry = () => false }) {
+ *  angry(id): are they angry with him? metal: what his blows land on when nobody is within reach (carhits.mjs): near(x, y, dir) gives the
+ *  point in front of him, or null, and hit(type, x, y, dir) is the blow. */
+export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angry = () => false, metal = null }) {
   const events = [], states = new Map(), dice = { rng: hash(seed, 0, 15) || 1 };
   let count = 0, pose = NONE, dir = -1, kx = 0, ky = 0;
   // Kino: what he is doing, for how long, which way and to whom (null once it has landed).
@@ -38,6 +40,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   let foe = null, foeId = -1, strikeMs = 0, toLand = false, nextStrike = 0, followMs = 0, followed = 0, mercy = 0;
   let last = null, lastId = -1, barMs = 0; // the last one hurt
   let chaser = null; // who is coming for him
+  let aimed = false, alive = true; // his blow is for the metal; he can be fought
   const box = { x: 0, y: 0, w: 8, h: 8 };
 
   function emit(type, x, y, dx, dy) {
@@ -131,7 +134,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       const car = cars[i], damage = car.placed && carOverlaps(car, box) ? hitDamage(car.speed, car.vehicle.kind) : 0;
       if (damage === 0) continue;
       const { vx, vy } = knockback(car, box), v = Math.hypot(vx, vy);
-      const his = s.struck > 0 || p.scared > 0; // asked before hurt(), which ends their running
+      const his = s.struck > 0 || p.scared > 0 || p.leapt; // leapt: out of the way of his car; asked before hurt(), which ends their running
       hurt(p, damage + FALL, DOWN, RUN_OVER_MS);
       if (p.energy === 0) knockOut(p);
       s.car = car; s.vx = vx; s.vy = vy; s.slide = SLIDE_MS;
@@ -139,6 +142,28 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       tell("run_over", p, his ? "kino" : null);
       return;
     }
+  }
+
+  // Kino's own car over somebody, wherever they are. Slower than he walks it only pushes them aside.
+  function runDown(p, car) {
+    const s = stateOf(p), v = Math.abs(car.speed);
+    if (p.pose === DOWN || p.sink > 0 || p.move === DOORWAY) return; // down: for longer than any takes to pass over them
+    box.x = p.x - box.w / 2; box.y = p.y - box.h / 2;
+    if (!carOverlaps(car, box)) return;
+    if (v < CRAWL || s.safe > 0) { // or they have just got up
+      const rx = p.x - car.x, ry = p.y - car.y, b = ry * car.hx - rx * car.hy, half = car.vehicle.width / 2 + box.w / 2 + 1, side = b < 0 ? -1 : 1;
+      if (!citizens.shove(p, -car.hy * (side * half - b), car.hx * (side * half - b)) && !citizens.shove(p, -car.hy * (-side * half - b), car.hx * (-side * half - b))) {
+        const on = car.vehicle.length / 2 + box.w / 2 + 1 - Math.abs(rx * car.hx + ry * car.hy), way = Math.sign(rx * car.hx + ry * car.hy) || 1;
+        citizens.shove(p, car.hx * way * on, car.hy * way * on);
+      }
+      return;
+    }
+    const { vx, vy } = knockback(car, box), w = Math.hypot(vx, vy);
+    hurt(p, hitDamage(v, car.vehicle.kind) + FALL, DOWN, RUN_OVER_MS);
+    if (p.energy === 0) knockOut(p);
+    s.vx = vx; s.vy = vy; s.slide = SLIDE_MS;
+    emit("over", p.x, p.y, vx / w, vy / w);
+    tell("run_over", p, "kino", true);
   }
 
   // He faces whom he hits, else his foe, else the way he already faces since his last blow, else where he was going.
@@ -152,6 +177,9 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     targetId = target ? target.id : -1;
     const at = target ?? (foe?.pose === DOWN ? null : foe);
     actDir = at ? dirIndex(at.x - kx, at.y - ky) : dir >= 0 ? dir : kino.dir ?? -1;
+    const spot = target ? null : metal?.near(kx, ky, actDir);
+    aimed = !!spot;
+    if (spot) actDir = dirIndex(spot.x - kx, spot.y - ky);
     emit("swing", kx, ky, 0, 0);
   }
 
@@ -194,7 +222,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       if (d > REACH || mercy > 0 || !hitKino(STRIKE_DAMAGE)) return;
       mercy = MERCY_MS;
       emit("hurt", kx, ky, dx / d, dy / d);
-      act = HURT; actMs = 0; actDir = dirIndex(-dx, -dy); target = null;
+      act = HURT; actMs = 0; actDir = dirIndex(-dx, -dy); target = null; aimed = false;
       return;
     }
     if (d <= STRIKE && nextStrike <= 0) return strike();
@@ -249,7 +277,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
 
   function reset() {
     if (foe && foe.pose !== DOWN) letGo(foe); // who is down stays down their time
-    foe = target = null;
+    foe = target = null; aimed = false;
     callOff();
     act = pose = NONE; dir = -1;
     wanted = 0;
@@ -269,18 +297,31 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     get bar() { return bar(); },
     get energy() { return (bar()?.energy ?? 0) / 100; },
     punch() { wanted = REMEMBER_MS; },
+    /** p, who has just got out of a car, takes him on. False when they cannot now: he has a foe, they have had enough, or are far. */
+    provoke(p) {
+      if (!alive || foe || spent(p) || (p.x - kx) ** 2 + (p.y - ky) ** 2 > AWAY * AWAY) return false;
+      callOff();
+      citizens.hold(p);
+      if (!citizens.held(p)) return false;
+      p.pose = GUARD; p.dir = facing(p);
+      takeOn(p, FIRST_STRIKE);
+      return true;
+    },
     /** After citizens.update. kino: { x, y, vx, vy, running, alive, dir }; cars: those of traffic.mjs. */
-    update(dt, kino, cars = NO_CARS) {
+    /** cars: all that can run somebody over; wheel: the one Kino drives, or null. Events of that: "over". */
+    update(dt, kino, cars = NO_CARS, wheel = null) {
       count = 0;
       kx = kino.x; ky = kino.y;
       const standing = kino.vx === 0 && kino.vy === 0;
       if (!standing) dir = -1;
       actMs += dt; sinceBlow += dt; strikeMs += dt; nextStrike -= dt; barMs -= dt; mercy -= dt;
       if (foe && (foe.id !== foeId || !citizens.held(foe))) foe = null; // recycled
-      if (!kino.alive) reset();
-      for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); wait(p, dt); runOver(p, cars); if (kino.alive) seek(p); }
+      alive = kino.alive;
+      if (!alive) reset();
+      for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); wait(p, dt); runOver(p, cars); if (wheel?.on) runDown(p, wheel); if (kino.alive) seek(p); }
       if (!kino.alive) return;
       if (target && actMs >= ACTS[act].lands) land(ACTS[act]);
+      if (aimed && actMs >= ACTS[act].lands) { aimed = false; metal.hit(ACTS[act].type, kx, ky, actDir); }
       if (act !== NONE && actMs >= ACTS[act].ms) act = NONE;
       // Theirs before his next one starts: a blow that has just begun would be cancelled, and still make the one after it a rushed one.
       if (foe && (foe.pose === GUARD || foe.pose === PUNCH)) fightBack(dt, kino);

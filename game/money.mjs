@@ -18,6 +18,7 @@
 //   has(who)           what they have now: 0 once robbed, until the next 6:00
 //   rob(who)           all they have goes into the wallet; the amount, 0 if nothing
 //   robbed(id)         { at, amount } while they are without it, else null
+//   bill(who, n)       something to pay out of what they have at home this month
 //   wallet             balance, has(n), pay(n, what), earn(n, what) (bools, whole pesos), lose(share of 0 to 1) -> amount,
 //                      last: { n (negative when it left), what, at } or null, for the display
 //   load(), save(leaving)  like clock.mjs
@@ -50,10 +51,10 @@ const list = (names, and) => names.join(", ").replace(/, ([^,]*)$/, ` ${and} $1`
 
 export function createMoney({ storage, now, start = 20000, tenure: settled = {}, person = () => null, homeOf = () => null, drowned = () => false, did = hobbyOn }) {
   let balance = start, last = null, dirty = false, loading = false, unread = true, savedAt = -Infinity;
-  const victims = new Map(); // id -> the last robbery of the month, { at, amount }, and the month's sum
+  const victims = new Map(); // id -> the last robbery of the month, { at, amount } (amount 0: none, only bills), and the month's sum, bills and all
 
   const thisMonth = (r, day) => r && monthOf(dayOf(r.at)) === monthOf(day);
-  const robbed = (id) => { const r = victims.get(id); return r && dayOf(r.at) === dayOf(now()) ? { at: r.at, amount: r.amount } : null; };
+  const robbed = (id) => { const r = victims.get(id); return r?.amount && dayOf(r.at) === dayOf(now()) ? { at: r.at, amount: r.amount } : null; };
   const prune = () => { for (const [id, r] of victims) if (monthOf(dayOf(r.at)) < monthOf(dayOf(now()))) victims.delete(id); }; // later ones: the clock did not load
 
   function salary(who) {
@@ -237,13 +238,20 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
     sayBudget,
     missed(who, meal) {
       const r = victims.get(who.id), day = dayOf(meal.at);
-      return !!r && dayOf(r.at) === day && meal.at >= r.at || savingsOn(who, day) < meal.price;
+      return !!r?.amount && dayOf(r.at) === day && meal.at >= r.at || savingsOn(who, day) < meal.price;
     },
     savings: (who) => savingsOn(who, dayOf(now()), now()),
     payday,
     carries,
     has,
     robbed,
+    bill(who, n) {
+      if (!whole(n) || !n) return;
+      prune();
+      const at = now(), r = victims.get(who.id);
+      if (thisMonth(r, dayOf(at))) r.sum += n; else victims.set(who.id, { at, amount: 0, sum: n });
+      dirty = true;
+    },
     rob(who) {
       const amount = has(who);
       if (!amount) return 0;

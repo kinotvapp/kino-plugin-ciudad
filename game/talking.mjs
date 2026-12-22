@@ -29,7 +29,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
   const dots = () => (waited < DOTS_MS ? 0 : 1 + Math.floor(waited / DOTS_MS) % 3);
   // forScript: a mission's lines are said whether or not they are scared or after him.
   const talkable = (q, c, forScript) => q.sink === 0 && !(q.out > 0) && (forScript || (!(q.scared > 0) && !(q.after > 0))) && q.pose === POSE.NONE && q.move !== DOORWAY && c.brawls.against(q.id) < 0;
-  const calm = (c) => kino.alive && !c.fight.foe && !c.fight.busy && !c.purse.bending && !c.ride.busy;
+  const calm = (c) => kino.alive && !c.fight.foe && !c.fight.busy && !c.purse.bending && !c.ride.busy && !c.taking?.busy;
   const apart = (q) => Math.hypot(q.x - kino.x, q.y - kino.y);
 
   function can(who, forScript = false) {

@@ -183,9 +183,63 @@ test("only buses and trucks: they find their way", () => {
   check(m);
   assert.ok(m.heavyLongest < 60000 && m.moving >= 0.35, `${m.heavyLongest} ms standing, moving ${m.moving}`);
 });
-test("one car that stands, on every lane cell of the map in turn: who may go where is settled each time", () => {
+test("the parked cars are worked out once: with one more halted anywhere, who can pass is what it is when all are worked out anew", () => {
+  const { lanes, signals, parked } = cities[7], { nodes } = lanes, inJ = new Set(signals.junctions.flatMap((j) => j.cells.map((k) => k.r * lanes.cols + k.c)));
+  const tr = createTraffic({ lanes, tile: T, vehicles: [VEHICLES[0]], count: 1, seed: 1, signals }), [car] = tr.cars, seen = [0, 0];
+  tr.setParked(parked.list);
+  nodes.forEach((n, i) => {
+    if (i % 211 !== 5 || n.next.length !== 1 || inJ.has(n.r * lanes.cols + n.c) || parked.at((n.c + 0.5) * T, (n.r + 0.5) * T)) return;
+    const x = (n.c + 0.5) * T, y = (n.r + 0.5) * T;
+    tr.put(0, x, y, i, n.next[0], nodes[n.next[0]].next[0]); car.cruise = car.speed = 0;
+    tr.halt(car);
+    for (let k = 0; k < 500 && !car.halted; k++) tr.update(16, x, y, 1e9, 1e9, k * 16);
+    if (!car.halted) return;
+    const can = tr.passable(car);
+    tr.setParked(parked.list);
+    assert.equal(tr.passable(car), can, `at ${n.c},${n.r}`);
+    seen[can ? 1 : 0]++;
+    tr.remove(car);
+  });
+  assert.ok(seen[0] > 5 && seen[1] > 5, `${seen}`);
+});
+test("trucks and small buses are not left to drive round one block: at 331,66 they were", () => {
+  const { lanes, signals, parked } = cities[7], tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES.filter((v) => v.kind === "heavy"), count: 12, seed: 3, signals });
+  tr.setParked(parked.list);
+  for (let t = 16; t < 40000; t += 16) {
+    tr.update(16, 331 * T, 66 * T, 900, 0, t);
+    // up column 322, along row 60, down 340 and back along 72, between the corners
+    const on = (c, x, y, dx, dy) => c.hx * dx + c.hy * dy > 0.95 && (x ? Math.abs(c.x / T - x - 0.5) < 0.25 && c.y / T > 63 && c.y / T < 70 : Math.abs(c.y / T - y - 0.5) < 0.25 && c.x / T > 325 && c.x / T < 338);
+    for (const c of tr.cars) if (c.placed) assert.ok(![[322, 0, 0, -1], [0, 60, 1, 0], [340, 0, 0, 1], [0, 72, -1, 0]].some((w) => on(c, ...w)), `a ${c.vehicle.id} at ${c.x / T},${c.y / T}`);
+  }
+});
+test("taken and given back: cars drive where one stood, go round one that is left, and it is as if all had been set anew", () => {
+  const { lanes, signals, parked } = cities[7], tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES.filter((v) => v.kind === "car"), count: 20, seed: 2, signals }), [first] = parked.list;
+  tr.setParked(parked.list);
+  const uids = new Set(), dir = first.angle / (Math.PI / 2), n = lanes.at(Math.floor(first.x / T), Math.floor(first.y / T), dir);
+  // How many drive over the spot where it stands, and how many go round.
+  const passing = (ms, from) => { let over = 0; for (let t = from; t < from + ms; t += 16) { tr.update(16, first.x, first.y, 900, 0, t); for (const c of tr.cars) { if (!c.placed) continue; uids.add(c.uid); if (Math.hypot(c.x - first.x, c.y - first.y) < 12) over++; } } return over; };
+  assert.equal(passing(40000, 0), 0, "through it");
+  tr.take(first);
+  assert.ok(passing(60000, 40000) > 0, "nobody drives where it stood");
+  for (const c of tr.cars) if (c.placed && Math.hypot(c.x - first.x, c.y - first.y) < 160) tr.remove(c);
+  const left = { ...first, halted: true };
+  tr.giveBack(left);
+  assert.equal(tr.passable(left), true);
+  assert.equal(passing(40000, 100000), 0, "through the one that was left");
+  const [car] = tr.cars, { uid } = car;
+  tr.take(car);
+  assert.ok(!car.placed);
+  passing(3000, 140000);
+  assert.ok(!car.placed || car.uid !== uid, "the same one again");
+  assert.ok(uids.size > 20 && n >= 0);
+  // One across a street with no room beside it shuts it.
+  const across = { x: first.x, y: first.y, w: 80, h: 26, angle: first.angle + Math.PI / 2, halted: true };
+  tr.take(left); tr.giveBack(across);
+  assert.equal(tr.passable(across), false);
+});
+test("one car that stands, on every eleventh lane cell of the map in turn (FULL: on every one): who may go where is settled each time", () => {
   for (const { lanes, signals } of Object.values(cities)) {
     const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, signals });
-    for (const n of lanes.nodes) tr.setParked([{ x: (n.c + 0.5) * T, y: (n.r + 0.5) * T, w: 48, h: 26, angle: n.dir * Math.PI / 2, kind: "car" }]); // an endless loop here is what this is about
+    for (const n of lanes.nodes.filter((_, i) => FULL || i % 11 === 0)) tr.setParked([{ x: (n.c + 0.5) * T, y: (n.r + 0.5) * T, w: 48, h: 26, angle: n.dir * Math.PI / 2, kind: "car" }]); // an endless loop here is what this is about
   }
 });
