@@ -28,7 +28,8 @@ const STEP = 40; // cells from a stop to the one they walk on to, at least
 const FACE = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] }, INSIDE = 30; // from a door inwards, so far that the roof hides them
 const OPEN = new Set(["park", "plaza", "court", "lake", "jetty", "gym", "playground"]);
 // How far from their place they stay, in cells, and at rest after one step in so many.
-const DOOR = [2, 1], STROLL = [6, 8], BEAT = [7, 8];
+const DOOR = [2, 1], STALL = [1, 1], ROUND = [4, 2], STROLL = [6, 8], BEAT = [7, 8];
+const NO_DOOR = new Set(["stall", "gasolinera", "stop", "away"]);
 const STROLLS = new Set(["dog", "running", "walk", "outing", "cycling", "stroll"]);
 
 /** routines, ways, citizens, places: as made by their modules; stops: those of ways. ids: everybody. who(id): whoIs. gone(id): drowned.
@@ -50,16 +51,17 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (door) doors.set(keyOf(p), { x: door.x + dx * INSIDE, y: door.y + dy * INSIDE });
   }
   places.homes.forEach(addDoor);
-  for (const w of places.workplaces()) if (OPEN.has(w.kind)) sizes.set(keyOf(w), w.cells); else addDoor(w);
-  const doorOf = (place) => OPEN.has(place.kind) || place.kind === "stop" || place.kind === "away" ? null : doors.get(keyOf(place)) ?? null;
+  for (const w of places.workplaces()) if (OPEN.has(w.kind)) sizes.set(keyOf(w), w.cells); else if (!NO_DOOR.has(w.kind)) addDoor(w);
+  const doorOf = (place) => OPEN.has(place.kind) || NO_DOOR.has(place.kind) ? null : doors.get(keyOf(place)) ?? null;
 
   // The way in to where a stage is spent; null for a stop, whether they wait for the bus or for a job out of town.
   const wayIn = (s) => s.what === "bus" ? null : doorOf(s.place);
 
   function about(s) {
     if (s.key !== undefined && STROLLS.has(s.key) && s.what === "near") return STROLL;
-    if (OPEN.has(s.place.kind)) return [Math.max(3, Math.min(9, Math.round(Math.sqrt(sizes.get(keyOf(s.place)) ?? 9) / 2))), s.what === "work" || STROLLS.has(s.key) ? 8 : 3];
-    return s.what === "work" ? BEAT : DOOR;
+    if (OPEN.has(s.place.kind)) return [Math.max(3, Math.min(9, Math.round(Math.sqrt(sizes.get(keyOf(s.place)) ?? 9) / 2))), (s.what === "work" && s.key !== "kids") || STROLLS.has(s.key) ? 8 : 3];
+    if (s.what !== "work" || s.key === "front") return DOOR;
+    return s.place.kind === "stall" ? STALL : s.place.kind === "home" || s.place.kind === "gasolinera" ? ROUND : BEAT; // from house to house, or the police
   }
 
   // ---- What they are doing
@@ -296,8 +298,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     const door = doorOf(s.place), [range] = about(s);
     if (eager || !inside(view, s.place.x, s.place.y)) {
       const c = Math.floor(s.place.x / tile), row = Math.floor(s.place.y / tile), n = 2 * range + 1, first = hash(1, r.id, 60) % (n * n);
-      for (let k = 0; k < Math.min(n * n, 25); k++) {
-        const j = (first + k * 7) % (n * n), dc = j % n - range, dr = Math.floor(j / n) - range;
+      for (let k = 0; k < n * n; k++) {
+        const j = (first + k * 8) % (n * n), dc = j % n - range, dr = Math.floor(j / n) - range;
         if (dc * dc + dr * dr <= range * range && place(r, (c + dc + 0.5) * tile, (row + dr + 0.5) * tile, area, view)) return settle(r);
       }
       return;

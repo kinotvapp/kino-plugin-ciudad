@@ -322,10 +322,10 @@ test("the register reaches the streets, and the walk asks how they feel", () => 
   here();
   step(60);
   about();
-  const p = citizens.at(0);
+  const p = somebody();
   assert.ok(city.people.who(p.id).lives.address, "nobody has a home");
   // Somebody off the screen sees nothing.
-  const far = citizens.at(1), { x } = far;
+  const far = somebody(p), { x } = far;
   far.x += 3000;
   const seen = memory.of(far.id).length;
   city.people.saw("saw_fight", far.x, far.y);
@@ -429,6 +429,10 @@ test("two who are angry fight: it is heard, one is out for half a minute, and bo
   const [p, ...others] = braves(), q = others.find((o) => !city.people.kin(p.id, o.id)); // two who are married never do
   for (const o of [p, q]) memory.note(o.id, "hit", "x", 3999); // by somebody who is not here: Kino is nothing to them
   assert.ok(until(() => city.people.mood(p.id) === "angry" && city.people.mood(q.id) === "angry", 120));
+  // Others who are angry may be at it: these two are kept for when that is over.
+  citizens.hold(p); citizens.hold(q);
+  assert.ok(until(() => !city.brawls.active, 3000));
+  step(1900);
   assert.ok(until(() => { free(p, at.x, at.y); free(q, at.x + 32, at.y); return citizens.settled(p, q) && citizens.settled(q, p); }), "somebody in the way");
   const played = [], { sfx } = __g, { play } = sfx, scared = [], { update } = city.pigeons;
   sfx.play = (name, place) => { if (place && !name.startsWith("pass")) played.push(name); };

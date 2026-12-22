@@ -239,6 +239,18 @@ test("the dog is out when the stage says so, and on the way home", () => {
   assert.deepEqual([g.presence.liked(8, 0), g.presence.liked(7, 9)], [false, undefined]);
 });
 
+test("how far from their place they stay: at a stall beside it, at the front of a shop by the door, a patrol all about", () => {
+  const far = (place, key) => {
+    const g = world({ 7: [stage("work", place, -5, 900, { key }), indoors("home", house(90), 900, 1e6)] }, { cam: 120, w: 400 });
+    g.view.x += 9000; // nobody looks
+    let most = 0;
+    g.run(90000, () => { const p = g.find(7); if (p) most = Math.max(most, Math.abs(Math.floor(p.x / 32) - 120)); });
+    return most;
+  };
+  const stall = far({ kind: "stall", ...at(120) }), front = far(shop(120), "front"), beat = far(shop(120));
+  assert.ok(stall <= 1 && front === 2 && beat > 4, `${stall} ${front} ${beat}`);
+});
+
 test("the timetable gets a share of each frame: more on the first day, far more when nobody can see it", () => {
   let known = false;
   const g = world({ 7: toWork(7, 1, 90, 120) }, { known: () => known });
