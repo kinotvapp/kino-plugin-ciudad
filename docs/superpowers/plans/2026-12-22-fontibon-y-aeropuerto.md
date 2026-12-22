@@ -4,7 +4,9 @@ Date: 2026-12-22. Approved by the owner in chat ("below the Plaza de Bolívar a 
 `2026-12-22-orden-de-barrios.md` and the Plaza de Bolívar. North is the left of the screen, so down is west, where Fontibón and El
 Dorado lie in the real city. Growth is only downwards: new rows at the bottom, nothing shifts, no plate changes.
 
-- Order from the Centro down: Plaza de Bolívar, Fontibón, airport.
+- **Position (checked against real coordinates, approved by the owner)**: below and to the LEFT: Fontibón below Chapinero, left of El
+  Dorado and below the Carrera 30; the airport further left, below Chicó (free land: columns 2-170, rows 150-268). El Dorado comes
+  down through the Centro, meets the Carrera 30 and turns left to Fontibón and the terminal.
 - **Fontibón** (`barrios`: estrato 3, afueras true): 6-8 blocks of attached 2-3 floor houses and small buildings, warehouses with metal
   roofs, restaurants, shops, one hotel (`use` "hotel"), a small square with a church-less garden. Calles go on with the
   Centro's numbers, carreras go on downwards from the Plaza's.

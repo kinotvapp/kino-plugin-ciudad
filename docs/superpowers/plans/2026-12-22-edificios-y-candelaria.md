@@ -68,3 +68,21 @@ part A says so (trees and lot contents on its sites).
 
 Names first (feat/nomenclatura). Then part A and the drawing of both parts at once; part B's map last. Public transport
 after both, so that its routes pass by all of them.
+
+## Positions after the reorder and a check against the real map (owner, 2026-12-22) - these replace the sites above
+
+North is the left of the screen, up is east (the hills). Canvas 400 x 272, city at +176 / +56 (tools/layout.mjs). The owner compared
+the arrangement with real coordinates and approved: the Plaza de Bolívar lies BETWEEN La Candelaria (above) and the Centro (below).
+
+- **Site of part B**: the free land above the city, rows 1-55, from about column 200 to column 300 (centred on the Centro, columns
+  215-282). The Plaza de Bolívar near the bottom, right above the city's top street (Circunvalar, rows 59-60), open to it on that side
+  and centred on Avenida El Dorado or one street to its right; La Candelaria above it and on both sides, up to about row 3.
+  The rest of the strip stays woods (the hills): denser towards the top edge.
+- The Catedral stands on the plaza's upper side (east, as in reality), the Capitolio on its right side (south), the Alcaldía on the left
+  side; the lower side stays open to the street.
+- Streets: up-down ones continue calles of the city (Calle 11 ... 16 and El Dorado) and are calles; left-right ones are carreras 9, 8,
+  7 ... upwards. Lanes for people have old names as said. Two or three of them for cars, the rest on foot.
+- `barrios`: "La Candelaria", rectangle columns 200-300, rows 0-57; the others give up that part of theirs.
+- Part A: hospital and school sites move to the land below the city (rows 168-220): Hospital Kino below Chapinero, facing
+  the city's south street (Carrera 17); police station on the corner of El Dorado and the Carrera 30 (rows 222-228), above the
+  30 and right of El Dorado, 12 x 5, facing the 30, its tower at the corner. The other sites are the same cells, shifted.
