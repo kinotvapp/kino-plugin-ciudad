@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PRICES, priceOf, taxiFare, pesos } from "../game/prices.mjs";
+import { PRICES, HOURS, priceOf, taxiFare, pesos, isOpen } from "../game/prices.mjs";
 
 test("every price is a whole number of pesos, rounded to 50, and never negative", () => {
   for (const [place, things] of Object.entries(PRICES)) for (const [thing, n] of Object.entries(things)) assert.ok(Number.isInteger(n) && n >= 0 && n % 50 === 0, `${place} ${thing} ${n}`);
@@ -17,4 +17,14 @@ test("taxiFare: the minimum for a short ride, then by the block, in hundreds", (
 });
 test("pesos: dots for thousands", () => {
   assert.deepEqual([0, 950, 16000, 1280000].map(pesos), ["$ 0", "$ 950", "$ 16.000", "$ 1.280.000"]);
+});
+test("isOpen: from the first minute to the last, fast food until 20:00, unknown places always", () => {
+  assert.deepEqual([659, 660, 1199, 1200].map((m) => isOpen("stall", "arepas", m)), [false, true, true, false]);
+  assert.deepEqual([479, 480, 959, 960].map((m) => isOpen("banco", null, m)), [false, true, true, false]);
+  assert.equal(isOpen("hospital", null, 180), true);
+  assert.equal(isOpen("cine", null, 1439), true);
+  assert.equal(isOpen("cine", null, 0), false);
+});
+test("every priced stall has hours and every stall with hours has a price", () => {
+  assert.deepEqual(Object.keys(HOURS.stall).sort(), Object.keys(PRICES.stall).sort());
 });
