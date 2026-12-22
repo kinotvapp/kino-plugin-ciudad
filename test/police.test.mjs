@@ -18,8 +18,8 @@ const at = (c, r) => ({ x: (c + 0.5) * TILE, y: (r + 0.5) * TILE });
 const OFFICERS = [1, 2, 3, 4, 5, 6];
 const START = 36 * DAY / 100;
 
-function world({ seed = 1, dt = 100, posts = [at(34, 50), at(36, 50), at(50, 34), at(50, 36), at(18, 34), at(34, 18)], kino = at(34, 34) } = {}) {
-  const citizens = createCitizens({ cols: COLS, rows: COLS, kinds: KINDS, perSector: 0, max: 64, seed });
+function world({ seed = 1, dt = 100, posts = [at(34, 50), at(36, 50), at(50, 34), at(50, 36), at(18, 34), at(34, 18)], kino = at(34, 34), stop, kinds = KINDS } = {}) {
+  const citizens = createCitizens({ cols: COLS, rows: COLS, kinds, perSector: 0, max: 64, seed });
   const clock = { ms: 9 * 60000, skipTo(to) { if (to > this.ms) this.ms = to; } };
   const person = (id) => ({ id, lives: { stratum: 3 }, job: {} });
   const money = createMoney({ storage: { get: async () => null, set: async () => {} }, now: () => clock.ms, start: 200000, person });
@@ -32,6 +32,7 @@ function world({ seed = 1, dt = 100, posts = [at(34, 50), at(36, 50), at(50, 34)
   w.look();
   w.seeing = () => true;
   const see = (a, b) => {
+    if (w.through) return true;
     const d = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(d / 16);
     for (let i = 1; i < n; i++) if (citizens.kindAt(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n) === KIND.SOLID) return false;
     return w.seeing(a, b);
@@ -39,7 +40,7 @@ function world({ seed = 1, dt = 100, posts = [at(34, 50), at(36, 50), at(50, 34)
   w.find = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return citizens.at(i); return null; };
   w.officers = OFFICERS.slice(0, posts.length);
   const officers = () => w.officers.map((id, i) => { const p = w.find(id); return { id, x: p?.x ?? posts[i].x, y: p?.y ?? posts[i].y, partner: OFFICERS[i ^ 1], place: null }; });
-  w.police = createPolice({ officers, citizens, see, seed, money, station: at(10, 7), stop: (p) => w.fight?.foe === p && w.fight.reset(), tell: (what, p, by) => w.told.push([what, p.id, by]) });
+  w.police = createPolice({ officers, citizens, see, seed, money, station: at(10, 7), stop: stop ?? ((p) => w.fight?.foe === p && w.fight.reset()), tell: (what, p, by) => w.told.push([what, p.id, by]) });
   // Puts somebody in the streets: a neighbour, or an officer on his beat.
   w.put = (id, spot, stand = 0) => { const p = citizens.arrive(id, spot.x, spot.y); assert.ok(p, `${id} could not be put`); if (stand) p.wait = stand; return p; };
   const env = { kino: w.kino, clock, view: w.view, cars: [] };
@@ -59,31 +60,14 @@ function world({ seed = 1, dt = 100, posts = [at(34, 50), at(36, 50), at(50, 34)
   w.mine = () => { const out = []; for (let i = 0; i < citizens.count; i++) if (citizens.at(i).by === "police") out.push(citizens.at(i)); return out; };
   // Kino walks or runs along the sidewalks.
   w.walker = (speed, rng = seed * 7919 + 1) => {
-    let goal = null, last = -1, from = null;
+    let goal = null, last = -1;
     const dice = () => (rng = (rng * 48271) % 2147483647);
     return () => {
       const k = w.kino, c = Math.floor(k.x / TILE), r = Math.floor(k.y / TILE);
       if (!goal || Math.hypot(goal.x - k.x, goal.y - k.y) < speed * dt / 1000 + 1 || Math.hypot(goal.x - k.x, goal.y - k.y) > 2 * TILE) {
         const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dc, dr], d) => ({ d, c: c + dc, r: r + dr })).filter((n) => n.c > 0 && n.r > 0 && n.c < COLS - 1 && n.r < COLS - 1 && KINDS[n.r * COLS + n.c] !== KIND.SOLID);
         const on = ways.find((n) => n.d === last);
-        let way = on && dice() % 100 < 80 ? on : ways[dice() % ways.length];
-        // Who runs keeps to a heading away from them, but 3 corners in 10 he takes any way. The share that gets away hangs on
-        // this: about 1 % with every corner at random, 99 % with 1 in 10, 92 % with 1 in 5, 50 % with 1 in 3.
-        const cops = w.mine();
-        if (!cops.length) from = null;
-        else from ??= { x: k.x, y: k.y, ux: 0, uy: 0 };
-        if (from && !from.ux && !from.uy) {
-          const d = Math.hypot(k.x - cops[0].x, k.y - cops[0].y) || 1;
-          from.ux = (k.x - cops[0].x) / d; from.uy = (k.y - cops[0].y) / d;
-        }
-        if (speed === RUN_SPEED && cops.length && dice() % 100 >= 30) {
-          let best = -Infinity;
-          for (const n of ways) {
-            const p = at(n.c, n.r), near = Math.min(...cops.map((o) => Math.hypot(o.x - p.x, o.y - p.y)));
-            const score = Math.min(near, 160) + ((p.x - k.x) * from.ux + (p.y - k.y) * from.uy) * 2 - ((n.d ^ 1) === last ? 40 : 0) + dice() % 24;
-            if (score > best) { best = score; way = n; }
-          }
-        }
+        const way = on && dice() % 100 < 80 ? on : ways[dice() % ways.length];
         last = way.d; goal = at(way.c, way.r);
       }
       const dx = goal.x - k.x, dy = goal.y - k.y, d = Math.hypot(dx, dy) || 1, step = Math.min(d, speed * dt / 1000);
@@ -298,7 +282,7 @@ test("the crooked one takes the money and lets him go; both remember it, and who
   assert.equal(total(w, [1]), before);
   assert.equal(w.money.wallet.balance, 140000);
   assert.deepEqual([w.police.state, w.police.heat, w.mine().length, w.police.offer], ["calm", 0, 0, null]);
-  assert.deepEqual(w.told.filter(([what]) => what === "bribed").map(([, id]) => id).sort(), [1, 900]);
+  assert.deepEqual(w.told.filter(([what]) => what.includes("brib")).map(([what, id]) => `${what} ${id}`).sort(), ["bribed 900", "took_bribe 1"]);
 });
 
 test("the price: a share by what he did, at least $ 20.000, and who has not enough goes to the station", () => {
@@ -413,9 +397,8 @@ test("an hour of play: one end to every chase, nobody held for ever, one state a
     assert.ok(started > 3 && started - ended <= 1, `${started} ${ended}`);
   }
   const share = (k) => rates[k][0] / rates[k][1];
-  console.log(`walking caught ${rates.walk[0]}/${rates.walk[1]}, slowest ${Math.round(rates.walk[2])} ms; running caught ${rates.run[0]}/${rates.run[1]}`);
+  console.log(`walking caught ${rates.walk[0]}/${rates.walk[1]}, slowest ${Math.round(rates.walk[2])} ms; running caught ${rates.run[0]}/${rates.run[1]} (escapes: police-map.test.mjs)`);
   assert.ok(share("walk") > 0.95 && rates.walk[2] < 20000);
-  assert.ok(1 - share("run") >= 0.6 && 1 - share("run") <= 0.8, `got away ${1 - share("run")}`);
   assert.ok(POLICE_PACE === 0.92);
 });
 
@@ -477,4 +460,317 @@ test("no chase goes on for ever: after 90 s they give up though they see him", (
   assert.equal(w.police.state, "chase");
   w.run(6000);
   assert.equal(w.police.state, "calm");
+});
+
+// Round 2: what the review found.
+const outside = (w, p) => p.x < w.view.x || p.x > w.view.x + w.view.w || p.y < w.view.y || p.y > w.view.y + w.view.h;
+
+test("full streets: an officer brought in out of view is not sent home again", () => {
+  const w = world();
+  for (let i = 0; i < 16; i++) w.put(900 + i, at(30 + i % 8, 34 + 8 * Math.floor(i / 8)), 90000);
+  w.citizens.limit = 16;
+  w.officers = [1];
+  w.run(100);
+  w.hit(w.find(900));
+  assert.equal(w.police.state, "coming");
+  w.run(21000);
+  assert.ok(w.find(1), "dropped for being over the limit");
+});
+
+test("the angry one is taken though Kino never moves, wherever the edge of the view falls", () => {
+  for (let off = 0; off < 32; off += 3) {
+    const w = seen({ dt: 16.7, kino: { x: at(34, 34).x + off, y: at(34, 34).y + off } });
+    w.police.report({ what: "attack", p: w.victim });
+    w.run(45000);
+    assert.ok(w.police.detained(900), `let go at offset ${off * 7}`);
+  }
+});
+
+test("defending himself: a blow to the officer who steps in, or to the one being taken, is no offence", () => {
+  const w = seen();
+  w.police.report({ what: "attack", p: w.victim });
+  w.run(200);
+  assert.equal(w.cop.by, "police");
+  w.hit(w.cop);
+  w.hit(w.victim);
+  assert.deepEqual([w.police.state, w.police.heat], ["calm", 0]);
+});
+
+test("he asks for whoever is being taken to be let go", () => {
+  const stopped = [];
+  const w = seen({ stop: (p) => stopped.push(p.id) });
+  w.police.report({ what: "attack", p: w.victim });
+  w.run(20000, () => stopped.length > 0);
+  assert.equal(stopped[0], 900);
+});
+
+test("the next 7:00, also after midnight; the taken one is back in the streets by then and not before", () => {
+  const w = caught(false);
+  w.clock.ms = DAY + 2 * 60000; // 2 in the night
+  w.step();
+  assert.equal(w.police.answer("go").station.until, DAY + 7 * 60000);
+  const j = seen();
+  j.police.report({ what: "attack", p: j.victim });
+  j.run(45000);
+  assert.ok(j.police.detained(900));
+  assert.equal(j.citizens.arrive(900, at(34, 34).x, at(34, 34).y), null);
+  j.clock.skipTo(DAY + 7 * 60000);
+  j.step();
+  assert.ok(!j.police.detained(900) && j.citizens.arrive(900, at(34, 34).x, at(34, 34).y));
+});
+
+test("a bribe starts the count of blows again", () => {
+  const w = caught(true);
+  w.police.report({ what: "robbed", p: w.victim });
+  w.hit(w.victim); w.hit(w.victim);
+  w.police.answer("pay");
+  w.hit(w.victim);
+  assert.equal(w.police.heat, 1);
+});
+
+test("a blow nobody sees counts for nothing, chase or not", () => {
+  const w = seen();
+  w.kino.hurt = true;
+  w.hit(w.victim);
+  w.run(200);
+  w.seeing = () => false;
+  w.hit(w.victim); w.hit(w.victim);
+  w.hit({ id: 777, x: at(60, 60).x, y: at(60, 60).y });
+  assert.equal(w.police.heat, 1);
+});
+
+test("an officer on the floor sees nothing", () => {
+  const w = seen();
+  w.officers = [1];
+  w.citizens.knockOut(w.cop);
+  w.hit(w.victim);
+  assert.notEqual(w.police.state, "chase");
+});
+
+test("they come from near: within 22 cells and inside the streets of the camera", () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const w = world({ seed, posts: [at(10, 10), at(12, 10)] });
+    w.put(900 + seed, at(34, 34), 90000);
+    w.run(100);
+    w.hit(w.find(900 + seed));
+    w.run(25000, () => w.mine().length);
+    for (const p of w.mine()) {
+      assert.ok(Math.hypot(p.x - w.kino.x, p.y - w.kino.y) <= 22 * TILE);
+      assert.ok(p.x >= w.area.x && p.x <= w.area.x + w.area.w && p.y >= w.area.y && p.y <= w.area.y + w.area.h);
+    }
+  }
+});
+
+test("where they cannot reach him they stand, shout, and after 10 s have him at 60", () => {
+  const w = seen();
+  w.officers = [1];
+  w.run(100);
+  Object.assign(w.kino, at(35, 35)); // a yard: nobody but him gets in
+  w.kino.x += 12; w.kino.y += 12;
+  w.through = true; // seen over a low wall
+  w.hit(w.victim);
+  const cop = w.find(1);
+  w.run(8000);
+  const d = Math.hypot(cop.x - w.kino.x, cop.y - w.kino.y);
+  assert.ok(d > CATCH.near && d <= CATCH.far, `${d} u away`);
+  assert.equal(w.police.state, "chase");
+  assert.ok(w.run(12000, () => w.police.state === "caught") < 9000);
+});
+
+test("a pair does not walk one on top of the other", () => {
+  const w = seen();
+  w.put(2, at(34, 39), 60000);
+  w.officers = [1, 2];
+  w.kino.hurt = true;
+  w.hit(w.victim);
+  w.run(1000);
+  let on = 0, n = 0;
+  for (let t = 0; t < 6000; t += 100) { w.step(); const [a, b] = w.mine(); n++; if (Math.hypot(a.x - b.x, a.y - b.y) < 12) on++; }
+  assert.ok(on < n / 20, `${on} of ${n}`);
+});
+
+test("they look before every cell of street, and cut no corner of it", () => {
+  const w = world();
+  w.put(900, at(34, 34), 90000);
+  const cop = w.put(1, at(31, 31), 90000);
+  w.officers = [1];
+  w.kino.hurt = true;
+  w.run(100);
+  w.hit(w.find(900));
+  for (let t = 0; t < 8000; t += 100) {
+    w.step();
+    const c = Math.floor(cop.x / TILE), r = Math.floor(cop.y / TILE);
+    assert.ok(KINDS[r * COLS + c] !== KIND.SOLID);
+  }
+});
+
+test("the officer who takes a bribe can still pay his supper, and remembers it as his own", () => {
+  const w = caught(true);
+  w.police.answer("pay");
+  assert.equal(w.money.missed(w.person(1), { at: w.clock.ms + 60000, price: 1000 }), false);
+  assert.deepEqual(w.told.filter(([what]) => what === "took_bribe").map(([, id]) => id), [1]);
+  assert.deepEqual(w.told.filter(([what]) => what === "bribed").map(([, id]) => id), [900]);
+});
+
+test("losing the one who caught him while another stands by: the offer goes, the chase goes on", () => {
+  const w = seen();
+  w.put(2, at(34, 39), 60000);
+  w.officers = [1, 2];
+  w.hit(w.victim);
+  w.run(20000, () => w.police.state === "caught");
+  w.citizens.hold(w.find(w.police.offer.officer));
+  w.step();
+  assert.deepEqual([w.police.state, w.police.offer], ["chase", null]);
+});
+
+test("a blow to an officer is an offence even if he had gone for Kino first", () => {
+  const w = seen();
+  w.police.report({ what: "attack", p: w.cop });
+  w.hit(w.cop);
+  assert.equal(w.police.heat, 3);
+});
+
+test("after the station the count of blows and who started what are forgotten", () => {
+  const w = caught(false);
+  w.hit(w.victim);
+  w.police.answer("go");
+  Object.assign(w.kino, at(34, 34));
+  w.run(1000);
+  w.cop.x = w.victim.x; w.cop.y = w.victim.y + 100;
+  w.officers = [1];
+  w.hit(w.victim);
+  assert.equal(w.police.heat, 1);
+});
+
+test("the heat does not fall while they are after him", () => {
+  const w = seen();
+  w.kino.hurt = true;
+  w.hit(w.victim);
+  w.run(75000);
+  assert.deepEqual([w.police.state, w.police.heat], ["chase", 1]);
+});
+
+test("a chase starting, the one being taken is let be", () => {
+  const w = seen();
+  w.put(901, at(34, 35), 60000);
+  w.officers = [1];
+  w.police.report({ what: "attack", p: w.victim });
+  w.run(200);
+  w.hit(w.find(901));
+  const { x, y } = w.cop;
+  w.run(1000);
+  assert.equal(w.police.state, "chase");
+  assert.ok(Math.hypot(w.cop.x - x, w.cop.y - y) > 30, "the officer is still busy with the other");
+});
+
+test("an officer does not call: he sees or he does not", () => {
+  const w = world();
+  const victim = w.put(900, at(34, 34), 90000);
+  victim.energy = 0;
+  w.citizens.knockOut(victim);
+  w.put(1, at(34, 39), 90000);
+  w.officers = [1];
+  w.seeing = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) < 1; // only what is under their nose
+  w.run(100);
+  let called = 0;
+  for (let n = 0; n < 5; n++) { w.police.report({ what: "robbed", p: victim }); called += w.police.state !== "calm"; }
+  assert.equal(called, 0);
+});
+
+test("an officer on the floor is not taken for work", () => {
+  const w = seen();
+  w.officers = [1];
+  w.hit(w.victim);
+  w.citizens.knockOut(w.cop);
+  w.cop.by = null;
+  w.run(500);
+  assert.equal(w.mine().length, 0);
+});
+
+test("gone from where they were called to before they arrive: nobody comes", () => {
+  const w = world({ posts: [at(10, 10), at(12, 10)] });
+  w.put(900, at(34, 34), 90000);
+  w.run(100);
+  w.hit(w.find(900));
+  assert.equal(w.police.state, "coming");
+  Object.assign(w.kino, at(60, 60));
+  w.run(25000);
+  assert.deepEqual([w.police.state, w.mine().length], ["calm", 0]);
+});
+
+test("out of sight they go to where he was last seen", () => {
+  const w = seen();
+  w.officers = [1];
+  w.kino.hurt = true;
+  w.hit(w.victim);
+  w.run(100);
+  const last = { x: w.kino.x, y: w.kino.y };
+  w.seeing = () => false;
+  Object.assign(w.kino, at(34, 30));
+  w.run(5000);
+  const cop = w.find(1);
+  assert.ok(Math.hypot(cop.x - last.x, cop.y - last.y) < 48, `${Math.round(cop.y)}`);
+});
+
+test("an officer in somebody else's hands does not call either", () => {
+  const w = world();
+  const victim = w.put(900, at(34, 34), 90000);
+  victim.energy = 0;
+  w.citizens.knockOut(victim);
+  w.citizens.hold(w.put(1, at(34, 37)), "brawl");
+  w.officers = [1];
+  w.run(100);
+  w.police.report({ what: "robbed", p: victim });
+  assert.equal(w.police.state, "calm");
+});
+
+// A square with a piece of street in it.
+const square = (street) => Uint8Array.from({ length: COLS * COLS }, (_, i) => street(i % COLS, Math.floor(i / COLS)) ?? KIND.WALK);
+
+test("they wait for a car at a crosswalk too", () => {
+  const w = world({ kinds: square((c, r) => r === 32 || r === 33 ? KIND.CROSS : undefined) });
+  w.put(900, at(34, 34), 90000);
+  const cop = w.put(1, at(34, 31), 90000);
+  w.officers = [1];
+  w.kino.hurt = true;
+  w.env.cars = [{ placed: true, speed: 100, x: at(34, 33).x, y: 33 * TILE, hx: 1, hy: 0, vehicle: { length: 400, width: 20 } }];
+  w.run(100);
+  w.hit(w.find(900));
+  w.run(3000);
+  assert.ok(cop.y < 32 * TILE, `${cop.y} is on the crosswalk`);
+});
+
+test("they cut no corner of the street", () => {
+  const w = world({ kinds: square((c, r) => c === 32 && r === 31 ? KIND.ROAD : undefined) });
+  w.put(900, at(34, 34), 90000);
+  const cop = w.put(1, at(31, 31), 90000);
+  w.officers = [1];
+  w.kino.hurt = true;
+  w.run(100);
+  w.hit(w.find(900));
+  let c = 31, r = 31;
+  for (let t = 0; t < 4000; t += 100) {
+    w.step();
+    const c2 = Math.floor(cop.x / TILE), r2 = Math.floor(cop.y / TILE);
+    if (c2 !== c && r2 !== r) assert.ok(!(c2 === 32 && r === 31) && !(c === 32 && r2 === 31), `cut from ${c},${r} to ${c2},${r2}`);
+    assert.ok(!(c2 === 32 && r2 === 31), "stepped on it");
+    c = c2; r = r2;
+  }
+  assert.ok(c >= 33 && r >= 33, `${c},${r}`);
+});
+
+test("four of them do not pile up", () => {
+  const w = seen();
+  for (const id of [2, 3, 4]) w.put(id, at(34, 39), 60000);
+  w.officers = [1, 2, 3, 4];
+  w.kino.hurt = true;
+  w.hit(w.cop);
+  w.run(1500);
+  let on = 0, n = 0;
+  for (let t = 0; t < 5000; t += 100) {
+    w.step();
+    const m = w.mine();
+    for (let i = 0; i < m.length; i++) for (let j = 0; j < i; j++) { n++; if (Math.hypot(m[i].x - m[j].x, m[i].y - m[j].y) < 8) on++; }
+  }
+  assert.ok(n > 200 && on < n / 10, `${on} of ${n}`);
 });
