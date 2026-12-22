@@ -19,9 +19,18 @@ import { dirIndex } from "./walker.mjs";
 const FADE_MS = 250, POOR_MS = 2000, GLIDE_MS = 250;
 const AGAIN_MS = 500; // a second tap right after getting on or off would be one too many, and cost a fare
 const ROOM = 20, CELL = 32; // ROOM: from him to the nearest person, to stand clear of them
-const STEP = 2 * R + 16, TOUCH = 44, PURSE = 200; // TOUCH: css px a finger needs; PURSE: the width of what is top left
-const DARK = "#262626", RED = "#e8292e", PANEL = "rgba(16,19,28,0.94)", BORDER = "rgba(255,255,255,0.2)", YELLOW = "#f5c518", GREY = "#9aa1b2";
-const FONT = "bold 13px sans-serif", ROW_FONT = "15px sans-serif";
+export const STEP = 2 * R + 16, TOUCH = 44, PURSE = 200; // TOUCH: css px a finger needs; PURSE: the width of what is top left
+export const DARK = "#262626", RED = "#e8292e", PANEL = "rgba(16,19,28,0.94)", BORDER = "rgba(255,255,255,0.2)", YELLOW = "#f5c518", GREY = "#9aa1b2";
+export const FONT = "bold 13px sans-serif", ROW_FONT = "15px sans-serif";
+
+/** A filled rect with round corners, and a line of text: movies.mjs paints with them too. */
+export function plate(ctx, x, y, w, h, r, fill) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill();
+}
+export function text(ctx, s, x, y, colour, align = "left") { ctx.fillStyle = colour; ctx.textAlign = align; ctx.fillText(s, x, y); }
 
 const TRANSFER_MS = 60000; // 60 game minutes from where the paid ride ended, as a ride alone may take longer: then the next bus, of any line, is free, once
 const SKIP_MS = 40000; // the most the city's clock jumps on fast travel, 40 game minutes: nobody should lose half a morning by it
@@ -146,14 +155,6 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     else if (bus.doors) getOff();
     else asked = !asked;
   }
-
-  function plate(ctx, x, y, w, h, r, fill) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-    ctx.fillStyle = fill; ctx.fill();
-  }
-  function text(ctx, s, x, y, colour, align = "left") { ctx.fillStyle = colour; ctx.textAlign = align; ctx.fillText(s, x, y); }
 
   // As the fist beside it: a disc, and a white bus seen from the front with a black outline; two arrows on it for the fast one.
   function button(ctx, which, label) {
