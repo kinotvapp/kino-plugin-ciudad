@@ -390,5 +390,5 @@ test("lights: a gridlock through cars waiting at lights still trips the breaker,
     if (t > 240000) for (const c of tr.cars) { frames++; if (c.speed > 20) moving++; }
   }
   assert.ok(tr.stats.breakerFires > 0, "breaker fires");
-  assert.ok(moving / frames > 0.15, `moving in the last minute ${(moving / frames).toFixed(3)}`); // 0.04 when the breaker never fired
+  assert.ok(moving / frames > 0.15, `moving in the last minute ${(moving / frames).toFixed(3)}`); // breakerFires > 0 is what distinguishes the fix; this only guards that traffic still flows
 });

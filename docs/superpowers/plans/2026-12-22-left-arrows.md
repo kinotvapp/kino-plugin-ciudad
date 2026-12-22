@@ -4,6 +4,8 @@
 
 **Goal:** Protected left-turn arrows at every signalled junction, so cars can turn left safely and the outer ring lane is no longer a closed loop.
 
+> Ruling (2026-12-22): arrows only at T junctions; 4-way junctions keep two phases with left/U banned. See docs/2026-12-22-left-arrows-design.md.
+
 **Spec:** `docs/2026-12-22-left-arrows-design.md`
 
 ## Global Constraints
