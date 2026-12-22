@@ -12,8 +12,8 @@
     },
     {
       "path": "game/assets/homes.json",
-      "bytes": 148426,
-      "sha256": "a3f11c8c9f1456e2f16b1906083fee8d300b0179edc9ca9484b7d48e04e1cbcd"
+      "bytes": 260080,
+      "sha256": "33be88e815605861adbf0fb48ae30d8ae1963821095e427d71c06e85cecffab5"
     },
     {
       "path": "game/audio-diag.mjs",
@@ -112,13 +112,13 @@
     },
     {
       "path": "game/identity-data.mjs",
-      "bytes": 135352,
-      "sha256": "202e63254f523a7b36ba0bd3012c464f3208c4ad868a40acfa83876fa28e56be"
+      "bytes": 135376,
+      "sha256": "5c206b717ab523b659b2261c46b3ce6ffbb47ad1d804c07b0df508e430abe850"
     },
     {
       "path": "game/identity.mjs",
-      "bytes": 15990,
-      "sha256": "abcd871d7ba8c23f07cba1c2a4a06a4b525fd945e9ee8a408c76ff8f019c79b8"
+      "bytes": 16092,
+      "sha256": "fa94a38f2a1348a08197b5f70e8a039d816aa0129e46fbd3cf53815e05555621"
     },
     {
       "path": "game/index.html",
@@ -257,8 +257,8 @@
     },
     {
       "path": "game/places.mjs",
-      "bytes": 34315,
-      "sha256": "f40484f0f955a9e12466af74854ba503beb973b28d55de7790a046e4196a1a1d"
+      "bytes": 35368,
+      "sha256": "e8cdfb11c19d4eb43bc12d704eaaa4fbcae4d7647101f9b152bef795e071937e"
     },
     {
       "path": "game/prices.mjs",
@@ -389,6 +389,11 @@
       "path": "game/water.mjs",
       "bytes": 1816,
       "sha256": "e3b810344bc8fa52797704823ef2c5d740d5a0a5969914cd7dc29c366d5b8189"
+    },
+    {
+      "path": "game/ways.mjs",
+      "bytes": 13135,
+      "sha256": "1190c56e01c48fc987b023e29101ced6745f5282cbfa2d4dff535a9b3e48ddbc"
     }
   ],
   "packs": {}
