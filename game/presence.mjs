@@ -20,7 +20,7 @@ const STAGES = 2, STATES = 250; // stages looked up and cells searched in a fram
 const FIRST_DAY = 400, OTHER_DAYS = 200, UNSEEN = 4000; // cells searched in a frame for the timetable; unseen: with nothing moving on the screen
 const SHARE = 0.4; // of those whose day is not known and who are not asleep: as many as are out at any hour of the day
 const REACH = 640; // units from their block to where they should be, for them to have walked there
-const PASSING = 10, EXTRA = 4; // passers-by at most; places over the limit for whoever comes first
+const PASSING = 10, EXTRA = 4; // passers-by at most; how many more, and over the limit, for whoever comes first
 const FOLLOWED = 200, FOLLOW_MS = 6000, KEPT_MS = 60000; // units: whom he has walked so near to for so long, he follows; remembered so long after
 const NEARER = 96; // units nearer than the furthest out of view, to be given their place
 const BUS_MS = 60000; // at a stop, while somebody looks and no bus comes; then they walk on
@@ -232,7 +232,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
   // On their way, by a door or at a shop; not at a park, a court or a plaza, in a queue or at a stall. Nor whoever lies there.
   const passes = (r) => !r || (!r.lies && (!r.s || walks(r.s) || !(OPEN.has(r.s.place.kind) || r.s.place.kind === "stall" || r.s.what === "queue")));
-  const passing = () => { let n = 0; for (let i = 0; i < citizens.count; i++) if (passes(lives.get(citizens.at(i).id))) n++; return n; };
+  const NOBODY = { far: 0 }, passing = () => { let n = 0; for (let i = 0; i < citizens.count; i++) if (passes(lives.get(citizens.at(i).id))) n++; return n; };
   // Out of a door in view, or followed by Kino: before the limit and before the passers-by.
   const isFirst = (r) => r.held || r.id === followed;
   // Both walk, side by side or one behind the other; whoever stands at a door is only passed by.
@@ -267,12 +267,13 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     for (let i = 0; i < due.length; i++) {
       const r = due[i], full = citizens.count >= citizens.limit, many = passers >= PASSING && passes(r), first = isFirst(r);
       over = first ? EXTRA : 0;
-      if (!r.p && ((!full && !many) || first)) { enter(r, area, view); if (r.p && passes(r)) passers++; }
+      if (!r.p && ((!full && !many) || (first && (r.id === followed || passers < PASSING + EXTRA)))) { enter(r, area, view); if (r.p && passes(r)) passers++; }
       if ((full || many) && now >= r.asked) { // once: there may be no room for them all the same
         if (makeRoom(r, view, many)) r.asked = now + 2000; else if (full && !many && !first) break;
       }
     }
     over = 0;
+    if (passers > PASSING) makeRoom(NOBODY, view, true); // they came out of doors, or out of a park
   }
 
   // Along the way of a stage: where own time has them, or as near as there is room. In view already: back to where they were last out of

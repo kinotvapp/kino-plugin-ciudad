@@ -416,6 +416,19 @@ test("full or not, whoever sets off by a door in view comes out of it", () => {
   assert.ok(g.citizens.count <= 20);
 });
 
+test("when all doors in view open at once no more than fourteen are out; beyond ten, whoever is out of view goes", () => {
+  const days = {};
+  for (let i = 0; i < 24; i++) days[i + 1] = toWork(i + 1, 1 + (i % 3), 86 + i, 170);
+  const g = world(days, { limit: 16, w: 1300, doors: Array.from({ length: 24 }, (_, i) => ({ ...house(86 + i), door: { x: at(86 + i).x, y: 128 }, face: "s" })) });
+  let most = 0;
+  g.run(9000, () => { most = Math.max(most, g.people.length); });
+  assert.ok(most > 10 && most <= 14, `${most}`);
+  g.run(500);
+  g.view.x -= 900; g.area.x -= 900; // he looks elsewhere: those who are out of the picture now are still in the area
+  g.run(3000);
+  assert.ok(g.people.length <= 10, `${g.people.length} still`);
+});
+
 test("whom Kino follows keeps their place out of view, however many are nearer", () => {
   const days = { 7: toWork(7, -2, 88, 190) };
   for (let i = 0; i < 60; i++) days[i + 20] = byTheDoor(90 + 2 * (i >> 1)); // two at every door
