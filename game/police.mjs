@@ -1,0 +1,360 @@
+// The police (no DOM, no GL): what is an offence, who calls them, the chase on foot, the catch, the bribe or the night at the
+// station, and the angry one they take away. Officers are citizens: taken only when there is work, held under a name, moved here
+// and given back, as fight.mjs and brawls.mjs do. Times in ms of play, distances in units.
+import { KIND, POSE, hash } from "./citizens.mjs";
+import { dirIndex } from "./walker.mjs";
+
+export const RUN_SPEED = 120; // Kino's, as main.js gives it to walker.mjs
+export const POLICE_PACE = 0.92; // of it
+export const CATCH = { near: 26, ms: 400 };
+const SIGHT_CELLS = 9, CALL_CELLS = 7, LOST_CELLS = 22, LOST_MS = 10000, LOOK_MS = 4000, CHASE_MOST = 90000;
+const COME_MS = 12000, COME_SPREAD = 8001, SILENT = 30, CROOKED = 35; // the last two in %
+const HOUR_MS = 60000, MINUTE_MS = 60000, SHOUT_MS = 5000, BLOWS = 3, SHARE = [0.3, 0.3, 0.5, 0.7], LEAST = 20000; // SHARE by heat
+const OFFICERS = [0, 2, 2, 4]; // by heat
+const DAY = 1_440_000, DAWN = 7 * 60000; // of the game's clock
+const STOP_AT = 20, AWAY_PACE = 45, REACH_MS = 20000, AWAY_MOST = 30000, MARGIN = 16;
+const WIDE = 49, HALF = 24, ROAD_COST = 3, FAR = 65535; // the way is looked for this many cells around
+const STEPS = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+const ALTO = Object.freeze({ es: "¡Alto!", en: "Stop!" }), OURS = "police", NO_CARS = [];
+
+/** Does this officer take money? For good, by who they are. */
+export const crookedOf = (id, seed) => hash(seed, id, 60) % 100 < CROOKED;
+
+/** officers() -> [{ id, x, y, partner }] on duty near the camera; see(a, b): nothing built between two points; station: { x, y },
+ *  the free cell before its door; money: people.money; stop(p): let go of somebody (fight.reset, brawls.stop) so that they can be taken;
+ *  tell(what, person, by) as in fight.mjs. */
+export function createPolice({ officers, citizens, see, seed = 1, tell = () => {}, money, station, stop = () => {}, tile = 32 }) {
+  let state = "calm", heat = 0, heatMs = 0, now = 0, clockMs = 0, offer = null, say = null, calls = 0;
+  let comeMs = 0, unseen = 0, lookMs = 0, chaseMs = 0, shoutMs = 0, sent = 0, scene = { x: 0, y: 0 };
+  let job = null; // the angry one being taken away
+  const trail = { x: 0, y: 0 }; // where one of them last saw him: they do not know more than that
+  const crew = []; // those after Kino: { id, p, near }
+  const met = new Map(); // id -> { first: "kino" | "them", until }: who started it, for a minute after the last of it
+  const victims = new Map(); // id -> where, since he was last at the station
+  const kept = new Map(); // id -> the clock at which the detained is home again. shortcut: not saved.
+  let blows = []; // when, the last minute
+
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const inCells = (a, b, n) => dist(a, b) <= n * tile;
+  const ours = (m) => m.p.id === m.id && m.p.by === OURS && citizens.held(m.p);
+  const awake = (p) => !(p.out > 0) && p.pose !== POSE.DOWN && !(p.sink > 0);
+  const find = (id) => {
+    for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return citizens.at(i);
+    return null;
+  };
+  const isOfficer = (id) => crew.some((m) => m.id === id) || job?.cop?.id === id || officers().some((o) => o.id === id);
+
+  // The way to a point: the cost of every cell around it, sidewalk and crosswalk 1, road 3 (they cross when it pays).
+  const cost = new Uint16Array(WIDE * WIDE), reached = [], buckets = [[], [], [], []];
+  let c0 = 0, r0 = 0, mapped = "";
+  const kindOf = (c, r) => citizens.kindAt((c + 0.5) * tile, (r + 0.5) * tile);
+  const passable = (k) => k === KIND.WALK || k === KIND.CROSS || k === KIND.ROAD;
+  function wayTo(x, y) {
+    const tc = Math.floor(x / tile), tr = Math.floor(y / tile), key = `${tc},${tr}`;
+    if (key === mapped) return;
+    mapped = key; c0 = tc - HALF; r0 = tr - HALF;
+    cost.fill(FAR); reached.length = 0;
+    for (const b of buckets) b.length = 0;
+    cost[HALF * WIDE + HALF] = 0;
+    buckets[0].push(HALF * WIDE + HALF);
+    for (let d = 0, waiting = 1; waiting > 0; d++) {
+      const bucket = buckets[d % 4];
+      for (let k = 0; k < bucket.length; k++) {
+        const i = bucket[k];
+        waiting--;
+        if (cost[i] !== d) continue;
+        reached.push(i);
+        const c = i % WIDE, r = (i - c) / WIDE;
+        for (let n = 0; n < 8; n += 2) {
+          const c2 = c + STEPS[n][0], r2 = r + STEPS[n][1], j = r2 * WIDE + c2;
+          if (c2 < 0 || r2 < 0 || c2 >= WIDE || r2 >= WIDE) continue;
+          const kind = kindOf(c0 + c2, r0 + r2), next = d + (kind === KIND.ROAD ? ROAD_COST : 1);
+          if (!passable(kind) || next >= cost[j]) continue;
+          cost[j] = next; buckets[next % 4].push(j); waiting++;
+        }
+      }
+      bucket.length = 0;
+    }
+  }
+  const costAt = (c, r) => c >= c0 && r >= r0 && c < c0 + WIDE && r < r0 + WIDE ? cost[(r - r0) * WIDE + c - c0] : FAR;
+
+  // Is a moving car on that cell, or about to be?
+  function threat(c, r, cars) {
+    const x = (c + 0.5) * tile, y = (r + 0.5) * tile;
+    for (let i = 0; i < cars.length; i++) {
+      const car = cars[i];
+      if (!car.placed || car.speed <= 5) continue;
+      const along = (x - car.x) * car.hx + (y - car.y) * car.hy, side = Math.abs((y - car.y) * car.hx - (x - car.x) * car.hy), half = car.vehicle.length / 2 + tile / 2;
+      if (side < tile * 0.75 && along > -half && along < half + car.speed) return true;
+    }
+    return false;
+  }
+
+  // A stretch of up to `budget` units towards the target, cell by cell.
+  function walk(p, target, budget, cars) {
+    wayTo(target.x, target.y);
+    for (let turn = 0; turn < 3 && budget > 0.01; turn++) {
+      const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
+      let best = costAt(c, r), to = -1;
+      for (let n = 0; n < 8 && best > 0 && best < FAR; n++) {
+        const [dc, dr] = STEPS[n], v = costAt(c + dc, r + dr);
+        if (v < best && (!(n & 1) || (costAt(c + dc, r) < FAR && costAt(c, r + dr) < FAR))) { best = v; to = n; }
+      }
+      const c2 = to < 0 ? c : c + STEPS[to][0], r2 = to < 0 ? r : r + STEPS[to][1];
+      if (to >= 0 && kindOf(c2, r2) === KIND.ROAD && threat(c2, r2, cars)) break;
+      const aim = to < 0 ? target : { x: (c2 + 0.5) * tile, y: (r2 + 0.5) * tile };
+      const dx = aim.x - p.x, dy = aim.y - p.y, d = Math.hypot(dx, dy), step = Math.min(budget, to < 0 ? d - STOP_AT : d);
+      if (step <= 0) break;
+      const { x, y } = p;
+      citizens.move(p, dx / d * step, dy / d * step, true);
+      p.dir = dirIndex(dx, dy);
+      const came = Math.hypot(p.x - x, p.y - y);
+      p.clock += came / 8; p.phase = Math.floor(p.clock) % 4;
+      budget -= step;
+      if (came === 0 || to < 0) break;
+    }
+  }
+
+  const inView = (p, view) => p.x >= view.x - MARGIN && p.x <= view.x + view.w + MARGIN && p.y >= view.y - MARGIN && p.y <= view.y + view.h + MARGIN;
+
+  // The nearest cell of sidewalk, by walking from `from`, that the camera does not see; null if there is none around.
+  function outOfView(from, view) {
+    wayTo(from.x, from.y);
+    for (let k = 0; k < reached.length; k++) {
+      const c = c0 + reached[k] % WIDE, r = r0 + Math.floor(reached[k] / WIDE), spot = { x: (c + 0.5) * tile, y: (r + 0.5) * tile };
+      if (kindOf(c, r) === KIND.WALK && !inView(spot, view) && !crew.some((m) => inCells(m.p, spot, 1))) return spot;
+    }
+    return null;
+  }
+
+  // An officer for work near `at`: one in the streets if nobody has them, else one brought in out of view.
+  function take(o, at, view) {
+    let p = find(o.id);
+    if (p) {
+      if (citizens.held(p) || !awake(p)) return null;
+    } else {
+      const spot = outOfView(at, view);
+      p = spot && citizens.arrive(o.id, spot.x, spot.y);
+      if (!p) return null;
+    }
+    citizens.hold(p, OURS);
+    p.pose = POSE.NONE;
+    return { id: o.id, p, near: 0 };
+  }
+
+  // The nearest first, each with their partner behind.
+  function onDuty(at) {
+    const list = officers().slice().sort((a, b) => dist(a, at) - dist(b, at)), out = [];
+    for (const o of list) for (const q of [o, list.find((other) => other.id === o.partner)]) if (q && !out.includes(q)) out.push(q);
+    return out;
+  }
+
+  function send(want, at, view) {
+    for (const o of onDuty(at)) {
+      if (crew.length >= want) break;
+      if (crew.some((m) => m.id === o.id)) continue;
+      const m = take(o, crew[0]?.p ?? at, view); // a partner comes up from behind the first
+      if (m) crew.push(m);
+    }
+    sent = want;
+  }
+
+  function release(m) { if (m && ours(m)) citizens.release(m.p); }
+
+  function dropJob() {
+    if (!job) return;
+    release(job.cop); release(job);
+    job = null;
+  }
+
+  function end() {
+    for (const m of crew) release(m);
+    crew.length = 0;
+    state = "calm"; offer = null; say = null; sent = 0;
+  }
+
+  function chase() {
+    state = "chase"; unseen = lookMs = chaseMs = shoutMs = 0;
+  }
+
+  const seesIt = (o, at) => inCells(o, at, SIGHT_CELLS) && see(o, at);
+
+  // Whoever is awake near it, sees it and is not one who would rather not.
+  function caller(at) {
+    for (let i = 0; i < citizens.count; i++) {
+      const p = citizens.at(i);
+      if (awake(p) && inCells(p, at, CALL_CELLS) && hash(seed, p.id, 61) % 100 >= SILENT && see(p, at) && !isOfficer(p.id)) return true;
+    }
+    return false;
+  }
+
+  function offence(level, p) {
+    const at = { x: p.x, y: p.y }, sighted = state === "calm" || state === "coming" ? officers().some((o) => find(o.id) && seesIt(o, at)) : false;
+    // Nobody saw it: nothing happens.
+    if (state === "calm" && !sighted && !caller(at)) return;
+    heat = Math.max(heat, level); heatMs = 0;
+    if (state === "caught" || state === "chase") { unseen = 0; return; }
+    if (sighted) { dropJob(); return chase(); }
+    if (state === "calm") {
+      state = "coming"; scene = at;
+      comeMs = COME_MS + hash(seed, ++calls, 62) % COME_SPREAD;
+    }
+  }
+
+  // Those within earshot of the call: told once each.
+  function witnesses(what, at, sight) {
+    const told = new Set();
+    for (let i = 0; i < citizens.count; i++) {
+      const p = citizens.at(i);
+      if (!awake(p) || !inCells(p, at, CALL_CELLS) || (sight && p.by !== OURS && !see(p, at))) continue;
+      tell(what, p, "kino");
+      told.add(p.id);
+    }
+    return told;
+  }
+
+  function caught(m) {
+    const share = SHARE[heat], price = Math.max(LEAST, Math.round(money.wallet.balance * share / 1000) * 1000);
+    state = "caught"; say = null;
+    offer = { officer: m.id, crooked: crookedOf(m.id, seed), price, canPay: money.wallet.has(price) };
+  }
+
+  function answer(choice) {
+    if (state !== "caught") return null;
+    const { officer, crooked, price, canPay } = offer, at = crew.find((m) => m.id === officer).p;
+    if (crooked && choice !== "go" && canPay && money.give(officer, price)) {
+      witnesses("bribed", at, false);
+      heat = 0; end();
+      return { free: true, officer, paid: price };
+    }
+    const returned = money.giveBack();
+    const told = witnesses("arrested", at, true);
+    for (const [id, where] of victims) if (!told.has(id)) tell("arrested", { id, x: where.x, y: where.y }, "kino");
+    victims.clear(); met.clear(); blows = [];
+    heat = 0; end(); dropJob();
+    const out = { station: { until: (Math.floor(clockMs / DAY) + 1) * DAY + DAWN, x: station.x, y: station.y, returned } };
+    if (!crooked && choice === "offer") out.offended = true;
+    return out;
+  }
+
+  function coming(dt, kino, view) {
+    comeMs -= dt;
+    if (officers().some((o) => find(o.id) && seesIt(o, kino))) return chase();
+    if (comeMs > 0) return;
+    if (!inCells(kino, scene, LOST_CELLS)) { state = "calm"; return; }
+    send(OFFICERS[heat], kino, view);
+    if (crew.length) chase();
+    else state = "calm";
+  }
+
+  function chasing(dt, kino, view, cars) {
+    for (let i = crew.length - 1; i >= 0; i--) if (!ours(crew[i])) crew.splice(i, 1);
+    if (OFFICERS[heat] > sent) send(OFFICERS[heat], kino, view);
+    if (!crew.length) return end();
+    let inSight = false, near = false;
+    for (const m of crew) {
+      if (inCells(m.p, kino, LOST_CELLS)) near = true;
+      if (!inSight && seesIt(m.p, kino)) inSight = true;
+    }
+    chaseMs += dt;
+    unseen = inSight ? 0 : unseen + dt;
+    if (inSight || !chaseMs || chaseMs <= dt) { trail.x = kino.x; trail.y = kino.y; }
+    const over = !near || chaseMs >= CHASE_MOST;
+    if (lookMs > 0) {
+      if (inSight && !over) lookMs = 0;
+      else if ((lookMs -= dt) <= 0) return end();
+    } else if (over || unseen >= LOST_MS) lookMs = LOOK_MS;
+    if (lookMs > 0) return;
+    if ((shoutMs -= dt) <= 0) { shoutMs = SHOUT_MS; say = ALTO; }
+    for (const m of crew) {
+      walk(m.p, inSight ? kino : trail, POLICE_PACE * RUN_SPEED * dt / 1000, cars);
+      m.near = !kino.hurt && dist(m.p, kino) <= CATCH.near ? m.near + dt : 0;
+      if (state === "chase" && m.near >= CATCH.ms) caught(m);
+    }
+  }
+
+  function holding() {
+    for (let i = crew.length - 1; i >= 0; i--) {
+      if (ours(crew[i])) continue;
+      if (crew[i].id === offer.officer) { offer = null; state = "chase"; unseen = lookMs = 0; }
+      crew.splice(i, 1);
+    }
+    if (!crew.length) end();
+  }
+
+  // One officer walks up to the one who started it and both walk off.
+  function taking(dt, view, cars) {
+    const j = job;
+    j.ms += dt;
+    if (j.p.id !== j.id || j.ms > (j.away ? AWAY_MOST : REACH_MS) || (j.cop && !ours(j.cop)) || (j.away && !ours(j))) return dropJob();
+    if (!j.cop) {
+      for (const o of onDuty(j.p)) if ((j.cop = take(o, j.p, view))) break;
+      return;
+    }
+    const cop = j.cop.p;
+    if (!j.away) {
+      walk(cop, j.p, POLICE_PACE * RUN_SPEED * dt / 1000, cars);
+      if (dist(cop, j.p) > CATCH.near) return;
+      stop(j.p);
+      if (citizens.held(j.p)) return; // on the floor, or still somebody else's
+      citizens.hold(j.p, OURS);
+      j.away = outOfView(cop, view);
+      j.ms = 0;
+      return;
+    }
+    walk(cop, j.away, AWAY_PACE * dt / 1000, cars);
+    walk(j.p, cop, AWAY_PACE * dt / 1000, cars);
+    if (inView(cop, view) || inView(j.p, view)) return;
+    const until = (Math.floor(clockMs / DAY) + 1) * DAY + DAWN;
+    kept.set(j.id, until);
+    citizens.dismiss(j.p, until - clockMs);
+    release(j.cop);
+    job = null;
+  }
+
+  return {
+    /** "calm", "coming", "chase" or "caught"; while caught the caller keeps Kino still. */
+    get state() { return state; },
+    /** 0 to 3. */
+    get heat() { return heat; },
+    /** { officer, crooked, price, canPay } while caught, else null. */
+    get offer() { return offer; },
+    /** What is shouted this update, { es, en }, or null. */
+    get say() { return say; },
+    answer,
+    /** A blow to them takes no energy (fight.mjs). */
+    untouchable: (id) => isOfficer(id),
+    /** Kept at the station until the next morning: not in the streets. */
+    detained: (id) => (kept.get(id) ?? 0) > clockMs,
+    /** { what: "blow" (Kino hit p) | "robbed" (he took p's money) | "attack" (p came for him or hit him), p }. */
+    report({ what, p }) {
+      const known = met.get(p.id), first = known && known.until > now ? known.first : null;
+      if (what === "attack") {
+        met.set(p.id, { first: first ?? "them", until: now + MINUTE_MS });
+        if (first !== "kino" && !job && state === "calm" && !isOfficer(p.id) && officers().some((o) => find(o.id) && seesIt(o, p))) job = { id: p.id, p, cop: null, away: null, ms: 0 };
+        return;
+      }
+      const officer = isOfficer(p.id);
+      if (what === "blow" && !officer && first === "them") { met.set(p.id, { first, until: now + MINUTE_MS }); return; }
+      met.set(p.id, { first: "kino", until: now + MINUTE_MS });
+      victims.set(p.id, { x: p.x, y: p.y });
+      let level = 2;
+      if (what === "blow") {
+        blows = blows.filter((at) => now - at < MINUTE_MS);
+        blows.push(now);
+        level = officer ? 3 : blows.length >= BLOWS ? 2 : 1;
+      }
+      offence(level, p);
+    },
+    /** After citizens.update and fight.update. kino: { x, y, alive, hurt }: hurt, in the water or run over; view: what the camera sees. */
+    update(dt, { kino, clock, view, cars = NO_CARS }) {
+      now += dt; clockMs = clock.ms; say = null;
+      if (state === "calm" && heat > 0 && (heatMs += dt) >= HOUR_MS) { heat--; heatMs = 0; }
+      if (!kino.alive) { if (state !== "calm") end(); dropJob(); return; }
+      if (state === "coming") coming(dt, kino, view);
+      if (state === "chase") { dropJob(); chasing(dt, kino, view, cars); }
+      else if (state === "caught") holding();
+      else if (job) taking(dt, view, cars);
+    },
+  };
+}
