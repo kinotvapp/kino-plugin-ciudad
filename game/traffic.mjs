@@ -968,13 +968,13 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   const under = (car, q) => (q === -2 ? car.cf : q === -1 ? car.ct : car.tailK[q]); // the cells it stands on, q from -2
   const letGo = (car, i) => { for (let q = -2; q < car.ntail; q++) free(i, under(car, q)); };
   // Told to drive on: it takes the cells it stands on, so that nobody else sets off round it; who is on their way round holds them
-  // until they have passed. The one waiting behind it may have some of those under its tail: that one waits for it, not the other
-  // way round. Then it is back among the cars.
+  // until they have passed. The one waiting, or halted, behind it may have some of those under its tail: that one waits for it, not the
+  // other way round. Then it is back among the cars.
   function wakeUp(car, i, ms) {
     let mine = true;
     for (let q = -2; q < car.ntail; q++) {
       const k = under(car, q), o = owner[k];
-      if (o === 0) owner[k] = i + 1; else if (o !== i + 1 && !(cars[o - 1].behind && cars[o - 1].go < 0)) mine = false;
+      if (o === 0) owner[k] = i + 1; else if (o !== i + 1 && !((cars[o - 1].behind || cars[o - 1].halted) && cars[o - 1].go < 0)) mine = false;
     }
     car.wake = Math.max(0, car.wake - ms);
     if (car.wake > 0 || !mine) return;
@@ -1095,14 +1095,18 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
 
   /** The car brakes and stays (car.halted) until resume() or remove(); the others go round it as round one of setParked. In a
    * junction, on a crosswalk at a light, in a bend or out of its lane it first rolls on to where it is out of the way, unless it
-   * gets nowhere for GIVE_UP_MS: then it stands there. Far from the camera it is not taken off: that is up to the caller. */
+   * gets nowhere for GIVE_UP_MS: then it stands there. Far from the camera it is not taken off: that is up to the caller.
+   * False if it is not on the street. Telling it again changes nothing. */
   function halt(car) {
-    if (car.placed && !car.halted) { car.halting = true; car.stuck = 0; }
-    if (!car.halted || car.wake < 0) return;
-    car.wake = -1; car.cruise = 0; // it was about to drive on
-    if (car.clear) letGo(car, cars.indexOf(car));
+    if (car.placed && !car.halted && !car.halting) { car.halting = true; car.stuck = 0; }
+    if (car.halted && car.wake >= 0) { // it was about to drive on
+      car.wake = -1; car.cruise = 0;
+      if (car.clear) letGo(car, cars.indexOf(car));
+    }
+    return car.placed;
   }
-  /** It drives on: at once if it had not come to stand, else in START_MS and when nobody is on their way round it. */
+  /** It drives on: at once if it had not come to stand, else in START_MS and when nobody is on their way round it. If one was
+   * halted on its way round it (car.go >= 0), free that one first: this one waits for it. */
   function resume(car) { if (car.halted) { if (car.wake < 0) { car.wake = START_MS; car.cruise = car.pace; } } else stand(car); }
   /** Off the street, to be placed again elsewhere out of sight, like any other car. */
   function remove(car) {
