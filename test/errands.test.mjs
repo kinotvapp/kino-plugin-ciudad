@@ -82,9 +82,10 @@ test("whoever ran into a cell with others steps out of it before going on, at a 
   assert.equal(new Set(all.map(cell)).size, 4, all.map(cell).join(" "));
 });
 
-test("whoever stays about a place keeps near it, at rest most of the time but not on its doorstep", () => {
+test("whoever stays about a place keeps near it, at rest most of the time but not on a doorstep", () => {
   const { citizens, put, at, run, cell } = streets(straight), p = put(1, 5, 1), still = {};
-  citizens.keep(p, at(5, 1).x, at(5, 1).y, 2, 1, true);
+  citizens.doorstep(at(5, 1).x, at(5, 1).y);
+  citizens.keep(p, at(5, 1).x, at(5, 1).y, 2, 1);
   run(120000, () => { const c = Math.floor(p.x / 32); assert.ok(c >= 3 && c <= 7, cell(p)); if (p.move === 0 && p.wait > 0) still[c] = (still[c] ?? 0) + 20; });
   const all = Object.values(still).reduce((a, b) => a + b, 0);
   assert.ok(all > 60000 && !(still[5] > 500), JSON.stringify(still));

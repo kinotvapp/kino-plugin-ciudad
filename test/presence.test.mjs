@@ -231,9 +231,11 @@ test("no more than the limit: the nearest stay, the furthest out of view gives w
 });
 
 test("a short walk in view is not missed for want of room: they come out as soon as there is some", () => {
-  const days = { 99: toWork(99, 3, 100, 103) };
-  for (let i = 0; i < 24; i++) days[i + 1] = [stage("near", house(76 + 2 * i), -5, 900, { key: "door" }), indoors("home", house(76 + 2 * i), 900, 1e6)];
-  const g = world(days, { limit: 20, w: 960 });
+  const days = { 99: toWork(99, 3, 100, 104) };
+  for (let i = 0; i < 20; i++) days[i + 1] = [stage("near", house(66 + 4 * i), -5, 900, { key: "door" }), indoors("home", house(66 + 4 * i), 900, 1e6)];
+  const g = world(days, { limit: 16, w: 1600 });
+  g.run(2500);
+  assert.equal(g.citizens.count, 16);
   assert.ok(g.run(16000, () => !!g.find(99)) > 0, "never seen");
   assert.ok(g.run(30000, () => !g.find(99)) > 0);
   assert.equal(g.presence.where(99).stage.what, "work");

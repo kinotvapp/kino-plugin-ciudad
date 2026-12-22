@@ -49,7 +49,9 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (door && !p.face) { const x = door.x - middle(p.x), y = door.y - middle(p.y); if (Math.abs(x) > Math.abs(y)) dx = Math.sign(x); else dy = Math.sign(y); }
     // A shop the map gives no door: the building beside it.
     if (!door) for (const [ex, ey] of Object.values(FACE)) if (roofed(Math.floor(p.x / tile) + ex, Math.floor(p.y / tile) + ey)) { dx = ex; dy = ey; door = { x: middle(p.x) + ex * tile / 2, y: middle(p.y) + ey * tile / 2 }; break; }
-    if (door) doors.set(keyOf(p), { x: door.x + dx * INSIDE, y: door.y + dy * INSIDE });
+    if (!door) return;
+    doors.set(keyOf(p), { x: door.x + dx * INSIDE, y: door.y + dy * INSIDE });
+    citizens.doorstep(p.x, p.y);
   }
   places.homes.forEach(addDoor);
   for (const w of places.workplaces()) if (OPEN.has(w.kind)) sizes.set(keyOf(w), w.cells); else if (!NO_DOOR.has(w.kind)) addDoor(w);
@@ -111,7 +113,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   function settle(r) {
     const { p, s } = r, [range, rest] = about(s), m = mateOf(r);
     if (m && m.id < r.id && !m.s.start && m.p.range) citizens.keep(p, m.p.x, m.p.y, 1, 2); // beside whom they are with
-    else citizens.keep(p, s.place.x, s.place.y, range, rest, !!doorOf(s.place));
+    else citizens.keep(p, s.place.x, s.place.y, range, rest);
   }
   // Begins the stage r.s on the street, from wherever they stand.
   function begin(r) {
