@@ -1,6 +1,6 @@
 """Compose game/sprites/props.png (yard and street props with their colour variants) and game/props.mjs.
 
-Reads tools/props/{yard,street,plaza,pets,garden,ladera}-sheet.png and tools/cars/vehicles-sheet.png (owner art).
+Reads tools/props/{yard,street,plaza,pets,garden,ladera,transit,colonial}-sheet.png and tools/cars/vehicles-sheet.png (owner art).
 Usage: python tools/cut_props.py [--check]
 """
 import struct
@@ -17,11 +17,18 @@ PROPS_MJS = ROOT / "game" / "props.mjs"
 W, CELL, ART, COLS = 1024, 128, 120, 8
 SHEETS = {"yard": (ROOT / "tools" / "props" / "yard-sheet.png", 4, 2), "street": (ROOT / "tools" / "props" / "street-sheet.png", 3, 2),
           "plaza": (ROOT / "tools" / "props" / "plaza-sheet.png", 4, 2), "pets": (ROOT / "tools" / "props" / "pets-sheet.png", 3, 2),
-          "garden": (ROOT / "tools" / "props" / "garden-sheet.png", 4, 2), "ladera": (ROOT / "tools" / "props" / "ladera-sheet.png", 4, 2)}
+          "garden": (ROOT / "tools" / "props" / "garden-sheet.png", 4, 2), "ladera": (ROOT / "tools" / "props" / "ladera-sheet.png", 4, 2),
+          "transit": (ROOT / "tools" / "props" / "transit-sheet.png", 3, 2),
+          "colonial": (ROOT / "tools" / "props" / "colonial-sheet.png", 4, 2)}
 # these sheets fill the second half of props.png
-SECOND_HALF = ("garden", "ladera")
+SECOND_HALF = ("garden", "ladera", "transit", "colonial")
+# each of these gets 128 colours of its own, see repaint
+OWN_PALETTE = ("ladera", "transit", "colonial")
 # the sofa starts left of its grid cell: move that edge into the gap after the stew, {(sheet, row, column): x}
 EDGES = {("ladera", 1, 2): 846}
+# drawings that cross their grid cell, cut by outline instead: {(sheet, row, column): (left, top, right, bottom)}
+BOXES = {("transit", 0, 0): (36, 116, 629, 453), ("transit", 0, 1): (706, 50, 961, 489), ("transit", 0, 2): (1170, 58, 1425, 489),
+         ("transit", 1, 0): (30, 558, 549, 977), ("transit", 1, 1): (586, 562, 1005, 973), ("transit", 1, 2): (1062, 546, 1511, 989)}
 
 # A recolour is a list of rules (hue from, hue to, new hue, saturation factor, value factor). Only saturated, lit pixels
 # match, so outlines, whites and greys survive; scaling S and V keeps the painted shading.
@@ -107,6 +114,23 @@ TABLE = [
     ("stew", "ladera", 1, 1, 22, "w", ("part", 0, 0.5, 1, 1), [[]]),
     ("sofa", "ladera", 2, 1, 30, "w", ("part", 0, 1 / 3, 1, 1), [[], [(*RED, 135, 0.8, 0.95)], [(*RED, 215, 0.85, 1.05)]]),
     ("basin", "ladera", 3, 1, 28, "w", ("part", 0, 1 / 3, 1, 1), [[]]),
+    # people wait inside the shelters, so they have no solid
+    ("shelter", "transit", 0, 0, 72, "w", None, [[]]),
+    ("stop-sign", "transit", 1, 0, 15, "w", ("trunk", 5, 4), [[], [(*RED, 215, 1.0, 1.0)], [(*RED, 128, 0.95, 0.75)]]),
+    ("taxi-sign", "transit", 2, 0, 15, "w", ("trunk", 5, 4), [[]]),
+    ("shelter-wood", "transit", 0, 1, 60, "w", None, [[]]),
+    ("route-map", "transit", 1, 1, 28, "w", ("part", 0, 2 / 3, 1, 1), [[]]),
+    ("taxi-booth", "transit", 2, 1, 44, "w", ("part", 0, 0.5, 1, 1), [[]]),
+    # basin only, the jet can be walked behind
+    ("fountain-stone", "colonial", 0, 0, 60, "w", ("part", 0, 0.12, 1, 1), [[]]),
+    ("lantern", "colonial", 1, 0, 13, "w", ("trunk", 5, 4), [[]]),
+    ("well", "colonial", 2, 0, 30, "w", ("part", 0, 0.5, 1, 1), [[]]),
+    # the round table, not the chairs
+    ("cafe-table", "colonial", 3, 0, 32, "w", ("part", 0.25, 0.18, 0.75, 1), [[]]),
+    ("crafts", "colonial", 0, 1, 38, "w", ("part", 0, 1 / 3, 1, 1), [[]]),
+    ("geraniums", "colonial", 1, 1, 20, "w", None, [[], [(*RED, 330, 0.6, 1.08)], [(*RED, 0, 0.05, 1.1)]]),
+    ("bell", "colonial", 2, 1, 34, "w", ("part", 0, 0.75, 1, 1), [[]]),
+    ("easel", "colonial", 3, 1, 28, "w", ("part", 0, 2 / 3, 1, 1), [[]]),
 ]
 
 
@@ -162,7 +186,7 @@ def cut(sheet, col, row):
     path, cols, rows = SHEETS[sheet]
     im = Image.open(path).convert("RGBA")
     x0, x1 = (EDGES.get((sheet, row, c), c * im.width // cols) for c in (col, col + 1))
-    box = (x0, row * im.height // rows, x1, (row + 1) * im.height // rows)
+    box = BOXES.get((sheet, row, col), (x0, row * im.height // rows, x1, (row + 1) * im.height // rows))
     return solid_art(im.crop(box))
 
 
@@ -226,7 +250,7 @@ def compose():
         "export const PROPS = {",
     ]
     used = [0, 0]  # cells taken in each half
-    ladera = np.zeros((height, 2 * W), bool)
+    masks = {s: np.zeros((height, 2 * W), bool) for s in OWN_PALETTE}
     for pid, src, col, row, size, axis, solid, variants in TABLE:
         arts = [cut_car(v) for v in CAR_IDS] if src == "cars" else [cut(src, col, row)] * len(variants)
         cells = []
@@ -244,8 +268,8 @@ def compose():
             used[half] += 1
             x = half * W + n % COLS * CELL + (CELL - g.width) // 2
             y = n // COLS * CELL + (CELL - g.height) // 2
-            if src == "ladera":
-                ladera[y: y + g.height, x: x + g.width] = True
+            if src in masks:
+                masks[src][y: y + g.height, x: x + g.width] = True
             sheet.paste(g, (x, y))
             cells.append(f"{{ u0: {x}, v0: {y}, u1: {x + g.width}, v1: {y + g.height} }}")
         # every variant shares one silhouette, so the last crop stands for all
@@ -258,7 +282,7 @@ def compose():
         lines += [f"    {c}," for c in cells]
         lines.append("  ] },")
     lines.append("};")
-    return sheet, ladera, "\n".join(lines) + "\n"
+    return sheet, list(masks.values()), "\n".join(lines) + "\n"
 
 
 def palettise(sheet):
@@ -281,14 +305,15 @@ def palettise(sheet):
     return out
 
 
-def repaint(sheet, mask):
-    """The 256 colours have no wine or mid greens, and ladera art turns blotchy in them: those cells get 128 colours of
-    their own in an RGBA PNG, every other pixel stays as the palette had it."""
+def repaint(sheet, masks):
+    """The 256 colours have no wine or mid greens, and later art turns blotchy in them: each masked group gets 128 colours
+    of its own in an RGBA PNG, every other pixel stays as the palette had it."""
     a = np.array(palettise(sheet).convert("RGBA"))
     src = np.asarray(sheet)
-    mask = mask & (src[..., 3] == 255)
-    q = Image.fromarray(src[mask][None, :, :3]).quantize(colors=128, method=Image.Quantize.MEDIANCUT, kmeans=4)
-    a[mask, :3] = np.asarray(q.convert("RGB"))[0]
+    for mask in masks:
+        mask = mask & (src[..., 3] == 255)
+        q = Image.fromarray(src[mask][None, :, :3]).quantize(colors=128, method=Image.Quantize.MEDIANCUT, kmeans=4)
+        a[mask, :3] = np.asarray(q.convert("RGB"))[0]
     return a
 
 
@@ -303,8 +328,8 @@ def png_bytes(a):
 
 
 def outputs():
-    sheet, ladera, mjs = compose()
-    return png_bytes(repaint(sheet, ladera)), mjs.encode("utf-8")
+    sheet, masks, mjs = compose()
+    return png_bytes(repaint(sheet, masks)), mjs.encode("utf-8")
 
 
 def build():

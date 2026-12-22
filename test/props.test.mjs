@@ -15,6 +15,10 @@ const PLAN = {
   bridge: [1, 96, "w"], duck: [3, 13, "w"], rock: [2, 30, "w"],
   pole: [1, 30, "w"], tyres: [1, 16, "w"], dish: [1, 16, "w"], hen: [3, 15, "w"], recycler: [1, 32, "w"], stew: [1, 22, "w"],
   sofa: [3, 30, "w"], basin: [1, 28, "w"],
+  shelter: [1, 72, "w"], "stop-sign": [3, 15, "w"], "taxi-sign": [1, 15, "w"], "shelter-wood": [1, 60, "w"],
+  "route-map": [1, 28, "w"], "taxi-booth": [1, 44, "w"],
+  "fountain-stone": [1, 60, "w"], lantern: [1, 13, "w"], well: [1, 30, "w"], "cafe-table": [1, 32, "w"], crafts: [1, 38, "w"],
+  geraniums: [3, 20, "w"], bell: [1, 34, "w"], easel: [1, 28, "w"],
 };
 const png = readFileSync(new URL("../game/sprites/props.png", import.meta.url));
 const W = png.readUInt32BE(16), H = png.readUInt32BE(20);
@@ -46,9 +50,11 @@ test("uv boxes are inside the PNG and their own cell's 4 px gutter, without over
   assert.equal(used.size, cells.length, "one art per cell");
 });
 
-test("the garden and ladera ids sit in the second half, all the older ones in the first", () => {
+test("the garden, ladera, transit and colonial ids sit in the second half, all the older ones in the first", () => {
   const second = ["pine", "palm", "mailbox", "grill", "pool", "bridge", "duck", "rock",
-    "pole", "tyres", "dish", "hen", "recycler", "stew", "sofa", "basin"];
+    "pole", "tyres", "dish", "hen", "recycler", "stew", "sofa", "basin",
+    "shelter", "stop-sign", "taxi-sign", "shelter-wood", "route-map", "taxi-booth",
+    "fountain-stone", "lantern", "well", "cafe-table", "crafts", "geraniums", "bell", "easel"];
   for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) assert.equal(c.u0 >= 1024, second.includes(id), id);
 });
 
@@ -62,8 +68,15 @@ test("the pole's solid is the post base only, left of centre", () => {
   assert.ok(solid.dx < 0 && solid.dx + solid.w < w / 4 && solid.w < w / 4 && solid.h < h / 4);
 });
 
+test("the sign and lantern posts' solid is the post base only", () => {
+  for (const id of ["stop-sign", "taxi-sign", "lantern"]) {
+    const { h, solid } = PROPS[id];
+    assert.deepEqual([solid.dx, solid.w, solid.h, solid.dy + solid.h], [-2.5, 5, 4, h / 2], id);
+  }
+});
+
 test("solids sit inside the art box, only where the plan has one", () => {
-  const none = ["bush", "pot", "clothesline", "bike", "swing", "goal", "pigeons", "lettuce", "goal-back", "dog", "cat", "ball", "bridge", "duck", "dish", "hen"];
+  const none = ["bush", "pot", "clothesline", "bike", "swing", "goal", "pigeons", "lettuce", "goal-back", "dog", "cat", "ball", "bridge", "duck", "dish", "hen", "shelter", "shelter-wood", "geraniums"];
   for (const [id, { w, h, solid }] of Object.entries(PROPS)) {
     if (none.includes(id)) { assert.equal(solid, null, id); continue; }
     assert.ok(solid.w > 0 && solid.h > 0, id);
