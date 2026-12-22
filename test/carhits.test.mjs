@@ -469,6 +469,8 @@ test("who has run off stops and waits off the road; gone from the area altogethe
   w.run(5000);
   assert.deepEqual([p.x, p.y], at, "wandering about");
   assert.ok(!road(Math.floor(p.x / T), Math.floor(p.y / T)));
+  w.citizens.hold(p, "car"); p.x = 5 * T; p.y = 26 * T; w.run(50);
+  assert.ok(!(w.citizens.held(p) && p.by === "car"), "kept standing in the road");
   w.citizens.dismiss(p, 0); // out of the area
   w.run(5000);
   assert.ok(car.halted && w.hits.look(car).door, "it waits");
