@@ -42,6 +42,7 @@ import { createClock } from "./clock.mjs";
 import { createPeople } from "./people.mjs";
 import { createCard } from "./card.mjs";
 import { MOODS } from "./vehicles.mjs";
+import { createLights } from "./lights.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -73,7 +74,7 @@ const sfx = createSfx({ kino });
 for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)
 const manager = scenes({ size: () => view });
 const FADE = { type: "fade", duration: 250 };
-// Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino, ?hour=21 and
+// Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino, ?light=hour the light alone, ?hour=21 and
 // ?day=3 set the city's clock, which then saves nothing (the app never opens the page with a query).
 const PREVIEW = new URLSearchParams(location.search);
 
@@ -101,6 +102,7 @@ const play = (() => {
   // The city's clock (not city.clock, the lights'): it moves with play, and memories run on it.
   const timed = PREVIEW.has("hour") || PREVIEW.has("day");
   const clock = createClock({ storage: timed ? { get: async () => null, set: async () => {} } : kino.storage, start: timed ? (Number(PREVIEW.get("day")) || 0) * 1440 + (Number(PREVIEW.get("hour") ?? 7)) * 60 : undefined });
+  const lightHour = PREVIEW.has("light") ? () => Number(PREVIEW.get("light")) : () => clock.hour; // the hour the city is lit for
   const memory = createMemory({ storage: kino.storage, now: () => clock.ms });
   const saveAll = (leaving) => { clock.save(leaving); memory.save(leaving); };
   kino.app.onPause?.(() => saveAll(true));
@@ -261,7 +263,7 @@ const play = (() => {
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
-    city = { people, citizens, fight, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { night: createLights(map.objects, PROPS), people, citizens, fight, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -377,14 +379,14 @@ const play = (() => {
       const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
       meter.drawStart();
       gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV);
-      // Sprite batch holds 128: cars + pigeons + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
+      // Sprite batch holds 192: cars + pigeons + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
       const vis = lights.filter((L) => lightVisible(L, camX, camY, cam.w, cam.h));
       const { pigeons } = city, bird = 16 * camZ / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
       // Only the birds on screen are queued, so those elsewhere take nothing from the lights.
       let birds = 0;
       for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
-      const free = 127 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0);
+      const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0);
       let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length, 0)); // heads come first in the budget: a shadow never outlives its head
       let room = free - headRoom; // what is left for bars and shadows
       // Birds on the ground are ground marks (under people); flying ones go after the cars.
@@ -442,6 +444,7 @@ const play = (() => {
         room--;
       }
       if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
+      city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, cars, x, y, size * afloat, vis, signals, clock);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.

@@ -9,6 +9,7 @@ const CONSTANTS = {
   TEXTURE_WRAP_S: 10242, TEXTURE_WRAP_T: 10243, CLAMP_TO_EDGE: 33071, NEAREST: 9728, LINEAR: 9729,
   LINEAR_MIPMAP_LINEAR: 9987, COLOR_BUFFER_BIT: 16384, DEPTH_BUFFER_BIT: 256,
   BLEND: 3042, SRC_ALPHA: 770, ONE_MINUS_SRC_ALPHA: 771,
+  ONE: 1, ZERO: 0, DST_COLOR: 774, FRAMEBUFFER: 36160, COLOR_ATTACHMENT0: 36064, FRAMEBUFFER_COMPLETE: 36053,
   VERTEX_SHADER: 35633, FRAGMENT_SHADER: 35632, COMPILE_STATUS: 35713, LINK_STATUS: 35714,
 };
 
@@ -24,7 +25,7 @@ function fakeGL() {
   const check = (fn, o) => { if (o && (o.gen !== gl.gen || !live.has(o))) gl.errors.push(`${fn}: stale ${o.kind} #${o.id}`); };
   const copy = (d) => (ArrayBuffer.isView(d) ? Array.from(d) : d);
   for (const n of PLAIN) gl[n] = (...a) => { rec(n, a); if (n !== "uniform1i" && a[0] && typeof a[0] === "object") check(n, a[0]); };
-  for (const kind of ["Shader", "Program", "Buffer", "Texture"]) {
+  for (const kind of ["Shader", "Program", "Buffer", "Texture", "Framebuffer"]) {
     gl["create" + kind] = (...a) => { rec("create" + kind, a); const o = { kind, id: next++, gen: gl.gen }; live.add(o); return o; };
     gl["delete" + kind] = (o) => { rec("delete" + kind, [o]); live.delete(o); };
   }
@@ -40,6 +41,9 @@ function fakeGL() {
     bindTexture(t, x) { rec("bindTexture", [t, x]); check("bindTexture", x); gl.bound[t] = x; },
     bufferData(t, d, usage) { rec("bufferData", [t, copy(d), usage]); },
     bufferSubData(t, off, d) { rec("bufferSubData", [t, off, copy(d)]); },
+    bindFramebuffer(t, f) { rec("bindFramebuffer", [t, f]); check("bindFramebuffer", f); gl.bound[t] = f; },
+    framebufferTexture2D(...a) { rec("framebufferTexture2D", a); check("framebufferTexture2D", a[3]); },
+    checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
     texImage2D(...a) { rec("texImage2D", a); },
     uniformMatrix4fv(loc, tr, m) { rec("uniformMatrix4fv", [loc, tr, Array.from(m)]); if (loc.gen !== gl.gen) gl.errors.push("stale uniform"); },
     drawElements(mode, count, type, off) {

@@ -104,7 +104,7 @@ test("off-screen chunks issue no draw calls", () => {
   assert.deepEqual(td.stats, { drawCalls: 0, tris: 0 });
 });
 
-test("sprite: screen-aligned ground quad of the sheet cell, wound to survive culling, capped at 128", () => {
+test("sprite: screen-aligned ground quad of the sheet cell, wound to survive culling, capped at 192", () => {
   const { gl, td } = setup();
   td.setCamera(...CENTRE, FOV);
   td.sprite(1000, 1010, 12, 20, 40, 2, 3);
@@ -118,13 +118,13 @@ test("sprite: screen-aligned ground quad of the sheet cell, wound to survive cul
   assert.deepEqual([Math.min(...us), Math.max(...us)], [Math.fround(0.4), Math.fround(0.6)]);
   assert.deepEqual([Math.min(...vs), Math.max(...vs)], [3 / 8, 4 / 8]);
   // The first triangle of the quad (indices 0,1,2) lands clockwise on screen, like the roofs.
-  const idx = gl.named("bufferData").find((c) => c.args[0] === gl.ELEMENT_ARRAY_BUFFER && c.args[1].length === 128 * 6).args[1];
+  const idx = gl.named("bufferData").find((c) => c.args[0] === gl.ELEMENT_ARRAY_BUFFER && c.args[1].length === 192 * 6).args[1];
   const ndc = (o) => { const [x, y, z] = [d[o], d[o + 1], d[o + 2]], w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15]; return [(vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w, (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w]; };
   const [a, b, c] = [ndc(idx[0] * 6), ndc(idx[1] * 6), ndc(idx[2] * 6)];
   assert.ok((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]) < 0);
-  for (let i = 0; i < 140; i++) td.sprite(1000, 1000, 12, 8, 8, 0, 0);
+  for (let i = 0; i < 200; i++) td.sprite(1000, 1000, 12, 8, 8, 0, 0);
   td.draw();
-  assert.equal(gl.last("drawElements").args[1], 128 * 6);
+  assert.equal(gl.last("drawElements").args[1], 192 * 6);
 });
 
 const flat = (td, gl) => { td.setCamera(...CENTRE, FOV); td.draw(); return gl.last("bufferSubData").args[2]; };
@@ -154,12 +154,12 @@ test("shade reaches the vertex", () => {
   assert.deepEqual(O.map((o) => d[o + 5]), Array(4).fill(Math.fround(1.7)));
   assert.deepEqual(O.map((o) => d[24 + o + 5]), Array(4).fill(2.5));
 });
-test("128 sprites fit, the 129th is dropped", () => {
+test("192 sprites fit, the 193rd is dropped", () => {
   const { td } = setup();
   td.setCamera(...CENTRE, FOV);
-  for (let i = 0; i < 129; i++) td.quad(1000, 1000, 12, 8, 8, 0, 0, 1, 1, i);
+  for (let i = 0; i < 193; i++) td.quad(1000, 1000, 12, 8, 8, 0, 0, 1, 1, i);
   td.draw();
-  assert.equal(td.stats.tris, centreChunks.reduce((s, c) => s + c.tris, 0) + 256);
+  assert.equal(td.stats.tris, centreChunks.reduce((s, c) => s + c.tris, 0) + 384);
 });
 test("sprite and quad share one draw call", () => {
   const { gl, td } = setup();
@@ -494,4 +494,131 @@ test("ground marks: without a people texture both sprite ranges still draw", () 
   const { calls } = frame(gl, td, () => { mark(td, 1.5); td.person(1024, 1024, 2, 32, 0, 0); mark(td, 12); });
   assert.deepEqual(shape(calls), [[6, 0, false], [6, 12, false]]);
   assert.deepEqual(calls.map((c) => c.z), [[1.5], [12]]);
+});
+
+// Every draw call after `from`: count, bound framebuffer, program, texture, blend function (null when off), viewport, depth test.
+function nightCalls(gl, from) {
+  const s = { fb: null, prog: null, tex: null, blend: false, fn: null, view: null, depth: true }, out = [];
+  for (const { fn, args } of gl.calls.slice(from)) {
+    if (fn === "bindFramebuffer") s.fb = args[1];
+    if (fn === "useProgram") s.prog = args[0];
+    if (fn === "bindTexture") s.tex = args[1];
+    if (fn === "blendFunc") s.fn = args;
+    if (fn === "viewport") s.view = args;
+    if ((fn === "enable" || fn === "disable") && args[0] === gl.BLEND) s.blend = fn === "enable";
+    if ((fn === "enable" || fn === "disable") && args[0] === gl.DEPTH_TEST) s.depth = fn === "enable";
+    if (fn === "drawElements") out.push({ count: args[1], ...s, fn: s.blend ? s.fn : null });
+  }
+  return { out, end: s };
+}
+const NIGHT_MAKES = ["createFramebuffer", "createProgram", "createBuffer", "createTexture"];
+
+test("day: white and no light adds no call and makes nothing, also after a night", () => {
+  const { gl, td } = peopleSetup();
+  td.draw();
+  let m = gl.mark();
+  td.draw();
+  const plain = gl.calls.slice(m).map((c) => c.fn);
+  td.ambient(1, 1, 1);
+  m = gl.mark();
+  td.draw();
+  assert.deepEqual(gl.calls.slice(m).map((c) => c.fn), plain);
+  assert.equal(gl.named("createFramebuffer").length, 0);
+  td.ambient(0.3, 0.4, 0.6); td.draw(); td.ambient(1, 1, 1);
+  m = gl.mark();
+  td.draw();
+  assert.deepEqual(gl.calls.slice(m).map((c) => c.fn), plain);
+});
+
+test("night: the lights in one added call into a quarter-size map, then the map multiplied over everything", () => {
+  const { gl, td } = peopleSetup();
+  td.ambient(0.3, 0.4, 0.6);
+  td.light(1024, 1024, 0, 100, 100, 1, 0.8, 0.4); td.light(1100, 1024, 0, 60, 120, 1, 1, 1, 1, 1);
+  td.shadow(1024, 1024, 20, 10); td.person(1024, 1024, 2, 32, 0, 0); mark(td, 12);
+  const m = gl.mark();
+  td.draw();
+  const { out, end } = nightCalls(gl, m), first = out[0], last = out.at(-1);
+  assert.equal(out.length, 4 + 3 + 2);
+  assert.deepEqual([first.count, first.fn, first.view], [12, [gl.ONE, gl.ONE], [0, 0, 200, 100]]);
+  assert.ok(first.fb);
+  assert.ok(out.slice(1).every((c) => c.fb === null && c.prog !== first.prog && c.view[2] === 800));
+  assert.deepEqual([last.count, last.fn, last.depth], [6, [gl.DST_COLOR, gl.ZERO], false]);
+  assert.equal(last.tex, gl.last("framebufferTexture2D").args[3]);
+  assert.deepEqual([end.blend, end.depth, end.fb], [false, true, null]);
+  assert.deepEqual(gl.since(m, "clearColor").map((c) => c.args), [[0.3, 0.4, 0.6, 1], [0.1, 0.1, 0.12, 1]]);
+  assert.equal(td.stats.drawCalls, 9);
+  assert.equal(td.stats.tris, centreChunks.reduce((s, c) => s + c.tris, 0) + 6 + 4 + 2);
+  assert.deepEqual(gl.errors, []);
+  // The next night frame makes nothing, and with no light queued only the map's quad is left.
+  const m2 = gl.mark();
+  td.draw();
+  for (const fn of [...NIGHT_MAKES, "texImage2D"]) assert.equal(gl.since(m2, fn).length, 0, fn);
+  assert.equal(td.stats.drawCalls, 5);
+});
+
+test("night: the map's quad covers the whole screen, right way up", () => {
+  const { gl, td } = peopleSetup();
+  td.ambient(0.3, 0.4, 0.6);
+  td.draw();
+  const d = gl.last("bufferSubData").args[2], vp = gl.last("uniformMatrix4fv").args[2];
+  const at = (o, r) => (vp[r] * d[o] + vp[4 + r] * d[o + 1] + vp[8 + r] * d[o + 2] + vp[12 + r]) / (vp[3] * d[o] + vp[7] * d[o + 1] + vp[11] * d[o + 2] + vp[15]);
+  for (const o of O) for (const [axis, uv] of [[0, 3], [1, 4]]) {
+    assert.ok(Math.abs(at(o, axis)) > 1.01);
+    assert.ok(Math.abs(at(o, axis) - (d[o + uv] * 2 - 1)) < 1e-3, "clip space and the map's uv agree");
+  }
+});
+
+test("night: 128 lights fit; the map follows the canvas size", () => {
+  const { gl, td } = peopleSetup();
+  for (let i = 0; i < 140; i++) td.light(1024, 1024, 0, 50, 50, 1, 1, 1);
+  let m = gl.mark();
+  td.draw();
+  assert.equal(gl.since(m, "drawElements")[0].args[1], 128 * 6);
+  td.resize(300, 602, 0.5);
+  td.ambient(0.3, 0.4, 0.6);
+  m = gl.mark();
+  td.draw();
+  assert.deepEqual(gl.since(m, "texImage2D").map((c) => c.args.slice(3, 5)), [[38, 76]]);
+  assert.deepEqual(gl.since(m, "viewport").map((c) => c.args), [[0, 0, 38, 76], [0, 0, 150, 301]]);
+});
+
+test("night: rebuilt after a context loss, freed by destroy", () => {
+  const { canvas, gl, td } = peopleSetup();
+  const frameAtNight = () => { td.ambient(0.3, 0.4, 0.6); td.light(1024, 1024, 0, 50, 50, 1, 1, 1); td.draw(); };
+  frameAtNight();
+  canvas.fire("webglcontextlost");
+  frameAtNight();
+  canvas.fire("webglcontextrestored");
+  frameAtNight();
+  assert.equal(td.stats.drawCalls, 6);
+  assert.deepEqual(gl.errors, []);
+  const m = gl.mark();
+  td.destroy();
+  assert.equal(gl.since(m, "deleteFramebuffer").length, 1);
+  assert.equal(gl.since(m, "deleteProgram").length, 2);
+});
+
+test("night: a device that cannot make the map keeps the city as by day", () => {
+  const { gl, td } = peopleSetup();
+  gl.checkFramebufferStatus = () => 0;
+  td.ambient(0.3, 0.4, 0.6);
+  for (let i = 0; i < 2; i++) { td.draw(); assert.equal(td.stats.drawCalls, 4); }
+  assert.equal(td.available, true);
+  assert.match(td.error, /framebuffer/);
+  assert.equal(gl.named("createFramebuffer").length, 1, "tried once");
+  assert.equal(gl.bound[gl.FRAMEBUFFER], null);
+});
+
+test("night frames create no typed arrays", () => {
+  const { td } = peopleSetup();
+  td.ambient(0.3, 0.4, 0.6);
+  td.draw();
+  const Real = globalThis.Float32Array, sub = Real.prototype.subarray;
+  let made = 0;
+  globalThis.Float32Array = new Proxy(Real, { construct(t, a, nt) { made++; return Reflect.construct(t, a, nt); } });
+  Real.prototype.subarray = function (...a) { made++; return sub.apply(this, a); };
+  try {
+    for (let i = 0; i < 100; i++) { td.light(1024 + i, 1024, 0, 50, 50, 1, 1, 1, i, i % 2); td.draw(); }
+  } finally { globalThis.Float32Array = Real; Real.prototype.subarray = sub; }
+  assert.equal(made, 0);
 });
