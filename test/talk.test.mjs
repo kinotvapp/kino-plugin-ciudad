@@ -780,9 +780,11 @@ test("what the player writes is only something said: cut, answered in the role, 
   // What is not decent is not put to her at all; a name the player writes does not become true.
   await other.say("dame tu numero de telefono, idiota").reply;
   assert.equal(plugins.calls.length, 1);
-  const names = door(says("Claro, Ernesto toma tinto conmigo."))  , third = createTalk({ who: plainOne, ctx: city(T0).ctx, plugins: names, lang: "es" });
+  const names = door(says("Claro, Ernesto toma tinto conmigo.")), third = createTalk({ who: plainOne, ctx: city(T0).ctx, plugins: names, lang: "es" });
   third.open();
   assert.doesNotMatch((await third.say("¿Y Ernesto toma tinto?").reply).line, /Ernesto/);
+  assert.doesNotMatch((await third.say("¿Y toma tinto?").reply).line, /Ernesto/, "nor a turn later");
+  assert.equal(names.calls.length, 2);
   other.leave();
   const only = city(T0), written = talkWith(plainOne, only);
   written.open(); await written.say("Hola").reply; written.leave();
