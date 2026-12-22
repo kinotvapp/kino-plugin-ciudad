@@ -13,6 +13,14 @@ export function buildLanes(cols, rows, isRoad) {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) road[r * cols + c] = isRoad(c, r) ? 1 : 0;
   const R = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && road[r * cols + c] === 1;
 
+  // A crosswalk's refuge in the median of a 5-wide road (2 road cells each side, the median road again along the road)
+  // counts as road, or each half would pass for a 2-wide street.
+  const real = road.slice(), Q = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && real[r * cols + c] === 1;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (!Q(c, r)) for (const [dx, dy] of [DIR[1], DIR[2]]) {
+    const across = (k) => Q(c + dy * k, r + dx * k), along = (s) => [1, 2, 3].some((k) => Q(c + dx * k * s, r + dy * k * s));
+    if ([1, 2, -1, -2].every(across) && !across(3) && !across(-3) && along(1) && along(-1)) road[r * cols + c] = 1;
+  }
+
   // run length and index inside the run, along one axis
   const wH = new Int16Array(cols * rows), iH = new Int16Array(cols * rows);
   const wV = new Int16Array(cols * rows), iV = new Int16Array(cols * rows);
@@ -28,12 +36,12 @@ export function buildLanes(cols, rows, isRoad) {
     for (let k = r; k < e; k++) { wV[k * cols + c] = e - r; iV[k * cols + c] = k - r; }
     r = e;
   }
-  const lanePair = (w) => (w <= 3 ? [0, w - 1] : [Math.floor(w / 2) - 1, Math.floor(w / 2)]);
+  const lanePair = (w) => (w <= 3 || w === 5 ? [0, w - 1] : [Math.floor(w / 2) - 1, Math.floor(w / 2)]);
 
   const nodes = [];
   const index = new Map(); // (r * cols + c) * 4 + dir -> node index
   const key = (c, r, d) => (r * cols + c) * 4 + d;
-  const add = (c, r, d) => { index.set(key(c, r, d), nodes.length); nodes.push({ c, r, dir: d, next: [], prev: [] }); };
+  const add = (c, r, d, wide) => { index.set(key(c, r, d), nodes.length); nodes.push({ c, r, dir: d, next: [], prev: [], ...(wide && { wide }) }); };
 
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const i = r * cols + c;
@@ -41,25 +49,37 @@ export function buildLanes(cols, rows, isRoad) {
     const h = wH[i], v = wV[i];
     if (h >= 2 && h <= 8 && v >= 2 * h + 2) {
       const [lo, hi] = lanePair(h);
-      if (iH[i] === lo) add(c, r, 2); else if (iH[i] === hi) add(c, r, 0);
+      if (iH[i] === lo) add(c, r, 2, h === 5); else if (iH[i] === hi) add(c, r, 0, h === 5);
     } else if (v >= 2 && v <= 8 && h >= 2 * v + 2) {
       const [lo, hi] = lanePair(v);
-      if (iV[i] === lo) add(c, r, 3); else if (iV[i] === hi) add(c, r, 1);
+      if (iV[i] === lo) add(c, r, 3, v === 5); else if (iV[i] === hi) add(c, r, 1, v === 5);
     }
   }
 
-  // junction extension: carry each lane through the crossing road cells
-  const seeds = nodes.slice(), fwd = [], back = [];
-  for (const s of seeds) {
-    const [dx, dy] = DIR[s.dir];
-    let c = s.c + dx, r = s.r + dy;
-    for (let n = 0; n < 8 && R(c, r) && !index.has(key(c, r, s.dir)); n++) { add(c, r, s.dir); fwd.push(nodes.at(-1)); c += dx; r += dy; }
+  // Where a 5-wide road goes on 3 wide, centred, its lanes sit one cell further out: a 3-wide lane carried into the 5-wide
+  // cells shifts over at the first full cross section, by a short leg with one turn allowed at each end.
+  const seeds = nodes.slice(), fwd = [], back = [], jogs = new Set(), jogTurns = new Set();
+  function jog(c, r, d, sgn) {
+    for (const t of [(d + 1) % 4, (d + 3) % 4]) {
+      const [px, py] = DIR[t], oc = c + px, or = r + py, o = index.get(key(oc, or, d));
+      if (o === undefined || o >= seeds.length || !nodes[o].wide || ![0, 1, 2, 3, 4].every((k) => Q(oc - px * k, or - py * k))) continue;
+      const [a, b] = sgn > 0 ? [[c, r], [oc, or]] : [[oc, or], [c, r]], v = sgn > 0 ? t : (t + 2) % 4;
+      for (const [x, y] of [a, b]) { add(x, y, v); jogs.add(y * cols + x); }
+      jogTurns.add(key(...a, d) * 4 + v).add(key(...b, v) * 4 + d);
+      return true;
+    }
+    return false;
   }
-  // T junction: a stem lane that starts at the cross street gets its entry cells carried back through it
-  for (const s of seeds) {
-    const [dx, dy] = DIR[s.dir];
-    let c = s.c - dx, r = s.r - dy;
-    for (let n = 0; n < 8 && R(c, r) && !index.has(key(c, r, s.dir)); n++) { add(c, r, s.dir); back.push(nodes.at(-1)); c -= dx; r -= dy; }
+  // junction extension: carry each lane through the crossing road cells; then, at a T junction, a stem lane that starts at
+  // the cross street gets its entry cells carried back through it
+  for (const [list, sgn] of [[fwd, 1], [back, -1]]) for (const s of seeds) {
+    const dx = DIR[s.dir][0] * sgn, dy = DIR[s.dir][1] * sgn;
+    let c = s.c + dx, r = s.r + dy;
+    for (let n = 0; n < 8 && R(c, r) && !index.has(key(c, r, s.dir)); n++) {
+      add(c, r, s.dir, s.wide); list.push(nodes.at(-1));
+      if (!s.wide && jog(c, r, s.dir, sgn)) break;
+      c += dx; r += dy;
+    }
   }
   // An overrun cell is kept only where a turn there leads onto a lane that runs on for 2 more cells: a bend, or a T's
   // stem turning left onto the cross street (on its own phase, signals.mjs).
@@ -70,6 +90,7 @@ export function buildLanes(cols, rows, isRoad) {
     ...fwd.filter((n) => !index.has(key(n.c + DIR[n.dir][0], n.r + DIR[n.dir][1], n.dir)) && !bendTo(n)),
     ...back.filter((n) => !index.has(key(n.c - DIR[n.dir][0], n.r - DIR[n.dir][1], n.dir)) && !sides(n.dir).some((t) => index.has(key(n.c, n.r, t)) && runs(n.c, n.r, t, -1))),
   ]);
+  for (const n of drop) if (jogs.has(n.r * cols + n.c)) drop.delete(n);
   if (drop.size) {
     const kept = nodes.filter((n) => !drop.has(n));
     nodes.length = 0; nodes.push(...kept);
@@ -86,7 +107,7 @@ export function buildLanes(cols, rows, isRoad) {
       if (s !== undefined) n.next.push(s);
       for (const d of [(n.dir + 1) % 4, (n.dir + 3) % 4]) {
         const t = index.get(key(n.c, n.r, d));
-        if (t !== undefined) n.next.push(t);
+        if (t !== undefined && (!jogs.has(n.r * cols + n.c) || jogTurns.has(key(n.c, n.r, n.dir) * 4 + d))) n.next.push(t);
       }
       if (n.next.length) continue;
       // dead end: turn around onto the nearest opposite-direction node to the driver's left
@@ -110,7 +131,7 @@ export function buildLanes(cols, rows, isRoad) {
   }
 
   const at = (c, r, d) => (c < 0 || r < 0 || c >= cols || r >= rows ? -1 : (index.get(key(c, r, d)) ?? -1));
-  return { nodes, at, cols, rows };
+  return { nodes, at, cols, rows, jogs };
 }
 
 export function laneCells(lanes) {

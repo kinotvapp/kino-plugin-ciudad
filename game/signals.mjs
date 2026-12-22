@@ -1,12 +1,14 @@
-// Traffic signals derived from the lane graph. Pure: no DOM; stateOf, leftStateOf, turnAt and exitOf allocate nothing.
+// Traffic signals derived from the lane graph. Pure: no DOM; stateOf, leftStateOf, greenAt, nextGreen, turnAt and exitOf
+// allocate nothing.
 // A junction is a cluster of lane cells holding nodes of two perpendicular dirs.
 // Approaches are ordered by the lane's travel dir (0 north-bound, 1 east, 2 south, 3 west) among those present.
 // Phases run in order, each a green, 2 s of yellow and 1 s of all-red. A 4-way: north-south straight and right (8 s),
 // east-west straight and right (8 s): 22 s, no left turns (on this grid two opposing lefts need each other's first cell,
 // so shared arrows starve one of them). A T: the through road straight and right (8 s), the arrow of the through
 // approach whose left leads into the stem (4 s), the stem left and right (8 s): 29 s. A left turn never shares a phase
-// with oncoming traffic. U-turns have no phase.
-const GO = 8000, ARROW = 4000, YELLOW = 2000, CLEAR = 1000;
+// with oncoming traffic. U-turns have no phase. A phase that drives across a 5-wide avenue has 2 s of all-red: a bus at
+// ~100 u/s needs up to 3.5 s for the crosswalk, the 5 cells and its own length.
+const GO = 8000, ARROW = 4000, YELLOW = 2000, CLEAR = 1000, CLEAR_WIDE = 2000;
 
 function mulberry32(a) {
   return () => {
@@ -21,12 +23,16 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
   const { nodes } = lanes;
   const dirsAt = new Uint8Array(cols * rows);
   for (const n of nodes) dirsAt[n.r * cols + n.c] |= 1 << n.dir;
-  const isJ = (m) => ((m & 5) && (m & 10)) ? 1 : 0; // a vertical and a horizontal dir on one cell
+  // a vertical and a horizontal dir on one cell, unless that is a lane shifting over (lanes.jogs)
+  const isJ = (k) => (dirsAt[k] & 5) && (dirsAt[k] & 10) && !lanes.jogs.has(k) ? 1 : 0;
+  // cells of a 5-wide road's outer lanes: bit 1 an up-down road, bit 2 a left-right one
+  const wideAt = new Uint8Array(cols * rows);
+  for (const n of nodes) if (n.wide) wideAt[n.r * cols + n.c] |= 1 << (n.dir & 1);
 
   // cluster junction cells; shortcut: Chebyshev distance <= 2 joins cells, because a 3-wide avenue
   // has lanes on columns 0 and 2 so one crossing is two non-adjacent cell pairs. Upgrade if blocks < 3 cells.
   const seedCells = [];
-  for (let i = 0; i < dirsAt.length; i++) if (isJ(dirsAt[i])) seedCells.push(i);
+  for (let i = 0; i < dirsAt.length; i++) if (isJ(i)) seedCells.push(i);
   const comp = new Map();
   const clusters = [];
   for (const s of seedCells) {
@@ -38,7 +44,12 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
         const c = c0 + dc, r = r0 + dr;
         if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
         const k = r * cols + c;
-        if (isJ(dirsAt[k]) && !comp.has(k)) { comp.set(k, clusters.length); members.push(k); }
+        if (isJ(k) && !comp.has(k)) { comp.set(k, clusters.length); members.push(k); }
+      }
+      // the two outer lanes of a 5-wide road cross in one junction
+      for (const [bit, dc, dr] of [[1, 4, 0], [1, -4, 0], [2, 0, 4], [2, 0, -4]]) {
+        const c = c0 + dc, r = r0 + dr, k = r * cols + c;
+        if (c >= 0 && r >= 0 && c < cols && r < rows && wideAt[members[q]] & wideAt[k] & bit && isJ(k) && !comp.has(k)) { comp.set(k, clusters.length); members.push(k); }
       }
     }
     clusters.push(members);
@@ -85,7 +96,8 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
     const phases = stem === undefined
       ? [[GO, [0, 2], []], [GO, [1, 3], []]]
       : [[GO, dirs.filter((d) => d !== stem), []], [ARROW, [], [(stem + 3) % 4]], [GO, [stem], [stem]]];
-    let at = 0;
+    let at = 0, wide = 0;
+    for (const x of cells) wide |= wideAt[x.r * cols + x.c];
     for (const a of approaches) a.goAt = a.goMs = a.leftAt = a.leftMs = -1;
     const list = phases.map(([green, go, left]) => {
       for (const a of approaches) {
@@ -93,7 +105,8 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
         if (left.includes(a.dir)) { a.leftAt = at; a.leftMs = green; }
       }
       const p = { at, green, go, left };
-      at += green + YELLOW + CLEAR;
+      // dir 0/2 (up-down) drives across a left-right road (bit 2), dir 1/3 across an up-down one; a left turn crosses either
+      at += green + YELLOW + (go.some((d) => wide & (d & 1 ? 1 : 2)) || (left.length && wide) ? CLEAR_WIDE : CLEAR);
       return p;
     });
     junctions.push({ cells, approaches, phases: list, cycle: at, offset: Math.floor(rng() * at) });
@@ -118,6 +131,21 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
     if (s < 0) return -1;
     const J = junctions[s >> 2], a = J.approaches[s & 3];
     return lamp(J, a.leftAt, a.leftMs, tMs);
+  }
+
+  // For what is not on the lane graph (the buses on an avenue's busway): junction J's straight-on lamp for travel dir, as
+  // stateOf; no such approach is always red.
+  const goOf = (J, dir) => { for (let q = 0; q < J.approaches.length; q++) if (J.approaches[q].dir === dir) return J.approaches[q]; return null; };
+  function greenAt(J, dir, tMs) {
+    const a = goOf(J, dir);
+    return a ? lamp(J, a.goAt, a.goMs, tMs) : 2;
+  }
+  // the first time >= tMs that lamp turns green, Infinity if never
+  function nextGreen(J, dir, tMs) {
+    const a = goOf(J, dir);
+    if (!a || a.goAt < 0) return Infinity;
+    const p = ((tMs + J.offset - a.goAt) % J.cycle + J.cycle) % J.cycle;
+    return p ? tMs + J.cycle - p : tMs;
   }
 
   // Movements: k = 0 straight on, 1 right, 3 left (a U-turn is never one). A turn happens at the first junction node
@@ -148,5 +176,5 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
     }
     return -1;
   }
-  return { junctions, stopOf, stateOf, leftStateOf, turnAt, exitOf };
+  return { junctions, stopOf, stateOf, leftStateOf, greenAt, nextGreen, turnAt, exitOf };
 }
