@@ -211,7 +211,7 @@ export function whoIs({ id, look, home, seen = home, house = null, address = nul
     id, first, last, sex, age, look, visitor: c.visitor, reason: reason && say(reason),
     lives: { key: home.key, name: home.name, stratum: home.stratum, home: house?.index ?? null, with: mate ? [mate.id] : [], address },
     civil: mate ? "married" : "single", spouse: mate?.id ?? null, family, pet: pet && { kind: pet.kind, name: pet.first, sex: pet.sex, coat: { key: pet.coat.key, ...say(pet.coat) } },
-    job: { title: say(c.job), kind: c.kind, place: c.place, hours: c.hours },
+    job: { key: c.job.key, title: say(c.job), kind: c.kind, place: c.place, hours: c.hours },
     traits: c.traits.map(say), nerve: c.nerve, likes: say(likes), worry: say(worry), wish: say(wish), story: say(story),
     speech: { form: c.form, words: words.map(say), pace: say(pick(PACES, c)) },
     favourites: { colour, animal: say(c.animal), food: say(c.food) },

@@ -186,7 +186,7 @@ test("they live at home; whoever is seen elsewhere has a reason, mostly their jo
 
 test("jobs fit age, stratum and hours", () => {
   for (const p of people) {
-    assert.ok(jobsOf(p).some((j) => inside(p.age, j.age) && inside(p.lives.stratum, j.s) && j.shifts.includes(p.job.hours) && j.place === p.job.place), `${p.age}, ${p.lives.key}: ${p.job.title.es}`);
+    assert.ok(jobsOf(p).some((j) => inside(p.age, j.age) && inside(p.lives.stratum, j.s) && j.shifts.includes(p.job.hours) && j.place === p.job.place && j.key === p.job.key), `${p.age}, ${p.lives.key}: ${p.job.title.es}`);
     if (isA(p, "retired")) assert.ok(p.age >= 60);
     assert.equal(p.job.kind, ["study", "retired", "home"].find((tag) => isA(p, tag)) ?? "work", p.job.title.es);
   }

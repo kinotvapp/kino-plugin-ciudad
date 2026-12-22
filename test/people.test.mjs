@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { hash, sectorOf } from "../game/citizens.mjs";
 import { describe } from "../game/describe.mjs";
-import { HAS } from "../game/identity-data.mjs";
+import { HAS, JOBS, LIKES, STORIES, WISHES, WORRIES } from "../game/identity-data.mjs";
 import { couple, whoIs } from "../game/identity.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import { createPlaces } from "../game/places.mjs";
@@ -36,6 +36,19 @@ test("the two cinemas have people for everything, and few projectionists", () =>
   const staff = (en) => people.filter((p) => p.job.title.en === en).length, projectionists = staff("cinema projectionist");
   assert.ok(projectionists >= 2 && projectionists <= 4, `${projectionists} projectionists`);
   for (const en of ["cinema ticket seller", "popcorn seller", "cinema usher", "cinema cleaner"]) assert.ok(staff(en) >= 2, `${staff(en)}: ${en}`);
+});
+
+test("somebody for every kind of street stall, and cooks, waiters and cashiers for the restaurants", () => {
+  const at = (...kinds) => people.filter((p) => kinds.includes(p.job.place)), stalls = at("stall"), tables = at("corrientazo", "panaderia", "cafe");
+  assert.ok(stalls.length >= 32 && stalls.length <= 48, `${stalls.length} at the stalls`);
+  assert.ok(tables.length >= 32 && tables.length <= 48, `${tables.length} in the restaurants`);
+  const goods = ["ice-cream", "arepas", "wafers", "fruit", "coffee", "empanadas", "sweets", "flowers"]; // what a stall `sells` on the map and in prices.mjs
+  assert.deepEqual(new Set(stalls.map((p) => p.job.key)), new Set(goods));
+  for (const kind of ["corrientazo", "panaderia", "cafe"]) for (const what of [/^(coc|pan)/, /^mes/, /^caj/]) assert.ok(at(kind).some((p) => what.test(p.job.title.es)), `${kind} ${what}`);
+  for (const key of [...goods, "lunch-cashier", "cafe-cook", "cafe-waiter", "cafe-cashier", "bakery-waiter", "bakery-cashier"]) {
+    const { tags } = JOBS.find((j) => j.key === key), own = [...STORIES, ...LIKES, ...WORRIES, ...WISHES].filter((l) => l.job?.some((t) => tags.includes(t) && t !== "work" && t !== "street"));
+    assert.ok(own.length >= 2, `${key} has ${own.length} lines`);
+  }
 });
 
 test("described in both languages with what they are", () => {
