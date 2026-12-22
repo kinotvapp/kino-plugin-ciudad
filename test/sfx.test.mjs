@@ -287,3 +287,20 @@ test("the thuds carry on a phone speaker: enough of their first 60 ms is above 3
   const steep = rms("zap", 2);
   for (const [name, share] of [["punch", 2 / 3], ["kick", 2 / 3], ["bump", 1 / 3], ["splash", 2 / 3]]) assert.ok(rms(name, 2) >= steep * share, `${name} ${(rms(name, 2) / steep).toFixed(2)} of zap, two poles`);
 });
+
+test("the engine: two oscillators and no buffer, one pair however many frames; gone with him, the mute, the focus or the scene", async () => {
+  const kino = fakeKino(), { ac, sfx } = make({ kino }), made = [];
+  const glide = () => ({ value: 0, to: [], setTargetAtTime(v) { this.to.push(v); } });
+  ac.createOscillator = () => { const o = node({ frequency: glide(), started: 0, stopped: 0, start() { this.started++; }, stop() { this.stopped++; this.onended?.(); } }); made.push(o); return o; };
+  ac.createBiquadFilter = () => node({ frequency: glide() });
+  const gain = ac.createGain;
+  ac.createGain = () => { const g = gain(); g.gain.setTargetAtTime = () => {}; return g; };
+  await sfx.ready;
+  const e = { hz: 60, cut: 600, gain: 0.05 }, on = () => made.filter((o) => o.started && !o.stopped).length, before = ac.sources.length;
+  for (let k = 0; k < 100; k++) { e.hz = 60 + Math.floor(k / 10) * 5; sfx.engine(e); }
+  assert.deepEqual([made.length, on(), made[0].frequency.to.length, ac.sources.length], [2, 2, 10, before], "set only when it changes");
+  sfx.engine(null); sfx.engine(null);
+  assert.equal(on(), 0);
+  for (const off of [() => sfx.stopAll(), () => { sfx.setMuted(true); sfx.engine(e); }, () => { sfx.setMuted(false); sfx.engine(e); kino.focus({ focus: "loss" }); sfx.engine(e); }]) { if (!sfx.muted) sfx.engine(e); off(); assert.equal(on(), 0, String(off)); }
+});
+test("no oscillators: he drives without an engine, and nothing breaks", async () => { const { sfx } = make(); await sfx.ready; sfx.engine({ hz: 60, cut: 600, gain: 0.05 }); sfx.engine(null); sfx.stopAll(); });

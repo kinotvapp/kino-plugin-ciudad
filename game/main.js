@@ -35,11 +35,12 @@ import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 import { createSfx } from "./sfx.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
-import { createSoundEvents } from "./sound-events.mjs";
+import { createSoundEvents, HORN } from "./sound-events.mjs";
 import { createFistButton, drawEnergy, toView } from "./fight-hud.mjs";
 import { cellFor, createCarhits } from "./carhits.mjs";
 import { createDrivers } from "./drivers.mjs";
-import { createDriving } from "./driving.mjs";
+import { createDriving, topOf } from "./driving.mjs";
+import { engineOf } from "./engine-sound.mjs";
 import { createStanding, fades } from "./standing.mjs";
 import { createTaking } from "./taking.mjs";
 import { createFight } from "./fight.mjs";
@@ -139,6 +140,8 @@ const play = (() => {
   const saveAll = (leaving) => { if (leaving) talking.stop(); clock.save(leaving); memory.save(leaving); city?.people.save(leaving); };
   kino.app.onPause?.(() => saveAll(true));
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
+  const motor = { hz: 0, cut: 0, gain: 0 };
+  let hornMs = 0, brakeMs = 0; // until his horn, and his brakes, are heard again
   let sinceTidy = 0, sunk = null; // sunk: the vehicle he has driven into the lake, while it goes under
   const ahead = { x: 0, y: 0 }, box = { x: 0, y: 0, w: 0, h: 0 }; // where the camera looks ahead of the car he drives; the box around that car
   let camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
@@ -472,7 +475,11 @@ const play = (() => {
       city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9);
       city.drivers.update();
       city.carhits.update(dt, kinoState, seen, fight);
-      if (driving.on) city.citizens.beware(driving, dt);
+      const met = driving.on && city.citizens.beware(driving, dt);
+      hornMs -= dt; brakeMs -= dt;
+      sfx.engine(driving.on ? engineOf(driving.vehicle.kind, driving.speed, topOf(driving.vehicle.kind), motor) : null);
+      if (met && hornMs <= 0) { hornMs = 3000; playAt(HORN[driving.vehicle.kind], driving.x, driving.y, 0.7); }
+      if (driving.on && driving.braking && brakeMs <= 0) { brakeMs = 1500; playAt("brake", driving.x, driving.y, 0.5, 1.25); }
       fight.update(dt, kinoState, city.vehicles, driving);
       city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit

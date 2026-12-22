@@ -57,8 +57,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 52632,
-      "sha256": "f3f41394bd77c8f3ca9bc970bae1ca33c546368fb9b87fbbeda22e8cf8ee8a49"
+      "bytes": 52752,
+      "sha256": "f2940da5063a3e2ce5adf5d8ecd468714b01b1efcef5b19ab2629e61e4a0ed5d"
     },
     {
       "path": "game/city-art.mjs",
@@ -102,8 +102,13 @@
     },
     {
       "path": "game/driving.mjs",
-      "bytes": 12114,
-      "sha256": "055972ff933a1a166f3dc3e8fe808c5573c4534b5e32d003be7affff78e3d328"
+      "bytes": 12365,
+      "sha256": "ea36f98e2cd53e0b14df40b569182ff0bc850857c9a24ff1a7f5dda9d5f2439f"
+    },
+    {
+      "path": "game/engine-sound.mjs",
+      "bytes": 912,
+      "sha256": "d09d04f9d72c58ac7686456f5c37e555ffb232826ad7aca7d8b8d23e61593421"
     },
     {
       "path": "game/fight-hud.mjs",
@@ -252,8 +257,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 58080,
-      "sha256": "27eb35d5af03db26e64df09eff37e9086a49a0a94d02a7607d035939ae7cb4e0"
+      "bytes": 58671,
+      "sha256": "da931e048afa739ad45a8ccf4e72a05f64df94cd0bde35167cdaf8be5684b911"
     },
     {
       "path": "game/memory.mjs",
@@ -342,8 +347,8 @@
     },
     {
       "path": "game/sfx.mjs",
-      "bytes": 13687,
-      "sha256": "f0733f03c48fe2e62049c1fd3f569dd9af02eb37d1a42ad18d9ed511ecfe60f2"
+      "bytes": 15143,
+      "sha256": "ba9b875938c3272c89af1e004b7cc0b40c263d40306d12284e20f29f175211fc"
     },
     {
       "path": "game/shops.mjs",
@@ -357,8 +362,8 @@
     },
     {
       "path": "game/sound-events.mjs",
-      "bytes": 6254,
-      "sha256": "b28fb96ecfc481befa0ab48c8a40f8f224e28f0dcd8582defe69c28fbf20ca99"
+      "bytes": 6261,
+      "sha256": "8c453d95350731f0a8638e6f911b28433ff47ff9f82769c9aff6f1b9a699f5c1"
     },
     {
       "path": "game/sounds/ambience.mp3",

@@ -1390,6 +1390,12 @@ test("at the wheel he runs somebody over: thrown, his doing in their memory, a t
   }
   hold(0, 0); sfx.play = play;
   assert.ok(over >= 2 && clear >= 2 && heard.filter((n) => n === "kick").length >= over, `${over} under it, ${clear} clear of it`);
+  // His horn for who comes into his way, not at every one; his brakes when he brakes hard.
+  const horns = heard.filter((n) => n === "horn-car").length;
+  assert.ok(horns >= 2 && horns <= 12, `${horns} horns`);
+  heard.length = 0; sfx.play = (name, at) => { heard.push(name); play(name, at); };
+  hold(1, 0); until(() => driving.speed > 180, 200); hold(-1, 0); step(20); sfx.play = play; hold(0, 0);
+  assert.equal(heard.filter((n) => n === "brake").length, 1, `${heard}`);
 });
 
 test("whoever waits at a stop in view is gone when the buseta is beside them: not one that is still coming, nor one across the street", async () => {

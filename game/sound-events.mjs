@@ -9,7 +9,7 @@ const HORN_GAP_MS = 2000, HORN_WAIT_MS = 8000, HORN_NEAR = 8, TOUCH_REARM_MS = 3
 const BRAKE_HARD = 350, BRAKE_CALM = 100, BRAKE_MIN_SPEED = 60, BRAKE_NEAR = 4, BRAKE_GAP_MS = 3000; // u/s^2, u/s, tiles
 const AMB_NEAR = 8, AMB_FULL = 5, AMB_MIN = 0.4; // tiles; cars for full level; level with no car near
 const PASS = { heavy: "passby-bus", moto: "passby-moto", car: "passby-car" };
-const HORN = { heavy: "horn-bus", moto: "horn-moto", car: "horn-car" };
+export const HORN = { heavy: "horn-bus", moto: "horn-moto", car: "horn-car" };
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 export function createSoundEvents({ tile = 32, pool = 16 } = {}) {

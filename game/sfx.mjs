@@ -24,7 +24,7 @@ const newContext = () => {
 
 // Same shape as createSfx, silent: a device without Web Audio still plays the game.
 const silent = () => {
-  const api = { buffers: {}, muted: false, voices: 0, unlock() {}, diagState: () => ({ ctx: "none", sr: 0, bank: "ok", buffers: 0, voices: 0, started: 0, amb: "none", muted: false }), play() {}, stopAll() {}, ambience() {}, ambienceLevel() {}, setMuted(v) { api.muted = !!v; return Promise.resolve(); } };
+  const api = { buffers: {}, muted: false, voices: 0, unlock() {}, diagState: () => ({ ctx: "none", sr: 0, bank: "ok", buffers: 0, voices: 0, started: 0, amb: "none", muted: false }), play() {}, stopAll() {}, engine() {}, ambience() {}, ambienceLevel() {}, setMuted(v) { api.muted = !!v; return Promise.resolve(); } };
   api.ready = Promise.resolve(api);
   return api;
 };
@@ -75,6 +75,22 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
     else if (f === "duck") { ducked = true; applyMaster(); }
     else if (f === "gain") { focusLost = false; ducked = false; applyMaster(); ac.resume?.(); ambOn(); }
   });
+  // The engine: two oscillators a little apart, through a low-pass. No buffer, so nothing of the budget.
+  let motor = null;
+  const motorOff = () => {
+    if (!motor) return;
+    const { a, b, g } = motor, t = ac.currentTime;
+    motor = null;
+    a.onended = () => g.disconnect();
+    try { g.gain.setTargetAtTime(0, t, 0.05); a.stop(t + 0.3); b.stop(t + 0.3); } catch { /* already stopped */ }
+  };
+  const motorOn = () => {
+    const a = ac.createOscillator(), b = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+    a.type = b.type = "sawtooth"; f.type = "lowpass"; g.gain.value = 0;
+    a.connect(f); b.connect(f); f.connect(g); g.connect(bank.sfx || ac.destination);
+    a.start(); b.start();
+    motor = { a, b, f, g, hz: 0, gain: 0 };
+  };
   const voices = [];
   const drop = (v) => { const k = voices.indexOf(v); if (k >= 0) voices.splice(k, 1); };
   const api = {
@@ -122,8 +138,18 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
       voices: voices.length, started: diag.started, amb: amb ? "playing" : bank.buffers.ambience ? "stopped" : "none",
       ambReady: bank.buffers.ambience ? "buf" : "-", ambErr: diag.ambErr, muted: bank.muted, focus: diag.focus,
     }),
+    /** The engine of what he drives, every frame: { hz, cut, gain } of engine-sound.mjs, or null: none. */
+    engine(e) {
+      if (!e || bank.muted || focusLost || !ac.createOscillator || !ac.createBiquadFilter) return motorOff();
+      if (!motor) motorOn();
+      if (Math.abs(e.hz - motor.hz) < 0.5 && Math.abs(e.gain - motor.gain) < 0.002) return;
+      const t = ac.currentTime;
+      motor.hz = e.hz; motor.gain = e.gain;
+      motor.a.frequency.setTargetAtTime(e.hz, t, 0.05); motor.b.frequency.setTargetAtTime(e.hz * 1.013, t, 0.05);
+      motor.f.frequency.setTargetAtTime(e.cut, t, 0.05); motor.g.gain.setTargetAtTime(e.gain, t, 0.05);
+    },
     /** Stops every effect still playing (leaving the play scene). */
-    stopAll() { for (const v of voices.splice(0)) try { v.src.stop(); } catch { /* already ended */ } },
+    stopAll() { motorOff(); for (const v of voices.splice(0)) try { v.src.stop(); } catch { /* already ended */ } },
     /** Starts (true) or fades out (false) the city ambience; it starts once its buffer is decoded. */
     ambience(on) { wantAmb = on; if (on) ambOn(); else ambOff(true); },
     /** Ambience level 0..1 (cars near): written to its gain only when it moves by more than 0.01. */
