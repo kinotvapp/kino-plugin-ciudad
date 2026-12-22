@@ -21,9 +21,9 @@ const IN = 0, CALLED = 1, LOOKING = 2, OUT = 3, BACK = 4, LEFT = 5; // where the
 
 // Everything look() can say, made once: it is asked for every car in every frame.
 const LOOKS = Array.from({ length: 24 }, (_, i) => Object.freeze({ dents: Math.floor(i / 12), smoke: Math.floor(i / 4) % 3, door: i % 4 > 1, fallen: i % 2 === 1 }));
-/** Which drawing of a vehicle (vehicles.mjs) shows that look: the nearest there is, at worst the vehicle's own. */
-export function cellFor(v, { dents, door, fallen }) {
-  if (door && v.empty) return fallen && v.fallen ? v.fallen : v.empty; // a motorbike: nobody on it
+/** Which drawing of a vehicle (vehicles.mjs) shows that look: the nearest there is, at worst the vehicle's own. empty: it stands with nobody in it. */
+export function cellFor(v, { dents, door, fallen }, empty = false) {
+  if ((door || empty) && v.empty) return fallen && v.fallen ? v.fallen : v.empty; // a motorbike: nobody on it
   return (door ? (dents && v.dentedOpen) || v.open || (dents && v.dented) : dents && v.dented) || v;
 }
 

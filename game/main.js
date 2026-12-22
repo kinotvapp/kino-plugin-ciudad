@@ -631,7 +631,7 @@ const play = (() => {
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.
   // cell: its drawing, if it is to be another (Kino on the motorbike).
   function drawCar(car, cell) {
-    const v = car.vehicle, look = city.carhits.look(car), u = cell ?? cellFor(v, look), { dx = 0, width = v.width, length = v.length } = u, { zoom = 1 } = v;
+    const v = car.vehicle, look = city.carhits.look(car), u = cell ?? cellFor(v, look, car.empty), { dx = 0, width = v.width, length = v.length } = u, { zoom = 1 } = v;
     const plain = look.dents && !v.dented; // no drawing of its dents (the small bus, the motorbike): darker
     gl.quad(car.x + Math.cos(car.angle) * dx, car.y + Math.sin(car.angle) * dx, 2, width * zoom, length * zoom, u.u0, u.v0, u.u1, u.v1, car.angle - (u === v.fallen ? FALLEN : 0), plain ? 0.75 : 1);
   }

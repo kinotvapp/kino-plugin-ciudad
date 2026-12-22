@@ -403,6 +403,7 @@ test("the drawing for each look: the nearest the sheet has, at worst the vehicle
   assert.deepEqual(of(bus), [bus, bus, bus, bus]);
   assert.deepEqual(of(bike), [bike, bike, "empty", "empty"]);
   assert.equal(cellFor(bike, { dents: 1, door: true, smoke: 0, fallen: true }), "fallen");
+  assert.equal(cellFor(bike, { dents: 0, door: false, smoke: 0, fallen: false }, true), "empty", "parked: nobody on it");
 });
 
 // Whether that person could turn up in the streets now, asked with somebody else's hands.
@@ -506,4 +507,53 @@ test("a TransmiKino among the vehicles: a blow makes it honk, no more; and who g
   hits.hit("kick", w.kino.x, w.kino.y, 2);
   for (let t = 0; t < 1000; t += DT) { w.traffic.update(DT, 640, 640, 1e9, 1e9, t); hits.update(DT, w.kino, VIEW, w.fight); }
   assert.ok(car.halted && w.people().length === 0, "she got out in front of it");
+});
+
+// Kino in a car of his own, as driving.mjs has it.
+const his = (x, y, o = {}) => ({ uid: "his", on: true, vehicle: vehicle("suv-black"), x, y, hx: 0, hy: 1, angle: Math.PI, speed: 0, placed: true, ...o });
+
+test("a crash: both take by the blow, a brush only makes it honk; its driver gets out and waits beside it while Kino sits in his", () => {
+  const w = world(), car = w.car(0, 4, 18, 2), mine = his(car.x, car.y - 60);
+  w.hits.crash(car, 35, car.x, car.y - 24);
+  assert.deepEqual([w.hits.look(car).dents, w.told.length, w.hits.driver(car)], [0, 0, -1]);
+  w.hits.crash(car, 180, car.x, car.y - 24); w.hits.crash(mine, 180, car.x, car.y - 24);
+  assert.deepEqual([w.hits.look(car).dents, w.hits.look(mine).dents, w.told[0]], [1, 1, ["car", STUBBORN[0], "kino"]]);
+  Object.assign(w.kino, { x: mine.x, y: mine.y, alive: false, wheel: true });
+  assert.ok(w.run(4000, () => w.driver()) > 0, "they stay in");
+  const p = w.driver();
+  w.run(6000);
+  assert.ok(w.driver() === p && !w.fight.foe && Math.hypot(p.x - car.x, p.y - car.y) < 60 && car.halted, "they wait there");
+  Object.assign(w.kino, { x: mine.x - 30, y: mine.y, alive: true, wheel: false }); // he gets out
+  assert.ok(w.run(8000, () => w.fight.foe === p) > 0, "nothing to say to him");
+  for (let k = 0; k < 3; k++) w.hits.crash(mine, 240, 0, 0);
+  assert.ok(w.hits.broken(mine) && w.hits.look(mine).smoke === 2);
+});
+
+test("driven off while Kino crashed it: they get in again and go", () => {
+  const w = world(), car = w.car(0, 4, 18, 2);
+  Object.assign(w.kino, { x: car.x, y: car.y - 60, alive: false, wheel: true });
+  w.hits.crash(car, 150, car.x, car.y - 24); w.run(3000, () => w.driver());
+  w.kino.x = 1200; w.kino.y = 1200;
+  assert.ok(w.run(20000, () => w.hits.inCar(STUBBORN[0])) > 0);
+  w.run(5000);
+  assert.ok(!car.halted);
+});
+
+test("Kino takes it: its driver stays in the street, nobody's; the dents go with it by its name, wherever it is; the one put in its place is whole", () => {
+  const w = world(), car = w.car(0, 4, 18, 2), { uid } = car;
+  w.beside(0);
+  assert.equal(w.hits.empty(car), false);
+  w.kick(3); w.run(3000, () => w.driver());
+  assert.ok(w.hits.empty(car));
+  const p = w.driver();
+  w.hits.take(car); w.traffic.take(car);
+  const mine = his(300, 300, { uid });
+  assert.deepEqual([w.hits.look(mine), w.hits.inCar(p.id), w.citizens.held(p) && p.by === "car"], [{ dents: 1, smoke: 0, door: false, fallen: false }, undefined, false]);
+  w.run(200);
+  assert.equal(w.driver(), p);
+  w.car(0, 34, 20, 2); w.run(100);
+  assert.ok(car.uid !== uid && w.hits.look(car).dents === 0 && w.hits.look(mine).dents === 1);
+  const left = { ...mine, on: false, empty: true, halted: true };
+  w.hits.alarm(left); w.log.length = 0; w.run(1000);
+  assert.ok(w.log.includes("alarm") && w.hits.look(left).dents === 1);
 });

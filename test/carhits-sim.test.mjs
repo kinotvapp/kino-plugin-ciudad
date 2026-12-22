@@ -71,14 +71,15 @@ function play({ junction, seed, blows = true, queue = false, drives = false, fit
   const half = Math.hypot(cam.w, cam.h) / 2, stands = traffic.cars.map(() => 0), was = traffic.cars.map(() => ({ x: 0, y: 0, px: 0, py: 0 })), wasIn = new Map();
 
   const taking = drives && createTaking({ driving, standing, traffic, carhits: hits, me, free: (x, y) => { const b = { x: x - 4, y: y - 4, w: 8, h: 8 }; return !boxSolid(grid, b) && !lit.some((c) => c.placed && carOverlaps(c, b)); } });
-  let route = [], until = 0;
+  let route = [], until = 0, last = null, ram = false; // the one he has just left; does he go for the other cars?
   // At the wheel: along the lanes, now and then straight across whatever there is; then out.
   function driver() {
     const { nodes } = lanes, near = (n) => Math.hypot((nodes[n].c + 0.5) * T - driving.x, (nodes[n].r + 0.5) * T - driving.y);
     if (!route.length || near(route[0]) > 160) route = [nodes.reduce((b, _, n) => (near(n) < near(b) ? n : b), 0)];
     while (route.length < 6) { const { next } = nodes[route.at(-1)]; if (!next.length) break; route.push(next[Math.floor(rnd() * next.length)]); }
     while (route.length > 2 && near(route[0]) < 44) route.shift();
-    const q = nodes[route[Math.min(1, route.length - 1)]], dx = (q.c + 0.5) * T - driving.x + (rnd() < 0.02 ? 200 : 0), dy = (q.r + 0.5) * T - driving.y, d = Math.hypot(dx, dy) || 1;
+    const q = nodes[route[Math.min(1, route.length - 1)]], prey = ram && traffic.cars.find((c) => c.placed && Math.hypot(c.x - driving.x, c.y - driving.y) < 260), to = prey || { x: (q.c + 0.5) * T, y: (q.r + 0.5) * T };
+    const dx = to.x - driving.x, dy = to.y - driving.y, d = Math.hypot(dx, dy) || 1;
     if (clock > until) taking.press();
     driving.update(DT, dx / d, dy / d, 1);
     for (let k = 0; k < driving.crashes.count; k++) { const c = driving.crashes[k]; m.crashes++; if (!c.car.line && !c.car.empty) c.car.speed = 0; hits.crash(c.car, c.blow, c.x, c.y); hits.crash(driving, c.blow, c.x, c.y); }
@@ -88,10 +89,10 @@ function play({ junction, seed, blows = true, queue = false, drives = false, fit
   function takes() {
     me.x = driving.on ? me.x : kino.x - 4; me.y = driving.on ? me.y : kino.y - 4;
     const parkedOne = taking.can?.parked, e = taking.update(DT, kino.alive && !fight.foe && !fight.busy, 0);
-    if (e === "in") { m.taken++; if (parkedOne) m.parkedOnes++; until = clock + 4000 + rnd() * 16000; route = []; }
-    if (e === "out") m.gotOut++;
+    if (e === "in") { m.taken++; if (parkedOne) m.parkedOnes++; until = clock + 4000 + rnd() * 16000; route = []; ram = rnd() < 0.6; }
+    if (e === "out") { m.gotOut++; last = standing.list.at(-1).uid; }
     if (e === "stays") { m.stays++; until = clock + 1500; }
-    if (taking.can && !taking.busy && !driving.on) taking.press();
+    if (taking.can && !taking.busy && !driving.on && (taking.can.uid !== last || rnd() < 0.002)) taking.press();
     if (driving.on) driver(); else if (taking.busy) moveBox(me, taking.dx * 60 * DT / 1000, taking.dy * 60 * DT / 1000, grid);
     kino.x = me.x + 4; kino.y = me.y + 4;
     return driving.on || taking.busy;
@@ -102,7 +103,7 @@ function play({ junction, seed, blows = true, queue = false, drives = false, fit
     busy -= DT;
     if (busy <= 0) { // the next one: near him, at random or first in line; now and then he walks off for a while
       target = null;
-      const near = traffic.cars.filter((c) => c.placed && Math.hypot(c.x - kino.x, c.y - kino.y) < 420 && (!queue || c.speed < 5)).sort((a, b) => Math.hypot(a.x - kino.x, a.y - kino.y) - Math.hypot(b.x - kino.x, b.y - kino.y));
+      const near = (drives && rnd() < 0.5 ? standing.list : traffic.cars).filter((c) => c.placed && Math.hypot(c.x - kino.x, c.y - kino.y) < (drives ? 900 : 420) && (!queue || c.speed < 5)).sort((a, b) => Math.hypot(a.x - kino.x, a.y - kino.y) - Math.hypot(b.x - kino.x, b.y - kino.y));
       busy = 1500 + rnd() * 9000;
       if (near.length && (queue || rnd() < 0.7)) target = near[Math.floor(rnd() * Math.min(near.length, 4))];
     }
@@ -205,7 +206,7 @@ for (const [name, options] of [
 for (const [name, options] of [["the Centro", { junction: pick(0.45), seed: 11 }], ["the suburb", { junction: pick(0.1), seed: 12 }], ["by the avenue", { junction: pick(0.7), seed: 13 }]]) test(`real city, he steals and drives, ${name}: no vehicle twice or lost, nobody twice, and the streets flow again`, () => {
   const m = play({ ...options, drives: true });
   if (FULL) console.log("drives,", name, JSON.stringify(m));
-  assert.ok(m.taken >= 5 && m.taken - m.gotOut === 0 && m.crashes > 3, `${m.taken} taken, ${m.gotOut} left, ${m.crashes} crashes`);
+  assert.ok(m.taken >= 4 && m.taken - m.gotOut === 0 && m.crashes > 3, `${m.taken} taken, ${m.gotOut} left, ${m.crashes} crashes`);
   assert.ok(m.most <= 4 && m.standing <= 6);
   assert.deepEqual([m.halted, m.outside], [0, 0]);
   assert.ok(m.longest < CYCLE + 40000, `a car has stood for ${Math.round(m.longest / 1000)} s`);
