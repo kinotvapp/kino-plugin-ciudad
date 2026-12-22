@@ -92,7 +92,8 @@ for (const [seed, from] of [[7, 777777], [8, 12345]]) test(`24 hours of buses (s
     return { J, a: a * T, b: b * T };
   });
   const was = tr.buses.map(() => ({ placed: false, x: 0, y: 0, speed: 0, doors: false, since: 0, at: 0, seen: 0 })), left = [[], []], calls = new Map(), service = Array(24).fill(0), trips = [];
-  let nearest = Infinity;
+  const open = [];
+  let nearest = Infinity, shut = 0;
   for (let k = 0; k < 24 * 60000 / DAY_DT; k++) {
     const clock = from + k * DAY_DT, hour = clock === from ? 0 : (k * DAY_DT / 60000) % 24;
     tr.update(k ? DAY_DT : 0, clock, hour);
@@ -115,7 +116,9 @@ for (const [seed, from] of [[7, 777777], [8, 12345]]) test(`24 hours of buses (s
           const hall = cities[seed].map.objects.find((o) => ["station", "portal"].includes(o.type) && o.name === b.next.name);
           assert.ok(b.speed === 0 && Math.abs(b.x - hall.x - hall.w / 2) < 0.01, `${b.next.name}: not at the platform`);
           if (!w.doors) { w.since = k; calls.set(b.next.name, (calls.get(b.next.name) ?? 0) + 1); }
-        } else if (w.doors && w.since) assert.ok(Math.abs((k - w.since) * DAY_DT - 7000) < 60, `doors open ${(k - w.since) * DAY_DT}`);
+        } else if (w.doors && w.since) { const ms = (k - w.since) * DAY_DT; assert.ok(ms > 6940 && ms < 90000, `doors open ${ms}`); open.push(ms); }
+        // shut, but still standing by the platform it just served
+        if (!b.doors && b.speed === 0 && w.placed && !w.doors) { const o = cities[seed].map.objects.find((q) => q.type === "station" && Math.abs((b.x - q.x - q.w / 2) * b.hx - 32) <= 32); if (o && o.name !== b.next.name) shut++; }
       } else if (w.placed) {
         if (w.at) trips.push((k - w.at) * DAY_DT / 1000);
         assert.ok(cities[seed].map.objects.some((o) => o.type === "portal" && w.x - L / 2 >= o.x && w.x + L / 2 <= o.x + o.w), "turns in the street");
@@ -129,6 +132,8 @@ for (const [seed, from] of [[7, 777777], [8, 12345]]) test(`24 hours of buses (s
   assert.ok(nearest >= L - 0.5, `${nearest} between two`);
   assert.ok(Math.max(...trips) < 290, `${Math.max(...trips)} s one way`);
   assert.equal(calls.size, 7, "every station is served");
+  assert.equal(shut, 0, "stood by a platform with its doors shut");
+  if (FULL) console.log(`doors open ${(open.reduce((a, b) => a + b) / open.length / 1000).toFixed(1)} s on average, at most ${Math.max(...open) / 1000}`);
   for (const list of left) {
     for (const [a, b, least, most] of [[6, 9, 7, 10], [16, 19, 7, 10], [9, 16, 9, 13], [0, 4.5, 2, 4]]) assert.ok(between(list, a, b) >= least && between(list, a, b) <= most, `${between(list, a, b)} buses from ${a} to ${b}`);
   }
