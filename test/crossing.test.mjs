@@ -139,7 +139,7 @@ function simulate({ junction, seed, count = 20, looks = true }) {
   const half = Math.hypot(cam.w, cam.h) / 2, area = { x: cam.x - cam.w / 2 - 128, y: cam.y - cam.h / 2 - 128, w: cam.w + 256, h: cam.h + 256 };
   const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, seed, count, signals }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
   let clock = 0;
-  const citizens = createCitizens({ cols, rows, kinds, seed, mayCross: looks ? (c, r) => crossing.safe(c, r, traffic.cars, clock) : undefined });
+  const citizens = createCitizens({ cols, rows, kinds, seed, perSector: 3, mayCross: looks ? (c, r) => crossing.safe(c, r, traffic.cars, clock) : undefined });
   const kino = { x: -9000, y: -9000, vx: 0, vy: 0, running: false }, view = { x: cam.x - cam.w / 2, y: cam.y - cam.h / 2, w: cam.w, h: cam.h };
   // let: when each person on their way across was let onto the crosswalk; placed: when each car was last put on the map
   const letAt = new Map(), hits = new Set(), box = { x: 0, y: 0, w: 8, h: 8 }, placed = traffic.cars.map(() => ({ at: 0, x: 0, y: 0 }));

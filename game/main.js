@@ -50,7 +50,7 @@ globalThis.kino ??= {
 
 const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
-const LEAN = 12, MAX_CITIZENS = 64;
+const LEAN = 12, MAX_CITIZENS = 32;
 // The sound of each of the fight's events, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch" };
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true };
