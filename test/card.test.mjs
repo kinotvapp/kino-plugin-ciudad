@@ -320,3 +320,24 @@ test('dispose stops it reacting', () => {
   tap(400, 200);
   assert.equal(card.id, -1);
 });
+
+test('the button shows while it can be used; its finger is claimed, the card closes and it runs', () => {
+  const target = fakeTarget(), P = pointers({ target }), ran = [], claimed = [];
+  let able = true;
+  const card = createCard({ pointers: P, personAt: () => 4, lines: () => ({ card: ['Rosa, 40 años', 'x'], mood: null }), image: 'sheet',
+    action: { label: 'Conversar', can: () => able, run: (id) => ran.push(id) } });
+  P.onDown((q) => claimed.push(!!q.claimed));
+  target.down(1, 300, 200); target.up(1, 300, 200);
+  card.place(300, 250, 230);
+  const rects = [], texts = [], ctx = new Proxy({ fillRect: (...a) => rects.push(a), fillText: (s) => texts.push(s), measureText: () => ({ width: 40 }) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+  card.draw(ctx, 640, 360);
+  assert.ok(texts.includes('Conversar'));
+  const [x, y, w, h] = rects.at(-1);
+  assert.ok(h >= 40);
+  able = false; card.update(16); card.draw(ctx, 640, 360);
+  able = true; card.update(16); texts.length = 0; card.draw(ctx, 640, 360);
+  assert.ok(texts.includes('Conversar'), 'back again');
+  claimed.length = 0;
+  target.down(2, x + w / 2, y + h / 2);
+  assert.deepEqual([ran, claimed, card.id], [[4], [true], -1]);
+});
