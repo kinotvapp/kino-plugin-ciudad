@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { paintAtlas, isVerticalStreet } from "../game/city-art.mjs";
 
 function fakeCtx() {
@@ -108,4 +109,29 @@ test("isVerticalStreet tells which way a crosswalk's street runs", () => {
   const at = (g) => (c, r) => g[r]?.[c];
   for (const c of [1, 2]) assert.equal(isVerticalStreet(at(vertical), c, 0), true);
   for (const r of [1, 2]) assert.equal(isVerticalStreet(at(horizontal), 0, r), false);
+});
+
+test("isVerticalStreet looks past the other crosswalk cells of a three-lane street", () => {
+  const vertical = [[1, 3, 3, 3, 1]];
+  const horizontal = [[1, 1], [3, 0], [3, 0], [3, 0], [1, 1]];
+  const at = (g) => (c, r) => g[r]?.[c];
+  for (const c of [1, 2, 3]) assert.equal(isVerticalStreet(at(vertical), c, 0), true, `vertical, column ${c}`);
+  for (const r of [1, 2, 3]) assert.equal(isVerticalStreet(at(horizontal), 0, r), false, `horizontal, row ${r}`);
+});
+
+test("city.tmj: no run of adjacent crosswalk cells mixes stripe directions", () => {
+  const { width: w, height: h, layers } = JSON.parse(readFileSync(new URL("../game/assets/city.tmj", import.meta.url), "utf8"));
+  const data = layers.find((l) => l.name === "ground").data; // gid = tile id + 1
+  const id = (c, r) => (c >= 0 && r >= 0 && c < w && r < h ? data[r * w + c] - 1 : undefined);
+  const mixed = [];
+  let seen = 0;
+  for (const [dc, dr] of [[1, 0], [0, 1]]) for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+    if (id(c, r) !== 3 || id(c - dc, r - dr) === 3) continue; // only the first cell of each run
+    seen++;
+    const first = isVerticalStreet(id, c, r);
+    for (let i = 1; id(c + i * dc, r + i * dr) === 3; i++)
+      if (isVerticalStreet(id, c + i * dc, r + i * dr) !== first) { mixed.push(`${c},${r} ${dc ? "row" : "column"}`); break; }
+  }
+  assert.ok(seen > 0);
+  assert.deepEqual(mixed, []);
 });
