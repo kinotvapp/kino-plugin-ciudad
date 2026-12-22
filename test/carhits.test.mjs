@@ -369,7 +369,10 @@ test("the car changes hands while its driver is out: they stay in the street, no
   car.pace = 150; w.traffic.resume(car); // somebody else at the wheel
   w.run(5000);
   assert.ok(!car.halted && car.y > 18.6 * T);
-  assert.deepEqual([w.hits.driver(car), w.hits.inCar(p.id), w.hits.look(car).dents, w.citizens.held(p) && p.by === "car"], [-1, undefined, dents, false]);
+  assert.deepEqual([w.hits.driver(car), w.hits.inCar(p.id), w.hits.look(car), w.citizens.held(p) && p.by === "car"], [-1, undefined, { dents, smoke: 0, door: false, fallen: false }, false]);
+  const { x, y } = car;
+  w.car(0, 34, 20, 2); w.run(50); // that one is gone, and another put on the street in its place
+  assert.ok(Math.hypot(car.x - x, car.y - y) > 300 && w.hits.look(car).dents === 0, "the dents of the one before");
   assert.equal(w.driver(), p, "still about");
   const gone = world(), other = gone.car(0, 4, 18, 2); // or it is taken off the street
   gone.beside(0); gone.blow(); gone.run(3000, () => gone.driver());
@@ -400,4 +403,87 @@ test("the drawing for each look: the nearest the sheet has, at worst the vehicle
   assert.deepEqual(of(bus), [bus, bus, bus, bus]);
   assert.deepEqual(of(bike), [bike, bike, "empty", "empty"]);
   assert.equal(cellFor(bike, { dents: 1, door: true, smoke: 0, fallen: true }), "fallen");
+});
+
+// Whether that person could turn up in the streets now, asked with somebody else's hands.
+const canTurnUp = (w, id) => { const p = w.citizens.arrive(id, 900, 900); if (p) w.citizens.dismiss(p, 0); return !!p; };
+
+test("never twice: once back in the car, and when they could not get out, nobody else brings them to the streets", () => {
+  const w = world(), car = w.car(0, 4, 18, 2);
+  w.beside(0); w.kick(1); w.run(3000, () => w.driver());
+  w.kino.x = 1200; w.kino.y = 1200;
+  assert.ok(w.run(40000, () => w.hits.inCar(STUBBORN[0])) > 0);
+  assert.equal(canTurnUp(w, STUBBORN[0]), false, "back in the car and in the streets");
+  w.run(3000);
+  assert.equal(canTurnUp(w, STUBBORN[0]), false);
+  // Water on both sides: no door opens.
+  const lake = world({ water: (c) => c !== 4 && c !== 5 && c < 9 }), taxi = lake.car(0, 4, 18, 2), bus = { ...lake.traffic.cars[0], x: taxi.x + 32, y: taxi.y, speed: 0, halted: false, vehicle: vehicle("buseta") };
+  lake.traffic.cars.push(bus); const { update } = lake.traffic;
+  lake.traffic.update = (...a) => { lake.traffic.cars.pop(); update(...a); lake.traffic.cars.push(bus); };
+  lake.beside(0); lake.kick(1);
+  let tried = 0;
+  assert.ok(lake.run(8000, () => { assert.equal(canTurnUp(lake, STUBBORN[0]), false, "she failed to get out and is in the streets"); tried ||= taxi.halted ? 1 : 0; return tried && !taxi.halted; }) > 0, "it stays there");
+  assert.equal(lake.people().length, 0);
+});
+
+test("what a fight has cost them is still gone the next time they get out", () => {
+  const w = world(), car = w.car(0, 4, 18, 2);
+  w.beside(0); w.kick(1); w.run(3000, () => w.driver());
+  w.driver().energy = 55;
+  w.kino.x = 1200; w.kino.y = 1200;
+  assert.ok(w.run(40000, () => w.hits.inCar(STUBBORN[0])) > 0);
+  w.run(4000); car.speed = 0;
+  w.beside(0); w.kick(1);
+  assert.ok(w.run(6000, () => w.driver()) > 0);
+  assert.ok(w.driver().energy < 60, `${w.driver().energy}`);
+});
+
+test("on the way back: round the car, not onto the road while one comes, and 60 s at most", () => {
+  const w = world({ cars: 2 }), car = w.car(0, 4, 18, 2), other = w.car(1, 34, 10, 2);
+  w.beside(0, 1); w.kick(1); w.run(3000, () => w.driver());
+  const p = w.driver(), inside = () => carOverlaps(car, { x: p.x - 1, y: p.y - 1, w: 2, h: 2 });
+  w.citizens.hold(p, "car"); p.x = 3 * T + 16; p.y = car.y; // on the pavement at its right: the door is on the other side
+  w.kino.x = 1200; w.kino.y = 1200;
+  // one comes down her side of the road, past the car, all the time
+  other.cruise = other.speed = 0; Object.assign(other, { x: p.x + 20, y: car.y - 90, hx: 0, hy: 1 });
+  const { update } = w.traffic, stands = [];
+  w.traffic.update = (...a) => { update(...a); Object.assign(other, { x: p.x + 20, y: car.y - 90, hx: 0, hy: 1, speed: 150, placed: true }); };
+  w.run(3000, () => { stands.push(p.x); assert.ok(!inside()); return false; });
+  assert.ok(Math.max(...stands) < 4 * T, `she stepped in front of it, at ${Math.max(...stands) / T}`);
+  assert.equal(w.hits.inCar(STUBBORN[0]), false);
+  assert.ok(w.run(70000, () => w.hits.inCar(STUBBORN[0])) > 0, "she waits there for ever");
+  assert.ok(w.ms > 58000 && w.ms < 66000, `${w.ms}`);
+  const free = world(), taxi = free.car(0, 4, 18, 2);
+  free.beside(0, 1); free.kick(1); free.run(3000, () => free.driver());
+  const q = free.driver(); free.citizens.hold(q, "car"); q.x = 3 * T + 16; q.y = taxi.y;
+  free.kino.x = 1200; free.kino.y = 1200;
+  assert.ok(free.run(10000, () => { assert.ok(!carOverlaps(taxi, { x: q.x - 1, y: q.y - 1, w: 2, h: 2 }), "through the car"); return free.hits.inCar(STUBBORN[0]); }) > 0);
+});
+
+test("who has run off stops and waits off the road; gone from the area altogether, the car is off again after 40 s, or once nobody sees it", () => {
+  const w = world({ drivers: SHY }), car = w.car(0, 4, 18, 2);
+  w.beside(0); w.kick(1); w.run(3000, () => w.driver());
+  const p = w.driver();
+  w.run(6000);
+  const at = [p.x, p.y];
+  w.run(5000);
+  assert.deepEqual([p.x, p.y], at, "wandering about");
+  assert.ok(!road(Math.floor(p.x / T), Math.floor(p.y / T)));
+  w.citizens.dismiss(p, 0); // out of the area
+  w.run(5000);
+  assert.ok(car.halted && w.hits.look(car).door, "it waits");
+  w.run(60000 - w.ms);
+  assert.ok(!car.halted && w.hits.inCar(SHY[0]) === true, "it stays for ever");
+  const u = world({ drivers: SHY }), taxi = u.car(0, 4, 18, 2);
+  u.beside(0); u.kick(1); u.run(3000, () => u.driver());
+  u.citizens.dismiss(u.driver(), 0);
+  u.view = NOWHERE; u.run(5000);
+  assert.ok(!taxi.halted);
+});
+
+test("a long vehicle is hit anywhere along it", () => {
+  const w = world({ kinds: ["buseta"] }), bus = w.car(0, 4, 18, 2);
+  bus.vehicle = { ...bus.vehicle, length: 189 };
+  for (const along of [-90, 0, 90]) assert.ok(w.hits.near(bus.x - 22, bus.y + along, 2), `${along}`);
+  assert.equal(w.hits.near(bus.x - 22, bus.y + 125, 2), null);
 });

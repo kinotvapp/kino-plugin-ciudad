@@ -6,7 +6,7 @@ import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
 import { moodOf, SCARED_MS } from "./moods.mjs";
 
-export const DOING = ["walking", "waiting to cross", "crossing", "standing", "fighting Kino", "running away", "on the floor", "startled", "fighting", "unconscious", "going after Kino", "by their car"];
+export const DOING = ["walking", "waiting to cross", "crossing", "standing", "fighting Kino", "running away", "on the floor", "startled", "fighting", "unconscious", "going after Kino", "by their vehicle"];
 const WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4; // p.move, private in citizens.mjs
 
 /** What they are doing now, or null (in the water). `on`: whereIs().on, without which crossing looks like walking. */
@@ -15,7 +15,7 @@ export function doingOf(p, fight, on) {
   if (p.pose === POSE.DOWN) return p.out > 0 ? "unconscious" : "on the floor";
   if (fight?.foe === p) return "fighting Kino";
   if (p.by === "brawl") return "fighting";
-  if (p.by === "car") return "by their car";
+  if (p.by === "car") return "by their vehicle";
   if (p.after > 0) return "going after Kino";
   if (p.pose || p.move === HELD || p.move === DODGING || p.move === TUCKED) return "startled";
   if (p.scared > 0) return "running away";
@@ -38,7 +38,7 @@ const list = (items, and) => items.length > 1 ? `${items.slice(0, -1).join(", ")
 const WORDS = {
   es: {
     doing: { walking: "caminando", "waiting to cross": "esperando para cruzar", crossing: "cruzando la calle", standing: "de pie", "fighting Kino": "peleando con Kino", "running away": "huyendo", "on the floor": "en el piso", startled: ["sobresaltada", "sobresaltado"],
-      fighting: (rival) => `peleando con ${rival}`, unconscious: "inconsciente", "going after Kino": "persiguiendo a Kino", "by their car": "junto a su carro" },
+      fighting: (rival) => `peleando con ${rival}`, unconscious: "inconsciente", "going after Kino": "persiguiendo a Kino", "by their vehicle": "junto a su vehículo" },
     dir: { north: "al norte", south: "al sur", east: "al oriente", west: "al occidente", "north-east": "al nororiente", "north-west": "al noroccidente", "south-east": "al suroriente", "south-west": "al suroccidente" },
     side: { north: "el norte", south: "el sur", east: "el oriente", west: "el occidente", "north-east": "el nororiente", "north-west": "el noroccidente", "south-east": "el suroriente", "south-west": "el suroccidente", centre: "el centro" },
     on: { grass: "en el pasto", sidewalk: "en el andén", crosswalk: "en el paso peatonal", street: "en la calle", park: "en un parque", plaza: "en la plaza", path: "en un sendero", jetty: "en un muelle", bridge: "en el puente", alley: "en un callejón" },
@@ -49,7 +49,7 @@ const WORDS = {
       navy: ["azul oscura", "azul oscuro"], charcoal: ["gris oscura", "gris oscuro"], brown: ["café", "café"], khaki: ["caqui", "caqui"], wine: ["vinotinto", "vinotinto"], olive: ["verde oliva", "verde oliva"] },
     nerve: { shy: ["tímida", "tímido"], brave: ["valiente", "valiente"], stubborn: ["terca", "terco"] },
     feels: [["Le tiene rabia y miedo a Kino", "le tiene rabia"], ["Kino le cae muy mal", "le cae muy mal"], ["Desconfía de Kino", "desconfía"], ["Kino le da lo mismo", "le da lo mismo"], ["Kino le cae bien", "le cae bien"], ["Kino le cae muy bien", "le cae muy bien"], [["Está encariñada con Kino", "Está encariñado con Kino"], "lo quiere mucho"]],
-    events: { bumped: ["Kino se tropezó con ella", "Kino se tropezó con él"], hit: "Kino le pegó", beat_kino: "Le ganó una pelea a Kino", lost_to_kino: "Perdió una pelea con Kino", ran_away: "Salió corriendo de Kino", run_over: ["La atropelló un carro", "Lo atropelló un carro"], saw_fight: "Vio a Kino peleando", saw_run_over: "Vio un atropello", neighbour_drowned: "Un vecino suyo se ahogó", talked: "Habló con Kino", robbed: "Kino le robó la plata que llevaba", apologised: "Kino le pidió perdón", arrested: "Supo que a Kino lo agarraron", bribed: "Vio que un policía le recibió plata a Kino", car: "Kino le abolló el carro" },
+    events: { bumped: ["Kino se tropezó con ella", "Kino se tropezó con él"], hit: "Kino le pegó", beat_kino: "Le ganó una pelea a Kino", lost_to_kino: "Perdió una pelea con Kino", ran_away: "Salió corriendo de Kino", run_over: ["La atropelló un carro", "Lo atropelló un carro"], saw_fight: "Vio a Kino peleando", saw_run_over: "Vio un atropello", neighbour_drowned: "Un vecino suyo se ahogó", talked: "Habló con Kino", robbed: "Kino le robó la plata que llevaba", apologised: "Kino le pidió perdón", arrested: "Supo que a Kino lo agarraron", bribed: "Vio que un policía le recibió plata a Kino", car: "Kino le abolló el vehículo" },
     times: (n) => `${n} veces`, at: "en",
     // days: game calendar days gone by.
     ago: (ms, days) => ms < WHILE_MS ? "hace un rato" : !days ? "hace unas horas" : days === 1 ? "ayer" : `hace ${days} días`,
@@ -61,7 +61,7 @@ const WORDS = {
         const did = blow ? "le pegó y le robó" : "le robó";
         return by ? `Le tiene ${fear ? "miedo" : "rabia"} a ${by}, que ${did}${at}` : `${fear ? "Le tiene miedo" : `Está ${woman ? "brava" : "bravo"}`} ${fear ? "a" : "con"} Kino: Kino ${did}`;
       },
-      car: (woman, fear, blow) => `${fear ? "Le tiene miedo a" : `Está ${woman ? "brava" : "bravo"} con`} Kino: Kino ${blow ? "le pegó y " : ""}le abolló el carro`,
+      car: (woman, fear, blow) => `${fear ? "Le tiene miedo a" : `Está ${woman ? "brava" : "bravo"} con`} Kino: Kino ${blow ? "le pegó y " : ""}le abolló el vehículo`,
       spouse: (name, partner, woman, blow) => blow ? `Está triste: a ${name ? `${name}, su ${partner},` : "su pareja"} le pegaron` : `Está triste: ${name ? `${name}, su ${partner},` : "su pareja"} se metió en una pelea`,
       loss: () => "Está de luto",
       happy: () => "Está feliz", glad: (woman, name, partner) => `Está ${woman ? "contenta" : "contento"}: hoy cumple años ${name ? `su ${partner}, ${name}` : "su pareja"}`,
@@ -113,7 +113,7 @@ const WORDS = {
   },
   en: {
     doing: { walking: "walking", "waiting to cross": "waiting to cross", crossing: "crossing the street", standing: "standing", "fighting Kino": "fighting Kino", "running away": "running away", "on the floor": "on the floor", startled: "startled",
-      fighting: (rival) => `fighting with ${rival}`, unconscious: "unconscious", "going after Kino": "going after Kino", "by their car": ["by her car", "by his car"] },
+      fighting: (rival) => `fighting with ${rival}`, unconscious: "unconscious", "going after Kino": "going after Kino", "by their vehicle": ["by her vehicle", "by his vehicle"] },
     dir: { north: "north", south: "south", east: "east", west: "west", "north-east": "north-east", "north-west": "north-west", "south-east": "south-east", "south-west": "south-west" },
     side: { north: "the north", south: "the south", east: "the east", west: "the west", "north-east": "the north-east", "north-west": "the north-west", "south-east": "the south-east", "south-west": "the south-west", centre: "the centre" },
     on: { grass: "on the grass", sidewalk: "on the sidewalk", crosswalk: "on the crosswalk", street: "in the street", park: "in a park", plaza: "in the plaza", path: "on a path", jetty: "on a jetty", bridge: "on the bridge", alley: "in an alley" },
@@ -123,7 +123,7 @@ const WORDS = {
     colour: { red: "red", orange: "orange", yellow: "yellow", green: "green", teal: "teal", blue: "blue", purple: "purple", pink: "pink", white: "white", navy: "navy blue", charcoal: "charcoal", brown: "brown", khaki: "khaki", wine: "wine-red", olive: "olive" },
     nerve: { shy: "shy", brave: "brave", stubborn: "stubborn" },
     feels: [["Hates and fears Kino", "hates him"], ["Really dislikes Kino", "really dislikes him"], ["Is wary of Kino", "wary"], ["Does not care about Kino either way", "indifferent"], ["Likes Kino", "likes him"], ["Likes Kino a lot", "likes him a lot"], ["Is very fond of Kino", "very fond of him"]],
-    events: { bumped: ["Kino bumped into her", "Kino bumped into him"], hit: ["Kino hit her", "Kino hit him"], beat_kino: ["She won a fight against Kino", "He won a fight against Kino"], lost_to_kino: ["She lost a fight to Kino", "He lost a fight to Kino"], ran_away: ["She ran away from Kino", "He ran away from Kino"], run_over: ["A car ran her over", "A car ran him over"], saw_fight: ["She saw Kino fighting", "He saw Kino fighting"], saw_run_over: ["She saw somebody get run over", "He saw somebody get run over"], neighbour_drowned: ["A neighbour of hers drowned", "A neighbour of his drowned"], talked: ["She talked with Kino", "He talked with Kino"], robbed: ["Kino robbed her of the money she had", "Kino robbed him of the money he had"], apologised: ["Kino apologised to her", "Kino apologised to him"], arrested: ["She heard Kino was caught", "He heard Kino was caught"], bribed: ["She saw an officer take money from Kino", "He saw an officer take money from Kino"], car: ["Kino dented her car", "Kino dented his car"] },
+    events: { bumped: ["Kino bumped into her", "Kino bumped into him"], hit: ["Kino hit her", "Kino hit him"], beat_kino: ["She won a fight against Kino", "He won a fight against Kino"], lost_to_kino: ["She lost a fight to Kino", "He lost a fight to Kino"], ran_away: ["She ran away from Kino", "He ran away from Kino"], run_over: ["A car ran her over", "A car ran him over"], saw_fight: ["She saw Kino fighting", "He saw Kino fighting"], saw_run_over: ["She saw somebody get run over", "He saw somebody get run over"], neighbour_drowned: ["A neighbour of hers drowned", "A neighbour of his drowned"], talked: ["She talked with Kino", "He talked with Kino"], robbed: ["Kino robbed her of the money she had", "Kino robbed him of the money he had"], apologised: ["Kino apologised to her", "Kino apologised to him"], arrested: ["She heard Kino was caught", "He heard Kino was caught"], bribed: ["She saw an officer take money from Kino", "He saw an officer take money from Kino"], car: ["Kino dented her vehicle", "Kino dented his vehicle"] },
     times: (n) => `${n} times`, at: "in",
     ago: (ms, days) => ms < WHILE_MS ? "a while ago" : !days ? "a few hours ago" : days === 1 ? "yesterday" : `${days} days ago`,
     mood: {
@@ -134,7 +134,7 @@ const WORDS = {
         const them = woman ? "her" : "him", did = blow ? `hit ${them} and robbed ${them}` : `robbed ${them}`;
         return `${woman ? "She" : "He"} is ${fear ? "afraid of" : "angry at"} ${by ? `${by}, who ${did}${at}` : `Kino: Kino ${did}`}`;
       },
-      car: (woman, fear, blow) => `${woman ? "She" : "He"} is ${fear ? "afraid of" : "angry at"} Kino: Kino ${blow ? `hit ${woman ? "her" : "him"} and ` : ""}dented ${woman ? "her" : "his"} car`,
+      car: (woman, fear, blow) => `${woman ? "She" : "He"} is ${fear ? "afraid of" : "angry at"} Kino: Kino ${blow ? `hit ${woman ? "her" : "him"} and ` : ""}dented ${woman ? "her" : "his"} vehicle`,
       spouse: (name, partner, woman, blow) => `${woman ? "She" : "He"} is sad: ${name ? `${name}, ${woman ? "her" : "his"} ${partner},` : `${woman ? "her" : "his"} partner`} ${blow ? "was hit" : "got into a fight"}`,
       loss: (woman) => `${woman ? "She" : "He"} is in mourning`,
       happy: (woman) => `${woman ? "She" : "He"} is happy`, glad: (woman, name, partner) => `${woman ? "She" : "He"} is glad: it is ${woman ? "her" : "his"} ${name ? `${partner} ${name}` : "partner"}'s birthday`,

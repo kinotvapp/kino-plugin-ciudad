@@ -13,7 +13,7 @@ const fits = (kind, w) => FITS[kind]?.(w) ?? w.lives.stratum >= 2;
 
 /** cars: those of traffic.mjs; ids: the register; who(id): whoIs; free(id): neither in the streets nor drowned, nor in a car that has been hit. */
 export function createDrivers({ cars, ids, who, free, seed = 1 }) {
-  const seats = cars.map(() => ({ id: -1, x: 0, y: 0 })), trade = { taxi: [], buseta: [] }, spares = [], first = hash(seed, 0, 70) % ids.length;
+  const seats = [], trade = { taxi: [], buseta: [] }, spares = [], first = hash(seed, 0, 70) % ids.length;
   let looked = 0; // so many of the register; from its length on all who drive for a living are known
   const ready = (id) => free(id) && !seats.some((s) => s.id === id);
   // The next of them who can go, or -1; each goes to the end of the list.
@@ -28,7 +28,7 @@ export function createDrivers({ cars, ids, who, free, seed = 1 }) {
     update() {
       let waiting = false;
       for (let i = 0; i < cars.length; i++) {
-        const car = cars[i], s = seats[i];
+        const car = cars[i], s = seats[i] ??= { id: -1, x: 0, y: 0 };
         if (!car.placed || Math.abs(car.x - s.x) + Math.abs(car.y - s.y) > JUMP) s.id = -1;
         s.x = car.x; s.y = car.y;
         if (waits(i) && trade[car.vehicle.id]) s.id = next(trade[car.vehicle.id]);
@@ -46,7 +46,7 @@ export function createDrivers({ cars, ids, who, free, seed = 1 }) {
     /** The id of who drives the car, the same while it is about, or -1: nobody who gets out. */
     of(car) {
       const s = seats[cars.indexOf(car)];
-      if (STAYS.has(car.vehicle.id)) return -1;
+      if (!s || STAYS.has(car.vehicle.id)) return -1;
       if (s.id < 0 || !free(s.id)) s.id = next(spares);
       return s.id;
     },

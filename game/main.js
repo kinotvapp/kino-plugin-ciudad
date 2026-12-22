@@ -25,7 +25,7 @@ import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
-import { SHEET, VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
+import { EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { PETS, PEOPLE_ROWS } from "./looks.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
@@ -36,7 +36,8 @@ import { createSfx } from "./sfx.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents } from "./sound-events.mjs";
 import { createFistButton, drawEnergy, toView } from "./fight-hud.mjs";
-import { cellFor, createCarhits, driverFor } from "./carhits.mjs";
+import { cellFor, createCarhits } from "./carhits.mjs";
+import { createDrivers } from "./drivers.mjs";
 import { createFight } from "./fight.mjs";
 import { createBrawls } from "./brawls.mjs";
 import { createPigeons, createFlap, inView } from "./pigeons.mjs";
@@ -48,7 +49,6 @@ import { createPeople } from "./people.mjs";
 import { createCard } from "./card.mjs";
 import { createPurse } from "./purse.mjs";
 import { MOODS } from "./vehicles.mjs";
-import * as SHEETS from "./vehicles.mjs"; // EFFECTS is not in it yet: a named import of it would not load
 import { createLights } from "./lights.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
@@ -70,6 +70,7 @@ const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16, CAR_MARGIN = 48; // u past
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump",
   metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
+const FALLEN = Math.atan2(195, 95); // how far the drawing of the bike on its side is turned from facing up
 // How fast some are played, so higher or lower. shortcut: cars have no sounds of their own, the budget of sounds.test.mjs is full.
 const PITCH = { metal: 1.7, glass: 2.6, breakdown: 0.6, alarm: 1.5 };
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, metal: true, alarm: true };
@@ -227,7 +228,7 @@ const play = (() => {
       }
       return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads }; // padded: heads and stop bars lie outside the cell bbox
     });
-    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals });
+    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals, fits: (car) => !crossing.endangers(car, city.citizens, city.clock) }); // no car appears where it would run over somebody who is crossing
     traffic.setParked(parked.list);
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
     const cell = { x: 0, y: 0, w: TILE, h: TILE };
@@ -278,10 +279,9 @@ const play = (() => {
     const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree, max: 60 });
     const dip = createDip({ rects: barrio.water });
     const tell = (what, p, by) => city.people.tell(what, p, by);
-    // Who is in a car is picked here until presence says who is on their way by car: somebody of the register who is not about.
-    const register = Object.keys(settled.people).map(Number);
     const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined; };
-    const carhits = createCarhits({ traffic, citizens, tell, clock, bill: (id) => people.repair(id), driverOf: (car) => driverFor(car, traffic.cars.indexOf(car), { ids: register, who: people.who, free }) });
+    const drivers = createDrivers({ cars: traffic.cars, ids: Object.keys(settled.people).map(Number), who: (id) => people.glance(id), free });
+    const carhits = createCarhits({ traffic, citizens, tell, clock, parked, bill: (id) => people.repair(id), driverOf: drivers.of });
     const fight = createFight({ citizens, hitKino, tell, metal: carhits, angry: (id) => city.people.angry(id, "kino") });
     const brawls = createBrawls({ citizens, tell, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
     const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure });
@@ -294,7 +294,7 @@ const play = (() => {
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
-    city = { pets, purse, night: createLights(map.objects, PROPS), people, citizens, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -390,6 +390,7 @@ const play = (() => {
       around(area, Z_RUN, 128);
       kinoState.alive = health.phase === "alive" && !dip.sinking;
       city.citizens.update(dt, kinoState, area, seen);
+      city.drivers.update();
       city.carhits.update(dt, kinoState, seen, fight);
       fight.update(dt, kinoState, traffic.cars);
       city.purse.update(fist.held);
@@ -473,22 +474,14 @@ const play = (() => {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
         if (inView(b, cam, BIRD_MARGIN)) gl.shadow(b.x, b.y + bird * 0.3, bird * 0.5 * k, bird * 0.22 * k);
       }
-      for (let i = 0; i < cars.length; i++) {
-        const car = cars[i], v = car.vehicle;
-        if (!car.placed) continue;
-        // An open door makes the drawing wider: its centre is dx to the right of the car's.
-        const look = city.carhits.look(car), u = cellFor(v, look), { dx = 0, width = v.width } = u;
-        gl.quad(car.x - car.hy * dx, car.y + car.hx * dx, 2, width, v.length, u.u0, u.v0, u.u1, u.v1, car.angle, look.dents && !SHEETS.EFFECTS ? 0.75 : 1);
-      }
-      for (let i = 0; i < parked.list.length; i++) {
-        const p = parked.list[i], v = p.vehicle;
-        if (inView(p, cam, CAR_MARGIN)) gl.quad(p.x, p.y, 2, p.h, p.w, v.u0, v.v0, v.u1, v.v1, p.angle);
-      }
-      for (let i = 0; i < cars.length && room > 0; i++) if (cars[i].placed) room -= drawHurt(cars[i], city.carhits.look(cars[i]), room);
-      const { star, glass } = city.carhits, { EFFECTS } = SHEETS;
-      if (glass && EFFECTS && room > 0) { drawEffect(EFFECTS.glass, glass.x, glass.y, 5, 20); room--; }
-      if (star && EFFECTS && room > 0) { drawEffect(EFFECTS.star, star.x, star.y, 14, 24); room--; }
-      else for (let k = 0; star && k < 3 && room > 0; k++, room--) { const u = LIGHTS.bar[1]; gl.quad(star.x, star.y, 14, 3, 18, u.u0, u.v0, u.u1, u.v1, k * Math.PI / 3); }
+      const { carhits } = city, { star, glass } = carhits;
+      for (let i = 0; i < cars.length; i++) if (cars[i].placed) drawCar(cars[i]);
+      for (let i = 0; i < parked.list.length; i++) if (inView(parked.list[i], cam, CAR_MARGIN)) drawCar(parked.list[i]);
+      // What Kino has done to them, with what is left of the batch.
+      for (let i = 0; i < cars.length && room > 0; i++) if (cars[i].placed) room -= drawHurt(cars[i], room);
+      for (let i = 0; i < parked.list.length && room > 0; i++) if (inView(parked.list[i], cam, CAR_MARGIN)) room -= drawHurt(parked.list[i], room);
+      if (glass && room > 0) { drawEffect(EFFECTS.glass, glass.x, glass.y, 5); room--; }
+      if (star && room > 0) { drawEffect(EFFECTS.star, star.x, star.y, 14); room--; }
       for (let j = 0; j < vis.length; j++) {
         const L = vis[j];
         for (let k = 0; k < L.heads.length && headRoom > 0; k++, headRoom--) {
@@ -571,20 +564,24 @@ const play = (() => {
     const i = dir * 5 + FIGHT_K[pose];
     gl.sprite(x + KINO_FIGHT.dx[i] / 64 * size, y, 12, size, size, KINO_FIGHT.col + i % KINO_FIGHT.cols, KINO_FIGHT.row + Math.floor(i / KINO_FIGHT.cols), shade);
   }
-  function drawEffect(u, x, y, z, size) { gl.quad(x, y, z, size, size * u.h / u.w, u.u0, u.v0, u.u1, u.v1); }
-  // The smoke of a car Kino has hit, and its open door, in at most `room` sprites; how many it took.
-  // shortcut: without EFFECTS in vehicles.mjs they are made of the car's own paint and the lamp's dark disc; goes when the sheet has them.
-  function drawHurt({ x, y, hx, hy, angle, vehicle: v }, { smoke, door }, room) {
-    const { EFFECTS } = SHEETS;
+  // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.
+  function drawCar(car) {
+    const v = car.vehicle, look = city.carhits.look(car), u = cellFor(v, look), { dx = 0, width = v.width, length = v.length } = u;
+    const plain = look.dents && !v.dented; // no drawing of its dents (the small bus, the motorbike): darker
+    gl.quad(car.x + Math.cos(car.angle) * dx, car.y + Math.sin(car.angle) * dx, 2, width, length, u.u0, u.v0, u.u1, u.v1, car.angle - (u === v.fallen ? FALLEN : 0), plain ? 0.75 : 1);
+  }
+  function drawEffect(u, x, y, z, k = 1) { gl.quad(x, y, z, u.w * k, u.h * k, u.u0, u.v0, u.u1, u.v1); }
+  // Its smoke and, where there is no drawing of it (the small bus), its open door, in at most `room` sprites; how many it took.
+  function drawHurt(car, room) {
+    const { x, y, angle, vehicle: v } = car, look = city.carhits.look(car), { smoke } = look, hx = Math.sin(angle), hy = -Math.cos(angle);
     let n = 0;
-    if (door && !EFFECTS) {
-      const w = v.width / 2 + 5, u = v.u0 + (v.u1 - v.u0) * 0.4, t = v.v0 + (v.v1 - v.v0) * 0.1;
-      gl.quad(x + hy * w + hx * 4, y - hx * w + hy * 4, 3, 3, 14, u, t, u + 0.01, t + 0.02, angle - 1, 0.8); n++;
+    if (look.door && !v.open && !v.empty) { // a strip of its own paint, hinged at the front
+      const w = v.width / 2 + 5, f = v.length * 0.3, u = v.u0 + (v.u1 - v.u0) * 0.4, t = v.v0 + (v.v1 - v.v0) * 0.1;
+      gl.quad(x + hy * w + hx * f, y - hx * w + hy * f, 3, 3, 14, u, t, u + 0.01, t + 0.01, angle + 1, 0.8); n++;
     }
     for (let k = 0; k < smoke * 2 && n < room; k++, n++) {
-      const at = (city.clock / 1400 + k / (smoke * 2)) % 1, s = (5 + 12 * at) * Math.min(1, (1 - at) * 4), l = v.length * 0.36;
-      const px = x + hx * l + Math.sin(k * 2 + at * 3) * 4, py = y + hy * l - at * 22, z = 6 + 12 * at, u = LIGHTS.pole[0];
-      if (EFFECTS) drawEffect(smoke > 1 ? EFFECTS.smokeBig : EFFECTS.smoke, px, py, z, s); else gl.quad(px, py, z, s, s, u.u0, u.v0, u.u1, u.v1, 0, smoke > 1 ? 1.8 : 4);
+      const at = (city.clock / 1400 + k / (smoke * 2)) % 1, l = v.length * 0.36;
+      drawEffect(smoke > 1 ? EFFECTS.smokeBig : EFFECTS.smoke, x + hx * l + Math.sin(k * 2 + at * 3) * 4, y + hy * l - at * 22, 6 + 12 * at, (0.4 + 0.6 * at) * Math.min(1, (1 - at) * 4));
     }
     return n;
   }

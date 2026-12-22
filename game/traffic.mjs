@@ -18,6 +18,7 @@ const V_ROUND = 70, ARC = 12, OUT = 59 * Math.PI / 180, BACK = 45 * Math.PI / 18
 // near one with its tail setting off and with its nose on the way back.
 const LOOK_MS = 600, LOOK_MORE = 900, AGAIN_MS = 150, ASK_MS = 10000, WAY = 24, SWEEP = 0.24, CLOSE = 18, KERB = 7;
 const HEAVY = 1, LIGHT = 2; // who cannot get past (avoid)
+const IN_LINE = 8; // cells: three cars waiting behind a parked thing
 // A halted car (halt) that stands in the way there stays if it could not roll on for GIVE_UP_MS. Told to drive on, it does after
 // START_MS: people who set foot on a crosswalk ahead while it was sure to stand (crossing.safe) are across by then.
 const GIVE_UP_MS = 1500, START_MS = 3500;
@@ -161,12 +162,13 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   // Heavy vehicles never turn left at a light, and the outer ring lane is entered and left only by a left at a T: a bus
   // placed there would circle it until taken off. They are placed only on the largest set of lanes they can drive from
   // any one to any other (straight and right moves through junctions; a bend's turn, then straight on).
-  const heavyOk = new Uint8Array(nodes.length).fill(1);
+  // Nor do they turn right off a 5-wide avenue or onto it: they would swing up to 17 u over the busway beside its lane. wideTurn: by entry node.
+  const heavyOk = new Uint8Array(nodes.length).fill(1), wideTurn = nodes.map((n, e) => { const x = signals ? signals.exitOf(e, 1) : -1; return x >= 0 && !!(n.wide || nodes[x].wide); });
   if (signals) {
     const out = nodes.map(() => []), inn = nodes.map(() => []);
     const add = (n, x) => { out[n].push(x); inn[x].push(n); };
     for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)]) for (const m of nodes[n].next) {
-      if (inJ[cellOf(m)]) { for (const k of [0, 1]) { const x = signals.exitOf(m, k); if (x >= 0) add(n, x); } }
+      if (inJ[cellOf(m)]) { for (const k of [0, 1]) { const x = signals.exitOf(m, k); if (x >= 0 && !(k && wideTurn[m])) add(n, x); } }
       else if (cellOf(m) === cellOf(n)) { const x = straightNext(m); if (x >= 0) add(n, x); }
       else add(n, m);
     }
@@ -656,12 +658,12 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   // else allowed the move it had (keep) stays: a swap to a red move would wait a whole cycle.
   let redraw = -1, skip = -1, keep = -1;
   const greenNow = (k) => redraw < 0 || (k === 3 ? signals.leftStateOf(redraw, now) : signals.stateOf(redraw, now)) === 0;
-  const can = (e, k, who) => { if (skip === k) return false; const x = signals.exitOf(e, k); return x >= 0 && greenNow(k) && !(avoid[x] & who); };
+  const can = (e, k, who) => { if (skip === k) return false; const x = signals.exitOf(e, k); return x >= 0 && greenNow(k) && !(avoid[x] & who) && (who !== HEAVY || heavyOk[x]); };
   function pickMove(car, e) {
     // not into a street where a parked thing would hold it up for good, unless there is no other
     let st = 0, rt = 0, lt = 0;
     for (let who = car.cls; ; who = 0) {
-      st = can(e, 0, who) ? 0.4 : 0; rt = can(e, 1, who) ? 0.3 : 0;
+      st = can(e, 0, who) ? 0.4 : 0; rt = can(e, 1, who) && !(car.cls === HEAVY && wideTurn[e]) ? 0.3 : 0;
       // shortcut: a bus or truck turning left (a one-cell quarter circle in the far junction cell) swings ~5 u over the sidewalk
       // corner, so heavy vehicles go straight or right; upgrade with a wider left-turn curve
       lt = car.vehicle.kind !== "heavy" && can(e, 3, who) ? 0.3 : 0;
@@ -1030,6 +1032,17 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       avoid[m] |= who; todo.push(...nodes[m].prev);
     }
   }
+  // Where the line behind a thing in cell c, r of a lane heading d would reach back to a junction: the last node of the lane beside, which leads
+  // into it; -1 if it does not.
+  function lineEnds(c, r, d) {
+    const [dx, dy] = DIR[d], [lx, ly] = DIR[(d + 3) % 4];
+    for (let q = 1; q <= IN_LINE; q++) {
+      const x = c - dx * q, y = r - dy * q;
+      if (!inMap(x, y) || lanes.at(x, y, d) < 0) return -1;
+      if (inJ[y * cols + x]) return lanes.at(x + dx + lx, y + dy + ly, (d + 2) % 4);
+    }
+    return -1;
+  }
   const probe = newWay(), most = (k) => Math.max(0, ...vehicles.filter((v) => v.kind !== "heavy").map((v) => v[k])), longest = most("length"), widest = most("width");
   const inMap = (c, r) => c >= 0 && r >= 0 && c < cols && r < lanes.rows;
   /** Vehicles standing in the road: [{ x, y, w, h, angle, kind }], centre, length (w), width (h), angle as in pose(). Cars stop
@@ -1081,6 +1094,17 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       const n = lanes.at(c - 2 + k % 5, r - 2 + (k / 5 | 0) % 5, k / 25 | 0);
       if (n < 0 || inJ[cellOf(n)]) continue;
       for (const m of nodes[n].next) if (cellOf(m) === cellOf(n)) for (const [v, mask] of swings) for (let s2 = 0; s2 < NEAR; s2++) if (mask & (1 << s2) && swept(n, m, s2) === r * cols + c) spread(n, v.kind === "heavy" ? HEAVY : LIGHT);
+    }
+    // Nor a bus or truck into a street that it can only leave by a right turn at whose corner the line behind a parked thing ends: it swings
+    // over the last one there, who waits for the lane that it is in. Shutting one may leave another with its right turn only: until none is.
+    for (let before = -1, shut = 0; shut !== before;) {
+      before = shut;
+      for (const t of things) for (const [c, r] of t.cells) for (let d = 0; d < 4; d++) {
+        const s = lineEnds(c, r, d), e = s < 0 ? -1 : straightNext(s);
+        if (e < 0 || !inJ[cellOf(e)] || avoid[s] & HEAVY) continue;
+        const on = signals.exitOf(e, 0);
+        if (on < 0 || avoid[on] & HEAVY) { spread(s, HEAVY); shut++; }
+      }
     }
     // routes drawn before: again from the first stop line not passed yet
     for (const car of cars) {
