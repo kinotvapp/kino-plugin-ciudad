@@ -1,0 +1,220 @@
+// One description of each person (no DOM, no GL): the card the player reads and the facts an AI will read. Only facts,
+// no instructions; what is not known is left out.
+import { POSE } from "./citizens.mjs";
+import { t } from "./kit/text.mjs";
+
+export const DOING = ["walking", "waiting to cross", "crossing", "standing", "fighting Kino", "running away", "on the floor", "startled"];
+const WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4; // p.move, private in citizens.mjs
+
+/** What they are doing now, or null (in the water). `on`: whereIs().on, without which crossing looks like walking. */
+export function doingOf(p, fight, on) {
+  if (p.sink > 0) return null;
+  if (p.pose === POSE.DOWN) return "on the floor";
+  if (fight?.foe === p) return "fighting Kino";
+  if (p.pose || p.move === HELD || p.move === DODGING || p.move === TUCKED) return "startled";
+  if (p.scared > 0) return "running away";
+  if (p.curb >= 0) return "waiting to cross";
+  if (p.move !== WALKING) return "standing";
+  return on === "crosswalk" || on === "street" ? "crossing" : "walking";
+}
+
+const PRIDE_MS = 8 * 86400000; // as long as beat_kino weighs in memory.mjs
+const FACTS_MAX = 1400, CARD_LINES = 7, LINE_MAX = 48;
+// The article of a street by how its name starts; "la" for the rest (calle, carrera, avenida, diagonal, transversal).
+const ARTICLES = [[/^Escaleras /, "las"], [/^(Callejón|Paseo) /, "el"]];
+// Words a cut line must not end in.
+const DANGLING = /(\s+(el|la|los|las|un|una|de|del|y|a|en|con|por|the|an|of|and|at|in|on|to))+$/i;
+
+const list = (items, and) => items.length > 1 ? `${items.slice(0, -1).join(", ")} ${and} ${items.at(-1)}` : items[0];
+
+// Per language; pairs are [feminine, masculine].
+const WORDS = {
+  es: {
+    doing: { walking: "caminando", "waiting to cross": "esperando para cruzar", crossing: "cruzando la calle", standing: ["quieta", "quieto"], "fighting Kino": "peleando con Kino", "running away": "huyendo", "on the floor": "en el piso", startled: ["sobresaltada", "sobresaltado"] },
+    dir: { north: "al norte", south: "al sur", east: "al oriente", west: "al occidente", "north-east": "al nororiente", "north-west": "al noroccidente", "south-east": "al suroriente", "south-west": "al suroccidente" },
+    side: { north: "el norte", south: "el sur", east: "el oriente", west: "el occidente", "north-east": "el nororiente", "north-west": "el noroccidente", "south-east": "el suroriente", "south-west": "el suroccidente", centre: "el centro" },
+    on: { sidewalk: "en el andén", crosswalk: "en el paso peatonal", street: "en la calle", park: "en un parque", plaza: "en la plaza", path: "en un sendero", jetty: "en un muelle", bridge: "en el puente", alley: "en un callejón" },
+    skin: { "very light": "muy blanca", light: "blanca", tan: "trigueña", brown: "morena", "dark brown": "morena oscura", black: "negra" },
+    hair: { black: "negro", "dark brown": "castaño oscuro", brown: "castaño", blond: "rubio", red: "rojizo", grey: "canoso" },
+    head: { short: "corto", long: "largo", curly: "crespo" },
+    colour: { red: ["roja", "rojo"], orange: ["naranja", "naranja"], yellow: ["amarilla", "amarillo"], green: ["verde", "verde"], teal: ["verde azulada", "verde azulado"], blue: ["azul", "azul"], purple: ["morada", "morado"], pink: ["rosada", "rosado"], white: ["blanca", "blanco"],
+      navy: ["azul oscura", "azul oscuro"], charcoal: ["gris oscura", "gris oscuro"], brown: ["café", "café"], khaki: ["caqui", "caqui"], wine: ["vinotinto", "vinotinto"], olive: ["verde oliva", "verde oliva"] },
+    nerve: { shy: ["tímida", "tímido"], brave: ["valiente", "valiente"], stubborn: ["terca", "terco"] },
+    feels: [["Le tiene rabia y miedo a Kino", "le tiene rabia"], ["Kino le cae muy mal", "le cae muy mal"], ["Desconfía de Kino", "desconfía"], ["Kino le da lo mismo", "le da lo mismo"], ["Kino le cae bien", "le cae bien"], ["Kino le cae muy bien", "le cae muy bien"], [["Está encariñada con Kino", "Está encariñado con Kino"], "lo quiere mucho"]],
+    events: { bumped: ["Kino se tropezó con ella", "Kino se tropezó con él"], hit: "Kino le pegó", beat_kino: "Le ganó una pelea a Kino", lost_to_kino: "Perdió una pelea con Kino", ran_away: "Salió corriendo de Kino", run_over: ["La atropelló un carro", "Lo atropelló un carro"], saw_fight: "Vio a Kino peleando", saw_run_over: "Vio un atropello", neighbour_drowned: "Un vecino suyo se ahogó", talked: "Habló con Kino" },
+    times: (n) => `${n} veces`, at: "en",
+    ago: (ms) => ms < 7200000 ? "hace un rato" : ms < 86400000 ? "hace unas horas" : ms < 172800000 ? "hace 1 día" : `hace ${Math.floor(ms / 86400000)} días`,
+    years: (n) => `${n} años`,
+    who: (name, age, woman) => `${name} es ${woman ? "una mujer" : "un hombre"}${age ? ` de ${age} años` : ""}`,
+    look: (l, woman, colour) => {
+      const parts = [];
+      if (WORDS.es.skin[l.skin]) parts.push(`piel ${WORDS.es.skin[l.skin]}`);
+      if (WORDS.es.hair[l.hair]) parts.push(`pelo ${[WORDS.es.head[l.head], WORDS.es.hair[l.hair]].filter(Boolean).join(" ")}`);
+      const top = colour(l.top, 0), wear = [];
+      if (l.outfit === "dress") { if (colour(l.top, 1)) wear.push(`vestido ${colour(l.top, 1)}`); }
+      else {
+        if (top) wear.push(`camiseta ${top}`);
+        const [piece, masculine] = { pants: ["pantalón", 1], skirt: ["falda", 0], shorts: ["pantaloneta", 0] }[l.outfit] ?? [];
+        if (piece && colour(l.bottom, masculine)) wear.push(`${piece} ${colour(l.bottom, masculine)}`);
+      }
+      if (l.head === "cap" && colour(l.cap, 0)) wear.push(`gorra ${colour(l.cap, 0)}`);
+      return [parts.length && `Tiene ${parts.join(" y ")}`, wear.length && `Lleva ${list(wear, "y")}`];
+    },
+    lives: (name, stratum, visitor, text, plate) => `${visitor ? "De visita por aquí. " : ""}Vive en ${[plate && `${WORDS.es.the(plate)} ${plate}`, text].filter(Boolean).join(", ")}${plate || text ? ", en " : ""}${name}${stratum ? `, estrato ${stratum}` : ""}`,
+    the: (street) => ARTICLES.find(([start]) => start.test(street))?.[1] ?? "la", onStreet: (street) => `en ${WORDS.es.the(street)} ${street}`, outskirts: "a las afueras",
+    married: ["casada", "casado"], single: ["soltera", "soltero"], civil: (spouse, woman, married) => married ? `Está ${woman ? "casada" : "casado"}${spouse ? ` con ${spouse}` : ""}` : woman ? "Es soltera y vive sola" : "Es soltero y vive solo",
+    favourites: ({ colour, animal, food }) => {
+      const parts = [colour && ["color favorito", colour], animal && ["animal favorito", animal], food && ["comida favorita", food]].filter(Boolean);
+      return parts.map(([what, v], i) => `${i ? "su" : "Su"} ${what}${i ? "," : " es"} ${v}`).join(", ").replace(/, (su (?!.*, su )[^]*)$/, ", y $1");
+    },
+    tastes: "Le gustan",
+    here: (parts) => `Ahora está ${parts}`, there: (place) => `Está en ${place}`, thereShort: (place) => `En ${place}`, inSide: (s) => `en ${s} de la ciudad`, near: "Cerca", now: (doing) => `En este momento está ${doing}`,
+    clock: (day, time, part) => `Es ${day}, ${time} ${part}`, noon: "del mediodía", midnight: "de la noche", never: "Nunca ha tratado con Kino", remembers: "De Kino recuerda", proud: ["Está orgullosa de haberle ganado a Kino", "Está orgulloso de haberle ganado a Kino"],
+    job: "Oficio", family: "Familia", is: "Es", likes: "Le gusta", worry: "Le preocupa", wish: "Quisiera", story: "Tiene en la cabeza",
+    form: { tu: "Tutea", usted: "Trata de usted" }, says: "Suele decir", pace: "Ritmo al hablar", knows: "Conoce a sus vecinos",
+    liveShort: (name, visitor) => visitor ? `De visita; vive en ${name}` : `Vive en ${name}`, withKino: "Con Kino",
+  },
+  en: {
+    doing: { walking: "walking", "waiting to cross": "waiting to cross", crossing: "crossing the street", standing: "standing still", "fighting Kino": "fighting Kino", "running away": "running away", "on the floor": "on the floor", startled: "startled" },
+    dir: { north: "north", south: "south", east: "east", west: "west", "north-east": "north-east", "north-west": "north-west", "south-east": "south-east", "south-west": "south-west" },
+    side: { north: "the north", south: "the south", east: "the east", west: "the west", "north-east": "the north-east", "north-west": "the north-west", "south-east": "the south-east", "south-west": "the south-west", centre: "the centre" },
+    on: { sidewalk: "on the sidewalk", crosswalk: "on the crosswalk", street: "in the street", park: "in a park", plaza: "in the plaza", path: "on a path", jetty: "on a jetty", bridge: "on the bridge", alley: "in an alley" },
+    skin: { "very light": "very light", light: "light", tan: "tan", brown: "brown", "dark brown": "dark brown", black: "black" },
+    hair: { black: "black", "dark brown": "dark brown", brown: "brown", blond: "blond", red: "red", grey: "grey" },
+    head: { short: "short", long: "long", curly: "curly" },
+    colour: { red: "red", orange: "orange", yellow: "yellow", green: "green", teal: "teal", blue: "blue", purple: "purple", pink: "pink", white: "white", navy: "navy blue", charcoal: "charcoal", brown: "brown", khaki: "khaki", wine: "wine-red", olive: "olive" },
+    nerve: { shy: "shy", brave: "brave", stubborn: "stubborn" },
+    feels: [["Hates and fears Kino", "hates him"], ["Really dislikes Kino", "really dislikes him"], ["Is wary of Kino", "wary"], ["Does not care about Kino either way", "indifferent"], ["Likes Kino", "likes him"], ["Likes Kino a lot", "likes him a lot"], ["Is very fond of Kino", "very fond of him"]],
+    events: { bumped: ["Kino bumped into her", "Kino bumped into him"], hit: ["Kino hit her", "Kino hit him"], beat_kino: ["She won a fight against Kino", "He won a fight against Kino"], lost_to_kino: ["She lost a fight to Kino", "He lost a fight to Kino"], ran_away: ["She ran away from Kino", "He ran away from Kino"], run_over: ["A car ran her over", "A car ran him over"], saw_fight: ["She saw Kino fighting", "He saw Kino fighting"], saw_run_over: ["She saw somebody get run over", "He saw somebody get run over"], neighbour_drowned: ["A neighbour of hers drowned", "A neighbour of his drowned"], talked: ["She talked with Kino", "He talked with Kino"] },
+    times: (n) => `${n} times`, at: "in",
+    ago: (ms) => ms < 7200000 ? "a while ago" : ms < 86400000 ? "a few hours ago" : ms < 172800000 ? "1 day ago" : `${Math.floor(ms / 86400000)} days ago`,
+    years: (n) => `${n}`,
+    who: (name, age, woman) => `${name} is a ${woman ? "woman" : "man"}${age ? `, ${age} years old` : ""}`,
+    look: (l, woman, colour) => {
+      const W = WORDS.en, parts = [], she = woman ? "She" : "He", a = (s) => `${/^[aeiou]/.test(s) ? "an" : "a"} ${s}`;
+      if (W.skin[l.skin]) parts.push(`${W.skin[l.skin]} skin`);
+      if (W.hair[l.hair]) parts.push(`${[W.head[l.head], W.hair[l.hair]].filter(Boolean).join(" ")} hair`);
+      const top = colour(l.top), bottom = colour(l.bottom), wear = [];
+      if (l.outfit === "dress") { if (top) wear.push(a(`${top} dress`)); }
+      else {
+        if (top) wear.push(a(`${top} top`));
+        const piece = { pants: "trousers", skirt: "skirt", shorts: "shorts" }[l.outfit];
+        if (piece && bottom) wear.push(piece === "skirt" ? a(`${bottom} skirt`) : `${bottom} ${piece}`);
+      }
+      if (l.head === "cap" && colour(l.cap)) wear.push(a(`${colour(l.cap)} cap`));
+      return [parts.length && `${she} has ${parts.join(" and ")}`, wear.length && `${she} wears ${list(wear, "and")}`];
+    },
+    lives: (name, stratum, visitor, text, plate) => `${visitor ? "Visiting here. " : ""}Lives ${plate ? "at" : "in"} ${[plate, text].filter(Boolean).join(", ")}${plate || text ? ", in " : ""}${name}${stratum ? `, stratum ${stratum}` : ""}`,
+    onStreet: (street) => `on ${street}`, outskirts: "on the outskirts",
+    married: ["married", "married"], single: ["single", "single"], civil: (spouse, woman, married) => `${woman ? "She" : "He"} is ${married ? `married${spouse ? ` to ${spouse}` : ""}` : "single and lives alone"}`,
+    favourites: ({ colour, animal, food }, woman) => {
+      const her = woman ? "her" : "his";
+      const parts = [colour && `${her} favourite colour is ${colour}`, animal && `${her} favourite animal is ${animal}`, food && `${her} favourite food is ${food}`].filter(Boolean);
+      return parts.length && cap(list(parts, "and"));
+    },
+    tastes: "Likes",
+    here: (parts, woman) => `Right now ${woman ? "she" : "he"} is ${parts}`, there: (place, woman) => `${woman ? "She" : "He"} is at ${place}`, thereShort: (place) => `At ${place}`, inSide: (s) => `in ${s} of the city`, near: "Nearby", now: (doing, woman) => `At this moment ${woman ? "she" : "he"} is ${doing}`,
+    clock: (day, time, part) => `It is ${day}, ${time} ${part}`, noon: "at midday", midnight: "at midnight", never: "Has never had anything to do with Kino", remembers: "Remembers about Kino", proud: ["She is proud of having beaten Kino", "He is proud of having beaten Kino"],
+    job: "Job", family: "Family", is: "Character", likes: "Likes", worry: "Worried about", wish: "Wishes", story: "On their mind",
+    form: { tu: "Speaks informally", usted: "Speaks formally" }, says: "Often says", pace: "Pace of speech", knows: "Knows the neighbours",
+    liveShort: (name, visitor) => visitor ? `Visiting; lives in ${name}` : `Lives in ${name}`, withKino: "With Kino",
+  },
+};
+
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+// A line too long loses its last "·" items whole; a single one is cut between words.
+function short(s, max = LINE_MAX) {
+  if (s.length <= max) return s;
+  const items = s.split(" · ");
+  while (items.length > 1) {
+    items.pop();
+    if (items.join(" · ").length <= max) return items.join(" · ");
+  }
+  return `${items[0].slice(0, max).replace(/\s+\S*$/, "").replace(DANGLING, "")}…`;
+}
+
+/**
+ * person: from citizens.mjs; who: whoIs(person); look: LOOKS[person.look]; where: whereIs(); doing: doingOf();
+ * memory: from createMemory(); people: whoIs of their neighbours; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
+ */
+export function describe(person, { who, look, where, doing, memory, people, now }, lang) {
+  const W = WORDS[t({ es: "es", en: "en" }, lang)];
+  // A text of who or where, in this language, on one line and without its full stop; "" when there is none.
+  const say = (v) => String((typeof v === "object" && v ? t(v, lang) : v) ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
+  const fullName = (p) => [say(p.first), say(p.last)].filter(Boolean).join(" ");
+  const name = who ? fullName(who) : "";
+  if (!name) return { card: [], facts: "" };
+  const woman = who.sex === "f", g = (v) => Array.isArray(v) ? v[woman ? 0 : 1] : v;
+  const colour = (key, i) => { const c = W.colour[key]; return Array.isArray(c) ? c[i] : c; };
+  const doingNow = g(W.doing[doing]), zone = say(where?.zone?.name), home = say(who.lives?.name);
+  const near = (where?.near ?? []).slice(0, 3).map((n) => ({ kind: n.kind, name: say(n.name), metres: n.metres, dir: W.dir[n.dir] })).filter((n) => n.name);
+  const there = near.find((n) => n.metres === 0), around = near.filter((n) => n.metres !== 0); // at two at once: the first
+  const events = memory?.of(person.id) ?? [], feels = memory?.feels(person.id) ?? 0;
+
+  const address = who.lives?.address, plate = say(address?.plate), house = say(address?.text);
+  const street = say(where?.street), outskirts = where?.zone?.outskirts && (say(where.zone.where) || W.outskirts);
+  const spouse = who.spouse != null && (people ?? []).find((n) => n.id === who.spouse);
+  const civil = who.civil === "married" || who.civil === "single" ? who.civil : null;
+  const tastes = who.favourites ?? {}, favourites = { colour: say(tastes.colour), animal: say(tastes.animal), food: say(tastes.food) };
+  const favoured = [favourites.colour, favourites.animal, favourites.food].filter(Boolean);
+
+  const here = [zone && `${W.at} ${zone}`, street && W.onStreet(street), outskirts || (W.side[where?.side] && W.inSide(W.side[where.side])), there?.kind !== where?.on && W.on[where?.on]].filter(Boolean).join(", ");
+  const remembered = events.map((e) => {
+    const extra = [e.n > 1 && e.what !== "neighbour_drowned" && W.times(e.n), say(e.where) && `${W.at} ${say(e.where)}`, W.ago(e.ago)].filter(Boolean).join(", ");
+    return `${g(W.events[e.what])} (${extra})`;
+  });
+  const words = (who.speech?.words ?? []).map(say).filter(Boolean).map((w) => `«${w}»`);
+  const labelled = (label, v) => v && `${label}: ${v}`;
+  const known = (people ?? []).filter((n) => n !== spouse).slice(0, 5).map(fullName).filter(Boolean);
+
+  // Most needed first: a sentence that would go over the limit is left out.
+  let facts = "";
+  for (const sentence of [
+    W.who(name, who.age, woman),
+    ...W.look(look ?? {}, woman, colour),
+    labelled(W.job, say(who.job?.title)),
+    labelled(W.is, [...(who.traits ?? []).map(say), g(W.nerve[who.nerve])].filter(Boolean).join(", ")),
+    civil && W.civil(spouse ? fullName(spouse) : "", woman, civil === "married"),
+    home && W.lives(home, who.lives.stratum, who.visitor, house, plate),
+    labelled(W.family, say(who.family)),
+    now && W.clock(now.weekdayName(lang), `${Math.floor(now.minuteOfDay / 60) % 12 || 12}:${String(now.minuteOfDay % 60).padStart(2, "0")}`,
+      now.minuteOfDay === 0 ? W.midnight : Math.floor(now.minuteOfDay / 60) === 12 ? W.noon : now.partName(lang)),
+    here && W.here(here, woman),
+    there && W.there(there.name, woman),
+    around.length && labelled(W.near, around.map((n) => [n.name, n.metres != null && `(${[`${n.metres} m`, n.dir].filter(Boolean).join(" ")})`].filter(Boolean).join(" ")).join(", ")),
+    doingNow && W.now(doingNow, woman),
+    memory?.complete && !events.length && W.never,
+    labelled(W.remembers, remembered.slice(0, 4).join("; ")),
+    events.length && g(W.feels[feels + 3][0]),
+    feels >= 0 && events.some((e) => e.what === "beat_kino" && e.ago < PRIDE_MS) && g(W.proud),
+    labelled(W.story, say(who.story)),
+    labelled(W.worry, say(who.worry)),
+    labelled(W.wish, say(who.wish)),
+    W.form[who.speech?.form],
+    labelled(W.says, words.join(", ")),
+    labelled(W.pace, say(who.speech?.pace)),
+    favoured.length && W.favourites(favourites, woman),
+    labelled(W.likes, say(who.likes)),
+    say(where?.zone?.about),
+    labelled(W.knows, known.join(", ")),
+  ]) {
+    if (!sentence) continue;
+    const next = `${facts}${facts ? " " : ""}${sentence}${/[.?!…]$/.test(sentence) ? "" : "."}`;
+    if (next.length <= FACTS_MAX) facts = next;
+  }
+
+  const nearest = there ?? near[0];
+  const lives = home && W.liveShort(home, who.visitor), addressed = lives && plate && `${lives} · ${plate}`;
+  const at = [doingNow, zone].filter(Boolean).join(" · "), timed = [at, now?.text(lang)].filter(Boolean).join(" · ");
+  const card = [
+    who.age ? `${name}, ${W.years(who.age)}` : name,
+    [say(who.job?.title), civil && g(W[civil])].filter(Boolean).join(" · "),
+    addressed && addressed.length <= LINE_MAX ? addressed : lives,
+    timed.length <= LINE_MAX ? timed : at,
+    nearest && (nearest === there ? W.thereShort(there.name) : `${W.near}: ${nearest.name}${nearest.metres != null ? ` (${nearest.metres} m)` : ""}`),
+    events.length && `${W.withKino}: ${g(W.feels[feels + 3][1])}`,
+    favoured.length ? `${W.tastes}: ${favoured.join(" · ")}` : labelled(W.likes, say(who.likes)),
+  ].filter(Boolean).slice(0, CARD_LINES).map((line) => short(cap(line)));
+
+  return { card, facts };
+}
