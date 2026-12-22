@@ -217,7 +217,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     r.p = p; r.x = p.x; r.y = p.y;
     return true;
   }
-  const fromMiddle = (view, x, y) => Math.sqrt((x - view.x - view.w / 2) ** 2 + (y - view.y - view.h / 2) ** 2);
+  // As far as the picture is wide: whoever is out of it above or below is further off than those at its sides.
+  const fromMiddle = (view, x, y) => Math.sqrt((x - view.x - view.w / 2) ** 2 + ((y - view.y - view.h / 2) * view.w / view.h) ** 2);
   // Somebody out of view and clearly further off gives up their place, from the next update on; whoever is only there to fill the streets, first.
   // Not those on their way in to where they should have been already, nor whom Kino follows. Whether there was one. passing: only of the passers-by.
   function makeRoom(r, view, passing) {
@@ -240,7 +241,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     midX = x; midY = y;
     let most = FOLLOW_MS;
     for (let i = 0; i < records.length; i++) {
-      const r = records[i], near = r.p && fromMiddle(view, r.p.x, r.p.y) < FOLLOWED;
+      const r = records[i], near = r.p && Math.hypot(r.p.x - x, r.p.y - y) < FOLLOWED;
       if (!near) r.beside = 0; else if (walking && r.p.way) r.beside += dt;
       if (near && r.id === followed) keptUntil = now + KEPT_MS;
       if (r.beside >= most) { most = r.beside; followed = r.id; keptUntil = now + KEPT_MS; }

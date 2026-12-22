@@ -179,6 +179,20 @@ test("whoever is held is left alone: their stay does not end, and nobody takes t
   assert.deepEqual([p.id, p.by], [7, "somebody"]);
 });
 
+test("a park just below the picture does not take the places of the street in it", () => {
+  const days = {};
+  for (let i = 0; i < 20; i++) days[i + 1] = [stage("like", PARK, -5, 900, { key: "chess" }), indoors("home", house(90), 900, 1e6)];
+  const g = world(days, { limit: 16, w: 900 });
+  g.view.h = 220; // the park, from 60 further down on, is nearer to the middle than the ends of the street
+  g.run(8000);
+  assert.equal(g.people.length, 16);
+  for (let i = 0; i < 10; i++) g.days[i + 40] = byTheDoor(i < 5 ? 86 + 2 * i : 106 + 2 * (i - 5));
+  const { near } = g.presence.table;
+  g.presence.table.near = (x, y, r, ms, list) => { let n = near(x, y, r, ms, list); for (let i = 0; i < 10; i++) list[n++] = i + 40; return n; };
+  g.run(30000);
+  assert.ok(g.people.filter((p) => p.id >= 40).length === 10, `${g.people.filter((p) => p.id >= 40).length} in the street`);
+});
+
 test("near the edge of the view: put beside it, never in it", () => {
   const days = {};
   for (let i = 0; i < 8; i++) { days[i + 1] = byTheDoor(84); days[i + 11] = byTheDoor(116); } // in view from 85 to 115, and they stay two cells about
