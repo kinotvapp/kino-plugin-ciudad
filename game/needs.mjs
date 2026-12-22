@@ -69,7 +69,7 @@ const together = (who) => who.spouse != null && roll(Math.min(who.id, who.spouse
 const weekendKey = (who) => together(who) ? Math.min(who.id, who.spouse) : who.id;
 
 // Shifts in minutes of a working or study day (identity's job.hours; films at 15:00, 18:00 and 21:00 as in films.mjs).
-const SHIFTS = { morning: [360, 840], day: [480, 1020], afternoon: [840, 1140], evening: [1110, 1410], night: [1320, 1800] };
+export const SHIFTS = { morning: [360, 840], day: [480, 1020], afternoon: [840, 1140], evening: [1110, 1410], night: [1320, 1800] };
 const PREFER = { morning: 15 * 60, day: 18 * 60, afternoon: 10 * 60, evening: 10 * 60, night: 17 * 60 };
 const SHOWS = [15 * 60, 18 * 60, 21 * 60];
 

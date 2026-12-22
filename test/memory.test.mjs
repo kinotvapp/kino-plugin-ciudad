@@ -272,7 +272,7 @@ test("who was lost is never what gives way", () => {
 
 test("robbed: saved last, weighs 3 for 10 days", () => {
   const { m, clock } = setup();
-  assert.equal(EVENTS.at(-2), "robbed");
+  assert.equal(EVENTS[10], "robbed");
   m.note(1, "robbed");
   assert.equal(m.feels(1), -3);
   clock.t += 8 * DAY;
@@ -293,7 +293,7 @@ test("drownings take at most 1 from what they feel for Kino", () => {
 
 test("saw_robbery: saved last, is about Kino, weighs a little more than a fight seen", () => {
   const { m, clock } = setup();
-  assert.equal(EVENTS.at(-1), "saw_robbery");
+  assert.equal(EVENTS[11], "saw_robbery");
   m.note(1, "saw_robbery", "el parque", 9); // by: who was robbed; the robber is always Kino
   m.note(2, "saw_fight");
   clock.t += DAY;
@@ -301,4 +301,44 @@ test("saw_robbery: saved last, is about Kino, weighs a little more than a fight 
   // It is Kino's: what others did goes first when there is no room.
   for (const by of [11, 12, 13, 14, 15, 16, 17, 18]) { clock.t += 1000; m.note(1, "bumped", "x", by); }
   assert.ok(m.of(1).some((e) => e.what === "saw_robbery"));
+});
+
+test("an apology: saved last, helps, and only once a day", () => {
+  const { m, clock } = setup();
+  assert.equal(EVENTS[12], "apologised");
+  clock.t = 100 * DAY;
+  m.note(1, "hit");
+  assert.equal(m.feels(1), -2);
+  m.note(1, "apologised"); m.note(1, "apologised");
+  assert.deepEqual([m.feels(1), m.of(1)[0].n], [-1, 1]);
+  clock.t += DAY; m.note(1, "apologised");
+  assert.deepEqual([m.feels(1), m.of(1)[0].n], [0, 2]);
+});
+
+test("a conversation: what about, saved small, and liking him more once a day", async () => {
+  const { m, clock, make, writes } = setup();
+  clock.t = 100 * DAY + 5000;
+  m.note(1, "talked", "el parque", "kino", { topics: ["pet", "wish"], line: "Habló con Kino de Toby." });
+  m.note(1, "talked", "el parque", "kino", { topics: ["pet", "wish", "food"], line: "x".repeat(200) });
+  assert.equal(m.feels(1), 1);
+  m.note(1, "hit", "el parque", 7);
+  await m.save(true);
+  const again = make();
+  await again.load();
+  const [, talked] = again.of(1);
+  assert.deepEqual([talked.n, talked.by, talked.about.topics, talked.about.line.length], [1, "kino", ["pet", "wish", "food"], 90]);
+  assert.ok(writes.at(-1).length < 260, writes.at(-1));
+  clock.t += DAY; m.note(1, "talked"); // nothing new to say of it: what it was about stays
+  assert.deepEqual([m.of(1)[0].n, m.of(1)[0].about.topics.length], [2, 3]);
+});
+
+test("a broken `about` is left out, not the event", async () => {
+  for (const bad of [5, "x", [5, 5], [null, "a"], ["<b>", "a"], [["pet"], {}], []]) {
+    const { m } = setup({ storage: { get: async () => JSON.stringify({ v: 1, p: [[1, [[9, 1, 1, null, "kino", bad]]]] }), set: async () => {} } });
+    await m.load();
+    assert.deepEqual([m.of(1).length, m.of(1)[0].about], [1, undefined], JSON.stringify(bad));
+  }
+  const { m } = setup({ storage: { get: async () => JSON.stringify({ v: 1, p: [[1, [[9, 1, 1, null, "kino", ["pet", 7]]]]] }), set: async () => {} } });
+  await m.load();
+  assert.deepEqual(m.of(1)[0].about, { topics: ["pet"], line: "" });
 });
