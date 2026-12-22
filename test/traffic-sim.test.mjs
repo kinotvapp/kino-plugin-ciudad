@@ -352,3 +352,130 @@ for (const spot of standSpots) {
     assert.ok(m.movingFraction >= 0.4, `moving in the last minute ${m.movingFraction}`);
   });
 }
+
+// --- vehicles stopped in a lane (setParked) ---
+// Where they stand comes from the lane graph, so the map may change. For a node on a straight street: the plain cells behind it
+// and ahead of it up to the stop line, and whether the lane beside is the oncoming one or, on an avenue, the middle strip.
+const mulberry = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const isPlain = (i) => i >= 0 && !inJ[nodes[i].r * cols + nodes[i].c] && nodes[i].next.length === 1 && nodes[i].prev.length === 1 && nodes[nodes[i].next[0]].dir === nodes[i].dir && nodes[nodes[i].prev[0]].dir === nodes[i].dir;
+const along = nodes.map((n, i) => {
+  if (!isPlain(i)) return null;
+  const [dx, dy] = DIR[n.dir], [lx, ly] = DIR[(n.dir + 3) % 4], back = (n.dir + 2) % 4;
+  let behind = 0, ahead = 0, bend = false;
+  for (; behind < 14; behind++) { const m = lanes.at(n.c - dx * (behind + 1), n.r - dy * (behind + 1), n.dir); if (!isPlain(m)) { bend ||= m >= 0 && !inJ[nodes[m].r * cols + nodes[m].c]; break; } }
+  for (; ahead < 14; ahead++) { const m = lanes.at(n.c + dx * (ahead + 1), n.r + dy * (ahead + 1), n.dir); if (signals.stopOf[i] >= 0) break; if (!isPlain(m)) { bend ||= m >= 0 && !inJ[nodes[m].r * cols + nodes[m].c]; break; } if (signals.stopOf[m] >= 0) { ahead++; break; } }
+  return { behind, ahead, bend, beside: lanes.at(n.c + lx, n.r + ly, back) >= 0 ? "lane" : lanes.at(n.c + 2 * lx, n.r + 2 * ly, back) >= 0 ? "strip" : "" };
+});
+const KINDS = [
+  (a) => a.beside === "lane" && a.behind >= 6 && a.ahead >= 6, // room to go round it
+  (a) => a.beside === "strip",
+  (a) => !a.bend && Math.min(a.behind, a.ahead) < 5 && a.behind >= 3 && a.ahead >= 1, // too near a junction
+  (a) => a.bend && Math.min(a.behind, a.ahead) < 3,
+];
+const parkedAt = (i) => ({ x: nodes[i].c * T + 16, y: nodes[i].r * T + 16, w: 48, h: 26, angle: nodes[i].dir * Math.PI / 2, kind: "car" });
+const asCar = (p) => ({ x: p.x, y: p.y, angle: p.angle, vehicle: { length: p.w, width: p.h } });
+const apartBy = (i, j) => Math.hypot(nodes[i].c - nodes[j].c, nodes[i].r - nodes[j].r);
+// 4 places for the camera, 3 parked cars round each: one with room, two of other kinds in turn (or with room, if there are none)
+function parkedPlaces(seed) {
+  const rnd = mulberry(seed * 977), list = [], places = [];
+  const pick = (ok) => { const from = Math.floor(rnd() * nodes.length); for (let k = 0; k < nodes.length; k++) { const i = (from + k * 7919) % nodes.length; if (along[i] && ok(i) && list.every((j) => apartBy(i, j) > 12)) return i; } return -1; };
+  for (let p = 0; p < 4; p++) {
+    const a = pick((i) => KINDS[0](along[i]) && nodes[i].c > 20 && nodes[i].r > 12 && nodes[i].c < cols - 20 && nodes[i].r < rows - 12), near = (kind) => pick((i) => KINDS[kind](along[i]) && apartBy(i, a) < 20);
+    list.push(a); places.push(nodes[a]);
+    for (const k of [seed + p, seed + p + 1]) { const n = near(1 + k % 3), i = n >= 0 ? n : near(0); if (i >= 0) list.push(i); }
+  }
+  return { places, list, rnd };
+}
+// Can the thing at node i be passed at all? Not with another one near on the same street.
+const passable = (i, list) => KINDS[0](along[i]) && list.every((j) => j === i || (nodes[j].dir - nodes[i].dir) % 2 || apartBy(i, j) > 12);
+const thingAhead = (c, list) => list.find((i) => { const dx = nodes[i].c * T + 16 - c.tx, dy = nodes[i].r * T + 16 - c.ty, a = dx * c.ux + dy * c.uy; return Math.abs(dy * c.ux - dx * c.uy) < 8 && a > 0 && a < c.vehicle.length / 2 + 24 + 28; });
+// is car c held up, through those before it, by one that cannot pass the thing in front of it (a bus, or no room there)?
+function stuckFor(tr, c, list) {
+  for (let g = 0; g <= tr.cars.length && c; g++) {
+    if (c.behind && c.go < 0) { const i = thingAhead(c, list); return c.vehicle.kind === "heavy" || i === undefined || !passable(i, list); }
+    const j = c.blk >= 0 ? c.blk : c.lead;
+    c = j >= 0 ? tr.cars[j] : null;
+  }
+  return false;
+}
+function simulateParked(seed, { count = 30, ms = SIM_MS, changeMs = 0 }) {
+  const { places, list: at, rnd } = parkedPlaces(seed), tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals }), DT = 1000 / 60;
+  let list = at, bodies = list.map((i) => asCar(parkedAt(i)));
+  tr.setParked(list.map(parkedAt));
+  const m = { things: list.length, rounds: 0, longest: 0, overlaps: 0, onThing: 0, stoppedInJunction: 0, snaps: 0, turnRate: 0, speedOut: 0, offRoad: 0, moving: 0, frames: 0, leftHalfway: 0, came: 0 };
+  const x = new Float64Array(count), y = new Float64Array(count), v = new Float64Array(count), a0 = new Float64Array(count), was = new Uint8Array(count), first = new Int32Array(count).fill(-1), since = new Float64Array(count);
+  for (let t = DT, next = changeMs || Infinity; t <= ms; t += DT) {
+    const at = places[Math.min(3, Math.floor(t / ms * 4))];
+    clampCamera(cam, at.c * T + 16, at.r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
+    tr.update(DT, cam.x, cam.y, KEEP, PLACE, t);
+    for (let i = 0; i < count; i++) {
+      const c = tr.cars[i], same = c.placed && Math.hypot(c.x - x[i], c.y - y[i]) <= Math.max(v[i], c.speed) * DT / 1000 * 1.3 + 0.5;
+      if (same) {
+        if (v[i] - c.speed > 400 * DT / 1000 + 1e-6) m.snaps++;
+        const d = c.angle - a0[i];
+        m.turnRate = Math.max(m.turnRate, Math.abs(d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * 180 / Math.PI);
+      }
+      x[i] = c.x; y[i] = c.y; v[i] = c.speed; a0[i] = c.angle;
+      if (!c.placed) { was[i] = 0; first[i] = -1; continue; }
+      m.frames++; if (c.speed > 20) m.moving++;
+      const out = !c.arc && Math.abs(c.x - c.tx) + Math.abs(c.y - c.ty) > 8;
+      if (out) { if (!was[i]) m.rounds++; m.speedOut = Math.max(m.speedOut, c.speed); if (inJ[Math.floor(c.y / T) * cols + Math.floor(c.x / T)] || !isRoad(Math.floor(c.x / T), Math.floor(c.y / T))) m.offRoad++; }
+      was[i] = out;
+      // how long the first in line waits behind one it can pass, but for what keeps the way shut for good
+      const ahead = c.speed < 20 && !out && c.vehicle.kind !== "heavy" ? thingAhead(c, list) ?? -1 : -1;
+      if (!same || ahead !== first[i]) { first[i] = ahead; since[i] = 0; }
+      if (ahead >= 0 && passable(ahead, list) && !tr.cars.some((o) => o !== c && o.placed && o.speed < 20 && Math.hypot(o.tx - c.tx, o.ty - c.ty) < 12 * T && stuckFor(tr, o, list))) m.longest = Math.max(m.longest, since[i] += DT);
+      const on = (k) => inJ[Math.floor((c.y + c.hy * k) / T) * cols + Math.floor((c.x + c.hx * k) / T)], h = c.vehicle.length / 2 - 2;
+      if (c.speed <= 20 && (on(0) || on(h) || on(-h))) m.stoppedInJunction++;
+      for (const b of bodies) if (Math.abs(c.x - b.x) < 90 && Math.abs(c.y - b.y) < 90 && depth(c, b) > 0) m.onThing++;
+      for (let j = i + 1; j < count; j++) { const b = tr.cars[j]; if (b.placed && Math.abs(c.x - b.x) < 90 && Math.abs(c.y - b.y) < 90 && depth(c, b) > 2) m.overlaps++; }
+    }
+    if (t < next) continue;
+    // one leaves, if possible the one somebody is going round, and one comes where no car is near
+    next += changeMs;
+    const busy = list.findIndex((i) => tr.cars.some((c, k) => was[k] && Math.hypot(c.x - nodes[i].c * T - 16, c.y - nodes[i].r * T - 16) < 60)), gone = busy >= 0 ? busy : Math.floor(rnd() * list.length);
+    if (busy >= 0) m.leftHalfway++;
+    list = list.filter((_, k) => k !== gone);
+    for (let k = 0; k < 3000; k++) {
+      const i = Math.floor(rnd() * nodes.length), n = nodes[i];
+      if (!along[i] || !KINDS.some((ok) => ok(along[i])) || Math.hypot(n.c - at.c, n.r - at.r) > 18 || list.some((j) => apartBy(i, j) < 4) || tr.cars.some((c) => c.placed && Math.hypot(c.x - n.c * T - 16, c.y - n.r * T - 16) < 130)) continue;
+      list.push(i); m.came++;
+      break;
+    }
+    bodies = list.map((i) => asCar(parkedAt(i)));
+    tr.setParked(list.map(parkedAt));
+  }
+  return { ...m, moving: m.moving / m.frames, redEntries: tr.stats.redEntries, breakerFires: tr.stats.breakerFires };
+}
+function checkParked(m) {
+  assert.equal(m.overlaps, 0, "two cars overlap");
+  assert.equal(m.onThing, 0, "a car on a parked one");
+  assert.equal(m.redEntries, 0, "red entries");
+  assert.equal(m.breakerFires, 0, "breaker fires");
+  assert.equal(m.stoppedInJunction, 0, "car-frames stopped inside a junction");
+  assert.equal(m.snaps, 0, "speed dropped faster than the brake");
+  assert.equal(m.offRoad, 0, "went round over a junction or off the road");
+  assert.ok(m.turnRate <= 8, `heading change ${m.turnRate.toFixed(1)} deg/frame`);
+  assert.ok(m.speedOut <= 71, `speed on the way round ${m.speedOut.toFixed(1)}`);
+  assert.ok(m.longest <= 60000, `the first in line waited ${m.longest} ms`);
+  assert.ok(m.moving >= 0.35, `moving ${m.moving.toFixed(3)}`);
+}
+for (const seed of [1, 2, 3, 4, 5]) {
+  test(`real city, seed ${seed}, 12 parked in the lanes, 10 min: cars go round them, no overlap, no red entry, no jam`, () => {
+    const m = simulateParked(seed, {});
+    if (FULL) console.log(`parked, seed ${seed}`, JSON.stringify(m));
+    checkParked(m);
+    assert.ok(m.things >= 10 && m.rounds >= 15, `${m.rounds} went round ${m.things}`);
+  });
+}
+test("real city: parked cars that come and go every 6 s, also while somebody goes round them", () => {
+  let halfway = 0, rounds = 0;
+  for (const seed of [6, 7, 8]) {
+    const m = simulateParked(seed, { ms: 5 * 60000, changeMs: 6000 });
+    if (FULL) console.log(`come and go, seed ${seed}`, JSON.stringify(m));
+    checkParked(m);
+    assert.ok(m.came >= 35, `${m.came} came`);
+    halfway += m.leftHalfway; rounds += m.rounds;
+  }
+  assert.ok(halfway >= 5 && rounds >= 15, `${halfway} left halfway, ${rounds} went round`);
+});
