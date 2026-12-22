@@ -143,6 +143,7 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     const x = atX(), y = atY(which), ink = held === which ? RED : DARK;
     ctx.globalAlpha = held === which ? 1 : 0.85;
     ctx.beginPath(); ctx.arc(x, y, R - 1, 0, 2 * Math.PI); ctx.fillStyle = ink; ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
     plate(ctx, x - 13, y + 9, 8, 11, 2, "#000"); plate(ctx, x + 5, y + 9, 8, 11, 2, "#000");
     plate(ctx, x - 17, y - 19, 34, 35, 8, "#000");
     plate(ctx, x - 15, y - 17, 30, 31, 6, "#fff");

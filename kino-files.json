@@ -287,8 +287,8 @@
     },
     {
       "path": "game/ride.mjs",
-      "bytes": 13048,
-      "sha256": "dab03cfd850b95e6b15cd4f3928d6803c8b849a3d16af3137a49d586c007fff4"
+      "bytes": 13113,
+      "sha256": "3d2cc851a13d19110635e653bbe0fbae6fc6a242e75b6d87cf792f6e5ce688e3"
     },
     {
       "path": "game/sfx.mjs",
