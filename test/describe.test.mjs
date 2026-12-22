@@ -81,6 +81,11 @@ test("what they are doing", () => {
   is({ curb: 12 }, "waiting to cross");
   is({ scared: 500, move: 1 }, "running away");
   is({ pose: POSE.DOWN, move: 4 }, "on the floor");
+  is({ pose: POSE.DOWN, move: 4, out: 5000, by: "out" }, "unconscious");
+  is({ pose: POSE.HURT, move: 4, out: 500, by: "out" }, "startled");
+  for (const pose of [POSE.GUARD, POSE.PUNCH, POSE.HURT, POSE.NONE]) is({ pose, move: 4, by: "brawl" }, "fighting");
+  is({ move: 1, after: 3000 }, "going after Kino");
+  is({ move: 1, after: 3000 }, "going after Kino", fight, "crosswalk");
   is({ move: 4 }, "startled");
   is({ pose: POSE.HURT, move: 4 }, "startled");
   is({ move: 2 }, "startled");
@@ -88,6 +93,18 @@ test("what they are doing", () => {
   const foe = { ...p, move: 4, pose: POSE.GUARD };
   assert.equal(doingOf(foe, { foe }), "fighting Kino");
   for (const d of DOING) assert.ok(full("es", { doing: d }).facts.length);
+});
+
+test("a brawl, a chase and lying unconscious, as the card says them", () => {
+  const freddy = { ...neighbour, id: 90, first: "Freddy" }, line = (lang, over) => full(lang, { people: [neighbour, freddy], ...over });
+  for (const [lang, doing, says, tells] of [["es", "fighting", "Peleando con Freddy", "En este momento está peleando con Freddy"], ["en", "fighting", "Fighting with Freddy", "At this moment she is fighting with Freddy"],
+    ["es", "unconscious", "Inconsciente", "está inconsciente"], ["en", "unconscious", "Unconscious", "she is unconscious"],
+    ["es", "going after Kino", "Persiguiendo a Kino", "está persiguiendo a Kino"], ["en", "going after Kino", "Going after Kino", "she is going after Kino"]]) {
+    const { card, facts } = line(lang, { doing, rival: 90 });
+    assert.ok(card.some((l) => l.startsWith(says + " · ")), card.join(" | "));
+    assert.ok(facts.includes(tells), facts);
+  }
+  assert.match(line("es", { doing: "fighting", rival: 91 }).card.join(" | "), /Peleando con alguien del barrio/, "nobody we know");
 });
 
 test("what they are doing, from the real people", async () => {

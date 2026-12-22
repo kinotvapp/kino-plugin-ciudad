@@ -43,7 +43,9 @@ function world({ rows = PLAZA, max = 2, seed = 1, dt = 10, angry = () => true, n
 
 test("two angry people: they square up, trade blows, one falls and one stays on their feet", () => {
   const w = world(), { p, q, citizens } = w;
+  assert.equal(w.brawls.against(p.id), -1);
   w.start();
+  assert.deepEqual([w.brawls.against(p.id), w.brawls.against(q.id), w.brawls.against(-1)], [q.id, p.id, -1]);
   assert.deepEqual([p.pose, q.pose, p.dir, q.dir], [GUARD, GUARD, 2, 6], "on guard, face to face");
   let guard = 0, pose = GUARD;
   w.until(() => { if (p.pose === GUARD && q.pose === GUARD && !w.log.length) guard = w.ms - w.t0; return p.pose === PUNCH || q.pose === PUNCH; });
@@ -134,6 +136,31 @@ test("who does not fight: the calm, the far, the held, the scared, whoever the c
   none({}, (w) => w.citizens.flee(w.q, 0, 0, 3000));
   none({}, (w) => { w.seen = { x: 0, y: 0, w: 420, h: 768 }; });
   none({}, (w) => { w.seen = { x: 420, y: 0, w: 348, h: 768 }; });
+});
+
+test("one who is angry fights whoever they bump into, unless that one is shy; nobody does when both are calm", () => {
+  // Whether they fight, `d` apart, each angry or not and with their nerve.
+  const fights = (d, angryP, angryQ, nerveP = "brave", nerveQ = "brave") => {
+    const at = [[416 - d / 2, 208], [416 + d / 2, 208]];
+    const w = world({ a: at[0], b: at[1], angry: (id) => (id === w.p.id ? angryP : angryQ), nerveOf: (id) => (id === w.p.id ? nerveP : nerveQ) });
+    w.run(1500, () => { if (w.brawls.active) return false; w.stand(w.p, ...at[0]); w.stand(w.q, ...at[1]); });
+    if (w.brawls.active) { w.until(() => w.of("end").length); assert.notEqual(w.of("end")[0].winner, -1); }
+    return w.brawls.active || w.of("end").length > 0;
+  };
+  for (const nerve of ["brave", "stubborn"]) assert.deepEqual([fights(18, true, false, "brave", nerve), fights(18, false, true, nerve, "brave")], [true, true]);
+  assert.deepEqual([fights(18, true, false, "brave", "shy"), fights(18, false, true, "shy", "brave")], [false, false], "with somebody shy");
+  assert.deepEqual([fights(30, true, false), fights(30, false, true)], [false, false], "near, but they do not bump");
+  assert.deepEqual([fights(18, false, false), fights(4, false, false)], [false, false], "calm");
+  // Two who are angry need not touch, and the shy who are angry fight as well.
+  assert.deepEqual([fights(38, true, true), fights(38, true, true, "shy", "shy"), fights(18, true, true, "shy", "shy")], [true, true, true]);
+});
+
+test("not who has hardly any energy, nor who has just come round", () => {
+  for (const [energy, dazed, yes] of [[30, 0, true], [29, 0, false], [100, 500, false]]) {
+    const w = world();
+    w.run(1500, () => { if (w.brawls.active) return false; w.stand(w.p, 400, 208); w.stand(w.q, 434, 208); w.q.energy = energy; w.q.dazed = dazed; });
+    assert.equal(w.brawls.active, yes, `${energy} ${dazed}`);
+  }
 });
 
 test("only where people may stop: never on the road, a crosswalk, a jetty, a bridge or near the water", () => {

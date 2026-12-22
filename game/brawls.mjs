@@ -1,4 +1,4 @@
-// Two angry people who come near each other fight (no DOM, no GL): blows in turns, and always one winner, drawn before the first.
+// Two angry people who come near each other fight, and one who is angry with whoever they bump into (no DOM, no GL): blows in turns, and always one winner, drawn before the first.
 // People belong to citizens.mjs, as in fight.mjs. Here they are held under a name, so it is seen at once when somebody else has one
 // of them (Kino's fight by hitting them, the water, the end of the area), and then it is over for both. Whoever loses is knocked out, and
 // citizens.mjs has them. Times in ms, distances in units.
@@ -6,7 +6,7 @@ import { POSE, hash, random } from "./citizens.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN } = POSE, OURS = "brawl";
-const NEAR = 40, BEAT_MS = 250, REST_MS = 30000, AGAIN_MS = 120000; // again: the same two, after 2 hours of the game's clock
+const NEAR = 40, BUMP = 20, BEAT_MS = 250, REST_MS = 30000, AGAIN_MS = 120000; // again: the same two, after 2 hours of the game's clock
 const READY_MS = 600, GAP = 700, GAP_SPREAD = 401, BLOWS = 8, BLOWS_SPREAD = 4; // 5.6 to 11.7 s until one of them falls
 const PUNCH_MS = 180, LANDS = 120, HURT_MS = 200, MISSED = 20, GUARDED = 25; // the last two in % of the blows
 const CLOSE = 26, STEP = 40; // how near they fight and how fast they get there, u/s
@@ -68,6 +68,9 @@ export function createBrawls({ citizens, isAngry, nerveOf, seed = 1, tile = 32, 
     return false;
   }
 
+  // Would a, if angry, take it out on b?
+  const picksOn = (a, b) => isAngry(a.id) && nerveOf(b.id) !== "shy";
+
   // Few are ever this near each other, so who is angry is asked last.
   function find(seen) {
     const { count } = citizens;
@@ -77,7 +80,9 @@ export function createBrawls({ citizens, isAngry, nerveOf, seed = 1, tile = 32, 
       for (let j = 0; j < i; j++) {
         const q = citizens.at(j), dx = p.x - q.x, dy = p.y - q.y;
         if (dx * dx + dy * dy > NEAR * NEAR || !inside(seen, q) || !citizens.settled(p, q) || !citizens.settled(q, p)) continue;
-        if (!metLately(p.id, q.id) && isAngry(p.id) && isAngry(q.id)) return start(p, q);
+        if (metLately(p.id, q.id)) continue;
+        const bump = dx * dx + dy * dy <= BUMP * BUMP;
+        if ((isAngry(p.id) && isAngry(q.id)) || (bump && (picksOn(p, q) || picksOn(q, p)))) return start(p, q);
       }
     }
   }
@@ -159,6 +164,8 @@ export function createBrawls({ citizens, isAngry, nerveOf, seed = 1, tile = 32, 
     get count() { return count; },
     /** From the moment they square up until the winner walks off. */
     get active() { return active(); },
+    /** The id of whom this one is fighting now, or -1. */
+    against: (id) => (!active() ? -1 : id === win.id ? lose.id : id === lose.id ? win.id : -1),
     /** For whoever wants p for something else: p is free now, and so is the other one unless somebody has fallen. Tells no event. */
     stop(p) {
       const s = p && p === win.p ? win : p && p === lose.p ? lose : null;

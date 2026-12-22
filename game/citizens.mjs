@@ -56,6 +56,7 @@ const SAD_PACE = 0.75, SCARED_AT = 90, NOTICE = 40, ANGRY_AT = 60, WARY_MS = 250
 const AFTER_PACE = 55; // going after Kino: slower than he walks
 // With no energy left, whatever did it: how long on the floor, then sitting up, then walking slowly. A car's throw is over in THROWN_MS.
 export const OUT_MS = 30000;
+const FIT = 30; // energy: what they get up with, and the least to go after Kino or to brawl
 const SIT_MS = 800, DAZED_MS = 10000, DAZED_PACE = 0.6, THROWN_MS = 300, KERB_SPEED = 160;
 const WATCH = 80, WATCH_EVERY = 250, WATCH_MS = 1500, GAPE_MS = 5000; // lookers: how near, how long after being asked, how long at whoever is out
 const IDLE = 0, WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4, SINKING = 5; // tucked: standing at the edge of their cell while Kino passes
@@ -354,6 +355,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   // On people's ground, on their own two feet and with nothing else in mind; not off to cross.
   const free = (p) => (p.move === IDLE || p.move === WALKING) && !(p.scared > 0) && !(p.wary > 0) && !(p.after > 0) && kindAt(p.x, p.y) === WALK;
 
+  const fit = (p) => p.energy >= FIT && !(p.dazed > 0);
+
   // Who is scared of Kino and sees him coming walks away from him; who is angry stops to look. True while they only look.
   function mind(p, feels, dtMs, kino) {
     if (p.wary > 0) p.wary -= dtMs;
@@ -482,7 +485,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     p.out -= dtMs;
     if (p.out <= 0) {
       stop(p, IDLE);
-      p.dir = (p.dir + 4) % 8; p.dazed = DAZED_MS;
+      p.dir = (p.dir + 4) % 8; p.dazed = DAZED_MS; p.energy = FIT;
       return;
     }
     if (p.out <= SIT_MS) { p.pose = POSE.HURT; return; }
@@ -578,12 +581,12 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     // `by`: a name to know later whether they are still one's own: anybody else who holds, releases or scares them clears it.
     hold(p, by = null) { if (p.id >= 0 && p.move !== SINKING) { stop(p, HELD); p.by = by; } },
     release(p) { if (held(p)) stop(p, IDLE); },
-    // Walking or standing where they may stay a while and others can go round: on sidewalk two cells wide or more, not on a jetty or a
+    // Walking or standing, fit to brawl, where they may stay a while and others can go round: on sidewalk two cells wide or more, not on a jetty or a
     // bridge, no crosswalk beside their cell nor water within 40 of it, and nobody else in it or heading for it but maybe `other`, who
     // is in another one.
     settled(p, other) {
       const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile), i = r * cols + c;
-      if (!free(p) || strip[i] || cellAt(other.x, other.y) === i) return false;
+      if (!free(p) || !fit(p) || strip[i] || cellAt(other.x, other.y) === i) return false;
       if ((!walkable(c - 1, r) && !walkable(c + 1, r)) || (!walkable(c, r - 1) && !walkable(c, r + 1))) return false;
       for (let y = r - 2; y <= r + 2; y++) for (let x = c - 2; x <= c + 2; x++) {
         const k = kind(x, y);
@@ -605,9 +608,9 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       for (let i = 1; i < n; i++) if (kindAt(p.x + dx * i / n, p.y + dy * i / n) === SOLID) return false;
       return faces(p, dx, dy, d);
     },
-    // Goes after Kino for ms by the rules of everybody. Returns false for who cannot now: held, afraid, or off to cross.
+    // Goes after Kino for ms by the rules of everybody. Returns false for who cannot now: held, afraid, worn out, or off to cross.
     chase(p, ms) {
-      if (!free(p) || p.pass || (p.move === WALKING && kindAt(p.tx, p.ty) !== WALK)) return false;
+      if (!free(p) || !fit(p) || p.pass || (p.move === WALKING && kindAt(p.tx, p.ty) !== WALK)) return false;
       p.after = ms; p.glare = 0; p.wait = 0; p.curb = -1;
       return true;
     },

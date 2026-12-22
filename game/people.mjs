@@ -14,7 +14,7 @@ const SECTOR_PX = 8 * 32, GONE = "ciudad.gone", SAVE_MS = 5000;
 // What changes a walk, made once: manner() is asked for everybody on screen every frame.
 const SAD = { null: "sad", scared: "sad scared", angry: "sad angry" };
 
-export function createPeople({ places, memory, clock, citizens, fight = null, storage, seen = null, seed = 1, lang }) {
+export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang }) {
   const known = new Map(), felt = new Map(), manners = new Map(), witnessed = new Map(), gone = new Set(), mates = new Map();
   // unread: the saved drowned are not read yet, and nothing may be written over them. owed: some are not written yet.
   let turn = 0, unread = true, owed = false, reading = false, writing = false, triedAt = -Infinity;
@@ -153,10 +153,11 @@ export function createPeople({ places, memory, clock, citizens, fight = null, st
     card(id) {
       const p = find(id);
       if (!p) return null;
-      const me = who(id), where = places.whereIs(p.x, p.y), others = new Set(neighbours(id));
+      const me = who(id), where = places.whereIs(p.x, p.y), others = new Set(neighbours(id)), rival = brawls?.against(id) ?? -1;
       if (me.spouse !== null) others.add(me.spouse);
       for (const e of memory.records(id)) if (Number.isInteger(e.by)) others.add(e.by);
-      const { card } = describe(p, { who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, lang);
+      if (rival >= 0) others.add(rival);
+      const { card } = describe(p, { who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, lang);
       look(id);
       // The colour of the card's second line: their own birthday or their mourning stand there when they have them.
       const widowed = me.spouse !== null && memory.records(id).some((e) => e.what === "neighbour_drowned" && e.by === me.spouse);

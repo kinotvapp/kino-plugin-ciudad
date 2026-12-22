@@ -1039,7 +1039,8 @@ test("knocked out: half a minute on the floor, a moment sitting, and off slowly 
   tick(600);
   assert.equal(p.pose, POSE.HURT);
   tick(300);
-  assert.deepEqual([p.pose, c.held(p), p.by, p.scared, p.energy], [POSE.NONE, false, null, 0, 0]);
+  assert.deepEqual([p.pose, c.held(p), p.by, p.scared, p.energy], [POSE.NONE, false, null, 0, 30], "with some energy again");
+  assert.equal(c.chase(p, 5000), false, "after him, and hardly on their feet");
   tick(4000);
   const slow = 400 - p.x;
   assert.ok(slow > p.pace * 4 * 0.4 && slow < p.pace * 4 * 0.75, `${slow} u in 4 s at ${p.pace}`);
@@ -1127,6 +1128,8 @@ test("after Kino: nearer cell by cell at 55, never but on people's ground, and n
   c.hold(p); assert.equal(c.chase(p, 500), false);
   c.flee(p, 0, 0, 500); assert.equal(c.chase(p, 500), false);
   c.hold(p); c.release(p); p.wary = 100; assert.equal(c.chase(p, 500), false);
+  c.hold(p); c.release(p); p.energy = 29; assert.equal(c.chase(p, 500), false);
+  p.energy = 30; assert.equal(c.chase(p, 500), true);
   // Kino runs over their line: they do not step aside.
   c.hold(p); c.release(p); c.chase(p, 5000);
   Object.assign(kino, { x: p.x - 60, y: p.y, vx: 120, running: true });

@@ -390,6 +390,16 @@ test("a brawl: who lost, who won, who saw it, and what they and theirs feel", ()
   assert.match(c.people.card(winner).card.join(" "), new RegExp(c.people.who(loser).first), "the card does not say with whom");
 });
 
+test("the card in a brawl says with whom, though they had never met", () => {
+  const c = city([married, others[0]]), [a, b] = c.list;
+  const people = createPeople({ places, memory: c.memory, clock: c.clock, citizens: { count: 2, at: (i) => c.list[i], lookOf: () => 0 }, storage: null, lang: "es",
+    brawls: { against: (id) => (id === a.id ? b.id : id === b.id ? a.id : -1) } });
+  a.by = b.by = "brawl"; a.move = b.move = 4;
+  for (const [p, q] of [[a, b], [b, a]]) assert.ok(people.card(p.id).card.join(" | ").includes(`Peleando con ${people.who(q.id).first}`), people.card(p.id).card.join(" | "));
+  a.by = null; a.move = 1; a.after = 900;
+  assert.match(people.card(a.id).card.join(" | "), /Persiguiendo a Kino/);
+});
+
 test("after many drownings the old ones give up their places like everybody else", () => {
   let ms = 0;
   const memory = createMemory({ storage: null, now: () => ms, max: 10 });

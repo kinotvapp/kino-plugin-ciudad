@@ -413,6 +413,8 @@ test("two who are angry fight: it is heard, one is out for half a minute, and bo
   assert.ok(until(() => p.by === "brawl" && q.by === "brawl", 200), "they do not fight");
   city.people.who = who;
   assert.ok(asked.has(p.id) && asked.has(q.id), "their nerve is not asked");
+  const says = (o) => city.people.card(o.id).card.join(" | ");
+  assert.match(says(p), new RegExp(`(peleando con|fighting with) ${who(q.id).first}`, "i"));
   assert.ok(until(() => p.out > 0 || q.out > 0, 800), "nobody falls");
   sfx.play = play; city.pigeons.update = update;
   assert.ok(played.filter((n) => n === "punch").length > 2 && played.includes("kick"), played.join());
@@ -421,6 +423,7 @@ test("two who are angry fight: it is heard, one is out for half a minute, and bo
   assert.deepEqual([of(down, up), of(up, down)], [["lost_to_kino", "hit"], ["beat_kino"]]);
   assert.ok(until(() => city.people.mood(down.id) === "scared", 120));
   assert.ok(!over(signsDrawn(), down), "a sign over who is out");
+  assert.match(says(down), /inconsciente|unconscious/i);
   const { x, y } = down, id = down.id, from = clock.ms;
   assert.ok(Math.hypot(x - at.x, y - at.y) < 60);
   until(() => down.pose !== 4, 2400);
@@ -452,6 +455,7 @@ test("who is angry with him comes for him, with the sign over their head, and th
   const p = chasing("kino");
   assert.ok(p, "never comes");
   assert.ok(over(signsDrawn(), p), "no sign");
+  assert.match(city.people.card(p.id).card.join(" | "), /persiguiendo a Kino|going after Kino/i);
   assert.ok(until(() => city.fight.foe === p, 500), "never gets to him");
   city.fight.reset();
 });
