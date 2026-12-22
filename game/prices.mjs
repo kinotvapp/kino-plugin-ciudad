@@ -20,8 +20,16 @@ export const PRICES = {
   taxi: { minima: 6500, cuadra: 350 }, // the least one pays, and each block (10 cells) beyond the first five
 };
 
-/** Price of a thing, or 0 when nobody sells it there. */
-export const priceOf = (place, thing) => PRICES[place]?.[thing] ?? 0;
+// The north is dearer (owner): factor by neighbourhood, named as in the map's `barrios` layer. Unknown ones pay the plain price.
+export const BARRIO = { "Chicó": 1.8, Chapinero: 1.3, "La Candelaria": 1.15, Centro: 1, "Fontibón": 0.95, Restrepo: 0.85, "San Cristóbal": 0.7 };
+// One tariff for the whole city: fares, public hospitals.
+const SAME = new Set(["transit", "taxi", "hospital", "health-post", "airport"]);
+
+/** Price of a thing in a neighbourhood, in pesos rounded to 100 (to 50 under 2000); 0 when nobody sells it there. */
+export function priceOf(place, thing, barrio) {
+  const n = PRICES[place]?.[thing] ?? 0, k = SAME.has(place) ? 1 : BARRIO[barrio] ?? 1, step = n * k < 2000 ? 50 : 100;
+  return k === 1 ? n : Math.round((n * k) / step) * step;
+}
 
 /** Taxi fare in pesos for a ride of `cells` cells, rounded up to 100. */
 export const taxiFare = (cells) => Math.ceil((PRICES.taxi.minima + Math.max(0, cells / 10 - 5) * PRICES.taxi.cuadra) / 100) * 100;

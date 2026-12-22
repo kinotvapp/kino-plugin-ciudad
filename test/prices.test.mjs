@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PRICES, HOURS, priceOf, taxiFare, pesos, isOpen } from "../game/prices.mjs";
+import { PRICES, HOURS, BARRIO, priceOf, taxiFare, pesos, isOpen } from "../game/prices.mjs";
 
 test("every price is a whole number of pesos, rounded to 50, and never negative", () => {
   for (const [place, things] of Object.entries(PRICES)) for (const [thing, n] of Object.entries(things)) assert.ok(Number.isInteger(n) && n >= 0 && n % 50 === 0, `${place} ${thing} ${n}`);
@@ -27,4 +27,13 @@ test("isOpen: from the first minute to the last, fast food until 20:00, unknown 
 });
 test("every priced stall has hours and every stall with hours has a price", () => {
   assert.deepEqual(Object.keys(HOURS.stall).sort(), Object.keys(PRICES.stall).sort());
+});
+test("the north is dearer: the same lunch costs most in Chicó and least in San Cristóbal", () => {
+  const lunch = (b) => priceOf("corrientazo", "almuerzo", b);
+  assert.deepEqual(["Chicó", "Chapinero", "Centro", "Restrepo", "San Cristóbal"].map(lunch), [28800, 20800, 16000, 13600, 11200]);
+  assert.equal(lunch(undefined), 16000);
+  for (const [place, things] of Object.entries(PRICES)) for (const thing of Object.keys(things)) for (const b of Object.keys(BARRIO)) assert.ok(priceOf(place, thing, b) % 50 === 0 && (priceOf(place, thing) === 0 || priceOf(place, thing, b) > 0), `${place} ${thing} ${b}`);
+});
+test("fares and hospitals cost the same everywhere", () => {
+  for (const [p, th] of [["transit", "transmikino"], ["hospital", "urgencias"]]) assert.equal(priceOf(p, th, "Chicó"), priceOf(p, th, "San Cristóbal"));
 });
