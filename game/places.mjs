@@ -213,11 +213,14 @@ export const pointOf = (h) => `${h.door.x},${h.door.y}`;
 // entry -> its door among `doors`, or null. When most entries still find a door at their point the city was not rearranged and the
 // point rules (a renumbering moves nobody); else the plate does (moving everything moves nobody).
 export function doorFinder(doors, people) {
-  const byPoint = new Map(doors.map((h) => [pointOf(h), h])), byPlate = new Map(doors.filter((h) => h.plate).map((h) => [h.plate, h]));
+  const byPoint = new Map(), byPlate = new Map(doors.filter((h) => h.plate).map((h) => [h.plate, h]));
+  for (const h of doors) (byPoint.get(pointOf(h)) ?? byPoint.set(pointOf(h), []).get(pointOf(h))).push(h); // two doors may share a point
   const entries = Object.values(people), byPlateFirst = entries.filter(([point]) => byPoint.has(point)).length * 2 < entries.length;
   return ([point, , , plate]) => {
-    const at = byPoint.get(point), named = plate ? byPlate.get(plate) : undefined;
-    if (at && (!plate || at.plate === plate)) return at;
+    const here = byPoint.get(point) ?? [], same = here.find((h) => !plate || h.plate === plate), named = plate ? byPlate.get(plate) : undefined;
+    if (same) return same;
+    // shortcut: a renumbering at a shared point cannot tell its doors apart and takes the first; a second wall point per door would
+    const at = here[0];
     return (byPlateFirst ? named ?? at : at ?? named) ?? null;
   };
 }

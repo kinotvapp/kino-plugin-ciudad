@@ -135,7 +135,7 @@ export function settleMap(map, options) {
 
 // The people of a homes.json. A file that is not one of ours is refused: settling over it would forget everybody.
 export function previousOf(text) {
-  const { version, people } = JSON.parse(text);
+  const { version, people } = JSON.parse(text) ?? {};
   if (version !== HOMES_VERSION || !people || !Object.keys(people).length) throw new Error(`homes.json is not version ${HOMES_VERSION} with people in it (--fresh to settle from nothing)`);
   return people;
 }

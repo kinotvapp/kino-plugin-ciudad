@@ -84,9 +84,10 @@ test("12 cells is near, 20 is the limit", () => {
 });
 
 test("two homes a house, six a building door", () => {
-  const house = at([door("near", 4, 4), door("next", 9, 4)], { perSector: 4 });
-  assert.deepEqual(Object.values(house).map(([d]) => d).sort(), ["4,4", "4,4", "9,4", "9,4"]);
+  assert.equal(Object.keys(at([door("near", 4, 4)], { perSector: 4 })).length, 2); // four households, room for two
   const sectors = [0, 1].map((sx) => ({ sx, sy: 0, zone: "a" }));
+  const full = at([door("block", 7, 4, "a", { kind: "flat", floors: 8 })], { perSector: 4 }, sectors);
+  assert.equal(Object.keys(full).length, 6); // eight households, room for six
   const flats = at([door("block", 7, 4, "a", { kind: "flat", floors: 8 }), door("other", 9, 4, "a", { kind: "flat", floors: 1 })], { perSector: 4 }, sectors);
   const per = (d) => Object.values(flats).filter(([p]) => p === d).length;
   assert.deepEqual([per("7,4"), per("9,4")], [6, 2]);
@@ -111,6 +112,39 @@ test("person 0 is somebody, and nobody is null", () => {
   const after = at([door("new", 5, 4), door("newer", 6, 4)], { ...options, previous: before });
   assert.deepEqual([after[0][2], after[1][2], after[2][2], after[3][2]], [1, 0, null, null]);
   assert.equal(units(after), 3);
+});
+
+test("they marry the nearest one they would", () => {
+  const sectors = [0, 1, 3].map((sx) => ({ sx, sy: 0, zone: "a" }));
+  for (let seed = 1; seed <= 20; seed++) { // 0 and 12 are three sectors apart, each has 4 nearer
+    const people = at([door("x", 4, 4), door("y", 9, 4)], { couple: () => true, sameSex: 1, seed }, sectors);
+    assert.equal(people[4][2] === null, false, `${seed}`);
+  }
+});
+
+test("6 % of the marriages are of one's own sex", () => {
+  const sectors = Array.from({ length: 100 }, (_, i) => ({ sx: i % 10, sy: Math.floor(i / 10), zone: "a" }));
+  const doors = Array.from({ length: 200 }, (_, i) => door(`${i}`, 200 + i, 4, "restrepo"));
+  const people = settle(sectors, doors, { couple: () => true });
+  const married = Object.entries(people).filter(([, e]) => e[2] !== null);
+  assert.deepEqual([married.length, married.filter(([id, e]) => sexOf(Number(id)) === sexOf(e[2])).length], [100, 6]); // 3 couples of 50
+});
+
+test("married to person 0, who moves too: moved once, into one home", () => {
+  const options = { couple: (a, b) => a.id + b.id === 1, perSector: 2, sameSex: 1 };
+  const after = at([door("new", 5, 4)], { ...options, previous: at([door("x", 4, 4)], options) });
+  assert.deepEqual([after[0], after[1]], [["5,4", 0, 1], ["5,4", 0, 0]]);
+});
+
+test("two doors on one wall point are told apart by their plates", () => {
+  const twins = [door("a", 4, 4, "a", { plate: "# 10-44" }), door("b", 4, 4, "a", { plate: "# 10-46" })];
+  const people = at(twins, { perSector: 4 });
+  assert.deepEqual(Object.values(people).map((e) => `${e[3]} ${e[1]}`).sort(), ["# 10-44 0", "# 10-44 1", "# 10-46 0", "# 10-46 1"]);
+  const moved = [];
+  assert.deepEqual(at(twins, { perSector: 4, previous: people, moved }), people);
+  assert.deepEqual(moved, []);
+  const find = doorFinder(twins, people);
+  for (const e of Object.values(people)) assert.equal(find(e).plate, e[3]);
 });
 
 test("an entry never changes; new people take what is free; who lost the door moves, couple and all", () => {
@@ -141,11 +175,15 @@ test("plates arriving, a renumbering and a rearrangement move nobody", () => {
   assert.deepEqual(Object.values(renumbered).map((e) => e[0]), Object.values(named).map((e) => e[0]));
   const rearranged = at(plated(["a", "b", "c"], 2), { ...options, previous: named }); // old points under other doors
   assert.deepEqual(Object.values(rearranged).map((e) => e[3]), Object.values(named).map((e) => e[3]));
+  // one door lands on another's old point, the other two on none: the plate still rules
+  const shuffled = [[9, 4], [20, 4], [30, 4]].map(([c, r], i) => door(`${i}`, c, r, "a", { plate: "abc"[i] }));
+  for (const e of Object.values(named)) assert.equal(doorFinder(shuffled, named)(e).plate, e[3]);
   const find = doorFinder(plated(["b", "c", "d"]), named);
   for (const e of Object.values(named)) assert.equal(pointOf(find(e)), e[0]);
 });
 
 test("a file that is not a settled city is refused, not forgotten", () => {
+  assert.throws(() => previousOf("null"), /--fresh/);
   for (const text of ["{}", '{"version":1,"people":{"1":["1,1",0,0]}}', '{"version":2,"people":{}}', ""]) assert.throws(() => previousOf(text), undefined, text);
 });
 
