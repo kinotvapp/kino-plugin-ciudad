@@ -5,7 +5,7 @@ import { makeCity, platesOf, PROP_BOX } from "../tools/make_city.mjs";
 import { paintAtlas } from "../game/city-art.mjs";
 import { signArt, BARRIOS } from "../tools/street-names.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { headCorner } from "../game/light-cull.mjs";
 import { solidGrid, isSolidCell } from "../game/collide.mjs";
@@ -182,7 +182,7 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   const scene = houseScene(map.objects, atlas, PROPS, { tile: 32, floorH: 32 });
   const pumps = pumpCells(map.objects, 32), tiles = map.layers.filter((L) => L.type === "tilelayer");
   const grid = solidGrid(W, H, 32, (c, r) => pumps.has(`${c},${r}`) || tiles.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), [...scene.solids, ...scene.water]);
-  const heads = buildSignals(buildLanes(W, H, laneRoad(map)), W, H, (c, r) => map.tileAt("ground", c, r)?.id === 3).junctions.flatMap((J) => {
+  const heads = buildSignals(buildLanes(W, H, laneRoad(map), busways(map)), W, H, (c, r) => map.tileAt("ground", c, r)?.id === 3).junctions.flatMap((J) => {
     const cs = J.cells.map((k) => k.c), rs = J.cells.map((k) => k.r);
     return J.approaches.map((a) => {
       const h = headCorner(Math.min(...cs) * 32, Math.min(...rs) * 32, (Math.max(...cs) + 1) * 32, (Math.max(...rs) + 1) * 32, a.dir, 24, 32, (c, r) => gid(c, r) === 1 && !isSolidCell(grid, c, r));

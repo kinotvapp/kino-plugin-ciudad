@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 
 // 2-wide lattice: streets at 4-5, 14-15, 24-25; crosswalks on the 2 cells before each crossing
@@ -75,12 +75,14 @@ const map = await load("../game/assets/city.tmj");
 const N = map.rows, W = map.cols;
 const gid = (c, r) => map.tileAt("ground", c, r)?.id;
 const cRoad = laneRoad(map);
-const CL = buildLanes(W, N, cRoad);
+const CL = buildLanes(W, N, cRoad, busways(map));
 const CS = buildSignals(CL, W, N, (c, r) => gid(c, r) === 3);
 
 test("real city: every junction has 3-4 approaches, distinct offsets", () => {
   assert.ok(CS.junctions.length > 10);
-  for (const j of CS.junctions) assert.ok(j.approaches.length >= 3 && j.approaches.length <= 4, `${j.cells[0].c},${j.cells[0].r}`);
+  // two only where the cars of a one-way avenue set out: none come from it
+  assert.equal(CS.junctions.filter((j) => j.approaches.length === 2).length, busways(map).length);
+  for (const j of CS.junctions) assert.ok(j.approaches.length <= 4 && (j.approaches.length >= 3 || j.phases.length === 2), `${j.cells[0].c},${j.cells[0].r}`);
   assert.ok(new Set(CS.junctions.map((j) => j.offset)).size >= CS.junctions.length / 2);
 });
 
@@ -168,7 +170,7 @@ test("real city: every approach has a movement; each one leaves the junction on 
       here++;
       assert.ok(!cityJ[cityCell(x)] && CL.nodes[x].dir === (n.dir + k) % 4, `entry ${n.c},${n.r},${n.dir} move ${k}`);
       assert.ok(greenSome(k === 3 ? CS.leftStateOf : CS.stateOf, s), `entry ${n.c},${n.r},${n.dir} move ${k} never green`);
-      if (k === 3) { lefts++; assert.equal(CS.junctions.find((j) => j.cells.some((x) => x.c === n.c && x.r === n.r)).approaches.length, 3, "a left only at a T"); }
+      if (k === 3) { lefts++; assert.ok(CS.junctions.find((j) => j.cells.some((x) => x.c === n.c && x.r === n.r)).approaches.length < 4, "no left at a 4-way"); }
     }
     assert.ok(here > 0, `no way on from ${n.c},${n.r},${n.dir}`);
     moves += here;

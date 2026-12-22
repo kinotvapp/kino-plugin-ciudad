@@ -392,7 +392,7 @@ const BLOOM = (r) => {
 // Flat colours, 8 x 8 swatches sampled at one point (mip level 0, so nothing bleeds); the last row is the beam ends.
 const BASES = ["#b88a4a", "#9a6a3c", "#8d8a80", "#c08f3e", "#a4553a", "#7d8a6a", "#6d7f94", "#a58f6d"]; // colour 0-7: stone base
 const WOODS = ["#4a2f1e", "#5a3a24", "#2f5238", "#2d4f73", "#6e2c22", "#3d2a20", "#1f5a5a", "#53351f"]; // and woodwork
-const INKS = { plaster: PLASTER, stone: "#cdbf9f", stoneDark: "#a2957a", iron: "#26211d", red: "#c3201f", redDark: "#8e1717", yellow: "#f4c21c", pane: "#a9cdd6", navy: "#17245c", blue: "#2c46a6", ivory: "#fff6d2", amber: "#f5a623" }; // red to pane: TransmiKino's stations; from red on: Cine Kino
+const INKS = { plaster: PLASTER, stone: "#cdbf9f", stoneDark: "#a2957a", iron: "#26211d", red: "#c3201f", redDark: "#8e1717", yellow: "#f4c21c", pane: "#a9cdd6", navy: "#17245c", blue: "#2c46a6", ivory: "#fff6d2", amber: "#f5a623", busway: "#96302c" }; // red to pane: TransmiKino's stations; from red on: Cine Kino
 const SWATCHES = [...BASES, ...WOODS, ...Object.values(INKS)];
 const PALETTE = (r) => {
   r("#000000", 0, 0, N, N);
@@ -405,7 +405,7 @@ const FONT = Object.fromEntries(("A:ehhvhhh B:uhhuhhu C:ehggghe D:uhhhhhu E:vggu
   "N:hhpljhh O:ehhhhhe P:uhhuggg Q:ehhhlid R:uhhukih S:fgge11u T:v444444 U:hhhhhhe V:hhhhha4 W:hhhllla X:hha4ahh Y:hhha444 Z:v1248gv " +
   "0:ehjlphe 1:4c4444e 2:eh1248v 3:v2421he 4:26aiv22 5:vgu11he 6:68guhhe 7:v124888 8:ehhehhe 9:ehhf12c").split(" ").map((g) => g.split(":")));
 const MARKS = { "\u0301": "24", "\u0303": "dm" };
-const glyph = (ch) => {
+export const glyph = (ch) => {
   const [base, mark] = ch.normalize("NFD"), rows = FONT[base];
   return rows && (MARKS[mark] ? MARKS[mark] + rows[0] + rows.slice(2, 5) + rows[6] : rows);
 };

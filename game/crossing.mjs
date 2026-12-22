@@ -4,9 +4,11 @@ import { carOverlaps } from "./hit.mjs";
 
 // For a street two cells wide. LIGHT_MS: the lights must stay red this long. ACROSS_S: the time the slowest people (PACE)
 // need, in which a car may also speed up (ACCEL, as in traffic.mjs). Every further cell adds what it takes them to walk it.
+const EDGE = 24, STANDS_MS = 6000; // Kino this near to its end is at the kerb; if he only stands there, for so long
 const LIGHT_MS = 2500, ACROSS_S = 3, PACE = 30, ACCEL = 120;
 
 const WALKING = 1; // a person's move, as in citizens.mjs
+export const WAITS = 1, ON = 2;
 
 /** isCross(c, r): a crosswalk cell. safe(c, r, cars, clock): can somebody step onto that cell now? */
 export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 }) {
@@ -47,6 +49,49 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
     }
   });
 
+  // Where there are no lights the cars give way (traffic.mjs). zone: the crosswalk a strip is part of, all the rows of it, -1 where there are lights.
+  const zone = new Int32Array(strips.length).fill(-1), zones = [];
+  const unlit = (s) => s >= 0 && !strips[s].stops.length && !strips[s].turns.length;
+  nodes.forEach((n, i) => {
+    const s = stripOf[cell(i)];
+    if (!unlit(s) || zone[s] >= 0) return;
+    const todo = [i], z = zones.push({ strips: [], wanted: 0 }) - 1;
+    while (todo.length) {
+      const m = todo.pop(), t = m === undefined ? -1 : stripOf[cell(m)];
+      if (!unlit(t) || zone[t] === z) continue;
+      zone[t] = z; zones[z].strips.push(t);
+      for (let k = 0; k < nodes.length; k++) if (stripOf[cell(k)] === t) todo.push(onward(k, "next"), onward(k, "prev"));
+    }
+  });
+  const zoneOf = (k) => (stripOf[k] >= 0 ? zone[stripOf[k]] : -1);
+  const zoneAt = (x, y) => { const c = Math.floor(x / tile), r = Math.floor(y / tile); return cross(c, r) ? zoneOf(r * cols + c) : -1; };
+  // Is there any of them within d of that point? All of them stand in one part of the city: a box round them will do.
+  const all = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  strips.forEach(({ box: b }, s) => { if (zone[s] < 0) return; all.x0 = Math.min(all.x0, b.x); all.y0 = Math.min(all.y0, b.y); all.x1 = Math.max(all.x1, b.x + b.w); all.y1 = Math.max(all.y1, b.y + b.h); });
+  const near = (x, y, d) => x > all.x0 - d && x < all.x1 + d && y > all.y0 - d && y < all.y1 + d;
+  let kinoZone = -1, kinoMs = 0;
+  /** Once a frame, before the cars move: who wants to cross where there are no lights. people: { count, at(i) }; kino: { x, y, vx, vy }, null when he is not
+   *  on foot. */
+  function watch(people, kino, dtMs) {
+    for (const z of zones) z.wanted = 0;
+    const want = (z, how) => { if (z >= 0 && zones[z].wanted < how) zones[z].wanted = how; };
+    for (let i = 0; i < people.count; i++) {
+      const p = people.at(i);
+      if (p.move === WALKING) { want(zoneAt(p.x, p.y), ON); want(zoneAt(p.tx, p.ty), ON); }
+      if (p.curb >= 0) want(zoneOf(p.curb), WAITS);
+    }
+    const on = kino ? zoneAt(kino.x, kino.y) : -1;
+    let at = -1;
+    if (kino && on < 0) for (let z = 0; z < zones.length && at < 0; z++) for (const s of zones[z].strips) {
+      const b = strips[s].box, wide = b.w > b.h ? EDGE : 0, deep = b.h > b.w ? EDGE : 0;
+      if (kino.x > b.x - wide && kino.x < b.x + b.w + wide && kino.y > b.y - deep && kino.y < b.y + b.h + deep) at = z;
+    }
+    want(on, ON);
+    kinoMs = at !== kinoZone || kino?.vx || kino?.vy ? 0 : kinoMs + dtMs; // walking up to it, or just there
+    kinoZone = at;
+    if (kinoMs < STANDS_MS) want(at, WAITS);
+  }
+
   const red = (lamp, i, clock, ms) => lamp(i, clock) === 2 && lamp(i, clock + ms) === 2;
 
   // Can the car get to the strip meanwhile?
@@ -58,7 +103,7 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
     for (let q = -1; q < car.ahead.length; q++) {
       const i = q < 0 ? car.to : car.ahead[q], nx = (nodes[i].c + 0.5) * tile, ny = (nodes[i].r + 0.5) * tile;
       d += Math.hypot(nx - x, ny - y);
-      if (d > look) return false;
+      if (d > look || (car.yieldTo >= 0 && zoneOf(cell(i)) === car.yieldTo)) return false; // it gives way there, or before it
       if (stripOf[cell(i)] === strip) return true;
       if (signals.stopOf[i] >= 0 && d + tile / 2 >= half) { // its nose is still behind the line
         // At the line traffic may draw the route again: any turn it could get counts.
@@ -90,5 +135,6 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
     }
     return false;
   }
-  return { safe, endangers };
+  // zoneOf(cell): the crosswalk without lights that a cell is part of, or -1; wanted(zone): 0 nobody, WAITS, or ON: somebody is on it.
+  return { safe, endangers, watch, zoneOf, wanted: (z) => zones[z].wanted, isCross: (k) => stripOf[k] >= 0, zones: zones.length, near };
 }

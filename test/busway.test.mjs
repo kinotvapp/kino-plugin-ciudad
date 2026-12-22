@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createBusway } from "../game/busway.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTransit } from "../game/transit.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
 
 const map = await loadTiled(new URL("../game/assets/city.tmj", import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
-const lanes = buildLanes(map.cols, map.rows, laneRoad(map)), isCross = (c, r) => map.tileAt("ground", c, r)?.id === 3, signals = buildSignals(lanes, map.cols, map.rows, isCross);
+const lanes = buildLanes(map.cols, map.rows, laneRoad(map), busways(map)), isCross = (c, r) => map.tileAt("ground", c, r)?.id === 3, signals = buildSignals(lanes, map.cols, map.rows, isCross);
 const transit = createTransit({ objects: map.objects, signals, isCross, vehicle: { length: 205, width: 30, kind: "heavy" } });
 const taxi = VEHICLES.find((v) => v.id === "taxi"), car = (x, y, o = {}) => ({ x, y, angle: 0.3, hx: Math.sin(0.3), hy: -Math.cos(0.3), vehicle: taxi, placed: true, halted: false, speed: 0, ...o });
 

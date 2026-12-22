@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
 import { carOverlaps } from "../game/hit.mjs";
@@ -134,7 +134,7 @@ const map = await loadTiled(new URL("../game/assets/city.tmj", import.meta.url).
 // junction: its first cell [c, r] in the city; junction numbers move when the map grows.
 function simulate({ junction, seed, count = 20, looks = true, parked = [] }) {
   const { cols, rows } = map, kinds = cityKinds(map), cross = (c, r) => kinds[r * cols + c] === KIND.CROSS;
-  const lanes = buildLanes(cols, rows, laneRoad(map)), signals = buildSignals(lanes, cols, rows, cross);
+  const lanes = buildLanes(cols, rows, laneRoad(map), busways(map)), signals = buildSignals(lanes, cols, rows, cross);
   const at = signals.junctions.map((j) => j.cells[0]).find((k) => k.c === junction[0] + CITY_AT[0] && k.r === junction[1] + CITY_AT[1]), cam = { x: 0, y: 0, w: 0, h: 0 };
   clampCamera(cam, at.c * T, at.r * T, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   const half = Math.hypot(cam.w, cam.h) / 2, area = { x: cam.x - cam.w / 2 - 128, y: cam.y - cam.h / 2 - 128, w: cam.w + 256, h: cam.h + 256 };
@@ -172,9 +172,9 @@ function simulate({ junction, seed, count = 20, looks = true, parked = [] }) {
 
 test("real traffic for 3 minutes: people cross and no moving car touches them", () => {
   // The last two are by avenues three cells wide, with seeds in which cars that set off late reach the last lane if
-  // people allow only the time for two cells: tried so (more = 0 in crossing.mjs), 12 of seeds 1 to 40 catch it at the first, only 19 at the other.
+  // people allow only the time for two cells: tried so (more = 0 in crossing.mjs), 8 of seeds 1 to 40 catch it at the first, on Avenida Caracas, only 19 at the other.
   // They have to be looked for again whenever the lights or the traffic change.
-  for (const [junction, seed, count, avenue] of [[[56, 16], 1, 20, 0], [[91, 30], 2, 20, 0], [[20, 70], 3, 20, 0], [[56, 55], 19, 40, 1], [[56, 94], 19, 20, 1]]) {
+  for (const [junction, seed, count, avenue] of [[[56, 16], 1, 20, 0], [[91, 30], 2, 20, 0], [[20, 70], 3, 20, 0], [[56, 55], 33, 40, 1], [[56, 94], 19, 20, 1]]) {
     const { crossed, overlaps } = simulate({ junction, seed, count });
     assert.ok(crossed[2] > 50 && crossed[3] >= avenue * 30, `junction ${junction}: only ${JSON.stringify(crossed)} crossed`);
     assert.equal(overlaps, 0, `junction ${junction}: overlaps in ${JSON.stringify(crossed)} crossings`);
@@ -196,7 +196,7 @@ test("a car on the wrong side of the road counts: over the strip, and coming to 
 // Junctions and parking places from the lane graph: a street with room for somebody to go round before the stop line, six cells
 // from it, on as many arms as there are.
 test("with cars parked in the lanes near the crosswalks, cars go round them and touch nobody who was let across", () => {
-  const { cols, rows } = map, kinds = cityKinds(map), lanes = buildLanes(cols, rows, laneRoad(map)), { nodes } = lanes;
+  const { cols, rows } = map, kinds = cityKinds(map), lanes = buildLanes(cols, rows, laneRoad(map), busways(map)), { nodes } = lanes;
   const signals = buildSignals(lanes, cols, rows, (c, r) => kinds[r * cols + c] === KIND.CROSS), inJ = new Set(signals.junctions.flatMap((j) => j.cells.map((k) => k.r * cols + k.c)));
   const plain = (i) => i >= 0 && !inJ.has(nodes[i].r * cols + nodes[i].c) && nodes[i].next.length === 1 && nodes[i].prev.length === 1 && nodes[nodes[i].next[0]].dir === nodes[i].dir && nodes[nodes[i].prev[0]].dir === nodes[i].dir;
   const places = signals.junctions.filter((j) => j.cells.every((k) => k.c > 20 && k.r > 10 && k.c < cols - 20 && k.r < rows - 10)).map((j) => ({ cell: j.cells[0], parked: j.approaches.flatMap(({ dir, stopNodes: [stop] }) => {
@@ -224,4 +224,28 @@ test("a car about to be put on the street endangers whoever is on a crosswalk it
   assert.equal(c.endangers(coming, people(), 0), false);
   assert.equal(c.endangers(leaving, people(at(15, 8)), 0), false);
   assert.equal(c.endangers(onIt, people(at(15, 8)), 0), true, "it stands on it");
+});
+
+// A street down columns 14 and 15 with a crosswalk two cells deep in the middle of a block, and one at a light.
+const MID = (c, r) => (c === 14 || c === 15) && (r === 20 || r === 21);
+test("where there are no lights: who waits at the kerb is seen, who is on it more so; Kino at its end too, unless he only stands there", () => {
+  const scene = { lanes, signals: SIG, isCross: (c, r) => isCross(c, r) || MID(c, r) }, c = crossing({}, scene), k = (x, y) => y * SIZE + x, z = c.zoneOf(k(14, 20));
+  assert.ok(z >= 0 && [[15, 20], [14, 21], [15, 21]].every(([x, y]) => c.zoneOf(k(x, y)) === z), "both rows are one crosswalk");
+  assert.equal(c.zoneOf(k(14, 12)), -1, "at a light");
+  const at = (x, y, o) => ({ x: (x + 0.5) * T, y: (y + 0.5) * T, tx: (x + 0.5) * T, ty: (y + 0.5) * T, move: 0, curb: -1, ...o }), look = (list, kino = null, ms = 16) => { c.watch({ count: list.length, at: (i) => list[i] }, kino, ms); return c.wanted(z); };
+  assert.deepEqual([look([]), look([at(13, 20)]), look([at(13, 20, { curb: k(14, 20) })]), look([at(13, 21, { move: 1, tx: 14.5 * T })]), look([at(15, 20, { move: 1 })]), look([at(15, 20)])], [0, 0, 1, 2, 2, 0]);
+  const kino = { x: 14 * T - 10, y: 20.5 * T, vx: 0, vy: 0 };
+  assert.equal(look([], kino), 1);
+  for (let t = 0; t < 7000; t += 100) look([], kino, 100);
+  assert.equal(look([], kino), 0, "he only stands there");
+  assert.equal(look([], { ...kino, vx: 60 }), 1, "he moves");
+  assert.deepEqual([look([], { ...kino, x: 14 * T - 40 }), look([], { ...kino, x: 14 * T + 4 }), look([], { ...kino, y: 19 * T })], [0, 2, 0]);
+});
+
+test("a car that gives way there does not count as coming; one that does not, does", () => {
+  const scene = { lanes, signals: SIG, isCross: (c, r) => isCross(c, r) || MID(c, r) }, c = crossing({}, scene), a = car(150, run(14, 15, 2, 9), { on: lanes }), z = c.zoneOf(20 * SIZE + 14);
+  assert.equal(c.safe(14, 20, [a], 0), false);
+  a.yieldTo = z; assert.equal(c.safe(14, 20, [a], 0), true);
+  assert.equal(c.safe(14, 20, [a, { ...a, yieldTo: -1 }], 0), false, "the next one does not");
+  a.y = a.ty = 20 * T; assert.equal(c.safe(14, 20, [a], 0), false, "it is on it");
 });

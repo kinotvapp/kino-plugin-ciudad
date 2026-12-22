@@ -903,7 +903,10 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   const mx = (way.start.x + way.place.x) / 2, my = (way.start.y + way.place.y) / 2;
   for (let r = 0; r < city.rows; r++) for (let c = 0; c < city.cols; c++) { const x = c * 32 + 16, y = r * 32 + 16, d = Math.hypot(x - mx, y - my); if (d < best && city.isSidewalk(c, r)) { best = d; put(x, y); } }
   assert.ok(until(() => clock.ms >= way.from - 3000, 8000));
-  assert.ok(until(() => city.people.find(id) && clock.ms >= way.from, 1200), "never comes out");
+  // A neighbour who stops on the doorstep keeps them in, and after a while (WAIT_OUT in presence.mjs) they go unseen: who stands there hangs on
+  // the traffic, so it is kept free.
+  const doorstep = () => { for (let i = 0; i < city.citizens.count; i++) { const q = city.citizens.at(i); if (q.id !== id && Math.hypot(q.x - way.start.x, q.y - way.start.y) < 48) city.citizens.leave(q); } };
+  assert.ok(until(() => { doorstep(); return city.people.find(id) && clock.ms >= way.from; }, 1200), "never comes out");
   const p = city.people.find(id), at = centre();
   assert.equal(p.move, 6, "not out of a door");
   assert.ok(Math.hypot(p.x - way.start.x, p.y - way.start.y) < 90);
@@ -911,7 +914,9 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   step(30);
   const text = city.people.card(id).card.join(" | ");
   assert.match(text, GOES, text);
-  assert.ok(until(() => !city.people.find(id), 120 * 60), "never gets there");
+  // How long they wait for the cars at a crosswalk hangs on the traffic, and then they go round by where nobody sees them: so no cars.
+  const quietStreet = () => { for (const c of city.traffic.cars) if (c.placed) city.traffic.remove(c); };
+  assert.ok(until(() => { quietStreet(); return !city.people.find(id); }, 120 * 60), "never gets there");
   assert.deepEqual([city.presence.where(id).inside, city.presence.where(id).stage.what], [true, "work"]);
   assert.deepEqual(centre(), at);
 });
@@ -924,7 +929,7 @@ test("beaten, somebody on their way to work goes home instead, and is still at h
   p.energy = 1;
   citizens.knockOut(p);
   people.tell("lost_to_kino", p);
-  assert.ok(until(() => { const s = presence.lives.get(id)?.s; return s && (s.what === "home" || s.for?.what === "home" || s.for?.place.kind === "home"); }, 400), "goes to work all the same");
+  assert.ok(until(() => { const s = presence.lives.get(id)?.s; return s && (s.what === "home" || s.for?.what === "home" || s.for?.place.kind === "home"); }, 2600), "goes to work all the same"); // once they are up again, 30 s later, if not at once
   for (const f of paused) f();
   await new Promise((r) => setTimeout(r, 5));
   ({ city, health, stick, clock, memory, card } = await open());
@@ -1075,7 +1080,7 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   assert.ok(ride.aboard && bus && wallet.balance === had - 3500 && shows() === 0 && obstacleNow() === null);
   assert.ok(Math.hypot(__g.cam.x - at.x, __g.cam.y - at.y) < 40, "the camera jumps to the bus");
   const whole = health.value;
-  assert.ok(until(() => !bus.doors, 600));
+  assert.ok(until(() => !bus.doors, 3000)); // they stay open while its light is red
   const next = bus.next;
   step(60);
   tapAt(x, view.viewH - 46); // no fist on a bus
@@ -1280,6 +1285,7 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   assert.ok(carhits.inCar(id) === undefined && Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).some((p) => p.id === id), "its driver is not in the street");
   assert.equal(button(), "getout");
   const from = { x: driving.x, y: driving.y };
+  for (const c of traffic.cars) if (c.placed && (c.x - from.x) * driving.hx + (c.y - from.y) * driving.hy > 0 && Math.hypot(c.x - from.x, c.y - from.y) < 300) traffic.remove(c); // the street ahead is free
   hold(driving.hx, driving.hy); step(80); hold(0, 0);
   assert.ok(Math.hypot(driving.x - from.x, driving.y - from.y) > 60);
   tap();
