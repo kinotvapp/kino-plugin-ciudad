@@ -46,7 +46,7 @@ const STALLS = {
 
 export function createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me }) {
   const SAY = { trained: t(both("Ya entrenaste hoy", "Already worked out today")), hungry: t(both("Kino tiene hambre", "Kino is hungry")), some: t(both("Kino tiene algo de hambre", "Kino is a bit hungry")), full: t(both("Kino está lleno", "Kino is full")),
-    held: t(both("Ya lo llevas en la mano", "You already have it in hand")), nobody: t(both("No hay nadie atendiendo", "Nobody is serving")), always: t(both("Abierto las 24 horas", "Open 24 hours")),
+    fine: t(both("Kino no lo necesita: batería llena", "Kino does not need it: battery full")), held: t(both("Ya lo llevas en la mano", "You already have it in hand")), nobody: t(both("No hay nadie atendiendo", "Nobody is serving")), always: t(both("Abierto las 24 horas", "Open 24 hours")),
     food: t(both("¡Que aproveche!", "Enjoy!")), care: t(both("¡Que te mejores!", "Get well soon!")), recarga: t(both("¡Batería llena!", "Fully charged!")), gift: t(both("¡Gracias por tu compra!", "Thank you!")), give: t(both("para regalar", "to give away")) };
   const money = (n) => pesos(n).replace(" ", "");
   const spots = [];
@@ -104,6 +104,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     if (calm > 0) return;
     calm = AGAIN_MS;
     if (gives && gift === thing) return tell(SAY.held, true);
+    if (!food && !gives && health.value >= health.max) return tell(SAY.fine, true); // care for nothing would only cost
     if (!wallet.pay(price, spot.place.kind)) return tell(poor, true);
     if (gives) gift = thing; else health.heal(heal);
     if (food) body.eat(thing);

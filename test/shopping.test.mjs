@@ -123,6 +123,18 @@ test("not enough: it says so for two seconds and nothing is bought", () => {
   assert.equal(g.painted()[0], "Set lunches");
 });
 
+test("care with a full battery is not sold; food is, as it is for his hunger", () => {
+  const g = play({ at: inBarrio("drogueria", "Centro"), start: 1e6 }), price = cost(priceOf("drogueria", "remedio", "Centro"));
+  g.open(); g.on(price);
+  assert.equal(g.painted()[0], "Kino does not need it: battery full");
+  assert.deepEqual([g.wallet.balance, g.bought], [1e6, []]);
+  g.health.hit(50); g.step(600); g.on(price);
+  assert.equal(g.bought.length, 1);
+  const eats = play({ at: inBarrio("corrientazo", "Centro"), start: 1e6 });
+  eats.open(); eats.on("$16.000");
+  assert.equal(eats.bought.length, 1);
+});
+
 test("closed: the hours and no prices, minute by minute with the panel open; what never closes says so", () => {
   const w = inBarrio("tienda", "Centro"), g = play({ at: w, hour: 5 + 58 / 60 });
   assert.deepEqual(g.open(), ["Corner shop", "Closed · opens at 6:00 am", "Hours: 6:00 am to 10:00 pm"]);
