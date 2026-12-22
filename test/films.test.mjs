@@ -162,3 +162,112 @@ test("the sentence, before and after seeing it", () => {
   assert.match(sayFilm(person(1), film, { seen: true }, "es"), /^Vio «La Ola», la de Ana Ruiz, y le encantó$/);
   assert.match(sayFilm(person(1), { ...film, rating: 2 }, { seen: true }, "en"), /^Saw «La Ola», the one by Ana Ruiz, and did not like it$/);
 });
+
+const NOW = Date.UTC(2027, 0, 5), ONE_DAY = 86400000;
+const of = (genres, title = genres, rating = 7) => ({ title, genres: [genres], rating });
+const holding = (list, at = 1000) => filled(doors({}), memory(JSON.stringify({ v: 1, at, lang: "es", list })));
+const shares = (films, more) => {
+  const all = Array.from({ length: 3000 }, (_, i) => films.wants(person(i, more))).filter(Boolean);
+  return (genre) => all.filter((f) => f.genres.includes(genre)).length / all.length;
+};
+
+test("a title search is not what is on now, and films older than last year are dropped", async () => {
+  let asked;
+  const searched = await filled(doors({ "claudia.discover": { search: "buscar", items: [item(1)] } }));
+  assert.deepEqual(searched.list, []);
+  const films = await filled(doors({ "claudia.discover": (a) => { asked = a; return { items: [item(1, { year: 2025 }), item(2, { year: 2026 }), item(3, { year: undefined }), item(4, { year: 1999 }), item(5, { year: 2027 })] }; } }), memory(), { now: () => NOW });
+  assert.deepEqual(films.list.map((f) => f.title), ["Film 2", "Film 3", "Film 5"]);
+  assert.equal(asked.count, 8);
+});
+
+test("without IMDb's data the better list stays, and it is asked again in a day", async () => {
+  const bare = () => doors({ "claudia.discover": { items: [item(1)] }, "imdb.fromTmdb": () => { throw new Error("rate limited"); } });
+  for (const [list, kept] of [[[of("drama", "Old")], "Old"], [[{ title: "Old" }], "Film 1"], [[], "Film 1"]]) {
+    const storage = memory(JSON.stringify({ v: 1, at: 0, lang: "es", list }));
+    let now = NOW;
+    const plugins = bare(), films = await filled(plugins, storage, { now: () => now });
+    assert.equal(films.list[0].title, kept);
+    assert.equal(JSON.parse(storage.text).at, NOW - WEEK + ONE_DAY);
+    assert.equal(JSON.parse(storage.text).list[0].title, kept);
+    const asked = plugins.calls.length;
+    now = NOW + ONE_DAY; await films.load(); await flush();
+    assert.equal(plugins.calls.length, asked);
+    now++; await films.load(); await flush();
+    assert.ok(plugins.calls.length > asked);
+  }
+});
+
+test("a list fetched while storage failed is written once it reads, unless what is saved is newer or better", async () => {
+  for (const [saved, plugins, kept] of [
+    [{ at: 1, list: [of("drama", "Old")] }, good(), "Film 1"],
+    [{ at: NOW + 1, list: [of("drama", "Newer")] }, good(), "Newer"],
+    [{ at: 1, list: [of("drama", "Better")] }, doors({ "claudia.discover": { items: [item(1)] } }), "Better"],
+  ]) {
+    const storage = memory(JSON.stringify({ v: 1, lang: "es", ...saved }));
+    let fail = true;
+    storage.get = async function () { if (fail) throw new Error("busy"); return this.text; };
+    const films = await filled(plugins, storage, { now: () => NOW });
+    assert.equal(storage.writes, 0);
+    fail = false; await films.load(); await flush();
+    assert.equal(films.list[0].title, kept);
+    assert.equal(JSON.parse(storage.text).list[0].title, kept);
+  }
+});
+
+test("IMDb without a rating leaves the one of the listing", async () => {
+  const films = await filled(doors({ "claudia.discover": { items: [item(1)] }, "imdb.fromTmdb": { id: "tt0000001" }, "imdb.title": { genres: ["Bélico", "Bélica", "Familiar", "Suspense", "Wéstern"] } }));
+  assert.equal(films.list[0].rating, 7.1);
+  assert.deepEqual(films.list[0].genres, ["war", "family", "thriller", "western"]);
+});
+
+test("a director has at most four words", () => {
+  const by = (director) => sayFilm(person(1), { title: "T", director }, {}, "es");
+  assert.match(by("Ana María de Ruiz"), /la de Ana María de Ruiz,/);
+  assert.equal(by("Ana María de la Ruiz"), "Quiere ir a ver «T» en el Cine Kino");
+});
+
+test("the two cinemas never have the same programme, with any number of films", async () => {
+  for (let n = 2; n <= 6; n++) {
+    const films = await holding(["a", "b", "c", "d", "e", "f"].slice(0, n).map((t) => of("drama", t)));
+    const [a, b] = films.showing(0).map((c) => c.shows.map((s) => s.film.title));
+    assert.notDeepEqual(a, b, `${n}`);
+  }
+});
+
+test("each age has its taste, and what they like weighs", async () => {
+  const films = await holding(["action", "comedy", "drama", "horror", "sci-fi", "thriller"].map((g) => of(g)));
+  const young = shares(films, { age: 22 }), middle = shares(films, { age: 40 }), old = shares(films, { age: 65 });
+  assert.ok(young("action") > middle("action") + 0.15 && young("sci-fi") > old("sci-fi") + 0.15);
+  assert.ok(middle("comedy") > young("comedy") + 0.1 && middle("thriller") > old("thriller") + 0.1);
+  assert.ok(old("drama") > middle("drama") + 0.2 && old("horror") < 0.05);
+  assert.ok(shares(films, { age: 40, likes: { en: "horror films, with one eye shut" } })("horror") > 0.7);
+  const more = await holding(["romance", "western", "drama", "action"].map((g) => of(g)));
+  for (const [en, genre] of [["romantic comedies, though he denies it", "romance"], ["watching westerns", "western"], ["watching old soap operas", "drama"]]) {
+    assert.ok(shares(more, { likes: { en } })(genre) > 0.7, genre);
+  }
+});
+
+test("couples who go together skip horror, and the choice changes with the list", async () => {
+  const horror = await holding([of("horror")]);
+  const wanting = (films, more) => Array.from({ length: 4000 }, (_, i) => films.wants(person(i, more(i)))).filter(Boolean).length;
+  assert.ok(wanting(horror, () => ({})) > 1700);
+  const paired = wanting(horror, (i) => ({ spouse: i ^ 1 }));
+  assert.ok(paired > 700 && paired < 1100, `${paired}`);
+  const one = await holding([of("drama", "a")]), two = await holding([of("drama", "b")]);
+  const who = (films) => Array.from({ length: 200 }, (_, i) => !!films.wants(person(i)));
+  assert.notDeepEqual(who(one), who(two));
+});
+
+test("what they thought: loved from 8.5, liked from 7, so-so from 5.5, with their taste and a point of chance", () => {
+  const starts = new Set();
+  for (let id = 0; id < 30; id++) {
+    const thought = (i) => sayFilm(person(id), { title: "T", genres: [], rating: i / 100 }, { seen: true }, "en").split(" and ")[1];
+    const from = (words) => { for (let i = 0; i <= 1000; i++) if (thought(i) === words) return i; };
+    const loved = from("loved it");
+    if (loved !== undefined) {
+      assert.deepEqual([loved - from("liked it"), loved - from("thought it was so-so"), thought(0)], [150, 300, "did not like it"]);
+      starts.add(loved);
+    }
+  }
+  assert.deepEqual([...starts].sort(), [784, 884, 984]); // 8.5, plus a third for no genre, less the chance of -1, 0 or 1
+});

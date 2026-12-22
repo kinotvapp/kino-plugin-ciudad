@@ -3,7 +3,8 @@
 // cut. No invented films, ever: the list is [] while nothing is known. Nothing here throws to the caller.
 //
 // createFilms({ plugins = kino.plugins, storage, now = Date.now (real time), lang })
-//   load()      gives what is saved; when older than 7 days or of another language, asks again without being waited for
+//   load()      gives what is saved; when older than 7 days (1 without IMDb's data) or of another language, asks again
+//               without being waited for
 //   list        up to 6 { title, year, genres, rating, director, overview }
 //   wants(who)  the film of the list the person (whoIs) would like to see, or null
 //   showing(ms) [{ cinema, shows: [{ minute, film }] }] of that game day; film is null without a list
@@ -11,12 +12,12 @@
 import { hash } from "./citizens.mjs";
 import { t } from "./kit/text.mjs";
 
-const KEY = "ciudad.films", WEEK = 7 * 86400000, GAME_DAY = 1440000, MAX = 6, SEED = 1;
+const KEY = "ciudad.films", DAY = 86400000, WEEK = 7 * DAY, GAME_DAY = 1440000, MAX = 6, SEED = 1;
 const CINEMAS = ["Cine Kino", "Cine Kino Chapinero"], SHOWS = [15 * 60, 18 * 60, 21 * 60];
 const NAMES = { // the key, then what else the doors may call it (lower case, no accents)
   action: ["accion"], adventure: ["aventura"], animation: ["animacion"], comedy: ["comedia"], crime: ["crimen"], documentary: ["documental"],
   drama: [], family: ["familia", "familiar"], fantasy: ["fantasia"], history: ["historia"], horror: ["terror"], music: ["musica", "musical"],
-  mystery: ["misterio"], romance: ["romantica"], "sci-fi": ["science fiction", "ciencia ficcion"], thriller: ["suspense", "suspenso"], war: ["belica", "guerra"], western: [],
+  mystery: ["misterio"], romance: ["romantica"], "sci-fi": ["science fiction", "ciencia ficcion"], thriller: ["suspense", "suspenso"], war: ["belica", "belico", "guerra"], western: [],
 };
 const GENRE = new Map(Object.entries(NAMES).flatMap(([key, more]) => [key, ...more].map((name) => [name, key])));
 const KEYS = Object.keys(NAMES);
@@ -31,7 +32,7 @@ function clean(text, max) {
 const num = (v, lo, hi) => (typeof v === "number" && v >= lo && v <= hi ? v : null);
 // A director goes into the sentences outside « », so only what looks like a name passes.
 const WORD = "(?:[\\p{Lu}\\p{Lo}][\\p{L}\\p{M}'’.-]*|de|del|la|van|von|der|da|di|du|le|y)";
-const NAME = new RegExp(`^${WORD}(?: ${WORD}){0,4}$`, "u");
+const NAME = new RegExp(`^${WORD}(?: ${WORD}){0,3}$`, "u");
 const person = (v) => { const s = clean(v, 40); return s && NAME.test(s) ? s : null; };
 const genresOf = (list) => Array.isArray(list)
   ? [...new Set(list.slice(0, 20).map((g) => GENRE.get((clean(g?.name ?? g, 30) ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase())).filter(Boolean))].slice(0, 4)
@@ -41,16 +42,19 @@ function film(x) {
   return title && { title, year: num(x.year, 1890, 2100), genres: genresOf(x.genres), rating: num(x.rating, 0, 10), director: person(x.director), overview: clean(x.overview, 420) };
 }
 
-async function ask(plugins, lang) {
+// { list, rated }: rated, when API KIMDb gave data of some film.
+async function ask(plugins, lang, year) {
   const found = new Map(); // tmdb id -> the answer's item
   try {
     const query = lang === "es" ? "películas en cartelera en cines esta semana" : "movies now playing in theaters this week";
-    const r = await plugins.call("claudia", "discover", { query, count: MAX });
+    const r = await plugins.call("claudia", "discover", { query, count: 8 }); // its ceiling: series are dropped after
+    if (r?.search === "buscar") return { list: [] }; // a title search, not what is on now
     for (const x of Array.isArray(r?.items) ? r.items.slice(0, 40) : []) {
-      if (found.size < MAX && Number.isInteger(x?.tmdb) && x.tmdb > 0 && (!x.kind || x.kind === "movie") && clean(x.title, 60)) found.set(x.tmdb, x);
+      if (found.size < MAX && Number.isInteger(x?.tmdb) && x.tmdb > 0 && (!x.kind || x.kind === "movie") && clean(x.title, 60) && !(x.year < year - 1)) found.set(x.tmdb, x);
     }
-  } catch { return []; }
+  } catch { return { list: [] }; }
   const items = [...found.values()], list = [];
+  let rated = false;
   // At most 4 calls at once, the page's limit for door calls.
   await Promise.all([0, 1, 2, 3].map(async (k) => {
     for (let i = k; i < items.length; i += 4) {
@@ -61,14 +65,17 @@ async function ask(plugins, lang) {
         if (typeof ref?.id === "string" && /^tt\d{5,10}$/.test(ref.id)) info = await plugins.call("imdb", "title", { id: ref.id });
       } catch { /* the film stays without IMDb's extras */ }
       const director = Array.isArray(info?.directors) ? info.directors[0] : null;
+      rated ||= num(info?.rating, 0, 10) !== null || !!director || genresOf(info?.genres).length > 0;
       list[i] = film({
         title: x.title, year: x.year, rating: num(info?.rating, 0, 10) ?? x.rating, director: director?.name ?? director,
         genres: Array.isArray(info?.genres) && info.genres.length ? info.genres : x.genres, overview: info?.overview || x.overview,
       });
     }
   }));
-  return list.filter(Boolean);
+  return { list: list.filter(Boolean), rated };
 }
+
+const hasGenres = (list) => list.some((f) => f.genres.length);
 
 /** Small children of theirs, as identity.mjs writes the family: "two children at home: Ana (7) and Luis (10)". */
 const smallChildren = (who) => String(who.family?.en ?? "").split("; ").some((part) => /\b(sons?|daughters?|children)\b/.test(part) && /\((\d|1[0-2])\)/.test(part));
@@ -126,7 +133,7 @@ export function sayFilm(who, seenFilm, { seen = false } = {}, lang) {
 
 export function createFilms({ plugins = globalThis.kino?.plugins, storage, now = Date.now, lang = globalThis.kino?.device?.lang }) {
   const language = String(lang || "es").slice(0, 2).toLowerCase();
-  let list = [], at = null, savedLang = null, unread = true, reading = null, asking = false;
+  let list = [], at = null, savedLang = null, unread = true, reading = null, asking = false, dirty = false;
 
   async function read() {
     try {
@@ -134,18 +141,29 @@ export function createFilms({ plugins = globalThis.kino?.plugins, storage, now =
       unread = false;
       const saved = JSON.parse(text);
       const films = saved?.v === 1 && Number.isFinite(saved.at) && Array.isArray(saved.list) ? saved.list.slice(0, MAX).map(film).filter(Boolean) : [];
-      if (films.length && (at === null || saved.at > at)) { list = films; at = saved.at; savedLang = saved.lang; }
+      const newer = at === null || saved?.at > at;
+      if (films.length && (newer || (!hasGenres(list) && hasGenres(films)))) {
+        list = films; savedLang = saved.lang;
+        if (newer) { at = saved.at; dirty = false; } // else the better list, with the retry of the one it replaces
+      }
     } catch { /* not read: tried again at the next load; or nothing usable saved */ }
   }
 
-  // shortcut: a door that never answers is not asked again until the next start; add a time limit if Kino's calls can hang.
+  // Nothing is written over what could not be read.
+  async function write() {
+    if (unread || !dirty) return;
+    dirty = false;
+    try { await storage.set(KEY, JSON.stringify({ v: 1, at, lang: savedLang, list })); } catch { dirty = true; }
+  }
+
   async function refresh() {
     asking = true;
-    const films = await ask(plugins, language);
+    const { list: films, rated } = await ask(plugins, language, new Date(now()).getUTCFullYear());
     if (films.length) {
-      list = films; at = now(); savedLang = language;
-      // Nothing is written over what could not be read.
-      if (!unread) try { await storage.set(KEY, JSON.stringify({ v: 1, at, lang: language, list })); } catch { /* asked again next start */ }
+      if (rated || !hasGenres(list)) list = films;
+      at = rated ? now() : now() - WEEK + DAY; // without IMDb's data, again in a day
+      savedLang = language; dirty = true;
+      await write();
     }
     asking = false;
   }
@@ -154,6 +172,7 @@ export function createFilms({ plugins = globalThis.kino?.plugins, storage, now =
     get list() { return list; },
     async load() {
       if (unread) await (reading ??= read().finally(() => { reading = null; }));
+      await write();
       const saved = list;
       if (!asking && (at === null || savedLang !== language || Math.abs(now() - at) > WEEK)) refresh();
       return saved;
@@ -161,7 +180,7 @@ export function createFilms({ plugins = globalThis.kino?.plugins, storage, now =
     wants: (who) => wantedIn(list, who),
     showing(ms) {
       const day = Math.floor(ms / GAME_DAY);
-      return CINEMAS.map((cinema, c) => ({ cinema, shows: SHOWS.map((minute, s) => ({ minute, film: list[(day + c * SHOWS.length + s) % list.length] ?? null })) }));
+      return CINEMAS.map((cinema, c) => ({ cinema, shows: SHOWS.map((minute, s) => ({ minute, film: list[(day + c * (list.length === 3 ? 1 : SHOWS.length) + s) % list.length] ?? null })) }));
     },
   };
 }
