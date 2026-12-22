@@ -1,6 +1,7 @@
-"""Compose game/sprites/sheet.png (Kino's 5x8 grid, his fight cells and the vehicles) and game/vehicles.mjs.
+"""Compose game/sprites/sheet.png (Kino's 5x8 grid, his fight cells, the pigeons and the vehicles) and game/vehicles.mjs.
 
 Reads tools/kino/kino-sheet.png and kino-fight-sheet.png (cut_kino.py) and tools/cars/vehicles-sheet.png (owner art).
+Pigeons: tools/props/pigeon-sheet.png (3x2: stand, step, peck, wings up, level, down; all facing right).
 Usage: python tools/cut_cars.py [--check]
 """
 import sys
@@ -12,6 +13,9 @@ ROOT = Path(__file__).resolve().parent.parent
 KINO = ROOT / "tools" / "kino" / "kino-sheet.png"
 KINO_FIGHT = ROOT / "tools" / "kino" / "kino-fight-sheet.png"
 FIGHT_COL, FIGHT_ROW, FIGHT_COLS = 5, 4, 11  # where the fight cells start, and their row length
+PIGEONS = ROOT / "tools" / "props" / "pigeon-sheet.png"
+PIGEON_X, PIGEON_Y, PIGEON_PX = 768, 448, 32  # six cells after Kino's fight cells (columns 12-15, row 7)
+PIGEON_STAND = 22  # px width of the standing bird; every pose takes its scale, and the three wing cells still fit at 22
 CARS = ROOT / "tools" / "cars" / "vehicles-sheet.png"
 SHEET_PNG = ROOT / "game" / "sprites" / "sheet.png"
 VEHICLES_MJS = ROOT / "game" / "vehicles.mjs"
@@ -87,22 +91,63 @@ def bar_cell(state):
     return im
 
 
-def add_fight(base):
-    """Paste Kino's fight cells into the quantized sheet with its own palette, so nothing already there can shift.
-    Returns their dx (see cut_kino.py)."""
-    source = Image.open(KINO_FIGHT)
-    dx = [int(v) for v in source.text["dx"].split(",")]
-    fight = np.asarray(source.convert("RGBA"))
-    x, y = FIGHT_COL * CELL, FIGHT_ROW * CELL
-    h, w = fight.shape[:2]
-    assert not np.asarray(base.convert("RGBA"))[y:y + h, x:x + w, 3].any(), "fight area is not free"
+def pigeon_art():
+    """The six birds of the owner's 3x2 sheet, hard alpha (drops the glow around them), cropped."""
+    art = Image.open(PIGEONS).convert("RGBA")
+    birds = []
+    for i in range(6):
+        x, y = i % 3, i // 3
+        a = np.array(art.crop((x * art.width // 3, y * art.height // 2, (x + 1) * art.width // 3, (y + 1) * art.height // 2)))
+        a[a[:, :, 3] < 200] = 0
+        a[a[:, :, 3] > 0, 3] = 255
+        g = Image.fromarray(a)
+        birds.append(g.crop(g.getbbox()))
+    return birds
+
+
+def orange(g, rows=None):
+    """Centre (x, y) of the orange pixels, the feet and the beak; in the bottom `rows` share of the bird only, if given."""
+    a = np.asarray(g).astype(int)
+    m = (a[:, :, 3] >= 128) & (a[:, :, 0] > 180) & (a[:, :, 1] > 70) & (a[:, :, 1] < 200) & (a[:, :, 2] < 90)
+    if rows:
+        m[:int(a.shape[0] * (1 - rows))] = False
+    ys, xs = np.nonzero(m)
+    return xs.mean(), ys.mean()
+
+
+def pigeon_cells():
+    """The six 32 px cells in a row, one scale. On the ground (stand, step, peck) the feet stay on one line and in one
+    place; in the air the beak, which moves with the body and not with the wings, stays in one place."""
+    art = pigeon_art()
+    k = PIGEON_STAND / art[0].width
+    birds = [g.resize((max(1, round(g.width * k)), max(1, round(g.height * k))), Image.LANCZOS) for g in art]
+    feet = [orange(g, 0.2)[0] * k for g in art[:3]]
+    x0 = (PIGEON_PX - birds[0].width) // 2 + feet[0]
+    at = [(round(x0 - f), PIGEON_PX - 2 - g.height) for g, f in zip(birds[:3], feet)]
+    beak = [tuple(v * k for v in orange(g)) for g in art[3:]]
+    rel = [(-bx, -by) for bx, by in beak]  # top left of each wing cell's bird, seen from its beak
+    lo = [min(r[i] for r in rel) for i in (0, 1)]
+    hi = [max(r[i] + g.size[i] for r, g in zip(rel, birds[3:])) for i in (0, 1)]
+    anchor = [(PIGEON_PX - hi[i] - lo[i]) / 2 for i in (0, 1)]  # the three together, centred
+    at += [(round(anchor[0] + rx), round(anchor[1] + ry)) for rx, ry in rel]
+    row = Image.new("RGBA", (6 * PIGEON_PX, PIGEON_PX), (0, 0, 0, 0))
+    for i, (g, (x, y)) in enumerate(zip(birds, at)):
+        assert x >= 1 and y >= 1 and x + g.width <= PIGEON_PX - 1 and y + g.height <= PIGEON_PX - 1, f"pigeon {i} does not fit"
+        row.alpha_composite(g, (i * PIGEON_PX + x, y))
+    return row
+
+
+def add_cells(base, cells, x, y, what):
+    """Paste RGBA cells into the quantized sheet with its own palette, so nothing already there can shift."""
+    cells = np.asarray(cells.convert("RGBA"))
+    h, w = cells.shape[:2]
+    assert not np.asarray(base.convert("RGBA"))[y:y + h, x:x + w, 3].any(), f"{what}: the area is not free"
     palette = np.array(base.getpalette("RGBA"), np.int32).reshape(-1, 4)
-    colours, inverse = np.unique(fight.reshape(-1, 4), axis=0, return_inverse=True)
+    colours, inverse = np.unique(cells.reshape(-1, 4), axis=0, return_inverse=True)
     nearest = ((colours[:, None, :].astype(np.int32) - palette[None]) ** 2).sum(axis=2).argmin(axis=1)
     opaque = colours[:, 3] >= 128
-    print(f"Kino's fight colours on the sheet palette: largest difference {np.abs(colours[opaque].astype(int) - palette[nearest[opaque]]).max()}")
+    print(f"{what}: colours on the sheet palette: largest difference {np.abs(colours[opaque].astype(int) - palette[nearest[opaque]]).max()}")
     base.paste(Image.fromarray(nearest[inverse.ravel()].reshape(h, w).astype(np.uint8), "P"), (x, y))
-    return dx
 
 
 def build():
@@ -143,7 +188,10 @@ def build():
     SHEET_PNG.parent.mkdir(parents=True, exist_ok=True)
     # 256-colour palette: ~5x smaller, same look; alpha stays in the palette (alpha-tested at 0.5 in the shader)
     base = sheet.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    dx = add_fight(base)
+    fight = Image.open(KINO_FIGHT)
+    dx = [int(v) for v in fight.text["dx"].split(",")]  # see cut_kino.py
+    add_cells(base, fight, FIGHT_COL * CELL, FIGHT_ROW * CELL, "Kino's fight cells")
+    add_cells(base, pigeon_cells(), PIGEON_X, PIGEON_Y, "pigeons")
     base.save(SHEET_PNG, optimize=True)
     lines = [
         "// GENERATED by tools/cut_cars.py from tools/cars/vehicles-sheet.png. Do not edit.",
@@ -152,6 +200,10 @@ def build():
         "// Kino's fight cells: cell i = dir * 5 + k (guard, punch, kick, hurt, down) at column col + i % cols, row row + i // cols.",
         "// dx[i]: draw cell i this many sheet px to the right (negative: left) so that Kino stands where he stood.",
         f"export const KINO_FIGHT = {{ col: {FIGHT_COL}, row: {FIGHT_ROW}, cols: {FIGHT_COLS}, dx: [{', '.join(map(str, dx))}] }};",
+        "// Pigeons, facing right: stand, step, peck, wings up, wings level, wings down.",
+        "export const PIGEON = [" + ", ".join(
+            f"{{ u0: {(PIGEON_X + i * PIGEON_PX) / W:.6f}, v0: {PIGEON_Y / H:.6f}, u1: {(PIGEON_X + (i + 1) * PIGEON_PX) / W:.6f}, v1: {(PIGEON_Y + PIGEON_PX) / H:.6f} }}"
+            for i in range(6)) + "];",
         "export const VEHICLES = [",
     ]
     for vid, kind, (l, t, r, b), length, width, weight in rows:
