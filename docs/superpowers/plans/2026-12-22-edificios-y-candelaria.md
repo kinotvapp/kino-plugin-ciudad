@@ -15,13 +15,16 @@ part A says so (trees and lot contents on its sites).
 | Plaza de Mercado | the food lot at 14,36 (5 x 5), its carts and tables stay round it if they fit | open hall: 5 x 3 of coloured awnings on posts over stalls, not a solid block; one small building for the door | market |
 | Puesto de Salud San Cristóbal | the clearing at 208,23 (3 x 3) | 2 x 2 or 3 x 2, 1 floor, white | health-post |
 
+| Estación de Policía | the parking lot at 78,85 (5 x 4) on Calle 12, beside the city park | 5 x 2, 3 floors, white and green, aerial on the roof; a forecourt with 2-3 parked patrol cars | police |
+| CAI Restrepo, CAI San Cristóbal | a free sidewalk-side corner of the Restrepo park; a clearing by the dirt street | small 2 x 2 posts, 1 floor, white and green, one patrol motorbike | police-post |
+
 - New layer `civic` (last): one object per building, type = its `use`, the building's rectangle(s) as objects of the same
   `name`, properties `floors`, `front`, `part` ("main", "wing", "helipad", "yard", "hall").
 - Building cells use the existing building tiles. One "door" object each in the `doors` layer, with `plate`, `use` and `name`;
   plates by the usual rule and added to plates.json. Sidewalk cells before each door stay clear.
 - Trees, bushes and rocks on the hospital's and the school's sites are taken away; nothing else there.
 - Drawing: roof signs like the shops' (hospital: white with a red cross; health post: white with a green cross; school: book
-  or cap on blue; market: basket of fruit on orange), larger for the hospital; white walls for hospital and health
+  or cap on blue; market: basket of fruit on orange; police: a white star on green), larger for the hospital; white walls for hospital and health
   post; helipad: grey slab with a white circle and H; market hall: striped awnings of several colours, raised, with crates
   of fruit under the edges; school court: lines on a "cement" cover.
 
@@ -40,9 +43,15 @@ part A says so (trees and lot contents on its sites).
   house is a ring of buildings round an open patio of 2x2 to 4x3 cells (patio cells carry no building; ground id 7; reached
   through a 1-cell passage or closed). Rear yards closed by white walls with a tile cap ("wall" with `style` "colonial"), many with
   bougainvillea.
-- Main square ("Plaza de los Faroles", about 14 x 11): cobbles, stone fountain, lanterns, benches, craft stalls, pigeons, café
-  tables along one side; a church on its east or north side: nave about 5 x 9, 3 floors, tile gable, two towers in front, 5
-  floors, with a small dome each; the bell in its yard. A round little square ("El Chorro") where lanes meet, with the well,
+- **Plaza de Bolívar** (asked for by the owner: big, near the centre): the first thing one meets coming down from the city, on
+  the north side of the zone. At least 26 x 20 cells of open stone paving (its own pattern of large light slabs with darker
+  bands leading to the middle), the biggest open space of the map. In the centre the statue on a stepped base. Round it: on the east
+  the Catedral (nave about 7 x 12, 3 floors, tile gable, two towers of 5 floors in front, each with a small dome, the bell
+  in its yard; `use` "church"); on the south the Capitolio (about 16 x 5, 3 floors, stone, a row of columns in front; `use`
+  "congress"); on the west the Alcaldía (about 5 x 14, 3 floors, long balconies; `use` "city-hall"); the north side is open to
+  the street. Lanterns round the edge, many pigeons, a few craft stalls, carts and photographers (easels) near the edges, the
+  middle free: people cross it on foot, no cars.
+- A smaller square with the stone fountain, café tables and craft stalls ("Plazoleta de los Faroles", about 9 x 8). A round little square ("El Chorro") where lanes meet, with the well,
   an easel or two and people's space. Museum and library: two large court houses with a roof sign (`civic`, `use` "museum",
   "library"); the church has `use` "church".
 - 6-8 shops of the existing kinds with sober awnings, two cafés with tables outside.
