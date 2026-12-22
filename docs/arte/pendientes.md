@@ -1,7 +1,7 @@
 # Dibujos pendientes del dueño
 
-El 2026-12-22 se le acabó el saldo para generar imágenes. Faltan estas cuatro hojas; cada una con su texto para ChatGPT y la
-imagen que se adjunta (en esta carpeta). Todas: 1536x1024, fondo transparente.
+**Nada pendiente.** Las cuatro hojas llegaron el 2026-12-22 y están en su sitio (columna "Va en"). Los textos quedan aquí por si hay que
+repetir alguna. Todas: 1536x1024, fondo transparente con un resplandor de colores de alfa bajo: al recortar, solo cuenta el alfa de 200 o más.
 
 | # | Dibujo | Se adjunta | Va en | Sirve para |
 |---|---|---|---|---|
@@ -92,9 +92,3 @@ Fila 2:
 Colores planos y vivos, formas simples: debe entenderse muy pequeño. Sin letras,
 marcas, sombras, brillos, resplandor ni fondo.
 ```
-
-## Mientras tanto
-
-- Policías: la gente de siempre con ropa teñida de verde (camisa y pantalón), hasta que lleguen el uniforme y la gorra.
-- Robar: el mismo botón del puño.
-- Puestos: el carrito que ya existe, para todos.
