@@ -24,7 +24,7 @@ export const loadMap = (url = MAP, text = () => readFileSync(url, "utf8")) => lo
 
 // The grid the people walk on, as main.js builds it.
 export function walkKindsOf(map) {
-  const scene = houseScene(map.objects, { houseWalls: [], houseRoofs: [], roof: [], patios: {}, disc: {}, covers: {} }, PROPS, { tile: 32, floorH: 28 });
+  const scene = houseScene(map.objects, { houseWalls: [], houseRoofs: [], roof: [], patios: {}, disc: {}, covers: {}, signLine: () => ({ w: 0 }) }, PROPS, { tile: 32, floorH: 28 });
   const pumps = pumpCells(map.objects, 32), tiles = map.layers.filter((l) => l.type === "tilelayer");
   const solid = solidGrid(map.cols, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || tiles.some((l) => { const g = map.tileAt(l.name, c, r); return g?.properties.solid === true && g.id !== 4; }), scene.solids);
   const wet = solidGrid(map.cols, map.rows, 32, () => false, scene.water);
@@ -118,8 +118,8 @@ export function settle(sectors, doors, { previous = {}, couple = married, perSec
   // Sent away: an even share to each of those neighbourhoods, the door by a draw of their own.
   for (const household of waiting) {
     const { id, zone } = household[0], zones = AWAY.filter((z) => z !== zone), first = hash(seed, id, 31) % zones.length;
-    const open = doors.filter(free), of = (z) => open.filter((h) => h.zone === z);
-    const list = zones.map((_, i) => of(zones[(first + i) % zones.length])).find((l) => l.length) ?? open;
+    const open = doors.filter(free), towers = open.filter((h) => h.kind === "tower" && h.zone === zone), of = (z) => open.filter((h) => h.zone === z);
+    const list = towers.length ? towers : zones.map((_, i) => of(zones[(first + i) % zones.length])).find((l) => l.length) ?? open;
     const draw = (h) => hash(seed, id, hash(seed, h.r, h.c));
     if (list.length) move(household, list.reduce((a, h) => draw(h) < draw(a) ? h : a));
   }

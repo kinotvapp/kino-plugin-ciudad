@@ -90,6 +90,7 @@ const STOREYS = [null, both("de un piso", "one-storey"), both("de dos pisos", "t
 const FLOORS = [null, both("primer", "ground"), both("segundo", "second"), both("tercer", "third"), both("cuarto", "fourth"), both("quinto", "fifth")];
 // What a person would point at to say where they live.
 const REFERENCES = new Set(["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "hospital", "health-post", "school", "market", "police", "police-post", "church", "congress", "city-hall", "museum", "library", "airport", "hotel", "plaza", "park", "court", "playground"]);
+const ordinal = (n) => `${n}${Math.floor(n / 10) % 10 === 1 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 // "de el ..." contracts to "del ...".
 const de = (name) => `de ${name}`.replace(/^de el /, "del ");
 
@@ -176,14 +177,14 @@ function frontDoors(map, walk, zoneOf) {
   for (const o of map.objects) {
     if (o.type !== "house") continue;
     cover(housed, o);
-    const { front, floors, color, garage, plate } = o.properties, ahead = front === "n" ? -1 : 1;
+    const { front, floors, color, garage, plate, style, homes } = o.properties, ahead = front === "n" ? -1 : 1;
     const door = { x: o.x + (garage ? o.w / 4 : o.w / 2), y: front === "n" ? o.y : o.y + o.h };
     const col = Math.floor(door.x / CELL), row = door.y / CELL - (front === "n" ? 1 : 0);
     const spot = spotOf(map, walk, col, row, ahead);
     if (!spot) continue;
     const [c, r] = spot;
     const pool = pools.some((p) => p.x > o.x - 3 * CELL && p.x < o.x + o.w + 3 * CELL && p.y > o.y - 3 * CELL && p.y < o.y + o.h + 3 * CELL);
-    add(c, r, c === col ? door.x : c * CELL + CELL / 2, door, zoneOf(o.x / CELL, o.y / CELL), "house", floors, COLOURS[color] ?? null, front, plate, { garden: Array.from({ length: Math.abs(r - row) }, (_, i) => ground(col, row + i * ahead)).some((g) => LAWN.has(g)), pool });
+    add(c, r, c === col ? door.x : c * CELL + CELL / 2, door, zoneOf(o.x / CELL, o.y / CELL), style === "tower" ? "tower" : "house", floors, COLOURS[color] ?? null, front, plate, { garden: Array.from({ length: Math.abs(r - row) }, (_, i) => ground(col, row + i * ahead)).some((g) => LAWN.has(g)), pool, ...(style === "tower" && { homes, name: o.name || null }) });
   }
   // The green zone lives in houses only: no flats there.
   const green = (c, r) => zoneOf(c, r).key === "chico";
@@ -224,7 +225,7 @@ export function doorFinder(doors, people) {
     return (byPlateFirst ? named ?? at : at ?? named) ?? null;
   };
 }
-export const roomOf = (h) => h.kind === "house" ? HOUSE_HOMES : Math.min(FLAT_HOMES, 2 * (h.floors ?? 1));
+export const roomOf = (h) => h.kind === "tower" ? h.homes : h.kind === "house" ? HOUSE_HOMES : Math.min(FLAT_HOMES, 2 * (h.floors ?? 1));
 
 const inRect = (x, y) => (o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h;
 const toSegment = (x, y, [ax, ay], [bx, by]) => {
@@ -308,16 +309,22 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     const entry = people[id], door = entry && doorOf(entry);
     if (!door) return null;
     const unit = Number.isInteger(entry[1]) ? entry[1] : 0, spouse = entry[2] ?? null, { sx, sy } = sectorOf(id), house = door.kind === "house", floors = door.floors ?? 1;
-    const floor = floors < 2 ? 1 : house ? 1 + unit : 2 + (hash(1, door.door.x, door.door.y) + unit) % (floors - 1);
-    return { ...door, floor, flat: unit + 1, unit, back: house && unit > 0 && floors < 2,
+    // a tower's flats are numbered by floor and place ("502"), filled from the ground up
+    const each = door.kind === "tower" ? Math.ceil(door.homes / floors) : 0;
+    const floor = each ? 1 + Math.floor(unit / each) : floors < 2 ? 1 : house ? 1 + unit : 2 + (hash(1, door.door.x, door.door.y) + unit) % (floors - 1);
+    return { ...door, floor, flat: each ? floor * 100 + unit % each + 1 : unit + 1, unit, back: house && unit > 0 && floors < 2,
       visitor: door.zone !== zoneOf(sx * 8, sy * 8).key, residents: spouse !== null ? [id, spouse].sort((a, b) => a - b) : [id] };
   }
   const residents = (home) => home?.residents ?? [];
   // How people say where a home is, and its plate when the map carries one. What is not known is left out.
   function address(home) {
-    const nth = (lang) => FLOORS[home.floor]?.[lang] ?? (lang === "es" ? `${home.floor}.º` : `${home.floor}th`);
+    const nth = (lang) => FLOORS[home.floor]?.[lang] ?? (lang === "es" ? `${home.floor}.º` : ordinal(home.floor));
+    const tower = home.kind === "tower", plate = home.plate && tower ? `${home.plate}, apto ${home.flat}` : home.plate ?? null;
     let what;
-    if (home.kind === "flat") what = both(`un apartamento en el ${nth("es")} piso`, `a flat on the ${nth("en")} floor`);
+    if (tower) {
+      const name = home.name?.replace(/^torre /i, ""), es = name ?? home.colour?.es, en = name ? `${name} tower` : [home.colour?.en, "tower"].filter(Boolean).join(" ");
+      what = both(`el apartamento ${home.flat}, en el ${nth("es")} piso de la ${["torre", es].filter(Boolean).join(" ")}`, `apartment ${home.flat}, on the ${nth("en")} floor of the ${en}`);
+    } else if (home.kind === "flat") what = both(`un apartamento en el ${nth("es")} piso`, `a flat on the ${nth("en")} floor`);
     else {
       const storeys = STOREYS[home.floors] ?? (home.floors ? both(`de ${home.floors} pisos`, `${home.floors}-storey`) : null);
       const extra = home.pool ? both(" con piscina", " with a pool") : home.garden ? both(" con antejardín", " with a front garden") : both("", "");
@@ -326,10 +333,10 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
       else if (home.back) what = both(`una pieza al fondo de ${what.es}`, `a room at the back of ${what.en}`);
       else if (home.floor > 1) what = both(`el ${nth("es")} piso de ${what.es}`, `the ${nth("en")} floor of ${what.en}`);
     }
-    const done = (where) => ({ text: both(`${what.es}, ${where.es}`, `${what.en}, ${where.en}`), plate: home.plate ?? null });
+    const done = (where) => ({ text: both(`${what.es}, ${where.es}`, `${what.en}, ${where.en}`), plate });
     if (home.shop && NAMES[home.shop]) return done(both(`encima ${de(NAMES[home.shop].es)}`, `above ${NAMES[home.shop].en}`));
-    const hit = scan(home.x, home.y, Infinity).find((h) => REFERENCES.has(h.s.kind));
-    if (!hit) return { text: what, plate: home.plate ?? null };
+    const hit = scan(home.x, home.y, Infinity).find((h) => REFERENCES.has(h.s.kind) || (tower && h.s.kind === "lake"));
+    if (!hit) return { text: what, plate };
     const name = hit.s.name, metres = hit.d * M, [fx, fy] = FACES[home.face] ?? [0, 0];
     const blocks = Math.max(1, Math.round(metres / BLOCK_M)), n = (lang) => NUMBERS[lang][blocks] || blocks;
     const ahead = (hit.px - home.x) * fx + (hit.py - home.y) * fy > 0;

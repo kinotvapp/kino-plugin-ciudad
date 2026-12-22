@@ -205,3 +205,15 @@ test("the walkable grid: pumps and the lake are in the way", () => {
   assert.equal(cell(Math.floor((pump.x + pump.w / 2) / 32), Math.floor((pump.y + pump.h / 2) / 32)), KIND.SOLID);
   assert.notEqual(cell(84, 137), KIND.WALK);
 });
+
+test("a tower takes the households it says, and Chicó moves there before being sent away", () => {
+  const tower = (c, homes, z = "a") => door("tower", c, 4, z, { kind: "tower", homes, floors: 10 });
+  assert.equal(Object.keys(at([tower(4, 5)], { perSector: 4 }, [S[0], { sx: 1, sy: 0, zone: "a" }])).length, 5);
+  const people = at([door("away", 90, 4, "restrepo"), tower(90, 4, "chico")], { perSector: 4 }, [{ sx: 0, sy: 0, zone: "chico" }]);
+  assert.deepEqual(Object.values(people).map((e) => e[0]), ["90,4", "90,4", "90,4", "90,4"]);
+});
+
+test("the tool reads a map with street signs", () => {
+  const sign = { type: "sign", x: 64, y: 64, w: 0, h: 0, properties: { lines: "CALLE 21|CARRERA 11" } };
+  assert.equal(walkKindsOf({ cols: 20, rows: 20, layers: [], objects: [sign], tileAt: () => null }).length, 400);
+});

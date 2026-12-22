@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { ZONES, createPlaces, wayTo, nearPhrase } from "../game/places.mjs";
+import { ZONES, createPlaces, roomOf, wayTo, nearPhrase } from "../game/places.mjs";
 import { KIND, cityKinds } from "../game/citizens.mjs";
 import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
@@ -398,4 +398,19 @@ test("of two on one spot the special one first, whatever the map lists first; 15
 
 test("streets come from the `streets` layer: a neighbourhood's text names none, but for El Dorado in Fontibón", () => {
   for (const z of ZONES) if (z.key !== "fontibon") for (const t of [z.about, z.tone]) assert.doesNotMatch(`${t.es} ${t.en}`, /avenida|avenue|(calle|carrera) [0-9]/i, z.key);
+});
+
+test("a tower, also in Chicó: the households it says, each with a flat number by floor and place", () => {
+  const lake = { type: "lake", x: 64, y: 420, w: 256, h: 128, properties: {} };
+  const plate = "Calle 21 # 11-74";
+  const chico = { layer: "barrios", type: "barrio", name: "Chico", x: 0, y: 0, w: 1280, h: 1280, properties: {} };
+  const map = (properties, name) => tiny([{ ...house(64, 64, { style: "tower", homes: 12, floors: 6, color: 7, plate, ...properties }), name }, lake, chico]);
+  const p = createPlaces(map(), { settled: { version: 2, people: { 4: ["128,160", 9, null, plate] } } });
+  assert.deepEqual([p.zoneAt(128, 176).key, p.homes.length, p.homes[0].kind, roomOf(p.homes[0])], ["chico", 1, "tower", 12]);
+  const h = p.homeOf(4);
+  assert.deepEqual([h.floor, h.flat, h.unit, h.back], [5, 502, 9, false]);
+  assert.deepEqual(p.address(h), { plate: `${plate}, apto 502`, text: { es: "el apartamento 502, en el quinto piso de la torre roja, cerca del lago", en: "apartment 502, on the fifth floor of the red tower, near the lake" } });
+  assert.equal(createPlaces(map({}, "Torre Los Cerezos")).address({ ...h, name: "Torre Los Cerezos" }).text.en, "apartment 502, on the fifth floor of the Los Cerezos tower, near the lake");
+  assert.match(p.address({ ...h, floor: 21 }).text.en, /the 21st floor/);
+  assert.match(p.address({ ...h, floor: 12 }).text.en, /the 12th floor/);
 });
