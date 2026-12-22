@@ -7,7 +7,7 @@ import { cheer } from "./needs.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { dirIndex } from "./walker.mjs";
 
-const NEAR = 45, APART = 70, BESIDE = 90, WAIT_MS = 4000, FACING = 28, STEP = 60, PULL = 0.6; // PULL: of the stick, to walk away
+const NEAR = 45, APART = 70, BESIDE = 90, WITH = 64, WAIT_MS = 4000, FACING = 28, STEP = 60, PULL = 0.6; // PULL: of the stick, to walk away
 const CPS = 60, DOTS_MS = 300, AFTER_MS = 2500, CLOSE_MS = 3500, ARM_MS = 250; // ARM_MS: a tap that completes the line takes no option
 const LONG_WORD = /(\S{30})(?=\S)/g;
 const PAD = 10, GAP = 6, MARGIN = 6, MAX_W = 620, WIDE = 520, OPTION_H = 44;
@@ -52,6 +52,12 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     buttons.length = 0;
     lift = 0;
     dirty = true;
+  }
+
+  // What Kino sees beside them, before they turn to him.
+  function beside(q, person, c) {
+    const near = (o) => !!o && Math.hypot(o.x - q.x, o.y - q.y) <= WITH;
+    return { dog: c.pets.list.some((o) => o.role === "own" && o.owner === q.id && near(o)), mate: person.spouse != null && near(c.people.find(person.spouse)), curb: q.curb >= 0 };
   }
 
   // On top of him nobody sees who talks: a step back, away from him if there is free pavement, else to another side. Who sells at a stall stays.
@@ -145,12 +151,12 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       if (!can(who)) return;
       const c = city();
       p = c.people.find(who); id = who;
+      const person = c.people.who(who), seen = beside(p, person, c), at = c.presence.time(who); // the clock stands while they talk, and so does their day
       c.citizens.hold(p, "talk");
-      const person = c.people.who(who), at = c.presence.time(who); // the clock stands while they talk, and so does their day
       name = `${person.first} ${person.last.split(" ")[0]}`;
       talk = make({ who: person, lang, memory, now: () => clock.ms,
         ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, here: c.people.here(p), about: (language) => c.people.facts(id, language),
-          cheer: (q, ms) => cheer(q, ms, c.people), ...(at !== null && { routines: c.routines, at: () => at }) } });
+          beside: seen, cheer: (q, ms) => cheer(q, ms, c.people), ...(at !== null && { routines: c.routines, at: () => at }) } });
       hurt = health.value; armed = false; back = stepBack();
       talk.open();
       take();

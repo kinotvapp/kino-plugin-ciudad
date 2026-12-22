@@ -246,7 +246,7 @@ test("how they begin follows from what they feel and remember", () => {
     const said = [...list].map((l) => l[0].replace(/\[([^/\]]*)\/[^\]]*\]/g, "$1").replace(/\{([^{}|]*)\|([^{}]*)\}/g, p.sex === "f" ? "$2" : "$1").replaceAll("{hello}", "Buenos días"));
     assert.ok(said.includes(text), `${text}\n${said.join("\n")}`);
   };
-  is(T.OPEN.first, plainOne, start(plainOne).turn.line);
+  is([...T.OPEN.first, ...T.OPEN.kind], plainOne, start(plainOne).turn.line);
   is(T.OPEN.scared, shyOne, start(shyOne, (c) => PASTS.hit(c.memory, shyOne)).turn.line);
   const angry = start(plainOne, (c) => PASTS.robbed(c.memory, plainOne)).turn;
   is([...T.OPEN.angry_robbed, ...T.REFUSE], plainOne, angry.line);
@@ -471,6 +471,94 @@ test("people do not sound alike", async () => {
   begin.forEach((line, n) => assert.ok(!begin.slice(Math.max(0, n - 3), n).includes(line), `${line} again after ${begin.slice(Math.max(0, n - 3), n).join(" | ")}`));
   const two = await Promise.all(everybody.slice(100, 140).map(async (p) => { const talk = talkWith(p, c); talk.open(); const t = await after(talk, 0); talk.leave(); return t.line; }));
   assert.equal(new Set(two).size, two.length);
+});
+
+// ---- The first words: what the player hears most
+
+// What talking.mjs sees beside somebody who is outdoors.
+const besideOf = (p, ms) => { const s = REAL.stageAt(p, ms), goes = s.start ? s.for : s; return s.inside ? {} : { dog: goes.key === "dog", mate: s.with === p.spouse ? s.with : null, curb: !!s.start && p.id % 9 === 0 }; };
+const meets = (p, c, heard) => talkWith(p, { ctx: { ...c.ctx, at: () => c.clock.ms, beside: besideOf(p, c.clock.ms), heard } });
+const shareOf = (list) => { const n = new Map(); for (const x of list) n.set(x, (n.get(x) ?? 0) + 1); return [...n].map(([key, v]) => [v / list.length, key]).sort((a, b) => b[0] - a[0]); };
+const newest = (heard) => [...heard].filter(([key, v]) => key !== "n" && typeof v === "number").reduce((a, b) => (b[1] > a[1] ? b : a))[0]; // the text said last, as it is written
+const MET_AT = [at(40, 7, 30), at(40, 12, 30), at(41, 17), at(45, 20, 30)];
+// Every question of a topic by its key, every goodbye by its text, however it is filled.
+const GOODBYE = (() => { const out = new Map(); for (const p of everybody.slice(0, 40)) for (const [es, en] of T.KINO_BYE) { const form = p.speech.form === "tu" ? "$2" : "$1"; out.set(es.replace(/\[([^\]/]*)\/([^\]]*)\]/g, form), es); } return out; })();
+
+test("a first meeting: no way to begin is anybody's favourite, nor any question or goodbye of the first turn", () => {
+  const begin = [], outside = [], topics = [], byes = [];
+  let turns = 0;
+  for (const ms of MET_AT) { const atOnce = []; for (const [n, p] of everybody.entries()) {
+    if (n % 3 !== MET_AT.indexOf(ms) % 3) continue;
+    const heard = new Map(), turn = meets(p, city(ms, { routines: REAL }), heard).open(), key = newest(heard);
+    begin.push(key); atOnce.push(key); turns++;
+    if (!REAL.stageAt(p, ms).inside) outside.push(key);
+    for (const o of turn.options) { if (o.topic) topics.push(o.topic.key); if (o.kind === "bye") byes.push(GOODBYE.get(o.text)); }
+  } const [[most, key]] = shareOf(atOnce); assert.ok(most < 0.06, `at ${ms / HOUR % 24}: ${(100 * most).toFixed(1)} % begin with ${key}`); }
+  for (const [list, what] of [[begin, "all"], [outside, "outdoors"]]) { const [[most, key]] = shareOf(list); assert.ok(most < 0.06, `${what}: ${(100 * most).toFixed(1)} % begin with ${key}`); }
+  const [[most, key]] = shareOf(topics);
+  assert.ok(most * topics.length / turns < 1 / 3, `${(100 * most * topics.length / turns).toFixed(1)} % are asked about ${key} at once`);
+  const [[bye, how]] = shareOf(byes);
+  assert.ok(bye < 0.12, `${(100 * bye).toFixed(1)} % ${how}`);
+});
+
+test("down a street: nobody begins as one of the twelve before did, and they hardly ever part as one of the last six", async () => {
+  let met = 0, parted = 0, again = 0;
+  for (const [n, ms] of MET_AT.entries()) {
+    const out = everybody.filter((p) => !REAL.stageAt(p, ms).inside), heard = new Map(), begun = [], left = [], c = city(ms, { routines: REAL });
+    for (const p of out.slice(n * 40, n * 40 + 60)) {
+      const talk = meets(p, c, heard);
+      let turn = talk.open();
+      const key = newest(heard);
+      assert.ok(!begun.slice(-12).includes(key), `${key} again after ${begun.slice(-12).indexOf(key)}`);
+      begun.push(key); met++;
+      for (let k = 0; turn.state === "open"; k++) turn = await after(talk, k > 2 && (met + k) % 3 === 0 ? turn.options.length - 1 : Math.max(0, pickKind(turn, k % 2 ? "more" : "topic")));
+      const bye = newest(heard);
+      if (left.slice(-6).includes(bye)) again++;
+      left.push(bye); parted++;
+    }
+  }
+  assert.ok(met > 200 && again / parted < 0.1, `${again} of ${parted} goodbyes heard a moment ago, ${met} met`);
+});
+
+test("what they are doing is in how they begin, and only what is true: sellers, dogs, the kerb, the park, the beat, their own door, two together", () => {
+  const as = (stage, beside = {}, find = () => true) => {
+    const said = new Set(), routines = { ...ROUTINES, stageAt: () => ({ from: 0, to: 9e9, inside: false, ...stage }) };
+    for (const p of everybody.filter(find).slice(0, 150)) { const c = city(T0, { routines }); for (const lang of ["es", "en"]) { const talk = talkWith(p, { ctx: { ...c.ctx, beside, heard: new Map() } }, { lang }); said.add(talk.open().line); } }
+    return [...said].join("\n");
+  };
+  const at_ = (what, key, kind, more = {}) => ({ what, key, place: { kind, ...more } }), way = (what, key, kind) => ({ what: "way", place: { kind }, start: {}, for: { what, key, place: { kind } } });
+  const trade = (key) => (p) => p.job.key === key, nobody = at_("home", undefined, "home");
+  const cases = [
+    [at_("work", undefined, "stall", { sells: "wafers" }), {}, trade("wafers"), /obleas/i], [at_("work", undefined, "stall", { sells: "flowers" }), {}, trade("flowers"), /flores/i],
+    [at_("near", "radio", "home"), {}, undefined, /con la radio/], [at_("near", "sweep", "home"), {}, undefined, /barriendo/], [at_("near", "plants", "home"), {}, undefined, /regando/],
+    [at_("goal", "bench", "park"), {}, undefined, /parque/], [at_("work", undefined, "park"), {}, trade("police"), /[Dd]e turno/], [at_("work", undefined, "street"), {}, trade("recycler"), /reciclar/],
+    [way("work", undefined, "office"), {}, (p) => p.job.kind === "work", /para el trabajo/], [way("home", undefined, "home"), {}, undefined, /para la casa/], [at_("queue", "cinema", "cine"), {}, undefined, /esta fila/],
+  ];
+  const plain = as({ ...nobody, inside: true });
+  for (const [stage, beside, find, says] of cases) { assert.match(as(stage, beside, find), says); assert.doesNotMatch(plain, says); }
+  // An officer by a cart sells nothing.
+  assert.doesNotMatch(as(at_("work", undefined, "stall", { sells: "hot-dogs" }), {}, trade("police")), /perros calientes|hot dogs/i);
+  assert.match(as(at_("near", "stroll", "home"), { curb: true }), /pasar la calle/);
+  const dogs = everybody.filter((p) => p.pet?.kind === "dog"), names = new RegExp(`(?:${[...new Set(dogs.slice(0, 150).map((p) => p.pet.name))].join("|")})`);
+  assert.match(as(at_("near", "dog", "home"), { dog: true }, (p) => p.pet?.kind === "dog"), names);
+  assert.doesNotMatch(as(at_("near", "dog", "home"), { dog: false }, (p) => p.pet?.kind === "dog"), names);
+  const wed = (p) => p.spouse !== null, spouses = new RegExp(`(?:${[...new Set(everybody.filter(wed).slice(0, 150).map((p) => who(p.spouse).first))].join("|")})`);
+  assert.match(as(at_("near", "stroll", "home"), { mate: 1 }, wed), spouses);
+  assert.doesNotMatch(as(at_("near", "stroll", "home"), {}, wed), spouses);
+});
+
+test("every way to begin and to part can be said: both languages, both voices, both sexes, nothing missing, nothing too long, no hint of what is behind", () => {
+  const lines = [...T.OPEN.first, ...T.OPEN.kind, ...T.OPEN.doing, ...T.KINO_BYE, ...T.BYE.any, ...T.BYE.warm, ...T.GO.any];
+  assert.ok(T.OPEN.first.length + T.OPEN.kind.length + T.OPEN.doing.length >= 8 + 25);
+  assert.equal(new Set(lines.map(([es]) => es)).size, lines.length);
+  const words = { hello: ["Buenos días", "Good morning"], goods: ["perros calientes", "hot dogs"], spouse: ["Maximiliano", "Maximiliano"], pet: ["Princesa", "Princesa"] };
+  for (const line of lines) for (const i of [0, 1]) for (const form of ["$1", "$2"]) for (const sex of ["$1", "$2"]) {
+    const said = line[i].replace(/\[([^\]/]*)\/([^\]]*)\]/g, form).replace(/\{(?:\w+:)?([^{}|]*)\|([^{}]*)\}/g, sex).replace(/\{(\w+)\}/g, (_, slot) => { const w = words[slot[0].toLowerCase() + slot.slice(1)]?.[i]; assert.ok(w, `${slot} in ${line[i]}`); return w; });
+    assert.doesNotMatch(said, BROKEN, line[i]);
+    assert.ok(said.length <= (T.KINO_BYE.includes(line) ? MAX_OPTION : MAX_LINE), said);
+    assert.doesNotMatch(said, /inteligencia|artificial|\bIA\b|\bAI\b|conectad|connected|control remoto|remote control|quién [lt][oe] maneja|who controls/i);
+    if (i) assert.doesNotMatch(said, /[¿¡ñáéíóú]/); else assert.equal((said.match(/¿/g) ?? []).length, (said.match(/\?/g) ?? []).length, said);
+  }
 });
 
 // ---- What must not be heard, by hour and by fact

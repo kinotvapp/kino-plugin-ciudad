@@ -6,6 +6,7 @@
 //   person(id) -> whoIs  gone(id) -> they drowned    money: createMoney    films: createFilms    routines: createRoutines
 //   here: places.whereIs of where they stand         about(lang) -> describe()'s `facts` of this person, for ClaudIA
 //   at() -> the moment of their day they are living, by `routines`: on the street they are behind the clock. now() without it
+//   beside: what is seen in the street: { dog: their dog is with them, mate: so is whom they are married to, curb: they wait to cross }
 //   cheer(who, ms) -> { key, since } or null: the hobby they have really done (needs.mjs's when not given)
 //   heard: a Map that this module fills, given again to every conversation, so that two people in a row do not say the same
 //
@@ -35,10 +36,11 @@ import { BARRIOS, BYE, CALM, DAYS, DODGE, ENOUGH, GO, HOBBY_NOTES, KINO_BYE, KIN
 
 export { check, MAX_LINE, MAX_OPTION };
 const SAYS = 200, PATIENCE = 6000; // what the player writes, at most; the milliseconds ClaudIA has (Kino cuts her at 10 s)
-const MIN = 1000, HOUR = 60 * MIN, SENTENCE = 90, HEARD = 60; // HEARD: so many lines ago is long enough to hear one again
+const MIN = 1000, HOUR = 60 * MIN, SENTENCE = 90, HEARD = 100, BEGUN = 12; // HEARD: so many lines ago is long enough to hear one again; BEGUN: people, for how they begin
 const TURNS = [4, 8], AFRAID = 2, FORGIVEN = 3; // answers in a conversation; those of who is afraid or angry; those left after an apology
 const WAYS = 3; // a topic nobody can put in so many ways is not offered
 const GRIEF = new Set(["loss", "children", "grown", "grand", "family", "pet"]); // all that who is in mourning is asked about
+const EVERYDAY = new Set(["errand", "hunger", "cheer", "payday"]); // of now, and yet no news
 const REFUSES = 35; // % of the angry who do not want to talk at all
 
 const both = (es, en) => ({ es, en });
@@ -137,6 +139,12 @@ const HARMS = [["robbed", ["robbed"], 10], ["hit", ["hit"], 8], ["fight", ["lost
 const DEEDS = new Set(HARMS.flatMap(([, whats]) => whats));
 const HELLO = [[5, "Buenas noches", "Good evening"], [12, "Buenos días", "Good morning"], [19, "Buenas tardes", "Good afternoon"], [24, "Buenas noches", "Good evening"]];
 const jobOf = (p) => p.job.trade?.title ?? p.job.title;
+const GOODS = { arepas: both("arepas", "arepas"), fruit: both("fruta fresca", "fresh fruit"), wafers: both("obleas", "wafers"), coffee: both("tinto caliente", "hot coffee"), "hot-dogs": both("perros calientes", "hot dogs"), "ice-cream": both("helados", "ice cream"), empanadas: both("empanadas", "empanadas"), sweets: both("dulces", "sweets"), flowers: both("flores", "flowers") };
+// What they are at, for whoever sees them in the street: nothing of their day while they are indoors or nobody knows it.
+function doingOf(who, { routines, beside }, at) {
+  const s = routines?.stageAt(who, at), goes = s?.start ? s.for : s;
+  return { ...beside, ...(s && !s.simple && (s.start || !s.inside) && { way: !!s.start, what: goes.what, key: goes.key, place: goes.place?.kind, sells: goes.place?.sells }) };
+}
 
 function caseOf(who, ctx) {
   const ms = ctx.now(), day = Math.floor(ms / DAY), minute = Math.floor(ms % DAY / MIN), hour = minute / 60, { memory } = ctx, person = ctx.person ?? (() => null), gone = ctx.gone ?? (() => false);
@@ -148,14 +156,14 @@ function caseOf(who, ctx) {
   const harm = HARMS.find(([, whats, days]) => whats.some((what) => recent(what, days, what === "saw_robbery" ? undefined : isKino)))?.[0] ?? null;
   const sore = moods.find((m) => isKino(m.by) && m.cause === "fight" && (m.kind === "scared" || m.kind === "angry"))?.kind ?? null;
   const talks = records.find((e) => e.what === "talked" && e.about), sorry = records.find((e) => e.what === "apologised"), today = (e) => !!e && Math.floor(e.at / DAY) === day;
-  const women = woman && mate?.sex === "f", [, helloEs, helloEn] = HELLO.find(([until]) => hour < until);
+  const at = ctx.at?.() ?? ms, doing = doingOf(who, ctx, at), women = woman && mate?.sex === "f", [, helloEs, helloEn] = HELLO.find(([until]) => hour < until);
   return {
-    who, ctx, person, gone, memory, records, recent, moods, ms, at: ctx.at?.() ?? ms, day, minute, hour, weekday: (day % 7 + 7) % 7, woman, form: who.speech.form, age: who.age, stratum: who.lives.stratum, zone: who.lives.key,
+    who, ctx, person, gone, memory, records, recent, moods, ms, at, doing, day, minute, hour, weekday: (day % 7 + 7) % 7, woman, form: who.speech.form, age: who.age, stratum: who.lives.stratum, zone: who.lives.key,
     kind: who.job.kind, hours: who.job.hours, athome: who.job.at === "home", cinema: who.job.place === "cine", films: !!ctx.films?.wants(who), family, mate: lost ? null : mate, partner: mate, lost, married: who.spouse !== null && !lost, past: family.past, bothWomen: women,
     pet: who.pet, dog: who.pet?.kind === "dog", cat: who.pet?.kind === "cat", feels: memory?.feels(who.id) ?? 0, harm, sore, sorryToday: today(sorry) && sorry.at >= last, since: Math.floor(last / DAY), sameDay: Math.floor(last / DAY) === day || ms - last < 12 * HOUR, justLost: !!loss && memory.age(loss) < 2 * DAY, byKino: !!recent("robbed", 1, isKino), broke: !!ctx.money?.robbed(who.id), talked: records.some((e) => e.what === "talked"),
     last: talks && { ...talks.about, today: today(talks) }, mourning: moods.some((m) => m.cause === "loss"), low: moods.some((m) => m.kind === "sad" || (!isKino(m.by) && m.kind !== "happy")), birthday: daysTo(birthdayOf(who.id), ms) === 0,
     s: {
-      hello: both(helloEs, helloEn), spouse: lost ? "" : mate?.first, mate: mate && (mate.sex === "f" ? both("esposa", "wife") : both("esposo", "husband")), pet: who.pet?.name,
+      hello: both(helloEs, helloEn), goods: doing.what === "work" && !doing.way && who.job.key === doing.sells && GOODS[doing.sells], spouse: lost ? "" : mate?.first, mate: mate && (mate.sex === "f" ? both("esposa", "wife") : both("esposo", "husband")), pet: who.pet?.name,
       barrio: centro ? both("el Centro", "the Centro") : name, in_barrio: centro ? both("en el Centro", "in the Centro") : both(`en ${name.es}`, `in ${name.en}`), of_barrio: centro ? both("del Centro", "the Centro") : both(`de ${name.es}`, name.en),
       both: !mate || lost ? "" : women ? "las dos" : "los dos", neither: women ? "ninguna de las dos" : "ninguno de los dos", novios: women ? "novias" : "novios", casados: women ? "casadas" : "casados", nosotros: women ? "nosotras" : "nosotros",
     },
@@ -406,7 +414,7 @@ const POLICE = { day: 360, night: 1080 }; // they work twelve hours
 export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang = globalThis.kino?.device?.lang, now = ctx.now, onTurn = () => {} }) {
   const language = t({ es: "es", en: "en" }, lang), i = language === "es" ? 0 : 1, { id } = who, heard = ctx.heard ?? new Map(), city = { ...ctx, memory, now };
   let turn = { state: "over", line: null, after: null, options: [], mood: null }; // before it opens
-  let c = null, opened = 0, count = 0, limit = 0, closed = false, sore = null, denies = false, wary = false, thread = null, down = !plugins?.call, asked = 0, answer = null;
+  let c = null, opened = 0, count = 0, limit = 0, closed = false, sore = null, denies = false, wary = false, thread = null, down = !plugins?.call, asked = 0, answer = null, latest = null; // latest: what was chosen last, as it is written
   // What was said; the topics of this conversation, with what they are called; the turn each was last offered; what has had its turn.
   const spoken = [], today = new Map(), offered = new Map(), done = new Set();
 
@@ -416,8 +424,10 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
     if (!fits.length) return null;
     const brief = who.speech.pace.en === "soft and brief" || who.traits.some((x) => x.en === "quiet");
     const rank = ({ line }) => { const at = fixed ? undefined : heard.get(line[0]); return at !== undefined && seen - at < HEARD ? at + 1 : 0; };
-    const luck = ({ line, text }) => (brief && !fixed ? text.length : hash(hash(1, fixed ? Math.min(id, who.spouse ?? id) : id, 240), markOf(line[0]), 241)); // two who are married tell the same
+    const half = fits.map(({ text }) => text.length).sort((a, b) => a - b)[fits.length >> 1]; // whoever says little keeps to the shorter half
+    const luck = ({ line, text }) => (brief && !fixed && text.length > half ? 2 ** 32 : 0) + hash(hash(1, fixed ? Math.min(id, who.spouse ?? id) : id, 240), markOf(line[0]), 241); // two who are married tell the same
     const [best] = fits.sort((a, b) => rank(a) - rank(b) || luck(a) - luck(b));
+    [latest] = best.line;
     heard.set("n", seen + 1); heard.set(best.line[0], seen);
     return best.text;
   }
@@ -488,6 +498,11 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
     // shortcut: later deeds go here too (buying, a coin for who needs it, telling a seeker of a post, paying for the time of who charges for it): { kind: "deed", text, ... }
     const groups = new Set(thread ? [thread.topic.group] : []), room = 3;
     const rest = unused(c).filter((x) => !today.has(x.key) && !(c.low && x.tone === "up") && !(c.mourning && !GRIEF.has(x.key))), again = (x) => count - (offered.get(x.key) ?? -9) < 2; // just offered
+    // At first the usual questions take turns with all the others; what just happened to them comes before.
+    if (!count) {
+      const draw = (x) => (x.fresh && !EVERYDAY.has(x.key) ? 100 + x.weight : roll(id, c.day, 400 + markOf(x.key) % 64) * x.weight ** 0.3 * (x.again ? 2 : 1));
+      rest.sort((a, b) => draw(b) - draw(a));
+    }
     for (const pass of [0, 1, 2]) for (const topic of rest) {
       if (out.length >= room) break;
       if ((pass < 1 && groups.has(topic.group)) || (pass < 2 && again(topic)) || out.some((o) => o.topic === topic)) continue;
@@ -501,8 +516,14 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
     return out;
   }
 
+  // From the first of these lists with something that none of the last people he talked with began with.
+  function begin(...lists) {
+    const begun = heard.get("begun") ?? [];
+    for (const list of lists) { const said = choose(list.filter(([es]) => !begun.includes(es))); if (said) return said; }
+    return choose(lists.flat());
+  }
   function first() {
-    const lines = (key, own) => choose(OPEN[key], own);
+    const lines = (key) => begin(OPEN[key]);
     if (closed) {
       if (c.sorryToday) return lines("still");
       if (denies && roll(id, c.day, 270) * 100 < REFUSES) return choose(REFUSE);
@@ -519,8 +540,11 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
     }
     if (c.recent("beat_kino", 8, (by) => by === "kino")) return lines("proud");
     if (c.feels >= 2) return lines("friend");
-    if (WHEN.cheer(c) && roll(id, c.day, 272) < 0.6) return lines("glad");
-    return lines(c.talked ? "known" : "first");
+    const glad = WHEN.cheer(c);
+    if (c.talked) return lines(glad && roll(id, c.day, 272) < 0.6 ? "glad" : "known");
+    // A first meeting: what they are at, else who they are, else what anybody may say; at times the other way round.
+    const kind = glad ? [...OPEN.kind, ...OPEN.glad] : OPEN.kind;
+    return begin(roll(id, c.day, 280) < 0.75 ? OPEN.doing : [], roll(id, c.day, 282) < 0.6 ? kind : [], OPEN.first, OPEN.doing, kind);
   }
 
   // Not enough left to choose from: it is time to leave it there.
@@ -646,7 +670,10 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
       wary = !closed && (!!sore || c.feels < 0 || c.moods.some((m) => m.cause === "spouse" && m.by === "kino"));
       const chatty = who.traits.some((x) => x.en === "talkative" || x.en === "fond of gossip"), quiet = who.nerve === "shy" || who.traits.some((x) => x.en === "quiet");
       limit = closed ? (c.sorryToday ? 1 : AFRAID) : Math.min(TURNS[1], TURNS[0] + Math.floor(roll(id, c.day, 276) * 3) + (quiet ? 0 : 1) + (chatty ? 1 : 0) + (c.feels > 0 ? 1 : 0));
-      const line = first(), next = options(), over = few(next);
+      const line = first();
+      heard.set("begun", [...(heard.get("begun") ?? []), latest].slice(-BEGUN));
+      if (c.doing.way && OPEN.doing.some(([es]) => es === latest)) offered.set("errand", 0); // they have just said where they are going
+      const next = options(), over = few(next);
       return settle({ state: over ? "over" : "open", line, after: over ? nothingLeft() : null, options: over ? [] : next, mood: moodNow() });
     },
     choose(n) {
