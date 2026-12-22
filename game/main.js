@@ -32,6 +32,7 @@ import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 import { createSfx } from "./sfx.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents } from "./sound-events.mjs";
+import { createFistButton } from "./fight-hud.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -51,7 +52,7 @@ const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
 const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() - view.offsetX) / view.scale, y: (cy * dpr() - view.offsetY) / view.scale }) });
-const assets = await loadAssets({ images: { sheet: "sprites/sheet.png", people: "sprites/people.png", props: "sprites/props.png" } });
+const assets = await loadAssets({ images: { sheet: "sprites/sheet.png", people: "sprites/people.png", props: "sprites/props.png", fist: "sprites/fist.png" } });
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
 for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)
@@ -99,10 +100,15 @@ const play = (() => {
     if (manager.current !== "play") { q.claimed = true; return; } // menus take taps through kino.input; no joystick there
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
+  // The fist button claims its finger before the joystick sees it.
+  const canPunch = () => manager.current === "play" && !!city && !problem && health.phase === "alive";
+  const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: () => sfx.play("swing") });
+  fist.layout(view.viewW, view.viewH);
+  let fistShown = 0; // 0 hidden, 1 up, 2 held: what #ui last showed
   const stick = joystick({ pointers: P, side: "left", viewW: () => view.viewW, radius: 48 });
 
   const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
-  kino.device.onChange?.(() => { resize(); uiDirty = true; refill = true; });
+  kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); uiDirty = true; refill = true; });
 
   async function load() {
     if (!gl.available) throw new Error("webgl " + (gl.error || ""));
@@ -111,7 +117,7 @@ const play = (() => {
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8); gl.setPeople(assets.images.people, 32, 19);
+    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8); gl.setPeople(assets.images.people, 32, 38);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
@@ -303,11 +309,14 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink);
       const off = health.phase === "off" || fadeIn > 0, show = stick.active || hud || off;
-      if (show || uiDirty || key !== lastKey) {
+      const fistNow = canPunch() ? (fist.held ? 2 : 1) : 0;
+      if (show || uiDirty || key !== lastKey || fistNow !== fistShown) {
+        fistShown = fistNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
         uiDirty = show; lastKey = key;
         if (off) drawSwitchOff();
         if (stick.active) stick.draw(ctx);
+        fist.draw(ctx);
         drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
         if (hud) drawHud();
       }
