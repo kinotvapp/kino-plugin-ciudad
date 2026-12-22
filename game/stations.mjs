@@ -1,0 +1,57 @@
+// TransmiKino's stations and portals (map layer `transit`, tools/transit.mjs) turned into mesh input. Pure, all static.
+const ROOF_Z = 44, ROOF_H = 4, HALL_Z = 46, HALL_H = 6, OPEN = 64, PANE_H = 20, POST = 2, WALL = 2, EDGE = 3, EAVE = 7; // OPEN: of a platform without a roof, by the turnstiles
+const FLOOR_Z = 0.5, LINE_Z = 0.75, BAY = 32;
+
+/** solids: only for Kino; the glass stands on the busway's side of the edge, so the platform's own cells stay open to the people. */
+export function stationScene(objects, atlas, { tile }) {
+  const boxes = [], decals = [], solids = [], { red, redDark, yellow, pane, iron, stone } = atlas.colonial.ink;
+  const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
+  const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
+  const wall = (x0, y0, x1, y1, z1, top, side) => { box(x0, y0, x1, y1, 0, z1, top, side); solids.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); };
+  // 56: a short name then goes where the green plates leave a gap, as the atlas has hardly any room left
+  const sign = (name, x, y, z, k = 1) => { const s = atlas.signLine(name, name.length > 9 ? undefined : 56, "#8e1717"); flat(x - k * s.w / 2, y - 6 * k, x + k * s.w / 2, y + 6 * k, z, s.uv); };
+
+  for (const { type, name, x, y, w, h, properties: p } of objects) {
+    if (type !== "station" && type !== "portal") continue;
+    const east = p.gate === "e", x1 = x + w, y1 = y + h;
+    // spans along the platform, measured from the turnstiles
+    const from = (a, b) => (east ? [x1 - b, x1 - a] : [x + a, x + b]);
+    const floor = (a, b, top) => {
+      for (let u = a; u < b; u += tile) { const [c, d] = from(u, u + tile); flat(c, top, d, top + tile, FLOOR_Z, atlas.covers.cement); }
+      const [c, d] = from(a, b);
+      flat(c, top, d, top + EDGE, LINE_Z, yellow); flat(c, top + tile - EDGE, d, top + tile, LINE_Z, yellow);
+    };
+    const gates = (a, top) => { for (const dy of [1, 9.5, 18, 26.5]) { const [c, d] = from(a, a + 10); box(c, top + dy, d, top + dy + 4, 0, 11, yellow, red); } };
+    // red, a yellow stripe along it and a dark seam at every bay
+    const roof = (a, b, y0, y2, z, thick, stripes) => {
+      const [c, d] = from(a, b), top = z + thick;
+      box(c, y0, d, y2, z, top, red, redDark);
+      for (let u = c + BAY; u < d; u += BAY) flat(u - 0.5, y0 + 1, u + 0.5, y2 - 1, top + 0.4, redDark);
+      for (const [v, high, uv] of stripes) flat(c + 2, y0 + v, d - 2, y0 + v + high, top + 0.8, uv);
+    };
+    if (type === "station") {
+      floor(0, w, y); gates(4, y);
+      for (const v of [y - WALL, y1]) {
+        const [c, d] = from(tile / 2, w);
+        wall(c, v, d, v + WALL, PANE_H, iron, pane);
+      }
+      const [c, d] = from(w, w + WALL);
+      wall(c, y, d, y1, PANE_H, iron, pane);
+      // narrower than the platform: whoever waits under it still shows on both sides
+      for (const v of [y + EAVE, y1 - EAVE - POST]) for (let u = OPEN; u <= w; u += BAY) { const [i, j] = from(u - POST, u); box(i, v, j, v + POST, 0, ROOF_Z, iron); }
+      roof(OPEN, w, y + EAVE, y1 - EAVE, ROOF_Z, ROOF_H, [[1, 2, yellow], [15, 2, yellow]]);
+      const [i, j] = from(OPEN, w);
+      sign(name, (i + j) / 2, y + h / 2, ROOF_Z + ROOF_H + 1.2);
+    } else {
+      const mid = y + tile; // the median: its first cell, before the hall, is open
+      floor(-tile, w, mid); gates(-tile + 4, mid);
+      for (const v of [y, y1 - WALL]) { wall(x, v, x1, v + WALL, HALL_Z, redDark, pane); }
+      const [c, d] = from(0, WALL);
+      for (const v of [y, mid + tile]) wall(c, v, d, v + tile, HALL_Z, redDark, red);
+      for (const v of [mid - 1, mid + tile - 1]) for (let u = 2 * BAY; u <= w; u += 2 * BAY) { const [i, j] = from(u - 4, u); box(i, v, j, v + 2, 0, HALL_Z, stone); }
+      roof(-4, w, y, y1, HALL_Z, HALL_H, [[6, 5, yellow], [85, 5, yellow], [22, 9, pane], [65, 9, pane]]);
+      sign(name, x + w / 2, y + h / 2, HALL_Z + HALL_H + 1.2, 2);
+    }
+  }
+  return { boxes, decals, solids };
+}

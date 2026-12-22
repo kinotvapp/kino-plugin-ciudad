@@ -9,10 +9,12 @@ import { createLights } from "../game/lights.mjs";
 import { headCorner } from "../game/light-cull.mjs";
 import { buildLanes, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
+import { QUARTER } from "../tools/candelaria.mjs";
 import { makeCity } from "../tools/make_city.mjs";
 import { walkKindsOf } from "../tools/settle_people.mjs";
 import { signArt } from "../tools/street-names.mjs";
 
+const OUT = ({ x, y }) => x < QUARTER[0] * 32 || x >= (QUARTER[0] + QUARTER[2]) * 32 || y >= QUARTER[3] * 32; // La Candelaria was redrawn later: what is in it has the numbers its old objects had
 const MINE = ["streetlamp", "streetlantern"];
 const SIDES = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }, AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y]));
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -37,7 +39,7 @@ for (const seed of [7, 8]) {
     assert.ok(n("chapinero") > 40 && n("centro") > 70 && n("restrepo") > 80 && n("sancristobal") > 45 && n("chico") > 110);
     for (const q of lamps) assert.equal(q.type === "streetlantern", zone(q.c, q.r) === "candelaria", q.at);
     assert.ok(n("candelaria") >= 10);
-    if (seed === 7) assert.equal(lamps.length, 469);
+    if (seed === 7) assert.equal(lamps.filter(OUT).length, 455);
     for (const v of [0, 1]) assert.ok(lamps.filter((q) => q.properties.variant === v).length > lamps.length / 4);
   });
 
@@ -67,7 +69,7 @@ for (const seed of [7, 8]) {
       assert.ok([1, 5].includes(ground(q.c, q.r)) && kinds[q.r * W + q.c] === KIND.WALK, q.at);
       assert.ok(!AROUND.some(([x, y]) => ground(q.c + x, q.r + y) === 3), `${q.at} by a crosswalk`);
       assert.ok(q.roads.length < 2, `${q.at} on a corner`);
-      if (!q.roads.length) assert.equal(zone(q.c, q.r), "sancristobal", `${q.at} away from the road`);
+      if (!q.roads.length) assert.ok(["sancristobal", "candelaria"].includes(zone(q.c, q.r)), `${q.at} away from the road`);
       for (const [c, r] of cellsOf(art(q))) assert.ok(!built(c, r) && ground(c, r) !== 3, `${q.at} over ${c},${r}`);
     }
   });
@@ -99,9 +101,9 @@ for (const seed of [7, 8]) {
   });
 
   test(`they were added after the stalls, before the parked cars, and close no cell (seed ${seed})`, () => {
-    const layer = tmj.layers.find((l) => l.name === "props"), mine = layer.objects.filter((o) => o.type !== "parked").slice(-lamps.length), ids = map.objects.filter((o) => ![...MINE, "parked"].includes(o.type)).map((o) => o.id);
-    assert.ok(mine.every((o) => MINE.includes(o.type)) && Math.min(...mine.map((o) => o.id)) > Math.max(...ids));
-    assert.equal(Math.min(...map.objects.filter((o) => o.type === "parked").map((o) => o.id)), Math.max(...mine.map((o) => o.id)) + 1);
+    const layer = tmj.layers.find((l) => l.name === "props"), mine = layer.objects.filter((o) => o.type !== "parked").slice(-lamps.length), late = mine.filter(OUT), ids = map.objects.filter((o) => o.layer !== "transit" && ![...MINE, "parked"].includes(o.type)).map((o) => o.id);
+    assert.ok(mine.every((o) => MINE.includes(o.type)) && Math.min(...late.map((o) => o.id)) > Math.max(...ids));
+    assert.ok(Math.min(...map.objects.filter((o) => o.type === "parked" && OUT(o)).map((o) => o.id)) > Math.max(...late.map((o) => o.id)));
     assert.deepEqual(walkKindsOf({ ...map, objects: map.objects.filter((o) => !MINE.includes(o.type)), tileAt: map.tileAt }), kinds);
   });
 }

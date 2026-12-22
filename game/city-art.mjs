@@ -392,7 +392,7 @@ const BLOOM = (r) => {
 // Flat colours, 8 x 8 swatches sampled at one point (mip level 0, so nothing bleeds); the last row is the beam ends.
 const BASES = ["#b88a4a", "#9a6a3c", "#8d8a80", "#c08f3e", "#a4553a", "#7d8a6a", "#6d7f94", "#a58f6d"]; // colour 0-7: stone base
 const WOODS = ["#4a2f1e", "#5a3a24", "#2f5238", "#2d4f73", "#6e2c22", "#3d2a20", "#1f5a5a", "#53351f"]; // and woodwork
-const INKS = { plaster: PLASTER, stone: "#cdbf9f", stoneDark: "#a2957a", iron: "#26211d" };
+const INKS = { plaster: PLASTER, stone: "#cdbf9f", stoneDark: "#a2957a", iron: "#26211d", red: "#c3201f", redDark: "#8e1717", yellow: "#f4c21c", pane: "#a9cdd6", navy: "#17245c", blue: "#2c46a6", ivory: "#fff6d2", amber: "#f5a623" }; // red to pane: TransmiKino's stations; from red on: Cine Kino
 const SWATCHES = [...BASES, ...WOODS, ...Object.values(INKS)];
 const PALETTE = (r) => {
   r("#000000", 0, 0, N, N);
@@ -479,26 +479,27 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size) {
   const ink = { base: points.slice(0, 8), wood: points.slice(8, 16), ...Object.fromEntries(Object.keys(INKS).map((k, i) => [k, points[16 + i]])) };
   const colonial = { wall: whitewash, teja, bloom, beams: { u0: bu0, v0: bv0, u1: bu1, v1: bv1 }, ink };
   // Sign plates are painted when the map asks for them, in shelves below the extension's cells; call before uploading.
-  let sx = 0, sy = SIGNS_Y;
+  const shelves = [], SHELF = PLATE_PX + 2 * GUT; // how far each is taken; a plate goes on the first with room
   const shelf = (w, h) => {
-    if (sx + w + 2 * GUT > size) { sx = 0; sy += PLATE_PX + 2 * GUT; }
-    if (sy + h + 2 * GUT > CIVIC_ROW * CELL) throw new Error("city-art: no room for more sign plates");
-    const x = size + sx + GUT, y = sy + GUT;
-    sx += w + 2 * GUT;
+    let i = shelves.findIndex((x) => x + w + 2 * GUT <= size);
+    if (i < 0) i = shelves.push(0) - 1;
+    if (SIGNS_Y + (i + 1) * SHELF > CIVIC_ROW * CELL) throw new Error("city-art: no room for more sign plates");
+    const x = size + shelves[i] + GUT, y = SIGNS_Y + i * SHELF + GUT;
+    shelves[i] += w + 2 * GUT;
     return [x, y, { u0: x / width, v0: y / height, u1: (x + w) / width, v1: (y + h) / height }];
   };
   const [gx, gy, signPost] = shelf(8, 8);
   rect(ctx, "#9aa0a6", gx - GUT, gy - GUT, 8 + 2 * GUT, 8 + 2 * GUT);
   const plates = new Map();
-  /** { uv, w: world width } of the green plate with this line; its height is 12 world units. */
-  const signLine = (text) => {
-    const line = text.toUpperCase();
-    if (plates.has(line)) return plates.get(line);
+  /** { uv, w: world width } of the plate with this line, green unless told; its height is 12 world units. */
+  const signLine = (text, most = PLATE_MAX, ground = "#0b6b3a") => {
+    const line = text.toUpperCase(), key = line + ground;
+    if (plates.has(key)) return plates.get(key);
     const glyphs = [...line.normalize("NFC")].map(glyph); // a space, or anything the font lacks, is a 3 column gap
-    const cols = columns(line), w = plateWidth(line), pw = w * TEXELS;
+    const cols = columns(line), w = Math.min(most, plateWidth(line)), pw = w * TEXELS;
     const [x, y, uv] = shelf(pw, PLATE_PX), fx = Math.min(FONT_PX, (pw - 2 * PAD) / cols);
     rect(ctx, "#f4f4ee", x - GUT, y - GUT, pw + 2 * GUT, PLATE_PX + 2 * GUT); // the border runs into the gutter
-    rect(ctx, "#0b6b3a", x + BORDER, y + BORDER, pw - 2 * BORDER, PLATE_PX - 2 * BORDER);
+    rect(ctx, ground, x + BORDER, y + BORDER, pw - 2 * BORDER, PLATE_PX - 2 * BORDER);
     const at = (col) => Math.round(x + (pw - cols * fx) / 2 + col * fx), top = y + (PLATE_PX - 7 * FONT_PX + 1) / 2;
     let col = 0;
     for (const g of glyphs) {
@@ -507,7 +508,7 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size) {
       col += g ? 6 : 4;
     }
     const plate = { uv, w };
-    plates.set(line, plate);
+    plates.set(key, plate);
     return plate;
   };
   const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };

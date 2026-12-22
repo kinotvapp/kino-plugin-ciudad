@@ -65,10 +65,11 @@ for (const seed of [7, 8]) {
     for (const b of boxes) assert.ok(cars.filter((p) => gap(b, { x: p.c * T, y: p.r * T, w: T, h: T }) < 12).length <= 2, `three round the junction ${b.x / T},${b.y / T}`);
   });
 
-  test(`parked: added last, and nothing else in the map changed for them (seed ${seed})`, () => {
-    const props = tmj.layers.find((l) => l.name === "props").objects, mine = props.slice(-cars.length), others = tmj.layers.flatMap((l) => l.objects ?? []).filter((o) => o.type !== "parked").map((o) => o.id);
-    assert.ok(mine.every((o, k) => o.type === "parked" && o.id === Math.max(...others) + 1 + k));
-    assert.equal(tmj.nextobjectid, mine.at(-1).id + 1);
+  test(`parked: added after all but the stations, and nothing else in the map changed for them (seed ${seed})`, () => {
+    const props = tmj.layers.find((l) => l.name === "props").objects, mine = props.slice(-cars.length), buses = tmj.layers.find((l) => l.name === "transit").objects, others = tmj.layers.flatMap((l) => l.objects ?? []).filter((o) => o.type !== "parked" && !buses.includes(o)).map((o) => o.id);
+    const late = mine.filter((o) => o.x < 200 * T || o.x >= 301 * T || o.y >= 58 * T), ids = late.map((o) => o.id); // La Candelaria was redrawn later: its own have numbers of its old objects
+    assert.ok(mine.every((o) => o.type === "parked") && ids[0] > Math.max(...others) && ids.every((id, k) => !k || id > ids[k - 1]));
+    assert.ok(buses[0].id > ids.at(-1));
   });
 
   // Buses never get past one: they keep out of its street from the junction before it. By the graph, as in traffic-sim.test.mjs.
@@ -181,4 +182,10 @@ test("only buses and trucks: they find their way", () => {
   if (FULL) console.log("heavy", JSON.stringify(m));
   check(m);
   assert.ok(m.heavyLongest < 60000 && m.moving >= 0.35, `${m.heavyLongest} ms standing, moving ${m.moving}`);
+});
+test("one car that stands, on every lane cell of the map in turn: who may go where is settled each time", () => {
+  for (const { lanes, signals } of Object.values(cities)) {
+    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, signals });
+    for (const n of lanes.nodes) tr.setParked([{ x: (n.c + 0.5) * T, y: (n.r + 0.5) * T, w: 48, h: 26, angle: n.dir * Math.PI / 2, kind: "car" }]); // an endless loop here is what this is about
+  }
 });

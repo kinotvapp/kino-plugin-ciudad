@@ -36,7 +36,7 @@ test("seed 7 has the plan's streets on the plan's cells, calles up and down the 
   for (const [r, name, x0 = 179, x1 = 342, h = 2] of [[72, "Carrera 10"], [86, "Carrera 11", 179, 364], [98, "Carrera 12", 163], [111, "Avenida Caracas", 163, 342, 3], [126, "Carrera 14", 163], [138, "Carrera 15", 179, 364], [150, "Carrera 16"], [163, "Carrera 17"]]) rects.push([name, x0, r, x1, r + h]);
   for (const [x, y, w, h] of [[3, 120, 61, 2], [62, 106, 2, 16], [62, 106, 45, 2], [105, 106, 2, 22], [105, 126, 60, 2]]) rects.push(["Diagonal del Lago", x, y, x + w, y + h]);
   // La Candelaria's one drive, out of the city and back
-  rects.push(["Calle 16", 214, 20, 216, 61], ["Carrera 8", 214, 20, 253, 22], ["Calle 14", 251, 12, 253, 22], ["Carrera 7", 251, 12, 269, 14], ["Calle 13", 267, 12, 269, 35], ["Carrera 9", 267, 33, 285, 35], ["Calle 12", 283, 33, 285, 61]);
+  rects.push(["Calle 16", 214, 20, 216, 61], ["Carrera 8", 214, 20, 285, 22], ["Calle 12", 283, 20, 285, 61]);
   const way = [[186, 30], [186, 10], [212, 10], [212, 44], [194, 44], [194, 62], [214, 62], [214, 104], [198, 104], [198, 124], [212, 124], [212, 152], [186, 152], [186, 82]].map(([c, r]) => [c + CX, r + CY]);
   for (let i = 1; i < way.length; i++) {
     const [[a, b], [c, d]] = [way[i - 1], way[i]];
@@ -60,15 +60,17 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   const roads = streets.filter((o) => !["callejon", "escalera", "paseo"].includes(o.type));
   const alleys = streets.filter((o) => ["callejon", "escalera"].includes(o.type));
 
-  // every road cell has a name; a road stretch is all road, but for the crosswalks' middle: Carrera 30's refuges and the two that end a lane of Primera de Mayo; alleys lie on sidewalks
+  // every road cell has a name; a road stretch is all road, but for the crosswalks' middle: Carrera 30's refuges, the stations between them and the two that end a lane of Primera de Mayo; alleys lie on sidewalks
   const { trunk, mayo } = city.avenues, id = (c, r) => (ground[r * W + c] & 0xffff) - 1;
-  const middle_ = (c, r) => (r === trunk.y + 2 && c >= trunk.x && c < trunk.x + trunk.w && id(c, r) === 1 && [-2, -1, 1, 2].every((k) => id(c, r + k) === 3)) || (c === mayo.x + 1 && id(c, r) === 3 && ground[r * W + c] > 0x7fffffff);
+  const station = (c, r) => r === trunk.y + 2 && id(c, r) === 1 && layer("transit").objects.some((o) => prop(o, "gate") && c * 32 >= o.x - 32 && c * 32 <= o.x + o.width) && [-2, -1, 1, 2].every((k) => id(c, r + k) === 0);
+  const middle_ = (c, r) => station(c, r) || (r === trunk.y + 2 && c >= trunk.x && c < trunk.x + trunk.w && id(c, r) === 1 && [-2, -1, 1, 2].every((k) => id(c, r + k) === 3)) || (c === mayo.x + 1 && id(c, r) === 3 && ground[r * W + c] > 0x7fffffff);
   const named = new Set(roads.flatMap((o) => cells(rect(o)).map(String)));
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) assert.equal(named.has(`${c},${r}`), road(c, r) || middle_(c, r), `road ${c},${r}`);
   for (const o of alleys) for (const [c, r] of cells(rect(o))) assert.ok(walk(c, r), `${o.name} ${c},${r}`);
-  // one name, one alley: its pieces hang together, and no base name is used twice
+  // one name, one alley: its pieces hang together, and no base name is used twice; La Candelaria's straight streets go on across the drive, on the same line
   const byName = Map.groupBy(alleys, (o) => o.name);
   for (const [name, list] of byName) {
+    if (list.length > 1 && [["x", "width"], ["y", "height"]].some((ks) => ks.every((k) => list.every((o) => o[k] === list[0][k]))) && list.every((o) => o.y < 58 * 32 && Math.min(o.width, o.height) === 96)) continue;
     const todo = new Set(list.flatMap((o) => cells(rect(o)).map(String))), seen = [[...todo][0]];
     todo.delete(seen[0]);
     for (const k of seen) {
@@ -220,13 +222,13 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
 
 for (const seed of [7, 8]) test(`neighbourhoods tile the map and draw nothing (seed ${seed})`, async () => {
   const city = makeCity(seed), { tmj } = city;
-  const last = tmj.layers.at(-1), barrios = last.objects;
-  assert.equal(last.name, "barrios");
+  const at = tmj.layers.findIndex((l) => l.name === "barrios"), barrios = tmj.layers[at].objects; // after it only the buses' own layer
+  assert.deepEqual(tmj.layers.slice(at + 1).map((l) => l.name), ["transit"]);
   assert.deepEqual(barrios.map((o) => [o.type, o.name, o.x / 32, o.y / 32, o.width / 32, o.height / 32, prop(o, "estrato"), prop(o, "afueras")]),
     BARRIOS.map((b) => ["barrio", b.name, ...b.rect, b.estrato, b.afueras]));
   // the owner's choice, one estrato and side of town per name
   assert.deepEqual(Object.fromEntries(BARRIOS.map((b) => [b.name, [b.estrato, b.afueras]])), { "Chicó": [6, true], "Chapinero": [4, false], Centro: [3, false], Restrepo: [2, false], "San Cristóbal": [1, true], "La Candelaria": [3, false] });
-  assert.ok(barrios[0].id > Math.max(...tmj.layers.slice(2, -1).flatMap((l) => l.objects.filter((o) => !["stall", "streetlamp", "streetlantern", "parked"].includes(o.type)).map((o) => o.id))));
+  assert.ok(barrios[0].id > Math.max(...tmj.layers.slice(2, at).flatMap((l) => l.objects.filter((o) => !["stall", "streetlamp", "streetlantern", "parked"].includes(o.type)).map((o) => o.id))));
   const inside = (b, x, y) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) assert.equal(barrios.filter((b) => inside(b, c * 32, r * 32)).length, 1, `${c},${r}`);
   const of = (x, y) => barrios.filter((b) => inside(b, x, y)).map((b) => b.name).join();

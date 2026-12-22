@@ -70,6 +70,8 @@ const NAMES = {
   playground: both("los juegos infantiles", "the playground"), gym: both("el gimnasio al aire libre", "the outdoor gym"),
 };
 const USES = { cinema: "el", hospital: "el", "health-post": "el", school: "el", market: "el", police: "la", "police-post": "el", church: "la", congress: "el", "city-hall": "la", museum: "el", library: "la", airport: "el", hotel: "el" }; // what a door's `use` may be, with its article
+const GOODS = { "ice-cream": ["helados", "ice cream"], arepas: ["arepas", "arepa"], wafers: ["obleas", "wafer"], fruit: ["frutas", "fruit"], coffee: ["tintos", "coffee"], empanadas: ["empanadas", "empanada"], sweets: ["dulces", "sweet"], flowers: ["flores", "flower"], "hot-dogs": ["perros calientes", "hot dog"] };
+const STALLS = Object.fromEntries(Object.entries(GOODS).map(([key, [es, en]]) => [key, both(`el puesto de ${es}`, `the ${en} stall`)]));
 const SELLER_SIDE = { n: [0, -1], e: [1, 0], w: [-1, 0] }; // a stall's `seller`
 const CART = both("el carrito de perros calientes", "the hot dog cart"); // not in NAMES: a cart is no landmark
 const USE_KINDS = { cinema: "cine" }; // a `use` that is the same landmark as a shop's type
@@ -456,7 +458,7 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     }
     // a cart is a stall of hot dogs with no post in the register (tools/staff.mjs): routines.mjs lends it
     const cart = o.type === "cart";
-    return { key: `stall ${Math.round(o.x)},${Math.round(o.y)}`, kind: "stall", ...(cart && { cart }), name: cart ? CART : NAMES.stall, sells: cart ? "hot-dogs" : o.properties.sells, seller, buyers, ...seller, door: null, floors: 1, plate: null, zone: zoneOf(c, r).key };
+    return { key: `stall ${Math.round(o.x)},${Math.round(o.y)}`, kind: "stall", ...(cart && { cart }), name: cart ? CART : STALLS[o.properties.sells] ?? NAMES.stall, sells: cart ? "hot-dogs" : o.properties.sells, seller, buyers, ...seller, door: null, floors: 1, plate: null, zone: zoneOf(c, r).key };
   }
   const register = settled?.version === HOMES_VERSION ? settled : {};
   // The ids with a post at a stall, the lowest first: they take turns (routines.mjs).

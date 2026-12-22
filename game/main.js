@@ -16,6 +16,7 @@ import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
 import { cityKinds, createCitizens, cellOf, KIND, mirrored, POSE } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
+import { cinemaScene } from "./cinema.mjs";
 import { houseScene } from "./houses.mjs";
 import { PROPS } from "./props.mjs";
 import { createWalker } from "./walker.mjs";
@@ -25,7 +26,7 @@ import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
-import { VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
+import { SHEET, VEHICLES, BUSES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { PETS, PEOPLE_ROWS } from "./looks.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
@@ -53,6 +54,9 @@ import { createTalking } from "./talking.mjs";
 import { createFilms } from "./films.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { createLights } from "./lights.mjs";
+import { createTransit } from "./transit.mjs";
+import { stationScene } from "./stations.mjs";
+import { createRide } from "./ride.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -70,12 +74,14 @@ const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const STORAGE_MS = 2000; // the longest the start waits for what was kept
 const START_STATES = 100000; // of the timetable, worked out before the first picture (presence.mjs)
 const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs; the sign over a head, in world units
-const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16, CAR_MARGIN = 48; // u past the camera's ground: the shake and half a bird, or half a truck
+const LEAN = 12, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
+const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump" };
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true };
 // Kino's fight cells in the sheet, by pose: guard 0, punch 1, kick 2, hurt 3, down 4.
 const FIGHT_K = { [POSE.GUARD]: 0, [POSE.PUNCH]: 1, [POSE.KICK]: 2, [POSE.HURT]: 3, [POSE.DOWN]: 4 };
+const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
@@ -146,7 +152,10 @@ const play = (() => {
   // The fist button claims its finger before the joystick sees it.
   const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet });
   let lift = 0;
-  const canPunch = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking && !talking.on;
+  const canAct = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking;
+  const canPunch = () => canAct() && !city.ride.away && !talking.on;
+  P.onDown((q) => { if (!q.claimed && city?.ride.down(q.x, q.y, q.id)) q.claimed = true; }); // boarding and fast travel, before the fist: the panel covers it
+  P.onUp((q) => city?.ride.up(q.id));
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: () => city.purse.press() || city.fight.punch(), other: () => city.purse.hand ? assets.images.rob : null });
   fist.layout(view.viewW, view.viewH);
   let pesosShown = null;
@@ -183,27 +192,29 @@ const play = (() => {
   const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
   kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); uiDirty = true; refill = true; });
 
+  let started = false;
+  const start = () => { if (!started && !problem) { started = true; load().catch((e) => { problem = e; console.error(e); }); } };
   async function load() {
     if (!gl.available) throw new Error("webgl " + (gl.error || ""));
     const map = await loadTiled("assets/city.tmj", { loadImage: async () => null });
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = 2048; atlasCanvas.height = 2048;
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
-    const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8); gl.setPeople(assets.images.people, 32, PEOPLE_ROWS);
+    const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
+    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, 32, PEOPLE_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
-      boxes: [...shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), ...barrio.boxes], gables: barrio.gables, decals: barrio.decals,
+      boxes: [...shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), ...barrio.boxes, ...stations.boxes, ...cinema.boxes], gables: barrio.gables, decals: barrio.decals.concat(stations.decals, cinema.decals),
       groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? (g.id === 3 && isVerticalStreet(idAt, c, r) ? atlas.crossV : atlas.ground[g.id]) : null; },
-      buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r) }; },
+      buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r), ...cinema.cells.get(`${c},${r}`) }; },
     }));
     resize();
     // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not
     // the water tile (id 4): he can walk into the lake, and falls in (water.mjs).
     const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
     const pumps = pumpCells(map.objects, TILE), parked = createParked(map.objects, VEHICLES);
-    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids.concat(parked.solids));
+    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids.concat(parked.solids, stations.solids));
     const wet = solidGrid(map.cols, map.rows, TILE, () => false, barrio.water); // the lake's rects by cell, for people and pigeons
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
@@ -234,14 +245,16 @@ const play = (() => {
       }
       return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads }; // padded: heads and stop bars lie outside the cell bbox
     });
-    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals });
+    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals, fits: (car) => !crossing.endangers(car, city.citizens, city.clock) }); // no car appears where it would run over somebody who is crossing
     traffic.setParked(parked.list);
+    // The buses keep to their lights as strictly as the cars, so mayCross needs no word of them. vehicles: all that can run somebody over.
+    const transit = createTransit({ objects: map.objects, signals, isCross: (c, r) => idAt(c, r) === 3, vehicle: BUS, tile: TILE }), vehicles = traffic.cars.concat(transit.buses);
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
     const cell = { x: 0, y: 0, w: TILE, h: TILE };
     const clearOfCars = (c, r) => {
       cell.x = c * TILE; cell.y = r * TILE;
       if (parked.at(cell.x + TILE / 2, cell.y + TILE / 2)) return false;
-      for (let i = 0; i < traffic.cars.length; i++) if (traffic.cars[i].placed && carOverlaps(traffic.cars[i], cell)) return false;
+      for (let i = 0; i < vehicles.length; i++) if (vehicles[i].placed && carOverlaps(vehicles[i], cell)) return false;
       return true;
     };
     const isLane = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && lane[r * cols + c] === 1;
@@ -291,7 +304,9 @@ const play = (() => {
     const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure,
       days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id), liked: (id, day) => city.presence.liked(id, day) } });
     const routines = createRoutines({ places, ways, stops, person: people.who, drowned: people.gone, changes: people.change });
-    const presence = createPresence({ routines, ways, citizens, places, stops, ids: Object.keys(settled.people).map(Number), who: people.who, gone: people.gone, kinds: walk, cols,
+    // One that is beside them now: less than half a cell along its way, and in the lane at their kerb.
+    const bus = (x, y) => traffic.cars.some((c) => c.placed && c.vehicle.id === "buseta" && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy) < TILE / 2 && Math.abs((x - c.x) * c.hy - (y - c.y) * c.hx) < 1.5 * TILE);
+    const presence = createPresence({ bus, routines, ways, citizens, places, stops, ids: Object.keys(settled.people).map(Number), who: people.who, gone: people.gone, kinds: walk, cols,
       roofed: (c, r) => !!map.tileAt("buildings", c, r) });
     const markets = map.objects.filter((o) => o.type === "door" && o.properties.use === "market");
     const pets = createPets({ petOf: (id) => people.who(id).pet, people: settled.people, zoneAt: places.zoneAt, kinds: walk, cols, rows,
@@ -305,12 +320,12 @@ const play = (() => {
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy", "talking"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
-    films.load(); talking.load(); // behind the walk: neither is waited for
-    city = { presence, routines, pets, purse, night: createLights(map.objects, PROPS), people, citizens, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
+    city = { ride, presence, routines, pets, purse, night: createLights(map.objects, PROPS), people, citizens, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
-    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!problem) sfx.ambience(true); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
+    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!problem) sfx.ambience(true); start(); films.load(); talking.load(); }, // these two behind the walk, not from the title: the films ask other plugins
     update(dt) {
       if (!city) return;
       city.clock += dt;
@@ -320,7 +335,11 @@ const play = (() => {
       saveAll();
       scares.length = 0;
       const { fight } = city;
-      const { me, grid, traffic, dip } = city, alive = health.phase === "alive";
+      const { me, grid, traffic, dip, ride } = city, alive = health.phase === "alive";
+      city.transit.update(dt, city.clock, clock.hour); // before him: he may be on one of them
+      const went = ride.update(dt, canAct()), away = ride.away;
+      if (went) { knockLeft = 0; state.dir = ride.dir; }
+      if (went === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
       const strength = dip.steer(stick.strength); // asked every update, so that letting go is always seen
       if (dip.sinking) { // going under: no control, still sliding in
         state = walker.update(0, 0, 0, dt);
@@ -331,20 +350,20 @@ const play = (() => {
         moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, grid);
         knockLeft -= dt;
       } else if (alive) {
-        const push = fight.busy || city.purse.bending || talking.on ? 0 : strength; // no walking in the middle of a blow or a theft
+        const push = fight.busy || city.purse.bending || ride.busy || talking.on ? 0 : strength; // no walking in the middle of a blow or a theft
         state = walker.update(push ? stick.dx : 0, push ? stick.dy : 0, push, dt);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, grid);
       }
-      camZ = easeTo(camZ, state.running ? Z_RUN : Z_WALK, dt, 300);
+      camZ = easeTo(camZ, state.running || ride.aboard ? Z_RUN : Z_WALK, dt, 300);
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
       lift = easeTo(lift, talking.lift * cam.h + talking.middle, dt, 200);
-      clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2 + lift, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
+      clampCamera(cam, me.x + KINO_BOX / 2 + ride.lead.x, me.y + KINO_BOX / 2 + ride.lead.y + lift, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
       const halfDiag = Math.hypot(cam.w, cam.h) / 2;
-      traffic.setObstacle(alive && !dip.sinking ? me : null); // cars brake for Kino in their way; switched off or under water, he is not there
+      traffic.setObstacle(alive && !dip.sinking && !away ? me : null); // cars brake for Kino in their way; switched off, under water or on a bus, he is not there
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
-      if (alive && !dip.sinking) {
-        for (let i = 0; i < traffic.cars.length; i++) {
-          const car = traffic.cars[i];
+      if (alive && !dip.sinking && !away) {
+        for (let i = 0; i < city.vehicles.length; i++) {
+          const car = city.vehicles[i];
           if (!car.placed || !carOverlaps(car, me)) continue;
           const dmg = hitDamage(car.speed, car.vehicle.kind);
           if (dmg > 0 && health.hit(dmg)) {
@@ -358,7 +377,7 @@ const play = (() => {
         }
       }
       // The lake. Not asked while he is switched off: he stays under until the respawn.
-      if (dip.sinking || health.phase === "alive") {
+      if (dip.sinking || (health.phase === "alive" && !away)) {
         const ev = dip.update(dt, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2);
         if (ev === "splash") {
           // He slides on the way he was going (this update's move), clear of the planks.
@@ -401,10 +420,10 @@ const play = (() => {
       kinoState.dir = state.dir;
       around(seen, camZ, 48);
       around(area, Z_RUN, 128);
-      kinoState.alive = health.phase === "alive" && !dip.sinking;
-      city.citizens.update(dt, kinoState, area, seen);
+      kinoState.alive = health.phase === "alive" && !dip.sinking && !away;
+      city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
       city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9);
-      fight.update(dt, kinoState, traffic.cars);
+      fight.update(dt, kinoState, city.vehicles);
       city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
       for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
@@ -415,7 +434,7 @@ const play = (() => {
       if (talking.on) state.dir = talking.dir;
       if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons, pets } = city;
-      pets.update(dt, { kino: kinoState, citizens: city.citizens, view: seen, area, pigeons });
+      pets.update(dt, { kino: away ? NOBODY : kinoState, citizens: city.citizens, view: seen, area, pigeons });
       for (let i = 0; i < pets.scares.length; i++) scares.push(pets.scares[i]);
       if (pets.bark) playAt("bark", pets.bark.x, pets.bark.y, 0.7);
       pigeons.update(dt, kinoState, scares, area);
@@ -440,6 +459,8 @@ const play = (() => {
       const { pigeons, parked } = city, bird = 16 * camZ / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
       // Only the birds on screen are queued, so those elsewhere take nothing from the lights.
       let birds = 0, standing = 0;
+      const { buses } = city.transit;
+      for (let i = 0; i < buses.length; i++) if (buses[i].placed && inView(buses[i], cam, BUS_MARGIN)) standing += 3;
       for (let i = 0; i < parked.list.length; i++) if (inView(parked.list[i], cam, CAR_MARGIN)) standing++;
       for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
       const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - standing;
@@ -465,7 +486,7 @@ const play = (() => {
       const size = kinoDrawSize(camZ), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
       // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
-      const hidden = health.blink && !city.dip.sinking && !city.fight.foe;
+      const hidden = city.ride.aboard || health.blink && !city.dip.sinking && !city.fight.foe;
       if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
       const order = city.citizens.order(kinoState), { pets } = city;
       farToNear(queue, order, pets.list, pets.count);
@@ -491,6 +512,7 @@ const play = (() => {
         const car = cars[i], v = car.vehicle;
         if (car.placed) gl.quad(car.x, car.y, 2, v.width, v.length, v.u0, v.v0, v.u1, v.v1, car.angle);
       }
+      for (let i = 0; i < buses.length; i++) if (buses[i].placed && inView(buses[i], cam, BUS_MARGIN)) drawBus(buses[i]);
       for (let i = 0; i < parked.list.length; i++) {
         const p = parked.list[i], v = p.vehicle;
         if (inView(p, cam, CAR_MARGIN)) gl.quad(p.x, p.y, 2, p.h, p.w, v.u0, v.v0, v.u1, v.v1, p.angle);
@@ -514,16 +536,16 @@ const play = (() => {
       const speaker = talking.sign, bubble = signs.talking;
       if (speaker) gl.quad(speaker.x, speaker.y - size * 0.55, 16, SIGN_W, SIGN_W * 38 / 32, bubble.u0, bubble.v0, bubble.u1, bubble.v1);
       if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
-      city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, cars, x, y, size * afloat, vis, signals, clock);
+      city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, city.vehicles, x, y, city.ride.aboard ? 0 : size * afloat, vis, signals, clock);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0, show = stick.active || hud || off || !!foe || city.purse.moving;
+      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + (city.purse.hand ? 2 : 0) : 0;
       placeCard();
-      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || talking.dirty || city.purse.balance !== pesosShown) {
+      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
         fistShown = fistNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
@@ -540,14 +562,15 @@ const play = (() => {
         city.purse.draw(ctx, assets.images.rob);
         card.draw(ctx, view.viewW, view.viewH);
         talking.draw(ctx, view.viewW, view.viewH);
+        city.ride.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         if (hud) drawHud();
       }
     },
     input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : manager.switch("title", null, FADE); },
-    exit() { uiDirty = true; lastDraw = 0; card.hide(); lift = 0; saveAll(true); sfx.ambience(false); sfx.stopAll(); },
+    exit() { uiDirty = true; lastDraw = 0; card.hide(); lift = 0; city?.ride.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
-    // On the title nothing moves: the timetable goes on, faster.
-    idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); },
+    // On the title nothing moves: the city is made there, and the timetable goes on, faster.
+    idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); else start(); },
   };
 
   // A blow from the foe; false when Kino cannot be hurt now (fight.mjs).
@@ -582,6 +605,12 @@ const play = (() => {
     const i = dir * 5 + FIGHT_K[pose];
     gl.sprite(x + KINO_FIGHT.dx[i] / 64 * size, y, 12, size, size, KINO_FIGHT.col + i % KINO_FIGHT.cols, KINO_FIGHT.row + Math.floor(i / KINO_FIGHT.cols), shade);
   }
+  // The bellows first: both halves lap over it.
+  function drawBus(b) {
+    const { front, rear, bellows } = BUSES, half = b.vehicle.length / 2;
+    part(b, (rear.length - front.length) / 2, bellows); part(b, half - front.length / 2, front); part(b, rear.length / 2 - half, rear);
+  }
+  function part(b, along, u) { gl.quad(b.x + b.hx * along, b.y + b.hy * along, 2, u.width, u.length, u.u0, u.v0, u.u1, u.v1, b.angle); }
   // Birds face right in the sheet: mirrored by swapping u.
   function drawBird(b, size) {
     const u = PIGEON[b.cell];
@@ -619,7 +648,7 @@ const play = (() => {
       ctx.globalAlpha = Math.min(0.9, 1.8 * p);
       ctx.drawImage(noise[noiseI = (noiseI + 1) & 3], 0, 0, view.viewW, view.viewH);
       ctx.globalAlpha = Math.min(1, Math.max(0, 2 * p - 1));
-    } else ctx.globalAlpha = fadeIn / FADE_IN_MS;
+    } else ctx.globalAlpha = Math.max(fadeIn / FADE_IN_MS, city.ride.dark);
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, view.viewW, view.viewH);
     ctx.restore();
   }

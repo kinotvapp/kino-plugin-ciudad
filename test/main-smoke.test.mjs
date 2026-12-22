@@ -7,7 +7,7 @@ import { isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { pesos } from "../game/prices.mjs";
-import { KINO_FIGHT } from "../game/vehicles.mjs";
+import { KINO_FIGHT, MOODS } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
@@ -343,7 +343,7 @@ test("the register reaches the streets, and the walk asks how they feel", () => 
   city.people.manner = (id) => (asked.add(id), manner(id));
   step(2);
   city.people.manner = manner;
-  assert.ok(asked.has(p.id), "moods do not change the walk");
+  assert.ok([...asked].filter((id) => city.people.find(id)).length > 3, "moods do not change the walk"); // whoever jumps aside or is held is not asked
 });
 
 test("after a blow a sign over their head; not over the foe, and the first to be left out", () => {
@@ -736,7 +736,7 @@ test("a whole talk with ClaudIA at hand and never asked: the city's clock and Ki
   const p = await talkTo(), at = clock.ms, stood = centre();
   assert.equal(citizens.held(p), true);
   const quad = __g.gl.quad, signs = [];
-  __g.gl.quad = (...a) => { if (a[5] === 940 / 64) signs.push(a); quad(...a); };
+  __g.gl.quad = (...a) => { if (a[5] === MOODS.talking.x / 64 && a[6] === MOODS.talking.y / 64) signs.push(a); quad(...a); };
   step();
   __g.gl.quad = quad;
   assert.ok(signs.length === 1 && Math.abs(signs[0][0] - p.x) < 1, "no talking sign");
@@ -888,10 +888,13 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   knowAll();
   // Whose door and whose work fit in one picture, a little later.
   let id = -1, way = null;
-  for (const key of Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game))).people)) {
-    if (city.people.gone(+key)) continue; // drowned in the tests before: they have no day
-    const s = city.routines.dayOf(city.people.who(+key), 8).find((x, i, list) => x.what === "way" && x.for.what === "work" && x.start.kind === "home" && list[i - 1]?.inside);
-    if (s && s.from > clock.ms + 15000 && s.from < clock.ms + 120000 && Math.abs(s.start.x - s.place.x) < 700 && Math.abs(s.start.y - s.place.y) < 250 && s.for.place.door && !s.with && s.place === s.for.place && (!way || s.to - s.from < way.to - way.from)) { id = +key; way = s; }
+  const days = Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game))).people).filter((key) => !city.people.gone(+key)) // drowned in the tests before: they have no day
+    .map((key) => [key, city.routines.dayOf(city.people.who(+key), 8)]);
+  // Not beside a shop: at that hour so many go in there that somebody may have to wait inside their own door for longer than is asked here.
+  const shops = new Map(days.flatMap(([, day]) => day.filter((x) => x.place.kind !== "home").map((x) => [`${x.place.x},${x.place.y}`, x.place]))), quiet = (a) => [...shops.values()].every((b) => Math.hypot(a.x - b.x, a.y - b.y) > 100);
+  for (const [key, day] of days) {
+    const s = day.find((x, i, list) => x.what === "way" && x.for.what === "work" && x.start.kind === "home" && list[i - 1]?.inside);
+    if (s && s.from > clock.ms + 15000 && s.from < clock.ms + 120000 && Math.abs(s.start.x - s.place.x) < 700 && Math.abs(s.start.y - s.place.y) < 250 && s.for.place.door && !s.with && s.place === s.for.place && (!way || s.to - s.from < way.to - way.from) && quiet(s.start)) { id = +key; way = s; }
   }
   assert.ok(way, "nobody works near home");
   let best = Infinity;
@@ -971,4 +974,178 @@ test("a parked car is drawn where it stands, stops Kino without hurting him, and
   for (let i = 0; i < 20; i++) citizens.move(q, 0, 4);
   assert.ok(q.y > box.y - 40 && q.y <= box.y, `thrown to ${q.y}`);
   citizens.release(q);
+});
+
+test("TransmiKino: from the platform onto a bus, the next stop, off again; then at once to the other end", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  step(150);
+  const { ride, transit } = city, { wallet } = city.people.money, at = transit.stops.find((s) => s.name === "Calle 16"), { gl, view } = __g;
+  wallet.earn(10000);
+  const had = wallet.balance, x = view.viewW - 46, travelY = view.viewH - 46 - 76;
+  // How many times Kino is drawn in a frame, and whether the joystick moves him.
+  const shows = () => { const { sprite } = gl; let n = 0; gl.sprite = (...a) => { n++; sprite(...a); }; step(); gl.sprite = sprite; return n; };
+  const pushed = () => { const { x, y } = centre(); hold(0, 1); step(3); hold(0, 0); return Math.hypot(centre().x - x, centre().y - y); };
+  const traffic = () => city.traffic.cars.some((c) => c.placed && Math.hypot(c.x - centre().x, c.y - centre().y) < 1200);
+  health.hit(1, true); step(130); // a while without blinking
+  assert.ok(until(() => !health.invulnerable, 300));
+  put(at.x, at.y);
+  step(2);
+  assert.ok(written.includes("Fast travel") && shows() === 1);
+  assert.ok(until(() => transit.openAt(at, 0) ?? transit.openAt(at, 1), 9000), "no bus comes");
+  step();
+  const up = transit.openAt(at, 0), rideY = travelY - (up ? 152 : 76), way = transit.terminal(up ?? transit.openAt(at, 1)).name;
+  assert.ok(written.includes(`To ${way} · $3.500`));
+  tapAt(x, rideY);
+  step(2);
+  const bus = transit.buses.find((b) => b.x === centre().x && b.y === centre().y);
+  assert.ok(ride.aboard && bus && wallet.balance === had - 3500 && shows() === 0 && obstacleNow() === null);
+  assert.ok(Math.hypot(__g.cam.x - at.x, __g.cam.y - at.y) < 40, "the camera jumps to the bus");
+  const whole = health.value;
+  assert.ok(until(() => !bus.doors, 600));
+  const next = bus.next;
+  step(60);
+  tapAt(x, view.viewH - 46); // no fist on a bus
+  tapAt(x, rideY); // he gets off at the next one
+  hold(1, 0);
+  step(120);
+  hold(0, 0);
+  assert.deepEqual([centre().x, city.fight.busy], [bus.x, false]);
+  toStreets(); // to the title and back, on the bus
+  const left = clock.ms;
+  step(60);
+  assert.equal(clock.ms, left);
+  tapAtWalk();
+  assert.ok(until(() => clock.ms > left, 120));
+  for (const f of paused) f();
+  step(30);
+  for (const f of resumed) f();
+  step(2);
+  assert.ok(ride.aboard && Math.abs(__g.cam.x - bus.x) < 5 && __g.cam.w > 0 && traffic(), "the city does not come along");
+  assert.ok(until(() => !ride.aboard, 9000), "never got off");
+  assert.ok(bus.next === next && bus.doors && centre().x > next.wait.x && centre().x < next.wait.x + next.wait.w && Math.abs(centre().y - next.y) < 16);
+  assert.ok(shows() === 1 && obstacleNow() === me && health.value >= whole && wallet.balance === had - 3500);
+
+  // Fast travel, with a thumb on the stick: he does not walk while he chooses.
+  const { stops } = transit.lines[0], far = Math.abs(stops[0].x - at.x) > Math.abs(stops.at(-1).x - at.x) ? 0 : stops.length - 1, before = clock.ms;
+  tapAt(x, travelY);
+  step(2);
+  assert.ok(written.includes("You are here") && pushed() === 0);
+  tapAt(view.viewW / 2, view.viewH / 2 - 4 * 44 + 44 * (far + 1.5));
+  // The streets are filled once, after the jump of the clock and at the new place, and nothing has shown of it yet.
+  const { fill } = citizens, fills = [];
+  citizens.fill = (area) => { fills.push([clock.ms - before, Math.abs(centre().x - stops[far].x) < 8 * 32, area.x < centre().x && area.x + area.w > centre().x]); fill(area); };
+  assert.ok(until(() => !ride.busy, 60));
+  citizens.fill = fill;
+  assert.ok(fills.length === 1 && fills[0][0] > 40000 && fills[0][1] && fills[0][2], `${fills}`);
+  assert.ok(clock.ms - before < 41000 && wallet.balance === had - 7000);
+  step(30);
+  assert.ok(Math.abs(centre().y - stops[far].y) < 16 && Math.abs(centre().x - stops[far].x) < 8 * 32 && Math.abs(__g.cam.x - centre().x) < 700);
+  assert.ok(traffic(), "an empty city there");
+  for (let i = 0; i < citizens.count; i++) assert.ok(Math.hypot(citizens.at(i).x - centre().x, citizens.at(i).y - centre().y) > 8, "in somebody");
+  assert.ok(pushed() > 0, "he cannot walk away");
+
+  // From one station to the next, so near that some are in the streets of both: all of them where the new hour puts them, none twice.
+  const { presence } = city, on = (name) => stops.find((s) => s.name === name);
+  let met = 0;
+  put(on("Calle 13").x, on("Calle 13").y);
+  step(60);
+  for (const name of ["Policía Central", "Calle 13", "Calle 11", "Calle 13"]) {
+    let people = null;
+    const was = clock.ms;
+    tapAt(x, travelY);
+    step(2);
+    tapAt(view.viewW / 2, view.viewH / 2 - 4 * 44 + 44 * (stops.indexOf(on(name)) + 1.5));
+    citizens.fill = (area) => { fill(area); people = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).map((p) => ({ id: p.id, real: p.real, life: { ...presence.lives.get(p.id) } })); };
+    assert.ok(until(() => !ride.busy && people, 60));
+    citizens.fill = fill;
+    assert.ok(clock.ms - was > 5000 && new Set(people.map((p) => p.id)).size === people.length, "somebody twice");
+    for (const { id, real, life } of people) if (real) {
+      met++;
+      assert.ok(!life.stray && !life.s.inside && Math.abs(clock.ms - life.at) < 5000, `${id} is ${clock.ms - life.at} ms late, at ${life.s.what}`);
+    }
+    step(30);
+  }
+  assert.ok(met > 5, `${met} people in four places`);
+});
+
+// What the cars were last told to brake for.
+function obstacleNow() {
+  const { traffic } = city, set = traffic.setObstacle;
+  let last;
+  traffic.setObstacle = (o) => { last = o; set.call(traffic, o); };
+  step();
+  traffic.setObstacle = set;
+  return last;
+}
+// "Walk", the first button of the title.
+const tapAtWalk = () => { listeners.input({ type: "down", key: "ok" }); };
+
+test("whoever waits at a stop in view is gone when the buseta is beside them: not one that is still coming, nor one across the street", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  const p = somebody(), { id } = p, { traffic, presence } = city, { update } = traffic, r = presence.lives.get(id), bus = traffic.cars.find((c) => c.vehicle.id === "buseta");
+  put(p.x + 60, p.y);
+  Object.assign(r, { s: { ...r.s, what: "bus", key: undefined, inside: true, with: undefined, place: { kind: "stop", x: p.x, y: p.y }, from: clock.ms - 1, to: clock.ms + 1e6 }, way: null, ask: null, back: null, stray: false, at: clock.ms, waited: 0 });
+  const there = () => p.id === id && !p.gone, at = (dx, dy) => { Object.assign(bus, { placed: true, speed: 150, hx: 1, hy: 0, x: p.x + dx, y: p.y + dy }); step(3); return there(); };
+  traffic.update = () => {}; // it stands where it is put
+  try {
+    for (const c of traffic.cars) c.placed = false;
+    citizens.halt(p); // only now, or they would be sent on along the way they were on
+    assert.ok(until(() => p.move === 0 && !p.way && !p.lost && !r.ask, 600) && there(), "they do not stand and wait");
+    assert.ok(at(-75, 32) && at(-40, 32) && at(75, 32) && at(-20, 32), "gone, and the bus is not there yet");
+    assert.ok(at(0, 64), "gone with one across the street");
+    assert.ok(!at(-10, 32), "still waiting beside the bus");
+  } finally { traffic.update = update; }
+});
+
+test("the city is made behind the title, once, also when he sets out before it is done; the day of those about is worked out there", async () => {
+  const { fetch: get } = globalThis, { search } = location, asked = [];
+  globalThis.fetch = (url) => { asked.push(String(url).split("/").at(-1)); return get(url); };
+  location.search = "";
+  try {
+    const g = await open(); // nobody has touched anything
+    assert.deepEqual(asked.filter((f) => f === "homes.json"), ["homes.json"]);
+    const { clock, city } = g, { table } = city.presence, left = clock.ms, { step: more } = table;
+    let states = 0;
+    table.step = (ms, n, ...a) => { states += n; more(ms, n, ...a); };
+    step(60);
+    table.step = more;
+    assert.ok(clock.ms === left && states > 60 * 1000, `${states} states behind the title`);
+    tapAtWalk();
+    assert.ok(until(() => clock.ms > left, 120) && g.city === city, "the city he sees is another");
+    asked.length = 0;
+    for (const type of Object.keys(listeners)) delete listeners[type];
+    globalThis.__g = null;
+    await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
+    step(5);
+    tapAtWalk(); // at once
+    for (const t0 = Date.now(); Date.now() - t0 < 90000 && !__g.city && !__g.problem;) { step(); await new Promise((r) => setTimeout(r, 5)); }
+    assert.ifError(__g.problem);
+    const from = __g.clock.ms;
+    assert.ok(until(() => __g.clock.ms > from, 120), "he never sets out");
+    assert.deepEqual(asked.filter((f) => f === "homes.json"), ["homes.json"]);
+  } finally { globalThis.fetch = get; location.search = search; }
+});
+
+test("no car is put on the street where it would run over somebody who is crossing", () => {
+  const { traffic, citizens, lights } = city, crowd = [];
+  // Somebody on every crosswalk at a light, for the traffic alone.
+  for (const { bars } of lights) for (const b of bars) for (const [dx, dy] of [[0, -48], [0, 48], [-48, 0], [48, 0]]) crowd.push({ x: b.x + dx, y: b.y + dy, move: 0 });
+  // How many are put down round some lights all over the city.
+  const placed = (people) => {
+    let n = 0;
+    for (let i = 0; i < lights.length; i += 5) {
+      const { x, y } = lights[i].bars[0], R = 500;
+      city.citizens = { count: 0 };
+      for (let k = 0; k < 3; k++) traffic.update(16, -9999, -9999, R, R - 100, 0); // nobody left from the last one
+      city.citizens = people;
+      for (let k = 0; k < 10; k++) traffic.update(16, x, y, R, R - 100, 0);
+      n += traffic.cars.filter((c) => c.placed && Math.hypot(c.x - x, c.y - y) < R).length;
+    }
+    city.citizens = citizens;
+    return n;
+  };
+  const free = placed({ count: 0 }), among = placed({ count: crowd.length, at: (i) => crowd[i] });
+  assert.ok(free >= 50 && among <= free * 0.7, `${free} cars, ${among} with somebody on every crosswalk`);
 });

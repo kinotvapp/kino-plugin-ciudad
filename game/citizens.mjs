@@ -723,9 +723,10 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     post(x, y) { steps[cellAt(x, y)] = 2; },
     /** Is the cell of (x, y) free sidewalk? For p, who may be in it. */
     room: (x, y, p = null) => kindAt(x, y) === WALK && vacant(p, cellAt(x, y), cellAt(x, y)),
-    /** Somebody who is really about, in the cell of (x, y), or on their way to it out of a door, from the point `from` inside. The person, or null: no room. */
-    come(id, x, y, from = null) {
-      if (count >= limit || active[id] || left.get(id)?.until > now || !this.room(x, y)) return null;
+    /** Somebody who is really about, in the cell of (x, y), or on their way to it out of a door, from the point `from` inside. The person, or null: no room.
+     *  over: how many more than the limit there may be for them. */
+    come(id, x, y, from = null, over = 0) {
+      if (count >= Math.min(max, limit + over) || active[id] || left.get(id)?.until > now || !this.room(x, y)) return null;
       left.delete(id);
       const ox = asideX(id), oy = asideY(id), tx = (Math.floor(x / tile) + 0.5) * tile + ox, ty = (Math.floor(y / tile) + 0.5) * tile + oy, p = enlist(id, from?.x ?? tx, from?.y ?? ty, ox, oy);
       p.real = true;

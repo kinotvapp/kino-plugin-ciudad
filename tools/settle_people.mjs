@@ -2,6 +2,7 @@
 // An entry never changes while its door exists; only new people, and those whose door is gone, are given a home from what is free.
 // Then, once too, how each home is held, in `tenure`: { id: "o" (their own), "f" (the family's) or the id of their landlord }.
 // Run: node tools/settle_people.mjs (--check: fails if the file is not up to date; --fresh: forget everybody and settle again).
+// Once, after La Candelaria was rebuilt: --only=candelaria --from=<the city.tmj before it> (resettle(), below).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { loadTiled } from "../game/kit/tiled.mjs";
@@ -23,6 +24,8 @@ const WOOING = 3; // sectors: how far apart two who marry may be seen
 const SAME_SEX = 0.06; // of the marriages
 // Whoever finds no home within FAR cells lives in one of these, and is a visitor where seen.
 const AWAY = ["restrepo", "chapinero", "centro", "sancristobal"];
+// Rebuilt after the register was frozen: who lived there was given another house there (resettle()).
+const REBUILT = { candelaria: { x: 200, y: 0, w: 101, h: 58 } }; // cells
 const MAP = new URL("../game/assets/city.tmj", import.meta.url), HOMES = new URL("../game/assets/homes.json", import.meta.url);
 
 export const loadMap = (url = MAP, text = () => readFileSync(url, "utf8")) => loadTiled(url.href, { loadJson: async (u) => JSON.parse(u.endsWith(".tmj") ? text() : readFileSync(new URL(u), "utf8")), loadImage: async () => null });
@@ -263,6 +266,55 @@ export function registerMap(map, { previous = {}, seed = 1, moved = [] } = {}) {
   return { ...previous, version: HOMES_VERSION, people, officers, posts: assignPosts(workers, places.workplaces(), previous.posts), tenure: settleTenure(households(people, told), { previous: previous.tenure, seed }) };
 }
 
+// The one exception to "an entry never changes" (owner): a neighbourhood drawn again. Who lived in it takes another house of it, a whole
+// house or a second home as before, with a courtyard if they had one (as far as there are), owners first, near where they were; a shop that
+// moved takes its people along. Nothing else changes. Nothing to do when all of them already live behind a door of `map`.
+export function resettle(map, register, oldMap, zone = "candelaria") {
+  const { x, y, w, h } = REBUILT[zone], inside = (px, py) => px >= x * 32 && px < (x + w) * 32 && py >= y * 32 && py < (y + h) * 32;
+  const places = createPlaces(map, { kinds: walkKindsOf(map) }), doors = places.homes.filter((d) => inside(d.door.x, d.door.y)), there = new Set(doors.map((d) => `${pointOf(d)} ${d.plate}`));
+  const movers = Object.entries(register.people).filter(([, e]) => inside(...e[0].split(",").map(Number)));
+  const people = { ...register.people };
+  if (movers.some(([, [point, , , plate]]) => !there.has(`${point} ${plate}`))) {
+    if (!oldMap) throw new Error(`--only=${zone} needs --from=<the city.tmj before the change>`);
+    const find = doorFinder(createPlaces(oldMap, { kinds: walkKindsOf(oldMap) }).homes, register.people), households = new Map();
+    for (const [key, entry] of movers) {
+      const [point, unit, spouse] = entry, id = Number(key), home = households.get(Math.min(id, spouse ?? id));
+      if (home) home.ids.push(id);
+      else households.set(Math.min(id, spouse ?? id), { ids: [id], unit, was: find(entry), at: point.split(",").map(Number), owner: register.tenure[id] === "o" });
+    }
+    // By turns of rank (courtyard first, owners first): the best pairs of household and unit. Then two of a rank swap, or one takes a unit
+    // left free, while that helps; distances count squared, so nobody is sent across the barrio to spare others a few steps.
+    const all = [...households.values()], slots = doors.flatMap((d) => [{ d, unit: 0 }, { d, unit: 1 }]), rank = (m) => (m.was.court ? 0 : 2) + (m.owner ? 0 : 1);
+    const cost = (m, { d, unit }) => (unit > 0) !== (m.unit > 0) ? Infinity : (!d.court === !m.was.court ? 0 : m.was.court ? 2e10 : 1e10) + ((d.floors > 1) === (m.was.floors > 1) ? 0 : 4e5) + (d.door.x - m.at[0]) ** 2 + (d.door.y - m.at[1]) ** 2;
+    for (let k = 0; k < 4; k++) {
+      const offers = all.filter((m) => rank(m) === k).flatMap((m) => slots.filter((q) => !q.by && cost(m, q) < Infinity).map((q) => ({ m, q, c: cost(m, q) })));
+      for (const { m, q } of offers.sort((a, b) => a.c - b.c || a.m.ids[0] - b.m.ids[0] || a.q.d.index - b.q.d.index)) if (!m.home && !q.by) { q.by = m; m.home = q; }
+    }
+    for (let better = true; better;) {
+      better = false;
+      for (const m of all) for (const q of slots) {
+        const other = q.by, mine = m.home;
+        if (!mine || q === mine || (other && rank(other) !== rank(m))) continue;
+        if (cost(m, q) + (other ? cost(other, mine) : 0) >= cost(m, mine) + (other ? cost(other, q) : 0)) continue;
+        q.by = m; m.home = q; mine.by = other; if (other) other.home = mine;
+        better = true;
+      }
+    }
+    for (const { home, ids } of all) if (home) for (const id of ids) people[id] = [pointOf(home.d), home.unit, register.people[id][2], home.d.plate];
+    const left = all.filter((m) => !m.home);
+    if (left.length) throw new Error(`${left.length} households find no house in ${zone}`);
+  }
+  // Shops that stand elsewhere now: each to the nearest of its kind that nobody works at.
+  const list = places.workplaces(), keys = new Set(list.map((p) => p.key)), used = new Set(Object.values(register.posts).map((e) => e[0]));
+  const at = (key) => key.slice(key.indexOf(" ") + 1).split(",").map(Number), kindOf = (key) => key.slice(0, key.indexOf(" "));
+  const offers = [...used].filter((key) => !keys.has(key) && inside(...at(key))).flatMap((key) => list.filter((p) => p.kind === kindOf(key) && inside(p.x, p.y) && !used.has(p.key))
+    .map((p) => ({ key, to: p.key, d: Math.hypot(p.x - at(key)[0], p.y - at(key)[1]) }))).sort((a, b) => a.d - b.d || (a.key + a.to < b.key + b.to ? -1 : 1));
+  const goes = new Map();
+  for (const { key, to } of offers) if (!goes.has(key) && ![...goes.values()].includes(to)) goes.set(key, to);
+  const posts = Object.fromEntries(Object.entries(register.posts).map(([id, e]) => [id, goes.has(e[0]) ? [goes.get(e[0]), ...e.slice(1)] : e]));
+  return { ...register, people, posts };
+}
+
 // A homes.json. A file that is not one of ours is refused: settling over it would forget everybody.
 export function previousOf(text) {
   const file = JSON.parse(text) ?? {};
@@ -272,7 +324,8 @@ export function previousOf(text) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const previous = !process.argv.includes("--fresh") && existsSync(HOMES) ? previousOf(readFileSync(HOMES, "utf8")) : {};
-  const moved = [], register = registerMap(await loadMap(), { previous, moved }), text = write(register), { people } = register;
+  const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3), only = arg("only"), from = arg("from");
+  const moved = [], map = await loadMap(), register = only ? resettle(map, previous, from && await loadMap(pathToFileURL(from)), only) : registerMap(map, { previous, moved }), text = write(register), { people } = register;
   for (const [id, why] of moved) console.log(`moved ${id}: ${why}`);
   console.log(`${Object.keys(people).length} people, ${moved.length} moved, ${Object.keys(people).filter((id) => !(id in (previous.people ?? {}))).length} new, ${Object.keys(register.posts).length} posts, ${Object.keys(register.officers).length} officers, ${Object.values(register.tenure).filter((v) => v === "o").length} owners`);
   if (!process.argv.includes("--check")) writeFileSync(HOMES, text);

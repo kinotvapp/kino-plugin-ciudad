@@ -264,7 +264,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
       const mate = people[o.id]?.[2]; // one dog a home: not while the other of the two has it out
       if (mate != null && has("owner", mate)) continue;
       const pet = lookUp(o.id);
-      const comes = o.move === DOORWAY && !o.leaving; // out of a door with them, from behind the wall
+      const comes = o.move === DOORWAY && !o.leaving && kindAt(o.x, o.y) === SOLID; // out of a door with them, from behind the wall
       if (pet?.kind !== "dog" || !api.withDog(o.id) || o.leaving || !(comes || hidden(view, o.x, o.y))) continue;
       const p = slot(view, true);
       if (!p) return;

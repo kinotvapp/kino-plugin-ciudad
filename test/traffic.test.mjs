@@ -308,7 +308,7 @@ test("lights: at a T a car turns left only on its arrow (or the stem's phase)", 
   const n = 28, rd = (c, r) => c >= 2 && r >= 2 && c < n - 2 && r < n - 2 && (c < 4 || c >= n - 4 || r < 4 || r >= n - 4 || (c >= 13 && c < 15));
   const L = buildLanes(n, n, rd), S = buildSignals(L, n, n, () => false);
   assert.equal(S.junctions.length, 2);
-  assert.ok(S.junctions.every((j) => j.approaches.length === 3 && j.cycle === 29000));
+  assert.ok(S.junctions.every((j) => j.approaches.length === 3 && j.cycle === 33000));
   const { lefts, others, wrong, tr } = lineCrossings(L, S, n, 10, 240000);
   assert.ok(lefts[3] >= 10 && others >= 10, `lefts ${lefts[3]}, straight or right ${others}`);
   assert.deepEqual(wrong, []);
@@ -407,14 +407,20 @@ test("lights: a gridlock through cars waiting at lights still trips the breaker,
   const N = 26, on = (x) => x >= 4 && x < 22 && (x - 4) % 4 < 2;
   const rd = (c, r) => c >= 0 && r >= 0 && c < N && r < N && (on(c) || on(r));
   const L = buildLanes(N, N, rd), S = buildSignals(L, N, N, () => false);
-  const tr = createTraffic({ lanes: L, tile: T, vehicles, count: 30, seed: 2, signals: S });
-  let moving = 0, frames = 0;
-  for (let t = 16; t <= 300000; t += 16) {
-    tr.update(16, N * T / 2, N * T / 2, 1e9, 0, t);
-    if (t > 240000) for (const c of tr.cars) { frames++; if (c.speed > 20) moving++; }
+  // Not every fleet locks up: 7 of 60 did (seeds 2, 3, 28...), so the first that does is looked for. In all 60 traffic flowed at the end,
+  // 0.136 to 0.226 of the time; 0.131 to 0.298, and 11 of 60, without the 4 s all lamps are red for those on foot.
+  let fires = 0;
+  for (let seed = 1; seed <= 60 && !fires; seed++) {
+    const tr = createTraffic({ lanes: L, tile: T, vehicles, count: 30, seed, signals: S });
+    let moving = 0, frames = 0;
+    for (let t = 16; t <= 300000; t += 16) {
+      tr.update(16, N * T / 2, N * T / 2, 1e9, 0, t);
+      if (t > 240000) for (const c of tr.cars) { frames++; if (c.speed > 20) moving++; }
+    }
+    fires = tr.stats.breakerFires;
+    assert.ok(moving / frames > 0.12, `seed ${seed}: moving in the last minute ${(moving / frames).toFixed(3)}`);
   }
-  assert.ok(tr.stats.breakerFires > 0, "breaker fires");
-  assert.ok(moving / frames > 0.15, `moving in the last minute ${(moving / frames).toFixed(3)}`); // breakerFires > 0 is what distinguishes the fix; this only guards that traffic still flows
+  assert.ok(fires > 0, "the breaker never fires");
 });
 
 // --- Kino in the road (southbound lane is column 14; column 13 is the sidewalk beside it) ---
@@ -1464,5 +1470,35 @@ test("halt: remove gives back the junction it stood in", () => {
       past[0] ||= across.x < 4 * T || across.y < 34 * T; past[1] ||= other.x > 6 * T || other.y > 36 * T;
     }
     assert.ok(!car.placed && past[0] && past[1], `step ${dt}: at ${across.x / T},${across.y / T} and ${other.x / T},${other.y / T}`);
+  }
+});
+
+test("passable: who stands where the others can go round, with no bus shut in behind them", () => {
+  const stood = (r, vehicles = taxi) => { const tr = city({ count: 2, vehicles }), [car] = tr.cars; go(tr, 0, 4, r, 2); assert.equal(tr.passable(car), false, "it drives"); tr.halt(car); drive(tr, 8000, () => car.halted, 16); assert.ok(car.halted); return tr; };
+  const free = stood(18), line = stood(31), coach = stood(18, [bus]);
+  assert.equal(free.passable(free.cars[0]), true);
+  assert.equal(line.passable(line.cars[0]), false, `at the line, ${line.cars[0].y / T}`);
+  assert.equal(coach.passable(coach.cars[0]), true, "a bus that stands can be passed as well");
+  go(coach, 1, 4, 10, 2);
+  assert.equal(coach.passable(coach.cars[0]), false, "a bus is on its way there and has no other");
+  free.resume(free.cars[0]); drive(free, 6000, null, 16);
+  assert.equal(free.passable(free.cars[0]), false, "it has driven on");
+});
+
+test("fits: whoever puts the cars on the street may refuse a place", () => {
+  const asked = [], tr = make({ fits: (car) => { asked.push(car); return car.x > 10 * T; } });
+  for (let t = 16; t < 2000; t += 16) tr.update(16, 0, 0, 1e9, 0, t);
+  assert.ok(asked.length > 12 && tr.cars.every((c) => c.placed));
+  const none = make({ fits: () => false });
+  none.update(16, 0, 0, 1e9, 0, 16);
+  assert.ok(none.cars.every((c) => !c.placed && c.x < -1e8));
+  for (let t = 32; t < 1000; t += 16) none.update(16, 0, 0, 1e9, 0, t);
+  assert.ok(none.cars.every((c) => !c.placed));
+});
+
+test("the game's twenty cars are one of each by their weights: motorbikes and trucks too", () => {
+  for (const seed of [1, 2, 3]) {
+    const ids = make({ vehicles: VEHICLES, count: 20, seed }).cars.map((c) => c.vehicle.id);
+    for (const v of VEHICLES) assert.equal(ids.filter((id) => id === v.id).length, v.weight, `${v.id}, seed ${seed}`);
   }
 });

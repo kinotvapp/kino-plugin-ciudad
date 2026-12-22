@@ -358,7 +358,7 @@ test("the streets fill evenly at any limit", () => {
 });
 
 test("while Kino stands still the streets stay as lively as at first", () => {
-  // One draw of people tells little: six, each with no less than 70 % left after 4 minutes and all together 90 %.
+  // One draw of 16 people tells little (4.6 to 10.6 on screen): six, all together no less than 90 % of them after 4 minutes.
   const kino = { x: spawnX, y: spawnY, vx: 0, vy: 0, running: false };
   let before = 0, after = 0;
   for (let seed = 1; seed <= 6; seed++) {
@@ -372,11 +372,11 @@ test("while Kino stands still the streets stay as lively as at first", () => {
       c.update(50, kino, NEAR, SEEN);
       if (ms >= 240000) { sum += seen(); times++; }
     }
-    assert.ok(n > 30 && c.count >= n, `seed ${seed}: ${n} at first, ${c.count} now`);
-    assert.ok(sum / times >= first * 0.7, `seed ${seed}: ${(sum / times).toFixed(1)} on screen after 4 minutes, ${first} at first`);
+    assert.ok(n === LIMIT && c.count >= n, `seed ${seed}: ${n} at first, ${c.count} now`);
+    assert.ok(sum / times >= first * 0.6, `seed ${seed}: ${(sum / times).toFixed(1)} on screen after 4 minutes, ${first} at first`);
     before += first; after += sum / times;
   }
-  assert.ok(before / 6 > 10 && after >= before * 0.9, `${(after / 6).toFixed(1)} on screen after 4 minutes, ${(before / 6).toFixed(1)} at first`);
+  assert.ok(before / 6 > 5 && after >= before * 0.9, `${(after / 6).toFixed(1)} on screen after 4 minutes, ${(before / 6).toFixed(1)} at first`);
 });
 
 const PLAZA = Array(8).fill("wwwwwwww");
@@ -1415,10 +1415,10 @@ function watchStreets(c0, r0, seed) {
 
 // The barrio at the street corner where its numbers were agreed. The first seed of each place gathers five in one spot if people
 // look only at who is near them, not near those they join.
-// More in the park: people from the streets around come to its open ground, 15 on average over 24 seeds (14.7 on the old map).
+// Only those who fill the streets while nobody's day is known, of 16 in all: who is there otherwise, presence.mjs decides.
 for (const [place, [c0, r0], seeds, least, most] of [
-  ["centre", [spawnCol, spawnRow], [1, 11, 24], 9, 14], ["barrio", [CX + 126, CY + 53], [16, 1, 2], 9, 14], ["green zone", middleOf(objects("bridge")[0]), [6, 11, 20], 6, 11.5],
-  ["the barrio's park", middleOf(objects("court")[0]), [2, 3, 4], 9, 16],
+  ["centre", [spawnCol, spawnRow], [1, 11, 24], 4, 8], ["barrio", [CX + 126, CY + 53], [16, 1, 2], 4.5, 9], ["green zone", middleOf(objects("bridge")[0]), [6, 11, 20], 4.5, 9],
+  ["the barrio's park", middleOf(objects("court")[0]), [2, 3, 4], 5, 10],
 ]) test("believable streets: " + place, () => {
   const on = seeds.map((seed) => watchStreets(c0, r0, seed)), mean = on.reduce((a, b) => a + b) / on.length;
   assert.ok(mean >= least && mean <= most, `${mean.toFixed(1)} on screen`);

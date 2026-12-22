@@ -2,13 +2,14 @@
 // allocate nothing.
 // A junction is a cluster of lane cells holding nodes of two perpendicular dirs.
 // Approaches are ordered by the lane's travel dir (0 north-bound, 1 east, 2 south, 3 west) among those present.
-// Phases run in order, each a green, 2 s of yellow and 1 s of all-red. A 4-way: north-south straight and right (8 s),
-// east-west straight and right (8 s): 22 s, no left turns (on this grid two opposing lefts need each other's first cell,
+// Phases run in order, each a green, 2 s of yellow and 1 s of all-red; after the last, 4 s more of all-red for those on foot, or
+// they would hardly ever find a crosswalk safe: cars turn over it in every other phase. A 4-way: north-south straight and right (8 s),
+// east-west straight and right (8 s): 26 s, no left turns (on this grid two opposing lefts need each other's first cell,
 // so shared arrows starve one of them). A T: the through road straight and right (8 s), the arrow of the through
-// approach whose left leads into the stem (4 s), the stem left and right (8 s): 29 s. A left turn never shares a phase
+// approach whose left leads into the stem (4 s), the stem left and right (8 s): 33 s. A left turn never shares a phase
 // with oncoming traffic. U-turns have no phase. A phase that drives across a 5-wide avenue has 2 s of all-red: a bus at
 // ~100 u/s needs up to 3.5 s for the crosswalk, the 5 cells and its own length.
-const GO = 8000, ARROW = 4000, YELLOW = 2000, CLEAR = 1000, CLEAR_WIDE = 2000;
+const GO = 8000, ARROW = 4000, YELLOW = 2000, CLEAR = 1000, CLEAR_WIDE = 2000, ON_FOOT = 4000;
 
 function mulberry32(a) {
   return () => {
@@ -109,6 +110,7 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
       at += green + YELLOW + (go.some((d) => wide & (d & 1 ? 1 : 2)) || (left.length && wide) ? CLEAR_WIDE : CLEAR);
       return p;
     });
+    at += ON_FOOT;
     junctions.push({ cells, approaches, phases: list, cycle: at, offset: Math.floor(rng() * at) });
   });
 

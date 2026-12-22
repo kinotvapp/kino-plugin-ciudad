@@ -27,8 +27,12 @@ export const LIKES = {
   parques: [75, ["jugar parqués", "jugando parqués", "play parqués", "playing parqués"]],
   guitar: [60, ["tocar guitarra", "tocando guitarra", "play the guitar", "playing the guitar"]],
   knitting: [60, ["tejer", "tejiendo", "knit", "knitting"]],
-  icecream: [60, ["comer helado", "comiendo helado", "have an ice cream", "having an ice cream"]],
+  icecream: [15, ["comer helado", "comiendo helado", "have an ice cream", "having an ice cream"]],
 };
+/** A short stop at a stall on the way of something else, by what it sells. */
+export const BUYS = Object.fromEntries(Object.entries({ "ice-cream": ["un helado", "an ice cream"], arepas: ["una arepa", "an arepa"], wafers: ["una oblea", "a wafer"], fruit: ["fruta", "some fruit"],
+  coffee: ["un tinto", "a coffee"], empanadas: ["una empanada", "an empanada"], sweets: ["unos dulces", "some sweets"], flowers: ["unas flores", "some flowers"], "hot-dogs": ["un perro caliente", "a hot dog"],
+}).map(([key, [es, en]]) => [key, [`comprar ${es}`, `comprando ${es}`, `buy ${en}`, `buying ${en}`]]));
 /** A coffee of two who live together: not with a friend. */
 export const COFFEE = ["tomar tinto", "tomando tinto", "have a coffee", "having a coffee"];
 /** Of a thousand for whom a place is the one of its kind, how many try to go there in each part of the day (of 100 minutes, the first from

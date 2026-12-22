@@ -471,6 +471,11 @@ test("out of the door with its owner in full view, and in after them; whoever go
   for (let i = 0; i < 200 && pets.count; i++) { last = { x: d.x, y: d.y }; tick(pets, { citizens: crowd(), view: VIEW }); }
   assert.equal(pets.count, 0, "left at the door");
   assert.equal(kindAt(last), SOLID, "vanishes in view");
+  // A front garden is not behind a wall: there none appears.
+  const garden = make(), out = person({ x: 80, y: 80, move: DOORWAY, leaving: false });
+  tick(garden, { view: ALL });
+  for (let i = 0; i < 80; i++) tick(garden, { citizens: crowd(out), view: ALL });
+  assert.equal(garden.count, 0, "in the garden, in full view");
   const other = make(), leaves = person({ x: 80, y: 60, move: DOORWAY, leaving: true });
   for (let i = 0; i < 80; i++) tick(other, { citizens: crowd(leaves), view: NOWHERE });
   assert.equal(other.count, 0);
