@@ -190,7 +190,10 @@ test("jobs fit age, stratum and hours", () => {
     if (isA(p, "retired")) assert.ok(p.age >= 60);
     assert.equal(p.job.kind, ["study", "retired", "home"].find((tag) => isA(p, tag)) ?? "work", p.job.title.es);
   }
-  assert.deepEqual(new Set(people.map((p) => p.job.hours)), new Set(["morning", "day", "evening", "night", "none"]));
+  assert.deepEqual(new Set(people.map((p) => p.job.hours)), new Set(["morning", "day", "afternoon", "evening", "night", "none"]));
+  const cinema = JOBS.filter((j) => j.tags.includes("cinema"));
+  assert.deepEqual(new Set(cinema.map((j) => j.en)), new Set(["cinema ticket seller", "popcorn seller", "cinema usher", "cinema cleaner", "cinema projectionist"]));
+  for (const j of cinema) assert.deepEqual([j.place, j.shifts], ["cine", ["afternoon", "evening"]], j.key); // the showings are at 15:00, 18:00 and 21:00
   for (const p of people) assert.equal(p.job.hours === "none", p.job.kind === "retired" || p.job.kind === "home");
   assert.deepEqual(new Set(people.map((p) => p.job.kind)), new Set(["study", "retired", "home", "work"]));
 });

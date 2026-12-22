@@ -9,7 +9,7 @@
 //   outskirts: they live there       inCity: they are seen in the city, not on the outskirts
 //   visitor: true|false              near: their work is where they are seen     dwelling: "house" (a whole one) | "flat"
 //   job, nojob: [job keys or tags; all but studying, being retired and keeping the house also have the tag "work"]
-//   hours, nerve, form: [values]     married: true|false     past: ["separated", "widowed"]     unlike: [traits, in English]
+//   hours, nerve, form: [values] (hours: "morning", "day", "afternoon", "evening", "night", "none")     married: true|false     past: ["separated", "widowed"]     unlike: [traits, in English]
 //   child, childAway, grandchild: [ages]     pet: "dog"|"cat"     kin: "grandmother"... (their family text names them)
 //   animal, food: the key of their favourite
 // topic: nobody gets two lines about the same thing. w: how often.
@@ -31,7 +31,7 @@ export const HAS = {
 const DRAWS = {
   chico: ["gardener", "house-cook", "nanny", "lake-keeper", "guard", "dog-walker", "delivery"],
   chapinero: ["secretary", "software", "lawyer", "designer", "call-centre", "waiter", "lecturer", "doorkeeper", "hairdresser", "nurse", "market", "bank-teller", "english-teacher", "language-student", "design-student"],
-  centro: ["bakery-seller", "drugstore-cashier", "bank-manager", "office-assistant", "cook", "ticket-seller", "mechanic", "coffee-seller", "shoeshiner", "courier"],
+  centro: ["bakery-seller", "drugstore-cashier", "bank-manager", "office-assistant", "cook", "ticket-seller", "popcorn", "mechanic", "coffee-seller", "shoeshiner", "courier"],
   restrepo: ["coach", "shopkeeper", "bakery-seller", "drugstore-cashier", "electrician", "arepa-seller"],
   sancristobal: ["health-post", "primary-teacher", "maths-teacher", "bus", "master-builder", "bricklayer"],
   candelaria: ["town-hall", "librarian", "museum-guide", "lecturer", "history-student", "music-student"],
@@ -178,8 +178,12 @@ const TRADES = [
   job("workshop-owner", "dueñ{o|a} de un taller de mecánica", "repair shop owner", "taller", [35, 72], [2, 6], "day", ["workshop", "own"]),
   job("bank-teller", "cajer{o|a} de banco", "bank teller", "banco", [21, 56], [2, 4], "day", ["bank", "office"]),
   job("bank-manager", "gerente de una oficina de banco", "bank branch manager", "banco", [34, 60], [6, 6], "day", ["bank", "office"]),
-  job("ticket-seller", "taquiller{o|a} de cine", "cinema ticket seller", "cine", [18, 46], [1, 4], "evening", ["cinema"]),
-  job("projectionist", "proyeccionista de cine", "cinema projectionist", "cine", [32, 72], [2, 6], "evening", ["cinema"]),
+  // Showings at 15:00, 18:00 and 21:00: afternoon is from about 14:00 to 19:00, evening from about 18:30 to 23:30.
+  job("ticket-seller", "taquiller{o|a} de cine", "cinema ticket seller", "cine", [18, 46], [1, 4], "afternoon evening", ["cinema"]),
+  job("popcorn", "vendedor{|a} de crispetas", "popcorn seller", "cine", [18, 48], [1, 4], "afternoon evening", ["cinema", "food"]),
+  job("usher", "acomodador{|a} de cine", "cinema usher", "cine", [18, 64], [1, 4], "afternoon evening", ["cinema"], { w: 0.5 }),
+  job("cinema-cleaner", "encargad{o|a} del aseo de la sala de cine", "cinema cleaner", "cine", [22, 64], [1, 3], "afternoon evening", ["cinema"]),
+  job("projectionist", "proyeccionista de cine", "cinema projectionist", "cine", [32, 72], [2, 6], "afternoon evening", ["cinema"], { w: 0.7 }),
   job("petrol", "{islero|islera} de una bomba de gasolina", "gas station attendant", "gasolinera", [18, 60], [1, 3], "day night"),
   job("cook", "cociner{o|a} de un corrientazo", "cook at a set-lunch place", "corrientazo", [22, 70], [1, 3], "morning", ["cooks", "food"]),
   job("waiter", "meser{o|a}", "{waiter|waitress}", "corrientazo", [18, 46], [1, 4], "day", ["food"]),
@@ -335,7 +339,7 @@ export const TRAITS = [
   say("curios{o|a}", "curious", { topic: "mind" }), say("ingenios{o|a}", "inventive", { topic: "mind" }), say("soñador{|a}", "dreamy", { topic: "mind" }), say("práctic{o|a}", "practical", { topic: "mind" }),
   say("trabajador{|a}", "hard-working", { topic: "drive", job: ["work", "home"], w: 1 }), say("ambicios{o|a}", "ambitious", { topic: "drive", age: [18, 55] }), say("orgullos{o|a}", "proud", { topic: "drive" }),
   say("bromista", "playful", { topic: "fun" }), say("seri{o|a}", "serious", { topic: "fun" }), say("fiester{o|a}", "fond of parties", { topic: "fun", age: [18, 60] }),
-  say("madrugador{|a}", "an early riser", { topic: "sleep", hours: ["morning", "day", "none"] }), say("trasnochador{|a}", "a night owl", { topic: "sleep", age: [18, 60], hours: ["day", "evening", "night"] }),
+  say("madrugador{|a}", "an early riser", { topic: "sleep", hours: ["morning", "day", "none"] }), say("trasnochador{|a}", "a night owl", { topic: "sleep", age: [18, 60], hours: ["day", "afternoon", "evening", "night"] }),
 ];
 
 // After "le gusta" / "likes".
@@ -419,6 +423,7 @@ export const WORRIES = [
   say("el trancón de las seis de la tarde", "the six o'clock traffic jam", { job: ["drive"], topic: "work" }),
   say("que se le enfríe el almuerzo cada vez que suena el radio", "lunch going cold every time the radio goes off", { job: ["police"], topic: "work" }),
   say("que los vecinos solo l{o|a} saluden cuando se les pierde algo", "the neighbours only saying hello when they have lost something", { job: ["police"], topic: "work" }),
+  say("que la gente se pare antes de los créditos", "people getting up before the credits", { job: ["cinema"], topic: "work" }),
   say("que no alcance el almuerzo para todos", "lunch running out before everybody has eaten", { job: ["cook", "waiter"], topic: "work" }),
   say("que la lluvia retrase la obra", "the rain holding up the building work", { job: ["build"], topic: "work" }),
   say("una reunión larguísima que podía ser un mensaje", "a very long meeting that could have been a message", { job: ["office"], topic: "work" }),
@@ -477,6 +482,7 @@ export const WISHES = [
   say("irse de viaje con {spouse}, sin celular", "to go on a trip with {spouse}, with no phones", { married: true, topic: "spouse" }),
   say("conocer a alguien que también baile mal", "to meet somebody who dances just as badly", { married: false, age: [22, 66], nojob: ["dance"], topic: "love", w: 2 }),
   say("volver a enamorarse, sin afán", "to fall in love again, in no hurry", { past: ["separated", "widowed"], topic: "love" }),
+  say("ver una película completa, desde el comienzo", "to see a whole film, from the beginning", { job: ["cinema"], topic: "films" }),
   say("aprender a nadar", "to learn to swim", { topic: "swim" }),
   say("aprender a tocar guitarra", "to learn to play the guitar", { nojob: ["music"], topic: "music" }),
   say("bailar salsa sin contar los pasos en voz alta", "to dance salsa without counting the steps out loud", { nojob: ["dance"], topic: "dance" }),
@@ -527,6 +533,7 @@ export const FOODS = [
   say("el arroz con pollo", "chicken and rice", { key: "chicken-rice" }), say("la papa criolla", "fried baby yellow potatoes", { key: "potatoes" }), say("el cuchuco con espinazo", "wheat soup with pork ribs", { key: "cuchuco" }), say("la natilla", "cinnamon custard", { key: "natilla" }),
   say("el bocadillo con queso", "guava paste with cheese", { key: "bocadillo" }), say("el caldo de costilla", "beef rib broth", { key: "broth" }), say("el salpicón", "fruit punch with chunks", { key: "salpicon" }), say("el mango biche con limón", "green mango with lime", { key: "mango" }),
   say("las hormigas culonas", "toasted leafcutter ants", { key: "ants", age: [30, 82] }), say("el arroz con leche", "rice pudding", { key: "rice-pudding" }), say("la chocolatina que tiene escondida en la casa", "the chocolate bar {he|she} hides at home", { key: "chocolate-bar" }),
+  say("las crispetas recién hechas", "freshly made popcorn", { key: "popcorn", job: ["popcorn"], w: 90 }),
   say("el pan caliente, recién salido del horno", "hot bread straight from the oven", { key: "bread", job: ["bakery"], w: 90 }), say("el sancocho que {él mismo|ella misma} prepara", "{his|her} own sancocho", { key: "own-sancocho", job: ["cooks"], nojob: ["study"], w: 60 }),
   say("las arepas que {él mismo|ella misma} hace", "the arepas {he|she} makes {himself|herself}", { key: "own-arepas", job: ["arepa-seller"], w: 200 }), say("la papaya bien madura", "a properly ripe papaya", { key: "papaya", job: ["fruit-seller"], w: 200 }),
   say("las obleas que {él mismo|ella misma} arma, con doble arequipe", "{his|her} own wafers, with double caramel", { key: "own-obleas", job: ["wafer-seller"], w: 200 }), say("el pandeyuca con tinto", "cassava bread with black coffee", { key: "coffee-bread", job: ["coffee"], w: 90 }),
@@ -645,6 +652,12 @@ export const STORIES = [
   say("Le llevaron un carro que «solo hace un ruidito», y adentro encontró una cuchara.", "Somebody brought {him|her} a car that 'just makes a little noise', and {he|she} found a spoon inside.", { job: ["workshop"], topic: "work" }),
   say("Una clienta le lleva galletas, y los compañeros ya se pelean por atenderla.", "One customer brings {him|her} biscuits, and the others at work now fight over who serves her.", { job: ["bank-teller", "drugstore"], topic: "work" }),
   say("Ha visto el final de doscientas películas y el comienzo de casi ninguna.", "{He|She} has seen the end of two hundred films and the beginning of hardly any.", { job: ["cinema"], topic: "films" }),
+  say("Al final de la última función reparte las crispetas que sobraron, y ya hay gente que solo va a eso.", "After the last showing {he|she} gives away the leftover popcorn, and some people now come only for that.", { job: ["popcorn"], hours: ["evening"], topic: "work" }),
+  say("Una niña le preguntó si el ruido de las crispetas eran aplausos, y desde entonces a {él|ella} también le suenan así.", "A little girl asked whether the popping of the corn was applause, and that is how it has sounded to {him|her} ever since.", { job: ["popcorn"], topic: "work" }),
+  say("Un señor pide siempre el mismo puesto y se duerme antes de que empiece la película; hoy le preguntó en qué terminaba.", "One gentleman always asks for the same seat and is asleep before the film starts; today he asked {him|her} how it ends.", { job: ["usher", "ticket-seller"], topic: "work" }),
+  say("Guarda veintitrés paraguas que la gente ha dejado en la sala, y el día que llueva los va a repartir en la puerta.", "{He|She} keeps twenty-three umbrellas left behind in the theatre, and the next time it rains {he|she} will hand them out at the door.", { job: ["cinema-cleaner"], topic: "work" }),
+  say("Ya se sabe la película de memoria, y mueve los labios al tiempo con los actores.", "{He|She} knows the film by heart by now, and mouths the lines along with the actors.", { job: ["projectionist", "usher"], topic: "films" }),
+  say("En una de terror gritó más duro que el público, y le tocó salir a pedir disculpas.", "At a horror film {he|she} screamed louder than the audience, and had to go out and apologise.", { job: ["usher", "projectionist", "cinema-cleaner"], topic: "films" }),
   say("Un señor tanqueó y dejó olvidado el perro, que estuvo ayudando a atender hasta que volvieron por él.", "A man filled up and drove off without the dog, which helped to serve customers until he came back for it.", { job: ["petrol"], topic: "work" }),
   say("Hoy se acabó el arroz a las doce y cuarto, y hubo silencio en todo el restaurante.", "Today the rice ran out at a quarter past twelve, and the whole place went silent.", { job: ["cook"], topic: "work" }),
   say("En la casa donde cocina le pidieron la receta de los fríjoles, y les dio una sin el secreto.", "The family {he|she} cooks for asked for {his|her} bean recipe, and {he|she} gave them one without the secret.", { job: ["house-cook"], topic: "recipe" }),

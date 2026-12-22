@@ -32,6 +32,12 @@ test("everybody lives where their door is, and is married to whom homes.json say
   });
 });
 
+test("the two cinemas have people for everything, and few projectionists", () => {
+  const staff = (en) => people.filter((p) => p.job.title.en === en).length, projectionists = staff("cinema projectionist");
+  assert.ok(projectionists >= 2 && projectionists <= 4, `${projectionists} projectionists`);
+  for (const en of ["cinema ticket seller", "popcorn seller", "cinema usher", "cinema cleaner"]) assert.ok(staff(en) >= 2, `${staff(en)}: ${en}`);
+});
+
 test("described in both languages with what they are", () => {
   people.forEach((p, i) => {
     const { house } = asked[i], spouse = byId.get(p.spouse), where = places.whereIs(house.x, house.y);
