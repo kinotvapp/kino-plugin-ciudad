@@ -3,8 +3,8 @@ const RISE = 14, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 18, GARAGE_W =
 const PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
 // Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves. Water covers sand and path.
-const SAND_Z = 0.2, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.85;
-const PATH_STEP = 8, BEACH = 10, RIPPLES = 3, RIPPLE = 48, STRIP = 4;
+const SAND_Z = 0.2, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.85, DUCK_Z = 0.9;
+const PATH_STEP = 8, BEACH = 10, BANK = 6, RIPPLES = 3, RIPPLE = 48, STRIP = 4;
 
 // 0..1 from integers: ripples look scattered but stay put.
 const hash = (a, b, c) => {
@@ -13,7 +13,18 @@ const hash = (a, b, c) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-// The union of the circles as strips, with the jetties cut out. Each width is taken 1 unit into the strip from its side
+// Points at most PATH_STEP apart along a polyline, both ends included.
+function chain(x, y, polyline, at) {
+  at(x + polyline[0].x, y + polyline[0].y);
+  for (let i = 1; i < polyline.length; i++) {
+    const a = polyline[i - 1], b = polyline[i], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / PATH_STEP);
+    for (let k = 1; k <= n; k++) at(x + a.x + (b.x - a.x) * k / n, y + a.y + (b.y - a.y) * k / n);
+  }
+}
+
+const propUv = (px) => ({ u0: px.u0 / ATLAS_W, v0: (PROPS_Y + px.v0) / ATLAS_H, u1: px.u1 / ATLAS_W, v1: (PROPS_Y + px.v1) / ATLAS_H });
+
+// The union of the circles as strips, with the jetties and bridges cut out. Each width is taken 1 unit into the strip from its side
 // nearest the centre, so the rects stray from the drawn shore by 1.5 units into the water and 3.5 onto the sand at most.
 function shore(circles, jetties) {
   const rows = new Map(), out = [];
@@ -70,12 +81,17 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
     } else if (type === "stripe") {
       flat(x, y, x + w, y + h, LINE_Z, atlas.line);
     } else if (type === "path") {
-      const at = (q) => dot(x + q.x, y + q.y, p.width / 2, PATH_Z, disc.path);
-      at(polyline[0]);
-      for (let i = 1; i < polyline.length; i++) {
-        const a = polyline[i - 1], b = polyline[i], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / PATH_STEP);
-        for (let k = 1; k <= n; k++) at({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n });
-      }
+      chain(x, y, polyline, (cx, cy) => dot(cx, cy, p.width / 2, PATH_Z, disc.path));
+    } else if (type === "stream") {
+      chain(x, y, polyline, (cx, cy) => {
+        circles.push([cx, cy, p.width / 2]);
+        dot(cx, cy, p.width / 2 + BANK, SAND_Z, disc.sand);
+        dot(cx, cy, p.width / 2, WATER_Z, disc.water);
+      });
+    } else if (type === "bridge") { // before the props: its id is one too, but this is a rectangle, not a point
+      const d = PROPS.bridge, cx = x + w / 2, cy = y + h / 2;
+      jetties.push({ x, y, w, h });
+      flat(cx - d.w / 2, cy - d.h / 2, cx + d.w / 2, cy + d.h / 2, JETTY_Z, propUv(d.cells[0]));
     } else if (type === "lake") {
       const r = w / 2, cx = x + r, cy = y + r;
       circles.push([cx, cy, r]);
@@ -102,8 +118,8 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       const d = PROPS[type], px = d.cells[(p.variant ?? 0) % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;
       // Ground props share one height above the walls: their art never overlaps, and one low height keeps the art over
       // its footprint. Pots and bikes stand on sidewalks: under the people (z 4 up). Roof props clear the roof details (14).
-      const z = p.z !== undefined ? p.z + 15 : type === "pot" || type === "bike" ? 3 : 16;
-      flat(x0, y0, x0 + d.w, y0 + d.h, z, { u0: px.u0 / ATLAS_W, v0: (PROPS_Y + px.v0) / ATLAS_H, u1: px.u1 / ATLAS_W, v1: (PROPS_Y + px.v1) / ATLAS_H });
+      const z = p.z !== undefined ? p.z + 15 : type === "pot" || type === "bike" ? 3 : type === "duck" ? DUCK_Z : 16;
+      flat(x0, y0, x0 + d.w, y0 + d.h, z, propUv(px));
       if (p.z === undefined && d.solid) solids.push({ x: x + d.solid.dx, y: y + d.solid.dy, w: d.solid.w, h: d.solid.h });
     }
   }

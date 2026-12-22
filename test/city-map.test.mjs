@@ -365,21 +365,39 @@ for (const seed of [7, 8]) test(`green suburb (seed ${seed})`, async () => {
   }
   assert.equal(used.size, drives.length, "a drive without a garage");
 
-  const circles = of("lake").map((o) => { assert.ok(o.ellipse && o.width === o.height && o.width >= 180 && o.width <= 420); return { x: o.x + o.width / 2, y: o.y + o.width / 2, r: o.width / 2 }; });
+  // the lake's circles are 180 units or more, the pond's smaller
+  const all_ = of("lake").map((o) => { assert.ok(o.ellipse && o.width === o.height && o.width >= 110 && o.width <= 420); return { x: o.x + o.width / 2, y: o.y + o.width / 2, r: o.width / 2 }; });
+  const circles = all_.filter((l) => l.r >= 90), pond = all_.filter((l) => l.r < 90);
   assert.ok(circles.length >= 5 && circles.length <= 9);
-  const joined = new Set([circles[0]]);
-  for (const a of joined) for (const b of circles) if (Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r) joined.add(b);
-  assert.equal(joined.size, circles.length, "one lake");
+  assert.ok(pond.length >= 1 && pond.length <= 2 && pond.every((l) => l.r <= 85));
+  for (const set of [circles, pond]) {
+    const joined = new Set([set[0]]);
+    for (const a of joined) for (const b of set) if (Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r) joined.add(b);
+    assert.equal(joined.size, set.length, "one piece");
+  }
+  assert.equal(of("stream").length, 1);
+  const [stream] = of("stream"), sw = prop(stream, "width"), course = stream.polyline.map((p) => [stream.x + p.x, stream.y + p.y]), flow = [];
+  assert.ok(Number.isInteger(sw) && sw >= 36 && sw <= 44, `stream width ${sw}`);
+  for (let i = 1; i < course.length; i++) {
+    const len = Math.hypot(course[i][0] - course[i - 1][0], course[i][1] - course[i - 1][1]);
+    assert.ok(len >= 20 && len <= 48, `stream step ${len}`);
+    for (let k = 0; k <= 8; k++) { const [x, y] = [0, 1].map((j) => course[i - 1][j] + (course[i][j] - course[i - 1][j]) * k / 8); flow.push({ x, y, r: sw / 2 }); }
+  }
+  const inAny = (set, [x, y]) => set.some((l) => Math.hypot(x - l.x, y - l.y) < l.r);
+  assert.ok(inAny(circles, course[0]) && inAny(pond, course.at(-1)), "from the lake to the pond");
+  const water = [...all_, ...flow], bridges = of("bridge").map(size);
   const nearRect = (x, y, r) => Math.hypot(x - Math.max(r.x, Math.min(x, r.x + r.w)), y - Math.max(r.y, Math.min(y, r.y + r.h)));
-  const wet = (r) => circles.some((l) => nearRect(l.x, l.y, r) < l.r);
-  // water is every cell whose centre is in a circle, but for the jetties
+  const wet = (r) => water.some((l) => nearRect(l.x, l.y, r) < l.r);
+  // water is every cell whose centre is in the lake, stream or pond, but for the jetties and bridges
   const jetties = of("jetty").map(size), inside = (j, c, r) => c * 32 >= j.x && c * 32 < j.x + j.w && r * 32 >= j.y && r * 32 < j.y + j.h;
   for (let r = 0; r < N; r++) for (let c = 0; c < W; c++) {
-    const under = circles.some((l) => Math.hypot(c * 32 + 16 - l.x, r * 32 + 16 - l.y) < l.r), deck = jetties.some((j) => inside(j, c, r));
+    const under = inAny(water, [c * 32 + 16, r * 32 + 16]), deck = [...jetties, ...bridges].some((j) => inside(j, c, r));
     assert.equal(ground(c, r) === 4, under && !deck, `water ${c},${r}`);
-    if (r >= ZONE) assert.equal(ground(c, r) === 5, deck, `jetty ground ${c},${r}`);
+    if (r >= ZONE) assert.equal(ground(c, r) === 5, jetties.some((j) => inside(j, c, r)), `jetty ground ${c},${r}`);
   }
-  for (const h of houses) assert.ok(!wet(h), "lake against a house");
+  for (const h of houses) assert.ok(!wet(h), "water against a house");
+  for (const d of drives) assert.ok(!wet(d), "water on a drive");
+  for (const { x, y, r } of flow) for (const [c, cr] of cells({ x: x - r, y: y - r, w: 2 * r, h: 2 * r })) if (nearRect(x, y, { x: c * 32, y: cr * 32, w: 32, h: 32 }) < r) assert.ok(![0, 1, 3].includes(ground(c, cr)) && !built(c, cr), `stream on ${c},${cr}`);
 
   // paths as dense dots [x, y, half width]
   const paths = of("path").map((o) => {
@@ -399,7 +417,8 @@ for (const seed of [7, 8]) test(`green suburb (seed ${seed})`, async () => {
   for (const { dots } of paths) for (const [x, y, r] of dots) {
     assert.ok(circles.every((l) => Math.hypot(x - l.x, y - l.y) >= l.r + r), `path in the lake ${x},${y}`);
     for (let cr = Math.floor((y - r) / 32); cr * 32 < y + r; cr++) for (let c = Math.floor((x - r) / 32); c * 32 < x + r; c++) if (nearRect(x, y, { x: c * 32, y: cr * 32, w: 32, h: 32 }) < r) {
-      assert.ok((ground(c, cr) === 1 || ground(c, cr) === 2) && !built(c, cr), `path cell ${c},${cr} is ${ground(c, cr)}`);
+      const deck = bridges.some((b) => inside(b, c, cr));
+      assert.ok((deck || ground(c, cr) === 1 || ground(c, cr) === 2) && !built(c, cr), `path cell ${c},${cr} is ${ground(c, cr)}`);
       if (ground(c, cr) === 1) assert.ok(patched.has(cr * W + c), `path shows on the sidewalk at ${c},${cr}`);
       covered.add(cr * W + c);
     }
@@ -408,23 +427,44 @@ for (const seed of [7, 8]) test(`green suburb (seed ${seed})`, async () => {
     assert.ok(ground(Math.floor(x / 32), Math.floor(y / 32)) === 1 || pts[0].join() === pts.at(-1).join() || paths.some((q, j) => j !== i && q.dots.some((d) => Math.hypot(d[0] - x, d[1] - y) < 40)), `path end ${x},${y} goes nowhere`);
   }
   const seen = new Set(), todo = [];
-  const go = (c, r) => { const k = r * W + c; if (!seen.has(k) && !built(c, r) && (ground(c, r) === 1 || ground(c, r) === 2)) { seen.add(k); todo.push([c, r]); } };
+  const go = (c, r) => { const k = r * W + c; if (!seen.has(k) && !built(c, r) && [1, 2, 5].includes(ground(c, r))) { seen.add(k); todo.push([c, r]); } };
   for (let r = ZONE; r < N; r++) for (let c = 0; c < W; c++) if (ground(c, r) === 1) go(c, r);
   for (const [c, r] of todo) for (const [dc, dr] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) go(c + dc, r + dr);
   for (const k of covered) assert.ok(seen.has(k), `path cell ${k % W},${Math.floor(k / W)} cut off`);
+  for (let r = ZONE; r < N - 5; r++) for (let c = 5; c < W - 5; c++) if (ground(c, r) === 2 || ground(c, r) === 5) assert.ok(seen.has(r * W + c), `walkable pocket ${c},${r}`);
+  assert.ok(bridges.length >= 1);
+  for (const b of bridges) {
+    const at = `bridge ${b.x / 32},${b.y / 32}`;
+    assert.ok([b.x, b.y].every((v) => v % 32 === 0) && b.w === 96 && b.h === 64, at);
+    for (const [c, r] of cells(b)) assert.equal(ground(c, r), 2, at);
+    for (const c of [b.x / 32 - 1, (b.x + b.w) / 32]) assert.ok([b.y / 32, b.y / 32 + 1].some((r) => covered.has(r * W + c)), `${at} no path at column ${c}`);
+    const mine = flow.filter((f) => f.y >= b.y && f.y <= b.y + b.h);
+    assert.ok(mine.length && mine.every((f) => f.x - f.r > b.x && f.x + f.r < b.x + b.w), `${at} does not span the stream`);
+  }
+  // off the bridge the stream touches no path
+  for (const f of flow) for (const { dots } of paths) for (const [x, y, half] of dots) if (Math.hypot(x - f.x, y - f.y) < half + f.r) assert.ok(bridges.some((b) => nearRect(x, y, b) <= half), `stream over a path at ${x},${y}`);
 
   const box = (o) => ({ x: o.x - PROP_BOX[o.type].w / 2, y: o.y - PROP_BOX[o.type].h / 2, w: PROP_BOX[o.type].w, h: PROP_BOX[o.type].h });
   const onPath = (r) => paths.some((p) => p.dots.some(([x, y, half]) => nearRect(x, y, r) < half));
   for (const o of points) {
     const s = PROP_BOX[o.type].solid, at = `${o.type} ${o.x},${o.y}`, b = box(o);
-    for (const [c, r] of cells(b)) assert.ok(!built(c, r) && !road(c, r) && ground(c, r) !== 4, `${at} on ${c},${r}`);
+    const duck = o.type === "duck";
+    for (const [c, r] of cells(b)) assert.ok(!built(c, r) && !road(c, r) && (ground(c, r) === 4) === duck, `${at} on ${c},${r}`);
     if (!o.type.startsWith("tree")) for (const [c, r] of cells(b)) assert.notEqual(ground(c, r), 1, `${at} over a sidewalk`);
     assert.ok(jetties.every((j) => !overlap(b, j)), `${at} on a jetty`);
-    assert.ok(!wet(b), `${at} in the lake`);
+    if (duck) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0], [0.5, 1]]) assert.ok(inAny(all_, [b.x + dx * b.w, b.y + dy * b.h]), `${at} on the shore`);
+    else assert.ok(!wet(b), `${at} in the water`);
+    assert.ok(bridges.every((j) => !overlap(b, j)), `${at} on a bridge`);
     if (s) assert.ok(!onPath({ x: o.x + s[0], y: o.y + s[1], w: s[2], h: s[3] }), `${at} solid on a path`);
     if (["bench", "lamp", "bin"].includes(o.type)) assert.ok(!onPath(b), `${at} on a path`);
   }
   for (const t of ["tree", "tree-small", "bush", "bench", "lamp", "bin", "table", "clothesline", "doghouse", "dog", "cat", "pigeons"]) assert.ok(of(t).length, t);
+
+  const ducks = of("duck"), afloat = (set) => ducks.filter((d) => inAny(set, [d.x, d.y])).length;
+  for (const [what, n, min, max] of [["palm", of("palm").length, 6, 10], ["pool", of("pool").length, 8, 12], ["rock", of("rock").length, 10, 16], ["lake ducks", afloat(circles), 6, 9], ["pond ducks", afloat(pond), 2, 3], ["mailbox", of("mailbox").length, houses.length * 0.7, houses.length], ["grill", of("grill").length, 10, houses.length]]) assert.ok(n >= min && n <= max, `${what} ${n}`);
+  const pines = of("pine").length / (of("pine").length + of("tree").length + of("tree-small").length);
+  assert.ok(pines > 0.2 && pines < 0.45, `pines ${pines.toFixed(2)}`);
+  assert.equal(points.filter((o) => o.type === "bridge").length, 0);
 
   assert.equal(jetties.length, 2);
   const feet = points.map((o) => { const f = PROP_BOX[o.type].solid; return f && { x: o.x + f[0], y: o.y + f[1], w: f[2], h: f[3] }; }).filter(Boolean);

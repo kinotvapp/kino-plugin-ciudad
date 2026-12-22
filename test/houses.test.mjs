@@ -15,6 +15,8 @@ const PROPS = {
   pot: { w: 14, h: 15, solid: null, cells: [cell(516)] },
   bike: { w: 12, h: 20, solid: null, cells: [cell(644)] },
   tank: { w: 22, h: 30, solid: { dx: -11, dy: -15, w: 22, h: 30 }, cells: [cell(388)] },
+  duck: { w: 13, h: 12, solid: null, cells: [cell(1028)] },
+  bridge: { w: 96, h: 60, solid: null, cells: [cell(1156)] },
 };
 const O = { tile: 32, floorH: 32 };
 const obj = (type, x, y, w, h, properties = {}) => ({ type, x, y, w, h, properties });
@@ -178,4 +180,46 @@ test("a jetty that runs east-west gets the turned planks, so the boards still li
   const d = scene(obj("jetty", 0, 0, 128, 64)).decals;
   assert.equal(d.length, 8);
   assert.ok(d.every((q) => q.uv === atlas.planksV));
+});
+
+const STREAM = { ...obj("stream", 600, 600, 0, 0, { width: 40 }), polyline: [{ x: 0, y: 0 }, { x: 30, y: 40 }, { x: 40, y: 80 }, { x: 40, y: 120 }, { x: 10, y: 150 }] };
+const POND = obj("lake", 550, 680, 140, 140);
+
+test("stream: sand 6 wider under water discs of its width, 8 units apart at most, end to end", () => {
+  const s = scene(STREAM), sand = s.decals.filter((d) => d.uv === atlas.disc.sand), water = s.decals.filter((d) => d.uv === atlas.disc.water);
+  assert.equal(sand.length + water.length, s.decals.length);
+  assert.deepEqual(sand.map(centre), water.map(centre));
+  for (const d of sand) assert.deepEqual([d.x1 - d.x0, d.z], [52, 0.2]);
+  for (const d of water) assert.deepEqual([d.x1 - d.x0, d.z], [40, 0.55]);
+  const at = water.map(centre);
+  assert.deepEqual([at[0], at.at(-1)], [[600, 600], [610, 750]]);
+  for (let i = 1; i < at.length; i++) assert.ok(Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]) <= 8 + 1e-9, `gap ${i}`);
+  assert.deepEqual(s.solids, []);
+});
+
+test("stream and pond: their water keeps to the drawn shore, with no dry seam between them", () => {
+  const s = scene(STREAM, POND), circles = s.decals.filter((d) => d.uv === atlas.disc.water).map((d) => [...centre(d), (d.x1 - d.x0) / 2]);
+  let wet = 0, dry = 0;
+  for (let y = 560.5; y < 840; y++) for (let x = 530.5; x < 710; x++) {
+    const out = Math.min(...circles.map(([cx, cy, r]) => Math.hypot(x - cx, y - cy) - r));
+    if (out < -1.5) { wet++; assert.ok(hit(s.water, x, y), `dry water at ${x},${y}`); }
+    if (out > 3.5) { dry++; assert.ok(!hit(s.water, x, y), `wet shore at ${x},${y}`); }
+  }
+  assert.ok(wet > 1000 && dry > 1000);
+});
+
+test("bridge: its art centred on the rectangle above the water, and the water leaves out exactly its cells", () => {
+  const B = { x: 576, y: 640, w: 96, h: 64 };
+  const s = scene(obj("bridge", B.x, B.y, B.w, B.h), STREAM), open = scene(STREAM).water;
+  const deck = s.decals.filter((d) => d.uv.u0 === 1156 / 2048);
+  assert.deepEqual(deck.map((d) => [...rect(d), d.z]), [[576, 642, 672, 702, 0.85]]);
+  assert.ok(hit(open, 635.5, 660.5), "the bridge is over water");
+  for (let y = 560.5; y < 780; y++) for (let x = 560.5; x < 690; x++)
+    assert.equal(hit(s.water, x, y), hit(open, x, y) && !(x > B.x && x < B.x + B.w && y > B.y && y < B.y + B.h), `${x},${y}`);
+  assert.deepEqual(s.solids, []);
+});
+
+test("a duck sits on the water, under the shadows", () => {
+  const [d] = scene(obj("duck", 100, 100, 0, 0)).decals;
+  assert.equal(d.z, 0.9);
 });
