@@ -9,7 +9,7 @@ export function stationScene(objects, atlas, { tile }) {
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
   const wall = (x0, y0, x1, y1, z1, top, side) => { box(x0, y0, x1, y1, 0, z1, top, side); solids.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); };
   // 56: a short name then goes where the green plates leave a gap, as the atlas has hardly any room left
-  const sign = (name, x, y, z) => { const s = atlas.signLine(name, name.length > 9 ? undefined : 56, "#8e1717"); flat(x - s.w / 2, y - 6, x + s.w / 2, y + 6, z, s.uv); };
+  const sign = (name, x, y, z, k = 1) => { const s = atlas.signLine(name, name.length > 9 ? undefined : 56, "#8e1717"); flat(x - k * s.w / 2, y - 6 * k, x + k * s.w / 2, y + 6 * k, z, s.uv); };
 
   for (const { type, name, x, y, w, h, properties: p } of objects) {
     if (type !== "station" && type !== "portal") continue;
@@ -50,7 +50,7 @@ export function stationScene(objects, atlas, { tile }) {
       for (const v of [y, mid + tile]) wall(c, v, d, v + tile, HALL_Z, redDark, red);
       for (const v of [mid - 1, mid + tile - 1]) for (let u = 2 * BAY; u <= w; u += 2 * BAY) { const [i, j] = from(u - 4, u); box(i, v, j, v + 2, 0, HALL_Z, stone); }
       roof(-4, w, y, y1, HALL_Z, HALL_H, [[6, 5, yellow], [85, 5, yellow], [22, 9, pane], [65, 9, pane]]);
-      sign(name, x + w / 2, y + h / 2, HALL_Z + HALL_H + 1.2);
+      sign(name, x + w / 2, y + h / 2, HALL_Z + HALL_H + 1.2, 2);
     }
   }
   return { boxes, decals, solids };

@@ -102,7 +102,7 @@ export function createLights(objects, PROPS) {
   const signal = (gl, m, g, w, h, z) => { const c = SIGNAL[g]; if (c) gl.light(m.x, m.y, z, w, h, c[0] * (1 - sky[0]), c[1] * (1 - sky[1]), c[2] * (1 - sky[2]), m.angle); };
 
   /** Queues the hour's colour and lights on the renderer. The camera's centre and ground size,
-   *  the cars, Kino and his size, the junctions on screen, their signals and clock (ms). By day it queues nothing. */
+   *  the cars (one that is `inside`, under a roof, shows no lights), Kino and his size, the junctions on screen, their signals and clock (ms). By day it queues nothing. */
   function draw(gl, hour, camX, camY, camW, camH, cars, kinoX, kinoY, kinoSize, junctions, signals, clock) {
     ambientAt(hour, sky);
     gl.ambient(sky[0], sky[1], sky[2]);
@@ -111,7 +111,7 @@ export function createLights(objects, PROPS) {
     view.camX = camX; view.camY = camY; view.w = camW; view.h = camH; view.x = camX - camW / 2; view.y = camY - camH / 2;
     n = 0;
     offer(kinoX, kinoY, 12, kinoSize * 2.6, kinoSize * 2.6, SCREEN[0], SCREEN[1], SCREEN[2]);
-    for (let i = 0; i < cars.length; i++) if (cars[i].placed) car(cars[i], i, hour, clock);
+    for (let i = 0; i < cars.length; i++) if (cars[i].placed && !cars[i].inside) car(cars[i], i, hour, clock);
     const c0 = Math.floor((view.x - 128) / CELL), c1 = Math.floor((view.x + view.w + 128) / CELL), r1 = Math.floor((view.y + view.h + 128) / CELL);
     for (let r = Math.floor((view.y - 128) / CELL); r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const cell = grid.get(r * 4096 + c);

@@ -212,8 +212,8 @@
     },
     {
       "path": "game/lights.mjs",
-      "bytes": 9686,
-      "sha256": "477cd9c45d3519d236920297e70034bb13f72b23788b61878d8246d36d53ab7d"
+      "bytes": 9759,
+      "sha256": "aecb32217923d940637b042c8b9f91cadb17d5073b5c5cd95725d94bd424c2a2"
     },
     {
       "path": "game/looks.mjs",
@@ -382,8 +382,8 @@
     },
     {
       "path": "game/stations.mjs",
-      "bytes": 3989,
-      "sha256": "b21c709cd9c509dcae13a8de651e13b8d887c6c252d40cf0d594ca6ca19e0b89"
+      "bytes": 4015,
+      "sha256": "ce9e45d3b5b61fa7730f5ed33b17c72d7d4b992c2fdda104773e8ef110d3af0d"
     },
     {
       "path": "game/traffic.mjs",
@@ -392,8 +392,8 @@
     },
     {
       "path": "game/transit.mjs",
-      "bytes": 9161,
-      "sha256": "71bc50e3cae2d5e80828492e8b14466acbc14b36e4551c86258dfcbb2e74754f"
+      "bytes": 9622,
+      "sha256": "afd8eed4515907337bce25f220e1ac20ffc265327cb2ea649e9c502a00b778a3"
     },
     {
       "path": "game/vehicles.mjs",

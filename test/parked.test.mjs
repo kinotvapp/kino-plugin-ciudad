@@ -65,10 +65,10 @@ for (const seed of [7, 8]) {
     for (const b of boxes) assert.ok(cars.filter((p) => gap(b, { x: p.c * T, y: p.r * T, w: T, h: T }) < 12).length <= 2, `three round the junction ${b.x / T},${b.y / T}`);
   });
 
-  test(`parked: added last, and nothing else in the map changed for them (seed ${seed})`, () => {
-    const props = tmj.layers.find((l) => l.name === "props").objects, mine = props.slice(-cars.length), others = tmj.layers.flatMap((l) => l.objects ?? []).filter((o) => o.type !== "parked").map((o) => o.id);
+  test(`parked: added after all but the stations, and nothing else in the map changed for them (seed ${seed})`, () => {
+    const props = tmj.layers.find((l) => l.name === "props").objects, mine = props.slice(-cars.length), buses = tmj.layers.find((l) => l.name === "transit").objects, others = tmj.layers.flatMap((l) => l.objects ?? []).filter((o) => o.type !== "parked" && !buses.includes(o)).map((o) => o.id);
     assert.ok(mine.every((o, k) => o.type === "parked" && o.id === Math.max(...others) + 1 + k));
-    assert.equal(tmj.nextobjectid, mine.at(-1).id + 1);
+    assert.equal(buses[0].id, mine.at(-1).id + 1);
   });
 
   // Buses never get past one: they keep out of its street from the junction before it. By the graph, as in traffic-sim.test.mjs.

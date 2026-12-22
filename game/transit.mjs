@@ -2,9 +2,10 @@
 //
 // createTransit({ objects, signals, isCross, vehicle }): objects, the map's; signals, of signals.mjs; isCross(c, r), a crosswalk
 // cell; vehicle { length, width, kind }, as long as front, bellows and rear together.
-//   lines    [{ name, stops, legs }], stops from one portal to the other
+//   lines    [{ name, stops, roof, legs }], stops from one portal to the other; roof: half a portal's length
 //   stops    [{ name, x, y, lines }], where people wait
-//   buses    a fixed array: { x, y, angle, hx, hy, placed, speed, vehicle, line, next (the stop it is at or goes to), doors }
+//   buses    a fixed array: { x, y, angle, hx, hy, placed, speed, vehicle, line, next (the stop it is at or goes to), doors (open),
+//            inside (some of it is under a portal's roof) }
 //   update(dt, clock, hour)  ms, the traffic lights' clock after dt, and the hour of the day (game/clock.mjs), which run alike
 //
 // Lights, stops and the bus ahead make a closed formula of the clock too tangled, so this is a small simulation in ticks of the
@@ -25,14 +26,14 @@ export const headway = (hour) => { for (let i = 0; i < EVERY.length; i++) if (ho
 const speedTo = (v, d) => Math.max(0, Math.min(CRUISE, v + ACCEL * H, BRAKE * (Math.sqrt(H * H / 4 + 2 * Math.max(0, d - v * H / 2) / BRAKE) - H / 2)));
 
 export function createTransit({ objects, signals, isCross, vehicle, tile = 32 }) {
-  const { length } = vehicle, GAP = length, has = (o, name) => o.properties.lines.split("|").includes(name);
+  const { length, width } = vehicle, GAP = length, has = (o, name) => o.properties.lines.split("|").includes(name);
   const stops = objects.filter((o) => o.type === "stop" && o.properties.kind === "transmikino").map(({ name, x, y, properties: p }) => ({ name, x, y, lines: p.lines.split("|") }));
   const middle = (o) => [o.x + o.w / 2, o.y + o.h / 2];
 
   // One way of a line. All along it is measured from the middle of the portal it starts from, in units; halts and lines: where a nose stops.
   function legOf([ax, ay], [bx, by], places) {
     const dir = DIR.findIndex(([x, y]) => x === Math.sign(bx - ax) && y === Math.sign(by - ay)), [hx, hy] = DIR[dir];
-    const x0 = ax - hy * tile, y0 = ay + hx * tile, along = (x, y) => (x - x0) * hx + (y - y0) * hy, end = along(bx, by); // the busway on the right
+    const side = tile - (tile - width) / 2, x0 = ax - hy * side, y0 = ay + hx * side, along = (x, y) => (x - x0) * hx + (y - y0) * hy, end = along(bx, by); // the busway on the right, close along its platforms: a car that turns out of the lane beside swings its tail in
     const halts = places.map(({ stop, at }) => ({ stop, at: along(...at) + length / 2 })).sort((a, b) => a.at - b.at), gates = [];
     // cell by cell: a portal is an even number of them long, so its middle is the edge of one
     const cell = (s) => [Math.floor((x0 + hx * s) / tile), Math.floor((y0 + hy * s) / tile)];
@@ -52,11 +53,12 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
   const lines = [...new Set(stops.flatMap((s) => s.lines))].map((name) => {
     const mine = objects.filter((o) => ["portal", "station"].includes(o.type) && has(o, name)), ends = mine.filter((o) => o.type === "portal").map(middle);
     const places = mine.map((o) => ({ stop: stops.find((s) => s.name === o.name), at: middle(o) })), legs = [legOf(ends[0], ends[1], places), legOf(ends[1], ends[0], places)];
-    return { name, stops: legs[0].halts.map((q) => q.stop), legs };
+    const portal = mine.find((o) => o.type === "portal"), roof = Math.max(portal.w, portal.h) / 2;
+    return { name, roof, stops: legs[0].halts.map((q) => q.stop), legs };
   });
 
   // s, v: nose and speed at the tick, a: until the next; halt, gate: the next stop and the next light it has no leave to pass; wait: ms left at a stop or in the portal
-  const buses = lines.flatMap((line) => Array.from({ length: FLEET }, () => ({ x: -1e9, y: -1e9, angle: 0, hx: 1, hy: 0, placed: false, speed: 0, vehicle, line, next: null, doors: false, leg: 0, s: 0, v: 0, a: 0, halt: 0, gate: 0, wait: 0 })));
+  const buses = lines.flatMap((line) => Array.from({ length: FLEET }, () => ({ x: -1e9, y: -1e9, angle: 0, hx: 1, hy: 0, placed: false, speed: 0, vehicle, line, next: null, doors: false, inside: false, leg: 0, s: 0, v: 0, a: 0, halt: 0, gate: 0, wait: 0 })));
 
   function ahead(b) {
     let best = null;
@@ -139,6 +141,7 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
       b.next = leg.halts[b.halt].stop;
       b.speed = b.placed ? Math.max(0, b.v + b.a * r) : 0;
       const c = b.s + b.v * r + b.a * r * r / 2 - length / 2;
+      b.inside = Math.min(c, leg.halts[leg.halts.length - 1].at - length / 2 - c) < b.line.roof + length / 2;
       b.hx = leg.hx; b.hy = leg.hy; b.angle = leg.dir * Math.PI / 2;
       b.x = leg.x0 + leg.hx * c; b.y = leg.y0 + leg.hy * c;
     }
