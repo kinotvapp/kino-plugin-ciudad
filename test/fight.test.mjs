@@ -1351,7 +1351,7 @@ function runOverInTheCity(junction, seed, looks = true) {
   const lanes = buildLanes(cols, rows, laneRoad(cityMap)), signals = buildSignals(lanes, cols, rows, cross), cam = { x: 0, y: 0, w: 0, h: 0 };
   clampCamera(cam, (junction[0] + CITY_AT[0]) * 32, (junction[1] + CITY_AT[1]) * 32, Z_RUN, FOV, 2400 / 1080, cols * 32, rows * 32);
   const half = Math.hypot(cam.w, cam.h) / 2, around = (m) => ({ x: cam.x - cam.w / 2 - m, y: cam.y - cam.h / 2 - m, w: cam.w + 2 * m, h: cam.h + 2 * m }), area = around(128), view = around(0);
-  const traffic = createTraffic({ lanes, tile: 32, vehicles: VEHICLES, seed, count: 40, signals }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
+  const traffic = createTraffic({ lanes, tile: 32, vehicles: VEHICLES, seed, count: 40, signals, fits: (car) => !crossing.endangers(car, citizens, clock) }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
   let clock = 0, down = 0, steps = 0;
   const citizens = createCitizens({ cols, rows, kinds, seed, perSector: 3, mayCross: looks ? (c, r) => crossing.safe(c, r, traffic.cars, clock) : undefined });
   const kino = { x: -9000, y: -9000, vx: 0, vy: 0, running: false, alive: true }, fight = createFight({ citizens, hitKino: () => false });
@@ -1367,12 +1367,13 @@ function runOverInTheCity(junction, seed, looks = true) {
   return { down, crossingS: steps * 0.016 };
 }
 
-test("real traffic for 3 minutes: hardly anybody who crosses is run over", () => {
-  // Over 20 seeds 9.1 in 1000 s spent in the street (12.0 without the 4 s all lamps are red for those on foot); 87 when nobody looks.
-  const over = (seeds, looks) => { let down = 0, s = 0; for (const seed of seeds) { const r = runOverInTheCity([56, 55], seed, looks); assert.ok(r.crossingS > 170, `only ${r.crossingS} s spent in the street`); down += r.down; s += r.crossingS; } return 1000 * down / s; };
-  const looking = over([19, 1, 2, 3], true), blind = over([19, 1], false);
-  assert.ok(looking <= 15, `${looking.toFixed(1)} run over in 1000 s`);
-  assert.ok(blind > 50, `control: ${blind.toFixed(1)} when nobody looks`);
+test("real traffic for 3 minutes: nobody who crosses is run over", () => {
+  // Over 20 seeds nobody in 5674 s spent in the street, 68 in 1000 s when nobody looks. Without `fits`, which keeps cars from appearing where
+  // they would run over somebody, some are.
+  const over = (seeds, looks) => { let down = 0, s = 0; for (const seed of seeds) { const r = runOverInTheCity([56, 55], seed, looks); assert.ok(r.crossingS > 170, `only ${r.crossingS} s spent in the street`); down += r.down; s += r.crossingS; } return [down, 1000 * down / s]; };
+  assert.equal(over([19, 1, 2, 3], true)[0], 0, "run over");
+  const [, blind] = over([19, 1], false);
+  assert.ok(blind > 50, `control: ${blind.toFixed(1)} in 1000 s when nobody looks`);
 });
 
 // Ten minutes of somebody playing at random among walls, crosswalks and roads with cars.
