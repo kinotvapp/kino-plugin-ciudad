@@ -1,7 +1,8 @@
 # Dibujos pendientes del dueño
 
-**Nada pendiente.** Las cuatro hojas llegaron el 2026-12-22 y están en su sitio (columna "Va en"). Los textos quedan aquí por si hay que
-repetir alguna. Todas: 1536x1024, fondo transparente con un resplandor de colores de alfa bajo: al recortar, solo cuenta el alfa de 200 o más.
+**Pendientes: la 5 y la 6** (los carros, pedidas el 2026-12-22; el dueño ofreció dibujarlas). Las cuatro primeras ya llegaron y están en su sitio
+(columna "Va en"); los textos quedan por si hay que repetir alguna. Todas: 1536x1024, fondo transparente; llegan con un resplandor de colores de alfa
+bajo: al recortar, solo cuenta el alfa de 200 o más.
 
 | # | Dibujo | Se adjunta | Va en | Sirve para |
 |---|---|---|---|---|
@@ -9,6 +10,8 @@ repetir alguna. Todas: 1536x1024, fondo transparente con un resplandor de colore
 | 2 | Cabezas de policía | policia-2-cabezas.png | tools/citizens/police-heads.png | Policías (Tarea 9) |
 | 3 | Botón de robar, billetes y moneda | boton-puno.png | tools/ui/rob-sheet.png | La plata (Tarea 10) |
 | 4 | Puestos ambulantes | carrito.png | tools/props/stalls-sheet.png | Vendedores (Tarea 12) |
+| 5 | Carros con la puerta abierta y abollados | carros-1.png | tools/cars/damage-sheet.png | Golpear carros (Tarea 19) |
+| 6 | Moto sin conductor, furgón, humo y vidrios | carros-2.png | tools/cars/effects-sheet.png | Golpear carros (Tarea 19) |
 
 ## 1. Cuerpo del policía
 
@@ -91,4 +94,49 @@ Fila 2:
 
 Colores planos y vivos, formas simples: debe entenderse muy pequeño. Sin letras,
 marcas, sombras, brillos, resplandor ni fondo.
+```
+
+## 5. Carros con la puerta abierta y abollados
+
+```
+Usa la imagen adjunta como plantilla exacta: mismo tamaño 1536x1024, misma
+cuadrícula de 6 columnas x 3 filas, mismos 6 carros vistos desde arriba, en el
+mismo lugar, del mismo tamaño, mirando hacia arriba y con los mismos colores.
+Fondo transparente. Solo cambia esto:
+
+Fila 1: carro sano, con la puerta del conductor abierta.
+Fila 2: carro abollado, con las puertas cerradas.
+Fila 3: el mismo carro abollado de la fila 2, con la puerta del conductor abierta.
+
+La puerta del conductor es la delantera del lado IZQUIERDO de la imagen: sale
+hacia la izquierda, unida al carro cerca del espejo, y se ve la silla vacía.
+
+Abollado: capó hundido y arrugado, vidrio delantero agrietado, un faro roto y
+rayones en los lados. Sin fuego, humo, sangre ni piezas sueltas.
+
+Línea negra gruesa y colores planos, igual a la plantilla. Ningún carro toca a
+otro. Sin personas, letras, sombras, brillos, resplandor ni fondo.
+```
+
+## 6. Moto sin conductor, furgón, humo y vidrios
+
+```
+Usa la imagen adjunta como referencia exacta de estilo, tamaño y vista desde
+arriba. Dibuja una hoja de 1536x1024 con fondo transparente, en cuadrícula de
+4 columnas x 2 filas, un dibujo por casilla, centrado y sin tocar los bordes.
+
+Fila 1, del mismo tamaño que en la plantilla:
+1 la moto roja sola, sin conductor, parada y mirando hacia arriba.
+2 la misma moto sola, caída de lado en el piso.
+3 el furgón blanco con la puerta del conductor abierta: la de la IZQUIERDA de la
+  imagen, con la silla vacía a la vista.
+4 el furgón blanco abollado, con el vidrio agrietado y las puertas cerradas.
+Fila 2:
+1 una nube pequeña de humo gris claro.
+2 una nube grande de humo gris oscuro.
+3 vidrios rotos regados en el piso, pocos y celestes.
+4 una estrella de golpe de historieta, amarilla y blanca.
+
+Línea negra gruesa y colores planos, igual a la plantilla. Sin personas, fuego,
+letras, sombras, brillos, resplandor ni fondo.
 ```
