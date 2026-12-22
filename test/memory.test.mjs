@@ -399,3 +399,35 @@ test("among one's own events what was only seen or said goes before a blow; a ta
   assert.deepEqual(m.of(1).map((e) => e.what), ["talked", "robbed", "hit"]);
   assert.equal(m.of(1)[0].where, undefined);
 });
+
+test("forget: gone from everybody, saved only if something was removed", async () => {
+  const { m, make, writes, clock } = setup();
+  await m.load();
+  m.note(1, "hit"); m.note(1, "neighbour_drowned", null, 9); m.note(2, "neighbour_drowned", null, 9); m.note(2, "neighbour_drowned", null, 8); m.note(3, "neighbour_drowned", null, 9);
+  await m.save(true);
+  m.forget("neighbour_drowned", 7);
+  await m.save(true);
+  assert.equal(writes.length, 1);
+  m.forget("neighbour_drowned", 9);
+  clock.t += 5000;
+  await m.save();
+  assert.equal(writes.length, 2);
+  assert.equal(m.complete, true);
+  const again = make();
+  await again.load();
+  assert.deepEqual([1, 2, 3].map((id) => again.of(id).map((e) => e.by)), [["kino"], [8], []]);
+});
+
+test("forget before the load: applied to what is read, not to what is noted after it", async () => {
+  const { m, make, disk } = setup();
+  const before = make();
+  before.note(1, "neighbour_drowned", null, 9); before.note(2, "hit");
+  await before.save(true);
+  m.note(3, "neighbour_drowned", null, 9);
+  m.forget("neighbour_drowned", 9);
+  m.note(4, "neighbour_drowned", null, 9);
+  await m.load();
+  assert.deepEqual([1, 2, 3, 4].map((id) => m.of(id).length), [0, 1, 0, 1]);
+  await m.save(true);
+  assert.equal(JSON.parse(disk.get("ciudad.memory")).p.length, 2);
+});

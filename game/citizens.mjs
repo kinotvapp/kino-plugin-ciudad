@@ -64,6 +64,7 @@ const WATCH = 80, WATCH_EVERY = 250, WATCH_MS = 1500, GAPE_MS = 5000; // lookers
 const PATIENT_MS = 20000, BEHIND_MS = 6000, ROAM_MS = 4000; // on their way: at a curb, and behind somebody, before they walk about for a while and look for another way
 const APART = 80, WAIT_MATE_MS = 15000; // two who go together: further from each other than this the first one waits, so long at most
 const IDLE = 0, WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4, SINKING = 5; // tucked: standing at the edge of their cell while Kino passes
+const SPARED = 3; // of active[]: beside 1, in the streets, and 2, drowned
 export const DOORWAY = 6; // between the sidewalk and the inside of a house: nobody's to touch
 
 export function hash(seed, id, salt) {
@@ -698,8 +699,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         step(p, dtMs, kino);
         // Over the limit (a slow device lowered it) people leave at once, but only off screen.
         if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y) || talks(p))) continue;
-        if (p.move !== SINKING && active[p.id] === 1) active[p.id] = 0; // the drowned stay taken: they never come back
-        if (p.out > 0) left.set(p.id, { until: now + p.out, x: p.x, y: p.y });
+        if (active[p.id] === SPARED || (p.move !== SINKING && active[p.id] === 1)) active[p.id] = 0; // the drowned stay taken: they never come back
+        if (p.out > 0 && p.move !== SINKING) left.set(p.id, { until: now + p.out, x: p.x, y: p.y });
         p.id = -1; p.move = IDLE; p.after = 0; p.way = p.mate = null; // nobody: neither held, nor after Kino, nor taken for who they were
         pool[i] = pool[--count];
         pool[count] = p;
@@ -719,6 +720,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     held, talks,
     lookOf,
     drown(id) { if (id >= 0 && id < active.length) active[id] = 2; }, // never to be seen again
+    /** Who is sinking but is not to drown: free again once out of the streets, not before, or there would be two of them. */
+    spare(id) { if (active[id] === 1) active[id] = SPARED; },
     /** There is a door at the cell of (x, y): nobody stands about there. */
     doorstep(x, y) { steps[cellAt(x, y)] = 1; },
     /** The cell of (x, y) is of whoever sells there: only they stay in it. */

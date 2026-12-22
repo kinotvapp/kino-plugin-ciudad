@@ -45,6 +45,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   let people = new Map(), dirty = false, loading = false, savedAt = -Infinity; // id -> events newest first; oldest person first
   // unread: what is saved has not been read yet, so nothing may be written over it. forgot: somebody has been dropped.
   let unread = true, forgot = false;
+  const later = []; // forgotten before the read: taken out of what is read, not of what was noted since
 
   // Who is forgotten first when there is no room: 0 who has only talked, 1 who has only seen something, 2 whom something happened to, 3 who lost
   // somebody in these three days; of each, the oldest.
@@ -131,6 +132,15 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     return `{"v":1,${forgot ? '"f":1,' : ""}"p":[${rows.map((row) => row.text).filter(Boolean).join(",")}]}`;
   }
 
+  function drop(from, what, by) {
+    for (const [id, list] of from) {
+      const kept = list.filter((e) => e.what !== what || e.by !== by);
+      if (kept.length === list.length) continue;
+      if (kept.length) from.set(id, kept); else from.delete(id);
+      dirty = true;
+    }
+  }
+
   // What was noted meanwhile is newer than what was saved, and adds to it.
   function merge(old) {
     for (const [id, list] of people) {
@@ -152,7 +162,11 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
       const text = await storage.get(KEY);
       unread = false;
       if (text != null && text !== "") {
-        try { merge(parse(text)); } catch { forgot = true; }
+        try {
+          const old = parse(text);
+          for (const [what, by] of later) drop(old, what, by);
+          merge(old);
+        } catch { forgot = true; }
       }
     } catch { /* tried again at the next save */ }
     loading = false;
@@ -180,6 +194,11 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
       people.delete(id); people.set(id, list);
       trim(id);
       dirty = true;
+    },
+    /** Takes the events `what` by `by` out of everybody's memory; who has no other left is dropped. */
+    forget(what, by) {
+      drop(people, what, by);
+      if (unread) later.push([what, by]);
     },
     /** Newest first: { what, by, where, at, n, ago } and, of a conversation, `about`. */
     of(id) {

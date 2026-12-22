@@ -18,8 +18,8 @@ const SAD = { null: "sad", scared: "sad scared", angry: "sad angry" };
 // What changes somebody's day, as routines.mjs calls it. It is read from their memory, which is kept: so it holds after a reload.
 const CHANGES = { robbed: "robbed", lost_to_kino: "hurt", run_over: "hurt" };
 
-export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure, days = null }) {
-  // days: presence.mjs, { changed(id, at), says(id), liked(id, day) }.
+export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure, days = null, spared = () => false }) {
+  // days: presence.mjs, { changed(id, at), says(id), liked(id, day) }. spared(id): the story needs them, they never drown.
   const known = new Map(), felt = new Map(), manners = new Map(), witnessed = new Map(), gone = new Set(), mates = new Map();
   // unread: the saved drowned are not read yet, and nothing may be written over them. owed: some are not written yet.
   let turn = 0, unread = true, owed = false, reading = false, writing = false, triedAt = -Infinity;
@@ -97,6 +97,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
   }
 
   function drowned(p) {
+    if (spared(p.id)) return citizens.spare(p.id);
     if (gone.has(p.id)) return;
     gone.add(p.id);
     citizens.drown(p.id);
@@ -115,7 +116,13 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     try {
       const text = await storage.get(GONE);
       unread = false;
-      try { for (const id of JSON.parse(text) ?? []) if (Number.isInteger(id)) { gone.add(id); citizens.drown(id); } } catch { /* broken: started over */ }
+      try {
+        for (const id of JSON.parse(text) ?? []) {
+          if (!Number.isInteger(id)) continue;
+          // Who is spared now comes back from an old save: not mourned either, and the list is owed again.
+          if (spared(id)) { memory.forget("neighbour_drowned", id); owed = true; } else { gone.add(id); citizens.drown(id); }
+        }
+      } catch { /* broken: started over */ }
     } catch { /* tried again at the next save */ }
     reading = false;
   }
