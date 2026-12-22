@@ -9,6 +9,8 @@ const RARE = new Set(["centro", "chapinero"]), RARE_CAT = 10; // one cat househo
 const TRAIL = 64, STEP = 4, LAG = 20; // points kept of the owner's way, how far apart, and how far behind the dog stays
 const SIT_MS = 1200, BARK_MS = 2000, GONE_MS = 30000, FLEE_MS = 1200, LOOK_PER_UPDATE = 4, BUCKET = 512;
 const FRONT = 0, SIDE = 1, BACK = 2;
+const STRAY_COATS = ["brown", "black", "spotted", "golden", "grey"];
+const bucket = (bx, by) => by * 1024 + bx;
 
 /** Which of its coat's eleven cells a pet shows: front 0-3 (stand, step, other step, sit), side 4-7, back 8-10. */
 export const poseOf = (p) => (p.sit ? (p.view === FRONT ? 3 : 7) : p.view * 4 + p.frame); // nobody sits with their back to us: the side does
@@ -22,14 +24,14 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
     view: FRONT, frame: 0, mirror: false, sit: false, t: 0, walked: 0, still: 0, ox: 0, oy: 0, hx: 0, hy: 0, tx: 0, ty: 0, mode: 0, home: null,
     trail: new Float32Array(2 * TRAIL), head: 0, len: 0 }));
   const known = new Map(); // id -> its pet, or null: whoIs is not asked twice
-  const houses = new Map(); // bucket -> [{ id, x, y, away }]
+  const houses = new Map(); // bucket (a number: nothing is built per frame) -> [{ id, x, y, away }]
   for (const [key, entry] of Object.entries(people)) {
     const id = Number(key), [x, y] = entry[0].split(",").map(Number), spouse = entry[2] ?? null;
     if (spouse !== null && spouse < id && people[spouse]) continue; // one pet a home: asked of the lower id
-    const k = `${Math.floor(x / BUCKET)},${Math.floor(y / BUCKET)}`;
+    const k = bucket(Math.floor(x / BUCKET), Math.floor(y / BUCKET));
     (houses.get(k) ?? houses.set(k, []).get(k)).push({ id, x, y, away: 0 });
   }
-  const strayHomes = strays.map((p, i) => ({ id: -2 - i, x: p.x, y: p.y, away: 0 }));
+  const lairs = strays.map((p, i) => ({ id: -2 - i, x: p.x, y: p.y, away: 0, pet: { coat: { key: STRAY_COATS[hash(seed, -2 - i, 41) % 5] }, name: "" } }));
   const list = [], scares = [], scarePool = Array.from({ length: 2 * max }, () => ({ x: 0, y: 0, r: 0 }));
   const spot = { x: 0, y: 0 };
   const api = { list, count: 0, scares, bark: null, update };
@@ -51,6 +53,11 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
       known.set(id, pet = petOf(id));
     }
     return pet;
+  }
+
+  function has(key, value) {
+    for (const p of pool) if (p.on && p[key] === value) return true;
+    return false;
   }
 
   // A free slot; an owner's dog may take that of a cat or a stray nobody sees.
@@ -140,19 +147,20 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   function owners(dt, citizens, view) {
     for (let i = 0; i < citizens.count; i++) {
       const o = citizens.at(i);
-      if (o.id < 0 || o.sink > 0 || pool.some((p) => p.on && p.owner === o.id)) continue;
+      if (o.id < 0 || o.sink > 0 || has("owner", o.id)) continue;
       const pet = lookUp(o.id);
       if (pet?.kind !== "dog" || !api.withDog(o.id) || !hidden(view, o.x, o.y)) continue;
       const p = slot(view, true);
       if (!p) return;
-      start(p, "dog", pet.coat.key, pet.name, "own", o.x, o.y);
+      const side = walk(o.x - 14, o.y) ? -14 : walk(o.x + 14, o.y) ? 14 : 0; // beside them, not under them
+      start(p, "dog", pet.coat.key, pet.name, "own", o.x + side, o.y);
       p.owner = o.id; p.ox = o.x; p.oy = o.y; p.hx = 0; p.hy = 0;
     }
   }
 
   // ---- cats by their house, and the dogs of nobody ----
   function settle(h, view, area, kind, pet, role) {
-    if (h.away > clock || !inRect(area, h.x, h.y) || pool.some((p) => p.on && p.home === h)) return;
+    if (h.away > clock || !inRect(area, h.x, h.y) || has("home", h)) return;
     for (let n = 0; n < 8; n++) {
       spot.x = h.x + (random() - 0.5) * 64; spot.y = h.y + (random() - 0.5) * 48;
       if (!walk(spot.x, spot.y) || !hidden(view, spot.x, spot.y)) continue;
@@ -167,7 +175,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   function homesNear(view, area) {
     for (let by = Math.floor(area.y / BUCKET); by <= Math.floor((area.y + area.h) / BUCKET); by++) {
       for (let bx = Math.floor(area.x / BUCKET); bx <= Math.floor((area.x + area.w) / BUCKET); bx++) {
-        const near = houses.get(`${bx},${by}`);
+        const near = houses.get(bucket(bx, by));
         if (near) for (const h of near) {
           if (!inRect(area, h.x, h.y)) continue;
           const pet = lookUp(h.id);
@@ -176,10 +184,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
         }
       }
     }
-    for (const h of strayHomes) {
-      const coats = ["brown", "black", "spotted", "golden", "grey"];
-      settle(h, view, area, "dog", { coat: { key: coats[hash(seed, h.id, 41) % 5] }, name: "" }, "stray");
-    }
+    for (const h of lairs) settle(h, view, area, "dog", h.pet, "stray");
   }
 
   const away = (p) => { p.on = false; if (p.home) p.home.away = clock + GONE_MS; };

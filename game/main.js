@@ -24,7 +24,8 @@ import { createScaler } from "./res-scale.mjs";
 import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { buildSignals } from "./signals.mjs";
-import { VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
+import { VEHICLES, LIGHTS, PIGEON, KINO_FIGHT, SHEET, PETS, petCol, petRow } from "./vehicles.mjs";
+import { createPets, poseOf, strayHomes } from "./pets.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { lightVisible, headCorner } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
@@ -173,7 +174,7 @@ const play = (() => {
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8); gl.setPeople(assets.images.people, 32, 38);
+    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, 32, 38);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
@@ -263,13 +264,16 @@ const play = (() => {
     const dip = createDip({ rects: barrio.water });
     const fight = createFight({ citizens, hitKino, tell: (what, p, by) => city.people.tell(what, p, by) });
     const people = createPeople({ places, memory, clock, citizens, fight, storage, seen, tenure: settled.tenure });
+    const markets = map.objects.filter((o) => o.type === "door" && o.properties.use === "market");
+    const pets = createPets({ petOf: (id) => people.who(id).pet, people: settled.people, zoneAt: places.zoneAt, kinds: walk, cols, rows,
+      strays: strayHomes({ kinds: walk, cols, rows, people: Object.keys(settled.people).length, markets }) });
     // What was kept, the drowned before the streets are filled. A storage that never answers is not waited for: unread, nothing is written over it.
     await Promise.race([Promise.all([clock.load(), memory.load(), people.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
-    city = { purse, night: createLights(map.objects, PROPS), people, citizens, fight, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { pets, purse, night: createLights(map.objects, PROPS), people, citizens, fight, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -369,7 +373,10 @@ const play = (() => {
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
       for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
       if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
-      const { pigeons } = city;
+      const { pigeons, pets } = city;
+      pets.update(dt, { kino: kinoState, citizens: city.citizens, view: seen, area, pigeons });
+      for (let i = 0; i < pets.scares.length; i++) scares.push(pets.scares[i]);
+      if (pets.bark) playAt("bark", pets.bark.x, pets.bark.y, 0.7);
       pigeons.update(dt, kinoState, scares, area);
       if (wings(dt, pigeons.took) && health.phase === "alive") {
         let sx = 0, sy = 0, n = 0;
@@ -393,9 +400,10 @@ const play = (() => {
       // Only the birds on screen are queued, so those elsewhere take nothing from the lights.
       let birds = 0;
       for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
-      const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0);
+      const free = 191 - birds - city.pets.count - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0);
       let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length, 0)); // heads come first in the budget: a shadow never outlives its head
       let room = free - headRoom; // what is left for bars and shadows
+      const size = kinoDrawSize(camZ), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
       // Birds on the ground are ground marks (under people); flying ones go after the cars.
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (!b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
       // bars under the cars, heads over them and under Kino; both only for junctions on screen
@@ -413,18 +421,24 @@ const play = (() => {
       }
       // Order matters: sprites queued before the first shadow() or person() are ground marks and draw under people.
       // People and every shadow have their own batches; a shadow stays on the ground when its owner jumps.
-      const size = kinoDrawSize(camZ), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
       // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
       const hidden = health.blink && !city.dip.sinking && !city.fight.foe;
+      const order = city.citizens.order(kinoState), { pets } = city;
+      // A dog or cat with somebody standing in front of it goes with the ground marks, under the people; else over them.
+      for (let i = 0; i < pets.count; i++) if (covered(pets.list[i], order)) drawPet(pets.list[i], size);
       if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
-      const order = city.citizens.order(kinoState);
       for (let i = 0; i < order.length; i++) {
         const p = order[i];
         if (p === kinoState) continue; // Kino is in the sprite batch
         const n = cellOf(p), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
         if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH);
         gl.person(p.x, p.y, p.z - 8, left, n % 32, n / 32 | 0, mirrored(p), LEAN);
+      }
+      for (let i = 0; i < pets.count; i++) {
+        const p = pets.list[i], k = p.kind === "cat" ? 0.36 : 0.48;
+        gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4);
+        if (!covered(p, order)) drawPet(p, size);
       }
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
@@ -515,6 +529,19 @@ const play = (() => {
     if (pose === POSE.NONE) return gl.sprite(x, y, 12, size, size, state.frame, dir, shade);
     const i = dir * 5 + FIGHT_K[pose];
     gl.sprite(x + KINO_FIGHT.dx[i] / 64 * size, y, 12, size, size, KINO_FIGHT.col + i % KINO_FIGHT.cols, KINO_FIGHT.row + Math.floor(i / KINO_FIGHT.cols), shade);
+  }
+  // Somebody nearer the camera whose figure reaches over the animal.
+  function covered(pet, order) {
+    for (let i = 0; i < order.length; i++) {
+      const q = order[i];
+      if (q.y > pet.y && q.y - pet.y < 26 && Math.abs(q.x - pet.x) < 14) return true;
+    }
+    return false;
+  }
+  // Side views face right in the sheet: mirrored by swapping u.
+  function drawPet(p, size) {
+    const i = PETS[p.kind][p.coat] + poseOf(p), col = petCol(i), row = petRow(i), flip = p.mirror && (p.sit ? p.view !== 0 : p.view === 1);
+    gl.quad(p.x, p.y, 4, size, size, (col + (flip ? 1 : 0)) / SHEET.cols, row / SHEET.rows, (col + (flip ? 0 : 1)) / SHEET.cols, (row + 1) / SHEET.rows);
   }
   // Birds face right in the sheet: mirrored by swapping u.
   function drawBird(b, size) {

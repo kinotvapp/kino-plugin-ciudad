@@ -61,7 +61,7 @@ test("code-made TV sounds have the right lengths and are not silent or clipped",
 
 test("the fight sounds: their lengths, within +-1, the same on every load, starting and ending near 0", () => {
   const a = make().sfx.buffers, b = make().sfx.buffers;
-  for (const [name, secs] of [["swing", 0.12], ["punch", 0.14], ["kick", 0.2], ["bump", 0.12], ["splash", 0.5], ["flap", 0.35], ["bark", 0.3]]) {
+  for (const [name, secs] of [["swing", 0.12], ["punch", 0.14], ["kick", 0.2], ["bump", 0.12], ["splash", 0.5], ["flap", 0.35], ["bark", 0.24]]) {
     assert.equal(a[name]?.length, Math.round(secs * SR), name);
     assert.equal(a[name].sampleRate, SR, name);
     const d = a[name].getChannelData(0);

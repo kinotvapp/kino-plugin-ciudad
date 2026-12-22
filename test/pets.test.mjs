@@ -42,6 +42,7 @@ test("six in ten owners have their dog out; it is the dog of their card", () => 
   assert.equal(one.count, 1);
   const d = one.list[0];
   assert.deepEqual([d.kind, d.coat, d.name, d.owner], ["dog", "golden", "Toby", 7]);
+  assert.ok(dist(d, o) >= 12 && kindAt(d) === WALK, "beside them, not under them");
 });
 
 test("the dog walks in its owner's steps: round walls, over the crosswalk, never through or alone", () => {

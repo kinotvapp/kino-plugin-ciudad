@@ -7,7 +7,7 @@ import { sound } from "./kit/engine.mjs";
 export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~2.5 MB in memory
 const FILES = ["passby-car", "passby-bus", "passby-moto", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience"];
 /** Code-made TV and fight sounds and their lengths in seconds. */
-export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.3 };
+export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
 const AMB_FADE = 0.8, DUCK = 0.3; // s; master gain while another app ducks us
 // The ambience loop's real length (manifest.json contentDuration; a test keeps them equal). A decoder that keeps the MP3
@@ -190,7 +190,7 @@ function tvSound(ac, name, secs) {
       }
       v *= Math.min(1, (secs - ts) / 0.03);
     } else if (name === "bark") { // two short woofs: a falling sawtooth with grit, the second lower
-      const second = ts >= 0.16, u = (second ? ts - 0.16 : ts) / 0.11;
+      const second = ts >= 0.13, u = (second ? ts - 0.13 : ts) / 0.1;
       ph += 2 * Math.PI * (second ? 380 : 460) * (1 - 0.45 * Math.min(1, u)) / SR;
       lp += (noise() - lp) * 0.3;
       v = u < 1 ? (0.32 * ((ph / Math.PI) % 2 - 1) + 0.3 * lp) * Math.sin(Math.PI * u) : 0;
