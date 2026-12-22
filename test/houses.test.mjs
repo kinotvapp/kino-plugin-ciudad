@@ -12,6 +12,8 @@ const cell = (u0) => ({ u0, v0: 0, u1: u0 + 120, v1: 60 });
 const PROPS = {
   tree: { w: 64, h: 80, solid: { dx: -5, dy: 32, w: 10, h: 8 }, cells: [cell(4), cell(132)] },
   bush: { w: 26, h: 20, solid: null, cells: [cell(260)] },
+  pot: { w: 14, h: 15, solid: null, cells: [cell(516)] },
+  bike: { w: 12, h: 20, solid: null, cells: [cell(644)] },
   tank: { w: 22, h: 30, solid: { dx: -11, dy: -15, w: 22, h: 30 }, cells: [cell(388)] },
 };
 const O = { tile: 32, floorH: 32 };
@@ -87,12 +89,13 @@ test("booth: a 24 high box with its own top and side, and a solid", () => {
   assert.deepEqual(s.solids, [{ x: 30, y: 40, w: 28, h: 28 }]);
 });
 
-test("props: decals centred on the point, atlas uv below y 1024, nearer ones higher, solids from the footprint", () => {
+test("props: decals centred on the point, atlas uv below y 1024, one height above the walls, solids from the footprint", () => {
   const s = scene(obj("tree", 200, 300, 0, 0, { variant: 1 }), obj("bush", 200, 500, 0, 0), obj("tree", 200, 3500, 0, 0));
   const [a, b, c] = s.decals;
   assert.deepEqual(rect(a), [168, 260, 232, 340]);
   assert.deepEqual(a.uv, { u0: 132 / 1024, v0: 1024 / 2048, u1: 252 / 1024, v1: 1084 / 2048 });
-  assert.ok(a.z > 14 && a.z < b.z && b.z < c.z && c.z < 64);
+  assert.deepEqual([a.z, b.z, c.z], [16, 16, 16]);
+  for (const t of ["pot", "bike"]) { const z = scene(obj(t, 200, 300, 0, 0)).decals[0].z; assert.ok(z > 1 && z < 4, `${t} under the people`); }
   assert.deepEqual(s.solids, [{ x: 195, y: 332, w: 10, h: 8 }, { x: 195, y: 3532, w: 10, h: 8 }]);
 });
 

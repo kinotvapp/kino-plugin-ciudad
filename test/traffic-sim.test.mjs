@@ -28,7 +28,7 @@ for (const j of signals.junctions) for (const x of j.cells) inJ[x.r * cols + x.c
 const CYCLE = Math.max(...signals.junctions.map((j) => j.cycle));
 const CYCLE4 = signals.junctions.find((j) => j.approaches.length === 4).cycle, CYCLE_T = signals.junctions.find((j) => j.approaches.length === 3).cycle;
 // the junctions of the old centre, in the same order as before the barrio, so the scenarios below stay put
-const centreJ = signals.junctions.filter((j) => j.cells[0].c <= 108);
+const centreJ = signals.junctions.filter((j) => j.cells[0].c <= 108), barrioJ = signals.junctions.filter((j) => j.cells[0].c > 108);
 // the kind of junction (3 or 4 approaches) whose stop line comes first on a car's route, 0 if none in its plan
 function nextJunction(c) {
   for (let p = 0; p < c.ahead.length + 2; p++) {
@@ -56,7 +56,7 @@ function turnsLeft(c, s) {
 
 // camera radii as main.js computes them while Kino runs on a 2400x1080 phone
 const cam = { x: 0, y: 0, w: 0, h: 0 };
-const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), { c: 4, r: 4 }];
+const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), { c: 4, r: 4 }, ...[4, 13].map((k) => barrioJ[k].cells[0])];
 const spots = spotCells.map(({ c, r }) => {
   clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   return [cam.x, cam.y];

@@ -40,9 +40,9 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       else line(x + LINE, y + (h - LINE) / 2, x1 - LINE, y + (h + LINE) / 2);
     } else if (Object.hasOwn(PROPS, type)) {
       const d = PROPS[type], px = d.cells[(p.variant ?? 0) % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;
-      // Ground props: above the walls, nearer (larger bottom y) over farther, under 64 for maps up to 6000 tall.
-      // Roof props: clear of the 3 high parapet.
-      const z = p.z === undefined ? 16 + (y + d.h / 2) / 128 : p.z + 15; // above the tallest roof detail (14)
+      // Ground props share one height above the walls: their art never overlaps, and one low height keeps the art over
+      // its footprint. Pots and bikes stand on sidewalks: under the people (z 4 up). Roof props clear the roof details (14).
+      const z = p.z !== undefined ? p.z + 15 : type === "pot" || type === "bike" ? 3 : 16;
       flat(x0, y0, x0 + d.w, y0 + d.h, z, { u0: px.u0 / PROPS_W, v0: (PROPS_Y + px.v0) / ATLAS_H, u1: px.u1 / PROPS_W, v1: (PROPS_Y + px.v1) / ATLAS_H });
       if (p.z === undefined && d.solid) solids.push({ x: x + d.solid.dx, y: y + d.solid.dy, w: d.solid.w, h: d.solid.h });
     }

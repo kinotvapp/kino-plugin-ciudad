@@ -27,8 +27,8 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 14672,
-      "sha256": "482dbc29a54832a84a9116c6e81e91837173bd1edbcc14edc943df94ac1ecc17"
+      "bytes": 14748,
+      "sha256": "8f38374b56d84eceac00dbfe99926ccff15d267ccacc6b874d2f0866865d1a2d"
     },
     {
       "path": "game/collide.mjs",
@@ -57,8 +57,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 3428,
-      "sha256": "ed38013b772b725447bd6831a504261779b6fd4a5ddbbc473f9c574b1632ccae"
+      "bytes": 3490,
+      "sha256": "d55e5ccf06ecf0bf7ee6854591e38b8cc7cd703fa0d19a8479a6281258be870e"
     },
     {
       "path": "game/index.html",

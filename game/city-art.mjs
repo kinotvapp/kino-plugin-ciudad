@@ -219,7 +219,7 @@ export function paintAtlas(ctx, size = 1024, height = size) {
     ctx.drawImage(cv, x0 - GUT, y0 + art - 1, side, 1, x0 - GUT, y0 + art, side, GUT);
     return { u0: x0 / size, v0: y0 / height, u1: (x0 + art) / size, v1: (y0 + art) / height };
   };
-  const slot = () => { const s = n++; return [(s % per) * CELL, Math.floor(s / per) * CELL]; };
+  const slot = () => { const s = n++; if (s >= per * per) throw new Error("city-art: the painted atlas is full"); return [(s % per) * CELL, Math.floor(s / per) * CELL]; };
   const cell = (painters, id) => { const [x, y] = slot(); return paint(painters[id], x + GUT, y + GUT, CELL); };
   // The upper half of the atlas is nearly full: flat low-detail cells share a slot, four 64 px quarters each.
   const quarters = (painters) => {

@@ -3,6 +3,7 @@
 Reads tools/props/{yard,street,plaza,pets}-sheet.png and tools/cars/vehicles-sheet.png (owner art).
 Usage: python tools/cut_props.py [--check]
 """
+import io
 import sys
 from pathlib import Path
 import numpy as np
@@ -242,18 +243,23 @@ def palettise(sheet):
     return out
 
 
-def build():
+def outputs():
     sheet, mjs = compose()
+    png = io.BytesIO()
+    palettise(sheet).save(png, "PNG", optimize=True)
+    return png.getvalue(), mjs.encode("utf-8")
+
+
+def build():
+    png, mjs = outputs()
     PROPS_PNG.parent.mkdir(parents=True, exist_ok=True)
-    palettise(sheet).save(PROPS_PNG, optimize=True)
-    PROPS_MJS.write_bytes(mjs.encode("utf-8"))
+    PROPS_PNG.write_bytes(png)
+    PROPS_MJS.write_bytes(mjs)
     print(f"wrote {PROPS_PNG} ({PROPS_PNG.stat().st_size // 1024} KB) and {PROPS_MJS}")
 
 
 def check():
-    before = (PROPS_PNG.read_bytes(), PROPS_MJS.read_bytes())
-    build()
-    assert before == (PROPS_PNG.read_bytes(), PROPS_MJS.read_bytes()), "outputs were stale"
+    assert outputs() == (PROPS_PNG.read_bytes(), PROPS_MJS.read_bytes()), "outputs are stale"
     print("check ok")
 
 
