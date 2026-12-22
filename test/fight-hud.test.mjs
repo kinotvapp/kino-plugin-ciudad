@@ -60,6 +60,22 @@ test('radius 30 at (viewW - 46, viewH - 46), following the layout', () => {
   assert.equal(punches(), 2);
 });
 
+test('the same 30 px above and below the centre', () => {
+  const { target, punches } = make();
+  for (const y of [314 - 31, 314 + 31]) { target.down(1, 594, y); target.up(1, 594, y); }
+  assert.equal(punches(), 0);
+  for (const y of [314 - 29, 314 + 29]) { target.down(1, 594, y); target.up(1, 594, y); }
+  assert.equal(punches(), 2);
+});
+
+test('dispose stops it reacting', () => {
+  const { target, button, punches } = make();
+  button.dispose();
+  target.down(1, 594, 314);
+  assert.equal(punches(), 0);
+  assert.equal(button.held, false);
+});
+
 test('never takes the joystick finger, and takes its own from a joystick made after it', () => {
   const target = fakeTarget(), P = pointers({ target });
   let punches = 0;
