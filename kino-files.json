@@ -467,8 +467,8 @@
     },
     {
       "path": "game/story-cast.mjs",
-      "bytes": 1614,
-      "sha256": "401c1be87511ef77c96d5b2a8c40daaa6cb0cb2d0e9f09ba505ba7ccc817d693"
+      "bytes": 1657,
+      "sha256": "0a74fb834b507c73f671f0e83d1ff989cf159e5efc6e6e973b2712e4d19b6501"
     },
     {
       "path": "game/story-data.mjs",

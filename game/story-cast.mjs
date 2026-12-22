@@ -2,7 +2,7 @@
 // to them; if not, they turn up at their spot. Their day goes on once the story has nothing more for them.
 // createStoryCast({ citizens, summon, story }) -> { update(dt, area, fresh = false) -> them, if they are in the streets, or null }
 //   summon(id, x, y, by, fresh): presence.mjs's: held under `by`, or false: tried again.
-//   area: where people live. fresh: the screen is black or has just been, so they may turn up in view. After presence.update.
+//   area: where people live. fresh: the screen is black, so they may turn up in view. After presence.update.
 const OURS = "story", TRY_MS = 250;
 
 export function createStoryCast({ citizens, summon, story }) {
@@ -20,8 +20,8 @@ export function createStoryCast({ citizens, summon, story }) {
       }
       wait -= dt;
       if (id < 0 || (wait > 0 && !fresh)) return them;
-      // Never held in the street, where nobody can be talked to, nor while they run from something.
-      if (them ? citizens.held(them) || citizens.inStreet(them) || them.scared > 0 : !inside(area, to.x, to.y)) return them;
+      // Never held in the street, where nobody can be talked to, nor while they run away, go after Kino or are on their way out.
+      if (them ? citizens.held(them) || citizens.inStreet(them) || them.scared > 0 || them.after > 0 || them.gone : !inside(area, to.x, to.y)) return them;
       wait = TRY_MS;
       summon(id, them?.x ?? to.x, them?.y ?? to.y, OURS, fresh);
       return them;

@@ -61,12 +61,12 @@ test("in the streets already: they wait where they are, even far from their spot
   assert.deepEqual([p.by, p.x, p.y], ["story", 90, 80]);
 });
 
-test("crossing the street or running away: first they finish", () => {
-  for (const busy of [{ street: true }, { scared: 900 }]) {
+test("crossing the street, running away, after Kino or leaving: first they finish", () => {
+  for (const busy of [{ street: true }, { scared: 900 }, { after: 900 }, { gone: true }]) {
     const p = { id: 7, x: 90, y: 80, ...busy }, w = world(carlos(), [p]);
     assert.equal(w.cast.update(16, AREA), p);
     assert.ok(!p.held);
-    p.street = false; p.scared = 0;
+    p.street = p.gone = false; p.scared = p.after = 0;
     w.cast.update(16, AREA);
     assert.equal(p.by, "story");
   }
