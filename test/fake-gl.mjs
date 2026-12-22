@@ -11,7 +11,7 @@ const CONSTANTS = {
   VERTEX_SHADER: 35633, FRAGMENT_SHADER: 35632, COMPILE_STATUS: 35713, LINK_STATUS: 35714,
 };
 
-const PLAIN = ["shaderSource", "compileShader", "linkProgram", "bindAttribLocation", "uniform1i", "enable", "cullFace",
+const PLAIN = ["shaderSource", "compileShader", "linkProgram", "bindAttribLocation", "uniform1i", "enable", "disable", "cullFace",
   "frontFace", "clearColor", "clear", "viewport", "enableVertexAttribArray", "vertexAttribPointer", "activeTexture",
   "texParameteri", "generateMipmap"];
 

@@ -1,0 +1,689 @@
+import { DIR } from "./lanes.mjs";
+
+const CRUISE = { car: 150, moto: 170, heavy: 110 };
+const ACCEL = 120, BRAKE = 400, STOP_BRAKE = BRAKE / 2, GAP = 20, V_TURN = 60, TRIES = 20, MAX_DT = 100, BREAK_MS = 20000, SLOW = 20, AHEAD = 3;
+// PLAN: route nodes known ahead (a stop line, its junction and the cells after it are held in one go);
+// TAILS: cells behind the last node that a long body still covers
+const PLAN = 24, TAILS = 4, QUEUE = 320;
+// the cells around a turn cell, as (a, b): a steps along the old heading, b along the new one. The 8 next to it come
+// first; a long nose or tail reaches some of the 16 two cells out.
+const AROUND = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, -1, 1, -1, -1, 1];
+for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) if (Math.abs(a) === 2 || Math.abs(b) === 2) AROUND.push(a, b);
+const NEAR = AROUND.length / 2;
+
+// A corner's 2r of track maps onto its quarter circle (pi r / 2 long): the body eases to 2/3 of the track speed at the
+// apex and back, with no step at either end. Angle reached after s of the 2r.
+const KA = Math.PI / 2 * (1 - Math.PI / 4);
+const arcAngle = (s, r) => (s - KA * 2 * r / Math.PI * (1 - Math.cos(Math.PI * s / (2 * r)))) / r;
+
+// Which of AROUND a turn sweeps (bit k = cell k) for a len x wid body on tile-sized cells. The body rides the curve
+// pose() draws: its centre on a quarter circle of radius tile / 2 about the turn cell's inner corner, heading along the
+// tangent (straight before and after, along the lanes). A cell counts if the body gets more than 1 u into it (a body
+// there keeps 1 u inside its lane cell, the test allows 2).
+function swingMask(len, wid, tile) {
+  const h = tile / 2;
+  let mask = 0;
+  for (let s = 0; s <= tile; s += 0.5) {
+    const t = arcAngle(s, h), hx = Math.sin(t), hy = Math.cos(t), qx = hy, qy = -hx, px = h - h * hy, py = h * hx - h;
+    for (let k = 0; k < NEAR; k++) {
+      if (mask & (1 << k)) continue;
+      const dx = AROUND[k * 2 + 1] * tile - px, dy = AROUND[k * 2] * tile - py; // cell centre from the body centre (x along b, y along a)
+      let apart = false;
+      for (let ax = 0; ax < 4 && !apart; ax++) {
+        const ux = ax === 0 ? 1 : ax === 1 ? 0 : ax === 2 ? hx : qx, uy = ax === 0 ? 0 : ax === 1 ? 1 : ax === 2 ? hy : qy;
+        const body = len / 2 * Math.abs(hx * ux + hy * uy) + wid / 2 * Math.abs(qx * ux + qy * uy), cell = h * (Math.abs(ux) + Math.abs(uy));
+        apart = Math.abs(dx * ux + dy * uy) > body + cell - 1;
+      }
+      if (!apart) mask |= 1 << k;
+    }
+  }
+  return mask;
+}
+
+function mulberry32(a) {
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// signals (optional, from signals.mjs): cars stop at red and keep junctions clear; without it there are no lights.
+export { swingMask }; // for tests
+
+const TAU = Math.PI * 2;
+export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1, signals = null }) {
+  const rng = mulberry32(seed);
+  const nodes = lanes.nodes;
+  const half = tile / 2;
+  const cars = [];
+  const stats = { breakerFires: 0, redEntries: 0 };
+  let now = 0, step = 0; // this frame's clock and dt (s)
+  let total = 0;
+  for (const v of vehicles) total += v.weight ?? 1;
+  const swings = new Map(signals ? vehicles.map((v) => [v, swingMask(v.length, v.width, tile)]) : []);
+  for (let i = 0; i < count; i++) {
+    let roll = rng() * total, vehicle = vehicles[vehicles.length - 1];
+    for (const v of vehicles) { roll -= v.weight ?? 1; if (roll < 0) { vehicle = v; break; } }
+    cars.push({
+      // x, y, angle, hx, hy: the body (pose()); tx, ty: its point on the track of node centres, which the rules use;
+      // ux, uy: the leg being driven; ix, iy: the last leg finished; arc: on a corner's curve
+      x: -1e9, y: -1e9, angle: 0, speed: 0, vehicle, hx: 0, hy: -1, tx: 0, ty: 0, ux: 0, uy: -1, ix: 0, iy: -1, arc: false,
+      cruise: CRUISE[vehicle.kind] * (0.9 + 0.2 * rng()), placed: false, wait: 0,
+      from: -1, to: -1, ahead: new Int32Array(PLAN), nres: 0, cf: -1, ct: -1,
+      tailK: new Int32Array(TAILS), tailD: new Float64Array(TAILS), ntail: 0,
+      boxS: -1, boxQ: 0, swC: -1, swK: new Int32Array(NEAR), nsw: 0, swing: swings.get(vehicle) ?? 0, lineS: -1, lineF: 0, held: false, blk: -1, lead: -1, move: 0, skip: -1,
+      blockedByKino: false, kinoMs: 0, // stopping for Kino (setObstacle), and for how long (ms)
+    });
+  }
+
+  const cx = (n) => nodes[n].c * tile + half;
+  const cy = (n) => nodes[n].r * tile + half;
+  const seg = (a, b) => Math.hypot(cx(b) - cx(a), cy(b) - cy(a));
+
+  // Reservation grid: 0 free, else car index + 1. Only junction-like cells (several nodes, or a node with several
+  // links) are contested; a plain lane cell never needs one, which keeps queues on straight streets flowing.
+  const cols = lanes.cols, size = cols * lanes.rows;
+  const owner = new Int16Array(size);
+  const contested = new Uint8Array(size);
+  const seen = new Uint8Array(size);
+  const cellOf = (n) => nodes[n].r * cols + nodes[n].c;
+  for (let n = 0; n < nodes.length; n++) {
+    const k = cellOf(n);
+    if (seen[k] || nodes[n].next.length > 1 || nodes[n].prev.length > 1) contested[k] = 1;
+    seen[k] = 1;
+  }
+  // With signals the junction cells, the crosswalk run before them and the cells after them (as many as the longest
+  // body needs) are contested too. A car enters past a stop node only with that whole box held; nobody spawns in it.
+  const inJ = new Uint8Array(size), noSpawn = new Uint8Array(size);
+  const stopOf = signals ? signals.stopOf : null;
+  const straightNext = (n) => { for (const m of nodes[n].next) if (nodes[m].dir === nodes[n].dir) return m; return -1; };
+  // cells after a junction a box holds: a follower stops GAP behind whatever is beyond them, so the whole body (L + GAP) must fit
+  const exitCells = (v) => Math.ceil((v.length + GAP) / tile);
+  if (signals) {
+    let most = 1;
+    for (const v of vehicles) most = Math.max(most, exitCells(v));
+    signals.junctions.forEach((j) => { for (const x of j.cells) { const k = x.r * cols + x.c; inJ[k] = noSpawn[k] = contested[k] = 1; } });
+    // a turn swings into the lane cells around a junction cell (swingMask): a body there must be visible as an owner,
+    // even where a stop node touches the junction (no crosswalk between)
+    for (const j of signals.junctions) for (const x of j.cells) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const c = x.c + dc, r = x.r + dr;
+      if (c >= 0 && r >= 0 && c < cols && r < lanes.rows && seen[r * cols + c]) contested[r * cols + c] = 1;
+    }
+    // a plain bend (no signal) swings bodies into its neighbours the same way
+    for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)] && nodes[n].next.some((m) => cellOf(m) === cellOf(n))) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const c = nodes[n].c + dc, r = nodes[n].r + dr;
+      if (c >= 0 && r >= 0 && c < cols && r < lanes.rows && seen[r * cols + c]) contested[r * cols + c] = 1;
+    }
+    // ... and those a long body sweeps two cells out from a turn, so a car waiting there owns them too
+    let sweep = 0;
+    for (const m of swings.values()) sweep |= m;
+    for (let n = 0; n < nodes.length; n++) for (const m of nodes[n].next) { // junction cells and plain bends
+      if (cellOf(m) !== cellOf(n)) continue;
+      for (let s2 = 8; s2 < NEAR; s2++) { const k = swept(n, m, s2); if (sweep & (1 << s2) && k >= 0 && seen[k]) contested[k] = 1; }
+    }
+    for (let n = 0; n < nodes.length; n++) {
+      if (stopOf[n] >= 0) for (let m = straightNext(n), g = 0; m >= 0 && g < 8 && !inJ[cellOf(m)]; m = straightNext(m), g++) noSpawn[cellOf(m)] = contested[cellOf(m)] = 1;
+      if (inJ[cellOf(n)]) for (const m0 of nodes[n].next) for (let m = m0, g = 0; m >= 0 && g < most && !inJ[cellOf(m)]; m = straightNext(m), g++) contested[cellOf(m)] = 1;
+    }
+  }
+
+  // Heavy vehicles never turn left at a light, and the outer ring lane is entered and left only by a left at a T: a bus
+  // placed there would circle it until taken off. They are placed only on the largest set of lanes they can drive from
+  // any one to any other (straight and right moves through junctions; a bend's turn, then straight on).
+  const heavyOk = new Uint8Array(nodes.length).fill(1);
+  if (signals) {
+    const out = nodes.map(() => []), inn = nodes.map(() => []);
+    const add = (n, x) => { out[n].push(x); inn[x].push(n); };
+    for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)]) for (const m of nodes[n].next) {
+      if (inJ[cellOf(m)]) { for (const k of [0, 1]) { const x = signals.exitOf(m, k); if (x >= 0) add(n, x); } }
+      else if (cellOf(m) === cellOf(n)) { const x = straightNext(m); if (x >= 0) add(n, x); }
+      else add(n, m);
+    }
+    const reach = (s0, adj) => { const seen = new Uint8Array(nodes.length), todo = [s0]; seen[s0] = 1; while (todo.length) for (const x of adj[todo.pop()]) if (!seen[x]) { seen[x] = 1; todo.push(x); } return seen; };
+    const done = new Uint8Array(nodes.length);
+    for (let s0 = 0, half = 0; s0 < nodes.length; s0++) {
+      if (inJ[cellOf(s0)] || done[s0] || !inn[s0].length) continue;
+      if (!half) for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)]) half += 0.5;
+      const f = reach(s0, out), b = reach(s0, inn);
+      let size = 0;
+      for (let n = 0; n < nodes.length; n++) if (f[n] && b[n]) { size++; done[n] = 1; }
+      if (size > half) { for (let n = 0; n < nodes.length; n++) heavyOk[n] = f[n] & b[n]; break; }
+    }
+  }
+
+  // cell AROUND[s2] of the turn from node b onto node n (same cell), -1 off the map
+  function swept(b, n, s2) {
+    const da = DIR[nodes[b].dir], db = DIR[nodes[n].dir], sa = AROUND[s2 * 2], sb = AROUND[s2 * 2 + 1];
+    const c = nodes[n].c + sa * da[0] + sb * db[0], r = nodes[n].r + sa * da[1] + sb * db[1];
+    return c < 0 || r < 0 || c >= cols || r >= lanes.rows ? -1 : r * cols + c;
+  }
+  const claim = (i, k) => { if (!contested[k] || owner[k] === i + 1) return true; if (owner[k] !== 0) return false; owner[k] = i + 1; return true; };
+  function holds(car, k) {
+    if (k === car.cf || k === car.ct) return true;
+    for (let q = 0; q < car.nres; q++) if (cellOf(car.ahead[q]) === k) return true;
+    for (let q = 0; q < car.ntail; q++) if (car.tailK[q] === k) return true;
+    for (let q = 0; q < car.nsw; q++) if (car.swK[q] === k) return true;
+    return false;
+  }
+  const drop = (car, i, k) => { if (k >= 0 && owner[k] === i + 1 && !holds(car, k)) owner[k] = 0; };
+  const free = (i, k) => { if (k >= 0 && owner[k] === i + 1) owner[k] = 0; };
+  function releaseAll(car, i) {
+    free(i, car.cf); free(i, car.ct);
+    for (let q = 0; q < car.nres; q++) free(i, cellOf(car.ahead[q]));
+    for (let q = 0; q < car.ntail; q++) free(i, car.tailK[q]);
+    for (let q = 0; q < car.nsw; q++) free(i, car.swK[q]);
+    car.cf = car.ct = -1; car.nres = car.ntail = car.nsw = 0; car.boxS = car.lineS = car.swC = -1;
+  }
+  // the cells a turn swings the body through go once the turn cell is behind us (only the tail may still be on it)
+  function releaseSwing(car, i, force) {
+    if (!force) {
+      if (car.cf === car.swC || car.ct === car.swC) return;
+      for (let q = 0; q < car.nres; q++) if (cellOf(car.ahead[q]) === car.swC) return;
+    }
+    const n = car.nsw;
+    car.nsw = 0; car.swC = -1;
+    for (let q = 0; q < n; q++) drop(car, i, car.swK[q]);
+  }
+  // a contested cell behind the car stays held until the tail has left it
+  function addTail(car, i, k, d) {
+    if (car.ntail === TAILS) removeTail(car, i, 0);
+    car.tailK[car.ntail] = k; car.tailD[car.ntail++] = d;
+  }
+  function removeTail(car, i, q) {
+    const k = car.tailK[q];
+    car.tailK.copyWithin(q, q + 1, car.ntail); car.tailD.copyWithin(q, q + 1, car.ntail); car.ntail--;
+    drop(car, i, k);
+  }
+
+  // index of a car holding one of plan nodes [a, b)'s contested cells, -1 if none
+  function conflict(car, i, a, b) {
+    for (let q = a; q < b; q++) { const k = cellOf(car.ahead[q]); if (contested[k] && owner[k] !== 0 && owner[k] !== i + 1) return owner[k] - 1; }
+    return -1;
+  }
+  // path distance from the car to plan node q (q = -1: `to`)
+  function pathTo(car, q) {
+    let d = Math.hypot(cx(car.to) - car.tx, cy(car.to) - car.ty), prev = car.to;
+    for (let p = 0; p <= q; p++) { d += seg(prev, car.ahead[p]); prev = car.ahead[p]; }
+    return d;
+  }
+  // the move (0 straight, 1 right, 3 left) of the route from plan node q (-1: `to`) through the junction past stop node s
+  function moveOf(car, s, q) {
+    const d = nodes[s].dir;
+    let inside = false;
+    for (let p = q; p < PLAN; p++) {
+      const n = p < 0 ? car.to : car.ahead[p];
+      if (inJ[cellOf(n)]) inside = true; else if (inside) return 0;
+      if (nodes[n].dir !== d) return (nodes[n].dir - d + 4) % 4;
+    }
+    return 0;
+  }
+  // the light stop node s shows this car: the left arrow if it turns left there, else the straight-and-right lamp
+  const light = (car, s, q) => (moveOf(car, s, q) === 3 ? signals.leftStateOf(s, now) : signals.stateOf(s, now));
+  // red, or yellow while the nose can still stop by the line `room` ahead, says stop (the light for the route from plan
+  // node q on). With the line one node ahead a car also stops by the centre of `to` at the latest (nothing past it is
+  // held), which for a motorbike comes first: it must not get there in a frame it starts faster than one frame's brake
+  // (speed is lowered by BRAKE * step, then moves).
+  function mustStop(car, s, q, room) {
+    const st = light(car, s, q), v = car.speed;
+    if (st <= 0 || v * v / (2 * BRAKE) > room) return false;
+    if (s !== car.to || step === 0) return true;
+    const d = brakeDist(v);
+    return d === 0 || d < pathTo(car, -1);
+  }
+  // distance covered braking at BRAKE from speed v, starting this frame (speed is lowered by BRAKE * step, then moves)
+  function brakeDist(v) {
+    if (step === 0) return 0;
+    const b = BRAKE * step, m = Math.ceil(v / b) - 1; // frames that start faster than b
+    return m <= 0 ? 0 : step * (m * v - b * m * (m + 1) / 2);
+  }
+  const stopBefore = (car, q) => signals !== null && stopOf[q === 0 ? car.to : car.ahead[q - 1]] >= 0;
+
+  // Hold the cells of the next AHEAD nodes: braking from cruise speed with a long nose needs more than one cell of
+  // notice. All missing cells are taken together or none (no hold-and-wait, so cars do not lock each other inside a
+  // junction); a car that has waited too long takes them anyway (brief overlap accepted). Past a stop node only the
+  // whole box goes (openBox).
+  function tryReserve(car, i) {
+    if (car.nres >= AHEAD) return;
+    let e = car.nres;
+    while (e < AHEAD && !stopBefore(car, e)) e++;
+    if (signals && e > car.nres) {
+      // never past the car ahead on our route: a follower holding the cell its leader needs next would lock them both
+      leadRoom(car, i, pathTo(car, e - 1) + half);
+      while (e > car.nres && pathTo(car, e - 1) + half > leadAt) e--;
+      if (e < AHEAD && !stopBefore(car, e)) car.blk = leadCar;
+      e = bendRoom(car, i, e);
+    }
+    if (e > car.nres) {
+      const c = conflict(car, i, car.nres, e);
+      if (c >= 0) { car.blk = c; if (car.wait <= BREAK_MS) return; stats.breakerFires++; }
+      // a plain bend (no stop line) holds the cells its turn swings the body through, like a junction box does
+      let tc = -1, nsw = 0;
+      if (!car.nsw) for (let r = car.nres; r < e && tc < 0; r++) {
+        const n = car.ahead[r], b = r > 0 ? car.ahead[r - 1] : car.to;
+        if (inJ[cellOf(n)] || cellOf(n) !== cellOf(b) || nodes[n].dir === nodes[b].dir) continue;
+        tc = cellOf(n);
+        for (let s2 = 0; s2 < NEAR; s2++) {
+          if (!(car.swing & (1 << s2))) continue;
+          const k = swept(b, n, s2);
+          if (k < 0) continue;
+          if (owner[k] !== 0 && owner[k] !== i + 1) { car.blk = owner[k] - 1; if (car.wait <= BREAK_MS) return; stats.breakerFires++; nsw = 0; break; }
+          if (contested[k]) car.swK[nsw++] = k;
+        }
+      }
+      for (; car.nres < e; car.nres++) claim(i, cellOf(car.ahead[car.nres]));
+      for (let r = 0; r < nsw; r++) claim(i, car.swK[r]);
+      if (nsw) { car.nsw = nsw; car.swC = tc; }
+    }
+    if (car.nres < AHEAD && stopBefore(car, car.nres)) openBox(car, i, car.nres);
+  }
+  // A plain bend is kept clear like a junction: the run of contested cells around it is entered only with room for the
+  // whole body after it, even if the car ahead stops now, so a queue that backs up into the bend never parks in the cells
+  // the other lane's turn sweeps. Returns the window end, cut to where the run starts if there is no room.
+  function bendRoom(car, i, e) {
+    for (let r = car.nres; r < e; r++) {
+      const k = cellOf(car.ahead[r]), back = r > 0 ? car.ahead[r - 1] : car.to;
+      if (!contested[k] || inJ[k] || (contested[cellOf(back)] && !inJ[cellOf(back)])) continue; // not the start of a run
+      let z = r, bend = false;
+      for (; z + 1 < PLAN && contested[cellOf(car.ahead[z + 1])] && !inJ[cellOf(car.ahead[z + 1])]; z++) {
+        const n = car.ahead[z + 1];
+        if (cellOf(n) === cellOf(car.ahead[z]) && nodes[n].dir !== nodes[car.ahead[z]].dir) bend = true;
+      }
+      if (!bend) { r = z; continue; }
+      const out = pathTo(car, z) + half + car.vehicle.length;
+      leadRoom(car, i, out + GAP);
+      if (leadCar >= 0 && leadAt - cars[leadCar].vehicle.length / 2 - GAP < out) { car.blk = leadCar; return r; }
+      return e;
+    }
+    return e;
+  }
+
+  // Box rule: leaving stop node S (plan q - 1) needs every cell up to the junction, through it and enough after it for
+  // the whole body, all at once; on red, or yellow with room to stop, the car waits at the line instead (and notes what
+  // would block its box, so a gridlock through a car waiting at a light shows in the chain of blockers: inLine).
+  function openBox(car, i, q) {
+    const s = q === 0 ? car.to : car.ahead[q - 1], line = pathTo(car, q - 1) + half;
+    const held = mustStop(car, s, q, line - car.vehicle.length / 2);
+    if (held) {
+      car.held = true;
+      // a move whose green went by with its way out blocked is given up for another one, rather than waiting a whole cycle
+      if (car.skip >= 0) { skip = car.skip; keep = car.skip; car.skip = -1; for (let r = q; r < PLAN; r++) extend(car, r); skip = keep = -1; }
+    }
+    if (queued(car, i, line)) return; // the box is for the first car in line, not one stuck behind it
+    if (car.nsw) return; // the last turn still holds its swept cells (short block): wait at the line until it lets go
+    const need = exitCells(car.vehicle);
+    let p = q, out = 0, last = -1;
+    while (p < PLAN && !inJ[cellOf(car.ahead[p])] && p - q < 8) p++;
+    while (p < PLAN && inJ[cellOf(car.ahead[p])]) p++;
+    for (; p < PLAN && out < need; p++) {
+      const k = cellOf(car.ahead[p]);
+      if (k !== last) { out++; last = k; }
+      if (stopOf[car.ahead[p]] >= 0) { out = need; p++; break; } // the next junction's line: its own box takes over
+    }
+    if (out < need) return; // shortcut: a box longer than the plan never opens; PLAN covers 3x3 junctions with one turn
+    // A turn swings the body's ends (a bus's by up to ~20 u) into some of the cells around the turn cell (swingMask). A
+    // turner holds those too.
+    let c = conflict(car, i, q, p), tc = -1, nsw = 0;
+    for (let r = q + 1; r < p && c < 0 && tc < 0; r++) {
+      const n = car.ahead[r], b = car.ahead[r - 1];
+      if (!inJ[cellOf(n)] || nodes[n].dir === nodes[b].dir) continue;
+      tc = cellOf(n);
+      for (let s2 = 0; s2 < NEAR; s2++) {
+        if (!(car.swing & (1 << s2))) continue;
+        const k = swept(b, n, s2);
+        if (k < 0) continue;
+        const o = owner[k];
+        if (o !== 0 && o !== i + 1) { c = o - 1; break; }
+        if (contested[k]) car.swK[nsw++] = k;
+      }
+    }
+    if (held) { if (c >= 0) car.blk = c; return; }
+    if (c >= 0) {
+      car.blk = c;
+      car.skip = moveOf(car, s, q);
+      // the route past the line is not held yet: draw it again, so a blocked turn or exit can give way to the other one
+      if (car.wait <= BREAK_MS) { redraw = s; keep = car.skip; for (let r = q; r < PLAN; r++) extend(car, r); redraw = keep = -1; return; }
+      stats.breakerFires++;
+    }
+    for (let r = q; r < p; r++) claim(i, cellOf(car.ahead[r]));
+    for (let r = 0; r < nsw; r++) claim(i, car.swK[r]);
+    car.nsw = nsw; car.swC = tc;
+    car.nres = p; car.boxS = s; car.boxQ = q; car.skip = -1;
+  }
+
+  // follow: the nearest car ahead on our route (this lane and the ones it turns into within `look`) gives the room left
+  // to stop behind it with GAP to spare; crossing cars are the reservations' job
+  let leadAt = Infinity, leadCar = -1; // set by leadRoom: route distance to the nearest car centre ahead, and its index
+  function leadRoom(car, i, look) {
+    const len = car.vehicle.length;
+    let best = Infinity;
+    leadAt = Infinity; leadCar = -1;
+    for (let j = 0; j < cars.length; j++) {
+      const o = cars[j];
+      if (j === i || !o.placed) continue;
+      const reach = look + o.vehicle.length / 2;
+      if (Math.abs(o.tx - car.tx) > reach + half || Math.abs(o.ty - car.ty) > reach + half) continue;
+      let x0 = car.tx, y0 = car.ty, s0 = 0, px = 0, py = 0, bend = 0;
+      for (let q = -1; q < PLAN && s0 <= reach; q++) {
+        const n = q < 0 ? car.to : car.ahead[q], x1 = cx(n), y1 = cy(n), L = Math.hypot(x1 - x0, y1 - y0);
+        if (L > 1e-6) {
+          const ux = (x1 - x0) / L, uy = (y1 - y0) / L, dx = o.tx - x0, dy = o.ty - y0, a = dx * ux + dy * uy;
+          if ((px || py) && ux * px + uy * py < 0.99) bend = half; // past a corner the other body's side faces us
+          if ((q < 0 ? a > 0 : a >= 0) && a <= L && s0 + a <= reach && Math.abs(dx * -uy + dy * ux) <= half && o.hx * ux + o.hy * uy >= 0.5) {
+            best = Math.min(best, s0 + a - len / 2 - o.vehicle.length / 2 - GAP - bend);
+            if (s0 + a < leadAt) { leadAt = s0 + a; leadCar = j; }
+            break;
+          }
+          s0 += L; px = ux; py = uy;
+        }
+        x0 = x1; y0 = y1;
+      }
+    }
+    return best;
+  }
+
+  // a car ahead in our lane whose tail has not passed the line `line` ahead of us
+  function queued(car, i, line) {
+    for (let j = 0; j < cars.length; j++) {
+      const o = cars[j];
+      if (j === i || !o.placed || o.hx * car.ux + o.hy * car.uy < 0.5) continue;
+      const dx = o.tx - car.tx, dy = o.ty - car.ty, along = dx * car.ux + dy * car.uy;
+      if (along > 0 && along <= line + o.vehicle.length / 2 && Math.abs(dx * -car.uy + dy * car.ux) <= half) return true;
+    }
+    return false;
+  }
+
+  // Kino (setObstacle): his box, or null while he is off. obOn: some of his box is on a lane cell (never all on a sidewalk).
+  let ob = null, obX = 0, obY = 0, obOn = false;
+  // route distance from the track point to Kino's near edge when his box overlaps the corridor ahead of the nose (half a
+  // lane each side of the route's centre line) within `look`; Infinity if not
+  function kinoEdge(car, look) {
+    const ex = ob.w / 2, ey = ob.h / 2, nose = car.vehicle.length / 2;
+    let x0 = car.tx, y0 = car.ty, s0 = 0;
+    for (let q = -1; q < PLAN && s0 <= look; q++) {
+      const n = q < 0 ? car.to : car.ahead[q], x1 = cx(n), y1 = cy(n), L = Math.hypot(x1 - x0, y1 - y0);
+      if (L > 1e-6) {
+        const ux = (x1 - x0) / L, uy = (y1 - y0) / L, dx = obX - x0, dy = obY - y0, a = dx * ux + dy * uy;
+        const ea = ex * Math.abs(ux) + ey * Math.abs(uy), ep = ex * Math.abs(uy) + ey * Math.abs(ux);
+        if (Math.abs(dx * -uy + dy * ux) < half + ep && a + ea >= 0 && a - ea <= L && s0 + a + ea > nose) return s0 + a - ea <= look ? s0 + a - ea : Infinity;
+        s0 += L;
+      }
+      x0 = x1; y0 = y1;
+    }
+    return Infinity;
+  }
+
+  function pickNext(car, from, straightOnly) {
+    const nx = nodes[from].next, dir = nodes[from].dir;
+    if (nx.length === 1) return nx[0];
+    let straight = -1;
+    for (let k = 0; k < nx.length; k++) if (nodes[nx[k]].dir === dir) straight = nx[k];
+    if (signals && inJ[cellOf(from)]) {
+      // at a signal the car keeps the move it picked at the junction's first node: turn where that move turns, else on
+      if (!straightOnly && car.move) { const t = signals.turnAt(from, car.move); if (t >= 0) return t; }
+      return straight >= 0 ? straight : nx[0]; // shortcut: no straight way only where the picked move turns; a stale move (put()) takes the first link
+    }
+    if (straight < 0) return nx[(rng() * nx.length) | 0];
+    if (straightOnly || rng() < 0.5) return straight;
+    let k = (rng() * (nx.length - 1)) | 0;
+    if (nx[k] === straight) k = nx.length - 1; // straight is skipped; the others share the rest evenly
+    return nx[k];
+  }
+  // A move through a signalled junction, picked at its first node: straight 40 %, right 30 %, left 30 % among those the
+  // junction has (signals.exitOf: never a U-turn; a left only at a T, on its own arrow: light()). A route drawn again at the line
+  // (redraw: its stop node) only swaps to a move that is green now, a move given up (skip) is left out, and with nothing
+  // else allowed the move it had (keep) stays: a swap to a red move would wait a whole cycle.
+  let redraw = -1, skip = -1, keep = -1;
+  const greenNow = (k) => redraw < 0 || (k === 3 ? signals.leftStateOf(redraw, now) : signals.stateOf(redraw, now)) === 0;
+  function pickMove(car, e) {
+    const st = skip !== 0 && signals.exitOf(e, 0) >= 0 && greenNow(0) ? 0.4 : 0, rt = skip !== 1 && signals.exitOf(e, 1) >= 0 && greenNow(1) ? 0.3 : 0;
+    // shortcut: a bus or truck turning left (a one-cell quarter circle in the far junction cell) swings ~5 u over the sidewalk
+    // corner, so heavy vehicles go straight or right; upgrade with a wider left-turn curve
+    const lt = skip !== 3 && car.vehicle.kind !== "heavy" && signals.exitOf(e, 3) >= 0 && greenNow(3) ? 0.3 : 0;
+    const k = keep;
+    redraw = skip = keep = -1; // only the junction right after the line
+    if (st + rt + lt === 0) return k < 0 ? 0 : k; // nothing else allowed: the move it had (none: straight on)
+    const x = rng() * (st + rt + lt);
+    return x < st ? 0 : x < st + rt ? 1 : 3;
+  }
+  // one turn per junction crossing: no loops inside a box, so its route always fits the plan
+  function turned(car, q) {
+    for (let p = q; p >= 0; p--) {
+      const a = car.ahead[p], b = p > 0 ? car.ahead[p - 1] : car.to;
+      if (!inJ[cellOf(a)]) return false;
+      if (nodes[a].dir !== nodes[b].dir) return true;
+    }
+    return false;
+  }
+  // a bend (outside junctions) gets one turn per cell too: the link back to the cell's other lane would make a 2-cycle
+  const sameCell = (car, q) => cellOf(q === 0 ? car.to : car.ahead[q - 1]) === cellOf(q === 0 ? car.from : q === 1 ? car.to : car.ahead[q - 2]);
+  const extend = (car, q) => {
+    const from = q === 0 ? car.to : car.ahead[q - 1];
+    if (signals && inJ[cellOf(from)] && !inJ[cellOf(q === 0 ? car.from : q === 1 ? car.to : car.ahead[q - 2])]) car.move = pickMove(car, from);
+    car.ahead[q] = pickNext(car, from, signals !== null && (turned(car, q - 1) || sameCell(car, q)));
+  };
+
+  // The body: the track point, except within `half` of a corner, where it rides the quarter circle of radius `half`
+  // that joins the two legs (inside the turn cell; a U-turn's two corners make a half loop), heading along its tangent.
+  // shortcut: corners are right angles, as every link on this grid is; a bend of another angle needs its own fillet.
+  function pose(car) {
+    const tx = cx(car.to), ty = cy(car.to), dTo = Math.hypot(tx - car.tx, ty - car.ty);
+    if (dTo > 1e-6) { car.ux = (tx - car.tx) / dTo; car.uy = (ty - car.ty) / dTo; } // the move loop may stop on a node
+    let vx = 0, vy = 0, ax = car.ux, ay = car.uy, bx = 0, by = 0, s = -1;
+    if (dTo < half) { // a corner at `to`: the next leg is toward the first plan node elsewhere
+      for (let q = 0; q < PLAN; q++) {
+        const n = car.ahead[q], L = Math.hypot(cx(n) - tx, cy(n) - ty);
+        if (L > 1e-6) { bx = (cx(n) - tx) / L; by = (cy(n) - ty) / L; break; }
+      }
+      if (ax * bx + ay * by < 0.99) { vx = tx; vy = ty; s = half - dTo; }
+    }
+    if (s < 0) { // a corner at `from`: we came in along the last leg
+      const fx = cx(car.from), fy = cy(car.from), dFrom = Math.hypot(car.tx - fx, car.ty - fy);
+      if (dFrom < half && car.ux * car.ix + car.uy * car.iy < 0.99) { vx = fx; vy = fy; ax = car.ix; ay = car.iy; bx = car.ux; by = car.uy; s = half + dFrom; }
+    }
+    car.arc = s >= 0;
+    if (car.arc) {
+      const t = arcAngle(s, half), c = Math.cos(t), sn = Math.sin(t);
+      car.x = vx + half * (bx - ax - bx * c + ax * sn); car.y = vy + half * (by - ay - by * c + ay * sn);
+      car.hx = ax * c + bx * sn; car.hy = ay * c + by * sn;
+    } else { car.x = car.tx; car.y = car.ty; car.hx = car.ux; car.hy = car.uy; }
+    car.angle = Math.atan2(car.hx, -car.hy);
+    if (car.angle < 0) car.angle += TAU;
+  }
+  // route distance from the track point to where the next corner's curve starts: 0 on a curve, Infinity past `look`
+  function curveAhead(car, look) {
+    if (car.arc) return 0;
+    let x0 = car.tx, y0 = car.ty, ux = 0, uy = 0, d = 0;
+    for (let q = -1; q < PLAN && d <= look + half; q++) {
+      const n = q < 0 ? car.to : car.ahead[q], x1 = cx(n), y1 = cy(n), L = Math.hypot(x1 - x0, y1 - y0);
+      if (L < 1e-6) continue;
+      const vx = (x1 - x0) / L, vy = (y1 - y0) / L;
+      if ((ux || uy) && ux * vx + uy * vy < 0.99) return Math.max(0, d - half);
+      d += L; ux = vx; uy = vy; x0 = x1; y0 = y1;
+    }
+    return Infinity;
+  }
+
+  function start(car, i, n, to, after) {
+    car.from = n; car.to = to; car.wait = 0; car.placed = true; car.skip = -1;
+    car.ahead[0] = after;
+    for (let q = 1; q < PLAN; q++) extend(car, q);
+    car.cf = cellOf(n); car.ct = cellOf(to); car.nres = car.ntail = 0; car.boxS = car.lineS = -1;
+    claim(i, car.cf); claim(i, car.ct);
+    car.speed = car.cruise;
+    tryReserve(car, i);
+    const d = DIR[nodes[n].dir], L = seg(n, to);
+    car.ix = car.ux = d[0]; car.iy = car.uy = d[1];
+    if (L > 1e-6) { car.ux = (cx(to) - cx(n)) / L; car.uy = (cy(to) - cy(n)) / L; }
+    pose(car);
+  }
+
+  function place(car, i, camX, camY, keepR, placeR) {
+    for (let t = 0; t < TRIES; t++) {
+      const n = (rng() * nodes.length) | 0;
+      const x = cx(n), y = cy(n), d = Math.hypot(x - camX, y - camY);
+      if (d < placeR || d > keepR || (car.vehicle.kind === "heavy" && !heavyOk[n])) continue;
+      let ok = true;
+      for (let j = 0; j < cars.length; j++) {
+        const o = cars[j];
+        if (o === car || !o.placed) continue;
+        // room for either car to stop behind the other from its speed
+        const v = Math.max(car.cruise, o.speed), need = (car.vehicle.length + o.vehicle.length) / 2 + GAP + (v * v) / (2 * BRAKE) + 2;
+        if (Math.hypot(o.tx - x, o.ty - y) < need) { ok = false; break; }
+      }
+      if (!ok) continue;
+      const to = pickNext(car, n, false);
+      const k0 = cellOf(n), k1 = cellOf(to);
+      if (noSpawn[k0] || noSpawn[k1] || (contested[k0] && owner[k0] !== 0) || (contested[k1] && owner[k1] !== 0)) continue;
+      car.tx = x; car.ty = y;
+      start(car, i, n, to, pickNext(car, to, signals !== null && cellOf(to) === cellOf(n)));
+      // no popping in already committed to a light, nor at the back of a queue (a car within QUEUE ahead on the route),
+      // nor too near a curve to slow down for it
+      const v2 = car.speed * car.speed, curve = curveAhead(car, v2 / BRAKE);
+      if (car.nres >= AHEAD && car.boxS < 0 && !(signals && leadRoom(car, i, QUEUE) < QUEUE) && 2 * BRAKE * curve >= v2 - V_TURN * V_TURN) return;
+      releaseAll(car, i); car.placed = false; car.x = car.y = -1e9; // would pop in with no room to stop: try another spot
+    }
+  }
+
+  function update(dtMs, camX, camY, keepR, placeR, tMs = 0) {
+    const dt = Math.min(dtMs, MAX_DT) / 1000;
+    now = tMs; step = dt;
+    obOn = false;
+    if (ob) {
+      obX = ob.x + ob.w / 2; obY = ob.y + ob.h / 2;
+      // the cells under his box (far edges exclusive: a box ending on a lane cell's edge is not on it)
+      const c0 = Math.floor(ob.x / tile), c1 = Math.ceil((ob.x + ob.w) / tile) - 1, r0 = Math.floor(ob.y / tile), r1 = Math.ceil((ob.y + ob.h) / tile) - 1;
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (c >= 0 && r >= 0 && c < cols && r < lanes.rows && seen[r * cols + c] === 1) obOn = true;
+    }
+    for (let i = 0; i < cars.length; i++) {
+      const car = cars[i];
+      if (car.placed && Math.hypot(car.x - camX, car.y - camY) > keepR) {
+        releaseAll(car, i); car.placed = false; car.x = car.y = -1e9;
+      }
+      if (!car.placed) place(car, i, camX, camY, keepR, placeR);
+    }
+    for (let i = 0; i < cars.length; i++) {
+      const car = cars[i];
+      if (!car.placed) { car.blockedByKino = false; car.kinoMs = 0; continue; }
+      car.held = false; car.blk = -1;
+      const len = car.vehicle.length, hx = car.hx, hy = car.hy;
+      const room = leadRoom(car, i, len + GAP + (car.speed * car.speed) / (2 * BRAKE));
+      car.lead = leadCar;
+      let target = car.cruise;
+      if (room < Infinity) target = Math.min(target, room > 0 ? Math.sqrt(2 * BRAKE * room) : 0);
+      // curves at V_TURN, braking for them with half the brake
+      const curve = curveAhead(car, (car.speed * car.speed) / BRAKE);
+      if (curve < Infinity) target = Math.min(target, Math.sqrt(V_TURN * V_TURN + BRAKE * curve));
+      // a box taken before the line goes back if the light now says stop and we still can
+      if (car.boxS >= 0) {
+        const r = pathTo(car, car.boxQ - 1) + half - len / 2;
+        if (r < 0) car.boxS = -1;
+        else if (mustStop(car, car.boxS, car.boxQ, r)) {
+          const a = car.boxQ, b = car.nres;
+          car.nres = a; car.boxS = -1;
+          for (let q = a; q < b; q++) drop(car, i, cellOf(car.ahead[q]));
+          if (car.nsw) releaseSwing(car, i, true);
+        }
+      }
+      // reservations: stop with the nose short of the first cell we do not hold (never past the centre of `to` without ahead[0])
+      if (car.nres < AHEAD) {
+        tryReserve(car, i);
+        if (car.nres < AHEAD) {
+          const dTo = Math.hypot(cx(car.to) - car.tx, cy(car.to) - car.ty);
+          // one frame of anticipation: braking starts before the stop point is within reach, never after
+          let r = Math.max(0, pathTo(car, car.nres) - len / 2 - half - 2 - car.speed * dt);
+          if (car.nres === 0) r = Math.max(0, Math.min(r, dTo - car.speed * dt));
+          target = Math.min(target, Math.sqrt(STOP_BRAKE * r)); // half the brake: the stop point can move up to a cell nearer when nres drops
+        }
+      }
+      // Kino in the corridor: brake to stop GAP behind him. One that cannot stop in time brakes as hard as it can and
+      // still hits him (the game's hit test), slower. Blocked: sure to stop short of him (a car this slow always is), and
+      // so until he leaves the corridor; the honk clock (kinoMs) runs once it is slow.
+      let kino = false;
+      if (obOn) {
+        const v = car.speed, e = kinoEdge(car, len / 2 + v * v / (2 * BRAKE) + GAP + half);
+        if (e < Infinity) {
+          target = Math.min(target, Math.sqrt(2 * BRAKE * Math.max(0, e - len / 2 - GAP - v * dt)));
+          kino = car.blockedByKino || v < SLOW || brakeDist(v) < e - len / 2 - 1;
+        }
+      }
+      car.kinoMs = !kino ? 0 : car.speed < SLOW ? car.kinoMs + dt * 1000 : car.kinoMs;
+      car.blockedByKino = kino;
+      if (car.speed < target) car.speed = Math.min(target, car.speed + ACCEL * dt);
+      else car.speed = Math.max(target, car.speed - BRAKE * dt);
+
+      let rem = car.speed * dt, moved = 0;
+      for (let k = 0; k < 8; k++) {
+        const tx = cx(car.to), ty = cy(car.to), dx = tx - car.tx, dy = ty - car.ty, d = Math.hypot(dx, dy);
+        if (d > 1e-6) { car.ux = dx / d; car.uy = dy / d; }
+        if (d > rem && d > 1e-6) { car.tx += car.ux * rem; car.ty += car.uy * rem; moved += rem; break; }
+        if (car.nres === 0) { car.tx = tx; car.ty = ty; moved += d; car.speed = 0; break; } // wait at the centre until the next cell is ours
+        car.tx = tx; car.ty = ty; rem -= d; moved += d; car.ix = car.ux; car.iy = car.uy;
+        const old = car.cf, back = seg(car.from, car.to);
+        car.from = car.to; car.cf = car.ct; car.to = car.ahead[0]; car.ct = cellOf(car.to);
+        claim(i, car.ct); // already ours unless the gridlock breaker pushed us through
+        car.ahead.copyWithin(0, 1); extend(car, PLAN - 1);
+        car.nres--;
+        if (car.boxS >= 0 && --car.boxQ < 0) car.boxS = -1;
+        if (signals && old !== car.cf && contested[old]) addTail(car, i, old, back - moved); // tailD gets this frame's `moved` below
+        else drop(car, i, old);
+        tryReserve(car, i);
+      }
+      for (let q = 0; q < car.ntail;) {
+        car.tailD[q] += moved;
+        if (car.tailD[q] - half > len / 2 + 2) removeTail(car, i, q); else q++;
+      }
+      // The breaker clock runs only while a crossing car's reservation holds us back, not a light or a queue ahead. It is
+      // reset by moving or by following the car ahead in our lane; at a red, or while the cars holding us back end at a
+      // light or a moving car, it pauses: a gridlock running through cars that wait at lights adds up over the cycles.
+      // Waiting for Kino (or for a car that waits for him) is not a gridlock: it pauses too.
+      const b = car.blk >= 0 ? cars[car.blk] : null;
+      if (car.speed >= SLOW || car.nres >= AHEAD || (signals && b && b.hx * hx + b.hy * hy >= 0.5)) car.wait = 0;
+      else if (!car.held && !kino && !(signals && b && inLine(i))) car.wait += dt * 1000;
+      if (car.nsw) releaseSwing(car, i, false);
+      if (signals) countRedEntry(car, len);
+      pose(car);
+    }
+  }
+
+  // The cars holding car i back (each one's blocker, else the car it follows) end at one that moves, or at one first at
+  // a red with its way through free: a queue that drains, not a gridlock. A chain back to i, or into a stopped car
+  // nothing holds and no light stops, is one.
+  function inLine(i) {
+    let j = cars[i].blk;
+    for (let g = 0; g < cars.length && j >= 0 && j !== i; g++) {
+      const o = cars[j];
+      if (o.speed >= SLOW || o.blockedByKino) return true;
+      const next = o.blk >= 0 ? o.blk : o.lead;
+      if (next < 0) return o.held;
+      j = next;
+    }
+    return false;
+  }
+
+  // a red entry: the nose crosses a stop node's line (its cell edge toward the junction) while the car's light is red
+  function countRedEntry(car, len) {
+    const dTo = Math.hypot(cx(car.to) - car.tx, cy(car.to) - car.ty);
+    let s = -1, dist = 0, q = 0;
+    if (stopOf[car.from] >= 0) { s = car.from; dist = dTo - seg(car.from, car.to); q = -1; }
+    else if (stopOf[car.to] >= 0) { s = car.to; dist = dTo; }
+    if (s < 0) return;
+    const f = len / 2 - dist - half;
+    if (s === car.lineS && car.lineF <= 0 && f > 0 && light(car, s, q) === 2) stats.redEntries++;
+    car.lineS = s; car.lineF = f;
+  }
+
+  // snap car i to node n heading for `to`, then `after` (tests and scripted scenes)
+  function put(i, x, y, n, to, after) {
+    const car = cars[i];
+    releaseAll(car, i);
+    car.tx = x; car.ty = y;
+    start(car, i, n, to, after);
+  }
+
+  /** Kino's box { x, y, w, h } (read each update, kept by reference), or null while he is off. */
+  const setObstacle = (box) => { ob = box; };
+
+  return { cars, update, put, stats, setObstacle };
+}

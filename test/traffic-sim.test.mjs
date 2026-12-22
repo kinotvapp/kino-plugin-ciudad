@@ -1,0 +1,335 @@
+// Long traffic simulations on the real city with lights: no car-car overlap, no red-light entry (a left turn obeys its
+// arrow), no gridlock breaker, no car stopped inside a junction, no U-turn at a light, left turns at T junctions only,
+// the outer ring lane gets cars in and out, waits under the junction's cycle + 10 s, >= 40 % of car-frames moving.
+// Seeds 1-3 x 20/40 cars x 10 min take ~10 s; KINO_SIM_FULL=1 also prints the numbers.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { loadTiled } from "../game/kit/tiled.mjs";
+import { buildLanes, DIR, laneRoad, laneCells } from "../game/lanes.mjs";
+import { carOverlaps, HIT_MIN_SPEED } from "../game/hit.mjs";
+import { buildSignals } from "../game/signals.mjs";
+import { createTraffic } from "../game/traffic.mjs";
+import { VEHICLES } from "../game/vehicles.mjs";
+import { FOV, Z_RUN, placeRadius, keepRadius } from "../game/camera.mjs";
+import { clampCamera } from "../game/kit/td-math.mjs";
+
+const FULL = !!process.env.KINO_SIM_FULL;
+const SEEDS = [1, 2, 3], COUNTS = [20, 40], SIM_MS = 10 * 60000, STEP = 16, T = 32;
+const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
+const map = await load("../game/assets/city.tmj");
+const { cols, rows } = map;
+const gid = (c, r) => map.tileAt("ground", c, r)?.id;
+const lanes = buildLanes(cols, rows, laneRoad(map));
+const signals = buildSignals(lanes, cols, rows, (c, r) => gid(c, r) === 3);
+const nodes = lanes.nodes;
+const inJ = new Uint8Array(cols * rows);
+for (const j of signals.junctions) for (const x of j.cells) inJ[x.r * cols + x.c] = j.approaches.length; // 3 a T, 4 a 4-way
+const CYCLE = Math.max(...signals.junctions.map((j) => j.cycle));
+const CYCLE4 = signals.junctions.find((j) => j.approaches.length === 4).cycle, CYCLE_T = signals.junctions.find((j) => j.approaches.length === 3).cycle;
+// the kind of junction (3 or 4 approaches) whose stop line comes first on a car's route, 0 if none in its plan
+function nextJunction(c) {
+  for (let p = 0; p < c.ahead.length + 2; p++) {
+    const n = p === 0 ? c.from : p === 1 ? c.to : c.ahead[p - 2];
+    if (signals.stopOf[n] >= 0) return signals.junctions[signals.stopOf[n] >> 2].approaches.length;
+  }
+  return 0;
+}
+// the outer lane of the ring road (counter-clockwise: west on top, south on the left, east at the bottom, north on the right)
+let cMin = Infinity, cMax = -1, rMin = Infinity, rMax = -1;
+for (const n of nodes) { cMin = Math.min(cMin, n.c); cMax = Math.max(cMax, n.c); rMin = Math.min(rMin, n.r); rMax = Math.max(rMax, n.r); }
+const outer = nodes.map((n) => (n.r === rMin && n.dir === 3) || (n.c === cMin && n.dir === 2) || (n.r === rMax && n.dir === 1) || (n.c === cMax && n.dir === 0));
+// does the route after stop node s turn left inside the junction it leads to? (route: from, to, then the plan)
+function turnsLeft(c, s) {
+  const d = nodes[s].dir;
+  let inside = false, p = c.from === s ? 0 : c.to === s ? 1 : -1;
+  if (p < 0) { p = c.ahead.indexOf(s) + 2; if (p < 2) return false; }
+  for (p++; p < c.ahead.length + 2; p++) {
+    const n = nodes[p === 1 ? c.to : c.ahead[p - 2]];
+    if (inJ[n.r * cols + n.c]) inside = true; else if (inside) return false;
+    if (n.dir === (d + 3) % 4) return true;
+  }
+  return false;
+}
+
+// camera radii as main.js computes them while Kino runs on a 2400x1080 phone
+const cam = { x: 0, y: 0, w: 0, h: 0 };
+const spotCells = [...[0, 8, 17, 26, 34].map((k) => signals.junctions[k].cells[0]), { c: 4, r: 4 }];
+const spots = spotCells.map(({ c, r }) => {
+  clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
+  return [cam.x, cam.y];
+});
+const halfDiag = Math.hypot(cam.w, cam.h) / 2, KEEP = keepRadius(halfDiag), PLACE = placeRadius(halfDiag);
+// Kino on the sidewalk cell nearest each camera spot that borders a lane, his 8 u box pressed against the curb
+const lane = laneCells(lanes), isLane = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && lane[r * cols + c] === 1;
+function curbBox(c0, r0) {
+  for (let R = 0; R < 20; R++) for (let r = r0 - R; r <= r0 + R; r++) for (let c = c0 - R; c <= c0 + R; c++) {
+    if (Math.max(Math.abs(c - c0), Math.abs(r - r0)) !== R || c < 0 || r < 0 || c >= cols || r >= rows || isLane(c, r)) continue;
+    for (const [dc, dr] of DIR) if (isLane(c + dc, r + dr)) return { x: c * T + 12 + dc * 12, y: r * T + 12 + dr * 12, w: 8, h: 8 };
+  }
+  throw new Error("no sidewalk near " + c0 + "," + r0);
+}
+const curbs = spotCells.map(({ c, r }) => curbBox(c, r));
+
+// penetration depth of two cars' oriented bodies (separating axis test); <= 0 means apart
+function depth(a, b) {
+  let min = Infinity;
+  const sa = Math.sin(a.angle), ca = Math.cos(a.angle), sb = Math.sin(b.angle), cb = Math.cos(b.angle);
+  const axes = [[sa, -ca], [ca, sa], [sb, -cb], [cb, sb]];
+  for (const [nx, ny] of axes) {
+    const ra = a.vehicle.length / 2 * Math.abs(sa * nx - ca * ny) + a.vehicle.width / 2 * Math.abs(ca * nx + sa * ny);
+    const rb = b.vehicle.length / 2 * Math.abs(sb * nx - cb * ny) + b.vehicle.width / 2 * Math.abs(cb * nx + sb * ny);
+    min = Math.min(min, ra + rb - Math.abs((b.x - a.x) * nx + (b.y - a.y) * ny));
+  }
+  return min;
+}
+
+// a frame where the body turned: heading change, speed, and (on a junction cell) the body corners, 1 u in, on road cells.
+// Turns off junction cells are the ring road's 4 corner bends.
+const isRoad = (c, r) => (gid(c, r) === 0 || gid(c, r) === 3) && !map.tileAt("buildings", c, r);
+function turnMetrics(m, c, before, mx, my, moved) {
+  const sa = Math.sin(c.angle), ca = Math.cos(c.angle);
+  if (moved > 0.3) m.slip = Math.max(m.slip, Math.acos(Math.min(1, (mx * sa - my * ca) / moved)) * 180 / Math.PI);
+  let d = c.angle - before;
+  d = Math.abs(d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * 180 / Math.PI;
+  if (d <= 0.01) return;
+  m.turnFrames++; m.turnRate = Math.max(m.turnRate, d); m.turnSpeed = Math.max(m.turnSpeed, c.speed);
+  const l = c.vehicle.length / 2 - 2, w = c.vehicle.width / 2 - 2; // body corners pulled 2 u in: no deeper than 2 u off road
+  m.roadChecks++;
+  if (!inJ[Math.floor(c.y / T) * cols + Math.floor(c.x / T)]) m.cornerChecks++;
+  for (const [u, v] of [[l, w], [l, -w], [-l, w], [-l, -w]]) {
+    const x = c.x + sa * u + ca * v, y = c.y - ca * u + sa * v;
+    if (!isRoad(Math.floor(x / T), Math.floor(y / T))) m.offRoad++;
+  }
+}
+
+function simulate(seed, count) {
+  const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals });
+  const m = { kinoBlocked: 0, overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, leftTurns: 0, leftsAt4: 0, heavyOuter: 0, maxWait4: 0, maxWaitT: 0, ringIn: 0, ringOut: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0, roadChecks: 0, cornerChecks: 0 };
+  const wait = new Float64Array(count), px = new Float64Array(count), py = new Float64Array(count), pa = new Float64Array(count);
+  const pf = new Int32Array(count).fill(-1), pt = new Int32Array(count).fill(-1), pn = new Int32Array(count).fill(-1);
+  const lastTo = new Int32Array(count), ref = new Int32Array(count).fill(-1), front = new Float64Array(count), dir = new Int8Array(count).fill(-1), was = new Uint8Array(count);
+  const per = SIM_MS / spots.length, drop = new Float64Array(count);
+  for (let t = 0; t < SIM_MS; t += STEP) {
+    const [x, y] = spots[Math.floor(t / per)];
+    tr.setObstacle(curbs[Math.floor(t / per)]);
+    tr.update(STEP, x, y, KEEP, PLACE, t + STEP);
+    const now = t + STEP;
+    for (let i = 0; i < count; i++) {
+      const c = tr.cars[i];
+      // a car taken off and placed again in one frame is a jump too: it moved farther than its speed allows, backwards, or
+      // its route does not continue the last one
+      const mx = c.x - px[i], my = c.y - py[i], moved = Math.hypot(mx, my), back = mx * Math.sin(pa[i]) - my * Math.cos(pa[i]) < 0;
+      const jumped = !c.placed || moved > Math.max(drop[i], c.speed) * STEP / 1000 + 0.5 || back || (c.from !== pf[i] && c.from !== pt[i] && c.from !== pn[i]);
+      px[i] = c.x; py[i] = c.y; pf[i] = c.from; pt[i] = c.to; pn[i] = c.ahead[0];
+      if (jumped) { drop[i] = c.speed; wait[i] = 0; ref[i] = -1; dir[i] = -1; was[i] = 1; pa[i] = c.angle; if (!c.placed) continue; }
+      else turnMetrics(m, c, pa[i], mx, my, moved);
+      pa[i] = c.angle;
+      m.frames++;
+      if (c.blockedByKino) m.kinoBlocked++;
+      if (drop[i] - c.speed > 400 * STEP / 1000 + 1e-6) m.snaps++;
+      drop[i] = c.speed;
+      if (c.speed > 20) { m.moving++; wait[i] = 0; } else {
+        m.maxWait = Math.max(m.maxWait, wait[i] += STEP);
+        const k = nextJunction(c);
+        if (k === 4) m.maxWait4 = Math.max(m.maxWait4, wait[i]); else if (k === 3) m.maxWaitT = Math.max(m.maxWaitT, wait[i]);
+      }
+      const at = (k) => inJ[Math.floor((c.y + c.hy * k) / T) * cols + Math.floor((c.x + c.hx * k) / T)];
+      const here = at(0), half = c.vehicle.length / 2 - 2; // 2 u in from the ends: the stop line is the junction edge
+      if (c.speed <= 20 && (here || at(half) || at(-half))) m.stoppedInJunction++; // centre, nose or tail on a junction cell // same threshold as waiting / moving
+      if (here && !was[i]) m.junctionEntries++;
+      was[i] = here;
+      // a U-turn (the lane we head for reverses) or a left turn (it swings counter-clockwise) while on a junction cell
+      const d = nodes[c.to].dir;
+      if (dir[i] >= 0 && d === (dir[i] + 2) % 4 && here) m.bannedTurns++;
+      if (dir[i] >= 0 && d === (dir[i] + 3) % 4 && here) { m.leftTurns++; if (here === 4) m.leftsAt4++; }
+      dir[i] = d;
+      if (!jumped && c.to !== lastTo[i]) { if (outer[c.to] && !outer[lastTo[i]]) m.ringIn++; if (!outer[c.to] && outer[lastTo[i]]) m.ringOut++; }
+      lastTo[i] = c.to;
+      if (c.vehicle.kind === "heavy" && (outer[c.from] || outer[c.to])) m.heavyOuter++; // no left turn, so it could never leave
+      // red entry, measured here independently of the traffic module: the front crosses the stop line on red
+      if (signals.stopOf[c.to] >= 0 && c.to !== ref[i]) { ref[i] = c.to; front[i] = -Infinity; }
+      if (ref[i] >= 0) {
+        const s = nodes[ref[i]], [dx, dy] = DIR[s.dir];
+        const lx = s.c * T + 16 + dx * 16, ly = s.r * T + 16 + dy * 16;
+        const f = (c.x + c.hx * c.vehicle.length / 2 - lx) * dx + (c.y + c.hy * c.vehicle.length / 2 - ly) * dy;
+        if (front[i] <= 0 && f > 0 && (turnsLeft(c, ref[i]) ? signals.leftStateOf : signals.stateOf)(ref[i], now) === 2) m.redEntries++;
+        front[i] = f;
+        if (f > 2 * T) ref[i] = -1;
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      const a = tr.cars[i];
+      if (!a.placed) continue;
+      for (let j = i + 1; j < count; j++) {
+        const b = tr.cars[j];
+        if (!b.placed || Math.abs(a.x - b.x) > 90 || Math.abs(a.y - b.y) > 90) continue;
+        const d = depth(a, b);
+        if (d > 2) { m.overlaps++; m.worstDepth = Math.max(m.worstDepth, d); }
+      }
+    }
+  }
+  m.movingFraction = m.moving / m.frames;
+  m.breakerFires = tr.stats.breakerFires;
+  m.statsRedEntries = tr.stats.redEntries;
+  return m;
+}
+
+for (const seed of SEEDS) for (const count of COUNTS) {
+  test(`real city, seed ${seed}, ${count} cars, 10 min: no overlap, no red entry, no jam`, () => {
+    const m = simulate(seed, count);
+    if (FULL) console.log(`seed ${seed} cars ${count}`, JSON.stringify({ ...m, movingFraction: +m.movingFraction.toFixed(3) }));
+    assert.equal(m.kinoBlocked, 0, "car-frames stopped by Kino on the sidewalk");
+    assert.equal(m.overlaps, 0, `overlap frames ${m.overlaps}, worst depth ${m.worstDepth.toFixed(1)}`);
+    assert.equal(m.redEntries, 0, "red entries (measured)");
+    assert.equal(m.statsRedEntries, 0, "red entries (stats)");
+    assert.equal(m.breakerFires, 0, "breaker fires");
+    assert.equal(m.stoppedInJunction, 0, "car-frames stopped inside a junction");
+    assert.equal(m.snaps, 0, "frames where speed dropped faster than the brake");
+    assert.equal(m.bannedTurns, 0, "U-turns at signalled junctions");
+    assert.ok(m.leftTurns > m.leftsAt4, "left turns on T arrows");
+    assert.equal(m.leftsAt4, 0, "left turns at 4-way junctions");
+    assert.equal(m.heavyOuter, 0, "bus or truck frames on the outer ring lane");
+    assert.ok(m.ringIn > 0 && m.ringOut > 0, `outer ring lane entered ${m.ringIn}, left ${m.ringOut}`);
+    assert.ok(m.junctionEntries >= 500, `junction entries ${m.junctionEntries}`); // ~1 200 (20 cars) / ~2 200 (40) measured
+    assert.ok(m.maxWait < CYCLE + 10000, `max wait ${m.maxWait} ms`);
+    assert.ok(m.maxWait4 < CYCLE4 + 10000, `max wait before a 4-way ${m.maxWait4} ms`);
+    assert.ok(m.maxWaitT < CYCLE_T + 10000, `max wait before a T ${m.maxWaitT} ms`);
+    assert.ok(m.movingFraction >= 0.4, `moving ${m.movingFraction.toFixed(3)}`);
+    assert.ok(m.turnFrames >= 1000, `turning frames ${m.turnFrames}`);
+    assert.ok(m.turnRate <= 8, `heading change ${m.turnRate.toFixed(1)} deg/frame`);
+    assert.ok(m.slip <= 15, `body off travel ${m.slip.toFixed(1)} deg`);
+    assert.ok(m.turnSpeed <= 70, `speed while turning ${m.turnSpeed.toFixed(1)}`);
+    assert.ok(m.roadChecks >= 1000, `junction turn frames checked ${m.roadChecks}`);
+    assert.ok(m.cornerChecks >= 20, `ring corner turn frames ${m.cornerChecks}`);
+    assert.equal(m.offRoad, 0, "body corners off road while turning in a junction");
+  });
+}
+
+// the ring road's corner bends: cells outside junctions where a link changes direction
+const corners = new Map();
+for (const n of nodes) if (!inJ[n.r * cols + n.c] && n.next.some((j) => nodes[j].dir !== n.dir)) corners.set(n.r * cols + n.c, { c: n.c, r: n.r });
+
+// dense fleet with the camera parked on a corner: a bend allows one turn per cell, so no 2-cycle phantom turn jams it
+test("ring corners: 30 cars, camera on each corner, no breaker, no overlap, no snap, slow and smooth turns", () => {
+  assert.ok(corners.size >= 4, `ring corner cells ${corners.size}`);
+  const count = 30, ms = 3 * 60000, tot = { fires: 0, overlaps: 0, snaps: 0, turnSpeed: 0, turnRate: 0, turnFrames: 0, worst: 0 };
+  for (const { c: cc, r: rr } of corners.values()) {
+    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed: 1, signals });
+    const px = new Float64Array(count), py = new Float64Array(count), pa = new Float64Array(count), pv = new Float64Array(count), was = new Uint8Array(count);
+    for (let t = 0; t < ms; t += STEP) {
+      tr.update(STEP, cc * T + 16, rr * T + 16, 700, 400, t + STEP);
+      for (let i = 0; i < count; i++) {
+        const a = tr.cars[i];
+        if (!a.placed) { was[i] = 0; continue; }
+        const moved = Math.hypot(a.x - px[i], a.y - py[i]);
+        if (was[i] && moved <= Math.max(pv[i], a.speed) * STEP / 1000 + 0.5) { // a placement jump is not a turn
+          if (pv[i] - a.speed > 400 * STEP / 1000 + 1e-6) tot.snaps++;
+          let d = a.angle - pa[i]; d = Math.abs(d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * 180 / Math.PI;
+          if (d > 0.01) { tot.turnFrames++; tot.turnRate = Math.max(tot.turnRate, d); tot.turnSpeed = Math.max(tot.turnSpeed, a.speed); }
+        }
+        was[i] = 1; pv[i] = a.speed; pa[i] = a.angle; px[i] = a.x; py[i] = a.y;
+        for (let j = i + 1; j < count; j++) {
+          const b = tr.cars[j];
+          if (b.placed && Math.abs(a.x - b.x) < 90 && Math.abs(a.y - b.y) < 90 && depth(a, b) > 2) tot.overlaps++;
+        }
+      }
+    }
+    if (FULL) console.log("corner", cc, rr, tr.stats.breakerFires);
+    tot.worst = Math.max(tot.worst, tr.stats.breakerFires);
+    tot.fires += tr.stats.breakerFires;
+  }
+  if (FULL) console.log("corners", corners.size, JSON.stringify(tot));
+  assert.equal(tot.fires, 0, `breaker fires (worst corner ${tot.worst})`);
+  assert.equal(tot.overlaps, 0, "overlap frames");
+  assert.equal(tot.snaps, 0, "speed drops faster than the brake");
+  assert.ok(tot.turnFrames > 0);
+  assert.ok(tot.turnSpeed <= 70, `turn speed ${tot.turnSpeed.toFixed(1)}`);
+  assert.ok(tot.turnRate <= 8, `heading change ${tot.turnRate.toFixed(1)} deg/frame`);
+});
+
+// portrait phone (1080x2400): the placement ring must clear the visible rect and still hold the fleet
+test("portrait screen: no car is placed inside the view, and the fleet stays mostly placed", () => {
+  const pc = { x: 0, y: 0, w: 0, h: 0 }, count = 20;
+  const [sx, sy] = [signals.junctions[17].cells[0].c * T + 16, signals.junctions[17].cells[0].r * T + 16];
+  clampCamera(pc, sx, sy, Z_RUN, FOV, 1080 / 2400, cols * T, rows * T);
+  const hd = Math.hypot(pc.w, pc.h) / 2;
+  const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed: 3, signals });
+  const was = new Uint8Array(count);
+  let placements = 0, inView = 0, placedSum = 0, frames = 0;
+  for (let t = 0; t < 60000; t += STEP) {
+    tr.update(STEP, pc.x, pc.y, keepRadius(hd), placeRadius(hd), t);
+    let n = 0;
+    for (let i = 0; i < count; i++) {
+      const c = tr.cars[i];
+      if (c.placed) n++;
+      if (c.placed && !was[i]) {
+        placements++;
+        const r = Math.hypot(c.vehicle.length, c.vehicle.width) / 2;
+        if (Math.abs(c.x - pc.x) < pc.w / 2 + r && Math.abs(c.y - pc.y) < pc.h / 2 + r) inView++;
+      }
+      was[i] = c.placed ? 1 : 0;
+    }
+    if (t >= 10000) { placedSum += n; frames++; }
+  }
+  assert.ok(placements > 0);
+  assert.equal(inView, 0, "placements inside the visible rect");
+  assert.ok(placedSum / frames >= 0.7 * count, `mean placed ${(placedSum / frames).toFixed(1)}`);
+});
+
+// Kino stands in a lane for a minute (mid-block before a light, and inside a junction), then walks off: cars stop for him
+// (none touches him), nothing overlaps, the breaker never fires, and traffic recovers once he is gone.
+function kinoCaused(tr, c) {
+  for (let g = 0; g <= tr.cars.length && c; g++) {
+    if (c.blockedByKino) return true;
+    const j = c.blk >= 0 ? c.blk : c.lead;
+    c = j >= 0 ? tr.cars[j] : null;
+  }
+  return false;
+}
+const upstream = (n, k) => { for (let g = 0; g < k; g++) n = nodes[n].prev.find((p) => nodes[p].dir === nodes[n].dir) ?? n; return n; };
+const standSpots = [
+  { name: "mid-block", node: upstream(signals.junctions[8].approaches[0].stopNodes[0], 3) },
+  { name: "junction", cell: signals.junctions[17].cells[0] },
+];
+for (const spot of standSpots) {
+  test(`kino stands in a lane (${spot.name}) for a minute: cars stop for him, no overlap, no breaker, traffic recovers`, () => {
+    const { c, r } = spot.cell ?? nodes[spot.node];
+    if (spot.cell) assert.ok(inJ[r * cols + c], "Kino stands on a junction cell");
+    else assert.ok(isLane(c, r) && !inJ[r * cols + c], "Kino stands on a plain lane cell");
+    const kino = { x: c * T + 12, y: r * T + 12, w: 8, h: 8 }, count = 30;
+    clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
+    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed: 1, signals });
+    const wait = new Float64Array(count), m = { blocked: 0, touches: 0, hits: 0, overlaps: 0, stoppedInJunction: 0, kinoWaitsInJunction: 0, maxWaitAfter: 0, moving: 0, frames: 0, longestBlock: 0 };
+    const ON = 20000, OFF = 80000, END = 200000;
+    for (let t = 0; t < END; t += STEP) {
+      const here = t >= ON && t < OFF;
+      tr.setObstacle(here ? kino : null);
+      tr.update(STEP, cam.x, cam.y, KEEP, PLACE, t + STEP);
+      for (let i = 0; i < count; i++) {
+        const a = tr.cars[i];
+        if (!a.placed) { wait[i] = 0; continue; }
+        if (a.blockedByKino) { m.blocked++; m.longestBlock = Math.max(m.longestBlock, a.kinoMs); }
+        if (here && carOverlaps(a, kino)) { m.touches++; if (a.speed >= HIT_MIN_SPEED) m.hits++; }
+        wait[i] = a.speed > 20 ? 0 : wait[i] + STEP;
+        if (t >= OFF) { m.maxWaitAfter = Math.max(m.maxWaitAfter, t - OFF < wait[i] ? t - OFF : wait[i]); } // waits counted from when he leaves
+        if (t >= END - 60000) { m.frames++; if (a.speed > 20) m.moving++; }
+        const at = (k) => inJ[Math.floor((a.y + a.hy * k) / T) * cols + Math.floor((a.x + a.hx * k) / T)], h = a.vehicle.length / 2 - 2;
+        if (a.speed <= 20 && (at(0) || at(h) || at(-h))) { if (kinoCaused(tr, a)) m.kinoWaitsInJunction++; else m.stoppedInJunction++; }
+        for (let j = i + 1; j < count; j++) {
+          const b = tr.cars[j];
+          if (b.placed && Math.abs(a.x - b.x) < 90 && Math.abs(a.y - b.y) < 90 && depth(a, b) > 2) m.overlaps++;
+        }
+      }
+    }
+    m.breakerFires = tr.stats.breakerFires; m.movingFraction = +(m.moving / m.frames).toFixed(3);
+    if (FULL) console.log("kino", spot.name, JSON.stringify(m));
+    assert.ok(m.longestBlock >= 30000, `a car waited for him (longest ${m.longestBlock} ms)`);
+    assert.equal(m.hits, 0, `hits (touches ${m.touches})`);
+    assert.equal(m.overlaps, 0, "car overlap frames");
+    assert.equal(m.breakerFires, 0, "breaker fires");
+    assert.equal(m.stoppedInJunction, 0, "car-frames stopped in a junction not caused by Kino");
+    assert.ok(m.maxWaitAfter < CYCLE + 10000, `longest wait after he left ${m.maxWaitAfter} ms`);
+    assert.ok(m.movingFraction >= 0.4, `moving in the last minute ${m.movingFraction}`);
+  });
+}

@@ -1,12 +1,32 @@
 // Kino Ciudad: Kino walks a top-down city drawn with WebGL (#city); menus, joystick and HUD go on a 2D canvas above (#ui).
 // Everything the page needs is inside this folder (the page has no network): the kit lives in ./kit.
-import { fitScreen, loadAssets, loadTiled, loop, pointers, joystick, world, box, scenes, menu, button, label, t, kinoTheme, fpsMeter } from "./kit/index.mjs";
+import { fitScreen, loadAssets, loop } from "./kit/engine.mjs";
+import { loadTiled } from "./kit/tiled.mjs";
+import { pointers, joystick } from "./kit/touch.mjs";
+import { scenes } from "./kit/scenes.mjs";
+import { menu, button, label, toggle } from "./kit/ui.mjs";
+import { t, kinoTheme } from "./kit/text.mjs";
+import { fpsMeter } from "./kit/debug.mjs";
+import { cameraFx } from "./kit/fx.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
-import { easeTo, groundRect } from "./kit/td-math.mjs";
-import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
+import { FOV, Z_WALK, Z_RUN, kinoDrawSize, placeRadius, keepRadius } from "./camera.mjs";
+import { easeTo, clampCamera } from "./kit/td-math.mjs";
+import { paintAtlas } from "./city-art.mjs";
 import { createWalker } from "./walker.mjs";
-import { cityKinds, createCitizens, cellOf, mirrored } from "./citizens.mjs";
+import { solidGrid, moveBox, isSolidCell } from "./collide.mjs";
+import { createScaler } from "./res-scale.mjs";
+import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
+import { createTraffic } from "./traffic.mjs";
+import { buildSignals } from "./signals.mjs";
+import { VEHICLES, LIGHTS } from "./vehicles.mjs";
+import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
+import { lightVisible, headCorner } from "./light-cull.mjs";
+import { createHealth } from "./health.mjs";
+import { drawHealthMeter, meterKey } from "./health-hud.mjs";
+import { createSfx } from "./sfx.mjs";
+import { formatAudioDiag } from "./audio-diag.mjs";
+import { createSoundEvents } from "./sound-events.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -16,17 +36,22 @@ globalThis.kino ??= {
   },
   app: { exit() {}, onPause() {}, onResume() {}, ready() {} },
   input: { on(cb) { addEventListener("click", (e) => cb({ type: "tap", x: e.clientX, y: e.clientY })); } },
+  storage: { get: async (k) => localStorage.getItem(k), set: async (k, v) => localStorage.setItem(k, v) },
 };
 
-const TILE = 32, FOV = Math.PI / 3, Z_WALK = 333, Z_RUN = 533;
+const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
+const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
 const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() - view.offsetX) / view.scale, y: (cy * dpr() - view.offsetY) / view.scale }) });
-const assets = await loadAssets({ images: { people: "sprites/people.png" } });
+const assets = await loadAssets({ images: { sheet: "sprites/sheet.png" } });
+// Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
+const sfx = createSfx({ kino });
+for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)
 const manager = scenes({ size: () => view });
 const FADE = { type: "fade", duration: 250 };
-// Preview only: ?autostart skips the title, ?hud starts with the HUD on (the app never opens the page with a query).
+// Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino (the app never opens the page with a query).
 const PREVIEW = new URLSearchParams(location.search);
 
 // --- Title: Walk / Exit ---
@@ -34,9 +59,12 @@ const title = (() => {
   const m = menu({ fit: view, style: kinoTheme(), onBack: () => kino.app.exit() });
   m.add(label(t({ es: "Kino Ciudad", en: "Kino Ciudad" })));
   m.add(button(t({ es: "Caminar", en: "Walk" }), () => manager.switch("play", null, FADE)));
+  const soundOn = toggle(t({ es: "Sonido", en: "Sound" }), !sfx.muted, (v) => sfx.setMuted(!v));
+  m.add(soundOn);
   m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
+  sfx.ready.catch((e) => console.warn("sound", e));
   return {
-    update: (dt) => m.update(dt),
+    update: (dt) => { soundOn.value = !sfx.muted; m.update(dt); }, // the kit reads the saved mute after the menu is built
     draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH); },
     input: (e) => m.handle(e),
   };
@@ -44,10 +72,17 @@ const title = (() => {
 
 // --- Play: walk the city ---
 const play = (() => {
-  const gl = createTopdown(document.getElementById("city"), { kino });
-  const walker = createWalker();
-  let city = null, problem = null, camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
-  let scale = 1, hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0, overMs = 0, checkMs = 0;
+  let city = null, problem = null;
+  // A context restore that fails leaves the renderer dead: show the same message as a failed start.
+  const gl = createTopdown(document.getElementById("city"), { kino, onError: (e) => { problem = e; sfx.ambience(false); } });
+  const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
+  let camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
+  let hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0;
+  // Hits: knockback velocity decays to zero over KNOCK_MS; the shake offsets the camera, not Kino.
+  const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
+  let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, noiseI = 0, face = null;
+  const noise = [], sounds = createSoundEvents({ tile: TILE });
+  kino.app.onResume?.(() => scaler.hold());
 
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
   P.onDown((q) => {
@@ -56,103 +91,215 @@ const play = (() => {
   });
   const stick = joystick({ pointers: P, side: "left", viewW: () => view.viewW, radius: 48 });
 
-  // Mutated in place every update: Kino at his centre, what the camera shows and where people live.
-  const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false };
-  const seen = { x: 0, y: 0, w: 0, h: 0 }, area = { x: 0, y: 0, w: 0, h: 0 };
-  function around(out, z, margin) {
-    groundRect(out, kinoState.x, kinoState.y, z, FOV, kino.device.width / kino.device.height);
-    out.x -= margin; out.y -= margin; out.w += 2 * margin; out.h += 2 * margin;
-  }
-  function refresh(me) {
-    kinoState.x = me.x + 7; kinoState.y = me.y + 7; kinoState.vx = me.vx; kinoState.vy = me.vy; kinoState.running = state.running;
-    around(seen, camZ, 32);
-    around(area, Z_RUN, 128);
-  }
-
-  const resize = () => gl.resize(kino.device.width, kino.device.height, scale);
+  const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
   kino.device.onChange?.(() => { resize(); uiDirty = true; });
 
   async function load() {
     if (!gl.available) throw new Error("webgl " + (gl.error || ""));
-    const w = world({ cell: 1024 });
-    const map = await loadTiled("assets/city.tmj", { loadImage: async () => null, world: w });
+    const map = await loadTiled("assets/city.tmj", { loadImage: async () => null });
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = atlasCanvas.height = 1024;
     const atlas = paintAtlas(atlasCanvas.getContext("2d"), 1024);
-    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.people, 32, 20);
-    const idAt = (c, r) => map.tileAt("ground", c, r)?.id;
+    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8);
     gl.upload(buildChunks({
-      cols: map.cols, rows: map.rows, tile: TILE, floorH: 16, chunk: 16,
-      groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? (g.id === 3 && isVerticalStreet(idAt, c, r) ? atlas.crossV : atlas.ground[g.id]) : null; },
-      buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style] }; },
+      cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
+      groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? atlas.ground[g.id] : null; },
+      buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style] }; },
     }));
     resize();
-    const me = { x: map.properties.spawnCol * TILE + TILE / 2 - 7, y: map.properties.spawnRow * TILE + TILE / 2 - 7, w: 14, h: 14, vx: 0, vy: 0,
-      collider: box({ w: 14, h: 14 }), solid: true, group: "player", collidesWith: ["solid"] };
-    w.add(me);
-    const citizens = createCitizens({ cols: map.cols, rows: map.rows, kinds: cityKinds(map) });
-    refresh(me);
-    citizens.fill(area);
-    city = { w, me, citizens };
+    // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile; water if a map
+    // marks it so).
+    const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
+    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => tileLayers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true));
+    const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
+    const { cols, rows } = map;
+    const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);
+    const lanes = buildLanes(cols, rows, laneRoad(map));
+    // A light at every junction; crosswalks (ground id 3) put the stop line before them.
+    const signals = buildSignals(lanes, cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
+    // Per junction: a ground rect for culling, stop bars (one per stop node) and four corner heads (one per approach present).
+    // The head for a driver heading in dir d sits on the corner at the driver's right before the junction: SE, SW, NW, NE.
+    const lights = signals.junctions.map((J) => {
+      let c0 = cols, c1 = -1, r0 = rows, r1 = -1;
+      for (const k of J.cells) { c0 = Math.min(c0, k.c); c1 = Math.max(c1, k.c); r0 = Math.min(r0, k.r); r1 = Math.max(r1, k.r); }
+      const x0 = c0 * TILE, y0 = r0 * TILE, x1 = (c1 + 1) * TILE, y1 = (r1 + 1) * TILE, bars = [], heads = [];
+      const q = TILE * 0.75;
+      for (const a of J.approaches) {
+        const hc = headCorner(x0, y0, x1, y1, a.dir, q, TILE, isSidewalk);
+        heads.push({ x: hc.x, y: hc.y, angle: (a.dir + 2) * Math.PI / 2, node: a.stopNodes[0] });
+        for (const i of a.stopNodes) {
+          const n = lanes.nodes[i], [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][n.dir];
+          bars.push({ x: n.c * TILE + TILE / 2 + dx * (TILE / 2 - 2), y: n.r * TILE + TILE / 2 + dy * (TILE / 2 - 2), angle: n.dir * Math.PI / 2, node: i });
+        }
+      }
+      return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads }; // padded: heads and stop bars lie outside the cell bbox
+    });
+    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals });
+    // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
+    const cell = { x: 0, y: 0, w: TILE, h: TILE };
+    const clearOfCars = (c, r) => {
+      cell.x = c * TILE; cell.y = r * TILE;
+      for (let i = 0; i < traffic.cars.length; i++) if (traffic.cars[i].placed && carOverlaps(traffic.cars[i], cell)) return false;
+      return true;
+    };
+    const isLane = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && lane[r * cols + c] === 1;
+    const spawn = { c: map.properties.spawnCol, r: map.properties.spawnRow };
+    const at = respawnCell(cols, rows, spawn, isSidewalk, isLane, spawn); // safety net: the spawn is lane-free by construction
+    me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
+    const pv = PREVIEW.get("at")?.split(",").map(Number); if (pv?.length === 2) { me.x = pv[0] * TILE + TILE / 2 - KINO_BOX / 2; me.y = pv[1] * TILE + TILE / 2 - KINO_BOX / 2; } // preview only: ?at=col,row
+    const clearOffLane = (c, r) => clearOfCars(c, r) && !isLane(c, r);
+    // Kino's face for the meter: the head of his front-facing idle frame (sheet cell 0, 0).
+    face = document.createElement("canvas"); face.width = face.height = 32;
+    face.getContext("2d").drawImage(assets.images.sheet, 16, 14, 32, 32, 0, 0, 32, 32);
+    // TV static for the switch-off: four noise frames, cycled one per frame.
+    for (let k = 0; k < 4; k++) {
+      const n = document.createElement("canvas"); n.width = 160; n.height = 90;
+      const nc = n.getContext("2d"), img = nc.createImageData(160, 90);
+      for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
+      nc.putImageData(img, 0, 0); noise.push(n);
+    }
+    // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
+    city = { lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
-    enter() { uiDirty = true; if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
+    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!problem) sfx.ambience(true); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
     update(dt) {
       if (!city) return;
-      state = walker.update(stick.dx, stick.dy, stick.strength, dt);
-      city.me.vx = state.vx; city.me.vy = state.vy;
-      city.w.step(dt);
+      city.clock += dt;
+      const { me, grid, traffic } = city, alive = health.phase === "alive";
+      if (alive && knockLeft > 0) {
+        const k = knockLeft / KNOCK_MS;
+        state = walker.update(0, 0, 0, dt);
+        moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, grid);
+        knockLeft -= dt;
+      } else if (alive) {
+        state = walker.update(stick.dx, stick.dy, stick.strength, dt);
+        moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, grid);
+      }
       camZ = easeTo(camZ, state.running ? Z_RUN : Z_WALK, dt, 300);
-      refresh(city.me);
-      city.citizens.update(dt, kinoState, area, seen);
+      // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
+      clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
+      const halfDiag = Math.hypot(cam.w, cam.h) / 2;
+      traffic.setObstacle(alive ? me : null); // cars brake for Kino in their way; switched off, he is not there
+      traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
+      if (alive) {
+        for (let i = 0; i < traffic.cars.length; i++) {
+          const car = traffic.cars[i];
+          if (!car.placed || !carOverlaps(car, me)) continue;
+          const dmg = hitDamage(car.speed, car.vehicle.kind);
+          if (dmg > 0 && health.hit(dmg)) {
+            const kb = knockback(car, me);
+            knockVx = kb.vx; knockVy = kb.vy; knockLeft = KNOCK_MS; flashLeft = FLASH_MS;
+            shake.shake(6, 200);
+            sfx.play("zap");
+            if (health.phase === "off") sfx.play("tv-static");
+          } else if (dmg === 0) sounds.touch(i); // a slow car pushing Kino: a horn
+          if (!pushOut(car, me, grid) && !nearestFree(grid, me, city.clearOffLane)) nearestFree(grid, me, city.clearOfCars);
+        }
+      }
+      flashLeft -= dt; shake.update(dt);
+      const offBefore = offT;
+      offT = health.phase === "off" ? offT + dt : 0;
+      if (offBefore < OFF_MS / 2 && offT >= OFF_MS / 2) sfx.play("tv-off"); // the picture collapses as the black comes in
+      fadeIn = Math.max(0, fadeIn - dt);
+      const hpBefore = health.value;
+      if (health.update(dt) === "respawn") {
+        sfx.play("tv-on");
+        const at = respawnCell(city.cols, city.rows, { c: Math.floor((me.x + KINO_BOX / 2) / TILE), r: Math.floor((me.y + KINO_BOX / 2) / TILE) }, city.isSidewalk, city.isLane, city.spawn);
+        me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
+        knockLeft = 0; fadeIn = FADE_IN_MS;
+      } else if (alive && hpBefore < health.max && health.value >= health.max) sfx.play("blip");
+      sounds.update(dt, sfx.muted, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state);
+      for (let k = 0; k < sounds.count; k++) sfx.play(sounds.events[k].name, sounds.events[k]);
+      sfx.ambienceLevel(sounds.level);
     },
     draw() {
       const now = performance.now();
-      if (city && lastDraw) frameTiming(now - lastDraw);
+      if (lastDraw) frameTiming(now - lastDraw);
       lastDraw = now;
       if (problem) { overlayMessage(t({ es: "No se pudo dibujar la ciudad en este aparato.", en: "The city could not be drawn on this device." })); return; }
-      if (!city) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads
+      if (!city || !cam.w) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads (cam is set by update)
+      const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
       meter.drawStart();
-      gl.setCamera(kinoState.x, kinoState.y, camZ, FOV);
-      const order = city.citizens.order(kinoState);
-      for (let i = 0; i < order.length; i++) {
-        const p = order[i];
-        if (p === kinoState) { const cell = state.dir * 5 + state.frame; gl.sprite(p.x, p.y, 12, 32, 32, cell % 32, cell / 32 | 0); }
-        else { const cell = cellOf(p); gl.sprite(p.x, p.y, p.z, 36, 36, cell % 32, cell / 32 | 0, mirrored(p)); }
+      gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV);
+      // Sprite batch holds 128: cars + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
+      const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
+      const vis = lights.filter((L) => lightVisible(L, camX, camY, cam.w, cam.h));
+      const free = 127 - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0);
+      let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length, 0)); // heads come first in the budget: a shadow never outlives its head
+      let room = free - headRoom; // what is left for bars and shadows
+      // bars under the cars, heads over them and under Kino; both only for junctions on screen
+      for (let j = 0; j < vis.length; j++) {
+        const L = vis[j];
+        for (let k = 0; k < L.bars.length && room > 0; k++, room--) {
+          const b = L.bars[k], g = signals.stateOf(b.node, clock), l = g === 2 ? signals.leftStateOf(b.node, clock) : 2;
+          const u = l < 2 ? LIGHTS.arrowBar[l] : LIGHTS.bar[2 - g]; // a left arrow on its own phase shows an arrow mark
+          gl.quad(b.x, b.y, 1.5, 28, l < 2 ? 8 : 4, u.u0, u.v0, u.u1, u.v1, b.angle);
+        }
+        for (let k = 0; k < L.heads.length && room > 0; k++, room--) {
+          const h = L.heads[k], u = LIGHTS.pole[0];
+          gl.quad(h.x + 7, h.y + 7, 1.4, 14, 14, u.u0, u.v0, u.u1, u.v1);
+        }
       }
+      for (let i = 0; i < cars.length; i++) {
+        const car = cars[i], v = car.vehicle;
+        if (car.placed) gl.quad(car.x, car.y, 2, v.width, v.length, v.u0, v.v0, v.u1, v.v1, car.angle);
+      }
+      for (let j = 0; j < vis.length; j++) {
+        const L = vis[j];
+        for (let k = 0; k < L.heads.length && headRoom > 0; k++, headRoom--) {
+          const h = L.heads[k], g = signals.stateOf(h.node, clock), l = g === 2 ? signals.leftStateOf(h.node, clock) : 2;
+          const u = l < 2 ? LIGHTS.arrowHead[l] : LIGHTS.head[2 - g];
+          gl.quad(h.x, h.y, 20, 20, 20, u.u0, u.v0, u.u1, u.v1, h.angle);
+        }
+      }
+      if (!health.blink) gl.sprite(x, y, 12, kinoDrawSize(camZ), kinoDrawSize(camZ), state.frame, state.dir, flashLeft > 0 ? 2.5 : 1);
       gl.draw();
       meter.drawEnd();
-      // #ui is only repainted while something shows on it, plus once to clear it when that stops.
-      const show = stick.active || hud;
-      if (show || uiDirty) {
+      // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
+      const key = meterKey(health.value, health.max, health.blink);
+      const off = health.phase === "off" || fadeIn > 0, show = stick.active || hud || off;
+      if (show || uiDirty || key !== lastKey) {
         ctx.clearRect(0, 0, view.viewW, view.viewH);
-        uiDirty = show;
+        uiDirty = show; lastKey = key;
+        if (off) drawSwitchOff();
         if (stick.active) stick.draw(ctx);
+        drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
         if (hud) drawHud();
       }
     },
     input(e) { if (e.type === "down" && e.key === "b") manager.switch("title", null, FADE); },
-    exit() { uiDirty = true; lastDraw = 0; },
+    exit() { uiDirty = true; lastDraw = 0; sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
   };
 
-  // Real frame time feeds the meter; p95 over 22 ms for 2 s lowers the GL resolution
-  // by 0.25 (down to 0.5) and the people limit by a quarter (down to 16).
+  // Real frame time feeds the HUD meter and the resolution governor (res-scale.mjs: steps of 0.25 between 0.5 and 1).
   function frameTiming(ms) {
-    if (ms > 500) return; // a load or pause gap, not render load: it must not count as 2 s of slow frames
-    meter.frame(ms);
-    if ((checkMs += ms) < 250) return;
-    if ((scale > 0.5 || city.citizens.limit > 16) && meter.stats().p95 > 22) overMs += checkMs; else overMs = 0;
-    checkMs = 0;
-    if (overMs >= 2000) { scale = Math.max(0.5, scale - 0.25); city.citizens.limit = Math.floor(city.citizens.limit * 0.75); overMs = 0; meter = fpsMeter(); resize(); }
+    if (ms <= 500) meter.frame(ms); // a load or pause gap is not render load
+    if (scaler.frame(ms)) resize();
   }
   function drawHud() {
-    meter.draw(ctx, 4, 4);
+    meter.draw(ctx, 4, 28);
     const s = gl.stats;
     ctx.save();
-    ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(4, 19, 304, 14);
-    ctx.fillStyle = "#fff"; ctx.font = "10px monospace"; ctx.textBaseline = "top";
-    ctx.fillText(`${t({ es: "llamadas", en: "draw calls" })} ${s.drawCalls}  ${t({ es: "triáng.", en: "tris" })} ${s.tris}  ${t({ es: "escala", en: "scale" })} ${scale}  ${t({ es: "gente", en: "people" })} ${city.citizens.count}`, 6, 21);
+    ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(4, 43, 170, 14);
+    const a = formatAudioDiag(sfx.diagState(), t({ es: "audio", en: "audio" }));
+    ctx.font = "10px monospace"; ctx.fillRect(4, 57, Math.min(view.viewW - 8, ctx.measureText(a).width + 4), 14);
+    ctx.fillStyle = "#fff"; ctx.textBaseline = "top"; ctx.fillText(a, 6, 59);
+    ctx.fillText(`${t({ es: "llamadas", en: "draw calls" })} ${s.drawCalls}  ${t({ es: "triáng.", en: "tris" })} ${s.tris}  ${t({ es: "escala", en: "scale" })} ${scaler.scale}`, 6, 45);
+    ctx.restore();
+  }
+  // Switch-off: static rises to 0.9 over the first half, then black fades to opaque; after the respawn black fades out.
+  function drawSwitchOff() {
+    ctx.save();
+    if (offT > 0) {
+      const p = offT / OFF_MS;
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = Math.min(0.9, 1.8 * p);
+      ctx.drawImage(noise[noiseI = (noiseI + 1) & 3], 0, 0, view.viewW, view.viewH);
+      ctx.globalAlpha = Math.min(1, Math.max(0, 2 * p - 1));
+    } else ctx.globalAlpha = fadeIn / FADE_IN_MS;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, view.viewW, view.viewH);
     ctx.restore();
   }
   function overlayMessage(text) {

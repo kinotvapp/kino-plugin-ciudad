@@ -1,11 +1,12 @@
 // Top-down WebGL 1 city renderer for Kino canvas games (MIT, no dependencies beyond the kit).
 // One program, static chunk VBOs (from td-mesh.mjs) drawn when they touch the camera's ground rect, then one dynamic
-// sprite batch. Nothing in draw(), sprite() or setCamera() allocates.
+// sprite batch. Nothing in draw(), sprite(), quad() or setCamera() allocates.
 import { perspective, lookDown, mul, groundRect } from "./td-math.mjs";
 import { visibleChunks } from "./td-mesh.mjs";
 
-// Camera z 333..533 and roofs <= 128: a tight depth range keeps 16-bit phone depth buffers precise.
-const NEAR = 100, FAR = 700;
+// Camera z ~675..1066 and roofs up to 8 floors (256): a tight depth range keeps 16-bit phone depth buffers precise.
+const NEAR = 300, FAR = 1400;
+export const CLIP = { NEAR, FAR };
 const MAX_SPRITES = 128, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 
 const VERT = `attribute vec3 aPos;
@@ -25,8 +26,9 @@ void main() {
   gl_FragColor = vec4(c.rgb * vShade, 1.0);
 }`;
 
-/** Returns { available, setAtlas, setSprites, upload, resize, setCamera, sprite, draw, stats, destroy, error? }. */
-export function createTopdown(canvas, { kino } = {}) {
+/** Returns { available, setAtlas, setSprites, upload, resize, setCamera, sprite, draw, stats, destroy, error? }.
+ *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
+export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
   const stats = { drawCalls: 0, tris: 0 };
   const proj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16);
@@ -45,7 +47,7 @@ export function createTopdown(canvas, { kino } = {}) {
   let vw = canvas.width || 1, vh = canvas.height || 1, aspect = vw / vh;
   let camX = 0, camY = 0, camZ = 333, fov = Math.PI / 3, dirty = true, nSprites = 0;
 
-  const out = { available: false, stats, setAtlas, setSprites, upload, resize, setCamera, sprite, draw, destroy };
+  const out = { available: false, stats, setAtlas, setSprites, upload, resize, setCamera, sprite, quad, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -147,18 +149,24 @@ export function createTopdown(canvas, { kino } = {}) {
   function setCamera(x, y, z, fovYRad) {
     camX = x; camY = y; camZ = z; fov = fovYRad; dirty = true;
   }
-  // Ground-parallel quad centred on (x, y) at height z, showing sheet cell (col, row), flipped horizontally if mirror; same winding as the roofs.
-  function sprite(x, y, z, w, h, col, row, mirror = false) {
+  // Ground-parallel quad centred on (x, y) at height z. h runs along the sprite's up (the v0 edge is the front), w across.
+  // angle (radians) turns it clockwise on screen from facing up (-y): east = PI/2, i.e. atan2(hx, -hy). shade > 1 brightens.
+  // A rotation keeps the winding, so the culling is the same as the roofs at every angle.
+  function quad(x, y, z, w, h, u0, v0, u1, v1, angle = 0, shade = 1) {
     if (nSprites >= MAX_SPRITES) return;
-    const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2;
-    const u0 = (mirror ? col + 1 : col) / cols, u1 = (mirror ? col : col + 1) / cols, v0 = row / rows, v1 = (row + 1) / rows;
+    const c = Math.cos(angle), s = Math.sin(angle), hw = w / 2, hh = h / 2;
+    // corner (dx, dy) in the unrotated frame -> (x + dx*c - dy*s, y + dx*s + dy*c)
     const b = batch;
     let o = nSprites * SPRITE_FLOATS;
-    b[o++] = x0; b[o++] = y0; b[o++] = z; b[o++] = u0; b[o++] = v0; b[o++] = 1;
-    b[o++] = x1; b[o++] = y0; b[o++] = z; b[o++] = u1; b[o++] = v0; b[o++] = 1;
-    b[o++] = x1; b[o++] = y1; b[o++] = z; b[o++] = u1; b[o++] = v1; b[o++] = 1;
-    b[o++] = x0; b[o++] = y1; b[o++] = z; b[o++] = u0; b[o++] = v1; b[o] = 1;
+    b[o++] = x - hw * c + hh * s; b[o++] = y - hw * s - hh * c; b[o++] = z; b[o++] = u0; b[o++] = v0; b[o++] = shade;
+    b[o++] = x + hw * c + hh * s; b[o++] = y + hw * s - hh * c; b[o++] = z; b[o++] = u1; b[o++] = v0; b[o++] = shade;
+    b[o++] = x + hw * c - hh * s; b[o++] = y + hw * s + hh * c; b[o++] = z; b[o++] = u1; b[o++] = v1; b[o++] = shade;
+    b[o++] = x - hw * c - hh * s; b[o++] = y - hw * s + hh * c; b[o++] = z; b[o++] = u0; b[o++] = v1; b[o] = shade;
     nSprites++;
+  }
+  // Screen-aligned quad of sheet cell (col, row).
+  function sprite(x, y, z, w, h, col, row, shade = 1) {
+    quad(x, y, z, w, h, col / cols, row / rows, (col + 1) / cols, (row + 1) / rows, 0, shade);
   }
   const pointers = () => {
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, STRIDE, 0);
@@ -196,14 +204,17 @@ export function createTopdown(canvas, { kino } = {}) {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, filled[queued]);
     pointers();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, spriteIB);
+    // Kino's quad reaches past his collider and the camera follows him, so nothing may cover him: no depth test.
+    gl.disable(gl.DEPTH_TEST);
     gl.drawElements(gl.TRIANGLES, queued * 6, gl.UNSIGNED_SHORT, 0);
+    gl.enable(gl.DEPTH_TEST);
     stats.drawCalls++; stats.tris += queued * 2;
   }
 
   const onLost = (e) => { e?.preventDefault?.(); lost = true; out.available = false; forget(); };
   const onRestored = () => {
     lost = false;
-    try { build(); out.available = true; } catch (err) { report(err); release(); }
+    try { build(); out.available = true; } catch (err) { report(err); release(); onError?.(err); }
   };
   function destroy() {
     canvas.removeEventListener?.("webglcontextlost", onLost);

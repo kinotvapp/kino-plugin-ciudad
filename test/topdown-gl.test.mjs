@@ -75,6 +75,26 @@ test("draw: one drawElements per visible chunk plus one for the sprite batch, an
   assert.equal(td.stats.drawCalls, 4);
 });
 
+// Kino's quad reaches past his collider; roofs next to him must not clip it, so the sprite batch ignores depth.
+test("draw: chunks with the depth test on, the sprite batch with it off, then back on", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.sprite(1024, 1024, 12, 32, 32, 0, 0);
+  const m = gl.mark();
+  td.draw();
+  const after = gl.calls.slice(m), depth = (c) => (c.fn === "enable" || c.fn === "disable") && c.args[0] === gl.DEPTH_TEST;
+  const draws = after.map((c, i) => [c, i]).filter(([c]) => c.fn === "drawElements").map(([, i]) => i);
+  const off = after.findIndex((c) => c.fn === "disable" && c.args[0] === gl.DEPTH_TEST);
+  const on = after.findLastIndex((c) => c.fn === "enable" && c.args[0] === gl.DEPTH_TEST);
+  assert.equal(after.filter(depth).length, 2);
+  assert.ok(off > draws.at(-2) && off < draws.at(-1), "disabled after the chunks, before the sprites");
+  assert.ok(on > draws.at(-1), "re-enabled after the sprites");
+  // A frame without sprites leaves the depth state alone.
+  const m2 = gl.mark();
+  td.draw();
+  assert.equal(gl.calls.slice(m2).filter(depth).length, 0);
+});
+
 test("off-screen chunks issue no draw calls", () => {
   const { gl, td } = setup();
   td.setCamera(-5000, -5000, 533, FOV);
@@ -107,17 +127,49 @@ test("sprite: screen-aligned ground quad of the sheet cell, wound to survive cul
   assert.equal(gl.last("drawElements").args[1], 128 * 6);
 });
 
-test("mirror swaps u and keeps positions", () => {
+const flat = (td, gl) => { td.setCamera(...CENTRE, FOV); td.draw(); return gl.last("bufferSubData").args[2]; };
+const O = [0, 6, 12, 18];
+test("quad at angle 0 spans w along x and h along y", () => {
   const { gl, td } = setup();
   td.setCamera(...CENTRE, FOV);
-  td.sprite(1000, 1010, 12, 20, 40, 2, 3);
-  td.sprite(1000, 1010, 12, 20, 40, 2, 3, true);
+  td.quad(100, 50, 12, 10, 40, 0, 0, 1, 1);
+  const d = flat(td, gl);
+  assert.deepEqual([Math.min(...O.map((o) => d[o])), Math.max(...O.map((o) => d[o])), Math.min(...O.map((o) => d[o + 1])), Math.max(...O.map((o) => d[o + 1]))], [95, 105, 30, 70]);
+  assert.ok(O.every((o) => (d[o + 4] === 0) === (d[o + 1] === 30)));
+});
+test("quad at pi/2 swaps the extents", () => {
+  const { gl, td } = setup();
+  td.quad(100, 50, 12, 10, 40, 0, 0, 1, 1, Math.PI / 2);
+  const d = flat(td, gl);
+  const near = (a, b) => Math.abs(a - b) < 1e-4;
+  assert.ok(near(Math.min(...O.map((o) => d[o])), 80) && near(Math.max(...O.map((o) => d[o])), 120));
+  assert.ok(near(Math.min(...O.map((o) => d[o + 1])), 45) && near(Math.max(...O.map((o) => d[o + 1])), 55));
+  assert.ok(O.every((o) => (d[o + 4] === 0) === near(d[o], 120)));
+});
+test("shade reaches the vertex", () => {
+  const { gl, td } = setup();
+  td.quad(100, 50, 12, 10, 40, 0, 0, 1, 1, 0.3, 1.7);
+  td.sprite(0, 0, 12, 8, 8, 0, 0, 2.5);
+  const d = flat(td, gl);
+  assert.deepEqual(O.map((o) => d[o + 5]), Array(4).fill(Math.fround(1.7)));
+  assert.deepEqual(O.map((o) => d[24 + o + 5]), Array(4).fill(2.5));
+});
+test("128 sprites fit, the 129th is dropped", () => {
+  const { td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  for (let i = 0; i < 129; i++) td.quad(1000, 1000, 12, 8, 8, 0, 0, 1, 1, i);
   td.draw();
-  const d = gl.last("bufferSubData").args[2];
-  const at = (sprite, v, f) => d[sprite * 24 + v * 6 + f];
-  for (let v = 0; v < 4; v++) for (const f of [0, 1, 2, 4, 5]) assert.equal(at(1, v, f), at(0, v, f));
-  assert.notEqual(at(0, 0, 3), at(0, 1, 3));
-  for (const [v, other] of [[0, 1], [1, 0], [2, 3], [3, 2]]) assert.equal(at(1, v, 3), at(0, other, 3));
+  assert.equal(td.stats.tris, centreChunks.reduce((s, c) => s + c.tris, 0) + 256);
+});
+test("sprite and quad share one draw call", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.sprite(1000, 1000, 12, 8, 8, 0, 0);
+  td.quad(1000, 1000, 12, 8, 8, 0, 0, 1, 1, 1);
+  const m = gl.mark();
+  td.draw();
+  assert.equal(gl.since(m, "drawElements").length, 5);
+  assert.equal(gl.last("drawElements").args[1], 12);
 });
 
 test("context lost then restored: unavailable while lost, then draws again from re-created objects (Review Focus 2)", () => {
@@ -141,6 +193,21 @@ test("context lost then restored: unavailable while lost, then draws again from 
   td.draw();
   assert.equal(td.stats.drawCalls, 5);
   assert.deepEqual(gl.errors, []); // nothing from before the loss was used
+});
+
+test("a failed restore reports through onError, releases the context and stays unavailable", () => {
+  const canvas = fakeCanvas(), gl = canvas.gl, errors = [];
+  const td = createTopdown(canvas, { kino: null, onError: (e) => errors.push(e) });
+  td.setAtlas(atlas); td.upload(chunks);
+  canvas.fire("webglcontextlost");
+  gl.getProgramParameter = () => false;
+  const m = gl.mark();
+  canvas.fire("webglcontextrestored");
+  assert.equal(td.available, false);
+  assert.equal(errors.length, 1);
+  assert.match(String(errors[0].message), /link/);
+  assert.match(td.error, /link/);
+  assert.equal(gl.since(m, "loseContext").length, 1);
 });
 
 test("resize(800, 400, 1) sets the viewport and the next projection uses aspect 2 (Review Focus 4)", () => {

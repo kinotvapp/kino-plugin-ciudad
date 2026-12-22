@@ -6,10 +6,9 @@ const rect = (ctx, c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, 
 
 // Each painter draws into a 120x120 box with origin (0,0) via the translate helper `r(color,x,y,w,h)`.
 const GROUND = [
-  (r) => { // asphalt with a centred dashed lane mark; the cell edges stay plain so neighbours tile
+  (r) => { // plain asphalt with specks: no lane mark, since horizontal and vertical streets share this cell
     r("#3a3d42", 0, 0, N, N);
     for (let i = 0; i < 60; i += 3) r("#44474d", (i * 37) % N, (i * 53) % N, 2, 2);
-    r("#d8c768", N / 2 - 2, 10, 4, 40); r("#d8c768", N / 2 - 2, 70, 4, 40);
   },
   (r) => { // sidewalk: 2x2 slabs, joints sit on the cell border and the middle so tiles join seamlessly
     r("#a9a7a0", 0, 0, N, N);
@@ -24,22 +23,50 @@ const GROUND = [
     r("#3a3d42", 0, 0, N, N);
     for (let y = 8; y < N; y += 24) r("#e6e6e0", 4, y, N - 8, 12);
   },
+  (r) => { // water: blue with light ripples
+    r("#3c78a8", 0, 0, N, N);
+    for (let i = 0; i < 14; i++) r("#6aa3cc", (i * 47) % (N - 14), (i * 29) % N, 14, 2);
+  },
+  (r) => { // plaza: light paving stones
+    r("#cfc7b4", 0, 0, N, N);
+    for (let k = 0; k <= N; k += N / 4) { r("#b4ac98", 0, Math.min(k, N - 2), N, 2); r("#b4ac98", Math.min(k, N - 2), 0, 2, N); }
+  },
+  (r) => { // trees: dark canopy blobs on grass, flat
+    r("#4f7d43", 0, 0, N, N);
+    for (let i = 0; i < 9; i++) { const x = (i * 43) % (N - 30), y = (i * 61) % (N - 30); r("#2f5a2c", x, y, 30, 30); r("#3d6e38", x + 5, y + 5, 16, 16); }
+  },
+  (r) => { // lot: packed earth and gravel
+    r("#b39a74", 0, 0, N, N);
+    for (let i = 0; i < 70; i++) r(i % 2 ? "#c4ad88" : "#9d8560", (i * 37) % N, (i * 53) % N, 3, 3);
+  },
 ];
 
-// The same crosswalk with vertical stripes, for vertical streets. Kept out of GROUND: ground index 4 is reserved for water.
-const CROSS_V = (r) => {
-  r("#3a3d42", 0, 0, N, N);
-  for (let x = 8; x < N; x += 24) r("#e6e6e0", x, 4, 12, N - 8);
-};
-
-// True when the street through (c, r) runs vertically: a sidewalk (ground id 1) sits directly left or right.
-export const isVerticalStreet = (idAt, c, r) => idAt(c - 1, r) === 1 || idAt(c + 1, r) === 1;
-
+// Roofs are seamless: every pattern repeats at half a cell (60 px) in both axes, with no frame and no centre mark,
+// so the roof cells of one building join into one surface. The parapet and the roof details add the 3D edge.
+const H2 = N / 2;
+const tile4 = (draw) => { for (const oy of [0, H2]) for (const ox of [0, H2]) draw(ox, oy); };
 const ROOFS = [
-  (r) => { r("#8a8f96", 0, 0, N, N); r("#6f747b", 0, 0, N, 6); r("#6f747b", 0, N - 6, N, 6); r("#6f747b", 0, 0, 6, N); r("#6f747b", N - 6, 0, 6, N); r("#555a60", 40, 40, 40, 40); },
-  (r) => { r("#b0533f", 0, 0, N, N); r("#8f3f2f", 0, 0, N, 5); r("#8f3f2f", 0, N - 5, N, 5); r("#8f3f2f", 0, 0, 5, N); r("#8f3f2f", N - 5, 0, 5, N); for (let y = 15; y < N; y += 15) r("#9c4635", 5, y, N - 10, 2); },
-  (r) => { r("#E53935", 0, 0, N, N); r("#b02b28", 0, 0, N, 5); r("#b02b28", 0, N - 5, N, 5); r("#b02b28", 0, 0, 5, N); r("#b02b28", N - 5, 0, 5, N); r("#f2f2f2", 52, 52, 16, 16); },
-  (r) => { r("#6b6f66", 0, 0, N, N); r("#53574f", 0, 0, N, 5); r("#53574f", 0, N - 5, N, 5); r("#53574f", 0, 0, 5, N); r("#53574f", N - 5, 0, 5, N); for (let i = 0; i < 3; i++) { r("#3d403a", 20 + i * 32, 20, 20, 20); r("#3d403a", 20 + i * 32, 80, 20, 20); } },
+  (r) => { // gravel
+    r("#8a8f96", 0, 0, N, N);
+    tile4((ox, oy) => { for (let i = 0; i < 48; i++) r(["#7b8087", "#9ca1a8", "#6e737a"][i % 3], ox + ((i * 37) % 58), oy + ((i * 23 + (i >> 2)) % 58), 2, 2); });
+  },
+  (r) => { // tar paper: overlapping rolls every 20 px
+    r("#5d5654", 0, 0, N, N);
+    for (let y = 0; y < N; y += 20) { r("#48423f", 0, y, N, 2); r("#6b6461", 0, y + 2, N, 1); }
+    tile4((ox, oy) => { for (let i = 0; i < 10; i++) r("#534c4a", ox + ((i * 29) % 54), oy + 5 + ((i * 7) % 12), 6, 1); });
+  },
+  (r) => { // clay tiles: 15 px rows, joints every 20 px, every other row offset by 10
+    r("#c9553f", 0, 0, N, N);
+    for (let y = 0, row = 0; y < N; y += 15, row++) {
+      r("#de7259", 0, y, N, 1); r("#9f3e2d", 0, y + 13, N, 2);
+      for (let x = row % 2 ? 10 : 0; x < N; x += 20) r("#9f3e2d", x, y, 1, 13);
+    }
+  },
+  (r) => { // metal sheet: ribs every 12 px, a lap joint every 60 px
+    r("#7b8078", 0, 0, N, N);
+    for (let x = 0; x < N; x += 12) { r("#9ba197", x, 0, 2, N); r("#5e635b", x + 2, 0, 1, N); }
+    r("#666b63", 0, 0, N, 1); r("#666b63", 0, H2, N, 1);
+  },
 ];
 
 // Walls: one floor per cell, symmetric left-right (a centred row of windows, symmetric trim).
@@ -51,8 +78,34 @@ const wall = (base, trim, glass, count) => (r) => {
 };
 const WALLS = [wall("#c9b79c", "#9b8a70", "#4a6a85", 3), wall("#a45a48", "#7d4234", "#37495c", 4), wall("#b9bcbf", "#8a8e92", "#5b7f95", 3), wall("#d6cdb8", "#a89f8a", "#3f5568", 2)];
 
+// Parapet trim, one per wall style: horizontal bands only (a light coping on top, the wall trim colour below, a
+// darker drip line at the foot), so it stretches along runs of any length and over the thin cap.
+const trim = (coping, body, foot) => (r) => { r(body, 0, 0, N, N); r(coping, 0, 0, N, 28); r(foot, 0, 28, N, 4); r(foot, 0, N - 10, N, 10); };
+const TRIMS = [trim("#bcae95", "#9b8a70", "#7f705a"), trim("#9b5645", "#7d4234", "#64352a"), trim("#aeb2b5", "#8a8e92", "#6f7377"), trim("#c6bea9", "#a89f8a", "#8a826f")];
+
+// Roof details; each atlas cell maps whole onto every face of a small box.
+const PROPS = {
+  metal: (r) => { // AC unit: grille slats and a dark fan
+    r("#b6babe", 0, 0, N, N);
+    for (let y = 12; y < N - 8; y += 12) r("#8e9397", 8, y, N - 16, 3);
+    r("#4f5459", 36, 36, 48, 48); r("#6c7176", 44, 44, 32, 32); r("#3b3f43", 56, 56, 8, 8);
+  },
+  tank: (r) => { // water tank: hoops
+    r("#c7bfa9", 0, 0, N, N);
+    for (let y = 16; y < N; y += 30) r("#958d78", 0, y, N, 6);
+    r("#a69f8a", 0, 0, N, 8);
+  },
+  glass: (r) => { // skylight: frame, two panes, a highlight
+    r("#7a8087", 0, 0, N, N);
+    r("#8cc0dc", 10, 10, N - 20, N - 20); r("#7a8087", N / 2 - 4, 10, 8, N - 20);
+    r("#c6e4f3", 18, 18, 30, 14); r("#c6e4f3", N / 2 + 10, 18, 30, 14);
+  },
+  dark: (r) => { r("#2f3236", 0, 0, N, N); r("#4b4f54", 0, 0, N / 3, N); }, // antenna mast
+};
+
 export function paintAtlas(ctx, size = 1024) {
-  const per = size / CELL;
+  const per = size / CELL, smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false; // the gutter self-copies must repeat edge pixels exactly, not blend them
   let n = 0;
   const cell = (painters, id) => {
     const x0 = (n % per) * CELL + GUT, y0 = Math.floor(n / per) * CELL + GUT;
@@ -67,5 +120,9 @@ export function paintAtlas(ctx, size = 1024) {
     return { u0: x0 / size, v0: y0 / size, u1: (x0 + INNER) / size, v1: (y0 + INNER) / size };
   };
   const all = (painters) => painters.map((_, i) => cell(painters, i));
-  return { ground: all(GROUND), roof: all(ROOFS), wall: all(WALLS), crossV: cell([CROSS_V], 0) };
+  const ground = all(GROUND), roof = all(ROOFS), wall = all(WALLS), trim = all(TRIMS);
+  const props = {};
+  for (const k of Object.keys(PROPS)) props[k] = cell(PROPS, k);
+  ctx.imageSmoothingEnabled = smooth;
+  return { ground, roof, wall, trim, props };
 }

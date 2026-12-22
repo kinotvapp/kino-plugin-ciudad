@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { mp3Info } from './mp3-info.mjs';
+import { TV, AMB_CONTENT } from '../game/sfx.mjs';
+
+const dir = new URL('../game/sounds/', import.meta.url);
+const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'));
+
+// [name, min s, max s]
+const WINDOWS = [
+  ['passby-car', 2.6, 3.4], ['passby-bus', 2.6, 3.4], ['passby-moto', 2.6, 3.4],
+  ['horn-car', 0.3, 1.2], ['horn-bus', 1.0, 1.6], ['horn-moto', 0.2, 0.6],
+  ['brake', 0.5, 1.7], ['step-1', 0.2, 0.4], ['step-2', 0.2, 0.4],
+  ['ambience', 11.5, 12.5],
+];
+
+test('every expected sound is in the manifest and on disk, duration in window', () => {
+  for (const [name, lo, hi] of WINDOWS) {
+    const m = manifest.find((x) => x.name === name);
+    assert.ok(m, name + ' missing');
+    assert.ok(m.duration >= lo && m.duration <= hi, `${name} duration ${m.duration}`);
+    // duration of the MP3 itself (frame count), not just what the tool wrote down; encoder padding adds ~0.1 s
+    const real = mp3Info(fileURLToPath(new URL(m.file, dir))).duration;
+    assert.ok(real >= lo && real <= hi + 0.15, `${name} real duration ${real}`);
+    assert.ok(Math.abs(real - m.duration) < 0.15, `${name} manifest ${m.duration} vs file ${real}`);
+    assert.equal(statSync(new URL(m.file, dir)).size, m.bytes, name + ' bytes');
+  }
+  assert.equal(manifest.length, WINDOWS.length);
+});
+
+test('the ambience loop length in sfx.mjs is the decoded content length the tool wrote', () => {
+  assert.equal(manifest.find((m) => m.name === 'ambience').contentDuration, AMB_CONTENT);
+});
+
+test('shipped files <= 350 KB in total', () => {
+  const total = manifest.reduce((s, m) => s + m.bytes, 0);
+  assert.ok(total <= 350 * 1024, 'total ' + total);
+});
+
+test('decoded at 22.05 kHz: files (ambience included) plus code-made TV sounds <= 2.5 MB', () => {
+  const secs = manifest.reduce((s, m) => s + m.duration, 0) + Object.values(TV).reduce((s, d) => s + d, 0);
+  const est = secs * 22050 * 4;
+  assert.ok(est <= 2.5 * 1024 * 1024, 'decoded ' + est);
+});
+
+test('the duplicate bus original is not kept', () => {
+  assert.throws(() => statSync(new URL('../tools/sounds/diesel_bus_passby_2.mp3', import.meta.url)));
+});
+
+test('the two footsteps have the same level (manifest levels are tied to the exact file bytes)', () => {
+  const [a, b] = ['step-1', 'step-2'].map((n) => manifest.find((x) => x.name === n));
+  for (const m of [a, b]) {
+    assert.equal(createHash('sha256').update(readFileSync(new URL(m.file, dir))).digest('hex'), m.sha256, m.name + ' file changed without the tool');
+    assert.equal(typeof m.rmsDb, 'number', m.name + ' rmsDb');
+    assert.ok(m.peakDb <= -1, m.name + ' peak ' + m.peakDb);
+  }
+  assert.ok(Math.abs(a.rmsDb - b.rmsDb) <= 2, `step levels ${a.rmsDb} vs ${b.rmsDb}`);
+});
