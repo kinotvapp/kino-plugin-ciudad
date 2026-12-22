@@ -188,6 +188,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
 
   // ---- Out of sight
   function drift(r, dt) {
+    if (r.ask) return; // while their way is looked for: else a short one would be over before it is found
     if (r.held) r.held = false; else if (r.lies) { if (now > r.lies) r.lies = 0; } else if (r.s && !r.ahead && r.at < now) r.at = Math.min(now, r.at + dt * UNSEEN_HURRY);
   }
   // The stage they are at, when it is over or not known.

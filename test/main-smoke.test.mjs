@@ -76,20 +76,23 @@ city.traffic.setObstacle = (o) => { obstacle = o; setObstacle(o); };
 // Only those who are really about are in the streets, and by the lake or on a hillside they may be nobody: where he set out from there are always some.
 const home = () => put((city.spawn.c + 0.5) * 32, (city.spawn.r + 0.5) * 32);
 const about = (n = 8) => { if (citizens.count >= n) return; home(); assert.ok(until(() => citizens.count >= n, 1500), `${citizens.count} people about`); };
+// Nobody else so near that he could hit them instead.
+const byThemselves = (p) => { for (let i = 0; i < citizens.count; i++) { const q = citizens.at(i); if (q !== p && Math.hypot(q.x - p.x, q.y - p.y) < 70) return false; } return true; };
 // Somebody with nothing solid around, to stand next to.
-function somebody(skip, again = false) {
+function somebody(skip, tries = 0) {
   about();
   for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i), c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
-    let open = p !== skip && p.move !== 6; // not in a doorway
+    let open = p !== skip && p.move < 2 && byThemselves(p); // walking or standing: not in a doorway
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
     if (open) return p;
   }
-  if (!again) { home(); step(600); return somebody(skip, true); }
+  if (tries < 8) { home(); step(300); return somebody(skip, tries + 1); }
   assert.fail("nobody in the open");
 }
 // Kino `dy` under or over them, both standing still; nobody else's blows or stares in the way.
 function faceOff(dx, dy, skip) {
+  city.fight.reset();
   step(150); // the last fight's bar and knock-back are over
   const p = somebody(skip);
   citizens.hold(p);
@@ -298,7 +301,7 @@ function signsDrawn() {
 }
 const over = (signs, p) => signs.some((s) => Math.abs(s.x - p.x) < 0.5 && s.y < p.y);
 // Somebody who stays to fight, or one who runs, standing by Kino.
-function meet(fights, again = false) {
+function meet(fights, tries = 0) {
   step(150);
   city.fight.reset();
   about();
@@ -306,7 +309,7 @@ function meet(fights, again = false) {
     const p = citizens.at(i);
     if ((limitOf(p.id, 1) !== 100) !== fights || city.fight.foe === p) continue;
     const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
-    let open = p.sink === 0 && p.move !== 6;
+    let open = p.sink === 0 && p.move < 2 && byThemselves(p);
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
     if (!open) continue;
     citizens.hold(p);
@@ -314,7 +317,7 @@ function meet(fights, again = false) {
     step(2);
     return p;
   }
-  if (!again) { home(); step(900); return meet(fights, true); }
+  if (tries < 8) { home(); step(300); return meet(fights, tries + 1); }
   assert.fail("nobody to meet");
 }
 
