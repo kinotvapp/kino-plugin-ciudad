@@ -1,0 +1,214 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { KIND, hash } from "../game/citizens.mjs";
+import { BUS_FROM, avenueCorners, createWays, lawnOf } from "../game/ways.mjs";
+import { createPlaces } from "../game/places.mjs";
+import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
+
+const { SOLID, ROAD, WALK, CROSS, WATER } = KIND, T = 32;
+// A map from rows of "#" solid, "." road, "w" walk, "," lawn, "X" crosswalk.
+function town(rows, options) {
+  const cols = rows[0].length, kinds = Uint8Array.from(rows.join(""), (ch) => ({ "#": SOLID, ".": ROAD, w: WALK, ",": WALK, X: CROSS, "~": WATER })[ch]);
+  return { cols, rows: rows.length, kinds, ways: createWays({ cols, rows: rows.length, kinds, lawn: (c, r) => rows[r][c] === ",", ...options }) };
+}
+const at = (c, r) => ({ x: c * T + 9, y: r * T + 20 }); // anywhere in the cell
+const points = (way, cols) => way.cells.map((i) => [i % cols, Math.floor(i / cols)]);
+// Every cell of a way, one after another, as somebody walking it finds them; on a crosswalk they go straight on.
+function walked({ ways, cols, rows, kinds }, way) {
+  const cells = [way.cells[0]];
+  for (;;) {
+    const last = cells.at(-1), next = kinds[last] === CROSS && cells.length > 1 ? 2 * last - cells.at(-2) : ways.nextCell(way, last);
+    if (next === cells.at(-1)) return cells;
+    assert.ok(next >= 0 && cells.length <= cols * rows, "lost on their own way");
+    cells.push(next);
+  }
+}
+// People's rules: one cell at a time in the four directions, on people's ground, straight over crosswalks and never ending on one.
+function fair(world, way) {
+  const { cols, kinds } = world, cells = walked(world, way);
+  assert.equal(cells.at(-1), way.cells.at(-1));
+  assert.equal((cells.length - 1) * T, way.length);
+  cells.forEach((i, k) => {
+    assert.ok(kinds[i] === WALK || kinds[i] === CROSS, `cell ${i % cols},${Math.floor(i / cols)} is not people's ground`);
+    if (!k) return;
+    const step = i - cells[k - 1];
+    assert.ok(step === cols || step === -cols || (Math.abs(step) === 1 && Math.floor(i / cols) === Math.floor(cells[k - 1] / cols)), "a jump");
+  });
+  assert.notEqual(kinds[cells.at(-1)], CROSS);
+  return cells;
+}
+// Cells from `start` to every other by plain breadth-first search, turning anywhere; -1 where nobody gets.
+function flood({ cols, kinds }, start) {
+  const far = new Int32Array(kinds.length).fill(-1), queue = [start];
+  far[start] = 0;
+  for (const i of queue) for (const j of [i - cols, i + cols, i % cols ? i - 1 : -1, (i + 1) % cols ? i + 1 : -1]) {
+    if (j >= 0 && j < far.length && far[j] < 0 && (kinds[j] === WALK || kinds[j] === CROSS)) { far[j] = far[i] + 1; queue.push(j); }
+  }
+  return far;
+}
+
+test("a way is its corners and its length", () => {
+  const world = town(["wwwwww", "w####w", "w####w"]);
+  const way = world.ways.wayBetween(at(0, 2), at(5, 2));
+  assert.deepEqual(points(way, 6), [[0, 2], [0, 0], [5, 0], [5, 2]]);
+  assert.equal(way.length, 9 * T);
+  assert.deepEqual(points(world.ways.wayBetween(at(4, 0), at(1, 0)), 6), [[4, 0], [1, 0]], "between two doors of one front");
+  assert.deepEqual(world.ways.wayBetween(at(3, 0), at(3, 0)), { cells: [3], length: 0 });
+});
+
+test("over the street only by the crosswalk, straight across, and never by one that leads nowhere", () => {
+  const world = town(["wwwwwwwwww", "..X....XX.", "..X....XX.", "wwwww.wwww", "#########w", ".X.....XX.", "##########"]);
+  assert.deepEqual(points(world.ways.wayBetween(at(0, 0), at(0, 3)), 10), [[0, 0], [2, 0], [2, 3], [0, 3]]);
+  fair(world, world.ways.wayBetween(at(0, 3), at(9, 3)));
+  assert.equal(world.ways.wayBetween(at(0, 3), at(9, 3)).length, 15 * T);
+  assert.equal(world.ways.wayBetween(at(0, 0), at(2, 1)), null, "nobody ends on a crosswalk");
+});
+
+test("where there is no way the answer is null, at once", () => {
+  const { ways } = town(["www#www", "www#www", ".......", "wwXXwww"]);
+  assert.equal(ways.wayBetween(at(0, 0), at(5, 0)), null);
+  assert.equal(ways.wayBetween(at(0, 3), at(5, 3)).length, 5 * T);
+  for (const p of [at(3, 0), at(0, 2), at(-1, 0), at(0, 9), at(7, 0), { x: NaN, y: 5 }]) {
+    assert.equal(ways.wayBetween(p, at(0, 0)), null);
+    assert.equal(ways.wayBetween(at(0, 0), p), null);
+  }
+});
+
+test("over a plaza with one corner, not zigzagging, whoever they are", () => {
+  const world = town(Array.from({ length: 12 }, () => "w".repeat(14)));
+  for (let who = 0; who < 40; who++) {
+    const way = world.ways.wayBetween(at(1, 1), at(12, 9), who);
+    assert.equal(way.length, 19 * T);
+    assert.ok(way.cells.length <= 4, `${way.cells.length - 2} corners`);
+  }
+});
+
+test("round the lawn or by the path across it", () => {
+  const world = town(["wwwwwww", "w,,w,,w", "w,,w,,w", "w,,w,,w", "wwwwwww"]);
+  for (let who = 0; who < 40; who++) {
+    for (const i of fair(world, world.ways.wayBetween(at(0, 0), at(6, 4), who))) assert.ok(i % 7 % 3 === 0 || Math.floor(i / 7) % 4 === 0, "over the lawn");
+  }
+  assert.ok(world.ways.wayBetween(at(1, 2), at(5, 2)), "who is on it gets off");
+});
+
+test("people do not all walk on the same line, and each always on their own", () => {
+  const world = town(["w".repeat(30), "w".repeat(30)]), again = town(["w".repeat(30), "w".repeat(30)]);
+  const lines = [0, 0];
+  for (let who = 0; who < 60; who++) {
+    const way = world.ways.wayBetween(at(0, 0), at(29, 1), who), cells = fair(world, way);
+    lines[Math.floor(cells[15] / 30)]++;
+    assert.deepEqual(again.ways.wayBetween(at(0, 0), at(29, 1), who), way);
+  }
+  assert.ok(Math.min(...lines) > 12, `${lines}`);
+});
+
+test("on any map: a way exactly when there is one, and by the rules", () => {
+  let s = 7;
+  const random = (n) => { s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0; return (s >>> 8) % n; };
+  let found = 0, rides = 0;
+  for (let k = 0; k < 400; k++) {
+    const world = town(Array.from({ length: 9 }, () => Array.from({ length: 11 }, () => "wwwww,XX#.."[random(11)]).join("")), { stops: Array.from({ length: 8 }, () => at(random(11), random(9))) });
+    const { cols, kinds, ways } = world, open = [...kinds.keys()].filter((i) => kinds[i] === WALK), a = open[random(open.length)], b = open[random(open.length)];
+    // the cells one gets to, over crosswalks only straight and to the far side
+    const reached = new Set([a]);
+    for (const i of reached) for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      let c = i % cols + dc, r = Math.floor(i / cols) + dr;
+      const kind = () => c >= 0 && r >= 0 && c < cols && r < 9 ? kinds[r * cols + c] : SOLID;
+      while (kind() === CROSS) { c += dc; r += dr; }
+      if (kind() === WALK) reached.add(r * cols + c);
+    }
+    const way = ways.wayBetween(at(a % cols, Math.floor(a / cols)), at(b % cols, Math.floor(b / cols)), k);
+    assert.equal(way !== null, reached.has(b), `map ${k}`);
+    if (way) { found++; assert.equal(way.cells[0], a); assert.equal(way.cells.at(-1), b); fair(world, way); }
+    const trip = ways.tripBetween(at(a % cols, Math.floor(a / cols)), at(b % cols, Math.floor(b / cols)), k);
+    if (way) assert.deepEqual(trip, { first: way, ride: 0, last: null });
+    else if (trip) { rides++; assert.ok(trip.ride > 0); fair(world, trip.first); fair(world, trip.last); }
+  }
+  assert.ok(found > 200 && rides > 20, `${found} ${rides}`);
+});
+
+test("where somebody is after so much of their way, facing on", () => {
+  const { ways } = town(["www", "w##", "w##"]), way = ways.wayBetween(at(0, 2), at(2, 0)), out = { x: 0, y: 0, dir: 0 };
+  const spots = [[-5, 16, 80, 4], [0, 16, 80, 4], [40, 16, 40, 4], [64, 16, 16, 2], [80, 32, 16, 2], [128, 80, 16, 2], [9999, 80, 16, 2]];
+  for (const [distance, x, y, dir] of spots) {
+    assert.equal(ways.alongWay(way, distance, out), out);
+    assert.deepEqual(out, { x, y, dir }, `${distance}`);
+  }
+  assert.deepEqual(ways.alongWay(ways.wayBetween(at(0, 2), at(0, 2)), 10), { x: 16, y: 80, dir: 0 });
+});
+
+test("how far along a cell is, and back onto the way from beside it", () => {
+  const { ways } = town(["wwwww", "wwwww", "w###w", "w###w"]), way = { cells: [15, 0, 4, 19], length: 10 * T };
+  assert.deepEqual([15, 10, 0, 2, 4, 9, 19].map((i) => ways.distanceAt(way, i) / T), [0, 1, 3, 5, 7, 8, 10]);
+  assert.equal(ways.distanceAt(way, 7), -1);
+  assert.equal(ways.nextCell(way, 0), 1);
+  assert.equal(ways.nextCell(way, 19), 19, "there");
+  assert.equal(ways.nextCell(way, 7), 2);
+  assert.equal(ways.nextCell(way, 8), 9, "of two cells beside them the one further on");
+  assert.equal(ways.nextCell({ cells: [0, 1], length: T }, 13), -1, "lost: they ask for a new way");
+});
+
+test("who was left on a crosswalk goes on from there", () => {
+  const { ways } = town(["www", ".X.", ".X.", "www"]);
+  assert.deepEqual(ways.wayBetween(at(1, 1), at(0, 3)), { cells: [4, 10, 9], length: 3 * T });
+});
+
+test("far away by bus: on foot to the nearest stop, and from the one nearest to where they go", () => {
+  const long = 200, { ways } = town(["w".repeat(long)], { stops: [at(10, 0), at(90, 0), at(180, 0), at(-3, 0)] });
+  const near = ways.tripBetween(at(0, 0), at(BUS_FROM, 0));
+  assert.deepEqual(near, { first: ways.wayBetween(at(0, 0), at(BUS_FROM, 0)), ride: 0, last: null });
+  const far = ways.tripBetween(at(4, 0), at(199, 0));
+  assert.deepEqual([far.first.cells, far.ride, far.last.cells], [[4, 10], 170 * T, [180, 199]]);
+  assert.equal(ways.tripBetween(at(4, 0), at(4, 5)), null);
+  // the stops are no help: everybody walks
+  assert.equal(town(["w".repeat(long)], { stops: [at(90, 0)] }).ways.tripBetween(at(0, 0), at(199, 0)).ride, 0);
+  assert.equal(town(["w".repeat(long)]).ways.tripBetween(at(0, 0), at(199, 0)).first.length, 199 * T);
+  // to where nobody can walk there may be a bus
+  const banks = town(["www#www"], { stops: [at(2, 0), at(4, 0)] }).ways;
+  assert.deepEqual([banks.tripBetween(at(0, 0), at(6, 0)).ride, banks.wayBetween(at(0, 0), at(6, 0))], [2 * T, null]);
+});
+
+const map = await loadMap(), kinds = walkKindsOf(map), places = createPlaces(map, { kinds });
+const CITY = { cols: map.cols, rows: map.rows, kinds }, lawn = lawnOf(map), corners = avenueCorners(map, kinds);
+const city = { ...CITY, ways: createWays({ ...CITY, lawn, stops: corners }) };
+// Every door: the homes' and those of the shops and the rest.
+const doors = [...places.homes, ...map.objects.filter((o) => o.type === "door")], cellOf = ({ x, y }) => Math.floor(y / T) * map.cols + Math.floor(x / T);
+const random = (k, salt) => hash(5, k, salt) >>> 3, pair = (k) => [doors[random(k, 1) % doors.length], doors[random(k, 2) % doors.length]];
+
+test("in the city there is a way from any door to any other, hardly longer than the shortest there is", () => {
+  let sum = 0, worst = 0;
+  for (let k = 0; k < 600; k++) {
+    const [a, b] = pair(k), way = city.ways.wayBetween(a, b, k), least = flood(city, cellOf(a))[cellOf(b)];
+    assert.ok(way, `from ${a.x},${a.y} to ${b.x},${b.y}`);
+    assert.deepEqual([way.cells[0], way.cells.at(-1)], [cellOf(a), cellOf(b)]);
+    fair(city, way);
+    const ratio = least ? way.length / T / least : 1;
+    sum += ratio; worst = Math.max(worst, ratio);
+  }
+  assert.ok(sum / 600 < 1.03 && worst < 1.3, `${sum / 600} ${worst}`);
+});
+
+test("in the city people keep off the lawn and the courts unless they live there", () => {
+  let over = 0;
+  for (let k = 0; k < 300; k++) {
+    const [a, b] = pair(k), cells = walked(city, city.ways.wayBetween(a, b, k));
+    for (const i of cells) over += lawn(i % map.cols, Math.floor(i / map.cols));
+  }
+  assert.ok(kinds.some((k, i) => k === WALK && lawn(i % map.cols, Math.floor(i / map.cols))));
+  assert.ok(over / 300 < 1, `${over / 300} cells of lawn a way`);
+});
+
+test("in the city the bus takes whoever goes far from corner to corner of the avenues", () => {
+  const stops = new Set(corners.map(cellOf));
+  let rides = 0;
+  assert.ok(stops.size > 8);
+  for (let k = 0; k < 600; k++) {
+    const [a, b] = pair(k), { first, ride, last } = city.ways.tripBetween(a, b, k), air = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    assert.equal(first.cells[0], cellOf(a));
+    if (!ride) { assert.equal(last, null); assert.equal(first.cells.at(-1), cellOf(b)); continue; }
+    rides++;
+    assert.ok(stops.has(first.cells.at(-1)) && stops.has(last.cells[0]) && last.cells.at(-1) === cellOf(b));
+    assert.ok(city.ways.wayBetween(a, b, k).length > BUS_FROM * T, `${air / T} cells by bus`);
+  }
+  assert.ok(rides > 100, `${rides}`);
+});

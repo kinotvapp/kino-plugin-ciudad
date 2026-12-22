@@ -1,0 +1,217 @@
+// How people walk from one door to another: by sidewalks and paths, over the street only straight across a crosswalk. Pure.
+//
+// createWays({ cols, rows, kinds, lawn, stops, tile = 32 }): kinds is cityKinds' grid; lawn(c, r) the open ground people would rather
+// not cross (lawnOf); stops [{ x, y }] where the bus stops (avenueCorners until the map has them). Points are { x, y } in units; `who`
+// is a person's id: each has their own side and streets, always the same. Two who walk side by side ask with one `who`.
+//   wayBetween(a, b, who)         { cells: [first, corners..., last], length } or null: cells as r * cols + c, length in units;
+//                                 the last ways asked for are kept and given again: not to be changed
+//   alongWay(way, distance, out)  out.x, out.y, out.dir (as citizens') after so many units; before the start and past the end, there
+//   distanceAt(way, cell)         the units from the start to a cell of the way, -1 for any other
+//   nextCell(way, cell)           where to step from a cell: on along the way, onto it from beside it, the same cell when they are
+//                                 there, -1 when the way is not near (ask for a new one). On a crosswalk people go straight on: do
+//                                 not ask where two of them cross each other
+//   tripBetween(a, b, who)        { first, ride: 0, last: null } on foot, or { first, ride, last } by bus: a way to the stop, the units
+//                                 the bus runs, a way from the stop; null
+import { KIND, hash } from "./citizens.mjs";
+const { WALK, CROSS } = KIND;
+
+export const BUS_FROM = 110; // cells: nearer they walk
+export const BUS_SPEED = 4; // times as fast as people: who saves no time by bus walks
+const DX = [0, 1, 0, -1], DY = [1, 0, -1, 0]; // south, east, north, west: half of citizens' `dir`
+// What a way costs, in half cells: each cell, more over a lawn, a street to cross (they wait), a corner. A line (a row or a column of
+// cells) costs each person up to a fifth more: they keep to one side of the street, and choose among the streets that lead there.
+const CELL = 2, LAWN = 1, CROSSING = 4, TURN = 2, TENTHS = 10, TASTES = 3;
+const KEPT = 512; // ways remembered
+const FAR = 0x7fffffff;
+
+export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], tile = 32 }) {
+  const size = cols * rows, nodeAt = new Int32Array(size).fill(-1), open = [];
+  for (let i = 0; i < size; i++) if (kinds[i] === WALK || kinds[i] === CROSS) { nodeAt[i] = open.length; open.push(i); }
+  const cells = Int32Array.from(open), n = cells.length;
+  const apart = (i, j) => Math.abs(i % cols - j % cols) + Math.abs(Math.floor(i / cols) - Math.floor(j / cols));
+  const beside = (i, d) => {
+    const c = i % cols + DX[d], j = i + DX[d] + DY[d] * cols;
+    return c >= 0 && c < cols && j >= 0 && j < size ? j : -1;
+  };
+  const nodeOf = ({ x, y }) => {
+    const c = Math.floor(x / tile), r = Math.floor(y / tile);
+    return c >= 0 && r >= 0 && c < cols && r < rows ? nodeAt[r * cols + c] : -1;
+  };
+  // The sidewalk one step on, or at the far side of the crosswalk that starts there; -1 for none.
+  const step = (i, d) => {
+    let j = beside(i, d);
+    while (kinds[j] === CROSS) j = beside(j, d);
+    return kinds[j] === WALK ? j : -1;
+  };
+
+  // The graph: from every cell in each direction straight on `to` the first cell where one can turn or must stop, and its `cost`.
+  const to = new Int32Array(n * 4).fill(-1), cost = new Uint16Array(n * 4), over = cells.map((i) => lawn(i % cols, Math.floor(i / cols)) ? LAWN : 0);
+  for (let d = 0; d < 4; d++) for (let k = 0; k < n; k++) {
+    const a = DX[d] + DY[d] > 0 ? n - 1 - k : k, i = cells[a], j = step(i, d); // the furthest first: the rest of the way is known
+    if (j < 0) continue;
+    const b = nodeAt[j], straight = to[b * 4 + d] >= 0 && step(j, (d + 1) % 4) < 0 && step(j, (d + 3) % 4) < 0, far = apart(i, j);
+    to[a * 4 + d] = straight ? to[b * 4 + d] : b;
+    cost[a * 4 + d] = far * CELL + (far > 1 ? CROSSING : 0) + over[b] + (straight ? cost[b * 4 + d] : 0);
+  }
+
+  const heap = []; // each number: how far, times the number of places, plus the place
+  function push(v) {
+    let i = heap.length;
+    heap.push(v);
+    for (let up; i > 0 && heap[up = (i - 1) >> 1] > v; i = up) heap[i] = heap[up];
+    heap[i] = v;
+  }
+  function pop() {
+    const top = heap[0], v = heap.pop(), left = heap.length;
+    let i = 0;
+    for (let k = 1; k < left; k = 2 * i + 1) {
+      if (k + 1 < left && heap[k + 1] < heap[k]) k++;
+      if (heap[k] >= v) break;
+      heap[i] = heap[k]; i = k;
+    }
+    if (left) heap[i] = v;
+    return top;
+  }
+
+  // How many cells it is from everywhere to the nearest stop, and which one that is.
+  const stopOf = new Int32Array(n).fill(-1), stopFar = new Int32Array(n).fill(FAR);
+  const reach = (node, stop, far) => { if (far < stopFar[node]) { stopFar[node] = far; stopOf[node] = stop; push(far * n + node); } };
+  for (const s of stops) {
+    const a = nodeOf(s);
+    if (a >= 0 && kinds[cells[a]] === WALK) reach(a, a, 0);
+  }
+  while (heap.length) {
+    const v = pop(), a = v % n;
+    if ((v - a) / n === stopFar[a]) for (let d = 0; d < 4; d++) {
+      const j = step(cells[a], d);
+      if (j >= 0) reach(nodeAt[j], stopOf[a], stopFar[a] + apart(cells[a], j));
+    }
+  }
+
+  // A*. A state is a cell and the direction one came in: cell * 4 + direction.
+  const best = new Int32Array(n * 4), from = new Int32Array(n * 4);
+  function search(a, b, who) {
+    // The guess is what lines cost on average: at times a hair longer than the best way, in half the time.
+    const goal = cells[b], guess = (node) => apart(cells[node], goal) * CELL * (TENTHS + 1);
+    best.fill(FAR); heap.length = 0;
+    for (let at = a, state = -1; ;) {
+      const i = cells[at], g = state < 0 ? 0 : best[state];
+      for (let d = 0; d < 4; d++) {
+        let t = to[at * 4 + d], w = cost[at * 4 + d];
+        if (t < 0 || (state >= 0 && d === (state + 2) % 4)) continue;
+        if (t === to[b * 4 + d] && w > cost[b * 4 + d]) { t = b; w -= cost[b * 4 + d]; } // the end is on this stretch
+        const line = d & 1 ? Math.floor(i / cols) : i % cols, next = t * 4 + d;
+        const v = g + w * (TENTHS + hash(who, line, d & 1) % TASTES) + (state >= 0 && d !== state % 4 ? TURN * TENTHS : 0);
+        if (v < best[next]) { best[next] = v; from[next] = state; push((v + guess(t)) * n * 4 + next); }
+      }
+      let top;
+      do {
+        if (!heap.length) return null;
+        top = pop(); state = top % (n * 4); at = state >> 2;
+      } while ((top - state) / (n * 4) !== best[state] + guess(at)); // a cheaper way there was found since
+      if (at === b) return corners(cells[a], state);
+    }
+  }
+  function corners(start, end) {
+    const out = [];
+    let length = 0;
+    for (let s = end, before = -1; s >= 0; before = s, s = from[s]) if (before < 0 || (s - before) % 4) out.push(cells[s >> 2]);
+    out.push(start);
+    out.reverse();
+    for (let k = 1; k < out.length; k++) length += apart(out[k - 1], out[k]) * tile;
+    return { cells: out, length };
+  }
+
+  const kept = new Map();
+  function wayBetween(from, to, who = 0) {
+    const a = nodeOf(from), b = nodeOf(to);
+    if (a < 0 || b < 0 || kinds[cells[b]] !== WALK) return null;
+    if (a === b) return { cells: [cells[a]], length: 0 };
+    const key = `${a},${b},${who}`;
+    let way = kept.get(key);
+    if (way === undefined) way = search(a, b, who); else kept.delete(key);
+    kept.set(key, way); // the last asked are the last forgotten
+    if (kept.size > KEPT) kept.delete(kept.keys().next().value);
+    return way;
+  }
+
+  function alongWay(way, distance, out = { x: 0, y: 0, dir: 0 }) {
+    let left = Math.max(0, distance) / tile, c = way.cells[0] % cols, r = Math.floor(way.cells[0] / cols);
+    out.dir = 0;
+    for (let k = 1; k < way.cells.length; k++) {
+      const dc = way.cells[k] % cols - c, dr = Math.floor(way.cells[k] / cols) - r, far = Math.abs(dc + dr), go = Math.min(left, far);
+      out.dir = dr > 0 ? 0 : dc > 0 ? 2 : dr < 0 ? 4 : 6;
+      c += dc / far * go; r += dr / far * go;
+      left -= go;
+      if (go < far) break;
+    }
+    out.x = (c + 0.5) * tile; out.y = (r + 0.5) * tile;
+    return out;
+  }
+
+  function distanceAt(way, cell) {
+    let before = 0;
+    for (let k = 0; k < way.cells.length; k++) {
+      const i = way.cells[k], j = way.cells[k + 1] ?? i, here = apart(i, cell), far = apart(i, j);
+      // on this straight stretch: as far from both ends together as they are apart
+      if (here + apart(cell, j) === far) return (before + here) * tile;
+      before += far;
+    }
+    return -1;
+  }
+
+  const spot = { x: 0, y: 0, dir: 0 };
+  function nextCell(way, cell) {
+    const done = distanceAt(way, cell);
+    if (done >= 0) {
+      alongWay(way, done + tile, spot);
+      return Math.floor(spot.y / tile) * cols + Math.floor(spot.x / tile);
+    }
+    let next = -1, most = -1;
+    for (let d = 0; d < 4; d++) {
+      const j = beside(cell, d), far = kinds[j] === WALK ? distanceAt(way, j) : -1;
+      if (far > most) { most = far; next = j; }
+    }
+    return next;
+  }
+
+  const middle = (node) => ({ x: (cells[node] % cols + 0.5) * tile, y: (Math.floor(cells[node] / cols) + 0.5) * tile });
+  function tripBetween(from, to, who = 0) {
+    const a = nodeOf(from), b = nodeOf(to);
+    if (a < 0 || b < 0) return null;
+    const s = stopOf[a], t = stopOf[b], stops = s >= 0 && t >= 0 && s !== t, ride = stops ? apart(cells[s], cells[t]) : 0;
+    const byBus = stops ? stopFar[a] + stopFar[b] + ride / BUS_SPEED : Infinity, air = apart(cells[a], cells[b]);
+    // When even as the crow flies it is too far there is no need to look for the way on foot.
+    const way = air > BUS_FROM && byBus < air ? null : wayBetween(from, to, who);
+    if (way && (way.length <= BUS_FROM * tile || way.length <= byBus * tile)) return { first: way, ride: 0, last: null };
+    return stops ? { first: wayBetween(from, middle(s), who), ride: ride * tile, last: wayBetween(middle(t), to, who) } : null;
+  }
+
+  return { wayBetween, alongWay, distanceAt, nextCell, tripBetween };
+}
+
+/** lawn for createWays on a Tiled map: grass off the footpaths, and the sports courts. */
+export function lawnOf(map, tile = 32) {
+  const { cols } = map, path = new Set(), courts = map.objects.filter((o) => o.type === "court");
+  for (const { type, x, y, polyline, properties } of map.objects) if (type === "path") for (const p of polyline) {
+    const half = properties.width / 2, cell = (v) => Math.floor(v / tile);
+    for (let r = cell(y + p.y - half); r <= cell(y + p.y + half); r++) for (let c = cell(x + p.x - half); c <= cell(x + p.x + half); c++) path.add(r * cols + c);
+  }
+  return (c, r) => {
+    const x = (c + 0.5) * tile, y = (r + 0.5) * tile;
+    return (map.tileAt("ground", c, r)?.id === 2 && !path.has(r * cols + c)) || courts.some((o) => x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h);
+  };
+}
+
+/** stops for createWays until the map has its own: the corners at the crosswalks of the avenues. */
+export function avenueCorners(map, kinds, tile = 32) {
+  const { cols, rows } = map, out = [];
+  for (const { type, x, y, w, h } of map.objects) if (type === "avenida") {
+    const c0 = Math.max(0, Math.floor(x / tile) - 1), c1 = Math.min(cols - 1, Math.floor((x + w) / tile)), r1 = Math.min(rows - 1, Math.floor((y + h) / tile));
+    for (let r = Math.max(0, Math.floor(y / tile) - 1); r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const i = r * cols + c;
+      if (kinds[i] === WALK && [i - 1, i + 1, i - cols, i + cols].some((j) => kinds[j] === CROSS)) out.push({ x: (c + 0.5) * tile, y: (r + 0.5) * tile });
+    }
+  }
+  return out;
+}
