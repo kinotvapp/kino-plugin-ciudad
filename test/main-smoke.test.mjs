@@ -378,7 +378,24 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
   here();
   const told = [], { tell } = city.people;
   city.people.tell = (what, p, by) => { told.push([what, p?.id, by]); tell(what, p, by); };
+  // A calm person in the street, under a car: nobody's doing.
+  city.fight.reset();
+  step(240); // whoever he has just hit would be his doing
+  const p = somebody(), { id } = p, car = city.traffic.cars[0], { update } = city.traffic, inStreet = citizens.inStreet;
+  let open = onlyThese(p);
+  city.traffic.update = noop;
+  citizens.inStreet = (q) => q === p;
+  put(p.x + 200, p.y);
+  Object.assign(car, { placed: true, x: p.x, y: p.y, speed: 100, hx: 1, hy: 0 });
+  step();
+  Object.assign(car, { placed: false, x: -1e9, y: -1e9, speed: 0 });
+  city.traffic.update = update;
+  citizens.inStreet = inStreet;
+  open();
+  assert.deepEqual(told.find((t) => t[0] === "run_over" && t[1] === id), ["run_over", id, null]);
+
   const foe = meet(true);
+  open = onlyThese(foe);
   city.fight.punch();
   assert.ok(until(() => city.fight.foe === foe, 120));
   const text = city.people.card(foe.id).card.join(" ");
@@ -388,21 +405,19 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
   assert.equal(__g.hitKino(9), true);
   assert.deepEqual(told.find((t) => t[0] === "beat_kino")?.slice(0, 2), ["beat_kino", foe.id]);
   assert.ok(until(() => health.phase === "alive", 200));
-  // A calm person in the street, under a car: nobody's doing.
-  const car = city.traffic.cars[0], { update } = city.traffic, inStreet = citizens.inStreet;
-  city.traffic.update = noop;
-  let p = null;
-  for (let i = 0; i < citizens.count && !p; i++) { const q = citizens.at(i); if (q.scared <= 0 && q.sink === 0 && q.pose === 0 && q.move !== 6 && !memory.of(q.id).some((e) => e.what === "hit")) p = q; }
-  citizens.inStreet = (q) => q === p;
-  put(p.x + 200, p.y);
-  Object.assign(car, { placed: true, x: p.x, y: p.y, speed: 100, hx: 1, hy: 0 });
-  step();
-  Object.assign(car, { placed: false, x: -1e9, y: -1e9, speed: 0 });
-  city.traffic.update = update;
-  citizens.inStreet = inStreet;
+  open();
   city.people.tell = tell;
-  assert.deepEqual(told.find((t) => t[0] === "run_over" && t[1] === p.id), ["run_over", p.id, null]);
 });
+
+// A scene for these alone: everybody else goes and nobody comes, until what is returned is called. Whoever passes by may be angry, too, or in the way.
+function onlyThese(...stay) {
+  const { presence } = city, { update, fills, fill } = presence;
+  presence.update = presence.fill = noop; presence.fills = () => false;
+  for (let i = 0; i < citizens.count; i++) if (!stay.includes(citizens.at(i))) citizens.leave(citizens.at(i));
+  step(2);
+  assert.equal(citizens.count, stay.length, "somebody else is about");
+  return () => { assert.ok(citizens.count <= stay.length, "somebody came"); Object.assign(presence, { update, fills, fill }); };
+}
 
 // Who stands and fights, free to walk, with nothing to remember, the nearest first: those far off may leave the streets.
 const away = (p) => Math.hypot(p.x - centre().x, p.y - centre().y);
@@ -429,17 +444,12 @@ function wideSidewalk(n) {
 
 test("two who are angry fight: it is heard, one is out for half a minute, and both remember it", () => {
   here();
-  const at = wideSidewalk(3);
-  // Those hit in the tests before may be at it already: theirs is over, and half a minute after it.
-  step(1900);
-  assert.ok(until(() => !city.brawls.active && braves().length >= 3, 3000));
-  const [p, ...others] = braves(), q = others.find((o) => !city.people.kin(p.id, o.id)); // two who are married never do
+  const at = wideSidewalk(3), [p, ...others] = braves(), q = others.find((o) => !city.people.kin(p.id, o.id)); // two who are married never do
+  citizens.hold(p); citizens.hold(q);
+  const open = onlyThese(p, q);
   for (const o of [p, q]) memory.note(o.id, "hit", "x", 3999); // by somebody who is not here: Kino is nothing to them
   assert.ok(until(() => city.people.mood(p.id) === "angry" && city.people.mood(q.id) === "angry", 120));
-  // Others who are angry may be at it: these two are kept for when that is over.
-  citizens.hold(p); citizens.hold(q);
-  assert.ok(until(() => !city.brawls.active, 3000));
-  step(1900);
+  step(1900); // the brawl of somebody who has gone, if there was one: half a minute until the next
   assert.ok(until(() => { free(p, at.x, at.y); free(q, at.x + 32, at.y); return citizens.settled(p, q) && citizens.settled(q, p); }), "somebody in the way");
   const played = [], { sfx } = __g, { play } = sfx, scared = [], { update } = city.pigeons;
   sfx.play = (name, place) => { if (place && !name.startsWith("pass")) played.push(name); };
@@ -481,13 +491,16 @@ test("two who are angry fight: it is heard, one is out for half a minute, and bo
   until(() => down.pose !== 4, 2400);
   assert.ok(down.id === id && Math.abs(clock.ms - from - 30000) < 2600, `${clock.ms - from} ms on the floor`);
   assert.ok(until(() => !citizens.held(down), 80), "does not get up");
+  open();
 });
 
 test("who is angry with him comes for him, with the sign over their head, and the fight is on; not who is angry with another", () => {
   here();
-  const at = wideSidewalk(2);
+  const at = wideSidewalk(2), two = braves().slice(0, 2);
+  for (const p of two) citizens.hold(p);
+  const open = onlyThese(...two);
   const chasing = (by) => {
-    const [p] = braves();
+    const p = two.pop();
     memory.note(p.id, "hit", "x", by);
     assert.ok(until(() => city.people.mood(p.id) === "angry", 120));
     let went = false;
@@ -509,6 +522,7 @@ test("who is angry with him comes for him, with the sign over their head, and th
   assert.match(city.people.card(p.id).card.join(" | "), /persiguiendo a Kino|going after Kino/i);
   assert.ok(until(() => city.fight.foe === p, 500), "never gets to him");
   city.fight.reset();
+  open();
 });
 
 test("the card closes when they are gone, out of sight or on leaving, and a tap on nobody opens nothing", () => {
@@ -695,6 +709,7 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   // Whose door and whose work fit in one picture, a little later.
   let id = -1, way = null;
   for (const key of Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game))).people)) {
+    if (city.people.gone(+key)) continue; // drowned in the tests before: they have no day
     const s = city.routines.dayOf(city.people.who(+key), 8).find((x, i, list) => x.what === "way" && x.for.what === "work" && x.start.kind === "home" && list[i - 1]?.inside);
     if (s && s.from > clock.ms + 15000 && s.from < clock.ms + 120000 && Math.abs(s.start.x - s.place.x) < 700 && Math.abs(s.start.y - s.place.y) < 250 && s.for.place.door && !s.with && s.place === s.for.place && (!way || s.to - s.from < way.to - way.from)) { id = +key; way = s; }
   }

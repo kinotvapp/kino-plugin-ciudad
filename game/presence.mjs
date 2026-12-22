@@ -345,7 +345,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
   // Whoever only fills the streets, once it is known where they should be: off they go.
   function adopt(p) {
-    if (p.real || citizens.held(p) || stages <= 0) return;
+    if (p.real || citizens.held(p) || stages <= 0 || gone(p.id)) return;
     const v = verdicts.get(p.id);
     if (v && v.look > now) return;
     stages--;

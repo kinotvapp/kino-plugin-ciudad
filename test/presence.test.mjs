@@ -207,6 +207,19 @@ test("the drowned have no day, no place and no record", () => {
   assert.deepEqual([g.presence.lives.size, g.citizens.count, g.presence.where(7), g.presence.liked(7, 0), g.presence.says(7)], [0, 0, null, undefined, null]);
 });
 
+test("somebody who drowns before their day is worked out is not asked about", () => {
+  const dead = new Set(), g = world({ 48: [indoors("home", house(100), -999, 1e6)] }, { known: () => false, gone: (id) => dead.has(id) });
+  const p = g.citizens.come(48, at(100).x, at(100).y);
+  p.real = false; // as the streets fill them
+  g.run(300);
+  dead.add(48);
+  g.citizens.drown(48);
+  g.citizens.hold(p);
+  p.move = 5; p.sink = 0.1; // sinking
+  g.run(3000);
+  assert.equal(g.citizens.count, 0);
+});
+
 test("knocked over or driven off, they take up their way again from where they are", () => {
   const g = world({ 7: toWork(7, 1, 90, 120) });
   g.run(7000);
