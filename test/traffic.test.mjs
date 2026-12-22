@@ -5,6 +5,7 @@ import { createTraffic, swingMask } from "../game/traffic.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { carOverlaps, HIT_MIN_SPEED } from "../game/hit.mjs";
 import { createSoundEvents } from "../game/sound-events.mjs";
+import { VEHICLES } from "../game/vehicles.mjs";
 
 const lattice = (w, p, size) => {
   const on = (x) => [0, 1, 2].some((k) => x >= 4 + k * p && x < 4 + k * p + w);
@@ -555,4 +556,306 @@ test("kino: a bus brakes for him with his centre 1 u on the sidewalk side of the
     assert.ok(!(carOverlaps(car, kino) && car.speed >= HIT_MIN_SPEED), `hit at ${car.speed.toFixed(1)} u/s`);
   }
   assert.ok(blocked && car.speed < 1, `blocked ${blocked}, speed ${car.speed}`);
+});
+
+// --- vehicles stopped in a lane (setParked): two streets each way with blocks 28 cells long. Southbound is column 4,
+// northbound column 5; the light before the southern junction is at (4, 33) ---
+const LONG = 40, wide = (x) => x === 4 || x === 5 || x === 34 || x === 35;
+const longLanes = buildLanes(LONG, LONG, (c, r) => c >= 0 && r >= 0 && c < LONG && r < LONG && (wide(c) || wide(r)));
+const longSig = buildSignals(longLanes, LONG, LONG, () => false), green = { ...longSig, stateOf: (i) => (longSig.stopOf[i] >= 0 ? 0 : -1), leftStateOf: (i) => (longSig.stopOf[i] >= 0 ? 0 : -1) };
+const inLane = (r, o = {}) => ({ x: 4 * T + 16, y: r * T + 16, w: 48, h: 26, angle: Math.PI, kind: "car", ...o }); // double-parked, facing south
+const boxOf = (p) => ({ x: p.x, y: p.y, hx: Math.sin(p.angle), hy: -Math.cos(p.angle), vehicle: { length: p.w, width: p.h } });
+// how far apart two bodies are (separating axes); below 0 they overlap
+function apart(a, b) {
+  let most = -Infinity;
+  for (const [nx, ny] of [[a.hx, a.hy], [-a.hy, a.hx], [b.hx, b.hy], [-b.hy, b.hx]]) {
+    const r = (c) => c.vehicle.length / 2 * Math.abs(c.hx * nx + c.hy * ny) + c.vehicle.width / 2 * Math.abs(-c.hy * nx + c.hx * ny);
+    most = Math.max(most, Math.abs((a.x - b.x) * nx + (a.y - b.y) * ny) - r(a) - r(b));
+  }
+  return most;
+}
+const street = (o = {}) => createTraffic({ lanes: longLanes, tile: T, vehicles: taxi, count: 1, seed: 7, signals: green, ...o });
+const go = (tr, i, c, r, d) => { const [dx, dy] = DIR[d]; tr.put(i, c * T + 16, r * T + 16, longLanes.at(c, r, d), longLanes.at(c + dx, r + dy, d), longLanes.at(c + 2 * dx, r + 2 * dy, d)); };
+const turnBy = (a, b) => { const d = a - b; return Math.abs(d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * 180 / Math.PI; };
+const DT = 1000 / 60;
+function drive(tr, ms, each, dt = DT) { for (let t = dt; t <= ms; t += dt) { tr.update(dt, 20 * T, 20 * T, 1e9, 0, t); if (each?.(t) === true) return t; } return -1; }
+const out = (c) => !c.arc && Math.abs(c.x - c.tx) + Math.abs(c.y - c.ty) > 1; // the body is off its lane's line, not in a turn
+
+test("parked: an empty list, or things outside every lane, change nothing", () => {
+  const run = (list) => { const tr = make({ signals: SIG }); if (list) tr.setParked(list); let t = 0; step(tr, 60000, null, KEEP, null, () => (t += 16)); return tr.cars.map((c) => [c.x, c.y, c.speed]); };
+  const today = run(null);
+  assert.deepEqual(run([]), today);
+  assert.deepEqual(run([{ x: 13 * T + 16, y: 9 * T, w: 48, h: 26, angle: 0, kind: "car" }]), today, "in a kerb bay");
+});
+
+test("parked: a car stops behind it, looks for 0.6-1.5 s, goes round it slowly and smoothly and is back in its lane", () => {
+  const waits = [];
+  for (let seed = 1; seed <= 12; seed++) {
+    const tr = street({ seed }), car = tr.cars[0], thing = inLane(16), body = boxOf(thing);
+    go(tr, 0, 4, 8, 2); tr.setParked([thing]);
+    let stopped = -1, left = -1, back = -1, gap = 0, turn = 0, prev = car.angle, px = car.x, py = car.y;
+    drive(tr, 20000, (t) => {
+      assert.ok(apart(car, body) >= 0.3, `t ${t}: ${apart(car, body)} from it`);
+      assert.ok(Math.hypot(car.x - px, car.y - py) <= Math.max(car.cruise, 80) * DT / 1000 * 1.2, "no jump");
+      turn = Math.max(turn, turnBy(car.angle, prev)); prev = car.angle; px = car.x; py = car.y;
+      if (stopped < 0 && car.speed < 1) { stopped = t; gap = thing.y - 24 - car.y - 24; }
+      if (left < 0 && out(car)) left = t;
+      if (left > 0 && back < 0) { assert.ok(car.speed <= 71, `speed ${car.speed} beside it`); if (!out(car) && car.y > thing.y) back = t; }
+      return car.y > 28 * T;
+    });
+    assert.ok(stopped > 0 && gap >= 18 && gap <= 24, `gap ${gap}`);
+    assert.ok(left > stopped && back > left && back - left < 5000, `stopped ${stopped}, left ${left}, back ${back}`);
+    assert.ok(turn > 1 && turn <= 8, `${turn} degrees a frame`);
+    assert.ok(car.x === 4 * T + 16 && car.hy === 1 && car.speed > 100, "in its lane, at speed again");
+    waits.push(left - stopped);
+  }
+  assert.ok(Math.min(...waits) >= 600 && Math.max(...waits) <= 1900, `waits ${waits.map(Math.round)}`);
+  assert.ok(Math.max(...waits) - Math.min(...waits) > 300, "not all wait the same");
+});
+
+const DRIVERS = VEHICLES.filter((v) => v.kind !== "heavy"), bus = VEHICLES.find((v) => v.kind === "heavy");
+test("parked: every car and motorbike clears anything from a motorbike to a bus, both ways and across, and stays by the road", () => {
+  const sizes = [[22.4, 12], [48, 26], [51.2, 28.84], [85.33, 30]];
+  let cases = 0;
+  for (const v of DRIVERS) for (const [w, h] of sizes) for (const o of [{}, { angle: Math.PI + 0.1 }, { shift: 5 }, { shift: -5, angle: Math.PI - 0.1 }]) for (const [c, r, d] of [[4, 8, 2], [5, 31, 0], [31, 4, 3], [8, 5, 1]]) {
+    const [dx, dy] = DIR[d], side = o.shift ?? 0; // toward the kerb, or a little over the line
+    const x = c * T + 16 + dx * 10 * T - dy * side, y = r * T + 16 + dy * 10 * T + dx * side;
+    const thing = { x, y, w, h, angle: d * Math.PI / 2 + (o.angle ?? Math.PI) - Math.PI, kind: "car" }, body = boxOf(thing);
+    const tr = street({ vehicles: [v] }), car = tr.cars[0], name = `${v.id} past ${w} x ${h} ${JSON.stringify(o)} heading ${d}`;
+    const reach = (w * Math.abs(Math.sin(o.angle ?? 0)) + h) / 2 - side;
+    if (reach > 17 || reach + v.width / 2 > 29) continue; // it stands in the next lane too, or there is no room left there
+    cases++;
+    go(tr, 0, c, r, d); tr.setParked([thing]);
+    let gone = false, prev = car.angle;
+    drive(tr, 12000, () => {
+      assert.ok(apart(car, body) >= 0.3, `${name}: ${apart(car, body)}`);
+      const l = v.length / 2, m = v.width / 2;
+      for (const [p, q] of [[l, m], [l, -m], [-l, m], [-l, -m]]) { // how far the corners leave the two lanes
+        const a = car.x + car.hx * p - car.hy * q, b = car.y + car.hy * p + car.hx * q, across = d % 2 ? b : a;
+        assert.ok(across > 4 * T - 7 && across < 6 * T + 7, `${name}: a corner at ${across}`);
+      }
+      assert.ok(turnBy(car.angle, prev) <= 8, `${name}: turned ${turnBy(car.angle, prev)}`);
+      prev = car.angle; gone ||= out(car);
+      return (car.x - x) * dx + (car.y - y) * dy > 200;
+    });
+    assert.ok(gone && (car.x - x) * dx + (car.y - y) * dy > 200 && !out(car), `${name}: got past`);
+  }
+  assert.ok(cases > 200, `cases ${cases}`);
+});
+
+test("parked: at any frame rate it stops where it can still go round, and does", () => {
+  for (const dt of [8, 16, 33, 50, 100]) for (let y = 7; y < 9; y += 0.1) {
+    const tr = street(), car = tr.cars[0], body = boxOf(inLane(16));
+    tr.put(0, 4 * T + 16, y * T, longLanes.at(4, 6, 2), longLanes.at(4, 9, 2), longLanes.at(4, 10, 2)); tr.setParked([inLane(16)]);
+    drive(tr, 15000, () => { assert.ok(apart(car, body) > 0, `step ${dt}, from ${y}`); return car.y > 22 * T; }, dt);
+    assert.ok(car.y > 22 * T, `step ${dt}, from ${y}: it waits at ${car.y / T}`);
+  }
+});
+
+test("parked: nobody goes round a car that waits, at a light or behind the first in line; each looks for itself", () => {
+  const red = street({ count: 3, signals: { ...green, stateOf: (i) => (longSig.stopOf[i] >= 0 ? 2 : -1) } });
+  [25, 22, 19].forEach((r, i) => go(red, i, 4, r, 2));
+  drive(red, 60000, () => assert.ok(!red.cars.some(out), "round a car at a light"));
+  assert.ok(red.cars.every((c) => c.speed < 1));
+  const tr = street({ count: 3 }), left = [-1, -1, -1], first = [-1, -1, -1];
+  [12, 9, 6].forEach((r, i) => go(tr, i, 4, r, 2)); tr.setParked([inLane(16)]);
+  drive(tr, 30000, (t) => {
+    tr.cars.forEach((c, i) => {
+      if (first[i] < 0 && c.speed < 1 && Math.abs(16 * T + 16 - 24 - c.y - 24 - 20) < 5) first[i] = t;
+      if (left[i] < 0 && out(c)) left[i] = t;
+    });
+    for (let i = 0; i < 3; i++) for (let j = 0; j < i; j++) assert.ok(apart(tr.cars[i], tr.cars[j]) > 2, `${i} and ${j}`);
+    return tr.cars.every((c) => c.y > 24 * T);
+  });
+  assert.ok(left.every((t, i) => first[i] > 0 && t - first[i] >= 590), `first in line ${first}, off ${left}`);
+  assert.ok(left[0] < left[1] && left[1] < left[2]);
+});
+
+test("parked: it waits for who comes, and who comes later waits for it", () => {
+  // the other one, northbound, meets it at a different moment each time
+  let waited = 0, stopped = 0;
+  for (let r = 13; r <= 33; r++) {
+    const tr = street({ count: 2 }), [car, other] = tr.cars, thing = inLane(12), body = boxOf(thing);
+    go(tr, 0, 4, 7, 2); tr.setParked([thing]); go(tr, 1, 5, r, 0); other.cruise = 0; other.speed = 0;
+    let peak = 0, slowed = false, off = -1, beside = -1;
+    drive(tr, 30000, (t) => {
+      if (t > 1000) other.cruise = 150;
+      peak = Math.max(peak, other.speed); slowed ||= other.y > 8 * T && other.speed < peak - 60;
+      assert.ok(apart(car, other) > 2 && apart(car, body) > 0.3 && apart(other, body) > 0.3, `row ${r}, t ${t}`);
+      if (off < 0 && out(car)) off = t;
+      if (beside < 0 && other.y < 12 * T) beside = t;
+      return car.y > 20 * T && beside > 0;
+    });
+    assert.ok(car.y > 20 * T && beside > 0, `row ${r}: both got through`);
+    if (off > beside) waited++; else if (slowed) stopped++;
+    assert.equal(tr.stats.breakerFires, 0);
+  }
+  assert.ok(waited >= 3 && stopped >= 3, `waited ${waited}, made the other wait ${stopped}`);
+});
+
+test("parked: a second lane the same way is taken first, left or right, when nobody is in it or comes from behind", () => {
+  // two lanes south side by side; the graph is written out, as buildLanes makes none today
+  const N = 60, two = [];
+  for (const c of [4, 5]) for (let r = 0; r < N; r++) two.push({ c, r, dir: 2, next: [(c - 4) * N + (r + 1) % N], prev: [(c - 4) * N + (r + N - 1) % N] });
+  const L = { nodes: two, cols: 10, rows: N, at: (c, r, d) => (d === 2 && (c === 4 || c === 5) && r >= 0 && r < N ? (c - 4) * N + r : -1) };
+  for (const c of [4, 5]) {
+    const tr = createTraffic({ lanes: L, tile: T, vehicles: taxi, count: 2, seed: 3 }), [car, other] = tr.cars, south = (i, k, r) => tr.put(i, k * T + 16, r * T + 16, L.at(k, r, 2), L.at(k, r + 1, 2), L.at(k, r + 2, 2));
+    south(0, c, 10); south(1, 9 - c, 3); other.cruise = 0; other.speed = 0;
+    tr.setParked([{ ...inLane(20), x: c * T + 16 }]);
+    let off = -1, passed = -1;
+    drive(tr, 20000, (t) => {
+      if (car.speed < 1 && car.y > 15 * T && other.cruise === 0) other.cruise = 170;
+      if (off < 0 && out(car)) off = t;
+      if (passed < 0 && other.y > car.y) passed = t;
+      assert.ok(apart(car, other) > 2);
+      return car.y > 28 * T;
+    });
+    assert.ok(passed > 0 && off > passed && car.y > 28 * T && !out(car), `column ${c}: passed by ${passed}, off ${off}`);
+  }
+});
+
+test("parked: near a junction, or with the next lane taken too, nobody ever goes round: they wait, and no breaker", () => {
+  const twin = { x: 5 * T + 16, y: 16 * T, w: 48, h: 26, angle: 0, kind: "car" };
+  for (const list of [[inLane(31)], [inLane(29)], [inLane(7)], [inLane(16), twin], [inLane(16, { h: 40 })]]) {
+    const tr = street({ count: 3, vehicles: [taxi[0], bus] });
+    tr.setParked(list);
+    const r = list[0].y / T - 0.5 > 10 ? 8 : 5; // for the one just past the junction, from the other side of it
+    if (r === 8) { go(tr, 0, 4, 9, 2); go(tr, 1, 4, 6, 2); go(tr, 2, 5, 31, 0); } else { go(tr, 0, 4, 1, 2); }
+    drive(tr, 120000, (t) => {
+      assert.ok(!out(tr.cars[0]) && !out(tr.cars[1]), `${JSON.stringify(list)}, t ${t}`);
+      for (const c of tr.cars) for (const p of list) if (c.placed) assert.ok(apart(c, boxOf(p)) > 2, `t ${t}`);
+    });
+    assert.ok(r !== 8 || tr.cars[0].speed < 1);
+    assert.equal(tr.stats.breakerFires, 0);
+  }
+});
+
+test("parked: drivers turn off before a street where they would be held up for good; buses before any", () => {
+  // how many cars drive down the west street, whose far end is blocked, or its middle (only a bus cannot get past)
+  const entries = (vehicles, list) => {
+    const tr = createTraffic({ lanes: longLanes, tile: T, vehicles, count: 14, seed: 5, signals: longSig }), was = new Uint8Array(14);
+    tr.setParked(list);
+    let n = 0;
+    for (let t = DT; t < 240000; t += DT) {
+      tr.update(DT, 20 * T, 20 * T, 1e9, 0, t);
+      tr.cars.forEach((c, i) => { const on = c.placed && c.tx === 4 * T + 16 && c.hy === 1 && c.y > 8 * T && c.y < 12 * T; if (on && !was[i] && t > 20000) n++; was[i] = on; });
+    }
+    assert.equal(tr.stats.breakerFires, 0);
+    return n;
+  };
+  const cars = [entries(taxi, []), entries(taxi, [inLane(30)]), entries(taxi, [inLane(20)])], buses = [entries([bus], []), entries([bus], [inLane(20)])];
+  assert.ok(cars[0] >= 5 && cars[1] === 0 && cars[2] >= 3, `cars ${cars}`);
+  assert.ok(buses[0] >= 3 && buses[1] === 0, `buses ${buses}`);
+});
+
+test("parked: a bus waits as long as it takes and goes on when the thing leaves", () => {
+  const tr = street({ vehicles: [bus] }), car = tr.cars[0], thing = inLane(16);
+  go(tr, 0, 4, 8, 2); tr.setParked([thing]);
+  drive(tr, 60000, () => assert.ok(!out(car)));
+  const gap = thing.y - 24 - car.y - bus.length / 2;
+  assert.ok(car.speed < 1 && gap >= 18 && gap <= 24 && car.wait === 0, `gap ${gap}, wait ${car.wait}`);
+  tr.setParked([]);
+  drive(tr, 4000);
+  assert.ok(car.y > 20 * T);
+  assert.equal(tr.stats.breakerFires, 0);
+});
+
+// Kino, while a car goes round: in the lane beside, or in its own past the thing
+test("parked: it brakes for Kino on both lanes, holds the way, and goes on when he leaves", () => {
+  for (const [c, r] of [[5, 17], [5, 16], [4, 19]]) for (const early of [false, true]) {
+    const tr = street({ count: 2 }), [car, other] = tr.cars, kino = kinoAt(c * T + 16, r * T + 16), body = boxOf(inLane(16));
+    go(tr, 0, 4, 8, 2); go(tr, 1, 5, 33, 0); other.cruise = 0; other.speed = 0;
+    tr.setParked([inLane(16)]);
+    if (early) tr.setObstacle(kino);
+    drive(tr, 20000, () => { if (!early && out(car) && car.y > 14.3 * T) { tr.setObstacle(kino); return true; } assert.ok(!early || !out(car), "it set off with him in the way"); return false; });
+    if (!early) {
+      other.cruise = 150; // it must not get in either
+      drive(tr, 20000, () => { assert.ok(!carOverlaps(car, kino), `touched him at ${c},${r}`); assert.ok(apart(car, other) > 2 && apart(car, body) > 0); });
+      assert.ok(car.speed < 1 && car.blockedByKino && out(car), `at ${c},${r}: speed ${car.speed}, blocked ${car.blockedByKino}`);
+    }
+    tr.setObstacle(null);
+    drive(tr, 15000, () => { assert.ok(apart(car, other) > 2 && apart(car, body) > 0); return car.y > 26 * T; });
+    assert.ok(car.y > 26 * T && !out(car));
+    assert.equal(tr.stats.breakerFires, 0);
+  }
+});
+
+test("parked: stepping out in front of a car on the wrong side is a hit like any other", () => {
+  const tr = street(), car = tr.cars[0];
+  go(tr, 0, 4, 8, 2); tr.setParked([inLane(16)]);
+  drive(tr, 20000, () => out(car) && car.speed > 60 && car.y > 15.5 * T);
+  const kino = kinoAt(5 * T + 16, car.y + 24 + 5);
+  tr.setObstacle(kino);
+  let hit = 0;
+  drive(tr, 1000, () => { if (carOverlaps(car, kino)) hit = Math.max(hit, car.speed); });
+  assert.ok(hit >= HIT_MIN_SPEED, `speed ${hit}`);
+});
+
+// the lanes are free again afterwards: a car each way crosses the place without slowing down
+function crossesFreely(tr, i, c, r, d) {
+  const car = tr.cars[i], v = car.cruise = 150;
+  go(tr, i, c, r, d);
+  const y = car.y;
+  drive(tr, 1500, () => assert.ok(car.speed >= v - 1e-6, `slowed to ${car.speed} at ${car.x / T},${car.y / T}`));
+  assert.ok(Math.abs(car.y - y) > 200);
+}
+test("parked: the thing leaving halfway, another list, or the car taken elsewhere: nothing stays held", () => {
+  for (const how of ["leaves", "again", "elsewhere", "far"]) for (const at of [13.8, 15, 16.5, 18]) {
+    const tr = street({ count: 2 }), [car, other] = tr.cars;
+    go(tr, 0, 4, 8, 2); go(tr, 1, 34, 20, 2); other.cruise = 0; other.speed = 0;
+    tr.setParked([inLane(16)]);
+    drive(tr, 20000, () => out(car) && car.y > at * T);
+    assert.ok(out(car));
+    if (how === "elsewhere") go(tr, 0, 35, 20, 0);
+    else if (how === "far") { tr.update(DT, 1e6, 1e6, 100, 0, 0); assert.ok(!car.placed); go(tr, 0, 35, 20, 0); }
+    else {
+      tr.setParked(how === "again" ? [inLane(16)] : []);
+      let prev = car.angle;
+      drive(tr, 6000, () => { assert.ok(turnBy(car.angle, prev) <= 8); prev = car.angle; return car.y > 24 * T; });
+      assert.ok(car.y > 24 * T && !out(car), how);
+      go(tr, 0, 35, 20, 0);
+    }
+    tr.setParked([]);
+    crossesFreely(tr, 1, 5, 24, 0); crossesFreely(tr, 1, 4, 10, 2);
+  }
+});
+
+test("parked: one that comes onto its way back stops it short; it goes on when that one leaves", () => {
+  for (const next of [inLane(19), { ...inLane(18), x: 5 * T + 16 }]) {
+    const tr = street(), car = tr.cars[0], first = inLane(16);
+    go(tr, 0, 4, 8, 2); tr.setParked([first]);
+    drive(tr, 20000, () => out(car) && car.y > 14.5 * T);
+    tr.setParked([first, next]);
+    drive(tr, 30000, (t) => assert.ok(apart(car, boxOf(next)) > 0 && apart(car, boxOf(first)) > 0, `t ${t}`));
+    assert.ok(car.speed < 1 && out(car), "waits on the way");
+    tr.setParked([first]);
+    drive(tr, 6000, () => { assert.ok(apart(car, boxOf(first)) > 0); return car.y > 24 * T; });
+    assert.ok(car.y > 24 * T && !out(car));
+    assert.equal(tr.stats.breakerFires, 0);
+  }
+});
+
+test("parked: two close together are gone round in one go, two far apart one by one", () => {
+  for (const [r, times] of [[16, 1], [18, 1], [21, 2], [25, 2]]) {
+    const tr = street(), car = tr.cars[0], list = [inLane(14), inLane(r)];
+    go(tr, 0, 4, 6, 2); tr.setParked(list);
+    let n = 0, was = false;
+    drive(tr, 30000, () => { const o = Math.abs(car.x - car.tx) > 12; if (o && !was) n++; was = o; for (const p of list) assert.ok(apart(car, boxOf(p)) > 0.3); return car.y > 29 * T; });
+    assert.ok(car.y > 29 * T && n === times, `row ${r}: ${n} times`);
+  }
+});
+
+test("parked: one that appears past a green light: the junction is given back, and the car waits at the line or turns", () => {
+  let straight = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const tr = street({ seed }), car = tr.cars[0], J = (x, y) => x > 4 * T && x < 6 * T && y > 34 * T && y < 36 * T;
+    go(tr, 0, 4, 24, 2);
+    if (!car.ahead.includes(longLanes.at(4, 36, 2))) continue;
+    straight++;
+    drive(tr, 5000, () => car.boxS >= 0);
+    assert.ok(car.boxS >= 0 && car.y < 33 * T);
+    tr.setParked([inLane(37)]);
+    drive(tr, 20000, () => assert.ok(!(car.speed < 20 && (J(car.x, car.y) || J(car.x + car.hx * 22, car.y + car.hy * 22) || J(car.x - car.hx * 22, car.y - car.hy * 22))), "stopped in the junction"));
+  }
+  assert.ok(straight >= 3, `going straight on ${straight}`);
 });
