@@ -6,13 +6,15 @@ import { dirIndex } from "./walker.mjs";
 export const KIND = { SOLID: 0, ROAD: 1, WALK: 2, CROSS: 3, WATER: 4 };
 const { SOLID, ROAD, WALK, CROSS, WATER } = KIND;
 
-// blocked(c, r): cells the map's tiles do not show as solid (pumps, walls, trunks, furniture).
-export function cityKinds(map, blocked = () => false) {
+// blocked(c, r): cells the map's tiles do not show as solid (pumps, walls, trunks, furniture). wet(c, r): cells the lake's
+// round shore reaches into: water, except those people can walk on, which are closed.
+export function cityKinds(map, blocked = () => false, wet = () => false) {
   const { cols, rows } = map, out = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const g = map.tileAt("ground", c, r), id = g?.id, solid = g?.properties.solid;
-    out[r * cols + c] = map.tileAt("buildings", c, r) ? SOLID : id === 4 ? WATER : solid === true || solid === "true" || blocked(c, r) ? SOLID
-      : id === 1 || id === 2 || id === 5 ? WALK : id === 3 ? CROSS : ROAD;
+    const walk = id === 1 || id === 2 || id === 5;
+    out[r * cols + c] = map.tileAt("buildings", c, r) ? SOLID : id === 4 ? WATER : blocked(c, r) ? SOLID : wet(c, r) ? (walk ? SOLID : WATER)
+      : solid === true || solid === "true" ? SOLID : walk ? WALK : id === 3 ? CROSS : ROAD;
   }
   closePockets(map, out);
   return out;

@@ -91,7 +91,7 @@ test("cells with pumps or thin solids are closed to people, never a sidewalk or 
   const wet = solidGrid(N, map.rows, 32, () => false, water); // the lake's cells; Kino walks in, people do not
   const pumps = pumpCells(map.objects, 32), layers = map.layers.filter((L) => L.type === "tilelayer");
   const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => { const q = map.tileAt(L.name, c, r); return q?.properties.solid === true && q.id !== 4; }), solids);
-  const closed = cityKinds(map, (c, r) => touchesSolid(g, c, r) || touchesSolid(wet, c, r));
+  const closed = cityKinds(map, (c, r) => touchesSolid(g, c, r), (c, r) => touchesSolid(wet, c, r));
   for (const q of water) assert.ok([SOLID, KIND.WATER].includes(kindAt(closed, N, q.x + q.w / 2, q.y + q.h / 2)), `water at ${q.x},${q.y}`);
   for (const q of solids) assert.equal(kindAt(closed, N, q.x + q.w / 2, q.y + q.h / 2), SOLID, `solid at ${q.x},${q.y}`);
   for (const key of pumps) { const [c, r] = key.split(",").map(Number); assert.equal(closed[r * N + c], SOLID, `pump ${key}`); }
@@ -102,6 +102,43 @@ test("cells with pumps or thin solids are closed to people, never a sidewalk or 
     if (id === 2 && c >= 109) closed[i] === WALK ? parkOpen++ : parkClosed++; // the barrio starts at column 109
   }
   assert.ok(parkClosed > 0 && parkOpen > parkClosed, `park grass: ${parkOpen} open, ${parkClosed} closed`);
+});
+
+// The city's kinds as main.js builds them, and which cells the lake reaches (its tile, or one of its rects).
+function lakeside() {
+  const { solids, water } = houseScene(map.objects, { roof: [], houseWalls: [], houseRoofs: [], patios: {} }, PROPS, { tile: 32, floorH: 32 });
+  const pumps = pumpCells(map.objects, 32), layers = map.layers.filter((L) => L.type === "tilelayer");
+  const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => { const q = map.tileAt(L.name, c, r); return q?.properties.solid === true && q.id !== 4; }), solids);
+  const wet = solidGrid(N, map.rows, 32, () => false, water);
+  const shore = cityKinds(map, (c, r) => touchesSolid(g, c, r), (c, r) => touchesSolid(wet, c, r));
+  return { shore, lake: (i) => map.tileAt("ground", i % N, Math.floor(i / N))?.id === 4 || touchesSolid(wet, i % N, Math.floor(i / N)) };
+}
+
+// Walkable ground the lake reaches stays closed (a wall to a push); everything else the lake reaches is water to them.
+test("on the lake's shore only walkable ground stops a push", () => {
+  const { shore, lake } = lakeside();
+  let sides = 0, through = 0;
+  shore.forEach((k, i) => {
+    if (k !== WALK && k !== CROSS) return;
+    for (const j of [i - 1, i + 1, i - N, i + N]) {
+      if (!lake(j) || shore[j] === WALK || shore[j] === CROSS) continue;
+      sides++;
+      if (shore[j] === KIND.WATER) through++;
+      else assert.ok([1, 2, 5].includes(map.tileAt("ground", j % N, Math.floor(j / N))?.id), `a wall at ${j % N},${Math.floor(j / N)}`);
+    }
+  });
+  assert.ok(through >= 44, `${through} of ${sides} sides`);
+});
+
+test("ten minutes around the lake, running at them or letting them be: nobody walks in", () => {
+  const { shore } = lakeside(), jetty = map.objects.find((o) => o.type === "jetty");
+  const c = createCitizens({ cols: N, rows: map.rows, kinds: shore }), area = { x: jetty.x - 500, y: jetty.y - 500, w: 1100, h: 1100 };
+  c.fill(area);
+  assert.ok(c.count > 4, c.count + " by the lake");
+  for (let i = 0; i < 37500; i++) {
+    c.update(16, i % 2000 < 1000 ? FAR : hunt(c, Math.floor(i / 7), true), area, NONE);
+    for (const p of people(c)) if (kindAt(shore, N, p.x, p.y) === KIND.WATER) assert.fail(`${p.id} in the water at ${p.x},${p.y}, step ${i}`);
+  }
 });
 
 test("people stand clear of the north edge of their cell, so the wall behind does not cut their heads", () => {
