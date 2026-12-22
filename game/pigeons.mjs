@@ -144,7 +144,6 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
 
   function scared(b, scares) {
     if (!scares) return false;
-    if (!Array.isArray(scares)) return heard(b, scares);
     for (let i = 0; i < scares.length; i++) if (heard(b, scares[i])) return true;
     return false;
   }
@@ -223,7 +222,7 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
     b.cell = glide ? 4 : WINGS[Math.floor((b.air % BEAT_MS) / BEAT_MS * 4)];
   }
 
-  // kino: { x, y, vx, vy, running }. scares: { x, y } or an array of them (punches, falls, splashes), or null.
+  // kino: { x, y, vx, vy, running }. scares: an array of { x, y } (punches, falls, splashes), or null.
   // area: { x, y, w, h }, the ground seen at running height grown by a margin, around the camera (main.js's people area).
   function update(dtMs, kino, scares, area) {
     api.took = 0;
