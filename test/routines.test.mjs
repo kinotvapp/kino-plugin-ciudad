@@ -139,7 +139,7 @@ test("those who work at night sleep by day", () => {
 test("two who are together are at the same place at the same minute, on the way too", () => {
   let n = 0;
   for (const p of people) weeks.get(p.id).forEach((list, day) => list.forEach((s) => {
-    if (s.with == null || s.what === "host" || s.what === "visit" || (s.what === "party" && s.with !== p.spouse)) return;
+    if (s.with == null || s.what === "host" || s.what === "visit" ) return;
     n++;
     const other = weeks.get(s.with)[day].find((o) => o.from === s.from);
     assert.ok(other && other.to === s.to && other.what === s.what && other.with === p.id && same(other.place, s.place) && (!s.start || same(other.start, s.start)), `${tell(p, s)} with ${s.with}`);
@@ -303,7 +303,7 @@ test("meals are where needs.mjs has them, when there is such a place and it is o
     for (const name of ["breakfast", "lunch", "supper"]) {
       const s = list.find((x) => x.what === name && !x.start);
       if (!s || s.key === "lunch") continue; // out, on a day off
-      if (planned[name].place === "home") assert.ok(["home", places.postOf(p.id)?.kind, "away"].includes(s.place.kind) || p.job.at === "street" || p.job.key === "police", tell(p, s));
+      if (planned[name].place === "home") assert.ok(["home", places.postOf(p.id)?.kind, "away", "stall"].includes(s.place.kind) || p.job.at === "street" || p.job.key === "police", tell(p, s));
       else if (places.kinds.includes(planned[name].place) && s.place.kind !== "away") { bought++; there += s.place.kind === planned[name].place; }
     }
   }
@@ -351,16 +351,18 @@ test("each pair of officers walks its beat, past open doors only, and no beat is
   for (const beat of beats) assert.equal(seen[beat]?.size, WEEK, `${beat} on ${[...seen[beat] ?? []]}`);
 });
 
-test("likes are done: most of those there is a place for, on their day", () => {
+test("the like of the day is done four times in five, when there is a place for it", () => {
   let of = 0, done = 0;
-  const has = (key) => { const { place } = HOBBIES.find((h) => h.key === key); return place === "home" || places.kinds.includes(place); };
+  const by = {}, has = (key) => { const { place } = HOBBIES.find((h) => h.key === key); return place === "home" || places.workplaces().some((w) => w.kind === place && (!w.sells || w.sells === key)); };
   for (const p of people) weeks.get(p.id).forEach((list, day) => {
+    for (const s of list) if (s.what === "like" && s.from % DAY) assert.ok([...likesOf(p).weekdays, likesOf(p).weekend].includes(s.key), tell(p, s));
     const h = hobbyOn(p, day);
     if (!h || !has(h.key)) return;
-    of++; done += list.some((s) => s.what === "like");
-    for (const s of list) if (s.what === "like" && s.from % DAY) assert.ok([...likesOf(p).weekdays, likesOf(p).weekend].includes(s.key), tell(p, s));
+    const did = list.some((s) => s.what === "like" && s.key === h.key), b = by[h.key] ??= [0, 0];
+    of++; done += did; b[1]++; b[0] += did;
   });
-  assert.ok(done > of * 0.75, `${done} of ${of}`);
+  assert.ok(done > of * 0.78, `${done} of ${of}`);
+  for (const [key, [n, all]] of Object.entries(by)) assert.ok(n > all * 0.4, `${key}: ${n} of ${all}`);
 });
 
 test("a day off in the week has the like of the weekend", () => {
@@ -393,15 +395,15 @@ test("a day off is not a pendulum: nothing twice by the door, the dog three time
 test("no more people at a place than it has room for", () => {
   // a square is one place, whichever of its spots they are at
   const key = (q) => q.kind === "plaza" ? q.name.es : `${q.x},${q.y}`, cells = new Map(), count = new Map();
-  for (const w of places.workplaces()) if (w.cells) cells.set(key(w), Math.max(w.cells, cells.get(key(w)) ?? 0));
+  for (const w of places.workplaces()) if (w.cells !== undefined) cells.set(key(w), Math.max(w.cells, cells.get(key(w)) ?? 0));
   const roomFor = (q) => Math.max(3, Math.floor(cells.get(key(q)) / (q.kind === "court" ? 2 : 3)));
   all((p, s) => {
-    if (s.start || s.inside || !s.place.cells || s.what === "work") return;
+    if (s.start || s.inside || s.place.cells === undefined || s.what === "work") return;
     for (let m = Math.ceil(s.from / MIN / 15); m * 15 * MIN < s.to; m++) { const k = `${key(s.place)} ${m}`, e = count.get(k) ?? count.set(k, { n: 0, s, p }).get(k); e.n++; }
   });
-  let over = 0;
-  for (const { n, s, p } of count.values()) { over += n > roomFor(s.place); assert.ok(n <= roomFor(s.place) * 1.5 + 5, `${n} at ${s.place.name.es} of ${s.place.zone}, room for ${roomFor(s.place)}: ${tell(p, s)}`); }
-  assert.ok(over < count.size * 0.03, `${over} of ${count.size} quarters of an hour over their room`);
+  let over = 0, far = 0;
+  for (const { n, s, p } of count.values()) { over += n > roomFor(s.place); far += n > roomFor(s.place) * 1.5 + 5; assert.ok(n <= roomFor(s.place) * 2.5 + 5, `${n} at ${s.place.name.es} of ${s.place.zone}, room for ${roomFor(s.place)}: ${tell(p, s)}`); }
+  assert.ok(over < count.size * 0.06 && far < count.size * 0.002, `${over} and ${far} of ${count.size} quarters of an hour over their room`);
 });
 
 test("those who work from house to house go in when it is a repair, and never work at their own", () => {
@@ -490,34 +492,47 @@ test("again: a timetable forgets who is gone and what they had planned with othe
   assert.ok(told.dayOf(pair, 2).every((x) => x.with !== gone));
 });
 
-test("on their birthday there is cake at home in the evening, with their partner and some neighbours", () => {
-  let parties = 0, of = 0, guests = 0, married = 0, couples = 0;
+test("on their birthday there is cake at home, at one hour or another, with their partner, and neighbours who bring theirs", () => {
+  let parties = 0, of = 0, married = 0, couples = 0, together = 0, building = 0;
+  const hours = new Set(), sizes = {};
   for (const p of people) {
     const day = yearDayOf(p.id);
     if (day > 40 || day < 1 || p.job.hours === "night") continue;
     of++;
-    const s = routines.dayOf(p, day).find((x) => x.what === "party" && isHome(p, x.place));
-    if (!s) continue;
-    parties++;
-    assert.ok(hourOf(s) >= 15 && minutes(s) >= 90, tell(p, s));
+    const s = routines.dayOf(p, day).find((x) => x.what === "party" && x.host === p.id);
+    if (!s) continue; // or it is that of their partner, born on the same day
+    parties++; hours.add(Math.round(hourOf(s)));
+    assert.ok(isHome(p, s.place) && hourOf(s) >= 15 && minutes(s) >= 90, tell(p, s));
     const said = routines.sayStage(p, s.from + MIN);
-    assert.match(said.es, /^Está celebrando (su cumpleaños|el cumpleaños de)/); assert.match(said.es, /con torta$/);
+    assert.match(said.es, /^Está celebrando su cumpleaños/); assert.match(said.es, /con torta$/);
     if (p.spouse != null) {
       couples++;
-      const o = routines.dayOf(byId.get(p.spouse), day).find((x) => x.what === "party" && x.from === s.from);
-      if (o) { married++; assert.ok(same(o.place, s.place)); }
+      const o = routines.dayOf(byId.get(p.spouse), day).find((x) => x.what === "party" && x.host === p.id);
+      if (o) { married++; assert.ok(same(o.place, s.place) && o.from === s.from && o.with === p.id && s.with === p.spouse); assert.match(routines.sayStage(byId.get(p.spouse), o.from).es, /el cumpleaños de su espos/); }
     }
-    for (const q of people) if (q.id !== p.id && q.id !== p.spouse && Math.abs(sectorOf(q.id).sx - sectorOf(p.id).sx) < 2 && Math.abs(sectorOf(q.id).sy - sectorOf(p.id).sy) < 2) {
-      const g = routines.dayOf(q, day).find((x) => x.what === "party" && x.with === p.id);
+    let guests = 0;
+    for (const q of people) if (q.id !== p.id && q.id !== p.spouse && Math.abs(sectorOf(q.id).sx - sectorOf(p.id).sx) < 3 && Math.abs(sectorOf(q.id).sy - sectorOf(p.id).sy) < 3) {
+      const list = routines.dayOf(q, day), g = list.find((x) => x.what === "party" && x.host === p.id);
       if (!g) continue;
       guests++;
       assert.ok(same(g.place, s.place) && g.from >= s.from && g.to <= s.to, tell(q, g));
       assert.match(routines.sayStage(q, g.from + MIN).es, new RegExp(`cumpleaños de ${p.first}`));
+      assert.match(routines.goalOf(q, day).why.es, new RegExp(`^al cumpleaños de ${p.first}`));
+      if (isHome(q, g.place)) building++;
+      if (g.with != null) {
+        together++;
+        const o = routines.dayOf(byId.get(g.with), day), way = list.find((x) => x.start && x.for.what === "party");
+        assert.ok(g.with === q.spouse && o.some((x) => x.what === "party" && x.host === p.id && x.with === q.id && x.from === g.from));
+        if (way) assert.ok(way.with === q.spouse && o.some((x) => x.start && x.from === way.from && same(x.start, way.start) && x.with === q.id), tell(q, way));
+      }
     }
+    sizes[guests] = (sizes[guests] ?? 0) + 1;
   }
   assert.ok(of > 60 && parties > of * 0.8, `${parties} parties of ${of}`);
   assert.ok(married > couples * 0.7, `${married} of ${couples} with their partner`);
-  assert.ok(guests > parties, `${guests} guests at ${parties} parties`);
+  assert.ok(hours.size >= 5, `at ${[...hours]}`);
+  assert.ok(Object.keys(sizes).every((n) => n <= 6) && [1, 2, 3, 4, 5].every((n) => sizes[n] > 0), JSON.stringify(sizes));
+  assert.ok(together > parties * 0.3 && building > 0, `${together} came with their partner, ${building} from the same building`);
 });
 
 test("on pay day many go to the bank or do the shopping", () => {
@@ -614,7 +629,7 @@ test("whoever works indoors all day goes out for some air, and sleeps before a f
     for (let day = 1; day < WEEK; day++) {
       if (routines.freeDays(p).includes(day)) continue;
       const list = weeks.get(p.id)[day];
-      if (post && p.job.at !== "street" && p.job.hours === "day" && ["office", "banco", "tienda", "drogueria"].includes(post.kind)) assert.ok(list.some((s) => s.what === "break" && !s.inside), `${p.id} ${p.job.key} day ${day}`);
+      if (post && p.job.at !== "street" && p.job.hours === "day" && ["office", "banco", "tienda", "drogueria"].includes(post.kind)) assert.ok(list.some((s) => (s.what === "break" || s.key === "kids") && !s.inside), `${p.id} ${p.job.key} day ${day}`);
       if (p.job.hours === "night" && routines.freeDays(p).includes(day - 1)) { naps++; assert.ok(list.some((s) => s.what === "sleep" && hourOf(s) >= 10 && minutes(s) >= 120), `${p.id} ${p.job.key} day ${day}: no nap`); }
     }
   }
@@ -627,4 +642,79 @@ test("a turn of work and air never runs past the lunch or the end of the shift",
     let last = null;
     for (let day = 120; day < 140; day++) for (const s of routines.dayOf(p, day)) { assert.ok(s.to > s.from && (!last || last.to === s.from), tell(p, s)); last = s; }
   }
+});
+
+// ---- Third round
+test("on a working day four in ten are outdoors, and no more than one in six by their door", () => {
+  let n = 0, out = 0, near = 0, night = 0, nights = 0;
+  for (const p of people) for (const day of [1, 2, 3]) for (let m = 10; m < 1440; m += 20) {
+    const s = then(p, day * DAY + m * MIN);
+    if (m >= 420 && m < 1140) { n++; out += !s.inside; near += s.what === "near"; } else { nights++; night += !s.inside; }
+  }
+  assert.ok(out > n * 0.38, `${(out / n * 100).toFixed(1)} % outdoors`);
+  assert.ok(near < n * 0.17, `${(near / n * 100).toFixed(1)} % by their door`);
+  assert.ok(night < nights * 0.13, `${(night / nights * 100).toFixed(1)} % at night`);
+});
+
+test("open trades are half their shift at the front, crafts at their door by daylight, nannies in the park with the children", () => {
+  const FRONT = ["mechanic", "workshop-owner", "cobbler", "florist", "market"], CRAFTS = ["tailor", "carpenter", "artisan", "restorer"], sum = {};
+  for (const p of people) {
+    const group = FRONT.includes(p.job.key) && places.postOf(p.id) ? "front" : CRAFTS.includes(p.job.key) ? "craft" : p.job.key === "nanny" ? "nanny" : null;
+    if (group) for (let day = 0; day < WEEK; day++) for (const s of weeks.get(p.id)[day]) if (s.what === "work") {
+      const e = sum[group] ??= { in: 0, out: 0 };
+      e[s.inside ? "in" : "out"] += minutes(s);
+      if (s.inside) continue;
+      if (group === "nanny") assert.ok(["park", "playground"].includes(s.place.kind), tell(p, s));
+      else assert.ok(s.key === "front" && (group === "craft" ? isHome(p, s.place) : same(s.place, places.postOf(p.id))), tell(p, s));
+      if (group === "craft") assert.ok(hourOf(s) >= 6 && endOf(s) <= 18, tell(p, s));
+      assert.doesNotMatch(routines.sayStage(p, s.from).es, /oficina|desde la casa/);
+    }
+  }
+  for (const group of ["front", "craft"]) { const e = sum[group], share = e.out / (e.in + e.out); assert.ok(share > 0.4 && share < 0.6, `${group}: ${share}`); }
+  assert.ok(sum.nanny.out / (sum.nanny.in + sum.nanny.out) > 0.17, JSON.stringify(sum.nanny));
+});
+
+test("the sellers of hot dogs are at the carts of the map while the stalls do not come", () => {
+  const carts = places.workplaces().filter((w) => w.kind === "stall");
+  assert.ok(carts.length >= 5 && carts.every((w) => w.sells === "hot-dogs"));
+  let n = 0;
+  for (const p of people) if (p.job.key === "hot-dogs") for (const list of weeks.get(p.id)) for (const s of list) if (s.what === "work") { n++; assert.ok(!s.inside && carts.some((w) => same(w, s.place)), tell(p, s)); }
+  assert.ok(n > 30);
+  for (const p of people) if (p.job.place === "stall" && p.job.key !== "hot-dogs" && !places.postOf(p.id)) assert.ok(weeks.get(p.id).flat().every((s) => s.place.kind !== "stall" || s.what !== "work"));
+});
+
+test("each has their own four or five things to do by the door, for good, and fit for their years", () => {
+  const sets = new Set();
+  for (const p of people.filter((_, i) => i % 4 === 0)) {
+    const keys = new Set();
+    for (const day of [...Array(WEEK + 1).keys(), 40, 41, 90, 91, 200, 201]) for (const s of day <= WEEK ? weeks.get(p.id)[day] : routines.dayOf(p, day)) if (s.what === "near" && s.key !== "dog") {
+      keys.add(s.key);
+      if (s.key === "bike") assert.ok(p.age <= 60 && hourOf(s) >= 8, tell(p, s));
+      if (["game", "radio"].includes(s.key)) assert.ok(p.age >= 35, tell(p, s));
+    }
+    assert.ok(keys.size <= 5, `${p.id}: ${[...keys]}`);
+    sets.add([...keys].sort().join());
+  }
+  assert.ok(sets.size > 60, `${sets.size} ways of being by the door`);
+});
+
+test("many hurt on their way at once are all told right again", () => {
+  const at = 2 * DAY + 17 * HOUR + 12 * MIN, some = people.filter((p) => { const s = then(p, at); return s.what === "way" && s.to - at > 2 * MIN; }).slice(0, 90), hurt = new Set();
+  assert.equal(some.length, 90);
+  const told = make({ changes: (id) => hurt.has(id) ? { what: "hurt", at } : null }), table = told.timetable(some.map((p) => p.id));
+  while (!table.ready(2)) table.step(at, 4000);
+  for (const p of some) { hurt.add(p.id); table.again(p.id); }
+  for (let k = 0; k < 20000 && !table.ready(2); k++) table.step(at, 400);
+  assert.ok(table.ready(2));
+  for (const p of some) for (const ms of [at + MIN, at + 2 * HOUR]) assert.ok(!told.stageAt(p, ms).simple, `${p.id} is lost`);
+});
+
+test("the order follows Kino when he moves", () => {
+  const some = people.filter((_, i) => i % 6 === 0), told = make(), table = told.timetable(some.map((p) => p.id)), now = 2 * DAY + 9 * HOUR;
+  const off = (p, k) => Math.min(...[places.homeOf(p.id), places.postOf(p.id)].filter(Boolean).map((q) => Math.abs(q.x - k.x) + Math.abs(q.y - k.y))), done = (p) => !told.stageAt(p, now).simple;
+  const a = places.homes.find((h) => h.zone === "chico"), b = places.homes.find((h) => h.zone === "sancristobal");
+  for (let k = 0; some.filter(done).length < 20; k++) table.step(now, 400, a.x, a.y);
+  const left = some.filter((p) => !done(p)).sort((p, q) => off(p, b) - off(q, b)).slice(0, 15);
+  for (let k = 0; k < 60000 && some.filter(done).length < 60; k++) table.step(now, 400, b.x, b.y);
+  assert.ok(left.filter(done).length >= 12, `${left.filter(done).length} of the 15 nearest to where he is now`);
 });

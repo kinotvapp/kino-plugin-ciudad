@@ -69,6 +69,7 @@ const NAMES = {
   lake: both("el lago", "the lake"), stream: both("la quebrada", "the creek"), bridge: both("el puente", "the bridge"), jetty: both("el muelle", "the jetty"),
   playground: both("los juegos infantiles", "the playground"), gym: both("el gimnasio al aire libre", "the outdoor gym"),
 };
+const CART = both("el carrito de perros calientes", "the hot dog cart");
 const USES = { cinema: "el", hospital: "el", "health-post": "el", school: "el", market: "el", police: "la", "police-post": "el", church: "la", congress: "el", "city-hall": "la", museum: "el", library: "la", airport: "el", hotel: "el" }; // what a door's `use` may be, with its article
 const USE_KINDS = { cinema: "cine" }; // a `use` that is the same landmark as a shop's type
 // A proper name, with the article of its kind: `el Cine Kino`, `the Cine Kino`.
@@ -428,6 +429,11 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
       if (s.kind === "stream" || s.kind === "bridge" || doors.some((d) => d.kind === s.kind && same(d))) continue;
       const x = (s.x0 + s.x1) / 2, y = (s.y0 + s.y1) / 2, at = nearest(x, y);
       if (at) list.push({ key: `${s.kind} ${Math.round(x)},${Math.round(y)}`, kind: s.kind, name: s.name, ...at, door: null, floors: 1, plate: null, cells: cellsOf(s), zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
+    }
+    // The hot dog carts are stalls until those come: what is sold there, and nothing else, is sold by one who works there.
+    for (const o of map.objects) if (o.type === "cart") {
+      const at = nearest(o.x, o.y);
+      if (at) list.push({ key: `stall ${Math.round(o.x)},${Math.round(o.y)}`, kind: "stall", sells: "hot-dogs", name: CART, ...at, door: null, floors: 1, plate: null, zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
     }
     places = { list, byKey: new Map(list.map((w) => [w.key, w])) };
     return list;

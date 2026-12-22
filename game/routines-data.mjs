@@ -4,25 +4,25 @@
 //   %o "Restrepo", %m "su esposa", %z "en Restrepo", %h "en una casa de Restrepo", %a where their post is, %i to do it, %g doing it, %x what they do at home
 // A thing to do is [to do it, doing it, to do it, doing it], the first two in Spanish: "jugar micro", "jugando micro".
 
-/** Minutes a like takes and what it is; its place and its hours are those of HOBBIES in needs.mjs. */
+/** Minutes a like takes, what it is, and where else it may be done; its place and its hours are those of HOBBIES in needs.mjs. */
 export const LIKES = {
   library: [90, ["leer un rato", "leyendo", "read for a while", "reading"]],
   gym: [75, ["entrenar", "entrenando", "work out", "working out"]],
   football: [90, ["jugar micro", "jugando micro", "play five-a-side", "playing five-a-side"]],
   cinema: [120, ["ver una película", "viendo una película", "see a film", "watching a film"]],
-  dog: [60, ["pasear %d", "paseando %d", "walk %d", "walking %d"]],
-  pigeons: [60, ["echarles maíz a las palomas", "echándoles maíz a las palomas", "feed the pigeons", "feeding the pigeons"]],
+  dog: [60, ["pasear %d", "paseando %d", "walk %d", "walking %d"], ["lake", "plaza"]],
+  pigeons: [60, ["echarles maíz a las palomas", "echándoles maíz a las palomas", "feed the pigeons", "feeding the pigeons"], ["park"]],
   museum: [90, ["recorrer las salas", "recorriendo las salas", "look round", "looking round"]],
   mass: [60, ["oír misa", "oyendo misa", "hear mass", "hearing mass"]],
   coffee: [60, ["echar tinto con {un amigo|una amiga}", "echando tinto con {un amigo|una amiga}", "have a coffee with a friend", "having a coffee with a friend"]],
-  running: [60, ["trotar", "trotando", "run", "running"]],
-  dancing: [100, ["bailar", "bailando", "dance", "dancing"]],
+  running: [60, ["trotar", "trotando", "run", "running"], ["park"]],
+  dancing: [100, ["bailar", "bailando", "dance", "dancing"], ["plaza"]],
   cooking: [75, ["cocinar para la familia", "cocinando para la familia", "cook for the family", "cooking for the family"]],
   plants: [60, ["cuidar las matas", "cuidando las matas", "look after the plants", "looking after the plants"]],
-  chess: [80, ["jugar ajedrez", "jugando ajedrez", "play chess", "playing chess"]],
+  chess: [80, ["jugar ajedrez", "jugando ajedrez", "play chess", "playing chess"], ["park"]],
   market: [60, ["mercar", "mercando", "do the shopping", "shopping"]],
   series: [80, ["ver una serie", "viendo una serie", "watch a series", "watching a series"]],
-  cycling: [75, ["montar en cicla", "montando en cicla", "ride the bike", "riding the bike"]],
+  cycling: [75, ["montar en cicla", "montando en cicla", "ride the bike", "riding the bike"], ["lake"]],
   tejo: [90, ["jugar tejo", "jugando tejo", "play tejo", "playing tejo"]],
   parques: [75, ["jugar parqués", "jugando parqués", "play parqués", "playing parqués"]],
   guitar: [60, ["tocar guitarra", "tocando guitarra", "play the guitar", "playing the guitar"]],
@@ -31,11 +31,19 @@ export const LIKES = {
 };
 /** A coffee of two who live together: not with a friend. */
 export const COFFEE = ["tomar tinto", "tomando tinto", "have a coffee", "having a coffee"];
-/** Of those who live nearest to a place, the share who would be there at its fullest hour, [on a working day, at the weekend], if it let them
- *  all in: counted with everybody let in. */
-export const CROWDS = { court: [0.055, 0.04], gym: [0.02, 0.012], plaza: [0.05, 0.14], park: [0.12, 0.42], lake: [0.05, 0.05], jetty: [0.008, 0.026], playground: [0.01, 0.02] };
+/** Of a thousand for whom a place is the one of its kind, how many try to go there in each part of the day (of 100 minutes, the first from
+ *  6:40), an errand as half a like: on a working day and at the weekend. Counted in two cities, alike in both; count again when likes,
+ *  errands or their hours change. */
+export const CROWDS = {
+  park: [[31, 55, 66, 46, 103, 107, 152, 53, 34], [68, 188, 185, 114, 278, 271, 277, 60, 57]],
+  court: [[5, 14, 30, 18, 37, 29, 73, 46, 52], [5, 56, 66, 25, 82, 58, 82, 38, 48]],
+  plaza: [[3, 10, 14, 12, 31, 38, 38, 7, 4], [8, 71, 76, 55, 161, 162, 163, 18, 10]],
+  gym: [[2, 3, 8, 5, 10, 7, 27, 12, 20], [3, 4, 4, 5, 10, 5, 10, 5, 1]],
+  lake: [[5, 8, 14, 4, 20, 16, 31, 5, 8], [8, 41, 35, 8, 36, 45, 32, 10, 8]],
+  jetty: [[1, 2, 2, 1, 1, 2, 2, 1, 2], [2, 7, 12, 1, 6, 10, 4, 4, 5]],
+};
 /** Cells out of their way that people go for a like, and for the cinema. */
-export const LIKE_FAR = 130, CINEMA_FAR = 200;
+export const LIKE_FAR = 190, CINEMA_FAR = 220;
 
 /** Errands. kinds: of places.mjs, any of them. dur: minutes. w: how much it is drawn. far: cells, at most, out of their way. hours: where
  *  prices.mjs gives none. at: the minute they would rather go. days: "week" or "weekend"; off: on a day off only; elsewhere: out of their
@@ -72,6 +80,11 @@ export const ERRANDS = [
   { key: "visit", kinds: [], dur: 60, w: 3, hours: [540, 1290] }, // somebody of the same block
 ];
 
+/** What each may have as a habit by their door: ages, only with a `house`, only by daylight (`light`), from what minute and until when. */
+export const HABITS = {
+  door: {}, chat: {}, stroll: {}, game: { ages: [35, 99], from: 600 }, radio: { ages: [45, 99] }, watch: { ages: [40, 99] },
+  sun: { light: true, from: 480 }, read: { light: true, ages: [28, 99] }, plants: { light: true, house: true, ages: [30, 99] }, sweep: { light: true, house: true, to: 660 }, bike: { light: true, from: 480, ages: [18, 60] },
+};
 // Out near their own door, and what they do inside.
 export const NEAR = {
   door: ["[Está/Estoy] en la puerta de la casa, tomando el fresco", "[Getting/I'm getting] some air at the front door"],
@@ -111,7 +124,7 @@ export const SAY = {
   police: ["[Está/Estoy] poniendo una denuncia %p", "[Reporting/I'm reporting] a robbery %p"],
   party: ["[Está/Estoy] celebrando [su/mi] cumpleaños en la casa%w, con torta", "[Having/I'm having] a birthday party at home%w, with cake"],
   party_mate: ["[Está/Estoy] celebrando el cumpleaños de %m en la casa, con torta", "[Celebrating/I'm celebrating] %m's birthday at home, with cake"],
-  party_guest: ["[Está/Estoy] en el cumpleaños de %n", "[At/I'm at] %n's birthday party"],
+  party_guest: ["[Está/Estoy] en el cumpleaños de %n%w", "[At/I'm at] %n's birthday party%w"],
   outing: ["[Está/Estoy] %g%w", "[%G/I'm %g]%w"],
   held: ["[Está/Estoy] en la estación de policía", "[At/I'm at] the police station"],
   to_like: ["[Va/Voy] para %q%w, a %i", `${MY_WAY} to %q%w, to %i`],
@@ -120,7 +133,7 @@ export const SAY = {
   to_eat: ["[Va/Voy] para %q%w, a %i", `${MY_WAY} to %q%w, to have %i`],
   to_home: ["[Va/Voy] para la casa%w", `${MY_WAY} home%w`],
   to_police: ["[Va/Voy] para %q, a poner una denuncia", `${MY_WAY} to %q, to report a robbery`],
-  to_party: ["[Va/Voy] para el cumpleaños de %n", `${MY_WAY} to %n's birthday party`],
+  to_party: ["[Va/Voy] para el cumpleaños de %n%w", `${MY_WAY} to %n's birthday party%w`],
   to_round: ["[Va/Voy] para la ronda", `${MY_WAY} to the next stop of the round`],
 };
 export const MEALS = { breakfast: ["desayunar", "breakfast"], lunch: ["almorzar", "lunch"], supper: ["cenar", "supper"] };
@@ -131,6 +144,8 @@ export const WORK = {
   place: work("[Está/Estoy] trabajando %a", "[Working/I'm working] %a", "[Va/Voy] a trabajar %a", `${MY_WAY} to work %a`),
   away: work("[Está/Estoy] en el trabajo", "[At work/I'm at work]"),
   home: work("[Está/Estoy] trabajando desde la casa", "[Working/I'm working] from home"),
+  nanny: work("[Está/Estoy] cuidando a los niños de una familia", "[Looking/I'm looking] after a family's children", "[Va/Voy] a cuidar a los niños", `${MY_WAY} to look after the children`),
+  kids: work("[Está/Estoy] con los niños que [cuida/cuido], %p", "[Out/I'm out] with the children [{he|she} looks/I look] after, %p", "[Va/Voy] con los niños para %q", `[Taking/I'm taking] the children to %q`),
   study: work("[Está/Estoy] en clase", "[In class/I'm in class]", "[Va/Voy] para clase", `${MY_WAY} to class`),
   police: work("[Está/Estoy] de turno, patrullando", "[On duty/I'm on duty], on patrol", "[Va/Voy] para el turno", `${MY_WAY} to start the shift`),
   taxi: work("[Está/Estoy] manejando el taxi", "[Driving/I'm driving] the taxi", "[Va/Voy] a recoger el taxi", `${MY_WAY} to pick up the taxi`),
@@ -142,6 +157,18 @@ export const WORK = {
   manicurist: work("[Está/Estoy] arreglando unas uñas %h", "[Doing/I'm doing] somebody's nails %h", "[Va/Voy] donde una clienta", `${MY_WAY} to a client's`),
   sweeper: work("[Está/Estoy] barriendo las calles %z", "[Sweeping/I'm sweeping] the streets %z"),
   recycler: work("[Está/Estoy] recogiendo reciclaje %z", "[Collecting/I'm collecting] recycling %z"),
+};
+/** Half of their shift is in sight, at the front of the shop or at their own door, by job. */
+export const FRONT = {
+  mechanic: ["[Está/Estoy] arreglando una moto frente al taller", "[Fixing/I'm fixing] a motorbike in front of the repair shop"],
+  "workshop-owner": ["[Está/Estoy] atendiendo a un cliente frente al taller", "[Seeing/I'm seeing] to a customer in front of the repair shop"],
+  cobbler: ["[Está/Estoy] arreglando unos zapatos en la entrada del edificio", "[Mending/I'm mending] some shoes at the entrance of the building"],
+  florist: ["[Está/Estoy] arreglando las flores de la entrada", "[Arranging/I'm arranging] the flowers out front"],
+  market: ["[Está/Estoy] atendiendo [su/mi] puesto a la entrada de la plaza de mercado", "[Minding/I'm minding] [{his|her}/my] stall at the entrance of the market"],
+  tailor: ["[Está/Estoy] cosiendo en la puerta de la casa", "[Sewing/I'm sewing] at the front door"],
+  carpenter: ["[Está/Estoy] lijando una tabla frente a la casa", "[Sanding/I'm sanding] a board outside the house"],
+  artisan: ["[Está/Estoy] tejiendo una mochila en la puerta de la casa", "[Weaving/I'm weaving] a bag at the front door"],
+  restorer: ["[Está/Estoy] restaurando una silla frente a la casa", "[Restoring/I'm restoring] a chair outside the house"],
 };
 WORK.delivery = WORK.courier;
 for (const key of ["police", "sweeper", "recycler"]) WORK[key].round = WORK[key].at;
