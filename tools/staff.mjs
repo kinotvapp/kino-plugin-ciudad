@@ -2,8 +2,8 @@
 import { hash } from "../game/citizens.mjs";
 
 // Posts a place, by kind; a building door has one a floor, up to six.
-export const CAPACITY = { corrientazo: 6, panaderia: 6, cafe: 6, cine: 8, tienda: 3, drogueria: 3, taller: 3, banco: 3, gasolinera: 3, stall: 2, hospital: 30, "health-post": 6,
-  school: 20, market: 30, police: 40, "police-post": 8, church: 3, congress: 6, "city-hall": 8, museum: 4, library: 4, airport: 40, hotel: 8, park: 4, plaza: 8, court: 2, lake: 2 };
+export const CAPACITY = { corrientazo: 6, panaderia: 6, cafe: 6, cine: 20, tienda: 3, drogueria: 3, taller: 3, banco: 3, gasolinera: 3, stall: 2, hospital: 30, "health-post": 6,
+  school: 20, market: 30, police: 40, "police-post": 8, church: 3, congress: 6, "city-hall": 8, museum: 4, library: 4, airport: 40, hotel: 8, park: 4, plaza: 20, court: 2, lake: 2 };
 const OFFICE_ZONES = ["chapinero", "centro"];
 const room = (p) => p.kind === "building" ? Math.min(6, Math.max(1, p.floors)) : CAPACITY[p.kind] ?? 0;
 
