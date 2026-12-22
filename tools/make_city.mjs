@@ -1,8 +1,9 @@
-// Generates our own 224x168 city (the 112x112 centre, a barrio of houses east of it, a green suburb south of both and a hillside barrio further east): game/assets/city.tmj + city.tsj. Run: node tools/make_city.mjs
+// Generates our own 400x272 city (the 112x112 centre, a barrio of houses beside it, a green suburb, a hillside barrio and woods between them): game/assets/city.tmj + city.tsj. Run: node tools/make_city.mjs
 // Ground ids: 0 asphalt, 1 sidewalk, 2 grass, 3 crosswalk, 5 plaza, 6 trees, 7 lot. Building gid = 8 + style * 8 + floors (tile id + 1, firstgid 1).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { buildLanes, laneCells } from "../game/lanes.mjs";
+import { CANVAS, compose } from "./layout.mjs";
 import { nameCity } from "./street-names.mjs";
 
 const N = 112, W = 168; // N rows of the old centre (and its width); W columns
@@ -17,6 +18,7 @@ const LAKE_C = [84 * 32, 137 * 32]; // lake centre, px
 const CUT = 109; // the centre keeps columns 0..108 of its old axis (its east ring road is now a street)
 const BARRIO = [15, 15, 14]; // block interior widths
 const ASPHALT = 0, SIDEWALK = 1, GRASS = 2, CROSSWALK = 3, WATER = 4, PLAZA = 5, TREES = 6, LOT = 7;
+const APRON = 0x80000000; // the flip bit that marks an apron
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 function mulberry32(a) {
@@ -1106,7 +1108,8 @@ function laderaPass(seed, ground, bld, aprons, blocksY, gidOf) {
   return { shops, houses: houseObjects, props, way, alleyCells };
 }
 
-export function makeCity(seed = 7) {
+// Every pass on the canvas it was written for (224x168, Chicó below the city); tools/layout.mjs then moves the pieces.
+export function drawPieces(seed) {
   const rnd = mulberry32(seed);
   const X = axis(rnd, 6, 12, 16, 2), Y = axis(rnd, 8, 8, 12, 3);
   const ground = new Array(W * H).fill(SIDEWALK), bld = new Array(W * H).fill(0);
@@ -1155,7 +1158,7 @@ export function makeCity(seed = 7) {
   // sidewalk cells beside it become asphalt (drawn flipped, so buildLanes' laneRoad skips them): a long body turning in
   // the outermost lane overhangs the road edge by up to ~21 u. A T's apron runs one cell past the street on each side.
   // The suburb's own bends and Ts get the same.
-  const APRON = 0x80000000, span = (i, len) => (i >= 2 && i <= 5) || (i >= len - 6 && i <= len - 3), edgeIn = (i, len) => i === 2 || i === len - 3;
+  const span = (i, len) => (i >= 2 && i <= 5) || (i >= len - 6 && i <= len - 3), edgeIn = (i, len) => i === 2 || i === len - 3;
   const street = (cls, i, ring) => [i - 1, i, i + 1].some((j) => cls[j] === "A" && !ring(j));
   const aprons = new Set();
   const flag = (c, r) => { if (!paved(c, r)) aprons.add(at(c, r)); };
@@ -1232,25 +1235,39 @@ export function makeCity(seed = 7) {
   const widen = (a, fill) => Array.from({ length: LW * H }, (_, i) => (i % LW < W ? a[Math.floor(i / LW) * W + (i % LW)] : fill));
   const land = widen(ground, TREES), built = widen(bld, 0), flipped = new Set([...aprons].map((i) => Math.floor(i / W) * LW + (i % W)));
   const hill = laderaPass(seed, land, built, flipped, Y.blocks, gidOf);
-  // each new area's objects are numbered last, so every older object keeps its id
-  const all = [...objects, ...barrioObjects.houses, ...barrioObjects.props, ...zone.houses, ...zone.props, ...hill.shops, ...hill.houses, ...hill.props];
-  const shops = [...objects, ...hill.shops], houses = [...barrioObjects.houses, ...zone.houses, ...hill.houses], props = [...barrioObjects.props, ...zone.props, ...hill.props];
-  const named = nameCity({ width: LW, height: H, ground: land, bld: built, flipped, shops, houses, props, lots, way: hill.way, winding: WINDING, alleyCells: hill.alleyCells, propBox: PROP_BOX });
+  return { ground: land, bld: built, flipped, cols, zcols, city: { shops: objects, houses: barrioObjects.houses, props: barrioObjects.props }, zone, hill,
+    calles: Y.blocks.slice(0, -1).map((b, j) => ({ y: b.start + b.size + (j === 3 ? 2 : 1), h: j === 3 ? 3 : 2 })), lots, uses, park: block(park), plaza: block(plaza), spawn: best };
+}
+
+// The pieces on the canvas of today's map, before names.
+export function composed(seed) {
+  const pieces = drawPieces(seed);
+  return { pieces, ...compose(pieces, seed, { mulberry32, object, int, str, placer, artBox, hit, smooth, nearRect, propBox: PROP_BOX, edge: 8 + 3 * 8 + 2 }) };
+}
+
+export function makeCity(seed = 7) {
+  const { pieces, chico, joins, ground: land, bld: built, flipped, props: added, lots, uses, park, plaza, spawn, way, alleyCells } = composed(seed);
+  const { city, zone, hill } = pieces, { W: width, H: height } = CANVAS;
+  // each new area's objects are numbered last
+  const all = [...city.shops, ...city.houses, ...city.props, ...zone.houses, ...zone.props, ...hill.shops, ...hill.houses, ...hill.props, ...added];
+  const shops = [...city.shops, ...hill.shops], houses = [...city.houses, ...zone.houses, ...hill.houses], props = [...city.props, ...zone.props, ...hill.props, ...added];
+  const winding = WINDING.map(([c, r, w, h]) => [c + chico[0], r + chico[1], w, h]);
+  const named = nameCity({ width, height, ground: land, bld: built, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, propBox: PROP_BOX });
   all.push(...named.signs, ...named.streets, ...named.doors, ...named.barrios);
   all.forEach((o, i) => { o.id = i + 1; });
-  const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width: LW, height: H, opacity: 1, visible: true, data });
+  const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width, height, opacity: 1, visible: true, data });
   const group = (id, name, objects) => ({ id, name, type: "objectgroup", draworder: "topdown", x: 0, y: 0, opacity: 1, visible: true, objects });
   const tmj = {
     type: "map", version: "1.10", tiledversion: "1.10.2", orientation: "orthogonal", renderorder: "right-down", infinite: false,
-    width: LW, height: H, tilewidth: 32, tileheight: 32, nextlayerid: 9, nextobjectid: all.length + 1,
-    properties: [{ name: "spawnCol", type: "int", value: best.c }, { name: "spawnRow", type: "int", value: best.r }, { name: "seed", type: "int", value: seed }],
+    width, height, tilewidth: 32, tileheight: 32, nextlayerid: 9, nextobjectid: all.length + 1,
+    properties: [{ name: "spawnCol", type: "int", value: spawn.c }, { name: "spawnRow", type: "int", value: spawn.r }, { name: "seed", type: "int", value: seed }, { name: "north", type: "string", value: "left" }],
     tilesets: [{ firstgid: 1, source: "city.tsj" }],
     layers: [layer(1, "ground", land.map((t, i) => t + 1 + (flipped.has(i) ? APRON : 0))), layer(2, "buildings", built), group(3, "shops", shops), group(4, "houses", houses), group(5, "props", [...props, ...named.signs]), group(6, "streets", named.streets), group(7, "doors", named.doors), group(8, "barrios", named.barrios)],
   };
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));
   const tsj = { ...base, name: "city", image: "city_tiles.png" };
-  return { tmj, tsj, lots, uses, park: block(park), plaza: block(plaza), moved: named.moved };
+  return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins };
 }
 
 // "x,y" -> plate of every house and door, the content of tools/plates.json.

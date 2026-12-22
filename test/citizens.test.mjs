@@ -7,12 +7,13 @@ import { solidGrid, touchesSolid } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
+import { CITY_AT } from "../tools/layout.mjs";
 
 const { SOLID, ROAD, WALK, CROSS } = KIND;
 const url = new URL("../game/assets/city.tmj", import.meta.url);
 const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 const kinds = cityKinds(map);
-const N = map.cols, SIZE = N * 32;
+const N = map.cols, SIZE = N * 32, [CX, CY] = CITY_AT;
 const ALL = { x: 0, y: 0, w: SIZE, h: SIZE };
 const NONE = { x: -100, y: -100, w: 0, h: 0 };
 const FAR = { x: -9000, y: -9000, vx: 0, vy: 0, running: false };
@@ -88,7 +89,7 @@ test("cells with pumps or thin solids are closed to people, never a sidewalk or 
   for (let r = 0; r < map.rows; r++) for (let c = 0; c < N; c++) {
     const id = map.tileAt("ground", c, r)?.id, i = r * N + c;
     if (id === 1 || id === 3) assert.equal(closed[i], kinds[i], `${c},${r}`);
-    if (id === 2 && c >= 109) closed[i] === WALK ? parkOpen++ : parkClosed++; // the barrio starts at column 109
+    if (id === 2 && c >= CX + 109) closed[i] === WALK ? parkOpen++ : parkClosed++; // the barrio starts at the city's column 109
   }
   assert.ok(parkClosed > 0 && parkOpen > parkClosed, `park grass: ${parkOpen} open, ${parkClosed} closed`);
 });
@@ -119,7 +120,7 @@ test("every walkable cell of the city leads to a sidewalk", () => {
     if (i + N < kinds.length) go(i + N);
   }
   kinds.forEach((k, i) => assert.ok((k !== WALK && k !== CROSS) || seen[i], `closed cell ${i % N},${Math.floor(i / N)}`));
-  assert.equal(kinds[9 * N + 45], SOLID, "the yard at 45,9");
+  assert.equal(kinds[(9 + CY) * N + 45 + CX], SOLID, "the yard at the city's 45,9");
 });
 
 test("a person recycled in the middle of a walk starts idle and clean", () => {
@@ -135,7 +136,7 @@ test("a person recycled in the middle of a walk starts idle and clean", () => {
 });
 
 test("same seed, same neighbours", () => {
-  const area = { x: 200, y: 200, w: 600, h: 600 };
+  const area = { x: 200 + CX * 32, y: 200 + CY * 32, w: 600, h: 600 };
   const a = city(), b = city();
   a.fill(area); b.fill(area);
   const first = snap(a);
@@ -167,14 +168,14 @@ test("stays off buildings and roads", () => {
 });
 
 test("appears only off screen, never over the limit", () => {
-  const c = city(), view = { x: 0, y: 300, w: 400, h: 300 }, area = { x: 0, y: 0, w: 800, h: 700 };
+  const c = city(), west = CX * 32, east = west + 224 * 32, view = { x: west, y: 300 + CY * 32, w: 400, h: 300 }, area = { x: 0, y: 0, w: 800, h: 700 };
   const place = () => { area.x = view.x - 200; area.y = view.y - 200; };
   place();
   c.fill(area);
   let ids = new Set(people(c).map((p) => p.id)), dir = 1, appeared = 0;
   for (let i = 0; i < 1875; i++) {
     view.x += dir * 160 * 0.016;
-    if (view.x > SIZE - view.w || view.x < 0) { dir = -dir; view.y += 250; }
+    if (view.x > east - view.w || view.x < west) { dir = -dir; view.y += 250; }
     place();
     c.update(16, FAR, area, view);
     assert.ok(c.count <= 64);
@@ -191,10 +192,10 @@ test("appears only off screen, never over the limit", () => {
 });
 
 test("over the limit, only people off screen leave, and at once", () => {
-  const c = city(), view = { x: 0, y: 0, w: SIZE, h: 1000 };
+  const c = city(), view = { x: 0, y: 0, w: SIZE, h: CY * 32 + 1000 };
   c.fill(ALL);
   assert.equal(c.count, 64);
-  const seen = () => people(c).filter((p) => p.y < 990).map((p) => p.id); // 10 inside, so one step cannot take them out
+  const seen = () => people(c).filter((p) => p.y < CY * 32 + 990).map((p) => p.id); // 10 inside, so one step cannot take them out
   const before = seen();
   assert.ok(before.length > 4 && before.length < 30, before.length + " on screen");
   c.limit = 32;
@@ -217,9 +218,9 @@ test("over the limit, only people off screen leave, and at once", () => {
   assert.equal(none.count, 0);
 });
 
-// What main.js passes with Kino at the spawn (cell 54,53) of a 20:9 screen: the camera's rect while running,
+// What main.js passes with Kino at the spawn (the city's cell 54,53) of a 20:9 screen: the camera's rect while running,
 // grown by 128, and while he stands, grown by 48.
-const NEAR = { x: 966, y: 1292, w: 1556, h: 841 }, SEEN = { x: 1208, y: 1445, w: 1071, h: 535 };
+const NEAR = { x: 966 + CX * 32, y: 1292 + CY * 32, w: 1556, h: 841 }, SEEN = { x: 1208 + CX * 32, y: 1445 + CY * 32, w: 1071, h: 535 };
 
 test("the streets fill evenly at any limit", () => {
   // Share of the people in each quarter of the area, top to bottom.
@@ -235,7 +236,7 @@ test("the streets fill evenly at any limit", () => {
 
 test("while Kino stands still the streets stay as lively as at first", () => {
   const c = city();
-  const kino = { x: 1744, y: 1712, vx: 0, vy: 0, running: false };
+  const kino = { x: 1744 + CX * 32, y: 1712 + CY * 32, vx: 0, vy: 0, running: false };
   const seen = () => people(c).filter((p) => p.x >= SEEN.x && p.x < SEEN.x + SEEN.w && p.y >= SEEN.y && p.y < SEEN.y + SEEN.h).length;
   c.fill(NEAR);
   const n = c.count, first = seen();

@@ -11,6 +11,7 @@ import { FOV, Z_RUN, placeRadius, keepRadius } from "../game/camera.mjs";
 import { clampCamera } from "../game/kit/td-math.mjs";
 import { KIND, cityKinds, createCitizens } from "../game/citizens.mjs";
 import { createCrossing } from "../game/crossing.mjs";
+import { CITY_AT } from "../tools/layout.mjs";
 
 // Two-lane streets at cells 4-5, 14-15 and 24-25 both ways. The junction at 14-15 x 14-15 has crosswalks two cells deep on
 // its north (rows 12-13) and south (rows 16-17) arms; row 8 is a crosswalk with no lights, half way up the street. Southbound is column 14, northbound 15, eastbound row 15.
@@ -130,11 +131,11 @@ test("a slow car that speeds up counts as coming", () => {
 // cars that touch somebody who was let across. Not counted: cars put on the map after that, off screen and at full
 // speed, which can reach people near the edge (traffic.mjs places them without looking at people).
 const map = await loadTiled(new URL("../game/assets/city.tmj", import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
-// junction: its first cell [c, r]; junction numbers move when the map grows.
+// junction: its first cell [c, r] in the city; junction numbers move when the map grows.
 function simulate({ junction, seed, count = 20, looks = true }) {
   const { cols, rows } = map, kinds = cityKinds(map), cross = (c, r) => kinds[r * cols + c] === KIND.CROSS;
   const lanes = buildLanes(cols, rows, laneRoad(map)), signals = buildSignals(lanes, cols, rows, cross);
-  const at = signals.junctions.map((j) => j.cells[0]).find((k) => k.c === junction[0] && k.r === junction[1]), cam = { x: 0, y: 0, w: 0, h: 0 };
+  const at = signals.junctions.map((j) => j.cells[0]).find((k) => k.c === junction[0] + CITY_AT[0] && k.r === junction[1] + CITY_AT[1]), cam = { x: 0, y: 0, w: 0, h: 0 };
   clampCamera(cam, at.c * T, at.r * T, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   const half = Math.hypot(cam.w, cam.h) / 2, area = { x: cam.x - cam.w / 2 - 128, y: cam.y - cam.h / 2 - 128, w: cam.w + 256, h: cam.h + 256 };
   const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, seed, count, signals }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
