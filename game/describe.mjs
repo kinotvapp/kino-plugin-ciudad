@@ -20,7 +20,10 @@ export function doingOf(p, fight, on) {
 
 const PRIDE_MS = 8 * 86400000; // as long as beat_kino weighs in memory.mjs
 const FACTS_MAX = 1400, CARD_LINES = 7, LINE_MAX = 48;
-const MASCULINE = /^(Callejón|Paseo|Camino|Sendero|Pasaje)\b/; // street names that take "el"
+// The article of a street by how its name starts; "la" for the rest (calle, carrera, avenida, diagonal, transversal).
+const ARTICLES = [[/^Escaleras /, "las"], [/^(Callejón|Paseo) /, "el"]];
+// Words a cut line must not end in.
+const DANGLING = /(\s+(el|la|los|las|un|una|de|del|y|a|en|con|por|the|an|of|and|at|in|on|to))+$/i;
 
 const list = (items, and) => items.length > 1 ? `${items.slice(0, -1).join(", ")} ${and} ${items.at(-1)}` : items[0];
 
@@ -58,7 +61,7 @@ const WORDS = {
       return [parts.length && `Tiene ${parts.join(" y ")}`, wear.length && `Lleva ${list(wear, "y")}`];
     },
     lives: (name, stratum, visitor, text, plate) => `${visitor ? "De visita por aquí. " : ""}Vive en ${[plate && `${WORDS.es.the(plate)} ${plate}`, text].filter(Boolean).join(", ")}${plate || text ? ", en " : ""}${name}${stratum ? `, estrato ${stratum}` : ""}`,
-    the: (street) => MASCULINE.test(street) ? "el" : "la", onStreet: (street) => `en ${WORDS.es.the(street)} ${street}`, outskirts: "a las afueras",
+    the: (street) => ARTICLES.find(([start]) => start.test(street))?.[1] ?? "la", onStreet: (street) => `en ${WORDS.es.the(street)} ${street}`, outskirts: "a las afueras",
     married: ["casada", "casado"], single: ["soltera", "soltero"], civil: (spouse, woman, married) => married ? `Está ${woman ? "casada" : "casado"}${spouse ? ` con ${spouse}` : ""}` : woman ? "Es soltera y vive sola" : "Es soltero y vive solo",
     favourites: ({ colour, animal, food }) => {
       const parts = [colour && ["color favorito", colour], animal && ["animal favorito", animal], food && ["comida favorita", food]].filter(Boolean);
@@ -66,7 +69,7 @@ const WORDS = {
     },
     tastes: "Le gustan",
     here: (parts) => `Ahora está ${parts}`, there: (place) => `Está en ${place}`, thereShort: (place) => `En ${place}`, inSide: (s) => `en ${s} de la ciudad`, near: "Cerca", now: (doing) => `En este momento está ${doing}`,
-    clock: (day, time, part) => `Es ${day}, ${time} ${part}`, never: "Nunca ha tratado con Kino", remembers: "De Kino recuerda", proud: ["Está orgullosa de haberle ganado a Kino", "Está orgulloso de haberle ganado a Kino"],
+    clock: (day, time, part) => `Es ${day}, ${time} ${part}`, noon: "del mediodía", midnight: "de la noche", never: "Nunca ha tratado con Kino", remembers: "De Kino recuerda", proud: ["Está orgullosa de haberle ganado a Kino", "Está orgulloso de haberle ganado a Kino"],
     job: "Oficio", family: "Familia", is: "Es", likes: "Le gusta", worry: "Le preocupa", wish: "Quisiera", story: "Tiene en la cabeza",
     form: { tu: "Tutea", usted: "Trata de usted" }, says: "Suele decir", pace: "Ritmo al hablar", knows: "Conoce a sus vecinos",
     liveShort: (name, visitor) => visitor ? `De visita; vive en ${name}` : `Vive en ${name}`, withKino: "Con Kino",
@@ -111,7 +114,7 @@ const WORDS = {
     },
     tastes: "Likes",
     here: (parts, woman) => `Right now ${woman ? "she" : "he"} is ${parts}`, there: (place, woman) => `${woman ? "She" : "He"} is at ${place}`, thereShort: (place) => `At ${place}`, inSide: (s) => `in ${s} of the city`, near: "Nearby", now: (doing, woman) => `At this moment ${woman ? "she" : "he"} is ${doing}`,
-    clock: (day, time, part) => `It is ${day}, ${time} ${part}`, never: "Has never had anything to do with Kino", remembers: "Remembers about Kino", proud: ["She is proud of having beaten Kino", "He is proud of having beaten Kino"],
+    clock: (day, time, part) => `It is ${day}, ${time} ${part}`, noon: "at midday", midnight: "at midnight", never: "Has never had anything to do with Kino", remembers: "Remembers about Kino", proud: ["She is proud of having beaten Kino", "He is proud of having beaten Kino"],
     job: "Job", family: "Family", is: "Character", likes: "Likes", worry: "Worried about", wish: "Wishes", story: "On their mind",
     form: { tu: "Speaks informally", usted: "Speaks formally" }, says: "Often says", pace: "Pace of speech", knows: "Knows the neighbours",
     liveShort: (name, visitor) => visitor ? `Visiting; lives in ${name}` : `Lives in ${name}`, withKino: "With Kino",
@@ -119,7 +122,16 @@ const WORDS = {
 };
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
-const short = (s, max = LINE_MAX) => s.length <= max ? s : `${s.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
+// A line too long loses its last "·" items whole; a single one is cut between words.
+function short(s, max = LINE_MAX) {
+  if (s.length <= max) return s;
+  const items = s.split(" · ");
+  while (items.length > 1) {
+    items.pop();
+    if (items.join(" · ").length <= max) return items.join(" · ");
+  }
+  return `${items[0].slice(0, max).replace(/\s+\S*$/, "").replace(DANGLING, "")}…`;
+}
 
 /**
  * person: from citizens.mjs; who: whoIs(person); look: LOOKS[person.look]; where: whereIs(); doing: doingOf();
@@ -135,8 +147,8 @@ export function describe(person, { who, look, where, doing, memory, people, now 
   const woman = who.sex === "f", g = (v) => Array.isArray(v) ? v[woman ? 0 : 1] : v;
   const colour = (key, i) => { const c = W.colour[key]; return Array.isArray(c) ? c[i] : c; };
   const doingNow = g(W.doing[doing]), zone = say(where?.zone?.name), home = say(who.lives?.name);
-  const near = (where?.near ?? []).slice(0, 3).map((n) => ({ name: say(n.name), metres: n.metres, dir: W.dir[n.dir] })).filter((n) => n.name);
-  const there = near.find((n) => n.metres === 0), around = near.filter((n) => n !== there);
+  const near = (where?.near ?? []).slice(0, 3).map((n) => ({ kind: n.kind, name: say(n.name), metres: n.metres, dir: W.dir[n.dir] })).filter((n) => n.name);
+  const there = near.find((n) => n.metres === 0), around = near.filter((n) => n.metres !== 0); // at two at once: the first
   const events = memory?.of(person.id) ?? [], feels = memory?.feels(person.id) ?? 0;
 
   const address = who.lives?.address, plate = say(address?.plate), house = say(address?.text);
@@ -146,7 +158,7 @@ export function describe(person, { who, look, where, doing, memory, people, now 
   const tastes = who.favourites ?? {}, favourites = { colour: say(tastes.colour), animal: say(tastes.animal), food: say(tastes.food) };
   const favoured = [favourites.colour, favourites.animal, favourites.food].filter(Boolean);
 
-  const here = [zone && `${W.at} ${zone}`, street && W.onStreet(street), outskirts || (W.side[where?.side] && W.inSide(W.side[where.side])), W.on[where?.on] !== (there && `${W.at} ${there.name}`) && W.on[where?.on]].filter(Boolean).join(", ");
+  const here = [zone && `${W.at} ${zone}`, street && W.onStreet(street), outskirts || (W.side[where?.side] && W.inSide(W.side[where.side])), there?.kind !== where?.on && W.on[where?.on]].filter(Boolean).join(", ");
   const remembered = events.map((e) => {
     const extra = [e.n > 1 && e.what !== "neighbour_drowned" && W.times(e.n), say(e.where) && `${W.at} ${say(e.where)}`, W.ago(e.ago)].filter(Boolean).join(", ");
     return `${g(W.events[e.what])} (${extra})`;
@@ -165,7 +177,8 @@ export function describe(person, { who, look, where, doing, memory, people, now 
     civil && W.civil(spouse ? fullName(spouse) : "", woman, civil === "married"),
     home && W.lives(home, who.lives.stratum, who.visitor, house, plate),
     labelled(W.family, say(who.family)),
-    now && W.clock(now.weekdayName(lang), `${Math.floor(now.minuteOfDay / 60) % 12 || 12}:${String(now.minuteOfDay % 60).padStart(2, "0")}`, now.partName(lang)),
+    now && W.clock(now.weekdayName(lang), `${Math.floor(now.minuteOfDay / 60) % 12 || 12}:${String(now.minuteOfDay % 60).padStart(2, "0")}`,
+      now.minuteOfDay === 0 ? W.midnight : Math.floor(now.minuteOfDay / 60) === 12 ? W.noon : now.partName(lang)),
     here && W.here(here, woman),
     there && W.there(there.name, woman),
     around.length && labelled(W.near, around.map((n) => [n.name, n.metres != null && `(${[`${n.metres} m`, n.dir].filter(Boolean).join(" ")})`].filter(Boolean).join(" ")).join(", ")),

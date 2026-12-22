@@ -5,15 +5,15 @@ import { createMemory, EVENTS } from "../game/memory.mjs";
 import { POSE } from "../game/citizens.mjs";
 
 const both = (es, en) => ({ es, en });
-const ZONE = { key: "sur", name: both("El Sur", "El Sur"), stratum: 2, tone: both("ruidoso y alegre", "loud and cheerful"), about: both("Casas de ladrillo y tiendas de esquina.", "Brick houses and corner shops.") };
+const ZONE = { key: "restrepo", name: both("Restrepo", "Restrepo"), stratum: 2, tone: both("ruidoso y alegre", "loud and cheerful"), about: both("Casas de ladrillo y tiendas de esquina.", "Brick houses and corner shops.") };
 const rosa = {
-  id: 7, first: "Rosa", last: "Quintero", sex: "f", age: 34, look: 3, lives: { key: "sur", name: ZONE.name, stratum: 2 }, visitor: false,
+  id: 7, first: "Rosa", last: "Quintero", sex: "f", age: 34, look: 3, lives: { key: "restrepo", name: ZONE.name, stratum: 2 }, visitor: false,
   job: { title: both("panadera", "baker"), place: "bakery" }, family: both("dos hijos", "two children"), traits: [both("alegre", "cheerful"), both("curiosa", "curious")],
   nerve: "brave", likes: both("la salsa", "salsa music"), worry: both("el arriendo", "the rent"), wish: both("abrir su propio horno", "to open her own bakery"),
   story: both("Su perro Canela no aparece desde el lunes.", "Her dog Canela has been missing since Monday."), speech: { form: "usted", words: [both("sumercé", "sumercé"), both("qué pena", "so sorry")], pace: both("rápido", "fast") },
 };
 const DRESS = { sex: "f", outfit: "dress", head: "long", skin: "tan", hair: "black", top: "red", bottom: "navy" };
-const where = { zone: ZONE, side: "south", on: "sidewalk", near: [{ kind: "drugstore", name: both("la droguería", "the drugstore"), metres: 60, blocks: 1, dir: "north", zone: "sur" }] };
+const where = { zone: ZONE, side: "south", on: "sidewalk", near: [{ kind: "drugstore", name: both("la droguería", "the drugstore"), metres: 60, blocks: 1, dir: "north", zone: "restrepo" }] };
 const neighbour = { first: "Álvaro", last: "Ruiz", sex: "m", age: 70, job: { title: both("pensionado", "retired"), place: null } };
 const person = { id: 7, look: 3 };
 
@@ -32,7 +32,7 @@ test("says everything, in both languages", () => {
   const es = full("es"), en = full("en");
   assert.equal(es.card[0], "Rosa Quintero, 34 años");
   assert.equal(en.card[0], "Rosa Quintero, 34");
-  for (const s of ["Rosa Quintero", "34 años", "mujer", "piel trigueña", "pelo largo negro", "vestido rojo", "El Sur", "estrato 2", "andén", "droguería", "60 m al norte", "cruzando", "Kino le pegó", "Le ganó una pelea a Kino", "hace 2 días", "en el sur de la ciudad", "orgullosa", "panadera", "dos hijos", "alegre", "valiente", "salsa", "arriendo", "horno", "Canela", "usted", "sumercé", "Álvaro Ruiz"]) assert.ok(es.facts.includes(s), `es: ${s}\n${es.facts}`);
+  for (const s of ["Rosa Quintero", "34 años", "mujer", "piel trigueña", "pelo largo negro", "vestido rojo", "Restrepo", "estrato 2", "andén", "droguería", "60 m al norte", "cruzando", "Kino le pegó", "Le ganó una pelea a Kino", "hace 2 días", "en el sur de la ciudad", "orgullosa", "panadera", "dos hijos", "alegre", "valiente", "salsa", "arriendo", "horno", "Canela", "usted", "sumercé", "Álvaro Ruiz"]) assert.ok(es.facts.includes(s), `es: ${s}\n${es.facts}`);
   for (const s of ["woman", "tan skin", "long black hair", "red dress", "stratum 2", "sidewalk", "60 m north", "crossing", "Kino hit her", "won a fight against Kino", "2 days ago", "proud", "baker", "Canela", "Álvaro Ruiz"]) assert.ok(en.facts.includes(s), `en: ${s}\n${en.facts}`);
   assert.ok(!es.facts.includes("azul oscuro"), "a dress hides the bottom colour");
 });
@@ -47,9 +47,9 @@ test("clothes follow the drawing", () => {
 });
 
 test("a man, a visitor, somebody Kino has never met", async () => {
-  const who = { ...rosa, first: "Jairo", sex: "m", visitor: true, nerve: "shy", lives: { key: "norte", name: both("El Norte", "El Norte"), stratum: 5 } };
+  const who = { ...rosa, first: "Jairo", sex: "m", visitor: true, nerve: "shy", lives: { key: "chico", name: both("Chicó", "Chicó"), stratum: 5 } };
   const { facts, card } = full("es", { who, look: { ...DRESS, sex: "m", outfit: "pants", head: "short" }, memory: await memoryWith(), doing: "standing" });
-  for (const s of ["hombre", "quieto", "tímido", "De visita", "Vive en El Norte", "Nunca ha tratado con Kino"]) assert.ok(facts.includes(s), `${s}\n${facts}`);
+  for (const s of ["hombre", "quieto", "tímido", "De visita", "Vive en Chicó", "Nunca ha tratado con Kino"]) assert.ok(facts.includes(s), `${s}\n${facts}`);
   assert.doesNotMatch(facts, /mujer|quieta|tímida|vestido/);
   assert.ok(!card.join("\n").includes("Con Kino"));
 });
@@ -102,7 +102,7 @@ test("what they are doing, from the real people", async () => {
 });
 
 test("at a landmark they are there, not 0 m away", () => {
-  const there = { ...where, on: "plaza", near: [{ name: both("la plaza", "the plaza"), metres: 0, dir: "east" }, ...where.near] };
+  const there = { ...where, on: "plaza", near: [{ kind: "plaza", name: both("la plaza", "the plaza"), metres: 0, dir: "east" }, ...where.near] };
   const es = full("es", { where: there, memory: undefined }), en = full("en", { where: there, memory: undefined });
   assert.ok(es.facts.includes("Está en la plaza."), es.facts);
   assert.equal(es.facts.split("en la plaza").length, 2, "said once");
@@ -113,7 +113,7 @@ test("at a landmark they are there, not 0 m away", () => {
 
 test("English reads in full sentences", () => {
   const { facts } = full("en");
-  assert.ok(facts.includes("Right now she is in El Sur, in the south of the city, on the sidewalk."), facts);
+  assert.ok(facts.includes("Right now she is in Restrepo, in the south of the city, on the sidewalk."), facts);
   assert.ok(facts.includes("At this moment she is crossing the street."), facts);
 });
 
@@ -139,7 +139,7 @@ test("never says they have not met him unless that is known", async () => {
 test("how long ago, and a drowned neighbour has no count", async () => {
   const m = await memoryWith("neighbour_drowned", "neighbour_drowned", "bumped");
   const after = (ms) => { m.clock.t = 1_800_000_000_000 + ms; return full("es", { memory: m }).facts; };
-  assert.match(after(90 * 60000), /se ahogó \(en El Sur, hace un rato\)/);
+  assert.match(after(90 * 60000), /se ahogó \(en Restrepo, hace un rato\)/);
   assert.match(after(2 * 3600000), /hace unas horas/);
   assert.doesNotMatch(after(0), /2 veces/);
 });
@@ -156,14 +156,14 @@ test("no doubled punctuation nor line breaks from the data", async () => {
 
 const julian = { id: 9, first: "Julián", last: "Peña", sex: "m" };
 const favourites = { colour: both("el rojo", "red"), animal: both("el perro", "the dog"), food: both("el ajiaco", "ajiaco") };
-const settled = { ...rosa, civil: "married", spouse: 9, favourites, lives: { key: "cancha", name: both("La Cancha", "La Cancha"), stratum: 2, address: { text: both("la casa amarilla de dos pisos, a una cuadra de la panadería", "the yellow two-storey house, 1 block from the bakery"), plate: "Calle 16 # 11-34" } } };
+const settled = { ...rosa, civil: "married", spouse: 9, favourites, lives: { key: "cristobal", name: both("San Cristóbal", "San Cristóbal"), stratum: 2, address: { text: both("la casa amarilla de dos pisos, a una cuadra de la panadería", "the yellow two-storey house, 1 block from the bakery"), plate: "Calle 16 # 11-34" } } };
 
 test("home, marriage and favourites, in both languages", () => {
   const es = full("es", { who: settled, people: [neighbour, julian] }), en = full("en", { who: settled, people: [neighbour, julian] });
-  for (const s of ["Está casada con Julián Peña.", "Vive en la Calle 16 # 11-34, la casa amarilla de dos pisos, a una cuadra de la panadería, en La Cancha, estrato 2.", "Su color favorito es el rojo, su animal favorito, el perro, y su comida favorita, el ajiaco.", "Le gusta: la salsa.", "Conoce a sus vecinos: Álvaro Ruiz."]) assert.ok(es.facts.includes(s), `${s}\n${es.facts}`);
-  for (const s of ["She is married to Julián Peña.", "Lives at Calle 16 # 11-34, the yellow two-storey house, 1 block from the bakery, in La Cancha, stratum 2.", "Her favourite colour is red, her favourite animal is the dog and her favourite food is ajiaco.", "Likes: salsa music."]) assert.ok(en.facts.includes(s), `${s}\n${en.facts}`);
-  assert.deepEqual([es.card[1], es.card[2], es.card[6]], ["Panadera · casada", "Vive en La Cancha · Calle 16 # 11-34", "Le gustan: el rojo · el perro · el ajiaco"]);
-  assert.deepEqual([en.card[1], en.card[2], en.card[6]], ["Baker · married", "Lives in La Cancha · Calle 16 # 11-34", "Likes: red · the dog · ajiaco"]);
+  for (const s of ["Está casada con Julián Peña.", "Vive en la Calle 16 # 11-34, la casa amarilla de dos pisos, a una cuadra de la panadería, en San Cristóbal, estrato 2.", "Su color favorito es el rojo, su animal favorito, el perro, y su comida favorita, el ajiaco.", "Le gusta: la salsa.", "Conoce a sus vecinos: Álvaro Ruiz."]) assert.ok(es.facts.includes(s), `${s}\n${es.facts}`);
+  for (const s of ["She is married to Julián Peña.", "Lives at Calle 16 # 11-34, the yellow two-storey house, 1 block from the bakery, in San Cristóbal, stratum 2.", "Her favourite colour is red, her favourite animal is the dog and her favourite food is ajiaco.", "Likes: salsa music."]) assert.ok(en.facts.includes(s), `${s}\n${en.facts}`);
+  assert.deepEqual([es.card[1], es.card[2], es.card[6]], ["Panadera · casada", "Vive en San Cristóbal · Calle 16 # 11-34", "Le gustan: el rojo · el perro · el ajiaco"]);
+  assert.deepEqual([en.card[1], en.card[2], en.card[6]], ["Baker · married", "Lives in San Cristóbal · Calle 16 # 11-34", "Likes: red · the dog · ajiaco"]);
   assert.equal(es.card.length, 7);
 });
 
@@ -173,18 +173,18 @@ test("single, a spouse not at hand, no plate, one favourite, a long plate", () =
   assert.ok(es.facts.includes("Es soltero y vive solo.") && en.facts.includes("He is single and lives alone."), es.facts);
   assert.ok(es.facts.includes("Vive en la casa amarilla") && en.facts.includes("Lives in the yellow"), es.facts);
   assert.ok(es.facts.includes("Su comida favorita es el ajiaco.") && en.facts.includes("His favourite food is ajiaco."), es.facts);
-  assert.deepEqual([es.card[1], es.card[2], es.card.at(-1)], ["Soltero", "Vive en La Cancha", "Le gustan: el ajiaco"]);
+  assert.deepEqual([es.card[1], es.card[2], es.card.at(-1)], ["Soltero", "Vive en San Cristóbal", "Le gustan: el ajiaco"]);
   assert.ok(full("es", { who: { ...settled, spouse: 1234 } }).facts.includes("Está casada."));
   const alley = full("es", { who: { ...settled, lives: { ...settled.lives, address: { plate: "Callejón La Esperanza # 6" } } } });
-  assert.ok(alley.facts.includes("Vive en el Callejón La Esperanza # 6, en La Cancha"), alley.facts);
+  assert.ok(alley.facts.includes("Vive en el Callejón La Esperanza # 6, en San Cristóbal"), alley.facts);
   const long = full("es", { who: { ...settled, visitor: true, lives: { ...settled.lives, address: { plate: "Avenida Circunvalar # 11-43" } } } });
-  assert.equal(long.card[2], "De visita; vive en La Cancha");
+  assert.equal(long.card[2], "De visita; vive en San Cristóbal");
 });
 
 test("the street they are on, and the outskirts", () => {
   const out = { ...where, street: both("Calle 16 con Carrera 7", "Calle 16 with Carrera 7"), zone: { ...ZONE, outskirts: true, where: both("a las afueras, al sur de la ciudad", "on the southern outskirts") } };
-  assert.ok(full("es", { where: out }).facts.includes("Ahora está en El Sur, en la Calle 16 con Carrera 7, a las afueras, al sur de la ciudad, en el andén."), full("es", { where: out }).facts);
-  assert.ok(full("en", { where: out }).facts.includes("Right now she is in El Sur, on Calle 16 with Carrera 7, on the southern outskirts, on the sidewalk."), full("en", { where: out }).facts);
+  assert.ok(full("es", { where: out }).facts.includes("Ahora está en Restrepo, en la Calle 16 con Carrera 7, a las afueras, al sur de la ciudad, en el andén."), full("es", { where: out }).facts);
+  assert.ok(full("en", { where: out }).facts.includes("Right now she is in Restrepo, on Calle 16 with Carrera 7, on the southern outskirts, on the sidewalk."), full("en", { where: out }).facts);
   assert.ok(full("es", { where: { ...where, zone: { ...ZONE, outskirts: true } } }).facts.includes("a las afueras"));
 });
 
@@ -202,7 +202,7 @@ const clockAt = (hour, minute, part, es, en) => ({ minuteOfDay: hour * 60 + minu
 test("the day and the hour, noon and midnight included", () => {
   for (const [now, es, en] of [
     [clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon"), "Es martes, 4:20 de la tarde.", "It is Tuesday, 4:20 in the afternoon."],
-    [clockAt(12, 0, "afternoon", "de la tarde", "in the afternoon"), "Es martes, 12:00 de la tarde.", "It is Tuesday, 12:00 in the afternoon."],
+    [clockAt(12, 0, "afternoon", "de la tarde", "in the afternoon"), "Es martes, 12:00 del mediodía.", "It is Tuesday, 12:00 at midday."],
     [clockAt(0, 5, "early morning", "de la madrugada", "in the early hours"), "Es martes, 12:05 de la madrugada.", "It is Tuesday, 12:05 in the early hours."],
     [clockAt(1, 0, "early morning", "de la madrugada", "in the early hours"), "Es martes, 1:00 de la madrugada.", "It is Tuesday, 1:00 in the early hours."],
   ]) {
@@ -213,13 +213,57 @@ test("the day and the hour, noon and midnight included", () => {
 
 test("the card adds the hour where it fits, and nothing without a clock", () => {
   const now = clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon");
-  assert.equal(full("es", { now }).card[3], "Cruzando la calle · El Sur · 4:20 p. m.");
-  assert.equal(full("en", { now }).card[3], "Crossing the street · El Sur · 4:20 pm");
+  assert.equal(full("es", { now }).card[3], "Cruzando la calle · Restrepo · 4:20 p. m.");
+  assert.equal(full("en", { now }).card[3], "Crossing the street · Restrepo · 4:20 pm");
   assert.equal(full("es", { now, doing: null, where: undefined }).card[3], "4:20 p. m.");
   const far = { ...where, zone: { ...ZONE, name: both("El Barrio de Nombre Muy Largo", "A Very Long Neighbourhood Name") } };
-  assert.equal(full("es", { now, where: far }).card[3], "Cruzando la calle · El Barrio de Nombre Muy…");
+  assert.equal(full("es", { now, where: far }).card[3], "Cruzando la calle");
   for (const missing of [undefined, null]) {
     const { card, facts } = full("es", { now: missing });
     assert.doesNotMatch(facts + card.join(" "), /Es martes|p\. m\./);
+  }
+});
+
+test("two landmarks at 0 m: they are at the first, the other is not told", () => {
+  for (const [a, b] of [["la cancha", "el parque"], ["la quebrada", "el puente"], ["el muelle", "el lago"]]) {
+    const near = [{ kind: "court", name: a, metres: 0, dir: "east" }, { kind: "lake", name: b, metres: 0, dir: "east" }, ...where.near];
+    const { facts, card } = full("es", { where: { ...where, near } });
+    assert.ok(facts.includes(`Está en ${a}.`) && !facts.includes(b) && !/\b0 m/.test(facts + card), facts);
+    assert.ok(facts.includes("Cerca: la droguería (60 m al norte)."), facts);
+  }
+});
+
+test("article and number of every kind of street", () => {
+  for (const [street, article] of [["Calle 16", "la"], ["Carrera 13", "la"], ["Avenida Kino", "la"], ["Avenida Circunvalar", "la"], ["Avenida de la Plaza", "la"], ["Diagonal del Lago", "la"],
+    ["Transversal de la Loma", "la"], ["Callejón La Esperanza", "el"], ["Paseo del Guayacán", "el"], ["Escaleras de la Virgen", "las"]]) {
+    const who = { ...settled, lives: { ...settled.lives, address: { plate: `${street} # 6` } } };
+    const { facts } = full("es", { who, where: { ...where, street: both(street, street) } });
+    assert.ok(facts.includes(`Vive en ${article} ${street} # 6, en San Cristóbal`), facts);
+    assert.ok(facts.includes(`, en ${article} ${street},`), facts);
+  }
+});
+
+test("a cut card line drops the whole item, and never ends in an article", () => {
+  const tastes = { colour: "el azul turquesa", animal: "el perro criollo", food: "la bandeja paisa" };
+  assert.equal(full("es", { who: { ...rosa, favourites: tastes } }).card.at(-1), "Le gustan: el azul turquesa · el perro criollo");
+  const likes = "salir a caminar por todo el centro y por la plaza";
+  const line = full("es", { who: { ...rosa, likes } }).card.at(-1);
+  assert.equal(line, "Le gusta: salir a caminar por todo el centro…");
+});
+
+test("the ground and the landmark of the same kind are one place", () => {
+  for (const [on, kind, name, said] of [["plaza", "plaza", "la plaza de la estatua", "en la plaza"], ["park", "park", "el parque", "en un parque"], ["bridge", "bridge", "el puente", "en el puente"], ["jetty", "jetty", "el muelle", "en un muelle"]]) {
+    const { facts } = full("es", { where: { ...where, on, near: [{ kind, name, metres: 0 }] } });
+    assert.ok(facts.includes(`Está en ${name}.`), facts);
+    assert.equal(facts.split(said).length, `en ${name}`.startsWith(said) ? 2 : 1, facts);
+  }
+  assert.ok(full("es", { where: { ...where, on: "park", near: [{ kind: "playground", name: "los juegos infantiles", metres: 0 }] } }).facts.includes("en un parque"));
+});
+
+test("noon and midnight by their names", () => {
+  for (const [h, m, es, en] of [[12, 0, "12:00 del mediodía", "12:00 at midday"], [12, 59, "12:59 del mediodía", "12:59 at midday"], [13, 0, "1:00 de la tarde", "1:00 in the afternoon"], [0, 0, "12:00 de la noche", "12:00 at midnight"], [0, 1, "12:01 de la madrugada", "12:01 in the early hours"]]) {
+    const now = h < 6 ? clockAt(h, m, "early morning", "de la madrugada", "in the early hours") : clockAt(h, m, "afternoon", "de la tarde", "in the afternoon");
+    assert.ok(full("es", { now }).facts.includes(`Es martes, ${es}.`), full("es", { now }).facts);
+    assert.ok(full("en", { now }).facts.includes(`It is Tuesday, ${en}.`), full("en", { now }).facts);
   }
 });
