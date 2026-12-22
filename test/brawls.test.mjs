@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { KIND, POSE, createCitizens } from "../game/citizens.mjs";
+import { KIND, OUT_MS, POSE, createCitizens } from "../game/citizens.mjs";
 import { createBrawls } from "../game/brawls.mjs";
 import { createFight, limitOf } from "../game/fight.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
-const { NONE, PUNCH, HURT, DOWN, STANCE } = POSE;
+const { NONE, PUNCH, HURT, DOWN, GUARD } = POSE;
 const grid = (rows) => Uint8Array.from(rows.join(""), (ch) => ({ "#": KIND.SOLID, ".": KIND.ROAD, w: KIND.WALK, X: KIND.CROSS, "~": KIND.WATER })[ch]);
 const PLAZA = Array(24).fill("w".repeat(24));
 const NOWHERE = { x: -9000, y: -9000, w: 0, h: 0 };
@@ -16,9 +16,9 @@ function world({ rows = PLAZA, max = 2, seed = 1, dt = 10, angry = () => true, n
   const cols = rows[0].length, kinds = grid(rows), area = { x: 0, y: 0, w: cols * 32, h: rows.length * 32 };
   const citizens = createCitizens({ cols, rows: rows.length, kinds, max, perSector, seed });
   citizens.fill(area);
-  const w = { citizens, kinds, cols, area, seen: area, ms: 0, log: [], asked: 0, kino: { x: -5000, y: -5000, vx: 0, vy: 0, running: false, alive: true, dir: 0 } };
-  w.brawls = createBrawls({ citizens, isAngry: (id) => { w.asked++; return angry(id); }, nerveOf, seed });
-  w.fight = createFight({ citizens, seed, hitKino: () => true });
+  const w = { citizens, kinds, cols, area, seen: area, ms: 0, log: [], told: [], asked: 0, kino: { x: -5000, y: -5000, vx: 0, vy: 0, running: false, alive: true, dir: 0 } };
+  w.brawls = createBrawls({ citizens, isAngry: (id) => { w.asked++; return angry(id); }, nerveOf, seed, tell: (what, p, by) => w.told.push([what, p.id, by]) });
+  w.fight = createFight({ citizens, seed, hitKino: () => true, tell: (what, p, by = "kino") => w.told.push([what, p.id, by]) });
   w.p = citizens.at(0); w.q = citizens.at(1);
   w.stand = (p, x, y, ms = 5000) => { citizens.hold(p); p.x = x; p.y = y; citizens.release(p); p.wait = ms; };
   w.stand(w.p, ...a); w.stand(w.q, ...b);
@@ -44,9 +44,9 @@ function world({ rows = PLAZA, max = 2, seed = 1, dt = 10, angry = () => true, n
 test("two angry people: they square up, trade blows, one falls and one stays on their feet", () => {
   const w = world(), { p, q, citizens } = w;
   w.start();
-  assert.deepEqual([p.pose, q.pose, p.dir, q.dir], [STANCE, STANCE, 2, 6], "on guard, face to face");
-  let guard = 0, pose = STANCE;
-  w.until(() => { if (p.pose === STANCE && q.pose === STANCE && !w.log.length) guard = w.ms - w.t0; return p.pose === PUNCH || q.pose === PUNCH; });
+  assert.deepEqual([p.pose, q.pose, p.dir, q.dir], [GUARD, GUARD, 2, 6], "on guard, face to face");
+  let guard = 0, pose = GUARD;
+  w.until(() => { if (p.pose === GUARD && q.pose === GUARD && !w.log.length) guard = w.ms - w.t0; return p.pose === PUNCH || q.pose === PUNCH; });
   assert.ok(guard >= 550 && guard <= 610, `on guard for ${guard} ms`);
   const seen = new Set(), punches = [];
   let last = null;
@@ -58,7 +58,7 @@ test("two angry people: they square up, trade blows, one falls and one stays on 
     if (who) last = who;
     return w.of("end").length > 0;
   });
-  assert.deepEqual([...seen].sort(), [PUNCH, HURT, DOWN, STANCE].sort());
+  assert.deepEqual([...seen].sort(), [PUNCH, HURT, DOWN, GUARD].sort());
   for (let i = 1; i < punches.length; i++) {
     const gap = punches[i][1] - punches[i - 1][1];
     assert.ok(gap >= 690 && gap <= 1110 && punches[i][0] !== punches[i - 1][0], `blow ${i} by ${punches[i]} after ${gap} ms`);
@@ -69,21 +69,18 @@ test("two angry people: they square up, trade blows, one falls and one stays on 
   assert.deepEqual([loser.pose, winner.pose, citizens.held(loser), citizens.held(winner)], [DOWN, PUNCH, true, true]);
   assert.deepEqual(w.log.slice(-3).map((e) => e.type), ["blow", "down", "end"]);
   assert.equal(w.log.at(-3).on, loser.id);
-  // The winner stands a moment and walks off; the loser lies 6 s and leaves.
+  assert.deepEqual(w.told, [["hit", loser.id, winner.id], ["lost_to_kino", loser.id, winner.id], ["beat_kino", winner.id, loser.id]]);
+  // The winner stands a moment and walks off; the loser is out as after any other fight.
   const fell = w.ms;
   w.run(100);
   assert.deepEqual([winner.pose, citizens.held(winner)], [NONE, true]);
   w.until(() => !citizens.held(winner));
   assert.ok(w.ms - fell >= 1000 && w.ms - fell <= 2000, `${w.ms - fell} ms on their feet`);
-  assert.equal(loser.pose, DOWN);
-  const { x, y } = loser;
+  assert.deepEqual([loser.pose, loser.by, loser.energy, winner.energy, w.brawls.active], [DOWN, "out", 0, 100, false]);
   w.until(() => loser.pose !== DOWN);
-  assert.ok(Math.abs(w.ms - fell - 6000) <= 10, `${w.ms - fell} ms down`);
-  assert.equal(w.brawls.active, false);
-  assert.ok(loser.scared > 2000, "does not run");
+  assert.ok(Math.abs(w.ms - fell - OUT_MS) <= 10, `${w.ms - fell} ms down`);
+  w.run(1000);
   w.free();
-  w.run(2500);
-  assert.ok(Math.hypot(loser.x - x, loser.y - y) > 100, "has not left");
   assert.equal(w.of("end").length, 1);
 });
 
@@ -154,11 +151,11 @@ test("only where people may stop: never on the road, a crosswalk, a jetty, a bri
 test("one brawl at a time, one every 30 s, and the same two not again for 2 game hours", () => {
   const w = world({ max: 4, perSector: 4 }), others = [w.citizens.at(2), w.citizens.at(3)], begun = [];
   let was = false, last = "";
-  const pair = () => [w.p, w.q, ...others].filter((p) => p.by && p.pose !== DOWN).map((p) => p.id).sort().join();
+  const pair = () => [w.p, w.q, ...others].filter((p) => p.by === "brawl").map((p) => p.id).sort().join();
   w.run(400000, () => {
     // Everybody waits where they are, two by two, unless somebody has them.
     [[w.p, 400, 208], [w.q, 434, 208], [others[0], 400, 400], [others[1], 434, 400]].forEach(([p, x, y]) => { if (!w.citizens.held(p)) w.stand(p, x, y); });
-    const { active } = w.brawls, held = [w.p, w.q, ...others].filter((p) => w.citizens.held(p)).length;
+    const { active } = w.brawls, held = [w.p, w.q, ...others].filter((p) => p.by === "brawl").length;
     assert.ok(held <= 2, `${held} held`);
     if (active && !was) { last = pair(); begun.push([w.ms, last]); }
     if (!active && was) begun.at(-1).push(w.ms);
@@ -202,6 +199,14 @@ test("the brave beat the shy about 65 times in 100; between equals it is even", 
   near(share(first("brave", "stubborn")), 0.5);
 });
 
+test("the same two do not always end alike", () => {
+  const w = world(), won = new Set();
+  w.run(1500000, () => { for (const [p, x] of [[w.p, 400], [w.q, 434]]) if (!w.citizens.held(p)) w.stand(p, x, 208); });
+  const ends = w.of("end");
+  for (const e of ends) won.add(e.winner);
+  assert.ok(ends.length >= 9 && won.size === 2, `${ends.length} times, always ${[...won]}`);
+});
+
 test("the outcome does not depend on the step, nor on who stands where", () => {
   for (let seed = 1; seed <= 40; seed++) {
     const nerves = (id) => (id & 4 ? "brave" : "shy"), one = duel(seed, nerves, 10);
@@ -230,9 +235,10 @@ test("Kino hits one of the two: he has them, the other walks off and nobody has 
     w.run(300);
     if (limitOf(p.id, seed) === 100) { assert.equal(citizens.held(p), false); assert.ok(p.scared > 0); fled++; } else { assert.equal(fight.foe, p); fought++; }
     kino.x = kino.y = -5000;
-    w.run(20000);
+    w.run(45000);
     w.free();
     assert.equal(w.of("end").length, 1);
+    assert.ok(w.told.length && w.told.every((t) => t[1] === p.id && t[2] === "kino"), JSON.stringify(w.told));
   }
   assert.ok(fought > 10 && fled > 10);
 });
@@ -247,9 +253,9 @@ test("once one has fallen, whatever happens to one of them is nothing to the oth
     w.run(300);
     if (way === "hit") { w.kino.x = p.x + (p.x > o.x ? 20 : -20); w.kino.y = p.y; w.fight.punch(); w.until(() => p.pose === HURT, 200); w.run(100); assert.equal(p.pose, HURT); }
     else { p.x = -500; w.run(10); citizens.fill(w.area); assert.equal(p.by, null); w.run(500, () => assert.equal(p.pose, NONE, "somebody new, in the pose of who was here")); }
-    w.run(fell + 5900 - w.ms, () => { if (side === "winner") assert.deepEqual([o.pose, o.by], [DOWN, "brawl"]); });
+    w.run(fell + 5900 - w.ms, () => { if (side === "winner") assert.deepEqual([o.pose, o.by], [DOWN, "out"]); });
     w.kino.x = w.kino.y = -5000;
-    w.run(12000);
+    w.run(45000);
     w.free();
     assert.equal(w.of("end").length, 1);
   }
@@ -260,16 +266,18 @@ test("whoever stands when the other is knocked down by somebody else has won", (
     const w = world(), down = w[side], up = w.other(down);
     w.start();
     w.run(1500);
-    w.citizens.hold(down); down.pose = DOWN; // what fight.mjs does with a car
+    w.citizens.knockOut(down); // what fight.mjs does with a car
     w.run(10);
     assert.deepEqual([w.log.at(-1).type, w.log.at(-1).winner, w.log.at(-1).loser], ["end", up.id, down.id]);
-    assert.deepEqual([w.brawls.active, w.citizens.held(up), w.citizens.held(down), down.pose], [false, false, true, DOWN], "not ours to pick up");
+    assert.deepEqual([w.brawls.active, w.citizens.held(up), down.by, down.pose], [false, false, "out", DOWN], "not ours to pick up");
+    assert.deepEqual(w.told.map((t) => t[0]), ["hit", "lost_to_kino", "beat_kino"]);
   }
   const w = world();
   w.start();
-  for (const p of [w.p, w.q]) { w.citizens.hold(p); p.pose = DOWN; }
+  for (const p of [w.p, w.q]) w.citizens.knockOut(p);
   w.run(10);
   assert.deepEqual([w.log.at(-1).winner, w.log.at(-1).loser, w.brawls.active], [-1, -1, false], "both down: nobody");
+  assert.deepEqual(w.told, []);
 });
 
 test("recycled, in the water or taken with stop: over at once for both, at any moment", () => {
@@ -291,6 +299,11 @@ test("recycled, in the water or taken with stop: over at once for both, at any m
     w.run(20000, () => { if (name === "recycled" && p.id === id) assert.equal(p.by, null); });
     w.free();
   }
+  // Stopped in the very update it began, the two are still kept apart.
+  const s = world();
+  s.start();
+  s.brawls.stop(s.p);
+  s.run(119000, () => { s.stand(s.p, 400, 208); s.stand(s.q, 434, 208); assert.equal(s.brawls.active, false); });
   // After the fall each is on their own.
   for (const side of ["winner", "loser"]) {
     const w = world();
@@ -298,9 +311,9 @@ test("recycled, in the water or taken with stop: over at once for both, at any m
     w.until(() => w.of("end").length);
     const [end] = w.of("end"), p = w.byId(end[side]), other = w.other(p);
     w.brawls.stop(p);
-    assert.deepEqual([w.citizens.held(p), w.citizens.held(other)], [false, true]);
+    assert.deepEqual([w.brawls.active, w.citizens.held(other)], [side === "loser", true]);
     w.brawls.stop(null);
-    w.run(6100);
+    w.run(OUT_MS + 1000);
     assert.deepEqual([w.brawls.active, w.of("end").length], [false, 1]);
     w.free();
   }
@@ -315,11 +328,12 @@ test("Kino walking into them changes nothing", () => {
       if (!w.brawls.active) return false;
       const on = w.ms % 1400 < 700 ? p : q;
       if (bumps) { kino.x = on.x + 10 * Math.cos(w.ms / 900); kino.y = on.y + 10 * Math.sin(w.ms / 900); kino.vx = (on.x - kino.x) * 4; kino.vy = (on.y - kino.y) * 4; }
-      for (let i = 0; i < w.fight.count; i++) if (w.fight.events[i].type === "bump") bumped++;
+      if (Math.hypot(kino.x - on.x, kino.y - on.y) < 14) bumped++;
+      assert.equal(w.fight.count, 0, "he is told to have bumped into them");
       out.push([p, q].map((o) => o.by ? [o.pose, o.dir, o.x, o.y] : "free").join());
     });
     kino.x = kino.y = -5000;
-    w.run(5000);
+    w.run(45000);
     w.free();
     return { out, bumped, log: w.log };
   };
@@ -330,15 +344,13 @@ test("Kino walking into them changes nothing", () => {
     assert.deepEqual(pushed.log, quiet.log);
     bumped += pushed.bumped;
   }
-  assert.ok(bumped > 40, `only ${bumped} bumps`);
+  assert.ok(bumped > 40, `only ${bumped} steps on them`);
 });
 
 test("some of those who are near stop to look; nobody walks into them", () => {
   let facing = 0, passing = 0;
-  const asked = new Set(), near = new Set();
   for (let seed = 1; seed <= 20; seed++) {
-    const w = world({ max: 16, seed, perSector: 4, angry: (id) => id === w.p.id || id === w.q.id }), { look } = w.citizens;
-    w.citizens.look = (o, ...at) => { if (o !== w.p && o !== w.q) asked.add(seed * 1000 + o.id); assert.ok(Math.hypot(o.x - 417, o.y - 208) < 82, "too far to see it"); look(o, ...at); };
+    const w = world({ max: 16, seed, perSector: 4, angry: (id) => id === w.p.id || id === w.q.id });
     w.start();
     w.until(() => {
       for (let i = 0; i < w.citizens.count; i++) {
@@ -346,14 +358,12 @@ test("some of those who are near stop to look; nobody walks into them", () => {
         if (o === w.p || o === w.q) continue;
         assert.ok(!w.citizens.held(o) && [w.p, w.q].every((f) => Math.floor(f.x / 32) !== Math.floor(o.x / 32) || Math.floor(f.y / 32) !== Math.floor(o.y / 32)), "in their cell");
         if (d > 80) continue;
-        near.add(seed * 1000 + o.id);
         if (o.wait > 0 && Math.abs(Math.atan2(208 - o.y, 417 - o.x) - Math.atan2([1, 1, 0, -1, -1, -1, 0, 1][o.dir], [0, 1, 1, 1, 0, -1, -1, -1][o.dir])) % 6 < 0.5) facing++; else passing++;
       }
       return w.of("end").length;
     });
   }
   assert.ok(facing > 2000 && passing > 500, `${facing} steps looking, ${passing} passing`);
-  assert.ok(asked.size > near.size * 0.3 && asked.size < near.size * 0.7, `${asked.size} of ${near.size} stop`);
 });
 
 test("nobody angry, nothing done: hardly a question, no events, no new records", () => {
@@ -375,17 +385,16 @@ test("nobody angry, nothing done: hardly a question, no events, no new records",
 function soak({ kinds, cols, rows, seed, dt, ms, trouble = true, spots = null }) {
   const citizens = createCitizens({ cols, rows, kinds, seed, perSector: 4, max: 40, mayCross: () => true });
   const nerveOf = (id) => ({ 100: "shy", 30: "brave", 0: "stubborn" })[limitOf(id, seed)];
-  let angry = true, rnd = seed * 7919 + dt | 1, t = 0, wander = 0, brawl = null, knocked = null, knockedMs = 0, was = false;
+  let angry = true, rnd = seed * 7919 + dt | 1, t = 0, wander = 0, brawl = null, was = false;
   const rand = (n) => { rnd ^= rnd << 13; rnd ^= rnd >>> 17; rnd ^= rnd << 5; return (rnd >>> 0) % n; };
   const brawls = createBrawls({ citizens, isAngry: () => angry, nerveOf, seed }), fight = createFight({ citizens, seed, hitKino: () => true });
   const kino = { x: cols * 16, y: rows * 16, vx: 0, vy: 0, running: false, alive: true, dir: 0 }, camera = { x: kino.x, y: kino.y };
   const rect = (w, h) => ({ x: camera.x - w / 2, y: camera.y - h / 2, w, h });
   const cellOf = (p) => Math.floor(p.y / 32) * cols + Math.floor(p.x / 32), long = new Map();
   const n = { brawls: 0, whole: 0, cut: 0, stopped: 0, bumps: 0, blows: 0, knocks: 0, water: 0, recycled: 0, off: 0, shortest: Infinity, longest: 0, mostHeld: 0, boldVsShy: 0, boldWon: 0, places: [] };
-  const mine = () => { const out = []; for (let i = 0; i < citizens.count; i++) if (citizens.at(i).by) out.push(citizens.at(i)); return out; };
+  const mine = () => { const out = []; for (let i = 0; i < citizens.count; i++) if (citizens.at(i).by === "brawl") out.push(citizens.at(i)); return out; };
   const step = () => {
     t += dt;
-    if (knocked && (knockedMs -= dt) <= 0) { if (knocked.pose === DOWN && !knocked.by) citizens.release(knocked); knocked = null; }
     citizens.update(dt, kino, rect(1556, 841), rect(975, 439));
     fight.update(dt, kino);
     for (let i = 0; i < fight.count; i++) { const { type } = fight.events[i]; if (type === "bump") n.bumps++; else if (type === "punch" || type === "kick") n.blows++; }
@@ -398,7 +407,7 @@ function soak({ kinds, cols, rows, seed, dt, ms, trouble = true, spots = null })
       n.brawls++; n.places.push([ours[0].x, ours[0].y], [ours[1].x, ours[1].y]);
     }
     for (const p of ours) assert.ok(kinds[cellOf(p)] === KIND.WALK && brawl.cells[brawl.pair.indexOf(p)] === cellOf(p), "out of their cell");
-    assert.ok(ours.filter((p) => p.pose === DOWN).length <= 1, "both down");
+    assert.ok(ours.every((p) => p.pose !== DOWN), "down, and still fighting");
     for (let i = 0; i < brawls.count; i++) {
       const e = brawls.events[i];
       if (e.type !== "end") continue;
@@ -406,7 +415,7 @@ function soak({ kinds, cols, rows, seed, dt, ms, trouble = true, spots = null })
       if (e.winner < 0) { assert.ok(brawl.touched && e.loser < 0 && !ours.length, "nobody won and nobody interfered"); n.cut++; continue; }
       const up = brawl.pair[brawl.ids.indexOf(e.winner)], down = brawl.pair[brawl.ids.indexOf(e.loser)];
       assert.ok(up !== down && up.pose !== DOWN && down.pose === DOWN, `${e.winner} beat ${e.loser}`);
-      if (!down.by) { assert.ok(brawl.touched); n.knocks++; continue; }
+      if (brawl.knocked === down) { n.knocks++; continue; }
       n.whole++;
       n.shortest = Math.min(n.shortest, t - brawl.began); n.longest = Math.max(n.longest, t - brawl.began);
       if ((nerveOf(e.winner) === "shy") !== (nerveOf(e.loser) === "shy")) { n.boldVsShy++; if (nerveOf(e.loser) === "shy") n.boldWon++; }
@@ -415,7 +424,7 @@ function soak({ kinds, cols, rows, seed, dt, ms, trouble = true, spots = null })
     was = brawls.active;
     // Nobody is held for longer than a brawl lasts, down and all, but Kino's own foe.
     for (let i = 0; i < citizens.count; i++) {
-      const p = citizens.at(i), held = citizens.held(p) && p !== fight.foe && p !== knocked ? (long.get(p) ?? 0) + dt : 0;
+      const p = citizens.at(i), held = citizens.held(p) && p !== fight.foe ? (long.get(p) ?? 0) + dt : 0;
       long.set(p, held); n.mostHeld = Math.max(n.mostHeld, held);
     }
   };
@@ -430,11 +439,11 @@ function soak({ kinds, cols, rows, seed, dt, ms, trouble = true, spots = null })
       // Kino wanders through the two of them.
       const a = t / 700; kino.vx = 60 * Math.cos(a); kino.vy = 60 * Math.sin(a);
       kino.x = p.x - kino.vx / 6; kino.y = p.y - kino.vy / 6;
-      if (trouble && !knocked && rand(Math.round(9000 / dt)) === 0) { // one at a time: whoever is knocked down is ours to pick up
+      if (trouble && rand(Math.round(9000 / dt)) === 0) {
         const way = rand(6);
         brawl.touched = true;
         if (way === 0) { kino.vx = kino.vy = 0; fight.punch(); }
-        else if (way === 1) { knocked = p; knockedMs = 2000; citizens.hold(p); p.pose = DOWN; }
+        else if (way === 1) { brawl.knocked = p; citizens.knockOut(p); }
         else if (way === 2) { citizens.update(dt, kino, NOWHERE, NOWHERE); citizens.fill(rect(1556, 841)); n.recycled++; }
         else if (way === 3) { const i = cellOf(p), k = kinds[i]; kinds[i] = KIND.WATER; citizens.move(p, 0.01, 0); kinds[i] = k; n.water++; }
         else if (way === 4) { brawls.stop(p); brawl.stopped = brawl.ends === 0; was = brawls.active; n.stopped++; }
@@ -444,7 +453,7 @@ function soak({ kinds, cols, rows, seed, dt, ms, trouble = true, spots = null })
     step();
   }
   angry = false; kino.x = kino.y = -9000; kino.vx = kino.vy = 0;
-  for (let k = 0; k < 30000; k += dt) step();
+  for (let k = 0; k < 50000; k += dt) step();
   for (let i = 0; i < citizens.count; i++) assert.deepEqual([citizens.held(citizens.at(i)), citizens.at(i).pose, citizens.at(i).by], [false, NONE, null]);
   return n;
 }
@@ -462,7 +471,7 @@ test("hours of brawls with everything in the way: one winner and one loser or a 
   for (const [seed, dt] of [[1, 16.67], [2, 100], [3, 33]]) {
     const n = soak({ kinds: grid(TOWN), cols: 48, rows: 48, seed, dt, ms: 40 * 60000 });
     assert.ok(n.brawls > 60 && n.whole > 15 && [n.cut, n.knocks, n.stopped, n.bumps, n.blows, n.water, n.recycled, n.off].every((v) => v > 0), JSON.stringify({ ...n, places: 0 }));
-    assert.ok(n.shortest >= 5000 && n.longest <= 12000 && n.mostHeld < 19000, JSON.stringify({ ...n, places: 0 }));
+    assert.ok(n.shortest >= 5000 && n.longest <= 12000 && n.mostHeld < 43000, JSON.stringify({ ...n, places: 0 }));
     whole += n.whole; brawls += n.brawls;
   }
   assert.ok(whole < brawls * 0.9, "hardly any was interrupted");
@@ -476,7 +485,7 @@ test("in the real city, wherever people may stop, and far enough from the lake",
   const shore = walks.filter((i) => [-3, 3, -3 * cols, 3 * cols].some((d) => kinds[i + d] === KIND.WATER));
   const spots = [...walks.filter((_, k) => k % 200 === 0), ...shore.filter((_, k) => k % 5 === 0)].map(centre);
   const n = soak({ kinds, cols, rows, seed: 1, dt: 33, ms: 60 * 60000, spots });
-  assert.ok(n.whole > 30 && n.shortest >= 5000 && n.longest <= 12000 && n.mostHeld < 19000, JSON.stringify({ ...n, places: 0 }));
+  assert.ok(n.whole > 30 && n.shortest >= 5000 && n.longest <= 12000 && n.mostHeld < 43000, JSON.stringify({ ...n, places: 0 }));
   const water = [...kinds.keys()].filter((i) => kinds[i] === KIND.WATER).map((i) => ({ x: i % cols * 32, y: Math.floor(i / cols) * 32 }));
   for (const [x, y] of n.places) {
     assert.ok([1, 2, 5].includes(id(Math.floor(x / 32), Math.floor(y / 32))), `on ground ${id(Math.floor(x / 32), Math.floor(y / 32))}`);

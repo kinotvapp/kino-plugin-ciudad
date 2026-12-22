@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { KIND, POSE, PER_SECTOR, cityKinds, createCitizens, cellOf, mirrored, personId, sectorOf } from "../game/citizens.mjs";
+import { KIND, OUT_MS, POSE, PER_SECTOR, cityKinds, createCitizens, cellOf, mirrored, personId, sectorOf } from "../game/citizens.mjs";
 import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
@@ -748,10 +748,9 @@ test("500 ms steps never enter a building", () => crowd(500, 120));
 test("16 ms dodges never cross a building", () => crowd(16, 3750));
 
 test("fight cells: three sides and one lying down, after the walking ones", () => {
-  assert.deepEqual(POSE, { NONE: 0, GUARD: 1, PUNCH: 2, HURT: 3, DOWN: 4, KICK: 5, STANCE: 6 });
+  assert.deepEqual(POSE, { NONE: 0, GUARD: 1, PUNCH: 2, HURT: 3, DOWN: 4, KICK: 5 });
   const at = (pose) => [0, 1, 2, 3, 4, 5, 6, 7].map((dir) => cellOf({ look: 2, dir, phase: 3, pose }) - 628);
   assert.deepEqual(at(POSE.GUARD), [0, 3, 3, 3, 6, 3, 3, 3]);
-  assert.deepEqual(at(POSE.STANCE), at(POSE.GUARD));
   assert.deepEqual(at(POSE.PUNCH), [1, 4, 4, 4, 7, 4, 4, 4]);
   assert.deepEqual(at(POSE.HURT), [2, 5, 5, 5, 8, 5, 5, 5]);
   assert.deepEqual(at(POSE.DOWN), Array(8).fill(9));
@@ -960,8 +959,14 @@ test("settled: walking or standing on open sidewalk, away from water, alone in t
   assert.equal(at(400, 200), true);
   assert.equal(at(400, 200, rows, (c, p) => c.hold(p)), false, "held");
   assert.equal(at(400, 200, rows, (c, p) => c.flee(p, 390, 200, 900)), false, "scared");
+  assert.equal(at(400, 200, rows, (c, p) => { p.wary = 900; }), false, "walking away from Kino");
+  assert.equal(at(400, 200, rows, (c, p) => { assert.ok(c.chase(p, 4000)); }), false, "after Kino");
   const band = (ch) => [...rows.slice(0, 6), ch.repeat(24), ...rows.slice(7)];
   assert.deepEqual([at(400, 208, band(".")), at(400, 208, band("X")), at(400, 176, band("."))], [false, false, true], "in the street, and beside it");
+  const zebra = [...rows.slice(0, 6), ...Array(3).fill(".".repeat(12) + "X" + ".".repeat(11)), ...rows.slice(9)];
+  assert.deepEqual([at(400, 176, zebra), at(368, 176, zebra), at(336, 176, zebra), at(400, 144, zebra)], [false, false, true, true], "at the mouth of a crosswalk, and beside it");
+  const lane = (n) => ["#".repeat(24), ...Array(n).fill("w".repeat(24)), ".".repeat(24), ...rows.slice(0, 10 - n)];
+  assert.deepEqual([at(400, 48, lane(1)), at(400, 48, lane(2))], [false, true], "a sidewalk one cell wide leaves no way round");
   // Water in the 7th row: two whole cells between are 64 u, one is only 32.
   assert.deepEqual([4, 3, 2].map((r) => at(400, r * 32 + 16, band("~"))), [false, true, true]);
   // A jetty, and the open shore it starts from.
@@ -1003,7 +1008,13 @@ test("look: whoever walks stops at the next cell and faces the place, then walks
   c.hold(p);
   c.look(p, 0, 0, 500);
   assert.equal(p.wait, 0);
-  c.release(p); p.curb = 5;
+  c.release(p); p.wary = 500;
+  c.look(p, 0, 0, 500);
+  assert.equal(p.wait, 0);
+  p.wary = 0; c.chase(p, 500);
+  c.look(p, 0, 0, 500);
+  assert.equal(p.wait, 0);
+  c.hold(p); c.release(p); p.curb = 5;
   c.look(p, 0, 0, 500);
   assert.equal(p.wait, 0);
   // Nor anybody in the street, who would stay in it: let go there, or crossing.
@@ -1013,6 +1024,133 @@ test("look: whoever walks stops at the next cell and faces the place, then walks
     for (let t = 0; t < 4000 && kindAt(zebra.k, zebra.cols, zebra.p.x, zebra.p.y) !== WALK; t += 16) { zebra.c.look(zebra.p, 300, 48, 1000); zebra.tick(16); }
     assert.equal(kindAt(zebra.k, zebra.cols, zebra.p.x, zebra.p.y), WALK, "stands in the street");
   }
+});
+
+test("knocked out: half a minute on the floor, a moment sitting, and off slowly the other way", () => {
+  const { c, p, tick } = promenade(Array(12).fill("w".repeat(24)), { max: 1 });
+  put(c, p, 400, 200);
+  p.dir = 2;
+  c.knockOut(p);
+  assert.deepEqual([OUT_MS, p.energy, p.pose, c.held(p), p.by], [30000, 0, POSE.DOWN, true, "out"]);
+  for (let t = 0; t < OUT_MS - 20; t += 16) { tick(16); assert.deepEqual([p.pose, p.x, p.y], [POSE.DOWN, 400, 200]); }
+  tick(48);
+  assert.deepEqual([p.pose, c.held(p)], [POSE.HURT, true], "sitting up");
+  tick(600);
+  assert.equal(p.pose, POSE.HURT);
+  tick(300);
+  assert.deepEqual([p.pose, c.held(p), p.by, p.scared, p.energy], [POSE.NONE, false, null, 0, 0]);
+  tick(4000);
+  const slow = 400 - p.x;
+  assert.ok(slow > p.pace * 4 * 0.4 && slow < p.pace * 4 * 0.75, `${slow} u in 4 s at ${p.pace}`);
+  // Whoever takes them has them, whole or not, and nobody gets up twice.
+  c.knockOut(p);
+  tick(1000);
+  c.hold(p, "me");
+  tick(OUT_MS + 5000);
+  assert.deepEqual([c.held(p), p.by, p.pose], [true, "me", POSE.NONE]);
+});
+
+test("nobody lies in the street nor where people cross: they slide to the kerb, clear of the crosswalk", () => {
+  const rows = [...Array(3).fill("w".repeat(24)), "wwww" + "#".repeat(8) + "w".repeat(12), ...Array(5).fill(".".repeat(9) + "XX" + ".".repeat(13)), ...Array(3).fill("w".repeat(24))];
+  for (const dt of [16, 100]) for (const [x, y] of [[50, 210], [300, 140], [304, 210], [336, 280], [600, 200], [310, 300], [700, 130], [330, 300]]) {
+    const { c, p, k, cols, area } = promenade(rows, { max: 1 });
+    put(c, p, x, y);
+    c.knockOut(p);
+    let slid = 0;
+    for (let t = 0; t < 1600; t += dt) {
+      const from = [p.x, p.y];
+      c.update(dt, FAR, area, NONE);
+      assert.notEqual(kindAt(k, cols, p.x, p.y), SOLID, `through a wall at ${p.x},${p.y}`);
+      slid = Math.max(slid, Math.hypot(p.x - from[0], p.y - from[1]));
+    }
+    const cx = Math.floor(p.x / 32), cy = Math.floor(p.y / 32), beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => k[(cy + b) * cols + cx + a] === CROSS);
+    assert.ok(k[cy * cols + cx] === WALK && !beside, `from ${x},${y} to ${p.x},${p.y}`);
+    assert.ok(p.x % 32 >= 7.9 && p.x % 32 <= 24.1 && p.y % 32 >= 7.9 && p.y % 32 <= 24.1, "half off the kerb");
+    assert.ok(slid <= 24, `${slid} u in a step`);
+  }
+});
+
+test("some of those who are near come to look at whoever is out, for a few seconds; nobody steps on them", () => {
+  let stood = 0, passed = 0;
+  for (const seed of [3, 4, 5, 6, 7, 8]) {
+    const { c, p, tick } = promenade(Array(12).fill("w".repeat(24)), { perSector: 4, seed });
+    c.knockOut(p);
+    const cell = (q) => Math.floor(q.y / 32) * 24 + Math.floor(q.x / 32), near = () => people(c).filter((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y) < 80);
+    for (let t = 0; t < OUT_MS - 1000; t += 500) {
+      tick(500);
+      for (const q of near()) {
+        assert.notEqual(cell(q), cell(p), "on top of them");
+        if (t < 5000) { if (q.wait > 300 && q.move === 0) stood++; else passed++; }
+      }
+      if (t > 8000) assert.ok(near().every((q) => q.wait < 4100), "still looking");
+    }
+  }
+  assert.ok(stood > 5 && passed > 5, `${stood} looking, ${passed} not`);
+});
+
+test("onlookers: about half of those within 80 u, and nobody further", () => {
+  let near = 0, asked = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const { c, p } = promenade(Array(12).fill("w".repeat(24)), { perSector: 4, seed });
+    c.onlookers(p.x, p.y);
+    for (const q of people(c)) {
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d >= 80) assert.equal(q.wait, 0, `${d} u away`); else { near++; if (q.wait > 0) asked++; }
+    }
+  }
+  assert.ok(near > 60 && asked > near * 0.35 && asked < near * 0.65, `${asked} of ${near}`);
+});
+
+test("after Kino: nearer cell by cell at 55, never but on people's ground, and no longer than asked", () => {
+  const { c, p, k, cols, area } = promenade(Array(12).fill("w".repeat(24)), { max: 1 }), kino = { x: 600, y: 300, vx: 0, vy: 0, running: false };
+  put(c, p, 100, 100); c.release(p);
+  assert.equal(c.chase(p, 8000), true);
+  const d = () => Math.hypot(kino.x - p.x, kino.y - p.y), from = d();
+  let t = 0;
+  for (; t < 5000; t += 20) c.update(20, kino, area, NONE);
+  assert.ok(from - d() > 55 * 5 * 0.8 && from - d() <= 55 * 5, `${from - d()} u nearer in 5 s`);
+  // He goes round them: they turn too.
+  kino.x = 40; kino.y = 40;
+  const back = d();
+  for (; t < 7900; t += 20) c.update(20, kino, area, NONE);
+  assert.ok(back - d() > 100, "keep walking to where he was");
+  assert.ok(p.after > 0);
+  for (; t < 8100; t += 20) c.update(20, kino, area, NONE);
+  assert.ok(!(p.after > 0));
+  // Not by who is held, scared or afraid of him.
+  c.hold(p); assert.equal(c.chase(p, 500), false);
+  c.flee(p, 0, 0, 500); assert.equal(c.chase(p, 500), false);
+  c.hold(p); c.release(p); p.wary = 100; assert.equal(c.chase(p, 500), false);
+  // Kino runs over their line: they do not step aside.
+  c.hold(p); c.release(p); c.chase(p, 5000);
+  Object.assign(kino, { x: p.x - 60, y: p.y, vx: 120, running: true });
+  c.update(20, kino, area, NONE);
+  assert.ok(p.move !== 2 && p.move !== 3);
+  assert.equal(kindAt(k, cols, p.x, p.y), WALK);
+});
+
+test("after Kino over a street: by the crosswalk and when it is safe; where no way is nearer, they stand facing him", () => {
+  const rows = [...Array(4).fill("w".repeat(24)), ...Array(3).fill(".".repeat(11) + "XX" + ".".repeat(11)), ...Array(4).fill("w".repeat(24))];
+  for (const safe of [true, false]) {
+    let asked = 0;
+    const { c, p, k, cols, area } = promenade(rows, { max: 1, mayCross: () => { asked++; return safe; } }), kino = { x: 368, y: 300, vx: 0, vy: 0, running: false };
+    put(c, p, 368, 60); c.release(p); c.chase(p, 8000);
+    for (let t = 0; t < 7000; t += 20) { c.update(20, kino, area, NONE); assert.notEqual(kindAt(k, cols, p.x, p.y), ROAD); if (!safe) assert.notEqual(kindAt(k, cols, p.x, p.y), CROSS); }
+    assert.ok(asked > 0);
+    assert.equal(p.y > 224, safe);
+  }
+  const { c, p, k, cols, area } = promenade(rows, { max: 1 }), kino = { x: 700, y: 300, vx: 0, vy: 0, running: false };
+  put(c, p, 700, 60); c.release(p); c.chase(p, 8000);
+  for (let t = 0; t < 7000; t += 20) c.update(20, kino, area, NONE);
+  assert.deepEqual([kindAt(k, cols, p.x, p.y), Math.floor(p.y / 32), p.dir, p.move], [WALK, 3, 0, 0], "across the street from him");
+});
+
+test("sees: ahead or beside, or very near, and through no wall", () => {
+  const { c, p } = promenade([...Array(4).fill("w".repeat(24)), "#".repeat(12) + "w".repeat(12), ...Array(5).fill("w".repeat(24))], { max: 1 });
+  put(c, p, 200, 80); p.dir = 2;
+  assert.deepEqual([c.sees(p, 330, 80), c.sees(p, 200, 20), c.sees(p, 100, 80), c.sees(p, 170, 80), c.sees(p, 220, 200)], [true, true, false, true, false]);
+  put(c, p, 500, 80); p.dir = 0;
+  assert.equal(c.sees(p, 500, 220), true);
 });
 
 test("everybody appears with full energy and no pose", () => {
