@@ -407,16 +407,20 @@ test("lights: a gridlock through cars waiting at lights still trips the breaker,
   const N = 26, on = (x) => x >= 4 && x < 22 && (x - 4) % 4 < 2;
   const rd = (c, r) => c >= 0 && r >= 0 && c < N && r < N && (on(c) || on(r));
   const L = buildLanes(N, N, rd), S = buildSignals(L, N, N, () => false);
-  const tr = createTraffic({ lanes: L, tile: T, vehicles, count: 30, seed: 9, signals: S });
-  let moving = 0, frames = 0;
-  for (let t = 16; t <= 300000; t += 16) {
-    tr.update(16, N * T / 2, N * T / 2, 1e9, 0, t);
-    if (t > 240000) for (const c of tr.cars) { frames++; if (c.speed > 20) moving++; }
+  // Not every fleet locks up: 7 of 60 did (seeds 2, 3, 28...), so the first that does is looked for. In all 60 traffic flowed at the end,
+  // 0.136 to 0.226 of the time; 0.131 to 0.298, and 11 of 60, without the 4 s all lamps are red for those on foot.
+  let fires = 0;
+  for (let seed = 1; seed <= 60 && !fires; seed++) {
+    const tr = createTraffic({ lanes: L, tile: T, vehicles, count: 30, seed, signals: S });
+    let moving = 0, frames = 0;
+    for (let t = 16; t <= 300000; t += 16) {
+      tr.update(16, N * T / 2, N * T / 2, 1e9, 0, t);
+      if (t > 240000) for (const c of tr.cars) { frames++; if (c.speed > 20) moving++; }
+    }
+    fires = tr.stats.breakerFires;
+    assert.ok(moving / frames > 0.12, `seed ${seed}: moving in the last minute ${(moving / frames).toFixed(3)}`);
   }
-  assert.ok(tr.stats.breakerFires > 0, "breaker fires");
-  // breakerFires > 0 is what distinguishes the fix; this only guards that traffic still flows: over 20 seeds 0.13 to 0.24, this one the
-  // least (0.15 to 0.30, and again this one, before the lights had their 4 s for those on foot).
-  assert.ok(moving / frames > 0.1, `moving in the last minute ${(moving / frames).toFixed(3)}`);
+  assert.ok(fires > 0, "the breaker never fires");
 });
 
 // --- Kino in the road (southbound lane is column 14; column 13 is the sidewalk beside it) ---

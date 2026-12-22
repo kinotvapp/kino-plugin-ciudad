@@ -130,7 +130,8 @@ for (const [seed, from] of [[7, 777777], [8, 12345]]) test(`24 hours of buses (s
   const between = (list, a, b) => list.filter((t) => t >= a * 60000 && t < b * 60000).length;
   if (FULL) console.log(`seed ${seed}: one way ${Math.min(...trips).toFixed(0)}-${Math.max(...trips).toFixed(0)} s, mean ${(trips.reduce((a, b) => a + b) / trips.length).toFixed(0)}; in service by hour ${service.join(" ")}; each way by hour ${service.map((_, h) => between(left[0], h, h + 1)).join(" ")}`);
   assert.ok(nearest >= L - 0.5, `${nearest} between two`);
-  assert.ok(Math.max(...trips) < 390, `${Math.max(...trips)} s one way`);
+  // 331 to 365 at most, 222 to 243 on average, over ten starts of the lights
+  assert.ok(Math.max(...trips) < 375, `${Math.max(...trips)} s one way`);
   assert.equal(calls.size, 7, "every station is served");
   assert.equal(shut, 0, "stood by a platform with its doors shut");
   if (FULL) console.log(`doors open ${(open.reduce((a, b) => a + b) / open.length / 1000).toFixed(1)} s on average, at most ${Math.max(...open) / 1000}`);

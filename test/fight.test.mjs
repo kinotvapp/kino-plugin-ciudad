@@ -1368,11 +1368,10 @@ function runOverInTheCity(junction, seed, looks = true) {
 }
 
 test("real traffic for 3 minutes: hardly anybody who crosses is run over", () => {
-  // Over 20 seeds 8.8 in 1000 s spent in the street (6.8 before all lamps were red for those on foot, when fewer crossed), up to 30 with one
-  // seed, the first here; 87 when nobody looks.
+  // Over 20 seeds 9.1 in 1000 s spent in the street (12.0 without the 4 s all lamps are red for those on foot); 87 when nobody looks.
   const over = (seeds, looks) => { let down = 0, s = 0; for (const seed of seeds) { const r = runOverInTheCity([56, 55], seed, looks); assert.ok(r.crossingS > 170, `only ${r.crossingS} s spent in the street`); down += r.down; s += r.crossingS; } return 1000 * down / s; };
   const looking = over([19, 1, 2, 3], true), blind = over([19, 1], false);
-  assert.ok(looking <= 20, `${looking.toFixed(1)} run over in 1000 s`);
+  assert.ok(looking <= 15, `${looking.toFixed(1)} run over in 1000 s`);
   assert.ok(blind > 50, `control: ${blind.toFixed(1)} when nobody looks`);
 });
 

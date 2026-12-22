@@ -148,5 +148,5 @@ test("traffic drives through a 5-to-3 lane shift", () => {
   assert.deepEqual([plain.jogs, m.jogs], [0, 4]);
   assert.ok(m.onJog > 500, `car-frames on the shift ${m.onJog}`);
   assert.deepEqual([m.overlaps, m.breakerFires, m.redEntries, m.inJunction], [0, 0, 0, 0]);
-  assert.ok(m.fraction >= plain.fraction - 0.06 && m.maxWait <= plain.maxWait * 1.4 && m.worst < 60000, `moving ${m.fraction.toFixed(3)} vs ${plain.fraction.toFixed(3)}, mean longest wait ${m.maxWait} vs ${plain.maxWait}, worst ${m.worst}`);
+  assert.ok(m.fraction >= plain.fraction - 0.06 && m.maxWait <= plain.maxWait * 1.25 && m.worst < 60000, `moving ${m.fraction.toFixed(3)} vs ${plain.fraction.toFixed(3)}, mean longest wait ${m.maxWait} vs ${plain.maxWait}, worst ${m.worst}`);
 });
