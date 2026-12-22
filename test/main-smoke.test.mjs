@@ -1,22 +1,26 @@
-// Boots game/main.js on stand-ins (GL, DOM, clock, fetch from disk) and plays a fight, a fall into the lake and a
-// switch-off: the wiring no unit test sees. Places come from the map's objects, never from fixed cells.
+// Boots game/main.js on stand-ins (GL, DOM, clock, fetch from disk) and plays a fight, a fall into the lake, a
+// switch-off and two more openings of the page: the wiring no unit test sees. Places come from the map's objects, never from fixed cells.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { isSolidCell } from "../game/collide.mjs";
+import { limitOf } from "../game/fight.mjs";
 import { toView } from "../game/fight-hud.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
+const written = []; // every text painted
+const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
+let hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
 
 const ctx2d = () => new Proxy({
   createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); },
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s) => written.push(s),
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
   { get: (o, k) => (k in o ? o[k] : k === k.toUpperCase?.() ? 1 : () => ({})) });
 const element = () => {
-  const two = ctx2d(), el = { width: 300, height: 150, style: {}, addEventListener: noop, removeEventListener: noop, getContext: (type) => (type === "2d" ? two : gl) };
+  const two = ctx2d(), el = { width: 300, height: 150, style: {}, addEventListener: (type, f) => (listeners[type] ??= []).push(f), removeEventListener: noop, getContext: (type) => (type === "2d" ? two : gl) };
   return el;
 };
 const els = { ui: element(), city: element() };
@@ -29,7 +33,8 @@ Object.assign(globalThis, {
   requestAnimationFrame: (f) => { frame = f; return 1; }, cancelAnimationFrame: () => { frame = null; },
   kino: {
     device: { width: 915, height: 412, dpr: 2, orientation: "landscape", onChange: noop },
-    app: { exit: noop, onPause: noop, onResume: noop, ready: noop }, input: { on: noop }, storage: { get: async () => null, set: async () => {} },
+    app: { exit: noop, onPause: (f) => paused.push(f), onResume: (f) => resumed.push(f), ready: noop }, input: { on: (f) => (listeners.input = f) },
+    storage: { get: (k) => (hung ? new Promise(noop) : slow ? new Promise((done) => setTimeout(() => done(store.get(k) ?? null), slow)) : Promise.resolve(store.get(k) ?? null)), set: async (k, v) => { writes.push(k); store.set(k, v); } },
   },
 });
 performance.now = () => now;
@@ -39,13 +44,24 @@ const step = (n = 1) => { for (let i = 0; i < n; i++) { now += 1000 / 60 + 1e-6;
 const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
-await import("data:text/javascript," + encodeURIComponent(source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino };\n" + anchor)));
-for (let i = 0; i < 1000 && !__g.city && !__g.problem; i++) { step(); await new Promise((r) => setTimeout(r, 5)); }
-assert.ifError(__g.problem);
-step(3);
+const hooked = source.replace(anchor,
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl };\n" + anchor);
+// Opens the page again: what was stored is all that is left.
+let opened = 0;
+async function open() {
+  for (const type of Object.keys(listeners)) delete listeners[type];
+  paused.length = resumed.length = 0;
+  globalThis.__g = null;
+  await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
+  for (let i = 0; i < 1000 && !__g.city && !__g.problem; i++) { step(); await new Promise((r) => setTimeout(r, 5)); }
+  assert.ifError(__g.problem);
+  step(3);
+  return __g;
+}
 
-const { city, health, stick } = __g, { me, citizens, grid, dip } = city;
+let { city, health, stick, clock, memory, card } = await open();
+let { me, citizens, grid, dip } = city;
+const firstFill = Array.from({ length: citizens.count }, (_, i) => citizens.at(i).id);
 const centre = () => ({ x: me.x + me.w / 2, y: me.y + me.h / 2 });
 const put = (x, y) => { me.x = x - me.w / 2; me.y = y - me.h / 2; };
 const hold = (dx, dy) => { stick.dx = dx; stick.dy = dy; stick.strength = dx || dy ? 1 : 0; };
@@ -163,4 +179,259 @@ test("a switch-off: the foe is let go, he lies down, and respawns whole", () => 
   step(2);
   assert.deepEqual([health.value, dip.sinking], [100, false]);
   assert.ok(citizens.count > 0, "an empty city after the respawn");
+});
+
+// A finger down and up where the person is drawn.
+const tap = (p) => { const at = toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }); tapAt(at.x, at.y); };
+function tapAt(x, y) {
+  const at = { x, y };
+  const { scale, offsetX, offsetY } = __g.view, e = { pointerId: 7, pointerType: "touch", clientX: (at.x * scale + offsetX) / 2, clientY: (at.y * scale + offsetY) / 2, preventDefault: noop };
+  for (const type of ["pointerdown", "pointerup"]) for (const f of listeners[type] ?? []) f(e);
+}
+const drowned = [];
+let struck = -1;
+
+test("a tap opens the card of the person under the finger", () => {
+  step(150);
+  assert.ok(until(() => health.phase === "alive", 120));
+  const p = faceOff(-60, 0);
+  written.length = 0;
+  tap(p);
+  step(2);
+  assert.equal(card.id, p.id, "no card");
+  assert.ok(written.some((s) => s.startsWith(city.people.who(p.id).first)), "the card is not painted");
+  tap(p);
+  assert.equal(card.id, -1);
+});
+
+test("who drowns is told to the city", () => {
+  step(150);
+  const map = JSON.parse(readFileSync(new URL("assets/city.tmj", game)));
+  const jetty = map.layers.flatMap((l) => l.objects ?? []).find((o) => o.type === "jetty");
+  const x = jetty.x + jetty.width / 2, y = jetty.y + jetty.height / 2, p = citizens.at(0), id = p.id;
+  for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+    citizens.hold(p);
+    p.x = x; p.y = y; // to the middle of the jetty, and off it blow by blow
+    for (let n = 0; n < 30 && p.id === id && !p.sink; n++) {
+      citizens.hold(p);
+      p.energy = 100;
+      const from = p.x * dx + p.y * dy;
+      put(p.x - dx * 20, p.y - dy * 20);
+      step();
+      city.fight.punch();
+      until(() => p.sink > 0 || p.energy < 100, 40);
+      step(20);
+      if (p.x * dx + p.y * dy <= from) break; // planks or a wall that way
+    }
+    if (p.id !== id || p.sink) break;
+  }
+  assert.ok(p.id !== id || p.sink > 0, "never fell in");
+  drowned.push(id);
+  step(90);
+  assert.deepEqual(JSON.parse(store.get("ciudad.gone")), drowned);
+});
+
+test("the clock runs with play, is kept when the page is hidden, and stands still in pause and on the title", async () => {
+  const before = clock.ms;
+  step(60);
+  assert.ok(clock.ms - before > 900, "the clock does not move");
+  step(700); // longer than between two saves
+  await new Promise((r) => setTimeout(r, 5));
+  assert.ok(JSON.parse(store.get("ciudad.clock")).ms > before, "not kept while playing");
+  for (const f of paused) f();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(JSON.parse(store.get("ciudad.clock")).ms, clock.ms, "not kept on hiding");
+  const at = clock.ms;
+  step(60);
+  assert.equal(clock.ms, at);
+  for (const f of resumed) f();
+});
+
+test("after leaving and loading again: the blow is remembered and the drowned do not come back", async () => {
+  step(150);
+  const p = faceOff(-20, 0);
+  struck = p.id;
+  city.fight.punch();
+  assert.ok(until(() => memory.of(struck).some((e) => e.what === "hit"), 60), "nobody remembers the blow");
+  step(40);
+  assert.ok(city.people.mood(struck), "how they feel is not looked at");
+  listeners.input({ type: "down", key: "b" }); // back to the title
+  step(60);
+  await new Promise((r) => setTimeout(r, 5));
+  const kept = clock.ms;
+  step(30);
+  assert.equal(clock.ms, kept, "the clock runs on the title");
+  // One who was in the streets at the start is put among the dead, to see that they are not placed.
+  const dead = firstFill.find((id) => id !== struck && !drowned.includes(id));
+  store.set("ciudad.gone", JSON.stringify([...drowned, dead]));
+  slow = 30; // the streets wait for who drowned
+  ({ city, health, stick, clock, memory, card } = await open());
+  slow = 0;
+  assert.ok(clock.ms >= kept, "the clock started over");
+  assert.ok(memory.of(struck).some((e) => e.what === "hit"), "forgotten");
+  const now = Array.from({ length: city.citizens.count }, (_, i) => city.citizens.at(i).id);
+  assert.ok(now.length > 5 && !now.includes(dead), "the dead walk");
+});
+
+// The page as the last test left it: what the other helpers hold is of the one before.
+function here() { ({ me, citizens, grid, dip } = city); }
+const toStreets = () => { listeners.input({ type: "down", key: "b" }); step(60); };
+// The signs drawn in one frame.
+function signsDrawn() {
+  const { gl } = __g, quad = gl.quad, drawn = [];
+  gl.quad = (...a) => { if (a[3] === 14 && a[4] === 14 * 38 / 32) drawn.push({ x: a[0], y: a[1] }); quad(...a); };
+  step();
+  gl.quad = quad;
+  return drawn;
+}
+const over = (signs, p) => signs.some((s) => Math.abs(s.x - p.x) < 0.5 && s.y < p.y);
+// Somebody who stays to fight, or one who runs, standing by Kino.
+function meet(fights) {
+  step(150);
+  city.fight.reset();
+  for (let i = 0; i < citizens.count; i++) {
+    const p = citizens.at(i);
+    if ((limitOf(p.id, 1) !== 100) !== fights || city.fight.foe === p) continue;
+    const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
+    let open = p.sink === 0;
+    for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
+    if (!open) continue;
+    citizens.hold(p);
+    put(p.x - 20, p.y);
+    step(2);
+    return p;
+  }
+  assert.fail("nobody to meet");
+}
+
+test("the register reaches the streets, and the walk asks how they feel", () => {
+  here();
+  step(60);
+  const p = citizens.at(0);
+  assert.ok(city.people.who(p.id).lives.address, "nobody has a home");
+  // Somebody off the screen sees nothing.
+  const far = citizens.at(1), { x } = far;
+  far.x += 3000;
+  const seen = memory.of(far.id).length;
+  city.people.saw("saw_fight", far.x, far.y);
+  assert.equal(memory.of(far.id).length, seen, "witnesses off screen");
+  far.x = x;
+  const { manner } = city.people, asked = new Set();
+  city.people.manner = (id) => (asked.add(id), manner(id));
+  step(2);
+  city.people.manner = manner;
+  assert.ok(asked.has(p.id), "moods do not change the walk");
+});
+
+test("after a blow a sign over their head; not over the foe, and the first to be left out", () => {
+  here();
+  const ran = meet(false);
+  city.fight.punch();
+  assert.ok(until(() => city.people.mood(ran.id), 120), "no mood");
+  assert.ok(over(signsDrawn(), ran), "no sign");
+  const foe = meet(true);
+  city.fight.punch();
+  assert.ok(until(() => city.fight.foe === foe && city.people.mood(foe.id), 120), "no foe with a mood");
+  assert.ok(!over(signsDrawn(), foe), "a sign over the foe");
+  // Everybody in a mood: nobody drowning has a sign, and as cars fill the batch the signs go, one by one.
+  const { mood } = city.people;
+  city.people.mood = () => "sad";
+  const near = meet(false);
+  near.sink = 0.5;
+  assert.ok(!over(signsDrawn(), near), "a sign over the drowning");
+  near.sink = 0;
+  assert.ok(signsDrawn().length >= 2);
+  const { cars, update } = city.traffic, n = cars.length, counts = [];
+  city.traffic.update = noop;
+  for (let i = 0; i < 130; i++) cars.push({ ...cars[0], placed: true, x: -5000, y: -5000, speed: 0 });
+  assert.equal(signsDrawn().length, 0, "signs outside the budget");
+  while (cars.length > n && counts.at(-1) !== 1) { cars.pop(); counts.push(signsDrawn().length); if (counts.at(-1)) break; }
+  assert.equal(counts.at(-1), 1, "signs outside the budget");
+  cars.length = n;
+  city.traffic.update = update;
+  city.people.mood = mood;
+});
+
+test("what the fight does reaches their memory by way of main.js, a car's blow by nobody", () => {
+  here();
+  const told = [], { tell } = city.people;
+  city.people.tell = (what, p, by) => { told.push([what, p?.id, by]); tell(what, p, by); };
+  const foe = meet(true);
+  city.fight.punch();
+  assert.ok(until(() => city.fight.foe === foe, 120));
+  const text = city.people.card(foe.id).card.join(" ");
+  assert.match(text, /peleando con Kino|fighting Kino/i, text);
+  health.hit(health.value - 5, true);
+  step(70);
+  assert.equal(__g.hitKino(9), true);
+  assert.deepEqual(told.find((t) => t[0] === "beat_kino")?.slice(0, 2), ["beat_kino", foe.id]);
+  assert.ok(until(() => health.phase === "alive", 200));
+  // A calm person in the street, under a car: nobody's doing.
+  const car = city.traffic.cars[0], { update } = city.traffic, inStreet = citizens.inStreet;
+  city.traffic.update = noop;
+  let p = null;
+  for (let i = 0; i < citizens.count && !p; i++) { const q = citizens.at(i); if (q.scared <= 0 && q.sink === 0 && q.pose === 0) p = q; }
+  citizens.inStreet = (q) => q === p;
+  put(p.x + 200, p.y);
+  Object.assign(car, { placed: true, x: p.x, y: p.y, speed: 100, hx: 1, hy: 0 });
+  step();
+  Object.assign(car, { placed: false, x: -1e9, y: -1e9, speed: 0 });
+  city.traffic.update = update;
+  citizens.inStreet = inStreet;
+  city.people.tell = tell;
+  assert.deepEqual(told.find((t) => t[0] === "run_over" && t[1] === p.id), ["run_over", p.id, null]);
+});
+
+test("the card closes when they are gone, out of sight or on leaving, and a tap on nobody opens nothing", () => {
+  here();
+  const open = () => { const p = faceOff(-60, 0); tap(p); step(2); assert.equal(card.id, p.id); return p; };
+  let p = open();
+  const { find } = city.people;
+  city.people.find = () => null;
+  step(2);
+  city.people.find = find;
+  assert.equal(card.id, -1, "gone, and the card stays");
+  p = open();
+  city.people.find = (id) => ({ ...find(id), x: find(id).x + 2000 });
+  step(2);
+  city.people.find = find;
+  assert.equal(card.id, -1, "out of sight, and the card stays");
+  step(150);
+  // A point of the right half that is well away from everybody.
+  const on = (p) => toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 });
+  let spot = null;
+  for (let x = 340; x < 560 && !spot; x += 20) for (let y = 60; y < 260 && !spot; y += 20) {
+    if (Array.from({ length: citizens.count }, (_, i) => on(citizens.at(i))).every((v) => Math.hypot(v.x - x, v.y - y) > 40)) spot = { x, y };
+  }
+  assert.equal(card.id, -1);
+  tapAt(spot.x, spot.y);
+  step(2);
+  assert.equal(card.id, -1, "a tap on nobody opens a card");
+  p = open();
+  toStreets();
+  assert.equal(card.id, -1, "left, and the card stays");
+});
+
+test("?hour keeps nothing, and a storage that never answers is not waited for", async () => {
+  await new Promise((r) => setTimeout(r, 5));
+  globalThis.location.search = "?autostart&hour=21";
+  writes.length = 0;
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  assert.equal(clock.hour | 0, 21);
+  const before = clock.ms;
+  step(60);
+  assert.ok(Math.abs(clock.ms - before - 1000) < 40, "the clock does not run as time does");
+  meet(false);
+  city.fight.punch();
+  step(700);
+  for (const f of paused) f();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(writes, []);
+  globalThis.location.search = "?autostart";
+  hung = true;
+  const t0 = Date.now();
+  ({ city } = await open());
+  hung = false;
+  assert.ok(city && Date.now() - t0 < 6000);
 });

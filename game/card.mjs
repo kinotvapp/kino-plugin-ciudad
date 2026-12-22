@@ -1,0 +1,157 @@
+// The card of the person the player taps, on the #ui canvas: their lines above their head, and how they feel.
+import { MOODS } from "./vehicles.mjs";
+
+const TAP_MS = 300, TAP_MOVE = 10, OPEN_MS = 6000;
+const MIN_W = 150, MAX_W = 270, PORTRAIT_W = 300, PAD = 8, NAME_H = 17, LINE_H = 14, RADIUS = 8, MARGIN = 6, BEAK = 6;
+const SIGN_W = 12, SIGN_H = SIGN_W * 38 / 32, SIGN_ROOM = SIGN_W + 3;
+// The corners where the thumb walks and where the fist button is (fight-hud.mjs).
+const THUMB = 130, FIST = 76;
+const PANEL = "rgba(16,19,28,0.92)", BORDER = "rgba(255,255,255,0.2)";
+const MOOD_COLOURS = { sad: "#7ab8ff", angry: "#ff6b6b", scared: "#ffe58a", happy: "#d6ee6b" };
+const fontOf = (i) => (i ? "11px sans-serif" : "bold 13px sans-serif");
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+function cut(ctx, s, max) {
+  if (ctx.measureText(s).width <= max) return s;
+  const chars = Array.from(s);
+  while (chars.length && ctx.measureText(`${chars.join("").trimEnd()}…`).width > max) chars.pop();
+  return `${chars.join("").trimEnd()}…`;
+}
+
+// "Name Surname Surname, 50 años": the second surname goes before any letter does, and the age never goes.
+function cutName(ctx, s, max) {
+  if (ctx.measureText(s).width <= max) return s;
+  const at = s.lastIndexOf(", ");
+  if (at < 0) return cut(ctx, s, max);
+  const words = s.slice(0, at).split(" "), age = s.slice(at);
+  if (words.length > 2) words.pop();
+  return cut(ctx, words.join(" "), max - ctx.measureText(age).width) + age;
+}
+
+/**
+ * personAt(viewX, viewY) -> id or -1; lines(id) -> { card: [name, ...], mood: kind or null }, the mood's line being the second.
+ * A tap is a finger that no control registered before this one has claimed. image: sprites/sheet.png, for the mood's sign.
+ */
+export function createCard({ pointers, visible = () => true, personAt, lines, onOpen, image }) {
+  const taps = new Map(); // finger id -> { x, y, at }
+  const box = { x: 0, y: 0, w: 0, h: 0 };
+  let id = -1, text = null, shown = null, mood = null, cutAt = 0, placed = false, dirty = false;
+  let clock = 0, openFor = 0, px = 0, py = 0, head = 0;
+
+  const close = () => {
+    if (id === -1) return;
+    id = -1; text = shown = null; placed = false; dirty = true; box.w = box.h = 0;
+  };
+  const open = (who) => {
+    const got = lines(who);
+    if (!got?.card?.length) return close();
+    id = who; text = got.card.slice(); shown = []; mood = got.mood ?? null; cutAt = 0; placed = false; dirty = true; openFor = 0; box.w = box.h = 0;
+    onOpen?.(who);
+  };
+  const tapped = (x, y) => {
+    // On the card itself: whoever stands behind it is not seen.
+    if (x >= box.x && x < box.x + box.w && y >= box.y && y < box.y + box.h) return close();
+    const who = personAt(x, y);
+    if (who === -1 || who === id) close(); else open(who);
+  };
+
+  // It only watches: claiming nothing, the stick and the buttons get their fingers as before.
+  const offs = [
+    pointers.onDown((q) => { if (!q.claimed && visible()) taps.set(q.id, { x: q.x, y: q.y, at: clock }); }),
+    pointers.onMove((q) => {
+      const t = taps.get(q.id);
+      if (t && Math.hypot(q.x - t.x, q.y - t.y) > TAP_MOVE) taps.delete(q.id);
+    }),
+    pointers.onUp((q) => {
+      const t = taps.get(q.id);
+      if (!t) return;
+      taps.delete(q.id);
+      if (!q.cancelled && visible() && clock - t.at <= TAP_MS && Math.hypot(q.x - t.x, q.y - t.y) <= TAP_MOVE) tapped(t.x, t.y);
+    }),
+  ];
+
+  function measure(ctx, max) {
+    let widest = 0;
+    for (let i = 0; i < text.length; i++) {
+      const sign = i === 1 && mood ? SIGN_ROOM : 0;
+      ctx.font = fontOf(i);
+      shown[i] = (i ? cut : cutName)(ctx, text[i], max - 2 * PAD - sign);
+      widest = Math.max(widest, ctx.measureText(shown[i]).width + sign);
+    }
+    box.w = clamp(Math.ceil(widest) + 2 * PAD, MIN_W, max);
+    box.h = 2 * PAD + NAME_H + (text.length - 1) * LINE_H;
+    cutAt = max;
+  }
+
+  function layout(viewW, viewH) {
+    const { w, h } = box, maxX = viewW - MARGIN - w, maxY = viewH - MARGIN - h;
+    let x = clamp(px - w / 2, MARGIN, maxX), y = head - BEAK - h;
+    if (y < MARGIN) y = 2 * py - head + BEAK; // below their feet
+    y = clamp(y, MARGIN, maxY);
+    const above = y + h <= py;
+    if (x < THUMB && y + h > viewH - THUMB) { if (above) y = viewH - THUMB - h - BEAK; else x = THUMB; }
+    if (x + w > viewW - FIST && y + h > viewH - FIST) { if (above) y = viewH - FIST - h - BEAK; else x = viewW - FIST - w; }
+    box.x = Math.round(clamp(x, MARGIN, maxX)); box.y = Math.round(clamp(y, MARGIN, maxY));
+  }
+
+  // One outline for the panel and its beak, so the border goes round both.
+  function outline(ctx) {
+    const { x, y, w, h } = box, r = x + w, b = y + h;
+    const tip = clamp(px, x + RADIUS + BEAK, r - RADIUS - BEAK);
+    ctx.beginPath();
+    ctx.moveTo(x + RADIUS, y);
+    if (y >= py) { ctx.lineTo(tip - BEAK, y); ctx.lineTo(tip, y - BEAK); ctx.lineTo(tip + BEAK, y); }
+    ctx.arcTo(r, y, r, b, RADIUS);
+    ctx.arcTo(r, b, x, b, RADIUS);
+    if (b <= py) { ctx.lineTo(tip + BEAK, b); ctx.lineTo(tip, b + BEAK); ctx.lineTo(tip - BEAK, b); }
+    ctx.arcTo(x, b, x, y, RADIUS);
+    ctx.arcTo(x, y, r, y, RADIUS);
+    ctx.closePath();
+  }
+
+  return {
+    get id() { return id; },
+    get dirty() { return dirty; },
+    update(dt) {
+      clock += dt;
+      if (id !== -1 && ((openFor += dt) >= OPEN_MS || !visible())) close();
+    },
+    /** Where the person is on the screen: their centre and the top of their head. */
+    place(viewX, viewY, headY) {
+      if (id === -1) return;
+      if (placed && Math.abs(viewX - px) < 1 && Math.abs(viewY - py) < 1 && Math.abs(headY - head) < 1) return;
+      px = viewX; py = viewY; head = headY; placed = true; dirty = true;
+    },
+    hide: close,
+    draw(ctx, viewW, viewH) {
+      dirty = false;
+      if (id === -1 || !placed || !visible()) return;
+      ctx.save();
+      const max = Math.min(viewH > viewW ? PORTRAIT_W : MAX_W, viewW - 2 * MARGIN);
+      if (max !== cutAt) measure(ctx, max);
+      layout(viewW, viewH);
+      outline(ctx);
+      ctx.fillStyle = PANEL; ctx.fill();
+      ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
+      ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      let y = box.y + PAD;
+      for (let i = 0; i < text.length; i++) {
+        const lh = i ? LINE_H : NAME_H, felt = i === 1 && mood;
+        let x = box.x + PAD;
+        if (felt && image && MOODS[mood]) {
+          const s = MOODS[mood];
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(image, s.x, s.y, s.w, s.h, x, y + (lh - SIGN_H) / 2, SIGN_W, SIGN_H);
+        }
+        if (felt) x += SIGN_ROOM;
+        ctx.font = fontOf(i);
+        ctx.fillStyle = felt ? MOOD_COLOURS[mood] ?? "#ffffff" : i ? "#d5d9e4" : "#ffffff";
+        ctx.fillText(shown[i], x, y + lh / 2);
+        y += lh;
+      }
+      ctx.restore();
+    },
+    dispose() { offs.forEach((f) => f()); taps.clear(); },
+  };
+}

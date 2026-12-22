@@ -1,6 +1,8 @@
 // Top-down WebGL 1 city renderer for Kino canvas games (MIT, no dependencies beyond the kit).
 // One program, static chunk VBOs (from td-mesh.mjs) drawn when they touch the camera's ground rect, then the sprite
 // batch's ground marks, the ground shadows, the people and the rest of the sprites, all from one dynamic buffer.
+// At night a small light map (the hour's colour plus the queued lights) is drawn first, so a tiled GPU does not have to
+// leave the picture half way, and multiplied over the finished picture. Its objects are made the first night.
 // Nothing called per frame allocates.
 import { perspective, lookDown, mul, groundRect } from "./td-math.mjs";
 import { visibleChunks } from "./td-mesh.mjs";
@@ -8,7 +10,8 @@ import { visibleChunks } from "./td-mesh.mjs";
 // Camera z ~675..1066 and roofs up to 8 floors (256): a tight depth range keeps 16-bit phone depth buffers precise.
 const NEAR = 300, FAR = 1400;
 export const CLIP = { NEAR, FAR };
-const MAX_SPRITES = 128, MAX_PEOPLE = 64, MAX_SHADOWS = 96, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
+const MAX_SPRITES = 192, MAX_PEOPLE = 64, MAX_SHADOWS = 96, MAX_LIGHTS = 128, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
+const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 4; // the light map is 1/MAP_SCALE of the canvas each way
 
 const VERT = `attribute vec3 aPos;
 attribute vec2 aUv;
@@ -32,9 +35,27 @@ void main() {
   if (c.a < 0.5) discard;
   gl_FragColor = vec4(c.rgb * vShade, 1.0);
 }`;
+const LIGHT_VERT = `attribute vec3 aPos;
+attribute vec3 aUv;
+attribute vec3 aColor;
+uniform mat4 uVP;
+varying vec3 vUv;
+varying vec3 vColor;
+void main() { vUv = aUv; vColor = aColor; gl_Position = uVP * vec4(aPos, 1.0); }`;
+// uv.z: 0 a round pool, 1 a cone that leaves the v = 1 edge and widens towards v = 0.
+const LIGHT_FRAG = `precision mediump float;
+varying vec3 vUv;
+varying vec3 vColor;
+void main() {
+  vec2 p = vUv.xy * 2.0 - 1.0;
+  float pool = max(0.0, 1.0 - dot(p, p));
+  float side = p.x / mix(1.0, 0.3, vUv.y);
+  float cone = max(0.0, 1.0 - side * side) * vUv.y * smoothstep(0.0, 0.06, 1.0 - vUv.y);
+  gl_FragColor = vec4(vColor * mix(pool * pool, cone, vUv.z), 1.0);
+}`;
 
-/** Returns { available, setAtlas, setSprites, setPeople, upload, resize, setCamera, sprite, quad, person, shadow, draw,
- *  stats, destroy, error? }.
+/** Returns { available, setAtlas, setSprites, setPeople, upload, resize, setCamera, sprite, quad, person, shadow, ambient,
+ *  light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
@@ -43,20 +64,23 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const rect = { x: 0, y: 0, w: 0, h: 0 };
   // A CPU-side batch of quads and its place (byte offset) in the dynamic buffer. filled[n] = view of the first n quads,
   // so bufferSubData uploads only those without allocating. n = quads queued this frame.
-  const makeBatch = (max, offset) => {
-    const data = new Float32Array(max * SPRITE_FLOATS), filled = [];
-    for (let n = 0; n <= max; n++) filled.push(data.subarray(0, n * SPRITE_FLOATS));
+  const makeBatch = (max, offset, floats = SPRITE_FLOATS) => {
+    const data = new Float32Array(max * floats), filled = [];
+    for (let n = 0; n <= max; n++) filled.push(data.subarray(0, n * floats));
     return { data, filled, offset, max, n: 0 };
   };
   const sprites = makeBatch(MAX_SPRITES, 0);
   const shadows = makeBatch(MAX_SHADOWS, sprites.data.byteLength);
   const people = makeBatch(MAX_PEOPLE, shadows.offset + shadows.data.byteLength);
+  const screen = makeBatch(1, people.offset + people.data.byteLength); // the light map's quad
+  const lights = makeBatch(MAX_LIGHTS, 0, 4 * LIGHT_FLOATS); // in a buffer of its own
   const spriteIdx = new Uint16Array(MAX_SPRITES * 6);
   for (let i = 0, q = 0; i < MAX_SPRITES; i++, q += 4) spriteIdx.set([q, q + 1, q + 2, q, q + 2, q + 3], i * 6);
-  const vis = [];
+  const vis = [], sky = [1, 1, 1];
 
   let gl = null, lost = false;
   let prog = null, vs = null, fs = null, uVP = null, atlasTex = null, sheetTex = null, peopleTex = null, spriteVB = null, spriteIB = null;
+  let night = null, nightFailed = false; // night: { prog, vs, fs, uVP, vb, tex, fb, w, h }
   const entries = new Map(); // chunk -> { vb, ib, count }
   let atlasImg = null, sheetImg = null, cols = 1, rows = 1, chunks = [];
   let peopleImg = null, peopleCols = 1, peopleRows = 1;
@@ -64,7 +88,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let camX = 0, camY = 0, camZ = 333, fov = Math.PI / 3, dirty = true;
   let split = -1; // sprites queued before the frame's first person() or shadow(): ground marks, drawn under them
 
-  const out = { available: false, stats, setAtlas, setSprites, setPeople, upload, resize, setCamera, sprite, quad, person, shadow, draw, destroy };
+  const out = { available: false, stats, setAtlas, setSprites, setPeople, upload, resize, setCamera, sprite, quad, person, shadow, ambient, light, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -73,6 +97,14 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.shaderSource(s, src); gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { const log = gl.getShaderInfoLog(s); gl.deleteShader(s); throw new Error("shader: " + log); }
     return s;
+  };
+  const link = (v, f, names) => {
+    const p = gl.createProgram();
+    gl.attachShader(p, v); gl.attachShader(p, f);
+    for (let i = 0; i < names.length; i++) gl.bindAttribLocation(p, i, names[i]);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("link: " + gl.getProgramInfoLog(p));
+    return p;
   };
   const texture = (img, nearest) => {
     const t = gl.createTexture();
@@ -105,12 +137,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const build = () => {
     vs = compile(gl.VERTEX_SHADER, VERT);
     fs = compile(gl.FRAGMENT_SHADER, FRAG);
-    prog = gl.createProgram();
-    gl.attachShader(prog, vs); gl.attachShader(prog, fs);
-    gl.bindAttribLocation(prog, 0, "aPos"); gl.bindAttribLocation(prog, 1, "aUv"); gl.bindAttribLocation(prog, 2, "aShade");
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error("link: " + gl.getProgramInfoLog(prog));
-    gl.useProgram(prog); // the only program: bound once
+    prog = link(vs, fs, ["aPos", "aUv", "aShade"]);
+    gl.useProgram(prog); // stays bound: only the light map uses another
     uVP = gl.getUniformLocation(prog, "uVP");
     gl.uniform1i(gl.getUniformLocation(prog, "uTex"), 0);
     gl.activeTexture(gl.TEXTURE0);
@@ -119,7 +147,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CW);
     gl.clearColor(0.1, 0.1, 0.12, 1);
     gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
-    spriteVB = buffer(gl.ARRAY_BUFFER, people.offset + people.data.byteLength, gl.DYNAMIC_DRAW);
+    spriteVB = buffer(gl.ARRAY_BUFFER, screen.offset + screen.data.byteLength, gl.DYNAMIC_DRAW);
     spriteIB = buffer(gl.ELEMENT_ARRAY_BUFFER, spriteIdx, gl.STATIC_DRAW);
     if (atlasImg) atlasTex = texture(atlasImg, false);
     if (sheetImg) sheetTex = texture(sheetImg, true);
@@ -128,9 +156,15 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.viewport(0, 0, vw, vh);
     dirty = true;
   };
-  const forget = () => { prog = vs = fs = uVP = atlasTex = sheetTex = peopleTex = spriteVB = spriteIB = null; entries.clear(); };
+  const forget = () => { night = null; nightFailed = false; prog = vs = fs = uVP = atlasTex = sheetTex = peopleTex = spriteVB = spriteIB = null; entries.clear(); };
+  const dropNight = () => {
+    if (!night) return;
+    gl.deleteFramebuffer(night.fb); gl.deleteTexture(night.tex); gl.deleteBuffer(night.vb);
+    gl.deleteShader(night.vs); gl.deleteShader(night.fs); gl.deleteProgram(night.prog);
+    night = null;
+  };
   const teardown = () => {
-    dropChunks();
+    dropChunks(); dropNight();
     gl.deleteBuffer(spriteVB); gl.deleteBuffer(spriteIB);
     gl.deleteTexture(atlasTex); gl.deleteTexture(sheetTex);
     if (peopleTex) gl.deleteTexture(peopleTex);
@@ -215,6 +249,21 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (split < 0) split = sprites.n;
     face(shadows, x - w / 2, x + w / 2, y - h / 2, y + h / 2, 1, 1, 0, 0, 1, 1, -1);
   }
+  /** The hour's colour, kept until the next call; white with no light queued is day. */
+  function ambient(r, g, b) { sky[0] = r; sky[1] = g; sky[2] = b; }
+  // Soft light of w x h around (x, y) at height z, added to the hour's colour. angle as in quad(); cone 1: the light leaves
+  // the back edge and widens to the front.
+  function light(x, y, z, w, h, r, g, b, angle = 0, cone = 0) {
+    if (lights.n >= MAX_LIGHTS) return;
+    const c = Math.cos(angle), s = Math.sin(angle), d = lights.data;
+    let o = lights.n++ * 4 * LIGHT_FLOATS;
+    for (let k = 0; k < 4; k++) { // same corners as quad(): so the same winding
+      const u = k === 1 || k === 2 ? 1 : 0, v = k < 2 ? 0 : 1, dx = (u - 0.5) * w, dy = (v - 0.5) * h;
+      d[o++] = x + dx * c - dy * s; d[o++] = y + dx * s + dy * c; d[o++] = z;
+      d[o++] = u; d[o++] = v; d[o++] = cone;
+      d[o++] = r; d[o++] = g; d[o++] = b;
+    }
+  }
   const pointers = (base = 0) => {
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, STRIDE, base);
     gl.vertexAttribPointer(1, 2, gl.FLOAT, false, STRIDE, base + 12);
@@ -239,10 +288,74 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     elements(sprites, first, count);
     gl.enable(gl.DEPTH_TEST);
   };
+  const makeNight = () => {
+    night = { prog: null, vs: null, fs: null, uVP: null, vb: null, tex: null, fb: null, w: 0, h: 0 };
+    night.vs = compile(gl.VERTEX_SHADER, LIGHT_VERT);
+    night.fs = compile(gl.FRAGMENT_SHADER, LIGHT_FRAG);
+    night.prog = link(night.vs, night.fs, ["aPos", "aUv", "aColor"]);
+    night.uVP = gl.getUniformLocation(night.prog, "uVP");
+    night.vb = buffer(gl.ARRAY_BUFFER, lights.data.byteLength, gl.DYNAMIC_DRAW);
+    night.tex = gl.createTexture(); night.fb = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, night.tex);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    sizeNight();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, night.fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, night.tex, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok && !gl.isContextLost()) throw new Error("light map: incomplete framebuffer");
+  };
+  const sizeNight = () => {
+    night.w = Math.ceil(vw / MAP_SCALE); night.h = Math.ceil(vh / MAP_SCALE);
+    gl.bindTexture(gl.TEXTURE_2D, night.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, night.w, night.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  };
+  // False when this device cannot: the city then stays as by day.
+  const drawLights = (count) => {
+    if (nightFailed) return false;
+    try { if (!night) makeNight(); } catch (err) { report(err); dropNight(); nightFailed = true; return false; }
+    if (night.w !== Math.ceil(vw / MAP_SCALE) || night.h !== Math.ceil(vh / MAP_SCALE)) sizeNight();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, night.fb);
+    gl.viewport(0, 0, night.w, night.h);
+    gl.clearColor(sky[0], sky[1], sky[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (count) {
+      gl.useProgram(night.prog);
+      gl.uniformMatrix4fv(night.uVP, false, vp);
+      gl.bindBuffer(gl.ARRAY_BUFFER, night.vb);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, lights.filled[count]);
+      for (let i = 0; i < 3; i++) gl.vertexAttribPointer(i, 3, gl.FLOAT, false, LIGHT_STRIDE, i * 12);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, spriteIB);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_SHORT, 0);
+      gl.disable(gl.BLEND);
+      gl.useProgram(prog);
+      stats.drawCalls++; stats.tris += count * 2;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, vw, vh);
+    gl.clearColor(0.1, 0.1, 0.12, 1);
+    return true;
+  };
+  // The ground the camera sees is exactly the screen, so the main program can lay the map over it; 1 % more on each side
+  // keeps rounding from leaving an edge bright. A texture drawn to has v = 1 at the top.
+  const multiply = () => {
+    const mx = rect.w * 0.01, my = rect.h * 0.01;
+    screen.n = 0;
+    face(screen, rect.x - mx, rect.x + rect.w + mx, rect.y - my, rect.y + rect.h + my, 0, 0, -0.01, 1.01, 1.01, -0.01, 1);
+    gl.bindTexture(gl.TEXTURE_2D, night.tex);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+    send(screen, 1);
+    elements(screen, 0, 1);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+  };
   function draw() {
-    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n;
+    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n;
     const early = split < 0 ? 0 : split;
-    sprites.n = shadows.n = people.n = 0;
+    sprites.n = shadows.n = people.n = lights.n = 0;
     split = -1;
     stats.drawCalls = 0; stats.tris = 0;
     if (!ready()) return;
@@ -254,6 +367,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       gl.uniformMatrix4fv(uVP, false, vp);
       dirty = false;
     }
+    const dim = (nLights > 0 || sky[0] < 1 || sky[1] < 1 || sky[2] < 1) && drawLights(nLights);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
     const n = visibleChunks(chunks, rect, vis);
@@ -282,6 +396,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       elements(people, 0, nPeople);
     }
     if (queued > early) drawSprites(early, queued - early);
+    if (dim) multiply();
   }
 
   const onLost = (e) => { e?.preventDefault?.(); lost = true; out.available = false; forget(); };
