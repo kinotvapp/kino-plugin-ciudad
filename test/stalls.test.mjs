@@ -97,8 +97,8 @@ for (const seed of [7, 8]) {
   });
 
   test(`they were added last: every older object keeps its id (seed ${seed})`, () => {
-    const ids = map.objects.filter((o) => o.type !== "stall").map((o) => o.id), mine = tmj.layers.find((l) => l.name === "props").objects.slice(-stalls.length);
-    assert.ok(mine.every((o) => o.type === "stall") && Math.min(...mine.map((o) => o.id)) > Math.max(...ids));
-    assert.equal(tmj.nextobjectid, Math.max(...mine.map((o) => o.id)) + 1);
+    const ids = map.objects.filter((o) => !["stall", "parked"].includes(o.type)).map((o) => o.id), mine = tmj.layers.find((l) => l.name === "props").objects.filter((o) => o.type === "stall");
+    assert.ok(Math.min(...mine.map((o) => o.id)) > Math.max(...ids));
+    assert.equal(Math.max(...mine.map((o) => o.id)), Math.max(...ids) + mine.length);
   });
 }

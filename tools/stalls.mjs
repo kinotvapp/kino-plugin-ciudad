@@ -24,7 +24,7 @@ const WANTED = [
 ];
 
 // The map as game/kit/tiled.mjs loads it, as far as the game's own readers of it need.
-function loaded(tmj, tiles) {
+export function loaded(tmj, tiles) {
   const props = (list = []) => Object.fromEntries(list.map((p) => [p.name, p.value])), W = tmj.width, H = tmj.height;
   const byId = new Map(tiles.map((t) => [t.id, props(t.properties)])), data = new Map(tmj.layers.filter((l) => l.data).map((l) => [l.name, l.data]));
   return {

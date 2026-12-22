@@ -7,6 +7,7 @@ import { clear, pave, plant } from "./avenues.mjs";
 import { civic } from "./civic.mjs";
 import { candelaria } from "./candelaria.mjs";
 import { callesOf, CANVAS, compose } from "./layout.mjs";
+import { parked } from "./parked.mjs";
 import { stalls } from "./stalls.mjs";
 import { nameCity } from "./street-names.mjs";
 import { towers } from "./towers.mjs";
@@ -1307,6 +1308,9 @@ export function makeCity(seed = 7) {
     { mulberry32, str, placer, artBox, hit, nearRect, propBox: PROP_BOX });
   for (const o of carts) o.id = tmj.nextobjectid++;
   tmj.layers.find((l) => l.name === "props").objects.push(...carts);
+  const cars = parked(seed, tmj, base.tiles, { mulberry32, object, int, str });
+  for (const o of cars) o.id = tmj.nextobjectid++;
+  tmj.layers.find((l) => l.name === "props").objects.push(...cars);
   return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter, avenues: roads, towers: high.sites };
 }
 
