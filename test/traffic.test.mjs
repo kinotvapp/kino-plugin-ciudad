@@ -1540,3 +1540,56 @@ test("held off a junction, and stopped by something before it got to its line: o
     assert.ok(goes || drive(tr, 9000, () => car.y > 36 * T || Math.abs(car.x - 4.5 * T) > 3 * T, dt) > 0, "it stays");
   }
 });
+
+// --- giving way at a crosswalk without lights: in rows 24 and 25 of the street down columns 4 and 5 ---
+function walking(o = {}, wanted = 0) {
+  const zone = (k) => { const c = k % longLanes.cols, r = Math.floor(k / longLanes.cols); return (c === 4 || c === 5) && (r === 24 || r === 25) ? 0 : -1; }, w = { wanted, zoneOf: zone, isCross: (k) => zone(k) >= 0 || o.cross?.(k) || false };
+  const tr = street({ ...o, walkers: () => ({ ...w, wanted: () => w.wanted }) });
+  return { tr, w, car: tr.cars[0] };
+}
+test("giving way: it says so from afar, stops softly before the crosswalk, waits until they are across and drives on", () => {
+  for (const v of ["taxi", "motorbike", "buseta"]) for (const dt of [DT, 50]) {
+    const { tr, w, car } = walking({ vehicles: [VEHICLES.find((o) => o.id === v)] });
+    go(tr, 0, 4, 8, 2);
+    drive(tr, 500, null, dt);
+    assert.equal(car.yieldTo, -1);
+    w.wanted = 1; drive(tr, dt, null, dt);
+    assert.equal(car.yieldTo, 0, "from fourteen cells away");
+    let last = car.speed, hardest = 0;
+    drive(tr, 6000, () => { hardest = Math.max(hardest, (last - car.speed) / (dt / 1000)); last = car.speed; return car.speed === 0; }, dt);
+    const nose = car.y + car.vehicle.length / 2;
+    assert.ok(nose < 24 * T - 2 && nose > 24 * T - 14, `${v}, ${dt}: nose at ${nose - 24 * T}`);
+    assert.ok(hardest <= 300, `${v}, ${dt}: ${hardest} u/s2`);
+    w.wanted = 2; drive(tr, 9000, null, dt);
+    assert.ok(car.speed === 0 && car.yieldTo === 0, "with somebody on it");
+    w.wanted = 0;
+    assert.ok(drive(tr, 4000, () => car.y > 27 * T, dt) > 0);
+  }
+});
+
+test("giving way: not when it is too near to stop at its ease; six seconds for who does not start, and once under way it goes", () => {
+  const { tr, w, car } = walking();
+  go(tr, 0, 4, 8, 2);
+  drive(tr, 6000, () => car.y + 24 > 24 * T - 50);
+  w.wanted = 1;
+  assert.ok(drive(tr, 1500, () => { assert.equal(car.yieldTo, -1); return car.y > 26 * T; }) > 0);
+  const b = walking({}, 1); go(b.tr, 0, 4, 8, 2);
+  const at = drive(b.tr, 8000, () => b.car.speed === 0), from = b.car.y;
+  const left = drive(b.tr, 9000, () => b.car.y > from + 2);
+  assert.ok(at > 0 && left > 5500 && left < 7500, `${left}`);
+  b.w.wanted = 2;
+  assert.ok(drive(b.tr, 3000, () => b.car.y > 27 * T) > 0, "it stops again in the middle");
+  assert.equal(b.car.passes, -1, "the next time it gives way again");
+});
+
+test("giving way: not where it would stand on another crosswalk or in a junction; who is behind waits, and says so too", () => {
+  const near = walking({ cross: (k) => Math.floor(k / longLanes.cols) === 22 }, 1); go(near.tr, 0, 4, 8, 2);
+  assert.ok(drive(near.tr, 8000, () => { assert.equal(near.car.yieldTo, -1); return near.car.y > 27 * T; }) > 0);
+  const { tr, w } = walking({ count: 2 }, 1), [first, second] = tr.cars;
+  go(tr, 0, 4, 14, 2); go(tr, 1, 4, 10, 2);
+  drive(tr, 5000);
+  assert.ok(first.speed === 0 && second.speed === 0 && first.yieldTo === 0 && second.yieldTo === 0);
+  assert.ok(drive(tr, 6000, () => first.speed > 5) > 0);
+  assert.ok(first.yieldTo === -1 && second.yieldTo === 0 && second.stoodMs === 0, "its six seconds have not begun");
+  w.wanted = 0; assert.ok(drive(tr, 8000, () => second.y > 27 * T) > 0);
+});

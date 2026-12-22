@@ -225,3 +225,27 @@ test("a car about to be put on the street endangers whoever is on a crosswalk it
   assert.equal(c.endangers(leaving, people(at(15, 8)), 0), false);
   assert.equal(c.endangers(onIt, people(at(15, 8)), 0), true, "it stands on it");
 });
+
+// A street down columns 14 and 15 with a crosswalk two cells deep in the middle of a block, and one at a light.
+const MID = (c, r) => (c === 14 || c === 15) && (r === 20 || r === 21);
+test("where there are no lights: who waits at the kerb is seen, who is on it more so; Kino at its end too, unless he only stands there", () => {
+  const scene = { lanes, signals: SIG, isCross: (c, r) => isCross(c, r) || MID(c, r) }, c = crossing({}, scene), k = (x, y) => y * SIZE + x, z = c.zoneOf(k(14, 20));
+  assert.ok(z >= 0 && [[15, 20], [14, 21], [15, 21]].every(([x, y]) => c.zoneOf(k(x, y)) === z), "both rows are one crosswalk");
+  assert.equal(c.zoneOf(k(14, 12)), -1, "at a light");
+  const at = (x, y, o) => ({ x: (x + 0.5) * T, y: (y + 0.5) * T, tx: (x + 0.5) * T, ty: (y + 0.5) * T, move: 0, curb: -1, ...o }), look = (list, kino = null, ms = 16) => { c.watch({ count: list.length, at: (i) => list[i] }, kino, ms); return c.wanted(z); };
+  assert.deepEqual([look([]), look([at(13, 20)]), look([at(13, 20, { curb: k(14, 20) })]), look([at(13, 21, { move: 1, tx: 14.5 * T })]), look([at(15, 20, { move: 1 })]), look([at(15, 20)])], [0, 0, 1, 2, 2, 0]);
+  const kino = { x: 14 * T - 10, y: 20.5 * T, vx: 0, vy: 0 };
+  assert.equal(look([], kino), 1);
+  for (let t = 0; t < 7000; t += 100) look([], kino, 100);
+  assert.equal(look([], kino), 0, "he only stands there");
+  assert.equal(look([], { ...kino, vx: 60 }), 1, "he moves");
+  assert.deepEqual([look([], { ...kino, x: 14 * T - 40 }), look([], { ...kino, x: 14 * T + 4 }), look([], { ...kino, y: 19 * T })], [0, 2, 0]);
+});
+
+test("a car that gives way there does not count as coming; one that does not, does", () => {
+  const scene = { lanes, signals: SIG, isCross: (c, r) => isCross(c, r) || MID(c, r) }, c = crossing({}, scene), a = car(150, run(14, 15, 2, 9), { on: lanes }), z = c.zoneOf(20 * SIZE + 14);
+  assert.equal(c.safe(14, 20, [a], 0), false);
+  a.yieldTo = z; assert.equal(c.safe(14, 20, [a], 0), true);
+  assert.equal(c.safe(14, 20, [a, { ...a, yieldTo: -1 }], 0), false, "the next one does not");
+  a.y = a.ty = 20 * T; assert.equal(c.safe(14, 20, [a], 0), false, "it is on it");
+});
