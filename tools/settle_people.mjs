@@ -11,7 +11,7 @@ import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import { couple as married, PER_SECTOR, personId, sectorOf } from "../game/identity.mjs";
-import { HOMES_VERSION, createPlaces, doorFinder, pointOf, roomOf } from "../game/places.mjs";
+import { HOMES_VERSION, createPlaces, doorFinder, flatOf, pointOf, roomOf } from "../game/places.mjs";
 
 const SECTOR = 8, NEAR = 12, FAR = 20; // cells; homes are looked for near, then far
 const WOOING = 3; // sectors: how far apart two who marry may be seen
@@ -24,7 +24,7 @@ export const loadMap = (url = MAP, text = () => readFileSync(url, "utf8")) => lo
 
 // The grid the people walk on, as main.js builds it.
 export function walkKindsOf(map) {
-  const scene = houseScene(map.objects, { houseWalls: [], houseRoofs: [], roof: [], patios: {}, disc: {}, covers: {} }, PROPS, { tile: 32, floorH: 28 });
+  const scene = houseScene(map.objects, { houseWalls: [], houseRoofs: [], roof: [], patios: {}, disc: {}, covers: {}, signLine: () => ({ w: 0 }) }, PROPS, { tile: 32, floorH: 28 });
   const pumps = pumpCells(map.objects, 32), tiles = map.layers.filter((l) => l.type === "tilelayer");
   const solid = solidGrid(map.cols, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || tiles.some((l) => { const g = map.tileAt(l.name, c, r); return g?.properties.solid === true && g.id !== 4; }), scene.solids);
   const wet = solidGrid(map.cols, map.rows, 32, () => false, scene.water);
@@ -45,17 +45,22 @@ export function sectorsOf(map, kinds, places) {
 const off = (s, h) => Math.hypot(Math.max(s.sx * SECTOR - h.c, h.c - (s.sx + 1) * SECTOR + 1, 0), Math.max(s.sy * SECTOR - h.r, h.r - (s.sy + 1) * SECTOR + 1, 0));
 const apart = (a, b) => Math.max(Math.abs(a.sx - b.sx), Math.abs(a.sy - b.sy));
 
-// Pure. sectors: [{ sx, sy, zone }]; doors: places.homes; previous: { id: [point, unit, spouse or null, plate?] }.
+// Pure. sectors: [{ sx, sy, zone }]; doors: places.homes; previous: { id: [point, unit, spouse or null, plate?, flat?] }.
 // -> the same shape, for everybody. Those of `previous` who had to move are pushed to `moved` as [id, why].
 export function settle(sectors, doors, { previous = {}, couple = married, perSector = PER_SECTOR, seed = 1, sameSex = SAME_SEX, moved = [] } = {}) {
   const find = doorFinder(doors, previous), used = new Map(), out = {}, lost = new Map();
-  const take = (h, unit, who) => (used.get(h) ?? used.set(h, new Map()).get(h)).set(unit, who);
-  const entryOf = (h, unit, spouse) => [pointOf(h), unit, spouse, ...(h.plate ? [h.plate] : [])];
+  const numbers = new Map(); // tower -> flat number -> who has it
+  const inside = (map, h) => map.get(h) ?? map.set(h, new Map()).get(h);
+  const take = (h, unit, who, flat) => { inside(used, h).set(unit, who); if (flat) inside(numbers, h).set(flat, who); };
+  const entryOf = (h, unit, spouse, flat) => [pointOf(h), unit, spouse, ...(flat ? [h.plate, flat] : h.plate ? [h.plate] : [])];
   for (const [key, entry] of Object.entries(previous)) {
     const id = Number(key), door = find(entry), unit = Number.isInteger(entry[1]) ? entry[1] : 0, spouse = entry[2] ?? null;
-    const who = spouse === null ? id : Math.min(id, spouse), there = door && used.get(door)?.get(unit);
-    if (door && (there === undefined || there === who)) { out[id] = entryOf(door, unit, spouse); take(door, unit, who); }
-    else { lost.set(id, spouse); moved.push([id, door ? "another household has their unit" : "their door is gone"]); }
+    const who = spouse === null ? id : Math.min(id, spouse), flat = door?.kind === "tower" ? entry[4] ?? flatOf(door, unit) : null;
+    const free = (holder) => holder === undefined || holder === who;
+    const why = !door ? "their door is gone" : unit >= roomOf(door) ? "their unit no longer exists"
+      : !free(used.get(door)?.get(unit)) || !free(numbers.get(door)?.get(flat)) ? "another household has their unit" : null;
+    if (why) { lost.set(id, spouse); moved.push([id, why]); }
+    else { out[id] = entryOf(door, unit, spouse, flat); take(door, unit, who, flat); }
   }
 
   const zoneOf = new Map(sectors.map((s) => [`${s.sx},${s.sy}`, s.zone]));
@@ -91,8 +96,11 @@ export function settle(sectors, doors, { previous = {}, couple = married, perSec
   const move = (household, door) => {
     let unit = 0;
     while (used.get(door)?.has(unit)) unit++;
-    take(door, unit, household[0].id);
-    household.forEach((p, i) => { out[p.id] = entryOf(door, unit, household[1 - i]?.id ?? null); });
+    // in a tower, the unit's own number unless somebody kept it from before: then the first one nobody has (there are enough)
+    let flat = door.kind === "tower" ? flatOf(door, unit) : null;
+    for (let u = 0; numbers.get(door)?.has(flat); u++) flat = flatOf(door, u);
+    take(door, unit, household[0].id, flat);
+    household.forEach((p, i) => { out[p.id] = entryOf(door, unit, household[1 - i]?.id ?? null, flat); });
   };
   // Near before far, an empty house before a second home in one, then by the sector's middle: neighbours share a street.
   const pick = (household, ok) => {
@@ -106,22 +114,28 @@ export function settle(sectors, doors, { previous = {}, couple = married, perSec
     }
     return best;
   };
-  // Their own neighbourhood first, everybody; only then whoever found no room there goes to another.
+  // Their own neighbourhood first, everybody (a tower of it at any distance); only then whoever found no room there goes to another.
+  const drawn = (list, id) => {
+    const draw = (h) => hash(seed, id, hash(seed, h.r, h.c));
+    return list.length ? list.reduce((a, h) => draw(h) < draw(a) ? h : a) : null;
+  };
   let waiting = households;
-  for (const own of [true, false]) {
+  const place = (choose) => {
     waiting = waiting.filter((household) => {
-      const door = pick(household, (h) => !own || h.zone === household[0].zone);
+      const door = choose(household);
       if (door) move(household, door);
       return !door;
     });
-  }
+  };
+  place((household) => pick(household, (h) => h.zone === household[0].zone));
+  place((household) => drawn(doors.filter((h) => h.kind === "tower" && h.zone === household[0].zone && free(h)), household[0].id));
+  place((household) => pick(household, () => true));
   // Sent away: an even share to each of those neighbourhoods, the door by a draw of their own.
   for (const household of waiting) {
     const { id, zone } = household[0], zones = AWAY.filter((z) => z !== zone), first = hash(seed, id, 31) % zones.length;
-    const open = doors.filter(free), of = (z) => open.filter((h) => h.zone === z);
-    const list = zones.map((_, i) => of(zones[(first + i) % zones.length])).find((l) => l.length) ?? open;
-    const draw = (h) => hash(seed, id, hash(seed, h.r, h.c));
-    if (list.length) move(household, list.reduce((a, h) => draw(h) < draw(a) ? h : a));
+    const left = doors.filter(free), of = (z) => left.filter((h) => h.zone === z);
+    const door = drawn(zones.map((_, i) => of(zones[(first + i) % zones.length])).find((l) => l.length) ?? left, id);
+    if (door) move(household, door);
   }
   return Object.fromEntries(Object.entries(out).sort((a, b) => a[0] - b[0]));
 }

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { ZONES, createPlaces, wayTo, nearPhrase } from "../game/places.mjs";
+import { ZONES, createPlaces, flatOf, roomOf, wayTo, nearPhrase } from "../game/places.mjs";
 import { KIND, cityKinds } from "../game/citizens.mjs";
 import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
@@ -398,4 +398,35 @@ test("of two on one spot the special one first, whatever the map lists first; 15
 
 test("streets come from the `streets` layer: a neighbourhood's text names none, but for El Dorado in Fontibón", () => {
   for (const z of ZONES) if (z.key !== "fontibon") for (const t of [z.about, z.tone]) assert.doesNotMatch(`${t.es} ${t.en}`, /avenida|avenue|(calle|carrera) [0-9]/i, z.key);
+});
+
+test("a tower, also in Chicó: the households it says, each with a flat number by floor and place", () => {
+  const lake = { type: "lake", x: 64, y: 420, w: 256, h: 128, properties: {} };
+  const plate = "Calle 21 # 11-74";
+  const chico = { layer: "barrios", type: "barrio", name: "Chico", x: 0, y: 0, w: 1280, h: 1280, properties: {} };
+  const map = (properties, name) => tiny([{ ...house(64, 64, { style: "tower", homes: 12, floors: 6, color: 7, plate, ...properties }), name }, lake, chico]);
+  const p = createPlaces(map(), { settled: { version: 2, people: { 4: ["128,160", 9, null, plate] } } });
+  assert.deepEqual([p.zoneAt(128, 176).key, p.homes.length, p.homes[0].kind, roomOf(p.homes[0])], ["chico", 1, "tower", 12]);
+  const h = p.homeOf(4);
+  assert.deepEqual([h.floor, h.flat, h.unit, h.back], [5, 502, 9, false]);
+  assert.deepEqual(p.address(h), { plate: `${plate}, apto 502`, text: { es: "el apartamento 502, en el quinto piso de la torre roja, cerca del lago", en: "apartment 502, on the fifth floor of the red tower, near the lake" } });
+  assert.equal(createPlaces(map({}, "Torre Los Cerezos")).address({ ...h, name: "Torre Los Cerezos" }).text.en, "apartment 502, on the fifth floor of the Los Cerezos tower, near the lake");
+  const say = (floor) => Object.values(p.address({ ...h, floor }).text).join(" | ");
+  assert.match(say(6), /en el sexto piso.*on the sixth floor/);
+  assert.match(say(10), /en el décimo piso.*on the tenth floor/);
+  assert.match(say(14), /en el piso 14 de.*on floor 14 of/);
+  assert.equal(createPlaces(map({}, "Torre Los Cerezos"), { settled: { version: 2, people: { 4: ["128,160", 0, null, plate, 304] } } }).homeOf(4).floor, 3); // the number kept rules
+  const named = createPlaces(map({}, "Torre Los Cerezos"), { settled: { version: 2, people: { 4: ["128,160", 0, null, plate] } } });
+  assert.match(named.address(named.homeOf(4)).text.es, /de la torre Los Cerezos,/);
+  assert.doesNotMatch(createPlaces(tiny([house(64, 64), lake])).address(home({ x: 128, y: 176 })).text.es, /lago/);
+
+  const flats = (properties) => {
+    const [t] = createPlaces(map(properties)).homes;
+    return Array.from({ length: t.homes ?? 0 }, (_, unit) => flatOf(t, unit));
+  };
+  assert.deepEqual([3, 4, 16].map((u) => flats({ homes: 17, floors: 5 })[u]), [104, 201, 501]);
+  assert.deepEqual([0, 9].map((u) => flats({ lobby: true })[u]), [201, 501]);
+  for (const odd of [{ homes: 250, floors: 2 }, { homes: 250, floors: 2, lobby: true }]) assert.equal(new Set(flats(odd)).size, 250);
+  for (const floors of [0, undefined]) assert.equal(createPlaces(map({ homes: 10, floors })).homes[0].floors, 3);
+  for (const homes of [0, undefined, -1]) assert.equal(createPlaces(map({ homes })).homes[0]?.kind ?? "house", "house");
 });
