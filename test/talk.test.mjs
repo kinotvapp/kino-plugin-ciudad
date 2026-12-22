@@ -295,7 +295,7 @@ test("the afraid and the angry are won back slowly: an apology a day, and it ope
 });
 
 test("their expressions: here and there, once each in a conversation, and never on top of grief", async () => {
-  let with_ = 0, all = 0, sad = 0;
+  let with_ = 0, all = 0, sad = 0, days = 0;
   for (const p of everybody.filter((_, n) => n % 7 === 0)) {
     const c = city(T0), talk = talkWith(p, c), words = p.speech.words.filter((w) => T.SEASON[w.es]).map((w) => w.es), used = [];
     let turn = talk.open();
@@ -316,9 +316,17 @@ test("their expressions: here and there, once each in a conversation, and never 
     const next = await after(low, i);
     assert.ok(saysOf(first.options[i].topic, "es").some((x) => x.text === next.line), next.line);
     sad++;
+    // Nor days later, when they are themselves again in everything else.
+    grief.clock.ms += 3 * DAY;
+    const later = talkWith(p, grief), then = later.open(), j = then.options.findIndex((o) => o.topic?.key === "loss");
+    if (j < 0) continue;
+    const said = await after(later, j);
+    assert.ok(saysOf(then.options[j].topic, "es").some((x) => x.text === said.line), said.line);
+    days++;
   }
   assert.ok(with_ / all > 0.08 && with_ / all < 0.4, `${with_} of ${all}`);
   assert.ok(sad > 100, `${sad}`);
+  assert.ok(days > 20, `${days}`);
 });
 
 test("what happened once is always told the same, whoever told something like it before", async () => {
