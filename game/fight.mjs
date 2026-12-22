@@ -8,7 +8,7 @@ import { dirIndex } from "./walker.mjs";
 const { NONE, GUARD, PUNCH, HURT, DOWN, KICK } = POSE;
 const REACH = 34, REMEMBER_MS = 200, ROW_MS = 700; // his blows and theirs; the third of his in a row is a kick
 const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16 }, [HURT]: { ms: 250 } };
-const BUMP = 14, STARE_MS = 2000, CALM_MS = 3000; // calm: not bumped again
+const BUMP = 14, STARE_MS = 2000, STARE_STREET_MS = 600, CALM_MS = 3000; // in the street cars come; calm: not bumped again
 // Hurt and their own blow are over before his next one lands (220 ms after the last), so whoever mashes meets a guard.
 const HURT_MS = 200, DOWN_MS = 3500, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
 const CHASE = 70, CHASE_AWAY = 55, CLOSE = 24; // away: slower than he walks
@@ -73,12 +73,13 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     return false;
   }
 
-  // They run for fleeMs, or just walk on.
+  // They run for fleeMs, or just turn away from him and walk on.
   function letGo(p, fleeMs = 0) {
     const s = stateOf(p);
     s.hold = 0; s.calm = fleeMs + CALM_MS;
     if (p === foe) foe = null;
-    if (fleeMs) citizens.flee(p, kx, ky, fleeMs); else citizens.release(p);
+    if (fleeMs) citizens.flee(p, kx, ky, fleeMs);
+    else if (citizens.held(p)) { citizens.release(p); p.dir = dirIndex(p.x - kx, p.y - ky); }
   }
 
   // Whoever is staring, hurt or down, until their time is up.
@@ -86,8 +87,8 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     const s = stateOf(p);
     s.calm -= dt; s.safe -= dt;
     if (s.slide > 0) {
-      const k = s.slide / SLIDE_MS * Math.min(dt, s.slide) / 1000;
-      s.slide -= dt;
+      const left = Math.max(0, s.slide - dt), k = (s.slide + left) / 2 / SLIDE_MS * (s.slide - left) / 1000; // its mean over the step
+      s.slide = left;
       push(p, s.vx * k, s.vy * k);
     }
     if (s.hold <= 0) return;
@@ -191,7 +192,7 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     let p = citizens.nearest(kx, ky, BUMP);
     if (p && !inHisWay(p, kino)) p = citizens.nearest(kx, ky, BUMP, p);
     if (!p || !inHisWay(p, kino)) return;
-    hold(p, NONE, STARE_MS);
+    hold(p, NONE, citizens.inStreet(p) ? STARE_STREET_MS : STARE_MS);
     const d = Math.hypot(kx - p.x, ky - p.y) || 1;
     emit("bump", p.x, p.y, (kx - p.x) / d, (ky - p.y) / d);
   }

@@ -168,12 +168,24 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     else p.wait = ASK_MS;
   }
 
+  // The way straight over the street to the nearest sidewalk that is not towards what scared them; 8 if there is none.
+  function wayOff(p, c, r) {
+    let best = 8, bestN = Infinity;
+    for (let d = 0; d < 8; d += 2) {
+      if (DX[d] * (p.x - p.fromX) + DY[d] * (p.y - p.fromY) < 0) continue;
+      let n = 1;
+      while (kind(c + DX[d] * n, r + DY[d] * n) === ROAD || kind(c + DX[d] * n, r + DY[d] * n) === CROSS) n++;
+      if (n < bestN && kind(c + DX[d] * n, r + DY[d] * n) === WALK) { bestN = n; best = d; }
+    }
+    return best;
+  }
+
   // ban: a cell not to choose, -1 for none.
   function decide(p, ban = -1) {
     const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
     p.move = IDLE;
     if (kind(c, r) === ROAD) {
-      const d = wayBack[r * cols + c];
+      const away = p.scared > 0 ? wayOff(p, c, r) : 8, d = away < 8 ? away : wayBack[r * cols + c];
       if (d < 8) goTo(p, c + DX[d], r + DY[d], WALKING);
       return;
     }

@@ -78,6 +78,35 @@ test("walking into somebody: they stand 2 s looking at him, then walk on", () =>
   assert.equal(w.log.length, 1, "bumped again");
 });
 
+test("in the street they do not stand there for 2 s: 600 ms", () => {
+  for (const [ground, ms] of [["w", 2000], [".", 600], ["X", 600]]) {
+    const w = world({ rows: PLAZA.map((row, r) => (r === 12 ? ground.repeat(24) : row)) }), { p, citizens } = w;
+    w.put(10, 0);
+    w.walk(60); w.run(10); w.walk(0);
+    assert.deepEqual(w.types(), ["bump"]);
+    w.run(ms - 10);
+    assert.equal(citizens.held(p), true, ground);
+    w.run(10);
+    assert.equal(citizens.held(p), false, ground);
+  }
+});
+
+test("let go, they turn away from him: nobody walks on over him", () => {
+  // After a bump, and a foe who gives up or whose fight he leaves by being switched off.
+  for (const how of ["bump", "give up", "off"]) for (let i = 0; i < 8; i++) {
+    const w = world(), { p, citizens, kino, fight } = w, a = i * Math.PI / 4, ux = Math.cos(a), uy = Math.sin(a);
+    if (how === "bump") { w.put(10 * ux, 10 * uy); w.walk(60 * ux, 60 * uy); w.run(10); w.walk(0); w.run(2000); } else {
+      w.brawl();
+      w.put(24 * ux, 24 * uy); p.pose = GUARD;
+      if (how === "off") kino.alive = false; else { kino.x = p.x - 100 * ux; kino.y = p.y - 100 * uy; for (let t = 0; t < 4000 && fight.foe; t += 10) w.run(10, () => { if (fight.foe) { kino.x = p.x - 100 * ux; kino.y = p.y - 100 * uy; } }); }
+      w.run(10);
+    }
+    assert.equal(citizens.held(p), false);
+    const d = w.dist();
+    w.run(1500, () => assert.ok(w.dist() > d - 9, `${how} ${i}: came back at him, ${d} to ${w.dist()}`));
+  }
+});
+
 test("no bump unless he walks into them", () => {
   const bumped = (dx, dy, set = () => {}) => {
     const w = world();
@@ -316,6 +345,21 @@ test("Kino taken away before his blow lands hits nobody", () => {
   w.kino.x -= 60;
   w.run(300);
   assert.deepEqual([w.types(), p.energy], [["swing"], 100]);
+});
+
+test("whoever ran is not bumped until 3 s after they stop", () => {
+  const w = world({ limit: MEEK }), { p } = w;
+  w.put(12, 0);
+  w.land();
+  w.run(200); // hurt; now they run, for 4 s
+  assert.ok(p.scared > 3900);
+  w.log.length = 0;
+  w.walk(60);
+  w.put(12, 0); // caught at once
+  w.run(6900);
+  assert.deepEqual(w.types(), []);
+  w.run(120);
+  assert.deepEqual(w.types(), ["bump"]);
 });
 
 test("half run at the first blow, for 4 s", () => {
@@ -748,6 +792,9 @@ test("a foe who is recycled is no foe, and the next person in their place is a s
   citizens.fill(w.area);
   assert.equal(citizens.at(0), p);
   p.id += 1000;
+  p.x = w.kino.x + 20; p.y = w.kino.y; p.dir = 6;
+  fight.reset(); // as after a respawn, before the next update
+  assert.equal(p.dir, 6, "a stranger was turned round");
   w.put(20, 0);
   fight.update(10, w.kino);
   assert.deepEqual([fight.foe, fight.energy, fight.pose], [null, 0, NONE]);
@@ -1018,6 +1065,19 @@ test("the foe never goes through water after him", () => {
     assert.ok(far > 410 && far < 416, "stopped at " + far);
     assert.deepEqual([fight.foe, citizens.held(p), citizens.count], [null, false, 1], "gave up");
     assert.ok(!w.types().includes("splash"));
+  }
+});
+
+test("the slide is as long at any frame rate", () => {
+  // 120 units/s along and 120 aside, fading over 250 ms: 21.2 units.
+  for (const dt of [16, 33, 60, 100, 170, 249, 300]) {
+    const w = world({ rows: STREET }), { p, fight, kino } = w;
+    w.put(0, 40);
+    const c = car(400, 440, 150), { x, y } = p;
+    fight.update(dt, kino, [c]);
+    c.placed = false;
+    for (let t = 0; t < 600; t += dt) fight.update(dt, kino);
+    assert.ok(Math.abs(Math.hypot(p.x - x, p.y - y) - 21.2) < 1, `${dt} ms: ${Math.hypot(p.x - x, p.y - y)}`);
   }
 });
 
