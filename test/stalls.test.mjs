@@ -45,7 +45,7 @@ for (const seed of [7, 8]) {
     const spawn = map.properties, reached = new Set([spawn.spawnRow * W + spawn.spawnCol]), used = new Set();
     for (const i of reached) for (const j of [i - 1, i + 1, i - W, i + W]) if (kinds[j] === KIND.WALK || kinds[j] === KIND.CROSS) reached.add(j);
     for (const s of stalls) {
-      assert.equal(cellsOf(s.foot).length, 1, s.at);
+      assert.deepEqual(cellsOf(s.foot), [[Math.floor(s.x / 32), Math.floor(s.y / 32)]], s.at); // the cell of its own point
       assert.ok(!walk(s.c, s.r), s.at);
       assert.ok(["n", "e", "w"].includes(s.seller) && walk(s.c, s.r + 1), `${s.at}: buyers in front, the seller elsewhere`);
       for (const [c, r] of [[s.c, s.r], s.from, ...s.buyers]) {

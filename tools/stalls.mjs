@@ -99,7 +99,7 @@ export function stalls(seed, tmj, tiles, { heads, park, plaza, uses, bolivar, av
     const seller = Object.keys(SELLER).find((f) => free(c + SELLER[f][0], r + SELLER[f][1]));
     if (!seller) continue;
     const x = c * 32 + 16, zone = places.zoneAt(x, r * 32).key, work = [[c, r], [c + SELLER[seller][0], r + SELLER[seller][1]], [c, r + 1]].map(([i, j]) => px({ x: i, y: j, w: 1, h: 1 }));
-    const y = [10, 4, -2].map((dy) => r * 32 + dy).find((v) => fits(x, v, zone, work)); // its cart stays in the cell
+    const y = [10, 5, 0].map((dy) => r * 32 + dy).find((v) => fits(x, v, zone, work)); // its cart and its own point stay in the cell
     if (y === undefined) continue;
     spots.push({ c, r, x, y, zone, seller, cost: (seller === "n" ? 0 : 3) + (free(c - 1, r + 1) || free(c + 1, r + 1) ? 0 : 3) + rnd() * JITTER });
   }
