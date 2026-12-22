@@ -6,6 +6,17 @@ export const SHEET = { w: 1024, h: 512, cols: 16, rows: 8 };
 export const KINO_FIGHT = { col: 5, row: 4, cols: 11, dx: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -6, -1, 0, 0, 0, 0, 0, 0, 0] };
 // Pigeons, facing right: stand, step, peck, wings up, wings level, wings down.
 export const PIGEON = [{ u0: 0.750000, v0: 0.875000, u1: 0.781250, v1: 0.937500 }, { u0: 0.781250, v0: 0.875000, u1: 0.812500, v1: 0.937500 }, { u0: 0.812500, v0: 0.875000, u1: 0.843750, v1: 0.937500 }, { u0: 0.843750, v0: 0.875000, u1: 0.875000, v1: 0.937500 }, { u0: 0.875000, v0: 0.875000, u1: 0.906250, v1: 0.937500 }, { u0: 0.906250, v0: 0.875000, u1: 0.937500, v1: 0.937500 }];
+// Signs over the heads, in sheet px (tools/ui/moods-sheet.png).
+export const MOODS = {
+  sad: { x: 900, y: 4, w: 32, h: 38 },
+  angry: { x: 940, y: 4, w: 32, h: 38 },
+  scared: { x: 980, y: 4, w: 32, h: 38 },
+  happy: { x: 900, y: 48, w: 32, h: 38 },
+  love: { x: 940, y: 48, w: 32, h: 38 },
+  surprise: { x: 980, y: 48, w: 32, h: 38 },
+  sleepy: { x: 900, y: 92, w: 32, h: 38 },
+  talking: { x: 940, y: 92, w: 32, h: 38 },
+};
 export const VEHICLES = [
   { id: "taxi", kind: "car", u0: 0.314453, v0: 0.078125, u1: 0.373047, v1: 0.294922, length: 48.00, width: 25.88, weight: 4 },
   { id: "sedan-red", kind: "car", u0: 0.376953, v0: 0.078125, u1: 0.435547, v1: 0.296875, length: 48.00, width: 25.69, weight: 3 },
