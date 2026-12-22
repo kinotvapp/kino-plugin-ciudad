@@ -346,7 +346,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     const c2 = c + DX[d], r2 = r + DY[d], i = r * cols + c;
     if (kind(c2, r2) === CROSS) return !queued(p, c2, r2, d);
     return vacant(p, r2 * cols + c2, i) && (!(d & 1) || (vacant(p, r * cols + c2, i) && vacant(p, r2 * cols + c, i)))
-      && !crowded(p, (c2 + 0.5) * tile + p.ox, (r2 + 0.5) * tile + p.oy);
+      && ((p.doorstep && i === p.hr * cols + p.hc) || !crowded(p, (c2 + 0.5) * tile + p.ox, (r2 + 0.5) * tile + p.oy)); // off a doorstep in any case
   }
 
   // One step further from what scared them. Where no way leads further they stand and look again.
@@ -694,12 +694,13 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     held,
     lookOf,
     drown(id) { if (id >= 0 && id < active.length) active[id] = 2; }, // never to be seen again
+    /** Is the cell of (x, y) free sidewalk? */
+    room: (x, y) => kindAt(x, y) === WALK && vacant(null, cellAt(x, y), -1),
     /** Somebody who is really about, in the cell of (x, y), or on their way to it out of a door, from the point `from` inside. The person, or null: no room. */
     come(id, x, y, from = null) {
-      const c = Math.floor(x / tile), r = Math.floor(y / tile), i = r * cols + c;
-      if (count >= limit || active[id] || left.get(id)?.until > now || kind(c, r) !== WALK || !vacant(null, i, -1)) return null;
+      if (count >= limit || active[id] || left.get(id)?.until > now || kindAt(x, y) !== WALK || !vacant(null, cellAt(x, y), -1)) return null;
       left.delete(id);
-      const ox = asideX(id), oy = asideY(id), tx = (c + 0.5) * tile + ox, ty = (r + 0.5) * tile + oy, p = enlist(id, from?.x ?? tx, from?.y ?? ty, ox, oy);
+      const ox = asideX(id), oy = asideY(id), tx = (Math.floor(x / tile) + 0.5) * tile + ox, ty = (Math.floor(y / tile) + 0.5) * tile + oy, p = enlist(id, from?.x ?? tx, from?.y ?? ty, ox, oy);
       p.real = true;
       if (from) { p.move = DOORWAY; p.tx = tx; p.ty = ty; p.dir = dirIndex(tx - p.x, ty - p.y); }
       return p;

@@ -22,6 +22,7 @@ const REACH = 640; // units from their block to where they should be, for them t
 const NEARER = 96; // units nearer than the furthest out of view, to be given their place
 const BUS_MS = 15000; // at a stop, while somebody looks; then they walk on
 const SHUNNED_MS = 90000; // a crosswalk that did not get safe
+const BACK = 5; // stages looked back over, for a way that comes from out of view
 const STEP = 40; // cells from a stop to the one they walk on to, at least
 const FACE = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] }, INSIDE = 30; // from a door inwards, so far that the roof hides them
 const OPEN = new Set(["park", "plaza", "court", "lake", "jetty", "gym", "playground"]);
@@ -64,13 +65,13 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   function live(r, at) {
     const s = routines.stageAt(r, at);
     r.s = s.simple ? null : s;
-    r.way = r.ask = r.back = null; r.at = at; r.tries = 0; r.waited = 0; r.ahead = 0; r.other = false;
+    r.way = r.ask = r.back = null; r.at = at; r.tries = 0; r.waited = 0; r.ahead = 0;
     if (!r.s) return;
     r.since = 0;
     r.dog = isDog(s) || (!!s.start && isDog(routines.stageAt(r, s.from - 1))); // home again with it, too
     if (walks(s)) r.ask = routines.askWay(r, s);
   }
-  // Goes on with the search for their way; true when it is there (or there is none).
+  // Goes on with the search for a way; true when it is there (or there is none).
   function search(r) {
     while (r.ask && states > 0) {
       const n = Math.min(50, states);
@@ -142,7 +143,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     r.x = p.x; r.y = p.y; r.lies = p.out > 0 ? now + p.out : 0;
     if (p.move === DOORWAY) return;
     if (!r.s) {
-      if (tick && stages > 0) { stages--; live(r, r.since || now); if (r.s && !citizens.held(p)) begin(r); }
+      renew(r);
+      if (r.s && !citizens.held(p)) begin(r);
       return;
     }
     const { s } = r;
@@ -174,63 +176,112 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
 
   // ---- Out of sight
   function drift(r, dt) {
-    if (r.lies) { if (now > r.lies) r.lies = 0; return; }
-    if (!r.s) { if (stages > 0) { stages--; live(r, r.since || now); } return; }
-    if (r.ahead) { if (stages > 0) { stages--; live(r, r.s.to + r.ahead); } return; } // not seen to get there: they are
-    if (r.at < now) r.at = Math.min(now, r.at + dt * (r.s.inside ? HURRY_IN : HURRY));
+    if (r.lies) { if (now > r.lies) r.lies = 0; } else if (r.s && !r.ahead && r.at < now) r.at = Math.min(now, r.at + dt * (r.s.inside ? HURRY_IN : HURRY));
+  }
+  // The stage they are at, when it is over or not known.
+  function renew(r) {
+    if (r.lies || stages <= 0) return;
+    if (!r.s) { if (now >= r.look) { stages--; r.look = now + ASK_MS; live(r, r.since || now); } return; }
+    if (r.ahead) { stages--; return live(r, r.s.to + r.ahead); } // not seen to get there: they are
     while (r.s && r.at >= r.s.to && stages > 0) { stages--; live(r, r.at); }
   }
 
   // Puts them at (x, y) if it is free sidewalk; with `door`, coming out of it.
   function place(r, x, y, area, view, door = null) {
-    if (!walkable(x, y) || !inside(area, x, y) || (!door && !eager && inside(view, x, y))) return false;
-    if (citizens.count >= citizens.limit && !makeRoom(r, x, y, view)) return false;
+    if (!inside(area, x, y) || (!door && !eager && inside(view, x, y)) || !citizens.room(x, y)) return false;
+    if (citizens.count >= citizens.limit) { makeRoom(r, view); return false; }
     const p = citizens.come(r.id, x, y, door);
     if (!p) return false;
     r.p = p; r.x = p.x; r.y = p.y;
     return true;
   }
-  // Somebody out of view and clearly further off gives up their place; whoever is only there to fill the streets, first.
-  function makeRoom(r, x, y, view) {
-    const cx = view.x + view.w / 2, cy = view.y + view.h / 2, far = (q) => (q.x - cx) ** 2 + (q.y - cy) ** 2;
-    let last = null, most = (Math.sqrt(far({ x, y })) + NEARER) ** 2;
+  const fromMiddle = (view, x, y) => Math.sqrt((x - view.x - view.w / 2) ** 2 + (y - view.y - view.h / 2) ** 2);
+  // Somebody out of view and clearly further off gives up their place, from the next update on; whoever is only there to fill the streets, first.
+  // Not those on their way in to where they should have been already.
+  function makeRoom(r, view) {
+    let last = null, most = r.far + NEARER;
     for (let i = 0; i < citizens.count; i++) {
-      const q = citizens.at(i), d = q.real ? far(q) : Infinity;
-      if (d > most && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y)) { most = d; last = q; }
+      const q = citizens.at(i), far = q.real ? fromMiddle(view, q.x, q.y) : Infinity;
+      if (far > most && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
     }
-    if (last) citizens.leave(last); // their place is free at the next update
-    return false;
+    if (last) citizens.leave(last);
+  }
+  // Those who are due in the area and not there, the nearest to the middle of the view first.
+  const due = [], nearest = (a, b) => a.far - b.far;
+  function comeAll(area, view) {
+    due.length = 0;
+    for (const r of lives.values()) {
+      if (r.p || (!r.lies && (!r.s || r.s.inside || (walks(r.s) && !r.way)))) continue;
+      let at = r;
+      if (!r.lies) at = walks(r.s) ? ways.alongWay(r.way, r.way.length - left(r), spot) : r.s.place;
+      if (!inside(area, at.x, at.y)) continue;
+      r.far = fromMiddle(view, at.x, at.y);
+      due.push(r);
+    }
+    due.sort(nearest);
+    for (let i = 0; i < due.length; i++) enter(due[i], area, view);
   }
 
-  // Along r's way: where own time has them, or as near as there is room; in view already, back to where they were last out of it.
-  function comeAlong(r, way, area, view) {
-    const { length } = way, at = (d) => ways.alongWay(way, d, spot), d0 = Math.max(0, length - Math.max(0, left(r)));
-    at(d0);
-    if (!inside(area, spot.x, spot.y)) return false;
-    const came = (d) => { if (d < 0 || d > length) return false; at(d); if (!place(r, spot.x, spot.y, area, view)) return false; r.at = r.s.to - (length - d) * UNIT_MS; r.p.dir = spot.dir; return true; };
+  // Along the way of a stage: where own time has them, or as near as there is room. In view already: back to where they were last out of
+  // it, or out of the door they set off from. null when all of it is in view and began at no door.
+  function comeAlong(r, s, way, area, view) {
+    const { length } = way, d0 = Math.min(length, Math.max(0, length - Math.max(0, s.to - r.at) / UNIT_MS));
+    const came = (d) => {
+      if (d < 0 || d > length) return false;
+      ways.alongWay(way, d, spot);
+      const { dir } = spot;
+      if (!place(r, spot.x, spot.y, area, view)) return false;
+      r.at = s.to - (length - d) * UNIT_MS; r.p.dir = dir;
+      return true;
+    };
+    ways.alongWay(way, d0, spot);
     if (eager || !inside(view, spot.x, spot.y)) for (let k = 0; k < 7; k++) if (came(d0 + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * tile)) return true;
     if (eager) return false;
+    let hidden = false;
     for (let d = d0 - tile; d >= 0; d -= tile) {
-      at(d);
+      ways.alongWay(way, d, spot);
       if (!inside(area, spot.x, spot.y)) return false;
-      if (!inside(view, spot.x, spot.y)) return came(d);
+      if (inside(view, spot.x, spot.y)) continue;
+      hidden = true;
+      if (came(d)) return true;
     }
-    return null; // all of it is in view
+    const door = doorOf(s.start);
+    if (hidden || !door) return hidden ? false : null;
+    if (!place(r, s.start.x, s.start.y, area, view, door)) return false;
+    r.at = s.to - length * UNIT_MS;
+    return true;
+  }
+
+  // Where they are is in view: they come walking, by the way they took to get there, or by one before it; a bit late.
+  const stageBefore = (r, s, n) => { stages--; const q = routines.stageAt(r, s.from - 1); return { s: q, ask: walks(q) ? routines.askWay(r, q) : null, way: null, other: false, n }; };
+  function comeWalking(r, area, view) {
+    const { s, at } = r;
+    if (!r.back && stages <= 0) return;
+    const b = r.back ??= walks(s) ? { s, ask: null, way: r.way, other: false, n: 0 } : stageBefore(r, s, 1);
+    if (b.s.simple) return;
+    if (!search(b)) return;
+    if (b.way) {
+      if (b.s !== s) r.at = b.s.to;
+      const came = comeAlong(r, b.s, b.way, area, view);
+      if (came) {
+        if (b.s !== s) { r.s = b.s; r.ahead = at - b.s.to; } // and then straight on to where they are now
+        r.way = b.way; r.ask = r.back = null;
+        return citizens.send(r.p, r.way);
+      }
+      r.at = at;
+      if (came === false) return; // no room just now
+      if (b.s.start.kind === "stop" && !b.other) { b.other = true; b.way = null; b.ask = askFrom(r, b.s); if (b.ask) return; } // as if they had got off at another
+    }
+    if (b.n < BACK && stages > 0) r.back = stageBefore(r, b.s, b.n + 1);
   }
 
   function enter(r, area, view) {
     const { s } = r;
-    if (r.lies) { if (inside(area, r.x, r.y) && !inside(view, r.x, r.y)) r.p = citizens.back(r.id); return; }
-    if (!s || s.inside) return;
+    if (r.lies) { if (!inside(view, r.x, r.y)) r.p = citizens.back(r.id); return; }
     if (walks(s)) {
       if (!r.way) return;
-      let came = comeAlong(r, r.way, area, view);
-      if (came === null) { // out of the door they set off from; from a stop, as if they had got off at another
-        const door = doorOf(s.start);
-        if (door) { came = place(r, s.start.x, s.start.y, area, view, door); if (came) r.at = s.to - r.way.length * UNIT_MS; }
-        else if (s.start.kind === "stop" && !r.other) { r.other = true; r.ask = askFrom(r, s.place); if (r.ask) r.way = null; }
-      }
-      if (came) citizens.send(r.p, r.way);
+      if (comeAlong(r, s, r.way, area, view) === null) return comeWalking(r, area, view);
+      if (r.p) citizens.send(r.p, r.way);
       return;
     }
     const door = doorOf(s.place), [range] = about(s);
@@ -244,24 +295,18 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     }
     if (s.to - r.at < 5000) return;
     if (door) { if (place(r, s.place.x, s.place.y, area, view, door)) settle(r); return; }
-    // In the open and in view: they come walking, as they did when they got there.
-    if (!r.back) { if (stages > 0) { stages--; const before = routines.stageAt(r, s.from - 1); r.back = { s: before, ask: before.start && !before.inside ? routines.askWay(r, before) : null, way: null }; } return; }
-    if (r.back.ask) { while (states > 0 && r.back.ask) { states -= 50; if (r.back.ask.run(50)) { r.back.way = r.back.ask.way; r.back.ask = null; } } return; }
-    if (!r.back.way) return;
-    const { at } = r;
-    r.s = r.back.s; r.at = r.s.to;
-    if (comeAlong(r, r.back.way, area, view)) { r.way = r.back.way; r.back = null; r.ahead = at - s.from; citizens.send(r.p, r.way); } else { r.s = s; r.at = at; }
+    comeWalking(r, area, view);
   }
-  // From the stop nearest to the one they got off at that is some way off.
-  function askFrom(r, to) {
-    const from = r.s.start, far = (q) => (Math.abs(q.x - from.x) + Math.abs(q.y - from.y)) / tile;
+  // On foot from the stop nearest to the one they got off at that is some way off.
+  function askFrom(r, s) {
+    const far = (q) => (Math.abs(q.x - s.start.x) + Math.abs(q.y - s.start.y)) / tile;
     let best = null;
     for (const q of stops) if (far(q) >= STEP && walkable(q.x, q.y) && (!best || far(q) < far(best))) best = q;
-    return best && ways.ask(best, to, r.id, true);
+    return best && ways.ask(best, s.place, r.id, true);
   }
 
   // ---- Who is near
-  function record(id) { const r = { id, p: null, s: null, at: now, since: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, mark: 0, tries: 0, waited: 0, ahead: 0, other: false, stray: false, dog: false }; lives.set(id, r); return r; }
+  function record(id) { const r = { id, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, far: 0, mark: 0, tries: 0, waited: 0, ahead: 0, stray: false, dog: false }; lives.set(id, r); return r; }
   // The timetable is asked with squares as high as the area, side by side.
   function gather(area) {
     const wide = area.w >= area.h, r = Math.min(area.w, area.h) / 2 + AHEAD, long = Math.max(area.w, area.h) / 2 + AHEAD, cx = area.x + area.w / 2, cy = area.y + area.h / 2, n = Math.ceil(long / r);
@@ -305,10 +350,11 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (sinceAsk >= ASK_MS) { sinceAsk = 0; gather(area); }
       for (const r of lives.values()) {
         if (r.p) onStreet(r, dt, view, tick);
-        else if (tick) { drift(r, passed); search(r); }
+        else { if (tick) drift(r, passed); renew(r); search(r); if (r.back) search(r.back); }
       }
       if (!tick) return;
-      for (const r of lives.values()) if (!r.p) enter(r, area, view); else if (r.p.id === r.id && r.s) pairUp(r);
+      comeAll(area, view);
+      for (const r of lives.values()) if (r.p?.id === r.id && r.s) pairUp(r);
       for (let i = 0; i < citizens.count; i++) adopt(citizens.at(i));
     },
     /** Everybody who is about in the area, at once and in view too: the camera has not been there. */
@@ -316,15 +362,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       eager = true;
       stages = states = Infinity;
       gather(area);
-      const near = [], cx = area.x + area.w / 2, cy = area.y + area.h / 2;
-      for (const r of lives.values()) if (!r.p) {
-        if (!r.s) live(r, now);
-        drift(r, 0); search(r);
-        if (!r.s || r.s.inside || (walks(r.s) && !r.way)) continue;
-        const { x, y } = walks(r.s) ? ways.alongWay(r.way, r.way.length - left(r), spot) : r.s.place;
-        near.push([(x - cx) ** 2 + (y - cy) ** 2, r]);
-      }
-      for (const [, r] of near.sort((a, b) => a[0] - b[0])) enter(r, area, view);
+      for (const r of lives.values()) if (!r.p) { r.look = 0; renew(r); search(r); }
+      comeAll(area, view);
       eager = false;
     },
     /** May this neighbour of a block walk about? Only while nobody knows where they should be, and not all of them. */
@@ -343,7 +382,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     changed(id, at = now) {
       table.again(id);
       const r = lives.get(id);
-      if (r) { r.s = null; r.since = at; r.ask = r.way = null; r.stray = false; if (r.p) citizens.halt(r.p); }
+      if (r) { r.s = null; r.since = at; r.look = 0; r.ask = r.way = null; r.stray = false; if (r.p) citizens.halt(r.p); }
     },
     /** Where somebody is, the one answer: { x, y, inside, stage }, in the streets or not. */
     where(id) {
