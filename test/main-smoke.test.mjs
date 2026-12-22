@@ -1148,6 +1148,7 @@ test("whoever waits at a stop in view is gone when the buseta is beside them: no
     for (const c of traffic.cars) c.placed = false;
     citizens.halt(p); // only now, or they would be sent on along the way they were on
     assert.ok(until(() => p.move === 0 && !p.way && !p.lost && !r.ask, 600) && there(), "they do not stand and wait");
+    r.stray = false; // where they were put there may be no way to it, and they would be taken for somebody who is only passing
     assert.ok(at(-75, 32) && at(-40, 32) && at(75, 32) && at(-20, 32), "gone, and the bus is not there yet");
     assert.ok(at(0, 64), "gone with one across the street");
     assert.ok(!at(-10, 32), "still waiting beside the bus");
