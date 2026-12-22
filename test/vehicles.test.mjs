@@ -1,21 +1,22 @@
+import { PETS } from "../game/looks.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { VEHICLES, LIGHTS, SHEET, KINO_FIGHT, PIGEON, MOODS, PETS, petCol, petRow } from "../game/vehicles.mjs";
+import { VEHICLES, LIGHTS, SHEET, KINO_FIGHT, PIGEON, MOODS } from "../game/vehicles.mjs";
 
 test("nine vehicles, unique ids, articulated bus not cut", () => {
   assert.equal(VEHICLES.length, 9);
   assert.equal(new Set(VEHICLES.map((v) => v.id)).size, 9);
   assert.ok(!VEHICLES.some((v) => v.id.includes("articulated")));
-  assert.deepEqual(SHEET, { w: 1024, h: 1024, cols: 16, rows: 16 });
+  assert.deepEqual(SHEET, { w: 1024, h: 512, cols: 16, rows: 8 });
 });
 
 test("uv rects stay in the vehicle area and never overlap", () => {
   for (const v of VEHICLES) {
     assert.ok(["car", "moto", "heavy"].includes(v.kind), v.id);
     assert.ok(v.u0 >= 320 / 1024 && v.u1 <= 1 && v.u0 < v.u1, v.id);
-    assert.ok(v.v0 >= 0 && v.v1 <= 192 / 1024 && v.v0 < v.v1, v.id);
+    assert.ok(v.v0 >= 0 && v.v1 <= 192 / 512 && v.v0 < v.v1, v.id);
     assert.ok(v.weight > 0, v.id);
   }
   for (const a of VEHICLES) for (const b of VEHICLES) {
@@ -30,10 +31,10 @@ test("sizes in world units", () => {
   assert.ok(Math.abs(taxi.length - 48) <= 0.5);
 });
 
-test("sheet.png is 1024x1024", () => {
+test("sheet.png is 1024x512", () => {
   const b = readFileSync(new URL("../game/sprites/sheet.png", import.meta.url));
   assert.equal(b.readUInt32BE(16), 1024);
-  assert.equal(b.readUInt32BE(20), 1024);
+  assert.equal(b.readUInt32BE(20), 512);
 });
 
 test("light uv rects: three states each, inside the sheet, clear of vehicles and Kino", () => {
@@ -100,7 +101,7 @@ test("Kino's 40 fight cells are drawn in the free area of the sheet", () => {
 
 test("people.png holds the citizens' fight cells from 608", () => {
   const img = alphaOf("people.png");
-  assert.deepEqual([img.w, img.h], [2048, 2432]);
+  assert.deepEqual([img.w, img.h], [2048, 2688]);
   for (let i = 608; i < 608 + 60 * 10; i++) assertCell(img, i % 32, Math.floor(i / 32), `people cell ${i}`);
 });
 
@@ -145,8 +146,8 @@ test("six 32 px pigeon cells after Kino's fight cells, filled and off their bord
   assert.equal(PIGEON.length, 6);
   const img = alphaOf("sheet.png");
   PIGEON.forEach((r, i) => {
-    const x0 = r.u0 * 1024, y0 = r.v0 * 1024;
-    assert.deepEqual([x0, y0, r.u1 * 1024, r.v1 * 1024], [768 + i * 32, 448, 800 + i * 32, 480], `cell ${i}`);
+    const x0 = r.u0 * 1024, y0 = r.v0 * 512;
+    assert.deepEqual([x0, y0, r.u1 * 1024, r.v1 * 512], [768 + i * 32, 448, 800 + i * 32, 480], `cell ${i}`);
     let n = 0;
     for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
       if (img.at(x0 + x, y0 + y) < 128) continue;
@@ -192,16 +193,15 @@ test("the eight signs: 32x38 cells with a gutter in the block at x 896, y 0, fil
   }
 });
 
-test("dogs and cats: five coats each, eleven cells a coat, under the first 512 px and clear of the buses' corner", () => {
+test("dogs and cats: five coats each, eleven cells a coat, in people.png after the fight cells", () => {
   assert.deepEqual(Object.keys(PETS.dog), ["brown", "black", "spotted", "golden", "grey"]);
   assert.deepEqual(Object.keys(PETS.cat), ["grey", "orange", "black", "spotted", "siamese"]);
-  const img = alphaOf("sheet.png"), used = new Set();
+  const img = alphaOf("people.png"), used = new Set();
   for (const [kind, coats] of Object.entries(PETS)) for (const [name, first] of Object.entries(coats)) for (let k = 0; k < 11; k++) {
-    const i = first + k, col = petCol(i), row = petRow(i);
-    assert.ok(col >= 0 && col < 16 && row >= 8 && row < 16 && !(col < 4 && row < 12), `${kind} ${name} ${k} at ${col},${row}`);
-    used.add(`${col},${row}`);
-    assertCell(img, col, row, `${kind} ${name} ${k}`);
+    const i = first + k;
+    assert.ok(i >= 1216 && i < 32 * 42, `${kind} ${name} ${k} at ${i}`);
+    used.add(i);
+    assertCell(img, i % 32, Math.floor(i / 32), `${kind} ${name} ${k}`);
   }
   assert.equal(used.size, 110);
-  for (let y = 512; y < 768; y++) for (let x = 0; x < 256; x++) assert.ok(img.at(x, y) < 128, `the buses' corner at ${x},${y}`);
 });

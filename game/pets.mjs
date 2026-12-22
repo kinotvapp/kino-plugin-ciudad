@@ -6,7 +6,10 @@ import { hash, KIND, POSE } from "./citizens.mjs";
 const { WALK, CROSS, ROAD } = KIND;
 const OUT_WITH_DOG = 6; // of ten dog owners in the street; later their routine says (withDog)
 const RARE = new Set(["centro", "chapinero"]), RARE_CAT = 10; // one cat household in ten shows there
-const TRAIL = 64, STEP = 4, LAG = 20; // points kept of the owner's way, how far apart, and how far behind the dog stays
+const TRAIL = 64, STEP = 4; // points kept of the owner's way, and how far apart
+// Where the dog is seen: BESIDE them (left or right) when they go north or south, else BEHIND along the way; FAR behind
+// north or south where a wall leaves no room beside (their figure would hide it any closer).
+const BESIDE = 20, BEHIND = 22, FAR = 26;
 const SIT_MS = 1200, BARK_MS = 2000, GONE_MS = 30000, FLEE_MS = 1200, LOOK_PER_UPDATE = 4, BUCKET = 512;
 const FRONT = 0, SIDE = 1, BACK = 2;
 const STRAY_COATS = ["brown", "black", "spotted", "golden", "grey"];
@@ -22,7 +25,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   const random = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
   const pool = Array.from({ length: max }, () => ({ on: false, x: 0, y: 0, kind: "dog", coat: "brown", name: "", role: "own", owner: -1,
     view: FRONT, frame: 0, mirror: false, sit: false, t: 0, walked: 0, still: 0, ox: 0, oy: 0, hx: 0, hy: 0, tx: 0, ty: 0, mode: 0, home: null,
-    trail: new Float32Array(2 * TRAIL), head: 0, len: 0 }));
+    bx: 0, by: 0, off: 0, side: 1, lag: 0, trail: new Float32Array(2 * TRAIL), head: 0, len: 0 }));
   const known = new Map(); // id -> its pet, or null: whoIs is not asked twice
   const houses = new Map(); // bucket (a number: nothing is built per frame) -> [{ id, x, y, away }]
   for (const [key, entry] of Object.entries(people)) {
@@ -42,6 +45,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
     return c >= 0 && r >= 0 && c < cols && r < rows ? kinds[r * cols + c] : 0;
   };
   const walk = (x, y) => kindAt(x, y) === WALK;
+  const open = (x, y) => walk(x, y) || kindAt(x, y) === CROSS;
   const inRect = (a, x, y) => !!a && x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h;
   const hidden = (view, x, y) => first || !inRect(view, x, y);
 
@@ -96,7 +100,34 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
     api.bark = p;
   }
 
-  // ---- the dog with its owner: in their steps ----
+  // ---- the dog with its owner: in their steps, and shifted to their side ----
+  // follow() moves it along their way (bx, by); it is drawn `off` to the left or right of there.
+  function beside(p, o, dt) {
+    let want = 0;
+    p.lag = BEHIND;
+    if (Math.abs(p.hy) >= Math.abs(p.hx)) { // north, south or not yet known
+      const fits = (side) => open(o.x + side * BESIDE, o.y) && open(o.x + side * BESIDE, o.y + p.hy * 24);
+      if (!fits(p.side) && fits(-p.side)) p.side = -p.side;
+      if (fits(p.side)) { want = p.side * BESIDE; p.lag = 0; } else p.lag = FAR;
+    }
+    p.x = p.bx; p.y = p.by;
+    follow(p, o, dt);
+    p.bx = p.x; p.by = p.y;
+    const ease = 60 * dt / 1000;
+    p.off += Math.max(-ease, Math.min(ease, want - p.off));
+    while (p.off && !open(p.x + p.off, p.y)) p.off = Math.abs(p.off) <= 4 ? 0 : p.off - Math.sign(p.off) * 4;
+    p.x += p.off;
+    if (p.sit) face(p, o.x - p.x, 0);
+  }
+
+  // Where a dog joins its owner: beside them, else behind; null where neither is sidewalk.
+  function place(o) {
+    const side = random() < 0.5 ? -1 : 1;
+    for (const s of [side, -side]) if (open(o.x + s * BESIDE, o.y)) return { side: s, off: s * BESIDE, y: o.y };
+    for (const d of [-FAR, FAR]) if (open(o.x, o.y + d)) return { side, off: 0, y: o.y + d };
+    return null;
+  }
+
   function follow(p, o, dt) {
     const moved = Math.hypot(o.x - p.ox, o.y - p.oy);
     p.still = moved > 0.01 ? 0 : p.still + dt;
@@ -123,15 +154,15 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
       p.mode = p.mode === 0 && !fighting && walk(p.x, p.y) && walk(o.x, o.y) && random() < 0.4 ? 1 : 0;
       p.t = p.mode ? 1000 + random() * 1500 : 3000 + random() * 4000;
     }
-    if (p.mode === 1 && walk(o.x, o.y) && left < 4 * LAG) return rest(p, false);
+    if (p.mode === 1 && walk(o.x, o.y) && left < 4 * BEHIND) return rest(p, false);
     p.mode = 0;
-    if (left <= LAG) {
+    if (left <= p.lag + 0.5) {
       // Caught up: it waits, and sits once they stand.
       if (fighting) { face(p, o.x - p.x, o.y - p.y); return rest(p, false); }
-      if (p.still > SIT_MS) { face(p, o.x - p.x, 0); return rest(p, true); }
+      if (p.still > SIT_MS) return rest(p, true);
       return rest(p, p.sit);
     }
-    let room = Math.min(left - LAG, (left > 3 * LAG ? 150 : Math.min(150, 45 + left)) * dt / 1000);
+    let room = Math.min(left - p.lag, (left > 3 * BEHIND ? 150 : Math.min(150, 45 + left)) * dt / 1000);
     while (room > 1e-6) {
       const at = p.len ? 2 * ((p.head + TRAIL - p.len) % TRAIL) : -1;
       const tx = at < 0 ? o.x : p.trail[at], ty = at < 0 ? o.y : p.trail[at + 1], d = Math.hypot(tx - p.x, ty - p.y);
@@ -152,9 +183,11 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
       if (pet?.kind !== "dog" || !api.withDog(o.id) || !hidden(view, o.x, o.y)) continue;
       const p = slot(view, true);
       if (!p) return;
-      const side = walk(o.x - 14, o.y) ? -14 : walk(o.x + 14, o.y) ? 14 : 0; // beside them, not under them
-      start(p, "dog", pet.coat.key, pet.name, "own", o.x + side, o.y);
+      const at = place(o);
+      if (!at) continue;
+      start(p, "dog", pet.coat.key, pet.name, "own", o.x + at.off, at.y);
       p.owner = o.id; p.ox = o.x; p.oy = o.y; p.hx = 0; p.hy = 0;
+      p.side = at.side; p.off = at.off; p.bx = o.x; p.by = at.y;
     }
   }
 
@@ -270,7 +303,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
       if (p.role === "own") {
         let o = null;
         for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === p.owner) { o = citizens.at(i); break; }
-        if (o && o.sink === 0) follow(p, o, dtMs);
+        if (o && o.sink === 0) beside(p, o, dtMs);
         else if (!inRect(view, p.x, p.y)) away(p);
         else { bark(p); rest(p, false); } // they are gone in front of it: it stays, barking
       } else if (!inRect(area, p.x, p.y)) p.on = false;

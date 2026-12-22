@@ -161,3 +161,35 @@ test("strays: one for every 150 people, on sidewalks, most in the south", () => 
   assert.equal(at.length, 17);
   assert.ok(at.filter((p) => p.y > 0.6 * 3200).length >= 9);
 });
+
+test("the dog is seen beside its owner: not north or south of them when they walk or stand", () => {
+  const open = new Uint8Array(40 * 40).fill(WALK);
+  const pets = make({ kinds: open, cols: 40, rows: 40 }), o = person({ x: 400, y: 400 }), all = crowd(o);
+  tick(pets, { citizens: all });
+  const d = pets.list[0];
+  const seen = (what) => {
+    const dx = Math.abs(d.x - o.x), dy = Math.abs(d.y - o.y);
+    assert.ok(dx >= 18 || dy >= 25.5, `${what}: ${d.x - o.x}, ${d.y - o.y}`);
+    if (what !== "walking") assert.ok(dx <= 28 && dy <= 28, `${what}: far, ${dx}, ${dy}`);
+  };
+  seen("at first");
+  for (const [x, y] of [[600, 400], [600, 600], [300, 600], [300, 300]]) {
+    walkTo(pets, o, all, (o.x + x) / 2, (o.y + y) / 2);
+    let n = 0;
+    walkTo(pets, o, all, x, y, () => { if (n++ > 60) seen("walking"); });
+    for (let i = 0; i < 200; i++) tick(pets, { citizens: all });
+    seen(`standing at ${x},${y}`);
+  }
+});
+
+test("on a narrow sidewalk the dog stays off the wall: behind them along the way", () => {
+  const lane = Uint8Array.from({ length: 30 * 3 }, (_, i) => (i % 3 === 1 ? WALK : SOLID)); // one cell wide, north to south
+  const pets = make({ kinds: lane, cols: 3, rows: 30 }), o = person({ x: 48, y: 200 }), all = crowd(o);
+  tick(pets, { citizens: all });
+  const d = pets.list[0];
+  const check = () => assert.equal(lane[Math.floor(d.y / 32) * 3 + Math.floor(d.x / 32)], WALK, `${d.x},${d.y}`);
+  check();
+  walkTo(pets, o, all, 48, 600, check);
+  for (let i = 0; i < 300; i++) { tick(pets, { citizens: all }); check(); }
+  assert.ok(dist(d, o) >= 25.5 && dist(d, o) <= 30, `${dist(d, o)}`);
+});

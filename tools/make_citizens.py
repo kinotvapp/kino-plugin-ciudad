@@ -1,9 +1,13 @@
-"""Build game/sprites/people.png: 60 citizens assembled from parts, seen a bit from above; and game/looks.mjs: what each one wears.
+"""Build game/sprites/people.png: 60 citizens assembled from parts, seen a bit from above, and their dogs and cats; and
+game/looks.mjs: what each one wears and where the pets are.
 
-Sheet: 32 cols x 38 rows of 64x64, cell i = row * 32 + col; cells 600-607 and 1208-1215 are empty.
+Sheet: 32 cols x 42 rows of 64x64, cell i = row * 32 + col; cells 600-607 and 1208-1215 are empty.
   Look 0..59:  i = look * 10 + d * 2 + step; d = s, se, e, ne, n; step 0 idle, 1 step.
   Fighting:    i = 608 + look * 10 + side * 3 + pose; side = s, e, n; pose 0 guard, 1 punch, 2 hurt.
                i = 608 + look * 10 + 9: down (the hurt figure facing e, on its back).
+  Dogs and cats: from 1216, eleven cells a coat (PETS in looks.mjs). Art: tools/props/dog-sheet.png and cat-sheet.png
+  (4x3: stand, step, other step, sit x front, right side, back; markers: fur yellow, ears and patches red, collar blue;
+  white and black stay). The sitting back view is left out.
 A missing fight-N.png or heads-hurt.png / heads-angry.png falls back to the art there is.
 Saved as a 256-colour palette PNG with hard alpha.
 
@@ -21,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "citizens"
 OUT = ROOT / "game" / "sprites" / "people.png"
 LOOKS_OUT = ROOT / "game" / "looks.mjs"
-CELL, COLS, ROWS, FEET = 64, 32, 38, 60
+CELL, COLS, ROWS, FEET = 64, 32, 42, 60
 LOOKS, DIRS, STEPS = 60, 5, 2
 FIGHT0, FIGHT_PER_LOOK, SIDES = 608, 10, (0, 2, 4)  # sides are the source columns s, e, n
 MAX_BYTES = 1_300_000
@@ -36,6 +40,20 @@ NAMES = dict(zip(SKIN + HAIR + TOP + BOTTOM, [
     "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "white",
     "navy", "charcoal", "brown", "khaki", "wine", "olive"], strict=True))
 OUTFITS, HEADS = ["pants", "dress", "skirt", "shorts"], ["short", "long", "curly", "cap"]  # body-N.png, the rows of heads-1.png
+PET_ART = {"dog": ROOT / "tools" / "props" / "dog-sheet.png", "cat": ROOT / "tools" / "props" / "cat-sheet.png"}
+PET_HEIGHT = {"dog": 52, "cat": 40}  # px of the standing front figure in its 64 px cell: 26 u and 20 u
+PET_FIGURES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)  # the sitting back view (11) is left out: the side one serves
+PET_FEET = 60  # the people's feet line
+# coat key (identity-data.mjs) -> fur, patches, collar
+PET_COATS = {
+    "dog": {"brown": ((196, 132, 72), (120, 72, 36), (200, 40, 40)), "black": ((52, 50, 54), (150, 92, 48), (40, 120, 220)),
+            "spotted": ((236, 226, 208), (188, 124, 62), (40, 160, 90)), "golden": ((226, 178, 104), (200, 140, 70), (200, 40, 40)),
+            "grey": ((140, 142, 150), (82, 84, 92), (240, 190, 40))},
+    "cat": {"grey": ((128, 132, 142), (84, 88, 98), (200, 40, 40)), "orange": ((230, 150, 66), (190, 104, 34), (40, 120, 220)),
+            "black": ((50, 48, 54), (84, 80, 88), (200, 40, 40)), "spotted": ((240, 234, 222), (206, 146, 80), (40, 160, 90)),
+            "siamese": ((226, 208, 180), (96, 68, 52), (40, 160, 200))},
+}
+PET0 = 1216  # the first pet cell: the row after the last fight cell
 MARKERS = ["#FFD800", "#E00000", "#00C800", "#0050FF"]
 
 
@@ -110,6 +128,79 @@ def art(name, cols, rows, fallback, what):
     return fallback
 
 
+def pet_figures(path):
+    """The twelve figures of a marker sheet, in reading order, hard alpha (drops the glow), cropped."""
+    art = Image.open(path).convert("RGBA")
+    out = []
+    for i in range(12):
+        x, y = i % 4, i // 4
+        a = np.array(art.crop((x * art.width // 4, y * art.height // 3, (x + 1) * art.width // 4, (y + 1) * art.height // 3)))
+        a[a[:, :, 3] < 200] = 0
+        a[a[:, :, 3] > 0, 3] = 255
+        g = Image.fromarray(a)
+        out.append(g.crop(g.getbbox()))
+    return out
+
+
+def markers(rgb):
+    """(fur, patches, collar) masks of the marker art, by hue."""
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    hi = rgb.max(-1)
+    paint = (hi - rgb.min(-1)) > 0.4 * np.maximum(hi, 1)
+    blue = paint & (b > r)
+    red = paint & ~blue & (g < r * 0.45)
+    return paint & ~blue & ~red, red, blue
+
+
+def coat(figure, colours):
+    """The figure in one coat, the shading kept."""
+    a = np.array(figure).astype(float)
+    hi = a[..., :3].max(-1)
+    out = a.copy()
+    for mask, colour, ref in zip(markers(a[..., :3]), colours, (255, 220, 255)):
+        out[mask, :3] = np.array(colour) * np.clip(hi[mask] / ref, 0, 1)[:, None]
+    return Image.fromarray(np.round(out).astype(np.uint8))
+
+
+def pet_cells(kind):
+    """{coat: eleven 64 px cells}. One scale a kind; feet on one line; the frames of a view keep the collar in one place,
+    so the body does not shake as the legs move."""
+    art = pet_figures(PET_ART[kind])
+    k = PET_HEIGHT[kind] / art[0].height
+    collar = [np.nonzero(markers(np.array(f)[..., :3].astype(float))[2])[1].mean() for f in art]
+    at = {}
+    for view in (PET_FIGURES[0:4], PET_FIGURES[4:8], PET_FIGURES[8:]):
+        rel = [-collar[i] * k for i in view]  # left edge of each frame, seen from the collar
+        anchor = (CELL - max(r + art[i].width * k for r, i in zip(rel, view)) - min(rel)) / 2
+        at.update({i: min(max(round(anchor + r), 1), CELL - 1 - round(art[i].width * k)) for r, i in zip(rel, view)})
+    out = {}
+    for name, colours in PET_COATS[kind].items():
+        cells = []
+        for i in PET_FIGURES:
+            g = coat(art[i], colours)
+            g = g.resize((round(g.width * k), round(g.height * k)), Image.LANCZOS)
+            assert g.width <= CELL - 2 and g.height <= PET_FEET - 1, f"{kind} figure {i} does not fit: {g.size}"
+            cell = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
+            cell.alpha_composite(g, (at[i], PET_FEET - g.height))
+            a = np.array(cell)
+            a[a[:, :, 3] < 128] = 0
+            a[a[:, :, 3] > 0, 3] = 255
+            cells.append(Image.fromarray(a))
+        out[name] = cells
+    return out
+
+
+def pet_first():
+    """{kind: {coat: its first cell}}."""
+    out, n = {}, PET0
+    for kind, coats in PET_COATS.items():
+        out[kind] = {}
+        for name in coats:
+            out[kind][name] = n
+            n += len(PET_FIGURES)
+    return out
+
+
 def choices():
     """(skin, hair or cap, top, bottom) of every look: the one draw behind the sheet and looks.mjs."""
     rng, out = random.Random(7), []
@@ -130,7 +221,10 @@ def looks_module():
         sex = "f" if outfit in ("dress", "skirt") or head == "long" else "m"
         lines.append(f'  {{ sex: "{sex}", outfit: "{outfit}", head: "{head}", skin: "{skin}", {"cap" if head == "cap" else "hair"}: "{hair}", '
                      f'top: "{top}", bottom: "{bottom}" }},')
-    return "\n".join([*lines, "];", ""]).encode()
+    lines += ["];", "// Dogs and cats, facing right in the side view: the first of each coat's eleven cells (front stand, step, other step,",
+              "// sit; side the same; back stand, step, other step).", "export const PETS = {"]
+    lines += [f"  {kind}: {{ " + ", ".join(f"{name}: {first}" for name, first in coats.items()) + " }," for kind, coats in pet_first().items()]
+    return "\n".join([*lines, "};", ""]).encode()
 
 
 def render():
@@ -171,10 +265,14 @@ def render():
         sheet.alpha_composite(g, (cx + x, cy + bottom - h))
     if shrunk:
         print(f"{len(shrunk)} fight cells shrunk to fit, the most to {min(shrunk):.3f}")
+    for kind, coats in pet_first().items():
+        for name, cells in pet_cells(kind).items():
+            for i, cell in enumerate(cells, coats[name]):
+                sheet.alpha_composite(cell, cell_box(i)[:2])
     a = np.array(sheet)
     solid = a[:, :, 3] >= 128  # hard alpha
     # Only the opaque pixels are quantized; index 0 is transparent. An RGBA octree speckles the flat colours.
-    # The palette comes from the walking cells alone, so the fight cells cannot shift their colours.
+    # The palette comes from the walking cells alone, so the fight and pet cells cannot shift their colours.
     walk = solid.copy()
     walk[FIGHT0 // COLS * CELL:] = False
     q = Image.fromarray(a[walk][None, :, :3]).quantize(colors=255, method=Image.Quantize.MEDIANCUT, kmeans=3,
@@ -210,10 +308,11 @@ def check():
     cells = [np.asarray(im.crop(cell_box(i))) for i in range(COLS * ROWS)]
     markers = np.array([rgb(m) for m in MARKERS])
     tallest = 0
+    PETS_CELLS = sum(len(c) for c in PET_COATS.values()) * len(PET_FIGURES)
     for i, cell in enumerate(cells):
         a = cell[:, :, 3]
         walking = i < LOOKS * DIRS * STEPS
-        if not walking and not FIGHT0 <= i < FIGHT0 + LOOKS * FIGHT_PER_LOOK:
+        if not walking and not FIGHT0 <= i < FIGHT0 + LOOKS * FIGHT_PER_LOOK and not PET0 <= i < PET0 + PETS_CELLS:
             assert not a.any(), f"cell {i} should be empty"
             continue
         assert a.any(), f"empty cell {i}"
