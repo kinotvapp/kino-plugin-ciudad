@@ -6,10 +6,11 @@ import { MOODS } from '../game/vehicles.mjs';
 
 function fakeTarget() {
   const l = {};
-  const fire = (t, id, x, y) => l[t]?.forEach((f) => f({ pointerId: id, clientX: x, clientY: y, pointerType: 'touch' }));
+  const fire = (t, id, x, y) => l[t]?.forEach((f) => f({ type: t, pointerId: id, clientX: x, clientY: y, pointerType: 'touch' }));
   return {
     addEventListener(t, f) { (l[t] ||= []).push(f); }, removeEventListener() {},
     down: (id, x, y) => fire('pointerdown', id, x, y), move: (id, x, y) => fire('pointermove', id, x, y), up: (id, x, y) => fire('pointerup', id, x, y),
+    cancel: (id, x, y) => fire('pointercancel', id, x, y),
   };
 }
 // 6 units a character; records text, images and the panel's corners.
@@ -78,12 +79,73 @@ test('a calm person has no sign and no mood colour', () => {
 test('a drag, a long press and a tap on nobody do not open', () => {
   const { target, card } = make();
   target.down(1, 400, 200); target.move(1, 415, 200); target.move(1, 400, 200); target.up(1, 400, 200);
+  assert.equal(card.id, -1, 'dragged away and back');
   target.down(1, 400, 200); target.up(1, 412, 200);
+  assert.equal(card.id, -1, 'lifted too far');
   target.down(1, 400, 200); card.update(301); target.up(1, 400, 200);
+  assert.equal(card.id, -1, 'held too long');
   target.down(1, 250, 50); target.up(1, 250, 50);
   assert.equal(card.id, -1);
   target.down(1, 400, 200); target.move(1, 409, 200); card.update(300); target.up(1, 409, 200);
   assert.equal(card.id, 1, 'within 10 units and 300 ms');
+});
+
+test('a touch the system cancels is not a tap', () => {
+  const { target, card } = make();
+  target.down(1, 400, 200); target.cancel(1, 400, 200);
+  assert.equal(card.id, -1);
+  target.down(1, 400, 200); target.up(1, 400, 200);
+  assert.equal(card.id, 1);
+});
+
+test('a second finger on a held button is not a tap', () => {
+  const { target, card } = make({ before: (P) => { const b = touchButton({ pointers: P, r: 30 }); b.x = 400; b.y = 200; } });
+  target.down(1, 400, 200);
+  target.down(2, 405, 200); target.up(2, 405, 200);
+  assert.equal(card.id, -1);
+});
+
+test('not visible when the finger lifts: nothing opens', () => {
+  let on = true;
+  const { target, card, opened } = make({ visible: () => on });
+  target.down(1, 400, 200); on = false; target.up(1, 400, 200);
+  assert.equal(card.id, -1);
+  assert.deepEqual(opened, []);
+});
+
+test('no lines, no card; an open one closes', () => {
+  let text = CARD;
+  const target = fakeTarget(), P = pointers({ target }), opened = [];
+  const card = createCard({ pointers: P, personAt: (x) => (x < 450 ? 1 : 2), lines: () => ({ card: text, mood: null }), onOpen: (id) => opened.push(id) });
+  const tap = (x) => { target.down(1, x, 200); target.up(1, x, 200); };
+  tap(400);
+  text = [];
+  tap(500);
+  assert.equal(card.id, -1);
+  tap(400);
+  assert.equal(card.id, -1);
+  assert.deepEqual(opened, [1]);
+});
+
+test('the beak points at the person, down from above and up from below', () => {
+  for (const [y, headY, side] of [[200, 180, 1], [40, 20, -1]]) {
+    const { card, tap } = make();
+    tap(400, 200);
+    card.place(40, y, headY); // well off the panel's middle
+    const { points } = paint(card);
+    const tip = points.find(([x, py]) => x === 40 && points.every((p) => (p[1] - py) * side <= 0));
+    assert.ok(tip, `no tip ${side > 0 ? 'under' : 'over'} the panel`);
+    assert.ok(points.filter((p) => p[1] === tip[1]).length === 1 && (y - tip[1]) * side > 0);
+  }
+});
+
+test('happy has its own colour and sign', () => {
+  const { card, tap } = make({ mood: 'happy' });
+  tap(400, 200);
+  card.place(400, 200, 180);
+  const { texts, images } = paint(card);
+  assert.equal(texts[1].style, '#d6ee6b');
+  assert.deepEqual(images[0].slice(1, 3), [MOODS.happy.x, MOODS.happy.y]);
 });
 
 test('a tap the stick, a button or the HUD corner claimed does not open', () => {
@@ -209,6 +271,9 @@ test('dirty on opening, closing and moving a pixel or more, not otherwise', () =
   assert.equal(card.dirty, false);
   card.place(401, 200, 180);
   assert.equal(card.dirty, true);
+  paint(card);
+  card.place(401, 200, 179);
+  assert.equal(card.dirty, true, 'only the head moved');
   paint(card);
   card.hide();
   assert.equal(card.dirty, true);

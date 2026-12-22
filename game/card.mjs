@@ -7,7 +7,7 @@ const SIGN_W = 12, SIGN_H = SIGN_W * 38 / 32, SIGN_ROOM = SIGN_W + 3;
 // The corners where the thumb walks and where the fist button is (fight-hud.mjs).
 const THUMB = 130, FIST = 76;
 const PANEL = "rgba(16,19,28,0.92)", BORDER = "rgba(255,255,255,0.2)";
-const MOOD_COLOURS = { sad: "#7ab8ff", angry: "#ff6b6b", scared: "#ffe58a" };
+const MOOD_COLOURS = { sad: "#7ab8ff", angry: "#ff6b6b", scared: "#ffe58a", happy: "#d6ee6b" };
 const fontOf = (i) => (i ? "11px sans-serif" : "bold 13px sans-serif");
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -57,7 +57,7 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
       const t = taps.get(q.id);
       if (!t) return;
       taps.delete(q.id);
-      if (visible() && clock - t.at <= TAP_MS && Math.hypot(q.x - t.x, q.y - t.y) <= TAP_MOVE) tapped(t.x, t.y);
+      if (!q.cancelled && visible() && clock - t.at <= TAP_MS && Math.hypot(q.x - t.x, q.y - t.y) <= TAP_MOVE) tapped(t.x, t.y);
     }),
   ];
 
