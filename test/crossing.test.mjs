@@ -169,8 +169,9 @@ function simulate({ junction, seed, count = 20, looks = true }) {
 }
 
 test("real traffic for 3 minutes: people cross and no moving car touches them", () => {
-  // The last two are by avenues three cells wide, where cars that set off late used to reach the last lane.
-  for (const [junction, seed, count, avenue] of [[[56, 16], 1, 20, 0], [[91, 30], 2, 20, 0], [[20, 70], 3, 20, 0], [[56, 55], 19, 40, 1], [[56, 94], 18, 20, 1]]) {
+  // The last two are by avenues three cells wide, with seeds in which cars that set off late reach the last lane if
+  // people allow only the time for two cells.
+  for (const [junction, seed, count, avenue] of [[[56, 16], 1, 20, 0], [[91, 30], 2, 20, 0], [[20, 70], 3, 20, 0], [[56, 55], 16, 40, 1], [[56, 94], 7, 20, 1]]) {
     const { crossed, overlaps } = simulate({ junction, seed, count });
     assert.ok(crossed[2] > 50 && crossed[3] >= avenue * 30, `junction ${junction}: only ${JSON.stringify(crossed)} crossed`);
     assert.equal(overlaps, 0, `junction ${junction}: overlaps in ${JSON.stringify(crossed)} crossings`);
