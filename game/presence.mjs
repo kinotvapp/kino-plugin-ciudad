@@ -184,7 +184,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     }
     if (r.stray) return;
     if (s.inside) { if ((r.waited += dt) > BUS_MS) walkOn(r); return; } // at a stop
-    r.at += dt * (r.at < now ? HURRY : 1);
+    if (r.at < now) r.at = Math.min(now, r.at + dt * HURRY); // never ahead of the clock, which stands while Kino talks // never ahead of the clock, which stands while Kino talks
     if (r.at >= s.to) return advance(r);
     if (!nextTo(p, s.place, r.range + 4)) citizens.halt(p); // driven off: back again
     else if (tick && p.range === 1) settle(r); // keeps up with whom they are with
@@ -380,7 +380,11 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     else if (linked && r.id > p.mateId && !m) citizens.pair(p, null);
   }
 
+  // The moment of their day they are living, or null while nobody knows it.
+  function time(id) { const r = lives.get(id); return r?.s && !r.stray ? Math.max(r.s.from, Math.min(r.at, r.s.to - 1)) : null; }
+
   return {
+    time,
     /** Every frame, after citizens.update. ms: the clock's; area: where people live; view: what the camera shows and a margin; unseen: the
      *  screen is black. */
     update(dt, ms, area, view, unseen = false) {
@@ -441,8 +445,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     },
     /** What they are at, in words, { es, en }; null while nobody knows. */
     says(id) {
-      const r = lives.get(id);
-      return r?.s && !r.stray ? routines.sayStage(r, Math.max(r.s.from, Math.min(r.at, r.s.to - 1))) : null;
+      const at = time(id);
+      return at === null ? null : routines.sayStage(lives.get(id), at);
     },
     /** The like they do on a day, { key, from, to }, or false for none; undefined while nobody knows. */
     liked(id, day) {

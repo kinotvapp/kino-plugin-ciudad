@@ -1,7 +1,7 @@
 // talking.mjs on stand-ins: who can be talked to, the box and when it closes. What is said is talk.test.mjs's.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { POSE } from "../game/citizens.mjs";
+import { DOORWAY, POSE } from "../game/citizens.mjs";
 import { createTalking } from "../game/talking.mjs";
 import { pointers } from "../game/kit/touch.mjs";
 
@@ -18,11 +18,13 @@ function setup({ turns = {}, make: maker } = {}) {
   const citizens = { get count() { return 2; }, at: (i) => [person, other][i], held: () => held, inStreet: () => street,
     hold(q, by) { held = true; q.by = by; }, release(q) { released++; held = false; q.by = null; } };
   const city = { citizens, fight: { foe: null, busy: false }, brawls: { against: (id) => (id === person.id ? rival : rivals.get(id) ?? -1) }, purse: { bending: false },
-    people: { find: (id) => [person, other].find((q) => q.id === id) ?? null, who: () => ({ first: "Maritza", last: "Martínez Díaz" }), gone: () => false, facts: () => "", here: () => null, money: {} } };
-  const kino = { x: 0, y: 0, alive: true }, health = { value: 100 };
+    people: { find: (id) => [person, other].find((q) => q.id === id) ?? null, who: () => ({ first: "Maritza", last: "Martínez Díaz" }), gone: () => false, facts: () => "", here: () => null, money: {}, did: (q) => (did.push(q.id), null) },
+    routines: {}, presence: { time: () => own } };
+  const kino = { x: 0, y: 0, alive: true }, health = { value: 100 }, did = [];
+  let given = null, own = 0;
   let talk, said = [], left = 0;
   const open = { state: "open", line: LONG, after: null, options: [0, 1, 2, 3].map(() => ({ text: OPTION })), mood: "happy", ...turns.open };
-  const make = () => (talk = {
+  const make = (o) => (given = o, talk = {
     turn: null,
     open() { return (this.turn = open); },
     choose(n) { said.push(n); return (this.turn = { state: "thinking", said: OPTION, options: [] }); },
@@ -38,14 +40,14 @@ function setup({ turns = {}, make: maker } = {}) {
   const draw = (w = 640, h = 360) => { texts.length = 0; talking.draw(ctx, w, h); return texts.map((x) => x.s).join(" "); };
   const tap = (x, y) => { for (const type of ["pointerdown", "pointerup"]) for (const f of listeners[type] ?? []) f({ pointerId: 1, pointerType: "touch", clientX: x, clientY: y }); };
   return { P, talking, person, other, rivals, target, listeners, city, kino, get measured() { return measured; }, get released() { return released; }, health, stick, run, draw, tap, texts, said, get talk() { return talk; }, get left() { return left; },
-    set held(v) { held = v; }, set street(v) { street = v; }, set rival(v) { rival = v; } };
+    did, get given() { return given; }, set own(v) { own = v; }, set held(v) { held = v; }, set street(v) { street = v; }, set rival(v) { rival = v; } };
 }
 
 test("who can be talked to: within 45, on their feet, calm, off the street and nobody's", () => {
   const s = setup(), { talking, person, city, kino } = s;
   assert.ok(talking.can(7));
   assert.ok(!talking.can(8), "too far");
-  for (const [key, value] of [["x", 46], ["sink", 0.1], ["out", 1], ["scared", 1], ["after", 1], ["pose", POSE.DOWN]]) {
+  for (const [key, value] of [["x", 46], ["sink", 0.1], ["out", 1], ["scared", 1], ["after", 1], ["pose", POSE.DOWN], ["move", DOORWAY]]) {
     const was = person[key];
     person[key] = value;
     assert.ok(!talking.can(7), key);
@@ -58,6 +60,26 @@ test("who can be talked to: within 45, on their feet, calm, off the street and n
     assert.ok(!talking.can(7));
     undo();
   }
+});
+
+test("the talk is about the moment of their day they are living, which only presence.mjs knows; when it does not, about none", () => {
+  for (const own of [5000, null]) {
+    const s = setup();
+    s.own = own;
+    s.talking.start(7);
+    const { ctx } = s.given;
+    assert.deepEqual([ctx.at?.(), ctx.routines], own === null ? [undefined, undefined] : [own, s.city.routines]);
+    ctx.cheer({ id: 7 }, 0);
+    assert.ok(s.did.includes(7), "what they really did, not what they meant to");
+  }
+});
+
+test("the picture is held between the two of them", () => {
+  const s = setup();
+  s.kino.y = 0; s.person.y = 30;
+  assert.equal(s.talking.middle, 0);
+  s.talking.start(7);
+  assert.equal(s.talking.middle, 15);
 });
 
 test("both stand face to face, and it closes by itself when something happens", () => {

@@ -5,6 +5,7 @@
 //   now() -> clock.ms    memory: createMemory
 //   person(id) -> whoIs  gone(id) -> they drowned    money: createMoney    films: createFilms    routines: createRoutines
 //   here: places.whereIs of where they stand         about(lang) -> describe()'s `facts` of this person, for ClaudIA
+//   at() -> the moment of their day they are living, by `routines`: on the street they are behind the clock. now() without it
 //   cheer(who, ms) -> { key, since } or null: the hobby they have really done (needs.mjs's when not given)
 //   heard: a Map that this module fills, given again to every conversation, so that two people in a row do not say the same
 //
@@ -149,7 +150,7 @@ function caseOf(who, ctx) {
   const talks = records.find((e) => e.what === "talked" && e.about), sorry = records.find((e) => e.what === "apologised"), today = (e) => !!e && Math.floor(e.at / DAY) === day;
   const women = woman && mate?.sex === "f", [, helloEs, helloEn] = HELLO.find(([until]) => hour < until);
   return {
-    who, ctx, person, gone, memory, records, recent, moods, ms, day, minute, hour, weekday: (day % 7 + 7) % 7, woman, form: who.speech.form, age: who.age, stratum: who.lives.stratum, zone: who.lives.key,
+    who, ctx, person, gone, memory, records, recent, moods, ms, at: ctx.at?.() ?? ms, day, minute, hour, weekday: (day % 7 + 7) % 7, woman, form: who.speech.form, age: who.age, stratum: who.lives.stratum, zone: who.lives.key,
     kind: who.job.kind, hours: who.job.hours, athome: who.job.at === "home", cinema: who.job.place === "cine", films: !!ctx.films?.wants(who), family, mate: lost ? null : mate, partner: mate, lost, married: who.spouse !== null && !lost, past: family.past, bothWomen: women,
     pet: who.pet, dog: who.pet?.kind === "dog", cat: who.pet?.kind === "cat", feels: memory?.feels(who.id) ?? 0, harm, sore, sorryToday: today(sorry) && sorry.at >= last, since: Math.floor(last / DAY), sameDay: Math.floor(last / DAY) === day || ms - last < 12 * HOUR, justLost: !!loss && memory.age(loss) < 2 * DAY, byKino: !!recent("robbed", 1, isKino), broke: !!ctx.money?.robbed(who.id), talked: records.some((e) => e.what === "talked"),
     last: talks && { ...talks.about, today: today(talks) }, mourning: moods.some((m) => m.cause === "loss"), low: moods.some((m) => m.kind === "sad" || (!isKino(m.by) && m.kind !== "happy")), birthday: daysTo(birthdayOf(who.id), ms) === 0,
@@ -233,9 +234,9 @@ const WHEN = {
   seeking: (c) => c.kind === "seeking" && { weight: 40, facts: [both(`Busca trabajo de ${c.who.job.trade.title.es}`, `Looking for work as ${withA(c.who.job.trade.title.en)}`)], s: { trade: c.who.job.trade.title, a_trade: both("", withA(c.who.job.trade.title.en)) } },
   errand: (c) => {
     const { routines } = c.ctx;
-    if (!routines || routines.stageAt(c.who, c.ms).what === "sleep") return null;
-    const stage = routines.sayStage(c.who, c.ms, { spoken: true }), goal = routines.goalOf(c.who, c.day), later = goal && goal.from > c.ms, done = goal && goal.until <= c.ms;
-    const facts = [routines.sayStage(c.who, c.ms), goal && both(`Hoy sale ${goal.why.es}`, `Today is going out ${goal.why.en}`)].filter(Boolean);
+    if (!routines || routines.stageAt(c.who, c.at).what === "sleep") return null;
+    const stage = routines.sayStage(c.who, c.at, { spoken: true }), goal = routines.goalOf(c.who, Math.floor(c.at / DAY)), later = goal && goal.from > c.at, done = goal && goal.until <= c.at;
+    const facts = [routines.sayStage(c.who, c.at), goal && both(`Hoy sale ${goal.why.es}`, `Today is going out ${goal.why.en}`)].filter(Boolean);
     return { weight: 60, fresh: true, facts, s: { stage, why: later ? goal.why : "", did: done ? goal.why : "" }, with: { free: !goal } };
   },
   visit: (c) => !c.ctx.routines && c.who.visitor && c.who.reason && { weight: 34, facts: [both(`No vive aquí: ${c.who.reason.es}`, `Does not live here: ${c.who.reason.en}`)], s: { reason: myOwn(c.who.reason) } },
@@ -450,11 +451,11 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
   function due() {
     const { routines } = city, set = (kind, s = {}) => ({ kind, own: { ...c, s: { ...c.s, ...s } } });
     if (routines) {
-      const stage = routines.stageAt(who, c.ms), then = stage.start ? stage : routines.stageAt(who, stage.to), next = then.start ? then.for : then, near = stage.to - c.ms <= 15 * MIN;
+      const stage = routines.stageAt(who, c.at), then = stage.start ? stage : routines.stageAt(who, stage.to), next = then.start ? then.for : then, near = stage.to - c.at <= 15 * MIN, start = then.start ? then.to : then.from;
       const hurry = near && stage.what !== "work" && next.key !== "round" && (PUNCTUAL.has(next.what) || PUNCTUAL.has(next.key));
-      if (hurry && next.what === "work") return set(c.kind === "study" ? "study" : "work", { at: sayAt(then.start ? then.to : then.from) });
+      if (hurry && next.what === "work") return set(c.kind === "study" ? "study" : "work", { [start < c.ms ? "since" : "at"]: sayAt(start) });
       // Where they are off to is only said of a way, and when Kino has not been told.
-      const off = then.start && !today.has("errand") ? routines.sayStage(who, stage.start ? c.ms : stage.to, { spoken: true }) : null;
+      const off = then.start && !today.has("errand") ? routines.sayStage(who, stage.start ? c.at : stage.to, { spoken: true }) : null;
       return near || stage.start ? { ...(off && /^(?:Voy|Llevo) /.test(off.es) ? set("stage", { next: off }) : set("any")), only: !hurry } : null;
     }
     if (c.weekday < 5 && (c.kind === "work" || c.kind === "study")) {

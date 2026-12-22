@@ -451,6 +451,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     const i = r * cols + c;
     p.halt = 0;
     if (p.lost) { p.wait = ASK_MS; return; }
+    // Kino talks with whom they walk with: they wait, clear of the crosswalk.
+    if (p.mate?.id === p.mateId && p.mate.by === "talk" && kinds[i] === WALK && !mouth(i)) { p.dir = dirIndex(p.mate.x - p.x, p.mate.y - p.y); p.wait = ASK_MS; return; }
     // The first of two waits for the other, clear of the crosswalk.
     if (p.leads && p.mate?.id === p.mateId && p.mate.way) {
       if ((p.mate.x - p.x) ** 2 + (p.mate.y - p.y) ** 2 <= APART * APART) p.alone = 0;

@@ -45,7 +45,7 @@ function world(days, { known = () => true, gone = () => false, asleep = false, c
     // Runs so long; whoever is in view must have walked there, or have come from behind a wall, and goes the same ways.
     run(ms, each = () => {}) {
       for (let t = 0; t < ms; t += 20) {
-        g.ms += 20;
+        if (!g.stopped) g.ms += 20; // while Kino talks the clock stands, and everybody goes on walking
         citizens.update(20, FAR, area, view); presence.update(20, g.ms, area, view); citizens.fill(area.x > view.x ? area : { x: -9, y: -9, w: 0, h: 0 });
         const now = new Set();
         for (const p of g.people) {
@@ -194,6 +194,39 @@ test("what happens to them changes their day: as soon as it is known they turn r
   assert.ok(g.run(40000, () => !g.find(7)) > 0, "never home");
   assert.ok(g.presence.where(7).inside && g.presence.where(7).stage.what === "home" && x > at(92).x);
   assert.deepEqual(g.bad, []);
+});
+
+test("while the clock stands nobody's day goes on: those who stay stay, and nothing begins before its time", () => {
+  const way = walk(PARK, house(48), 6), g = world({ 7: [stage("park", PARK, -999, 6), way, indoors("home", house(48), (way.to - NINE) / MIN, 1e6)], 48: [stage("near", house(96), -999, 20), indoors("home", house(96), 20, 1e6)] });
+  g.presence.warm(g.ms, 3200, 200);
+  g.presence.fill(g.area, g.view);
+  g.run(2000);
+  const [a, b] = [7, 48].map((id) => g.presence.lives.get(id));
+  assert.ok(a.p && b.p);
+  g.stopped = true;
+  g.run(60000, () => { for (const r of [a, b]) { assert.ok(r.at <= g.ms, `${r.id} is ${r.at - g.ms} ms ahead of the clock`); assert.ok(r.s.from <= g.ms); } });
+  assert.deepEqual([a.s.what, b.s.what], ["park", "near"]);
+  g.stopped = false;
+  const left = g.run(8000, () => a.s.what === "way");
+  assert.ok(left >= 3900 && left < 4300, `set off after ${left} ms of the four that were left`);
+  assert.deepEqual(g.bad.filter((x) => /twice|nobody|vanish/.test(x)), []);
+});
+
+test("held for a talk while the clock stands, they are at the same moment of their day afterwards, and go on to where they were going", () => {
+  const g = world({ 7: toWork(7, 5, 92, 120) });
+  assert.equal(g.presence.time(7), null, "nobody knows yet");
+  g.run(9000);
+  const p = g.find(7), r = g.presence.lives.get(7), at0 = g.presence.time(7);
+  assert.ok(at0 > NINE && at0 <= g.ms && r.s.what === "way");
+  g.citizens.hold(p, "talk"); g.stopped = true;
+  g.run(45000);
+  assert.deepEqual([g.presence.time(7), g.find(7) === p, p.way !== null], [at0, true, true]);
+  g.citizens.release(p); g.stopped = false;
+  assert.ok(g.run(60000, () => !g.find(7)) > 0, "never got there");
+  g.run(9000);
+  assert.deepEqual([g.presence.where(7).stage.what, g.presence.where(7).inside, g.bad], ["work", true, []]);
+  r.stray = true;
+  assert.equal(g.presence.time(7), null, "somebody on their way to where they should be does not live it yet");
 });
 
 test("the drowned have no day, no place and no record", () => {

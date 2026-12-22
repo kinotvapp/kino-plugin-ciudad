@@ -1,8 +1,9 @@
 // Talking with somebody, on screen: who can be talked to, both standing face to face, the box at the bottom and when it
 // closes. What is said is talk.mjs's. The kit's dialogue is not used: its choices are one column above the box that does not
 // wrap them, four of them a thumb can hit do not fit a phone in landscape.
-import { POSE } from "./citizens.mjs";
+import { DOORWAY, POSE } from "./citizens.mjs";
 import { measure } from "./kit/text.mjs";
+import { cheer } from "./needs.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { dirIndex } from "./walker.mjs";
 
@@ -26,7 +27,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
   const wrapped = { text: null, options: null, w: 0, said: [], lines: [], rows: [] };
   const split = (s) => s.replace(LONG_WORD, "$1 "); // a word without end would leave the box
   const dots = () => (waited < DOTS_MS ? 0 : 1 + Math.floor(waited / DOTS_MS) % 3);
-  const talkable = (q, c) => q.sink === 0 && !(q.out > 0) && !(q.scared > 0) && !(q.after > 0) && q.pose === POSE.NONE && c.brawls.against(q.id) < 0;
+  const talkable = (q, c) => q.sink === 0 && !(q.out > 0) && !(q.scared > 0) && !(q.after > 0) && q.pose === POSE.NONE && q.move !== DOORWAY && c.brawls.against(q.id) < 0;
   const calm = (c) => kino.alive && !c.fight.foe && !c.fight.busy && !c.purse.bending;
   const apart = (q) => Math.hypot(q.x - kino.x, q.y - kino.y);
 
@@ -106,6 +107,8 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     get on() { return talk !== null; },
     /** How far up the camera's picture goes, as a part of its height, so that both are seen over the box. */
     get lift() { return lift; },
+    /** How far below Kino is the middle between the two. */
+    get middle() { return p ? (p.y - kino.y) / 2 : 0; },
     /** Where Kino looks while they talk. */
     get dir() { return p ? dirIndex(p.x - kino.x, p.y - kino.y) : -1; },
     /** Whom they talk with, or -1. */
@@ -126,10 +129,11 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       const c = city();
       p = c.people.find(who); id = who;
       c.citizens.hold(p, "talk");
-      const person = c.people.who(who);
+      const person = c.people.who(who), at = c.presence.time(who); // the clock stands while they talk, and so does their day
       name = `${person.first} ${person.last.split(" ")[0]}`;
       talk = make({ who: person, lang, memory, now: () => clock.ms,
-        ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, here: c.people.here(p), about: (language) => c.people.facts(id, language) } });
+        ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, here: c.people.here(p), about: (language) => c.people.facts(id, language),
+          cheer: (q, ms) => cheer(q, ms, c.people), ...(at !== null && { routines: c.routines, at: () => at }) } });
       hurt = health.value; armed = false;
       talk.open();
       take();

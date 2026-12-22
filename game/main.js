@@ -335,7 +335,7 @@ const play = (() => {
       }
       camZ = easeTo(camZ, state.running ? Z_RUN : Z_WALK, dt, 300);
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
-      lift = easeTo(lift, talking.lift * cam.h, dt, 200);
+      lift = easeTo(lift, talking.lift * cam.h + talking.middle, dt, 200);
       clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2 + lift, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
       const halfDiag = Math.hypot(cam.w, cam.h) / 2;
       traffic.setObstacle(alive && !dip.sinking ? me : null); // cars brake for Kino in their way; switched off or under water, he is not there

@@ -422,6 +422,15 @@ test("they go when they have to: with their day, before their shift, at lunch; a
   while (bye.state === "open") { bye = await after(walker, bye.options.findIndex((o) => o.topic?.key !== "errand" && o.kind !== "bye")); asked++; }
   assert.ok(asked >= 4);
   assert.doesNotMatch(bye.after, /recogiendo/);
+  // On the street they live their own time, behind the clock: at 10:20 one is still at the door, going to work at half past; at 10:40 on the way.
+  const timed = (clock, own) => { const c = city(T0 + clock * 1000, { routines: day({ what: "work", key: "job" }) }); c.ctx.at = () => T0 + own * 1000; return c; };
+  const early = await run(plainOne, timed(20, 0)), late = await run(plainOne, timed(40, 20));
+  assert.equal(early.n, 2);
+  assert.match(early.turn.after, /entro a las diez y media/);
+  assert.match(late.turn.after, /entraba a las diez y media/);
+  const errandAt = (c) => topicsOf(plainOne, c.ctx).find((x) => x.key === "errand").facts[0].es;
+  assert.match(errandAt(timed(20, 0)), /puerta/);
+  assert.match(errandAt(timed(20, 10)), /biblioteca/);
   const worker = everybody.find((p) => p.job.kind === "work" && p.job.hours === "afternoon" && p.nerve === "brave"), shift = await run(worker, city(at(42, 13, 40)));
   assert.match(shift.turn.after, /a las dos/);
   const counts = [];

@@ -692,16 +692,16 @@ test("money read late: no balance and no hand until it is, then the balance is p
 // The stick pushed a little to the right, `k` of the way.
 const push = (k) => Object.assign(stick, { dx: k, dy: 0, strength: k });
 // Somebody calm on the pavement, Kino beside them, and the card's button pressed.
-async function talkTo(skip = []) {
+async function talkTo(skip = [], fits = () => true) {
   ({ city, health, stick, clock, memory, card } = await open());
   here();
   city.fight.reset();
   hold(0, 0);
   await new Promise((r) => setTimeout(r, 100)); // the words of the talks are loaded behind the walk
   step(60);
-  for (let i = 0; i < citizens.count; i++) {
+  for (let round = 0; round < 60; round++, step(60)) for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i);
-    if (skip.includes(p.id) || citizens.held(p) || citizens.inStreet(p) || p.pose || p.scared > 0 || p.sink) continue;
+    if (skip.includes(p.id) || citizens.held(p) || citizens.inStreet(p) || p.pose || p.scared > 0 || p.sink || !fits(p)) continue;
     put(p.x - 24, p.y);
     step(1);
     if (!__g.talking.can(p.id)) continue;
@@ -768,6 +768,25 @@ test("a whole talk with ClaudIA at hand and never asked: the city's clock and Ki
   assert.ok(memory.records(p.id).some((e) => e.what === "talked" && e.about.topics.length), "forgotten after a reload");
   delete kino.plugins;
   assert.ok(asked.length && asked.every((call) => call === "claudia discover"), `only the films are asked for: ${asked}`);
+});
+
+test("a talk with somebody on their way: it is about the moment of the day they live, which waits with the clock, and then they go on", async () => {
+  const p = await talkTo([], (q) => q.way && city.presence.time(q.id) !== null && city.presence.lives.get(q.id).s.start), { presence, routines } = city;
+  const r = presence.lives.get(p.id), stage = r.s, own = presence.time(p.id), at = clock.ms, asked = [], { stageAt } = routines;
+  assert.ok(own <= at);
+  routines.stageAt = (who, ms) => { asked.push([who.id, ms]); return stageAt(who, ms); };
+  for (let k = 0; __g.talking.on && k < 20; k++) {
+    const list = await options();
+    if (!list.length) break;
+    press(list[0]);
+  }
+  for (let i = 0; i < 40 && __g.talking.on; i++) step(60);
+  assert.equal(__g.talking.on, false);
+  assert.ok(asked.filter(([id]) => id === p.id).some(([, ms]) => ms === own), "the talk knows nothing of their day");
+  assert.ok(presence.time(p.id) - own < 1000 && clock.ms - at < 3000 && r.s === stage, "their day went on without them");
+  const from = { x: p.x, y: p.y };
+  assert.ok(until(() => p.id !== r.id || Math.hypot(p.x - from.x, p.y - from.y) > 40, 1500), "stands there still");
+  assert.ok(p.id !== r.id || r.p === p, "nobody's any more");
 });
 
 test("leaving in the middle: a pull of the stick, a blow and a hidden page all close it", async () => {
