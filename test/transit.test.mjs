@@ -179,32 +179,35 @@ function depth(a, b) {
   }
   return min;
 }
-// shortcut: a buseta or truck that turns right out of the lane beside swings its tail up to 17 u over the busway, and nothing in
-// traffic.mjs keeps it from doing so beside a bus: those turns are counted, not judged. To be judged once traffic.mjs knows the buses.
-for (const seed of [7, 8]) test(`cars and buses on Carrera 30 keep apart (seed ${seed})`, () => {
-  const { lanes, signals, fleet, trunk } = cities[seed];
-  let near = 0, moved = 0, swings = 0, swung = false;
+// A small bus or a truck that turned right off the avenue or onto it would swing up to 17 u over the busway: they do not (traffic.mjs, wideTurn).
+for (const seed of [7, 8]) test(`cars and buses on Carrera 30 keep apart, and no small bus or truck is ever over a busway (seed ${seed})`, () => {
+  const { map: { cols }, lanes, signals, fleet, trunk } = cities[seed], inJ = new Set(signals.junctions.flatMap((j) => j.cells.map((q) => q.r * cols + q.c)));
+  const busway = (x, y) => { const c = Math.floor(x / T), r = Math.floor(y / T); return (r === trunk.y + 1 || r === trunk.y + 3) && !inJ.has(r * cols + c); };
+  let near = 0, moved = 0, heavies = 0;
   for (const [k, c] of [45, 126, 214, 233, 267, 302, 330].entries()) {
     const tr = fleet(), cars = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count: 20, seed: seed * 10 + k, signals });
     for (let t = DT, start = k * 50000; t < 90000; t += DT) {
       cars.update(DT, c * T, (trunk.y + 2) * T, 900, 520, start + t); tr.update(DT, start + t, 17);
-      let swing = false;
+      for (const q of cars.cars) if (q.placed && q.vehicle.kind === "heavy" && Math.abs(q.y - (trunk.y + 2.5) * T) < 160) {
+        heavies++;
+        for (const a of [-0.5, 0, 0.5]) for (const b of [-0.5, 0.5]) {
+          const { length: l, width: w } = q.vehicle, x = q.x + q.hx * a * l - q.hy * b * w, y = q.y + q.hy * a * l + q.hx * b * w;
+          assert.ok(!busway(x, y), `${q.vehicle.id} at ${q.x / T},${q.y / T} is over the busway, clock ${start + t}`);
+        }
+      }
       all(tr, (b) => {
         if (Math.abs(b.x - c * T) > 1000) return;
         for (const q of cars.cars) if (q.placed && Math.abs(q.x - b.x) < 170 && Math.abs(q.y - b.y) < 90) {
           near++; if (q.speed > 20) moved++;
           const d = depth(q, b), beside = Math.abs(q.y - b.y) > 24; // out of the lane beside, not across the busway
-          if (q.vehicle.kind === "heavy" && q.speed > 0 && beside && q.y !== (Math.floor(q.y / T) + 0.5) * T) { if (d > 2) swing = true; continue; }
           assert.ok(d <= (Math.abs(q.hy) > 0.02 && beside ? 4 : 2), `${q.vehicle.id} at ${q.x / T},${q.y / T} on the bus at ${b.x / T}, ${d} deep, clock ${start + t}`); // 4: the corner of a tail in a turn
         }
       });
-      if (swing && !swung) swings++;
-      swung = swing;
     }
     assert.equal(cars.stats.redEntries, 0);
   }
-  if (FULL) console.log(`seed ${seed}: ${swings} tails of a buseta or truck over a bus in 10 minutes`);
-  assert.ok(near > 1000 && moved > 300, `${near} ${moved}`);
+  if (FULL) console.log(`seed ${seed}: ${near} near a bus, ${moved} of them moving, ${heavies} frames of small buses and trucks on the avenue`);
+  assert.ok(near > 1000 && moved > 300 && heavies > 1000, `${near} ${moved} ${heavies}`);
 });
 
 test("by night: two lights a bus outside the portals, stations lit until 23:30, all within the renderer's batches", () => {
