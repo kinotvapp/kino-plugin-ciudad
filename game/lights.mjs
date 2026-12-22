@@ -79,6 +79,10 @@ export function createLights(objects, PROPS) {
     else if (type === "door" && !p.shop && p.w) windows(id, p.x0, p.y0, p.w, p.h, p.face);
   }
 
+  // the halls that cars drive through
+  const halls = objects.filter((o) => o.type === "portal" && o.properties.sign);
+  const covered = (c) => { for (let i = 0; i < halls.length; i++) { const o = halls[i]; if (c.x > o.x && c.x < o.x + o.w && c.y > o.y && c.y < o.y + o.h) return true; } return false; };
+
   // The nearest lights so far, nearest first; one more than are drawn, to know where to fade.
   const near = Array.from({ length: MAX_LIGHTS + 1 }, () => ({ d: 0, x: 0, y: 0, z: 0, w: 0, h: 0, r: 0, g: 0, b: 0, angle: 0, cone: 0 }));
   const sky = [1, 1, 1], view = { x: 0, y: 0, w: 0, h: 0, camX: 0, camY: 0 };
@@ -117,7 +121,7 @@ export function createLights(objects, PROPS) {
     view.camX = camX; view.camY = camY; view.w = camW; view.h = camH; view.x = camX - camW / 2; view.y = camY - camH / 2;
     n = 0;
     offer(kinoX, kinoY, 12, kinoSize * 2.6, kinoSize * 2.6, SCREEN[0], SCREEN[1], SCREEN[2]);
-    for (let i = 0; i < cars.length; i++) if (cars[i].placed && !cars[i].inside) car(cars[i], i, hour, clock);
+    for (let i = 0; i < cars.length; i++) if (cars[i].placed && !cars[i].inside && !covered(cars[i])) car(cars[i], i, hour, clock);
     const c0 = Math.floor((view.x - 128) / CELL), c1 = Math.floor((view.x + view.w + 128) / CELL), r1 = Math.floor((view.y + view.h + 128) / CELL);
     for (let r = Math.floor((view.y - 128) / CELL); r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const cell = grid.get(r * 4096 + c);

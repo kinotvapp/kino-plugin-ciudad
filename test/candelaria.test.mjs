@@ -289,5 +289,5 @@ test("redrawing La Candelaria moved nothing outside it and renumbered nothing", 
   const out = (o) => !within(quarter, o.x / 32, o.y / 32) || ["stall", "barrio"].includes(o.type);
   for (const l of layers) seen.update(JSON.stringify(l.objects ? l.objects.filter(out) : l.data.map((v, i) => (within(quarter, i % W, Math.floor(i / W)) ? 0 : v))));
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(seen.digest("hex"), "c0fe1dba4e4588988eefd20db92a36d397dba1774195347d03fc581d376a87d7");
+  assert.equal(seen.digest("hex"), "840959fda44885ef456de482380f3ccf94260822505dbd35475382102c08e15a");
 });

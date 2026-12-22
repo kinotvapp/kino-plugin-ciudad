@@ -71,7 +71,7 @@ test("CINE KINO is painted once, white on red, inside its slot, and read from th
 test("the atlas still has room for it after the map's own signs and stations", () => {
   const { signLine } = paintAtlas({ canvas: {}, drawImage() {}, fillRect() {} }, 1024, 2048, 2048);
   for (const o of objects) if (o.type === "sign") for (const line of o.properties.lines.split("|")) signLine(line);
-  for (const o of objects) if (o.type === "station" || o.type === "portal") signLine(o.name, o.name.length > 9 ? undefined : 56, "#8e1717");
+  for (const o of objects) if (o.type === "station" || o.type === "portal") if (o.properties.sign) signLine(o.properties.sign); else signLine(o.name, o.name.length > 9 ? undefined : 56, "#8e1717");
   assert.doesNotThrow(() => signLine("CINE KINO", undefined, "#c3201f"));
 });
 
