@@ -96,15 +96,15 @@ export const PETS = {
   dog: { m: ["Toby", "Rocky", "Coco", "Tango", "Zeus", "Firulais", "Max", "Bruno"], f: ["Lulú", "Princesa", "Nala", "Pelusa", "Trufa", "Chispa", "Reina", "Lola"] },
   cat: { m: ["Michi", "Bigotes", "Misifú", "Don Gato", "Félix", "Rulo"], f: ["Luna", "Kiara", "Pepa", "Arepa", "Mimí", "Duquesa"] },
 };
-// By the key they are drawn with; m, f: more names for that coat.
+// By the key they are drawn with; the English goes before the animal. m, f: more names for that coat.
 export const COATS = {
   dog: [
     say("café", "brown", { key: "brown", m: ["Café", "Bizcocho"], f: ["Canela", "Panela"] }), say("negr{pet:o|a} con patas cafés", "black and tan", { key: "black", m: ["Carbón"], f: ["Sombra"] }),
-    say("crema con manchas", "cream with patches", { key: "spotted", m: ["Manchas"], f: ["Motas"] }), say("dorad{pet:o|a}", "golden", { key: "golden", m: ["Sol"], f: ["Mona", "Miel"] }), say("gris", "grey", { key: "grey", m: ["Lobo"], f: ["Ceniza"] }),
+    say("crema con manchas", "patched cream", { key: "spotted", m: ["Manchas"], f: ["Motas"] }), say("dorad{pet:o|a}", "golden", { key: "golden", m: ["Sol"], f: ["Mona", "Miel"] }), say("gris", "grey", { key: "grey", m: ["Lobo"], f: ["Ceniza"] }),
   ],
   cat: [
     say("gris", "grey", { key: "grey", m: ["Humo"], f: ["Niebla"] }), say("naranja", "orange", { key: "orange", m: ["Mango"], f: ["Mandarina"] }), say("negr{pet:o|a}", "black", { key: "black", m: ["Tinto"], f: ["Pantera"] }),
-    say("blanc{pet:o|a} con manchas", "white with patches", { key: "spotted", m: ["Pirata"], f: ["Pecas"] }), say("{pet:siamés|siamesa}", "siamese", { key: "siamese", m: ["Faraón"], f: ["Cleo"] }),
+    say("blanc{pet:o|a} con manchas", "patched white", { key: "spotted", m: ["Pirata"], f: ["Pecas"] }), say("{pet:siamés|siamesa}", "siamese", { key: "siamese", m: ["Faraón"], f: ["Cleo"] }),
   ],
 };
 
@@ -171,7 +171,7 @@ const TRADES = [
   job("pharmacist", "farmaceuta", "pharmacist", "drogueria", [25, 66], [2, 6], "day", ["drugstore", "counter"]),
   job("drugstore-cashier", "cajer{o|a} de droguería", "drugstore cashier", "drogueria", [18, 50], [1, 4], "day evening", ["drugstore", "counter"]),
   job("shopkeeper", "tender{o|a}", "corner shop owner", "tienda", [28, 76], [1, 4], "day", ["own", "counter"]),
-  job("delivery", "domiciliari{o|a}", "delivery rider", "tienda", [18, 40], [1, 4], "day evening"),
+  job("delivery", "repartidor{|a} a domicilio", "delivery rider", "tienda", [18, 40], [1, 4], "day evening"),
   job("market", "vendedor{|a} de la plaza de mercado", "market stallholder", "market", [20, 74], [1, 3], "morning", ["own", "counter"]),
   job("mechanic", "mecánic{o|a}", "mechanic", "taller", [19, 66], [1, 3], "day", ["workshop"]),
   job("workshop-owner", "dueñ{o|a} de un taller de mecánica", "repair shop owner", "taller", [35, 72], [2, 6], "day", ["workshop", "own"]),
@@ -191,7 +191,7 @@ const TRADES = [
   job("coffee-seller", "vendedor{|a} de tinto", "street coffee seller", null, [22, 74], [1, 3], "morning", ["sells", "street", "food", "coffee"]),
   job("corn-seller", "vendedor{|a} de maíz para las palomas", "seller of corn for the pigeons", "plaza", [38, 78], [1, 3], "day", ["street"]),
   job("plaza-photographer", "fotógraf{o|a} de la plaza", "plaza photographer", "plaza", [40, 76], [1, 3], "day", ["street"]),
-  job("shoeshiner", "embolador{|a}", "shoeshiner", "plaza", [28, 74], [1, 3], "day", ["street"]),
+  job("shoeshiner", "lustrabotas", "shoeshiner", "plaza", [28, 74], [1, 3], "day", ["street"]),
   job("taxi", "taxista", "taxi driver", null, [24, 70], [1, 3], "day night", ["drive"]),
   job("bus", "conductor{|a} de bus", "bus driver", null, [26, 62], [1, 3], "morning evening", ["drive"]),
   job("school-bus", "conductor{|a} de un bus escolar", "school bus driver", "school", [28, 66], [1, 3], "morning", ["drive"]),
@@ -473,9 +473,9 @@ export const WISHES = [
   say("aprender a nadar", "to learn to swim", { topic: "swim" }),
   say("aprender a tocar guitarra", "to learn to play the guitar", { nojob: ["music"], topic: "music" }),
   say("bailar salsa sin contar los pasos en voz alta", "to dance salsa without counting the steps out loud", { nojob: ["dance"], topic: "dance" }),
-  say("aprender a silbar con los dedos", "to learn to whistle with two fingers"),
-  say("tener una biblioteca de esas que llevan escalera", "to have one of those bookcases with a ladder"),
-  say("ganarse por fin un concurso de la radio", "to win a radio contest at last", { nojob: ["radio"] }),
+  say("aprender a silbar con los dedos", "to learn to whistle with two fingers", { w: 0.6 }),
+  say("tener una biblioteca de esas que llevan escalera", "to have one of those bookcases with a ladder", { w: 0.6 }),
+  say("ganarse por fin un concurso de la radio", "to win a radio contest at last", { nojob: ["radio"], w: 0.6 }),
   say("ver nevar una vez en la vida", "to see snow once in {his|her} life", { topic: "travel" }),
   say("montar en globo", "to ride in a hot-air balloon", { topic: "travel" }),
   say("conocer el Amazonas", "to see the Amazon", { topic: "travel" }),
