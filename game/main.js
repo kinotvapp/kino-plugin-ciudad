@@ -297,7 +297,8 @@ const play = (() => {
     const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure,
       days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id), liked: (id, day) => city.presence.liked(id, day) } });
     const routines = createRoutines({ places, ways, stops, person: people.who, drowned: people.gone, changes: people.change });
-    const bus = (x, y) => traffic.cars.some((c) => c.placed && c.vehicle.id === "buseta" && Math.hypot(c.x - x, c.y - y) < 2.5 * TILE);
+    // One that is beside them now: less than half a cell along its way, and in the lane at their kerb.
+    const bus = (x, y) => traffic.cars.some((c) => c.placed && c.vehicle.id === "buseta" && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy) < TILE / 2 && Math.abs((x - c.x) * c.hy - (y - c.y) * c.hx) < 1.5 * TILE);
     const presence = createPresence({ bus, routines, ways, citizens, places, stops, ids: Object.keys(settled.people).map(Number), who: people.who, gone: people.gone, kinds: walk, cols,
       roofed: (c, r) => !!map.tileAt("buildings", c, r) });
     const markets = map.objects.filter((o) => o.type === "door" && o.properties.use === "market");

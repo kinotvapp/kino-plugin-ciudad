@@ -416,17 +416,36 @@ test("full or not, whoever sets off by a door in view comes out of it", () => {
   assert.ok(g.citizens.count <= 20);
 });
 
-test("when all doors in view open at once no more than fourteen are out; beyond ten, whoever is out of view goes", () => {
-  const days = {};
-  for (let i = 0; i < 24; i++) days[i + 1] = toWork(i + 1, 1 + (i % 3), 86 + i, 170);
-  const g = world(days, { limit: 16, w: 1300, doors: Array.from({ length: 24 }, (_, i) => ({ ...house(86 + i), door: { x: at(86 + i).x, y: 128 }, face: "s" })) });
+test("when all doors in view open at once no more than fourteen are out; then, when he looks elsewhere, only ten stay", () => {
+  const days = {}, doors = Array.from({ length: 24 }, (_, i) => ({ ...house(86 + i), door: { x: at(86 + i).x, y: 128 }, face: "s" }));
+  for (let i = 0; i < 24; i++) days[i + 1] = toWork(i + 1, 1 + (i % 3), 86 + i, 190);
+  const g = world(days, { limit: 16, w: 1300, doors });
   let most = 0;
   g.run(9000, () => { most = Math.max(most, g.people.length); });
   assert.ok(most > 10 && most <= 14, `${most}`);
-  g.run(500);
-  g.view.x -= 900; g.area.x -= 900; // he looks elsewhere: those who are out of the picture now are still in the area
-  g.run(3000);
-  assert.ok(g.people.length <= 10, `${g.people.length} still`);
+  // The same with fourteen in all: nobody else is due, for whom one of them would have to go.
+  const few = world(Object.fromEntries(Object.entries(days).slice(0, 14)), { limit: 16, w: 1300, doors });
+  assert.ok(few.run(9000, () => few.people.length === 14) > 0, `${few.people.length}`);
+  Object.assign(few.area, { x: 0, w: COLS * 32 }); // all of them stay in the area, out of the picture
+  few.view.x = -2000;
+  few.run(3000);
+  assert.equal(few.people.length, 10);
+});
+
+test("for a passer-by only a passer-by gives up their place, not somebody at the park", () => {
+  const days = {};
+  for (let i = 0; i < 10; i++) days[i + 1] = byTheDoor(92 + 2 * i); // in view, all ten
+  for (let i = 0; i < 3; i++) days[20 + i] = [stage("like", PARK, -5, 900, { key: "chess" }), indoors("home", house(90), 900, 1e6)]; // below the picture
+  const g = world(days, { limit: 16, w: 900 }), left = [], { leave } = g.citizens;
+  g.view.h = 180;
+  g.run(12000);
+  assert.deepEqual(g.people.map((p) => p.id).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21, 22]);
+  g.citizens.leave = (p) => { left.push(p.id); leave(p); };
+  g.days[40] = byTheDoor(100);
+  const { near } = g.presence.table;
+  g.presence.table.near = (x, y, r, ms, list) => { const n = near(x, y, r, ms, list); list[n] = 40; return n + 1; };
+  g.run(6000);
+  assert.deepEqual(left, []);
 });
 
 test("whom Kino follows keeps their place out of view, however many are nearer", () => {
