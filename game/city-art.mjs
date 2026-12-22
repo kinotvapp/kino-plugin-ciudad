@@ -284,6 +284,122 @@ const SLAB = (r) => {
 };
 const CHALK = (r) => r("#d9ccb0", 0, 0, N, N);
 
+// Public buildings. Roof signs in the shops' style, and flat colours for their walls, roofs and the market's crates.
+const poly = (r, c, pts) => {
+  for (let y = 0; y < N; y += 2) {
+    const at = y + 1, xs = [];
+    pts.forEach(([ax, ay], i) => { const [bx, by] = pts[(i + 1) % pts.length]; if ((ay <= at) !== (by <= at)) xs.push(ax + ((at - ay) * (bx - ax)) / (by - ay)); });
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) r(c, Math.round(xs[i]), y, Math.round(xs[i + 1]) - Math.round(xs[i]), 2);
+  }
+};
+const STAR = [...Array(10)].map((_, i) => { const a = (i * Math.PI) / 5, d = i % 2 ? 19 : 48; return [60 + d * Math.sin(a), 64 - d * Math.cos(a)]; });
+const cross = (c) => (r) => { r(c, 45, 19, 30, 82); r(c, 19, 45, 82, 30); };
+const CIVIC_SIGNS = {
+  police: sign(W, "#0f5c2e", (r) => poly(r, W, STAR)),
+  hospital: sign("#d32024", W, cross("#d32024")),
+  health: sign("#238636", W, cross("#238636")),
+  school: sign(W, "#1e56a8", (r, bg) => { // open book
+    poly(r, W, [[14, 30], [58, 42], [58, 96], [14, 84]]); poly(r, W, [[106, 30], [62, 42], [62, 96], [106, 84]]);
+    for (let y = 50; y <= 74; y += 12) { poly(r, bg, [[22, y - 6], [50, y + 2], [50, y + 6], [22, y - 2]]); poly(r, bg, [[98, y - 6], [70, y + 2], [70, y + 6], [98, y - 2]]); }
+  }),
+  market: sign(W, "#ee8a14", (r) => { // basket of fruit
+    disc(r, "#c62828", 40, 52, 18); disc(r, "#238636", 80, 52, 18); disc(r, "#ffd21e", 60, 40, 19);
+    poly(r, "#6b3409", [[16, 58], [104, 58], [90, 100], [30, 100]]);
+    r("#ffd98a", 20, 66, 80, 6); r("#ffd98a", 26, 82, 68, 6);
+  }),
+};
+const windows = (r) => { for (const x of [14, 50, 86]) { r("#8a8e92", x - 2, 44, 24, 52); r("#35485c", x, 46, 20, 48); r("#8a8e92", x, 68, 20, 3); } };
+const crate = (tones) => (r) => {
+  r("#6b4423", 0, 0, N, N);
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) disc(r, tones[(i + j) % tones.length], 22 + 38 * i, 22 + 38 * j, 17);
+};
+const CIVIC_FLATS = {
+  wallPolice: (r) => { r("#f4f5f2", 0, 0, N, N); r("#1e8a46", 0, 0, N, 30); windows(r); r("#1e8a46", 0, N - 10, N, 10); },
+  wallWhite: (r) => { r("#f4f5f2", 0, 0, N, N); r("#c9ccc8", 0, 0, N, 8); windows(r); r("#9a9d99", 0, N - 10, N, 10); },
+  roof: (r) => { r("#eef0ec", 0, 0, N, N); for (let i = 0; i < 24; i++) r("#e2e4df", (i * 37) % (N - 4), (i * 53) % (N - 4), 4, 4); },
+  green: (r) => r("#1e8a46", 0, 0, N, N),
+  red: (r) => r("#e3262b", 0, 0, N, N),
+  blue: (r) => r("#1f5fe0", 0, 0, N, N),
+  fruit: crate(["#e3262b", "#ffa81e", "#ffd21e"]),
+  veg: crate(["#3f9b3a", "#8fc24a", "#e3262b"]),
+  flag: (r) => { r("#fcd116", 0, 0, N, 60); r("#0038a8", 0, 60, N, 30); r("#ce1126", 0, 90, N, 30); }, // Colombia
+  helipad: (r) => {
+    r("#8a8d90", 0, 0, N, N); disc(r, W, 60, 60, 56); disc(r, "#8a8d90", 60, 60, 44);
+    r(W, 36, 30, 14, 60); r(W, 70, 30, 14, 60); r(W, 50, 53, 20, 14);
+  },
+};
+
+// La Candelaria. Cobbles: rounded river stones, a Voronoi of hand-placed centres. The border is a function of the
+// position along it alone, the same on all four sides and both ways, so a cell meets itself turned any way. No stone
+// sits on a corner, where four cells would draw a knot.
+const EDGE_STONES = [[11, 0], [35, 3], [60, 1], [85, 3], [109, 0]]; // position along a side, tone
+const STONES = [[19, 17, 1], [43, 22, 0], [66, 14, 2], [92, 23, 4], [14, 42, 3], [36, 46, 4], [58, 38, 1], [81, 45, 0], [105, 41, 2],
+  [23, 68, 0], [49, 63, 2], [71, 66, 3], [95, 61, 1], [108, 79, 0], [16, 91, 2], [38, 84, 1], [60, 89, 0], [84, 85, 4],
+  [27, 106, 4], [52, 108, 3], [76, 104, 1], [99, 101, 2]];
+const COBBLES = ["#b9ac95", "#ada99f", "#b7a298", "#beb39f", "#aca392"], JOINT = "#8c8273", MOSS = "#87865f";
+const SEEDS = [...STONES, ...EDGE_STONES.flatMap(([t, k]) => [[t, 0, k], [t, N, k], [0, t, k], [N, t, k]])];
+// The two nearest of `seeds`: the stone's tone, or the joint between them.
+const stone = (seeds, x, y, moss) => {
+  let a = 1e9, b = 1e9, tone = 0;
+  for (const [sx, sy, k] of seeds) {
+    const d = Math.hypot(x - sx, y - sy);
+    if (d < a) { b = a; a = d; tone = k; } else if (d < b) b = d;
+  }
+  return b - a < 2.6 ? (moss ? MOSS : JOINT) : COBBLES[tone];
+};
+const EDGE_1D = EDGE_STONES.map(([t, k]) => [t, 0, k]);
+const COBBLE = (r) => {
+  for (let y = 0; y < N; y++) {
+    let from = 0, last = null;
+    for (let x = 0; x <= N; x++) {
+      const ex = Math.min(x, N - 1 - x), ey = Math.min(y, N - 1 - y);
+      const c = x === N ? null : Math.min(ex, ey) < 1 ? stone(EDGE_1D, (ex < ey ? y : x) + 0.5, 0, false)
+        : stone(SEEDS, x + 0.5, y + 0.5, ((x >> 4) * 5 + (y >> 4) * 3) % 11 === 4);
+      if (c === last) continue;
+      if (last) r(last, from, y, x - from, 1);
+      from = x; last = c;
+    }
+  }
+};
+// Reddish sidewalk flags in three uneven courses.
+const FLAGS = (r) => {
+  r("#8a5f4f", 0, 0, N, N);
+  [[0, [0, 52, 120]], [40, [0, 28, 84, 120]], [80, [0, 66, 120]]].forEach(([y, xs], row) => {
+    for (let i = 0; i + 1 < xs.length; i++) r(["#b17a65", "#a8705c", "#b9836b"][(i + row) % 3], xs[i] + 1, y + 1, xs[i + 1] - xs[i] - 3, 37);
+  });
+};
+// Clay tiles: the ribs run down the slope, the rows overlap.
+const TEJA = (r) => {
+  for (let x = 0; x < N; x += 15) for (let y = 0; y < N; y += 30) {
+    r(["#b4613f", "#a9573a", "#bd6e47", "#9d5b42"][((x / 15) * 3 + y / 30) % 4], x, y, 15, 30);
+    r("#d28a60", x + 3, y, 5, 30); r("#72392a", x + 12, y, 3, 30); r("#7e4130", x, y + 26, 15, 4);
+  }
+};
+// Whitewash with a dark wooden window; the top stays plain for the gable ends.
+const PLASTER = "#f1ede2";
+const WHITEWASH = (r) => {
+  r(PLASTER, 0, 0, N, N);
+  r("#d8d2c4", 0, N - 6, N, 6);
+  r("#4a2f1e", 36, 36, 48, 58); r("#2c3138", 43, 43, 34, 44); r("#6b4630", 58, 43, 4, 44); r("#6b4630", 43, 60, 34, 4); r("#4a2f1e", 32, 92, 56, 7);
+};
+// Bougainvillea over a yard wall: leaves and pink bunches, nothing round them.
+const BLOOM = (r) => {
+  r(`rgba(70,110,60,${FAINT})`, -GUT / 2, -GUT / 2, N + GUT, N + GUT);
+  for (const [x, y, s] of [[34, 50, 24], [72, 40, 26], [90, 70, 20], [52, 80, 24]]) disc(r, "#4f7a3a", x, y, s);
+  for (const [x, y, s] of [[26, 40, 10], [50, 34, 9], [78, 30, 11], [66, 58, 12], [96, 66, 9], [40, 70, 11], [58, 92, 9], [88, 88, 7]]) { disc(r, "#c43d7c", x, y, s); disc(r, "#e57aa8", x - 2, y - 2, s - 5); }
+};
+// Flat colours, 8 x 8 swatches sampled at one point (mip level 0, so nothing bleeds); the last row is the beam ends.
+const BASES = ["#b88a4a", "#9a6a3c", "#8d8a80", "#c08f3e", "#a4553a", "#7d8a6a", "#6d7f94", "#a58f6d"]; // colour 0-7: stone base
+const WOODS = ["#4a2f1e", "#5a3a24", "#2f5238", "#2d4f73", "#6e2c22", "#3d2a20", "#1f5a5a", "#53351f"]; // and woodwork
+const INKS = { plaster: PLASTER, stone: "#cdbf9f", stoneDark: "#a2957a", iron: "#26211d" };
+const SWATCHES = [...BASES, ...WOODS, ...Object.values(INKS)];
+const PALETTE = (r) => {
+  r("#000000", 0, 0, N, N);
+  SWATCHES.forEach((c, i) => r(c, (i % 8) * 15, Math.floor(i / 8) * 15, 15, 15));
+  for (let x = 0; x < N; x += 15) { r("#2a1a10", x, 105, 8, 15); r("#6d5240", x + 8, 105, 7, 15); }
+};
+
 // Street-name plates. 5x7 pixel font, a row per base-32 digit; an accent takes the top two rows and the letter squeezes into five.
 const FONT = Object.fromEntries(("A:ehhvhhh B:uhhuhhu C:ehggghe D:uhhhhhu E:vgguggv F:vgguggg G:ehgnhhf H:hhhvhhh I:e44444e J:72222ic K:hikokih L:ggggggv M:hrllhhh " +
   "N:hhpljhh O:ehhhhhe P:uhhuggg Q:ehhhlid R:uhhukih S:fgge11u T:v444444 U:hhhhhhe V:hhhhha4 W:hhhllla X:hha4ahh Y:hhha444 Z:v1248gv " +
@@ -299,6 +415,7 @@ const TEXELS = 4, PLATE_MIN = 40, PLATE_MAX = 64, PLATE_PX = 12 * TEXELS, FONT_P
 const columns = (line) => [...line.toUpperCase().normalize("NFC")].reduce((n, ch) => n + (glyph(ch) ? 6 : 4), -1);
 export const plateWidth = (line) => Math.min(PLATE_MAX, Math.max(PLATE_MIN, Math.ceil((columns(line) * FONT_PX + 2 * PAD) / TEXELS)));
 const SIGNS_Y = 2 * CELL; // the extension's first two rows hold the discs, planks and ladera cells
+const CIVIC_ROW = 7; // the public buildings take the extension's last row, so the plates stop above it
 
 /** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, ripple, planks and barrio cells into those right of it;
  *  `height` and `width` are the full canvas size (u and v are relative to it). */
@@ -346,11 +463,26 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size) {
   const ripple = right(RIPPLE, 3, false), planks = right(PLANKS, 4), planksV = right(PLANKS_V, 5);
   const [brick, cementWall, zinc, earthCover, stairs, cement, slab, chalk] = [BRICK, CEMENT_WALL, ZINC, EARTH, STAIRS, CEMENT, SLAB, CHALK].map((draw, i) => right(draw, 6 + i));
   const houseWalls = [...painted, brick, cementWall];
+  // The extension's last free cells: one for the cobbles, one in quarters for the rest of La Candelaria.
+  const cobble = right(COBBLE, 14);
+  const quarter = (draw, slotNo, i) => paint(draw, size + (slotNo % per) * CELL + (i % 2) * (CELL / 2) + GUT, Math.floor(slotNo / per) * CELL + (i >> 1) * (CELL / 2) + GUT, CELL / 2);
+  const [flags, teja, whitewash, palette] = [FLAGS, TEJA, WHITEWASH, PALETTE].map((draw, i) => quarter(draw, 15, i));
+  let k = CIVIC_ROW * per;
+  const civicSigns = Object.fromEntries(Object.entries(CIVIC_SIGNS).map(([key, draw]) => [key, right(draw, k++)]));
+  const civicFlats = Object.fromEntries(Object.entries(CIVIC_FLATS).map(([key, draw], i) =>
+    [key, paint(draw, size + ((k + (i >> 2)) % per) * CELL + (i % 2) * (CELL / 2) + GUT, CIVIC_ROW * CELL + ((i >> 1) % 2) * (CELL / 2) + GUT, CELL / 2)]));
+  const bloom = quarter(BLOOM, 63, 2);
+  // uv inside the palette, in its painter's 120 px box
+  const inPalette = (x, y) => [palette.u0 + (palette.u1 - palette.u0) * x / N, palette.v0 + (palette.v1 - palette.v0) * y / N];
+  const points = SWATCHES.map((_, i) => { const [u, v] = inPalette((i % 8) * 15 + 7.5, Math.floor(i / 8) * 15 + 7.5); return { u0: u, v0: v, u1: u, v1: v }; });
+  const [bu0, bv0] = inPalette(0, 108), [bu1, bv1] = inPalette(N, 117);
+  const ink = { base: points.slice(0, 8), wood: points.slice(8, 16), ...Object.fromEntries(Object.keys(INKS).map((k, i) => [k, points[16 + i]])) };
+  const colonial = { wall: whitewash, teja, bloom, beams: { u0: bu0, v0: bv0, u1: bu1, v1: bv1 }, ink };
   // Sign plates are painted when the map asks for them, in shelves below the extension's cells; call before uploading.
   let sx = 0, sy = SIGNS_Y;
   const shelf = (w, h) => {
     if (sx + w + 2 * GUT > size) { sx = 0; sy += PLATE_PX + 2 * GUT; }
-    if (sy + h + 2 * GUT > size) throw new Error("city-art: no room for more sign plates");
+    if (sy + h + 2 * GUT > CIVIC_ROW * CELL) throw new Error("city-art: no room for more sign plates");
     const x = size + sx + GUT, y = sy + GUT;
     sx += w + 2 * GUT;
     return [x, y, { u0: x / width, v0: y / height, u1: (x + w) / width, v1: (y + h) / height }];
@@ -378,7 +510,7 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size) {
     plates.set(line, plate);
     return plate;
   };
-  const covers = { earth: earthCover, stairs, cement, asphalt: ground[0], sidewalk: ground[1] };
+  const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers, signLine, signPost };
+  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine, signPost };
 }

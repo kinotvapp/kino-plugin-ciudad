@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { buildLanes, laneCells, laneRoad, DIR } from "../game/lanes.mjs";
+import { CARRERA_30 } from "../tools/layout.mjs";
 
 const grid = (rows) => {
   const f = (c, r) => rows[r]?.[c] === "#";
@@ -33,10 +34,10 @@ test("3-wide street: middle column has no node", () => {
   for (let d = 0; d < 4; d++) assert.ok(!has(L, 17, 10, d));
 });
 
-test("5-wide road: lanes on the two centre columns", () => {
+test("5-wide road: lanes on the outer columns", () => {
   const { L } = build(lattice(5, 14, 40));
-  assert.ok(has(L, 19, 10, 2)); assert.ok(has(L, 20, 10, 0));
-  for (const c of [18, 21, 22]) for (let d = 0; d < 4; d++) assert.ok(!has(L, c, 10, d));
+  assert.ok(has(L, 18, 10, 2)); assert.ok(has(L, 22, 10, 0));
+  for (const c of [19, 20, 21]) for (let d = 0; d < 4; d++) assert.ok(!has(L, c, 10, d));
 });
 
 test("plus junction of two 2-wide streets: straight, right, left, never U-turn", () => {
@@ -94,8 +95,10 @@ test("City: at least 90% of asphalt cells hold a node and no node is on a buildi
   const L = buildLanes(map.cols, map.rows, isRoad);
   const lc = laneCells(L);
   let road = 0, hit = 0;
+  // Carrera 30's busway and median carry no lane on purpose, so they are counted on their own
+  const top = CARRERA_30[0] + 2, inner = (c, r) => r >= top && r < top + 3;
   for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
-    if (isRoad(c, r)) { road++; if (lc[r * map.cols + c]) hit++; } else assert.equal(lc[r * map.cols + c], 0, `node off road ${c},${r}`);
+    if (inner(c, r)) { if (lc[r * map.cols + c]) assert.ok(L.nodes.every((n) => n.c !== c || n.r !== r || n.dir % 2 === 0), `a lane along the busway ${c},${r}`); } else if (isRoad(c, r)) { road++; if (lc[r * map.cols + c]) hit++; } else assert.equal(lc[r * map.cols + c], 0, `node off road ${c},${r}`);
   }
   assert.ok(hit / road >= 0.9, `coverage ${(100 * hit / road).toFixed(1)}%`);
 });
@@ -107,3 +110,42 @@ test("City: no dead ends, so no U-turn links in the lane graph", async () => {
   const uturns = L.nodes.filter((n) => n.next.some((m) => L.nodes[m].dir === (n.dir + 2) % 4));
   assert.equal(uturns.length, 0, `${uturns.length} nodes link to the opposite direction`);
 });
+
+// A horizontal avenue on rows 6-10: `dots` are the refuges in its median (row 8), with up-down streets 2 and 3 wide.
+const avenue = (W, refuges, cross) => Array.from({ length: 20 }, (_, r) => Array.from({ length: W }, (_, c) =>
+  (cross.some(([x, w]) => c >= x && c < x + w) || (r >= 6 && r <= 10 && !(r === 8 && refuges.includes(c))) ? "#" : ".")).join(""));
+// the streets run off the map's edges, where lanes turn around
+const noUturn = (L) => assert.ok(L.nodes.every((n) => n.c === 0 || n.c === L.cols - 1 || n.r === 0 || n.r === L.rows - 1 || n.next.every((m) => L.nodes[m].dir !== (n.dir + 2) % 4)));
+
+test("5-wide road: lanes on the outer cells, refuges in the median included", () => {
+  const { L } = build(avenue(60, [12, 13, 18, 19, 40, 41, 46, 47], [[14, 2], [42, 3]]));
+  for (let c = 0; c < 60; c++) {
+    assert.ok(has(L, c, 6, 3) && has(L, c, 10, 1), `col ${c}`);
+    if ([14, 15, 42, 43, 44].includes(c)) continue; // a junction: the cross street's lanes run through
+    for (const r of [7, 8, 9]) for (let d = 0; d < 4; d++) assert.ok(!has(L, c, r, d), `${c},${r},${d}`);
+    assert.ok(!has(L, c, 6, 1) && !has(L, c, 10, 3), `one way at ${c}`);
+  }
+  noUturn(L);
+  assert.equal(L.jogs.size, 0);
+});
+
+// 5 wide up to column `end`, 3 wide (rows 7-9, centred) after it
+const narrowing = (end, cross) => Array.from({ length: 20 }, (_, r) => Array.from({ length: 60 }, (_, c) =>
+  (cross.some(([x, w]) => c >= x && c < x + w) || (r >= 7 && r <= 9) || (c < end && (r === 6 || r === 10)) ? "#" : ".")).join(""));
+const reaches = (L, from, to) => { const seen = new Set([from]), todo = [from]; while (todo.length) for (const m of L.nodes[todo.pop()].next) if (!seen.has(m)) { seen.add(m); todo.push(m); } return seen.has(to); };
+const turnsJogFree = (L) => L.nodes.forEach((n) => { if (L.jogs.has(n.r * L.cols + n.c)) for (const m of n.next) for (const x of L.nodes[m].next) assert.ok(!(L.nodes[x].c === n.c && L.nodes[x].r === n.r && L.nodes[x].dir === n.dir), "no wiggle"); });
+
+for (const [name, end, cross] of [["mid-block", 30, [[4, 2], [52, 2]]], ["at a junction", 32, [[4, 2], [30, 2], [52, 2]]]]) {
+  test(`5-wide meets 3-wide ${name}: each lane shifts one cell, both ways`, () => {
+    for (const flip of [false, true]) {
+      const rows = narrowing(end, cross).map((s) => (flip ? [...s].reverse().join("") : s));
+      const { L } = build(rows), x = (c) => (flip ? 59 - c : c);
+      noUturn(L); turnsJogFree(L);
+      const [w5, w3] = [x(18), x(42)];
+      // eastbound keeps to the south, westbound to the north, on whichever side the 5 wide is
+      const [south, north] = [[L.at(w5, 10, 1), L.at(w3, 9, 1)], [L.at(w3, 7, 3), L.at(w5, 6, 3)]];
+      for (const [from, to] of flip ? [south.reverse(), north.reverse()] : [south, north]) assert.ok(from >= 0 && to >= 0 && reaches(L, from, to), `flip ${flip}: ${from} to ${to}`);
+      assert.ok(L.jogs.size > 0);
+    }
+  });
+}
