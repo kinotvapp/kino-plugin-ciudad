@@ -129,7 +129,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   const wayBack = waysTo((i) => kinds[i] === WALK, street), kerbWay = waysTo((i) => kinds[i] === WALK && !mouth(i), (i) => street(i) || mouth(i));
   // Closed-in strips up to two cells wide (a jetty, a bridge), numbered from 1: water or a wall on both sides somewhere, and on
   // from there while nothing walkable opens beside them. narrow: is this cell of one, dc and dr across it; shut: with no street beside.
-  const strip = new Uint16Array(cols * rows), steps = new Uint8Array(cols * rows); // steps: before a door, where whoever stays about does not stand
+  const strip = new Uint16Array(cols * rows), steps = new Uint8Array(cols * rows); // steps: where whoever stays about does not stand: 1 before a door, 2 where somebody sells, which they do not even enter
   function narrow(c, r, dc, dr, shut) {
     let a = 1, b = 1;
     while (walkable(c - dc * a, r - dr * a)) a++;
@@ -159,7 +159,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   // where they go, or keep near the place they are at, unless something drives them off.
   const driven = (p) => p.scared > 0 || p.wary > 0 || p.after > 0 || p.roam > 0;
   const off2 = (p, c, r) => (c - p.hc) ** 2 + (r - p.hr) ** 2;
-  const stays = (p, c, r) => p.real ? !p.range || driven(p) || off2(p, c, r) <= p.range * p.range || off2(p, c, r) < off2(p, Math.floor(p.x / tile), Math.floor(p.y / tile))
+  const near = (p, c, r) => (off2(p, c, r) <= p.range * p.range || off2(p, c, r) < off2(p, Math.floor(p.x / tile), Math.floor(p.y / tile))) && (steps[r * cols + c] !== 2 || (p.range < 1 && !off2(p, c, r)));
+  const stays = (p, c, r) => p.real ? !p.range || driven(p) || near(p, c, r)
     : inside(bounds, (c + 0.5) * tile + p.ox, (r + 0.5) * tile + p.oy);
 
   // Who has which cell is read off the people themselves each time, so nobody held, scared, gone or drowned leaves one taken.
@@ -709,6 +710,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     drown(id) { if (id >= 0 && id < active.length) active[id] = 2; }, // never to be seen again
     /** There is a door at the cell of (x, y): nobody stands about there. */
     doorstep(x, y) { steps[cellAt(x, y)] = 1; },
+    /** The cell of (x, y) is of whoever sells there: only they stay in it. */
+    post(x, y) { steps[cellAt(x, y)] = 2; },
     /** Is the cell of (x, y) free sidewalk? */
     room: (x, y) => kindAt(x, y) === WALK && vacant(null, cellAt(x, y), cellAt(x, y)),
     /** Somebody who is really about, in the cell of (x, y), or on their way to it out of a door, from the point `from` inside. The person, or null: no room. */
@@ -725,7 +728,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       p.real = true; p.way = way; p.there = p.lost = false; p.range = p.rest = p.roam = p.along = p.alone = 0;
       if (p.move === IDLE) { p.wait = 0; p.curb = -1; }
     },
-    /** Stays about the cell of (x, y), no further than `range` cells; at rest after one step in `rest`. */
+    /** Stays about the cell of (x, y), no further than `range` cells (under 1: in it); at rest after one step in `rest`. */
     keep(p, x, y, range, rest) {
       p.real = true; p.way = null; p.there = p.lost = false; p.roam = p.along = 0;
       if (p.move === IDLE) p.curb = -1;

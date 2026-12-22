@@ -42,8 +42,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 47436,
-      "sha256": "6129b2b5f830e9f73c2c236e36bc66965cc435081f8f727014097e810f938ed3"
+      "bytes": 47744,
+      "sha256": "c283eae261be3d039e1d49a668f247061adcd59e76915bcd0f5082b524e6d957"
     },
     {
       "path": "game/city-art.mjs",
@@ -272,8 +272,8 @@
     },
     {
       "path": "game/presence.mjs",
-      "bytes": 26292,
-      "sha256": "20c010774a661217809ecd1f2a33c76c295849b8d2e64d967f59fc745eb3a7c2"
+      "bytes": 26680,
+      "sha256": "7707fd6759e4eef3515bab6a6d819f899c4508d2f7f271e7a9e31db6d804f4b2"
     },
     {
       "path": "game/prices.mjs",

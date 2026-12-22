@@ -20,7 +20,7 @@ const indoors = (what, place, from, to) => stage(what, place, from, to, { inside
 const walk = (start, place, from, more = {}) => stage("way", place, from, from + Math.ceil((Math.abs(start.x - place.x) + Math.abs(start.y - place.y)) / 80), { start, for: { what: "work", place }, ...more });
 
 // days: id -> stages; the first and the last go on for ever. known(id): is their day worked out? Kino's camera looks at column `cam`.
-function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [] } = {}) {
+function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [], stalls = [] } = {}) {
   const kinds = Uint8Array.from(GROUND);
   for (const c of cross) kinds[5 * COLS + c] = kinds[5 * COLS + c + 1] = KIND.CROSS; // and under it the lane beside the houses across
   if (cross.length) for (let c = 0; c < COLS; c++) kinds[6 * COLS + c] = WALK;
@@ -38,7 +38,7 @@ function world(days, { known = () => true, gone = () => false, asleep = false, c
       near(x, y, r, ms, out) { let n = 0; for (const id of ids) if (!gone(id)) { const s = routines.stageAt({ id, whole: true }, ms); if (!s.inside && !s.simple) out[n++] = id; } return n; } }),
   };
   const view = { x: cam * 32 - w / 2, y: 0, w, h: 440 }, area = { x: view.x - 200, y: -200, w: w + 400, h: 840 }, stops = [at(20), at(110), at(180)];
-  const presence = createPresence({ routines, ways, citizens, places: { homes, workplaces: () => [shop(80), shop(120), PARK] }, stops, ids, who: (id) => ({ id, whole: true }), gone, kinds, cols: COLS });
+  const presence = createPresence({ routines, ways, citizens, places: { homes, workplaces: () => [shop(80), shop(120), PARK, ...stalls] }, stops, ids, who: (id) => ({ id, whole: true }), gone, kinds, cols: COLS });
   const seen = (p) => p.x >= view.x && p.x < view.x + view.w && p.y >= view.y && p.y < view.y + view.h, shown = new Map(), bad = [];
   const g = { ms: NINE, citizens, presence, view, area, days, again, said, asked, bad, seen,
     get people() { return Array.from({ length: citizens.count }, (_, i) => citizens.at(i)); }, find: (id) => g.people.find((p) => p.id === id),
@@ -304,16 +304,35 @@ test("the dog is out when the stage says so, and on the way home", () => {
   assert.deepEqual([g.presence.liked(8, 0), g.presence.liked(7, 9)], [false, undefined]);
 });
 
-test("how far from their place they stay: at a stall beside it, at the front of a shop by the door, a patrol all about", () => {
+test("at a stall the seller stays in their own cell, and who buys never stands in it nor waits in it, the seller there or not", () => {
+  // The stall is at (100, 7) in the park: who sells stands to its left, who buys below it.
+  const seller = at(99, 7), buyers = [at(99, 8), at(100, 8), at(101, 8)], stall = { kind: "stall", key: "stall 1", sells: "coffee", seller, buyers, ...seller }, cell = (p) => `${Math.floor(p.x / 32)},${Math.floor(p.y / 32)}`;
+  const at2 = (spot) => ({ ...stall, ...spot }), days = {};
+  for (let i = 0; i < 7; i++) days[10 + i] = [stage("goal", at2(buyers[i % 3]), -5, 200, { key: "coffee" }), indoors("home", house(90), 200, 1e6)];
+  days[7] = [stage("work", stall, 40, 400), indoors("home", house(90), 400, 1e6)];
+  days[7].unshift(indoors("home", house(90), -999, 40));
+  const g = world(days, { stalls: [stall] }), where = new Set(), bought = new Set();
+  g.view.x += 9000; // nobody looks: they are there at once
+  g.run(150000, () => {
+    for (const p of g.people) {
+      if (p.id === 7) { if (!p.way && p.move === 0) where.add(cell(p)); continue; }
+      if (!p.way && p.range) { bought.add(p.id); assert.notEqual(cell(p), "99,7", `${p.id} stands where the seller does`); }
+    }
+  });
+  assert.deepEqual([...where], ["99,7"]);
+  assert.ok(bought.size >= 5, `${bought.size} of 7 bought`);
+});
+
+test("how far from their place they stay: at a stall in their cell, at the front of a shop by the door, a patrol all about", () => {
   const far = (place, key) => {
-    const g = world({ 7: [stage("work", place, -5, 900, { key }), indoors("home", house(90), 900, 1e6)] }, { cam: 120, w: 400 });
+    const g = world({ 7: [stage("work", place, -5, 900, { key }), indoors("home", house(90), 900, 1e6)] }, { cam: 120, w: 400, stalls: place.seller ? [place] : [] });
     g.view.x += 9000; // nobody looks
     let most = 0;
     g.run(90000, () => { const p = g.find(7); if (p) most = Math.max(most, Math.abs(Math.floor(p.x / 32) - 120)); });
     return most;
   };
-  const stall = far({ kind: "stall", ...at(120) }), front = far(shop(120), "front"), beat = far(shop(120));
-  assert.ok(stall <= 1 && front === 2 && beat > 4, `${stall} ${front} ${beat}`);
+  const stall = far({ kind: "stall", seller: at(120), ...at(120) }), front = far(shop(120), "front"), beat = far(shop(120));
+  assert.ok(stall === 0 && front === 2 && beat > 4, `${stall} ${front} ${beat}`);
 });
 
 test("the timetable gets a share of each frame: more on the first day, far more when nobody can see it", () => {

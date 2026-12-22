@@ -14,6 +14,7 @@ const bars = []; // the y of every energy bar painted (a 34x6 box)
 const written = []; // every text painted; "rob": the rob button, "fist": the punch button
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
 let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
+const unanswered = []; // what a hung one was asked: each may still be answered
 
 const ctx2d = () => new Proxy({
   createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
@@ -37,7 +38,7 @@ Object.assign(globalThis, {
   kino: {
     device: { width: 915, height: 412, dpr: 2, orientation: "landscape", onChange: noop },
     app: { exit: noop, onPause: (f) => paused.push(f), onResume: (f) => resumed.push(f), ready: noop }, input: { on: (f) => (listeners.input = f) },
-    storage: { get: (k) => (hung ? new Promise(noop) : slow ? new Promise((done) => setTimeout(() => done(store.get(k) ?? null), slow)) : Promise.resolve(store.get(k) ?? null)), set: async (k, v) => { if (broken) throw new Error("full"); writes.push(k); store.set(k, v); } },
+    storage: { get: (k) => (hung ? new Promise((done) => unanswered.push(() => done(store.get(k) ?? null))) : slow ? new Promise((done) => setTimeout(() => done(store.get(k) ?? null), slow)) : Promise.resolve(store.get(k) ?? null)), set: async (k, v) => { if (broken) throw new Error("full"); writes.push(k); store.set(k, v); } },
   },
 });
 performance.now = () => now;
@@ -56,7 +57,9 @@ async function open() {
   paused.length = resumed.length = 0;
   globalThis.__g = null;
   await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
-  for (let i = 0; i < 1000 && !__g.city && !__g.problem; i++) { step(); await new Promise((r) => setTimeout(r, 5)); }
+  // However long that takes on a busy machine; a city that never comes ends in a failure, not in a test that hangs.
+  for (const t0 = Date.now(); Date.now() - t0 < 90000 && !__g.city && !__g.problem;) { step(); await new Promise((r) => setTimeout(r, 5)); }
+  assert.ok(__g.city || __g.problem, "the city never comes");
   assert.ifError(__g.problem);
   step(3);
   return __g;
@@ -555,11 +558,15 @@ test("?hour keeps nothing, and a storage that never answers is not waited for", 
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual(writes, []);
   globalThis.location.search = "?autostart";
+  // What the start asks to wait is looked at, not how long this machine takes over it.
   hung = true;
-  const t0 = Date.now();
+  const later = globalThis.setTimeout, asked = [];
+  globalThis.setTimeout = (f, ms, ...a) => { asked.push(ms); return later(f, ms, ...a); };
   ({ city } = await open());
+  globalThis.setTimeout = later;
   hung = false;
-  assert.ok(city && Date.now() - t0 < 6000);
+  assert.ok(unanswered.length > 0 && Math.max(...asked) <= 2000, `waits ${Math.max(...asked)} ms`);
+  unanswered.length = 0;
 });
 
 test("a drowning that could not be written is written when the page is hidden", async () => {
@@ -648,10 +655,10 @@ test("leaving writes the money even right after the last write", async () => {
 
 test("money read late: no balance and no hand until it is, then the balance is painted", async () => {
   const kept = JSON.parse(store.get("ciudad.money")).balance;
-  slow = 2500; // longer than the start waits
+  hung = true; // until it is told to answer
   written.length = 0;
   ({ city, health, stick, clock, memory, card } = await open());
-  slow = 0;
+  hung = false;
   here();
   const p = faceOff(-20, 0);
   p.pose = 4; p.energy = 0;
@@ -659,7 +666,8 @@ test("money read late: no balance and no hand until it is, then the balance is p
   assert.ok(written.includes("…") && !written.includes("$"), "robbed before the money was read");
   p.pose = 0; p.energy = 100; // nothing else is to change on the screen
   step(60);
-  await new Promise((r) => setTimeout(r, 800));
+  for (const answer of unanswered.splice(0)) answer();
+  await new Promise((r) => setTimeout(r, 5));
   written.length = 0;
   step();
   assert.ok(written.includes(pesos(kept)), "not repainted");
