@@ -17,8 +17,9 @@ const QUARTER = "La Candelaria"; // on a stream of its own, after all the others
 const STREAM = -447575368, PASSED = [56, 68, 70, 71, 71, 72];
 const TRUCK = 0.3, SHOP_NEAR = 4; // one in so many of those near a shop is a delivery truck
 
-export function parked(seed, tmj, tiles, { mulberry32, object, int, str }) {
-  const map = loaded(tmj, tiles), { cols, rows, objects } = map, others = mulberry32(seed + STREAM), own = mulberry32(seed + 13011), out = [];
+// late: { x, y, w, h, most }: that many more in that rect of cells, among those the map has already, on a stream of their own.
+export function parked(seed, tmj, tiles, { mulberry32, object, int, str }, late = null) {
+  const map = loaded(tmj, tiles), { cols, rows, objects } = map, others = mulberry32(seed + (late ? 18000 : STREAM)), own = mulberry32(seed + 13011), out = [];
   // laneRoad asks for the flip, which `loaded` leaves out
   const raw = tmj.layers.find((l) => l.name === "ground").data, id = (c, r) => map.tileAt("ground", c, r)?.id, road = laneRoad({ tileAt: (name, c, r) => { const t = map.tileAt(name, c, r); return t && { ...t, flipH: raw[r * cols + c] >= 2 ** 31 }; } });
   const lanes = buildLanes(cols, rows, road), { nodes } = lanes, signals = buildSignals(lanes, cols, rows, (c, r) => id(c, r) === 3), inJ = new Uint8Array(cols * rows);
@@ -46,6 +47,7 @@ export function parked(seed, tmj, tiles, { mulberry32, object, int, str }) {
   const spots = [];
   nodes.forEach((n, i) => {
     const [dx, dy] = DIR[n.dir], [lx, ly] = DIR[(n.dir + 3) % 4], beside = lanes.at(n.c + lx, n.r + ly, (n.dir + 2) % 4), street = streets.find((o) => within(o, n));
+    if (late && !within({ x: late.x * 32, y: late.y * 32, w: late.w * 32, h: late.h * 32 }, n)) return;
     if (!plain[i] || beside < 0 || !street || TRANSIT.includes(street.name) || street.name === CROSSED) return;
     for (let k = -PAST_JUNCTION; k <= BEFORE_LINE + 1; k++) if (!plain[lanes.at(n.c + lx + dx * k, n.r + ly + dy * k, (n.dir + 2) % 4)]) return;
     const behind = run(i, "prev"), ahead = run(i, "next");
@@ -72,12 +74,13 @@ export function parked(seed, tmj, tiles, { mulberry32, object, int, str }) {
     }
   }
   const never = new Uint8Array(nodes.length); // the rest of a street that cannot be closed to them
+  const open = () => { const f = reach(core, links, closed), b = reach(core, back, closed); return (n) => closed[n] || (b[n] && (f[n] || after[n])); };
   function heavyOk(i) {
     if (never[i]) return false;
     const was = [closed.slice(), after.slice()];
     mark(i);
-    const f = reach(core, links, closed), b = reach(core, back, closed);
-    if (nodes.every((_, n) => !today[n] || closed[n] || (b[n] && (f[n] || after[n])))) return true;
+    const on = open();
+    if (nodes.every((_, n) => !today[n] || on(n))) return true;
     nodes.forEach((_, n) => { if (closed[n] + after[n] > was[0][n] + was[1][n]) never[n] = 1; });
     closed.set(was[0]); after.set(was[1]);
     return false;
@@ -85,13 +88,22 @@ export function parked(seed, tmj, tiles, { mulberry32, object, int, str }) {
 
   const boxes = signals.junctions.map(({ cells }) => { const c = cells.map((k) => k.c), r = cells.map((k) => k.r), x = Math.min(...c), y = Math.min(...r); return { x: x * 32, y: y * 32, w: (Math.max(...c) + 1 - x) * 32, h: (Math.max(...r) + 1 - y) * 32, n: 0 }; });
   const same = (a, b) => a.street === b.street || (a.dir % 2 === b.dir % 2 && Math.abs(a.dir % 2 ? a.r - b.r : a.c - b.c) < 3), placed = [];
+  const round = (s) => boxes.filter((b) => gap(b, { x: s.c * 32, y: s.r * 32, w: 32, h: 32 }) < ROUND);
+  if (late) for (const { x, y, properties: p } of at("parked")) {
+    const n = { c: Math.floor(x / 32), r: Math.floor(y / 32) }, s = { ...n, dir: p.dir, street: streets.find((o) => within(o, n)).name, barrio: "" };
+    for (const b of round(s)) b.n++;
+    placed.push(s); mark(lanes.at(n.c, n.r, p.dir));
+  }
+  // a new street that ends at one closed to them is closed to them already: traffic.mjs keeps them out
+  if (late) { const on = open(); nodes.forEach((_, n) => { if (!on(n)) today[n] = 0; }); }
+  const most = late ? placed.length + late.most : MOST;
   for (const s of spots.sort((a, b) => b.rank - a.rank)) {
-    if (placed.length === MOST) break;
+    if (placed.length === most) break;
     if (!FIRST.includes(s.barrio) && placed.filter((p) => p.barrio === s.barrio).length === MOST_ELSEWHERE) continue;
-    const near = boxes.filter((b) => gap(b, { x: s.c * 32, y: s.r * 32, w: 32, h: 32 }) < ROUND);
+    const near = round(s);
     if (near.some((b) => b.n > 1) || placed.some((p) => same(s, p) && Math.hypot(s.c - p.c, s.r - p.r) < APART) || !heavyOk(s.i)) continue;
     for (const b of near) b.n++;
-    for (const n of PASSED) if (n === placed.length && s.barrio !== QUARTER) { others(); others(); }
+    if (!late) for (const n of PASSED) if (n === placed.length && s.barrio !== QUARTER) { others(); others(); }
     placed.push(s);
     const rnd = s.barrio === QUARTER ? own : others;
     const weights = WEIGHTS[s.barrio] ?? OTHERS, truck = rnd() < TRUCK && shops.some((o) => gap(body(s, vehicle("suv-black")), o) < SHOP_NEAR) && fits(s, vehicle("delivery-truck"));

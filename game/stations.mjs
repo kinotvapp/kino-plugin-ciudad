@@ -8,7 +8,7 @@ const BOARD = 90, BOARD_Z = 17, BOARD_DOT = 1.8; // of a park's name: from its m
 
 /** ground(c, r): the id of the ground there: a bus lane is painted where there is no crosswalk or junction. solids: only for Kino; the glass stands on the busway's side of the edge, so the platform's own cells stay open to the people. */
 export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
-  const boxes = [], decals = [], solids = [], { red, redDark, yellow, pane, iron, stone, busway, ivory, wood } = atlas.colonial.ink;
+  const boxes = [], decals = [], solids = [], { red, redDark, yellow, pane, iron, stone, busway, ivory, wood, navy } = atlas.colonial.ink;
   const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
   const wall = (x0, y0, x1, y1, z1, top, side) => { box(x0, y0, x1, y1, 0, z1, top, side); solids.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); };
@@ -41,6 +41,10 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
       const [cx, cy] = p.board.split(",").map((n) => n * tile);
       for (const u of [cx - BOARD, cx + BOARD]) box(u - 1, cy + 12, u + 1, cy + 14, 0, BOARD_Z, iron);
       letters(name || p.name, cx, cy, BOARD_Z, BOARD_DOT, wood[2]);
+    }
+    if (type === "board") { // a name in the open, on two posts, or on a roof
+      if (p.posts) for (const u of [x - p.posts, x + p.posts]) box(u - 1, y + 12, u + 1, y + 14, 0, p.z, iron);
+      letters(name, x, y, p.z, p.posts ? BOARD_DOT : DOT, { green: wood[2], red: redDark, blue: navy }[p.ink]);
     }
     // the roof of a park's kiosk, in steps, over a `booth`, which is what stops people
     if (type === "kiosk") [[-9, red], [3, ivory], [6, red], [18, yellow]].forEach(([in_, ink], i) => box(x + in_, y + in_, x + w - in_, y + h - in_, KIOSK_Z + i * 3, KIOSK_Z + i * 3 + 3, ink, redDark));
