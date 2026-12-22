@@ -453,7 +453,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       const table = tableFor(p, m, near, 150, 40), open = table && hoursOf(table.kind, m.thing);
       if (table && minutes(near, table, p.id) <= 20 && add(p, list, [part(name, table, 30, open ? [Math.max(hours[0], open[0]), Math.min(hours[1], open[1])] : hours)], m.at)) return;
       const at_home = (dur, hours_) => add(p, list, [part(name, home, dur, hours_)], m.at);
-      at_home(LASTS[name], hours) || at_home(LASTS[name], [hours[0] - 90, hours[1] + 60]) || at_home(15);
+      at_home(LASTS[name], hours) || at_home(LASTS[name], [hours[0] - 90, hours[1] + 60]) || at_home(15, [hours[0] - 120, hours[1] + 120]); // or they go without
     }
     // Two of a home have supper at the same hour, when both are in.
     const mate = mateOf(p), supper = mealOf(p, day, "supper");
