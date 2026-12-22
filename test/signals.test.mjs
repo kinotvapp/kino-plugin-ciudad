@@ -72,11 +72,11 @@ test("seeded: same seed same offsets, integer in [0, cycle)", () => {
 
 const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 const map = await load("../game/assets/city.tmj");
-const N = 112;
+const N = 112, W = map.cols;
 const gid = (c, r) => map.tileAt("ground", c, r)?.id;
 const cRoad = laneRoad(map);
-const CL = buildLanes(N, N, cRoad);
-const CS = buildSignals(CL, N, N, (c, r) => gid(c, r) === 3);
+const CL = buildLanes(W, N, cRoad);
+const CS = buildSignals(CL, W, N, (c, r) => gid(c, r) === 3);
 
 test("real city: every junction has 3-4 approaches, distinct offsets", () => {
   assert.ok(CS.junctions.length > 10);
@@ -85,10 +85,10 @@ test("real city: every junction has 3-4 approaches, distinct offsets", () => {
 });
 
 test("real city: every entry into a junction is a stop node or just past one", () => {
-  const inJ = new Set(CS.junctions.flatMap((j) => j.cells.map((x) => x.r * N + x.c)));
+  const inJ = new Set(CS.junctions.flatMap((j) => j.cells.map((x) => x.r * W + x.c)));
   CL.nodes.forEach((n, i) => {
-    if (inJ.has(n.r * N + n.c)) return;
-    if (!n.next.some((m) => CL.nodes[m].dir === n.dir && inJ.has(CL.nodes[m].r * N + CL.nodes[m].c))) return;
+    if (inJ.has(n.r * W + n.c)) return;
+    if (!n.next.some((m) => CL.nodes[m].dir === n.dir && inJ.has(CL.nodes[m].r * W + CL.nodes[m].c))) return;
     const want = CS.junctions.findIndex((jn) => n.next.some((m) => jn.cells.some((x) => x.c === CL.nodes[m].c && x.r === CL.nodes[m].r)));
     let k = i, ok = false;
     for (let g = 0; g < 6 && !ok; g++) {
@@ -143,9 +143,9 @@ test("T-junction: through go, the arrow into the stem, then the stem left and ri
   for (let t = 0; t < 2 * j.cycle; t += 250) assert.ok(onePhase(s, j, t), `t=${t}: one phase at a time`);
 });
 
-const cityJ = new Uint8Array(N * N);
-for (const j of CS.junctions) for (const x of j.cells) cityJ[x.r * N + x.c] = 1;
-const cityCell = (i) => CL.nodes[i].r * N + CL.nodes[i].c;
+const cityJ = new Uint8Array(W * N);
+for (const j of CS.junctions) for (const x of j.cells) cityJ[x.r * W + x.c] = 1;
+const cityCell = (i) => CL.nodes[i].r * W + CL.nodes[i].c;
 // the stop node a junction entry `e` (first node on a junction cell) is reached from
 function stopFor(e) {
   const d = CL.nodes[e].dir;

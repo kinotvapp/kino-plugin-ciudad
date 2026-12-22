@@ -103,3 +103,43 @@ test("moveBox returns the box it moved", () => {
   const g = grid((c) => c === 6), b = kino(170, 300);
   assert.equal(moveBox(b, 1, -1, g), b);
 });
+
+const open = (rects) => solidGrid(cols, rows, size, () => false, rects);
+const post = { x: 100, y: 100, w: 4, h: 60 }; // thinner than a cell
+
+test("rects stop the box flush on all four sides, however large the step", () => {
+  const g = open([post]);
+  for (const step of [20, 900]) {
+    assert.equal(moveBox(kino(80, 120), step, 0, g).x, 100 - 14);
+    assert.equal(moveBox(kino(110, 120), -step, 0, g).x, 104);
+    assert.equal(moveBox(kino(95, 80), 0, step, g).y, 100 - 14);
+    assert.equal(moveBox(kino(95, 170), 0, -step, g).y, 160);
+  }
+  const b = moveBox(kino(80, 120), 500, 0, g);
+  assert.equal(moveBox(b, 3, 0, g).x, 86);
+});
+
+test("the nearest rect wins, and a rect across a cell seam is still found", () => {
+  const g = open([{ x: 300, y: 0, w: 4, h: 200 }, { x: 160, y: 30, w: 4, h: 4 }]);
+  assert.equal(moveBox(kino(10, 25), 500, 0, g).x, 160 - 14);
+  assert.equal(moveBox(kino(10, 40), 500, 0, g).x, 300 - 14);
+});
+
+test("slides along a rect and passes beside it", () => {
+  const b = moveBox(kino(86, 100), 5, 20, open([post]));
+  assert.deepEqual([b.x, b.y], [86, 120]);
+  assert.equal(moveBox(kino(50, 160), 100, 0, open([post])).x, 150); // touching its bottom edge only
+});
+
+test("a box already overlapping a rect can leave it in any direction", () => {
+  const g = open([post]);
+  for (const [dx, dy] of [[40, 0], [-40, 0], [0, 80], [0, -80]]) {
+    const b = moveBox(kino(95, 120), dx, dy, g);
+    assert.deepEqual([b.x, b.y], [95 + dx, 120 + dy]);
+  }
+});
+
+test("an empty rect list moves exactly like no rects", () => {
+  const a = grid((c) => c === 6), b = solidGrid(cols, rows, size, (c) => c === 6, []);
+  for (const [dx, dy] of [[500, 3], [-500, -7], [2.5, 900]]) assert.deepEqual(moveBox(kino(100, 100), dx, dy, a), moveBox(kino(100, 100), dx, dy, b));
+});

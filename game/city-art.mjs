@@ -59,6 +59,14 @@ export const isVerticalStreet = (idAt, c, r) => [-1, 1].some((step) => {
 // so the roof cells of one building join into one surface. The parapet and the roof details add the 3D edge.
 const H2 = N / 2;
 const tile4 = (draw) => { for (const oy of [0, H2]) for (const ox of [0, H2]) draw(ox, oy); };
+// Clay tiles: 15 px rows, joints every 20 px, every other row offset by 10.
+const clay = (base, light, joint) => (r) => {
+  r(base, 0, 0, N, N);
+  for (let y = 0, row = 0; y < N; y += 15, row++) {
+    r(light, 0, y, N, 1); r(joint, 0, y + 13, N, 2);
+    for (let x = row % 2 ? 10 : 0; x < N; x += 20) r(joint, x, y, 1, 13);
+  }
+};
 const ROOFS = [
   (r) => { // gravel
     r("#8a8f96", 0, 0, N, N);
@@ -69,13 +77,7 @@ const ROOFS = [
     for (let y = 0; y < N; y += 20) { r("#48423f", 0, y, N, 2); r("#6b6461", 0, y + 2, N, 1); }
     tile4((ox, oy) => { for (let i = 0; i < 10; i++) r("#534c4a", ox + ((i * 29) % 54), oy + 5 + ((i * 7) % 12), 6, 1); });
   },
-  (r) => { // clay tiles: 15 px rows, joints every 20 px, every other row offset by 10
-    r("#c9553f", 0, 0, N, N);
-    for (let y = 0, row = 0; y < N; y += 15, row++) {
-      r("#de7259", 0, y, N, 1); r("#9f3e2d", 0, y + 13, N, 2);
-      for (let x = row % 2 ? 10 : 0; x < N; x += 20) r("#9f3e2d", x, y, 1, 13);
-    }
-  },
+  clay("#c9553f", "#de7259", "#9f3e2d"),
   (r) => { // metal sheet: ribs every 12 px, a lap joint every 60 px
     r("#7b8078", 0, 0, N, N);
     for (let x = 0; x < N; x += 12) { r("#9ba197", x, 0, 2, N); r("#5e635b", x + 2, 0, 1, N); }
@@ -174,21 +176,58 @@ const stripes = (turn) => Object.fromEntries(Object.entries(CLOTH).map(([k, tone
 // Fuel pump, squeezed onto a narrow box: red shell, white display, dark base.
 const PUMP = (r) => { r("#d32024", 0, 0, N, N); r("#f4f4f0", 14, 14, N - 28, 46); r("#2f3236", 30, 28, N - 60, 18); r("#f4f4f0", 14, 76, N - 28, 10); r("#2f3236", 0, N - 14, N, 14); };
 
-export function paintAtlas(ctx, size = 1024) {
+// Barrio houses: bright facades, two barred windows. The top 24 px stay plain: gable ends sample that band.
+const facade = (base) => (r) => {
+  r(base, 0, 0, N, N);
+  r("#6d6a66", 0, N - 8, N, 8);
+  for (const x of [16, 70]) {
+    r("#f4f2ea", x, 34, 34, 52); r("#35485c", x + 4, 38, 26, 44);
+    for (let k = 10; k < 30; k += 8) r("#f4f2ea", x + k, 38, 2, 44);
+    r("#f4f2ea", x + 4, 59, 26, 2);
+  }
+};
+const HOUSE_WALLS = ["#f2c14e", "#4f9dd6", "#e8798f", "#7cbf6b", "#ee8b45", "#45b8ac", "#eee3c8", "#c9574a"].map(facade);
+const HOUSE_ROOFS = [clay("#c9553f", "#de7259", "#9f3e2d"), clay("#9a6440", "#b07a52", "#754a2e"), clay("#cf9440", "#e3ac5a", "#a5722c")];
+const HOUSE_BITS = {
+  door: (r) => { r("#f4f2ea", 0, 0, N, N); r("#7a4a28", 10, 8, N - 20, N - 8); for (const y of [20, 70]) r("#63391d", 24, y, N - 48, 36); r("#e8c252", 88, 62, 10, 10); },
+  garage: (r) => { r("#5c6066", 0, 0, N, N); for (let y = 8; y < N; y += 14) { r("#a7adb3", 6, y, N - 12, 11); r("#c3c8cd", 6, y, N - 12, 2); } },
+  fence: (r) => { // low brick wall with a light coping
+    r("#d9cbb8", 0, 0, N, N);
+    for (let y = 16, row = 0; y < N; y += 20, row++) for (let x = row % 2 ? -20 : 0; x < N; x += 40) r("#a8553c", Math.max(x, 0), y, Math.min(x + 37, N) - Math.max(x, 0), 17);
+  },
+  grass: (r) => { r("#62924c", 0, 0, N, N); for (let i = 0; i < 60; i++) r(i % 2 ? "#74a65c" : "#4f7d3e", (i * 41) % (N - 3), (i * 67) % (N - 3), 3, 3); },
+  tile: (r) => { r("#c98f6b", 0, 0, N, N); for (let k = 0; k < N; k += 30) { r("#a8714f", 0, k, N, 2); r("#a8714f", k, 0, 2, N); } },
+  earth: (r) => { r("#a07c55", 0, 0, N, N); for (let i = 0; i < 60; i++) r(i % 2 ? "#b39068" : "#876644", (i * 37) % (N - 3), (i * 53) % (N - 3), 3, 3); },
+  court: (r) => { r("#3f8f6b", 0, 0, N, N); for (let i = 0; i < 40; i++) r("#48996f", (i * 43) % (N - 3), (i * 29) % (N - 3), 3, 3); },
+  line: (r) => r("#f2f2ec", 0, 0, N, N),
+};
+
+/** Paints the atlas into the top `size` x `size` px of the canvas; `height` is the full canvas height (v is relative to it). */
+export function paintAtlas(ctx, size = 1024, height = size) {
   const per = size / CELL, smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false; // the gutter self-copies must repeat edge pixels exactly, not blend them
   let n = 0;
-  const cell = (painters, id) => {
-    const x0 = (n % per) * CELL + GUT, y0 = Math.floor(n / per) * CELL + GUT;
-    n++;
-    painters[id]((c, x, y, w, h) => rect(ctx, c, x0 + x, y0 + y, w, h));
+  // Paints one cell of `side` px (gutter included) at (x0, y0), scaling the painter's 120 px box into its art.
+  const paint = (draw, x0, y0, side) => {
+    const art = side - 2 * GUT, at = (v) => Math.round((v * art) / N);
+    draw((c, x, y, w, h) => rect(ctx, c, x0 + at(x), y0 + at(y), at(x + w) - at(x), at(y + h) - at(y)));
     const cv = ctx.canvas;
     // Gutter: stretch the 1 px edge strips outward (sides first, then full rows so the corners fill too).
-    ctx.drawImage(cv, x0, y0, 1, INNER, x0 - GUT, y0, GUT, INNER);
-    ctx.drawImage(cv, x0 + INNER - 1, y0, 1, INNER, x0 + INNER, y0, GUT, INNER);
-    ctx.drawImage(cv, x0 - GUT, y0, CELL, 1, x0 - GUT, y0 - GUT, CELL, GUT);
-    ctx.drawImage(cv, x0 - GUT, y0 + INNER - 1, CELL, 1, x0 - GUT, y0 + INNER, CELL, GUT);
-    return { u0: x0 / size, v0: y0 / size, u1: (x0 + INNER) / size, v1: (y0 + INNER) / size };
+    ctx.drawImage(cv, x0, y0, 1, art, x0 - GUT, y0, GUT, art);
+    ctx.drawImage(cv, x0 + art - 1, y0, 1, art, x0 + art, y0, GUT, art);
+    ctx.drawImage(cv, x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, side, GUT);
+    ctx.drawImage(cv, x0 - GUT, y0 + art - 1, side, 1, x0 - GUT, y0 + art, side, GUT);
+    return { u0: x0 / size, v0: y0 / height, u1: (x0 + art) / size, v1: (y0 + art) / height };
+  };
+  const slot = () => { const s = n++; return [(s % per) * CELL, Math.floor(s / per) * CELL]; };
+  const cell = (painters, id) => { const [x, y] = slot(); return paint(painters[id], x + GUT, y + GUT, CELL); };
+  // The upper half of the atlas is nearly full: flat low-detail cells share a slot, four 64 px quarters each.
+  const quarters = (painters) => {
+    let x, y;
+    return Object.fromEntries(Object.entries(painters).map(([k, draw], i) => {
+      if (i % 4 === 0) [x, y] = slot();
+      return [k, paint(draw, x + (i % 2) * (CELL / 2) + GUT, y + ((i >> 1) % 2) * (CELL / 2) + GUT, CELL / 2)];
+    }));
   };
   const all = (painters) => painters.map((_, i) => cell(painters, i));
   const ground = all(GROUND), roof = all(ROOFS), wall = all(WALLS), trim = all(TRIMS);
@@ -197,6 +236,10 @@ export function paintAtlas(ctx, size = 1024) {
   const crossV = cell([CROSS_V], 0); // new cells go after the old ones, so none moves
   const named = (painters) => Object.fromEntries(Object.keys(painters).map((k) => [k, cell(painters, k)]));
   const signs = named(SIGNS), awnings = named(stripes(false)), awningsV = named(stripes(true)), pump = cell([PUMP], 0);
+  const houseWalls = all(HOUSE_WALLS), houseRoofs = all(HOUSE_ROOFS);
+  const door = cell(HOUSE_BITS, "door");
+  const { door: _, ...flats } = HOUSE_BITS;
+  const { garage, fence, grass, tile, earth, court, line } = quarters(flats);
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump };
+  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth }, court, line };
 }
