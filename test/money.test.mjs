@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMoney } from "../game/money.mjs";
+import { whoIs } from "../game/identity.mjs";
+import { LOOKS } from "../game/looks.mjs";
+import { ZONES } from "../game/places.mjs";
 
 const HOUR = 60000, DAY = 1440000; // game ms: 1000 = one game minute
 const who = (id, stratum = 3, kind) => ({ id, lives: { stratum }, job: kind ? { kind } : {} });
@@ -225,7 +228,7 @@ test("more in the pocket after pay day, less at the end of the month", () => {
   assert.ok(last / middle > 0.5 && last / middle < 0.7, String(last / middle));
 });
 
-test("robberies come out of this month's savings, never below 0, never carrying more than that", () => {
+test("robberies come out of this month's savings, never carrying more than what is left", () => {
   const { m, t } = setup();
   const p = who(3), pay = m.salary(p);
   const first = m.rob(p);
@@ -238,14 +241,94 @@ test("robberies come out of this month's savings, never below 0, never carrying 
   assert.equal(m.savings(p), pay);
 });
 
-test("somebody robbed of nearly all the month has only what is left", async () => {
+test("however often robbed, a tenth of the salary stays at home", async () => {
   const p = who(3);
-  const pay = setup().m.salary(p);
-  const disk = new Map([["ciudad.money", JSON.stringify({ v: 1, balance: 0, robbed: [[3, 7 * HOUR, 500, pay - 1000]] })]]);
+  const pay = setup().m.salary(p), tenth = Math.round(pay / 5000) * 500;
+  const disk = new Map([["ciudad.money", JSON.stringify({ v: 1, balance: 0, robbed: [[3, 7 * HOUR, 500, pay]] })]]);
   const { m, t } = setup({ disk, at: DAY + 7 * HOUR });
   await m.load();
-  assert.equal(m.carries(p, 0), 1000); // day 0: all but 1000 of the salary is gone
-  assert.equal(m.savings(p), 0); // day 1: the month's curve is already below what was taken
-  t.ms = 20 * DAY + 7 * HOUR;
-  assert.deepEqual([m.savings(p), m.has(p), m.rob(p)], [0, 0, 0]);
+  for (const day of [1, 15, 29]) {
+    t.ms = day * DAY + 7 * HOUR;
+    assert.equal(m.savings(p), tenth, `day ${day}`);
+    assert.ok(m.has(p) >= 500 && m.has(p) <= tenth, `day ${day}`);
+  }
+  assert.ok(m.rob(p) >= 500);
+  assert.equal(m.savings(p), tenth);
+});
+
+test("the same person robbed in two months: only this month's counts", async () => {
+  const { m, t, writes } = setup();
+  await m.load();
+  m.rob(who(3));
+  t.ms = 30 * DAY + 7 * HOUR;
+  const n = m.rob(who(3));
+  assert.equal(m.savings(who(3)), m.salary(who(3)) - n);
+  await m.save(true);
+  assert.deepEqual(JSON.parse(writes[0]).robbed, [[3, 30 * DAY + 7 * HOUR, n, n]]);
+});
+
+test("robbed before and after a late read: the month's sum has both, an older month is not added", async () => {
+  const later = DAY + 7 * HOUR;
+  for (const [savedAt, sum] of [[7 * HOUR, 9000], [-20 * DAY, 0]]) {
+    const disk = new Map([["ciudad.money", JSON.stringify({ v: 1, balance: 0, robbed: [[3, savedAt, 9000, 9000], [4, 7 * HOUR, 1000, 1000]] })]]);
+    const { m, t, writes } = setup({ disk, at: later });
+    t.broken = true;
+    await m.load();
+    const n = m.rob(who(3));
+    t.broken = false;
+    await m.save(true);
+    assert.deepEqual(JSON.parse(writes[0]).robbed, [[3, later, n, n + sum], [4, 7 * HOUR, 1000, 1000]]);
+  }
+});
+
+test("a failed read is tried again though nothing changed", async () => {
+  const disk = new Map([["ciudad.money", '{"v":1,"balance":50000,"robbed":[[3,420000,9000,9000]]}']]);
+  const { m, t, writes } = setup({ disk });
+  t.broken = true;
+  await m.load();
+  t.broken = false;
+  await m.save();
+  assert.equal(m.wallet.balance, 50000);
+  assert.equal(m.has(who(3)), 0);
+  assert.equal(writes.length, 0);
+});
+
+test("a write that fails is tried again", async () => {
+  const { m, storage, writes } = setup();
+  await m.load();
+  m.wallet.pay(1000, "pan");
+  const set = storage.set;
+  storage.set = async () => { throw new Error("full"); };
+  await m.save(true);
+  storage.set = set;
+  await m.save(true);
+  assert.equal(JSON.parse(writes[0]).balance, 19000);
+});
+
+test("a clock that did not load does not wipe the robberies of a later month", async () => {
+  const at = 90 * DAY + 7 * HOUR;
+  const disk = new Map([["ciudad.money", JSON.stringify({ v: 1, balance: 0, robbed: [[3, at, 500, 500]] })]]);
+  const { m, writes } = setup({ disk });
+  await m.load();
+  m.rob(who(4));
+  await m.save(true);
+  assert.deepEqual(JSON.parse(writes[0]).robbed.map((r) => r[0]), [3, 4]);
+});
+
+test("carries around the first and the last week", () => {
+  const { m } = setup();
+  assert.deepEqual([6, 7, 22, 23].map((day) => m.carries(who(3), day)), [29500, 23500, 76500, 13500]);
+});
+
+test("a real person from whoIs", (t) => {
+  const people = Array.from({ length: 600 }, (_, id) => whoIs({ id, look: id % LOOKS.length, home: ZONES[0] }));
+  if (people[0].job.kind === undefined) return t.skip("whoIs gives no job.kind yet");
+  const { m } = setup();
+  const range = { study: [0.3 * 0.8, 0.3 * 1.3], retired: [0.8 * 0.8, 0.8 * 1.3], home: [0.8, 1.3], work: [0.8, 1.3] };
+  const base = [1500000, 2000000, 3000000, 5500000, 9000000, 18000000][ZONES[0].stratum - 1];
+  for (const p of people) {
+    const [low, high] = range[p.job.kind] ?? assert.fail(`unknown kind ${p.job.kind}`);
+    assert.ok(m.salary(p) >= base * low - 5000 && m.salary(p) <= base * high + 5000, p.job.kind);
+  }
+  for (const kind of ["study", "retired", "work"]) assert.ok(people.some((p) => p.job.kind === kind), kind);
 });

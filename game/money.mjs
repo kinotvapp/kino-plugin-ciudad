@@ -4,7 +4,7 @@
 //
 // createMoney({ storage, now, start = 20000 }), now = () => clock.ms
 //   salary(who)        per month, by the stratum of where they live. who.job.kind: "study" | "retired" | "home" | "work"
-//   savings(who)       what they have at home now: the salary on pay day, about a tenth on the last day, less this month's robberies
+//   savings(who)       what they have at home now: the salary on pay day, a tenth on the last day, less this month's robberies, never under that tenth
 //   payday(ms)         days to the next pay day, 0 on the day itself
 //   carries(who, day)  what the person (whoIs) leaves home with that money day: more after pay day, less at the end of the month
 //   has(who)           what they have now: 0 once robbed, until the next 6:00
@@ -31,7 +31,7 @@ export function createMoney({ storage, now, start = 20000 }) {
 
   const thisMonth = (r, day) => r && monthOf(dayOf(r.at)) === monthOf(day);
   const robbed = (id) => { const r = victims.get(id); return r && dayOf(r.at) === dayOf(now()) ? { at: r.at, amount: r.amount } : null; };
-  const prune = () => { for (const [id, r] of victims) if (!thisMonth(r, dayOf(now()))) victims.delete(id); };
+  const prune = () => { for (const [id, r] of victims) if (monthOf(dayOf(r.at)) < monthOf(dayOf(now()))) victims.delete(id); }; // later ones: the clock did not load
 
   function salary(who) {
     const own = 0.8 + hash(0, who.id, 42) % 501 / 1000; // 0.8 to 1.3
@@ -39,8 +39,9 @@ export function createMoney({ storage, now, start = 20000 }) {
   }
 
   function savingsOn(who, day) {
-    const left = salary(who) * (1 - 0.9 * dateOf(day) / (MONTH - 1)), r = victims.get(who.id);
-    return Math.max(0, Math.round(left / STEP) * STEP - (thisMonth(r, day) ? r.sum : 0));
+    const pay = salary(who), r = victims.get(who.id), toStep = (n) => Math.round(n / STEP) * STEP;
+    const left = toStep(pay * (1 - 0.9 * dateOf(day) / (MONTH - 1))) - (thisMonth(r, day) ? r.sum : 0);
+    return Math.max(toStep(pay / 10), left); // nobody stays empty until pay day
   }
 
   function carries(who, day) {
@@ -81,7 +82,7 @@ export function createMoney({ storage, now, start = 20000 }) {
 
   async function write() {
     if (unread) await load();
-    if (unread) return;
+    if (unread || !dirty) return;
     prune();
     dirty = false;
     try { await storage.set(KEY, JSON.stringify({ v: 1, balance, robbed: [...victims].map(([id, r]) => [id, r.at, r.amount, r.sum]) })); }
@@ -99,8 +100,8 @@ export function createMoney({ storage, now, start = 20000 }) {
       const amount = has(who);
       if (!amount) return 0;
       prune();
-      const at = now(), before = victims.get(who.id); // pruned: whatever is there is of this month
-      victims.set(who.id, { at, amount, sum: (before?.sum ?? 0) + amount });
+      const at = now(), before = victims.get(who.id);
+      victims.set(who.id, { at, amount, sum: (thisMonth(before, dayOf(at)) ? before.sum : 0) + amount });
       change(amount, "rob");
       return amount;
     },
@@ -128,7 +129,7 @@ export function createMoney({ storage, now, start = 20000 }) {
     load,
     /** Writes at most every 10 s, `leaving` writes now; a promise only when it writes. */
     save(leaving = false) {
-      if (!dirty || loading || (!leaving && Math.abs(now() - savedAt) < SAVE_MS)) return;
+      if ((!dirty && !unread) || loading || (!leaving && Math.abs(now() - savedAt) < SAVE_MS)) return;
       savedAt = now();
       return write();
     },
