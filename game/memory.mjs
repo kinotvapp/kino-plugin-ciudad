@@ -18,6 +18,7 @@ const FEELINGS = {
   robbed: [-3, 10],
 };
 const MORE = 0.5, TIMES = 4; // each repeat adds half as much again, up to the fourth
+const DROWNED_MOST = -1; // all the drownings together
 const KEY = "ciudad.memory", MAX_BYTES = 40 * 1024, SAVE_MS = 5000;
 
 const NONE = Object.freeze([]);
@@ -141,12 +142,15 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     age: (e) => Math.abs(now() - e.at),
     /** -3 (hates or fears Kino) to 3 (likes him); what others did to them does not count, but who drowned does. */
     feels(id) {
-      let sum = 0;
+      let sum = 0, drowned = 0;
       for (const { what, by, at, n } of people.get(id) ?? []) {
         if (by !== "kino" && what !== "neighbour_drowned") continue;
         const [weight, days] = FEELINGS[what], left = days ? 1 - Math.abs(now() - at) / (days * DAY) : 0; // abs: a clock that starts over
-        if (left > 0) sum += weight * (1 + MORE * (Math.min(n, TIMES) - 1)) * Math.min(1, left);
+        if (left <= 0) continue;
+        const felt = weight * (1 + MORE * (Math.min(n, TIMES) - 1)) * Math.min(1, left);
+        if (what === "neighbour_drowned") drowned += felt; else sum += felt;
       }
+      sum += Math.max(DROWNED_MOST, drowned);
       return Math.max(-3, Math.min(3, Math.round(sum))) || 0;
     },
     /** Loaded and nobody ever dropped: only then does an empty of() mean they have never had to do with him. */

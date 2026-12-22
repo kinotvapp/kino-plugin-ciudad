@@ -52,7 +52,10 @@ const WORDS = {
       angry: (woman, by, at, blow) => !blow ? `Está ${woman ? "brava" : "bravo"} por la pelea con ${by || "Kino"}` : by ? `Le tiene rabia a ${by}, que le pegó${at}` : `Está ${woman ? "brava" : "bravo"} con Kino: Kino le pegó`,
       scared: (woman, by, at, blow) => !blow ? `Quedó ${woman ? "asustada" : "asustado"} por la pelea con ${by || "Kino"}` : by ? `Le tiene miedo a ${by}, que le pegó${at}` : "Le tiene miedo a Kino: Kino le pegó",
       sad: (woman, by) => `Está triste por la pelea con ${by || "Kino"}`,
-      robbed: (woman, by, at, fear) => by ? `Le tiene ${fear ? "miedo" : "rabia"} a ${by}, que le robó${at}` : fear ? "Le tiene miedo a Kino: Kino le robó" : `Está ${woman ? "brava" : "bravo"} con Kino: Kino le robó`,
+      robbed: (woman, by, at, fear, blow) => {
+        const did = blow ? "le pegó y le robó" : "le robó";
+        return by ? `Le tiene ${fear ? "miedo" : "rabia"} a ${by}, que ${did}${at}` : `${fear ? "Le tiene miedo" : `Está ${woman ? "brava" : "bravo"}`} ${fear ? "a" : "con"} Kino: Kino ${did}`;
+      },
       spouse: (name, partner, woman, blow) => blow ? `Está triste: a ${name ? `${name}, su ${partner},` : "su pareja"} le pegaron` : `Está triste: ${name ? `${name}, su ${partner},` : "su pareja"} se metió en una pelea`,
       loss: () => "Está de luto",
     },
@@ -113,7 +116,10 @@ const WORDS = {
       angry: (woman, by, at, blow) => `${woman ? "She" : "He"} is angry ${!blow ? `about the fight with ${by || "Kino"}` : by ? `at ${by}, who hit ${woman ? "her" : "him"}${at}` : `at Kino: Kino hit ${woman ? "her" : "him"}`}`,
       scared: (woman, by, at, blow) => `${woman ? "She" : "He"} is ${!blow ? `frightened after the fight with ${by || "Kino"}` : by ? `afraid of ${by}, who hit ${woman ? "her" : "him"}${at}` : `afraid of Kino: Kino hit ${woman ? "her" : "him"}`}`,
       sad: (woman, by) => `${woman ? "She" : "He"} is sad about the fight with ${by || "Kino"}`,
-      robbed: (woman, by, at, fear) => `${woman ? "She" : "He"} is ${fear ? "afraid of" : "angry at"} ${by ? `${by}, who robbed ${woman ? "her" : "him"}${at}` : `Kino: Kino robbed ${woman ? "her" : "him"}`}`,
+      robbed: (woman, by, at, fear, blow) => {
+        const them = woman ? "her" : "him", did = blow ? `hit ${them} and robbed ${them}` : `robbed ${them}`;
+        return `${woman ? "She" : "He"} is ${fear ? "afraid of" : "angry at"} ${by ? `${by}, who ${did}${at}` : `Kino: Kino ${did}`}`;
+      },
       spouse: (name, partner, woman, blow) => `${woman ? "She" : "He"} is sad: ${name ? `${name}, ${woman ? "her" : "his"} ${partner},` : `${woman ? "her" : "his"} partner`} ${blow ? "was hit" : "got into a fight"}`,
       loss: (woman) => `${woman ? "She" : "He"} is in mourning`,
     },
@@ -216,7 +222,7 @@ export function describe(person, { who, look, where, doing, memory, people, now 
   const moods = memory ? moodOf(person.id, { memory, spouse: who.spouse, flees: who.nerve === "shy" }) : [];
   const whom = (m) => m.by === "kino" ? "" : nameOf(m.by); // "" is Kino
   const feeling = (m) => m.cause === "loss" ? W.mood.loss(woman) : m.cause === "spouse" ? W.mood.spouse(partnerName, partnerWord, woman, m.blow)
-    : m.robbed && !m.blow ? W.mood.robbed(woman, whom(m), say(m.where) && ` ${W.at} ${say(m.where)}`, m.kind === "scared")
+    : m.robbed ? W.mood.robbed(woman, whom(m), say(m.where) && ` ${W.at} ${say(m.where)}`, m.kind === "scared", m.blow)
     : W.mood[m.kind](woman, whom(m), say(m.where) && ` ${W.at} ${say(m.where)}`, m.blow);
   const top = moods[0], sore = moods.some((m) => m.by === "kino" && m.kind !== "sad"); // then Kino is not said to be liked
   const liked = sore && feels >= 0;

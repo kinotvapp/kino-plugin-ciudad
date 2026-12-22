@@ -280,3 +280,13 @@ test("robbed: saved last, weighs 3 for 10 days", () => {
   clock.t += 2 * DAY;
   assert.equal(m.feels(1), 0);
 });
+
+test("drownings take at most 1 from what they feel for Kino", () => {
+  for (const drowned of [2, 4]) {
+    const { m } = setup();
+    for (let by = 0; by < drowned; by++) m.note(1, "neighbour_drowned", "el lago", by);
+    assert.equal(m.feels(1), -1, `${drowned}`);
+    m.note(1, "hit");
+    assert.equal(m.feels(1), -3, "beside what he did to them");
+  }
+});

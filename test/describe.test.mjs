@@ -492,6 +492,7 @@ test("the feeling about Kino is told even with nothing of his to remember", asyn
   const memory = await memoryWith();
   memory.note(person.id, "neighbour_drowned", "el lago", 7001);
   assert.ok(full("es", { memory }).card.includes("Con Kino: desconfía"));
+  assert.doesNotMatch(full("es", { memory }).facts, /Nunca ha tratado con Kino/);
 });
 
 test("robbed: said by whom, with anger or fear", async () => {
@@ -506,5 +507,18 @@ test("robbed: said by whom, with anger or fear", async () => {
     assert.ok(a.facts.includes(es) && a.facts.includes(mood), a.facts);
     assert.ok(full("en", { who, memory, people: [freddy] }).facts.includes(en));
     assert.doesNotMatch(a.facts, /le pegó|por la pelea/);
+  }
+});
+
+test("beaten and robbed: the mood tells both", async () => {
+  for (const [by, es, en] of [
+    ["kino", "Le tiene miedo a Kino: Kino le pegó y le robó.", "She is afraid of Kino: Kino hit her and robbed her."],
+    [7001, "Le tiene miedo a Freddy, que le pegó y le robó en el parque.", "She is afraid of Freddy, who hit her and robbed her in el parque."],
+  ]) {
+    const memory = await memoryWith();
+    for (const what of ["hit", "lost_to_kino", "robbed"]) memory.note(person.id, what, "el parque", by);
+    const a = full("es", { memory, people: [freddy] }), b = full("en", { memory, people: [freddy] });
+    assert.ok(a.facts.includes(es), a.facts);
+    assert.ok(b.facts.includes(en), b.facts);
   }
 });
