@@ -12,6 +12,7 @@ import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import { couple as married, whoIs } from "../game/identity.mjs";
+import { HAS } from "../game/identity-data.mjs";
 import { HOMES_VERSION, createPlaces, doorFinder, flatOf, pointOf, roomOf } from "../game/places.mjs";
 import { assignPosts, chooseOfficers } from "./staff.mjs";
 
@@ -26,9 +27,16 @@ const MAP = new URL("../game/assets/city.tmj", import.meta.url), HOMES = new URL
 
 export const loadMap = (url = MAP, text = () => readFileSync(url, "utf8")) => loadTiled(url.href, { loadJson: async (u) => JSON.parse(u.endsWith(".tmj") ? text() : readFileSync(new URL(u), "utf8")), loadImage: async () => null });
 
+// An atlas that answers whatever a scene asks of it, any depth, call or number: only solids and water matter here, so a new
+// building style needs nothing from the tool.
+export const standIn = new Proxy(() => {}, {
+  get: (_, key) => key === Symbol.toPrimitive ? () => 0 : key === Symbol.iterator ? function* () {} : standIn,
+  apply: () => standIn,
+});
+
 // The grid the people walk on, as main.js builds it.
 export function walkKindsOf(map) {
-  const scene = houseScene(map.objects, { houseWalls: [], houseRoofs: [], roof: [], patios: {}, disc: {}, covers: {}, signLine: () => ({ w: 0 }) }, PROPS, { tile: 32, floorH: 28 });
+  const scene = houseScene(map.objects, standIn, PROPS, { tile: 32, floorH: 28 });
   const pumps = pumpCells(map.objects, 32), tiles = map.layers.filter((l) => l.type === "tilelayer");
   const solid = solidGrid(map.cols, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || tiles.some((l) => { const g = map.tileAt(l.name, c, r); return g?.properties.solid === true && g.id !== 4; }), scene.solids);
   const wet = solidGrid(map.cols, map.rows, 32, () => false, scene.water);
@@ -219,7 +227,7 @@ function households(people, told) {
 // The same of a map and its people; officers: the `officers` of homes.json, who are told as police.
 export function householdsOf(map, people, { officers = {}, seed = 1 } = {}) {
   const asked = askedOf(createPlaces(map, { settled: { version: HOMES_VERSION, people } }), people, seed);
-  return households(people, (id) => whoIs({ ...asked.get(id), officer: id in officers }));
+  return households(people, (id) => whoIs({ ...asked.get(id), officer: officers[id]?.[1] ?? false }));
 }
 
 // homes.json: { version, people, officers, posts, tenure } and whatever other sections it grows, one line a person.
@@ -240,17 +248,18 @@ export function registerMap(map, { previous = {}, seed = 1, moved = [] } = {}) {
   const people = settle(sectorsOf(map, kinds, bare), bare.homes, { previous: previous.people, seed, moved });
   const places = createPlaces(map, { kinds, settled: { version: HOMES_VERSION, people } }), asked = askedOf(places, people, seed);
   const civil = new Map([...asked].map(([id, q]) => [id, whoIs(q)]));
-  const officers = chooseOfficers(new Map([...civil].map(([id, w]) => [id, { spouse: w.spouse, age: w.age, working: w.job.kind === "work", shift: whoIs({ ...asked.get(id), officer: true }).job.hours }])), previous.officers, seed);
+  const sectors = sectorsOf(map, kinds, bare);
+  const officers = chooseOfficers(new Map([...civil].map(([id, w]) => [id, { spouse: w.spouse, age: w.age, working: w.job.kind === "work", shift: whoIs({ ...asked.get(id), officer: true }).job.hours }])), previous.officers, seed, sectors.map((s) => s.zone));
   const workers = [];
   for (const [id, w] of civil) {
     const { x, y } = asked.get(id).house, police = officers[id]?.[1], { key, at, place } = w.job;
     if (police) {
-      const cai = police === "restrepo" || police === "sancristobal";
+      const cai = HAS["police-post"].includes(police);
       workers.push({ id, x, y, kind: cai ? "police-post" : "police", ...(cai && { zones: [police] }) });
     } else if (at === "place" || SHOP_WORK.includes(key)) workers.push({ id, x, y, kind: place, job: key });
     else if (at === "out") workers.push({ id, x, y, kind: "building", what: w.job.kind === "study" ? "class" : STUDIO[key] ?? "office", ground: key in STUDIO });
   }
-  const told = (id) => officers[id] ? whoIs({ ...asked.get(id), officer: true }) : civil.get(id);
+  const told = (id) => officers[id] ? whoIs({ ...asked.get(id), officer: officers[id][1] }) : civil.get(id);
   return { ...previous, version: HOMES_VERSION, people, officers, posts: assignPosts(workers, places.workplaces(), previous.posts), tenure: settleTenure(households(people, told), { previous: previous.tenure, seed }) };
 }
 
