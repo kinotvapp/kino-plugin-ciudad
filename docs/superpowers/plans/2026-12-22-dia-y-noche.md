@@ -43,3 +43,13 @@ Kino's screen face glows a little at night. Rain or cloud are for later.
 
 This session: renderer, light list, lamps on the map. "Habitantes de la ciudad": the clock, what people do at night, windows by who is
 at home, if they like.
+
+## Measured on the Redmi (2026-12-22, feat/noche 1407592 with a fast clock)
+
+| Hour | fps | p95 | draw | calls |
+|---|---|---|---|---|
+| day, walking | 60 | 19.5 ms | 0.4 ms | 10 |
+| about 17:45 | 60 | 18.6 ms | 1.3 ms | 12 |
+| night, plaza and busy corner | 60 | 18.4-18.9 ms | 1.2-1.3 ms | 12-14 |
+
+No drop in resolution (scale 1). Not measured: hundreds of new lamps, La Candelaria, the avenues.
