@@ -495,7 +495,9 @@ manager.add("title", title); manager.add("play", play);
 manager.switch(PREVIEW.has("autostart") ? "play" : "title", null, {});
 kino.input.on((e) => manager.input(e));
 // The kit's loop pauses itself when Kino pauses the page and resumes it after.
+let faded = false;
 loop({
   update: (dt) => manager.update(dt),
-  draw: () => { if (manager.busy) play.markDirty(); manager.draw(ctx); },
+  // one more clear after the fade ends: its last frame would stay on #ui, half dark after a slow load
+  draw: () => { if (manager.busy || faded) play.markDirty(); faded = manager.busy; manager.draw(ctx); },
 });

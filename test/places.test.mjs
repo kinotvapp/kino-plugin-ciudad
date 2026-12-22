@@ -8,33 +8,44 @@ import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
+import { settleMap } from "../tools/settle_people.mjs";
 
 const url = new URL("../game/assets/city.tmj", import.meta.url);
 const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 // The grid the people really walk on, as main.js builds it.
-const atlas = { houseWalls: [], houseRoofs: [], roof: [], patios: {}, disc: {}, covers: {} };
+const atlas = { houseWalls: [], houseRoofs: [], roof: [], patios: {}, disc: {}, covers: {}, signLine: () => ({ w: 0 }) };
 const scene = houseScene(map.objects, atlas, PROPS, { tile: 32, floorH: 28 });
 const pumps = pumpCells(map.objects, 32);
 const solid = solidGrid(map.cols, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || map.layers.some((l) => { const g = map.tileAt(l.name, c, r); return g?.properties.solid === true && g.id !== 4; }), scene.solids);
 const wet = solidGrid(map.cols, map.rows, 32, () => false, scene.water);
 const walk = cityKinds(map, (c, r) => touchesSolid(solid, c, r), (c, r) => coverOf(wet, c, r));
-const settled = JSON.parse(readFileSync(new URL("../game/assets/homes.json", import.meta.url)));
+const settled = { version: 2, people: settleMap(map) }; // homes.json itself is checked in settle-people.test.mjs
 const places = createPlaces(map, { kinds: walk, settled });
 const everybody = Object.keys(settled.people).map(Number);
 const at = (c, r) => [c * 32 + 16, r * 32 + 16];
 const zone = (c, r) => places.zoneAt(...at(c, r)).key;
+const plain = (name) => name.normalize("NFD").toLowerCase().replace(/[^a-z]/g, "");
+const barrios = map.objects.filter((o) => o.type === "barrio");
+const barrio = (key) => barrios.find((o) => plain(o.name) === key);
+const middle = (o) => [o.x + (o.w ?? 0) / 2, o.y + (o.h ?? 0) / 2];
+const of = (type) => map.objects.filter((o) => o.type === type);
+const statue = of("statue")[0], heart = [Math.floor(statue.x / 32), Math.floor(statue.y / 32)];
+const cells = Array.from({ length: map.cols * map.rows }, (_, i) => [i % map.cols, Math.floor(i / map.cols)]);
+const rect = (name, x, y, w, h, properties = {}) => ({ layer: "barrios", type: "barrio", name, x, y, w, h, properties });
 
 test("zones are data with both languages", () => {
   assert.deepEqual(ZONES.map((z) => [z.key, z.stratum]).sort(), [["candelaria", 3], ["centro", 3], ["chapinero", 4], ["chico", 6], ["fontibon", 3], ["restrepo", 2], ["sancristobal", 1]]);
   for (const z of ZONES) for (const k of ["name", "tone", "about"]) assert.ok(z[k].es && z[k].en, `${z.key}.${k}`);
 });
 
-test("known spots give the right zone", () => {
-  for (const [c, r, key] of [[54, 53, "chapinero"], [84, 66, "centro"], [57, 60, "chapinero"], [58, 60, "centro"], [54, 8, "chapinero"], [10, 60, "chapinero"], [54, 100, "chapinero"],
-    [130, 46, "restrepo"], [86, 144, "chico"], [10, 120, "chico"], [165, 30, "sancristobal"], [108, 60, "centro"], [109, 60, "restrepo"],
-    [60, 106, "centro"], [60, 107, "chico"], [162, 60, "restrepo"], [163, 60, "sancristobal"]]) {
-    assert.equal(zone(c, r), key, `${c},${r}`);
+test("every `barrios` rect gives its zone, to its edges", () => {
+  for (const key of ["centro", "chapinero", "chico", "restrepo", "sancristobal"]) assert.ok(barrio(key), key);
+  for (const o of barrios) {
+    const z = places.zoneAt(...middle(o));
+    assert.equal(plain(z.name.es), plain(o.name));
+    for (const x of [o.x + 1, o.x + o.w - 1]) assert.equal(places.zoneAt(x, o.y + o.h / 2).key, z.key, `${o.name} at ${x}`);
   }
+  assert.equal(zone(...heart), "centro");
 });
 
 test("every walkable cell has a zone, side and ground", () => {
@@ -48,36 +59,30 @@ test("every walkable cell has a zone, side and ground", () => {
 });
 
 test("side and ground of known spots", () => {
-  const w = (c, r) => places.whereIs(...at(c, r));
-  // from the statue of the plaza
-  for (const [c, r, side] of [[84, 66, "centre"], [70, 50, "centre"], [54, 53, "west"], [84, 20, "north"], [10, 60, "west"], [84, 100, "south"], [130, 47, "east"], [10, 10, "north-west"], [160, 160, "south-east"]]) assert.equal(w(c, r).side, side, `${c},${r}`);
-  assert.equal(w(80, 60).on, "plaza");
-  assert.equal(w(86, 144).on, "bridge");
-  assert.equal(w(72, 136).on, "jetty");
-  assert.equal(w(3, 30).on, "street");
-  assert.equal(places.whereIs(3104, 4384).on, "path");
-  for (const [id, on] of [[1, "sidewalk"], [3, "crosswalk"], [7, "alley"]]) {
-    const i = [...Array(map.cols * map.rows).keys()].find((k) => map.tileAt("ground", k % map.cols, Math.floor(k / map.cols))?.id === id);
-    assert.equal(w(i % map.cols, Math.floor(i / map.cols)).on, on);
-  }
+  const w = (c, r) => places.whereIs(...at(c, r)), [hc, hr] = heart, dc = Math.floor(map.cols / 6), dr = Math.floor(map.rows / 5);
+  // from the statue of the plaza; north is to the left of the screen
+  for (const [x, y, side] of [[0, 0, "centre"], [-dc, 0, "north"], [dc, 0, "south"], [0, -dr, "east"], [0, dr, "west"], [-dc, dr, "north-west"], [dc, -dr, "south-east"]]) assert.equal(w(hc + x, hr + y).side, side, `${x},${y}`);
+  assert.equal(w(...heart).on, "plaza");
+  const on = (p) => places.whereIs(...p)?.on;
+  for (const type of ["bridge", "jetty"]) for (const o of of(type)) assert.equal(on(middle(o)), type);
+  assert.ok(of("path").some((o) => o.polyline.some((p) => on([o.x + p.x, o.y + p.y]) === "path")));
+  for (const [id, ground] of [[0, "street"], [1, "sidewalk"], [3, "crosswalk"], [7, "alley"]]) assert.ok(cells.some(([c, r]) => map.tileAt("ground", c, r)?.id === id && w(c, r).on === ground), ground);
 });
 
 test("near: distinct kinds, closest first, distances and directions", () => {
-  const [x, y] = at(84, 69), list = places.near(x, y, 4);
+  const list = places.near(statue.x, statue.y, 4);
   assert.equal(list[0].kind, "plaza");
   assert.equal(new Set(list.map((l) => l.kind)).size, list.length);
   assert.deepEqual(list.map((l) => l.metres), list.map((l) => l.metres).sort((a, b) => a - b));
   assert.ok(list.every((l) => l.metres <= 45 && l.zone && l.name.es && l.name.en));
-  // the statue plaza seen from well south of it: 11 cells below its edge (y 2208) is 33 m
-  const p = places.find("plaza", 84 * 32 + 16, 80 * 32);
-  assert.equal(p.dir, "north");
-  assert.equal(p.metres, 33);
-  assert.equal(p.blocks, 1);
-  const g = places.find("gasolinera", ...at(90, 23));
-  assert.deepEqual([g.dir, g.zone], ["east", "centro"]);
-  assert.equal(places.find("hospital", 0, 0), null);
-  assert.equal(places.near(x, y, 2).length, 2);
-  assert.deepEqual(places.near(x, y, 3, 20).map((l) => l.kind), ["plaza"]);
+  // the statue plaza seen from 33 m south of its edge (right on the screen)
+  const edge = places.find("plaza", statue.x + 2000, statue.y).x, p = places.find("plaza", edge + 352, statue.y);
+  assert.deepEqual([p.dir, p.metres, p.blocks], ["north", 33, 1]);
+  const [g] = of("gasolinera"), found = places.find("gasolinera", g.x + g.w / 2, g.y + g.h + 160); // below it: it lies east
+  assert.deepEqual([found.dir, found.zone], ["east", places.zoneAt(...middle(g)).key]);
+  assert.equal(places.find("airship", 0, 0), null);
+  assert.equal(places.near(statue.x, statue.y, 2).length, 2);
+  assert.deepEqual(places.near(statue.x, statue.y, 3, 20).map((l) => l.kind), ["plaza"]);
 });
 
 test("every landmark kind of the city", () => {
@@ -85,14 +90,16 @@ test("every landmark kind of the city", () => {
     assert.ok(places.kinds.includes(k), k);
     assert.ok(places.find(k, 0, 0), k);
   }
-  assert.ok(!places.kinds.includes("hospital") && !places.kinds.includes("pump"));
+  assert.ok(!places.kinds.includes("pump"));
 });
 
 test("a hospital and a wider map work the day they exist", () => {
-  const wide = { ...map, cols: 250, width: 250 * 32, objects: [...map.objects, { type: "hospital", x: 200 * 32, y: 320, w: 128, h: 128 }] };
-  const p = createPlaces(wide), h = p.near(...at(199, 11))[0];
-  assert.deepEqual([h.kind, h.zone, h.dir], ["hospital", "sancristobal", "east"]);
-  assert.equal(p.whereIs(...at(84, 100)).side, "south");
+  const [hc, hr] = heart, col = map.cols + 24;
+  const wide = { ...map, cols: map.cols + 40, objects: [...map.objects, { type: "hospital", x: col * 32, y: hr * 32, w: 128, h: 128 }] };
+  const p = createPlaces(wide), h = p.near(...at(col - 1, hr + 1))[0];
+  const last = barrios.reduce((a, b) => b.x + b.w > a.x + a.w ? b : a); // the one nearest what lies beyond the edge
+  assert.deepEqual([h.kind, h.zone, h.dir], ["hospital", places.zoneAt(...middle(last)).key, "south"]);
+  assert.equal(p.whereIs(...at(hc, hr + Math.floor(map.rows / 5))).side, "west");
 });
 
 test("wayTo and nearPhrase", () => {
@@ -111,9 +118,9 @@ test("wayTo and nearPhrase", () => {
 });
 
 test("San Cristóbal is a neighbourhood with its creek, bridges and homes", () => {
-  assert.equal(zone(166, 60), "sancristobal");
-  assert.equal(zone(200, 120), "sancristobal");
-  for (const k of ["stream", "bridge"]) assert.equal(places.find(k, 171 * 32, 60 * 32).zone, "sancristobal");
+  const here = middle(barrio("sancristobal"));
+  assert.equal(places.zoneAt(...here).key, "sancristobal");
+  for (const k of ["stream", "bridge"]) assert.equal(places.find(k, ...here).zone, "sancristobal");
   assert.ok(places.homes.filter((h) => h.zone === "sancristobal").length > 100);
 });
 
@@ -125,7 +132,7 @@ test("every door is on walkable ground, a short way from its wall", () => {
     assert.equal(walk[h.r * map.cols + h.c], KIND.WALK, `door ${i} at ${h.c},${h.r}`);
     assert.deepEqual([Math.floor(h.x / 32), Math.floor(h.y / 32)], [h.c, h.r]);
     assert.ok(Math.hypot(h.x - h.door.x, h.y - h.door.y) <= 7 * 32, `door ${i} is ${h.x},${h.y} from ${h.door.x},${h.door.y}`);
-    if (h.kind !== "flat") continue;
+    if (h.kind !== "flat") continue; // houses and towers have their own walls
     assert.notEqual(h.zone, "chico");
     const back = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] }[h.face];
     assert.ok(map.tileAt("buildings", h.c + back[0], h.r + back[1]), `door ${i} has no building behind`);
@@ -136,28 +143,29 @@ test("every door is on walkable ground, a short way from its wall", () => {
   }
 });
 
-test("every house has its door, also behind a front garden", () => {
-  const houses = map.objects.filter((o) => o.type === "house"), doors = places.homes.filter((h) => h.kind === "house");
-  // three hillside houses have their front wall against another building: no way out, nobody lives there
-  assert.equal(doors.length, houses.length - 3);
-  const green = doors.filter((h) => h.zone === "chico");
-  assert.equal(green.length, 59);
-  assert.ok(green.filter((h) => h.garden).length > 40);
+test("every house has its door, also behind a front garden; every tower its households", () => {
+  const houses = of("house"), towers = houses.filter((o) => o.properties.style === "tower"), doors = places.homes.filter((h) => h.kind !== "flat");
+  // a few hillside houses have their front wall against another building: no way out, nobody lives there
+  assert.ok(houses.length - doors.length <= 3, `${houses.length - doors.length} houses without a door`);
+  assert.deepEqual(places.homes.filter((h) => h.kind === "tower").map((h) => `${h.homes} ${h.lobby} ${Boolean(h.plate)}`).sort(), towers.map((o) => `${o.properties.homes} ${o.properties.lobby === true} true`).sort());
+  const green = doors.filter((h) => h.zone === "chico" && h.kind === "house");
+  assert.ok(green.filter((h) => h.garden).length > green.length / 2);
   assert.ok(green.some((h) => h.pool));
   assert.match(places.address({ ...green.find((h) => h.pool), floor: 1 }).text.es, /^la casa .+ con piscina, /);
 });
 
 test("the outskirts are told apart", () => {
   assert.deepEqual(ZONES.filter((z) => z.outskirts).map((z) => z.key).sort(), ["chico", "fontibon", "sancristobal"]);
-  assert.equal(places.whereIs(...at(10, 120)).outskirts.es, "a las afueras, al sur de la ciudad");
-  assert.equal(places.whereIs(...at(200, 60)).outskirts.en, "on the eastern outskirts");
-  assert.equal(places.whereIs(...at(54, 53)).outskirts, null);
+  const out = (key) => places.whereIs(...middle(barrio(key))).outskirts;
+  assert.match(out("chico").es, /^a las afueras, al (norte|nororiente|noroccidente) de la ciudad$/);
+  assert.match(out("sancristobal").en, /^on the south(-east|-west)?ern outskirts$/);
+  assert.equal(out("chapinero"), null);
 });
 
-test("homeOf is a lookup in homes.json", () => {
+test("homeOf is a lookup of what was settled", () => {
   for (const id of everybody) {
-    const h = places.homeOf(id), [door, unit, spouse] = settled.people[id];
-    assert.deepEqual([h.flat, places.residents(h).includes(id), places.residents(h).length], [unit + 1, true, spouse === null ? 1 : 2], `${id} at ${door}`);
+    const h = places.homeOf(id), [door, unit, spouse, , flat] = settled.people[id];
+    assert.deepEqual([h.flat, places.residents(h).includes(id), places.residents(h).length], [flat ?? unit + 1, true, spouse === null ? 1 : 2], `${id} at ${door}`);
   }
   assert.equal(places.homeOf(-1), null);
   assert.equal(createPlaces(map, { kinds: walk }).homeOf(everybody[0]), null); // nothing settled
@@ -165,7 +173,7 @@ test("homeOf is a lookup in homes.json", () => {
 });
 
 test("units, floors and visitors follow from the entry", () => {
-  const p = (entry, id = 4) => createPlaces(tiny([house(64, 64), house(384, 64, { floors: 1 })]), { settled: { version: 2, people: { [id]: entry } } }).homeOf(id);
+  const p = (entry, id = 4) => createPlaces(tiny([house(64, 64), house(384, 64, { floors: 1 }), rect("Chapinero", 0, 0, 1280, 1280), rect("Centro", 1280, 0, 1e6, 1280)]), { settled: { version: 2, people: { [id]: entry } } }).homeOf(id);
   assert.deepEqual([p(["128,160", 0, null]).floor, p(["128,160", 1, null]).floor, p(["128,160", 1, null]).back], [1, 2, false]);
   assert.deepEqual([p(["448,160", 1, 0]).floor, p(["448,160", 1, 0]).back, p(["448,160", 0, 0]).back], [1, true, false]);
   assert.deepEqual(p(["128,160", 0, 9]).residents, [4, 9]);
@@ -175,28 +183,36 @@ test("units, floors and visitors follow from the entry", () => {
   assert.equal(p(["128,160", 0, null], 0).residents[0], 0);
   assert.deepEqual([p(["128,160"]).floor, p(["128,160"]).flat, p(["128,160"]).residents], [1, 1, [4]]); // an entry cut short
   for (const settled of [{ version: 1, people: { 4: ["128,160", 0, null] } }, {}, { version: 2 }]) assert.equal(createPlaces(tiny([house(64, 64)]), { settled }).homeOf(4), null);
-  // the tiny map is Chapinero; id 236 is seen in its column 59, the Centro
+  // id 4 is seen in Chapinero, id 236 far to the right of it, in the Centro
   assert.deepEqual([p(["128,160", 0, 0]).visitor, p(["128,160", 0, 0], 236).visitor], [false, true]);
 });
 
-test("an address in both languages, no plate while the map has none", () => {
+test("an address in both languages, with the map's plate", () => {
   for (const h of everybody.map((id) => places.homeOf(id))) {
     const a = places.address(h);
-    assert.equal(a.plate, h.plate);
+    assert.equal(a.plate, h.kind === "tower" ? `${h.plate}, apto ${h.flat}` : h.plate);
     for (const lang of ["es", "en"]) assert.ok(a.text[lang] && !/undefined|null|NaN|\bde el\b|\ba el\b/.test(a.text[lang]), a.text[lang]);
   }
   assert.match(places.address({ ...places.homes.find((h) => h.kind === "house"), floor: 1 }).text.en, /^the .+ (one|two|three)-storey house( with [a-z ]+)?, /);
   assert.match(places.address({ ...places.homes.find((h) => h.kind === "flat"), floor: 2 }).text.es, /^un apartamento en el segundo piso, /);
 });
 
+test("the streets of the map name where one stands", () => {
+  const streets = map.objects.filter((o) => o.layer === "streets" && !o.polyline);
+  assert.ok(streets.length > 20);
+  for (const s of streets) assert.ok(places.whereIs(...middle(s)).street.es.includes(s.name), s.name);
+  assert.ok(cells.some(([c, r]) => places.whereIs(...at(c, r))?.street?.es.includes(" con ")));
+});
+
 test("doors, plates and streets of the map are used the day it has them", () => {
-  const house = map.objects.find((o) => o.type === "house");
+  const house = map.objects.find((o) => o.type === "house" && o.properties.style !== "tower");
+  const bare = map.objects.filter((o) => o.type !== "door" && o.layer !== "streets");
   const flat = places.homes.find((h) => h.kind === "flat" && h.floors > 1 && h.face === "s");
   const low = places.homes.find((h) => h.kind === "flat" && h !== flat);
   const door = (h, extra) => ({ layer: "doors", type: "door", name: "", x: h.x, y: h.y, w: 0, h: 0, properties: { x0: h.c * 32, y0: (h.r - 1) * 32, w: 32, h: 32, face: "s", plate: "Calle 16 # 11-34", ...extra } });
   const street = (name, x, y, w, h, polyline) => ({ layer: "streets", type: polyline ? "paseo" : "calle", name, x, y, w, h, polyline, properties: {} });
   const plated = { ...house, properties: { ...house.properties, plate: "Calle 17 # 9-02" } };
-  const fixture = [...map.objects.map((o) => o === house ? plated : o),
+  const fixture = [...bare.map((o) => o === house ? plated : o),
     door(flat, { shop: "tienda" }),
     door(low, { shop: "banco", x0: 3 * 32, y0: 3 * 32 }), // no floors above the shop
     street("Calle 12", 0, 3200, 1000, 64), street("Carrera 5", 640, 3000, 64, 600),
@@ -206,88 +222,81 @@ test("doors, plates and streets of the map are used the day it has them", () => 
   assert.deepEqual(flats.map((h) => [h.c, h.r, h.plate]), [[flat.c, flat.r, "Calle 16 # 11-34"]]); // the one-floor shop takes nobody
   assert.equal(p.address(flats[0]).plate, "Calle 16 # 11-34");
   assert.ok(p.homes.some((h) => h.kind === "house" && h.plate === "Calle 17 # 9-02"));
-  assert.ok(p.homes.some((h) => h.kind === "house" && p.address(h).plate === null));
   assert.equal(p.whereIs(100, 3232).street.es, "Calle 12");
   assert.equal(p.whereIs(100, 3170).street.es, "Calle 12"); // its sidewalk
   assert.deepEqual(p.whereIs(600, 3180).street, { es: "Calle 12 con Carrera 5", en: "Calle 12 and Carrera 5" });
   assert.equal(p.whereIs(3100, 5020).street.en, "Paseo del Lago");
   assert.equal(p.whereIs(2000, 2000).street, null);
-  assert.equal(places.whereIs(100, 3232).street, null);
+  assert.equal(createPlaces({ ...map, objects: bare }).whereIs(100, 3232).street, null);
 });
 
-test("neighbourhoods come from the map's `barrios` when it has them", () => {
-  const barrio = (name, x, y, w, h, properties = {}) => ({ layer: "barrios", type: "barrio", name, x: x * 32, y: y * 32, w: w * 32, h: h * 32, properties });
-  const p = createPlaces({ ...map, objects: [...map.objects, barrio("Chapinero", 0, 0, 58, 109, { estrato: 5 }), barrio("Centro", 58, 0, 42, 109),
-    barrio("Restrepo", 100, 0, 66, 109), barrio("", 0, 109, 166, 59, { estrato: 5, afueras: false }),
-    barrio("San Cristóbal", 166, 0, 30, 168), barrio("San Cristóbal", 196, 0, 28, 168)] });
-  const z = (c, r) => p.zoneAt(...at(c, r));
-  assert.deepEqual([z(54, 53).key, z(54, 53).stratum, z(54, 53).tone], ["chapinero", 5, places.zoneAt(...at(54, 53)).tone]);
-  assert.deepEqual([z(103, 60).key, z(60, 108).key, z(164, 60).key, z(200, 60).key], ["restrepo", "centro", "restrepo", "sancristobal"]);
-  assert.deepEqual([z(10, 120).stratum, z(10, 120).outskirts, p.whereIs(...at(10, 120)).outskirts], [5, false, null]); // unnamed: by its middle
-  assert.equal(p.find("stream", 171 * 32, 60 * 32).zone, "sancristobal");
+test("neighbourhoods follow the map's `barrios`", () => {
+  const sc = barrio("sancristobal"), ch = barrio("chapinero"), half = sc.w / 2;
+  const objects = map.objects.flatMap((o) => o === ch ? [{ ...o, properties: { estrato: 5, afueras: true } }]
+    : o === sc ? [{ ...o, w: half }, { ...o, x: o.x + half, w: half }] : [o]);
+  const p = createPlaces({ ...map, objects }), z = p.zoneAt(...middle(ch));
+  assert.deepEqual([z.key, z.stratum, z.outskirts, z.tone, Boolean(z.where)], ["chapinero", 5, true, places.zoneAt(...middle(ch)).tone, true]);
+  for (const x of [sc.x + 32, sc.x + sc.w - 32]) assert.equal(p.zoneAt(x, sc.y + sc.h / 2).key, "sancristobal");
 });
 
 test("a name the table does not know is a neighbourhood of its own", () => {
-  const p = createPlaces({ ...map, objects: [...map.objects, { layer: "barrios", type: "barrio", name: "Teusaquillo", x: 0, y: 0, w: 640, h: 640, properties: { estrato: 4 } }] });
+  const p = createPlaces({ ...map, objects: [rect("Teusaquillo", 0, 0, 640, 640, { estrato: 4 }), ...map.objects] });
   const z = p.zoneAt(...at(5, 5));
   assert.deepEqual([z.key, z.name.es, z.stratum, z.outskirts], ["teusaquillo", "Teusaquillo", 4, false]);
-  assert.equal(p.zoneAt(...at(40, 5)).key, "teusaquillo"); // no rect there: the nearest
 });
 
 test("directions and where a neighbourhood lies follow the map's `north`", () => {
-  const p = createPlaces({ ...map, properties: { ...map.properties, north: "left" } });
-  assert.equal(p.whereIs(...at(10, 64)).side, "north");
-  assert.equal(p.whereIs(...at(84, 20)).side, "east");
-  assert.equal(p.find("plaza", 84 * 32 + 16, 80 * 32).dir, "east"); // up on the screen
-  assert.equal(p.wayTo({ x: 533, y: 0 }, { x: 0, y: 0 }).es, "una cuadra al norte");
-  assert.equal(places.zoneAt(...at(10, 120)).where.es, "a las afueras, al sur de la ciudad");
-  assert.equal(p.zoneAt(...at(10, 120)).where.es, "a las afueras, al occidente de la ciudad"); // down the screen is west
-  assert.equal(p.zoneAt(...at(200, 60)).where.en, "on the southern outskirts");
+  const up = createPlaces({ ...map, properties: { ...map.properties, north: "up" } }), [hc, hr] = heart;
+  assert.equal(map.properties.north, "left");
+  assert.deepEqual([places, up].map((p) => p.whereIs(...at(hc - Math.floor(map.cols / 6), hr)).side), ["north", "west"]);
+  assert.deepEqual([places, up].map((p) => p.find("plaza", statue.x, statue.y + 1000).dir), ["east", "north"]); // up on the screen
+  assert.equal(places.wayTo({ x: 533, y: 0 }, { x: 0, y: 0 }).es, "una cuadra al norte");
+  assert.match(up.zoneAt(...middle(barrio("chico"))).where.es, /al (occidente|noroccidente|suroccidente) /); // left of the screen
 });
 
 test("public places of the map's doors", () => {
   const flat = places.homes.find((h) => h.kind === "flat");
   const kinds = ["police", "police-post", "church", "congress", "city-hall", "museum", "library", "airport", "hotel"];
-  const p = createPlaces({ ...map, objects: [...map.objects, ...kinds.map((use, i) => ({ layer: "doors", type: "door", name: use === "church" ? "Catedral Primada" : "", x: i * 640, y: flat.y, w: 0, h: 0, properties: { use, x0: i * 640, y0: flat.y - 80, w: 96, h: 64 } }))] });
+  const p = createPlaces({ ...map, objects: [...map.objects.filter((o) => o.type !== "door"), ...kinds.map((use, i) => ({ layer: "doors", type: "door", name: use === "church" ? "Catedral Primada" : "", x: i * 640, y: flat.y, w: 0, h: 0, properties: { use, x0: i * 640, y0: flat.y - 80, w: 96, h: 64 } }))] });
   for (const k of kinds) assert.ok(p.find(k, 0, 0).name.es && p.find(k, 0, 0).name.en, k);
   assert.equal(nearPhrase(p.find("church", 0, 0)).es, "cerca de la Catedral Primada");
   assert.equal(p.find("city-hall", 0, 0).name.es, "la Alcaldía");
 });
 
-test("Fontibón comes with its `barrios` rect", () => {
-  const p = createPlaces({ ...map, rows: 272, objects: [...map.objects, { layer: "barrios", type: "barrio", name: "Fontibón", x: 0, y: 200 * 32, w: 100 * 32, h: 72 * 32, properties: {} }] });
-  const z = p.zoneAt(...at(50, 230));
-  assert.deepEqual([z.key, z.outskirts, z.where.es], ["fontibon", true, "a las afueras, al sur de la ciudad"]);
+test("La Candelaria and Fontibón come with their `barrios` rects, and everybody still gets a home", () => {
+  const [hc, hr] = heart, wide = { x: (hc - 50) * 32, y: (map.rows - 60) * 32, w: 100 * 32, h: 60 * 32 };
+  const grown = { ...map, objects: [rect("Fontibón", wide.x, wide.y, wide.w, wide.h), rect("La Candelaria", statue.x - 640, statue.y - 640, 1280, 1280), ...map.objects] };
+  const p = createPlaces(grown, { kinds: walk });
+  const z = p.zoneAt(...middle(wide));
+  assert.deepEqual([z.key, z.outskirts, z.where.es], ["fontibon", true, "a las afueras, al occidente de la ciudad"]);
+  const c = p.zoneAt(statue.x, statue.y);
+  assert.deepEqual([c.key, c.stratum, c.outskirts], ["candelaria", 3, false]);
+  assert.equal(Object.keys(settleMap(grown)).length, everybody.length);
+  assert.ok(p.homes.some((h) => h.zone === "candelaria")); // the west is woods today: no homes there yet
 });
 
-test("La Candelaria comes with new rows or with its name in `barrios`", () => {
-  assert.equal(createPlaces({ ...map, rows: 200 }).zoneAt(...at(60, 180)).key, "candelaria");
-  assert.equal(zone(60, 167), "chico");
-  // by name first: this rect sits where Chapinero is
-  const p = createPlaces({ ...map, objects: [...map.objects, { layer: "barrios", type: "barrio", name: "La Candelaria", x: 0, y: 0, w: 640, h: 640, properties: {} }] });
-  const z = p.zoneAt(...at(5, 5));
-  assert.deepEqual([z.key, z.stratum, z.outskirts], ["candelaria", 3, false]);
-});
 
 test("a door with a `use` is a landmark and nobody's home", () => {
   const flat = places.homes.find((h) => h.kind === "flat");
   const door = (use, name, x) => ({ layer: "doors", type: "door", name: "", x: x * 32 + 16, y: flat.y, w: 0, h: 0, properties: { use, name, x0: x * 32, y0: flat.y - 80, w: 96, h: 64, face: "s", plate: "Calle 1 # 1-01" } });
-  const p = createPlaces({ ...map, objects: [...map.objects, door("hospital", "Hospital Kino", 40), door("health-post", "Puesto de Salud San Cristóbal", 200),
+  const p = createPlaces({ ...map, objects: [...map.objects.filter((o) => o.type !== "door"), door("hospital", "Hospital Kino", 40), door("health-post", "Puesto de Salud San Cristóbal", 200),
     door("school", "Colegio del Centro", 60), door("market", undefined, 80)] });
   assert.equal(nearPhrase(p.find("hospital", 40 * 32, flat.y)).es, "cerca del Hospital Kino");
-  assert.equal(p.find("health-post", 200 * 32, flat.y).name.en, "Puesto de Salud San Cristóbal");
+  assert.equal(p.find("health-post", 200 * 32, flat.y).name.en, "the Puesto de Salud San Cristóbal");
   assert.equal(p.find("school", 60 * 32, flat.y).name.es, "el Colegio del Centro");
   assert.equal(p.find("market", 80 * 32, flat.y).name.es, "la plaza de mercado");
   assert.equal(p.homes.filter((h) => h.kind === "flat").length, 0); // the only doors of this fixture are public ones
 });
 
 test("standing in two places, the smaller or more special one is told", () => {
-  const first = (c, r) => places.near(c * 32 + 16, r * 32 + 16).map((l) => [l.kind, l.metres]);
-  for (const [c, r, kind, not] of [[86, 144, "bridge", "stream"], [72, 136, "jetty", "lake"], [132, 48, "court", "park"]]) {
-    const list = first(c, r);
-    assert.equal(list[0][0], kind, `${c},${r}: ${list}`);
-    assert.ok(!list.some(([k, m]) => k === not && !m), `${c},${r}: ${list}`);
-    assert.equal(list.filter(([, m]) => !m).length, 1);
+  for (const [type, not] of [["bridge", "stream"], ["jetty", "lake"], ["court", "park"]]) {
+    assert.ok(of(type).length, type);
+    for (const o of of(type)) {
+      const list = places.near(...middle(o)).map((l) => [l.kind, l.metres]);
+      assert.equal(list[0][0], type, `${type} ${o.x},${o.y}: ${list}`);
+      assert.ok(!list.some(([k, m]) => k === not && !m), `${type}: ${list}`);
+      assert.equal(list.filter(([, m]) => !m).length, 1);
+    }
   }
 });
 
@@ -362,7 +371,8 @@ test("somewhere that is no point, and lawns", () => {
   assert.equal(places.zoneAt(NaN, 3), null);
   assert.equal(places.whereIs(NaN, NaN), null);
   assert.deepEqual(places.near(NaN, 1), []);
-  assert.equal(places.whereIs(...at(20, 120)).on, "grass"); // a lawn of Chicó, no park
+  const lawns = cells.filter(([c, r]) => map.tileAt("ground", c, r)?.id === 2 && zone(c, r) === "chico").map(([c, r]) => places.whereIs(...at(c, r)).on);
+  assert.ok(lawns.includes("grass") && !lawns.includes("park")); // lawns of Chicó are no park
   assert.equal(createPlaces(tiny([], () => 2)).whereIs(80, 80).on, "park");
 });
 
@@ -429,4 +439,25 @@ test("a tower, also in Chicó: the households it says, each with a flat number b
   for (const odd of [{ homes: 250, floors: 2 }, { homes: 250, floors: 2, lobby: true }]) assert.equal(new Set(flats(odd)).size, 250);
   for (const floors of [0, undefined]) assert.equal(createPlaces(map({ homes: 10, floors })).homes[0].floors, 3);
   for (const homes of [0, undefined, -1]) assert.equal(createPlaces(map({ homes })).homes[0]?.kind ?? "house", "house");
+});
+
+test("a place with a name of its own is said by it, with the article of its kind, and counted once", () => {
+  const door = (use, name, extra = {}) => ({ layer: "doors", type: "door", name, x: 320, y: 384, w: 0, h: 0, properties: { use, x0: 288, y0: 384, w: 64, h: 64, face: "n", ...extra } });
+  const say = (objects, x = 320, y = 320) => createPlaces(tiny(objects, () => 1, () => null, 80, 80)).address(home({ x, y, colour: null, floors: 0 })).text;
+  const cine = door("cinema", "Cine Kino");
+  assert.deepEqual(say([cine]), { es: "la casa, frente al Cine Kino", en: "the house, opposite the Cine Kino" });
+  assert.deepEqual(say([cine], 320, 1600).en, "the house, two blocks from the Cine Kino");
+  for (const [use, name, es] of [["police", "Estación Central de Policía", "frente a la Estación Central de Policía"], ["school", "Colegio San Cristóbal", "frente al Colegio San Cristóbal"],
+    ["hospital", "Hospital Kino", "frente al Hospital Kino"], ["market", "Mercado Kino", "frente al Mercado Kino"], ["hotel", "Hotel Kino", "frente al Hotel Kino"],
+    ["airport", "Aeropuerto Kino", "frente al Aeropuerto Kino"], ["library", "Biblioteca Kino", "frente a la Biblioteca Kino"],
+    ["church", "Catedral Primada", "frente a la Catedral Primada"], ["city-hall", "Alcaldía Mayor", "frente a la Alcaldía Mayor"]]) assert.equal(say([door(use, name)]).es, `la casa, ${es}`);
+  assert.equal(say([door("police", "", { name: "Estación Central de Policía" })], 320, 800).en, "the house, one block from the Estación Central de Policía");
+  // the shop `cine` and the door of use "cinema" are one place, whichever is nearer; another cinema is another
+  const front = shop("cine", 288, 368, 64, 16), far = shop("cine", 1600, 368);
+  const p = createPlaces(tiny([front, far, cine], () => 1, () => null, 80, 80));
+  assert.deepEqual(p.near(320, 320).filter((l) => l.kind === "cine").map((l) => l.name.es), ["el Cine Kino"]);
+  assert.deepEqual([p.find("cine", 320, 320).name.es, p.find("cine", 1600, 320).name.es], ["el Cine Kino", "el cine"]);
+  // a shop may carry its own name too
+  assert.equal(say([{ ...shop("cine", 288, 384), name: "Cine Kino Chapinero" }]).es, "la casa, frente al Cine Kino Chapinero");
+  assert.equal(say([{ ...shop("panaderia", 288, 384), name: "Panadería La Espiga" }]).es, "la casa, frente a la Panadería La Espiga");
 });

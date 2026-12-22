@@ -7,37 +7,36 @@ const CELL = 32, M = 3 / 32, BLOCK_M = 50, BLOCK = BLOCK_M / M; // 32 units = 3 
 const PARK_CELLS = 16; // smaller grass patches are not a park
 
 const both = (es, en) => ({ es, en });
-// The map's `barrios` layer gives names, limits, stratum and outskirts. `from`..`to` (cells, `to` excluded, first match wins) are
-// only the limits for a point no rect covers, and for a map without the layer. Where a neighbourhood lies is worked out from the map.
-const zone = (key, name, stratum, tone, about, from = [-Infinity, -Infinity], to = [Infinity, Infinity], outskirts = false) => ({ key, name: both(name, name), stratum, tone, about, from, to, outskirts });
+// What each neighbourhood is like. Its limits, and what the map says of its stratum and outskirts, come from the `barrios` layer;
+// without the layer everything is the last one.
+const zone = (key, name, stratum, tone, about, outskirts = false) => ({ key, name: both(name, name), stratum, tone, about, outskirts });
 export const ZONES = [
   zone("sancristobal", "San Cristóbal", 1, both("de vecinos que se ayudan", "neighbours who help each other"),
     both("Casas en la loma, levantadas por su propia gente y con la ciudad a la vista.", "Hillside homes built by their own people, with the whole city in view."),
-    [163, -Infinity], undefined, true),
-  // Not built yet: it comes with new rows, or with its `barrios` rect.
+    true),
+  // Not built yet: it comes with its `barrios` rect.
   zone("candelaria", "La Candelaria", 3, both("colonial y pausado", "colonial and unhurried"),
-    both("Casas coloniales, calles empedradas, la iglesia y la Plaza de Bolívar.", "Colonial houses, cobbled streets, the church and the Plaza de Bolívar."), [-Infinity, 168]),
+    both("Casas coloniales, calles empedradas, la iglesia y la Plaza de Bolívar.", "Colonial houses, cobbled streets, the church and the Plaza de Bolívar.")),
   // The west, by the airport: only when the map brings it.
   zone("fontibon", "Fontibón", 3, both("de viajeros y bodegas", "travellers and warehouses"),
-    both("La avenida El Dorado, el aeropuerto, hoteles y bodegas.", "Avenida El Dorado, the airport, hotels and warehouses."), [Infinity, Infinity], undefined, true),
+    both("La avenida El Dorado, el aeropuerto, hoteles y bodegas.", "Avenida El Dorado, the airport, hotels and warehouses."), true),
   zone("chico", "Chicó", 6, both("tranquilo y muy verde", "quiet and very green"),
-    both("Casas amplias, jardines y caminos junto al agua.", "Roomy houses, gardens and paths by the water."), [-Infinity, 107], undefined, true),
+    both("Casas amplias, jardines y caminos junto al agua.", "Roomy houses, gardens and paths by the water."), true),
   zone("restrepo", "Restrepo", 2, both("barrio de puertas abiertas", "a barrio of open doors"),
-    both("Casas pegadas, patios con ropa al sol y la cancha donde se junta todo el mundo.", "Houses side by side, washing in the yards and the court where everybody meets."), [109, -Infinity]),
+    both("Casas pegadas, patios con ropa al sol y la cancha donde se junta todo el mundo.", "Houses side by side, washing in the yards and the court where everybody meets.")),
   zone("centro", "Centro", 3, both("movido y ruidoso", "busy and noisy"),
-    both("La plaza de la estatua, los bancos, las ventas y gente de toda la ciudad.", "The statue plaza, the banks, the stalls and people from all over the city."), [58, -Infinity]),
+    both("La plaza de la estatua, los bancos, las ventas y gente de toda la ciudad.", "The statue plaza, the banks, the stalls and people from all over the city.")),
   zone("chapinero", "Chapinero", 4, both("moderno y de mucho café", "modern, full of cafés"),
     both("Cafés, tiendas y edificios de apartamentos.", "Cafés, shops and blocks of flats.")),
 ];
-const inZone = (c, r) => (z) => c >= z.from[0] && r >= z.from[1] && c < z.to[0] && r < z.to[1];
+const inZone = (c, r) => (a) => c >= a.from[0] && r >= a.from[1] && c < a.to[0] && r < a.to[1];
 
-// cell -> zone for this map. A `barrios` rect belongs to the zone of ZONES with its name; an unnamed one to the zone that holds its
-// middle; a name the table does not know is a neighbourhood of its own. `where`: the outskirts, said from the city's `heart`.
+// cell -> zone for this map. A `barrios` rect belongs to the zone of ZONES with its name; a name the table does not know is a neighbourhood of its own. `where`: the outskirts, said from the city's `heart`.
 const plain = (name) => name.normalize("NFD").toLowerCase().replace(/[^a-z]/g, "");
 function zonesOf(map, heart, north) {
   const found = new Map(), rects = new Map();
-  const areas = map.objects.filter((o) => o.type === "barrio").map((o) => {
-    const known = ZONES.find((z) => o.name ? plain(z.name.es) === plain(o.name) : inZone((o.x + o.w / 2) / CELL, (o.y + o.h / 2) / CELL)(z));
+  const areas = map.objects.filter((o) => o.type === "barrio" && o.name).map((o) => {
+    const known = ZONES.find((z) => plain(z.name.es) === plain(o.name));
     const own = known ?? zone(plain(o.name), o.name, 3, both("", ""), both("", ""));
     const p = o.properties, area = { key: own.key, from: [o.x / CELL, o.y / CELL], to: [(o.x + o.w) / CELL, (o.y + o.h) / CELL] };
     found.set(own.key, { ...own, stratum: p.estrato ?? own.stratum, outskirts: p.afueras ?? own.outskirts });
@@ -46,14 +45,16 @@ function zonesOf(map, heart, north) {
   });
   for (const z of ZONES) if (!found.has(z.key)) found.set(z.key, { ...z });
   for (const z of found.values()) {
-    const list = rects.get(z.key) ?? [z], mid = (i, size) => (Math.max(0, Math.min(...list.map((a) => a.from[i]))) + Math.min(size, Math.max(...list.map((a) => a.to[i])))) * CELL / 2;
+    const list = rects.get(z.key);
+    if (!z.outskirts || !list) { z.where = null; continue; }
+    const mid = (i, size) => (Math.max(0, Math.min(...list.map((a) => a.from[i]))) + Math.min(size, Math.max(...list.map((a) => a.to[i])))) * CELL / 2;
     const dir = dirOf(mid(0, map.cols) - heart.x, mid(1, map.rows) - heart.y, north);
-    z.where = z.outskirts && Number.isFinite(dir ? mid(0, map.cols) + mid(1, map.rows) : NaN) ? both(`a las afueras, al ${ES_DIR[dir]} de la ciudad`, `on the ${dir}ern outskirts`) : null;
+    z.where = both(`a las afueras, al ${ES_DIR[dir]} de la ciudad`, `on the ${dir}ern outskirts`);
   }
-  // A cell no rect covers belongs to the nearest one; the table's own limits are only for a map without the layer.
+  // A cell no rect covers belongs to the nearest one.
   const off = (a, c, r) => Math.hypot(Math.max(a.from[0] - c, c - a.to[0], 0), Math.max(a.from[1] - r, r - a.to[1], 0));
   const nearest = (c, r) => areas.reduce((a, b) => off(b, c, r) < off(a, c, r) ? b : a);
-  const at = (c, r) => found.get((areas.length ? areas.find(inZone(c, r)) ?? nearest(c, r) : ZONES.find(inZone(c, r))).key);
+  const at = (c, r) => found.get((areas.length ? areas.find(inZone(c, r)) ?? nearest(c, r) : ZONES.at(-1)).key);
   at.byKey = found;
   return at;
 }
@@ -69,7 +70,10 @@ const NAMES = {
   lake: both("el lago", "the lake"), stream: both("la quebrada", "the creek"), bridge: both("el puente", "the bridge"), jetty: both("el muelle", "the jetty"),
   playground: both("los juegos infantiles", "the playground"), gym: both("el gimnasio al aire libre", "the outdoor gym"),
 };
-const USES = { hospital: "el", "health-post": "el", school: "el", market: "la", police: "la", "police-post": "el", church: "la", congress: "el", "city-hall": "la", museum: "el", library: "la", airport: "el", hotel: "el" }; // what a door's `use` may be, with its article
+const USES = { cinema: "el", hospital: "el", "health-post": "el", school: "el", market: "el", police: "la", "police-post": "el", church: "la", congress: "el", "city-hall": "la", museum: "el", library: "la", airport: "el", hotel: "el" }; // what a door's `use` may be, with its article
+const USE_KINDS = { cinema: "cine" }; // a `use` that is the same landmark as a shop's type
+// A proper name, with the article of its kind: `el Cine Kino`, `the Cine Kino`.
+const named = (article, own) => both(/^(el|la) /i.test(own) ? own : `${article} ${own}`, /^the /i.test(own) ? own : `the ${own}`);
 // Where two are on the same spot, the smaller or more special one is told: lower first.
 const RANK = { bridge: 0, jetty: 0, hospital: 1, "health-post": 1, school: 1, market: 1, police: 1, "police-post": 1, church: 1, congress: 1, "city-hall": 1, museum: 1, library: 1, airport: 1, hotel: 1, court: 1, playground: 1, gym: 1, plaza: 3, stream: 4, park: 5, lake: 5 };
 const PROP_KINDS = { slide: "playground", swing: "playground" };
@@ -257,7 +261,7 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     if (o.layer === "streets") streets.push({ name: o.name, x, y, w, h, pts: o.polyline?.map((p) => [x + p.x, y + p.y]) });
     else if (type === "door") {
       const { use, x0, y0, w: bw, h: bh } = o.properties, own = o.properties.name || o.name;
-      if (Object.hasOwn(USES, use)) add(use, x0, y0, x0 + bw, y0 + bh, 0, own ? both(/^(el|la) /i.test(own) ? own : `${USES[use]} ${own}`, own) : NAMES[use]);
+      if (Object.hasOwn(USES, use)) { const kind = USE_KINDS[use] ?? use; add(kind, x0, y0, x0 + bw, y0 + bh, 0, own ? named(USES[use], own) : NAMES[kind]); }
     } else if (type === "path") paths.push({ half: o.properties.width / 2, pts: o.polyline.map((p) => [x + p.x, y + p.y]) });
     else if (type === "stream") for (const p of o.polyline) add("stream", x + p.x, y + p.y, x + p.x, y + p.y, o.properties.width / 2);
     else if (type === "lake") add("lake", x + w / 2, y + h / 2, x + w / 2, y + h / 2, w / 2);
@@ -266,7 +270,9 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
       if (type === "bridge") bridges.push(o);
       if (type === "jetty") jetties.push(o);
       const kind = PROP_KINDS[type] ?? type;
-      if (Object.hasOwn(NAMES, kind)) add(kind, x, y, x + w, y + h);
+      if (!Object.hasOwn(NAMES, kind)) continue;
+      const own = o.properties?.name || o.name;
+      add(kind, x, y, x + w, y + h, 0, own ? named(NAMES[kind].es.split(" ")[0], own) : NAMES[kind]);
     }
   }
   // Parks: the grass patches outside Chicó, which is gardens and lawns all over.
@@ -278,6 +284,9 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     parks.push({ x: b.c0 * CELL, y: b.r0 * CELL, w: (b.c1 - b.c0 + 1) * CELL, h: (b.r1 - b.r0 + 1) * CELL });
   }
 
+  // A shop's awning and its door are one place: what is nameless within two cells of a named one of its kind takes the name.
+  const gap = (a, b) => Math.hypot(Math.max(a.x0 - b.x1, b.x0 - a.x1, 0), Math.max(a.y0 - b.y1, b.y0 - a.y1, 0));
+  for (const own of spots.filter((s) => s.name !== NAMES[s.kind])) for (const s of spots) if (s.kind === own.kind && s.name === NAMES[s.kind] && gap(s, own) <= 2 * CELL) s.name = own.name;
   const kinds = [...new Set(spots.map((s) => s.kind))];
 
   // The closest spot of each kind (or of `only`), nearest first. shortcut: a scan of every spot (a few hundred); a coarse grid if the map grows a lot.

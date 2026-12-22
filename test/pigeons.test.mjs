@@ -215,7 +215,7 @@ test("the same seed gives the same flock; the list and its birds are reused", ()
 // ---- on the real map ----
 const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 const map = await load("../game/assets/city.tmj");
-const anyUv = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
+const anyUv = new Proxy({}, { get: (_, k) => (k === "signLine" ? () => ({ w: 40 }) : new Proxy({}, { get: () => ({}) })) });
 const barrio = houseScene(map.objects, anyUv, PROPS, { tile: 32, floorH: 32 });
 const layers = map.layers.filter((L) => L.type === "tilelayer");
 const grid = solidGrid(map.cols, map.rows, 32, (c, r) => layers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }));
@@ -226,7 +226,8 @@ const isFree = (x, y) => {
   return !isSolidCell(grid, c, r) && map.tileAt("ground", c, r)?.id !== 4 && !road(c, r) && !rects.some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h);
 };
 const spots = map.objects.filter((o) => o.type === "pigeons").map((o) => ({ x: o.x, y: o.y }));
-const plaza = spots.filter((s) => s.x < 3000 && s.y < 3000);
+const statue = map.objects.find((o) => o.type === "statue"); // in the middle of the plaza
+const plaza = spots.filter((s) => dist(s, statue) < 640);
 const middle = { x: plaza.reduce((n, s) => n + s.x, 0) / plaza.length, y: plaza.reduce((n, s) => n + s.y, 0) / plaza.length };
 
 const W = map.cols * 32, H = map.rows * 32;
@@ -319,12 +320,21 @@ test("real map: from the plaza to the lake and back, the 24 birds go with him, o
   }
 });
 
-test("real map: with the camera clamped at the map's corners nothing pops in or out of sight either", () => {
+test("real map: with the camera clamped at the map's edges and corners nothing pops in or out of sight either", () => {
+  // Every corner, then the edge beside the flock nearest to it, then that flock.
+  const stops = [[60, 60], [60, H - 60], [W - 60, H - 60], [W - 60, 60]].flatMap(([x, y]) => {
+    const spot = [...spots].sort((a, b) => dist(a, { x, y }) - dist(b, { x, y }))[0];
+    return [{ x, y }, { x, y: spot.y }, spot];
+  });
   for (const speed of [60, 120]) {
     const p = createPigeons({ spots, isFree, seed: 4 }), check = watch(p);
-    const stops = [[60, 5300], [224, 4877], [1828, 4111], [388, 3908], [60, 60], [3193, 4323], [5058, 4900], [5320, 5320], [4609, 4272], [224, 4877]].map(([x, y]) => ({ x, y }));
+    const sides = new Set(); // the edges at which the camera stood still with birds in sight
     check(kino(stops[0].x, stops[0].y));
-    for (let i = 1; i < stops.length; i++) go(check, stops[i - 1], stops[i], speed);
+    for (let i = 1; i < stops.length; i++) go(check, stops[i - 1], stops[i], speed, (k) => {
+      const area = view(k), side = k.x < 300 ? "west" : k.x > W - 300 ? "east" : null;
+      if (side && Math.abs(area.x + area.w / 2 - k.x) > 50 && birds(p).some((b) => inside(area, b))) sides.add(side);
+    });
+    assert.deepEqual([...sides].sort(), ["east", "west"]);
   }
 });
 
