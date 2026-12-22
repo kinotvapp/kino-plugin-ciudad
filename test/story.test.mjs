@@ -93,16 +93,17 @@ test("broken data starts over", async () => {
 });
 
 test("a choice is kept", async () => {
-  const { s, make } = await setup({ missions: [made("test", [talk, talk])] });
+  const { s, make, disk } = await setup({ missions: [made("test", [talk, talk])] });
   s.talked(2416, 0);
   assert.equal(s.talkWith(6257).options.length, 2);
   s.talked(6257, 1);
   await s.save(true);
   const b = make();
   await b.load();
-  await b.save(true);
   assert.equal(b.step, 1);
-  b.talked(6257);
+  b.talked(6257);                                             // no choice: the write holds what was read
+  await b.save(true);
+  assert.equal(JSON.parse(disk.get("ciudad.story")).choices["test.0"], 1);
   await b.save(true);
   const c = make();
   await c.load();
@@ -136,4 +137,88 @@ test("a write that fails is tried again", async () => {
   fail = false;
   await s.save(true);
   assert.equal(writes.length, 1);
+});
+
+// A storage that counts its calls, fails on demand, and a clock the test moves.
+function flaky() {
+  const f = { gets: 0, sets: 0, time: 0, failGet: false, failSet: false };
+  f.s = createStory({ now: () => f.time, storage: {
+    get: async () => { f.gets++; if (f.failGet) throw new Error("no"); return null; },
+    set: async () => { f.sets++; if (f.failSet) throw new Error("full"); },
+  } });
+  f.frames = async (n = 100) => { for (let i = 0; i < n; i++) await f.s.save(); };
+  return f;
+}
+
+test("a failing read is tried again 10 s later, or at once on leaving", async () => {
+  const f = flaky();
+  f.failGet = true;
+  await f.s.load();
+  await f.frames();
+  assert.equal(f.gets, 1);
+  f.time = 9999; await f.frames();
+  assert.equal(f.gets, 1);
+  f.time = 10000; await f.frames();
+  assert.equal(f.gets, 2);
+  await f.s.save(true);
+  assert.equal(f.gets, 3);
+});
+
+test("a failing write is tried again 10 s later, or at once on leaving", async () => {
+  const f = flaky();
+  await f.s.load();
+  f.failSet = true;
+  f.s.talked(2416, 0);
+  await f.frames();
+  assert.equal(f.sets, 1);
+  f.time = 9999; await f.frames();
+  assert.equal(f.sets, 1);
+  f.time = 10000; await f.frames();
+  assert.equal(f.sets, 2);
+  await f.s.save(true);
+  assert.equal(f.sets, 3);
+  f.failSet = false;
+  f.time = 20000; await f.frames();
+  assert.equal(f.sets, 4);
+  f.s.reach(...at(377, 129)); await f.frames();               // healthy again: a change is written at once
+  assert.equal(f.sets, 5);
+});
+
+test("a change during a slow write ends up on disk last", async () => {
+  const started = [], pending = [];
+  let disk = null;
+  const s = createStory({ storage: { get: async () => null, set: (k, v) => new Promise((r) => { started.push(v); pending.push(() => { disk = v; r(); }); }) } });
+  await s.load();
+  s.talked(2416, 0);
+  const first = s.save();
+  s.reach(...at(377, 129));
+  assert.equal(s.save(), undefined);
+  assert.equal(s.save(true), undefined);
+  assert.equal(started.length, 1, "one write at a time");
+  pending[0]();
+  await first;
+  const second = s.save();
+  pending[1]();
+  await second;
+  assert.equal(JSON.parse(disk).step, 1);
+});
+
+test("choices saved as a list start over", async () => {
+  const { s, disk } = await setup({ missions: [made("test", [talk, talk])] }, new Map([["ciudad.story", '{"v":1,"done":[],"mission":"test","step":0,"choices":[]}']]));
+  s.talked(6257, 1);
+  await s.save(true);
+  assert.deepEqual(JSON.parse(disk.get("ciudad.story")).choices, { "test.0": 1 });
+});
+
+test("a mission already done is not active again", async () => {
+  const { s } = await setup({}, new Map([["ciudad.story", '{"v":1,"done":["mandado"],"mission":"mandado","step":1}']]));
+  assert.deepEqual([s.mission, s.step, s.target, s.talkWith(6257), s.isDone("mandado")], [null, 0, null, null, true]);
+});
+
+test("carried until it is handed over", async () => {
+  const give = { ...talk, kind: "entregar" }, { s } = await setup({ missions: [{ ...made("test", [talk, give, talk]), thing: line("box") }] });
+  s.talked(2416, 0);
+  const seen = [s.carrying?.es];
+  for (let i = 0; i < 2; i++) { s.talked(6257); seen.push(s.carrying?.es ?? null); }
+  assert.deepEqual(seen, ["box", "box", null]);
 });

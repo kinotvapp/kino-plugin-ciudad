@@ -1,7 +1,7 @@
 // The missions (no DOM, no GL): which one is offered, which step is on, who to talk to and where to go. One at a time, in the
 // order of the data; the player texts are { es, en }.
 //
-// createStory({ storage, missions, cast, onEvent }); onEvent({ type: "start" | "done", mission }), once each.
+// createStory({ storage, missions, cast, onEvent, now }); now() in ms, only to space retries. onEvent({ type: "start" | "done", mission }), once each.
 //   read              whether what was saved is read; until then nothing is offered and nothing is written
 //   mission, step     the active mission (or null) and the index of its step
 //   isDone(id)
@@ -12,15 +12,17 @@
 //   talked(id, choice)  an offer starts with choice 0; a talk step ends with any, kept in choices["<mission>.<step>"]
 //   reach(x, y)       ends an "ir" step within `near` cells
 //   load()            once at start; broken saved data starts over. A read that fails is tried again at the next save
-//   save(leaving)     writes only when something changed (`leaving` as in clock.mjs); a promise only when it reads or writes
+//   save(leaving)     writes only when something changed, one write at a time: what changes meanwhile goes in a later save.
+//                     After a failed read or write it tries again no sooner than 10 s later, `leaving` at once.
+//                     A promise only when it reads or writes
 import { CAST, MISSIONS } from "./story-data.mjs";
 
-const TILE = 32, KEY = "ciudad.story";
+const TILE = 32, KEY = "ciudad.story", RETRY_MS = 10000;
 const middle = (cell) => (cell + 0.5) * TILE;
 
-export function createStory({ storage, missions = MISSIONS, cast = CAST, onEvent = () => {} }) {
+export function createStory({ storage, missions = MISSIONS, cast = CAST, onEvent = () => {}, now = Date.now }) {
   const ids = new Set(Object.values(cast).map((p) => p.id)), spot = { id: -1, x: 0, y: 0, person: false };
-  let done = [], active = null, offered = null, step = 0, choices = {}, unread = true, loading = false, dirty = false;
+  let done = [], active = null, offered = null, step = 0, choices = {}, unread = true, loading = false, writing = false, dirty = false, failedAt = -Infinity;
 
   const offer = () => { offered = active ? null : missions.find((m) => !done.includes(m.id)) ?? null; };
   const current = () => active?.steps[step];
@@ -33,23 +35,30 @@ export function createStory({ storage, missions = MISSIONS, cast = CAST, onEvent
     try {
       const text = await storage.get(KEY);
       unread = false;
+      failedAt = -Infinity;
       const saved = JSON.parse(text);
       if (saved?.v === 1) {
         if (Array.isArray(saved.done)) done = saved.done;
-        if (saved.choices && typeof saved.choices === "object") choices = saved.choices;
+        if (saved.choices && typeof saved.choices === "object" && !Array.isArray(saved.choices)) choices = saved.choices;
         const m = missions.find((other) => other.id === saved.mission);
-        if (Number.isInteger(saved.step) && m?.steps[saved.step]) { active = m; step = saved.step; }
+        if (Number.isInteger(saved.step) && m?.steps[saved.step] && !done.includes(m.id)) { active = m; step = saved.step; }
       }
-    } catch { /* not read: tried again at the next save; or nothing usable saved */ }
+    } catch { if (unread) failedAt = now(); /* not read: tried again by save; else nothing usable saved */ }
     if (!unread) offer();
     loading = false;
   }
 
   async function write() {
+    writing = true;
     if (unread) await load();
-    if (unread || !dirty) return;
-    dirty = false;
-    try { await storage.set(KEY, JSON.stringify({ v: 1, done, mission: active?.id ?? null, step, choices })); } catch { dirty = true; /* next time */ }
+    if (!unread && dirty) {
+      dirty = false;
+      try {
+        await storage.set(KEY, JSON.stringify({ v: 1, done, mission: active?.id ?? null, step, choices }));
+        failedAt = -Infinity;
+      } catch { dirty = true; failedAt = now(); }
+    }
+    writing = false;
   }
 
   return {
@@ -70,8 +79,8 @@ export function createStory({ storage, missions = MISSIONS, cast = CAST, onEvent
     get goal() { return current()?.goal ?? null; },
     get carrying() {
       if (!active?.thing) return null;
-      const handed = active.steps.findIndex((s) => s.kind === "entregar");
-      return handed < 0 || step <= handed ? active.thing : null;
+      for (let i = 0; i < step; i++) if (active.steps[i].kind === "entregar") return null;
+      return active.thing;
     },
     isCast: (id) => ids.has(id),
     talkWith(id) {
@@ -95,8 +104,8 @@ export function createStory({ storage, missions = MISSIONS, cast = CAST, onEvent
       if (s?.kind === "ir" && Math.hypot(x - middle(s.c), y - middle(s.r)) <= s.near * TILE) advance(-1);
     },
     load,
-    save() {
-      if (loading || (!unread && !dirty)) return;
+    save(leaving = false) {
+      if (loading || writing || (!unread && !dirty) || (!leaving && now() - failedAt < RETRY_MS)) return;
       return write();
     },
   };
