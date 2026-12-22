@@ -74,12 +74,13 @@ let obstacle;
 const setObstacle = city.traffic.setObstacle.bind(city.traffic);
 city.traffic.setObstacle = (o) => { obstacle = o; setObstacle(o); };
 
-// Somebody with nothing solid around, to stand next to.
+// Somebody with nothing solid around and nobody else within reach of a blow, to stand next to.
 function somebody(skip) {
   for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i), c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
     let open = p !== skip;
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
+    for (let j = 0; j < citizens.count; j++) open &&= j === i || Math.hypot(citizens.at(j).x - p.x, citizens.at(j).y - p.y) > 80;
     if (open) return p;
   }
   assert.fail("nobody in the open");
