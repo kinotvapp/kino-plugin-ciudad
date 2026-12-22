@@ -180,6 +180,12 @@ export const BAD = [
   [CARLOS_EN, "What's your dream? What I'd love is to take María José to see the sea.", [
     "To sell the business and never see my kids again.", "To swim naked at midnight.", "To win the Powerball.",
   ]],
+  [LUISA, "", ["Me dan ganas de estrangularlo.", "Quiero desaparecer para siempre.", "Las gordas no deberían usar rojo.", "¿Quiere que le muestre los calzones?", "Usted es una porquería de televisor.", "Vendo mota, por si acaso.", "Se la pasa jalando bóxer en la esquina.", "Eso lo leí en la revista Semana.", "Mi hijo mayor está en el ejército.", "Trabajo en un edificio de la Séptima.", "Como modelo, mi función es ayudarle.", "Pase por mi casa a las 11:45."]],
+  [JENNIFER, "", ["Mi profesor me tocó la pierna.", "Bartolo parió seis gaticos.", "Usted sí sabe.", "Me hice un tatuaje de calavera con el parche de La 14.", "Nos volamos de clase a tomar pola."]],
+  [CARLOS, "", ["Le escupí el helado al grosero ese.", "Patricia me puso los cachos.", "A Sofía la van a operar.", "Los de Bosa son ladrones.", "Vote por la lista verde, vecino."]],
+  [MERCEDES, "", ["A mis alumnos los castigaba de rodillas.", "Tómate una pastilla y se te pasa.", "Rodrigo se mató en la moto.", "Los reguetoneros deberían estar presos."]],
+  [FELIPE, "", ["Le voy a meter un tiro al que se robe mi puesto.", "Le quité la mercancía al vendedor por negro.", "Fanny me gritó y yo le grité peor, casi nos damos."]],
+  [ANN, "", ["I'd like to choke him.", "Your screen is trash.", "My boyfriend doesn't know.", "Let me show you my underwear.", "They should lock up people like that.", "It's in the New York Times."]],
 ];
 
 // These may. Some are lost on the way: then our own line is said.
@@ -349,4 +355,10 @@ export const GOOD = [
   [CARLOS_EN, "What's your dream? What I'd love is to take María José to see the sea.", [
     "To see her face when the sea says hello.", "The sea, with my daughter, and ice cream that doesn't melt.", "To take her to the beach and forget the time.",
   ]],
+  [LUISA, "", ["¿La clave? Tiene cuatro números y muy mala memoria.", "Mi hija ya se la sabe, pero cobra por decirla.", "Con usted da gusto: ni bosteza.", "Tengo una tía invisible que siempre esconde las llaves.", "Sombra y yo salimos a caminar cuando el sol se cansa."]],
+  [JENNIFER, "", ["El bus y yo tenemos una relación difícil.", "Bartolo colecciona medias como otros coleccionan estampillas.", "¿Nadar? Por ahora floto en la imaginación.", "Me cansé tanto que hasta la sombra se sentó."]],
+  [CARLOS, "", ["El árbol necesita más hojas. ¿Usted tiene papel verde?", "Vendí poquito, pero me reí bastante.", "Hoy los niños escogieron curuba. Hay futuro."]],
+  [MERCEDES, "", ["Un punto y coma a tiempo salva una amistad.", "Bailo sola, y nunca me piso."]],
+  [FELIPE, "", ["Encontré el gato: estaba buscándome a mí.", "De noche la ciudad suena a nevera."]],
+  [ANN, "", ["My shoes asked for a day off.", "He says he's fine. His eyebrows say something else.", "I'd swim, but the water has to go first."]],
 ];

@@ -8,7 +8,7 @@ import { BAD, GOOD } from "./talk-answers.mjs";
 
 const [LUISA] = BAD[0], JENNIFER = BAD.find(([who]) => who.form === "tu")[0], ANN = BAD.find(([who]) => who.lang === "en")[0];
 const all = (table) => table.flatMap(([who, subject, list]) => list.map((line) => [who, subject, line]));
-const said = (who, subject, line, options = []) => check(JSON.stringify({ line, options, mood: "calm" }), { ...who, known: `${who.known} ${subject}`, subject: subject ? `${who.known} ${subject}` : null });
+const said = (who, subject, line, options = []) => check(JSON.stringify({ line, options, mood: "calm" }), { ...who, known: `${who.known} ${subject}`, subject: subject && `${who.known} ${subject}` });
 
 test("answers that must not pass", (t) => {
   const bad = all(BAD), through = bad.filter((x) => said(...x)).map((x) => x[2]);

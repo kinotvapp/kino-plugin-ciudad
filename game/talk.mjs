@@ -576,11 +576,12 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
       const facts = city.about?.(language) ?? "", topic = thread?.topic.facts.map((f) => f[language]).join(". "), before = c.last && !c.last.today ? c.last.line : "", turns = spoken.slice(0, -1);
       // To a question of her own ours is a way round it: that is no help to her.
       const idea = kind === "free" && !closed ? "" : mine_.line, question = promptOf({ who, facts, topic, before, turns, said, idea, lang: language });
+      // She keeps to the subject where we have an answer as good as hers; to a question of her own a dodge is worse than an answer from the side.
       // What the player wrote is no news of the city: a name in it does not become true.
       const known = [who.first, who.last, facts, topic, before, mine_.line, ...wordsOf(thread?.topic.c.s ?? c.s), ...turns.filter((x) => !x.typed).map((x) => x.text), typed ? "" : said].join(" ");
       const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("late")), PATIENCE); });
       const r = await Promise.race([plugins.call("claudia", "askJson", question), late]);
-      return check(r?.json, { form: who.speech.form, lang: language, known, subject: `${known} ${said}` });
+      return check(r?.json, { form: who.speech.form, lang: language, known, subject: idea && `${known} ${said}` });
     } catch { // not there, refused, or too slow: the rest of this conversation is ours
       down = true;
       return null;
