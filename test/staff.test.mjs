@@ -219,3 +219,10 @@ test("the 40 stalls and the ten carts, with a free cell for whoever sells and fo
     for (const q of w.buyers) assert.ok(cell(q)[1] === r + 1 && Math.abs(cell(q)[0] - c) <= 1, at);
   }
 });
+
+test("every stall gets a first seller before any gets a second", () => {
+  const places = [0, 100, 900].map((x) => place("stall", x, { sells: "fruit" })), folk = [1, 2, 3, 4].map((id) => worker(id, id, "stall", { job: "fruit" }));
+  const posts = assignPosts(folk, places), at = (key) => Object.values(posts).filter(([k]) => k === key).length;
+  assert.deepEqual(places.map((p) => at(p.key)), [2, 1, 1]);
+  assert.deepEqual(posts[1], ["stall 0"]);
+});

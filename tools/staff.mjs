@@ -39,6 +39,7 @@ export function assignPosts(workers, places, previous = {}) {
     const offers = [];
     for (const { w, x, y, floor } of who) for (const p of places) if (fits(w, p)) offers.push({ w, p, floor, d: Math.hypot(p.x - x, p.y - y) });
     offers.sort((a, b) => a.d - b.d || a.w.id - b.w.id || (a.p.key < b.p.key ? -1 : 1));
+    for (const { w, p } of offers) if (p.sells && !count(used, p) && free(w, p)) take(w, p); // no stall stays empty while another has two
     for (const { w, p } of offers) if (free(w, p)) take(w, p);
   };
   nearest(lost.map(({ w, at: [x, y] }) => ({ w, x, y })));
