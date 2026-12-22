@@ -44,6 +44,9 @@ test("somebody for every kind of street stall, and cooks, waiters and cashiers f
   assert.ok(tables.length >= 32 && tables.length <= 48, `${tables.length} in the restaurants`);
   const goods = ["ice-cream", "arepas", "wafers", "fruit", "coffee", "empanadas", "sweets", "flowers"]; // what a stall `sells` on the map and in prices.mjs
   assert.deepEqual(new Set(stalls.map((p) => p.job.key)), new Set(goods));
+  // Until 20:00 at the latest; coffee is gone by noon, and fruit, ice cream, wafers and flowers by 18:00.
+  const shifts = { coffee: ["morning"], arepas: ["day", "afternoon"], empanadas: ["day", "afternoon"], sweets: ["day", "afternoon"] };
+  for (const p of stalls) assert.ok((shifts[p.job.key] ?? ["day"]).includes(p.job.hours), `${p.job.key} ${p.job.hours}`);
   for (const kind of ["corrientazo", "panaderia", "cafe"]) for (const what of [/^(coc|pan)/, /^mes/, /^caj/]) assert.ok(at(kind).some((p) => what.test(p.job.title.es)), `${kind} ${what}`);
   for (const key of [...goods, "lunch-cashier", "cafe-cook", "cafe-waiter", "cafe-cashier", "bakery-waiter", "bakery-cashier"]) {
     const { tags } = JOBS.find((j) => j.key === key), own = [...STORIES, ...LIKES, ...WORRIES, ...WISHES].filter((l) => l.job?.some((t) => tags.includes(t) && t !== "work" && t !== "street"));
