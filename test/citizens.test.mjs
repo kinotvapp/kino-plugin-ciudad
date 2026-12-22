@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { KIND, cityKinds, createCitizens, cellOf, mirrored } from "../game/citizens.mjs";
+import { KIND, POSE, cityKinds, createCitizens, cellOf, mirrored } from "../game/citizens.mjs";
 import { solidGrid, touchesSolid } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
@@ -37,8 +37,8 @@ function lone(rows, ok = () => true, mayCross = undefined) {
   assert.fail("no seed gives a home");
 }
 
-// Kino placed just behind a person, heading at them, so dodges really happen.
-function hunt(c, i, running) {
+// Kino placed just behind a person, heading at them, so dodges really happen when he runs.
+function hunt(c, i, running = true) {
   const list = people(c).sort((a, b) => a.id - b.id), p = list[i % list.length];
   const a = (i % 8) * Math.PI / 4, v = running ? 160 : 80, ux = Math.cos(a), uy = Math.sin(a);
   return { x: p.x - ux * 30, y: p.y - uy * 30, vx: ux * v, vy: uy * v, running };
@@ -52,7 +52,7 @@ function crowd(dt, steps) {
     before.clear();
     for (const p of people(c)) before.set(p.id, [p.x, p.y]);
     assert.ok(before.size > 0);
-    const kino = hunt(c, Math.floor(i / 7), i % 2 === 0 || dt > 100);
+    const kino = hunt(c, Math.floor(i / 7));
     c.update(dt, kino, ALL, NONE);
     for (const p of people(c)) {
       const b = before.get(p.id);
@@ -251,29 +251,39 @@ test("while Kino stands still the streets stay as lively as at first", () => {
 const PLAZA = Array(8).fill("wwwwwwww");
 const middle = (p) => p.x > 64 && p.x < 192 && p.y > 64 && p.y < 192;
 
-for (const running of [false, true]) test("steps aside" + (running ? " running" : ""), () => {
+test("steps aside for a running Kino", () => {
   const { c, p, area } = lone(PLAZA, middle);
-  const x0 = p.x, line = p.y, v = running ? 160 : 80;
-  const kino = { x: p.x - (running ? 70 : 39), y: line, vx: v, vy: 0, running };
+  const x0 = p.x, line = p.y, kino = { x: p.x - 70, y: line, vx: 160, vy: 0, running: true };
   let high = 12;
-  // 32 units at 90 or 220 units/s are done within 368 or 160 ms.
-  for (let i = 0; i < (running ? 10 : 23); i++) {
+  // 32 units at 220 units/s are done within 160 ms.
+  for (let i = 0; i < 10; i++) {
     c.update(16, kino, area, NONE);
-    kino.x += v * 0.016;
+    kino.x += 160 * 0.016;
     high = Math.max(high, p.z);
   }
   assert.ok(Math.abs(p.y - line) >= 20, "still " + Math.abs(p.y - line) + " from his line");
   assert.ok(Math.abs(p.x - x0) < 3, "moved along the line: that was walking, not dodging");
-  if (running) assert.ok(high > 12 && high <= 20, "z " + high);
-  else assert.equal(high, 12);
+  assert.ok(high > 12 && high <= 20, "z " + high);
   assert.equal(p.z, 12);
+});
+
+test("nobody steps aside for a walking Kino", () => {
+  const after = (kinoAt) => {
+    const c = city();
+    c.fill(ALL);
+    for (let i = 0; i < 300; i++) c.update(16, kinoAt(c, i), ALL, NONE);
+    return snap(c);
+  };
+  const alone = after(() => FAR);
+  assert.deepEqual(after((c, i) => hunt(c, Math.floor(i / 7), false)), alone);
+  assert.notDeepEqual(after((c, i) => hunt(c, Math.floor(i / 7))), alone, "control: running");
 });
 
 test("returns from the road", () => {
   const rows = ["########", "########", "########", "wwwwwwww", "........", "########", "########", "########"];
   const { c, p, k, area } = lone(rows, (q) => q.x > 64 && q.x < 192);
-  const kino = { x: p.x - 39, y: p.y, vx: 80, vy: 0, running: false };
-  for (let i = 0; i < 25; i++) c.update(16, kino, area, NONE);
+  const kino = { x: p.x - 39, y: p.y, vx: 160, vy: 0, running: true };
+  for (let i = 0; i < 10; i++) c.update(16, kino, area, NONE);
   assert.equal(kindAt(k, 8, p.x, p.y), ROAD);
   let ms = 0;
   while (kindAt(k, 8, p.x, p.y) !== WALK && ms < 5000) { c.update(16, FAR, area, NONE); ms += 16; }
@@ -281,27 +291,27 @@ test("returns from the road", () => {
 });
 
 // How far one 16 ms update takes a fresh plaza neighbour, with Kino placed relative to them.
-// A walking dodge moves 90 * 0.016 = 1.44 units along one axis; walking moves at most 0.8.
+// A dodge moves 220 * 0.016 = 3.52 units along one axis; walking moves at most 0.8.
 function firstStep(dx, dy, vx, vy) {
   const { c, p, area } = lone(PLAZA, middle);
   const x = p.x, y = p.y;
-  c.update(16, { x: x + dx, y: y + dy, vx, vy, running: false }, area, NONE);
+  c.update(16, { x: x + dx, y: y + dy, vx, vy, running: true }, area, NONE);
   return [p.x - x, p.y - y].map((v) => Math.round(v * 100) / 100 + 0);
 }
 
 test("steps to the side already stood on", () => {
-  assert.deepEqual(firstStep(-30, -8, 80, 0), [0, 1.44]); // east, person south of his line
-  assert.deepEqual(firstStep(-30, 8, 80, 0), [0, -1.44]); // east, person north
-  assert.deepEqual(firstStep(-8, 30, 0, -80), [1.44, 0]); // north, person east
-  assert.deepEqual(firstStep(8, 30, 0, -80), [-1.44, 0]); // north, person west
+  assert.deepEqual(firstStep(-30, -8, 160, 0), [0, 3.52]); // east, person south of his line
+  assert.deepEqual(firstStep(-30, 8, 160, 0), [0, -3.52]); // east, person north
+  assert.deepEqual(firstStep(-8, 30, 0, -160), [3.52, 0]); // north, person east
+  assert.deepEqual(firstStep(8, 30, 0, -160), [-3.52, 0]); // north, person west
 });
 
 test("no dodge when Kino is far, past or off line", () => {
   const moved = (...a) => Math.hypot(...firstStep(...a));
-  assert.ok(moved(-39, 0, 80, 0) > 1.4, "control: in reach");
-  assert.ok(moved(-41, 0, 80, 0) <= 0.81, "beyond 40 units");
-  assert.ok(moved(30, 0, 80, 0) <= 0.81, "behind Kino");
-  assert.ok(moved(-25, -22, 80, 0) <= 0.81, "more than 20 units off his line");
+  assert.ok(moved(-71, 0, 160, 0) > 3.5, "control: in reach");
+  assert.ok(moved(-73, 0, 160, 0) <= 0.81, "beyond 72 units");
+  assert.ok(moved(30, 0, 160, 0) <= 0.81, "behind Kino");
+  assert.ok(moved(-25, -22, 160, 0) <= 0.81, "more than 20 units off his line");
 });
 
 test("returns from two cells into the road", () => {
@@ -309,7 +319,7 @@ test("returns from two cells into the road", () => {
   const { c, p, k, area } = lone(rows, (q) => q.x > 64 && q.x < 192);
   const row = () => Math.floor(p.y / 32);
   // Kino stays on their heels, his line 9 units behind their back, until they are two rows off the sidewalk.
-  for (let i = 0; i < 100 && row() !== 5; i++) c.update(16, { x: p.x - 30, y: p.y - 9, vx: 80, vy: 0, running: false }, area, NONE);
+  for (let i = 0; i < 100 && row() !== 5; i++) c.update(16, { x: p.x - 30, y: p.y - 9, vx: 160, vy: 0, running: true }, area, NONE);
   assert.equal(row(), 5);
   for (let ms = 0; kindAt(k, 8, p.x, p.y) !== WALK && ms < 5000; ms += 16) c.update(16, FAR, area, NONE);
   assert.equal(kindAt(k, 8, p.x, p.y), WALK);
@@ -398,8 +408,8 @@ test("a dodge does not ask", () => {
   let asks = 0;
   const rows = ["########", "########", "########", "wwwwwwww", "XXXXXXXX", "XXXXXXXX", "########", "########"];
   const { c, p, k, area } = lone(rows, (q) => q.x > 64 && q.x < 192, () => { asks++; return false; });
-  const kino = { x: p.x - 30, y: p.y - 9, vx: 60, vy: 0, running: false };
-  for (let i = 0; i < 18; i++) c.update(16, kino, area, NONE);
+  const kino = { x: p.x - 30, y: p.y - 9, vx: 120, vy: 0, running: true };
+  for (let i = 0; i < 8; i++) c.update(16, kino, area, NONE);
   assert.ok(onCross(k, p));
   assert.equal(asks, 0);
 });
@@ -413,8 +423,8 @@ test("pushed away from the curb, they start over from where they land", () => {
     for (let i = 0; i < 1500 && !(asked && p.move === 0 && p.y > 64 && p.y < 96); i++) { asked = false; c.update(16, FAR, area, NONE); }
     if (!asked) continue; // never waited in the middle row
     const y = p.y, east = p.dir === 2 ? 1 : -1;
-    const kino = { x: p.x - east * 30, y, vx: east * 60, vy: 0, running: false };
-    for (let i = 0; i < 30; i++) c.update(16, kino, area, NONE);
+    const kino = { x: p.x - east * 30, y, vx: east * 120, vy: 0, running: true };
+    for (let i = 0; i < 10; i++) c.update(16, kino, area, NONE);
     assert.ok(Math.abs(p.y - y) > 20, "not pushed");
     pushed++;
     for (let i = 0; i < 40; i++) c.update(16, FAR, area, NONE);
@@ -439,7 +449,7 @@ test("squeezed against a wall by the crosswalk, they still cross it straight", (
     if (!asked) continue;
     const y = p.y, east = p.dir === 2 ? 1 : -1, side = n & 1 ? 1 : -1;
     // His line 3 units to one side of them: they tuck against the wall on the other.
-    for (let i = 0; i < 20; i++) c.update(16, { x: p.x - east * 30, y: y - side * 3, vx: east * 60, vy: 0, running: false }, area, NONE);
+    for (let i = 0; i < 20; i++) c.update(16, { x: p.x - east * 30, y: y - side * 3, vx: east * 120, vy: 0, running: true }, area, NONE);
     assert.ok(Math.abs(p.y - 112) >= 11 - 1e-9, "not tucked");
     if (Math.abs(p.y - y) > 14) slanted++; // over 22.5 degrees on the next step
     ok = true;
@@ -492,10 +502,10 @@ test("Kino standing still changes nothing", () => {
 });
 
 const ALLEY = ["########", "########", "########", "wwwwwwww", "########", "########", "########", "########"];
-for (const running of [false, true]) test("boxed in stays in their own cell" + (running ? " running" : ""), () => {
+test("boxed in stays in their own cell", () => {
   const { c, p, area } = lone(ALLEY, (q) => q.x > 64 && q.x < 192);
-  const v = running ? 120 : 60, x = p.x, side = p.y >= 112 ? 1 : -1;
-  const kino = { x: 0, y: 112, vx: v, vy: 0, running };
+  const x = p.x, side = p.y >= 112 ? 1 : -1;
+  const kino = { x: 0, y: 112, vx: 120, vy: 0, running: true };
   for (let i = 0; i < 100; i++) {
     kino.x = p.x - 30;
     c.update(16, kino, area, NONE);
@@ -515,12 +525,12 @@ test("never cuts across Kino when a wall is on their side", () => {
   const rows = ["########", "########", "########", "wwwwwwww", "wwwwwwww", "########", "########", "########"];
   const at = (off) => {
     const { c, p, area } = lone(rows, (q) => q.x > 64 && q.x < 192 && q.y < 128);
-    const line = p.y + off, kino = { x: p.x - 39, y: line, vx: 60, vy: 0, running: false };
+    const line = p.y + off, kino = { x: p.x - 39, y: line, vx: 120, vy: 0, running: true };
     let low = p.y, moved = false;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 20; i++) {
       const y = p.y;
       c.update(16, kino, area, NONE);
-      kino.x += 0.96;
+      kino.x += 1.92;
       low = Math.max(low, p.y);
       moved ||= Math.abs(p.y - y) > 0.9;
     }
@@ -597,3 +607,270 @@ test("area beyond the map edge", () => {
 
 test("500 ms steps never enter a building", () => crowd(500, 120));
 test("16 ms dodges never cross a building", () => crowd(16, 3750));
+
+test("fight cells: three sides and one lying down, after the walking ones", () => {
+  assert.deepEqual(POSE, { NONE: 0, GUARD: 1, PUNCH: 2, HURT: 3, DOWN: 4, KICK: 5 });
+  const at = (pose) => [0, 1, 2, 3, 4, 5, 6, 7].map((dir) => cellOf({ look: 2, dir, phase: 3, pose }) - 628);
+  assert.deepEqual(at(POSE.GUARD), [0, 3, 3, 3, 6, 3, 3, 3]);
+  assert.deepEqual(at(POSE.PUNCH), [1, 4, 4, 4, 7, 4, 4, 4]);
+  assert.deepEqual(at(POSE.HURT), [2, 5, 5, 5, 8, 5, 5, 5]);
+  assert.deepEqual(at(POSE.DOWN), Array(8).fill(9));
+  assert.equal(cellOf({ look: 2, dir: 6, phase: 1, pose: POSE.NONE }), 25);
+  // The third step mirrors the walk seen from the front or the back, never a fight pose.
+  for (const pose of [POSE.GUARD, POSE.PUNCH, POSE.HURT, POSE.DOWN]) {
+    assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((dir) => mirrored({ dir, phase: 3, pose })), [false, false, false, false, false, true, true, true]);
+  }
+});
+
+// A sidewalk one cell deep and 32 long, with whoever lives on it; `rows` may replace it.
+function promenade(rows = ["#".repeat(32), "w".repeat(32), "#".repeat(32)], opts = {}) {
+  const k = grid(rows), cols = rows[0].length, area = { x: 0, y: 0, w: cols * 32, h: rows.length * 32 };
+  for (let seed = 1; seed < 500; seed++) {
+    const c = createCitizens({ cols, rows: rows.length, kinds: k, perSector: 1, seed, ...opts });
+    c.fill(area);
+    if (!c.count) continue;
+    const p = people(c).sort((a, b) => a.x - b.x)[0];
+    return { c, p, k, cols, area, tick: (ms, kino = FAR, dt = 16) => { for (let t = 0; t < ms; t += dt) c.update(dt, kino, area, NONE); } };
+  }
+  assert.fail("no seed gives a home");
+}
+// Holds a person and takes them to a point, across whatever is open on the way.
+function put(c, p, x, y) {
+  c.hold(p);
+  for (let i = 0; i < 100 && (p.x !== x || p.y !== y); i++) c.move(p, x - p.x, y - p.y);
+  assert.deepEqual([p.x, p.y], [x, y]);
+}
+
+test("nearest active person in reach", () => {
+  const c = city(), x = 1744, y = 1712;
+  c.fill(NEAR);
+  const [[d0, p0], [d1, p1]] = people(c).map((p) => [Math.hypot(p.x - x, p.y - y), p]).sort((a, b) => a[0] - b[0]);
+  assert.equal(c.nearest(x, y, d0 + 0.01), p0);
+  assert.equal(c.nearest(x, y, d0 - 0.01), null);
+  assert.equal(c.nearest(x, y, d1 + 0.01, p0), p1);
+  assert.equal(c.nearest(x, y, d1 - 0.01, p0), null);
+  c.hold(p0);
+  assert.equal(c.nearest(x, y, d0 + 0.01), p0, "held people too");
+  p0.pose = POSE.DOWN;
+  assert.equal(c.nearest(x, y, d1 + 0.01), p1, "not somebody lying on the ground");
+  c.update(16, FAR, AWAY, NONE);
+  assert.equal(c.nearest(x, y, 1e6), null, "everybody left");
+});
+
+test("everybody active can be listed", () => {
+  const c = city();
+  c.fill(NEAR);
+  assert.ok(c.count > 10);
+  assert.deepEqual(new Set(Array.from({ length: c.count }, (_, i) => c.at(i))), new Set(people(c)));
+});
+
+test("a held person stays put, whatever they were doing", () => {
+  const still = (c, p, area, kino) => {
+    c.hold(p);
+    const at = [p.x, p.y, p.dir];
+    assert.deepEqual([c.held(p), p.phase, p.z, p.pose], [true, 0, 12, POSE.NONE]);
+    for (let i = 0; i < 400; i++) { c.update(16, kino(p), area, NONE); assert.deepEqual([p.x, p.y, p.dir, p.phase, p.z], [...at, 0, 12]); }
+  };
+  const chase = (p) => ({ x: p.x - 30, y: p.y - 3, vx: 120, vy: 0, running: true });
+  // walking, with Kino running at them
+  let { c, p, area } = lone(PLAZA, middle);
+  for (let i = 0; i < 500 && p.phase === 0; i++) c.update(16, FAR, area, NONE);
+  assert.ok(p.phase > 0, "never walked");
+  still(c, p, area, chase);
+  // in the middle of a jump
+  ({ c, p, area } = lone(PLAZA, middle));
+  for (let i = 0; i < 5; i++) c.update(16, chase(p), area, NONE);
+  assert.ok(p.z > 14, "no jump");
+  still(c, p, area, chase);
+  // squeezed against a wall
+  ({ c, p, area } = lone(ALLEY, (q) => q.x > 64 && q.x < 192));
+  for (let i = 0; i < 40; i++) c.update(16, chase(p), area, NONE);
+  still(c, p, area, chase);
+  // about to cross as soon as it is safe
+  let asks = 0, ok = false;
+  ({ c, p, area } = lone(STREET, () => true, () => { asks++; return ok; }));
+  for (let i = 0; i < 2000 && !asks; i++) c.update(16, FAR, area, NONE);
+  assert.ok(asks > 0);
+  ok = true;
+  still(c, p, area, () => FAR);
+});
+
+test("let go, they walk on from where they stand with nothing left over", () => {
+  let asked = 0;
+  const { c, p, area } = lone(STREET, () => true, () => { asked++; return false; });
+  for (let i = 0; i < 2000 && !asked; i++) c.update(16, FAR, area, NONE);
+  for (let i = 0; i < 100; i++) c.update(16, FAR, area, NONE);
+  assert.ok(asked > 3 && p.phase === 0, "not waiting at the crosswalk");
+  c.hold(p);
+  p.pose = POSE.HURT;
+  const { x, y } = p;
+  c.release(p);
+  assert.deepEqual([c.held(p), p.pose, p.x, p.y, p.curb, p.wait], [false, POSE.NONE, x, y, -1, 0]);
+  for (let i = 0; i < 1000 && p.x === x; i++) c.update(16, FAR, area, NONE);
+  assert.ok(Math.abs(p.x - x) > 0 && Math.abs(p.x - x) < 1, "did not walk on from there");
+  // Somebody nobody holds is not disturbed.
+  for (let i = 0; i < 2000 && p.phase === 0; i++) c.update(16, FAR, area, NONE);
+  const at = [p.move, p.tx, p.dir, p.phase];
+  c.release(p);
+  assert.deepEqual([p.move, p.tx, p.dir, p.phase], at);
+});
+
+test("pushed onto the road, whoever is let go or runs finds the way back", () => {
+  const rows = ["#".repeat(16), "w".repeat(16), ".".repeat(16), ".".repeat(16), ".".repeat(16)];
+  for (const go of ["release", "flee"]) for (const row of [2, 3, 4]) {
+    const { c, p, k, cols, tick } = promenade(rows);
+    put(c, p, p.x, row * 32 + 16);
+    assert.equal(kindAt(k, cols, p.x, p.y), ROAD);
+    const x = p.x;
+    c[go](p, x, p.y - 20, 4000);
+    let t = 0;
+    for (; t < 5000 && kindAt(k, cols, p.x, p.y) !== WALK; t += 16) { tick(16); assert.ok(Math.abs(p.x - x) < 17, "wandered along the road"); }
+    assert.equal(kindAt(k, cols, p.x, p.y), WALK, go);
+    assert.ok(t <= (row - 1) * 32 / (go === "flee" ? 130 : p.pace) * 1000 * 1.1 + 100, `${go} from row ${row}: ${t} ms`);
+  }
+});
+
+test("the way back from the road goes round a wall", () => {
+  const { c, p, k, cols, tick } = promenade(["....w....", ".#######.", "........."]);
+  for (const [x, y] of [[16, 16], [16, 80], [144, 80]]) put(c, p, x, y); // round to the far side of it
+  c.release(p);
+  let t = 0;
+  for (; t < 15000 && kindAt(k, cols, p.x, p.y) !== WALK; t += 16) tick(16);
+  assert.equal(kindAt(k, cols, p.x, p.y), WALK);
+});
+
+test("on a crosswalk, whoever is let go or runs leaves it by one of its ends", () => {
+  for (const dir of [0, 1, 2, 3, 4, 5, 6, 7]) for (const go of ["release", "flee"]) {
+    const { c, p, k, cols, tick } = promenade(["####..####", "wwwwXXwwww", "wwwwXXwwww", "####..####"]);
+    put(c, p, p.x, 70);
+    put(c, p, 150, 70);
+    p.dir = dir;
+    c[go](p, 100, 60, 3000);
+    for (let t = 0; t < 6000 && kindAt(k, cols, p.x, p.y) !== WALK; t += 16) { assert.equal(kindAt(k, cols, p.x, p.y), CROSS); tick(16); }
+    assert.equal(kindAt(k, cols, p.x, p.y), WALK, `${go}, facing ${dir}`);
+    if (go === "flee") assert.ok(p.x > 192, "ran back at him");
+  }
+});
+
+test("a held person who leaves the area is gone, and whoever takes their place is not held", () => {
+  const { c, p, area } = lone(PLAZA, middle), id = p.id;
+  c.hold(p);
+  p.pose = POSE.DOWN; p.energy = 5;
+  c.update(16, FAR, AWAY, NONE);
+  assert.equal(c.count, 0);
+  assert.equal(c.held(p), false);
+  assert.notEqual(p.id, id, "still answers to their name");
+  c.hold(p);
+  assert.equal(c.held(p), false, "held somebody who is not there");
+  c.fill(area);
+  assert.equal(people(c)[0], p);
+  assert.deepEqual([p.id, p.pose, p.energy, c.held(p)], [id, POSE.NONE, 100, false]);
+  // Nor does the next one go on running.
+  c.flee(p, p.x - 20, p.y, 4000);
+  c.update(16, FAR, AWAY, NONE);
+  c.fill(area);
+  const { x, y } = p;
+  c.update(16, FAR, area, NONE);
+  assert.ok(Math.hypot(p.x - x, p.y - y) < 1, "running");
+});
+
+test("everybody appears with full energy and no pose", () => {
+  const c = city();
+  c.fill(ALL);
+  assert.equal(c.count, 64);
+  for (const p of people(c)) assert.deepEqual([p.energy, p.pose], [100, POSE.NONE]);
+});
+
+test("runs away at 130 for the time asked, then walks on", () => {
+  for (const side of [-1, 1]) {
+    const { c, p, k, cols, tick } = promenade();
+    put(c, p, 512, 48);
+    p.pose = POSE.HURT; p.dir = side < 0 ? 6 : 2; // facing him
+    c.flee(p, 512 + side * 20, 48, 2000);
+    assert.deepEqual([c.held(p), p.pose], [false, POSE.NONE]);
+    for (let t = 0; t < 2000; t += 16) {
+      const x = p.x;
+      tick(16);
+      assert.ok((p.x - x) * -side > 0, `stopped or turned at ${t} ms`);
+      assert.equal(kindAt(k, cols, p.x, p.y), WALK);
+    }
+    const ran = Math.abs(p.x - 512), x = p.x;
+    assert.ok(ran > 235 && ran <= 262, "ran " + ran);
+    tick(1000);
+    assert.ok(Math.abs(p.x - x) <= 51, "still running");
+    tick(6000);
+    assert.notEqual(p.x, x, "never walked on");
+  }
+});
+
+test("runs the way that leads further, whatever way they face, and does not step aside meanwhile", () => {
+  const { c, p, tick } = promenade(Array(16).fill("w".repeat(16)));
+  for (let dir = 0; dir < 8; dir++) {
+    put(c, p, 200, 250);
+    p.dir = dir;
+    c.flee(p, 170, 250, 1500);
+    for (let t = 0, last = 30; t < 1500; t += 100) {
+      for (let i = 0; i < 10; i++) tick(10, { x: p.x - 25, y: p.y, vx: 120, vy: 0, running: true }, 10);
+      const d = Math.hypot(p.x - 170, p.y - 250);
+      assert.ok(d >= last + 5, `facing ${dir}: ${last} to ${d} at ${t} ms`);
+      assert.equal(p.z, 12);
+      last = d;
+    }
+  }
+});
+
+test("cornered, whoever runs stands there instead of going to and fro", () => {
+  const { c, p, tick } = promenade();
+  put(c, p, 80, 48);
+  c.flee(p, 200, 48, 3000);
+  tick(1000);
+  const x = p.x;
+  assert.ok(x < 32, "not at the end");
+  for (let t = 0; t < 1900; t += 16) { tick(16); assert.deepEqual([p.x, p.phase], [x, 0]); }
+  tick(9000);
+  assert.notEqual(p.x, x, "never walked on");
+});
+
+test("runs across a crosswalk only when it is safe", () => {
+  for (const safe of [false, true]) {
+    const asked = [];
+    const { c, p, k, cols, tick } = promenade(["##########", "wwwwXXwwww", "##########"], { max: 1, mayCross: (col, r) => { asked.push([col, r]); return safe; } });
+    put(c, p, 60, 48);
+    asked.length = 0;
+    c.flee(p, 40, 48, 3000);
+    let crossed = false;
+    for (let t = 0; t < 2900; t += 16) { tick(16); crossed ||= kindAt(k, cols, p.x, p.y) === CROSS; }
+    assert.ok(asked.length > 0, "never asked");
+    assert.ok(asked.length < 15, asked.length + " asks in 3 s");
+    assert.ok(asked.every(([col, r]) => col === 4 && r === 1));
+    assert.equal(crossed, safe);
+    if (safe) assert.ok(p.x > 256, "did not get across");
+  }
+});
+
+test("a push moves only held people, one axis at a time, never into a building", () => {
+  const { c, p } = promenade(["####", "#ww#", "#w##", "####"]);
+  const { x, y } = p;
+  assert.equal(c.move(p, 1, 0), false, "not held");
+  assert.deepEqual([p.x, p.y], [x, y]);
+  put(c, p, 60, 48);
+  assert.equal(c.move(p, 2, 4), true);
+  assert.deepEqual([p.x, p.y], [62, 52]);
+  assert.equal(c.move(p, -31, 5), true, "slides along the wall");
+  assert.deepEqual([p.x, p.y], [62, 57]);
+  assert.equal(c.move(p, -31, -30), false);
+  assert.deepEqual([p.x, p.y], [62, 57]);
+  assert.equal(c.move(p, 0, 0), false);
+});
+
+test("a long push does not jump over a building", () => {
+  const a = promenade(["#########", "ww#wwwwww", "#########"]);
+  put(a.c, a.p, a.p.x < 64 ? 40 : 110, 48);
+  a.c.move(a.p, a.p.x < 64 ? 100 : -100, 0);
+  assert.ok(a.p.x < 64 || a.p.x >= 96, "at " + a.p.x);
+  assert.equal(a.p.x < 64, a.p.x < 80);
+  const b = promenade(["wwwwwwww", "########", "wwwwwwww"]), y = b.p.y;
+  b.c.hold(b.p);
+  b.c.move(b.p, 0, y < 32 ? 70 : -70);
+  assert.equal(b.p.y < 32, y < 32, `from ${y} to ${b.p.y}`);
+});
