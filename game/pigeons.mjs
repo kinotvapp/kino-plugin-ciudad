@@ -1,11 +1,13 @@
 // The pigeons: 24 birds shared among the map's `pigeons` spots. They stand, peck and step on the ground, fly from Kino and
 // from loud things, and land somewhere else. Pure; nothing is allocated after createPigeons.
-const RANGE = 700; // a spot this close to Kino has birds; beyond it, nothing moves
-const UNSEEN = 500; // no bird appears or vanishes closer to Kino than this
+// `area` (update's) is all that may be on screen: a bird appears, starts flying in or vanishes only outside it.
+const NEAR = 300; // a spot this close to the area has birds; with none, nothing on the ground moves
+const EDGE = 10; // a fly-in starts this far outside the area
 const SPOT_R = 60, APART = 8, STEP = 12;
+const LONE_R = 160; // a spot with no neighbour: its birds may use this much when Kino stands in the middle
 const WALK_UP = 30, RUN_UP = 80, SHY = 55, SCARE = 90, WAVE = 40;
 const RISE_MS = 700, TOP = 90, AIR_MS = 12000, BEAT_MS = 125, LEAVE_SPEED = 150; // faster than Kino runs
-const LAND_MIN = 120, RETURN_MIN = 250, FLOCK = 300; // u: a landing from Kino, a return from him, a spot from the bird's own
+const LAND_MIN = 120, FLOCK = 300; // u: a landing from Kino, another spot from the bird's own
 const WINGS = [3, 4, 5, 4];
 const OUT = 0, IDLE = 1, PECK = 2, WALK = 3, UP = 4, SEEK = 5, LAND = 6, LEAVE = 7;
 
@@ -19,10 +21,11 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
   };
   const all = Array.from({ length: Math.min(max, spots.length * perSpot) }, () => ({
     x: 0, y: 0, z: 0, mirror: false, cell: 0, flying: false,
-    state: OUT, home: 0, t: 0, air: 0, alarm: 0, heading: 0, speed: 0, turn: 0, sx: 0, sy: 0, cx: 0, cy: 0, tx: 0, ty: 0, dur: 1,
+    state: OUT, home: 0, t: 0, air: 0, alarm: 0, heading: 0, speed: 0, turn: 0, sx: 0, sy: 0, cx: 0, cy: 0, tx: 0, ty: 0, sz: 0, dur: 1,
   }));
+  const lone = spots.map((a) => !spots.some((o) => o !== a && Math.hypot(o.x - a.x, o.y - a.y) <= FLOCK));
   const range = new Float64Array(spots.length), active = new Uint8Array(spots.length), housed = new Uint8Array(spots.length);
-  const list = all.slice(), at = { x: 0, y: 0 };
+  const near = new Uint8Array(spots.length), list = all.slice(), at = { x: 0, y: 0 };
   const api = { list, count: 0, took: 0, update };
   let first = true, refill = 0;
 
@@ -38,10 +41,12 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
     return true;
   }
 
-  // A free place of spot i at least `min` from Kino, left in `at`.
-  function place(i, kino, min, self) {
+  const inside = (a, x, y, grow = 0) => x >= a.x - grow && x < a.x + a.w + grow && y >= a.y - grow && y < a.y + a.h + grow;
+
+  // A free place within `radius` of spot i, at least `min` from Kino, left in `at`.
+  function place(i, kino, min, self, radius = SPOT_R) {
     for (let n = 0; n < 30; n++) {
-      const a = rand() * 2 * Math.PI, r = SPOT_R * Math.sqrt(rand()), x = spots[i].x + r * Math.cos(a), y = spots[i].y + r * Math.sin(a);
+      const a = rand() * 2 * Math.PI, r = radius * Math.sqrt(rand()), x = spots[i].x + r * Math.cos(a), y = spots[i].y + r * Math.sin(a);
       if (Math.hypot(x - kino.x, y - kino.y) < min || !isFree(x, y) || !clear(x, y, self)) continue;
       at.x = x; at.y = y;
       return true;
@@ -57,58 +62,63 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
   // Down to (tx, ty) from where it is, leaving along its heading: the wide turn.
   function land(b, i, tx, ty) {
     b.state = LAND; b.home = i; b.flying = true; b.t = 0;
-    b.sx = b.x; b.sy = b.y; b.tx = tx; b.ty = ty;
+    b.sx = b.x; b.sy = b.y; b.sz = b.z; b.tx = tx; b.ty = ty;
     b.cx = b.x + Math.cos(b.heading) * b.speed * 0.6; b.cy = b.y + Math.sin(b.heading) * b.speed * 0.6;
     const length = (Math.hypot(b.cx - b.sx, b.cy - b.sy) + Math.hypot(tx - b.cx, ty - b.cy) + Math.hypot(tx - b.sx, ty - b.sy)) / 2;
     b.dur = Math.max(900, length / b.speed * 1000);
   }
 
-  // Brings a bird to spot i: set down there when that is out of sight, flying in from out of sight when it is not.
-  function bring(b, i, kino) {
-    if (!place(i, kino, first ? 0 : RETURN_MIN, b)) return false;
-    const dx = at.x - kino.x, dy = at.y - kino.y, d = Math.hypot(dx, dy) || 1;
+  // Brings a bird to spot i: set down there when that is out of the area, flying in from just outside it when it is not.
+  function bring(b, i, kino, area) {
+    if (!place(i, kino, first ? 0 : LAND_MIN, b)) return false;
     b.home = i;
-    if (first || d >= UNSEEN) {
+    if (first || !inside(area, at.x, at.y)) {
       b.x = at.x; b.y = at.y; b.mirror = rand() < 0.5;
       sit(b);
-    } else {
-      b.x = kino.x + dx / d * (UNSEEN + 20); b.y = kino.y + dy / d * (UNSEEN + 20); b.z = TOP;
-      b.heading = Math.atan2(at.y - b.y, at.x - b.x); b.speed = 110 + rand() * 40; b.alarm = 0;
-      land(b, i, at.x, at.y);
-      b.mirror = Math.cos(b.heading) < 0; b.cell = 3;
+      return true;
     }
+    const left = at.x - area.x, right = area.x + area.w - at.x, top = at.y - area.y, bottom = area.y + area.h - at.y;
+    const edge = Math.min(left, right, top, bottom); // from the nearest side
+    b.x = edge === left ? area.x - EDGE : edge === right ? area.x + area.w + EDGE : at.x;
+    b.y = b.x !== at.x ? at.y : edge === top ? area.y - EDGE : area.y + area.h + EDGE;
+    b.z = TOP; b.air = 0; b.alarm = 0;
+    b.heading = Math.atan2(at.y - b.y, at.x - b.x); b.speed = 110 + rand() * 40; b.turn = turn();
+    land(b, i, at.x, at.y);
+    b.mirror = Math.cos(b.heading) < 0; b.cell = 3;
     return true;
   }
 
-  // The nearest spots in range get perSpot birds each: the spare ones, or those left behind where Kino cannot see them.
-  function share(kino) {
+  // The near spots closest to Kino get perSpot birds each: the spare ones, or those left behind outside the area.
+  function share(kino, area) {
     const room = Math.floor(all.length / perSpot);
     housed.fill(0);
     for (let i = 0; i < spots.length; i++) {
-      let nearer = 0;
-      for (let j = 0; j < spots.length; j++) if (range[j] < range[i] || (range[j] === range[i] && j < i)) nearer++;
-      active[i] = range[i] <= RANGE && nearer < room ? 1 : 0;
+      let closer = 0;
+      for (let j = 0; j < spots.length; j++) if (near[j] && (range[j] < range[i] || (range[j] === range[i] && j < i))) closer++;
+      active[i] = near[i] && closer < room ? 1 : 0;
     }
     for (const b of all) if (b.state !== OUT) housed[b.home]++;
     for (let i = 0; i < spots.length; i++) {
       if (!active[i]) continue;
       for (const b of all) {
         if (housed[i] >= perSpot) break;
-        const spare = b.state === OUT || (!active[b.home] && Math.hypot(b.x - kino.x, b.y - kino.y) >= UNSEEN);
+        const spare = b.state === OUT || (!active[b.home] && !inside(area, b.x, b.y));
         if (!spare) continue;
         const from = b.state === OUT ? -1 : b.home;
-        if (!bring(b, i, kino)) break;
+        if (!bring(b, i, kino, area)) break;
         if (from >= 0) housed[from]--;
         housed[i]++;
       }
     }
   }
 
+  const turn = () => (rand() < 0.5 ? -1 : 1) * (0.6 + rand() * 0.6); // rad/s
+
   function takeOff(b, kino) {
     b.state = UP; b.flying = true; b.t = 0; b.air = 0; b.alarm = 0;
     b.heading = Math.atan2(b.y - kino.y, b.x - kino.x) + (rand() - 0.5) * 1.4;
     b.speed = 110 + rand() * 40;
-    b.turn = (rand() < 0.5 ? -1 : 1) * (0.6 + rand() * 0.6);
+    b.turn = turn();
     api.took++;
     for (const o of all) if (grounded(o) && !o.alarm && Math.hypot(o.x - b.x, o.y - b.y) <= WAVE) o.alarm = 50 + rand() * 200;
   }
@@ -126,7 +136,8 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
   function step(b, dt) {
     const x = b.x + Math.cos(b.heading) * STEP * dt / 1000, y = b.y + Math.sin(b.heading) * STEP * dt / 1000, h = spots[b.home];
     b.mirror = Math.cos(b.heading) < 0;
-    if (Math.hypot(x - h.x, y - h.y) > SPOT_R || !isFree(x, y) || !clear(x, y, b)) return;
+    const d = Math.hypot(x - h.x, y - h.y);
+    if ((d > SPOT_R && d > Math.hypot(b.x - h.x, b.y - h.y)) || !isFree(x, y) || !clear(x, y, b)) return;
     b.x = x; b.y = y;
   }
 
@@ -138,7 +149,8 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
     if (b.alarm && (b.alarm -= dt) <= 0) return takeOff(b, kino);
     b.t -= dt;
     if (d <= SHY && !kino.running && (kino.vx || kino.vy)) {
-      b.state = WALK; b.t = 300; b.heading = Math.atan2(b.y - kino.y, b.x - kino.x);
+      if (b.state !== WALK || b.t <= 0) b.t = 300; // counting down: the legs alternate
+      b.state = WALK; b.heading = Math.atan2(b.y - kino.y, b.x - kino.x);
     } else if (b.t <= 0) {
       const r = rand();
       b.state = r < 0.4 ? IDLE : r < 0.75 ? PECK : WALK;
@@ -154,12 +166,13 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
     const from = Math.floor(rand() * spots.length), home = spots[b.home];
     for (let n = 0; n < spots.length; n++) {
       const i = (from + n) % spots.length;
-      if (!active[i] || Math.hypot(spots[i].x - home.x, spots[i].y - home.y) > FLOCK || !place(i, kino, LAND_MIN, b)) continue;
+      if (!active[i] || Math.hypot(spots[i].x - home.x, spots[i].y - home.y) > FLOCK) continue;
+      if (!place(i, kino, LAND_MIN, b) && !(lone[i] && place(i, kino, LAND_MIN, b, LONE_R))) continue;
       return land(b, i, at.x, at.y);
     }
   }
 
-  function inAir(b, dt, kino) {
+  function inAir(b, dt, kino, area) {
     const was = b.x;
     b.t += dt; b.air += dt;
     let glide = false;
@@ -169,7 +182,7 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
       const p = Math.min(1, b.t / b.dur), q = 1 - p;
       b.x = q * q * b.sx + 2 * q * p * b.cx + p * p * b.tx;
       b.y = q * q * b.sy + 2 * q * p * b.cy + p * p * b.ty;
-      b.z = TOP * q;
+      b.z = b.sz * q;
       glide = p > 0.35;
       if (p === 1) return sit(b);
     } else {
@@ -177,13 +190,14 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
       else if (b.state === SEEK) b.heading += b.turn * dt / 1000;
       const v = (b.state === LEAVE ? LEAVE_SPEED : b.speed) * dt / 1000;
       b.x += Math.cos(b.heading) * v; b.y += Math.sin(b.heading) * v;
+      if (b.state !== UP) b.z = Math.min(TOP, b.z + TOP * dt / RISE_MS); // low after an aborted landing: climbs, no jump
       if (b.state === UP) {
         b.z = TOP * Math.sin(Math.min(1, b.t / RISE_MS) * Math.PI / 2);
         if (b.t >= RISE_MS) { b.state = SEEK; b.t = 0; }
       } else if (b.state === SEEK) {
         if (b.air >= AIR_MS) b.state = LEAVE;
         else if (b.t >= 300) { b.t = 100; seek(b, kino); } // every 200 ms after the first turn
-      } else if (Math.hypot(b.x - kino.x, b.y - kino.y) >= UNSEEN) {
+      } else if (!inside(area, b.x, b.y)) {
         b.state = OUT; b.flying = false;
         return;
       }
@@ -193,19 +207,20 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
   }
 
   // kino: { x, y, vx, vy, running }. scares: { x, y } or an array of them (punches, falls, splashes), or null.
-  function update(dtMs, kino, scares = null) {
+  // area: { x, y, w, h }, the ground seen at running height grown by a margin, around the camera (main.js's people area).
+  function update(dtMs, kino, scares, area) {
     api.took = 0;
-    let near = false;
+    let any = false;
     for (let i = 0; i < spots.length; i++) {
       range[i] = Math.hypot(spots[i].x - kino.x, spots[i].y - kino.y);
-      if (range[i] <= RANGE) near = true;
+      near[i] = inside(area, spots[i].x, spots[i].y, NEAR) ? 1 : 0;
+      if (near[i]) any = true;
     }
     refill -= dtMs;
-    if (!near) { first = false; return; }
-    if (refill <= 0 || first) { refill = 200; share(kino); first = false; }
+    if (refill <= 0 || first) { refill = 200; share(kino, area); first = false; }
     for (const b of all) {
-      if (grounded(b)) onGround(b, dtMs, kino, scares);
-      else if (b.state !== OUT) inAir(b, dtMs, kino);
+      if (grounded(b)) { if (any) onGround(b, dtMs, kino, scares); }
+      else if (b.state !== OUT) inAir(b, dtMs, kino, area);
     }
     let n = 0;
     for (const b of all) if (b.state !== OUT) list[n++] = b;
