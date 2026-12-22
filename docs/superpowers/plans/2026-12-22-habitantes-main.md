@@ -58,7 +58,8 @@ in parallel: only the last task runs `npm run build` and commits `kino-files.jso
   running up the middle, nobody dodges three times or more in a second.
 - `createCrossing({ lanes, signals, cols, rows, isCross }) -> { safe(c, r, cars, clock) -> bool }`. The strip of a CROSS cell is the
   run of CROSS cells across its street (perpendicular to the lanes there), precomputed once. Safe when both hold:
-  1. every stop node whose lane runs through the strip is red (state 2, straight and left) now and at `clock + 2500`;
+  1. every stop node whose lane runs through the strip is red (state 2, straight and left) now and at `clock + 2500` (plus 32/30 s
+     for each cell of the strip beyond two);
   2. no placed car overlaps the strip, and no placed car moving at 5 u/s or more has a strip cell among its next route nodes
      (`car.to`, then `car.ahead`) within `speed * 2.5 + length / 2 + 32` units along the route.
   Read `game/traffic.mjs`, `game/lanes.mjs` and `game/signals.mjs` for the real fields; change none of them. No allocation in `safe`.

@@ -3,6 +3,7 @@
 // space; lookDown mirrors the axes, so on screen camera-facing faces are clockwise (the renderer culls with frontFace CW).
 
 const ROOF = 1, SOUTH = 0.85, EAST_WEST = 0.7, NORTH = 0.55, PARAPET_IN = 0.6;
+const SLOPE_N = 0.75, SLOPE_S = 1, SLOPE_W = 0.72, SLOPE_E = 0.9, GABLE_BAND = 0.2;
 const TINT_MIN = 0.9, TINT_RANGE = 0.16;
 // Roof details: [width, depth, height, props key]. The skylight may turn 90 degrees.
 const DETAILS = [[6, 6, 4, "metal"], [8, 8, 7, "tank"], [10, 6, 1, "glass"], [1, 1, 14, "dark"]];
@@ -20,14 +21,28 @@ function hash(c, r, seed) {
  *  floors below a neighbour's roof. Walls get one quad per floor so each maps the whole one-floor atlas cell.
  *  Roofs: a parapet (`parapetH` high, `parapetW` thick, uv from `buildingAt(...).trim`, else the wall) runs along
  *  every roof edge whose neighbour has fewer floors; each building (same-floors 4-connected cells) gets one roof tint;
- *  with `props` ({ metal, tank, glass, dark } uv rects) about one roof cell in four gets a small box, placed by `seed`. */
-export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null }) {
+ *  with `props` ({ metal, tank, glass, dark } uv rects) about one roof cell in four gets a small box, placed by `seed`.
+ *  `boxes` ({ x0, y0, x1, y1, z0, z1, top, side }, world units, top/side uv rects) are extra solids without a bottom.
+ *  A `gable: true` building has walls only; its roof comes from `gables` ({ x0, y0, x1, y1, z, h, ridge: "x" | "y",
+ *  roof, wall }: two slopes and two triangular ends). `decals` ({ x0, y0, x1, y1, z, uv }) are upward quads. */
+export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [] }) {
   // Whole-map pass first, so parapets, tints and details agree across chunk borders.
   const cells = new Array(cols * rows), fl = new Int32Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const b = buildingAt(c, r) ?? null; cells[r * cols + c] = b; fl[r * cols + c] = b ? b.floors : 0; }
   const floorsAt = (c, r) => (c < 0 || r < 0 || c >= cols || r >= rows ? 0 : fl[r * cols + c]);
+  const gableAt = (c, r) => floorsAt(c, r) > 0 && !!cells[r * cols + c].gable;
   const tint = buildingTints(cols, rows, fl, seed);
   const W = parapetW, H = parapetH;
+
+  // Each extra goes to the chunk holding its centre (clamped: an overhang may stick out of the map).
+  const span = chunk * tile, at = (p, n) => Math.min(Math.max(Math.floor(p / span), 0), Math.ceil(n / chunk) - 1);
+  const perRow = Math.ceil(cols / chunk);
+  const bucket = (list) => {
+    const out = [];
+    for (const b of list) (out[at((b.y0 + b.y1) / 2, rows) * perRow + at((b.x0 + b.x1) / 2, cols)] ??= []).push(b);
+    return out;
+  };
+  const boxesBy = bucket(boxes), gablesBy = bucket(gables), decalsBy = bucket(decals);
 
   const chunks = [];
   for (let r0 = 0; r0 < rows; r0 += chunk) {
@@ -54,6 +69,51 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       const wall = (ax, ay, bx, by, from, floors, uv, s) => {
         for (let f = from; f < floors; f++) side(ax, ay, bx, by, f * floorH, f * floorH + floorH, uv, s);
       };
+      // Top and four sides; the bottom is never seen.
+      const block = (x0, y0, x1, y1, z0, z1, top, uv) => {
+        flat(x0, y0, x1, y1, z1, top);
+        side(x0, y1, x1, y1, z0, z1, uv, SOUTH);
+        side(x1, y0, x0, y0, z0, z1, uv, NORTH);
+        side(x1, y1, x1, y0, z0, z1, uv, EAST_WEST);
+        side(x0, y0, x0, y1, z0, z1, uv, EAST_WEST);
+        if (z1 > maxZ) maxZ = z1;
+      };
+      // Sloped roof quad, corners in flat()'s order; `turn` lays u along y for a ridge that runs along y.
+      const slope = (x0, y0, x1, y1, za, zb, uv, s, turn) => {
+        const u = uv.u0 + ((uv.u1 - uv.u0) * (turn ? y1 - y0 : x1 - x0)) / tile;
+        const w = uv.v0 + ((uv.v1 - uv.v0) * (turn ? x1 - x0 : y1 - y0)) / tile;
+        vert(x0, y0, za, uv.u0, uv.v0, s);
+        vert(x1, y0, turn ? zb : za, turn ? uv.u0 : u, turn ? w : uv.v0, s);
+        vert(x1, y1, zb, u, w, s);
+        vert(x0, y1, turn ? za : zb, turn ? u : uv.u0, turn ? uv.v0 : w, s);
+        quad();
+      };
+      // Triangular end as a quad with the apex twice (side()'s order). It samples only the wall cell's top band,
+      // which is plain paint above the windows.
+      const end = (ax, ay, bx, by, z, h, uv, s) => {
+        const mx = (ax + bx) / 2, my = (ay + by) / 2, um = (uv.u0 + uv.u1) / 2, vb = uv.v0 + (uv.v1 - uv.v0) * GABLE_BAND;
+        vert(ax, ay, z, uv.u1, vb, s); vert(mx, my, z + h, um, uv.v0, s);
+        vert(mx, my, z + h, um, uv.v0, s); vert(bx, by, z, uv.u0, vb, s);
+        quad();
+      };
+      const gable = ({ x0, y0, x1, y1, z, h, ridge, roof, wall: uv }) => {
+        const turn = ridge === "y", a0 = turn ? y0 : x0, a1 = turn ? y1 : x1, b0 = turn ? x0 : y0, b1 = turn ? x1 : y1;
+        const mid = (b0 + b1) / 2;
+        for (let p = a0; p < a1; p += tile) {
+          const q = Math.min(p + tile, a1);
+          for (const [from, to, rising, s] of [[b0, mid, true, turn ? SLOPE_W : SLOPE_N], [mid, b1, false, turn ? SLOPE_E : SLOPE_S]]) {
+            const zAt = (t) => z + h * (rising ? (t - from) / (to - from) : (to - t) / (to - from));
+            for (let t = from; t < to; t += tile) {
+              const e = Math.min(t + tile, to);
+              if (turn) slope(t, p, e, q, zAt(t), zAt(e), roof, s, true);
+              else slope(p, t, q, e, zAt(t), zAt(e), roof, s, false);
+            }
+          }
+        }
+        if (turn) { end(x0, y1, x1, y1, z, h, uv, SOUTH); end(x1, y0, x0, y0, z, h, uv, NORTH); }
+        else { end(x1, y1, x1, y0, z, h, uv, EAST_WEST); end(x0, y0, x0, y1, z, h, uv, EAST_WEST); }
+        if (z + h > maxZ) maxZ = z + h;
+      };
       for (let r = r0; r < r1; r++) {
         for (let c = c0; c < c1; c++) {
           const x0 = c * tile, y0 = r * tile, x1 = x0 + tile, y1 = y0 + tile, b = cells[r * cols + c];
@@ -65,12 +125,12 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           const n = b.floors, top = n * floorH, roofShade = ROOF * tint[r * cols + c];
           const fN = floorsAt(c, r - 1), fS = floorsAt(c, r + 1), fE = floorsAt(c + 1, r), fW = floorsAt(c - 1, r);
           if (top > maxZ) maxZ = top;
-          flat(x0, y0, x1, y1, top, b.roof, roofShade);
+          if (!b.gable) flat(x0, y0, x1, y1, top, b.roof, roofShade);
           wall(x0, y1, x1, y1, fS, n, b.wall, SOUTH);
           wall(x1, y0, x0, y0, fN, n, b.wall, NORTH);
           wall(x1, y1, x1, y0, fE, n, b.wall, EAST_WEST);
           wall(x0, y0, x0, y1, fW, n, b.wall, EAST_WEST);
-          if (H <= 0 || W <= 0) continue;
+          if (b.gable || H <= 0 || W <= 0) continue;
 
           // Parapet on the exterior edges (neighbour lower). North/south strips run the full cell width, east/west
           // strips stop short of them, so convex corners close without overlapping caps; inner faces stop at the
@@ -79,32 +139,48 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           const zt = top + H, trim = b.trim ?? b.wall;
           const eN = fN < n, eS = fS < n, eE = fE < n, eW = fW < n;
           const ix0 = eW ? x0 + W : x0, iy0 = eN ? y0 + W : y0;
-          const runs = (cc, rr, dc, dr) => { const k = rr * cols + cc; return fl[k] === n && (cells[k].trim ?? cells[k].wall) === trim && floorsAt(cc + dc, rr + dr) < n; };
+          const runs = (cc, rr, dc, dr) => { const k = rr * cols + cc; return fl[k] === n && !cells[k].gable && (cells[k].trim ?? cells[k].wall) === trim && floorsAt(cc + dc, rr + dr) < n; };
+          const open = (cc, rr) => floorsAt(cc, rr) === n && gableAt(cc, rr);
+          const cap = (ax, ay, bx, by, s) => side(ax, ay, bx, by, top, zt, trim, s);
           if (eN && !(c > c0 && runs(c - 1, r, 0, -1))) {
             let e = c; while (e + 1 < c1 && runs(e + 1, r, 0, -1)) e++;
             const xe = (e + 1) * tile, ixe = floorsAt(e + 1, r) < n ? xe - W : xe;
             side(xe, y0, x0, y0, top, zt, trim, NORTH); flat(x0, y0, xe, y0 + W, zt, trim, roofShade); side(ix0, y0 + W, ixe, y0 + W, top, zt, trim, PARAPET_IN);
+            if (open(e + 1, r)) cap(xe, y0 + W, xe, y0, EAST_WEST);
+            if (open(c - 1, r)) cap(x0, y0, x0, y0 + W, EAST_WEST);
           }
           if (eS && !(c > c0 && runs(c - 1, r, 0, 1))) {
             let e = c; while (e + 1 < c1 && runs(e + 1, r, 0, 1)) e++;
             const xe = (e + 1) * tile, ixe = floorsAt(e + 1, r) < n ? xe - W : xe;
             side(x0, y1, xe, y1, top, zt, trim, SOUTH); flat(x0, y1 - W, xe, y1, zt, trim, roofShade); side(ixe, y1 - W, ix0, y1 - W, top, zt, trim, PARAPET_IN);
+            if (open(e + 1, r)) cap(xe, y1, xe, y1 - W, EAST_WEST);
+            if (open(c - 1, r)) cap(x0, y1 - W, x0, y1, EAST_WEST);
           }
           if (eE && !(r > r0 && runs(c, r - 1, 1, 0))) {
             let e = r; while (e + 1 < r1 && runs(c, e + 1, 1, 0)) e++;
             const ye = (e + 1) * tile, iye = floorsAt(c, e + 1) < n ? ye - W : ye;
             side(x1, ye, x1, y0, top, zt, trim, EAST_WEST); flat(x1 - W, iy0, x1, iye, zt, trim, roofShade); side(x1 - W, iy0, x1 - W, iye, top, zt, trim, PARAPET_IN);
+            if (open(c, e + 1)) cap(x1 - W, ye, x1, ye, SOUTH);
+            if (open(c, r - 1)) cap(x1, y0, x1 - W, y0, NORTH);
           }
           if (eW && !(r > r0 && runs(c, r - 1, -1, 0))) {
             let e = r; while (e + 1 < r1 && runs(c, e + 1, -1, 0)) e++;
             const ye = (e + 1) * tile, iye = floorsAt(c, e + 1) < n ? ye - W : ye;
             side(x0, y0, x0, ye, top, zt, trim, EAST_WEST); flat(x0, iy0, x0 + W, iye, zt, trim, roofShade); side(x0 + W, iye, x0 + W, iy0, top, zt, trim, PARAPET_IN);
+            if (open(c, e + 1)) cap(x0, ye, x0 + W, ye, SOUTH);
+            if (open(c, r - 1)) cap(x0 + W, y0, x0, y0, NORTH);
           }
           // Concave corner: neither side here is exterior, the diagonal is lower, and a same-height neighbour's
           // parapet ends at this corner; a W x W post closes the run.
-          const post = (fa, fb, fd) => fd < n && fa >= n && fb >= n && (fa === n || fb === n);
-          const pNW = post(fN, fW, floorsAt(c - 1, r - 1)), pNE = post(fN, fE, floorsAt(c + 1, r - 1));
-          const pSW = post(fS, fW, floorsAt(c - 1, r + 1)), pSE = post(fS, fE, floorsAt(c + 1, r + 1));
+          const post = (dx, dy) => {
+            const fa = floorsAt(c, r + dy), fb = floorsAt(c + dx, r);
+            return floorsAt(c + dx, r + dy) < n && fa >= n && fb >= n && ((fa === n && !gableAt(c, r + dy)) || (fb === n && !gableAt(c + dx, r)));
+          };
+          const pNW = post(-1, -1), pNE = post(1, -1), pSW = post(-1, 1), pSE = post(1, 1);
+          if (pNW) { if (open(c, r - 1)) cap(x0 + W, y0, x0, y0, NORTH); if (open(c - 1, r)) cap(x0, y0, x0, y0 + W, EAST_WEST); }
+          if (pNE) { if (open(c, r - 1)) cap(x1, y0, x1 - W, y0, NORTH); if (open(c + 1, r)) cap(x1, y0 + W, x1, y0, EAST_WEST); }
+          if (pSW) { if (open(c, r + 1)) cap(x0, y1, x0 + W, y1, SOUTH); if (open(c - 1, r)) cap(x0, y1 - W, x0, y1, EAST_WEST); }
+          if (pSE) { if (open(c, r + 1)) cap(x1 - W, y1, x1, y1, SOUTH); if (open(c + 1, r)) cap(x1, y1, x1, y1 - W, EAST_WEST); }
           if (pNW) { flat(x0, y0, x0 + W, y0 + W, zt, trim, roofShade); side(x0 + W, y0 + W, x0 + W, y0, top, zt, trim, PARAPET_IN); side(x0, y0 + W, x0 + W, y0 + W, top, zt, trim, PARAPET_IN); }
           if (pNE) { flat(x1 - W, y0, x1, y0 + W, zt, trim, roofShade); side(x1 - W, y0, x1 - W, y0 + W, top, zt, trim, PARAPET_IN); side(x1 - W, y0 + W, x1, y0 + W, top, zt, trim, PARAPET_IN); }
           if (pSW) { flat(x0, y1 - W, x0 + W, y1, zt, trim, roofShade); side(x0 + W, y1, x0 + W, y1 - W, top, zt, trim, PARAPET_IN); side(x0 + W, y1 - W, x0, y1 - W, top, zt, trim, PARAPET_IN); }
@@ -112,7 +188,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           if (zt > maxZ) maxZ = zt;
 
           // Roof detail: EDGE_CLEAR from exterior edges (so clear of the parapet), INNER_CLEAR from the other
-          // edges and beyond any corner post. Top and four sides; the bottom is never seen.
+          // edges and beyond any corner post.
           if (!props) continue;
           const h = hash(c, r, seed);
           if ((h & 3) !== 0) continue;
@@ -125,18 +201,19 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           const sx = Math.floor(hx - lx - dw), sy = Math.floor(hy - ly - dd);
           if (sx < 0 || sy < 0) continue;
           const bx0 = lx + (((h >>> 5) & 1023) % (sx + 1)), by0 = ly + (((h >>> 15) & 1023) % (sy + 1));
-          const bx1 = bx0 + dw, by1 = by0 + dd, bz = top + dh;
-          flat(bx0, by0, bx1, by1, bz, uv);
-          side(bx0, by1, bx1, by1, top, bz, uv, SOUTH);
-          side(bx1, by0, bx0, by0, top, bz, uv, NORTH);
-          side(bx1, by1, bx1, by0, top, bz, uv, EAST_WEST);
-          side(bx0, by0, bx0, by1, top, bz, uv, EAST_WEST);
-          if (bz > maxZ) maxZ = bz;
+          block(bx0, by0, bx0 + dw, by0 + dd, top, top + dh, uv, uv);
         }
       }
+      // The chunk's rect grows with its extras, or an overhang would vanish while still on screen.
+      let bx0 = c0 * tile, by0 = r0 * tile, bx1 = c1 * tile, by1 = r1 * tile;
+      const grow = (b) => { bx0 = Math.min(bx0, b.x0); by0 = Math.min(by0, b.y0); bx1 = Math.max(bx1, b.x1); by1 = Math.max(by1, b.y1); };
+      const key = (r0 / chunk) * perRow + c0 / chunk;
+      for (const b of boxesBy[key] ?? []) { block(b.x0, b.y0, b.x1, b.y1, b.z0, b.z1, b.top, b.side); grow(b); }
+      for (const g of gablesBy[key] ?? []) { gable(g); grow(g); }
+      for (const d of decalsBy[key] ?? []) { flat(d.x0, d.y0, d.x1, d.y1, d.z, d.uv); if (d.z > maxZ) maxZ = d.z; grow(d); }
       if (v.length / 6 > 65536) throw new Error(`td-mesh: chunk at ${c0},${r0} has more than 65536 vertices; use a smaller chunk`);
       chunks.push({
-        x0: c0 * tile, y0: r0 * tile, x1: c1 * tile, y1: r1 * tile, maxZ,
+        x0: bx0, y0: by0, x1: bx1, y1: by1, maxZ,
         vertices: new Float32Array(v), indices: new Uint16Array(idx), tris: idx.length / 3,
       });
     }

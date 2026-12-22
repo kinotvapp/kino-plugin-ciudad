@@ -349,3 +349,122 @@ test("winding: outward normals, clockwise on screen iff facing the camera", () =
   }
   assert.ok(front > 0 && back > 0 && props > 0);
 });
+
+const BOX_TOP = { u0: 0.875, v0: 0, u1: 0.9375, v1: 0.0625 }, BOX_SIDE = { u0: 0.875, v0: 0.125, u1: 0.9375, v1: 0.1875 };
+const aBox = (x0, y0, x1, y1, z0 = 20, z1 = 23) => ({ x0, y0, x1, y1, z0, z1, top: BOX_TOP, side: BOX_SIDE });
+const isTop = (v, i) => inRect(BOX_TOP, v[i + 3], v[i + 4]), isSide = (v, i) => inRect(BOX_SIDE, v[i + 3], v[i + 4]);
+
+test("boxes: a top and four shaded sides, no bottom, outward normals, in the chunk holding the centre", () => {
+  const chunks = city(8, 4, () => 0, 4, { boxes: [aBox(40, 40, 60, 50)] });
+  const [ch, other] = chunks;
+  assert.equal(quads(ch, isTop), 1);
+  assert.equal(quads(ch, isSide), 4);
+  assert.equal(quads(other, (v, i) => isTop(v, i) || isSide(v, i)), 0);
+  assert.equal(ch.maxZ, 23);
+  assert.deepEqual(collect(ch, isTop)[0], { x0: 40, y0: 40, x1: 60, y1: 50, z0: 23, z1: 23 });
+  const v = ch.vertices, shades = [], cen = [50, 45, 21.5];
+  for (let i = 0; i < v.length; i += 24) if (isSide(v, i)) shades.push(Math.round(v[i + 5] * 100) / 100);
+  assert.deepEqual(shades, [0.85, 0.55, 0.7, 0.7]);
+  let tris = 0;
+  for (let t = 0; t < ch.indices.length; t += 3) {
+    const [a, b, c] = [ch.indices[t] * 6, ch.indices[t + 1] * 6, ch.indices[t + 2] * 6];
+    if (!isTop(v, a - (a % 24)) && !isSide(v, a - (a % 24))) continue;
+    const e1 = [0, 1, 2].map((k) => v[b + k] - v[a + k]), e2 = [0, 1, 2].map((k) => v[c + k] - v[a + k]);
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    assert.ok([0, 1, 2].reduce((s, k) => s + n[k] * ((v[a + k] + v[b + k] + v[c + k]) / 3 - cen[k]), 0) > 0, `triangle ${t / 3} faces inward`);
+    tris++;
+  }
+  assert.equal(tris, 10);
+});
+
+test("boxes grow the chunk bounds, so an overhang stays visible; without boxes the output is unchanged", () => {
+  const [ch] = city(8, 4, () => 0, 4, { boxes: [aBox(-10, -4, 20, 8), aBox(100, 120, 140, 138)] });
+  assert.deepEqual([ch.x0, ch.y0, ch.x1, ch.y1], [-10, -4, 140, 138]);
+  const plain = city(16, 16, checker, 8, { props: PROPS }), empty = city(16, 16, checker, 8, { props: PROPS, boxes: [] });
+  assert.deepEqual(empty, plain);
+});
+
+const SLOPE = { u0: 0.875, v0: 0.25, u1: 0.9375, v1: 0.3125 }, END = { u0: 0.875, v0: 0.375, u1: 0.9375, v1: 0.4375 };
+const isSlope = (v, i) => inRect(SLOPE, v[i + 3], v[i + 4]), isEnd = (v, i) => inRect(END, v[i + 3], v[i + 4]);
+const aGable = (x0, y0, x1, y1, ridge = "x", z = 16, h = 12) => ({ x0, y0, x1, y1, z, h, ridge, roof: SLOPE, wall: END });
+// Non-degenerate triangles of the quads `pred` picks: unit normal and centroid.
+function faces(ch, pred) {
+  const v = ch.vertices, out = [];
+  for (let t = 0; t < ch.indices.length; t += 3) {
+    const [a, b, c] = [ch.indices[t] * 6, ch.indices[t + 1] * 6, ch.indices[t + 2] * 6];
+    if (!pred(v, a - (a % 24))) continue;
+    const e1 = [0, 1, 2].map((k) => v[b + k] - v[a + k]), e2 = [0, 1, 2].map((k) => v[c + k] - v[a + k]);
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], len = Math.hypot(...n);
+    if (len) out.push({ n: n.map((k) => k / len), g: [0, 1, 2].map((k) => (v[a + k] + v[b + k] + v[c + k]) / 3), s: v[a + 5], area: len / 2 });
+  }
+  return out;
+}
+const gabled = (cells, floorsFlat = () => 0, extra = {}) => buildChunks({
+  cols: 6, rows: 4, tile: T, floorH: F, chunk: 16, groundAt: () => GROUND,
+  buildingAt: (c, r) => (cells(c, r) ? { floors: 1, roof: ROOF, wall: WALL, trim: TRIM, gable: true } : floorsFlat(c, r) ? { floors: floorsFlat(c, r), roof: ROOF, wall: WALL, trim: TRIM } : null),
+  ...extra,
+});
+
+test("a gable cell has walls but no flat roof, parapet or detail", () => {
+  const [ch] = gabled((c, r) => r === 1 && c >= 1 && c <= 3, () => 0, { props: PROPS });
+  assert.equal(quads(ch, isWall), 8);
+  assert.equal(quads(ch, (v, i) => isRoof(v, i) || isParapet(v, i) || isProp(v, i)), 0);
+});
+
+for (const ridge of ["x", "y"]) {
+  test(`gable, ridge ${ridge}: two tiled slopes facing up and out with different shades, two closed triangular ends`, () => {
+    const g = aGable(32, 32, 128, 112, ridge);
+    const [ch] = city(8, 4, () => 0, 16, { gables: [g] });
+    const along = ridge === "x" ? 0 : 1, across = 1 - along, mid = [80, 72][across];
+    const slopes = faces(ch, isSlope), shades = new Map();
+    for (const f of slopes) {
+      const side = Math.sign(f.g[across] - mid);
+      assert.ok(f.n[2] > 0 && f.n[across] * side > 0 && Math.abs(f.n[along]) < 1e-9, "outward and up");
+      shades.set(side, (shades.get(side) ?? new Set()).add(f.s));
+    }
+    assert.equal(shades.size, 2);
+    assert.equal(new Set([...shades.get(-1), ...shades.get(1)]).size, 2);
+    // Plan coverage is exactly the rect; no quad spans more than a tile; heights run from the eave to the ridge.
+    const quadsOf = collect(ch, isSlope);
+    assert.equal(quadsOf.reduce((s, b) => s + (b.x1 - b.x0) * (b.y1 - b.y0), 0), 96 * 80);
+    for (const b of quadsOf) assert.ok(b.x1 - b.x0 <= T && b.y1 - b.y0 <= T);
+    assert.equal(Math.min(...quadsOf.map((b) => b.z0)), 16);
+    assert.equal(Math.max(...quadsOf.map((b) => b.z1)), 28);
+    const ends = faces(ch, isEnd), span = [96, 80], lo = [32, 32];
+    assert.equal(ends.length, 2);
+    for (const f of ends) {
+      const side = Math.sign(f.g[along] - lo[along] - span[along] / 2);
+      assert.ok(Math.abs(f.n[along] - side) < 1e-9, "outward");
+      assert.equal(f.area, (span[across] * 12) / 2);
+    }
+    assert.equal(ch.maxZ, 28);
+  });
+}
+
+test("a gable next to an equal or lower flat neighbour leaves no hole: parapet ends and posts are closed", () => {
+  // Flat cells (1,1) and (2,1), gable at (3,1): the flat pair's north and south parapets stop at x = 96 with an end face.
+  const flatPair = (c, r) => (r === 1 && c >= 1 && c <= 2 ? 1 : 0);
+  const [ch] = gabled((c, r) => c === 3 && r === 1, flatPair);
+  const caps = collect(ch, isCap);
+  assert.ok(caps.every((b) => b.x1 <= 96), "no parapet on the gable or between them");
+  const ends = faces(ch, isParapet).filter((f) => f.g[0] === 96 && f.n[0] === 1);
+  assert.equal(ends.reduce((s, f) => s + f.area, 0), 2 * PW * PH);
+  // Lower flat neighbour: the gable keeps its wall above it.
+  const [low] = buildChunks({ cols: 4, rows: 3, tile: T, floorH: F, chunk: 16, groundAt: () => GROUND,
+    buildingAt: (c, r) => (r !== 1 || c < 1 || c > 2 ? null : { floors: c === 1 ? 2 : 1, roof: ROOF, wall: WALL, trim: TRIM, gable: c === 1 }) });
+  assert.equal(faces(low, isWall).filter((f) => f.n[0] === 1 && f.g[0] === 64).length, 2);
+  // Concave corner post beside a gable: (1,1) flat, gable north of it, flat west of it, nothing north-west.
+  const [post] = gabled((c, r) => c === 1 && r === 0, (c, r) => (r === 1 && c <= 1 ? 1 : 0));
+  assert.ok(faces(post, isParapet).some((f) => f.n[1] === -1 && f.g[1] === 32 && f.g[0] > 32 && f.g[0] < 34), "post face toward the gable");
+});
+
+test("decals: one upward quad each, in the chunk holding the centre; gables and decals grow bounds and maxZ", () => {
+  const chunks = city(8, 4, () => 0, 4, { decals: [{ x0: 100, y0: -6, x1: 140, y1: 20, z: 40, uv: BOX_TOP }], gables: [aGable(120, 100, 200, 140)] });
+  const [ch, other] = chunks;
+  assert.equal(quads(ch, isTop), 1);
+  assert.equal(quads(other, isTop), 0);
+  assert.ok(faces(ch, isTop).every((f) => f.n[2] === 1));
+  assert.deepEqual([ch.x0, ch.y0, ch.x1, ch.y1, ch.maxZ], [0, -6, 140, 128, 40]);
+  assert.deepEqual([other.x0, other.x1, other.y1, other.maxZ], [120, 256, 140, 28]);
+  assert.deepEqual(city(16, 16, checker, 8, { props: PROPS, gables: [], decals: [] }), city(16, 16, checker, 8, { props: PROPS }));
+});

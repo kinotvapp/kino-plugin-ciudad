@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { PROPS } from "../game/props.mjs";
+
+// id: variants, size in world units, axis the size refers to
+const PLAN = {
+  tree: [3, 64, "w"], "tree-small": [3, 44, "w"], bush: [4, 26, "w"], pot: [1, 14, "w"], clothesline: [3, 46, "w"],
+  tank: [2, 22, "w"], doghouse: [3, 22, "w"], table: [2, 34, "w"], bin: [2, 14, "w"], bench: [1, 30, "w"],
+  bike: [3, 20, "h"], slide: [1, 48, "h"], swing: [1, 50, "w"], goal: [1, 56, "w"],
+};
+const png = readFileSync(new URL("../game/sprites/props.png", import.meta.url));
+const W = png.readUInt32BE(16), H = png.readUInt32BE(20);
+const cells = Object.values(PROPS).flatMap((p) => p.cells);
+
+test("PNG is 1024 wide and a multiple of 128 up to 1024 high", () => {
+  assert.equal(W, 1024);
+  assert.ok(H % 128 === 0 && H > 0 && H <= 1024, `height ${H}`);
+});
+
+test("all ids, variant counts and sizes from the plan", () => {
+  assert.deepEqual(Object.keys(PROPS).sort(), Object.keys(PLAN).sort());
+  for (const [id, [variants, size, axis]] of Object.entries(PLAN)) {
+    const p = PROPS[id];
+    assert.equal(p.cells.length, variants, id);
+    assert.equal(p[axis], size, id);
+    for (const c of p.cells) assert.ok(Math.abs(p.w / p.h - (c.u1 - c.u0) / (c.v1 - c.v0)) < 0.02, `${id} aspect`);
+  }
+});
+
+test("uv boxes are inside the PNG and their own cell's 4 px gutter, without overlap", () => {
+  const used = new Set();
+  for (const c of cells) {
+    assert.ok(c.u0 >= 0 && c.v0 >= 0 && c.u0 < c.u1 && c.v0 < c.v1 && c.u1 <= W && c.v1 <= H, JSON.stringify(c));
+    const x = Math.floor(c.u0 / 128), y = Math.floor(c.v0 / 128);
+    assert.ok(c.u0 >= x * 128 + 4 && c.v0 >= y * 128 + 4 && c.u1 <= x * 128 + 124 && c.v1 <= y * 128 + 124, JSON.stringify(c));
+    used.add(`${x},${y}`);
+  }
+  assert.equal(used.size, cells.length, "one art per cell");
+});
+
+test("solids sit inside the art box, only where the plan has one", () => {
+  const none = ["bush", "pot", "clothesline", "bike", "swing", "goal"];
+  for (const [id, { w, h, solid }] of Object.entries(PROPS)) {
+    if (none.includes(id)) { assert.equal(solid, null, id); continue; }
+    assert.ok(solid.w > 0 && solid.h > 0, id);
+    assert.ok(solid.dx >= -w / 2 && solid.dy >= -h / 2 && solid.dx + solid.w <= w / 2 + 1e-9 && solid.dy + solid.h <= h / 2 + 1e-9, id);
+  }
+});
