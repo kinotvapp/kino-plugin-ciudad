@@ -25,7 +25,7 @@ const cut = (s) => typeof s === "string" && s ? s.replace(/\s+/g, " ").slice(0, 
 const pack = (w) => cut(w) ?? (cut(w?.es) && cut(w?.en) ? [cut(w.es), cut(w.en)] : null);
 const offender = (by) => by === "kino" || (Number.isInteger(by) && by >= 0);
 const unpack = (w) => Array.isArray(w) ? { es: w[0], en: w[1] } : w ?? undefined;
-export const place = (e) => unpack(e.where); // of what last() gives
+export const place = (e) => unpack(e.where); // of one of records()
 
 export function createMemory({ storage, now, max = 120, each = 8 }) {
   let people = new Map(), dirty = false, loading = false, savedAt = -Infinity; // id -> events newest first; oldest person first
@@ -34,6 +34,16 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
 
   function trim() {
     for (const id of people.keys()) { if (people.size <= max) return; people.delete(id); forgot = true; }
+  }
+
+  // Over the limit the oldest of what is not Kino's goes, never the one just added; nor who was lost.
+  function fit(list) {
+    while (list.length > each) {
+      let i = list.length - 1;
+      while (i > 0 && (list[i].by === "kino" || list[i].what === "neighbour_drowned")) i--;
+      if (i > 0) list.splice(i, 1); else list.pop();
+    }
+    return list;
   }
 
   function parse(text) {
@@ -49,7 +59,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
         if (!offender(by)) continue;
         list.push({ what: EVENTS[e[0]], at: e[1] * 1000, n: e[2], by, where: Array.isArray(w) ? pack({ es: w[0], en: w[1] }) : pack(w) });
       }
-      if (list.length) out.set(row[0], list.slice(0, each));
+      if (list.length) out.set(row[0], fit(list));
     }
     return out;
   }
@@ -77,7 +87,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
         const e = list.find((n) => n.what === o.what && n.by === o.by);
         if (e) e.n += o.n; else list.push(o);
       }
-      old.delete(id); old.set(id, list.slice(0, each));
+      old.delete(id); old.set(id, fit(list));
     }
     people = old;
     trim();
@@ -105,13 +115,13 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   }
 
   return {
-    /** by: who did it, "kino" or a person's id. */
+    /** by: who did it, "kino" or a person's id; for neighbour_drowned, the id of who drowned. */
     note(id, what, where, by = "kino") {
       if (!FEELINGS[what] || !offender(by)) return;
       const list = people.get(id) ?? [], i = list.findIndex((e) => e.what === what && e.by === by), e = i < 0 ? { what, by, n: 0 } : list.splice(i, 1)[0];
       e.n++; e.at = now(); e.where = pack(where);
       list.unshift(e);
-      if (list.length > each) list.pop();
+      fit(list);
       people.delete(id); people.set(id, list);
       trim();
       dirty = true;
@@ -127,11 +137,11 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     /** Their records themselves, without a copy: read only. */
     records: (id) => people.get(id) ?? NONE,
     age: (e) => Math.abs(now() - e.at),
-    /** -3 (hates or fears Kino) to 3 (likes him); what others did to them does not count. */
+    /** -3 (hates or fears Kino) to 3 (likes him); what others did to them does not count, but who drowned does. */
     feels(id) {
       let sum = 0;
       for (const { what, by, at, n } of people.get(id) ?? []) {
-        if (by !== "kino") continue;
+        if (by !== "kino" && what !== "neighbour_drowned") continue;
         const [weight, days] = FEELINGS[what], left = days ? 1 - Math.abs(now() - at) / (days * DAY) : 0; // abs: a clock that starts over
         if (left > 0) sum += weight * (1 + MORE * (Math.min(n, TIMES) - 1)) * Math.min(1, left);
       }

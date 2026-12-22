@@ -230,3 +230,32 @@ test("feels is about Kino only", () => {
   m.note(1, "hit");
   assert.equal(m.feels(1), -2);
 });
+
+test("a full list drops the neighbours before what Kino did", async () => {
+  const { m, clock, make } = setup();
+  m.note(1, "hit");
+  for (const by of [7, 8, 9]) for (const what of ["hit", "beat_kino", "lost_to_kino"]) { clock.t += 1000; m.note(1, what, "x", by); }
+  const list = m.of(1);
+  assert.equal(list.length, 8);
+  assert.deepEqual([list[0].by, list[0].what, list.at(-1).by], [9, "lost_to_kino", "kino"]);
+  assert.ok(!list.some((e) => e.by === 7 && e.what === "hit"), "the oldest neighbour's went");
+  await m.save(true);
+  const again = make();
+  again.note(1, "hit", "x", 10);
+  await again.load();
+  assert.ok(again.of(1).some((e) => e.by === "kino") && again.of(1)[0].by === 10 && again.of(1).length === 8);
+});
+
+test("only Kino's: the oldest goes, and never the one just added", () => {
+  const { m } = setup({ each: 2 });
+  m.note(1, "bumped"); m.note(1, "hit"); m.note(1, "talked");
+  assert.deepEqual(m.of(1).map((e) => e.what), ["talked", "hit"]);
+  m.note(1, "hit", "x", 7);
+  assert.deepEqual(m.of(1).map((e) => e.by), [7, "kino"]);
+});
+
+test("a drowned neighbour weighs on what they feel for Kino, whoever it was", () => {
+  const { m } = setup();
+  m.note(1, "neighbour_drowned", "el lago", 7);
+  assert.equal(m.feels(1), -1);
+});
