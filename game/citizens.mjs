@@ -67,7 +67,8 @@ export function random(p) {
   return s >>> 0;
 }
 // Who is who: neighbour `slot` (up to 4) of sector (sx, sy). It does not depend on the size of the map, so people stay
-// themselves when it grows. shortcut: maps up to 64 sectors (512 cells) wide; a wider one needs new numbers, and everybody changes.
+// themselves when it grows. shortcut: maps up to 64 sectors (512 cells) wide; a wider one needs new numbers, and everybody
+// changes: createCitizens refuses it.
 export const PER_SECTOR = 2;
 const ROW = 64, SLOTS = 4;
 export const personId = (sx, sy, slot) => (sy * ROW + sx) * SLOTS + slot;
@@ -77,6 +78,7 @@ const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r
 
 export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max = 64, perSector = PER_SECTOR, seed = 1, mayCross = () => true }) {
   const sectorsX = Math.ceil(cols / SECTOR), sectorsY = Math.ceil(rows / SECTOR), span = SECTOR * tile;
+  if (sectorsX > ROW) throw new RangeError(`${cols} columns: ids run out at ${ROW * SECTOR}`);
   const active = new Uint8Array(personId(0, sectorsY, 0));
   // pool[0..count) are the active people.
   const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: -1, pose: POSE.NONE, energy: 100, sink: 0,
@@ -132,7 +134,6 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
 
   // Does q stand in cell i or head for it? Over a crosswalk they head for the cell where it ends: nobody stops on it.
   function claims(q, i) {
-    if (q.move === SINKING) return false;
     if (!going(q)) return cellAt(q.x, q.y) === i;
     let t = cellAt(q.tx, q.ty);
     while (t !== i && kinds[t] === CROSS) t += DY[q.dir] * cols + DX[q.dir];
