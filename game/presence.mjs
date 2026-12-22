@@ -353,8 +353,15 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
 
   // Two who are together live one time: whoever is in the streets has the other come, too, where they are.
   function bring(r, area, view) {
-    const id = r.s.with, m = lives.get(id) ?? (gone(id) ? null : record(id));
-    if (!m || m.p || m.lies) return;
+    const id = r.s.with;
+    let m = lives.get(id);
+    if (gone(id) || m?.p || m?.lies) return;
+    if (!m) { // the timetable may not have got to them yet: asked with whoIs, once in a while
+      if (stages <= 0 || now < r.look) return;
+      stages--; r.look = now + 1000;
+      if (routines.stageAt(who(id), r.s.from).simple) return;
+      m = record(id);
+    }
     if (!m.s || m.s.from !== r.s.from || m.s.what !== r.s.what) { if (stages <= 0) return; stages--; live(m, r.s.from); }
     if (m.s?.from !== r.s.from || m.s.with !== r.id) return; // it is not together, whatever it says of them (a guest and their host)
     m.at = r.at;

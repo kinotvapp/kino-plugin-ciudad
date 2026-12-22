@@ -30,15 +30,15 @@ function world(days, { known = () => true, gone = () => false, asleep = false, c
   citizens.come = (...a) => { const p = come.apply(citizens, a); if (p) asked.came++; return p; };
   const ids = Object.keys(days).map(Number), again = [], said = [], asked = { step: [], at: [], came: 0 };
   const routines = {
-    stageAt({ id }, ms) { assert.ok(!gone(id), "the day of somebody who drowned"); asked.at.push(ms); return known(id) ? days[id].find((s) => ms < s.to) ?? days[id].at(-1) : { what: asleep ? "sleep" : "home", place: days[id][0].place, from: 0, to: 1e12, inside: true, simple: true }; },
+    stageAt({ id, whole }, ms) { assert.ok(!gone(id), "the day of somebody who drowned"); assert.ok(whole || known(id), `${id} is not worked out: only whoIs says who they are`); asked.at.push(ms); return known(id) ? days[id].find((s) => ms < s.to) ?? days[id].at(-1) : { what: asleep ? "sleep" : "home", place: days[id][0].place, from: 0, to: 1e12, inside: true, simple: true }; },
     dayOf({ id }) { return known(id) ? days[id] : [{ simple: true }]; },
     askWay({ id }, s) { const out = { way: null, run() { out.way = ways.wayBetween(s.start, s.place, Math.min(id, s.with ?? id)); return true; } }; return out; },
     sayStage({ id }, ms) { said.push([id, ms]); return { es: `${id} ${this.stageAt({ id }, ms).what}`, en: "" }; },
     timetable: () => ({ ready: () => ids.every(known), step(ms, n) { asked.step.push(n); }, again: (id) => again.push(id),
-      near(x, y, r, ms, out) { let n = 0; for (const id of ids) if (!gone(id)) { const s = routines.stageAt({ id }, ms); if (!s.inside && !s.simple) out[n++] = id; } return n; } }),
+      near(x, y, r, ms, out) { let n = 0; for (const id of ids) if (!gone(id)) { const s = routines.stageAt({ id, whole: true }, ms); if (!s.inside && !s.simple) out[n++] = id; } return n; } }),
   };
   const view = { x: cam * 32 - w / 2, y: 0, w, h: 440 }, area = { x: view.x - 200, y: -200, w: w + 400, h: 840 }, stops = [at(20), at(110), at(180)];
-  const presence = createPresence({ routines, ways, citizens, places: { homes, workplaces: () => [shop(80), shop(120), PARK] }, stops, ids, who: (id) => ({ id }), gone, kinds, cols: COLS });
+  const presence = createPresence({ routines, ways, citizens, places: { homes, workplaces: () => [shop(80), shop(120), PARK] }, stops, ids, who: (id) => ({ id, whole: true }), gone, kinds, cols: COLS });
   const seen = (p) => p.x >= view.x && p.x < view.x + view.w && p.y >= view.y && p.y < view.y + view.h, shown = new Map(), bad = [];
   const g = { ms: NINE, citizens, presence, view, area, days, again, said, asked, bad, seen,
     get people() { return Array.from({ length: citizens.count }, (_, i) => citizens.at(i)); }, find: (id) => g.people.find((p) => p.id === id),
@@ -281,6 +281,16 @@ test("two who go together set off together and are never far apart", () => {
   g.presence.changed(7); g.presence.changed(8);
   g.run(1000);
   assert.deepEqual([g.find(8).mate, g.find(7).mate, g.find(7).leads], [null, null, false]);
+});
+
+test("the other of two is not worked out yet: the first goes alone, and is joined once it is known", () => {
+  let known = false;
+  const pair = (id, mate) => toWork(id, 1, 60, 140).map((s) => ({ ...s, with: mate }));
+  const g = world({ 7: pair(7, 8), 8: pair(8, 7) }, { known: (id) => known || id === 7, cam: 76, w: 640 });
+  g.run(5000);
+  assert.ok(g.find(7) && !g.find(8));
+  known = true;
+  assert.ok(g.run(12000, () => !!g.find(8)) > 0, "never comes");
 });
 
 test("the dog is out when the stage says so, and on the way home", () => {
