@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { describe, doingOf, DOING } from "../game/describe.mjs";
+import { createMemory, EVENTS } from "../game/memory.mjs";
+import { POSE } from "../game/citizens.mjs";
+
+const both = (es, en) => ({ es, en });
+const ZONE = { key: "sur", name: both("El Sur", "El Sur"), stratum: 2, tone: both("ruidoso y alegre", "loud and cheerful"), about: both("Casas de ladrillo y tiendas de esquina.", "Brick houses and corner shops.") };
+const rosa = {
+  id: 7, first: "Rosa", last: "Quintero", sex: "f", age: 34, look: 3, lives: { key: "sur", name: ZONE.name, stratum: 2 }, visitor: false,
+  job: { title: both("panadera", "baker"), place: "bakery" }, family: both("dos hijos", "two children"), traits: [both("alegre", "cheerful"), both("curiosa", "curious")],
+  nerve: "brave", likes: both("la salsa", "salsa music"), worry: both("el arriendo", "the rent"), wish: both("abrir su propio horno", "to open her own bakery"),
+  story: both("Su perro Canela no aparece desde el lunes.", "Her dog Canela has been missing since Monday."), speech: { form: "usted", words: [both("sumercé", "sumercé"), both("qué pena", "so sorry")], pace: both("rápido", "fast") },
+};
+const DRESS = { sex: "f", outfit: "dress", head: "long", skin: "tan", hair: "black", top: "red", bottom: "navy" };
+const where = { zone: ZONE, side: "south", on: "sidewalk", near: [{ kind: "drugstore", name: both("la droguería", "the drugstore"), metres: 60, blocks: 1, dir: "north", zone: "sur" }] };
+const neighbour = { first: "Álvaro", last: "Ruiz", sex: "m", age: 70, job: { title: both("pensionado", "retired"), place: null } };
+const person = { id: 7, look: 3 };
+
+function memoryWith(...events) {
+  const clock = { t: 1_800_000_000_000 }, m = createMemory({ storage: {}, now: () => clock.t });
+  for (const what of events) m.note(person.id, what, ZONE.name);
+  clock.t += 2 * 86400000;
+  return m;
+}
+const full = (lang, over = {}) => describe(person, { who: rosa, look: DRESS, where, doing: "crossing", memory: memoryWith("hit", "beat_kino"), people: [neighbour], ...over }, lang);
+
+test("says everything, in both languages", () => {
+  const es = full("es"), en = full("en");
+  assert.equal(es.card[0], "Rosa Quintero, 34 años");
+  assert.equal(en.card[0], "Rosa Quintero, 34");
+  for (const s of ["Rosa Quintero", "34 años", "mujer", "piel trigueña", "pelo largo negro", "vestido rojo", "El Sur", "estrato 2", "andén", "droguería", "60 m al norte", "cruzando", "Kino le pegó", "Le ganó una pelea a Kino", "hace 2 días", "en el sur de la ciudad", "orgullosa", "panadera", "dos hijos", "alegre", "valiente", "salsa", "arriendo", "horno", "Canela", "usted", "sumercé", "Álvaro Ruiz"]) assert.ok(es.facts.includes(s), `es: ${s}\n${es.facts}`);
+  for (const s of ["woman", "tan skin", "long black hair", "red dress", "stratum 2", "sidewalk", "60 m north", "crossing", "Kino hit her", "won a fight against Kino", "2 days ago", "proud", "baker", "Canela", "Álvaro Ruiz"]) assert.ok(en.facts.includes(s), `en: ${s}\n${en.facts}`);
+  assert.ok(!es.facts.includes("azul oscuro"), "a dress hides the bottom colour");
+});
+
+test("clothes follow the drawing", () => {
+  const look = (o) => full("es", { look: { ...DRESS, ...o } }).facts;
+  assert.match(look({ outfit: "skirt", top: "white", bottom: "olive" }), /camiseta blanca y falda verde oliva/);
+  assert.match(look({ outfit: "shorts", bottom: "charcoal" }), /camiseta roja y pantaloneta gris oscura/);
+  assert.match(look({ outfit: "pants", bottom: "navy" }), /camiseta roja y pantalón azul oscuro/);
+  assert.match(look({ head: "cap", cap: "yellow", hair: undefined }), /gorra amarilla/);
+  assert.match(full("en", { look: { ...DRESS, top: "orange", outfit: "pants" } }).facts, /an orange top and navy blue trousers/);
+});
+
+test("a man, a visitor, somebody Kino has never met", () => {
+  const who = { ...rosa, first: "Jairo", sex: "m", visitor: true, nerve: "shy", lives: { key: "norte", name: both("El Norte", "El Norte"), stratum: 5 } };
+  const { facts, card } = full("es", { who, look: { ...DRESS, sex: "m", outfit: "pants", head: "short" }, memory: memoryWith(), doing: "standing" });
+  for (const s of ["hombre", "quieto", "tímido", "De visita", "Vive en El Norte", "Nunca ha tratado con Kino"]) assert.ok(facts.includes(s), `${s}\n${facts}`);
+  assert.doesNotMatch(facts, /mujer|quieta|tímida|vestido/);
+  assert.ok(!card.join("\n").includes("Con Kino"));
+});
+
+test("within its limits, never undefined, unknown things left out", () => {
+  const long = both("muy ".repeat(200), "very ".repeat(200));
+  const huge = { ...rosa, family: long, likes: long, worry: long, wish: long, story: long, job: { title: long } };
+  const all = memoryWith(...EVENTS);
+  for (const lang of ["es", "en"]) {
+    for (const ctx of [{ who: huge, memory: all, people: Array(40).fill(neighbour) }, { who: { first: "Ana", last: "Gil", sex: "f", age: 20 }, look: undefined, where: undefined, doing: null, memory: undefined, people: undefined }, { where: { near: [] }, who: { ...rosa, speech: {}, traits: [], job: {} }, look: {} }, {}]) {
+      const { card, facts } = full(lang, ctx);
+      assert.ok(facts.length <= 1400, `${facts.length}`);
+      assert.ok(card.length >= 1 && card.length <= 7 && card.every((l) => l.length > 0 && l.length <= 48), card.join("|"));
+      assert.doesNotMatch(facts + card.join(" "), /undefined|null|NaN|\[object|: *\.|  /);
+      assert.ok(facts.includes(ctx.who?.first ?? "Rosa"));
+    }
+  }
+});
+
+test("what they are doing", () => {
+  const p = { pose: POSE.NONE, move: 0, curb: -1, scared: 0, sink: 0 }, fight = { foe: null };
+  const is = (o, expected, f = fight, on) => assert.equal(doingOf({ ...p, ...o }, f, on), expected);
+  is({}, "standing");
+  is({ move: 1 }, "walking");
+  is({ move: 1 }, "crossing", fight, "crosswalk");
+  is({ curb: 12 }, "waiting to cross");
+  is({ scared: 500, move: 1 }, "running away");
+  is({ pose: POSE.DOWN, move: 4 }, "on the floor");
+  is({ move: 4 }, "startled");
+  is({ pose: POSE.HURT, move: 4 }, "startled");
+  is({ move: 2 }, "startled");
+  is({ sink: 0.5, move: 5 }, null);
+  const foe = { ...p, move: 4, pose: POSE.GUARD };
+  assert.equal(doingOf(foe, { foe }), "fighting Kino");
+  for (const d of DOING) assert.ok(full("es", { doing: d }).facts.length);
+});
+
+test("what they are doing, from the real people", async () => {
+  const { createCitizens, KIND } = await import("../game/citizens.mjs");
+  const citizens = createCitizens({ cols: 16, rows: 16, kinds: new Uint8Array(256).fill(KIND.WALK), max: 1 });
+  const area = { x: 0, y: 0, w: 512, h: 512 };
+  citizens.fill(area);
+  const p = citizens.at(0);
+  citizens.update(16, { x: -999, y: -999, vx: 0, vy: 0 }, area, area);
+  assert.equal(doingOf(p, {}), "walking");
+  citizens.hold(p);
+  assert.equal(doingOf(p, {}), "startled");
+  citizens.flee(p, 0, 0, 1000);
+  assert.equal(doingOf(p, {}), "running away");
+});
