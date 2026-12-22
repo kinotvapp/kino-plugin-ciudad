@@ -1353,6 +1353,7 @@ test("into the lake with it: it goes under and is gone, he swims and is back on 
     driving.leave();
   }
   assert.ok(dip.sinking && !driving.on && health.value <= value - 30, "he never gets to the water");
+  { const { x, y, hx, hy } = driving, l = taxi.length * 0.4; assert.ok(dip.wet(x, y) && (dip.wet(x + hx * l, y + hy * l) || dip.wet(x - hx * l, y - hy * l)), "only its middle was over the water"); }
   const at = centre(), drawn = [];
   gl.quad = (...q) => { if (q[5] === taxi.u0) drawn.push(q[10]); quad(...q); };
   step(3);

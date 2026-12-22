@@ -425,7 +425,7 @@ const play = (() => {
         }
       }
       // The lake. Not asked while he is switched off: he stays under until the respawn.
-      if (dip.sinking || (health.phase === "alive" && !ride.away)) {
+      if (dip.sinking || (health.phase === "alive" && !ride.away && !(driving.on && onShore(driving)))) {
         const ev = dip.update(dt, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2);
         if (ev === "splash") {
           if (driving.on) sinkCar();
@@ -441,7 +441,10 @@ const play = (() => {
           fadeIn = FADE_IN_MS;
         }
       }
-      if (sunk && fades(sunk, dt)) sunk = null;
+      if (sunk) { // it rolls on a little
+        sunk.x += sunk.hx * sunk.speed * dt / 1000; sunk.y += sunk.hy * sunk.speed * dt / 1000; sunk.speed *= Math.exp(-dt / 150);
+        if (fades(sunk, dt)) sunk = null;
+      }
       flashLeft -= dt; shake.update(dt);
       const offBefore = offT;
       offT = health.phase === "off" ? offT + dt : 0;
@@ -644,10 +647,15 @@ const play = (() => {
     if (health.phase === "off") { sfx.play("tv-static"); city.people.tell("beat_kino", city.fight.foe); }
     return true;
   }
+  // Is its middle over the water, but neither its nose nor its tail? Then it does not sink yet.
+  function onShore({ x, y, hx, hy, vehicle: v }) {
+    const { dip } = city, l = v.length * 0.4;
+    return dip.wet(x, y) && !dip.wet(x + hx * l, y + hy * l) && !dip.wet(x - hx * l, y - hy * l);
+  }
   // Into the lake with it: it goes under, and he swims. Whoever it was taken from has it back the next day (carhits.mjs), as any other.
   function sinkCar() {
-    const { x, y, hx, hy, angle, vehicle, uid } = city.driving;
-    sunk = { x, y, hx, hy, angle, vehicle, uid, fade: 0 };
+    const { x, y, hx, hy, angle, vehicle, uid, speed } = city.driving;
+    sunk = { x, y, hx, hy, angle, vehicle, uid, speed, fade: 0 };
     city.driving.leave();
   }
   // His car against another one, or against something solid (car: null).

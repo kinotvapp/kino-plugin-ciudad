@@ -257,8 +257,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 58671,
-      "sha256": "da931e048afa739ad45a8ccf4e72a05f64df94cd0bde35167cdaf8be5684b911"
+      "bytes": 59193,
+      "sha256": "89594aabec6a8539d75aca16dcd95f464c982c66ab7e79de8594b22df544549c"
     },
     {
       "path": "game/memory.mjs",
@@ -517,8 +517,8 @@
     },
     {
       "path": "game/water.mjs",
-      "bytes": 1816,
-      "sha256": "e3b810344bc8fa52797704823ef2c5d740d5a0a5969914cd7dc29c366d5b8189"
+      "bytes": 1852,
+      "sha256": "f76f309afa7e192bbb8cc8e3a4fc382bd4c20aba19e95f739bf271534cedb778"
     },
     {
       "path": "game/ways.mjs",
