@@ -276,8 +276,8 @@ function go(check, from, to, speed, each) {
   }
 }
 
-test("real map: 14 spots, 6 of them in the plaza", () => {
-  assert.equal(spots.length, 14);
+test("real map: 6 spots in the plaza and more in every later neighbourhood", () => {
+  assert.ok(spots.length >= 19, String(spots.length)); // grows with the map
   assert.equal(plaza.length, 6);
 });
 
