@@ -596,7 +596,7 @@ test("three quick blows that get through: the kick still reaches, whatever the f
 // style: "mash" (as fast as it goes), a number (ms between taps), "timed" (one a second, never into their blow) or "once".
 function duel(seed, limit, style, dt) {
   const w = world({ limit, seed: seed * 1000 }), { p, citizens, kino, area } = w, health = createHealth(), log = {};
-  const fight = createFight({ citizens, seed: w.seed, hitKino: (damage) => health.hit(damage, false, 250) });
+  const fight = createFight({ citizens, seed: w.seed, hitKino: (damage) => health.hit(damage, false, 0) });
   let knock = 0, next = 0, met = false;
   w.put(14 + seed % 12, 0);
   for (let t = 0; t < 90000; t += dt) {

@@ -100,12 +100,19 @@ test("a fight: the blow lands, he stands still while he throws it, and the bar s
   assert.ok(centre().y < low.y && bars.at(-1) > barOver(low), "below him: the bar goes under their feet");
 });
 
-test("a foe's blow leaves cars able to hurt him after the knock-back", () => {
+test("a car that reaches him right after a foe's blow hurts him", () => {
   step(150);
   assert.ok(until(() => !health.invulnerable, 300));
   assert.equal(__g.hitKino(9), true);
-  step(17); // 283 ms
-  assert.equal(health.invulnerable, false);
+  step(6); // 100 ms
+  const { traffic } = city, update = traffic.update, before = health.value;
+  traffic.update = noop; // the car stays where it is put
+  const car = traffic.cars[0];
+  Object.assign(car, { placed: true, ...centre(), speed: 100, hx: 1, hy: 0 });
+  step();
+  Object.assign(car, { placed: false, x: -1e9, y: -1e9, speed: 0 });
+  traffic.update = update;
+  assert.ok(health.value < before, "the blow shielded him from the car");
 });
 
 // From the middle of a jetty, the way that ends in the water.

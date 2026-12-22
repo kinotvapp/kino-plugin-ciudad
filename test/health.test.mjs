@@ -80,14 +80,12 @@ test('a sure hit does not shorten a longer protection', () => {
   assert.equal(h.invulnerable, false);
 });
 
-test('a hit may open a shorter window: a blow of the foe protects only while he is knocked back', () => {
+test('a hit may open another window: a blow of the foe opens none', () => {
   const h = createHealth();
-  assert.equal(h.hit(9, false, 250), true);
-  assert.equal(h.hit(30), false);
-  h.update(250);
+  assert.equal(h.hit(9, false, 0), true);
   assert.equal(h.invulnerable, false);
   h.hit(10); // the usual 1000 ms
-  assert.equal(h.hit(5, true, 250), true);
+  assert.equal(h.hit(5, true, 0), true);
   h.update(999);
   assert.equal(h.invulnerable, true, 'a short one never cuts a longer one');
 });

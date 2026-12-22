@@ -413,8 +413,8 @@ const play = (() => {
 
   // A blow from the foe; false when Kino cannot be hurt now (fight.mjs).
   function hitKino(damage) {
-    // Safe from the next blow only while knocked back: whoever a punch throws under a car is run over.
-    if (!health.hit(damage, false, KNOCK_MS)) return false;
+    // No window: whoever a punch throws under a car is run over (fight.mjs keeps their blows apart).
+    if (!health.hit(damage, false, 0)) return false;
     flashLeft = FLASH_MS;
     shake.shake(3, 150);
     if (health.phase === "off") sfx.play("tv-static");
