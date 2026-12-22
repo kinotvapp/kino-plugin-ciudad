@@ -338,7 +338,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   function shiftAt(p, day, [from, to]) {
     const { place, inside } = workOf(p), home = p.say === "home", airs = inside && place.kind !== "away", out = [], used = [];
     let t = from, k = 0;
-    const work = (until) => { if (until > t) out.push(at("work", place, t, until, { inside })); t = until; };
+    const work = (until) => { if (until > t) { out.push(at("work", place, t, until, { inside })); t = until; } };
     // Two times a day to somewhere near; whether they went.
     function stepOut(key, end) {
       const e = errands.get(key), spot = pick(e.kinds.flatMap((kind) => placesOf(kind)), place, place, p.id, 176, 20, { day }), go = spot ? minutes(place, spot, p.id) : Infinity, dur = 20;
@@ -355,7 +355,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     }
     const until = (end) => {
       const every = home ? 75 : 140;
-      for (; airs && end - t > every + 45; k++) {
+      for (; airs && end - t > every + 50; k++) { // the most that one turn of work and air takes
         work(t + between(every - 20, 40, p.id, day * 16 + k, 108));
         outside(between(home ? 18 : 12, 12, p.id, day * 16 + k, 110), end);
       }

@@ -620,3 +620,11 @@ test("whoever works indoors all day goes out for some air, and sleeps before a f
   }
   assert.ok(naps > 20);
 });
+
+test("a turn of work and air never runs past the lunch or the end of the shift", () => {
+  // Rare: one day in some fifty thousand; days 120 to 139 have two in this city, by those who work at home.
+  for (const p of people) if (p.job.at === "home" && p.job.kind === "work") {
+    let last = null;
+    for (let day = 120; day < 140; day++) for (const s of routines.dayOf(p, day)) { assert.ok(s.to > s.from && (!last || last.to === s.from), tell(p, s)); last = s; }
+  }
+});
