@@ -4,13 +4,15 @@ import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { buildLanes, laneCells, laneRoad } from "../game/lanes.mjs";
 import { makeCity, PROP_BOX } from "../tools/make_city.mjs";
+import { buildSignals } from "../game/signals.mjs";
 import { PROPS } from "../game/props.mjs";
 
 const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 const map = await load("../game/assets/city.tmj");
-const N = 168, W = 168, CITY = 107; // rows, columns, columns that are still the old centre
+const N = 168, W = 224, CITY = 107; // rows, columns, columns that are still the old centre
+const OW = 168; // the city before the hillside barrio: its ring road still closes it at columns 163-164
 const ZONE = 109; // first row of the green suburb
-const APRONS = 196; // 8 corners and bends x 7, plus the Ts
+const APRONS = 286; // 8 corners and bends x 7, plus the Ts, plus 14 hillside bends; less two Ts that are now 4-ways
 const gid = (c, r) => map.tileAt("ground", c, r)?.id;
 const bld = (c, r) => map.tileAt("buildings", c, r);
 const isRoad = (c, r) => c >= 0 && r >= 0 && c < W && r < N && laneRoad(map)(c, r); // lane road: no corner aprons
@@ -26,7 +28,7 @@ test("committed asset equals the generator output and records the seed", () => {
   assert.equal(map.properties.seed, 7);
 });
 
-test("168x168 with ground on every cell", () => {
+test("224x168 with ground on every cell", () => {
   assert.equal(map.cols, W);
   assert.equal(map.rows, N);
   for (let r = 0; r < N; r++) for (let c = 0; c < W; c++) assert.ok(map.tileAt("ground", c, r), `no ground ${c},${r}`);
@@ -52,13 +54,13 @@ test("every road cell is 2 or 3 wide across and straight", () => {
   // above the suburb a road cell must sit in a full-length row or column band (no staircases, no stubs)
   const colBand = new Set(), rowBand = new Set();
   for (let c = 0; c < W; c++) if ([...Array(ZONE).keys()].filter((r) => r > 2).every((r) => isRoad(c, r))) colBand.add(c);
-  for (let r = 0; r < ZONE; r++) if ([...Array(W).keys()].filter((c) => c > 2 && c < W - 3).every((c) => isRoad(c, r))) rowBand.add(r);
+  for (let r = 0; r < ZONE; r++) if ([...Array(W).keys()].filter((c) => c > 2 && c < OW - 3).every((c) => isRoad(c, r))) rowBand.add(r);
   const widths = (bands) => { const w = []; let run = 0; for (let i = 0; i <= W; i++) { if (bands.has(i)) run++; else if (run) { w.push(run); run = 0; } } return w; };
   for (const w of [...widths(colBand), ...widths(rowBand)]) assert.ok(w === 2 || w === 3, `band width ${w}`);
-  for (let r = 0; r < ZONE; r++) for (let c = 0; c < W; c++) if (isRoad(c, r)) assert.ok(colBand.has(c) || rowBand.has(r), `stray road ${c},${r}`);
+  for (let r = 0; r < ZONE; r++) for (let c = 0; c < W; c++) if (c < OW && isRoad(c, r)) assert.ok(colBand.has(c) || rowBand.has(r), `stray road ${c},${r}`);
   // the suburb's streets bend, so: every road cell lies in a 2x2 of road and no 3x3 is all road
   const square = (c, r, n) => Array.from({ length: n * n }, (_, i) => isRoad(c + i % n, r + Math.floor(i / n))).every(Boolean);
-  for (let r = ZONE; r < N; r++) for (let c = 0; c < W; c++) {
+  for (let r = 0; r < N; r++) for (let c = r < ZONE ? OW : 0; c < W; c++) {
     if (isRoad(c, r)) assert.ok([[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dc, dr]) => square(c + dc, r + dr, 2)), `narrow road ${c},${r}`);
     assert.ok(!square(c, r, 3), `wide road ${c},${r}`);
   }
@@ -113,11 +115,11 @@ test("building floors match the design: ring is 2 floors, tallest is 8, the cent
 });
 
 test("a 2-wide ring road runs inside two edge-sidewalk rows on all four sides; aprons at its corners and Ts are flipped asphalt", () => {
-  for (let i = 3; i < W - 3; i++) for (const k of [3, 4, N - 5, N - 4]) assert.ok(isRoad(i, k), `row ${k} col ${i}`);
-  for (let i = 3; i < N - 3; i++) for (const k of [3, 4, W - 5, W - 4]) assert.ok(isRoad(k, i), `col ${k} row ${i}`);
-  for (const [c, r] of edge(1)) assert.equal(gid(c, r), 1, `outer edge sidewalk ${c},${r}`);
+  for (let i = 3; i < OW - 3; i++) for (const k of [3, 4, N - 5, N - 4]) assert.ok(isRoad(i, k), `row ${k} col ${i}`);
+  for (let i = 3; i < N - 3; i++) for (const k of [3, 4, OW - 5, OW - 4]) assert.ok(isRoad(k, i), `col ${k} row ${i}`);
+  for (const [c, r] of edge(1)) if (c < OW - 2) assert.equal(gid(c, r), 1, `outer edge sidewalk ${c},${r}`);
   let aprons = 0;
-  for (let r = 0; r < N; r++) for (let c = 0; c < W; c++) if (map.tileAt("ground", c, r).flipH) { aprons++; assert.equal(gid(c, r), 0); assert.ok(!isRoad(c, r), "apron is not lane road"); assert.ok(c === 2 || r === 2 || c === W - 3 || r === N - 3 || r === ZONE || (r > ZONE && c > 5), `apron ${c},${r}`); }
+  for (let r = 0; r < N; r++) for (let c = 0; c < W; c++) if (map.tileAt("ground", c, r).flipH) { aprons++; assert.equal(gid(c, r), 0); assert.ok(!isRoad(c, r), "apron is not lane road"); assert.ok(c === 2 || r === 2 || c === OW - 3 || c >= OW || r === N - 3 || r === ZONE || (r > ZONE && c > 5), `apron ${c},${r}`); }
   assert.equal(aprons, APRONS, "7 per corner and suburb bend, 4 per T of a 2-wide street, 5 per avenue T");
 });
 
@@ -219,15 +221,15 @@ for (const seed of [7, 8]) test(`barrio (seed ${seed})`, async () => {
   const ground = (c, r) => m.tileAt("ground", c, r).id;
   const layer = (name) => m.objects.filter((o) => o.layer === name);
   const cells = (o) => { const out = []; for (let r = Math.floor(o.y / 32); r * 32 < o.y + o.h; r++) for (let c = Math.floor(o.x / 32); c * 32 < o.x + o.w; c++) out.push([c, r]); return out; };
-  const houses = layer("houses").filter((o) => o.y < ZONE * 32), shops = layer("shops").filter((o) => o.x >= CITY * 32);
-  const all = layer("props").filter((o) => o.x >= CITY * 32 && o.y < ZONE * 32), of = (t) => all.filter((o) => o.type === t);
+  const houses = layer("houses").filter((o) => o.y < ZONE * 32 && o.x < OW * 32), shops = layer("shops").filter((o) => o.x >= CITY * 32 && o.x < OW * 32);
+  const all = layer("props").filter((o) => o.x >= CITY * 32 && o.x < 165 * 32 && o.y < ZONE * 32), of = (t) => all.filter((o) => o.type === t);
   const walls = of("wall"), patios = of("patio"), court = of("court"), points = all.filter((o) => o.point);
 
   // houses cover exactly the barrio's building cells inside the ring, and each front is a sidewalk
   const covered = houses.flatMap(cells).map(String);
   assert.equal(new Set(covered).size, covered.length, "houses overlap");
   const built = [];
-  for (let r = 1; r < ZONE; r++) for (let c = CITY; c < W - 1; c++) if (solidTile(c, r)) built.push(String([c, r]));
+  for (let r = 1; r < ZONE; r++) for (let c = CITY; c < OW - 1; c++) if (solidTile(c, r)) built.push(String([c, r]));
   assert.deepEqual(covered.sort(), built.sort());
   assert.ok(houses.length > 100, `houses ${houses.length}`);
   for (const o of houses) {
@@ -286,7 +288,7 @@ for (const seed of [7, 8]) test(`barrio (seed ${seed})`, async () => {
   assert.deepEqual([goal.x, goal.y < court[0].y + 32], [court[0].x + court[0].w / 2, true]);
   assert.ok(of("bench").length >= 2 && of("bin").length >= 1 && of("tree").length + of("tree-small").length >= 6);
   let green = 0;
-  for (let r = 0; r < ZONE; r++) for (let c = CITY; c < W; c++) if (ground(c, r) === 2) green++;
+  for (let r = 0; r < ZONE; r++) for (let c = CITY; c < OW; c++) if (ground(c, r) === 2) green++;
   assert.ok(green > 30, `park grass ${green}`);
 });
 
@@ -337,11 +339,12 @@ for (const seed of [7, 8]) test(`empty lots, park and plaza (seed ${seed})`, asy
 });
 
 for (const seed of [7, 8]) test(`green suburb (seed ${seed})`, async () => {
+  const W = 165; // east of here is the hillside's creek strip
   const city = makeCity(seed);
   const m = await loadTiled("city.tmj", { loadJson: async (u) => u === "city.tmj" ? city.tmj : city.tsj, loadImage: async () => null });
   const ground = (c, r) => m.tileAt("ground", c, r).id, built = (c, r) => !!m.tileAt("buildings", c, r);
   const road = (c, r) => ground(c, r) === 0 || ground(c, r) === 3;
-  const raw = (name) => city.tmj.layers.find((l) => l.name === name).objects.filter((o) => o.y >= ZONE * 32);
+  const raw = (name) => city.tmj.layers.find((l) => l.name === name).objects.filter((o) => o.y >= ZONE * 32 && o.x < 165 * 32);
   const prop = (o, k) => o.properties.find((p) => p.name === k)?.value;
   const cells = (o) => { const out = []; for (let r = Math.floor(o.y / 32); r * 32 < o.y + o.h; r++) for (let c = Math.floor(o.x / 32); c * 32 < o.x + o.w; c++) out.push([c, r]); return out; };
   const size = (o) => ({ x: o.x, y: o.y, w: o.width, h: o.height });
@@ -482,4 +485,117 @@ for (const seed of [7, 8]) test(`green suburb (seed ${seed})`, async () => {
   let green = 0, land = 0;
   for (let r = ZONE; r < N - 5; r++) for (let c = 5; c < W - 5; c++) { land++; if (!built(c, r) && (ground(c, r) === 2 || ground(c, r) === 6)) green++; }
   assert.ok(green > land / 2, `green ${(green / land).toFixed(2)}`);
+});
+
+for (const seed of [7, 8]) test(`hillside barrio (seed ${seed})`, async () => {
+  const city = makeCity(seed);
+  const m = await loadTiled("city.tmj", { loadJson: async (u) => u === "city.tmj" ? city.tmj : city.tsj, loadImage: async () => null });
+  const ground = (c, r) => m.tileAt("ground", c, r).id, built = (c, r) => !!m.tileAt("buildings", c, r);
+  const walk = (c, r) => !built(c, r) && [1, 2, 5].includes(ground(c, r));
+  const raw = (name) => city.tmj.layers.find((l) => l.name === name).objects.filter((o) => o.x >= 165 * 32);
+  const prop = (o, k) => o.properties.find((p) => p.name === k)?.value;
+  const size = (o) => ({ x: o.x, y: o.y, w: o.width, h: o.height });
+  const cells = (o) => { const out = []; for (let r = Math.floor(o.y / 32); r * 32 < o.y + o.h; r++) for (let c = Math.floor(o.x / 32); c * 32 < o.x + o.w; c++) out.push([c, r]); return out; };
+  const all = raw("props"), of = (t) => all.filter((o) => o.type === t), points = all.filter((o) => o.point);
+  const houses = raw("houses").map((o) => ({ ...size(o), ...Object.fromEntries(o.properties.map((p) => [p.name, p.value])) }));
+
+  assert.ok(houses.length >= 230 && houses.length <= 260, `houses ${houses.length}`);
+  const sideOpen = (h, f) => cells(h).every(([c, r]) => {
+    const [dc, dr] = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[f], x = c + dc, y = r + dr;
+    return (x * 32 >= h.x && x * 32 < h.x + h.w && y * 32 >= h.y && y * 32 < h.y + h.h) || (ground(x, y) === 1 && !built(x, y));
+  });
+  const covered = houses.flatMap(cells).map(String);
+  assert.equal(new Set(covered).size, covered.length, "houses overlap");
+  let builtCells = 0;
+  for (let r = 1; r < N - 1; r++) for (let c = 165; c < W - 1; c++) if (built(c, r)) builtCells++;
+  assert.equal(builtCells, covered.length);
+  for (const h of houses) {
+    const at = `house ${h.x / 32},${h.y / 32}`;
+    assert.ok([2, 3, 4].includes(h.w / 32) && [2, 3].includes(h.h / 32) && [1, 2].includes(h.floors) && h.color >= 0 && h.color <= 9, at);
+    assert.ok([..."nswe"].some((f) => sideOpen(h, f)), `${at} shut in`);
+    if (sideOpen(h, "n") || sideOpen(h, "s")) assert.ok(sideOpen(h, h.front), `${at} front`);
+    assert.ok(!h.unfinished || h.roof === "flat", at);
+  }
+  const share = (list, f) => list.filter(f).length / list.length;
+  for (const [what, v, lo, hi] of [["bare walls", share(houses, (h) => h.color >= 8), 0.35, 0.65], ["zinc", share(houses, (h) => h.roof === "zinc"), 0.35, 0.65],
+    ["unfinished", share(houses.filter((h) => h.roof === "flat"), (h) => h.unfinished), 0.1, 0.45], ["one floor", share(houses, (h) => h.floors === 1), 0.55, 0.9]]) assert.ok(v >= lo && v <= hi, `${what} ${v.toFixed(2)}`);
+  const shops = raw("shops");
+  assert.deepEqual(shops.map((o) => o.type).sort(), ["panaderia", "tienda"]);
+  for (const s of shops) {
+    const h = houses.find((o) => o.x === s.x && o.y === s.y && o.w === s.width && o.h === s.height);
+    assert.ok(h && h.floors === 2 && h.roof === "flat" && h.w >= 96 && h.h >= 96, s.type);
+  }
+
+  // people: every walkable cell is reached from the city's sidewalks, over crosswalks; no solid stands on one
+  const seen = new Set(), todo = [];
+  const go = (c, r) => { const k = r * W + c; if (c >= 0 && r >= 0 && c < W && r < N && !seen.has(k) && !built(c, r) && [1, 2, 3, 5].includes(ground(c, r))) { seen.add(k); todo.push([c, r]); } };
+  go(map.properties.spawnCol, map.properties.spawnRow);
+  for (const [c, r] of todo) for (const [dc, dr] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) go(c + dc, r + dr);
+  for (let r = 0; r < N; r++) for (let c = 165; c < W; c++) if (walk(c, r)) assert.ok(seen.has(r * W + c), `walkable pocket ${c},${r}`);
+  const walls = of("wall").map(size);
+  const feet = points.filter((o) => o.properties.every((p) => p.name !== "z")).flatMap((o) => { const s = PROP_BOX[o.type].solid; return s ? [{ x: o.x + s[0], y: o.y + s[1], w: s[2], h: s[3], type: o.type }] : []; });
+  for (const f of [...feet, ...walls]) for (const [c, r] of cells(f)) assert.ok(!walk(c, r), `${f.type ?? "wall"} blocks ${c},${r}`);
+
+  // street: dirt exactly on its asphalt; lanes hold together and no junction inside
+  const covers = of("cover"), on = (test) => new Set(covers.filter(test).flatMap((o) => cells(size(o))).map(String));
+  const earth = on((o) => prop(o, "surface") === "earth"), decks = on((o) => prop(o, "deck")), stairs = on((o) => prop(o, "surface") === "stairs");
+  for (let r = 0; r < N; r++) for (let c = 180; c < W; c++) assert.equal(earth.has(String([c, r])), !built(c, r) && ground(c, r) === 0, `earth ${c},${r}`);
+  for (const k of stairs) { const [c, r] = k.split(",").map(Number); assert.ok(walk(c, r), `stairs ${k}`); }
+  assert.ok(stairs.size > 30 && on((o) => prop(o, "surface") === "cement").size >= 36);
+  const lanes = buildLanes(W, N, laneRoad(m)), sig = buildSignals(lanes, W, N, (c, r) => ground(c, r) === 3);
+  assert.ok(sig.junctions.every((j) => j.cells.every((k) => k.c < 166)), "a junction in the hillside");
+  for (const side of ["next", "prev"]) {
+    const got = new Set([0]);
+    for (const i of got) for (const j of lanes.nodes[i][side]) got.add(j);
+    assert.equal(got.size, lanes.nodes.length, `lanes ${side}`);
+  }
+
+  // creek: decks over every street cell it touches, water under its course elsewhere, bridges on the two paths
+  const [stream] = of("stream"), sw = prop(stream, "width"), flow = [], course = stream.polyline.map((p) => [stream.x + p.x, stream.y + p.y]);
+  for (let i = 1; i < course.length; i++) {
+    const len = Math.hypot(course[i][0] - course[i - 1][0], course[i][1] - course[i - 1][1]);
+    assert.ok(len >= 20 && len <= 48, `stream step ${len}`);
+    for (let k = 0; k <= 16; k++) flow.push([0, 1].map((j) => course[i - 1][j] + (course[i][j] - course[i - 1][j]) * k / 16));
+  }
+  assert.ok(course[0][1] <= 64 && course.at(-1)[1] >= (N - 1) * 32 - 32, "north to south");
+  const bridges = of("bridge").map(size), patched = new Set(of("patio").filter((p) => prop(p, "surface") === "sidewalk").map((p) => String([p.x / 32, p.y / 32])));
+  const under = (c, r) => bridges.some((b) => c * 32 >= b.x && c * 32 < b.x + b.w && r * 32 >= b.y && r * 32 < b.y + b.h);
+  const near = (x, y, c, r) => Math.hypot(x - Math.max(c * 32, Math.min(x, c * 32 + 32)), y - Math.max(r * 32, Math.min(y, r * 32 + 32)));
+  for (let r = 1; r < N - 1; r++) for (let c = 165; c < 182; c++) {
+    const street = [0, 1, 3].includes(ground(c, r)) && !patched.has(String([c, r]));
+    assert.equal(decks.has(String([c, r])), street && flow.some(([x, y]) => near(x, y, c, r) < sw / 2), `deck ${c},${r}`);
+    const wet = flow.some(([x, y]) => Math.hypot(c * 32 + 16 - x, r * 32 + 16 - y) < sw / 2);
+    assert.equal(ground(c, r) === 4, wet && !street && !under(c, r), `water ${c},${r}`);
+  }
+  assert.ok(bridges.length >= 1 && of("path").length === bridges.length);
+  for (const b of bridges) for (const c of [b.x / 32 - 1, (b.x + b.w) / 32]) assert.ok([0, 1].some((d) => walk(c, b.y / 32 + d)), `bridge end ${c}`);
+
+  // packed: little lawn left between the thinner edges, and vegetable patches on soil
+  let lawn = 0, inner = 0;
+  for (let r = 9; r < 158; r++) for (let c = 182; c < 217; c++) { inner++; if (!built(c, r) && ground(c, r) === 6) lawn++; }
+  assert.ok(lawn / inner < 0.15, `lawn ${(lawn / inner).toFixed(2)}`);
+  const plots = of("patio").filter((p) => prop(p, "surface") === "soil").map(size);
+  assert.ok(plots.length >= 4 && of("lettuce").length >= 8 * plots.length, `plots ${plots.length}`);
+  for (const p of plots) for (const [c, r] of cells(p)) assert.ok(!built(c, r) && ground(c, r) === 7, `plot ${c},${r}`);
+
+  const [court] = of("court");
+  assert.ok(prop(court, "dirt") === true && court.width === 8 * 32 && court.height === 5 * 32);
+  for (const [c, r] of cells(size(court))) assert.equal(ground(c, r), 5);
+  for (const t of ["goal", "goal-back"]) assert.equal(of(t).length, 1, t);
+
+  const box = (o) => ({ x: o.x - PROP_BOX[o.type].w / 2, y: o.y - PROP_BOX[o.type].h / 2, w: PROP_BOX[o.type].w, h: PROP_BOX[o.type].h });
+  const ground_ = points.filter((o) => prop(o, "z") === undefined), roof = points.filter((o) => prop(o, "z") !== undefined);
+  for (const [i, o] of ground_.entries()) {
+    const b = box(o), at = `${o.type} ${o.x},${o.y}`;
+    for (const q of ground_.slice(i + 1)) assert.ok(!overlap(b, box(q)), `${at} overlaps ${q.type}`);
+    for (const w of walls) assert.ok(!overlap(b, w), `${at} in a wall`);
+    for (const [c, r] of cells(b)) assert.ok(!built(c, r) && ![0, 3, 4].includes(ground(c, r)), `${at} on ${c},${r}`);
+  }
+  for (const [i, o] of roof.entries()) {
+    const b = box(o), h = houses.find((q) => b.x >= q.x && b.y >= q.y && b.x + b.w <= q.x + q.w && b.y + b.h <= q.y + q.h);
+    assert.ok(["tank", "dish"].includes(o.type) && h && prop(o, "z") === h.floors * 32, `${o.type} ${o.x},${o.y}`);
+    for (const q of roof.slice(i + 1)) assert.ok(!overlap(b, box(q)), `${o.type} ${o.x},${o.y} overlaps`);
+  }
+  for (const [t, lo, hi] of [["pole", 12, 18], ["tyres", 6, 10], ["dish", 15, 25], ["hen", 8, 12], ["recycler", 2, 4], ["stew", 2, 3], ["sofa", 4, 6], ["basin", 10, 14], ["tank", 20, 90]]) assert.ok(of(t).length >= lo && of(t).length <= hi, `${t} ${of(t).length}`);
+  for (const t of ["clothesline", "doghouse", "dog", "cat", "pot", "bush", "tree-small", "bin", "bike", "moto", "table", "ball", "pigeons", "rock", "wall"]) assert.ok(of(t).length, t);
 });

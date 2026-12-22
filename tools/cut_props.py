@@ -1,10 +1,11 @@
 """Compose game/sprites/props.png (yard and street props with their colour variants) and game/props.mjs.
 
-Reads tools/props/{yard,street,plaza,pets,garden}-sheet.png and tools/cars/vehicles-sheet.png (owner art).
+Reads tools/props/{yard,street,plaza,pets,garden,ladera}-sheet.png and tools/cars/vehicles-sheet.png (owner art).
 Usage: python tools/cut_props.py [--check]
 """
-import io
+import struct
 import sys
+import zlib
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
@@ -16,7 +17,11 @@ PROPS_MJS = ROOT / "game" / "props.mjs"
 W, CELL, ART, COLS = 1024, 128, 120, 8
 SHEETS = {"yard": (ROOT / "tools" / "props" / "yard-sheet.png", 4, 2), "street": (ROOT / "tools" / "props" / "street-sheet.png", 3, 2),
           "plaza": (ROOT / "tools" / "props" / "plaza-sheet.png", 4, 2), "pets": (ROOT / "tools" / "props" / "pets-sheet.png", 3, 2),
-          "garden": (ROOT / "tools" / "props" / "garden-sheet.png", 4, 2)}
+          "garden": (ROOT / "tools" / "props" / "garden-sheet.png", 4, 2), "ladera": (ROOT / "tools" / "props" / "ladera-sheet.png", 4, 2)}
+# these sheets fill the second half of props.png
+SECOND_HALF = ("garden", "ladera")
+# the sofa starts left of its grid cell: move that edge into the gap after the stew, {(sheet, row, column): x}
+EDGES = {("ladera", 1, 2): 846}
 
 # A recolour is a list of rules (hue from, hue to, new hue, saturation factor, value factor). Only saturated, lit pixels
 # match, so outlines, whites and greys survive; scaling S and V keeps the painted shading.
@@ -92,6 +97,16 @@ TABLE = [
     ("bridge", "garden", 1, 1, 96, "w", None, [[]]),
     ("duck", "garden", 2, 1, 13, "w", None, [[], [(*PLUMAGE, 45, 0.08, 1.0)], [(*PLUMAGE, 24, 0.85, 0.62)]]),
     ("rock", "garden", 3, 1, 30, "w", ("part", 0, 1 / 3, 1, 1), [[], [("grey", 0.2, 1.01, 32, 0.22, 1.0)]]),
+    # the post stands left of centre, beside the lamp arm
+    ("pole", "ladera", 0, 0, 30, "w", ("part", 0.37, 0.87, 0.54, 1), [[]]),
+    ("tyres", "ladera", 1, 0, 16, "w", ("part", 0, 0.5, 1, 1), [[]]),
+    ("dish", "ladera", 2, 0, 16, "w", None, [[]]),
+    # the chicks are saturated, so only the white hen changes
+    ("hen", "ladera", 3, 0, 15, "w", None, [[], [("grey", 0.3, 1.01, 24, 0.72, 0.68)], [("grey", 0.3, 1.01, 240, 0.12, 0.36)]]),
+    ("recycler", "ladera", 0, 1, 32, "w", ("part", 0, 0.5, 0.8, 1), [[]]),
+    ("stew", "ladera", 1, 1, 22, "w", ("part", 0, 0.5, 1, 1), [[]]),
+    ("sofa", "ladera", 2, 1, 30, "w", ("part", 0, 1 / 3, 1, 1), [[], [(*RED, 135, 0.8, 0.95)], [(*RED, 215, 0.85, 1.05)]]),
+    ("basin", "ladera", 3, 1, 28, "w", ("part", 0, 1 / 3, 1, 1), [[]]),
 ]
 
 
@@ -146,7 +161,8 @@ def cut(sheet, col, row):
     """One sheet cell as float RGBA, alpha binary (drops the glow of the street sheet), cropped to the art."""
     path, cols, rows = SHEETS[sheet]
     im = Image.open(path).convert("RGBA")
-    box = (col * im.width // cols, row * im.height // rows, (col + 1) * im.width // cols, (row + 1) * im.height // rows)
+    x0, x1 = (EDGES.get((sheet, row, c), c * im.width // cols) for c in (col, col + 1))
+    box = (x0, row * im.height // rows, x1, (row + 1) * im.height // rows)
     return solid_art(im.crop(box))
 
 
@@ -199,7 +215,7 @@ def solid_box(spec, w, h):
 
 
 def compose():
-    count = sum(len(t[7]) for t in TABLE if t[1] != "garden")
+    count = sum(len(t[7]) for t in TABLE if t[1] not in SECOND_HALF)
     height = CELL * ((count + COLS - 1) // COLS)
     sheet = Image.new("RGBA", (2 * W, height), (0, 0, 0, 0))
     lines = [
@@ -210,6 +226,7 @@ def compose():
         "export const PROPS = {",
     ]
     used = [0, 0]  # cells taken in each half
+    ladera = np.zeros((height, 2 * W), bool)
     for pid, src, col, row, size, axis, solid, variants in TABLE:
         arts = [cut_car(v) for v in CAR_IDS] if src == "cars" else [cut(src, col, row)] * len(variants)
         cells = []
@@ -222,11 +239,13 @@ def compose():
             g = shrink(painted)
             l, t, r, b = g.getbbox(alpha_only=True)
             g = g.crop((l, t, r, b))
-            half = int(src == "garden")
+            half = int(src in SECOND_HALF)
             n = used[half]
             used[half] += 1
             x = half * W + n % COLS * CELL + (CELL - g.width) // 2
             y = n // COLS * CELL + (CELL - g.height) // 2
+            if src == "ladera":
+                ladera[y: y + g.height, x: x + g.width] = True
             sheet.paste(g, (x, y))
             cells.append(f"{{ u0: {x}, v0: {y}, u1: {x + g.width}, v1: {y + g.height} }}")
         # every variant shares one silhouette, so the last crop stands for all
@@ -239,12 +258,12 @@ def compose():
         lines += [f"    {c}," for c in cells]
         lines.append("  ] },")
     lines.append("};")
-    return sheet, "\n".join(lines) + "\n"
+    return sheet, ladera, "\n".join(lines) + "\n"
 
 
 def palettise(sheet):
-    """256-colour PNG. PIL's RGBA octree speckles the greys purple, so: median cut on the opaque colours, and the soft
-    edge (always the black outline) gets its own alpha steps. The colours come from the first half only and the garden
+    """256-colour image. PIL's RGBA octree speckles the greys purple, so: median cut on the opaque colours, and the soft
+    edge (always the black outline) gets its own alpha steps. The colours come from the first half only and the second
     half takes the nearest ones, so adding to it never repaints the old props."""
     a = np.asarray(sheet)
     alpha = a[..., 3]
@@ -262,11 +281,30 @@ def palettise(sheet):
     return out
 
 
+def repaint(sheet, mask):
+    """The 256 colours have no wine or mid greens, and ladera art turns blotchy in them: those cells get 128 colours of
+    their own in an RGBA PNG, every other pixel stays as the palette had it."""
+    a = np.array(palettise(sheet).convert("RGBA"))
+    src = np.asarray(sheet)
+    mask = mask & (src[..., 3] == 255)
+    q = Image.fromarray(src[mask][None, :, :3]).quantize(colors=128, method=Image.Quantize.MEDIANCUT, kmeans=4)
+    a[mask, :3] = np.asarray(q.convert("RGB"))[0]
+    return a
+
+
+def png_bytes(a):
+    """Unfiltered rows: flat art deflates 40 % smaller than with PIL's adaptive filters, which it cannot turn off."""
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    head = struct.pack(">IIBBBBB", a.shape[1], a.shape[0], 8, 6, 0, 0, 0)
+    rows = b"".join(b"\0" + row.tobytes() for row in a)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
+
+
 def outputs():
-    sheet, mjs = compose()
-    png = io.BytesIO()
-    palettise(sheet).save(png, "PNG", optimize=True)
-    return png.getvalue(), mjs.encode("utf-8")
+    sheet, ladera, mjs = compose()
+    return png_bytes(repaint(sheet, ladera)), mjs.encode("utf-8")
 
 
 def build():
