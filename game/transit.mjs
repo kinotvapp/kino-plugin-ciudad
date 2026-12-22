@@ -3,9 +3,14 @@
 // createTransit({ objects, signals, isCross, vehicle }): objects, the map's; signals, of signals.mjs; isCross(c, r), a crosswalk
 // cell; vehicle { length, width, kind }, as long as front, bellows and rear together.
 //   lines    [{ name, stops, roof, legs }], stops from one portal to the other; roof: half a portal's length
-//   stops    [{ name, x, y, lines }], where people wait
+//   stops    [{ name, x, y, lines, wait }], x, y by the turnstiles; wait { x, y, w, h }, where people wait
 //   buses    a fixed array: { x, y, angle, hx, hy, placed, speed, vehicle, line, next (the stop it is at or goes to), doors (open),
 //            inside (some of it is under a portal's roof) }
+//   For whoever rides (game/ride.mjs):
+//   openAt(stop, x, y)  the bus with open doors there that goes on from it, the nearer one to (x, y), or null
+//   terminal(bus), following(bus)  the stop where its way ends, and the next one it drives to; arriving(bus): it is about to stop there
+//   travelMs(from, to, hour)  how long it takes on average between two stops of a line, the wait included
+//   starts   how many times it began anew
 //   update(dt, clock, hour)  ms, the traffic lights' clock after dt, and the hour of the day (game/clock.mjs), which run alike
 //
 // Lights, stops and the bus ahead make a closed formula of the clock too tangled, so this is a small simulation in ticks of the
@@ -17,6 +22,7 @@ const CRUISE = 170, ACCEL = 60, BRAKE = 90, LOOK = 260; // LOOK: from how far a 
 const DOORS_MS = 7000, TURN_MS = 6000;
 // LINE: from the nose to the crosswalk. LAG: the last to drive across on their green are gone by then.
 const LINE = 4, LAG = 1500;
+const MEAN = 45, NEAR = 200; // u/s from portal to portal, stops and lights included (test/transit.test.mjs with KINO_SIM_FULL=1); NEAR: it takes 160 to brake
 // Minutes from one bus to the next each way, from that hour on. shortcut: the plan asks for 3 or 4 at rush hours, but a game minute is
 // a second, and with stops of 7 s and lights of 31 s the avenue clogs at 15: more would need shorter stops, or two at a station.
 const EVERY = [[23, 90], [19, 40], [16, 20], [9, 40], [6, 20], [4.5, 40], [0, 90]];
@@ -27,7 +33,10 @@ const speedTo = (v, d) => Math.max(0, Math.min(CRUISE, v + ACCEL * H, BRAKE * (M
 
 export function createTransit({ objects, signals, isCross, vehicle, tile = 32 }) {
   const { length, width } = vehicle, GAP = length, has = (o, name) => o.properties.lines.split("|").includes(name);
-  const stops = objects.filter((o) => o.type === "stop" && o.properties.kind === "transmikino").map(({ name, x, y, properties: p }) => ({ name, x, y, lines: p.lines.split("|") }));
+  const stops = objects.filter((o) => o.type === "stop" && o.properties.kind === "transmikino").map(({ name, x, y, properties: p }) => {
+    const [c, r, w, h] = p.wait.split(",").map((n) => n * tile);
+    return { name, x, y, lines: p.lines.split("|"), wait: { x: c, y: r, w, h } };
+  });
   const middle = (o) => [o.x + o.w / 2, o.y + o.h / 2];
 
   // One way of a line. All along it is measured from the middle of the portal it starts from, in units; halts and lines: where a nose stops.
@@ -125,8 +134,25 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
     }
   }
 
-  let last = -1, n = 0; // the clock at the last update, the last tick done
+  const haltsOf = (b) => b.line.legs[b.leg].halts, terminal = (b) => haltsOf(b)[haltsOf(b).length - 1].stop;
+  const following = (b) => haltsOf(b)[b.doors && b.next !== terminal(b) ? b.halt + 1 : b.halt].stop;
+  const arriving = (b) => !b.doors && haltsOf(b)[b.halt].at - b.s < NEAR;
+  function openAt(stop, x, y) {
+    let best = null, bestD = Infinity;
+    for (let i = 0; i < buses.length; i++) {
+      const b = buses[i], d = (b.x - x) ** 2 + (b.y - y) ** 2;
+      if (b.placed && b.doors && b.next === stop && terminal(b) !== stop && d < bestD) { best = b; bestD = d; }
+    }
+    return best;
+  }
+  function travelMs(from, to, hour) {
+    const { halts } = lines.find((l) => l.stops.includes(from) && l.stops.includes(to)).legs[0], at = (stop) => halts.find((q) => q.stop === stop).at;
+    return headway(hour) * 1000 / 2 + Math.abs(at(to) - at(from)) / MEAN * 1000; // a game minute is a second
+  }
+
+  let last = -1, n = 0, starts = 0; // the clock at the last update, the last tick done
   function start(clock) {
+    starts++;
     n = Math.floor((clock - WARM) / TICK);
     for (let i = 0; i < buses.length; i++) { const b = buses[i]; b.placed = b.doors = false; b.leg = i % 2; b.wait = b.v = b.a = b.halt = 0; b.s = length / 2; }
     for (let l = 0; l < lines.length; l++) for (let d = 0; d < 2; d++) { lines[l].legs[d].slot = -1; lines[l].legs[d].due = false; }
@@ -146,5 +172,5 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
       b.x = leg.x0 + leg.hx * c; b.y = leg.y0 + leg.hy * c;
     }
   }
-  return { lines, stops, buses, update };
+  return { lines, stops, buses, update, openAt, terminal, following, arriving, travelMs, get starts() { return starts; } };
 }

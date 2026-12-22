@@ -578,3 +578,78 @@ test("a parked car is drawn where it stands, stops Kino without hurting him, and
   assert.ok(q.y > box.y - 40 && q.y <= box.y, `thrown to ${q.y}`);
   citizens.release(q);
 });
+
+test("TransmiKino: from the platform onto a bus, the next stop, off again; then at once to the other end", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  step(150);
+  const { ride, transit } = city, { wallet } = city.people.money, at = transit.stops.find((s) => s.name === "Calle 16"), { gl, view } = __g;
+  wallet.earn(10000);
+  const had = wallet.balance, x = view.viewW - 46, travelY = view.viewH - 46 - 76, rideY = travelY - 76;
+  // How many times Kino is drawn in a frame, and whether the joystick moves him.
+  const shows = () => { const { sprite } = gl; let n = 0; gl.sprite = (...a) => { n++; sprite(...a); }; step(); gl.sprite = sprite; return n; };
+  const pushed = () => { const { x, y } = centre(); hold(0, 1); step(3); hold(0, 0); return Math.hypot(centre().x - x, centre().y - y); };
+  health.hit(1, true); step(130); // a while without blinking
+  assert.ok(until(() => !health.invulnerable, 300));
+  put(at.x, at.y);
+  step(2);
+  assert.ok(written.includes("Fast travel") && shows() === 1);
+  assert.ok(until(() => transit.openAt(at, at.x, at.y), 9000), "no bus comes");
+  step();
+  assert.ok(written.includes("Board · $3.500"));
+  tapAt(x, rideY);
+  step(2);
+  const bus = transit.buses.find((b) => b.x === centre().x && b.y === centre().y);
+  assert.ok(ride.aboard && bus && wallet.balance === had - 3500 && shows() === 0 && obstacleNow() === null);
+  assert.ok(Math.hypot(__g.cam.x - at.x, __g.cam.y - at.y) < 40, "the camera jumps to the bus");
+  const whole = health.value;
+  assert.ok(until(() => !bus.doors, 600));
+  const next = bus.next;
+  step(60);
+  tapAt(x, view.viewH - 46); // no fist on a bus
+  tapAt(x, rideY); // he gets off at the next one
+  hold(1, 0);
+  step(120);
+  hold(0, 0);
+  assert.deepEqual([centre().x, city.fight.busy], [bus.x, false]);
+  toStreets(); // to the title and back, on the bus
+  const left = clock.ms;
+  step(60);
+  assert.equal(clock.ms, left);
+  tapAtWalk();
+  assert.ok(until(() => clock.ms > left, 120));
+  for (const f of paused) f();
+  step(30);
+  for (const f of resumed) f();
+  step(2);
+  assert.ok(ride.aboard && Math.abs(__g.cam.x - bus.x) < 5 && __g.cam.w > 0 && citizens.count > 5, "the city does not come along");
+  assert.ok(until(() => !ride.aboard, 9000), "never got off");
+  assert.ok(bus.next === next && bus.doors && centre().x > next.wait.x && centre().x < next.wait.x + next.wait.w && Math.abs(centre().y - next.y) < 16);
+  assert.ok(shows() === 1 && obstacleNow() === me && health.value >= whole && wallet.balance === had - 3500);
+
+  // Fast travel, with a thumb on the stick: he does not walk while he chooses.
+  const { stops } = transit.lines[0], far = Math.abs(stops[0].x - at.x) > Math.abs(stops.at(-1).x - at.x) ? 0 : stops.length - 1, before = clock.ms;
+  tapAt(x, travelY);
+  step(2);
+  assert.ok(written.includes("You are here") && pushed() === 0);
+  tapAt(view.viewW / 2, view.viewH / 2 - 4 * 44 + 44 * (far + 1.5));
+  assert.ok(until(() => !ride.busy, 60));
+  assert.ok(clock.ms - before > 60000 && wallet.balance === had - 7000);
+  step(30);
+  assert.ok(Math.abs(centre().y - stops[far].y) < 16 && Math.abs(centre().x - stops[far].x) < 8 * 32 && Math.abs(__g.cam.x - centre().x) < 700);
+  assert.ok(citizens.count > 5 && city.traffic.cars.some((c) => c.placed && Math.hypot(c.x - centre().x, c.y - centre().y) < 1200), "an empty city there");
+  for (let i = 0; i < citizens.count; i++) assert.ok(Math.hypot(citizens.at(i).x - centre().x, citizens.at(i).y - centre().y) > 8, "in somebody");
+  assert.ok(pushed() > 0, "he cannot walk away");
+});
+
+// What the cars were last told to brake for.
+function obstacleNow() {
+  const { traffic } = city, set = traffic.setObstacle;
+  let last;
+  traffic.setObstacle = (o) => { last = o; set.call(traffic, o); };
+  step();
+  traffic.setObstacle = set;
+  return last;
+}
+// "Walk", the first button of the title.
+const tapAtWalk = () => { listeners.input({ type: "down", key: "ok" }); };

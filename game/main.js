@@ -47,6 +47,7 @@ import { MOODS } from "./vehicles.mjs";
 import { createLights } from "./lights.mjs";
 import { createTransit } from "./transit.mjs";
 import { stationScene } from "./stations.mjs";
+import { createRide } from "./ride.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -70,6 +71,7 @@ const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump"
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true };
 // Kino's fight cells in the sheet, by pose: guard 0, punch 1, kick 2, hurt 3, down 4.
 const FIGHT_K = { [POSE.GUARD]: 0, [POSE.PUNCH]: 1, [POSE.KICK]: 2, [POSE.HURT]: 3, [POSE.DOWN]: 4 };
+const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
@@ -136,7 +138,10 @@ const play = (() => {
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
   // The fist button claims its finger before the joystick sees it.
-  const canPunch = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking;
+  const canAct = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking;
+  const canPunch = () => canAct() && !city.ride.away;
+  P.onDown((q) => { if (!q.claimed && city?.ride.down(q.x, q.y, q.id)) q.claimed = true; }); // boarding and fast travel, before the fist: the panel covers it
+  P.onUp((q) => city?.ride.up(q.id));
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: () => city.purse.press() || city.fight.punch(), badge: () => city.purse.hand ? "$" : null });
   fist.layout(view.viewW, view.viewH);
   let pesosShown = null;
@@ -281,7 +286,8 @@ const play = (() => {
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
-    city = { purse, night: createLights(map.objects, PROPS), people, citizens, fight, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
+    city = { ride, purse, night: createLights(map.objects, PROPS), people, citizens, fight, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -295,7 +301,11 @@ const play = (() => {
       saveAll();
       scares.length = 0;
       const { fight } = city;
-      const { me, grid, traffic, dip } = city, alive = health.phase === "alive";
+      const { me, grid, traffic, dip, ride } = city, alive = health.phase === "alive";
+      city.transit.update(dt, city.clock, clock.hour); // before him: he may be on one of them
+      const went = ride.update(dt, canAct()), away = ride.away;
+      if (went) { knockLeft = 0; state.dir = ride.dir; }
+      if (went === "moved") { fadeIn = FADE_IN_MS; refill = true; } // as after a respawn
       const strength = dip.steer(stick.strength); // asked every update, so that letting go is always seen
       if (dip.sinking) { // going under: no control, still sliding in
         state = walker.update(0, 0, 0, dt);
@@ -306,18 +316,17 @@ const play = (() => {
         moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, grid);
         knockLeft -= dt;
       } else if (alive) {
-        const push = fight.busy || city.purse.bending ? 0 : strength; // no walking in the middle of a blow or a theft
+        const push = fight.busy || city.purse.bending || ride.busy ? 0 : strength; // no walking in the middle of a blow or a theft
         state = walker.update(push ? stick.dx : 0, push ? stick.dy : 0, push, dt);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, grid);
       }
-      camZ = easeTo(camZ, state.running ? Z_RUN : Z_WALK, dt, 300);
+      camZ = easeTo(camZ, state.running || ride.aboard ? Z_RUN : Z_WALK, dt, 300);
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
-      clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
+      clampCamera(cam, me.x + KINO_BOX / 2 + ride.lead.x, me.y + KINO_BOX / 2 + ride.lead.y, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
       const halfDiag = Math.hypot(cam.w, cam.h) / 2;
-      traffic.setObstacle(alive && !dip.sinking ? me : null); // cars brake for Kino in their way; switched off or under water, he is not there
+      traffic.setObstacle(alive && !dip.sinking && !away ? me : null); // cars brake for Kino in their way; switched off, under water or on a bus, he is not there
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
-      city.transit.update(dt, city.clock, clock.hour);
-      if (alive && !dip.sinking) {
+      if (alive && !dip.sinking && !away) {
         for (let i = 0; i < city.vehicles.length; i++) {
           const car = city.vehicles[i];
           if (!car.placed || !carOverlaps(car, me)) continue;
@@ -333,7 +342,7 @@ const play = (() => {
         }
       }
       // The lake. Not asked while he is switched off: he stays under until the respawn.
-      if (dip.sinking || health.phase === "alive") {
+      if (dip.sinking || (health.phase === "alive" && !away)) {
         const ev = dip.update(dt, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2);
         if (ev === "splash") {
           // He slides on the way he was going (this update's move), clear of the planks.
@@ -375,8 +384,8 @@ const play = (() => {
       kinoState.dir = state.dir;
       around(seen, camZ, 48);
       around(area, Z_RUN, 128);
-      kinoState.alive = health.phase === "alive" && !dip.sinking;
-      city.citizens.update(dt, kinoState, area, seen);
+      kinoState.alive = health.phase === "alive" && !dip.sinking && !away;
+      city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
       fight.update(dt, kinoState, city.vehicles);
       city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
@@ -432,7 +441,7 @@ const play = (() => {
       const size = kinoDrawSize(camZ), feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
       // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
-      const hidden = health.blink && !city.dip.sinking && !city.fight.foe;
+      const hidden = city.ride.aboard || health.blink && !city.dip.sinking && !city.fight.foe;
       if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
       const order = city.citizens.order(kinoState);
       for (let i = order.length - 1; i >= 0; i--) { // far to near: the later one covers
@@ -472,16 +481,16 @@ const play = (() => {
         room--;
       }
       if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
-      city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, city.vehicles, x, y, size * afloat, vis, signals, clock);
+      city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, city.vehicles, x, y, city.ride.aboard ? 0 : size * afloat, vis, signals, clock);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0, show = stick.active || hud || off || !!foe || city.purse.moving;
+      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + (city.purse.hand ? 2 : 0) : 0;
       placeCard();
-      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || city.purse.balance !== pesosShown) {
+      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || city.ride.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
         fistShown = fistNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
@@ -497,11 +506,12 @@ const play = (() => {
         drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
         city.purse.draw(ctx);
         card.draw(ctx, view.viewW, view.viewH);
+        city.ride.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         if (hud) drawHud();
       }
     },
     input(e) { if (e.type === "down" && e.key === "b") manager.switch("title", null, FADE); },
-    exit() { uiDirty = true; lastDraw = 0; card.hide(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
+    exit() { uiDirty = true; lastDraw = 0; card.hide(); city?.ride.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
   };
 
@@ -580,7 +590,7 @@ const play = (() => {
       ctx.globalAlpha = Math.min(0.9, 1.8 * p);
       ctx.drawImage(noise[noiseI = (noiseI + 1) & 3], 0, 0, view.viewW, view.viewH);
       ctx.globalAlpha = Math.min(1, Math.max(0, 2 * p - 1));
-    } else ctx.globalAlpha = fadeIn / FADE_IN_MS;
+    } else ctx.globalAlpha = Math.max(fadeIn / FADE_IN_MS, city.ride.dark);
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, view.viewW, view.viewH);
     ctx.restore();
   }

@@ -2,7 +2,8 @@
 import { touchButton } from "./kit/touch.mjs";
 import { COLOURS, colourIndex } from "./health-hud.mjs";
 
-const R = 30, MARGIN = 46, CELL = 192; // CELL: one state in sprites/fist.png (tools/cut_fist.py)
+export const R = 30, MARGIN = 46; // of the round buttons on the right (ride.mjs has its own)
+const CELL = 192; // CELL: one state in sprites/fist.png (tools/cut_fist.py)
 
 /**
  * The punch button, bottom right. layout(viewW, viewH) places it, draw(ctx) paints it, `held` while a finger is on it.
