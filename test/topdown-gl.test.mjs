@@ -294,10 +294,10 @@ function passes(gl, from) {
 
 test("people pass: chunks, shadows, people, then sprites, each with its state, and the state restored", () => {
   const { gl, td } = peopleSetup();
-  td.sprite(1024, 1024, 12, 32, 32, 0, 0);
   td.person(1024, 1024, 2, 32, 0, 0);
   td.person(1050, 1024, 2, 32, 1, 0);
   td.shadow(1024, 1034, 20, 10);
+  td.sprite(1024, 1024, 12, 32, 32, 0, 0);
   const m = gl.mark();
   td.draw();
   const { draws, state } = passes(gl, m), [shadows, folk, sprites] = draws.slice(4);
@@ -421,4 +421,77 @@ test("people queued without a people texture issue no draw call", () => {
   td.draw();
   assert.equal(gl.since(m, "drawElements").length, 4);
   assert.equal(gl.since(m, "bufferSubData").length, 0);
+});
+
+// What each draw call after `from` draws: index count and byte offset, attribute base, texture and depth test; for sprite
+// calls also the z of each quad as it sits in the buffer at that moment.
+function drawn(gl, from) {
+  const vbo = [], s = { base: 0, depth: true, tex: null }, out = [];
+  for (const { fn, args } of gl.calls.slice(from)) {
+    if (fn === "bufferSubData") args[2].forEach((v, i) => (vbo[args[1] / 4 + i] = v));
+    if (fn === "vertexAttribPointer" && args[0] === 0) s.base = args[5];
+    if (fn === "bindTexture") s.tex = args[1];
+    if ((fn === "enable" || fn === "disable") && args[0] === gl.DEPTH_TEST) s.depth = fn === "enable";
+    if (fn !== "drawElements") continue;
+    const [, count, , offset] = args;
+    const z = Array.from({ length: count / 6 }, (_, i) => vbo[s.base / 4 + (offset / 12 + i) * 24 + 2]);
+    out.push({ count, offset, ...s, z });
+  }
+  return out.slice(centreChunks.length);
+}
+const mark = (td, z) => td.quad(1024, 1024, z, 8, 8, 0, 0, 1, 1);
+const frame = (gl, td, queue) => { queue(); const m = gl.mark(); td.draw(); return { calls: drawn(gl, m), m }; };
+const shape = (calls) => calls.map((c) => [c.count, c.offset, c.depth]);
+
+test("ground marks: sprites queued before people draw under them, the rest on top, from one upload", () => {
+  const { gl, td } = peopleSetup();
+  const { calls, m } = frame(gl, td, () => {
+    mark(td, 1.5); mark(td, 1.4); td.shadow(1024, 1024, 20, 10); td.person(1024, 1024, 2, 32, 0, 0);
+    mark(td, 2); mark(td, 20); mark(td, 12);
+  });
+  assert.deepEqual(shape(calls), [[12, 0, false], [6, 0, true], [6, 0, true], [18, 24, false]]);
+  const [early, shadowCall, folk, late] = calls;
+  assert.equal(early.tex, late.tex);
+  assert.notEqual(folk.tex, late.tex);
+  assert.deepEqual([early.base, late.base], [0, 0]);
+  assert.ok(shadowCall.base > 0 && folk.base > shadowCall.base);
+  assert.deepEqual(early.z, [1.5, 1.4].map(Math.fround));
+  assert.deepEqual(late.z, [2, 20, 12]);
+  assert.equal(gl.since(m, "bufferSubData").filter((c) => c.args[1] === 0).length, 1);
+  assert.equal(td.stats.drawCalls, centreChunks.length + 4);
+  assert.equal(td.stats.tris, centreChunks.reduce((s, c) => s + c.tris, 0) + 14);
+  assert.equal(passes(gl, m).state.depth, true);
+});
+
+test("ground marks: only early or only late sprites make one sprite call", () => {
+  const { gl, td } = peopleSetup();
+  let { calls } = frame(gl, td, () => { mark(td, 1.5); td.person(1024, 1024, 2, 32, 0, 0); });
+  assert.deepEqual(shape(calls), [[6, 0, false], [6, 0, true]]);
+  assert.deepEqual(calls[0].z, [1.5]);
+  ({ calls } = frame(gl, td, () => { td.shadow(1024, 1024, 20, 10); mark(td, 12); }));
+  assert.deepEqual(shape(calls), [[6, 0, true], [6, 0, false]]);
+  assert.deepEqual(calls[1].z, [12]);
+  // Nothing queued before the people: chunks, shadows, people, sprites.
+  ({ calls } = frame(gl, td, () => { td.person(1024, 1024, 2, 32, 0, 0); td.shadow(1024, 1024, 20, 10); mark(td, 12); }));
+  assert.deepEqual(shape(calls), [[6, 0, true], [6, 0, true], [6, 0, false]]);
+});
+
+test("ground marks: the marker resets every frame, also through a lost context", () => {
+  const { canvas, gl, td } = peopleSetup();
+  const one = () => shape(frame(gl, td, () => { mark(td, 1.5); mark(td, 12); }).calls);
+  frame(gl, td, () => { mark(td, 1.5); td.person(1024, 1024, 2, 32, 0, 0); });
+  assert.deepEqual(one(), [[12, 0, false]]);
+  canvas.fire("webglcontextlost");
+  mark(td, 1.5); td.shadow(1024, 1024, 20, 10); td.draw();
+  canvas.fire("webglcontextrestored");
+  td.setCamera(...CENTRE, FOV);
+  assert.deepEqual(one(), [[12, 0, false]]);
+});
+
+test("ground marks: without a people texture both sprite ranges still draw", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  const { calls } = frame(gl, td, () => { mark(td, 1.5); td.person(1024, 1024, 2, 32, 0, 0); mark(td, 12); });
+  assert.deepEqual(shape(calls), [[6, 0, false], [6, 12, false]]);
+  assert.deepEqual(calls.map((c) => c.z), [[1.5], [12]]);
 });
