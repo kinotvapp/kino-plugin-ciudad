@@ -22,12 +22,15 @@ export const PRICES = {
 
 // The north is dearer (owner): factor by neighbourhood, named as in the map's `barrios` layer. Unknown ones pay the plain price.
 export const BARRIO = { "Chicó": 1.8, Chapinero: 1.3, "La Candelaria": 1.15, Centro: 1, "Fontibón": 0.95, Restrepo: 0.85, "San Cristóbal": 0.7 };
+// Names match with or without accents and in any case.
+const plain = (name) => String(name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const FACTOR = new Map(Object.entries(BARRIO).map(([name, k]) => [plain(name), k]));
 // One tariff for the whole city: fares, public hospitals.
 const SAME = new Set(["transit", "taxi", "hospital", "health-post", "airport"]);
 
 /** Price of a thing in a neighbourhood, in pesos rounded to 100 (to 50 under 2000); 0 when nobody sells it there. */
 export function priceOf(place, thing, barrio) {
-  const n = PRICES[place]?.[thing] ?? 0, k = SAME.has(place) ? 1 : BARRIO[barrio] ?? 1, step = n * k < 2000 ? 50 : 100;
+  const n = PRICES[place]?.[thing] ?? 0, k = SAME.has(place) ? 1 : FACTOR.get(plain(barrio)) ?? 1, step = n * k < 2000 ? 50 : 100;
   return k === 1 ? n : Math.round((n * k) / step) * step;
 }
 
