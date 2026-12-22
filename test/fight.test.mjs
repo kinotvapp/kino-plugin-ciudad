@@ -164,6 +164,69 @@ test("nobody within 34 units: a swing and nothing else", () => {
   }
 });
 
+test("with a foe, a blow that reaches nobody faces them, however far", () => {
+  for (const [dx, dy, dir] of [[-50, 0, 6], [0, -300, 4], [60, 60, 1]]) {
+    const w = world(), { fight, kino } = w;
+    w.brawl();
+    kino.dir = 0;
+    w.put(dx, dy);
+    fight.punch();
+    w.run(10);
+    assert.deepEqual([w.types(), fight.pose, fight.dir], [["swing"], PUNCH, dir]);
+  }
+  // Not one lying down.
+  const w = world({ limit: STUBBORN }), { p, fight, kino } = w;
+  p.energy = 20;
+  w.brawl();
+  w.put(20, 0); fight.punch(); w.run(300);
+  assert.equal(p.pose, DOWN);
+  w.walk(0, 60); w.run(10); w.walk(0);
+  kino.dir = 7;
+  fight.punch();
+  w.run(10);
+  assert.equal(fight.dir, 7);
+});
+
+test("without a foe, a blow that reaches nobody faces where he was going", () => {
+  const w = world(), { fight, kino } = w;
+  w.put(0, 300);
+  for (const dir of [0, 3, 6]) {
+    kino.dir = dir;
+    w.walk(60); w.run(10); w.walk(0);
+    fight.punch();
+    w.run(10);
+    assert.deepEqual([fight.pose, fight.dir], [PUNCH, dir]);
+    w.run(800);
+  }
+  // Nobody says where: as before.
+  delete kino.dir;
+  fight.punch();
+  w.run(10);
+  assert.equal(fight.dir, 6);
+  w.walk(60); w.run(400); w.walk(0);
+  fight.punch();
+  w.run(10);
+  assert.equal(fight.dir, -1);
+});
+
+test("after a blow he goes on facing that way until he moves", () => {
+  const w = world({ limit: MEEK }), { p, fight, kino } = w;
+  kino.dir = 0;
+  w.put(20, 0);
+  fight.punch();
+  w.run(5000, () => assert.equal(fight.dir, 2));
+  assert.deepEqual([fight.pose, fight.foe, p.pose], [NONE, null, NONE]);
+  // A blow in the air does not turn him back to where he last walked.
+  fight.punch();
+  w.run(500, () => assert.equal(fight.dir, 2));
+  w.walk(0, 60);
+  w.run(10);
+  assert.equal(fight.dir, -1);
+  w.walk(0);
+  w.run(10);
+  assert.equal(fight.dir, -1);
+});
+
 test("he hits the nearest, but the foe first", () => {
   const w = world({ max: 3 }), { p, fight } = w, [, q, r] = w.people;
   w.put(0, 200, p); w.put(20, 0, q); w.put(0, 24, r);

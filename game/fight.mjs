@@ -118,7 +118,8 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     }
   }
 
-  function start() {
+  // He faces whom he hits, else his foe, else the way he already faces since his last blow, else where he was going.
+  function start(kino) {
     rush = Math.min(1, Math.max(0, (EASY_MS - sinceBlow) / (EASY_MS - RUSH_MS)));
     inRow = sinceBlow <= ROW_MS ? inRow + 1 : 1;
     act = inRow === 3 ? KICK : PUNCH;
@@ -126,7 +127,8 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     wanted = actMs = sinceBlow = 0;
     target = foe && foe.pose !== DOWN && Math.hypot(foe.x - kx, foe.y - ky) <= REACH ? foe : citizens.nearest(kx, ky, REACH);
     targetId = target ? target.id : -1;
-    actDir = target ? dirIndex(target.x - kx, target.y - ky) : -1;
+    const at = target ?? (foe?.pose === DOWN ? null : foe);
+    actDir = at ? dirIndex(at.x - kx, at.y - ky) : dir >= 0 ? dir : kino.dir ?? -1;
     emit("swing", kx, ky, 0, 0);
   }
 
@@ -207,6 +209,7 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     events, reset,
     get count() { return count; },
     get pose() { return pose; },
+    /** 0 to 7, or -1 for wherever he walks. */
     get dir() { return dir; },
     get busy() { return act !== NONE; },
     get foe() { return foe; },
@@ -214,10 +217,12 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
     get bar() { return bar(); },
     get energy() { return (bar()?.energy ?? 0) / 100; },
     punch() { wanted = REMEMBER_MS; },
-    /** After citizens.update. kino: { x, y, vx, vy, running, alive }; cars: those of traffic.mjs. */
+    /** After citizens.update. kino: { x, y, vx, vy, running, alive, dir }; cars: those of traffic.mjs. */
     update(dt, kino, cars = NO_CARS) {
       count = 0;
       kx = kino.x; ky = kino.y;
+      const standing = kino.vx === 0 && kino.vy === 0;
+      if (!standing) dir = -1;
       actMs += dt; sinceBlow += dt; strikeMs += dt; nextStrike -= dt; barMs -= dt;
       if (foe && (foe.id !== foeId || !citizens.held(foe))) foe = null; // recycled
       if (!kino.alive) reset();
@@ -225,12 +230,11 @@ export function createFight({ citizens, hitKino, seed = 1 }) {
       if (!kino.alive) return;
       if (target && actMs >= ACTS[act].lands) land(ACTS[act]);
       if (act !== NONE && actMs >= ACTS[act].ms) act = NONE;
-      if (wanted > 0) { if (act === NONE) start(); else wanted -= dt; }
+      if (wanted > 0) { if (act === NONE) start(kino); else wanted -= dt; }
       if (foe && (foe.pose === GUARD || foe.pose === PUNCH)) fightBack(dt, kino);
-      const standing = kino.vx === 0 && kino.vy === 0;
       if (!standing && !kino.running && !foe && act === NONE) bump(kino);
       pose = act !== NONE ? act : foe && standing ? GUARD : NONE;
-      dir = act !== NONE ? actDir : pose === GUARD ? dirIndex(foe.x - kx, foe.y - ky) : -1;
+      dir = act !== NONE ? actDir : pose === GUARD ? dirIndex(foe.x - kx, foe.y - ky) : dir;
     },
   };
 }
