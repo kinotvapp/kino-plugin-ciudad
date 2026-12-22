@@ -22,15 +22,19 @@ const STEP = 2 * R + 16, TOUCH = 44, PURSE = 200; // TOUCH: css px a finger need
 const DARK = "#262626", RED = "#e8292e", PANEL = "rgba(16,19,28,0.94)", BORDER = "rgba(255,255,255,0.2)", YELLOW = "#f5c518", GREY = "#9aa1b2";
 const FONT = "bold 13px sans-serif", ROW_FONT = "15px sans-serif";
 
+const SKIP_MS = 40000; // the most the city's clock jumps on fast travel, 40 game minutes: nobody should lose half a morning by it
+// The round buttons from the top down, over the fist: a place for each side of the platform, so that none moves when a bus comes or goes.
+const UPPER = 1, LOWER = 2, TRAVEL = 3;
+
 export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES.transit.transmikino }) {
   const lead = { x: 0, y: 0 }, price = pesos(fare).replace(" ", ""), shown = [];
-  const say = { ride: "", travel: t({ es: "Viaje rápido", en: "Fast travel" }), pill: "", head: "" };
+  const say = { [UPPER]: "", [LOWER]: "", travel: t({ es: "Viaje rápido", en: "Fast travel" }), pill: "", head: "" };
   const POOR = t({ es: `No te alcanza: ${price}`, en: `Not enough money: ${price}` }), HERE = t({ es: "Estás aquí", en: "You are here" });
-  let can = false, stop = null, open = null; // the platform he stands on, the bus he can board there
-  let bus = null, leg = 0, starts = 0, asked = false; // asked: he gets off at the next stop
-  let list = null, to = null, dark = 0, fresh = false; // the stations to choose from while the panel is open; where he is going; just put there
-  let poor = 0, calm = 0, event = null, dir = 0, dirty = true;
-  let finger = null, held = 0; // the button under it: 1 ride, 2 fast travel
+  let can = false, stop = null, upper = null, lower = null; // the platform he stands on, the bus he can board on each side
+  let bus = null, side = 0, leg = 0, starts = 0, asked = false; // side: the button he boarded by, now to get off; asked: at the next stop
+  let list = null, to = null, takes = 0, dark = 0, fresh = false; // the stations to choose from while the panel is open; where he is going and the ms it takes; just put there
+  let poor = 0, poorAt = 0, calm = 0, event = null, dir = 0, dirty = true;
+  let finger = null, held = 0; // the button under it, 0 for none
   let W = 0, H = 0; // of the view, when last painted
   const box = { x: 0, y: 0, w: 0, h: 0, col: 0, row: 0, rows: 0 }; // the panel, and one station of it
 
@@ -61,14 +65,16 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     lead.x = lead.y = 0; fresh = true; event = "moved";
   }
 
+  const openOn = (which) => (which === UPPER ? upper : lower);
   function pay() {
     if (wallet.pay(fare, "transit")) return true;
     poor = POOR_MS;
     return false;
   }
-  function board() {
+  function board(which) {
+    poorAt = which;
     if (!pay()) return;
-    bus = open; leg = bus.leg; starts = transit.starts;
+    bus = openOn(which); side = which; leg = bus.leg; starts = transit.starts;
     asked = false; poor = 0; calm = AGAIN_MS; event = "on";
     put(bus.x, bus.y);
   }
@@ -90,7 +96,7 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
   function go(there) {
     if (!pay()) return;
     to = there; list = null; dark = poor = 0;
-    clock.advance(transit.travelMs(stop, there, clock.hour));
+    takes = Math.min(SKIP_MS, transit.travelMs(stop, there, clock.hour));
   }
 
   const mark = (i, v) => { if (shown[i] === v) return false; shown[i] = v; return true; };
@@ -98,19 +104,25 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
   function look() {
     const lit = can && !to, next = bus && transit.following(bus);
     let news = mark(0, lit);
-    news = mark(1, stop) || news; news = mark(2, open) || news; news = mark(3, bus) || news; news = mark(4, asked) || news;
+    news = mark(1, stop) || news; news = mark(2, upper) || news; news = mark(10, lower) || news; news = mark(3, bus) || news; news = mark(4, asked) || news;
     news = mark(5, next) || news; news = mark(6, bus !== null && transit.arriving(bus)) || news; news = mark(7, poor > 0) || news; news = mark(8, held) || news; news = mark(9, list) || news;
     if (!news) return;
     dirty = true;
     say.head = poor > 0 ? POOR : `${say.travel} · ${price}`;
-    if (!bus) { say.ride = poor > 0 ? POOR : t({ es: `Subirse · ${price}`, en: `Board · ${price}` }); return; }
+    if (!bus) {
+      for (const which of [UPPER, LOWER]) if (openOn(which)) {
+        const { name } = transit.terminal(openOn(which));
+        say[which] = poor > 0 && poorAt === which ? POOR : t({ es: `A ${name} · ${price}`, en: `To ${name} · ${price}` });
+      }
+      return;
+    }
     const { name } = next;
-    say.ride = asked ? t({ es: `Se baja en ${name}`, en: `Getting off at ${name}` }) : t({ es: "Bajarse", en: "Get off" });
+    say[side] = asked ? t({ es: `Se baja en ${name}`, en: `Getting off at ${name}` }) : t({ es: "Bajarse", en: "Get off" });
     say.pill = `${bus.line.name} · ${transit.terminal(bus).name} · ${shown[6] ? t({ es: `Llegando a ${name}`, en: `Arriving at ${name}` }) : t({ es: `Próxima: ${name}`, en: `Next: ${name}` })}`;
   }
 
-  const atX = () => W - MARGIN, atY = (which) => H - MARGIN - (which === 1 ? 2 : 1) * STEP;
-  const visible = (which) => can && !to && !list && (which === 1 ? bus !== null || open !== null : stop !== null);
+  const atX = () => W - MARGIN, atY = (which) => H - MARGIN - (TRAVEL + 1 - which) * STEP;
+  const visible = (which) => can && !to && !list && (which === TRAVEL ? stop !== null : bus ? which === side : openOn(which) !== null);
   // The place of the i-th station in the panel, under the title; as many columns as they need.
   const colOf = (i) => box.x + Math.floor(i / box.rows) * box.col, rowOf = (i) => box.y + (1 + i % box.rows) * box.row;
 
@@ -123,9 +135,9 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     }
   }
   function press(which) {
-    if (which === 2) { list = [...new Set(transit.lines.filter((l) => l.stops.includes(stop)).flatMap((l) => l.stops))]; poor = 0; }
+    if (which === TRAVEL) { list = [...new Set(transit.lines.filter((l) => l.stops.includes(stop)).flatMap((l) => l.stops))]; poor = 0; }
     else if (calm > 0) return;
-    else if (!bus) board();
+    else if (!bus) board(which);
     else if (bus.doors) getOff();
     else asked = !asked;
   }
@@ -149,7 +161,7 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     plate(ctx, x - 15, y - 17, 30, 31, 6, "#fff");
     plate(ctx, x - 11, y - 9, 22, 12, 2, ink); plate(ctx, x - 7, y - 14, 14, 2, 1, ink);
     plate(ctx, x - 11, y + 7, 5, 4, 1, ink); plate(ctx, x + 6, y + 7, 5, 4, 1, ink);
-    if (which === 2) {
+    if (which === TRAVEL) {
       ctx.lineJoin = "round";
       ctx.beginPath();
       for (const u of [x - 9, x]) { ctx.moveTo(u, y - 9); ctx.lineTo(u + 9, y - 2); ctx.lineTo(u, y + 5); ctx.closePath(); }
@@ -159,7 +171,7 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     ctx.globalAlpha = 1;
     const w = ctx.measureText(label).width + 20, right = x - R - 6;
     plate(ctx, right - w, y - 13, w, 26, 13, PANEL);
-    text(ctx, label, right - 10, y + 1, poor > 0 && which === 1 ? "#ff8a8a" : "#fff", "right");
+    text(ctx, label, right - 10, y + 1, label === POOR ? "#ff8a8a" : "#fff", "right");
   }
 
   function panel(ctx, css) {
@@ -200,11 +212,12 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
       // The streets around him have been filled since: somebody may live where he stands.
       if (fresh) { fresh = false; const at = stopHere(); if (at && space(cx(), cy()) < ROOM) { stand(at, cx(), cy()); lead.x = lead.y = 0; } }
       if (to) {
-        if ((dark += dt / FADE_MS) >= 1) { const at = to; to = null; dark = 0; arrive(at, at.x, at.y); }
+        // All is black now: the clock jumps, and the streets are filled for the new hour and place.
+        if ((dark += dt / FADE_MS) >= 1) { const at = to; to = null; dark = 0; clock.advance(takes); arrive(at, at.x, at.y); }
       } else if (bus) follow();
       stop = bus || to ? null : stopHere();
       if (!can || !stop) list = null;
-      open = can && stop ? transit.openAt(stop, cx(), cy()) : null;
+      upper = can && stop ? transit.openAt(stop, 0) : null; lower = can && stop ? transit.openAt(stop, 1) : null;
       look();
       const e = event;
       event = null;
@@ -212,7 +225,7 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     },
     down(x, y, id) {
       if (list) { choose(x, y); return true; }
-      for (let which = 1; which <= 2; which++) {
+      for (let which = UPPER; which <= TRAVEL; which++) {
         if (!visible(which) || Math.hypot(x - atX(), y - atY(which)) > R) continue;
         if (!held) { finger = id; held = which; press(which); }
         return true;
@@ -230,8 +243,9 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
       ctx.textBaseline = "middle";
       if (list) panel(ctx, css);
       ctx.font = FONT;
-      if (visible(1)) button(ctx, 1, say.ride);
-      if (visible(2)) button(ctx, 2, say.travel);
+      if (visible(UPPER)) button(ctx, UPPER, say[UPPER]);
+      if (visible(LOWER)) button(ctx, LOWER, say[LOWER]);
+      if (visible(TRAVEL)) button(ctx, TRAVEL, say.travel);
       if (bus) {
         const w = ctx.measureText(say.pill).width + 28, x = (W - w) / 2, y = x < PURSE ? 34 : 6;
         plate(ctx, x, y, w, 26, 13, PANEL);

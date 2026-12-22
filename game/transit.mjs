@@ -7,7 +7,7 @@
 //   buses    a fixed array: { x, y, angle, hx, hy, placed, speed, vehicle, line, next (the stop it is at or goes to), doors (open),
 //            inside (some of it is under a portal's roof) }
 //   For whoever rides (game/ride.mjs):
-//   openAt(stop, x, y)  the bus with open doors there that goes on from it, the nearer one to (x, y), or null
+//   openAt(stop, side)  the bus with open doors there that goes on from it, or null; side of the platform: 0 the upper (or left), 1 the other
 //   terminal(bus), following(bus)  the stop where its way ends, and the next one it drives to; arriving(bus): it is about to stop there
 //   travelMs(from, to, hour)  how long it takes on average between two stops of a line, the wait included
 //   starts   how many times it began anew
@@ -137,13 +137,12 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
   const haltsOf = (b) => b.line.legs[b.leg].halts, terminal = (b) => haltsOf(b)[haltsOf(b).length - 1].stop;
   const following = (b) => haltsOf(b)[b.doors && b.next !== terminal(b) ? b.halt + 1 : b.halt].stop;
   const arriving = (b) => !b.doors && haltsOf(b)[b.halt].at - b.s < NEAR;
-  function openAt(stop, x, y) {
-    let best = null, bestD = Infinity;
+  function openAt(stop, side) {
     for (let i = 0; i < buses.length; i++) {
-      const b = buses[i], d = (b.x - x) ** 2 + (b.y - y) ** 2;
-      if (b.placed && b.doors && b.next === stop && terminal(b) !== stop && d < bestD) { best = b; bestD = d; }
+      const b = buses[i];
+      if (b.placed && b.doors && b.next === stop && terminal(b) !== stop && ((b.hx ? b.y - stop.y : b.x - stop.x) > 0) === (side === 1)) return b;
     }
-    return best;
+    return null;
   }
   function travelMs(from, to, hour) {
     const { halts } = lines.find((l) => l.stops.includes(from) && l.stops.includes(to)).legs[0], at = (stop) => halts.find((q) => q.stop === stop).at;

@@ -585,7 +585,7 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   step(150);
   const { ride, transit } = city, { wallet } = city.people.money, at = transit.stops.find((s) => s.name === "Calle 16"), { gl, view } = __g;
   wallet.earn(10000);
-  const had = wallet.balance, x = view.viewW - 46, travelY = view.viewH - 46 - 76, rideY = travelY - 76;
+  const had = wallet.balance, x = view.viewW - 46, travelY = view.viewH - 46 - 76;
   // How many times Kino is drawn in a frame, and whether the joystick moves him.
   const shows = () => { const { sprite } = gl; let n = 0; gl.sprite = (...a) => { n++; sprite(...a); }; step(); gl.sprite = sprite; return n; };
   const pushed = () => { const { x, y } = centre(); hold(0, 1); step(3); hold(0, 0); return Math.hypot(centre().x - x, centre().y - y); };
@@ -594,9 +594,10 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   put(at.x, at.y);
   step(2);
   assert.ok(written.includes("Fast travel") && shows() === 1);
-  assert.ok(until(() => transit.openAt(at, at.x, at.y), 9000), "no bus comes");
+  assert.ok(until(() => transit.openAt(at, 0) ?? transit.openAt(at, 1), 9000), "no bus comes");
   step();
-  assert.ok(written.includes("Board · $3.500"));
+  const up = transit.openAt(at, 0), rideY = travelY - (up ? 152 : 76), way = transit.terminal(up ?? transit.openAt(at, 1)).name;
+  assert.ok(written.includes(`To ${way} · $3.500`));
   tapAt(x, rideY);
   step(2);
   const bus = transit.buses.find((b) => b.x === centre().x && b.y === centre().y);
@@ -633,8 +634,13 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   step(2);
   assert.ok(written.includes("You are here") && pushed() === 0);
   tapAt(view.viewW / 2, view.viewH / 2 - 4 * 44 + 44 * (far + 1.5));
+  // The streets are filled once, after the jump of the clock and at the new place, and nothing has shown of it yet.
+  const { fill } = citizens, fills = [];
+  citizens.fill = (area) => { fills.push([clock.ms - before, Math.abs(centre().x - stops[far].x) < 8 * 32, area.x < centre().x && area.x + area.w > centre().x]); fill(area); };
   assert.ok(until(() => !ride.busy, 60));
-  assert.ok(clock.ms - before > 60000 && wallet.balance === had - 7000);
+  citizens.fill = fill;
+  assert.ok(fills.length === 1 && fills[0][0] > 40000 && fills[0][1] && fills[0][2], `${fills}`);
+  assert.ok(clock.ms - before < 41000 && wallet.balance === had - 7000);
   step(30);
   assert.ok(Math.abs(centre().y - stops[far].y) < 16 && Math.abs(centre().x - stops[far].x) < 8 * 32 && Math.abs(__g.cam.x - centre().x) < 700);
   assert.ok(citizens.count > 5 && city.traffic.cars.some((c) => c.placed && Math.hypot(c.x - centre().x, c.y - centre().y) < 1200), "an empty city there");
