@@ -189,7 +189,6 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   // Puts them at (x, y) if it is free sidewalk; with `door`, coming out of it.
   function place(r, x, y, area, view, door = null) {
     if (!inside(area, x, y) || (!door && !eager && inside(view, x, y)) || !citizens.room(x, y)) return false;
-    if (citizens.count >= citizens.limit) { makeRoom(r, view); return false; }
     const p = citizens.come(r.id, x, y, door);
     if (!p) return false;
     r.p = p; r.x = p.x; r.y = p.y;
@@ -197,7 +196,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
   const fromMiddle = (view, x, y) => Math.sqrt((x - view.x - view.w / 2) ** 2 + (y - view.y - view.h / 2) ** 2);
   // Somebody out of view and clearly further off gives up their place, from the next update on; whoever is only there to fill the streets, first.
-  // Not those on their way in to where they should have been already.
+  // Not those on their way in to where they should have been already. Whether there was one.
   function makeRoom(r, view) {
     let last = null, most = r.far + NEARER;
     for (let i = 0; i < citizens.count; i++) {
@@ -205,6 +204,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (far > most && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
     }
     if (last) citizens.leave(last);
+    return !!last;
   }
   // Those who are due in the area and not there, the nearest to the middle of the view first.
   const due = [], nearest = (a, b) => a.far - b.far;
@@ -219,7 +219,11 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       due.push(r);
     }
     due.sort(nearest);
-    for (let i = 0; i < due.length; i++) enter(due[i], area, view);
+    for (let i = 0; i < due.length; i++) {
+      const r = due[i];
+      if (citizens.count < citizens.limit) enter(r, area, view);
+      else if (now >= r.asked) { if (!makeRoom(r, view)) return; r.asked = now + 2000; } // once: there may be no room for them all the same
+    }
   }
 
   // Along the way of a stage: where own time has them, or as near as there is room. In view already: back to where they were last out of
@@ -306,7 +310,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
 
   // ---- Who is near
-  function record(id) { const r = { id, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, far: 0, mark: 0, tries: 0, waited: 0, ahead: 0, stray: false, dog: false }; lives.set(id, r); return r; }
+  function record(id) { const r = { id, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, stray: false, dog: false }; lives.set(id, r); return r; }
   // The timetable is asked with squares as high as the area, side by side.
   function gather(area) {
     const wide = area.w >= area.h, r = Math.min(area.w, area.h) / 2 + AHEAD, long = Math.max(area.w, area.h) / 2 + AHEAD, cx = area.x + area.w / 2, cy = area.y + area.h / 2, n = Math.ceil(long / r);

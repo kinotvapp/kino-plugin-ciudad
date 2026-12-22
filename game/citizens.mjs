@@ -315,7 +315,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       if (o === p) continue;
       if (claims(o, i)) return false;
       if (!claims(o, j)) continue;
-      if (q || o.move !== IDLE || (o.curb >= 0 && !(p.way && o.real))) return false;
+      if (q || o.move !== IDLE || (o.curb >= 0 && !(p.way && !driven(p)))) return false;
       q = o;
     }
     if (!q || !inside(bounds, Math.min(c, c2) * tile, Math.min(r, r2) * tile) || !inside(bounds, Math.max(c, c2) * tile + tile - 1, Math.max(r, r2) * tile + tile - 1)) return false;
@@ -410,23 +410,24 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     return false;
   }
 
-  // Whose cell is ahead of p, so to speak: the one walking with them keeps to their side, or behind. The cell p would like, their own to stay in
-  // it, -1 when they had better follow their way by themselves.
+  // The second of two keeps beside the first where there is pavement for it. The cell p steps to for that, their own to stay in it, -1 to
+  // follow their way by themselves, which is the same: behind.
   function beside(p, i) {
     const q = p.mate;
-    if (!q || p.leads || q.id !== p.mateId || !q.way || q.lost || driven(q) || !(going(q) || q.move === IDLE) || q.move === DOORWAY) return -1;
-    const j = q.move === IDLE ? cellAt(q.x, q.y) : cellAt(q.tx, q.ty), c = i % cols, r = Math.floor(i / cols), d = q.dir & 6, dx = DX[d], dy = DY[d];
+    if (!q || p.leads || q.id !== p.mateId || !q.way || q.lost || driven(q) || !(going(q) || q.move === IDLE)) return -1;
+    const j = q.move === IDLE ? cellAt(q.x, q.y) : cellAt(q.tx, q.ty), d = q.dir & 6, dx = DX[d], dy = DY[d], on = dy * cols + dx;
     // Over the street with them, by the lane beside theirs.
-    if ((q.curb >= 0 || kinds[j] === CROSS) && kind(c + dx, r + dy) === CROSS && kinds[i] === WALK && i !== cellAt(q.x, q.y)) return i + dy * cols + dx;
+    if ((q.curb >= 0 || kinds[j] === CROSS) && kinds[i + on] === CROSS && kinds[i] === WALK && i !== cellAt(q.x, q.y)) return i + on;
     if (kinds[j] !== WALK) return -1;
-    const jc = j % cols, jr = Math.floor(j / cols);
-    let best = -1, least = Infinity;
-    for (let k = -1; k <= 1; k++) { // left and right of them; or behind, which is worse
-      const c2 = k ? jc + dy * k : jc - dx, r2 = k ? jr + dx * k : jr - dy, far = Math.abs(c2 - c) + Math.abs(r2 - r) + (k ? 0 : 0.5);
-      if (kind(c2, r2) !== WALK || far >= least || (r2 * cols + c2 !== i && !vacant(p, r2 * cols + c2, i))) continue;
-      least = far; best = r2 * cols + c2;
+    let best = -1, least = 6;
+    for (let k = -1; k <= 1; k += 2) { // to their left and to their right
+      const side = (dx * cols + dy) * k, there = j + side, c = there % cols - i % cols, r = Math.floor(there / cols) - Math.floor(i / cols);
+      const along = c * dx + r * dy, across = c * dy + r * dx, far = Math.abs(along) + Math.abs(across);
+      if (kinds[there] !== WALK || far >= least) continue;
+      const to = across ? i + Math.sign(across) * (dx * cols + dy) : along > 0 ? i + on : i;
+      if (to !== i && (kinds[to] !== WALK || !vacant(p, to, i))) continue;
+      least = far; best = to;
     }
-    if (best < 0 || least >= 2) return -1; // one step away, straight
     return best;
   }
 
