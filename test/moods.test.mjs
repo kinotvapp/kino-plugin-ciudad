@@ -27,7 +27,7 @@ test("struck: angry 24 hours if they fight, scared 36 if they run; sad 8", () =>
   const at = clock.ms;
   assert.deepEqual(kinds(), ["angry:fight", "sad:fight"]);
   assert.deepEqual(kinds(1, { flees: true }), ["scared:fight", "sad:fight"]);
-  assert.deepEqual(mood()[0], { kind: "angry", since: at, left: 24 * HOUR, cause: "fight", where: { es: "Restrepo", en: "Restrepo" } });
+  assert.deepEqual(mood()[0], { kind: "angry", since: at, left: 24 * HOUR, cause: "fight", by: "kino", where: { es: "Restrepo", en: "Restrepo" } });
   clock.ms = at + 8 * HOUR - 1;
   assert.deepEqual(kinds(), ["angry:fight", "sad:fight"]);
   clock.ms = at + 8 * HOUR;
@@ -69,11 +69,29 @@ test("who ends up running or beaten is scared; who wins is angry", () => {
 test("the partner is sad for as long as they are, and it comes last", () => {
   const { memory, mood, kinds, clock } = setup();
   memory.note(0, "hit", "Chicó");
-  assert.deepEqual(mood(5, { spouse: 0 }), [{ kind: "sad", since: clock.ms, left: 8 * HOUR, cause: "spouse", where: "Chicó" }]);
+  assert.deepEqual(mood(5, { spouse: 0 }), [{ kind: "sad", since: clock.ms, left: 8 * HOUR, cause: "spouse", by: "kino", where: "Chicó" }]);
   clock.ms += 1000;
   memory.note(5, "hit");
   memory.note(5, "ran_away");
   assert.deepEqual(kinds(5, { spouse: 0 }), ["scared:fight", "sad:fight", "sad:spouse"]);
   clock.ms += 8 * HOUR;
   assert.deepEqual(kinds(5, { spouse: 0 }), ["scared:fight"]);
+});
+
+test("who it is about: one fear and one anger at most, each with whom", () => {
+  const { memory, mood, clock } = setup();
+  const told = (o) => mood(1, o).map((m) => `${m.kind}:${m.by}`);
+  memory.note(1, "hit", "Restrepo", 7);
+  assert.deepEqual(told(), ["angry:7", "sad:7"]);
+  clock.ms += 1000;
+  memory.note(1, "hit");
+  memory.note(1, "ran_away");
+  assert.deepEqual(told(), ["scared:kino", "angry:7", "sad:kino"]);
+  clock.ms += 1000;
+  memory.note(1, "hit", "Restrepo", 8); // the newest anger wins
+  assert.deepEqual(told(), ["scared:kino", "angry:8", "sad:8"]);
+  memory.note(1, "lost_to_kino", "Restrepo", 8);
+  assert.deepEqual(told(), ["scared:8", "angry:7", "sad:8"]);
+  memory.note(2, "hit", "Restrepo", 9);
+  assert.deepEqual(mood(3, { spouse: 2 }).map((m) => [m.kind, m.cause, m.by]), [["sad", "spouse", 9]]);
 });

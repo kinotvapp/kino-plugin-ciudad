@@ -197,3 +197,36 @@ test("on the game's clock: a day is 1 440 000, and the saved time keeps the game
   await again.load();
   assert.deepEqual(again.of(1), m.of(1));
 });
+
+test("who did it: Kino unless said, and two offenders are two memories", async () => {
+  const { m, make, writes, disk } = setup();
+  m.note(1, "hit", "Restrepo");
+  m.note(1, "hit", "Restrepo", 7);
+  m.note(1, "hit", "Restrepo", 0);
+  m.note(1, "hit", undefined, 7);
+  m.note(1, "hit", "Restrepo", "kino");
+  for (const bad of ["freddy", -1, 1.5, null, {}]) m.note(1, "hit", "Restrepo", bad);
+  assert.deepEqual(m.of(1).map((e) => [e.by, e.n]), [["kino", 2], [7, 2], [0, 1]]);
+  await m.save(true);
+  const rows = JSON.parse(writes[0]).p[0][1];
+  assert.deepEqual(rows.map((r) => [r.length, r[4]]), [[4, undefined], [5, 7], [5, 0]], "kino is not written");
+  const again = make();
+  await again.load();
+  assert.deepEqual(again.of(1), m.of(1));
+  const noted = make();
+  noted.note(1, "hit", "Restrepo", 7);
+  await noted.load();
+  assert.deepEqual(noted.of(1).map((e) => [e.by, e.n]), [[7, 3], ["kino", 2], [0, 1]]);
+  disk.set("ciudad.memory", JSON.stringify({ v: 1, p: [[1, [[1, 5, 1, null, "freddy"], [1, 5, 1]]]] }));
+  const tampered = make();
+  await tampered.load();
+  assert.deepEqual(tampered.of(1).map((e) => e.by), ["kino"]);
+});
+
+test("feels is about Kino only", () => {
+  const { m } = setup();
+  m.note(1, "hit", "Restrepo", 7); m.note(1, "lost_to_kino", "Restrepo", 7);
+  assert.equal(m.feels(1), 0);
+  m.note(1, "hit");
+  assert.equal(m.feels(1), -2);
+});

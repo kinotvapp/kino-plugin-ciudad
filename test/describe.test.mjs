@@ -347,3 +347,42 @@ test("pets, and the grass", () => {
   assert.ok(full("es", { where: { ...where, on: "grass" } }).facts.includes("en el pasto"));
   assert.ok(full("en", { where: { ...where, on: "grass" } }).facts.includes("on the grass"));
 });
+
+const freddy = { id: 7001, first: "Freddy", last: "Rojas", sex: "m" };
+async function struck(by, ...events) {
+  const m = await memoryWith();
+  for (const what of events) m.note(person.id, what, "el parque", by);
+  return m;
+}
+
+test("what another citizen did is named, and is not Kino's", async () => {
+  for (const [nerve, es, line, en] of [
+    ["brave", "Le tiene rabia a Freddy, que le pegó en el parque.", "Brava con Freddy", "She is angry at Freddy, who hit her in el parque."],
+    ["shy", "Le tiene miedo a Freddy, que le pegó en el parque.", "Le tiene miedo a Freddy", "She is afraid of Freddy, who hit her in el parque."],
+  ]) {
+    const who = { ...rosa, nerve }, memory = await struck(7001, "hit");
+    const a = full("es", { who, memory, people: [freddy] }), b = full("en", { who, memory, people: [freddy] });
+    assert.ok(a.facts.includes(es), a.facts);
+    assert.ok(b.facts.includes(en), b.facts);
+    assert.equal(a.card[1], line);
+    for (const s of ["Nunca ha tratado con Kino.", "También recuerda: Freddy le pegó (en el parque, hace un rato).", "Está triste por la pelea con Freddy.", "habla de Freddy"]) assert.ok(a.facts.includes(s), `${s}\n${a.facts}`);
+    assert.doesNotMatch(a.facts + a.card.join("|"), /De Kino recuerda|Con Kino|Kino le/);
+  }
+});
+
+test("somebody not at hand is another neighbour", async () => {
+  const memory = await struck(5555, "hit", "beat_kino");
+  const es = full("es", { memory }), en = full("en", { memory });
+  for (const s of ["Le tiene rabia a otro vecino, que le pegó", "Le ganó una pelea a otro vecino", "Otro vecino le pegó"]) assert.ok(es.facts.includes(s), `${s}\n${es.facts}`);
+  assert.equal(es.card[1], "Brava con otro vecino");
+  assert.ok(en.facts.includes("angry at another neighbour"), en.facts);
+  assert.doesNotMatch(es.facts, /orgullosa/);
+});
+
+test("Kino still counts beside somebody else's blow", async () => {
+  const memory = await struck(7001, "hit");
+  memory.note(person.id, "talked", "el parque");
+  const { facts, card } = full("es", { memory, people: [freddy] });
+  assert.ok(facts.includes("De Kino recuerda: Habló con Kino") && facts.includes("Kino le cae bien."), facts);
+  assert.ok(card.includes("Con Kino: le cae bien"), card.join("|"));
+});

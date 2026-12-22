@@ -49,12 +49,16 @@ const WORDS = {
     // days: game calendar days gone by.
     ago: (ms, days) => ms < WHILE_MS ? "hace un rato" : !days ? "hace unas horas" : days === 1 ? "ayer" : `hace ${days} días`,
     mood: {
-      angry: (woman) => `Está ${woman ? "brava" : "bravo"} con Kino: Kino le pegó`, scared: () => "Le tiene miedo a Kino: Kino le pegó", sad: () => "Está triste por la pelea con Kino",
+      angry: (woman, by, at) => by ? `Le tiene rabia a ${by}, que le pegó${at}` : `Está ${woman ? "brava" : "bravo"} con Kino: Kino le pegó`,
+      scared: (woman, by, at) => by ? `Le tiene miedo a ${by}, que le pegó${at}` : "Le tiene miedo a Kino: Kino le pegó",
+      sad: (woman, by) => `Está triste por la pelea con ${by || "Kino"}`,
       spouse: (name, partner) => `Está triste: a ${name ? `${name}, su ${partner},` : "su pareja"} le pegaron`,
     },
-    moodShort: { angry: (woman) => `${woman ? "Brava" : "Bravo"} con Kino`, scared: () => "Le tiene miedo a Kino", sad: () => "Triste por la pelea con Kino", spouse: (name) => `Triste: a ${name || "su pareja"} le pegaron` },
+    moodShort: { angry: (woman, by) => `${woman ? "Brava" : "Bravo"} con ${by || "Kino"}`, scared: (woman, by) => `Le tiene miedo a ${by || "Kino"}`, sad: (woman, by) => `Triste por la pelea con ${by || "Kino"}`, spouse: (name) => `Triste: a ${name || "su pareja"} le pegaron` },
+    stranger: "otro vecino", also: "También recuerda",
+    theirs: { bumped: (by, woman) => `${cap(by)} se tropezó con ${woman ? "ella" : "él"}`, hit: (by) => `${cap(by)} le pegó`, beat_kino: (by) => `Le ganó una pelea a ${by}`, lost_to_kino: (by) => `Perdió una pelea con ${by}`, ran_away: (by) => `Salió corriendo de ${by}`, saw_fight: (by) => `Vio a ${by} peleando`, talked: (by) => `Habló con ${by}` },
     partner: ["esposa", "esposo"],
-    manner: { angry: "Cuando habla de Kino se le nota la rabia", scared: "Cuando habla de Kino le tiembla la voz", sad: "Habla bajito y sin muchas ganas" },
+    manner: { angry: (by) => `Cuando habla de ${by || "Kino"} se le nota la rabia`, scared: (by) => `Cuando habla de ${by || "Kino"} le tiembla la voz`, sad: () => "Habla bajito y sin muchas ganas" },
     pet: (pet, coat) => `Tiene ${{ dog: ["una perra", "un perro"], cat: ["una gata", "un gato"] }[pet.kind][pet.sex === "f" ? 0 : 1]}${coat ? ` ${coat}` : ""}`, noPet: () => "No tiene mascota",
     years: (n) => `${n} años`,
     who: (name, age, woman) => `${name} es ${woman ? "una mujer" : "un hombre"}${age ? ` de ${age} años` : ""}`,
@@ -101,12 +105,16 @@ const WORDS = {
     times: (n) => `${n} times`, at: "in",
     ago: (ms, days) => ms < WHILE_MS ? "a while ago" : !days ? "a few hours ago" : days === 1 ? "yesterday" : `${days} days ago`,
     mood: {
-      angry: (woman) => `${woman ? "She" : "He"} is angry at Kino: Kino hit ${woman ? "her" : "him"}`, scared: (woman) => `${woman ? "She" : "He"} is afraid of Kino: Kino hit ${woman ? "her" : "him"}`, sad: (woman) => `${woman ? "She" : "He"} is sad about the fight with Kino`,
+      angry: (woman, by, at) => `${woman ? "She" : "He"} is angry at ${by ? `${by}, who hit ${woman ? "her" : "him"}${at}` : `Kino: Kino hit ${woman ? "her" : "him"}`}`,
+      scared: (woman, by, at) => `${woman ? "She" : "He"} is afraid of ${by ? `${by}, who hit ${woman ? "her" : "him"}${at}` : `Kino: Kino hit ${woman ? "her" : "him"}`}`,
+      sad: (woman, by) => `${woman ? "She" : "He"} is sad about the fight with ${by || "Kino"}`,
       spouse: (name, partner, woman) => `${woman ? "She" : "He"} is sad: ${name ? `${name}, ${woman ? "her" : "his"} ${partner},` : `${woman ? "her" : "his"} partner`} was hit`,
     },
-    moodShort: { angry: () => "Angry at Kino", scared: () => "Afraid of Kino", sad: () => "Sad after the fight with Kino", spouse: (name) => `Sad: ${name || "their partner"} was hit` },
+    moodShort: { angry: (woman, by) => `Angry at ${by || "Kino"}`, scared: (woman, by) => `Afraid of ${by || "Kino"}`, sad: (woman, by) => `Sad after the fight with ${by || "Kino"}`, spouse: (name) => `Sad: ${name || "their partner"} was hit` },
+    stranger: "another neighbour", also: "Also remembers",
+    theirs: { bumped: (by, woman) => `${cap(by)} bumped into ${woman ? "her" : "him"}`, hit: (by, woman) => `${cap(by)} hit ${woman ? "her" : "him"}`, beat_kino: (by, woman) => `${woman ? "She" : "He"} won a fight against ${by}`, lost_to_kino: (by, woman) => `${woman ? "She" : "He"} lost a fight to ${by}`, ran_away: (by, woman) => `${woman ? "She" : "He"} ran away from ${by}`, saw_fight: (by, woman) => `${woman ? "She" : "He"} saw ${by} fighting`, talked: (by, woman) => `${woman ? "She" : "He"} talked with ${by}` },
     partner: ["wife", "husband"],
-    manner: { angry: "Anger shows when talking about Kino", scared: "The voice shakes when talking about Kino", sad: "Speaks softly, without much spirit" },
+    manner: { angry: (by) => `Anger shows when talking about ${by || "Kino"}`, scared: (by) => `The voice shakes when talking about ${by || "Kino"}`, sad: () => "Speaks softly, without much spirit" },
     pet: (pet, coat, woman) => { const words = `${coat ? `${coat} ` : ""}${pet.kind}`; return `${woman ? "She" : "He"} has ${/^[aeiou]/i.test(words) ? "an" : "a"} ${words}`; }, noPet: (woman) => `${woman ? "She" : "He"} has no pet`,
     years: (n) => `${n}`,
     who: (name, age, woman) => `${name} is a ${woman ? "woman" : "man"}${age ? `, ${age} years old` : ""}`,
@@ -169,7 +177,9 @@ export function describe(person, { who, look, where, doing, memory, people, now 
   const doingNow = g(W.doing[doing]), zone = say(where?.zone?.name), home = say(who.lives?.name);
   const near = (where?.near ?? []).slice(0, 3).map((n) => ({ kind: n.kind, name: say(n.name), metres: n.metres, dir: W.dir[n.dir] })).filter((n) => n.name);
   const there = near.find((n) => n.metres === 0), around = near.filter((n) => n.metres !== 0); // at two at once: the first
-  const events = memory?.of(person.id) ?? [], feels = memory?.feels(person.id) ?? 0;
+  // What Kino did, and what others did: somebody's first name when they are at hand.
+  const all = memory?.of(person.id) ?? [], events = all.filter((e) => e.by === "kino"), feels = memory?.feels(person.id) ?? 0;
+  const nameOf = (id) => say((people ?? []).find((n) => n.id === id)?.first) || W.stranger;
 
   const address = who.lives?.address, plate = say(address?.plate), house = say(address?.text);
   const street = say(where?.street), outskirts = where?.zone?.outskirts && (say(where.zone.where) || W.outskirts);
@@ -179,16 +189,19 @@ export function describe(person, { who, look, where, doing, memory, people, now 
   const favoured = [favourites.colour, favourites.animal, favourites.food].filter(Boolean);
 
   const here = [zone && `${W.at} ${zone}`, street && W.onStreet(street), outskirts || (W.side[where?.side] && W.inSide(W.side[where.side])), there?.kind !== where?.on && W.on[where?.on]].filter(Boolean).join(", ");
-  const remembered = events.map((e) => {
+  const recall = (e) => {
     const days = Math.floor((e.at + e.ago) / DAY) - Math.floor(e.at / DAY);
     const extra = [e.n > 1 && e.what !== "neighbour_drowned" && W.times(e.n), say(e.where) && `${W.at} ${say(e.where)}`, W.ago(e.ago, days)].filter(Boolean).join(", ");
-    return `${g(W.events[e.what])} (${extra})`;
-  });
+    const told = e.by === "kino" ? g(W.events[e.what]) : W.theirs[e.what]?.(nameOf(e.by), woman);
+    return told && `${told} (${extra})`;
+  };
+  const remembered = events.map(recall), others = all.filter((e) => e.by !== "kino").map(recall).filter(Boolean);
   // How they are: the partner's sex gives the word for them; the first mood is the one that shows.
   const moods = memory ? moodOf(person.id, { memory, spouse: who.spouse, flees: who.nerve === "shy" }) : [];
   const partner = spouse ? say(spouse.first) : "", partnerWord = spouse && W.partner[spouse.sex === "f" ? 0 : 1];
-  const feeling = (m) => m.cause === "spouse" ? W.mood.spouse(partner, partnerWord, woman) : W.mood[m.kind](woman);
-  const top = moods[0], sore = top && top.kind !== "sad"; // angry or scared: then he is not said to be liked
+  const whom = (m) => m.by === "kino" ? "" : nameOf(m.by); // "" is Kino
+  const feeling = (m) => m.cause === "spouse" ? W.mood.spouse(partner, partnerWord, woman) : W.mood[m.kind](woman, whom(m), say(m.where) && ` ${W.at} ${say(m.where)}`);
+  const top = moods[0], sore = moods.some((m) => m.by === "kino" && m.kind !== "sad"); // then Kino is not said to be liked
   const liked = sore && feels >= 0;
   const pet = who.pet, petLine = pet === null ? W.noPet(woman)
     : (pet?.kind === "dog" || pet?.kind === "cat") && [W.pet(pet, say(pet.coat), woman), say(pet.name)].filter(Boolean).join(": ");
@@ -216,6 +229,7 @@ export function describe(person, { who, look, where, doing, memory, people, now 
     ...moods.map(feeling),
     memory?.complete && !events.length && W.never,
     labelled(W.remembers, remembered.slice(0, 4).join("; ")),
+    labelled(W.also, others.slice(0, 3).join("; ")),
     events.length && !liked && g(W.feels[feels + 3][0]),
     feels >= 0 && events.some((e) => e.what === "beat_kino" && e.ago < PRIDE_MS) && g(W.proud),
     labelled(W.story, say(who.story)),
@@ -224,7 +238,7 @@ export function describe(person, { who, look, where, doing, memory, people, now 
     W.form[who.speech?.form],
     labelled(W.says, words.join(", ")),
     labelled(W.pace, say(who.speech?.pace)),
-    top && W.manner[top.kind],
+    top && W.manner[top.kind](top.cause === "spouse" ? "" : whom(top)),
     favoured.length && W.favourites(favourites, woman),
     labelled(W.likes, say(who.likes)),
     say(where?.zone?.about),
@@ -240,7 +254,7 @@ export function describe(person, { who, look, where, doing, memory, people, now 
   const at = [doingNow, zone].filter(Boolean).join(" · "), timed = [at, now?.text(lang)].filter(Boolean).join(" · ");
   const card = [
     who.age ? `${name}, ${W.years(who.age)}` : name,
-    top && (top.cause === "spouse" ? W.moodShort.spouse(partner) : W.moodShort[top.kind](woman)),
+    top && (top.cause === "spouse" ? W.moodShort.spouse(partner) : W.moodShort[top.kind](woman, whom(top))),
     [say(who.job?.title), civil && g(W[civil])].filter(Boolean).join(" · "),
     addressed && addressed.length <= LINE_MAX ? addressed : lives,
     timed.length <= LINE_MAX ? timed : at,

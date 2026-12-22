@@ -19,9 +19,11 @@ const FEELINGS = {
 const MORE = 0.5, TIMES = 4; // each repeat adds half as much again, up to the fourth
 const KEY = "ciudad.memory", MAX_BYTES = 40 * 1024, SAVE_MS = 5000;
 
+const NONE = Object.freeze([]);
 const cut = (s) => typeof s === "string" && s ? s.replace(/\s+/g, " ").slice(0, 40) : null;
 // A place is kept as a name, or as its [es, en] names.
 const pack = (w) => cut(w) ?? (cut(w?.es) && cut(w?.en) ? [cut(w.es), cut(w.en)] : null);
+const offender = (by) => by === "kino" || (Number.isInteger(by) && by >= 0);
 const unpack = (w) => Array.isArray(w) ? { es: w[0], en: w[1] } : w ?? undefined;
 export const place = (e) => unpack(e.where); // of what last() gives
 
@@ -43,8 +45,9 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
       const list = [];
       for (const e of row[1]) {
         if (!Array.isArray(e) || !Number.isInteger(e[0]) || !EVENTS[e[0]] || !Number.isFinite(e[1]) || !(e[2] >= 1)) continue;
-        const w = e[3];
-        list.push({ what: EVENTS[e[0]], at: e[1] * 1000, n: e[2], where: Array.isArray(w) ? pack({ es: w[0], en: w[1] }) : pack(w) });
+        const w = e[3], by = e[4] === undefined ? "kino" : e[4]; // written only when it was not Kino
+        if (!offender(by)) continue;
+        list.push({ what: EVENTS[e[0]], at: e[1] * 1000, n: e[2], by, where: Array.isArray(w) ? pack({ es: w[0], en: w[1] }) : pack(w) });
       }
       if (list.length) out.set(row[0], list.slice(0, each));
     }
@@ -56,7 +59,11 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     const rows = [], size = new TextEncoder();
     let bytes = 24;
     for (const [id, list] of [...people].reverse()) {
-      const row = JSON.stringify([id, list.map((e) => [EVENTS.indexOf(e.what), Math.floor(e.at / 1000), e.n, e.where ?? undefined])]);
+      const row = JSON.stringify([id, list.map((e) => {
+        const out = [EVENTS.indexOf(e.what), Math.floor(e.at / 1000), e.n, e.where];
+        if (e.by !== "kino") out.push(e.by);
+        return out;
+      })]);
       if ((bytes += size.encode(row).length + 1) >= MAX_BYTES) { forgot = true; break; }
       rows.push(row);
     }
@@ -67,7 +74,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   function merge(old) {
     for (const [id, list] of people) {
       for (const o of old.get(id) ?? []) {
-        const e = list.find((n) => n.what === o.what);
+        const e = list.find((n) => n.what === o.what && n.by === o.by);
         if (e) e.n += o.n; else list.push(o);
       }
       old.delete(id); old.set(id, list.slice(0, each));
@@ -98,9 +105,10 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   }
 
   return {
-    note(id, what, where) {
-      if (!FEELINGS[what]) return;
-      const list = people.get(id) ?? [], i = list.findIndex((e) => e.what === what), e = i < 0 ? { what, n: 0 } : list.splice(i, 1)[0];
+    /** by: who did it, "kino" or a person's id. */
+    note(id, what, where, by = "kino") {
+      if (!FEELINGS[what] || !offender(by)) return;
+      const list = people.get(id) ?? [], i = list.findIndex((e) => e.what === what && e.by === by), e = i < 0 ? { what, by, n: 0 } : list.splice(i, 1)[0];
       e.n++; e.at = now(); e.where = pack(where);
       list.unshift(e);
       if (list.length > each) list.pop();
@@ -108,25 +116,22 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
       trim();
       dirty = true;
     },
-    /** Newest first: { what, where, at, n, ago }. */
+    /** Newest first: { what, by, where, at, n, ago }. */
     of(id) {
       const t = now();
-      return (people.get(id) ?? []).map(({ what, where, at, n }) => {
+      return (people.get(id) ?? []).map(({ what, by, where, at, n }) => {
         const minute = Math.floor(at / 1000) * 1000; // what is saved: the game minute
-        return { what, where: unpack(where), at: minute, n, ago: Math.abs(t - minute) };
+        return { what, by, where: unpack(where), at: minute, n, ago: Math.abs(t - minute) };
       });
     },
-    /** The record of one event, or null, without a copy: read only. */
-    last(id, what) {
-      const list = people.get(id);
-      if (list) for (let i = 0; i < list.length; i++) if (list[i].what === what) return list[i];
-      return null;
-    },
+    /** Their records themselves, without a copy: read only. */
+    records: (id) => people.get(id) ?? NONE,
     age: (e) => Math.abs(now() - e.at),
-    /** -3 (hates or fears Kino) to 3 (likes him). */
+    /** -3 (hates or fears Kino) to 3 (likes him); what others did to them does not count. */
     feels(id) {
       let sum = 0;
-      for (const { what, at, n } of people.get(id) ?? []) {
+      for (const { what, by, at, n } of people.get(id) ?? []) {
+        if (by !== "kino") continue;
         const [weight, days] = FEELINGS[what], left = days ? 1 - Math.abs(now() - at) / (days * DAY) : 0; // abs: a clock that starts over
         if (left > 0) sum += weight * (1 + MORE * (Math.min(n, TIMES) - 1)) * Math.min(1, left);
       }
