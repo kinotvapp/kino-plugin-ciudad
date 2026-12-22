@@ -30,13 +30,13 @@ const FACE = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] }, INSIDE = 30; // f
 const OPEN = new Set(["park", "plaza", "court", "lake", "jetty", "gym", "playground"]);
 // How far from their place they stay, in cells, and at rest after one step in so many.
 const DOOR = [2, 1], STALL = [1, 1], ROUND = [4, 2], STROLL = [6, 8], BEAT = [7, 8];
-const NO_DOOR = new Set(["stall", "gasolinera", "stop", "away"]);
+const NO_DOOR = new Set(["stall", "gasolinera", "stop", "away", "street"]);
 const STROLLS = new Set(["dog", "running", "walk", "outing", "cycling", "stroll"]);
 
 /** routines, ways, citizens, places: as made by their modules; stops: those of ways. ids: everybody. who(id): whoIs. gone(id): drowned.
  *  roofed(c, r): is there a building on that cell? kinds, cols: the walk grid. */
 export function createPresence({ routines, ways, citizens, places, stops = [], ids, who, gone = () => false, roofed = () => false, kinds, cols, tile = 32 }) {
-  const table = routines.timetable(ids), all = new Set(ids), lives = new Map(), verdicts = new Map(), found = [], spot = { x: 0, y: 0, dir: 0 };
+  const table = routines.timetable(ids), all = new Set(ids), lives = new Map(), records = [], verdicts = new Map(), found = [], spot = { x: 0, y: 0, dir: 0 };
   let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false;
 
   // ---- Places
@@ -78,6 +78,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     r.way = r.ask = r.back = null; r.at = at; r.tries = 0; r.waited = 0; r.ahead = 0;
     if (!r.s) return;
     r.since = 0;
+    [r.range, r.rest] = about(s);
     r.dog = isDog(s) || (!!s.start && isDog(routines.stageAt(r, s.from - 1))); // home again with it, too
     if (walks(s)) r.ask = routines.askWay(r, s);
   }
@@ -112,7 +113,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   const mateOf = (r) => { const m = r.s?.with != null ? lives.get(r.s.with) : null; return m?.p && m.s && m.s.what === r.s.what && m.s.from === r.s.from && m.s.with === r.id ? m : null; };
 
   function settle(r) {
-    const { p, s } = r, [range, rest] = about(s), m = mateOf(r);
+    const { p, s, range, rest } = r, m = mateOf(r);
     if (m && m.id < r.id && !m.s.start && m.p.range) citizens.keep(p, m.p.x, m.p.y, 1, 2); // beside whom they are with
     else citizens.keep(p, s.place.x, s.place.y, range, rest);
   }
@@ -120,7 +121,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   function begin(r) {
     const { p, s } = r;
     if (!s || p.move === DOORWAY) return;
-    if (s.what === "bus" || (!walks(s) && nextTo(p, s.place, s.inside ? 0 : about(s)[0]))) return arrived(r);
+    if (s.what === "bus" || (!walks(s) && nextTo(p, s.place, s.inside ? 0 : r.range))) return arrived(r);
     citizens.halt(p); // until the way is there
   }
   function advance(r) { live(r, Math.max(r.at, r.s.to) + r.ahead); begin(r); }
@@ -149,7 +150,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
 
   function onStreet(r, dt, view, tick) {
     const { p } = r;
-    if (p.id !== r.id) { r.p = null; if (r.stray) lives.delete(r.id); return; } // in by a door, out of view, or recycled
+    if (p.id !== r.id) { r.p = null; if (r.stray) forget(r); return; } // in by a door, out of view, or recycled
     r.x = p.x; r.y = p.y; r.lies = p.out > 0 ? now + p.out : 0;
     if (p.move === DOORWAY) return;
     if (!r.s) {
@@ -181,7 +182,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (s.inside) { if ((r.waited += dt) > BUS_MS) walkOn(r); return; } // at a stop
     r.at += dt * (r.at < now ? HURRY : 1);
     if (r.at >= s.to) return advance(r);
-    if (!nextTo(p, s.place, about(s)[0] + 4)) citizens.halt(p); // driven off: back again
+    if (!nextTo(p, s.place, r.range + 4)) citizens.halt(p); // driven off: back again
     else if (tick && p.range === 1) settle(r); // keeps up with whom they are with
   }
 
@@ -221,7 +222,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   const due = [], nearest = (a, b) => a.far - b.far;
   function comeAll(area, view) {
     due.length = 0;
-    for (const r of lives.values()) {
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i];
       if (r.p || (!r.lies && (!r.s || r.s.inside || (walks(r.s) && !r.way)))) continue;
       let at = r;
       if (!r.lies) at = walks(r.s) ? ways.alongWay(r.way, r.way.length - left(r), spot) : r.s.place;
@@ -300,7 +302,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (r.p) citizens.send(r.p, r.way);
       return;
     }
-    const door = doorOf(s.place), [range] = about(s);
+    const door = doorOf(s.place), { range } = r;
     if (eager || !inside(view, s.place.x, s.place.y)) {
       const c = Math.floor(s.place.x / tile), row = Math.floor(s.place.y / tile), n = 2 * range + 1, first = hash(1, r.id, 60) % (n * n);
       for (let k = 0; k < n * n; k++) {
@@ -322,7 +324,9 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
 
   // ---- Who is near
-  function record(id) { const r = { id, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, stray: false, dog: false }; lives.set(id, r); return r; }
+  function record(id) { const r = { id, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, range: 0, rest: 0, stray: false, dog: false }; lives.set(id, r); records.push(r); return r; }
+  // From the end of the list to its beginning while going through it: the last one takes the place of whoever goes.
+  function forget(r) { lives.delete(r.id); records[records.indexOf(r)] = records.at(-1); records.pop(); }
   // The timetable is asked with squares as high as the area, side by side.
   function gather(area) {
     const wide = area.w >= area.h, r = Math.min(area.w, area.h) / 2 + AHEAD, long = Math.max(area.w, area.h) / 2 + AHEAD, cx = area.x + area.w / 2, cy = area.y + area.h / 2, n = Math.ceil(long / r);
@@ -331,7 +335,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       const off = (2 * k + 1 - n) * (long - r) / Math.max(1, n - 1);
       for (let i = 0, count = table.near(cx + (wide ? off : 0), cy + (wide ? 0 : off), r, now, found); i < count; i++) if (!gone(found[i])) (lives.get(found[i]) ?? record(found[i])).mark = round;
     }
-    for (const r of lives.values()) if (r.mark !== round && !r.p && !r.lies && now - r.at < 2 * ASK_MS) lives.delete(r.id);
+    for (let i = records.length - 1; i >= 0; i--) { const r = records[i]; if (r.mark !== round && !r.p && !r.lies && now - r.at < 2 * ASK_MS) forget(r); }
   }
   // Whoever only fills the streets, once it is known where they should be: off they go.
   function adopt(p) {
@@ -356,7 +360,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     /** Every frame, after citizens.update. ms: the clock's; area: where people live; view: what the camera shows and a margin; unseen: the
      *  screen is black. */
     update(dt, ms, area, view, unseen = false) {
-      if (Math.abs(ms - now) > 60000) for (const r of lives.values()) if (r.p) r.stray = true; else lives.delete(r.id); // the clock was set
+      if (Math.abs(ms - now) > 60000) for (let i = records.length - 1; i >= 0; i--) if (records[i].p) records[i].stray = true; else forget(records[i]); // the clock was set
       now = ms;
       stages = STAGES; states = STATES;
       table.step(ms, unseen ? UNSEEN : table.ready(Math.floor(ms / DAY)) ? OTHER_DAYS : FIRST_DAY, area.x + area.w / 2, area.y + area.h / 2);
@@ -364,13 +368,14 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       const tick = sinceTick >= TICK_MS, passed = sinceTick;
       if (tick) sinceTick = 0;
       if (sinceAsk >= ASK_MS) { sinceAsk = 0; gather(area); }
-      for (const r of lives.values()) {
+      for (let i = records.length - 1; i >= 0; i--) {
+        const r = records[i];
         if (r.p) onStreet(r, dt, view, tick);
         else { if (tick) drift(r, passed); renew(r); search(r); if (r.back) search(r.back); }
       }
       if (!tick) return;
       comeAll(area, view);
-      for (const r of lives.values()) if (r.p?.id === r.id && r.s) pairUp(r);
+      for (let i = 0; i < records.length; i++) { const r = records[i]; if (r.p?.id === r.id && r.s) pairUp(r); }
       for (let i = 0; i < citizens.count; i++) adopt(citizens.at(i));
     },
     /** Everybody who is about in the area, at once and in view too: the camera has not been there. */
@@ -378,7 +383,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       eager = true;
       stages = states = Infinity;
       gather(area);
-      for (const r of lives.values()) if (!r.p) { r.look = 0; renew(r); search(r); }
+      for (const r of records) if (!r.p) { r.look = 0; renew(r); search(r); }
       comeAll(area, view);
       eager = false;
     },
@@ -397,8 +402,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     /** Something happened to them that changes their day (`changes` of routines.mjs says what): asked again as soon as it is worked out. */
     changed(id, at = now) {
       table.again(id);
-      if (gone(id)) return void lives.delete(id); // the drowned have no day
       const r = lives.get(id);
+      if (r && gone(id)) return forget(r); // the drowned have no day
       if (r) { r.s = null; r.since = at; r.look = 0; r.ask = r.way = null; r.stray = false; if (r.p) citizens.halt(r.p); }
     },
     /** Where somebody is, the one answer: { x, y, inside, stage }, in the streets or not; null for the drowned. */

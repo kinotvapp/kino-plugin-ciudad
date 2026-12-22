@@ -6,11 +6,11 @@ import { createPresence } from "../game/presence.mjs";
 import { createWays } from "../game/ways.mjs";
 
 const { SOLID, ROAD, WALK } = KIND, MIN = 1000, DAY = 1440 * MIN, NINE = 9 * 60 * MIN;
-const COLS = 200, ROWS = 24, kinds = new Uint8Array(COLS * ROWS).fill(SOLID);
-for (let c = 0; c < COLS; c++) { kinds[4 * COLS + c] = WALK; kinds[5 * COLS + c] = ROAD; } // a street of houses, 200 cells long
-for (let r = 6; r < 12; r++) for (let c = 90; c < 110; c++) kinds[r * COLS + c] = WALK; // a park across the road
-for (let c = 60; c < 90; c++) kinds[7 * COLS + c] = WALK;
-for (let r = 5; r < 8; r++) kinds[r * COLS + 60] = WALK; // the way there: at column 60, no street to cross
+const COLS = 200, ROWS = 24, GROUND = new Uint8Array(COLS * ROWS).fill(SOLID);
+for (let c = 0; c < COLS; c++) { GROUND[4 * COLS + c] = WALK; GROUND[5 * COLS + c] = ROAD; } // a street of houses, 200 cells long
+for (let r = 6; r < 12; r++) for (let c = 90; c < 110; c++) GROUND[r * COLS + c] = WALK; // a park across the road
+for (let c = 60; c < 90; c++) GROUND[7 * COLS + c] = WALK;
+for (let r = 5; r < 8; r++) GROUND[r * COLS + 60] = WALK; // the way there: at column 60, no street to cross
 const at = (c, r = 4) => ({ x: c * 32 + 16, y: r * 32 + 16 });
 const house = (c) => ({ kind: "home", ...at(c) }), shop = (c) => ({ kind: "tienda", ...at(c), door: { x: at(c).x, y: 128 } }), PARK = { kind: "park", ...at(100, 9), cells: 120 }, STOP = { kind: "stop", ...at(110) };
 const homes = Array.from({ length: 100 }, (_, i) => ({ ...house(2 * i), door: { x: at(2 * i).x, y: 128 }, face: "s" }));
@@ -20,12 +20,17 @@ const indoors = (what, place, from, to) => stage(what, place, from, to, { inside
 const walk = (start, place, from, more = {}) => stage("way", place, from, from + Math.ceil((Math.abs(start.x - place.x) + Math.abs(start.y - place.y)) / 80), { start, for: { what: "work", place }, ...more });
 
 // days: id -> stages; the first and the last go on for ever. known(id): is their day worked out? Kino's camera looks at column `cam`.
-function world(days, { known = () => true, gone = () => false, cam = 100, limit = 32, mayCross, w = 960 } = {}) {
+function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [] } = {}) {
+  const kinds = Uint8Array.from(GROUND);
+  for (const c of cross) kinds[5 * COLS + c] = kinds[5 * COLS + c + 1] = KIND.CROSS; // and under it the lane beside the houses across
+  if (cross.length) for (let c = 0; c < COLS; c++) kinds[6 * COLS + c] = WALK;
   const ways = createWays({ cols: COLS, rows: ROWS, kinds, stops: [] }), citizens = createCitizens({ cols: COLS, rows: ROWS, kinds, next: ways.nextCell, perSector: 3, fills: (id) => presence.fills(id), mayCross });
   citizens.limit = limit;
-  const ids = Object.keys(days).map(Number), again = [], said = [], asked = { step: [] };
+  const { come } = citizens;
+  citizens.come = (...a) => { const p = come.apply(citizens, a); if (p) asked.came++; return p; };
+  const ids = Object.keys(days).map(Number), again = [], said = [], asked = { step: [], at: [], came: 0 };
   const routines = {
-    stageAt({ id }, ms) { assert.ok(!gone(id), "the day of somebody who drowned"); return known(id) ? days[id].find((s) => ms < s.to) ?? days[id].at(-1) : { what: "home", place: days[id][0].place, from: 0, to: 1e12, inside: true, simple: true }; },
+    stageAt({ id }, ms) { assert.ok(!gone(id), "the day of somebody who drowned"); asked.at.push(ms); return known(id) ? days[id].find((s) => ms < s.to) ?? days[id].at(-1) : { what: asleep ? "sleep" : "home", place: days[id][0].place, from: 0, to: 1e12, inside: true, simple: true }; },
     dayOf({ id }) { return known(id) ? days[id] : [{ simple: true }]; },
     askWay({ id }, s) { const out = { way: null, run() { out.way = ways.wayBetween(s.start, s.place, Math.min(id, s.with ?? id)); return true; } }; return out; },
     sayStage({ id }, ms) { said.push([id, ms]); return { es: `${id} ${this.stageAt({ id }, ms).what}`, en: "" }; },
@@ -74,6 +79,8 @@ test("before their house in the morning: they come out of the door, walk to work
   assert.ok(g.ms - r.at > 1500 && g.ms - r.at < 9000, `${g.ms - r.at} ms behind`);
   assert.ok(g.run(60000, () => !g.people.length) > 0, "never gets there");
   assert.deepEqual([g.presence.where(7).inside, g.presence.where(7).stage.what], [true, "work"]);
+  g.run(20000);
+  assert.equal(g.presence.lives.size, 0, "whoever is in is remembered for good");
   assert.deepEqual(g.bad, []);
 });
 
@@ -111,6 +118,7 @@ test("out of view they catch up: level again before long, and at work in time fo
   assert.ok(g.run(30000, () => !r.p) > 0, "never leaves");
   const late = g.ms - r.at;
   assert.ok(late > 3000, `${late}`);
+  assert.equal(r.p, null);
   g.run(late / 3 + 300);
   assert.ok(!g.presence.lives.has(7) || g.ms - r.at < 200, `${g.ms - r.at} ms behind still`);
   assert.deepEqual(g.bad, []);
@@ -132,7 +140,9 @@ test("at a stop nobody vanishes while somebody looks: they wait, walk on, and ta
   assert.ok(g.run(30000, () => g.presence.lives.get(4)?.s?.what === "bus") > 0);
   g.run(12000);
   assert.ok(g.find(4) && g.seen(g.find(4)), "gone in full view");
-  assert.ok(g.run(60000, () => !g.find(4)) > 0, "waits for ever");
+  let last = null;
+  assert.ok(g.run(60000, () => { const p = g.find(4); if (p) last = p.x; return !p; }) > 0, "waits for ever");
+  assert.ok(last >= g.view.x + g.view.w && last < g.view.x + g.view.w + 40, `still about where nobody looks: ${last} of ${g.view.x + g.view.w}`);
   assert.deepEqual(g.bad, []);
 });
 
@@ -179,6 +189,7 @@ test("what happens to them changes their day: as soon as it is known they turn r
   assert.deepEqual(g.again, [7]);
   g.run(1000);
   g.citizens.release(p);
+  assert.ok(g.asked.at.includes(NINE + 9000), "asked for another moment than that of the blow");
   assert.ok(g.run(40000, () => !g.find(7)) > 0, "never home");
   assert.ok(g.presence.where(7).inside && g.presence.where(7).stage.what === "home" && x > at(92).x);
   assert.deepEqual(g.bad, []);
@@ -226,6 +237,7 @@ test("no more than the limit: the nearest stay, the furthest out of view gives w
   const g = world(days, { limit: 16, w: 640 });
   g.run(15000);
   assert.ok(g.citizens.count <= 16);
+  assert.ok(g.asked.came < 40, `${g.asked.came} times: they push each other out`);
   for (let i = 0; i < 20; i++) if (Math.abs(70 + 2 * i - 100) < 9) assert.ok(g.find(i + 1), `${70 + 2 * i} is missing`);
   assert.deepEqual(g.bad, []);
 });
@@ -249,6 +261,11 @@ test("two who go together set off together and are never far apart", () => {
   g.run(14000, () => { const p = g.find(7), q = g.find(8); if (p?.way && q?.way) { n++; most = Math.max(most, Math.hypot(p.x - q.x, p.y - q.y)); } });
   assert.ok(n > 300 && most < 110, `${n} ${most}`);
   assert.equal(g.find(8).mate, g.find(7));
+  // Each on their own once their days part.
+  g.days[7] = g.days[7].map((x) => ({ ...x, with: undefined })); g.days[8] = g.days[8].map((x) => ({ ...x, with: undefined }));
+  g.presence.changed(7); g.presence.changed(8);
+  g.run(1000);
+  assert.deepEqual([g.find(8).mate, g.find(7).mate, g.find(7).leads], [null, null, false]);
 });
 
 test("the dog is out when the stage says so, and on the way home", () => {
@@ -283,4 +300,104 @@ test("the timetable gets a share of each frame: more on the first day, far more 
   g.presence.update(20, g.ms, g.area, g.view);
   g.presence.warm(g.ms, 0, 0, 5);
   assert.deepEqual(g.asked.step, [400, 4000, 200, 5]);
+});
+
+test("whoever is more than half a minute behind hurries", () => {
+  const days = { 7: toWork(7, 1, 92, 120) }, g = world(days);
+  g.run(3000);
+  const p = g.find(7);
+  assert.equal(p.haste, 1);
+  g.citizens.hold(p);
+  g.run(40000);
+  g.citizens.release(p);
+  g.run(3000);
+  assert.ok(p.haste > 1.2);
+  const x = p.x;
+  g.run(1000);
+  assert.ok(p.x - x > p.pace * 1.2, `${p.x - x} of ${p.pace}`);
+});
+
+test("whoever gets off at a stop in view comes walking from another", () => {
+  const g = world({ 4: [indoors("work", shop(120), -999, -10), stage("bus", STOP, -10, 1, { inside: true, start: at(180), for: { what: "home" } }), walk(STOP, house(96), 1), indoors("home", house(96), 40, 1e6)] });
+  let first = null;
+  assert.ok(g.run(40000, () => { first ??= g.find(4) && { x: g.find(4).x }; return !!first; }) > 0, "never comes");
+  assert.ok(first.x > g.view.x + g.view.w || first.x < g.view.x);
+  assert.ok(g.run(90000, () => !g.find(4)) > 0);
+  assert.deepEqual(g.bad, []);
+});
+
+test("a stay in view whose way there was in view as well: from the way before it", () => {
+  const first = walk(house(160), { kind: "street", ...at(104) }, -60), second = walk({ kind: "street", ...at(104) }, { kind: "street", ...at(98) }, -20);
+  const g = world({ 6: [indoors("home", house(160), -999, -60), first, stage("goal", { kind: "street", ...at(104) }, (first.to - NINE) / MIN, -20), second, stage("goal", { kind: "street", ...at(98) }, (second.to - NINE) / MIN, 200), indoors("home", house(98), 200, 1e6)] });
+  assert.ok(g.run(60000, () => !!g.find(6)?.range) > 0, "never seen");
+  assert.ok(Math.abs(g.find(6).x - at(98).x) < 100 && g.ms - g.presence.lives.get(6).at < 25000);
+  assert.deepEqual(g.bad, []);
+});
+
+test("driven off from where they stay, they come back to it", () => {
+  const g = world({ 5: [stage("near", house(100), -5, 400, { key: "door" }), indoors("home", house(100), 400, 1e6)] });
+  g.run(8000);
+  const p = g.find(5);
+  g.citizens.flee(p, p.x - 40, p.y, 3000);
+  g.run(3000);
+  assert.ok(p.x > at(107).x, "did not run");
+  assert.ok(g.run(40000, () => Math.abs(p.x - at(100).x) < 80 && p.range === 2) > 0, "stays where he drove them");
+});
+
+test("a filler whose place is near goes there and lives their day from then on", () => {
+  let known = false;
+  const g = world({ 48: [stage("near", house(100), -5, 400, { key: "door" }), indoors("home", house(100), 400, 1e6)] }, { known: () => known });
+  let p = null;
+  for (let id = 48; !p && id < 49; id++) p = g.citizens.come(id, at(96).x, at(96).y);
+  p.real = false; // as the streets fill them
+  g.run(1500);
+  known = true;
+  assert.ok(g.run(30000, () => p.range === 2) > 0);
+  const r = g.presence.lives.get(48);
+  assert.deepEqual([r.stray, r.s.what, g.presence.says(48).es], [false, "near", "48 near"]);
+});
+
+test("the clock set to another hour: those in the street go where they should be, nobody else is remembered", () => {
+  const g = world({ 7: toWork(7, 1, 92, 120), 8: toWork(8, 2, 40, 60) });
+  g.run(4000);
+  assert.ok(g.find(7) && !g.find(8));
+  g.ms += 200 * MIN;
+  g.run(200);
+  assert.ok(g.presence.lives.get(7).stray);
+  assert.ok(g.run(60000, () => !g.find(7)) > 0);
+  assert.deepEqual([g.presence.lives.size, g.bad], [0, []]);
+});
+
+test("a crosswalk that does not get safe is avoided by whoever asks next", () => {
+  let shut = true;
+  const over = { kind: "street", ...at(98, 6) }, g = world({ 7: [indoors("home", house(98), -999, 1), walk(house(98), over, 1), stage("goal", over, 4, 900), indoors("home", house(98), 900, 1e6)] }, { cross: [97, 120], mayCross: (c) => c > 110 || !shut });
+  let where = 0;
+  assert.ok(g.run(120000, () => { const p = g.find(7); if (p && p.y > 5 * 32 && p.y < 6 * 32) where = Math.floor(p.x / 32); return !!p?.range; }) > 0, "never over");
+  assert.ok(where >= 120, `over at ${where}`);
+  assert.deepEqual(g.bad, []);
+});
+
+test("known at last, nobody fills the streets as well; nor in their sleep", () => {
+  let known = false;
+  const days = {};
+  for (let id = 48; id < 80; id++) { days[id] = [indoors("home", house(96), -999, 60), walk(house(96), house(110), 60), indoors("work", house(110), 65, 1e6)]; }
+  const g = world(days, { known: (id) => known && id !== 79 });
+  g.presence.update(20, g.ms, g.area, g.view);
+  const some = Object.keys(days).map(Number).filter((id) => g.presence.fills(id));
+  assert.ok(some.length > 1);
+  known = true;
+  g.presence.lives.set(some[0], {});
+  assert.equal(g.presence.fills(some[0]), false, "twice in the streets");
+  const h = world(days, { known: () => false, asleep: true });
+  h.presence.update(20, h.ms, h.area, h.view);
+  assert.ok(Object.keys(days).every((id) => !h.presence.fills(+id)));
+});
+
+test("with the children at rest more than on patrol, and nobody at rest on a doorstep", () => {
+  const rest = (what, key) => { const g = world({ 7: [stage(what, PARK, -5, 900, { key }), indoors("home", house(90), 900, 1e6)] }); g.view.x += 9000; g.run(1000); return g.find(7).rest; };
+  assert.deepEqual([rest("work", "kids"), rest("work"), rest("like", "chess"), rest("like", "dog")], [3, 8, 3, 8]);
+  const g = world({ 5: [stage("near", house(100), -5, 900, { key: "door" }), indoors("home", house(100), 900, 1e6)] });
+  let still = 0;
+  g.run(120000, () => { const p = g.find(5); if (p?.move === 0 && p.wait > 400 && Math.floor(p.x / 32) % 2 === 0) still++; });
+  assert.equal(still, 0);
 });
