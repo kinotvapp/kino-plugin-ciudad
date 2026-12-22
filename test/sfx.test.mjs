@@ -56,12 +56,12 @@ test("code-made TV sounds have the right lengths and are not silent or clipped",
     let peak = 0; for (const v of b.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
     assert.ok(peak > 0.05 && peak <= 1, `${name} peak ${peak}`);
   }
-  assert.deepEqual(Object.keys(TV).sort(), ["blip", "bump", "kick", "punch", "splash", "swing", "tv-off", "tv-on", "tv-static", "zap"]);
+  assert.deepEqual(Object.keys(TV).sort(), ["blip", "bump", "flap", "kick", "punch", "splash", "swing", "tv-off", "tv-on", "tv-static", "zap"]);
 });
 
 test("the fight sounds: their lengths, within +-1, the same on every load, starting and ending near 0", () => {
   const a = make().sfx.buffers, b = make().sfx.buffers;
-  for (const [name, secs] of [["swing", 0.12], ["punch", 0.14], ["kick", 0.2], ["bump", 0.12], ["splash", 0.5]]) {
+  for (const [name, secs] of [["swing", 0.12], ["punch", 0.14], ["kick", 0.2], ["bump", 0.12], ["splash", 0.5], ["flap", 0.35]]) {
     assert.equal(a[name]?.length, Math.round(secs * SR), name);
     assert.equal(a[name].sampleRate, SR, name);
     const d = a[name].getChannelData(0);
@@ -70,6 +70,18 @@ test("the fight sounds: their lengths, within +-1, the same on every load, start
     assert.ok(peak > 0.05 && peak <= 1, `${name} peak ${peak}`);
     assert.ok(Math.abs(d[0]) < 0.02 && Math.abs(d[d.length - 1]) < 0.02, `${name} ends ${d[0]} ${d[d.length - 1]}`);
   }
+});
+
+test("flap is several soft wing beats", () => {
+  const d = make().sfx.buffers.flap.getChannelData(0), w = Math.round(0.01 * SR), rms = [];
+  for (let i = 0; i + w <= d.length; i += w) rms.push(Math.sqrt(d.slice(i, i + w).reduce((n, v) => n + v * v, 0) / w));
+  const loud = Math.max(...rms);
+  let beats = 0, up = false;
+  for (const v of rms) {
+    if (!up && v > loud * 0.4) { beats++; up = true; } else if (v < loud * 0.15) up = false;
+  }
+  assert.ok(beats >= 3 && beats <= 6, `${beats} beats`);
+  assert.ok(d.every((v) => Math.abs(v) <= 0.6), "soft");
 });
 
 test("positional play: panner, gain and a playback-rate ramp over the clip", async () => {
