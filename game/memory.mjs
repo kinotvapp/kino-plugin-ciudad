@@ -1,5 +1,5 @@
 // What each person has lived with Kino (no DOM, no GL), and how they feel about him for it. Kept in kino.storage under one key.
-export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked"]; // saved by position: only append
+export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked", "robbed"]; // saved by position: only append
 
 export const DAY = 1_440_000; // a game day: `now` is the game's clock (clock.ms), 1000 to the game minute
 // What each event weighs (below 0 against Kino) and the game days until it no longer does; it fades evenly. A feeling is the
@@ -15,6 +15,7 @@ const FEELINGS = {
   saw_run_over: [0, 0],
   neighbour_drowned: [-1.5, 10],
   talked: [1, 6],
+  robbed: [-3, 10],
 };
 const MORE = 0.5, TIMES = 4; // each repeat adds half as much again, up to the fourth
 const KEY = "ciudad.memory", MAX_BYTES = 40 * 1024, SAVE_MS = 5000;
@@ -41,6 +42,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     while (list.length > each) {
       let i = list.length - 1;
       while (i > 0 && (list[i].by === "kino" || list[i].what === "neighbour_drowned")) i--;
+      if (i === 0) for (i = list.length - 1; i > 0 && list[i].what === "neighbour_drowned"; i--);
       if (i > 0) list.splice(i, 1); else list.pop();
     }
     return list;

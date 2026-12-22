@@ -146,3 +146,11 @@ test("losing their partner: sad for 72 hours, and no sadness for the partner's f
   clock.ms += 72 * HOUR;
   assert.deepEqual(mood(1, { spouse: 2 }), []);
 });
+
+test("robbed: angry or scared as for a blow, no sadness of a fight", () => {
+  const { memory, mood, kinds } = setup();
+  memory.note(1, "robbed");
+  assert.deepEqual(mood().map((m) => [m.kind, m.left, m.robbed]), [["angry", 24 * HOUR, true]]);
+  assert.deepEqual(kinds(1, { flees: true }), ["scared:fight"]);
+  assert.deepEqual(mood(2, { spouse: 1 }), []);
+});

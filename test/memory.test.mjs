@@ -259,3 +259,24 @@ test("a drowned neighbour weighs on what they feel for Kino, whoever it was", ()
   m.note(1, "neighbour_drowned", "el lago", 7);
   assert.equal(m.feels(1), -1);
 });
+
+test("who was lost is never what gives way", () => {
+  const { m, clock } = setup();
+  m.note(1, "neighbour_drowned", "el lago", 9);
+  for (const what of EVENTS.filter((e) => e !== "neighbour_drowned").slice(0, 8)) { clock.t += 1000; m.note(1, what); }
+  const list = m.of(1);
+  assert.equal(list.length, 8);
+  assert.ok(list.some((e) => e.by === 9), "the loss stays");
+  assert.ok(!list.some((e) => e.what === "bumped"), "the oldest of the rest went");
+});
+
+test("robbed: saved last, weighs 3 for 10 days", () => {
+  const { m, clock } = setup();
+  assert.equal(EVENTS.at(-1), "robbed");
+  m.note(1, "robbed");
+  assert.equal(m.feels(1), -3);
+  clock.t += 8 * DAY;
+  assert.equal(m.feels(1), -1);
+  clock.t += 2 * DAY;
+  assert.equal(m.feels(1), 0);
+});

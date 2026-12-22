@@ -37,6 +37,7 @@ export function moodOf(id, { memory, spouse = null, flees = false }) {
     if (left <= 0) return;
     if (out === CALM) out = [];
     out.push({ kind, since: e.at, left, cause, by: e.by, blow: cause !== "loss" && struck(records, e.by), where: place(e) });
+    if (e.what === "robbed") out.at(-1).robbed = true;
   };
   // At most one fear and one anger, each the latest of its kind, however many they have fought.
   const records = memory.records(id);
@@ -44,8 +45,10 @@ export function moodOf(id, { memory, spouse = null, flees = false }) {
   for (let i = 0; i < records.length; i++) {
     const e = records[i];
     if (e.what === "neighbour_drowned" && e.by === spouse) loss = e;
-    if (!FIGHT.includes(e.what)) continue;
-    last = later(last, e);
+    // Being robbed angers or frightens like a blow, but is no fight to be sad about.
+    const fought = FIGHT.includes(e.what);
+    if (!fought && e.what !== "robbed") continue;
+    if (fought) last = later(last, e);
     if (flees || beatenBy(records, e.by, memory)) { if (memory.age(e) < SCARED_MS) fear = later(fear, e); }
     else if (memory.age(e) < ANGRY_MS) anger = later(anger, e);
   }
