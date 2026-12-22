@@ -44,8 +44,8 @@ part A says so (trees and lot contents on its sites).
   through a 1-cell passage or closed). Rear yards closed by white walls with a tile cap ("wall" with `style` "colonial"), many with
   bougainvillea.
 - **Plaza de Bolívar** (asked for by the owner: big, near the centre): the first thing one meets coming down from the city, on
-  the north side of the zone. At least 26 x 20 cells of open stone paving (its own pattern of large light slabs with darker
-  bands leading to the middle), the biggest open space of the map. In the centre the statue on a stepped base. Round it: on the east
+  the north side of the zone. At least 26 x 20 cells paved with the same "cobble" as the streets (owner), crossed by bands of "slab" that
+  lead to the middle and frame the square, the biggest open space of the map. In the centre the statue on a stepped base. Round it: on the east
   the Catedral (nave about 7 x 12, 3 floors, tile gable, two towers of 5 floors in front, each with a small dome, the bell
   in its yard; `use` "church"); on the south the Capitolio (about 16 x 5, 3 floors, stone, a row of columns in front; `use`
   "congress"); on the west the Alcaldía (about 5 x 14, 3 floors, long balconies; `use` "city-hall"); the north side is open to
