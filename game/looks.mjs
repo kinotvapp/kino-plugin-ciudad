@@ -61,3 +61,9 @@ export const LOOKS = [
   { sex: "f", outfit: "skirt", head: "curly", skin: "tan", hair: "dark brown", top: "white", bottom: "wine" },
   { sex: "m", outfit: "shorts", head: "curly", skin: "dark brown", hair: "brown", top: "green", bottom: "wine" },
 ];
+// Dogs and cats, facing right in the side view: the first of each coat's eleven cells (front stand, step, other step,
+// sit; side the same; back stand, step, other step).
+export const PETS = {
+  dog: { brown: 1216, black: 1227, spotted: 1238, golden: 1249, grey: 1260 },
+  cat: { grey: 1271, orange: 1282, black: 1293, spotted: 1304, siamese: 1315 },
+};

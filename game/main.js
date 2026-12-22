@@ -25,6 +25,8 @@ import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { buildSignals } from "./signals.mjs";
 import { VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
+import { createPets, poseOf, strayHomes } from "./pets.mjs";
+import { PETS } from "./looks.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { lightVisible, headCorner } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
@@ -174,7 +176,7 @@ const play = (() => {
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8); gl.setPeople(assets.images.people, 32, 38);
+    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8); gl.setPeople(assets.images.people, 32, 42);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
@@ -266,13 +268,16 @@ const play = (() => {
     const fight = createFight({ citizens, hitKino, tell, angry: (id) => city.people.angry(id, "kino") });
     const brawls = createBrawls({ citizens, tell, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
     const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure });
+    const markets = map.objects.filter((o) => o.type === "door" && o.properties.use === "market");
+    const pets = createPets({ petOf: (id) => people.who(id).pet, people: settled.people, zoneAt: places.zoneAt, kinds: walk, cols, rows,
+      strays: strayHomes({ kinds: walk, cols, rows, people: Object.keys(settled.people).length, markets }) });
     // What was kept, the drowned before the streets are filled. A storage that never answers is not waited for: unread, nothing is written over it.
     await Promise.race([Promise.all([clock.load(), memory.load(), people.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
-    city = { purse, night: createLights(map.objects, PROPS), people, citizens, fight, brawls, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { pets, purse, night: createLights(map.objects, PROPS), people, citizens, fight, brawls, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -353,6 +358,7 @@ const play = (() => {
         // He may be far away: move the camera now and fill the streets there, under the fade from black.
         clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
         refill = true;
+        city.pets.reset(); // a new place: its animals are there at once
         fight.reset();
       } else if (alive && hpBefore < health.max && health.value >= health.max) sfx.play("blip");
       sounds.update(dt, sfx.muted, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state);
@@ -375,7 +381,10 @@ const play = (() => {
       brawls.update(dt, kinoState, seen); // after the fight, which may have taken one of them
       for (let i = 0; i < brawls.count; i++) onFight(brawls.events[i]);
       if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
-      const { pigeons } = city;
+      const { pigeons, pets } = city;
+      pets.update(dt, { kino: kinoState, citizens: city.citizens, view: seen, area, pigeons });
+      for (let i = 0; i < pets.scares.length; i++) scares.push(pets.scares[i]);
+      if (pets.bark) playAt("bark", pets.bark.x, pets.bark.y, 0.7);
       pigeons.update(dt, kinoState, scares, area);
       if (wings(dt, pigeons.took) && health.phase === "alive") {
         let sx = 0, sy = 0, n = 0;
@@ -424,13 +433,20 @@ const play = (() => {
       // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
       const hidden = health.blink && !city.dip.sinking && !city.fight.foe;
       if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
-      const order = city.citizens.order(kinoState);
+      const order = city.citizens.order(kinoState), { pets } = city;
       for (let i = 0; i < order.length; i++) {
         const p = order[i];
         if (p === kinoState) continue; // Kino is in the sprite batch
         const n = cellOf(p), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
         if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH);
         gl.person(p.x, p.y, p.z - 8, left, n % 32, n / 32 | 0, mirrored(p), LEAN);
+      }
+      for (let i = 0; i < pets.count; i++) {
+        const p = pets.list[i], k = p.kind === "cat" ? 0.36 : 0.48;
+        gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4);
+        // In the people's batch, at a standing person's height: sorted by their feet and hidden by walls like them.
+        const n = PETS[p.kind][p.coat] + poseOf(p), flip = p.mirror && (p.sit ? p.view !== 0 : p.view === 1);
+        gl.person(p.x, p.y, 4, size, n % 32, n / 32 | 0, flip, LEAN);
       }
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs

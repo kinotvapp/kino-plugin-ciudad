@@ -80,6 +80,14 @@ test("a scare within 90 u puts it up", () => {
   }
 });
 
+test("a scare may carry its own reach: a dog frightens only close up", () => {
+  for (const [d, up] of [[29, 1], [31, 0]]) {
+    const [p, b] = lone();
+    tick(p, 1, AWAY, [{ x: b.x + d, y: b.y, r: 30 }]);
+    assert.equal(p.took, up, `${d}`);
+  }
+});
+
 test("walking slowly past at 30-55 u it walks away instead", () => {
   const [p, b] = lone();
   const from = { x: b.x - 45, y: b.y };
