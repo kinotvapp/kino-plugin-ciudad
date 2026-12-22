@@ -16,3 +16,9 @@ neighbourhoods; new neighbourhoods (Fontibón, La Candelaria's edge) are built w
   `turn` property, and the solid footprint turns with it. No new art.
 - Cost: about 350-450 more decals over the whole map, at most 25 on screen.
 - Later, with public transport: some of them could leave and arrive.
+
+## Dodging (owner, 2026-12-22; given to the session "Habitantes de la ciudad")
+
+A moving car that finds one stopped in its lane (double-parked, taxi, bus at a stop) goes round it when the other lane is
+free, and waits when it is not. The map gives the double-parked cars as `props` with `double` true: one or two per
+neighbourhood, never near junctions, only once the dodging works.
