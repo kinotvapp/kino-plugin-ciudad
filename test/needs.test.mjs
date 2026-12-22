@@ -296,3 +296,12 @@ test("likes are remembered for the same person object", () => {
   const p = who(5);
   assert.equal(likesOf(p), likesOf(p));
 });
+
+test("cheer and strength go by what was really done, when somebody knows", () => {
+  const p = who(5), day = 8, to = day * 24 * HOUR + 15 * HOUR, did = (_, d) => d === day ? { key: "gym", from: to - HOUR, to } : null;
+  assert.deepEqual(cheer(p, to + HOUR, { did }), { key: "gym", since: to });
+  assert.equal(cheer(p, to + HOUR, { did: () => null }), null);
+  const g = gymmer({ age: 30 }), ms = mealsOf(g, 11).lunch.at;
+  assert.ok(strength(g, ms) > 1.2);
+  assert.equal(strength(g, ms, { did: () => null }), 1);
+});

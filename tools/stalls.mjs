@@ -13,7 +13,6 @@ const AROUND = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1,
 
 // Where each stands: what it sells, the neighbourhood and what it is near; without the last, as far from the others as it can.
 const WANTED = [
-  ["flowers", "candelaria", "church"], ["ice-cream", "candelaria", "bolivar"], ["coffee", "candelaria", "bolivar"], ["sweets", "candelaria", "bolivar"], ["wafers", "candelaria"], ["empanadas", "candelaria"],
   ["ice-cream", "centro", "plaza"], ["flowers", "centro", "plaza"], ["wafers", "centro", "park"], ["fruit", "centro", "park"], ["sweets", "centro", "park"],
   ["coffee", "centro", "avenues"], ["empanadas", "centro", "avenues"], ["arepas", "centro", "avenues"],
   ["arepas", "centro"], ["fruit", "centro"], ["coffee", "centro"], ["sweets", "centro"], ["empanadas", "centro"], ["flowers", "centro"],
@@ -23,8 +22,13 @@ const WANTED = [
   ["ice-cream", "chico", "lake"], ["wafers", "chico", "lake"], ["sweets", "chico", "lake"], ["ice-cream", "chico"], ["flowers", "chico"],
 ];
 
+// La Candelaria's: people work at them, so each keeps its cell, counted from the corner of the Plaza de Bolívar; the wafers are on the
+// Plazuela del Chorro.
+const KEPT = [["flowers", 13, 3], ["ice-cream", 13, 19], ["coffee", 23, 15], ["sweets", 21, 3], ["wafers", 8, -29], ["empanadas", 2, 14]];
+const STREAM = -1775189916; // where the stream stood once La Candelaria, before it was redrawn, had taken its numbers: no other stall moves
+
 // The map as game/kit/tiled.mjs loads it, as far as the game's own readers of it need.
-function loaded(tmj, tiles) {
+export function loaded(tmj, tiles) {
   const props = (list = []) => Object.fromEntries(list.map((p) => [p.name, p.value])), W = tmj.width, H = tmj.height;
   const byId = new Map(tiles.map((t) => [t.id, props(t.properties)])), data = new Map(tmj.layers.filter((l) => l.data).map((l) => [l.name, l.data]));
   return {
@@ -37,16 +41,12 @@ function loaded(tmj, tiles) {
   };
 }
 
-// city: what makeCity knows besides the map: { heads: the traffic lights' boxes, park, plaza, uses, bolivar, avenues: where El Dorado meets Carrera 30 }, in cells but for the heads.
-export function stalls(seed, tmj, tiles, { heads, park, plaza, uses, bolivar, avenues }, { mulberry32, str, placer, artBox, hit, nearRect, propBox }) {
-  const map = loaded(tmj, tiles), kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), { cols: W, rows: H, objects } = map;
-  const rnd = mulberry32(seed + 11000), out = [], { put } = placer(rnd, out);
-  const ground = (c, r) => map.tileAt("ground", c, r)?.id, built = (c, r) => !!map.tileAt("buildings", c, r), walk = (c, r) => kinds[r * W + c] === KIND.WALK;
-  const cellsOf = (b) => { const list = []; for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) list.push([c, r]); return list; };
-  const px = (b) => ({ x: b.x * 32, y: b.y * 32, w: b.w * 32, h: b.h * 32 }), inside = (b, x, y) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
-  const grow = (b, m) => ({ x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m });
+// The cells a box touches.
+export const cellsOf = (b) => { const list = []; for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) list.push([c, r]); return list; };
+export const grow = (b, m) => ({ x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m });
 
-  // what no stall may touch: other art, rects with a use of their own, doors with the cells round their step (its people neither)
+// what no stall may touch: other art, rects with a use of their own, doors with the cells round their step (its people neither)
+export function obstacles(objects, heads, { artBox, propBox }) {
   const art = [...heads], doors = [], trails = [], water = []; // the last two are circles, as the squares round them
   for (const o of objects) {
     const { type, x, y, w, h, properties: p } = o, line = (o.polyline ?? []).map((q) => [x + q.x, y + q.y]);
@@ -61,14 +61,26 @@ export function stalls(seed, tmj, tiles, { heads, park, plaza, uses, bolivar, av
       (type === "stream" ? water : trails).push(grow({ x: cx, y: cy, w: 0, h: 0 }, p.width / 2));
     }
   }
+  return { art, doors, trails, water };
+}
+
+// -> does anything of the list meet this box? By cell, as the lists are long.
+export const indexed = (list, test) => {
+  const at = new Map();
+  for (const q of list) for (const [c, r] of cellsOf(q)) (at.get(r * 4096 + c) ?? at.set(r * 4096 + c, []).get(r * 4096 + c)).push(q);
+  return (b) => cellsOf(b).some(([c, r]) => at.get(r * 4096 + c)?.some((q) => test(q, b)));
+};
+
+// city: what makeCity knows besides the map: { heads: the traffic lights' boxes, park, plaza, uses, bolivar, avenues: where El Dorado meets Carrera 30 }, in cells but for the heads.
+export function stalls(seed, tmj, tiles, { heads, park, plaza, uses, bolivar, avenues }, { mulberry32, str, placer, artBox, hit, nearRect, propBox }) {
+  const map = loaded(tmj, tiles), kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), { cols: W, rows: H, objects } = map;
+  const rnd = mulberry32(seed + STREAM), out = [], { put } = placer(rnd, out);
+  const ground = (c, r) => map.tileAt("ground", c, r)?.id, built = (c, r) => !!map.tileAt("buildings", c, r), walk = (c, r) => kinds[r * W + c] === KIND.WALK;
+  const px = (b) => ({ x: b.x * 32, y: b.y * 32, w: b.w * 32, h: b.h * 32 }), inside = (b, x, y) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+
+  const { art, doors, trails, water } = obstacles(objects, heads, { artBox, propBox });
   for (const h of places.homes) doors.push(grow({ x: h.c * 32, y: h.r * 32, w: 32, h: 32 }, 16), grow({ x: h.door.x, y: h.door.y, w: 0, h: 0 }, 32));
-  // -> does anything of the list meet this box? By cell, as the lists are long.
-  const index = (list, test = hit) => {
-    const at = new Map();
-    for (const q of list) for (const [c, r] of cellsOf(q)) (at.get(r * W + c) ?? at.set(r * W + c, []).get(r * W + c)).push(q);
-    return (b) => cellsOf(b).some(([c, r]) => at.get(r * W + c)?.some((q) => test(q, b)));
-  };
-  const round = (q, b) => nearRect(q.x + q.w / 2, q.y + q.h / 2, b) < q.w / 2, onArt = index(art), atDoor = index(doors), onTrail = index(trails, round), wet = index(water.map((q) => grow(q, 6)), round);
+  const round = (q, b) => nearRect(q.x + q.w / 2, q.y + q.h / 2, b) < q.w / 2, onArt = indexed(art, hit), atDoor = indexed(doors, hit), onTrail = indexed(trails, round), wet = indexed(water.map((q) => grow(q, 6)), round);
   const middle = px({ x: bolivar.x + 5, y: bolivar.y + 4, w: bolivar.w - 10, h: bolivar.h - 8 }), areas = [park, plaza, ...uses.map((u) => u.lot)].map(px), gardens = uses.filter((u) => u.use === "garden").map((u) => px(u.lot));
 
   // everywhere people get to from the spawn
@@ -98,7 +110,9 @@ export function stalls(seed, tmj, tiles, { heads, park, plaza, uses, bolivar, av
     if (built(c, r) || !OPEN.includes(ground(c, r)) || !free(c, r + 1) || Math.hypot(c - spawn.spawnCol, r - spawn.spawnRow) < FROM_SPAWN || !passable(c, r) || !spare(c, r)) continue;
     const seller = Object.keys(SELLER).find((f) => free(c + SELLER[f][0], r + SELLER[f][1]));
     if (!seller) continue;
-    const x = c * 32 + 16, zone = places.zoneAt(x, r * 32).key, work = [[c, r], [c + SELLER[seller][0], r + SELLER[seller][1]], [c, r + 1]].map(([i, j]) => px({ x: i, y: j, w: 1, h: 1 }));
+    const x = c * 32 + 16, zone = places.zoneAt(x, r * 32).key;
+    if (zone === "candelaria") continue;
+    const work = [[c, r], [c + SELLER[seller][0], r + SELLER[seller][1]], [c, r + 1]].map(([i, j]) => px({ x: i, y: j, w: 1, h: 1 }));
     const y = [10, 5, 0].map((dy) => r * 32 + dy).find((v) => fits(x, v, zone, work)); // its cart and its own point stay in the cell
     if (y === undefined) continue;
     spots.push({ c, r, x, y, zone, seller, cost: (seller === "n" ? 0 : 3) + (free(c - 1, r + 1) || free(c + 1, r + 1) ? 0 : 3) + rnd() * JITTER });
@@ -106,8 +120,13 @@ export function stalls(seed, tmj, tiles, { heads, park, plaza, uses, bolivar, av
 
   const middleOf = (b) => [b.x + b.w / 2, b.y + b.h / 2], one = (type) => objects.find((o) => o.type === type), cell = (o) => o && [o.x / 32, o.y / 32], public_ = (use) => cell(objects.find((o) => o.type === "door" && o.properties.use === use));
   const lake = water.reduce((a, b) => (b.w > a.w ? b : a));
-  const near = { plaza: middleOf(plaza), park: middleOf(park), bolivar: middleOf(bolivar), avenues, lake: middleOf(lake).map((v) => v / 32), court: cell(one("court")) };
+  const near = { plaza: middleOf(plaza), park: middleOf(park), avenues, lake: middleOf(lake).map((v) => v / 32), court: cell(one("court")) };
   const gap = (a, b) => Math.hypot(a.c - b.c, a.r - b.r), placed = [];
+  for (const [sells, dc, dr] of KEPT) {
+    const c = bolivar.x + dc, r = bolivar.y + dr;
+    placed.push({ c, r });
+    put("stall", c * 32 + 16, r * 32 + 10, [str("sells", sells), str("seller", "n")], SELLS.indexOf(sells));
+  }
   for (const [sells, zone, by] of WANTED) {
     const at = near[by] ?? (by && public_(by)); // another seed may have no such building
     const rank = (s) => s.cost + (at ? Math.hypot(s.c - at[0], s.r - at[1]) : -Math.min(40, ...placed.map((q) => gap(s, q))));

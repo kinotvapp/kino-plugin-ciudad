@@ -8,16 +8,18 @@ export const laneRoad = (map) => (c, r) => {
   return !!g && (g.id === 0 || g.id === 3) && !g.flipH && !map.tileAt("buildings", c, r);
 };
 
+const ISLAND = 11; // the most cells in a row without asphalt on a median: a portal's 9 and the refuge
+
 export function buildLanes(cols, rows, isRoad) {
   const road = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) road[r * cols + c] = isRoad(c, r) ? 1 : 0;
   const R = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && road[r * cols + c] === 1;
 
-  // A crosswalk's refuge in the median of a 5-wide road (2 road cells each side, the median road again along the road)
-  // counts as road, or each half would pass for a 2-wide street.
+  // A crosswalk's refuge and a station in the median of a 5-wide road (2 road cells each side, the median road again along
+  // the road, within a portal and its refuge) count as road, or each half would pass for a 2-wide street.
   const real = road.slice(), Q = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && real[r * cols + c] === 1;
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (!Q(c, r)) for (const [dx, dy] of [DIR[1], DIR[2]]) {
-    const across = (k) => Q(c + dy * k, r + dx * k), along = (s) => [1, 2, 3].some((k) => Q(c + dx * k * s, r + dy * k * s));
+    const across = (k) => Q(c + dy * k, r + dx * k), along = (s) => { for (let k = 1; k <= ISLAND; k++) if (Q(c + dx * k * s, r + dy * k * s)) return true; return false; };
     if ([1, 2, -1, -2].every(across) && !across(3) && !across(-3) && along(1) && along(-1)) road[r * cols + c] = 1;
   }
 

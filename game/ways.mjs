@@ -12,6 +12,10 @@
 //                                 not ask where two of them cross each other
 //   tripBetween(a, b, who)        { first, ride: 0, last: null } on foot, or { first, ride, last } by bus: a way to the stop, the units
 //                                 the bus runs, a way from the stop; null
+//   ask(a, b, who, onFoot, slow)  the same trip little by little (on foot however far; slow(cell): is this crosswalk to be avoided if it
+//                                 can be?): { run(nodes), trip }. run looks at so many cells more at most and says
+//                                 whether it is done; then `trip` is what tripBetween answers. Any other question may come in between.
+//                                 200 cells take about 0.07 ms on a PC; the longest trip looks at some 13 000
 // Keep each person's trip while they are on it: what is kept here does not help who asks for everybody in turn. And spread the asking
 // over frames: most ways take well under 1 ms on a PC, the worst (round San Cristóbal's ring) about 10, a phone four times that.
 import { KIND, hash } from "./citizens.mjs";
@@ -23,7 +27,7 @@ const CORNER_FROM = 60; // cells: with no stop of the map nearer, the bus stops 
 const DX = [0, 1, 0, -1], DY = [1, 0, -1, 0]; // south, east, north, west: half of citizens' `dir`
 // What a way costs, in half cells: each cell, more over a lawn, a street to cross (they wait), a corner. A line (a row or a column of
 // cells) costs each person up to a fifth more: they keep to one side of the street, and choose among the streets that lead there.
-const CELL = 2, LAWN = 1, CROSSING = 4, TURN = 2, TENTHS = 10, TASTES = 3;
+const CELL = 2, LAWN = 1, CROSSING = 4, SLOW = 120, TURN = 2, TENTHS = 10, TASTES = 3;
 const KEPT = 512; // ways remembered
 const FAR = 0x7fffffff;
 
@@ -57,14 +61,14 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
     cost[a * 4 + d] = far * CELL + (far > 1 ? CROSSING : 0) + over[b] + (straight ? cost[b * 4 + d] : 0);
   }
 
-  const heap = []; // each number: how far, times the number of places, plus the place
-  function push(v) {
+  // In a heap each number is how far, times the number of places, plus the place.
+  function push(heap, v) {
     let i = heap.length;
     heap.push(v);
     for (let up; i > 0 && heap[up = (i - 1) >> 1] > v; i = up) heap[i] = heap[up];
     heap[i] = v;
   }
-  function pop() {
+  function pop(heap) {
     const top = heap[0], v = heap.pop(), left = heap.length;
     let i = 0;
     for (let k = 1; k < left; k = 2 * i + 1) {
@@ -78,13 +82,13 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
 
   // How many cells it is from everywhere to the nearest stop, and which one that is.
   const stopOf = new Int32Array(n).fill(-1), stopFar = new Int32Array(n).fill(FAR);
-  const reach = (node, stop, far) => { if (far < stopFar[node]) { stopFar[node] = far; stopOf[node] = stop; push(far * n + node); } };
+  const heap = [], reach = (node, stop, far) => { if (far < stopFar[node]) { stopFar[node] = far; stopOf[node] = stop; push(heap, far * n + node); } };
   for (const s of stops) {
     const a = nodeOf(s);
     if (a >= 0 && kinds[cells[a]] === WALK) reach(a, a, 0);
   }
   while (heap.length) {
-    const v = pop(), a = v % n;
+    const v = pop(heap), a = v % n;
     if ((v - a) / n === stopFar[a]) for (let d = 0; d < 4; d++) {
       const j = step(cells[a], d);
       if (j >= 0) reach(nodeAt[j], stopOf[a], stopFar[a] + apart(cells[a], j));
@@ -97,31 +101,38 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
     stopFar[a] = stopFar[b] + apart(cells[a], j); stopOf[a] = stopOf[b];
   }
 
+  // Each question under way has its own desk: the arrays it works on and how many cells it may still look at before it pauses (`left`).
+  // The desk of one that is done serves the next.
+  const desks = [], takeDesk = () => desks.pop() ?? { best: new Int32Array(n * 4), from: new Int32Array(n * 4), heap: [], left: 0 };
+
   // A*. A state is a cell and the direction one came in: cell * 4 + direction.
-  const best = new Int32Array(n * 4), from = new Int32Array(n * 4);
-  function search(a, b, who) {
+  function* search(a, b, who, desk, slow) {
+    const { best, from, heap } = desk;
     // The guess is what lines cost on average: at times a hair longer than the best way, in half the time.
     const goal = cells[b], guess = (node) => apart(cells[node], goal) * CELL * (TENTHS + 1);
     best.fill(FAR); heap.length = 0;
     for (let at = a, state = -1; ;) {
+      while (desk.left <= 0) yield;
+      desk.left--;
       const i = cells[at], g = state < 0 ? 0 : best[state];
       for (let d = 0; d < 4; d++) {
         let t = to[at * 4 + d], w = cost[at * 4 + d];
         if (t < 0 || (state >= 0 && d === (state + 2) % 4)) continue;
         if (t === to[b * 4 + d] && w > cost[b * 4 + d]) { t = b; w -= cost[b * 4 + d]; } // the end is on this stretch
+        if (slow) { const j = beside(i, d); if (kinds[j] === CROSS && slow(j)) w += SLOW; }
         const line = d & 1 ? Math.floor(i / cols) : i % cols, next = t * 4 + d;
         const v = g + w * (TENTHS + hash(who, line, d & 1) % TASTES) + (state >= 0 && d !== state % 4 ? TURN * TENTHS : 0);
-        if (v < best[next]) { best[next] = v; from[next] = state; push((v + guess(t)) * n * 4 + next); }
+        if (v < best[next]) { best[next] = v; from[next] = state; push(heap, (v + guess(t)) * n * 4 + next); }
       }
       let top;
       do {
         if (!heap.length) return null;
-        top = pop(); state = top % (n * 4); at = state >> 2;
+        top = pop(heap); state = top % (n * 4); at = state >> 2;
       } while ((top - state) / (n * 4) !== best[state] + guess(at)); // a cheaper way there was found since
-      if (at === b) return corners(cells[a], state);
+      if (at === b) return corners(cells[a], state, from);
     }
   }
-  function corners(start, end) {
+  function corners(start, end, from) {
     const out = [];
     let length = 0;
     for (let s = end, before = -1; s >= 0; before = s, s = from[s]) if (before < 0 || (s - before) % 4) out.push(cells[s >> 2]);
@@ -132,13 +143,14 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
   }
 
   const kept = new Map();
-  function wayBetween(from, to, who = 0) {
+  function* findWay(from, to, who, desk, slow = null) {
     const a = nodeOf(from), b = nodeOf(to);
     if (a < 0 || b < 0 || kinds[cells[b]] !== WALK) return null;
     if (a === b) return { cells: [cells[a]], length: 0 };
+    if (slow) return yield* search(a, b, who, desk, slow); // true today only: not kept
     const key = `${a},${b},${who}`;
     let way = kept.get(key);
-    if (way === undefined) way = search(a, b, who); else kept.delete(key);
+    if (way === undefined) way = yield* search(a, b, who, desk); else kept.delete(key);
     kept.set(key, way); // the last asked are the last forgotten
     if (kept.size > KEPT) kept.delete(kept.keys().next().value);
     return way;
@@ -186,18 +198,42 @@ export function createWays({ cols, rows, kinds, lawn = () => false, stops = [], 
 
   const middle = (node) => ({ x: (cells[node] % cols + 0.5) * tile, y: (Math.floor(cells[node] / cols) + 0.5) * tile });
   // shortcut: from any stop a bus goes to any other; by `lines` when they run
-  function tripBetween(from, to, who = 0) {
+  function* findTrip(from, to, who, desk, onFoot = false, slow = null) {
+    if (onFoot) { const first = yield* findWay(from, to, who, desk, slow); return first && { first, ride: 0, last: null }; }
     const a = nodeOf(from), b = nodeOf(to);
     if (a < 0 || b < 0 || kinds[cells[b]] !== WALK) return null;
     const s = stopOf[a], t = stopOf[b], stops = s >= 0 && t >= 0 && s !== t, ride = stops ? apart(cells[s], cells[t]) : 0;
     const byBus = stops ? stopFar[a] + stopFar[b] + ride / BUS_SPEED : Infinity, air = apart(cells[a], cells[b]);
     // When even as the crow flies it is too far there is no need to look for the way on foot.
-    const way = air > BUS_FROM && byBus < air ? null : wayBetween(from, to, who);
+    const way = air > BUS_FROM && byBus < air ? null : yield* findWay(from, to, who, desk);
     if (way && (way.length <= BUS_FROM * tile || way.length <= byBus * tile)) return { first: way, ride: 0, last: null };
-    return stops ? { first: wayBetween(from, middle(s), who), ride: ride * tile, last: wayBetween(middle(t), to, who) } : null;
+    return stops ? { first: yield* findWay(from, middle(s), who, desk), ride: ride * tile, last: yield* findWay(middle(t), to, who, desk) } : null;
   }
 
-  return { wayBetween, alongWay, distanceAt, nextCell, tripBetween };
+  // The whole answer at once.
+  const now = (find) => (from, to, who = 0) => {
+    const desk = takeDesk();
+    desk.left = Infinity;
+    const { value } = find(from, to, who, desk).next();
+    desks.push(desk);
+    return value;
+  };
+  function ask(from, to, who = 0, onFoot = false, slow = null) {
+    let desk = takeDesk();
+    const steps = findTrip(from, to, who, desk, onFoot, slow), asked = {
+      trip: null,
+      run(nodes) {
+        if (!desk) return true;
+        desk.left = nodes;
+        const { done, value } = steps.next();
+        if (done) { asked.trip = value; desks.push(desk); desk = null; }
+        return done;
+      },
+    };
+    return asked;
+  }
+
+  return { wayBetween: now(findWay), alongWay, distanceAt, nextCell, tripBetween: now(findTrip), ask };
 }
 
 /** lawn for createWays on a Tiled map: grass off the footpaths, and the sports courts. */
@@ -219,7 +255,8 @@ export function lawnOf(map, tile = 32) {
 
 /** stops for createWays: the map's own (`stop` in its layer `transit`), and corners of the avenues where those are far. */
 export function stopsOf(map, kinds, tile = 32) {
-  const own = map.objects.filter((o) => o.type === "stop" && o.layer === "transit");
+  // shortcut: not TransmiKino's stations yet: nobody waits on its platforms until people ride its buses.
+  const own = map.objects.filter((o) => o.type === "stop" && o.layer === "transit" && o.properties?.kind !== "transmikino");
   return [...own, ...avenueCorners(map, kinds, tile).filter((p) => own.every((s) => Math.abs(s.x - p.x) + Math.abs(s.y - p.y) > CORNER_FROM * tile))];
 }
 

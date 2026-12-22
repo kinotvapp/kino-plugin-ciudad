@@ -140,7 +140,7 @@ export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }
     for (const o of all) if (grounded(o) && !o.alarm && Math.hypot(o.x - b.x, o.y - b.y) <= WAVE) o.alarm = 50 + rand() * 200;
   }
 
-  const heard = (b, scare) => Math.hypot(b.x - scare.x, b.y - scare.y) <= SCARE;
+  const heard = (b, scare) => Math.hypot(b.x - scare.x, b.y - scare.y) <= (scare.r ?? SCARE); // r: a dog or a cat frightens only close up
 
   function scared(b, scares) {
     if (!scares) return false;

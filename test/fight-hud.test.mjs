@@ -153,15 +153,23 @@ test('toView maps the visible ground rect onto #ui and writes into out', () => {
   assert.deepEqual(toView(1160, 590, cam, 640, 360, out), { x: 640, y: 360 });
 });
 
-test('a badge is written over the fist while there is one', () => {
-  const target = fakeTarget(), texts = [];
-  let badge = null;
-  const button = createFistButton({ pointers: pointers({ target }), onPunch() {}, image: 'fist', badge: () => badge });
+test('where the press would rob, the rob button is drawn, and stays so while that press is held', () => {
+  const target = fakeTarget();
+  let other = null;
+  const button = createFistButton({ pointers: pointers({ target }), onPunch() { other = null; }, image: 'fist', other: () => other });
   button.layout(640, 360);
-  const ctx = Object.assign(fakeCtx(), { fillText: (s, x, y) => texts.push([s, x, y]), strokeText() {} });
-  button.draw(ctx);
-  assert.deepEqual(texts, []);
-  badge = '$';
-  button.draw(ctx);
-  assert.deepEqual(texts, [['$', 594, 314]]);
+  const drawn = () => { const ctx = fakeCtx(); button.draw(ctx); return painted(ctx)[0].slice(0, 9); };
+  other = 'rob';
+  assert.deepEqual(drawn(), ['rob', 0, 0, 192, 192, 564, 284, 60, 60], 'same size and place');
+  target.down(1, 594, 314); // the robbery itself takes the hand away
+  assert.deepEqual(drawn().slice(0, 2), ['rob', 192], 'its pressed cell');
+  target.up(1, 594, 314);
+  assert.deepEqual(drawn().slice(0, 2), ['fist', 0]);
+});
+
+test('the rob sheet is four 192x192 cells in a small palette PNG', () => {
+  const png = readFileSync(new URL('../game/sprites/rob.png', import.meta.url));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20), png[25]], [768, 192, 3]);
+  assert.ok(png.includes('tRNS'), 'with alpha');
+  assert.ok(png.length < 40 * 1024, `${png.length} bytes`);
 });

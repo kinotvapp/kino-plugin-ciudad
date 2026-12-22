@@ -81,6 +81,11 @@ test("what they are doing", () => {
   is({ curb: 12 }, "waiting to cross");
   is({ scared: 500, move: 1 }, "running away");
   is({ pose: POSE.DOWN, move: 4 }, "on the floor");
+  is({ pose: POSE.DOWN, move: 4, out: 5000, by: "out" }, "unconscious");
+  is({ pose: POSE.HURT, move: 4, out: 500, by: "out" }, "startled");
+  for (const pose of [POSE.GUARD, POSE.PUNCH, POSE.HURT, POSE.NONE]) is({ pose, move: 4, by: "brawl" }, "fighting");
+  is({ move: 1, after: 3000 }, "going after Kino");
+  is({ move: 1, after: 3000 }, "going after Kino", fight, "crosswalk");
   is({ move: 4 }, "startled");
   is({ pose: POSE.HURT, move: 4 }, "startled");
   is({ move: 2 }, "startled");
@@ -88,6 +93,18 @@ test("what they are doing", () => {
   const foe = { ...p, move: 4, pose: POSE.GUARD };
   assert.equal(doingOf(foe, { foe }), "fighting Kino");
   for (const d of DOING) assert.ok(full("es", { doing: d }).facts.length);
+});
+
+test("a brawl, a chase and lying unconscious, as the card says them", () => {
+  const freddy = { ...neighbour, id: 90, first: "Freddy" }, line = (lang, over) => full(lang, { people: [neighbour, freddy], ...over });
+  for (const [lang, doing, says, tells] of [["es", "fighting", "Peleando con Freddy", "En este momento está peleando con Freddy"], ["en", "fighting", "Fighting with Freddy", "At this moment she is fighting with Freddy"],
+    ["es", "unconscious", "Inconsciente", "está inconsciente"], ["en", "unconscious", "Unconscious", "she is unconscious"],
+    ["es", "going after Kino", "Persiguiendo a Kino", "está persiguiendo a Kino"], ["en", "going after Kino", "Going after Kino", "she is going after Kino"]]) {
+    const { card, facts } = line(lang, { doing, rival: 90 });
+    assert.ok(card.some((l) => l.startsWith(says + " · ")), card.join(" | "));
+    assert.ok(facts.includes(tells), facts);
+  }
+  assert.match(line("es", { doing: "fighting", rival: 91 }).card.join(" | "), /Peleando con alguien del barrio/, "nobody we know");
 });
 
 test("what they are doing, from the real people", async () => {
@@ -641,4 +658,19 @@ test("a robbery seen names who was robbed; who is without money says so on the c
   assert.ok(full("es", { broke: true }).card.includes("Le robaron, anda sin un peso"));
   assert.ok(full("en", { broke: true }).card.includes("Got robbed, not a peso left"));
   assert.ok(!full("es").card.some((line) => /peso/.test(line)));
+});
+
+test("what they are at that hour is said while nothing else is going on, whole or without its end, with the hour if it fits", () => {
+  const clock = createClock({ storage: { get: async () => null, set: async () => {} }, start: 750 }), to = both("Va para la panadería, a comer pan", "On her way to the bakery, to buy bread");
+  const line = (stage, over = {}, lang = "es") => full(lang, { stage, doing: "walking", now: clock, ...over });
+  assert.ok(line(to).card.includes("Va para la panadería, a comer pan · 12:30 p. m."), line(to).card.join("\n"));
+  assert.ok(line(to).facts.includes("Va para la panadería, a comer pan."));
+  const full48 = both("Va para la droguería, a reclamar una fórmula", "x");
+  assert.ok(line(full48).card.includes("Va para la droguería, a reclamar una fórmula"), "with no room for the hour");
+  assert.ok(line(to, {}, "en").card.some((l) => l.startsWith("On her way to the bakery")));
+  const long = both("Está conversando con los vecinos, cerca de la casa", "x");
+  assert.ok(line(long).card.some((l) => l.startsWith("Está conversando con los vecinos ·")), line(long).card.join("\n"));
+  assert.ok(line(both("Cenando", "x")).card.includes("Cenando · Restrepo · 12:30 p. m."));
+  for (const doing of ["fighting Kino", "unconscious"]) assert.ok(!line(to, { doing }).card.join().includes("panadería,"), doing);
+  assert.ok(line(null).card.includes("Caminando · Restrepo · 12:30 p. m."));
 });

@@ -320,3 +320,65 @@ test('dispose stops it reacting', () => {
   tap(400, 200);
   assert.equal(card.id, -1);
 });
+
+test('the button shows while it can be used; its finger is claimed, the card closes and it runs', () => {
+  const target = fakeTarget(), P = pointers({ target }), ran = [], claimed = [];
+  let able = true;
+  const card = createCard({ pointers: P, personAt: () => 4, lines: () => ({ card: ['Rosa, 40 años', 'x'], mood: null }), image: 'sheet',
+    action: { label: 'Conversar', can: () => able, run: (id) => ran.push(id) } });
+  P.onDown((q) => claimed.push(!!q.claimed));
+  target.down(1, 300, 200); target.up(1, 300, 200);
+  card.place(300, 250, 230);
+  const rects = [], texts = [], ctx = new Proxy({ fillRect: (...a) => rects.push(a), fillText: (s) => texts.push(s), measureText: () => ({ width: 40 }) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+  card.draw(ctx, 640, 360);
+  assert.ok(texts.includes('Conversar'));
+  const [x, y, w, h] = rects.at(-1);
+  assert.ok(h >= 44);
+  able = false; card.update(16); card.draw(ctx, 640, 360);
+  able = true; card.update(16); texts.length = 0; card.draw(ctx, 640, 360);
+  assert.ok(texts.includes('Conversar'), 'back again');
+  claimed.length = 0;
+  target.down(2, x + w / 2, y + h / 2);
+  assert.deepEqual([ran, claimed, card.id], [[4], [true], -1]);
+});
+
+test('a tall card with no room above or below goes beside them', () => {
+  const target = fakeTarget(), P = pointers({ target });
+  const card = createCard({ pointers: P, personAt: () => 4, lines: () => ({ card: Array(7).fill('Rosa, 40 años'), mood: null }), image: 'sheet', action: { label: 'Conversar', can: () => true, run() {} } });
+  target.down(1, 300, 200); target.up(1, 300, 200);
+  card.place(320, 180, 165);
+  const rects = [], ctx = new Proxy({ fillRect: (...a) => rects.push(a), measureText: () => ({ width: 250 }), fillText() {} }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+  card.draw(ctx, 640, 360);
+  const [x, y, w, h] = rects.at(-1), left = x - 8, bottom = y + h + 8;
+  assert.ok(left >= 320 + 16 || left + w + 16 <= 320 - 16 || bottom <= 165, `over them: ${left} ${w} ${bottom}`);
+});
+
+test('beside them the card points at nobody and leaves the meter and the money in sight', () => {
+  const target = fakeTarget(), P = pointers({ target });
+  const card = createCard({ pointers: P, personAt: () => 4, lines: () => ({ card: Array(7).fill('Rosa, 40 años'), mood: null }), image: 'sheet', action: { label: 'Conversar', can: () => true, run() {} } });
+  target.down(1, 300, 200); target.up(1, 300, 200);
+  for (const at of [320, 400]) { // to their right, to their left
+    card.place(at, 180, 165);
+    const rects = [], points = [], add = (...a) => points.push(a);
+    const ctx = new Proxy({ fillRect: (...a) => rects.push(a), measureText: () => ({ width: 250 }), fillText() {}, moveTo: add, lineTo: add, arcTo: add }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+    card.draw(ctx, 640, 360);
+    const [x, y, , h] = rects.at(-1), top = y + h + 8 - (16 + 17 + 6 * 14 + 52);
+    assert.ok(points.every((p) => p[1] >= top && p[1] <= y + h + 8), `a beak at ${at}`);
+    assert.ok(x - 8 >= 172 || top >= 28, `over the meter at ${at}: ${x - 8}, ${top}`);
+  }
+});
+
+test('Kino, who has come up to them, is not under the card either: it goes to the side he is not on', () => {
+  for (const lines of [5, 7]) for (const [dx, dy] of [[0, -34], [0, 34], [-36, 0], [36, 0], [-25, -25], [25, 25]]) for (const at of [320, 460, 180]) {
+    const target = fakeTarget(), P = pointers({ target });
+    const card = createCard({ pointers: P, personAt: () => 4, lines: () => ({ card: Array(lines).fill('Rosa, 40 años'), mood: null }), image: 'sheet', action: { label: 'Conversar', can: () => true, run() {} } });
+    target.down(1, 300, 200); target.up(1, 300, 200);
+    const x = at, y = 180 - dy, kx = x + dx, ky = 180; // he is in the middle of the picture
+    card.place(x, y, y - 17, kx, ky);
+    const points = [], ctx = new Proxy({ measureText: () => ({ width: 230 }), fillText() {}, arcTo: (a, b) => points.push([a, b]) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+    card.draw(ctx, 640, 360);
+    const [x0, x1] = [Math.min, Math.max].map((f) => f(...points.map((p) => p[0]))), [y0, y1] = [Math.min, Math.max].map((f) => f(...points.map((p) => p[1])));
+    for (const [who, px, py] of [['Kino', kx, ky], ['them', x, y]]) assert.ok(px + 10 <= x0 || px - 10 >= x1 || py + 15 <= y0 || py - 15 >= y1, `${lines} lines, Kino at ${dx},${dy} of ${at}: over ${who}, ${x0}-${x1} ${y0}-${y1}`);
+    assert.ok(x0 >= 0 && y0 >= 0 && x1 <= 640 && y1 <= 360);
+  }
+});

@@ -6,14 +6,16 @@ import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
 import { moodOf, SCARED_MS } from "./moods.mjs";
 
-export const DOING = ["walking", "waiting to cross", "crossing", "standing", "fighting Kino", "running away", "on the floor", "startled"];
+export const DOING = ["walking", "waiting to cross", "crossing", "standing", "fighting Kino", "running away", "on the floor", "startled", "fighting", "unconscious", "going after Kino"];
 const WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4; // p.move, private in citizens.mjs
 
 /** What they are doing now, or null (in the water). `on`: whereIs().on, without which crossing looks like walking. */
 export function doingOf(p, fight, on) {
   if (p.sink > 0) return null;
-  if (p.pose === POSE.DOWN) return "on the floor";
+  if (p.pose === POSE.DOWN) return p.out > 0 ? "unconscious" : "on the floor";
   if (fight?.foe === p) return "fighting Kino";
+  if (p.by === "brawl") return "fighting";
+  if (p.after > 0) return "going after Kino";
   if (p.pose || p.move === HELD || p.move === DODGING || p.move === TUCKED) return "startled";
   if (p.scared > 0) return "running away";
   if (p.curb >= 0) return "waiting to cross";
@@ -21,6 +23,7 @@ export function doingOf(p, fight, on) {
   return on === "crosswalk" || on === "street" ? "crossing" : "walking";
 }
 
+const CALM = new Set(["walking", "standing", "crossing", "waiting to cross"]);
 const PRIDE_MS = 8 * DAY; // as long as beat_kino weighs in memory.mjs
 const WHILE_MS = 2 * 60000; // two game hours
 const FACTS_MAX = 1400, CARD_LINES = 7, LINE_MAX = 48;
@@ -34,7 +37,8 @@ const list = (items, and) => items.length > 1 ? `${items.slice(0, -1).join(", ")
 // Per language; pairs are [feminine, masculine].
 const WORDS = {
   es: {
-    doing: { walking: "caminando", "waiting to cross": "esperando para cruzar", crossing: "cruzando la calle", standing: "de pie", "fighting Kino": "peleando con Kino", "running away": "huyendo", "on the floor": "en el piso", startled: ["sobresaltada", "sobresaltado"] },
+    doing: { walking: "caminando", "waiting to cross": "esperando para cruzar", crossing: "cruzando la calle", standing: "de pie", "fighting Kino": "peleando con Kino", "running away": "huyendo", "on the floor": "en el piso", startled: ["sobresaltada", "sobresaltado"],
+      fighting: (rival) => `peleando con ${rival}`, unconscious: "inconsciente", "going after Kino": "persiguiendo a Kino" },
     dir: { north: "al norte", south: "al sur", east: "al oriente", west: "al occidente", "north-east": "al nororiente", "north-west": "al noroccidente", "south-east": "al suroriente", "south-west": "al suroccidente" },
     side: { north: "el norte", south: "el sur", east: "el oriente", west: "el occidente", "north-east": "el nororiente", "north-west": "el noroccidente", "south-east": "el suroriente", "south-west": "el suroccidente", centre: "el centro" },
     on: { grass: "en el pasto", sidewalk: "en el andén", crosswalk: "en el paso peatonal", street: "en la calle", park: "en un parque", plaza: "en la plaza", path: "en un sendero", jetty: "en un muelle", bridge: "en el puente", alley: "en un callejón" },
@@ -45,7 +49,7 @@ const WORDS = {
       navy: ["azul oscura", "azul oscuro"], charcoal: ["gris oscura", "gris oscuro"], brown: ["café", "café"], khaki: ["caqui", "caqui"], wine: ["vinotinto", "vinotinto"], olive: ["verde oliva", "verde oliva"] },
     nerve: { shy: ["tímida", "tímido"], brave: ["valiente", "valiente"], stubborn: ["terca", "terco"] },
     feels: [["Le tiene rabia y miedo a Kino", "le tiene rabia"], ["Kino le cae muy mal", "le cae muy mal"], ["Desconfía de Kino", "desconfía"], ["Kino le da lo mismo", "le da lo mismo"], ["Kino le cae bien", "le cae bien"], ["Kino le cae muy bien", "le cae muy bien"], [["Está encariñada con Kino", "Está encariñado con Kino"], "lo quiere mucho"]],
-    events: { bumped: ["Kino se tropezó con ella", "Kino se tropezó con él"], hit: "Kino le pegó", beat_kino: "Le ganó una pelea a Kino", lost_to_kino: "Perdió una pelea con Kino", ran_away: "Salió corriendo de Kino", run_over: ["La atropelló un carro", "Lo atropelló un carro"], saw_fight: "Vio a Kino peleando", saw_run_over: "Vio un atropello", neighbour_drowned: "Un vecino suyo se ahogó", talked: "Habló con Kino", robbed: "Kino le robó la plata que llevaba" },
+    events: { bumped: ["Kino se tropezó con ella", "Kino se tropezó con él"], hit: "Kino le pegó", beat_kino: "Le ganó una pelea a Kino", lost_to_kino: "Perdió una pelea con Kino", ran_away: "Salió corriendo de Kino", run_over: ["La atropelló un carro", "Lo atropelló un carro"], saw_fight: "Vio a Kino peleando", saw_run_over: "Vio un atropello", neighbour_drowned: "Un vecino suyo se ahogó", talked: "Habló con Kino", apologised: "Kino le pidió perdón", robbed: "Kino le robó la plata que llevaba" },
     times: (n) => `${n} veces`, at: "en",
     // days: game calendar days gone by.
     ago: (ms, days) => ms < WHILE_MS ? "hace un rato" : !days ? "hace unas horas" : days === 1 ? "ayer" : `hace ${days} días`,
@@ -107,7 +111,8 @@ const WORDS = {
     liveShort: (name, visitor) => visitor ? `De visita; vive en ${name}` : `Vive en ${name}`, withKino: "Con Kino",
   },
   en: {
-    doing: { walking: "walking", "waiting to cross": "waiting to cross", crossing: "crossing the street", standing: "standing", "fighting Kino": "fighting Kino", "running away": "running away", "on the floor": "on the floor", startled: "startled" },
+    doing: { walking: "walking", "waiting to cross": "waiting to cross", crossing: "crossing the street", standing: "standing", "fighting Kino": "fighting Kino", "running away": "running away", "on the floor": "on the floor", startled: "startled",
+      fighting: (rival) => `fighting with ${rival}`, unconscious: "unconscious", "going after Kino": "going after Kino" },
     dir: { north: "north", south: "south", east: "east", west: "west", "north-east": "north-east", "north-west": "north-west", "south-east": "south-east", "south-west": "south-west" },
     side: { north: "the north", south: "the south", east: "the east", west: "the west", "north-east": "the north-east", "north-west": "the north-west", "south-east": "the south-east", "south-west": "the south-west", centre: "the centre" },
     on: { grass: "on the grass", sidewalk: "on the sidewalk", crosswalk: "on the crosswalk", street: "in the street", park: "in a park", plaza: "in the plaza", path: "on a path", jetty: "on a jetty", bridge: "on the bridge", alley: "in an alley" },
@@ -117,7 +122,7 @@ const WORDS = {
     colour: { red: "red", orange: "orange", yellow: "yellow", green: "green", teal: "teal", blue: "blue", purple: "purple", pink: "pink", white: "white", navy: "navy blue", charcoal: "charcoal", brown: "brown", khaki: "khaki", wine: "wine-red", olive: "olive" },
     nerve: { shy: "shy", brave: "brave", stubborn: "stubborn" },
     feels: [["Hates and fears Kino", "hates him"], ["Really dislikes Kino", "really dislikes him"], ["Is wary of Kino", "wary"], ["Does not care about Kino either way", "indifferent"], ["Likes Kino", "likes him"], ["Likes Kino a lot", "likes him a lot"], ["Is very fond of Kino", "very fond of him"]],
-    events: { bumped: ["Kino bumped into her", "Kino bumped into him"], hit: ["Kino hit her", "Kino hit him"], beat_kino: ["She won a fight against Kino", "He won a fight against Kino"], lost_to_kino: ["She lost a fight to Kino", "He lost a fight to Kino"], ran_away: ["She ran away from Kino", "He ran away from Kino"], run_over: ["A car ran her over", "A car ran him over"], saw_fight: ["She saw Kino fighting", "He saw Kino fighting"], saw_run_over: ["She saw somebody get run over", "He saw somebody get run over"], neighbour_drowned: ["A neighbour of hers drowned", "A neighbour of his drowned"], talked: ["She talked with Kino", "He talked with Kino"], robbed: ["Kino robbed her of the money she had", "Kino robbed him of the money he had"] },
+    events: { bumped: ["Kino bumped into her", "Kino bumped into him"], hit: ["Kino hit her", "Kino hit him"], beat_kino: ["She won a fight against Kino", "He won a fight against Kino"], lost_to_kino: ["She lost a fight to Kino", "He lost a fight to Kino"], ran_away: ["She ran away from Kino", "He ran away from Kino"], run_over: ["A car ran her over", "A car ran him over"], saw_fight: ["She saw Kino fighting", "He saw Kino fighting"], saw_run_over: ["She saw somebody get run over", "He saw somebody get run over"], neighbour_drowned: ["A neighbour of hers drowned", "A neighbour of his drowned"], talked: ["She talked with Kino", "He talked with Kino"], apologised: ["Kino apologised to her", "Kino apologised to him"], robbed: ["Kino robbed her of the money she had", "Kino robbed him of the money he had"] },
     times: (n) => `${n} times`, at: "in",
     ago: (ms, days) => ms < WHILE_MS ? "a while ago" : !days ? "a few hours ago" : days === 1 ? "yesterday" : `${days} days ago`,
     mood: {
@@ -191,10 +196,11 @@ function short(s, max = LINE_MAX) {
 }
 
 /**
- * person: from citizens.mjs; who: what whoIs() of identity.mjs gives; look: LOOKS[person.look]; where: whereIs(); doing: doingOf();
+ * person: from citizens.mjs; who: what whoIs() of identity.mjs gives; look: LOOKS[person.look]; where: whereIs(); doing: doingOf(); rival: the id of whom they are "fighting";
+ * stage: what they are at that hour, { es, en }, as sayStage() of routines.mjs, or null: said while nothing else is going on;
  * memory: from createMemory(); people: whoIs of their neighbours; dead: their spouse drowned; broke: robbed and not home yet; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
  */
-export function describe(person, { who, look, where, doing, memory, people, now, dead = false, broke = false }, lang) {
+export function describe(person, { who, look, where, doing, stage = null, rival, memory, people, now, dead = false, broke = false }, lang) {
   const W = WORDS[t({ es: "es", en: "en" }, lang)];
   // A text of who or where, in this language, on one line and without its full stop; "" when there is none.
   const say = (v) => String((typeof v === "object" && v ? t(v, lang) : v) ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
@@ -207,13 +213,15 @@ export function describe(person, { who, look, where, doing, memory, people, now,
   const age = who.age && dated ? who.age + birthdaysSince0(person.id, ms) : who.age;
   const born = dated && birthdayOf(person.id), left = born && daysTo(born, ms), birthday = left === 0;
   const colour = (key, i) => { const c = W.colour[key]; return Array.isArray(c) ? c[i] : c; };
-  const doingNow = g(W.doing[doing]), zone = say(where?.zone?.name), home = say(who.lives?.name);
+  const zone = say(where?.zone?.name), home = say(who.lives?.name);
   const near = (where?.near ?? []).slice(0, 3).map((n) => ({ kind: n.kind, name: say(n.name), metres: n.metres, dir: W.dir[n.dir] })).filter((n) => n.name);
   const there = near.find((n) => n.metres === 0), around = near.filter((n) => n.metres !== 0); // at two at once: the first
   // What Kino did, and what others did: somebody's first name when they are at hand.
   const aboutKino = (e) => e.by === "kino" || e.what === "saw_robbery"; // by: there, who was robbed
   const all = memory?.of(person.id) ?? [], events = all.filter(aboutKino), feels = memory?.feels(person.id) ?? 0;
   const nameOf = (id) => say((people ?? []).find((n) => n.id === id)?.first) || W.stranger;
+  const errand = CALM.has(doing) ? say(stage) : "";
+  const doingNow = doing === "fighting" ? W.doing.fighting(nameOf(rival)) : g(W.doing[doing]);
 
   const address = who.lives?.address, plate = say(address?.plate), house = say(address?.text);
   const street = say(where?.street), outskirts = where?.zone?.outskirts && (say(where.zone.where) || W.outskirts);
@@ -281,6 +289,7 @@ export function describe(person, { who, look, where, doing, memory, people, now,
     there && W.there(there.name, woman),
     around.length && labelled(W.near, around.map((n) => [n.name, n.metres != null && `(${[`${n.metres} m`, n.dir].filter(Boolean).join(" ")})`].filter(Boolean).join(" ")).join(", ")),
     doingNow && W.now(doingNow, woman),
+    errand,
     ...moods.map(feeling),
     memory?.complete && !events.length && !feels && W.never, // not beside a feeling about him
     labelled(W.remembers, remembered.slice(0, 4).join("; ")),
@@ -306,7 +315,8 @@ export function describe(person, { who, look, where, doing, memory, people, now,
 
   const nearest = there ?? near[0];
   const lives = home && W.liveShort(home, who.visitor), addressed = lives && plate && `${lives} · ${plate}`;
-  const at = [doingNow, zone].filter(Boolean).join(" · "), timed = [at, now?.text(lang)].filter(Boolean).join(" · ");
+  const time_ = now?.text(lang), line = (...parts) => parts.filter(Boolean).join(" · "), fits = (text) => text.length <= LINE_MAX;
+  const at = errand ? (fits(errand) ? errand : errand.replace(/,[^,]*$/, "")) : line(doingNow, zone), timed = [errand && line(at, zone, time_), line(at, time_)].find((text) => text && fits(text)) ?? at;
   // The mood that shows: a birthday of their own has its line, and leaves the mood's to fear, anger or grief.
   const shown = moods.find((m) => !(m.cause === "birthday" && (m.by === person.id || both)));
   const moodLine = lost && moods.some((m) => m.cause === "loss") ? W.lost(partnerName, partnerWord, woman)
@@ -319,7 +329,7 @@ export function describe(person, { who, look, where, doing, memory, people, now,
     broke && W.broke,
     [say(who.job?.title), lost ? g(W.widowed) : civil && g(W[civil])].filter(Boolean).join(" · "),
     addressed && addressed.length <= LINE_MAX ? addressed : lives,
-    timed.length <= LINE_MAX ? timed : at,
+    timed,
     nearest && (nearest === there ? W.thereShort(there.name) : `${W.near}: ${nearest.name}${nearest.metres != null ? ` (${nearest.metres} m)` : ""}`),
     (events.length || feels !== 0) && !sore && `${W.withKino}: ${g(W.feels[feels + 3][1])}`,
     favoured.length ? `${W.tastes}: ${favoured.join(" · ")}` : labelled(W.likes, own(who.likes)),
