@@ -401,3 +401,25 @@ test("with the children at rest more than on patrol, and nobody at rest on a doo
   g.run(120000, () => { const p = g.find(5); if (p?.move === 0 && p.wait > 400 && Math.floor(p.x / 32) % 2 === 0) still++; });
   assert.equal(still, 0);
 });
+
+test("who gives way: whoever only fills the streets first, never somebody walking in to where they are due, nobody for a few steps", () => {
+  const near = (c) => [stage("near", house(c), -5, 900, { key: "door" }), indoors("home", house(c), 900, 1e6)], days = {};
+  for (let i = 0; i < 16; i++) days[i + 1] = near(84 + 2 * i);
+  days[17] = near(86); days[18] = near(114);
+  const g = world(days, { limit: 16, w: 640 }); // in view from 90 to 110
+  g.run(16000);
+  assert.equal(g.citizens.count, 16);
+  const out = () => g.people.filter((p) => !g.seen(p)), left = [], { leave } = g.citizens;
+  g.citizens.leave = (p) => { left.push(p.id); leave(p); };
+  g.run(4000);
+  assert.deepEqual(left, [], "for nobody");
+  const filler = out()[0], other = out().find((p) => p !== filler && Math.abs(p.x - 3216) > Math.abs(filler.x - 3216)) ?? out().at(-1);
+  filler.real = false;
+  g.presence.lives.get(other.id).ahead = 1;
+  g.days[99] = near(100);
+  const near2 = g.presence.table.near;
+  g.presence.table.near = (x, y, r, ms, list) => { const n = near2(x, y, r, ms, list); list[n] = 99; return n + 1; };
+  g.run(3000);
+  assert.equal(left[0], filler.id, `${left} for ${filler.id}, other ${other.id}, ${g.people.map((p) => p.id + "@" + (p.x / 32 | 0)).join(" ")}`);
+  assert.ok(!left.includes(other.id));
+});

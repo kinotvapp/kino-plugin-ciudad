@@ -199,3 +199,40 @@ test("whoever is out cold and left behind lies there still when somebody comes b
   assert.ok(!citizens.held(q) && q.energy > 0);
   assert.equal(citizens.back(2), null);
 });
+
+test("nobody rests where a crosswalk begins, nor waits there for whom they are with", () => {
+  const { citizens, put, at, send, run, cell } = streets(["wwwwwwww", "...XX...", "...XX...", "wwwwwwww"], { mayCross: () => false }), p = put(1, 4, 0), still = new Set();
+  citizens.keep(p, at(4, 0).x, at(4, 0).y, 2, 1);
+  run(120000, () => { if (p.move === 0 && p.wait > 400) still.add(cell(p)); });
+  assert.ok(still.size > 1 && !still.has("3,0") && !still.has("4,0"), [...still].join(" "));
+  const s = streets(["wwwwwwwwwwww", ".......XX...", ".......XX...", "wwwwwwwwwwww"]), a = s.put(1, 4, 0), b = s.put(2, 0, 0), waits = new Set();
+  s.citizens.pair(b, a);
+  s.send(a, 11, 0); s.send(b, 11, 0);
+  s.citizens.hold(b);
+  s.run(14000, () => { if (a.alone > 0 && a.move === 0 && !a.there) waits.add(s.cell(a)); });
+  assert.ok(waits.size > 0 && !waits.has("7,0") && !waits.has("8,0"), [...waits].join(" "));
+});
+
+test("on their way they go through an alley where two are already, and change places at its mouth", () => {
+  const { citizens, put, at, send, run } = streets(["www######www", "wwwwwwwwwwww", "www######www"]), a = put(1, 5, 1), b = put(2, 6, 1), p = put(3, 0, 1), q = put(4, 11, 1);
+  for (const o of [a, b]) citizens.keep(o, at(5, 1).x, at(5, 1).y, 2, 1);
+  send(p, 11, 1); send(q, 0, 1);
+  assert.ok(run(30000, () => p.there && q.there) > 0, "held up at the alley");
+});
+
+test("two who are real change places at the edge of the area too", () => {
+  const { citizens, put, send } = streets(["wwwwwwwwww", "##########"]), p = put(1, 2, 0), q = put(2, 6, 0), low = { x: 0, y: 0, w: 320, h: 28 }; // their row is not wholly inside
+  send(p, 9, 0); send(q, 0, 0);
+  let t = 0;
+  const done = (o, id) => o.there || o.id !== id; // or out of the area while passing
+  for (; t < 15000 && !(done(p, 1) && done(q, 2)); t += 20) citizens.update(20, FAR, low, NOWHERE);
+  assert.ok(t < 15000, "face to face for good");
+});
+
+test("looking for another way they do not wander over a street", () => {
+  let asked = 0;
+  const { put, send, run, kindOf } = streets(["wwwwww", "..XX..", "..XX..", "wwwwww"], { mayCross: () => (asked++, asked > 70) }), p = put(1, 2, 0);
+  send(p, 2, 3);
+  assert.ok(run(23000, () => p.roam > 0) > 0);
+  assert.ok(run(9000, () => { if (p.roam > 0) assert.equal(kindOf(p), WALK); return !(p.roam > 0); }) > 0);
+});

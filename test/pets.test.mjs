@@ -455,6 +455,7 @@ test("a dog on its way home takes its owner back when they come near it", () => 
 
 test("out of the door with its owner in full view, and in after them; whoever goes in without one gets none", () => {
   const pets = make(), o = person({ x: 80, y: 40, move: DOORWAY, leaving: false }), all = crowd(o), VIEW = ALL; // behind the wall of the row above
+  tick(pets, { view: VIEW }); // the first fill, which may be in view, is over
   tick(pets, { citizens: all, view: VIEW });
   for (let i = 0; i < 80 && !pets.count; i++) tick(pets, { citizens: all, view: VIEW });
   assert.equal(pets.count, 1);

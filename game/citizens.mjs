@@ -432,7 +432,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     return best;
   }
 
-  // Whoever ran shares a cell with others at times: out of it, to one beside it. Whether they do.
+  // Whoever ran shares a cell with others at times: at a kerb they would wait in it for long. Out of it, to one beside it. Whether they do.
   function stepAside(p, i) {
     if (vacant(p, i, i)) return false;
     for (let d = 0; d < 8; d += 2) {
@@ -447,7 +447,6 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     const i = r * cols + c;
     p.halt = 0;
     if (p.lost) { p.wait = ASK_MS; return; }
-    if (kinds[i] === WALK && stepAside(p, i)) return;
     // The first of two waits for the other, clear of the crosswalk.
     if (p.leads && p.mate?.id === p.mateId && p.mate.way && !p.mate.lost && !driven(p.mate) && (p.mate.x - p.x) ** 2 + (p.mate.y - p.y) ** 2 > APART * APART && p.alone < WAIT_MATE_MS && kinds[i] === WALK && !mouth(i)) {
       p.wait = ASK_MS; p.alone += ASK_MS;
