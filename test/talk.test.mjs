@@ -14,7 +14,7 @@ import { createMemory } from "../game/memory.mjs";
 import { createMoney } from "../game/money.mjs";
 import { HOBBIES, likesOf, mealsOf } from "../game/needs.mjs";
 import { createPlaces } from "../game/places.mjs";
-import { createTalk, MAX_LINE, MAX_OPTION, mine, promptOf, saysOf, topicsOf } from "../game/talk.mjs";
+import { check, createTalk, MAX_LINE, MAX_OPTION, mine, promptOf, saysOf, topicsOf } from "../game/talk.mjs";
 import * as T from "../game/talk-data.mjs";
 import { createRoutines } from "../game/routines.mjs";
 import { createWays, lawnOf, stopsOf } from "../game/ways.mjs";
@@ -406,7 +406,11 @@ test("they go when they have to: with their day, before their shift, at lunch; a
   const later = { ...ROUTINES, stageAt: (p, ms) => (ms < T0 + HOUR ? { what: "near", from: 0, to: T0 + HOUR } : { what: "work", from: T0 + HOUR, to: T0 + 5 * HOUR }) };
   assert.ok((await run(plainOne, city(T0, { routines: later }))).n >= 4, "there is an hour left");
   const round = { ...day({ what: "work", key: "round" }), sayStage: () => ({ es: "Estoy recogiendo reciclaje en el barrio", en: "I'm collecting recycling in the neighbourhood" }) };
-  assert.doesNotMatch((await run(plainOne, city(T0, { routines: round }))).turn.after, /recogiendo/);
+  const walker = talkWith(plainOne, city(T0, { routines: round }));
+  let bye = walker.open(), asked = 0;
+  while (bye.state === "open") { bye = await after(walker, bye.options.findIndex((o) => o.topic?.key !== "errand" && o.kind !== "bye")); asked++; }
+  assert.ok(asked >= 4);
+  assert.doesNotMatch(bye.after, /recogiendo/);
   const worker = everybody.find((p) => p.job.kind === "work" && p.job.hours === "afternoon" && p.nerve === "brave"), shift = await run(worker, city(at(42, 13, 40)));
   assert.match(shift.turn.after, /a las dos/);
   const counts = [];
@@ -716,6 +720,13 @@ test("the question to her: short, the rules, no more of the player than what the
     sizes.push(q.system.length);
   }
   assert.ok(Math.max(...sizes) < 1800, `${Math.max(...sizes)}`);
+});
+
+test("where we have an answer of our own, hers has to be about the same", async () => {
+  const line = "La luna se ve muy bonita desde la ventana.", talk = createTalk({ who: plainOne, ctx: city(T0).ctx, plugins: door(says(line)), lang: "es" });
+  assert.ok(check(JSON.stringify({ line }), { form: plainOne.speech.form, lang: "es" }), "nothing wrong with it in itself");
+  assert.notEqual((await after(talk, pickKind(talk.open(), "topic"))).line, line);
+  assert.equal((await talk.say("¿Y la luna?").reply).line, line);
 });
 
 test("a bad answer costs that turn only; an error, or none within 6 s, the rest of the conversation; nobody notices", async () => {
