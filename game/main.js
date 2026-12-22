@@ -19,7 +19,7 @@ import { shopBoxes, pumpCells } from "./shops.mjs";
 import { houseScene } from "./houses.mjs";
 import { PROPS } from "./props.mjs";
 import { createWalker } from "./walker.mjs";
-import { solidGrid, moveBox, isSolidCell } from "./collide.mjs";
+import { solidGrid, moveBox, isSolidCell, touchesSolid } from "./collide.mjs";
 import { createScaler } from "./res-scale.mjs";
 import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
@@ -175,7 +175,8 @@ const play = (() => {
     const crossing = createCrossing({ lanes, signals, cols, rows, isCross: (c, r) => map.tileAt("ground", c, r)?.id === 3 });
     // Asked while people walk (never during load), so city is set and its clock is the one the lights and traffic run on.
     const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);
-    const citizens = createCitizens({ cols, rows, kinds: cityKinds(map), mayCross });
+    // People walk cell to cell, so a cell with any solid in it is closed to them.
+    const citizens = createCitizens({ cols, rows, kinds: cityKinds(map, (c, r) => touchesSolid(grid, c, r)), mayCross });
     citizens.limit = Math.round(MAX_CITIZENS * scaler.scale);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     city = { citizens, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };

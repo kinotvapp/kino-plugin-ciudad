@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { KIND, cityKinds, createCitizens, cellOf, mirrored } from "../game/citizens.mjs";
+import { solidGrid, touchesSolid } from "../game/collide.mjs";
+import { houseScene } from "../game/houses.mjs";
+import { pumpCells } from "../game/shops.mjs";
+import { PROPS } from "../game/props.mjs";
 
 const { SOLID, ROAD, WALK, CROSS } = KIND;
 const url = new URL("../game/assets/city.tmj", import.meta.url);
@@ -69,6 +73,23 @@ test("city kinds", () => {
   const fake = { cols: 7, rows: 1, tileAt: (l, c, r) => l === "ground" ? tiles[c + "," + r] : c === 6 ? { id: 8, properties: {} } : null };
   assert.deepEqual([...cityKinds(fake)], [WALK, WALK, WALK, CROSS, ROAD, SOLID, SOLID]);
   for (const k of [SOLID, ROAD, WALK, CROSS]) assert.ok(kinds.includes(k), "city lacks kind " + k);
+});
+
+test("cells with pumps or thin solids are closed to people, never a sidewalk or a crosswalk", () => {
+  // The grid Kino collides with, built as main.js does.
+  const { solids } = houseScene(map.objects, { houseWalls: [], houseRoofs: [], patios: {} }, PROPS, { tile: 32, floorH: 32 });
+  const pumps = pumpCells(map.objects, 32), layers = map.layers.filter((L) => L.type === "tilelayer");
+  const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true), solids);
+  const closed = cityKinds(map, (c, r) => touchesSolid(g, c, r));
+  for (const q of solids) assert.equal(kindAt(closed, N, q.x + q.w / 2, q.y + q.h / 2), SOLID, `solid at ${q.x},${q.y}`);
+  for (const key of pumps) { const [c, r] = key.split(",").map(Number); assert.equal(closed[r * N + c], SOLID, `pump ${key}`); }
+  let parkOpen = 0, parkClosed = 0;
+  for (let r = 0; r < map.rows; r++) for (let c = 0; c < N; c++) {
+    const id = map.tileAt("ground", c, r)?.id, i = r * N + c;
+    if (id === 1 || id === 3) assert.equal(closed[i], kinds[i], `${c},${r}`);
+    if (id === 2 && c >= 109) closed[i] === WALK ? parkOpen++ : parkClosed++; // the barrio starts at column 109
+  }
+  assert.ok(parkClosed > 0 && parkOpen > parkClosed, `park grass: ${parkOpen} open, ${parkClosed} closed`);
 });
 
 test("same seed, same neighbours", () => {

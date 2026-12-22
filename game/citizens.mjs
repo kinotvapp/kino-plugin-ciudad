@@ -5,11 +5,12 @@ import { dirIndex } from "./walker.mjs";
 export const KIND = { SOLID: 0, ROAD: 1, WALK: 2, CROSS: 3 };
 const { SOLID, ROAD, WALK, CROSS } = KIND;
 
-export function cityKinds(map) {
+// blocked(c, r): cells the map's tiles do not show as solid (pumps, walls, trunks, furniture).
+export function cityKinds(map, blocked = () => false) {
   const { cols, rows } = map, out = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const g = map.tileAt("ground", c, r), id = g?.id, solid = g?.properties.solid;
-    out[r * cols + c] = map.tileAt("buildings", c, r) || solid === true || solid === "true" ? SOLID
+    out[r * cols + c] = map.tileAt("buildings", c, r) || solid === true || solid === "true" || blocked(c, r) ? SOLID
       : id === 1 || id === 2 || id === 5 ? WALK : id === 3 ? CROSS : ROAD;
   }
   return out;
