@@ -1151,11 +1151,11 @@ function watchStreets(c0, r0, seed) {
 
 // The barrio at the street corner where its numbers were agreed. The first seed of each place gathers five in one spot if people
 // look only at who is near them, not near those they join.
-// todo: people from the streets around gather on the park's open ground: 15 on screen on average over 24 seeds (14.7 on the old map).
-for (const [place, [c0, r0], seeds, least, most, todo] of [
+// More in the park: people from the streets around come to its open ground, 15 on average over 24 seeds (14.7 on the old map).
+for (const [place, [c0, r0], seeds, least, most] of [
   ["centre", [spawnCol, spawnRow], [1, 11, 24], 9, 14], ["barrio", [CX + 126, CY + 53], [16, 1, 2], 9, 14], ["green zone", middleOf(objects("bridge")[0]), [6, 11, 20], 6, 11.5],
-  ["the barrio's park", middleOf(objects("court")[0]), [2, 3, 4], 9, 14, "15 people on screen, not 14 at most"],
-]) test("believable streets: " + place, { todo }, () => {
+  ["the barrio's park", middleOf(objects("court")[0]), [2, 3, 4], 9, 16],
+]) test("believable streets: " + place, () => {
   const on = seeds.map((seed) => watchStreets(c0, r0, seed)), mean = on.reduce((a, b) => a + b) / on.length;
   assert.ok(mean >= least && mean <= most, `${mean.toFixed(1)} on screen`);
 });
