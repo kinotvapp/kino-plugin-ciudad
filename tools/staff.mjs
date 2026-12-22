@@ -16,7 +16,7 @@ export function assignPosts(workers, places, previous = {}) {
   const used = new Map(), upstairs = new Map(), out = {}, entries = Object.values(previous);
   // as with homes: when most keys are gone the city was rearranged and the plate rules, else where the door is
   const byPlateFirst = entries.filter(([key]) => byKey.has(key)).length * 2 < entries.length;
-  const fits = (w, p) => p.kind === w.kind && (!p.sells || p.sells === w.job) && (p.kind !== "building" || OFFICE_ZONES.includes(p.zone)) && (!w.zones || w.zones.includes(p.zone));
+  const fits = (w, p) => p.kind === w.kind && !p.cart && (!p.sells || p.sells === w.job) && (p.kind !== "building" || OFFICE_ZONES.includes(p.zone)) && (!w.zones || w.zones.includes(p.zone));
   const count = (map, p) => map.get(p) ?? 0;
   const free = (w, p) => !out[w.id] && fits(w, p) && count(used, p) < room(p);
   const take = (w, p, kept) => {

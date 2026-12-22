@@ -1,5 +1,7 @@
 """Cut the owner's fist button (tools/ui/fist-sheet.png: normal left, pressed right) into game/sprites/fist.png,
-two 192x192 cells. Everything outside each circle (loose specks, ragged rim) is dropped under a clean round mask.
+two 192x192 cells.
+And the rob sheet (tools/ui/rob-sheet.png, 2x2: button, pressed, bundle of notes, coin) into game/sprites/rob.png, four
+cells. Everything outside each circle (loose specks, ragged rim) is dropped under a clean round mask.
 
 Usage: python tools/cut_fist.py [--check]   (--check compares in memory and never writes)
 """
@@ -12,6 +14,8 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "ui" / "fist-sheet.png"
 OUT = ROOT / "game" / "sprites" / "fist.png"
+ROB_SRC = ROOT / "tools" / "ui" / "rob-sheet.png"
+ROB_OUT = ROOT / "game" / "sprites" / "rob.png"
 CELL, SS = 192, 4  # cell size, supersample of the mask edge
 
 
@@ -68,6 +72,37 @@ def build():
     return png.getvalue()
 
 
+def thing(quarter):
+    """The bundle or the coin: the glow cut off, cropped, centred in a cell of its own."""
+    a = np.array(quarter)
+    a[a[:, :, 3] < 200] = 0
+    a[a[:, :, 3] > 0, 3] = 255
+    g = Image.fromarray(a)
+    g = g.crop(g.getbbox())
+    k = (CELL - 4) / max(g.size)
+    g = g.resize((round(g.width * k), round(g.height * k)), Image.LANCZOS)  # smooth edges again
+    out = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
+    out.paste(g, ((CELL - g.width) // 2, (CELL - g.height) // 2))
+    return out
+
+
+def build_rob():
+    """rob.png's bytes."""
+    src = Image.open(ROB_SRC).convert("RGBA")
+    w, h = src.width // 2, src.height // 2
+    quarters = [src.crop((x * w, y * h, (x + 1) * w, (y + 1) * h)) for y in range(2) for x in range(2)]
+    out = Image.new("RGBA", (CELL * 4, CELL), (0, 0, 0, 0))
+    for i, q in enumerate(quarters):
+        if i < 2:  # a button: the glow cut off before its ring is looked for
+            a = np.array(q)
+            a[a[:, :, 3] < 200] = 0
+            q = Image.fromarray(a)
+        out.paste((cell if i < 2 else thing)(q), (i * CELL, 0))
+    png = io.BytesIO()
+    out.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(png, "PNG", optimize=True)
+    return png.getvalue()
+
+
 def rgba(data):
     return np.asarray(Image.open(io.BytesIO(data)).convert("RGBA"))
 
@@ -75,7 +110,10 @@ def rgba(data):
 if __name__ == "__main__":
     if "--check" in sys.argv:
         assert np.array_equal(rgba(OUT.read_bytes()), rgba(build())), "game/sprites/fist.png is stale"
+        assert np.array_equal(rgba(ROB_OUT.read_bytes()), rgba(build_rob())), "game/sprites/rob.png is stale"
         print("check ok")
     else:
         OUT.write_bytes(build())
         print(f"wrote {OUT} ({OUT.stat().st_size} bytes)")
+        ROB_OUT.write_bytes(build_rob())
+        print(f"wrote {ROB_OUT} ({ROB_OUT.stat().st_size} bytes)")

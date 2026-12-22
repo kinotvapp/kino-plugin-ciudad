@@ -8,6 +8,7 @@ import { createFight, limitOf } from "../game/fight.mjs";
 import { neighbours, whoIs } from "../game/identity.mjs";
 import { createMemory } from "../game/memory.mjs";
 import { createMoney } from "../game/money.mjs";
+import { hobbyOn } from "../game/needs.mjs";
 import { createPeople } from "../game/people.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { loadMap } from "../tools/settle_people.mjs";
@@ -33,6 +34,7 @@ const mate = settled.people[married][2], others = Object.keys(settled.people).ma
 test("who somebody is: their home, their address and whom they married, the same every time", () => {
   const { people } = city([married]), p = people.who(married);
   assert.equal(p.spouse, mate);
+  assert.deepEqual([people.kin(married, mate), people.kin(mate, married), people.kin(married, others[0]), people.kin(others[0], married)], [true, true, false, false]);
   assert.equal(p.lives.key, places.homeOf(married).zone);
   assert.ok(p.lives.address);
   assert.equal(people.who(married), p);
@@ -368,6 +370,39 @@ test("scared once every few seconds, not of who is behind, and a hold forgets it
   assert.ok(!(p.wary > 0), "minded him again at once");
 });
 
+test("a brawl: who lost, who won, who saw it, and what they and theirs feel", () => {
+  // Somebody married who stands and fights, against another who does.
+  const brave = (id) => limitOf(id, 1) !== 100, loser = Number(Object.keys(settled.people).find((id) => brave(id) && settled.people[id][2] != null));
+  const winner = others.find((id) => brave(id) && id !== loser && settled.people[loser][2] !== id), spouse = settled.people[loser][2], witness = others.find((id) => ![loser, winner, spouse].includes(id));
+  const c = city([loser, winner, witness, spouse]), [a, b] = c.list, of = (id) => c.memory.of(id).map((e) => [e.what, e.by]);
+  c.list[3].x += 900;
+  c.people.tell("hit", a, winner);
+  c.people.tell("lost_to_kino", a, winner);
+  c.people.tell("beat_kino", b, loser);
+  assert.deepEqual([of(loser), of(winner), of(witness), of(spouse)], [[["lost_to_kino", winner], ["hit", winner]], [["beat_kino", loser]], [["saw_fight", winner]], []]);
+  assert.deepEqual([loser, winner, witness, spouse].map((id) => c.memory.feels(id)), [0, 0, 0, 0], "held against Kino");
+  c.turn();
+  assert.deepEqual([loser, winner, witness, spouse].map(c.people.mood), ["scared", "angry", null, "sad"]);
+  assert.deepEqual([loser, winner].map(c.people.manner), ["sad", "sad"], "neither is about Kino");
+  // Ready for a brawl is who shows it; for Kino, only who is angry with him.
+  assert.deepEqual([loser, winner, witness].map((id) => [c.people.angry(id), c.people.angry(id, "kino")]), [[false, false], [true, false], [false, false]]);
+  c.people.tell("hit", c.list[2]);
+  c.turn();
+  const fights = brave(witness);
+  assert.deepEqual([c.people.angry(witness), c.people.angry(witness, "kino")], [fights, fights]);
+  assert.match(c.people.card(winner).card.join(" "), new RegExp(c.people.who(loser).first), "the card does not say with whom");
+});
+
+test("the card in a brawl says with whom, though they had never met", () => {
+  const c = city([married, others[0]]), [a, b] = c.list;
+  const people = createPeople({ places, memory: c.memory, clock: c.clock, citizens: { count: 2, at: (i) => c.list[i], lookOf: () => 0 }, storage: null, lang: "es",
+    brawls: { against: (id) => (id === a.id ? b.id : id === b.id ? a.id : -1) } });
+  a.by = b.by = "brawl"; a.move = b.move = 4;
+  for (const [p, q] of [[a, b], [b, a]]) assert.ok(people.card(p.id).card.join(" | ").includes(`Peleando con ${people.who(q.id).first}`), people.card(p.id).card.join(" | "));
+  a.by = null; a.move = 1; a.after = 900;
+  assert.match(people.card(a.id).card.join(" | "), /Persiguiendo a Kino/);
+});
+
 test("after many drownings the old ones give up their places like everybody else", () => {
   let ms = 0;
   const memory = createMemory({ storage: null, now: () => ms, max: 10 });
@@ -439,4 +474,28 @@ test("the money knows their homes and who has drowned", async () => {
   assert.equal(d.people.money.landlordOf(d.people.who(tenant)), landlord);
   d.people.tell("drowned", d.list[0]);
   assert.notEqual(d.people.money.landlordOf(d.people.who(tenant)), landlord);
+});
+
+test("what changes somebody's day is told at once, and read from what they remember", async () => {
+  const told = [], c = city([married, others[0]]), days = { changed: (id, at) => told.push([id, at]), says: (id) => ({ es: `Va para la casa ${id}`, en: "x" }), liked: (id, day) => (day === 3 ? undefined : false) };
+  const people = createPeople({ places, memory: c.memory, clock: c.clock, citizens: { count: 2, at: (i) => c.list[i], lookOf: (id) => hash(1, id, 10) % 60, drown() {} }, storage: { get: async () => null, set: async () => {} }, lang: "es", days });
+  const [p, q] = c.list;
+  people.tell("hit", p);
+  assert.deepEqual([told, people.change(p.id)], [[], null]);
+  people.tell("lost_to_kino", p);
+  assert.deepEqual([told.pop(), people.change(p.id)], [[p.id, 5_000_000], { what: "hurt", at: 5_000_000 }]);
+  c.clock.ms += 2000;
+  c.memory.note(p.id, "robbed", null);
+  assert.deepEqual(people.change(p.id), { what: "robbed", at: 5_002_000 });
+  c.clock.ms += 3 * DAY;
+  assert.equal(people.change(p.id), null, "days ago");
+  people.tell("run_over", q, null);
+  assert.equal(people.change(q.id).what, "hurt");
+  assert.match(people.card(q.id).card.join(" | "), new RegExp(`Va para la casa ${q.id}`));
+  told.length = 0;
+  people.tell("drowned", p);
+  assert.deepEqual(told.map(([id]) => id), [married, mate]);
+  assert.deepEqual([people.gone(married), people.gone(mate)], [true, false]);
+  assert.equal(people.did(people.who(q.id), 4), null);
+  assert.deepEqual(people.did(people.who(q.id), 3), hobbyOn(people.who(q.id), 3));
 });

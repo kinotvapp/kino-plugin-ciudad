@@ -11,13 +11,15 @@ import { KINO_FIGHT } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
-const written = []; // every text painted
+const written = []; // every text painted; "rob": the rob button, "fist": the punch button
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
 let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
+const unanswered = []; // what a hung one was asked: each may still be answered
 
 const ctx2d = () => new Proxy({
   createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s) => written.push(s),
+  drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.endsWith("rob.png") ? "rob" : "fist"); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
   { get: (o, k) => (k in o ? o[k] : k === k.toUpperCase?.() ? 1 : () => ({})) });
@@ -29,14 +31,14 @@ const els = { ui: element(), city: element() };
 let frame = null, now = 0;
 Object.assign(globalThis, {
   document: { getElementById: (id) => els[id], createElement: element },
-  Image: class { set src(url) { this.width = this.height = 64; queueMicrotask(() => this.onload()); } },
+  Image: class { set src(url) { this.url = String(url); this.width = this.height = 64; queueMicrotask(() => this.onload()); } },
   fetch: async (url) => ({ ok: true, json: async () => JSON.parse(readFileSync(new URL(String(url).replace(/^.*?assets\//, "assets/"), game))) }),
   location: { search: "?autostart" }, innerWidth: 915, innerHeight: 412, devicePixelRatio: 2,
   requestAnimationFrame: (f) => { frame = f; return 1; }, cancelAnimationFrame: () => { frame = null; },
   kino: {
     device: { width: 915, height: 412, dpr: 2, orientation: "landscape", onChange: noop },
     app: { exit: noop, onPause: (f) => paused.push(f), onResume: (f) => resumed.push(f), ready: noop }, input: { on: (f) => (listeners.input = f) },
-    storage: { get: (k) => (hung ? new Promise(noop) : slow ? new Promise((done) => setTimeout(() => done(store.get(k) ?? null), slow)) : Promise.resolve(store.get(k) ?? null)), set: async (k, v) => { if (broken) throw new Error("full"); writes.push(k); store.set(k, v); } },
+    storage: { get: (k) => (hung ? new Promise((done) => unanswered.push(() => done(store.get(k) ?? null))) : slow ? new Promise((done) => setTimeout(() => done(store.get(k) ?? null), slow)) : Promise.resolve(store.get(k) ?? null)), set: async (k, v) => { if (broken) throw new Error("full"); writes.push(k); store.set(k, v); } },
   },
 });
 performance.now = () => now;
@@ -47,7 +49,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx };\n" + anchor);
 // Opens the page again: what was stored is all that is left.
 let opened = 0;
 async function open() {
@@ -55,7 +57,9 @@ async function open() {
   paused.length = resumed.length = 0;
   globalThis.__g = null;
   await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
-  for (let i = 0; i < 1000 && !__g.city && !__g.problem; i++) { step(); await new Promise((r) => setTimeout(r, 5)); }
+  // However long that takes on a busy machine; a city that never comes ends in a failure, not in a test that hangs.
+  for (const t0 = Date.now(); Date.now() - t0 < 90000 && !__g.city && !__g.problem;) { step(); await new Promise((r) => setTimeout(r, 5)); }
+  assert.ok(__g.city || __g.problem, "the city never comes");
   assert.ifError(__g.problem);
   step(3);
   return __g;
@@ -73,19 +77,26 @@ let obstacle;
 const setObstacle = city.traffic.setObstacle.bind(city.traffic);
 city.traffic.setObstacle = (o) => { obstacle = o; setObstacle(o); };
 
-// Somebody with nothing solid around and nobody else within reach of a blow, to stand next to.
-function somebody(skip) {
+// Only those who are really about are in the streets, and by the lake or on a hillside they may be nobody: where he set out from there are always some.
+const home = () => put((city.spawn.c + 0.5) * 32, (city.spawn.r + 0.5) * 32);
+const about = (n = 8) => { if (citizens.count >= n) return; home(); assert.ok(until(() => citizens.count >= n, 1500), `${citizens.count} people about`); };
+// Nobody else so near that he could hit them instead.
+const byThemselves = (p) => { for (let i = 0; i < citizens.count; i++) { const q = citizens.at(i); if (q !== p && Math.hypot(q.x - p.x, q.y - p.y) < 80) return false; } return true; };
+// Somebody with nothing solid around, to stand next to.
+function somebody(skip, tries = 0) {
+  about();
   for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i), c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
-    let open = p !== skip;
+    let open = p !== skip && p.move < 2 && byThemselves(p); // walking or standing: not in a doorway
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
-    for (let j = 0; j < citizens.count; j++) open &&= j === i || Math.hypot(citizens.at(j).x - p.x, citizens.at(j).y - p.y) > 80;
     if (open) return p;
   }
+  if (tries < 8) { home(); step(300); return somebody(skip, tries + 1); }
   assert.fail("nobody in the open");
 }
 // Kino `dy` under or over them, both standing still; nobody else's blows or stares in the way.
 function faceOff(dx, dy, skip) {
+  city.fight.reset();
   step(150); // the last fight's bar and knock-back are over
   const p = somebody(skip);
   citizens.hold(p);
@@ -176,12 +187,17 @@ test("a switch-off: the foe is let go, he lies down, and respawns whole", () => 
   fall();
   hold(0, 0);
   assert.equal(health.phase, "off");
+  const { fill } = city.presence;
+  let filled = null;
+  city.presence.fill = (area, view) => { filled = [centre(), { ...area }]; fill(area, view); };
   step(2);
   assert.equal(city.fight.foe, null);
   assert.ok(until(() => health.phase === "alive", 120), "never came back");
   step(2);
   assert.deepEqual([health.value, dip.sinking], [100, false]);
-  assert.ok(citizens.count > 0, "an empty city after the respawn");
+  city.presence.fill = fill;
+  // Whoever is really about there, at once; by the lake it may be nobody.
+  assert.ok(filled && Math.abs(filled[1].x + filled[1].w / 2 - __g.cam.x) < 1 && Math.hypot(filled[0].x - centre().x, filled[0].y - centre().y) < 1, "the streets are not filled where he comes back");
 });
 
 // A finger down and up where the person is drawn.
@@ -211,7 +227,7 @@ test("who drowns is told to the city", () => {
   step(150);
   const map = JSON.parse(readFileSync(new URL("assets/city.tmj", game)));
   const jetty = map.layers.flatMap((l) => l.objects ?? []).find((o) => o.type === "jetty");
-  const x = jetty.x + jetty.width / 2, y = jetty.y + jetty.height / 2, p = citizens.at(0), id = p.id;
+  const x = jetty.x + jetty.width / 2, y = jetty.y + jetty.height / 2, p = somebody(), id = p.id;
   for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
     citizens.hold(p);
     p.x = x; p.y = y; // to the middle of the jetty, and off it blow by blow
@@ -287,16 +303,17 @@ function signsDrawn() {
   gl.quad = quad;
   return drawn;
 }
-const over = (signs, p) => signs.some((s) => Math.abs(s.x - p.x) < 0.5 && s.y < p.y);
+const over = (signs, p) => signs.some((s) => Math.abs(s.x - p.x) < 0.5 && s.y < p.y && p.y - s.y < 40); // not that of somebody further up
 // Somebody who stays to fight, or one who runs, standing by Kino.
-function meet(fights) {
+function meet(fights, tries = 0) {
   step(150);
   city.fight.reset();
+  about();
   for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i);
     if ((limitOf(p.id, 1) !== 100) !== fights || city.fight.foe === p) continue;
     const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
-    let open = p.sink === 0;
+    let open = p.sink === 0 && p.move < 2 && byThemselves(p);
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
     if (!open) continue;
     citizens.hold(p);
@@ -304,16 +321,18 @@ function meet(fights) {
     step(2);
     return p;
   }
+  if (tries < 8) { home(); step(300); return meet(fights, tries + 1); }
   assert.fail("nobody to meet");
 }
 
 test("the register reaches the streets, and the walk asks how they feel", () => {
   here();
   step(60);
-  const p = citizens.at(0);
+  about();
+  const p = somebody();
   assert.ok(city.people.who(p.id).lives.address, "nobody has a home");
   // Somebody off the screen sees nothing.
-  const far = citizens.at(1), { x } = far;
+  const far = somebody(p), { x } = far;
   far.x += 3000;
   const seen = memory.of(far.id).length;
   city.people.saw("saw_fight", far.x, far.y);
@@ -323,7 +342,7 @@ test("the register reaches the streets, and the walk asks how they feel", () => 
   city.people.manner = (id) => (asked.add(id), manner(id));
   step(2);
   city.people.manner = manner;
-  assert.ok(asked.has(p.id), "moods do not change the walk");
+  assert.ok([...asked].filter((id) => city.people.find(id)).length > 3, "moods do not change the walk"); // whoever jumps aside or is held is not asked
 });
 
 test("after a blow a sign over their head; not over the foe, and the first to be left out", () => {
@@ -359,21 +378,12 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
   here();
   const told = [], { tell } = city.people;
   city.people.tell = (what, p, by) => { told.push([what, p?.id, by]); tell(what, p, by); };
-  const foe = meet(true);
-  city.fight.punch();
-  assert.ok(until(() => city.fight.foe === foe, 120));
-  const text = city.people.card(foe.id).card.join(" ");
-  assert.match(text, /peleando con Kino|fighting Kino/i, text);
-  health.hit(health.value - 5, true);
-  step(70);
-  assert.equal(__g.hitKino(9), true);
-  assert.deepEqual(told.find((t) => t[0] === "beat_kino")?.slice(0, 2), ["beat_kino", foe.id]);
-  assert.ok(until(() => health.phase === "alive", 200));
   // A calm person in the street, under a car: nobody's doing.
-  const car = city.traffic.cars[0], { update } = city.traffic, inStreet = citizens.inStreet;
+  city.fight.reset();
+  step(240); // whoever he has just hit would be his doing
+  const p = somebody(), { id } = p, car = city.traffic.cars[0], { update } = city.traffic, inStreet = citizens.inStreet;
+  let open = onlyThese(p);
   city.traffic.update = noop;
-  let p = null;
-  for (let i = 0; i < citizens.count && !p; i++) { const q = citizens.at(i); if (q.scared <= 0 && q.sink === 0 && q.pose === 0) p = q; }
   citizens.inStreet = (q) => q === p;
   put(p.x + 200, p.y);
   Object.assign(car, { placed: true, x: p.x, y: p.y, speed: 100, hx: 1, hy: 0 });
@@ -381,8 +391,139 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
   Object.assign(car, { placed: false, x: -1e9, y: -1e9, speed: 0 });
   city.traffic.update = update;
   citizens.inStreet = inStreet;
+  open();
+  assert.deepEqual(told.find((t) => t[0] === "run_over" && t[1] === id), ["run_over", id, null]);
+
+  const foe = meet(true);
+  open = onlyThese(foe);
+  city.fight.punch();
+  assert.ok(until(() => city.fight.foe === foe, 120));
+  const text = city.people.card(foe.id).card.join(" ");
+  assert.match(text, /peleando con Kino|fighting Kino/i, text);
+  health.hit(health.value - 5, true);
+  step(70);
+  told.length = 0; // somebody angry may have beaten him before
+  assert.equal(__g.hitKino(9), true);
+  assert.deepEqual(told.find((t) => t[0] === "beat_kino")?.slice(0, 2), ["beat_kino", foe.id]);
+  assert.ok(until(() => health.phase === "alive", 200));
+  open();
   city.people.tell = tell;
-  assert.deepEqual(told.find((t) => t[0] === "run_over" && t[1] === p.id), ["run_over", p.id, null]);
+});
+
+// A scene for these alone: everybody else goes and nobody comes, until what is returned is called. Whoever passes by may be angry, too, or in the way.
+function onlyThese(...stay) {
+  const { presence } = city, { update, fills, fill } = presence;
+  presence.update = presence.fill = noop; presence.fills = () => false;
+  for (let i = 0; i < citizens.count; i++) if (!stay.includes(citizens.at(i))) citizens.leave(citizens.at(i));
+  step(2);
+  assert.equal(citizens.count, stay.length, "somebody else is about");
+  return () => { assert.ok(citizens.count <= stay.length, "somebody came"); Object.assign(presence, { update, fills, fill }); };
+}
+
+// Who stands and fights, free to walk, with nothing to remember, the nearest first: those far off may leave the streets.
+const away = (p) => Math.hypot(p.x - centre().x, p.y - centre().y);
+const braves = () => Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).filter((p) => limitOf(p.id, 1) !== 100 && !p.sink && !(p.out > 0) && p.move !== 6 && p !== city.fight.foe && !memory.of(p.id).length).sort((a, b) => away(a) - away(b));
+const free = (p, x, y) => { citizens.hold(p); p.x = x; p.y = y; p.energy = 100; citizens.release(p); p.wait = 2000; };
+const alone = (p) => citizens.settled(p, { x: -99, y: -99 });
+// Kino goes to the end of a row of four cells of wide sidewalk, away from water and crosswalks, with `n` of those about: the nth
+// such place of the map. Returns the middle of its first cell.
+let rowsUsed = 0;
+function wideSidewalk(n) {
+  city.fight.reset();
+  for (let i = 0, found = 0; i < 4000; i++) {
+    // All over the map, in the same order every time.
+    const c = 3 + (i * 37) % (city.cols - 8), r = 3 + (i * 61) % (city.rows - 6), x = c * 32 + 16, y = r * 32 + 16, probe = citizens.at(0);
+    if (![0, 1, 2, 3].every((k) => { free(probe, x + k * 32, y); return alone(probe); })) continue;
+    if (found++ < rowsUsed) continue;
+    rowsUsed = found;
+    put(x + 96, y);
+    step(60); // those of the last place are gone
+    if (until(() => braves().length >= n, 400)) return { x, y };
+  }
+  assert.fail("no wide sidewalk with somebody brave about");
+}
+
+test("two who are angry fight: it is heard, one is out for half a minute, and both remember it", () => {
+  here();
+  const at = wideSidewalk(3), [p, ...others] = braves(), q = others.find((o) => !city.people.kin(p.id, o.id)); // two who are married never do
+  citizens.hold(p); citizens.hold(q);
+  const open = onlyThese(p, q);
+  for (const o of [p, q]) memory.note(o.id, "hit", "x", 3999); // by somebody who is not here: Kino is nothing to them
+  assert.ok(until(() => city.people.mood(p.id) === "angry" && city.people.mood(q.id) === "angry", 120));
+  step(1900); // the brawl of somebody who has gone, if there was one: half a minute until the next
+  assert.ok(until(() => { free(p, at.x, at.y); free(q, at.x + 32, at.y); return citizens.settled(p, q) && citizens.settled(q, p); }), "somebody in the way");
+  const played = [], { sfx } = __g, { play } = sfx, scared = [], { update } = city.pigeons;
+  sfx.play = (name, place) => { if (place && !name.startsWith("pass")) played.push(name); };
+  city.pigeons.update = (dt, k, scares, area) => { scared.push(...scares.map((e) => e.type)); update(dt, k, scares, area); };
+  const { who, kin } = city.people, asked = new Set(), pairs = [];
+  city.people.kin = (a, b) => (pairs.push(a, b), kin(a, b));
+  city.people.who = (id) => (asked.add(id), who(id));
+  const { brawls } = city, given = brawls.update;
+  let where = null;
+  brawls.update = (dt, k, seen) => { where = { ...seen }; given(dt, k, seen); };
+  step();
+  brawls.update = given;
+  const { cam } = __g; // what the camera shows and 48 u more, not all the ground where people live
+  assert.ok(Math.abs(where.w - cam.w - 96) < 2 && Math.abs(where.x - cam.x + cam.w / 2 + 48) < 2 && Math.abs(where.y - cam.y + cam.h / 2 + 48) < 2, JSON.stringify([where, cam]));
+  assert.ok(until(() => p.by === "brawl" && q.by === "brawl", 200), "they do not fight");
+  city.people.who = who; city.people.kin = kin;
+  assert.ok(pairs.includes(p.id) && pairs.includes(q.id), "nobody asks whether they are married");
+  assert.ok(asked.has(p.id) && asked.has(q.id), "their nerve is not asked");
+  const says = (o) => city.people.card(o.id).card.join(" | ");
+  assert.match(says(p), new RegExp(`(peleando con|fighting with) ${who(q.id).first}`, "i"));
+  assert.ok(until(() => p.out > 0 || q.out > 0, 800), "nobody falls");
+  // A blow that is stopped: heard as a thud, and the birds stay.
+  const heard = played.splice(0);
+  city.brawls = { update() {}, count: 1, events: [{ type: "guard", ...centre(), dx: 0, dy: 0 }] };
+  step();
+  city.brawls = brawls;
+  const thud = played.splice(0);
+  assert.deepEqual([thud.includes("bump"), scared.includes("guard")], [true, false], thud.join());
+  sfx.play = play; city.pigeons.update = update;
+  assert.ok(heard.filter((n) => n === "punch").length > 2 && heard.includes("kick"), heard.join());
+  assert.ok(scared.includes("blow") && scared.includes("down"), "the birds hear nothing");
+  const [up, down] = p.out > 0 ? [q, p] : [p, q], of = (o, by) => memory.of(o.id).filter((e) => e.by === by.id).map((e) => e.what);
+  assert.deepEqual([of(down, up), of(up, down)], [["lost_to_kino", "hit"], ["beat_kino"]]);
+  assert.ok(until(() => city.people.mood(down.id) === "scared", 120));
+  assert.ok(!over(signsDrawn(), down), "a sign over who is out");
+  assert.match(says(down), /inconsciente|unconscious/i);
+  const { x, y } = down, id = down.id, from = clock.ms;
+  assert.ok(Math.hypot(x - at.x, y - at.y) < 60);
+  until(() => down.pose !== 4, 2400);
+  assert.ok(down.id === id && Math.abs(clock.ms - from - 30000) < 2600, `${clock.ms - from} ms on the floor`);
+  assert.ok(until(() => !citizens.held(down), 80), "does not get up");
+  open();
+});
+
+test("who is angry with him comes for him, with the sign over their head, and the fight is on; not who is angry with another", () => {
+  here();
+  const at = wideSidewalk(2), two = braves().slice(0, 2);
+  for (const p of two) citizens.hold(p);
+  const open = onlyThese(...two);
+  const chasing = (by) => {
+    const p = two.pop();
+    memory.note(p.id, "hit", "x", by);
+    assert.ok(until(() => city.people.mood(p.id) === "angry", 120));
+    let went = false;
+    for (let n = 0; n < 12 && !went; n++) {
+      // Three cells to his left.
+      assert.ok(until(() => { free(p, at.x, at.y); return alone(p); }), "somebody in the way");
+      p.dir = 2;
+      step(3);
+      went = p.after > 0;
+      if (!went) city.fight.update(0, { x: -9000, y: -9000, vx: 0, vy: 0, alive: true }); // they part, to meet again
+    }
+    if (!went) p.x = 1e6; // out of the streets, with their anger: they would fight in the way of the next one
+    return went && p;
+  };
+  assert.equal(chasing(3999), false, "after him for what somebody else did");
+  const p = chasing("kino");
+  assert.ok(p, "never comes");
+  assert.ok(over(signsDrawn(), p), "no sign");
+  assert.match(city.people.card(p.id).card.join(" | "), /persiguiendo a Kino|going after Kino/i);
+  assert.ok(until(() => city.fight.foe === p, 500), "never gets to him");
+  city.fight.reset();
+  open();
 });
 
 test("the card closes when they are gone, out of sight or on leaving, and a tap on nobody opens nothing", () => {
@@ -432,16 +573,21 @@ test("?hour keeps nothing, and a storage that never answers is not waited for", 
   await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual(writes, []);
   globalThis.location.search = "?autostart";
+  // What the start asks to wait is looked at, not how long this machine takes over it.
   hung = true;
-  const t0 = Date.now();
+  const later = globalThis.setTimeout, asked = [];
+  globalThis.setTimeout = (f, ms, ...a) => { asked.push(ms); return later(f, ms, ...a); };
   ({ city } = await open());
+  globalThis.setTimeout = later;
   hung = false;
-  assert.ok(city && Date.now() - t0 < 6000);
+  assert.ok(unanswered.length > 0 && Math.max(...asked) <= 2000, `waits ${Math.max(...asked)} ms`);
+  unanswered.length = 0;
 });
 
 test("a drowning that could not be written is written when the page is hidden", async () => {
   ({ city, health, stick, clock, memory, card } = await open()); // the last page never read what was kept
   here();
+  about();
   const settle = () => new Promise((r) => setTimeout(r, 5)), before = JSON.parse(store.get("ciudad.gone"));
   let p = null;
   for (let i = 0; i < citizens.count && !p; i++) if (!before.includes(citizens.at(i).id)) p = citizens.at(i);
@@ -467,9 +613,9 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   const had = money.wallet.balance;
   written.length = 0;
   step(2);
-  assert.ok(!written.includes("$"), "the hand at once");
+  assert.ok(!written.includes("rob"), "the rob button at once");
   step(45);
-  assert.ok(written.includes("$"), "no hand on the button");
+  assert.ok(written.includes("rob"), "the button does not show it robs");
   const carried = money.has(city.people.who(p.id));
   assert.ok(carried > 0);
   punchButton();
@@ -495,7 +641,7 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   step(2);
   assert.equal(city.fight.busy, true, "the fist is back: it punches");
   assert.equal(money.wallet.balance, had + carried, "robbed twice");
-  assert.ok(!written.includes("$") && !written.includes("0"));
+  assert.ok(!written.includes("rob") && !written.includes("0"));
   assert.equal(memory.of(p.id).find((e) => e.what === "robbed").n, 1);
   for (const f of paused) f();
   await new Promise((r) => setTimeout(r, 5));
@@ -524,10 +670,10 @@ test("leaving writes the money even right after the last write", async () => {
 
 test("money read late: no balance and no hand until it is, then the balance is painted", async () => {
   const kept = JSON.parse(store.get("ciudad.money")).balance;
-  slow = 2500; // longer than the start waits
+  hung = true; // until it is told to answer
   written.length = 0;
   ({ city, health, stick, clock, memory, card } = await open());
-  slow = 0;
+  hung = false;
   here();
   const p = faceOff(-20, 0);
   p.pose = 4; p.energy = 0;
@@ -535,7 +681,8 @@ test("money read late: no balance and no hand until it is, then the balance is p
   assert.ok(written.includes("…") && !written.includes("$"), "robbed before the money was read");
   p.pose = 0; p.energy = 100; // nothing else is to change on the screen
   step(60);
-  await new Promise((r) => setTimeout(r, 800));
+  for (const answer of unanswered.splice(0)) answer();
+  await new Promise((r) => setTimeout(r, 5));
   written.length = 0;
   step();
   assert.ok(written.includes(pesos(kept)), "not repainted");
@@ -548,6 +695,74 @@ test("the city is lit for the hour of the clock", () => {
   step();
   city.night.draw = draw;
   assert.equal(hour, __g.clock.hour);
+});
+
+const DAY = 1440000, GOES = /trabaj|turno|clase|recoger|barr|recicl|work|shift|class|pick up|sweep|recycl/i;
+// Everybody's day worked out at once, as nobody waits for in the game.
+function knowAll() { const day = Math.floor(clock.ms / DAY); for (let k = 0; k < 4000 && !city.presence.table.ready(day); k++) city.presence.warm(clock.ms, me.x, me.y, 20000); }
+
+test("in the morning somebody comes out of their door, goes to work and goes in; the card says so", async () => {
+  store.set("ciudad.clock", JSON.stringify({ v: 1, ms: 8 * DAY + 6.6 * 3600 * 1000 / 60 })); // a Tuesday
+  store.delete("ciudad.memory");
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  knowAll();
+  // Whose door and whose work fit in one picture, a little later.
+  let id = -1, way = null;
+  for (const key of Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game))).people)) {
+    if (city.people.gone(+key)) continue; // drowned in the tests before: they have no day
+    const s = city.routines.dayOf(city.people.who(+key), 8).find((x, i, list) => x.what === "way" && x.for.what === "work" && x.start.kind === "home" && list[i - 1]?.inside);
+    if (s && s.from > clock.ms + 15000 && s.from < clock.ms + 120000 && Math.abs(s.start.x - s.place.x) < 700 && Math.abs(s.start.y - s.place.y) < 250 && s.for.place.door && !s.with && s.place === s.for.place && (!way || s.to - s.from < way.to - way.from)) { id = +key; way = s; }
+  }
+  assert.ok(way, "nobody works near home");
+  let best = Infinity;
+  const mx = (way.start.x + way.place.x) / 2, my = (way.start.y + way.place.y) / 2;
+  for (let r = 0; r < city.rows; r++) for (let c = 0; c < city.cols; c++) { const x = c * 32 + 16, y = r * 32 + 16, d = Math.hypot(x - mx, y - my); if (d < best && city.isSidewalk(c, r)) { best = d; put(x, y); } }
+  assert.ok(until(() => clock.ms >= way.from - 3000, 8000));
+  assert.ok(until(() => city.people.find(id) && clock.ms >= way.from, 1200), "never comes out");
+  const p = city.people.find(id), at = centre();
+  assert.equal(p.move, 6, "not out of a door");
+  assert.ok(Math.hypot(p.x - way.start.x, p.y - way.start.y) < 90);
+  assert.ok(until(() => p.move !== 6, 300));
+  step(30);
+  const text = city.people.card(id).card.join(" | ");
+  assert.match(text, GOES, text);
+  assert.ok(until(() => !city.people.find(id), 120 * 60), "never gets there");
+  assert.deepEqual([city.presence.where(id).inside, city.presence.where(id).stage.what], [true, "work"]);
+  assert.deepEqual(centre(), at);
+});
+
+test("beaten, somebody on their way to work goes home instead, and is still at home after loading again", async () => {
+  const { presence, people } = city, going = () => { for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i), s = presence.lives.get(p.id)?.s; if (s?.what === "way" && s.for.what === "work" && p.move < 2 && !p.mate) return p; } return null; };
+  home();
+  assert.ok(until(going, 3000), "nobody goes to work");
+  const p = going(), { id } = p;
+  p.energy = 1;
+  citizens.knockOut(p);
+  people.tell("lost_to_kino", p);
+  assert.ok(until(() => { const s = presence.lives.get(id)?.s; return s && (s.what === "home" || s.for?.what === "home" || s.for?.place.kind === "home"); }, 400), "goes to work all the same");
+  for (const f of paused) f();
+  await new Promise((r) => setTimeout(r, 5));
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  assert.equal(city.people.change(id)?.what, "hurt");
+  knowAll();
+  const later = city.routines.stageAt(city.people.who(id), clock.ms + 90000);
+  assert.ok(later.place.kind === "home" && !later.simple, `${later.what} at ${later.place.kind}`);
+});
+
+test("the people's batch is queued far to near, the animals among the people", () => {
+  here();
+  const { gl } = __g, person = gl.person, update = city.pets.update, ys = [];
+  const near = city.citizens.order({ x: me.x, y: me.y }).map((p) => p.y).sort((a, b) => a - b);
+  const dog = { kind: "dog", coat: "golden", view: 0, frame: 0, sit: false, mirror: false, x: me.x, y: near[near.length >> 1] + 0.01 };
+  city.pets.update = () => {};
+  city.pets.list.length = 0; city.pets.list.push(dog); city.pets.count = 1;
+  gl.person = (...a) => { ys.push(a[1]); person(...a); };
+  step();
+  gl.person = person; city.pets.update = update;
+  assert.ok(ys.length > 5 && ys.includes(dog.y), `${ys.length}`);
+  assert.deepEqual(ys, [...ys].sort((a, b) => a - b));
 });
 
 test("a parked car is drawn where it stands, stops Kino without hurting him, and nobody walks into it", () => {
@@ -571,7 +786,7 @@ test("a parked car is drawn where it stands, stops Kino without hurting him, and
   assert.equal(drawn.filter((a) => a[0] === p.x && a[1] === p.y && a[2] === 2 && a[3] === p.h && a[4] === p.w && a[9] === p.angle).length, 1);
   assert.equal(city.parked.at(p.x, p.y), p);
   // somebody thrown at it stays outside
-  const q = citizens.at(0);
+  const q = somebody(); // by the car there may be nobody about
   citizens.hold(q);
   q.x = p.x; q.y = box.y - 40;
   for (let i = 0; i < 20; i++) citizens.move(q, 0, 4);
@@ -589,6 +804,7 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   // How many times Kino is drawn in a frame, and whether the joystick moves him.
   const shows = () => { const { sprite } = gl; let n = 0; gl.sprite = (...a) => { n++; sprite(...a); }; step(); gl.sprite = sprite; return n; };
   const pushed = () => { const { x, y } = centre(); hold(0, 1); step(3); hold(0, 0); return Math.hypot(centre().x - x, centre().y - y); };
+  const traffic = () => city.traffic.cars.some((c) => c.placed && Math.hypot(c.x - centre().x, c.y - centre().y) < 1200);
   health.hit(1, true); step(130); // a while without blinking
   assert.ok(until(() => !health.invulnerable, 300));
   put(at.x, at.y);
@@ -623,7 +839,7 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   step(30);
   for (const f of resumed) f();
   step(2);
-  assert.ok(ride.aboard && Math.abs(__g.cam.x - bus.x) < 5 && __g.cam.w > 0 && citizens.count > 5, "the city does not come along");
+  assert.ok(ride.aboard && Math.abs(__g.cam.x - bus.x) < 5 && __g.cam.w > 0 && traffic(), "the city does not come along");
   assert.ok(until(() => !ride.aboard, 9000), "never got off");
   assert.ok(bus.next === next && bus.doors && centre().x > next.wait.x && centre().x < next.wait.x + next.wait.w && Math.abs(centre().y - next.y) < 16);
   assert.ok(shows() === 1 && obstacleNow() === me && health.value >= whole && wallet.balance === had - 3500);
@@ -643,9 +859,32 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   assert.ok(clock.ms - before < 41000 && wallet.balance === had - 7000);
   step(30);
   assert.ok(Math.abs(centre().y - stops[far].y) < 16 && Math.abs(centre().x - stops[far].x) < 8 * 32 && Math.abs(__g.cam.x - centre().x) < 700);
-  assert.ok(citizens.count > 5 && city.traffic.cars.some((c) => c.placed && Math.hypot(c.x - centre().x, c.y - centre().y) < 1200), "an empty city there");
+  assert.ok(traffic(), "an empty city there");
   for (let i = 0; i < citizens.count; i++) assert.ok(Math.hypot(citizens.at(i).x - centre().x, citizens.at(i).y - centre().y) > 8, "in somebody");
   assert.ok(pushed() > 0, "he cannot walk away");
+
+  // From one station to the next, so near that some are in the streets of both: all of them where the new hour puts them, none twice.
+  const { presence } = city, on = (name) => stops.find((s) => s.name === name);
+  let met = 0;
+  put(on("Calle 13").x, on("Calle 13").y);
+  step(60);
+  for (const name of ["Policía Central", "Calle 13", "Calle 11", "Calle 13"]) {
+    let people = null;
+    const was = clock.ms;
+    tapAt(x, travelY);
+    step(2);
+    tapAt(view.viewW / 2, view.viewH / 2 - 4 * 44 + 44 * (stops.indexOf(on(name)) + 1.5));
+    citizens.fill = (area) => { fill(area); people = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).map((p) => ({ id: p.id, real: p.real, life: { ...presence.lives.get(p.id) } })); };
+    assert.ok(until(() => !ride.busy && people, 60));
+    citizens.fill = fill;
+    assert.ok(clock.ms - was > 5000 && new Set(people.map((p) => p.id)).size === people.length, "somebody twice");
+    for (const { id, real, life } of people) if (real) {
+      met++;
+      assert.ok(!life.stray && !life.s.inside && Math.abs(clock.ms - life.at) < 5000, `${id} is ${clock.ms - life.at} ms late, at ${life.s.what}`);
+    }
+    step(30);
+  }
+  assert.ok(met > 5, `${met} people in four places`);
 });
 
 // What the cars were last told to brake for.
@@ -659,6 +898,35 @@ function obstacleNow() {
 }
 // "Walk", the first button of the title.
 const tapAtWalk = () => { listeners.input({ type: "down", key: "ok" }); };
+
+test("the city is made behind the title, once, also when he sets out before it is done; the day of those about is worked out there", async () => {
+  const { fetch: get } = globalThis, { search } = location, asked = [];
+  globalThis.fetch = (url) => { asked.push(String(url).split("/").at(-1)); return get(url); };
+  location.search = "";
+  try {
+    const g = await open(); // nobody has touched anything
+    assert.deepEqual(asked.filter((f) => f === "homes.json"), ["homes.json"]);
+    const { clock, city } = g, { table } = city.presence, left = clock.ms, { step: more } = table;
+    let states = 0;
+    table.step = (ms, n, ...a) => { states += n; more(ms, n, ...a); };
+    step(60);
+    table.step = more;
+    assert.ok(clock.ms === left && states > 60 * 1000, `${states} states behind the title`);
+    tapAtWalk();
+    assert.ok(until(() => clock.ms > left, 120) && g.city === city, "the city he sees is another");
+    asked.length = 0;
+    for (const type of Object.keys(listeners)) delete listeners[type];
+    globalThis.__g = null;
+    await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
+    step(5);
+    tapAtWalk(); // at once
+    for (const t0 = Date.now(); Date.now() - t0 < 90000 && !__g.city && !__g.problem;) { step(); await new Promise((r) => setTimeout(r, 5)); }
+    assert.ifError(__g.problem);
+    const from = __g.clock.ms;
+    assert.ok(until(() => __g.clock.ms > from, 120), "he never sets out");
+    assert.deepEqual(asked.filter((f) => f === "homes.json"), ["homes.json"]);
+  } finally { globalThis.fetch = get; location.search = search; }
+});
 
 test("no car is put on the street where it would run over somebody who is crossing", () => {
   const { traffic, citizens, lights } = city, crowd = [];
