@@ -7,6 +7,7 @@ const SAND_Z = 0.2, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.8
 // A sign's plate is over people's heads, its post under them.
 export const PLATE_H = 12, POST_W = 3, POST_DROP = 18;
 const PLATE_Z = 16.5, POST_Z = 3;
+const LOBBY_W = 22, LOBBY_H = 24, TANK_H = 14, ROOF_Z = 15; // ROOF_Z: over a roof, as the roof props
 const PATH_STEP = 8, BEACH = 10, BANK = 6, RIPPLES = 3, RIPPLE = 48, STRIP = 4;
 
 // 0..1 from integers: ripples look scattered but stay put.
@@ -73,8 +74,24 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       boxes.push({ x0, y0, x1: x0 + COLUMN, y1: y0 + COLUMN, z0: z, z1: z + COLUMN_H, top: props.dark, side: atlas.slab });
     }
   };
+  // A tower keeps its tile's glass walls: only the lobby door and the roof terrace are added.
+  const tower = (x, y, w, h, p) => {
+    for (let r = y / tile; r < (y + h) / tile; r++) for (let c = x / tile; c < (x + w) / tile; c++) cells.set(`${c},${r}`, { roof: atlas.roof[0] });
+    const cx = x + w / 2, cy = p.front === "n" ? y - 1 : y + h;
+    box(cx - LOBBY_W / 2, cy, cx + LOBBY_W / 2, cy + 1, LOBBY_H, atlas.door);
+    const top = p.floors * floorH;
+    boxes.push({ x0: x + 10, y0: y + 10, x1: x + 42, y1: y + 36, z0: top, z1: top + TANK_H, top: atlas.slab, side: atlas.slab });
+    const on = (type, px, py, k) => {
+      const d = PROPS[type];
+      if (d) flat(px - d.w / 2, py - d.h / 2, px + d.w / 2, py + d.h / 2, top + ROOF_Z, propUv(d.cells[k % d.cells.length]));
+    };
+    for (let i = 0; 24 + i * 40 < w - 12; i++) on("bush", x + 24 + i * 40, y + h - 20, i);
+    for (let i = 0; i < 2 && hash(x, y, 0) < 0.5; i++) on("parasol", x + w - 36 - i * 52, y + 36, i);
+  };
   for (const { type, x, y, w, h, properties: p, polyline } of objects) {
-    if (type === "house") {
+    if (type === "house" && p.style === "tower") {
+      tower(x, y, w, h, p);
+    } else if (type === "house") {
       const wall = atlas.houseWalls[p.color];
       let over = { wall, trim: wall }; // a flat house keeps its tile's roof
       if (p.roof === "gable" || p.roof === "zinc") {
