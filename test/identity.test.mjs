@@ -16,13 +16,13 @@ const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}
 const inside = (n, [from, to]) => n >= from && n <= to;
 
 // A city of 21x21 sectors, four people in each: two by two they are married when they may be, 30 % of the homes are in another
-// neighbourhood than the one their people are seen in, and half of them are houses.
+// neighbourhood than the one their people are seen in, half of them are in houses, and a third of those are only a rented floor.
 const asked = [];
 for (let sy = 0; sy < 21; sy++) for (let sx = 0; sx < 21; sx++) for (const slots of [[0, 1], [2, 3]]) {
   const pair = slots.map((slot) => personId(sx, sy, slot)).map((id) => ({ id, look: lookOf(id) })), at = (sx + sy) % ZONES.length;
   for (const residents of couple(...pair) ? [pair] : pair.map((p) => [p])) {
     const visitor = hash(9, residents[0].id, 0) % 100 < 30, home = ZONES[(at + (visitor ? 1 + hash(9, residents[0].id, 1) % (ZONES.length - 1) : 0)) % ZONES.length];
-    const house = { index: asked.length, zone: home.key, visitor, kind: hash(9, residents[0].id, 2) & 1 ? "house" : "flat", unit: 0 }, address = { text: { es: "la casa", en: "the house" }, plate: null };
+    const house = { index: asked.length, zone: home.key, visitor, kind: hash(9, residents[0].id, 2) & 1 ? "house" : "flat", unit: hash(9, residents[0].id, 3) % 3 ? 0 : 1 }, address = { text: { es: "la casa", en: "the house" }, plate: null };
     residents.forEach((p, i) => asked.push({ ...p, home, seen: ZONES[at], house, address, mate: residents[1 - i] ?? null }));
   }
 }
@@ -30,6 +30,7 @@ const people = asked.map(whoIs), byId = new Map(people.map((p) => [p.id, p]));
 const married = people.filter((p) => p.civil === "married"), single = people.filter((p) => p.civil === "single");
 const everybody = [...people]; // and the same city with other seeds, for what is rare
 for (let seed = 2; seed < 5; seed++) for (const q of asked) everybody.push(whoIs({ ...q, seed }));
+const officers = asked.map((q) => whoIs({ ...q, officer: true }));
 
 // The template of a line as an expression of everything it can become; {child} and the like are captured by their name.
 const plain = (t) => t.replace(/[.*+?^$()[\]\\|]/g, "\\$&");
@@ -149,7 +150,8 @@ function whoOf(p) { return everybody[Math.floor(spot.get(p) / people.length) * p
 
 test("nobody has the name of somebody known, nor two in a family the same", () => {
   for (const name of ["Esperanza Gómez", "Jhon Jairo Velásquez", "Beatriz González", "Juliana Velásquez", "Fabián Vargas", "Víctor Cuesta", "Duván Zapata", "Freddy Rincón", "César Rincón", "Carlos Cuesta", "Daniela Ospina", "Teresa Gutiérrez", "Gloria Valencia", "Andrés López",
-    "Juan Camilo Hernández", "Mauricio Molina", "Diego Torres", "Natalia Jiménez", "Mario Montoya", "Nicolás Rodríguez", "Daniel Barrera", "Luis Fernando Díaz"]) assert.ok(FAMOUS.has(name), name);
+    "Juan Camilo Hernández", "Mauricio Molina", "Diego Torres", "Natalia Jiménez", "Mario Montoya", "Nicolás Rodríguez", "Daniel Barrera", "Luis Fernando Díaz",
+    "Yaneth García", "Amparo Muñoz", "Edwin Díaz", "Laura García", "Paola Rojas", "Jorge Sánchez", "Yolanda Díaz", "Sergio García", "Luis Fernando Herrera", "Luis Fernando López", "Gabriel Medina", "Graciela Torres", "Andrea Guerrero", "Jorge Bernal", "Natalia Ramírez", "Paula Peña", "Jeison Jiménez"]) assert.ok(FAMOUS.has(name), name);
   const names = Object.values(FIRST).flat().flatMap(([, list]) => list).sort((a, b) => b.length - a.length), any = new RegExp(`(?<!\\p{L})(?:${names.join("|")})(?!\\p{L})`, "gu");
   for (const p of everybody) {
     assert.ok(!FAMOUS.has(`${p.first} ${p.last.split(" ")[0]}`), `${p.first} ${p.last}`);
@@ -180,14 +182,18 @@ test("they live at home; whoever is seen elsewhere has a reason, mostly their jo
   const p = whoIs({ id: 8, look: 0, home: { key: "chico", name: { es: "Otro nombre", en: "Another name" }, stratum: 5 } });
   assert.deepEqual([p.lives.name.es, p.lives.stratum, p.lives.home, p.lives.address, p.visitor, p.reason], ["Otro nombre", 5, null, null, false, null]);
   for (const [what, where] of Object.entries(HAS)) assert.ok(where.length && where.every(zone), what);
+  assert.deepEqual(HAS.hotel, ["fontibon"]);
 });
 
 test("jobs fit age, stratum and hours", () => {
   for (const p of people) {
     assert.ok(jobsOf(p).some((j) => inside(p.age, j.age) && inside(p.lives.stratum, j.s) && j.shifts.includes(p.job.hours) && j.place === p.job.place), `${p.age}, ${p.lives.key}: ${p.job.title.es}`);
     if (isA(p, "retired")) assert.ok(p.age >= 60);
+    assert.equal(p.job.kind, ["study", "retired", "home"].find((tag) => isA(p, tag)) ?? "work", p.job.title.es);
   }
   assert.deepEqual(new Set(people.map((p) => p.job.hours)), new Set(["morning", "day", "evening", "night", "none"]));
+  for (const p of people) assert.equal(p.job.hours === "none", p.job.kind === "retired" || p.job.kind === "home");
+  assert.deepEqual(new Set(people.map((p) => p.job.kind)), new Set(["study", "retired", "home", "work"]));
 });
 
 test("character: the one they fight with, two traits, and a way of talking that goes with them", () => {
@@ -211,6 +217,7 @@ test("character: the one they fight with, two traits, and a way of talking that 
 });
 
 test("a pet, or none, and nothing they say goes against it", () => {
+  assert.ok(!Object.values(data.PETS).some(({ m, f }) => [...m, ...f].includes("Félix")), "a cat of the films");
   const owners = people.filter((p) => p.pet), cats = (list) => list.filter((p) => p.pet.kind === "cat").length / list.length;
   near(owners.length / people.length, 0.4, 0.05, "with a pet");
   assert.ok(cats(owners.filter((p) => HAS.cats.includes(p.lives.key))) > 0.35 && cats(owners.filter((p) => !HAS.cats.includes(p.lives.key))) < 0.25);
@@ -253,12 +260,31 @@ test("nobody says what does not fit them", () => {
   const said = { STORIES: (p) => [p.story], LIKES: (p) => [p.likes], WORRIES: (p) => [p.worry], WISHES: (p) => [p.wish], REASONS: (p) => p.reason ? [p.reason] : [], WORDS: (p) => p.speech.words };
   people.forEach((p, i) => {
     const { home, seen, house } = asked[i], [job] = jobsOf(p), tags = [...job.tags, ...["study", "retired", "home"].some((t) => job.tags.includes(t)) ? [] : ["work"]];
-    const fits = (l) => (!l.age || inside(p.age, l.age)) && (!l.s || inside(home.stratum, l.s)) && (!l.zone || l.zone.includes(home.key)) && (!l.dwelling || l.dwelling === house.kind) && (!l.sex || l.sex === p.sex)
+    const fits = (l) => (!l.age || inside(p.age, l.age)) && (!l.s || inside(home.stratum, l.s)) && (!l.zone || l.zone.includes(home.key)) && (!l.dwelling || l.dwelling === (house.unit ? "flat" : house.kind)) && (!l.sex || l.sex === p.sex)
       && (!l.job || l.job.some((t) => tags.includes(t))) && (!l.nojob || !l.nojob.some((t) => tags.includes(t))) && (!l.hours || l.hours.includes(p.job.hours)) && (!l.outskirts || home.outskirts) && (!l.inCity || !seen.outskirts)
       && (l.married === undefined || l.married === (p.civil === "married")) && (!l.past || l.past.some((past) => p.family.es.includes({ separated: "separad", widowed: "viud" }[past])));
     for (const [list, of] of Object.entries(said)) for (const t of of(p)) assert.ok(linesOf(list, t).some(fits), `${p.age}, ${home.key}, ${house.kind}, ${job.key}: ${t.es}`);
     if (/viud/.test(p.family.es)) assert.ok(p.age >= 62, `a widow of ${p.age}`);
   });
+});
+
+test("an officer is the same person, with another job", () => {
+  const police = [...matchers.STORIES, ...matchers.LIKES, ...matchers.WORRIES].filter(([line]) => line.job?.includes("police")), own = (p) => police.some(([, m]) => told(p).some((t) => m.test(t.es)));
+  officers.forEach((p, i) => {
+    const { job, reason, story, likes, worry, wish, speech: { form, ...speech }, ...same } = p, { job: job0, reason: r0, story: s0, likes: l0, worry: w0, wish: h0, speech: { form: form0, ...speech0 }, ...civilian } = people[i];
+    assert.deepEqual([same, form], [civilian, form0]);
+    assert.deepEqual([job.title, job.kind], [{ es: "policía", en: "police officer" }, "work"]);
+    assert.equal(job.place, HAS["police-post"].includes(asked[i].seen.key) ? "police-post" : "police");
+    assert.equal(!!reason, p.visitor);
+    assert.doesNotMatch(JSON.stringify(told(p)), /(?<!\p{L})(armas?|pistola|ladr[oó]n(es)?|crimen|guns?|weapons?|thief|thieves|crimes?)(?!\p{L})/iu);
+  });
+  const nights = officers.filter((p) => p.job.hours === "night").length;
+  assert.ok(officers.every((p) => ["day", "night"].includes(p.job.hours)));
+  near(nights / officers.length, 0.5, 0.05, "by night");
+  assert.ok(police.length >= 8 && officers.filter(own).length > officers.length / 3 && !people.some(own));
+  for (const [line, m] of police) assert.ok(officers.some((p) => told(p).some((t) => m.test(t.es))), line.es);
+  assert.ok(!people.some((p) => p.job.title.es === "policía"), "only they are police");
+  assert.deepEqual(whoIs({ ...asked[0], officer: false }), people[0]);
 });
 
 test("favourites go with what they wear and with their job", () => {
@@ -273,7 +299,7 @@ test("every line is somebody's, and none is everybody's", () => {
   const said = { STORIES: (p) => p.story, LIKES: (p) => p.likes, WORRIES: (p) => p.worry, WISHES: (p) => p.wish, TRAITS: (p) => p.traits, JOBS: (p) => p.job.title, REASONS: (p) => p.reason ?? [],
     WORDS: (p) => p.speech.words, PACES: (p) => p.speech.pace, ANIMALS: (p) => p.favourites.animal, FOODS: (p) => p.favourites.food };
   for (const [list, of] of Object.entries(said)) {
-    const texts = [...new Set(everybody.flatMap(of).map((t) => t.es))];
+    const texts = [...new Set([...everybody, ...officers].flatMap(of).map((t) => t.es))];
     for (const [line, m] of matchers[list]) assert.ok(texts.some((t) => m.test(t)), `${list}: nobody says ${line.es}`);
   }
   const most = (list, of, max, what) => {

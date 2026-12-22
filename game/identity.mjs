@@ -3,7 +3,7 @@
 import { hash, random } from "./citizens.mjs";
 import { limitOf } from "./fight.mjs";
 import { LOOKS } from "./looks.mjs";
-import { ANIMALS, COATS, COLOURS, FAMOUS, FIRST, FOODS, HAS, JOBS, KIN, LAST, LIKES, PACES, PETS, REASONS, RELATIVES, STORIES, TRAITS, WISHES, WORDS, WORRIES } from "./identity-data.mjs";
+import { ANIMALS, COATS, COLOURS, FAMOUS, FIRST, FOODS, HAS, JOBS, KIN, LAST, LIKES, PACES, PETS, POLICE, REASONS, RELATIVES, STORIES, TRAITS, WISHES, WORDS, WORRIES } from "./identity-data.mjs";
 
 // To be replaced by: import { PER_SECTOR, personId, sectorOf } from "./citizens.mjs";
 export const PER_SECTOR = 2, personId = (sx, sy, slot) => (sy * 64 + sx) * 4 + slot, sectorOf = (id) => ({ sx: Math.floor(id / 4) % 64, sy: Math.floor(id / 256), slot: id % 4 });
@@ -174,9 +174,10 @@ function familyOf(c, home) {
 /**
  * id, look: the person, as citizens.mjs has them. home: the zone of places.mjs where they live. seen: the one where they are seen, always
  * the same (their sector's, not where they happen to be walking). house: homeOf(id), or null; its `visitor` says that seen is not home.
- * address: address(house). mate: { id, look } of whom they are married to, or null.
+ * address: address(house). mate: { id, look } of whom they are married to, or null. officer: they are police; nothing else about who they
+ * are changes, only what they do and talk about.
  */
-export function whoIs({ id, look, home, seen = home, house = null, address = null, mate = null, seed = 1 }) {
+export function whoIs({ id, look, home, seen = home, house = null, address = null, mate = null, officer = false, seed = 1 }) {
   const shared = household({ id, look }, mate, home, seed), { pet, kids } = shared;
   const self = shared.adults.find((p) => p.id === id), spouse = shared.adults.find((p) => p !== self), { sex, age, first, last } = self;
   const people = { self: [self], spouse: spouse && [spouse], pet: pet && [pet], grandchild: shared.grandkids, child: kids.filter((k) => k.age < 18), childAway: kids.filter((k) => k.age >= 18) };
@@ -187,10 +188,13 @@ export function whoIs({ id, look, home, seen = home, house = null, address = nul
   const say = (line) => text(line, c);
 
   // Who they are: none of this depends on what they say.
-  const job = pick(JOBS, c), shift = dice(seed, id, SHIFT), form = dice(seed, id, FORM), shade = dice(seed, id, COLOUR);
-  c.tags = ["study", "retired", "home"].some((k) => job.tags.includes(k)) ? job.tags : [...job.tags, "work"];
-  c.place = job.place;
-  c.hours = job.shifts[shift(job.shifts.length)];
+  const employ = (job, place) => {
+    c.job = job; c.place = place; c.hours = job.shifts[dice(seed, id, SHIFT)(job.shifts.length)];
+    c.kind = ["study", "retired", "home"].find((k) => job.tags.includes(k)) ?? "work";
+    c.tags = [...job.tags, c.kind];
+  };
+  const trade = pick(JOBS, c), form = dice(seed, id, FORM), shade = dice(seed, id, COLOUR);
+  employ(trade, trade.place);
   // Bogotá says "usted" even between friends; "tú" comes with youth and with money.
   c.form = form(100) < (age >= 60 ? 10 : home.stratum > 3 ? 75 : age < 35 ? 35 : 20) ? "tu" : "usted";
   c.traits.push(pick(TRAITS, c));
@@ -198,6 +202,8 @@ export function whoIs({ id, look, home, seen = home, house = null, address = nul
   const { top, cap = top } = LOOKS[look], shades = shade(100) < 58 ? [top, cap] : Object.keys(COLOURS), colour = COLOURS[shades[shade(shades.length)]];
   c.animal = pet ? ANIMALS.find((a) => a.key === pet.kind) : pick(ANIMALS, c);
   c.food = pick(FOODS, c);
+
+  if (officer) employ(POLICE, HAS["police-post"].includes(seen.key) ? "police-post" : "police");
 
   // What they say.
   const family = familyOf(c, shared), reason = c.visitor ? pick(REASONS, c) : null;
@@ -208,7 +214,7 @@ export function whoIs({ id, look, home, seen = home, house = null, address = nul
     id, first, last, sex, age, look, visitor: c.visitor, reason: reason && say(reason),
     lives: { key: home.key, name: home.name, stratum: home.stratum, home: house?.index ?? null, with: mate ? [mate.id] : [], address },
     civil: mate ? "married" : "single", spouse: mate?.id ?? null, family, pet: pet && { kind: pet.kind, name: pet.first, sex: pet.sex, coat: { key: pet.coat.key, ...say(pet.coat) } },
-    job: { title: say(job), place: job.place, hours: c.hours },
+    job: { title: say(c.job), kind: c.kind, place: c.place, hours: c.hours },
     traits: c.traits.map(say), nerve: c.nerve, likes: say(likes), worry: say(worry), wish: say(wish), story: say(story),
     speech: { form: c.form, words: words.map(say), pace: say(pick(PACES, c)) },
     favourites: { colour, animal: say(c.animal), food: say(c.food) },

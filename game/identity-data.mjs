@@ -31,9 +31,9 @@ export const HAS = {
 const DRAWS = {
   chico: ["gardener", "house-cook", "nanny", "lake-keeper", "guard", "dog-walker", "delivery"],
   chapinero: ["secretary", "software", "lawyer", "designer", "call-centre", "waiter", "lecturer", "doorkeeper", "hairdresser", "nurse", "market", "bank-teller", "english-teacher", "language-student", "design-student"],
-  centro: ["bakery-seller", "drugstore-cashier", "bank-manager", "office-assistant", "cook", "ticket-seller", "mechanic", "coffee-seller", "shoeshiner", "courier", "police"],
-  restrepo: ["coach", "shopkeeper", "bakery-seller", "drugstore-cashier", "electrician", "arepa-seller", "police-post"],
-  sancristobal: ["health-post", "primary-teacher", "maths-teacher", "bus", "master-builder", "bricklayer", "police-post"],
+  centro: ["bakery-seller", "drugstore-cashier", "bank-manager", "office-assistant", "cook", "ticket-seller", "mechanic", "coffee-seller", "shoeshiner", "courier"],
+  restrepo: ["coach", "shopkeeper", "bakery-seller", "drugstore-cashier", "electrician", "arepa-seller"],
+  sancristobal: ["health-post", "primary-teacher", "maths-teacher", "bus", "master-builder", "bricklayer"],
   candelaria: ["town-hall", "librarian", "museum-guide", "lecturer", "history-student", "music-student"],
   fontibon: ["pilot", "attendant", "baggage", "airport-taxi", "receptionist", "warehouse"],
 };
@@ -56,33 +56,33 @@ export const FIRST = {
 export const LAST = ["Rodríguez", "Gómez", "González", "Martínez", "García", "López", "Hernández", "Sánchez", "Ramírez", "Pérez", "Díaz", "Muñoz", "Rojas", "Moreno", "Jiménez", "Vargas", "Castro", "Ortiz", "Gutiérrez", "Suárez", "Romero", "Ruiz", "Torres", "Álvarez", "Quintero", "Ospina", "Arbeláez", "Cárdenas", "Mendoza", "Mosquera", "Palacios", "Valencia", "Arango", "Cifuentes", "Chacón", "Beltrán", "Forero", "Pulido", "Barrera", "Acosta", "Herrera", "Parra", "Medina", "Bernal", "Guerrero", "León", "Peña", "Salazar", "Velásquez", "Zapata", "Murillo", "Caicedo", "Tovar", "Camacho", "Cortés", "Duarte", "Molina", "Rincón", "Buitrago", "Villamil", "Montoya", "Mejía", "Novoa", "Riaño", "Cubillos", "Sarmiento", "Lozano", "Arévalo", "Bohórquez", "Cuesta"];
 // Names that already belong to somebody well known, for good or for bad: nobody here has them.
 export const FAMOUS = new Set(Object.entries({
-  "Laura": "González León Moreno Gómez", "Valentina": "Acosta", "Daniela": "Ospina Álvarez Montoya Castro", "Natalia": "Jiménez Gutiérrez",
-  "Paula": "Moreno", "Juliana": "Velásquez", "Angie": "Rodríguez", "María Fernanda": "Herrera Suárez Rojas", "Karen": "Martínez", "Sara": "López",
+  "Laura": "González León Moreno Gómez García", "Valentina": "Acosta", "Daniela": "Ospina Álvarez Montoya Castro", "Natalia": "Jiménez Gutiérrez Ramírez",
+  "Paula": "Moreno Peña", "Juliana": "Velásquez", "Angie": "Rodríguez", "María Fernanda": "Herrera Suárez Rojas", "Karen": "Martínez", "Sara": "López",
   "Manuela": "Beltrán González Gómez", "Stefanía": "Gómez", "Catalina": "Gómez García Ruiz", "Jennifer": "López", "Vanessa": "Mendoza",
   "Melissa": "Martínez", "Ana María": "Arango Sánchez", "Verónica": "Castro", "Juanita": "Gómez León Acosta Molina",
   "Sandra": "Suárez Ramírez Ortiz Torres", "Patricia": "Velásquez Guerrero", "Mónica": "Rodríguez", "Adriana": "Arango Romero Gutiérrez",
-  "Nancy": "Gutiérrez", "Diana": "Salazar Ospina", "Maritza": "Rodríguez", "Andrea": "López Tovar", "Carolina": "Gómez Ramírez Herrera Arbeláez",
+  "Nancy": "Gutiérrez", "Diana": "Salazar Ospina", "Maritza": "Rodríguez", "Andrea": "López Tovar Guerrero", "Carolina": "Gómez Ramírez Herrera Arbeláez",
   "Johanna": "Ortiz", "Olga Lucía": "Ramírez Velásquez", "Lina": "Moreno Arbeláez", "Alexandra": "Montoya Moreno", "Constanza": "García Gutiérrez",
   "Érika": "Zapata", "Gloria": "Valencia Gómez Ramírez Díaz Ortiz", "Luz Marina": "Bernal", "Carmenza": "Gómez",
   "Beatriz": "González Gutiérrez Sánchez", "Teresa": "Gutiérrez", "Leonor": "González", "Martha": "Ramírez Rodríguez Gómez", "Margarita": "Muñoz",
-  "Yolanda": "Ruiz", "Cecilia": "Álvarez López", "Esperanza": "Gómez", "Bertha": "Hernández",
+  "Yolanda": "Ruiz Díaz", "Cecilia": "Álvarez López", "Esperanza": "Gómez", "Bertha": "Hernández",
   "Andrés": "Parra Caicedo López Suárez Gómez Ospina García", "Juan Sebastián": "Quintero Muñoz Gómez",
   "Camilo": "Vargas Torres Romero Gómez González Sánchez", "Santiago": "Buitrago Castro Peña Medina Valencia Rojas",
   "Daniel": "Muñoz Torres Martínez Quintero Palacios Ruiz Mejía Rojas Hernández Barrera", "Felipe": "López Muñoz González Torres",
   "Brayan": "León Moreno Medina", "Julián": "Álvarez Arango Caicedo", "Diego": "Torres Montoya Murillo Novoa Palacios López Sánchez Velásquez",
   "Kevin": "Acosta Quintero", "Mateo": "García", "David": "Ospina González Sánchez", "Esteban": "Quintero",
-  "Juan Camilo": "Hernández Mosquera Cárdenas", "Alejandro": "González Riaño Buitrago", "Sergio": "Vargas Ramírez Herrera", "Duván": "Zapata",
-  "Jeison": "Murillo Medina Palacios", "Miguel Ángel": "López Rodríguez Mejía Jiménez Muñoz", "Juan David": "Arbeláez Ortiz Pérez",
+  "Juan Camilo": "Hernández Mosquera Cárdenas", "Alejandro": "González Riaño Buitrago", "Sergio": "Vargas Ramírez Herrera García", "Duván": "Zapata",
+  "Jeison": "Murillo Medina Palacios Jiménez", "Miguel Ángel": "López Rodríguez Mejía Jiménez Muñoz", "Juan David": "Arbeláez Ortiz Pérez",
   "Nicolás": "Castro Gómez Rodríguez García Hernández Mejía Guerrero", "Steven": "Mendoza", "Tomás": "Rincón González Medina",
-  "Sebastián": "Pérez Gómez Muñoz Martínez Hernández Caicedo Montoya", "Gabriel": "García Gómez", "Víctor": "Cuesta Muñoz Peña Suárez",
+  "Sebastián": "Pérez Gómez Muñoz Martínez Hernández Caicedo Montoya", "Gabriel": "García Gómez Medina", "Víctor": "Cuesta Muñoz Peña Suárez",
   "Carlos": "Sánchez Cuesta Moreno Muñoz Medina Caicedo Ramírez Quintero Torres Camacho", "Wilson": "Gutiérrez Ruiz Pérez", "Edgar": "Ramírez",
   "Freddy": "Rincón Beltrán", "Jhon Jairo": "Velásquez Mosquera", "Óscar": "Cortés Muñoz Murillo Pérez Ruiz Romero",
   "Fernando": "González Torres Ruiz Castro", "Mauricio": "Cárdenas Molina Gómez Rodríguez García Vargas", "Javier": "Hernández Acosta Mejía Álvarez",
   "William": "Ospina", "Ricardo": "Mejía", "Henry": "Rincón Cárdenas", "Juan Carlos": "Vargas Ramírez García Ortiz Martínez Gutiérrez Arango",
-  "Luis Fernando": "Montoya Ramírez Díaz Suárez Mosquera", "Giovanny": "Moreno Hernández", "Alexánder": "López Mejía", "Néstor": "Martínez",
+  "Luis Fernando": "Montoya Ramírez Díaz Suárez Mosquera Herrera López", "Giovanny": "Moreno Hernández", "Alexánder": "López Mejía", "Néstor": "Martínez",
   "Mario": "Hernández Mendoza Montoya Moreno Vargas Duarte Ruiz Gómez Parra", "César": "Rincón López Pérez Valencia",
   "Iván": "Velásquez Mejía Moreno Ramírez Parra", "Milton": "Rodríguez", "Harold": "Lozano Mosquera", "Raúl": "García Gómez Castro Jiménez González",
-  "Jorge": "Rojas Cárdenas Pulido Villamil Tovar Vargas", "Edwin": "Valencia", "Fabián": "Vargas Ramírez Díaz", "Leonardo": "Castro",
+  "Jorge": "Rojas Cárdenas Pulido Villamil Tovar Vargas Sánchez Bernal", "Edwin": "Valencia Díaz", "Fabián": "Vargas Ramírez Díaz", "Leonardo": "Castro",
   "Ómar": "Pérez Murillo Rincón", "Pablo": "Montoya Beltrán", "Hernando": "Gómez Valencia", "Álvaro": "Gómez Mejía Ruiz Rodríguez Castro García",
   "Jairo": "Ospina", "Luis Eduardo": "Díaz Arango", "Germán": "Castro Vargas Quintero Gutiérrez", "Rafael": "Martínez Novoa Hernández Forero",
   "Gilberto": "Rodríguez García Molina", "Héctor": "Buitrago Rojas Quintero Moreno Beltrán Herrera",
@@ -90,11 +90,12 @@ export const FAMOUS = new Set(Object.entries({
   "Ramiro": "Suárez Valencia", "Orlando": "Valencia Beltrán", "Efraín": "Forero Sánchez", "Libardo": "López", "Marco Tulio": "Gutiérrez",
   "Rodrigo": "Tovar Guerrero García Hernández Díaz", "Eduardo": "Ramírez Vargas Cifuentes", "Gonzalo": "Rodríguez Arango Jiménez Sánchez Rojas",
   "Aníbal": "Velásquez", "Saúl": "Álvarez Hernández", "Fabio": "Parra Lozano Valencia Duarte", "Nelson": "Rodríguez Velásquez", "Ernesto": "Rojas",
+  "Yaneth": "García", "Amparo": "Muñoz", "Paola": "Rojas", "Graciela": "Torres",
 }).flatMap(([first, lasts]) => lasts.split(" ").map((last) => `${first} ${last}`)));
 
 export const PETS = {
   dog: { m: ["Toby", "Rocky", "Coco", "Tango", "Zeus", "Firulais", "Max", "Bruno"], f: ["Lulú", "Princesa", "Nala", "Pelusa", "Trufa", "Chispa", "Reina", "Lola"] },
-  cat: { m: ["Michi", "Bigotes", "Misifú", "Don Gato", "Félix", "Rulo"], f: ["Luna", "Kiara", "Pepa", "Arepa", "Mimí", "Duquesa"] },
+  cat: { m: ["Michi", "Bigotes", "Misifú", "Don Gato", "Bartolo", "Rulo"], f: ["Luna", "Kiara", "Pepa", "Arepa", "Mimí", "Duquesa"] },
 };
 // By the key they are drawn with; the English goes before the animal. m, f: more names for that coat.
 export const COATS = {
@@ -206,8 +207,6 @@ const TRADES = [
   job("dentist", "odontólog{o|a}", "dentist", null, [26, 66], [3, 6], "day"),
   job("vet", "veterinari{o|a}", "vet", null, [26, 66], [2, 6], "day"),
   job("psychologist", "psicólog{o|a}", "psychologist", null, [26, 66], [2, 6], "day"),
-  job("police", "policía", "police officer", "police", [21, 48], [1, 4], "day night", ["police"]),
-  job("police-post", "policía del CAI", "police officer at the local post", "police-post", [21, 48], [1, 3], "day night", ["police"]),
   job("master-builder", "maestr{o|a} de obra", "master builder", null, [32, 68], [1, 3], "morning", ["build"]),
   job("bricklayer", "albañil", "bricklayer", null, [19, 60], [1, 2], "morning", ["build"]),
   job("electrician", "electricista", "electrician", null, [20, 66], [1, 3], "day", ["repairs"]),
@@ -278,9 +277,13 @@ const TRADES = [
 ];
 export const JOBS = [...TRADES, ...Object.entries(DRAWS).flatMap(([zone, keys]) => keys.map((key) => ({ ...TRADES.find((j) => j.key === key), at: [zone], visitor: true, w: 8 })))];
 
+// Nobody draws this one: the police are given (whoIs, officer).
+export const POLICE = say("policía", "police officer", { shifts: ["day", "night"], tags: ["police"] });
+
 // Why somebody who lives in another neighbourhood is here; said after their name.
 export const REASONS = [
   say("trabaja por aquí cerca", "works near here", { job: ["work"], near: true, nojob: ["drive", "sells", "courier", "delivery", "build", "repairs", "teach", "gardener", "house-cook", "nanny"], w: 30 }),
+  say("patrulla por aquí", "patrols around here", { job: ["police"], w: 60 }),
   say("cuida los jardines de varias casas de por aquí", "looks after the gardens of several houses around here", { job: ["gardener"], w: 60 }),
   say("cocina en una casa de por aquí", "cooks in a house near here", { job: ["house-cook"], w: 60 }),
   say("cuida a los niños de una casa de por aquí", "looks after the children of a house near here", { job: ["nanny"], w: 60 }),
@@ -373,6 +376,8 @@ export const LIKES = [
   say("arreglar radios viejos", "fixing old radios", { age: [38, 82] }),
   say("tomarles fotos a las puertas bonitas", "taking photos of pretty doors"),
   say("dibujar a la gente que ve en el bus", "drawing the people {he|she} sees on the bus", { age: [18, 50], nojob: ["drive"] }),
+  say("que los niños l{o|a} saluden por el nombre", "the children greeting {him|her} by name", { job: ["police"] }),
+  say("el tinto de las cuatro de la mañana, con toda la ciudad callada", "a coffee at four in the morning, with the whole city silent", { job: ["police"], hours: ["night"] }),
   say("echarles maíz a las palomas", "feeding the pigeons", { age: [45, 82], animal: "pigeon", nojob: ["corn-seller"] }),
   say("madrugar, cuando la calle todavía no hace ruido", "getting up early, before the street makes a sound", { age: [35, 82], topic: "sleep", hours: ["morning", "day", "none"] }),
   say("dormir hasta tarde los domingos", "sleeping in on Sundays", { age: [18, 48], topic: "sleep" }),
@@ -412,6 +417,8 @@ export const WORRIES = [
   say("que esta semana hayan entrado tan pocos clientes", "how few customers have come in this week", { job: ["own"], topic: "work" }),
   say("que llueva justo a la hora de más venta", "rain at the very hour {he|she} sells the most", { job: ["sells", "corn-seller"], topic: "work" }),
   say("el trancón de las seis de la tarde", "the six o'clock traffic jam", { job: ["drive"], topic: "work" }),
+  say("que se le enfríe el almuerzo cada vez que suena el radio", "lunch going cold every time the radio goes off", { job: ["police"], topic: "work" }),
+  say("que los vecinos solo l{o|a} saluden cuando se les pierde algo", "the neighbours only saying hello when they have lost something", { job: ["police"], topic: "work" }),
   say("que no alcance el almuerzo para todos", "lunch running out before everybody has eaten", { job: ["cook", "waiter"], topic: "work" }),
   say("que la lluvia retrase la obra", "the rain holding up the building work", { job: ["build"], topic: "work" }),
   say("una reunión larguísima que podía ser un mensaje", "a very long meeting that could have been a message", { job: ["office"], topic: "work" }),
@@ -522,7 +529,7 @@ export const FOODS = [
   say("las hormigas culonas", "toasted leafcutter ants", { key: "ants", age: [30, 82] }), say("el arroz con leche", "rice pudding", { key: "rice-pudding" }), say("la chocolatina que tiene escondida en la casa", "the chocolate bar {he|she} hides at home", { key: "chocolate-bar" }),
   say("el pan caliente, recién salido del horno", "hot bread straight from the oven", { key: "bread", job: ["bakery"], w: 90 }), say("el sancocho que {él mismo|ella misma} prepara", "{his|her} own sancocho", { key: "own-sancocho", job: ["cooks"], nojob: ["study"], w: 60 }),
   say("las arepas que {él mismo|ella misma} hace", "the arepas {he|she} makes {himself|herself}", { key: "own-arepas", job: ["arepa-seller"], w: 200 }), say("la papaya bien madura", "a properly ripe papaya", { key: "papaya", job: ["fruit-seller"], w: 200 }),
-  say("las obleas que {él mismo|ella misma} vende, con doble arequipe", "{his|her} own wafers, with double caramel", { key: "own-obleas", job: ["wafer-seller"], w: 200 }), say("el pandeyuca con tinto", "cassava bread with black coffee", { key: "coffee-bread", job: ["coffee"], w: 90 }),
+  say("las obleas que {él mismo|ella misma} arma, con doble arequipe", "{his|her} own wafers, with double caramel", { key: "own-obleas", job: ["wafer-seller"], w: 200 }), say("el pandeyuca con tinto", "cassava bread with black coffee", { key: "coffee-bread", job: ["coffee"], w: 90 }),
 ];
 
 // Usual expressions. form: only of whoever addresses people so.
@@ -656,6 +663,10 @@ export const STORIES = [
   say("Atiende a un loro que repite todo lo que dice el dueño, y ya sabe demasiado.", "One of {his|her} patients is a parrot that repeats everything its owner says, and {he|she} already knows too much.", { job: ["vet"], topic: "work" }),
   say("En las reuniones siempre hay alguien que le dice «una preguntica», y se le va la noche oyendo.", "At every party somebody says 'just one little question', and {he|she} spends the night listening.", { job: ["psychologist", "doctor", "lawyer"], topic: "work" }),
   say("Una señora le pidió ayuda para buscar las gafas, y las tenía puestas. Hoy le llevó tinto.", "A lady asked {him|her} to help find her glasses, and she was wearing them. Today she brought {him|her} a coffee.", { job: ["police"], topic: "work" }),
+  say("Una vecina le reporta cada semana el mismo gato perdido, y siempre está dormido encima de la nevera.", "A neighbour reports the same missing cat every week, and it is always asleep on top of the fridge.", { job: ["police"], topic: "work" }),
+  say("En el turno de noche una señora le baja un tinto a las cuatro de la mañana, y nunca le ha querido decir cómo se llama.", "On the night shift a lady brings {him|her} a coffee at four in the morning, and will never say what her name is.", { job: ["police"], hours: ["night"], topic: "work" }),
+  say("L{o|a} llamaron por un ruido rarísimo en un patio, y era un loro imitando la olla a presión.", "{He|She} was called about a very strange noise in a yard, and it was a parrot imitating a pressure cooker.", { job: ["police"], topic: "work" }),
+  say("Arregló una discusión por un parqueadero, y salió con dos invitaciones a almorzar para el mismo domingo.", "{He|She} settled an argument over a parking space, and came away with two invitations to lunch on the same Sunday.", { job: ["police"], topic: "work" }),
   say("Los niños de la cuadra le preguntan a qué hora prende la sirena, y ya le tocó prometerles una vuelta.", "The children on the block keep asking when {he|she} will turn the siren on, and {he|she} has had to promise them a ride.", { job: ["police"], topic: "work" }),
   say("Ayudó a levantar un edificio y, cada vez que pasa, le muestra a alguien su ventana.", "{He|She} helped to put up a building, and whenever {he|she} goes by {he|she} shows somebody '{his|her}' window.", { job: ["build"], topic: "work" }),
   say("Le arregla la casa a todo el barrio, y en la suya hay un bombillo fundido desde enero.", "{He|She} fixes the whole neighbourhood's homes, and in {his|her} own there is a bulb that blew in January.", { job: ["repairs"], topic: "work" }),
