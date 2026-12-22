@@ -27,17 +27,18 @@ export const ZONES = [
   zone("centro", "Centro", 3, both("movido y ruidoso", "busy and noisy"),
     both("La plaza de la estatua, los bancos, las ventas y gente de toda la ciudad.", "The statue plaza, the banks, the stalls and people from all over the city."), [58, -Infinity]),
   zone("chapinero", "Chapinero", 4, both("moderno y de mucho café", "modern, full of cafés"),
-    both("Cafés, tiendas y edificios de apartamentos, al otro lado de la Avenida Kino.", "Cafés, shops and blocks of flats, across Avenida Kino.")),
+    both("Cafés, tiendas y edificios de apartamentos.", "Cafés, shops and blocks of flats.")),
 ];
 const inZone = (c, r) => (z) => c >= z.from[0] && r >= z.from[1] && c < z.to[0] && r < z.to[1];
 
 // cell -> zone for this map. A `barrios` rect belongs to the zone of ZONES with its name; an unnamed one to the zone that holds its
 // middle; a name the table does not know is a neighbourhood of its own. `where`: the outskirts, said from the city's `heart`.
+const plain = (name) => name.normalize("NFD").toLowerCase().replace(/[^a-z]/g, "");
 function zonesOf(map, heart, north) {
   const found = new Map(), rects = new Map();
   const areas = map.objects.filter((o) => o.type === "barrio").map((o) => {
-    const known = ZONES.find((z) => o.name ? z.name.es === o.name : inZone((o.x + o.w / 2) / CELL, (o.y + o.h / 2) / CELL)(z));
-    const own = known ?? zone(o.name.normalize("NFD").toLowerCase().replace(/[^a-z]/g, ""), o.name, 3, both("", ""), both("", ""));
+    const known = ZONES.find((z) => o.name ? plain(z.name.es) === plain(o.name) : inZone((o.x + o.w / 2) / CELL, (o.y + o.h / 2) / CELL)(z));
+    const own = known ?? zone(plain(o.name), o.name, 3, both("", ""), both("", ""));
     const p = o.properties, area = { key: own.key, from: [o.x / CELL, o.y / CELL], to: [(o.x + o.w) / CELL, (o.y + o.h) / CELL] };
     found.set(own.key, { ...own, stratum: p.estrato ?? own.stratum, outskirts: p.afueras ?? own.outskirts });
     (rects.get(own.key) ?? rects.set(own.key, []).get(own.key)).push(area);
@@ -49,7 +50,10 @@ function zonesOf(map, heart, north) {
     const dir = dirOf(mid(0, map.cols) - heart.x, mid(1, map.rows) - heart.y, north);
     z.where = z.outskirts && Number.isFinite(dir ? mid(0, map.cols) + mid(1, map.rows) : NaN) ? both(`a las afueras, al ${ES_DIR[dir]} de la ciudad`, `on the ${dir}ern outskirts`) : null;
   }
-  const at = (c, r) => found.get((areas.find(inZone(c, r)) ?? ZONES.find(inZone(c, r))).key);
+  // A cell no rect covers belongs to the nearest one; the table's own limits are only for a map without the layer.
+  const off = (a, c, r) => Math.hypot(Math.max(a.from[0] - c, c - a.to[0], 0), Math.max(a.from[1] - r, r - a.to[1], 0));
+  const nearest = (c, r) => areas.reduce((a, b) => off(b, c, r) < off(a, c, r) ? b : a);
+  const at = (c, r) => found.get((areas.length ? areas.find(inZone(c, r)) ?? nearest(c, r) : ZONES.find(inZone(c, r))).key);
   at.byKey = found;
   return at;
 }
@@ -101,6 +105,7 @@ const HERE = both("aquí mismo", "right here");
 // From a point {x, y} to a landmark of near() or find(), or to any point. `north` as in turn(); places.wayTo knows the map's.
 export function wayTo(from, to, north = "up") {
   const dx = to.x - from.x, dy = to.y - from.y, [e, n] = turn(dx, dy, north);
+  if (!Number.isFinite(dx + dy)) return null;
   if (to.metres === 0 || Math.hypot(dx, dy) * M < 1) return HERE;
   const legs = [[Math.round(Math.abs(n) / BLOCK), n > 0 ? "north" : "south"], [Math.round(Math.abs(e) / BLOCK), e < 0 ? "west" : "east"]].filter(([k]) => k);
   if (!legs.length) { const dir = to.dir ?? dirOf(dx, dy, north); return both(`aquí no más, hacia el ${ES_DIR[dir]}`, `just here, to the ${dir}`); }
@@ -114,9 +119,9 @@ export function wayTo(from, to, north = "up") {
 export const nearPhrase = ({ name, metres }) => metres === 0 ? HERE : both(`cerca ${de(name.es)}`, `near ${name.en}`);
 
 // Bounding boxes in cells of the connected ground cells with `id`, from each of `starts` not yet visited.
-function patches(map, id, starts) {
+function patches(map, id, starts, allowed = () => true) {
   const { cols, rows } = map, seen = new Set(), out = [];
-  const is = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && !seen.has(r * cols + c) && map.tileAt("ground", c, r)?.id === id;
+  const is = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && !seen.has(r * cols + c) && map.tileAt("ground", c, r)?.id === id && allowed(c, r);
   for (const [sc, sr] of starts) {
     if (!is(sc, sr)) continue;
     const todo = [[sc, sr]], box = { c0: sc, r0: sr, c1: sc, r1: sr, n: 0 };
@@ -201,8 +206,21 @@ function frontDoors(map, walk, zoneOf) {
   return out;
 }
 
-// A door's name in homes.json: its plate when the map has one, else where it stands on the wall.
-export const doorId = (h) => h.plate ?? `${h.door.x},${h.door.y}`;
+// homes.json: { version, people: { id: [point, unit, spouse or null, plate?] } }. A door is known by where it stands on the wall and,
+// when the map has them, by its plate.
+export const HOMES_VERSION = 2;
+export const pointOf = (h) => `${h.door.x},${h.door.y}`;
+// entry -> its door among `doors`, or null. When most entries still find a door at their point the city was not rearranged and the
+// point rules (a renumbering moves nobody); else the plate does (moving everything moves nobody).
+export function doorFinder(doors, people) {
+  const byPoint = new Map(doors.map((h) => [pointOf(h), h])), byPlate = new Map(doors.filter((h) => h.plate).map((h) => [h.plate, h]));
+  const entries = Object.values(people), byPlateFirst = entries.filter(([point]) => byPoint.has(point)).length * 2 < entries.length;
+  return ([point, , , plate]) => {
+    const at = byPoint.get(point), named = plate ? byPlate.get(plate) : undefined;
+    if (at && (!plate || at.plate === plate)) return at;
+    return (byPlateFirst ? named ?? at : at ?? named) ?? null;
+  };
+}
 export const roomOf = (h) => h.kind === "house" ? HOUSE_HOMES : Math.min(FLAT_HOMES, 2 * (h.floors ?? 1));
 
 const inRect = (x, y) => (o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h;
@@ -240,11 +258,11 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
       if (Object.hasOwn(NAMES, kind)) add(kind, x, y, x + w, y + h);
     }
   }
-  // Parks: the grass patches above the green suburb, which is grass all over.
+  // Parks: the grass patches outside Chicó, which is gardens and lawns all over.
   const green = [];
-  for (let r = 0; r < Math.min(map.rows, ZONES.find((z) => z.key === "chico").from[1]); r++) for (let c = 0; c < map.cols; c++) green.push([c, r]);
+  for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) green.push([c, r]);
   const parks = [];
-  for (const b of patches(map, 2, green)) if (b.n >= PARK_CELLS) {
+  for (const b of patches(map, 2, green, (c, r) => zoneOf(c, r).key !== "chico")) if (b.n >= PARK_CELLS) {
     patch("park", b);
     parks.push({ x: b.c0 * CELL, y: b.r0 * CELL, w: (b.c1 - b.c0 + 1) * CELL, h: (b.r1 - b.r0 + 1) * CELL });
   }
@@ -280,15 +298,16 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
   const near = (x, y, n = 3, max = 480) => scan(x, y, max).filter((h, i) => !i || Math.round(h.d * M)).slice(0, n).map((h) => landmark(x, y, h));
   const find = (kind, x, y) => { const [h] = scan(x, y, Infinity, kind); return h ? landmark(x, y, h) : null; };
 
-  const homes = frontDoors(map, walk, zoneOf), byId = new Map(homes.map((h) => [doorId(h), h]));
+  const homes = frontDoors(map, walk, zoneOf), people = settled?.version === HOMES_VERSION ? settled.people ?? {} : {};
+  const doorOf = doorFinder(homes, people);
   // Where somebody lives, as settled once: a house, its second floor or back room, or a flat. null for nobody.
   function homeOf(id) {
-    const entry = settled?.people[id], door = entry && byId.get(entry[0]);
+    const entry = people[id], door = entry && doorOf(entry);
     if (!door) return null;
-    const [, unit, spouse] = entry, { sx, sy } = sectorOf(id), house = door.kind === "house", floors = door.floors ?? 1;
+    const unit = Number.isInteger(entry[1]) ? entry[1] : 0, spouse = entry[2] ?? null, { sx, sy } = sectorOf(id), house = door.kind === "house", floors = door.floors ?? 1;
     const floor = floors < 2 ? 1 : house ? 1 + unit : 2 + (hash(1, door.door.x, door.door.y) + unit) % (floors - 1);
     return { ...door, floor, flat: unit + 1, unit, back: house && unit > 0 && floors < 2,
-      visitor: door.zone !== zoneOf(sx * 8, sy * 8).key, residents: spouse ? [id, spouse].sort((a, b) => a - b) : [id] };
+      visitor: door.zone !== zoneOf(sx * 8, sy * 8).key, residents: spouse !== null ? [id, spouse].sort((a, b) => a - b) : [id] };
   }
   const residents = (home) => home?.residents ?? [];
   // How people say where a home is, and its plate when the map carries one. What is not known is left out.

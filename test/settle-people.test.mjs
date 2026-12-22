@@ -5,13 +5,13 @@ import { execFileSync } from "node:child_process";
 import { KIND, hash } from "../game/citizens.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import { couple, PER_SECTOR, personId, sectorOf } from "../game/identity.mjs";
-import { createPlaces, doorId, roomOf } from "../game/places.mjs";
-import { loadMap, sectorsOf, settle, settleMap, walkKindsOf, write } from "../tools/settle_people.mjs";
+import { createPlaces, doorFinder, pointOf } from "../game/places.mjs";
+import { loadMap, previousOf, sectorsOf, settle, settleMap, walkKindsOf, write } from "../tools/settle_people.mjs";
 
 const file = readFileSync(new URL("../game/assets/homes.json", import.meta.url), "utf8").replace(/\r/g, "");
-const committed = JSON.parse(file).people;
+const committed = previousOf(file);
 const map = await loadMap(), kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), sectors = sectorsOf(map, kinds, places);
-const doors = new Map(places.homes.map((h) => [doorId(h), h]));
+const doors = new Map(places.homes.map((h) => [pointOf(h), h]));
 const zoneOf = new Map(sectors.map((s) => [`${s.sx},${s.sy}`, s.zone]));
 const zone = (id) => zoneOf.get(`${sectorOf(id).sx},${sectorOf(id).sy}`);
 const far = (id, h) => { const { sx, sy } = sectorOf(id); return Math.hypot(Math.max(sx * 8 - h.c, h.c - sx * 8 - 7, 0), Math.max(sy * 8 - h.r, h.r - sy * 8 - 7, 0)); };
@@ -23,16 +23,19 @@ test("homes.json is up to date: settling again changes no entry", () => {
 });
 
 test("everybody who can be seen is settled, behind a door of the map", () => {
-  const all = sectors.flatMap((s) => Array.from({ length: PER_SECTOR }, (_, slot) => personId(s.sx, s.sy, slot)));
-  assert.deepEqual(Object.keys(committed).map(Number), all.sort((a, b) => a - b));
+  // the file may also hold people whose sector has been built over since
+  for (const s of sectors) for (let slot = 0; slot < PER_SECTOR; slot++) assert.ok(committed[personId(s.sx, s.sy, slot)], `${s.sx},${s.sy},${slot}`);
   for (const [door] of Object.values(committed)) assert.ok(doors.has(door), door);
 });
 
-test("about half are married, to somebody who would marry them, in one home", () => {
-  let married = 0;
+const sexOf = (id) => LOOKS[hash(1, id, 10) % LOOKS.length].sex;
+
+test("about half are married, to somebody who would marry them, in one home, some 6 % to their own sex", () => {
+  let married = 0, alike = 0;
   for (const [id, [door, unit, spouse]] of Object.entries(committed)) {
-    if (!spouse) continue;
+    if (spouse === null) continue;
     married++;
+    alike += sexOf(Number(id)) === sexOf(spouse);
     assert.deepEqual(committed[spouse], [door, unit, Number(id)]);
     const [a, b] = [Number(id), spouse].map((n) => ({ id: n, look: hash(1, n, 10) % LOOKS.length }));
     assert.ok(couple(a, b), `${id} and ${spouse}`);
@@ -40,51 +43,110 @@ test("about half are married, to somebody who would marry them, in one home", ()
   }
   const share = married / Object.keys(committed).length;
   assert.ok(share > 0.45 && share < 0.55, `${share}`);
+  assert.ok(alike / married > 0.02 && alike / married <= 0.07, `${alike / married}`);
 });
 
-test("one household a unit, no door over its room, and who is sent far goes to a neighbourhood that takes people in", () => {
+test("one household a unit, two homes at most a house, six a building door, and who is sent far goes away from their neighbourhood", () => {
   const units = new Map();
   for (const [id, [door, unit, spouse]] of Object.entries(committed)) {
-    const home = units.get(door) ?? units.set(door, new Map()).get(door), who = [Number(id), spouse || Number(id)].sort().join();
+    const home = units.get(door) ?? units.set(door, new Map()).get(door), who = spouse === null ? Number(id) : Math.min(Number(id), spouse);
     assert.equal(home.get(unit) ?? who, who, `two households in ${door}`);
     home.set(unit, who);
     const h = doors.get(door);
-    if (far(Number(id), h) > 20 && !spouse) assert.ok(h.zone !== "chico" && h.zone !== zone(Number(id)), `${id} far, in ${h.zone}`);
+    if (far(Number(id), h) > 20 && spouse === null) assert.ok(h.zone !== "chico" && h.zone !== zone(Number(id)), `${id} far, in ${h.zone}`);
   }
-  for (const [door, home] of units) assert.ok(home.size <= roomOf(doors.get(door)), door);
+  for (const [door, home] of units) {
+    const h = doors.get(door);
+    assert.ok(home.size <= (h.kind === "house" ? 2 : Math.min(6, 2 * h.floors)), door);
+  }
 });
 
 // Hand-made doors and one sector; nobody marries unless said.
 const S = [{ sx: 0, sy: 0, zone: "a" }];
-const door = (name, c, r, z = "a") => ({ plate: name, c, r, zone: z, kind: "house", floors: 2, door: { x: c, y: r } });
+const door = (name, c, r, z = "a", extra = {}) => ({ name, c, r, zone: z, kind: "house", floors: 2, door: { x: c, y: r }, ...extra });
 const at = (list, options = {}, sector = S) => settle(sector, list, { couple: () => false, perSector: 1, ...options });
+const where = (people, id) => people[id][0];
+const units = (people) => new Set(Object.values(people).map(([d, u]) => `${d}/${u}`)).size;
 
-test("own neighbourhood first, near before far, an empty house before a second home, 20 cells", () => {
-  assert.equal(at([door("other", 1, 1, "b"), door("own", 18, 4)])[0][0], "own");
-  assert.equal(at([door("far", 24, 4), door("near", 19, 4)])[0][0], "near");
+test("own neighbourhood first, near before far, an empty house before a second home", () => {
+  assert.equal(where(at([door("other", 1, 1, "b"), door("own", 18, 4)]), 0), "18,4");
+  assert.equal(where(at([door("far", 24, 4), door("near", 19, 4)]), 0), "19,4");
   const two = at([door("first", 4, 4), door("second", 9, 4)], { perSector: 2 });
-  assert.deepEqual([two[0][0], two[1][0]], ["first", "second"]);
-  const three = at([door("near", 4, 4), door("far", 22, 4)], { perSector: 2 });
-  assert.deepEqual([three[0].slice(0, 2), three[1].slice(0, 2)], [["near", 0], ["near", 1]]); // a second home near beats an empty one far
-  const away = at([door("park", 4, 40, "chico"), door("town", 90, 4, "restrepo")], {}, [{ sx: 0, sy: 0, zone: "chico" }]);
-  assert.equal(away[0][0], "town"); // nothing within 20 cells
-  assert.equal(at([door("edge", 27, 4, "b"), door("beyond", 30, 4)])[0][0], "edge"); // 20 cells is the limit, then anywhere
+  assert.deepEqual([where(two, 0), where(two, 1)], ["4,4", "9,4"]);
+});
+
+test("12 cells is near, 20 is the limit", () => {
+  // 12 cells off (column 19) is near: a second home there beats an empty house 13 off
+  const two = at([door("near", 19, 4), door("far", 20, 4)], { perSector: 2 });
+  assert.deepEqual([two[0].slice(0, 2), two[1].slice(0, 2)], [["19,4", 0], ["19,4", 1]]);
+  // 20 off (column 27) still counts, 21 does not, even in their own neighbourhood
+  assert.equal(where(at([door("theirs", 27, 4, "b"), door("own", 28, 4), door("away", 90, 4, "restrepo")]), 0), "27,4");
+});
+
+test("two homes a house, six a building door", () => {
+  const house = at([door("near", 4, 4), door("next", 9, 4)], { perSector: 4 });
+  assert.deepEqual(Object.values(house).map(([d]) => d).sort(), ["4,4", "4,4", "9,4", "9,4"]);
+  const sectors = [0, 1].map((sx) => ({ sx, sy: 0, zone: "a" }));
+  const flats = at([door("block", 7, 4, "a", { kind: "flat", floors: 8 }), door("other", 9, 4, "a", { kind: "flat", floors: 1 })], { perSector: 4 }, sectors);
+  const per = (d) => Object.values(flats).filter(([p]) => p === d).length;
+  assert.deepEqual([per("7,4"), per("9,4")], [6, 2]);
+});
+
+test("whoever is sent away is never sent to their own neighbourhood", () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const people = at([door("own", 90, 4, "restrepo"), door("other", 90, 8, "chapinero")], { seed }, [{ sx: 0, sy: 0, zone: "restrepo" }]);
+    assert.equal(where(people, 0), "90,8", `${seed}`);
+  }
+});
+
+test("they court within three sectors", () => {
+  const apart = (sx) => at([door("x", 4, 4)], { couple: () => true, sameSex: 1 }, [S[0], { sx, sy: 0, zone: "a" }])[0][2];
+  assert.deepEqual([apart(3), apart(4)], [12, null]);
+});
+
+test("person 0 is somebody, and nobody is null", () => {
+  const options = { couple: (a, b) => a.id + b.id === 1, perSector: 4, sameSex: 1 };
+  const before = at([door("x", 4, 4), door("y", 9, 4)], options);
+  assert.deepEqual([before[0][2], before[1][2], before[2][2], before[3][2]], [1, 0, null, null]);
+  const after = at([door("new", 5, 4), door("newer", 6, 4)], { ...options, previous: before });
+  assert.deepEqual([after[0][2], after[1][2], after[2][2], after[3][2]], [1, 0, null, null]);
+  assert.equal(units(after), 3);
 });
 
 test("an entry never changes; new people take what is free; who lost the door moves, couple and all", () => {
-  const options = { couple: () => true, perSector: 2 };
+  const options = { couple: () => true, perSector: 2, sameSex: 1 };
   const first = [door("x", 4, 4), door("y", 9, 4)];
   const before = settle(S, first, options);
-  assert.deepEqual(before, { 0: ["x", 0, 1], 1: ["x", 0, 0] });
+  assert.deepEqual(before, { 0: ["4,4", 0, 1], 1: ["4,4", 0, 0] });
   const more = [...S, { sx: 1, sy: 0, zone: "a" }];
   const grown = settle(more, [door("better", 5, 4), ...first], { ...options, previous: before });
   assert.deepEqual([grown[0], grown[1]], [before[0], before[1]]);
   assert.deepEqual([grown[4][2], grown[5][2]], [5, 4]);
-  const left = [door("better", 5, 4), ...first].filter((h) => h.plate !== grown[4][0]);
-  const moved = settle(more, left, { ...options, previous: grown });
-  assert.deepEqual([moved[4][2], moved[5][2], moved[4][0] === moved[5][0]], [5, 4, true]);
-  assert.ok(left.some((h) => h.plate === moved[4][0]));
-  assert.deepEqual([moved[0], moved[1]], [grown[0], grown[1]]);
+  const tight = settle(more, [first[0]], { ...options, previous: before });
+  assert.deepEqual([tight[4][0], tight[4][1], units(tight)], ["4,4", 1, 2]); // the unit taken stays taken
+  const left = [door("better", 5, 4), ...first].filter((h) => pointOf(h) !== grown[4][0]);
+  const moved = [], after = settle(more, left, { ...options, previous: grown, moved });
+  assert.deepEqual([after[4][2], after[5][2], after[4][0] === after[5][0]], [5, 4, true]);
+  assert.ok(left.some((h) => pointOf(h) === after[4][0]));
+  assert.deepEqual([after[0], after[1]], [grown[0], grown[1]]);
+  assert.deepEqual(moved, [[4, "their door is gone"], [5, "their door is gone"]]);
+});
+
+test("plates arriving, a renumbering and a rearrangement move nobody", () => {
+  const spots = [[4, 4], [9, 4], [14, 4]], plated = (plates, dx = 0) => spots.map(([c, r], i) => door(`${i}`, c + dx, r, "a", { plate: plates[i] }));
+  const options = { perSector: 3 }, plain = at(plated([]), options);
+  const named = at(plated(["a", "b", "c"]), { ...options, previous: plain });
+  assert.deepEqual(named, Object.fromEntries(Object.entries(plain).map(([id, e], i) => [id, [...e, "abc"[spots.findIndex(([c]) => e[0] === `${c},4`)]]])));
+  const renumbered = at(plated(["b", "c", "d"]), { ...options, previous: named }); // old plates on other doors
+  assert.deepEqual(Object.values(renumbered).map((e) => e[0]), Object.values(named).map((e) => e[0]));
+  const rearranged = at(plated(["a", "b", "c"], 2), { ...options, previous: named }); // old points under other doors
+  assert.deepEqual(Object.values(rearranged).map((e) => e[3]), Object.values(named).map((e) => e[3]));
+  const find = doorFinder(plated(["b", "c", "d"]), named);
+  for (const e of Object.values(named)) assert.equal(pointOf(find(e)), e[0]);
+});
+
+test("a file that is not a settled city is refused, not forgotten", () => {
+  for (const text of ["{}", '{"version":1,"people":{"1":["1,1",0,0]}}', '{"version":2,"people":{}}', ""]) assert.throws(() => previousOf(text), undefined, text);
 });
 
 test("on the real map: the city before La Ladera grows into today's, and only who lost a door moves", async () => {

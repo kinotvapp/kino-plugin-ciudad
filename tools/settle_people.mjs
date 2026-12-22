@@ -11,10 +11,11 @@ import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import { couple as married, PER_SECTOR, personId, sectorOf } from "../game/identity.mjs";
-import { createPlaces, doorId, roomOf } from "../game/places.mjs";
+import { HOMES_VERSION, createPlaces, doorFinder, pointOf, roomOf } from "../game/places.mjs";
 
 const SECTOR = 8, NEAR = 12, FAR = 20; // cells; homes are looked for near, then far
 const WOOING = 3; // sectors: how far apart two who marry may be seen
+const SAME_SEX = 0.06; // of the marriages
 // Whoever finds no home within FAR cells lives in one of these, and is a visitor where seen.
 const AWAY = ["restrepo", "chapinero", "centro", "sancristobal"];
 const MAP = new URL("../game/assets/city.tmj", import.meta.url), HOMES = new URL("../game/assets/homes.json", import.meta.url);
@@ -44,13 +45,17 @@ export function sectorsOf(map, kinds, places) {
 const off = (s, h) => Math.hypot(Math.max(s.sx * SECTOR - h.c, h.c - (s.sx + 1) * SECTOR + 1, 0), Math.max(s.sy * SECTOR - h.r, h.r - (s.sy + 1) * SECTOR + 1, 0));
 const apart = (a, b) => Math.max(Math.abs(a.sx - b.sx), Math.abs(a.sy - b.sy));
 
-// Pure. sectors: [{ sx, sy, zone }]; doors: places.homes; previous: { id: [door, unit, spouse] }. -> the same shape, for everybody.
-export function settle(sectors, doors, { previous = {}, couple = married, perSector = PER_SECTOR, seed = 1 } = {}) {
-  const byId = new Map(doors.map((h) => [doorId(h), h])), used = new Map(), out = {}, lost = new Map();
-  const take = (h, unit) => (used.get(h) ?? used.set(h, new Set()).get(h)).add(unit);
-  for (const [id, entry] of Object.entries(previous)) {
-    const door = byId.get(entry[0]);
-    if (door) { out[id] = entry; take(door, entry[1]); } else lost.set(Number(id), entry[2]);
+// Pure. sectors: [{ sx, sy, zone }]; doors: places.homes; previous: { id: [point, unit, spouse or null, plate?] }.
+// -> the same shape, for everybody. Those of `previous` who had to move are pushed to `moved` as [id, why].
+export function settle(sectors, doors, { previous = {}, couple = married, perSector = PER_SECTOR, seed = 1, sameSex = SAME_SEX, moved = [] } = {}) {
+  const find = doorFinder(doors, previous), used = new Map(), out = {}, lost = new Map();
+  const take = (h, unit, who) => (used.get(h) ?? used.set(h, new Map()).get(h)).set(unit, who);
+  const entryOf = (h, unit, spouse) => [pointOf(h), unit, spouse, ...(h.plate ? [h.plate] : [])];
+  for (const [key, entry] of Object.entries(previous)) {
+    const id = Number(key), door = find(entry), unit = Number.isInteger(entry[1]) ? entry[1] : 0, spouse = entry[2] ?? null;
+    const who = spouse === null ? id : Math.min(id, spouse), there = door && used.get(door)?.get(unit);
+    if (door && (there === undefined || there === who)) { out[id] = entryOf(door, unit, spouse); take(door, unit, who); }
+    else { lost.set(id, spouse); moved.push([id, door ? "another household has their unit" : "their door is gone"]); }
   }
 
   const zoneOf = new Map(sectors.map((s) => [`${s.sx},${s.sy}`, s.zone]));
@@ -63,29 +68,31 @@ export function settle(sectors, doors, { previous = {}, couple = married, perSec
   const households = [], wed = new Set();
   for (const zone of new Set(fresh.map((p) => p.zone))) {
     const here = fresh.filter((p) => p.zone === zone).sort((a, b) => a.draw - b.draw);
-    let couples = Math.round(here.length / 4);
+    let couples = Math.round(here.length / 4), alike = Math.round(couples * sameSex);
+    const same = (a, b) => LOOKS[a.look].sex === LOOKS[b.look].sex;
     for (const a of here) {
       if (!couples) break;
       if (wed.has(a.id)) continue;
-      const [b] = here.filter((q) => q !== a && !wed.has(q.id) && apart(a, q) <= WOOING && couple(a, q))
+      const [b] = here.filter((q) => q !== a && !wed.has(q.id) && apart(a, q) <= WOOING && (alike > 0 || !same(a, q)) && couple(a, q))
         .sort((p, q) => apart(a, p) - apart(a, q) || p.draw - q.draw);
       if (!b) continue;
       wed.add(a.id).add(b.id);
       households.push([a, b].sort((p, q) => p.id - q.id));
       couples--;
+      if (same(a, b)) alike--;
     }
   }
   households.push(...fresh.filter((p) => !wed.has(p.id)).map((p) => [p]));
   // Those whose door is gone move, still married to whom they were.
-  for (const [id, spouse] of lost) if (!spouse || id < spouse || !lost.has(spouse)) households.push([id, spouse].filter((n) => lost.has(n)).map(person));
+  for (const [id, spouse] of lost) if (spouse === null || id < spouse || !lost.has(spouse)) households.push([id, spouse].filter((n) => lost.has(n)).map(person));
   households.sort((a, b) => a[0].sx - b[0].sx || a[0].sy - b[0].sy || a[0].id - b[0].id);
 
   const free = (h) => (used.get(h)?.size ?? 0) < roomOf(h);
   const move = (household, door) => {
     let unit = 0;
     while (used.get(door)?.has(unit)) unit++;
-    take(door, unit);
-    household.forEach((p, i) => { out[p.id] = [doorId(door), unit, household[1 - i]?.id ?? 0]; });
+    take(door, unit, household[0].id);
+    household.forEach((p, i) => { out[p.id] = entryOf(door, unit, household[1 - i]?.id ?? null); });
   };
   // Near before far, an empty house before a second home in one, then by the sector's middle: neighbours share a street.
   const pick = (household, ok) => {
@@ -119,16 +126,25 @@ export function settle(sectors, doors, { previous = {}, couple = married, perSec
   return Object.fromEntries(Object.entries(out).sort((a, b) => a[0] - b[0]));
 }
 
-export const write = (people) => `{"version":1,"people":{\n${Object.entries(people).map(([id, e]) => `"${id}":${JSON.stringify(e)}`).join(",\n")}\n}}\n`;
+export const write = (people) => `{"version":${HOMES_VERSION},"people":{\n${Object.entries(people).map(([id, e]) => `"${id}":${JSON.stringify(e)}`).join(",\n")}\n}}\n`;
 
 export function settleMap(map, options) {
   const kinds = walkKindsOf(map), places = createPlaces(map, { kinds });
   return settle(sectorsOf(map, kinds, places), places.homes, options);
 }
 
+// The people of a homes.json. A file that is not one of ours is refused: settling over it would forget everybody.
+export function previousOf(text) {
+  const { version, people } = JSON.parse(text);
+  if (version !== HOMES_VERSION || !people || !Object.keys(people).length) throw new Error(`homes.json is not version ${HOMES_VERSION} with people in it (--fresh to settle from nothing)`);
+  return people;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const previous = !process.argv.includes("--fresh") && existsSync(HOMES) ? JSON.parse(readFileSync(HOMES, "utf8")).people : {};
-  const text = write(settleMap(await loadMap(), { previous }));
+  const previous = !process.argv.includes("--fresh") && existsSync(HOMES) ? previousOf(readFileSync(HOMES, "utf8")) : {};
+  const moved = [], people = settleMap(await loadMap(), { previous, moved }), text = write(people);
+  for (const [id, why] of moved) console.log(`moved ${id}: ${why}`);
+  console.log(`${Object.keys(people).length} people, ${moved.length} moved, ${Object.keys(people).filter((id) => !(id in previous)).length} new`);
   if (!process.argv.includes("--check")) writeFileSync(HOMES, text);
   else if (!existsSync(HOMES) || readFileSync(HOMES, "utf8").replace(/\r/g, "") !== text) { console.error("homes.json is not up to date: node tools/settle_people.mjs"); process.exit(1); }
 }

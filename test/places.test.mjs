@@ -157,7 +157,7 @@ test("the outskirts are told apart", () => {
 test("homeOf is a lookup in homes.json", () => {
   for (const id of everybody) {
     const h = places.homeOf(id), [door, unit, spouse] = settled.people[id];
-    assert.deepEqual([h.flat, places.residents(h).includes(id), places.residents(h).length], [unit + 1, true, spouse ? 2 : 1], `${id} at ${door}`);
+    assert.deepEqual([h.flat, places.residents(h).includes(id), places.residents(h).length], [unit + 1, true, spouse === null ? 1 : 2], `${id} at ${door}`);
   }
   assert.equal(places.homeOf(-1), null);
   assert.equal(createPlaces(map, { kinds: walk }).homeOf(everybody[0]), null); // nothing settled
@@ -165,12 +165,16 @@ test("homeOf is a lookup in homes.json", () => {
 });
 
 test("units, floors and visitors follow from the entry", () => {
-  const p = (entry, id = 4) => createPlaces(tiny([house(64, 64), house(384, 64, { floors: 1 })]), { settled: { people: { [id]: entry } } }).homeOf(id);
-  assert.deepEqual([p(["128,160", 0, 0]).floor, p(["128,160", 1, 0]).floor, p(["128,160", 1, 0]).back], [1, 2, false]);
+  const p = (entry, id = 4) => createPlaces(tiny([house(64, 64), house(384, 64, { floors: 1 })]), { settled: { version: 2, people: { [id]: entry } } }).homeOf(id);
+  assert.deepEqual([p(["128,160", 0, null]).floor, p(["128,160", 1, null]).floor, p(["128,160", 1, null]).back], [1, 2, false]);
   assert.deepEqual([p(["448,160", 1, 0]).floor, p(["448,160", 1, 0]).back, p(["448,160", 0, 0]).back], [1, true, false]);
   assert.deepEqual(p(["128,160", 0, 9]).residents, [4, 9]);
   assert.equal(p(["gone", 0, 0]), null);
-  assert.equal(createPlaces(tiny([house(64, 64, { plate: "Calle 1 # 2-03" })]), { settled: { people: { 4: ["Calle 1 # 2-03", 0, 0] } } }).homeOf(4).plate, "Calle 1 # 2-03");
+  assert.deepEqual(p(["128,160", 0, 0]).residents, [0, 4]); // person 0 is somebody
+  assert.deepEqual(p(["128,160", 0, null]).residents, [4]);
+  assert.equal(p(["128,160", 0, null], 0).residents[0], 0);
+  assert.deepEqual([p(["128,160"]).floor, p(["128,160"]).flat, p(["128,160"]).residents], [1, 1, [4]]); // an entry cut short
+  for (const settled of [{ version: 1, people: { 4: ["128,160", 0, null] } }, {}, { version: 2 }]) assert.equal(createPlaces(tiny([house(64, 64)]), { settled }).homeOf(4), null);
   // the tiny map is Chapinero; id 236 is seen in its column 59, the Centro
   assert.deepEqual([p(["128,160", 0, 0]).visitor, p(["128,160", 0, 0], 236).visitor], [false, true]);
 });
@@ -227,7 +231,7 @@ test("a name the table does not know is a neighbourhood of its own", () => {
   const p = createPlaces({ ...map, objects: [...map.objects, { layer: "barrios", type: "barrio", name: "Teusaquillo", x: 0, y: 0, w: 640, h: 640, properties: { estrato: 4 } }] });
   const z = p.zoneAt(...at(5, 5));
   assert.deepEqual([z.key, z.name.es, z.stratum, z.outskirts], ["teusaquillo", "Teusaquillo", 4, false]);
-  assert.equal(p.zoneAt(...at(40, 5)).key, "chapinero");
+  assert.equal(p.zoneAt(...at(40, 5)).key, "teusaquillo"); // no rect there: the nearest
 });
 
 test("directions and where a neighbourhood lies follow the map's `north`", () => {
@@ -360,4 +364,38 @@ test("somewhere that is no point, and lawns", () => {
   assert.deepEqual(places.near(NaN, 1), []);
   assert.equal(places.whereIs(...at(20, 120)).on, "grass"); // a lawn of Chicó, no park
   assert.equal(createPlaces(tiny([], () => 2)).whereIs(80, 80).on, "park");
+});
+
+test("parks are grass outside Chicó, wherever Chicó lies", () => {
+  const barrio = (name, y) => ({ layer: "barrios", type: "barrio", name, x: 0, y, w: 1280, h: 640, properties: {} });
+  const p = createPlaces(tiny([barrio("Chico", 0), barrio("Centro", 640)], () => 2));
+  assert.deepEqual([p.zoneAt(80, 80).key, p.zoneAt(80, 80).name.es], ["chico", "Chicó"]); // the name without its accent
+  assert.deepEqual([p.whereIs(80, 80).on, p.whereIs(80, 1200).on], ["grass", "park"]);
+  assert.equal(p.zoneAt(80, 5000).key, "centro"); // outside every rect: the nearest
+  assert.equal(createPlaces(tiny([barrio("Fontibon", 0)])).zoneAt(80, 80).key, "fontibon");
+});
+
+test("no flats in Chicó nor above the pumps, also when the map has `doors`", () => {
+  const door = (x, y) => ({ layer: "doors", type: "door", x, y, w: 0, h: 0, properties: { x0: x - 16, y0: y - 80, w: 64, h: 64, face: "s" } });
+  const block = () => ({ id: 8, properties: { floors: 3 } });
+  const objects = [{ layer: "barrios", type: "barrio", name: "Chicó", x: 0, y: 640, w: 1280, h: 640, properties: {} },
+    { layer: "barrios", type: "barrio", name: "Centro", x: 0, y: 0, w: 1280, h: 640, properties: {} },
+    shop("gasolinera", 384, 80, 128, 64), door(80, 176), door(400, 176), door(80, 816)];
+  const p = createPlaces(tiny(objects, () => 1, (c, r) => r === 3 || r === 23 ? block() : null));
+  assert.deepEqual(p.homes.map((h) => [h.x, h.y]), [[80, 176]]);
+});
+
+test("of two on one spot the special one first, whatever the map lists first; 15 m is still next door", () => {
+  const rect = (type, x, y, w, h) => ({ type, x, y, w, h, properties: {} });
+  const on = (objects) => createPlaces(tiny(objects)).near(320, 320).map((l) => l.kind);
+  assert.deepEqual(on([rect("lake", 160, 160, 320, 320), rect("jetty", 288, 288, 64, 64)]), ["jetty"]);
+  assert.deepEqual(on([rect("stream", 0, 0, 0, 0), rect("bridge", 288, 288, 64, 64)].map((o) => o.type === "stream" ? { ...o, polyline: [{ x: 320, y: 320 }], properties: { width: 40 } } : o)), ["bridge"]);
+  assert.deepEqual(on([rect("lake", 160, 160, 320, 320), rect("court", 288, 288, 64, 64)]), ["court"]);
+  const where = (y) => createPlaces(tiny([shop("banco", 288, y)])).address(home({ colour: null, floors: 0 })).text.es;
+  assert.deepEqual([where(480), where(491)], ["la casa, frente al banco", "la casa, cerca del banco"]);
+  assert.equal(wayTo({ x: NaN, y: 0 }, { x: 1, y: 1 }), null);
+});
+
+test("streets come from the `streets` layer: a neighbourhood's text names none, but for El Dorado in Fontibón", () => {
+  for (const z of ZONES) if (z.key !== "fontibon") for (const t of [z.about, z.tone]) assert.doesNotMatch(`${t.es} ${t.en}`, /avenida|avenue|(calle|carrera) [0-9]/i, z.key);
 });
