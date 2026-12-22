@@ -37,7 +37,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   // The foe: how long their blow has lasted and whether it is still to land, the wait for the next one, how far they have followed.
   let foe = null, foeId = -1, strikeMs = 0, toLand = false, nextStrike = 0, followMs = 0, followed = 0, mercy = 0;
   let last = null, lastId = -1, barMs = 0; // the last one hurt
-  let chaser = null, chaserId = -1; // who is coming for him
+  let chaser = null; // who is coming for him
   const box = { x: 0, y: 0, w: 8, h: 8 };
 
   function emit(type, x, y, dx, dy) {
@@ -214,12 +214,12 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     if (d2 > PARTED * PARTED) s.keen = 0;
     if (s.keen === 1 || chaser || foe || d2 > SIGHT * SIGHT || spent(p) || !angry(p.id) || !citizens.sees(p, kx, ky)) return;
     if (s.keen === 0) s.keen = 1 + random(dice) % 2;
-    if (s.keen === 2 && citizens.chase(p, CHASE_MS)) { s.keen = 1; chaser = p; chaserId = p.id; }
+    if (s.keen === 2 && citizens.chase(p, CHASE_MS)) { s.keen = 1; chaser = p; }
   }
 
   // Until they reach him, give up, or somebody has them: a blow, a brawl, recycling.
   function chase(alive) {
-    if (chaser.id !== chaserId || !(chaser.after > 0)) chaser = null;
+    if (!(chaser.after > 0)) chaser = null;
     else if (foe || !alive) { chaser.after = 0; chaser = null; }
     else if ((chaser.x - kx) ** 2 + (chaser.y - ky) ** 2 <= STRIKE * STRIKE) {
       citizens.hold(chaser);

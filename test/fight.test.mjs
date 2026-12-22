@@ -430,7 +430,9 @@ test("whoever is left without energy is out, by a blow or a car, and told as bea
     q.energy = 40;
     v.put(0, 40);
     v.cars.push(car(380, 440, 150));
-    v.run(10);
+    const { x, y } = q;
+    v.run(250);
+    assert.ok(Math.abs(q.x - x - 15) < 1.5 && Math.abs(Math.abs(q.y - y) - 15) < 1.5, `the car's throw first: ${q.x - x}, ${q.y - y}`);
     assert.deepEqual([q.pose, q.energy, v.types(), v.told], [DOWN, 0, ["down"], [["run_over", q.id, null]]]);
     v.run(2000);
     assert.deepEqual([q.pose, v.citizens.inStreet(q)], [DOWN, false], "left lying in the street");
@@ -1266,13 +1268,45 @@ test("whoever he has just fought does not come back for more until they have par
     w.walk(60); w.run(7000, () => { if (fight.foe) kino.x = p.x + 90; });
     assert.equal(fight.foe, null);
     w.walk(0);
-    w.run(8000, () => { kino.x = p.x + 100; kino.y = p.y; assert.ok(!(p.after > 0), "at once"); });
+    w.run(8000, () => { kino.x = p.x + 100 * [0, 1, 1, 1, 0, -1, -1, -1][p.dir]; kino.y = p.y + 100 * [1, 1, 0, -1, -1, -1, 0, 1][p.dir]; assert.ok(!(p.after > 0), "at once"); });
     kino.x = -5000; w.run(100);
     w.put(-120, 0); kino.x = 400; kino.y = 400; w.put(-120, 0); p.dir = 2; w.citizens.release(p);
     w.run(100);
     if (p.after > 0) again++;
   }
   assert.ok(again > 4 && again < 16, `${again} of 20 the next time`);
+});
+
+test("who cannot get to him gives up for good; who was not free to come is still asked", () => {
+  // Across a street with no crosswalk.
+  const wide = PLAZA.map((r, i) => i > 9 && i < 13 ? ".".repeat(24) : r);
+  let went = 0, later = 0;
+  for (let i = 0; i < 20; i++) {
+    const w = world({ rows: wide, seed: i * 41 + 1, angry: () => true }), { p, kino } = w;
+    kino.y = 430; w.put(0, -128); p.dir = 0; w.citizens.release(p); p.wait = 500;
+    let ms = 0;
+    w.run(20000, () => { if (p.after > 0) ms += 10; });
+    if (ms) { went++; assert.ok(ms <= 8010, `${ms} ms in one meeting`); }
+  }
+  assert.ok(went > 4 && went < 16, `${went} of 20`);
+  // While he fights somebody else, or is switched off, nobody is asked: they may come when it is over.
+  for (const why of ["fights", "off"]) {
+    let came = 0;
+    for (let i = 0; i < 24; i++) {
+      const w = world({ max: 2, seed: i * 59 + 1, angry: (id) => id === w.q.id }), { p, fight, kino } = w;
+      w.q = w.people[1];
+      while (limitOf(w.q.id, w.seed) === MEEK) w.q.id++;
+      const wait = () => { w.put(-120, 0, w.q); w.q.dir = 2; w.citizens.release(w.q); w.q.wait = 9000; };
+      if (why === "fights") w.brawl(); else { w.put(300, 300); kino.alive = false; }
+      wait();
+      w.run(500, () => assert.ok(!(w.q.after > 0)));
+      fight.reset(); kino.alive = true;
+      wait();
+      w.run(50);
+      if (w.q.after > 0) came++;
+    }
+    assert.ok(came > 5 && came < 19, `${why}: ${came} of 24 came afterwards`);
+  }
 });
 
 // People and traffic as the game runs them for 3 minutes, the camera still over a junction and Kino out of it all.

@@ -1051,8 +1051,8 @@ test("knocked out: half a minute on the floor, a moment sitting, and off slowly 
 });
 
 test("nobody lies in the street nor where people cross: they slide to the kerb, clear of the crosswalk", () => {
-  const rows = [...Array(3).fill("w".repeat(24)), "wwww" + "#".repeat(8) + "w".repeat(12), ...Array(5).fill(".".repeat(9) + "XX" + ".".repeat(13)), ...Array(3).fill("w".repeat(24))];
-  for (const dt of [16, 100]) for (const [x, y] of [[50, 210], [300, 140], [304, 210], [336, 280], [600, 200], [310, 300], [700, 130], [330, 300]]) {
+  const rows = [...Array(3).fill("w".repeat(24)), "wwww" + "#".repeat(9) + "w".repeat(11), ...Array(5).fill(".".repeat(9) + "XXX" + ".".repeat(12)), ...Array(3).fill("w".repeat(24))];
+  for (const dt of [16, 100]) for (const [x, y] of [[50, 210], [300, 140], [304, 210], [336, 280], [600, 200], [310, 300], [700, 130], [330, 300], [368, 300], [330, 230]]) {
     const { c, p, k, cols, area } = promenade(rows, { max: 1 });
     put(c, p, x, y);
     c.knockOut(p);
@@ -1066,7 +1066,7 @@ test("nobody lies in the street nor where people cross: they slide to the kerb, 
     const cx = Math.floor(p.x / 32), cy = Math.floor(p.y / 32), beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => k[(cy + b) * cols + cx + a] === CROSS);
     assert.ok(k[cy * cols + cx] === WALK && !beside, `from ${x},${y} to ${p.x},${p.y}`);
     assert.ok(p.x % 32 >= 7.9 && p.x % 32 <= 24.1 && p.y % 32 >= 7.9 && p.y % 32 <= 24.1, "half off the kerb");
-    assert.ok(slid <= 24, `${slid} u in a step`);
+    assert.ok(slid <= Math.min(16, 0.16 * dt) * 1.5, `${slid} u in a step`);
   }
 });
 
@@ -1140,9 +1140,25 @@ test("after Kino over a street: by the crosswalk and when it is safe; where no w
     assert.equal(p.y > 224, safe);
   }
   const { c, p, k, cols, area } = promenade(rows, { max: 1 }), kino = { x: 700, y: 300, vx: 0, vy: 0, running: false };
-  put(c, p, 700, 60); c.release(p); c.chase(p, 8000);
+  put(c, p, 560, 112); c.release(p); c.chase(p, 8000);
   for (let t = 0; t < 7000; t += 20) c.update(20, kino, area, NONE);
   assert.deepEqual([kindAt(k, cols, p.x, p.y), Math.floor(p.y / 32), p.dir, p.move], [WALK, 3, 0, 0], "across the street from him");
+});
+
+test("after Kino from a curb: they forget the crossing; those already on their way over finish it first", () => {
+  const rows = [...Array(4).fill("w".repeat(24)), ...Array(3).fill(".".repeat(11) + "XX" + ".".repeat(11)), ...Array(4).fill("w".repeat(24))], kino = { x: 368, y: 20, vx: 0, vy: 0, running: false };
+  const { c, p, area } = promenade(rows, { max: 1, mayCross: () => false });
+  put(c, p, 368, 112); c.release(p);
+  p.curb = 4 * 24 + 11; p.dir = 0; p.wait = 300; p.curbMs = 0;
+  assert.equal(c.chase(p, 8000), true);
+  for (let t = 0; t < 1000; t += 20) c.update(20, kino, area, NONE);
+  assert.ok(p.y < 85, `still at the curb: ${p.y}`);
+  const over = promenade(rows, { max: 1 }), q = over.p;
+  put(over.c, q, 368, 112); over.c.release(q);
+  q.move = 1; q.tx = 368; q.ty = 144; q.dir = 0; // the first step onto it
+  assert.equal(over.c.chase(q, 8000), false);
+  q.tx = 368; q.ty = 80; q.pass = true;
+  assert.equal(over.c.chase(q, 8000), false, "in the middle of stepping past somebody");
 });
 
 test("sees: ahead or beside, or very near, and through no wall", () => {
