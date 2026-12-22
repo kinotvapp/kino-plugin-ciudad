@@ -98,7 +98,11 @@ test("every road cell is 2 or 3 wide across and straight, Carrera 30 is 5", () =
     for (let k = 0; k < (flat ? b.w : b.h); k++) for (let d = 0; d < across; d++) {
       const [c, r] = at(k, d), refuge = flat && d === 2 && gid(c, r) === 1;
       assert.ok(any(c, r) !== refuge, `avenue cell ${c},${r}`);
-      if (refuge) for (const q of [-2, -1, 1, 2]) assert.equal(gid(c, r + q), 3, `refuge ${c},${r}`);
+      if (refuge) { // between crosswalks, or a station between lanes
+        const beside = gid(c, r + 1);
+        assert.ok(beside === 3 || beside === 0);
+        for (const q of [-2, -1, 1, 2]) assert.equal(gid(c, r + q), beside, `refuge ${c},${r}`);
+      }
     }
   }
   // it keeps its 3 lanes, no more, all the way to Chicó's ring

@@ -28,12 +28,12 @@ export function cellFor(v, { dents, door, fallen }) {
 
 /** traffic: { cars, halt, resume, remove, passable }; driverOf(car): the id of who is in it, or -1: they stay in and honk; tell(what, person, by) as in
  *  fight.mjs: "car", he has dented it; bill(id): they have to pay for a repair; parked: { at(x, y) -> { id, x, y, ... } | null }, cars nobody
- *  is in; clock: { ms }, for those. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
-export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = () => {}, bill = () => {}, parked = null, clock = null, seed = 1, tile = 32 }) {
+ *  is in; vehicles: all there are in the street, the cars and the TransmiKino's buses; clock: { ms }, for those. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
+export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = () => {}, bill = () => {}, vehicles = traffic.cars, parked = null, clock = null, seed = 1, tile = 32 }) {
   // What a vehicle has taken, by the car or the id of a parked one, whoever drives it; and who drives each car that has been hit.
   const events = [], bodies = new Map(), cars = new Map();
   const spot = { x: 0, y: 0 }, door = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, star = { x: 0, y: 0 }, glass = { x: 0, y: 0 }, rest = [0, 0, 0, 0];
-  let count = 0, found = null, starMs = 0, glassMs = 0, kx = 0, ky = 0;
+  let count = 0, found = null, starMs = 0, glassMs = 0, honkMs = 0, kx = 0, ky = 0;
 
   function emit(type, x, y, dx = 0, dy = 0) {
     const e = events[count++] ??= { type: "", x: 0, y: 0, dx: 0, dy: 0 };
@@ -54,7 +54,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     if (!(dir >= 0)) return null;
     const n = dir & 1 ? Math.SQRT1_2 : 1, fx = DX[dir] * n, fy = DY[dir] * n;
     let best = REACH;
-    for (const car of traffic.cars) {
+    for (const car of vehicles) {
       const l = car.vehicle.length / 2, w = car.vehicle.width / 2, far = l + w + REACH;
       if (!car.placed || Math.abs(car.x - x) > far || Math.abs(car.y - y) > far) continue;
       const { hx, hy } = car, rx = x - car.x, ry = y - car.y;
@@ -80,19 +80,26 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   function recordOf(car) {
     let r = cars.get(car);
     if (r) return r;
-    cars.set(car, r = { car, body: bodyOf(car), id: driverOf(car), state: IN, told: false, inside: false, p: null, energy: 100, ms: 0, back: 0, fought: false, drowned: false, honk: 0, way: null, c0: 0, r0: 0 });
+    cars.set(car, r = { car, body: bodyOf(car), id: driverOf(car), state: IN, told: false, inside: false, p: null, energy: 100, ms: 0, back: 0, fought: false, drowned: false, way: null, c0: 0, r0: 0 });
     keepIn(r);
     return r;
   }
   const keepIn = (r) => { if (r.id >= 0) { citizens.absent(r.id, true); r.inside = true; } };
   const broken = (r) => r.body.health === 0;
 
+  function honk(car) {
+    if (honkMs > 0) return;
+    honkMs = HONK_MS;
+    emit(car.vehicle.kind === "heavy" ? "horn-bus" : "horn-car", car.x, car.y);
+  }
+
   function hit(type, x, y, dir) {
     if (!near(x, y, dir)) return;
-    const thing = found, r = thing.speed === undefined ? null : recordOf(thing), body = r ? r.body : bodyOf(thing), before = stage(body.health);
     const dx = spot.x - x, dy = spot.y - y, d = Math.hypot(dx, dy) || 1;
     star.x = spot.x; star.y = spot.y; starMs = STAR_MS;
     emit("metal", spot.x, spot.y, dx / d, dy / d);
+    if (found.line) return honk(found); // a TransmiKino: its driver stays in, and it takes no harm
+    const thing = found, r = thing.speed === undefined ? null : recordOf(thing), body = r ? r.body : bodyOf(thing), before = stage(body.health);
     // It only breaks down where the others get past it: a wreck stays for as long as Kino looks.
     body.health = Math.max(r && !traffic.passable(thing) ? 1 : 0, body.health - DAMAGE[type]);
     const now = stage(body.health);
@@ -103,7 +110,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     if (r.id >= 0 && (!r.told || now > before)) { r.told = true; tell("car", { id: r.id, x: thing.x, y: thing.y }, "kino"); }
     if (r.id >= 0 && now > before) bill(r.id);
     if (r.state !== IN || thing.speed >= SLOW) return;
-    if (r.id < 0) { if (r.honk <= 0) { r.honk = HONK_MS; emit(thing.vehicle.kind === "heavy" ? "horn-bus" : "horn-car", thing.x, thing.y); } return; }
+    if (r.id < 0) return honk(thing);
     if (!roomFor(thing) || !traffic.halt(thing)) return;
     r.state = CALLED; r.ms = 0;
   }
@@ -111,7 +118,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   // ---- The street around a car
   // Is a moving car on that point, or about to be?
   function threat(x, y, own) {
-    for (const car of traffic.cars) {
+    for (const car of vehicles) {
       if (car === own || !car.placed || car.speed <= SLOW) continue;
       const along = (x - car.x) * car.hx + (y - car.y) * car.hy, side = Math.abs((y - car.y) * car.hx - (x - car.x) * car.hy), half = car.vehicle.length / 2 + tile / 2;
       if (side < tile * 0.75 && along > -half && along < half + car.speed) return true;
@@ -119,7 +126,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     return false;
   }
   // Under a car that stands? One that moves is a threat, not a wall.
-  const covered = (x, y, own) => !!parked?.at(x, y) || traffic.cars.some((c) => c !== own && c.placed && c.speed <= SLOW && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy) < c.vehicle.length / 2 + 5 && Math.abs((y - c.y) * c.hx - (x - c.x) * c.hy) < c.vehicle.width / 2 + 5);
+  const covered = (x, y, own) => !!parked?.at(x, y) || vehicles.some((c) => c !== own && c.placed && c.speed <= SLOW && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy) < c.vehicle.length / 2 + 5 && Math.abs((y - c.y) * c.hx - (x - c.x) * c.hy) < c.vehicle.width / 2 + 5);
 
   // The free point by the left door, else by the right one, into `door`; null when both are blocked. Not where Kino stands, if it can be.
   function doorOf({ car }, any = false) {
@@ -297,7 +304,6 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
       r.body.open = r.body.fallen = false;
       return forget(r);
     }
-    r.honk -= dt;
     if (r.state === OUT || r.state === BACK) return outside(r, dt, kino, view, fight);
     if (r.state === LEFT) { if (!inView(car, view)) { traffic.remove(car); bodies.delete(car); forget(r); } return; }
     if (r.state === IN) return;
@@ -328,7 +334,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     inCar(id) { for (const r of cars.values()) if (r.id === id && (r.inside || r.state !== LEFT)) return r.inside; },
     /** After citizens.update and before fight.update, whose blows land here. kino: { x, y, alive }; view: what the camera shows, { x, y, w, h }. */
     update(dt, kino, view, fight) {
-      count = 0; starMs -= dt; glassMs -= dt; kx = kino.x; ky = kino.y;
+      count = 0; starMs -= dt; glassMs -= dt; honkMs -= dt; kx = kino.x; ky = kino.y;
       for (const [car, b] of bodies) {
         if (b.day !== null) continue; // parked
         if (!car.placed || Math.abs(car.x - b.x) + Math.abs(car.y - b.y) > JUMP) bodies.delete(car);

@@ -487,3 +487,21 @@ test("a long vehicle is hit anywhere along it", () => {
   for (const along of [-90, 0, 90]) assert.ok(w.hits.near(bus.x - 22, bus.y + along, 2), `${along}`);
   assert.equal(w.hits.near(bus.x - 22, bus.y + 125, 2), null);
 });
+
+test("a TransmiKino among the vehicles: a blow makes it honk, no more; and who gets out of a car looks out for it", () => {
+  const w = world({ kinds: ["taxi"] }), car = w.car(0, 4, 18, 2), bus = { x: 400, y: 400, hx: 1, hy: 0, angle: Math.PI / 2, placed: true, speed: 0, line: { name: "K" }, vehicle: { length: 205, width: 28, kind: "heavy" } }, away = { ...bus, placed: false, x: -1e9, y: -1e9 };
+  const log = [], hits = createCarhits({ traffic: w.traffic, vehicles: [...w.traffic.cars, bus, away], citizens: w.citizens, tell: (...a) => log.push(a), driverOf: () => STUBBORN[0] });
+  const run = (ms) => { const seen = []; for (let t = 0; t < ms; t += DT) { hits.update(DT, w.kino, VIEW, w.fight); for (let i = 0; i < hits.count; i++) seen.push(hits.events[i].type); } return seen; };
+  const kick = (x, y, dir) => { hits.hit("kick", x, y, dir); return Array.from({ length: hits.count }, (_, i) => hits.events[i].type); };
+  assert.deepEqual(kick(490, 378, 0), ["metal", "horn-bus"]);
+  assert.ok(hits.star);
+  run(100);
+  for (let k = 0; k < 20; k++) { kick(490, 378, 0); run(100); }
+  assert.deepEqual([hits.look(bus), hits.driver(bus), log.length, w.people().length], [{ dents: 0, smoke: 0, door: false, fallen: false }, -1, 0, 0]);
+  // It comes down beside the car: the door stays shut until it has passed, or for two seconds.
+  Object.assign(bus, { x: car.x + 32, y: car.y - 150, hx: 0, hy: 1, speed: 150 });
+  w.kino.x = car.x - 21; w.kino.y = car.y; run(50);
+  hits.hit("kick", w.kino.x, w.kino.y, 2);
+  for (let t = 0; t < 1000; t += DT) { w.traffic.update(DT, 640, 640, 1e9, 1e9, t); hits.update(DT, w.kino, VIEW, w.fight); }
+  assert.ok(car.halted && w.people().length === 0, "she got out in front of it");
+});

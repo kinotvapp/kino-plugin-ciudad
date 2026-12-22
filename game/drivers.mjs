@@ -3,7 +3,6 @@
 // shortcut: anybody who is not in the streets may be at the wheel; right once presence.mjs says who is on their way by car.
 import { hash } from "./citizens.mjs";
 
-const STAYS = new Set(["transmikino", "police"]); // their drivers are not of the register, and stay in
 const AGES = [18, 75], SPARES = 4;
 const JUMP = 64; // u in a frame: it has been taken off and put somewhere else
 const STRIDE = 1009; // through the register, so that those who live together do not follow each other
@@ -21,7 +20,8 @@ export function createDrivers({ cars, ids, who, free, seed = 1 }) {
     for (let k = list.length; k > 0; k--) { const id = list.shift(); list.push(id); if (ready(id)) return id; }
     return -1;
   }
-  const waits = (i) => cars[i].placed && seats[i].id < 0 && !STAYS.has(cars[i].vehicle.id);
+  // the patrol car is for police.mjs
+  const waits = (i) => cars[i].placed && seats[i].id < 0 && cars[i].vehicle.id !== "police";
 
   return {
     /** Once a frame. */
@@ -46,7 +46,7 @@ export function createDrivers({ cars, ids, who, free, seed = 1 }) {
     /** The id of who drives the car, the same while it is about, or -1: nobody who gets out. */
     of(car) {
       const s = seats[cars.indexOf(car)];
-      if (!s || STAYS.has(car.vehicle.id)) return -1;
+      if (!s || car.vehicle.id === "police") return -1;
       if (s.id < 0 || !free(s.id)) s.id = next(spares);
       return s.id;
     },
