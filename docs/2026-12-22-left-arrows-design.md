@@ -14,9 +14,9 @@ T light, which is banned today).
 - T-junctions: the through axis gets straight/right; then the through direction whose left leads into the stem gets its
   arrow; then the stem gets its own phase (left and right). Same timings.
 - U-turns stay banned at lights.
-- The light head shows the arrow: during an arrow phase the head shows a green arrow pointing left (new sheet cell);
-  stop bars of lanes that may go during the arrow show green only for left-turning cars? No: bars stay per approach and
-  show green during the approach's arrow phase too, with an arrow mark (new cell). Cars choosing straight/right wait.
+- The light head shows the arrow: during an arrow phase the head shows a green (then yellow) arrow pointing left (new
+  sheet cells). The stop bar of that approach shows an arrow mark in the same colour. Cars that chose straight/right
+  keep waiting during the arrow.
 - Route choice at a light: straight 40 %, right 30 %, left 30 % (where available). A car picks its movement before the
   stop line and waits for the matching phase.
 
