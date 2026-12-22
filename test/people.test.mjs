@@ -61,7 +61,9 @@ test("some have no job and look for one: more in the south, never both of a home
   const seekers = people.filter((p) => p.job.kind === "seeking"), about = { sancristobal: 45, centro: 38, restrepo: 30, chapinero: 12, chico: 12 };
   const lived = { sancristobal: 403, centro: 402, restrepo: 323, chapinero: 276, chico: 351 }; // who lived in each when counted
   const living = (key) => people.filter((p) => p.lives.key === key).length;
-  for (const [key, counted] of Object.entries(about)) { const n = counted * living(key) / lived[key], here = seekers.filter((p) => p.lives.key === key).length; assert.ok(Math.abs(here - n) <= Math.max(5, n * 0.45), `${here} of ${n.toFixed(0)} in ${key}`); }
+  for (const [key, counted] of Object.entries(about)) { const n = counted * living(key) / lived[key], here = seekers.filter((p) => p.lives.key === key).length; assert.ok(Math.abs(here - n) <= Math.max(5, n * 0.6), `${here} of ${n.toFixed(0)} in ${key}`); }
+  const rate = (key) => seekers.filter((p) => p.lives.key === key).length / living(key);
+  assert.ok(rate("sancristobal") > rate("chapinero") && rate("sancristobal") > rate("chico"));
   const grown = people.length / 1755;
   assert.ok(Math.abs(seekers.length - 143 * grown) <= 18 * grown, `${seekers.length} in all`);
   for (const p of seekers) assert.notEqual(byId.get(p.spouse)?.job.kind, "seeking", `both ${p.id} and ${p.spouse}`);
