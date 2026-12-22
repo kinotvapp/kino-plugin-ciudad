@@ -92,6 +92,7 @@ export function createTaking({ driving, standing, traffic, carhits, me, free }) 
         leaving = driving.stopping = false;
         return left ? "out" : "stays";
       }
+      leaving = false; // or it is the lake that he got out into
       if (phase === NONE) {
         api.can = ready ? nearest() : null;
         const t = standing.list.find(isWreck);

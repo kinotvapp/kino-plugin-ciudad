@@ -252,8 +252,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 57633,
-      "sha256": "e2651659c413749b331f231fa6cfaff52f027885cfbc4435b25d841d5e2f22dc"
+      "bytes": 58080,
+      "sha256": "27eb35d5af03db26e64df09eff37e9086a49a0a94d02a7607d035939ae7cb4e0"
     },
     {
       "path": "game/memory.mjs",
@@ -462,8 +462,8 @@
     },
     {
       "path": "game/taking.mjs",
-      "bytes": 6137,
-      "sha256": "a3ac48553707a9f308b8facf23aa912a2593d6cf1b6398790fe54672024ffcd0"
+      "bytes": 6202,
+      "sha256": "c8f5a6e2ddcaad052989e77333a0d74562043e0dc31306c76b9c14f46cdb8bae"
     },
     {
       "path": "game/talk-check.mjs",

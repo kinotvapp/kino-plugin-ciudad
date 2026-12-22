@@ -40,7 +40,7 @@ import { createFistButton, drawEnergy, toView } from "./fight-hud.mjs";
 import { cellFor, createCarhits } from "./carhits.mjs";
 import { createDrivers } from "./drivers.mjs";
 import { createDriving } from "./driving.mjs";
-import { createStanding } from "./standing.mjs";
+import { createStanding, fades } from "./standing.mjs";
 import { createTaking } from "./taking.mjs";
 import { createFight } from "./fight.mjs";
 import { createBrawls } from "./brawls.mjs";
@@ -139,7 +139,7 @@ const play = (() => {
   const saveAll = (leaving) => { if (leaving) talking.stop(); clock.save(leaving); memory.save(leaving); city?.people.save(leaving); };
   kino.app.onPause?.(() => saveAll(true));
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
-  let sinceTidy = 0;
+  let sinceTidy = 0, sunk = null; // sunk: the vehicle he has driven into the lake, while it goes under
   const ahead = { x: 0, y: 0 }, box = { x: 0, y: 0, w: 0, h: 0 }; // where the camera looks ahead of the car he drives; the box around that car
   let camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
   const signs = {}; // the mood signs' places in the sheet
@@ -339,7 +339,7 @@ const play = (() => {
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy", "talking"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
-    const driving = createDriving({ grids: [grid, wet], cars: [lit, standing.list] }); // shortcut: the lake is a wall to him at the wheel, until it can sink
+    const driving = createDriving({ grids: [grid], cars: [lit, standing.list] });
     const wheels = VEHICLES.find((v) => v.id === PREVIEW.get("drive")); // preview only: at the wheel from the start, on the nearest lane, along it
     if (wheels) {
       const far = (n) => Math.hypot((n.c + 0.5) * TILE - me.x, (n.r + 0.5) * TILE - me.y) + (parked.at((n.c + 0.5) * TILE, (n.r + 0.5) * TILE) ? 1e9 : 0), n = lanes.nodes.reduce((a, b) => (far(b) < far(a) ? b : a));
@@ -422,9 +422,10 @@ const play = (() => {
         }
       }
       // The lake. Not asked while he is switched off: he stays under until the respawn.
-      if (dip.sinking || (health.phase === "alive" && !away)) {
+      if (dip.sinking || (health.phase === "alive" && !ride.away)) {
         const ev = dip.update(dt, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2);
         if (ev === "splash") {
+          if (driving.on) sinkCar();
           // He slides on the way he was going (this update's move), clear of the planks.
           const mx = me.x + KINO_BOX / 2 - kinoState.x, my = me.y + KINO_BOX / 2 - kinoState.y, k = 12 / (Math.hypot(mx, my) || 1);
           knockVx = mx * k; knockVy = my * k; knockLeft = 0;
@@ -437,6 +438,7 @@ const play = (() => {
           fadeIn = FADE_IN_MS;
         }
       }
+      if (sunk && fades(sunk, dt)) sunk = null;
       flashLeft -= dt; shake.update(dt);
       const offBefore = offT;
       offT = health.phase === "off" ? offT + dt : 0;
@@ -561,7 +563,7 @@ const play = (() => {
       }
       const { carhits } = city, { star, glass } = carhits;
       for (let i = 0; i < cars.length; i++) if (cars[i].placed) drawCar(cars[i]);
-      if (city.driving.on) drawCar(city.driving, city.driving.vehicle.kino);
+      if (city.driving.on) drawCar(city.driving, city.driving.vehicle.kino); else if (sunk) drawCar(sunk);
       for (let i = 0; i < buses.length; i++) if (buses[i].placed && inView(buses[i], cam, BUS_MARGIN)) drawBus(buses[i]);
       for (let i = 0; i < standing.list.length; i++) if (inView(standing.list[i], cam, CAR_MARGIN)) drawCar(standing.list[i]);
       // What Kino has done to them, with what is left of the batch.
@@ -634,6 +636,12 @@ const play = (() => {
     shake.shake(3, 150);
     if (health.phase === "off") { sfx.play("tv-static"); city.people.tell("beat_kino", city.fight.foe); }
     return true;
+  }
+  // Into the lake with it: it goes under, and he swims. Whoever it was taken from has it back the next day (carhits.mjs), as any other.
+  function sinkCar() {
+    const { x, y, hx, hy, angle, vehicle, uid } = city.driving;
+    sunk = { x, y, hx, hy, angle, vehicle, uid, fade: 0 };
+    city.driving.leave();
   }
   // His car against another one, or against something solid (car: null).
   function crash(car, blow, x, y) {

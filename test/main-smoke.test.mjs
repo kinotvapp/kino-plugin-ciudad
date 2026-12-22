@@ -1332,6 +1332,41 @@ test("beside a vehicle that can be taken: in a talk there is no wheel and no get
   driving.leave();
 });
 
+test("into the lake with it: it goes under and is gone, he swims and is back on the shore he drove off from; his next vehicle does not throw him out", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  const { driving, standing } = city, { gl } = __g, { quad } = gl, taxi = VEHICLES.find((v) => v.id === "taxi");
+  const jetty = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []).find((o) => o.type === "jetty");
+  // From somewhere round the lake towards it, until one gets there.
+  const tries = [];
+  for (let r = 4; r < 16; r += 2) for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) tries.push([jetty.x + jetty.width / 2 - dx * r * 32, jetty.y + jetty.height / 2 - dy * r * 32, dx, dy]);
+  let from = null;
+  health.hit(10, true);
+  const { value } = health;
+  for (const [x, y, dx, dy] of tries) {
+    hold(0, 0); if (dip.sinking) break;
+    if (isSolidCell(grid, Math.floor(x / 32), Math.floor(y / 32)) || dip.spot.x === undefined) continue;
+    put(x, y); step(1); if (dip.sinking) { until(() => !dip.sinking, 100); step(2); continue; }
+    driving.enter(taxi, x, y, Math.atan2(dx, -dy), "lake");
+    hold(dx, dy); from = { x, y };
+    if (until(() => dip.sinking, 200)) break;
+    driving.leave();
+  }
+  assert.ok(dip.sinking && !driving.on && health.value <= value - 30, "he never gets to the water");
+  const at = centre(), drawn = [];
+  gl.quad = (...q) => { if (q[5] === taxi.u0) drawn.push(q[10]); quad(...q); };
+  step(3);
+  assert.ok(drawn.some((shade) => shade > 4 && shade < 4.2), "it is not seen going under");
+  step(70); drawn.length = 0; step(2); gl.quad = quad;
+  hold(0, 0); step(2);
+  assert.ok(!dip.sinking && !drawn.some((shade) => shade > 4) && !standing.list.some((t) => t.uid === "lake"));
+  assert.ok(Math.hypot(centre().x - at.x, centre().y - at.y) < 120 && Math.hypot(centre().x - from.x, centre().y - from.y) < 600, "far from where he drove in");
+  assert.ok(!isSolidCell(grid, Math.floor(centre().x / 32), Math.floor(centre().y / 32)));
+  driving.enter(taxi, centre().x, centre().y, 0, "next"); step(3);
+  assert.ok(driving.on);
+  driving.leave();
+});
+
 test("at the wheel he runs somebody over: thrown, his doing in their memory, a thump, the car slower; those who see it coming jump", async () => {
   location.search = "?autostart&drive=taxi&at=60,228";
   ({ city, health, stick, clock, memory, card } = await open());
