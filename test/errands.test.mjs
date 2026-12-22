@@ -237,6 +237,12 @@ test("Kino talks with one of two: the other waits near them, off the crosswalk, 
   assert.deepEqual([a.x, a.y], [x, y]);
 });
 
+test("a cell is free for whoever stands in it alone", () => {
+  const { citizens, put, at } = streets(straight), p = put(1, 2, 1), { x, y } = at(2, 1);
+  put(2, 4, 1);
+  assert.deepEqual([citizens.room(x, y), citizens.room(x, y, p), citizens.room(at(4, 1).x, y, p), citizens.room(at(3, 1).x, y, p), citizens.room(x, y - 32, p)], [false, true, false, true, false]);
+});
+
 test("only the neighbours that may fill the streets do", () => {
   const asked = [], { citizens, area } = streets(Array.from({ length: 8 }, () => "wwwwwwww"), { perSector: 3, fills: (id) => (asked.push(id), id === 1) });
   citizens.fill(area);

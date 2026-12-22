@@ -721,8 +721,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     doorstep(x, y) { steps[cellAt(x, y)] = 1; },
     /** The cell of (x, y) is of whoever sells there: only they stay in it. */
     post(x, y) { steps[cellAt(x, y)] = 2; },
-    /** Is the cell of (x, y) free sidewalk? */
-    room: (x, y) => kindAt(x, y) === WALK && vacant(null, cellAt(x, y), cellAt(x, y)),
+    /** Is the cell of (x, y) free sidewalk? For p, who may be in it. */
+    room: (x, y, p = null) => kindAt(x, y) === WALK && vacant(p, cellAt(x, y), cellAt(x, y)),
     /** Somebody who is really about, in the cell of (x, y), or on their way to it out of a door, from the point `from` inside. The person, or null: no room. */
     come(id, x, y, from = null) {
       if (count >= limit || active[id] || left.get(id)?.until > now || !this.room(x, y)) return null;

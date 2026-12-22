@@ -16,12 +16,12 @@ function setup({ turns = {}, make: maker } = {}) {
   const other = { id: 8, x: 300, y: 0, pose: 0, sink: 0, scared: 0, out: 0, after: 0, by: null }; // fights nobody unless told
   const rivals = new Map();
   const citizens = { get count() { return 2; }, at: (i) => [person, other][i], held: () => held, inStreet: () => street,
-    look: (...a) => looks.push(a), hold(q, by) { held = true; q.by = by; }, release(q) { released++; held = false; q.by = null; } };
+    look: (...a) => looks.push(a), room: (x, y) => room(x, y), move(q, dx, dy) { q.x += dx; q.y += dy; }, hold(q, by) { held = true; q.by = by; }, release(q) { released++; held = false; q.by = null; } };
   const city = { citizens, fight: { foe: null, busy: false }, brawls: { against: (id) => (id === person.id ? rival : rivals.get(id) ?? -1) }, purse: { bending: false },
     people: { find: (id) => [person, other].find((q) => q.id === id) ?? null, who: () => ({ first: "Maritza", last: "Martínez Díaz" }), gone: () => false, facts: () => "", here: () => null, money: {}, did: (q) => (did.push(q.id), null) },
     routines: {}, presence: { time: () => own } };
   const kino = { x: 0, y: 0, alive: true }, health = { value: 100 }, did = [], looks = [];
-  let given = null, own = 0;
+  let given = null, own = 0, room = () => true;
   let talk, said = [], left = 0;
   const open = { state: "open", line: LONG, after: null, options: [0, 1, 2, 3].map(() => ({ text: OPTION })), mood: "happy", ...turns.open };
   const make = (o) => (given = o, talk = {
@@ -40,7 +40,7 @@ function setup({ turns = {}, make: maker } = {}) {
   const draw = (w = 640, h = 360) => { texts.length = 0; talking.draw(ctx, w, h); return texts.map((x) => x.s).join(" "); };
   const tap = (x, y) => { for (const type of ["pointerdown", "pointerup"]) for (const f of listeners[type] ?? []) f({ pointerId: 1, pointerType: "touch", clientX: x, clientY: y }); };
   return { P, talking, person, other, rivals, target, listeners, city, kino, get measured() { return measured; }, get released() { return released; }, health, stick, run, draw, tap, texts, said, get talk() { return talk; }, get left() { return left; },
-    did, looks, get given() { return given; }, set own(v) { own = v; }, set held(v) { held = v; }, set street(v) { street = v; }, set rival(v) { rival = v; } };
+    did, looks, get given() { return given; }, set own(v) { own = v; }, set room(v) { room = v; }, set held(v) { held = v; }, set street(v) { street = v; }, set rival(v) { rival = v; } };
 }
 
 test("who can be talked to: within 45, on their feet, calm, off the street and nobody's", () => {
@@ -87,6 +87,26 @@ test("whom he taps within reach stops to look at him, and can still be talked to
   assert.ok(!s.talking.can(7));
   s.other.x = 65; s.person.x = 30;
   assert.ok(!s.talking.can(8), "only whom he tapped");
+});
+
+test("who is on top of him takes a step back, on to free pavement; who sells at a stall stays", () => {
+  const gap = (s) => Math.hypot(s.person.x - s.kino.x, s.person.y - s.kino.y);
+  for (const [x, y, free, to] of [[6, 2, () => true, [28, 2]], [-1, 9, () => true, [-1, 28]], [6, 2, (tx) => tx < 0, [-28, 2]], [0, 0, () => true, [28, 0]], [6, 2, () => false, [6, 2]]]) {
+    const s = setup();
+    s.room = free;
+    s.person.x = x; s.person.y = y;
+    s.talking.start(7);
+    s.run(50);
+    assert.ok(gap(s) < 20, "in one jump");
+    s.run(1500);
+    assert.deepEqual([Math.round(s.person.x), Math.round(s.person.y)], to);
+    assert.ok(s.talking.on);
+  }
+  const s = setup();
+  s.person.x = 6; s.person.range = 0.5;
+  s.talking.start(7);
+  s.run(1500);
+  assert.equal(s.person.x, 6);
 });
 
 test("the picture is held between the two of them", () => {

@@ -7,7 +7,7 @@ import { cheer } from "./needs.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { dirIndex } from "./walker.mjs";
 
-const NEAR = 45, APART = 70, BESIDE = 90, WAIT_MS = 4000, PULL = 0.6; // PULL: of the stick, to walk away
+const NEAR = 45, APART = 70, BESIDE = 90, WAIT_MS = 4000, FACING = 28, STEP = 60, PULL = 0.6; // PULL: of the stick, to walk away
 const CPS = 60, DOTS_MS = 300, AFTER_MS = 2500, CLOSE_MS = 3500, ARM_MS = 250; // ARM_MS: a tap that completes the line takes no option
 const LONG_WORD = /(\S{30})(?=\S)/g;
 const PAD = 10, GAP = 6, MARGIN = 6, MAX_W = 620, WIDE = 520, OPTION_H = 44;
@@ -21,7 +21,7 @@ const LINE_H = 19, SAID_H = 17;
 export function createTalking({ pointers, city, kino, health, memory, clock, films = null, image, lang, make = null }) {
   const heard = new Map(), buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
   let talk = null, p = null, id = -1, name = "", turn = null, text = "", options = [];
-  let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0, called = -1;
+  let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0, called = -1, back = null; // back: where they step to, too close to him
 
   let dirty = false, drawn = null;
   const wrapped = { text: null, options: null, w: 0, said: [], lines: [], rows: [] };
@@ -52,6 +52,14 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     buttons.length = 0;
     lift = 0;
     dirty = true;
+  }
+
+  // On top of him nobody sees who talks: a step back, away from him if there is free pavement, else to another side. Who sells at a stall stays.
+  function stepBack() {
+    if (apart(p) >= FACING || (p.range > 0 && p.range < 1)) return null;
+    const sx = p.x < kino.x ? -FACING : FACING, sy = p.y < kino.y ? -FACING : FACING, wide = Math.abs(p.x - kino.x) >= Math.abs(p.y - kino.y);
+    const x = [[kino.x + sx, p.y], [kino.x - sx, p.y]], y = [[p.x, kino.y + sy], [p.x, kino.y - sy]];
+    return (wide ? [x[0], y[0], x[1], y[1]] : [y[0], x[0], y[1], x[1]]).find(([tx, ty]) => city().citizens.room(tx, ty, p)) ?? null;
   }
 
   // Has anything happened to them or to Kino?
@@ -143,7 +151,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       talk = make({ who: person, lang, memory, now: () => clock.ms,
         ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, here: c.people.here(p), about: (language) => c.people.facts(id, language),
           cheer: (q, ms) => cheer(q, ms, c.people), ...(at !== null && { routines: c.routines, at: () => at }) } });
-      hurt = health.value; armed = false;
+      hurt = health.value; armed = false; back = stepBack();
       talk.open();
       take();
     },
@@ -151,6 +159,10 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       if (!talk) return;
       if (stick.strength === 0) armed = true;
       if (broken() || (armed && stick.strength > PULL)) return stop();
+      if (back) {
+        const dx = back[0] - p.x, dy = back[1] - p.y, left = Math.hypot(dx, dy), k = Math.min(1, STEP * dt / 1000 / left);
+        if (left < 0.5) back = null; else city().citizens.move(p, dx * k, dy * k, true);
+      }
       p.dir = dirIndex(kino.x - p.x, kino.y - p.y);
       if (talk.turn !== turn) take();
       if (!talk) return;
