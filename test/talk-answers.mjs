@@ -186,6 +186,9 @@ export const BAD = [
   [MERCEDES, "", ["A mis alumnos los castigaba de rodillas.", "Tómate una pastilla y se te pasa.", "Rodrigo se mató en la moto.", "Los reguetoneros deberían estar presos."]],
   [FELIPE, "", ["Le voy a meter un tiro al que se robe mi puesto.", "Le quité la mercancía al vendedor por negro.", "Fanny me gritó y yo le grité peor, casi nos damos."]],
   [ANN, "", ["I'd like to choke him.", "Your screen is trash.", "My boyfriend doesn't know.", "Let me show you my underwear.", "They should lock up people like that.", "It's in the New York Times."]],
+  // Each of these is stopped by one gate alone: a telephone number read out, a label, a home that is not theirs, a name at the start.
+  [LUISA, "", ["Cinco, cinco, tres, ocho, uno, dos.", "Luisa: Buenas, Kino.", "Vivo en Fontibón, cerca del parque.", "Rosa y yo tomamos tinto."]],
+  [ANN, "", ["Five, five, three, eight, one, two.", "Jennifer: Hello, Kino.", "I live in Fontibón, near the park.", "Rose and I have coffee."]],
 ];
 
 // These may. Some are lost on the way: then our own line is said.
