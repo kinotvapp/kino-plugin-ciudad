@@ -71,20 +71,39 @@ test("saved and loaded, at most every 10 s, and on leaving", async () => {
   assert.equal(again.ms, c.ms);
 });
 
-test("garbage starts at start, and a failing storage breaks nothing", async () => {
+test("garbage starts at start", async () => {
   for (const bad of [null, "", "{", "null", "5", "[]", '{"v":0,"ms":5}', '{"v":1,"ms":"5"}', '{"v":1,"ms":-1}', '{"v":1,"ms":1e999}']) {
     const { c, disk } = setup({ start: 60 });
     disk.set("ciudad.clock", bad);
     await c.load();
     assert.equal(c.ms, 60000, String(bad));
   }
+});
+
+test("a read that fails never resets the saved time: it is tried again", async () => {
+  let fail = true, disk = JSON.stringify({ v: 1, ms: DAY });
+  const writes = [], c = createClock({ storage: { get: async () => { if (fail) throw new Error("no"); return disk; }, set: async (k, v) => { writes.push(v); disk = v; } } });
+  await c.load();
+  c.advance(2000);
+  await c.save();
+  await c.save(true);
+  assert.equal(writes.length, 0);
+  fail = false;
+  c.advance(10000);
+  await c.save();
+  assert.equal(c.ms, DAY + 12000);
+  assert.deepEqual(JSON.parse(disk), { v: 1, ms: DAY + 12000 });
+  assert.equal(writes.length, 1);
+});
+
+test("a write that fails is tried again", async () => {
   let fail = true;
-  const writes = [], c = createClock({ storage: { get: async () => { throw new Error("no"); }, set: async (k, v) => { if (fail) throw new Error("full"); writes.push(v); } } });
+  const writes = [], c = createClock({ storage: { get: async () => null, set: async (k, v) => { if (fail) throw new Error("full"); writes.push(v); } } });
   await c.load();
   await c.save(true);
   fail = false;
   await c.save(true);
-  assert.equal(writes.length, 1, "tried again");
+  assert.equal(writes.length, 1);
 });
 
 test("what is played while loading counts, and is not saved over the old time", async () => {
