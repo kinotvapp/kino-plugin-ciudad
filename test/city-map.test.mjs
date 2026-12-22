@@ -181,6 +181,29 @@ test("the generator's prop boxes cover the cut art and its footprints", () => {
 });
 
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+// Floods an 8x8 box from the sidewalks in 2 u steps; returns a check that nearly all free room of a rect is reached.
+function flood(ground, solidTile, rects) {
+  const S = 2, cw = (W * 32) / S, ch = (N * 32) / S, blocked = new Uint8Array(cw * ch), seen = new Uint8Array(cw * ch), todo = [];
+  // a box centred on a node hits a rect when the node is within 4 u of it
+  const block = (r) => { for (let y = Math.max(0, Math.floor((r.y - 4) / S) + 1); y * S < r.y + r.h + 4 && y < ch; y++) for (let x = Math.max(0, Math.floor((r.x - 4) / S) + 1); x * S < r.x + r.w + 4 && x < cw; x++) blocked[y * cw + x] = 1; };
+  for (let r = 0; r < N; r++) for (let c = 0; c < W; c++) if (solidTile(c, r)) block({ x: c * 32, y: r * 32, w: 32, h: 32 });
+  rects.forEach(block);
+  const go = (i) => { if (!blocked[i] && !seen[i]) { seen[i] = 1; todo.push(i); } };
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (ground(Math.floor((x * S) / 32), Math.floor((y * S) / 32)) === 1) go(y * cw + x);
+  while (todo.length) {
+    const i = todo.pop(), x = i % cw;
+    if (x) go(i - 1);
+    if (x < cw - 1) go(i + 1);
+    if (i >= cw) go(i - cw);
+    if (i < cw * (ch - 1)) go(i + cw);
+  }
+  return (p, at) => {
+    let free = 0, reached = 0;
+    for (let y = p.y / S; y < (p.y + p.h) / S; y++) for (let x = p.x / S; x < (p.x + p.w) / S; x++) { const i = y * cw + x; if (!blocked[i]) { free++; reached += seen[i]; } }
+    assert.ok(free > 0 && reached > 0.9 * free, `${at}: ${reached} of ${free}`);
+  };
+}
+
 for (const seed of [7, 8]) test(`barrio (seed ${seed})`, async () => {
   const city = makeCity(seed);
   const m = await loadTiled("city.tmj", { loadJson: async (u) => u === "city.tmj" ? city.tmj : city.tsj, loadImage: async () => null });
@@ -189,7 +212,7 @@ for (const seed of [7, 8]) test(`barrio (seed ${seed})`, async () => {
   const layer = (name) => m.objects.filter((o) => o.layer === name);
   const cells = (o) => { const out = []; for (let r = Math.floor(o.y / 32); r * 32 < o.y + o.h; r++) for (let c = Math.floor(o.x / 32); c * 32 < o.x + o.w; c++) out.push([c, r]); return out; };
   const houses = layer("houses"), shops = layer("shops").filter((o) => o.x >= CITY * 32);
-  const all = layer("props"), of = (t) => all.filter((o) => o.type === t);
+  const all = layer("props").filter((o) => o.x >= CITY * 32), of = (t) => all.filter((o) => o.type === t);
   const walls = of("wall"), patios = of("patio"), court = of("court"), points = all.filter((o) => o.point);
 
   // houses cover exactly the barrio's building cells inside the ring, and each front is a sidewalk
@@ -244,28 +267,8 @@ for (const seed of [7, 8]) test(`barrio (seed ${seed})`, async () => {
     assert.ok(!shops.some((s) => s.x === h.x && s.y === h.y), "no tank on a shop");
   }
 
-  // flood an 8x8 box from the sidewalks, 2 u steps: every patio is reached
-  const S = 2, x0 = (CITY - 1) * 32, cw = (W * 32 - x0) / S, ch = (N * 32) / S, blocked = new Uint8Array(cw * ch);
-  // a box centred on a node hits a rect when the node is within 4 u of it
-  const block = (r) => { for (let y = Math.max(0, Math.floor((r.y - 4) / S) + 1); y * S < r.y + r.h + 4 && y < ch; y++) for (let x = Math.max(0, Math.floor((r.x - x0 - 4) / S) + 1); x * S < r.x - x0 + r.w + 4 && x < cw; x++) blocked[y * cw + x] = 1; };
-  for (let r = 0; r < N; r++) for (let c = CITY - 1; c < W; c++) if (solidTile(c, r)) block({ x: c * 32, y: r * 32, w: 32, h: 32 });
-  walls.forEach(block);
-  onGround.forEach((o) => foot(o) && block(foot(o)));
-  const seen = new Uint8Array(cw * ch), todo = [];
-  const go = (i) => { if (!blocked[i] && !seen[i]) { seen[i] = 1; todo.push(i); } };
-  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (ground(Math.floor((x0 + x * S) / 32), Math.floor((y * S) / 32)) === 1) go(y * cw + x);
-  while (todo.length) {
-    const i = todo.pop(), x = i % cw;
-    if (x) go(i - 1);
-    if (x < cw - 1) go(i + 1);
-    if (i >= cw) go(i - cw);
-    if (i < cw * (ch - 1)) go(i + cw);
-  }
-  for (const p of patios) {
-    let free = 0, reached = 0;
-    for (let y = p.y / S; y < (p.y + p.h) / S; y++) for (let x = (p.x - x0) / S; x < (p.x - x0 + p.w) / S; x++) { const i = y * cw + x; if (!blocked[i]) { free++; reached += seen[i]; } }
-    assert.ok(free > 0 && reached > 0.9 * free, `patio ${p.x / 32},${p.y / 32}: ${reached} of ${free}`);
-  }
+  const reach = flood(ground, solidTile, [...walls, ...onGround.map(foot).filter(Boolean)]);
+  for (const p of patios) reach(p, `patio ${p.x / 32},${p.y / 32}`);
 
   // the park: one court about 9x6, its goal at the north end, playground, benches, bins and trees
   assert.equal(court.length, 1);
@@ -277,4 +280,50 @@ for (const seed of [7, 8]) test(`barrio (seed ${seed})`, async () => {
   let green = 0;
   for (let r = 0; r < N; r++) for (let c = CITY; c < W; c++) if (ground(c, r) === 2) green++;
   assert.ok(green > 30, `park grass ${green}`);
+});
+
+for (const seed of [7, 8]) test(`empty lots, park and plaza (seed ${seed})`, async () => {
+  const city = makeCity(seed);
+  const m = await loadTiled("city.tmj", { loadJson: async (u) => u === "city.tmj" ? city.tmj : city.tsj, loadImage: async () => null });
+  const ground = (c, r) => m.tileAt("ground", c, r).id, built = (c, r) => !!m.tileAt("buildings", c, r);
+  const all = m.objects.filter((o) => o.layer === "props"), points = all.filter((o) => o.point && o.properties.z === undefined);
+  const box = (o) => ({ x: o.x - PROP_BOX[o.type].w / 2, y: o.y - PROP_BOX[o.type].h / 2, w: PROP_BOX[o.type].w, h: PROP_BOX[o.type].h });
+  const foot = (o) => { const s = PROP_BOX[o.type].solid; return s && { x: o.x + s[0], y: o.y + s[1], w: s[2], h: s[3] }; };
+  const inArea = (a, o) => { const x = o.point ? o.x : o.x + o.w / 2, y = o.point ? o.y : o.y + o.h / 2; return x > a.x && x < a.x + a.w && y > a.y && y < a.y + a.h; };
+  const px = (l) => ({ x: l.x * 32, y: l.y * 32, w: l.w * 32, h: l.h * 32 });
+  const within = (a, area) => a.x >= area.x && a.y >= area.y && a.x + a.w <= area.x + area.w && a.y + a.h <= area.y + area.h;
+  const rects = all.filter((o) => o.type === "wall" || o.type === "booth");
+
+  assert.deepEqual([...new Set(city.uses.map((u) => u.use))].filter((u) => u !== "trees").sort(), ["food", "garden", "gym", "parking", "pocket", "site"]);
+  for (const { lot, use } of city.uses) {
+    const area = px(lot), at = `${use} ${lot.x},${lot.y}`, mine = all.filter((o) => inArea(area, o));
+    assert.equal(use === "trees", !lot.faces, at);
+    assert.ok(mine.some((o) => o.point), `${at} empty`);
+    for (const o of mine) assert.ok(within(o.point ? box(o) : o, area), `${at} ${o.type} leaves the lot`);
+  }
+  for (const [name, area] of [["park", px(city.park)], ["plaza", px(city.plaza)]]) for (const o of all.filter((o) => inArea(area, o))) assert.ok(within(box(o), area), `${name} ${o.type}`);
+  const inPlaza = (t) => points.filter((o) => o.type === t && inArea(px(city.plaza), o));
+  const statue = inPlaza("statue")[0];
+  assert.deepEqual([statue.x, statue.y], [(city.plaza.x + city.plaza.w / 2) * 32, (city.plaza.y + city.plaza.h / 2) * 32]);
+  assert.equal(inPlaza("fountain").length, 2);
+  const trees = points.filter((o) => (o.type === "tree" || o.type === "tree-small") && inArea(px(city.park), o));
+  assert.ok(trees.length >= 10 && trees.length <= 16, `park trees ${trees.length}`);
+  for (const o of trees) { const f = foot(o); assert.ok([f.y, f.y + f.h - 1].every((y) => ground(Math.floor(o.x / 32), Math.floor(y / 32)) === 6), `trunk ${o.x},${o.y}`); }
+  for (const { lot } of city.uses.filter((u) => u.use === "parking")) {
+    const n = points.filter((o) => (o.type === "car" || o.type === "moto") && inArea(px(lot), o)).length;
+    assert.ok(n < lot.w && n >= 0.6 * lot.w && n <= 0.8 * lot.w, `parking ${lot.x},${lot.y}: ${n} of ${lot.w}`);
+  }
+  for (const t of ["slide", "swing"]) assert.ok(points.some((o) => o.type === t && inArea(px(city.park), o)), `park ${t}`);
+  assert.ok(points.some((o) => o.type === "goal") && points.some((o) => o.type === "goal-back"));
+
+  const solids = [...points.map(foot).filter(Boolean), ...rects];
+  for (const [i, a] of solids.entries()) {
+    for (const b of solids.slice(i + 1)) assert.ok(!overlap(a, b), `solids overlap at ${a.x},${a.y}`);
+    for (let r = Math.floor(a.y / 32); r * 32 < a.y + a.h; r++) for (let c = Math.floor(a.x / 32); c * 32 < a.x + a.w; c++) assert.ok(!built(c, r) && ground(c, r) !== 1, `solid on ${c},${r}`);
+  }
+  // the barrio test covers the walls between patios, which meet on purpose
+  for (const [i, o] of points.entries()) for (const q of points.slice(i + 1)) assert.ok(!overlap(box(o), box(q)), `${o.type} ${o.x},${o.y} overlaps ${q.type}`);
+
+  const reach = flood(ground, built, solids);
+  for (const { lot, use } of city.uses) if (lot.faces) reach(px(lot), `${use} ${lot.x},${lot.y}`);
 });

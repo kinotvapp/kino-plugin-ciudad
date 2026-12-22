@@ -5,8 +5,8 @@ import { houseScene } from "../game/houses.mjs";
 const uv = (n) => ({ n });
 const atlas = {
   houseWalls: Array.from({ length: 8 }, (_, i) => uv("w" + i)), houseRoofs: [uv("r0"), uv("r1"), uv("r2")],
-  door: uv("door"), garage: uv("garage"), fence: uv("fence"), court: uv("court"), line: uv("line"),
-  patios: { grass: uv("grass"), tile: uv("tile"), earth: uv("earth") },
+  roof: Array.from({ length: 4 }, (_, i) => uv("roof" + i)), door: uv("door"), garage: uv("garage"), fence: uv("fence"), court: uv("court"), line: uv("line"),
+  patios: { grass: uv("grass"), tile: uv("tile"), earth: uv("earth"), asphalt: uv("asphalt"), soil: uv("soil") },
 };
 const cell = (u0) => ({ u0, v0: 0, u1: u0 + 120, v1: 60 });
 const PROPS = {
@@ -70,6 +70,21 @@ test("patio and court are flat decals near the ground, the lines above the court
   assert.equal(lines.length, 5);
   for (const l of lines) { assert.equal(l.uv, atlas.line); assert.ok(l.z > court.z && l.z < 2); assert.ok(l.x0 >= 100 && l.x1 <= 388 && l.y0 >= 100 && l.y1 <= 292); }
   assert.ok(lines.some((l) => l.x0 === 243 && l.x1 === 245), "halfway line across the long side");
+});
+
+test("asphalt and soil patios; a stripe is a white decal just above them", () => {
+  const s = scene(obj("patio", 0, 0, 64, 64, { surface: "asphalt" }), obj("patio", 64, 0, 64, 64, { surface: "soil" }), obj("stripe", 10, 8, 2, 40));
+  const [a, b, line] = s.decals;
+  assert.deepEqual([a.uv, b.uv], [atlas.patios.asphalt, atlas.patios.soil]);
+  assert.deepEqual([...rect(line), line.uv], [10, 8, 12, 48, atlas.line]);
+  assert.ok(line.z > a.z && line.z < 2);
+  assert.deepEqual(s.solids, []);
+});
+
+test("booth: a 24 high box with its own top and side, and a solid", () => {
+  const s = scene(obj("booth", 30, 40, 28, 28));
+  assert.deepEqual(s.boxes, [{ x0: 30, y0: 40, x1: 58, y1: 68, z0: 0, z1: 24, top: atlas.roof[3], side: atlas.houseWalls[0] }]);
+  assert.deepEqual(s.solids, [{ x: 30, y: 40, w: 28, h: 28 }]);
 });
 
 test("props: decals centred on the point, atlas uv below y 1024, nearer ones higher, solids from the footprint", () => {

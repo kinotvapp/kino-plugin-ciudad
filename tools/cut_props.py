@@ -1,18 +1,20 @@
 """Compose game/sprites/props.png (yard and street props with their colour variants) and game/props.mjs.
 
-Reads tools/props/yard-sheet.png and tools/props/street-sheet.png (owner art).
+Reads tools/props/{yard,street,plaza,pets}-sheet.png and tools/cars/vehicles-sheet.png (owner art).
 Usage: python tools/cut_props.py [--check]
 """
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
+from cut_cars import CARS, TABLE as VEHICLES
 
 ROOT = Path(__file__).resolve().parent.parent
 PROPS_PNG = ROOT / "game" / "sprites" / "props.png"
 PROPS_MJS = ROOT / "game" / "props.mjs"
 W, CELL, ART, COLS = 1024, 128, 120, 8
-SHEETS = {"yard": (ROOT / "tools" / "props" / "yard-sheet.png", 4, 2), "street": (ROOT / "tools" / "props" / "street-sheet.png", 3, 2)}
+SHEETS = {"yard": (ROOT / "tools" / "props" / "yard-sheet.png", 4, 2), "street": (ROOT / "tools" / "props" / "street-sheet.png", 3, 2),
+          "plaza": (ROOT / "tools" / "props" / "plaza-sheet.png", 4, 2), "pets": (ROOT / "tools" / "props" / "pets-sheet.png", 3, 2)}
 
 # A recolour is a list of rules (hue from, hue to, new hue, saturation factor, value factor). Only saturated, lit pixels
 # match, so outlines, whites and greys survive; scaling S and V keeps the painted shading.
@@ -23,6 +25,16 @@ RED = (340, 15)  # wraps through 0; stops before the browns of trunks, posts and
 BLUE = (185, 250)
 # white plastic is the one thing with no hue: rule selected by low saturation instead
 WHITE_TO_RED = "white-to-red"
+# ("grey", value from, value to, hue, saturation, value factor): stone and fur have no hue either
+ORANGE_BROWN, YELLOW = (10, 50), (38, 68)
+BRONZE = ("grey", 0.2, 1.01, 155, 0.48, 0.72)
+# the cart's body shares the umbrella's colours: recolour inside this outline only (fractions of the art box)
+UMBRELLA = [(0, 0), (1, 0), (1, 0.34), (0.94, 0.36), (0.82, 0.42), (0.73, 0.51), (0.51, 0.53), (0.29, 0.51), (0.15, 0.44), (0, 0.35)]
+REGIONS = {"cart": UMBRELLA}
+# upside down: the net goes south and the mouth opens north
+FLIPPED = {"goal-back"}
+CAR_IDS = ("sedan-red", "sedan-blue", "sedan-silver", "taxi", "suv-black")
+CAR_BOXES = {v[0]: v[2:6] for v in VEHICLES}
 
 # id, sheet, col, row, world size, axis the size refers to, solid, variants
 TABLE = [
@@ -45,6 +57,28 @@ TABLE = [
     ("slide", "street", 0, 1, 48, "h", "full", [[]]),
     ("swing", "street", 1, 1, 50, "w", None, [[]]),
     ("goal", "street", 2, 1, 56, "w", None, [[]]),
+    # basin only: the jet above it can be walked behind
+    ("fountain", "plaza", 0, 0, 72, "w", ("part", 0, 0.2, 1, 1), [[]]),
+    ("statue", "plaza", 1, 0, 44, "w", ("part", 0, 0.6, 1, 1), [[], [BRONZE]]),
+    ("cart", "plaza", 2, 0, 34, "w", ("part", 0.13, 0.54, 0.92, 1), [
+        [],
+        [(*RED, 128, 0.95, 0.78), (*BLUE, 46, 1.0, 1.0), (*YELLOW, 48, 0.07, 1.02)],
+        [(*RED, 282, 0.7, 0.9), (*BLUE, 172, 1.0, 0.9), (*YELLOW, 330, 0.65, 1.0)],
+    ]),
+    ("parasol", "plaza", 3, 0, 46, "w", ("part", 0.22, 0.52, 0.78, 0.78), [[], [(*RED, 212, 1.0, 1.0)], [(*RED, 135, 0.95, 0.75)]]),
+    ("pigeons", "plaza", 0, 1, 24, "w", None, [[]]),
+    ("gym", "plaza", 1, 1, 24, "w", ("part", 0, 0.5, 1, 1), [[], [(*YELLOW, 132, 0.95, 0.78)]]),
+    ("mixer", "plaza", 2, 1, 42, "w", "full", [[]]),
+    ("lettuce", "plaza", 3, 1, 11, "w", None, [[], [(*LEAF, 292, 0.7, 0.85)]]),
+    ("goal-back", "pets", 0, 0, 56, "w", None, [[]]),
+    ("dog", "pets", 1, 0, 18, "w", None, [[], [(*ORANGE_BROWN, 22, 0.8, 0.48)], [(*ORANGE_BROWN, 43, 1.0, 1.2)]]),
+    ("cat", "pets", 2, 0, 11, "w", None, [[], [("grey", 0.22, 0.8, 28, 0.82, 1.9)], [("grey", 0.22, 0.8, 240, 0.12, 0.55)]]),
+    ("moto", "pets", 0, 1, 25, "h", "full", [[], [(*RED, 215, 1.0, 1.0)], [(*RED, 230, 0.15, 0.32)]]),
+    ("ball", "pets", 1, 1, 7, "w", None, [[]]),
+    # the post stands right of centre, under the arm
+    ("lamp", "pets", 2, 1, 44, "h", ("part", 0.62, 0.84, 0.98, 1), [[]]),
+    # one variant per car of the traffic sheet, not recolours
+    ("car", "cars", 0, 0, 48, "h", "full", [[] for _ in CAR_IDS]),
 ]
 
 
@@ -75,6 +109,10 @@ def recolour(art, rules):
             # chair shading is greyish, the outline is near black: value splits them
             m = (s < MIN_S) & (v > 0.35)
             new = rgb_of(np.full(h.shape, 358.0), np.full(h.shape, 0.82), np.clip(v * 0.94, 0, 1))
+        elif rule[0] == "grey":
+            _, lo, hi, to, sat, kv = rule
+            m = (s < MIN_S) & (v >= lo) & (v < hi)
+            new = rgb_of(np.full(h.shape, float(to)), np.full(h.shape, sat), np.clip(v * kv, 0, 1))
         else:
             lo, hi, to, ks, kv = rule
             m = ((h >= lo) & (h < hi)) if lo < hi else ((h >= lo) | (h < hi))
@@ -84,12 +122,31 @@ def recolour(art, rules):
     return np.dstack([out, art[..., 3]])
 
 
+def inside(art, polygon):
+    h, w = art.shape[:2]
+    m = Image.new("1", (w, h), 0)
+    ImageDraw.Draw(m).polygon([(x * w, y * h) for x, y in polygon], fill=1)
+    return np.asarray(m)
+
+
 def cut(sheet, col, row):
     """One sheet cell as float RGBA, alpha binary (drops the glow of the street sheet), cropped to the art."""
     path, cols, rows = SHEETS[sheet]
     im = Image.open(path).convert("RGBA")
     box = (col * im.width // cols, row * im.height // rows, (col + 1) * im.width // cols, (row + 1) * im.height // rows)
-    a = np.asarray(im.crop(box), dtype=np.float64) / 255
+    return solid_art(im.crop(box))
+
+
+def cut_car(vid):
+    x0, x1, y0, y1 = CAR_BOXES[vid]
+    im = Image.open(CARS).convert("RGBA").crop((x0, y0, x1, y1))
+    # one id has one w x h: every car takes the first one's proportions (the suv is squeezed about 5 %)
+    fx0, fx1, fy0, fy1 = CAR_BOXES[CAR_IDS[0]]
+    return solid_art(im.resize((fx1 - fx0, fy1 - fy0), Image.LANCZOS))
+
+
+def solid_art(im):
+    a = np.asarray(im, dtype=np.float64) / 255
     a[..., 3] = a[..., 3] >= 200 / 255
     ys, xs = np.nonzero(a[..., 3])
     return a[ys.min(): ys.max() + 1, xs.min(): xs.max() + 1]
@@ -141,10 +198,15 @@ def compose():
     ]
     n = 0
     for pid, src, col, row, size, axis, solid, variants in TABLE:
-        art = cut(src, col, row)
+        arts = [cut_car(v) for v in CAR_IDS] if src == "cars" else [cut(src, col, row)] * len(variants)
         cells = []
-        for rules in variants:
-            g = shrink(recolour(art, rules))
+        for art, rules in zip(arts, variants):
+            painted = recolour(art, rules)
+            if pid in REGIONS:
+                painted = np.where(inside(art, REGIONS[pid])[..., None], painted, art)
+            if pid in FLIPPED:
+                painted = painted[::-1]
+            g = shrink(painted)
             l, t, r, b = g.getbbox(alpha_only=True)
             g = g.crop((l, t, r, b))
             x = n % COLS * CELL + (CELL - g.width) // 2
@@ -165,10 +227,25 @@ def compose():
     return sheet, "\n".join(lines) + "\n"
 
 
+def palettise(sheet):
+    """256-colour PNG. PIL's RGBA octree speckles the greys purple, so: median cut on the opaque colours, and the soft
+    edge (always the black outline) gets its own alpha steps."""
+    a = np.asarray(sheet)
+    alpha = a[..., 3]
+    opaque = alpha == 255
+    q = Image.fromarray(a[opaque][None, :, :3]).quantize(colors=240, method=Image.Quantize.MEDIANCUT, kmeans=4)
+    idx = np.where(alpha == 0, 0, np.clip(np.round(alpha / 17), 1, 14)).astype(np.uint8)
+    idx[opaque] = np.asarray(q)[0] + 15
+    out = Image.fromarray(idx).convert("P")
+    out.putpalette([0] * 45 + q.getpalette()[: 240 * 3])
+    out.info["transparency"] = bytes([i * 17 for i in range(15)] + [255] * 240)
+    return out
+
+
 def build():
     sheet, mjs = compose()
     PROPS_PNG.parent.mkdir(parents=True, exist_ok=True)
-    sheet.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(PROPS_PNG, optimize=True)
+    palettise(sheet).save(PROPS_PNG, optimize=True)
     PROPS_MJS.write_bytes(mjs.encode("utf-8"))
     print(f"wrote {PROPS_PNG} ({PROPS_PNG.stat().st_size // 1024} KB) and {PROPS_MJS}")
 

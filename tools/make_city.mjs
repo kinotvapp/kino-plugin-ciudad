@@ -69,29 +69,39 @@ export const PROP_BOX = {
   tree: prop(64, 64, 3, [-5, 24, 10, 8]), "tree-small": prop(44, 46, 3, [-4, 16.5, 8, 7]), bush: prop(26, 23, 4), pot: prop(14, 16),
   clothesline: prop(46, 27, 3), tank: prop(22, 28, 2, true), doghouse: prop(22, 28, 3, true), table: prop(34, 35, 2, true),
   bin: prop(14, 18, 2, true), bench: prop(30, 20, 1, true), bike: prop(13, 20, 3), slide: prop(24, 48, 1, true),
-  swing: prop(50, 36), goal: prop(56, 36),
+  swing: prop(50, 36), goal: prop(56, 36), "goal-back": prop(56, 36), ball: prop(8, 8),
+  fountain: prop(72, 74, 1, [-36, -23, 72, 60]), statue: prop(44, 70, 2, [-22, 0, 44, 35]), cart: prop(34, 44, 3, [-17, 0, 34, 22]),
+  parasol: prop(46, 51, 3, [-13, 0, 26, 22]), pigeons: prop(24, 20), gym: prop(24, 30, 2, [-12, 0, 24, 15]), mixer: prop(42, 42, 1, true),
+  lettuce: prop(11, 11, 2), dog: prop(18, 11, 3), cat: prop(11, 12, 3), moto: prop(16, 25, 3, true), car: prop(26, 48, 5, true),
+  lamp: prop(28, 44, 1, [2, 14, 12, 8]),
 };
 const artBox = (type, x, y) => ({ x: x - PROP_BOX[type].w / 2, y: y - PROP_BOX[type].h / 2, w: PROP_BOX[type].w, h: PROP_BOX[type].h });
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 const GATE = 24, CORRIDOR = 22; // wall gap, and the strip along the patio divider that solid props leave free for Kino
 
+// Props and rects of one pass, drawing variants from that pass's stream.
+function placer(rnd, props) {
+  const rect = (type, { x, y, w, h }, properties) => object(props, type, x, y, w, h, properties);
+  const put = (type, x, y, extra = [], variant) => {
+    const n = PROP_BOX[type].variants;
+    object(props, type, x, y, 0, 0, n > 1 ? [int("variant", variant ?? Math.floor(rnd() * n)), ...extra] : extra, { point: true });
+  };
+  // Places a ground prop if its art box is clear of `taken` (walls, earlier props).
+  const tryPut = (taken, type, x, y, variant) => {
+    const box = artBox(type, x, y);
+    if (taken.some((t) => hit(t, box))) return false;
+    taken.push(box); put(type, x, y, [], variant); return true;
+  };
+  return { rect, put, tryPut };
+}
+
 // The barrio east of the centre: house blocks and one park. Own random stream, so the centre stays as it was.
 function barrioPass(seed, ground, bld, blocksX, blocksY, gidOf) {
   const rnd = mulberry32(seed + 2000), int_ = (n) => Math.floor(rnd() * n);
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = int_(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const houses = [], props = [], rows = []; // rows: each block side's houses, for the shop corners
-  const rect = (type, { x, y, w, h }, properties) => object(props, type, x, y, w, h, properties);
-  const put = (type, x, y, extra = []) => {
-    const n = PROP_BOX[type].variants;
-    object(props, type, x, y, 0, 0, n > 1 ? [int("variant", int_(n)), ...extra] : extra, { point: true });
-  };
-  // Places a ground prop if its art box is clear of `taken` (walls, earlier props).
-  const tryPut = (taken, type, x, y) => {
-    const box = artBox(type, x, y);
-    if (taken.some((t) => hit(t, box))) return false;
-    taken.push(box); put(type, x, y); return true;
-  };
+  const { rect, put, tryPut } = placer(rnd, props);
 
   const park = [1, 3 + int_(2)];
   blocksY.forEach(({ start: y0, size: h }, j) => blocksX.forEach(({ start: x0, size: w }, i) => {
@@ -239,6 +249,165 @@ function shopPass(seed, ground, bld, lots, empty, gidOf) {
   return objects;
 }
 
+// What fills the unbuilt lots: relative share and the ground it looks best on.
+const USES = { pocket: [10, GRASS], parking: [9, LOT], food: [5], site: [5, LOT], gym: [3, GRASS], garden: [3] };
+
+// Own random stream, run after the others: fills the centre's empty lots, park and plaza and adds to the barrio's props.
+function lotPass(seed, ground, bld, lots, park, plaza, props) {
+  const rnd = mulberry32(seed + 3000), int_ = (n) => Math.floor(rnd() * n);
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = int_(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const { rect, tryPut } = placer(rnd, props);
+  const barrio = [...props];
+
+  // Quotas by largest remainder, at least one of each; lots without a sidewalk side only get trees.
+  const open = shuffle(lots.filter((l) => l.faces)), names = Object.keys(USES), total = names.reduce((a, n) => a + USES[n][0], 0);
+  const want = (n) => open.length * USES[n][0] / total;
+  const quota = Object.fromEntries(names.map((n) => [n, Math.max(1, Math.floor(want(n)))]));
+  const left = () => open.length - names.reduce((a, n) => a + quota[n], 0);
+  for (const n of [...names].sort((a, b) => want(b) % 1 - want(a) % 1)) if (left() > 0) quota[n]++;
+  while (left() < 0) quota[names.reduce((a, b) => (quota[b] > quota[a] ? b : a))]--;
+  const uses = lots.filter((l) => !l.faces).map((lot) => ({ lot, use: "trees" })), free = { ...quota };
+  const near = (a, b) => hit({ x: a.x - 1, y: a.y - 1, w: a.w + 2, h: a.h + 2 }, b);
+  for (const lot of open) {
+    const score = (n) => free[n] / quota[n] + (USES[n][1] === undefined ? 0 : USES[n][1] === lot.ground ? 2 : -2) - (uses.some((u) => u.use === n && near(u.lot, lot)) ? 10 : 0) + rnd() / 2;
+    const use = names.filter((n) => free[n] > 0).map((n) => [score(n), n]).sort((a, b) => b[0] - a[0])[0][1];
+    free[use]--;
+    uses.push({ lot, use });
+  }
+  for (const { lot, use } of uses) fillLot(lot, use);
+
+  function fillLot(lot, use) {
+    const x0 = lot.x * 32, y0 = lot.y * 32, w = lot.w * 32, h = lot.h * 32, area = { x: x0, y: y0, w, h };
+    // d runs from the back (away from the sidewalk) to the front, u from the left or, mirrored, the right
+    const flip = lot.faces.includes("n") && !lot.faces.includes("s"), mirror = rnd() < 0.5;
+    const X = (u) => mirror ? x0 + w - u : x0 + u, Y = (d) => flip ? y0 + h - d : y0 + d;
+    const taken = [];
+    const add = (type, x, y, variant) => inside(artBox(type, x, y), area) && tryPut(taken, type, x, y, variant);
+    const floor = (surface, r = area) => rect("patio", r, [str("surface", surface)]);
+    const solid = (type, r) => { taken.push(r); rect(type, r, []); };
+    const roomy = lot.w >= 4 && lot.h >= 4;
+
+    if (use === "parking") {
+      floor("asphalt");
+      for (let k = 0; k <= lot.w; k++) rect("stripe", { x: x0 + Math.min(k * 32, w - 2), y: flip ? y0 + h - 52 : y0, w: 2, h: 52 }, []);
+      if (lot.w >= 4 || lot.h >= 4) solid("booth", { x: mirror ? x0 + 2 : x0 + w - 30, y: flip ? y0 + 2 : y0 + h - 30, w: 28, h: 28 });
+      const least = Math.ceil(lot.w * 0.6), most = Math.floor(lot.w * 0.8); // always leaves a free bay
+      for (const k of shuffle([...Array(lot.w).keys()]).slice(0, least + int_(most - least + 1))) {
+        const moto = rnd() < 0.15;
+        add(moto ? "moto" : "car", x0 + k * 32 + 16, Y(moto ? 14 : 26));
+      }
+    } else if (use === "food") {
+      floor("tile");
+      add("cart", X(19), Y(24));
+      add("bin", X(w - 9), Y(11));
+      if (roomy) add(rnd() < 0.5 ? "table" : "cart", X(w / 2), Y(h / 2));
+      let n = 1 + int_(3);
+      for (const d of [h - 28, h - 84]) for (let u = w - 25; u >= 25 && n; u -= 52) if (add("parasol", X(u), Y(d))) n--;
+    } else if (use === "site") {
+      floor("earth");
+      const run = (len) => Math.round((len - 8) * (0.45 + rnd() * 0.3));
+      for (const side of "nsew") {
+        if (lot.faces.includes(side)) continue;
+        const flat = side === "n" || side === "s", len = run(flat ? w : h - 12);
+        solid("wall", flat ? { x: mirror ? x0 + w - 4 - len : x0 + 4, y: side === "n" ? y0 + 4 : y0 + h - 8, w: len, h: 4 }
+          : { x: side === "w" ? x0 + 4 : x0 + w - 8, y: y0 + 10, w: 4, h: len });
+      }
+      if (lot.w >= 5 && lot.h >= 5) {
+        // half a floor plan: [u, d, along u, along d], fractions of the lot
+        for (const [u, d, lu, ld] of [[0.38, 0, 0, 0.42], [0.68, 0, 0, 0.3], [0, 0.55, 0.3, 0], [0.52, 0.55, 0.26, 0], [0.52, 0.55, 0, 0.22]]) {
+          const a = Math.max(8, Math.round(u * w)), b = Math.max(8, Math.round(d * h)) + (ld && d ? 4 : 0);
+          const sw = lu ? Math.round(lu * w) : 4, sh = ld ? Math.round(ld * h) : 4;
+          solid("wall", { x: mirror ? x0 + w - a - sw : x0 + a, y: flip ? y0 + h - b - sh : y0 + b, w: sw, h: sh });
+        }
+      } else if (!lot.faces.includes("n")) solid("wall", { x: x0 + (w >> 1), y: y0 + 10, w: 4, h: Math.round(h * 0.3) });
+      [[w - 24, h - 24], [24, h - 24], [w - 30, 34], [24, 34], [w / 2, h / 2]].some(([u, d]) => add("mixer", X(u), Y(d)));
+    } else if (use === "gym") {
+      add("lamp", X(w - 14), Y(22));
+      add("bench", X(w / 2), Y(h - 10));
+      let n = 2 + int_(3);
+      const cols = Math.min(n, lot.w);
+      for (const d of [Math.max(60, h / 2), Math.max(60, h / 2) + 34]) for (let i = 0; i < cols && n; i++) if (add("gym", x0 + w / 2 + (i - (cols - 1) / 2) * 32, Y(d))) n--;
+    } else if (use === "garden") {
+      add(rnd() < 0.5 ? "tank" : "doghouse", X(13), Y(16));
+      for (let i = 0; i < Math.min(5, Math.floor((h - 48) / 22) + 1); i++) {
+        const bed = { x: x0 + 8, y: flip ? y0 + h - 48 - i * 22 : y0 + 32 + i * 22, w: w - 16, h: 16 }, kind = int_(2);
+        floor("soil", bed);
+        for (let x = bed.x + 8; x <= bed.x + bed.w - 7; x += 14) add("lettuce", x, bed.y + 8, kind);
+      }
+    } else if (use === "pocket") {
+      const tree = roomy ? "tree" : "tree-small", { w: tw, h: th } = PROP_BOX[tree];
+      for (const u of [tw / 2, w - tw / 2]) add(tree, X(u), Y(th / 2 + 1)); // a px spare: the trunk box reaches past the art box
+      add("lamp", X(14), Y(h - 22));
+      add("bench", X(w / 2), Y(h - 10));
+      add("bin", X(w / 2 + 24), Y(h - 10));
+      if (roomy && rnd() < 0.7) add(rnd() < 0.5 ? "slide" : "swing", x0 + w / 2, Y(h / 2 + 8));
+      let n = 2 + int_(3);
+      for (const [u, d] of shuffle([[13, h / 2], [w - 13, h / 2], [w / 2, 12], [w - 13, h - 12]])) if (n && add("bush", X(u), Y(d))) n--;
+      if (rnd() < 0.4) shuffle([[w / 2 - 16, h / 2], [w / 2 + 16, h / 2 + 12], [w / 2, h - 30]]).some(([u, d]) => add(rnd() < 0.5 ? "dog" : "cat", X(u), Y(d)));
+    } else {
+      for (let y = y0 + 24, j = 0; y <= y0 + h - 24; y += 44, j++) for (let x = x0 + 24, i = 0; x <= x0 + w - 12; x += 44, i++) add((i + j) % 2 ? "bush" : "tree-small", x, y);
+    }
+  }
+
+  cityPark();
+  function cityPark() {
+    const x0 = park.x * 32, y0 = park.y * 32, w = park.w * 32, h = park.h * 32, area = { x: x0, y: y0, w, h };
+    const px = (park.x + (park.w >> 1)) * 32, py = (park.y + (park.h >> 1)) * 32; // where the paths cross
+    const taken = [];
+    // never on a tree tile
+    const add = (type, x, y) => {
+      const b = artBox(type, x, y);
+      if (!inside(b, area)) return false;
+      for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) if (ground[r * W + c] === TREES) return false;
+      return tryPut(taken, type, x, y);
+    };
+    for (const x of [px - 80, px + 112, x0 + 48, x0 + w - 48]) add("bench", x, py + 10);
+    for (const [x, y] of [[px - 14, py - 22], [px + 46, py + 54], [x0 + 16, y0 + 24], [x0 + w - 16, y0 + h - 24]]) add("lamp", x, y);
+    const spots = [];
+    for (let y = y0 + 16; y < y0 + h; y += 16) for (let x = x0 + 16; x < x0 + w; x += 16) spots.push([x, y]);
+    // trunk inside a tree cell, so the paths stay free; only canopies hang over them
+    let trees = 16;
+    for (const [c, r] of shuffle([...Array(park.w * park.h).keys()].map((i) => [park.x + i % park.w, park.y + Math.floor(i / park.w)]))) {
+      if (!trees || ground[r * W + c] !== TREES) continue;
+      (rnd() < 0.3 ? ["tree", "tree-small"] : ["tree-small"]).some((type) => {
+        const [, dy, , th] = PROP_BOX[type].solid;
+        const at = []; // every position that keeps the trunk in the cell
+        for (let x = c * 32 + 6; x <= c * 32 + 26; x += 4) for (let y = Math.ceil(r * 32 - dy); y <= r * 32 + 32 - dy - th; y += 4) at.push([x, y]);
+        if (!shuffle(at).some(([x, y]) => inside(artBox(type, x, y), area) && tryPut(taken, type, x, y))) return false;
+        trees--; return true;
+      });
+    }
+    for (const type of ["slide", "swing"]) shuffle(spots).some(([x, y]) => Math.abs(y - py - 16) > 40 && add(type, x, y));
+    let n = 12;
+    for (const [x, y] of shuffle(spots)) if (n && Math.abs(y - py - 16) > 24 && Math.abs(x - px - 16) > 24 && add("bush", x, y)) n--;
+  }
+
+  cityPlaza();
+  function cityPlaza() {
+    const x0 = plaza.x * 32, y0 = plaza.y * 32, x1 = x0 + plaza.w * 32, y1 = y0 + plaza.h * 32, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const taken = [], add = (type, x, y) => tryPut(taken, type, x, y);
+    add("statue", cx, cy);
+    for (const s of [-1, 1]) add("fountain", cx + s * 108, cy);
+    for (const x of [x0 + 18, x1 - 18]) for (const y of [y0 + 26, y1 - 26]) add("lamp", x, y);
+    for (const y of [y0 + 12, y1 - 12]) for (const d of [-132, -68, 68, 132]) add("bench", cx + d, y);
+    for (const x of [x0 + 18, x1 - 18]) for (const y of [cy - 30, cy + 30]) add("bench", x, y);
+    for (const x of [x0 + 56, x1 - 56]) add("cart", x, y1 - 48);
+    for (const [dx, dy] of [[-38, 24], [42, 34], [-16, 56], [22, 64], [-48, -30], [34, -48]]) add("pigeons", cx + dx, cy + dy);
+  }
+
+  // Barrio: the court's second goal and a ball, and a pet in some patios.
+  const court = barrio.find((o) => o.type === "court");
+  const taken = barrio.filter((o) => o.type === "wall" || (o.point && !o.properties.some((p) => p.name === "z"))).map((o) => (o.point ? artBox(o.type, o.x, o.y) : { x: o.x, y: o.y, w: o.width, h: o.height }));
+  tryPut(taken, "goal-back", court.x + court.width / 2, court.y + court.height - 20);
+  tryPut(taken, "ball", court.x + court.width / 2 + 24, court.y + court.height / 2 + 12);
+  for (const o of barrio.filter((p) => p.type === "patio")) {
+    if (rnd() >= 0.12) continue;
+    const type = rnd() < 0.5 ? "dog" : "cat", { w, h } = PROP_BOX[type];
+    for (let n = 0; n < 24; n++) if (tryPut(taken, type, o.x + 10 + int_(o.width - w - 2), o.y + 6 + int_(o.height - h))) break;
+  }
+  return uses;
+}
+
 export function makeCity(seed = 7) {
   const rnd = mulberry32(seed);
   const X = axis(rnd, 6, 12, 16, 2), Y = axis(rnd, 8, 8, 12, 3);
@@ -322,6 +491,10 @@ export function makeCity(seed = 7) {
 
   const objects = shopPass(seed, ground, bld, lots, empty, gidOf);
   const barrioObjects = barrioPass(seed, ground, bld, barrio, Y.blocks, gidOf);
+  const unbuilt = empty.filter((l) => { for (let r = l.y; r < l.y + l.h; r++) for (let c = l.x; c < l.x + l.w; c++) if (bld[at(c, r)]) return false; return true; }) // gas stations have a kiosk
+    .map((l) => ({ ...l, faces: facesOf(ground, bld, l), ground: ground[at(l.x, l.y)] }));
+  const block = ([i, j]) => ({ x: X.blocks[i].start, y: Y.blocks[j].start, w: X.blocks[i].size, h: Y.blocks[j].size });
+  const uses = lotPass(seed, ground, bld, unbuilt, block(park), block(plaza), barrioObjects.props);
   objects.push(...barrioObjects.shops);
   [...objects, ...barrioObjects.houses, ...barrioObjects.props].forEach((o, i) => { o.id = i + 1; });
 
@@ -349,7 +522,7 @@ export function makeCity(seed = 7) {
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));
   const tsj = { ...base, name: "city", image: "city_tiles.png" };
-  return { tmj, tsj, lots };
+  return { tmj, tsj, lots, uses, park: block(park), plaza: block(plaza) };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

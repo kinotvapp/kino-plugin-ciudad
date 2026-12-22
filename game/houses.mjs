@@ -1,5 +1,5 @@
 // The barrio's `houses` and `props` object layers turned into mesh input and collision rects. Pure.
-const RISE = 14, WALL_H = 14, DOOR_W = 12, DOOR_H = 18, GARAGE_W = 30, GARAGE_H = 20;
+const RISE = 14, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 18, GARAGE_W = 30, GARAGE_H = 20;
 const PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 1, LINE = 2;
 const PROPS_W = 1024, PROPS_Y = 1024, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 1024x2048 atlas
 
@@ -26,6 +26,11 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       solids.push({ x, y, w, h });
     } else if (type === "patio") {
       flat(x, y, x + w, y + h, PATIO_Z, atlas.patios[p.surface]);
+    } else if (type === "stripe") {
+      flat(x, y, x + w, y + h, LINE_Z, atlas.line);
+    } else if (type === "booth") {
+      boxes.push({ x0: x, y0: y, x1: x + w, y1: y + h, z0: 0, z1: BOOTH_H, top: atlas.roof[3], side: atlas.houseWalls[0] });
+      solids.push({ x, y, w, h });
     } else if (type === "court") {
       const x1 = x + w, y1 = y + h, line = (a, b, c, d) => flat(a, b, c, d, LINE_Z, atlas.line);
       flat(x, y, x1, y1, COURT_Z, atlas.court);

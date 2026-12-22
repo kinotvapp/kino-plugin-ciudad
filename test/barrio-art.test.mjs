@@ -7,7 +7,7 @@ function ctx() {
   const c = { canvas: {}, fillStyle: "", drawImage() {}, fillRect: (x, y, w, h) => fills.push([c.fillStyle, x, y, w, h]) };
   return { c, fills };
 }
-const barrio = (a) => [...a.houseWalls, ...a.houseRoofs, a.door, a.garage, a.fence, a.patios.grass, a.patios.tile, a.patios.earth, a.court, a.line];
+const barrio = (a) => [...a.houseWalls, ...a.houseRoofs, a.door, a.garage, a.fence, a.patios.grass, a.patios.tile, a.patios.earth, a.patios.soil, a.court, a.line];
 const old = (a) => [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props), a.crossV,
   ...Object.values(a.signs), ...Object.values(a.awnings), ...Object.values(a.awningsV), a.pump];
 
@@ -26,6 +26,11 @@ test("barrio cells: in the upper 1024 px of a 1024x2048 atlas, no overlap, and n
   }
   for (const [i, p] of all.entries()) for (const q of all.slice(i + 1))
     assert.ok(p.u1 < q.u0 || q.u1 < p.u0 || p.v1 < q.v0 || q.v1 < p.v0, "overlap");
+});
+
+test("the asphalt patio is the asphalt ground cell", () => {
+  const a = paintAtlas(ctx().c, 1024, 2048);
+  assert.equal(a.patios.asphalt, a.ground[0]);
 });
 
 test("house walls have a plain top band (gable ends sample it); house roofs are seamless", () => {

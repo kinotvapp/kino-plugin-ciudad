@@ -31,15 +31,14 @@ const GROUND = [
     r("#cfc7b4", 0, 0, N, N);
     for (let k = 0; k <= N; k += N / 4) { r("#b4ac98", 0, Math.min(k, N - 2), N, 2); r("#b4ac98", Math.min(k, N - 2), 0, 2, N); }
   },
-  (r) => { // trees: dark canopy blobs on grass, flat
-    r("#4f7d43", 0, 0, N, N);
-    for (let i = 0; i < 9; i++) { const x = (i * 43) % (N - 30), y = (i * 61) % (N - 30); r("#2f5a2c", x, y, 30, 30); r("#3d6e38", x + 5, y + 5, 16, 16); }
-  },
+  null, // 6, tree cells: painted as grass below, the canopies are props
   (r) => { // lot: packed earth and gravel
     r("#b39a74", 0, 0, N, N);
     for (let i = 0; i < 70; i++) r(i % 2 ? "#c4ad88" : "#9d8560", (i * 37) % N, (i * 53) % N, 3, 3);
   },
 ];
+
+GROUND[6] = GROUND[2];
 
 // The same crosswalk with vertical stripes, for vertical streets. Kept out of GROUND, whose indices are tile ids.
 const CROSS_V = (r) => {
@@ -200,6 +199,7 @@ const HOUSE_BITS = {
   earth: (r) => { r("#a07c55", 0, 0, N, N); for (let i = 0; i < 60; i++) r(i % 2 ? "#b39068" : "#876644", (i * 37) % (N - 3), (i * 53) % (N - 3), 3, 3); },
   court: (r) => { r("#3f8f6b", 0, 0, N, N); for (let i = 0; i < 40; i++) r("#48996f", (i * 43) % (N - 3), (i * 29) % (N - 3), 3, 3); },
   line: (r) => r("#f2f2ec", 0, 0, N, N),
+  soil: (r) => { r("#6e4a30", 0, 0, N, N); for (let y = 6; y < N; y += 24) { r("#4a3020", 0, y, N, 10); r("#86603f", 0, y + 10, N, 3); } }, // furrows
 };
 
 /** Paints the atlas into the top `size` x `size` px of the canvas; `height` is the full canvas height (v is relative to it). */
@@ -239,7 +239,7 @@ export function paintAtlas(ctx, size = 1024, height = size) {
   const houseWalls = all(HOUSE_WALLS), houseRoofs = all(HOUSE_ROOFS);
   const door = cell(HOUSE_BITS, "door");
   const { door: _, ...flats } = HOUSE_BITS;
-  const { garage, fence, grass, tile, earth, court, line } = quarters(flats);
+  const { garage, fence, grass, tile, earth, court, line, soil } = quarters(flats);
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth }, court, line };
+  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0] }, court, line };
 }

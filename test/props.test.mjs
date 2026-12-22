@@ -8,6 +8,9 @@ const PLAN = {
   tree: [3, 64, "w"], "tree-small": [3, 44, "w"], bush: [4, 26, "w"], pot: [1, 14, "w"], clothesline: [3, 46, "w"],
   tank: [2, 22, "w"], doghouse: [3, 22, "w"], table: [2, 34, "w"], bin: [2, 14, "w"], bench: [1, 30, "w"],
   bike: [3, 20, "h"], slide: [1, 48, "h"], swing: [1, 50, "w"], goal: [1, 56, "w"],
+  fountain: [1, 72, "w"], statue: [2, 44, "w"], cart: [3, 34, "w"], parasol: [3, 46, "w"], pigeons: [1, 24, "w"],
+  gym: [2, 24, "w"], mixer: [1, 42, "w"], lettuce: [2, 11, "w"], "goal-back": [1, 56, "w"], dog: [3, 18, "w"],
+  cat: [3, 11, "w"], moto: [3, 25, "h"], ball: [1, 7, "w"], lamp: [1, 44, "h"], car: [5, 48, "h"],
 };
 const png = readFileSync(new URL("../game/sprites/props.png", import.meta.url));
 const W = png.readUInt32BE(16), H = png.readUInt32BE(20);
@@ -39,8 +42,17 @@ test("uv boxes are inside the PNG and their own cell's 4 px gutter, without over
   assert.equal(used.size, cells.length, "one art per cell");
 });
 
+test("at most 64 cells", () => {
+  assert.ok(cells.length <= 64, `${cells.length}`);
+});
+
+test("the lamp's solid is the post base only, right of centre", () => {
+  const { w, h, solid } = PROPS.lamp;
+  assert.ok(solid.dx > 0 && solid.w < w / 2 && solid.h < h / 4);
+});
+
 test("solids sit inside the art box, only where the plan has one", () => {
-  const none = ["bush", "pot", "clothesline", "bike", "swing", "goal"];
+  const none = ["bush", "pot", "clothesline", "bike", "swing", "goal", "pigeons", "lettuce", "goal-back", "dog", "cat", "ball"];
   for (const [id, { w, h, solid }] of Object.entries(PROPS)) {
     if (none.includes(id)) { assert.equal(solid, null, id); continue; }
     assert.ok(solid.w > 0 && solid.h > 0, id);
