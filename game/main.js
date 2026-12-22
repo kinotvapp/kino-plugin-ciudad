@@ -261,7 +261,7 @@ const play = (() => {
     const dip = createDip({ rects: barrio.water });
     const tell = (what, p, by) => city.people.tell(what, p, by);
     const fight = createFight({ citizens, hitKino, tell, angry: (id) => city.people.angry(id, "kino") });
-    const brawls = createBrawls({ citizens, tell, isAngry: (id) => city.people.angry(id), nerveOf: (id) => city.people.who(id).nerve });
+    const brawls = createBrawls({ citizens, tell, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
     const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen });
     // What was kept, the drowned before the streets are filled. A storage that never answers is not waited for: unread, nothing is written over it.
     await Promise.race([Promise.all([clock.load(), memory.load(), people.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);

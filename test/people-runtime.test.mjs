@@ -32,6 +32,7 @@ const mate = settled.people[married][2], others = Object.keys(settled.people).ma
 test("who somebody is: their home, their address and whom they married, the same every time", () => {
   const { people } = city([married]), p = people.who(married);
   assert.equal(p.spouse, mate);
+  assert.deepEqual([people.kin(married, mate), people.kin(mate, married), people.kin(married, others[0]), people.kin(others[0], married)], [true, true, false, false]);
   assert.equal(p.lives.key, places.homeOf(married).zone);
   assert.ok(p.lives.address);
   assert.equal(people.who(married), p);

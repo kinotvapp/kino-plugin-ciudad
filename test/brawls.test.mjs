@@ -12,12 +12,12 @@ const NOWHERE = { x: -9000, y: -9000, w: 0, h: 0 };
 const copy = (e) => ({ ...e });
 
 // Real citizens, Kino's fight and the brawls, updated as main.js does. The first two people stand at a and b.
-function world({ rows = PLAZA, max = 2, seed = 1, dt = 10, angry = () => true, nerveOf = () => "brave", a = [400, 208], b = [434, 208], perSector = 2 } = {}) {
+function world({ rows = PLAZA, max = 2, seed = 1, dt = 10, angry = () => true, kin, nerveOf = () => "brave", a = [400, 208], b = [434, 208], perSector = 2 } = {}) {
   const cols = rows[0].length, kinds = grid(rows), area = { x: 0, y: 0, w: cols * 32, h: rows.length * 32 };
   const citizens = createCitizens({ cols, rows: rows.length, kinds, max, perSector, seed });
   citizens.fill(area);
   const w = { citizens, kinds, cols, area, seen: area, ms: 0, log: [], told: [], asked: 0, kino: { x: -5000, y: -5000, vx: 0, vy: 0, running: false, alive: true, dir: 0 } };
-  w.brawls = createBrawls({ citizens, isAngry: (id) => { w.asked++; return angry(id); }, nerveOf, seed, tell: (what, p, by) => w.told.push([what, p.id, by]) });
+  w.brawls = createBrawls({ citizens, isAngry: (id) => { w.asked++; return angry(id); }, kin, nerveOf, seed, tell: (what, p, by) => w.told.push([what, p.id, by]) });
   w.fight = createFight({ citizens, seed, hitKino: () => true, tell: (what, p, by = "kino") => w.told.push([what, p.id, by]) });
   w.p = citizens.at(0); w.q = citizens.at(1);
   w.stand = (p, x, y, ms = 5000) => { citizens.hold(p); p.x = x; p.y = y; citizens.release(p); p.wait = ms; };
@@ -151,6 +151,11 @@ test("one who is angry fights whoever they bump into, unless that one is shy; no
   assert.deepEqual([fights(18, false, false), fights(4, false, false)], [false, false], "calm");
   // The shy who are angry fight with who is angry too.
   assert.deepEqual([fights(38, true, true), fights(38, true, true, "shy", "shy"), fights(18, true, true, "shy", "shy")], [true, true, true]);
+});
+
+test("two who are married to each other never fight, however angry", () => {
+  const w = world({ kin: (a, b) => [w.p.id, w.q.id].includes(a) && [w.p.id, w.q.id].includes(b) });
+  w.run(1500, () => { w.stand(w.p, 400, 208); w.stand(w.q, 434, 208); assert.equal(w.brawls.active, false); });
 });
 
 test("not who has hardly any energy, nor who has just come round", () => {

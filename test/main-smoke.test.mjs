@@ -408,10 +408,12 @@ test("two who are angry fight: it is heard, one is out for half a minute, and bo
   const played = [], { sfx } = __g, { play } = sfx, scared = [], { update } = city.pigeons;
   sfx.play = (name, place) => { if (place && !name.startsWith("pass")) played.push(name); };
   city.pigeons.update = (dt, k, scares, area) => { scared.push(...scares.map((e) => e.type)); update(dt, k, scares, area); };
-  const { who } = city.people, asked = new Set();
+  const { who, kin } = city.people, asked = new Set(), pairs = [];
+  city.people.kin = (a, b) => (pairs.push(a, b), kin(a, b));
   city.people.who = (id) => (asked.add(id), who(id));
   assert.ok(until(() => p.by === "brawl" && q.by === "brawl", 200), "they do not fight");
-  city.people.who = who;
+  city.people.who = who; city.people.kin = kin;
+  assert.ok(pairs.includes(p.id) && pairs.includes(q.id), "nobody asks whether they are married");
   assert.ok(asked.has(p.id) && asked.has(q.id), "their nerve is not asked");
   const says = (o) => city.people.card(o.id).card.join(" | ");
   assert.match(says(p), new RegExp(`(peleando con|fighting with) ${who(q.id).first}`, "i"));

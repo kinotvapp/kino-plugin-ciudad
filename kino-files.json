@@ -22,8 +22,8 @@
     },
     {
       "path": "game/brawls.mjs",
-      "bytes": 9086,
-      "sha256": "2cd582b3082f99499e7da3029d2aa7a69950f783542ccef22088ff0680f486ea"
+      "bytes": 9172,
+      "sha256": "2c936f68e950d1e7d40025ae4ac1ef96f052914dcd3795076515472affeff7be"
     },
     {
       "path": "game/calendar.mjs",
@@ -217,8 +217,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 38969,
-      "sha256": "e6615aed74be4e4e241af3833d444a7a7fe8a60282f0ca85f45062c556b00b68"
+      "bytes": 39007,
+      "sha256": "045adff0ba643d2dd7298eab0f3ea6c2d4849edcfd933fa75b6b303ccf48ef70"
     },
     {
       "path": "game/memory.mjs",
@@ -242,8 +242,8 @@
     },
     {
       "path": "game/people.mjs",
-      "bytes": 8250,
-      "sha256": "4137fce1f659d3dbcce03ef39c738f747d651f9ed961874eada7c5bdba8db1b1"
+      "bytes": 8329,
+      "sha256": "15f09a3d2b508a76dc7468a73c40c85f48937dee5d573d1548f85f912eb44de2"
     },
     {
       "path": "game/pigeons.mjs",

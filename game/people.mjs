@@ -147,6 +147,8 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     mood: (id) => felt.get(id) ?? null,
     /** What changes the way they walk: "sad", "scared" (of Kino), "angry" (with Kino), or null. */
     manner: (id) => manners.get(id) ?? null,
+    /** Are they married to each other? */
+    kin: (a, b) => mateOf(a) === b,
     /** Would they fight now? Kino, if they are angry with him; else anybody, if anger is what shows. */
     angry: (id, by) => (by === "kino" ? !!manners.get(id)?.endsWith("angry") : felt.get(id) === "angry"),
     /** { card, mood } for card.mjs, or null when they are not there. */
