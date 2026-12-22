@@ -18,6 +18,9 @@ const V_ROUND = 70, ARC = 12, OUT = 59 * Math.PI / 180, BACK = 45 * Math.PI / 18
 // near one with its tail setting off and with its nose on the way back.
 const LOOK_MS = 600, LOOK_MORE = 900, AGAIN_MS = 150, ASK_MS = 10000, WAY = 24, SWEEP = 0.24, CLOSE = 18, KERB = 7;
 const HEAVY = 1, LIGHT = 2; // who cannot get past (avoid)
+// A halted car (halt) that stands in the way there stays if it could not roll on for GIVE_UP_MS. Told to drive on, it does after
+// START_MS: people who set foot on a crosswalk ahead while it was sure to stand (crossing.safe) are across by then.
+const GIVE_UP_MS = 1500, START_MS = 3500;
 // the cells around a turn cell, as (a, b): a steps along the old heading, b along the new one. The 8 next to it come
 // first; a long nose or tail reaches some of the 16 two cells out.
 const AROUND = [1, 0, -1, 0, 0, 1, 0, -1, 1, 1, -1, -1, 1, -1, -1, 1];
@@ -97,6 +100,10 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       // behind: held up by a parked thing, or going round one; look, goAt: ms stopped behind it, and when to try; shut: who
       // was in the way at the last try, -1 nobody; go: how far along the way round, -1 when not on one
       cls: vehicle.kind === "heavy" ? HEAVY : LIGHT, behind: false, look: 0, goAt: 0, shut: -1, go: -1, way: newWay(),
+      // halting: told to stop, and looking for where; halted: it stands, and is a parked thing for the others; stuck: ms it has not
+      // got on while halting; wake: ms until it drives on, -1 not told to; clear: it is
+      // in nobody's way there; pace: its cruise, which is 0 while it stands
+      halting: false, halted: false, stuck: 0, wake: -1, clear: false, pace: 0,
     });
   }
 
@@ -418,7 +425,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     leadAt = Infinity; leadCar = -1; leadThing = false;
     for (let j = 0; j < cars.length; j++) {
       const o = cars[j];
-      if (j === i || !o.placed) continue;
+      if (j === i || !o.placed || o.halted) continue; // a halted one is among the things
       const reach = look + o.vehicle.length / 2;
       if (Math.abs(o.tx - car.tx) > reach + half || Math.abs(o.ty - car.ty) > reach + half) continue;
       let x0 = car.tx, y0 = car.ty, s0 = 0, px = 0, py = 0, bend = 0;
@@ -600,7 +607,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (!leadThing) { car.look = 0; car.shut = -1; return Infinity; }
       car.behind = true;
       const stop = Math.sqrt(2 * BRAKE * Math.max(0, room - car.speed * step)); // never closer than GAP, or the turn out would not clear it
-      if (car.cls === HEAVY || room > 4 || room < -1.5 || car.speed >= SLOW) return stop;
+      if (car.cls === HEAVY || car.halting || room > 4 || room < -1.5 || car.speed >= SLOW) return stop;
       if (car.look === 0) car.goAt = LOOK_MS + LOOK_MORE * rng();
       car.look += step * 1000;
       if (car.look >= car.goAt) { car.goAt = car.look + AGAIN_MS; goRound(car, i); }
@@ -804,7 +811,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     findRing(camX, camY, keepR, placeR);
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
-      if (car.placed && Math.hypot(car.x - camX, car.y - camY) > keepR) {
+      if (car.placed && !car.halted && !car.halting && Math.hypot(car.x - camX, car.y - camY) > keepR) { // a halted one is the caller's (remove)
         releaseAll(car, i); car.placed = false; car.x = car.y = -1e9;
       }
       if (!car.placed) place(car, i, camX, camY, keepR, placeR);
@@ -812,6 +819,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
       if (!car.placed) { car.blockedByKino = false; car.kinoMs = 0; continue; }
+      if (car.halted) { if (car.wake >= 0) wakeUp(car, i, dt * 1000); continue; }
       car.held = car.behind = false; car.blk = -1;
       const len = car.vehicle.length, hx = car.hx, hy = car.hy;
       const room = leadRoom(car, i, len + GAP + (car.speed * car.speed) / (2 * BRAKE));
@@ -857,6 +865,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       }
       car.kinoMs = !kino ? 0 : car.speed < SLOW ? car.kinoMs + dt * 1000 : car.kinoMs;
       car.blockedByKino = kino;
+      if (car.halting) target = Math.min(target, car.stuck >= GIVE_UP_MS || clearAt(car, brakeDist(car.speed)) ? 0 : V_TURN);
       if (car.speed < target) car.speed = Math.min(target, car.speed + ACCEL * dt);
       else car.speed = Math.max(target, car.speed - BRAKE * dt);
 
@@ -898,7 +907,83 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (car.nsw) releaseSwing(car, i, false);
       if (signals) countRedEntry(car, len);
       pose(car);
+      if (car.halting) settle(car, i, dt * 1000);
     }
+  }
+
+  // --- a car told to stop where it is (halt) ---
+  // where nobody should stand: junctions, crosswalks at a light, and the cells a bend swings bodies through
+  const bad = new Uint8Array(size);
+  for (let n = 0; n < nodes.length; n++) {
+    if (noSpawn[cellOf(n)]) bad[cellOf(n)] = 1;
+    if (!inJ[cellOf(n)]) for (const m of nodes[n].next) if (cellOf(m) === cellOf(n)) {
+      bad[cellOf(n)] = 1;
+      for (const mask of swings.values()) for (let s2 = 0; s2 < NEAR; s2++) { const k = mask & (1 << s2) ? swept(n, m, s2) : -1; if (k >= 0) bad[k] = 1; }
+    }
+  }
+  // a crosswalk goes on over the lanes that leave the junction
+  if (signals) for (const j of signals.junctions) for (const { dir, stopNodes: [stop] } of j.approaches) {
+    let deep = -1;
+    for (let m = stop; m >= 0 && !inJ[cellOf(m)]; m = straightNext(m)) deep++;
+    for (const x of j.cells) {
+      let m = lanes.at(x.c, x.r, (dir + 2) % 4);
+      while (m >= 0 && inJ[cellOf(m)]) m = straightNext(m);
+      for (let k = 0; k < deep && m >= 0; k++, m = straightNext(m)) bad[cellOf(m)] = 1;
+    }
+  }
+  // would the body stand clear of those if it stopped d further on?
+  function clearAt(car, d) {
+    if (car.go >= 0 || car.arc || (stopOf && stopOf[car.from] >= 0)) return false; // off its line, or past a stop line
+    const tail = d - car.vehicle.length / 2 - 2, nose = d + car.vehicle.length / 2 + 2; // cell edges along the route, from the track point
+    let s = Math.hypot(cx(car.to) - car.tx, cy(car.to) - car.ty);
+    if (bad[car.cf] && s - seg(car.from, car.to) + half > tail) return false;
+    for (let q = 0; q < car.ntail; q++) if (bad[car.tailK[q]] && half - car.tailD[q] > tail) return false;
+    for (let q = -1; q < PLAN; q++) {
+      const n = q < 0 ? car.to : car.ahead[q];
+      if (q >= 0) s += seg(q > 0 ? car.ahead[q - 1] : car.to, n);
+      if (s - half >= nose) return true;
+      if (bad[cellOf(n)] && s + half > tail) return false;
+    }
+    return true;
+  }
+  // It stands: from now on a parked thing. In a good place it gives back all it held; where it could not roll on it keeps its
+  // way out, or whoever took it would shut it in there.
+  function settle(car, i, ms) {
+    car.stuck = car.speed < 5 ? car.stuck + ms : 0;
+    if (car.speed > 0) return;
+    car.clear = clearAt(car, 0);
+    if (!car.clear && car.stuck < GIVE_UP_MS) return;
+    if (car.clear) {
+      const n = car.nres;
+      car.nres = 0; car.boxS = -1;
+      for (let q = 0; q < n; q++) drop(car, i, cellOf(car.ahead[q]));
+      if (car.nsw) releaseSwing(car, i, true);
+      letGo(car, i);
+    }
+    car.halting = false; car.halted = true; car.wake = -1;
+    car.pace = car.cruise; car.cruise = 0; // sure to stand, for who wants to cross ahead of it
+    car.held = car.behind = car.blockedByKino = false; car.blk = car.lead = car.shut = -1; car.wait = car.look = car.kinoMs = 0;
+    renew();
+  }
+  const under = (car, q) => (q === -2 ? car.cf : q === -1 ? car.ct : car.tailK[q]); // the cells it stands on, q from -2
+  const letGo = (car, i) => { for (let q = -2; q < car.ntail; q++) free(i, under(car, q)); };
+  // Told to drive on: it takes the cells it stands on, so that nobody else sets off round it; who is on their way round holds them
+  // until they have passed. The one waiting behind it may have some of those under its tail: that one waits for it, not the other
+  // way round. Then it is back among the cars.
+  function wakeUp(car, i, ms) {
+    let mine = true;
+    for (let q = -2; q < car.ntail; q++) {
+      const k = under(car, q), o = owner[k];
+      if (o === 0) owner[k] = i + 1; else if (o !== i + 1 && !(cars[o - 1].behind && cars[o - 1].go < 0)) mine = false;
+    }
+    car.wake = Math.max(0, car.wake - ms);
+    if (car.wake > 0 || !mine) return;
+    stand(car);
+    renew();
+  }
+  function stand(car) { // no more halted, or going to be
+    if (car.halted) car.cruise = car.pace;
+    car.halting = car.halted = false; car.stuck = 0; car.wake = -1;
   }
 
   // The cars holding car i back (each one's blocker, else the car it follows; behind a parked thing, who shuts the way round it)
@@ -908,7 +993,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     let j = cars[i].blk;
     for (let g = 0; g < cars.length && j >= 0 && j !== i; g++) {
       const o = cars[j];
-      if (o.speed >= SLOW || o.blockedByKino || (o.behind && o.shut < 0)) return true;
+      if (o.speed >= SLOW || o.blockedByKino || o.halted || (o.behind && o.shut < 0)) return true;
       const next = o.behind ? o.shut : o.blk >= 0 ? o.blk : o.lead;
       if (next < 0) return o.held;
       j = next;
@@ -931,7 +1016,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   // snap car i to node n heading for `to`, then `after` (tests and scripted scenes)
   function put(i, x, y, n, to, after) {
     const car = cars[i];
-    releaseAll(car, i);
+    remove(car);
     car.tx = x; car.ty = y;
     start(car, i, n, to, after);
   }
@@ -954,7 +1039,15 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
    * junction, or a bus stops with its tail in it; and 12 cells or more from one on the other side of the street: nearer, the two
    * may close it both ways while they stand. */
   function setParked(list) {
+    parked = list.map(({ x, y, w, h, angle }) => ({ x, y, w, h, angle }));
+    renew();
+  }
+  let parked = [];
+  // the things in the road: those of setParked and the halted cars
+  function renew() {
     things.length = 0; block.fill(0); avoid.fill(0); beside.fill(0);
+    const list = parked.slice();
+    for (const c of cars) if (c.halted) list.push({ x: c.x, y: c.y, w: c.vehicle.length, h: c.vehicle.width, angle: c.angle });
     for (const p of list) {
       const hx = Math.abs(Math.sin(p.angle)), hy = Math.abs(Math.cos(p.angle)), ex = (p.w * hx + p.h * hy) / 2, ey = (p.w * hy + p.h * hx) / 2;
       const t = { x: p.x, y: p.y, ex, ey, box: { x: p.x - ex, y: p.y - ey, w: ex * 2, h: ey * 2 }, cells: [] };
@@ -1000,8 +1093,27 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     }
   }
 
+  /** The car brakes and stays (car.halted) until resume() or remove(); the others go round it as round one of setParked. In a
+   * junction, on a crosswalk at a light, in a bend or out of its lane it first rolls on to where it is out of the way, unless it
+   * gets nowhere for GIVE_UP_MS: then it stands there. Far from the camera it is not taken off: that is up to the caller. */
+  function halt(car) {
+    if (car.placed && !car.halted) { car.halting = true; car.stuck = 0; }
+    if (!car.halted || car.wake < 0) return;
+    car.wake = -1; car.cruise = 0; // it was about to drive on
+    if (car.clear) letGo(car, cars.indexOf(car));
+  }
+  /** It drives on: at once if it had not come to stand, else in START_MS and when nobody is on their way round it. */
+  function resume(car) { if (car.halted) { if (car.wake < 0) { car.wake = START_MS; car.cruise = car.pace; } } else stand(car); }
+  /** Off the street, to be placed again elsewhere out of sight, like any other car. */
+  function remove(car) {
+    const was = car.halted;
+    stand(car); releaseAll(car, cars.indexOf(car));
+    car.placed = false; car.x = car.y = -1e9; car.speed = 0;
+    if (was) renew();
+  }
+
   /** Kino's box { x, y, w, h } (read each update, kept by reference), or null while he is off. */
   const setObstacle = (box) => { ob = box; };
 
-  return { cars, update, put, stats, setObstacle, setParked };
+  return { cars, update, put, stats, setObstacle, setParked, halt, resume, remove };
 }
