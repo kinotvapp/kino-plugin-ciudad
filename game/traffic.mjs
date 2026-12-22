@@ -2,10 +2,12 @@ import { DIR } from "./lanes.mjs";
 import { carOverlaps } from "./hit.mjs";
 
 const CRUISE = { car: 150, moto: 170, heavy: 110 };
-const ACCEL = 120, BRAKE = 400, STOP_BRAKE = BRAKE / 2, GAP = 20, V_TURN = 60, TRIES = 20, MAX_DT = 100, BREAK_MS = 20000, SLOW = 20, AHEAD = 3;
+const ACCEL = 120, BRAKE = 400, STOP_BRAKE = BRAKE / 2, GAP = 20, V_TURN = 60, TRIES = 3, MAX_DT = 100, BREAK_MS = 20000, SLOW = 20, AHEAD = 3;
 // PLAN: route nodes known ahead (a stop line, its junction and the cells after it are held in one go);
 // TAILS: cells behind the last node that a long body still covers
 const PLAN = 24, TAILS = 4, QUEUE = 320;
+// AREA: side, in cells, of the squares the nodes are listed by, to place cars near the camera
+const AREA = 8;
 // Going round a vehicle that stands in the lane (setParked). The rear axle, AXLE of the length behind the centre, follows two
 // arcs out and two back: the first tight (ARC) up to a heading of OUT or BACK, the second as wide as the shift asks for. From
 // GAP behind, that takes any car past anything as wide as a bus with some of CLEAR left, no corner more than 7 u over the kerb.
@@ -728,9 +730,30 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     pose(car);
   }
 
+  // The nodes listed square by square: those of square a are inArea[areaAt[a]] to inArea[areaAt[a + 1] - 1]. Cars are placed on
+  // nodes drawn from the squares the ring round the camera touches (ring, nring; ringNodes in all), each as likely as any
+  // other, so how soon the fleet is there does not depend on how big the city is.
+  const across = Math.ceil(cols / AREA), down = Math.ceil(lanes.rows / AREA), areaAt = new Int32Array(across * down + 1), inArea = new Int32Array(nodes.length), ring = new Int32Array(across * down);
+  const areaOf = (n) => Math.floor(nodes[n].r / AREA) * across + Math.floor(nodes[n].c / AREA);
+  for (let n = 0; n < nodes.length; n++) areaAt[areaOf(n) + 1]++;
+  for (let a = 0; a < ring.length; a++) areaAt[a + 1] += areaAt[a];
+  for (let n = nodes.length - 1, left = areaAt.slice(1); n >= 0; n--) inArea[--left[areaOf(n)]] = n;
+  let nring = 0, ringNodes = 0;
+  function findRing(camX, camY, keepR, placeR) {
+    const side = AREA * tile, c1 = Math.min(across - 1, Math.floor((camX + keepR) / side)), r1 = Math.min(down - 1, Math.floor((camY + keepR) / side));
+    nring = ringNodes = 0;
+    for (let r = Math.max(0, Math.floor((camY - keepR) / side)); r <= r1; r++) for (let c = Math.max(0, Math.floor((camX - keepR) / side)); c <= c1; c++) {
+      const dx = Math.abs((c + 0.5) * side - camX), dy = Math.abs((r + 0.5) * side - camY), a = r * across + c, n = areaAt[a + 1] - areaAt[a];
+      if (n === 0 || Math.hypot(Math.max(0, dx - side / 2), Math.max(0, dy - side / 2)) > keepR || Math.hypot(dx + side / 2, dy + side / 2) < placeR) continue;
+      ring[nring++] = a; ringNodes += n;
+    }
+  }
+
   function place(car, i, camX, camY, keepR, placeR) {
-    for (let t = 0; t < TRIES; t++) {
-      const n = (rng() * nodes.length) | 0;
+    for (let t = 0; t < TRIES && ringNodes > 0; t++) {
+      let k = (rng() * ringNodes) | 0, a = 0;
+      for (let n; k >= (n = areaAt[ring[a] + 1] - areaAt[ring[a]]); a++) k -= n;
+      const n = inArea[areaAt[ring[a]] + k];
       const x = cx(n), y = cy(n), d = Math.hypot(x - camX, y - camY);
       if (d < placeR || d > keepR || (car.vehicle.kind === "heavy" && !heavyOk[n]) || avoid[n] & car.cls) continue;
       let ok = true;
@@ -769,6 +792,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       const c0 = Math.floor(ob.x / tile), c1 = Math.ceil((ob.x + ob.w) / tile) - 1, r0 = Math.floor(ob.y / tile), r1 = Math.ceil((ob.y + ob.h) / tile) - 1;
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (c >= 0 && r >= 0 && c < cols && r < lanes.rows && seen[r * cols + c] === 1) obOn = true;
     }
+    findRing(camX, camY, keepR, placeR);
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
       if (car.placed && Math.hypot(car.x - camX, car.y - camY) > keepR) {

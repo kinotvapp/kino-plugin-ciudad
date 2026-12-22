@@ -128,6 +128,26 @@ test("placement gives up", () => {
   assert.ok(near < 30 && near <= 3, `near ${near}`);
 });
 
+// one lane on the left, four on the right, straight and long: any node of the ring takes a car
+test("cars are placed in the ring round the camera, on any of its nodes alike", () => {
+  const N = 200, at = [2, 20, 21, 22, 23], long = at.flatMap((c, k) => Array.from({ length: N }, (_, r) => ({ c, r, dir: 2, next: [k * N + (r + 1) % N], prev: [k * N + (r + N - 1) % N] })));
+  const L = { nodes: long, cols: 40, rows: N, at: () => -1 }, X = 12 * T, Y = 100 * T, PLACE = 12 * T, KEEP = 40 * T, inRing = (n) => { const d = Math.hypot(n.c * T + 16 - X, n.r * T + 16 - Y); return d >= PLACE && d <= KEEP; };
+  const parts = new Map(), part = (c, r) => `${c}:${Math.floor(r / 10)}`; // ten nodes of a lane: how many are in the ring, how many cars they got
+  for (const n of long) if (inRing(n)) { const p = parts.get(part(n.c, n.r)) ?? { nodes: 0, cars: 0 }; p.nodes++; parts.set(part(n.c, n.r), p); }
+  let placed = 0;
+  for (let seed = 1; seed <= 6000; seed++) {
+    const tr = createTraffic({ lanes: L, tile: T, vehicles: [vehicles[0]], count: 1, seed }), car = tr.cars[0];
+    tr.update(0, X, Y, KEEP, PLACE);
+    if (!car.placed) continue;
+    placed++;
+    assert.ok(inRing({ c: (car.x - 16) / T, r: (car.y - 16) / T }), `placed at ${car.x / T},${car.y / T}`);
+    parts.get(part(Math.floor(car.x / T), Math.floor(car.y / T))).cars++;
+  }
+  assert.ok(placed > 4000, `placed ${placed}`);
+  const each = placed / [...parts.values()].reduce((sum, p) => sum + p.nodes, 0);
+  for (const [k, p] of parts) assert.ok(Math.abs(p.cars - each * p.nodes) <= 4 * Math.sqrt(each * p.nodes), `${k}: ${p.cars} cars on ${p.nodes} nodes, ${(each * p.nodes).toFixed(1)} expected`);
+});
+
 test("the vehicle mix follows the spawn weights (missing weight counts as 1)", () => {
   const table = [{ id: "a", kind: "car", length: 48, width: 24, weight: 9 }, { id: "b", kind: "car", length: 48, width: 24, weight: 1 }];
   const pick = (seed) => createTraffic({ lanes, tile: T, vehicles: table, count: 200, seed }).cars.map((c) => c.vehicle.id).join();

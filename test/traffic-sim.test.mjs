@@ -296,6 +296,30 @@ test("portrait screen: no car is placed inside the view, and the fleet stays mos
   assert.ok(placedSum / frames >= 0.7 * count, `mean placed ${(placedSum / frames).toFixed(1)}`);
 });
 
+// The city, and two by two copies of it with the camera in the first: as many cars, although it has four times the nodes.
+test("the fleet round the camera does not depend on how big the city is", () => {
+  const four = (f) => (c, r) => c >= 0 && r >= 0 && c < cols * 2 && r < rows * 2 && f(c % cols, r % rows), big = buildLanes(cols * 2, rows * 2, four(laneRoad(map)));
+  const cities = [{ lanes, signals }, { lanes: big, signals: buildSignals(big, cols * 2, rows * 2, four((c, r) => gid(c, r) === 3)) }], view = { x: 0, y: 0, w: 0, h: 0 };
+  assert.ok(big.nodes.length > 3.9 * nodes.length);
+  for (const [aspect, count] of [[1080 / 2400, 20], [2400 / 1080, 40]]) {
+    const mean = cities.map((city) => {
+      let sum = 0, frames = 0;
+      for (let k = 0; k < 6; k++) {
+        const { c, r } = signals.junctions[Math.floor((k + 0.5) * signals.junctions.length / 6)].cells[0];
+        clampCamera(view, c * T + 16, r * T + 16, Z_RUN, FOV, aspect, cols * T, rows * T);
+        const half = Math.hypot(view.w, view.h) / 2, tr = createTraffic({ ...city, tile: T, vehicles: VEHICLES, count, seed: k + 1 });
+        for (let t = 0; t < 45000; t += STEP) {
+          tr.update(STEP, view.x, view.y, keepRadius(half), placeRadius(half), t);
+          if (t >= 10000) { frames++; for (const car of tr.cars) if (car.placed) sum++; }
+        }
+      }
+      return sum / frames;
+    });
+    if (FULL) console.log(`fleet of ${count}: ${mean.map((x) => x.toFixed(2))}`);
+    assert.ok(Math.abs(mean[0] - mean[1]) <= 0.04 * count, `${count} cars: ${mean[0].toFixed(2)} placed, ${mean[1].toFixed(2)} in the big city`);
+  }
+});
+
 // Kino stands in a lane for a minute (mid-block before a light, and inside a junction), then walks off: cars stop for him
 // (none touches him), nothing overlaps, the breaker never fires, and traffic recovers once he is gone.
 function kinoCaused(tr, c) {
