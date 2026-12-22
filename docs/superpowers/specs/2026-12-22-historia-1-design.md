@@ -65,7 +65,7 @@ congelado. Celdas en columna,fila.
 | Personaje | Id | Quién es hoy en la ciudad | En la historia [P] | Dónde se encuentra |
 |---|---|---|---|---|
 | **Angie Bohórquez Torres**, 28 | 4237 | Dueña de una librería, soltera, "buena para escuchar", sueña con conocer el mar | **Ella** | Librería, Carrera 15 # 12-08 (280,140) |
-| **Dayana Sánchez Mendoza**, 31 | 1662 | Busca trabajo de ingeniera de sistemas | Excompañera de Kino, despedida el mismo día | Su puerta: `places.homeOf(1662).door` |
+| **Dayana Sánchez Mendoza**, 31 | 1662 | Busca trabajo de ingeniera de sistemas | Excompañera de Kino, despedida el mismo día | Frente a su casa: `x, y` de `places.homeOf(1662)` |
 | **Olga Lucía Mejía Murillo**, 40 | 2162 | Dueña de un taller de mecánica | Le arrienda una pieza a Kino. En la entrega 3, su taller compra los carros | Su puerta (228,71); taller (236,66) |
 | **Carlos Arbeláez Rodríguez**, 56 | 2416 | Tendero | El primer trabajo honesto | Tienda (230,66) |
 | **Ómar Camacho Rojas**, 52 | 1936 | Farmaceuta, desconfiado y orgulloso | **Don Ómar**, prestamista gota a gota | Droguería (288,61) |
@@ -78,7 +78,8 @@ congelado. Celdas en columna,fila.
 Kino vive en la casa de Olga Lucía. No se agrega ninguna casa.
 
 La puerta de Dayana no se fija por celda: el dueño aprobó rehacer las calles de La Candelaria (celdas 200-300 por 0-57) y puede cambiarle la
-casa y la dirección. Al programar se lee de `places.homeOf(1662)`.
+casa y la dirección. Al programar se lee de `places.homeOf(1662)`: sus `x, y` son la celda del andén donde se sale a la calle; `door` puede
+quedar a dos celdas, donde no se llega a pie.
 
 Las celdas de los puestos son donde se para quien vende, según `places.postOf(id)`; al programar se leen de ahí. Los cambios de mapa se le
 piden a la sesión "Planificación de tipos de tiendas y negocios". Los carros robados se venden parando en el carril junto al taller
