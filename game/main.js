@@ -14,6 +14,7 @@ import { FOV, Z_WALK, Z_RUN, kinoDrawSize, placeRadius, keepRadius } from "./cam
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
 import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
 import { cityKinds, createCitizens, cellOf, mirrored } from "./citizens.mjs";
+import { createCrossing } from "./crossing.mjs";
 import { createWalker } from "./walker.mjs";
 import { solidGrid, moveBox, isSolidCell } from "./collide.mjs";
 import { createScaler } from "./res-scale.mjs";
@@ -164,7 +165,10 @@ const play = (() => {
       for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
       nc.putImageData(img, 0, 0); noise.push(n);
     }
-    const citizens = createCitizens({ cols, rows, kinds: cityKinds(map) });
+    const crossing = createCrossing({ lanes, signals, cols, rows, isCross: (c, r) => map.tileAt("ground", c, r)?.id === 3 });
+    // Asked while people walk (never during load), so city is set and its clock is the one the lights and traffic run on.
+    const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);
+    const citizens = createCitizens({ cols, rows, kinds: cityKinds(map), mayCross });
     citizens.limit = Math.round(MAX_CITIZENS * scaler.scale);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     city = { citizens, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
