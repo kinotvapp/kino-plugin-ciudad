@@ -1,16 +1,25 @@
-"""Cut the 8 Kino source sheets into tools/kino/kino-sheet.png (5 cols x 8 rows of 64x64).
+"""Cut the 8 Kino source sheets into tools/kino/kino-sheet.png (5 cols x 8 rows of 64x64),
+and the fight poses into tools/kino/kino-fight-sheet.png: cell i = dir * 5 + k at column i % 11, row i // 11;
+k = guard, punch, kick, hurt, down. Each kino-fight-<dir>.png is a row of those 5 figures; a missing one falls back.
 
 Usage: python tools/cut_kino.py [--check]
 """
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, PngImagePlugin
+sys.dont_write_bytecode = True  # no tools/__pycache__ from the import below
+from make_citizens import MARKERS
 
 ROOT = Path(__file__).resolve().parent.parent
 DIRS = ["s", "se", "e", "ne", "n", "no", "o", "so"]  # row order = direction index
 OUT = ROOT / "tools" / "kino" / "kino-sheet.png"
 CELL, COLS, FEET = 64, 5, 60
+FIGHT_OUT = ROOT / "tools" / "kino" / "kino-fight-sheet.png"
+FIGHT_COLS, FIGHT_ROWS = 11, 4
+# direction -> (file direction, mirrored) to try when it has no kino-fight file of its own
+BORROW = {"se": ("e", False), "ne": ("e", False), "o": ("e", True), "so": ("e", True), "no": ("ne", True)}
+WALK_FRAMES = (0, 1, 3, 0, 0)  # s and n without art: walking frames for guard, punch, kick, hurt, down
 EMPTY, MIN_AREA = 16, 200  # alpha <= EMPTY is empty; smaller specks are not figures
 
 
@@ -40,6 +49,75 @@ def figures(path):
     return out
 
 
+def feet_middle(g):
+    """x of the middle of what stands on the ground: the opaque span of the figure's bottom tenth. That is both feet in a
+    two-footed pose, and only the standing foot in the kick and the hurt."""
+    a = np.asarray(g)[:, :, 3] >= 128
+    ys = np.where(a.any(axis=1))[0]
+    xs = np.where(a[ys[-1] + 1 - max(2, (ys[-1] + 1 - ys[0]) // 10):].any(axis=0))[0]
+    return (xs[0] + xs[-1] + 1) / 2
+
+
+def fight_source(d):
+    """(file, mirrored) a direction is drawn from, or None for the walking cells."""
+    path = ROOT / "tools" / "kino" / f"kino-fight-{d}.png"
+    if path.exists():
+        return path, False
+    if d not in BORROW:
+        return None
+    other, flip = BORROW[d]
+    found = fight_source(other)
+    return found and (found[0], found[1] != flip)
+
+
+def body_middle(g):
+    """x of the middle of the whole figure: what a fallen one is aligned by."""
+    box = g.getchannel("A").point(lambda v: 255 if v >= 128 else 0).getbbox()
+    return (box[0] + box[2]) / 2
+
+
+def fight_cells(walk):
+    """The 40 fight cells in order, and for each how many px right of where it is drawn it belongs (dx)."""
+    cells, dx, cut = [], [], {}
+    for r, d in enumerate(DIRS):
+        idle = walk.crop((0, r * CELL, CELL, (r + 1) * CELL))
+        box = idle.getchannel("A").point(lambda v: 255 if v >= 128 else 0).getbbox()
+        source = fight_source(d)
+        own = ROOT / "tools" / "kino" / f"kino-fight-{d}.png"
+        if source is None or source[0] != own:
+            used = "walking cells" if source is None else source[0].name + (" mirrored" if source[1] else "")
+            print(f"fallback: kino {d} uses {used}")
+        if source is None:
+            for pose, frame in enumerate(WALK_FRAMES):
+                cell = walk.crop((frame * CELL, r * CELL, (frame + 1) * CELL, (r + 1) * CELL))
+                if pose == 4:  # flat on the ground
+                    f = cell.crop(cell.getbbox()).transpose(Image.ROTATE_90)
+                    cell = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
+                    cell.alpha_composite(f, ((CELL - f.width) // 2, FEET - f.height))
+                # A walking frame already stands where walking draws it. Its lifted foot must not move him, so no dx.
+                dx.append(round(body_middle(idle) - body_middle(cell)) if pose == 4 else 0)
+                cells.append(cell)
+            continue
+        path, flip = source
+        row = cut[path] = cut.get(path) or figures(path)
+        if flip:
+            row = [f.transpose(Image.FLIP_LEFT_RIGHT) for f in row]
+        k = (box[3] - box[1]) / row[0].height
+        for pose, f in enumerate(row):
+            kf = min(k, FEET / f.height, (CELL - 2) / f.width)  # must fit inside the cell
+            if kf < k:
+                print(f"kino {d}: a figure shrunk to {kf / k:.3f} to fit")
+            g = f.resize((max(1, round(f.width * kf)), max(1, round(f.height * kf))), Image.LANCZOS)
+            middle = body_middle if pose == 4 else feet_middle
+            wanted = round(middle(idle) - middle(g))
+            x = min(max(wanted, 1), CELL - 1 - g.width)  # a wide blow does not fit where it belongs: dx says by how much
+            dx.append(wanted - x)
+            cell = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
+            cell.alpha_composite(g, (x, max(FEET, g.height + 1) - g.height))  # a 60 px one stays off the top border
+            cells.append(cell)
+    return cells, dx
+
+
 def build():
     rows = [figures(ROOT / "tools" / "kino" / f"kino-{d}.png") for d in DIRS]
     frames = [f for r in rows for f in r]
@@ -53,6 +131,14 @@ def build():
     OUT.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(OUT)
     print(f"wrote {OUT} scale={k:.4f}")
+    fight = Image.new("RGBA", (FIGHT_COLS * CELL, FIGHT_ROWS * CELL), (0, 0, 0, 0))
+    cells, dx = fight_cells(sheet)
+    for i, cell in enumerate(cells):
+        fight.alpha_composite(cell, (i % FIGHT_COLS * CELL, i // FIGHT_COLS * CELL))
+    info = PngImagePlugin.PngInfo()
+    info.add_text("dx", ",".join(map(str, dx)))  # read by cut_cars.py
+    fight.save(FIGHT_OUT, pnginfo=info)
+    print(f"wrote {FIGHT_OUT}")
 
 
 def check():
@@ -68,10 +154,31 @@ def check():
             cx, bottom = (xs[0] + xs[-1] + 1) / 2, ys[-1] + 1
             assert abs(cx - 32) <= 3, f"r{r} c{c} centre x {cx}"
             assert abs(bottom - FEET) <= 1, f"r{r} c{c} bottom {bottom}"
+    fight = np.asarray(Image.open(FIGHT_OUT).convert("RGBA"))
+    assert fight.shape == (FIGHT_ROWS * CELL, FIGHT_COLS * CELL, 4), fight.shape
+    markers = np.array([[int(m[i:i + 2], 16) for i in (1, 3, 5)] for m in MARKERS])
+    for i in range(FIGHT_COLS * FIGHT_ROWS):
+        x, y = i % FIGHT_COLS * CELL, i // FIGHT_COLS * CELL
+        cell = fight[y:y + CELL, x:x + CELL]
+        a = cell[:, :, 3]
+        if i >= len(DIRS) * COLS:
+            assert not a.any(), f"fight cell {i} should be empty"
+            continue
+        assert (a >= 128).any(), f"empty fight cell {i}"
+        bottom = np.where((a >= 128).any(axis=1))[0][-1] + 1
+        assert abs(bottom - FEET) <= 1, f"fight cell {i} bottom {bottom}"
+        solid = a >= 128
+        assert not (solid[0].any() or solid[-1].any() or solid[:, 0].any() or solid[:, -1].any()), f"fight cell {i} touches a border"
+        opaque = cell[a >= 200][:, :3].astype(int)
+        assert not (np.abs(opaque[:, None, :] - markers[None]) <= 12).all(axis=2).any(), f"fight cell {i} has a marker colour"
     print("check ok")
 
 
 if __name__ == "__main__":
-    build()
-    if "--check" in sys.argv:
+    if "--check" not in sys.argv:
+        build()
+    else:
+        before = (OUT.read_bytes(), FIGHT_OUT.read_bytes())
+        build()
+        assert before == (OUT.read_bytes(), FIGHT_OUT.read_bytes()), "outputs were stale"
         check()
