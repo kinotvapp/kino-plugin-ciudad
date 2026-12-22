@@ -30,3 +30,12 @@ always along the same route". Long red articulated buses on their own lanes in t
 - Kino: walks in by the turnstile, waits, boards when the doors open; the camera follows the bus; or fast travel between stations.
 - Bodies: an articulated bus is two sprites (front, rear) joined at the bellows, about 5.5 cells long and 1 wide.
 - Name: the owner decides whether the published game uses the real name.
+
+## Agreed with the session "Habitantes de la ciudad"
+
+- lanes.mjs and signals.mjs are changed here, on a branch that merges after their dodging work (tra-t1); traffic.mjs is theirs.
+- Crosswalks of a 5-cell avenue: the median cell is ground id 1 (a refuge, no solids), the two cells on each side id 3: people cross in
+  two goes and walk into the station from there. 3-cell avenues keep id 3 across.
+- No double-parked cars and no stops of ordinary buses in the car lanes of Caracas and Carrera 30.
+- The big buses are a fixed array updated in place: x, y, angle, placed, speed, vehicle.length, vehicle.width.
+- About 6 cells long: the phone in portrait shows 12-16 cells across.
