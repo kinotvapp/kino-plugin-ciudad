@@ -19,7 +19,7 @@ import { DIR } from "./lanes.mjs";
 
 const TICK = 50, WARM = 300000, H = TICK / 1000, FLEET = 20;
 const CRUISE = 170, ACCEL = 60, BRAKE = 90, LOOK = 260; // LOOK: from how far a light is judged, more than it takes to stop
-const DOORS_MS = 7000, TURN_MS = 6000;
+const DOORS_MS = 7000, TURN_MS = 6000, BY = 64; // DOORS_MS: at least; BY: a light or a bus this close ahead is waited for at the stop
 // LINE: from the nose to the crosswalk. LAG: the last to drive across on their green are gone by then.
 const LINE = 4, LAG = 1500;
 const MEAN = 45, NEAR = 200; // u/s from portal to portal, stops and lights included (test/transit.test.mjs with KINO_SIM_FULL=1); NEAR: it takes 160 to brake
@@ -93,6 +93,12 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
     return false;
   }
 
+  // Would it only roll on to a red light by the stop, or to the bus ahead? Then it keeps its doors open: who sees it stand there can get on.
+  function held(b, leg, t) {
+    const front = ahead(b), gate = leg.gates[b.gate];
+    return (!!front && front.s - length - GAP - b.s < BY) || (!!gate && gate.line - b.s < BY && !leave(b, leg, b.gate, front, t));
+  }
+
   function tick(t, hour) {
     for (let i = 0; i < buses.length; i++) {
       const b = buses[i];
@@ -119,9 +125,10 @@ export function createTransit({ objects, signals, isCross, vehicle, tile = 32 })
       if (b.wait > 0) {
         b.wait -= TICK;
         if (b.wait > 0) continue;
-        b.doors = false; b.halt++;
-        if (b.halt === leg.halts.length) { b.placed = false; b.leg = 1 - b.leg; b.wait = TURN_MS; b.s = length / 2; b.halt = 0; }
-        continue;
+        b.halt++;
+        if (b.halt === leg.halts.length) { b.placed = b.doors = false; b.leg = 1 - b.leg; b.wait = TURN_MS; b.s = length / 2; b.halt = 0; continue; }
+        if (held(b, leg, t)) { b.halt--; b.wait = TICK; continue; }
+        b.doors = false;
       }
       const front = ahead(b), stop = leg.halts[b.halt].at;
       if (stop - b.s < 0.5 && b.v < 5) { b.s = stop; b.v = b.a = 0; b.wait = DOORS_MS; b.doors = true; continue; }
