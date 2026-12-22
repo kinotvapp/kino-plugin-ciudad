@@ -61,6 +61,7 @@ import { createFilms } from "./films.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { createLights } from "./lights.mjs";
 import { createTransit } from "./transit.mjs";
+import { createInWay } from "./in-way.mjs";
 import { createBusway } from "./busway.mjs";
 import { stationScene } from "./stations.mjs";
 import { createRide } from "./ride.mjs";
@@ -87,7 +88,8 @@ const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
   metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
 const FALLEN = Math.atan2(195, 95); // how far the drawing of the bike on its side is turned from facing up
-// How fast some are played, so higher or lower. shortcut: cars have no sounds of their own, the budget of sounds.test.mjs is full.
+// How fast some are played, so higher or lower.
+const WEIGHT = { car: 1, moto: 1.3, heavy: 0.75 }; // of a crash
 const PITCH = { metal: 1.7, glass: 2.6, breakdown: 0.6, alarm: 1.5 };
 const FAST = 180; // u/s
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
@@ -356,7 +358,7 @@ const play = (() => {
     const taking = createTaking({ driving, standing, traffic, carhits, me, free: roomAt });
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
-    city = { ride, presence, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { ride, presence, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -406,7 +408,7 @@ const play = (() => {
       lift = easeTo(lift, talking.lift * cam.h + talking.middle, dt, 200);
       clampCamera(cam, me.x + KINO_BOX / 2 + ride.lead.x + ahead.x, me.y + KINO_BOX / 2 + ride.lead.y + ahead.y + lift, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
       const halfDiag = Math.hypot(cam.w, cam.h) / 2;
-      traffic.setObstacle(driving.on ? boxOf(driving) : alive && !dip.sinking && !away ? me : null); // cars brake for Kino in their way, or for his car; switched off, under water or on a bus, he is not there
+      city.inWay.update(dt, driving.on ? boxOf(driving) : alive && !dip.sinking && !away ? me : null); // cars brake for Kino in their way, or for his car; switched off, under water or on a bus, he is not there
       city.crossing.watch(city.citizens, alive && !dip.sinking && !away ? kinoState : null, dt); // where there are no lights the cars give way
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
       if (alive && !dip.sinking && !away) {
@@ -663,7 +665,7 @@ const play = (() => {
     const { carhits, driving } = city;
     if (car) { if (!car.line && !car.empty) car.speed = 0; carhits.crash(car, blow, x, y); } else blow *= 0.7; // walls are softer: a thumb runs into many
     carhits.crash(driving, blow, x, y);
-    playAt(FIGHT_SOUND.metal, x, y, Math.min(1, blow / 150), PITCH.metal);
+    playAt("crash", x, y, Math.min(1, blow / 150), WEIGHT[driving.vehicle.kind]);
     shake.shake(Math.min(6, blow / 30), 150);
   }
   // A sound at (x, y): panned as the street sounds are, gone 12 tiles from Kino.

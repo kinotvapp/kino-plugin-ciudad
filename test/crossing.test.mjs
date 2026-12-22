@@ -234,11 +234,22 @@ test("where there are no lights: who waits at the kerb is seen, who is on it mor
   assert.equal(c.zoneOf(k(14, 12)), -1, "at a light");
   const at = (x, y, o) => ({ x: (x + 0.5) * T, y: (y + 0.5) * T, tx: (x + 0.5) * T, ty: (y + 0.5) * T, move: 0, curb: -1, ...o }), look = (list, kino = null, ms = 16) => { c.watch({ count: list.length, at: (i) => list[i] }, kino, ms); return c.wanted(z); };
   assert.deepEqual([look([]), look([at(13, 20)]), look([at(13, 20, { curb: k(14, 20) })]), look([at(13, 21, { move: 1, tx: 14.5 * T })]), look([at(15, 20, { move: 1 })]), look([at(15, 20)])], [0, 0, 1, 2, 2, 0]);
-  const kino = { x: 14 * T - 10, y: 20.5 * T, vx: 0, vy: 0 };
+  const EAST = 2, SOUTH = 0, kino = { x: 14 * T - 10, y: 20.5 * T, vx: 0, vy: 0, dir: EAST };
   assert.equal(look([], kino), 1);
   for (let t = 0; t < 7000; t += 100) look([], kino, 100);
   assert.equal(look([], kino), 0, "he only stands there");
   assert.equal(look([], { ...kino, vx: 60 }), 1, "he moves");
+  // Along the pavement, not facing it: for a moment; and on it he counts until he has stood there for a while.
+  look([]);
+  assert.equal(look([], { ...kino, vy: 60, dir: SOUTH }), 1, "he has just come");
+  for (let t = 0; t < 2000; t += 100) look([], { ...kino, vy: 60, dir: SOUTH }, 100);
+  assert.equal(look([], { ...kino, vy: 60, dir: SOUTH }), 0, "he goes by");
+  assert.equal(look([], { ...kino, dir: EAST }), 1, "he turns to the street");
+  for (let t = 0; t < 3500; t += 100) assert.equal(look([], { ...kino, x: 14.5 * T, vy: 0 }, 100), 2);
+  for (let t = 0; t < 1000; t += 100) look([], { ...kino, x: 14.5 * T }, 100);
+  assert.equal(look([], { ...kino, x: 14.5 * T }), 0, "he stands about on it");
+  assert.equal(look([], { ...kino, x: 14.5 * T, vx: 60 }), 2);
+  look([]);
   assert.deepEqual([look([], { ...kino, x: 14 * T - 40 }), look([], { ...kino, x: 14 * T + 4 }), look([], { ...kino, y: 19 * T })], [0, 2, 0]);
 });
 

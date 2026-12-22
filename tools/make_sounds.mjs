@@ -78,7 +78,7 @@ function encode(name, src, start, end, kbps, fade = FADE, gain = 1) {
 
 const jobs = [];
 const s = (f) => p(new URL(f, SRC));
-for (const [name, file] of [['passby-car', 'car_passby.mp3'], ['passby-bus', 'diesel_bus_passby.mp3'], ['passby-moto', 'motorcycle_125cc_passby.mp3']]) {
+for (const [name, file] of [['passby-car', 'car_passby.mp3'], ['passby-bus', 'diesel_bus_passby.mp3']]) { // the motorbike is the car, played higher (sound-events.mjs)
   const [a, b] = loudestWindow(decode(s(file)), 3);
   jobs.push([name, s(file), a, b, 48, 0.1]); // mid-sound cuts: long fades
 }
@@ -105,7 +105,7 @@ for (let pass = 0; pass < 2; pass++) {
 }
 
 const manifest = [], report = [];
-for (const name of ['passby-car', 'passby-bus', 'passby-moto', 'horn-car', 'horn-bus', 'horn-moto', 'brake', 'step-1', 'step-2', 'ambience']) {
+for (const name of ['passby-car', 'passby-bus', 'horn-car', 'horn-bus', 'horn-moto', 'brake', 'step-1', 'step-2', 'ambience']) {
   const file = name + '.mp3', path = p(new URL(file, OUT)), x = decode(path);
   const duration = Math.round(x.length / R * 100) / 100, bytes = statSync(path).size;
   let pk = 0, pi = 0, sq = 0;

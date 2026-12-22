@@ -8,7 +8,7 @@ const PASS_NEAR = 3, PASS_LOOK = 10, PASS_REARM = 11, PASS_LEAD = 1.5, PASS_MIN_
 const HORN_GAP_MS = 2000, HORN_WAIT_MS = 8000, HORN_NEAR = 8, TOUCH_REARM_MS = 3000, KINO_HORN_MS = 700, KINO_REPEAT_MS = 3000;
 const BRAKE_HARD = 350, BRAKE_CALM = 100, BRAKE_MIN_SPEED = 60, BRAKE_NEAR = 4, BRAKE_GAP_MS = 3000; // u/s^2, u/s, tiles
 const AMB_NEAR = 8, AMB_FULL = 5, AMB_MIN = 0.4; // tiles; cars for full level; level with no car near
-const PASS = { heavy: "passby-bus", moto: "passby-moto", car: "passby-car" };
+const PASS = { heavy: "passby-bus", moto: "passby-car", car: "passby-car" }, HIGHER = 1.45; // the bike is the car, played higher
 export const HORN = { heavy: "horn-bus", moto: "horn-moto", car: "horn-car" };
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -49,9 +49,10 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
       else if (armed[i] && v >= PASS_MIN_SPEED && dist <= PASS_LOOK * tile) {
         const tc = -(dx * vx + dy * vy) / (v * v);
         const mx = dx + vx * tc, miss = Math.hypot(mx, dy + vy * tc);
-        if (tc >= 0 && tc <= PASS_LEAD && miss <= PASS_NEAR * tile) {
+        const up = kind === "moto" ? HIGHER : 1, lead = PASS_LEAD / up; // played faster, the clip peaks sooner
+        if (tc >= 0 && tc <= lead && miss <= PASS_NEAR * tile) {
           armed[i] = 0;
-          emit(PASS[kind] || PASS.car, clamp(dx / span, -1, 1), clamp((dx + vx * 2 * PASS_LEAD) / span, -1, 1), 0.6 * (1 - 0.5 * miss / (PASS_NEAR * tile)), 1.05, 0.95);
+          emit(PASS[kind] || PASS.car, clamp(dx / span, -1, 1), clamp((dx + vx * 2 * lead) / span, -1, 1), 0.6 * (1 - 0.5 * miss / (PASS_NEAR * tile)), 1.05 * up, 0.95 * up);
         }
       }
       // horns: a car pushing against Kino (once per contact spell), or one stuck waiting nearby (once per wait)

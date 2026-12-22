@@ -4,7 +4,9 @@ import { carOverlaps } from "./hit.mjs";
 
 // For a street two cells wide. LIGHT_MS: the lights must stay red this long. ACROSS_S: the time the slowest people (PACE)
 // need, in which a car may also speed up (ACCEL, as in traffic.mjs). Every further cell adds what it takes them to walk it.
-const EDGE = 24, STANDS_MS = 6000; // Kino this near to its end is at the kerb; if he only stands there, for so long
+// Kino this near to its end is at the kerb, and counts while he faces the street or has just come; if he only stands there, for so long. On it: for so long.
+const EDGE = 24, JUST_MS = 1500, STANDS_MS = 6000, IN_WAY_MS = 4000;
+const DX = [0, 1, 1, 1, 0, -1, -1, -1], DY = [1, 1, 0, -1, -1, -1, 0, 1]; // by dirIndex
 const LIGHT_MS = 2500, ACROSS_S = 3, PACE = 30, ACCEL = 120;
 
 const WALKING = 1; // a person's move, as in citizens.mjs
@@ -69,8 +71,8 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
   const all = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
   strips.forEach(({ box: b }, s) => { if (zone[s] < 0) return; all.x0 = Math.min(all.x0, b.x); all.y0 = Math.min(all.y0, b.y); all.x1 = Math.max(all.x1, b.x + b.w); all.y1 = Math.max(all.y1, b.y + b.h); });
   const near = (x, y, d) => x > all.x0 - d && x < all.x1 + d && y > all.y0 - d && y < all.y1 + d;
-  let kinoZone = -1, kinoMs = 0;
-  /** Once a frame, before the cars move: who wants to cross where there are no lights. people: { count, at(i) }; kino: { x, y, vx, vy }, null when he is not
+  let kinoZone = -1, stillMs = 0, thereMs = 0; // where he is, on it or at its kerb; how long he has stood still there, and been there
+  /** Once a frame, before the cars move: who wants to cross where there are no lights. people: { count, at(i) }; kino: { x, y, vx, vy, dir }, null when he is not
    *  on foot. */
   function watch(people, kino, dtMs) {
     for (const z of zones) z.wanted = 0;
@@ -81,15 +83,17 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
       if (p.curb >= 0) want(zoneOf(p.curb), WAITS);
     }
     const on = kino ? zoneAt(kino.x, kino.y) : -1;
-    let at = -1;
+    let at = -1, faces = false;
     if (kino && on < 0) for (let z = 0; z < zones.length && at < 0; z++) for (const s of zones[z].strips) {
       const b = strips[s].box, wide = b.w > b.h ? EDGE : 0, deep = b.h > b.w ? EDGE : 0;
-      if (kino.x > b.x - wide && kino.x < b.x + b.w + wide && kino.y > b.y - deep && kino.y < b.y + b.h + deep) at = z;
+      if (kino.x > b.x - wide && kino.x < b.x + b.w + wide && kino.y > b.y - deep && kino.y < b.y + b.h + deep) { at = z; faces = b.w > b.h ? DX[kino.dir] * (b.x + b.w / 2 - kino.x) > 0 : DY[kino.dir] * (b.y + b.h / 2 - kino.y) > 0; }
     }
-    want(on, ON);
-    kinoMs = at !== kinoZone || kino?.vx || kino?.vy ? 0 : kinoMs + dtMs; // walking up to it, or just there
-    kinoZone = at;
-    if (kinoMs < STANDS_MS) want(at, WAITS);
+    const here = on < 0 ? at : on;
+    thereMs = here === kinoZone ? thereMs + dtMs : 0;
+    stillMs = here !== kinoZone || kino?.vx || kino?.vy ? 0 : stillMs + dtMs;
+    kinoZone = here;
+    if (stillMs < IN_WAY_MS) want(on, ON); // then they drive on past him, or stop and honk as they do anywhere
+    if (stillMs < STANDS_MS && (faces || thereMs < JUST_MS)) want(at, WAITS);
   }
 
   const red = (lamp, i, clock, ms) => lamp(i, clock) === 2 && lamp(i, clock + ms) === 2;

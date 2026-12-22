@@ -5,9 +5,9 @@
 import { sound } from "./kit/engine.mjs";
 
 export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~2.5 MB in memory
-const FILES = ["passby-car", "passby-bus", "passby-moto", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience"];
+const FILES = ["passby-car", "passby-bus", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience"];
 /** Code-made TV and fight sounds and their lengths in seconds. */
-export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24 };
+export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24, crash: 0.4 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
 const AMB_FADE = 0.8, DUCK = 0.3; // s; master gain while another app ducks us
 // The ambience loop's real length (manifest.json contentDuration; a test keeps them equal). A decoder that keeps the MP3
@@ -167,6 +167,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
   return api;
 }
 
+const PLATE = [[530, 0.16, 0.09], [910, 0.13, 0.07], [1430, 0.1, 0.05], [2290, 0.08, 0.035]]; // crash: Hz, how loud, how fast it dies (s)
 const BUBBLES = [[0.17, 420], [0.27, 560], [0.37, 480]]; // splash: start s, Hz
 // TV and fight sounds filled sample by sample (no OfflineAudioContext needed). The noise is a fixed LCG, so they are the same
 // on every load.
@@ -215,6 +216,13 @@ function tvSound(ac, name, secs) {
         if (u > 0 && u < 1) v += 0.22 * Math.sin(2 * Math.PI * hz * 0.07 * (u + u * u / 2)) * Math.sin(Math.PI * u);
       }
       v *= Math.min(1, (secs - ts) / 0.03);
+    } else if (name === "crash") { // sheet metal: a thud, a crunch of noise in three bites, and plates that ring out of tune
+      ph += 2 * Math.PI * 120 * Math.pow(0.4, p) / SR;
+      lp += (noise() - lp) * 0.55;
+      v = 0.35 * Math.sin(ph) * Math.exp(-ts / 0.05);
+      for (const at of [0, 0.045, 0.11]) if (ts >= at) v += 0.4 * lp * Math.min(1, (ts - at) / 0.002) * Math.exp(-(ts - at) / 0.028);
+      for (const [hz, amp, dies] of PLATE) v += amp * Math.sin(2 * Math.PI * hz * ts) * Math.exp(-ts / dies);
+      v *= Math.min(1, ts / 0.002) * Math.min(1, (secs - ts) / 0.05);
     } else if (name === "bark") { // two short woofs: a falling sawtooth with grit, the second lower
       const second = ts >= 0.13, u = (second ? ts - 0.13 : ts) / 0.1;
       ph += 2 * Math.PI * (second ? 380 : 460) * (1 - 0.45 * Math.min(1, u)) / SR;

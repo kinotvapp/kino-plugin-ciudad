@@ -23,8 +23,8 @@
       "offline": true,
       "index": {
         "path": "kino-files.json",
-        "bytes": 16112,
-        "sha256": "8d50b1d4c840a019e26a86a37c31359b0dba6660ebf1b022d6716901cbd1b41d"
+        "bytes": 16099,
+        "sha256": "d5f8c5f0a7e2eb597a7ece9751caaa4a1219dbfab0d62da0a1f614a2b9062eda"
       }
     }
   },

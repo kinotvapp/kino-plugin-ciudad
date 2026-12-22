@@ -87,8 +87,8 @@
     },
     {
       "path": "game/crossing.mjs",
-      "bytes": 8544,
-      "sha256": "47a610307bc1eab90d144e2c78f9c24f681c16619f207d031b5b38b6554adfb3"
+      "bytes": 9167,
+      "sha256": "9d4c980da33bfb10fd7ca4bc768868b2640c2c8db2aaa1661bc96778133add16"
     },
     {
       "path": "game/describe.mjs",
@@ -154,6 +154,11 @@
       "path": "game/identity.mjs",
       "bytes": 16092,
       "sha256": "fa94a38f2a1348a08197b5f70e8a039d816aa0129e46fbd3cf53815e05555621"
+    },
+    {
+      "path": "game/in-way.mjs",
+      "bytes": 1208,
+      "sha256": "f847511ffc475786095822b09c9138d21de13d4333953f7478ea2ccd14ba2537"
     },
     {
       "path": "game/index.html",
@@ -257,8 +262,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 59193,
-      "sha256": "89594aabec6a8539d75aca16dcd95f464c982c66ab7e79de8594b22df544549c"
+      "bytes": 59257,
+      "sha256": "c580f47331ffbd83285cf71cd29f5a0364bfd1e3fcd7d30f2b1112b7ceb9406e"
     },
     {
       "path": "game/memory.mjs",
@@ -347,8 +352,8 @@
     },
     {
       "path": "game/sfx.mjs",
-      "bytes": 15143,
-      "sha256": "ba9b875938c3272c89af1e004b7cc0b40c263d40306d12284e20f29f175211fc"
+      "bytes": 15863,
+      "sha256": "5c2035ef727eff3f61e035d0413b8667501687b0d9c841f3baf89341825835ec"
     },
     {
       "path": "game/shops.mjs",
@@ -362,8 +367,8 @@
     },
     {
       "path": "game/sound-events.mjs",
-      "bytes": 6261,
-      "sha256": "8c453d95350731f0a8638e6f911b28433ff47ff9f82769c9aff6f1b9a699f5c1"
+      "bytes": 6425,
+      "sha256": "7a2d4f6579e4735be2f9aa7551daa86af3d61fdde4471a2ade3d8fa5cdcb4056"
     },
     {
       "path": "game/sounds/ambience.mp3",
@@ -392,8 +397,8 @@
     },
     {
       "path": "game/sounds/manifest.json",
-      "bytes": 2500,
-      "sha256": "2708c93c82832139f0952a9f4bfb16faa1d542b0175e5fcd67ce04c6b77e7aa2"
+      "bytes": 2247,
+      "sha256": "a779afdb6ed38e4a6e7353bbb68fc3bac1d66effd49c96871a99f2ebc94cee77"
     },
     {
       "path": "game/sounds/passby-bus.mp3",
@@ -404,11 +409,6 @@
       "path": "game/sounds/passby-car.mp3",
       "bytes": 18564,
       "sha256": "171dba72636d18306a2f103d1d32681307728d9bfae3f3d228a1808ac4bc7b6c"
-    },
-    {
-      "path": "game/sounds/passby-moto.mp3",
-      "bytes": 18564,
-      "sha256": "f24e39fbc0c1489ca339f30a1c4639480ca89ed2816b1ef403231ec89ba0f071"
     },
     {
       "path": "game/sounds/step-1.mp3",
@@ -457,8 +457,8 @@
     },
     {
       "path": "game/standing.mjs",
-      "bytes": 5453,
-      "sha256": "12894b8e64a6702e958e81a2adbff825f815ec50899b5f534c491f16fa67b819"
+      "bytes": 5675,
+      "sha256": "544f857e95003cf3348941c98a9ccd1d782d0d9620ef15843d22c9527bf8ba4d"
     },
     {
       "path": "game/stations.mjs",
@@ -492,8 +492,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 87421,
-      "sha256": "24f054c8d3f9c03da0aeaa2abb1f7975291982f6bbea725dbb0ad62b1c0e87b7"
+      "bytes": 87998,
+      "sha256": "acdb783645d14c0fd3a1d25b72bfc532e24a3c7939b9e68b7faede9df062fb0c"
     },
     {
       "path": "game/transit.mjs",

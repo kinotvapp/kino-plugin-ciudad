@@ -976,7 +976,8 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (full) { if (z === car.passes) car.passes = -1; } // it stands anyway: it gives way anew
       else if (!wanted || z === car.passes) continue;
       if (car.yieldTo !== z) {
-        if (!full && (car.go >= 0 || stop + v * dt > room || !standsClear(car, edge - SHORT, w))) continue;
+        // on its way round something: only if it is back in its lane by then
+        if (!full && ((car.go >= 0 && car.way.end - car.go > room) || stop + v * dt > room || !standsClear(car, edge - SHORT, w))) continue;
         car.yieldTo = z; car.stoodMs = 0;
       }
       if (full) car.stoodMs = 0;
@@ -989,14 +990,15 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     return Infinity;
   }
   // Is there room for it after the crosswalk that begins with node q of its plan, `edge` ahead: behind the car in front, even if that one stops hard, and before
-  // cells it has to keep clear for who goes round something parked (keepRoom)? What is parked in its own lane it goes round.
+  // cells it has to keep clear for who goes round something parked (keepRoom)? What stands in its own lane it goes round, unless nobody can.
   function roomAfter(car, i, q, edge, w) {
     const z = w.zoneOf(cellOf(planAt(car, q))), { behind, blk } = car;
     for (; q < PLAN && w.zoneOf(cellOf(planAt(car, q))) === z; q++) edge += q + 1 < PLAN ? seg(planAt(car, q), car.ahead[q + 1]) : tile;
     const need = edge + car.vehicle.length + GAP, end = Math.min(PLAN, q + exitCells(car.vehicle));
     if (things.length && q >= 0 && keepRoom(car, i, q, end) < end) { car.behind = behind; car.blk = blk; return false; }
     leadRoom(car, i, need);
-    return leadCar < 0 || leadAt - leadHalf + cars[leadCar].speed ** 2 / (2 * BRAKE) >= need;
+    if (leadCar >= 0) return leadAt - leadHalf + cars[leadCar].speed ** 2 / (2 * BRAKE) >= need;
+    return !leadThing || leadAt - leadHalf >= need || q >= PLAN || !(avoid[planAt(car, q)] & car.cls);
   }
   // Would it stand on no crosswalk and in no junction with its nose that much further along its way?
   function standsClear(car, nose, w) {
@@ -1035,7 +1037,9 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     }
   }
   // would the body stand clear of those if it stopped d further on?
-  function clearAt(car, d) {
+  // The crosswalks without lights too, and on a one-way street the one beyond a junction, which `bad` does not have: walkers knows them all.
+  const clearAt = (car, d) => clearOfBad(car, d) && (walkers === null || standsClear(car, d + car.vehicle.length / 2, walkers()));
+  function clearOfBad(car, d) {
     if (car.go >= 0 || car.arc || (stopOf && stopOf[car.from] >= 0)) return false; // off its line, or past a stop line
     const tail = d - car.vehicle.length / 2 - 2, nose = d + car.vehicle.length / 2 + 2; // cell edges along the route, from the track point
     let s = Math.hypot(cx(car.to) - car.tx, cy(car.to) - car.ty);
@@ -1377,10 +1381,12 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     const t = kept.find((o) => o.of === what);
     if (t) change(t, kept.filter((o) => o !== t));
   }
-  /** It stands there now, { x, y, w, h, angle } as in setParked, wherever that is: the others go round it where they can. */
+  /** It stands there now, { x, y, w, h, angle } as in setParked, wherever that is: the others go round it where they can. Whether it is in
+   * anybody's way. */
   function giveBack(what) {
     const t = thingOf(what);
     if (t.cells.length) change(t, [...kept, t]);
+    return t.cells.length > 0;
   }
   /** Off the street, to be placed again elsewhere out of sight, like any other car. */
   function remove(car) {

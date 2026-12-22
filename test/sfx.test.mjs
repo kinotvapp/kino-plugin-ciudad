@@ -44,7 +44,7 @@ test.after(() => { globalThis.Audio = savedAudio; assert.equal(audioElements, 0,
 test("decodes every effect file and the ambience", async () => {
   const { ac, sfx } = make();
   await sfx.ready;
-  assert.deepEqual(ac.decoded.sort(), ["ambience", "brake", "horn-bus", "horn-car", "horn-moto", "passby-bus", "passby-car", "passby-moto", "step-1", "step-2"].map((n) => `sounds/${n}.mp3`));
+  assert.deepEqual(ac.decoded.sort(), ["ambience", "brake", "horn-bus", "horn-car", "horn-moto", "passby-bus", "passby-car", "step-1", "step-2"].map((n) => `sounds/${n}.mp3`));
 });
 
 test("code-made TV sounds have the right lengths and are not silent or clipped", () => {
@@ -56,12 +56,12 @@ test("code-made TV sounds have the right lengths and are not silent or clipped",
     let peak = 0; for (const v of b.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
     assert.ok(peak > 0.05 && peak <= 1, `${name} peak ${peak}`);
   }
-  assert.deepEqual(Object.keys(TV).sort(), ["bark", "blip", "bump", "flap", "kick", "punch", "splash", "swing", "tv-off", "tv-on", "tv-static", "zap"]);
+  assert.deepEqual(Object.keys(TV).sort(), ["bark", "blip", "bump", "crash", "flap", "kick", "punch", "splash", "swing", "tv-off", "tv-on", "tv-static", "zap"]);
 });
 
 test("the fight sounds: their lengths, within +-1, the same on every load, starting and ending near 0", () => {
   const a = make().sfx.buffers, b = make().sfx.buffers;
-  for (const [name, secs] of [["swing", 0.12], ["punch", 0.14], ["kick", 0.2], ["bump", 0.12], ["splash", 0.5], ["flap", 0.35], ["bark", 0.24]]) {
+  for (const [name, secs] of [["swing", 0.12], ["punch", 0.14], ["kick", 0.2], ["bump", 0.12], ["splash", 0.5], ["flap", 0.35], ["bark", 0.24], ["crash", 0.4]]) {
     assert.equal(a[name]?.length, Math.round(secs * SR), name);
     assert.equal(a[name].sampleRate, SR, name);
     const d = a[name].getChannelData(0);
@@ -282,10 +282,10 @@ test("the thuds carry on a phone speaker: enough of their first 60 ms is above 3
     return Math.sqrt(sum / n);
   };
   const zap = rms("zap");
-  for (const [name, share] of [["punch", 1 / 3], ["kick", 1 / 3], ["bump", 1 / 5]]) assert.ok(rms(name) >= zap * share, `${name} ${(rms(name) / zap).toFixed(2)} of zap`);
+  for (const [name, share] of [["punch", 1 / 3], ["kick", 1 / 3], ["bump", 1 / 5], ["crash", 1]]) assert.ok(rms(name) >= zap * share, `${name} ${(rms(name) / zap).toFixed(2)} of zap`);
   // a small speaker falls off steeper than one pole: the knock of kick and bump has to carry them there too
   const steep = rms("zap", 2);
-  for (const [name, share] of [["punch", 2 / 3], ["kick", 2 / 3], ["bump", 1 / 3], ["splash", 2 / 3]]) assert.ok(rms(name, 2) >= steep * share, `${name} ${(rms(name, 2) / steep).toFixed(2)} of zap, two poles`);
+  for (const [name, share] of [["punch", 2 / 3], ["kick", 2 / 3], ["bump", 1 / 3], ["splash", 2 / 3], ["crash", 1]]) assert.ok(rms(name, 2) >= steep * share, `${name} ${(rms(name, 2) / steep).toFixed(2)} of zap, two poles`);
 });
 
 test("the engine: two oscillators and no buffer, one pair however many frames; gone with him, the mute, the focus or the scene", async () => {

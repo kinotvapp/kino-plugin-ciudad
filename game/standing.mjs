@@ -6,9 +6,10 @@ import { carOverlaps, gapTo } from "./hit.mjs";
 
 const MOST = 6; // left by Kino at once
 // shortcut: it dissolves; its owner, or a tow, could come for it once there is one
-const JAM_MS = 40000, SEEN_MS = 80000, FADE_MS = 1000; // a car has stood right by it for so long: away with it, also while Kino looks
+const JAM_MS = 40000, SEEN_MS = 80000, FADE_MS = 1000, BY = 112; // BY: the car stands so near to it, with the depth of a crosswalk between them that it keeps clear // a car has stood right by it for so long: away with it, also while Kino looks
 /** For how long some car of the traffic has stood waiting right by that vehicle, dt later; was: until now. */
-export const jam = (was, t, cars, dt) => (cars.some((c) => c !== t && c.placed && !c.halted && c.speed < 5 && Math.abs(c.x - t.x) < 200 && Math.abs(c.y - t.y) < 200 && gapTo(t, c.x, c.y) < c.vehicle.length / 2 + 48) ? was + dt : 0);
+export const jam = (was, t, cars, dt) => (cars.some((c) => c !== t && c.placed && !c.halted && c.speed < 5 && Math.abs(c.x - t.x) < 200 && Math.abs(c.y - t.y) < 200 && gapTo(t, c.x, c.y) < c.vehicle.length / 2 + BY) ? was + dt : 0);
+/** seen: he looks. Where nobody can get past it it goes as soon as when he does not. */
 export const tooLong = (ms, seen) => ms > (seen ? SEEN_MS : JAM_MS);
 /** One more frame of a vehicle that dissolves in view (t.fade, 0 to 1). True when nothing is left of it. */
 export const fades = (t, dt) => (t.fade = (t.fade ?? 0) + dt / FADE_MS) >= 1;
@@ -81,7 +82,7 @@ export function createStanding({ parked, grid, kinds, traffic, onWay = () => fal
     tidy(seen, day = 0, dt = 0) {
       const left = list.filter((t) => !t.parked), over = left.length - MOST;
       for (const t of left) { t.day ??= day; t.jam = jam(t.jam ?? 0, t, traffic.cars ?? [], dt); }
-      const t = left.find((t, i) => { const s = seen(t); return tooLong(t.jam, s) || (!s && (i < over || t.day !== day || !traffic.passable(t) || onWay(t))); });
+      const t = left.find((t, i) => { const s = seen(t); return tooLong(t.jam, s && traffic.passable(t)) || (!s && (i < over || t.day !== day || !traffic.passable(t) || onWay(t))); });
       if (t && !seen(t)) this.take(t); else if (t) fading ??= t;
       return t ?? null;
     },
