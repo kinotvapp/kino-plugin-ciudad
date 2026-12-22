@@ -92,6 +92,10 @@ test("the ambience streams through a media element with a settable level", async
   assert.equal(ac.media[0], els[0]);
   sfx.ambienceLevel(0.4);
   assert.equal(els[0].volume, 0.4);
+  sfx.ambienceLevel(0.405);
+  assert.equal(els[0].volume, 0.4, "a change under 0.01 is not written");
+  sfx.ambienceLevel(0.42);
+  assert.equal(els[0].volume, 0.42);
   sfx.ambience(false);
   sfx.ambienceLevel(0.9); // no element playing: ignored
 });
@@ -111,4 +115,32 @@ test("mute persists through the kit and silences effects and ambience", async ()
   assert.equal(again.sfx.muted, true);
   await sfx.setMuted(false);
   assert.equal(els.at(-1).playing, true, "the wanted ambience comes back");
+});
+
+test("stopAll stops every playing effect", async () => {
+  const { ac, sfx } = make();
+  await sfx.ready;
+  for (let i = 0; i < 3; i++) sfx.play("brake");
+  sfx.stopAll();
+  assert.equal(sfx.voices, 0);
+  assert.ok(ac.sources.every((s) => s.stopped));
+});
+
+test("a refused 22.05 kHz context falls back to the default one; no Web Audio makes sound a no-op", async (t) => {
+  const saved = globalThis.AudioContext;
+  t.after(() => { globalThis.AudioContext = saved; });
+  const made = [];
+  globalThis.AudioContext = class { constructor(o) { if (o) throw new Error("rate"); const c = fakeContext(); made.push(c); return c; } };
+  const kino = fakeKino();
+  const sfx = createSfx({ kino, fetchBytes: async (url) => ({ url }), createElement: fakeElement });
+  await sfx.ready;
+  assert.equal(made.length, 1);
+  sfx.play("zap");
+  assert.ok(made[0].sources.at(-1).started);
+  globalThis.AudioContext = undefined;
+  const none = createSfx({ kino });
+  await none.ready;
+  none.play("zap"); none.ambience(true); none.ambienceLevel(0.5); none.stopAll();
+  await none.setMuted(true);
+  assert.equal(none.muted, true);
 });

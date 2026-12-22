@@ -53,9 +53,9 @@ const title = (() => {
   const soundOn = toggle(t({ es: "Sonido", en: "Sound" }), !sfx.muted, (v) => sfx.setMuted(!v));
   m.add(soundOn);
   m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
-  sfx.ready.then(() => { soundOn.value = !sfx.muted; }, (e) => console.warn("sound", e));
+  sfx.ready.catch((e) => console.warn("sound", e));
   return {
-    update: (dt) => m.update(dt),
+    update: (dt) => { soundOn.value = !sfx.muted; m.update(dt); }, // the kit reads the saved mute after the menu is built
     draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH);
       ctx.save(); ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.font = "10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
       ctx.fillText(t({ es: "Mapa © OpenStreetMap contributors", en: "Map © OpenStreetMap contributors" }), view.viewW / 2, view.viewH - 6); ctx.restore(); },
@@ -261,7 +261,7 @@ const play = (() => {
       }
     },
     input(e) { if (e.type === "down" && e.key === "b") manager.switch("title", null, FADE); },
-    exit() { uiDirty = true; lastDraw = 0; sfx.ambience(false); },
+    exit() { uiDirty = true; lastDraw = 0; sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
   };
 

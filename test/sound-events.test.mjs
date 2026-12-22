@@ -32,12 +32,22 @@ test("a car passing on the left pans left and fires once per approach", () => {
   assert.ok(pass[0].gain > 0 && pass[0].gain <= 1);
   // the car is ~1.5 s from its closest approach when the sound starts (the clip is loudest in its middle)
   const tAt = (20 * T) / 150 - pass[0].f * DT / 1000;
-  assert.ok(tAt > 1 && tAt <= 1.6, "lead " + tAt);
+  assert.ok(tAt > 1.35 && tAt <= 1.5, "lead " + tAt);
   // driving back north past Kino is a new approach (it went beyond 5 tiles): one more
   c.hy = -1;
   const back = run(ev, [c], frames, { step: (f) => { c.x = 1.5 * T; c.y = 20 * T - c.speed * DT / 1000 * f; } }).filter((e) => e.name.startsWith("passby"));
   assert.equal(back.length, 1);
   assert.ok(back[0].pan0 > 0, "pans right");
+});
+
+test("the pass-by starts ~1.5 s before the closest approach at bus, car and top moto speeds", () => {
+  for (const [kind, speed] of [["heavy", 110], ["car", 150], ["moto", 187]]) for (const dx of [0.5 * T, 2.5 * T]) {
+    const ev = createSoundEvents(), c = car({ speed, vehicle: { kind } });
+    const pass = run(ev, [c], 600, { step: southward(c, dx) }).filter((e) => e.name.startsWith("passby"));
+    assert.equal(pass.length, 1, kind);
+    const tAt = (20 * T) / speed - pass[0].f * DT / 1000;
+    assert.ok(tAt > 1.35 && tAt <= 1.5, `${kind} ${speed} u/s, ${dx / T} tiles: lead ${tAt}`);
+  }
 });
 
 test("a car passing far away, or too slow, makes no pass-by", () => {

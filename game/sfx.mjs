@@ -10,17 +10,28 @@ const FILES = ["passby-car", "passby-bus", "passby-moto", "horn-car", "horn-bus"
 export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
 
+// 22.05 kHz if the WebView takes it, else its default rate; null with no Web Audio at all
 const newContext = () => {
   const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-  try { return new AC({ sampleRate: SR }); } catch { return new AC(); }
+  if (!AC) return null;
+  try { return new AC({ sampleRate: SR }); } catch { /* rate refused */ }
+  try { return new AC(); } catch { return null; }
+};
+
+// Same shape as createSfx, silent: a device without Web Audio still plays the game.
+const silent = () => {
+  const api = { buffers: {}, muted: false, voices: 0, play() {}, stopAll() {}, ambience() {}, ambienceLevel() {}, setMuted(v) { api.muted = !!v; return Promise.resolve(); } };
+  api.ready = Promise.resolve(api);
+  return api;
 };
 
 export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fetchBytes, createElement, base = "sounds/", maxVoices = 8 } = {}) {
+  if (!ac) return silent();
   const bank = sound(Object.fromEntries(FILES.map((n) => [n, `${base}${n}.mp3`])), { kino, audio: ac, fetchBytes });
   for (const [name, s] of Object.entries(TV)) bank.buffers[name] = tvSound(ac, name, s);
-  let amb = null, wantAmb = false;
+  let amb = null, ambLevel = -1, wantAmb = false;
   const element = createElement || ((u) => { const a = new Audio(u); a.preload = "auto"; return a; });
-  const ch = audio(bank, { kino, music: { ambience: `${base}ambience.mp3` }, createElement: (u) => (amb = element(u)) });
+  const ch = audio(bank, { kino, music: { ambience: `${base}ambience.mp3` }, createElement: (u) => { ambLevel = -1; return (amb = element(u)); } });
   const voices = [];
   const drop = (v) => { const k = voices.indexOf(v); if (k >= 0) voices.splice(k, 1); };
   const ambOn = () => { if (wantAmb && !bank.muted) ch.music.play("ambience", { loop: true, fadeMs: 800 }); };
@@ -55,10 +66,12 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
       voices.push(v);
       src.start(0);
     },
+    /** Stops every effect still playing (leaving the play scene). */
+    stopAll() { for (const v of voices.splice(0)) try { v.src.stop(); } catch { /* already ended */ } },
     /** Starts (true) or fades out (false) the city ambience. */
     ambience(on) { wantAmb = on; if (on) ambOn(); else { ch.music.stop(800); amb = null; } },
     /** Ambience level 0..1 (the stream element's volume; the music channel volume stays the player's). */
-    ambienceLevel(v) { if (amb && ch.music.name) amb.volume = v; },
+    ambienceLevel(v) { if (amb && ch.music.name && Math.abs(v - ambLevel) > 0.01) amb.volume = ambLevel = v; }, // a media-element write per change, not per frame
     setMuted(v) {
       const done = bank.setMuted(v);
       if (v) { ch.music.stop(); amb = null; } else ambOn(); // no silent stream decoding in the background

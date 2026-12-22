@@ -2,7 +2,8 @@
 // ambience level. Pure (no Web Audio): update() fills preallocated event records and allocates nothing per frame.
 // Cars are traffic.cars entries ({ x, y, hx, hy, speed, wait, placed, vehicle.kind }), indexed by their slot.
 
-const PASS_NEAR = 3, PASS_REARM = 5, PASS_LEAD = 1.5, PASS_MIN_SPEED = 30, PAN_SPAN = 3; // tiles; s (clip peak); u/s; tiles
+// PASS_LOOK: a moto at its top cruise (187 u/s) covers ~9 tiles in PASS_LEAD, so the approach is checked out to 10 tiles
+const PASS_NEAR = 3, PASS_LOOK = 10, PASS_REARM = 11, PASS_LEAD = 1.5, PASS_MIN_SPEED = 30, PAN_SPAN = 3; // tiles; s (clip peak); u/s; tiles
 const HORN_GAP_MS = 2000, HORN_WAIT_MS = 8000, HORN_NEAR = 8, TOUCH_REARM_MS = 3000;
 const BRAKE_HARD = 350, BRAKE_CALM = 100, BRAKE_MIN_SPEED = 60, BRAKE_NEAR = 4, BRAKE_GAP_MS = 3000; // u/s^2, u/s, tiles
 const AMB_NEAR = 8, AMB_FULL = 5, AMB_MIN = 0.4; // tiles; cars for full level; level with no car near
@@ -43,7 +44,7 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
       if (dist <= AMB_NEAR * tile) near++;
       // pass-by: fire when the predicted closest approach is near and about PASS_LEAD s away (the clip peaks mid-way)
       if (dist > PASS_REARM * tile) armed[i] = 1;
-      else if (armed[i] && v >= PASS_MIN_SPEED) {
+      else if (armed[i] && v >= PASS_MIN_SPEED && dist <= PASS_LOOK * tile) {
         const tc = -(dx * vx + dy * vy) / (v * v);
         const mx = dx + vx * tc, miss = Math.hypot(mx, dy + vy * tc);
         if (tc >= 0 && tc <= PASS_LEAD && miss <= PASS_NEAR * tile) {
