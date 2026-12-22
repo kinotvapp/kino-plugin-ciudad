@@ -217,13 +217,13 @@
     },
     {
       "path": "game/looks.mjs",
-      "bytes": 6773,
-      "sha256": "2d096516fc33eafd1e164684d5092d94b311b8da08e01067ee261e05eae47814"
+      "bytes": 7129,
+      "sha256": "a96b57957e3e62b751ebdef71e0d14298938747ad61523f25dec5eb784f4945e"
     },
     {
       "path": "game/main.js",
-      "bytes": 40835,
-      "sha256": "57dda3f625eb0d4eb3fe955396a759f2a89f218bfd6f646d8a2b30f85ec99f34"
+      "bytes": 40145,
+      "sha256": "ac40fd995bd914bdc80be1a65186771b8991aaab39ab4f3fdd44e64c21318041"
     },
     {
       "path": "game/memory.mjs",
@@ -252,8 +252,8 @@
     },
     {
       "path": "game/pets.mjs",
-      "bytes": 15035,
-      "sha256": "5981b18a661c3312d2e1392c2cc457c15122f35817b2eca09c7fc9eb9f33f1ca"
+      "bytes": 16606,
+      "sha256": "07182f1d88240f9bc22b9f182ad361d4d0fe58e494fa672066e54fc86addfb59"
     },
     {
       "path": "game/pigeons.mjs",
@@ -367,8 +367,8 @@
     },
     {
       "path": "game/sprites/people.png",
-      "bytes": 1192811,
-      "sha256": "d4c876119c1cb096f7387403f313e3467a2371e842f09c2b19927876c6ccc713"
+      "bytes": 1267985,
+      "sha256": "85bb06167a276cc838b55f00e7c85ad72d9e3ed7aef509946bb903ca88dfb227"
     },
     {
       "path": "game/sprites/props.png",
@@ -377,8 +377,8 @@
     },
     {
       "path": "game/sprites/sheet.png",
-      "bytes": 159836,
-      "sha256": "6096f610d58c917aa00faa539e4db0802cb5ef760bb869ab7a46871d66b43c78"
+      "bytes": 99563,
+      "sha256": "7040edf3d1215b3cd9a0dd18e0e7db1c7b47ffc17c7824ac9f36ab93d306c903"
     },
     {
       "path": "game/traffic.mjs",
@@ -387,8 +387,8 @@
     },
     {
       "path": "game/vehicles.mjs",
-      "bytes": 4214,
-      "sha256": "a7d9a5bff58a38c89a535d5d1311d251b48b84dff3c7c8fab87a9c9786f66f79"
+      "bytes": 3666,
+      "sha256": "52ec294c05420b3f802de18c7f02a97e527fa25bb1cab8209678d9eb40ba2f48"
     },
     {
       "path": "game/walker.mjs",
