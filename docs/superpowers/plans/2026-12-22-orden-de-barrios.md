@@ -60,3 +60,10 @@ plate changes once, here, and never again.
 - Lanes strongly connected over all neighbourhoods; buses can leave every lane; people's net connected inside each neighbourhood
   and from Chicó to Chapinero along the joining streets.
 - traffic-sim: spots chosen again in each part; run time at or below today's.
+
+## Later plan: Parque San Cristóbal (owner, 2026-12-22)
+
+Below San Cristóbal, about 50 x 40 cells, `barrios` San Cristóbal, name on signs "PQ SAN CRISTOBAL". A people's park for the whole
+south: an oval cycling track (velodrome) as its landmark, two football courts and a basketball one, a big playground (slides,
+swings), outdoor gym, a skate square of cement, food carts and tables, benches, lamps, pigeons, a small pond, wide winding
+paths under trees, two gates towards San Cristóbal's lowest street and one with a bus stop. No cars inside.
