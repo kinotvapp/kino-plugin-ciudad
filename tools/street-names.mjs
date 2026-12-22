@@ -216,13 +216,12 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     return found;
   };
   const jobs = []; // one per plate: {late, raw metres, even side, head, set}
-  let late = 0; // plates handed out later never take a number from an older one: 0 the first ones, 1 the corrected ones, 2 the public buildings'
-  const address = (b, s, [x, y], set) => { // [x, y]: the door in cells
+  const address = (b, s, [x, y], set, late = 0) => { // [x, y]: the door in cells; late: later ones never take a number from an older plate: 1 the corrected ones, 2 the towers, 3 the public buildings
     const even = s.flat ? b.y + b.h / 2 > s.y + s.h / 2 : b.x + b.w / 2 < s.x + s.w / 2; // below a flat one (west), left of the others (north)
     if (s.along !== undefined) { // numbered along the street from its start
       const t = s.flat ? x - s.x : y - s.y, len = s.flat ? s.w : s.h; // along a course the corners are the centres of their 2x2
       const gone = s.run ? Math.max(0, Math.min(len, t)) : s.along + Math.max(-1, Math.min(len - 1, s.back ? len - 1 - t : t - 1));
-      jobs.push({ late, set, even, raw: Math.max(0, gone) * 3, head: `${s.name} # `, pad: 1 });
+      jobs.push({ set, late, even, raw: Math.max(0, gone) * 3, head: `${s.name} # `, pad: 1 });
       return;
     }
     const crossings = roads.filter((q) => q.cross !== undefined && q.flat !== s.flat && touches(q, s)).map((q) => {
@@ -231,7 +230,7 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     });
     // the nearest corner on each side of the door, then the lower number of the two
     const corner = [true, false].map((side) => crossings.filter((q) => q.after === side).sort((a, b) => a.d - b.d)[0]).filter(Boolean).sort((a, b) => a.n - b.n)[0];
-    jobs.push({ late, set, even, raw: Math.max(0, corner.d) * 3, head: `${s.name} # ${corner.n}-`, pad: 2 });
+    jobs.push({ set, late, even, raw: Math.max(0, corner.d) * 3, head: `${s.name} # ${corner.n}-`, pad: 2 });
   };
 
   const str = (name, value) => ({ name, type: "string", value });
@@ -247,12 +246,10 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     while (k < 6 && !walk(c + dx * k, r + dy * k)) k++;
     const s = (k < 6 && onStreet(c + dx * k, r + dy * k, face)) || nearest(c, r), set = (plate) => o.properties.push(str("plate", plate));
     // A side that touches another street's sidewalk is not where the door is: the painted one, on the front, decides.
-    const spot = doorstep(b, front, prop(o, "garage")), here = spot && nearStreets(...spot);
-    if (!here || here.has(s.name)) { address(b, s, dx ? [dx > 0 ? b.x + b.w : b.x, b.y + b.h / 2] : [b.x + b.w / 2, dy > 0 ? b.y + b.h : b.y], set); continue; }
-    late = 1;
+    const spot = doorstep(b, front, prop(o, "garage")), here = spot && nearStreets(...spot), late = prop(o, "style") === "tower" ? 2 : 0;
+    if (!here || here.has(s.name)) { address(b, s, dx ? [dx > 0 ? b.x + b.w : b.x, b.y + b.h / 2] : [b.x + b.w / 2, dy > 0 ? b.y + b.h : b.y], set, late); continue; }
     const own = onStreet(...spot, front);
-    address(b, own && here.has(own.name) ? own : here.values().next().value, [b.x + b.w / 2, front === "s" ? b.y + b.h : b.y], set);
-    late = 0;
+    address(b, own && here.has(own.name) ? own : here.values().next().value, [b.x + b.w / 2, front === "s" ? b.y + b.h : b.y], set, late || 1);
   }
 
   // Doors: every lot and shop of the old city that touches a sidewalk.
@@ -275,11 +272,10 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     address(b, onStreet(c, r, face) ?? nearest(c, r), [c + 0.5, r + 0.5], (plate) => { door.plate = plate; });
   }
 
-  late = 2;
   for (const { b, face, use, name, cell: [c, r] } of publics) {
     const door = { x: c * 32 + 16, y: r * 32 + 16, b, face, use, name };
     doors.push(door);
-    address(b, onStreet(c, r, face) ?? nearest(c, r), [c + 0.5, r + 0.5], (plate) => { door.plate = plate; });
+    address(b, onStreet(c, r, face) ?? nearest(c, r), [c + 0.5, r + 0.5], (plate) => { door.plate = plate; }, 3);
   }
 
   // Unique over the whole map: the parity of its side first, then the next free number of it.

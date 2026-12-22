@@ -1,8 +1,8 @@
 // Kino's health meter for the #ui canvas: his face, then a TV-battery bar with a nub on the right. Pure drawing.
-const COLOURS = ['#4caf50', '#f5c518', '#e53935', '#ffffff'];
+export const COLOURS = ['#4caf50', '#f5c518', '#e53935', '#ffffff'];
 const W = 60, H = 16, PAD = 2;
 
-const colourIndex = (frac, blink) => (blink ? 3 : frac > 0.5 ? 0 : frac > 0.25 ? 1 : 2);
+export const colourIndex = (frac, blink) => (blink ? 3 : frac > 0.5 ? 0 : frac > 0.25 ? 1 : 2);
 
 /** Face 20x20 at (x, y), battery 60x16 beside it, filled left to right with value / max. */
 export function drawHealthMeter(ctx, x, y, value, max, face, blink) {

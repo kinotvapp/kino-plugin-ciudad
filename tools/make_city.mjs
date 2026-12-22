@@ -7,6 +7,7 @@ import { clear, pave, plant } from "./avenues.mjs";
 import { civic } from "./civic.mjs";
 import { CANVAS, compose } from "./layout.mjs";
 import { nameCity } from "./street-names.mjs";
+import { towers } from "./towers.mjs";
 
 const N = 112, W = 168; // N rows of the old centre (and its width); W columns
 const H = 168, ZONE = 109; // H rows; the green suburb starts below the old south ring road, now an ordinary street
@@ -1257,16 +1258,18 @@ export function composed(seed) {
 export function makeCity(seed = 7) {
   const { pieces, chico, joins, ground: land, bld: built, flipped, props: added, lots, uses, park, plaza, spawn, way, alleyCells } = composed(seed);
   const { city, zone, hill } = pieces, { W: width, H: height } = CANVAS;
+  // before the avenues: a calle that comes down out of Chicó would leave a tower fewer places to choose from, and move it
+  const high = towers(seed, { ground: land, bld: built, cols: width, chico, woods: added }, { mulberry32, object, int, str, placer, artBox, hit, PROP_BOX });
   // the avenues, then the public buildings beside them; what stood in their way goes and leaves gaps in the ids
   const before = land.slice(), builtBefore = built.slice(), works = [], { rect, put } = placer(() => 0, works), tools = { width, object, int, str, rect, put, artBox, hit, nearRect, mulberry32, gidOf: (floors, style) => 8 + style * 8 + floors };
   const roads = pave({ ground: land, bld: built, flipped, props: added, pieces, chico }, tools), { gone } = roads;
   const publics = civic({ ground: land, bld: built, pieces, uses, ...roads }, { ...tools, gone });
   for (const list of [city.props, zone.props, hill.props, added]) clear(list, before, builtBefore, { ground: land, bld: built, width, artBox, hit }, works, gone);
   const kept = (list) => list.filter((o) => !gone.has(o));
-  plant({ ground: land, bld: built, flipped, ...roads }, [...kept([...city.props, ...zone.props, ...hill.props, ...added]), ...works], seed, tools);
+  plant({ ground: land, bld: built, flipped, ...roads }, [...kept([...city.props, ...zone.props, ...hill.props, ...added, ...high.props]), ...works], seed, tools);
   // each new area's objects are numbered last
-  const all = [...city.shops, ...city.houses, ...city.props, ...zone.houses, ...zone.props, ...hill.shops, ...hill.houses, ...hill.props, ...added];
-  const shops = [...city.shops, ...hill.shops], houses = [...city.houses, ...zone.houses, ...hill.houses], props = [...kept([...city.props, ...zone.props, ...hill.props, ...added]), ...works];
+  const all = [...city.shops, ...city.houses, ...city.props, ...zone.houses, ...zone.props, ...hill.shops, ...hill.houses, ...hill.props, ...added, ...high.houses, ...high.props];
+  const shops = [...city.shops, ...hill.shops], houses = [...city.houses, ...zone.houses, ...hill.houses, ...high.houses], props = [...kept([...city.props, ...zone.props, ...hill.props, ...added]), ...works, ...high.props];
   const winding = WINDING.map(([c, r, w, h]) => [c + chico[0], r + chico[1], w, h]);
   const named = nameCity({ width, height, ground: land, bld: built, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, avenues: roads, publics: publics.doors, propBox: PROP_BOX });
   all.push(...works, ...publics.objects, ...named.signs, ...named.streets, ...named.doors, ...named.barrios);
@@ -1283,7 +1286,7 @@ export function makeCity(seed = 7) {
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));
   const tsj = { ...base, name: "city", image: "city_tiles.png" };
-  return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, avenues: roads };
+  return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, avenues: roads, towers: high.sites };
 }
 
 // "x,y" -> plate of every house and door, the content of tools/plates.json.

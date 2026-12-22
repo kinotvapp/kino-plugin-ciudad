@@ -140,7 +140,7 @@ function simulate({ junction, seed, count = 20, looks = true }) {
   const half = Math.hypot(cam.w, cam.h) / 2, area = { x: cam.x - cam.w / 2 - 128, y: cam.y - cam.h / 2 - 128, w: cam.w + 256, h: cam.h + 256 };
   const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, seed, count, signals }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
   let clock = 0;
-  const citizens = createCitizens({ cols, rows, kinds, seed, mayCross: looks ? (c, r) => crossing.safe(c, r, traffic.cars, clock) : undefined });
+  const citizens = createCitizens({ cols, rows, kinds, seed, perSector: 3, mayCross: looks ? (c, r) => crossing.safe(c, r, traffic.cars, clock) : undefined });
   const kino = { x: -9000, y: -9000, vx: 0, vy: 0, running: false }, view = { x: cam.x - cam.w / 2, y: cam.y - cam.h / 2, w: cam.w, h: cam.h };
   // let: when each person on their way across was let onto the crosswalk; placed: when each car was last put on the map
   const letAt = new Map(), hits = new Set(), box = { x: 0, y: 0, w: 8, h: 8 }, placed = traffic.cars.map(() => ({ at: 0, x: 0, y: 0 }));
@@ -169,8 +169,9 @@ function simulate({ junction, seed, count = 20, looks = true }) {
 }
 
 test("real traffic for 3 minutes: people cross and no moving car touches them", () => {
-  // The last two are by avenues three cells wide, where cars that set off late used to reach the last lane.
-  for (const [junction, seed, count, avenue] of [[[56, 16], 1, 20, 0], [[91, 30], 2, 20, 0], [[20, 70], 3, 20, 0], [[56, 55], 19, 40, 1], [[56, 94], 18, 20, 1]]) {
+  // The last two are by avenues three cells wide, with seeds in which cars that set off late reach the last lane if
+  // people allow only the time for two cells.
+  for (const [junction, seed, count, avenue] of [[[56, 16], 1, 20, 0], [[91, 30], 2, 20, 0], [[20, 70], 3, 20, 0], [[56, 55], 16, 40, 1], [[56, 94], 7, 20, 1]]) {
     const { crossed, overlaps } = simulate({ junction, seed, count });
     assert.ok(crossed[2] > 50 && crossed[3] >= avenue * 30, `junction ${junction}: only ${JSON.stringify(crossed)} crossed`);
     assert.equal(overlaps, 0, `junction ${junction}: overlaps in ${JSON.stringify(crossed)} crossings`);
