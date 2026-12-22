@@ -186,6 +186,16 @@ test("they live at home; whoever is seen elsewhere has a reason, mostly their jo
 
 test("jobs fit age, stratum and hours", () => {
   for (const p of people) {
+    if (p.job.kind === "seeking") {
+      const { trade, ...job } = p.job, known = JOBS.find((j) => j.key === trade.key);
+      assert.deepEqual({ ...job, title: 0 }, { key: "seeking", title: 0, kind: "seeking", place: null, hours: "none" });
+      assert.ok(inside(p.age, [20, 62]) && inside(p.age, known.age) && inside(p.lives.stratum, known.s) && trade.place === known.place && !known.tags.some((t) => ["study", "retired", "home", "own", "street"].includes(t)), `${p.age}: ${trade.key}`);
+      assert.equal(job.title.es, `busca trabajo de ${trade.title.es}`);
+      assert.match(job.title.en, new RegExp(`^looking for work as an? ${trade.title.en}$`));
+      assert.doesNotMatch(trade.title.es, /dueñ|capitolio|catedral|del lago|alcaldía|un corrientazo|un café/i);
+      continue;
+    }
+    assert.ok(!("trade" in p.job));
     assert.ok(jobsOf(p).some((j) => inside(p.age, j.age) && inside(p.lives.stratum, j.s) && j.shifts.includes(p.job.hours) && j.place === p.job.place && j.key === p.job.key), `${p.age}, ${p.lives.key}: ${p.job.title.es}`);
     if (isA(p, "retired")) assert.ok(p.age >= 60);
     assert.equal(p.job.kind, ["study", "retired", "home"].find((tag) => isA(p, tag)) ?? "work", p.job.title.es);
@@ -194,8 +204,8 @@ test("jobs fit age, stratum and hours", () => {
   const cinema = JOBS.filter((j) => j.tags.includes("cinema"));
   assert.deepEqual(new Set(cinema.map((j) => j.en)), new Set(["cinema ticket seller", "popcorn seller", "cinema usher", "cinema cleaner", "cinema projectionist"]));
   for (const j of cinema) assert.deepEqual([j.place, j.shifts], ["cine", ["afternoon", "evening"]], j.key); // the showings are at 15:00, 18:00 and 21:00
-  for (const p of people) assert.equal(p.job.hours === "none", p.job.kind === "retired" || p.job.kind === "home");
-  assert.deepEqual(new Set(people.map((p) => p.job.kind)), new Set(["study", "retired", "home", "work"]));
+  for (const p of people) assert.equal(p.job.hours === "none", ["retired", "home", "seeking"].includes(p.job.kind));
+  assert.deepEqual(new Set(people.map((p) => p.job.kind)), new Set(["study", "retired", "home", "work", "seeking"]));
 });
 
 test("character: the one they fight with, two traits, and a way of talking that goes with them", () => {
@@ -261,7 +271,7 @@ test("lines about a child, a relative or a favourite are said only by whoever ha
 test("nobody says what does not fit them", () => {
   const said = { STORIES: (p) => [p.story], LIKES: (p) => [p.likes], WORRIES: (p) => [p.worry], WISHES: (p) => [p.wish], REASONS: (p) => p.reason ? [p.reason] : [], WORDS: (p) => p.speech.words };
   people.forEach((p, i) => {
-    const { home, seen, house } = asked[i], [job] = jobsOf(p), tags = [...job.tags, ...["study", "retired", "home"].some((t) => job.tags.includes(t)) ? [] : ["work"]];
+    const { home, seen, house } = asked[i], [job = { key: "seeking", tags: ["seeking"] }] = jobsOf(p), tags = [...job.tags, ...["study", "retired", "home", "seeking"].some((t) => job.tags.includes(t)) ? [] : ["work"]];
     const fits = (l) => (!l.age || inside(p.age, l.age)) && (!l.s || inside(home.stratum, l.s)) && (!l.zone || l.zone.includes(home.key)) && (!l.dwelling || l.dwelling === (house.unit ? "flat" : house.kind)) && (!l.sex || l.sex === p.sex)
       && (!l.job || l.job.some((t) => tags.includes(t))) && (!l.nojob || !l.nojob.some((t) => tags.includes(t))) && (!l.hours || l.hours.includes(p.job.hours)) && (!l.outskirts || home.outskirts) && (!l.inCity || !seen.outskirts)
       && (l.married === undefined || l.married === (p.civil === "married")) && (!l.past || l.past.some((past) => p.family.es.includes({ separated: "separad", widowed: "viud" }[past])));

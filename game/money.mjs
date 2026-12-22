@@ -3,7 +3,7 @@
 // filled up again from home; a month is 30 of them and day 0, 30, 60... is pay day.
 //
 // createMoney({ storage, now, start = 20000 }), now = () => clock.ms
-//   salary(who)        per month, by the stratum of where they live. who.job.kind: "study" | "retired" | "home" | "work"
+//   salary(who)        per month, by the stratum of where they live. who.job.kind: "study" | "retired" | "home" | "work" | "seeking"
 //   savings(who)       what they have at home now: the salary on pay day, a tenth on the last day, less this month's robberies, never under that tenth
 //   payday(ms)         days to the next pay day, 0 on the day itself
 //   carries(who, day)  what the person (whoIs) leaves home with that money day: more after pay day, less at the end of the month
@@ -17,7 +17,7 @@ import { hash } from "./citizens.mjs";
 
 const HOUR = 60000, DAY = 24 * HOUR, DAWN = 6 * HOUR, SAVE_MS = 10000, KEY = "ciudad.money";
 const BY_STRATUM = [15000, 25000, 45000, 90000, 150000, 220000], SHARE = { study: 0.4, retired: 0.7 };
-const SALARY = [1500000, 2000000, 3000000, 5500000, 9000000, 18000000], PAID = { study: 0.3, retired: 0.8 };
+const SALARY = [1500000, 2000000, 3000000, 5500000, 9000000, 18000000], PAID = { study: 0.3, retired: 0.8, seeking: 0.33 }; // seeking: odd jobs
 const STEP = 500, MONTH = 30;
 
 const dayOf = (ms) => Math.floor((ms - DAWN) / DAY);
