@@ -549,3 +549,32 @@ test("the city is lit for the hour of the clock", () => {
   city.night.draw = draw;
   assert.equal(hour, __g.clock.hour);
 });
+
+test("a parked car is drawn where it stands, stops Kino without hurting him, and nobody walks into it", () => {
+  here();
+  step(150);
+  const p = city.parked.list.find((q) => q.kind === "car"), box = city.parked.solids[city.parked.list.indexOf(p)], { gl } = __g, { quad } = gl, { update } = city.traffic;
+  city.traffic.update = noop; // nobody drives over him meanwhile
+  for (const car of city.traffic.cars) Object.assign(car, { placed: false, x: -1e9, y: -1e9 });
+  put(box.x + box.w / 2, box.y - 12);
+  const before = health.value;
+  hold(0, 1);
+  step(60);
+  hold(0, 0);
+  assert.ok(Math.abs(me.y + me.h - box.y) < 0.01, `stopped at ${me.y + me.h}, the car begins at ${box.y}`);
+  assert.ok(health.value >= before, "it hurt him");
+  const drawn = [];
+  gl.quad = (...a) => { drawn.push(a); quad(...a); };
+  step();
+  gl.quad = quad;
+  city.traffic.update = update;
+  assert.equal(drawn.filter((a) => a[0] === p.x && a[1] === p.y && a[2] === 2 && a[3] === p.h && a[4] === p.w && a[9] === p.angle).length, 1);
+  assert.equal(city.parked.at(p.x, p.y), p);
+  // somebody thrown at it stays outside
+  const q = citizens.at(0);
+  citizens.hold(q);
+  q.x = p.x; q.y = box.y - 40;
+  for (let i = 0; i < 20; i++) citizens.move(q, 0, 4);
+  assert.ok(q.y > box.y - 40 && q.y <= box.y, `thrown to ${q.y}`);
+  citizens.release(q);
+});
