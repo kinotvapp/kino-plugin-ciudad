@@ -12,13 +12,14 @@ import { KINO_FIGHT } from "../game/vehicles.mjs";
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
 const written = []; // every text painted; "rob": the rob button, "fist": the punch button
+let talkButton = null; // the card's button as last painted (44 high)
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
 let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
 const unanswered = []; // what a hung one was asked: each may still be answered
 
 const ctx2d = () => new Proxy({
   createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s) => written.push(s),
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); if (h === 44 && w > 100) talkButton = { x, y, w, h }; }, fillText: (s) => written.push(s),
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.endsWith("rob.png") ? "rob" : "fist"); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
@@ -49,7 +50,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking };\n" + anchor);
 // Opens the page again: what was stored is all that is left.
 let opened = 0;
 async function open() {
@@ -686,6 +687,115 @@ test("money read late: no balance and no hand until it is, then the balance is p
   written.length = 0;
   step();
   assert.ok(written.includes(pesos(kept)), "not repainted");
+});
+
+// The stick pushed a little to the right, `k` of the way.
+const push = (k) => Object.assign(stick, { dx: k, dy: 0, strength: k });
+// Somebody calm on the pavement, Kino beside them, and the card's button pressed.
+async function talkTo(skip = []) {
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  city.fight.reset();
+  hold(0, 0);
+  await new Promise((r) => setTimeout(r, 100)); // the words of the talks are loaded behind the walk
+  step(60);
+  for (let i = 0; i < citizens.count; i++) {
+    const p = citizens.at(i);
+    if (skip.includes(p.id) || citizens.held(p) || citizens.inStreet(p) || p.pose || p.scared > 0 || p.sink) continue;
+    put(p.x - 24, p.y);
+    step(1);
+    if (!__g.talking.can(p.id)) continue;
+    talkButton = null;
+    tap(p);
+    step(2);
+    if (card.id !== p.id || !talkButton) continue;
+    tapAt(talkButton.x + talkButton.w / 2, talkButton.y + talkButton.h / 2);
+    step(2);
+    assert.equal(__g.talking.on, true, "the button does not start a talk");
+    assert.equal(card.id, -1, "the card stays");
+    return p;
+  }
+  assert.fail("nobody to talk to");
+}
+const settle = () => new Promise((r) => setTimeout(r, 5));
+// Frames until the options show, the line completed by a tap.
+async function options() {
+  for (let i = 0; i < 40 && __g.talking.on && !__g.talking.buttons.length; i++) {
+    tapAt(__g.view.viewW / 2, __g.view.viewH - 30);
+    await settle();
+    step(20);
+  }
+  return __g.talking.buttons;
+}
+const press = (b) => { tapAt(b.x + b.w / 2, b.y + 4); step(2); };
+
+test("a whole talk with ClaudIA at hand and never asked: the city's clock and Kino stand, and it is remembered after a reload", async () => {
+  const asked = [];
+  kino.plugins = { call: async (alias, call) => { asked.push(`${alias} ${call}`); throw new Error("no"); } };
+  const p = await talkTo(), at = clock.ms, stood = centre();
+  assert.equal(citizens.held(p), true);
+  const quad = __g.gl.quad, signs = [];
+  __g.gl.quad = (...a) => { if (a[5] === 940 / 64) signs.push(a); quad(...a); };
+  step();
+  __g.gl.quad = quad;
+  assert.ok(signs.length === 1 && Math.abs(signs[0][0] - p.x) < 1, "no talking sign");
+  punchButton();
+  push(0.4); // above the stick's dead zone, not yet walking away
+  step(60);
+  hold(0, 0);
+  assert.equal(__g.talking.on, true);
+  assert.ok(toView(stood.x, stood.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y < __g.view.viewH * 0.4, "the picture does not go up");
+  tap(p);
+  step(2);
+  assert.equal(card.id, -1, "a card over the talk");
+  assert.equal(clock.ms, at, "the clock runs while they talk");
+  assert.equal(city.fight.busy, false, "the fist does not rest");
+  assert.deepEqual(centre(), stood);
+  let taken = 0;
+  for (; __g.talking.on && taken < 20; taken++) {
+    const list = await options();
+    if (!list.length) break;
+    press(list[0]);
+  }
+  for (let i = 0; i < 40 && __g.talking.on; i++) step(60);
+  assert.equal(__g.talking.on, false, "never ends");
+  assert.ok(taken >= 2, `${taken}`);
+  assert.equal(citizens.held(p), false, "still held");
+  assert.ok(memory.of(p.id).some((e) => e.what === "talked"), "not remembered");
+  for (const f of paused) f();
+  await settle();
+  ({ city, health, stick, clock, memory, card } = await open());
+  assert.ok(memory.records(p.id).some((e) => e.what === "talked" && e.about.topics.length), "forgotten after a reload");
+  delete kino.plugins;
+  assert.ok(asked.length && asked.every((call) => call === "claudia discover"), `only the films are asked for: ${asked}`);
+});
+
+test("leaving in the middle: a pull of the stick, a blow and a hidden page all close it", async () => {
+  const ways = [() => { hold(1, 0); step(3); hold(0, 0); }, () => { health.hit(5, true); step(2); }, () => { for (const f of paused) f(); step(1); for (const f of resumed) f(); }];
+  for (const [n, way] of ways.entries()) {
+    const p = await talkTo();
+    press((await options())[0]);
+    await settle();
+    step(2);
+    way();
+    assert.equal(__g.talking.on, false, `way ${n}`);
+    assert.equal(citizens.held(p), false, `way ${n}: still held`);
+    assert.ok(memory.of(p.id).some((e) => e.what === "talked"), `way ${n}: not kept`);
+  }
+});
+
+test("the back key leaves the talk and nothing else", async () => {
+  const p = await talkTo();
+  listeners.input({ type: "down", key: "b" });
+  step(2);
+  assert.equal(__g.talking.on, false);
+  assert.equal(citizens.held(p), false);
+  const at = clock.ms, stood = centre();
+  push(0.4);
+  step(30);
+  hold(0, 0);
+  assert.ok(clock.ms > at, "left for the title");
+  assert.notDeepEqual(centre(), stood, "that push never moved him");
 });
 
 test("the city is lit for the hour of the clock", () => {

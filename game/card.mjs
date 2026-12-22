@@ -3,9 +3,11 @@ import { MOODS } from "./vehicles.mjs";
 
 const TAP_MS = 300, TAP_MOVE = 10, OPEN_MS = 6000;
 const MIN_W = 150, MAX_W = 270, PORTRAIT_W = 300, PAD = 8, NAME_H = 17, LINE_H = 14, RADIUS = 8, MARGIN = 6, BEAK = 6;
+const BUTTON_H = 44, SIDE = 20; // thumb high; SIDE: clear of the person beside them
 const SIGN_W = 12, SIGN_H = SIGN_W * 38 / 32, SIGN_ROOM = SIGN_W + 3;
 // The corners where the thumb walks and where the fist button is (fight-hud.mjs).
 const THUMB = 130, FIST = 76;
+const HUD_W = 172, HUD_H = 28; // the meter and the money, top left (main.js)
 const PANEL = "rgba(16,19,28,0.92)", BORDER = "rgba(255,255,255,0.2)";
 const MOOD_COLOURS = { sad: "#7ab8ff", angry: "#ff6b6b", scared: "#ffe58a", happy: "#d6ee6b" };
 const fontOf = (i) => (i ? "11px sans-serif" : "bold 13px sans-serif");
@@ -32,21 +34,22 @@ function cutName(ctx, s, max) {
 /**
  * personAt(viewX, viewY) -> id or -1; lines(id) -> { card: [name, ...], mood: kind or null }, the mood's line being the second.
  * A tap is a finger that no control registered before this one has claimed. image: sprites/sheet.png, for the mood's sign.
+ * action: { label, can(id), run(id) }: a button under the lines while can; its finger is claimed, and the card closes.
  */
-export function createCard({ pointers, visible = () => true, personAt, lines, onOpen, image }) {
+export function createCard({ pointers, visible = () => true, personAt, lines, onOpen, image, action }) {
   const taps = new Map(); // finger id -> { x, y, at }
   const box = { x: 0, y: 0, w: 0, h: 0 };
   let id = -1, text = null, shown = null, mood = null, cutAt = 0, placed = false, dirty = false;
-  let clock = 0, openFor = 0, px = 0, py = 0, head = 0;
+  let clock = 0, openFor = 0, px = 0, py = 0, head = 0, able = false;
 
   const close = () => {
     if (id === -1) return;
-    id = -1; text = shown = null; placed = false; dirty = true; box.w = box.h = 0;
+    able = false; id = -1; text = shown = null; placed = false; dirty = true; box.w = box.h = 0;
   };
   const open = (who) => {
     const got = lines(who);
     if (!got?.card?.length) return close();
-    id = who; text = got.card.slice(); shown = []; mood = got.mood ?? null; cutAt = 0; placed = false; dirty = true; openFor = 0; box.w = box.h = 0;
+    id = who; able = !!action?.can(who); text = got.card.slice(); shown = []; mood = got.mood ?? null; cutAt = 0; placed = false; dirty = true; openFor = 0; box.w = box.h = 0;
     onOpen?.(who);
   };
   const tapped = (x, y) => {
@@ -57,7 +60,15 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
   };
 
   // It only watches: claiming nothing, the stick and the buttons get their fingers as before.
+  const onButton = (q) => able && placed && q.x >= box.x && q.x < box.x + box.w && q.y >= box.y + box.h - PAD - BUTTON_H && q.y < box.y + box.h;
   const offs = [
+    pointers.onDown((q) => {
+      if (q.claimed || !visible() || !onButton(q)) return;
+      const who = id;
+      q.claimed = true;
+      close();
+      action.run(who);
+    }),
     pointers.onDown((q) => { if (!q.claimed && visible()) taps.set(q.id, { x: q.x, y: q.y, at: clock }); }),
     pointers.onMove((q) => {
       const t = taps.get(q.id);
@@ -80,7 +91,7 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
       widest = Math.max(widest, ctx.measureText(shown[i]).width + sign);
     }
     box.w = clamp(Math.ceil(widest) + 2 * PAD, MIN_W, max);
-    box.h = 2 * PAD + NAME_H + (text.length - 1) * LINE_H;
+    box.h = 2 * PAD + NAME_H + (text.length - 1) * LINE_H + (able ? BUTTON_H + PAD : 0);
     cutAt = max;
   }
 
@@ -88,6 +99,8 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
     const { w, h } = box, maxX = viewW - MARGIN - w, maxY = viewH - MARGIN - h;
     let x = clamp(px - w / 2, MARGIN, maxX), y = head - BEAK - h;
     if (y < MARGIN) y = 2 * py - head + BEAK; // below their feet
+    // No room above or below: beside them, from the top.
+    if (y > maxY && head - BEAK - h < MARGIN) { x = px + SIDE + w <= viewW - MARGIN ? px + SIDE : px - SIDE - w; y = x < HUD_W ? HUD_H : MARGIN; }
     y = clamp(y, MARGIN, maxY);
     const above = y + h <= py;
     if (x < THUMB && y + h > viewH - THUMB) { if (above) y = viewH - THUMB - h - BEAK; else x = THUMB; }
@@ -98,13 +111,13 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
   // One outline for the panel and its beak, so the border goes round both.
   function outline(ctx) {
     const { x, y, w, h } = box, r = x + w, b = y + h;
-    const tip = clamp(px, x + RADIUS + BEAK, r - RADIUS - BEAK);
+    const tip = clamp(px, x + RADIUS + BEAK, r - RADIUS - BEAK), beside = px < x - SIDE / 2 || px > r + SIDE / 2;
     ctx.beginPath();
     ctx.moveTo(x + RADIUS, y);
-    if (y >= py) { ctx.lineTo(tip - BEAK, y); ctx.lineTo(tip, y - BEAK); ctx.lineTo(tip + BEAK, y); }
+    if (y >= py && !beside) { ctx.lineTo(tip - BEAK, y); ctx.lineTo(tip, y - BEAK); ctx.lineTo(tip + BEAK, y); }
     ctx.arcTo(r, y, r, b, RADIUS);
     ctx.arcTo(r, b, x, b, RADIUS);
-    if (b <= py) { ctx.lineTo(tip + BEAK, b); ctx.lineTo(tip, b + BEAK); ctx.lineTo(tip - BEAK, b); }
+    if (b <= py && !beside) { ctx.lineTo(tip + BEAK, b); ctx.lineTo(tip, b + BEAK); ctx.lineTo(tip - BEAK, b); }
     ctx.arcTo(x, b, x, y, RADIUS);
     ctx.arcTo(x, y, r, y, RADIUS);
     ctx.closePath();
@@ -116,6 +129,7 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
     update(dt) {
       clock += dt;
       if (id !== -1 && ((openFor += dt) >= OPEN_MS || !visible())) close();
+      if (id !== -1 && action && action.can(id) !== able) { able = !able; cutAt = 0; dirty = true; }
     },
     /** Where the person is on the screen: their centre and the top of their head. */
     place(viewX, viewY, headY) {
@@ -149,6 +163,12 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
         ctx.fillStyle = felt ? MOOD_COLOURS[mood] ?? "#ffffff" : i ? "#d5d9e4" : "#ffffff";
         ctx.fillText(shown[i], x, y + lh / 2);
         y += lh;
+      }
+      if (able) {
+        const top = box.y + box.h - PAD - BUTTON_H;
+        ctx.fillStyle = "#2f7de1"; ctx.fillRect(box.x + PAD, top, box.w - 2 * PAD, BUTTON_H);
+        ctx.font = fontOf(0); ctx.textAlign = "center"; ctx.fillStyle = "#ffffff";
+        ctx.fillText(action.label, box.x + box.w / 2, top + BUTTON_H / 2);
       }
       ctx.restore();
     },
