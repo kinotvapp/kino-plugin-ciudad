@@ -201,6 +201,61 @@
       "sha256": "fc1a32a9f11e0696734d6df91f75ad267fc197961b3858a936ca5fa38c8e2d7a"
     },
     {
+      "path": "game/sounds/ambience.mp3",
+      "bytes": 112448,
+      "sha256": "2a96c83e571323dc4cd9d57733ab73ccde108e105fc83e4b3b76654282779d62"
+    },
+    {
+      "path": "game/sounds/brake.mp3",
+      "bytes": 9316,
+      "sha256": "c2a6bd9bf4e650e8e723d02c539a014f1d9f7bdcfb64a1f1aec8fbb1df08f413"
+    },
+    {
+      "path": "game/sounds/horn-bus.mp3",
+      "bytes": 9630,
+      "sha256": "dbe40bce6cdb4a843b339ba0681d724abea3e8a1813552a23d82ec4fcafe3579"
+    },
+    {
+      "path": "game/sounds/horn-car.mp3",
+      "bytes": 3831,
+      "sha256": "2abbcabb6ab646c5219c61ef638267c22fa801d7918392b29b5a1f6b3a98fbd7"
+    },
+    {
+      "path": "game/sounds/horn-moto.mp3",
+      "bytes": 2734,
+      "sha256": "b9d7d8bb8fea47c63ae4c8873ae3088d81526927b13bcd73625ad56397de4754"
+    },
+    {
+      "path": "game/sounds/manifest.json",
+      "bytes": 1006,
+      "sha256": "d00c556b822e78402af2274aeb5f7dc47e0716ca5b35558fa657aa54b6ce7db1"
+    },
+    {
+      "path": "game/sounds/passby-bus.mp3",
+      "bytes": 18564,
+      "sha256": "cb5c40543ac7eae69e434ca8c404043c276fe66afad3db128593f7c56db76611"
+    },
+    {
+      "path": "game/sounds/passby-car.mp3",
+      "bytes": 18564,
+      "sha256": "2611761ea96bc9bb84d752ad870ce487a555565067bb0eb04cfaffe8d8f53747"
+    },
+    {
+      "path": "game/sounds/passby-moto.mp3",
+      "bytes": 18564,
+      "sha256": "8f7456a21880ef201bcb4c6d0ea6232f1a99be039ebc88627a700cbd58cf0305"
+    },
+    {
+      "path": "game/sounds/step-1.mp3",
+      "bytes": 2420,
+      "sha256": "261321c36520dac7dc2038a975ea6f0a9c6cfc621afc0ecb712f7241141165f0"
+    },
+    {
+      "path": "game/sounds/step-2.mp3",
+      "bytes": 2420,
+      "sha256": "8c3c86129d449a1355e0ce298331bae22746632c8da231430dfefd5f687c9e9a"
+    },
+    {
       "path": "game/sprites/sheet.png",
       "bytes": 299605,
       "sha256": "cd3d620057618a98b273f9499e722fa92a61bef9ab54bbf8ed7b01b614666f61"

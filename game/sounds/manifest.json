@@ -1,0 +1,62 @@
+[
+  {
+    "name": "passby-car",
+    "file": "passby-car.mp3",
+    "duration": 3,
+    "bytes": 18564
+  },
+  {
+    "name": "passby-bus",
+    "file": "passby-bus.mp3",
+    "duration": 3,
+    "bytes": 18564
+  },
+  {
+    "name": "passby-moto",
+    "file": "passby-moto.mp3",
+    "duration": 3,
+    "bytes": 18564
+  },
+  {
+    "name": "horn-car",
+    "file": "horn-car.mp3",
+    "duration": 0.53,
+    "bytes": 3831
+  },
+  {
+    "name": "horn-bus",
+    "file": "horn-bus.mp3",
+    "duration": 1.5,
+    "bytes": 9630
+  },
+  {
+    "name": "horn-moto",
+    "file": "horn-moto.mp3",
+    "duration": 0.34,
+    "bytes": 2734
+  },
+  {
+    "name": "brake",
+    "file": "brake.mp3",
+    "duration": 1.44,
+    "bytes": 9316
+  },
+  {
+    "name": "step-1",
+    "file": "step-1.mp3",
+    "duration": 0.3,
+    "bytes": 2420
+  },
+  {
+    "name": "step-2",
+    "file": "step-2.mp3",
+    "duration": 0.3,
+    "bytes": 2420
+  },
+  {
+    "name": "ambience",
+    "file": "ambience.mp3",
+    "duration": 28,
+    "bytes": 112448
+  }
+]
