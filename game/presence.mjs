@@ -392,11 +392,13 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     /** Something happened to them that changes their day (`changes` of routines.mjs says what): asked again as soon as it is worked out. */
     changed(id, at = now) {
       table.again(id);
+      if (gone(id)) return void lives.delete(id); // the drowned have no day
       const r = lives.get(id);
       if (r) { r.s = null; r.since = at; r.look = 0; r.ask = r.way = null; r.stray = false; if (r.p) citizens.halt(r.p); }
     },
-    /** Where somebody is, the one answer: { x, y, inside, stage }, in the streets or not. */
+    /** Where somebody is, the one answer: { x, y, inside, stage }, in the streets or not; null for the drowned. */
     where(id) {
+      if (gone(id)) return null;
       const r = lives.get(id), s = r?.s ?? routines.stageAt(who(id), r?.at ?? now);
       if (r?.p) return { x: r.p.x, y: r.p.y, inside: false, stage: s };
       if (r?.way && walks(s)) { ways.alongWay(r.way, r.way.length - left(r), spot); return { x: spot.x, y: spot.y, inside: s.inside, stage: s }; }
@@ -410,7 +412,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     },
     /** The like they do on a day, { key, from, to }, or false for none; undefined while nobody knows. */
     liked(id, day) {
-      if (Math.abs(day - Math.floor(now / DAY)) > 1) return undefined; // other days are not worked out
+      if (gone(id) || Math.abs(day - Math.floor(now / DAY)) > 1) return undefined; // other days are not worked out
       const list = routines.dayOf(who(id), day);
       return list[0].simple ? undefined : list.find((s) => s.what === "like") ?? false;
     },

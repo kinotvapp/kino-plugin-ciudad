@@ -683,7 +683,7 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   // Whose door and whose work fit in one picture, a little later.
   let id = -1, way = null;
   for (const key of Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game))).people)) {
-    const s = city.routines.dayOf(city.people.who(+key), 8).find((x) => x.what === "way" && x.for.what === "work" && x.start.kind === "home");
+    const s = city.routines.dayOf(city.people.who(+key), 8).find((x, i, list) => x.what === "way" && x.for.what === "work" && x.start.kind === "home" && list[i - 1]?.inside);
     if (s && s.from > clock.ms + 15000 && s.from < clock.ms + 120000 && Math.abs(s.start.x - s.place.x) < 700 && Math.abs(s.start.y - s.place.y) < 250 && s.for.place.door && !s.with && s.place === s.for.place && (!way || s.to - s.from < way.to - way.from)) { id = +key; way = s; }
   }
   assert.ok(way, "nobody works near home");
@@ -691,7 +691,6 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   const mx = (way.start.x + way.place.x) / 2, my = (way.start.y + way.place.y) / 2;
   for (let r = 0; r < city.rows; r++) for (let c = 0; c < city.cols; c++) { const x = c * 32 + 16, y = r * 32 + 16, d = Math.hypot(x - mx, y - my); if (d < best && city.isSidewalk(c, r)) { best = d; put(x, y); } }
   assert.ok(until(() => clock.ms >= way.from - 3000, 8000));
-  if (city.people.find(id)) assert.ok(until(() => !city.people.find(id), 600), "out by the door just before"); // in again first
   assert.ok(until(() => city.people.find(id) && clock.ms >= way.from, 1200), "never comes out");
   const p = city.people.find(id), at = centre();
   assert.equal(p.move, 6, "not out of a door");

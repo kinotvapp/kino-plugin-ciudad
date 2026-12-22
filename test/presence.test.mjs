@@ -20,20 +20,20 @@ const indoors = (what, place, from, to) => stage(what, place, from, to, { inside
 const walk = (start, place, from, more = {}) => stage("way", place, from, from + Math.ceil((Math.abs(start.x - place.x) + Math.abs(start.y - place.y)) / 80), { start, for: { what: "work", place }, ...more });
 
 // days: id -> stages; the first and the last go on for ever. known(id): is their day worked out? Kino's camera looks at column `cam`.
-function world(days, { known = () => true, cam = 100, limit = 32, mayCross, w = 960 } = {}) {
+function world(days, { known = () => true, gone = () => false, cam = 100, limit = 32, mayCross, w = 960 } = {}) {
   const ways = createWays({ cols: COLS, rows: ROWS, kinds, stops: [] }), citizens = createCitizens({ cols: COLS, rows: ROWS, kinds, next: ways.nextCell, perSector: 3, fills: (id) => presence.fills(id), mayCross });
   citizens.limit = limit;
   const ids = Object.keys(days).map(Number), again = [], said = [], asked = { step: [] };
   const routines = {
-    stageAt({ id }, ms) { return known(id) ? days[id].find((s) => ms < s.to) ?? days[id].at(-1) : { what: "home", place: days[id][0].place, from: 0, to: 1e12, inside: true, simple: true }; },
+    stageAt({ id }, ms) { assert.ok(!gone(id), "the day of somebody who drowned"); return known(id) ? days[id].find((s) => ms < s.to) ?? days[id].at(-1) : { what: "home", place: days[id][0].place, from: 0, to: 1e12, inside: true, simple: true }; },
     dayOf({ id }) { return known(id) ? days[id] : [{ simple: true }]; },
     askWay({ id }, s) { const out = { way: null, run() { out.way = ways.wayBetween(s.start, s.place, Math.min(id, s.with ?? id)); return true; } }; return out; },
     sayStage({ id }, ms) { said.push([id, ms]); return { es: `${id} ${this.stageAt({ id }, ms).what}`, en: "" }; },
     timetable: () => ({ ready: () => ids.every(known), step(ms, n) { asked.step.push(n); }, again: (id) => again.push(id),
-      near(x, y, r, ms, out) { let n = 0; for (const id of ids) { const s = routines.stageAt({ id }, ms); if (!s.inside && !s.simple) out[n++] = id; } return n; } }),
+      near(x, y, r, ms, out) { let n = 0; for (const id of ids) if (!gone(id)) { const s = routines.stageAt({ id }, ms); if (!s.inside && !s.simple) out[n++] = id; } return n; } }),
   };
   const view = { x: cam * 32 - w / 2, y: 0, w, h: 440 }, area = { x: view.x - 200, y: -200, w: w + 400, h: 840 }, stops = [at(20), at(110), at(180)];
-  const presence = createPresence({ routines, ways, citizens, places: { homes, workplaces: () => [shop(80), shop(120), PARK] }, stops, ids, who: (id) => ({ id }), kinds, cols: COLS });
+  const presence = createPresence({ routines, ways, citizens, places: { homes, workplaces: () => [shop(80), shop(120), PARK] }, stops, ids, who: (id) => ({ id }), gone, kinds, cols: COLS });
   const seen = (p) => p.x >= view.x && p.x < view.x + view.w && p.y >= view.y && p.y < view.y + view.h, shown = new Map(), bad = [];
   const g = { ms: NINE, citizens, presence, view, area, days, again, said, asked, bad, seen,
     get people() { return Array.from({ length: citizens.count }, (_, i) => citizens.at(i)); }, find: (id) => g.people.find((p) => p.id === id),
@@ -182,6 +182,17 @@ test("what happens to them changes their day: as soon as it is known they turn r
   assert.ok(g.run(40000, () => !g.find(7)) > 0, "never home");
   assert.ok(g.presence.where(7).inside && g.presence.where(7).stage.what === "home" && x > at(92).x);
   assert.deepEqual(g.bad, []);
+});
+
+test("the drowned have no day, no place and no record", () => {
+  const dead = new Set(), g = world({ 7: toWork(7, 1, 90, 120) }, { gone: (id) => dead.has(id) });
+  g.run(5000);
+  dead.add(7);
+  g.citizens.drown(7);
+  g.presence.changed(7);
+  g.find(7).sink = 1;
+  g.run(2000);
+  assert.deepEqual([g.presence.lives.size, g.citizens.count, g.presence.where(7), g.presence.liked(7, 0), g.presence.says(7)], [0, 0, null, undefined, null]);
 });
 
 test("knocked over or driven off, they take up their way again from where they are", () => {
