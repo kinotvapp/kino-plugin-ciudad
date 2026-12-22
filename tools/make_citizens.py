@@ -53,6 +53,9 @@ PET_COATS = {
             "black": ((50, 48, 54), (84, 80, 88), (200, 40, 40)), "spotted": ((240, 234, 222), (206, 146, 80), (40, 160, 90)),
             "siamese": ((226, 208, 180), (96, 68, 52), (40, 160, 200))},
 }
+# Coat colours with palette entries of their own (they speckle on the citizens' nearest): into entries no citizen uses.
+PET_OWN = [PET_COATS["dog"]["golden"][0], PET_COATS["dog"]["golden"][1], PET_COATS["cat"]["orange"][0], PET_COATS["cat"]["orange"][1],
+           PET_COATS["cat"]["grey"][0]]
 PET0 = 1216  # the first pet cell: the row after the last fight cell
 MARKERS = ["#FFD800", "#E00000", "#00C800", "#0050FF"]
 
@@ -281,8 +284,22 @@ def render():
     index = np.zeros(solid.shape, np.uint8)
     index[walk] = np.asarray(q)[0] + 1
     index[fight] = np.asarray(Image.fromarray(a[fight][None, :, :3]).quantize(palette=q, dither=Image.Dither.NONE))[0] + 1
+    # The pets last, with their own colours where the citizens left an entry unused: no citizen pixel changes for them.
+    pets = fight.copy()
+    pets[:PET0 // COLS * CELL] = False
+    index[pets] = 0
+    colours = q.getpalette()[:255 * 3]
+    free = [i for i in range(255) if not (index == i + 1).any()]
+    for i, colour in zip(free, PET_OWN):
+        colours[3 * i:3 * i + 3] = colour
+    own = Image.new("P", (1, 1))
+    own.putpalette(colours + colours[:3])  # a 256th entry PIL cannot pick wrongly: it is the first again
+    mapped = np.array(Image.fromarray(a[pets][None, :, :3]).quantize(palette=own, dither=Image.Dither.NONE))[0]
+    mapped[mapped == 255] = 0
+    index[pets] = mapped + 1
+    print(f"{min(len(free), len(PET_OWN))} pet colours in unused palette entries")
     png = Image.fromarray(index, "P")
-    png.putpalette([0, 0, 0] + q.getpalette())
+    png.putpalette([0, 0, 0] + colours)
     out = io.BytesIO()
     png.save(out, "PNG", optimize=True, transparency=0)
     return out.getvalue(), k

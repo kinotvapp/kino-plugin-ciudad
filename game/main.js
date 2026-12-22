@@ -373,7 +373,7 @@ const play = (() => {
       city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
       for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
-      if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
+      if (refill) { refill = false; city.citizens.fill(area); city.pets.reset(); } // after update, which first drops everybody left outside
       const { pigeons, pets } = city;
       pets.update(dt, { kino: kinoState, citizens: city.citizens, view: seen, area, pigeons });
       for (let i = 0; i < pets.scares.length; i++) scares.push(pets.scares[i]);
