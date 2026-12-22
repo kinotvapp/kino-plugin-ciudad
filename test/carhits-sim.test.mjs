@@ -7,9 +7,12 @@ import { readFileSync } from "node:fs";
 import { FOV, Z_WALK, keepRadius, placeRadius } from "../game/camera.mjs";
 import { createCarhits } from "../game/carhits.mjs";
 import { KIND, cityKinds, createCitizens } from "../game/citizens.mjs";
+import { boxSolid, moveBox, solidGrid } from "../game/collide.mjs";
 import { createCrossing } from "../game/crossing.mjs";
 import { createDrivers } from "../game/drivers.mjs";
+import { createDriving } from "../game/driving.mjs";
 import { createFight } from "../game/fight.mjs";
+import { carOverlaps } from "../game/hit.mjs";
 import { clampCamera, groundRect } from "../game/kit/td-math.mjs";
 import { buildLanes, laneRoad } from "../game/lanes.mjs";
 import { createMemory } from "../game/memory.mjs";
@@ -17,6 +20,8 @@ import { createParked } from "../game/parked.mjs";
 import { createPeople } from "../game/people.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { buildSignals } from "../game/signals.mjs";
+import { createStanding } from "../game/standing.mjs";
+import { createTaking } from "../game/taking.mjs";
 import { createTraffic } from "../game/traffic.mjs";
 import { createTransit } from "../game/transit.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
@@ -26,26 +31,31 @@ import { loadMap } from "../tools/settle_people.mjs";
 const FULL = !!process.env.KINO_SIM_FULL, T = 32, UNSEEN = 120000; // ms of the peace afterwards with the wrecks out of sight
 const map = await loadMap(), { cols, rows } = map, kinds = cityKinds(map), cross = (c, r) => kinds[r * cols + c] === KIND.CROSS;
 const settled = JSON.parse(readFileSync(new URL("../game/assets/homes.json", import.meta.url), "utf8")), places = createPlaces(map, { settled });
-const register = Object.keys(settled.people).map(Number);
+const register = Object.keys(settled.people).map(Number), natural = kinds.slice(); // the ground without the parked cars
 const parked = createParked(map.objects, VEHICLES); // nobody walks through them, as in main.js
 for (const b of parked.solids) for (const k of [0, 0.5, 1]) kinds[Math.floor((b.y + k * b.h) / T) * cols + Math.floor((b.x + k * b.w) / T)] = KIND.SOLID;
 const lanes = buildLanes(cols, rows, laneRoad(map)), signals = buildSignals(lanes, cols, rows, cross);
 
 // blows: false: the same walk without them. queue: he goes for the cars that wait in line first. fits: does the game ask before it puts a car
 // on the street?
-function play({ junction, seed, blows = true, queue = false, fits = true, active: ACTIVE = 5 * 60000, quiet: QUIET = 240000, dt: DT = 1000 / 60 }) {
+// drives: he gets into whatever stands with nobody in it, drives about for a while, runs into things and leaves it anywhere.
+function play({ junction, seed, blows = true, queue = false, drives = false, fits = true, active: ACTIVE = 5 * 60000, quiet: QUIET = 240000, dt: DT = 1000 / 60 }) {
   const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, seed, signals, fits: fits ? (car) => !crossing.endangers(car, citizens, clock) : null }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
   const transit = createTransit({ objects: map.objects, signals, isCross: cross, vehicle: { length: 205, width: 28, kind: "heavy" } }), vehicles = traffic.cars.concat(transit.buses);
-  traffic.setParked(parked.list);
+  const lit = vehicles.slice(), ground = drives ? natural.slice() : kinds, grid = drives && solidGrid(cols, rows, T, (c, r) => natural[r * cols + c] === KIND.SOLID || natural[r * cols + c] === KIND.WATER, parked.solids.slice());
+  const standing = drives && createStanding({ parked, grid, kinds: ground, traffic, lists: [vehicles, lit] });
+  traffic.setParked(drives ? standing.list : parked.list);
   let clock = 0, hp = 100, off = 0, target = null, busy = 0, dice = seed * 7919;
   const rnd = () => (dice = (dice * 1103515245 + 12345) % 2147483648) / 2147483648;
-  const citizens = createCitizens({ cols, rows, kinds, seed, mayCross: (c, r) => crossing.safe(c, r, traffic.cars, clock) });
+  const citizens = createCitizens({ cols, rows, kinds: ground, seed, mayCross: (c, r) => crossing.safe(c, r, traffic.cars, clock) });
   citizens.limit = 32;
   const time = { ms: 23 * 60000, weekdayName: () => "lunes", minuteOfDay: 0, partName: () => "", text: () => "" }, memory = createMemory({ storage: null, now: () => time.ms });
   const people = createPeople({ places, memory, clock: time, citizens, storage: null, lang: "es", tenure: settled.tenure });
   const at = signals.junctions[junction].cells[0], home = { x: at.c * T, y: at.r * T }, cam = { x: 0, y: 0, w: 0, h: 0 }, seen = {}, area = {};
   const kino = { x: home.x - 2 * T, y: home.y - 2 * T, vx: 0, vy: 0, running: false, alive: true, dir: 0 };
-  const m = { blows: 0, out: 0, back: 0, fights: 0, broken: 0, left: 0, most: 0, runOver: 0, driversHit: 0, walkersHit: 0, byNew: 0, off: 0, drowned: 0 };
+  const me = { x: kino.x - 4, y: kino.y - 4, w: 8, h: 8 }, driving = createDriving({ grids: [grid], cars: drives ? [lit, standing.list] : [] });
+  lit.push(driving);
+  const m = { taken: 0, parkedOnes: 0, gotOut: 0, stays: 0, crashes: 0, blows: 0, out: 0, back: 0, fights: 0, broken: 0, left: 0, most: 0, runOver: 0, driversHit: 0, walkersHit: 0, byNew: 0, off: 0, drowned: 0 };
   const inStreets = (id) => { let n = 0; for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) n++; return n; };
   // Who is on their way over a crosswalk -> when they were let on it, -1 once somebody has troubled them; and when each car was last put on the
   // map: near the edge of the view that can be right before somebody who is crossing.
@@ -53,13 +63,39 @@ function play({ junction, seed, blows = true, queue = false, fits = true, active
   const newborn = (p) => traffic.cars.some((c, i) => c.placed && Math.hypot(c.x - p.x, c.y - p.y) < 60 && born[i] > walkers.get(p.id));
   const tell = (what, p, by) => { people.tell(what, p, by); if (what === "drowned") m.drowned++; if (what !== "run_over") return; m.runOver++; if (hits.inCar(p.id) === false) m.driversHit++; else if (walkers.get(p.id) >= 0) { m[newborn(p) ? "byNew" : "walkersHit"]++; if (FULL) console.log("hit on a crosswalk", junction, seed, blows, Math.round(clock), newborn(p) ? "by a car just placed" : "", p.id, Math.round(p.x / T * 10) / 10, Math.round(p.y / T * 10) / 10, "kino", Math.round(Math.hypot(p.x - kino.x, p.y - kino.y))); } };
   const crew = createDrivers({ cars: traffic.cars, ids: register, who: people.glance, free: (id) => !inStreets(id) && !people.gone(id) && hits.inCar(id) === undefined });
-  const hits = createCarhits({ traffic, vehicles, citizens, tell, clock: time, parked, bill: people.repair, driverOf: crew.of });
+  const hits = createCarhits({ traffic, vehicles, street: lit, citizens, tell, clock: time, parked: standing || parked, bill: people.repair, driverOf: crew.of });
   const fight = createFight({ citizens, tell, metal: hits, hitKino: (n) => { if (!kino.alive) return false; hp -= n; if (hp <= 0) { kino.alive = false; off = 3000; m.off++; } return true; } });
   const around = (out, margin) => { groundRect(out, cam.x, cam.y, Z_WALK, FOV, 2400 / 1080); out.x -= margin; out.y -= margin; out.w += 2 * margin; out.h += 2 * margin; };
   const look = (x, y) => { clampCamera(cam, x, y, Z_WALK, FOV, 2400 / 1080, cols * T, rows * T); around(seen, 48); around(area, 128); };
   look(kino.x, kino.y); citizens.fill(area);
   const half = Math.hypot(cam.w, cam.h) / 2, stands = traffic.cars.map(() => 0), was = traffic.cars.map(() => ({ x: 0, y: 0, px: 0, py: 0 })), wasIn = new Map();
 
+  const taking = drives && createTaking({ driving, standing, traffic, carhits: hits, me, free: (x, y) => { const b = { x: x - 4, y: y - 4, w: 8, h: 8 }; return !boxSolid(grid, b) && !lit.some((c) => c.placed && carOverlaps(c, b)); } });
+  let route = [], until = 0;
+  // At the wheel: along the lanes, now and then straight across whatever there is; then out.
+  function driver() {
+    const { nodes } = lanes, near = (n) => Math.hypot((nodes[n].c + 0.5) * T - driving.x, (nodes[n].r + 0.5) * T - driving.y);
+    if (!route.length || near(route[0]) > 160) route = [nodes.reduce((b, _, n) => (near(n) < near(b) ? n : b), 0)];
+    while (route.length < 6) { const { next } = nodes[route.at(-1)]; if (!next.length) break; route.push(next[Math.floor(rnd() * next.length)]); }
+    while (route.length > 2 && near(route[0]) < 44) route.shift();
+    const q = nodes[route[Math.min(1, route.length - 1)]], dx = (q.c + 0.5) * T - driving.x + (rnd() < 0.02 ? 200 : 0), dy = (q.r + 0.5) * T - driving.y, d = Math.hypot(dx, dy) || 1;
+    if (clock > until) taking.press();
+    driving.update(DT, dx / d, dy / d, 1);
+    for (let k = 0; k < driving.crashes.count; k++) { const c = driving.crashes[k]; m.crashes++; if (!c.car.line && !c.car.empty) c.car.speed = 0; hits.crash(c.car, c.blow, c.x, c.y); hits.crash(driving, c.blow, c.x, c.y); }
+    if (driving.hit) hits.crash(driving, driving.hit * 0.7, driving.x, driving.y);
+    me.x = driving.x - 4; me.y = driving.y - 4;
+  }
+  function takes() {
+    me.x = driving.on ? me.x : kino.x - 4; me.y = driving.on ? me.y : kino.y - 4;
+    const parkedOne = taking.can?.parked, e = taking.update(DT, kino.alive && !fight.foe && !fight.busy, 0);
+    if (e === "in") { m.taken++; if (parkedOne) m.parkedOnes++; until = clock + 4000 + rnd() * 16000; route = []; }
+    if (e === "out") m.gotOut++;
+    if (e === "stays") { m.stays++; until = clock + 1500; }
+    if (taking.can && !taking.busy && !driving.on) taking.press();
+    if (driving.on) driver(); else if (taking.busy) moveBox(me, taking.dx * 60 * DT / 1000, taking.dy * 60 * DT / 1000, grid);
+    kino.x = me.x + 4; kino.y = me.y + 4;
+    return driving.on || taking.busy;
+  }
   const nowhere = { x: -1e6, y: -1e6, w: 0, h: 0 };
   function bot() {
     if (off > 0) { if ((off -= DT) <= 0) { kino.alive = true; hp = 100; kino.x = home.x + (rnd() - 0.5) * 300; kino.y = home.y + (rnd() - 0.5) * 300; target = null; } return; }
@@ -88,10 +124,16 @@ function play({ junction, seed, blows = true, queue = false, fits = true, active
       m.wrecks = traffic.cars.filter((c) => c.placed && c.halted).length;
       m.behind = Math.max(...traffic.cars.map((c, i) => (c.placed && !c.halted ? stands[i] : 0)));
     }
-    if (active) bot();
-    else kino.alive = false; // he is gone
-    if (active) look(kino.x, kino.y);
-    traffic.setObstacle(kino.alive ? { x: kino.x - 4, y: kino.y - 4, w: 8, h: 8 } : null);
+    if (drives && (active || driving.on)) { // at the end he gets out first
+      if (!active && clock < until) until = clock;
+      kino.vx = kino.vy = 0;
+      if (!takes() && active) bot();
+      kino.wheel = driving.on;
+    } else if (active) bot();
+    kino.alive = active && !(off > 0) && !driving.on; // and then he is gone
+    if (active || driving.on) look(kino.x, kino.y);
+    if (drives && !driving.on) standing.tidy((t) => clock < ACTIVE + QUIET - UNSEEN && t.x > seen.x - 64 && t.x < seen.x + seen.w + 64 && t.y > seen.y - 64 && t.y < seen.y + seen.h + 64);
+    traffic.setObstacle(driving.on ? { x: driving.x - 20, y: driving.y - 20, w: 40, h: 40 } : kino.alive ? { x: kino.x - 4, y: kino.y - 4, w: 8, h: 8 } : null);
     traffic.update(DT, cam.x, cam.y, keepRadius(half), placeRadius(half), clock); transit.update(DT, clock, 12);
     traffic.cars.forEach((c, i) => { if (!c.placed || Math.hypot(c.x - was[i].px, c.y - was[i].py) > 30) born[i] = clock; was[i].px = c.x; was[i].py = c.y; });
     for (let i = 0; i < citizens.count; i++) {
@@ -108,6 +150,11 @@ function play({ junction, seed, blows = true, queue = false, fits = true, active
 
     const ids = Array.from({ length: citizens.count }, (_, i) => citizens.at(i).id), say = `at ${Math.round(clock)} ms`;
     assert.equal(new Set(ids).size, ids.length, `somebody is there twice ${say}`);
+    if (drives) {
+      const uids = [...traffic.cars.filter((c) => c.placed), ...standing.list, ...(driving.on ? [driving] : [])].map((c) => c.uid);
+      assert.equal(new Set(uids).size, uids.length, `a vehicle is there twice ${say}`);
+      assert.ok(standing.list.filter((t) => !t.parked).every((t) => vehicles.includes(t) && lit.includes(t)));
+    }
     const drivers = new Set();
     let stopped = 0;
     traffic.cars.forEach((car, i) => {
@@ -131,6 +178,7 @@ function play({ junction, seed, blows = true, queue = false, fits = true, active
     m.most = Math.max(m.most, stopped);
   }
   m.longest = Math.max(...traffic.cars.map((c, i) => (c.placed ? stands[i] : 0)));
+  m.standing = drives ? standing.list.filter((t) => !t.parked).length : 0;
   m.halted = traffic.cars.filter((c) => c.placed && (c.halted || c.halting)).length;
   m.outside = traffic.cars.filter((c) => hits.inCar(hits.driver(c)) === false).length;
   return { ...m, red: traffic.stats.redEntries, breaker: traffic.stats.breakerFires };
@@ -152,6 +200,15 @@ for (const [name, options] of [
   assert.deepEqual([m.halted, m.outside], [0, 0], "once nobody looks there is no car left stopped");
   for (const [ms, what] of [[m.behind, "with his wrecks in view"], [m.longest, "after them"]]) assert.ok(ms < CYCLE + 40000, `a car has stood for ${Math.round(ms / 1000)} s ${what}`);
   assert.deepEqual([m.walkersHit, m.byNew], [0, 0], "somebody let across a crosswalk was hit");
+  assert.deepEqual([m.red, m.breaker], [0, 0]);
+});
+for (const [name, options] of [["the Centro", { junction: pick(0.45), seed: 11 }], ["the suburb", { junction: pick(0.1), seed: 12 }], ["by the avenue", { junction: pick(0.7), seed: 13 }]]) test(`real city, he steals and drives, ${name}: no vehicle twice or lost, nobody twice, and the streets flow again`, () => {
+  const m = play({ ...options, drives: true });
+  if (FULL) console.log("drives,", name, JSON.stringify(m));
+  assert.ok(m.taken >= 5 && m.taken - m.gotOut === 0 && m.crashes > 3, `${m.taken} taken, ${m.gotOut} left, ${m.crashes} crashes`);
+  assert.ok(m.most <= 4 && m.standing <= 6);
+  assert.deepEqual([m.halted, m.outside], [0, 0]);
+  assert.ok(m.longest < CYCLE + 40000, `a car has stood for ${Math.round(m.longest / 1000)} s`);
   assert.deepEqual([m.red, m.breaker], [0, 0]);
 });
 test("... and there were enough of them", () => assert.ok(all.out >= 30 && all.back >= 10 && all.fights > 0, JSON.stringify(all)));

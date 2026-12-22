@@ -1496,3 +1496,23 @@ test("the game's twenty cars are one of each by their weights: motorbikes and tr
     for (const v of VEHICLES) assert.equal(ids.filter((id) => id === v.id).length, v.weight, `${v.id}, seed ${seed}`);
   }
 });
+
+test("left right in front of a car: it backs up as far as it needs, then goes round it; not into who stands behind", () => {
+  for (const close of [2, 8, 16]) {
+    const tr = city({ count: 2 }), [car, behind] = tr.cars, y = 18 * T + 26;
+    go(tr, 0, 4, 18, 2); car.cruise = car.speed = 0; car.ty = y; drive(tr, 50, null, 16);
+    tr.setParked([{ x: 4 * T + 16, y: car.y + 48 + close, w: 48, h: 26, angle: Math.PI, kind: "car" }]);
+    car.cruise = 150;
+    let back = 0;
+    const at = drive(tr, 30000, () => { back = Math.max(back, y - car.y); noTouch(tr, `${close}`); return car.y > 25 * T; }, 16);
+    assert.ok(at > 0, `${close}: it stays at ${car.y / T}`);
+    assert.ok(Math.abs(back - (20 - close)) < 3, `${close}: back by ${back}`);
+    const two = city({ count: 2 }), [a, b] = two.cars;
+    go(two, 0, 4, 18, 2); go(two, 1, 4, 16, 2); for (const c of [a, b]) c.cruise = c.speed = 0;
+    a.ty = y; b.ty = y - 50; drive(two, 50, null, 16);
+    two.setParked([{ x: 4 * T + 16, y: a.y + 50, w: 48, h: 26, angle: Math.PI, kind: "car" }]);
+    a.cruise = 150;
+    drive(two, 5000, () => { assert.ok(a.y - b.y > 49, "into the one behind"); }, 16);
+    assert.ok(behind);
+  }
+});

@@ -18,6 +18,7 @@ const V_ROUND = 70, ARC = 12, OUT = 59 * Math.PI / 180, BACK = 45 * Math.PI / 18
 // near one with its tail setting off and with its nose on the way back.
 const LOOK_MS = 600, LOOK_MORE = 900, AGAIN_MS = 150, ASK_MS = 10000, WAY = 24, SWEEP = 0.24, CLOSE = 18, KERB = 7;
 const HEAVY = 1, LIGHT = 2; // who cannot get past (avoid)
+const BACK_SPEED = 15; // u/s
 const IN_LINE = 8; // cells: three cars waiting behind a parked thing
 const NEARBY = 14 * 32; // u: further apart two things in the road are nothing to each other
 const LOOP = 150; // lane cells: fewer than round two blocks; a truck that can only drive round those is seen to
@@ -529,7 +530,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
         let best = Infinity;
         for (let j = 0; j < things.length; j++) {
           const t = things[j], dx = t.x - x0, dy = t.y - y0, a = s0 + dx * ux + dy * uy, ea = t.ex * Math.abs(ux) + t.ey * Math.abs(uy);
-          if (Math.abs(dx * -uy + dy * ux) < half - 1 + t.ex * Math.abs(uy) + t.ey * Math.abs(ux) && a + ea > nose && a - ea >= done && a - ea <= s0 + L + half) best = Math.min(best, a - ea);
+          if (Math.abs(dx * -uy + dy * ux) < half - 1 + t.ex * Math.abs(uy) + t.ey * Math.abs(ux) && a + ea > Math.max(nose, s0 - half) && a - ea >= done && a - ea <= s0 + L + half) best = Math.min(best, a - ea);
         }
         if (best < Infinity) return best <= look ? best : Infinity;
       }
@@ -624,6 +625,23 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     car.go = car.look = 0;
   }
 
+  // Something was left closer in front of it than it needs to turn out: back by `by`, if there is room behind it on a plain bit of street.
+  function backUp(car, i, by) {
+    const d = Math.min(BACK_SPEED * step, by), len = car.vehicle.length, x = car.x - car.hx * (len / 2 + d + 4), y = car.y - car.hy * (len / 2 + d + 4), k = Math.floor(y / tile) * cols + Math.floor(x / tile);
+    const prev = nodes[car.from].prev[0], over = (car.tx - cx(car.from)) * car.ux + (car.ty - cy(car.from)) * car.uy < d; // past its last node
+    if (car.arc || inJ[k] || (owner[k] !== 0 && owner[k] !== i + 1) || (over && !(plain[car.from] && plain[prev] && car.boxS < 0 && car.nres < PLAN - 1))) return;
+    for (let j = 0; j < cars.length; j++) {
+      const o = cars[j], a = (o.x - car.x) * car.hx + (o.y - car.y) * car.hy;
+      if (j !== i && o.placed && a < 0 && a > -(len + o.vehicle.length) / 2 - 6 && Math.abs((o.y - car.y) * car.hx - (o.x - car.x) * car.hy) < half) return;
+    }
+    if (over) {
+      car.ahead.copyWithin(1, 0); car.ahead[0] = car.to; car.to = car.from; car.from = prev; car.nres++;
+      car.cf = cellOf(car.from); car.ct = cellOf(car.to);
+    }
+    car.tx -= car.ux * d; car.ty -= car.uy * d;
+    pose(car);
+  }
+
   // The first driver behind a parked thing (room: what is left to stop GAP behind it) has a look, then goes round it when the
   // way is free. Returns the speed allowed.
   const ghost = { x: 0, y: 0, hx: 0, hy: 0, vehicle: null };
@@ -632,7 +650,8 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (!leadThing) { car.look = 0; car.shut = -1; return Infinity; }
       car.behind = true;
       const stop = Math.sqrt(2 * BRAKE * Math.max(0, room - car.speed * step)); // never closer than GAP, or the turn out would not clear it
-      if (car.cls === HEAVY || car.halting || room > 4 || room < -1.5 || car.speed >= SLOW) return stop;
+      if (car.cls === HEAVY || car.halting || room > 4 || car.speed >= SLOW) return stop;
+      if (room < -1.5) { backUp(car, i, -room); return stop; }
       if (car.look === 0) car.goAt = LOOK_MS + LOOK_MORE * rng();
       car.look += step * 1000;
       if (car.look >= car.goAt) { car.goAt = car.look + AGAIN_MS; goRound(car, i); }
