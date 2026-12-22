@@ -68,3 +68,14 @@ test('a sure hit (the lake) costs health inside the invulnerable window, never w
   assert.equal(h.phase, 'off');
   assert.equal(h.hit(30, true), false);
 });
+
+test('a sure hit does not shorten a longer protection', () => {
+  const h = createHealth();
+  h.hit(150);
+  h.update(1000); // respawn: 2000 ms of protection
+  assert.equal(h.hit(30, true), true);
+  h.update(1500);
+  assert.equal(h.invulnerable, true);
+  h.update(500);
+  assert.equal(h.invulnerable, false);
+});

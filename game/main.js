@@ -224,15 +224,18 @@ const play = (() => {
       scares.length = 0;
       const { fight } = city;
       const { me, grid, traffic, dip } = city, alive = health.phase === "alive";
-      if (dip.sinking) state = walker.update(0, 0, 0, dt); // going under: no control
-      else if (alive && knockLeft > 0) {
+      const strength = dip.steer(stick.strength); // asked every update, so that letting go is always seen
+      if (dip.sinking) { // going under: no control, still sliding in
+        state = walker.update(0, 0, 0, dt);
+        moveBox(me, knockVx * dt / 1000, knockVy * dt / 1000, grid);
+      } else if (alive && knockLeft > 0) {
         const k = knockLeft / KNOCK_MS;
         state = walker.update(0, 0, 0, dt);
         moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, grid);
         knockLeft -= dt;
       } else if (alive) {
-        const free = !fight.busy; // no walking in the middle of a blow
-        state = walker.update(free ? stick.dx : 0, free ? stick.dy : 0, free ? stick.strength : 0, dt);
+        const push = fight.busy ? 0 : strength; // no walking in the middle of a blow
+        state = walker.update(push ? stick.dx : 0, push ? stick.dy : 0, push, dt);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, grid);
       }
       camZ = easeTo(camZ, state.running ? Z_RUN : Z_WALK, dt, 300);
@@ -260,7 +263,9 @@ const play = (() => {
       if (dip.sinking || health.phase === "alive") {
         const ev = dip.update(dt, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2);
         if (ev === "splash") {
-          knockLeft = 0;
+          // He slides on the way he was going (this update's move), clear of the planks.
+          const mx = me.x + KINO_BOX / 2 - kinoState.x, my = me.y + KINO_BOX / 2 - kinoState.y, k = 12 / (Math.hypot(mx, my) || 1);
+          knockVx = mx * k; knockVy = my * k; knockLeft = 0;
           fight.reset();
           scares.push(kinoState); // the pigeons hear it where he was last
           sfx.play("splash"); sfx.play("zap");

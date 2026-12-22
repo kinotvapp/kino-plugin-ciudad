@@ -4,7 +4,7 @@ const SAFE = 14; // u from the water: he does not come back on the very edge and
 
 export function createDip({ rects, damage = 30, sinkMs = 700 }) {
   const spot = { x: 0, y: 0 };
-  let t = 0, sink = 0, sinking = false, known = false;
+  let t = 0, sink = 0, sinking = false, known = false, latched = false;
 
   // Distance from (x, y) to the nearest rect, 0 inside one.
   function gap(x, y) {
@@ -20,6 +20,11 @@ export function createDip({ rects, damage = 30, sinkMs = 700 }) {
     damage, spot,
     get sink() { return sink; }, // 0..1; stays 1 after "back" until the next update
     get sinking() { return sinking; },
+    // The stick still held towards the lake would drown him again: after "back" it counts for nothing until let go once.
+    steer(strength) {
+      if (strength === 0) latched = false;
+      return latched ? 0 : strength;
+    },
     /** (x, y): Kino's centre. "splash" as he enters the water, "back" once he has sunk, else null. */
     update(dtMs, x, y) {
       if (sinking) {
@@ -27,6 +32,7 @@ export function createDip({ rects, damage = 30, sinkMs = 700 }) {
         sink = Math.min(1, t / sinkMs);
         if (sink < 1) return null;
         sinking = false;
+        latched = true;
         return "back";
       }
       sink = 0;

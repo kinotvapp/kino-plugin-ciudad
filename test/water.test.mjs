@@ -58,3 +58,15 @@ test("no water, no splash", () => {
   const dip = createDip({ rects: [] });
   assert.equal(run(dip, 1000, 0, 0), null);
 });
+
+test("after coming back the stick is ignored until it has been let go once", () => {
+  const dip = lake();
+  assert.equal(dip.steer(1), 1);
+  dip.update(16, 20, 20);
+  dip.update(16, 120, 120);
+  assert.equal(dip.update(700, 120, 120), "back");
+  assert.equal(dip.steer(1), 0);
+  assert.equal(dip.steer(0.4), 0);
+  assert.equal(dip.steer(0), 0);
+  assert.equal(dip.steer(0.8), 0.8);
+});
