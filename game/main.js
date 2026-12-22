@@ -256,7 +256,7 @@ const play = (() => {
       const c = Math.floor(x / TILE), r = Math.floor(y / TILE), i = r * cols + c;
       return c >= 0 && r >= 0 && c < cols && r < rows && open[i] === 1 && !inRect(grid.buckets?.[i], x, y) && !inRect(wet.buckets?.[i], x, y);
     };
-    const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree });
+    const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree, max: 60 });
     const dip = createDip({ rects: barrio.water });
     const fight = createFight({ citizens, hitKino, tell: (what, p, by) => city.people.tell(what, p, by) });
     const people = createPeople({ places, memory, clock, citizens, fight, storage, seen });
