@@ -87,6 +87,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let vw = canvas.width || 1, vh = canvas.height || 1, aspect = vw / vh;
   let camX = 0, camY = 0, camZ = 333, fov = Math.PI / 3, dirty = true;
   let split = -1; // sprites queued before the frame's first person() or shadow(): ground marks, drawn under them
+  let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
 
   const out = { available: false, stats, setAtlas, setSprites, setPeople, upload, resize, setCamera, sprite, quad, person, shadow, ambient, light, draw, destroy };
   const ready = () => out.available && !lost;
@@ -223,8 +224,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     b[o++] = x - hw * c - hh * s; b[o++] = y - hw * s + hh * c; b[o++] = z; b[o++] = u0; b[o++] = v1; b[o] = shade;
     sprites.n++;
   }
-  // Screen-aligned quad of sheet cell (col, row).
+  // Screen-aligned quad of sheet cell (col, row), never hidden: from the frame's first one on, nothing queued is.
   function sprite(x, y, z, w, h, col, row, shade = 1) {
+    if (top < 0) top = sprites.n;
     quad(x, y, z, w, h, col / cols, row / rows, (col + 1) / cols, (row + 1) / rows, 0, shade);
   }
   // Axis-aligned quad, same vertex order as quad() at angle 0 (so the same winding); the y0 edge sits at z0, y1 at z1.
@@ -283,10 +285,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   };
   const drawSprites = (first, count) => {
     gl.bindTexture(gl.TEXTURE_2D, sheetTex);
-    // Kino's quad reaches past his collider and the camera follows him, so nothing may cover him: no depth test.
-    gl.disable(gl.DEPTH_TEST);
     elements(sprites, first, count);
-    gl.enable(gl.DEPTH_TEST);
   };
   const makeNight = () => {
     night = { prog: null, vs: null, fs: null, uVP: null, vb: null, tex: null, fb: null, w: 0, h: 0 };
@@ -356,7 +355,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n;
     const early = split < 0 ? 0 : split;
     sprites.n = shadows.n = people.n = lights.n = 0;
-    split = -1;
+    const over = top < 0 ? queued : Math.max(early, top);
+    split = top = -1;
     stats.drawCalls = 0; stats.tris = 0;
     if (!ready()) return;
     if (dirty) {
@@ -381,21 +381,27 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       stats.drawCalls++; stats.tris += e.count / 3;
     }
     if (queued) send(sprites, queued);
+    // From here on the city hides what is behind it, but nothing writes depth: among themselves the queue order rules (people: far ones first).
+    if (queued || nShadows || nPeople) gl.depthMask(false);
     if (early) drawSprites(0, early);
-    if (nShadows) { // blended over the ground, hidden by buildings, leaving the depth buffer for the people
-      gl.depthMask(false);
+    if (nShadows) { // blended over the ground
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       send(shadows, nShadows);
       elements(shadows, 0, nShadows);
       gl.disable(gl.BLEND);
-      gl.depthMask(true);
     }
     if (nPeople && peopleTex) {
       gl.bindTexture(gl.TEXTURE_2D, peopleTex);
       send(people, nPeople);
       elements(people, 0, nPeople);
     }
-    if (queued > early) drawSprites(early, queued - early);
+    if (over > early) drawSprites(early, over - early);
+    if (queued > over) { // Kino's quad reaches past his collider and the camera follows him, so nothing may cover him
+      gl.disable(gl.DEPTH_TEST);
+      drawSprites(over, queued - over);
+      gl.enable(gl.DEPTH_TEST);
+    }
+    if (queued || nShadows || nPeople) gl.depthMask(true); // clear() needs it
     if (dim) multiply();
   }
 

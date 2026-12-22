@@ -432,6 +432,21 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   return api;
 }
 
+// The people's batch writes no depth: the later one covers. `order` comes near first (citizens.order()), the animals in any
+// order; `out`, an array kept by the caller, gets them all far to near. No garbage: an insertion into a sorted list.
+export function farToNear(out, order, pets, count) {
+  let n = 0;
+  for (let i = order.length - 1; i >= 0; i--) out[n++] = order[i];
+  for (let k = 0; k < count; k++) {
+    const p = pets[k];
+    let j = n++;
+    for (; j > 0 && out[j - 1].y > p.y; j--) out[j] = out[j - 1];
+    out[j] = p;
+  }
+  out.length = n;
+  return out;
+}
+
 // Where the dogs of nobody live: one for every 150 people, on sidewalks, most in the south and some by the markets.
 export function strayHomes({ kinds, cols, rows, tile = 32, people, markets = [], seed = 1 }) {
   const n = Math.round(people / 150), out = [];

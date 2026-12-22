@@ -25,7 +25,7 @@ import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { buildSignals } from "./signals.mjs";
 import { VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
-import { createPets, poseOf, strayHomes } from "./pets.mjs";
+import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { PETS } from "./looks.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { lightVisible, headCorner } from "./light-cull.mjs";
@@ -124,6 +124,7 @@ const play = (() => {
   // Mutated in place: Kino at his centre, what the camera shows and where people live.
   const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false, alive: true, dir: 0 };
   const seen = { x: 0, y: 0, w: 0, h: 0 }, area = { x: 0, y: 0, w: 0, h: 0 };
+  const queue = []; // people and animals of a frame, far to near
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
   // Reused: loud things the pigeons hear, a sound's place, where the foe's bar goes.
   const scares = [], place = { pan0: 0, pan1: 0, gain: 1 }, barAt = { x: 0, y: 0 }, wings = createFlap();
@@ -434,19 +435,20 @@ const play = (() => {
       const hidden = health.blink && !city.dip.sinking && !city.fight.foe;
       if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
       const order = city.citizens.order(kinoState), { pets } = city;
-      for (let i = 0; i < order.length; i++) {
-        const p = order[i];
+      farToNear(queue, order, pets.list, pets.count);
+      for (let i = 0; i < queue.length; i++) { // far to near: the later one covers
+        const p = queue[i];
         if (p === kinoState) continue; // Kino is in the sprite batch
+        if (p.kind) { // a dog or a cat: in the same batch, at a standing person's height
+          const k = p.kind === "cat" ? 0.36 : 0.48;
+          gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4);
+          const n = PETS[p.kind][p.coat] + poseOf(p), flip = p.mirror && (p.sit ? p.view !== 0 : p.view === 1);
+          gl.person(p.x, p.y, 4, size, n % 32, n / 32 | 0, flip, LEAN);
+          continue;
+        }
         const n = cellOf(p), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
         if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH);
         gl.person(p.x, p.y, p.z - 8, left, n % 32, n / 32 | 0, mirrored(p), LEAN);
-      }
-      for (let i = 0; i < pets.count; i++) {
-        const p = pets.list[i], k = p.kind === "cat" ? 0.36 : 0.48;
-        gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4);
-        // In the people's batch, at a standing person's height: sorted by their feet and hidden by walls like them.
-        const n = PETS[p.kind][p.coat] + poseOf(p), flip = p.mirror && (p.sit ? p.view !== 0 : p.view === 1);
-        gl.person(p.x, p.y, 4, size, n % 32, n / 32 | 0, flip, LEAN);
       }
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs

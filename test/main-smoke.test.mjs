@@ -647,3 +647,17 @@ test("the city is lit for the hour of the clock", () => {
   city.night.draw = draw;
   assert.equal(hour, __g.clock.hour);
 });
+
+test("the people's batch is queued far to near, the animals among the people", () => {
+  here();
+  const { gl } = __g, person = gl.person, update = city.pets.update, ys = [];
+  const near = city.citizens.order({ x: me.x, y: me.y }).map((p) => p.y).sort((a, b) => a - b);
+  const dog = { kind: "dog", coat: "golden", view: 0, frame: 0, sit: false, mirror: false, x: me.x, y: near[near.length >> 1] + 0.01 };
+  city.pets.update = () => {};
+  city.pets.list.length = 0; city.pets.list.push(dog); city.pets.count = 1;
+  gl.person = (...a) => { ys.push(a[1]); person(...a); };
+  step();
+  gl.person = person; city.pets.update = update;
+  assert.ok(ys.length > 5 && ys.includes(dog.y), `${ys.length}`);
+  assert.deepEqual(ys, [...ys].sort((a, b) => a - b));
+});

@@ -187,8 +187,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 21412,
-      "sha256": "85a15f5b9e514eed4cf1af6c6764ae9ae3711d0684aa1d29e3cf4b024f50defa"
+      "bytes": 21917,
+      "sha256": "6c1b2b6ee09e3a197a3582cec0cfac01b35858218bf05d63d28f1821209220e4"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -227,8 +227,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 40814,
-      "sha256": "af2f755b0eec5c4b5814a4640328055797aabcdf758afeaadad7179f294b6732"
+      "bytes": 40922,
+      "sha256": "be45f98c84f73f5a6c79e5335fbc8a248e19353d93641cb67defec2d3f439468"
     },
     {
       "path": "game/memory.mjs",
@@ -257,8 +257,8 @@
     },
     {
       "path": "game/pets.mjs",
-      "bytes": 22696,
-      "sha256": "6fd1d9846b995c8139fb6dd8c3e36dcf1f7c538fe0469613a10485dadc220e44"
+      "bytes": 23269,
+      "sha256": "267d194eb8fe9172967f47e20848ecc87dcfbdf921e06adf39af531820a6813f"
     },
     {
       "path": "game/pigeons.mjs",
