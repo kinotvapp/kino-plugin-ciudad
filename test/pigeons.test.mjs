@@ -72,13 +72,11 @@ test("Kino within 30 u walking or 80 u running puts a bird up, not from further"
   }
 });
 
-test("a scare within 90 u puts it up; one or many", () => {
+test("a scare within 90 u puts it up", () => {
   for (const [d, up] of [[89, 1], [92, 0]]) {
-    for (const wrap of [(s) => s, (s) => [s]]) {
-      const [p, b] = lone();
-      tick(p, 1, AWAY, wrap({ x: b.x + d, y: b.y }));
-      assert.equal(p.took, up, `${d}`);
-    }
+    const [p, b] = lone();
+    tick(p, 1, AWAY, [{ x: b.x + d, y: b.y }]);
+    assert.equal(p.took, up, `${d}`);
   }
 });
 
@@ -103,7 +101,7 @@ test("neighbours within 40 u follow after 50-250 ms", () => {
   const heard = birds(p).filter((b) => dist(b, scare) <= 90);
   assert.ok(near.length > 0 && heard.length < p.count, "setup");
   for (let t = 0; t <= 2000; t += 10) {
-    tick(p, 10, AWAY, t ? null : scare);
+    tick(p, 10, AWAY, t ? null : [scare]);
     for (const b of birds(p)) if (b.flying && !at.has(b)) at.set(b, t);
   }
   for (const b of near) if (!heard.includes(b)) assert.ok(at.get(b) >= 50 && at.get(b) <= 270, `followed at ${at.get(b)}`);
@@ -183,7 +181,7 @@ test("walking away, its legs alternate", () => {
 
 test("a lone spot with Kino in the middle of it: they land on the free ground around, within 160 u", () => {
   const p = born(), spot = { x: 1000, y: 1000 }, k = kino(spot.x, spot.y);
-  tick(p, 1, k, spot);
+  tick(p, 1, k, [spot]);
   assert.equal(p.took, 4);
   run(p, 9000, k);
   assert.equal(p.count, 4);
@@ -276,8 +274,8 @@ function go(check, from, to, speed, each) {
   }
 }
 
-test("real map: 14 spots, 6 of them in the plaza", () => {
-  assert.equal(spots.length, 14);
+test("real map: 6 spots in the plaza and more in every later neighbourhood", () => {
+  assert.ok(spots.length >= 19, String(spots.length)); // grows with the map
   assert.equal(plaza.length, 6);
 });
 

@@ -1,16 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hash } from "../game/citizens.mjs";
+import { PER_SECTOR, hash, personId, sectorOf } from "../game/citizens.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import * as data from "../game/identity-data.mjs";
-import { couple, neighbours, personId, sectorOf, whoIs, PER_SECTOR } from "../game/identity.mjs";
+import { couple, neighbours, whoIs } from "../game/identity.mjs";
+import { ZONES } from "../game/places.mjs";
 
 const { FAMOUS, FIRST, HAS, JOBS, KIN } = data;
 const NAMED = ["RELATIVES", "REASONS", "TRAITS", "LIKES", "WORRIES", "WISHES", "STORIES", "WORDS", "PACES"]; // the lists of texts
 const lookOf = (id) => hash(1, id, 10) % 60; // as citizens.mjs
-const ZONES = [["chico", "Chicó", 6, true], ["chapinero", "Chapinero", 4], ["centro", "Centro", 3], ["restrepo", "Restrepo", 2], ["sancristobal", "San Cristóbal", 1, true], ["candelaria", "La Candelaria", 3], ["fontibon", "Fontibón", 3, true]]
-  .map(([key, name, stratum, outskirts = false]) => ({ key, name: { es: name, en: name }, stratum, outskirts })); // as places.mjs gives them
 const zone = (key) => ZONES.find((z) => z.key === key);
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}`);
 const inside = (n, [from, to]) => n >= from && n <= to;

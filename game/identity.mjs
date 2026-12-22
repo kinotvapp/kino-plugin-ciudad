@@ -1,12 +1,9 @@
 // Who each person is (no DOM, no GL). Everything follows from their id, their look and their home, worked out when somebody
 // asks: the same id is always the same person, and nothing is stored.
-import { hash, random } from "./citizens.mjs";
+import { PER_SECTOR, hash, personId, random, sectorOf } from "./citizens.mjs";
 import { limitOf } from "./fight.mjs";
 import { LOOKS } from "./looks.mjs";
 import { ANIMALS, COATS, COLOURS, FAMOUS, FIRST, FOODS, HAS, JOBS, KIN, LAST, LIKES, PACES, PETS, POLICE, REASONS, RELATIVES, STORIES, TRAITS, WISHES, WORDS, WORRIES } from "./identity-data.mjs";
-
-// To be replaced by: import { PER_SECTOR, personId, sectorOf } from "./citizens.mjs";
-export const PER_SECTOR = 2, personId = (sx, sy, slot) => (sy * 64 + sx) * 4 + slot, sectorOf = (id) => ({ sx: Math.floor(id / 4) % 64, sy: Math.floor(id / 256), slot: id % 4 });
 
 const GAP = 12; // years between two who are married
 const MARRY = 22, PARENT = 20, LAST_CHILD = 42; // the youngest to be married and to have a child, and a mother's oldest

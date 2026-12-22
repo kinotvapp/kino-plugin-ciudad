@@ -1,0 +1,53 @@
+// The people of homes.json, with their homes, told by describe(): how places, identity and describe go together.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { hash, sectorOf } from "../game/citizens.mjs";
+import { describe } from "../game/describe.mjs";
+import { HAS } from "../game/identity-data.mjs";
+import { couple, whoIs } from "../game/identity.mjs";
+import { LOOKS } from "../game/looks.mjs";
+import { createPlaces } from "../game/places.mjs";
+import { loadMap } from "../tools/settle_people.mjs";
+
+const map = await loadMap(), settled = JSON.parse(readFileSync(new URL("../game/assets/homes.json", import.meta.url), "utf8"));
+const places = createPlaces(map, { settled }), lookOf = (id) => hash(1, id, 10) % LOOKS.length;
+function ask(id) {
+  const house = places.homeOf(id), { sx, sy } = sectorOf(id), mate = house.residents.find((other) => other !== id);
+  return { id, look: lookOf(id), home: places.zoneAt(house.x, house.y), seen: places.zoneAt(sx * 256, sy * 256), house, address: places.address(house), mate: mate === undefined ? null : { id: mate, look: lookOf(mate) } };
+}
+const asked = Object.keys(settled.people).map((id) => ask(+id)), people = asked.map(whoIs), byId = new Map(people.map((p) => [p.id, p]));
+
+test("everybody lives where their door is, and is married to whom homes.json says", () => {
+  people.forEach((p, i) => {
+    const { house, home, seen, mate } = asked[i];
+    assert.deepEqual([p.lives.key, p.lives.home, p.lives.name], [house.zone, house.index, home.name]);
+    assert.equal(p.visitor, home.key !== seen.key);
+    assert.equal(!!p.reason, p.visitor);
+    assert.equal(p.spouse, settled.people[p.id][2] ?? null);
+    if (!mate) return;
+    const s = byId.get(p.spouse);
+    assert.ok(couple(asked[i], mate) && s.spouse === p.id && Math.abs(s.age - p.age) <= 12);
+    assert.deepEqual([s.pet, s.lives.address], [p.pet, p.lives.address]);
+  });
+});
+
+test("described in both languages with what they are", () => {
+  people.forEach((p, i) => {
+    const { house } = asked[i], spouse = byId.get(p.spouse), where = places.whereIs(house.x, house.y);
+    for (const lang of ["es", "en"]) {
+      const { card, facts } = describe({ id: p.id, look: p.look }, { who: p, look: LOOKS[p.look], where, doing: "walking", memory: null, people: spouse ? [spouse] : [] }, lang);
+      assert.ok(card[0].startsWith(`${p.first} ${p.last}`) && card.length <= 7 && facts.length <= 1400);
+      for (const text of [p.job.title, p.story, p.lives.name]) assert.ok(facts.includes(text[lang].replace(/\.$/, "")), `${text[lang]}\n${facts}`);
+      if (spouse) assert.ok(facts.includes(`${spouse.first} ${spouse.last}`), facts);
+      if (p.pet) assert.ok(facts.includes(p.pet.name), facts); else assert.match(facts, /No tiene mascota|has no pet/);
+      assert.doesNotMatch(facts, /undefined|null|\[object|[{}]/);
+    }
+  });
+});
+
+test("nobody works in a kind of shop their neighbourhood is said to have and has not", () => {
+  const zones = {};
+  for (const { type, x, y } of map.objects) if (HAS[type]) (zones[type] ??= new Set()).add(places.zoneAt(x + 16, y + 16).key);
+  for (const kind of ["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "court"]) for (const key of HAS[kind]) assert.ok(zones[kind].has(key), `HAS.${kind} says ${key}, the map does not`);
+});

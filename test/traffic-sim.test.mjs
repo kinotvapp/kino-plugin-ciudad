@@ -39,7 +39,8 @@ function nextJunction(c) {
 }
 // the outer lane of the ring road (counter-clockwise: west on top, south on the left, east at the bottom, north on the right)
 let cMin = Infinity, cMax = -1, rMin = Infinity, rMax = -1;
-for (const n of nodes) { cMin = Math.min(cMin, n.c); cMax = Math.max(cMax, n.c); rMin = Math.min(rMin, n.r); rMax = Math.max(rMax, n.r); }
+for (const n of nodes) if (n.c < 165) { // the ring, not the hillside streets east of it
+  cMin = Math.min(cMin, n.c); cMax = Math.max(cMax, n.c); rMin = Math.min(rMin, n.r); rMax = Math.max(rMax, n.r); }
 const outer = nodes.map((n) => (n.r === rMin && n.dir === 3) || (n.c === cMin && n.dir === 2) || (n.r === rMax && n.dir === 1) || (n.c === cMax && n.dir === 0));
 // does the route after stop node s turn left inside the junction it leads to? (route: from, to, then the plan)
 function turnsLeft(c, s) {
@@ -56,7 +57,7 @@ function turnsLeft(c, s) {
 
 // camera radii as main.js computes them while Kino runs on a 2400x1080 phone
 const cam = { x: 0, y: 0, w: 0, h: 0 };
-const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), { c: 4, r: 4 }, ...[4, 13].map((k) => barrioJ[k].cells[0]),
+const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), { c: 4, r: 4 }, barrioJ[4].cells[0], { c: 163, r: 29 }, // the barrio, and the ring junction of a hillside street
   { c: 38, r: 138 }, { c: 105, r: 144 }]; // the suburb: a junction of its winding street and one of its bends
 const spots = spotCells.map(({ c, r }) => {
   clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
@@ -108,7 +109,7 @@ function turnMetrics(m, c, before, mx, my, moved) {
 
 function simulate(seed, count) {
   const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals });
-  const m = { kinoBlocked: 0, overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, leftTurns: 0, leftsAt4: 0, heavyOuter: 0, maxWait4: 0, maxWaitT: 0, ringIn: 0, ringOut: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0, roadChecks: 0, cornerChecks: 0 };
+  const m = { kinoBlocked: 0, overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, leftTurns: 0, leftsAt4: 0, maxWait4: 0, maxWaitT: 0, ringIn: 0, ringOut: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0, roadChecks: 0, cornerChecks: 0 };
   const wait = new Float64Array(count), px = new Float64Array(count), py = new Float64Array(count), pa = new Float64Array(count);
   const pf = new Int32Array(count).fill(-1), pt = new Int32Array(count).fill(-1), pn = new Int32Array(count).fill(-1);
   const lastTo = new Int32Array(count), ref = new Int32Array(count).fill(-1), front = new Float64Array(count), dir = new Int8Array(count).fill(-1), was = new Uint8Array(count);
@@ -147,9 +148,8 @@ function simulate(seed, count) {
       if (dir[i] >= 0 && d === (dir[i] + 2) % 4 && here) m.bannedTurns++;
       if (dir[i] >= 0 && d === (dir[i] + 3) % 4 && here) { m.leftTurns++; if (here === 4) m.leftsAt4++; }
       dir[i] = d;
-      if (!jumped && c.to !== lastTo[i]) { if (outer[c.to] && !outer[lastTo[i]]) m.ringIn++; if (!outer[c.to] && outer[lastTo[i]]) m.ringOut++; }
+      if (!jumped && c.to !== lastTo[i]) { if (outer[c.to] && !outer[lastTo[i]]) m.ringIn++; if (!outer[c.to] && outer[lastTo[i]]) { m.ringOut++; } }
       lastTo[i] = c.to;
-      if (c.vehicle.kind === "heavy" && (outer[c.from] || outer[c.to])) m.heavyOuter++; // no left turn, so it could never leave
       // red entry, measured here independently of the traffic module: the front crosses the stop line on red
       if (signals.stopOf[c.to] >= 0 && c.to !== ref[i]) { ref[i] = c.to; front[i] = -Infinity; }
       if (ref[i] >= 0) {
@@ -192,7 +192,6 @@ for (const seed of SEEDS) for (const count of COUNTS) {
     assert.equal(m.bannedTurns, 0, "U-turns at signalled junctions");
     assert.ok(m.leftTurns > m.leftsAt4, "left turns on T arrows");
     assert.equal(m.leftsAt4, 0, "left turns at 4-way junctions");
-    assert.equal(m.heavyOuter, 0, "bus or truck frames on the outer ring lane");
     assert.ok(m.ringIn > 0 && m.ringOut > 0, `outer ring lane entered ${m.ringIn}, left ${m.ringOut}`);
     assert.ok(m.junctionEntries >= 500, `junction entries ${m.junctionEntries}`); // ~1 200 (20 cars) / ~2 200 (40) measured
     assert.ok(m.maxWait < CYCLE + 10000, `max wait ${m.maxWait} ms`);
@@ -209,14 +208,29 @@ for (const seed of SEEDS) for (const count of COUNTS) {
   });
 }
 
-// the ring road's corner bends and one of the suburb street's: cells outside junctions where a link changes direction.
+// no left turns for buses, so the outer lane was a trap; since the hillside streets a right turn on the east side leaves it
+// A bus never turns left at a light, so the outer ring lane is a trap unless a right turn leads off it. By the graph, not by
+// waiting for one to turn: it happens about once in ten minutes at one junction.
+test("a bus on the outer ring lane can always leave it", () => {
+  const cell = (n) => nodes[n].r * cols + nodes[n].c;
+  const moves = (n) => nodes[n].next.flatMap((m) => (inJ[cell(m)] ? [0, 1].map((k) => signals.exitOf(m, k)).filter((x) => x >= 0) : [m]));
+  const back = nodes.map(() => []);
+  for (let n = 0; n < nodes.length; n++) if (!inJ[cell(n)]) for (const m of moves(n)) back[m].push(n);
+  const free = new Uint8Array(nodes.length), todo = [];
+  for (let n = 0; n < nodes.length; n++) if (!inJ[cell(n)] && !outer[n] && back[n].some((b) => outer[b]) && cell(back[n].find((b) => outer[b])) !== cell(n)) { free[n] = 1; todo.push(n); }
+  assert.ok(todo.length > 0, "no way off the outer lane");
+  while (todo.length) for (const b of back[todo.pop()]) if (!free[b]) { free[b] = 1; todo.push(b); }
+  for (let n = 0; n < nodes.length; n++) if (outer[n] && !inJ[cell(n)]) assert.ok(free[n], `trapped at ${nodes[n].c},${nodes[n].r}`);
+});
+
+// the ring road's corner bends, one of the suburb street's and one of the hillside's: cells outside junctions where a link changes direction.
 // One interior bend keeps the run short; they are all alike.
 const corners = new Map();
-const ringCell = (n) => (n.c <= 4 || n.c >= cols - 5) && (n.r <= 4 || n.r >= rows - 5), sample = (n) => n.c >= 62 && n.c <= 63 && n.r >= 124 && n.r <= 125;
+const ringCell = (n) => (n.c <= 4 || n.c === 163 || n.c === 164) && (n.r <= 4 || n.r >= rows - 5), sample = (n) => (n.c >= 62 && n.c <= 63 && n.r >= 124 && n.r <= 125) || (n.c === 212 && n.r >= 10 && n.r <= 11);
 for (const n of nodes) if (!inJ[n.r * cols + n.c] && (ringCell(n) || sample(n)) && n.next.some((j) => nodes[j].dir !== n.dir)) corners.set(n.r * cols + n.c, { c: n.c, r: n.r });
 
 // dense fleet with the camera parked on a corner: a bend allows one turn per cell, so no 2-cycle phantom turn jams it
-test("ring corners and a suburb bend: 30 cars, camera on each, no breaker, no overlap, no snap, slow and smooth turns", () => {
+test("ring corners, a suburb bend and a hillside one: 30 cars, camera on each, no breaker, no overlap, no snap, slow and smooth turns", () => {
   assert.ok(corners.size > 4, `ring corner cells ${corners.size}`);
   const count = 30, ms = 3 * 60000, tot = { fires: 0, overlaps: 0, snaps: 0, turnSpeed: 0, turnRate: 0, turnFrames: 0, worst: 0 };
   for (const { c: cc, r: rr } of corners.values()) {

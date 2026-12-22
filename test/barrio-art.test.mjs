@@ -7,18 +7,18 @@ function ctx() {
   const c = { canvas: {}, fillStyle: "", drawImage() {}, fillRect: (x, y, w, h) => fills.push([c.fillStyle, x, y, w, h]) };
   return { c, fills };
 }
-const barrio = (a) => [...a.houseWalls, ...a.houseRoofs, a.door, a.garage, a.fence, a.patios.grass, a.patios.tile, a.patios.earth, a.patios.soil, a.court, a.line];
+const barrio = (a) => [...a.houseWalls.slice(0, 8), ...a.houseRoofs, a.door, a.garage, a.fence, a.patios.grass, a.patios.tile, a.patios.earth, a.patios.soil, a.court, a.line];
 const old = (a) => [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props), a.crossV,
   ...Object.values(a.signs), ...Object.values(a.awnings), ...Object.values(a.awningsV), a.pump];
 
 test("barrio cells: in the upper 1024 px of a 1024x2048 atlas, no overlap, and no old cell moves", () => {
   const a = paintAtlas(ctx().c, 1024, 2048), b = paintAtlas(ctx().c, 1024);
-  assert.equal(a.houseWalls.length, 8);
+  assert.equal(a.houseWalls.length, 10);
   assert.equal(a.houseRoofs.length, 3);
   const px = (r) => [r.u0 * 1024, r.v0 * 2048, r.u1 * 1024, r.v1 * 2048];
   assert.deepEqual(old(a).map(px), old(b).map((r) => [r.u0 * 1024, r.v0 * 1024, r.u1 * 1024, r.v1 * 1024]));
   const all = [...old(a), ...barrio(a)];
-  const full = [...a.houseWalls, ...a.houseRoofs, a.door];
+  const full = [...a.houseWalls.slice(0, 8), ...a.houseRoofs, a.door];
   for (const r of barrio(a)) {
     const [x0, y0, x1, y1] = px(r), side = full.includes(r) ? 120 : 56;
     assert.deepEqual([x1 - x0, y1 - y0], [side, side]);
@@ -44,7 +44,7 @@ test("house walls have a plain top band (gable ends sample it); house roofs are 
   };
   const walls = a.houseWalls.map(cell);
   for (const w of walls) assert.equal(new Set(w.slice(0, 24 * 120)).size, 1);
-  assert.equal(new Set(walls.map((w) => w[0])).size, 8);
+  assert.equal(new Set(walls.map((w) => w[0])).size, 10);
   for (const r of a.houseRoofs.map(cell))
     for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) assert.equal(r[y * 120 + x], r[((y + 60) % 120) * 120 + ((x + 60) % 120)]);
 });
@@ -106,4 +106,16 @@ test("planks: boards across with darker gaps, the same at both ends so 32 unit t
     for (let i = x - vx; i < x - vx + w; i++) down[i] = colour;
   assert.deepEqual(down, col, "the turned cell is the same boards, standing up");
   for (let y = 0; y < 100; y++) assert.equal(col[y], col[y + 20], `row ${y}`);
+});
+
+test("ladera cells: full cells in the extension, none over another or over the discs and planks", () => {
+  const a = paintAtlas(ctx().c, 1024, 2048, 2048);
+  const mine = [a.houseWalls[8], a.houseWalls[9], a.zinc, a.slab, a.chalk, a.covers.earth, a.covers.stairs, a.covers.cement];
+  const all = [...mine, ...Object.values(a.disc), a.ripple, a.planks, a.planksV].map((r) => [r.u0 * 2048, r.v0 * 2048, r.u1 * 2048, r.v1 * 2048]);
+  for (const [i, [x0, y0, x1, y1]] of all.entries()) {
+    assert.deepEqual([x1 - x0, y1 - y0], [120, 120]);
+    assert.ok(x0 >= 1028 && x1 <= 2044 && y0 >= 4 && y1 <= 1020);
+    for (const q of all.slice(i + 1)) assert.ok(x1 < q[0] || q[2] < x0 || y1 < q[1] || q[3] < y0, "overlap");
+  }
+  assert.deepEqual([a.covers.asphalt, a.covers.sidewalk], [a.ground[0], a.ground[1]]);
 });

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { KIND, POSE, cityKinds, createCitizens, cellOf, mirrored } from "../game/citizens.mjs";
+import { KIND, POSE, PER_SECTOR, cityKinds, createCitizens, cellOf, mirrored, personId, sectorOf } from "../game/citizens.mjs";
 import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
@@ -16,7 +16,14 @@ const N = map.cols, SIZE = N * 32;
 const ALL = { x: 0, y: 0, w: SIZE, h: SIZE };
 const NONE = { x: -100, y: -100, w: 0, h: 0 };
 const FAR = { x: -9000, y: -9000, vx: 0, vy: 0, running: false };
-const AWAY = { x: 9000, y: 9000, w: 100, h: 100 };
+const AWAY = { x: 90000, y: 90000, w: 100, h: 100 };
+// Places found on the map, as cells: they move when it is rearranged.
+const { spawnCol, spawnRow } = map.properties, spawnX = spawnCol * 32 + 16, spawnY = spawnRow * 32 + 16;
+const objects = (type) => map.objects.filter((o) => o.type === type);
+const middleOf = (o) => [Math.floor((o.x + o.w / 2) / 32), Math.floor((o.y + o.h / 2) / 32)];
+// The rects main.js uses around a cell of a 20:9 screen: what is seen standing, that grown by 48, and the area people live in
+// (what is seen running, grown by 128).
+const rects = (c, r) => [[975, 439], [1071, 535], [1556, 841]].map(([w, h]) => ({ x: c * 32 + 16 - w / 2, y: r * 32 + 16 - h / 2, w, h }));
 
 const city = (opts) => createCitizens({ cols: N, rows: map.rows, kinds, ...opts });
 // The pool is private: order() is the public list of active people, plus Kino.
@@ -84,14 +91,14 @@ test("water: whatever its tile says and whatever stands in it, unless it is a bu
   assert.deepEqual([...cityKinds(fake, (c) => c === 2)], [WALK, WATER, WATER, SOLID, SOLID, WATER, SOLID, SOLID]);
 });
 
+// The grid Kino collides with and the cells open to people, built as main.js does.
+const { solids, water } = houseScene(map.objects, { roof: [], houseWalls: [], houseRoofs: [], patios: {} }, PROPS, { tile: 32, floorH: 32 });
+const wet = solidGrid(N, map.rows, 32, () => false, water); // the lake's cells; Kino walks in, people do not
+const pumps = pumpCells(map.objects, 32), layers = map.layers.filter((L) => L.type === "tilelayer");
+const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => { const q = map.tileAt(L.name, c, r); return q?.properties.solid === true && q.id !== 4; }), solids);
+const closed = cityKinds(map, (c, r) => touchesSolid(g, c, r), (c, r) => coverOf(wet, c, r));
+
 test("cells with pumps or thin solids are closed to people, never a sidewalk or a crosswalk", () => {
-  // The grid Kino collides with, built as main.js does.
-  const scene = houseScene(map.objects, { roof: [], houseWalls: [], houseRoofs: [], patios: {} }, PROPS, { tile: 32, floorH: 32 });
-  const { solids, water } = scene;
-  const wet = solidGrid(N, map.rows, 32, () => false, water); // the lake's cells; Kino walks in, people do not
-  const pumps = pumpCells(map.objects, 32), layers = map.layers.filter((L) => L.type === "tilelayer");
-  const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => { const q = map.tileAt(L.name, c, r); return q?.properties.solid === true && q.id !== 4; }), solids);
-  const closed = cityKinds(map, (c, r) => touchesSolid(g, c, r), (c, r) => coverOf(wet, c, r));
   closed.forEach((k, i) => { if (coverOf(wet, i % N, Math.floor(i / N)) > 0.25) assert.ok(k === SOLID || k === KIND.WATER, `under water: ${i % N},${Math.floor(i / N)}`); });
   for (const q of solids) assert.equal(kindAt(closed, N, q.x + q.w / 2, q.y + q.h / 2), SOLID, `solid at ${q.x},${q.y}`);
   for (const key of pumps) { const [c, r] = key.split(",").map(Number); assert.equal(closed[r * N + c], SOLID, `pump ${key}`); }
@@ -99,7 +106,7 @@ test("cells with pumps or thin solids are closed to people, never a sidewalk or 
   for (let r = 0; r < map.rows; r++) for (let c = 0; c < N; c++) {
     const id = map.tileAt("ground", c, r)?.id, i = r * N + c;
     if (id === 1 || id === 3) assert.equal(closed[i], kinds[i], `${c},${r}`);
-    if (id === 2 && c >= 109) closed[i] === WALK ? parkOpen++ : parkClosed++; // the barrio starts at column 109
+    if (id === 2) closed[i] === WALK ? parkOpen++ : parkClosed++;
   }
   assert.ok(parkClosed > 0 && parkOpen > parkClosed, `park grass: ${parkOpen} open, ${parkClosed} closed`);
 });
@@ -182,7 +189,8 @@ test("every walkable cell of the city leads to a sidewalk", () => {
     if (i + N < kinds.length) go(i + N);
   }
   kinds.forEach((k, i) => assert.ok((k !== WALK && k !== CROSS) || seen[i], `closed cell ${i % N},${Math.floor(i / N)}`));
-  assert.equal(kinds[9 * N + 45], SOLID, "the yard at 45,9");
+  const yard = (k, i) => { const c = i % N, r = Math.floor(i / N), g = map.tileAt("ground", c, r); return k === SOLID && (g?.id === 2 || g?.id === 5) && g.properties.solid !== true && !map.tileAt("buildings", c, r); };
+  assert.ok(kinds.some(yard), "no closed yard");
 });
 
 test("a person recycled in the middle of a walk starts idle and clean", () => {
@@ -191,10 +199,10 @@ test("a person recycled in the middle of a walk starts idle and clean", () => {
   assert.ok(p.move === 1 && p.clock > 0, "never walked");
   c.update(16, FAR, NONE, NONE);
   assert.equal(c.count, 0);
-  p.wait = 1234; p.curb = 5; // what a person waiting at a crosswalk leaves behind
+  p.wait = 1234; p.curb = 5; p.stuck = 900; p.pass = true; // what a person waiting at a crosswalk or behind somebody leaves behind
   c.fill(area);
   assert.equal(people(c)[0], p, "the same object is reused");
-  assert.deepEqual([p.move, p.wait, p.clock, p.curb, p.phase], [0, 0, 0, -1, 0]);
+  assert.deepEqual([p.move, p.wait, p.clock, p.curb, p.phase, p.stuck, p.pass], [0, 0, 0, -1, 0, 0, false]);
 });
 
 test("same seed, same neighbours", () => {
@@ -211,6 +219,52 @@ test("same seed, same neighbours", () => {
   const other = city({ seed: 2 });
   other.fill(area);
   assert.notDeepEqual(snap(other), first);
+});
+
+test("a person's id says their sector, whatever the size of the map", () => {
+  assert.ok(PER_SECTOR >= 1 && PER_SECTOR <= 4);
+  assert.equal(personId(0, 0, 0), 0);
+  assert.equal(personId(5, 3, 2), (3 * 64 + 5) * 4 + 2);
+  const ids = new Set();
+  for (let sy = 0; sy < 30; sy++) for (let sx = 0; sx < 64; sx++) for (let slot = 0; slot < 4; slot++) {
+    const id = personId(sx, sy, slot);
+    assert.deepEqual(sectorOf(id), { sx, sy, slot });
+    ids.add(id);
+  }
+  assert.equal(ids.size, 30 * 64 * 4);
+  const c = city({ max: 4000 });
+  c.fill(ALL);
+  assert.ok(c.count > 400);
+  for (const p of people(c)) {
+    const { sx, sy, slot } = sectorOf(p.id);
+    assert.deepEqual([sx, sy], [Math.floor(p.x / 256), Math.floor(p.y / 256)]);
+    assert.ok(slot < PER_SECTOR);
+  }
+});
+
+test("a map too wide for the ids is refused", () => {
+  const make = (cols) => createCitizens({ cols, rows: 8, kinds: new Uint8Array(cols * 8).fill(WALK), max: 4000 });
+  const c = make(512), ids = new Set();
+  c.fill({ x: 0, y: 0, w: 512 * 32, h: 256 });
+  for (const p of people(c)) ids.add(p.id);
+  assert.ok(c.count > 64 && ids.size === c.count);
+  assert.throws(() => make(513), RangeError);
+});
+
+test("people keep who they are when the map grows to the east", () => {
+  // 56 columns more, copied from the west.
+  const cols = N + 56, wide = Uint8Array.from({ length: cols * map.rows }, (_, i) => kinds[Math.floor(i / cols) * N + i % cols % N]);
+  const who = (c) => new Map(people(c).map((p) => [p.id, [p.look, p.pace, p.x, p.y, p.dir]]));
+  const whole = (opts) => { const c = city({ max: 4000, ...opts }); c.fill({ ...ALL, w: cols * 32 }); return who(c); };
+  const before = whole({}), after = whole({ cols, kinds: wide });
+  let same = 0;
+  for (const [id, is] of before) if (after.has(id)) { same++; assert.deepEqual(after.get(id), is, "person " + id); }
+  // Who is out depends a little on the order they come in: nobody appears too near two others.
+  assert.ok(same > before.size * 0.8, `${same} of ${before.size} still there`);
+  assert.ok(after.size > before.size * 1.2, "nobody in the new streets");
+  // Around the same spot, exactly the same people.
+  const near = (opts) => { const c = city(opts); c.fill(NEAR); return who(c); };
+  assert.deepEqual(near({ cols, kinds: wide }), near({}));
 });
 
 test("stays off buildings and roads", () => {
@@ -280,9 +334,8 @@ test("over the limit, only people off screen leave, and at once", () => {
   assert.equal(none.count, 0);
 });
 
-// What main.js passes with Kino at the spawn (cell 54,53) of a 20:9 screen: the camera's rect while running,
-// grown by 128, and while he stands, grown by 48.
-const NEAR = { x: 966, y: 1292, w: 1556, h: 841 }, SEEN = { x: 1208, y: 1445, w: 1071, h: 535 };
+// Around the spawn.
+const [, SEEN, NEAR] = rects(spawnCol, spawnRow);
 
 test("the streets fill evenly at any limit", () => {
   // Share of the people in each quarter of the area, top to bottom.
@@ -298,17 +351,17 @@ test("the streets fill evenly at any limit", () => {
 
 test("while Kino stands still the streets stay as lively as at first", () => {
   const c = city();
-  const kino = { x: 1744, y: 1712, vx: 0, vy: 0, running: false };
+  const kino = { x: spawnX, y: spawnY, vx: 0, vy: 0, running: false };
   const seen = () => people(c).filter((p) => p.x >= SEEN.x && p.x < SEEN.x + SEEN.w && p.y >= SEEN.y && p.y < SEEN.y + SEEN.h).length;
   c.fill(NEAR);
   const n = c.count, first = seen();
-  assert.ok(first > 15 && n > 50);
+  assert.ok(first > 10 && n > 30);
   let sum = 0, times = 0;
   for (let ms = 0; ms < 300000; ms += 50) {
     c.update(50, kino, NEAR, SEEN);
     if (ms >= 240000) { sum += seen(); times++; }
   }
-  assert.equal(c.count, n);
+  assert.ok(c.count >= n, `${n} at first, ${c.count} now`);
   assert.ok(sum / times >= first * 0.7, `${(sum / times).toFixed(1)} on screen after 4 minutes, ${first} at first`);
 });
 
@@ -702,7 +755,7 @@ function promenade(rows = ["#".repeat(32), "w".repeat(32), "#".repeat(32)], opts
 function put(c, p, x, y) { c.hold(p); p.x = x; p.y = y; }
 
 test("nearest active person in reach", () => {
-  const c = city(), x = 1744, y = 1712;
+  const c = city(), x = spawnX, y = spawnY;
   c.fill(NEAR);
   const [[d0, p0], [d1, p1]] = people(c).map((p) => [Math.hypot(p.x - x, p.y - y), p]).sort((a, b) => a[0] - b[0]);
   assert.equal(c.nearest(x, y, d0 + 0.01), p0);
@@ -793,6 +846,27 @@ test("pushed onto the road, whoever is let go or runs finds the way back", () =>
     assert.equal(kindAt(k, cols, p.x, p.y), WALK, go);
     assert.ok(t <= (row - 1) * 32 / (go === "flee" ? 130 : p.pace) * 1000 * 1.1 + 100, `${go} from row ${row}: ${t} ms`);
   }
+});
+
+test("scared on the road, they take the nearest sidewalk that is not towards him, if there is one", () => {
+  // There is one at the end of the street as well, further off.
+  const lane = ".".repeat(15) + "w", rows = ["w".repeat(16), lane, lane, lane, "w".repeat(16)];
+  // From the first lane, him on the sidewalk beside it; from the middle; from the first lane, him in the road.
+  for (const [y, from, to] of [[48, 16, 4], [48, 30, 4], [80, 60, 4], [80, 100, 0], [48, 70, 0]]) {
+    const { c, p, tick } = promenade(rows);
+    put(c, p, 240, y);
+    c.flee(p, 236, from, 4000);
+    for (let t = 0, d = Math.abs(y - from); t < 2000 && p.y > 32 && p.y < 128; t += 16) { tick(16); assert.ok(Math.abs(p.y - from) >= d - 1e-9, "towards him"); d = Math.abs(p.y - from); }
+    assert.equal(Math.floor(p.y / 32), to, `from ${y}, him at ${from}`);
+  }
+  // Nobody scares them any more: simply the nearest.
+  const { c, p, tick } = promenade(rows);
+  put(c, p, 240, 48);
+  c.flee(p, 236, 16, 100);
+  put(c, p, 240, 48);
+  c.release(p);
+  for (let t = 0; t < 2000 && p.y > 32; t += 16) tick(16);
+  assert.equal(Math.floor(p.y / 32), 0);
 });
 
 test("the way back from the road goes round a wall", () => {
@@ -991,20 +1065,240 @@ test("in the water they sink in 900 ms, out of everybody's reach, and never come
 test("ten minutes by a lake, walking, running away or jumping aside: nobody gets wet", () => {
   // The street by it has a crosswalk that ends in the water.
   const rows = [...LAKE.map((row) => row + "..ww"), "XX..XX....XX..ww"], k = grid(rows), cols = 16, area = { x: 0, y: 0, w: 512, h: 288 };
-  const c = createCitizens({ cols, rows: 9, kinds: k, seed: 3 }), at = new Map();
+  const c = createCitizens({ cols, rows: 9, kinds: k, seed: 3, perSector: 4 }), at = new Map();
   c.fill(area);
   assert.ok(c.count > 4);
   let shore = 0;
   for (let i = 0; i < 37500; i++) {
+    at.clear();
     for (const p of people(c)) at.set(p, [p.x, p.y]);
     const kino = i % 2000 < 1000 ? FAR : hunt(c, Math.floor(i / 7));
     if (i % 500 === 0) { const p = c.at(i / 500 % c.count); c.flee(p, p.x + 20 * Math.cos(i), p.y + 20 * Math.sin(i), 4000); }
     c.update(16, kino, area, NONE);
     for (const p of people(c)) {
+      if (!at.has(p)) continue; // just come
       const [x, y] = at.get(p);
       for (let s = 1; s <= 4; s++) if (kindAt(k, cols, x + (p.x - x) * s / 4, y + (p.y - y) * s / 4) === WATER) assert.fail(`${p.id} in the water at ${p.x},${p.y}, step ${i}`);
       if (p.x > 32 && p.x < 352 && p.y < 224) shore++;
     }
   }
   assert.ok(shore > 10000, "hardly anybody by the water: " + shore);
+});
+
+// --- One to a cell, and no crowds ---
+const LIMIT = Number(readFileSync(new URL("../game/main.js", import.meta.url), "utf8").match(/MAX_CITIZENS = (\d+)/)[1]);
+const cellOn = (cols, x, y) => Math.floor(y / 32) * cols + Math.floor(x / 32);
+const apart = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+const shares = (p, i, cols) => p.move === 1 ? cellOn(cols, p.tx, p.ty) === i : p.move !== 5 && cellOn(cols, p.x, p.y) === i;
+const within = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+
+// In the green zone, a seed that gathers five in one place if people look only at who is near them, not near those they join.
+for (const [place, [c0, r0], seed, least, most] of [["centre", [spawnCol, spawnRow], 16, 9, 14], ["barrio", middleOf(objects("court")[0]), 20, 9, 14], ["green zone", middleOf(objects("bridge")[0]), 7, 6, 11.5]]) test("believable streets: " + place, () => {
+  const c = city({ kinds: closed, seed }), [screen, seen, area] = rects(c0, r0), was = new Map(), still = new Map();
+  let on = 0, times = 0, close = 0, many = 0, set = 0;
+  c.limit = LIMIT;
+  c.fill(area);
+  for (let ms = 0; ms < 180000; ms += 33) {
+    c.update(33, FAR, area, seen);
+    const all = people(c);
+    for (const p of all) {
+      const old = was.get(p.id), to = p.move === 1 ? cellOn(N, p.tx, p.ty) : -1;
+      if (old && to !== old.to && to >= 0 && old.kind === WALK) {
+        set++;
+        const q = all.find((o) => o !== p && shares(o, to, N));
+        assert.ok(!q, `${p.id} into the cell of ${q?.id} at ${p.x},${p.y}, ${ms} ms`);
+      }
+      // Off screen somebody may be shut in for a while between another and the edge of the area.
+      still.set(p.id, old && old.x === p.x && old.y === p.y && p.curb < 0 ? still.get(p.id) + 33 : 0);
+      assert.ok(still.get(p.id) <= 5000 || !within(seen, p), `${p.id} stands there for no reason`);
+      was.set(p.id, { x: p.x, y: p.y, to, kind: kindAt(closed, N, p.x, p.y) });
+    }
+    if (ms % 495) continue;
+    const list = all.filter((p) => within(screen, p));
+    times++;
+    for (const p of list) {
+      const near = list.filter((q) => q !== p && apart(p, q) < 64);
+      on++;
+      if (near.some((q) => apart(p, q) < 20)) close++;
+      if (near.length > 2) many++;
+      assert.ok(near.length < 4 || [p, ...near].some((q) => q.curb >= 0), `a crowd of ${near.length + 1} at ${p.x},${p.y}`);
+    }
+  }
+  assert.ok(set > 1000 && on / times >= least && on / times <= most, `${(on / times).toFixed(1)} on screen`);
+  assert.ok(close / on <= 0.02 && many / on <= 0.03, `${close} within 20 and ${many} with more than two near, of ${on}`);
+});
+
+test("new people come one to a cell, with no more than one other near", () => {
+  const c = city({ perSector: 4, max: 400 });
+  c.fill({ x: 960, y: 960, w: 1600, h: 1600 });
+  assert.ok(c.count > 60, "only " + c.count);
+  for (let i = 0; i < c.count; i++) {
+    let near = 0;
+    for (let k = 0; k < i; k++) { if (apart(c.at(i), c.at(k)) < 64) near++; assert.ok(!shares(c.at(k), cellOn(N, c.at(i).x, c.at(i).y), N), "two in a cell"); }
+    assert.ok(near < 2, near + " already near");
+  }
+});
+
+test("two at most on a jetty and on a bridge", () => {
+  const places = [...objects("jetty"), ...objects("bridge")];
+  assert.ok(objects("jetty").length && objects("bridge").length);
+  for (const o of places) {
+    // Its cells; of a jetty only those with nothing to walk on beside it: the first may be level with the path on the beach.
+    const c0 = o.x / 32, r0 = o.y / 32, w = o.w / 32, h = o.h / 32, along = w > h, boards = new Set();
+    const beside = (c, r) => (along ? [[c, r0 - 1], [c, r0 + h]] : [[c0 - 1, r], [c0 + w, r]]).some(([x, y]) => closed[y * N + x] === WALK);
+    for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) if (o.type === "bridge" || !beside(c, r)) boards.add(r * N + c);
+    assert.ok(boards.size >= 4, `${o.type} at ${c0},${r0}: ${boards.size} cells`);
+    const area = { x: o.x - 320, y: o.y - 320, w: 740, h: 740 };
+    const c = city({ kinds: closed, perSector: 4, seed: 4 }), on = () => people(c).filter((p) => boards.has(cellOn(N, p.x, p.y))).length;
+    let two = 0;
+    c.fill(area);
+    assert.ok(on() <= 2);
+    for (let i = 0; i < 6000; i++) {
+      c.update(33, FAR, area, NONE);
+      assert.ok(on() <= 2, `${on()} on the ${o.type} at ${c0},${r0}`);
+      if (on() === 2) two++;
+    }
+    assert.ok(two > 50, `${o.type} at ${c0},${r0}: hardly ever two`);
+  }
+});
+
+test("nobody changes places with somebody in a closed-in strip: for a moment there would be three", () => {
+  // A sidewalk by a street and, off it, an alley between walls; its mouth, on the sidewalk, counts as alley.
+  const rows = Array(8).fill("..w#####"), k = grid(rows.with(3, "..wwwwww")), area = { x: 0, y: 0, w: 256, h: 256 };
+  let c, seed = 0;
+  do { c = createCitizens({ cols: 8, rows: 8, kinds: k, perSector: 4, seed: ++seed }); c.fill(area); } while (c.count < 3 && seed < 500);
+  const [p, q, inner] = [0, 1, 2].map((i) => c.at(i));
+  for (let i = 3; i < c.count; i++) put(c, c.at(i), 80, 240);
+  put(c, p, 80, 80); put(c, q, 80, 112); put(c, inner, 176, 112);
+  c.release(p); c.release(q);
+  p.dir = 0; p.pace = 50; // heading for the mouth, where q rests
+  q.dir = 4; q.pace = 30; q.wait = 5000;
+  let waited = false;
+  for (let i = 0; i < 120; i++) {
+    c.update(16, FAR, area, area);
+    waited ||= p.stuck > 0;
+    assert.ok(!p.pass && !q.pass, "changed places");
+    assert.ok(people(c).filter((o) => cellOn(8, o.x, o.y) >= 26 && cellOn(8, o.x, o.y) < 32).length <= 2, "three in the alley");
+  }
+  assert.ok(waited, "never came to the mouth");
+});
+
+// Two people on a sidewalk one cell wide between walls, whoever `ok` accepts.
+function pair(rows, ok, mayCross = undefined) {
+  const k = grid(rows), area = { x: 0, y: 0, w: 256, h: 256 };
+  for (let seed = 1; seed < 3000; seed++) {
+    const c = createCitizens({ cols: 8, rows: 8, kinds: k, seed, mayCross });
+    c.fill(area);
+    if (c.count === 2 && ok(c.at(0), c.at(1))) return { c, p: c.at(0), q: c.at(1), k, area };
+  }
+  assert.fail("no seed gives such a pair");
+}
+
+for (const [way, rows, along, gap] of [["east and west", ALLEY, "x", 12], ["north and south", Array(8).fill("###w####"), "y", 18]]) test("two who meet in a narrow passage pass each other: " + way, () => {
+  // Each at one end and facing the other.
+  const { c, p, q, area } = pair(rows, (a, b) => a[along] < 64 && b[along] > 192 && a.dir === (along === "x" ? 2 : 0) && b.dir === (along === "x" ? 6 : 4));
+  let closest = Infinity, north = Infinity, ms = 0;
+  const ways = [p.dir, q.dir];
+  for (; p[along] <= q[along] + 32 && ms < 20000; ms += 16) { c.update(16, FAR, area, NONE); assert.deepEqual([p.dir, q.dir], ways, "turned aside"); closest = Math.min(closest, apart(p, q)); north = Math.min(north, p.y, q.y); }
+  assert.ok(ms < 20000, "they never got past each other");
+  assert.ok(closest >= gap, "brushed past at " + closest);
+  if (along === "x") assert.ok(north >= 112 - 3 - 1e-9, "a head behind the wall: " + north);
+});
+
+test("behind somebody who stays they wait a little and turn back; once that one is gone the way is free", () => {
+  const { c, p, q, k, area } = pair(ALLEY, (a, b) => a.x < 64 && b.x > 96 && b.x < 160 && a.dir === 2);
+  c.hold(q);
+  const taken = cellOn(8, q.x, q.y);
+  let stood = 0, most = 0, backs = 0, least = Infinity; // least: the shortest they stood before turning back
+  for (let i = 0, dir = p.dir; i < 400000; i++) { // long enough for them to have rested right behind that one
+    const { x } = p;
+    c.update(16, FAR, area, NONE);
+    assert.notEqual(cellOn(8, p.x, p.y), taken);
+    if (dir === 2 && p.dir === 6) { backs++; least = Math.min(least, stood); }
+    stood = p.x === x ? stood + 16 : 0;
+    most = Math.max(most, stood);
+    dir = p.dir;
+  }
+  assert.ok(backs > 100 && least >= 1000 && most < 5000, `${backs} times back, after ${least} to ${most} ms`);
+  q.x = -500; // out of the area: recycled, and with everything on screen nobody new
+  for (let i = 0; i < 1500 && cellOn(8, p.x, p.y) !== taken; i++) c.update(16, FAR, area, area);
+  assert.equal(c.count, 1);
+  assert.equal(cellOn(8, p.x, p.y), taken);
+  assert.equal(k[taken], WALK);
+});
+
+test("two waiting on opposite sides set off together, pass and never stop on the crosswalk", () => {
+  let oks = 0;
+  const { c, p, q, k, area } = pair(STREET, (a, b) => a.x < 96 && b.x > 160, () => oks-- > 0);
+  let ms = 0;
+  for (; !(p.curb >= 0 && q.curb >= 0) && ms < 60000; ms += 16) c.update(16, FAR, area, NONE);
+  assert.ok(ms < 60000, "never waited both");
+  oks = 1; // safe for whoever asks first, and not any more after that
+  let both = 0;
+  for (let i = 0; i < 300; i++) {
+    const before = [p.x, q.x];
+    c.update(16, FAR, area, NONE);
+    [p, q].forEach((o, n) => assert.ok(!onCross(k, o) || o.x !== before[n], "stopped on the crosswalk"));
+    if (onCross(k, p) && onCross(k, q)) both++;
+  }
+  assert.ok(both > 10 && p.x > 160 && q.x < 96, `${both} together, now at ${p.x} and ${q.x}`);
+});
+
+test("nobody sets off across to a sidewalk that is taken", () => {
+  const { c, p, q, k, area } = pair(STREET, (a, b) => a.x < 96 && b.x > 160 && b.x < 192);
+  c.hold(q);
+  for (let i = 0; i < 2000; i++) { c.update(16, FAR, area, NONE); assert.ok(!onCross(k, p)); }
+  c.release(q);
+  for (let i = 0; i < 4000 && !onCross(k, p); i++) c.update(16, FAR, area, NONE);
+  assert.ok(onCross(k, p), "control: never crosses");
+});
+
+test("whoever is let go on a crosswalk gets off it even if somebody waits at both ends", () => {
+  const k = grid(STREET.map((row, r) => (r === 4 ? "........" : row))), area = { x: 0, y: 0, w: 256, h: 256 }; // no wall south
+  let c, seed = 0;
+  do { c = createCitizens({ cols: 8, rows: 8, kinds: k, perSector: 3, seed: ++seed, mayCross: () => false }); c.fill(area); } while (c.count < 3 && seed < 500);
+  const three = [0, 1, 2].map((i) => c.at(i)), [p] = three;
+  three.forEach((o, i) => {
+    c.hold(o); c.release(o);
+    o.x = [112, 80, 176][i]; o.y = 112; o.dir = [0, 2, 6][i]; // the first along the street
+    if (i) o.curb = [0, 27, 28][i];
+  });
+  for (let i = 0; i < 200 && onCross(k, p); i++) { const { x } = p; c.update(16, FAR, area, area); assert.ok(p.x !== x || i === 0, "stopped on the crosswalk"); }
+  assert.ok(!onCross(k, p));
+});
+
+test("four left in a huddle on a sidewalk two cells wide walk out of it, others around or not", () => {
+  const k = Uint8Array.from({ length: 16 * 8 }, (_, i) => [SOLID, SOLID, SOLID, WALK, WALK, ROAD, ROAD, ROAD][i >> 4]), area = { x: 0, y: 0, w: 512, h: 256 };
+  let huddles = 0;
+  for (let seed = 1; seed < 200; seed++) {
+    const c = createCitizens({ cols: 16, rows: 8, kinds: k, perSector: 4, seed });
+    c.fill(area);
+    if (c.count < 4) continue;
+    huddles++;
+    const four = [0, 1, 2, 3].map((i) => c.at(i));
+    four.forEach((p, i) => { c.hold(p); c.release(p); p.x = 208 + 32 * (i & 1); p.y = 112 + 32 * (i >> 1); });
+    let ms = 0;
+    for (; four.some((p) => four.every((q) => apart(p, q) < 64)) && ms < 20000; ms += 16) c.update(16, FAR, area, area);
+    assert.ok(ms <= 5000, `seed ${seed}: together for ${ms} ms`);
+  }
+  assert.ok(huddles > 100, "only " + huddles);
+});
+
+test("a third goes another way when two already wait at a crosswalk", () => {
+  const c = city({ mayCross: () => false, perSector: 4 }), [, seen, area] = rects(spawnCol, spawnRow);
+  let twos = 0;
+  c.fill(area);
+  for (let i = 0; i < 4000; i++) {
+    c.update(33, FAR, area, seen);
+    const curbs = people(c).filter((p) => p.curb >= 0);
+    for (const p of curbs) {
+      // Everybody at the same crosswalk: joined to theirs through cells of crosswalk.
+      const cells = [p.curb];
+      for (let n = 0; n < cells.length; n++) for (const j of [cells[n] - 1, cells[n] + 1, cells[n] - N, cells[n] + N]) if (kinds[j] === CROSS && !cells.includes(j)) cells.push(j);
+      const n = curbs.filter((q) => cells.includes(q.curb)).length;
+      assert.ok(n <= 2, n + " waiting at one crosswalk");
+      if (n === 2) twos++;
+    }
+  }
+  assert.ok(twos > 100, "hardly ever two");
 });
