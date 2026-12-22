@@ -7,7 +7,7 @@ Usage: python tools/cut_kino.py [--check]
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, PngImagePlugin
 sys.dont_write_bytecode = True  # no tools/__pycache__ from the import below
 from make_citizens import MARKERS
 
@@ -50,7 +50,8 @@ def figures(path):
 
 
 def feet_middle(g):
-    """x of the middle of the feet: the bottom tenth of the figure."""
+    """x of the middle of what stands on the ground: the opaque span of the figure's bottom tenth. That is both feet in a
+    two-footed pose, and only the standing foot in the kick and the hurt."""
     a = np.asarray(g)[:, :, 3] >= 128
     ys = np.where(a.any(axis=1))[0]
     xs = np.where(a[ys[-1] + 1 - max(2, (ys[-1] + 1 - ys[0]) // 10):].any(axis=0))[0]
@@ -69,9 +70,15 @@ def fight_source(d):
     return found and (found[0], found[1] != flip)
 
 
+def body_middle(g):
+    """x of the middle of the whole figure: what a fallen one is aligned by."""
+    box = g.getchannel("A").point(lambda v: 255 if v >= 128 else 0).getbbox()
+    return (box[0] + box[2]) / 2
+
+
 def fight_cells(walk):
-    """The 40 fight cells, in order, from the art there is and the walking sheet."""
-    cells, cut = [], {}
+    """The 40 fight cells in order, and for each how many px right of where it is drawn it belongs (dx)."""
+    cells, dx, cut = [], [], {}
     for r, d in enumerate(DIRS):
         idle = walk.crop((0, r * CELL, CELL, (r + 1) * CELL))
         box = idle.getchannel("A").point(lambda v: 255 if v >= 128 else 0).getbbox()
@@ -87,6 +94,8 @@ def fight_cells(walk):
                     f = cell.crop(cell.getbbox()).transpose(Image.ROTATE_90)
                     cell = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
                     cell.alpha_composite(f, ((CELL - f.width) // 2, FEET - f.height))
+                # A walking frame already stands where walking draws it. Its lifted foot must not move him, so no dx.
+                dx.append(round(body_middle(idle) - body_middle(cell)) if pose == 4 else 0)
                 cells.append(cell)
             continue
         path, flip = source
@@ -94,16 +103,19 @@ def fight_cells(walk):
         if flip:
             row = [f.transpose(Image.FLIP_LEFT_RIGHT) for f in row]
         k = (box[3] - box[1]) / row[0].height
-        for f in row:
+        for pose, f in enumerate(row):
             kf = min(k, FEET / f.height, (CELL - 2) / f.width)  # must fit inside the cell
             if kf < k:
                 print(f"kino {d}: a figure shrunk to {kf / k:.3f} to fit")
             g = f.resize((max(1, round(f.width * kf)), max(1, round(f.height * kf))), Image.LANCZOS)
-            x = min(max(round(feet_middle(idle) - feet_middle(g)), 1), CELL - 1 - g.width)
+            middle = body_middle if pose == 4 else feet_middle
+            wanted = round(middle(idle) - middle(g))
+            x = min(max(wanted, 1), CELL - 1 - g.width)  # a wide blow does not fit where it belongs: dx says by how much
+            dx.append(wanted - x)
             cell = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
             cell.alpha_composite(g, (x, max(FEET, g.height + 1) - g.height))  # a 60 px one stays off the top border
             cells.append(cell)
-    return cells
+    return cells, dx
 
 
 def build():
@@ -120,9 +132,12 @@ def build():
     sheet.save(OUT)
     print(f"wrote {OUT} scale={k:.4f}")
     fight = Image.new("RGBA", (FIGHT_COLS * CELL, FIGHT_ROWS * CELL), (0, 0, 0, 0))
-    for i, cell in enumerate(fight_cells(sheet)):
+    cells, dx = fight_cells(sheet)
+    for i, cell in enumerate(cells):
         fight.alpha_composite(cell, (i % FIGHT_COLS * CELL, i // FIGHT_COLS * CELL))
-    fight.save(FIGHT_OUT)
+    info = PngImagePlugin.PngInfo()
+    info.add_text("dx", ",".join(map(str, dx)))  # read by cut_cars.py
+    fight.save(FIGHT_OUT, pnginfo=info)
     print(f"wrote {FIGHT_OUT}")
 
 

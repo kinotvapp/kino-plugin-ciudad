@@ -2,7 +2,8 @@
 // Regenerate: python tools/cut_cars.py   (uv normalised to the 1024x512 shared sheet; sizes in world units)
 export const SHEET = { w: 1024, h: 512, cols: 16, rows: 8 };
 // Kino's fight cells: cell i = dir * 5 + k (guard, punch, kick, hurt, down) at column col + i % cols, row row + i // cols.
-export const KINO_FIGHT = { col: 5, row: 4, cols: 11 };
+// dx[i]: draw cell i this many sheet px to the right (negative: left) so that Kino stands where he stood.
+export const KINO_FIGHT = { col: 5, row: 4, cols: 11, dx: [0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -11, -3, 0, 0, 0, -5, 0, 0, 0] };
 export const VEHICLES = [
   { id: "taxi", kind: "car", u0: 0.314453, v0: 0.078125, u1: 0.373047, v1: 0.294922, length: 48.00, width: 25.88, weight: 4 },
   { id: "sedan-red", kind: "car", u0: 0.376953, v0: 0.078125, u1: 0.435547, v1: 0.296875, length: 48.00, width: 25.69, weight: 3 },

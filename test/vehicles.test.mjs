@@ -89,7 +89,10 @@ function assertCell(img, cx, cy, label) {
 }
 
 test("Kino's 40 fight cells are drawn in the free area of the sheet", () => {
-  assert.deepEqual(KINO_FIGHT, { col: 5, row: 4, cols: 11 });
+  const { dx, ...at } = KINO_FIGHT;
+  assert.deepEqual(at, { col: 5, row: 4, cols: 11 });
+  assert.equal(dx.length, 40);
+  assert.ok(dx.every(Number.isInteger));
   const img = alphaOf("sheet.png");
   for (let i = 0; i < 40; i++) assertCell(img, 5 + (i % 11), 4 + Math.floor(i / 11), `Kino fight cell ${i}`);
 });
@@ -98,4 +101,41 @@ test("people.png holds the citizens' fight cells from 608", () => {
   const img = alphaOf("people.png");
   assert.deepEqual([img.w, img.h], [2048, 2432]);
   for (let i = 608; i < 608 + 60 * 10; i++) assertCell(img, i % 32, Math.floor(i / 32), `people cell ${i}`);
+});
+
+// Middle of what stands on the ground in a cell: the opaque span of the figure's bottom tenth (both feet, or the one
+// standing foot of the kick and the hurt). Measured on the drawing, the same thing cut_kino.py aligns.
+function feetMiddle(img, cx, cy) {
+  const rows = [];
+  for (let y = 0; y < 64; y++) {
+    const xs = [];
+    for (let x = 0; x < 64; x++) if (img.at(cx * 64 + x, cy * 64 + y) >= 128) xs.push(x);
+    if (xs.length) rows.push({ y, xs });
+  }
+  const top = rows[0].y, end = rows.at(-1).y + 1;
+  const xs = rows.filter((r) => r.y >= end - Math.max(2, Math.floor((end - top) / 10))).flatMap((r) => r.xs);
+  return (Math.min(...xs) + Math.max(...xs) + 1) / 2;
+}
+
+function sameCell(img, ax, ay, bx, by) {
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    if ((img.at(ax * 64 + x, ay * 64 + y) >= 128) !== (img.at(bx * 64 + x, by * 64 + y) >= 128)) return false;
+  }
+  return true;
+}
+
+test("Kino keeps his feet where they were when he fights", () => {
+  const img = alphaOf("sheet.png");
+  for (let dir = 0; dir < 8; dir++) {
+    const idle = feetMiddle(img, 0, dir);
+    // A direction without fight art shows its walking frames (guard = idle): they stand where walking draws them, although
+    // the step frames lift a foot, so they take no dx.
+    const walking = sameCell(img, 0, dir, 5 + ((dir * 5) % 11), 4 + Math.floor((dir * 5) / 11));
+    for (let k = 0; k < 4; k++) { // guard, punch, kick, hurt
+      const i = dir * 5 + k;
+      if (walking) { assert.equal(KINO_FIGHT.dx[i], 0, `dir ${dir} pose ${k}`); continue; }
+      const got = feetMiddle(img, 5 + (i % 11), 4 + Math.floor(i / 11)) + KINO_FIGHT.dx[i];
+      assert.ok(Math.abs(got - idle) <= 1, `dir ${dir} pose ${k}: feet at ${got}, idle ${idle}`);
+    }
+  }
 });
