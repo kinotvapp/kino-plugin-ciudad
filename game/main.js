@@ -35,7 +35,7 @@ import { createSfx } from "./sfx.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents } from "./sound-events.mjs";
 import { createFistButton, drawEnergy, toView } from "./fight-hud.mjs";
-import { createCarhits, driverFor } from "./carhits.mjs";
+import { cellFor, createCarhits, driverFor } from "./carhits.mjs";
 import { createFight } from "./fight.mjs";
 import { createBrawls } from "./brawls.mjs";
 import { createPigeons, createFlap, inView } from "./pigeons.mjs";
@@ -47,6 +47,7 @@ import { createPeople } from "./people.mjs";
 import { createCard } from "./card.mjs";
 import { createPurse } from "./purse.mjs";
 import { MOODS } from "./vehicles.mjs";
+import * as SHEETS from "./vehicles.mjs"; // EFFECTS is not in it yet: a named import of it would not load
 import { createLights } from "./lights.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
@@ -464,11 +465,16 @@ const play = (() => {
       }
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i], v = car.vehicle;
-        if (car.placed) gl.quad(car.x, car.y, 2, v.width, v.length, v.u0, v.v0, v.u1, v.v1, car.angle, 1 - 0.17 * city.carhits.look(car).dents);
+        if (!car.placed) continue;
+        // An open door makes the drawing wider: its centre is dx to the right of the car's.
+        const look = city.carhits.look(car), u = cellFor(v, look), { dx = 0, width = v.width } = u;
+        gl.quad(car.x - car.hy * dx, car.y + car.hx * dx, 2, width, v.length, u.u0, u.v0, u.u1, u.v1, car.angle, look.dents && !SHEETS.EFFECTS ? 0.75 : 1);
       }
       for (let i = 0; i < cars.length && room > 0; i++) if (cars[i].placed) room -= drawHurt(cars[i], city.carhits.look(cars[i]), room);
-      const { star } = city.carhits;
-      for (let k = 0; star && k < 3 && room > 0; k++, room--) { const u = LIGHTS.bar[1]; gl.quad(star.x, star.y, 14, 3, 18, u.u0, u.v0, u.u1, u.v1, k * Math.PI / 3); }
+      const { star, glass } = city.carhits, { EFFECTS } = SHEETS;
+      if (glass && EFFECTS && room > 0) { drawEffect(EFFECTS.glass, glass.x, glass.y, 5, 20); room--; }
+      if (star && EFFECTS && room > 0) { drawEffect(EFFECTS.star, star.x, star.y, 14, 24); room--; }
+      else for (let k = 0; star && k < 3 && room > 0; k++, room--) { const u = LIGHTS.bar[1]; gl.quad(star.x, star.y, 14, 3, 18, u.u0, u.v0, u.u1, u.v1, k * Math.PI / 3); }
       for (let j = 0; j < vis.length; j++) {
         const L = vis[j];
         for (let k = 0; k < L.heads.length && headRoom > 0; k++, headRoom--) {
@@ -551,17 +557,20 @@ const play = (() => {
     const i = dir * 5 + FIGHT_K[pose];
     gl.sprite(x + KINO_FIGHT.dx[i] / 64 * size, y, 12, size, size, KINO_FIGHT.col + i % KINO_FIGHT.cols, KINO_FIGHT.row + Math.floor(i / KINO_FIGHT.cols), shade);
   }
-  // The open door and the smoke of a car Kino has hit, in at most `room` sprites; how many it took.
-  // shortcut: made of the car's own paint and the lamp's dark disc, until the drawn dents, door, smoke and star are in the sheet.
+  function drawEffect(u, x, y, z, size) { gl.quad(x, y, z, size, size * u.h / u.w, u.u0, u.v0, u.u1, u.v1); }
+  // The smoke of a car Kino has hit, and its open door, in at most `room` sprites; how many it took.
+  // shortcut: without EFFECTS in vehicles.mjs they are made of the car's own paint and the lamp's dark disc; goes when the sheet has them.
   function drawHurt({ x, y, hx, hy, angle, vehicle: v }, { smoke, door }, room) {
+    const { EFFECTS } = SHEETS;
     let n = 0;
-    if (door) {
+    if (door && !EFFECTS) {
       const w = v.width / 2 + 5, u = v.u0 + (v.u1 - v.u0) * 0.4, t = v.v0 + (v.v1 - v.v0) * 0.1;
       gl.quad(x + hy * w + hx * 4, y - hx * w + hy * 4, 3, 3, 14, u, t, u + 0.01, t + 0.02, angle - 1, 0.8); n++;
     }
     for (let k = 0; k < smoke * 2 && n < room; k++, n++) {
-      const u = LIGHTS.pole[0], at = (city.clock / 1400 + k / (smoke * 2)) % 1, s = (5 + 12 * at) * Math.min(1, (1 - at) * 4), l = v.length * 0.36;
-      gl.quad(x + hx * l + Math.sin(k * 2 + at * 3) * 4, y + hy * l - at * 22, 6 + 12 * at, s, s, u.u0, u.v0, u.u1, u.v1, 0, smoke > 1 ? 1.8 : 4);
+      const at = (city.clock / 1400 + k / (smoke * 2)) % 1, s = (5 + 12 * at) * Math.min(1, (1 - at) * 4), l = v.length * 0.36;
+      const px = x + hx * l + Math.sin(k * 2 + at * 3) * 4, py = y + hy * l - at * 22, z = 6 + 12 * at, u = LIGHTS.pole[0];
+      if (EFFECTS) drawEffect(smoke > 1 ? EFFECTS.smokeBig : EFFECTS.smoke, px, py, z, s); else gl.quad(px, py, z, s, s, u.u0, u.v0, u.u1, u.v1, 0, smoke > 1 ? 1.8 : 4);
     }
     return n;
   }

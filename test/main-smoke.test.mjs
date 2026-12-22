@@ -13,6 +13,7 @@ const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
 const written = []; // every text painted; "rob": the rob button, "fist": the punch button
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
+let effects = false; // vehicles.mjs with the drawings of damage in it
 let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
 
 const ctx2d = () => new Proxy({
@@ -41,6 +42,7 @@ Object.assign(globalThis, {
   },
 });
 performance.now = () => now;
+const cell = (u0) => ({ u0, v0: 0.5, u1: u0 + 0.01, v1: 0.51, w: 40, h: 20 }), EFFECTS = { smoke: cell(0.1), smokeBig: cell(0.2), glass: cell(0.3), star: cell(0.4) };
 const step = (n = 1) => { for (let i = 0; i < n; i++) { now += 1000 / 60 + 1e-6; const f = frame; frame = null; f?.(now); } };
 
 // main.js as it is, with its imports made absolute and one line that hands its insides to the test.
@@ -55,7 +57,7 @@ async function open() {
   for (const type of Object.keys(listeners)) delete listeners[type];
   paused.length = resumed.length = 0;
   globalThis.__g = null;
-  await import("data:text/javascript," + encodeURIComponent(`${hooked}\n// ${opened++}`));
+  await import("data:text/javascript," + encodeURIComponent(`${effects ? hooked.replace(/import \* as SHEETS from .*/, `const SHEETS = { EFFECTS: ${JSON.stringify(EFFECTS)} };`) : hooked}\n// ${opened++}`));
   for (let i = 0; i < 1000 && !__g.city && !__g.problem; i++) { step(); await new Promise((r) => setTimeout(r, 5)); }
   assert.ifError(__g.problem);
   step(3);
@@ -664,8 +666,10 @@ test("the people's batch is queued far to near, the animals among the people", (
   assert.deepEqual(ys, [...ys].sort((a, b) => a - b));
 });
 
-test("a standing car: his blows show on it, its driver gets out and remembers, and it drives on when they are back", async () => {
+for (const drawn of [false, true]) test(`a standing car, ${drawn ? "with its drawings in the sheet" : "without"}: his blows show on it, its driver gets out and remembers, and it drives on when they are back`, async () => {
+  effects = drawn;
   await open();
+  effects = false;
   ({ city, health, stick, clock, memory, card } = __g); ({ me, citizens, grid, dip } = city);
   const { traffic, carhits } = city, kinds = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black"];
   // A car whose right side is free of walls for Kino to stand at.
@@ -674,6 +678,8 @@ test("a standing car: his blows show on it, its driver gets out and remembers, a
   const fits = (c) => { const at = side(c); return c.placed && kinds.includes(c.vehicle.id) && Math.abs(c.hx * c.hy) < 0.01 && !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)]; };
   assert.ok(until(() => (car = traffic.cars.find(fits)), 1200), "no car to hit");
   car.cruise = car.speed = 0;
+  const own = car.vehicle, wide = (u0) => ({ ...cell(u0), width: own.width + 10, dx: -5 });
+  if (drawn) car.vehicle = { ...own, open: wide(0.5), dented: { ...wide(0.6), width: own.width, dx: 0 }, dentedOpen: wide(0.7) };
   // Nobody else in the way of his blows: they would take them.
   const beside = () => { const at = side(car); put(at.x, at.y); for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (p.id !== carhits.driver(car) && Math.hypot(p.x - at.x, p.y - at.y) < 60) { p.x += 200; } } city.fight.reset(); };
   const quads = [], quad = __g.gl.quad;
@@ -688,7 +694,13 @@ test("a standing car: his blows show on it, its driver gets out and remembers, a
   assert.ok(memory.of(id).some((e) => e.what === "car" && e.where));
   assert.ok(until(() => carhits.inCar(id) === false, 300), "nobody got out");
   quads.length = 0; step();
-  assert.ok(quads.some((a) => a[0] === car.x && a[1] === car.y && a[10] < 1), "no dents drawn");
+  if (drawn) {
+    const q = quads.find((a) => a[5] === 0.7);
+    assert.ok(q, "not the dented one with its door open");
+    assert.deepEqual([q[3], q[4]], [own.width + 10, own.length]);
+    assert.ok(Math.abs(q[0] - (car.x + car.hy * 5)) < 1e-6 && Math.abs(q[1] - (car.y - car.hx * 5)) < 1e-6, "its centre is to the left");
+    assert.ok(!quads.some((a) => a[0] === car.x && a[1] === car.y), "drawn twice");
+  } else assert.ok(quads.some((a) => a[0] === car.x && a[1] === car.y && a[10] < 1), "no dents drawn");
   assert.ok(carhits.look(car).door);
   __g.gl.quad = quad;
   const there = () => { let n = 0; for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) n++; return n; };
