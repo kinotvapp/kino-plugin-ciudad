@@ -1,0 +1,193 @@
+// Citizens logic (no DOM, no GL): neighbours fixed per 8x8 sector, recycled around the camera, walking cell to cell
+// on sidewalks and crosswalks and stepping off Kino's line. All objects are created once.
+import { dirIndex } from "./walker.mjs";
+
+export const KIND = { SOLID: 0, ROAD: 1, WALK: 2, CROSS: 3 };
+const { SOLID, ROAD, WALK, CROSS } = KIND;
+
+export function cityKinds(map) {
+  const { cols, rows } = map, out = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const g = map.tileAt("ground", c, r), id = g?.id, solid = g?.properties.solid;
+    out[r * cols + c] = map.tileAt("buildings", c, r) || solid === true || solid === "true" ? SOLID
+      : id === 1 || id === 2 || id === 5 ? WALK : id === 3 ? CROSS : ROAD;
+  }
+  return out;
+}
+
+export const cellOf = (p) => 40 + p.look * 10 + (p.dir > 4 ? 8 - p.dir : p.dir) * 2 + (p.phase & 1);
+export const mirrored = (p) => p.dir > 4 || ((p.dir === 0 || p.dir === 4) && p.phase === 3);
+
+const SECTOR = 8, DX = [0, 1, 1, 1, 0, -1, -1, -1], DY = [1, 1, 0, -1, -1, -1, 0, 1]; // by dirIndex
+const IDLE = 0, WALKING = 1, DODGING = 2;
+
+function hash(seed, id, salt) {
+  let h = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b);
+  h = Math.imul(h ^ id ^ (h >>> 13), 0xc2b2ae35);
+  h = Math.imul(h ^ salt ^ (h >>> 16), 0x27d4eb2f);
+  return (h ^ (h >>> 15)) >>> 0;
+}
+// xorshift32 on the person's own integer state.
+function random(p) {
+  let s = p.rng;
+  s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
+  p.rng = s;
+  return s >>> 0;
+}
+const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+
+export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max = 64, perSector = 3, seed = 1 }) {
+  const sectorsX = Math.ceil(cols / SECTOR), sectorsY = Math.ceil(rows / SECTOR), span = SECTOR * tile;
+  const active = new Uint8Array(sectorsX * sectorsY * perSector);
+  // pool[0..count) are the active people.
+  const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: 0,
+    pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, wait: 0, clock: 0, home: 0 }));
+  const sorted = [], weights = new Uint8Array(8);
+  let count = 0, limit = max, since = 0;
+
+  const kind = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows ? kinds[r * cols + c] : SOLID;
+  const walkable = (c, r) => { const k = kind(c, r); return k === WALK || k === CROSS; };
+
+  function activate(id, sx, sy, area, view) {
+    for (let i = 0; i < 8; i++) {
+      const h = hash(seed, id, i), c = sx * SECTOR + (h & 7), r = sy * SECTOR + ((h >>> 3) & 7);
+      if (kind(c, r) !== WALK) continue;
+      const ox = hash(seed, id, 8) % 13 - 6, oy = hash(seed, id, 9) % 13 - 6;
+      const x = (c + 0.5) * tile + ox, y = (r + 0.5) * tile + oy;
+      if (!inside(area, x, y) || (view && inside(view, x, y))) return;
+      const p = pool[count++];
+      active[id] = 1;
+      p.id = id; p.x = x; p.y = y; p.ox = ox; p.oy = oy; p.z = 12; p.phase = 0; p.move = IDLE; p.wait = 0; p.clock = 0;
+      p.home = r * cols + c; // last WALK or CROSS cell stood on
+      p.look = hash(seed, id, 10) % looks;
+      p.pace = 30 + hash(seed, id, 11) % 21;
+      p.dir = hash(seed, id, 12) % 8;
+      p.rng = hash(seed, id, 13) || 1;
+      return;
+    }
+  }
+
+  function spawn(area, view) {
+    const x0 = Math.max(0, Math.floor(area.x / span)), x1 = Math.min(sectorsX - 1, Math.floor((area.x + area.w) / span));
+    const y0 = Math.max(0, Math.floor(area.y / span)), y1 = Math.min(sectorsY - 1, Math.floor((area.y + area.h) / span));
+    for (let sy = y0; sy <= y1; sy++) for (let sx = x0; sx <= x1; sx++) for (let slot = 0; slot < perSector; slot++) {
+      if (count >= limit) return;
+      const id = (sy * sectorsX + sx) * perSector + slot;
+      if (!active[id]) activate(id, sx, sy, area, view);
+    }
+  }
+
+  // Heads for the centre (plus the person's offset) of a cell; callers only pass cells touching the one stood in.
+  function goTo(p, c, r, move) {
+    p.tx = (c + 0.5) * tile + p.ox; p.ty = (r + 0.5) * tile + p.oy;
+    p.move = move;
+    p.dir = dirIndex(p.tx - p.x, p.ty - p.y);
+  }
+
+  function decide(p) {
+    const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
+    p.move = IDLE;
+    if (kind(c, r) === ROAD) {
+      // shortcut: greedy step back, could circle behind a concave block; needs a path search if that shows up.
+      const hc = p.home % cols, hr = Math.floor(p.home / cols);
+      let best = -1, bestD = Infinity;
+      for (let d = 0; d < 8; d += 2) {
+        const nc = c + DX[d], nr = r + DY[d], dist = (nc - hc) ** 2 + (nr - hr) ** 2;
+        if (kind(nc, nr) !== SOLID && dist < bestD) { bestD = dist; best = d; }
+      }
+      if (best >= 0) goTo(p, c + DX[best], r + DY[best], WALKING);
+      return;
+    }
+    let total = 0, back = 0;
+    for (let d = 0; d < 8; d++) {
+      // A diagonal (odd d) also needs both cells beside it.
+      const open = walkable(c + DX[d], r + DY[d]) && (!(d & 1) || (walkable(c + DX[d], r) && walkable(c, r + DY[d])));
+      const turn = (d - p.dir + 8) % 8;
+      weights[d] = !open ? 0 : turn === 0 ? 10 : turn <= 2 || turn >= 6 ? 2 : 1;
+      if (turn >= 3 && turn <= 5) back += weights[d]; else total += weights[d];
+    }
+    // Backwards (135 and 180 degrees) only when nothing else is open.
+    const onlyBack = total === 0;
+    if (onlyBack) total = back;
+    if (total === 0) return;
+    let pick = random(p) % total;
+    for (let d = 0; d < 8; d++) {
+      const turn = (d - p.dir + 8) % 8;
+      if ((turn >= 3 && turn <= 5) !== onlyBack) continue;
+      if (pick < weights[d]) return goTo(p, c + DX[d], r + DY[d], WALKING);
+      pick -= weights[d];
+    }
+  }
+
+  // Steps to an orthogonal neighbour of the cell stood in: any point of two such cells joins in a straight line.
+  function dodge(p, kino) {
+    const speed = Math.hypot(kino.vx, kino.vy);
+    if (!speed) return;
+    const rx = p.x - kino.x, ry = p.y - kino.y, reach = kino.running ? 72 : 40;
+    const perp = (kino.vx * ry - kino.vy * rx) / speed;
+    if (rx * kino.vx + ry * kino.vy <= 0 || rx * rx + ry * ry > reach * reach || Math.abs(perp) > 20) return;
+    const vertical = Math.abs(kino.vx) >= Math.abs(kino.vy);
+    const side = (perp >= 0 ? 1 : -1) * Math.sign(vertical ? kino.vx : -kino.vy);
+    const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
+    for (let s = side, i = 0; i < 2; i++, s = -s) {
+      const nc = vertical ? c : c + s, nr = vertical ? r + s : r;
+      if (kind(nc, nr) === SOLID) continue;
+      goTo(p, nc, nr, DODGING);
+      p.jump = !!kino.running;
+      p.total = Math.hypot(p.tx - p.x, p.ty - p.y);
+      p.wait = 0;
+      return;
+    }
+  }
+
+  function step(p, dtMs, kino) {
+    if (p.move !== DODGING) dodge(p, kino);
+    if (p.wait > 0) p.wait -= dtMs;
+    else if (p.move === IDLE) decide(p);
+    if (p.move === IDLE) { p.phase = 0; return; }
+    const dodging = p.move === DODGING;
+    const reach = (dodging ? (p.jump ? 220 : 90) : p.pace) * dtMs / 1000;
+    const dx = p.tx - p.x, dy = p.ty - p.y, left = Math.hypot(dx, dy);
+    const arrived = reach >= left; // never past the target in one update
+    if (arrived) { p.x = p.tx; p.y = p.ty; } else { p.x += dx / left * reach; p.y += dy / left * reach; }
+    p.z = dodging && p.jump && !arrived ? 12 + 8 * Math.sin(Math.PI * (1 - (left - reach) / p.total)) : 12;
+    p.clock += dtMs * 6 / 1000;
+    p.phase = Math.floor(p.clock) % 4;
+    const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
+    if (walkable(c, r)) p.home = r * cols + c;
+    if (!arrived) return;
+    p.move = IDLE;
+    if (kind(c, r) === WALK && random(p) % 20 === 0) p.wait = 1000 + random(p) % 3001;
+    else decide(p);
+  }
+
+  return {
+    get count() { return count; },
+    get limit() { return limit; },
+    set limit(v) { limit = Math.min(max, Math.max(16, Math.floor(v))); },
+    fill(area) { spawn(area, null); },
+    update(dtMs, kino, area, view) {
+      for (let i = count - 1; i >= 0; i--) {
+        const p = pool[i];
+        step(p, dtMs, kino);
+        if (inside(area, p.x, p.y)) continue;
+        active[p.id] = 0;
+        pool[i] = pool[--count];
+        pool[count] = p;
+      }
+      since += dtMs;
+      if (since >= 250) { since %= 250; spawn(area, view); }
+    },
+    order(kino) {
+      sorted.length = count + 1;
+      // Insertion sort, larger y first: Array.sort may allocate.
+      for (let i = 0; i <= count; i++) {
+        const p = i < count ? pool[i] : kino;
+        let j = i;
+        for (; j > 0 && sorted[j - 1].y < p.y; j--) sorted[j] = sorted[j - 1];
+        sorted[j] = p;
+      }
+      return sorted;
+    },
+  };
+}
