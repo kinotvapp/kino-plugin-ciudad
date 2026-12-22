@@ -51,6 +51,8 @@ test("in reach: a door step, the buyers' cells, the pumps; not from further, not
   const stall = of("stall", "arepas"), s = play({ at: stall, list: { ...places, workplaces: () => [stall] } });
   for (const b of stall.buyers) { s.put(b.x + 14, b.y - 14); assert.deepEqual(s.painted(), ["Arepas"]); }
   s.put(stall.buyers[0].x, stall.buyers[0].y + 26); assert.deepEqual(s.painted(), []);
+  const cart = all.find((w) => w.key === "stall 8184,3952"), c = play({ at: cart, list: { ...places, workplaces: () => [cart] } });
+  for (const [dx, dy] of [[0, 32], [0, -32], [32, 0], [-32, 0]]) { c.put(8184 + dx, 3952 + dy); assert.deepEqual(c.painted(), ["Hot dogs"], `${dx},${dy}`); }
   assert.deepEqual(play({ at: of("gasolinera") }).painted(), ["Gas station"]);
   assert.deepEqual(play({ at: shop, stops: [{ wait: { x: shop.x - 16, y: shop.y - 16, w: 32, h: 32 } }] }).painted(), []);
   g.open();

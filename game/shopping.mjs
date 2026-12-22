@@ -57,6 +57,9 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     // a gas station has no door: he is served at the pumps
     const pumps = kind === "gasolinera" && objects.filter((o) => o.type === "pump" && Math.hypot(o.x - place.x, o.y - place.y) < 400).map((o) => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 }));
     for (const { x, y } of pumps || place.buyers || [place]) spots.push({ ...spot, x, y, r: place.buyers ? BUYER : REACH });
+    // a cart is served from any side: its cells for buyers are only two
+    const cart = place.cart && objects.find((o) => o.type === "cart" && place.key === `stall ${Math.round(o.x)},${Math.round(o.y)}`);
+    if (cart) spots.push({ ...spot, x: cart.x, y: cart.y });
   }
   const box = { x: 0, y: 0, w: 0, h: 0, row: 0, buy: 0 }, shown = [];
   let can = false, spot = null, list = null, opens = "", hours = ""; // list: the rows while the panel is open
