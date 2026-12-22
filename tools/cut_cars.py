@@ -1,7 +1,9 @@
-"""Compose game/sprites/sheet.png (Kino's 5x8 grid, his fight cells, the pigeons and the vehicles) and game/vehicles.mjs.
+"""Compose game/sprites/sheet.png (Kino's 5x8 grid, his fight cells, the pigeons, the dogs and cats and the vehicles) and game/vehicles.mjs.
 
 Reads tools/kino/kino-sheet.png and kino-fight-sheet.png (cut_kino.py) and tools/cars/vehicles-sheet.png (owner art).
 Pigeons: tools/props/pigeon-sheet.png (3x2: stand, step, peck, wings up, level, down; all facing right).
+Dogs and cats: tools/props/dog-sheet.png and cat-sheet.png (4x3: stand, step, other step, sit x front, right side, back;
+markers: fur yellow, ears and patches red, collar blue; white and black stay). Recoloured per coat.
 Signs over the heads: tools/ui/moods-sheet.png (4x2, see MOOD_NAMES).
 Usage: python tools/cut_cars.py [--check]
 """
@@ -21,10 +23,24 @@ MOOD_ART = ROOT / "tools" / "ui" / "moods-sheet.png"
 MOOD_NAMES = ["sad", "angry", "scared", "happy", "love", "surprise", "sleepy", "talking"]
 MOOD_W, MOOD_H = 32, 38  # three to a row in the free block at the top right, 8 and 6 px apart
 MOOD_CELLS = [(900 + i % 3 * 40, 4 + i // 3 * 44) for i in range(len(MOOD_NAMES))]
+PET_ART = {"dog": ROOT / "tools" / "props" / "dog-sheet.png", "cat": ROOT / "tools" / "props" / "cat-sheet.png"}
+PET_HEIGHT = {"dog": 52, "cat": 40}  # px of the standing front figure in its 64 px cell: 26 u and 20 u
+PET_FIGURES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)  # the sitting back view (11) is left out: the side one serves
+PET_FEET = 60  # the people's feet line
+PET_NEAR = 16  # levels: a coat colour closer than this to one of the palette needs no entry of its own
+# coat key (identity-data.mjs) -> fur, patches, collar
+PET_COATS = {
+    "dog": {"brown": ((196, 132, 72), (120, 72, 36), (200, 40, 40)), "black": ((52, 50, 54), (150, 92, 48), (40, 120, 220)),
+            "spotted": ((236, 226, 208), (188, 124, 62), (40, 160, 90)), "golden": ((226, 178, 104), (200, 140, 70), (200, 40, 40)),
+            "grey": ((140, 142, 150), (82, 84, 92), (240, 190, 40))},
+    "cat": {"grey": ((128, 132, 142), (84, 88, 98), (200, 40, 40)), "orange": ((230, 150, 66), (190, 104, 34), (40, 120, 220)),
+            "black": ((50, 48, 54), (84, 80, 88), (200, 40, 40)), "spotted": ((240, 234, 222), (206, 146, 80), (40, 160, 90)),
+            "siamese": ((226, 208, 180), (96, 68, 52), (40, 160, 200))},
+}
 CARS = ROOT / "tools" / "cars" / "vehicles-sheet.png"
 SHEET_PNG = ROOT / "game" / "sprites" / "sheet.png"
 VEHICLES_MJS = ROOT / "game" / "vehicles.mjs"
-W, H, CELL, COLS, ROWS = 1024, 512, 64, 16, 8
+W, H, CELL, COLS, ROWS = 1024, 1024, 64, 16, 16
 X0, SLOT_W, SLOT_H, FIT_W, FIT_H = 320, 64, 192, 60, 184
 UNIT, MAX_W = 32 / 3, 30  # world units per metre (32 per 3 m tile), widest allowed
 # id, kind, x0, x1, y0, y1 (source box on the owner sheet), length m, spawn weight
@@ -163,6 +179,93 @@ def mood_cells():
     return cells
 
 
+def pet_figures(path):
+    """The twelve figures of a marker sheet, in reading order, hard alpha (drops the glow), cropped."""
+    art = Image.open(path).convert("RGBA")
+    out = []
+    for i in range(12):
+        x, y = i % 4, i // 4
+        a = np.array(art.crop((x * art.width // 4, y * art.height // 3, (x + 1) * art.width // 4, (y + 1) * art.height // 3)))
+        a[a[:, :, 3] < 200] = 0
+        a[a[:, :, 3] > 0, 3] = 255
+        g = Image.fromarray(a)
+        out.append(g.crop(g.getbbox()))
+    return out
+
+
+def markers(rgb):
+    """(fur, patches, collar) masks of the marker art, by hue."""
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    hi = rgb.max(-1)
+    paint = (hi - rgb.min(-1)) > 0.4 * np.maximum(hi, 1)
+    blue = paint & (b > r)
+    red = paint & ~blue & (g < r * 0.45)
+    return paint & ~blue & ~red, red, blue
+
+
+def coat(figure, colours):
+    """The figure in one coat, the shading kept."""
+    a = np.array(figure).astype(float)
+    hi = a[..., :3].max(-1)
+    out = a.copy()
+    for mask, colour, ref in zip(markers(a[..., :3]), colours, (255, 220, 255)):
+        out[mask, :3] = np.array(colour) * np.clip(hi[mask] / ref, 0, 1)[:, None]
+    return Image.fromarray(np.round(out).astype(np.uint8))
+
+
+def pet_cells(kind):
+    """{coat: eleven 64 px cells}. One scale a kind; feet on one line; the frames of a view keep the collar in one place,
+    so the body does not shake as the legs move."""
+    art = pet_figures(PET_ART[kind])
+    k = PET_HEIGHT[kind] / art[0].height
+    collar = [np.nonzero(markers(np.array(f)[..., :3].astype(float))[2])[1].mean() for f in art]
+    at = {}
+    for view in (PET_FIGURES[0:4], PET_FIGURES[4:8], PET_FIGURES[8:]):
+        rel = [-collar[i] * k for i in view]  # left edge of each frame, seen from the collar
+        anchor = (CELL - max(r + art[i].width * k for r, i in zip(rel, view)) - min(rel)) / 2
+        at.update({i: min(max(round(anchor + r), 1), CELL - 1 - round(art[i].width * k)) for r, i in zip(rel, view)})
+    out = {}
+    for name, colours in PET_COATS[kind].items():
+        cells = []
+        for i in PET_FIGURES:
+            g = coat(art[i], colours)
+            g = g.resize((round(g.width * k), round(g.height * k)), Image.LANCZOS)
+            assert g.width <= CELL - 2 and g.height <= PET_FEET - 1, f"{kind} figure {i} does not fit: {g.size}"
+            cell = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
+            cell.alpha_composite(g, (at[i], PET_FEET - g.height))
+            a = np.array(cell)
+            a[a[:, :, 3] < 128] = 0
+            a[a[:, :, 3] > 0, 3] = 255
+            cells.append(Image.fromarray(a))
+        out[name] = cells
+    return out
+
+
+def pet_at(i):
+    """(col, row) of pet cell i: under the first 512 px, from column 4 for four rows (x 0-255, y 512-767 is the buses'), then whole rows."""
+    return (4 + i % 12, 8 + i // 12) if i < 48 else ((i - 48) % 16, 12 + (i - 48) // 16)
+
+
+def make_room(base, colours):
+    """Puts `colours` (RGB) in the sheet's full palette: each takes the place of an entry that has a near twin, whose pixels
+    move to the twin (a few levels at most, nothing to see). The browns of the pets are nowhere near anything else."""
+    palette = np.array(base.getpalette("RGBA"), np.int32).reshape(-1, 4)
+    d = ((palette[:, None, :] - palette[None]) ** 2).sum(axis=2).astype(float)
+    np.fill_diagonal(d, np.inf)
+    to = np.arange(256)
+    free, shift = [], 0
+    for _ in range(len(colours)):
+        i, j = np.unravel_index(np.argmin(d), d.shape)
+        shift = max(shift, np.abs(palette[i] - palette[j]).max())
+        to[to == i] = j
+        d[i, :] = d[:, i] = np.inf  # gone: nobody may move to it
+        free.append(i)
+    print(f"room for {len(colours)} colours on the palette: nothing already there shifts more than {shift}")
+    base.paste(Image.fromarray(to[np.asarray(base)].astype(np.uint8), "P"), (0, 0))
+    palette[free] = [[*c, 255] for c in colours]
+    base.putpalette(palette.astype(np.uint8).tobytes(), "RGBA")
+
+
 def add_cells(base, cells, x, y, what):
     """Paste RGBA cells into the quantized sheet with its own palette, so nothing already there can shift."""
     cells = np.asarray(cells.convert("RGBA"))
@@ -220,10 +323,25 @@ def build():
     add_cells(base, pigeon_cells(), PIGEON_X, PIGEON_Y, "pigeons")
     for name, cell, (x, y) in zip(MOOD_NAMES, mood_cells(), MOOD_CELLS):
         add_cells(base, cell, x, y, f"sign {name}")
+    drawn = {kind: pet_cells(kind) for kind in PET_ART}
+    # The coats' own fur and patches, those the palette has nothing near (the art is flat: these are what is seen).
+    palette = np.array(base.getpalette("RGBA"), np.int32).reshape(-1, 4)
+    opaque = palette[palette[:, 3] >= 250, :3]
+    wanted = sorted({c for coats in PET_COATS.values() for colours in coats.values() for c in colours[:2]})
+    make_room(base, [c for c in wanted if np.abs(opaque - c).max(axis=1).min() > PET_NEAR])
+    pets, n = {}, 0
+    for kind, coats in drawn.items():
+        pets[kind] = {}
+        for name, cells in coats.items():
+            pets[kind][name] = n
+            for i, cell in enumerate(cells):
+                col, r = pet_at(n + i)
+                add_cells(base, cell, col * CELL, r * CELL, f"{kind} {name} {i}")
+            n += len(cells)
     base.save(SHEET_PNG, optimize=True)
     lines = [
         "// GENERATED by tools/cut_cars.py from tools/cars/vehicles-sheet.png. Do not edit.",
-        "// Regenerate: python tools/cut_cars.py   (uv normalised to the 1024x512 shared sheet; sizes in world units)",
+        "// Regenerate: python tools/cut_cars.py   (uv normalised to the 1024x1024 shared sheet; sizes in world units)",
         f"export const SHEET = {{ w: {W}, h: {H}, cols: {COLS}, rows: {ROWS} }};",
         "// Kino's fight cells: cell i = dir * 5 + k (guard, punch, kick, hurt, down) at column col + i % cols, row row + i // cols.",
         "// dx[i]: draw cell i this many sheet px to the right (negative: left) so that Kino stands where he stood.",
@@ -236,6 +354,13 @@ def build():
         "export const MOODS = {",
         *[f"  {n}: {{ x: {x}, y: {y}, w: {MOOD_W}, h: {MOOD_H} }}," for n, (x, y) in zip(MOOD_NAMES, MOOD_CELLS)],
         "};",
+        "// Dogs and cats, facing right in the side view: the first of the eleven cells of each coat (front stand, step, other",
+        "// step, sit; side the same; back stand, step, other step), and where pet cell i is in the sheet.",
+        "export const PETS = {",
+        *[f"  {kind}: {{ " + ", ".join(f"{name}: {first}" for name, first in coats.items()) + " }," for kind, coats in pets.items()],
+        "};",
+        "export const petCol = (i) => (i < 48 ? 4 + (i % 12) : (i - 48) % 16);",
+        "export const petRow = (i) => (i < 48 ? 8 + Math.floor(i / 12) : 12 + Math.floor((i - 48) / 16));",
         "export const VEHICLES = [",
     ]
     for vid, kind, (l, t, r, b), length, width, weight in rows:

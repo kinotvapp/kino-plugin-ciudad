@@ -10,3 +10,4 @@ Drop your own art here and load it in `game/main.js` with `loadAssets({ images: 
 - `fist.png` is the punch button, two 192x192 cells (normal, pressed), cut from tools/ui/fist-sheet.png by `python tools/cut_fist.py` (`--check` to verify).
 - Use only letters, digits, `.`, `_` and `-` in file names. Each file up to 64 MB, 128 MB in total, 200 files.
 - After adding or changing a file run `npm run build` so Kino learns its size and hash (never write them by hand).
+- `sheet.png` is 1024x1024 (16x16 cells of 64 px). Dogs and cats (tools/props/dog-sheet.png, cat-sheet.png, marker art recoloured by coat) take eleven cells a coat under the first 512 px (`PETS`, `petCol`, `petRow` in vehicles.mjs); x 0-255, y 512-767 is left for the buses. Their browns take the palette entries of near-twin colours.
