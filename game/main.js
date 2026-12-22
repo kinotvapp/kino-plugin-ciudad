@@ -174,7 +174,9 @@ const play = (() => {
     const x = at2.x, y = at2.y;
     if (x < 0 || y < 0 || x > view.viewW || y > view.viewH) return card.hide();
     toView(p.x, p.y - kinoDrawSize(camZ) / 2, cam, view.viewW, view.viewH, at2);
-    card.place(x, y, at2.y);
+    const head = at2.y;
+    toView(kinoState.x, kinoState.y, cam, view.viewW, view.viewH, at2);
+    card.place(x, y, head, at2.x, at2.y);
   }
   const stick = joystick({ pointers: P, side: "left", viewW: () => view.viewW, radius: 48 });
 

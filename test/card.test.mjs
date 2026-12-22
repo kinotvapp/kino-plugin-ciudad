@@ -367,3 +367,18 @@ test('beside them the card points at nobody and leaves the meter and the money i
     assert.ok(x - 8 >= 172 || top >= 28, `over the meter at ${at}: ${x - 8}, ${top}`);
   }
 });
+
+test('Kino, who has come up to them, is not under the card either: it goes to the side he is not on', () => {
+  for (const lines of [5, 7]) for (const [dx, dy] of [[0, -34], [0, 34], [-36, 0], [36, 0], [-25, -25], [25, 25]]) for (const at of [320, 460, 180]) {
+    const target = fakeTarget(), P = pointers({ target });
+    const card = createCard({ pointers: P, personAt: () => 4, lines: () => ({ card: Array(lines).fill('Rosa, 40 años'), mood: null }), image: 'sheet', action: { label: 'Conversar', can: () => true, run() {} } });
+    target.down(1, 300, 200); target.up(1, 300, 200);
+    const x = at, y = 180 - dy, kx = x + dx, ky = 180; // he is in the middle of the picture
+    card.place(x, y, y - 17, kx, ky);
+    const points = [], ctx = new Proxy({ measureText: () => ({ width: 230 }), fillText() {}, arcTo: (a, b) => points.push([a, b]) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+    card.draw(ctx, 640, 360);
+    const [x0, x1] = [Math.min, Math.max].map((f) => f(...points.map((p) => p[0]))), [y0, y1] = [Math.min, Math.max].map((f) => f(...points.map((p) => p[1])));
+    for (const [who, px, py] of [['Kino', kx, ky], ['them', x, y]]) assert.ok(px + 10 <= x0 || px - 10 >= x1 || py + 15 <= y0 || py - 15 >= y1, `${lines} lines, Kino at ${dx},${dy} of ${at}: over ${who}, ${x0}-${x1} ${y0}-${y1}`);
+    assert.ok(x0 >= 0 && y0 >= 0 && x1 <= 640 && y1 <= 360);
+  }
+});

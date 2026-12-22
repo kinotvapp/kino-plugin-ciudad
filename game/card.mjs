@@ -40,7 +40,7 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
   const taps = new Map(); // finger id -> { x, y, at }
   const box = { x: 0, y: 0, w: 0, h: 0 };
   let id = -1, text = null, shown = null, mood = null, cutAt = 0, placed = false, dirty = false;
-  let clock = 0, openFor = 0, px = 0, py = 0, head = 0, able = false;
+  let clock = 0, openFor = 0, px = 0, py = 0, head = 0, kx = -999, ky = -999, able = false;
 
   const close = () => {
     if (id === -1) return;
@@ -99,8 +99,12 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
     const { w, h } = box, maxX = viewW - MARGIN - w, maxY = viewH - MARGIN - h;
     let x = clamp(px - w / 2, MARGIN, maxX), y = head - BEAK - h;
     if (y < MARGIN) y = 2 * py - head + BEAK; // below their feet
-    // No room above or below: beside them, from the top.
-    if (y > maxY && head - BEAK - h < MARGIN) { x = px + SIDE + w <= viewW - MARGIN ? px + SIDE : px - SIDE - w; y = x < HUD_W ? HUD_H : MARGIN; }
+    // No room above or below, or Kino is there: beside them, from the top, on the side he is not on.
+    const hides = (x2, y2) => kx + SIDE > x2 && kx - SIDE < x2 + w && ky + SIDE > y2 && ky - SIDE < y2 + h, from = (x2) => (x2 < HUD_W ? HUD_H : MARGIN);
+    if ((y > maxY && head - BEAK - h < MARGIN) || hides(x, y)) {
+      const sides = [px + SIDE, px - SIDE - w, kx + SIDE, kx - SIDE - w].filter((x2) => x2 >= MARGIN && x2 <= maxX && (x2 >= px + SIDE || x2 + w <= px - SIDE));
+      x = sides.find((x2) => !hides(x2, from(x2))) ?? sides[0] ?? x; y = from(x);
+    }
     y = clamp(y, MARGIN, maxY);
     const above = y + h <= py;
     if (x < THUMB && y + h > viewH - THUMB) { if (above) y = viewH - THUMB - h - BEAK; else x = THUMB; }
@@ -131,11 +135,11 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
       if (id !== -1 && ((openFor += dt) >= OPEN_MS || !visible())) close();
       if (id !== -1 && action && action.can(id) !== able) { able = !able; cutAt = 0; dirty = true; }
     },
-    /** Where the person is on the screen: their centre and the top of their head. */
-    place(viewX, viewY, headY) {
+    /** Where the person is on the screen: their centre and the top of their head; and Kino's centre. */
+    place(viewX, viewY, headY, kinoX = kx, kinoY = ky) {
       if (id === -1) return;
-      if (placed && Math.abs(viewX - px) < 1 && Math.abs(viewY - py) < 1 && Math.abs(headY - head) < 1) return;
-      px = viewX; py = viewY; head = headY; placed = true; dirty = true;
+      if (placed && Math.abs(viewX - px) < 1 && Math.abs(viewY - py) < 1 && Math.abs(headY - head) < 1 && Math.abs(kinoX - kx) < 1 && Math.abs(kinoY - ky) < 1) return;
+      px = viewX; py = viewY; head = headY; kx = kinoX; ky = kinoY; placed = true; dirty = true;
     },
     hide: close,
     draw(ctx, viewW, viewH) {
