@@ -226,7 +226,7 @@ for (const seed of [7, 8]) test(`neighbourhoods tile the map and draw nothing (s
     BARRIOS.map((b) => ["barrio", b.name, ...b.rect, b.estrato, b.afueras]));
   // the owner's choice, one estrato and side of town per name
   assert.deepEqual(Object.fromEntries(BARRIOS.map((b) => [b.name, [b.estrato, b.afueras]])), { "Chicó": [6, true], "Chapinero": [4, false], Centro: [3, false], Restrepo: [2, false], "San Cristóbal": [1, true], "La Candelaria": [3, false] });
-  assert.ok(barrios[0].id > Math.max(...tmj.layers.slice(2, -1).flatMap((l) => l.objects.map((o) => o.id))));
+  assert.ok(barrios[0].id > Math.max(...tmj.layers.slice(2, -1).flatMap((l) => l.objects.filter((o) => o.type !== "stall").map((o) => o.id))));
   const inside = (b, x, y) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) assert.equal(barrios.filter((b) => inside(b, c * 32, r * 32)).length, 1, `${c},${r}`);
   const of = (x, y) => barrios.filter((b) => inside(b, x, y)).map((b) => b.name).join();

@@ -1,6 +1,6 @@
 """Compose game/sprites/props.png (yard and street props with their colour variants) and game/props.mjs.
 
-Reads tools/props/{yard,street,plaza,pets,garden,ladera,transit,colonial,airport}-sheet.png and tools/cars/vehicles-sheet.png (owner art).
+Reads tools/props/{yard,street,plaza,pets,garden,ladera,transit,colonial,airport,stalls}-sheet.png and tools/cars/vehicles-sheet.png (owner art).
 Usage: python tools/cut_props.py [--check]
 """
 import struct
@@ -15,17 +15,20 @@ from cut_cars import CARS, TABLE as VEHICLES
 ROOT = Path(__file__).resolve().parent.parent
 PROPS_PNG = ROOT / "game" / "sprites" / "props.png"
 PROPS_MJS = ROOT / "game" / "props.mjs"
-W, CELL, ART, COLS = 1024, 128, 120, 8
+W, H, CELL, COLS = 1024, 1024, 128, 8
+QUARTER, GUTTERS = CELL // 2, 8
+SMALL = 35  # world units: up to here a quarter of a cell is as sharp as a tree in a whole one
 SHEETS = {"yard": (ROOT / "tools" / "props" / "yard-sheet.png", 4, 2), "street": (ROOT / "tools" / "props" / "street-sheet.png", 3, 2),
           "plaza": (ROOT / "tools" / "props" / "plaza-sheet.png", 4, 2), "pets": (ROOT / "tools" / "props" / "pets-sheet.png", 3, 2),
           "garden": (ROOT / "tools" / "props" / "garden-sheet.png", 4, 2), "ladera": (ROOT / "tools" / "props" / "ladera-sheet.png", 4, 2),
           "transit": (ROOT / "tools" / "props" / "transit-sheet.png", 3, 2),
           "colonial": (ROOT / "tools" / "props" / "colonial-sheet.png", 4, 2),
-          "airport": (ROOT / "tools" / "props" / "airport-sheet.png", 3, 2)}
+          "airport": (ROOT / "tools" / "props" / "airport-sheet.png", 3, 2),
+          "stalls": (ROOT / "tools" / "props" / "stalls-sheet.png", 4, 2)}
 # these sheets fill the second half of props.png
-SECOND_HALF = ("garden", "ladera", "transit", "colonial", "patrol", "airport")
+SECOND_HALF = ("garden", "ladera", "transit", "colonial", "patrol", "airport", "stalls")
 # each of these gets 128 colours of its own, see repaint
-OWN_PALETTE = ("ladera", "transit", "colonial", "patrol", "airport")
+OWN_PALETTE = ("ladera", "transit", "colonial", "patrol", "airport", "stalls")
 # these take a 2x2 block of cells
 BIG = {"airliner", "airliner-mid"}
 # the sofa starts left of its grid cell: move that edge into the gap after the stew, {(sheet, row, column): x}
@@ -34,7 +37,9 @@ EDGES = {("ladera", 1, 2): 846}
 BOXES = {("transit", 0, 0): (36, 116, 629, 453), ("transit", 0, 1): (706, 50, 961, 489), ("transit", 0, 2): (1170, 58, 1425, 489),
          ("transit", 1, 0): (30, 558, 549, 977), ("transit", 1, 1): (586, 562, 1005, 973), ("transit", 1, 2): (1062, 546, 1511, 989),
          ("airport", 0, 0): (12, 40, 421, 545), ("airport", 0, 1): (464, 84, 793, 493), ("airport", 0, 2): (872, 144, 1221, 469),
-         ("airport", 1, 0): (100, 656, 333, 1217), ("airport", 1, 1): (536, 636, 717, 1221), ("airport", 1, 2): (924, 652, 1165, 1213)}
+         ("airport", 1, 0): (100, 656, 333, 1217), ("airport", 1, 1): (536, 636, 717, 1221), ("airport", 1, 2): (924, 652, 1165, 1213),
+         ("stalls", 0, 0): (45, 62, 375, 512), ("stalls", 0, 1): (402, 93, 738, 514), ("stalls", 0, 2): (765, 93, 1126, 514), ("stalls", 0, 3): (1141, 93, 1501, 514),
+         ("stalls", 1, 0): (36, 603, 379, 936), ("stalls", 1, 1): (391, 578, 734, 937), ("stalls", 1, 2): (755, 580, 1122, 937), ("stalls", 1, 3): (1120, 563, 1507, 937)}
 
 # A recolour is a list of rules (hue from, hue to, new hue, saturation factor, value factor). Only saturated, lit pixels
 # match, so outlines, whites and greys survive; scaling S and V keeps the painted shading.
@@ -150,6 +155,8 @@ TABLE = [
     ("fire-engine", "airport", 0, 1, 66, "h", "full", [[]]),
     ("luggage", "airport", 1, 1, 74, "h", "full", [[]]),
     ("stairs", "airport", 2, 1, 48, "h", "full", [[]]),
+    # one variant per drawing of its sheet; the body under the awning, inside one map cell
+    ("stall", "stalls", 0, 0, 37, "w", ("part", 0.08, 0.58, 0.86, 1), [[] for _ in range(8)]),
 ]
 
 
@@ -207,11 +214,11 @@ def cut(sheet, col, row):
     x0, x1 = (EDGES.get((sheet, row, c), c * im.width // cols) for c in (col, col + 1))
     box = BOXES.get((sheet, row, col), (x0, row * im.height // rows, x1, (row + 1) * im.height // rows))
     art = solid_art(im.crop(box))
-    return centre_piece(art) if sheet == "airport" else art
+    return centre_piece(art) if sheet in ("airport", "stalls") else art
 
 
 def centre_piece(art):
-    """Only the piece under the centre: the airport background holds faint specks."""
+    """Only the piece under the centre: the airport background holds faint specks, and a stall's box a bit of its neighbour."""
     m = Image.fromarray((art[..., 3] > 0).astype(np.uint8) * 255).copy()  # floodfill needs a writable image
     centre = (m.width // 2, m.height // 2)
     assert m.getpixel(centre), "no art under the centre"
@@ -225,6 +232,13 @@ def cut_car(vid):
     # one id has one w x h: every car takes the first one's proportions (the suv is squeezed about 5 %)
     fx0, fx1, fy0, fy1 = CAR_BOXES[CAR_IDS[0]]
     return solid_art(im.resize((fx1 - fx0, fy1 - fy0), Image.LANCZOS))
+
+
+def cut_stalls():
+    """The eight stalls at one scale in one box, standing on its bottom edge: one id has one w x h."""
+    arts = [cut("stalls", c, r) for r in range(2) for c in range(4)]
+    h, w = (max(a.shape[i] for a in arts) for i in (0, 1))
+    return [np.pad(a, ((h - a.shape[0], 0), ((w - a.shape[1]) // 2, (w - a.shape[1] + 1) // 2), (0, 0))) for a in arts]
 
 
 def solid_art(im):
@@ -267,22 +281,35 @@ def solid_box(spec, w, h):
     return f"{{ dx: {num(dx)}, dy: {num(dy)}, w: {num(bw)}, h: {num(bh)} }}"
 
 
+def free_block(taken, span):
+    """First free block of span x span quarters, aligned to its own size: cell by cell, and the quarters of one together."""
+    for n in count():
+        for q in range(4 if span == 1 else 1):
+            x, y = 2 * (n % COLS) + q % 2, 2 * (n // COLS) + q // 2
+            block = {(x + i, y + j) for i in range(span) for j in range(span)}
+            if x % span == 0 and y % span == 0 and not block & taken:
+                taken |= block
+                return x * QUARTER, y * QUARTER
+
+
 def compose():
-    first = sum(len(t[7]) for t in TABLE if t[1] not in SECOND_HALF)
-    height = CELL * ((first + COLS - 1) // COLS)
-    sheet = Image.new("RGBA", (2 * W, height), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (2 * W, H), (0, 0, 0, 0))
     lines = [
         "// GENERATED by tools/cut_props.py from tools/props/*.png. Do not edit.",
         "// Regenerate: python tools/cut_props.py",
         "// w, h: world size of the art box (centred on the prop). solid: footprint, {dx, dy} = its top-left relative to that",
-        "// centre. cells: one per variant, px of props.png, tight to the art.",
+        "// centre. cells: one per variant, px of props.png, tight to the art (the stalls share the box of the biggest).",
         "export const PROPS = {",
     ]
-    taken = [set(), set()]  # cells taken in each half
-    masks = {s: np.zeros((height, 2 * W), bool) for s in OWN_PALETTE}
+    taken = [set(), set()]  # quarters taken in each half
+    # palette -> where it paints, and the pixels its colours come from; "" is everybody else's, from the first half only
+    masks = {s: np.zeros((H, 2 * W), bool) for s in ("", *OWN_PALETTE)}
+    pixels = {s: [] for s in masks}
     for pid, src, col, row, size, axis, solid, variants in TABLE:
         if src == "patrol":
             arts = [cut_car("police") if pid == "patrol" else cut("pets", 0, 1)]
+        elif src == "stalls":
+            arts = cut_stalls()
         else:
             arts = [cut_car(v) for v in CAR_IDS] if src == "cars" else [cut(src, col, row)] * len(variants)
         cells = []
@@ -294,27 +321,30 @@ def compose():
                 painted = np.where(inside(art, TANK)[..., None], recolour(art, [(*RED, 0, 0.03, 1.15)]), painted)
             if pid in FLIPPED:
                 painted = painted[::-1]
-            span = 2 if pid in BIG else 1
-            g = shrink(painted, span * CELL - (CELL - ART))
-            l, t, r, b = g.getbbox(alpha_only=True)
-            g = g.crop((l, t, r, b))
-            half = int(src in SECOND_HALF)
-            # first free block, aligned to its own size
-            for n in count():
-                block = {n + i + j * COLS for i in range(span) for j in range(span)}
-                if n % span == 0 and n // COLS % span == 0 and not block & taken[half]:
-                    break
-            taken[half] |= block
-            x = half * W + n % COLS * CELL + (span * CELL - g.width) // 2
-            y = n // COLS * CELL + (span * CELL - g.height) // 2
-            assert y + g.height <= height, f"{pid}: the sheet is full"
-            if src in masks:
-                masks[src][y: y + g.height, x: x + g.width] = True
+
+            def fitted(span):
+                g = shrink(painted, span * QUARTER - GUTTERS)
+                return g if src == "stalls" else g.crop(g.getbbox(alpha_only=True))
+
+            span = 4 if pid in BIG else 2
+            g = fitted(span)
+            own, half = src if src in OWN_PALETTE else "", int(src in SECOND_HALF)
+            if own or not half:  # from the full size, so that repacking changes no colour
+                a = np.asarray(g)
+                pixels[own].append(a[a[..., 3] == 255][:, :3])
+            # every variant shares one silhouette, so the last crop stands for all
+            w = size if axis == "w" else size * g.width / g.height
+            h = size if axis == "h" else size * g.height / g.width
+            if max(w, h) <= SMALL:
+                span = 1
+                g = fitted(span)
+            x, y = free_block(taken[half], span)
+            x += half * W + (span * QUARTER - g.width) // 2
+            y += (span * QUARTER - g.height) // 2
+            assert y + g.height <= H, f"{pid}: the sheet is full"
+            masks[own][y: y + g.height, x: x + g.width] = True
             sheet.paste(g, (x, y))
             cells.append(f"{{ u0: {x}, v0: {y}, u1: {x + g.width}, v1: {y + g.height} }}")
-        # every variant shares one silhouette, so the last crop stands for all
-        w = size if axis == "w" else size * g.width / g.height
-        h = size if axis == "h" else size * g.height / g.width
         # even hundredths: half sizes stay exact, so a full footprint never rounds outside the art box
         w, h = round(w / 2, 2) * 2, round(h / 2, 2) * 2
         key = f'"{pid}"' if "-" in pid else pid
@@ -322,38 +352,26 @@ def compose():
         lines += [f"    {c}," for c in cells]
         lines.append("  ] },")
     lines.append("};")
-    return sheet, list(masks.values()), "\n".join(lines) + "\n"
+    print("free cells:", *(sum(all((x + i, y + j) not in t for i in (0, 1) for j in (0, 1)) for y in range(0, 2 * COLS, 2) for x in range(0, 2 * COLS, 2)) for t in taken))
+    return sheet, [(masks[s], np.concatenate(pixels[s])) for s in masks], "\n".join(lines) + "\n"
 
 
-def palettise(sheet):
-    """256-colour image. PIL's RGBA octree speckles the greys purple, so: median cut on the opaque colours, and the soft
-    edge (always the black outline) gets its own alpha steps. The colours come from the first half only and the second
-    half takes the nearest ones, so adding to it never repaints the old props."""
-    a = np.asarray(sheet)
-    alpha = a[..., 3]
-    opaque = alpha == 255
-    q = Image.fromarray(a[:, :W][opaque[:, :W]][None, :, :3]).quantize(colors=240, method=Image.Quantize.MEDIANCUT, kmeans=4)
-    colours = np.array(q.getpalette()[: 240 * 3]).reshape(-1, 3)
-    new, back = np.unique(a[:, W:][opaque[:, W:]][:, :3].astype(int), axis=0, return_inverse=True)
-    near = np.concatenate([((c[:, None] - colours) ** 2).sum(-1).argmin(1) for c in np.array_split(new, len(new) // 4096 + 1)])
-    idx = np.where(alpha == 0, 0, np.clip(np.round(alpha / 17), 1, 14)).astype(np.uint8)
-    idx[:, :W][opaque[:, :W]] = np.asarray(q)[0] + 15
-    idx[:, W:][opaque[:, W:]] = near[back.ravel()] + 15
-    out = Image.fromarray(idx).convert("P")
-    out.putpalette([0] * 45 + q.getpalette()[: 240 * 3])
-    out.info["transparency"] = bytes([i * 17 for i in range(15)] + [255] * 240)
-    return out
-
-
-def repaint(sheet, masks):
-    """The 256 colours have no wine or mid greens, and later art turns blotchy in them: each masked group gets 128 colours
-    of its own in an RGBA PNG, every other pixel stays as the palette had it."""
-    a = np.array(palettise(sheet).convert("RGBA"))
+def repaint(sheet, palettes):
+    """Few colours, so that the PNG stays small. One palette for everybody has no wine or mid greens, and later art turns
+    blotchy in it: that one keeps the 240 colours of the first half and each group of OWN_PALETTE gets 128 of its own, so
+    adding to one never repaints another. The soft edge (always the black outline) gets its own alpha steps."""
     src = np.asarray(sheet)
-    for mask in masks:
-        mask = mask & (src[..., 3] == 255)
-        q = Image.fromarray(src[mask][None, :, :3]).quantize(colors=128, method=Image.Quantize.MEDIANCUT, kmeans=4)
-        a[mask, :3] = np.asarray(q.convert("RGB"))[0]
+    alpha = src[..., 3]
+    a = np.zeros_like(src)
+    a[..., 3] = np.where(alpha % 255 == 0, alpha, np.clip(np.round(alpha / 17), 1, 14) * 17)
+    for n, (mask, pixels) in enumerate(palettes):
+        size = 128 if n else 240
+        q = Image.fromarray(pixels[None]).quantize(colors=size, method=Image.Quantize.MEDIANCUT, kmeans=4)
+        colours = np.array(q.getpalette()[: size * 3]).reshape(-1, 3)
+        mask = mask & (alpha == 255)
+        new, back = np.unique(src[mask][:, :3].astype(int), axis=0, return_inverse=True)
+        near = np.concatenate([((c[:, None] - colours) ** 2).sum(-1).argmin(1) for c in np.array_split(new, len(new) // 4096 + 1)])
+        a[mask, :3] = colours[near[back.ravel()]]
     return a
 
 
@@ -368,8 +386,8 @@ def png_bytes(a):
 
 
 def outputs():
-    sheet, masks, mjs = compose()
-    return png_bytes(repaint(sheet, masks)), mjs.encode("utf-8")
+    sheet, palettes, mjs = compose()
+    return png_bytes(repaint(sheet, palettes)), mjs.encode("utf-8")
 
 
 def build():

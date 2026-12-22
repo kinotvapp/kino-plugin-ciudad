@@ -334,7 +334,8 @@ for (const seed of [7, 8]) test(`barrio (seed ${seed})`, async () => {
     for (const q of onGround.slice(i + 1)) assert.ok(!overlap(b, box(q)), `${at} overlaps ${q.type}`);
     for (const w of walls) assert.ok(!overlap(b, w), `${at} in a wall`);
     for (const [c, r] of cells(b)) assert.ok(!solidTile(c, r) && ground(c, r) !== 0 && ground(c, r) !== 3, `${at} on ${c},${r}`);
-    if (foot(o)) for (const [c, r] of cells(foot(o))) assert.notEqual(ground(c, r), 1, `${at} solid on a sidewalk`);
+    // people get past a stall: stalls.test.mjs
+    if (foot(o) && o.type !== "stall") for (const [c, r] of cells(foot(o))) assert.notEqual(ground(c, r), 1, `${at} solid on a sidewalk`);
   }
   for (const t of of("tank")) {
     const h = houses.find((o) => t.x > o.x && t.x < o.x + o.w && t.y > o.y && t.y < o.y + o.h);
@@ -393,10 +394,10 @@ for (const seed of [7, 8]) test(`empty lots, park and plaza (seed ${seed})`, asy
   for (const t of ["slide", "swing"]) assert.ok(points.some((o) => o.type === t && inArea(px(city.park), o)), `park ${t}`);
   assert.ok(points.some((o) => o.type === "goal") && points.some((o) => o.type === "goal-back"));
 
-  const solids = [...points.map(foot).filter(Boolean), ...rects];
+  const solids = [...points.flatMap((o) => (foot(o) ? [{ ...foot(o), type: o.type }] : [])), ...rects];
   for (const [i, a] of solids.entries()) {
     for (const b of solids.slice(i + 1)) assert.ok(!overlap(a, b), `solids overlap at ${a.x},${a.y}`);
-    for (let r = Math.floor(a.y / 32); r * 32 < a.y + a.h; r++) for (let c = Math.floor(a.x / 32); c * 32 < a.x + a.w; c++) assert.ok(!built(c, r) && ground(c, r) !== 1, `solid on ${c},${r}`);
+    for (let r = Math.floor(a.y / 32); r * 32 < a.y + a.h; r++) for (let c = Math.floor(a.x / 32); c * 32 < a.x + a.w; c++) assert.ok(!built(c, r) && (ground(c, r) !== 1 || a.type === "stall"), `solid on ${c},${r}`);
   }
   // the barrio test covers the walls between patios, which meet on purpose
   for (const [i, o] of points.entries()) for (const q of points.slice(i + 1)) assert.ok(!overlap(box(o), box(q)), `${o.type} ${o.x},${o.y} overlaps ${q.type}`);
@@ -604,7 +605,7 @@ for (const seed of [7, 8]) test(`hillside barrio (seed ${seed})`, async () => {
   for (let r = 0; r < N; r++) for (let c = 165; c < W; c++) if (walk(c, r)) assert.ok(seen.has(r * W + c), `walkable pocket ${c},${r}`);
   const walls = of("wall").map(size);
   const feet = points.filter((o) => o.properties.every((p) => p.name !== "z")).flatMap((o) => { const s = PROP_BOX[o.type].solid; return s ? [{ x: o.x + s[0], y: o.y + s[1], w: s[2], h: s[3], type: o.type }] : []; });
-  for (const f of [...feet, ...walls]) for (const [c, r] of cells(f)) assert.ok(!walk(c, r), `${f.type ?? "wall"} blocks ${c},${r}`);
+  for (const f of [...feet, ...walls]) for (const [c, r] of cells(f)) assert.ok(!walk(c, r) || f.type === "stall", `${f.type ?? "wall"} blocks ${c},${r}`);
 
   // street: dirt exactly on its asphalt; lanes hold together and no junction inside
   const covers = of("cover"), on = (test) => new Set(covers.filter(test).flatMap((o) => cells(size(o))).map(String));

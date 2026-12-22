@@ -70,6 +70,8 @@ const NAMES = {
   playground: both("los juegos infantiles", "the playground"), gym: both("el gimnasio al aire libre", "the outdoor gym"),
 };
 const USES = { cinema: "el", hospital: "el", "health-post": "el", school: "el", market: "el", police: "la", "police-post": "el", church: "la", congress: "el", "city-hall": "la", museum: "el", library: "la", airport: "el", hotel: "el" }; // what a door's `use` may be, with its article
+const SELLER_SIDE = { n: [0, -1], e: [1, 0], w: [-1, 0] }; // a stall's `seller`
+const CART = both("el carrito de perros calientes", "the hot dog cart"); // not in NAMES: a cart is no landmark
 const USE_KINDS = { cinema: "cine" }; // a `use` that is the same landmark as a shop's type
 // A proper name, with the article of its kind: `el Cine Kino`, `the Cine Kino`.
 const FEMININE = /^(plaza|casa|biblioteca|iglesia|catedral|estación|alcaldía)(\s|$)/i; // whatever the article of its kind
@@ -423,12 +425,29 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     for (const s of spots) {
       // a door close by is the same place, and so is one anywhere with its proper name
       const same = (d) => (s.name !== NAMES[s.kind] && d.name?.es === s.name.es) || Math.hypot(Math.max(s.x0 - d.x, d.x - s.x1, 0), Math.max(s.y0 - d.y, d.y - s.y1, 0)) <= 4 * CELL;
-      if (s.kind === "stream" || s.kind === "bridge" || doors.some((d) => d.kind === s.kind && same(d))) continue;
+      if (s.kind === "stream" || s.kind === "bridge" || s.kind === "stall" || doors.some((d) => d.kind === s.kind && same(d))) continue;
       const x = (s.x0 + s.x1) / 2, y = (s.y0 + s.y1) / 2, at = nearest(x, y);
       if (at) list.push({ key: `${s.kind} ${Math.round(x)},${Math.round(y)}`, kind: s.kind, name: s.name, ...at, door: null, floors: 1, plate: null, zone: zoneOf(Math.floor(at.x / CELL), Math.floor(at.y / CELL)).key });
     }
+    for (const o of map.objects) if (o.type === "stall" || o.type === "cart") list.push(stallAt(o, walkable));
     places = { list, byKey: new Map(list.map((w) => [w.key, w])) };
     return list;
+  }
+  // A stall or a cart as a workplace: who sells stands at `seller` (also its x, y), who buys at one of `buyers`.
+  function stallAt(o, walkable) {
+    const c = Math.floor(o.x / CELL), r = Math.floor(o.y / CELL), middle = ([i, j]) => ({ x: i * CELL + CELL / 2, y: j * CELL + CELL / 2 });
+    let seller, buyers;
+    if (o.type === "stall") {
+      const [dx, dy] = SELLER_SIDE[o.properties.seller];
+      seller = middle([c + dx, r + dy]);
+      buyers = [[c, r + 1], [c - 1, r + 1], [c + 1, r + 1]].filter(([i, j]) => walkable(i, j)).map(middle);
+    } else { // a cart says no side: the free cells nearest to it
+      const free = [];
+      for (let k = 0; k < 40 && free.length < 3; k++) for (let j = r - k; j <= r + k; j++) for (let i = c - k; i <= c + k; i++) if (Math.max(Math.abs(i - c), Math.abs(j - r)) === k && walkable(i, j)) free.push(middle([i, j]));
+      free.sort((a, b) => Math.hypot(a.x - o.x, a.y - o.y) - Math.hypot(b.x - o.x, b.y - o.y));
+      [seller, ...buyers] = free.slice(0, 3);
+    }
+    return { key: `${o.type} ${Math.round(o.x)},${Math.round(o.y)}`, kind: o.type, name: NAMES[o.type] ?? CART, sells: o.type === "cart" ? "hot-dogs" : o.properties.sells, seller, buyers, ...seller, door: null, floors: 1, plate: null, zone: zoneOf(c, r).key };
   }
   const register = settled?.version === HOMES_VERSION ? settled : {};
   // Where somebody works, as settled once: { kind, name, address, x, y, door, plate, floor }; null for whoever has no place.
