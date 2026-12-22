@@ -353,12 +353,12 @@ test("shadow: ellipse quad at z 1, uv 0..1, negative shade", () => {
   assert.deepEqual(column(d, 5), [-1, -1, -1, -1]);
 });
 
-test("64 people and 65 shadows fit, the rest are dropped", () => {
+test("64 people and 96 shadows fit, the rest are dropped", () => {
   const { gl, td } = peopleSetup();
-  for (let i = 0; i < 70; i++) { td.person(1024, 1024, 2, 32, 0, 0); td.shadow(1024, 1024, 20, 10); }
+  for (let i = 0; i < 100; i++) { td.person(1024, 1024, 2, 32, 0, 0); td.shadow(1024, 1024, 20, 10); }
   const m = gl.mark();
   td.draw();
-  assert.deepEqual(gl.since(m, "drawElements").slice(4).map((c) => c.args[1]), [65 * 6, 64 * 6]);
+  assert.deepEqual(gl.since(m, "drawElements").slice(4).map((c) => c.args[1]), [96 * 6, 64 * 6]);
 });
 
 test("people texture: NEAREST and clamped without mipmaps, rebuilt after a context loss, freed by destroy", () => {

@@ -142,7 +142,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         const s = atlas.signLine(text), y0 = y + PLATE_H / 2 - (lines.length - i) * PLATE_H;
         flat(x - s.w / 2, y0, x + s.w / 2, y0 + PLATE_H, PLATE_Z, s.uv);
       });
-    } else if (Object.hasOwn(PROPS, type)) {
+    } else if (type !== "pigeons" && Object.hasOwn(PROPS, type)) { // the pigeons are alive: pigeons.mjs
       const d = PROPS[type], px = d.cells[(p.variant ?? 0) % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;
       // Ground props share one height above the walls: their art never overlaps, and one low height keeps the art over
       // its footprint. Pots and bikes stand on sidewalks: under the people (z 4 up). Roof props clear the roof details (14).
