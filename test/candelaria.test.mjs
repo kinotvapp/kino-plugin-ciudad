@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { avenuesOn, composed, makeCity, PROP_BOX, towersOn } from "../tools/make_city.mjs";
+import { dayBefore } from "./pieces.mjs";
 import { QUARTER, SITE } from "../tools/candelaria.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
@@ -27,7 +28,7 @@ const SIDES = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
 const quarter = { x: QUARTER[0], y: QUARTER[1], w: QUARTER[2], h: QUARTER[3] };
 
 function read(seed) {
-  const city = makeCity(seed), layer = (name) => city.tmj.layers.find((l) => l.name === name);
+  const city = dayBefore(makeCity(seed)), layer = (name) => city.tmj.layers.find((l) => l.name === name);
   const ground = layer("ground").data, bld = layer("buildings").data;
   const id = (c, r) => (ground[r * W + c] & 0xffff) - 1, floors = (c, r) => (bld[r * W + c] ? (bld[r * W + c] - 9) % 8 + 1 : 0);
   const here = (list) => list.filter((o) => within(quarter, o.x / 32, o.y / 32) && o.y < SEAM * 32);
@@ -285,7 +286,7 @@ test("the plates of before La Candelaria are the same", () => {
 
 // Every object, id and cell outside it, as on the day before it was redrawn: whoever changes the city on purpose takes a new hash.
 test("redrawing La Candelaria moved nothing outside it and renumbered nothing", () => {
-  const { layers } = makeCity(7).tmj, seen = createHash("sha256"), ids = layers.flatMap((l) => l.objects ?? []).map((o) => o.id);
+  const { layers } = dayBefore(makeCity(7)).tmj, seen = createHash("sha256"), ids = layers.flatMap((l) => l.objects ?? []).map((o) => o.id);
   const out = (o) => !within(quarter, o.x / 32, o.y / 32) || ["stall", "barrio"].includes(o.type);
   for (const l of layers) seen.update(JSON.stringify(l.objects ? l.objects.filter(out) : l.data.map((v, i) => (within(quarter, i % W, Math.floor(i / W)) ? 0 : v))));
   assert.equal(new Set(ids).size, ids.length);

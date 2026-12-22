@@ -15,5 +15,13 @@ function cut(city, [dx, dy], top = 0) { // top: the piece's first row that is it
   return { ...city, tmj: { ...city.tmj, width: W, height: H, layers, properties: city.tmj.properties.map((p) => ({ ...p, value: p.name in spawn ? p.value - spawn[p.name] : p.value })) },
     lots: city.lots.map(move), uses: city.uses.map((u) => ({ ...u, lot: move(u.lot) })), park: move(city.park), plaza: move(city.plaza) };
 }
-export const cityPiece = (city) => cut(city, CITY_AT, 1); // with San Cristóbal; the row above its edge sidewalk is La Candelaria's
+// The city before San Cristóbal's crosswalks, feeder stops and park, which came last (tools/sancris.mjs, tools/park.mjs).
+export function dayBefore(city) {
+  const fresh = new Set(city.tmj.layers.flatMap((l) => (l.name === "park" ? l.objects : l.name === "transit" ? l.objects.filter((o) => o.properties.some((p) => p.value === "Alimentador")) : [])));
+  const layers = city.tmj.layers.filter((l) => l.name !== "park").map((l) => (l.objects ? { ...l, objects: l.objects.filter((o) => !fresh.has(o)) } : { ...l, data: l.name === "ground" ? l.data.map((v, i) => city.late.cells.get(i) ?? v) : l.data }));
+  for (const [i, o] of city.late.gone) layers.find((l) => l.name === "props").objects.splice(i, 0, o);
+  layers.at(-1).id--;
+  return { ...city, tmj: { ...city.tmj, layers, nextlayerid: city.tmj.nextlayerid - 1, nextobjectid: Math.min(...[...fresh].map((o) => o.id)) } };
+}
+export const cityPiece = (city) => cut(dayBefore(city), CITY_AT, 1); // with San Cristóbal; the row above its edge sidewalk is La Candelaria's
 export const chicoPiece = (city) => cut(city, city.chico);

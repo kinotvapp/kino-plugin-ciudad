@@ -16,11 +16,12 @@ import { createTransit, headway } from "../game/transit.mjs";
 import { BUSES, VEHICLES } from "../game/vehicles.mjs";
 import { makeCity } from "../tools/make_city.mjs";
 import { standIn, walkKindsOf } from "../tools/settle_people.mjs";
+import { dayBefore } from "./pieces.mjs";
 
 const FULL = !!process.env.KINO_SIM_FULL, T = 32, DT = 1000 / 60, DAY_DT = 50, L = 205, VEHICLE = { length: L, width: 28, kind: "heavy" };
 const cities = {};
 for (const seed of [7, 8]) {
-  const { tmj, tsj, avenues: { trunk, dorado, down } } = makeCity(seed), map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
+  const city = makeCity(seed), { tmj, tsj, avenues: { trunk, dorado, down } } = city, map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
   const { cols, rows, objects } = map, id = (c, r) => map.tileAt("ground", c, r)?.id, isCross = (c, r) => id(c, r) === 3;
   const lanes = buildLanes(cols, rows, laneRoad(map), busways(map)), signals = buildSignals(lanes, cols, rows, isCross), mid = trunk.y + 2;
   const fleet = () => createTransit({ objects, signals, isCross, vehicle: VEHICLE });
@@ -62,7 +63,7 @@ for (const seed of [7, 8]) {
   });
 
   test(`added last, and nothing else changed but median cells (seed ${seed})`, () => {
-    const layer = tmj.layers.at(-1), others = tmj.layers.slice(0, -1).flatMap((l) => l.objects ?? []).map((o) => o.id);
+    const { tmj } = dayBefore(city), layer = tmj.layers.at(-1), others = tmj.layers.slice(0, -1).flatMap((l) => l.objects ?? []).map((o) => o.id);
     assert.deepEqual([layer.name, layer.objects.length, tmj.nextlayerid], ["transit", 29, layer.id + 1]);
     // the Carrera 30's keep the ids they had; seed 8's numbers skip those La Candelaria held
     const ids = layer.objects.map((o) => o.id);
