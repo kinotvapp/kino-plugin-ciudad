@@ -217,8 +217,8 @@
     },
     {
       "path": "game/lights.mjs",
-      "bytes": 10984,
-      "sha256": "2470bcfe5d8570560525745ccf0d82c3c749bcb7d29ad69741671f1c3a87f6c6"
+      "bytes": 10214,
+      "sha256": "11f481ea32ad5842e4817b9fd1fe0f91be2ba2807ea4020e0bb8f20353bca3bb"
     },
     {
       "path": "game/looks.mjs",

@@ -75,14 +75,10 @@ test("the atlas still has room for it after the map's own signs and stations", (
   assert.doesNotThrow(() => signLine("CINE KINO", undefined, "#c3201f"));
 });
 
-test("lit from dusk until the last showing ends; sparks run along the flagship's marquee only", () => {
+test("lit from dusk until the last showing ends", () => {
   const night = createLights(objects.filter((o) => ["cine", "door", "barrio"].includes(o.type) && (o.type !== "door" || o.properties.shop === "cine")), PROPS);
-  const shot = (o, hour, clock = 0) => { const out = []; night.draw({ ambient() {}, light: (x, y, z, w, h, r) => out.push({ x, y, z, w, r }) }, hour, o.x + o.w / 2, o.y + o.h / 2, 736, 336, [], -9e5, 0, 32, [], null, clock); return out; };
-  assert.deepEqual([12, 21, 23.4, 23.6, 3].map((h) => [shot(flagship, h).length, shot(small, h).length]), [[0, 0], [6, 3], [6, 3], [0, 0], [0, 0]]);
-  const sparks = (clock) => shot(flagship, 21, clock).filter((q) => q.w === 44).sort((a, b) => a.x - b.x), { x0, x1 } = flagship.marquee;
-  assert.ok(sparks(300).some((q, i) => q.x !== sparks(0)[i].x));
-  for (let ms = 0; ms < 2400; ms += 50) for (const q of sparks(ms)) assert.ok(q.x >= x0 && q.x <= x1 && q.r >= -1e-9);
-  assert.deepEqual(shot(small, 21, 0), shot(small, 21, 700));
+  const shot = (o, hour) => { const out = []; night.draw({ ambient() {}, light: (x, y, z, w, h, r) => out.push({ x, y, z, w, r }) }, hour, o.x + o.w / 2, o.y + o.h / 2, 736, 336, [], -9e5, 0, 32, [], null, 0); return out; };
+  assert.deepEqual([12, 21, 23.4, 23.6, 3].map((h) => [shot(flagship, h).length, shot(small, h).length]), [[0, 0], [3, 3], [3, 3], [0, 0], [0, 0]]);
 });
 
 test("a busy night by the cinemas stays within MAX_LIGHTS", () => {
