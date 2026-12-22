@@ -13,7 +13,7 @@ import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, Z_WALK, Z_RUN, kinoDrawSize, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
 import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
-import { cityKinds, createCitizens, cellOf, mirrored, POSE } from "./citizens.mjs";
+import { cityKinds, createCitizens, cellOf, KIND, mirrored, POSE } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
 import { houseScene } from "./houses.mjs";
@@ -23,8 +23,9 @@ import { solidGrid, moveBox, isSolidCell, touchesSolid, coverOf } from "./collid
 import { createScaler } from "./res-scale.mjs";
 import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
+import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
-import { VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
+import { SHEET, VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { PETS, PEOPLE_ROWS } from "./looks.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
@@ -65,7 +66,7 @@ const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const STORAGE_MS = 2000; // the longest the start waits for what was kept
 const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs; the sign over a head, in world units
-const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16; // u past the camera's ground: the shake and half a bird
+const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16, CAR_MARGIN = 48; // u past the camera's ground: the shake and half a bird, or half a truck
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump",
   metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
@@ -182,7 +183,7 @@ const play = (() => {
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8); gl.setPeople(assets.images.people, 32, PEOPLE_ROWS);
+    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, 32, PEOPLE_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
@@ -194,14 +195,16 @@ const play = (() => {
     // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not
     // the water tile (id 4): he can walk into the lake, and falls in (water.mjs).
     const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
-    const pumps = pumpCells(map.objects, TILE);
-    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids);
+    const pumps = pumpCells(map.objects, TILE), parked = createParked(map.objects, VEHICLES);
+    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids.concat(parked.solids));
     const wet = solidGrid(map.cols, map.rows, TILE, () => false, barrio.water); // the lake's rects by cell, for people and pigeons
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
     const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);
+    // The cells the parked cars stand on: three in a row at most.
+    const parkedOn = new Set(parked.solids.flatMap((b) => [0, 0.5, 1].map((k) => Math.floor((b.y + k * b.h) / TILE) * cols + Math.floor((b.x + k * b.w) / TILE))));
     // The ground people walk on: the homes were settled on this same grid (tools/settle_people.mjs).
-    const walk = cityKinds(map, (c, r) => touchesSolid(grid, c, r), (c, r) => coverOf(wet, c, r));
+    const walk = cityKinds(map, (c, r) => touchesSolid(grid, c, r) && !parkedOn.has(r * cols + c), (c, r) => coverOf(wet, c, r));
     const settled = await (await fetch("assets/homes.json")).json();
     const places = createPlaces(map, { kinds: walk, settled });
     const lanes = buildLanes(cols, rows, laneRoad(map));
@@ -225,10 +228,12 @@ const play = (() => {
       return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads }; // padded: heads and stop bars lie outside the cell bbox
     });
     const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals });
+    traffic.setParked(parked.list);
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
     const cell = { x: 0, y: 0, w: TILE, h: TILE };
     const clearOfCars = (c, r) => {
       cell.x = c * TILE; cell.y = r * TILE;
+      if (parked.at(cell.x + TILE / 2, cell.y + TILE / 2)) return false;
       for (let i = 0; i < traffic.cars.length; i++) if (traffic.cars[i].placed && carOverlaps(traffic.cars[i], cell)) return false;
       return true;
     };
@@ -253,6 +258,8 @@ const play = (() => {
     const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);
     // People walk cell to cell, so a cell with any solid in it is closed to them.
     const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, manner: (id) => city.people.manner(id) });
+    // Nobody runs or is thrown through a parked car. Only now: to the citizens the pavement beside a wall would be a closed-in strip.
+    for (const i of parkedOn) walk[i] = KIND.SOLID;
     citizens.limit = Math.round(MAX_CITIZENS * scaler.scale);
     // Pigeons stand on open ground: not solid, not road (ids 0, 3), not water (id 4). Sampled once: tileAt allocates.
     const open = new Uint8Array(cols * rows);
@@ -287,7 +294,7 @@ const play = (() => {
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
-    city = { pets, purse, night: createLights(map.objects, PROPS), people, citizens, carhits, fight, brawls, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { pets, purse, night: createLights(map.objects, PROPS), people, citizens, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -416,11 +423,12 @@ const play = (() => {
       // Sprite batch holds 192: cars + pigeons + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
       const vis = lights.filter((L) => lightVisible(L, camX, camY, cam.w, cam.h));
-      const { pigeons } = city, bird = 16 * camZ / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
+      const { pigeons, parked } = city, bird = 16 * camZ / Z_WALK; // the standing bird fills 22 of its 32 px: 11 u
       // Only the birds on screen are queued, so those elsewhere take nothing from the lights.
-      let birds = 0;
+      let birds = 0, standing = 0;
+      for (let i = 0; i < parked.list.length; i++) if (inView(parked.list[i], cam, CAR_MARGIN)) standing++;
       for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
-      const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0);
+      const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - standing;
       let headRoom = Math.min(free, vis.reduce((n, L) => n + L.heads.length, 0)); // heads come first in the budget: a shadow never outlives its head
       let room = free - headRoom; // what is left for bars and shadows
       // Birds on the ground are ground marks (under people); flying ones go after the cars.
@@ -471,6 +479,10 @@ const play = (() => {
         // An open door makes the drawing wider: its centre is dx to the right of the car's.
         const look = city.carhits.look(car), u = cellFor(v, look), { dx = 0, width = v.width } = u;
         gl.quad(car.x - car.hy * dx, car.y + car.hx * dx, 2, width, v.length, u.u0, u.v0, u.u1, u.v1, car.angle, look.dents && !SHEETS.EFFECTS ? 0.75 : 1);
+      }
+      for (let i = 0; i < parked.list.length; i++) {
+        const p = parked.list[i], v = p.vehicle;
+        if (inView(p, cam, CAR_MARGIN)) gl.quad(p.x, p.y, 2, p.h, p.w, v.u0, v.v0, v.u1, v.v1, p.angle);
       }
       for (let i = 0; i < cars.length && room > 0; i++) if (cars[i].placed) room -= drawHurt(cars[i], city.carhits.look(cars[i]), room);
       const { star, glass } = city.carhits, { EFFECTS } = SHEETS;

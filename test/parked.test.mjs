@@ -1,0 +1,184 @@
+// The vehicles parked in the streets: where tools/parked.mjs puts them, game/parked.mjs, and the traffic of the real city going
+// round them. KINO_SIM_FULL=1 also prints the numbers.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadTiled } from "../game/kit/tiled.mjs";
+import { buildLanes, DIR, laneRoad } from "../game/lanes.mjs";
+import { buildSignals } from "../game/signals.mjs";
+import { createTraffic } from "../game/traffic.mjs";
+import { createParked } from "../game/parked.mjs";
+import { VEHICLES } from "../game/vehicles.mjs";
+import { makeCity } from "../tools/make_city.mjs";
+
+const FULL = !!process.env.KINO_SIM_FULL, T = 32;
+const gap = (a, b) => Math.hypot(Math.max(a.x - b.x - b.w, b.x - a.x - a.w, 0), Math.max(a.y - b.y - b.h, b.y - a.y - a.h, 0)) / T;
+const inside = (o, x, y) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h;
+const cities = {};
+for (const seed of [7, 8]) {
+  const { tmj, tsj } = makeCity(seed), map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
+  const { cols, rows, objects } = map, id = (c, r) => map.tileAt("ground", c, r)?.id, lanes = buildLanes(cols, rows, laneRoad(map)), signals = buildSignals(lanes, cols, rows, (c, r) => id(c, r) === 3), { nodes } = lanes;
+  const inJ = new Uint8Array(cols * rows), parked = createParked(objects, VEHICLES), of = (...types) => objects.filter((o) => types.includes(o.type));
+  for (const j of signals.junctions) for (const x of j.cells) inJ[x.r * cols + x.c] = 1;
+  const junction = (n) => inJ[nodes[n].r * cols + nodes[n].c] === 1, straight = (n) => !junction(n) && nodes[n].next.length === 1 && nodes[n].prev.length === 1 && nodes[nodes[n].next[0]].dir === nodes[n].dir && nodes[nodes[n].prev[0]].dir === nodes[n].dir;
+  const points = of("parked"), cars = parked.list.map((p, i) => {
+    const c = Math.floor(p.x / T), r = Math.floor(p.y / T), { dir } = points[i].properties, where = (o) => inside(o, p.x, p.y);
+    return { ...p, c, r, dir, box: parked.solids[i], node: lanes.at(c, r, dir), at: `${p.vehicle.id} ${c},${r}`, street: objects.find((o) => o.layer === "streets" && where(o))?.name, barrio: of("barrio").find(where).name };
+  });
+  cities[seed] = { tmj, map, cols, rows, lanes, signals, nodes, junction, straight, parked, cars, of };
+
+  test(`parked: in the middle of a lane of an ordinary street, the way it goes, each kind where it belongs (seed ${seed})`, () => {
+    for (const p of cars) {
+      const [lx, ly] = DIR[(p.dir + 3) % 4];
+      assert.deepEqual([p.x % T, p.y % T], [16, 16], p.at);
+      assert.ok(p.node >= 0 && straight(p.node) && lanes.at(p.c + lx, p.r + ly, (p.dir + 2) % 4) >= 0, `${p.at}: no lane, or none beside it`);
+      assert.ok(p.street && !["Avenida Primera de Mayo", "Avenida Caracas", "Avenida Carrera 30", "Avenida El Dorado"].includes(p.street), `${p.at} on ${p.street}`);
+      assert.ok(!["police", "buseta"].includes(p.vehicle.id), p.at);
+      if (p.vehicle.id === "delivery-truck") assert.ok([...objects.filter((o) => o.layer === "shops"), ...of("market")].some((o) => gap(p.box, o) < 5), `${p.at} far from any shop`);
+    }
+    const n = (barrio, ...ids) => cars.filter((p) => (!barrio || p.barrio === barrio) && (!ids.length || ids.includes(p.vehicle.id))).length;
+    if (FULL) for (const by of ["barrio", "vehicle"]) console.log(seed, Object.entries(Object.groupBy(cars, (p) => p[by].id ?? p[by])).map(([k, l]) => `${k} ${l.length}`).join(", "));
+    assert.ok(cars.length >= 75 && cars.length <= 120, `${cars.length}`);
+    for (const other of ["Centro", "San Cristóbal", "La Candelaria"]) for (const first of ["Chicó", "Restrepo", "Chapinero"]) assert.ok(n(other) >= 4 && n(first) > n(other), `${first} ${n(first)}, ${other} ${n(other)}`);
+    assert.ok(n("Chicó", "sedan-blue", "suv-black") >= 0.7 * n("Chicó"), "blue and black in Chicó");
+    assert.ok(n("San Cristóbal", "motorbike") / n("San Cristóbal") > 1.5 * n("", "motorbike") / cars.length, "motorbikes in San Cristóbal");
+    assert.ok(n("", "motorbike") >= 5 && n("", "taxi") >= 2 && n("", "taxi") <= 12 && n("", "delivery-truck") >= 2 && n("", "delivery-truck") <= 12);
+  });
+
+  test(`parked: away from junctions, bends, crosswalks, one another and the doors to keep free (seed ${seed})`, () => {
+    // straight cells from the node on, and whether they end at a junction's (or its line) or at a bend
+    const run = (n, links) => { let k = 0; while (k < 12 && !(links === "next" && signals.stopOf[n] >= 0) && straight(nodes[n][links][0])) { n = nodes[n][links][0]; k++; } return [k, k === 12 || signals.stopOf[n] >= 0 || junction(nodes[n][links][0])]; };
+    const boxes = signals.junctions.map(({ cells }) => { const c = cells.map((k) => k.c), r = cells.map((k) => k.r), x = Math.min(...c), y = Math.min(...r); return { x: x * T, y: y * T, w: (Math.max(...c) + 1 - x) * T, h: (Math.max(...r) + 1 - y) * T }; });
+    const spawn = { x: map.properties.spawnCol * T, y: map.properties.spawnRow * T, w: T, h: T };
+    for (const [i, p] of cars.entries()) {
+      const [back, fromJunction] = run(p.node, "prev"), [on, toLine] = run(p.node, "next");
+      assert.ok(back > (fromJunction ? 3 : 5), `${p.at}: ${back} after a ${fromJunction ? "junction" : "bend"}`);
+      assert.ok(on >= (toLine ? 5 : 8), `${p.at}: ${on} before a ${toLine ? "line" : "bend"}`);
+      for (let r = p.r - 5; r <= p.r + 5; r++) for (let c = p.c - 5; c <= p.c + 5; c++) if (id(c, r) === 3) assert.ok(gap(p.box, { x: c * T, y: r * T, w: T, h: T }) >= 2, `${p.at} by the crosswalk ${c},${r}`);
+      for (const q of cars.slice(i + 1)) if (q.street === p.street || (q.dir % 2 === p.dir % 2 && Math.abs(p.dir % 2 ? p.r - q.r : p.c - q.c) < 3)) assert.ok(Math.hypot(p.c - q.c, p.r - q.r) >= 12, `${p.at} and ${q.at}`);
+      for (const o of of("police", "police-post", "hospital", "health-post", "gasolinera", "booth")) assert.ok(gap(p.box, o) >= 4, `${p.at} by the ${o.type}`);
+      for (const o of of("house")) if (o.properties.garage) {
+        const y = o.properties.front === "n" ? o.y - 160 : o.y + o.h;
+        assert.ok(gap(p.box, { x: o.x + o.w * 0.68 - 23, y, w: 46, h: 160 }) > 0, `${p.at} before the garage of ${o.x},${o.y}`);
+      }
+      assert.ok(gap(p.box, spawn) >= 8, `${p.at} by the spawn`);
+    }
+    for (const b of boxes) assert.ok(cars.filter((p) => gap(b, { x: p.c * T, y: p.r * T, w: T, h: T }) < 12).length <= 2, `three round the junction ${b.x / T},${b.y / T}`);
+  });
+
+  test(`parked: added last, and nothing else in the map changed for them (seed ${seed})`, () => {
+    const props = tmj.layers.find((l) => l.name === "props").objects, mine = props.slice(-cars.length), others = tmj.layers.flatMap((l) => l.objects ?? []).filter((o) => o.type !== "parked").map((o) => o.id);
+    assert.ok(mine.every((o, k) => o.type === "parked" && o.id === Math.max(...others) + 1 + k));
+    assert.equal(tmj.nextobjectid, mine.at(-1).id + 1);
+  });
+
+  // Buses never get past one: they keep out of its street from the junction before it. By the graph, as in traffic-sim.test.mjs.
+  test(`parked: from every street open to them buses reach every other, and none leads only into a closed one (seed ${seed})`, () => {
+    const cell = (n) => nodes[n].r * cols + nodes[n].c;
+    const out = nodes.map((_, i) => (junction(i) ? [] : nodes[i].next.flatMap((m) => (junction(m) ? [0, 1].map((k) => signals.exitOf(m, k)).filter((x) => x >= 0) : cell(m) === cell(i) ? nodes[m].next.filter((x) => nodes[x].dir === nodes[m].dir) : [m]))));
+    const inn = nodes.map(() => []);
+    out.forEach((list, i) => list.forEach((m) => inn[m].push(i)));
+    const flood = (from, links, ok = () => true) => { const got = new Set(from); for (const n of got) for (const m of links(n)) if (ok(m)) got.add(m); return got; };
+    const ids = cars.map((p) => p.node), closed = flood(ids, (n) => nodes[n].prev, (n) => !junction(n)), past = flood(ids, (n) => nodes[n].next, (n) => !junction(n));
+    const main = nodes.findIndex((n, i) => !junction(i) && of("avenida").some((o) => o.name === "Avenida Caracas" && inside(o, n.c * T, n.r * T)));
+    const both = (ok) => [flood([main], (n) => out[n], ok), flood([main], (n) => inn[n], ok)], [f0, b0] = both(), [f, b] = both((n) => !closed.has(n));
+    let open = 0;
+    nodes.forEach((n, i) => {
+      if (!f0.has(i) || !b0.has(i) || closed.has(i)) return;
+      assert.ok(b.has(i), `a bus at ${n.c},${n.r} dir ${n.dir} can only go where it is held up`);
+      if (!past.has(i)) { assert.ok(f.has(i), `no bus gets to ${n.c},${n.r} dir ${n.dir} any more`); open++; }
+    });
+    if (FULL) console.log(`seed ${seed}: buses use ${open} of ${[...f0].filter((n) => b0.has(n)).length} lane cells`);
+  });
+
+  test(`parked: a car gets past each of them (seed ${seed})`, () => {
+    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES.filter((v) => v.id === "suv-black"), count: 1, seed, signals }), [a] = tr.cars; // the widest and longest car
+    tr.setParked(parked.list);
+    let clock = 0;
+    for (const p of cars) {
+      const [dx, dy] = DIR[p.dir], from = lanes.at(p.c - 4 * dx, p.r - 4 * dy, p.dir), to = nodes[from].next[0];
+      tr.put(0, nodes[from].c * T + 16, nodes[from].r * T + 16, from, to, nodes[to].next[0]);
+      let t = 0;
+      while ((a.tx - p.x) * dx + (a.ty - p.y) * dy < 64 && t < 20000) { t += 16; tr.update(16, p.x, p.y, 1500, 1400, clock += 16); }
+      assert.ok(t < 20000, `nobody gets past ${p.at}`);
+    }
+  });
+}
+
+test("createParked: the list as setParked takes it, and who stands at a point", () => {
+  const { list, solids, at } = createParked([{ id: 5, type: "bush", x: 0, y: 0, properties: {} }, { id: 9, type: "parked", x: 48, y: 80, properties: { vehicle: "taxi", dir: 1 } }, { id: 12, type: "parked", x: 208, y: 80, properties: { vehicle: "motorbike", dir: 2 } }], VEHICLES);
+  const taxi = VEHICLES.find((v) => v.id === "taxi");
+  assert.deepEqual(list[0], { id: 9, x: 48, y: 80, w: 48, h: taxi.width, angle: Math.PI / 2, kind: "car", vehicle: taxi });
+  assert.deepEqual(solids[0], { x: 24, y: 80 - taxi.width / 2, w: 48, h: taxi.width });
+  assert.equal(at(71, 80), list[0]);
+  assert.equal(at(48, 92), list[0]);
+  assert.equal(at(48, 94), null); // off its side, though as near as its nose
+  assert.equal(at(73, 80), null);
+  assert.equal(at(208, 90), list[1]); // this one stands along y
+  assert.equal(at(218, 80), null);
+});
+
+// how deep two bodies are in each other (separating axes); 0 or less: apart
+function depth(a, b) {
+  let min = Infinity;
+  for (const [nx, ny] of [[a.hx, a.hy], [-a.hy, a.hx], [b.hx, b.hy], [-b.hy, b.hx]]) {
+    const reach = ({ hx, hy, vehicle: v }) => (v.length * Math.abs(hx * nx + hy * ny) + v.width * Math.abs(hx * ny - hy * nx)) / 2;
+    min = Math.min(min, reach(a) + reach(b) - Math.abs((b.x - a.x) * nx + (b.y - a.y) * ny));
+  }
+  return min;
+}
+// The camera stays a while by some of the parked cars, as in the game with more cars than it has. `vehicles`: all, or only heavy ones.
+function drive(city, seed, { count = 30, places = 6, ms = 120000, vehicles = VEHICLES } = {}) {
+  const { lanes, signals, parked, cars: standing } = city, bodies = standing.map((p) => ({ ...p, hx: DIR[p.dir][0], hy: DIR[p.dir][1] })), DT = 1000 / 60;
+  const m = { passes: 0, overlaps: 0, onParked: 0, longest: 0, heavyLongest: 0, heavyBehind: 0, moving: 0, frames: 0, heavies: 0, breakerFires: 0, redEntries: 0 };
+  for (let k = 0; k < places; k++) {
+    const here = standing[Math.floor((k + (seed % 7) / 7) * standing.length / places)], tr = createTraffic({ lanes, tile: T, vehicles, count, seed: seed * 10 + k, signals }), wait = new Float64Array(count), out = new Uint8Array(count), px = new Float64Array(count), py = new Float64Array(count);
+    tr.setParked(parked.list);
+    for (let t = DT; t < ms; t += DT) {
+      tr.update(DT, here.x, here.y, 900, 520, t);
+      for (let i = 0; i < count; i++) {
+        const c = tr.cars[i], heavy = c.vehicle.kind === "heavy";
+        if (!c.placed) { wait[i] = out[i] = 0; continue; }
+        m.frames++;
+        if (heavy) m.heavies++;
+        if (c.speed > 20) m.moving++;
+        wait[i] = c.speed > 20 || Math.hypot(c.x - px[i], c.y - py[i]) > 20 ? 0 : wait[i] + DT;
+        px[i] = c.x; py[i] = c.y;
+        m.longest = Math.max(m.longest, wait[i]);
+        if (heavy) m.heavyLongest = Math.max(m.heavyLongest, wait[i]);
+        if (c.go >= 0 && !out[i]) m.passes++;
+        out[i] = c.go >= 0 ? 1 : 0;
+        for (const b of bodies) {
+          if (Math.abs(b.x - c.x) > 130 || Math.abs(b.y - c.y) > 130) continue;
+          if (depth(c, b) > 0) m.onParked++;
+          const ahead = (b.x - c.x) * c.hx + (b.y - c.y) * c.hy;
+          if (heavy && ahead > 0 && Math.abs((b.x - c.x) * c.hy - (b.y - c.y) * c.hx) < 8) m.heavyBehind++;
+        }
+        for (let j = 0; j < i; j++) { const b = tr.cars[j]; if (b.placed && Math.abs(c.x - b.x) < 90 && Math.abs(c.y - b.y) < 90 && depth(c, b) > 2) m.overlaps++; }
+      }
+    }
+    m.breakerFires += tr.stats.breakerFires; m.redEntries += tr.stats.redEntries;
+  }
+  m.moving = +(m.moving / m.frames).toFixed(3);
+  return m;
+}
+function check(m) {
+  assert.equal(m.onParked, 0, "a car on a parked one");
+  assert.equal(m.overlaps, 0, "two cars overlap");
+  assert.equal(m.redEntries, 0, "red entries");
+  assert.equal(m.breakerFires, 0, "breaker fires");
+  assert.equal(m.heavyBehind, 0, "a bus or truck behind a parked one");
+}
+for (const [map, seed] of [[7, 1], [7, 2], [7, 3], [8, 4]]) test(`traffic of the real city round all of them (map ${map}, seed ${seed}): cars pass, nothing touches, nobody waits for good`, () => {
+  const m = drive(cities[map], seed);
+  if (FULL) console.log(`map ${map}, seed ${seed}`, JSON.stringify(m));
+  check(m);
+  assert.ok(m.passes >= 10, `${m.passes} passes`);
+  assert.ok(m.longest < 75000, `${m.longest} ms standing`);
+  assert.ok(m.moving >= 0.35, `moving ${m.moving}`);
+});
+test("only buses and trucks: they find their way", () => {
+  const m = drive(cities[7], 5, { count: 10, vehicles: VEHICLES.filter((v) => v.kind === "heavy") });
+  if (FULL) console.log("heavy", JSON.stringify(m));
+  check(m);
+  assert.ok(m.heavyLongest < 60000 && m.moving >= 0.35, `${m.heavyLongest} ms standing, moving ${m.moving}`);
+});
