@@ -1,8 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { ZONES, createPlaces, wayTo, nearPhrase } from "../game/places.mjs";
+import { KIND, cityKinds } from "../game/citizens.mjs";
+import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
+import { houseScene } from "../game/houses.mjs";
+import { pumpCells } from "../game/shops.mjs";
+import { PROPS } from "../game/props.mjs";
 
 const url = new URL("../game/assets/city.tmj", import.meta.url);
 const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
@@ -89,4 +95,143 @@ test("wayTo and nearPhrase", () => {
   assert.deepEqual(wayTo(from, to(0, 1990)), { es: "aquí no más, hacia el norte", en: "just here, to the north" });
   assert.deepEqual(nearPhrase({ name: { es: "el banco", en: "the bank" } }), { es: "cerca del banco", en: "near the bank" });
   assert.equal(nearPhrase({ name: { es: "la plaza", en: "the plaza" } }).es, "cerca de la plaza");
+});
+
+// The grid the people really walk on, as main.js builds it.
+const atlas = { houseWalls: [], houseRoofs: [], roof: [], patios: {}, disc: {}, covers: {} };
+const scene = houseScene(map.objects, atlas, PROPS, { tile: 32, floorH: 28 });
+const pumps = pumpCells(map.objects, 32);
+const solid = solidGrid(map.cols, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || map.layers.some((l) => { const g = map.tileAt(l.name, c, r); return g?.properties.solid === true && g.id !== 4; }), scene.solids);
+const wet = solidGrid(map.cols, map.rows, 32, () => false, scene.water);
+const walk = cityKinds(map, (c, r) => touchesSolid(solid, c, r), (c, r) => coverOf(wet, c, r));
+const idOf = (sx, sy, slot) => (sy * 64 + sx) * 4 + slot;
+// The map before La Ladera, from git.
+const loadOld = () => loadTiled(url.href, { loadJson: async (u) => u.endsWith(".tmj") ? JSON.parse(execFileSync("git", ["show", "c910711:game/assets/city.tmj"], { maxBuffer: 1e8 })) : JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
+const walkableSectors = [];
+for (let sy = 0; sy * 8 < map.rows; sy++) for (let sx = 0; sx * 8 < map.cols; sx++) {
+  if ([...Array(64).keys()].some((i) => sx * 8 + (i & 7) < map.cols && walk[(sy * 8 + (i >> 3)) * map.cols + sx * 8 + (i & 7)] === KIND.WALK)) walkableSectors.push({ sx, sy });
+}
+
+test("La Ladera is a neighbourhood with its creek, bridges and homes", () => {
+  assert.equal(zone(166, 60), "ladera");
+  assert.equal(zone(200, 120), "ladera");
+  for (const k of ["stream", "bridge"]) assert.equal(places.find(k, 171 * 32, 60 * 32).zone, "ladera");
+  assert.ok(places.homes.filter((h) => h.zone === "ladera").length > 100);
+});
+
+test("every door is on walkable ground, in front of its building", () => {
+  assert.ok(places.homes.length > 500);
+  for (const [i, h] of places.homes.entries()) {
+    assert.equal(h.index, i);
+    // WALK already means joined to a sidewalk: closed yards are SOLID in cityKinds
+    assert.equal(walk[h.r * map.cols + h.c], KIND.WALK, `door ${i} at ${h.c},${h.r}`);
+    assert.deepEqual([Math.floor(h.x / 32), Math.floor(h.y / 32)], [h.c, h.r]);
+    assert.equal(h.zone, zone(h.c, h.r));
+    const back = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] }[h.face];
+    assert.ok(map.tileAt("buildings", h.c + back[0], h.r + back[1]), `door ${i} has no building behind`);
+    if (h.kind === "flat") for (const o of map.objects) if (o.type === "gasolinera") {
+      const x = (h.c + back[0]) * 32, y = (h.r + back[1]) * 32;
+      assert.ok(!(x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h), `flat ${i} above a petrol station`);
+    }
+  }
+});
+
+test("everybody of a walkable sector has a home nearby, the same every time", () => {
+  const again = createPlaces(map, { perSector: 4 }), four = createPlaces(map, { perSector: 4 });
+  for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < 4; slot++) {
+    const id = idOf(sx, sy, slot), h = four.homeOf(id);
+    assert.ok(h, `id ${id} has no home`);
+    assert.deepEqual(again.homeOf(id), h);
+    // the middle of the park round the lake is further than 12 cells from any door: there, one of the closest
+    const off = (o) => Math.hypot(Math.max(sx * 8 - o.c, o.c - sx * 8 - 7, 0), Math.max(sy * 8 - o.r, o.r - sy * 8 - 7, 0));
+    const d = off(h), nearest = Math.min(...places.homes.map(off));
+    assert.ok(nearest <= 12 ? d <= 12 : d <= nearest + 8 && d <= 32, `id ${id}: ${d} cells`);
+  }
+  assert.equal(places.homeOf(-1), null);
+  assert.equal(places.homeOf(idOf(walkableSectors[0].sx, walkableSectors[0].sy, 3)), null); // three per sector by default
+});
+
+test("a home holds one or two: two are a couple, about half of the people live so", () => {
+  for (const perSector of [2, 3]) {
+    const p = createPlaces(map, { perSector }), units = new Map();
+    let people = 0, paired = 0;
+    for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < perSector; slot++) {
+      const id = idOf(sx, sy, slot), h = p.homeOf(id), ids = p.residents(h), unit = `${h.c},${h.r},${h.flat}`;
+      assert.ok(ids.includes(id) && (ids.length === 1 || ids.length === 2), `${id}: ${ids}`);
+      assert.equal(units.get(unit) ?? ids.join(), ids.join(), `two households in ${unit}`);
+      units.set(unit, ids.join());
+      people++;
+      if (ids.length === 2) paired++;
+    }
+    assert.ok(paired / people > 0.35 && paired / people < 0.6, `${perSector}: ${paired / people}`);
+  }
+  assert.ok([...new Set(walkableSectors.map(({ sx, sy }) => places.homeOf(idOf(sx, sy, 0))))].length > 500);
+  assert.deepEqual(places.residents(null), []);
+});
+
+test("only those `couple` allows share a home", () => {
+  const couple = (a, b) => (a + b) % 4 === 1; // slots 0+1 and 2+3 refused, some stand-ins allowed
+  for (const [rule, some] of [[() => false, false], [couple, true]]) {
+    const p = createPlaces(map, { perSector: 4, couple: rule });
+    let pairs = 0;
+    for (const { sx, sy } of walkableSectors) for (let slot = 0; slot < 4; slot++) {
+      const ids = p.residents(p.homeOf(idOf(sx, sy, slot)));
+      if (ids.length === 2) { pairs++; assert.ok(rule(...ids)); }
+    }
+    assert.equal(pairs > 0, some);
+  }
+});
+
+test("homes west of the hillside stay when the map grows to the east", async () => {
+  // the 168-wide map of before La Ladera (git c910711). Its east wall (columns 163 up) was taken down: sectors with that wall in reach had to move.
+  const old = createPlaces(await loadOld());
+  const gist = (h) => h && [h.x, h.y, h.kind, h.floor, h.flat, h.residents];
+  let n = 0;
+  for (const { sx, sy } of walkableSectors) if (sx * 8 + 8 + 12 <= 163) for (let slot = 0; slot < 3; slot++, n++) {
+    assert.deepEqual(gist(old.homeOf(idOf(sx, sy, slot))), gist(places.homeOf(idOf(sx, sy, slot))), `sector ${sx},${sy} slot ${slot}`);
+  }
+  assert.ok(n > 1000);
+});
+
+test("the outskirts are told apart", () => {
+  assert.deepEqual(ZONES.filter((z) => z.outskirts).map((z) => z.key).sort(), ["ladera", "lago"]);
+  assert.equal(places.whereIs(...at(10, 120)).outskirts.es, "a las afueras, al sur de la ciudad");
+  assert.equal(places.whereIs(...at(200, 60)).outskirts.en, "on the eastern outskirts, across the creek");
+  assert.equal(places.whereIs(...at(54, 53)).outskirts, null);
+});
+
+test("an address in both languages, no plate while the map has none", () => {
+  for (const h of [...walkableSectors.flatMap(({ sx, sy }) => [0, 1, 2].map((slot) => places.homeOf(idOf(sx, sy, slot))))]) {
+    const a = places.address(h);
+    assert.equal(a.plate, h.plate);
+    for (const lang of ["es", "en"]) assert.ok(a.text[lang] && !/undefined|null|NaN|\bde el\b|\ba el\b/.test(a.text[lang]), a.text[lang]);
+  }
+  assert.match(places.address({ ...places.homes.find((h) => h.kind === "house"), floor: 1 }).text.en, /^the .+ (one|two|three)-storey house, /);
+  assert.match(places.address({ ...places.homes.find((h) => h.kind === "flat"), floor: 2 }).text.es, /^un apartamento en el segundo piso, /);
+});
+
+test("doors, plates and streets of the map are used the day it has them", () => {
+  const house = map.objects.find((o) => o.type === "house");
+  const flat = places.homes.find((h) => h.kind === "flat" && h.floors > 1 && h.face === "s");
+  const low = places.homes.find((h) => h.kind === "flat" && h !== flat);
+  const door = (h, extra) => ({ layer: "doors", type: "door", name: "", x: h.x, y: h.y, w: 0, h: 0, properties: { x0: h.c * 32, y0: (h.r - 1) * 32, w: 32, h: 32, face: "s", plate: "Calle 16 # 11-34", ...extra } });
+  const street = (name, x, y, w, h, polyline) => ({ layer: "streets", type: polyline ? "paseo" : "calle", name, x, y, w, h, polyline, properties: {} });
+  const plated = { ...house, properties: { ...house.properties, plate: "Calle 17 # 9-02" } };
+  const fixture = [...map.objects.map((o) => o === house ? plated : o),
+    door(flat, { shop: "tienda" }),
+    door(low, { shop: "banco", x0: 3 * 32, y0: 3 * 32 }), // no floors above the shop
+    street("Calle 12", 0, 3200, 1000, 64), street("Carrera 5", 640, 3000, 64, 600),
+    street("Paseo del Lago", 3000, 5000, 0, 0, [{ x: 0, y: 0 }, { x: 200, y: 0 }])];
+  const p = createPlaces({ ...map, objects: fixture });
+  const flats = p.homes.filter((h) => h.kind === "flat" && h.zone !== "lago");
+  assert.deepEqual(flats.map((h) => [h.c, h.r, h.plate]), [[flat.c, flat.r, "Calle 16 # 11-34"]]); // the one-floor shop takes nobody
+  assert.equal(p.address(flats[0]).plate, "Calle 16 # 11-34");
+  assert.ok(p.homes.some((h) => h.kind === "house" && h.plate === "Calle 17 # 9-02"));
+  assert.ok(p.homes.some((h) => h.kind === "house" && p.address(h).plate === null));
+  assert.equal(p.whereIs(100, 3232).street.es, "Calle 12");
+  assert.equal(p.whereIs(100, 3170).street.es, "Calle 12"); // its sidewalk
+  assert.deepEqual(p.whereIs(600, 3180).street, { es: "Calle 12 con Carrera 5", en: "Calle 12 with Carrera 5" });
+  assert.equal(p.whereIs(3100, 5020).street.en, "Paseo del Lago");
+  assert.equal(p.whereIs(2000, 2000).street, null);
+  assert.equal(places.whereIs(100, 3232).street, null);
 });
