@@ -757,7 +757,7 @@ test("a parked car: his blows land on it, with a star, its alarm and its dents; 
   const bus = of("buseta", { ...whole, dents: 1, door: true });
   assert.ok(bus.some((a) => a[5] === v("buseta").u0 && a[10] < 1) && bus.some((a) => a[3] === 3 && a[4] === 14), "the small bus shows neither dents nor door");
   const { fallen } = v("motorbike"), bike = of("motorbike", { ...whole, door: true, fallen: true }).find((a) => a[5] === fallen.u0);
-  assert.deepEqual([bike[3], bike[4]], [fallen.width, fallen.length]);
+  assert.deepEqual([bike[3], bike[4]], [fallen.width * 1.2, fallen.length * 1.2]);
   assert.ok(Math.abs(bike[9] - (Math.PI / 2 - 1.12)) < 0.01, "the drawing leans: turned back");
   assert.ok(!of("motorbike", { ...whole, door: true }).some((a) => a[3] === 3 && a[4] === 14), "a door beside a motorbike");
   assert.ok(of("taxi", { ...whole, smoke: 2 }).some((a) => a[5] === EFFECTS.smokeBig.u0));
