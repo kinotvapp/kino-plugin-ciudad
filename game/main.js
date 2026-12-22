@@ -18,6 +18,7 @@ import { lightVisible, headCorner } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 import { createSfx } from "./sfx.mjs";
+import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents } from "./sound-events.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
@@ -40,6 +41,7 @@ const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() 
 const assets = await loadAssets({ images: { sheet: "sprites/sheet.png" } });
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
+for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { once: true, passive: true }); // a real gesture: resume the context, start the ambience
 const manager = scenes({ size: () => view });
 const FADE = { type: "fade", duration: 250 };
 // Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino (the app never opens the page with a query).
@@ -275,7 +277,9 @@ const play = (() => {
     const s = gl.stats;
     ctx.save();
     ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(4, 43, 170, 14);
-    ctx.fillStyle = "#fff"; ctx.font = "10px monospace"; ctx.textBaseline = "top";
+    const a = formatAudioDiag(sfx.diagState(), t({ es: "audio", en: "audio" }));
+    ctx.font = "10px monospace"; ctx.fillRect(4, 57, Math.min(view.viewW - 8, ctx.measureText(a).width + 4), 14);
+    ctx.fillStyle = "#fff"; ctx.textBaseline = "top"; ctx.fillText(a, 6, 59);
     ctx.fillText(`${t({ es: "llamadas", en: "draw calls" })} ${s.drawCalls}  ${t({ es: "triáng.", en: "tris" })} ${s.tris}  ${t({ es: "escala", en: "scale" })} ${scaler.scale}`, 6, 45);
     ctx.restore();
   }

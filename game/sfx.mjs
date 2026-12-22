@@ -20,18 +20,23 @@ const newContext = () => {
 
 // Same shape as createSfx, silent: a device without Web Audio still plays the game.
 const silent = () => {
-  const api = { buffers: {}, muted: false, voices: 0, play() {}, stopAll() {}, ambience() {}, ambienceLevel() {}, setMuted(v) { api.muted = !!v; return Promise.resolve(); } };
+  const api = { buffers: {}, muted: false, voices: 0, unlock() {}, diagState: () => ({ ctx: "none", sr: 0, bank: "ok", buffers: 0, voices: 0, started: 0, amb: "none", muted: false }), play() {}, stopAll() {}, ambience() {}, ambienceLevel() {}, setMuted(v) { api.muted = !!v; return Promise.resolve(); } };
   api.ready = Promise.resolve(api);
   return api;
 };
 
 export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fetchBytes, createElement, base = "sounds/", maxVoices = 8 } = {}) {
   if (!ac) return silent();
-  const bank = sound(Object.fromEntries(FILES.map((n) => [n, `${base}${n}.mp3`])), { kino, audio: ac, fetchBytes });
+  // What the debug HUD shows (see audio-diag.mjs); a failed file is recorded by name.
+  const diag = { bank: "pending", bankErr: "", started: 0, ambErr: "", focus: "", unlocked: false };
+  const getBytes = fetchBytes || (async (u) => { const r = await fetch(u); if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); });
+  const tracked = async (u) => { try { return await getBytes(u); } catch (e) { diag.bankErr = `${u}: ${e && e.message || e}`; throw e; } };
+  const bank = sound(Object.fromEntries(FILES.map((n) => [n, `${base}${n}.mp3`])), { kino, audio: ac, fetchBytes: tracked });
   for (const [name, s] of Object.entries(TV)) bank.buffers[name] = tvSound(ac, name, s);
   let amb = null, ambLevel = -1, wantAmb = false;
   const element = createElement || ((u) => { const a = new Audio(u); a.preload = "auto"; return a; });
-  const ch = audio(bank, { kino, music: { ambience: `${base}ambience.mp3` }, createElement: (u) => { ambLevel = -1; return (amb = element(u)); } });
+  const ch = audio(bank, { kino, music: { ambience: `${base}ambience.mp3` }, createElement: (u) => { ambLevel = -1; amb = element(u); amb.addEventListener?.("error", () => { diag.ambErr = "element error " + (amb.error?.code ?? ""); }); return amb; } });
+  kino?.app?.onAudioFocus?.((e) => { diag.focus = e && e.focus || ""; });
   const voices = [];
   const drop = (v) => { const k = voices.indexOf(v); if (k >= 0) voices.splice(k, 1); };
   const ambOn = () => { if (wantAmb && !bank.muted) ch.music.play("ambience", { loop: true, fadeMs: 800 }); };
@@ -65,7 +70,20 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
       src.onended = () => { drop(v); g.disconnect(); };
       voices.push(v);
       src.start(0);
+      diag.started++;
     },
+    /** First real touch: resume the context and start the ambience if it should be playing (a no-op after the first call). */
+    unlock() {
+      if (diag.unlocked) return;
+      diag.unlocked = true;
+      try { ac.resume?.()?.catch?.((e) => { diag.ambErr = "resume " + (e && e.message || e); }); } catch (e) { diag.ambErr = "resume " + (e && e.message || e); }
+      if (amb && wantAmb && !bank.muted) try { amb.play()?.catch?.((e) => { diag.ambErr = "play " + (e && e.message || e); }); } catch (e) { diag.ambErr = "play " + (e && e.message || e); }
+    },
+    diagState: () => ({
+      ctx: ac.state || "?", sr: ac.sampleRate || 0, bank: diag.bank, bankErr: diag.bankErr, buffers: Object.keys(bank.buffers).length - Object.keys(TV).length,
+      voices: voices.length, started: diag.started, amb: amb ? (diag.ambErr.startsWith("element") ? "error" : amb.paused ? "paused" : "playing") : "none",
+      ambReady: amb ? amb.readyState ?? "?" : 0, ambErr: diag.ambErr, muted: bank.muted, focus: diag.focus,
+    }),
     /** Stops every effect still playing (leaving the play scene). */
     stopAll() { for (const v of voices.splice(0)) try { v.src.stop(); } catch { /* already ended */ } },
     /** Starts (true) or fades out (false) the city ambience. */
@@ -80,6 +98,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
   };
   // the saved mute is only known once the kit has read it: an ambience started before that stops here
   api.ready = bank.ready.then(() => ch.ready).then(() => { if (bank.muted && amb) { ch.music.stop(); amb = null; } return api; });
+  api.ready.then(() => { diag.bank = "ok"; }, (e) => { diag.bank = "error"; diag.bankErr ||= String(e && e.message || e); });
   return api;
 }
 
