@@ -1,8 +1,9 @@
 // Generates our own 224x168 city (the 112x112 centre, a barrio of houses east of it, a green suburb south of both and a hillside barrio further east): game/assets/city.tmj + city.tsj. Run: node tools/make_city.mjs
 // Ground ids: 0 asphalt, 1 sidewalk, 2 grass, 3 crosswalk, 5 plaza, 6 trees, 7 lot. Building gid = 8 + style * 8 + floors (tile id + 1, firstgid 1).
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { buildLanes, laneCells } from "../game/lanes.mjs";
+import { nameCity } from "./street-names.mjs";
 
 const N = 112, W = 168; // N rows of the old centre (and its width); W columns
 const H = 168, ZONE = 109; // H rows; the green suburb starts below the old south ring road, now an ordinary street
@@ -1102,7 +1103,7 @@ function laderaPass(seed, ground, bld, aprons, blocksY, gidOf) {
     if (o.roof === "flat" && rnd() < 0.7) roof("tank");
     if (rnd() < 0.07) roof("dish");
   }
-  return { shops, houses: houseObjects, props };
+  return { shops, houses: houseObjects, props, way, alleyCells };
 }
 
 export function makeCity(seed = 7) {
@@ -1233,24 +1234,36 @@ export function makeCity(seed = 7) {
   const hill = laderaPass(seed, land, built, flipped, Y.blocks, gidOf);
   // each new area's objects are numbered last, so every older object keeps its id
   const all = [...objects, ...barrioObjects.houses, ...barrioObjects.props, ...zone.houses, ...zone.props, ...hill.shops, ...hill.houses, ...hill.props];
+  const shops = [...objects, ...hill.shops], houses = [...barrioObjects.houses, ...zone.houses, ...hill.houses], props = [...barrioObjects.props, ...zone.props, ...hill.props];
+  const named = nameCity({ width: LW, height: H, ground: land, bld: built, flipped, shops, houses, props, lots, way: hill.way, winding: WINDING, alleyCells: hill.alleyCells, propBox: PROP_BOX });
+  all.push(...named.signs, ...named.streets, ...named.doors, ...named.barrios);
   all.forEach((o, i) => { o.id = i + 1; });
   const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width: LW, height: H, opacity: 1, visible: true, data });
   const group = (id, name, objects) => ({ id, name, type: "objectgroup", draworder: "topdown", x: 0, y: 0, opacity: 1, visible: true, objects });
   const tmj = {
     type: "map", version: "1.10", tiledversion: "1.10.2", orientation: "orthogonal", renderorder: "right-down", infinite: false,
-    width: LW, height: H, tilewidth: 32, tileheight: 32, nextlayerid: 6, nextobjectid: all.length + 1,
+    width: LW, height: H, tilewidth: 32, tileheight: 32, nextlayerid: 9, nextobjectid: all.length + 1,
     properties: [{ name: "spawnCol", type: "int", value: best.c }, { name: "spawnRow", type: "int", value: best.r }, { name: "seed", type: "int", value: seed }],
     tilesets: [{ firstgid: 1, source: "city.tsj" }],
-    layers: [layer(1, "ground", land.map((t, i) => t + 1 + (flipped.has(i) ? APRON : 0))), layer(2, "buildings", built), group(3, "shops", [...objects, ...hill.shops]), group(4, "houses", [...barrioObjects.houses, ...zone.houses, ...hill.houses]), group(5, "props", [...barrioObjects.props, ...zone.props, ...hill.props])],
+    layers: [layer(1, "ground", land.map((t, i) => t + 1 + (flipped.has(i) ? APRON : 0))), layer(2, "buildings", built), group(3, "shops", shops), group(4, "houses", houses), group(5, "props", [...props, ...named.signs]), group(6, "streets", named.streets), group(7, "doors", named.doors), group(8, "barrios", named.barrios)],
   };
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));
   const tsj = { ...base, name: "city", image: "city_tiles.png" };
-  return { tmj, tsj, lots, uses, park: block(park), plaza: block(plaza) };
+  return { tmj, tsj, lots, uses, park: block(park), plaza: block(plaza), moved: named.moved };
 }
+
+// "x,y" -> plate of every house and door, the content of tools/plates.json.
+export const platesOf = (tmj) => Object.fromEntries(tmj.layers.filter((l) => l.name === "houses" || l.name === "doors")
+  .flatMap((l) => l.objects).map((o) => [`${o.x},${o.y}`, o.properties.find((p) => p.name === "plate").value]));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { tmj, tsj } = makeCity(7);
+  // a plate already handed out never changes: people live there
+  const platesFile = ROOT + "tools/plates.json", plates = platesOf(tmj);
+  const old = existsSync(platesFile) ? JSON.parse(readFileSync(platesFile, "utf8")) : {};
+  for (const [at, plate] of Object.entries(old)) if (plates[at] !== plate) throw new Error(`plate at ${at} would change: ${plate} -> ${plates[at]}`);
+  writeFileSync(platesFile, JSON.stringify(plates, null, 1) + "\n");
   mkdirSync(ROOT + "game/assets", { recursive: true });
   writeFileSync(ROOT + "game/assets/city.tmj", JSON.stringify(tmj));
   writeFileSync(ROOT + "game/assets/city.tsj", JSON.stringify(tsj));

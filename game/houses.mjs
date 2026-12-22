@@ -4,6 +4,9 @@ const COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
 // Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves. Water covers sand and path.
 const SAND_Z = 0.2, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.85, DUCK_Z = 0.9;
+// A sign's plate is over people's heads, its post under them.
+export const PLATE_H = 12, POST_W = 3, POST_DROP = 18;
+const PLATE_Z = 16.5, POST_Z = 3;
 const PATH_STEP = 8, BEACH = 10, BANK = 6, RIPPLES = 3, RIPPLE = 48, STRIP = 4;
 
 // 0..1 from integers: ripples look scattered but stay put.
@@ -131,6 +134,14 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       line(x, y + LINE, x + LINE, y1 - LINE); line(x1 - LINE, y + LINE, x1, y1 - LINE);
       if (w >= h) line(x + (w - LINE) / 2, y + LINE, x + (w + LINE) / 2, y1 - LINE);
       else line(x + LINE, y + (h - LINE) / 2, x1 - LINE, y + (h + LINE) / 2);
+    } else if (type === "sign") {
+      // (x, y) is the middle of a two-line sign's art: the foot stays put and lines stack up from y + 6.
+      const lines = p.lines.split("|");
+      flat(x - POST_W / 2, y, x + POST_W / 2, y + POST_DROP, POST_Z, atlas.signPost);
+      lines.forEach((text, i) => {
+        const s = atlas.signLine(text), y0 = y + PLATE_H / 2 - (lines.length - i) * PLATE_H;
+        flat(x - s.w / 2, y0, x + s.w / 2, y0 + PLATE_H, PLATE_Z, s.uv);
+      });
     } else if (Object.hasOwn(PROPS, type)) {
       const d = PROPS[type], px = d.cells[(p.variant ?? 0) % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;
       // Ground props share one height above the walls: their art never overlaps, and one low height keeps the art over
