@@ -32,6 +32,7 @@ test("the north is dearer: the same lunch costs most in Chicó and least in San 
   const lunch = (b) => priceOf("corrientazo", "almuerzo", b);
   assert.deepEqual(["Chicó", "Chapinero", "Centro", "Restrepo", "San Cristóbal"].map(lunch), [28800, 20800, 16000, 13600, 11200]);
   assert.equal(lunch(undefined), 16000);
+  assert.deepEqual(["chico", "CHICÓ", "san cristobal", "Atlantis"].map(lunch), [28800, 28800, 11200, 16000]);
   for (const [place, things] of Object.entries(PRICES)) for (const thing of Object.keys(things)) for (const b of Object.keys(BARRIO)) assert.ok(priceOf(place, thing, b) % 50 === 0 && (priceOf(place, thing) === 0 || priceOf(place, thing, b) > 0), `${place} ${thing} ${b}`);
 });
 test("fares and hospitals cost the same everywhere", () => {
