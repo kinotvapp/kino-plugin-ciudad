@@ -107,3 +107,56 @@ test("a 2-wide ring road runs inside two edge-sidewalk rows on all four sides; a
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (map.tileAt("ground", c, r).flipH) { aprons++; assert.equal(gid(c, r), 0); assert.ok(!isRoad(c, r), "apron is not lane road"); assert.ok(c === 2 || r === 2 || c === N - 3 || r === N - 3); }
   assert.equal(aprons, 4 * 7 + 20 * 4 + 4 * 5, "7 apron cells per corner, 4 per T of a 2-wide street (20), 5 per avenue T (4)");
 });
+
+const KINDS = ["tienda", "panaderia", "drogueria", "corrientazo", "banco", "cine", "taller", "gasolinera"];
+for (const seed of [7, 8]) test(`shops (seed ${seed})`, async () => {
+  const city = makeCity(seed);
+  const m = await loadTiled("city.tmj", { loadJson: async (u) => u === "city.tmj" ? city.tmj : city.tsj, loadImage: async () => null });
+  const floorsOf = (c, r) => m.tileAt("buildings", c, r)?.properties.floors;
+  const ground = (c, r) => m.tileAt("ground", c, r).id;
+  const cells = (o) => { const out = []; for (let r = o.y / 32; r < (o.y + o.h) / 32; r++) for (let c = o.x / 32; c < (o.x + o.w) / 32; c++) out.push([c, r]); return out; };
+  const beside = (o, f) => {
+    const [dc, dr] = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[f];
+    const inside = cells(o), has = new Set(inside.map(String));
+    return inside.map(([c, r]) => [c + dc, r + dr]).filter((p) => !has.has(String(p)));
+  };
+  const walkFaces = (o) => [..."nsew"].filter((f) => beside(o, f).every(([c, r]) => ground(c, r) === 1 && !floorsOf(c, r))).join("");
+  const shops = m.objects.filter((o) => o.type !== "pump"), pumps = m.objects.filter((o) => o.type === "pump");
+  const of = (k) => shops.filter((o) => o.type === k);
+  assert.deepEqual([...new Set(shops.map((o) => o.type))].sort(), [...KINDS].sort());
+  assert.equal(of("cine").length, 2);
+  assert.equal(of("gasolinera").length, 2);
+  assert.equal(pumps.length, 4);
+  for (const o of shops) {
+    const at = `${o.type} ${o.x / 32},${o.y / 32}`;
+    for (const [c, r] of cells(o)) assert.equal(floorsOf(c, r), o.properties.floors, at);
+    assert.match(o.properties.faces, /^(?=.)n?s?e?w?$/, at);
+    if (o.type === "gasolinera") {
+      for (const f of o.properties.faces) for (const [c, r] of beside(o, f)) assert.ok(ground(c, r) === 7 && !floorsOf(c, r), `forecourt ${at}`);
+    } else {
+      assert.equal(o.properties.faces, walkFaces(o), at);
+      const low = ["tienda", "taller"].includes(o.type), high = o.type === "banco";
+      if (low) assert.ok(o.properties.floors <= 3, at);
+      if (high) assert.ok(o.properties.floors >= 4, at);
+      if (o.type === "cine") assert.ok(o.properties.floors >= 3, at);
+    }
+  }
+  for (const p of pumps) {
+    assert.deepEqual([p.w, p.h], [32, 32]);
+    assert.ok(ground(p.x / 32, p.y / 32) === 7 && !floorsOf(p.x / 32, p.y / 32), `pump ${p.x / 32},${p.y / 32}`);
+  }
+  for (const [i, a] of pumps.entries()) for (const b of pumps.slice(i + 1)) assert.ok(Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 32, "adjacent pumps");
+  const apart = ([a, b]) => Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2) / 32;
+  assert.ok(apart(of("cine")) > 30 && apart(of("gasolinera")) > 30, `${apart(of("cine"))} ${apart(of("gasolinera"))}`);
+
+  // Eligible = the generator's building lots with a sidewalk side; the lots themselves are checked to be every building inside the ring.
+  const lotCells = city.lots.flatMap((l) => cells({ x: l.x * 32, y: l.y * 32, w: l.w * 32, h: l.h * 32 }));
+  const kiosks = of("gasolinera").flatMap(cells);
+  let built = 0;
+  for (let r = 1; r < N - 1; r++) for (let c = 1; c < N - 1; c++) if (floorsOf(c, r)) built++;
+  assert.equal(new Set([...lotCells, ...kiosks].map(String)).size, built);
+  assert.equal(lotCells.length + kiosks.length, built);
+  const eligible = city.lots.filter((l) => walkFaces({ x: l.x * 32, y: l.y * 32, w: l.w * 32, h: l.h * 32 })).length;
+  const share = (shops.length - 2) / eligible;
+  assert.ok(share >= 0.25 && share <= 0.45, `share ${share}`);
+});

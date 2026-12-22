@@ -13,6 +13,7 @@ import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, Z_WALK, Z_RUN, kinoDrawSize, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera } from "./kit/td-math.mjs";
 import { paintAtlas } from "./city-art.mjs";
+import { shopBoxes, pumpCells } from "./shops.mjs";
 import { createWalker } from "./walker.mjs";
 import { solidGrid, moveBox, isSolidCell } from "./collide.mjs";
 import { createScaler } from "./res-scale.mjs";
@@ -102,6 +103,7 @@ const play = (() => {
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, 16, 8);
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
+      boxes: shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }),
       groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? atlas.ground[g.id] : null; },
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style] }; },
     }));
@@ -109,7 +111,8 @@ const play = (() => {
     // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile; water if a map
     // marks it so).
     const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
-    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => tileLayers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true));
+    const pumps = pumpCells(map.objects, TILE);
+    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true));
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
     const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);

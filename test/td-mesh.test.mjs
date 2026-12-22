@@ -349,3 +349,37 @@ test("winding: outward normals, clockwise on screen iff facing the camera", () =
   }
   assert.ok(front > 0 && back > 0 && props > 0);
 });
+
+const BOX_TOP = { u0: 0.875, v0: 0, u1: 0.9375, v1: 0.0625 }, BOX_SIDE = { u0: 0.875, v0: 0.125, u1: 0.9375, v1: 0.1875 };
+const aBox = (x0, y0, x1, y1, z0 = 20, z1 = 23) => ({ x0, y0, x1, y1, z0, z1, top: BOX_TOP, side: BOX_SIDE });
+const isTop = (v, i) => inRect(BOX_TOP, v[i + 3], v[i + 4]), isSide = (v, i) => inRect(BOX_SIDE, v[i + 3], v[i + 4]);
+
+test("boxes: a top and four shaded sides, no bottom, outward normals, in the chunk holding the centre", () => {
+  const chunks = city(8, 4, () => 0, 4, { boxes: [aBox(40, 40, 60, 50)] });
+  const [ch, other] = chunks;
+  assert.equal(quads(ch, isTop), 1);
+  assert.equal(quads(ch, isSide), 4);
+  assert.equal(quads(other, (v, i) => isTop(v, i) || isSide(v, i)), 0);
+  assert.equal(ch.maxZ, 23);
+  assert.deepEqual(collect(ch, isTop)[0], { x0: 40, y0: 40, x1: 60, y1: 50, z0: 23, z1: 23 });
+  const v = ch.vertices, shades = [], cen = [50, 45, 21.5];
+  for (let i = 0; i < v.length; i += 24) if (isSide(v, i)) shades.push(Math.round(v[i + 5] * 100) / 100);
+  assert.deepEqual(shades, [0.85, 0.55, 0.7, 0.7]);
+  let tris = 0;
+  for (let t = 0; t < ch.indices.length; t += 3) {
+    const [a, b, c] = [ch.indices[t] * 6, ch.indices[t + 1] * 6, ch.indices[t + 2] * 6];
+    if (!isTop(v, a - (a % 24)) && !isSide(v, a - (a % 24))) continue;
+    const e1 = [0, 1, 2].map((k) => v[b + k] - v[a + k]), e2 = [0, 1, 2].map((k) => v[c + k] - v[a + k]);
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    assert.ok([0, 1, 2].reduce((s, k) => s + n[k] * ((v[a + k] + v[b + k] + v[c + k]) / 3 - cen[k]), 0) > 0, `triangle ${t / 3} faces inward`);
+    tris++;
+  }
+  assert.equal(tris, 10);
+});
+
+test("boxes grow the chunk bounds, so an overhang stays visible; without boxes the output is unchanged", () => {
+  const [ch] = city(8, 4, () => 0, 4, { boxes: [aBox(-10, -4, 20, 8), aBox(100, 120, 140, 138)] });
+  assert.deepEqual([ch.x0, ch.y0, ch.x1, ch.y1], [-10, -4, 140, 138]);
+  const plain = city(16, 16, checker, 8, { props: PROPS }), empty = city(16, 16, checker, 8, { props: PROPS, boxes: [] });
+  assert.deepEqual(empty, plain);
+});

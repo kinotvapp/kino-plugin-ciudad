@@ -117,6 +117,63 @@ const PROPS = {
   dark: (r) => { r("#2f3236", 0, 0, N, N); r("#4b4f54", 0, 0, N / 3, N); }, // antenna mast
 };
 
+// A filled circle out of 2 px rows.
+const disc = (r, c, cx, cy, rad) => { for (let y = -rad; y < rad; y += 2) { const w = Math.round(Math.sqrt(rad * rad - (y + 1) * (y + 1))); r(c, cx - w, cy + y, 2 * w, 2); } };
+
+// Roof signs, one per business: dark rim, coloured frame, a background of its own and a big icon (no text).
+const sign = (frame, bg, icon) => (r) => { r("#14151a", 0, 0, N, N); r(frame, 3, 3, N - 6, N - 6); r(bg, 10, 10, N - 20, N - 20); icon(r, bg); };
+const W = "#ffffff";
+const SIGNS = {
+  tienda: sign(W, "#238636", (r, bg) => { // shopping basket
+    r(W, 40, 24, 40, 9); r(W, 40, 24, 9, 30); r(W, 71, 24, 9, 30);
+    r(W, 18, 50, 84, 13); r(W, 26, 63, 68, 35);
+    for (const x of [39, 56, 73]) r(bg, x, 69, 8, 22);
+  }),
+  panaderia: sign(W, "#ee8a14", (r) => { // bread loaf with three scores
+    r("#6b3409", 30, 30, 60, 14); r("#6b3409", 20, 38, 80, 14); r("#6b3409", 15, 48, 90, 48);
+    r("#ffd98a", 34, 35, 52, 14); r("#ffd98a", 24, 43, 72, 14); r("#ffd98a", 20, 53, 80, 38);
+    for (const x of [32, 54, 76]) for (let k = 0; k < 4; k++) r("#b5651d", x + 9 - 3 * k, 43 + 8 * k, 9, 9);
+  }),
+  drogueria: sign(W, "#0b7fab", (r) => { r(W, 45, 19, 30, 82); r(W, 19, 45, 82, 30); }),
+  corrientazo: sign(W, "#c62828", (r) => { // plate between fork and knife
+    disc(r, W, 61, 60, 30); disc(r, "#d7d7d7", 61, 60, 21); disc(r, "#f4b32a", 61, 60, 13);
+    for (const x of [14, 20, 26]) r(W, x, 20, 4, 24);
+    r(W, 14, 42, 16, 9); r(W, 19, 51, 6, 49);
+    r(W, 97, 20, 10, 44); r(W, 99, 64, 6, 36);
+  }),
+  banco: sign("#e8b923", "#17245c", (r) => { // columned temple front
+    for (let k = 0; k < 5; k++) r("#f4c53a", 52 - 9 * k, 18 + 5 * k, 16 + 18 * k, 5);
+    r("#f4c53a", 16, 46, 88, 8);
+    for (const x of [24, 44, 66, 86]) r("#f4c53a", x, 58, 10, 28);
+    r("#f4c53a", 19, 88, 82, 7); r("#f4c53a", 14, 95, 92, 8);
+  }),
+  cine: sign("#ffd21e", "#1b1b20", (r, bg) => { // clapperboard
+    r("#ffd21e", 20, 26, 80, 20); r("#ffd21e", 20, 50, 80, 48);
+    for (const x of [28, 52, 76]) for (let k = 0; k < 4; k++) r(bg, x + 12 - 4 * k, 26 + 5 * k, 11, 5);
+    r(bg, 28, 62, 64, 7); r(bg, 28, 80, 64, 7);
+  }),
+  taller: sign("#f5871f", "#66625d", (r, bg) => { // open-ended wrench
+    disc(r, W, 60, 40, 24); r(bg, 50, 14, 20, 26);
+    r(W, 50, 58, 20, 36); disc(r, W, 60, 90, 15); disc(r, bg, 60, 90, 6);
+  }),
+  gasolinera: sign("#d32024", "#f4f4f0", (r, bg) => { // fuel pump with hose
+    r("#d32024", 24, 22, 46, 74); r("#d32024", 18, 94, 58, 10); r(bg, 32, 30, 30, 24);
+    r("#d32024", 70, 58, 16, 7); r("#d32024", 82, 62, 7, 28); r("#d32024", 82, 86, 18, 7); r("#d32024", 94, 38, 7, 52); r("#d32024", 82, 28, 14, 14);
+  }),
+};
+
+// Awning cloth: stripes run from the wall outward, so north and south faces use these and east and west the transpose.
+const CLOTH = {
+  tienda: ["#238636", "#f2f2ec"], panaderia: ["#e67a0c", "#ffe7bd"], drogueria: ["#0b7fab", "#f2f2ec"], corrientazo: ["#c62828", "#ffd54a"],
+  banco: ["#17245c", "#e8b923"], cine: ["#1b1b20", "#ffd21e"], taller: ["#f5871f", "#55524e"], gasolinera: ["#d32024", "#f2f2ec"],
+};
+const stripes = (turn) => Object.fromEntries(Object.entries(CLOTH).map(([k, tones]) => [k, (r) => {
+  for (let i = 0; i < 6; i++) turn ? r(tones[i % 2], 0, i * 20, N, 20) : r(tones[i % 2], i * 20, 0, 20, N);
+}]));
+
+// Fuel pump, squeezed onto a narrow box: red shell, white display, dark base.
+const PUMP = (r) => { r("#d32024", 0, 0, N, N); r("#f4f4f0", 14, 14, N - 28, 46); r("#2f3236", 30, 28, N - 60, 18); r("#f4f4f0", 14, 76, N - 28, 10); r("#2f3236", 0, N - 14, N, 14); };
+
 export function paintAtlas(ctx, size = 1024) {
   const per = size / CELL, smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false; // the gutter self-copies must repeat edge pixels exactly, not blend them
@@ -137,7 +194,9 @@ export function paintAtlas(ctx, size = 1024) {
   const ground = all(GROUND), roof = all(ROOFS), wall = all(WALLS), trim = all(TRIMS);
   const props = {};
   for (const k of Object.keys(PROPS)) props[k] = cell(PROPS, k);
-  const crossV = cell([CROSS_V], 0); // last, so no other cell moves
+  const crossV = cell([CROSS_V], 0); // new cells go after the old ones, so none moves
+  const named = (painters) => Object.fromEntries(Object.keys(painters).map((k) => [k, cell(painters, k)]));
+  const signs = named(SIGNS), awnings = named(stripes(false)), awningsV = named(stripes(true)), pump = cell([PUMP], 0);
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, roof, wall, trim, props, crossV };
+  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump };
 }
