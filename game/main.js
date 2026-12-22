@@ -419,7 +419,7 @@ const play = (() => {
       const hidden = health.blink && !city.dip.sinking && !city.fight.foe;
       if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
       const order = city.citizens.order(kinoState);
-      for (let i = 0; i < order.length; i++) {
+      for (let i = order.length - 1; i >= 0; i--) { // far to near: the later one covers
         const p = order[i];
         if (p === kinoState) continue; // Kino is in the sprite batch
         const n = cellOf(p), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
