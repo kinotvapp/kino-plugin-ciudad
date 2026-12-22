@@ -635,3 +635,16 @@ test("night frames create no typed arrays", () => {
   } finally { globalThis.Float32Array = Real; Real.prototype.subarray = sub; }
   assert.equal(made, 0);
 });
+
+test("the eye further up than the picture's middle: the ground stays where it is, and nothing leans over who stands under the eye", () => {
+  const { td, gl } = setup();
+  const seen = (off, x, y, z) => {
+    td.setCamera(...CENTRE, FOV, off); td.draw();
+    const m = Float32Array.from(gl.last("uniformMatrix4fv").args[2]), p = [x, y, z, 1], at = (r) => p.reduce((sum, v, c) => sum + m[c * 4 + r] * v, 0);
+    return [at(0) / at(3), at(1) / at(3)];
+  };
+  const [cx, cy] = CENTRE, near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-5, `${a} ${b}`));
+  for (const [x, y] of [[cx, cy], [cx - 200, cy - 90], [cx + 150, cy + 120]]) near(seen(80, x, y, 0), seen(0, x, y, 0));
+  near(seen(80, cx, cy - 80, 100), seen(80, cx, cy - 80, 0));
+  assert.ok(seen(0, cx, cy - 80, 100)[1] > seen(0, cx, cy - 80, 0)[1] + 0.02, "from the middle it leans");
+});
