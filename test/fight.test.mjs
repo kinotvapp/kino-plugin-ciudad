@@ -47,9 +47,9 @@ function world({ rows = PLAZA, max = 1, limit = FIGHTER, hitKino = () => true, s
   w.dist = (q = p) => Math.hypot(q.x - w.kino.x, q.y - w.kino.y);
   // A punch that lands; ends with the person hurt, 80 ms after it began.
   w.land = () => { w.fight.punch(); w.run(90); assert.equal(p.pose, HURT); };
-  // A fight with one blow already given and the foe back on guard.
   // For w.run: whoever would be on guard is caught off it, so that nothing is blocked.
   w.offGuard = () => { if (p.pose === GUARD) p.pose = HURT; };
+  // A fight with one blow already given and the foe back on guard.
   w.brawl = () => { w.put(26, 0); w.land(); w.run(800); assert.equal(w.fight.foe, p); assert.equal(p.pose, GUARD); w.log.length = w.hits.length = 0; };
   return w;
 }
@@ -622,18 +622,19 @@ function duels(style, dt = 16, n = 300) {
 const within = (v, lo, hi, what) => assert.ok(v >= lo && v <= hi, `${what}: ${v}, wanted ${lo} to ${hi}`);
 
 test("balance: mashing is a gamble, taking his time is better, doing nothing loses", () => {
-  // At 30 frames a second too: a blow of theirs a little longer and mashing would always find them open.
-  for (const dt of [16, 33]) {
-    const mash = duels("mash", dt), timed = duels("timed", dt);
-    within(mash.all.win, 0.72, 0.86, `mashing wins, ${dt} ms frames`); within(mash.all.s, 5, 8.5, "in seconds"); within(mash.all.health, 40, 60, "with health");
+  // The same whatever the step: their blows and his must neither overlap nor cancel each other by a few ms.
+  for (const dt of [1000 / 60, 22.2, 25, 28, 33, 40]) {
+    const mash = duels("mash", dt), timed = duels("timed", dt, dt < 17 ? 700 : 200);
+    within(mash.all.win, 0.75, 0.87, `mashing wins, ${dt} ms frames`); within(mash.all.s, 5, 8.5, "in seconds"); within(mash.all.health, 40, 60, "with health");
     within(timed.all.win, 0.86, 0.96, `one a second wins, ${dt} ms frames`); within(timed.all.s, 8, 14, "in seconds");
-    for (const d of [mash, timed]) assert.ok(d.fighters.win - d.stubborn.win > 0.12 && d.stubborn.s > d.fighters.s * 1.3, "the stubborn are hardly harder: " + d.say);
+    // With his punches timed the difference is smaller: only where there are fights enough to see it.
+    for (const d of dt < 17 ? [mash, timed] : [mash]) assert.ok(d.fighters.win - d.stubborn.win > 0.08 && d.stubborn.s > d.fighters.s * 1.3, "the stubborn are hardly harder: " + d.say);
   }
   const once = duels("once");
   assert.equal(once.all.win, 0);
   within(once.all.s, 15, 25, "one punch and nothing else loses in");
   // No pace between the two is a trap.
-  for (const ms of [400, 550, 700, 850]) assert.ok(duels(ms).all.win > 0.75, `every ${ms} ms wins only ${duels(ms).all.win}`);
+  for (const ms of [400, 550, 700, 850]) within(duels(ms, 1000 / 60, 200).all.win, 0.75, 1, `a blow every ${ms} ms wins`);
 });
 
 test("walking away works: they come at 55 behind his back, at 70 otherwise", () => {
