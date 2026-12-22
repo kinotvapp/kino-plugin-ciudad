@@ -40,9 +40,10 @@ function closePockets(map, out) {
   }
 }
 
-export const POSE = { NONE: 0, GUARD: 1, PUNCH: 2, HURT: 3, DOWN: 4, KICK: 5 }; // citizens never kick
+// Citizens never kick. STANCE: on guard against another of them, drawn as GUARD, which fight.mjs takes for guarding against Kino.
+export const POSE = { NONE: 0, GUARD: 1, PUNCH: 2, HURT: 3, DOWN: 4, KICK: 5, STANCE: 6 };
 // Walking cells first; from 608 ten fight cells per look: guard, punch and hurt from three sides (s, e, n), then down.
-export const cellOf = (p) => p.pose ? 608 + p.look * 10 + (p.pose === POSE.DOWN ? 9 : (p.dir === 0 ? 0 : p.dir === 4 ? 2 : 1) * 3 + p.pose - 1)
+export const cellOf = (p) => p.pose ? 608 + p.look * 10 + (p.pose === POSE.DOWN ? 9 : (p.dir === 0 ? 0 : p.dir === 4 ? 2 : 1) * 3 + (p.pose === POSE.STANCE ? POSE.GUARD : p.pose) - 1)
   : p.look * 10 + (p.dir > 4 ? 8 - p.dir : p.dir) * 2 + (p.phase & 1);
 export const mirrored = (p) => p.dir > 4 || (!p.pose && (p.dir === 0 || p.dir === 4) && p.phase === 3);
 
@@ -84,8 +85,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   // pool[0..count) are the active people.
   const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: -1, pose: POSE.NONE, energy: 100, sink: 0,
     pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, curb: -1, curbMs: 0, stuck: 0, pass: false,
-    scared: 0, fromX: 0, fromY: 0, wary: 0, cool: 0, glare: 0 })); // scared: ms left of running away from (fromX, fromY); stuck: ms behind somebody; pass: stepping past them
-  // By mood (manner(id)): ms left of walking away from (fromX, fromY), until they mind Kino again, and of looking at him.
+    scared: 0, fromX: 0, fromY: 0, wary: 0, cool: 0, glare: 0, by: null })); // scared: ms left of running away from (fromX, fromY); stuck: ms behind somebody; pass: stepping past them
+  // By mood (manner(id)): ms left of walking away from (fromX, fromY), until they mind Kino again, and of looking at him. by: who holds them, if they said so.
   const sorted = [], weights = new Uint8Array(8);
   let count = 0, limit = max, since = 0, bounds = null; // bounds: the area of the last update
 
@@ -124,7 +125,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   });
   for (const [i, n] of ends) strip[i] ||= n;
   // Forgets whatever they were up to: waiting at a curb, a jump, a pose, running away.
-  const stop = (p, move) => { p.move = move; p.pose = POSE.NONE; p.phase = 0; p.z = 12; p.wait = 0; p.curb = -1; p.stuck = 0; p.pass = false; p.scared = 0; p.wary = 0; p.glare = 0; };
+  const stop = (p, move) => { p.move = move; p.pose = POSE.NONE; p.phase = 0; p.z = 12; p.wait = 0; p.curb = -1; p.stuck = 0; p.pass = false; p.scared = 0; p.wary = 0; p.glare = 0; p.by = null; };
 
   // Is the spot this person would take in that cell inside the area? They turn round at its edge: who walks out while Kino
   // stands still cannot come back if their home is on screen, and the streets would slowly empty.
@@ -468,7 +469,9 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     }
     if (dodging && p.tuck) { p.move = TUCKED; p.phase = 0; return; }
     p.move = IDLE;
-    if (!(p.scared > 0) && !(p.wary > 0) && kindAt(p.x, p.y) === WALK && random(p) % (sad ? 10 : 20) === 0) p.wait = 1000 + random(p) % 2501 + (sad ? 1500 : 0);
+    const rests = !(p.scared > 0) && !(p.wary > 0) && kindAt(p.x, p.y) === WALK;
+    if (rests && p.wait > 0) return; // something to look at
+    if (rests && random(p) % (sad ? 10 : 20) === 0) p.wait = 1000 + random(p) % 2501 + (sad ? 1500 : 0);
     else decide(p);
   }
 
@@ -509,8 +512,24 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     held,
     lookOf,
     drown(id) { if (id >= 0 && id < active.length) active[id] = 2; }, // never to be seen again
-    hold(p) { if (p.id >= 0 && p.move !== SINKING) stop(p, HELD); },
+    // `by`: a name to know later whether they are still one's own: anybody else who holds, releases or scares them clears it.
+    hold(p, by = null) { if (p.id >= 0 && p.move !== SINKING) { stop(p, HELD); p.by = by; } },
     release(p) { if (held(p)) stop(p, IDLE); },
+    // Walking or standing where they may stay a while: on sidewalk, not on a jetty or a bridge, no water within 40 of their cell,
+    // which nobody else is in or heads for but maybe `other`, who is in another one.
+    settled(p, other) {
+      const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile), i = r * cols + c;
+      if ((p.move !== IDLE && p.move !== WALKING) || p.scared > 0 || kind(c, r) !== WALK || strip[i] || cellAt(other.x, other.y) === i) return false;
+      for (let y = r - 2; y <= r + 2; y++) for (let x = c - 2; x <= c + 2; x++) if (kind(x, y) === WATER) return false;
+      for (let k = 0; k < count; k++) if (pool[k] !== p && pool[k] !== other && claims(pool[k], i)) return false;
+      return true;
+    },
+    // On the sidewalk: whoever stands turns to the point (x, y) and stays ms; whoever walks stops for it at the next cell.
+    look(p, x, y, ms) {
+      if ((p.move !== IDLE && p.move !== WALKING) || p.scared > 0 || p.curb >= 0 || kindAt(p.x, p.y) !== WALK) return;
+      p.wait = Math.max(p.wait, ms);
+      if (p.move === IDLE) p.dir = dirIndex(x - p.x, y - p.y);
+    },
     // Runs from the point (x, y) for ms, starting with their back to it.
     flee(p, x, y, ms) {
       if (p.move === SINKING) return;
@@ -525,7 +544,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       for (let i = 0; i < n && held(p); i++) {
         if (!shut(p.x + dx / n, p.y, dry)) p.x += dx / n;
         if (!shut(p.x, p.y + dy / n, dry)) p.y += dy / n;
-        if (kindAt(p.x, p.y) === WATER) p.move = SINKING;
+        if (kindAt(p.x, p.y) === WATER) { p.move = SINKING; p.by = null; }
       }
       return p.x !== x || p.y !== y;
     },

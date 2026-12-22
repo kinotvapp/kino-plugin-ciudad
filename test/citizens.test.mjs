@@ -748,9 +748,10 @@ test("500 ms steps never enter a building", () => crowd(500, 120));
 test("16 ms dodges never cross a building", () => crowd(16, 3750));
 
 test("fight cells: three sides and one lying down, after the walking ones", () => {
-  assert.deepEqual(POSE, { NONE: 0, GUARD: 1, PUNCH: 2, HURT: 3, DOWN: 4, KICK: 5 });
+  assert.deepEqual(POSE, { NONE: 0, GUARD: 1, PUNCH: 2, HURT: 3, DOWN: 4, KICK: 5, STANCE: 6 });
   const at = (pose) => [0, 1, 2, 3, 4, 5, 6, 7].map((dir) => cellOf({ look: 2, dir, phase: 3, pose }) - 628);
   assert.deepEqual(at(POSE.GUARD), [0, 3, 3, 3, 6, 3, 3, 3]);
+  assert.deepEqual(at(POSE.STANCE), at(POSE.GUARD));
   assert.deepEqual(at(POSE.PUNCH), [1, 4, 4, 4, 7, 4, 4, 4]);
   assert.deepEqual(at(POSE.HURT), [2, 5, 5, 5, 8, 5, 5, 5]);
   assert.deepEqual(at(POSE.DOWN), Array(8).fill(9));
@@ -933,6 +934,85 @@ test("a held person who leaves the area is gone, and whoever takes their place i
   const { x, y } = p;
   c.update(16, FAR, area, NONE);
   assert.ok(Math.hypot(p.x - x, p.y - y) < 1, "running");
+});
+
+test("who holds them is known until anybody else takes them, lets go of them or scares them", () => {
+  const { c, p } = lone(PLAZA, middle);
+  assert.equal(p.by, null);
+  for (const next of [() => c.hold(p), () => c.release(p), () => c.flee(p, p.x - 9, p.y, 500)]) {
+    c.hold(p, "me");
+    assert.deepEqual([p.by, c.held(p)], ["me", true]);
+    next();
+    assert.equal(p.by, null);
+  }
+  const shore = promenade(["#".repeat(32), "w".repeat(32), "~".repeat(32)]);
+  shore.c.hold(shore.p, "me");
+  shore.c.move(shore.p, 0, 40);
+  assert.deepEqual([shore.p.by, shore.c.held(shore.p)], [null, false], "in the water");
+});
+
+test("settled: walking or standing on open sidewalk, away from water, alone in their cell", () => {
+  const rows = Array(12).fill("w".repeat(24)), at = (x, y, map = rows, before = () => {}) => {
+    const { c, p } = promenade(map, { max: 1 }), other = { x: -99, y: -99 };
+    put(c, p, x, y); c.release(p); before(c, p);
+    return c.settled(p, other);
+  };
+  assert.equal(at(400, 200), true);
+  assert.equal(at(400, 200, rows, (c, p) => c.hold(p)), false, "held");
+  assert.equal(at(400, 200, rows, (c, p) => c.flee(p, 390, 200, 900)), false, "scared");
+  const band = (ch) => [...rows.slice(0, 6), ch.repeat(24), ...rows.slice(7)];
+  assert.deepEqual([at(400, 208, band(".")), at(400, 208, band("X")), at(400, 176, band("."))], [false, false, true], "in the street, and beside it");
+  // Water in the 7th row: two whole cells between are 64 u, one is only 32.
+  assert.deepEqual([4, 3, 2].map((r) => at(400, r * 32 + 16, band("~"))), [false, true, true]);
+  // A jetty, and the open shore it starts from.
+  const jetty = Array.from({ length: 12 }, (_, r) => r < 4 ? "#".repeat(24) : r < 6 ? "w".repeat(24) : r < 8 ? "#".repeat(24) : "w".repeat(24));
+  assert.deepEqual([at(400, 150, jetty), at(400, 300, jetty)], [false, true]);
+  // Somebody else in their cell or on the way to it, unless it is the one they are asked with, who must be in another.
+  const { c, p } = promenade(rows), q = people(c).find((o) => o !== p);
+  put(c, p, 400, 208); c.release(p);
+  put(c, q, 410, 200);
+  assert.deepEqual([c.settled(p, { x: 0, y: 0 }), c.settled(p, q)], [false, false]);
+  put(c, q, 440, 200);
+  assert.deepEqual([c.settled(p, { x: 0, y: 0 }), c.settled(p, q)], [true, true]);
+  c.release(q); q.move = 1; q.tx = 400; q.ty = 208; // walking into it
+  assert.deepEqual([c.settled(p, { x: 0, y: 0 }), c.settled(p, q)], [false, true]);
+});
+
+test("look: whoever walks stops at the next cell and faces the place, then walks on", () => {
+  const { c, p, k, cols, tick } = promenade(Array(12).fill("w".repeat(24)));
+  put(c, p, 400, 200); c.release(p);
+  tick(48);
+  assert.notEqual(p.phase + p.clock, 0, "not walking");
+  const cellOfTarget = [Math.floor(p.tx / 32), Math.floor(p.ty / 32)];
+  let stood = 0;
+  for (let t = 0; t < 6000; t += 240) {
+    c.look(p, 400, 0, 500);
+    const { x, y } = p;
+    tick(240);
+    if (p.x === x && p.y === y) { stood++; assert.deepEqual([p.dir, Math.floor(x / 32), Math.floor(y / 32)], [4, ...cellOfTarget]); }
+  }
+  assert.ok(stood > 18, `stood ${stood} of 25`);
+  const { x, y } = p;
+  tick(2000);
+  assert.ok(p.x !== x || p.y !== y, "still there");
+  assert.equal(kindAt(k, cols, p.x, p.y), WALK);
+  // Neither held, scared nor waiting at a crosswalk.
+  c.flee(p, p.x - 5, p.y, 3000);
+  c.look(p, 0, 0, 500);
+  assert.equal(p.wait, 0);
+  c.hold(p);
+  c.look(p, 0, 0, 500);
+  assert.equal(p.wait, 0);
+  c.release(p); p.curb = 5;
+  c.look(p, 0, 0, 500);
+  assert.equal(p.wait, 0);
+  // Nor anybody in the street, who would stay in it: let go there, or crossing.
+  const zebra = promenade(["####..####", "wwwwXXwwww", "wwwwXXwwww", "####..####"]);
+  for (const y of [16, 48]) {
+    put(zebra.c, zebra.p, 150, y); zebra.c.release(zebra.p);
+    for (let t = 0; t < 4000 && kindAt(zebra.k, zebra.cols, zebra.p.x, zebra.p.y) !== WALK; t += 16) { zebra.c.look(zebra.p, 300, 48, 1000); zebra.tick(16); }
+    assert.equal(kindAt(zebra.k, zebra.cols, zebra.p.x, zebra.p.y), WALK, "stands in the street");
+  }
 });
 
 test("everybody appears with full energy and no pose", () => {
