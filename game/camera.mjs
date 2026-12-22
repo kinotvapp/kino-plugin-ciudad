@@ -3,7 +3,9 @@
 export const FOV_DEG = 28;
 export const FOV = FOV_DEG * Math.PI / 180;
 const raise = (z) => z * Math.tan(Math.PI / 6) / Math.tan(FOV / 2);
-export const Z_WALK = raise(292), Z_RUN = 900;
+export const Z_WALK = raise(292), Z_RUN = 900, Z_DRIVE = 1000;
+/** At the wheel the camera goes ahead of the car by what it drives in so many seconds. */
+export const LEAD_S = 0.35;
 export const KINO_SIZE = 32;
 /** Sprite size that keeps Kino the same on screen as the camera rises. */
 export const kinoDrawSize = (camZ) => KINO_SIZE * camZ / Z_WALK;
