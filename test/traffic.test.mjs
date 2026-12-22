@@ -859,3 +859,22 @@ test("parked: one that appears past a green light: the junction is given back, a
   }
   assert.ok(straight >= 3, `going straight on ${straight}`);
 });
+
+// shortcut: the strip in the middle of an avenue three cells wide is not used to go round (drivers wait, or turn off before)
+test("parked: on an avenue with a strip between its lanes nobody goes round; drivers turn off before", () => {
+  const on = (x) => x === 4 || x === 5 || x === 34 || x === 35, rd = (c, r) => c >= 0 && r >= 0 && c < LONG && r < LONG && ((c >= 4 && c <= 6) || c === 34 || c === 35 || on(r));
+  const L = buildLanes(LONG, LONG, rd), S = buildSignals(L, LONG, LONG, () => false);
+  assert.ok(L.at(4, 20, 2) >= 0 && L.at(6, 20, 0) >= 0 && L.at(5, 20, 0) < 0);
+  const tr = createTraffic({ lanes: L, tile: T, vehicles: taxi, count: 14, seed: 5, signals: S });
+  tr.setParked([inLane(20)]);
+  let came = 0;
+  const was = new Uint8Array(14);
+  drive(tr, 180000, (t) => tr.cars.forEach((c, i) => {
+    assert.ok(!c.placed || (!out(c) && apart(c, boxOf(inLane(20))) > 0));
+    const here = c.placed && c.tx === 4 * T + 16 && c.y > 8 * T && c.y < 12 * T;
+    if (here && !was[i] && t > 20000) came++;
+    was[i] = here;
+  }));
+  assert.equal(came, 0);
+  assert.equal(tr.stats.breakerFires, 0);
+});
