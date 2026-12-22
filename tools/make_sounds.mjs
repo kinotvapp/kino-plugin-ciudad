@@ -95,12 +95,13 @@ for (let pass = 0; pass < 2; pass++) {
   for (const j of jobs.filter((q) => q[0].startsWith('step-'))) { j[6] *= 0.06 / outRms(j[0]); encode(...j); }
 }
 
-// ambience: last 1 s crossfades into the first 1 s so the loop has no seam
+// ambience: a 12 s loop decoded into the bank like the effects (no media element: see the sound design, Ruling). The
+// first 13 s are cut and their last 1 s crossfades into the first 1 s, so the loop has no seam.
 {
-  const src = s('latin_city_ambience_loop.mp3'), L = decode(src).length / R, X = 1;
+  const src = s('latin_city_ambience_loop.mp3'), X = 1, L = Math.min(decode(src).length / R, 12 + X);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', src, '-filter_complex',
     `[0]atrim=${X}:${L - X},asetpts=N/SR/TB[b];[0]atrim=${L - X}:${L},asetpts=N/SR/TB[t];[0]atrim=0:${X},asetpts=N/SR/TB[h];[t][h]acrossfade=d=${X}[x];[b][x]concat=n=2:v=0:a=1`,
-    '-ac', '1', '-ar', String(R), '-b:a', '32k', p(new URL('ambience.mp3', OUT))]);
+    '-ac', '1', '-ar', String(R), '-b:a', '48k', p(new URL('ambience.mp3', OUT))]);
 }
 
 const manifest = [], report = [];

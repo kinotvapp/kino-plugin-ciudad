@@ -1,14 +1,15 @@
-// Kino Ciudad's sound engine: the kit's sound() bank (street effects decoded from sounds/, TV sounds made in code),
-// positional play (pan, gain, playback-rate ramp) with an 8-voice cap, and the city ambience streamed through the
-// kit's audio() music channel (a media element: never decoded) with a level the play scene sets every frame.
+// Kino Ciudad's sound engine: the kit's sound() bank (street effects and the city ambience decoded from sounds/, TV
+// sounds made in code), positional play (pan, gain, playback-rate ramp) with an 8-voice cap, and the ambience as a looping
+// buffer with a level the play scene sets every frame. No media element: on Android, Chromium's media focus for an
+// <audio> takes Kino's game audio focus away for good (see docs/2026-12-22-sound-design.md, Ruling).
 import { sound } from "./kit/engine.mjs";
-import { audio } from "./kit/audio.mjs";
 
-export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps the effects ~1.4 MB in memory
-const FILES = ["passby-car", "passby-bus", "passby-moto", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2"];
+export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~2.5 MB in memory
+const FILES = ["passby-car", "passby-bus", "passby-moto", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience"];
 /** Code-made TV sounds and their lengths in seconds. */
 export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
+const AMB_FADE = 0.8, DUCK = 0.3; // s; master gain while another app ducks us
 
 // 22.05 kHz if the WebView takes it, else its default rate; null with no Web Audio at all
 const newContext = () => {
@@ -25,7 +26,7 @@ const silent = () => {
   return api;
 };
 
-export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fetchBytes, createElement, base = "sounds/", maxVoices = 8 } = {}) {
+export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fetchBytes, base = "sounds/", maxVoices = 8 } = {}) {
   if (!ac) return silent();
   // What the debug HUD shows (see audio-diag.mjs); a failed file is recorded by name.
   const diag = { bank: "pending", bankErr: "", started: 0, ambErr: "", focus: "", unlocked: false };
@@ -33,13 +34,39 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
   const tracked = async (u) => { try { return await getBytes(u); } catch (e) { diag.bankErr = `${u}: ${e && e.message || e}`; throw e; } };
   const bank = sound(Object.fromEntries(FILES.map((n) => [n, `${base}${n}.mp3`])), { kino, audio: ac, fetchBytes: tracked });
   for (const [name, s] of Object.entries(TV)) bank.buffers[name] = tvSound(ac, name, s);
-  let amb = null, ambLevel = -1, wantAmb = false;
-  const element = createElement || ((u) => { const a = new Audio(u); a.preload = "auto"; return a; });
-  const ch = audio(bank, { kino, music: { ambience: `${base}ambience.mp3` }, createElement: (u) => { ambLevel = -1; amb = element(u); amb.addEventListener?.("error", () => { diag.ambErr = "element error " + (amb.error?.code ?? ""); }); return amb; } });
-  kino?.app?.onAudioFocus?.((e) => { diag.focus = e && e.focus || ""; });
+  const out = bank.master || ac.destination;
+  // ambience: per start a looping source -> its fade gain; then one level gain (cars near) -> master
+  const ambLevel = ac.createGain(); ambLevel.connect(out);
+  let amb = null, ambFade = null, level = -1, wantAmb = false, focusLost = false, ducked = false;
+  const applyMaster = () => { if (bank.master) bank.master.gain.value = bank.muted ? 0 : ducked ? DUCK : 1; };
+  bank.onMute = applyMaster;
+  const ambOn = () => {
+    const b = bank.buffers.ambience;
+    if (amb || !wantAmb || bank.muted || focusLost || !b) return;
+    const t = ac.currentTime;
+    amb = ac.createBufferSource(); amb.buffer = b; amb.loop = true;
+    ambFade = ac.createGain(); ambFade.gain.setValueAtTime(0, t); ambFade.gain.linearRampToValueAtTime(1, t + AMB_FADE);
+    amb.connect(ambFade); ambFade.connect(ambLevel);
+    amb.start(0);
+  };
+  const ambOff = (fade) => {
+    if (!amb) return;
+    const t = ac.currentTime, src = amb, g = ambFade;
+    amb = ambFade = null;
+    if (fade) { g.gain.cancelScheduledValues?.(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + AMB_FADE); }
+    src.onended = () => g.disconnect();
+    try { src.stop(fade ? t + AMB_FADE : 0); } catch { /* already stopped */ }
+  };
+  // Kino forwards Android audio focus: another app taking it suspends us until focus comes back or the player touches
+  // the game again; a duck lowers everything.
+  kino?.app?.onAudioFocus?.((e) => {
+    const f = diag.focus = e && e.focus || "";
+    if (f === "loss" || f === "transient") { focusLost = true; diag.unlocked = false; ac.suspend?.(); }
+    else if (f === "duck") { ducked = true; applyMaster(); }
+    else if (f === "gain") { focusLost = false; ducked = false; applyMaster(); ac.resume?.(); ambOn(); }
+  });
   const voices = [];
   const drop = (v) => { const k = voices.indexOf(v); if (k >= 0) voices.splice(k, 1); };
-  const ambOn = () => { if (wantAmb && !bank.muted) ch.music.play("ambience", { loop: true, fadeMs: 800 }); };
   const api = {
     bank, buffers: bank.buffers,
     get muted() { return bank.muted; },
@@ -47,7 +74,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
     /** o: { pan0, pan1 (pan swept over the clip), gain, rate0, rate1 (playback rate ramped over the clip) }. */
     play(name, o = FLAT) {
       const b = bank.buffers[name];
-      if (bank.muted || !b) return;
+      if (bank.muted || focusLost || !b) return;
       ac.resume?.();
       if (voices.length >= maxVoices) { // drop the quietest; the oldest among equals
         let q = voices[0];
@@ -72,32 +99,32 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
       src.start(0);
       diag.started++;
     },
-    /** First real touch: resume the context and start the ambience if it should be playing (a no-op after the first call). */
+    /** A real touch: resume the context and start the ambience if it should play. Again after a focus loss, else a no-op. */
     unlock() {
-      if (diag.unlocked) return;
-      diag.unlocked = true;
+      if (diag.unlocked && !focusLost) return;
+      diag.unlocked = true; focusLost = false;
       try { ac.resume?.()?.catch?.((e) => { diag.ambErr = "resume " + (e && e.message || e); }); } catch (e) { diag.ambErr = "resume " + (e && e.message || e); }
-      if (amb && wantAmb && !bank.muted) try { amb.play()?.catch?.((e) => { diag.ambErr = "play " + (e && e.message || e); }); } catch (e) { diag.ambErr = "play " + (e && e.message || e); }
+      ambOn();
     },
     diagState: () => ({
       ctx: ac.state || "?", sr: ac.sampleRate || 0, bank: diag.bank, bankErr: diag.bankErr, buffers: Object.keys(bank.buffers).length - Object.keys(TV).length,
-      voices: voices.length, started: diag.started, amb: amb ? (diag.ambErr.startsWith("element") ? "error" : amb.paused ? "paused" : "playing") : "none",
-      ambReady: amb ? amb.readyState ?? "?" : 0, ambErr: diag.ambErr, muted: bank.muted, focus: diag.focus,
+      voices: voices.length, started: diag.started, amb: amb ? "playing" : bank.buffers.ambience ? "stopped" : "none",
+      ambReady: bank.buffers.ambience ? "buf" : "-", ambErr: diag.ambErr, muted: bank.muted, focus: diag.focus,
     }),
     /** Stops every effect still playing (leaving the play scene). */
     stopAll() { for (const v of voices.splice(0)) try { v.src.stop(); } catch { /* already ended */ } },
-    /** Starts (true) or fades out (false) the city ambience. */
-    ambience(on) { wantAmb = on; if (on) ambOn(); else { ch.music.stop(800); amb = null; } },
-    /** Ambience level 0..1 (the stream element's volume; the music channel volume stays the player's). */
-    ambienceLevel(v) { if (amb && ch.music.name && Math.abs(v - ambLevel) > 0.01) amb.volume = ambLevel = v; }, // a media-element write per change, not per frame
+    /** Starts (true) or fades out (false) the city ambience; it starts once its buffer is decoded. */
+    ambience(on) { wantAmb = on; if (on) ambOn(); else ambOff(true); },
+    /** Ambience level 0..1 (cars near): written to its gain only when it moves by more than 0.01. */
+    ambienceLevel(v) { if (Math.abs(v - level) > 0.01) ambLevel.gain.value = level = v; },
     setMuted(v) {
       const done = bank.setMuted(v);
-      if (v) { ch.music.stop(); amb = null; } else ambOn(); // no silent stream decoding in the background
+      if (v) { api.stopAll(); ambOff(false); } else ambOn();
       return done;
     },
   };
-  // the saved mute is only known once the kit has read it: an ambience started before that stops here
-  api.ready = bank.ready.then(() => ch.ready).then(() => { if (bank.muted && amb) { ch.music.stop(); amb = null; } return api; });
+  // the saved mute is known once the kit has read it, and the ambience once decoded: start it now if it is wanted
+  api.ready = bank.ready.then(() => { applyMaster(); ambOn(); return api; });
   api.ready.then(() => { diag.bank = "ok"; }, (e) => { diag.bank = "error"; diag.bankErr ||= String(e && e.message || e); });
   return api;
 }

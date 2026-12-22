@@ -192,8 +192,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 20416,
-      "sha256": "cf446375083cf430ae7f55664869d9232d96f5d69d5bfa65e2e632119678a473"
+      "bytes": 20445,
+      "sha256": "69a7b211a950fd5d6860ac6129bc8618e7e915ba1681907e9912c4c54801adfb"
     },
     {
       "path": "game/res-scale.mjs",
@@ -202,8 +202,8 @@
     },
     {
       "path": "game/sfx.mjs",
-      "bytes": 8838,
-      "sha256": "55e70853821a2ef0792067e2d6f074b1457e81fc2085dbb1f8449c293e42f1c6"
+      "bytes": 9876,
+      "sha256": "81f14d72fe5d00e996540a6e414368520bb449d9f1067ef0b0d7e4f9f8a1a823"
     },
     {
       "path": "game/signals.mjs",
@@ -217,8 +217,8 @@
     },
     {
       "path": "game/sounds/ambience.mp3",
-      "bytes": 112448,
-      "sha256": "2a96c83e571323dc4cd9d57733ab73ccde108e105fc83e4b3b76654282779d62"
+      "bytes": 72637,
+      "sha256": "e76f1bb8d1f7912d60305e93ea55952a44f717a49ee6ee4d0dc047547200e3d9"
     },
     {
       "path": "game/sounds/brake.mp3",
@@ -242,8 +242,8 @@
     },
     {
       "path": "game/sounds/manifest.json",
-      "bytes": 2224,
-      "sha256": "76498376cdb956978a2f319d7b851a780dc9700da726cfb70576afba488df52b"
+      "bytes": 2223,
+      "sha256": "a3eba53f2735705a44b7f3220140a6b201ef0bab4918d13b5909024f14538b89"
     },
     {
       "path": "game/sounds/passby-bus.mp3",

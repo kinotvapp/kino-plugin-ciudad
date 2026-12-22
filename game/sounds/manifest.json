@@ -83,10 +83,10 @@
   {
     "name": "ambience",
     "file": "ambience.mp3",
-    "duration": 28,
-    "bytes": 112448,
-    "peakDb": -11.5,
-    "rmsDb": -25.5,
-    "sha256": "2a96c83e571323dc4cd9d57733ab73ccde108e105fc83e4b3b76654282779d62"
+    "duration": 12,
+    "bytes": 72637,
+    "peakDb": -11.4,
+    "rmsDb": -25.2,
+    "sha256": "e76f1bb8d1f7912d60305e93ea55952a44f717a49ee6ee4d0dc047547200e3d9"
   }
 ]

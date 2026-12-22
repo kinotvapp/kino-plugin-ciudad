@@ -41,7 +41,7 @@ const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() 
 const assets = await loadAssets({ images: { sheet: "sprites/sheet.png" } });
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
-for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { once: true, passive: true }); // a real gesture: resume the context, start the ambience
+for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)
 const manager = scenes({ size: () => view });
 const FADE = { type: "fade", duration: 250 };
 // Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino (the app never opens the page with a query).

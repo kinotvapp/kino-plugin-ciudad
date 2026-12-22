@@ -23,16 +23,26 @@ size).
 - The originals stay in `tools/sounds/` (not shipped). A tool (ffmpeg) writes the shipped files to `game/sounds/`:
   mono, 22.05 kHz, ~48 kbps; pass-bys trimmed to ~3 s around the loudest moment; horns and brake trimmed of silence
   (bus horn ~1.5 s); footsteps two single steps of ~0.3 s.
-- The ambience is NOT decoded into memory: it streams through the kit's music channel (`audio()` in
-  `game/kit/audio.mjs`, a media element). Mono, ~32 kbps.
-- Budget: shipped sound files <= 350 KB in total; decoded effects <= 1.5 MB (sum of duration x 22 050 x 4 bytes).
+- The ambience is a seamless ~12 s mono loop (the end crossfaded into the start), 22.05 kHz, ~48 kbps, decoded into the
+  bank like the effects and played as a looping buffer source with its own gain (see Ruling). No media element.
+- Budget: shipped sound files <= 350 KB in total; decoded total (effects, ambience and the code-made TV sounds) <= 2.5 MB
+  (sum of duration x 22 050 x 4 bytes; the AudioContext is created at 22.05 kHz).
 - At most 8 effects at once; the quietest/oldest is dropped.
 
 ## Reuse
 
-The kit's `sound()` (engine.mjs) for the effect bank, mute persisted in kino.storage, pause/resume with the app;
-`audio()` (audio.mjs) for the ambience stream, audio focus and volumes. Code-made sounds are written straight into the
-bank's buffers. A "Sonido: sí / no" toggle on the title screen (t({es, en})).
+The kit's `sound()` (engine.mjs) for the bank (effects and ambience), mute persisted in kino.storage, pause/resume with
+the app. Code-made sounds are written straight into the bank's buffers. `game/sfx.mjs` handles audio focus itself. A "Sonido: sí / no" toggle on the title screen (t({es, en})).
+
+## Ruling (2026-12-22): no media element for the ambience
+
+On the Redmi the first build was silent: `ctx:running`, every buffer decoded, the ambience element paused, focus `loss`,
+and Android showed no active audio track. Kino requests GAME audio focus when the screen starts
+(`WebScreenHost.kt` `syncAudioFocus`, `WebAudioFocus.kt`). The page's own `<audio>` makes Chromium request media focus,
+which takes the focus from Kino's request (AUDIOFOCUS_LOSS, permanent). Kino forwards `loss`, and the kit's `audio()`
+pauses the music until a `gain` that never comes. So the ambience no longer uses a media element: it is a decoded loop
+(~12 s, 22.05 kHz), and the decoded budget goes from 1.5 MB to 2.5 MB. `sfx.mjs` follows Kino's focus events:
+`loss`/`transient` suspend the AudioContext until `gain` or the next touch, `duck` lowers the master gain to 0.3.
 
 ## Approaches
 

@@ -4,6 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { mp3Info } from './mp3-info.mjs';
+import { TV } from '../game/sfx.mjs';
 
 const dir = new URL('../game/sounds/', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'));
@@ -13,7 +14,7 @@ const WINDOWS = [
   ['passby-car', 2.6, 3.4], ['passby-bus', 2.6, 3.4], ['passby-moto', 2.6, 3.4],
   ['horn-car', 0.3, 1.2], ['horn-bus', 1.0, 1.6], ['horn-moto', 0.2, 0.6],
   ['brake', 0.5, 1.7], ['step-1', 0.2, 0.4], ['step-2', 0.2, 0.4],
-  ['ambience', 25, 30],
+  ['ambience', 11.5, 12.5],
 ];
 
 test('every expected sound is in the manifest and on disk, duration in window', () => {
@@ -35,9 +36,10 @@ test('shipped files <= 350 KB in total', () => {
   assert.ok(total <= 350 * 1024, 'total ' + total);
 });
 
-test('decoded effects (ambience streams) <= 1.5 MB', () => {
-  const est = manifest.filter((m) => m.name !== 'ambience').reduce((s, m) => s + m.duration * 22050 * 4, 0);
-  assert.ok(est <= 1.5 * 1024 * 1024, 'decoded ' + est);
+test('decoded at 22.05 kHz: files (ambience included) plus code-made TV sounds <= 2.5 MB', () => {
+  const secs = manifest.reduce((s, m) => s + m.duration, 0) + Object.values(TV).reduce((s, d) => s + d, 0);
+  const est = secs * 22050 * 4;
+  assert.ok(est <= 2.5 * 1024 * 1024, 'decoded ' + est);
 });
 
 test('the duplicate bus original is not kept', () => {

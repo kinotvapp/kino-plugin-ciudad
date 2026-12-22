@@ -1,5 +1,5 @@
 // The sound engine over a fake Web Audio context: file bank through the kit, code-made TV sounds, the 8-voice cap,
-// the ambience streamed through a media element, and mute persisted by the kit.
+// the ambience looping in a buffer (never a media element), audio focus, and mute persisted by the kit.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSfx, SR, TV } from "../game/sfx.mjs";
@@ -16,25 +16,34 @@ function fakeContext({ panner = true } = {}) {
       ac.sources.push(s); return s;
     },
     createBuffer(ch, length, sampleRate) { const d = new Float32Array(length); return { numberOfChannels: ch, length, sampleRate, duration: length / sampleRate, getChannelData: () => d }; },
-    async decodeAudioData(bytes) { ac.decoded.push(bytes.url); return ac.createBuffer(1, 2205, SR); },
+    async decodeAudioData(bytes) { ac.decoded.push(bytes.url); return { ...ac.createBuffer(1, 2205, SR), url: bytes.url }; },
     createMediaElementSource(el) { ac.media.push(el); return node(); },
-    resume() {}, suspend() {},
+    state: "running", resumes: 0, suspends: 0,
+    resume() { ac.resumes++; ac.state = "running"; }, suspend() { ac.suspends++; ac.state = "suspended"; },
   };
   if (panner) ac.createStereoPanner = () => node({ pan: param(0) });
   return ac;
 }
-const fakeKino = (store = new Map()) => ({ storage: { get: async (k) => store.get(k) ?? null, set: async (k, v) => { store.set(k, v); } }, app: {} });
-const fakeElement = (url) => ({ url, loop: false, volume: 1, playing: false, play() { this.playing = true; return Promise.resolve(); }, pause() { this.playing = false; } });
-const make = (o = {}) => {
-  const ac = fakeContext(o), kino = o.kino || fakeKino(), els = [];
-  const sfx = createSfx({ kino, audio: ac, fetchBytes: async (url) => ({ url }), createElement: (u) => { const e = fakeElement(u); els.push(e); return e; } });
-  return { ac, sfx, els, kino };
+const fakeKino = (store = new Map()) => {
+  const k = { focus: null, storage: { get: async (key) => store.get(key) ?? null, set: async (key, v) => { store.set(key, v); } }, app: { onAudioFocus(f) { k.focus = f; } } };
+  return k;
 };
+const make = (o = {}) => {
+  const ac = fakeContext(o), kino = o.kino || fakeKino();
+  const sfx = createSfx({ kino, audio: ac, fetchBytes: async (url) => ({ url }) });
+  return { ac, sfx, kino };
+};
+const ambSources = (ac) => ac.sources.filter((s) => s.buffer?.url === "sounds/ambience.mp3");
+// no media element anywhere: on Android its media focus takes Kino's game focus away for good
+const savedAudio = globalThis.Audio;
+let audioElements = 0;
+test.before(() => { globalThis.Audio = function () { audioElements++; }; });
+test.after(() => { globalThis.Audio = savedAudio; assert.equal(audioElements, 0, "an Audio element was created"); });
 
-test("decodes every effect file but not the ambience", async () => {
+test("decodes every effect file and the ambience", async () => {
   const { ac, sfx } = make();
   await sfx.ready;
-  assert.deepEqual(ac.decoded.sort(), ["brake", "horn-bus", "horn-car", "horn-moto", "passby-bus", "passby-car", "passby-moto", "step-1", "step-2"].map((n) => `sounds/${n}.mp3`));
+  assert.deepEqual(ac.decoded.sort(), ["ambience", "brake", "horn-bus", "horn-car", "horn-moto", "passby-bus", "passby-car", "passby-moto", "step-1", "step-2"].map((n) => `sounds/${n}.mp3`));
 });
 
 test("code-made TV sounds have the right lengths and are not silent or clipped", () => {
@@ -82,39 +91,77 @@ test("at most 8 voices: the quietest goes first, the oldest among equals", async
   assert.equal(sfx.voices, 7, "a voice that ends frees its slot");
 });
 
-test("the ambience streams through a media element with a settable level", async () => {
-  const { ac, sfx, els } = make();
+test("the ambience loops in a buffer source with a fade-in and a settable level, never a media element", async () => {
+  const { ac, sfx } = make();
+  sfx.ambience(true); // asked before the buffer is decoded: starts once it is
+  assert.equal(ambSources(ac).length, 0);
   await sfx.ready;
-  sfx.ambience(true);
-  assert.equal(els.length, 1);
-  assert.equal(els[0].url, "sounds/ambience.mp3");
-  assert.ok(els[0].loop && els[0].playing);
-  assert.equal(ac.media[0], els[0]);
+  const [src] = ambSources(ac), fade = src.connected[0], level = fade.connected[0];
+  assert.ok(src.started && src.loop);
+  assert.deepEqual(fade.gain.ramps.at(-1)[0], 1, "fades in");
+  assert.equal(level.connected[0], sfx.bank.master);
   sfx.ambienceLevel(0.4);
-  assert.equal(els[0].volume, 0.4);
+  assert.equal(level.gain.value, 0.4);
   sfx.ambienceLevel(0.405);
-  assert.equal(els[0].volume, 0.4, "a change under 0.01 is not written");
+  assert.equal(level.gain.value, 0.4, "a change under 0.01 is not written");
   sfx.ambienceLevel(0.42);
-  assert.equal(els[0].volume, 0.42);
+  assert.equal(level.gain.value, 0.42);
+  sfx.ambience(true);
+  assert.equal(ambSources(ac).length, 1, "one loop at a time");
   sfx.ambience(false);
-  sfx.ambienceLevel(0.9); // no element playing: ignored
+  assert.ok(src.stopped);
+  assert.equal(fade.gain.ramps.at(-1)[0], 0, "fades out");
+  assert.equal(ac.media.length, 0);
+  assert.equal(sfx.diagState().amb, "stopped");
 });
 
 test("mute persists through the kit and silences effects and ambience", async () => {
-  const store = new Map(), { ac, sfx, els } = make({ kino: fakeKino(store) });
+  const store = new Map(), { ac, sfx } = make({ kino: fakeKino(store) });
   await sfx.ready;
   sfx.ambience(true);
   await sfx.setMuted(true);
   assert.equal(store.get("kit.muted"), "1");
-  assert.equal(els[0].playing, false, "the stream stops while muted");
+  assert.ok(ambSources(ac)[0].stopped, "the loop stops while muted");
+  assert.equal(sfx.bank.master.gain.value, 0);
   const n = ac.sources.length;
   sfx.play("zap");
   assert.equal(ac.sources.length, n);
   const again = make({ kino: fakeKino(store) });
+  again.sfx.ambience(true);
   await again.sfx.ready;
   assert.equal(again.sfx.muted, true);
+  assert.equal(ambSources(again.ac).length, 0, "a saved mute never starts the loop");
   await sfx.setMuted(false);
-  assert.equal(els.at(-1).playing, true, "the wanted ambience comes back");
+  assert.equal(ambSources(ac).length, 2, "the wanted ambience comes back");
+  assert.equal(sfx.bank.master.gain.value, 1);
+});
+
+test("audio focus: a loss suspends until gain or a touch, a duck lowers the master", async () => {
+  const kino = fakeKino(), { ac, sfx } = make({ kino });
+  await sfx.ready;
+  sfx.ambience(true);
+  kino.focus({ focus: "loss" });
+  assert.equal(ac.state, "suspended");
+  const n = ac.sources.length;
+  sfx.play("zap");
+  assert.equal(ac.sources.length, n, "no effect (and no resume) while another app has focus");
+  assert.equal(ac.state, "suspended");
+  kino.focus({ focus: "gain" });
+  assert.equal(ac.state, "running");
+  sfx.play("zap");
+  assert.equal(ac.sources.length, n + 1);
+  kino.focus({ focus: "duck" });
+  assert.equal(sfx.bank.master.gain.value, 0.3);
+  kino.focus({ focus: "gain" });
+  assert.equal(sfx.bank.master.gain.value, 1);
+  kino.focus({ focus: "transient" });
+  assert.equal(ac.state, "suspended");
+  sfx.unlock();
+  assert.equal(ac.state, "running", "the first touch after a loss resumes");
+  assert.equal(ambSources(ac).length, 1, "the same loop carries on");
+  const r = ac.resumes;
+  sfx.unlock();
+  assert.equal(ac.resumes, r, "later touches do nothing");
 });
 
 test("stopAll stops every playing effect", async () => {
@@ -132,7 +179,7 @@ test("a refused 22.05 kHz context falls back to the default one; no Web Audio ma
   const made = [];
   globalThis.AudioContext = class { constructor(o) { if (o) throw new Error("rate"); const c = fakeContext(); made.push(c); return c; } };
   const kino = fakeKino();
-  const sfx = createSfx({ kino, fetchBytes: async (url) => ({ url }), createElement: fakeElement });
+  const sfx = createSfx({ kino, fetchBytes: async (url) => ({ url }) });
   await sfx.ready;
   assert.equal(made.length, 1);
   sfx.play("zap");

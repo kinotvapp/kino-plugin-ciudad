@@ -18,25 +18,27 @@ test("formats every field on one line", () => {
 const node = () => ({ connect: (n) => n, disconnect() {}, gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} } });
 const fakeCtx = () => ({ state: "suspended", sampleRate: 22050, currentTime: 0, destination: node(), resumes: 0,
   createGain: node, createBuffer: (c, n, sr) => ({ duration: n / sr, getChannelData: () => new Float32Array(n) }),
-  decodeAudioData: async () => ({ duration: 1 }), createMediaElementSource: node, resume() { this.resumes++; return Promise.resolve(); }, suspend() {} });
+  decodeAudioData: async () => ({ duration: 1 }), resume() { this.resumes++; return Promise.resolve(); }, suspend() {},
+  starts: 0, createBufferSource() { const c = this; return { ...node(), start() { c.starts++; }, stop() {} }; } });
 const kino = () => ({ storage: { get: async () => null, set: async () => {} }, app: {} });
 
-test("unlock resumes the context and starts the ambience once", async () => {
-  const ac = fakeCtx(), plays = [];
-  const sfx = createSfx({ kino: kino(), audio: ac, fetchBytes: async () => ({}), createElement: () => ({ paused: true, readyState: 0, play() { plays.push(1); return Promise.resolve(); }, pause() {} }) });
+test("unlock resumes the context once; the ambience loop is one buffer source", async () => {
+  const ac = fakeCtx();
+  const sfx = createSfx({ kino: kino(), audio: ac, fetchBytes: async () => ({}) });
   await sfx.ready;
   sfx.ambience(true);
-  const before = { r: ac.resumes, p: plays.length };
+  const r = ac.resumes;
   sfx.unlock(); sfx.unlock();
-  assert.equal(ac.resumes, before.r + 1);
-  assert.equal(plays.length, before.p + 1);
-  assert.equal(sfx.diagState().bank, "ok");
-  assert.equal(sfx.diagState().buffers, 9);
+  assert.equal(ac.resumes, r + 1);
+  assert.equal(ac.starts, 1);
+  const d = sfx.diagState();
+  assert.equal(d.bank, "ok");
+  assert.equal(d.buffers, 10);
+  assert.equal(d.amb, "playing");
 });
 
-test("a failing file is named in the bank error and a refused play is recorded", async () => {
-  const sfx = createSfx({ kino: kino(), audio: fakeCtx(), fetchBytes: async (u) => { if (u.includes("brake")) throw new Error("HTTP 404"); return {}; },
-    createElement: () => ({ paused: true, play: () => Promise.reject(new Error("NotAllowedError")), pause() {} }) });
+test("a failing file is named in the bank error", async () => {
+  const sfx = createSfx({ kino: kino(), audio: fakeCtx(), fetchBytes: async (u) => { if (u.includes("brake")) throw new Error("HTTP 404"); return {}; } });
   await sfx.ready.catch(() => {});
   await new Promise((r) => setTimeout(r, 0));
   const d = sfx.diagState();
