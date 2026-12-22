@@ -273,7 +273,7 @@ test("the afraid and the angry are won back slowly: an apology a day, and it ope
   for (let day = 0; day < 4; day++) {
     c.clock.ms += DAY;
     const talk = talkWith(p, c), turn = talk.open(), i = pickKind(turn, "sorry");
-    if (i >= 0) { const next = await after(talk, i); if (pickKind(next, "topic") >= 0) { opened++; await after(talk, pickKind(next, "topic")); } }
+    if (i >= 0) { const next = await after(talk, i); assert.ok(day || pickKind(next, "topic") >= 0, "the scared one talks at once"); if (pickKind(next, "topic") >= 0) { opened++; await after(talk, pickKind(next, "topic")); } }
     talk.leave();
     const again = talkWith(p, c), second = again.open();
     assert.equal(pickKind(second, "sorry"), -1, "once a day");
@@ -288,6 +288,7 @@ test("the afraid and the angry are won back slowly: an apology a day, and it ope
     PASTS.robbed(city_.memory, x);
     const talk = talkWith(x, city_), turn = talk.open(), next = await after(talk, pickKind(turn, "sorry"));
     assert.ok(city_.memory.of(x.id).some((e) => e.what === "apologised"));
+    if (next.state !== "over") assert.ok(pickKind(next, "topic") >= 0 && pickKind(next, "why") < 0, "an apology that is taken opens the conversation");
     if (next.state === "over") { denied++; assert.ok(next.after); assert.ok(!city_.memory.of(x.id).some((e) => e.what === "talked")); }
   }
   assert.ok(denied > 10 && denied < 50, `${denied} of 60 deny`);
