@@ -1097,13 +1097,17 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     }
     // Nor a bus or truck into a street that it can only leave by a right turn at whose corner the line behind a parked thing ends: it swings
     // over the last one there, who waits for the lane that it is in. Shutting one may leave another with its right turn only: until none is.
-    for (let before = -1, shut = 0; shut !== before;) {
-      before = shut;
-      for (const t of things) for (const [c, r] of t.cells) for (let d = 0; d < 4; d++) {
-        const s = lineEnds(c, r, d), e = s < 0 ? -1 : straightNext(s);
-        if (e < 0 || !inJ[cellOf(e)] || avoid[s] & HEAVY) continue;
-        const on = signals.exitOf(e, 0);
-        if (on < 0 || avoid[on] & HEAVY) { spread(s, HEAVY); shut++; }
+    const ends = new Set();
+    for (const t of things) for (const [c, r] of t.cells) for (let d = 0; d < 4; d++) if (lanes.at(c, r, d) >= 0) {
+      const s = lineEnds(c, r, d);
+      if (s >= 0 && !inJ[cellOf(s)] && straightNext(s) >= 0 && inJ[cellOf(straightNext(s))]) ends.add(s); // spread marks none in a junction
+    }
+    for (let more = true; more;) {
+      more = false;
+      for (const s of ends) {
+        const on = signals.exitOf(straightNext(s), 0);
+        if (avoid[s] & HEAVY || (on >= 0 && !(avoid[on] & HEAVY))) continue;
+        spread(s, HEAVY); more = true;
       }
     }
     // routes drawn before: again from the first stop line not passed yet

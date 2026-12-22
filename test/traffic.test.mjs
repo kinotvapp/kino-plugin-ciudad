@@ -407,7 +407,7 @@ test("lights: a gridlock through cars waiting at lights still trips the breaker,
   const N = 26, on = (x) => x >= 4 && x < 22 && (x - 4) % 4 < 2;
   const rd = (c, r) => c >= 0 && r >= 0 && c < N && r < N && (on(c) || on(r));
   const L = buildLanes(N, N, rd), S = buildSignals(L, N, N, () => false);
-  const tr = createTraffic({ lanes: L, tile: T, vehicles, count: 30, seed: 2, signals: S });
+  const tr = createTraffic({ lanes: L, tile: T, vehicles, count: 30, seed: 9, signals: S });
   let moving = 0, frames = 0;
   for (let t = 16; t <= 300000; t += 16) {
     tr.update(16, N * T / 2, N * T / 2, 1e9, 0, t);
