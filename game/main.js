@@ -98,7 +98,7 @@ const play = (() => {
   let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, noiseI = 0, face = null;
   const noise = [], sounds = createSoundEvents({ tile: TILE });
   // Mutated in place: Kino at his centre, what the camera shows and where people live.
-  const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false, alive: true };
+  const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false, alive: true, dir: 0 };
   const seen = { x: 0, y: 0, w: 0, h: 0 }, area = { x: 0, y: 0, w: 0, h: 0 };
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
   // Reused: loud things the pigeons hear, a sound's place, where the foe's bar goes.
@@ -294,11 +294,13 @@ const play = (() => {
       const moving = alive && knockLeft <= 0 && !dip.sinking;
       kinoState.x = me.x + KINO_BOX / 2; kinoState.y = me.y + KINO_BOX / 2;
       kinoState.vx = moving ? state.vx : 0; kinoState.vy = moving ? state.vy : 0; kinoState.running = moving && state.running;
+      kinoState.dir = state.dir;
       around(seen, camZ, 48);
       around(area, Z_RUN, 128);
       kinoState.alive = health.phase === "alive" && !dip.sinking;
       city.citizens.update(dt, kinoState, area, seen);
       fight.update(dt, kinoState, traffic.cars);
+      if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
       for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
       if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons } = city;
@@ -423,7 +425,7 @@ const play = (() => {
   // His walking cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell, moved so that
   // his feet stay put.
   function drawKino(x, y, size) {
-    const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : fight.pose, dir = fight.dir >= 0 ? fight.dir : state.dir;
+    const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : fight.pose, dir = state.dir;
     const shade = flashLeft > 0 ? 2.5 : 1;
     if (pose === POSE.NONE) return gl.sprite(x, y, 12, size, size, state.frame, dir, shade);
     const i = dir * 5 + FIGHT_K[pose];
