@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/city.tmj",
-      "bytes": 55674,
-      "sha256": "67fec36646d84425a5ed3e1e9e5c39c24ca8420c4ea587dbb736ba5238b21856"
+      "bytes": 56035,
+      "sha256": "65eb49b3a665c2ee46f2e8c615874ef58a99bc38be3fe0895aeb897110264110"
     },
     {
       "path": "game/assets/city.tsj",
@@ -177,8 +177,8 @@
     },
     {
       "path": "game/lanes.mjs",
-      "bytes": 5420,
-      "sha256": "33e1f7caa8814afbe6bafa46354c9931ae1fa1fe39804ed570b1c41530690586"
+      "bytes": 5926,
+      "sha256": "ec246895e675e047b5dde019c60cca9d22ba5fd4c9efa385bf0a8e3b4974ae6e"
     },
     {
       "path": "game/light-cull.mjs",
@@ -187,8 +187,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 18408,
-      "sha256": "5775417d8474a0af296dac2d5cc2ac749b387b0b589de20ef94ae10f57018e57"
+      "bytes": 18022,
+      "sha256": "d6ba9836ff4573ab57c3a8c17e7a7aa5dcb1f30eb711488d4655bd0470a135f0"
     },
     {
       "path": "game/res-scale.mjs",
@@ -207,8 +207,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 30879,
-      "sha256": "90a6841ae0dfd461f2b368338b767f1809c1fdb3015d3e1d3bad0e7efe6906fe"
+      "bytes": 30265,
+      "sha256": "111b27a42e351b2e31a4f49c9bc533b8afb5aa18d6e9cefd357001b18f4517ba"
     },
     {
       "path": "game/vehicles.mjs",

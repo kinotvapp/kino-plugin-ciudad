@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneCells, DIR } from "../game/lanes.mjs";
+import { buildLanes, laneCells, laneRoad, DIR } from "../game/lanes.mjs";
 
 const grid = (rows) => {
   const f = (c, r) => rows[r]?.[c] === "#";
@@ -90,7 +90,7 @@ test("every node has next and prev and sits on a road cell", () => {
 test("City: at least 90% of asphalt cells hold a node and no node is on a building, sidewalk or lot cell", async () => {
   const url = new URL("../game/assets/city.tmj", import.meta.url);
   const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
-  const isRoad = (c, r) => { if (c < 0 || r < 0 || c >= map.cols || r >= map.rows) return false; const id = map.tileAt("ground", c, r)?.id; return (id === 0 || id === 3) && !map.tileAt("buildings", c, r); };
+  const isRoad = laneRoad(map);
   const L = buildLanes(map.cols, map.rows, isRoad);
   const lc = laneCells(L);
   let road = 0, hit = 0;
@@ -103,8 +103,7 @@ test("City: at least 90% of asphalt cells hold a node and no node is on a buildi
 test("City: no dead ends, so no U-turn links in the lane graph", async () => {
   const url = new URL("../game/assets/city.tmj", import.meta.url);
   const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
-  const isRoad = (c, r) => { if (c < 0 || r < 0 || c >= map.cols || r >= map.rows) return false; const id = map.tileAt("ground", c, r)?.id; return (id === 0 || id === 3) && !map.tileAt("buildings", c, r); };
-  const L = buildLanes(map.cols, map.rows, isRoad);
+  const L = buildLanes(map.cols, map.rows, laneRoad(map));
   const uturns = L.nodes.filter((n) => n.next.some((m) => L.nodes[m].dir === (n.dir + 2) % 4));
   assert.equal(uturns.length, 0, `${uturns.length} nodes link to the opposite direction`);
 });

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneCells } from "../game/lanes.mjs";
+import { buildLanes, laneCells, laneRoad } from "../game/lanes.mjs";
 import { makeCity } from "../tools/make_city.mjs";
 
 const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
@@ -10,7 +10,7 @@ const map = await load("../game/assets/city.tmj");
 const N = 112;
 const gid = (c, r) => map.tileAt("ground", c, r)?.id;
 const bld = (c, r) => map.tileAt("buildings", c, r);
-const isRoad = (c, r) => c >= 0 && r >= 0 && c < N && r < N && (gid(c, r) === 0 || gid(c, r) === 3) && !bld(c, r);
+const isRoad = (c, r) => c >= 0 && r >= 0 && c < N && r < N && laneRoad(map)(c, r); // lane road: no corner aprons
 
 test("deterministic", () => {
   assert.deepEqual(makeCity(7), makeCity(7));
@@ -42,8 +42,8 @@ test("outer ring is buildings", () => {
 test("every road cell is 2 or 3 wide across and straight", () => {
   // a road cell must sit in a full-length row band or column band (no staircases, no stubs)
   const colBand = new Set(), rowBand = new Set();
-  for (let c = 0; c < N; c++) if ([...Array(N).keys()].filter((r) => r > 1 && r < N - 2).every((r) => isRoad(c, r))) colBand.add(c);
-  for (let r = 0; r < N; r++) if ([...Array(N).keys()].filter((c) => c > 1 && c < N - 2).every((c) => isRoad(c, r))) rowBand.add(r);
+  for (let c = 0; c < N; c++) if ([...Array(N).keys()].filter((r) => r > 2 && r < N - 3).every((r) => isRoad(c, r))) colBand.add(c);
+  for (let r = 0; r < N; r++) if ([...Array(N).keys()].filter((c) => c > 2 && c < N - 3).every((c) => isRoad(c, r))) rowBand.add(r);
   const widths = (bands) => { const w = []; let run = 0; for (let i = 0; i <= N; i++) { if (bands.has(i)) run++; else if (run) { w.push(run); run = 0; } } return w; };
   for (const w of [...widths(colBand), ...widths(rowBand)]) assert.ok(w === 2 || w === 3, `band width ${w}`);
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (isRoad(c, r)) assert.ok(colBand.has(c) || rowBand.has(r), `stray road ${c},${r}`);
@@ -97,10 +97,13 @@ test("building floors match the design: ring is 2 floors, tallest is 8, none is 
   assert.equal(hist[1], undefined, JSON.stringify(hist));
 });
 
-test("a 2-wide ring road runs just inside the edge sidewalk on all four sides", () => {
-  for (let i = 2; i < N - 2; i++) for (const k of [2, 3, N - 4, N - 3]) {
+test("a 2-wide ring road runs inside two edge-sidewalk rows on all four sides; corner aprons are flipped asphalt", () => {
+  for (let i = 3; i < N - 3; i++) for (const k of [3, 4, N - 5, N - 4]) {
     assert.ok(isRoad(i, k), `row ${k} col ${i}`);
     assert.ok(isRoad(k, i), `col ${k} row ${i}`);
   }
-  for (let i = 1; i < N - 1; i++) for (const [c, r] of [[i, 1], [i, N - 2], [1, i], [N - 2, i]]) assert.equal(gid(c, r), 1, `edge sidewalk ${c},${r}`);
+  for (let i = 1; i < N - 1; i++) for (const [c, r] of [[i, 1], [i, N - 2], [1, i], [N - 2, i]]) assert.equal(gid(c, r), 1, `outer edge sidewalk ${c},${r}`);
+  let aprons = 0;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (map.tileAt("ground", c, r).flipH) { aprons++; assert.equal(gid(c, r), 0); assert.ok(!isRoad(c, r), "apron is not lane road"); assert.ok(c === 2 || r === 2 || c === N - 3 || r === N - 3); }
+  assert.equal(aprons, 4 * 7, "7 apron cells per corner");
 });

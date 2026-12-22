@@ -9,7 +9,7 @@ import { paintAtlas } from "./city-art.mjs";
 import { createWalker } from "./walker.mjs";
 import { solidGrid, moveBox, isSolidCell } from "./collide.mjs";
 import { createScaler } from "./res-scale.mjs";
-import { buildLanes, laneCells } from "./lanes.mjs";
+import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { buildSignals } from "./signals.mjs";
 import { VEHICLES, LIGHTS } from "./vehicles.mjs";
@@ -97,7 +97,7 @@ const play = (() => {
     const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => tileLayers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true));
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
-    const lanes = buildLanes(cols, rows, (c, r) => { const id = map.tileAt("ground", c, r)?.id; return (id === 0 || id === 3) && !map.tileAt("buildings", c, r); });
+    const lanes = buildLanes(cols, rows, laneRoad(map));
     // A light at every junction; crosswalks (ground id 3) put the stop line before them.
     const signals = buildSignals(lanes, cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
     // Per junction: a ground rect for culling, stop bars (one per stop node) and four corner heads (one per approach present).

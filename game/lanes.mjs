@@ -1,6 +1,13 @@
 // Lane graph for right-hand traffic, built once from the map's road cells.
 export const DIR = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
+// The road predicate for buildLanes on a Tiled map: asphalt and crosswalk cells with no building, minus the corner aprons
+// (asphalt tiles drawn flipped), which only give a body that overhangs a ring-road bend somewhere to be.
+export const laneRoad = (map) => (c, r) => {
+  const g = map.tileAt("ground", c, r);
+  return !!g && (g.id === 0 || g.id === 3) && !g.flipH && !map.tileAt("buildings", c, r);
+};
+
 export function buildLanes(cols, rows, isRoad) {
   const road = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) road[r * cols + c] = isRoad(c, r) ? 1 : 0;
@@ -54,12 +61,14 @@ export function buildLanes(cols, rows, isRoad) {
     let c = s.c - dx, r = s.r - dy;
     for (let n = 0; n < 8 && R(c, r) && !index.has(key(c, r, s.dir)); n++) { add(c, r, s.dir); back.push(nodes.at(-1)); c -= dx; r -= dy; }
   }
-  // At a bend the carried cells overshoot the corner: an overrun cell is kept only if a turn there leads onto a lane that
-  // runs on for 2 more cells (a T junction), else the lanes would loop inside the corner box.
+  // An overrun cell is kept only for a bend: a turn there must lead onto a lane that starts at that cell and runs on for
+  // 2 more cells. At a T the stem's overrun cell would join the cross street's through lane (a left turn at a light).
   const runs = (c, r, d, sgn) => { const [dx, dy] = DIR[d]; return index.has(key(c + sgn * dx, r + sgn * dy, d)) && index.has(key(c + 2 * sgn * dx, r + 2 * sgn * dy, d)); };
   const sides = (d) => [(d + 1) % 4, (d + 3) % 4];
+  const joins = (c, r, t) => { const [dx, dy] = DIR[t]; return index.has(key(c - dx, r - dy, t)); }; // t is a through lane here
+  const bendTo = (n) => sides(n.dir).some((t) => index.has(key(n.c, n.r, t)) && runs(n.c, n.r, t, 1) && !joins(n.c, n.r, t));
   const drop = new Set([
-    ...fwd.filter((n) => !index.has(key(n.c + DIR[n.dir][0], n.r + DIR[n.dir][1], n.dir)) && !sides(n.dir).some((t) => index.has(key(n.c, n.r, t)) && runs(n.c, n.r, t, 1))),
+    ...fwd.filter((n) => !index.has(key(n.c + DIR[n.dir][0], n.r + DIR[n.dir][1], n.dir)) && !bendTo(n)),
     ...back.filter((n) => !index.has(key(n.c - DIR[n.dir][0], n.r - DIR[n.dir][1], n.dir)) && !sides(n.dir).some((t) => index.has(key(n.c, n.r, t)) && runs(n.c, n.r, t, -1))),
   ]);
   if (drop.size) {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes } from "../game/lanes.mjs";
+import { buildLanes, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 
 // 2-wide lattice: streets at 4-5, 14-15, 24-25; crosswalks on the 2 cells before each crossing
@@ -64,7 +64,7 @@ const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: 
 const map = await load("../game/assets/city.tmj");
 const N = 112;
 const gid = (c, r) => map.tileAt("ground", c, r)?.id;
-const cRoad = (c, r) => c >= 0 && r >= 0 && c < N && r < N && (gid(c, r) === 0 || gid(c, r) === 3) && !map.tileAt("buildings", c, r);
+const cRoad = laneRoad(map);
 const CL = buildLanes(N, N, cRoad);
 const CS = buildSignals(CL, N, N, (c, r) => gid(c, r) === 3);
 
@@ -112,7 +112,7 @@ test("a road bend gets no signal", () => {
   assert.ok(s.stopOf.every((x) => x === -1));
 });
 
-test("T-junction: 3 approaches, at most one phase not red, the stem can only turn right", () => {
+test("T-junction: 3 approaches, at most one phase not red", () => {
   // stem street at columns 4-5 comes from the north and ends at the cross street on rows 4-5
   const W = 12, H = 12;
   const rd = (c, r) => c >= 0 && r >= 0 && c < W && r < H && ((c >= 4 && c < 6 && r < 6) || (r >= 4 && r < 6));
@@ -127,4 +127,37 @@ test("T-junction: 3 approaches, at most one phase not red, the stem can only tur
     assert.ok(st.every((g) => g.every((x) => x === g[0])), `t=${t}`);
     assert.ok(st[0][0] === 2 || st[1][0] === 2, `t=${t}: at most one phase not red`);
   }
+});
+
+test("real city: at a light every route choice (straight or right) has a way on; none is forced into a left or U link", () => {
+  const inJ = new Set(CS.junctions.flatMap((j) => j.cells.map((x) => x.r * N + x.c)));
+  const cell = (i) => CL.nodes[i].r * N + CL.nodes[i].c;
+  let walked = 0;
+  for (const j of CS.junctions) for (const a of j.approaches) for (const start of a.stopNodes) {
+    const seen = new Set(), todo = [[start, false]];
+    while (todo.length) {
+      const [i, inside] = todo.pop();
+      if (seen.has(i)) continue;
+      const n = CL.nodes[i], here = inJ.has(cell(i));
+      if (inside && !here) continue; // left the junction
+      seen.add(i); walked++;
+      if (!here) { for (const m of n.next) if (CL.nodes[m].dir === n.dir) todo.push([m, false]); continue; }
+      const ok = n.next.filter((m) => CL.nodes[m].dir === n.dir || CL.nodes[m].dir === (n.dir + 1) % 4);
+      assert.ok(ok.length > 0, `forced left/U at ${n.c},${n.r},${n.dir}`);
+      for (const m of ok) todo.push([m, true]);
+    }
+  }
+  assert.ok(walked > 500, `walked ${walked}`);
+});
+
+test("T-junction: the stem has no left or U link at the light, only right", () => {
+  const W = 12, H = 14;
+  const rd = (c, r) => c >= 0 && r >= 0 && c < W && r < H && ((c >= 4 && c < 6 && r < 12) || r < 2 || (r >= 10 && r < 12));
+  const l = buildLanes(W, H, rd), s = buildSignals(l, W, H, () => false);
+  const j = s.junctions.find((x) => x.cells.some((y) => y.c === 4 && y.r === 10));
+  assert.equal(j.approaches.length, 3);
+  const inT = new Set(j.cells.map((x) => x.r * W + x.c));
+  const stem = l.nodes.filter((n) => n.dir === 2 && inT.has(n.r * W + n.c));
+  assert.ok(stem.length > 0);
+  for (const n of stem) for (const m of n.next) assert.notEqual(l.nodes[m].dir, 1, `southbound stem node ${n.c},${n.r} turns left`);
 });

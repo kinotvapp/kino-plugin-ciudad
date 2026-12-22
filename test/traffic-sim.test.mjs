@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, DIR } from "../game/lanes.mjs";
+import { buildLanes, DIR, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
@@ -18,7 +18,7 @@ const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: 
 const map = await load("../game/assets/city.tmj");
 const { cols, rows } = map;
 const gid = (c, r) => map.tileAt("ground", c, r)?.id;
-const lanes = buildLanes(cols, rows, (c, r) => (gid(c, r) === 0 || gid(c, r) === 3) && !map.tileAt("buildings", c, r));
+const lanes = buildLanes(cols, rows, laneRoad(map));
 const signals = buildSignals(lanes, cols, rows, (c, r) => gid(c, r) === 3);
 const nodes = lanes.nodes;
 const inJ = new Uint8Array(cols * rows);
@@ -56,8 +56,7 @@ function turnMetrics(m, c, before, mx, my, moved) {
   d = Math.abs(d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * 180 / Math.PI;
   if (d <= 0.01) return;
   m.turnFrames++; m.turnRate = Math.max(m.turnRate, d); m.turnSpeed = Math.max(m.turnSpeed, c.speed);
-  if (!inJ[Math.floor(c.y / T) * cols + Math.floor(c.x / T)]) return;
-  const l = c.vehicle.length / 2 - 1, w = c.vehicle.width / 2 - 1;
+  const l = c.vehicle.length / 2 - 2, w = c.vehicle.width / 2 - 2; // body corners pulled 2 u in: no deeper than 2 u off road
   m.roadChecks++;
   for (const [u, v] of [[l, w], [l, -w], [-l, w], [-l, -w]]) {
     const x = c.x + sa * u + ca * v, y = c.y - ca * u + sa * v;

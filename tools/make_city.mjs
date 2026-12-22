@@ -17,10 +17,10 @@ function mulberry32(a) {
   };
 }
 
-// One axis as a list of per-cell classes: R building ring, E edge sidewalk, A asphalt (ring road + streets), S block sidewalk, I block interior.
+// One axis as a list of per-cell classes: R building ring, E edge sidewalk (2 deep), A asphalt (ring road + streets), S block sidewalk, I block interior.
 // `n` blocks with interior sizes in [lo, hi] that fill the axis; the avenue sits after block `avenueAfter`.
 function axis(rnd, n, lo, hi, avenueAfter) {
-  const fixed = 4 + 4 + (n - 2) * 2 + 3 + 2 * n * 1 + 2; // building ring+edge+ring road (4 per side), 2-wide streets, avenue asphalt, block sidewalks, avenue extra sidewalk
+  const fixed = 5 + 5 + (n - 2) * 2 + 3 + 2 * n * 1 + 2; // building ring + 2 edge sidewalks + ring road (5 per side), 2-wide streets, avenue asphalt, block sidewalks, avenue extra sidewalk
   const total = N - fixed;
   const w = new Array(n).fill(Math.floor(total / n));
   for (let i = 0, extra = total - w[0] * n; i < extra; i++) w[i]++;
@@ -28,7 +28,7 @@ function axis(rnd, n, lo, hi, avenueAfter) {
     const a = Math.floor(rnd() * n), b = Math.floor(rnd() * n);
     if (a !== b && w[a] < hi && w[b] > lo) { w[a]++; w[b]--; }
   }
-  const cls = ["R", "E", "A", "A"];
+  const cls = ["R", "E", "E", "A", "A"];
   const blocks = [];
   w.forEach((size, i) => {
     const before = i === avenueAfter + 1 ? 2 : 1, after = i === avenueAfter ? 2 : 1;
@@ -37,7 +37,7 @@ function axis(rnd, n, lo, hi, avenueAfter) {
     cls.push(...Array(size).fill("I"), ...Array(after).fill("S"));
     if (i < n - 1) cls.push(...Array(i === avenueAfter ? 3 : 2).fill("A"));
   });
-  cls.push("A", "A", "E", "R");
+  cls.push("A", "A", "E", "E", "R");
   if (cls.length !== N) throw new Error(`axis length ${cls.length}`);
   return { cls, blocks };
 }
@@ -56,12 +56,20 @@ export function makeCity(seed = 7) {
     else if (a === "A" || b === "A") ground[at(c, r)] = ASPHALT;
   }
   // Crosswalks: the 2 asphalt cells before each junction on every approach.
-  const near = (cls, i) => { for (const d of [1, 2]) if (cls[i - d] === "A" || cls[i + d] === "A") return true; return false; };
+  // A ring-road cell next to the perpendicular ring road is a bend (no light, cars never stop): no crosswalk there.
+  const ringIdx = (i) => i === 3 || i === 4 || i === N - 5 || i === N - 4;
+  const near = (cls, i, noRing) => { for (const d of [1, 2]) for (const j of [i - d, i + d]) if (cls[j] === "A" && !(noRing && ringIdx(j))) return true; return false; };
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
     if (ground[at(c, r)] !== ASPHALT) continue;
-    if (X.cls[c] === "A" && Y.cls[r] !== "A" && near(Y.cls, r)) ground[at(c, r)] = CROSSWALK;
-    else if (Y.cls[r] === "A" && X.cls[c] !== "A" && near(X.cls, c)) ground[at(c, r)] = CROSSWALK;
+    if (X.cls[c] === "A" && Y.cls[r] !== "A" && near(Y.cls, r, ringIdx(c))) ground[at(c, r)] = CROSSWALK;
+    else if (Y.cls[r] === "A" && X.cls[c] !== "A" && near(X.cls, c, ringIdx(r))) ground[at(c, r)] = CROSSWALK;
   }
+
+  // Corner aprons: at the 4 ring-road bends the inner edge-sidewalk cells beside the corner become asphalt (drawn flipped, so
+  // buildLanes' laneRoad skips them): a long body turning in the outermost corner cell overhangs the road edge by up to ~21 u.
+  const APRON = 0x80000000, span = (i) => (i >= 2 && i <= 5) || (i >= N - 6 && i <= N - 3), edgeIn = (i) => i === 2 || i === N - 3;
+  const apron = (c, r) => (edgeIn(c) && span(r)) || (edgeIn(r) && span(c));
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (apron(c, r)) ground[at(c, r)] = ASPHALT;
 
   // Park and plaza blocks: inside the grid, never on the outer row or column of blocks.
   const inner = [];
@@ -101,7 +109,7 @@ export function makeCity(seed = 7) {
   }));
 
   // Spawn: the sidewalk cell nearest the centre with no lane on it or its 4 neighbours.
-  const road = (c, r) => c >= 0 && r >= 0 && c < N && r < N && (ground[at(c, r)] === ASPHALT || ground[at(c, r)] === CROSSWALK) && !bld[at(c, r)];
+  const road = (c, r) => c >= 0 && r >= 0 && c < N && r < N && !apron(c, r) && (ground[at(c, r)] === ASPHALT || ground[at(c, r)] === CROSSWALK) && !bld[at(c, r)];
   const lc = laneCells(buildLanes(N, N, road));
   let best = null;
   for (let r = 1; r < N - 1; r++) for (let c = 1; c < N - 1; c++) {
@@ -118,7 +126,7 @@ export function makeCity(seed = 7) {
     width: N, height: N, tilewidth: 32, tileheight: 32, nextlayerid: 3, nextobjectid: 1,
     properties: [{ name: "spawnCol", type: "int", value: best.c }, { name: "spawnRow", type: "int", value: best.r }, { name: "seed", type: "int", value: seed }],
     tilesets: [{ firstgid: 1, source: "city.tsj" }],
-    layers: [layer(1, "ground", ground.map((t) => t + 1)), layer(2, "buildings", bld)],
+    layers: [layer(1, "ground", ground.map((t, i) => t + 1 + (apron(i % N, (i / N) | 0) ? APRON : 0))), layer(2, "buildings", bld)],
   };
   // Same 40-tile set as the Bogotá map: tile ids and properties are copied verbatim.
   const base = JSON.parse(readFileSync(ROOT + "tools/maps/bogota_centro.tsj", "utf8"));

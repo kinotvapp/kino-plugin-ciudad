@@ -110,21 +110,15 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       const c = x.c + dc, r = x.r + dr;
       if (c >= 0 && r >= 0 && c < cols && r < lanes.rows && seen[r * cols + c]) contested[r * cols + c] = 1;
     }
-    let sweepBits = 0;
-    for (const m of swings.values()) sweepBits |= m;
     // a plain bend (no signal) swings bodies into its neighbours the same way
     for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)] && nodes[n].next.some((m) => cellOf(m) === cellOf(n))) for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
       const c = nodes[n].c + dc, r = nodes[n].r + dr;
       if (c >= 0 && r >= 0 && c < cols && r < lanes.rows && seen[r * cols + c]) contested[r * cols + c] = 1;
     }
-    for (let n = 0; n < nodes.length; n++) if (!inJ[cellOf(n)]) for (const m of nodes[n].next) {
-      if (cellOf(m) !== cellOf(n)) continue;
-      for (let s2 = 8; s2 < NEAR; s2++) { const k = swept(n, m, s2); if (sweepBits & (1 << s2) && k >= 0 && seen[k]) contested[k] = 1; }
-    }
     // ... and those a long body sweeps two cells out from a turn, so a car waiting there owns them too
     let sweep = 0;
     for (const m of swings.values()) sweep |= m;
-    for (let n = 0; n < nodes.length; n++) if (inJ[cellOf(n)]) for (const m of nodes[n].next) {
+    for (let n = 0; n < nodes.length; n++) for (const m of nodes[n].next) { // junction cells and plain bends
       if (cellOf(m) !== cellOf(n)) continue;
       for (let s2 = 8; s2 < NEAR; s2++) { const k = swept(n, m, s2); if (sweep & (1 << s2) && k >= 0 && seen[k]) contested[k] = 1; }
     }
@@ -325,14 +319,12 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     return false;
   }
 
-  const right4 = (d) => (d + 1) % 4;
   function pickNext(from, straightOnly) {
     const nx = nodes[from].next, dir = nodes[from].dir;
     if (nx.length === 1) return nx[0];
     let straight = -1;
     for (let k = 0; k < nx.length; k++) if (nodes[nx[k]].dir === dir) straight = nx[k];
-    // a T's stem lane runs on into a cell whose only way out is a left turn: at a light that is no straight
-    if (signals && inJ[cellOf(from)]) return pickAtLight(nx, dir, straight >= 0 && !nodes[straight].next.some((q) => nodes[q].dir === dir || nodes[q].dir === right4(dir)) ? -1 : straight, straightOnly);
+    if (signals && inJ[cellOf(from)]) return pickAtLight(nx, dir, straight, straightOnly);
     if (straight < 0) return nx[(rng() * nx.length) | 0];
     if (straightOnly || rng() < 0.5) return straight;
     let k = (rng() * (nx.length - 1)) | 0;
