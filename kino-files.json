@@ -222,8 +222,8 @@
     },
     {
       "path": "game/lights.mjs",
-      "bytes": 10214,
-      "sha256": "11f481ea32ad5842e4817b9fd1fe0f91be2ba2807ea4020e0bb8f20353bca3bb"
+      "bytes": 10293,
+      "sha256": "a6c690c9ca861f3ef97beeb1a2cece174047128bf840e0ecfa2b4fb646debd7a"
     },
     {
       "path": "game/looks.mjs",
@@ -232,8 +232,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 47781,
-      "sha256": "76fc7c165a5b1644501e42545ffe43b53c1118668c2710d45288db65bd9d3d47"
+      "bytes": 48772,
+      "sha256": "e0e6f3609ac0510a7bf242a121690b01d6728526905aa95fccfe14eba080f0b6"
     },
     {
       "path": "game/memory.mjs",
@@ -332,8 +332,8 @@
     },
     {
       "path": "game/signals.mjs",
-      "bytes": 11519,
-      "sha256": "e3a93c9a22d86bcf1b4ccc7e6f8fd0e43b01b23ba448e7497da0cb4d2ce8ee78"
+      "bytes": 11732,
+      "sha256": "c46b22e2d7eb9f172dd6ad085df2cc427f046f7669a8ea0c9c8d9fd299959391"
     },
     {
       "path": "game/sound-events.mjs",
