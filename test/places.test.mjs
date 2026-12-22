@@ -24,7 +24,7 @@ const at = (c, r) => [c * 32 + 16, r * 32 + 16];
 const zone = (c, r) => places.zoneAt(...at(c, r)).key;
 
 test("zones are data with both languages", () => {
-  assert.deepEqual(ZONES.map((z) => [z.key, z.stratum]).sort(), [["candelaria", 3], ["centro", 3], ["chapinero", 4], ["chico", 6], ["restrepo", 2], ["sancristobal", 1]]);
+  assert.deepEqual(ZONES.map((z) => [z.key, z.stratum]).sort(), [["candelaria", 3], ["centro", 3], ["chapinero", 4], ["chico", 6], ["fontibon", 3], ["restrepo", 2], ["sancristobal", 1]]);
   for (const z of ZONES) for (const k of ["name", "tone", "about"]) assert.ok(z[k].es && z[k].en, `${z.key}.${k}`);
 });
 
@@ -251,7 +251,7 @@ test("homes west of the hillside stay when the map grows to the east", async () 
 });
 
 test("the outskirts are told apart", () => {
-  assert.deepEqual(ZONES.filter((z) => z.outskirts).map((z) => z.key).sort(), ["chico", "sancristobal"]);
+  assert.deepEqual(ZONES.filter((z) => z.outskirts).map((z) => z.key).sort(), ["chico", "fontibon", "sancristobal"]);
   assert.equal(places.whereIs(...at(10, 120)).outskirts.es, "a las afueras, al sur de la ciudad");
   assert.equal(places.whereIs(...at(200, 60)).outskirts.en, "on the eastern outskirts");
   assert.equal(places.whereIs(...at(54, 53)).outskirts, null);
@@ -325,11 +325,17 @@ test("directions and where a neighbourhood lies follow the map's `north`", () =>
 
 test("public places of the map's doors", () => {
   const flat = places.homes.find((h) => h.kind === "flat");
-  const kinds = ["police", "police-post", "church", "congress", "city-hall", "museum", "library"];
+  const kinds = ["police", "police-post", "church", "congress", "city-hall", "museum", "library", "airport", "hotel"];
   const p = createPlaces({ ...map, objects: [...map.objects, ...kinds.map((use, i) => ({ layer: "doors", type: "door", name: use === "church" ? "Catedral Primada" : "", x: i * 640, y: flat.y, w: 0, h: 0, properties: { use, x0: i * 640, y0: flat.y - 80, w: 96, h: 64 } }))] });
   for (const k of kinds) assert.ok(p.find(k, 0, 0).name.es && p.find(k, 0, 0).name.en, k);
   assert.equal(nearPhrase(p.find("church", 0, 0)).es, "cerca de la Catedral Primada");
   assert.equal(p.find("city-hall", 0, 0).name.es, "la Alcaldía");
+});
+
+test("Fontibón comes with its `barrios` rect", () => {
+  const p = createPlaces({ ...map, rows: 272, objects: [...map.objects, { layer: "barrios", type: "barrio", name: "Fontibón", x: 0, y: 200 * 32, w: 100 * 32, h: 72 * 32, properties: {} }] });
+  const z = p.zoneAt(...at(50, 230));
+  assert.deepEqual([z.key, z.outskirts, z.where.es], ["fontibon", true, "a las afueras, al sur de la ciudad"]);
 });
 
 test("La Candelaria comes with new rows or with its name in `barrios`", () => {

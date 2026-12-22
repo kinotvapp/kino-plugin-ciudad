@@ -14,6 +14,9 @@ export const ZONES = [
   // Not built yet: it comes with new rows, or with its `barrios` rect.
   zone("candelaria", "La Candelaria", 3, both("colonial y pausado", "colonial and unhurried"),
     both("Casas coloniales, calles empedradas, la iglesia y la Plaza de Bolívar.", "Colonial houses, cobbled streets, the church and the Plaza de Bolívar."), [-Infinity, 168]),
+  // The west, by the airport: only when the map brings it.
+  zone("fontibon", "Fontibón", 3, both("de viajeros y bodegas", "travellers and warehouses"),
+    both("La avenida El Dorado, el aeropuerto, hoteles y bodegas.", "Avenida El Dorado, the airport, hotels and warehouses."), [Infinity, Infinity], undefined, true),
   zone("chico", "Chicó", 6, both("tranquilo y muy verde", "quiet and very green"),
     both("Casas amplias, jardines y caminos junto al agua.", "Roomy houses, gardens and paths by the water."), [-Infinity, 107], undefined, true),
   zone("restrepo", "Restrepo", 2, both("barrio de puertas abiertas", "a barrio of open doors"),
@@ -41,7 +44,7 @@ function zonesOf(map, heart, north) {
   for (const z of found.values()) {
     const list = rects.get(z.key) ?? [z], mid = (i, size) => (Math.max(0, Math.min(...list.map((a) => a.from[i]))) + Math.min(size, Math.max(...list.map((a) => a.to[i])))) * CELL / 2;
     const dir = dirOf(mid(0, map.cols) - heart.x, mid(1, map.rows) - heart.y, north);
-    z.where = z.outskirts ? both(`a las afueras, al ${ES_DIR[dir]} de la ciudad`, `on the ${dir}ern outskirts`) : null;
+    z.where = z.outskirts && Number.isFinite(dir ? mid(0, map.cols) + mid(1, map.rows) : NaN) ? both(`a las afueras, al ${ES_DIR[dir]} de la ciudad`, `on the ${dir}ern outskirts`) : null;
   }
   const at = (c, r) => found.get((areas.find(inZone(c, r)) ?? ZONES.find(inZone(c, r))).key);
   at.byKey = found;
@@ -51,7 +54,7 @@ function zonesOf(map, heart, north) {
 const NAMES = {
   gasolinera: both("la bomba de gasolina", "the gas station"), cine: both("el cine", "the cinema"), drogueria: both("la droguería", "the drugstore"),
   police: both("la estación de policía", "the police station"), "police-post": both("el CAI", "the police post"), church: both("la iglesia", "the church"),
-  congress: both("el Capitolio", "the Capitol"), "city-hall": both("la Alcaldía", "the town hall"), museum: both("el museo", "the museum"), library: both("la biblioteca", "the library"),
+  congress: both("el Capitolio", "the Capitol"), "city-hall": both("la Alcaldía", "the town hall"), airport: both("el aeropuerto El Dorado", "El Dorado airport"), hotel: both("el hotel", "the hotel"), museum: both("el museo", "the museum"), library: both("la biblioteca", "the library"),
   "health-post": both("el puesto de salud", "the health post"), school: both("el colegio", "the school"), market: both("la plaza de mercado", "the market"),
   panaderia: both("la panadería", "the bakery"), corrientazo: both("el corrientazo", "the set-lunch place"), tienda: both("la tienda", "the corner shop"),
   banco: both("el banco", "the bank"), taller: both("el taller", "the repair shop"), hospital: both("el hospital", "the hospital"),
@@ -59,9 +62,9 @@ const NAMES = {
   lake: both("el lago", "the lake"), stream: both("la quebrada", "the creek"), bridge: both("el puente", "the bridge"), jetty: both("el muelle", "the jetty"),
   playground: both("los juegos infantiles", "the playground"), gym: both("el gimnasio al aire libre", "the outdoor gym"),
 };
-const USES = { hospital: "el", "health-post": "el", school: "el", market: "la", police: "la", "police-post": "el", church: "la", congress: "el", "city-hall": "la", museum: "el", library: "la" }; // what a door's `use` may be, with its article
+const USES = { hospital: "el", "health-post": "el", school: "el", market: "la", police: "la", "police-post": "el", church: "la", congress: "el", "city-hall": "la", museum: "el", library: "la", airport: "el", hotel: "el" }; // what a door's `use` may be, with its article
 // Where two are on the same spot, the smaller or more special one is told: lower first.
-const RANK = { bridge: 0, jetty: 0, hospital: 1, "health-post": 1, school: 1, market: 1, police: 1, "police-post": 1, church: 1, congress: 1, "city-hall": 1, museum: 1, library: 1, court: 1, playground: 1, gym: 1, plaza: 3, stream: 4, park: 5, lake: 5 };
+const RANK = { bridge: 0, jetty: 0, hospital: 1, "health-post": 1, school: 1, market: 1, police: 1, "police-post": 1, church: 1, congress: 1, "city-hall": 1, museum: 1, library: 1, airport: 1, hotel: 1, court: 1, playground: 1, gym: 1, plaza: 3, stream: 4, park: 5, lake: 5 };
 const PROP_KINDS = { slide: "playground", swing: "playground" };
 const DIRS = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"];
 const GROUND = { 0: "street", 1: "sidewalk", 3: "crosswalk", 5: "plaza", 7: "alley" }; // the rest is grass: "park" inside a park, else "grass"
@@ -84,7 +87,7 @@ const COLOURS = [["amarilla", "yellow"], ["azul", "blue"], ["rosada", "pink"], [
 const STOREYS = [null, both("de un piso", "one-storey"), both("de dos pisos", "two-storey"), both("de tres pisos", "three-storey")];
 const FLOORS = [null, both("primer", "ground"), both("segundo", "second"), both("tercer", "third"), both("cuarto", "fourth"), both("quinto", "fifth")];
 // What a person would point at to say where they live.
-const REFERENCES = new Set(["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "hospital", "health-post", "school", "market", "police", "police-post", "church", "congress", "city-hall", "museum", "library", "plaza", "park", "court", "playground"]);
+const REFERENCES = new Set(["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "hospital", "health-post", "school", "market", "police", "police-post", "church", "congress", "city-hall", "museum", "library", "airport", "hotel", "plaza", "park", "court", "playground"]);
 // "de el ..." contracts to "del ...".
 const de = (name) => `de ${name}`.replace(/^de el /, "del ");
 
