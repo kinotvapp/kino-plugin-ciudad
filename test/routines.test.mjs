@@ -1,0 +1,630 @@
+// A day in everybody's life: the 1755 people of homes.json on the city's own map, with the ways they walk.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { yearDayOf } from "../game/calendar.mjs";
+import { hash, sectorOf } from "../game/citizens.mjs";
+import { whoIs } from "../game/identity.mjs";
+import { LOOKS } from "../game/looks.mjs";
+import { HOBBIES, hobbyOn, likesOf, mealsOf } from "../game/needs.mjs";
+import { createPlaces } from "../game/places.mjs";
+import { isOpen } from "../game/prices.mjs";
+import { createRoutines } from "../game/routines.mjs";
+import { createWays, lawnOf, stopsOf } from "../game/ways.mjs";
+import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
+
+const MIN = 1000, DAY = 1440 * MIN, HOUR = 60 * MIN, WEEK = 7;
+const DAYS = Number(process.env.ROUTINE_DAYS ?? 14); // a fortnight has every kind of day; 60 were run once
+const map = await loadMap(), kinds = walkKindsOf(map), stops = stopsOf(map, kinds);
+const settled = JSON.parse(readFileSync(new URL("../game/assets/homes.json", import.meta.url), "utf8"));
+const places = createPlaces(map, { kinds, settled }), ways = createWays({ cols: map.cols, rows: map.rows, kinds, lawn: lawnOf(map), stops });
+const lookOf = (id) => hash(1, id, 10) % LOOKS.length;
+function ask(id, at = places) {
+  const house = at.homeOf(id), { sx, sy } = sectorOf(id), mate = house.residents.find((o) => o !== id);
+  return whoIs({ id, look: lookOf(id), home: at.zoneAt(house.x, house.y), seen: at.zoneAt(sx * 256, sy * 256), house, mate: mate === undefined ? null : { id: mate, look: lookOf(mate) }, officer: at.officerOf(id)?.beat ?? false });
+}
+const people = Object.keys(settled.people).map((id) => ask(+id)), byId = new Map(people.map((p) => [p.id, p])), person = (id) => byId.get(id) ?? null;
+const make = (more) => createRoutines({ places, ways, stops, person, ...more });
+const routines = make();
+const same = (a, b) => a.x === b.x && a.y === b.y, mod = (n, m) => (n % m + m) % m;
+const isHome = (p, place) => same(place, places.homeOf(p.id));
+const DUTY = new Set(["work", "break"]);
+const clock = (ms) => `day ${Math.floor(ms / DAY)} ${String(Math.floor(ms % DAY / HOUR)).padStart(2, "0")}:${String(Math.floor(ms % HOUR / MIN)).padStart(2, "0")}`;
+const tell = (p, s) => `${p.id} ${p.job.key}: ${s.what} ${s.key ?? ""} ${clock(s.from)}-${clock(s.to)}`;
+
+// Every day of everybody, in one go: what is wrong is kept by kind, with who and when.
+const wrong = {}, bad = (what, p, s) => { (wrong[what] ??= []).push(tell(p, s)); };
+const weeks = new Map(), then = (p, ms) => weeks.get(p.id)[Math.floor(ms / DAY)].find((s) => ms < s.to); // the first eight days are kept for the tests below
+const slept = [], meals = { breakfast: 0, lunch: 0, supper: 0 }, goals = {}, liked = { done: 0, of: 0 };
+for (const p of people) {
+  let last = null, sleep = 0;
+  weeks.set(p.id, []);
+  for (let day = 0; day < DAYS; day++) {
+    const list = routines.dayOf(p, day);
+    if (day <= WEEK) weeks.get(p.id).push(list);
+    const free = routines.freeDays(p).includes(mod(day, 14)), eaten = new Set();
+    if (list[0].from !== day * DAY || list.at(-1).to !== (day + 1) * DAY) bad("does not fill the day", p, list[0]);
+    for (const s of list) {
+      if (!(s.to > s.from) || s.from % MIN || (last && s.from !== last.to)) bad("a gap or an overlap", p, s);
+      if (!Number.isFinite(s.place.x + s.place.y) || typeof s.inside !== "boolean") bad("nowhere", p, s);
+      // One place at a time: they are where they were, or on the way from there.
+      const here = s.start ?? s.place, onTheWay = s.start && last?.start && s.from % DAY === 0 && same(last.start, s.start); // at midnight
+      if (last && !onTheWay && !same(last.place, here)) bad("a jump", p, s);
+      if (!s.start) {
+        const minute = (s.from % DAY) / MIN, until = minute + (s.to - s.from) / MIN - 1, thing = s.place.kind === "stall" ? p.job.key : undefined;
+        if (s.place.kind !== "home" && s.inside && !(isOpen(s.place.kind, thing, minute) && isOpen(s.place.kind, thing, until))) bad("at a closed place", p, s);
+        if (s.place.kind === "banco" && s.inside && mod(day, 7) > 4) bad("at the bank at the weekend", p, s);
+        if (s.what === "sleep") { sleep += s.to - s.from; if (!isHome(p, s.place) || !s.inside) bad("asleep away from home", p, s); }
+      }
+      if (s.what in meals) { eaten.add(s.what); if (s.from % DAY) meals[s.what]++; }
+      last = s;
+    }
+    if (!free && p.job.kind !== "seeking" && !list.some((s) => DUTY.has(s.what))) bad("does not go to work", p, list[0]);
+    if (free && p.job.hours !== "night" && list.some((s) => DUTY.has(s.what))) bad("works on a free day", p, list[0]);
+    const goal = routines.goalOf(p, day);
+    if (goal) goals[goal.key] = (goals[goal.key] ?? 0) + 1;
+    if (goal && !list.concat(routines.dayOf(p, day + 1)).some((s) => s.key === goal.key && s.from >= goal.from && s.from < goal.until && same(s.place, goal.place))) bad("a goal they do not go to", p, list[0]);
+  }
+  slept.push(sleep / DAYS / HOUR);
+}
+const none = (...kinds) => { for (const what of kinds) assert.deepEqual((wrong[what] ?? []).slice(0, 5), [], `${what}: ${wrong[what]?.length}`); };
+
+test("the stages fill the 24 hours, each in one place, with the way between two places as one of its own", () => {
+  none("does not fill the day", "a gap or an overlap", "nowhere", "a jump");
+});
+test("nobody is at a closed place, nor at the bank at the weekend", () => none("at a closed place", "at the bank at the weekend"));
+test("everybody works on their days and rests on the others", () => none("does not go to work", "works on a free day"));
+test("the goal of the day is something they really do that day", () => {
+  none("a goal they do not go to");
+  const all = Object.values(goals).reduce((a, b) => a + b);
+  assert.ok(all > people.length * DAYS * 0.6, `${all} goals`);
+});
+test("everybody sleeps at home, some seven or eight hours a day", () => {
+  none("asleep away from home");
+  assert.ok(Math.min(...slept) >= 5.5, `${Math.min(...slept)} h`);
+  const mean = slept.reduce((a, b) => a + b) / slept.length;
+  assert.ok(mean > 7 && mean < 9, `${mean} h`);
+});
+test("everybody eats three times a day", () => {
+  for (const [meal, n] of Object.entries(meals)) assert.ok(n > people.length * DAYS * 0.97 && n < people.length * DAYS * 1.03, `${meal}: ${n / people.length / DAYS} a day`);
+});
+
+const minutes = (s) => (s.to - s.from) / MIN;
+test("nobody sleeps less than five hours in a row of a day and a half", () => {
+  for (const p of people) for (let day = 1; day < WEEK; day++) {
+    const list = weeks.get(p.id).slice(day - 1, day + 2).flat().filter((s) => s.what === "sleep" && s.to > day * DAY - 6 * HOUR && s.from < day * DAY + 30 * HOUR);
+    assert.ok(list.reduce((n, s) => n + minutes(s), 0) >= 300, `${p.id} ${p.job.key} day ${day}`);
+  }
+});
+
+test("a shift begins and ends when it should, at their post", () => {
+  const POLICE = { day: [360, 1080], night: [1080, 1800] }, SHIFTS = { morning: [360, 840], day: [480, 1020], afternoon: [840, 1140], evening: [1110, 1410], night: [1320, 1800] };
+  for (const p of people) {
+    const post = places.postOf(p.id);
+    if (!post || p.job.kind !== "work" || p.job.at === "street") continue;
+    for (let day = 0; day < WEEK; day++) {
+      if (routines.freeDays(p).includes(day)) continue;
+      const [from, to] = (p.job.key === "police" ? POLICE : SHIFTS)[p.job.hours], list = weeks.get(p.id).slice(day, day + 2).flat().filter((s) => DUTY.has(s.what) && s.from >= day * DAY + from * MIN - 1 && s.to <= day * DAY + to * MIN + 1);
+      const open = (m) => p.job.key === "police" || isOpen(post.kind, p.job.key, m);
+      let first = from, last = to;
+      while (!open(first)) first++;
+      while (!open(last - 1)) last--;
+      assert.ok(list.length && same(list[0].place, post), `${p.id} ${p.job.key}`);
+      assert.deepEqual([list[0].from, list.at(-1).to], [(day * 1440 + first) * MIN, (day * 1440 + last) * MIN], `${p.id} ${p.job.key} day ${day}`);
+    }
+  }
+});
+
+test("offices, schools and studies rest at the weekend; shops one weekday and every other Sunday; the night by turns", () => {
+  const free = (p) => routines.freeDays(p), kindOf = (p) => places.postOf(p.id)?.kind;
+  for (const p of people) {
+    const days = free(p);
+    if (["office", "banco", "class"].includes(kindOf(p)) && p.job.hours !== "night") assert.deepEqual(days, [5, 6, 12, 13], p.job.key);
+    if (["tienda", "panaderia", "cine", "corrientazo"].includes(kindOf(p))) assert.deepEqual([days.filter((d) => d % 7 < 5).length, days.filter((d) => d % 7 === 6).length, days.length], [2, 1, 3], p.job.key);
+    if (p.job.hours === "night" && p.job.kind === "work") assert.equal(days.length, 4, p.job.key);
+    if (["retired", "home"].includes(p.job.kind)) assert.equal(days.length, 14);
+  }
+  const nights = people.filter((p) => p.job.hours === "night");
+  for (let d = 0; d < 14; d++) assert.ok(nights.filter((p) => free(p).includes(d)).length < nights.length / 2, "not all of them at once");
+});
+
+test("those who work at night sleep by day", () => {
+  for (const p of people) if (p.job.hours === "night") for (let day = 1; day <= WEEK; day++) {
+    if (routines.freeDays(p).includes(day - 1)) continue;
+    assert.equal(then(p, day * DAY + 11 * HOUR).what, "sleep", `${p.id} ${p.job.key} day ${day}`);
+    assert.notEqual(then(p, day * DAY + 3 * HOUR).what, "sleep");
+  }
+});
+
+test("two who are together are at the same place at the same minute, on the way too", () => {
+  let n = 0;
+  for (const p of people) weeks.get(p.id).forEach((list, day) => list.forEach((s) => {
+    if (s.with == null || s.what === "host" || s.what === "visit" || (s.what === "party" && s.with !== p.spouse)) return;
+    n++;
+    const other = weeks.get(s.with)[day].find((o) => o.from === s.from);
+    assert.ok(other && other.to === s.to && other.what === s.what && other.with === p.id && same(other.place, s.place) && (!s.start || same(other.start, s.start)), `${tell(p, s)} with ${s.with}`);
+  }));
+  assert.ok(n > 2500, `${n} stages together`);
+});
+
+test("whoever gets a visit is at home, and the visitor knows them", () => {
+  let n = 0;
+  for (const p of people) for (const list of weeks.get(p.id)) for (const s of list) if (s.what === "visit") {
+    n++;
+    const host = byId.get(s.with), { sx, sy } = sectorOf(p.id), at = sectorOf(host.id);
+    assert.deepEqual([at.sx, at.sy], [sx, sy]);
+    for (let ms = s.from; ms < s.to; ms += 5 * MIN) assert.equal(then(host, ms).what, "host", tell(p, s));
+  }
+  assert.ok(n > 150, `${n} visits`);
+});
+
+test("one dog is never in two places", () => {
+  let n = 0;
+  for (const p of people) if (p.pet?.kind === "dog" && p.spouse > p.id) for (let day = 0; day <= WEEK; day++) {
+    const out = (who) => weeks.get(who.id)[day].filter((s) => s.key === "dog");
+    for (const a of out(p)) for (const b of out(byId.get(p.spouse))) { n++; if (a.from < b.to && b.from < a.to) assert.ok(a.with === p.spouse && a.from === b.from, tell(p, a)); }
+  }
+  assert.ok(n > 0);
+});
+
+test("the two officers of a pair walk their shift together, in their beat", () => {
+  const officers = people.filter((p) => places.officerOf(p.id));
+  assert.equal(officers.length, 48 + 8 * ["candelaria", "fontibon"].filter((beat) => places.homes.some((h) => h.zone === beat)).length);
+  for (const p of officers) {
+    const { partner } = places.officerOf(p.id);
+    assert.deepEqual(routines.freeDays(p), routines.freeDays(byId.get(partner)));
+    for (const list of weeks.get(p.id)) for (const s of list) if (s.what === "work") {
+      const other = then(byId.get(partner), s.from);
+      assert.ok(other.what === "work" && same(other.place, s.place) && s.with === partner, tell(p, s));
+    }
+  }
+});
+
+test("the same person on the same day, always the same; asked in another order too", () => {
+  const again = make();
+  for (const p of people.filter((_, i) => i % 9 === 0).reverse()) for (const day of [11, 3]) {
+    assert.deepEqual(again.dayOf(p, day), routines.dayOf(p, day));
+    assert.deepEqual(again.goalOf(p, day), routines.goalOf(p, day));
+  }
+});
+
+test("a new place takes some people for some days, and changes nobody else's", () => {
+  const near = places.homes.find((h) => h.zone === "restrepo"), church = { key: "church", kind: "church", name: { es: "la iglesia", en: "the church" }, x: near.x, y: near.y, door: null, floors: 1, plate: null, zone: near.zone };
+  const grown = make({ places: { ...places, workplaces: () => [...places.workplaces(), church] } });
+  let changed = 0, n = 0;
+  const brief = (list, only = () => true) => list.filter(only).map((s) => [s.what, s.from, s.to, s.place.x, s.place.y].join()).join(";");
+  for (const p of people.filter((_, i) => i % 3 === 0)) for (const day of [2, 6]) {
+    n++;
+    const a = weeks.get(p.id)[day], b = grown.dayOf(p, day);
+    if (brief(a) !== brief(b)) changed++;
+    if (!places.officerOf(p.id)) assert.equal(brief(a, (s) => s.what === "work"), brief(b, (s) => s.what === "work"), "they keep their shift"); // the police go by the church too
+  }
+  assert.ok(changed > 0 && changed < n * 0.15, `${changed} of ${n} days`);
+});
+
+const changedAt = (p, ms, what, more = {}) => routines.dayOf(p, Math.floor(ms / DAY), { what, at: ms, ...more });
+test("robbed: to the police or home, and no bought meals; hurt: home; free: out of the station and home", () => {
+  let out = 0;
+  for (const p of people.filter((_, i) => i % 7 === 0)) for (const day of [1, 5]) {
+    const at = day * DAY + 11 * HOUR + 20 * MIN, before = routines.dayOf(p, day), was = routines.stageAt(p, at);
+    for (const what of ["robbed", "hurt"]) {
+      const list = changedAt(p, at, what);
+      assert.equal(list[0].from, day * DAY); assert.equal(list.at(-1).to, (day + 1) * DAY);
+      list.forEach((s, i) => assert.ok(!i || (s.from === list[i - 1].to && same(s.start ?? s.place, list[i - 1].place)), tell(p, s)));
+      if (was.what === "sleep") { assert.deepEqual(list, before); continue; }
+      out++;
+      assert.deepEqual(list.filter((s) => s.to < at), before.filter((s) => s.to < at));
+      const after = list.filter((s) => s.from >= at);
+      assert.ok(isHome(p, after.at(-1).place));
+      for (const s of after) assert.ok(s.start || isHome(p, s.place) || s.what === "police", tell(p, s));
+      if (what === "hurt") assert.ok(after.every((s) => s.start || s.inside), "a hurt one stays in");
+    }
+    const night = (day - 1) * DAY + 22 * HOUR, seven = day * DAY + 7 * HOUR, list = changedAt(p, seven, "free", { since: night });
+    for (const s of list) assert.equal(s.what === "held", s.from < seven);
+    assert.ok(isHome(p, list.find((s) => s.from >= seven && !s.start).place) && list.slice(1).every((s, i) => same(s.start ?? s.place, list[i].place)));
+    assert.equal(routines.dayOf(p, day - 1, { what: "free", since: night, at: seven }).at(-1).what, "held");
+    assert.deepEqual(routines.dayOf(p, day + 2, { what: "free", since: night, at: seven }), routines.dayOf(p, day + 2));
+  }
+  assert.ok(out > 200);
+});
+
+test("the changes of everybody can be given once, for all who ask", () => {
+  const p = people.find((q) => q.spouse != null && routines.stageAt(q, DAY + 11 * HOUR).what !== "sleep"), change = { what: "hurt", at: DAY + 11 * HOUR };
+  const told = make({ changes: (id) => id === p.id ? change : null });
+  assert.deepEqual(told.dayOf(p, 1), routines.dayOf(p, 1, change));
+  assert.deepEqual(told.dayOf(byId.get(p.spouse), 1), routines.dayOf(byId.get(p.spouse), 1));
+});
+
+test("whoever lost their partner does not go out with them", () => {
+  const p = people.find((q) => q.spouse != null && [0, 1, 2, 3, 4, 5, 6].some((d) => routines.goalOf(q, d)?.with === q.spouse));
+  const alone = make({ drowned: (id) => id === p.spouse });
+  for (let day = 0; day < 14; day++) for (const s of alone.dayOf(p, day)) assert.notEqual(s.with, p.spouse);
+});
+
+test("told in both languages, of somebody and by themselves", () => {
+  const seen = new Map();
+  for (const p of people.filter((_, i) => i % 3 === 0)) for (const day of [0, 4, 6]) for (const s of weeks.get(p.id)[day]) for (const spoken of [false, true]) {
+    const { es, en } = routines.sayStage(p, s.from, { spoken });
+    for (const text of [es, en]) assert.ok(text && !/undefined|null|NaN|\[|\]|[{}%|/]| {2}|\ba el\b|\bde el\b/.test(text), text);
+    assert.match(es, /^[A-ZÁÉÍÓÚ]/); assert.match(en, /^[A-Z]/);
+    if (spoken) { assert.doesNotMatch(es, /\b([Vv]a|[Ee]stá|[Ss]alió|[Ll]leva|su espos[oa])\b/, es); assert.doesNotMatch(en, /\b(his|her)\b/, en); }
+    else { assert.doesNotMatch(es, /\b([Vv]oy|[Ee]stoy|[Ss]alí|mi espos[oa])\b/, es); assert.doesNotMatch(en, /\b(I'm|my)\b/, en); assert.doesNotMatch(en, p.sex === "f" ? /\bhis\b/ : /\bher\b/, en); }
+    seen.set(`${!!s.start} ${s.what} ${s.key} ${s.for?.what} ${s.with != null} ${spoken} ${s.what === "work" ? p.job.key : ""}`, es);
+  }
+  const all = [...seen.values()].join("\n");
+  assert.ok(seen.size > 200, `${seen.size} different ones`);
+  for (const text of [/Va para .* con su espos[oa]/, /Está trabajando en la panadería/, /Salió a sacar el perro/, /Hoy descansa/, /Lleva una hoja de vida a/, /Voy para .* con mi espos[oa]/, /en el bus/]) assert.match(all, text);
+});
+
+test("they say they are together only when the other one is there", () => {
+  const p = people.find((q) => q.spouse != null && routines.dayOf(q, 5).some((s) => s.start && s.with === q.spouse));
+  const s = routines.dayOf(p, 5).find((x) => x.start && x.with === p.spouse);
+  assert.match(routines.sayStage(p, s.from).es, /con su espos[oa]/);
+  const told = make({ changes: (id) => id === p.spouse ? { what: "hurt", at: s.from - 30 * MIN } : null });
+  assert.doesNotMatch(told.sayStage(p, s.from).es, /con su espos[oa]/);
+});
+
+test("the timetable of the streets says who is outdoors near a place, as asking everybody would", () => {
+  const some = people.filter((_, i) => i % 4 === 0), ids = some.map((p) => p.id), table = make().timetable(ids), out = [];
+  assert.equal(table.ready(3), false);
+  while (!table.ready(3)) table.step(3 * DAY, 20000);
+  for (const [x, y] of [[8300, 3800], [10200, 3400], [2600, 3900]]) for (const hour of [0.2, 7.5, 12.25, 18, 23.9]) {
+    const ms = (72 + hour) * HOUR, r = 700, n = table.near(x, y, r, ms, out), found = new Set(out.slice(0, n));
+    const expected = some.filter((p) => {
+      const s = then(p, ms), { start = s.place, place } = s;
+      const [x0, y0, x1, y1] = s.box ?? [Math.min(start.x, place.x), Math.min(start.y, place.y), Math.max(start.x, place.x), Math.max(start.y, place.y)];
+      return !s.inside && x >= x0 - r && x <= x1 + r && y >= y0 - r && y <= y1 + r;
+    }).map((p) => p.id);
+    assert.deepEqual([...found].sort((a, b) => a - b), expected.sort((a, b) => a - b), `${x},${y} at ${hour}`);
+  }
+  // Tomorrow is worked out while today is used, and today stays until midnight.
+  while (!table.ready(4)) table.step(3 * DAY + 20 * HOUR, 20000);
+  assert.ok(table.ready(3));
+  assert.ok(table.near(8300, 3800, 700, 4 * DAY + 12 * HOUR, out) > 0);
+});
+
+test("somebody whose day changed is changed in the timetable", () => {
+  const p = people.find((q) => routines.dayOf(q, 2).some((s) => !s.inside && !s.start && s.from > 60 * 12 * MIN + 2 * DAY)), s = routines.dayOf(p, 2).find((x) => !x.inside && !x.start && x.from > 60 * 12 * MIN + 2 * DAY);
+  let change = null;
+  const told = make({ changes: (id) => id === p.id ? change : null }), table = told.timetable([p.id]), out = [];
+  while (!table.ready(2)) table.step(2 * DAY, 4000);
+  assert.equal(table.near(s.place.x, s.place.y, 10, s.from, out), 1);
+  change = { what: "hurt", at: s.from - 200 * MIN };
+  table.again(p.id);
+  while (!table.ready(2)) table.step(2 * DAY, 4000);
+  assert.equal(table.near(s.place.x, s.place.y, 10, s.from, out), told.outdoors(p, s.from) ? 1 : 0);
+  assert.equal(told.outdoors(p, s.from), false);
+});
+
+test("meals are where needs.mjs has them, when there is such a place and it is on their way", () => {
+  let bought = 0, there = 0;
+  for (const p of people) for (let day = 0; day < WEEK; day++) {
+    const planned = mealsOf(p, day), list = weeks.get(p.id)[day];
+    for (const name of ["breakfast", "lunch", "supper"]) {
+      const s = list.find((x) => x.what === name && !x.start);
+      if (!s || s.key === "lunch") continue; // out, on a day off
+      if (planned[name].place === "home") assert.ok(["home", places.postOf(p.id)?.kind, "away"].includes(s.place.kind) || p.job.at === "street" || p.job.key === "police", tell(p, s));
+      else if (places.kinds.includes(planned[name].place) && s.place.kind !== "away") { bought++; there += s.place.kind === planned[name].place; }
+    }
+  }
+  assert.ok(there > bought * 0.6, `${there} of ${bought}`);
+});
+
+test("a stage on the way has its way, from where they are to where they go, in the time it takes", () => {
+  let n = 0;
+  const cell = ({ x, y }) => Math.floor(y / 32) * map.cols + Math.floor(x / 32);
+  for (const p of people.filter((_, i) => i % 9 === 0)) for (const s of weeks.get(p.id)[2]) if (s.what === "way" && s.from % DAY && s.to % DAY) {
+    const way = routines.wayOf(p, s);
+    n++;
+    assert.deepEqual([way.cells[0], way.cells.at(-1)], [cell(s.start), cell(s.place)], tell(p, s));
+    assert.equal(minutes(s), Math.max(1, Math.ceil(way.length / 80)), tell(p, s));
+  }
+  assert.ok(n > 500);
+});
+
+// ---- Second round
+const hourOf = (s) => (s.from % DAY) / HOUR, endOf = (s) => hourOf(s) + (s.to - s.from) / HOUR;
+const all = (f) => { for (const p of people) weeks.get(p.id).forEach((list, day) => list.forEach((s, i) => f(p, s, day, list, i))); };
+
+test("each pair of officers walks its beat, past open doors only, and no beat is left alone for a day", () => {
+  const BEATS = { central: ["centro", "candelaria"], centro: ["centro", "chapinero"] }, zonesOf = (beat) => BEATS[beat] ?? [beat];
+  const seen = {}, beats = new Set();
+  for (const p of people) {
+    const o = places.officerOf(p.id);
+    if (!o || p.id > (o.partner ?? Infinity)) continue;
+    beats.add(`${o.beat} ${o.shift}`);
+    for (let day = 0; day < WEEK; day++) {
+      if (routines.freeDays(p).includes(day)) continue;
+      const list = weeks.get(p.id).slice(day, day + 2).flat().filter((s) => s.what === "work" && s.from >= (day * 24 + (o.shift === "day" ? 6 : 18)) * HOUR && s.to <= (day * 24 + (o.shift === "day" ? 18 : 30)) * HOUR);
+      const spots = new Set(list.map((s) => `${s.place.x},${s.place.y}`)), zones = {};
+      assert.ok(spots.size >= 4, `${tell(p, list[0])}: ${spots.size} places`);
+      for (const s of list) {
+        zones[s.place.zone] = (zones[s.place.zone] ?? 0) + s.to - s.from;
+        if (!["police", "police-post"].includes(s.place.kind)) for (const ms of [s.from, s.to - MIN]) assert.ok(isOpen(s.place.kind, null, (ms % DAY) / MIN), tell(p, s));
+      }
+      for (const beat of ["central", "centro", "restrepo", "sancristobal", "chico", "candelaria"]) {
+        const there = zonesOf(beat).reduce((n, z) => n + (zones[z] ?? 0), 0);
+        if (there > 3 * HOUR) (seen[`${beat} ${o.shift}`] ??= new Set()).add(day);
+      }
+    }
+  }
+  for (const beat of beats) assert.equal(seen[beat]?.size, WEEK, `${beat} on ${[...seen[beat] ?? []]}`);
+});
+
+test("likes are done: most of those there is a place for, on their day", () => {
+  let of = 0, done = 0;
+  const has = (key) => { const { place } = HOBBIES.find((h) => h.key === key); return place === "home" || places.kinds.includes(place); };
+  for (const p of people) weeks.get(p.id).forEach((list, day) => {
+    const h = hobbyOn(p, day);
+    if (!h || !has(h.key)) return;
+    of++; done += list.some((s) => s.what === "like");
+    for (const s of list) if (s.what === "like" && s.from % DAY) assert.ok([...likesOf(p).weekdays, likesOf(p).weekend].includes(s.key), tell(p, s));
+  });
+  assert.ok(done > of * 0.75, `${done} of ${of}`);
+});
+
+test("a day off in the week has the like of the weekend", () => {
+  let of = 0, done = 0;
+  for (const p of people) if (p.job.kind === "work") for (const day of [0, 1, 2, 3, 4]) if (routines.freeDays(p).includes(day) && !hobbyOn(p, day)) { of++; done += weeks.get(p.id)[day].some((s) => s.key === likesOf(p).weekend); }
+  assert.ok(of > 50 && done > of * 0.4, `${done} of ${of}`);
+});
+
+test("nobody is by their door at night, and there is light for the sun, the paper, the broom and the plants", () => {
+  all((p, s) => {
+    if (s.what !== "near") return;
+    assert.ok(hourOf(s) >= 5 && endOf(s) <= 22, tell(p, s));
+    if (hourOf(s) < 6) assert.equal(s.key, "door", tell(p, s));
+    if (["sun", "read", "sweep", "plants", "bike"].includes(s.key)) assert.ok(hourOf(s) >= 6 && endOf(s) <= 18, tell(p, s));
+  });
+});
+
+test("a day off is not a pendulum: nothing twice by the door, the dog three times at most, and out of the block", () => {
+  let off = 0, away = 0;
+  for (const p of people) weeks.get(p.id).forEach((list, day) => {
+    const keys = list.filter((s) => s.what === "near" && s.key !== "dog").map((s) => s.key), dog = list.filter((s) => s.key === "dog" && !s.start).length;
+    assert.ok(dog <= 3, `${p.id} day ${day}: the dog ${dog} times`);
+    if (p.job.hours !== "night") assert.equal(new Set(keys).size, keys.length, `${p.id} ${p.job.key} day ${day}: ${keys}`);
+    if (!routines.freeDays(p).includes(day)) return;
+    off++; away += list.reduce((n, s) => n + (!s.start && s.place.kind !== "home" ? minutes(s) : 0), 0) >= 60;
+  });
+  assert.ok(away > off * 0.8, `${away} of ${off} days off with an hour or more away from home`);
+});
+
+test("no more people at a place than it has room for", () => {
+  // a square is one place, whichever of its spots they are at
+  const key = (q) => q.kind === "plaza" ? q.name.es : `${q.x},${q.y}`, cells = new Map(), count = new Map();
+  for (const w of places.workplaces()) if (w.cells) cells.set(key(w), Math.max(w.cells, cells.get(key(w)) ?? 0));
+  const roomFor = (q) => Math.max(3, Math.floor(cells.get(key(q)) / (q.kind === "court" ? 2 : 3)));
+  all((p, s) => {
+    if (s.start || s.inside || !s.place.cells || s.what === "work") return;
+    for (let m = Math.ceil(s.from / MIN / 15); m * 15 * MIN < s.to; m++) { const k = `${key(s.place)} ${m}`, e = count.get(k) ?? count.set(k, { n: 0, s, p }).get(k); e.n++; }
+  });
+  let over = 0;
+  for (const { n, s, p } of count.values()) { over += n > roomFor(s.place); assert.ok(n <= roomFor(s.place) * 1.5 + 5, `${n} at ${s.place.name.es} of ${s.place.zone}, room for ${roomFor(s.place)}: ${tell(p, s)}`); }
+  assert.ok(over < count.size * 0.03, `${over} of ${count.size} quarters of an hour over their room`);
+});
+
+test("those who work from house to house go in when it is a repair, and never work at their own", () => {
+  let n = 0;
+  all((p, s) => {
+    if (p.job.at !== "street" || s.what !== "work" || s.place.kind !== "home") return;
+    n++;
+    assert.ok(!isHome(p, s.place), tell(p, s));
+    assert.equal(s.inside, ["plumber", "electrician", "manicurist"].includes(p.job.key), tell(p, s));
+  });
+  assert.ok(n > 500);
+});
+
+test("whose place the map has not leaves by a stop", () => {
+  let n = 0;
+  all((p, s) => { if (s.place.kind === "away" && s.what === "work") { n++; assert.ok(stops.some((q) => Math.hypot(q.x - s.place.x, q.y - s.place.y) < 32), tell(p, s)); } });
+  assert.ok(n > 50);
+});
+
+test("errands keep their hours where the place has none", () => {
+  all((p, s) => { if (s.what === "goal" && s.key === "bench") assert.ok(hourOf(s) >= 7 && endOf(s) <= 18, tell(p, s)); });
+});
+
+test("couples have supper together when both are in", () => {
+  let both = 0, same_ = 0;
+  for (const p of people) if (p.spouse > p.id) weeks.get(p.id).forEach((list, day) => {
+    const [a, b] = [list, weeks.get(p.spouse)[day]].map((l) => l.find((s) => s.what === "supper" && s.place.kind === "home"));
+    if (!a || !b) return;
+    both++; same_ += a.from < b.to && b.from < a.to;
+  });
+  assert.ok(same_ > both * 0.85, `${same_} of ${both}`);
+});
+
+test("robbed near a station they go there first, then home", () => {
+  const spot = people.map((p) => ({ p, s: then(p, 2 * DAY + 11 * HOUR) })).find(({ p, s }) => s.what !== "sleep" && !s.start && s.place.kind !== "away" && !isHome(p, s.place));
+  const near = places.workplaces().filter((w) => w.kind === "building").reduce((a, b) => Math.hypot(a.x - spot.s.place.x, a.y - spot.s.place.y) < Math.hypot(b.x - spot.s.place.x, b.y - spot.s.place.y) ? a : b);
+  const station = { ...near, kind: "police", name: { es: "la estación de policía", en: "the police station" } };
+  const told = make({ places: { ...places, workplaces: () => [...places.workplaces().filter((w) => w.kind !== "police"), station] }, changes: (id) => id === spot.p.id ? { what: "robbed", at: 2 * DAY + 11 * HOUR } : null });
+  const after = told.dayOf(spot.p, 2).filter((s) => s.from >= 2 * DAY + 11 * HOUR && !s.start);
+  assert.equal(after[0].what, "police"); assert.ok(same(after[0].place, station) && isHome(spot.p, after[1].place));
+  assert.match(told.sayStage(spot.p, after[0].from).es, /poniendo una denuncia en la estación/);
+});
+
+test("the goal and the visitor are only told while they are still true", () => {
+  let goals = 0, hosts = 0;
+  for (const p of people) {
+    const goal = routines.goalOf(p, 2), at = 2 * DAY + 10 * HOUR;
+    if (then(p, at).what === "sleep") continue;
+    if (goal && goal.from > at + 2 * HOUR && goals < 60) {
+      goals++;
+      const told = make({ changes: (id) => id === p.id ? { what: "hurt", at } : null });
+      assert.equal(told.goalOf(p, 2), null, `${p.id} ${goal.key}`);
+      assert.deepEqual(told.goalOf(p, 5), routines.goalOf(p, 5));
+    }
+    const visit = weeks.get(p.id)[2].find((s) => s.what === "visit" && s.from > at + 2 * HOUR);
+    if (visit && hosts < 10) {
+      hosts++;
+      const host = byId.get(visit.with), told = make({ changes: (id) => id === p.id ? { what: "hurt", at } : null });
+      assert.match(routines.sayStage(host, visit.from + MIN).es, /^Tiene visita/);
+      assert.doesNotMatch(told.sayStage(host, visit.from + MIN).es, new RegExp(p.first));
+    }
+  }
+  assert.ok(goals === 60 && hosts > 3, `${goals} ${hosts}`);
+});
+
+test("the drowned visit nobody, and nobody waits for them", () => {
+  const visits = [];
+  all((p, s, day) => { if (s.what === "visit" && s.from % DAY) visits.push([p, s, day]); });
+  for (const [p, s, day] of visits.slice(0, 12)) {
+    const told = make({ drowned: (id) => id === p.id });
+    assert.ok(!told.dayOf(byId.get(s.with), day).some((x) => x.what === "host" && x.with === p.id), tell(p, s));
+  }
+});
+
+test("again: a timetable forgets who is gone and what they had planned with others", () => {
+  let gone = null;
+  const pair = people.find((q) => q.spouse > q.id && weeks.get(q.id)[2].some((s) => s.with === q.spouse && !s.inside && !s.start && s.place.kind !== "home"));
+  const s = weeks.get(pair.id)[2].find((x) => x.with === pair.spouse && !x.inside && !x.start && x.place.kind !== "home");
+  const told = make({ drowned: (id) => id === gone }), ids = [pair.id, pair.spouse], table = told.timetable(ids), out = [];
+  while (!table.ready(2)) table.step(2 * DAY, 4000);
+  assert.equal(table.near(s.place.x, s.place.y, 10, s.from, out), 2);
+  gone = pair.spouse;
+  for (const id of ids) table.again(id);
+  while (!table.ready(2)) table.step(2 * DAY, 4000);
+  assert.ok(!out.slice(0, table.near(s.place.x, s.place.y, 10, s.from, out)).includes(gone));
+  assert.ok(told.dayOf(pair, 2).every((x) => x.with !== gone));
+});
+
+test("on their birthday there is cake at home in the evening, with their partner and some neighbours", () => {
+  let parties = 0, of = 0, guests = 0, married = 0, couples = 0;
+  for (const p of people) {
+    const day = yearDayOf(p.id);
+    if (day > 40 || day < 1 || p.job.hours === "night") continue;
+    of++;
+    const s = routines.dayOf(p, day).find((x) => x.what === "party" && isHome(p, x.place));
+    if (!s) continue;
+    parties++;
+    assert.ok(hourOf(s) >= 15 && minutes(s) >= 90, tell(p, s));
+    const said = routines.sayStage(p, s.from + MIN);
+    assert.match(said.es, /^Está celebrando (su cumpleaños|el cumpleaños de)/); assert.match(said.es, /con torta$/);
+    if (p.spouse != null) {
+      couples++;
+      const o = routines.dayOf(byId.get(p.spouse), day).find((x) => x.what === "party" && x.from === s.from);
+      if (o) { married++; assert.ok(same(o.place, s.place)); }
+    }
+    for (const q of people) if (q.id !== p.id && q.id !== p.spouse && Math.abs(sectorOf(q.id).sx - sectorOf(p.id).sx) < 2 && Math.abs(sectorOf(q.id).sy - sectorOf(p.id).sy) < 2) {
+      const g = routines.dayOf(q, day).find((x) => x.what === "party" && x.with === p.id);
+      if (!g) continue;
+      guests++;
+      assert.ok(same(g.place, s.place) && g.from >= s.from && g.to <= s.to, tell(q, g));
+      assert.match(routines.sayStage(q, g.from + MIN).es, new RegExp(`cumpleaños de ${p.first}`));
+    }
+  }
+  assert.ok(of > 60 && parties > of * 0.8, `${parties} parties of ${of}`);
+  assert.ok(married > couples * 0.7, `${married} of ${couples} with their partner`);
+  assert.ok(guests > parties, `${guests} guests at ${parties} parties`);
+});
+
+test("on pay day many go to the bank or do the shopping", () => {
+  const share = (day) => people.filter((p) => routines.dayOf(p, day).some((s) => (s.key === "bank" || s.key === "groceries") && !s.start)).length / people.length;
+  const pay = share(30), usual = share(37); // two Wednesdays
+  assert.ok(pay > 0.25 && pay > usual * 1.7, `${pay} on pay day, ${usual} a week later`);
+});
+
+test("they leave later instead of waiting, and never go from a stop to the same stop", () => {
+  let waits = 0, long = 0, longest = 0;
+  all((p, s) => {
+    if (s.start) assert.ok(!same(s.start, s.place), tell(p, s));
+    if (s.what !== "wait") return;
+    waits++; long += minutes(s) > 30;
+    if (s.from % DAY && s.to % DAY) longest = Math.max(longest, minutes(s));
+  });
+  assert.ok(longest <= 60, `a wait of ${longest} minutes`);
+  assert.ok(waits < people.length * 8 * 0.06, `${waits} waits`);
+  assert.ok(long < people.length * 8 * 0.01, `${long} of them over half an hour`);
+});
+
+test("small things that would sound odd", () => {
+  all((p, s, day, list) => {
+    if (s.key === "groceries" && s.n === 1) { const supper = list.find((x) => x.what === "supper" && !x.start); assert.ok(!supper || s.from < supper.from, `shopping for supper after it: ${tell(p, s)}`); }
+    if (s.key === "groceries" && !s.start) { const cooks = list.find((x) => x.key === "cooking"); assert.ok(!cooks || s.from < cooks.from, `shopping after cooking: ${tell(p, s)}`); }
+  });
+  for (const p of people.filter((_, i) => i % 2 === 0)) for (const day of [0, 5]) for (const s of weeks.get(p.id)[day]) {
+    const { es, en } = routines.sayStage(p, s.from);
+    assert.doesNotMatch(es, /(barriendo|patrullando|recogiendo|entregando).*bus|con (un amigo|una amiga).*con (su|mi) espos|; v[ao]/, es);
+    assert.doesNotMatch(en, /, by bus|with a friend.*with (his|her)/, en);
+    if (s.what === "bus") { assert.match(es, /en el bus/); assert.match(en, /bus/); }
+  }
+});
+
+test("the timetable finds those on a way that leaves the straight line", () => {
+  const p = people.find((q) => weeks.get(q.id)[2].some((s) => far(q, s))), s = weeks.get(p.id)[2].find((x) => far(p, x)), table = make().timetable([p.id]), out = [];
+  function far(q, s) { return s.what === "way" && s.from % DAY && outside(q, s) > 500; }
+  function outside(q, s) { if (minutes(s) < 20) return 0; const m = middle(q, s); return Math.max(Math.min(s.start.x, s.place.x) - m.x, m.x - Math.max(s.start.x, s.place.x), Math.min(s.start.y, s.place.y) - m.y, m.y - Math.max(s.start.y, s.place.y)); }
+  function middle(q, s) { return ways.alongWay(routines.wayOf(q, s), Math.floor(minutes(s) / 2) * 80, {}); }
+  while (!table.ready(2)) table.step(2 * DAY, 4000);
+  const m = middle(p, s);
+  assert.equal(table.near(m.x, m.y, 200, s.from + Math.floor(minutes(s) / 2) * MIN, out), 1, tell(p, s));
+});
+
+test("a frame looks at no more states than it may, those near Kino first, and nobody asked for is worked out in between", () => {
+  let looked = 0, atOnce = 0;
+  const watched = { ...ways, wayBetween: (...a) => { atOnce++; return ways.wayBetween(...a); }, tripBetween: (...a) => { atOnce++; return ways.tripBetween(...a); }, ask: (...a) => { const q = ways.ask(...a); return { run: (n) => { looked += n; return q.run(n); }, get trip() { return q.trip; } }; } };
+  const some = people.filter((_, i) => i % 12 === 0), told = make({ ways: watched }), table = told.timetable(some.map((p) => p.id)), out = [], kino = places.homeOf(some.at(-1).id);
+  const first = [];
+  for (let k = 0; !table.ready(2); k++) {
+    looked = 0;
+    table.step(2 * DAY + 9 * HOUR, 200, kino.x, kino.y);
+    assert.ok(looked <= 200, `${looked} states in a frame`);
+    if (first.length < 10) for (const p of some) if (!first.includes(p) && !told.stageAt(p, 2 * DAY + 9 * HOUR).simple) first.push(p);
+    if (k % 400 === 0) for (const p of some.slice(0, 40)) { const { es, en } = told.sayStage(p, 2 * DAY + 9 * HOUR); assert.ok(es && en); told.goalOf(p, 2); table.near(kino.x, kino.y, 600, 2 * DAY + 9 * HOUR, out); }
+    assert.ok(k < 1e6);
+  }
+  assert.equal(atOnce, 0, "a whole search at once");
+  const off = (p) => Math.min(...[places.homeOf(p.id), places.postOf(p.id)].filter(Boolean).map((q) => Math.abs(q.x - kino.x) + Math.abs(q.y - kino.y))), median = some.map(off).sort((a, b) => a - b)[some.length >> 1];
+  assert.ok(first.slice(0, 10).filter((p) => off(p) < median).length >= 8, "the nearest are not the first");
+  for (const p of some.slice(0, 60)) for (const hour of [9, 12.5, 15, 18.2, 21]) {
+    const [a, b] = [told.stageAt(p, 2 * DAY + hour * HOUR), then(p, 2 * DAY + hour * HOUR)];
+    assert.deepEqual([a.what, a.key, a.from, a.place], [b.what, b.key, b.from, b.place], tell(p, b));
+  }
+});
+
+test("whoever is not worked out yet is asleep, at work or at home", () => {
+  const some = people.filter((_, i) => i % 5 === 0), told = make();
+  told.timetable(some.map((p) => p.id));
+  let right = 0;
+  for (const p of some) {
+    const list = told.dayOf(p, 2);
+    assert.deepEqual([list[0].from, list.at(-1).to], [2 * DAY, 3 * DAY]);
+    if (!list[0].simple) continue; // they do not go anywhere that day
+    list.forEach((s, i) => assert.ok(s.simple && s.inside && s.to > s.from && (!i || s.from === list[i - 1].to) && ["sleep", "home", "work"].includes(s.what), tell(p, s)));
+    right += ["sleep", "home", "work", "near", "break"].includes(then(p, 2 * DAY + 3 * HOUR).what) && told.stageAt(p, 2 * DAY + 3 * HOUR).what === then(p, 2 * DAY + 3 * HOUR).what;
+    assert.equal(told.goalOf(p, 2), null);
+  }
+  assert.ok(right > some.length * 0.9, `${right} of ${some.length} right at three in the morning`);
+});
+
+test("before midnight the timetable has today and tomorrow, and after it goes on", () => {
+  const ids = people.slice(0, 60).map((p) => p.id), table = make().timetable(ids);
+  for (let k = 0; k < 200000 && !(table.ready(2) && table.ready(3)); k++) table.step(2 * DAY + 20 * HOUR, 2000);
+  assert.ok(table.ready(2) && table.ready(3));
+  table.step(3 * DAY, 200);
+  assert.ok(table.ready(3) && !table.ready(2));
+});
+
+test("whoever works indoors all day goes out for some air, and sleeps before a first night", () => {
+  let naps = 0;
+  for (const p of people) {
+    const post = places.postOf(p.id);
+    for (let day = 1; day < WEEK; day++) {
+      if (routines.freeDays(p).includes(day)) continue;
+      const list = weeks.get(p.id)[day];
+      if (post && p.job.at !== "street" && p.job.hours === "day" && ["office", "banco", "tienda", "drogueria"].includes(post.kind)) assert.ok(list.some((s) => s.what === "break" && !s.inside), `${p.id} ${p.job.key} day ${day}`);
+      if (p.job.hours === "night" && routines.freeDays(p).includes(day - 1)) { naps++; assert.ok(list.some((s) => s.what === "sleep" && hourOf(s) >= 10 && minutes(s) >= 120), `${p.id} ${p.job.key} day ${day}: no nap`); }
+    }
+  }
+  assert.ok(naps > 20);
+});
+
+test("a turn of work and air never runs past the lunch or the end of the shift", () => {
+  // Rare: one day in some fifty thousand; days 120 to 139 have two in this city, by those who work at home.
+  for (const p of people) if (p.job.at === "home" && p.job.kind === "work") {
+    let last = null;
+    for (let day = 120; day < 140; day++) for (const s of routines.dayOf(p, day)) { assert.ok(s.to > s.from && (!last || last.to === s.from), tell(p, s)); last = s; }
+  }
+});
