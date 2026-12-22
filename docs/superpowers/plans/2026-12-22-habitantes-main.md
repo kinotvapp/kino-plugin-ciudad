@@ -49,7 +49,13 @@ in parallel: only the last task runs `npm run build` and commits `kino-files.jso
   cell. False: they stand facing the crosswalk and ask again every 300 ms; after 4 s they choose another way (never that
   cell in that choice). A dodge ignores it.
 - On a CROSS cell people keep their heading while the next cell that way is WALK or CROSS, so they cross without turning.
-- Dodging prefers a WALK or CROSS cell on either side before a ROAD cell; between equals, the side they are on.
+- Dodging, fixed after the final review (people cut across in front of Kino when a wall was on their side). `off` = distance from
+  the person to Kino's line. In this order: the cell on their own side if WALK or CROSS; the opposite cell if WALK or CROSS and
+  `off <= 8`; the cell on their own side if ROAD; otherwise tuck: move inside their own cell to 11 units from its centre, on
+  their own side, and wait there while Kino is still in reach and coming. Nobody more than 8 units to one side ever crosses
+  his line. In a one-cell alley they tuck as well: update the test "boxed in stays put" to "stays in their own cell".
+  Tests: never crosses when 8 or more to one side with a wall there; between two walls, two cells wide, with Kino
+  running up the middle, nobody dodges three times or more in a second.
 - `createCrossing({ lanes, signals, cols, rows, isCross }) -> { safe(c, r, cars, clock) -> bool }`. The strip of a CROSS cell is the
   run of CROSS cells across its street (perpendicular to the lanes there), precomputed once. Safe when both hold:
   1. every stop node whose lane runs through the strip is red (state 2, straight and left) now and at `clock + 2500`;
