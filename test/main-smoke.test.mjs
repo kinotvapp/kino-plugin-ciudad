@@ -11,7 +11,7 @@ const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
 const written = []; // every text painted
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
-let hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
+let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
 
 const ctx2d = () => new Proxy({
   createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
@@ -34,7 +34,7 @@ Object.assign(globalThis, {
   kino: {
     device: { width: 915, height: 412, dpr: 2, orientation: "landscape", onChange: noop },
     app: { exit: noop, onPause: (f) => paused.push(f), onResume: (f) => resumed.push(f), ready: noop }, input: { on: (f) => (listeners.input = f) },
-    storage: { get: (k) => (hung ? new Promise(noop) : slow ? new Promise((done) => setTimeout(() => done(store.get(k) ?? null), slow)) : Promise.resolve(store.get(k) ?? null)), set: async (k, v) => { writes.push(k); store.set(k, v); } },
+    storage: { get: (k) => (hung ? new Promise(noop) : slow ? new Promise((done) => setTimeout(() => done(store.get(k) ?? null), slow)) : Promise.resolve(store.get(k) ?? null)), set: async (k, v) => { if (broken) throw new Error("full"); writes.push(k); store.set(k, v); } },
   },
 });
 performance.now = () => now;
@@ -434,4 +434,29 @@ test("?hour keeps nothing, and a storage that never answers is not waited for", 
   ({ city } = await open());
   hung = false;
   assert.ok(city && Date.now() - t0 < 6000);
+});
+
+test("a drowning that could not be written is written when the page is hidden", async () => {
+  ({ city, health, stick, clock, memory, card } = await open()); // the last page never read what was kept
+  here();
+  const settle = () => new Promise((r) => setTimeout(r, 5)), before = JSON.parse(store.get("ciudad.gone"));
+  let p = null;
+  for (let i = 0; i < citizens.count && !p; i++) if (!before.includes(citizens.at(i).id)) p = citizens.at(i);
+  broken = true;
+  city.people.tell("drowned", p);
+  await settle();
+  broken = false;
+  for (const f of paused) f();
+  await settle();
+  assert.ok(JSON.parse(store.get("ciudad.gone")).includes(p.id));
+  for (const f of resumed) f();
+});
+
+test("the city is lit for the hour of the clock", () => {
+  const { draw } = city.night;
+  let hour;
+  city.night.draw = (...a) => { hour = a[1]; draw(...a); };
+  step();
+  city.night.draw = draw;
+  assert.equal(hour, __g.clock.hour);
 });
