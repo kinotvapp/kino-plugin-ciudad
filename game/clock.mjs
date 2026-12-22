@@ -7,6 +7,10 @@
 //   hour         0 to 24, with fraction
 //   minuteOfDay  whole, 0 to 1439
 //   isNight      from 19:00 to 6:00
+//   weekday      0 Monday to 6 Sunday; day 0 is a Monday
+//   weekdayName(lang)  "martes" / "Tuesday"
+//   part         "early morning" (0 to 6), "morning" (6 to 12), "afternoon" (12 to 19), "night" (19 to 24)
+//   partName(lang)     to follow an hour: "de la tarde" / "in the afternoon"
 //   text(lang)   "7:05 p. m." in Spanish, "7:05 pm" in English
 //   advance(dtMs)  every update of the play scene
 //   load()       once at start; broken saved data leaves it at `start`. A read that fails writes nothing: it is tried again
@@ -15,12 +19,19 @@
 import { t } from "./kit/text.mjs";
 
 const MINUTE = 1000, DAY = 1440 * MINUTE, SAVE_MS = 10000, KEY = "ciudad.clock";
+const WEEKDAYS = { es: ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"], en: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] };
+const PARTS = {
+  "early morning": { es: "de la madrugada", en: "in the early hours" }, morning: { es: "de la mañana", en: "in the morning" },
+  afternoon: { es: "de la tarde", en: "in the afternoon" }, night: { es: "de la noche", en: "at night" },
+};
 
 export function createClock({ storage, start = 7 * 60 }) {
   const first = start * MINUTE;
   // ms at the last write and at the last try, -1 before the first. unread: nothing may be written over what is not read yet.
   let ms = first, savedMs = -1, triedMs = -1, unread = true, loading = false;
   const minuteOfDay = () => Math.floor(ms % DAY / MINUTE);
+  const weekday = () => Math.floor(ms / DAY) % 7;
+  const part = () => { const m = minuteOfDay(); return m < 6 * 60 ? "early morning" : m < 12 * 60 ? "morning" : m < 19 * 60 ? "afternoon" : "night"; };
 
   async function load() {
     if (!unread || loading) return;
@@ -47,6 +58,10 @@ export function createClock({ storage, start = 7 * 60 }) {
     get hour() { return ms % DAY / (60 * MINUTE); },
     get minuteOfDay() { return minuteOfDay(); },
     get isNight() { const m = minuteOfDay(); return m >= 19 * 60 || m < 6 * 60; },
+    get weekday() { return weekday(); },
+    weekdayName(lang) { return t(WEEKDAYS, lang)[weekday()]; },
+    get part() { return part(); },
+    partName(lang) { return t(PARTS[part()], lang); },
     text(lang) {
       const m = minuteOfDay(), half = m < 720 ? "a" : "p";
       return `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${t({ es: `${half}. m.`, en: `${half}m` }, lang)}`;
