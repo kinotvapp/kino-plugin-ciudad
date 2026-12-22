@@ -6,11 +6,13 @@
 //
 //   dayOf(who, day, changed)   the stages that fill the day's 24 hours, one after another, all in whole game minutes; not to be changed:
 //     { from, to (clock.ms), what, key, place, inside, with, start, for }
-//     what     sleep, home, near (outside their own door: key of NEAR), breakfast, lunch, supper, work, break, like (key of HOBBIES),
+//     what     sleep, home, near (outside their own door: key of NEAR), breakfast, lunch, supper, work (key "front": outside, at the door of
+//              the shop or their own; "kids": in a park with the children they look after), break, like (key of HOBBIES),
 //              goal (key of ERRANDS), visit, host, party (a birthday), cv, queue, wait, police, held; between two places: way, bus
 //     place    { kind, name, x, y, zone }: a workplace of places.mjs, a home, or "away": where they leave the map for a job it lacks
 //     inside   not to be seen from the street
-//     with     the id of whom they are with all that time, on the way too: two together have one way
+//     with     the id of whom they are with all that time, on the way too: two together have one way. Of a visit, the other one
+//     host     of a party: whose birthday it is
 //     start    of a way or a bus: where it begins; `for`: what they are going to
 //     changed  { what: "robbed" | "hurt" | "free", at, since }, in clock.ms: robbed, to the police or home; hurt, home; free, at the
 //              station from `since` until `at` and then home. The next day is as always
@@ -30,7 +32,7 @@ import { YEAR, yearDayOf } from "./calendar.mjs";
 import { hash, personId, sectorOf } from "./citizens.mjs";
 import { HOBBIES, SHIFTS, SHOWS, hobbyOn, likesOf, mealsOf } from "./needs.mjs";
 import { HOURS } from "./prices.mjs";
-import { BEATS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, INDOORS, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK } from "./routines-data.mjs";
+import { BEATS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, FRONT, HABITS, INDOORS, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK } from "./routines-data.mjs";
 
 const MIN = 1000, DAY = 1440 * MIN, CELL = 32;
 const WALK = 80, BUS = 160; // units a game minute, out of sight. On screen they walk at half of it: the streets make up for that
@@ -59,9 +61,9 @@ const atLeast = (a, b) => cells(a, b) * CELL / BUS; // minutes: as the crow flie
 const inOrder = (a, b) => a.from - b.from || a.to - b.to;
 const hoursOf = (kind, thing) => Array.isArray(HOURS[kind]) ? HOURS[kind] : HOURS[kind]?.[thing];
 const openFor = (place, thing, from, to) => { const h = hoursOf(place.kind, thing); return !h || (from >= h[0] && to <= h[1]); };
-const isOpenIn = (place, [from, to]) => openFor(place, null, mod(from, NIGHT), mod(from, NIGHT) + to - from);
+const isOpenIn = (place, [from, to]) => openFor(place, place.sells ?? null, mod(from, NIGHT), mod(from, NIGHT) + to - from);
 const byNight = (shift) => !!shift && shift[1] > NIGHT;
-const CALLS = new Set(["visit", "host", "party"]), calls = (a) => CALLS.has(a.what), together = (a, b) => a.with != null && a.with === b.with && !calls(a) && !calls(b);
+const CALLS = new Set(["visit", "host"]), calls = (a) => CALLS.has(a.what), together = (a, b) => a.with != null && a.with === b.with && !calls(a) && !calls(b);
 const PAUSE = Symbol("no more searches in this frame");
 
 export function createRoutines({ places, ways, stops = [], person, drowned = () => false, changes = () => null }) {
@@ -69,16 +71,29 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   const folk = new Map(), homePlace = (h) => ({ kind: "home", name: null, x: h.x, y: h.y, zone: h.zone });
   // What a day needs of whoIs, kept for good: the rest of it is several times as much.
   function keep({ id, sex, age, first, last, spouse, pet, job, lives, traits }) {
-    const officer = places.officerOf(id), door = places.homeOf(id), at = places.postOf(id), rounds = ROUNDS[officer ? "police" : job.key];
+    const officer = places.officerOf(id), door = places.homeOf(id), at = places.postOf(id) ?? cartOf(id, job, door), rounds = ROUNDS[officer ? "police" : job.key];
     const post = at && { ...at, zone: places.zoneAt(at.x, at.y)?.key }, works = job.kind === "work" || job.kind === "study";
     const p = { id, sex, age, first, last, spouse, pet, job, lives, traits, officer, post, works, rounds, home: homePlace(door), house: door.kind === "house" };
     p.lead = Math.min(id, (officer ? officer.partner : spouse) ?? id); // whose dice the two share
     p.kind = officer ? null : post?.kind ?? (rounds ? null : job.place); // of the place they work at: its hours and days are theirs
-    p.say = officer ? "police" : rounds ? job.key : job.at === "home" ? "home" : DRIVES.has(job.key) ? job.key.replace("airport-", "") : job.kind === "study" ? "study" : post ? "place" : "away"; // key of WORK
+    p.say = officer ? "police" : rounds ? job.key : job.at === "home" ? "home" : DRIVES.has(job.key) ? job.key.replace("airport-", "") : job.kind === "study" ? "study" : job.key === "nanny" ? "nanny" : post ? "place" : "away"; // key of WORK
+    p.open = !!FRONT[job.key] && !rounds; // half of their work is in sight
+    p.habits = habitsOf(p);
     p.free = restOf(p);
     p.rise = Math.round(mealsOf(p, 0).breakfast.at / MIN) - 30;
     folk.set(id, p);
     return p;
+  }
+  // Until the stalls come, one of the carts of what they sell.
+  function cartOf(id, job, door) {
+    const cart = job.place === "stall" ? pick(placesOf("stall", job.key).filter((w) => w.sells), door, door, id, 100, Infinity) : null;
+    return cart && { ...cart, address: { es: `en ${cart.name.es}`, en: `at ${cart.name.en}` } };
+  }
+  // Four or five things to do by their door, theirs for good, two of them good for the evening too.
+  function habitsOf({ id, age, house }) {
+    const may = Object.entries(HABITS).filter(([, h]) => (!h.ages || (age >= h.ages[0] && age <= h.ages[1])) && (!h.house || house)).map(([key]) => key).sort((a, b) => roll(markOf(a) ^ id, 0, 118) - roll(markOf(b) ^ id, 0, 118));
+    const late = may.filter((key) => !HABITS[key].light).slice(0, 2);
+    return [...late, ...may.filter((key) => !late.includes(key))].slice(0, 4 + (hash(1, id, 118) & 1));
   }
   const get = (id) => folk.get(id) ?? keep(person(id)), self = (who) => folk.get(who.id) ?? keep(who);
   const mateOf = (p) => p.spouse != null && !drowned(p.spouse) ? get(p.spouse) : null;
@@ -88,6 +103,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     return p.block ??= [0, 1, 2, 3].map((slot) => personId(sx, sy, slot)).filter((id) => id !== p.id && id !== p.spouse && places.homeOf(id));
   }
 
+  const squareOf = new Map();
   let byKind = null, doors = null;
   function placesOf(kind, thing) {
     if (!byKind) {
@@ -99,21 +115,21 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       // A big square is many spots of one name: they choose the square, then a spot.
       const plazas = byKind.get("plaza") ?? [], squares = new Map();
       for (const w of plazas) (squares.get(w.name?.es) ?? squares.set(w.name?.es, []).get(w.name?.es)).push(w);
-      byKind.set("plaza", [...squares.values()].map((spots) => { const all = spots.reduce((a, b) => (b.cells ?? 0) > (a.cells ?? 0) ? b : a); return spots.length > 1 ? { ...all, spots } : all; }));
+      byKind.set("plaza", [...squares.values()].map((spots) => { const all = spots.reduce((a, b) => (b.cells ?? 0) > (a.cells ?? 0) ? b : a); const square = spots.length > 1 ? { ...all, spots } : all; if (square.spots) for (const w of spots) squareOf.set(w, square); return square; }));
     }
     const list = byKind.get(kind) ?? [];
     return thing ? list.filter((w) => !w.sells || w.sells === thing) : list;
   }
   const homes = () => doors ??= places.homes.map(homePlace);
 
-  // How many people a place outdoors has room for: one on two cells where they play, one on three elsewhere. Of those for whom it is the
-  // place of its kind, on their way to work or at the weekend, a share would be there at its fullest hour (CROWDS): each day a draw lets
-  // in only as many as there is room for.
-  const roomFor = (q) => Math.max(3, Math.floor(q.cells / (q.kind === "court" ? 2 : 3))), theirs = new Map(), ONE_IN = 4, FULL = 0.55; // as full as that: some days more come than usual
+  // How many people a place outdoors has room for: one on two cells where they play, one on three elsewhere. The day has its parts, and in
+  // each a draw lets in as many as there is room for of those who would come then (CROWDS); an errand has half the luck of a like. Who
+  // is refused may try another hour.
+  const roomFor = (q) => Math.max(3, Math.floor(q.cells / (q.kind === "court" ? 2 : 3))), theirs = new Map(), ONE_IN = 4, PART = 100, FULL = 0.62, ERRAND = 0.4;
   let living = null;
   const everybody = () => living ??= places.living().filter((p) => p.home);
-  function letsIn(q, id, day) {
-    const share = q.cells ? CROWDS[q.kind] : null, weekend = mod(day, 7) > 4 ? 1 : 0;
+  function letsIn(spot, id, day, minute, keen = 1) {
+    const q = squareOf.get(spot) ?? spot, share = q.cells === undefined ? null : CROWDS[q.kind], weekend = mod(day, 7) > 4 ? 1 : 0;
     if (!share) return true;
     const key = `${q.kind} ${weekend}`;
     let count = theirs.get(key);
@@ -121,11 +137,12 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       theirs.set(key, count = new Map());
       for (const p of everybody().filter((_, i) => i % ONE_IN === 0)) { const own = pick(placesOf(q.kind), p.home, weekend || !p.post ? p.home : p.post, p.id, 120, 100); if (own) count.set(own, (count.get(own) ?? 0) + ONE_IN); }
     }
-    return roll(hash(1, q.x, q.y) ^ id, day, 174) * (count.get(q) ?? 0) * share[weekend] < roomFor(q) * FULL;
+    const part = Math.floor(mod(minute, NIGHT) / PART), come = (count.get(q) ?? 0) * (share[weekend][part - 4] ?? 5) / 1000;
+    return roll(hash(1, q.x, q.y) ^ id, day * 16 + part, 174) * come < roomFor(q) * FULL * keen;
   }
 
   // The least out of the way from a to b, with some luck of each place's own: they do not all go to the same one, and a new one only
-  // takes those it wins. null when there is none within `far` cells, or it does not let them in on `day`.
+  // takes those it wins. null when there is none within `far` cells. day: for a spot of a big square, another each day.
   function pick(list, a, b, id, salt, far, { not = null, day = null, open = null } = {}) {
     const straight = cells(a, b);
     let best = null, least = Infinity;
@@ -135,8 +152,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       const luck = (out + 8) * (0.5 + roll(hash(1, q.x, q.y), id, salt));
       if (luck < least) { least = luck; best = q; }
     }
-    if (!best || (day !== null && !letsIn(best, id, day))) return null;
-    return best.spots && day !== null ? best.spots[Math.floor(roll(id, day, 172) * best.spots.length)] : best;
+    return best?.spots && day !== null ? best.spots[Math.floor(roll(id, day, 172) * best.spots.length)] : best;
   }
 
   // From a to b for somebody: { min, box } on foot, or by bus { min, times, on, off, boxes }, its three parts and two stops; box: the
@@ -283,7 +299,8 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     return [lo, hi];
   }
   // The start nearest to `want`, from lo to hi, at which they fit between two anchors with the trips there and on; null if none.
-  function slot(p, list, laid, want, [lo, hi]) {
+  // rough: what it would be as the crow flies, without looking for any way.
+  function slot(p, list, laid, want, [lo, hi], rough = false) {
     const { place } = laid[0], last = laid.at(-1), dur = last.to, off = (start) => Math.abs(start - want), gaps = [];
     // The start in a gap, given what a trip takes; null when they do not fit. sure: with no waiting about when there is no time to go home
     // meanwhile: at once from where they were, or as late as the next thing lets them.
@@ -299,8 +316,9 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     };
     for (let i = 1; i < list.length; i++) {
       const gap = [list[i - 1], list[i]], s = start(gap, atLeast);
-      if (s !== null) gaps.push([...gap, off(s)]);
+      if (s !== null) gaps.push([...gap, off(s), s]);
     }
+    if (rough) return gaps.length ? gaps.reduce((a, b) => b[2] < a[2] ? b : a)[3] : null;
     // The most promising first, so that few ways are searched for.
     let best = null;
     for (const gap of gaps.sort((a, b) => a[2] - b[2])) {
@@ -314,11 +332,15 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     for (const { hours, ...a } of laid) list.push({ ...a, from: a.from + from, to: a.to + from, closes: hours?.[1] });
     list.sort(inOrder);
   }
-  // Puts the parts where they fit, the one marked `main` as near to `want` as it can be. Whether they did.
-  function add(p, list, parts, want) {
-    const laid = lay(p, parts), from = slot(p, list, laid, want - (laid.find((a) => a.main) ?? laid[0]).from, mayStart(laid));
-    if (from !== null) put(list, laid, from);
-    return from !== null;
+  // Puts the parts where they fit, the one marked `main` as near to `want` as it can be, if there is room for them there at that hour.
+  // Whether they did.
+  function add(p, list, parts, want, day = null) {
+    const laid = lay(p, parts), main = laid.find((a) => a.main) ?? laid[0], start = want - main.from, open = mayStart(laid), room = (from) => from !== null && letsIn(main.place, p.id, day, from + main.from, main.what === "like" ? 1 : ERRAND);
+    if (day !== null && main.place.cells !== undefined && !room(slot(p, list, laid, start, open, true))) return false; // before any way is looked for
+    const from = slot(p, list, laid, start, open);
+    if (from === null || (day !== null && !room(from))) return false;
+    put(list, laid, from);
+    return true;
   }
   // The same for two people with one start: the best for one of them, or `want`, or up to four hours from it by quarters of an hour; null if none.
   function meet(p, list, laid, q, other, theirs, want) {
@@ -334,27 +356,39 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   const tableFor = (p, m, near, salt, far) => m.place === "home" ? null : pick(placesOf(m.place, m.thing), near, near, p.id, salt, far);
 
   // A shift at one place: lunch near it, or at home when that is near, or there; and a few minutes outside now and then. Those who work at
-  // home go out more: for a coffee, to a bench, by their door.
+  // home go out more: for a coffee, to the shop, to a bench, by their door. Some trades are half in sight, by turns of about an hour; and
+  // those who look after children take them to the park twice.
+  const ERRANDS_AT_HOME = [["coffee"], [], ["groceries", "bread"], ["bench"]]; // at each of their pauses, by turns; or by the door
   function shiftAt(p, day, [from, to]) {
-    const { place, inside } = workOf(p), home = p.say === "home", airs = inside && place.kind !== "away", out = [], used = [];
-    let t = from, k = 0;
-    const work = (until) => { if (until > t) { out.push(at("work", place, t, until, { inside })); t = until; } };
-    // Two times a day to somewhere near; whether they went.
-    function stepOut(key, end) {
-      const e = errands.get(key), spot = pick(e.kinds.flatMap((kind) => placesOf(kind)), place, place, p.id, 176, 20, { day }), go = spot ? minutes(place, spot, p.id) : Infinity, dur = 20;
-      if (go > 10 || t + 2 * go + dur > end - 20 || !openFor(spot, null, t + go, t + go + dur)) return false;
-      out.push(at("goal", spot, t + go, t + go + dur, { key, n: 0 }));
+    const { place, inside } = workOf(p), home = p.say === "home", airs = inside && place.kind !== "away", open = p.open && airs, out = [], used = [];
+    let t = from, k = 0, turn = 0, walks = 0;
+    const work = (until) => {
+      while (until > t) {
+        let end = open ? t + between(50, 30, p.id, day * 32 + turn, 168) : until;
+        if (until - end < 20) end = until;
+        const seen = open && (turn++ + p.id + day) % 2 === 0;
+        out.push(at("work", place, t, end, seen ? { inside: false, key: "front" } : { inside }));
+        t = end;
+      }
+    };
+    // Somewhere near and back, when there is time before `end`; whether they went.
+    function stepOut(kinds, far, dur, end, what, more, hours) {
+      const spot = pick(kinds.flatMap((kind) => placesOf(kind)), place, place, p.id, 176, far), go = spot ? minutes(place, spot, p.id) : Infinity;
+      if (go > far / 2 || t + 2 * go + dur > end - 10 || !openFor(spot, null, t + go, t + go + dur) || (hours && (t + go < hours[0] || t + go + dur > hours[1])) || (what === "goal" && !letsIn(spot, p.id, day, t + go, ERRAND))) return false;
+      out.push(at(what, spot, t + go, t + go + dur, more));
       t += 2 * go + dur;
       return true;
     }
     function outside(dur, end) {
+      if (p.say === "nanny" && walks < 2 && stepOut(["playground", "park"], 40, 60, end, "work", { inside: false, key: "kids" })) { walks++; return; }
       if (!home) { out.push(at("break", place, t, t + dur, { inside: false })); t += dur; return; }
-      if ((k === 1 && stepOut("coffee", end)) || (k === 3 && stepOut("bench", end))) return;
+      const some = ERRANDS_AT_HOME[k] ?? [], key = some[(day + p.id) % some.length];
+      if (key && stepOut(errands.get(key).kinds, 25, 20, end, "goal", { key, n: 0 }, errands.get(key).hours)) return;
       const stage = near(p, day, t, t + dur, k, used);
       if (stage) { out.push(stage); t += dur; }
     }
     const until = (end) => {
-      const every = home ? 75 : 140;
+      const every = home ? 75 : 105;
       for (; airs && end - t > every + 50; k++) { // the most that one turn of work and air takes
         work(t + between(every - 20, 40, p.id, day * 16 + k, 108));
         outside(between(home ? 18 : 12, 12, p.id, day * 16 + k, 110), end);
@@ -457,21 +491,27 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     return (likes(a) || (!likes(b) && (day + a.id) % 2 === 0) ? a : b) === p;
   }
 
-  // The parts of a like, a list for each hour it may be at, the nearest to `want` first; [] when no such place is near enough to the way from a to b
-  // or lets them in that day.
+  // The parts of a like, a list for each hour a film begins, the nearest to `want` first; [] when no such place is near enough to the way from a to b.
   function likeParts(p, key, a, b, want, day, id = p.id) {
-    const h = hobbies.get(key), film = key === "cinema", place = h.place === "home" ? p.home : pick(placesOf(h.place, h.thing), a, b, id, 120, film ? CINEMA_FAR : LIKE_FAR, { day }), [dur] = LIKES[key];
+    const h = hobbies.get(key), film = key === "cinema", [dur, , also = []] = LIKES[key], place = h.place === "home" ? p.home : pick([h.place, ...also].flatMap((kind) => placesOf(kind, h.thing)), a, b, id, 120, film ? CINEMA_FAR : LIKE_FAR, { day });
     if (!place) return [];
     if (!film) return [[part("like", place, dur, h.hours, { key, main: true })]];
     return [...SHOWS].sort((s, t) => Math.abs(s - want) - Math.abs(t - want)).map((s) => [part("queue", place, 15, undefined, { key, inside: false }), part("like", place, dur, [s, s + dur], { key, main: true })]);
   }
-  // When they would like to: at the hour of needs.mjs, but where there is only room for some, at any time of a day off, or up to two and a half hours later.
-  function hourOf(id, h, key, day, free) {
-    const at = h ? Math.round((h.from - day * DAY) / MIN) : 660;
-    return !OPEN_AIR.has(hobbies.get(key).place) ? at : free ? between(480, 540, id, day, 178) : between(at, 150, id, day, 178);
+  // When they would like to: at the hour of needs.mjs. Where there is only room for some, the hours they try: all over a day off, each from
+  // another one on; else about that one, later, before it, and before going to work.
+  function hoursOfLike(id, h, key, day, free) {
+    const at = h ? Math.round((h.from - day * DAY) / MIN) : 660, luck = (n, salt) => Math.floor(roll(id, day, salt) * n);
+    const { place } = hobbies.get(key);
+    if (place === "home" || key === "cinema") return [at];
+    if (!OPEN_AIR.has(place)) return [at, at + 90, at - 90, at + 180, at - 180, at + 270];
+    if (free) { const first = luck(8, 178); return Array.from({ length: 8 }, (_, i) => 430 + (first + i) % 8 * PART + luck(60, 170)); }
+    const turn = luck(3, 178), later = [0, 80, 160].map((_, i, all) => all[(i + turn) % 3]);
+    return [...later, -90, 240, 390 - at, 330 - at].map((x) => at + x);
   }
-  function errandParts(p, e, day, a, b, id = p.id) {
-    const list = e.kinds.flatMap((kind) => placesOf(kind)), place = pick(e.elsewhere ? list.filter((q) => q.zone !== p.home.zone) : list, a, b, id, 122 + mod(day, 5), e.far, { day });
+  function errandParts(p, e, day, a, b, id = p.id, wants = null) {
+    const list = e.kinds.flatMap((kind) => placesOf(kind)), place = pick(e.elsewhere ? list.filter((q) => q.zone !== p.home.zone) : list, a, b, id, 122 + mod(day, 5) * 2, e.far, { day });
+    if (wants && place?.cells !== undefined && !wants.some((want) => letsIn(place, id, day, want, ERRAND))) return [];
     // The way there may be much longer than it looks, on the hillside.
     return place && (minutes(a, place, id) <= e.far * 0.6 || minutes(b, place, id) <= e.far * 0.6) ? [[part(e.what ?? "goal", place, e.dur, hoursOf(place.kind) ?? e.hours, { key: e.key, n: Math.floor(roll(id, day, 128) * e.does.length), main: true })]] : [];
   }
@@ -489,43 +529,51 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     return best;
   }
 
-  // ---- Birthdays: a small party at home in the evening, with their partner if they can and up to three neighbours. { from, to, paired,
-  // guests: [ids] }, or null when there is no evening for it.
-  const DAYS = { party: 120 }, turns = (id, day) => yearDayOf(id) === mod(day, YEAR);
+  // ---- Birthdays: a small party at home some time from three to ten, with their partner if they can, and one to five neighbours, who bring
+  // theirs. { from, to, paired, guests: id -> the id of whom they come with, or null }, or null when there is no hour for it.
+  const PARTY = 120, turns = (id, day) => yearDayOf(id) === mod(day, YEAR);
   const party = lately(32, (p, day) => {
     const mate = mateOf(p);
     if (!turns(p.id, day) || (mate && mate.id < p.id && turns(mate.id, day))) return null; // born on one day: one party
-    const laid = lay(p, [part("party", p.home, DAYS.party, [900, 1350])]), mine = framed(p, day).list;
-    let from = mate ? meet(p, mine, laid, mate, framed(mate, day).list, laid, 1140) : null;
+    const laid = lay(p, [part("party", p.home, PARTY, [900, 1350])]), mine = framed(p, day).list, want = 900 + between(0, 6, p.id, day, 188) * 60;
+    let from = mate ? meet(p, mine, laid, mate, framed(mate, day).list, laid, want) : null;
     const paired = from !== null;
-    from ??= slot(p, mine, laid, 1140, mayStart(laid));
+    from ??= slot(p, mine, laid, want, mayStart(laid));
     if (from === null) return null;
-    const guests = [], ids = nearIds(p.id).filter((id) => id !== p.id && id !== p.spouse && !drowned(id) && places.homeOf(id)).sort((a, b) => roll(a, day, 180) - roll(b, day, 180));
-    for (const id of ids) {
-      if (guests.length === 3) break;
-      const q = get(id), other = q.spouse;
-      if (turns(id, day) || (other != null && turns(other, day)) || hostsOf(q, day).some((h) => h < p.id && party(get(h), day)?.guests.includes(id))) continue;
-      if (slot(q, framed(q, day).list, lay(q, [part("party", p.home, DAYS.party)]), from, [from, from]) !== null) guests.push(id);
+    const guests = new Map(), room = between(1, 5, p.id, day, 180), called = (q) => !!q && q.id !== p.id && q.id !== p.spouse && !guests.has(q.id) && !turns(q.id, day) && !(q.spouse != null && turns(q.spouse, day)) && !hostsOf(q, day).some((h) => h < p.id && party(get(h), day)?.guests.has(q.id));
+    const comes = (q, other) => { const { start, laid } = calling(q, other, p.home, from); return slot(q, framed(q, day).list, laid, start, [start, start]) !== null; };
+    for (const id of nearIds(p.id).filter((id) => id !== p.id && !drowned(id) && places.homeOf(id)).sort((a, b) => roll(a, day, 180) - roll(b, day, 180))) {
+      if (guests.size >= room) break;
+      const q = get(id), other = mateOf(q);
+      if (!called(q)) continue;
+      if (called(other) && comes(q, other) && comes(other, q)) { guests.set(id, other.id); guests.set(other.id, id); } else if (comes(q, null)) guests.set(id, null);
     }
-    return { from, to: from + DAYS.party, paired, guests };
+    return { from, to: from + PARTY, paired, guests };
   });
-  // Those of the blocks around, and which of them have their birthday that day.
+  // Going to a party that begins at `from`: { start, laid }; two of a home leave together and come back together.
+  function calling(q, other, home, from) {
+    const there = part("party", home, PARTY), touch = part("home", q.home, 0), laid = lay(q, other ? [touch, there, touch].map((x) => ({ ...x, with: other.id })) : [there]);
+    return { start: from - laid[other ? 1 : 0].from, laid };
+  }
+  // The people of the blocks around, by their ids; and whose birthday they or their partner may be asked to that day.
   function nearIds(id) {
     const { sx, sy } = sectorOf(id), out = [];
     for (let y = Math.max(0, sy - 1); y <= sy + 1; y++) for (let x = Math.max(0, sx - 1); x <= Math.min(63, sx + 1); x++) for (let slot = 0; slot < 4; slot++) out.push(personId(x, y, slot));
     return out;
   }
-  const hostsOf = (p, day) => nearIds(p.id).filter((id) => turns(id, day) && id !== p.id && id !== p.spouse && !drowned(id) && places.homeOf(id));
+  const hostsOf = (p, day) => [...new Set([p.id, p.spouse ?? p.id].flatMap(nearIds))].filter((id) => turns(id, day) && id !== p.id && id !== p.spouse && !drowned(id) && places.homeOf(id)).sort((a, b) => a - b);
   const celebrated = lately(64, (p, day) => {
-    const f = framed(p, day), mate = mateOf(p), own = party(p, day), theirs = mate && party(mate, day);
-    let feast = null;
-    if (own) feast = at("party", p.home, own.from, own.to, { key: "birthday", with: own.paired ? mate.id : undefined });
-    else if (theirs?.paired) feast = at("party", p.home, theirs.from, theirs.to, { key: "birthday", with: mate.id });
+    const f = framed(p, day), mate = mateOf(p), own = party(p, day), theirs = mate && party(mate, day), list = [...f.list];
+    if (own) list.push(at("party", p.home, own.from, own.to, { key: "birthday", host: p.id, with: own.paired ? mate.id : undefined }));
+    else if (theirs?.paired) list.push(at("party", p.home, theirs.from, theirs.to, { key: "birthday", host: mate.id, with: mate.id }));
     else for (const id of hostsOf(p, day)) {
       const q = party(get(id), day);
-      if (q?.guests.includes(p.id)) { feast = at("party", get(id).home, q.from, q.to, { key: "birthday", with: id }); break; }
+      if (!q?.guests.has(p.id)) continue;
+      const { start, laid } = calling(p, q.guests.get(p.id) === null ? null : mate, get(id).home, q.from);
+      put(list, laid.map((x) => x.what === "party" ? { ...x, key: "birthday", host: id } : x), start);
+      break;
     }
-    return { ...f, feast, list: feast ? [...f.list, feast].sort(inOrder) : f.list };
+    return { ...f, feast: list.find((a) => a.what === "party") ?? null, list: list.sort(inOrder) };
   });
 
   // What the two of a home do together, from what both have free: a like they share, or an errand. Out of their door and back in at the
@@ -534,12 +582,12 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     const b = mateOf(a), weekend = mod(day, 7) > 4, off = isOff(a, day) && isOff(b, day), ha = hobbyOn(a, day), hb = hobbyOn(b, day), shared = ha && ha.key === hb?.key ? ha.key : null;
     const e = !shared && !(weekend && ha && hb) && roll(a.id, day, 130) < (weekend ? 0.6 : 0.2) ? draw(a, a.id, day, 132, (x) => x.pair && (off || !x.off)) : null;
     if (!shared && !e) return null;
-    const want = shared ? hourOf(a.id, ha, shared, day, off) : e.at ?? (weekend ? between(570, 420, a.id, day, 134) : 1110), home = part("home", a.home, 0);
+    const wants = shared ? hoursOfLike(a.id, ha, shared, day, off) : e.at ? [e.at] : weekend ? [0, 150, -150].map((x) => between(570, 420, a.id, day, 134) + x) : [1110, 1200], home = part("home", a.home, 0);
     const mine = celebrated(a, day).list, theirs = celebrated(b, day).list;
-    for (const parts of shared ? likeParts(a, shared, a.home, a.home, want, day) : errandParts(a, e, day, a.home, a.home)) {
+    for (const want of wants) for (const parts of shared ? likeParts(a, shared, a.home, a.home, want, day) : errandParts(a, e, day, a.home, a.home)) {
       const laid = lay(a, [home, ...parts, home].map((x) => ({ ...x, with: b.id }))), main = laid.find((x) => x.main);
       const from = meet(a, mine, laid, b, theirs, laid, (shared === "cinema" ? main.hours[0] : want) - main.from);
-      if (from !== null) return { laid, from };
+      if (from !== null && letsIn(main.place, a.id, day, from + main.from, (shared ? 1 : ERRAND) / 2)) return { laid, from }; // two at once
     }
     return null;
   });
@@ -608,16 +656,16 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     list.sort(inOrder);
     if (e === "cv") for (let parts = cvParts(p, day); parts.length; parts.pop()) if (add(p, list, parts, between(540, 60, p.id, day, 148))) { goal ??= did("cv"); break; }
 
-    // The like of the day, or another of theirs when it has no place for them. Whoever has a free day in the week keeps the one of the weekend for it.
+    // The like of the day, at one hour or another, or another of theirs when there is no place for them. Whoever has a free day in the week keeps the one of the weekend for it.
     const h = hobbyOn(p, day), likes = likesOf(p), first = h?.key ?? (p.works && free && mod(day, 7) < 5 ? likes.weekend : null);
     function like(key) {
       if (key === "dog" && !hasDog(p, day)) return false;
-      const want = hourOf(p.id, h, key, day, free), bought = key === "cooking" ? find("groceries") : null;
-      return likeParts(p, key, home, work, want, day).some((parts) => {
+      const bought = key === "cooking" ? find("groceries") : null;
+      return hoursOfLike(p.id, h, key, day, free).some((want) => likeParts(p, key, home, work, want, day).some((parts) => {
         const main = parts.at(-1);
         if (bought) main.hours = [Math.max(main.hours[0], bought.to), main.hours[1]];
-        return add(p, list, parts, key === "cinema" ? main.hours[0] : want);
-      });
+        return add(p, list, parts, key === "cinema" ? main.hours[0] : want, day);
+      }));
     }
     const liked = first && out?.what !== "like" ? [...new Set([first, ...likes.weekdays, likes.weekend])].find(like) : out?.what === "like" ? out.key : null;
     if (liked && (free || !e)) goal ??= did(liked);
@@ -641,10 +689,10 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     const no = new Set(["visit", ...list.map((a) => a.key)]), next = () => draw(p, p.id, day, salt, (x) => !no.has(x.key) && (free || !x.off) && fits(x)), cooks = list.find((a) => a.key === "cooking");
     if (list.some((a) => a.what === "lunch")) no.add("lunch");
     for (let x = first && !no.has(first.key) ? first : next(), k = 0; x && k < 4; k++, x = next()) {
-      const found = errandParts(p, x, day, p.home, work).some((parts) => {
+      const wants = [0, 120, -120].map((later) => (x.at ?? want) + later), found = errandParts(p, x, day, p.home, work, p.id, wants).some((parts) => {
         const [part] = parts;
         if (cooks && x.key === "groceries") part.hours = [part.hours?.[0] ?? 0, Math.min(part.hours?.[1] ?? Infinity, cooks.from)];
-        return add(p, list, parts, x.at ?? want);
+        return (part.place.cells === undefined ? [wants[0]] : wants).some((want) => add(p, list, parts, want, day));
       });
       if (found) return list.findLast((a) => a.main && a.key === x.key);
       no.add(x.key);
@@ -667,7 +715,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
 
     const go = (...how) => { const got = errand(p, day, list, free, work, ...how); goal ??= got; };
     if (own.wants || own.idle) go(wantOf(p, day, shift, 152), 140, own.wants);
-    if (free) for (let k = 0; k < 2; k++) if (roll(p.id, day * 2 + k, 154) < 0.75) go(between(k ? 1090 : 880, 120, p.id, day, 158 + k), 156 + k);
+    if (free) for (let k = 0; k < 3; k++) if (roll(p.id, day * 4 + k, 154) < 0.9) go(between([880, 1090, 560][k], 120, p.id, day, 158 + k * 100), 156 + k * 100);
 
     const dinner = list.find((a) => a.what === "supper"), late = list.findIndex((a) => a.key === "groceries" && a.n === 1 && dinner && a.from > dinner.from);
     if (late >= 0) list[late] = { ...list[late], n: 0 }; // what is bought after supper is not for it
@@ -680,8 +728,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     const minute = mod(from, NIGHT), until = minute + to - from, hour = Math.floor(minute / 60), dawn = minute >= DAWN, light = dawn && until <= DUSK;
     if (hour < 5 || until > LATE) return null;
     const dog = dawn && (hour < 10 || hour === 12 || hour === 13 || hour > 16) && used.filter((key) => key === "dog").length < 2 && hasDog(p, day + Math.floor(from / NIGHT)) && roll(p.id, day * 128 + k, 190) < 0.6;
-    const keys = dog ? ["dog"] : !dawn ? ["door"] : [...(light ? ["sun", "read", "bike"] : []), ...(light && p.house ? ["plants"] : []), ...(light && p.house && hour < 11 ? ["sweep"] : []), "chat", "stroll", ...(hour < 11 ? [] : ["door", "game", "radio", "watch"])];
-    const left = keys.filter((key) => dog || !used.includes(key));
+    const left = dog ? ["dog"] : p.habits.filter((key) => { const h = HABITS[key]; return !used.includes(key) && (dawn || key === "door") && (light || !h.light) && minute >= (h.from ?? 0) && until <= (h.to ?? NIGHT); });
     if (!left.length) return null;
     const key = left[Math.floor(roll(p.id, day * 128 + k, 192) * left.length)];
     used.push(key);
@@ -691,7 +738,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   function atHome(p, day, out, from, to, used) {
     for (let t = from, k = Math.floor(from / 15); t < to; k++) {
       const seed = day * 128 + k, last = out.at(-1), goes = to - t >= 15 && last?.what !== "near" && roll(p.id, seed, 194) < OUT[mod(Math.floor(t / 60), 24)];
-      const span = goes ? between(25, 35, p.id, seed, 196) : between(25, 35, p.id, seed, 196), until = to - t - span < 12 ? to : t + span, stage = goes ? near(p, day, t, until, k, used) : null;
+      const span = between(goes ? 35 : 25, goes ? 40 : 35, p.id, seed, 196), until = to - t - span < 12 ? to : t + span, stage = goes ? near(p, day, t, until, k, used) : null;
       if (stage) out.push(stage);
       else if (last?.what === "home" && last.to === t) last.to = until;
       else {
@@ -703,7 +750,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   }
   function travel(p, out, a, b, from) {
     const other = together(a, b) ? b.with : undefined, t = trip(a.place, b.place, walker(p, other)), back = isBack(a.place, b.place), ends = back ? { from: b.place, to: a.place } : { from: a.place, to: b.place };
-    const round = p.rounds && b.what === "work" && (a.what === "work" || (a.what in MEALS && !same(a.place, p.home))), goal = { what: b.what, key: round ? "round" : b.key, n: b.n, place: b.place, with: b.with };
+    const round = p.rounds && b.what === "work" && (a.what === "work" || (a.what in MEALS && !same(a.place, p.home))), goal = { what: b.what, key: round ? "round" : b.key, n: b.n, place: b.place, with: b.with, host: b.host };
     const leg = (what, start, place, dur, half, box) => { if (dur) out.push({ what, start, place, from, to: from += dur, inside: what === "bus", with: other, trip: { ...ends, half, back }, box, for: goal }); };
     if (!t.times) { leg("way", a.place, b.place, t.min, 0, t.box); return; }
     const [on, off] = back ? [t.off, t.on] : [t.on, t.off], [first, ride, last] = back ? [...t.times].reverse() : t.times, half = back ? 1 : 0;
@@ -728,7 +775,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   // list: anchors, from where they are now to the last thing they do. Then home, to bed at `bed` or once they are there, until `end`.
   // still: at home they stay in.
   function fill(p, day, list, bed, end, still = false) {
-    const out = [], home = at("home", p.home, 0, 0), far = (a, b) => minutes(a, b, p.id), used = list.filter((a) => a.what === "near").map((a) => a.key);
+    const out = [], home = at("home", p.home, 0, 0), far = (a, b) => minutes(a, b, p.id), used = list.filter((a) => a.what === "near" || a.key === "dog").map((a) => a.key);
     const stay = (from, to) => { if (to <= from) return; if (still) out.push(at("home", p.home, from, to, { n: 0 })); else atHome(p, day, out, from, to, used); };
     const push = (a) => { if (a.to > a.from) out.push(a); };
     list.forEach((a, i) => {
@@ -769,7 +816,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       if (!look()) throw PAUSE;
       const { x, y } = ways.alongWay(asked.ask.way, (ms - s.from) / MIN * WALK);
       asked = null;
-      if (spots.size >= 64) spots.clear();
+      if (spots.size >= 1024) spots.delete(spots.keys().next().value); // whoever is dropped is asked for again and again
       spots.set(key, { kind: "street", name: null, x, y });
     }
     return spots.get(key);
@@ -845,8 +892,8 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     } catch (e) { if (e !== PAUSE) throw e; }
     if (!still) return null;
     const from = day * DAY + goal.from * MIN;
-    const { key, place, to } = goal, does = doesOf(goal), host = CALLS.has(goal.what) && goal.with != null ? nameOf(get(goal.with)) : null;
-    const [es, en] = goal.what === "party" ? (same(place, p.home) ? ["a celebrar el cumpleaños en la casa", "to have a birthday party at home"] : [`al cumpleaños de ${host}`, `to go to ${host}'s birthday`])
+    const { key, place, to } = goal, does = doesOf(goal), other = goal.host ?? (CALLS.has(goal.what) ? goal.with : null), host = other != null ? nameOf(get(other)) : null;
+    const [es, en] = goal.what === "party" ? (goal.host === p.id || goal.host === p.spouse ? ["a celebrar el cumpleaños en la casa", "to have a birthday party at home"] : [`al cumpleaños de ${host}`, `to go to ${host}'s birthday`])
       : host ? [`a visitar a ${host}`, `to visit ${host}`] : key === "cv" ? ["a llevar una hoja de vida", "to hand in a CV"] : [`a ${does[0]}`, `to ${does[2]}`];
     return { key, place, from, until: day * DAY + to * MIN, with: goal.with ?? null, why: { es: finish(es, p, 0, false, wordsFor(place, 0)), en: finish(en, p, 1, false, wordsFor(place, 1)) } };
   }
@@ -884,17 +931,16 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       if (s.what === "host") return b.with == null ? SAY.home : SAY.host;
       if (s.what === "visit") return isThere(b.with, "host", s.place, ms) ? SAY.visit : SAY.wait;
       if (s.what === "party") return partyLine(p, s, ms);
-      return s.what === "work" ? WORK[p.say].at : s.what === "near" ? NEAR[s.key] : s.what === "goal" ? (s.key === "outing" ? SAY.outing : SAY.like) : s.what === "break" && p.job.kind === "study" ? SAY.recess : s.what === "home" && free ? SAY.off : SAY[s.what];
+      return s.what === "work" ? (s.key === "front" ? FRONT[p.job.key] : s.key === "kids" ? WORK.kids.at : WORK[p.say].at) : s.what === "near" ? NEAR[s.key] : s.what === "goal" ? (s.key === "outing" ? SAY.outing : SAY.like) : s.what === "break" && p.job.kind === "study" ? SAY.recess : s.what === "home" && free ? SAY.off : SAY[s.what];
     }
     if (same(b.place, p.home)) return SAY.to_home;
-    if (b.what === "work" || b.what === "break") return b.key !== "round" ? WORK[p.say].to : s.what === "bus" ? SAY.to_round : WORK[p.say].round;
+    if (b.what === "work" || b.what === "break") return b.key === "kids" ? WORK.kids.to : b.key !== "round" ? WORK[p.say].to : s.what === "bus" ? SAY.to_round : WORK[p.say].round;
     if (b.what === "visit" || b.what === "cv" || b.what === "police" || b.what === "party") return SAY[`to_${b.what}`];
     return b.what in MEALS ? SAY.to_eat : SAY.to_like;
   }
   function partyLine(p, s, ms) {
-    if (turns(p.id, Math.floor(ms / DAY)) && same(s.place, p.home)) return SAY.party;
-    if (s.with === p.spouse) return SAY.party_mate;
-    return isThere(s.with, "party", s.place, ms) ? SAY.party_guest : SAY.wait;
+    if (s.host === p.id) return SAY.party;
+    return s.host === p.spouse ? SAY.party_mate : isThere(s.host, "party", s.place, ms) ? SAY.party_guest : SAY.wait;
   }
   // By bus: "Va en el bus para...", "On the bus to...".
   function byBus(line, i) {
@@ -910,7 +956,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       return finish(s.what === "bus" ? byBus(line[i], i) : line[i], p, i, spoken, {
         p: there, q: name, z: zone, ...wordsFor(b.place, i), h: i ? `at a house ${zone}` : `en una casa ${of}`, a: p.say === "place" && p.post ? [p.post.address.es, p.post.address.en][i] : "",
         w: !beside ? "" : i ? ` with [{his|her}/my] ${wife ? "wife" : "husband"}` : ` con [su/mi] ${wife ? "esposa" : "esposo"}`, m: i ? `[{his|her}/my] ${wife ? "wife" : "husband"}` : `[su/mi] ${wife ? "esposa" : "esposo"}`,
-        n: CALLS.has(b.what) && b.with != null ? nameOf(get(b.with)) : "", i: b.what in MEALS ? MEALS[b.what][i] : does?.[i * 2] ?? "", g: doing, G: doing && doing[0].toUpperCase() + doing.slice(1), x: INDOORS[s.n ?? 0]?.[i],
+        n: (b.host ?? (CALLS.has(b.what) ? b.with : null)) != null ? nameOf(get(b.host ?? b.with)) : "", i: b.what in MEALS ? MEALS[b.what][i] : does?.[i * 2] ?? "", g: doing, G: doing && doing[0].toUpperCase() + doing.slice(1), x: INDOORS[s.n ?? 0]?.[i],
       });
     });
     return { es, en };
@@ -918,29 +964,34 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
 
   /**
    * Who is outdoors near a place, for all `ids` at once, today and tomorrow: only what is outdoors, 12 bytes a stage.
-   *   step(ms, n, x, y)  every frame, a bit more: first the day of ms, then the next one, those who live or work near (x, y) first. n: the states
-   *                 of ways.mjs it may look at; besides, one person is worked out (0.2 ms on a PC), or one for every PERSON of n. Of the
-   *                 first day only what is left of it
+   *   step(ms, n, x, y)  every frame, a bit more: first the day of ms, then the next one, those who live or work near (x, y) first, wherever
+   *                 that is by then. n: the states of ways.mjs it may look at; besides, one person is worked out (0.2 ms on a PC), or
+   *                 one for every PERSON of n. Of the first day only what is left of it. Behind the title or a black screen 1500: nine
+   *                 in ten of those near are there after 30 s of it; then 400 until the first day is ready, and 200 from there on
    *   ready(day)
    *   near(x, y, r, ms, out)  the ids of those who are within the square of side 2 r round (x, y), or on a way whose ground it touches:
    *                 how many, in `out`. Where they are on it, stageAt and askWay know. Who is not worked out yet is not among them
    *   again(id)     after a change of theirs; when somebody is gone, for them and for whom they lived with. Done by the next steps
    */
   function timetable(ids) {
-    const FIELDS = 6, PERSON = 400, index = new Map(ids.map((id, i) => [id, i]));
+    const FIELDS = 6, PERSON = 400, NEARBY = 16, index = new Map(ids.map((id, i) => [id, i]));
     let days = [], redo = [];
     idle = states = 0;
     const of = (day) => days.find((t) => t.day === day);
-    function open(day, ms, x, y) {
-      const t = { day, since: ms, done: 0, first: new Int32Array(ids.length), count: new Uint8Array(ids.length), n: 0, rows: new Int16Array(ids.length * 12 * FIELDS), order: Uint16Array.from(ids.keys()) };
-      if (x !== undefined) {
-        const far = new Float64Array(ids.length).fill(Infinity);
-        for (const { id, home, post } of everybody()) if (index.has(id)) far[index.get(id)] = Math.min(cells(home, { x, y }), post ? cells(post, { x, y }) : Infinity);
-        t.order.sort((a, b) => far[a] - far[b] || a - b);
-      }
+    function open(day, ms) {
+      const t = { day, since: ms, done: 0, x: undefined, y: undefined, first: new Int32Array(ids.length), count: new Uint8Array(ids.length), n: 0, rows: new Int16Array(ids.length * 12 * FIELDS), order: Uint16Array.from(ids.keys()) };
       days.push(t);
       turnOver();
       return t;
+    }
+    // Those left, the nearest to (x, y) by their home or their post first.
+    const spots = new Map(); // i -> [home, post]
+    function sortFor(t, x, y) {
+      if (x === undefined || (t.x !== undefined && cells({ x, y }, t) < NEARBY)) return;
+      if (!spots.size) for (const { id, home, post } of everybody()) if (index.has(id)) spots.set(index.get(id), [home, post ?? home]);
+      const left = t.order.subarray(t.done), here = { x, y }, far = (i) => { const s = spots.get(i); return s ? Math.min(cells(s[0], here), cells(s[1], here)) : 1e4; };
+      left.set(Float64Array.from(left, (i) => Math.round(far(i)) * 65536 + i).sort().map((v) => v % 65536)); // numbers sort faster than by a function
+      t.x = x; t.y = y;
     }
     function write(t, i) {
       const id = ids[i], stages = drowned(id) ? [] : cut(get(id), t.day, changes(id), t.since).filter((s) => !s.inside), need = (t.n + stages.length) * FIELDS;
@@ -957,7 +1008,8 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
         try {
           if (asked && !look()) return;
           do {
-            const today = of(day) ?? open(day, ms, x, y), t = today.done < ids.length ? today : of(day + 1) ?? open(day + 1, ms, x, y);
+            const today = of(day) ?? open(day, ms), t = today.done < ids.length ? today : of(day + 1) ?? open(day + 1, ms);
+            if (t.done < ids.length) sortFor(t, x, y);
             if (redo.length) { write(redo[0].t, redo[0].i); redo.shift(); } else if (t.done < ids.length) { write(t, t.order[t.done]); t.done++; } else return;
             states -= PERSON;
           } while (states > 0);
