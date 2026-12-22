@@ -117,3 +117,24 @@ test("what is played while loading counts, and is not saved over the old time", 
   await loading;
   assert.equal(c.ms, DAY + 3000);
 });
+
+test("the day of the week: a game starts on a Monday", () => {
+  const { c } = setup();
+  const names = [];
+  for (let i = 0; i < 8; i++, c.advance(DAY)) names.push([c.weekday, c.weekdayName("es"), c.weekdayName("en")]);
+  assert.deepEqual(names.map((n) => n[0]), [0, 1, 2, 3, 4, 5, 6, 0]);
+  assert.deepEqual(names.map((n) => n[1]), ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo", "lunes"]);
+  assert.deepEqual(names.map((n) => n[2]), ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Monday"]);
+  const n = at(23, 59);
+  n.advance(1000);
+  assert.equal(n.weekdayName("es-CO"), "martes");
+});
+
+test("the part of the day, at its edges", () => {
+  for (const [h, m, part, es, en] of [[0, 0, "early morning", "de la madrugada", "in the early hours"], [5, 59, "early morning", "de la madrugada", "in the early hours"],
+    [6, 0, "morning", "de la mañana", "in the morning"], [11, 59, "morning", "de la mañana", "in the morning"], [12, 0, "afternoon", "de la tarde", "in the afternoon"],
+    [18, 59, "afternoon", "de la tarde", "in the afternoon"], [19, 0, "night", "de la noche", "at night"], [23, 59, "night", "de la noche", "at night"]]) {
+    const c = at(h, m);
+    assert.deepEqual([c.part, c.partName("es"), c.partName("en")], [part, es, en], `${h}:${m}`);
+  }
+});
