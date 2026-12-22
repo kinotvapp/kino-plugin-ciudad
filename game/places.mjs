@@ -6,35 +6,47 @@ const CELL = 32, M = 3 / 32, BLOCK_M = 50, BLOCK = BLOCK_M / M; // 32 units = 3 
 const PARK_CELLS = 16; // smaller grass patches are not a park
 
 const both = (es, en) => ({ es, en });
-// In cells, first match wins: { from: [col, row], to: [col, row] (excluded) }. The borders of the old city run along streets.
-const zone = (key, name, stratum, tone, about, from = [-Infinity, -Infinity], to = [Infinity, Infinity], outskirts = null) => ({ key, name, stratum, tone, about, from, to, outskirts: !!outskirts, where: outskirts });
+// In cells, first match wins: { from: [col, row], to: [col, row] (excluded) }. When the map has a `barrios` layer, names,
+// limits, stratum and outskirts come from it.
+const zone = (key, name, stratum, tone, about, from = [-Infinity, -Infinity], to = [Infinity, Infinity], outskirts = null) => ({ key, name: both(name, name), stratum, tone, about, from, to, outskirts: !!outskirts, where: outskirts });
 export const ZONES = [
-  zone("ladera", both("La Ladera", "La Ladera"), 1, both("de vecinos que se ayudan", "neighbours who help each other"),
+  zone("sancristobal", "San Cristóbal", 1, both("de vecinos que se ayudan", "neighbours who help each other"),
     both("Casas en la loma, a las afueras, levantadas por su propia gente y con la ciudad a la vista.", "Hillside homes on the outskirts, built by their own people, with the whole city in view."),
     [163, -Infinity], undefined, both("a las afueras, al oriente de la ciudad, pasando la quebrada", "on the eastern outskirts, across the creek")),
-  zone("lago", both("El Lago", "El Lago"), 6, both("tranquilo y muy verde", "quiet and very green"),
+  zone("chico", "Chicó", 6, both("tranquilo y muy verde", "quiet and very green"),
     both("Casas amplias, jardines y caminos junto al agua, a las afueras.", "Roomy houses, gardens and paths by the water, on the outskirts."),
     [-Infinity, 107], undefined, both("a las afueras, al sur de la ciudad", "on the southern outskirts")),
-  zone("cancha", both("La Cancha", "La Cancha"), 2, both("barrio de puertas abiertas", "a barrio of open doors"),
+  zone("restrepo", "Restrepo", 2, both("barrio de puertas abiertas", "a barrio of open doors"),
     both("Casas pegadas, patios con ropa al sol y la cancha donde se junta todo el mundo.", "Houses side by side, washing in the yards and the court where everybody meets."), [109, -Infinity]),
-  zone("norte", both("El Norte", "El Norte"), 5, both("ordenado y sin afán", "tidy and unhurried"),
-    both("Edificios cuidados, cafés y gente paseando el perro.", "Well-kept buildings, cafés and people walking their dogs."), undefined, [Infinity, 43]),
-  zone("occidente", both("Occidente", "Occidente"), 3, both("trabajador y madrugador", "hard-working, early to rise"),
-    both("Talleres, panaderías y familias de toda la vida.", "Workshops, bakeries and families who have always been there."), [-Infinity, 43], [39, 83]),
-  zone("sur", both("El Sur", "El Sur"), 2, both("alegre y de mucho vecino", "cheerful and neighbourly"),
-    both("Tiendas en cada cuadra, música y vecinos en la puerta.", "A shop on every block, music and neighbours at the door."), [-Infinity, 83]),
-  zone("centro", both("El Centro", "El Centro"), 3, both("movido y ruidoso", "busy and noisy"),
-    both("La plaza, los bancos, las ventas y gente de toda la ciudad.", "The plaza, the banks, the stalls and people from all over town.")),
+  zone("candelaria", "La Candelaria", 3, both("histórico y movido", "old and busy"),
+    both("El centro de siempre: la plaza, los bancos, las tiendas y gente de toda la ciudad.", "The old town: the plaza, the banks, the shops and people from all over the city.")),
 ];
+const inZone = (c, r) => (z) => c >= z.from[0] && r >= z.from[1] && c < z.to[0] && r < z.to[1];
+
+// cell -> zone for this map. A `barrios` rect belongs to the zone of ZONES that holds its middle.
+function zonesOf(map) {
+  const byKey = new Map(ZONES.map((z) => [z.key, z]));
+  const areas = map.objects.filter((o) => o.type === "barrio").map((o) => {
+    const own = ZONES.find(inZone((o.x + o.w / 2) / CELL, (o.y + o.h / 2) / CELL)), p = o.properties;
+    const outskirts = p.afueras ?? own.outskirts;
+    byKey.set(own.key, { ...own, name: o.name ? both(o.name, o.name) : own.name, stratum: p.estrato ?? own.stratum, outskirts, where: outskirts ? own.where ?? both("a las afueras de la ciudad", "on the outskirts of the city") : null });
+    return { key: own.key, from: [o.x / CELL, o.y / CELL], to: [(o.x + o.w) / CELL, (o.y + o.h) / CELL] };
+  });
+  return (c, r) => byKey.get((areas.find(inZone(c, r)) ?? ZONES.find(inZone(c, r))).key);
+}
 
 const NAMES = {
   gasolinera: both("la bomba de gasolina", "the gas station"), cine: both("el cine", "the cinema"), drogueria: both("la droguería", "the drugstore"),
+  "health-post": both("el puesto de salud", "the health post"), school: both("el colegio", "the school"), market: both("la plaza de mercado", "the market"),
   panaderia: both("la panadería", "the bakery"), corrientazo: both("el corrientazo", "the set-lunch place"), tienda: both("la tienda", "the corner shop"),
   banco: both("el banco", "the bank"), taller: both("el taller", "the repair shop"), hospital: both("el hospital", "the hospital"),
   plaza: both("la plaza de la estatua", "the statue plaza"), park: both("el parque", "the park"), court: both("la cancha", "the court"),
   lake: both("el lago", "the lake"), stream: both("la quebrada", "the stream"), bridge: both("el puente", "the bridge"), jetty: both("el muelle", "the jetty"),
   playground: both("los juegos infantiles", "the playground"), gym: both("el gimnasio al aire libre", "the outdoor gym"),
 };
+const USES = { hospital: "el", "health-post": "el", school: "el", market: "la" }; // what a door's `use` may be, with its article
+// Where two are on the same spot, the smaller or more special one is told: lower first.
+const RANK = { bridge: 0, jetty: 0, hospital: 1, "health-post": 1, school: 1, market: 1, court: 1, playground: 1, gym: 1, plaza: 3, stream: 4, park: 5, lake: 5 };
 const PROP_KINDS = { slide: "playground", swing: "playground" };
 const DIRS = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"];
 const GROUND = { 0: "street", 1: "sidewalk", 3: "crosswalk", 5: "plaza", 7: "alley" }; // grass, closed lawn and the rest: "park"
@@ -51,11 +63,9 @@ const COLOURS = [["amarilla", "yellow"], ["azul", "blue"], ["rosada", "pink"], [
 const STOREYS = [null, both("de un piso", "one-storey"), both("de dos pisos", "two-storey"), both("de tres pisos", "three-storey")];
 const FLOORS = [null, both("primer", "ground"), both("segundo", "second"), both("tercer", "third"), both("cuarto", "fourth"), both("quinto", "fifth")];
 // What a person would point at to say where they live.
-const REFERENCES = new Set(["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "hospital", "plaza", "park", "court", "playground"]);
+const REFERENCES = new Set(["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "hospital", "health-post", "school", "market", "plaza", "park", "court", "playground"]);
 // "de el ..." contracts to "del ...".
 const de = (name) => `de ${name}`.replace(/^de el /, "del ");
-
-const zoneOfCell = (c, r) => ZONES.find((z) => c >= z.from[0] && r >= z.from[1] && c < z.to[0] && r < z.to[1]);
 
 const NUMBERS = { es: ["", "una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"], en: ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"] };
 const COMPASS = { north: "norte", south: "sur", east: "oriente", west: "occidente" };
@@ -129,7 +139,7 @@ function spotOf(map, walk, col, row, ahead) {
 
 // Every front door: the houses', then the old city's flats, from the map's `doors` or, without them, along the building fronts.
 // A home's `x, y` is the spot on walkable ground; `door` is at the wall, the last bit one walks going home.
-function frontDoors(map, walk) {
+function frontDoors(map, walk, zoneOf) {
   const { cols, rows } = map, out = [], taken = new Set(), housed = new Set(), pumps = new Set();
   const ground = (c, r) => map.tileAt("ground", c, r)?.id;
   const floorsAt = (c, r) => map.tileAt("buildings", c, r)?.properties.floors;
@@ -137,7 +147,7 @@ function frontDoors(map, walk) {
     taken.add(r * cols + c);
     out.push({ index: out.length, zone: zone.key, x, y: r * CELL + CELL / 2, c, r, door, kind, floors, colour, face, plate: plate ?? null, ...extra });
   };
-  const flat = (c, r, x, door, floors, face, plate) => add(c, r, x, door, zoneOfCell(c, r), "flat", floors, null, face, plate);
+  const flat = (c, r, x, door, floors, face, plate) => add(c, r, x, door, zoneOf(c, r), "flat", floors, null, face, plate);
   const cover = (set, { x, y, w, h }) => {
     for (let r = Math.floor(y / CELL); r * CELL < y + h; r++) for (let c = Math.floor(x / CELL); c * CELL < x + w; c++) set.add(r * cols + c);
   };
@@ -153,14 +163,14 @@ function frontDoors(map, walk) {
     if (!spot) continue;
     const [c, r] = spot;
     const pool = pools.some((p) => p.x > o.x - 3 * CELL && p.x < o.x + o.w + 3 * CELL && p.y > o.y - 3 * CELL && p.y < o.y + o.h + 3 * CELL);
-    add(c, r, c === col ? door.x : c * CELL + CELL / 2, door, zoneOfCell(o.x / CELL, o.y / CELL), "house", floors, COLOURS[color] ?? null, front, plate, { garden: Math.abs(r - row) > 0, pool });
+    add(c, r, c === col ? door.x : c * CELL + CELL / 2, door, zoneOf(o.x / CELL, o.y / CELL), "house", floors, COLOURS[color] ?? null, front, plate, { garden: Math.abs(r - row) > 0, pool });
   }
   // The green zone lives in houses only: no flats there.
-  const green = (c, r) => zoneOfCell(c, r).key === "lago";
+  const green = (c, r) => zoneOf(c, r).key === "chico";
   const doors = map.objects.filter((o) => o.type === "door");
   for (const { x, y, properties: p } of doors) {
     const c = Math.floor(x / CELL), r = Math.floor(y / CELL), bc = p.x0 / CELL, br = p.y0 / CELL, floors = floorsAt(bc, br) ?? 1;
-    if ((p.shop && floors < 2) || walk[r * cols + c] !== KIND.WALK || pumps.has(br * cols + bc) || green(c, r)) continue;
+    if (p.use || (p.shop && floors < 2) || walk[r * cols + c] !== KIND.WALK || pumps.has(br * cols + bc) || green(c, r)) continue;
     flat(c, r, x, { x: p.face === "w" ? p.x0 : p.face === "e" ? p.x0 + p.w : x, y: p.face === "n" ? p.y0 : p.face === "s" ? p.y0 + p.h : y }, floors, p.face, p.plate);
   }
   if (doors.length) return out;
@@ -184,7 +194,7 @@ const PAIRS = [[[0, 1], [0, 2], [0, 3]], [[2, 3], [1, 2], [1, 3]]]; // two tries
 // Who lives where and with whom. A home is a house, its second floor or back room, or a flat, with one or two people in it.
 // Sectors take theirs column by column from the west, those of their own neighbourhood first, so a map that grows to the east
 // moves nobody who lives out of reach of the new doors.
-function settler(map, walk, doors, perSector, couple) {
+function settler(map, walk, zoneOf, doors, perSector, couple) {
   const { cols, rows } = map;
   let table = null;
   const off = (s, h) => Math.hypot(Math.max(s.sx * SECTOR - h.c, h.c - (s.sx + 1) * SECTOR + 1, 0), Math.max(s.sy * SECTOR - h.r, h.r - (s.sy + 1) * SECTOR + 1, 0));
@@ -208,7 +218,7 @@ function settler(map, walk, doors, perSector, couple) {
     const out = new Map(), taken = new Map(), sectors = [];
     for (let sx = 0; sx * SECTOR < cols; sx++) for (let sy = 0; sy * SECTOR < rows; sy++) {
       if (!walkable(sx, sy)) continue;
-      const s = { sx, sy, zone: zoneOfCell(sx * SECTOR, sy * SECTOR).key, at: { x: (sx + 0.5) * SECTOR, y: (sy + 0.5) * SECTOR }, waiting: pairUp(sx, sy) }; // a sector's zone: its corner's
+      const s = { sx, sy, zone: zoneOf(sx * SECTOR, sy * SECTOR).key, at: { x: (sx + 0.5) * SECTOR, y: (sy + 0.5) * SECTOR }, waiting: pairUp(sx, sy) }; // a sector's zone: its corner's
       s.near = doors.map((h) => ({ h, d: off(s, h) })).filter((n) => n.d <= HOME_FAR);
       sectors.push(s);
     }
@@ -256,13 +266,17 @@ const toSegment = (x, y, [ax, ay], [bx, by]) => {
 export function createPlaces(map, { perSector = 3, couple = () => true } = {}) {
   // A spot is a rect grown by radius `rad`.
   const spots = [], paths = [], bridges = [], jetties = [], streets = [];
-  const add = (kind, x0, y0, x1 = x0, y1 = y0, rad = 0) => spots.push({ kind, x0, y0, x1, y1, rad });
+  const add = (kind, x0, y0, x1 = x0, y1 = y0, rad = 0, name = NAMES[kind]) => spots.push({ kind, x0, y0, x1, y1, rad, name });
+  const zoneOf = zonesOf(map);
   const patch = (kind, b) => add(kind, b.c0 * CELL, b.r0 * CELL, (b.c1 + 1) * CELL, (b.r1 + 1) * CELL);
 
   for (const o of map.objects) {
     const { type, x, y, w = 0, h = 0 } = o;
     if (o.layer === "streets") streets.push({ name: o.name, x, y, w, h, pts: o.polyline?.map((p) => [x + p.x, y + p.y]) });
-    else if (type === "path") paths.push({ half: o.properties.width / 2, pts: o.polyline.map((p) => [x + p.x, y + p.y]) });
+    else if (type === "door") {
+      const { use, x0, y0, w: bw, h: bh } = o.properties, own = o.properties.name || o.name;
+      if (Object.hasOwn(USES, use)) add(use, x0, y0, x0 + bw, y0 + bh, 0, own ? both(/^(el|la) /i.test(own) ? own : `${USES[use]} ${own}`, own) : NAMES[use]);
+    } else if (type === "path") paths.push({ half: o.properties.width / 2, pts: o.polyline.map((p) => [x + p.x, y + p.y]) });
     else if (type === "stream") for (const p of o.polyline) add("stream", x + p.x, y + p.y, x + p.x, y + p.y, o.properties.width / 2);
     else if (type === "lake") add("lake", x + w / 2, y + h / 2, x + w / 2, y + h / 2, w / 2);
     else if (type === "statue") for (const b of patches(map, 5, [[Math.floor(x / CELL), Math.floor(y / CELL)]])) patch("plaza", b);
@@ -291,22 +305,24 @@ export function createPlaces(map, { perSector = 3, couple = () => true } = {}) {
       const b = best.get(s.kind);
       if (!b || d < b.d) best.set(s.kind, { s, d, px, py });
     }
-    return [...best.values()].sort((a, b) => a.d - b.d);
+    const at = (h) => Math.round(h.d * M) ? h.d : 0, rank = (h) => RANK[h.s.kind] ?? 2;
+    return [...best.values()].sort((a, b) => at(a) - at(b) || rank(a) - rank(b));
   }
   function landmark(x, y, { s, d, px, py }) {
     let dx = px - x, dy = py - y;
     if (!d) { dx = (s.x0 + s.x1) / 2 - x; dy = (s.y0 + s.y1) / 2 - y; } // inside it: towards its middle
     else if (s.rad) { const k = d / (d + s.rad); px = x + dx * k; py = y + dy * k; } // the shore, not the centre
     return {
-      kind: s.kind, name: NAMES[s.kind], x: px, y: py, metres: Math.round(d * M),
+      kind: s.kind, name: s.name, x: px, y: py, metres: Math.round(d * M),
       blocks: d ? Math.round(Math.abs(px - x) / BLOCK) + Math.round(Math.abs(py - y) / BLOCK) : 0,
-      dir: DIRS[(Math.round(Math.atan2(-dy, dx) / (Math.PI / 4)) + 8) % 8], zone: zoneOfCell(Math.floor(px / CELL), Math.floor(py / CELL)).key,
+      dir: DIRS[(Math.round(Math.atan2(-dy, dx) / (Math.PI / 4)) + 8) % 8], zone: zoneOf(Math.floor(px / CELL), Math.floor(py / CELL)).key,
     };
   }
-  const near = (x, y, n = 3, max = 480) => scan(x, y, max).slice(0, n).map((h) => landmark(x, y, h));
+  // Of what one is standing in (0 m), only the first is told.
+  const near = (x, y, n = 3, max = 480) => scan(x, y, max).filter((h, i) => !i || Math.round(h.d * M)).slice(0, n).map((h) => landmark(x, y, h));
   const find = (kind, x, y) => { const [h] = scan(x, y, Infinity, kind); return h ? landmark(x, y, h) : null; };
 
-  const walk = walkKinds(map), homes = frontDoors(map, walk), homeOf = settler(map, walk, homes, perSector, couple);
+  const walk = walkKinds(map), homes = frontDoors(map, walk, zoneOf), homeOf = settler(map, walk, zoneOf, homes, perSector, couple);
   const residents = (home) => home?.residents ?? [];
   // How people say where a house is, and its plate when the map carries one.
   function address(home) {
@@ -322,7 +338,7 @@ export function createPlaces(map, { perSector = 3, couple = () => true } = {}) {
     }
     const hit = scan(home.x, home.y, Infinity).find((h) => REFERENCES.has(h.s.kind));
     if (!hit) return { text: what, plate: home.plate };
-    const name = NAMES[hit.s.kind], metres = hit.d * M, [fx, fy] = FACES[home.face];
+    const name = hit.s.name, metres = hit.d * M, [fx, fy] = FACES[home.face];
     const blocks = Math.max(1, Math.round(metres / BLOCK_M)), n = (lang) => NUMBERS[lang][blocks] || blocks;
     const ahead = (hit.px - home.x) * fx + (hit.py - home.y) * fy > 0;
     const where = metres <= 15 ? (ahead ? both(`frente ${`a ${name.es}`.replace(/^a el /, "al ")}`, `opposite ${name.en}`) : both(`al lado ${de(name.es)}`, `next to ${name.en}`))
@@ -346,7 +362,7 @@ export function createPlaces(map, { perSector = 3, couple = () => true } = {}) {
     return cross ? both(`${first} con ${cross}`, `${first} with ${cross}`) : both(first, first);
   }
 
-  const zoneAt = (x, y) => zoneOfCell(Math.floor(x / CELL), Math.floor(y / CELL));
+  const zoneAt = (x, y) => zoneOf(Math.floor(x / CELL), Math.floor(y / CELL));
   // As people say it, from the statue of the plaza: the middle box is the centre, the old city's other parts lie around it.
   const heart = map.objects.find((o) => o.type === "statue") ?? { x: map.cols * CELL / 2, y: map.rows * CELL / 2 };
   const band = (d, back, on, low, high) => d < -back * CELL ? low : d >= on * CELL ? high : "";
