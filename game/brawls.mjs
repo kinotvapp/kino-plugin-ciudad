@@ -1,4 +1,5 @@
-// Two angry people who come near each other fight, and one who is angry with whoever they bump into (no DOM, no GL): blows in turns, and always one winner, drawn before the first.
+// Who is angry fights whoever they bump into, unless that one is shy and calm (no DOM, no GL): blows in turns, and always one winner,
+// drawn before the first.
 // People belong to citizens.mjs, as in fight.mjs. Here they are held under a name, so it is seen at once when somebody else has one
 // of them (Kino's fight by hitting them, the water, the end of the area), and then it is over for both. Whoever loses is knocked out, and
 // citizens.mjs has them. Times in ms, distances in units.
@@ -6,7 +7,8 @@ import { POSE, hash, random } from "./citizens.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN } = POSE, OURS = "brawl";
-const NEAR = 40, BUMP = 20, BEAT_MS = 250, REST_MS = 30000, AGAIN_MS = 120000; // again: the same two, after 2 hours of the game's clock
+// One to a cell, whoever passes somebody is 20 to 44 away: this near is face to face or shoulder to shoulder.
+const NEAR = 40, BEAT_MS = 250, REST_MS = 30000, AGAIN_MS = 120000; // again: the same two, after 2 hours of the game's clock
 const READY_MS = 600, GAP = 700, GAP_SPREAD = 401, BLOWS = 8, BLOWS_SPREAD = 4; // 5.6 to 11.7 s until one of them falls
 const PUNCH_MS = 180, LANDS = 120, HURT_MS = 200, MISSED = 20, GUARDED = 25; // the last two in % of the blows
 const CLOSE = 26, STEP = 40; // how near they fight and how fast they get there, u/s
@@ -80,9 +82,7 @@ export function createBrawls({ citizens, isAngry, nerveOf, seed = 1, tile = 32, 
       for (let j = 0; j < i; j++) {
         const q = citizens.at(j), dx = p.x - q.x, dy = p.y - q.y;
         if (dx * dx + dy * dy > NEAR * NEAR || !inside(seen, q) || !citizens.settled(p, q) || !citizens.settled(q, p)) continue;
-        if (metLately(p.id, q.id)) continue;
-        const bump = dx * dx + dy * dy <= BUMP * BUMP;
-        if ((isAngry(p.id) && isAngry(q.id)) || (bump && (picksOn(p, q) || picksOn(q, p)))) return start(p, q);
+        if (!metLately(p.id, q.id) && ((isAngry(p.id) && isAngry(q.id)) || picksOn(p, q) || picksOn(q, p))) return start(p, q);
       }
     }
   }

@@ -79,6 +79,7 @@ test("two angry people: they square up, trade blows, one falls and one stays on 
   w.until(() => !citizens.held(winner));
   assert.ok(w.ms - fell >= 1000 && w.ms - fell <= 2000, `${w.ms - fell} ms on their feet`);
   assert.deepEqual([loser.pose, loser.by, loser.energy, winner.energy, w.brawls.active], [DOWN, "out", 0, 100, false]);
+  assert.deepEqual([w.brawls.against(loser.id), w.brawls.against(winner.id)], [-1, -1]);
   w.until(() => loser.pose !== DOWN);
   assert.ok(Math.abs(w.ms - fell - OUT_MS) <= 10, `${w.ms - fell} ms down`);
   w.run(1000);
@@ -127,9 +128,6 @@ test("who does not fight: the calm, the far, the held, the scared, whoever the c
   };
   world().start(); // control
   none({ angry: () => false });
-  const { p, q } = world();
-  none({ angry: (id) => id === p.id });
-  none({ angry: (id) => id === q.id });
   none({ b: [441, 208] });
   none({ a: [402, 208], b: [410, 208] }); // one of them in the other's cell
   none({}, (w) => w.citizens.hold(w.q));
@@ -149,9 +147,9 @@ test("one who is angry fights whoever they bump into, unless that one is shy; no
   };
   for (const nerve of ["brave", "stubborn"]) assert.deepEqual([fights(18, true, false, "brave", nerve), fights(18, false, true, nerve, "brave")], [true, true]);
   assert.deepEqual([fights(18, true, false, "brave", "shy"), fights(18, false, true, "shy", "brave")], [false, false], "with somebody shy");
-  assert.deepEqual([fights(30, true, false), fights(30, false, true)], [false, false], "near, but they do not bump");
+  assert.deepEqual([fights(38, true, false), fights(38, false, true), fights(42, true, false), fights(42, false, true)], [true, true, false, false], "side by side, and no further");
   assert.deepEqual([fights(18, false, false), fights(4, false, false)], [false, false], "calm");
-  // Two who are angry need not touch, and the shy who are angry fight as well.
+  // The shy who are angry fight with who is angry too.
   assert.deepEqual([fights(38, true, true), fights(38, true, true, "shy", "shy"), fights(18, true, true, "shy", "shy")], [true, true, true]);
 });
 
