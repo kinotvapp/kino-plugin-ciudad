@@ -17,7 +17,8 @@ const dice = (seed, id, salt) => { const p = { rng: hash(seed, id, salt) || 1 };
 const within = (n, [from, to]) => n >= from && n <= to;
 const agesOf = ({ look }) => LOOKS[look].hair === "grey" ? [60, 82] : LOOKS[look].head === "cap" ? [18, 45] : [18, 59];
 
-/** Would these two, { id, look }, share a home as a married couple? The same whoever comes first. */
+/** May these two, { id, look }, be married to each other? The same whoever comes first. The marriages were settled with it: changing
+ *  it, or the ages of a look, may leave some couple too far apart. */
 export function couple(a, b, seed = 1) {
   const [a0, a1] = agesOf(a), [b0, b1] = agesOf(b);
   if (a0 - b1 > GAP || b0 - a1 > GAP) return false;
@@ -91,12 +92,14 @@ const FITS = {
   married: (v, c) => v === c.married, past: (v, c) => v.includes(c.past), pet: (v, c) => v === c.people.pet?.[0].kind, kin: (v, c) => !!c.people[v],
   child: relative("child"), childAway: relative("childAway"), grandchild: relative("grandchild"),
 };
-const CLOSE = ["job", "zone", "child", "childAway", "grandchild", "pet", "kin", "past", "married"]; // lines about them in particular come up more
-const topicsOf = (line) => [line.topic, line.animal && "animal", line.food && "food"].flat().filter(Boolean);
+// A line about them in particular comes up more often than one anybody could say.
+const CLOSE = { job: 15, child: 8, childAway: 8, grandchild: 8, kin: 8, past: 8, pet: 6, zone: 4, married: 3 };
+const weight = (line) => line.w ?? Math.max(1, ...Object.keys(CLOSE).map((k) => k in line ? CLOSE[k] : 1));
+const animalOf = (line) => line.animal ?? line.pet;
+const topicsOf = (line) => [line.topic, animalOf(line) && "animal", line.food && "food"].flat().filter(Boolean);
 
 function pick(list, c, roll) {
   const open = list.filter((line) => Object.keys(line).every((k) => !FITS[k] || FITS[k](line[k], c)) && !topicsOf(line).some((t) => c.topics.has(t)));
-  const weight = (line) => line.w ?? (CLOSE.some((k) => k in line) ? 4 : 1);
   let n = roll(open.reduce((sum, line) => sum + weight(line), 0));
   const line = open.find((o) => (n -= weight(o)) < 0);
   for (const topic of topicsOf(line)) c.topics.add(topic);
@@ -147,12 +150,11 @@ function familyOf(c, home, roll) {
 }
 
 /**
- * { id, look }: the person, as citizens.mjs has them. home: the zone of places.mjs where they are seen, a fixed one (never where
+ * id, look: the person, as citizens.mjs has them. home: the zone of places.mjs where they are seen, always the same one (not where
  * they happen to be walking). house: homeOf(id), whose `zone` is where they live and `visitor` says that it is another one;
- * address: address(house). housemates: [{ id, look }] of that home, at most one besides them. kinds: the kinds of place the map has.
+ * address: address(house). mate: { id: homeOf(id).spouse, look: theirs }, or null for whoever is single. kinds: the places' kinds.
  */
-export function whoIs({ id, look, home, house = null, address = null, housemates = [], kinds = KINDS, seed = 1 }) {
-  const mate = housemates.find((m) => m.id !== id && couple({ id, look }, m, seed)) ?? null;
+export function whoIs({ id, look, home, house = null, address = null, mate = null, kinds = KINDS, seed = 1 }) {
   const shared = household({ id, look }, mate, seed), roll = dice(seed, id, 20);
   const self = shared.adults.find((p) => p.id === id), spouse = shared.adults.find((p) => p !== self), { sex, age, first, last } = self;
   const zone = ZONES.find((z) => z.key === house?.zone) ?? home, nerve = NERVE[limitOf(id, seed)];
@@ -175,7 +177,7 @@ export function whoIs({ id, look, home, house = null, address = null, housemates
   const pace = pick(PACES, c, roll);
 
   const { top, cap = top } = LOOKS[look], shades = roll(100) < 58 ? [top, cap] : Object.keys(COLOURS);
-  const animal = [story, likes].find((l) => l.animal)?.animal ?? shared.pet?.kind, food = [story, likes].find((l) => l.food)?.food;
+  const animal = [story, likes].map(animalOf).find(Boolean) ?? shared.pet?.kind, food = [story, likes].find((l) => l.food)?.food;
   const say = (line) => text(line, c);
   return {
     id, first, last, sex, age, look, visitor: c.visitor, reason: reason && say(reason),
