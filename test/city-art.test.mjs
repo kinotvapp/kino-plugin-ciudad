@@ -163,8 +163,8 @@ test("each sign has its own background; awning stripes run outward from the wall
   }
 });
 
-test("tree cells are painted as grass", () => {
+test("tree and water cells are painted as grass", () => {
   const { ctx, at } = rasterCtx(1024);
   const a = paintAtlas(ctx, 1024), px = (r, x, y) => at(Math.round(r.u0 * 1024) + x, Math.round(r.v0 * 1024) + y);
-  for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) assert.equal(px(a.ground[6], x, y), px(a.ground[2], x, y), `pixel ${x},${y}`);
+  for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) for (const id of [4, 6]) assert.equal(px(a.ground[id], x, y), px(a.ground[2], x, y), `id ${id} pixel ${x},${y}`);
 });

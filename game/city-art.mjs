@@ -23,10 +23,7 @@ const GROUND = [
     r("#3a3d42", 0, 0, N, N);
     for (let y = 8; y < N; y += 24) r("#e6e6e0", 4, y, N - 8, 12);
   },
-  (r) => { // water: blue with light ripples
-    r("#3c78a8", 0, 0, N, N);
-    for (let i = 0; i < 14; i++) r("#6aa3cc", (i * 47) % (N - 14), (i * 29) % N, 14, 2);
-  },
+  null, // 4, the water under the lake: painted as grass below, so no square corner shows past the round shore
   (r) => { // plaza: light paving stones
     r("#cfc7b4", 0, 0, N, N);
     for (let k = 0; k <= N; k += N / 4) { r("#b4ac98", 0, Math.min(k, N - 2), N, 2); r("#b4ac98", Math.min(k, N - 2), 0, 2, N); }
@@ -38,7 +35,7 @@ const GROUND = [
   },
 ];
 
-GROUND[6] = GROUND[2];
+GROUND[4] = GROUND[6] = GROUND[2];
 
 // The same crosswalk with vertical stripes, for vertical streets. Kept out of GROUND, whose indices are tile ids.
 const CROSS_V = (r) => {
@@ -121,6 +118,31 @@ const PROPS = {
 // A filled circle out of 2 px rows.
 const disc = (r, c, cx, cy, rad) => { for (let y = -rad; y < rad; y += 2) { const w = Math.round(Math.sqrt(rad * rad - (y + 1) * (y + 1))); r(c, cx - w, cy + y, 2 * w, 2); } };
 
+// Footpath and lake, drawn as overlapping discs: flat colours, since a texture would fight itself where two overlap.
+// These paint the whole cell, gutter included. What lies outside the shape keeps its colour at an alpha the shader
+// discards: transparent pixels upload as black, which filtering would blend into a dark rim. The alpha survives the
+// canvas's premultiplied 8 bits.
+const FAINT = 0.1;
+// Each pixel is written once, with its coverage as alpha, so the 0.5 cut follows a smooth circle however big the disc.
+const dot = (rgb) => (r) => {
+  for (let y = -GUT; y < N + GUT; y++) for (let x = -GUT, from = x, last; x <= N + GUT; x++) {
+    const a = x < N + GUT ? +Math.max(FAINT, Math.min(1, H2 + 0.5 - Math.hypot(x + 0.5 - H2, y + 0.5 - H2))).toFixed(3) : -1;
+    if (a === last) continue;
+    if (x > from) r(`rgba(${rgb},${last})`, from, y, x - from, 1);
+    last = a; from = x;
+  }
+};
+const DISCS = { path: dot("205,180,138"), sand: dot("227,211,160"), water: dot("60,120,168") };
+// Strokes 8 px thick, so they survive the mipmaps and the alpha test.
+const RIPPLE = (r) => {
+  r(`rgba(156,200,228,${FAINT})`, -GUT, -GUT, CELL, CELL);
+  for (const [x, y, w] of [[20, 30, 40], [58, 62, 44], [28, 90, 30]]) { r("#9cc8e4", x, y, w, 8); r("#9cc8e4", x + 8, y - 4, w - 16, 4); }
+};
+// Jetty boards across with darker gaps; the 20 px period joins one 32 unit tile to the next.
+const PLANKS = (r) => { r("#9a6b3f", 0, 0, N, N); for (let y = 0; y < N; y += 20) { r("#b07f4d", 0, y, N, 3); r("#4a3020", 0, y + 16, N, 4); } };
+// The same boards standing up, for a jetty that runs east-west.
+const PLANKS_V = (r) => PLANKS((c, x, y, w, h) => r(c, y, x, h, w));
+
 // Roof signs, one per business: dark rim, coloured frame, a background of its own and a big icon (no text).
 const sign = (frame, bg, icon) => (r) => { r("#14151a", 0, 0, N, N); r(frame, 3, 3, N - 6, N - 6); r(bg, 10, 10, N - 20, N - 20); icon(r, bg); };
 const W = "#ffffff";
@@ -202,22 +224,24 @@ const HOUSE_BITS = {
   soil: (r) => { r("#6e4a30", 0, 0, N, N); for (let y = 6; y < N; y += 24) { r("#4a3020", 0, y, N, 10); r("#86603f", 0, y + 10, N, 3); } }, // furrows
 };
 
-/** Paints the atlas into the top `size` x `size` px of the canvas; `height` is the full canvas height (v is relative to it). */
-export function paintAtlas(ctx, size = 1024, height = size) {
+/** Paints the atlas into the top `size` x `size` px of the canvas, and the discs and ripple into the cells right of it;
+ *  `height` and `width` are the full canvas size (u and v are relative to it). */
+export function paintAtlas(ctx, size = 1024, height = size, width = size) {
   const per = size / CELL, smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false; // the gutter self-copies must repeat edge pixels exactly, not blend them
   let n = 0;
   // Paints one cell of `side` px (gutter included) at (x0, y0), scaling the painter's 120 px box into its art.
-  const paint = (draw, x0, y0, side) => {
+  const paint = (draw, x0, y0, side, bleed = true) => {
     const art = side - 2 * GUT, at = (v) => Math.round((v * art) / N);
     draw((c, x, y, w, h) => rect(ctx, c, x0 + at(x), y0 + at(y), at(x + w) - at(x), at(y + h) - at(y)));
-    const cv = ctx.canvas;
+    const cv = ctx.canvas, uv = { u0: x0 / width, v0: y0 / height, u1: (x0 + art) / width, v1: (y0 + art) / height };
+    if (!bleed) return uv; // the painter filled its own gutter
     // Gutter: stretch the 1 px edge strips outward (sides first, then full rows so the corners fill too).
     ctx.drawImage(cv, x0, y0, 1, art, x0 - GUT, y0, GUT, art);
     ctx.drawImage(cv, x0 + art - 1, y0, 1, art, x0 + art, y0, GUT, art);
     ctx.drawImage(cv, x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, side, GUT);
     ctx.drawImage(cv, x0 - GUT, y0 + art - 1, side, 1, x0 - GUT, y0 + art, side, GUT);
-    return { u0: x0 / size, v0: y0 / height, u1: (x0 + art) / size, v1: (y0 + art) / height };
+    return uv;
   };
   const slot = () => { const s = n++; if (s >= per * per) throw new Error("city-art: the painted atlas is full"); return [(s % per) * CELL, Math.floor(s / per) * CELL]; };
   const cell = (painters, id) => { const [x, y] = slot(); return paint(painters[id], x + GUT, y + GUT, CELL); };
@@ -240,6 +264,10 @@ export function paintAtlas(ctx, size = 1024, height = size) {
   const door = cell(HOUSE_BITS, "door");
   const { door: _, ...flats } = HOUSE_BITS;
   const { garage, fence, grass, tile, earth, court, line, soil } = quarters(flats);
+  // The old square is nearly full: these start its right-hand neighbour.
+  const right = (draw, i, bleed) => paint(draw, size + i * CELL + GUT, GUT, CELL, bleed);
+  const disc = Object.fromEntries(Object.entries(DISCS).map(([k, draw], i) => [k, right(draw, i, false)]));
+  const ripple = right(RIPPLE, 3, false), planks = right(PLANKS, 4), planksV = right(PLANKS_V, 5);
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0] }, court, line };
+  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV };
 }
