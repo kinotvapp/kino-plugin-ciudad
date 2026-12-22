@@ -724,7 +724,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         const p = pool[i];
         step(p, dtMs, kino);
         // Over the limit (a slow device lowered it) people leave at once, but only off screen.
-        if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y) || talks(p))) continue;
+        if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count <= limit || held(p) || inside(view, p.x, p.y) || talks(p))) continue;
         if (p.out > 0) left.set(p.id, { until: now + p.out, x: p.x, y: p.y });
         leave(i);
       }

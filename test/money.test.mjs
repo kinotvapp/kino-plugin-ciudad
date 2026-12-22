@@ -353,3 +353,25 @@ test("a repair: paid from home, not taken from them: what they carry and their m
   t.ms += 31 * DAY;
   assert.equal(m.savings(p), setup({ at: t.ms }).m.savings(p), "next month it is over");
 });
+
+test("give and giveBack: never more than he carries, nothing to the drowned, kept after loading", async () => {
+  const disk = new Map(), t = { ms: 9 * HOUR }, storage = { get: async (k) => disk.get(k) ?? null, set: async (k, v) => { disk.set(k, v); } };
+  const make = (dead = () => false) => createMoney({ storage, now: () => t.ms, start: 50000, drowned: dead });
+  const m = make((id) => id === 2);
+  await m.load();
+  const a = who(1), b = who(2), officer = who(3), before = m.savings(officer);
+  assert.equal(m.give(3, 60000), false);
+  assert.equal(m.give(3, 20000), true);
+  await m.save(true);
+  const again = make();
+  await again.load();
+  assert.equal(again.savings(officer), before + 20000);
+  assert.equal(again.wallet.balance, 30000);
+  const mine = m.rob(a);
+  m.rob(b);
+  assert.deepEqual(m.giveBack(), [{ id: 1, amount: mine }]); // nothing to the drowned
+  const again1 = m.rob(a);
+  m.wallet.pay(m.wallet.balance - 100, "x");
+  assert.deepEqual(m.giveBack(), [{ id: 1, amount: Math.min(100, again1) }]);
+  assert.equal(m.wallet.balance, 0);
+});
