@@ -152,3 +152,16 @@ test('toView maps the visible ground rect onto #ui and writes into out', () => {
   assert.deepEqual(toView(840, 410, cam, 640, 360, out), { x: 0, y: 0 });
   assert.deepEqual(toView(1160, 590, cam, 640, 360, out), { x: 640, y: 360 });
 });
+
+test('a badge is written over the fist while there is one', () => {
+  const target = fakeTarget(), texts = [];
+  let badge = null;
+  const button = createFistButton({ pointers: pointers({ target }), onPunch() {}, image: 'fist', badge: () => badge });
+  button.layout(640, 360);
+  const ctx = Object.assign(fakeCtx(), { fillText: (s, x, y) => texts.push([s, x, y]), strokeText() {} });
+  button.draw(ctx);
+  assert.deepEqual(texts, []);
+  badge = '$';
+  button.draw(ctx);
+  assert.deepEqual(texts, [['$', 594, 314]]);
+});

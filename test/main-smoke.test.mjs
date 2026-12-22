@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { toView } from "../game/fight-hud.mjs";
+import { pesos } from "../game/prices.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
@@ -450,6 +451,48 @@ test("a drowning that could not be written is written when the page is hidden", 
   await settle();
   assert.ok(JSON.parse(store.get("ciudad.gone")).includes(p.id));
   for (const f of resumed) f();
+});
+
+// The fist button, pressed where it is drawn (bottom right of a 915x412 page).
+const punchButton = () => tapAt(__g.view.viewW - 46, __g.view.viewH - 46);
+
+test("a robbery: the hand beside who lies unconscious, one press takes it all, once, remembered and saved", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  city.fight.reset();
+  const p = faceOff(-20, 0), { money } = city.people;
+  p.pose = 4; p.energy = 0; // POSE.DOWN
+  const had = money.wallet.balance;
+  written.length = 0;
+  step(2);
+  assert.ok(written.includes("$"), "no hand on the button");
+  const carried = money.has(city.people.who(p.id));
+  assert.ok(carried > 0);
+  punchButton();
+  step(2);
+  assert.equal(money.wallet.balance, had + carried);
+  assert.equal(city.fight.busy, false, "it threw a punch");
+  const stood = centre();
+  hold(1, 0);
+  step(3);
+  hold(0, 0);
+  assert.deepEqual(centre(), stood, "walked off while bending");
+  assert.ok(memory.of(p.id).some((e) => e.what === "robbed" && e.by === "kino"));
+  assert.ok(written.includes(`+${pesos(carried)}`), "nothing floats");
+  step(30);
+  punchButton();
+  written.length = 0;
+  step(2);
+  assert.equal(money.wallet.balance, had + carried, "robbed twice");
+  assert.ok(written.includes("0"));
+  assert.equal(memory.of(p.id).find((e) => e.what === "robbed").n, 1);
+  for (const f of paused) f();
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(JSON.parse(store.get("ciudad.money")).balance, had + carried);
+  for (const f of resumed) f();
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  assert.equal(city.people.money.wallet.balance, had + carried);
 });
 
 test("the city is lit for the hour of the clock", () => {

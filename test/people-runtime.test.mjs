@@ -401,3 +401,27 @@ test("one who drowned while still in the streets is not placed again once they a
   assert.ok(citizens.count > 0);
   for (let i = 0; i < citizens.count; i++) assert.notEqual(citizens.at(i).id, id);
 });
+
+test("a robbery: Kino takes all they carry once, they and those who see it remember, and it is kept", async () => {
+  const c = city([married, others[0], others[1]]);
+  await c.people.load();
+  const [p, near, out] = c.list, { money } = c.people;
+  near.x = p.x + 40;
+  out.x = p.x + 60; out.pose = 4; out.energy = 0; // unconscious: sees nothing
+  p.pose = 4; p.energy = 0;
+  const carried = money.has(c.people.who(married));
+  assert.ok(carried >= 500);
+  assert.equal(c.people.rob(p), carried);
+  assert.equal(c.people.rob(p), 0);
+  assert.equal(money.wallet.balance, 20000 + carried);
+  assert.deepEqual(c.memory.of(married).map((e) => [e.what, e.by, e.n]), [["robbed", "kino", 1]]);
+  assert.deepEqual(c.memory.of(others[0]).map((e) => [e.what, e.by]), [["saw_robbery", married]]);
+  assert.deepEqual(c.memory.of(others[1]), []);
+  assert.match(c.people.card(married).card.join("\n"), /Le robaron, anda sin un peso/);
+  await c.people.save(true);
+  await new Promise((r) => setTimeout(r, 5));
+  const again = city([married], { saved: c.store });
+  await again.people.load();
+  assert.equal(again.people.money.wallet.balance, 20000 + carried);
+  assert.equal(again.people.rob(again.list[0]), 0, "robbed again after loading");
+});

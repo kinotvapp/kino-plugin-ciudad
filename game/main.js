@@ -41,6 +41,7 @@ import { createMemory } from "./memory.mjs";
 import { createClock } from "./clock.mjs";
 import { createPeople } from "./people.mjs";
 import { createCard } from "./card.mjs";
+import { createPurse } from "./purse.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { createLights } from "./lights.mjs";
 
@@ -132,8 +133,9 @@ const play = (() => {
   });
   // The fist button claims its finger before the joystick sees it.
   const canPunch = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking;
-  const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: () => city.fight.punch() });
+  const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: () => city.purse.press() || city.fight.punch(), badge: () => city.purse.hand ? "$" : null });
   fist.layout(view.viewW, view.viewH);
+  let pesosShown = null;
   let fistShown = 0; // 0 hidden, 1 up, 2 held: what #ui last showed
   // A tap shows who somebody is. After the buttons, which claim their fingers, and before the stick, which claims the left half.
   const at2 = { x: 0, y: 0 };
@@ -191,7 +193,8 @@ const play = (() => {
     const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);
     // The ground people walk on: the homes were settled on this same grid (tools/settle_people.mjs).
     const walk = cityKinds(map, (c, r) => touchesSolid(grid, c, r), (c, r) => coverOf(wet, c, r));
-    const places = createPlaces(map, { kinds: walk, settled: await (await fetch("assets/homes.json")).json() });
+    const settled = await (await fetch("assets/homes.json")).json();
+    const places = createPlaces(map, { kinds: walk, settled });
     const lanes = buildLanes(cols, rows, laneRoad(map));
     // A light at every junction; crosswalks (ground id 3) put the stop line before them.
     const signals = buildSignals(lanes, cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
@@ -259,13 +262,14 @@ const play = (() => {
     const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree });
     const dip = createDip({ rects: barrio.water });
     const fight = createFight({ citizens, hitKino, tell: (what, p, by) => city.people.tell(what, p, by) });
-    const people = createPeople({ places, memory, clock, citizens, fight, storage, seen });
+    const people = createPeople({ places, memory, clock, citizens, fight, storage, seen, tenure: settled.tenure });
     // What was kept, the drowned before the streets are filled. A storage that never answers is not waited for: unread, nothing is written over it.
     await Promise.race([Promise.all([clock.load(), memory.load(), people.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
-    city = { night: createLights(map.objects, PROPS), people, citizens, fight, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
+    city = { purse, night: createLights(map.objects, PROPS), people, citizens, fight, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -290,7 +294,7 @@ const play = (() => {
         moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, grid);
         knockLeft -= dt;
       } else if (alive) {
-        const push = fight.busy ? 0 : strength; // no walking in the middle of a blow
+        const push = fight.busy || city.purse.bending ? 0 : strength; // no walking in the middle of a blow or a theft
         state = walker.update(push ? stick.dx : 0, push ? stick.dy : 0, push, dt);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, grid);
       }
@@ -452,10 +456,11 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0, show = stick.active || hud || off || !!foe;
-      const fistNow = canPunch() ? (fist.held ? 2 : 1) : 0;
+      const off = health.phase === "off" || fadeIn > 0, show = stick.active || hud || off || !!foe || city.purse.moving;
+      const fistNow = canPunch() ? (fist.held ? 2 : 1) + (city.purse.hand ? 2 : 0) : 0;
       placeCard();
-      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty) {
+      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || city.purse.balance !== pesosShown) {
+        pesosShown = city.purse.balance;
         fistShown = fistNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
         uiDirty = show; lastKey = key;
@@ -468,6 +473,7 @@ const play = (() => {
         if (stick.active) stick.draw(ctx);
         fist.draw(ctx);
         drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
+        city.purse.draw(ctx);
         card.draw(ctx, view.viewW, view.viewH);
         if (hud) drawHud();
       }
@@ -503,7 +509,7 @@ const play = (() => {
   // His walking cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell, moved so that
   // his feet stay put.
   function drawKino(x, y, size) {
-    const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : fight.pose, dir = state.dir;
+    const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : city.purse.bending ? POSE.GUARD : fight.pose, dir = state.dir;
     const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
     if (pose === POSE.NONE) return gl.sprite(x, y, 12, size, size, state.frame, dir, shade);
     const i = dir * 5 + FIGHT_K[pose];
