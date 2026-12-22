@@ -11,10 +11,11 @@ import { createBody } from "../game/needs.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { PRICES, isOpen, pesos, priceOf } from "../game/prices.mjs";
 import { createShopping } from "../game/shopping.mjs";
+import { walkKindsOf } from "../tools/settle_people.mjs";
 
 const DT = 1000 / 60, W = 800, H = 360, CSS = 360 / 412, HOUR = 60000, DAY = 24 * HOUR, storage = { get: async () => null, set: async () => {} };
 const map = await loadTiled("city.tmj", { loadJson: async (u) => JSON.parse(readFileSync(new URL(`../game/assets/${u.split("/").pop()}`, import.meta.url))), loadImage: async () => null });
-const { objects } = map, places = createPlaces(map), all = places.workplaces(), of = (kind, sells) => all.find((w) => w.kind === kind && w.sells === sells);
+const { objects } = map, places = createPlaces(map, { kinds: walkKindsOf(map) }), all = places.workplaces(), of = (kind, sells) => all.find((w) => w.kind === kind && w.sells === sells);
 const SELL = ["tienda", "panaderia", "drogueria", "corrientazo", "market", "hospital", "health-post", "gasolinera", "stall"];
 const inBarrio = (kind, name) => all.find((w) => w.kind === kind && w.door && places.zoneAt(w.x, w.y).name.es === name);
 const cost = (n) => pesos(n).replace(" ", ""), near = (a, b) => Math.abs(a - b) < 0.01;
