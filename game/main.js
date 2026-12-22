@@ -366,6 +366,7 @@ const play = (() => {
     const purse = createPurse({ people: robbed, citizens, fight, kino: kinoState, clock });
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
     const officers = new Set(places.officers()), onDuty = (id) => officers.has(id) && routines.onDuty(id, clock.ms);
+    for (const id of officers) routines.onDuty(id, 0); // who they are, told now: else the first offence stops the frame for it
     // Those on duty, asked again once a second: where they are, or where they were last known to be.
     const posts = places.workplaces().filter((w) => w.kind === "police" || w.kind === "police-post"), station = { x: posts[0].x, y: posts[0].y };
     let duty = [], dutyAt = -Infinity;
