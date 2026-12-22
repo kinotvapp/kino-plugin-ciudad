@@ -40,6 +40,15 @@ test("a car passing on the left pans left and fires once per approach", () => {
   assert.ok(back[0].pan0 > 0, "pans right");
 });
 
+test("a close pass-by is louder than a far one and none is above 0.6", () => {
+  const gains = [0.3 * T, 2.5 * T].map((dx) => {
+    const c = car(), g = run(createSoundEvents(), [c], 600, { step: southward(c, dx) }).find((e) => e.name.startsWith("passby")).gain;
+    assert.ok(g > 0 && g <= 0.6, "gain " + g);
+    return g;
+  });
+  assert.ok(gains[0] > gains[1], `close ${gains[0]} vs far ${gains[1]}`);
+});
+
 test("the pass-by starts ~1.5 s before the closest approach at bus, car and top moto speeds", () => {
   for (const [kind, speed] of [["heavy", 110], ["car", 150], ["moto", 187]]) for (const dx of [0.5 * T, 2.5 * T]) {
     const ev = createSoundEvents(), c = car({ speed, vehicle: { kind } });

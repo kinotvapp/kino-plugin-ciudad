@@ -49,7 +49,7 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
         const mx = dx + vx * tc, miss = Math.hypot(mx, dy + vy * tc);
         if (tc >= 0 && tc <= PASS_LEAD && miss <= PASS_NEAR * tile) {
           armed[i] = 0;
-          emit(PASS[kind] || PASS.car, clamp(dx / span, -1, 1), clamp((dx + vx * 2 * PASS_LEAD) / span, -1, 1), Math.min(0.6, 1 - 0.5 * miss / (PASS_NEAR * tile)), 1.05, 0.95);
+          emit(PASS[kind] || PASS.car, clamp(dx / span, -1, 1), clamp((dx + vx * 2 * PASS_LEAD) / span, -1, 1), 0.6 * (1 - 0.5 * miss / (PASS_NEAR * tile)), 1.05, 0.95);
         }
       }
       // horns: a car pushing against Kino (once per contact spell), or one stuck waiting nearby (once per wait)

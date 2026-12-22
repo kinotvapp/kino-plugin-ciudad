@@ -212,8 +212,8 @@
     },
     {
       "path": "game/sound-events.mjs",
-      "bytes": 5696,
-      "sha256": "bb31b6cbf0b77ef1e09762d4e6e336b83d72137352a240dc6f7268c77661f96c"
+      "bytes": 5689,
+      "sha256": "38efe0a6b0b24e6762bfed4f922eda1410f4610ddc54672312ec4aaa315026a5"
     },
     {
       "path": "game/sounds/ambience.mp3",
