@@ -183,3 +183,9 @@ test("only buses and trucks: they find their way", () => {
   check(m);
   assert.ok(m.heavyLongest < 60000 && m.moving >= 0.35, `${m.heavyLongest} ms standing, moving ${m.moving}`);
 });
+test("one car that stands, on every lane cell of the map in turn: who may go where is settled each time", () => {
+  for (const { lanes, signals } of Object.values(cities)) {
+    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, signals });
+    for (const n of lanes.nodes) tr.setParked([{ x: (n.c + 0.5) * T, y: (n.r + 0.5) * T, w: 48, h: 26, angle: n.dir * Math.PI / 2, kind: "car" }]); // an endless loop here is what this is about
+  }
+});

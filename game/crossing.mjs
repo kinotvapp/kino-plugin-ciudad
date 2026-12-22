@@ -6,6 +6,8 @@ import { carOverlaps } from "./hit.mjs";
 // need, in which a car may also speed up (ACCEL, as in traffic.mjs). Every further cell adds what it takes them to walk it.
 const LIGHT_MS = 2500, ACROSS_S = 3, PACE = 30, ACCEL = 120;
 
+const WALKING = 1; // a person's move, as in citizens.mjs
+
 /** isCross(c, r): a crosswalk cell. safe(c, r, cars, clock): can somebody step onto that cell now? */
 export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 }) {
   const { nodes } = lanes, inJ = new Uint8Array(cols * rows);
@@ -76,5 +78,17 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
     for (let i = 0; i < cars.length; i++) if (cars[i].placed && (carOverlaps(cars[i], box) || coming(cars[i], s, clock))) return false;
     return true;
   }
-  return { safe };
+
+  /** Would the car, about to be put on the street, touch or get to a crosswalk that somebody is on or stepping onto? people: { count, at(i) }. */
+  function endangers(car, people, clock) {
+    for (let i = 0; i < people.count; i++) {
+      const p = people.at(i);
+      for (let k = p.move === WALKING ? 0 : 1; k < 2; k++) {
+        const c = Math.floor((k ? p.x : p.tx) / tile), r = Math.floor((k ? p.y : p.ty) / tile), s = cross(c, r) ? stripOf[r * cols + c] : -1;
+        if (s >= 0 && (carOverlaps(car, strips[s].box) || coming(car, s, clock))) return true;
+      }
+    }
+    return false;
+  }
+  return { safe, endangers };
 }

@@ -659,3 +659,25 @@ function obstacleNow() {
 }
 // "Walk", the first button of the title.
 const tapAtWalk = () => { listeners.input({ type: "down", key: "ok" }); };
+
+test("no car is put on the street where it would run over somebody who is crossing", () => {
+  const { traffic, citizens, lights } = city, crowd = [];
+  // Somebody on every crosswalk at a light, for the traffic alone.
+  for (const { bars } of lights) for (const b of bars) for (const [dx, dy] of [[0, -48], [0, 48], [-48, 0], [48, 0]]) crowd.push({ x: b.x + dx, y: b.y + dy, move: 0 });
+  // How many are put down round some lights all over the city.
+  const placed = (people) => {
+    let n = 0;
+    for (let i = 0; i < lights.length; i += 5) {
+      const { x, y } = lights[i].bars[0], R = 500;
+      city.citizens = { count: 0 };
+      for (let k = 0; k < 3; k++) traffic.update(16, -9999, -9999, R, R - 100, 0); // nobody left from the last one
+      city.citizens = people;
+      for (let k = 0; k < 10; k++) traffic.update(16, x, y, R, R - 100, 0);
+      n += traffic.cars.filter((c) => c.placed && Math.hypot(c.x - x, c.y - y) < R).length;
+    }
+    city.citizens = citizens;
+    return n;
+  };
+  const free = placed({ count: 0 }), among = placed({ count: crowd.length, at: (i) => crowd[i] });
+  assert.ok(free >= 50 && among <= free * 0.7, `${free} cars, ${among} with somebody on every crosswalk`);
+});
