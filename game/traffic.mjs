@@ -198,6 +198,12 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     const c = nodes[n].c + sa * da[0] + sb * db[0], r = nodes[n].r + sa * da[1] + sb * db[1];
     return c < 0 || r < 0 || c >= cols || r >= lanes.rows ? -1 : r * cols + c;
   }
+  // From the last node before each junction (end), where a bus or truck can go: straight on, and to the right; -1: it cannot.
+  const heavyWays = [];
+  if (signals) for (let n = 0; n < nodes.length; n++) {
+    const e = straightNext(n), ok = (x) => (x >= 0 && heavyOk[x] ? x : -1);
+    if (!inJ[cellOf(n)] && e >= 0 && inJ[cellOf(e)]) heavyWays.push({ end: n, on: ok(signals.exitOf(e, 0)), right: wideTurn[e] ? -1 : ok(signals.exitOf(e, 1)) });
+  }
   const claim = (i, k) => { if (!contested[k] || owner[k] === i + 1) return true; if (owner[k] !== 0) return false; owner[k] = i + 1; return true; };
   function holds(car, k) {
     if (k === car.cf || k === car.ct) return true;
@@ -1095,20 +1101,14 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (n < 0 || inJ[cellOf(n)]) continue;
       for (const m of nodes[n].next) if (cellOf(m) === cellOf(n)) for (const [v, mask] of swings) for (let s2 = 0; s2 < NEAR; s2++) if (mask & (1 << s2) && swept(n, m, s2) === r * cols + c) spread(n, v.kind === "heavy" ? HEAVY : LIGHT);
     }
-    // Nor a bus or truck into a street that it can only leave by a right turn at whose corner the line behind a parked thing ends: it swings
-    // over the last one there, who waits for the lane that it is in. Shutting one may leave another with its right turn only: until none is.
+    // Nor a bus or truck into a street from whose end it has no way on. Its right turn there is none where the line behind a parked thing ends at
+    // that corner: it swings over the last one, who waits for the lane that it is in. Shutting one street may leave another without: until none is.
     const ends = new Set();
-    for (const t of things) for (const [c, r] of t.cells) for (let d = 0; d < 4; d++) if (lanes.at(c, r, d) >= 0) {
-      const s = lineEnds(c, r, d);
-      if (s >= 0 && !inJ[cellOf(s)] && straightNext(s) >= 0 && inJ[cellOf(straightNext(s))]) ends.add(s); // spread marks none in a junction
-    }
+    for (const t of things) for (const [c, r] of t.cells) for (let d = 0; d < 4; d++) if (lanes.at(c, r, d) >= 0) ends.add(lineEnds(c, r, d));
+    const free = (n) => n >= 0 && !(avoid[n] & HEAVY);
     for (let more = true; more;) {
       more = false;
-      for (const s of ends) {
-        const on = signals.exitOf(straightNext(s), 0);
-        if (avoid[s] & HEAVY || (on >= 0 && !(avoid[on] & HEAVY))) continue;
-        spread(s, HEAVY); more = true;
-      }
+      for (const { end, on, right } of heavyWays) if (free(end) && !free(on) && (!free(right) || ends.has(end))) { spread(end, HEAVY); more = true; }
     }
     // routes drawn before: again from the first stop line not passed yet
     for (const car of cars) {
