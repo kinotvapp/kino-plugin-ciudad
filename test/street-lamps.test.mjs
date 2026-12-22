@@ -13,6 +13,7 @@ import { makeCity } from "../tools/make_city.mjs";
 import { walkKindsOf } from "../tools/settle_people.mjs";
 import { signArt } from "../tools/street-names.mjs";
 
+const MINE = ["streetlamp", "streetlantern"];
 const SIDES = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }, AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y]));
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const cellsOf = (b) => { const out = []; for (let r = Math.floor(b.y / 32); r * 32 < b.y + b.h; r++) for (let c = Math.floor(b.x / 32); c * 32 < b.x + b.w; c++) out.push([c, r]); return out; };
@@ -23,32 +24,33 @@ for (const seed of [7, 8]) {
   const { tmj, tsj } = makeCity(seed), map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
   const kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), road = laneRoad(map), W = map.cols;
   const ground = (c, r) => map.tileAt("ground", c, r)?.id, built = (c, r) => !!map.tileAt("buildings", c, r), zone = (c, r) => places.zoneAt(c * 32, r * 32).key;
-  const of = (...types) => map.objects.filter((o) => types.includes(o.type)), bulbs = new Map(createLights(of("streetlamp"), PROPS).list.map((l) => [l.id, l]));
-  const lamps = of("streetlamp").map((o) => {
-    // the foot: the right end of the art, the left one when mirrored
-    const x = o.x + (o.properties.variant ? -1 : 1) * (PROPS.streetlamp.w / 2 - 5.5), y = o.y + PROPS.streetlamp.h / 2, foot = { x: x - 5.5, y: y - 8, w: 11, h: 8 }, c = Math.floor(x / 32), r = Math.floor((y - 1) / 32);
+  const of = (...types) => map.objects.filter((o) => types.includes(o.type)), bulbs = new Map(createLights(of(...MINE), PROPS).list.map((l) => [l.id, l]));
+  const lamps = of(...MINE).map((o) => {
+    // the foot: the right end of the art, the left one when mirrored; a lantern's is in the middle
+    const x = o.x + (o.type === "streetlantern" ? 0 : (o.properties.variant ? -1 : 1) * (PROPS.streetlamp.w / 2 - 5.5)), y = o.y + PROPS[o.type].h / 2, foot = { x: x - 5.5, y: y - 8, w: 11, h: 8 }, c = Math.floor(x / 32), r = Math.floor((y - 1) / 32);
     const roads = Object.entries(SIDES).filter(([, [dx, dy]]) => road(c + dx, r + dy)).map(([side]) => side);
     return { ...o, foot, c, r, roads, bulb: bulbs.get(o.id), at: `${c},${r}` };
   });
 
-  test(`every neighbourhood but La Candelaria has lamps, both ways round (seed ${seed})`, () => {
+  test(`every neighbourhood has lamps, both ways round, and La Candelaria lanterns (seed ${seed})`, () => {
     const n = (z) => lamps.filter((q) => zone(q.c, q.r) === z).length;
     assert.ok(n("chapinero") > 40 && n("centro") > 70 && n("restrepo") > 80 && n("sancristobal") > 45 && n("chico") > 110);
-    assert.equal(n("candelaria"), 0);
-    if (seed === 7) assert.equal(lamps.length, 455);
+    for (const q of lamps) assert.equal(q.type === "streetlantern", zone(q.c, q.r) === "candelaria", q.at);
+    assert.ok(n("candelaria") >= 10);
+    if (seed === 7) assert.equal(lamps.length, 469);
     for (const v of [0, 1]) assert.ok(lamps.filter((q) => q.properties.variant === v).length > lamps.length / 4);
   });
 
-  test(`98 % of the pavement along the streets lies within 7 cells of a light, and the next one is in sight (seed ${seed})`, () => {
-    const lights = of("lamp", "lantern", "pole", "streetlamp").map((o) => [o.x / 32 - 0.5, o.y / 32 - 0.5]);
+  test(`99 % of the pavement along the streets lies within 7 cells of a light, and the next one is in sight (seed ${seed})`, () => {
+    const lights = of("lamp", "lantern", "pole", ...MINE).map((o) => [o.x / 32 - 0.5, o.y / 32 - 0.5]);
     let all = 0, lit = 0;
     for (let r = 0; r < map.rows; r++) for (let c = 0; c < W; c++) {
-      if (ground(c, r) !== 1 || built(c, r) || zone(c, r) === "candelaria" || !Object.values(SIDES).some(([x, y]) => road(c + x, r + y))) continue;
+      if (ground(c, r) !== 1 || built(c, r) || !Object.values(SIDES).some(([x, y]) => road(c + x, r + y))) continue;
       const d = Math.min(...lights.map(([x, y]) => Math.hypot(x - c, y - r)));
       all++; lit += d <= 7;
       assert.ok(d <= 12, `${c},${r} is dark`);
     }
-    assert.ok(all > 7000 && lit / all >= 0.98, `${lit / all}`); // 99.7 % with both seeds
+    assert.ok(all > 7000 && lit / all >= 0.99, `${lit / all}`); // 99.8 % with both seeds
   });
 
   test(`never two together, nor by a light that was there (seed ${seed})`, () => {
@@ -71,7 +73,7 @@ for (const seed of [7, 8]) {
   });
 
   test(`beside a vertical street the bulb hangs over the road (seed ${seed})`, () => {
-    const beside = lamps.filter((q) => q.roads[0] === "e" || q.roads[0] === "w");
+    const beside = lamps.filter((q) => q.type === "streetlamp" && ["e", "w"].includes(q.roads[0]));
     assert.ok(beside.length > 150);
     for (const q of beside) assert.ok(road(Math.floor(q.bulb.x / 32), q.r) && Math.sign(q.bulb.x - q.foot.x - 5.5) === SIDES[q.roads[0]][0], q.at);
   });
@@ -79,7 +81,7 @@ for (const seed of [7, 8]) {
   test(`clear of all other art, signs, traffic lights, awnings, doors and the stalls' people (seed ${seed})`, () => {
     const boxes = map.objects.flatMap((o) => {
       const p = o.properties;
-      if (o.type === "streetlamp") return [];
+      if (MINE.includes(o.type)) return [];
       if (o.type === "sign") return Object.values(signArt(o.x, o.y, p.lines.split("|")));
       if (o.type === "door") return [{ x: o.x - 16, y: o.y - 16, w: 32, h: 32 }];
       if (o.type === "stall") { const c = Math.floor(o.x / 32), r = Math.floor(o.y / 32), [x, y] = SIDES[p.seller]; return [art(o), cell(c + x, r + y), ...[-1, 0, 1].map((k) => cell(c + k, r + 1))]; }
@@ -97,9 +99,9 @@ for (const seed of [7, 8]) {
   });
 
   test(`they were added last and close no cell (seed ${seed})`, () => {
-    const layer = tmj.layers.find((l) => l.name === "props"), mine = layer.objects.slice(-lamps.length), ids = map.objects.filter((o) => o.type !== "streetlamp").map((o) => o.id);
-    assert.ok(mine.every((o) => o.type === "streetlamp") && Math.min(...mine.map((o) => o.id)) > Math.max(...ids));
+    const layer = tmj.layers.find((l) => l.name === "props"), mine = layer.objects.slice(-lamps.length), ids = map.objects.filter((o) => !MINE.includes(o.type)).map((o) => o.id);
+    assert.ok(mine.every((o) => MINE.includes(o.type)) && Math.min(...mine.map((o) => o.id)) > Math.max(...ids));
     assert.equal(tmj.nextobjectid, Math.max(...mine.map((o) => o.id)) + 1);
-    assert.deepEqual(walkKindsOf({ ...map, objects: map.objects.filter((o) => o.type !== "streetlamp"), tileAt: map.tileAt }), kinds);
+    assert.deepEqual(walkKindsOf({ ...map, objects: map.objects.filter((o) => !MINE.includes(o.type)), tileAt: map.tileAt }), kinds);
   });
 }

@@ -25,11 +25,14 @@ SHEETS = {"yard": (ROOT / "tools" / "props" / "yard-sheet.png", 4, 2), "street":
           "colonial": (ROOT / "tools" / "props" / "colonial-sheet.png", 4, 2),
           "airport": (ROOT / "tools" / "props" / "airport-sheet.png", 3, 2),
           "stalls": (ROOT / "tools" / "props" / "stalls-sheet.png", 4, 2),
-          "kerb": (ROOT / "tools" / "props" / "pets-sheet.png", 3, 2)}  # the lamp again: from the second half it leaves the first one's colours alone
+          "kerb": (ROOT / "tools" / "props" / "pets-sheet.png", 3, 2),  # the lamp again: from the second half it leaves the first one's colours alone
+          "lane": (ROOT / "tools" / "props" / "colonial-sheet.png", 4, 2)}
 # these sheets fill the second half of props.png
-SECOND_HALF = ("garden", "ladera", "transit", "colonial", "patrol", "airport", "stalls", "kerb")
+SECOND_HALF = ("garden", "ladera", "transit", "colonial", "patrol", "airport", "stalls", "kerb", "lane")
 # each of these gets 128 colours of its own, see repaint
 OWN_PALETTE = ("ladera", "transit", "colonial", "patrol", "airport", "stalls")
+# art of another sheet cut again: painted with that one's colours, giving it none
+BORROWED = {"lane": "colonial"}
 # these take a 2x2 block of cells
 BIG = {"airliner", "airliner-mid"}
 # the sofa starts left of its grid cell: move that edge into the gap after the stew, {(sheet, row, column): x}
@@ -162,6 +165,7 @@ TABLE = [
     ("stall", "stalls", 0, 0, 37, "w", ("part", 0.08, 0.58, 0.86, 1), [[] for _ in range(8)]),
     # a thin post at the kerb, walked past: the arm to the left, then to the right
     ("streetlamp", "kerb", 2, 1, 44, "h", None, [[], []]),
+    ("streetlantern", "lane", 1, 0, 13, "w", None, [[]]),
 ]
 
 
@@ -335,8 +339,8 @@ def compose():
 
             span = 4 if pid in BIG else 2
             g = fitted(span)
-            own, half = src if src in OWN_PALETTE else "", int(src in SECOND_HALF)
-            if own or not half:  # from the full size, so that repacking changes no colour
+            own, half = BORROWED.get(src, src if src in OWN_PALETTE else ""), int(src in SECOND_HALF)
+            if (own or not half) and src not in BORROWED:  # from the full size, so that repacking changes no colour
                 a = np.asarray(g)
                 pixels[own].append(a[a[..., 3] == 255][:, :3])
             # every variant shares one silhouette, so the last crop stands for all

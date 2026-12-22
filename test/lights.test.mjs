@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ambientAt, lampsOn, createLights, MAX_LIGHTS } from "../game/lights.mjs";
+import { leanZ } from "../game/houses.mjs";
 import { PROPS } from "../game/props.mjs";
 
 const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -121,6 +122,10 @@ test("a lamp's light falls under its bulb, a lantern's is warmer, a wall's goes 
   const [left, right] = [0, 1].map((variant) => createLights([{ ...lampAt(1, 100, 100), type: "streetlamp", properties: { variant } }], PROPS).list[0]);
   assert.deepEqual([left.x, left.y, left.r], [a.x, a.y, a.r]);
   assert.ok(Math.abs(right.x - 100 - (100 - left.x)) < 1e-9 && right.y === left.y, "mirrored with its art");
+  assert.equal(left.z, leanZ((1 - 0.38) * PROPS.streetlamp.h), "as high as its bulb");
+  const [own] = createLights([{ ...lampAt(1, 100, 100), type: "streetlantern" }], PROPS).list;
+  assert.deepEqual({ ...own, z: 0 }, b, "a lantern's light");
+  assert.ok(own.z > 5 && own.z < left.z);
   assert.ok(left.w === right.w && left.w < a.w);
   for (const [f, dx, dy] of [["n", 0, -1], ["e", 1, 0], ["s", 0, 1], ["w", -1, 0]]) {
     const q = createLights([{ id: 1, type: "cine", x: 0, y: 0, w: 100, h: 100, properties: { faces: f } }], PROPS).list[1];

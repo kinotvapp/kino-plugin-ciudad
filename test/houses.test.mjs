@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { PROPS as GAME_PROPS } from "../game/props.mjs";
 import { houseScene } from "../game/houses.mjs";
 
 const uv = (n) => ({ n });
@@ -93,6 +94,20 @@ test("booth: a 24 high box with its own top and side, and a solid", () => {
   assert.deepEqual(s.solids, [{ x: 30, y: 40, w: 28, h: 28 }]);
 });
 
+test("the kerb's lamps lean: the foot under people, the arm over the cars, no solid", () => {
+  const CAR = 2, PEOPLE = 4, ROOF = 28; // z in main.js: the cars, and the lower edge of people
+  for (const [type, over] of [["streetlamp", 1], ["streetlantern", 0]]) {
+    const s = houseScene([obj(type, 200, 300, 0, 0)], atlas, GAME_PROPS, O), [{ quad }] = s.decals, { w, h } = GAME_PROPS[type];
+    assert.deepEqual([s.decals.length, s.solids], [1, []]);
+    const [a, b, c, d] = quad;
+    assert.deepEqual([a, b, c, d].map(([x, y]) => [x, y]), [[200 - w / 2, 300 - h / 2], [200 + w / 2, 300 - h / 2], [200 + w / 2, 300 + h / 2], [200 - w / 2, 300 + h / 2]], "a flat quad's corners");
+    assert.ok(c[2] === d[2] && c[2] < PEOPLE && c[2] > 1, "the foot: under people, over the shadows");
+    assert.ok(a[2] === b[2] && a[2] < ROOF);
+    // at the kerb, the lowest a post is over the asphalt: 16 units above its foot at least
+    if (over) { const z = d[2] + (a[2] - d[2]) * 16 / h; assert.ok(z > CAR + 5, `${z}`); assert.ok(Math.abs(a[2] - 24) < 1); }
+    assert.ok(a[2] > CAR + 5);
+  }
+});
 test("props: decals centred on the point, atlas uv below y 1024, one height above the walls, solids from the footprint", () => {
   const s = scene(obj("tree", 200, 300, 0, 0, { variant: 1 }), obj("bush", 200, 500, 0, 0), obj("tree", 200, 3500, 0, 0));
   const [a, b, c] = s.decals;

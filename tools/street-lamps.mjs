@@ -10,7 +10,8 @@ export const LIT = 7; // cells: ground farther than this from every light is dar
 const EVERY = 8.5, CHICO = 7, CLEAR = 6, APART = 5, REACH = 3; // cells: along a street, in Chicó, from the lights that were there, from each other, how far a lamp may shift to find room
 const CROSSING = 6; // cells: what a junction, its crosswalks and corners take from the street between two of its stretches
 const WORTH = { street: 1, alley: 6 }; // dark cells one more lamp must light: alleys get few
-const POST = 7.9, FOOT = 5.5; // px: the post's middle from the art's, half its foot
+// px: the post's middle from the art's, half its foot, and how far down its cell the foot reaches, by the side the road is on
+const ART = { streetlamp: { post: 7.9, half: 5.5, foot: { n: 16, other: 28 } }, streetlantern: { post: 0, half: 6.5, foot: { n: 24, other: 28 } } };
 const SIDES = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 const AWNING = 10;
 
@@ -36,55 +37,25 @@ export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBo
 
   // Where a lamp can stand in a pavement cell for the road on that side of it, null if nowhere. Beside a vertical street the
   // arm leans over the road; below a horizontal one the post rises over it, above one it needs open ground behind.
+  // La Candelaria has lanterns, straight ones that fit on the pavement.
   function spot(c, r, side) {
+    const type = zone(c, r) === "candelaria" ? "streetlantern" : "streetlamp", { post, half, foot } = ART[type];
     if (ground(c, r) !== SIDEWALK && (side || ground(c, r) !== PLAZA)) return null;
     if (!walk(c, r)) return null;
     for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) if (road(c + x, r + y, CROSSWALK)) return null; // people wait there
     const roads = Object.values(SIDES).filter(([x, y]) => road(c + x, r + y, ASPHALT));
     if (roads.length > 1) return null; // a junction's corner
     const [dx, dy] = SIDES[side] ?? [0, 0], right = dx ? dx > 0 : (c + r) % 2 === 1;
-    const x = dx ? c * 32 + 16 + dx * (16 - FOOT - 1.5 + POST) : c * 32 + 16, foot = side === "n" ? r * 32 + 16 : r * 32 + 28;
-    const y = foot - propBox.streetlamp.h / 2, box = artBox("streetlamp", x, y);
+    const x = dx ? c * 32 + 16 + dx * (16 - half - 1.5 + post) : c * 32 + 16;
+    const y = r * 32 + (foot[side] ?? foot.other) - propBox[type].h / 2, box = artBox(type, x, y);
     if (onArt(box) || cellsOf(box).some(([i, j]) => !inMap(i, j) || built(i, j) || road(i, j, CROSSWALK) || (!side && road(i, j, ASPHALT)))) return null;
-    return { c, r, x: Math.round(x * 10) / 10, y, variant: right ? 1 : 0 };
+    return { type, c, r, x: Math.round(x * 10) / 10, y, variant: right ? 1 : 0 };
   }
 
   const lights = objects.filter((o) => ["lamp", "lantern", "pole"].includes(o.type)).map((o) => ({ c: o.x / 32 - 0.5, r: o.y / 32 - 0.5 }));
   const lit = (c, r, d) => lights.some((l) => Math.hypot(l.c - c, l.r - r) <= d);
-  const clear = (s) => lights.every((l) => Math.hypot(l.c - s.c, l.r - s.r) >= (l.variant === undefined ? CLEAR : APART));
-  const place = (s) => { put("streetlamp", s.x, s.y, [], s.variant); lights.push(s); };
-
-  // The stretches of street: pavement cells beside plain asphalt, both sides together, by their place along it.
-  const kerb = [], streets = new Map();
-  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
-    if (ground(c, r) !== SIDEWALK || built(c, r) || zone(c, r) === "candelaria") continue; // La Candelaria has its lanterns
-    for (const [side, [dx, dy]] of Object.entries(SIDES)) {
-      if (!road(c + dx, r + dy, ASPHALT, CROSSWALK)) continue;
-      kerb.push({ c, r, side });
-      if (!road(c + dx, r + dy, ASPHALT)) continue;
-      let wide = 1;
-      while (wide < 5 && road(c + dx * (wide + 1), r + dy * (wide + 1), ASPHALT)) wide++;
-      const first = (dx ? c : r) + (dx + dy > 0 || wide > 4 ? dx + dy : -wide), key = `${dx ? "v" : "h"}${wide > 4 ? side : ""}${first}`;
-      (streets.get(key) ?? streets.set(key, []).get(key)).push({ c, r, side, t: dx ? r : c });
-    }
-  }
-  for (const cells of streets.values()) {
-    cells.sort((a, b) => a.t - b.t);
-    for (let i = 0, j; i < cells.length; i = j) {
-      for (j = i + 1; j < cells.length && cells[j].t - cells[j - 1].t < 2; j++);
-      const run = cells.slice(i, j), long = run.at(-1).t - run[0].t + 1, whole = long + CROSSING, start = run[0].t - CROSSING / 2;
-      if (long < 4) continue;
-      const n = Math.max(1, Math.round(whole / (zone(run[0].c, run[0].r) === "chico" ? CHICO : EVERY) - 0.2));
-      let last = rnd() < 0.5 ? "" : run[0].side;
-      for (let k = 0; k < n; k++) {
-        const t = start + (k + 0.5) * whole / n - 0.5, off = (s) => Math.abs(s.t - t) + (s.side === last ? 1.5 : 0);
-        for (const q of run.filter((s) => Math.abs(s.t - t) <= REACH).sort((a, b) => off(a) - off(b))) {
-          const s = clear(q) && spot(q.c, q.r, q.side);
-          if (s) { place(s); last = q.side; break; }
-        }
-      }
-    }
-  }
+  const clear = (s) => lights.every((l) => Math.hypot(l.c - s.c, l.r - s.r) >= (l.type === undefined ? CLEAR : APART));
+  const place = (s) => { put(s.type, s.x, s.y, [], s.variant); lights.push(s); };
 
   // What is still dark, the best place first.
   const fill = (ground_, spots, worth) => {
@@ -101,10 +72,47 @@ export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBo
       dark = dark.filter((q) => !lit(q.c, q.r, LIT));
     }
   };
-  fill(kerb, kerb.map((q) => spot(q.c, q.r, q.side)).filter(Boolean), WORTH.street);
+
+  // The stretches of street: pavement cells beside plain asphalt, both sides together, by their place along it. old: in La Candelaria.
+  const line = (old) => {
+    const kerb = [], streets = new Map();
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+      if (ground(c, r) !== SIDEWALK || built(c, r) || (zone(c, r) === "candelaria") !== old) continue;
+      for (const [side, [dx, dy]] of Object.entries(SIDES)) {
+        if (!road(c + dx, r + dy, ASPHALT, CROSSWALK)) continue;
+        kerb.push({ c, r, side });
+        if (!road(c + dx, r + dy, ASPHALT)) continue;
+        let wide = 1;
+        while (wide < 5 && road(c + dx * (wide + 1), r + dy * (wide + 1), ASPHALT)) wide++;
+        const first = (dx ? c : r) + (dx + dy > 0 || wide > 4 ? dx + dy : -wide), key = `${dx ? "v" : "h"}${wide > 4 ? side : ""}${first}`;
+        (streets.get(key) ?? streets.set(key, []).get(key)).push({ c, r, side, t: dx ? r : c });
+      }
+    }
+    for (const cells of streets.values()) {
+      cells.sort((a, b) => a.t - b.t);
+      for (let i = 0, j; i < cells.length; i = j) {
+        for (j = i + 1; j < cells.length && cells[j].t - cells[j - 1].t < 2; j++);
+        const run = cells.slice(i, j), long = run.at(-1).t - run[0].t + 1, whole = long + CROSSING, start = run[0].t - CROSSING / 2;
+        if (long < 4) continue;
+        const n = Math.max(1, Math.round(whole / (zone(run[0].c, run[0].r) === "chico" ? CHICO : EVERY) - 0.2));
+        let last = rnd() < 0.5 ? "" : run[0].side;
+        for (let k = 0; k < n; k++) {
+          const t = start + (k + 0.5) * whole / n - 0.5, off = (s) => Math.abs(s.t - t) + (s.side === last ? 1.5 : 0);
+          for (const q of run.filter((s) => Math.abs(s.t - t) <= REACH).sort((a, b) => off(a) - off(b))) {
+            const s = clear(q) && spot(q.c, q.r, q.side);
+            if (s) { place(s); last = q.side; break; }
+          }
+        }
+      }
+    }
+
+    fill(kerb, kerb.map((q) => spot(q.c, q.r, q.side)).filter(Boolean), WORTH.street);
+  };
+  line(false);
   // San Cristóbal's stairs, alleys and little squares
   const alleys = [];
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (walk(c, r) && [SIDEWALK, PLAZA].includes(ground(c, r)) && zone(c, r) === "sancristobal") alleys.push({ c, r });
   fill(alleys, alleys.map((q) => spot(q.c, q.r)).filter(Boolean), WORTH.alley);
+  line(true); // La Candelaria last, so that its lanterns move no lamp
   return out;
 }

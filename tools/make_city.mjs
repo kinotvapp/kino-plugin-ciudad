@@ -103,7 +103,7 @@ export const PROP_BOX = {
   patrol: prop(26, 48, 1, true), "patrol-moto": prop(16, 25, 1, true),
   airliner: prop(203, 250, 2, [-24.4, -125, 48.8, 250]), "airliner-mid": prop(162, 200, 1, [-19.4, -100, 38.8, 200]), "light-plane": prop(78, 73, 2, [-9.4, -36.5, 18.8, 73]),
   "fire-engine": prop(28, 66, 1, true), luggage: prop(23, 74, 1, true), stairs: prop(21, 48, 1, true),
-  stall: prop(37, 43.2, 8, [-15.6, 3.4, 29, 18.2]), streetlamp: prop(28, 44, 2),
+  stall: prop(37, 43.2, 8, [-15.6, 3.4, 29, 18.2]), streetlamp: prop(28, 44, 2), streetlantern: prop(13, 22),
 };
 const artBox = (type, x, y) => ({ x: x - PROP_BOX[type].w / 2, y: y - PROP_BOX[type].h / 2, w: PROP_BOX[type].w, h: PROP_BOX[type].h });
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
