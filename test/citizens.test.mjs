@@ -7,6 +7,7 @@ import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
+import { dirIndex } from "../game/walker.mjs";
 import { CITY_AT } from "../tools/layout.mjs";
 
 const { SOLID, ROAD, WALK, CROSS, WATER } = KIND;
@@ -1051,7 +1052,7 @@ test("knocked out: half a minute on the floor, a moment sitting, and off slowly 
 });
 
 test("nobody lies in the street nor where people cross: they slide to the kerb, clear of the crosswalk", () => {
-  const rows = [...Array(3).fill("w".repeat(24)), "wwww" + "#".repeat(9) + "w".repeat(11), ...Array(5).fill(".".repeat(9) + "XXX" + ".".repeat(12)), ...Array(3).fill("w".repeat(24))];
+  const rows = [...Array(3).fill("w".repeat(24)), "wwww" + "#".repeat(9) + "w".repeat(11), ...Array(5).fill(".".repeat(9) + "XXX" + ".".repeat(12)), "#".repeat(9) + "w".repeat(15), ...Array(2).fill("w".repeat(24))];
   for (const dt of [16, 100]) for (const [x, y] of [[50, 210], [300, 140], [304, 210], [336, 280], [600, 200], [310, 300], [700, 130], [330, 300], [368, 300], [330, 230]]) {
     const { c, p, k, cols, area } = promenade(rows, { max: 1 });
     put(c, p, x, y);
@@ -1070,22 +1071,27 @@ test("nobody lies in the street nor where people cross: they slide to the kerb, 
   }
 });
 
-test("some of those who are near come to look at whoever is out, for a few seconds; nobody steps on them", () => {
-  let stood = 0, passed = 0;
-  for (const seed of [3, 4, 5, 6, 7, 8]) {
+test("some of those who are near look at whoever is out for a few seconds, and then go; nobody steps on them", () => {
+  // Steps of somebody near who stands facing them, of all the steps of somebody near: just after the fall, and later.
+  const n = { soon: 0, soonNear: 0, late: 0, lateNear: 0 };
+  for (let seed = 3; seed < 23; seed++) {
     const { c, p, tick } = promenade(Array(12).fill("w".repeat(24)), { perSector: 4, seed });
     c.knockOut(p);
-    const cell = (q) => Math.floor(q.y / 32) * 24 + Math.floor(q.x / 32), near = () => people(c).filter((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y) < 80);
-    for (let t = 0; t < OUT_MS - 1000; t += 500) {
-      tick(500);
-      for (const q of near()) {
+    const cell = (q) => Math.floor(q.y / 32) * 24 + Math.floor(q.x / 32);
+    for (let t = 0; t < OUT_MS - 1000; t += 250) {
+      tick(250);
+      const when = t < 5000 ? "soon" : t > 9000 ? "late" : null;
+      for (const q of people(c)) {
+        if (q === p || Math.hypot(q.x - p.x, q.y - p.y) >= 80) continue;
         assert.notEqual(cell(q), cell(p), "on top of them");
-        if (t < 5000) { if (q.wait > 300 && q.move === 0) stood++; else passed++; }
+        if (!when) continue;
+        n[when + "Near"]++;
+        if (q.move === 0 && q.wait > 0 && q.dir === dirIndex(p.x - q.x, p.y - q.y)) n[when]++;
       }
-      if (t > 8000) assert.ok(near().every((q) => q.wait < 4100), "still looking");
     }
   }
-  assert.ok(stood > 5 && passed > 5, `${stood} looking, ${passed} not`);
+  const soon = n.soon / n.soonNear, late = n.late / n.lateNear;
+  assert.ok(soon > 0.3 && soon < 0.75 && late < 0.12, JSON.stringify(n));
 });
 
 test("onlookers: about half of those within 80 u, and nobody further", () => {
