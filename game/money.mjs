@@ -224,6 +224,8 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
   }
 
   return {
+    /** The saved money has been read: until then nothing says who has been robbed. */
+    get read() { return !unread; },
     salary,
     tenure,
     landlordOf,

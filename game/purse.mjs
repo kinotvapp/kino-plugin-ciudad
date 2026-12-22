@@ -18,7 +18,7 @@ export function createPurse({ people, citizens, fight, kino, clock }) {
   // The nearest within reach to take something from, or null. Never while a foe stands or a blow is under way: then
   // the button hits.
   function lying() {
-    if (fight.busy || (fight.foe && fight.foe.pose !== POSE.DOWN)) return null;
+    if (!money.read || fight.busy || (fight.foe && fight.foe.pose !== POSE.DOWN)) return null;
     let best = null, bestD = REACH;
     for (let i = 0; i < citizens.count; i++) {
       const p = citizens.at(i);
@@ -45,7 +45,8 @@ export function createPurse({ people, citizens, fight, kino, clock }) {
     get hand() { return lying() !== null; },
     get bending() { return since(bentAt) < BEND_MS; },
     get moving() { return change() !== null; },
-    get balance() { return money.wallet.balance; },
+    /** What is painted: "…" until the saved money has been read. */
+    get balance() { return money.read ? pesos(money.wallet.balance) : "…"; },
     /** Every frame; held: a finger is on the fist button. */
     update(held) {
       for (let i = 0; i < citizens.count; i++) {
@@ -74,7 +75,7 @@ export function createPurse({ people, citizens, fight, kino, clock }) {
       ctx.strokeStyle = "#8a6500"; ctx.lineWidth = 2; ctx.stroke();
       ctx.font = "bold 13px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
       ctx.strokeStyle = "rgba(0,0,0,0.8)"; ctx.lineWidth = 3;
-      say(ctx, pesos(money.wallet.balance), X + 18, Y, "#ffffff");
+      say(ctx, this.balance, X + 18, Y, "#ffffff");
       if (n !== null) {
         const age = since(money.wallet.last.at) / FLOAT_MS;
         say(ctx, `${n > 0 ? "+" : "-"}${pesos(Math.abs(n))}`, X + 18, Y + 24 - 8 * age, n > 0 ? "#8ee66b" : "#ff6b6b");

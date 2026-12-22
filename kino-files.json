@@ -222,8 +222,8 @@
     },
     {
       "path": "game/money.mjs",
-      "bytes": 15103,
-      "sha256": "38ccdf6b01973007fd33176f18eb076e9a07dd6ec0f91442c70540546887b9f7"
+      "bytes": 15226,
+      "sha256": "97a8ed4fd5a7c969bcb3b272c79f0b264a53547f688729d74f665323ab8cab26"
     },
     {
       "path": "game/moods.mjs",
@@ -262,8 +262,8 @@
     },
     {
       "path": "game/purse.mjs",
-      "bytes": 3434,
-      "sha256": "5d377d634f478bca0271cc3fdeb09abdff150b9d6ec4b468aacf91f025092ea1"
+      "bytes": 3533,
+      "sha256": "ae470fc762e48811af4a8315e9c143c0cee2e89e24b8e76f0c9d467be136a894"
     },
     {
       "path": "game/res-scale.mjs",

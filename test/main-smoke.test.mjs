@@ -7,6 +7,7 @@ import { isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { pesos } from "../game/prices.mjs";
+import { KINO_FIGHT } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
@@ -479,6 +480,12 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   step(3);
   hold(0, 0);
   assert.deepEqual(centre(), stood, "walked off while bending");
+  const { gl } = __g, { sprite } = gl, drawn = [];
+  gl.sprite = (...a) => { drawn.push(`${a[5]} ${a[6]}`); sprite(...a); };
+  step();
+  gl.sprite = sprite;
+  const guard = Array.from({ length: 8 }, (_, d) => `${KINO_FIGHT.col + d * 5 % KINO_FIGHT.cols} ${KINO_FIGHT.row + Math.floor(d * 5 / KINO_FIGHT.cols)}`);
+  assert.ok(guard.includes(drawn.at(-1)), `not bending: ${drawn.at(-1)}`);
   assert.ok(memory.of(p.id).some((e) => e.what === "robbed" && e.by === "kino"));
   assert.ok(written.includes(`+${pesos(carried)}`), "nothing floats");
   step(30);
@@ -496,6 +503,41 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   ({ city, health, stick, clock, memory, card } = await open());
   here();
   assert.equal(city.people.money.wallet.balance, had + carried);
+});
+
+test("who rents says so: the tenure reaches the money", () => {
+  const settled = JSON.parse(readFileSync(new URL("assets/homes.json", game)));
+  const id = Number(Object.keys(settled.tenure).find((k) => typeof settled.tenure[k] === "number"));
+  assert.equal(city.people.money.tenure(city.people.who(id)), "rent");
+});
+
+test("leaving writes the money even right after the last write", async () => {
+  const settle = () => new Promise((r) => setTimeout(r, 5)), { wallet } = city.people.money;
+  const hide = async () => { for (const f of paused) f(); await settle(); for (const f of resumed) f(); };
+  wallet.earn(100);
+  await hide();
+  wallet.earn(100);
+  await hide();
+  assert.equal(JSON.parse(store.get("ciudad.money")).balance, wallet.balance);
+});
+
+test("money read late: no balance and no hand until it is, then the balance is painted", async () => {
+  const kept = JSON.parse(store.get("ciudad.money")).balance;
+  slow = 2500; // longer than the start waits
+  written.length = 0;
+  ({ city, health, stick, clock, memory, card } = await open());
+  slow = 0;
+  here();
+  const p = faceOff(-20, 0);
+  p.pose = 4; p.energy = 0;
+  step(60);
+  assert.ok(written.includes("…") && !written.includes("$"), "robbed before the money was read");
+  p.pose = 0; p.energy = 100; // nothing else is to change on the screen
+  step(60);
+  await new Promise((r) => setTimeout(r, 800));
+  written.length = 0;
+  step();
+  assert.ok(written.includes(pesos(kept)), "not repainted");
 });
 
 test("the city is lit for the hour of the clock", () => {

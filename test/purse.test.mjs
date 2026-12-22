@@ -8,7 +8,7 @@ function setup(list) {
   const clock = { ms: 1000 }, taken = [], robbed = new Set(), fight = { foe: null, busy: false }, kino = { x: 0, y: 0 };
   const wallet = { balance: 20000, last: null };
   const people = {
-    money: { wallet, has: (who) => (robbed.has(who.id) ? 0 : 14500) },
+    money: { read: true, wallet, has: (who) => (robbed.has(who.id) ? 0 : 14500) },
     who: (id) => ({ id }),
     rob(p) {
       if (robbed.has(p.id)) return 0;
@@ -21,7 +21,7 @@ function setup(list) {
   const purse = createPurse({ people, citizens, fight, kino, clock });
   purse.update(false); // they go down now
   clock.ms += 700;
-  return { purse, clock, taken, robbed, fight, wallet };
+  return { purse, clock, taken, robbed, fight, wallet, money: people.money };
 }
 // What is painted: every text.
 function painted(purse) {
@@ -95,4 +95,14 @@ test("Kino's pesos, with what came in or went out floating for a second", () => 
   assert.ok(painted(purse).includes("+$ 14.500"));
   clock.ms += 1000;
   assert.deepEqual([painted(purse), purse.moving], [["$ 20.000"], false]);
+});
+
+test("until the money is read: no hand, and no balance", () => {
+  const { purse, money, taken } = setup([out(1, 10)]);
+  money.read = false;
+  assert.ok(!purse.hand && !purse.press());
+  assert.deepEqual([painted(purse), purse.balance, taken], [["…"], "…", []]);
+  money.read = true;
+  assert.ok(purse.hand);
+  assert.equal(purse.balance, "$ 20.000");
 });
