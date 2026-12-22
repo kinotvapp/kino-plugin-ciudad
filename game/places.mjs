@@ -425,10 +425,12 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
   const register = settled?.version === HOMES_VERSION ? settled : {};
   // Where somebody works, as settled once: { kind, name, address, x, y, door, plate, floor }; null for whoever has no place.
   function postOf(id) {
-    const [key, what, floor = 1] = register.posts?.[id] ?? [], w = key === undefined ? null : (workplaces(), places.byKey.get(key));
-    if (!w) return null;
+    const entry = register.posts?.[id];
+    if (!Array.isArray(entry) || typeof entry[0] !== "string") return null;
+    const [key, what = null, floor = 1] = entry, w = (workplaces(), places.byKey.get(key));
+    if (!w || !(what ? OFFICES[what] : w.name)) return null;
     const name = what ? OFFICES[what] : w.name, street = w.door ? w.plate?.split(" # ")[0] ?? streetAt(w.x, w.y)?.es.split(" con ")[0] : null;
-    const up = what && (floor > 1 || what === "office" || what === "class") && FLOORS[Math.min(floor, FLOORS.length - 1)];
+    const up = what && floor > 1 && FLOORS[Math.min(floor, FLOORS.length - 1)];
     const the = street && (/^(Callejón|Paseo)/.test(street) ? `del ${street}` : `de la ${street}`);
     return { kind: what ?? w.kind, name, x: w.x, y: w.y, door: w.door, plate: w.plate, floor, address: both(
       [`en ${name.es}`, up && `del ${up.es} piso`, the].filter(Boolean).join(" "),
