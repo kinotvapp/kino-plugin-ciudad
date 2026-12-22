@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPets, poseOf, strayHomes } from "../game/pets.mjs";
+import { createPets, farToNear, poseOf, strayHomes } from "../game/pets.mjs";
 import { DOORWAY, KIND, POSE } from "../game/citizens.mjs";
 
 const { SOLID, WALK, ROAD, CROSS } = KIND;
@@ -474,4 +474,14 @@ test("out of the door with its owner in full view, and in after them; whoever go
   const other = make(), leaves = person({ x: 80, y: 60, move: DOORWAY, leaving: true });
   for (let i = 0; i < 80; i++) tick(other, { citizens: crowd(leaves), view: NOWHERE });
   assert.equal(other.count, 0);
+});
+
+test("animals and people are queued together, far to near by their feet", () => {
+  const out = [], at = (name, y) => ({ name, y });
+  const order = [at("front", 130), at("owner", 100), at("lying", 80), at("back", 60)]; // as citizens.order(): near first
+  const pets = [at("dog behind", 95), at("dog in front", 105), at("cat behind", 55), at("cat in front", 140), at("cat by the fallen", 79)];
+  assert.deepEqual(farToNear(out, order, pets, 5).map((q) => q.name),
+    ["cat behind", "back", "cat by the fallen", "lying", "dog behind", "owner", "dog in front", "front", "cat in front"]);
+  assert.equal(farToNear(out, order.slice(0, 2), pets, 0), out, "the same array, shortened");
+  assert.deepEqual(out.map((q) => q.name), ["owner", "front"]);
 });

@@ -32,7 +32,7 @@ import { YEAR, yearDayOf } from "./calendar.mjs";
 import { hash, personId, sectorOf } from "./citizens.mjs";
 import { HOBBIES, SHIFTS, SHOWS, hobbyOn, likesOf, mealsOf } from "./needs.mjs";
 import { HOURS } from "./prices.mjs";
-import { BEATS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, FRONT, HABITS, INDOORS, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK } from "./routines-data.mjs";
+import { BEATS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, FRONT, HABITS, INDOORS, LENT, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK } from "./routines-data.mjs";
 
 const MIN = 1000, DAY = 1440 * MIN, CELL = 32;
 const WALK = 80, BUS = 160; // units a game minute, out of sight. On screen they walk at half of it: the streets make up for that
@@ -60,8 +60,8 @@ const nearest = (list, a) => list.length === 0 ? null : list.reduce((best, q) =>
 const atLeast = (a, b) => cells(a, b) * CELL / BUS; // minutes: as the crow flies, all the way by bus
 const inOrder = (a, b) => a.from - b.from || a.to - b.to;
 const hoursOf = (kind, thing) => Array.isArray(HOURS[kind]) ? HOURS[kind] : HOURS[kind]?.[thing];
-const openFor = (place, thing, from, to) => { const h = hoursOf(place.kind, thing); return !h || (from >= h[0] && to <= h[1]); };
-const isOpenIn = (place, [from, to]) => openFor(place, place.sells ?? null, mod(from, NIGHT), mod(from, NIGHT) + to - from);
+const openFor = (place, thing, from, to) => { const h = hoursOf(place.kind, thing ?? place.sells); return !h || (from >= h[0] && to <= h[1]); };
+const isOpenIn = (place, [from, to]) => openFor(place, null, mod(from, NIGHT), mod(from, NIGHT) + to - from);
 const byNight = (shift) => !!shift && shift[1] > NIGHT;
 const CALLS = new Set(["visit", "host"]), calls = (a) => CALLS.has(a.what), together = (a, b) => a.with != null && a.with === b.with && !calls(a) && !calls(b);
 const PAUSE = Symbol("no more searches in this frame");
@@ -71,7 +71,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   const folk = new Map(), homePlace = (h) => ({ kind: "home", name: null, x: h.x, y: h.y, zone: h.zone });
   // What a day needs of whoIs, kept for good: the rest of it is several times as much.
   function keep({ id, sex, age, first, last, spouse, pet, job, lives, traits }) {
-    const officer = places.officerOf(id), door = places.homeOf(id), at = places.postOf(id) ?? cartOf(id, job, door), rounds = ROUNDS[officer ? "police" : job.key];
+    const officer = places.officerOf(id), door = places.homeOf(id), at = places.postOf(id) ?? cartOf(id), rounds = ROUNDS[officer ? "police" : job.key];
     const post = at && { ...at, zone: places.zoneAt(at.x, at.y)?.key }, works = job.kind === "work" || job.kind === "study";
     const p = { id, sex, age, first, last, spouse, pet, job, lives, traits, officer, post, works, rounds, home: homePlace(door), house: door.kind === "house" };
     p.lead = Math.min(id, (officer ? officer.partner : spouse) ?? id); // whose dice the two share
@@ -84,10 +84,21 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     folk.set(id, p);
     return p;
   }
-  // Until the stalls come, one of the carts of what they sell.
-  function cartOf(id, job, door) {
-    const cart = job.place === "stall" ? pick(placesOf("stall", job.key).filter((w) => w.sells), door, door, id, 100, Infinity) : null;
-    return cart && { ...cart, address: { es: `en ${cart.name.es}`, en: `at ${cart.name.en}` } };
+  // Who sells and has no stall of their own: one of the carts of what they sell, lent to two at most, who take turns as at a stall. The
+  // carts with nobody go first, each to the one it is nearest to in the order of the ids; who finds none sells as if there were no carts.
+  let lent = null;
+  function cartOf(id) {
+    if (!lent) {
+      lent = new Map();
+      const crews = new Map(places.workplaces().filter((w) => w.cart).map((w) => [w, []]));
+      for (const other of LENT) {
+        const door = places.homeOf(other), list = [...crews.keys()], empty = list.filter((w) => !crews.get(w).length);
+        const cart = door && !places.postOf(other) && pick(empty.length ? empty : list.filter((w) => crews.get(w).length < 2), door, door, other, 100, Infinity);
+        if (cart) crews.get(cart).push(other);
+      }
+      for (const [cart, crew] of crews) crew.forEach((other, turn) => lent.set(other, { ...cart, turn: [turn, crew], address: { es: `en ${cart.name.es}`, en: `at ${cart.name.en}` } }));
+    }
+    return lent.get(id) ?? null;
   }
   // Four or five things to do by their door, theirs for good, two of them good for the evening too.
   function habitsOf({ id, age, house }) {
@@ -103,12 +114,14 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     return p.block ??= [0, 1, 2, 3].map((slot) => personId(sx, sy, slot)).filter((id) => id !== p.id && id !== p.spouse && places.homeOf(id));
   }
 
+  // Where others go: a stall is bought at from its `buyers`, never from the seller's cell.
+  const asSeen = (w) => w.kind === "stall" ? w.buyers.map(({ x, y }) => ({ ...w, x, y })) : [w];
   const squareOf = new Map();
   let byKind = null, doors = null;
   function placesOf(kind, thing) {
     if (!byKind) {
       byKind = new Map();
-      for (const w of places.workplaces()) {
+      for (const w of places.workplaces().flatMap(asSeen)) {
         const list = byKind.get(w.kind) ?? byKind.set(w.kind, []).get(w.kind);
         if (!list.some((q) => same(q, w))) list.push(w);
       }
@@ -225,7 +238,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   const grounds = new Map();
   function groundOf(beat) {
     const zones = BEATS[beat] ?? [beat];
-    return grounds.get(beat) ?? grounds.set(beat, places.workplaces().filter((w) => w.kind !== "building" && zones.includes(w.zone))).get(beat);
+    return grounds.get(beat) ?? grounds.set(beat, places.workplaces().filter((w) => w.kind !== "building" && zones.includes(w.zone) && (w.kind !== "stall" || w.cart)).flatMap(asSeen)).get(beat); // not the stalls: they close before a night round does
   }
 
   // Where they work: { place, inside }. For those who go from house to house also `around`, the houses; the police have their beat.
@@ -249,6 +262,9 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
 
   function restOf(p) {
     const { kind, hours, at } = p.job, n = hash(1, p.lead, 102), twice = (days) => days.flatMap((d) => [d, d + 7]).sort((a, b) => a - b);
+    // Two at a stall take turns by day: one rests while the other sells. Who is alone there rests as anybody.
+    const [turn, crew] = p.post?.turn ?? [], other = crew?.find((id) => id !== p.id);
+    if (other !== undefined && !drowned(other)) return ALL.filter((day) => day % 2 !== turn % 2);
     if (kind === "seeking") return WEEKENDS;
     if (!p.works) return ALL;
     if (p.officer) return twice(squadsOf(p.officer.shift).find((q) => q.lead === p.lead)?.rest ?? [n % 7, (n + 1) % 7]);
@@ -262,6 +278,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   function shiftOf(p, day) {
     if (!p.works || isFree(p, day)) return null;
     if (p.shift) return p.shift;
+    if (p.post?.turn) return p.shift = hoursOf("stall", p.post.sells); // the stall's whole day, the turns being by day
     let [from, to] = (p.officer ? POLICE_SHIFTS : SHIFTS)[p.job.hours] ?? SHIFTS.day;
     const hours = hoursOf(p.kind, p.job.key);
     if (hours) { from = Math.max(from, hours[0]); to = Math.min(to, hours[1]); }
@@ -398,7 +415,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     const m = mealOf(p, day, "lunch");
     if (from <= m.at - 30 && to >= 810) {
       until(Math.max(from + 100, Math.min(to - 90, m.at)));
-      const table = place.kind === "away" ? null : tableFor(p, m, place, 112, 40) ?? (placesOf(m.place, m.thing).length ? null : p.home), go = table ? minutes(place, table, p.id) : Infinity;
+      const table = place.kind === "away" || p.post?.turn ? null : tableFor(p, m, place, 112, 40) ?? (placesOf(m.place, m.thing).length ? null : p.home), go = table ? minutes(place, table, p.id) : Infinity;
       if (go <= 15 && openFor(table, m.thing, t + go, t + go + 35)) {
         out.push(at("lunch", table, t + go, t + go + 35));
         t += go + 35 + minutes(table, place, p.id);
@@ -513,7 +530,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     const list = e.kinds.flatMap((kind) => placesOf(kind)), place = pick(e.elsewhere ? list.filter((q) => q.zone !== p.home.zone) : list, a, b, id, 122 + mod(day, 5) * 2, e.far, { day });
     if (wants && place?.cells !== undefined && !wants.some((want) => letsIn(place, id, day, want, ERRAND))) return [];
     // The way there may be much longer than it looks, on the hillside.
-    return place && (minutes(a, place, id) <= e.far * 0.6 || minutes(b, place, id) <= e.far * 0.6) ? [[part(e.what ?? "goal", place, e.dur, hoursOf(place.kind) ?? e.hours, { key: e.key, n: Math.floor(roll(id, day, 128) * e.does.length), main: true })]] : [];
+    return place && (minutes(a, place, id) <= e.far * 0.6 || minutes(b, place, id) <= e.far * 0.6) ? [[part(e.what ?? "goal", place, e.dur, hoursOf(place.kind, place.sells) ?? e.hours, { key: e.key, n: Math.floor(roll(id, day, 128) * e.does.length), main: true })]] : [];
   }
   // One of the errands there is a place for, by luck: another place only changes the day of those it wins. null when there is none. On pay day
   // it is most often the bank or the shopping.
@@ -639,7 +656,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     for (let k = 0, here = p.home; k < 3; k++) {
       const next = pick(list.filter((w) => !same(w, p.home) && !out.some((s) => same(s.place, w))), here, here, p.id, 160 + mod(day, 7) * 4 + k, k ? 30 : 160);
       if (!next) break;
-      out.push(part("cv", next, between(12, 14, p.id, day + k, 146), hoursOf(next.kind) ?? [480, 1080], { key: "cv", main: !k }));
+      out.push(part("cv", next, between(12, 14, p.id, day + k, 146), hoursOf(next.kind, next.sells) ?? [480, 1080], { key: "cv", main: !k }));
       here = next;
     }
     return out;

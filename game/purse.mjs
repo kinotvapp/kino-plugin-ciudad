@@ -5,6 +5,7 @@ import { pesos } from "./prices.mjs";
 const REACH = 30, BEND_MS = 400, FLOAT_MS = 1000;
 const DOWN_FOR_MS = 700; // a mash right after the knock-out is still hitting
 const X = 100, Y = 16; // beside the health meter (health-hud.mjs)
+const CELL = 192; // one drawing in sprites/rob.png: button, pressed, notes, coin
 
 /** kino: { x, y }; fight: createFight's; clock: its ms; people: createPeople's. */
 export function createPurse({ people, citizens, fight, kino, clock }) {
@@ -66,18 +67,22 @@ export function createPurse({ people, citizens, fight, kino, clock }) {
       people.rob(p);
       return true;
     },
-    /** A coin, "$ 20.000", and under it what came in or went out, rising for a second. */
-    draw(ctx) {
+    /** A coin, "$ 20.000", and under it what came in or went out, rising for a second. sheet: sprites/rob.png. */
+    draw(ctx, sheet) {
       const n = change();
       ctx.save();
-      ctx.beginPath(); ctx.arc(X + 7, Y, 7, 0, 2 * Math.PI);
-      ctx.fillStyle = "#f5c518"; ctx.fill();
-      ctx.strokeStyle = "#8a6500"; ctx.lineWidth = 2; ctx.stroke();
+      if (sheet) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(sheet, 3 * CELL, 0, CELL, CELL, X - 1, Y - 8, 16, 16); }
+      else {
+        ctx.beginPath(); ctx.arc(X + 7, Y, 7, 0, 2 * Math.PI);
+        ctx.fillStyle = "#f5c518"; ctx.fill();
+        ctx.strokeStyle = "#8a6500"; ctx.lineWidth = 2; ctx.stroke();
+      }
       ctx.font = "bold 13px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
       ctx.strokeStyle = "rgba(0,0,0,0.8)"; ctx.lineWidth = 3;
       say(ctx, this.balance, X + 18, Y, "#ffffff");
       if (n !== null) {
         const age = since(money.wallet.last.at) / FLOAT_MS;
+        if (sheet) ctx.drawImage(sheet, 2 * CELL, 0, CELL, CELL, X - 2, Y + 15 - 8 * age, 18, 18);
         say(ctx, `${n > 0 ? "+" : "-"}${pesos(Math.abs(n))}`, X + 18, Y + 24 - 8 * age, n > 0 ? "#8ee66b" : "#ff6b6b");
       }
       ctx.restore();

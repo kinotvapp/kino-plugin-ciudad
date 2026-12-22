@@ -407,7 +407,7 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
   const object = (type, x, y, w, h, properties, extra = {}, late = false) => { const o = { id: 0, name: "", type, x, y, width: w, height: h, rotation: 0, visible: true, ...extra, properties }; if (late) newer.add(o); return o; };
   const paths = props.filter((o) => o.type === "path");
   return {
-    moved, late: newer,
+    moved, late: newer, heads,
     barrios: BARRIOS.map(({ name, rect: [c, r, w, h], estrato, afueras }) => object("barrio", c * 32, r * 32, w * 32, h * 32, [int("estrato", estrato), { name: "afueras", type: "bool", value: afueras }], { name })),
     signs: signs.map((s) => object("sign", s.x, s.y, 0, 0, [str("lines", s.lines)], { point: true }, s.late)),
     doors: doors.map(({ x, y, b, face, plate, use, name, late }) => object("door", x, y, 0, 0, [str("plate", plate), int("x0", b.x * 32), int("y0", b.y * 32), int("w", b.w * 32), int("h", b.h * 32), str("face", face), ...(b.shop ? [str("shop", b.shop)] : []), ...(use ? [str("use", use), str("name", name)] : [])], { point: true }, late)),

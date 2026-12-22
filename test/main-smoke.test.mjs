@@ -11,13 +11,14 @@ import { KINO_FIGHT } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
-const written = []; // every text painted
+const written = []; // every text painted; "rob": the rob button, "fist": the punch button
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
 let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
 
 const ctx2d = () => new Proxy({
   createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s) => written.push(s),
+  drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.endsWith("rob.png") ? "rob" : "fist"); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
   { get: (o, k) => (k in o ? o[k] : k === k.toUpperCase?.() ? 1 : () => ({})) });
@@ -29,7 +30,7 @@ const els = { ui: element(), city: element() };
 let frame = null, now = 0;
 Object.assign(globalThis, {
   document: { getElementById: (id) => els[id], createElement: element },
-  Image: class { set src(url) { this.width = this.height = 64; queueMicrotask(() => this.onload()); } },
+  Image: class { set src(url) { this.url = String(url); this.width = this.height = 64; queueMicrotask(() => this.onload()); } },
   fetch: async (url) => ({ ok: true, json: async () => JSON.parse(readFileSync(new URL(String(url).replace(/^.*?assets\//, "assets/"), game))) }),
   location: { search: "?autostart" }, innerWidth: 915, innerHeight: 412, devicePixelRatio: 2,
   requestAnimationFrame: (f) => { frame = f; return 1; }, cancelAnimationFrame: () => { frame = null; },
@@ -590,9 +591,9 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   const had = money.wallet.balance;
   written.length = 0;
   step(2);
-  assert.ok(!written.includes("$"), "the hand at once");
+  assert.ok(!written.includes("rob"), "the rob button at once");
   step(45);
-  assert.ok(written.includes("$"), "no hand on the button");
+  assert.ok(written.includes("rob"), "the button does not show it robs");
   const carried = money.has(city.people.who(p.id));
   assert.ok(carried > 0);
   punchButton();
@@ -618,7 +619,7 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   step(2);
   assert.equal(city.fight.busy, true, "the fist is back: it punches");
   assert.equal(money.wallet.balance, had + carried, "robbed twice");
-  assert.ok(!written.includes("$") && !written.includes("0"));
+  assert.ok(!written.includes("rob") && !written.includes("0"));
   assert.equal(memory.of(p.id).find((e) => e.what === "robbed").n, 1);
   for (const f of paused) f();
   await new Promise((r) => setTimeout(r, 5));
@@ -724,4 +725,18 @@ test("beaten, somebody on their way to work goes home instead, and is still at h
   knowAll();
   const later = city.routines.stageAt(city.people.who(id), clock.ms + 90000);
   assert.ok(later.place.kind === "home" && !later.simple, `${later.what} at ${later.place.kind}`);
+});
+
+test("the people's batch is queued far to near, the animals among the people", () => {
+  here();
+  const { gl } = __g, person = gl.person, update = city.pets.update, ys = [];
+  const near = city.citizens.order({ x: me.x, y: me.y }).map((p) => p.y).sort((a, b) => a - b);
+  const dog = { kind: "dog", coat: "golden", view: 0, frame: 0, sit: false, mirror: false, x: me.x, y: near[near.length >> 1] + 0.01 };
+  city.pets.update = () => {};
+  city.pets.list.length = 0; city.pets.list.push(dog); city.pets.count = 1;
+  gl.person = (...a) => { ys.push(a[1]); person(...a); };
+  step();
+  gl.person = person; city.pets.update = update;
+  assert.ok(ys.length > 5 && ys.includes(dog.y), `${ys.length}`);
+  assert.deepEqual(ys, [...ys].sort((a, b) => a - b));
 });

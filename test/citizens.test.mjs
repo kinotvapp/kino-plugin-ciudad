@@ -107,10 +107,11 @@ test("cells with pumps or thin solids are closed to people, never a sidewalk or 
   closed.forEach((k, i) => { if (coverOf(wet, i % N, Math.floor(i / N)) > 0.25) assert.ok(k === SOLID || k === KIND.WATER, `under water: ${i % N},${Math.floor(i / N)}`); });
   for (const q of solids) assert.equal(kindAt(closed, N, q.x + q.w / 2, q.y + q.h / 2), SOLID, `solid at ${q.x},${q.y}`);
   for (const key of pumps) { const [c, r] = key.split(",").map(Number); assert.equal(closed[r * N + c], SOLID, `pump ${key}`); }
+  const stalls = new Set(map.objects.filter((o) => o.type === "stall").map((o) => Math.floor(o.y / 32) * N + Math.floor(o.x / 32))); // people get past them: stalls.test.mjs
   let parkOpen = 0, parkClosed = 0;
   for (let r = 0; r < map.rows; r++) for (let c = 0; c < N; c++) {
     const id = map.tileAt("ground", c, r)?.id, i = r * N + c;
-    if (id === 1 || id === 3) assert.equal(closed[i], kinds[i], `${c},${r}`);
+    if (id === 3 || (id === 1 && !stalls.has(i))) assert.equal(closed[i], kinds[i], `${c},${r}`);
     if (id === 2 && c >= CX + 109) closed[i] === WALK ? parkOpen++ : parkClosed++; // the barrio starts at the city's column 109
   }
   assert.ok(parkClosed > 0 && parkOpen > parkClosed, `park grass: ${parkOpen} open, ${parkClosed} closed`);

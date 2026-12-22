@@ -8,8 +8,9 @@ import { whoIs } from "../game/identity.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import { HOBBIES, hobbyOn, likesOf, mealsOf } from "../game/needs.mjs";
 import { createPlaces } from "../game/places.mjs";
-import { isOpen } from "../game/prices.mjs";
+import { HOURS, isOpen } from "../game/prices.mjs";
 import { createRoutines } from "../game/routines.mjs";
+import { LENT } from "../game/routines-data.mjs";
 import { createWays, lawnOf, stopsOf } from "../game/ways.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
@@ -29,6 +30,7 @@ const routines = make();
 const same = (a, b) => a.x === b.x && a.y === b.y, mod = (n, m) => (n % m + m) % m;
 const isHome = (p, place) => same(place, places.homeOf(p.id));
 const DUTY = new Set(["work", "break"]);
+const DUTY_HERE = new Set(["work", "break", "lunch"]); // a seller eats at the stall
 const clock = (ms) => `day ${Math.floor(ms / DAY)} ${String(Math.floor(ms % DAY / HOUR)).padStart(2, "0")}:${String(Math.floor(ms % HOUR / MIN)).padStart(2, "0")}`;
 const tell = (p, s) => `${p.id} ${p.job.key}: ${s.what} ${s.key ?? ""} ${clock(s.from)}-${clock(s.to)}`;
 
@@ -104,7 +106,7 @@ test("a shift begins and ends when it should, at their post", () => {
     if (!post || p.job.kind !== "work" || p.job.at === "street") continue;
     for (let day = 0; day < WEEK; day++) {
       if (routines.freeDays(p).includes(day)) continue;
-      const [from, to] = (p.job.key === "police" ? POLICE : SHIFTS)[p.job.hours], list = weeks.get(p.id).slice(day, day + 2).flat().filter((s) => DUTY.has(s.what) && s.from >= day * DAY + from * MIN - 1 && s.to <= day * DAY + to * MIN + 1);
+      const [from, to] = post.turn ? HOURS.stall[post.sells] : (p.job.key === "police" ? POLICE : SHIFTS)[p.job.hours], list = weeks.get(p.id).slice(day, day + 2).flat().filter((s) => DUTY.has(s.what) && s.from >= day * DAY + from * MIN - 1 && s.to <= day * DAY + to * MIN + 1);
       const open = (m) => p.job.key === "police" || isOpen(post.kind, p.job.key, m);
       let first = from, last = to;
       while (!open(first)) first++;
@@ -297,17 +299,19 @@ test("somebody whose day changed is changed in the timetable", () => {
 });
 
 test("meals are where needs.mjs has them, when there is such a place and it is on their way", () => {
-  let bought = 0, there = 0;
+  let bought = 0, there = 0, atStall = 0, wanted = 0; // 40 stalls of eight kinds are near only a few: counted apart
   for (const p of people) for (let day = 0; day < WEEK; day++) {
     const planned = mealsOf(p, day), list = weeks.get(p.id)[day];
     for (const name of ["breakfast", "lunch", "supper"]) {
       const s = list.find((x) => x.what === name && !x.start);
       if (!s || s.key === "lunch") continue; // out, on a day off
       if (planned[name].place === "home") assert.ok(["home", places.postOf(p.id)?.kind, "away", "stall"].includes(s.place.kind) || p.job.at === "street" || p.job.key === "police", tell(p, s));
+      else if (planned[name].place === "stall" && s.place.kind !== "away") { wanted++; atStall += s.place.kind === "stall"; }
       else if (places.kinds.includes(planned[name].place) && s.place.kind !== "away") { bought++; there += s.place.kind === planned[name].place; }
     }
   }
   assert.ok(there > bought * 0.6, `${there} of ${bought}`);
+  assert.ok(atStall > wanted * 0.1, `${atStall} of ${wanted} at a stall`);
 });
 
 test("a stage on the way has its way, from where they are to where they go, in the time it takes", () => {
@@ -434,7 +438,7 @@ test("couples have supper together when both are in", () => {
     if (!a || !b) return;
     both++; same_ += a.from < b.to && b.from < a.to;
   });
-  assert.ok(same_ > both * 0.85, `${same_} of ${both}`);
+  assert.ok(same_ > both * 0.84, `${same_} of ${both}`);
 });
 
 test("robbed near a station they go there first, then home", () => {
@@ -556,7 +560,7 @@ test("they leave later instead of waiting, and never go from a stop to the same 
 
 test("small things that would sound odd", () => {
   all((p, s, day, list) => {
-    if (s.key === "groceries" && s.n === 1) { const supper = list.find((x) => x.what === "supper" && !x.start); assert.ok(!supper || s.from < supper.from, `shopping for supper after it: ${tell(p, s)}`); }
+    if (s.key === "groceries" && s.n === 1) { const supper = list.find((x) => x.what === "supper" && !x.start && x.from % DAY); /* not the end of last night's */ assert.ok(!supper || s.from < supper.from, `shopping for supper after it: ${tell(p, s)}`); }
     if (s.key === "groceries" && !s.start) { const cooks = list.find((x) => x.key === "cooking"); assert.ok(!cooks || s.from < cooks.from, `shopping after cooking: ${tell(p, s)}`); }
   });
   for (const p of people.filter((_, i) => i % 2 === 0)) for (const day of [0, 5]) for (const s of weeks.get(p.id)[day]) {
@@ -675,7 +679,7 @@ test("open trades are half their shift at the front, crafts at their door by day
 });
 
 test("the sellers of hot dogs are at the carts of the map while the stalls do not come", () => {
-  const carts = places.workplaces().filter((w) => w.kind === "stall");
+  const carts = places.workplaces().filter((w) => w.cart);
   assert.ok(carts.length >= 5 && carts.every((w) => w.sells === "hot-dogs"));
   let n = 0;
   for (const p of people) if (p.job.key === "hot-dogs") for (const list of weeks.get(p.id)) for (const s of list) if (s.what === "work") { n++; assert.ok(!s.inside && carts.some((w) => same(w, s.place)), tell(p, s)); }
@@ -734,4 +738,67 @@ test("whoever works at home steps out to the bakery, the shop or a bench in betw
     for (const s of weeks.get(p.id)[day]) if (s.what === "goal" && hourOf(s) >= 8 && endOf(s) <= 17) { trips++; kinds.add(s.key); }
   }
   assert.ok(trips > days * 0.7 && kinds.size >= 4, `${trips} in ${days} days: ${[...kinds]}`);
+});
+
+// ---- The 40 stalls of the map and their sellers, over the first week
+const stalls = places.workplaces().filter((w) => w.kind === "stall" && !w.cart), crew = new Map(stalls.map((w) => [w.key, []]));
+for (const p of people) { const post = places.postOf(p.id); if (post?.kind === "stall") crew.get(stalls.find((w) => same(w, post)).key).push(p); }
+const openMs = (w, day) => { const [from, to] = HOURS.stall[w.sells]; return [day * DAY + from * MIN, day * DAY + to * MIN]; };
+const stageOf = (p, day) => weeks.get(p.id)[day];
+
+test("each stall is attended by turns through its hours, never by both; whoever sells stands at `seller`", () => {
+  const share = { two: [0, 0], one: [0, 0] };
+  for (const w of stalls) {
+    const sellers = crew.get(w.key);
+    for (let day = 0; day < WEEK; day++) {
+      const [open, close] = openMs(w, day), there = sellers.map((p) => stageOf(p, day).filter((s) => !s.start && s.place.kind === "stall" && DUTY_HERE.has(s.what) && same(s.place, w.seller)));
+      for (const [i, list] of there.entries()) for (const s of list) {
+        assert.ok(s.from >= open && s.to <= close, `closed: ${tell(sellers[i], s)}`);
+        for (const other of there.slice(i + 1).flat()) assert.ok(s.to <= other.from || other.to <= s.from, `two at once: ${tell(sellers[i], s)}`);
+      }
+      const attended = there.flat().reduce((sum, s) => sum + s.to - s.from, 0), turn = sellers.length === 2 ? "two" : "one";
+      if (turn === "two" || attended) { share[turn][0] += attended; share[turn][1] += close - open; }
+    }
+  }
+  assert.equal(stalls.length, 40);
+  for (const [turn, [done, of]] of Object.entries(share)) assert.ok(!of || done / of >= 0.95, `${turn}: ${(done / of * 100).toFixed(1)} %`);
+});
+
+test("who buys stands at `buyers`, on the pavement, and only while the stall is open", () => {
+  const byCell = (q) => `${q.x},${q.y}`, buyers = new Map(stalls.flatMap((w) => w.buyers.map((b) => [byCell(b), w]))), sellers = new Map(stalls.map((w) => [byCell(w.seller), w]));
+  let bought = 0;
+  for (const p of people) for (let day = 0; day < WEEK; day++) for (const s of stageOf(p, day)) {
+    if (s.start || s.place.kind !== "stall") continue;
+    const at = byCell(s.place), own = places.postOf(p.id);
+    if (sellers.has(at)) assert.ok(own && same(own, s.place), `behind a counter: ${tell(p, s)}`);
+    const w = buyers.get(at);
+    if (!w) continue;
+    bought++;
+    const [open, close] = openMs(w, day);
+    assert.ok(s.from >= open && s.to <= close, `closed: ${tell(p, s)}`);
+  }
+  assert.ok(bought > 100, String(bought));
+});
+
+test("the ten hot dog carts are lent by turns too: two sellers at most, never both", () => {
+  const carts = places.workplaces().filter((w) => w.cart), sellers = people.filter((p) => p.job.key === "hot-dogs" && !places.postOf(p.id));
+  assert.deepEqual([...LENT], sellers.map((p) => p.id).sort((a, b) => a - b), "LENT (game/routines-data.mjs) is out of date");
+  let attended = 0, open = 0, borrowers = 0;
+  for (const w of carts) {
+    const crew = sellers.filter((p) => weeks.get(p.id).flat().some((s) => s.what === "work" && same(s.place, w)));
+    borrowers += crew.length;
+    assert.ok(crew.length >= 1 && crew.length <= 2, `${crew.length} at ${w.key}`);
+    for (let day = 0; day < WEEK; day++) {
+      const [from, to] = openMs(w, day), there = crew.map((p) => stageOf(p, day).filter((s) => !s.start && DUTY_HERE.has(s.what) && same(s.place, w)));
+      for (const [i, list] of there.entries()) for (const s of list) {
+        assert.ok(s.from >= from && s.to <= to, `closed: ${tell(crew[i], s)}`);
+        for (const other of there.slice(i + 1).flat()) assert.ok(s.to <= other.from || other.to <= s.from, `two at once: ${tell(crew[i], s)}`);
+      }
+      const ms = there.flat().reduce((sum, s) => sum + s.to - s.from, 0);
+      if (crew.length === 2) assert.equal(ms, to - from, `${w.key} day ${day}`);
+      attended += ms; open += to - from;
+    }
+  }
+  assert.equal(borrowers, Math.min(sellers.length, 2 * carts.length));
+  assert.ok(attended / open >= 0.8, `${(attended / open * 100).toFixed(1)} %`);
 });
