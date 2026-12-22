@@ -13,21 +13,25 @@ export const ZONES = [
   zone("sancristobal", "San Cristóbal", 1, both("de vecinos que se ayudan", "neighbours who help each other"),
     both("Casas en la loma, a las afueras, levantadas por su propia gente y con la ciudad a la vista.", "Hillside homes on the outskirts, built by their own people, with the whole city in view."),
     [163, -Infinity], undefined, both("a las afueras, al oriente de la ciudad, pasando la quebrada", "on the eastern outskirts, across the creek")),
+  // Not built yet: it comes with rows below 167, or with its `barrios` rect.
+  zone("candelaria", "La Candelaria", 3, both("colonial y pausado", "colonial and unhurried"),
+    both("Casas coloniales, calles empedradas, la iglesia y una plazoleta, a las afueras.", "Colonial houses, cobbled streets, the church and a little square, on the outskirts."),
+    [-Infinity, 168], undefined, both("a las afueras, al sur, pasando Chicó", "on the southern outskirts, beyond Chicó")),
   zone("chico", "Chicó", 6, both("tranquilo y muy verde", "quiet and very green"),
     both("Casas amplias, jardines y caminos junto al agua, a las afueras.", "Roomy houses, gardens and paths by the water, on the outskirts."),
     [-Infinity, 107], undefined, both("a las afueras, al sur de la ciudad", "on the southern outskirts")),
   zone("restrepo", "Restrepo", 2, both("barrio de puertas abiertas", "a barrio of open doors"),
     both("Casas pegadas, patios con ropa al sol y la cancha donde se junta todo el mundo.", "Houses side by side, washing in the yards and the court where everybody meets."), [109, -Infinity]),
-  zone("candelaria", "La Candelaria", 3, both("histórico y movido", "old and busy"),
-    both("El centro de siempre: la plaza, los bancos, las tiendas y gente de toda la ciudad.", "The old town: the plaza, the banks, the shops and people from all over the city.")),
+  zone("chapinero", "Chapinero", 3, both("movido y de todo un poco", "busy, a bit of everything"),
+    both("La plaza, los bancos, las tiendas y gente de toda la ciudad.", "The plaza, the banks, the shops and people from all over the city.")),
 ];
 const inZone = (c, r) => (z) => c >= z.from[0] && r >= z.from[1] && c < z.to[0] && r < z.to[1];
 
-// cell -> zone for this map. A `barrios` rect belongs to the zone of ZONES that holds its middle.
+// cell -> zone for this map. A `barrios` rect belongs to the zone of ZONES with its name, else to the one that holds its middle.
 function zonesOf(map) {
   const byKey = new Map(ZONES.map((z) => [z.key, z]));
   const areas = map.objects.filter((o) => o.type === "barrio").map((o) => {
-    const own = ZONES.find(inZone((o.x + o.w / 2) / CELL, (o.y + o.h / 2) / CELL)), p = o.properties;
+    const own = ZONES.find((z) => z.name.es === o.name) ?? ZONES.find(inZone((o.x + o.w / 2) / CELL, (o.y + o.h / 2) / CELL)), p = o.properties;
     const outskirts = p.afueras ?? own.outskirts;
     byKey.set(own.key, { ...own, name: o.name ? both(o.name, o.name) : own.name, stratum: p.estrato ?? own.stratum, outskirts, where: outskirts ? own.where ?? both("a las afueras de la ciudad", "on the outskirts of the city") : null });
     return { key: own.key, from: [o.x / CELL, o.y / CELL], to: [(o.x + o.w) / CELL, (o.y + o.h) / CELL] };
@@ -53,6 +57,10 @@ const GROUND = { 0: "street", 1: "sidewalk", 3: "crosswalk", 5: "plaza", 7: "all
 
 const SECTOR = 8, HOME_REACH = 12, HOME_FAR = 20; // cells; SECTOR as in citizens.mjs. Homes are looked for near, then far
 const HOUSE_HOMES = 2, FLAT_HOMES = 6; // at most, per house and per building door (two a floor)
+// Whoever finds no home within HOME_FAR lives in one of these and is a visitor where seen. Today's zones and today's map only,
+// so that what is built later changes none of it.
+const AWAY = ["restrepo", "chapinero", "sancristobal"], TODAY = { cols: 224, rows: 168 };
+const today = (c, r) => c < TODAY.cols && r < TODAY.rows;
 const STRAIGHT = 5, ROUND = 6; // cells from a house's door to the walkable ground: straight ahead, else by a short way round
 const FLAT_STEP = 3; // a flat door every few cells of a facade
 const BESIDE = 64; // a street's sidewalk: this close to its road cells one is on that street
@@ -192,8 +200,9 @@ const doorKey = (h) => h.door.y * 16384 + h.door.x; // by place, never by index 
 const PAIRS = [[[0, 1], [0, 2], [0, 3]], [[2, 3], [1, 2], [1, 3]]]; // two tries at a couple per sector, each with its stand-ins
 
 // Who lives where and with whom. A home is a house, its second floor or back room, or a flat, with one or two people in it.
-// Sectors take theirs column by column from the west, those of their own neighbourhood first, so a map that grows to the east
-// moves nobody who lives out of reach of the new doors.
+// Everybody within HOME_FAR of a door is housed first, those of their own neighbourhood before the rest, then those sent away.
+// Sectors go column by column from the west, today's before later ones: a map that grows moves nobody housed out of the new doors'
+// reach. What can change: someone near the new part (within HOME_FAR), and who was sent to a door those took.
 function settler(map, walk, zoneOf, doors, perSector, couple) {
   const { cols, rows } = map;
   let table = null;
@@ -215,13 +224,14 @@ function settler(map, walk, zoneOf, doors, perSector, couple) {
     return [...out, ...[...free].map((slot) => [slot])].sort((a, b) => a[0] - b[0]);
   }
   function settle() {
-    const out = new Map(), taken = new Map(), sectors = [];
+    const out = new Map(), taken = new Map(), sectors = [], later = [];
     for (let sx = 0; sx * SECTOR < cols; sx++) for (let sy = 0; sy * SECTOR < rows; sy++) {
       if (!walkable(sx, sy)) continue;
       const s = { sx, sy, zone: zoneOf(sx * SECTOR, sy * SECTOR).key, at: { x: (sx + 0.5) * SECTOR, y: (sy + 0.5) * SECTOR }, waiting: pairUp(sx, sy) }; // a sector's zone: its corner's
       s.near = doors.map((h) => ({ h, d: off(s, h) })).filter((n) => n.d <= HOME_FAR);
-      sectors.push(s);
+      (today(sx * SECTOR, sy * SECTOR) ? sectors : later).push(s);
     }
+    sectors.push(...later);
     const free = (h) => (taken.get(h) ?? 0) < (h.kind === "house" ? HOUSE_HOMES : Math.min(FLAT_HOMES, 2 * h.floors));
     // Near before far, an empty house before a second home in one, then by the sector's first door: neighbours share a street.
     const pick = (s, list) => {
@@ -238,7 +248,7 @@ function settler(map, walk, zoneOf, doors, perSector, couple) {
       taken.set(door, unit + 1);
       const back = door.kind === "house" && unit > 0 && door.floors < 2;
       const floor = door.floors < 2 ? 1 : door.kind === "flat" ? 2 + (mix + unit) % (door.floors - 1) : 1 + unit;
-      const home = { ...door, floor, flat: unit + 1, unit, back, residents: slots.map((slot) => personId(s.sx, s.sy, slot)) };
+      const home = { ...door, floor, flat: unit + 1, unit, back, visitor: door.zone !== s.zone, residents: slots.map((slot) => personId(s.sx, s.sy, slot)) };
       for (const id of home.residents) out.set(id, home);
       s.at = { x: door.c, y: door.r };
     };
@@ -246,11 +256,18 @@ function settler(map, walk, zoneOf, doors, perSector, couple) {
     for (const own of [true, false]) for (const s of sectors) {
       const list = own ? s.near.filter(({ h }) => h.zone === s.zone) : s.near;
       s.waiting = s.waiting.filter((slots) => {
-        // further than HOME_FAR only when everything within it is full (the middle of the park)
-        const door = pick(s, list) ?? (own ? null : pick(s, doors.map((h) => ({ h, d: off(s, h) })).sort((a, b) => a.d - b.d).filter((n) => free(n.h)).slice(0, 4)));
+        const door = pick(s, list);
         if (door) move(s, slots, door);
         return !door;
       });
+    }
+    // Sent away: a third to each of the other neighbourhoods, the door by a draw of their own.
+    for (const s of sectors) for (const slots of s.waiting) {
+      const id = personId(s.sx, s.sy, slots[0]), zones = AWAY.filter((z) => z !== s.zone), first = hash(5, id, 0) % zones.length;
+      const open = doors.filter(free), draw = (list) => list.reduce((a, h) => !a || hash(6, id, doorKey(h)) < hash(6, id, doorKey(a)) ? h : a, null);
+      const of = (zone) => open.filter((h) => h.zone === zone && today(h.c, h.r));
+      const door = draw(zones.map((_, i) => of(zones[(first + i) % zones.length])).find((list) => list.length) ?? open);
+      if (door) move(s, slots, door);
     }
     return out;
   }
@@ -289,7 +306,7 @@ export function createPlaces(map, { perSector = 3, couple = () => true } = {}) {
   }
   // Parks: the grass patches above the green suburb, which is grass all over.
   const green = [];
-  for (let r = 0; r < Math.min(map.rows, ZONES[1].from[1]); r++) for (let c = 0; c < map.cols; c++) green.push([c, r]);
+  for (let r = 0; r < Math.min(map.rows, ZONES.find((z) => z.key === "chico").from[1]); r++) for (let c = 0; c < map.cols; c++) green.push([c, r]);
   for (const b of patches(map, 2, green)) if (b.n >= PARK_CELLS) patch("park", b);
 
   const kinds = [...new Set(spots.map((s) => s.kind))];
