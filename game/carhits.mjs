@@ -9,7 +9,8 @@ const OURS = "car", DAY = 1_440_000;
 const DAMAGE = { punch: 8, kick: 14 }, DENTED = 70, SMOKING = 40; // of 100; under these it shows
 const REACH = 24, FRONT = 0.38; // from his middle to the bodywork, and how much in front of him (a cosine)
 const MOST = 4; // cars stopped at once: one more only takes dents
-const SLOW = 5, JUMP = 64; // u/s: it stands. A car that has moved further in one update is another one, placed elsewhere
+const SLOW = 5; // u/s: it stands
+const SOFT = 40, WEAR = 0.2; // a crash: from so many u/s on, and what every one more takes of the health
 const LOOK_MS = 2000, FAR = 12 * 32, OUT_MS = 40000; // before they open; Kino this far from the car, or this long out: back to it
 const PACE = 70, DAZED = 0.6, FLEE_MS = 2500, SIGHT = 160, KEEN_MS = 8000, NEAR = 64, CLOSE = 24; // keen: the longest they come after him
 const LONG_MS = 60000; // walking back; then they give it up
@@ -28,9 +29,9 @@ export function cellFor(v, { dents, door, fallen }) {
 
 /** traffic: { cars, halt, resume, remove, passable }; driverOf(car): the id of who is in it, or -1: they stay in and honk; tell(what, person, by) as in
  *  fight.mjs: "car", he has dented it; bill(id): they have to pay for a repair; parked: { at(x, y) -> { id, x, y, ... } | null }, cars nobody
- *  is in; vehicles: all there are in the street, the cars and the TransmiKino's buses; clock: { ms }, for those. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
-export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = () => {}, bill = () => {}, vehicles = traffic.cars, parked = null, clock = null, seed = 1, tile = 32 }) {
-  // What a vehicle has taken, by the car or the id of a parked one, whoever drives it; and who drives each car that has been hit.
+ *  is in; vehicles: all there are in the street, the cars and the TransmiKino's buses; street: those and the one Kino drives; clock: { ms }, for those. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
+export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = () => {}, bill = () => {}, vehicles = traffic.cars, street = vehicles, parked = null, clock = null, seed = 1, tile = 32 }) {
+  // What a vehicle has taken, by its uid, whoever drives it; and who drives each car that has been hit.
   const events = [], bodies = new Map(), cars = new Map();
   const spot = { x: 0, y: 0 }, door = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, star = { x: 0, y: 0 }, glass = { x: 0, y: 0 }, rest = [0, 0, 0, 0];
   let count = 0, found = null, starMs = 0, glassMs = 0, honkMs = 0, kx = 0, ky = 0;
@@ -70,17 +71,19 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     return found ? spot : null;
   }
 
-  // health: of 100; open: its door, or nobody on the bike; tipped: a kick has landed on it; fallen: a bike on its side. A parked one is whole again the next day.
+  const nameOf = (thing) => thing.uid ?? thing.id, ours = (thing) => traffic.cars.includes(thing);
+  // car: that of the traffic, for as long as it is; health: of 100; open: its door, or nobody on the bike; tipped: a kick has landed on it; fallen: a bike on its side. A parked one is whole again the next day.
   function bodyOf(thing) {
-    const moves = thing.speed !== undefined, key = moves ? thing : thing.id;
+    const key = nameOf(thing), stands = thing.empty || thing.speed === undefined;
     let b = bodies.get(key);
-    if (!b || (!moves && b.day !== today())) bodies.set(key, b = { health: 100, down: false, open: false, tipped: false, fallen: false, day: moves ? null : today(), alarm: 0, x: thing.x, y: thing.y });
+    if (!b || (stands && b.day !== null && b.day !== today())) bodies.set(key, b = { car: ours(thing) ? thing : null, health: 100, down: false, open: false, tipped: false, fallen: false, day: stands ? today() : null, alarm: 0, x: thing.x, y: thing.y });
+    b.x = thing.x; b.y = thing.y;
     return b;
   }
   function recordOf(car) {
     let r = cars.get(car);
     if (r) return r;
-    cars.set(car, r = { car, body: bodyOf(car), id: driverOf(car), state: IN, told: false, inside: false, p: null, energy: 100, ms: 0, back: 0, fought: false, drowned: false, way: null, c0: 0, r0: 0 });
+    cars.set(car, r = { car, uid: nameOf(car), body: bodyOf(car), id: driverOf(car), state: IN, told: false, inside: false, p: null, energy: 100, ms: 0, back: 0, fought: false, drowned: false, way: null, c0: 0, r0: 0 });
     keepIn(r);
     return r;
   }
@@ -99,14 +102,26 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     star.x = spot.x; star.y = spot.y; starMs = STAR_MS;
     emit("metal", spot.x, spot.y, dx / d, dy / d);
     if (found.line) return honk(found); // a TransmiKino: its driver stays in, and it takes no harm
-    const thing = found, r = thing.speed === undefined ? null : recordOf(thing), body = r ? r.body : bodyOf(thing), before = stage(body.health);
+    wear(found, DAMAGE[type], type === "kick");
+  }
+  /** A crash at (x, y): blow u/s between the two of them. Told for each. */
+  function crash(thing, blow, x, y) {
+    star.x = x; star.y = y; starMs = STAR_MS;
+    const worn = Math.round((blow - SOFT) * WEAR);
+    if (thing.line || worn <= 0) return honk(thing); // the TransmiKino, or a brush
+    wear(thing, worn, true);
+  }
+  // It loses so much of its health; whoever is in it knows, and gets out if it stands.
+  function wear(thing, amount, hard) {
+    spot.x = star.x; spot.y = star.y;
+    const r = ours(thing) ? recordOf(thing) : null, body = r ? r.body : bodyOf(thing), before = stage(body.health);
     // It only breaks down where the others get past it: a wreck stays for as long as Kino looks.
-    body.health = Math.max(r && !traffic.passable(thing) ? 1 : 0, body.health - DAMAGE[type]);
+    body.health = Math.max(r && !traffic.passable(thing) ? 1 : 0, body.health - amount);
     const now = stage(body.health);
     if (!before && now) { emit("glass", spot.x, spot.y); glass.x = spot.x; glass.y = spot.y; glassMs = GLASS_MS; }
-    body.tipped ||= type === "kick";
+    body.tipped ||= hard;
     if (!body.health && !body.down) { body.down = true; emit("breakdown", thing.x, thing.y); }
-    if (!r) { body.alarm = ALARM_MS; return; }
+    if (!r) { if (!thing.on) body.alarm = ALARM_MS; return; } // on: it is the one Kino drives
     if (r.id >= 0 && (!r.told || now > before)) { r.told = true; tell("car", { id: r.id, x: thing.x, y: thing.y }, "kino"); }
     if (r.id >= 0 && now > before) bill(r.id);
     if (r.state !== IN || thing.speed >= SLOW) return;
@@ -118,7 +133,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   // ---- The street around a car
   // Is a moving car on that point, or about to be?
   function threat(x, y, own) {
-    for (const car of vehicles) {
+    for (const car of street) {
       if (car === own || !car.placed || car.speed <= SLOW) continue;
       const along = (x - car.x) * car.hx + (y - car.y) * car.hy, side = Math.abs((y - car.y) * car.hx - (x - car.x) * car.hy), half = car.vehicle.length / 2 + tile / 2;
       if (side < tile * 0.75 && along > -half && along < half + car.speed) return true;
@@ -126,7 +141,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     return false;
   }
   // Under a car that stands? One that moves is a threat, not a wall.
-  const covered = (x, y, own) => !!parked?.at(x, y) || vehicles.some((c) => c !== own && c.placed && c.speed <= SLOW && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy) < c.vehicle.length / 2 + 5 && Math.abs((y - c.y) * c.hx - (x - c.x) * c.hy) < c.vehicle.width / 2 + 5);
+  const covered = (x, y, own) => !!parked?.at(x, y) || street.some((c) => c !== own && c.placed && c.speed <= SLOW && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy) < c.vehicle.length / 2 + 5 && Math.abs((y - c.y) * c.hx - (x - c.x) * c.hy) < c.vehicle.width / 2 + 5);
 
   // The free point by the left door, else by the right one, into `door`; null when both are blocked. Not where Kino stands, if it can be.
   function doorOf({ car }, any = false) {
@@ -276,7 +291,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     if (r.state === OUT) {
       if (kino.alive && !far && !r.fought && !(p.dazed > 0) && !spent(p) && dist(p, kino) <= SIGHT && r.ms < OUT_MS) return goAfter(r, dt, fight);
       if (broken(r)) return giveUp(r);
-      const waits = kino.alive && !far && r.ms < OUT_MS && !(p.dazed > 0);
+      const waits = (kino.alive || kino.wheel) && !far && r.ms < OUT_MS && !(p.dazed > 0);
       if (waits && onRoad(p.x, p.y)) { if (mine(p)) citizens.release(p); return; } // off the street first
       if (!mine(p) && !takes(r)) return;
       if (waits) { p.dir = dirIndex(kx - p.x, ky - p.y); p.phase = 0; return; } // watching him from where they ran to
@@ -298,23 +313,34 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
 
   function step(r, dt, kino, view, fight) {
     const { car } = r;
-    const gone = !bodies.has(car);
+    const gone = bodies.get(r.uid) !== r.body;
     if (gone || (r.state >= OUT && !car.halted)) { // or somebody else has taken it: whoever is out has no car to go back to
       if (r.p && mine(r.p)) citizens.release(r.p);
       r.body.open = r.body.fallen = false;
       return forget(r);
     }
     if (r.state === OUT || r.state === BACK) return outside(r, dt, kino, view, fight);
-    if (r.state === LEFT) { if (!inView(car, view)) { traffic.remove(car); bodies.delete(car); forget(r); } return; }
+    if (r.state === LEFT) { if (!inView(car, view)) { traffic.remove(car); bodies.delete(r.uid); forget(r); } return; }
     if (r.state === IN) return;
-    if (!broken(r) && (!kino.alive || Math.hypot(car.x - kx, car.y - ky) > FAR)) return driveOn(r);
+    if (!broken(r) && (!(kino.alive || kino.wheel) || Math.hypot(car.x - kx, car.y - ky) > FAR)) return driveOn(r);
     r.ms += dt;
     if (r.state === CALLED) { if (car.halted) { r.state = LOOKING; r.ms = 0; } return; }
     getOut(r);
   }
 
   return {
-    events, near, hit,
+    events, near, hit, crash,
+    /** Its alarm goes off: somebody is at its door. */
+    alarm(thing) { bodyOf(thing).alarm = ALARM_MS; },
+    /** Is there nobody at the wheel of that car of the traffic? */
+    empty: (car) => !!cars.get(car)?.body.open,
+    broken: (thing) => bodies.get(nameOf(thing))?.health === 0,
+    /** Kino drives it from now on: its driver, if it had one, is let go where they are; what it has taken stays on it. */
+    take(thing) {
+      const r = cars.get(thing), b = bodyOf(thing);
+      if (r) { if (r.p && mine(r.p)) citizens.release(r.p); forget(r); }
+      b.open = b.fallen = b.tipped = false; b.car = null; b.day = null; b.alarm = 0;
+    },
     get count() { return count; },
     /** Where the last blow landed on metal, for a moment, else null. */
     get star() { return starMs > 0 ? star : null; },
@@ -323,7 +349,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     /** What a car, or a parked one, looks like: { dents: 0 or 1, smoke: 0 to 2, door: is it open (a bike: is nobody on it), fallen: is the
      *  bike on its side }. Not to be changed; cellFor finds its drawing. */
     look(car) {
-      const b = bodies.get(car.speed === undefined ? car.id : car);
+      const b = bodies.get(nameOf(car));
       if (!b || (b.day !== null && b.day !== today())) return LOOKS[0];
       const s = stage(b.health);
       return LOOKS[(s ? 12 : 0) + Math.max(0, s - 1) * 4 + (b.open ? 2 : 0) + (b.fallen ? 1 : 0)];
@@ -332,14 +358,10 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     driver: (car) => cars.get(car)?.id ?? -1,
     /** Is that person the driver of one of these cars, in it (true) or out in the street (false)? undefined for anybody else. */
     inCar(id) { for (const r of cars.values()) if (r.id === id && (r.inside || r.state !== LEFT)) return r.inside; },
-    /** After citizens.update and before fight.update, whose blows land here. kino: { x, y, alive }; view: what the camera shows, { x, y, w, h }. */
+    /** After citizens.update and before fight.update, whose blows land here. kino: { x, y, alive, wheel (he sits in a car) }; view: what the camera shows, { x, y, w, h }. */
     update(dt, kino, view, fight) {
       count = 0; starMs -= dt; glassMs -= dt; honkMs -= dt; kx = kino.x; ky = kino.y;
-      for (const [car, b] of bodies) {
-        if (b.day !== null) continue; // parked
-        if (!car.placed || Math.abs(car.x - b.x) + Math.abs(car.y - b.y) > JUMP) bodies.delete(car);
-        b.x = car.x; b.y = car.y;
-      }
+      for (const [uid, b] of bodies) if (b.car && (!b.car.placed || b.car.uid !== uid)) bodies.delete(uid); // off the street, or another one
       for (const r of cars.values()) step(r, dt, kino, view, fight);
       for (const b of bodies.values()) {
         if (b.alarm <= 0) continue;

@@ -165,3 +165,51 @@ test("leaving: nobody at the wheel, no body in the street", () => {
   assert.deepEqual([w.d.on, w.d.placed, w.d.speed], [false, false, 0]);
   const { x } = w.d; w.step(E); assert.equal(w.d.x, x);
 });
+
+// Other vehicles, as traffic.mjs has them.
+const car = (id, x, y, face, speed = 0) => ({ vehicle: vehicle(id), x, y, hx: face[0], hy: face[1], angle: angleOf(face), speed, placed: true });
+function among(id, others, o = {}) { const w = drive(id, o), d = createDriving({ grids: [o.grid ?? open], cars: [others] }); d.enter(vehicle(id), w.d.x, w.d.y, w.d.angle, 5); w.d = d; w.crashes = []; const { step } = w; w.step = (stick = [0, 0], strength = 1) => { d.update(w.dt, stick[0] * strength, stick[1] * strength, stick[0] || stick[1] ? strength : 0); w.ms += w.dt; for (let k = 0; k < d.crashes.count; k++) w.crashes.push({ ...d.crashes[k] }); }; w.run = (ms, stick, strength, until) => { for (const end = w.ms + ms; w.ms < end;) { w.step(stick, strength); if (until?.()) return true; } return false; }; return w; }
+const overlap = (d, c) => Math.max(...d.circles().map(([x, y, r]) => { const rx = x - c.x, ry = y - c.y, a = Math.max(-c.vehicle.length / 2, Math.min(c.vehicle.length / 2, rx * c.hx + ry * c.hy)), b = Math.max(-c.vehicle.width / 2, Math.min(c.vehicle.width / 2, ry * c.hx - rx * c.hy)); return r - Math.hypot(rx * c.hx + ry * c.hy - a, ry * c.hx - rx * c.hy - b); }));
+
+test("into the back of a standing car: it stops there, once, and says whom it hit and how hard", () => {
+  for (const dt of [1000 / 60, 50]) {
+    const other = car("sedan-red", 130 * T, 100.5 * T, E), w = among("taxi", [other], { dt });
+    let deep = 0;
+    w.run(8000, E, 1, () => { deep = Math.max(deep, overlap(w.d, other)); return false; });
+    assert.ok(w.d.speed < 1 && w.d.x < 130 * T - 45 && deep < 1.5, `${w.d.speed}, ${deep} deep`);
+    assert.equal(w.crashes.length, 1);
+    assert.ok(w.crashes[0].car === other && Math.abs(w.crashes[0].blow - 204) < 6 && Math.abs(w.crashes[0].x - (other.x - 24)) < 3);
+    assert.equal(w.d.hit, 0, "not a wall");
+  }
+});
+
+test("head on, the speeds of both count; a brush along its side costs little and it slides past; an old touch is no new crash", () => {
+  const coming = car("suv-black", 140 * T, 100.5 * T, W, 150), w = among("taxi", [coming]);
+  w.run(6000, E, 1, () => { coming.x -= coming.speed * DT / 1000; return w.crashes.length; });
+  assert.ok(w.crashes[0].blow > 320, `${w.crashes[0].blow}`);
+  const beside = car("delivery-truck", 125 * T, 100.5 * T + 26, E), s = among("taxi", [beside]);
+  s.run(9000, E, 1, () => s.d.x > 130 * T);
+  assert.ok(s.d.x > 130 * T && s.d.speed > 120, `at ${s.d.x / T}, ${s.d.speed}`);
+  assert.ok(s.crashes.length <= 2 && s.crashes.every((c) => c.blow < 120), JSON.stringify(s.crashes.map((c) => Math.round(c.blow))));
+});
+
+test("standing, and somebody drives into it: pushed out of the way, never through", () => {
+  const truck = car("delivery-truck", 95 * T, 100.5 * T, E, 90), w = among("taxi", [truck]);
+  let deep = 0;
+  const { x } = w.d;
+  w.run(3000, undefined, 1, () => { truck.x += truck.speed * DT / 1000; deep = Math.max(deep, overlap(w.d, truck)); return false; });
+  assert.ok(w.d.x > x + 60 && deep < 3, `${w.d.x - x}, ${deep} deep`);
+  assert.ok(w.crashes.length >= 1 && Math.abs(w.crashes[0].blow - 90) < 5);
+});
+
+test("told to stop it brakes, whatever the stick says; broken down it rolls out and does not go again", () => {
+  const w = drive("taxi"); w.run(4000, E);
+  const { x } = w.d;
+  w.d.stopping = true; w.run(3000, E, 1, () => w.d.speed === 0);
+  assert.ok(w.d.speed === 0 && w.d.x - x < 70, `${w.d.x - x}`);
+  w.d.stopping = false; w.run(1000, E); assert.ok(w.d.speed > 50);
+  w.d.dead = true; w.run(3000, E); const at = w.d.x; w.run(1000, S);
+  assert.deepEqual([w.d.speed, w.d.x], [0, at]);
+  w.d.leave(); w.d.enter(vehicle("taxi"), 3000, 3000, 0, 9);
+  assert.deepEqual([w.d.dead, w.d.stopping, w.d.uid], [false, false, 9]);
+});

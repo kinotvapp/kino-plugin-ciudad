@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { moveBox, solidGrid } from "../game/collide.mjs";
+import { createDriving } from "../game/driving.mjs";
+import { carOverlaps } from "../game/hit.mjs";
+import { createTaking } from "../game/taking.mjs";
+import { VEHICLES } from "../game/vehicles.mjs";
+
+const T = 32, DT = 1000 / 60, vehicle = (id) => VEHICLES.find((v) => v.id === id);
+// One vehicle at (400, 400) and Kino beside it; what the other modules would do is written down.
+function world({ id = "taxi", angle = 0, empty = false, parked = false, driver = false, walls = () => false, at = [440, 400], room = () => true } = {}) {
+  const grid = solidGrid(40, 40, T, walls), me = { x: at[0] - 4, y: at[1] - 4, w: 8, h: 8 }, w = { log: [], me, broken: false, driver, said: [] };
+  const thing = w.thing = { vehicle: vehicle(id), x: 400, y: 400, angle, hx: Math.sin(angle), hy: -Math.cos(angle), uid: 7, placed: true, halted: true, speed: 0, empty: empty || parked, parked };
+  const traffic = { cars: thing.empty ? [] : [thing], take: (t) => { w.log.push("traffic.take"); t.placed = false; t.x = t.y = -1e9; } };
+  const standing = w.standing = { list: thing.empty ? [thing] : [], take: (t) => { w.log.push("standing.take"); standing.list = standing.list.filter((o) => o !== t); }, put: (v, x, y, a, uid) => { const t = { ...thing, vehicle: v, x, y, angle: a, hx: Math.sin(a), hy: -Math.cos(a), uid, empty: true, parked: false, placed: true }; standing.list.push(t); return t; } };
+  const carhits = { empty: () => !w.driver, broken: () => w.broken, alarm: () => w.log.push("alarm"), take: (t) => w.log.push(`carhits.take ${t.uid}`) };
+  const driving = w.driving = createDriving({ grids: [grid] });
+  const free = (x, y, own) => { const b = { x: x - 4, y: y - 4, w: 8, h: 8 }, c = Math.floor(x / T), r = Math.floor(y / T); return room() && !grid.cells[r * 40 + c] && !carOverlaps(own, b); };
+  const taking = w.taking = createTaking({ driving, standing, traffic, carhits, me, free });
+  w.step = (push = 0, ready = true) => { const e = taking.update(DT, ready, push); if (e) w.said.push(e); if (taking.dx || taking.dy) { moveBox(me, taking.dx * 60 * DT / 1000, taking.dy * 60 * DT / 1000, grid); assert.ok(!thing.placed || !carOverlaps(thing, { x: me.x + 2, y: me.y + 2, w: 4, h: 4 }), "through the car"); } driving.update(DT, 0, 0, 0); };
+  w.run = (ms, until) => { for (let t = 0; t < ms; t += DT) { w.step(); if (until?.()) return t; } return -1; };
+  w.step();
+  return w;
+}
+
+test("a car whose driver is out: within reach the wheel shows; pressed he walks to the door and drives it, as it was called", () => {
+  for (const [angle, at] of [[0, [440, 400]], [0, [400, 350]], [Math.PI / 2, [440, 400]], [0.8, [370, 430]]]) {
+    const w = world({ angle, at });
+    assert.equal(w.taking.can, w.thing, `${angle}`);
+    assert.ok(w.taking.press() && w.taking.busy);
+    const t = w.run(4000, () => w.driving.on);
+    assert.ok(t > 350 && t < 2600, `${angle}, ${at}: ${t}`);
+    assert.deepEqual([w.said, w.log], [["in"], ["carhits.take 7", "traffic.take"]]);
+    assert.deepEqual([w.driving.x, w.driving.y, w.driving.angle, w.driving.uid, w.driving.vehicle.id], [400, 400, w.thing.angle, 7, "taxi"]);
+    assert.ok(!w.taking.busy);
+  }
+});
+
+test("not one with its driver in, too far, broken down, or while he has his hands full", () => {
+  assert.equal(world({ driver: true }).taking.can, null);
+  assert.equal(world({ at: [460, 400] }).taking.can, null, "47 from its side");
+  const w = world(); w.broken = true; w.step(); assert.equal(w.taking.can, null);
+  assert.equal(w.taking.press(), false);
+  const b = world(); b.step(0, false); assert.equal(b.taking.can, null);
+});
+
+test("a parked one: locked, its alarm at once and 1.5 s longer; it leaves its place", () => {
+  const w = world({ parked: true }), free = world({ empty: true });
+  w.taking.press(); free.taking.press();
+  const a = w.run(6000, () => w.driving.on), b = free.run(6000, () => free.driving.on);
+  assert.ok(Math.abs(a - b - 1500) < 60, `${a} ${b}`);
+  assert.deepEqual([w.said, w.log], [["locked", "in"], ["alarm", "carhits.take 7", "standing.take"]]);
+  assert.deepEqual([free.said, free.log], [["in"], ["carhits.take 7", "standing.take"]], "one he left himself is open");
+});
+
+test("he thinks better of it: the stick; or it is not his to take any more: its driver is back, or somebody hits him", () => {
+  for (const spoil of [(w) => w.step(1), (w) => { w.driver = true; w.step(); }, (w) => w.step(0, false)]) for (const ms of [100, 700]) {
+    const w = world({ at: [445, 420] });
+    w.taking.press(); w.run(ms);
+    assert.ok(w.taking.busy);
+    spoil(w);
+    assert.ok(!w.taking.busy && !w.taking.dx && !w.taking.dy);
+    w.run(1500);
+    assert.ok(!w.driving.on && !w.log.length);
+  }
+});
+
+test("out: it brakes first; beside it on the left; it stays there, open, under its name", () => {
+  const w = world(); w.taking.press(); w.run(4000, () => w.driving.on);
+  for (let k = 0; k < 90; k++) w.driving.update(DT, 0, -1, 1);
+  const y = w.driving.y;
+  assert.ok(w.driving.speed > 150 && w.taking.press());
+  w.step(); assert.ok(w.driving.on, "out of a moving car");
+  assert.ok(w.run(2000, () => !w.driving.on) > 0);
+  const [t] = w.standing.list;
+  assert.deepEqual([w.said.at(-1), t.uid, t.parked, w.standing.list.length], ["out", 7, false, 1]);
+  assert.ok(y - t.y < 60 && w.me.x + 4 < t.x - 12 && !carOverlaps(t, w.me), `${w.me.x} ${t.x}`);
+  w.step();
+  assert.equal(w.taking.can, t, "and in again");
+});
+
+test("no room on the left: on the right, else before or behind it; none at all: he stays in", () => {
+  const column = (x) => (c) => c === x;
+  for (const [walls, room, where] of [[column(11), () => true, (w) => w.me.x > 410], [(c) => c === 11 || c === 13, () => true, (w) => Math.abs(w.me.x + 4 - 400) < 2], [() => false, () => false, null]]) {
+    const w = world({ walls, room, at: [600, 600] });
+    w.driving.enter(vehicle("taxi"), 400, 400, 0, 7);
+    w.taking.press(); w.run(500);
+    if (where) assert.ok(!w.driving.on && where(w), `${w.me.x},${w.me.y}`);
+    else assert.deepEqual([w.driving.on, w.said, w.driving.stopping], [true, ["stays"], false]);
+  }
+});
+
+test("broken down: he has to get out, and cannot get in again", () => {
+  const w = world(); w.taking.press(); w.run(4000, () => w.driving.on);
+  for (let k = 0; k < 90; k++) w.driving.update(DT, 0, -1, 1);
+  w.broken = true;
+  assert.ok(w.run(4000, () => !w.driving.on) > 0);
+  w.step();
+  assert.equal(w.taking.can, null);
+});

@@ -4,7 +4,6 @@
 import { hash } from "./citizens.mjs";
 
 const AGES = [18, 75], SPARES = 4;
-const JUMP = 64; // u in a frame: it has been taken off and put somewhere else
 const STRIDE = 1009; // through the register, so that those who live together do not follow each other
 const TRADE = { taxi: "taxi", "airport-taxi": "taxi", bus: "buseta", "school-bus": "buseta" }; // a job -> what they drive for a living
 const FITS = { "suv-black": (w) => w.lives.stratum >= 4, motorbike: (w) => w.age <= 50 && w.lives.stratum <= 4, "delivery-truck": (w) => w.age <= 65 && w.lives.stratum <= 3 };
@@ -28,9 +27,9 @@ export function createDrivers({ cars, ids, who, free, seed = 1 }) {
     update() {
       let waiting = false;
       for (let i = 0; i < cars.length; i++) {
-        const car = cars[i], s = seats[i] ??= { id: -1, x: 0, y: 0 };
-        if (!car.placed || Math.abs(car.x - s.x) + Math.abs(car.y - s.y) > JUMP) s.id = -1;
-        s.x = car.x; s.y = car.y;
+        const car = cars[i], s = seats[i] ??= { id: -1, uid: 0 };
+        if (!car.placed || car.uid !== s.uid) s.id = -1; // off the street, or another one
+        s.uid = car.uid;
         if (waits(i) && trade[car.vehicle.id]) s.id = next(trade[car.vehicle.id]);
         waiting ||= waits(i);
       }

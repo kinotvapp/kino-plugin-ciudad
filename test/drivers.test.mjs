@@ -8,7 +8,7 @@ const who = (id) => ({ id, age: 10 + id / 4 % 80, job: { key: id % 100 === 48 ? 
 // kinds: a car of each; placed(i): put on the street again, somewhere else.
 function streets(kinds, { free = () => true } = {}) {
   let far = 0, asked = 0;
-  const cars = kinds.map((k) => ({ vehicle: vehicle(k), placed: false, x: -1e9, y: -1e9 })), place = (i) => Object.assign(cars[i], { placed: true, x: (far += 500), y: 0 });
+  const cars = kinds.map((k) => ({ vehicle: vehicle(k), placed: false, x: -1e9, y: -1e9 })), place = (i) => Object.assign(cars[i], { placed: true, x: (far += 500), y: 0, uid: far });
   const drivers = createDrivers({ cars, ids, who: (id) => { asked++; return who(id); }, free });
   cars.forEach((_, i) => place(i));
   return { cars, drivers, place, get asked() { return asked; }, run: (n) => { for (let k = 0; k < n; k++) { const before = asked; drivers.update(); assert.ok(asked - before <= 1, "more than one looked up in a frame"); } } };
