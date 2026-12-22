@@ -114,7 +114,7 @@ export const RECALL = {
 
 // ---- Afraid or angry: what is left to say, and the apology
 export const WHY = {
-  ask: { scared: [["¿Me [tiene/tienes] miedo?", "Are you afraid of me?"], ["¿Por qué [tiembla/tiemblas]?", "Why are you shaking?"]], angry: [["¿Por qué [está/estás] brav{o|a}?", "Why are you angry?"], ["¿Qué [le/te] hice?", "What did I do to you?"]] },
+  ask: { scared: [["¿Me [tiene/tienes] miedo?", "Are you afraid of me?"], ["¿[Le/Te] doy miedo?", "Do I scare you?"]], angry: [["¿Por qué [está/estás] brav{o|a}?", "Why are you angry?"], ["¿Qué [tiene/tienes] conmigo?", "What have you got against me?"]] },
   scared: {
     hit: [["Sí. Me [pegó/pegaste], y todavía camino mirando para atrás.", "Yes. You hit me, and I still walk looking over my shoulder."], ["¿Y cómo no? Esas manos no son de adorno.", "How could I not be? Those hands aren't just for show."], ["Un poquito. Me acuerdo del golpe y se me encogen los hombros.", "A little. I remember the blow and my shoulders go up."]],
     robbed: [["Sí. Me [quitó/quitaste] la plata, y ahora agarro los bolsillos cuando alguien pasa.", "Yes. You took my money, and now I hold on to my pockets when somebody walks by."], ["¿Y cómo no? Me [robó/robaste] cuando no me podía ni levantar.", "How could I not be? You robbed me when I couldn't even get up."], ["Un poquito. Uno ya no camina igual después de que le roban.", "A little. You don't walk the same way after being robbed."]],
@@ -189,20 +189,22 @@ export const GO = {
 };
 
 // ---- Their own expressions (WORDS of identity-data, by their Spanish), where they fit. at: "voc" before the last mark ("..., parce."), "end" too but not in a question, "tag" after
-// the sentence, "start" before it; tone: "up" only in cheerful lines, "down" only in the others
+// the sentence, "start" before it; tone: "up" and "down" only in the lines of such topics, "story" only in
+// their story; none in the "grave" ones
 export const SEASON = {
   "sumercé": { at: "voc" }, "mijo": { at: "voc" }, "hombre": { at: "voc" }, "mi rey": { at: "voc" }, "vecino": { at: "voc" }, "parce": { at: "voc" }, "mi chino": { at: "voc" }, "la verdad": { at: "end" }, "a lo bien": { at: "end" },
   "¿sí me entiende?": { at: "tag" }, "¿me entiendes?": { at: "tag" }, "¿sí pilla?": { at: "tag" }, "tal cual": { at: "tag" }, "ni modo": { at: "tag", tone: "down" }, "¡qué jartera!": { at: "tag", tone: "down" },
   "¡qué nota!": { at: "tag", tone: "up" }, "¡qué belleza!": { at: "tag", tone: "up" }, "chévere": { at: "tag", tone: "up" }, "bacano": { at: "tag", tone: "up" }, "severo": { at: "tag", tone: "up" }, "al pelo": { at: "tag", tone: "up" }, "regio": { at: "tag", tone: "up" },
-  "imagínese": { at: "tag" }, "imagínate": { at: "tag" }, "¡carachas!": { at: "start" }, "¡ala!": { at: "start" },
+  "imagínese": { at: "tag", tone: "story" }, "imagínate": { at: "tag", tone: "story" }, "¡carachas!": { at: "start" }, "¡ala!": { at: "start" },
 };
 
-// ---- Topics. group: Kino is offered topics of different groups. about: what it is called in the memory ("Hablaron de ..."). ask: Kino; lines: the
-// answer; more: Kino's second questions, in order; again: asked when they already talked of it another day. more: the first one that fits, then another of the rest. fixed: they always answer the same
-// (it is something that happened, not a manner of speaking). tone "up" or "down": of the lines, for their expressions
+// ---- Topics. group: Kino is offered topics of different groups. about: what it is called in the memory ("Habló con Kino de ...", "about ..."). ask: how
+// Kino asks, any of them, so every line has to answer every one. lines: the answers. more: Kino's second questions: the first that fits, then
+// one of the others. again: asked when they already talked of it another day. fixed: they always answer the same (it is something that happened, not a
+// manner of speaking). tone "up", "down", "story" or "grave": of the lines, for their expressions; the sad are not asked about the "up" ones
 export const TOPICS = {
   story: {
-    group: "heart", about: ["de lo que le pasó", "what happened to {him|her}"],
+    group: "heart", tone: "story", about: ["de lo que le pasó", "what happened to {him|her}"],
     ask: [["¿Qué [me cuenta/me cuentas]?", "What's new with you?"], ["¿En qué [piensa/piensas]?", "What are you thinking about?"], ["[Cuénteme/Cuéntame] algo.", "Tell me something."]],
     lines: [["{story}", "{story}"], ["[Le/Te] cuento una cosa. {story}", "I'll tell you something. {story}"], ["¿[Me va/Me vas] a creer? {story}", "Will you believe this? {story}"], ["Ay, Kino. {story}", "Oh, Kino. {story}"], ["Ando con un cuento en la cabeza. {story}", "There's something on my mind. {story}"]],
     more: [
@@ -313,7 +315,7 @@ export const TOPICS = {
   },
   job: { // what each trade says is in TRADES
     group: "work", about: ["del trabajo", "work"],
-    ask: [["¿A qué [se dedica/te dedicas]?", "What do you do?"], ["¿[Usted qué hace/Tú qué haces]?", "What do you do all day?"]],
+    ask: [["¿A qué [se dedica/te dedicas]?", "What do you do?"], ["¿[Usted qué hace/Tú qué haces]?", "What do you do for a living?"]],
     more: [
       { ask: [["¿Y [le/te] gusta?", "Do you like it?"]], lines: [["Casi siempre. Los lunes, un poquito menos.", "Nearly always. On Mondays, a little less."], ["Sí. Uno se queja, pero si me lo quitan, me hace falta.", "Yes. I complain, but I'd miss it."], ["Me gusta la gente. Lo demás lo hago tarareando.", "I like the people. The rest I do humming."]] },
       { ask: [["¿Y a qué horas [trabaja/trabajas]?", "What hours do you work?"]], lines: [["{Shift}. El resto del día es mío, o eso dicen.", "{Shift}. The rest of the day is mine, or so they say."], ["{Shift}. Ya el cuerpo se acomodó, y el despertador también.", "{Shift}. My body has got used to it, and so has the alarm clock."], ["{Shift}. Es un horario como cualquiera, pero es el mío.", "{Shift}. Hours like any other, but they're mine."]] },
@@ -322,7 +324,7 @@ export const TOPICS = {
   },
   study: {
     group: "work", about: ["del estudio", "{his|her} studies"],
-    ask: [["¿A qué [se dedica/te dedicas]?", "What do you do?"], ["¿[Usted qué hace/Tú qué haces]?", "What do you do all day?"]],
+    ask: [["¿A qué [se dedica/te dedicas]?", "What do you do?"], ["¿[Usted qué hace/Tú qué haces]?", "What do you do for a living?"]],
     more: [
       { ask: [["¿Y es difícil?", "Is it hard?"]], lines: [["Difícil es levantarse. Lo demás se estudia.", "Getting up is hard. The rest you can study."], ["Los exámenes, sí. Los recreos los tengo dominados.", "The exams, yes. I've mastered the breaks."], ["Lo más difícil es explicarle a mi familia qué es lo que estudio.", "The hardest part is explaining to my family what I'm studying."]] },
       { ask: [["¿Y a qué horas [tiene/tienes] clase?", "When do you have class?"]], lines: [["{Shift}. El resto del día debería estudiar. Debería.", "{Shift}. The rest of the day I should be studying. Should."], ["{Shift}. Y siempre hay alguien que llega cuando ya se acabó.", "{Shift}. And somebody always turns up when it's over."], ["{Shift}. El puesto de atrás ya tiene mi forma.", "{Shift}. The back seat has taken my shape by now."]] },
@@ -331,7 +333,7 @@ export const TOPICS = {
   },
   seeking: {
     group: "work", about: ["de buscar trabajo", "looking for work"],
-    ask: [["¿A qué [se dedica/te dedicas]?", "What do you do?"], ["¿[Usted qué hace/Tú qué haces]?", "What do you do all day?"]],
+    ask: [["¿A qué [se dedica/te dedicas]?", "What do you do?"], ["¿[Usted qué hace/Tú qué haces]?", "What do you do for a living?"]],
     lines: [["Busco trabajo de {trade}. Mientras tanto saludo a todo el mundo, que uno nunca sabe.", "I'm looking for work as {a_trade}. Meanwhile I say hello to everybody: you never know."], ["Ando buscando trabajo de {trade}. La hoja de vida ya se sabe el camino sola.", "I'm looking for work as {a_trade}. My CV knows the way by itself now."], ["Soy {trade}, pero sin dónde. Eso es temporal.", "I'm {a_trade} without a place to be one. That's temporary."]],
     more: [
       { ask: [["¿Pregunto por ahí?", "Shall I ask around?"]], lines: [["Por favor. Una buena razón a tiempo vale oro.", "Please. The right word at the right time is worth gold."], ["[Pregunte/Pregunta], sí. A [usted/ti] nadie le cierra la puerta en la pantalla.", "Do, yes. Nobody would shut a door on that screen."], ["¿De verdad? Entonces ya somos dos buscando.", "Really? Then there are two of us looking."]] },
@@ -341,7 +343,7 @@ export const TOPICS = {
   },
   retired: {
     group: "work", about: ["de lo que hacía antes", "the old job"],
-    ask: [["¿A qué [se dedica/te dedicas]?", "What do you do?"], ["¿[Usted qué hace/Tú qué haces]?", "What do you do all day?"]],
+    ask: [["¿A qué [se dedica/te dedicas]?", "What do you do?"], ["¿[Usted qué hace/Tú qué haces]?", "What do you do for a living?"]],
     more: [
       { ask: [["¿Y [extraña/extrañas] el trabajo?", "Do you miss working?"]], lines: [["El trabajo, no. A los compañeros, sí.", "The work, no. The people, yes."], ["Los domingos por la noche, nada. Los martes, un poquito.", "On Sunday nights, not at all. On Tuesdays, a little."], ["Sueño que llego tarde, y me despierto feliz de no tener que ir.", "I dream I'm late, and wake up happy that I don't have to go."]] },
       { ask: [["¿Y descansar cansa?", "Is resting tiring?"]], lines: [["¡Muchísimo! Uno no sabe a qué hora terminó.", "Terribly! You never know when you've finished."], ["Un poco. Por eso salgo a conversar.", "A little. That's why I come out to talk."], ["El primer mes. Después uno le va encontrando el oficio.", "For the first month. Then you get the hang of it."]] },
@@ -349,7 +351,7 @@ export const TOPICS = {
   },
   homemaker: {
     group: "work", about: ["del oficio de la casa", "running the house"],
-    ask: [["¿A qué [se dedica/te dedicas]?", "What do you do?"], ["¿[Usted qué hace/Tú qué haces]?", "What do you do all day?"]],
+    ask: [["¿A qué [se dedica/te dedicas]?", "What do you do?"], ["¿[Usted qué hace/Tú qué haces]?", "What do you do for a living?"]],
     more: [
       { ask: [["¿Y eso cansa?", "Is that tiring?"]], lines: [["Más que una oficina, y sin hora de almuerzo.", "More than an office, and with no lunch break."], ["Cansa cuando nadie lo nota. Cuando dan las gracias, se pasa.", "It's tiring when nobody notices. When they say thank you, it isn't."], ["El piso se ensucia solo, Kino. Eso debería investigarlo la ciencia.", "The floor gets dirty by itself, Kino. Science should look into it."]] },
       { ask: [["¿Y quién manda en la casa?", "And who's in charge at home?"]], lines: [["La lavadora. Cuando ella termina, todos corren.", "The washing machine. When it finishes, everybody runs."], ["Quien sepa dónde está todo. O sea, yo.", "Whoever knows where everything is. In other words, me."], ["Mandamos {both}. Pero las tijeras las tengo yo.", "Both of us. But I'm the one who has the scissors."]] },
@@ -414,19 +416,19 @@ export const TOPICS = {
 
   // What Kino did. Asked when they no longer are afraid or angry, or after an apology.
   hit: {
-    group: "kino", tone: "down", about: ["del golpe", "the blow"],
+    group: "kino", tone: "grave", about: ["del golpe", "the blow"],
     ask: [["¿Todavía [le/te] duele el golpe?", "Does it still hurt?"]],
     lines: [["Ya no tanto. Lo que dolió fue la sorpresa: con esa cara de buena gente...", "Not so much now. What hurt was the surprise: with that friendly face..."], ["El golpe pasó. El susto todavía anda por ahí dando vueltas.", "The bruise is gone. The fright is still wandering about."], ["Un poquito, cuando me acuerdo. Y me acuerdo cada vez que [lo/te] veo.", "A little, when I remember. And I remember every time I see you."]],
     more: [{ ask: [["¿Cómo hago para que me [perdone/perdones]?", "How can I make it up to you?"]], lines: [["Pasar otro día y saludar. Así se arreglan las cosas por acá.", "Come by another day and say hello. That's how things get mended here."], ["Nada raro: portar[se/te] bien un rato largo. Yo me voy fijando.", "Nothing fancy: behave for a good long while. I'll be watching."], ["No pegarle a nadie más. Con eso quedamos a mano.", "Don't hit anybody else. Then we're even."]] }],
   },
   robbed: {
-    group: "kino", tone: "down", about: ["de la plata que le quitó", "the money he took"],
+    group: "kino", tone: "grave", about: ["de la plata que le quitó", "the money he took"],
     ask: [["¿[Le/Te] hizo falta la plata?", "Did you need that money?"]],
     lines: [["La plata va y viene. La confianza se demora más.", "Money comes and goes. Trust takes longer."], ["Claro que me hizo falta. A mí nadie me la regala.", "Of course I did. Nobody gives it to me for free."], ["Ese día me fui a la casa con los bolsillos al aire. Y con la cara, también.", "That day I went home with my pockets hanging out. My face too."]],
     more: [{ ask: [["¿Y si un día la devuelvo?", "What if I give it back one day?"]], lines: [["Ese día [le/te] sirvo tinto. Antes, no.", "That day I'll pour you a coffee. Not before."], ["Sería bonito. Lo anoto, pero con lápiz.", "That would be nice. I'll write it down, but in pencil."], ["Ese día hablamos distinto. Yo espero.", "That day we'll talk differently. I can wait."]] }],
   },
   fight: {
-    group: "kino", tone: "down", about: ["de la pelea", "the fight"],
+    group: "kino", tone: "grave", about: ["de la pelea", "the fight"],
     ask: [["¿Quedamos bien después de la pelea?", "Are we all right after that fight?"]],
     lines: [["Más o menos. Esas cosas se arreglan con saludos, no con más golpes.", "More or less. Those things get mended with hellos, not more blows."], ["Vamos quedando. No me [afane/afanes], que yo perdono despacio.", "We're getting there. Don't rush me, I forgive slowly."], ["Quedamos en que no se repite. ¿Cierto que no se repite?", "We are, if it doesn't happen again. It won't, will it?"]],
     more: [{ ask: [["Nunca más peleo [con usted/contigo].", "I'll never fight you again."]], lines: [["Eso me gusta. Los puños no son para conversar.", "I like that. Fists are no good for talking."], ["Bueno. Voy a hacer como que lo firmamos.", "Good. I'll pretend we signed it."], ["Ojalá. [Se ve/Te ves] mucho mejor así, tranquilo.", "I hope so. You look much better like this, all calm."]] }],
@@ -444,19 +446,19 @@ export const TOPICS = {
     more: [{ ask: [["[Pega/Pegas] duro.", "You hit hard."]], lines: [["Ni me lo [recuerde/recuerdes]: me dolió más la mano a mí.", "Don't remind me: my hand came off worse."], ["Fue de pura suerte. Yo iba a espantar una mosca.", "It was pure luck. I was going for a fly."], ["Pues no busquemos otra, que a la próxima [gana usted/ganas tú].", "Let's not have another: next time you'd win."]] }],
   },
   saw_fight: {
-    group: "kino", tone: "down", about: ["de la pelea que vio", "the fight {he|she} saw"],
+    group: "kino", tone: "grave", about: ["de la pelea que vio", "the fight {he|she} saw"],
     ask: [["¿Me [vio/viste] peleando?", "Did you see me fighting?"]],
     lines: [["[Lo/Te] vi. Con esa cara tan simpática, y dando golpes...", "I did. Such a friendly face, and throwing punches..."], ["Sí, y no me gustó. Aquí los problemas se hablan.", "Yes, and I didn't like it. Around here we talk problems over."], ["Medio mundo [lo/te] vio. Por eso [lo/te] miran de reojo.", "Half the world saw you. That's why they look at you sideways."]],
     more: [{ ask: [["No lo vuelvo a hacer.", "I won't do it again."]], lines: [["Eso espero. [Se ve/Te ves] mejor cuando [saluda/saludas].", "I hope so. You look better saying hello."], ["Bueno. Hoy [le/te] creo. Mañana vemos.", "All right. Today I believe you. Tomorrow we'll see."], ["[Dígaselo/Díselo] también a la otra persona. A mí no me [debe/debes] nada.", "Tell the other person too. You owe me nothing."]] }],
   },
   saw_robbery: {
-    group: "kino", tone: "down", about: ["del robo que vio", "the robbery {he|she} saw"],
+    group: "kino", tone: "grave", about: ["del robo que vio", "the robbery {he|she} saw"],
     ask: [["¿[Vio/Viste] lo de la plata?", "Did you see the thing with the money?"]],
     lines: [["Vi cuando [le quitó/le quitaste] la plata a {victim}. Eso no se hace.", "I saw you take {victim}'s money. You don't do that."], ["Sí. Y ese día guardé la billetera en la media.", "Yes. And that day I put my wallet in my sock."], ["A {victim} le quedó el bolsillo vacío, y a mí el corazón arrugado.", "{victim} was left with empty pockets, and I was left with a sore heart."]],
     more: [{ ask: [["¿[Cree/Crees] que debo devolverla?", "Do you think I should give it back?"]], lines: [["Ya [sabe/sabes] la respuesta. Por eso [pregunta/preguntas].", "You know the answer already. That's why you're asking."], ["Claro. Devolver también es de valientes.", "Of course. Giving back takes courage too."], ["La plata ajena pesa. [Devuélvala y verá/Devuélvela y verás] qué descanso.", "Other people's money is heavy. Give it back and feel the relief."]] }],
   },
   spouse_by_kino: {
-    group: "kino", tone: "down", about: ["de lo que le hizo a {spouse}", "what he did to {spouse}"],
+    group: "kino", tone: "grave", about: ["de lo que le hizo a {spouse}", "what he did to {spouse}"],
     ask: [["¿Por qué me [mira/miras] así?", "Why are you looking at me like that?"]],
     lines: [["Por {spouse}. Quien se mete con {spouse}, se mete conmigo.", "Because of {spouse}. Whoever messes with {spouse} messes with me."], ["Por lo de {spouse}. ¿[Pensó/Pensaste] que no me iba a enterar?", "Because of {spouse}. Did you think I wouldn't find out?"], ["[Usted sabe/Tú sabes] por qué. {spouse} es mi {mate}, por si nadie [le/te] dijo.", "You know why. {spouse} is my {mate}, in case nobody told you."]],
     more: [{ ask: [["[Dígale/Dile] que lo siento, por favor.", "Please tell {spouse:him|her} I'm sorry."]], lines: [["Yo le digo. Pero esas cosas se dicen en persona.", "I will. But those things are said in person."], ["Se lo digo. A ver qué cara pone.", "I'll pass it on. Let's see what face {spouse:he|she} makes."], ["Bueno. Eso ya es algo.", "All right. That's something."]] }],
@@ -464,25 +466,25 @@ export const TOPICS = {
 
   // How they are, for other reasons
   spouse_hurt: {
-    group: "heart", tone: "down", about: ["de lo que le pasó a {spouse}", "what happened to {spouse}"],
+    group: "heart", tone: "grave", about: ["de lo que le pasó a {spouse}", "what happened to {spouse}"],
     ask: [["¿Por qué esa cara?", "Why the long face?"], ["¿Por qué [está/estás] triste?", "Why are you sad?"]],
     lines: [["A {spouse} le pegaron, y me duele como si hubiera sido a mí.", "Somebody hit {spouse}, and it hurts as if it had been me.", (c) => c.spouseHit], ["{spouse} se metió en una pelea, y yo todavía tengo el corazón en la mano.", "{spouse} got into a fight, and my heart is still in my mouth."], ["Cuando a {spouse} le va mal, a mí se me daña el día. Así es el matrimonio.", "When things go badly for {spouse}, my day is ruined too. That's marriage."], ["Por {spouse}. Hubo una pelea, y uno quisiera haber estado ahí.", "Because of {spouse}. There was a fight, and I wish I'd been there."]],
     more: [{ ask: [["¿Y {spouse} cómo sigue?", "How is {spouse} now?"]], lines: [["Ahí va, haciéndose {spouse:el|la} fuerte. Yo hago como que le creo.", "Getting by, playing it tough. I pretend to believe {spouse:him|her}."], ["Mejor. {spouse:Lo|La} voy a consentir con algo rico.", "Better. I'm going to spoil {spouse:him|her} with something nice to eat."], ["Con más rabia que dolor. Ya se le pasará.", "More angry than hurt. It'll pass."]] }],
   },
   fought: {
-    group: "heart", tone: "down", about: ["de la pelea con {by}", "the fight with {by}"],
+    group: "heart", tone: "grave", about: ["de la pelea con {by}", "the fight with {by}"],
     ask: [["¿Qué [le/te] pasó?", "What happened to you?"]],
     lines: [["Una pelea con {by}. Por una bobada, como todas.", "A fight with {by}. Over nothing, like all of them."], ["{by} y yo nos agarramos en plena calle. Qué pena.", "{by} and I had a fight right there in the street. How embarrassing."], ["Tuve una pelea con {by}. Y [mire/mira]: a nadie le sirvió de nada.", "I had a fight with {by}. And you know what? It did nobody any good."]],
     more: [{ ask: [["¿Y van a hacer las paces?", "Will you make up?"]], lines: [["Algún día. Por ahora, cada uno por su andén.", "Some day. For now, each on our own side of the street."], ["Si {by} saluda, yo saludo. Pero que salude primero.", "If {by} says hello, so will I. But {by} goes first."], ["Toca. Esta ciudad es muy chiquita para andar de malas.", "We'll have to. This city is too small for grudges."]] }],
   },
   loss: {
-    group: "heart", tone: "down", about: ["de {spouse}", "{spouse}"],
+    group: "heart", tone: "grave", about: ["de {spouse}", "{spouse}"],
     ask: [["¿[Lo/Te] acompaño un ratico?", "Shall I keep you company for a bit?", (c) => !c.woman], ["¿[La/Te] acompaño un ratico?", "Shall I keep you company for a bit?", (c) => c.woman]],
     lines: [["Se me fue {spouse}. La casa quedó enorme.", "I lost {spouse}. The house is huge now."], ["Gracias. Desde que no está {spouse}, el silencio hace mucho ruido.", "Thank you. Since {spouse} has been gone, the silence is very loud."], ["Sin {spouse} estoy aprendiendo a decir «yo» en vez de «{nosotros}».", "Without {spouse} I'm learning to say 'I' instead of 'we'."]],
     more: [{ ask: [["¿Cómo era {spouse}?", "What was {spouse} like?"]], lines: [["Dejaba prendida la luz de la cocina. Yo todavía la dejo.", "{spouse:He|She} always left the kitchen light on. I still do."], ["Se reía de mis chistes malos. Ahora me toca reírme sol{o|a}.", "{spouse:He|She} laughed at my bad jokes. Now I have to laugh on my own."], ["De esas personas que hacen falta a la hora del tinto.", "The kind of person you miss at coffee time."]] }],
   },
   drowned: {
-    group: "heart", tone: "down", about: ["de {gone}", "{gone}"],
+    group: "heart", tone: "grave", about: ["de {gone}", "{gone}"],
     ask: [["Supe lo de {gone}.", "I heard about {gone}."]],
     lines: [["Sí. La cuadra está más callada desde que no está {gone}.", "Yes. The street has been quieter without {gone}."], ["Todavía no me hago a la idea. Cuidado con el agua, Kino.", "I still can't believe it. Be careful near the water, Kino."], ["Uno cree que los vecinos son para siempre. A {gone} le quedé debiendo un tinto.", "You think neighbours are for ever. I still owed {gone} a coffee."]],
     more: [{ ask: [["¿Eran amigos?", "Were you friends?"]], lines: [["Más de lo que yo creía. Uno se da cuenta tarde.", "More than I thought. You find out late."], ["De saludo diario, que es una amistad muy seria.", "We said hello every day, and that's a very serious friendship."], ["Nos conocíamos los pasos. Eso es ser vecinos.", "We knew each other's footsteps. That's what neighbours are."]] }],
@@ -494,7 +496,7 @@ export const TOPICS = {
     more: [{ ask: [["¿Y quién ganó?", "And who won?"]], lines: [["Nadie. En las peleas nunca gana nadie.", "Nobody. Nobody ever wins a fight."], ["El chisme. El chisme siempre gana.", "The gossip. The gossip always wins."], ["Ni idea: cerré los ojos en lo peor.", "No idea: I shut my eyes at the worst part."]] }],
   },
   saw_accident: {
-    group: "heart", tone: "down", about: ["del atropello que vio", "the accident {he|she} saw"],
+    group: "heart", tone: "grave", about: ["del atropello que vio", "the accident {he|she} saw"],
     ask: [["¿Por qué [mira/miras] tanto la calle?", "Why do you keep looking at the road?"]],
     lines: [["Vi un atropello. Todavía me suena el frenazo.", "I saw somebody get run over. I can still hear the brakes."], ["Porque los carros de acá no perdonan. Lo vi con mis propios ojos.", "Because the cars here forgive nobody. I saw it with my own eyes."], ["Desde que vi ese atropello miro dos veces. [Hágalo/Hazlo] también.", "Since I saw that accident I look twice. You should too."]],
     more: [{ ask: [["Yo siempre paso por la cebra.", "I always use the crossing."]], lines: [["Así me gusta. Y con el semáforo a favor.", "That's what I like to hear. And with the light on your side."], ["Eso. Que los repuestos de televisor son carísimos.", "Good. Spare parts for TV sets cost a fortune."], ["[Siga/Sigue] así, que [lo/te] queremos entero.", "Keep it up. We want you in one piece."]] }],
@@ -958,8 +960,8 @@ export const TOLD = [
 // talk.mjs; here, what they would get wrong: [what is found, how they say it themselves]. Every line of identity-data goes through the test.
 export const MINE = {
   es: [
-    // a "le" that is somebody else's
-    [/que le quiten un pedazo a/, "que le quiten un pedazo a"], [/que le pongan luces a/, "que le pongan luces a"], [/echarle a la casa el piso que le falta/, "echarle a la casa el piso que le falta"], [/haberle dicho/, "haberle dicho"], [/le enseñó a manejar a su (\S+(?: \S+)*?), y todavía frena/, "le enseñé a manejar a mi $1, y todavía freno"],
+    // a "le" that is somebody else's, or theirs where the rules do not look
+    [/a contarle los chismes/, "a contarme los chismes"], [/que le quiten un pedazo a/, "que le quiten un pedazo a"], [/que le pongan luces a/, "que le pongan luces a"], [/echarle a la casa el piso que le falta/, "echarle a la casa el piso que le falta"], [/haberle dicho/, "haberle dicho"], [/le enseñó a manejar a su (\S+(?: \S+)*?), y todavía frena/, "le enseñé a manejar a mi $1, y todavía freno"],
     // verbs
     [/aunque lo niega/, "aunque lo niegue"], [/mientras cocina/, "mientras cocino"], [/mientras oye/, "mientras oigo"], [/gente que ve en/, "gente que veo en"], [/en qué va a trabajar/, "en qué voy a trabajar"], [/que tiene escondida/, "que tengo escondida"], [/(él|ella) (mism[oa]) frita/, "yo $2 frito"], [/(él|ella) (mism[oa]) prepara/, "yo $2 preparo"], [/(él|ella) (mism[oa]) hace/, "yo $2 hago"], [/(él|ella) (mism[oa]) arma/, "yo $2 armo"],
     [/donde se conocieron/, "donde nos conocimos"], [/se acuerde de (él|ella)/, "se acuerde de mí"],

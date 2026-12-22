@@ -15,7 +15,7 @@ import { createMemory } from "../game/memory.mjs";
 import { createMoney } from "../game/money.mjs";
 import { HOBBIES } from "../game/needs.mjs";
 import { createPlaces } from "../game/places.mjs";
-import { check, createTalk, MAX_LINE, MAX_OPTION, promptOf, saysOf, topicsOf } from "../game/talk.mjs";
+import { check, createTalk, MAX_LINE, MAX_OPTION, mine, promptOf, saysOf, topicsOf } from "../game/talk.mjs";
 import * as T from "../game/talk-data.mjs";
 import { loadMap } from "../tools/settle_people.mjs";
 
@@ -65,6 +65,7 @@ const HIM = /(?<!\p{L})(?:cansado|tranquilo|bravo|solo y tranquilo|dormido en|de
 const HER = /(?<!\p{L})(?:cansada|tranquila|brava|dormida en|despeinada|orgullosa|preocupada|yo misma|quieta(?=, sí))(?!\p{L})/iu;
 
 const OTHERS = new Set(["spouse", "neighbour", "gossip", "spouse_hurt", "fought"]); // these speak of somebody else too
+const T0 = at(40, 10);
 const wrongs = (p, text, lang, max, key) => {
   const out = [];
   if (!text || text.length < 2) out.push("empty");
@@ -90,6 +91,18 @@ test("the data: every story, trade, hobby and expression is there, once; names o
   for (const key of Object.keys(T.SEASON)) assert.ok(I.WORDS.map(plain).includes(key), key);
   const women = new Set(I.FIRST.f.flatMap(([, n]) => n));
   assert.deepEqual(I.FIRST.m.flatMap(([, n]) => n).filter((n) => women.has(n)), []);
+});
+
+test("what identity says of them, said by themselves: every like, worry, wish, relative, reason and food, of a man and of a woman", () => {
+  const others = /que le quiten un pedazo|que le pongan luces|echarle a la casa el piso que le falta|haberle dicho|le enseñé a manejar/, wrong = [];
+  for (const list of [I.LIKES, I.WORRIES, I.WISHES, I.RELATIVES, I.REASONS, I.FOODS]) for (const line of list) for (const [sex, name] of [["m", "Luis"], ["f", "Ana"]]) {
+    const say = (s) => s.replace(/\{(?:(\w+):)?([^{}|]*)(?:\|([^{}]*))?\}/g, (_, whose, m, f) => (f === undefined ? name : (whose ? "m" : sex) === "f" ? f : m));
+    const es = mine(say(line.es), "es"), en = mine(say(line.en), "en");
+    if (/(?<!\p{L})(?:sus?|suy[oa]s?|él|ella)(?!\p{L})/u.test(es) || (/(?<!\p{L})(?:le|se le)(?!\p{L})/u.test(es) && !others.test(es)) || /^(?:vino|tiene|es|está|trabaja|vende|cuida|cocina|bajó|subió|se|estudia|dicta|patrulla|termina|trajo) /.test(es)) wrong.push(es);
+    if (/\b(?:he|she|his|hers?|him|himself|herself|their(?! lives| birthdays))\b/.test(en) || /^(?:came|is|has|works|ends|sells|teaches|looks|cooks|brought|missed|patrols) /.test(en) || /\bmy (?:by|at|yet|things|making|in twenty)\b|\bI \w+s\b(?<!I was)/.test(en) || /\bmy$/.test(en)) wrong.push(en);
+  }
+  assert.deepEqual(wrong, []);
+  assert.deepEqual([mine("Vive del rebusque mientras le sale trabajo", "es"), mine("que sus amigos se le olviden", "es"), mine("sentarse con su mamá", "es"), mine("where nobody knows her yet", "en")], ["Vivo del rebusque mientras me sale trabajo", "que mis amigos se me olviden", "sentarme con mi mamá", "where nobody knows me yet"]);
 });
 
 test("at least three ways to say each topic in each voice, and two of its second questions", () => {
@@ -125,6 +138,38 @@ for (const [part, [name, ms, step]] of MOMENTS.entries()) test(`all ${everybody.
   }
   assert.ok(least >= 12, `only ${least}`);
   assert.deepEqual([...bad].slice(0, 25), [], `${bad.size} of them; topics ${least} at least, ${(total / everybody.length).toFixed(1)} on average`);
+});
+
+test("what they say is theirs: the topics fit who they are, and nobody is named whom they do not know", () => {
+  const c = city(at(8, 16, 30)), raw = JSON.stringify(T), names = new Set([...I.FIRST.f, ...I.FIRST.m].flatMap(([, n]) => n).filter((n) => !raw.includes(n))), strangers = [];
+  assert.ok(names.size > 200);
+  for (const p of everybody) {
+    const topics = topicsOf(p, c.ctx), keys = new Set(topics.map((x) => x.key)), has = (...list) => list.filter((k) => keys.has(k)), family = p.family.es;
+    assert.deepEqual(has("spouse", "alone", "loss"), [p.spouse === null ? "alone" : "spouse"]);
+    assert.ok(has("pet", "nopet").length <= 1 && keys.has("nopet") === (p.pet === null), `${p.id} pet`);
+    assert.deepEqual(has("job", "study", "retired", "homemaker", "seeking"), [{ work: "job", study: "study", retired: "retired", home: "homemaker", seeking: "seeking" }[p.job.kind]]);
+    assert.equal(keys.has("children"), /\((?:\d|1[0-7])\)/.test(family.replace(/[^;]*niet[^;]*/g, "")), `${p.id}: ${family}`);
+    assert.equal(keys.has("grand"), /niet[oa]/.test(family), family);
+    assert.equal(keys.has("grown"), family.includes(" aparte"), family);
+    assert.equal(has("payday", "low", "money", "oddjobs").length, 1);
+    if ((p.id % 7)) continue;
+    const { sx, sy } = sectorOf(p.id), block = ids.filter((id) => { const o = sectorOf(id); return o.sx === sx && o.sy === sy; }).map((id) => `${who(id).first} ${who(id).last} ${who(id).story.es}`).join(" ");
+    const known = `${family} ${block} ${p.story.es} ${p.spouse === null ? "" : who(p.spouse).first} ${c.money.sayHome(p).es}`;
+    for (const topic of topics) for (const { text } of saysOf(topic, "es")) for (const word of text.match(/\p{Lu}\p{Ll}+/gu) ?? []) if (names.has(word) && !known.includes(word) && !/^(film)$/.test(topic.key)) strangers.push(`${p.id} ${topic.key}: ${text}`);
+  }
+  assert.deepEqual(strangers.slice(0, 10), []);
+});
+
+test("who lost their partner speaks of them only when that is what they talk about", () => {
+  const married = everybody.filter((p) => p.spouse !== null), c = city(T0, { gone: married.map((p) => p.spouse) });
+  for (const p of married) {
+    const { first } = who(p.spouse), topics = topicsOf(p, c.ctx), about = new RegExp(`(?<!\\p{L}|San )${first}(?! \\p{Lu}| y \\p{Lu})(?!\\p{L})`, "u");
+    assert.ok(topics.some((x) => x.key === "loss") && !topics.some((x) => /^(spouse|alone|birthday_mate)/.test(x.key)));
+    for (const topic of topics) if (topic.key !== "loss" && topic.key !== "film") for (const { text } of saysOf(topic, "es")) {
+      assert.ok(!about.test(text) || p.family.es.split(first).length > 2 || topic.key === "gossip" || topic.key === "neighbour", `${topic.key}: ${text}`);
+      assert.doesNotMatch(text, /mi espos[oa]|mandamos los dos|Nos turnamos|Pagamos/i);
+    }
+  }
 });
 
 // ---- Conversations
@@ -174,7 +219,7 @@ test("everybody has whole conversations, in any mood and at any hour: 3 or 4 dif
   assert.ok(Math.max(...lengths.keys()) <= 8, [...lengths].join(" "));
 });
 
-const plainOne = everybody.find((p) => p.nerve === "brave" && p.speech.form === "usted" && p.pet && p.job.kind === "work" && p.spouse === null), shyOne = everybody.find((p) => p.nerve === "shy" && p.speech.form === "usted"), T0 = at(40, 10);
+const plainOne = everybody.find((p) => p.nerve === "brave" && p.speech.form === "usted" && p.pet && p.job.kind === "work" && p.spouse === null), shyOne = everybody.find((p) => p.nerve === "shy" && p.speech.form === "usted");
 
 test("a thread: the second question is about the same thing, then the subject can change", async () => {
   const c = city(T0), talk = talkWith(plainOne, c), turn = talk.open(), i = pickKind(turn, "topic"), { topic } = turn.options[i];
@@ -240,6 +285,19 @@ test("the afraid and the angry are won back slowly: an apology a day, and it ope
     if (next.state === "over") { denied++; assert.ok(next.after); assert.ok(!city_.memory.of(x.id).some((e) => e.what === "talked")); }
   }
   assert.ok(denied > 10 && denied < 50, `${denied} of 60 deny`);
+});
+
+test("anger that passes while they talk does not break the talk", async () => {
+  for (const p of [plainOne, shyOne]) for (const first of ["why", "calm", "sorry"]) {
+    const c = city(T0);
+    PASTS.hit(c.memory, p);
+    const talk = talkWith(p, c);
+    let turn = talk.open();
+    c.clock.ms += 3 * DAY;
+    turn = await after(talk, pickKind(turn, first));
+    while (turn.state === "open") { assert.ok(turn.line && turn.options.length >= 3); turn = await after(talk, 0); }
+    assert.ok(turn.line);
+  }
 });
 
 test("memory: what they talked about, picked up another day; never twice the same day; liking him more once a day", async () => {
@@ -424,6 +482,10 @@ test("what the player writes is only something said: cut, answered in the role, 
   const next = await other.say(`${"á".repeat(300)}\u0000`).reply;
   assert.equal(next.line, "De claves no sé, Kino. Yo de lo que sé es de tinto.");
   assert.ok(plugins.calls[0].arg.prompt.includes(`"${"á".repeat(200)}"`) && !plugins.calls[0].arg.prompt.includes("á".repeat(201)));
+  other.leave();
+  const only = city(T0), written = talkWith(plainOne, only);
+  written.open(); await written.say("Hola").reply; written.leave();
+  assert.deepEqual([only.memory.of(plainOne.id)[0].what, only.memory.feels(plainOne.id)], ["talked", 1]);
   // Who is angry does not chat because it is written.
   const cross = city(T0); PASTS.robbed(cross.memory, plainOne);
   const angry = talkWith(plainOne, cross); angry.open();

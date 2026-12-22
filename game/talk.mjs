@@ -35,6 +35,7 @@ const SAYS = 200, PATIENCE = 6000; // what the player writes, at most; the milli
 const MIN = 1000, HOUR = 60 * MIN, SENTENCE = 90, HEARD = 60; // HEARD: so many lines ago is long enough to hear one again
 const TURNS = [4, 8], AFRAID = 2, FORGIVEN = 3; // answers in a conversation; those of who is afraid or angry; those left after an apology
 const WAYS = 3; // a topic nobody can put in so many ways is not offered
+const GRIEF = new Set(["heart", "kin", "home", "kino"]); // what who is in mourning is asked about
 const REFUSES = 35; // % of the angry who do not want to talk at all
 
 const both = (es, en) => ({ es, en });
@@ -133,7 +134,7 @@ const HARMS = [["robbed", ["robbed"], 10], ["hit", ["hit"], 8], ["fight", ["lost
 const HELLO = [[5, "Buenas noches", "Good evening"], [12, "Buenos días", "Good morning"], [19, "Buenas tardes", "Good afternoon"], [24, "Buenas noches", "Good evening"]];
 const jobOf = (p) => p.job.trade?.title ?? p.job.title;
 
-export function caseOf(who, ctx) {
+function caseOf(who, ctx) {
   const ms = ctx.now(), day = Math.floor(ms / DAY), minute = Math.floor(ms % DAY / MIN), hour = minute / 60, { memory } = ctx, person = ctx.person ?? (() => null), gone = ctx.gone ?? (() => false);
   const records = memory?.records(who.id) ?? [], recent = (what, days, by) => records.find((e) => e.what === what && memory.age(e) < days * DAY && (by === undefined || by(e.by)));
   const lost = who.spouse !== null && (gone(who.spouse) || records.some((e) => e.what === "neighbour_drowned" && e.by === who.spouse));
@@ -145,19 +146,19 @@ export function caseOf(who, ctx) {
   const women = woman && mate?.sex === "f", [, helloEs, helloEn] = HELLO.find(([until]) => hour < until);
   return {
     who, ctx, person, gone, memory, records, recent, moods, ms, day, minute, hour, weekday: (day % 7 + 7) % 7, woman, form: who.speech.form, age: who.age, stratum: who.lives.stratum, zone: who.lives.key,
-    kind: who.job.kind, hours: who.job.hours, athome: who.job.at === "home", cinema: who.job.place === "cine", films: !!ctx.films?.wants(who), family, mate: lost ? null : mate, lost, married: who.spouse !== null && !lost, past: family.past, bothWomen: women,
+    kind: who.job.kind, hours: who.job.hours, athome: who.job.at === "home", cinema: who.job.place === "cine", films: !!ctx.films?.wants(who), family, mate: lost ? null : mate, partner: mate, lost, married: who.spouse !== null && !lost, past: family.past, bothWomen: women,
     pet: who.pet, dog: who.pet?.kind === "dog", cat: who.pet?.kind === "cat", feels: memory?.feels(who.id) ?? 0, harm, sore, sorryToday: today(sorry), talked: records.some((e) => e.what === "talked"),
     last: talks && { ...talks.about, today: today(talks) }, mourning: moods.some((m) => m.cause === "loss"), low: moods.some((m) => m.kind === "sad" || (!isKino(m.by) && m.kind !== "happy")), birthday: daysTo(birthdayOf(who.id), ms) === 0,
     s: {
-      hello: both(helloEs, helloEn), spouse: mate?.first, mate: mate && (mate.sex === "f" ? both("esposa", "wife") : both("esposo", "husband")), pet: who.pet?.name,
+      hello: both(helloEs, helloEn), spouse: lost ? "" : mate?.first, mate: mate && (mate.sex === "f" ? both("esposa", "wife") : both("esposo", "husband")), pet: who.pet?.name,
       barrio: centro ? both("el Centro", "the Centro") : name, in_barrio: centro ? both("en el Centro", "in the Centro") : both(`en ${name.es}`, `in ${name.en}`), of_barrio: centro ? both("del Centro", "the Centro") : both(`de ${name.es}`, name.en),
-      both: women ? "las dos" : "los dos", neither: women ? "ninguna de las dos" : "ninguno de los dos", novios: women ? "novias" : "novios", casados: women ? "casadas" : "casados", nosotros: women ? "nosotras" : "nosotros",
+      both: !mate || lost ? "" : women ? "las dos" : "los dos", neither: women ? "ninguna de las dos" : "ninguno de los dos", novios: women ? "novias" : "novios", casados: women ? "casadas" : "casados", nosotros: women ? "nosotras" : "nosotros",
     },
     sex: { spouse: mate?.sex, pet: who.pet?.sex },
   };
 }
 
-// ---- When each topic exists: { weight, fresh, facts, s: its slots, sex: of whom they name, with: what its conditions look at, lines, use: the key in TOPICS } or null
+// ---- When each topic exists: { weight, fresh, facts, s: its slots, sex: of whom they name, with: what its conditions look at, lines } or null
 
 const hobbies = new Map(HOBBIES.map((h) => [h.key, h]));
 const jobFacts = (c) => [both(`Oficio: ${c.who.job.title.es}`, `Job: ${c.who.job.title.en}`)];
@@ -172,7 +173,7 @@ function trade(c, weight) {
   };
 }
 // What identity says of them; somebody who lost their partner no longer says what speaks of them.
-const spokenOf = (c, v) => c.lost && (/espos[oa]|pareja/.test(v.es) || (c.s.spouse && v.es.includes(c.s.spouse)));
+const spokenOf = (c, v) => c.lost && (/espos[oa]|pareja/.test(v.es) || (c.partner && v.es.includes(c.partner.first)));
 const own = (key, weight) => (c) => { const v = c.who[{ like: "likes" }[key] ?? key]; return v && !spokenOf(c, v) && { weight, facts: [LABEL[key](v)], s: { [key]: myOwn(v) } }; };
 const LABEL = { worry: (v) => both(`Le preocupa ${v.es}`, `Worried about ${v.en}`), wish: (v) => both(`Quisiera ${v.es}`, `Wishes ${v.en}`), like: (v) => both(`Le gusta ${v.es}`, `Likes ${v.en}`) };
 const years = (n) => both(n === 1 ? "un año" : `${n} años`, n === 1 ? "one" : `${n}`);
@@ -254,7 +255,7 @@ const WHEN = {
   spouse_by_kino: (c) => c.mate && c.moods.some((m) => m.cause === "spouse" && m.by === "kino") && { weight: 90, fresh: true, facts: [] },
   spouse_hurt: (c) => { const m = c.mate && c.moods.find((x) => x.cause === "spouse" && x.by !== "kino"); return m && { weight: 85, fresh: true, facts: [], with: { spouseHit: m.blow } }; },
   fought: (c) => { const m = c.moods.find((x) => x.cause === "fight" && x.by !== "kino"), by = m && someone(c, m.by); return by && { weight: 85, fresh: true, facts: [], s: { by: short(by) } }; },
-  loss: (c) => c.lost && c.s.spouse && { weight: c.mourning ? 80 : 30, fresh: c.mourning, facts: [both(`Perdió a ${c.s.spouse}`, `Lost ${c.s.spouse}`)] },
+  loss: (c) => c.lost && c.partner && { weight: c.mourning ? 120 : 30, fresh: c.mourning, facts: [both(`Perdió a ${c.partner.first}`, `Lost ${c.partner.first}`)], s: { spouse: c.partner.first } },
   drowned: (c) => { const e = c.recent("neighbour_drowned", 10, (by) => by !== c.who.spouse), p = e && someone(c, e.by); return p && { weight: 55, fresh: c.memory.age(e) < DAY, facts: [both(`${short(p)} se ahogó`, `${short(p)} drowned`)], s: { gone: short(p) } }; },
   others_fight: (c) => { const e = c.recent("saw_fight", 4, (by) => by !== "kino" && by !== c.who.spouse), by = e && someone(c, e.by); return by && { weight: 55, fresh: c.memory.age(e) < DAY, facts: [both(`Vio a ${short(by)} peleando`, `Saw ${short(by)} fighting`)], s: { by: short(by) } }; },
   saw_accident: (c) => { const e = c.recent("saw_run_over", 3); return e && { weight: 45, fresh: c.memory.age(e) < DAY, facts: [] }; },
@@ -320,7 +321,7 @@ function allTopics(c) {
     const lines = again && data.again ? data.again.lines : it.lines ?? data.lines, asks = (again && data.again ? data.again.ask : data.ask).filter(([, , when]) => !when || when(own)).map(([es, en]) => [fill(es, own, 0), fill(en, own, 1)]).filter(([es, en]) => es && en);
     if (!asks.length || [0, 1].some((i) => fitting(lines, own, i).length < WAYS)) continue;
     const [es, en] = asks[Math.floor(roll(c.who.id, c.day, 220 + markOf(key) % 64) * asks.length)];
-    const luck = 0.5 + roll(c.who.id, c.day, 300 + markOf(key) % 64), stale = again && !data.again;
+    const chance = roll(c.who.id, c.day, 300 + markOf(key) % 64), luck = it.fresh ? 0.8 + 0.4 * chance : 0.5 + chance, stale = again && !data.again;
     const said = data.about.map((x, i) => fill(x, own, i));
     out.push({ key, group: data.group, ask: both(es, en), facts: it.facts.map((f) => both(fill(f.es, own, 0) ?? f.es, fill(f.en, own, 1) ?? f.en)), weight: it.weight * luck * (stale ? 0.3 : 1), fresh: !!it.fresh, about: both(said[0], said[1]), c: own, lines, more: data.more ?? [], again, tone: data.tone });
   }
@@ -398,7 +399,7 @@ export function promptOf({ who, facts, topic, before, turns, said, idea, lang })
     system: SYSTEM[es ? "es" : "en"](`${who.first} ${who.last}`, who.speech.form),
     prompt: [
       row(P.facts, facts), row(P.topic, topic), row(P.before, before),
-      turns.length && `${P.talk}:\n${turns.slice(-6).map((x) => `${x.kino ? "Kino" : who.first}: ${x.text}`).join("\n")}`,
+      turns.length && `${P.talk}:\n${turns.slice(-6).map((x) => (x.kino ? `Kino: ${JSON.stringify(x.text)}` : `${who.first}: ${x.text}`)).join("\n")}`,
       row(P.says, JSON.stringify(said)), row(P.idea, idea),
     ].filter(Boolean).join("\n"),
     schema: '{"line": "string", "options": ["string"], "mood": "string"}', language: es ? "es" : "en", maxTokens: 250,
@@ -413,7 +414,7 @@ const POLICE = { day: 360, night: 1080 }; // they work twelve hours
 export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memory = ctx.memory, lang = globalThis.kino?.device?.lang, now = ctx.now, onTurn = () => {} }) {
   const language = t({ es: "es", en: "en" }, lang), i = language === "es" ? 0 : 1, { id } = who, heard = ctx.heard ?? new Map(), city = { ...ctx, memory, now };
   let turn = { state: "over", line: null, after: null, options: [], mood: null }; // before it opens
-  let c = null, opened = 0, count = 0, limit = 0, closed = false, refused = false, wary = false, thread = null, down = !plugins?.call, asked = 0, answer = null, ended = false;
+  let c = null, opened = 0, count = 0, limit = 0, closed = false, sore = null, refused = false, wary = false, thread = null, down = !plugins?.call, asked = 0, answer = null, ended = false;
   // What was said; the topics of this conversation, with what they are called; the turn each was last offered; what has had its turn.
   const spoken = [], today = new Map(), offered = new Map(), done = new Set();
 
@@ -436,10 +437,10 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
     return text;
   }
 
-  // One of their expressions, in about four lines of ten, where it fits.
-  function season(text, tone) {
-    if (!text || roll(id, count + Math.floor(opened / HOUR), 260) > 0.4 || /(?:[»…)]|\.\.|Kino)\W*$/.test(text)) return text;
-    const words = who.speech.words.filter((w) => SEASON[w.es] && (!SEASON[w.es].tone || SEASON[w.es].tone === tone) && !done.has(w.es) && !text.toLowerCase().includes(w.es.toLowerCase()));
+  // One of their expressions, in about four lines of ten, where it fits. follows: it answers a second question, where only a name for Kino does.
+  function season(text, tone, follows = false) {
+    if (!text || tone === "grave" || roll(id, count + Math.floor(opened / HOUR), 260) > 0.4 || /(?:[»…)]|\.\.|Kino)\W*$/.test(text)) return text;
+    const words = who.speech.words.filter((w) => SEASON[w.es] && (!SEASON[w.es].tone || SEASON[w.es].tone === tone) && !(follows && ["tag", "start"].includes(SEASON[w.es].at)) && !done.has(w.es) && !text.toLowerCase().includes(w.es.toLowerCase()));
     if (!words.length) return text;
     const w = words[hash(hash(1, id, 262), count, 263) % words.length], { at } = SEASON[w.es], word = pick(w, i), mark = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
     if (at !== "voc" && /[¿?]/.test(text)) return text; // a question is not commented on
@@ -450,7 +451,7 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
   }
 
   const moodNow = () => c.moods[0]?.kind ?? null;
-  const temper = () => (closed ? c.sore : c.mourning ? "sad" : wary ? "wary" : c.low ? "sad" : c.feels >= 2 ? "warm" : "any");
+  const temper = () => (closed ? sore : c.mourning ? "sad" : wary ? "wary" : c.low ? "sad" : c.feels >= 2 ? "warm" : "any");
   const look = () => { c = caseOf(who, city); };
 
   // Is it time for them to go, and to where: { kind, own, only: true when it is no hurry } or null. A conversation is not cut before its second answer.
@@ -481,7 +482,7 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
     const out = [], add = (o) => { if (o.text && !out.some((x) => alike(x.text, o.text))) out.push(o); };
     if (closed) {
       add({ kind: "sorry", text: kino(SORRY.ask[c.harm] ?? SORRY.ask.fight) });
-      if (!done.has("why")) add({ kind: "why", text: kino(WHY.ask[c.sore]) });
+      if (!done.has("why")) add({ kind: "why", text: kino(WHY.ask[sore]) });
       if (!done.has("calm")) add({ kind: "calm", text: kino(CALM.ask) });
       add({ kind: "bye", text: kino(KINO_LEAVES) ?? fill(KINO_LEAVES[1][i], c, i) });
       return out;
@@ -491,7 +492,7 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
     if (hurt && !c.sorryToday && !done.has("sorry") && count < 2) add({ kind: "sorry", text: kino(SORRY.ask[hurt]) });
     // shortcut: later deeds go here too (buying, a coin for who needs it, telling a seeker of a post, paying for the time of who charges for it): { kind: "deed", text, ... }
     const groups = new Set(thread ? [thread.topic.group] : []), room = 3;
-    const rest = unused(c).filter((x) => !today.has(x.key) && !(c.low && x.tone === "up")), again = (x) => count - (offered.get(x.key) ?? -9) < 2; // just offered
+    const rest = unused(c).filter((x) => !today.has(x.key) && !(c.low && x.tone === "up") && !(c.mourning && (x.key === "gossip" || !GRIEF.has(x.group)))), again = (x) => count - (offered.get(x.key) ?? -9) < 2; // just offered
     for (const pass of [0, 1, 2]) for (const topic of rest) {
       if (out.length >= room) break;
       if ((pass < 1 && groups.has(topic.group)) || (pass < 2 && again(topic)) || out.some((o) => o.topic === topic)) continue;
@@ -508,8 +509,8 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
   function first() {
     const lines = (key, own) => choose(OPEN[key], own);
     if (closed) {
-      if (c.sore === "angry" && roll(id, c.day, 270) * 100 < REFUSES) { refused = true; return choose(REFUSE); }
-      return lines(c.sore === "scared" ? "scared" : `angry_${{ hit: "hit", robbed: "robbed" }[c.harm] ?? "fight"}`);
+      if (sore === "angry" && roll(id, c.day, 270) * 100 < REFUSES) { refused = true; return choose(REFUSE); }
+      return lines(sore === "scared" ? "scared" : `angry_${{ hit: "hit", robbed: "robbed" }[c.harm] ?? "fight"}`);
     }
     if (c.mourning) return lines("mourning");
     if (wary) return lines("wary");
@@ -538,19 +539,22 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
       line = season(choose(topic.lines, topic.c), topic.tone);
     } else if (o.kind === "more") {
       const m = furtherOf(topic)[thread.step++];
-      line = season(choose(m.lines, topic.c, m.fixed), topic.tone === "up" ? null : topic.tone); // a cheer goes with what they like, not with what follows
+      line = season(choose(m.lines, topic.c, m.fixed), topic.tone, true);
     } else if (o.kind === "why" || o.kind === "calm") {
       done.add(o.kind);
-      line = choose(o.kind === "why" ? WHY[c.sore ?? "angry"][{ hit: "hit", robbed: "robbed" }[c.harm] ?? "fight"] : CALM[c.sore ?? "angry"]);
+      line = choose(o.kind === "why" ? WHY[sore][{ hit: "hit", robbed: "robbed" }[c.harm] ?? "fight"] : CALM[sore]);
     } else if (o.kind === "sorry") {
       done.add("sorry");
-      const how = closed ? c.sore : "wary", no = closed && c.sore === "angry" && (refused || roll(id, c.day, 274) < 0.3);
+      const how = closed ? sore : "wary", no = closed && sore === "angry" && (refused || roll(id, c.day, 274) < 0.3);
       memory?.note(id, "apologised", whereOf(city.here));
       line = choose(no ? SORRY.no : SORRY[how]);
       if (no) over = true;
       else if (closed) { closed = false; wary = true; limit = count + FORGIVEN; }
       look();
-    } else line = choose(closed ? NOT_NOW : DODGE);
+    } else {
+      done.add("free");
+      line = choose(closed ? NOT_NOW : DODGE);
+    }
     if (!over && count >= 2) time = due();
     if (count >= limit || (time && !time.only)) over = true;
     let next = over ? [] : options(), after = null;
@@ -589,8 +593,8 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
     if (turn.state === "over") finish();
     const tell = answer;
     answer = null;
-    onTurn(turn);
     tell?.(turn);
+    onTurn(turn);
     return turn;
   }
   // Kino says something: at once "thinking", and the answer when it is there.
@@ -614,7 +618,7 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
   function finish() {
     if (ended) return;
     ended = true;
-    if (!memory || !today.size || closed) return;
+    if (!memory || closed || !(today.size || done.has("free"))) return;
     const last = c.last ?? { topics: [], old: [] }, topics = [...new Set([...today.keys(), ...(last.today ? last.topics : [])])];
     const old = [...new Set([...(last.today ? [] : last.topics), ...last.old])].filter((key) => !topics.includes(key));
     memory.note(id, "talked", whereOf(city.here), "kino", { topics, line: sentence([...today.values()]), old });
@@ -634,8 +638,9 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
       if (opened) return turn;
       look();
       opened = c.ms || 1;
-      closed = !!c.sore && !c.sorryToday;
-      wary = !closed && (!!c.sore || c.feels < 0 || c.moods.some((m) => m.cause === "spouse" && m.by === "kino"));
+      ({ sore } = c); // as they are when it begins: it may pass while they talk
+      closed = !!sore && !c.sorryToday;
+      wary = !closed && (!!sore || c.feels < 0 || c.moods.some((m) => m.cause === "spouse" && m.by === "kino"));
       const chatty = who.traits.some((x) => x.en === "talkative" || x.en === "fond of gossip"), quiet = who.nerve === "shy" || who.traits.some((x) => x.en === "quiet");
       limit = closed ? AFRAID : Math.min(TURNS[1], TURNS[0] + Math.floor(roll(id, c.day, 276) * 3) + (quiet ? 0 : 1) + (chatty ? 1 : 0) + (c.feels > 0 ? 1 : 0));
       const line = first(), next = options(), over = !next.some((o) => o.kind !== "bye");
