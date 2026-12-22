@@ -10,7 +10,7 @@ import { buildSignals } from "../game/signals.mjs";
 import { headCorner } from "../game/light-cull.mjs";
 import { CANVAS, CENTRO, CITY_AT, OLD } from "./layout.mjs";
 
-const ASPHALT = 0, SIDEWALK = 1, CROSSWALK = 3, TREES = 6, LOT = 7;
+const ASPHALT = 0, SIDEWALK = 1, GRASS = 2, CROSSWALK = 3, WATER = 4, PLAZA = 5, TREES = 6, LOT = 7;
 const SIDES = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 // The whole numbering: calles grow to the left, from the city's first one on the right; carreras grow downwards, from its first one
 // at the top. An avenue uses up the number of its place. ring: what the sides of the Circunvalar count as at a crossing.
@@ -184,8 +184,30 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
   };
   // the cells just outside side `f` of a building
   const beside = (b, f) => SIDES[f][0] ? range(b.y, b.y + b.h).map((r) => [f === "w" ? b.x - 1 : b.x + b.w, r]) : range(b.x, b.x + b.w).map((c) => [c, f === "n" ? b.y - 1 : b.y + b.h]);
-  const jobs = []; // one per plate: {raw metres, even side, head, set}
-  const address = (b, s, [x, y], set, late = false) => { // [x, y]: the door in cells; late: built later, takes what is left
+  // Where one stands before a house's painted door: the walkway straight ahead over the front garden, or by a short way round.
+  const doorstep = (b, front, garage) => {
+    const dy = SIDES[front][1], open = (c, r) => inMap(c, r) && !bld[at(c, r)] && ground[at(c, r)] !== WATER, tread = (c, r) => open(c, r) && [SIDEWALK, GRASS, PLAZA].includes(ground[at(c, r)]);
+    const col = Math.floor(b.x + b.w / (garage ? 4 : 2)), row = dy > 0 ? b.y + b.h : b.y - 1;
+    for (let r = row, k = 0; k < 5 && open(col, r); k++, r += dy) if (tread(col, r)) return [col, r];
+    if (!open(col, row)) return null;
+    const ways = [[col, row, 0]], seen = new Set([at(col, row)]);
+    for (const [c, r, far] of ways) {
+      if (tread(c, r)) return [c, r];
+      if (far < 5) for (const [x, y] of [[c, r + dy], [c - 1, r], [c + 1, r], [c, r - dy]]) if (open(x, y) && !seen.has(at(x, y))) { seen.add(at(x, y)); ways.push([x, y, far + 1]); }
+    }
+    return null;
+  };
+  // the streets whose cells lie nearest to that spot, by name: the alley it is in, else those whose sidewalk it is
+  const nearStreets = (c, r) => {
+    const found = new Map();
+    for (let d = 0; d < 8 && !found.size; d++) for (let y = r - d; y <= r + d; y++) for (let x = c - d; x <= c + d; x++) {
+      const i = at(x, y), list = alley.has(i) ? [...runs.filter((q) => q.cells.includes(i)), owner.get(i)] : road(x, y) ? under(x, y) : [];
+      for (const s of list) if (!found.has(s.name)) found.set(s.name, s);
+    }
+    return found;
+  };
+  const jobs = []; // one per plate: {late, raw metres, even side, head, set}
+  const address = (b, s, [x, y], set, late = 0) => { // [x, y]: the door in cells; late: later ones never take a number from an older plate: 1 the corrected ones, 2 the towers
     const even = s.flat ? b.y + b.h / 2 > s.y + s.h / 2 : b.x + b.w / 2 < s.x + s.w / 2; // below a flat one (west), left of the others (north)
     if (s.along !== undefined) { // numbered along the street from its start
       const t = s.flat ? x - s.x : y - s.y, len = s.flat ? s.w : s.h; // along a course the corners are the centres of their 2x2
@@ -213,8 +235,12 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
     const cells = beside(b, face), [c, r] = cells[cells.length >> 1], [dx, dy] = SIDES[face];
     let k = 0; // a suburb or barrio front may look over a yard: go on to the walkway
     while (k < 6 && !walk(c + dx * k, r + dy * k)) k++;
-    const s = (k < 6 && onStreet(c + dx * k, r + dy * k, face)) || nearest(c, r);
-    address(b, s, dx ? [dx > 0 ? b.x + b.w : b.x, b.y + b.h / 2] : [b.x + b.w / 2, dy > 0 ? b.y + b.h : b.y], (plate) => o.properties.push(str("plate", plate)), prop(o, "style") === "tower");
+    const s = (k < 6 && onStreet(c + dx * k, r + dy * k, face)) || nearest(c, r), set = (plate) => o.properties.push(str("plate", plate));
+    // A side that touches another street's sidewalk is not where the door is: the painted one, on the front, decides.
+    const spot = doorstep(b, front, prop(o, "garage")), here = spot && nearStreets(...spot), late = prop(o, "style") === "tower" ? 2 : 0;
+    if (!here || here.has(s.name)) { address(b, s, dx ? [dx > 0 ? b.x + b.w : b.x, b.y + b.h / 2] : [b.x + b.w / 2, dy > 0 ? b.y + b.h : b.y], set, late); continue; }
+    const own = onStreet(...spot, front);
+    address(b, own && here.has(own.name) ? own : here.values().next().value, [b.x + b.w / 2, front === "s" ? b.y + b.h : b.y], set, late || 1);
   }
 
   // Doors: every lot and shop of the old city that touches a sidewalk.

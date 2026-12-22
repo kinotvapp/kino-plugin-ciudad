@@ -136,6 +136,27 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   }
   assert.ok(far <= city.moved, `${far} plates off their distance, ${city.moved} moved`);
 
+  const id = (c, r) => (ground[r * W + c] & 0xffff) - 1;
+  // the street a plate names is the one before the painted door: the alley or road nearest to the cell one steps out on
+  const owners = new Map();
+  for (const o of [...roads, ...alleys]) for (const [c, r] of cells(rect(o))) (owners.get(r * W + c) ?? owners.set(r * W + c, new Set()).get(r * W + c)).add(o.name);
+  const nearest = (c, r) => { for (let d = 0; ; d++) { const s = new Set(); for (let y = r - d; y <= r + d; y++) for (let x = c - d; x <= c + d; x++) for (const n of owners.get(y * W + x) ?? []) s.add(n); if (s.size) return s; } };
+  const open = (c, r) => !built(c, r) && id(c, r) !== 4, tread = (c, r) => open(c, r) && [1, 2, 5].includes(id(c, r));
+  const step = (o) => { // straight ahead over the front garden, else by a short way round; null where a neighbour's wall shuts the door
+    const b = rect(o), dy = prop(o, "front") === "n" ? -1 : 1, c0 = Math.floor(b.x + b.w / (prop(o, "garage") ? 4 : 2)), r0 = dy < 0 ? b.y - 1 : b.y + b.h;
+    for (let k = 0; k < 5 && open(c0, r0 + k * dy); k++) if (tread(c0, r0 + k * dy)) return [c0, r0 + k * dy];
+    let ring = open(c0, r0) ? [[c0, r0]] : [];
+    for (let k = 0, been = new Set(); k < 6 && ring.length; k++) {
+      const hit = ring.find(([c, r]) => tread(c, r));
+      if (hit) return hit;
+      ring = ring.flatMap(([c, r]) => [[c, r + dy], [c - 1, r], [c + 1, r], [c, r - dy]]).filter(([c, r]) => open(c, r) && !been.has(`${c},${r}`) && been.add(`${c},${r}`));
+    }
+    return null;
+  };
+  const wrong = [...houses.map((o) => [prop(o, "plate"), step(o)]), ...doors.map((o) => [prop(o, "plate"), [Math.floor(o.x / 32), Math.floor(o.y / 32)]])]
+    .filter(([plate, at]) => at && !nearest(...at).has(plate.split(" # ")[0])).map(([plate, at]) => `${plate} at ${at}`);
+  assert.deepEqual(wrong, [], "plates of another street");
+
   // signs
   const signs = props.filter((o) => o.type === "sign");
   const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
