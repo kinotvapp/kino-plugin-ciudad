@@ -26,7 +26,7 @@ export const crookedOf = (id, seed) => hash(seed, id, 60) % 100 < CROOKED;
  *  the free cell before its door; money: people.money; stop(p): let go of somebody (fight.reset, brawls.stop) so that they can be taken;
  *  tell(what, person, by) as in fight.mjs. */
 export function createPolice({ officers, citizens, see, seed = 1, tell = () => {}, money, station, stop = () => {}, tile = 32,
-  summon = (id, x, y, by) => { const p = find(id) ?? citizens.arrive(id, x, y); if (p) citizens.hold(p, by); return !!p; } }) {
+  summon = null }) {
   let state = "calm", heat = 0, heatMs = 0, now = 0, clockMs = 0, offer = null, say = null, calls = 0;
   let comeMs = 0, unseen = 0, lookMs = 0, chaseMs = 0, shoutMs = 0, sent = 0, scene = { x: 0, y: 0 };
   let job = null; // the angry one being taken away
@@ -46,6 +46,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return citizens.at(i);
     return null;
   };
+  summon ??= (id, x, y, by) => { const p = find(id) ?? citizens.arrive(id, x, y); if (p) citizens.hold(p, by); return !!p; }; // presence.mjs's in the game
   const isOfficer = (id) => crew.some((m) => m.id === id) || job?.cop?.id === id || officers().some((o) => o.id === id);
 
   // The way to a point: the cost of every cell around it, sidewalk and crosswalk 1, road 3 (they cross when it pays).

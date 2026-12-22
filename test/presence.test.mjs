@@ -777,10 +777,10 @@ test("who gives way: whoever only fills the streets first, never somebody walkin
 });
 
 test("summon: brought to a point out of view, never twice; let go, they go on with their day from there", () => {
-  const work = shop(125);
+  const work = shop(120);
   const g = world({ 1: [indoors("sleep", house(20), -600, 600)], 2: [stage("work", work, -600, 600)] });
   g.run(1000);
-  const p = at(120);
+  const p = at(116);
   assert.equal(g.find(1), undefined);
   assert.equal(g.presence.summon(1, at(100).x, at(100).y, "story"), false, "never in view");
   assert.equal(g.presence.summon(1, p.x, p.y, "story"), true);
