@@ -4,6 +4,8 @@ export const SHEET = { w: 1024, h: 512, cols: 16, rows: 8 };
 // Kino's fight cells: cell i = dir * 5 + k (guard, punch, kick, hurt, down) at column col + i % cols, row row + i // cols.
 // dx[i]: draw cell i this many sheet px to the right (negative: left) so that Kino stands where he stood.
 export const KINO_FIGHT = { col: 5, row: 4, cols: 11, dx: [0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -11, -3, 0, 0, 0, -5, 0, 0, 0] };
+// Pigeons, facing right: stand, step, peck, wings up, wings level, wings down.
+export const PIGEON = [{ u0: 0.750000, v0: 0.875000, u1: 0.781250, v1: 0.937500 }, { u0: 0.781250, v0: 0.875000, u1: 0.812500, v1: 0.937500 }, { u0: 0.812500, v0: 0.875000, u1: 0.843750, v1: 0.937500 }, { u0: 0.843750, v0: 0.875000, u1: 0.875000, v1: 0.937500 }, { u0: 0.875000, v0: 0.875000, u1: 0.906250, v1: 0.937500 }, { u0: 0.906250, v0: 0.875000, u1: 0.937500, v1: 0.937500 }];
 export const VEHICLES = [
   { id: "taxi", kind: "car", u0: 0.314453, v0: 0.078125, u1: 0.373047, v1: 0.294922, length: 48.00, width: 25.88, weight: 4 },
   { id: "sedan-red", kind: "car", u0: 0.376953, v0: 0.078125, u1: 0.435547, v1: 0.296875, length: 48.00, width: 25.69, weight: 3 },

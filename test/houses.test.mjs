@@ -179,3 +179,8 @@ test("a jetty that runs east-west gets the turned planks, so the boards still li
   assert.equal(d.length, 8);
   assert.ok(d.every((q) => q.uv === atlas.planksV));
 });
+
+test("pigeons are not baked into the ground: they are alive (pigeons.mjs)", () => {
+  const s = houseScene([obj("pigeons", 100, 100, 0, 0)], atlas, { ...PROPS, pigeons: { w: 24, h: 20, solid: null, cells: [cell(772)] } }, O);
+  assert.deepEqual([s.decals, s.solids], [[], []]);
+});

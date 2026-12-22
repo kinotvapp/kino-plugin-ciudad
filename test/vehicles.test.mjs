@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { VEHICLES, LIGHTS, SHEET, KINO_FIGHT } from "../game/vehicles.mjs";
+import { VEHICLES, LIGHTS, SHEET, KINO_FIGHT, PIGEON } from "../game/vehicles.mjs";
 
 test("nine vehicles, unique ids, articulated bus not cut", () => {
   assert.equal(VEHICLES.length, 9);
@@ -57,11 +57,12 @@ function alphaOf(name) {
   const b = readFileSync(new URL(`../game/sprites/${name}`, import.meta.url));
   const w = b.readUInt32BE(16), h = b.readUInt32BE(20), idat = [];
   assert.deepEqual([b[24], b[25]], [8, 3], `${name} is not an 8-bit palette PNG`);
-  let trns = [];
+  let trns = [], plte;
   for (let o = 8; o < b.length; o += 12 + b.readUInt32BE(o)) {
     const type = b.toString("latin1", o + 4, o + 8), data = b.subarray(o + 8, o + 8 + b.readUInt32BE(o));
     if (type === "IDAT") idat.push(data);
     if (type === "tRNS") trns = data;
+    if (type === "PLTE") plte = data;
   }
   const raw = inflateSync(Buffer.concat(idat)), px = Buffer.alloc(w * h);
   for (let y = 0; y < h; y++) {
@@ -73,7 +74,7 @@ function alphaOf(name) {
       px[y * w + x] = raw[y * (w + 1) + 1 + x] + pred;
     }
   }
-  return { w, h, at: (x, y) => trns[px[y * w + x]] ?? 255 };
+  return { w, h, at: (x, y) => trns[px[y * w + x]] ?? 255, rgb: (x, y) => plte.subarray(px[y * w + x] * 3, px[y * w + x] * 3 + 3) };
 }
 
 // A 64 px cell: filled, off the borders, lowest pixel on the feet line (y 60).
@@ -138,4 +139,38 @@ test("Kino keeps his feet where they were when he fights", () => {
       assert.ok(Math.abs(got - idle) <= 1, `dir ${dir} pose ${k}: feet at ${got}, idle ${idle}`);
     }
   }
+});
+
+test("six 32 px pigeon cells after Kino's fight cells, filled and off their borders", () => {
+  assert.equal(PIGEON.length, 6);
+  const img = alphaOf("sheet.png");
+  PIGEON.forEach((r, i) => {
+    const x0 = r.u0 * 1024, y0 = r.v0 * 512;
+    assert.deepEqual([x0, y0, r.u1 * 1024, r.v1 * 512], [768 + i * 32, 448, 800 + i * 32, 480], `cell ${i}`);
+    let n = 0;
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      if (img.at(x0 + x, y0 + y) < 128) continue;
+      n++;
+      assert.ok(x > 0 && x < 31 && y > 0 && y < 31, `cell ${i} touches a border`);
+    }
+    assert.ok(n > 80, `cell ${i} has ${n} pixels`);
+  });
+});
+
+test("pigeons: feet on one line on the ground, the body still between the wing cells", () => {
+  const img = alphaOf("sheet.png");
+  const look = (i) => {
+    let bottom = 0, n = 0, sx = 0, sy = 0;
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      const px = 768 + i * 32 + x, py = 448 + y;
+      if (img.at(px, py) < 128) continue;
+      bottom = Math.max(bottom, y + 1);
+      const [r, g, b] = img.rgb(px, py);
+      if (r > 130 && r - b > 80 && g < r - 20) { n++; sx += x; sy += y; }
+    }
+    return { bottom, orange: [sx / n, sy / n] };
+  };
+  for (const i of [0, 1, 2]) assert.equal(look(i).bottom, 30, `cell ${i}`);
+  const [up, level, down] = [3, 4, 5].map((i) => look(i).orange); // the beak: the only orange in the air
+  for (const b of [level, down]) assert.ok(Math.hypot(b[0] - up[0], b[1] - up[1]) <= 1.2, `beak moved: ${up} -> ${b}`);
 });
