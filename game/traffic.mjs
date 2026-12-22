@@ -107,6 +107,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       // halting: told to stop, and looking for where; halted: it stands, and is a parked thing for the others; stuck: ms it has not
       // got on while halting; wake: ms until it drives on, -1 not told to; clear: it is
       // in nobody's way there; pace: its cruise, which is 0 while it stands
+      short: false, // past its line, but held off the junction
       halting: false, halted: false, stuck: 0, wake: -1, clear: false, pace: 0,
       uid: 0, // its name, a new one each time it is put on the street
     });
@@ -227,7 +228,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     for (let q = 0; q < car.ntail; q++) free(i, car.tailK[q]);
     for (let q = 0; q < car.nsw; q++) free(i, car.swK[q]);
     for (let q = car.way.a * 2; q < car.way.n * 2; q++) free(i, car.way.cells[q]);
-    car.cf = car.ct = -1; car.nres = car.ntail = car.nsw = car.way.a = car.way.n = 0; car.boxS = car.lineS = car.swC = car.go = -1;
+    car.short = false; car.cf = car.ct = -1; car.nres = car.ntail = car.nsw = car.way.a = car.way.n = 0; car.boxS = car.lineS = car.swC = car.go = -1;
   }
   // the cells a turn swings the body through go once the turn cell is behind us (only the tail may still be on it)
   function releaseSwing(car, i, force) {
@@ -299,6 +300,12 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   // whole box goes (openBox).
   function tryReserve(car, i) {
     if (car.nres >= AHEAD) return;
+    if (car.short) { // past its line, and held off the junction (elsewhere): on through it with all its cells at once, or not at all
+      const q = entryOf(car), w = q > -2 ? through(car, i, q) : null;
+      if (w && !w.open) { car.behind = true; return; }
+      car.short = false;
+      if (w) { takeBox(car, i, w); return; }
+    }
     let e = car.nres;
     while (e < AHEAD && !stopBefore(car, e)) e++;
     if (signals && e > car.nres) {
@@ -307,7 +314,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       while (e > car.nres && pathTo(car, e - 1) + half > leadAt) e--;
       if (e < AHEAD && !stopBefore(car, e)) car.blk = leadCar;
       e = bendRoom(car, i, e);
-      if (things.length && car.go < 0) { e = keepRoom(car, i, car.nres, e); e = shortOf(car, e); }
+      if (things.length && car.go < 0) e = keepRoom(car, i, car.nres, e);
     }
     if (e > car.nres) {
       const c = conflict(car, i, car.nres, e);
@@ -367,18 +374,6 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (leadAt - leadHalf - GAP < out) { car.blk = leadCar; if (leadThing) car.behind = true; return r; }
     }
     return b;
-  }
-
-  // Past its line, but not yet in the junction, and no room after it any more (elsewhere): it waits there.
-  function shortOf(car, e) {
-    for (let r = car.nres; r < e; r++) if (inJ[cellOf(car.ahead[r])] && !inJ[cellOf(r > 0 ? car.ahead[r - 1] : car.to)]) {
-      let p = r;
-      while (p + 1 < PLAN && inJ[cellOf(car.ahead[p + 1])]) p++;
-      if (thingAhead(car, pathTo(car, PLAN - 1)) - car.vehicle.length - GAP >= pathTo(car, p) + half) continue;
-      car.behind = true;
-      return r;
-    }
-    return e;
   }
 
   // Box rule: leaving stop node S (plan q - 1) needs every cell up to the junction, through it and enough after it for
@@ -1204,53 +1199,63 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (!car.halted && car.go < 0 && car.nres) { elsewhere(car, cars.indexOf(car)); beforeBend(car, cars.indexOf(car)); }
     }
   }
+  const planAt = (car, p) => (p < 0 ? car.to : car.ahead[p]);
+  // The plan index of the first node of the junction it is coming to (-1: `to`), as far as its plan goes; -2: it is in one, or there is none.
+  function entryOf(car) {
+    if (inJ[cellOf(car.from)]) return -2;
+    let q = -1;
+    while (q < PLAN && !inJ[cellOf(planAt(car, q))]) q++;
+    return q < PLAN ? q : -2;
+  }
+  // Its way through the junction entered at plan index q. good: there is room for all of it after that before the next thing that stands, and none
+  // where it swings; open: that, and nobody has a cell of it; end: the plan up to there; turn, cells: the turn's cell, and those it swings over.
+  function through(car, i, q) {
+    let last = q, turn = -1, good = true, open = true;
+    while (last + 1 < PLAN && inJ[cellOf(planAt(car, last + 1))]) last++;
+    const end = Math.min(PLAN, last + 1 + exitCells(car.vehicle)), cells = [];
+    if (thingAhead(car, pathTo(car, PLAN - 1)) - car.vehicle.length - GAP < pathTo(car, last) + half) good = false;
+    for (let r = q + 1; r <= last && turn < 0; r++) {
+      const n = car.ahead[r], b = planAt(car, r - 1);
+      if (nodes[n].dir === nodes[b].dir) continue;
+      turn = cellOf(n);
+      for (let s2 = 0; s2 < NEAR; s2++) {
+        const c = car.swing & (1 << s2) ? swept(b, n, s2) : -1;
+        if (c < 0) continue;
+        if (block[c]) good = false;
+        if (owner[c] !== 0 && owner[c] !== i + 1) open = false;
+        if (contested[c]) cells.push(c);
+      }
+    }
+    return { good, open: good && open && conflict(car, i, 0, end) < 0, end, turn, cells };
+  }
+  function takeBox(car, i, { end, turn, cells }) {
+    car.nres = end;
+    for (let r = 0; r < end; r++) claim(i, cellOf(car.ahead[r]));
+    cells.forEach((c, r) => { claim(i, c); car.swK[r] = c; });
+    car.nsw = cells.length; car.swC = turn;
+  }
   // Something has come to stand where a car that is past its line would wait with its tail in the junction, for good if it cannot go round it: it
   // takes another way out, if there is one that it can have now, or stops short of the junction.
   function elsewhere(car, i) {
-    const at = (p) => (p < 0 ? car.to : car.ahead[p]), len = car.vehicle.length, all = pathTo(car, PLAN - 1);
-    let q = -1;
-    if (inJ[cellOf(car.from)]) return;
-    while (q < car.nres && !inJ[cellOf(at(q))]) q++;
-    if (q >= car.nres) return;
-    // from plan node q on, the junction's first: the last node in it; is there room for the whole car after that?
-    const last = () => { let p = q; while (p + 1 < PLAN && inJ[cellOf(at(p + 1))]) p++; return p; };
-    const clears = () => thingAhead(car, all) - len - GAP >= pathTo(car, last()) + half;
-    // its turn there: where, over which contested cells it swings, and whether something stands on one (thing) or somebody has it (taken)
-    const turning = (end) => {
-      const t = { cell: -1, cells: [], thing: false, taken: false };
-      for (let r = q + 1; r < end && t.cell < 0; r++) {
-        const n = car.ahead[r], b = at(r - 1);
-        if (!inJ[cellOf(n)] || nodes[n].dir === nodes[b].dir) continue;
-        t.cell = cellOf(n);
-        for (let s2 = 0; s2 < NEAR; s2++) {
-          const c = car.swing & (1 << s2) ? swept(b, n, s2) : -1;
-          if (c < 0) continue;
-          t.thing ||= block[c] === 1; t.taken ||= owner[c] !== 0 && owner[c] !== i + 1;
-          if (contested[c]) t.cells.push(c);
-        }
-      }
-      return t;
-    };
-    if (clears() && !turning(car.nres).thing) return;
-    const entry = at(q), old = car.ahead.slice(), had = car.nres, move = car.move, turn = old.find((n, p) => p > q && nodes[n].dir !== nodes[entry].dir && inJ[cellOf(n)]);
+    const q = entryOf(car);
+    if (q < -1 || q >= car.nres || through(car, i, q).good) return;
+    const entry = planAt(car, q), old = car.ahead.slice(), had = car.nres, move = car.move, turn = old.find((n, p) => p > q && inJ[cellOf(n)] && nodes[n].dir !== nodes[entry].dir);
     for (const k of [0, 1, 3]) {
       const x = signals.exitOf(entry, k);
       if (k === (turn === undefined ? 0 : (nodes[turn].dir - nodes[entry].dir + 4) % 4) || x < 0 || avoid[x] & car.cls || (car.cls === HEAVY && (k === 3 || !heavyOk[x] || (k === 1 && wideTurn[entry])))) continue;
       car.move = k;
       for (let p = q + 1; p < PLAN; p++) if (p === q + 1) car.ahead[p] = pickNext(car, entry, false); else extend(car, p);
-      const p = Math.min(PLAN, last() + 1 + exitCells(car.vehicle)), t = turning(p);
-      if (!clears() || t.thing || t.taken || conflict(car, i, 0, p) >= 0) { car.ahead.set(old); continue; }
-      car.nres = p;
+      const w = through(car, i, q);
+      if (!w.open) { car.ahead.set(old); continue; }
+      car.nres = w.end;
       releaseSwing(car, i, true);
       for (let r = 0; r < had; r++) drop(car, i, cellOf(old[r]));
-      for (let r = 0; r < p; r++) claim(i, cellOf(car.ahead[r]));
-      t.cells.forEach((c, r) => { claim(i, c); car.swK[r] = c; });
-      car.nsw = t.cells.length; car.swC = t.cell;
+      takeBox(car, i, w);
       return;
     }
     car.move = move;
-    // there is none: it stops before the junction, if it still can
-    if (holdOff(car, i, q)) car.boxS = -1;
+    if (car.boxS >= 0 && holdOff(car, i, car.boxQ)) car.boxS = -1; // at its line, as if it had never had leave
+    else if (holdOff(car, i, q)) { car.boxS = -1; car.short = true; }
   }
   // The cells of the plan from node q on are given back, if the car can still stop before them.
   function holdOff(car, i, q) {
