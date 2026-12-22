@@ -3,14 +3,15 @@
 import { PER_SECTOR, hash, personId, random, sectorOf } from "./citizens.mjs";
 import { limitOf } from "./fight.mjs";
 import { LOOKS } from "./looks.mjs";
-import { ANIMALS, COATS, COLOURS, FAMOUS, FIRST, FOODS, HAS, JOBS, KIN, LAST, LIKES, PACES, PETS, POLICE, REASONS, RELATIVES, STORIES, TRAITS, WISHES, WORDS, WORRIES } from "./identity-data.mjs";
+import { ANIMALS, COATS, COLOURS, FAMOUS, FIRST, FOODS, HAS, JOBS, KIN, LAST, LIKES, PACES, PETS, POLICE, REASONS, RELATIVES, SEEKING, SOUGHT, STORIES, TRAITS, WISHES, WORDS, WORRIES } from "./identity-data.mjs";
 
+const WORKING = [20, 62]; // the ages at which people look for a job
 const GAP = 12; // years between two who are married
 const MARRY = 22, PARENT = 20, LAST_CHILD = 42; // the youngest to be married and to have a child, and a mother's oldest
 const SAME_SEX = 5; // % of the pairs of one sex who may be a couple
 const NERVE = { 100: "shy", 30: "brave", 0: "stubborn" }; // by the energy at which they give up a fight
 // Everything has dice of its own, so that nothing changes because something else did. citizens.mjs and fight.mjs have 0-15, couple() 16 and 17.
-const AGE = 18, NAME = 19, PAST = 20, YEARS = 21, KIDS = 22, GRANDKIDS = 23, PET = 24, SHIFT = 25, FORM = 26, COLOUR = 27, TALK = 28, RELATIVE = 29, HALF = 31, LINE = 32;
+const AGE = 18, NAME = 19, PAST = 20, YEARS = 21, KIDS = 22, GRANDKIDS = 23, PET = 24, SHIFT = 25, FORM = 26, COLOUR = 27, TALK = 28, RELATIVE = 29, HALF = 31, LINE = 32, SEEK = 33;
 
 const dice = (seed, id, salt) => { const p = { rng: hash(seed, id, salt) || 1 }; return (n) => random(p) % n; };
 const within = (n, [from, to]) => n >= from && n <= to;
@@ -90,7 +91,7 @@ const relative = (name) => (ages, c) => !!somebody(c, name, ages);
 const FITS = {
   age: (v, c) => within(c.age, v), s: (v, c) => within(c.zone.stratum, v), sex: (v, c) => v === c.sex,
   zone: (v, c) => v.includes(c.zone.key), at: (v, c) => v.includes(c.at.key), visitor: (v, c) => v === c.visitor, dwelling: (v, c) => v === c.dwelling,
-  outskirts: (v, c) => v === !!c.zone.outskirts, inCity: (v, c) => v === !c.at.outskirts, near: (_, c) => !HAS[c.place] || HAS[c.place].includes(c.at.key),
+  outskirts: (v, c) => v === !!c.zone.outskirts, inCity: (v, c) => v === !c.at.outskirts, near: (_, c) => c.job.where !== "home" && (!HAS[c.place] || HAS[c.place].includes(c.at.key)),
   job: (v, c) => v.some((k) => c.tags.includes(k)), nojob: (v, c) => !v.some((k) => c.tags.includes(k)),
   hours: (v, c) => v.includes(c.hours), nerve: (v, c) => v.includes(c.nerve), form: (v, c) => v === c.form, unlike: (v, c) => !c.traits.some((t) => v.includes(t.en)),
   married: (v, c) => v === c.married, past: (v, c) => v.includes(c.past), pet: (v, c) => v === c.people.pet?.[0].kind, kin: (v, c) => !!c.people[v],
@@ -172,7 +173,7 @@ function familyOf(c, home) {
  * id, look: the person, as citizens.mjs has them. home: the zone of places.mjs where they live. seen: the one where they are seen, always
  * the same (their sector's, not where they happen to be walking). house: homeOf(id), or null; its `visitor` says that seen is not home.
  * address: address(house). mate: { id, look } of whom they are married to, or null. officer: they are police; nothing else about who they
- * are changes, only what they do and talk about.
+ * are changes, only what they do and talk about. Whoever looks for a job has job.kind "seeking" and job.trade, what they know how to do.
  */
 export function whoIs({ id, look, home, seen = home, house = null, address = null, mate = null, officer = false, seed = 1 }) {
   const shared = household({ id, look }, mate, home, seed), { pet, kids } = shared;
@@ -187,7 +188,7 @@ export function whoIs({ id, look, home, seen = home, house = null, address = nul
   // Who they are: none of this depends on what they say.
   const employ = (job, place) => {
     c.job = job; c.place = place; c.hours = job.shifts[dice(seed, id, SHIFT)(job.shifts.length)];
-    c.kind = ["study", "retired", "home"].find((k) => job.tags.includes(k)) ?? "work";
+    c.kind = ["study", "retired", "home", "seeking"].find((k) => job.tags.includes(k)) ?? "work";
     c.tags = [...job.tags, c.kind];
   };
   const trade = pick(JOBS, c), form = dice(seed, id, FORM), shade = dice(seed, id, COLOUR);
@@ -200,6 +201,14 @@ export function whoIs({ id, look, home, seen = home, house = null, address = nul
   c.animal = pet ? ANIMALS.find((a) => a.key === pet.kind) : pick(ANIMALS, c);
   c.food = pick(FOODS, c);
 
+  // Of a married couple only one, the same whoever is asked, may be without a job; so that one is twice as likely to be.
+  const sought = SOUGHT[trade.key] === undefined ? trade : SOUGHT[trade.key];
+  const could = c.kind === "work" && within(age, WORKING) && sought && !["own", "street"].some((t) => trade.tags.includes(t)) && (!c.married || (c.home & 1) === c.half);
+  if (could && !officer && dice(seed, id, SEEK)(1000) < SEEKING[home.key] * (c.married ? 2 : 1)) {
+    const title = say(sought);
+    c.trade = { key: trade.key, title, place: trade.place };
+    employ({ key: "seeking", es: `busca trabajo de ${title.es}`, en: `looking for work as ${/^[aeiou](?!ni)/i.test(title.en) ? "an" : "a"} ${title.en}`, where: "home", shifts: ["none"], tags: ["seeking"] }, null);
+  }
   if (officer) employ(POLICE, HAS["police-post"].includes(seen.key) ? "police-post" : "police");
 
   // What they say.
@@ -211,7 +220,7 @@ export function whoIs({ id, look, home, seen = home, house = null, address = nul
     id, first, last, sex, age, look, visitor: c.visitor, reason: reason && say(reason),
     lives: { key: home.key, name: home.name, stratum: home.stratum, home: house?.index ?? null, with: mate ? [mate.id] : [], address },
     civil: mate ? "married" : "single", spouse: mate?.id ?? null, family, pet: pet && { kind: pet.kind, name: pet.first, sex: pet.sex, coat: { key: pet.coat.key, ...say(pet.coat) } },
-    job: { key: c.job.key, title: say(c.job), kind: c.kind, place: c.place, hours: c.hours },
+    job: { key: c.job.key, title: say(c.job), kind: c.kind, at: c.job.where, place: c.place, hours: c.hours, ...(c.trade && { trade: c.trade }) },
     traits: c.traits.map(say), nerve: c.nerve, likes: say(likes), worry: say(worry), wish: say(wish), story: say(story),
     speech: { form: c.form, words: words.map(say), pace: say(pick(PACES, c)) },
     favourites: { colour, animal: say(c.animal), food: say(c.food) },

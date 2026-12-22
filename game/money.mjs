@@ -1,10 +1,17 @@
-// Salaries, what people have at home and carry, and Kino's wallet (no DOM, no GL). Only Kino's balance and this month's
-// robberies are stored: the rest follows from who they are and the day. A money day begins at 6:00, when the robbed have
+// Salaries, rent, what people spend, have at home and carry, and Kino's wallet (no DOM, no GL). Only Kino's balance and this
+// month's robberies are stored: the rest follows from who they are, the day and what homes.json settled once. A money day begins at 6:00, when the robbed have
 // filled up again from home; a month is 30 of them and day 0, 30, 60... is pay day.
 //
-// createMoney({ storage, now, start = 20000 }), now = () => clock.ms
-//   salary(who)        per month, by the stratum of where they live. who.job.kind: "study" | "retired" | "home" | "work"
-//   savings(who)       what they have at home now: the salary on pay day, a tenth on the last day, less this month's robberies, never under that tenth
+// createMoney({ storage, now, start = 20000, tenure, person, homeOf, drowned }), now = () => clock.ms
+//   tenure: the `tenure` of homes.json. person(id) -> whoIs (cache them), homeOf: places.homeOf, drowned(id) -> bool
+//   salary(who)        per month, by the stratum of where they live. who.job.kind: "study" | "retired" | "home" | "work" |
+//                      "seeking" (no salary: odd jobs of about a third, a bit every week and never on pay day)
+//   savings(who)       what they have at home now: the month's money less rent, what they have spent (needs.mjs: meals bought,
+//                      hobbies, bus, home) and this month's robberies, never under a tenth of the salary
+//   tenure(who)        "own" | "rent" | "family"; landlordOf(who) -> id or null; tenantsOf(who) -> [whoIs]; rentIncome(who)
+//   budget(who, ms)    { salary, rent (their share), spentToday, left, daysToPay }
+//   sayHome(who), sayBudget(who, ms) -> { es, en }, the last or null
+//   missed(who, meal)  could not pay it (robbed before it, or not enough): for needs.mjs's `missed`
 //   payday(ms)         days to the next pay day, 0 on the day itself
 //   carries(who, day)  what the person (whoIs) leaves home with that money day: more after pay day, less at the end of the month
 //   has(who)           what they have now: 0 once robbed, until the next 6:00
@@ -14,18 +21,33 @@
 //                      last: { n (negative when it left), what, at } or null, for the display
 //   load(), save(leaving)  like clock.mjs
 import { hash } from "./citizens.mjs";
+import { HOBBIES, hobbyOn, mealsOf } from "./needs.mjs";
+import { PRICES, priceOf } from "./prices.mjs";
 
 const HOUR = 60000, DAY = 24 * HOUR, DAWN = 6 * HOUR, SAVE_MS = 10000, KEY = "ciudad.money";
-const BY_STRATUM = [15000, 25000, 45000, 90000, 150000, 220000], SHARE = { study: 0.4, retired: 0.7 };
-const SALARY = [1500000, 2000000, 3000000, 5500000, 9000000, 18000000], PAID = { study: 0.3, retired: 0.8 };
+const BY_STRATUM = [15000, 25000, 45000, 90000, 150000, 220000], SHARE = { study: 0.4, retired: 0.7, seeking: 0.4 };
+const SALARY = [1500000, 2000000, 3000000, 5500000, 9000000, 18000000], PAID = { study: 0.3, retired: 0.8, seeking: 1 / 3 };
+const RENT = [450000, 700000, 1100000, 1900000, 3000000, 5500000];
+const WEEKLY = [4, 11, 18, 25]; // days of the month the odd jobs have paid by: never pay day
 const STEP = 500, MONTH = 30;
 
 const dayOf = (ms) => Math.floor((ms - DAWN) / DAY);
 const monthOf = (day) => Math.floor(day / MONTH), dateOf = (day) => (day % MONTH + MONTH) % MONTH; // date: 0 is pay day
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
 const byStratum = (list, who) => list[who.lives?.stratum - 1] ?? list[0];
+const toStep = (n) => Math.round(n / STEP) * STEP;
+const seeks = (who) => who?.job?.kind === "seeking";
 
-export function createMoney({ storage, now, start = 20000 }) {
+// "700 mil", "1,1 millones".
+function amount(n) {
+  if (n < 1e6) return { es: `${Math.round(n / 1000)} mil`, en: `${Math.round(n / 1000)} thousand pesos` };
+  const m = String(Math.round(n / 1e5) / 10);
+  return { es: `${m.replace(".", ",")} ${m === "1" ? "millón" : "millones"}`, en: `${m} million pesos` };
+}
+const nameOf = (who) => `${who.first} ${who.last.split(" ")[0]}`;
+const list = (names, and) => names.join(", ").replace(/, ([^,]*)$/, ` ${and} $1`);
+
+export function createMoney({ storage, now, start = 20000, tenure: settled = {}, person = () => null, homeOf = () => null, drowned = () => false }) {
   let balance = start, last = null, dirty = false, loading = false, unread = true, savedAt = -Infinity;
   const victims = new Map(); // id -> the last robbery of the month, { at, amount }, and the month's sum
 
@@ -38,10 +60,82 @@ export function createMoney({ storage, now, start = 20000 }) {
     return Math.round(byStratum(SALARY, who) * (PAID[who.job?.kind] ?? 1) * own / 10000) * 10000;
   }
 
-  function savingsOn(who, day) {
-    const pay = salary(who), r = victims.get(who.id), toStep = (n) => Math.round(n / STEP) * STEP;
-    const left = toStep(pay * (1 - 0.9 * dateOf(day) / (MONTH - 1))) - (thisMonth(r, day) ? r.sum : 0);
-    return Math.max(toStep(pay / 10), left); // nobody stays empty until pay day
+  const mateOf = (who) => who.spouse != null ? person(who.spouse) : null;
+  const tenure = (who) => settled[who.id] === "o" ? "own" : typeof settled[who.id] === "number" ? "rent" : "family";
+
+  // The home's rent a month: by stratum and kind of home, at most half of what it earns (a third when somebody is looking).
+  function rentOfHome(who, mate = mateOf(who)) {
+    if (tenure(who) !== "rent") return 0;
+    const home = homeOf(who.id), size = home?.back ? 0.5 : home?.kind === "tower" ? 1.3 : 1;
+    const earns = salary(who) + (mate ? salary(mate) : 0);
+    return Math.floor(Math.min(byStratum(RENT, who) * size, earns / (seeks(who) || seeks(mate) ? 3 : 2)) / 10000) * 10000;
+  }
+  // Theirs of it: by what each earns; whoever is looking for work is carried by the other.
+  function rentShare(who) {
+    const mate = mateOf(who), total = rentOfHome(who, mate);
+    if (!mate || !total) return total;
+    if (seeks(who) !== seeks(mate)) return seeks(who) ? 0 : total;
+    const [a, b] = who.id < mate.id ? [who, mate] : [mate, who], first = toStep(total * salary(a) / (salary(a) + salary(b)));
+    return who === a ? first : total - first;
+  }
+
+  function landlordOf(who) {
+    if (tenure(who) !== "rent") return null;
+    const id = settled[who.id];
+    if (!drowned(id)) return id;
+    const widow = person(id)?.spouse;
+    return widow != null && !drowned(widow) ? widow : null;
+  }
+  let lets = null; // landlord as settled -> ids of their tenants
+  function tenantsOf(who) {
+    if (!lets) {
+      lets = new Map();
+      for (const [id, v] of Object.entries(settled)) if (typeof v === "number") (lets.get(v) ?? lets.set(v, []).get(v)).push(Number(id));
+    }
+    const ids = [...(lets.get(who.id) ?? []), ...(who.spouse != null && drowned(who.spouse) ? lets.get(who.spouse) ?? [] : [])];
+    const homes = new Map(); // one of each home, the lower id
+    for (const t of ids.map(person)) if (t) {
+      const key = Math.min(t.id, t.spouse ?? t.id);
+      if (!homes.has(key) || t.id === key) homes.set(key, t);
+    }
+    return [...homes.values()];
+  }
+  const rentIncome = (who) => drowned(who.id) ? 0 : tenantsOf(who).reduce((sum, t) => sum + rentOfHome(t), 0);
+
+  // What goes out on a day, up to `until`: meals bought, a hobby that costs, the bus and the rest at home.
+  function spentOn(who, day, atHome, until = Infinity) {
+    let sum = atHome;
+    const meals = mealsOf(who, day);
+    for (const m of [meals.breakfast, meals.lunch, meals.supper]) if (m.at <= until) sum += m.price;
+    const h = hobbyOn(who, day);
+    if (h && h.from <= until) {
+      const hobby = HOBBIES.find((x) => x.key === h.key);
+      sum += priceOf(hobby.place, hobby.thing, who.lives?.name?.es);
+    }
+    const kind = who.job?.kind ?? "work";
+    if ((kind === "work" || kind === "study") && (day % 7 + 7) % 7 < 5) sum += 2 * PRICES.transit.bus;
+    return sum;
+  }
+
+  // The month of somebody, worked out once and as far as it is asked: it needs no storage.
+  const months = new WeakMap();
+  function monthFor(who, day) {
+    let e = months.get(who);
+    if (!e || e.month !== monthOf(day)) {
+      const pay = salary(who), share = rentShare(who), own = 0.35 + hash(0, who.id, 43) % 401 / 1000; // 0.35 to 0.75 goes on the home
+      months.set(who, e = { month: monthOf(day), pay, share, extra: rentIncome(who), atHome: toStep(Math.max(0, pay - share) * own / MONTH), before: [0] });
+    }
+    for (let d = e.before.length; d <= dateOf(day); d++) e.before[d] = e.before[d - 1] + spentOn(who, day - dateOf(day) + d - 1, e.atHome);
+    return e;
+  }
+
+  // What is at home on a day, up to `until` of it (nothing of the day itself by default).
+  function savingsOn(who, day, until = -Infinity) {
+    const e = monthFor(who, day), date = dateOf(day), r = victims.get(who.id);
+    const earned = seeks(who) ? Math.floor(e.pay / WEEKLY.length) * WEEKLY.filter((d) => d <= date).length : e.pay;
+    const today = until === -Infinity ? 0 : spentOn(who, day, e.atHome, until);
+    const left = Math.floor((earned + e.extra - e.share - e.before[date] - today) / STEP) * STEP - (thisMonth(r, day) ? r.sum : 0);
+    return Math.max(toStep(e.pay / 10), left); // nobody stays empty until pay day
   }
 
   function carries(who, day) {
@@ -89,10 +183,61 @@ export function createMoney({ storage, now, start = 20000 }) {
     catch { dirty = true; }
   }
 
+  const payday = (ms) => (MONTH - dateOf(dayOf(ms))) % MONTH;
+  const budget = (who, ms) => {
+    const day = dayOf(ms), e = monthFor(who, day);
+    return { salary: e.pay, rent: e.share, spentToday: spentOn(who, day, e.atHome, ms), left: savingsOn(who, day, ms), daysToPay: payday(ms) };
+  };
+
+  function sayHome(who) {
+    const kind = tenure(who), let_ = tenantsOf(who), parts = [];
+    if (kind === "own") parts.push({ es: "La casa es propia, gracias a Dios", en: "Owns the house, thank God" });
+    else if (kind === "family") parts.push({ es: "La casa es de la familia", en: "Lives in the family home" });
+    else {
+      const mate = mateOf(who), rent = amount(rentOfHome(who, mate)), id = landlordOf(who), l = id === null ? null : person(id);
+      parts.push({ es: mate ? `Pagan ${rent.es} de arriendo entre los dos` : `Paga ${rent.es} de arriendo`, en: mate ? `They pay ${rent.en} in rent between them` : `Pays ${rent.en} in rent` });
+      if (id === null) parts.push({ es: "La casa está en sucesión", en: "The house is tied up in an inheritance" });
+      else if (l) {
+        const she = l.sex === "f", where = l.lives.name;
+        parts.push({ es: `La casa es de ${she ? "doña" : "don"} ${nameOf(l)}, ${she ? "la" : "el"} ${where.es === "Centro" ? "del" : "de"} ${where.es}`, en: `The house is ${she ? "doña" : "don"} ${nameOf(l)}'s, from ${where.en}` });
+      }
+    }
+    const said = { es: parts.map((p) => p.es).join(". "), en: parts.map((p) => p.en).join(". ") };
+    if (let_.length) {
+      const n = let_.length, names = let_.slice(0, 3).map(nameOf), more = n - names.length;
+      said.es += `; tiene ${n === 1 ? "una casa arrendada" : `${n} casas arrendadas`}: a ${list(more ? [...names, `otras ${more}`] : names, "y")}`;
+      said.en += `; rents ${n === 1 ? "a home" : `${n} homes`} to ${list(more ? [...names, `${more} more`] : names, "and")}`;
+    }
+    return said;
+  }
+
+  function sayBudget(who, ms) {
+    if (seeks(who)) return { es: "Vive del rebusque mientras le sale trabajo", en: "Gets by on odd jobs while looking for work" };
+    const day = dayOf(ms), e = monthFor(who, day), left = savingsOn(who, day, ms);
+    if (left >= e.pay / 2) return null;
+    if (left < e.pay / 4) return { es: "Ya no me queda casi nada del sueldo", en: "There is hardly anything left of my pay" };
+    let lunches = 0;
+    for (let d = day - dateOf(day); d <= day; d++) lunches += mealsOf(who, d).lunch.price;
+    // of what they have spent out of the house: the rest at home would hide anything else
+    const out = e.before[dateOf(day)] + spentOn(who, day, e.atHome, ms) - e.atHome * (dateOf(day) + 1);
+    return lunches > out / 2 ? { es: "Ya se me fue medio sueldo en almuerzos", en: "Half my pay has gone on lunches" } : { es: "Ya se me fue medio sueldo", en: "Half my pay is already gone" };
+  }
+
   return {
     salary,
-    savings: (who) => savingsOn(who, dayOf(now())),
-    payday: (ms) => (MONTH - dateOf(dayOf(ms))) % MONTH,
+    tenure,
+    landlordOf,
+    tenantsOf,
+    rentIncome,
+    budget,
+    sayHome,
+    sayBudget,
+    missed(who, meal) {
+      const r = victims.get(who.id), day = dayOf(meal.at);
+      return !!r && dayOf(r.at) === day && meal.at >= r.at || savingsOn(who, day) < meal.price;
+    },
+    savings: (who) => savingsOn(who, dayOf(now()), now()),
+    payday,
     carries,
     has,
     robbed,

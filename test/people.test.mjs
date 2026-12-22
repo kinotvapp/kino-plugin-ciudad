@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { hash, sectorOf } from "../game/citizens.mjs";
 import { describe } from "../game/describe.mjs";
-import { HAS, JOBS, LIKES, STORIES, WISHES, WORRIES } from "../game/identity-data.mjs";
+import { HAS, JOBS, LIKES, SEEKING, STORIES, WISHES, WORRIES } from "../game/identity-data.mjs";
 import { couple, whoIs } from "../game/identity.mjs";
 import { LOOKS } from "../game/looks.mjs";
 import { createPlaces } from "../game/places.mjs";
@@ -53,6 +53,28 @@ test("somebody for every kind of street stall, and cooks, waiters and cashiers f
     const { tags } = JOBS.find((j) => j.key === key), own = [...STORIES, ...LIKES, ...WORRIES, ...WISHES].filter((l) => l.job?.some((t) => tags.includes(t) && t !== "work" && t !== "street"));
     assert.ok(own.length >= 2, `${key} has ${own.length} lines`);
   }
+});
+
+test("some have no job and look for one: more in the south, never both of a home, and nobody else changes", () => {
+  const seekers = people.filter((p) => p.job.kind === "seeking"), about = { sancristobal: 45, centro: 38, restrepo: 30, chapinero: 12, chico: 12 };
+  for (const [key, n] of Object.entries(about)) { const here = seekers.filter((p) => p.lives.key === key).length; assert.ok(Math.abs(here - n) <= Math.max(4, n / 4), `${here} in ${key}`); }
+  assert.ok(Math.abs(seekers.length - 143) <= 18, `${seekers.length} in all`);
+  for (const p of seekers) assert.notEqual(byId.get(p.spouse)?.job.kind, "seeking", `both ${p.id} and ${p.spouse}`);
+  // The same city where everybody has a job.
+  const share = { ...SEEKING };
+  for (const key in SEEKING) SEEKING[key] = 0;
+  const busy = asked.map(whoIs);
+  Object.assign(SEEKING, share);
+  people.forEach((p, i) => {
+    if (p.job.kind !== "seeking") return assert.deepEqual(p, busy[i]);
+    const who = ({ job, reason, story, likes, worry, wish, speech, ...rest }) => ({ ...rest, form: speech.form });
+    assert.deepEqual(who(p), who(busy[i]));
+    assert.equal(p.job.trade.key, busy[i].job.key);
+  });
+  asked.forEach((q) => assert.equal(whoIs({ ...q, officer: true }).job.key, "police"));
+  const own = [...STORIES, ...WORRIES, ...WISHES].filter((l) => l.job?.includes("seeking")), said = (p) => [p.story, p.worry, p.wish].map((t) => t.en);
+  assert.ok(own.length >= 10 && own.length <= 12, `${own.length} lines`);
+  assert.ok(seekers.filter((p) => said(p).some((t) => /CV|interview|first pay|start on Monday|phone|course|Mondays|bicycles|bring/.test(t))).length > seekers.length / 2);
 });
 
 test("described in both languages with what they are", () => {
