@@ -192,15 +192,18 @@ test("lawn is the grass off the paths, however far apart their points, and the c
   assert.deepEqual(rows, ["..........", ",,,,,,,,,,", ",,,,,,,,,,", "..,,,.....", "..,,,.....", ".........."]);
 });
 
-test("the bus stops where the map says, and far from there at the crosswalks of the avenues", () => {
+test("the bus stops at the crosswalks of the avenues; at a stop of the map only once a bus runs there", () => {
   // two streets along column 2 (an avenue) and column 90 (another), each crossed at row 1; a street that is no avenue at column 50
   const row = (r) => Array.from({ length: 100 }, (_, c) => c === 2 || c === 50 || c === 90 ? (r === 1 ? "X" : ".") : "w").join("");
   const { kinds } = town([0, 1, 2, 3].map(row)), avenue = (c) => ({ type: "avenida", x: c * T, y: 0, w: T, h: 4 * T }), streets = [avenue(2), { ...avenue(50), type: "calle" }, avenue(90)];
   const corners = [101, 103, 189, 191];
   assert.deepEqual(cellsOf(avenueCorners(drawn(100, 4, streets), kinds), 100), corners);
-  assert.deepEqual(cellsOf(stopsOf(drawn(100, 4, streets), kinds), 100), corners, "none on the map yet");
-  const stop = { type: "stop", layer: "transit", name: "Calle 13", ...at(10, 3), properties: { kind: "bus", lines: "B|K" } };
-  assert.deepEqual(cellsOf(stopsOf(drawn(100, 4, [...streets, stop, { ...stop, layer: "props", ...at(60, 0) }]), kinds), 100), [189, 191, 310]);
+  assert.deepEqual(cellsOf(stopsOf(drawn(100, 4, streets), kinds), 100), corners);
+  // The feeder of San Cristóbal has its stops, and no bus yet: whoever waited there would wait for ever.
+  const feeder = { type: "stop", layer: "transit", name: "Callejón El Balcón", ...at(10, 3), properties: { kind: "bus", lines: "Alimentador", wait: "9,3,2,1" } }, trunk = { ...feeder, name: "Calle 13", ...at(20, 3), properties: { kind: "transmikino", lines: "K", wait: "19,3,2,1" } };
+  const both = drawn(100, 4, [...streets, feeder, trunk]);
+  assert.deepEqual(cellsOf(stopsOf(both, kinds), 100), corners);
+  assert.deepEqual([[9, 3], [10, 3], [19, 3], [20, 3], [21, 3]].map(([c, r]) => waitsOf(both)(c, r)), [false, false, true, true, false]);
 });
 
 const map = await loadMap(), kinds = walkKindsOf(map), places = createPlaces(map, { kinds });

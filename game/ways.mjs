@@ -23,7 +23,6 @@ const { WALK, CROSS } = KIND;
 
 export const BUS_FROM = 110; // cells: nearer they walk
 export const BUS_SPEED = 2; // times as fast as people out of sight (160 units a second, 80): who saves no time by bus walks
-const CORNER_FROM = 60; // cells: with no stop of the map nearer, the bus stops at the corners of the avenues
 const DX = [0, 1, 0, -1], DY = [1, 0, -1, 0]; // south, east, north, west: half of citizens' `dir`
 // What a way costs, in half cells: each cell, more over a lawn, a street to cross (they wait), a corner. A line (a row or a column of
 // cells) costs each person up to a fifth more: they keep to one side of the street, and choose among the streets that lead there.
@@ -253,22 +252,20 @@ export function lawnOf(map, tile = 32) {
   };
 }
 
-/** waits for createWays: the cells by the stops of the map's layer `transit`. */
+/** waits for createWays: the cells by the stops of the TransmiKino. Those of other kinds have no bus yet (San Cristóbal's feeder). */
 export function waitsOf(map) {
   const cells = new Set();
-  for (const { type, properties: p } of map.objects) if (type === "stop" && p?.wait) {
+  for (const { type, properties: p } of map.objects) if (type === "stop" && p?.kind === "transmikino" && p.wait) {
     const [c0, r0, w, h] = p.wait.split(",").map(Number);
     for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) cells.add(r * map.cols + c);
   }
   return (c, r) => cells.has(r * map.cols + c);
 }
 
-/** stops for createWays: the map's own (`stop` in its layer `transit`), and corners of the avenues where those are far. kerb(x, y): does a
- *  lane for cars pass there? Where only the big buses do no buseta comes (berths of buseta.mjs). */
+/** stops for createWays, those of the busetas: corners of the avenues, and none of the map's own: the TransmiKino's are for who rides it
+ *  (riders.mjs), at the others no bus comes yet. kerb(x, y): does a lane for cars pass there? Where only the big buses do no buseta comes (berths of buseta.mjs). */
 export function stopsOf(map, kinds, kerb = () => true, tile = 32) {
-  // shortcut: not TransmiKino's stations yet: nobody waits on its platforms until people ride its buses.
-  const own = map.objects.filter((o) => o.type === "stop" && o.layer === "transit" && o.properties?.kind !== "transmikino");
-  return [...own, ...avenueCorners(map, kinds, tile).filter((p) => kerb(p.x, p.y) && own.every((s) => Math.abs(s.x - p.x) + Math.abs(s.y - p.y) > CORNER_FROM * tile))];
+  return avenueCorners(map, kinds, tile).filter((p) => kerb(p.x, p.y));
 }
 
 /** The corners at the crosswalks of the avenues. */
