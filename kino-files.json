@@ -2,8 +2,8 @@
   "files": [
     {
       "path": "game/assets/city.tmj",
-      "bytes": 641380,
-      "sha256": "95ef0347c8f9b10cd0af5bb7db711a7560fb143ec8cc159da669abc82fc5723b"
+      "bytes": 975324,
+      "sha256": "eb0b54aad85f52196f3bca9fa28bb39049f263ebd3f6c47d8ce013e6b36e1646"
     },
     {
       "path": "game/assets/city.tsj",
@@ -27,8 +27,8 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 16973,
-      "sha256": "5e83082c2d65331bb5ed81434f4b021dff2f9fb1ba6ac451621441b14346782e"
+      "bytes": 21167,
+      "sha256": "b6806740c3e9003fb5995774be5367b3488b8ec99d0424436d2cbdabd1775a5e"
     },
     {
       "path": "game/collide.mjs",
@@ -57,8 +57,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 7654,
-      "sha256": "929471d476b2d7a1081614a5967c04a2a4cca55b034ba4ee6bfc810996f375fa"
+      "bytes": 9058,
+      "sha256": "23b2353f02b780d5c672c291b64a3db0fa6c427751f958ed835e056c436a1537"
     },
     {
       "path": "game/index.html",
@@ -157,8 +157,8 @@
     },
     {
       "path": "game/props.mjs",
-      "bytes": 6533,
-      "sha256": "025779e8e3c9bc5ce719f83b2ef51b917b144b7f99fd3ea91bc835567ea9660f"
+      "bytes": 7733,
+      "sha256": "63db866e6716461f36e360f7bb11cd4aba8673c6b1df33821fc41a94d20d459f"
     },
     {
       "path": "game/res-scale.mjs",
@@ -247,8 +247,8 @@
     },
     {
       "path": "game/sprites/props.png",
-      "bytes": 227049,
-      "sha256": "29b0207f7d5c0f2bd34f617d43b775c6add8d780019f3cb812398243302e5bc7"
+      "bytes": 417847,
+      "sha256": "f37709542a9c90cadc21876f3e461cfa9ab6cf9e95b557c86d41ffa23aeac242"
     },
     {
       "path": "game/sprites/sheet.png",
