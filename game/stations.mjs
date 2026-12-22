@@ -1,5 +1,5 @@
 // TransmiKino's stations and portals (map layer `transit`, tools/transit.mjs) turned into mesh input. Pure, all static.
-const ROOF_Z = 44, ROOF_H = 4, HALL_Z = 46, HALL_H = 6, OPEN = 64, PANE_H = 20, POST = 2, WALL = 2, EDGE = 3; // OPEN: of a platform without a roof, by the turnstiles
+const ROOF_Z = 44, ROOF_H = 4, HALL_Z = 46, HALL_H = 6, OPEN = 64, PANE_H = 20, POST = 2, WALL = 2, EDGE = 3, EAVE = 7; // OPEN: of a platform without a roof, by the turnstiles
 const FLOOR_Z = 0.5, LINE_Z = 0.75, BAY = 32;
 
 /** solids: only for Kino; the glass stands on the busway's side of the edge, so the platform's own cells stay open to the people. */
@@ -8,7 +8,8 @@ export function stationScene(objects, atlas, { tile }) {
   const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
   const wall = (x0, y0, x1, y1, z1, top, side) => { box(x0, y0, x1, y1, 0, z1, top, side); solids.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); };
-  const sign = (name, x, y, z) => { const s = atlas.signLine(name); flat(x - s.w / 2, y - 6, x + s.w / 2, y + 6, z, s.uv); };
+  // 56: a short name then goes where the green plates leave a gap, as the atlas has hardly any room left
+  const sign = (name, x, y, z) => { const s = atlas.signLine(name, name.length > 9 ? undefined : 56, "#8e1717"); flat(x - s.w / 2, y - 6, x + s.w / 2, y + 6, z, s.uv); };
 
   for (const { type, name, x, y, w, h, properties: p } of objects) {
     if (type !== "station" && type !== "portal") continue;
@@ -33,11 +34,12 @@ export function stationScene(objects, atlas, { tile }) {
       for (const v of [y - WALL, y1]) {
         const [c, d] = from(tile / 2, w);
         wall(c, v, d, v + WALL, PANE_H, iron, pane);
-        for (let u = OPEN; u <= w; u += BAY) { const [i, j] = from(u - POST, u); box(i, v, j, v + POST, PANE_H, ROOF_Z, iron); }
       }
       const [c, d] = from(w, w + WALL);
       wall(c, y, d, y1, PANE_H, iron, pane);
-      roof(OPEN, w, y + 1, y1 - 1, ROOF_Z, ROOF_H, [[3, 3, yellow], [24, 3, yellow]]);
+      // narrower than the platform: whoever waits under it still shows on both sides
+      for (const v of [y + EAVE, y1 - EAVE - POST]) for (let u = OPEN; u <= w; u += BAY) { const [i, j] = from(u - POST, u); box(i, v, j, v + POST, 0, ROOF_Z, iron); }
+      roof(OPEN, w, y + EAVE, y1 - EAVE, ROOF_Z, ROOF_H, [[1, 2, yellow], [15, 2, yellow]]);
       const [i, j] = from(OPEN, w);
       sign(name, (i + j) / 2, y + h / 2, ROOF_Z + ROOF_H + 1.2);
     } else {
