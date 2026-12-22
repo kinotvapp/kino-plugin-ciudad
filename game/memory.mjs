@@ -25,16 +25,17 @@ const DROWNED_MOST = -1; // all the drownings together
 const KEY = "ciudad.memory", MAX_BYTES = 40 * 1024, SAVE_MS = 5000;
 
 const NONE = Object.freeze([]);
-const TOPICS = 24, SAID = 90; // kept of a conversation, at most: topics of that day and the length of its sentence
+const TOPICS = 48, SAID = 90; // kept of a conversation, at most: topics of that day and the length of its sentence
 const cut = (s) => typeof s === "string" && s ? s.replace(/\s+/g, " ").slice(0, 40) : null;
 // A place is kept as a name, or as its [es, en] names.
 const pack = (w) => cut(w) ?? (cut(w?.es) && cut(w?.en) ? [cut(w.es), cut(w.en)] : null);
 const offender = (by) => by === "kino" || by === null || (Number.isInteger(by) && by >= 0); // null: nobody did it
 const unpack = (w) => Array.isArray(w) ? { es: w[0], en: w[1] } : w ?? undefined;
-// What a conversation was about: { topics: [keys], line }, saved as ["key key", line].
+// What a conversation was about: { topics: [keys], line, old: [keys of other days] }, saved as ["key key", line, "key key"].
+const keys = (list) => (Array.isArray(list) ? list : []).filter((k) => typeof k === "string" && /^\w{1,20}$/.test(k)).slice(0, TOPICS);
 const about = (a) => {
-  const topics = (Array.isArray(a?.topics) ? a.topics : []).filter((k) => typeof k === "string" && /^\w{1,20}$/.test(k)).slice(0, TOPICS);
-  return topics.length ? { topics, line: typeof a.line === "string" ? a.line.replace(/\s+/g, " ").slice(0, SAID) : "" } : null;
+  const topics = keys(a?.topics);
+  return topics.length ? { topics, line: typeof a.line === "string" ? a.line.replace(/\s+/g, " ").slice(0, SAID) : "", old: keys(a.old) } : null;
 };
 const sameDay = (a, b) => Math.floor(a / DAY) === Math.floor(b / DAY);
 export const place = (e) => unpack(e.where); // of one of records()
@@ -78,7 +79,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
         if (!Array.isArray(e) || !Number.isInteger(e[0]) || !EVENTS[e[0]] || !Number.isFinite(e[1]) || !(e[2] >= 1)) continue;
         const w = e[3], by = e[4] === undefined ? "kino" : e[4]; // written only when it was not Kino
         if (!offender(by)) continue;
-        const talk = about(Array.isArray(e[5]) && typeof e[5][0] === "string" ? { topics: e[5][0].split(" "), line: e[5][1] } : null);
+        const talk = about(Array.isArray(e[5]) && typeof e[5][0] === "string" ? { topics: e[5][0].split(" "), line: e[5][1], old: typeof e[5][2] === "string" ? e[5][2].split(" ") : [] } : null);
         list.push({ what: EVENTS[e[0]], at: e[1] * 1000, n: e[2], by, where: Array.isArray(w) ? pack({ es: w[0], en: w[1] }) : pack(w), ...(talk && { about: talk }) });
       }
       if (list.length) out.set(row[0], fit(list));
@@ -94,7 +95,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
       const row = JSON.stringify([id, list.map((e) => {
         const out = [EVENTS.indexOf(e.what), Math.floor(e.at / 1000), e.n, e.where];
         if (e.by !== "kino" || e.about) out.push(e.by);
-        if (e.about) out.push([e.about.topics.join(" "), e.about.line]);
+        if (e.about) out.push([e.about.topics.join(" "), e.about.line, ...(e.about.old.length ? [e.about.old.join(" ")] : [])]);
         return out;
       })]);
       if ((bytes += size.encode(row).length + 1) >= MAX_BYTES) { forgot = true; break; }
@@ -139,7 +140,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
 
   return {
     /** by: who did it, "kino", a person's id or null for nobody; for neighbour_drowned and saw_robbery, the id of who drowned or was robbed.
-     *  talk: for "talked", what about: { topics: [keys], line }. */
+     *  talk: for "talked", what about: { topics: [keys] of the day, line, old: [keys] of other days }. */
     note(id, what, where, by = "kino", talk = null) {
       if (!FEELINGS[what] || !offender(by)) return;
       const list = people.get(id) ?? [], i = list.findIndex((e) => e.what === what && e.by === by), e = i < 0 ? { what, by, n: 0 } : list.splice(i, 1)[0];

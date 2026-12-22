@@ -319,14 +319,14 @@ test("a conversation: what about, saved small, and liking him more once a day", 
   const { m, clock, make, writes } = setup();
   clock.t = 100 * DAY + 5000;
   m.note(1, "talked", "el parque", "kino", { topics: ["pet", "wish"], line: "Habló con Kino de Toby." });
-  m.note(1, "talked", "el parque", "kino", { topics: ["pet", "wish", "food"], line: "x".repeat(200) });
+  m.note(1, "talked", "el parque", "kino", { topics: ["pet", "wish", "food"], line: "x".repeat(200), old: ["story", "<x>"] });
   assert.equal(m.feels(1), 1);
   m.note(1, "hit", "el parque", 7);
   await m.save(true);
   const again = make();
   await again.load();
   const [, talked] = again.of(1);
-  assert.deepEqual([talked.n, talked.by, talked.about.topics, talked.about.line.length], [1, "kino", ["pet", "wish", "food"], 90]);
+  assert.deepEqual([talked.n, talked.by, talked.about.topics, talked.about.line.length, talked.about.old], [1, "kino", ["pet", "wish", "food"], 90, ["story"]]);
   assert.ok(writes.at(-1).length < 260, writes.at(-1));
   clock.t += DAY; m.note(1, "talked"); // nothing new to say of it: what it was about stays
   assert.deepEqual([m.of(1)[0].n, m.of(1)[0].about.topics.length], [2, 3]);
@@ -340,5 +340,5 @@ test("a broken `about` is left out, not the event", async () => {
   }
   const { m } = setup({ storage: { get: async () => JSON.stringify({ v: 1, p: [[1, [[9, 1, 1, null, "kino", ["pet", 7]]]]] }), set: async () => {} } });
   await m.load();
-  assert.deepEqual(m.of(1)[0].about, { topics: ["pet"], line: "" });
+  assert.deepEqual(m.of(1)[0].about, { topics: ["pet"], line: "", old: [] });
 });
