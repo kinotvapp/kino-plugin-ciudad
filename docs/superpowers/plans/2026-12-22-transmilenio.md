@@ -38,4 +38,4 @@ always along the same route". Long red articulated buses on their own lanes in t
   two goes and walk into the station from there. 3-cell avenues keep id 3 across.
 - No double-parked cars and no stops of ordinary buses in the car lanes of Caracas and Carrera 30.
 - The big buses are a fixed array updated in place: x, y, angle, placed, speed, vehicle.length, vehicle.width.
-- About 6 cells long: the phone in portrait shows 12-16 cells across.
+- Length by looks: the phone (landscape) shows about 30 x 14 cells walking, 40 x 18 running; 6-9 cells read well.
