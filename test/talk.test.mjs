@@ -243,13 +243,13 @@ test("a thread: the second question is about the same thing, then the subject ca
 
 test("how they begin follows from what they feel and remember", () => {
   const start = (p, past, o = {}) => { const c = city(T0, o); past?.(c); c.clock.ms += (o.later ?? 0) * HOUR; return { turn: talkWith(p, c).open(), c }; }, is = (list, p, text, c) => {
-    const said = [...list].map((l) => l[0].replace(/\[([^/\]]*)\/[^\]]*\]/g, "$1").replace(/\{([^{}|]*)\|([^{}]*)\}/g, p.sex === "f" ? "$2" : "$1").replaceAll("{hello}", "Buenos días"));
+    const said = [...list].map((l) => l[0].replace(/\[([^/\]]*)\/[^\]]*\]/g, "$1").replace(/\{([^{}|]*)\|([^{}]*)\}/g, p.sex === "f" ? "$2" : "$1").replaceAll("{hello}", "Buenos días").replace(/\{[gG]one\}/g, p.spouse === null ? "" : who(p.spouse).first));
     assert.ok(said.includes(text), `${text}\n${said.join("\n")}`);
   };
   is([...T.OPEN.first, ...T.OPEN.kind], plainOne, start(plainOne).turn.line);
   is(T.OPEN.scared, shyOne, start(shyOne, (c) => PASTS.hit(c.memory, shyOne)).turn.line);
   const angry = start(plainOne, (c) => PASTS.robbed(c.memory, plainOne)).turn;
-  is([...T.OPEN.angry_robbed, ...T.REFUSE], plainOne, angry.line);
+  is([...T.OPEN.angry_robbed, ...T.OPEN.angry, ...T.REFUSE], plainOne, angry.line);
   assert.equal(angry.mood, "angry");
   assert.ok(!angry.options.some((o) => o.kind === "topic"), "nothing else to talk about yet");
   is(T.OPEN.proud, plainOne, start(plainOne, (c) => PASTS.won(c.memory, plainOne), { later: 24 }).turn.line);
@@ -260,7 +260,7 @@ test("how they begin follows from what they feel and remember", () => {
   is(T.OPEN.mourning, sad, start(sad, (c) => PASTS.widowed(c.memory, sad), { gone: [sad.spouse] }).turn.line);
   let refused = 0;
   const brave = everybody.filter((p) => p.nerve !== "shy").slice(0, 200);
-  for (const p of brave) { const t = start(p, (c) => PASTS.hit(c.memory, p)).turn; if (T.REFUSE.some(([es]) => t.line.includes(es.split(/[[.]/)[0]) && t.line.length < 60 && /Hoy no|nada de qué hablar|en paz, por favor/.test(t.line))) refused++; }
+  for (const p of brave) { const { c } = start(p, (o) => PASTS.hit(o.memory, p)); if (T.REFUSE.some(([es]) => es === newest(c.ctx.heard))) refused++; }
   assert.ok(refused > 35 && refused < 110, `${refused} of 200 refuse`);
 });
 
@@ -542,6 +542,47 @@ test("nor among those he has bumped into, those he knows already and those who a
   assert.ok(tv / all.length < 0.75, `${(100 * tv / all.length).toFixed(0)} % speak of the TV set`);
 });
 
+test("nor among those he has hurt and those in mourning, whoever they are and however long ago it was", () => {
+  const shy = (p) => p.nerve === "shy", bold = (p) => p.nerve !== "shy", wed = (p) => p.spouse !== null, { OPEN, REFUSE } = T;
+  const NOW = /hace un rato|mismo día|volvi[óo]|volviste|Todavía no lo creo|me cuesta hablar/, THEN = /Anoche|una noche|almohada|otra calle|hoy no me iba a asustar|Ayer|me habría dicho/;
+  for (const [past, some, lists] of [["hit", shy, [OPEN.scared]], ["robbed", shy, [OPEN.scared]], ["lost", shy, [OPEN.scared]], ["ran", shy, [OPEN.scared]], ["hit", bold, [OPEN.angry_hit, OPEN.angry, REFUSE]], ["robbed", bold, [OPEN.angry_robbed, OPEN.angry, REFUSE]], ["widowed", wed, [OPEN.mourning]]]) for (const hours of [1, 20]) {
+    const people = everybody.filter(some).slice(0, 60), c = city(T0, { gone: past === "widowed" ? people.filter((p, n) => n % 2).map((p) => p.spouse) : [] }), heard = new Map(), begun = [], own = lists.flat().map(([es]) => es);
+    for (const p of people.filter((q) => past !== "widowed" || c.gone.has(q.spouse))) {
+      c.clock.ms = T0; PASTS[past](c.memory, p); if (past === "robbed") c.money.rob(p);
+      c.clock.ms = T0 + hours * HOUR;
+      const line = talkWith(p, { ctx: { ...c.ctx, heard } }).open().line, key = newest(heard);
+      assert.ok(own.includes(key), `${past}, ${hours} h: ${key}`);
+      assert.ok(!begun.slice(-12).includes(key), `${past}, ${hours} h: ${key} again after ${begun.slice(-12).reverse().indexOf(key) + 1}`);
+      assert.doesNotMatch(line, hours === 1 ? THEN : past === "widowed" ? /^$/ : NOW, `${past}, ${hours} h`);
+      begun.push(key);
+    }
+    assert.ok(begun.length > 20, `${past} ${begun.length}`);
+  }
+});
+
+test("whoever was in a brawl with somebody else says that it is not with him", () => {
+  const c = city(T0), all = everybody.slice(0, 60).map((p) => { PASTS.fought(c.memory, p); const heard = new Map(); talkWith(p, { ctx: { ...c.ctx, heard } }).open(); return newest(heard); });
+  assert.ok(all.filter((key) => T.OPEN.brawl.some(([es]) => es === key)).length > 30);
+});
+
+test("Kino does not ask where they are going when they have just said it", () => {
+  const routines = { ...ROUTINES, stageAt: () => ({ from: 0, to: 9e9, inside: false, what: "way", start: {}, for: { what: "goal", key: "bread", place: { kind: "panaderia" } } }) };
+  let said = 0, asked = 0;
+  for (const p of everybody.filter((_, n) => n % 9 === 0)) {
+    const heard = new Map(), turn = talkWith(p, { ctx: { ...city(T0, { routines }).ctx, heard } }).open(), errand = turn.options.some((o) => o.topic?.key === "errand");
+    if (T.OPEN.doing.some(([es]) => es === newest(heard))) { said++; assert.ok(!errand, `${turn.line} ${turn.options.map((o) => o.text).join(" | ")}`); } else if (errand) asked++;
+  }
+  assert.ok(said > 100 && asked > 10, `${said} ${asked}`);
+});
+
+test("nobody asks him to come along or to their home", () => {
+  const all = [...Object.values(T.OPEN), ...Object.values(T.BYE), ...Object.values(T.GO), T.REFUSE, T.ENOUGH].flat();
+  for (const [es, en] of all) {
+    assert.doesNotMatch(es, /(?<!No me \[siga\/)(?:[Ss]ígu?[ae]me|[Vv]enga conmigo|a mi casa|\[Camine\/|[Pp]ase\/Pasa\], que|me \[sigue\/)/, es);
+    assert.doesNotMatch(en, /come (?:along|with me|in[.,!])|(?<!don't )follow me|my (?:house|home)\b(?! (?:never|is|says))/i, en);
+  }
+});
+
 test("what they are doing is in how they begin, and only what is true: sellers, dogs, the kerb, the park, the beat, their own door, two together", () => {
   const as = (stage, beside = {}, find = () => true) => {
     const said = new Set(), routines = { ...ROUTINES, stageAt: () => ({ from: 0, to: 9e9, inside: false, ...stage }) };
@@ -558,6 +599,7 @@ test("what they are doing is in how they begin, and only what is true: sellers, 
   ];
   const plain = as({ ...nobody, inside: true });
   assert.match(as(way("goal", "walk", "park"), {}, () => true), /para el parque/);
+  assert.doesNotMatch(as(way("work", undefined, "park"), {}, trade("dog-walker")), /para el parque/, "who works there is not out for a walk");
   for (const [stage, beside, find, says] of cases) { assert.match(as(stage, beside, find), says); assert.doesNotMatch(plain, says); }
   // An officer by a cart sells nothing.
   assert.doesNotMatch(as(at_("work", undefined, "stall", { sells: "hot-dogs" }), {}, trade("police")), /perros calientes|hot dogs/i);
@@ -571,10 +613,10 @@ test("what they are doing is in how they begin, and only what is true: sellers, 
 });
 
 test("every way to begin and to part can be said: both languages, both voices, both sexes, nothing missing, nothing too long, no hint of what is behind", () => {
-  const lines = [...T.OPEN.first, ...T.OPEN.kind, ...T.OPEN.doing, ...T.OPEN.known, ...T.OPEN.today, ...T.OPEN.friend, ...T.OPEN.wary, ...T.OPEN.sad, ...T.OPEN.glad, ...T.KINO_BYE, ...T.BYE.any, ...T.BYE.warm, ...T.GO.any];
+  const lines = [...T.OPEN.first, ...T.OPEN.kind, ...T.OPEN.doing, ...T.OPEN.known, ...T.OPEN.today, ...T.OPEN.friend, ...T.OPEN.wary, ...T.OPEN.sad, ...T.OPEN.glad, ...T.OPEN.scared, ...T.OPEN.angry, ...T.OPEN.angry_hit, ...T.OPEN.angry_robbed, ...T.OPEN.angry_fight, ...T.OPEN.angry_car, ...T.OPEN.still, ...T.OPEN.brawl, ...T.OPEN.mourning, ...T.REFUSE, ...T.KINO_BYE, ...T.BYE.any, ...T.BYE.warm, ...T.GO.any];
   assert.ok(T.OPEN.first.length + T.OPEN.kind.length + T.OPEN.doing.length >= 8 + 25);
   assert.equal(new Set(lines.map(([es]) => es)).size, lines.length);
-  const words = { hello: ["Buenos días", "Good morning"], goods: ["perros calientes", "hot dogs"], name: ["Maximiliana", "Maximiliana"], spouse: ["Maximiliano", "Maximiliano"], pet: ["Princesa", "Princesa"] };
+  const words = { hello: ["Buenos días", "Good morning"], goods: ["perros calientes", "hot dogs"], name: ["Maximiliana", "Maximiliana"], gone: ["Maximiliano", "Maximiliano"], spouse: ["Maximiliano", "Maximiliano"], pet: ["Princesa", "Princesa"] };
   for (const line of lines) for (const i of [0, 1]) for (const form of ["$1", "$2"]) for (const sex of ["$1", "$2"]) {
     const said = line[i].replace(/\[([^\]/]*)\/([^\]]*)\]/g, form).replace(/\{(?:\w+:)?([^{}|]*)\|([^{}]*)\}/g, sex).replace(/\{(\w+)\}/g, (_, slot) => { const w = words[slot[0].toLowerCase() + slot.slice(1)]?.[i]; assert.ok(w, `${slot} in ${line[i]}`); return w; });
     assert.doesNotMatch(said, BROKEN, line[i]);

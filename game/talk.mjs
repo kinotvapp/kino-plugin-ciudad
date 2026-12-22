@@ -162,9 +162,9 @@ function caseOf(who, ctx) {
     who, ctx, person, gone, memory, records, recent, moods, ms, at, doing, day, minute, hour, weekday: (day % 7 + 7) % 7, woman, form: who.speech.form, age: who.age, stratum: who.lives.stratum, zone: who.lives.key,
     kind: who.job.kind, hours: who.job.hours, athome: who.job.at === "home", cinema: who.job.place === "cine", films: !!ctx.films?.wants(who), family, mate: lost ? null : mate, partner: mate, lost, married: who.spouse !== null && !lost, past: family.past, bothWomen: women,
     pet: who.pet, dog: who.pet?.kind === "dog", cat: who.pet?.kind === "cat", feels: memory?.feels(who.id) ?? 0, harm, sore, sorryToday: today(sorry) && sorry.at >= last, since: Math.floor(last / DAY), sameDay: Math.floor(last / DAY) === day || ms - last < 12 * HOUR, justLost: !!loss && memory.age(loss) < 2 * DAY, byKino: !!recent("robbed", 1, isKino), broke: !!ctx.money?.robbed(who.id), talked: records.some((e) => e.what === "talked"),
-    last: talks && { ...talks.about, today: today(talks) }, mourning: moods.some((m) => m.cause === "loss"), low: moods.some((m) => m.kind === "sad" || (!isKino(m.by) && m.kind !== "happy")), birthday: daysTo(birthdayOf(who.id), ms) === 0,
+    last: talks && { ...talks.about, today: today(talks) }, mourning: moods.some((m) => m.cause === "loss"), brawled: moods.some((m) => m.cause === "fight" && !isKino(m.by) && m.kind !== "sad"), low: moods.some((m) => m.kind === "sad" || (!isKino(m.by) && m.kind !== "happy")), birthday: daysTo(birthdayOf(who.id), ms) === 0,
     s: {
-      hello: both(helloEs, helloEn), name: who.first, goods: doing.what === "work" && !doing.way && who.job.key === doing.sells && GOODS[doing.sells], spouse: lost ? "" : mate?.first, mate: mate && (mate.sex === "f" ? both("esposa", "wife") : both("esposo", "husband")), pet: who.pet?.name,
+      hello: both(helloEs, helloEn), name: who.first, gone: lost ? mate?.first : "", goods: doing.what === "work" && !doing.way && who.job.key === doing.sells && GOODS[doing.sells], spouse: lost ? "" : mate?.first, mate: mate && (mate.sex === "f" ? both("esposa", "wife") : both("esposo", "husband")), pet: who.pet?.name,
       barrio: centro ? both("el Centro", "the Centro") : name, in_barrio: centro ? both("en el Centro", "in the Centro") : both(`en ${name.es}`, `in ${name.en}`), of_barrio: centro ? both("del Centro", "the Centro") : both(`de ${name.es}`, name.en),
       both: !mate || lost ? "" : women ? "las dos" : "los dos", neither: women ? "ninguna de las dos" : "ninguno de los dos", novios: women ? "novias" : "novios", casados: women ? "casadas" : "casados", nosotros: women ? "nosotras" : "nosotros",
     },
@@ -526,13 +526,13 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
   function first() {
     const lines = (key) => begin(OPEN[key]);
     if (closed) {
-      if (c.sorryToday) return lines("still");
-      if (denies && roll(id, c.day, 270) * 100 < REFUSES) return choose(REFUSE);
-      return lines(sore === "scared" ? "scared" : `angry_${{ hit: "hit", robbed: "robbed" }[c.harm] ?? "fight"}`);
+      if (c.sorryToday) return begin(OPEN.still, OPEN.angry);
+      if (denies && roll(id, c.day, 270) * 100 < REFUSES) return begin(REFUSE, OPEN.angry);
+      return sore === "scared" ? lines("scared") : begin(OPEN[`angry_${c.harm}`] ?? OPEN.angry_fight, OPEN.angry);
     }
     if (c.mourning) return lines("mourning");
     if (wary) return lines("wary");
-    if (c.low) return lines("sad");
+    if (c.low) return begin(c.brawled ? OPEN.brawl : [], OPEN.sad);
     if (c.birthday) return lines("birthday");
     if (c.last?.today) return lines("today");
     if (c.last) {

@@ -184,7 +184,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     }
     if (r.stray) return;
     if (s.inside) { if ((r.waited += dt) > BUS_MS) walkOn(r); return; } // at a stop
-    if (r.at < now) r.at = Math.min(now, r.at + dt * HURRY); // never ahead of the clock, which stands while Kino talks // never ahead of the clock, which stands while Kino talks
+    if (r.at < now) r.at = Math.min(now, r.at + dt * HURRY); // never ahead of the clock, which stands while Kino talks
     if (r.at >= s.to) return advance(r);
     if (!nextTo(p, s.place, r.range + 4)) citizens.halt(p); // driven off: back again
     else if (tick && p.range === 1) settle(r); // keeps up with whom they are with

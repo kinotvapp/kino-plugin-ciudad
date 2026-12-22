@@ -807,6 +807,38 @@ test("somebody walking by who is tapped waits for him to press the button", asyn
   assert.ok(until(() => p.id === -1 || p.curb >= 0 || Math.hypot(p.x - from.x, p.y - from.y) > 30, 1200), "waits for ever"); // at a kerb they wait to cross
 });
 
+test("while they talk both are over the box, level with it from any side, and the eye stays above them; the card knows where Kino is", async () => {
+  const cameras = [], places = [];
+  for (const south of [true, false]) {
+    const p = await talkTo(), { gl } = __g;
+    __g.talking.stop();
+    put(p.x, p.y + (south ? -30 : 30));
+    citizens.release(p);
+    const place = card.place;
+    card.place = (...a) => { places.push([a, toView(centre().x, centre().y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 })]); place.apply(card, a); };
+    step(1);
+    tap(p);
+    step(3);
+    card.place = place;
+    if (!__g.talking.can(p.id)) continue;
+    __g.talking.start(p.id);
+    if (!__g.talking.on) continue;
+    await options();
+    const set = gl.setCamera;
+    gl.setCamera = (...a) => { cameras.push(a); set.apply(gl, a); };
+    step(90);
+    const k = centre(), at = (y) => toView(k.x, y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y, middle = (at(k.y) + at(p.y)) / 2, up = cameras.at(-1)[4];
+    assert.ok(Math.abs(middle - __g.view.viewH * (0.5 - __g.talking.lift)) < 3, `the middle of the two is at ${middle.toFixed(0)}`);
+    assert.ok(up > 40 && Math.abs(cameras.at(-1)[1] - up - k.y) < 1, `the eye is ${(cameras.at(-1)[1] - up - k.y).toFixed(0)} from him`);
+    __g.talking.stop();
+    step(120);
+    assert.ok(Math.abs(cameras.at(-1)[4]) < 1, "and comes down again");
+    gl.setCamera = set;
+  }
+  assert.ok(cameras.length > 100, "no talk");
+  assert.ok(places.length && places.every(([a, k]) => Math.abs(a[3] - k.x) < 3 && Math.abs(a[4] - k.y) < 3), "the card is not told where he is");
+});
+
 test("leaving in the middle: a pull of the stick, a blow and a hidden page all close it", async () => {
   const ways = [() => { hold(1, 0); step(3); hold(0, 0); }, () => { health.hit(5, true); step(2); }, () => { for (const f of paused) f(); step(1); for (const f of resumed) f(); }];
   for (const [n, way] of ways.entries()) {
