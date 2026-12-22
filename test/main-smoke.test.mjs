@@ -663,3 +663,38 @@ test("the people's batch is queued far to near, the animals among the people", (
   assert.ok(ys.length > 5 && ys.includes(dog.y), `${ys.length}`);
   assert.deepEqual(ys, [...ys].sort((a, b) => a - b));
 });
+
+test("a standing car: his blows show on it, its driver gets out and remembers, and it drives on when they are back", async () => {
+  await open();
+  ({ city, health, stick, clock, memory, card } = __g); ({ me, citizens, grid, dip } = city);
+  const { traffic, carhits } = city, kinds = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black"];
+  // A car whose right side is free of walls for Kino to stand at.
+  const side = (c) => ({ x: c.x - c.hy * (c.vehicle.width / 2 + 10), y: c.y + c.hx * (c.vehicle.width / 2 + 10) });
+  let car;
+  const fits = (c) => { const at = side(c); return c.placed && kinds.includes(c.vehicle.id) && Math.abs(c.hx * c.hy) < 0.01 && !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)]; };
+  assert.ok(until(() => (car = traffic.cars.find(fits)), 1200), "no car to hit");
+  car.cruise = car.speed = 0;
+  // Nobody else in the way of his blows: they would take them.
+  const beside = () => { const at = side(car); put(at.x, at.y); for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (p.id !== carhits.driver(car) && Math.hypot(p.x - at.x, p.y - at.y) < 60) { p.x += 200; } } city.fight.reset(); };
+  const quads = [], quad = __g.gl.quad;
+  __g.gl.quad = (...a) => { quads.push(a); quad(...a); };
+  for (let n = 0; n < 6 && carhits.look(car).dents < 1; n++) {
+    beside(); hold(car.hy, -car.hx); step(2); hold(0, 0); step(2);
+    city.fight.punch(); step(40);
+  }
+  assert.ok(carhits.look(car).dents >= 1, "his blows do not reach it");
+  const id = carhits.driver(car);
+  assert.ok(id >= 0 && city.people.who(id).age >= 18);
+  assert.ok(memory.of(id).some((e) => e.what === "car" && e.where));
+  assert.ok(until(() => carhits.inCar(id) === false, 300), "nobody got out");
+  quads.length = 0; step();
+  assert.ok(quads.some((a) => a[0] === car.x && a[1] === car.y && a[10] < 1), "no dents drawn");
+  assert.ok(carhits.look(car).door);
+  __g.gl.quad = quad;
+  const there = () => { let n = 0; for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) n++; return n; };
+  assert.equal(there(), 1);
+  city.fight.reset(); put(city.spawn.c * 32 + 16, city.spawn.r * 32 + 16);
+  const back = until(() => carhits.inCar(id) !== false, 3600);
+  assert.ok(back, "they never came back");
+  assert.equal(there(), 0);
+});
