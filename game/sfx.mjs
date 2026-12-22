@@ -7,7 +7,7 @@ import { sound } from "./kit/engine.mjs";
 export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~2.5 MB in memory
 const FILES = ["passby-car", "passby-bus", "passby-moto", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience"];
 /** Code-made TV and fight sounds and their lengths in seconds. */
-export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24 };
+export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24, metal: 0.3, glass: 0.4, alarm: 0.45 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
 const AMB_FADE = 0.8, DUCK = 0.3; // s; master gain while another app ducks us
 // The ambience loop's real length (manifest.json contentDuration; a test keeps them equal). A decoder that keeps the MP3
@@ -144,6 +144,8 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
 const BUBBLES = [[0.17, 420], [0.27, 560], [0.37, 480]]; // splash: start s, Hz
 // TV and fight sounds filled sample by sample (no OfflineAudioContext needed). The noise is a fixed LCG, so they are the same
 // on every load.
+const CLANG = [[523, 0.16, 0.09], [817, 0.13, 0.07], [1391, 0.1, 0.05], [2203, 0.06, 0.03]]; // Hz, how loud, s it lasts
+const SPLINTERS = [[0.03, 4100], [0.07, 5300], [0.12, 3700], [0.18, 4700], [0.25, 5900]]; // s, Hz
 function tvSound(ac, name, secs) {
   const n = Math.round(secs * SR), buf = ac.createBuffer(1, n, SR), d = buf.getChannelData(0);
   let seed = 12345, lp = 0, ph = 0, lo = 0;
@@ -194,6 +196,20 @@ function tvSound(ac, name, secs) {
       ph += 2 * Math.PI * (second ? 380 : 460) * (1 - 0.45 * Math.min(1, u)) / SR;
       lp += (noise() - lp) * 0.3;
       v = u < 1 ? (0.32 * ((ph / Math.PI) % 2 - 1) + 0.3 * lp) * Math.sin(Math.PI * u) : 0;
+    } else if (name === "metal") { // a blow on bodywork: a dull thud and a sheet that rings, out of tune with itself
+      ph += 2 * Math.PI * 140 * Math.pow(0.5, p) / SR;
+      v = 0.45 * Math.sin(ph) * Math.exp(-ts / 0.05) + 0.25 * noise() * Math.exp(-ts / 0.006);
+      for (const [hz, amp, s] of CLANG) v += amp * Math.sin(2 * Math.PI * hz * ts) * Math.exp(-ts / s);
+      v *= Math.min(1, ts / 0.002) * Math.min(1, (secs - ts) / 0.03);
+    } else if (name === "glass") { // a window cracks: a burst of hiss, then splinters
+      const x = noise();
+      lp += (x - lp) * 0.4;
+      v = 0.5 * (x - lp) * Math.exp(-ts / 0.03);
+      for (const [at, hz] of SPLINTERS) if (ts > at) v += 0.16 * Math.sin(2 * Math.PI * hz * (ts - at)) * Math.exp(-(ts - at) / 0.03);
+      v *= Math.min(1, ts / 0.002) * Math.min(1, (secs - ts) / 0.03);
+    } else if (name === "alarm") { // a parked car: two notes, one after the other
+      ph += 2 * Math.PI * (p < 0.5 ? 1150 : 820) / SR;
+      v = (0.3 * Math.sin(ph) + 0.08 * Math.sin(3 * ph)) * Math.min(1, ts / 0.01) * Math.min(1, (secs - ts) / 0.03);
     } else if (name === "flap") { // wings: four soft beats of band noise, each quieter than the one before
       const u = (p * 4) % 1, x = noise();
       lp += (x - lp) * 0.35;

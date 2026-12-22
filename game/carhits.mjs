@@ -46,7 +46,7 @@ export function driverFor(car, index, { ids, who, free, seed = 1 }) {
 
 /** traffic: { cars, halt, resume, remove }; driverOf(car): the id of who is in it, or -1: they stay in and honk; tell(what, person, by) as in
  *  fight.mjs: "car", he has dented it; bill(id): they have to pay for a repair; parked: { at(x, y) -> { id, x, y, ... } | null }, cars nobody
- *  is in; clock: { ms }, for those. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn", "door", "alarm". */
+ *  is in; clock: { ms }, for those. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
 export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = () => {}, bill = () => {}, parked = null, clock = null, seed = 1, tile = 32 }) {
   const events = [], cars = new Map(), still = new Map(); // car -> what is known of it; id of a parked one -> the same
   const spot = { x: 0, y: 0 }, door = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, star = { x: 0, y: 0 }, rest = [0, 0, 0, 0];
@@ -108,7 +108,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     if (r.id >= 0 && now > before) bill(r.id);
     if (now === 3 && !r.broken) { r.broken = true; emit("breakdown", r.car.x, r.car.y); }
     if (r.state !== IN || (!r.broken && r.car.speed >= SLOW)) return;
-    if (r.id < 0 && !r.broken) { if (r.honk <= 0) { r.honk = HONK_MS; emit("horn", r.car.x, r.car.y); } return; }
+    if (r.id < 0 && !r.broken) { if (r.honk <= 0) { r.honk = HONK_MS; emit(r.car.vehicle.kind === "heavy" ? "horn-bus" : "horn-car", r.car.x, r.car.y); } return; }
     if (stopped() >= MOST || !traffic.halt(r.car)) return;
     r.state = r.id < 0 ? LEFT : CALLED; r.ms = 0;
   }

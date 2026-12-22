@@ -75,7 +75,7 @@ test("a car takes 8 of a punch and 14 of a kick, and shows it: dents, smoke, and
   w.run(300); w.blow(2); // 54, 40, 32
   assert.deepEqual(w.hits.look(car), { dents: 2, smoke: 1, door: false });
   assert.equal(car.halted, false, "a bus stays as it is: it honks");
-  assert.ok(count(w.log, "horn") >= 1);
+  assert.ok(count(w.log, "horn-bus") >= 1);
   w.blow(4);
   assert.deepEqual(w.hits.look(car), { dents: 2, smoke: 2, door: false });
   assert.equal(count(w.log, "breakdown"), 1);
