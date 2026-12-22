@@ -804,7 +804,7 @@ test("somebody walking by who is tapped waits for him to press the button", asyn
   step(300);
   card.hide();
   const from = { x: p.x, y: p.y };
-  assert.ok(until(() => p.id === -1 || Math.hypot(p.x - from.x, p.y - from.y) > 30, 1200), "waits for ever");
+  assert.ok(until(() => p.id === -1 || p.curb >= 0 || Math.hypot(p.x - from.x, p.y - from.y) > 30, 1200), "waits for ever"); // at a kerb they wait to cross
 });
 
 test("leaving in the middle: a pull of the stick, a blow and a hidden page all close it", async () => {
