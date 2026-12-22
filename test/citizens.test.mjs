@@ -87,10 +87,12 @@ test("water: whatever its tile says and whatever stands in it, unless it is a bu
 test("cells with pumps or thin solids are closed to people, never a sidewalk or a crosswalk", () => {
   // The grid Kino collides with, built as main.js does.
   const scene = houseScene(map.objects, { roof: [], houseWalls: [], houseRoofs: [], patios: {} }, PROPS, { tile: 32, floorH: 32 });
-  const solids = [...scene.solids, ...(scene.water ?? [])]; // the lake's strips block Kino too
+  const { solids, water } = scene;
+  const wet = solidGrid(N, map.rows, 32, () => false, water); // the lake's cells; Kino walks in, people do not
   const pumps = pumpCells(map.objects, 32), layers = map.layers.filter((L) => L.type === "tilelayer");
-  const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => map.tileAt(L.name, c, r)?.properties.solid === true), solids);
-  const closed = cityKinds(map, (c, r) => touchesSolid(g, c, r));
+  const g = solidGrid(N, map.rows, 32, (c, r) => pumps.has(`${c},${r}`) || layers.some((L) => { const q = map.tileAt(L.name, c, r); return q?.properties.solid === true && q.id !== 4; }), solids);
+  const closed = cityKinds(map, (c, r) => touchesSolid(g, c, r) || touchesSolid(wet, c, r));
+  for (const q of water) assert.ok([SOLID, KIND.WATER].includes(kindAt(closed, N, q.x + q.w / 2, q.y + q.h / 2)), `water at ${q.x},${q.y}`);
   for (const q of solids) assert.equal(kindAt(closed, N, q.x + q.w / 2, q.y + q.h / 2), SOLID, `solid at ${q.x},${q.y}`);
   for (const key of pumps) { const [c, r] = key.split(",").map(Number); assert.equal(closed[r * N + c], SOLID, `pump ${key}`); }
   let parkOpen = 0, parkClosed = 0;

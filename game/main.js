@@ -13,7 +13,7 @@ import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, Z_WALK, Z_RUN, kinoDrawSize, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
 import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
-import { cityKinds, createCitizens, cellOf, mirrored } from "./citizens.mjs";
+import { cityKinds, createCitizens, cellOf, mirrored, POSE } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
 import { houseScene } from "./houses.mjs";
@@ -24,7 +24,7 @@ import { createScaler } from "./res-scale.mjs";
 import { buildLanes, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { buildSignals } from "./signals.mjs";
-import { VEHICLES, LIGHTS, PIGEON } from "./vehicles.mjs";
+import { VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { lightVisible, headCorner } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
@@ -32,8 +32,9 @@ import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 import { createSfx } from "./sfx.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents } from "./sound-events.mjs";
-import { createFistButton } from "./fight-hud.mjs";
-import { createPigeons } from "./pigeons.mjs";
+import { createFistButton, drawEnergy, toView } from "./fight-hud.mjs";
+import { createFight } from "./fight.mjs";
+import { createPigeons, createFlap } from "./pigeons.mjs";
 import { createDip } from "./water.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
@@ -50,6 +51,11 @@ globalThis.kino ??= {
 const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const LEAN = 12, MAX_CITIZENS = 64;
+// The sound of each of the fight's events, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
+const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch" };
+const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true };
+// Kino's fight cells in the sheet, by pose: guard 0, punch 1, kick 2, hurt 3, down 4.
+const FIGHT_K = { [POSE.GUARD]: 0, [POSE.PUNCH]: 1, [POSE.KICK]: 2, [POSE.HURT]: 3, [POSE.DOWN]: 4 };
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
@@ -92,10 +98,11 @@ const play = (() => {
   let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, noiseI = 0, face = null;
   const noise = [], sounds = createSoundEvents({ tile: TILE });
   // Mutated in place: Kino at his centre, what the camera shows and where people live.
-  const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false };
+  const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false, alive: true };
   const seen = { x: 0, y: 0, w: 0, h: 0 }, area = { x: 0, y: 0, w: 0, h: 0 };
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
-  const scares = [], flap = { pan0: 0, pan1: 0, gain: 0.8 }; // reused: loud things the pigeons hear, and their sound
+  // Reused: loud things the pigeons hear, a sound's place, where the foe's bar goes.
+  const scares = [], place = { pan0: 0, pan1: 0, gain: 1 }, barAt = { x: 0, y: 0 }, wings = createFlap();
   kino.app.onResume?.(() => scaler.hold());
 
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
@@ -105,7 +112,7 @@ const play = (() => {
   });
   // The fist button claims its finger before the joystick sees it.
   const canPunch = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking;
-  const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: () => sfx.play("swing") });
+  const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: () => city.fight.punch() });
   fist.layout(view.viewW, view.viewH);
   let fistShown = 0; // 0 hidden, 1 up, 2 held: what #ui last showed
   const stick = joystick({ pointers: P, side: "left", viewW: () => view.viewW, radius: 48 });
@@ -204,8 +211,9 @@ const play = (() => {
     };
     const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree });
     const dip = createDip({ rects: barrio.water });
+    const fight = createFight({ citizens, hitKino });
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
-    city = { citizens, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { citizens, fight, pigeons, dip, lights, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
@@ -213,6 +221,8 @@ const play = (() => {
     update(dt) {
       if (!city) return;
       city.clock += dt;
+      scares.length = 0;
+      const { fight } = city;
       const { me, grid, traffic, dip } = city, alive = health.phase === "alive";
       if (dip.sinking) state = walker.update(0, 0, 0, dt); // going under: no control
       else if (alive && knockLeft > 0) {
@@ -221,7 +231,8 @@ const play = (() => {
         moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, grid);
         knockLeft -= dt;
       } else if (alive) {
-        state = walker.update(stick.dx, stick.dy, stick.strength, dt);
+        const free = !fight.busy; // no walking in the middle of a blow
+        state = walker.update(free ? stick.dx : 0, free ? stick.dy : 0, free ? stick.strength : 0, dt);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, grid);
       }
       camZ = easeTo(camZ, state.running ? Z_RUN : Z_WALK, dt, 300);
@@ -250,6 +261,8 @@ const play = (() => {
         const ev = dip.update(dt, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2);
         if (ev === "splash") {
           knockLeft = 0;
+          fight.reset();
+          scares.push(kinoState); // the pigeons hear it where he was last
           sfx.play("splash"); sfx.play("zap");
           if (health.hit(dip.damage) && health.phase === "off") sfx.play("tv-static");
         } else if (ev === "back" && health.phase === "alive") {
@@ -260,6 +273,7 @@ const play = (() => {
       flashLeft -= dt; shake.update(dt);
       const offBefore = offT;
       offT = health.phase === "off" ? offT + dt : 0;
+      if (!offBefore && offT) fight.reset(); // switched off just now, by a car, a blow or the lake
       if (offBefore < OFF_MS / 2 && offT >= OFF_MS / 2) sfx.play("tv-off"); // the picture collapses as the black comes in
       fadeIn = Math.max(0, fadeIn - dt);
       const hpBefore = health.value;
@@ -271,6 +285,7 @@ const play = (() => {
         // He may be far away: move the camera now and fill the streets there, under the fade from black.
         clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
         refill = true;
+        fight.reset();
       } else if (alive && hpBefore < health.max && health.value >= health.max) sfx.play("blip");
       sounds.update(dt, sfx.muted, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state);
       for (let k = 0; k < sounds.count; k++) sfx.play(sounds.events[k].name, sounds.events[k]);
@@ -281,15 +296,17 @@ const play = (() => {
       kinoState.vx = moving ? state.vx : 0; kinoState.vy = moving ? state.vy : 0; kinoState.running = moving && state.running;
       around(seen, camZ, 48);
       around(area, Z_RUN, 128);
+      kinoState.alive = health.phase === "alive" && !dip.sinking;
       city.citizens.update(dt, kinoState, area, seen);
+      fight.update(dt, kinoState, traffic.cars);
+      for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
       if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons } = city;
       pigeons.update(dt, kinoState, scares, area);
-      if (pigeons.took >= 3 && health.phase === "alive") {
+      if (wings(dt, pigeons.took) && health.phase === "alive") {
         let sum = 0, n = 0;
         for (let i = 0; i < pigeons.count; i++) if (pigeons.list[i].flying) { sum += pigeons.list[i].x; n++; }
-        flap.pan0 = flap.pan1 = n ? Math.max(-1, Math.min(1, (sum / n - kinoState.x) / (3 * TILE))) : 0; // as the street sounds pan
-        sfx.play("flap", flap);
+        playAt("flap", n ? sum / n - kinoState.x : 0, 0.8);
       }
     },
     draw() {
@@ -332,9 +349,9 @@ const play = (() => {
       for (let i = 0; i < order.length; i++) {
         const p = order[i];
         if (p === kinoState) continue; // Kino is in the sprite batch
-        const n = cellOf(p);
-        gl.shadow(p.x, p.y + feet, shadowW, shadowH);
-        gl.person(p.x, p.y, p.z - 8, size, n % 32, n / 32 | 0, mirrored(p), LEAN);
+        const n = cellOf(p), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
+        if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH);
+        gl.person(p.x, p.y, p.z - 8, left, n % 32, n / 32 | 0, mirrored(p), LEAN);
       }
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
@@ -353,17 +370,22 @@ const play = (() => {
         }
       }
       for (let i = 0; i < pigeons.count; i++) if (pigeons.list[i].flying) drawBird(pigeons.list[i], bird);
-      if (!health.blink && afloat > 0) gl.sprite(x, y, 12, size * afloat, size * afloat, state.frame, state.dir, flashLeft > 0 ? 2.5 : 1);
+      if (!health.blink && afloat > 0) drawKino(x, y, size * afloat);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink);
-      const off = health.phase === "off" || fadeIn > 0, show = stick.active || hud || off;
+      const foe = city.fight.bar;
+      const off = health.phase === "off" || fadeIn > 0, show = stick.active || hud || off || !!foe;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) : 0;
       if (show || uiDirty || key !== lastKey || fistNow !== fistShown) {
         fistShown = fistNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
         uiDirty = show; lastKey = key;
+        if (foe) {
+          toView(foe.x, foe.y - size / 2 - 6, cam, view.viewW, view.viewH, barAt);
+          drawEnergy(ctx, barAt.x, barAt.y, city.fight.energy);
+        }
         if (off) drawSwitchOff();
         if (stick.active) stick.draw(ctx);
         fist.draw(ctx);
@@ -376,6 +398,36 @@ const play = (() => {
     markDirty() { uiDirty = true; },
   };
 
+  // A blow from the foe; false when Kino cannot be hurt now (fight.mjs).
+  function hitKino(damage) {
+    if (!health.hit(damage)) return false;
+    flashLeft = FLASH_MS;
+    shake.shake(3, 150);
+    if (health.phase === "off") sfx.play("tv-static");
+    return true;
+  }
+  // A sound from dx units to Kino's side, panned as the street sounds are.
+  function playAt(name, dx, gain) {
+    place.pan0 = place.pan1 = Math.max(-1, Math.min(1, dx / (3 * TILE)));
+    place.gain = gain;
+    sfx.play(name, place);
+  }
+  function onFight(e) {
+    const dx = e.x - kinoState.x, gain = 1 - Math.hypot(dx, e.y - kinoState.y) / (12 * TILE);
+    if (gain > 0) playAt(FIGHT_SOUND[e.type], dx, gain);
+    if (LOUD[e.type]) scares.push(e);
+    if (PUSH[e.type]) { knockVx = e.dx * PUSH[e.type]; knockVy = e.dy * PUSH[e.type]; knockLeft = KNOCK_MS; }
+    if (e.type === "kick") shake.shake(2, 120);
+  }
+  // His walking cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell, moved so that
+  // his feet stay put.
+  function drawKino(x, y, size) {
+    const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : fight.pose, dir = fight.dir >= 0 ? fight.dir : state.dir;
+    const shade = flashLeft > 0 ? 2.5 : 1;
+    if (pose === POSE.NONE) return gl.sprite(x, y, 12, size, size, state.frame, dir, shade);
+    const i = dir * 5 + FIGHT_K[pose];
+    gl.sprite(x + KINO_FIGHT.dx[i] / 64 * size, y, 12, size, size, KINO_FIGHT.col + i % KINO_FIGHT.cols, KINO_FIGHT.row + Math.floor(i / KINO_FIGHT.cols), shade);
+  }
   // Birds face right in the sheet: mirrored by swapping u.
   function drawBird(b, size) {
     const u = PIGEON[b.cell];

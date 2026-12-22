@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createPigeons } from "../game/pigeons.mjs";
+import { createPigeons, createFlap } from "../game/pigeons.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { PROPS } from "../game/props.mjs";
@@ -346,4 +346,23 @@ test("real map: 10 minutes of Kino running about the plaza, then they all settle
   for (let i = 0; i < 3600; i++) check(kino(off.x, off.y));
   assert.equal(p.count, 24);
   assert.ok(birds(p).every((b) => !b.flying), "somebody is still up");
+});
+
+test("wings are heard when 3 birds take off within 300 ms, then not again for 600 ms", () => {
+  const flap = createFlap();
+  assert.equal(flap(16, 2), false);
+  assert.equal(flap(16, 0), false);
+  assert.equal(flap(267, 1), true, "3 birds, 283 ms apart");
+  assert.equal(flap(16, 9), false, "resting");
+  assert.equal(flap(583, 9), false, "599 ms after");
+  assert.equal(flap(1, 3), true, "600 ms after");
+
+  const slow = createFlap();
+  assert.equal(slow(16, 2), false);
+  assert.equal(slow(300, 1), false, "the first two are 300 ms old");
+});
+
+test("a wave of one bird every frame is heard", () => {
+  const flap = createFlap();
+  assert.deepEqual([flap(16, 1), flap(16, 1), flap(16, 1)], [false, false, true]);
 });
