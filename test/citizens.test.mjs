@@ -1053,6 +1053,25 @@ test("knocked out: half a minute on the floor, a moment sitting, and off slowly 
   assert.deepEqual([c.held(p), p.by, p.pose], [true, "me", POSE.NONE]);
 });
 
+test("whoever is out and left behind is not seen again, on their feet or not, until the half minute is over", () => {
+  const { c, p, area } = lone(PLAZA, middle), { id } = p, gone = (ms) => { for (let t = 0; t < ms; t += 100) c.update(100, FAR, AWAY, NONE); };
+  c.knockOut(p);
+  for (let t = 0; t < 10000; t += 100) c.update(100, FAR, area, NONE);
+  gone(5000);
+  c.fill(area);
+  assert.equal(c.count, 0, "up already");
+  gone(15000);
+  c.fill(area);
+  assert.equal(c.count, 0, "up already");
+  gone(1200);
+  c.fill(area);
+  assert.deepEqual([c.count, people(c)[0]?.id, people(c)[0]?.energy], [1, id, 100]);
+  // Anybody else comes back at once, and so do they the next time.
+  gone(100);
+  c.fill(area);
+  assert.equal(c.count, 1);
+});
+
 test("nobody lies in the street nor where people cross: they slide to the kerb, clear of the crosswalk", () => {
   const rows = [...Array(3).fill("w".repeat(24)), "wwww" + "#".repeat(9) + "w".repeat(11), ...Array(5).fill(".".repeat(9) + "XXX" + ".".repeat(12)), "#".repeat(9) + "w".repeat(15), ...Array(2).fill("w".repeat(24))];
   for (const dt of [16, 100]) for (const [x, y] of [[50, 210], [300, 140], [304, 210], [336, 280], [600, 200], [310, 300], [700, 130], [330, 300], [368, 300], [330, 230]]) {

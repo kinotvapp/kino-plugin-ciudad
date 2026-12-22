@@ -419,6 +419,13 @@ test("two who are angry fight: it is heard, one is out for half a minute, and bo
   const { who, kin } = city.people, asked = new Set(), pairs = [];
   city.people.kin = (a, b) => (pairs.push(a, b), kin(a, b));
   city.people.who = (id) => (asked.add(id), who(id));
+  const { brawls } = city, given = brawls.update;
+  let where = null;
+  brawls.update = (dt, k, seen) => { where = { ...seen }; given(dt, k, seen); };
+  step();
+  brawls.update = given;
+  const { cam } = __g; // what the camera shows and 48 u more, not all the ground where people live
+  assert.ok(Math.abs(where.w - cam.w - 96) < 2 && Math.abs(where.x - cam.x + cam.w / 2 + 48) < 2 && Math.abs(where.y - cam.y + cam.h / 2 + 48) < 2, JSON.stringify([where, cam]));
   assert.ok(until(() => p.by === "brawl" && q.by === "brawl", 200), "they do not fight");
   city.people.who = who; city.people.kin = kin;
   assert.ok(pairs.includes(p.id) && pairs.includes(q.id), "nobody asks whether they are married");
@@ -426,8 +433,15 @@ test("two who are angry fight: it is heard, one is out for half a minute, and bo
   const says = (o) => city.people.card(o.id).card.join(" | ");
   assert.match(says(p), new RegExp(`(peleando con|fighting with) ${who(q.id).first}`, "i"));
   assert.ok(until(() => p.out > 0 || q.out > 0, 800), "nobody falls");
+  // A blow that is stopped: heard as a thud, and the birds stay.
+  const heard = played.splice(0);
+  city.brawls = { update() {}, count: 1, events: [{ type: "guard", ...centre(), dx: 0, dy: 0 }] };
+  step();
+  city.brawls = brawls;
+  const thud = played.splice(0);
+  assert.deepEqual([thud.includes("bump"), scared.includes("guard")], [true, false], thud.join());
   sfx.play = play; city.pigeons.update = update;
-  assert.ok(played.filter((n) => n === "punch").length > 2 && played.includes("kick"), played.join());
+  assert.ok(heard.filter((n) => n === "punch").length > 2 && heard.includes("kick"), heard.join());
   assert.ok(scared.includes("blow") && scared.includes("down"), "the birds hear nothing");
   const [up, down] = p.out > 0 ? [q, p] : [p, q], of = (o, by) => memory.of(o.id).filter((e) => e.by === by.id).map((e) => e.what);
   assert.deepEqual([of(down, up), of(up, down)], [["lost_to_kino", "hit"], ["beat_kino"]]);

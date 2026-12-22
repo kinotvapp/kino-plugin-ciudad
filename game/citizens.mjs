@@ -95,8 +95,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     scared: 0, fromX: 0, fromY: 0, wary: 0, cool: 0, glare: 0, by: null, out: 0, dazed: 0, after: 0 })); // scared: ms left of running away from (fromX, fromY); stuck: ms behind somebody; pass: stepping past them
   // By mood (manner(id)): ms left of walking away from (fromX, fromY), until they mind Kino again, and of looking at him. by: who holds them, if they said so.
   // ms left of being knocked out, of walking slowly after it, and of going after Kino, who is then at (fromX, fromY).
-  const sorted = [], weights = new Uint8Array(8);
-  let count = 0, limit = max, since = 0, bounds = null; // bounds: the area of the last update
+  const sorted = [], weights = new Uint8Array(8), left = new Map(); // left: whoever was out when the streets were left behind -> when they would be up
+  let count = 0, limit = max, since = 0, now = 0, bounds = null; // bounds: the area of the last update
 
   const kind = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows ? kinds[r * cols + c] : SOLID;
   const walkable = (c, r) => { const k = kind(c, r); return k === WALK || k === CROSS; };
@@ -206,6 +206,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   const lookOf = (id) => hash(seed, id, 10) % looks;
 
   function activate(id, sx, sy, area, view) {
+    if (left.size && left.get(id) > now) return;
+    left.delete(id);
     for (let i = 0; i < 8; i++) {
       const h = hash(seed, id, i), c = sx * SECTOR + (h & 7), r = sy * SECTOR + ((h >>> 3) & 7);
       if (kind(c, r) !== WALK) continue;
@@ -552,26 +554,27 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     set limit(v) { limit = Math.min(max, Math.max(16, Math.floor(v))); },
     fill(area) { spawn(area, null); },
     update(dtMs, kino, area, view) {
-      bounds = area;
+      bounds = area; now += dtMs;
       for (let i = count - 1; i >= 0; i--) {
         const p = pool[i];
         step(p, dtMs, kino);
         // Over the limit (a slow device lowered it) people leave at once, but only off screen.
         if (p.sink < 1 && inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y))) continue;
         if (p.move !== SINKING && active[p.id] === 1) active[p.id] = 0; // the drowned stay taken: they never come back
-        p.id = -1; p.move = IDLE; // nobody: neither held nor taken for who they were
+        if (p.out > 0) left.set(p.id, now + p.out);
+        p.id = -1; p.move = IDLE; p.after = 0; // nobody: neither held, nor after Kino, nor taken for who they were
         pool[i] = pool[--count];
         pool[count] = p;
       }
       since += dtMs;
       if (since >= 250) { since %= 250; spawn(area, view); }
     },
-    // The nearest person on their feet (neither down nor in the water) within reach of a point, or null.
+    // The nearest person on their feet (neither down, nor sitting up after it, nor in the water) within reach of a point, or null.
     nearest(x, y, reach, skip = null) {
       let best = null, bestD = reach * reach;
       for (let i = 0; i < count; i++) {
         const p = pool[i], d = (p.x - x) ** 2 + (p.y - y) ** 2;
-        if (d <= bestD && p !== skip && p.pose !== POSE.DOWN && p.move !== SINKING) { bestD = d; best = p; }
+        if (d <= bestD && p !== skip && p.pose !== POSE.DOWN && !(p.out > 0) && p.move !== SINKING) { bestD = d; best = p; }
       }
       return best;
     },

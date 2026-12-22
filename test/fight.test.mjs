@@ -441,6 +441,22 @@ test("whoever is left without energy is out, by a blow or a car, and told as bea
   }
 });
 
+test("a blow at somebody who is sitting up after being out does not reach them", () => {
+  const w = world(), { p, citizens, fight } = w;
+  w.put(20, 0);
+  citizens.knockOut(p);
+  w.run(OUT_MS + 100);
+  assert.equal(p.pose, HURT);
+  fight.punch();
+  w.run(300);
+  assert.deepEqual([w.types(), p.pose, w.told], [["swing"], HURT, []]);
+  w.run(600);
+  assert.deepEqual([p.pose, citizens.held(p), p.energy], [NONE, false, 30]);
+  w.put(20, 0);
+  fight.punch(); w.run(100);
+  assert.deepEqual(w.types(), ["swing", "swing", "punch"], "up, he can hit them");
+});
+
 test("with one out he can take on somebody else at once", () => {
   const w = world({ max: 2, limit: STUBBORN }), { p, fight } = w, [, q] = w.people;
   while (limitOf(q.id, w.seed) === MEEK) q.id++;
@@ -1238,6 +1254,24 @@ test("they give up after 8 s, when he is away, busy or switched off, and never c
   }).filter(Boolean);
   for (const { fight, p } of chases((w) => { w.walk(60); let ms = 0; w.run(9000, () => { w.kino.x += 0.6; if (w.kino.x > 700) { w.kino.x -= 400; w.p.x -= 400; w.p.tx -= 400; } if (w.p.after > 0) ms += 10; }); assert.ok(ms > 7800 && ms <= 8000, `${ms} ms`); })) assert.ok(!fight.foe && !(p.after > 0));
   for (const { p, fight } of chases((w) => { w.kino.alive = false; w.run(20); })) assert.ok(!(p.after > 0) && !fight.foe);
+});
+
+test("when who is after him leaves the streets, somebody else may come", () => {
+  let came = 0;
+  for (let i = 0; i < 20; i++) {
+    const w = world({ max: 2, seed: i * 71 + 1, angry: () => true }), { p, citizens } = w, [, q] = w.people;
+    while (limitOf(q.id, w.seed) === MEEK) q.id++;
+    w.put(300, 300, q);
+    w.put(-120, 0); p.dir = 2; citizens.release(p);
+    w.run(100);
+    if (!(p.after > 0)) continue;
+    p.x = p.tx = 9000; p.y = p.ty = 9000; // out of the area
+    w.run(10);
+    w.put(-120, 0, q); q.dir = 2; citizens.release(q);
+    w.run(50);
+    if (q.after > 0) came++;
+  }
+  assert.ok(came > 1, `${came} came`);
 });
 
 test("one at a time, none while he fights, and only who has the energy, sees him and is near", () => {
