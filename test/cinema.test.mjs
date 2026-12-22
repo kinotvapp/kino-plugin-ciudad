@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { cinemas, cinemaScene, MARQUEE_Z } from "../game/cinema.mjs";
 import { paintAtlas } from "../game/city-art.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { createLights, MAX_LIGHTS } from "../game/lights.mjs";
 import { PROPS } from "../game/props.mjs";
 import { shopBoxes } from "../game/shops.mjs";
@@ -71,7 +71,7 @@ test("CINE KINO is painted once, white on red, inside its slot, and read from th
 test("the atlas still has room for it after the map's own signs and stations", () => {
   const { signLine } = paintAtlas({ canvas: {}, drawImage() {}, fillRect() {} }, 1024, 2048, 2048);
   for (const o of objects) if (o.type === "sign") for (const line of o.properties.lines.split("|")) signLine(line);
-  for (const o of objects) if (o.type === "station" || o.type === "portal") signLine(o.name, o.name.length > 9 ? undefined : 56, "#8e1717");
+  for (const o of objects) if (o.type === "station" || o.type === "portal") if (o.properties.sign) signLine(o.properties.sign); else signLine(o.name, o.name.length > 9 ? undefined : 56, "#8e1717");
   assert.doesNotThrow(() => signLine("CINE KINO", undefined, "#c3201f"));
 });
 
@@ -82,7 +82,7 @@ test("lit from dusk until the last showing ends", () => {
 });
 
 test("a busy night by the cinemas stays within MAX_LIGHTS", () => {
-  const lanes = buildLanes(map.cols, map.rows, laneRoad(map)), signals = buildSignals(lanes, map.cols, map.rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
+  const lanes = buildLanes(map.cols, map.rows, laneRoad(map), busways(map)), signals = buildSignals(lanes, map.cols, map.rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
   const night = createLights(objects, PROPS), most = [];
   for (const o of both) {
     const cars = createTraffic({ lanes, tile: T, vehicles: VEHICLES, signals }), [x, y] = [o.x + o.w / 2, o.y + o.h / 2];

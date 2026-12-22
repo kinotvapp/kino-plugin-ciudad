@@ -9,7 +9,11 @@
 // approach whose left leads into the stem (4 s), the stem left and right (8 s): 33 s. A left turn never shares a phase
 // with oncoming traffic. U-turns have no phase. A phase that drives across a 5-wide avenue has 2 s of all-red: a bus at
 // ~100 u/s needs up to 3.5 s for the crosswalk, the 5 cells and its own length.
-const GO = 8000, ARROW = 4000, YELLOW = 2000, CLEAR = 1000, CLEAR_WIDE = 2000, ON_FOOT = 4000;
+// Where a one-way avenue with bus lanes (busways in lanes.mjs) meets a calle: the avenue straight on and its buses, both ways (5 s: one of
+// 205 u that sets off LAG after the green is across after 5.5 s); then, the buses at red, whoever turns off it too, left and right over
+// the bus lanes (4 s; straight on stays green all along, or in the one lane they would hold each other up); the calle straight and right
+// (7 s): 29 s. Its ends are Ts without the phases of what cannot be driven there.
+const AVENUE = 5000, CALLE = 7000, GO = 8000, ARROW = 4000, YELLOW = 2000, CLEAR = 1000, CLEAR_WIDE = 2000, ON_FOOT = 4000;
 
 function mulberry32(a) {
   return () => {
@@ -29,6 +33,8 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
   // cells of a 5-wide road's outer lanes: bit 1 an up-down road, bit 2 a left-right one
   const wideAt = new Uint8Array(cols * rows);
   for (const n of nodes) if (n.wide) wideAt[n.r * cols + n.c] |= 1 << (n.dir & 1);
+  const oneWay = new Uint8Array(cols * rows); // cells of a one-way avenue's lane, which has a bus lane on each side: 1 up-down, 2 left-right
+  for (const n of nodes) if (n.oneWay) oneWay[n.r * cols + n.c] = 1 + (n.dir & 1);
 
   // cluster junction cells; shortcut: Chebyshev distance <= 2 joins cells, because a 3-wide avenue
   // has lanes on columns 0 and 2 so one crossing is two non-adjacent cell pairs. Upgrade if blocks < 3 cells.
@@ -61,6 +67,7 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
   const cellsOf = clusters.map((members, j) => {
     let c0 = cols, c1 = -1, r0 = rows, r1 = -1;
     for (const k of members) { const c = k % cols, r = (k / cols) | 0; c0 = Math.min(c0, c); c1 = Math.max(c1, c); r0 = Math.min(r0, r); r1 = Math.max(r1, r); }
+    for (const k of members) if (oneWay[k]) { const c = k % cols, r = (k / cols) | 0, across = oneWay[k] === 1; c0 = Math.min(c0, c - across); c1 = Math.max(c1, c + across); r0 = Math.min(r0, r - !across); r1 = Math.max(r1, r + !across); }
     const cells = [];
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (dirsAt[r * cols + c]) { jOf[r * cols + c] = j; cells.push({ c, r }); }
     return cells;
@@ -90,19 +97,27 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
       });
       approaches.push({ dir: d, stopNodes });
     }
-    if (approaches.length < 3) return; // a road bend or a plain crossing of two lanes needs no signal
+    const one = nodes.filter((n) => n.oneWay && jOf[n.r * cols + n.c] === cl);
+    if (approaches.length < 3 && !one.length) return; // a road bend or a plain crossing of two lanes needs no signal
     const j = junctions.length;
     approaches.forEach((a, slot) => { for (const i of a.stopNodes) if (stopOf[i] < 0) stopOf[i] = j * 4 + slot; });
     const dirs = approaches.map((a) => a.dir), stem = dirs.find((d) => !dirs.includes((d + 2) % 4));
-    const phases = stem === undefined
+    let phases = stem === undefined
       ? [[GO, [0, 2], []], [GO, [1, 3], []]]
       : [[GO, dirs.filter((d) => d !== stem), []], [ARROW, [], [(stem + 3) % 4]], [GO, [stem], [stem]]];
+    let through = false;
+    if (one.length) {
+      const [{ dir }] = one, calle = dirs.filter((d) => d !== dir), goesOn = one.some((n) => n.next.some((m) => nodes[m].oneWay && jOf[nodes[m].r * cols + nodes[m].c] !== cl));
+      through = goesOn && dirs.includes(dir);
+      if (through) phases = [[AVENUE, [dir], []], [ARROW, [dir], [dir]], [CALLE, calle, []]];
+      else phases = [[GO, calle, []], goesOn ? [ARROW, [], [(dir + 1) % 4]] : [GO, [dir], [dir]]];
+    }
     let at = 0, wide = 0;
     for (const x of cells) wide |= wideAt[x.r * cols + x.c];
-    for (const a of approaches) a.goAt = a.goMs = a.leftAt = a.leftMs = -1;
+    for (const a of approaches) a.goAt = a.goMs = a.busMs = a.leftAt = a.leftMs = -1;
     const list = phases.map(([green, go, left]) => {
       for (const a of approaches) {
-        if (go.includes(a.dir)) { a.goAt = at; a.goMs = green; }
+        if (go.includes(a.dir)) { if (a.goAt < 0) { a.goAt = at; a.busMs = green; } a.goMs = at + green - a.goAt; } // busMs: of the first phase alone
         if (left.includes(a.dir)) { a.leftAt = at; a.leftMs = green; }
       }
       const p = { at, green, go, left };
@@ -111,7 +126,7 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
       return p;
     });
     at += ON_FOOT;
-    junctions.push({ cells, approaches, phases: list, cycle: at, offset: Math.floor(rng() * at) });
+    junctions.push({ cells, approaches, phases: list, cycle: at, offset: Math.floor(rng() * at), ...(through && { buses: one[0].dir }) });
   });
 
   // 0 green, 1 yellow, 2 red for a window of `green` ms starting `at` ms into the junction's cycle (at < 0: never)
@@ -120,12 +135,12 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
     const p = ((tMs + J.offset - at) % J.cycle + J.cycle) % J.cycle;
     return p < green ? 0 : p < green + YELLOW ? 1 : 2;
   }
-  // straight on and right turns; i must be a valid node index (0 <= i < nodes.length), -1 if it is no stop node
+  // straight on and right turns (both turns, at a stop node of the strand that turns off an avenue); i must be a valid node index (0 <= i < nodes.length), -1 if it is no stop node
   function stateOf(i, tMs) {
     const s = stopOf[i];
     if (s < 0) return -1;
     const J = junctions[s >> 2], a = J.approaches[s & 3];
-    return lamp(J, a.goAt, a.goMs, tMs);
+    return nodes[i].turns ? lamp(J, a.leftAt, a.leftMs, tMs) : lamp(J, a.goAt, a.goMs, tMs);
   }
   // the left-turn arrow of the same stop node (on a T's stem it shows with the right turn; always red at a 4-way)
   function leftStateOf(i, tMs) {
@@ -136,11 +151,11 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
   }
 
   // For what is not on the lane graph (the buses on an avenue's busway): junction J's straight-on lamp for travel dir, as
-  // stateOf; no such approach is always red.
-  const goOf = (J, dir) => { for (let q = 0; q < J.approaches.length; q++) if (J.approaches[q].dir === dir) return J.approaches[q]; return null; };
+  // stateOf; no such approach is always red. On a one-way avenue (buses: the cars' direction) the buses' own lamp, one for both directions.
+  const goOf = (J, dir) => { if (J.buses === (dir + 2) % 4) dir = J.buses; for (let q = 0; q < J.approaches.length; q++) if (J.approaches[q].dir === dir) return J.approaches[q]; return null; };
   function greenAt(J, dir, tMs) {
     const a = goOf(J, dir);
-    return a ? lamp(J, a.goAt, a.goMs, tMs) : 2;
+    return a ? lamp(J, a.goAt, a.busMs, tMs) : 2;
   }
   // the first time >= tMs that lamp turns green, Infinity if never
   function nextGreen(J, dir, tMs) {

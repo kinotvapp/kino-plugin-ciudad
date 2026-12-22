@@ -79,6 +79,10 @@ export function createLights(objects, PROPS) {
     else if (type === "door" && !p.shop && p.w) windows(id, p.x0, p.y0, p.w, p.h, p.face);
   }
 
+  // the halls that cars drive through; 24: half a car, whose tail is still under the roof
+  const halls = objects.filter((o) => o.type === "portal" && o.properties.sign);
+  const covered = (c) => { for (let i = 0; i < halls.length; i++) { const o = halls[i]; if (c.x > o.x - 24 && c.x < o.x + o.w + 24 && c.y > o.y && c.y < o.y + o.h) return true; } return false; };
+
   // The nearest lights so far, nearest first; one more than are drawn, to know where to fade.
   const near = Array.from({ length: MAX_LIGHTS + 1 }, () => ({ d: 0, x: 0, y: 0, z: 0, w: 0, h: 0, r: 0, g: 0, b: 0, angle: 0, cone: 0 }));
   const sky = [1, 1, 1], view = { x: 0, y: 0, w: 0, h: 0, camX: 0, camY: 0 };
@@ -117,7 +121,7 @@ export function createLights(objects, PROPS) {
     view.camX = camX; view.camY = camY; view.w = camW; view.h = camH; view.x = camX - camW / 2; view.y = camY - camH / 2;
     n = 0;
     offer(kinoX, kinoY, 12, kinoSize * 2.6, kinoSize * 2.6, SCREEN[0], SCREEN[1], SCREEN[2]);
-    for (let i = 0; i < cars.length; i++) if (cars[i].placed && !cars[i].inside && !cars[i].empty) car(cars[i], i, hour, clock);
+    for (let i = 0; i < cars.length; i++) if (cars[i].placed && !cars[i].inside && !cars[i].empty && !covered(cars[i])) car(cars[i], i, hour, clock);
     const c0 = Math.floor((view.x - 128) / CELL), c1 = Math.floor((view.x + view.w + 128) / CELL), r1 = Math.floor((view.y + view.h + 128) / CELL);
     for (let r = Math.floor((view.y - 128) / CELL); r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const cell = grid.get(r * 4096 + c);
@@ -132,11 +136,11 @@ export function createLights(objects, PROPS) {
     }
     for (let j = 0; j < junctions.length; j++) {
       const { bars, heads } = junctions[j];
-      for (let i = 0; i < bars.length; i++) signal(gl, bars[i], shown(signals, bars[i].node, clock), 48, 20, 0);
-      for (let i = 0; i < heads.length; i++) signal(gl, heads[i], shown(signals, heads[i].node, clock), 48, 48, 20);
+      for (let i = 0; i < bars.length; i++) signal(gl, bars[i], shown(signals, bars[i], clock), 48, 20, 0);
+      for (let i = 0; i < heads.length; i++) signal(gl, heads[i], shown(signals, heads[i], clock), 48, 48, 20);
     }
   }
   return { list, draw };
 }
-// The colour the head shows: a left arrow on its own phase wins over the red.
-const shown = (signals, node, ms) => { const g = signals.stateOf(node, ms); return g === 2 ? Math.min(2, signals.leftStateOf(node, ms)) : g; };
+// The colour a head or bar shows: a left arrow on its own phase wins over the red. J, dir: a bar of the buses'.
+const shown = (signals, { node, J, dir }, ms) => { if (J) return signals.greenAt(J, dir, ms); const g = signals.stateOf(node, ms); return g === 2 ? Math.min(2, signals.leftStateOf(node, ms)) : g; };
