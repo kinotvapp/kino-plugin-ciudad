@@ -91,7 +91,7 @@ const relative = (name) => (ages, c) => !!somebody(c, name, ages);
 const FITS = {
   age: (v, c) => within(c.age, v), s: (v, c) => within(c.zone.stratum, v), sex: (v, c) => v === c.sex,
   zone: (v, c) => v.includes(c.zone.key), at: (v, c) => v.includes(c.at.key), visitor: (v, c) => v === c.visitor, dwelling: (v, c) => v === c.dwelling,
-  outskirts: (v, c) => v === !!c.zone.outskirts, inCity: (v, c) => v === !c.at.outskirts, near: (_, c) => !HAS[c.place] || HAS[c.place].includes(c.at.key),
+  outskirts: (v, c) => v === !!c.zone.outskirts, inCity: (v, c) => v === !c.at.outskirts, near: (_, c) => c.job.where !== "home" && (!HAS[c.place] || HAS[c.place].includes(c.at.key)),
   job: (v, c) => v.some((k) => c.tags.includes(k)), nojob: (v, c) => !v.some((k) => c.tags.includes(k)),
   hours: (v, c) => v.includes(c.hours), nerve: (v, c) => v.includes(c.nerve), form: (v, c) => v === c.form, unlike: (v, c) => !c.traits.some((t) => v.includes(t.en)),
   married: (v, c) => v === c.married, past: (v, c) => v.includes(c.past), pet: (v, c) => v === c.people.pet?.[0].kind, kin: (v, c) => !!c.people[v],
@@ -207,7 +207,7 @@ export function whoIs({ id, look, home, seen = home, house = null, address = nul
   if (could && !officer && dice(seed, id, SEEK)(1000) < SEEKING[home.key] * (c.married ? 2 : 1)) {
     const title = say(sought);
     c.trade = { key: trade.key, title, place: trade.place };
-    employ({ key: "seeking", es: `busca trabajo de ${title.es}`, en: `looking for work as ${/^[aeiou](?!ni)/i.test(title.en) ? "an" : "a"} ${title.en}`, shifts: ["none"], tags: ["seeking"] }, null);
+    employ({ key: "seeking", es: `busca trabajo de ${title.es}`, en: `looking for work as ${/^[aeiou](?!ni)/i.test(title.en) ? "an" : "a"} ${title.en}`, where: "home", shifts: ["none"], tags: ["seeking"] }, null);
   }
   if (officer) employ(POLICE, HAS["police-post"].includes(seen.key) ? "police-post" : "police");
 
@@ -220,7 +220,7 @@ export function whoIs({ id, look, home, seen = home, house = null, address = nul
     id, first, last, sex, age, look, visitor: c.visitor, reason: reason && say(reason),
     lives: { key: home.key, name: home.name, stratum: home.stratum, home: house?.index ?? null, with: mate ? [mate.id] : [], address },
     civil: mate ? "married" : "single", spouse: mate?.id ?? null, family, pet: pet && { kind: pet.kind, name: pet.first, sex: pet.sex, coat: { key: pet.coat.key, ...say(pet.coat) } },
-    job: { key: c.job.key, title: say(c.job), kind: c.kind, place: c.place, hours: c.hours, ...(c.trade && { trade: c.trade }) },
+    job: { key: c.job.key, title: say(c.job), kind: c.kind, at: c.job.where, place: c.place, hours: c.hours, ...(c.trade && { trade: c.trade }) },
     traits: c.traits.map(say), nerve: c.nerve, likes: say(likes), worry: say(worry), wish: say(wish), story: say(story),
     speech: { form: c.form, words: words.map(say), pace: say(pick(PACES, c)) },
     favourites: { colour, animal: say(c.animal), food: say(c.food) },
