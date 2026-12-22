@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DOORWAY, KIND, OUT_MS, POSE, createCitizens } from "../game/citizens.mjs";
+import { dirIndex } from "../game/walker.mjs";
 import { createWays } from "../game/ways.mjs";
 
 const { SOLID, ROAD, WALK, CROSS } = KIND, FAR = { x: -9000, y: -9000, vx: 0, vy: 0, running: false }, NOWHERE = { x: -500, y: -500, w: 1, h: 1 };
@@ -191,6 +192,67 @@ test("the first of two waits when the other is left behind, but not for ever", (
   assert.ok(q.x > 32 * 12);
   citizens.pair(q, null);
   assert.deepEqual([p.mate, q.mate, p.leads], [null, null, false]);
+});
+
+test("Kino talks with one of two: the other waits near them, off the crosswalk, looking at them; then on together", () => {
+  for (const first of [true, false]) {
+    const { citizens, put, send, run, kindOf } = streets(["################", "wwwwwwwwwwwwwwww", "wwwwwwwwwwwwwwww", "################"]), p = put(1, 1, 1), q = put(2, 1, 2), [one, other] = first ? [p, q] : [q, p];
+    citizens.pair(q, p);
+    send(p, 15, 1); send(q, 15, 2);
+    run(2000);
+    citizens.hold(one, "talk");
+    run(1500);
+    const { x, y } = other;
+    run(40000);
+    assert.deepEqual([other.x, other.y, other.phase], [x, y, 0], "walks on without them");
+    assert.ok(Math.hypot(one.x - x, one.y - y) < 80, "too far off");
+    assert.equal(other.dir, dirIndex(one.x - x, one.y - y));
+    citizens.release(one);
+    assert.ok(run(25000, () => p.there && q.x > 32 * 14) > 0, "never went on");
+  }
+  // Where a crosswalk begins they would be in everybody's way: a step off it, and not over it, however safe it gets.
+  for (const [first, off] of [["wwwwwwwwww", true], ["##########", false]]) {
+    let safe = false;
+    const s = streets([first, "wwwwwwwwww", "....XX....", "....XX....", "wwwwwwwwww"], { mayCross: () => safe }), p = s.put(1, 3, 1), q = s.put(2, 4, 1), over = (a) => s.cell(a)[2] === "4";
+    s.citizens.pair(q, p);
+    s.send(p, 8, 4); s.send(q, 8, 4);
+    assert.ok(s.run(5000, () => p.curb >= 0 || q.curb >= 0) >= 0, "neither gets to the kerb");
+    const [one, other] = p.curb >= 0 ? [q, p] : [p, q];
+    s.citizens.hold(one, "talk");
+    safe = true;
+    s.run(20000);
+    assert.ok(!over(other) && s.kindOf(other) === WALK && other.move === 0);
+    assert.equal(["4,1", "5,1"].includes(s.cell(other)), !off, s.cell(other));
+    s.citizens.release(one);
+    assert.ok(s.run(20000, () => over(p) && over(q)) > 0, "never crossed");
+  }
+  // Two on patrol have no way, only a place to stay about.
+  const g = streets(Array.from({ length: 9 }, () => "wwwwwwwwwwww")), a = g.put(1, 5, 4), b = g.put(2, 6, 4);
+  g.citizens.pair(b, a);
+  g.citizens.keep(a, a.x, a.y, 5, 8); g.citizens.keep(b, a.x, a.y, 5, 8);
+  g.citizens.hold(b, "talk");
+  g.run(1500);
+  const { x, y } = a;
+  g.run(20000);
+  assert.deepEqual([a.x, a.y], [x, y]);
+});
+
+test("over the limit whoever is out of view leaves, but not who talks with Kino nor whom they are with", () => {
+  const { citizens, put, run } = streets(Array.from({ length: 6 }, () => "wwwwwwwwwwwwwwwwwwwwwwww")), all = [];
+  for (let i = 0; i < 24; i++) all.push(put(i + 1, 1 + 2 * (i % 12), i < 12 ? 1 : 4));
+  const [one, other] = all.slice(-2); // the first that would go
+  citizens.pair(other, one);
+  citizens.hold(one, "talk");
+  citizens.limit = 16;
+  run(100);
+  assert.equal(citizens.count, 16);
+  assert.deepEqual([one.id, other.id], [23, 24], "gone in the middle of a talk");
+});
+
+test("a cell is free for whoever stands in it alone", () => {
+  const { citizens, put, at } = streets(straight), p = put(1, 2, 1), { x, y } = at(2, 1);
+  put(2, 4, 1);
+  assert.deepEqual([citizens.room(x, y), citizens.room(x, y, p), citizens.room(at(4, 1).x, y, p), citizens.room(at(3, 1).x, y, p), citizens.room(x, y - 32, p)], [false, true, false, true, false]);
 });
 
 test("only the neighbours that may fill the streets do", () => {

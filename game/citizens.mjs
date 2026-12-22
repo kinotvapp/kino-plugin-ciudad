@@ -497,6 +497,18 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     if (p.leaving) p.gone = true; else p.move = IDLE;
   }
 
+  // Kino talks with them, or with whom they walk with: neither gives up their place in the streets.
+  const talks = (p) => p.by === "talk" || (p.mate?.id === p.mateId && p.mate.by === "talk");
+  // Kino talks with whom they walk with: they wait there, looking at them, a step off where a crosswalk begins if there is room.
+  const waits = (p) => p.mate?.id === p.mateId && p.mate.by === "talk" && !driven(p) && kindAt(p.x, p.y) === WALK;
+  function waitForMate(p, i) {
+    if (mouth(i)) for (let d = 0; d < 8; d += 2) {
+      const j = i + DY[d] * cols + DX[d];
+      if (kinds[j] === WALK && !mouth(j) && vacant(p, j, i)) return goTo(p, j % cols, Math.floor(j / cols), WALKING);
+    }
+    p.dir = dirIndex(p.mate.x - p.x, p.mate.y - p.y); p.wait = ASK_MS;
+  }
+
   // ban: a cell not to choose, -1 for none.
   function decide(p, ban = -1) {
     const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
@@ -509,6 +521,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     const c1 = c + DX[p.dir], r1 = r + DY[p.dir];
     if (kind(c, r) === CROSS && !(p.dir & 1) && walkable(c1, r1)) return goTo(p, c1, r1, WALKING);
     if (p.scared > 0) return runOff(p, c, r);
+    if (waits(p)) return waitForMate(p, r * cols + c);
     if ((p.lost ? kind(c, r) === WALK : p.way) && !driven(p)) return errand(p, c, r);
     let total = 0, back = 0, taken = -1, nearest = -1; // taken: the way on that somebody is in; nearest: to Kino, for who goes after him
     for (let d = 0; d < 8; d++) {
@@ -625,6 +638,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     if (p.dazed > 0) p.dazed -= dtMs;
     if (p.after > 0) { p.after -= dtMs; p.fromX = kino.x; p.fromY = kino.y; }
     else if (p.move !== DODGING && mind(p, feels, dtMs, kino)) return;
+    if (p.curb >= 0 && waits(p)) p.curb = -1; // not over the street without them
     if (p.curb >= 0 && (p.curbMs += dtMs) >= (p.way && !driven(p) ? PATIENT_MS : GIVE_UP_MS)) {
       const ban = p.curb;
       p.curb = -1; p.wait = 0;
@@ -683,7 +697,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         const p = pool[i];
         step(p, dtMs, kino);
         // Over the limit (a slow device lowered it) people leave at once, but only off screen.
-        if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y))) continue;
+        if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y) || talks(p))) continue;
         if (p.move !== SINKING && active[p.id] === 1) active[p.id] = 0; // the drowned stay taken: they never come back
         if (p.out > 0) left.set(p.id, { until: now + p.out, x: p.x, y: p.y });
         p.id = -1; p.move = IDLE; p.after = 0; p.way = p.mate = null; // nobody: neither held, nor after Kino, nor taken for who they were
@@ -702,15 +716,15 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       }
       return best;
     },
-    held,
+    held, talks,
     lookOf,
     drown(id) { if (id >= 0 && id < active.length) active[id] = 2; }, // never to be seen again
     /** There is a door at the cell of (x, y): nobody stands about there. */
     doorstep(x, y) { steps[cellAt(x, y)] = 1; },
     /** The cell of (x, y) is of whoever sells there: only they stay in it. */
     post(x, y) { steps[cellAt(x, y)] = 2; },
-    /** Is the cell of (x, y) free sidewalk? */
-    room: (x, y) => kindAt(x, y) === WALK && vacant(null, cellAt(x, y), cellAt(x, y)),
+    /** Is the cell of (x, y) free sidewalk? For p, who may be in it. */
+    room: (x, y, p = null) => kindAt(x, y) === WALK && vacant(p, cellAt(x, y), cellAt(x, y)),
     /** Somebody who is really about, in the cell of (x, y), or on their way to it out of a door, from the point `from` inside. The person, or null: no room.
      *  over: how many more than the limit there may be for them. */
     come(id, x, y, from = null, over = 0) {

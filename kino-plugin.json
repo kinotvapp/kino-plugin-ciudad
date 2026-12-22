@@ -23,11 +23,31 @@
       "offline": true,
       "index": {
         "path": "kino-files.json",
-        "bytes": 14123,
-        "sha256": "42b12f575f57854e3fdc55e7f432a60e2613a9d603bdb0b4bf6252d077357f31"
+        "bytes": 14735,
+        "sha256": "48b4420bc536d92501582c81b0dd09ee019b3a046c98d102ff4a09176feef37c"
       }
     }
   },
+  "consumes": {
+    "claudia": {
+      "repo": "xuper-plugin/kino-plugin-claudia",
+      "door": "ai",
+      "calls": [
+        "discover"
+      ]
+    },
+    "imdb": {
+      "repo": "kinotvapp/kino-plugin-imdb-api",
+      "door": "imdb",
+      "calls": [
+        "fromTmdb",
+        "title"
+      ]
+    }
+  },
+  "recommends": [
+    "kinotvapp/kino-plugin-imdb-api"
+  ],
   "enhancements": {
     "42": {
       "devices": [

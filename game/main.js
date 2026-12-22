@@ -50,6 +50,8 @@ import { createRoutines } from "./routines.mjs";
 import { createWays, lawnOf, stopsOf } from "./ways.mjs";
 import { createCard } from "./card.mjs";
 import { createPurse } from "./purse.mjs";
+import { createTalking } from "./talking.mjs";
+import { createFilms } from "./films.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { createLights } from "./lights.mjs";
 import { createTransit } from "./transit.mjs";
@@ -122,7 +124,8 @@ const play = (() => {
   const clock = createClock({ storage, start: timed ? (Number(PREVIEW.get("day")) || 0) * 1440 + (Number(PREVIEW.get("hour") ?? 7)) * 60 : undefined });
   const lightHour = PREVIEW.has("light") ? () => Number(PREVIEW.get("light")) : () => clock.hour; // the hour the city is lit for
   const memory = createMemory({ storage, now: () => clock.ms });
-  const saveAll = (leaving) => { clock.save(leaving); memory.save(leaving); city?.people.save(leaving); };
+  const films = createFilms({ storage });
+  const saveAll = (leaving) => { if (leaving) talking.stop(); clock.save(leaving); memory.save(leaving); city?.people.save(leaving); };
   kino.app.onPause?.(() => saveAll(true));
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
   let camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
@@ -147,8 +150,10 @@ const play = (() => {
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
   // The fist button claims its finger before the joystick sees it.
+  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet });
+  let lift = 0;
   const canAct = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking;
-  const canPunch = () => canAct() && !city.ride.away;
+  const canPunch = () => canAct() && !city.ride.away && !talking.on;
   P.onDown((q) => { if (!q.claimed && city?.ride.down(q.x, q.y, q.id)) q.claimed = true; }); // boarding and fast travel, before the fist: the panel covers it
   P.onUp((q) => city?.ride.up(q.id));
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: () => city.purse.press() || city.fight.punch(), other: () => city.purse.hand ? assets.images.rob : null });
@@ -167,7 +172,8 @@ const play = (() => {
     }
     return best;
   }
-  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem, image: assets.images.sheet, personAt, lines: (id) => city.people.card(id) });
+  const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on, image: assets.images.sheet,
+    action: { label: t({ es: "Conversar", en: "Talk" }), can: talking.can, run: talking.start }, onOpen: talking.call, personAt, lines: (id) => city.people.card(id) });
   // The card follows its person; gone, under water or out of the view, it closes.
   function placeCard() {
     if (card.id === -1) return;
@@ -177,7 +183,9 @@ const play = (() => {
     const x = at2.x, y = at2.y;
     if (x < 0 || y < 0 || x > view.viewW || y > view.viewH) return card.hide();
     toView(p.x, p.y - kinoDrawSize(camZ) / 2, cam, view.viewW, view.viewH, at2);
-    card.place(x, y, at2.y);
+    const head = at2.y;
+    toView(kinoState.x, kinoState.y, cam, view.viewW, view.viewH, at2);
+    card.place(x, y, head, at2.x, at2.y);
   }
   const stick = joystick({ pointers: P, side: "left", viewW: () => view.viewW, radius: 48 });
 
@@ -315,18 +323,18 @@ const play = (() => {
     presence.warm(clock.ms, me.x, me.y, START_STATES);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
-    for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
+    for (const kind of ["sad", "angry", "scared", "happy", "talking"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
     city = { ride, presence, routines, pets, purse, night: createLights(map.objects, PROPS), people, citizens, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
-    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!problem) sfx.ambience(true); start(); },
+    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!problem) sfx.ambience(true); start(); films.load(); talking.load(); }, // these two behind the walk, not from the title: the films ask other plugins
     update(dt) {
       if (!city) return;
       city.clock += dt;
-      clock.advance(dt);
+      clock.advance(talking.on ? 0 : dt); // a minute of talk would be an hour
       card.update(dt);
       city.people.update();
       saveAll();
@@ -334,7 +342,7 @@ const play = (() => {
       const { fight } = city;
       const { me, grid, traffic, dip, ride } = city, alive = health.phase === "alive";
       city.transit.update(dt, city.clock, clock.hour); // before him: he may be on one of them
-      const went = ride.update(dt, canAct()), away = ride.away;
+      const went = ride.update(dt, canAct() && !talking.on), away = ride.away;
       if (went) { knockLeft = 0; state.dir = ride.dir; }
       if (went === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
       const strength = dip.steer(stick.strength); // asked every update, so that letting go is always seen
@@ -347,13 +355,14 @@ const play = (() => {
         moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, grid);
         knockLeft -= dt;
       } else if (alive) {
-        const push = fight.busy || city.purse.bending || ride.busy ? 0 : strength; // no walking in the middle of a blow or a theft
+        const push = fight.busy || city.purse.bending || ride.busy || talking.on ? 0 : strength; // no walking in the middle of a blow or a theft
         state = walker.update(push ? stick.dx : 0, push ? stick.dy : 0, push, dt);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, grid);
       }
       camZ = easeTo(camZ, state.running || ride.aboard ? Z_RUN : Z_WALK, dt, 300);
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
-      clampCamera(cam, me.x + KINO_BOX / 2 + ride.lead.x, me.y + KINO_BOX / 2 + ride.lead.y, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
+      lift = easeTo(lift, talking.lift * cam.h + talking.middle, dt, 200);
+      clampCamera(cam, me.x + KINO_BOX / 2 + ride.lead.x, me.y + KINO_BOX / 2 + ride.lead.y + lift, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
       const halfDiag = Math.hypot(cam.w, cam.h) / 2;
       traffic.setObstacle(alive && !dip.sinking && !away ? me : null); // cars brake for Kino in their way; switched off, under water or on a bus, he is not there
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
@@ -426,6 +435,8 @@ const play = (() => {
       const { brawls } = city;
       brawls.update(dt, kinoState, seen); // after the fight, which may have taken one of them
       for (let i = 0; i < brawls.count; i++) onFight(brawls.events[i]);
+      talking.update(dt, stick);
+      if (talking.on) state.dir = talking.dir;
       if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons, pets } = city;
       pets.update(dt, { kino: away ? NOBODY : kinoState, citizens: city.citizens, view: seen, area, pigeons });
@@ -446,7 +457,7 @@ const play = (() => {
       if (!city || !cam.w) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads (cam is set by update)
       const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
       meter.drawStart();
-      gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV);
+      gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV, lift); // the eye stays over Kino: no roof leans over the two who talk
       // Sprite batch holds 192: cars + pigeons + Kino come first in the budget, lights only get what is left (a head or bar may drop, Kino never).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
       const vis = lights.filter((L) => lightVisible(L, camX, camY, cam.w, cam.h));
@@ -535,11 +546,13 @@ const play = (() => {
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
       // Signs over the heads, with what is left of the batch: the first to be left out.
       for (let i = 0; i < order.length && room > 0; i++) {
-        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
+        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
         if (!sign || !inView(p, cam, BIRD_MARGIN)) continue;
         gl.quad(p.x, p.y - size * 0.55 + Math.sin(city.clock / 300 + p.id), p.z + 4, SIGN_W, SIGN_W * 38 / 32, sign.u0, sign.v0, sign.u1, sign.v1);
         room--;
       }
+      const speaker = talking.sign, bubble = signs.talking;
+      if (speaker) gl.quad(speaker.x, speaker.y - size * 0.55, 16, SIGN_W, SIGN_W * 38 / 32, bubble.u0, bubble.v0, bubble.u1, bubble.v1);
       if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
       city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, city.vehicles, x, y, city.ride.aboard ? 0 : size * afloat, vis, signals, clock);
       gl.draw();
@@ -550,7 +563,7 @@ const play = (() => {
       const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + (city.purse.hand ? 2 : 0) : 0;
       placeCard();
-      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || city.ride.dirty || city.purse.balance !== pesosShown) {
+      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
         fistShown = fistNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
@@ -561,17 +574,18 @@ const play = (() => {
           drawEnergy(ctx, barAt.x, barAt.y, city.fight.energy);
         }
         if (off) drawSwitchOff();
-        if (stick.active) stick.draw(ctx);
+        if (stick.active && !talking.on) stick.draw(ctx);
         fist.draw(ctx);
         drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
         city.purse.draw(ctx, assets.images.rob);
         card.draw(ctx, view.viewW, view.viewH);
+        talking.draw(ctx, view.viewW, view.viewH);
         city.ride.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         if (hud) drawHud();
       }
     },
-    input(e) { if (e.type === "down" && e.key === "b") manager.switch("title", null, FADE); },
-    exit() { uiDirty = true; lastDraw = 0; card.hide(); city?.ride.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
+    input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : manager.switch("title", null, FADE); },
+    exit() { uiDirty = true; lastDraw = 0; card.hide(); lift = 0; city?.ride.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
     // On the title nothing moves: the city is made there, and the timetable goes on, faster.
     idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); else start(); },
