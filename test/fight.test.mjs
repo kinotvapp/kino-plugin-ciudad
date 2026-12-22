@@ -1441,3 +1441,24 @@ test("random play: one foe at most, nobody in a wall, nobody left behind, events
   assert.equal(fight.foe, null);
   for (let i = 0; i < citizens.count; i++) assert.deepEqual([citizens.held(citizens.at(i)), citizens.at(i).pose], [false, NONE]);
 });
+
+test("an officer who was hit does not come for him as an angry citizen", () => {
+  const citizens = createCitizens({ cols: 24, rows: 24, kinds: new Uint8Array(576).fill(KIND.WALK), perSector: 0, seed: 1 });
+  for (let id = 1; id <= 8; id++) {
+    const fight = createFight({ citizens, hitKino: () => true, seed: id, angry: () => true, untouchable: () => true });
+    const p = citizens.arrive(id, 200, 200);
+    p.dir = 0;
+    fight.update(20, { x: 200, y: 290, vx: 0, vy: 0, running: false, alive: true, dir: 4 });
+    assert.ok(!(p.after > 0), "came for him");
+    citizens.dismiss(p, 0);
+  }
+});
+
+test("the blow an officer stops is heard as a block", () => {
+  const citizens = createCitizens({ cols: 24, rows: 24, kinds: new Uint8Array(576).fill(KIND.WALK), perSector: 0, seed: 1 });
+  const fight = createFight({ citizens, hitKino: () => true, untouchable: () => true }), p = citizens.arrive(1, 200, 200), heard = [];
+  p.wait = 9000;
+  fight.punch();
+  for (let t = 0; t < 400; t += 20) { fight.update(20, { x: 200, y: 220, vx: 0, vy: 0, running: false, alive: true, dir: 4 }); for (let i = 0; i < fight.count; i++) heard.push(fight.events[i].type); }
+  assert.deepEqual(heard, ["swing", "block"]);
+});

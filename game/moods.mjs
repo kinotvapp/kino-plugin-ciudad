@@ -50,6 +50,9 @@ export function moodOf(id, { memory, spouse = null, flees = false, ms }) {
   // At most one fear and one anger, each the latest of its kind, however many they have fought.
   const records = memory.records(id);
   let fear = null, anger = null, last = null, loss = null;
+  // Having heard since that Kino was caught, they are done with it in half the time.
+  const caught = records.find((r) => r.what === "arrested");
+  const angerMs = (e) => e && caught && e.by === "kino" && caught.at >= e.at ? ANGRY_MS / 2 : ANGRY_MS;
   for (let i = 0; i < records.length; i++) {
     const e = records[i];
     if (e.what === "neighbour_drowned" && e.by === spouse) loss = e;
@@ -58,10 +61,10 @@ export function moodOf(id, { memory, spouse = null, flees = false, ms }) {
     if (!fought && e.what !== "robbed") continue;
     if (fought) last = later(last, e);
     if (flees || beatenBy(records, e.by, memory)) { if (memory.age(e) < SCARED_MS) fear = later(fear, e); }
-    else if (memory.age(e) < ANGRY_MS) anger = later(anger, e);
+    else if (memory.age(e) < angerMs(e)) anger = later(anger, e);
   }
   feel("scared", fear, SCARED_MS, "fight", records);
-  feel("angry", anger, ANGRY_MS, "fight", records);
+  feel("angry", anger, angerMs(anger), "fight", records);
   feel("sad", loss, LOSS_MS, "loss", records);
   feel("sad", last, SAD_MS, "fight", records);
   celebrate(id);

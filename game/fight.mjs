@@ -216,7 +216,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   function seek(p) {
     const s = stateOf(p), d2 = (p.x - kx) ** 2 + (p.y - ky) ** 2;
     if (d2 > PARTED * PARTED) s.keen = 0;
-    if (s.keen === 1 || chaser || foe || d2 > SIGHT * SIGHT || spent(p) || !angry(p.id) || !citizens.sees(p, kx, ky)) return;
+    if (s.keen === 1 || chaser || foe || d2 > SIGHT * SIGHT || spent(p) || !angry(p.id) || untouchable(p.id) || !citizens.sees(p, kx, ky)) return;
     if (s.keen === 0) s.keen = 1 + random(dice) % 2;
     if (s.keen === 2 && citizens.chase(p, CHASE_MS)) { s.keen = 1; chaser = p; }
   }

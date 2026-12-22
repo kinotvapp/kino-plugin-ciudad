@@ -237,7 +237,7 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
     sayBudget,
     missed(who, meal) {
       const r = victims.get(who.id), day = dayOf(meal.at);
-      return !!r && dayOf(r.at) === day && meal.at >= r.at || savingsOn(who, day) < meal.price;
+      return !!r && r.amount > 0 && dayOf(r.at) === day && meal.at >= r.at || savingsOn(who, day) < meal.price;
     },
     savings: (who) => savingsOn(who, dayOf(now()), now()),
     payday,

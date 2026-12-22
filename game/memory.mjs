@@ -1,5 +1,5 @@
 // What each person has lived with Kino (no DOM, no GL), and how they feel about him for it. Kept in kino.storage under one key.
-export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked", "robbed", "saw_robbery", "arrested", "bribed"]; // saved by position: only append
+export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked", "robbed", "saw_robbery", "arrested", "bribed", "took_bribe"]; // saved by position: only append
 
 export const DAY = 1_440_000; // a game day: `now` is the game's clock (clock.ms), 1000 to the game minute
 // What each event weighs (below 0 against Kino) and the game days until it no longer does; it fades evenly. A feeling is the
@@ -19,6 +19,7 @@ const FEELINGS = {
   saw_robbery: [-1, 5], // by: who was robbed, the robber is always Kino
   arrested: [1, 4], // heard he was caught: the anger wears off sooner
   bribed: [-0.5, 5], // saw an officer take his money
+  took_bribe: [0, 5], // the officer's own
 };
 const MORE = 0.5, TIMES = 4; // each repeat adds half as much again, up to the fourth
 const DROWNED_MOST = -1; // all the drownings together

@@ -14,9 +14,9 @@ const PUNCH_MS = 180, LANDS = 120, HURT_MS = 200, MISSED = 20, GUARDED = 25; // 
 const CLOSE = 26, STEP = 40; // how near they fight and how fast they get there, u/s
 const STAND_MS = 1500; // the winner, before walking off
 
-/** isAngry(id), nerveOf(id): "shy", "brave" or "stubborn"; kin(a, b): are they married? They never fight; tell(what, person, by): as in fight.mjs, by: the other one's id. Events: { type, x, y, dx, dy, on, winner, loser }: "blow", "guard" (it was
+/** isAngry(id), nerveOf(id): "shy", "brave" or "stubborn"; kin(a, b): are they married? They never fight; untouchable(id): nor do officers; tell(what, person, by): as in fight.mjs, by: the other one's id. Events: { type, x, y, dx, dy, on, winner, loser }: "blow", "guard" (it was
  *  stopped) and "down" where `on`, an id, stands, (dx, dy) the way it goes; "end" with the ids of both, -1 when nobody won. */
-export function createBrawls({ citizens, isAngry, nerveOf, kin = () => false, seed = 1, tile = 32, tell = () => {} }) {
+export function createBrawls({ citizens, isAngry, nerveOf, kin = () => false, seed = 1, tile = 32, tell = () => {}, untouchable = () => false }) {
   const events = [], dice = { rng: hash(seed, 0, 16) || 1 };
   // Who will win and who will lose, null once let go, and where each was left.
   const win = { p: null, id: -1, x: 0, y: 0 }, lose = { p: null, id: -1, x: 0, y: 0 };
@@ -82,7 +82,7 @@ export function createBrawls({ citizens, isAngry, nerveOf, kin = () => false, se
       for (let j = 0; j < i; j++) {
         const q = citizens.at(j), dx = p.x - q.x, dy = p.y - q.y;
         if (dx * dx + dy * dy > NEAR * NEAR || !inside(seen, q) || !citizens.settled(p, q) || !citizens.settled(q, p)) continue;
-        if (!metLately(p.id, q.id) && !kin(p.id, q.id) && ((isAngry(p.id) && isAngry(q.id)) || picksOn(p, q) || picksOn(q, p))) return start(p, q);
+        if (!metLately(p.id, q.id) && !kin(p.id, q.id) && ((isAngry(p.id) && isAngry(q.id)) || picksOn(p, q) || picksOn(q, p)) && !untouchable(p.id) && !untouchable(q.id)) return start(p, q);
       }
     }
   }

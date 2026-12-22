@@ -305,9 +305,16 @@ test("saw_robbery: saved last, is about Kino, weighs a little more than a fight 
 
 test("arrested and bribed: saved last, light", () => {
   const { m } = setup();
-  assert.deepEqual(EVENTS.slice(-2), ["arrested", "bribed"]);
+  assert.deepEqual(EVENTS.slice(10), ["robbed", "saw_robbery", "arrested", "bribed", "took_bribe"].filter((e, i, all) => all.indexOf(e) === i));
   m.note(1, "hit"); m.note(1, "arrested");
   assert.equal(m.feels(1), -1, "less angry than after the blow alone");
   m.note(2, "bribed");
   assert.equal(m.feels(2), 0);
+});
+
+test("took_bribe: the officer's own, saved last", () => {
+  const { m } = setup();
+  assert.deepEqual(EVENTS.slice(-3), ["arrested", "bribed", "took_bribe"]);
+  m.note(1, "took_bribe");
+  assert.equal(m.of(1)[0].what, "took_bribe");
 });
