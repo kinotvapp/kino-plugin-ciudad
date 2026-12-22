@@ -1,5 +1,6 @@
-// How somebody feels after a fight with Kino (no DOM, no GL). Computed from what memory.mjs holds, on the game's clock; nothing
-// is stored: the feeling goes away, the memory stays.
+// How somebody feels after a fight, or on a birthday (no DOM, no GL). Computed from what memory.mjs and calendar.mjs hold, on the
+// game's clock; nothing is stored: the feeling goes away, the memory stays.
+import { DAY, YEAR, yearDayOf } from "./calendar.mjs";
 import { place } from "./memory.mjs";
 
 const HOUR = 60000; // a game hour in clock.ms
@@ -26,11 +27,12 @@ function beatenBy(records, by, memory) {
 const struck = (records, by) => records.some((e) => e.what === "hit" && e.by === by);
 
 /**
- * [{ kind: "sad"|"angry"|"scared", since, left, cause: "fight"|"spouse"|"loss", by, blow, where }], strongest first; the
- * shared empty list when calm. by: "kino", or the id of who they fought or lost; blow: somebody was hit, not only a fight.
- * spouse: their partner's id; flees: they are one who runs (limitOf(id, seed) === 100 in fight.mjs).
+ * [{ kind: "sad"|"angry"|"scared"|"happy", since, left, cause: "fight"|"spouse"|"loss"|"birthday", by, blow, where }], strongest
+ * first; the shared empty list when calm. by: "kino", or the id of who they fought or lost, or whose birthday it is; blow:
+ * somebody was hit, not only a fight. spouse: their partner's id; flees: they are one who runs (limitOf(id, seed) === 100 in
+ * fight.mjs); ms: clock.ms, without which there are no birthdays.
  */
-export function moodOf(id, { memory, spouse = null, flees = false }) {
+export function moodOf(id, { memory, spouse = null, flees = false, ms }) {
   let out = CALM;
   const feel = (kind, e, lasts, cause, records) => {
     const left = e ? lasts - memory.age(e) : 0;
@@ -38,6 +40,12 @@ export function moodOf(id, { memory, spouse = null, flees = false }) {
     if (out === CALM) out = [];
     out.push({ kind, since: e.at, left, cause, by: e.by, blow: cause !== "loss" && struck(records, e.by), where: place(e) });
     if (e.what === "robbed") out.at(-1).robbed = true;
+  };
+  const today = ms === undefined ? -1 : Math.floor(ms / DAY) % YEAR;
+  const celebrate = (whose) => {
+    if (today < 0 || yearDayOf(whose) !== today) return;
+    if (out === CALM) out = [];
+    out.push({ kind: "happy", since: ms - ms % DAY, left: DAY - ms % DAY, cause: "birthday", by: whose, blow: false, where: undefined });
   };
   // At most one fear and one anger, each the latest of its kind, however many they have fought.
   const records = memory.records(id);
@@ -56,6 +64,8 @@ export function moodOf(id, { memory, spouse = null, flees = false }) {
   feel("angry", anger, ANGRY_MS, "fight", records);
   feel("sad", loss, LOSS_MS, "loss", records);
   feel("sad", last, SAD_MS, "fight", records);
+  celebrate(id);
+  if (spouse !== null && !loss) celebrate(spouse);
   if (spouse !== null && !loss) {
     // What the two had with each other is already their own.
     let theirs = null;

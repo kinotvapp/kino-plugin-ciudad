@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, doingOf, DOING } from "../game/describe.mjs";
 import { createMemory, EVENTS } from "../game/memory.mjs";
 import { POSE } from "../game/citizens.mjs";
+import { createClock } from "../game/clock.mjs";
 
 const both = (es, en) => ({ es, en });
 const ZONE = { key: "restrepo", name: both("Restrepo", "Restrepo"), stratum: 2, tone: both("ruidoso y alegre", "loud and cheerful"), about: both("Casas de ladrillo y tiendas de esquina.", "Brick houses and corner shops.") };
@@ -521,4 +522,112 @@ test("beaten and robbed: the mood tells both", async () => {
     assert.ok(a.facts.includes(es), a.facts);
     assert.ok(b.facts.includes(en), b.facts);
   }
+});
+
+// Person 7 was born on day 195 (Sunday 16 July), 9 on day 325 (26 November).
+async function dated(day, hour = 16, over = {}) {
+  const now = createClock({ storage: {}, start: day * 1440 + hour * 60 + 20 });
+  const memory = createMemory({ storage: { get: async () => null }, now: () => now.ms });
+  await memory.load();
+  const who = { ...rosa, age: 40, civil: "married", spouse: 9, ...over };
+  const ctx = { who, memory, now, people: [spouseOf("f", "Diana")] };
+  return { memory, now, es: () => full("es", ctx), en: () => full("en", ctx) };
+}
+
+test("the date is always told, and when their birthday is", async () => {
+  const far = await dated(73);
+  assert.ok(far.es().facts.includes("Hoy es jueves 14 de marzo, 4:20 de la tarde. Cumple años el 16 de julio."), far.es().facts);
+  assert.ok(far.en().facts.includes("Today is Thursday 14 March, 4:20 in the afternoon. Birthday on 16 July."), far.en().facts);
+  for (const [day, es, en] of [[188, "Cumple años en 7 días.", "Birthday in 7 days."], [194, "Cumple años mañana.", "Birthday tomorrow."], [187, "Cumple años el 16 de julio.", "Birthday on 16 July."], [196, "Cumple años el 16 de julio.", "Birthday on 16 July."]]) {
+    const d = await dated(day);
+    assert.ok(d.es().facts.includes(es) && d.en().facts.includes(en), `${day} ${d.es().facts}`);
+    assert.doesNotMatch(d.es().card.join("|"), /cumple/);
+  }
+});
+
+test("their age goes up on each birthday since day 0", async () => {
+  for (const [day, age] of [[194, 40], [195, 41], [196, 41], [555, 42]]) {
+    const d = await dated(day);
+    assert.equal(d.es().card[0], `Rosa Quintero, ${age} años`);
+    assert.ok(d.es().facts.includes(`una mujer de ${age} años`) && d.en().facts.includes(`${age} years old`), `${day}`);
+  }
+});
+
+test("on the day: happy, and the card says it", async () => {
+  const d = await dated(195);
+  const es = d.es(), en = d.en();
+  assert.equal(es.card[1], "¡Hoy cumple 41 años!");
+  assert.equal(en.card[1], "Turns 41 today!");
+  assert.ok(es.facts.includes("Hoy es su cumpleaños: cumple 41 años.") && es.facts.includes("Está feliz.") && es.facts.includes("Habla con una sonrisa."), es.facts);
+  assert.ok(en.facts.includes("Today is her birthday: she turns 41.") && en.facts.includes("She is happy."), en.facts);
+});
+
+test("on the spouse's day", async () => {
+  const d = await dated(325);
+  assert.equal(d.es().card[1], "Contenta: hoy cumple años Diana");
+  assert.ok(d.es().facts.includes("Está contenta: hoy cumple años su esposa, Diana."), d.es().facts);
+  assert.ok(d.en().facts.includes("She is glad: it is her wife Diana's birthday."), d.en().facts);
+});
+
+test("struck on their birthday they say so", async () => {
+  const d = await dated(195);
+  d.memory.note(person.id, "hit", "el parque");
+  const es = d.es(), en = d.en();
+  assert.ok(es.facts.includes("Está brava con Kino: Kino le pegó, ¡y en su cumpleaños!"), es.facts);
+  assert.ok(en.facts.includes("She is angry at Kino: Kino hit her, and on her birthday!"), en.facts);
+  assert.doesNotMatch(es.facts, /Está feliz|sonrisa/);
+  assert.deepEqual(es.card.slice(1, 3), ["¡Hoy cumple 41 años!", "Brava con Kino"]);
+  const before = await dated(194);
+  before.memory.note(person.id, "hit");
+  assert.ok(!before.es().facts.includes("cumpleaños!"));
+});
+
+test("the date does not push out who they are", async () => {
+  const long = both("muy ".repeat(200), "very ".repeat(200)), d = await dated(195, 16, { family: long, story: long, worry: long });
+  const { facts } = d.es();
+  assert.ok(facts.length <= 1400);
+  for (const s of ["mujer de 41 años", "piel trigueña", "Oficio: panadera", "Vive en Restrepo", "Hoy es domingo 16 de julio", "Hoy es su cumpleaños"]) assert.ok(facts.includes(s), `${s}\n${facts}`);
+});
+
+test("no joy said beside mourning, fear or anger", async () => {
+  const widow = await dated(195);
+  widow.memory.note(person.id, "neighbour_drowned", "x", 9);
+  assert.ok(widow.es().facts.includes("Está de luto."));
+  assert.doesNotMatch(widow.es().facts, /Está feliz|sonrisa/);
+  const scared = await dated(195, 16, { nerve: "shy" });
+  scared.memory.note(person.id, "hit");
+  assert.doesNotMatch(scared.es().facts, /Está feliz/);
+  const angry = await dated(325);
+  angry.memory.note(person.id, "hit");
+  assert.doesNotMatch(angry.es().facts, /Está contenta|hoy cumple años/);
+  assert.equal(angry.es().card[1], "Brava con Kino");
+});
+
+test("their own day and their partner's are not mistaken", async () => {
+  const own = (await dated(195)).es(), theirs = (await dated(325)).es();
+  assert.doesNotMatch(own.facts + own.card.join("|"), /Contenta|contenta/);
+  assert.doesNotMatch(theirs.card.join("|"), /¡Hoy/);
+  assert.ok(own.facts.includes("Habla con una sonrisa."));
+  assert.doesNotMatch(theirs.facts, /sonrisa/);
+});
+
+test("on their birthday only what happened on it", async () => {
+  const robbed = await dated(195);
+  robbed.memory.note(person.id, "robbed", "x");
+  assert.ok(robbed.es().facts.includes("Kino le robó, ¡y en su cumpleaños!"), robbed.es().facts);
+  const eve = await dated(194, 23);
+  eve.memory.note(person.id, "hit", "x", 7001);
+  eve.memory.note(person.id, "hit");
+  eve.now.advance(2 * HOUR); // the birthday has begun; he fought the neighbour again, without a blow
+  eve.memory.note(person.id, "ran_away", "x", 7001);
+  assert.doesNotMatch(eve.es().facts, /cumpleaños!/);
+});
+
+test("a couple born the same day: said once", async () => {
+  const d = await dated(195, 16, { spouse: 281 });
+  const es = d.es(), en = d.en();
+  assert.ok(es.facts.includes("Hoy cumplen años los dos: cumple 41 años."), es.facts);
+  assert.ok(en.facts.includes("They both have a birthday today: she turns 41."), en.facts);
+  assert.doesNotMatch(es.facts + es.card.join("|"), /Está contenta|Contenta|Hoy es su cumpleaños/);
+  assert.deepEqual([es.card[1], en.card[1]], ["¡Hoy cumplen años los dos!", "Both have a birthday today!"]);
 });
