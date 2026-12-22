@@ -341,9 +341,11 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       if ((p.glare -= dtMs) > 0) return true;
       if (p.move === WALKING) p.dir = dirIndex(p.tx - p.x, p.ty - p.y);
     }
-    if ((feels !== "scared" && feels !== "angry") || p.cool > 0 || p.curb >= 0 || p.scared > 0 || kindAt(p.x, p.y) !== WALK) return false;
+    const scared = feels?.endsWith("scared"), angry = feels?.endsWith("angry");
+    // Never on the way onto a crosswalk or over it, nor while stepping past somebody.
+    if ((!scared && !angry) || p.cool > 0 || p.curb >= 0 || p.scared > 0 || p.pass || kindAt(p.x, p.y) !== WALK || (p.move === WALKING && kindAt(p.tx, p.ty) !== WALK)) return false;
     const dx = kino.x - p.x, dy = kino.y - p.y, d = Math.hypot(dx, dy);
-    if (feels === "angry") {
+    if (angry) {
       if (d > ANGRY_AT) return false;
       p.dir = dirIndex(dx, dy); p.glare = LOOK_MS; p.cool = MIND_MS; p.phase = 0;
       return true;
@@ -351,8 +353,10 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     // Seen: ahead of them or to a side, or too close to miss.
     if (d > SCARED_AT || (d > NOTICE && DX[p.dir] * dx + DY[p.dir] * dy < 0)) return false;
     p.wary = WARY_MS; p.cool = MIND_MS; p.fromX = kino.x; p.fromY = kino.y; p.wait = 0;
-    p.dir = dirIndex(-dx, -dy);
-    if (p.move === WALKING && kindAt(p.tx, p.ty) === WALK) p.move = IDLE; // turns back; a crossing is finished first
+    // Turns back if the cell they are in is still nobody's; else at the next one.
+    const here = cellAt(p.x, p.y);
+    if (p.move !== WALKING) p.dir = dirIndex(-dx, -dy);
+    else if (vacant(p, here, here)) { p.move = IDLE; p.dir = dirIndex(-dx, -dy); }
     return false;
   }
 
@@ -446,8 +450,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     else if (p.curb >= 0) enter(p, p.curb % cols, Math.floor(p.curb / cols));
     else if (p.move === IDLE) decide(p);
     if (p.move === IDLE) { p.phase = 0; return; }
-    const dodging = p.move === DODGING;
-    const reach = (dodging ? (p.jump ? 220 : 90) : p.scared > 0 ? FLEE_SPEED : feels === "sad" ? p.pace * SAD_PACE : p.pace) * dtMs / 1000;
+    const dodging = p.move === DODGING, sad = feels?.startsWith("sad");
+    const reach = (dodging ? (p.jump ? 220 : 90) : p.scared > 0 ? FLEE_SPEED : sad && kindAt(p.x, p.y) !== CROSS && kindAt(p.tx, p.ty) !== CROSS ? p.pace * SAD_PACE : p.pace) * dtMs / 1000; // over the street nobody dawdles
     const dx = p.tx - p.x, dy = p.ty - p.y, left = Math.hypot(dx, dy);
     const arrived = reach >= left; // never past the target in one update
     if (arrived) { p.x = p.tx; p.y = p.ty; } else { p.x += dx / left * reach; p.y += dy / left * reach; }
@@ -464,7 +468,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     }
     if (dodging && p.tuck) { p.move = TUCKED; p.phase = 0; return; }
     p.move = IDLE;
-    if (!(p.scared > 0) && !(p.wary > 0) && kindAt(p.x, p.y) === WALK && random(p) % (feels === "sad" ? 10 : 20) === 0) p.wait = 1000 + random(p) % 2501 + (feels === "sad" ? 1500 : 0);
+    if (!(p.scared > 0) && !(p.wary > 0) && kindAt(p.x, p.y) === WALK && random(p) % (sad ? 10 : 20) === 0) p.wait = 1000 + random(p) % 2501 + (sad ? 1500 : 0);
     else decide(p);
   }
 
@@ -485,7 +489,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         step(p, dtMs, kino);
         // Over the limit (a slow device lowered it) people leave at once, but only off screen.
         if (p.sink < 1 && inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y))) continue;
-        if (p.move !== SINKING) active[p.id] = 0; // the drowned stay taken: they never come back
+        if (p.move !== SINKING && active[p.id] === 1) active[p.id] = 0; // the drowned stay taken: they never come back
         p.id = -1; p.move = IDLE; // nobody: neither held nor taken for who they were
         pool[i] = pool[--count];
         pool[count] = p;
@@ -504,7 +508,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     },
     held,
     lookOf,
-    drown(id) { if (id >= 0 && id < active.length) active[id] = 1; }, // never to be seen again
+    drown(id) { if (id >= 0 && id < active.length) active[id] = 2; }, // never to be seen again
     hold(p) { if (p.id >= 0 && p.move !== SINKING) stop(p, HELD); },
     release(p) { if (held(p)) stop(p, IDLE); },
     // Runs from the point (x, y) for ms, starting with their back to it.
