@@ -226,7 +226,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     let last = null, most = r.far + NEARER;
     for (let i = 0; i < citizens.count; i++) {
       const q = citizens.at(i), far = q.real ? fromMiddle(view, q.x, q.y) : Infinity;
-      if (far > most && q.id !== followed && !citizens.talks(q) && (!passing || passes(lives.get(q.id))) && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
+      if (far > most && q.id !== followed && !citizens.talks(q) && !citizens.held(q) && (!passing || passes(lives.get(q.id))) && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
     }
     if (last) citizens.leave(last);
     return !!last;

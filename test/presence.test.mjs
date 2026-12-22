@@ -796,3 +796,13 @@ test("summon: brought to a point out of view, never twice; let go, they go on wi
   assert.ok(g.find(1) && g.find(1).x > p.x, "walks on to where their day has them");
   assert.deepEqual(g.bad, []);
 });
+
+test("summoned, they give up their place to nobody, however far they are and however full the streets", () => {
+  const days = { 1: [indoors("sleep", house(20), -600, 600)] };
+  for (let i = 2; i < 30; i++) days[i] = [indoors("sleep", house(20), -600, 3), stage("near", house(2 * (40 + i % 4)), 3, 600)];
+  const g = world(days, { limit: 16 });
+  g.run(1000);
+  assert.equal(g.presence.summon(1, at(120).x, at(120).y, "police"), true);
+  g.run(5000);
+  assert.equal(g.find(1)?.by, "police");
+});

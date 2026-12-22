@@ -312,8 +312,8 @@
     },
     {
       "path": "game/presence.mjs",
-      "bytes": 32071,
-      "sha256": "be384275fdd25c6c8eb766f2cf68e7b8bc62f2a2c9816585c8abb51a15420987"
+      "bytes": 32092,
+      "sha256": "5b923aa9aa0af4783db1971ea17a9c7138f3ff7c3f99cf539a5782e6401264ee"
     },
     {
       "path": "game/prices.mjs",
