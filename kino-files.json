@@ -137,8 +137,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 12708,
-      "sha256": "4c47859f7f13a8c11c83a8750bafe1ab1ec80e0f23530566b6b97844540da117"
+      "bytes": 12839,
+      "sha256": "da714dd1886e855aeb4206216071e4b8d8b1a2bc93ccc5abf54f023b26784afa"
     },
     {
       "path": "game/identity-data.mjs",
@@ -252,8 +252,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 60577,
-      "sha256": "512cf1a2bb562a2979622b7b2bdd85da55cfabe3cb5bf0a99e4899495461b203"
+      "bytes": 61755,
+      "sha256": "b396a66989d1babc0d94eaf18335f192ac39f0e1a16aa48341bedf90aded26e4"
     },
     {
       "path": "game/memory.mjs",
@@ -272,8 +272,8 @@
     },
     {
       "path": "game/movies.mjs",
-      "bytes": 13461,
-      "sha256": "9f9bb911dfdf658674a500c282ec8b561d22ad1ef4bd7c26455bc925b9979149"
+      "bytes": 13468,
+      "sha256": "d81607c30e354e520560d1d35fc2b1af56ebfedea0fe68a024e13cf1fddefe22"
     },
     {
       "path": "game/needs.mjs",
@@ -351,9 +351,14 @@
       "sha256": "f0733f03c48fe2e62049c1fd3f569dd9af02eb37d1a42ad18d9ed511ecfe60f2"
     },
     {
+      "path": "game/shopping.mjs",
+      "bytes": 16967,
+      "sha256": "a804ce61a99f8bc77407f62065380b26b1b1ef2a7d7a93baa562893322f23481"
+    },
+    {
       "path": "game/shops.mjs",
-      "bytes": 2045,
-      "sha256": "a25ff5118d9b690577f1fc56f5c78f583e35c4c4212ba488c91da0aabd19cac2"
+      "bytes": 2168,
+      "sha256": "f564cc9d8d3fab428443b1854e1c8a71d521a169d6be24205f8e13db0b69d97a"
     },
     {
       "path": "game/signals.mjs",
@@ -464,6 +469,11 @@
       "path": "game/stations.mjs",
       "bytes": 7607,
       "sha256": "2a5b740318325f610ac71c2b4e53ae0d14999816a63cad55dd530e319e01c10c"
+    },
+    {
+      "path": "game/street-pill.mjs",
+      "bytes": 3532,
+      "sha256": "aa1acbfabb0450f18fd82f54728ce63b3a45804cb2940d338e481e256bf7234a"
     },
     {
       "path": "game/taking.mjs",

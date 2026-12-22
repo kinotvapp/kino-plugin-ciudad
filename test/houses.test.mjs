@@ -293,19 +293,21 @@ test("a dirt court: earth per cell, so it is not blown up, and faded lines", () 
 });
 
 const signAtlas = { ...atlas, signPost: uv("post"), signLine: (t) => ({ uv: uv(t), w: t.length > 5 ? 56 : 40 }) };
+const near = (v) => (typeof v === "number" ? +v.toFixed(3) : v);
 const sign = (lines) => houseScene([obj("sign", 100, 200, 0, 0, { lines })], signAtlas, PROPS, O);
 
 test("sign: stacked plates over people's heads on a post under them, not solid", () => {
   const s = sign("CL 16|AV KINO"), [post, a, b] = s.decals;
   assert.deepEqual([...rect(post), post.z, post.uv.n], [98.5, 200, 101.5, 218, 3, "post"]);
-  assert.deepEqual([...rect(a), a.z, a.uv.n], [80, 182, 120, 194, 16.5, "CL 16"]);
-  assert.deepEqual([...rect(b), b.z, b.uv.n], [72, 194, 128, 206, 16.5, "AV KINO"]);
+  // a fifth smaller than their art and down at the kerb: 5 over the point at most, where they hid whoever waits there
+  assert.deepEqual([...rect(a), a.z, a.uv.n].map(near), [84, 194.8, 116, 204.4, 16.5, "CL 16"]);
+  assert.deepEqual([...rect(b), b.z, b.uv.n].map(near), [77.6, 204.4, 122.4, 214, 16.5, "AV KINO"]);
   assert.deepEqual([s.decals.length, s.solids, s.boxes], [3, [], []]);
 });
 
 test("a one line sign keeps its foot and hangs its plate where the lower line would be", () => {
   const [post, plate, ...more] = sign("LA LOMA").decals;
-  assert.deepEqual([post.y1, plate.y0, plate.y1, more], [218, 194, 206, []]);
+  assert.deepEqual([post.y1, near(plate.y0), plate.y1, more], [218, 204.4, 214, []]);
 });
 
 test("door points and the streets layer draw nothing", () => {

@@ -1,6 +1,7 @@
 // Businesses seen from above: an awning over the sidewalk on each shop face and an icon sign on the roof. Visual only,
 // except that gas pumps block Kino. Objects are loadTiled's: { type, x, y, w, h, properties }.
-const OUT = 10, AWN_Z0 = 20, AWN_Z1 = 23; // awning depth and height
+const OUT = 7, AWN_Z0 = 20, AWN_Z1 = 23; // awning depth and height
+const LOW_Z0 = 8, LOW_Z1 = 11; // on a south face it is behind whoever stands before the shop: under their heads (12 to 16)
 const SIGN = 52, SIGN_MARGIN = 8, SIGN_H = 16; // the sign clears the tallest roof detail (14)
 const PUMP_W = 10, PUMP_D = 16, PUMP_H = 14;
 
@@ -17,7 +18,7 @@ export function shopBoxes(objects, atlas, { tile, floorH }) {
     for (let i = 0; i < w; i += tile) {
       const a = x + i, b = Math.min(a + tile, x + w);
       if (faces.includes("n")) add(a, y - OUT, b, y, AWN_Z0, AWN_Z1, atlas.awnings[type]);
-      if (faces.includes("s")) add(a, y + h, b, y + h + OUT, AWN_Z0, AWN_Z1, atlas.awnings[type]);
+      if (faces.includes("s")) add(a, y + h, b, y + h + OUT, LOW_Z0, LOW_Z1, atlas.awnings[type]);
     }
     for (let i = 0; i < h; i += tile) {
       const a = y + i, b = Math.min(a + tile, y + h);

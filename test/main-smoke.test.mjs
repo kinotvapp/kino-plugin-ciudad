@@ -1451,3 +1451,24 @@ test("running, the camera goes up and everybody keeps their size in the city: Ki
   assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
   assert.deepEqual([[...seen.kino], [...seen.people]], [[32], [32]]);
 });
+
+test("the street he comes into is named on screen, but not while a panel needs the place", () => {
+  const streets = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.find((l) => l.name === "streets").objects;
+  const comeTo = (name) => { // on its kerb, between two corners
+    const s = streets.find((o) => o.name === name), y = s.y + s.height + 16;
+    const across = streets.filter((o) => o.height > o.width && o.x > s.x && o.y < s.y && o.y + o.height > y).sort((p, q) => p.x - q.x);
+    written.length = 0;
+    put((across[0].x + across[0].width + across[1].x) / 2, y);
+    step(75);
+    return written.includes(name);
+  };
+  step(150);
+  assert.ok(comeTo("Carrera 14"));
+  const busy = Object.getOwnPropertyDescriptor(city.ride, "busy");
+  Object.defineProperty(city.ride, "busy", { get: () => true, configurable: true });
+  assert.ok(!comeTo("Carrera 15"));
+  Object.defineProperty(city.ride, "busy", busy);
+  step(2);
+  assert.ok(written.includes("Carrera 15"), "told once the place is free");
+  home();
+});

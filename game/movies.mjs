@@ -27,7 +27,7 @@ const FACING = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
 const GENRES = { action: "acción", adventure: "aventura", animation: "animación", comedy: "comedia", crime: "crimen", documentary: "documental", drama: "drama", family: "familiar", fantasy: "fantasía",
   history: "historia", horror: "terror", music: "música", mystery: "misterio", romance: "romance", "sci-fi": "ciencia ficción", thriller: "suspenso", war: "guerra", western: "western" };
 
-const hourOf = (m) => { const half = m < 720 ? "a" : "p"; return `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${t({ es: `${half}. m.`, en: `${half}m` })}`; };
+export const hourOf = (m) => { const half = m < 720 ? "a" : "p"; return `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${t({ es: `${half}. m.`, en: `${half}m` })}`; };
 const stars = (film) => (film.rating > 0 ? `★ ${t({ es: film.rating.toFixed(1).replace(".", ","), en: film.rating.toFixed(1) })}` : "");
 
 export function createMovies({ objects, films, wallet, clock, health, me }) {
