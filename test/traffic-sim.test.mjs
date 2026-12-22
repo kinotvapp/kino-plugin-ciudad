@@ -46,10 +46,29 @@ function depth(a, b) {
   return min;
 }
 
+// a frame where the body turned: heading change, speed, and (on a junction cell) the body corners, 1 u in, on road cells.
+// Edge U-turns (the only turns off junction cells here) overhang the edge sidewalk by the lane layout: Task 3 removes them.
+const isRoad = (c, r) => (gid(c, r) === 0 || gid(c, r) === 3) && !map.tileAt("buildings", c, r);
+function turnMetrics(m, c, before, mx, my, moved) {
+  const sa = Math.sin(c.angle), ca = Math.cos(c.angle);
+  if (moved > 0.3) m.slip = Math.max(m.slip, Math.acos(Math.min(1, (mx * sa - my * ca) / moved)) * 180 / Math.PI);
+  let d = c.angle - before;
+  d = Math.abs(d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * 180 / Math.PI;
+  if (d <= 0.01) return;
+  m.turnFrames++; m.turnRate = Math.max(m.turnRate, d); m.turnSpeed = Math.max(m.turnSpeed, c.speed);
+  if (!inJ[Math.floor(c.y / T) * cols + Math.floor(c.x / T)]) return;
+  const l = c.vehicle.length / 2 - 1, w = c.vehicle.width / 2 - 1;
+  for (const [u, v] of [[l, w], [l, -w], [-l, w], [-l, -w]]) {
+    const x = c.x + sa * u + ca * v, y = c.y - ca * u + sa * v;
+    if (!isRoad(Math.floor(x / T), Math.floor(y / T))) m.offRoad++;
+  }
+}
+
 function simulate(seed, count) {
   const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals });
-  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0 };
-  const wait = new Float64Array(count), px = new Float64Array(count), py = new Float64Array(count);
+  const m = { overlaps: 0, worstDepth: 0, redEntries: 0, stoppedInJunction: 0, junctionEntries: 0, bannedTurns: 0, snaps: 0, maxWait: 0, moving: 0, frames: 0, turnFrames: 0, turnRate: 0, slip: 0, turnSpeed: 0, offRoad: 0 };
+  const wait = new Float64Array(count), px = new Float64Array(count), py = new Float64Array(count), pa = new Float64Array(count);
+  const pf = new Int32Array(count).fill(-1), pt = new Int32Array(count).fill(-1), pn = new Int32Array(count).fill(-1);
   const ref = new Int32Array(count).fill(-1), front = new Float64Array(count), dir = new Int8Array(count).fill(-1), was = new Uint8Array(count);
   const per = SIM_MS / spots.length, drop = new Float64Array(count);
   for (let t = 0; t < SIM_MS; t += STEP) {
@@ -58,9 +77,14 @@ function simulate(seed, count) {
     const now = t + STEP;
     for (let i = 0; i < count; i++) {
       const c = tr.cars[i];
-      const jumped = !c.placed || Math.hypot(c.x - px[i], c.y - py[i]) > 40;
-      px[i] = c.x; py[i] = c.y;
-      if (jumped) { drop[i] = c.speed; wait[i] = 0; ref[i] = -1; dir[i] = -1; was[i] = 1; if (!c.placed) continue; }
+      // a car taken off and placed again in one frame is a jump too: it moved farther than its speed allows, backwards, or
+      // its route does not continue the last one
+      const mx = c.x - px[i], my = c.y - py[i], moved = Math.hypot(mx, my), back = mx * Math.sin(pa[i]) - my * Math.cos(pa[i]) < 0;
+      const jumped = !c.placed || moved > Math.max(drop[i], c.speed) * STEP / 1000 + 0.5 || back || (c.from !== pf[i] && c.from !== pt[i] && c.from !== pn[i]);
+      px[i] = c.x; py[i] = c.y; pf[i] = c.from; pt[i] = c.to; pn[i] = c.ahead[0];
+      if (jumped) { drop[i] = c.speed; wait[i] = 0; ref[i] = -1; dir[i] = -1; was[i] = 1; pa[i] = c.angle; if (!c.placed) continue; }
+      else turnMetrics(m, c, pa[i], mx, my, moved);
+      pa[i] = c.angle;
       m.frames++;
       if (drop[i] - c.speed > 400 * STEP / 1000 + 1e-6) m.snaps++;
       drop[i] = c.speed;
@@ -116,6 +140,11 @@ for (const seed of SEEDS) for (const count of COUNTS) {
     assert.ok(m.junctionEntries >= 500, `junction entries ${m.junctionEntries}`); // ~1 200 (20 cars) / ~2 200 (40) measured
     assert.ok(m.maxWait < CYCLE + 10000, `max wait ${m.maxWait} ms`);
     assert.ok(m.movingFraction >= 0.4, `moving ${m.movingFraction.toFixed(3)}`);
+    assert.ok(m.turnFrames >= 1000, `turning frames ${m.turnFrames}`);
+    assert.ok(m.turnRate <= 8, `heading change ${m.turnRate.toFixed(1)} deg/frame`);
+    assert.ok(m.slip <= 15, `body off travel ${m.slip.toFixed(1)} deg`);
+    assert.ok(m.turnSpeed <= 70, `speed while turning ${m.turnSpeed.toFixed(1)}`);
+    assert.equal(m.offRoad, 0, "body corners off road while turning in a junction");
   });
 }
 

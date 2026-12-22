@@ -56,14 +56,36 @@ test("cars turn at junctions", () => {
   const tr = make();
   let turned = false;
   const prev = tr.cars.map(() => [0, 0]);
-  // keepR huge: nothing respawns, so a 90 degree heading change is a real turn
+  // keepR huge: nothing respawns, so a 90 degree change between two straight headings is a real turn
   step(tr, 60000, null, 1e9, () => {
     tr.cars.forEach((c, i) => {
-      if (c.placed && Math.abs(c.hx * prev[i][0] + c.hy * prev[i][1]) < 0.1 && (prev[i][0] || prev[i][1])) turned = true;
+      if (!c.placed || Math.max(Math.abs(c.hx), Math.abs(c.hy)) < 0.999) return; // mid-curve
+      if (Math.abs(c.hx * prev[i][0] + c.hy * prev[i][1]) < 0.1 && (prev[i][0] || prev[i][1])) turned = true;
       prev[i][0] = c.hx; prev[i][1] = c.hy;
     });
   });
   assert.ok(turned);
+});
+
+// a turn rides a curve: the heading follows its tangent a few degrees per frame, slowly, and the body points where it goes
+test("turns are slow curves: <= 8 deg per frame, body within 15 deg of travel, <= 70 u/s while turning", () => {
+  const tr = make();
+  const pa = new Float64Array(12).fill(NaN), px = new Float64Array(12), py = new Float64Array(12);
+  let turning = 0, rate = 0, slip = 0, speed = 0;
+  step(tr, 60000, null, 1e9, () => tr.cars.forEach((c, i) => {
+    const mx = c.x - px[i], my = c.y - py[i], m = Math.hypot(mx, my);
+    if (c.placed && !Number.isNaN(pa[i]) && m < 40) {
+      let d = c.angle - pa[i];
+      d = Math.abs(d - 2 * Math.PI * Math.round(d / (2 * Math.PI))) * 180 / Math.PI;
+      if (d > 0.01) { turning++; rate = Math.max(rate, d); speed = Math.max(speed, c.speed); }
+      if (m > 0.3) slip = Math.max(slip, Math.acos(Math.min(1, (mx * Math.sin(c.angle) - my * Math.cos(c.angle)) / m)) * 180 / Math.PI);
+    }
+    pa[i] = c.placed ? c.angle : NaN; px[i] = c.x; py[i] = c.y;
+  }));
+  assert.ok(turning > 100, `turning frames ${turning}`);
+  assert.ok(rate <= 8, `heading change ${rate.toFixed(1)} deg/frame`);
+  assert.ok(slip <= 15, `body off travel ${slip.toFixed(1)} deg`);
+  assert.ok(speed <= 70, `speed while turning ${speed.toFixed(1)}`);
 });
 
 test("cars converging on one junction cell never overlap", () => {
@@ -112,12 +134,15 @@ test("the vehicle mix follows the spawn weights (missing weight counts as 1)", (
 });
 
 test("a turn sweeps more cells around the turn cell for a longer body", () => {
-  // bits follow AROUND: +a, -a, +b, -b, +a+b, -a-b, +a-b, -a+b (a = old heading, b = new heading)
+  // bits follow AROUND: +a, -a, +b, -b, +a+b, -a-b, +a-b, -a+b (a = old heading, b = new heading), then the cells two
+  // out, a from -2 to 2 and b from -2 to 2: bit 9 is -2a-b, bit 18 is +a+2b
   const bus = swingMask(85.33, 30, 32), sedan = swingMask(48, 25.7, 32), moto = swingMask(22.4, 12, 32);
   assert.equal(bus & 0b111111, 0b111111, "a bus swings into the cells on both headings and both near diagonals");
+  assert.equal(bus & (1 << 9 | 1 << 18), 1 << 9 | 1 << 18, "a bus's tail and nose reach two cells out, across the other lanes");
   assert.ok(sedan & (1 << 5), "a sedan's rear swings into the diagonal behind the turn");
-  assert.equal(moto, 1 << 2, "a moto only touches the cell it turns into");
-  assert.equal(bus & (1 << 6), 0, "nothing reaches the far diagonals");
+  assert.equal(sedan >>> 8, 0, "a sedan stays next to the turn cell");
+  assert.equal(moto, 1 << 1 | 1 << 2, "a moto only touches the cells it comes from and turns into");
+  assert.equal(bus & (1 << 6 | 1 << 7), 0, "nothing reaches the far diagonal or the inner corner");
 });
 
 // --- traffic lights (lattice junction at cells 14-15 x 14-15; southbound lane is column 14, its stop node (14,13)) ---
