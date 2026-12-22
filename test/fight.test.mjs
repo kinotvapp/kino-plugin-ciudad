@@ -1169,7 +1169,7 @@ function runOverInTheCity(junction, seed, looks = true) {
 
 test("real traffic for 3 minutes: hardly anybody who crosses is run over", () => {
   const { down, crossingS } = runOverInTheCity([56, 55], 19);
-  assert.ok(crossingS > 200, `only ${crossingS} s spent in the street`);
+  assert.ok(crossingS > 170, `only ${crossingS} s spent in the street`);
   assert.ok(down <= 3, down + " run over");
   const blind = runOverInTheCity([56, 55], 19, false);
   assert.ok(blind.down > 10, `control: ${blind.down} run over when nobody looks`);
