@@ -252,8 +252,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 60902,
-      "sha256": "e2bb1cabc112f72170d81b9988eb20d4f262b9aac88ba55c646fb895b4a5f9b8"
+      "bytes": 61732,
+      "sha256": "fa2633fbe255bb565772029338f8a036aab359d51f62fc35098385c22973449a"
     },
     {
       "path": "game/memory.mjs",
@@ -272,8 +272,8 @@
     },
     {
       "path": "game/movies.mjs",
-      "bytes": 13461,
-      "sha256": "9f9bb911dfdf658674a500c282ec8b561d22ad1ef4bd7c26455bc925b9979149"
+      "bytes": 13468,
+      "sha256": "d81607c30e354e520560d1d35fc2b1af56ebfedea0fe68a024e13cf1fddefe22"
     },
     {
       "path": "game/needs.mjs",
@@ -349,6 +349,11 @@
       "path": "game/sfx.mjs",
       "bytes": 13687,
       "sha256": "f0733f03c48fe2e62049c1fd3f569dd9af02eb37d1a42ad18d9ed511ecfe60f2"
+    },
+    {
+      "path": "game/shopping.mjs",
+      "bytes": 16967,
+      "sha256": "a804ce61a99f8bc77407f62065380b26b1b1ef2a7d7a93baa562893322f23481"
     },
     {
       "path": "game/shops.mjs",
