@@ -35,7 +35,9 @@ export function makeCity(seed) {
 
   for (let r = 1; r < N - 1; r++) for (let c = 1; c < N - 1; c++) {
     const vx = inStreet(sx, c), vy = inStreet(sy, r);
-    ground[r * N + c] = vx && vy ? CROSSWALK : vx || vy ? ASPHALT : SIDEWALK;
+    const beside = (list, v) => list.some((s) => v === s - 1 || v === s + 2); // the sidewalk line of a cross street
+    const cross = vx !== vy && (vx ? beside(sy, r) : beside(sx, c));
+    ground[r * N + c] = cross ? CROSSWALK : vx || vy ? ASPHALT : SIDEWALK;
   }
   // Blocks: spans between streets; sidewalk ring on the rim, 2x2 lots inside.
   const spans = (list) => {
