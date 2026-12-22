@@ -4,20 +4,12 @@ import { place } from "./memory.mjs";
 
 const HOUR = 60000; // a game hour in clock.ms
 export const SAD_MS = 8 * HOUR, ANGRY_MS = 24 * HOUR, SCARED_MS = 36 * HOUR; // fear lasts longer than anger
+export const LOSS_MS = 72 * HOUR; // a partner who drowned
 // The events of a fight, whoever it was with: the names speak of Kino, `by` says who.
 const FIGHT = ["hit", "beat_kino", "lost_to_kino", "ran_away"];
 const CALM = Object.freeze([]);
 
 const later = (a, b) => !a || b.at > a.at ? b : a;
-
-// Is e the newest fight they have had with whoever it was?
-function newestWith(records, e) {
-  for (let i = 0; i < records.length; i++) {
-    const o = records[i];
-    if (o !== e && o.by === e.by && o.at > e.at && FIGHT.includes(o.what)) return false;
-  }
-  return true;
-}
 
 // Did they run from that one or lose to them lately, without beating them since?
 function beatenBy(records, by, memory) {
@@ -31,38 +23,42 @@ function beatenBy(records, by, memory) {
   return lost !== null && memory.age(lost) < SCARED_MS && !(won && won.at > lost.at);
 }
 
+const struck = (records, by) => records.some((e) => e.what === "hit" && e.by === by);
+
 /**
- * [{ kind: "sad"|"angry"|"scared", since, left, cause: "fight"|"spouse", by, where }], strongest first; the shared empty list
- * when calm. by: "kino" or the id of who they fought. spouse: their partner's id; flees: they are one who runs
- * (limitOf(id, seed) === 100 in fight.mjs).
+ * [{ kind: "sad"|"angry"|"scared", since, left, cause: "fight"|"spouse"|"loss", by, blow, where }], strongest first; the
+ * shared empty list when calm. by: "kino", or the id of who they fought or lost; blow: somebody was hit, not only a fight.
+ * spouse: their partner's id; flees: they are one who runs (limitOf(id, seed) === 100 in fight.mjs).
  */
 export function moodOf(id, { memory, spouse = null, flees = false }) {
   let out = CALM;
-  const feel = (kind, e, lasts, cause) => {
+  const feel = (kind, e, lasts, cause, records) => {
     const left = e ? lasts - memory.age(e) : 0;
     if (left <= 0) return;
     if (out === CALM) out = [];
-    out.push({ kind, since: e.at, left, cause, by: e.by, where: place(e) });
+    out.push({ kind, since: e.at, left, cause, by: e.by, blow: cause !== "loss" && struck(records, e.by), where: place(e) });
   };
   // At most one fear and one anger, each the latest of its kind, however many they have fought.
   const records = memory.records(id);
-  let fear = null, anger = null, last = null;
+  let fear = null, anger = null, last = null, loss = null;
   for (let i = 0; i < records.length; i++) {
     const e = records[i];
+    if (e.what === "neighbour_drowned" && e.by === spouse) loss = e;
     if (!FIGHT.includes(e.what)) continue;
     last = later(last, e);
-    if (!newestWith(records, e)) continue;
     if (flees || beatenBy(records, e.by, memory)) { if (memory.age(e) < SCARED_MS) fear = later(fear, e); }
     else if (memory.age(e) < ANGRY_MS) anger = later(anger, e);
   }
-  feel("scared", fear, SCARED_MS, "fight");
-  feel("angry", anger, ANGRY_MS, "fight");
-  feel("sad", last, SAD_MS, "fight");
-  if (spouse !== null) {
+  feel("scared", fear, SCARED_MS, "fight", records);
+  feel("angry", anger, ANGRY_MS, "fight", records);
+  feel("sad", loss, LOSS_MS, "loss", records);
+  feel("sad", last, SAD_MS, "fight", records);
+  if (spouse !== null && !loss) {
+    // What the two had with each other is already their own.
     let theirs = null;
     const records = memory.records(spouse);
-    for (let i = 0; i < records.length; i++) if (FIGHT.includes(records[i].what)) theirs = later(theirs, records[i]);
-    feel("sad", theirs, SAD_MS, "spouse");
+    for (let i = 0; i < records.length; i++) if (FIGHT.includes(records[i].what) && records[i].by !== id) theirs = later(theirs, records[i]);
+    feel("sad", theirs, SAD_MS, "spouse", records);
   }
   return out;
 }

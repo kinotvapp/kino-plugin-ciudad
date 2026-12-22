@@ -51,7 +51,7 @@ test("clothes follow the drawing", () => {
 test("a man, a visitor, somebody Kino has never met", async () => {
   const who = { ...rosa, first: "Jairo", sex: "m", visitor: true, nerve: "shy", lives: { key: "chico", name: both("Chicó", "Chicó"), stratum: 5 } };
   const { facts, card } = full("es", { who, look: { ...DRESS, sex: "m", outfit: "pants", head: "short" }, memory: await memoryWith(), doing: "standing" });
-  for (const s of ["hombre", "quieto", "tímido", "De visita", "Vive en Chicó", "Nunca ha tratado con Kino"]) assert.ok(facts.includes(s), `${s}\n${facts}`);
+  for (const s of ["hombre", "de pie", "tímido", "De visita", "Vive en Chicó", "Nunca ha tratado con Kino"]) assert.ok(facts.includes(s), `${s}\n${facts}`);
   assert.doesNotMatch(facts, /mujer|quieta|tímida|vestido/);
   assert.ok(!card.join("\n").includes("Con Kino"));
 });
@@ -370,11 +370,11 @@ test("what another citizen did is named, and is not Kino's", async () => {
   }
 });
 
-test("somebody not at hand is another neighbour", async () => {
+test("somebody not at hand is someone of the neighbourhood", async () => {
   const memory = await struck(5555, "hit", "beat_kino");
   const es = full("es", { memory }), en = full("en", { memory });
-  for (const s of ["Le tiene rabia a otro vecino, que le pegó", "Le ganó una pelea a otro vecino", "Otro vecino le pegó"]) assert.ok(es.facts.includes(s), `${s}\n${es.facts}`);
-  assert.equal(es.card[1], "Brava con otro vecino");
+  for (const s of ["Le tiene rabia a alguien del barrio, que le pegó", "Le ganó una pelea a alguien del barrio", "Alguien del barrio le pegó"]) assert.ok(es.facts.includes(s), `${s}\n${es.facts}`);
+  assert.equal(es.card[1], "Brava con alguien del barrio");
   assert.ok(en.facts.includes("angry at another neighbour"), en.facts);
   assert.doesNotMatch(es.facts, /orgullosa/);
 });
@@ -392,4 +392,65 @@ test("a favourite that says «su» is joined like any other", () => {
   const facts = (f) => full("es", { who: { ...rosa, favourites: f } }).facts;
   assert.ok(facts(favourites).includes("Su color favorito es el rojo, su animal favorito, los copetones, y su comida favorita, su propio sancocho."), facts(favourites));
   assert.ok(facts({ food: "su propio sancocho" }).includes("Su comida favorita es su propio sancocho."));
+});
+
+test("no blow is told when there was none", async () => {
+  for (const [events, nerve, es, en] of [
+    [["ran_away"], "shy", "Quedó asustada por la pelea con Kino.", "She is frightened after the fight with Kino."],
+    [["lost_to_kino"], "brave", "Quedó asustada por la pelea con Kino.", "She is frightened after the fight with Kino."],
+    [["beat_kino"], "brave", "Está brava por la pelea con Kino.", "She is angry about the fight with Kino."],
+  ]) {
+    const who = { ...rosa, nerve }, memory = await fresh(events);
+    const a = full("es", { who, memory }), b = full("en", { who, memory });
+    assert.ok(a.facts.includes(es), a.facts);
+    assert.ok(b.facts.includes(en), b.facts);
+    assert.doesNotMatch(a.facts + b.facts, /le pegó|hit her/);
+  }
+  const memory = await fresh([], ["ran_away"]), people = [spouseOf("m", "William")];
+  const a = full("es", { who: wife, memory, people }), b = full("en", { who: wife, memory, people });
+  assert.ok(a.facts.includes("Está triste: William, su esposo, se metió en una pelea."), a.facts);
+  assert.ok(b.facts.includes("She is sad: William, her husband, got into a fight."), b.facts);
+  assert.equal(a.card[1], "Triste: William se metió en una pelea");
+  assert.ok(full("es", { who: wife, memory, people: [] }).facts.includes("Está triste: su pareja se metió en una pelea."));
+});
+
+test("partners who fought each other are not told of the blow of her own fight", async () => {
+  const memory = await memoryWith();
+  memory.note(person.id, "beat_kino", "x", 9);
+  memory.note(9, "hit", "x", person.id);
+  const { facts } = full("es", { who: wife, memory, people: [spouseOf("m", "William")] });
+  assert.doesNotMatch(facts, /le pegaron|Está triste: /);
+  assert.ok(facts.includes("Está triste por la pelea con William."), facts);
+});
+
+test("widowed: who they lost is said, and nothing supposes them alive", async () => {
+  const memory = await memoryWith();
+  memory.note(person.id, "neighbour_drowned", both("el lago", "the lake"), 9);
+  memory.note(9, "hit");
+  const who = { ...wife, family: both("su esposo William, con quien lleva 3 años de casada", "her husband William"), wish: both("llevar a William al mar", "to take William to the sea") };
+  const people = [spouseOf("m", "William")];
+  const es = full("es", { who, memory, people }), en = full("en", { who, memory, people });
+  assert.ok(es.facts.includes("Perdió a su esposo, William, en el lago."), es.facts);
+  assert.ok(es.facts.includes("Está muy triste por esa pérdida."), es.facts);
+  assert.ok(en.facts.includes("She lost her husband, William, in the lake.") && en.facts.includes("She is grieving."), en.facts);
+  assert.doesNotMatch(es.facts + es.card.join("|"), /casada|soltera|su esposo William|al mar|le pegaron|se metió/);
+  assert.doesNotMatch(en.facts, /married|single|to the sea|was hit/);
+  assert.deepEqual(es.card.slice(1, 3), ["Perdió a su esposo, William", "Panadera · viuda"]);
+  assert.equal(es.facts.split("ahogó").length, 1);
+  memory.clock.t += 80 * HOUR;
+  const later = full("es", { who, memory, people });
+  assert.ok(later.facts.includes("Perdió a su esposo, William") && !later.facts.includes("muy triste"), later.facts);
+  assert.ok(full("es", { who: { ...who, sex: "m" }, memory, people: [] }).facts.includes("Perdió a su pareja en el lago."));
+});
+
+test("a drowned neighbour by name, when at hand", async () => {
+  const memory = await memoryWith();
+  memory.note(person.id, "neighbour_drowned", "el lago", 7001);
+  assert.ok(full("es", { memory, people: [freddy] }).facts.includes("Freddy se ahogó (en el lago"), full("es", { memory, people: [freddy] }).facts);
+  assert.ok(full("es", { memory }).facts.includes("Alguien del barrio se ahogó"));
+});
+
+test("standing is not a character trait", () => {
+  assert.ok(full("es", { doing: "standing" }).facts.includes("En este momento está de pie."));
+  assert.ok(full("en", { doing: "standing" }).facts.includes("she is standing."));
 });
