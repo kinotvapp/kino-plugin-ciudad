@@ -3,7 +3,7 @@
     {
       "path": "game/assets/city.tmj",
       "bytes": 18292,
-      "sha256": "dc01f6aff215a08efba710d5411c376a44b626ba2b19c06c19069d275f689e2f"
+      "sha256": "66f0a6c18bfead29f38d66c3edbb250fc5044a3e3fc5c957e13fb84d1e386714"
     },
     {
       "path": "game/assets/city.tsj",
@@ -11,9 +11,14 @@
       "sha256": "96c9284f617bd109358b5c6e9638fcb3574f5876f15d40d06d8fd1944de44221"
     },
     {
+      "path": "game/citizens.mjs",
+      "bytes": 8621,
+      "sha256": "38efbd98621dd6d24e09965096c4306a4f3815a5c12464ecd99baed1c201009f"
+    },
+    {
       "path": "game/city-art.mjs",
-      "bytes": 3910,
-      "sha256": "a997ec130140ed1a92e6fad13fe63af406e279d24bca1918091a9cc82d6d83d3"
+      "bytes": 4390,
+      "sha256": "5403923cb2f352d633aeedde3c2a4bf17b3aba1bdcc18f8985943ecf89055cb1"
     },
     {
       "path": "game/index.html",
@@ -132,8 +137,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 10456,
-      "sha256": "71be0275f81f04ce88b01d319eb96c3add79840ed516b0bc0cb7d7000dec8e16"
+      "bytes": 10541,
+      "sha256": "cceaac78b772d421973a98b247477332da2375ee76f3a665519d52948e0b92a9"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -152,18 +157,18 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 8023,
-      "sha256": "21922a55050484162a6f9acfb8056d567bd39098e50df2aa3a00ef2f837a54c1"
+      "bytes": 9526,
+      "sha256": "7a9de61bcc0d1c9eae0568c28c43a66e22437f0fbfa6d18417b18ce6e13d7bd4"
     },
     {
-      "path": "game/sprites/kino.png",
-      "bytes": 163073,
-      "sha256": "fb28d61aed2f2c99fd3ec2029611ba03f6796fea6dc1731c84598ec74120c4b3"
+      "path": "game/sprites/people.png",
+      "bytes": 2584060,
+      "sha256": "f4d74691d7265222461fc558895a756a75c9baffc67c6c98642d3cea6a042beb"
     },
     {
       "path": "game/walker.mjs",
-      "bytes": 1488,
-      "sha256": "17e1c0913e84d702fa1d0acbc6c7565cd6caa54b66840c44cfaa550eeb28d1f4"
+      "bytes": 1476,
+      "sha256": "4188d0901a6ff6f443cbe3c9ed0f756915ac58de1c428f48300c056446bd7aee"
     }
   ],
   "packs": {}
