@@ -474,10 +474,10 @@ def check():
             assert not a.any(), f"cell {i} should be empty"
             continue
         assert a.any(), f"empty cell {i}"
-        rows = np.where(a.any(axis=1))[0]
+        used = np.where(a.any(axis=1))[0]
         if walking:
-            tallest = max(tallest, rows[-1] + 1 - rows[0])
-        bottom = rows[-1] + 1
+            tallest = max(tallest, used[-1] + 1 - used[0])
+        bottom = used[-1] + 1
         assert abs(bottom - FEET) <= 1, f"cell {i} feet {bottom}"
         assert not (a[0].any() or a[-1].any() or a[:, 0].any() or a[:, -1].any()), f"cell {i} touches a border"
         opaque = cell[a >= 200][:, :3].astype(int)
