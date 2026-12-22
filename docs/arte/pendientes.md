@@ -1,7 +1,8 @@
 # Dibujos pendientes del dueño
 
-El 2026-12-22 se le acabó el saldo para generar imágenes. Faltan estas cuatro hojas; cada una con su texto para ChatGPT y la
-imagen que se adjunta (en esta carpeta). Todas: 1536x1024, fondo transparente.
+**Nada pendiente.** Las siete hojas llegaron el 2026-12-22 y están en su sitio (columna "Va en"); los textos quedan por si hay que repetir
+alguna. Todas: 1536x1024, fondo transparente; llegan con un resplandor de colores de alfa
+bajo: al recortar, solo cuenta el alfa de 200 o más.
 
 | # | Dibujo | Se adjunta | Va en | Sirve para |
 |---|---|---|---|---|
@@ -9,6 +10,9 @@ imagen que se adjunta (en esta carpeta). Todas: 1536x1024, fondo transparente.
 | 2 | Cabezas de policía | policia-2-cabezas.png | tools/citizens/police-heads.png | Policías (Tarea 9) |
 | 3 | Botón de robar, billetes y moneda | boton-puno.png | tools/ui/rob-sheet.png | La plata (Tarea 10) |
 | 4 | Puestos ambulantes | carrito.png | tools/props/stalls-sheet.png | Vendedores (Tarea 12) |
+| 5 | Carros con la puerta abierta y abollados | carros-1.png | tools/cars/damage-sheet.png | Golpear carros (Tarea 19) |
+| 6 | Moto sin conductor, furgón, humo y vidrios | carros-2.png | tools/cars/effects-sheet.png | Golpear carros (Tarea 19) |
+| 7 | Botón de timón, botón de bajarse y Kino en moto | conducir.png | tools/ui/drive-sheet.png | Conducir (Tarea 20) |
 
 ## 1. Cuerpo del policía
 
@@ -93,8 +97,70 @@ Colores planos y vivos, formas simples: debe entenderse muy pequeño. Sin letras
 marcas, sombras, brillos, resplandor ni fondo.
 ```
 
-## Mientras tanto
+## 5. Carros con la puerta abierta y abollados
 
-- Policías: la gente de siempre con ropa teñida de verde (camisa y pantalón), hasta que lleguen el uniforme y la gorra.
-- Robar: el mismo botón del puño.
-- Puestos: el carrito que ya existe, para todos.
+```
+Usa la imagen adjunta como plantilla exacta: mismo tamaño 1536x1024, misma
+cuadrícula de 6 columnas x 3 filas, mismos 6 carros vistos desde arriba, en el
+mismo lugar, del mismo tamaño, mirando hacia arriba y con los mismos colores.
+Fondo transparente. Solo cambia esto:
+
+Fila 1: carro sano, con la puerta del conductor abierta.
+Fila 2: carro abollado, con las puertas cerradas.
+Fila 3: el mismo carro abollado de la fila 2, con la puerta del conductor abierta.
+
+La puerta del conductor es la delantera del lado IZQUIERDO de la imagen: sale
+hacia la izquierda, unida al carro cerca del espejo, y se ve la silla vacía.
+
+Abollado: capó hundido y arrugado, vidrio delantero agrietado, un faro roto y
+rayones en los lados. Sin fuego, humo, sangre ni piezas sueltas.
+
+Línea negra gruesa y colores planos, igual a la plantilla. Ningún carro toca a
+otro. Sin personas, letras, sombras, brillos, resplandor ni fondo.
+```
+
+## 6. Moto sin conductor, furgón, humo y vidrios
+
+```
+Usa la imagen adjunta como referencia exacta de estilo, tamaño y vista desde
+arriba. Dibuja una hoja de 1536x1024 con fondo transparente, en cuadrícula de
+4 columnas x 2 filas, un dibujo por casilla, centrado y sin tocar los bordes.
+
+Fila 1, del mismo tamaño que en la plantilla:
+1 la moto roja sola, sin conductor, parada y mirando hacia arriba.
+2 la misma moto sola, caída de lado en el piso.
+3 el furgón blanco con la puerta del conductor abierta: la de la IZQUIERDA de la
+  imagen, con la silla vacía a la vista.
+4 el furgón blanco abollado, con el vidrio agrietado y las puertas cerradas.
+Fila 2:
+1 una nube pequeña de humo gris claro.
+2 una nube grande de humo gris oscuro.
+3 vidrios rotos regados en el piso, pocos y celestes.
+4 una estrella de golpe de historieta, amarilla y blanca.
+
+Línea negra gruesa y colores planos, igual a la plantilla. Sin personas, fuego,
+letras, sombras, brillos, resplandor ni fondo.
+```
+
+## 7. Botón de timón, botón de bajarse y Kino en moto
+
+```
+Usa la imagen adjunta como referencia exacta de estilo. Arriba están los botones
+del juego; abajo, la moto vista desde arriba y Kino, un televisor negro con borde
+rojo y dos antenas, visto por detrás.
+
+Dibuja una hoja de 1536x1024 con fondo transparente, en cuadrícula de 2 columnas
+x 2 filas, un dibujo por casilla, centrado y sin tocar los bordes:
+
+1. Botón redondo gris oscuro con borde blanco, del mismo tamaño que el de la
+   plantilla: un timón de carro blanco, grueso y simple, con línea negra.
+2. El mismo botón en rojo y el timón un poco más pequeño (es el botón oprimido).
+3. Botón redondo gris oscuro con borde blanco: la puerta abierta de un carro en
+   blanco y una flecha blanca que sale de ella (es para bajarse).
+4. La misma moto roja de la plantilla, vista desde arriba y mirando hacia arriba,
+   manejada por Kino en lugar de la persona: se ven la parte de arriba del
+   televisor, las dos antenas y sus manos blancas en el manubrio.
+
+Colores planos, formas simples, línea negra gruesa. Sin letras, otras personas,
+sombras, brillos, resplandor ni fondo.
+```
