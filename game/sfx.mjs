@@ -6,8 +6,8 @@ import { sound } from "./kit/engine.mjs";
 
 export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~2.5 MB in memory
 const FILES = ["passby-car", "passby-bus", "passby-moto", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience"];
-/** Code-made TV sounds and their lengths in seconds. */
-export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12 };
+/** Code-made TV and fight sounds and their lengths in seconds. */
+export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
 const AMB_FADE = 0.8, DUCK = 0.3; // s; master gain while another app ducks us
 // The ambience loop's real length (manifest.json contentDuration; a test keeps them equal). A decoder that keeps the MP3
@@ -141,11 +141,11 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
   return api;
 }
 
-// TV sounds filled sample by sample (no OfflineAudioContext needed). The noise is a fixed LCG, so they are the same
+// TV and fight sounds filled sample by sample (no OfflineAudioContext needed). The noise is a fixed LCG, so they are the same
 // on every load.
 function tvSound(ac, name, secs) {
   const n = Math.round(secs * SR), buf = ac.createBuffer(1, n, SR), d = buf.getChannelData(0);
-  let seed = 12345, lp = 0, ph = 0;
+  let seed = 12345, lp = 0, ph = 0, lo = 0;
   const noise = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 2147483648 - 1; };
   const click = (i, at) => (i >= at && i < at + 60 ? (1 - (i - at) / 60) * 0.6 : 0);
   for (let i = 0; i < n; i++) {
@@ -165,6 +165,19 @@ function tvSound(ac, name, secs) {
       ph += 2 * Math.PI * 110 / SR;
       const saw = (ph / Math.PI) % 2 - 1;
       v = (0.45 * saw + 0.12 * noise()) * (Math.sin(2 * Math.PI * 30 * ts) > 0 ? 1 : 0.4) * (1 - p);
+    } else if (name === "swing") { // a whoosh: band of noise whose pitch rises and falls, silent at both ends
+      const arc = Math.sin(Math.PI * p), x = noise();
+      lp += (x - lp) * (0.08 + 0.45 * arc);
+      lo += (lp - lo) * 0.06;
+      v = 0.7 * (lp - lo) * arc;
+    } else if (name === "punch" || name === "kick") { // a thud: a falling sine plus a short slap of noise; the kick is lower and longer
+      const low = name === "kick";
+      ph += 2 * Math.PI * (low ? 110 : 190) * Math.pow(0.35, p) / SR;
+      lp += (noise() - lp) * (low ? 0.15 : 0.35);
+      v = (0.7 * Math.sin(ph) + 0.6 * lp * Math.exp(-ts / 0.012)) * Math.min(1, ts / 0.002) * (1 - p) * (1 - p);
+    } else if (name === "bump") { // soft: a low rounded knock, no noise
+      ph += 2 * Math.PI * (150 - 60 * p) / SR;
+      v = 0.3 * Math.sin(ph) * Math.min(1, ts / 0.01) * (1 - p) * (1 - p);
     } else { // blip: two quick rising notes for a full meter
       ph += 2 * Math.PI * (p < 0.5 ? 880 : 1320) / SR;
       v = 0.4 * Math.sin(ph) * Math.min(1, ts / 0.005) * Math.min(1, (secs - ts) / 0.02);
