@@ -6,7 +6,6 @@ import { DAY, daysTo, birthdayOf } from "../game/calendar.mjs";
 import { hash, sectorOf } from "../game/citizens.mjs";
 import { createClock } from "../game/clock.mjs";
 import { describe } from "../game/describe.mjs";
-import { limitOf } from "../game/fight.mjs";
 import { createFilms } from "../game/films.mjs";
 import * as I from "../game/identity-data.mjs";
 import { neighbours, whoIs } from "../game/identity.mjs";
@@ -15,7 +14,7 @@ import { createMemory } from "../game/memory.mjs";
 import { createMoney } from "../game/money.mjs";
 import { HOBBIES, likesOf, mealsOf } from "../game/needs.mjs";
 import { createPlaces } from "../game/places.mjs";
-import { check, createTalk, MAX_LINE, MAX_OPTION, mine, promptOf, saysOf, topicsOf } from "../game/talk.mjs";
+import { createTalk, MAX_LINE, MAX_OPTION, mine, promptOf, saysOf, topicsOf } from "../game/talk.mjs";
 import * as T from "../game/talk-data.mjs";
 import { createRoutines } from "../game/routines.mjs";
 import { createWays, lawnOf, stopsOf } from "../game/ways.mjs";
@@ -403,6 +402,11 @@ test("they go when they have to: with their day, before their shift, at lunch; a
   assert.match((await goes({ what: "work" }, false)).turn.after, /entro a las 10:05/);
   for (const then of [{ what: "like", key: "library" }, { what: "home" }, { what: "work", key: "round" }, { what: "goal", key: "bread" }, { what: "lunch" }]) assert.ok((await goes(then)).n >= 4, `${then.what} ${then.key} can wait`);
   assert.doesNotMatch((await goes({ what: "like", key: "library" }, false)).turn.after, /biblioteca|puerta/, "where they are off to is only said of a way");
+  // Work in an hour is no hurry yet; and what is said of a way is a goodbye only when it says where to.
+  const later = { ...ROUTINES, stageAt: (p, ms) => (ms < T0 + HOUR ? { what: "near", from: 0, to: T0 + HOUR } : { what: "work", from: T0 + HOUR, to: T0 + 5 * HOUR }) };
+  assert.ok((await run(plainOne, city(T0, { routines: later }))).n >= 4, "there is an hour left");
+  const round = { ...day({ what: "work", key: "round" }), sayStage: () => ({ es: "Estoy recogiendo reciclaje en el barrio", en: "I'm collecting recycling in the neighbourhood" }) };
+  assert.doesNotMatch((await run(plainOne, city(T0, { routines: round }))).turn.after, /recogiendo/);
   const worker = everybody.find((p) => p.job.kind === "work" && p.job.hours === "afternoon" && p.nerve === "brave"), shift = await run(worker, city(at(42, 13, 40)));
   assert.match(shift.turn.after, /a las dos/);
   const counts = [];
@@ -488,6 +492,8 @@ test("by the fact: numbers, ages, homes, small children, and who has drowned", (
     if (!home) continue; // an address too long to be said
     if (tenure === "rent") { rented++; assert.doesNotMatch(texts(home), /[Pp]ropia|Cada ladrillo|es ella: pide|de la familia/); } else { owned++; assert.doesNotMatch(texts(home), /arriendo|Arrendada|Es de do[nñ]/); }
   }
+  const owner = everybody.find((p) => c.money.tenantsOf(p).length && has(p, "tenants"));
+  assert.ok(!has(owner, "tenants", city(at(43, 10), { gone: [c.money.tenantsOf(owner)[0].id] })), "nobody lets a house to who has drowned");
   assert.ok(small > 20 && rented > 300 && owned > 300, `${small} ${rented} ${owned}`);
   // Everybody of the block has drowned: only the topic about it names them.
   for (const p of sample) {
