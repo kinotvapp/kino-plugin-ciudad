@@ -544,6 +544,7 @@ test("in grief they are only asked about who they lost, their family and their p
     const heard = await hears(p, c);
     for (const key of keysOf(heard)) { grief++; assert.ok(["loss", "children", "grown", "grand", "family", "pet"].includes(key), key); }
     assert.doesNotMatch([heard.open, ...heard.lines].join(" "), /todavía la dejo|aprendiendo a decir|estos días/, "that takes days");
+    for (const { es } of p.speech.words.filter((w) => T.SEASON[w.es])) assert.ok(!heard.lines.some((line) => line.toLowerCase().includes(`, ${es.toLowerCase()}`)), `${es}: ${heard.lines.join(" ")}`);
     assert.doesNotMatch(heard.last?.after ?? "", /vida entera|de todo\./);
     const low = city(T0);
     PASTS.spouseOther(low.memory, p);

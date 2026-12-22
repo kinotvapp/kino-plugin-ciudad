@@ -429,7 +429,7 @@ export function createTalk({ who, ctx, plugins = globalThis.kino?.plugins, memor
 
   // One of their expressions, in about four lines of ten, where it fits. follows: it answers a second question, where only a name for Kino does.
   function season(text, tone, follows = false) {
-    if (!text || tone === "grave" || roll(id, count + Math.floor(opened / HOUR), 260) > 0.4 || /(?:[»…)]|\.\.|Kino)\W*$/.test(text)) return text;
+    if (!text || tone === "grave" || c.justLost || roll(id, count + Math.floor(opened / HOUR), 260) > 0.4 || /(?:[»…)]|\.\.|Kino)\W*$/.test(text)) return text;
     const words = who.speech.words.filter((w) => SEASON[w.es] && (!SEASON[w.es].tone || SEASON[w.es].tone === tone) && !(follows && ["tag", "start"].includes(SEASON[w.es].at)) && !done.has(w.es) && !text.toLowerCase().includes(w.es.toLowerCase()));
     if (!words.length) return text;
     const w = words[hash(hash(1, id, 262), count, 263) % words.length], { at } = SEASON[w.es], word = pick(w, i), mark = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
