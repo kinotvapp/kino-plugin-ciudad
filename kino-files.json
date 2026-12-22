@@ -13,7 +13,7 @@
     {
       "path": "game/assets/homes.json",
       "bytes": 262270,
-      "sha256": "df6364f076d960f887ef671758a86362869918bab91590010e9447702c2f659c"
+      "sha256": "28a4faebf661fe39cdfa53f2e14185e02cc9a36960c76fc9efc973e09007635b"
     },
     {
       "path": "game/audio-diag.mjs",
