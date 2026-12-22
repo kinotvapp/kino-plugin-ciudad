@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { VEHICLES, LIGHTS, SHEET } from "../game/vehicles.mjs";
+import { inflateSync } from "node:zlib";
+import { VEHICLES, LIGHTS, SHEET, KINO_FIGHT } from "../game/vehicles.mjs";
 
 test("nine vehicles, unique ids, articulated bus not cut", () => {
   assert.equal(VEHICLES.length, 9);
@@ -49,4 +50,52 @@ test("light uv rects: three states each, inside the sheet, clear of vehicles and
     for (const b of [...VEHICLES, kino]) assert.ok(apart(a, b), "light overlaps a sprite");
     for (const b of rects.slice(i + 1)) assert.ok(apart(a, b), "lights overlap");
   }
+});
+
+// Alpha of an 8-bit palette PNG (what both sheets are).
+function alphaOf(name) {
+  const b = readFileSync(new URL(`../game/sprites/${name}`, import.meta.url));
+  const w = b.readUInt32BE(16), h = b.readUInt32BE(20), idat = [];
+  assert.deepEqual([b[24], b[25]], [8, 3], `${name} is not an 8-bit palette PNG`);
+  let trns = [];
+  for (let o = 8; o < b.length; o += 12 + b.readUInt32BE(o)) {
+    const type = b.toString("latin1", o + 4, o + 8), data = b.subarray(o + 8, o + 8 + b.readUInt32BE(o));
+    if (type === "IDAT") idat.push(data);
+    if (type === "tRNS") trns = data;
+  }
+  const raw = inflateSync(Buffer.concat(idat)), px = Buffer.alloc(w * h);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (w + 1)];
+    for (let x = 0; x < w; x++) {
+      const a = x ? px[y * w + x - 1] : 0, u = y ? px[(y - 1) * w + x] : 0, c = x && y ? px[(y - 1) * w + x - 1] : 0;
+      const p = a + u - c, pa = Math.abs(p - a), pu = Math.abs(p - u), pc = Math.abs(p - c);
+      const pred = [0, a, u, (a + u) >> 1, pa <= pu && pa <= pc ? a : pu <= pc ? u : c][f];
+      px[y * w + x] = raw[y * (w + 1) + 1 + x] + pred;
+    }
+  }
+  return { w, h, at: (x, y) => trns[px[y * w + x]] ?? 255 };
+}
+
+// A 64 px cell: filled, off the borders, lowest pixel on the feet line (y 60).
+function assertCell(img, cx, cy, label) {
+  let top = 64, bottom = -1, left = 64, right = -1;
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+    if (img.at(cx * 64 + x, cy * 64 + y) < 128) continue;
+    top = Math.min(top, y); bottom = Math.max(bottom, y); left = Math.min(left, x); right = Math.max(right, x);
+  }
+  assert.ok(bottom >= 0, `${label} is empty`);
+  assert.ok(Math.abs(bottom + 1 - 60) <= 1, `${label} feet at ${bottom + 1}`);
+  assert.ok(top > 0 && left > 0 && right < 63, `${label} touches a border`);
+}
+
+test("Kino's 40 fight cells are drawn in the free area of the sheet", () => {
+  assert.deepEqual(KINO_FIGHT, { col: 5, row: 4, cols: 11 });
+  const img = alphaOf("sheet.png");
+  for (let i = 0; i < 40; i++) assertCell(img, 5 + (i % 11), 4 + Math.floor(i / 11), `Kino fight cell ${i}`);
+});
+
+test("people.png holds the citizens' fight cells from 608", () => {
+  const img = alphaOf("people.png");
+  assert.deepEqual([img.w, img.h], [2048, 2432]);
+  for (let i = 608; i < 608 + 60 * 10; i++) assertCell(img, i % 32, Math.floor(i / 32), `people cell ${i}`);
 });
