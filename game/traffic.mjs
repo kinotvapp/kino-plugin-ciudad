@@ -394,7 +394,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     return false;
   }
 
-  // Kino (setObstacle): his box, or null while he is off. obOn: his centre is on a lane cell (never on a sidewalk).
+  // Kino (setObstacle): his box, or null while he is off. obOn: some of his box is on a lane cell (never all on a sidewalk).
   let ob = null, obX = 0, obY = 0, obOn = false;
   // route distance from the track point to Kino's near edge when his box overlaps the corridor ahead of the nose (half a
   // lane each side of the route's centre line) within `look`; Infinity if not
@@ -552,8 +552,9 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     obOn = false;
     if (ob) {
       obX = ob.x + ob.w / 2; obY = ob.y + ob.h / 2;
-      const c = Math.floor(obX / tile), r = Math.floor(obY / tile);
-      obOn = c >= 0 && r >= 0 && c < cols && r < lanes.rows && seen[r * cols + c] === 1;
+      // the cells under his box (far edges exclusive: a box ending on a lane cell's edge is not on it)
+      const c0 = Math.floor(ob.x / tile), c1 = Math.ceil((ob.x + ob.w) / tile) - 1, r0 = Math.floor(ob.y / tile), r1 = Math.ceil((ob.y + ob.h) / tile) - 1;
+      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (c >= 0 && r >= 0 && c < cols && r < lanes.rows && seen[r * cols + c] === 1) obOn = true;
     }
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
@@ -596,17 +597,19 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
           target = Math.min(target, Math.sqrt(STOP_BRAKE * r)); // half the brake: the stop point can move up to a cell nearer when nres drops
         }
       }
-      // Kino in the corridor: stop GAP behind him when the brake stops the nose short of him (a car this slow always
-      // can); one that cannot keeps going and hits him (the game's hit test)
+      // Kino in the corridor: brake to stop GAP behind him. One that cannot stop in time brakes as hard as it can and
+      // still hits him (the game's hit test), slower. Blocked: sure to stop short of him (a car this slow always is), and
+      // so until he leaves the corridor; the honk clock (kinoMs) runs once it is slow.
       let kino = false;
       if (obOn) {
         const v = car.speed, e = kinoEdge(car, len / 2 + v * v / (2 * BRAKE) + GAP + half);
-        if (e < Infinity && (v < SLOW || brakeDist(v) < e - len / 2 - 1)) {
-          kino = true;
-          target = Math.min(target, Math.sqrt(2 * BRAKE * Math.max(0, e - len / 2 - GAP - car.speed * dt)));
+        if (e < Infinity) {
+          target = Math.min(target, Math.sqrt(2 * BRAKE * Math.max(0, e - len / 2 - GAP - v * dt)));
+          kino = car.blockedByKino || v < SLOW || brakeDist(v) < e - len / 2 - 1;
         }
       }
-      car.blockedByKino = kino; car.kinoMs = kino ? car.kinoMs + dt * 1000 : 0;
+      car.kinoMs = !kino ? 0 : car.speed < SLOW ? car.kinoMs + dt * 1000 : car.kinoMs;
+      car.blockedByKino = kino;
       if (car.speed < target) car.speed = Math.min(target, car.speed + ACCEL * dt);
       else car.speed = Math.max(target, car.speed - BRAKE * dt);
 

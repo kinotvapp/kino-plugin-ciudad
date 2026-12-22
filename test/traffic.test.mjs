@@ -440,20 +440,25 @@ test("kino: a stopped or crawling car with Kino at its nose stays put (no run-ov
   }
 });
 
-test("kino: a car that cannot stop in time keeps going and hits him; one that can, never touches him", () => {
+test("kino: a car that cannot stop in time brakes as hard as it can and hits him slower; one that can, never touches him", () => {
   let hits = 0, stops = 0;
   for (let d = 0; d <= 80; d += 2) {
     const tr = make({ count: 1, vehicles: taxi }), car = tr.cars[0];
     south(tr, 0, 6);
     const kino = kinoAt(14 * T + 16, car.y + car.vehicle.length / 2 + d + 4); // his near edge d ahead of the nose
     tr.setObstacle(kino);
-    let hit = false, touched = false, blocked = false;
+    const v0 = car.speed;
+    let hit = false, touched = false, blocked = false, hitSpeed = 0;
     for (let t = 0; t < 3000; t += 16) {
       tr.update(16, 14 * T, 10 * T, 1e9, 0, t);
-      if (!touched && car.blockedByKino) blocked = true; // braked for him before any contact
-      if (carOverlaps(car, kino)) { touched = true; if (car.speed >= HIT_MIN_SPEED) hit = true; }
+      if (!touched && car.blockedByKino) blocked = true; // sure to stop short of him before any contact
+      if (!touched && carOverlaps(car, kino)) { touched = true; hitSpeed = car.speed; hit = car.speed >= HIT_MIN_SPEED; }
     }
-    if (blocked) { stops++; assert.ok(!touched, `d ${d}: a car that braked still touched Kino`); } else { hits++; assert.ok(hit, `d ${d}: a car that did not brake should hit`); }
+    if (blocked) { stops++; assert.ok(!touched, `d ${d}: a car that could stop still touched Kino`); } else if (touched) {
+      // the full brake may still stop it inside the 1 u margin; when it reaches him it has braked first
+      if (hit) hits++;
+      assert.ok(hitSpeed <= v0 - 400 * 0.016 + 1e-6, `d ${d}: it braked before the hit (${v0} -> ${hitSpeed})`);
+    }
   }
   assert.ok(hits >= 3 && stops >= 20, `hits ${hits}, stops ${stops}`);
 });
@@ -510,4 +515,44 @@ test("kino: a car inside a junction when he steps in waits there; the car it hol
   for (const end = t + 8000; t < end; t += 16) { tr.update(16, 14 * T, 12 * T, 1e9, 0, t); crossed ||= cross.x < 14 * T || cross.y < 13 * T; }
   assert.ok(crossed && car.y > kino.y, "both go on once he leaves");
   assert.equal(tr.stats.breakerFires, 0);
+});
+
+// Kino walking or running toward a car: once it brakes for him it never lets go of the brake; it either stops or hits him
+// at a speed a full brake has already cut
+for (const [gait, speed] of [["walking", 80], ["running", 160]]) {
+  test(`kino: ${gait} toward a car, it never releases the brake: it stops or hits after braking`, () => {
+    for (let d = 60; d <= 160; d += 20) {
+      const tr = make({ count: 1, vehicles: taxi }), car = tr.cars[0];
+      south(tr, 0, 6);
+      const v0 = car.speed, kino = kinoAt(14 * T + 16, car.y + car.vehicle.length / 2 + d + 4);
+      tr.setObstacle(kino);
+      let braking = false, wasBlocked = false, touchedAt = -1, prev = car.speed;
+      for (let t = 0; t < 4000 && touchedAt < 0; t += 16) {
+        kino.y -= speed * 0.016;
+        tr.update(16, 14 * T, 10 * T, 1e9, 0, t);
+        if (braking) assert.ok(car.speed <= prev + 1e-9, `d ${d}: sped up again at t ${t} (${prev} -> ${car.speed})`);
+        if (car.speed < prev - 1e-9) braking = true;
+        if (wasBlocked) assert.ok(car.blockedByKino, `d ${d}: the blocked state dropped at t ${t}`);
+        wasBlocked ||= car.blockedByKino;
+        if (carOverlaps(car, kino)) touchedAt = t;
+        prev = car.speed;
+      }
+      assert.ok(braking && touchedAt >= 0, `d ${d}: braked ${braking}, met him ${touchedAt}`);
+      assert.ok(car.speed < HIT_MIN_SPEED || car.speed < v0 - 20, `d ${d}: met him at ${car.speed.toFixed(1)} u/s from ${v0.toFixed(1)}`);
+    }
+  });
+}
+
+test("kino: a bus brakes for him with his centre 1 u on the sidewalk side of the lane edge (his box in the lane)", () => {
+  const tr = make({ count: 1, vehicles: [vehicles[2]] }), car = tr.cars[0];
+  south(tr, 0, 6);
+  const kino = kinoAt(14 * T - 1, 11 * T + 16);
+  tr.setObstacle(kino);
+  let blocked = false;
+  for (let t = 0; t < 4000; t += 16) {
+    tr.update(16, 14 * T, 10 * T, 1e9, 0, t);
+    blocked ||= car.blockedByKino;
+    assert.ok(!(carOverlaps(car, kino) && car.speed >= HIT_MIN_SPEED), `hit at ${car.speed.toFixed(1)} u/s`);
+  }
+  assert.ok(blocked && car.speed < 1, `blocked ${blocked}, speed ${car.speed}`);
 });

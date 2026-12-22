@@ -9,12 +9,14 @@ Replaces the earlier rule "cars never brake for Kino" (docs/2026-12-21-bogota-ca
 
 - A car treats Kino as an obstacle when Kino's box overlaps the car's path corridor ahead (its lane / planned route,
   half a lane wide on each side of the centre line, from its nose up to its stopping distance plus GAP). Kino on the
-  sidewalk beside the road is not in the corridor.
+  sidewalk beside the road (his whole box off the lane cells) is not in the corridor; with part of his box on a lane cell
+  he is.
 - If the car can stop before Kino with its normal braking (BRAKE, the same exact per-frame stop rule as at lights), it
   brakes and stops GAP behind Kino, and stays stopped while Kino is in the corridor; it moves on when Kino leaves.
-- If it cannot stop in time (Kino stepped in too close for its speed), it keeps going and the existing hit applies.
+- If it cannot stop in time it brakes as hard as it can; the hit (softer) still happens. Once braking for Kino a car
+  never lets go of the brake while he is in its corridor, even if he walks toward it.
 - A moving car's side hitting Kino is still a hit.
-- Honk: a car stopped by Kino honks after ~0.7 s, then every ~3 s while still blocked (the global horn rate limit
+- Honk: a car stopped by Kino honks after ~0.7 s slow (under 20 u/s), then every ~3 s while still blocked (the global horn rate limit
   still applies; heavy -> bus horn, moto -> moto horn).
 - A car stopped by Kino is not part of a gridlock: its breaker clock does not run for that wait; reservations are kept.
   A car already inside a junction when Kino steps in waits there; the "no car stopped in a junction" safety check
