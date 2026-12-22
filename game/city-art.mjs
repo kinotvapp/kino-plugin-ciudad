@@ -224,7 +224,67 @@ const HOUSE_BITS = {
   soil: (r) => { r("#6e4a30", 0, 0, N, N); for (let y = 6; y < N; y += 24) { r("#4a3020", 0, y, N, 10); r("#86603f", 0, y + 10, N, 3); } }, // furrows
 };
 
-/** Paints the atlas into the top `size` x `size` px of the canvas, and the discs and ripple into the cells right of it;
+// The hillside barrio. Brick and cement keep the top 24 px plain for the gable ends, like the other facades, with smaller
+// windows and a crooked lintel.
+const smallWindows = (r, frame) => { for (const [x, y] of [[18, 44], [72, 50]]) { r(frame, x, y, 30, 36); r("#35485c", x + 4, y + 4, 22, 28); r(frame, x + 13, y + 4, 3, 28); r("#4a3020", x - 3, y - 5, 36, 5); } };
+const BRICK = (r) => {
+  r("#c8682f", 0, 0, N, N);
+  for (let y = 24, row = 0; y < N; y += 12, row++) {
+    r("#e3c9a8", 0, y, N, 2);
+    for (let x = row % 2 ? 12 : 0; x < N; x += 24) r("#e3c9a8", x, y + 2, 2, 10);
+  }
+  smallWindows(r, "#d9d4c8");
+  r("#6d6a66", 0, N - 6, N, 6);
+};
+const CEMENT_WALL = (r) => {
+  r("#a4a29c", 0, 0, N, N);
+  for (let y = 24; y < N; y += 24) r("#8b8983", 0, y, N, 2);
+  for (const [x, y, w, h] of [[4, 30, 10, 14], [52, 90, 20, 12], [104, 28, 12, 16]]) r("#94928c", x, y, w, h);
+  smallWindows(r, "#e4e0d4");
+  r("#6d6a66", 0, N - 8, N, 8);
+};
+// Corrugated sheets: the ribs run down the slope (the mesher keeps u along the ridge), with a lap joint and rust.
+const ZINC = (r) => {
+  r("#9aa4a9", 0, 0, N, N);
+  for (let x = 0; x < N; x += 15) { r("#c3cbce", x, 0, 4, N); r("#6f797f", x + 9, 0, 3, N); }
+  r("#626b70", 0, 58, N, 3);
+  for (const [x, y, w, h] of [[20, 61, 7, 6], [21, 67, 3, 8], [83, 24, 5, 9]]) { r("#a5603a", x, y, w, h); r("#83472b", x + 1, y + 1, w - 2, h - 4); } // rust
+};
+// Covers tile per cell in any direction: nothing touches a border except the joints that are meant to run on.
+// A ragged patch out of 3 px rows of uneven ends, wrapping over the cell's edges so the cell still tiles.
+const blob = (r, c, cx, cy, rx, ry) => {
+  for (let y = -ry; y < ry; y += 3) {
+    const half = rx * Math.sqrt(1 - ((y + 1.5) / ry) ** 2), jag = (k) => ((cx * 7 + cy * 13 + (y + ry) * k) % 7) - 3;
+    for (let x = Math.round(cx - half + jag(5)), end = Math.round(cx + half + jag(3)), w; x < end; x += w) {
+      const at = (x + N) % N;
+      w = Math.min(end - x, N - at);
+      for (let j = cy + y; j < cy + y + 3; j++) r(c, at, (j + N) % N, w, 1);
+    }
+  }
+};
+const EARTH = (r) => {
+  r("#a57a4f", 0, 0, N, N);
+  for (const [x, y, rx, ry] of [[14, 20, 22, 12], [78, 8, 16, 9], [52, 52, 26, 15], [106, 74, 18, 14], [24, 92, 17, 10], [74, 108, 21, 9]]) blob(r, "#9f744a", x, y, rx, ry);
+  for (const [x, y, rx, ry] of [[46, 24, 11, 6], [96, 40, 13, 9], [12, 58, 10, 9], [62, 86, 14, 7], [116, 112, 9, 6]]) blob(r, "#ab8055", x, y, rx, ry);
+  for (const [x, y] of [[30, 40], [88, 96]]) for (let k = 0; k < 4; k++) { r("#946a42", x + 5 * k, y + 2 * k, 4, 2); r("#946a42", x + 5 * k - 4, y + 2 * k + 9, 4, 2); } // tyre marks
+  for (const [x, y] of [[9, 11], [67, 33], [101, 17], [35, 71], [83, 63], [17, 113], [57, 101], [111, 93]]) { r("#b9966c", x, y, 3, 2); r("#8c633d", x, y + 2, 3, 1); } // pebbles
+};
+const STAIRS = (r) => { for (let y = 0; y < N; y += 30) { r("#cbc5b6", 0, y, N, 18); r("#e4dfd1", 0, y, N, 4); r("#8d887c", 0, y + 18, N, 12); r("#5f5b53", 0, y + 18, N, 3); } };
+const CEMENT = (r) => {
+  r("#b3b0a8", 0, 0, N, N);
+  r("#918e86", 0, 0, N, 2); r("#918e86", 0, 0, 2, N);
+  for (let i = 0; i < 50; i++) r(i % 2 ? "#c0bdb5" : "#a3a098", 4 + ((i * 41) % 112), 4 + ((i * 67) % 112), 3, 3);
+  for (let k = 0; k < 6; k++) r("#918e86", 70 + 6 * k, 30 + 4 * k, 7, 2); // a crack
+};
+// The bare slab of an unfinished floor: darker than the alleys, with block dust and rebar ends.
+const SLAB = (r) => {
+  r("#8f8c85", 0, 0, N, N);
+  for (let i = 0; i < 60; i++) r(i % 2 ? "#9a9790" : "#838079", (i * 43 + i * i * 7) % (N - 4), (i * 59 + i * i * 13) % (N - 4), 4, 4);
+  r("#b5713f", 27, 34, 8, 5); r("#b5713f", 82, 91, 5, 3); r("#6f4a3a", 68, 47, 3, 3); // a broken brick, a crumb, a rebar end
+};
+const CHALK = (r) => r("#d9ccb0", 0, 0, N, N);
+
+/** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, ripple, planks and barrio cells into those right of it;
  *  `height` and `width` are the full canvas size (u and v are relative to it). */
 export function paintAtlas(ctx, size = 1024, height = size, width = size) {
   const per = size / CELL, smooth = ctx.imageSmoothingEnabled;
@@ -260,14 +320,17 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size) {
   const crossV = cell([CROSS_V], 0); // new cells go after the old ones, so none moves
   const named = (painters) => Object.fromEntries(Object.keys(painters).map((k) => [k, cell(painters, k)]));
   const signs = named(SIGNS), awnings = named(stripes(false)), awningsV = named(stripes(true)), pump = cell([PUMP], 0);
-  const houseWalls = all(HOUSE_WALLS), houseRoofs = all(HOUSE_ROOFS);
+  const painted = all(HOUSE_WALLS), houseRoofs = all(HOUSE_ROOFS);
   const door = cell(HOUSE_BITS, "door");
   const { door: _, ...flats } = HOUSE_BITS;
   const { garage, fence, grass, tile, earth, court, line, soil } = quarters(flats);
-  // The old square is nearly full: these start its right-hand neighbour.
-  const right = (draw, i, bleed) => paint(draw, size + i * CELL + GUT, GUT, CELL, bleed);
+  // The old square is nearly full: these start its right-hand neighbour, row after row.
+  const right = (draw, i, bleed) => paint(draw, size + (i % per) * CELL + GUT, Math.floor(i / per) * CELL + GUT, CELL, bleed);
   const disc = Object.fromEntries(Object.entries(DISCS).map(([k, draw], i) => [k, right(draw, i, false)]));
   const ripple = right(RIPPLE, 3, false), planks = right(PLANKS, 4), planksV = right(PLANKS_V, 5);
+  const [brick, cementWall, zinc, earthCover, stairs, cement, slab, chalk] = [BRICK, CEMENT_WALL, ZINC, EARTH, STAIRS, CEMENT, SLAB, CHALK].map((draw, i) => right(draw, 6 + i));
+  const houseWalls = [...painted, brick, cementWall];
+  const covers = { earth: earthCover, stairs, cement, asphalt: ground[0], sidewalk: ground[1] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV };
+  return { ground, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers };
 }

@@ -192,8 +192,8 @@ test("real city: the graph of allowed movements is strongly connected", () => {
   out.forEach((xs, i) => xs.forEach((x) => inn[x].push(i)));
   const V = CL.nodes.map((_, i) => i).filter((i) => !cityJ[cityCell(i)] && inn[i].length);
   const free = CL.nodes.filter((_, i) => !cityJ[cityCell(i)]).length;
-  // the 16 bend cells (the ring's 4 corners and the suburb street's 4 bends, outer and inner lane) each fold the node their turn leads onto
-  assert.equal(V.length, free - 16, `graph nodes ${V.length} of ${free} off junctions`);
+  // the 44 bend cells (the ring's 4 corners, the suburb street's 4 bends and the hillside's 14, outer and inner lane) each fold the node their turn leads onto
+  assert.equal(V.length, free - 44, `graph nodes ${V.length} of ${free} off junctions`);
   const reach = (adj) => { const seen = new Uint8Array(CL.nodes.length), todo = [V[0]]; seen[V[0]] = 1; while (todo.length) for (const x of adj[todo.pop()]) if (!seen[x]) { seen[x] = 1; todo.push(x); } return V.filter((i) => !seen[i]); };
   const fwd = reach(out), back = reach(inn);
   const at = (xs) => xs.slice(0, 4).map((i) => `${CL.nodes[i].c},${CL.nodes[i].r},${CL.nodes[i].dir}`).join(" ");
