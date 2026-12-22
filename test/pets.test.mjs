@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPets, farToNear, poseOf, strayHomes } from "../game/pets.mjs";
-import { KIND, POSE } from "../game/citizens.mjs";
+import { DOORWAY, KIND, POSE } from "../game/citizens.mjs";
 
 const { SOLID, WALK, ROAD, CROSS } = KIND;
 // W sidewalk, # wall, r road, x crosswalk
@@ -450,6 +450,35 @@ test("a dog on its way home takes its owner back when they come near it", () => 
   tick(pets, { citizens: all, view });
   for (let i = 0; i < 500; i++) { if (i < 300) o.y += 0.6; tick(pets, { citizens: all, view }); } // on screen all along
   assert.ok(dist(d, o) <= 28, `left behind: ${dist(d, o)}`);
+});
+
+
+test("out of the door with its owner in full view, and in after them; whoever goes in without one gets none", () => {
+  const pets = make(), o = person({ x: 80, y: 40, move: DOORWAY, leaving: false }), all = crowd(o), VIEW = ALL; // behind the wall of the row above
+  tick(pets, { view: VIEW }); // the first fill, which may be in view, is over
+  tick(pets, { citizens: all, view: VIEW });
+  for (let i = 0; i < 80 && !pets.count; i++) tick(pets, { citizens: all, view: VIEW });
+  assert.equal(pets.count, 1);
+  const d = pets.list[0];
+  assert.ok(dist(d, o) < 1, "not behind the wall");
+  while (o.y < 80) { o.y += 0.6; tick(pets, { citizens: all, view: VIEW }); }
+  o.move = 0;
+  walkTo(pets, o, all, 200, 80);
+  assert.ok(kindAt(d) === WALK && dist(d, o) < 60);
+  o.move = DOORWAY; o.leaving = true;
+  while (o.y > 40) { o.y -= 0.6; tick(pets, { citizens: all, view: VIEW }); }
+  let last = null;
+  for (let i = 0; i < 200 && pets.count; i++) { last = { x: d.x, y: d.y }; tick(pets, { citizens: crowd(), view: VIEW }); }
+  assert.equal(pets.count, 0, "left at the door");
+  assert.equal(kindAt(last), SOLID, "vanishes in view");
+  // A front garden is not behind a wall: there none appears.
+  const garden = make(), out = person({ x: 80, y: 80, move: DOORWAY, leaving: false });
+  tick(garden, { view: ALL });
+  for (let i = 0; i < 80; i++) tick(garden, { citizens: crowd(out), view: ALL });
+  assert.equal(garden.count, 0, "in the garden, in full view");
+  const other = make(), leaves = person({ x: 80, y: 60, move: DOORWAY, leaving: true });
+  for (let i = 0; i < 80; i++) tick(other, { citizens: crowd(leaves), view: NOWHERE });
+  assert.equal(other.count, 0);
 });
 
 test("animals and people are queued together, far to near by their feet", () => {

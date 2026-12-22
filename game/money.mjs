@@ -2,8 +2,9 @@
 // month's robberies are stored: the rest follows from who they are, the day and what homes.json settled once. A money day begins at 6:00, when the robbed have
 // filled up again from home; a month is 30 of them and day 0, 30, 60... is pay day.
 //
-// createMoney({ storage, now, start = 20000, tenure, person, homeOf, drowned }), now = () => clock.ms
+// createMoney({ storage, now, start = 20000, tenure, person, homeOf, drowned, did }), now = () => clock.ms
 //   tenure: the `tenure` of homes.json. person(id) -> whoIs (cache them), homeOf: places.homeOf, drowned(id) -> bool
+//   did(who, day): the hobby they really did that day, as hobbyOn of needs.mjs, which it is without it
 //   salary(who)        per month, by the stratum of where they live. who.job.kind: "study" | "retired" | "home" | "work" |
 //                      "seeking" (no salary: odd jobs of about a third, a bit every week and never on pay day)
 //   savings(who)       what they have at home now: the month's money less rent, what they have spent (needs.mjs: meals bought,
@@ -48,7 +49,7 @@ function amount(n) {
 const nameOf = (who) => `${who.first} ${who.last.split(" ")[0]}`;
 const list = (names, and) => names.join(", ").replace(/, ([^,]*)$/, ` ${and} $1`);
 
-export function createMoney({ storage, now, start = 20000, tenure: settled = {}, person = () => null, homeOf = () => null, drowned = () => false }) {
+export function createMoney({ storage, now, start = 20000, tenure: settled = {}, person = () => null, homeOf = () => null, drowned = () => false, did = hobbyOn }) {
   let balance = start, last = null, dirty = false, loading = false, unread = true, savedAt = -Infinity;
   const victims = new Map(); // id -> the last robbery of the month, { at, amount } (amount 0: none, only bills), and the month's sum, bills and all
 
@@ -108,7 +109,7 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
     let sum = atHome;
     const meals = mealsOf(who, day);
     for (const m of [meals.breakfast, meals.lunch, meals.supper]) if (m.at <= until) sum += m.price;
-    const h = hobbyOn(who, day);
+    const h = did(who, day);
     if (h && h.from <= until) {
       const hobby = HOBBIES.find((x) => x.key === h.key);
       sum += priceOf(hobby.place, hobby.thing, who.lives?.name?.es);

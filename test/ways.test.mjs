@@ -246,3 +246,59 @@ test("in the city the bus takes whoever goes far from corner to corner of the av
   }
   assert.ok(rides > 100, `${rides}`);
 });
+
+test("a trip asked for little by little is the same, whatever is asked in between", () => {
+  const whole = createWays({ ...CITY, lawn, stops: corners }), sliced = createWays({ ...CITY, lawn, stops: corners });
+  let pauses = 0, most = 0;
+  for (let k = 0; k < 300; k++) {
+    const [a, b] = pair(k), asked = sliced.ask(a, b, k), other = sliced.ask(...pair(k + 1000), k);
+    let runs = 0;
+    while (!asked.run(1 + random(k, 10 + runs) % 400)) {
+      assert.equal(asked.trip, null);
+      const [c, d] = pair(k * 50 + runs++ + 2000);
+      if (runs % 3 === 0) assert.deepEqual(sliced.wayBetween(c, d, runs), whole.wayBetween(c, d, runs));
+      if (runs % 3 === 1) assert.deepEqual(sliced.tripBetween(c, d, runs), whole.tripBetween(c, d, runs));
+      if (runs % 3 === 2) other.run(50);
+    }
+    pauses += runs; most = Math.max(most, runs);
+    assert.deepEqual(asked.trip, whole.tripBetween(a, b, k));
+    assert.equal(asked.run(1), true, "done stays done");
+    assert.deepEqual(asked.trip, whole.tripBetween(a, b, k));
+    other.run(Infinity);
+    assert.deepEqual(other.trip, whole.tripBetween(...pair(k + 1000), k));
+  }
+  assert.ok(pauses > 300 && most > 5, `${pauses} ${most}`);
+});
+
+test("a run looks at no more cells than it is given", () => {
+  const { ways } = town(Array.from({ length: 19 }, () => "w".repeat(20))), asked = ways.ask(at(0, 0), at(19, 18));
+  let runs = 1;
+  while (!asked.run(1)) runs++;
+  assert.ok(runs >= asked.trip.first.cells.length && runs < 20 * 19 * 4, `${runs}`);
+  const again = town(Array.from({ length: 19 }, () => "w".repeat(20))).ways.ask(at(0, 0), at(19, 18));
+  assert.equal(again.run(0), false);
+  assert.equal(again.run(runs - 2), false);
+  assert.equal(again.run(2), true);
+  assert.equal(ways.ask(at(0, 0), at(50, 0)).run(1), true, "no way at all is known at once");
+});
+
+test("on foot however far, and round a crosswalk that is to be avoided when another leads there", () => {
+  const rows = ["wwwwwwwwwwww", "..XX....XX..", "..XX....XX..", "wwwwwwwwwwww"], cols = 12, kinds = Uint8Array.from(rows.join(""), (ch) => ({ w: KIND.WALK, ".": KIND.ROAD, X: KIND.CROSS })[ch]);
+  const ways = createWays({ cols, rows: 4, kinds }), at = (c, r) => ({ x: c * 32 + 16, y: r * 32 + 16 }), over = (slow) => { const a = ways.ask(at(2, 0), at(2, 3), 1, true, slow); a.run(Infinity); return a.trip.first; };
+  assert.equal(over(null).length, 96);
+  assert.ok(over((i) => i % cols < 4).length > 96 + 2 * 5 * 32, "over the one to avoid");
+  assert.equal(over(() => true).length, 96, "both are: the nearer");
+  assert.equal(over(null).length, 96, "avoided for good");
+  let k = 0;
+  while (!city.ways.tripBetween(...pair(k), k).ride) k++;
+  const far = city.ways.ask(...pair(k), k, true);
+  far.run(Infinity);
+  assert.deepEqual([far.trip.ride, far.trip.last, far.trip.first.cells.at(-1)], [0, null, cellOf(pair(k)[1])]);
+});
+
+test("nobody takes a TransmiKino station for the stop of their bus yet, and the corners by them stay", () => {
+  const near = map.objects.filter((o) => o.type === "stop" && o.properties.kind === "transmikino"), all = stopsOf(map, kinds);
+  assert.ok(near.length > 0);
+  assert.ok(near.every((s) => all.every((q) => q.x !== s.x || q.y !== s.y)));
+  assert.equal(all.length, stopsOf({ ...map, objects: map.objects.filter((o) => !near.includes(o)), tileAt: map.tileAt }, kinds).length);
+});

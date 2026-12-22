@@ -32,7 +32,7 @@ export function cellFor(v, { dents, door, fallen }, empty = false) {
  *  is in; vehicles: all there are in the street, the cars and the TransmiKino's buses; street: those and the one Kino drives; clock: { ms }, for those. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
 export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = () => {}, bill = () => {}, vehicles = traffic.cars, street = vehicles, parked = null, clock = null, seed = 1, tile = 32 }) {
   // What a vehicle has taken, by its uid, whoever drives it; and who drives each car that has been hit.
-  const events = [], bodies = new Map(), cars = new Map();
+  const events = [], bodies = new Map(), cars = new Map(), robbed = new Map(); // robbed: whose car Kino has taken -> the day he did
   const spot = { x: 0, y: 0 }, door = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, star = { x: 0, y: 0 }, glass = { x: 0, y: 0 }, rest = [0, 0, 0, 0];
   let count = 0, found = null, starMs = 0, glassMs = 0, honkMs = 0, kx = 0, ky = 0;
 
@@ -340,7 +340,11 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     /** Kino drives it from now on: its driver, if it had one, is let go where they are; what it has taken stays on it. */
     take(thing) {
       const r = cars.get(thing), b = bodyOf(thing);
-      if (r) { if (r.p && mine(r.p)) citizens.release(r.p); forget(r); }
+      if (r) {
+        if (r.p && mine(r.p)) citizens.release(r.p);
+        forget(r);
+        if (r.id >= 0 && !r.drowned) { robbed.set(r.id, today()); tell("stole_car", { id: r.id, x: thing.x, y: thing.y }, "kino"); }
+      }
       b.open = b.fallen = b.tipped = false; b.car = null; b.day = null; b.alarm = 0;
     },
     get count() { return count; },
@@ -358,6 +362,8 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     },
     /** The id of who drives a car that has been hit, or -1. */
     driver: (car) => cars.get(car)?.id ?? -1,
+    /** Has Kino taken their car today? Tomorrow they have it back. */
+    onFoot: (id) => robbed.get(id) === today(),
     /** Is that person the driver of one of these cars, in it (true) or out in the street (false)? undefined for anybody else. */
     inCar(id) { for (const r of cars.values()) if (r.id === id && (r.inside || r.state !== LEFT)) return r.inside; },
     /** After citizens.update and before fight.update, whose blows land here. kino: { x, y, alive, wheel (he sits in a car) }; view: what the camera shows, { x, y, w, h }. */

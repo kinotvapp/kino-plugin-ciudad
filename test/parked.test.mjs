@@ -67,8 +67,9 @@ for (const seed of [7, 8]) {
 
   test(`parked: added after all but the stations, and nothing else in the map changed for them (seed ${seed})`, () => {
     const props = tmj.layers.find((l) => l.name === "props").objects, mine = props.slice(-cars.length), buses = tmj.layers.find((l) => l.name === "transit").objects, others = tmj.layers.flatMap((l) => l.objects ?? []).filter((o) => o.type !== "parked" && !buses.includes(o)).map((o) => o.id);
-    assert.ok(mine.every((o, k) => o.type === "parked" && o.id === Math.max(...others) + 1 + k));
-    assert.equal(buses[0].id, mine.at(-1).id + 1);
+    const late = mine.filter((o) => o.x < 200 * T || o.x >= 301 * T || o.y >= 58 * T), ids = late.map((o) => o.id); // La Candelaria was redrawn later: its own have numbers of its old objects
+    assert.ok(mine.every((o) => o.type === "parked") && ids[0] > Math.max(...others) && ids.every((id, k) => !k || id > ids[k - 1]));
+    assert.ok(buses[0].id > ids.at(-1));
   });
 
   // Buses never get past one: they keep out of its street from the junction before it. By the graph, as in traffic-sim.test.mjs.
@@ -182,12 +183,6 @@ test("only buses and trucks: they find their way", () => {
   check(m);
   assert.ok(m.heavyLongest < 60000 && m.moving >= 0.35, `${m.heavyLongest} ms standing, moving ${m.moving}`);
 });
-test("one car that stands, on every eleventh lane cell of the map in turn: who may go where is settled each time", () => {
-  for (const { lanes, signals } of Object.values(cities)) {
-    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, signals });
-    for (const n of lanes.nodes.filter((_, i) => i % 11 === 0)) tr.setParked([{ x: (n.c + 0.5) * T, y: (n.r + 0.5) * T, w: 48, h: 26, angle: n.dir * Math.PI / 2, kind: "car" }]); // an endless loop here is what this is about
-  }
-});
 test("the parked cars are worked out once: with one more halted anywhere, who can pass is what it is when all are worked out anew", () => {
   const { lanes, signals, parked } = cities[7], { nodes } = lanes, inJ = new Set(signals.junctions.flatMap((j) => j.cells.map((k) => k.r * lanes.cols + k.c)));
   const tr = createTraffic({ lanes, tile: T, vehicles: [VEHICLES[0]], count: 1, seed: 1, signals }), [car] = tr.cars, seen = [0, 0];
@@ -241,4 +236,10 @@ test("taken and given back: cars drive where one stood, go round one that is lef
   const across = { x: first.x, y: first.y, w: 80, h: 26, angle: first.angle + Math.PI / 2, halted: true };
   tr.take(left); tr.giveBack(across);
   assert.equal(tr.passable(across), false);
+});
+test("one car that stands, on every eleventh lane cell of the map in turn (FULL: on every one): who may go where is settled each time", () => {
+  for (const { lanes, signals } of Object.values(cities)) {
+    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, signals });
+    for (const n of lanes.nodes.filter((_, i) => FULL || i % 11 === 0)) tr.setParked([{ x: (n.c + 0.5) * T, y: (n.r + 0.5) * T, w: 48, h: 26, angle: n.dir * Math.PI / 2, kind: "car" }]); // an endless loop here is what this is about
+  }
 });

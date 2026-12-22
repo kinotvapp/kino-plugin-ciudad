@@ -24,6 +24,7 @@ export function doingOf(p, fight, on) {
   return on === "crosswalk" || on === "street" ? "crossing" : "walking";
 }
 
+const CALM = new Set(["walking", "standing", "crossing", "waiting to cross"]);
 const PRIDE_MS = 8 * DAY; // as long as beat_kino weighs in memory.mjs
 const WHILE_MS = 2 * 60000; // two game hours
 const FACTS_MAX = 1400, CARD_LINES = 7, LINE_MAX = 48;
@@ -49,7 +50,7 @@ const WORDS = {
       navy: ["azul oscura", "azul oscuro"], charcoal: ["gris oscura", "gris oscuro"], brown: ["café", "café"], khaki: ["caqui", "caqui"], wine: ["vinotinto", "vinotinto"], olive: ["verde oliva", "verde oliva"] },
     nerve: { shy: ["tímida", "tímido"], brave: ["valiente", "valiente"], stubborn: ["terca", "terco"] },
     feels: [["Le tiene rabia y miedo a Kino", "le tiene rabia"], ["Kino le cae muy mal", "le cae muy mal"], ["Desconfía de Kino", "desconfía"], ["Kino le da lo mismo", "le da lo mismo"], ["Kino le cae bien", "le cae bien"], ["Kino le cae muy bien", "le cae muy bien"], [["Está encariñada con Kino", "Está encariñado con Kino"], "lo quiere mucho"]],
-    events: { bumped: ["Kino se tropezó con ella", "Kino se tropezó con él"], hit: "Kino le pegó", beat_kino: "Le ganó una pelea a Kino", lost_to_kino: "Perdió una pelea con Kino", ran_away: "Salió corriendo de Kino", run_over: ["La atropelló un carro", "Lo atropelló un carro"], saw_fight: "Vio a Kino peleando", saw_run_over: "Vio un atropello", neighbour_drowned: "Un vecino suyo se ahogó", talked: "Habló con Kino", robbed: "Kino le robó la plata que llevaba", apologised: "Kino le pidió perdón", arrested: "Supo que a Kino lo agarraron", bribed: "Vio que un policía le recibió plata a Kino", car: "Kino le abolló el vehículo" },
+    events: { bumped: ["Kino se tropezó con ella", "Kino se tropezó con él"], hit: "Kino le pegó", beat_kino: "Le ganó una pelea a Kino", lost_to_kino: "Perdió una pelea con Kino", ran_away: "Salió corriendo de Kino", run_over: ["La atropelló un carro", "Lo atropelló un carro"], saw_fight: "Vio a Kino peleando", saw_run_over: "Vio un atropello", neighbour_drowned: "Un vecino suyo se ahogó", talked: "Habló con Kino", robbed: "Kino le robó la plata que llevaba", apologised: "Kino le pidió perdón", arrested: "Supo que a Kino lo agarraron", bribed: "Vio que un policía le recibió plata a Kino", car: "Kino le abolló el vehículo", stole_car: "Kino le robó el vehículo", wheel: ["Kino la atropelló con un carro", "Kino lo atropelló con un carro"] },
     times: (n) => `${n} veces`, at: "en",
     // days: game calendar days gone by.
     ago: (ms, days) => ms < WHILE_MS ? "hace un rato" : !days ? "hace unas horas" : days === 1 ? "ayer" : `hace ${days} días`,
@@ -61,12 +62,12 @@ const WORDS = {
         const did = blow ? "le pegó y le robó" : "le robó";
         return by ? `Le tiene ${fear ? "miedo" : "rabia"} a ${by}, que ${did}${at}` : `${fear ? "Le tiene miedo" : `Está ${woman ? "brava" : "bravo"}`} ${fear ? "a" : "con"} Kino: Kino ${did}`;
       },
-      car: (woman, fear, blow) => `${fear ? "Le tiene miedo a" : `Está ${woman ? "brava" : "bravo"} con`} Kino: Kino ${blow ? "le pegó y " : ""}le abolló el vehículo`,
+      harm: (woman, fear, blow, what) => `${fear ? "Le tiene miedo a" : `Está ${woman ? "brava" : "bravo"} con`} Kino: Kino ${blow ? "le pegó y " : ""}${{ car: "le abolló el vehículo", stole_car: "le robó el vehículo", run_over: `${woman ? "la" : "lo"} atropelló con un carro` }[what]}`,
       spouse: (name, partner, woman, blow) => blow ? `Está triste: a ${name ? `${name}, su ${partner},` : "su pareja"} le pegaron` : `Está triste: ${name ? `${name}, su ${partner},` : "su pareja"} se metió en una pelea`,
       loss: () => "Está de luto",
       happy: () => "Está feliz", glad: (woman, name, partner) => `Está ${woman ? "contenta" : "contento"}: hoy cumple años ${name ? `su ${partner}, ${name}` : "su pareja"}`,
     },
-    moodShort: { glad: (woman, name) => `${woman ? "Contenta" : "Contento"}: hoy cumple años ${name || "su pareja"}`,
+    moodShort: { harm: (woman, fear, did) => `${fear ? "Con miedo" : woman ? "Brava" : "Bravo"}: ${did}`, glad: (woman, name) => `${woman ? "Contenta" : "Contento"}: hoy cumple años ${name || "su pareja"}`,
       angry: (woman, by) => `${woman ? "Brava" : "Bravo"} con ${by || "Kino"}`, scared: (woman, by) => `Le tiene miedo a ${by || "Kino"}`, sad: (woman, by) => `Triste por la pelea con ${by || "Kino"}`,
       spouse: (name, blow) => blow ? `Triste: a ${name || "su pareja"} le pegaron` : `Triste: ${name || "su pareja"} se metió en una pelea` },
     lost: (name, partner) => `Perdió a ${name ? `su ${partner}, ${name}` : "su pareja"}`, widowed: ["viuda", "viudo"], drowned: (name) => name ? `${name} se ahogó` : "Alguien del barrio se ahogó",
@@ -123,7 +124,7 @@ const WORDS = {
     colour: { red: "red", orange: "orange", yellow: "yellow", green: "green", teal: "teal", blue: "blue", purple: "purple", pink: "pink", white: "white", navy: "navy blue", charcoal: "charcoal", brown: "brown", khaki: "khaki", wine: "wine-red", olive: "olive" },
     nerve: { shy: "shy", brave: "brave", stubborn: "stubborn" },
     feels: [["Hates and fears Kino", "hates him"], ["Really dislikes Kino", "really dislikes him"], ["Is wary of Kino", "wary"], ["Does not care about Kino either way", "indifferent"], ["Likes Kino", "likes him"], ["Likes Kino a lot", "likes him a lot"], ["Is very fond of Kino", "very fond of him"]],
-    events: { bumped: ["Kino bumped into her", "Kino bumped into him"], hit: ["Kino hit her", "Kino hit him"], beat_kino: ["She won a fight against Kino", "He won a fight against Kino"], lost_to_kino: ["She lost a fight to Kino", "He lost a fight to Kino"], ran_away: ["She ran away from Kino", "He ran away from Kino"], run_over: ["A car ran her over", "A car ran him over"], saw_fight: ["She saw Kino fighting", "He saw Kino fighting"], saw_run_over: ["She saw somebody get run over", "He saw somebody get run over"], neighbour_drowned: ["A neighbour of hers drowned", "A neighbour of his drowned"], talked: ["She talked with Kino", "He talked with Kino"], robbed: ["Kino robbed her of the money she had", "Kino robbed him of the money he had"], apologised: ["Kino apologised to her", "Kino apologised to him"], arrested: ["She heard Kino was caught", "He heard Kino was caught"], bribed: ["She saw an officer take money from Kino", "He saw an officer take money from Kino"], car: ["Kino dented her vehicle", "Kino dented his vehicle"] },
+    events: { bumped: ["Kino bumped into her", "Kino bumped into him"], hit: ["Kino hit her", "Kino hit him"], beat_kino: ["She won a fight against Kino", "He won a fight against Kino"], lost_to_kino: ["She lost a fight to Kino", "He lost a fight to Kino"], ran_away: ["She ran away from Kino", "He ran away from Kino"], run_over: ["A car ran her over", "A car ran him over"], saw_fight: ["She saw Kino fighting", "He saw Kino fighting"], saw_run_over: ["She saw somebody get run over", "He saw somebody get run over"], neighbour_drowned: ["A neighbour of hers drowned", "A neighbour of his drowned"], talked: ["She talked with Kino", "He talked with Kino"], robbed: ["Kino robbed her of the money she had", "Kino robbed him of the money he had"], apologised: ["Kino apologised to her", "Kino apologised to him"], arrested: ["She heard Kino was caught", "He heard Kino was caught"], bribed: ["She saw an officer take money from Kino", "He saw an officer take money from Kino"], car: ["Kino dented her vehicle", "Kino dented his vehicle"], stole_car: ["Kino stole her vehicle", "Kino stole his vehicle"], wheel: ["Kino ran her over with a car", "Kino ran him over with a car"] },
     times: (n) => `${n} times`, at: "in",
     ago: (ms, days) => ms < WHILE_MS ? "a while ago" : !days ? "a few hours ago" : days === 1 ? "yesterday" : `${days} days ago`,
     mood: {
@@ -134,12 +135,12 @@ const WORDS = {
         const them = woman ? "her" : "him", did = blow ? `hit ${them} and robbed ${them}` : `robbed ${them}`;
         return `${woman ? "She" : "He"} is ${fear ? "afraid of" : "angry at"} ${by ? `${by}, who ${did}${at}` : `Kino: Kino ${did}`}`;
       },
-      car: (woman, fear, blow) => `${woman ? "She" : "He"} is ${fear ? "afraid of" : "angry at"} Kino: Kino ${blow ? `hit ${woman ? "her" : "him"} and ` : ""}dented ${woman ? "her" : "his"} vehicle`,
+      harm: (woman, fear, blow, what) => `${woman ? "She" : "He"} is ${fear ? "afraid of" : "angry at"} Kino: Kino ${blow ? `hit ${woman ? "her" : "him"} and ` : ""}${what === "run_over" ? `ran ${woman ? "her" : "him"} over with a car` : `${what === "car" ? "dented" : "stole"} ${woman ? "her" : "his"} vehicle`}`,
       spouse: (name, partner, woman, blow) => `${woman ? "She" : "He"} is sad: ${name ? `${name}, ${woman ? "her" : "his"} ${partner},` : `${woman ? "her" : "his"} partner`} ${blow ? "was hit" : "got into a fight"}`,
       loss: (woman) => `${woman ? "She" : "He"} is in mourning`,
       happy: (woman) => `${woman ? "She" : "He"} is happy`, glad: (woman, name, partner) => `${woman ? "She" : "He"} is glad: it is ${woman ? "her" : "his"} ${name ? `${partner} ${name}` : "partner"}'s birthday`,
     },
-    moodShort: { glad: (woman, name) => `Glad: it is ${name ? `${name}'s` : "their partner's"} birthday`, angry: (woman, by) => `Angry at ${by || "Kino"}`, scared: (woman, by) => `Afraid of ${by || "Kino"}`, sad: (woman, by) => `Sad after the fight with ${by || "Kino"}`,
+    moodShort: { harm: (woman, fear, did) => `${fear ? "Afraid" : "Angry"}: ${did}`, glad: (woman, name) => `Glad: it is ${name ? `${name}'s` : "their partner's"} birthday`, angry: (woman, by) => `Angry at ${by || "Kino"}`, scared: (woman, by) => `Afraid of ${by || "Kino"}`, sad: (woman, by) => `Sad after the fight with ${by || "Kino"}`,
       spouse: (name, blow) => `Sad: ${name || "their partner"} ${blow ? "was hit" : "got into a fight"}` },
     lost: (name, partner, woman) => `${woman ? "She" : "He"} lost ${woman ? "her" : "his"} ${name ? `${partner}, ${name}` : "partner"}`, widowed: ["widowed", "widowed"], drowned: (name) => name ? `${name} drowned` : "A neighbour drowned",
     stranger: "another neighbour", also: "Also remembers",
@@ -199,9 +200,10 @@ function short(s, max = LINE_MAX) {
 
 /**
  * person: from citizens.mjs; who: what whoIs() of identity.mjs gives; look: LOOKS[person.look]; where: whereIs(); doing: doingOf(); rival: the id of whom they are "fighting";
+ * stage: what they are at that hour, { es, en }, as sayStage() of routines.mjs, or null: said while nothing else is going on;
  * memory: from createMemory(); people: whoIs of their neighbours; dead: their spouse drowned; broke: robbed and not home yet; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
  */
-export function describe(person, { who, look, where, doing, rival, memory, people, now, dead = false, broke = false }, lang) {
+export function describe(person, { who, look, where, doing, stage = null, rival, memory, people, now, dead = false, broke = false }, lang) {
   const W = WORDS[t({ es: "es", en: "en" }, lang)];
   // A text of who or where, in this language, on one line and without its full stop; "" when there is none.
   const say = (v) => String((typeof v === "object" && v ? t(v, lang) : v) ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
@@ -221,6 +223,7 @@ export function describe(person, { who, look, where, doing, rival, memory, peopl
   const aboutKino = (e) => e.by === "kino" || e.what === "saw_robbery"; // by: there, who was robbed
   const all = memory?.of(person.id) ?? [], events = all.filter(aboutKino), feels = memory?.feels(person.id) ?? 0;
   const nameOf = (id) => say((people ?? []).find((n) => n.id === id)?.first) || W.stranger;
+  const errand = CALM.has(doing) ? say(stage) : "";
   const doingNow = doing === "fighting" ? W.doing.fighting(nameOf(rival)) : g(W.doing[doing]);
 
   const address = who.lives?.address, plate = say(address?.plate), house = say(address?.text);
@@ -241,7 +244,7 @@ export function describe(person, { who, look, where, doing, rival, memory, peopl
   const recall = (e) => {
     const days = Math.floor((e.at + e.ago) / DAY) - Math.floor(e.at / DAY);
     const extra = [e.n > 1 && e.what !== "neighbour_drowned" && W.times(e.n), say(e.where) && `${W.at} ${say(e.where)}`, W.ago(e.ago, days)].filter(Boolean).join(", ");
-    const told = e.what === "saw_robbery" ? W.sawRobbery(nameOf(e.by), woman) : e.by === "kino" || e.by === null ? g(W.events[e.what]) : e.what === "neighbour_drowned" ? W.drowned(nameOf(e.by) === W.stranger ? "" : nameOf(e.by)) : W.theirs[e.what]?.(nameOf(e.by), woman);
+    const told = e.what === "saw_robbery" ? W.sawRobbery(nameOf(e.by), woman) : e.by === "kino" || e.by === null ? g(W.events[e.wheel ? "wheel" : e.what]) : e.what === "neighbour_drowned" ? W.drowned(nameOf(e.by) === W.stranger ? "" : nameOf(e.by)) : W.theirs[e.what]?.(nameOf(e.by), woman);
     return told && `${told} (${extra})`;
   };
   const remembered = events.map(recall), others = all.filter((e) => !aboutKino(e) && e !== lost).map(recall).filter(Boolean);
@@ -260,8 +263,9 @@ export function describe(person, { who, look, where, doing, rival, memory, peopl
     const text = told(m);
     return m === onBirthday ? `${text}${W.andToday(woman)}` : text;
   };
+  const harm = (m) => ["run_over", "stole_car", "car"].find((what) => m[what]);
   const told = (m) => m.cause === "loss" ? W.mood.loss(woman) : m.cause === "spouse" ? W.mood.spouse(partnerName, partnerWord, woman, m.blow)
-    : m.car ? W.mood.car(woman, m.kind === "scared", m.blow)
+    : harm(m) ? W.mood.harm(woman, m.kind === "scared", m.blow, harm(m))
     : m.robbed ? W.mood.robbed(woman, whom(m), say(m.where) && ` ${W.at} ${say(m.where)}`, m.kind === "scared", m.blow)
     : W.mood[m.kind](woman, whom(m), say(m.where) && ` ${W.at} ${say(m.where)}`, m.blow);
   const liked = sore && feels >= 0;
@@ -290,6 +294,7 @@ export function describe(person, { who, look, where, doing, rival, memory, peopl
     there && W.there(there.name, woman),
     around.length && labelled(W.near, around.map((n) => [n.name, n.metres != null && `(${[`${n.metres} m`, n.dir].filter(Boolean).join(" ")})`].filter(Boolean).join(" ")).join(", ")),
     doingNow && W.now(doingNow, woman),
+    errand,
     ...moods.map(feeling),
     memory?.complete && !events.length && !feels && W.never, // not beside a feeling about him
     labelled(W.remembers, remembered.slice(0, 4).join("; ")),
@@ -315,12 +320,14 @@ export function describe(person, { who, look, where, doing, rival, memory, peopl
 
   const nearest = there ?? near[0];
   const lives = home && W.liveShort(home, who.visitor), addressed = lives && plate && `${lives} · ${plate}`;
-  const at = [doingNow, zone].filter(Boolean).join(" · "), timed = [at, now?.text(lang)].filter(Boolean).join(" · ");
+  const time_ = now?.text(lang), line = (...parts) => parts.filter(Boolean).join(" · "), fits = (text) => text.length <= LINE_MAX;
+  const at = errand ? (fits(errand) ? errand : errand.replace(/,[^,]*$/, "")) : line(doingNow, zone), timed = [errand && line(at, zone, time_), line(at, time_)].find((text) => text && fits(text)) ?? at;
   // The mood that shows: a birthday of their own has its line, and leaves the mood's to fear, anger or grief.
   const shown = moods.find((m) => !(m.cause === "birthday" && (m.by === person.id || both)));
   const moodLine = lost && moods.some((m) => m.cause === "loss") ? W.lost(partnerName, partnerWord, woman)
     : !shown ? "" : shown.cause === "birthday" ? W.moodShort.glad(woman, partnerName)
-    : shown.cause === "spouse" ? W.moodShort.spouse(partnerName, shown.blow) : W.moodShort[shown.kind](woman, whom(shown));
+    : shown.cause === "spouse" ? W.moodShort.spouse(partnerName, shown.blow) 
+    : shown.run_over || shown.stole_car ? W.moodShort.harm(woman, shown.kind === "scared", g(W.events[shown.run_over ? "wheel" : "stole_car"])) : W.moodShort[shown.kind](woman, whom(shown));
   const card = [
     age ? `${name}, ${W.years(age)}` : name,
     both ? W.bothTurn : birthday && W.turns(age),
@@ -328,7 +335,7 @@ export function describe(person, { who, look, where, doing, rival, memory, peopl
     broke && W.broke,
     [say(who.job?.title), lost ? g(W.widowed) : civil && g(W[civil])].filter(Boolean).join(" · "),
     addressed && addressed.length <= LINE_MAX ? addressed : lives,
-    timed.length <= LINE_MAX ? timed : at,
+    timed,
     nearest && (nearest === there ? W.thereShort(there.name) : `${W.near}: ${nearest.name}${nearest.metres != null ? ` (${nearest.metres} m)` : ""}`),
     (events.length || feels !== 0) && !sore && `${W.withKino}: ${g(W.feels[feels + 3][1])}`,
     favoured.length ? `${W.tastes}: ${favoured.join(" · ")}` : labelled(W.likes, own(who.likes)),

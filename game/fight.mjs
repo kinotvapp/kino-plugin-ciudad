@@ -1,7 +1,7 @@
 // Kino's fights (no DOM, no GL): walking into people, his punches and kicks, one opponent at a time who hits back, the angry who
 // come for him, and people run over by the traffic or pushed into the water.
 // People belong to citizens.mjs: here they are held, posed, pushed and let go. Times in ms, distances in units.
-import { POSE, hash, random } from "./citizens.mjs";
+import { DOORWAY, POSE, hash, random } from "./citizens.mjs";
 import { carOverlaps, hitDamage, knockback } from "./hit.mjs";
 import { dirIndex } from "./walker.mjs";
 
@@ -147,7 +147,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   // Kino's own car over somebody, wherever they are. Slower than he walks it only pushes them aside.
   function runDown(p, car) {
     const s = stateOf(p), v = Math.abs(car.speed);
-    if (p.pose === DOWN || s.safe > 0 || p.sink > 0) return;
+    if (p.pose === DOWN || s.safe > 0 || p.sink > 0 || p.move === DOORWAY) return;
     box.x = p.x - box.w / 2; box.y = p.y - box.h / 2;
     if (!carOverlaps(car, box)) { if (s.car === car) s.car = null; return; }
     if (s.car === car) return; // it is still passing over them
@@ -164,7 +164,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     if (p.energy === 0) knockOut(p);
     s.car = car; s.vx = vx; s.vy = vy; s.slide = SLIDE_MS;
     emit("over", p.x, p.y, vx / w, vy / w);
-    tell("run_over", p, "kino");
+    tell("run_over", p, "kino", true);
   }
 
   // He faces whom he hits, else his foe, else the way he already faces since his last blow, else where he was going.

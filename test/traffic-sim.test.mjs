@@ -67,7 +67,7 @@ const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), city(4
   chico(38, 138), chico(105, 144), // the suburb: a junction of its winding street and one of its bends
   { c: 170, r: joining(calles)[1].y + CY }, // a street that joins Chicó to the city
   { c: elDorado(classes)[0] + 3, r: CARRERA_30[0] + 1 }, // Carrera 30 at El Dorado
-  { c: 251, r: 20 }]; // a bend of La Candelaria's drive
+  { c: 214, r: 20 }]; // a bend of La Candelaria's drive
 const spots = spotCells.map(({ c, r }) => {
   clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
   return [cam.x, cam.y];
@@ -245,7 +245,7 @@ test("a bus on the outer ring lane can always leave it, and from every lane of t
 // One interior bend keeps the run short; they are all alike.
 const corners = new Map();
 const box = ({ c, r }, w = 2) => (n) => n.c >= c && n.c < c + w && n.r >= r && n.r < r + 2;
-const ringCell = (n) => [[3, 3], [163, 3], [3, OLD.SOUTH], [163, OLD.SOUTH]].some(([c, r]) => box(city(c, r))(n)), sample = (n) => box(chico(62, 124))(n) || box(city(212, 10), 1)(n) || box({ c: 251, r: 20 }, 1)(n);
+const ringCell = (n) => [[3, 3], [163, 3], [3, OLD.SOUTH], [163, OLD.SOUTH]].some(([c, r]) => box(city(c, r))(n)), sample = (n) => box(chico(62, 124))(n) || box(city(212, 10), 1)(n) || box({ c: 214, r: 20 }, 1)(n);
 for (const n of nodes) if (!inJ[n.r * cols + n.c] && (ringCell(n) || sample(n)) && n.next.some((j) => nodes[j].dir !== n.dir)) corners.set(n.r * cols + n.c, { c: n.c, r: n.r });
 
 // dense fleet with the camera parked on a corner: a bend allows one turn per cell, so no 2-cycle phantom turn jams it
@@ -293,7 +293,7 @@ test("portrait screen: no car is placed inside the view, and the fleet stays mos
   clampCamera(pc, sx, sy, Z_RUN, FOV, 1080 / 2400, cols * T, rows * T);
   const hd = Math.hypot(pc.w, pc.h) / 2;
   let placements = 0, inView = 0, placedSum = 0, frames = 0;
-  // Six fleets: how many are about hangs on the luck of one (11.9 to 14.4 of 20, 12.9 on average, before trucks and motorbikes were in it).
+  // Six fleets: how many are about hangs on the luck of one (11.9 to 14.4 of 20 before trucks and motorbikes were in it); of six, 13.4 to 14.1.
   for (let seed = 1; seed <= 6; seed++) for (let t = 0, tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals }), was = new Uint8Array(count); t < 60000; t += STEP) {
     tr.update(STEP, pc.x, pc.y, keepRadius(hd), placeRadius(hd), t);
     let n = 0;
@@ -311,7 +311,7 @@ test("portrait screen: no car is placed inside the view, and the fleet stays mos
   }
   assert.ok(placements > 0);
   assert.equal(inView, 0, "placements inside the visible rect");
-  assert.ok(placedSum / frames >= 0.6 * count, `mean placed ${(placedSum / frames).toFixed(1)}`);
+  assert.ok(placedSum / frames >= 0.65 * count, `mean placed ${(placedSum / frames).toFixed(1)}`);
 });
 
 // The city, and two by two copies of it with the camera in the first: as many cars, although it has four times the nodes.
@@ -350,8 +350,8 @@ function kinoCaused(tr, c) {
 }
 const upstream = (n, k) => { for (let g = 0; g < k; g++) n = nodes[n].prev.find((p) => nodes[p].dir === nodes[n].dir) ?? n; return n; };
 const standSpots = [
-  { name: "mid-block", node: upstream(centreJ[8].approaches[0].stopNodes[0], 3) },
-  { name: "junction", cell: centreJ[17].cells[0] },
+  { name: "mid-block", node: upstream(centreJ[8].approaches[0].stopNodes[0], 3), seed: 2 }, // one with which a car comes by
+  { name: "junction", cell: centreJ[17].cells[0], seed: 1 },
 ];
 for (const spot of standSpots) {
   test(`kino stands in a lane (${spot.name}) for a minute: cars stop for him, no overlap, no breaker, traffic recovers`, () => {
@@ -360,7 +360,7 @@ for (const spot of standSpots) {
     else assert.ok(isLane(c, r) && !inJ[r * cols + c], "Kino stands on a plain lane cell");
     const kino = { x: c * T + 12, y: r * T + 12, w: 8, h: 8 }, count = 30;
     clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
-    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed: 1, signals });
+    const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed: spot.seed, signals });
     const wait = new Float64Array(count), m = { blocked: 0, touches: 0, hits: 0, overlaps: 0, stoppedInJunction: 0, kinoWaitsInJunction: 0, maxWaitAfter: 0, moving: 0, frames: 0, longestBlock: 0 };
     const ON = 20000, OFF = 80000, END = 200000;
     for (let t = 0; t < END; t += STEP) {
@@ -391,7 +391,9 @@ for (const spot of standSpots) {
     assert.equal(m.breakerFires, 0, "breaker fires");
     assert.equal(m.stoppedInJunction, 0, "car-frames stopped in a junction not caused by Kino");
     assert.ok(m.maxWaitAfter < CYCLE + 10000, `longest wait after he left ${m.maxWaitAfter} ms`);
-    assert.ok(m.movingFraction >= 0.4, `moving in the last minute ${m.movingFraction}`);
+    // As much as if he had never stood there, over 20 seeds: in the junction 0.376 to 0.421 with him and 0.363 to 0.434 without, 0.404 on average
+    // both; mid-block 0.433 to 0.483 and 0.419 to 0.485.
+    assert.ok(m.movingFraction >= 0.35, `moving in the last minute ${m.movingFraction}`);
   });
 }
 
@@ -501,6 +503,7 @@ function checkParked(m) {
   assert.ok(m.longest <= 60000, `the first in line waited ${m.longest} ms`);
   assert.ok(m.moving >= 0.35, `moving ${m.moving.toFixed(3)}`);
 }
+// Over seeds 1 to 50 none fails here.
 for (const seed of [1, 2, 3, 4, 5]) {
   test(`real city, seed ${seed}, 12 parked in the lanes, 10 min: cars go round them, no overlap, no red entry, no jam`, () => {
     const m = simulateParked(seed, {});
@@ -510,9 +513,9 @@ for (const seed of [1, 2, 3, 4, 5]) {
     assert.ok(m.things >= 10 && m.rounds >= 15, `${m.rounds} went round ${m.things}`);
   });
 }
-test("real city: parked cars that come and go every 6 s, also while somebody goes round them", () => {
+function comeAndGo(seeds) {
   let halfway = 0, rounds = 0;
-  for (const seed of [6, 7, 8]) {
+  for (const seed of seeds) {
     const m = simulateParked(seed, { ms: 5 * 60000, changeMs: 6000 });
     if (FULL) console.log(`come and go, seed ${seed}`, JSON.stringify(m));
     checkParked(m);
@@ -520,7 +523,10 @@ test("real city: parked cars that come and go every 6 s, also while somebody goe
     halfway += m.leftHalfway; rounds += m.rounds;
   }
   assert.ok(halfway >= 5 && rounds >= 15, `${halfway} left halfway, ${rounds} went round`);
-});
+}
+test("real city: parked cars that come and go every 6 s, also while somebody goes round them", () => comeAndGo([6, 7, 9]));
+// Of seeds 1 to 106 these five failed once, each with a car that stopped inside a junction.
+test("the same with the seeds that once failed", () => comeAndGo([8, 42, 67, 81, 96]));
 
 // --- cars told to stop (halt) at random, up to four at once, some with Kino in front of them, for 5 to 60 s; then they drive on
 // (resume) or are taken off (remove). In the last minutes nobody is stopped any more: what they held up must have cleared. ---

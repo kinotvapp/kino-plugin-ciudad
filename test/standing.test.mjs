@@ -59,3 +59,11 @@ test("tidying up: unseen, one that shuts the street goes, and the oldest of more
   for (let k = 0; k < 9; k++) w.s.tidy(() => false);
   assert.ok(w.s.list.some((t) => t.uid === "p7"));
 });
+
+test("left on another day, and unseen: its owner has it back", () => {
+  const { s } = street(), t = s.put(taxi, 300, 300, 0, "x");
+  assert.equal(s.tidy(() => false, 5), null);
+  assert.equal(s.tidy(() => false, 5), null, "the same day");
+  assert.equal(s.tidy(() => true, 6), null, "he sees it");
+  assert.equal(s.tidy(() => false, 6), t);
+});

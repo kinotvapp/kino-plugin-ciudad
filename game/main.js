@@ -47,9 +47,12 @@ import { createBrawls } from "./brawls.mjs";
 import { createPigeons, createFlap, inView } from "./pigeons.mjs";
 import { createDip } from "./water.mjs";
 import { createPlaces } from "./places.mjs";
-import { createMemory } from "./memory.mjs";
+import { DAY, createMemory } from "./memory.mjs";
 import { createClock } from "./clock.mjs";
 import { createPeople } from "./people.mjs";
+import { createPresence } from "./presence.mjs";
+import { createRoutines } from "./routines.mjs";
+import { createWays, lawnOf, stopsOf } from "./ways.mjs";
 import { createCard } from "./card.mjs";
 import { createPurse } from "./purse.mjs";
 import { MOODS } from "./vehicles.mjs";
@@ -72,8 +75,9 @@ globalThis.kino ??= {
 const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const STORAGE_MS = 2000; // the longest the start waits for what was kept
+const START_STATES = 100000; // of the timetable, worked out before the first picture (presence.mjs)
 const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs; the sign over a head, in world units
-const LEAN = 12, MAX_CITIZENS = 32, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
+const LEAN = 12, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
 const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
@@ -110,7 +114,7 @@ const title = (() => {
   m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
   sfx.ready.catch((e) => console.warn("sound", e));
   return {
-    update: (dt) => { soundOn.value = !sfx.muted; m.update(dt); }, // the kit reads the saved mute after the menu is built
+    update: (dt) => { soundOn.value = !sfx.muted; m.update(dt); play.idle(); }, // the kit reads the saved mute after the menu is built
     draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH); },
     input: (e) => m.handle(e),
   };
@@ -196,6 +200,8 @@ const play = (() => {
   const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
   kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); uiDirty = true; refill = true; });
 
+  let started = false;
+  const start = () => { if (!started && !problem) { started = true; load().catch((e) => { problem = e; console.error(e); }); } };
   async function load() {
     if (!gl.available) throw new Error("webgl " + (gl.error || ""));
     const map = await loadTiled("assets/city.tmj", { loadImage: async () => null });
@@ -278,7 +284,8 @@ const play = (() => {
     // Asked while people walk (never during load), so city is set and its clock is the one the lights and traffic run on.
     const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);
     // People walk cell to cell, so a cell with any solid in it is closed to them.
-    const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, manner: (id) => city.people.manner(id) });
+    const stops = stopsOf(map, walk), ways = createWays({ cols, rows, kinds: walk, lawn: lawnOf(map), stops });
+    const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, manner: (id) => city.people.manner(id), next: ways.nextCell, perSector: 3, fills: (id) => city.presence.fills(id) });
     // Nobody runs or is thrown through a parked car. Only now: to the citizens the pavement beside a wall would be a closed-in strip.
     const standing = createStanding({ parked, grid, kinds: walk, traffic, lists: [vehicles, lit], tile: TILE });
     traffic.setParked(standing.list);
@@ -299,18 +306,27 @@ const play = (() => {
     };
     const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree, max: 60 });
     const dip = createDip({ rects: barrio.water });
-    const tell = (what, p, by) => city.people.tell(what, p, by);
-    const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined; };
+    const tell = (what, p, by, wheel) => city.people.tell(what, p, by, wheel);
+    const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined && !carhits.onFoot(id); };
     const drivers = createDrivers({ cars: traffic.cars, ids: Object.keys(settled.people).map(Number), who: (id) => people.glance(id), free });
     const carhits = createCarhits({ traffic, vehicles, street: lit, citizens, tell, clock, parked: standing, bill: (id) => people.repair(id), driverOf: drivers.of });
     const fight = createFight({ citizens, hitKino, tell, metal: carhits, angry: (id) => city.people.angry(id, "kino") });
     const brawls = createBrawls({ citizens, tell, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
-    const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure });
+    const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure,
+      days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id), liked: (id, day) => city.presence.liked(id, day) } });
+    const routines = createRoutines({ places, ways, stops, person: people.who, drowned: people.gone, changes: people.change });
+    // One that is beside them now: less than half a cell along its way, and in the lane at their kerb.
+    const bus = (x, y) => traffic.cars.some((c) => c.placed && c.vehicle.id === "buseta" && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy) < TILE / 2 && Math.abs((x - c.x) * c.hy - (y - c.y) * c.hx) < 1.5 * TILE);
+    const presence = createPresence({ bus, routines, ways, citizens, places, stops, ids: Object.keys(settled.people).map(Number), who: people.who, gone: people.gone, kinds: walk, cols,
+      roofed: (c, r) => !!map.tileAt("buildings", c, r) });
     const markets = map.objects.filter((o) => o.type === "door" && o.properties.use === "market");
     const pets = createPets({ petOf: (id) => people.who(id).pet, people: settled.people, zoneAt: places.zoneAt, kinds: walk, cols, rows,
       strays: strayHomes({ kinds: walk, cols, rows, people: Object.keys(settled.people).length, markets }) });
+    const { withDog } = pets;
+    pets.withDog = (id) => presence.withDog(id) ?? withDog(id); // some of those whose day is not known yet, too
     // What was kept, the drowned before the streets are filled. A storage that never answers is not waited for: unread, nothing is written over it.
     await Promise.race([Promise.all([clock.load(), memory.load(), people.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);
+    presence.warm(clock.ms, me.x, me.y, START_STATES);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
@@ -328,11 +344,11 @@ const play = (() => {
     const taking = createTaking({ driving, standing, traffic, carhits, me, free: roomAt });
     const purse = createPurse({ people, citizens, fight, kino: kinoState, clock });
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
-    city = { ride, driving, taking, standing, lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { ride, presence, routines, driving, taking, standing, lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
   }
 
   return {
-    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!problem) sfx.ambience(true); if (!city && !problem) load().catch((e) => { problem = e; console.error(e); }); },
+    enter() { uiDirty = true; lastKey = null; scaler.hold(); if (!problem) sfx.ambience(true); start(); },
     update(dt) {
       if (!city) return;
       city.clock += dt;
@@ -346,7 +362,7 @@ const play = (() => {
       city.transit.update(dt, city.clock, clock.hour); // before him: he may be on one of them
       const went = ride.update(dt, canAct() && !driving.on), away = ride.away || driving.on; // before he gets in or out in this frame
       if (went) { knockLeft = 0; state.dir = ride.dir; }
-      if (went === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; } // as after a respawn; dt: it is taken off below, and this frame is all black
+      if (went === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
       const { purse } = city, took = taking.update(dt, canAct() && !away && !ride.busy && !purse.bending && !fight.foe && !fight.busy && knockLeft <= 0, stick.strength);
       if (took === "out") state.dir = dirIndex(me.x + KINO_BOX / 2 - driving.x, me.y + KINO_BOX / 2 - driving.y);
       if (took && took !== "locked") playAt(FIGHT_SOUND.door, me.x, me.y);
@@ -440,6 +456,7 @@ const play = (() => {
       around(area, Math.max(Z_RUN, camZ), 128); // higher up, at the wheel, it goes along: nobody may appear in view
       kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !driving.on; kinoState.wheel = driving.on;
       city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
+      city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9);
       city.drivers.update();
       city.carhits.update(dt, kinoState, seen, fight);
       if (driving.on) city.citizens.beware(driving, dt);
@@ -451,10 +468,10 @@ const play = (() => {
       for (let i = 0; i < carhits.count; i++) onFight(carhits.events[i]);
       brawls.update(dt, kinoState, seen); // after the fight, which may have taken one of them
       for (let i = 0; i < brawls.count; i++) onFight(brawls.events[i]);
-      if (!driving.on) city.standing.tidy((t) => inView(t, cam, 2 * CAR_MARGIN));
-      if (refill) { refill = false; city.citizens.fill(area); } // after update, which first drops everybody left outside
+      if (!driving.on) city.standing.tidy((t) => inView(t, cam, 2 * CAR_MARGIN), Math.floor(clock.ms / DAY));
+      if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       const { pigeons, pets } = city;
-      pets.update(dt, { kino: kinoState, citizens: city.citizens, view: seen, area, pigeons, car: driving.on ? driving : null });
+      pets.update(dt, { kino: ride.away ? NOBODY : kinoState, citizens: city.citizens, view: seen, area, pigeons, car: driving.on ? driving : null });
       for (let i = 0; i < pets.scares.length; i++) scares.push(pets.scares[i]);
       if (pets.bark) playAt("bark", pets.bark.x, pets.bark.y, 0.7);
       pigeons.update(dt, kinoState, scares, area);
@@ -588,6 +605,8 @@ const play = (() => {
     input(e) { if (e.type === "down" && e.key === "b") manager.switch("title", null, FADE); },
     exit() { uiDirty = true; lastDraw = 0; card.hide(); city?.ride.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
+    // On the title nothing moves: the city is made there, and the timetable goes on, faster.
+    idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); else start(); },
   };
 
   // A blow from the foe; false when Kino cannot be hurt now (fight.mjs).

@@ -200,3 +200,15 @@ test("their car dented: angry or scared as for a robbery, and told apart from on
   assert.deepEqual(mood().map((m) => [m.kind, m.left, m.car, m.robbed]), [["angry", 24 * HOUR, true, undefined]]);
   assert.deepEqual(kinds(1, { flees: true }), ["scared:fight"]);
 });
+
+test("run over by Kino at the wheel, or their car stolen: angry or scared; not when it was another car", () => {
+  for (const [what, wheel] of [["run_over", true], ["stole_car", false]]) {
+    const { memory, mood, kinds } = setup();
+    memory.note(1, what, null, "kino", wheel);
+    assert.deepEqual(mood().map((m) => [m.kind, m.left, m[what]]), [["angry", 24 * HOUR, true]]);
+    assert.deepEqual(kinds(1, { flees: true }), ["scared:fight"]);
+  }
+  const { memory, mood } = setup();
+  memory.note(1, "run_over", null, "kino"); memory.note(1, "run_over", null, null);
+  assert.deepEqual(mood(), []);
+});

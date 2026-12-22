@@ -195,7 +195,7 @@ test("the public buildings take as many as work there", () => {
 });
 
 test("a stall takes two who sell just that, the nearest home first", () => {
-  const places = [place("stall", 0, { sells: "arepas" }), place("stall", 500, { sells: "coffee" }), place("cart", 1, { sells: "hot-dogs" })];
+  const places = [place("stall", 0, { sells: "arepas" }), place("stall", 500, { sells: "coffee" }), place("stall", 1, { sells: "hot-dogs", cart: true })];
   const folk = [[1, 300, "arepas"], [2, 10, "arepas"], [3, 20, "arepas"], [4, 0, "coffee"], [5, 0, "hot-dogs"]].map(([id, x, job]) => worker(id, x, "stall", { job }));
   assert.deepEqual(assignPosts(folk, places), { 2: ["stall 0"], 3: ["stall 0"], 4: ["stall 500"] });
 });
@@ -204,11 +204,11 @@ test("the 40 stalls and the ten carts, with a free cell for whoever sells and fo
   const kinds = walkKindsOf(map), list = createPlaces(map, { kinds }).workplaces();
   const free = ({ x, y }) => kinds[Math.floor(y / 32) * map.cols + Math.floor(x / 32)] === KIND.WALK, cell = (q) => [Math.floor(q.x / 32), Math.floor(q.y / 32)];
   const stalls = map.objects.filter((o) => o.type === "stall"), carts = map.objects.filter((o) => o.type === "cart");
-  assert.deepEqual([list.filter((w) => w.kind === "stall").length, list.filter((w) => w.kind === "cart").length], [stalls.length, carts.length]);
+  assert.deepEqual([list.filter((w) => w.kind === "stall" && !w.cart).length, list.filter((w) => w.cart).length], [stalls.length, carts.length]);
   assert.equal(stalls.length, 40);
   const taken = new Set();
   for (const o of [...stalls, ...carts]) {
-    const w = list.find((w) => w.key === `${o.type} ${Math.round(o.x)},${Math.round(o.y)}`), at = w.key;
+    const w = list.find((w) => w.key === `stall ${Math.round(o.x)},${Math.round(o.y)}`), at = w.key;
     assert.equal(w.sells, o.type === "cart" ? "hot-dogs" : o.properties.sells, at);
     assert.ok(w.name.es && w.name.en && w.buyers.length >= 1 && [w.seller, ...w.buyers].every(free), at);
     for (const q of [w.seller, ...w.buyers]) { assert.ok(!taken.has(`${cell(q)}`), `${at} shares ${cell(q)}`); taken.add(`${cell(q)}`); }

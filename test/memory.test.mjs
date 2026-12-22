@@ -305,11 +305,26 @@ test("saw_robbery: saved last, is about Kino, weighs a little more than a fight 
 
 test("their car dented: after what the talks and the police add; worse than a bump, less than a robbery", () => {
   const { m, clock } = setup();
-  assert.deepEqual(EVENTS.slice(12), ["apologised", "arrested", "bribed", "car"], "saved by position");
+  assert.deepEqual(EVENTS.slice(12), ["apologised", "arrested", "bribed", "car", "stole_car"], "saved by position");
   for (const what of ["apologised", "arrested", "bribed"]) { m.note(9, what); assert.ok(Number.isFinite(m.feels(9)), what); }
   const felt = (what) => { const s = setup(); s.clock.t = 100 * DAY; s.m.note(1, what); s.clock.t += 4 * DAY; return s.m.feels(1); };
   assert.ok(felt("bumped") > felt("car") && felt("car") > felt("robbed"), `${["bumped", "car", "robbed"].map(felt)}`);
   m.note(1, "car");
   clock.t += 10 * DAY;
   assert.equal(m.feels(1), 0);
+});
+
+test("run over by Kino himself, or their car stolen: as a robbery, more than a blow and for longer; by another car, nothing; kept when saved", async () => {
+  const felt = (days, ...note) => { const s = setup(); s.clock.t = 100 * DAY; s.m.note(1, ...note); s.clock.t += days * DAY; return s.m.feels(1); };
+  for (const days of [0, 2, 4, 6, 8]) for (const what of ["stole_car", "run_over"]) assert.equal(felt(days, what, "x", "kino", what === "run_over"), felt(days, "robbed"), `${what} after ${days} days`);
+  assert.ok(felt(0, "run_over", "x", "kino", true) < felt(0, "hit") && felt(7, "run_over", "x", "kino", true) < 0 && felt(7, "hit") === 0);
+  assert.deepEqual([felt(0, "run_over", "x", "kino"), felt(0, "run_over", "x", null)], [0, 0]);
+  const saved = new Map(), storage = { get: async (k) => saved.get(k) ?? null, set: async (k, v) => { saved.set(k, v); } }, clock = { t: DAY }, make = () => createMemory({ storage, now: () => clock.t });
+  const a = make(); await a.load();
+  a.note(1, "run_over", "el parque", "kino", true); a.note(2, "run_over", "el parque", "kino"); a.note(3, "run_over", "el parque", null);
+  await a.save(true);
+  const b = make();
+  b.note(1, "run_over", "la plaza", "kino"); // before what was saved is read
+  await b.load();
+  assert.deepEqual([1, 2, 3].map((id) => b.of(id).map((e) => [e.what, e.by, e.wheel, e.n])), [[["run_over", "kino", true, 2]], [["run_over", "kino", undefined, 1]], [["run_over", null, undefined, 1]]]);
 });

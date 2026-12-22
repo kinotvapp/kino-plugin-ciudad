@@ -65,10 +65,13 @@ export function createStanding({ parked, grid, kinds, traffic, lists = [], tile 
       traffic.giveBack(t);
       return t;
     },
-    /** Those he left, out of view (seen(thing)): away with one where the others cannot get past it, and with the oldest of too many. */
-    tidy(seen) {
-      const left = list.filter((t) => !t.parked), over = left.length - MOST;
-      const t = left.find((t, i) => !seen(t) && (i < over || !traffic.passable(t)));
+    /** Those he left, out of view (seen(thing)): away with one where the others cannot get past it, with the oldest of too many, and with one left on another day of
+     *  the game than `day`: its owner has it back. */
+    tidy(seen, day = 0) {
+      const left = list.filter((t) => !t.parked);
+      for (const t of left) t.day ??= day;
+      const over = left.length - MOST;
+      const t = left.find((t, i) => !seen(t) && (i < over || t.day !== day || !traffic.passable(t)));
       if (t) this.take(t);
       return t ?? null;
     },

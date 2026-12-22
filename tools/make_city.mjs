@@ -5,7 +5,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { buildLanes, laneCells } from "../game/lanes.mjs";
 import { clear, pave, plant } from "./avenues.mjs";
 import { civic } from "./civic.mjs";
-import { candelaria } from "./candelaria.mjs";
+import { candelaria, QUARTER } from "./candelaria.mjs";
 import { callesOf, CANVAS, compose } from "./layout.mjs";
 import { parked } from "./parked.mjs";
 import { transit } from "./transit.mjs";
@@ -1276,6 +1276,10 @@ export function avenuesOn(seed, { ground, bld, flipped, props: added, pieces, ch
   return { roads, publics, works, gone };
 }
 
+// The numbers La Candelaria's own objects had with seed 7 before it was redrawn, but for the trees of the hills, its stalls and its barrio, which stayed.
+const HELD = [[6559, 7791], [8177, 8184], [8212, 8219], [8225, 8480], [8992, 9005], [9062, 9062], [9075, 9075], [9078, 9078], [9080, 9081], [9083, 9083]];
+const inQuarter = ({ type, x, y }) => { const [c, r, w, h] = QUARTER; return type !== "stall" && type !== "barrio" && x >= c * 32 && x < (c + w) * 32 && y >= r * 32 && y < (r + h) * 32; };
+
 export function makeCity(seed = 7) {
   const laid = composed(seed), { pieces, chico, joins, ground: land, bld: built, flipped, props: added, lots, uses, park, plaza, spawn, way, alleyCells } = laid;
   const { city, zone, hill } = pieces, { W: width, H: height } = CANVAS;
@@ -1291,13 +1295,19 @@ export function makeCity(seed = 7) {
   const named = nameCity({ width, height, ground: land, bld: built, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, quarter, avenues: roads, publics: publics.doors, propBox: PROP_BOX });
   shops.push(...quarter.shops); houses.push(...quarter.houses);
   const labels = [...named.signs, ...named.streets, ...named.doors], late = (o) => named.late.has(o);
-  all.push(...labels.filter((o) => !late(o)), ...quarter.shops, ...quarter.houses, ...quarter.props, ...works, ...civics, ...labels.filter(late), ...named.barrios);
+  all.push(...labels.filter((o) => !late(o)));
   all.forEach((o, i) => { o.id = i + 1; });
+  // La Candelaria was redrawn when all had their numbers: whatever is outside it, and what stayed in it, keeps its own. Its new objects
+  // take those of the old ones, then the next free ones, last of all.
+  const held = HELD.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)), taken = new Set(held), waiting = [];
+  let next = all.length + 1;
+  const number = (list) => { for (const o of list) if (inQuarter(o)) waiting.push(o); else { while (taken.has(next)) next++; o.id = next++; } };
+  number([...quarter.shops, ...quarter.houses, ...quarter.props, ...works, ...civics, ...labels.filter(late), ...named.barrios]);
   const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width, height, opacity: 1, visible: true, data });
   const group = (id, name, objects) => ({ id, name, type: "objectgroup", draworder: "topdown", x: 0, y: 0, opacity: 1, visible: true, objects });
   const tmj = {
     type: "map", version: "1.10", tiledversion: "1.10.2", orientation: "orthogonal", renderorder: "right-down", infinite: false,
-    width, height, tilewidth: 32, tileheight: 32, nextlayerid: 10, nextobjectid: all.length + 1,
+    width, height, tilewidth: 32, tileheight: 32, nextlayerid: 10, nextobjectid: 0,
     properties: [{ name: "spawnCol", type: "int", value: spawn.c }, { name: "spawnRow", type: "int", value: spawn.r }, { name: "seed", type: "int", value: seed }, { name: "north", type: "string", value: "left" }],
     tilesets: [{ firstgid: 1, source: "city.tsj" }],
     layers: [layer(1, "ground", land.map((t, i) => t + 1 + (flipped.has(i) ? APRON : 0))), layer(2, "buildings", built), group(3, "shops", shops), group(4, "houses", houses), group(5, "props", [...props, ...named.signs]), group(6, "streets", named.streets), group(7, "doors", named.doors), group(9, "civic", civics), group(8, "barrios", named.barrios)],
@@ -1308,13 +1318,15 @@ export function makeCity(seed = 7) {
   const [[x, y], [x1, y1]] = [0, -1].map((i) => quarter.squares[0].cells.at(i)).map((i) => [i % width, Math.floor(i / width)]); // the Plaza de Bolívar's frame
   const tools = { mulberry32, str, placer, artBox, hit, nearRect, propBox: PROP_BOX };
   const carts = stalls(seed, tmj, base.tiles, { heads: named.heads, park, plaza, uses, bolivar: { x, y, w: x1 - x + 1, h: y1 - y + 1 }, avenues: [roads.dorado, roads.trunk.y] }, tools);
-  const add = (objects) => { for (const o of objects) o.id = tmj.nextobjectid++; tmj.layers.find((l) => l.name === "props").objects.push(...objects); };
+  const add = (objects) => { number(objects); tmj.layers.find((l) => l.name === "props").objects.push(...objects); };
   add(carts);
   add(streetLamps(seed, tmj, base.tiles, named.heads, tools));
   add(parked(seed, tmj, base.tiles, { mulberry32, object, int, str }));
   const buses = transit(tmj, base.tiles, roads, { object, str, propBox: PROP_BOX });
   for (const i of buses.cells) tmj.layers[0].data[i] = buses.id + 1;
-  for (const o of buses.objects) o.id = tmj.nextobjectid++;
+  number(buses.objects);
+  for (const o of waiting) o.id = held.shift() ?? next++;
+  tmj.nextobjectid = next;
   tmj.layers.push(group(tmj.nextlayerid++, "transit", buses.objects));
   return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter, avenues: roads, towers: high.sites };
 }
@@ -1328,7 +1340,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // a plate already handed out never changes: people live there
   const platesFile = ROOT + "tools/plates.json", plates = platesOf(tmj);
   const old = existsSync(platesFile) ? JSON.parse(readFileSync(platesFile, "utf8")) : {};
-  for (const [at, plate] of Object.entries(old)) if (plates[at] !== plate) throw new Error(`plate at ${at} would change: ${plate} -> ${plates[at]}`);
+  // La Candelaria was redrawn once, streets and all, and its people moved: only then, with this flag, were the plates inside it
+  // handed out anew. Without it they are as frozen as the rest.
+  const redrawn = (at) => { const [x, y] = at.split(",").map(Number); return process.argv.includes("--redraw-candelaria") && inQuarter({ x, y }); };
+  for (const [at, plate] of Object.entries(old)) if (plates[at] !== plate && !redrawn(at)) throw new Error(`plate at ${at} would change: ${plate} -> ${plates[at]}`);
   writeFileSync(platesFile, JSON.stringify(plates, null, 1) + "\n");
   mkdirSync(ROOT + "game/assets", { recursive: true });
   writeFileSync(ROOT + "game/assets/city.tmj", JSON.stringify(tmj));

@@ -557,3 +557,16 @@ test("Kino takes it: its driver stays in the street, nobody's; the dents go with
   w.hits.alarm(left); w.log.length = 0; w.run(1000);
   assert.ok(w.log.includes("alarm") && w.hits.look(left).dents === 1);
 });
+
+test("he takes the car of somebody who is out: they remember it, and drive none until the next day; a parked one is nobody's", () => {
+  const clock = { ms: 1000 }, w = world({ clock }), car = w.car(0, 4, 18, 2), id = STUBBORN[0];
+  w.beside(0); w.kick(3); w.run(3000, () => w.driver());
+  assert.equal(w.hits.onFoot(id), false);
+  w.told.length = 0;
+  w.hits.take(car); w.traffic.take(car);
+  assert.deepEqual([w.told, w.hits.onFoot(id)], [[["stole_car", id, "kino"]], true]);
+  w.hits.take(his(300, 300, { uid: car.uid, empty: true })); // out, and in again
+  assert.equal(w.told.length, 1);
+  clock.ms += 1_440_000;
+  assert.equal(w.hits.onFoot(id), false);
+});
