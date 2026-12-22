@@ -11,7 +11,7 @@ export const PRICES = {
   market: { fruta: 5000, mercado: 45000, jugo: 6000 },
   cafe: { tinto: 3000, torta: 9000 },
   // street stalls, by what they sell
-  stall: { "ice-cream": 5000, arepas: 6000, wafers: 4500, fruit: 5000, coffee: 1500, empanadas: 2500, sweets: 1000, flowers: 12000 },
+  stall: { "hot-dogs": 9000, "ice-cream": 5000, arepas: 6000, wafers: 4500, fruit: 5000, coffee: 1500, empanadas: 2500, sweets: 1000, flowers: 12000 },
   hospital: { urgencias: 40000 },
   "health-post": { consulta: 5000 },
   hotel: { noche: 140000 },
@@ -28,3 +28,21 @@ export const taxiFare = (cells) => Math.ceil((PRICES.taxi.minima + Math.max(0, c
 
 /** "$ 16.000", as prices are written in Colombia. */
 export const pesos = (n) => "$ " + String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ".");
+
+const h = (from, to) => [from * 60, to * 60];
+/** Opening hours in minutes of the day [from, to); "to" beyond 1440 runs past midnight. A place that is not listed never closes. */
+export const HOURS = {
+  tienda: h(6, 22), panaderia: h(5, 20), drogueria: h(7, 22), corrientazo: h(11, 16), cine: h(14, 24), taller: h(8, 18), banco: h(8, 16),
+  market: h(5, 17), cafe: h(8, 21), school: h(6, 21), "health-post": h(7, 19), museum: h(9, 17), library: h(8, 20), church: h(6, 20),
+  "city-hall": h(8, 17), congress: h(8, 18), transit: h(4.5, 24),
+  // street stalls, by what they sell; fast food closes at 20:00 (owner)
+  stall: { arepas: h(11, 20), empanadas: h(11, 20), "hot-dogs": h(11, 20), coffee: h(5, 12), fruit: h(8, 17), "ice-cream": h(10, 18), wafers: h(10, 18), sweets: h(8, 20), flowers: h(8, 18) },
+};
+
+/** Is it open at this minute of the day (clock.minuteOfDay)? `thing` only matters for stalls. */
+export function isOpen(place, thing, minuteOfDay) {
+  const t = HOURS[place], span = Array.isArray(t) ? t : t?.[thing];
+  if (!span) return true;
+  const m = ((minuteOfDay % 1440) + 1440) % 1440;
+  return (m >= span[0] && m < span[1]) || m + 1440 < span[1];
+}
