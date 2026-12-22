@@ -11,6 +11,23 @@ const LAND_MIN = 120, FLOCK = 300; // u: a landing from Kino, another spot from 
 const WINGS = [3, 4, 5, 4];
 const OUT = 0, IDLE = 1, PECK = 2, WALK = 3, UP = 4, SEEK = 5, LAND = 6, LEAVE = 7;
 
+/** (dtMs, took) => true when the wings are to be heard: `need` birds took off within windowMs, at most once per restMs. */
+export function createFlap({ need = 3, windowMs = 300, restMs = 600 } = {}) {
+  // The last take-offs' times, one slot per bird: enough to know whether the need-th newest is still recent.
+  const at = new Float64Array(need).fill(-Infinity);
+  let now = 0, next = 0, rest = 0;
+  return (dtMs, took) => {
+    now += dtMs;
+    for (let i = 0; i < Math.min(took, need); i++) { at[next] = now; next = (next + 1) % need; }
+    if (now < rest || now - at[next] >= windowMs) return false;
+    rest = now + restMs;
+    return true;
+  };
+}
+
+/** Is the bird within `margin` of the ground the camera sees (cam: centre and size)? A high one only looks further out. */
+export const inView = (b, cam, margin) => Math.abs(b.x - cam.x) <= cam.w / 2 + margin && Math.abs(b.y - cam.y) <= cam.h / 2 + margin;
+
 export function createPigeons({ spots, isFree, max = 24, perSpot = 4, seed = 1 }) {
   let s = seed >>> 0;
   const rand = () => { // mulberry32
