@@ -11,7 +11,7 @@ const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'))
 
 // [name, min s, max s]
 const WINDOWS = [
-  ['passby-car', 2.6, 3.4], ['passby-bus', 2.6, 3.4], ['passby-moto', 2.6, 3.4],
+  ['passby-car', 2.6, 3.4], ['passby-bus', 2.6, 3.4],
   ['horn-car', 0.3, 1.2], ['horn-bus', 1.0, 1.6], ['horn-moto', 0.2, 0.6],
   ['brake', 0.5, 1.7], ['step-1', 0.2, 0.4], ['step-2', 0.2, 0.4],
   ['ambience', 11.5, 12.5],

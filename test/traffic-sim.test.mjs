@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, DIR, laneRoad, laneCells } from "../game/lanes.mjs";
+import { buildLanes, busways, DIR, laneRoad, laneCells } from "../game/lanes.mjs";
 import { carOverlaps, HIT_MIN_SPEED } from "../game/hit.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
@@ -26,7 +26,7 @@ const { calles, cols: classes } = drawPieces(7), [CX, CY] = CITY_AT, ZY = chicoA
 const city = (c, r) => ({ c: c + CX, r: r + CY }), chico = (c, r) => ({ c, r: r + ZY });
 const inCity = (n) => n.c >= CX && n.c < CX + 166;
 const gid = (c, r) => map.tileAt("ground", c, r)?.id;
-const lanes = buildLanes(cols, rows, laneRoad(map));
+const lanes = buildLanes(cols, rows, laneRoad(map), busways(map));
 const signals = buildSignals(lanes, cols, rows, (c, r) => gid(c, r) === 3);
 const nodes = lanes.nodes;
 const inJ = new Uint8Array(cols * rows);
@@ -316,7 +316,7 @@ test("portrait screen: no car is placed inside the view, and the fleet stays mos
 
 // The city, and two by two copies of it with the camera in the first: as many cars, although it has four times the nodes.
 test("the fleet round the camera does not depend on how big the city is", () => {
-  const four = (f) => (c, r) => c >= 0 && r >= 0 && c < cols * 2 && r < rows * 2 && f(c % cols, r % rows), big = buildLanes(cols * 2, rows * 2, four(laneRoad(map)));
+  const four = (f) => (c, r) => c >= 0 && r >= 0 && c < cols * 2 && r < rows * 2 && f(c % cols, r % rows), big = buildLanes(cols * 2, rows * 2, four(laneRoad(map)), [0, cols].flatMap((x) => [0, rows].flatMap((y) => busways(map).map((b) => ({ ...b, x: b.x + x, y: b.y + y })))));
   const cities = [{ lanes, signals }, { lanes: big, signals: buildSignals(big, cols * 2, rows * 2, four((c, r) => gid(c, r) === 3)) }], view = { x: 0, y: 0, w: 0, h: 0 };
   assert.ok(big.nodes.length > 3.9 * nodes.length);
   for (const [aspect, count] of [[1080 / 2400, 20], [2400 / 1080, 40]]) {

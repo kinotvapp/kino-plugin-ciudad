@@ -25,6 +25,7 @@ export function createDip({ rects, damage = 30, sinkMs = 700 }) {
       if (strength === 0) latched = false;
       return latched ? 0 : strength;
     },
+    wet: (x, y) => gap(x, y) === 0,
     /** (x, y): Kino's centre. "splash" as he enters the water, "back" once he has sunk, else null. */
     update(dtMs, x, y) {
       if (sinking) {

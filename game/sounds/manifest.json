@@ -20,16 +20,6 @@
     "sha256": "bc51a69f34f690567d70952d03ba5f7fbbfa563555caddce6f5ee86144492dc9"
   },
   {
-    "name": "passby-moto",
-    "file": "passby-moto.mp3",
-    "duration": 3,
-    "contentDuration": 3,
-    "bytes": 18564,
-    "peakDb": -1.3,
-    "rmsDb": -17.9,
-    "sha256": "f24e39fbc0c1489ca339f30a1c4639480ca89ed2816b1ef403231ec89ba0f071"
-  },
-  {
     "name": "horn-car",
     "file": "horn-car.mp3",
     "duration": 0.83,

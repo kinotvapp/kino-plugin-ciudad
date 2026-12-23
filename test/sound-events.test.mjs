@@ -49,12 +49,12 @@ test("a close pass-by is louder than a far one and none is above 0.6", () => {
   assert.ok(gains[0] > gains[1], `close ${gains[0]} vs far ${gains[1]}`);
 });
 
-test("the pass-by starts ~1.5 s before the closest approach at bus, car and top moto speeds", () => {
+test("the pass-by starts about half its clip before the closest approach at bus, car and top moto speeds", () => {
   for (const [kind, speed] of [["heavy", 110], ["car", 150], ["moto", 187]]) for (const dx of [0.5 * T, 2.5 * T]) {
     const ev = createSoundEvents(), c = car({ speed, vehicle: { kind } });
     const pass = run(ev, [c], 600, { step: southward(c, dx) }).filter((e) => e.name.startsWith("passby"));
     assert.equal(pass.length, 1, kind);
-    const tAt = (20 * T) / speed - pass[0].f * DT / 1000;
+    const tAt = ((20 * T) / speed - pass[0].f * DT / 1000) * (pass[0].rate0 + pass[0].rate1) / 2; // in the clip's own time, 3 s long
     assert.ok(tAt > 1.35 && tAt <= 1.5, `${kind} ${speed} u/s, ${dx / T} tiles: lead ${tAt}`);
   }
 });
@@ -66,12 +66,17 @@ test("a car passing far away, or too slow, makes no pass-by", () => {
   assert.equal(out.filter((e) => e.name.startsWith("passby")).length, 0);
 });
 
-test("pass-by sound follows the vehicle kind", () => {
-  for (const [kind, name] of [["heavy", "passby-bus"], ["moto", "passby-moto"], ["car", "passby-car"]]) {
+test("pass-by sound follows the vehicle kind: the motorbike is the car's, higher and so shorter, and still loudest as it goes by", () => {
+  const lead = {};
+  for (const [kind, name] of [["heavy", "passby-bus"], ["moto", "passby-car"], ["car", "passby-car"]]) {
     const ev = createSoundEvents(), c = car({ vehicle: { kind } });
     const out = run(ev, [c], 400, { step: southward(c, T) });
-    assert.deepEqual(out.filter((e) => e.name.startsWith("passby")).map((e) => e.name), [name]);
+    const passes = out.filter((e) => e.name.startsWith("passby"));
+    assert.deepEqual(passes.map((e) => e.name), [name]);
+    lead[kind] = passes[0];
   }
+  const rate = (e) => (e.rate0 + e.rate1) / 2;
+  assert.ok(rate(lead.moto) > 1.3 * rate(lead.car) && lead.moto.f > lead.car.f + 15, `${lead.moto.f} ${lead.car.f}`); // half a clip before it is nearest
 });
 
 test("a slow car touching Kino honks once; horns obey the 2 s rate limit overall", () => {

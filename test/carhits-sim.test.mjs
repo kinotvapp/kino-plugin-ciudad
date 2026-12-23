@@ -14,7 +14,7 @@ import { createDriving } from "../game/driving.mjs";
 import { createFight } from "../game/fight.mjs";
 import { carOverlaps } from "../game/hit.mjs";
 import { clampCamera, groundRect } from "../game/kit/td-math.mjs";
-import { buildLanes, laneRoad } from "../game/lanes.mjs";
+import { busways, buildLanes, laneRoad } from "../game/lanes.mjs";
 import { createMemory } from "../game/memory.mjs";
 import { createParked } from "../game/parked.mjs";
 import { createPeople } from "../game/people.mjs";
@@ -34,7 +34,7 @@ const settled = JSON.parse(readFileSync(new URL("../game/assets/homes.json", imp
 const register = Object.keys(settled.people).map(Number), natural = kinds.slice(); // the ground without the parked cars
 const parked = createParked(map.objects, VEHICLES); // nobody walks through them, as in main.js
 for (const b of parked.solids) for (const k of [0, 0.5, 1]) kinds[Math.floor((b.y + k * b.h) / T) * cols + Math.floor((b.x + k * b.w) / T)] = KIND.SOLID;
-const lanes = buildLanes(cols, rows, laneRoad(map)), signals = buildSignals(lanes, cols, rows, cross);
+const lanes = buildLanes(cols, rows, laneRoad(map), busways(map)), signals = buildSignals(lanes, cols, rows, cross);
 
 // blows: false: the same walk without them. queue: he goes for the cars that wait in line first. fits: does the game ask before it puts a car
 // on the street?
@@ -133,6 +133,7 @@ function play({ junction, seed, blows = true, queue = false, drives = false, fit
     } else if (active) bot();
     kino.alive = active && !(off > 0) && !driving.on; // and then he is gone
     if (active || driving.on) look(kino.x, kino.y);
+    if (drives) standing.update(DT);
     if (drives) standing.tidy((t) => clock < ACTIVE + QUIET - UNSEEN && t.x > seen.x - 64 && t.x < seen.x + seen.w + 64 && t.y > seen.y - 64 && t.y < seen.y + seen.h + 64, 0, DT);
     traffic.setObstacle(driving.on ? { x: driving.x - 20, y: driving.y - 20, w: 40, h: 40 } : kino.alive ? { x: kino.x - 4, y: kino.y - 4, w: 8, h: 8 } : null);
     traffic.update(DT, cam.x, cam.y, keepRadius(half), placeRadius(half), clock); transit.update(DT, clock, 12);

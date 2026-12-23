@@ -1,0 +1,255 @@
+// Kino buys: before a shop, a public place that sells, a stall or a hot dog cart a button opens what there is, at the prices of the neighbourhood.
+// At an outdoor gym he trains and at the library he reads, for nothing. Pure but for draw(), which paints it all on the #ui canvas. Modelled on movies.mjs.
+//
+// createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me }): body, of needs.mjs; me, Kino's box.
+//   update(dt, ready)  ready: he can act. "moved": all is dark and the clock has jumped, the streets have to follow at once; else null
+//   down(x, y, id), up(id)  a finger, in view units; down: true when it is taken
+//   back()   the back key: true when it closed the panel. close(): he leaves for the title
+//   busy     at the panel, or training or reading; dark: 0 to 1, the fade to black; dirty: something of draw() has changed
+//   gift     what he has in hand to give away: "flowers", "sweets" or null. Whoever takes it sets it to null
+//   onBuy    null, or a function (place of places.workplaces(), thing of PRICES), called after each purchase
+import { MARGIN, R } from "./fight-hud.mjs";
+import { t } from "./kit/text.mjs";
+import { DAY } from "./memory.mjs";
+import { hourOf } from "./movies.mjs";
+import { HOURS, PRICES, isOpen, pesos, priceOf } from "./prices.mjs";
+import { BORDER, DARK, FONT, GREY, PANEL, RED, ROW_FONT, STEP, TOUCH, YELLOW, plate, text } from "./ride.mjs";
+
+const REACH = 48, BUYER = 24, HALF = 16; // from a door step or a pump; from the middle of a buyers' cell; half a cell
+const FADE_MS = 250, SAY_MS = 2000, AGAIN_MS = 500, SPENT = 30 * 1000; // AGAIN_MS: a double tap buys once; SPENT: 30 game minutes of gym or of reading
+const HUNGRY = 0.7, FULL = 1 / 3; // over HUNGRY he hits less hard (needs.mjs)
+const WIDTH = 580, ROW = 36, BUY_W = 92, PINK = "#ff8a8a";
+const OPEN = 0, CLOSED = 1, NOBODY = 2;
+
+const both = (es, en) => ({ es, en });
+// What each does to him: `heal` of his battery; care: it is no food; gift: he keeps it in hand.
+const THINGS = {
+  gaseosa: { name: both("Gaseosa", "Soda"), heal: 10 }, empanada: { name: both("Empanada", "Empanada"), heal: 10 }, tinto: { name: both("Tinto", "Black coffee"), heal: 10 }, pan: { name: both("Pan", "Bread"), heal: 10 },
+  desayuno: { name: both("Desayuno", "Breakfast"), heal: 40 }, almuerzo: { name: both("Almuerzo", "Set lunch"), heal: 40 }, sopa: { name: both("Sopa", "Soup"), heal: 20 }, torta: { name: both("Torta", "Cake"), heal: 20 },
+  fruta: { name: both("Fruta", "Fruit"), heal: 10 }, jugo: { name: both("Jugo", "Juice"), heal: 10 },
+  "hot-dogs": { name: both("Perro caliente", "Hot dog"), heal: 20 }, arepas: { name: both("Arepa", "Arepa"), heal: 20 }, "ice-cream": { name: both("Helado", "Ice cream"), heal: 10 }, wafers: { name: both("Oblea", "Wafer"), heal: 10 },
+  fruit: { name: both("Fruta", "Fruit"), heal: 10 }, coffee: { name: both("Tinto", "Black coffee"), heal: 10 }, empanadas: { name: both("Empanada", "Empanada"), heal: 10 },
+  sweets: { name: both("Dulces", "Sweets"), gift: true }, flowers: { name: both("Flores", "Flowers"), gift: true },
+  curitas: { name: both("Curitas", "Band-aids"), heal: 30, care: true }, remedio: { name: both("Remedio", "Medicine"), heal: 70, care: true },
+  urgencias: { name: both("Urgencias", "Emergency care"), heal: 100, care: true }, consulta: { name: both("Consulta", "Check-up"), heal: 80, care: true }, recarga: { name: both("Recarga de batería", "Battery charge"), heal: 100, care: true },
+}; // no `mercado`: he has no kitchen to cook it in
+// The kinds where he can do something. Not yet: taller, hotel, airport, banco; the cinema is movies.mjs's.
+const KINDS = {
+  tienda: both("Tienda", "Corner shop"), panaderia: both("Panadería", "Bakery"), drogueria: both("Droguería", "Drugstore"), corrientazo: both("Corrientazo", "Set lunches"), cafe: both("Café", "Café"),
+  market: both("Plaza de mercado", "Market"), hospital: both("Hospital", "Hospital"), "health-post": both("Puesto de salud", "Health post"), gasolinera: both("Gasolinera", "Gas station"),
+  gym: both("Entrenar", "Work out"), library: both("Leer", "Read"),
+};
+const STALLS = {
+  "hot-dogs": both("Perros calientes", "Hot dogs"), "ice-cream": both("Helados", "Ice cream"), arepas: both("Arepas", "Arepas"), wafers: both("Obleas", "Wafers"), fruit: both("Frutas", "Fruit"),
+  coffee: both("Tintos", "Coffee"), empanadas: both("Empanadas", "Empanadas"), sweets: both("Dulces", "Sweets"), flowers: both("Flores", "Flowers"),
+};
+
+export function createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me }) {
+  const SAY = { trained: t(both("Ya entrenaste hoy", "Already worked out today")), hungry: t(both("Kino tiene hambre", "Kino is hungry")), some: t(both("Kino tiene algo de hambre", "Kino is a bit hungry")), full: t(both("Kino está lleno", "Kino is full")),
+    fine: t(both("Kino no lo necesita: batería llena", "Kino does not need it: battery full")), held: t(both("Ya lo llevas en la mano", "You already have it in hand")), nobody: t(both("No hay nadie atendiendo", "Nobody is serving")), always: t(both("Abierto las 24 horas", "Open 24 hours")),
+    food: t(both("¡Que aproveche!", "Enjoy!")), care: t(both("¡Que te mejores!", "Get well soon!")), recarga: t(both("¡Batería llena!", "Fully charged!")), gift: t(both("¡Gracias por tu compra!", "Thank you!")), give: t(both("para regalar", "to give away")) };
+  const money = (n) => pesos(n).replace(" ", "");
+  const spots = [];
+  for (const place of places.workplaces()) {
+    const { kind, sells } = place, name = kind === "stall" ? STALLS[sells] : KINDS[kind];
+    if (!name) continue;
+    const spot = { place, label: t(name), x: 0, y: 0, r: REACH };
+    // a gas station has no door: he is served at the pumps
+    const pumps = kind === "gasolinera" && objects.filter((o) => o.type === "pump" && Math.hypot(o.x - place.x, o.y - place.y) < 400).map((o) => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 }));
+    for (const { x, y } of pumps || place.buyers || [place]) spots.push({ ...spot, x, y, r: place.buyers ? BUYER : REACH });
+    // a cart is served from any side: its cells for buyers are only two
+    const cart = place.cart && objects.find((o) => o.type === "cart" && place.key === `stall ${Math.round(o.x)},${Math.round(o.y)}`);
+    if (cart) spots.push({ ...spot, x: cart.x, y: cart.y });
+  }
+  const box = { x: 0, y: 0, w: 0, h: 0, row: 0, buy: 0 }, shown = [];
+  let can = false, spot = null, list = null, opens = "", hours = ""; // list: the rows while the panel is open
+  let say = null, bad = false, saying = 0, calm = 0; // a line for two seconds; bad: it is a no
+  let going = null, dark = 0, trained = -1, gift = null, dirty = true; // going: the place he trains or reads at; trained: the last day he did
+  let finger = null, held = false, W = 0, H = 0;
+
+  const free = ({ kind }) => kind === "gym" || kind === "library";
+  const tell = (s, no = false) => { say = s; bad = no; saying = SAY_MS; };
+  function onPlatform(x, y) { // there the place of the button is the fast travel's
+    for (let i = 0; i < transit.stops.length; i++) { const w = transit.stops[i].wait; if (x >= w.x && x < w.x + w.w && y >= w.y && y < w.y + w.h) return true; }
+    return false;
+  }
+  function here() {
+    const x = me.x + me.w / 2, y = me.y + me.h / 2;
+    let best = null, bestD = Infinity;
+    for (let i = 0; i < spots.length; i++) { const s = spots[i], d = Math.hypot(x - s.x, y - s.y); if (d <= s.r && d < bestD) { best = s; bestD = d; } }
+    return best && !onPlatform(x, y) ? best : null;
+  }
+  // Only who sells ever stands in that cell (presence.mjs).
+  function attended({ seller }) {
+    for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.abs(p.x - seller.x) < HALF && Math.abs(p.y - seller.y) < HALF && p.sink === 0 && !(p.out > 0)) return true; }
+    return false;
+  }
+  const stage = ({ place }) => (!isOpen(place.kind, place.sells, clock.minuteOfDay) ? CLOSED : place.seller && !attended(place) ? NOBODY : OPEN);
+  const hunger = () => { const h = body.hunger; return h > HUNGRY ? SAY.hungry : h > FULL ? SAY.some : SAY.full; };
+
+  function hoursOf({ kind, sells }) {
+    const at = HOURS[kind], span = Array.isArray(at) ? at : at?.[sells];
+    opens = span ? t(both(`Cerrado · abre a las ${hourOf(span[0])}`, `Closed · opens at ${hourOf(span[0])}`)) : "";
+    hours = span ? t(both(`Horario: ${hourOf(span[0])} a ${hourOf(span[1])}`, `Hours: ${hourOf(span[0])} to ${hourOf(span[1])}`)) : SAY.always;
+  }
+  function read() {
+    const { kind, sells, x, y } = spot.place, barrio = places.zoneAt(x, y)?.name.es;
+    list = (kind === "stall" ? [sells] : Object.keys(PRICES[kind]).filter((k) => THINGS[k])).map((thing) => {
+      const { name, heal, gift: gives, care } = THINGS[thing], price = priceOf(kind, thing, barrio);
+      return { thing, heal, gives, price, food: !care && !gives, name: t(name), cost: money(price), does: gives ? SAY.give : t(both(`+${heal} batería`, `+${heal} battery`)),
+        poor: t(both(`No te alcanza: ${money(price)}`, `Not enough money: ${money(price)}`)), thanks: gives ? SAY.gift : !care ? SAY.food : SAY[thing] ?? SAY.care };
+    });
+  }
+  function buy({ thing, heal, gives, price, food, poor, thanks }) {
+    if (calm > 0) return;
+    calm = AGAIN_MS;
+    if (gives && gift === thing) return tell(SAY.held, true);
+    if (!food && !gives && health.value >= health.max) return tell(SAY.fine, true); // care for nothing would only cost
+    if (!wallet.pay(price, spot.place.kind)) return tell(poor, true);
+    if (gives) gift = thing; else health.heal(heal);
+    if (food) body.eat(thing);
+    tell(thanks);
+    api.onBuy?.(spot.place, thing);
+  }
+  // Once a day, also after the page was opened again: his cheer says when it was.
+  const hasTrained = () => trained === clock.day || (body.cheer?.key === "gym" && Math.floor(body.cheer.since / DAY) === clock.day);
+  function press() {
+    const { place } = spot;
+    hoursOf(place);
+    if (!free(place)) { say = null; read(); }
+    else if (stage(spot) === CLOSED) tell(opens, true);
+    else if (place.kind === "gym" && hasTrained()) tell(SAY.trained, true);
+    else { going = place; dark = 0; }
+  }
+
+  const mark = (i, v) => { if (shown[i] !== v) { shown[i] = v; dirty = true; } };
+  function look() {
+    mark(0, can && !going && spot); mark(1, list); mark(2, held); mark(3, say); mark(4, gift);
+    mark(5, list && stage(spot)); mark(6, list && hunger());
+  }
+
+  const atX = () => W - MARGIN, atY = () => H - MARGIN - STEP; // over the fist, as the cinema's
+  function choose(x, y) {
+    const n = Math.floor((y - box.y) / box.row);
+    if (x < box.x || x >= box.x + box.w || y < box.y || y >= box.y + box.h) return;
+    if (n === 0) { if (x >= box.x + box.w - Math.max(box.row, TOUCH)) list = null; }
+    else if (n <= list.length && x >= box.buy && stage(spot) === OPEN) buy(list[n - 1]);
+  }
+
+  function line(ctx, points, colour, width) {
+    ctx.beginPath(); for (let i = 0; i < points.length; i += 2) ctx[i ? "lineTo" : "moveTo"](points[i], points[i + 1]);
+    ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.stroke();
+  }
+  function icon(ctx, kind, x, y) {
+    if (kind === "gym") { // a dumbbell
+      plate(ctx, x - 12, y - 2, 24, 4, 1, "#fff");
+      for (const s of [-1, 1]) { plate(ctx, x + s * 11 - 3, y - 11, 6, 22, 2, RED); plate(ctx, x + s * 17 - 2, y - 7, 4, 14, 2, "#fff"); }
+    } else if (kind === "library") { // an open book
+      plate(ctx, x - 18, y - 11, 36, 24, 3, RED); plate(ctx, x - 15, y - 13, 14, 23, 2, "#fff"); plate(ctx, x + 1, y - 13, 14, 23, 2, "#fff");
+      for (const u of [x - 12, x + 4]) for (let k = 0; k < 3; k++) plate(ctx, u, y - 8 + 5 * k, 8, 2, 1, GREY);
+    } else { // a basket
+      ctx.beginPath(); ctx.arc(x, y - 3, 11, Math.PI, 2 * Math.PI); ctx.strokeStyle = "#fff"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 16, y); ctx.lineTo(x + 16, y); ctx.lineTo(x + 11, y + 16); ctx.lineTo(x - 11, y + 16); ctx.closePath(); ctx.fillStyle = YELLOW; ctx.fill();
+      for (const u of [-6, 0, 6]) line(ctx, [x + u, y + 4, x + u * 0.8, y + 13], DARK, 2);
+      plate(ctx, x - 18, y - 4, 36, 5, 2, "#fff");
+    }
+  }
+  function button(ctx) {
+    const x = atX(), y = atY(), label = say ?? spot.label;
+    ctx.globalAlpha = held ? 1 : 0.85;
+    ctx.beginPath(); ctx.arc(x, y, R - 1, 0, 2 * Math.PI); ctx.fillStyle = held ? RED : DARK; ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+    icon(ctx, spot.place.kind, x, y);
+    ctx.globalAlpha = 1;
+    ctx.font = FONT;
+    const w = ctx.measureText(label).width + 20, right = x - R - 6;
+    plate(ctx, right - w, y - 13, w, 26, 13, PANEL);
+    text(ctx, label, right - 10, y + 1, say && bad ? PINK : "#fff", "right");
+  }
+
+  function panel(ctx, css) {
+    const now = stage(spot), rows = now === OPEN ? list.length : 0, row = box.row = Math.max(TOUCH * css, ROW), mid = row / 2;
+    box.w = Math.min(WIDTH, W - 16); box.h = row * (rows + 2); box.x = (W - box.w) / 2; box.y = (H - box.h) / 2;
+    const { x, y, w } = box, right = x + w, k = right - mid, top = y + mid, low = y + box.h - mid, wide = Math.max(BUY_W, TOUCH * css);
+    ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(0, 0, W, H);
+    plate(ctx, x, y, w, box.h, 10, PANEL);
+    ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
+    ctx.font = "bold 16px sans-serif"; text(ctx, say && bad ? say : spot.label, x + 16, top, say && bad ? PINK : YELLOW);
+    line(ctx, [k - 7, top - 7, k + 7, top + 7], "#fff", 3); line(ctx, [k + 7, top - 7, k - 7, top + 7], "#fff", 3);
+    box.buy = right - 8 - wide;
+    for (let i = 0; i < rows; i++) {
+      const at = y + row * (i + 1), { name, does, cost } = list[i];
+      ctx.fillStyle = BORDER; ctx.fillRect(x + 8, at, w - 16, 1);
+      plate(ctx, box.buy, at + 4, wide, row - 8, 6, RED);
+      ctx.font = FONT; text(ctx, cost, box.buy + wide / 2, at + mid, "#fff", "center"); text(ctx, does, box.buy - 14, at + mid, GREY, "right");
+      ctx.font = ROW_FONT; text(ctx, name, x + 16, at + mid, "#fff");
+    }
+    ctx.fillStyle = BORDER; ctx.fillRect(x + 8, low - mid, w - 16, 1);
+    ctx.font = ROW_FONT;
+    if (now === OPEN) text(ctx, say && !bad ? say : hours, x + 16, low, say && !bad ? YELLOW : GREY);
+    else { text(ctx, now === CLOSED ? opens : SAY.nobody, x + 16, low, PINK); text(ctx, hours, right - 16, low, GREY, "right"); }
+    if (now === OPEN && list.some((q) => q.food)) text(ctx, hunger(), right - 16, low, body.hunger > HUNGRY ? PINK : "#fff", "right");
+  }
+
+  // What he has in hand, to the right of his money (purse.mjs).
+  function present(ctx) {
+    ctx.font = FONT;
+    const x = 130 + ctx.measureText(pesos(wallet.balance)).width, y = 16;
+    const disc = (u, v, r, fill) => { ctx.beginPath(); ctx.arc(x + u, y + v, r, 0, 2 * Math.PI); ctx.fillStyle = fill; ctx.fill(); };
+    if (gift === "flowers") {
+      for (const u of [-4, 0, 4]) line(ctx, [x + u, y - 3, x, y + 9], "#4caf50", 2);
+      for (const [u, v, fill] of [[-5, -3, RED], [5, -3, "#c77dff"], [0, -6, YELLOW]]) { disc(u, v, 4, fill); disc(u, v, 1.5, "#fff"); }
+    } else { // a wrapped sweet
+      for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x + s * 4, y); ctx.lineTo(x + s * 11, y - 5); ctx.lineTo(x + s * 11, y + 5); ctx.closePath(); ctx.fillStyle = PINK; ctx.fill(); }
+      disc(0, 0, 6, RED); disc(-1.5, -1.5, 2, "#fff");
+    }
+  }
+
+  const api = {
+    onBuy: null,
+    get gift() { return gift; },
+    set gift(v) { gift = v; },
+    get busy() { return list !== null || going !== null; },
+    get dark() { return dark; },
+    get dirty() { return dirty; },
+    update(dt, ready) {
+      let event = null;
+      can = ready; calm -= dt;
+      if (say && (saying -= dt) <= 0) say = null;
+      if (going && !can) { going = null; dark = 0; } // he was hit
+      else if (going && (dark += dt / FADE_MS) >= 1) {
+        if (going.kind === "gym") { body.train(); trained = clock.day; } else body.read();
+        going = null; dark = 0;
+        clock.advance(SPENT);
+        event = "moved";
+      }
+      const was = spot;
+      spot = here();
+      if (spot?.place !== was?.place) say = list = null;
+      if (!can) list = null;
+      look();
+      return event;
+    },
+    down(x, y, id) {
+      if (going) return true;
+      if (list) { choose(x, y); return true; }
+      if (!can || !spot || Math.hypot(x - atX(), y - atY()) > R) return false;
+      finger = id; held = true;
+      press();
+      return true;
+    },
+    up(id) { if (id === finger) { finger = null; held = false; } },
+    back() { const was = list !== null; list = null; return was; },
+    close() { list = null; },
+    /** css: a css px in view units. */
+    draw(ctx, viewW, viewH, css) {
+      dirty = false; W = viewW; H = viewH;
+      ctx.save();
+      ctx.textBaseline = "middle";
+      if (gift) present(ctx);
+      if (can && spot && !going) { if (list) panel(ctx, css); else button(ctx); }
+      ctx.restore();
+    },
+  };
+  return api;
+}

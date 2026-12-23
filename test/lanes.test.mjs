@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { buildLanes, laneCells, laneRoad, DIR } from "../game/lanes.mjs";
+import { buildLanes, busways, laneCells, laneRoad, DIR } from "../game/lanes.mjs";
 import { CARRERA_30 } from "../tools/layout.mjs";
 
 const grid = (rows) => {
@@ -92,7 +92,7 @@ test("City: at least 90% of asphalt cells hold a node and no node is on a buildi
   const url = new URL("../game/assets/city.tmj", import.meta.url);
   const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
   const isRoad = laneRoad(map);
-  const L = buildLanes(map.cols, map.rows, isRoad);
+  const L = buildLanes(map.cols, map.rows, isRoad, busways(map));
   const lc = laneCells(L);
   let road = 0, hit = 0;
   // Carrera 30's busway and median carry no lane on purpose, so they are counted on their own
@@ -106,7 +106,7 @@ test("City: at least 90% of asphalt cells hold a node and no node is on a buildi
 test("City: no dead ends, so no U-turn links in the lane graph", async () => {
   const url = new URL("../game/assets/city.tmj", import.meta.url);
   const map = await loadTiled(url.href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
-  const L = buildLanes(map.cols, map.rows, laneRoad(map));
+  const L = buildLanes(map.cols, map.rows, laneRoad(map), busways(map));
   const uturns = L.nodes.filter((n) => n.next.some((m) => L.nodes[m].dir === (n.dir + 2) % 4));
   assert.equal(uturns.length, 0, `${uturns.length} nodes link to the opposite direction`);
 });

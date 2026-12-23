@@ -305,7 +305,7 @@ test("saw_robbery: saved last, is about Kino, weighs a little more than a fight 
 
 test("their car dented: after what the talks and the police add; worse than a bump, less than a robbery", () => {
   const { m, clock } = setup();
-  assert.deepEqual(EVENTS.slice(12), ["apologised", "arrested", "bribed", "car", "stole_car"], "saved by position");
+  assert.deepEqual(EVENTS.slice(12, 17), ["apologised", "arrested", "bribed", "car", "stole_car"], "saved by position");
   for (const what of ["apologised", "arrested", "bribed"]) { m.note(9, what); assert.ok(Number.isFinite(m.feels(9)), what); }
   const felt = (what) => { const s = setup(); s.clock.t = 100 * DAY; s.m.note(1, what); s.clock.t += 4 * DAY; return s.m.feels(1); };
   assert.ok(felt("bumped") > felt("car") && felt("car") > felt("robbed"), `${["bumped", "car", "robbed"].map(felt)}`);
@@ -472,4 +472,20 @@ test("a pending forget retries the read, at most once every 5 s, and writes only
   await m.save();
   assert.deepEqual([reads, writes.length, m.of(1).length], [3, 0, 1]);
   assert.equal(m.save(true), undefined, "nothing left to do");
+});
+
+test("arrested and bribed: saved last, light", () => {
+  const { m } = setup();
+  assert.deepEqual(EVENTS.slice(10), ["robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car", "took_bribe"]);
+  m.note(1, "hit"); m.note(1, "arrested");
+  assert.equal(m.feels(1), -1, "less angry than after the blow alone");
+  m.note(2, "bribed");
+  assert.equal(m.feels(2), 0);
+});
+
+test("took_bribe: the officer's own, saved last", () => {
+  const { m } = setup();
+  assert.equal(EVENTS.at(-1), "took_bribe");
+  m.note(1, "took_bribe");
+  assert.equal(m.of(1)[0].what, "took_bribe");
 });

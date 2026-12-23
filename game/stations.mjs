@@ -1,17 +1,40 @@
-// TransmiKino's stations and portals (map layer `transit`, tools/transit.mjs) turned into mesh input. Pure, all static.
-const ROOF_Z = 44, ROOF_H = 4, HALL_Z = 46, HALL_H = 6, OPEN = 64, PANE_H = 20, POST = 2, WALL = 2, EDGE = 3, EAVE = 7; // OPEN: of a platform without a roof, by the turnstiles
-const FLOOR_Z = 0.5, LINE_Z = 0.75, BAY = 32;
+// TransmiKino's stations, portals and red bus lanes (map layer `transit`, tools/transit.mjs) turned into mesh input. Pure, all static.
+import { glyph } from "./city-art.mjs";
 
-/** solids: only for Kino; the glass stands on the busway's side of the edge, so the platform's own cells stay open to the people. */
-export function stationScene(objects, atlas, { tile }) {
-  const boxes = [], decals = [], solids = [], { red, redDark, yellow, pane, iron, stone } = atlas.colonial.ink;
+const ROOF_Z = 44, ROOF_H = 4, HALL_Z = 46, HALL_H = 6, OPEN = 64, PANE_H = 20, POST = 2, SHADE = 14, WALL = 2, EDGE = 3, EAVE = 7; // OPEN: of a platform without a roof, by the turnstiles; SHADE: how deep the roof of a stop at the kerb is
+const DOT = 3, DASH = 16, DASH_W = 3, FLOOR_Z = 0.5, LINE_Z = 0.75, BAY = 32;
+
+/** ground(c, r): the id of the ground there: a bus lane is painted where there is no crosswalk or junction. solids: only for Kino; the glass stands on the busway's side of the edge, so the platform's own cells stay open to the people. */
+export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
+  const boxes = [], decals = [], solids = [], { red, redDark, yellow, pane, iron, stone, busway, ivory } = atlas.colonial.ink;
   const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
   const wall = (x0, y0, x1, y1, z1, top, side) => { box(x0, y0, x1, y1, 0, z1, top, side); solids.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); };
   // 56: a short name then goes where the green plates leave a gap, as the atlas has hardly any room left
-  const sign = (name, x, y, z, k = 1) => { const s = atlas.signLine(name, name.length > 9 ? undefined : 56, "#8e1717"); flat(x - k * s.w / 2, y - 6 * k, x + k * s.w / 2, y + 6 * k, z, s.uv); };
+  // A name as wide as the hall, letter by letter out of flat strips: the sign atlas has no room for it.
+  const letters = (name, cx, cy, z) => {
+    const rows = [...name.toUpperCase().normalize("NFC")].map(glyph), W = rows.reduce((n, g) => n + (g ? 6 : 4), -1) * DOT, y = cy - 3.5 * DOT;
+    flat(cx - W / 2 - 8, y - 7, cx + W / 2 + 8, y + 7 * DOT + 7, z, ivory);
+    flat(cx - W / 2 - 6, y - 5, cx + W / 2 + 6, y + 7 * DOT + 5, z + 0.3, redDark);
+    let x = cx - W / 2;
+    for (const g of rows) {
+      if (g) for (let j = 0; j < 7; j++) for (let i = 0, from = -1, bits = parseInt(g[j], 32); i <= 5; i++) {
+        if (i < 5 && bits & (16 >> i)) { if (from < 0) from = i; } else if (from >= 0) { flat(x + from * DOT, y + j * DOT, x + i * DOT, y + (j + 1) * DOT, z + 0.6, ivory); from = -1; }
+      }
+      x += (g ? 6 : 4) * DOT;
+    }
+  };
+  const plate = (s, x, y, z, k) => flat(x - k * s.w / 2, y - 6 * k, x + k * s.w / 2, y + 6 * k, z, s.uv);
+  const sign = (name, x, y, z, k = 1) => plate(atlas.signLine(name, name.length > 9 ? undefined : 56, "#8e1717"), x, y, z, k);
 
   for (const { type, name, x, y, w, h, properties: p } of objects) {
+    if (type === "busway") {
+      for (const [top, kerb, edge] of [[y, y - tile, y + tile - DASH_W], [y + h - tile, y + h, y + h - tile]]) for (let u = x; u < x + w; u += tile) {
+        if (ground(u / tile, top / tile) !== 0 || [0, 3].includes(ground(u / tile, kerb / tile))) continue;
+        flat(u, top, u + tile, top + tile, FLOOR_Z, busway);
+        flat(u + (tile - DASH) / 2, edge, u + (tile + DASH) / 2, edge + DASH_W, LINE_Z, yellow);
+      }
+    }
     if (type !== "station" && type !== "portal") continue;
     const east = p.gate === "e", x1 = x + w, y1 = y + h;
     // spans along the platform, measured from the turnstiles
@@ -29,7 +52,19 @@ export function stationScene(objects, atlas, { tile }) {
       for (let u = c + BAY; u < d; u += BAY) flat(u - 0.5, y0 + 1, u + 0.5, y2 - 1, top + 0.4, redDark);
       for (const [v, high, uv] of stripes) flat(c + 2, y0 + v, d - 2, y0 + v + high, top + 0.8, uv);
     };
-    if (type === "station") {
+    // Line B's, on the pavement and over a whole avenue: no solids, as people walk there and cars drive through.
+    if (p.sign && type === "station") {
+      const inner = p.road === "s" ? y1 - EDGE : y, back = y1 - SHADE; // the roof over the lower part: heads show above it
+      for (let u = x; u < x1; u += tile) flat(u, y, u + tile, y1, FLOOR_Z, atlas.covers.cement);
+      flat(x, inner, x1, inner + EDGE, LINE_Z, yellow);
+      for (let u = x + 1; u < x1; u += (w - 2 - POST) / 3) box(u, back + 1, u + POST, back + 1 + POST, 0, ROOF_Z, iron);
+      roof(0, w, back, y1, ROOF_Z, ROOF_H, [[1, 2, yellow], [SHADE - 3, 2, yellow]]);
+      plate(atlas.signLine(p.sign), x + w / 2, back + SHADE / 2, ROOF_Z + ROOF_H + 1.2, 0.6);
+    } else if (p.sign) {
+      for (const v of [y - 3, y1]) for (let u = 0; u <= w; u += w / 4) { const c = Math.min(x + u, x1 - 4); box(c, v, c + 4, v + 3, 0, HALL_Z, stone); }
+      roof(0, w, y - 3, y1 + 3, HALL_Z, HALL_H, [[6, 5, yellow], [91, 5, yellow], [22, 9, pane], [71, 9, pane]]);
+      letters(name, x + w / 2, y + h / 2, HALL_Z + HALL_H + 1.2);
+    } else if (type === "station") {
       floor(0, w, y); gates(4, y);
       for (const v of [y - WALL, y1]) {
         const [c, d] = from(tile / 2, w);

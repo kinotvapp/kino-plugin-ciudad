@@ -8,7 +8,8 @@ export function createWalker({ walkSpeed = 80, runSpeed = 160, runAfterMs = 2000
   const state = { vx: 0, vy: 0, dir: 0, moving: false, running: false, frame: 0 };
   let heldMs = 0, clock = 0, sector = -1;
   return {
-    update(dx, dy, strength, dtMs) {
+    // chased: a strong push runs at once, whatever the turns (main.js, while the police chase him).
+    update(dx, dy, strength, dtMs, chased = false) {
       if (strength <= 0 || (dx === 0 && dy === 0)) {
         state.vx = state.vy = 0; state.moving = state.running = false; state.frame = 0;
         heldMs = 0; clock = 0; sector = -1;
@@ -18,7 +19,7 @@ export function createWalker({ walkSpeed = 80, runSpeed = 160, runAfterMs = 2000
       if (d !== sector) { sector = d; heldMs = 0; }
       // Only a strong push (> minStrength) counts toward running; a weak one walks and resets the hold.
       if (strength > minStrength) heldMs += dtMs; else heldMs = 0;
-      state.dir = d; state.moving = true; state.running = heldMs >= runAfterMs;
+      state.dir = d; state.moving = true; state.running = heldMs >= runAfterMs || (chased && strength > minStrength);
       const speed = state.running ? runSpeed : walkSpeed;
       state.vx = (dx / len) * speed; state.vy = (dy / len) * speed;
       clock += dtMs * (state.running ? 14 : 8) / 1000;

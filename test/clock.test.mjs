@@ -138,3 +138,11 @@ test("the part of the day, at its edges", () => {
     assert.deepEqual([c.part, c.partName("es"), c.partName("en")], [part, es, en], `${h}:${m}`);
   }
 });
+
+test("skipTo jumps forwards only, and day and hour go with it", () => {
+  const c = createClock({ storage: { get: async () => null, set: async () => {} } });
+  c.skipTo(1_440_000 + 7 * 60000);
+  assert.deepEqual([c.day, c.hour, c.weekday], [1, 7, 1]);
+  c.skipTo(0); c.skipTo(NaN); c.skipTo(Infinity);
+  assert.equal(c.ms, 1_440_000 + 7 * 60000);
+});

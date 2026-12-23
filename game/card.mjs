@@ -14,7 +14,7 @@ const fontOf = (i) => (i ? "11px sans-serif" : "bold 13px sans-serif");
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-function cut(ctx, s, max) {
+export function cut(ctx, s, max) {
   if (ctx.measureText(s).width <= max) return s;
   const chars = Array.from(s);
   while (chars.length && ctx.measureText(`${chars.join("").trimEnd()}…`).width > max) chars.pop();

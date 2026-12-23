@@ -3,7 +3,7 @@
 // else has them (fight.mjs, a brawl, the police, the floor) is waited for. Times in ms, distances in units.
 import { KIND } from "./citizens.mjs";
 import { limitOf } from "./fight.mjs";
-import { jam, tooLong } from "./standing.mjs";
+import { fades, jam, tooLong } from "./standing.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const OURS = "car", DAY = 1_440_000;
@@ -324,7 +324,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     if (r.state === LEFT) {
       r.jam = jam(r.jam, car, traffic.cars, dt);
       const seen = inView(car, view);
-      if (!seen || tooLong(r.jam, seen)) { traffic.remove(car); bodies.delete(r.uid); forget(r); }
+      if (!seen || ((car.fade || tooLong(r.jam, seen)) && fades(car, dt))) { car.fade = 0; traffic.remove(car); bodies.delete(r.uid); forget(r); }
       return;
     }
     if (r.state === IN) return;

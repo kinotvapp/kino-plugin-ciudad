@@ -10,12 +10,14 @@ const FEEL = {
   moto: { top: 235, accel: 360, brake: 380, tight: 24, wide: 50 },
   heavy: { top: 150, accel: 130, brake: 230, tight: 52, wide: 74 },
 };
+export const topOf = (kind) => FEEL[kind].top;
 const ROLL = 0.45, PULL = 0.8, REVERSE = 80; // PULL: how much of the accel is gone at the top. REVERSE: u/s backwards
 const BEND = 0.5; // of its speed is left when the stick is at a right angle to the nose
 const BACK = 120 * DEG, FRONT = 70 * DEG, GEAR_MS = 600; // into reverse with the stick further back than this, out of it below that; or stopped by something: at least so long
 const FULL_LOCK = 20 * DEG, HANDS = 9; // the wheel is all the way round from here on; how fast it gets there, of the whole way a second
 const AXIS = 12 * DEG;
 const REBOUND = 0.25, DAZE_MS = 350; // of a crash head on it bounces back; and for so long it does not go
+const HARD = 90; // u/s: braking from more than this is heard
 const APART_MS = 400, REACH = 70; // apart from another vehicle for so long, the next touch is a new crash; those nearer than this are looked at
 const TOUCH_MS = 120, BLOW = 30, SLIP = 30, STUCK = 12, STUCK_MS = 150; // how long a touch is remembered; less than BLOW u/s into a wall is no blow; how much faster than it gets on
 // along a wall it may think it is going; slower than STUCK for so long it is stopped
@@ -28,16 +30,16 @@ export function straighten(a) {
 
 /** grids: what is solid for it, each a solidGrid (collide.mjs). cars: lists of the other vehicles, as traffic.mjs has them. After update(), hit is the blow
  *  against something solid (u/s, 0: none), and crashes[0..crashes.count) those with others: { car, blow, x, y }, blow by the speed of both.
- *  stopping: it brakes, whatever the stick says; dead: it only rolls out. uid: the vehicle's name. */
+ *  braking: hard, and from some speed. stopping: it brakes, whatever the stick says; dead: it only rolls out. uid: the vehicle's name. */
 export function createDriving({ grids, cars = [] }) {
   let gear = 1, side = 1, gearMs = 0, stuckMs = 0, dazeMs = 0, wheel = 0, touchMs = 0, nx = 0, ny = 0; // side: which way it turns when held right back; (nx, ny): off the wall it touches
   const hit = { d: 0, nx: 0, ny: 0, car: null };
   const near = [], touched = new Map(), crashes = []; // those close by; whom it touches -> ms since
   crashes.count = 0;
   const body = {
-    x: 0, y: 0, hx: 0, hy: -1, angle: 0, speed: 0, vehicle: null, placed: false, on: false, hit: 0, crashes, uid: 0, stopping: false, dead: false,
+    x: 0, y: 0, hx: 0, hy: -1, angle: 0, speed: 0, vehicle: null, placed: false, on: false, hit: 0, crashes, uid: 0, stopping: false, dead: false, braking: false,
     enter(vehicle, x, y, angle, uid = 0) {
-      Object.assign(body, { vehicle, x, y, uid, speed: 0, placed: true, on: true, hit: 0, stopping: false, dead: false });
+      Object.assign(body, { vehicle, x, y, uid, speed: 0, placed: true, on: true, hit: 0, stopping: false, dead: false, braking: false });
       crashes.count = 0; touched.clear();
       face(angle);
       gear = 1; gearMs = stuckMs = dazeMs = wheel = touchMs = 0;
@@ -141,6 +143,7 @@ export function createDriving({ grids, cars = [] }) {
     }
     const v = body.speed, fast = Math.min(1, Math.abs(v) / feel.top);
     const goal = strength <= 0 ? 0 : gear < 0 ? -REVERSE * strength : feel.top * strength * (1 - BEND * Math.min(1, Math.abs(off) / (90 * DEG))) * (free > 0.3 ? 1 : 0.3);
+    body.braking = (goal * v < 0 || body.stopping) && Math.abs(v) > HARD;
     if (goal > v && v >= 0) body.speed = Math.min(goal, v + feel.accel * (1 - PULL * fast) * s);
     else if (goal < v && v <= 0) body.speed = Math.max(goal, v - feel.accel * s);
     else { // slower: hard when the stick points the other way, softly when it is let go or eased

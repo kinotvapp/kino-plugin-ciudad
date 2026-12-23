@@ -19,6 +19,7 @@ const V_ROUND = 70, ARC = 12, OUT = 59 * Math.PI / 180, BACK = 45 * Math.PI / 18
 const LOOK_MS = 600, LOOK_MORE = 900, AGAIN_MS = 150, ASK_MS = 10000, WAY = 24, SWEEP = 0.24, CLOSE = 18, KERB = 7;
 const HEAVY = 1, LIGHT = 2; // who cannot get past (avoid)
 const BACK_SPEED = 15; // u/s
+const SEES = 540, SHORT = 6, STARTS_MS = 6000; // from how far it sees who waits at a crosswalk (crossing.mjs looks as far for cars); how far before it stops; the longest it waits for who does not start
 const IN_LINE = 8; // cells: three cars waiting behind a parked thing
 const NEARBY = 14 * 32; // u: further apart two things in the road are nothing to each other
 const LOOP = 150; // lane cells: fewer than round two blocks; a truck that can only drive round those is seen to
@@ -79,7 +80,8 @@ function mulberry32(a) {
 export { swingMask }; // for tests
 
 const TAU = Math.PI * 2;
-export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1, signals = null, fits = null }) {
+// walkers (optional, () => crossing.mjs): where there are no lights a car gives way to who waits at a crosswalk or is on it.
+export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1, signals = null, fits = null, walkers = null }) {
   const rng = mulberry32(seed);
   const nodes = lanes.nodes;
   const half = tile / 2;
@@ -107,6 +109,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       // halting: told to stop, and looking for where; halted: it stands, and is a parked thing for the others; stuck: ms it has not
       // got on while halting; wake: ms until it drives on, -1 not told to; clear: it is
       // in nobody's way there; pace: its cruise, which is 0 while it stands
+      yieldTo: -1, passes: -1, stoodMs: 0, // the crosswalk it gives way at, and the one it does not any more; for how long it has stood there
       short: false, // past its line, but held off the junction
       halting: false, halted: false, stuck: 0, wake: -1, clear: false, pace: 0,
       uid: 0, // its name, a new one each time it is put on the street
@@ -550,7 +553,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       far = a + ea; off = Math.max(off, l + el + wid / 2 + CLEAR);
       rOut = Math.max(ARC, off / (1 - Math.cos(OUT)) - ARC); lOut = Math.sqrt(off * (2 * (ARC + rOut) - off));
       rBack = Math.max(ARC, off / (1 - Math.cos(BACK)) - ARC); lBack = Math.sqrt(off * (2 * (ARC + rBack) - off));
-      back = Math.max(far + AXLE * len + 4, lOut); end = back + lBack;
+      back = Math.max(far + AXLE * len + 4, lOut, far + len / 2 + 2 - lBack / 2); end = back + lBack; // the last: past something small with a small shift the way back is short, and its tail would come in on it
       j = -1; // again with the new end
     }
     if (!far || off > tile) return false;
@@ -775,7 +778,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   }
 
   function start(car, i, n, to, after) {
-    car.uid = ++uids; car.from = n; car.to = to; car.wait = car.look = 0; car.placed = true; car.skip = -1; car.behind = false;
+    car.uid = ++uids; car.from = n; car.to = to; car.wait = car.look = 0; car.yieldTo = car.passes = -1; car.placed = true; car.skip = -1; car.behind = false;
     car.ahead[0] = after;
     for (let q = 1; q < PLAN; q++) extend(car, q);
     car.cf = cellOf(n); car.ct = cellOf(to); car.nres = car.ntail = 0; car.boxS = car.lineS = -1;
@@ -907,6 +910,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       }
       car.kinoMs = !kino ? 0 : car.speed < SLOW ? car.kinoMs + dt * 1000 : car.kinoMs;
       car.blockedByKino = kino;
+      if (walkers) target = Math.min(target, giveWay(car, i, dt));
       if (car.halting) target = Math.min(target, car.stuck >= GIVE_UP_MS || clearAt(car, brakeDist(car.speed)) ? 0 : V_TURN);
       if (car.speed < target) car.speed = Math.min(target, car.speed + ACCEL * dt);
       else car.speed = Math.max(target, car.speed - BRAKE * dt);
@@ -953,6 +957,65 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     }
   }
 
+  // --- giving way at a crosswalk without lights ---
+  // The speed that leaves it before the first one ahead where somebody wants to cross: it says so (yieldTo) as soon as it sees them, unless it could not stop
+  // at its ease, or would stand on another crosswalk or in a junction. It waits until they are across; not for ever for who does not start.
+  // Nor does it go onto one, wanted or not, without room for all of it after that: a queue would stand on it.
+  function giveWay(car, i, dt) {
+    const w = walkers(), len = car.vehicle.length, v = car.speed;
+    if (!w.near(car.tx, car.ty, SEES)) { car.yieldTo = car.passes = -1; return Infinity; }
+    let edge = Math.hypot(cx(car.to) - car.tx, cy(car.to) - car.ty) - half, last = -1, passing = w.zoneOf(cellOf(car.from)) === car.passes; // edge: how far it is to the near edge
+    for (let q = -1; q < PLAN && edge <= SEES; q++, edge += q < PLAN ? seg(planAt(car, q - 1), car.ahead[q]) : 0) {
+      const z = w.zoneOf(cellOf(planAt(car, q)));
+      if (z < 0 || z === last) continue;
+      last = z;
+      const room = edge - len / 2 - SHORT, stop = v * v / (2 * STOP_BRAKE), wanted = w.wanted(z);
+      if (z === car.passes) passing = true;
+      if (room < -SHORT) continue; // its nose is on it
+      const full = car.go < 0 && room < stop + 2 * half && stop / 1.5 <= Math.max(2, room) && !roomAfter(car, i, q, edge, w) && standsClear(car, edge - SHORT, w);
+      if (full) { if (z === car.passes) car.passes = -1; } // it stands anyway: it gives way anew
+      else if (!wanted || z === car.passes) continue;
+      if (car.yieldTo !== z) {
+        // on its way round something: only if it is back in its lane by then
+        if (!full && ((car.go >= 0 && car.way.end - car.go > room) || stop + v * dt > room || !standsClear(car, edge - SHORT, w))) continue;
+        car.yieldTo = z; car.stoodMs = 0;
+      }
+      if (full) car.stoodMs = 0;
+      else if (v < SLOW && room < 8) car.stoodMs += dt * 1000; // the first in line; those behind wait for it
+      if (wanted === 1 && car.stoodMs > STARTS_MS) { car.passes = z; passing = true; continue; }
+      return Math.sqrt(2 * STOP_BRAKE * Math.max(0, room - v * dt)); // a frame ahead
+    }
+    car.yieldTo = -1;
+    if (!passing) car.passes = -1;
+    return Infinity;
+  }
+  // Is there room for it after the crosswalk that begins with node q of its plan, `edge` ahead: behind the car in front, even if that one stops hard, and before
+  // cells it has to keep clear for who goes round something parked (keepRoom)? What stands in its own lane it goes round, unless nobody can.
+  function roomAfter(car, i, q, edge, w) {
+    const z = w.zoneOf(cellOf(planAt(car, q))), { behind, blk } = car;
+    for (; q < PLAN && w.zoneOf(cellOf(planAt(car, q))) === z; q++) edge += q + 1 < PLAN ? seg(planAt(car, q), car.ahead[q + 1]) : tile;
+    const need = edge + car.vehicle.length + GAP, end = Math.min(PLAN, q + exitCells(car.vehicle));
+    if (things.length && q >= 0 && keepRoom(car, i, q, end) < end) { car.behind = behind; car.blk = blk; return false; }
+    leadRoom(car, i, need);
+    if (leadCar >= 0) return leadAt - leadHalf + cars[leadCar].speed ** 2 / (2 * BRAKE) >= need;
+    return !leadThing || leadAt - leadHalf >= need || q >= PLAN || !(avoid[planAt(car, q)] & car.cls);
+  }
+  // Would it stand on no crosswalk and in no junction with its nose that much further along its way?
+  function standsClear(car, nose, w) {
+    for (let s = nose - car.vehicle.length; ; s = Math.min(nose, s + half)) {
+      let x = car.tx + car.ux * s, y = car.ty + car.uy * s;
+      for (let q = -1, left = s; q < PLAN && left > 0; q++) { // along its plan
+        const n = planAt(car, q), px = q < 0 ? car.tx : cx(planAt(car, q - 1)), py = q < 0 ? car.ty : cy(planAt(car, q - 1)), L = Math.hypot(cx(n) - px, cy(n) - py);
+        if (L < 1e-6) continue;
+        x = px + (cx(n) - px) * Math.min(1, left / L); y = py + (cy(n) - py) * Math.min(1, left / L);
+        left -= L;
+      }
+      const k = Math.floor(y / tile) * cols + Math.floor(x / tile);
+      if (inJ[k] || w.isCross(k)) return false;
+      if (s === nose) return true;
+    }
+  }
+
   // --- a car told to stop where it is (halt) ---
   // where nobody should stand: junctions, crosswalks at a light, and the cells a bend swings bodies through
   const bad = new Uint8Array(size);
@@ -974,7 +1037,9 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     }
   }
   // would the body stand clear of those if it stopped d further on?
-  function clearAt(car, d) {
+  // The crosswalks without lights too, and on a one-way street the one beyond a junction, which `bad` does not have: walkers knows them all.
+  const clearAt = (car, d) => clearOfBad(car, d) && (walkers === null || standsClear(car, d + car.vehicle.length / 2, walkers()));
+  function clearOfBad(car, d) {
     if (car.go >= 0 || car.arc || (stopOf && stopOf[car.from] >= 0)) return false; // off its line, or past a stop line
     const tail = d - car.vehicle.length / 2 - 2, nose = d + car.vehicle.length / 2 + 2; // cell edges along the route, from the track point
     let s = Math.hypot(cx(car.to) - car.tx, cy(car.to) - car.ty);
@@ -1316,10 +1381,12 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     const t = kept.find((o) => o.of === what);
     if (t) change(t, kept.filter((o) => o !== t));
   }
-  /** It stands there now, { x, y, w, h, angle } as in setParked, wherever that is: the others go round it where they can. */
+  /** It stands there now, { x, y, w, h, angle } as in setParked, wherever that is: the others go round it where they can. Whether it is in
+   * anybody's way. */
   function giveBack(what) {
     const t = thingOf(what);
     if (t.cells.length) change(t, [...kept, t]);
+    return t.cells.length > 0;
   }
   /** Off the street, to be placed again elsewhere out of sight, like any other car. */
   function remove(car) {

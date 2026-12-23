@@ -8,7 +8,7 @@ const X = 100, Y = 16; // beside the health meter (health-hud.mjs)
 const CELL = 192; // one drawing in sprites/rob.png: button, pressed, notes, coin
 
 /** kino: { x, y }; fight: createFight's; clock: its ms; people: createPeople's. */
-export function createPurse({ people, citizens, fight, kino, clock }) {
+export function createPurse({ people, citizens, fight, kino, clock, untouchable = () => false }) {
   const { money } = people;
   let bentAt = -Infinity;
   const down = new Map(); // id of the unconscious -> { at they went down, lifted: the finger has been up since }
@@ -25,7 +25,7 @@ export function createPurse({ people, citizens, fight, kino, clock }) {
       const p = citizens.at(i);
       if (!out(p)) continue;
       const d = Math.hypot(p.x - kino.x, p.y - kino.y), seen = down.get(p.id);
-      if (d <= bestD && seen?.lifted && since(seen.at) >= DOWN_FOR_MS && money.has(people.who(p.id))) { best = p; bestD = d; }
+      if (d <= bestD && seen?.lifted && since(seen.at) >= DOWN_FOR_MS && !untouchable(p.id) && money.has(people.who(p.id))) { best = p; bestD = d; }
     }
     return best;
   }
