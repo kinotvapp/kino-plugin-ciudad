@@ -2,25 +2,26 @@
 the GPU in every look's colours, the police, and the dogs and cats; and game/looks.mjs: what each look wears, its colours
 and where its cells are.
 
-Two sheets of one layout, 21 cols of 112x112 cells, cell i = row * 21 + col. A pixel on screen is (premultiplied)
+Two sheets of one layout: on top 21 cols of 112x112 cells, cell i = row * 21 + col; under them the pieces of the
+neighbours in parts, packed. A pixel on screen is (premultiplied)
   people.png  + 1.6 * (w.r * skin + w.g * hair or cap + w.b * top + (1 - w.a) * 2 * bottom),  w = people-dye.png
 with the colours of the look in DYES (looks.mjs). A very light colour (white, yellow) is shaded deeper: its alpha in DYES is
 an exponent on the light (lit()). people.png holds what is not dyed (eyes, mouth, shoes, belts) and the
 figure's alpha; people-dye.png how much of each colour the pixel shows, the shading included (the fourth in the upper half
 of alpha, so a decoder that premultiplies loses nothing).
-  A person (PERSONS, BODY in looks.mjs): 26 cells, d * 2 + step with d = s, se, e, ne, n and step 0 idle, 1 step; then
-    10 + d * 3 + pose with pose 0 guard, 1 punch, 2 hurt; 25 down (sitting on the ground, facing e).
-  Police, from 234: each drawing once, his then hers (POLICE, UNIFORMS in looks.mjs); "stop" is the punch, the arm held
+  Every look is drawn in three layers of pieces, legs, torso and head, any of one with any of the others of its sex (PARTS,
+    WEAR, HEAD_PIECE, HEAD_AT in looks.mjs; art and cutting: citizen_parts.py, tools/citizens/parts).
+  Police, from 0: each drawing once, his then hers (POLICE, UNIFORMS in looks.mjs); "stop" is the punch, the arm held
     out. Art: tools/citizens/real/police-man.png and police-woman.png (the same 7x5), already in uniform: only their skin
     is dyed. The flag, the words, the crest and the cap badges the drawings came with were painted out of the files: the
     police here is of no real force.
-  Dogs and cats, from 286: seventeen cells a coat (PETS and PET_POSES in looks.mjs), ready in people.png, their dye empty.
+  Dogs and cats, from 52: seventeen cells a coat (PETS and PET_POSES in looks.mjs), ready in people.png, their dye empty.
     Art: tools/props/dog-walk.png and cat-walk.png (4x4 on a green screen, seen from above: eight side frames facing right,
     four front, four back) for walking and standing (a standing animal is one of its walking frames); dog-sheet.png and
     cat-sheet.png (the older 4x3 sheets) for sitting, front and side, their tone matched to the walking art. A golden dog and
     an orange cat, recoloured by coat.
-Art: tools/citizens/real/<person>.png (7x5: stand, step, other step, guard, punch, hurt, down x s, se, e, ne, n), with the
-shirt or dress green, the trousers, skirt or shorts blue and the hair, moustache or cap red. Hair under a cap is dark.
+Art of the police: tools/citizens/real (7x5: stand, step, other step, guard, punch, hurt, down x s, se, e, ne, n). The
+drawings there of the persons the citizens once were only give the police their scale.
 
 Usage: python tools/make_citizens.py          build both
        python tools/make_citizens.py --check  check both
@@ -34,6 +35,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import citizen_parts as parts_
+from citizen_parts import BODIES
+
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "citizens" / "real"
 OUT = ROOT / "tools" / "sheets" / "people.png"
@@ -42,8 +46,7 @@ LOOKS_OUT = ROOT / "game" / "looks.mjs"
 CELL, COLS, FEET = 112, 21, 105
 ADULT = 98  # px of a standing adult in their cell, on the average of all of them
 LOOKS, DIRS, STEPS = 60, 5, 2
-PER_PERSON = 26
-MAX_BYTES = 3_500_000  # the two files together
+MAX_BYTES = 5_000_000  # the two files together
 DYE_UNIT = 1.6  # a dye byte of 255: the pixel shows this much of the colour (a lit skin shows more than its tone)
 MAX_SIDE = 4096  # what Android GPUs take
 
@@ -112,7 +115,7 @@ POINTS = (((250, 116, 36, 34), (34, 150, 44, 30), (101, 216, 34, 22), (172, 220,
 SIT_POINTS = (((1092, 80, 33, 34), (1010, 222, 32, 26)), ((1172, 370, 34, 36), (998, 512, 50, 26)))
 # The police on duty.
 VEST_KEEP, VEST_LIGHT = 0.8, 0.92  # the vest's saturation and light: hi-vis cloth in daylight, not neon
-POLICE0 = len(PERSONS) * PER_PERSON
+POLICE0 = 0  # the police are the first cells; everybody else of LOOKS is drawn in parts
 PET0 = POLICE0 + 2 * 26  # an officer of each sex: standing, step, stop, guard and hurt from 5 views (the punch is the stop), down
 SEED = 1  # createCitizens' default: the look of person `id` is hash(SEED, id, 10) % LOOKS
 HOMES = ROOT / "game" / "assets" / "homes.json"
@@ -269,6 +272,12 @@ def dressed(name, row, col, skin, hair, top, bottom, cap=None, keep=0.8):
     """The figure (RGBA image) in these colours. cap: the cap's, where the person wears one."""
     rows_, ref, middle = person(name)
     f = rows_[row][col]
+    out = recoloured(f, ref, middle, skin, hair, top, bottom, cap, keep)
+    return Image.fromarray(np.dstack([np.clip(out, 0, 255), f["alpha"]]).round().astype(np.uint8))
+
+
+def recoloured(f, ref, middle, skin, hair, top, bottom, cap=None, keep=0.8, hair_keep=0.85):
+    """The colours of a figure (its masks, see person()) dyed in these."""
     c, v = f["c"], f["v"]
     out = c.copy()
 
@@ -291,7 +300,7 @@ def dressed(name, row, col, skin, hair, top, bottom, cap=None, keep=0.8):
         lay(f["vest"], (grey + (c - grey) * VEST_KEEP) * VEST_LIGHT)
     lay(f["top"], shaded(v, ref["top"], muted(top, keep)))
     lay(f["bottom"], shaded(v, ref["bottom"], muted(bottom, keep)))
-    red = shaded(v, ref["red"], muted(hair, 0.85))
+    red = shaded(v, ref["red"], muted(hair, hair_keep))
     if cap:
         # hair and moustache are darker than the cap or well under its top
         at = np.where((f["red"] > 0.9).any(axis=1))[0]
@@ -299,7 +308,7 @@ def dressed(name, row, col, skin, hair, top, bottom, cap=None, keep=0.8):
         worn = ramp(v, 0.5 * ref["red"], 0.66 * ref["red"]) * (1 - under)
         red = red + worn[..., None] * (shaded(v, ref["red"], muted(cap, keep)) - red)
     lay(f["red"], red)
-    return Image.fromarray(np.dstack([np.clip(out, 0, 255), f["alpha"]]).round().astype(np.uint8))
+    return out
 
 
 @lru_cache(None)
@@ -351,25 +360,10 @@ def lying(figure):
     return placed(figure, (CELL - figure[0].shape[1]) / 2)
 
 
-def person_cells(name, skin, hair, top, bottom):
-    """The twenty-six cells of one person in these colours (hair: the cap's, on who wears one), premultiplied floats."""
-    cap = PERSONS[name][2] == "cap"
-    at = lambda row, col: shrunk(name, row, col, skin, HAIR[0] if cap else hair, top, bottom, cap=hair if cap else None)
-    stand = [at(d, 0) for d in range(DIRS)]
-    cells = [walking(f) for d in range(DIRS) for f in (stand[d], at(d, 1))]
-    cells += [fighting(at(d, pose), stand[d]) for d in range(DIRS) for pose in (3, 4, 5)]
-    return premultiplied([*cells, lying(at(2, 6))])
-
-
 def premultiplied(cells):
     a = np.stack([np.asarray(c) for c in cells]).astype(np.float32)
     a[..., :3] *= a[..., 3:] / 255
     return a
-
-
-def tones(name):
-    """The choices of each of the four dyes of a person."""
-    return SKIN, TOP if PERSONS[name][2] == "cap" else HAIR, TOP, BOTTOM
 
 
 def colour_of(name, k, tone):
@@ -392,7 +386,7 @@ def fit(render, choices_, colours, used):
     weights = []
     for k, options in enumerate(plain):
         if colours[k] is None:
-            weights.append(np.zeros(base.shape[:3], np.float32))
+            weights.append(np.zeros(base.shape[:-1], np.float32))
             continue
         n = np.array([used[k].count(t) + 0.02 for t in options])
         n /= n.sum()
@@ -410,30 +404,183 @@ def fit(render, choices_, colours, used):
 
 def packed(detail, w, alpha):
     """The two sheets' pixels of fitted cells: detail straight, as PNG keeps it, and the dye."""
+    d, w = straight(detail, w, alpha)
+    return d.reshape(-1, CELL, 4), w.reshape(-1, CELL, 4)
+
+
+def straight(detail, w, alpha):
+    """The two sheets' pixels of anything fitted."""
     a = np.round(alpha).astype(np.uint8)
     c = np.where(a[..., None] > 0, detail * 255 / np.maximum(alpha, 1)[..., None], 0)
     c = np.clip(np.round(c), 0, 255).astype(np.uint8)
     dye = np.clip(np.round(w * 255 / DYE_UNIT), 0, 255)
     dye[..., 3] = 255 - np.round(dye[..., 3] / 2)
-    return np.dstack([c.reshape(-1, CELL, 3), a.reshape(-1, CELL)]), dye.astype(np.uint8).reshape(-1, CELL, 4)
+    return np.concatenate([c, a[..., None]], axis=-1), dye.astype(np.uint8)
+
+
+def body_name(look):
+    """The body in parts a look is drawn with, or None."""
+    return next((name for name, b in BODIES.items() if b["sex"] == sex_of(look)), None)
 
 
 @lru_cache(None)
-def looks_of(name):
-    return [look for look, n in enumerate(persons()) if n == name]
-
-
-def wears(look):
-    """(skin, hair or cap, top, bottom) of a look."""
-    return choices()[look]
+def cut(body):
+    """The pieces of a body (citizen_parts.py)."""
+    return parts_.Cut(BODIES[body], classes, bleed).pieces()
 
 
 @lru_cache(None)
-def fitted(name):
-    used = list(zip(*(wears(look) for look in looks_of(name))))
-    colours = [lambda t, k=k: colour_of(name, k, t) for k in range(4)]
-    render = lru_cache(None)(lambda *t: person_cells(name, *t))
-    return fit(render, tones(name), colours, used)
+def wardrobe():
+    """[per look: (legs set, torso set, head)]: what its record says of it, the sets that fit shared out in turn (BODIES)."""
+    out, turn = [], {}
+
+    def share(key, options):
+        turn[key] = turn.get(key, -1) + 1
+        return options[turn[key] % len(options)]
+
+    for look, name in enumerate(persons()):
+        body = body_name(look)
+        b = BODIES[body]
+        _, outfit, head = PERSONS[name]
+        legs = share((body, "legs", outfit), b["legs"][outfit])
+        torso = share((body, "torso"), b["torso"].get(outfit, range(len(b["sets"]))))
+        if head != "cap" and NAMES[choices()[look][1]] == "grey":
+            top = b["grey"]
+        else:
+            top = share((body, "head", head), b["head"][head])
+        out.append((legs, torso, top))
+    return out
+
+
+def set_choices(body, layer, n):
+    """The tones of each dye of a set of pieces (None: a dye it has none of)."""
+    b = BODIES[body]
+    hair = TOP if n in b["caps"] else HAIR
+    dress = layer == "legs" and n == len(b["sets"])
+    return (SKIN, hair if layer == "head" else [None], TOP if layer == "torso" or dress else [None],
+            BOTTOM if layer == "legs" and not dress else [None])
+
+
+def small(a):
+    """Premultiplied, each SS x SS px into one."""
+    k = parts_.SS
+    h, w = a.shape[0] // k, a.shape[1] // k
+    return a.reshape(h, k, w, k, 4).mean(axis=(1, 3))
+
+
+@lru_cache(None)
+def part_set(body, layer, n):
+    """A set of pieces fitted: ([(people, dye) of each piece, RGBA], [their (dx, dy) in the cell], render), render(skin, hair,
+    top, bottom) giving the recolouring of the pieces, premultiplied, one list of px after another, as the pieces are trimmed."""
+    figures = cut(body)[layer][n]
+    k = parts_.SS
+    boxes, index, chosen, start = [], [], {key: [] for key in ("c", "alpha", "top", "bottom", "red", "skin", "v")}, 0
+    for f in figures:
+        seen = f["alpha"] > 0
+        ys, xs = np.where(seen)
+        small = np.bincount((ys // k) * (seen.shape[1] // k) + xs // k, weights=f["alpha"][seen],
+                            minlength=seen.size // (k * k)).reshape(seen.shape[0] // k, -1) / (k * k)
+        sy, sx = np.where(small >= 8)
+        x0, y0, x1, y1 = sx.min() - 2, sy.min() - 2, sx.max() + 3, sy.max() + 3  # may start before the figure
+        boxes.append((int(x0), int(y0), int(x1), int(y1)))
+        u, v = xs // k - x0, ys // k - y0
+        inside = (u >= 0) & (v >= 0) & (u < x1 - x0) & (v < y1 - y0)
+        index.append(start + v[inside] * (x1 - x0) + u[inside])
+        for key in chosen:
+            chosen[key].append(f[key][seen][inside])
+        start += (x1 - x0) * (y1 - y0)
+    flat = {key: np.concatenate(x) for key, x in chosen.items()}
+    flat["vest"] = None
+    index, total = np.concatenate(index), start
+
+    values = {key: flat["v"][(flat[key] > 0.9) & (flat["alpha"] >= 128)] for key in ("top", "bottom", "red")}
+    ref = {key: float(np.percentile(x, 80)) if len(x) else 1 for key, x in values.items()}
+    sk = flat["c"][(flat["skin"] > 0.9) & (flat["alpha"] >= 128)]
+    sk = sk[sk[:, 0] > sk[:, 2] * 1.15]
+    middle = np.median(ycc(sk), axis=0) if len(sk) else np.array([150.0, -20.0, 30.0])
+    cap = layer == "head" and n in BODIES[body]["caps"]
+
+    @lru_cache(None)
+    def render(skin, hair, top, bottom):
+        c = recoloured(flat, ref, middle, skin, hair or HAIR[0], top or TOP[0], bottom or BOTTOM[0],
+                       hair_keep=0.8 if cap else 0.85)
+        c = np.clip(c, 0, 255) * flat["alpha"][:, None] / 255
+        out = np.stack([np.bincount(index, weights=x, minlength=total) for x in (*c.T, flat["alpha"])], axis=-1) / (k * k)
+        out[out[:, 3] < 8] = 0
+        return out.astype(np.float32)
+
+    part = ("legs", "torso", "head").index(layer)
+    looks = [look for look, w in enumerate(wardrobe()) if body_name(look) == body and w[part] == n]
+    options = set_choices(body, layer, n)
+    used = [[choices()[look][j] for look in looks] for j in range(4)]
+    person_of = "man-cap" if cap else "man-pants"  # colour_of() asks whose hair or cap it is
+    colours = [None if options[j] == [None] else (lambda t, j=j: colour_of(person_of, j, t)) for j in range(4)]
+    d, w = straight(*fit(lambda *t: render(*t)[None], options, colours, used))
+    pieces, at, start = [], [], 0
+    for f, (x0, y0, x1, y1) in zip(figures, boxes):
+        end = start + (x1 - x0) * (y1 - y0)
+        shape = (y1 - y0, x1 - x0, 4)
+        pieces.append((d[0, start:end].reshape(shape), w[0, start:end].reshape(shape)))
+        at.append((int(f["at"][0] + x0), int(f["at"][1] + y0)))
+        start = end
+
+    def recolouring(*tones):
+        """render()'s list cut into the pieces."""
+        out, start = render(*tones), 0
+        for d_, _ in pieces:
+            yield out[start:start + d_.shape[0] * d_.shape[1]].reshape(d_.shape)
+            start += d_.shape[0] * d_.shape[1]
+
+    return pieces, at, recolouring
+
+
+def all_sets():
+    """(body, layer, set) in the order of PARTS: of each body its legs, torsos and heads."""
+    for body, b in BODIES.items():
+        for layer, count_ in (("legs", parts_.legs_sets(b)), ("torso", len(b["sets"])), ("head", b["head_count"])):
+            for n in range(count_):
+                yield body, layer, n
+
+
+@lru_cache(None)
+def packing():
+    """(PARTS as rows of x, y, w, h, dx, dy; {(body, layer, set): its first piece}; the sheet's height): the drawings in
+    shelves under the cells, the tallest first. A head's 61 pieces point at its eleven drawings, each moved as its pose."""
+    firsts, sizes, rows_ = {}, [], []  # rows_: (drawing, dx, dy) of each piece
+    for key in all_sets():
+        pieces, offsets, _ = part_set(*key)
+        firsts[key] = len(rows_)
+        drawn = len(sizes)
+        sizes += [(p[0].shape[1], p[0].shape[0]) for p in pieces]
+        if key[1] == "head":
+            for n, (mx, my) in cut(key[0])["moves"][key[2]]:
+                rows_.append((drawn + n, offsets[n][0] + mx, offsets[n][1] + my))
+        else:
+            rows_ += [(drawn + i, *at) for i, at in enumerate(offsets)]
+    shelves, place = [], {}  # a shelf: [y, height, filled width]
+    bottom = rows() * CELL
+    for i in sorted(range(len(sizes)), key=lambda i: (-sizes[i][1], -sizes[i][0], i)):
+        w, h = sizes[i]
+        shelf = next((s for s in shelves if s[1] >= h and s[2] + w <= COLS * CELL), None)
+        if shelf is None:
+            shelf = [bottom, h, 0]
+            shelves.append(shelf)
+            bottom += h
+        place[i] = (shelf[2], shelf[0])
+        shelf[2] += w
+    out = [(*place[i], *sizes[i], dx, dy) for i, dx, dy in rows_]
+    return out, firsts, bottom
+
+
+def wear(look):
+    """WEAR[look]: the first piece of its legs, torso and head."""
+    w, body = wardrobe()[look], body_name(look)
+    return tuple(packing()[1][body, layer, n] for layer, n in zip(("legs", "torso", "head"), w))
+
+
+def size():
+    """The sheets' (width, height)."""
+    return COLS * CELL, packing()[2]
 
 
 @lru_cache(None)
@@ -735,7 +882,7 @@ def dyes():
         colour, light = colour_of(name, k, tone)
         return [*colour, light * 255]
 
-    out = [[entry(name, k, tone) for k, tone in enumerate(wears(look))] for look, name in enumerate(persons())]
+    out = [[entry(name, k, tone) for k, tone in enumerate(choices()[look])] for look, name in enumerate(persons())]
     out += [[entry("police-man", 0, skin), *np.zeros((3, 4))] for _, skin in officers()[1]]
     return np.round(np.array(out)).astype(np.uint8)
 
@@ -760,8 +907,10 @@ def looks_module():
     _, layout = police_art()
     lines += ["};", "// The sheets' cells (people.png and people-dye.png): PEOPLE_CELL px each, PEOPLE_COLS to a row.",
               f"export const PEOPLE_CELL = {CELL}, PEOPLE_COLS = {COLS}, PEOPLE_ROWS = {rows()};",
-              "// The first of the twenty-six cells of the person each look is.",
-              "export const BODY = [" + ", ".join(str(list(PERSONS).index(n) * PER_PERSON) for n in persons()) + "];",
+              "// The sheets' size in px: the cells on top, the pieces under them.",
+              "export const PEOPLE_W = {}, PEOPLE_H = {};".format(*size()),
+              "// Kept for who is not in WEAR: nobody now, every look is drawn in parts.",
+              "export const BODY = [" + ", ".join(["0"] * LOOKS) + "];",
               "// The police on duty (only what the officers of homes.json wear): a look's uniform, and each uniform's cells and dye row.",
               "// duty[mood * 15 + pose * 5 + d]: mood 0 calm, 1 angry; pose 0 standing, 1 step, 2 stop; d = s, se, e, ne, n.",
               "// fight[d * 3 + pose] with pose guard, punch, hurt; fight[15] down.",
@@ -771,13 +920,26 @@ def looks_module():
     lines += ["];", "// The colours the sheets are dyed with, a row a look then a uniform: skin, hair or cap, top, bottom, as RGBA (A: lightness).",
               "export const DYES = new Uint8Array(["]
     lines += ["  " + ", ".join(str(v) for v in row.ravel()) + "," for row in dyes()]
-    return "\n".join([*lines, "]);", ""]).encode()
+    table = packing()[0]
+    lines += ["]);", "// The neighbours in parts: six numbers a piece, x, y, w, h in the sheets' px and dx, dy, where that rect's top left is in",
+              "// the PEOPLE_CELL square of the person. A set of a garment has 61 pieces: d * 8 + step walking (d = s, se, e, ne, n),",
+              "// 40 + d standing, 45 + d * 3 + k with k guard, punch, hurt, 60 down. Drawn legs, torso, head; only with the fists up",
+              "// (guard and punch, d 0..2) legs, head, torso. Mirrored, dx is PEOPLE_CELL - dx - w.",
+              "export const PARTS = new Int16Array(["]
+    lines += ["  " + ", ".join(str(v) for row in table[i:i + 4] for v in row) + "," for i in range(0, len(table), 4)]
+    lines += ["]);", "// Which of a head's pieces each pose uses (its own: many point at one drawing) and a move of it, already in dx, dy.",
+              "export const HEAD_PIECE = [" + ", ".join(map(str, parts_.HEAD_PIECE)) + "];",
+              "export const HEAD_AT = [" + ", ".join(["0"] * 2 * parts_.POSES) + "];",
+              "// Per look, the first piece (PARTS / 6) of its legs, torso and head.",
+              "export const WEAR = [" + ", ".join(str(list(wear(k))) for k in range(LOOKS)) + "];"]
+    return "\n".join([*lines, ""]).encode()
 
 
 @lru_cache(None)
 def sheets():
     """(people, dye) as RGBA arrays."""
-    people = np.zeros((rows() * CELL, COLS * CELL, 4), np.uint8)
+    width, height = size()
+    people = np.zeros((height, width, 4), np.uint8)
     dye = np.zeros_like(people)
     dye[..., 3] = 255
 
@@ -787,20 +949,29 @@ def sheets():
             x0, y0, x1, y1 = cell_box(first + i)
             people[y0:y1, x0:x1], dye[y0:y1, x0:x1] = d[i * CELL:(i + 1) * CELL], w[i * CELL:(i + 1) * CELL]
 
-    for p, name in enumerate(PERSONS):
-        put(p * PER_PERSON, fitted(name))
     put(POLICE0, police_art()[0])
     for kind, coats in pet_first().items():
         for name, cells in pet_cells(kind).items():
             cells = premultiplied(cells)
             put(coats[name], (cells[..., :3], np.zeros(cells.shape, np.float32), cells[..., 3]))
+    table, firsts, _ = packing()
+    for key in all_sets():
+        for i, (d, w) in enumerate(part_set(*key)[0]):
+            first = firsts[key]
+            x, y, w_, h = table[first + ([n for n, _ in cut(key[0])["moves"][key[2]]].index(i) if key[1] == "head" else i)][:4]
+            people[y:y + h, x:x + w_], dye[y:y + h, x:x + w_] = d, w
     return people, dye
 
 
 def rebuilt(cell, row):
     """What the shader makes of a cell dyed with a row of DYES, premultiplied: its lit()."""
+    return dyed(cell_box(cell), row)
+
+
+def dyed(box, row):
+    """rebuilt() of any rect of the sheets."""
     people, dye = sheets()
-    x0, y0, x1, y1 = cell_box(cell)
+    x0, y0, x1, y1 = box
     a = people[y0:y1, x0:x1].astype(float)
     w = dye[y0:y1, x0:x1].astype(float) / 255
     w[..., 3] = (1 - w[..., 3]) * 2
@@ -811,6 +982,26 @@ def rebuilt(cell, row):
     return np.minimum(c, a[..., 3:])
 
 
+def composed(look, pose, mirror=False):
+    """A look drawn in parts in a pose (0..60), as the game lays it: premultiplied, in a square of the cell and a margin of
+    parts_.MARGIN px."""
+    table, m = packing()[0], parts_.MARGIN
+    out = np.zeros((CELL + 2 * m, CELL + 2 * m, 4))
+    legs, torso, head = wear(look)
+    layers = [legs + pose, torso + pose, head + parts_.HEAD_PIECE[pose]]
+    if parts_.head_under(pose):
+        layers[1:] = layers[:0:-1]
+    for piece in layers:
+        x, y, w, h, left, dy = table[piece]
+        c = dyed((x, y, x + w, y + h), look)
+        a = np.concatenate([c, sheets()[0][y:y + h, x:x + w, 3:].astype(float)], axis=-1)
+        if mirror:
+            a, left = a[:, ::-1], CELL - left - w
+        at = out[dy + m:dy + m + h, left + m:left + m + w]
+        at[:] = a + at * (1 - a[..., 3:] / 255)
+    return out
+
+
 def differences():
     """{(row of DYES, cell): mean difference, of 255, between the dyed cell and the recolouring over its seen pixels}."""
     out = {}
@@ -819,15 +1010,31 @@ def differences():
         seen = want[..., 3] > 0
         out[row, cell] = float(np.abs(rebuilt(cell, row) - want[..., :3])[seen].mean())
 
-    for look, name in enumerate(persons()):
-        for i, want in enumerate(person_cells(name, *wears(look))):
-            compare(look, list(PERSONS).index(name) * PER_PERSON + i, want)
     for u, (sex, skin) in enumerate(officers()[1]):
         name, t = "police-man" if sex == "m" else "police-woman", police_art()[1][sex]
         for i, cell in enumerate(t["duty"][:15]):
             d, pose = i % 5, i // 5
             stand, f = (shrunk(name, d, col, skin, HAIR[0], TOP[0], BOTTOM[0]) for col in (0, (0, 1, 4)[pose]))
             compare(LOOKS + u, cell, premultiplied([walking(f) if pose < 2 else fighting(f, stand)])[0])
+    return out
+
+
+def part_differences():
+    """differences() of the pieces each look wears: {(look, piece): mean difference}."""
+    table, firsts, _ = packing()
+    out = {}
+    for look in range(LOOKS):
+        body = body_name(look)
+        for layer, n in zip(("legs", "torso", "head"), wardrobe()[look]):
+            options = set_choices(body, layer, n)
+            tones = [None if options[k] == [None] else choices()[look][k] for k in range(4)]
+            first = firsts[body, layer, n]
+            for i, want in enumerate(part_set(body, layer, n)[2](*tones)):
+                # a head's drawing is found by the first pose that uses it
+                piece = first + ([d for d, _ in cut(body)["moves"][n]].index(i) if layer == "head" else i)
+                x, y, w, h = table[piece][:4]
+                seen = want[..., 3] > 0
+                out[look, piece] = float(np.abs(dyed((x, y, x + w, y + h), look) - want[..., :3])[seen].mean())
     return out
 
 
@@ -844,9 +1051,9 @@ def build():
     DYE_OUT.write_bytes(dye)
     LOOKS_OUT.write_bytes(looks_module())
     changed = sum(PERSONS[n][1:] != (OUTFITS[i % 4], HEADS[(i // 4) % 4]) for i, n in enumerate(persons()))
-    size = (COLS * CELL, rows() * CELL)
-    print(f"wrote {OUT} and {DYE_OUT.name}: scale={scale():.4f} {len(people)} + {len(dye)} bytes, {size}, "
-          f"{2 * size[0] * size[1] * 4 / 2 ** 20:.1f} MB as textures; {changed} looks changed outfit or head")
+    w, h = size()
+    print(f"wrote {OUT} and {DYE_OUT.name}: scale={scale():.4f} {len(people)} + {len(dye)} bytes, {(w, h)}, "
+          f"{2 * w * h * 4 / 2 ** 20:.1f} MB as textures; {changed} looks changed outfit or head")
 
 
 def check():
@@ -854,7 +1061,7 @@ def check():
     data = OUT.read_bytes(), DYE_OUT.read_bytes()
     assert sum(map(len, data)) < MAX_BYTES, f"{[len(d) for d in data]} bytes"
     people, dye = (np.asarray(Image.open(io.BytesIO(d))) for d in data)
-    assert people.shape == dye.shape == (rows() * CELL, COLS * CELL, 4), (people.shape, dye.shape)
+    assert people.shape == dye.shape == (size()[1], COLS * CELL, 4), (people.shape, dye.shape)
     assert max(people.shape[:2]) <= MAX_SIDE, people.shape
     assert len(np.unique(people[:, :, 3])) > 2, "hard alpha"
     for i in range(COLS * rows()):
@@ -868,20 +1075,30 @@ def check():
         # a walking animal's lowest paw comes and goes a little above the line
         assert -(12 if i >= PET0 else 1) <= bottom - FEET <= 1, f"cell {i} feet {bottom}"
         assert not (a[0].any() or a[-1].any() or a[:, 0].any() or a[:, -1].any()), f"cell {i} touches a border"
-    idle = {rebuilt(body_of(look), look).tobytes() for look in range(LOOKS)}
+    used = np.zeros(people.shape[:2], bool)
+    used[:rows() * CELL] = True
+    for x, y, w, h in sorted({tuple(row[:4]) for row in packing()[0]}):
+        assert y >= rows() * CELL and x + w <= people.shape[1] and y + h <= people.shape[0], f"piece out: {x}, {y}"
+        assert not used[y:y + h, x:x + w].any(), f"pieces overlap at {x}, {y}"
+        used[y:y + h, x:x + w] = True
+        a = people[y:y + h, x:x + w, 3]
+        assert a.any() and not (a[:2].any() or a[-2:].any() or a[:, :2].any() or a[:, -2:].any()), f"piece border at {x}, {y}"
+    assert not people[..., 3][~used].any(), "something between the pieces"
+    idle = {composed(look, 40).tobytes() for look in range(LOOKS)}
     assert len(idle) == LOOKS, f"only {len(idle)} different looks"
     apart = differences()
     (row, cell), worst = max(apart.items(), key=lambda x: x[1])
     mean = sum(apart.values()) / len(apart)
     print(f"dyed against recoloured, of 255: mean {mean:.2f}, worst cell {worst:.2f} (dye row {row}, cell {cell})")
     assert mean < 3 and worst < 9, "the dyed cells are not the recoloured ones"
+    apart = part_differences()
+    (look, piece), worst = max(apart.items(), key=lambda x: x[1])
+    mean = sum(apart.values()) / len(apart)
+    print(f"the same of the pieces: mean {mean:.2f}, worst {worst:.2f} (look {look}, piece {piece})")
+    assert mean < 3 and worst < 9, "the dyed pieces are not the recoloured ones"
     assert LOOKS_OUT.read_bytes() == looks_module(), "looks.mjs is stale"
     assert data == tuple(map(png, sheets())), "the sheets are stale"
     print("check ok")
-
-
-def body_of(look):
-    return list(PERSONS).index(persons()[look]) * PER_PERSON
 
 
 if __name__ == "__main__":
