@@ -35,7 +35,7 @@ import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicle
 import { BUBBLES as GOAL_BUBBLES, createFootball, goalSolids } from "./football.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { DYES, PETS, PEOPLE_COLS, PEOPLE_ROWS } from "./looks.mjs";
-import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nearestFree, respawnCell } from "./hit.mjs";
+import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nearestFree, offBody, respawnCell } from "./hit.mjs";
 import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
@@ -109,6 +109,7 @@ globalThis.kino ??= {
 };
 
 const TILE = 32, FLOOR_H = 32, KINO_BOX = 8, FEET_UNDER = 10, STEP_BACK = 0.24; // his shoes are drawn so far under his box; u/ms he goes back when a car would be under them
+const ROUND = 160; // u/s, how fast who lies on the ground moves him off them: faster than he runs
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const STORAGE_MS = 2000; // the longest the start waits for what was kept
 const START_STATES = 100000; // of the timetable, worked out before the first picture (presence.mjs)
@@ -605,6 +606,12 @@ const play = (() => {
           const back = feetIn();
           if (back > 0) moveBox(me, 0, -Math.min(back, STEP_BACK * dt), city.footGrid);
         }
+        for (let i = 0; i < city.citizens.count; i++) { // he goes round who lies on the ground
+          const p = city.citizens.at(i), { x, y } = me;
+          if (p.pose !== POSE.DOWN || p.sink > 0) continue;
+          offBody(p, me, city.footGrid, ROUND * dt / 1000);
+          if (dip.wet(me.x + KINO_BOX / 2, me.y + KINO_BOX / 2)) { me.x = x; me.y = y; }
+        }
       }
       // The lake. Not asked while he is switched off: he stays under until the respawn.
       if (dip.sinking || (health.phase === "alive" && (driving.on ? !onShore(driving) : !away))) {
@@ -805,8 +812,8 @@ const play = (() => {
           continue;
         }
         if (p.sink === 0 && contact > 0.02) gl.shadow(p.x, p.y + feet, shadowW, shadowH, contact);
-        // A fighter nearer the camera than Kino covers him: after him, and so is whoever near him is nearer still than that fighter.
-        if (!hidden && afloat === 1 && (late.length > 0 || p.pose !== POSE.NONE && p.pose !== POSE.DOWN || p === city.fight.foe) && p.y > kinoState.y && Math.abs(p.x - kinoState.x) < size && p.y - kinoState.y < size) late.push(p);
+        // A fighter, or who lies there, nearer the camera than Kino covers him: after him, and so is whoever near him is nearer still than that fighter.
+        if (!hidden && afloat === 1 && (late.length > 0 || p.pose !== POSE.NONE || p === city.fight.foe) && p.y > kinoState.y && Math.abs(p.x - kinoState.x) < size && p.y - kinoState.y < size) late.push(p);
         else drawPerson(p, size);
       }
       for (let i = 0; i < pigeons.count; i++) {

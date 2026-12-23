@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gapTo, offFeet, carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from '../game/hit.mjs';
-import { solidGrid } from '../game/collide.mjs';
+import { gapTo, offBody, offFeet, carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from '../game/hit.mjs';
+import { moveBox, solidGrid } from '../game/collide.mjs';
 
 const car = (o = {}) => ({ x: 100, y: 100, hx: 1, hy: 0, speed: 100, vehicle: { kind: 'car', length: 40, width: 20 }, ...o });
 const box = (x, y) => ({ x, y, w: 8, h: 8 });
@@ -94,4 +94,28 @@ test('offFeet: behind a car he goes back until his feet are off it; not beside i
   assert.ok(Math.abs(at(100, 82) - 9) < 0.1, `${at(100, 82)}`);
   assert.ok(Math.abs(at(120, 76) - 3) < 0.1, `${at(120, 76)}`);
   assert.deepEqual([at(100, 72), at(130, 82), at(100, 120), at(100, 90)], [0, 0, 0, 0]);
+});
+
+test('he goes round who lies on the ground, whichever way he comes, and is not held where there is no way round', () => {
+  const p = { x: 176, y: 176 }, open = solidGrid(11, 11, 32, () => false), alley = solidGrid(11, 11, 32, (c) => c !== 5);
+  const off = (b) => Math.hypot((b.x + 4 - p.x) / 15, (b.y + 4 - p.y) / 8);
+  const cross = (grid, deg, speed, dt, aside) => {
+    const a = deg * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a), b = box(p.x - ux * 60 - uy * aside - 4, p.y - uy * 60 + ux * aside - 4);
+    let least = Infinity;
+    for (let t = 0; t < 4000; t += dt) {
+      moveBox(b, ux * speed * dt / 1000, uy * speed * dt / 1000, grid);
+      offBody(p, b, grid, 160 * dt / 1000);
+      least = Math.min(least, off(b));
+      if ((b.x + 4 - p.x) * ux + (b.y + 4 - p.y) * uy > 40) return { past: true, least };
+    }
+    return { past: false, least };
+  };
+  for (let deg = 0; deg < 360; deg += 15) for (const speed of [60, 120]) for (const dt of [16, 50]) for (const aside of [-6, 2, 9]) {
+    const { past, least } = cross(open, deg, speed, dt, aside);
+    assert.ok(past && least > 0.95, `${deg} degrees, ${speed} u/s, ${dt} ms, ${aside} aside: ${past} ${least}`);
+  }
+  for (const deg of [90, 270]) assert.ok(cross(alley, deg, 60, 16, 0).past, 'shut in by who lies there');
+  const b = box(p.x - 4, p.y - 4); // they fell on his very spot
+  for (let i = 0; i < 30; i++) offBody(p, b, open, 2.7);
+  assert.ok(off(b) > 0.99);
 });

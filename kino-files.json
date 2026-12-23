@@ -197,8 +197,8 @@
     },
     {
       "path": "game/hit.mjs",
-      "bytes": 5423,
-      "sha256": "1a4f16d711c61b0644379d4033175bce9ccd31e5770eea26b515802baec63342"
+      "bytes": 6251,
+      "sha256": "5a16f8fcba19ac19f92d4a8162379b74579d329252b948050a1337f70efc064a"
     },
     {
       "path": "game/houses.mjs",
@@ -327,8 +327,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 90433,
-      "sha256": "15419bb9c92c959511edcd060f88ec8e65868f461ac0bbad9c590adeb745f917"
+      "bytes": 90908,
+      "sha256": "ecd7fc63ad2a387af3804fced92353d34eb0c97eb276c21759b81881a57063f4"
     },
     {
       "path": "game/memory.mjs",
