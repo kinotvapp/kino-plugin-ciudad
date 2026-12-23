@@ -159,7 +159,7 @@ test("a fight: the blow lands, he stands still while he throws it, and the bar s
 });
 
 test("with a foe on guard he neither breathes nor sways; alone he does both", () => {
-  const p = faceOff(-16, 0);
+  const p = meet(true); // the timid would run
   city.fight.punch();
   assert.ok(until(() => city.fight.foe === p && !city.fight.busy, 120), "no foe");
   const { gl } = __g, { hero } = gl, drawn = [];
@@ -2075,11 +2075,13 @@ test("who lies on the ground is walked round, not over, and covers him when near
 });
 
 // Two neighbours who are nowhere to be seen, put on open sidewalk near where he set out, side by side, and Kino beside them.
-function twoNeighbours() {
-  here(); home(); step(150);
+const placed = JSON.parse(readFileSync(new URL("assets/city.tmj", game), "utf8")).layers.flatMap((l) => l.objects ?? []);
+const inBarrio = (name, { x, y }) => placed.some((o) => o.type === "barrio" && o.name === name && x >= o.x && x < o.x + o.width && y >= o.y && y < o.y + o.height);
+function twoNeighbours(at = city.spawn) {
+  here(); put((at.c + 0.5) * 32, (at.r + 0.5) * 32); step(150);
   const ids = Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game), "utf8")).people).map(Number), about = new Set(Array.from({ length: citizens.count }, (_, i) => citizens.at(i).id));
   const a = ids.find((id) => { const b = neighbours(id)[0]; return ids.includes(b) && !about.has(id) && !about.has(b) && !city.people.gone(id) && !city.people.gone(b); }), b = neighbours(a)[0];
-  for (let d = 1; d < 14; d++) for (let r = city.spawn.r - d; r <= city.spawn.r + d; r++) for (let c = city.spawn.c - d; c <= city.spawn.c + d; c++) {
+  for (let d = 1; d < 14; d++) for (let r = at.r - d; r <= at.r + d; r++) for (let c = at.c - d; c <= at.c + d; c++) {
     if (!citizens.room((c + 1) * 32 + 16, r * 32 + 16)) continue;
     citizens.limit = 64;
     const p = citizens.come(a, c * 32 + 16, r * 32 + 16), q = p && citizens.come(b, (c + 1) * 32 + 16, r * 32 + 16);
@@ -2114,10 +2116,11 @@ test("two who stop to talk are heard and their words painted; Kino's punch ends 
   city.fight.reset();
 });
 
-test("a neighbour who passes near him says good morning", async () => {
+test("in a barrio a neighbour who passes near him says good morning; among the offices nobody does", async () => {
   store.clear();
   ({ city, health, stick, clock, memory, card } = await open());
-  const [p, q] = twoNeighbours(), heard = listen(), words = [...GOSSIP.morning, ...GOSSIP.morning_m, ...GOSSIP.morning_f, ...GOSSIP.afternoon, ...GOSSIP.night].map((w) => w.en);
+  const court = placed.find((o) => o.type === "court" && inBarrio("Restrepo", o));
+  const [p, q] = twoNeighbours({ c: Math.floor(court.x / 32), r: Math.floor(court.y / 32) }), heard = listen(), words = [...GOSSIP.morning, ...GOSSIP.morning_m, ...GOSSIP.morning_f, ...GOSSIP.afternoon, ...GOSSIP.night].map((w) => w.en);
   citizens.keep(p, p.x, p.y, 0.5, 2, HABIT.POST); citizens.keep(q, p.x, p.y, 3, 2, HABIT.BEAT);
   let hello = null;
   assert.ok(until(() => (hello = heard.find((h) => words.includes(h.text))), 9000), "no greeting");
@@ -2126,6 +2129,11 @@ test("a neighbour who passes near him says good morning", async () => {
   written.length = 0;
   step();
   assert.ok(written.includes(hello.text), "not painted");
+  const [a, b] = twoNeighbours();
+  assert.ok(inBarrio("Centro", a));
+  citizens.keep(a, a.x, a.y, 0.5, 2, HABIT.POST); citizens.keep(b, a.x, a.y, 3, 2, HABIT.BEAT);
+  step(150); // what was being said
+  assert.equal(until(() => city.company.said.some((s) => s.on && s.as === "greet"), 3000), false, "a greeting downtown");
 });
 
 test("leaving a fight he runs at once: his foe comes after him with no guard up", async () => {
@@ -2139,10 +2147,10 @@ test("leaving a fight he runs at once: his foe comes after him with no guard up"
   assert.ok(fight.provoke(p));
   step(5);
   assert.deepEqual([fight.foe === p, p.pose, fight.pursued], [true, POSE.GUARD, false]);
-  const from = me.x;
-  hold(1, 0);
+  const from = me.x, off = Math.sign(me.x - p.x);
+  hold(off, 0);
   step(60); // a second: half of what a run takes to begin otherwise
   hold(0, 0);
   assert.ok(fight.pursued && p.pose === POSE.NONE, `pose ${p.pose}`);
-  assert.ok(me.x - from > 75, `${me.x - from} units: walking it is 60`);
+  assert.ok((me.x - from) * off > 75, `${me.x - from} units: walking it is 60`);
 });

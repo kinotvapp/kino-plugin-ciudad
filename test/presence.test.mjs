@@ -904,7 +904,7 @@ test("the timetable gets a share of each frame: more on the first day, far more 
   assert.deepEqual(g.asked.step, [400, 4000, 200, 5]);
 });
 
-test("whoever is behind hurries, and runs when it is a lot", () => {
+test("whoever is behind hurries, but does not run however late", () => {
   const days = { 7: toWork(7, 1, 92, 120) }, g = world(days);
   g.run(3000);
   const p = g.find(7);
@@ -918,7 +918,7 @@ test("whoever is behind hurries, and runs when it is a lot", () => {
   g.run(30000);
   g.citizens.release(p);
   g.run(1000);
-  assert.equal(p.haste, 2);
+  assert.equal(p.haste, 1.5);
   const x = p.x;
   g.run(1000);
   assert.ok(p.x - x > p.pace * 1.2, `${p.x - x} of ${p.pace}`);
@@ -1111,7 +1111,7 @@ test("each about what they came for: by the door, at the park, running; never st
     assert.equal(g.kinds[r * COLS + c], WALK);
   } });
   assert.deepEqual([1, 2, 3, 4].map((id) => g.find(id)?.habit), [HABIT.PORCH, HABIT.TOUR, HABIT.LAPS, HABIT.DANCE]);
-  assert.equal(g.find(3).brisk, 2);
+  assert.equal(g.find(3).brisk, 1.7);
   assert.ok(spots[2].size >= 4, `${spots[2].size} places seen`);
   assert.ok(g.run(25000, () => !g.find(1)) > 0, "does not go in when it is time");
   assert.deepEqual(g.bad, []);
@@ -1132,7 +1132,7 @@ test("sent somewhere from the middle of a lap they walk at their own pace, with 
   const g = world({ 3: [stage("like", PARK, -5, 20, { key: "running" }), walk(PARK, house(60), 20), indoors("home", house(60), 60, 1e6)] });
   g.presence.update(20, g.ms, g.area, g.view); g.presence.fill(g.area, g.view);
   g.run(12000);
-  assert.deepEqual([g.find(3).habit, g.find(3).haste], [HABIT.LAPS, 2]);
+  assert.deepEqual([g.find(3).habit, g.find(3).haste], [HABIT.LAPS, 1.7]);
   assert.ok(g.run(20000, () => !!g.find(3)?.way) > 0, "runs on for ever");
   const p = g.find(3);
   assert.deepEqual([p.habit, p.haste, p.goal, p.sway < 1], [0, 1, -1, true]);

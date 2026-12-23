@@ -14,7 +14,7 @@ const { WALK, CROSS } = KIND;
 
 const DAY = 1440000, UNIT_MS = 12.5; // of the timetable, for each unit of a way
 const HURRY = 2, UNSEEN_HURRY = 4; // how much faster own time runs when it is behind: at a place on the street, out of sight
-const LATE_MS = 15000, HASTE = 1.5, VERY_LATE_MS = 40000, RUN = 2; // behind by more than this they walk so much faster, as Kino walks; then they run. The timetable counts twice their pace
+const LATE_MS = 15000, HASTE = 1.5; // behind by more than this they walk so much faster, as Kino walks; nobody runs for it: it looks like running from nothing. The timetable counts twice their pace
 const TICK_MS = 100, ASK_MS = 250; // between two looks at who may come, and two questions of who is near
 const AHEAD = 192; // units past the area for which their stage and their way are got ready
 const STAGES = 2, STATES = 250; // stages looked up and cells searched in a frame, for those here
@@ -258,7 +258,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
         const done = ways.distanceAt(p.way, cellOf(p.x, p.y));
         if (done >= 0) r.at = s.to - (p.way.length - done) * UNIT_MS;
         const late = now - r.at - r.ahead;
-        p.haste = late > VERY_LATE_MS ? RUN : late > LATE_MS ? HASTE : 1;
+        p.haste = late > LATE_MS ? HASTE : 1;
       }
       if (tick && walks(s) && !r.stray && r.spot.moved && walkable(p.x, p.y) && nextTo(p, r.spot, 3)) return arrived(r); // there: not first into the lane
       // At a door they go in; elsewhere, where others stand already, near enough will do.

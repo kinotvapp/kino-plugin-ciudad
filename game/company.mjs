@@ -19,7 +19,7 @@ const STILL_MS = 12000; // nobody on the screen has talked for so long: one goes
 const HEARD = 160, FEWEST = 4, SPREAD = 6; // u from Kino, of a couple on their way; syllables a turn, 4 to 9
 const TURN_MIN = 300, TURN_MORE = 901, PAUSE = 1000, PAUSE_MORE = 2001, REST = 6000, REST_LONGER = 4001, EVERY = 6; // ms between turns; of a couple on their way, one turn in EVERY followed by a rest
 const PHRASE_IN = 3, BUBBLE_MS = 5000, SHOWN_MS = 1800;
-const PASSING = 40, GREET_MS = 12000, NOD_MS = 500, ANSWER_MS = 600;
+const PASSING = 40, GREET_MS = 40000, GREET_AGAIN_MS = 300000, STRANGERS = 5, NOD_MS = 500, ANSWER_MS = 600;
 const WITNESS = 130, QUIET_MS = 15000, SOONEST = 300, LATEST = 1900; // u; without another blow so long, the next one is another fight; ms after it
 const TOP = 6; // the highest a bubble goes: its hop stays on screen
 const BUSY = new Set([HABIT.LAPS, HABIT.DANCE]);
@@ -52,10 +52,10 @@ export const PHRASES = {
 
 /**
  * citizens: citizens.mjs's. words: PHRASES in the player's language. placer: a createBubbles shared with others. hour(): 0 to 24. sexOf(id); knows(a, b):
- * neighbours, married or workmates; spare(id): how many ms they can stand about (presence.mjs); fit(p): has nothing else to do or to say; visible(p): on the
+ * neighbours, married or workmates; homely(p): is this a neighbourhood where people greet as they pass, or do they go about their business? spare(id): how many ms they can stand about (presence.mjs); fit(p): has nothing else to do or to say; visible(p): on the
  * screen. say(text, id, as) -> will it be heard: a phrase or a number of syllables, as "chat", "greet" or "event"; speaking(id): still being heard; hush(id).
  */
-export function createCompany({ citizens, words, placer = null, seed = 1, hour, sexOf, knows, spare = () => Infinity, fit = () => true, visible = () => true, say = () => true, speaking = () => false, hush = () => {} }) {
+export function createCompany({ citizens, words, placer = null, seed = 1, hour, sexOf, knows, homely = () => true, spare = () => Infinity, fit = () => true, visible = () => true, say = () => true, speaking = () => false, hush = () => {} }) {
   const dice = { rng: hash(seed, 0, 17) || 1 }, lists = { fight: words.fight, crash: words.crash };
   for (const sex of ["m", "f"]) {
     for (const part of ["morning", "afternoon", "night"]) lists[`${part} ${sex}`] = [...words[part], ...(words[`${part}_${sex}`] ?? [])];
@@ -187,7 +187,7 @@ export function createCompany({ citizens, words, placer = null, seed = 1, hour, 
   // ---- Greetings
   function greet(p, q) {
     greetAt = now;
-    greeted.set(pair(p, q), now + AGAIN_MS);
+    greeted.set(pair(p, q), now + GREET_AGAIN_MS);
     hail(p, q);
     if (random(dice) & 1) { answer.on = true; answer.p = q; answer.q = p; answer.idp = q.id; answer.idq = p.id; answer.at = now + ANSWER_MS; }
   }
@@ -198,12 +198,12 @@ export function createCompany({ citizens, words, placer = null, seed = 1, hour, 
     show(p, text, "greet");
   }
 
-  // One of two who pass by each other: whoever is not going to stop. sure: they would have had something to say.
+  // One of two who pass by each other: whoever is not going to stop. sure: those who know each other would have had something to say.
   function pass(p, q, sure) {
     const key = pair(p, q);
-    if (now - greetAt < GREET_MS || !over(greeted, key) || met.get(key) > now || !roomFor()) return;
-    greeted.set(key, now + AGAIN_MS);
-    if (!sure && random(dice) & 1) return;
+    if (!homely(p) || now - greetAt < GREET_MS || !over(greeted, key) || met.get(key) > now || !roomFor()) return;
+    greeted.set(key, now + GREET_AGAIN_MS);
+    if (knows(p.id, q.id) ? !sure && random(dice) & 1 : random(dice) % STRANGERS) return; // hardly anybody greets a stranger
     if (p.move === 1) greet(p, q); else greet(q, p);
   }
 
@@ -220,7 +220,7 @@ export function createCompany({ citizens, words, placer = null, seed = 1, hour, 
       for (let j = 0; j < i; j++) {
         const q = citizens.at(j);
         if ((screen[i] & screen[j]) !== seen || !near(p, q, PLACE) || !free(q)) continue;
-        const place = staying(p) && staying(q), meets = !place && near(p, q, MEET) && p.mate !== q && stops(p) && stops(q) && !mated(p) && !mated(q) && (seen || knows(p.id, q.id));
+        const place = staying(p) && staying(q), meets = !place && near(p, q, MEET) && p.mate !== q && stops(p) && stops(q) && !mated(p) && !mated(q) && ((seen && homely(p)) || knows(p.id, q.id));
         if (place) atPlace(p, q, seen === 1); else if (meets) onTheWay(p, q, seen === 1);
         if (chatOf(p)) break;
         if (seen && calm && p.mate !== q && (p.move === 1 || q.move === 1) && near(p, q, PASSING) && visible(p) && visible(q)) pass(p, q, (meets && p.move === 1 && q.move === 1) || now - talkedAt >= STILL_MS);
