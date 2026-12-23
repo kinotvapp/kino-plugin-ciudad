@@ -71,19 +71,20 @@ test("walls: a 14 high box and a solid each", () => {
 });
 
 test("patio and court are flat decals near the ground, the lines above the court", () => {
-  const s = scene(obj("patio", 0, 0, 64, 64, { surface: "earth" }), obj("court", 100, 100, 288, 192));
-  const [patio, court, ...lines] = s.decals;
-  assert.deepEqual([...rect(patio), patio.uv], [0, 0, 64, 64, atlas.patios.earth]);
-  assert.deepEqual([...rect(court), court.uv], [100, 100, 388, 292, atlas.court]);
+  const s = scene(obj("patio", 0, 0, 32, 32, { surface: "earth" }), obj("court", 100, 100, 288, 192));
+  const [patio, ...rest] = s.decals, turf = rest.filter((d) => d.uv === atlas.court), lines = rest.filter((d) => d.uv !== atlas.court), court = turf[0];
+  assert.deepEqual([...rect(patio), patio.uv], [0, 0, 32, 32, atlas.patios.earth]);
+  assert.equal(turf.length, 54); // a cell each, or its grain would be blown up
+  assert.deepEqual([rect(court), rect(turf.at(-1))], [[100, 100, 132, 132], [356, 260, 388, 292]]);
   assert.equal(lines.length, 5);
   for (const l of lines) { assert.equal(l.uv, atlas.line); assert.ok(l.z > court.z && l.z < 1); assert.ok(l.x0 >= 100 && l.x1 <= 388 && l.y0 >= 100 && l.y1 <= 292); } // below the ground shadows
   assert.ok(lines.some((l) => l.x0 === 243 && l.x1 === 245), "halfway line across the long side");
 });
 
 test("asphalt and soil patios; a stripe is a white decal just above them", () => {
-  const s = scene(obj("patio", 0, 0, 32, 32, { surface: "asphalt" }), obj("patio", 64, 0, 64, 64, { surface: "soil" }), obj("stripe", 10, 8, 2, 40));
+  const s = scene(obj("patio", 0, 0, 32, 32, { surface: "asphalt" }), obj("patio", 64, 0, 32, 32, { surface: "soil" }), obj("stripe", 10, 8, 2, 40));
   const [a, b, line] = s.decals;
-  assert.deepEqual([a.uv, b.uv], [atlas.groundAt(0, 0, 0), atlas.patios.soil]);
+  assert.deepEqual([a.uv, b.uv], [atlas.groundAt(0, 0, 0), atlas.patios.soil]); // a painted patio takes its whole cell
   assert.deepEqual([...rect(line), line.uv], [10, 8, 12, 48, atlas.line]);
   assert.ok(line.z > a.z && line.z < 2);
   assert.deepEqual(s.solids, []);
@@ -384,10 +385,12 @@ test("yard wall, statue base and flag", () => {
   assert.equal(town(obj("wall", 0, 0, 96, 6)).boxes[0].top, atlas.fence, "other walls stay brick");
 });
 
-test("cobble and slab covers: a quarter turn per cell by position, slab above cobble", () => {
-  const s = town(obj("cover", 0, 0, 320, 320, { surface: "cobble" }), obj("cover", 0, 0, 64, 32, { surface: "slab" }));
-  assert.equal(s.decals.length, 102);
-  assert.equal(new Set(s.decals.slice(0, 100).map((d) => String(d.quad[0].slice(3)))).size, 4);
+test("cobble and slab covers: a quarter turn per cell by position for the flags, none for the photographed cobbles, slab above cobble", () => {
+  const s = town(obj("cover", 0, 0, 320, 320, { surface: "cobble" }), obj("cover", 0, 0, 320, 32, { surface: "slab" }));
+  assert.equal(s.decals.length, 110);
+  const turns = (list) => new Set(list.map((d) => String(d.quad[0].slice(3)))).size;
+  assert.equal(turns(s.decals.slice(0, 100)), 1);
+  assert.ok(turns(s.decals.slice(100)) > 1);
   for (const d of s.decals) { assert.ok(area(d.quad) > 0); assert.equal(area(d.quad.map((q) => q.slice(3))), 1, "turned, never mirrored"); }
   assert.ok(s.decals[100].z - s.decals[0].z >= 0.1);
 });

@@ -50,7 +50,12 @@ export function civicScene(objects, atlas, { tile, floorH }) {
     } else if (part === "yard" && type === "school") {
       each(o, (i, j) => flat(i, j, i + tile, j + tile, 0.3, atlas.covers.cement));
       const cw = Math.min(w - 12, 128), ch = Math.min(h - 12, 80), x0 = x + (w - cw) / 2, y0 = y + (h - ch) / 2, x1 = x0 + cw, y1 = y0 + ch;
-      flat(x0, y0, x1, y1, 0.6, atlas.court);
+      // a cell's turf at a time, or it would be stretched
+      const { u0, v0, u1, v1 } = atlas.court;
+      for (let j = y0; j < y1; j += tile) for (let i = x0; i < x1; i += tile) {
+        const p = Math.min(i + tile, x1), q = Math.min(j + tile, y1);
+        flat(i, j, p, q, 0.6, p - i === tile && q - j === tile ? atlas.court : { u0, v0, u1: u0 + (u1 - u0) * (p - i) / tile, v1: v0 + (v1 - v0) * (q - j) / tile });
+      }
       const line = (a, b, c, d) => flat(a, b, c, d, 0.9, atlas.line);
       line(x0, y0, x1, y0 + 2); line(x0, y1 - 2, x1, y1); line(x0, y0 + 2, x0 + 2, y1 - 2); line(x1 - 2, y0 + 2, x1, y1 - 2);
       line(x0 + cw / 2 - 1, y0 + 2, x0 + cw / 2 + 1, y1 - 2);
