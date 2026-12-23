@@ -5,7 +5,7 @@ import { PROPS } from "../game/props.mjs";
 
 // id: variants, size in world units, axis the size refers to
 const PLAN = {
-  tree: [3, 64, "w"], "tree-small": [3, 44, "w"], bush: [4, 26, "w"], pot: [1, 14, "w"], clothesline: [3, 46, "w"],
+  tree: [3, 64, "w"], "tree-small": [3, 44, "w"], bush: [12, 26, "w"], pot: [1, 14, "w"], clothesline: [3, 46, "w"],
   tank: [2, 22, "w"], doghouse: [3, 22, "w"], table: [2, 34, "w"], bin: [2, 14, "w"], bench: [1, 30, "w"],
   bike: [3, 20, "h"], slide: [1, 48, "h"], swing: [1, 50, "w"], goal: [1, 56, "w"],
   fountain: [1, 72, "w"], statue: [2, 44, "w"], cart: [3, 34, "w"], parasol: [3, 46, "w"], pigeons: [1, 24, "w"],
@@ -72,7 +72,7 @@ test("the lamp's solid is the post base only, right of centre", () => {
   assert.ok(solid.dx > 0 && solid.w < w / 2 && solid.h < h / 4);
 });
 
-test("the street lamp is the lamp, as drawn and mirrored", () => {
+test("the street lamp stands in the lamp's box, both ways", () => {
   assert.deepEqual([PROPS.streetlamp.w, PROPS.streetlamp.h], [PROPS.lamp.w, PROPS.lamp.h]);
   const [a, b, c] = [...PROPS.streetlamp.cells, ...PROPS.lamp.cells].map((q) => [q.u1 - q.u0, q.v1 - q.v0]);
   assert.deepEqual([a, b], [c, c]);

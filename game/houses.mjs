@@ -175,7 +175,9 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         flat(x - w / 2, y0, x + w / 2, y0 + h, PLATE_Z, s.uv);
       });
     } else if (type !== "pigeons" && Object.hasOwn(PROPS, type)) { // the pigeons are alive: pigeons.mjs
-      const d = PROPS[type], px = d.cells[(p.variant ?? 0) % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;
+      // The map knows four bushes: the place says which of the sheet's three rows of them, always the same one.
+      const k = (p.variant ?? 0) + (type === "bush" ? 4 * (hash(x | 0, y | 0, 9) * 3 | 0) : 0);
+      const d = PROPS[type], px = d.cells[k % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;
       // Ground props share one height above the walls: their art never overlaps, and one low height keeps the art over
       // its footprint. Pots and bikes stand on sidewalks: under the people (z 4 up). Roof props clear the roof details (14).
       const z = p.z !== undefined ? p.z + 15 : type === "pot" || type === "bike" ? 3 : type === "duck" ? DUCK_Z : 16;
