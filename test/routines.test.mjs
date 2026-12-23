@@ -336,6 +336,8 @@ test("no way at all (a car left across a door): the walk has no way, and whoever
   told.dayOf(p, 2);
   shut = true;
   assert.equal(told.wayOf(p, s), null);
+  const [q, home] = people.flatMap((q) => weeks.get(q.id)[2].filter((x) => x.what === "way" && x.trip.back).slice(0, 1).map((x) => [q, x]))[0]; // back by the way they came: turned round
+  assert.equal(told.wayOf(q, home), null);
   change = { what: "robbed", at: s.from + 2 * MIN };
   const after = told.dayOf(p, 2).find((x) => x.what === "way" && x.from === s.from);
   assert.deepEqual([after.place.x, after.place.y], [s.start.x, s.start.y]);
