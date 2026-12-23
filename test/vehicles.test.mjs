@@ -1,4 +1,4 @@
-import { PETS, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, UNIFORMS } from "../game/looks.mjs";
+import { BODY, DYES, LOOKS, PETS, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, UNIFORMS } from "../game/looks.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -91,10 +91,28 @@ function assertCell(img, cx, cy, label, size = 64) {
   assert.ok(top > 0 && left > 0 && right < size - 1, `${label} touches a border`);
 }
 
-test("people.png holds the citizens' fight cells from 608", () => {
+test("people.png holds twenty cells a person, walking and fighting", () => {
   const img = decode("people.png");
-  assert.deepEqual([img.w, img.h], [4096, PEOPLE_ROWS * PEOPLE_CELL]);
-  for (let i = 608; i < 608 + 60 * 10; i++) assertPerson(img, i, `people cell ${i}`);
+  assert.deepEqual([img.w, img.h], [PEOPLE_COLS * PEOPLE_CELL, PEOPLE_ROWS * PEOPLE_CELL]);
+  for (let i = 0; i < 9 * 20; i++) assertPerson(img, i, `person cell ${i}`);
+});
+
+test("every look is one of nine persons, in colours of its own; the dye covers nothing outside them", () => {
+  const img = decode("people.png"), dye = decode("people-dye.png");
+  assert.deepEqual([dye.w, dye.h], [img.w, img.h]);
+  assert.equal(BODY.length, LOOKS.length);
+  assert.deepEqual([...new Set(BODY)].sort((a, b) => a - b), [0, 20, 40, 60, 80, 100, 120, 140, 160]);
+  assert.equal(new Set(BODY.map((first, look) => `${first} ${DYES.slice(look * 16, look * 16 + 16)}`)).size, LOOKS.length);
+  assert.equal(DYES.length, (LOOKS.length + UNIFORMS.length) * 16);
+  LOOKS.forEach((l, look) => { // the alpha tells the shader which colours are very light (make_citizens.py lightness())
+    const [skin, top] = [DYES[look * 16 + 3], DYES[look * 16 + 11]];
+    assert.ok(skin === 0 && (l.top === "white" ? top === 255 : l.top === "yellow" ? top > 0 && top < 255 : top === 0), `look ${look}: ${l.top} ${top}`);
+  });
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+    if (img.at(x, y)) continue;
+    const c = dye.rgb(x, y);
+    if (c[0] || c[1] || c[2] || dye.at(x, y) !== 255) assert.fail(`dye without a figure at ${x}, ${y}`);
+  }
 });
 
 const assertPerson = (img, i, label) => assertCell(img, i % PEOPLE_COLS, Math.floor(i / PEOPLE_COLS), label, PEOPLE_CELL);
@@ -114,7 +132,7 @@ function aside(img, stand, i) {
 
 test("a citizen's head and chest keep their place as they step", () => {
   const img = decode("people.png");
-  for (let i = 0; i < 600; i += 2) {
+  for (let i = 0; i < 9 * 20; i += i % 20 === 8 ? 12 : 2) {
     assertPerson(img, i, `walking cell ${i}`);
     assertPerson(img, i + 1, `walking cell ${i + 1}`);
     assert.ok(Math.abs(aside(img, i, i + 1)) <= 2, `cell ${i + 1}: ${aside(img, i, i + 1)} px aside`);
@@ -171,13 +189,13 @@ test("the eight signs: 32x38 cells with a gutter in the block at x 896, y 0, fil
   }
 });
 
-test("dogs and cats: five coats each, eleven cells a coat, in people.png after the fight cells", () => {
+test("dogs and cats: five coats each, eleven cells a coat, in people.png after the police", () => {
   assert.deepEqual(Object.keys(PETS.dog), ["brown", "black", "spotted", "golden", "grey"]);
   assert.deepEqual(Object.keys(PETS.cat), ["grey", "orange", "black", "spotted", "siamese"]);
   const img = decode("people.png"), used = new Set();
   for (const [kind, coats] of Object.entries(PETS)) for (const [name, first] of Object.entries(coats)) for (let k = 0; k < 11; k++) {
     const i = first + k;
-    assert.ok(i >= 1216 && i < 1344, `${kind} ${name} ${k} at ${i}`);
+    assert.ok(i >= 224 && i < 334, `${kind} ${name} ${k} at ${i}`);
     used.add(i);
     assertPerson(img, i, `${kind} ${name} ${k}`);
   }

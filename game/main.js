@@ -9,6 +9,7 @@ import { t, kinoTheme } from "./kit/text.mjs";
 import { fpsMeter } from "./kit/debug.mjs";
 import { cameraFx } from "./kit/fx.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
+import { buildShadows } from "./kit/td-shadow.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, liveZ, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
@@ -20,6 +21,7 @@ import { shopBoxes, pumpCells } from "./shops.mjs";
 import { cinemaScene } from "./cinema.mjs";
 import { houseScene } from "./houses.mjs";
 import { createCanopy } from "./canopy.mjs";
+import { createBehind } from "./behind.mjs";
 import { PROPS } from "./props.mjs";
 import { createWalker, dirIndex } from "./walker.mjs";
 import { solidGrid, withRects, moveBox, boxSolid, isSolidCell, touchesSolid, coverOf } from "./collide.mjs";
@@ -31,7 +33,7 @@ import { buildSignals } from "./signals.mjs";
 import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicles.mjs";
 import { createFootball, goalSolids } from "./football.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
-import { PETS, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS } from "./looks.mjs";
+import { DYES, PETS, PEOPLE_COLS, PEOPLE_ROWS } from "./looks.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
@@ -66,6 +68,7 @@ import { createTalking } from "./talking.mjs";
 import { createFilms } from "./films.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { createLights } from "./lights.mjs";
+import { createSun, sunAt, windowsLit } from "./sun.mjs";
 import { createTransit } from "./transit.mjs";
 import { createInWay } from "./in-way.mjs";
 import { createBusway } from "./busway.mjs";
@@ -104,6 +107,7 @@ const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
   metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
+const CAR_H = { car: 13, moto: 12, heavy: 24 }, BUS_H = 26; // for their shadows
 const FALLEN = Math.atan2(157, 86); // how far the drawing of the bike on its side is turned from facing up
 // How fast some are played, so higher or lower.
 const WEIGHT = { car: 1, moto: 1.3, heavy: 0.75 }; // of a crash
@@ -117,7 +121,7 @@ const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
 const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() - view.offsetX) / view.scale, y: (cy * dpr() - view.offsetY) / view.scale }) });
-const assets = await loadAssets({ images: { sheet: "sprites/sheet.png", kino: "sprites/kino.png", people: "sprites/people.png", props: "sprites/props.png", ground: "sprites/ground.png", roofs: "sprites/roofs.png", fist: "sprites/fist.png", rob: "sprites/rob.png", wheel: "sprites/wheel.png", getout: "sprites/getout.png" } });
+const assets = await loadAssets({ images: { sheet: "sprites/sheet.png", kino: "sprites/kino.png", people: "sprites/people.png", dye: "sprites/people-dye.png", props: "sprites/props.png", ground: "sprites/ground.png", roofs: "sprites/roofs.png", fist: "sprites/fist.png", rob: "sprites/rob.png", wheel: "sprites/wheel.png", getout: "sprites/getout.png" } });
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
 for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)
@@ -170,7 +174,8 @@ const play = (() => {
   let keptHeat = 0;
   const HEAT = "ciudad.police", saveHeat = () => { const h = city?.police.heat ?? keptHeat; if (h !== keptHeat) { keptHeat = h; storage.set(HEAT, String(h)).catch(() => {}); } };
   kino.app.onPause?.(() => saveAll(true));
-  const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
+  const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler({ max: Math.max(1, Math.min(2, dpr())) }), cam = { x: 0, y: 0, w: 0, h: 0 };
+  const sun = createSun();
   const motor = { hz: 0, cut: 0, gain: 0 };
   let hornMs = 0, brakeMs = 0; // until his horn, and his brakes, are heard again
   let sinceTidy = 0, sunk = null; // sunk: the vehicle he has driven into the lake, while it goes under
@@ -246,8 +251,8 @@ const play = (() => {
   }
   const stick = joystick({ pointers: P, side: "left", viewW: () => view.viewW, radius: 48 });
 
-  // The screen has more pixels than the page: up to twice as many a side are drawn; at its lowest the scaler is back at the page's.
-  const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale * Math.min(2, dpr()));
+  // The screen has more pixels than the page: up to twice as many a side are drawn, fewer on a slow device.
+  const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
   kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); uiDirty = true; refill = true; });
 
   let started = false, wanted = Number(PREVIEW.get("police")) || 0;
@@ -260,19 +265,22 @@ const play = (() => {
     const atlas = paintAtlas(atlasCtx, 1024, 2048, 2048, assets.images.roofs);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setHero(assets.images.kino, 16, 8); gl.setPeople(assets.images.people, 4096 / PEOPLE_CELL, PEOPLE_ROWS);
+    gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setHero(assets.images.kino, 16, 8); gl.setPeople(assets.images.people, assets.images.dye, DYES, PEOPLE_COLS, PEOPLE_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     const lanes = buildLanes(map.cols, map.rows, laneRoad(map), busways(map));
     // A light at every junction; crosswalks (ground id 3) put the stop line before them.
     const signals = buildSignals(lanes, map.cols, map.rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
     const marks = groundScene({ cols: map.cols, rows: map.rows, tile: TILE, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r), objects: map.objects,
       stops: signals.junctions.flatMap((J) => J.approaches.flatMap((a) => a.stopNodes.map((i) => lanes.nodes[i]))) });
-    gl.upload(buildChunks({
+    const fronts = shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
+    const behind = createBehind([...fronts, ...barrio.boxes, ...cinema.boxes, ...barrio.gables], (c, r) => map.tileAt("buildings", c, r)?.properties.floors ?? 0, { tile: TILE, floorH: FLOOR_H });
+    const mesh = {
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
-      boxes: [...shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), ...barrio.boxes, ...stations.boxes, ...cinema.boxes], gables: barrio.gables, decals: barrio.decals.concat(stations.decals, cinema.decals, marks), groundShade,
+      boxes: [...fronts, ...barrio.boxes, ...stations.boxes, ...cinema.boxes], gables: barrio.gables, decals: barrio.decals.concat(stations.decals, cinema.decals, marks), groundShade,
       groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? atlas.groundAt(g.id, c, r) : null; },
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r), ...cinema.cells.get(`${c},${r}`) }; },
-    }));
+    };
+    gl.upload(buildChunks(mesh), buildShadows({ ...mesh, casts: barrio.casts }));
     resize();
     // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not
     // the water tile (id 4): he can walk into the lake, and falls in (water.mjs).
@@ -346,7 +354,7 @@ const play = (() => {
     const busway = createBusway({ lines: transit.lines, width: BUS.width });
     const standing = createStanding({ parked, grid, kinds: walk, traffic, onWay: busway.on, driven: () => (driving.on ? driving.uid : null), lists: [vehicles, lit], tile: TILE });
     traffic.setParked(standing.list);
-    citizens.limit = Math.round(MAX_CITIZENS * scaler.scale);
+    citizens.limit = Math.round(MAX_CITIZENS * Math.min(1, scaler.scale));
     // Pigeons stand on open ground: not solid, not road (ids 0, 3), not water (id 4). Sampled once: tileAt allocates.
     const open = new Uint8Array(cols * rows);
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -443,7 +451,7 @@ const play = (() => {
     const policeHud = createPoliceHud({ police, pointers: P, choose: answered }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, area, cars: traffic.cars };
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me });
-    city = { hides: stations.hides, under: stations.under, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.pill = createStreetPill({ places });
     city.cast = createStoryCast({ citizens, summon: presence.summon, story });
   }
@@ -620,6 +628,13 @@ const play = (() => {
       if (!city || !cam.w) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads (cam is set by update)
       const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
       meter.drawStart();
+      // What a slow device goes without once it draws no more than the page's pixels, in this order (res-scale.mjs): the shadows of what moves, the wear of the ground, the lit windows, the shadows of the city.
+      const hour = lightHour(), { spare } = scaler;
+      sunAt(hour, sun);
+      gl.sun(sun, spare < 4, spare < 1);
+      gl.wear(spare < 2);
+      gl.windows(spare < 3 ? windowsLit(hour) : 0);
+      const contact = spare < 1 ? 1 - 0.65 * sun.strength : 1; // under their feet, fainter the more the sun lays their shadow
       gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV, lift); // the eye stays over Kino: no roof leans over the two who talk
       // Sprite batch holds 192: cars + pigeons come first in the budget, lights only get what is left (a bar may drop).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
@@ -663,7 +678,7 @@ const play = (() => {
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
       // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
       const hidden = city.ride.aboard || city.driving.on || health.blink && !city.dip.sinking && !city.fight.foe;
-      if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
+      if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH, contact);
       const order = city.citizens.order(kinoState), { pets } = city;
       farToNear(queue, order, pets.list, pets.count);
       for (let i = 0; i < queue.length; i++) { // far to near: the later one covers
@@ -671,15 +686,15 @@ const play = (() => {
         if (p === kinoState) continue; // Kino is in the sprite batch
         if (p.kind) { // a dog or a cat: in the same batch, at a standing person's height
           const k = p.kind === "cat" ? 0.36 : 0.48;
-          gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4);
+          gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4, contact);
           const n = PETS[p.kind][p.coat] + poseOf(p), flip = p.mirror && (p.sit ? p.view !== 0 : p.view === 1);
           gl.person(p.x, p.y, 4, size, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, flip, LEAN);
           continue;
         }
         duty.onDuty = city.onDuty(p.id);
-        const { cell: n, mirror } = dutyCell(p, duty, worn), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
-        if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH);
-        gl.person(p.x, p.y, p.z - 8, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, LEAN);
+        const { cell: n, mirror, dye } = dutyCell(p, duty, worn), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
+        if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH, contact);
+        gl.person(p.x, p.y, p.z - 8, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN, dye);
       }
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
@@ -714,7 +729,7 @@ const play = (() => {
       // What he stands behind is drawn again over him, the crowns of trees see-through. Also while he blinks.
       const fountain = [0, 2, 1, 2][(city.clock / 180 | 0) % 4]; // low, full, tall, full
       if (afloat === 1 && !city.ride.aboard && !city.ride.away && !city.movies.away && !city.driving.on) city.canopy.draw(gl, x, y, size, fountain);
-      city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, city.lit, x, y, city.ride.aboard || city.driving.on ? 0 : size * afloat, vis, signals, clock);
+      city.night.draw(gl, hour, camX, camY, cam.w, cam.h, city.lit, x, y, city.ride.aboard || city.driving.on ? 0 : size * afloat, vis, signals, clock);
       gl.phase(fountain);
       gl.draw();
       meter.drawEnd();
@@ -876,13 +891,15 @@ const play = (() => {
   function drawKino(x, y, size) {
     const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : city.purse.bending ? POSE.GUARD : fight.pose, dir = state.dir;
     const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
-    gl.hero(x, y, 12, size, size, pose === POSE.NONE ? state.frame : FIGHT_COL[pose], dir, shade, city.under(x, y, size));
+    gl.hero(x, y, 12, size, size, pose === POSE.NONE ? state.frame : FIGHT_COL[pose], dir, shade,
+      city.under(x, y, size) ? y - size / 2 : city.behind(x, y, cam.x + shake.offsetX, cam.y + shake.offsetY - lift, camZ), pose === POSE.DOWN || city.dip.sinking);
   }
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.
   // cell: its drawing, if it is to be another (Kino on the motorbike).
   function drawCar(car, cell) {
     const v = car.vehicle, look = city.carhits.look(car), u = cell ?? cellFor(v, look, car.empty), { dx = 0, width = v.width, length = v.length } = u, { zoom = 1 } = v;
     const plain = look.dents && !v.dented; // no drawing of its dents (the small bus, the motorbike): darker
+    if (!car.fade) gl.cast(car.x, car.y, v.width * 0.9, v.length * 0.94, car.angle, u === v.fallen ? 5 : CAR_H[v.kind]);
     gl.quad(car.x + Math.cos(car.angle) * dx, car.y + Math.sin(car.angle) * dx, 2, width * zoom, length * zoom, u.u0, u.v0, u.u1, u.v1, car.angle - (u === v.fallen ? FALLEN : 0), car.fade ? 4 + car.fade : plain ? 0.75 : 1); // 4: it dissolves
   }
   function drawEffect(u, x, y, z, k = 1) { gl.quad(x, y, z, u.w * k, u.h * k, u.u0, u.v0, u.u1, u.v1); }
@@ -905,7 +922,7 @@ const play = (() => {
     const { front, rear, bellows } = BUSES, half = b.vehicle.length / 2;
     part(b, (rear.length - front.length) / 2, bellows); part(b, half - front.length / 2, front); part(b, rear.length / 2 - half, rear);
   }
-  function part(b, along, u) { gl.quad(b.x + b.hx * along, b.y + b.hy * along, 2, u.width, u.length, u.u0, u.v0, u.u1, u.v1, b.angle); }
+  function part(b, along, u) { gl.cast(b.x + b.hx * along, b.y + b.hy * along, u.width * 0.94, u.length, b.angle, BUS_H); gl.quad(b.x + b.hx * along, b.y + b.hy * along, 2, u.width, u.length, u.u0, u.v0, u.u1, u.v1, b.angle); }
   // Birds face right in the sheet: mirrored by swapping u.
   function drawBird(b, size) {
     const u = PIGEON[b.cell];
@@ -922,10 +939,10 @@ const play = (() => {
     groundRect(out, cam.x, cam.y, z, FOV, kino.device.width / kino.device.height);
     out.x -= margin; out.y -= margin; out.w += 2 * margin; out.h += 2 * margin;
   }
-  // Real frame time feeds the HUD meter and the resolution governor (res-scale.mjs: steps of 0.25 between 0.5 and 1).
+  // Real frame time feeds the HUD meter and the resolution governor (res-scale.mjs).
   function frameTiming(ms) {
     if (ms <= 500) meter.frame(ms); // a load or pause gap is not render load
-    if (scaler.frame(ms)) { resize(); if (city) city.citizens.limit = Math.round(MAX_CITIZENS * scaler.scale); }
+    if (scaler.frame(ms)) { resize(); if (city) city.citizens.limit = Math.round(MAX_CITIZENS * Math.min(1, scaler.scale)); }
   }
   function drawHud() {
     meter.draw(ctx, 4, 28);

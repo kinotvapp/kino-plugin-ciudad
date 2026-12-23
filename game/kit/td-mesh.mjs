@@ -1,13 +1,19 @@
 // Chunked static city meshes for the top-down WebGL renderer (MIT, no dependencies).
-// Vertex = 6 floats: x, y, z, u, v, shade. Every face winds counter-clockwise around its outward normal in world
+// Vertex = 6 floats: x, y, z, u, v, shade + 8 * facing (0 flat; 1 to 4 a roof's slope to the north, east, south, west; 5 to 8 a wall):
+// the renderer lights each facing by the hour, and the shade is what is the piece's own. Every face winds counter-clockwise around its outward normal in world
 // space; lookDown mirrors the axes, so on screen camera-facing faces are clockwise (the renderer culls with frontFace CW).
 
-const ROOF = 1, SOUTH = 0.85, EAST_WEST = 0.7, NORTH = 0.55, PARAPET_IN = 0.6;
-const SLOPE_N = 0.75, SLOPE_S = 1, SLOPE_W = 0.72, SLOPE_E = 0.9, GABLE_BAND = 0.2;
+export const FACING = 8;
+/** The shade of a roof's slope that faces n, e, s or w. */
+export const SLOPES = { n: 1 + FACING, e: 1 + 2 * FACING, s: 1 + 3 * FACING, w: 1 + 4 * FACING };
+const NORTH = 1 + 5 * FACING, EAST = 1 + 6 * FACING, SOUTH = 1 + 7 * FACING, WEST = 1 + 8 * FACING;
+const ROOF = 1, EAST_WEST = 0, PARAPET_IN = 0.6, GABLE_BAND = 0.2; // EAST_WEST: whichever of the two the side runs along
+const across = (ay, by, s) => (s !== EAST_WEST ? s : ay > by ? EAST : WEST);
 const TINT_MIN = 0.9, TINT_RANGE = 0.16;
 // Roof details: [width, depth, height, props key]. The skylight may turn 90 degrees.
 const DETAILS = [[6, 6, 4, "metal"], [8, 8, 7, "tank"], [10, 6, 1, "glass"], [1, 1, 14, "dark"]];
 const EDGE_CLEAR = 4, INNER_CLEAR = 2;
+const QUAD = [0, 1, 2, 0, 2, 3];
 
 // Integer hash of a cell and a seed (deterministic, no state).
 function hash(c, r, seed) {
@@ -27,8 +33,9 @@ function hash(c, r, seed) {
  *  roof, wall }: two slopes and two triangular ends). `decals` ({ x0, y0, x1, y1, z, uv }) are upward quads; one with a `phase`
  *  is a chunk of its own, after the others, for the renderer to show in turn. Either
  *  list also takes a free `quad` (4 x [x, y, z, u, v], corners in the order of a flat quad) with its `shade`: the
- *  mitred corners of a court roof, turned cobbles. A `soft` one (such a quad, each corner with a shade of its own as a sixth number, 10 to 11) is blended by the renderer: they
- *  go in chunks of their own (`soft`), after the others, where they are.
+ *  mitred corners of a court roof, turned cobbles. A `soft` one (such a quad, each corner with how much of it shows, 0 to 1, as a sixth number) is blended by the renderer: they
+ *  go in chunks of their own (`soft`), after the others, where they are, row by row; those
+ *  that are `wear` come first in each, up to index `wear`, so that a slow device can leave them out.
  *  groundShade(x, y): how bright the ground is there; it also takes the decals on it that are of the ground's own texture (u over 1). */
 export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [], groundShade = () => ROOF }) {
   // Whole-map pass first, so parapets, tints and details agree across chunk borders.
@@ -56,7 +63,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
   for (let r0 = 0; r0 < rows; r0 += chunk) {
     for (let c0 = 0; c0 < cols; c0 += chunk) {
       const c1 = Math.min(c0 + chunk, cols), r1 = Math.min(r0 + chunk, rows);
-      const v = [], idx = [];
+      const v = [], idx = [], upper = [];
       let maxZ = 0;
       const vert = (x, y, z, u, w, s) => { v.push(x, y, z, u, w, s); };
       const quad = () => { const n = v.length / 6 - 4; idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
@@ -68,14 +75,18 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       };
       // Vertical rectangle on edge A->B from za to zb; its outward normal is up x (B - A) (A on the outside viewer's
       // right). The uv cell top (v0) sits at zb.
-      const side = (ax, ay, bx, by, za, zb, uv, s) => {
+      const side = (ax, ay, bx, by, za, zb, uv, to) => {
+        const s = across(ay, by, to);
         vert(ax, ay, za, uv.u1, uv.v1, s); vert(ax, ay, zb, uv.u1, uv.v0, s);
         vert(bx, by, zb, uv.u0, uv.v0, s); vert(bx, by, za, uv.u0, uv.v1, s);
         quad();
       };
       // Floors `from`..floors-1, one quad per floor.
       const wall = (ax, ay, bx, by, from, floors, uv, s) => {
-        for (let f = from; f < floors; f++) side(ax, ay, bx, by, f * floorH, f * floorH + floorH, uv, s);
+        for (let f = from; f < floors; f++) {
+          side(ax, ay, bx, by, f * floorH, f * floorH + floorH, uv, s);
+          if (f) upper.push(...idx.slice(-6));
+        }
       };
       // The same on the ground, each corner as bright as its place is.
       const ground = (x0, y0, x1, y1, z, uv) => {
@@ -105,7 +116,8 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       };
       // Triangular end as a quad with the apex twice (side()'s order). It samples only the wall cell's top band,
       // which is plain paint above the windows.
-      const end = (ax, ay, bx, by, z, h, uv, s) => {
+      const end = (ax, ay, bx, by, z, h, uv, to) => {
+        const s = across(ay, by, to);
         const mx = (ax + bx) / 2, my = (ay + by) / 2, um = (uv.u0 + uv.u1) / 2, vb = uv.v0 + (uv.v1 - uv.v0) * GABLE_BAND;
         vert(ax, ay, z, uv.u1, vb, s); vert(mx, my, z + h, um, uv.v0, s);
         vert(mx, my, z + h, um, uv.v0, s); vert(bx, by, z, uv.u0, vb, s);
@@ -116,7 +128,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
         const mid = (b0 + b1) / 2;
         for (let p = a0; p < a1; p += tile) {
           const q = Math.min(p + tile, a1);
-          for (const [from, to, rising, s] of [[b0, mid, true, turn ? SLOPE_W : SLOPE_N], [mid, b1, false, turn ? SLOPE_E : SLOPE_S]]) {
+          for (const [from, to, rising, s] of [[b0, mid, true, turn ? SLOPES.w : SLOPES.n], [mid, b1, false, turn ? SLOPES.e : SLOPES.s]]) {
             const zAt = (t) => z + h * (rising ? (t - from) / (to - from) : (to - t) / (to - from));
             for (let t = from; t < to; t += tile) {
               const e = Math.min(t + tile, to);
@@ -230,15 +242,21 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       chunks.push({
         x0: bx0, y0: by0, x1: bx1, y1: by1, maxZ,
         vertices: new Float32Array(v), indices: new Uint16Array(idx), tris: idx.length / 3,
+        upper: new Uint16Array(upper), // the walls over the ground floor, whose windows light up
       });
     }
   }
   const softBy = new Map();
-  for (const d of decals) if (d.soft) { const k = `${Math.floor((d.x0 + d.x1) / 2 / span)},${Math.floor((d.y0 + d.y1) / 2 / span)}`; (softBy.get(k) ?? softBy.set(k, []).get(k)).push(d); }
-  for (const list of softBy.values()) {
+  for (const d of decals) if (d.soft) { const k = at((d.y0 + d.y1) / 2, rows) * perRow + at((d.x0 + d.x1) / 2, cols); (softBy.get(k) ?? softBy.set(k, []).get(k)).push(d); }
+  for (const k of [...softBy.keys()].sort((a, b) => a - b)) {
+    const all = softBy.get(k), worn = all.filter((d) => d.wear), list = worn.concat(all.filter((d) => !d.wear));
     if (list.length > 16384) throw new Error("td-mesh: a soft chunk has more than 65536 vertices");
-    const c = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, maxZ: 0, soft: true, tris: list.length * 2,
-      vertices: new Float32Array(list.flatMap((d) => d.quad.flat())), indices: new Uint16Array(list.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k))) };
+    const c = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, maxZ: 0, soft: true, wear: worn.length * 6, tris: list.length * 2,
+      vertices: new Float32Array(list.length * 24), indices: new Uint16Array(list.length * 6) };
+    for (let i = 0, o = 0; i < list.length; i++) {
+      for (const p of list[i].quad) { c.vertices.set(p, o); o += 6; }
+      for (let k = 0; k < 6; k++) c.indices[6 * i + k] = 4 * i + QUAD[k];
+    }
     for (const d of list) { c.x0 = Math.min(c.x0, d.x0); c.y0 = Math.min(c.y0, d.y0); c.x1 = Math.max(c.x1, d.x1); c.y1 = Math.max(c.y1, d.y1); c.maxZ = Math.max(c.maxZ, d.z); }
     chunks.push(c);
   }

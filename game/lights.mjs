@@ -1,6 +1,7 @@
 // Day and night: the hour's colour, the map's lights in a grid, and the ones to draw each frame. Pure; only createLights allocates.
 import { MARQUEE_Z, cinemas } from "./cinema.mjs";
 import { LEANING, leanZ } from "./houses.mjs";
+import { createSun, sunAt } from "./sun.mjs";
 
 export const MAX_LIGHTS = 64; // the most seen, running past the busiest junctions
 const CELL = 512, FADE = 0.25; // FADE: the part of the reach over which the farthest lights go out
@@ -85,7 +86,7 @@ export function createLights(objects, PROPS) {
 
   // The nearest lights so far, nearest first; one more than are drawn, to know where to fade.
   const near = Array.from({ length: MAX_LIGHTS + 1 }, () => ({ d: 0, x: 0, y: 0, z: 0, w: 0, h: 0, r: 0, g: 0, b: 0, angle: 0, cone: 0 }));
-  const sky = [1, 1, 1], view = { x: 0, y: 0, w: 0, h: 0, camX: 0, camY: 0 };
+  const sun = createSun(), sky = [1, 1, 1], view = { x: 0, y: 0, w: 0, h: 0, camX: 0, camY: 0 };
   let n = 0, reach = 0;
   const offer = (x, y, z, w, h, r, g, b, angle = 0, cone = 0) => {
     const half = Math.max(w, h) / 2, d = Math.hypot(x - view.camX, y - view.camY);
@@ -120,7 +121,8 @@ export function createLights(objects, PROPS) {
     const h = wrap(hour), since = h < 12 ? h + 24 : h, r0 = 1 - sky[0], g0 = 1 - sky[1], b0 = 1 - sky[2];
     view.camX = camX; view.camY = camY; view.w = camW; view.h = camH; view.x = camX - camW / 2; view.y = camY - camH / 2;
     n = 0;
-    offer(kinoX, kinoY, 12, kinoSize * 2.6, kinoSize * 2.6, SCREEN[0], SCREEN[1], SCREEN[2]);
+    const k = 1 - sunAt(hour, sun).strength; // his screen does not show while the sun is out
+    if (k > 0) offer(kinoX, kinoY, 12, kinoSize * 2.6, kinoSize * 2.6, SCREEN[0] * k, SCREEN[1] * k, SCREEN[2] * k);
     for (let i = 0; i < cars.length; i++) if (cars[i].placed && !cars[i].inside && !cars[i].empty && !covered(cars[i])) car(cars[i], i, hour, clock);
     const c0 = Math.floor((view.x - 128) / CELL), c1 = Math.floor((view.x + view.w + 128) / CELL), r1 = Math.floor((view.y + view.h + 128) / CELL);
     for (let r = Math.floor((view.y - 128) / CELL); r <= r1; r++) for (let c = c0; c <= c1; c++) {

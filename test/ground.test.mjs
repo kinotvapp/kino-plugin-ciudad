@@ -79,8 +79,8 @@ test("the dirt at the foot of a wall leaves the doors clean, and fades beside th
   const foot = scene("######\n111111", [house]).filter((m) => m.mark === "foot");
   assert.ok(foot.every((m) => m.y0 === T && (m.x1 <= 86 || m.x0 >= 106)));
   assert.deepEqual([Math.min(...foot.map((m) => m.x0)), Math.max(...foot.map((m) => m.x1))], [0, 6 * T]);
-  for (const x of [86, 106]) for (const m of foot) for (const p of m.quad) if (p[0] === x) assert.equal(p[5], 10, "nothing of it shows there");
-  assert.equal(Math.max(...foot.flatMap((m) => m.quad.map((p) => p[5]))), 11);
+  for (const x of [86, 106]) for (const m of foot) for (const p of m.quad) if (p[0] === x) assert.equal(p[5], 0, "nothing of it shows there");
+  assert.equal(Math.max(...foot.flatMap((m) => m.quad.map((p) => p[5]))), 1);
 });
 
 test("the ground's brightness: smooth, within 6 %, by place alone", () => {

@@ -130,6 +130,28 @@ test("what stands up leans: the foot stays on the ground where it was, the top i
   assert.deepEqual(houseScene([obj("tank", 200, 300, 0, 0, { z: 64 })], atlas, GAME_PROPS, O).veils, []);
 });
 
+test("shadows: what stands casts its own drawing from its foot, turned to the sun unless it is as wide as a wall; low things a short one; nothing up on a roof", () => {
+  const cast = (type, p) => houseScene([obj(type, 200, 300, 0, 0, p)], atlas, GAME_PROPS, O);
+  for (const type of LEANING) {
+    const { casts: [c, more], decals: [{ uv, y0, y1 }] } = cast(type), [tl, tr, br, bl] = c.quad;
+    assert.equal(more, undefined);
+    assert.deepEqual([tl[3], tl[4], br[3], br[4]], [uv.u0, uv.v0, uv.u1, uv.v1], type);
+    assert.deepEqual([br[2], bl[2], tl[2] === tr[2]], [0, 0, true]);
+    assert.ok(tl[2] > 0.8 * (y1 - y0) && tl[2] <= y1 - y0, `${type}: as high as it is drawn`);
+    assert.ok(c.quad.every((q) => q[1] < y1 && q[1] > y1 - 4), "at its foot");
+    const width = (l, r) => r[0] + r[5] - l[0] - l[5];
+    assert.ok(Math.abs(width(tl, tr) - GAME_PROPS[type].w) < 1e-9 && Math.abs(width(bl, br) - GAME_PROPS[type].w) < 1e-9);
+  }
+  for (const type of ["tree", "lamp"]) assert.ok(cast(type).casts[0].quad.every((q) => q[0] === 200 + GAME_PROPS[type].solid.dx + GAME_PROPS[type].solid.w / 2 && q[5] !== 0), "round its trunk");
+  assert.ok(cast("stall").casts[0].quad.every((q) => q[5] === 0));
+  const foot = (variant) => cast("streetlamp", { variant }).casts[0].quad[0][0] - 200;
+  assert.ok(foot(0) > 5 && Math.abs(foot(0) + foot(1)) < 1e-9, "the kerb's lamp on either hand");
+  const bench = cast("bench").casts[0].quad;
+  assert.ok(bench.every((q) => q[2] === bench[0][2] && q[2] < 10));
+  assert.equal(cast("fountain").casts.length, 1, "one for its three drawings");
+  assert.deepEqual(cast("tank", { z: 64 }).casts.concat(cast("bush", { z: 64 }).casts), []);
+});
+
 // The depth buffer against gl.person in main.js: 32 wide, its head (y - 16) at z 16 and the lower edge (y + 16) at z 4, feet at y + 14.
 test("somebody 3 units south of a trunk's foot is drawn over the tree, 6 north is hidden by it", () => {
   for (const type of ["tree", "tree-small", "pine", "palm"]) {
@@ -152,8 +174,7 @@ test("props: decals centred on the point, atlas uv below y 1024, one height abov
   const [a, b, c] = s.decals;
   assert.deepEqual(rect(a), [168, 260, 232, 340]);
   assert.deepEqual(a.uv, { u0: 132 / 2048, v0: 1024 / 2048, u1: 252 / 2048, v1: 1084 / 2048 });
-  assert.equal(b.z, 16);
-  assert.deepEqual([a.quad[3][2], c.quad[3][2]], [1.5, 1.5]); // the trees stand: see below
+  assert.deepEqual([a.quad[3][2], b.quad[3][2], c.quad[3][2]], [1.5, 1.5, 1.5]); // they stand: see below
   for (const t of ["pot", "bike"]) { const z = scene(obj(t, 200, 300, 0, 0)).decals[0].z; assert.ok(z > 1 && z < 4, `${t} under the people`); }
   assert.deepEqual(s.solids, [{ x: 195, y: 332, w: 10, h: 8 }, { x: 195, y: 3532, w: 10, h: 8 }]);
 });
