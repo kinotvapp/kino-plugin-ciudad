@@ -108,7 +108,7 @@ test("let go, they turn away from him: nobody walks on over him", () => {
     if (how === "bump") { w.put(10 * ux, 10 * uy); w.walk(60 * ux, 60 * uy); w.run(10); w.walk(0); w.run(2000); } else {
       w.brawl();
       w.put(20 * ux, 20 * uy); p.pose = GUARD;
-      if (how === "off") kino.alive = false; else { kino.x = p.x - 100 * ux; kino.y = p.y - 100 * uy; for (let t = 0; t < 4000 && fight.foe; t += 10) w.run(10, () => { if (fight.foe) { kino.x = p.x - 100 * ux; kino.y = p.y - 100 * uy; } }); }
+      if (how === "off") kino.alive = false; else { kino.x = p.x - 100 * ux; kino.y = p.y - 100 * uy; for (let t = 0; t < 9000 && fight.foe; t += 10) w.run(10, () => { if (fight.foe) { kino.x = p.x - 100 * ux; kino.y = p.y - 100 * uy; } }); }
       w.run(10);
     }
     assert.equal(citizens.held(p), false);
@@ -721,27 +721,209 @@ test("balance: mashing is a gamble, taking his time is better, doing nothing los
   for (const ms of [400, 550, 700, 850]) within(duels(ms, 1000 / 60, 200).all.win, 0.75, 1, `a blow every ${ms} ms wins`);
 });
 
-test("walking away works: they come at 55 behind his back, at 70 otherwise", () => {
-  const came = (vx, vy = 0) => {
-    const w = world();
-    w.brawl();
-    w.kino.x = w.p.x - 60; w.walk(vx, vy);
-    const d = w.p.x;
-    w.run(100);
-    return d - w.p.x;
-  };
-  assert.ok(Math.abs(came(-60) - 5.5) < 0.01, "away: " + came(-60));
-  assert.ok(Math.abs(came(-1, 60) - 5.5) < 0.01);
-  assert.ok(Math.abs(came(0) - 7) < 0.01, "standing");
-  assert.ok(Math.abs(came(60) - 7) < 0.01, "towards them");
-  // He just keeps walking, never running.
-  const w = world({ rows: Array(24).fill("w".repeat(120)), hitKino: () => false }), { fight, kino } = w;
+// Kino `dx` to the foe's left or right for ms, keeping that far from them as they come.
+const keep = (w, dx, ms, each = () => {}) => w.run(ms, () => { if (w.fight.foe) w.kino.x = w.p.x + dx; each(); });
+// Kino moves on his own feet for ms.
+const go = (w, ms, vx, each = () => {}) => { w.walk(vx, 0, Math.abs(vx) > 60); w.run(ms, () => { w.kino.x += vx / 100; each(); }); };
+const LONG = Array(24).fill("w".repeat(200));
+// A fight, and then Kino 50 units east of them.
+const left = (opts) => { const w = world({ rows: LONG, ...opts }); w.brawl(); w.kino.x = w.p.x + 50; return w; };
+
+test("Kino farther than 42 units: they drop their guard and go after him, stepping, facing where they go", () => {
+  const w = left(), { p, fight } = w, { x } = p;
+  w.run(100);
+  assert.equal(fight.foe, p);
+  assert.ok(p.pose === NONE && p.gait >= 0 && p.dir === 2, `pose ${p.pose}, gait ${p.gait}, dir ${p.dir}`);
+  assert.ok(Math.abs(p.x - x - 8) < 0.01, "80 units/s: " + (p.x - x));
+  const steps = new Set();
+  keep(w, 50, 1000, () => steps.add(p.gait));
+  assert.equal(steps.size, 8, "every step of the walk");
+  // Caught up with him: on guard again, standing.
+  w.run(500);
+  assert.ok(p.pose === GUARD && p.gait === -1 && w.dist() <= 30);
+});
+
+test("no flicker at the border: on guard up to 42 units, after him until within 30", () => {
+  const w = world({ rows: LONG }), { p } = w;
   w.brawl();
-  w.walk(60);
-  kino.x = w.p.x + 20;
+  for (const d of [31, 36, 41.9, 33, 41.9]) keep(w, d, 300, () => assert.notEqual(p.pose, NONE, `${d} units`));
+  w.run(2000);
+  w.kino.x = p.x + 50;
+  while (p.pose !== NONE) w.run(10, () => { w.kino.x = p.x + 50; }); // a blow of theirs is finished first
+  for (const d of [50, 41, 36, 31]) keep(w, d, 300, () => assert.equal(p.pose, NONE, `${d} units`));
+  w.kino.x = p.x + 29;
+  w.run(10);
+  assert.equal(p.pose, GUARD);
+});
+
+test("after him at 80 units/s, at 105 while he runs, from one to the other in 200 ms", () => {
+  const w = left(), { p, kino } = w;
+  const speed = (ms) => { let x = p.x; keep(w, 100, ms - 10); x = p.x; keep(w, 100, 10); return (p.x - x) * 100; };
+  assert.ok(Math.abs(speed(200) - 80) < 0.01);
+  kino.running = true;
+  const half = speed(100);
+  assert.ok(half > 88 && half < 97, "half way: " + half);
+  assert.ok(Math.abs(speed(200) - 105) < 0.01);
+  kino.running = false;
+  assert.ok(Math.abs(speed(300) - 80) < 0.01);
+});
+
+test("while he walks away they stay at his heels, 20 to 24 units, guard down, and hit on the move", () => {
+  const w = left({ hitKino: () => true }), { p, fight } = w, poses = [];
+  w.hits.length = 0;
+  go(w, 1000, 60);
+  go(w, 6000, 60, () => {
+    // Stepping, but in the frame their blow ends.
+    if (p.pose !== PUNCH) assert.ok(p.pose === NONE && (p.gait >= 0 || poses.at(-1) === PUNCH) && w.dist() > 20 && w.dist() < 36, `pose ${p.pose}, gait ${p.gait}, ${w.dist()} units`);
+    if (p.pose !== poses.at(-1)) poses.push(p.pose);
+  });
+  assert.equal(fight.foe, p);
+  assert.ok(poses.every((q) => q === NONE || q === PUNCH), `guard up and down: ${poses}`);
+  assert.ok(w.hits.length >= 3, `${w.hits.length} blows`);
+  assert.ok(w.hits.slice(1).every(([t], i) => t - w.hits[i][0] >= 1300), "the usual gap between blows");
+  // He stops: on guard, and the fight goes on with the energy they had.
+  w.walk(0);
+  w.run(2000);
+  assert.deepEqual([fight.foe, p.energy, w.dist() <= 30], [p, 86, true]);
+  assert.ok(p.pose === GUARD || p.pose === PUNCH);
+});
+
+test("on guard while he stands, comes at them or goes round, and for a tap of the stick", () => {
+  const w = world({ rows: LONG, hitKino: () => false }), { p, kino } = w;
+  w.brawl();
+  const guard = (ms, vx, vy) => { w.walk(vx, vy); w.run(ms, () => assert.notEqual(p.pose, NONE, `walking ${vx}, ${vy}`)); w.walk(0); };
+  guard(500, 10, 0); // at them
+  guard(500, 0, 10); // round them
+  for (let i = 0; i < 20; i++) { guard(140, -60, 0); guard(20, 0, 0); }
+  w.walk(-60);
+  w.run(200);
+  assert.notEqual(p.pose, GUARD, "gone");
+});
+
+test("thrown back by their blow he is not taken to have stopped", () => {
+  const w = left({ hitKino: () => true }), { p } = w;
+  go(w, 1000, 60);
+  w.hits.length = 0;
+  for (let i = 0; i < 2000 && !w.hits.length; i++) go(w, 10, 60);
+  w.run(10);
+  w.walk(0);
+  w.run(280, () => assert.notEqual(p.pose, GUARD));
+});
+
+test("got farther than 42 units and reached again, they wait 600 ms before they hit, however long their blow had been due", () => {
+  const w = left({ hitKino: () => false }), { p } = w;
+  keep(w, 50, 3000);
+  w.kino.x = p.x + 30;
+  const t = w.ms;
+  let at = 0, struck = 0;
+  w.run(1500, () => { if (!at && p.pose === GUARD) at = w.ms; if (!struck && p.pose === PUNCH) struck = w.ms; });
+  assert.equal(at, t + 10);
+  assert.ok(struck >= at + 590 && struck <= at + 620, `${struck - at} ms after`);
+});
+
+test("running gets him away: they give up, and not one blow lands", () => {
+  const w = left({ hitKino: () => true }), { p, fight, citizens } = w;
+  w.hits.length = 0;
   let t = 0;
-  for (; fight.foe && t < 30000; t += 10) w.run(10, () => { kino.x += 0.6; });
-  assert.ok(t < 15000, `still after him after ${t} ms`);
+  for (; fight.foe && t < 20000; t += 100) go(w, 100, 120);
+  assert.deepEqual([fight.foe, citizens.held(p), p.pose, p.scared > 0, w.hits.length], [null, false, NONE, false, 0]);
+  assert.ok(t <= 8100, `${t} ms`);
+});
+
+test("they give up after 8 s of going after him without catching him", () => {
+  const w = left(), { p, fight, citizens } = w;
+  keep(w, 100, 7990);
+  assert.equal(fight.foe, p);
+  keep(w, 100, 20);
+  assert.deepEqual([fight.foe, citizens.held(p), p.pose, p.scared > 0], [null, false, NONE, false], "let go, not scared");
+  assert.equal(p.dir, 6, "turned away from him");
+});
+
+test("catching him starts their patience anew, but a fight's pursuing ends at 8 s", () => {
+  const w = left({ hitKino: () => false }), { p, fight, citizens } = w;
+  let pursued = 0, times = 0;
+  while (fight.foe && times < 10) {
+    w.kino.x = p.x + 100;
+    keep(w, 100, 5000, () => { if (fight.foe && p.pose === NONE) pursued += 10; });
+    if (!fight.foe) break;
+    times++;
+    w.kino.x = p.x + 20;
+    w.run(500);
+    assert.equal(fight.foe, p);
+  }
+  assert.equal(times, 1);
+  assert.ok(Math.abs(pursued - 8000) <= 50, `${pursued} ms`);
+  assert.deepEqual([citizens.held(p), p.pose], [false, NONE]);
+  // The next fight starts with all their patience.
+  w.kino.x = p.x + 26; w.kino.y = p.y;
+  w.brawl();
+  w.kino.x = p.x + 50;
+  keep(w, 100, 7000);
+  assert.equal(fight.foe, p);
+});
+
+test("who only walks away is followed 8 s and gets out alive, the guard dropping once", () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const health = createHealth(), w = world({ rows: LONG, limit: STUBBORN, seed: seed * 50, hitKino: () => health.hit(9, false, 0) }), { p, fight, citizens } = w;
+    w.brawl();
+    let changes = 0, was = true, t = 0;
+    for (; fight.foe && t < 20000; t += 10) go(w, 10, 60, () => {
+      health.update(10);
+      if (fight.foe && (p.pose === GUARD || p.pose === NONE) && (p.pose === GUARD) !== was) { was = !was; changes++; }
+    });
+    assert.deepEqual([health.phase, fight.foe, citizens.held(p), changes], ["alive", null, false, 1], `seed ${seed}, ${t} ms`);
+    assert.ok(t >= 8000 && t <= 8600, `${t} ms`);
+  }
+});
+
+test("stopping and leaving again, over and over, does not make the fight last for ever", () => {
+  const w = left({ limit: STUBBORN, hitKino: () => false }), { p, fight, citizens } = w;
+  let t = 0;
+  for (; fight.foe && t < 60000; t += 2000) { go(w, 1000, 60); w.walk(0); w.run(1000); }
+  assert.deepEqual([fight.foe, citizens.held(p)], [null, false]);
+  assert.ok(t <= 28000, `${t} ms`);
+});
+
+test("240 units away or more they give up at once", () => {
+  for (const [far, stays] of [[239, true], [241, false]]) {
+    const w = left(), { p, fight, citizens } = w;
+    w.kino.x = p.x + far;
+    w.run(10);
+    assert.deepEqual([fight.foe, citizens.held(p)], stays ? [p, true] : [null, false], `${far} units`);
+  }
+});
+
+test("going after him is the same at 60 and 30 frames a second", () => {
+  const after = (dt) => {
+    const w = world({ rows: LONG, hitKino: () => false }), { p, kino, fight, citizens, area } = w;
+    w.brawl();
+    kino.x = p.x + 30;
+    for (let t = 0; t < 11000 - 1e-6; t += dt) {
+      kino.vx = t < 5000 ? 60 : 120; kino.running = t >= 5000;
+      kino.x += kino.vx * dt / 1000;
+      citizens.update(dt, kino, area, NOWHERE);
+      fight.update(dt, kino);
+      if (t < 5000 && t + dt >= 5000 - 1e-6) assert.equal(fight.foe, p);
+    }
+    return { x: p.x, on: fight.foe !== null };
+  };
+  const a = after(1000 / 60), b = after(1000 / 30);
+  assert.equal(a.on, b.on);
+  assert.ok(Math.abs(a.x - b.x) < 8, `${a.x} and ${b.x}`);
+});
+
+test("going after him they are hurt as anybody and do not block", () => {
+  for (let i = 0; i < 30; i++) {
+    const w = left({ limit: STUBBORN, seed: i * 50 + 1, hitKino: () => false }), { p, fight } = w;
+    keep(w, 50, 200);
+    assert.equal(p.pose, NONE);
+    w.kino.x = p.x + 33;
+    w.pinned = true;
+    p.energy = 100;
+    fight.punch();
+    w.run(100);
+    assert.ok(!w.types().includes("block"), "blocked");
+  }
 });
 
 test("hitting the foe cancels their blow; being hit cancels his", () => {
@@ -774,27 +956,7 @@ test("the foe strikes only from 30 units or less", () => {
   assert.equal(w.fight.foe, p);
 });
 
-test("beyond 64 units the foe follows for 160 units in all, then gives up", () => {
-  const w = world(), { p, citizens, fight, kino } = w;
-  w.brawl();
-  const follow = (ahead, ms) => { const { x } = p; kino.x = x + ahead; w.run(ms, () => { if (fight.foe) kino.x = p.x + ahead; }); return Math.abs(p.x - x); };
-  assert.ok(follow(-63, 4500) > 300, "63 ahead is no reason to give up, however long");
-  assert.equal(fight.foe, p);
-  assert.ok(Math.abs(follow(100, 1000) - 70) < 1e-6);
-  // Back within reach for a while: what they have followed still counts.
-  follow(40, 100);
-  assert.ok(Math.abs(follow(100, 1270) - 89) < 1);
-  assert.equal(fight.foe, p, "gave up too soon");
-  w.run(20);
-  assert.deepEqual([fight.foe, citizens.held(p), p.pose, p.scared > 0], [null, false, NONE, false], "let go, not scared");
-  // The next fight starts with all their patience.
-  kino.x = p.x - 26; kino.y = p.y;
-  w.brawl();
-  follow(100, 1500);
-  assert.equal(fight.foe, p);
-});
-
-test("a foe with something in between gives up after 3 s, near or far", () => {
+test("a foe held up by something in between for 3 s in a row gives up, near or far", () => {
   for (const gap of [45, 100]) {
     const rows = [...Array(24)].map((_, r) => r === 12 ? "#".repeat(24) : "w".repeat(24));
     const w = world({ rows }), { p, citizens, fight, kino } = w;
@@ -804,7 +966,7 @@ test("a foe with something in between gives up after 3 s, near or far", () => {
     p.y = kino.y + gap;
     w.run(2900);
     assert.equal(fight.foe, p, "gave up at once");
-    w.run(900); // a gap of 100 leaves some way to walk first
+    w.run(1600); // a gap of 100 leaves some way to walk first
     assert.deepEqual([fight.foe, citizens.held(p), p.pose], [null, false, NONE], `${gap} units`);
     assert.ok(p.y >= 416);
   }
@@ -819,9 +981,12 @@ test("Kino's pose: on guard facing the foe while he stands, nothing while he wal
   w.run(10);
   assert.deepEqual([fight.pose, fight.dir], [NONE, -1]);
   w.walk(0);
-  kino.x += 60;
+  // With them far, standing is not on guard; he is again as they come within 60.
+  kino.x = w.p.x + 100;
   w.run(10);
-  assert.deepEqual([fight.pose, fight.dir], [GUARD, 6]);
+  assert.deepEqual([fight.pose, fight.dir], [NONE, -1]);
+  w.run(700, () => { if (fight.pose === NONE) assert.ok(w.dist() > 59); else assert.deepEqual([fight.pose, fight.dir], [GUARD, 6]); });
+  assert.equal(fight.pose, GUARD);
 });
 
 test("switched off, the foe is let go and everything starts over", () => {
@@ -943,7 +1108,7 @@ test("a punch into the street, in front of a car: down 2 s, the damage plus 10, 
   assert.ok(fight.foe === p && (p.pose === GUARD || p.pose === PUNCH), "back to the fight");
 });
 
-test("run over, the foe leaves if that was enough for them", () => {
+test("run over, the foe leaves if that was enough for them, else comes back at him", () => {
   for (const [limit, energy, stays] of [[FIGHTER, 90, true], [FIGHTER, 70, false], [STUBBORN, 41, true], [STUBBORN, 40, false], [STUBBORN, 5, false]]) {
     const w = world({ rows: STREET, limit }), { p, citizens, fight } = w;
     w.brawl();
@@ -955,7 +1120,8 @@ test("run over, the foe leaves if that was enough for them", () => {
     assert.deepEqual([p.pose, p.energy], [DOWN, Math.max(0, energy - 40)]);
     w.run(2000);
     assert.equal(fight.foe, stays ? p : null, `${limit}: ${energy}`);
-    assert.equal(p.pose, stays ? GUARD : p.energy ? NONE : DOWN);
+    assert.equal(p.pose, stays || p.energy ? NONE : DOWN); // thrown far: one who stays is on the way to him
+    if (stays) { w.run(1500); assert.ok((p.pose === GUARD || p.pose === PUNCH) && w.dist() <= 42, "did not come back"); }
     if (!stays && p.energy) assert.ok(!citizens.held(p) && p.scared > 2400 && p.scared <= 2500);
   }
 });
@@ -1311,7 +1477,7 @@ test("whoever he has just fought does not come back for more until they have par
     const w = world({ seed: i * 13 + 1, angry: () => true }), { p, fight, kino } = w;
     w.brawl();
     // He walks off; they follow and give up.
-    w.walk(60); w.run(7000, () => { if (fight.foe) kino.x = p.x + 90; });
+    w.walk(60); w.run(9000, () => { if (fight.foe) kino.x = p.x + 90; });
     assert.equal(fight.foe, null);
     w.walk(0);
     w.run(8000, () => { kino.x = p.x + 100 * [0, 1, 1, 1, 0, -1, -1, -1][p.dir]; kino.y = p.y + 100 * [1, 1, 0, -1, -1, -1, 0, 1][p.dir]; assert.ok(!(p.after > 0), "at once"); });
@@ -1724,21 +1890,23 @@ test("whoever is hit has not moved at the contact, is 3 back 60 ms later and in 
   assert.ok(fight.jab > -0.3 && fight.jab <= 0, `${fight.jab}`);
 });
 
-// A foe who never gives up, on open ground, and Kino walking `turn` rad off the straight way past them for 20 s.
-test("walking past the foe gets away from them, straight or up to 45 degrees off", () => {
+// The most stubborn foe, on open ground, and Kino going `turn` rad off the straight way past them for 20 s.
+test("going past the foe never traps him: walking or running he gets by and is rid of them", () => {
   const rows = Array(80).fill("w".repeat(80));
-  for (const turn of [0, 22, -22, 45, -45]) for (const side of [1, -1]) for (const seed of [1, 7, 31]) {
-    const w = world({ rows, limit: STUBBORN, seed }), { fight, kino, p } = w, a = turn * Math.PI / 180;
+  for (const pace of [60, 120]) for (const turn of [0, 22, -22, 45, -45]) for (const side of [1, -1]) for (const seed of [1, 7, 31]) {
+    const w = world({ rows, limit: STUBBORN, seed }), { fight, kino, p } = w, a = turn * Math.PI / 180, ux = side * Math.cos(a), uy = Math.sin(a), say = `${pace} u/s, ${turn} deg, side ${side}, seed ${seed}`;
     kino.x = kino.y = 1280;
     w.put(16 * side, 0);
     w.land();
     w.run(800);
     assert.equal(fight.foe, p);
     w.hits.length = 0;
-    w.walk(side * 60 * Math.cos(a), 60 * Math.sin(a));
-    w.run(20000, () => { if (fight.busy) return; kino.x += kino.vx * 0.01; kino.y += kino.vy * 0.01; });
-    assert.equal(fight.foe, null, `${turn} deg, side ${side}, seed ${seed}: still after him`);
-    assert.ok(w.hits.length <= 3, `${turn} deg, side ${side}, seed ${seed}: hit ${w.hits.length} times`);
+    const { x, y } = kino;
+    w.walk(pace * ux, pace * uy, pace > 60);
+    w.run(pace > 60 ? 9000 : 20000, () => { if (fight.busy) return; kino.x += kino.vx * 0.01; kino.y += kino.vy * 0.01; });
+    assert.ok((kino.x - x) * ux + (kino.y - y) * uy > pace * 7, `${say}: held back`);
+    assert.equal(fight.foe, null, `${say}: still after him`);
+    assert.ok(w.hits.length <= (pace > 60 ? 1 : 9), `${say}: hit ${w.hits.length} times`);
   }
 });
 

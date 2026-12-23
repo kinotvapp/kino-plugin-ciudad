@@ -2103,3 +2103,20 @@ test("a neighbour who passes near him says good morning", async () => {
   step();
   assert.ok(written.includes(hello.text), "not painted");
 });
+
+test("leaving a fight he runs at once: his foe comes after him with no guard up", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens } = city);
+  here();
+  const q = faceOff(-20, 0), p = braves()[0], { fight } = city; // the timid never take him on
+  if (p !== q) { citizens.hold(p); [p.x, p.y, q.x, q.y] = [q.x, q.y, p.x, p.y]; }
+  assert.ok(fight.provoke(p));
+  step(5);
+  assert.deepEqual([fight.foe === p, p.pose, fight.pursued], [true, POSE.GUARD, false]);
+  const from = me.x;
+  hold(1, 0);
+  step(60); // a second: half of what a run takes to begin otherwise
+  hold(0, 0);
+  assert.ok(fight.pursued && p.pose === POSE.NONE, `pose ${p.pose}`);
+  assert.ok(me.x - from > 75, `${me.x - from} units: walking it is 60`);
+});

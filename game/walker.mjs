@@ -39,7 +39,7 @@ export function createWalker({ walkSpeed = 80, runSpeed = 160, runAfterMs = 2000
   const state = { vx: 0, vy: 0, dir: 0, moving: false, running: false, strides: false, frame: 0, still: 0 };
   let heldMs = 0, clock = 0, sector = -1, pace = 0;
   return {
-    // chased: a strong push runs at once, whatever the turns (main.js, while the police chase him).
+    // chased: a strong push runs at once, whatever the turns (main.js, while the police or his foe go after him).
     update(dx, dy, strength, dtMs, chased = false) {
       if (strength <= 0 || (dx === 0 && dy === 0)) {
         state.vx = state.vy = 0; state.moving = state.running = state.strides = false; state.frame = 0; state.still += dtMs;
