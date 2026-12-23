@@ -388,7 +388,7 @@ function brawl(limit, hitKino = () => true) {
   const told = [], fight = createFight({ citizens, hitKino, tell: (what, q, by) => told.push([what, q.id, by]) });
   let p = null;
   for (let i = 0; i < citizens.count && !p; i++) if (limitOf(citizens.at(i).id, 1) === limit) p = citizens.at(i);
-  const kino = { x: p.x - 20, y: p.y, vx: 0, vy: 0, running: false, alive: true, dir: 2 };
+  const kino = { x: p.x - 14, y: p.y, vx: 0, vy: 0, running: false, alive: true, dir: 2 };
   const run = (ms, cars) => { for (let t = 0; t < ms; t += 20) { citizens.update(20, kino, area, area); fight.update(20, kino, cars); } };
   return { citizens, fight, told, p, kino, run, said: () => told.filter((t) => t[1] === p.id).map((t) => t[0]) };
 }
