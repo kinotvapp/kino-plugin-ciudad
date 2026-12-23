@@ -517,8 +517,8 @@
     },
     {
       "path": "game/sprites/kino-dye.webp",
-      "bytes": 267206,
-      "sha256": "ccaeecadb0769362521be5fcac2e09293530bedc6f8c33c246dccb1dd64a03a9"
+      "bytes": 263466,
+      "sha256": "60622767c8304ebe3e76a8843c919dae196b1014af0f11e27b3602ff6977286c"
     },
     {
       "path": "game/sprites/kino-moto-dye.webp",
@@ -527,8 +527,8 @@
     },
     {
       "path": "game/sprites/kino.webp",
-      "bytes": 574372,
-      "sha256": "de50f9ee60f182eb2f920ec01cc2500162b9f488e14f71a1ad3dd0a1ae4b370f"
+      "bytes": 566348,
+      "sha256": "505208c35b399cf2db2380ed47383a515a693f8841b3f0a64300eb93887bf7f7"
     },
     {
       "path": "game/sprites/people-dye.webp",
