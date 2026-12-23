@@ -1668,17 +1668,18 @@ test("a goal in the running game: those about say it in bubbles, which go, and #
   assert.ok(until(() => ball.x === ball.homeX && ball.y === ball.homeY, 300), "not back on its spot");
 });
 
-test("a slow device loses first the shadows of what moves, then the lit windows, then the city's", () => {
+test("a slow device loses first the shadows of what moves, then the wear of the ground, then the lit windows, then the city's shadows", () => {
   step(130); // the scene's grace
-  const { gl } = __g, { sun, windows } = gl, seen = [];
+  const { gl } = __g, { sun, wear, windows } = gl, seen = [];
   let args = null;
   const at = (hour) => clock.skipTo((Math.floor(clock.ms / 1440000) + 1) * 1440000 + hour * 60000);
-  gl.sun = (s, still = true, moving = true) => { args = [moving, null, still]; sun(s, still, moving); };
-  gl.windows = (part) => { args[1] = part > 0; if (String(args) !== String(seen.at(-1))) seen.push(args); windows(part); };
+  gl.sun = (s, still = true, moving = true) => { args = [moving, null, null, still]; sun(s, still, moving); };
+  gl.wear = (on) => { args[1] = on; wear(on); };
+  gl.windows = (part) => { args[2] = part > 0; if (String(args) !== String(seen.at(-1))) seen.push(args); windows(part); };
   const run = (ms, frames) => { for (let i = 0; i < frames; i++) { now += ms; const f = frame; frame = null; f?.(now); } };
   try {
     at(21);
-    run(30, 420);
-    assert.deepEqual(seen, [[true, true, true], [false, true, true], [false, false, true], [false, false, false]]);
-  } finally { Object.assign(gl, { sun, windows }); }
+    run(30, 500);
+    assert.deepEqual(seen, [[true, true, true, true], [false, true, true, true], [false, false, true, true], [false, false, false, true], [false, false, false, false]]);
+  } finally { Object.assign(gl, { sun, wear, windows }); }
 });
