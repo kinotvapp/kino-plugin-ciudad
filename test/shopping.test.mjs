@@ -11,11 +11,13 @@ import { createBody } from "../game/needs.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { PRICES, isOpen, pesos, priceOf } from "../game/prices.mjs";
 import { createShopping } from "../game/shopping.mjs";
+import { createWardrobe } from "../game/wardrobe.mjs";
 import { walkKindsOf } from "../tools/settle_people.mjs";
 
 const DT = 1000 / 60, W = 800, H = 360, CSS = 360 / 412, HOUR = 60000, DAY = 24 * HOUR, storage = { get: async () => null, set: async () => {} };
 const map = await loadTiled("city.tmj", { loadJson: async (u) => JSON.parse(readFileSync(new URL(`../game/assets/${u.split("/").pop()}`, import.meta.url))), loadImage: async () => null });
 const { objects } = map, places = createPlaces(map, { kinds: walkKindsOf(map) }), all = places.workplaces(), of = (kind, sells) => all.find((w) => w.kind === kind && w.sells === sells);
+const WEARS = ["camiseta", "pantalon", "tinte"]; // they open the colours (wardrobe.test.mjs): nothing is bought from the list
 const SELL = ["tienda", "panaderia", "drogueria", "corrientazo", "market", "hospital", "health-post", "gasolinera", "stall"];
 const inBarrio = (kind, name) => all.find((w) => w.kind === kind && w.door && places.zoneAt(w.x, w.y).name.es === name);
 const cost = (n) => pesos(n).replace(" ", ""), near = (a, b) => Math.abs(a - b) < 0.01;
@@ -23,7 +25,7 @@ const cost = (n) => pesos(n).replace(" ", ""), near = (a, b) => Math.abs(a - b) 
 function play({ hour = 12, start = 100000, at = inBarrio("tienda", "Centro"), stops = [], seller = true, list = places } = {}) {
   const clock = createClock({ storage, start: hour * 60 }), { wallet } = createMoney({ storage, now: () => clock.ms, start }), health = createHealth(), body = createBody({ storage, now: () => clock.ms }), me = { x: 0, y: 0, w: 8, h: 8 };
   const people = [], citizens = { get count() { return people.length; }, at: (i) => people[i] }, bought = [], written = [], events = [];
-  const shop = createShopping({ objects, places: list, citizens, transit: { stops }, wallet, body, clock, health, me });
+  const wardrobe = createWardrobe({ storage }), shop = createShopping({ objects, places: list, citizens, transit: { stops }, wallet, body, clock, health, me, wardrobe, tailor: { preview() {} } });
   shop.onBuy = (place, thing) => bought.push([place.key, thing]);
   const ctx = new Proxy({ measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
   let ready = true;
@@ -81,7 +83,7 @@ test("each place that sells is there with its things at the neighbourhood's pric
 
 test("what is food feeds him, the rest does not, and every purchase does something", () => {
   for (const w of [...SELL.slice(0, -1).map((k) => of(k)), ...Object.keys(PRICES.stall).map((s) => of("stall", s))]) {
-    for (const thing of w.sells ? [w.sells] : Object.keys(PRICES[w.kind]).filter((k) => k !== "mercado")) {
+    for (const thing of w.sells ? [w.sells] : Object.keys(PRICES[w.kind]).filter((k) => k !== "mercado" && !WEARS.includes(k))) {
       const g = play({ hour: 11.5, at: w, start: 1e6 }), eaten = [], { eat } = g.body;
       g.body.eat = (x) => { eaten.push(x); return eat(x); };
       g.health.hit(99); g.clock.advance(DAY); // when all of them are open
