@@ -8,7 +8,8 @@
 //
 // They appear out of view, or out of a door; they leave out of view, or by a door. Whoever's day is not worked out yet walks about as a
 // neighbour of the block (`fills`), and once it is they go off to where they should be.
-import { DOORWAY, KIND, hash, sectorOf } from "./citizens.mjs";
+import { DOORWAY, HABIT, KIND, hash, sectorOf } from "./citizens.mjs";
+import { habitOf } from "./habits.mjs";
 const { WALK, CROSS } = KIND;
 
 const DAY = 1440000, UNIT_MS = 12.5; // of the timetable, for each unit of a way
@@ -30,6 +31,7 @@ const AT_THE_DOOR = 3000, WAIT_OUT = 10000; // ms: just setting off, by a door i
 const BACK = 5; // stages looked back over, for a way that comes from out of view
 const STEP = 40, NEXT = 12; // cells from the stop they got off at to one they may as well have, and from one where no bus comes to the next, at least
 const FACE = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] }, INSIDE = 30; // from a door inwards, so far that the roof hides them
+const FAR_OUT = 14; // cells from where they stay that those go who have no post: strolls, circles, tours (citizens.mjs)
 const OPEN = new Set(["park", "plaza", "court", "lake", "jetty", "gym", "playground"]);
 // How far from their place they stay, in cells, and at rest after one step in so many.
 const DOOR = [2, 1], SELLER = [0.5, 1], BUYER = [1, 1], ROUND = [4, 2], STROLL = [6, 8], BEAT = [7, 8];
@@ -37,8 +39,8 @@ const NO_DOOR = new Set(["stall", "gasolinera", "stop", "station", "away", "stre
 const STROLLS = new Set(["dog", "running", "walk", "outing", "cycling", "stroll"]);
 
 /** routines, ways, citizens, places: as made by their modules; stops: those of ways. ids: everybody. who(id): whoIs. gone(id): drowned.
- *  roofed(c, r): is there a building on that cell? bus(x, y): the door of one that stands there for them, { x, y, stand } (stand.gone: it was stolen), or null; coming(x, y): is one on its way to that stop? riders: of riders.mjs, for the TransmiKino. kinds, cols: the walk grid. */
-export function createPresence({ routines, ways, citizens, places, stops = [], ids, who, gone = () => false, roofed = () => false, bus = () => null, coming = () => false, riders = null, kinds, cols, tile = 32 }) {
+ *  roofed(c, r): is there a building on that cell? bus(x, y): the door of one that stands there for them, { x, y, stand } (stand.gone: it was stolen), or null; coming(x, y): is one on its way to that stop? soon(x, y): and nearly there? riders: of riders.mjs, for the TransmiKino. kinds, cols: the walk grid. */
+export function createPresence({ routines, ways, citizens, places, stops = [], ids, who, gone = () => false, roofed = () => false, bus = () => null, coming = () => false, soon = coming, riders = null, kinds, cols, tile = 32 }) {
   const table = routines.timetable(ids), all = new Set(ids), lives = new Map(), records = [], verdicts = new Map(), found = [], spot = { x: 0, y: 0, dir: 0 };
   let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false, over = 0, seenNow = { x: 0, y: 0, w: 0, h: 0 }, streets = null, followed = -1, keptUntil = 0, midX = 0, midY = 0;
 
@@ -91,6 +93,11 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (!r.s) return;
     r.since = 0;
     [r.range, r.rest] = about(s);
+    r.does = habitOf(s); r.reach = Math.max(r.range, r.does.range);
+    r.leash = r.does.habit === HABIT.POST || r.does.habit === HABIT.WAIT ? r.reach : Math.max(r.reach, FAR_OUT);
+    // On the way to a park with no room at its gate: where they will be about.
+    const to = walks(s) ? OPEN.has(s.place.kind) && s.for ? habitOf({ ...s.for, place: s.place }).habit : 0 : r.does.habit;
+    citizens.groundAt(s.place.x, s.place.y, to, r.spot);
     r.dog = isDog(s) || (!!s.start && isDog(routines.stageAt(whoOf(r), s.from - 1))); // home again with it, too
     if (walks(s)) r.ask = routines.askWay(whoOf(r), s);
   }
@@ -127,15 +134,15 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   const mateOf = (r) => { const m = r.s?.with != null ? lives.get(r.s.with) : null; return m?.p && m.s && m.s.what === r.s.what && m.s.from === r.s.from && m.s.with === r.id ? m : null; };
 
   function settle(r) {
-    const { p, s, range, rest } = r, m = mateOf(r);
-    if (m && m.id < r.id && !m.s.start && m.p.range) citizens.keep(p, m.p.x, m.p.y, 1, 2); // beside whom they are with
-    else citizens.keep(p, s.place.x, s.place.y, range, rest);
+    const { p, s, reach, rest, does: { habit, haste } } = r, m = mateOf(r);
+    if (m && m.id < r.id && !m.s.start && m.p.range && habit !== HABIT.DANCE && habit !== HABIT.GAME) citizens.keep(p, m.p.x, m.p.y, 1, 2, habit, haste); // beside whom they are with
+    else citizens.keep(p, s.place.x, s.place.y, reach, rest, habit, haste);
   }
   // Begins the stage r.s on the street, from wherever they stand.
   function begin(r) {
     const { p, s } = r;
     if (!s || p.move === DOORWAY) return;
-    if (s.what === "bus" || (!walks(s) && nextTo(p, s.place, s.inside ? 0 : r.range))) return arrived(r);
+    if (s.what === "bus" || (!walks(s) && (nextTo(p, s.place, s.inside ? 0 : r.range) || (!s.inside && nextTo(p, r.spot, r.range))))) return arrived(r);
     citizens.halt(p); // until the way is there
   }
   function advance(r) { live(r, Math.max(r.at, r.s.to) + r.ahead); begin(r); }
@@ -159,7 +166,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       r.stop = { x, y, waited: 0 };
       if (s.ride && !nextTo(p, r.stop, 0)) { citizens.halt(p); return askAgain(r); }
     }
-    citizens.keep(p, r.stop.x, r.stop.y, s.ride ? 0.5 : 1, 2); // under 1: in that cell
+    citizens.keep(p, r.stop.x, r.stop.y, s.ride ? 0.5 : 1, 2, HABIT.WAIT); // under 1: in that cell
+    if (s.ride) p.due = riders.faces(s.ride, p.x, p.y);
   }
   const taken = (r, q) => records.some((o) => o !== r && o.p && o.s?.ride && o.stop?.x === q.x && o.stop.y === q.y);
   const placeAt = (r) => riders.spots(r.s.ride.on).find((q) => !taken(r, q) && (citizens.room(q.x, q.y) || (r.p && nextTo(r.p, q, 0))));
@@ -178,7 +186,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   function getIn(r, tick) {
     const { p, s: { ride } } = r, b = riders.openFor(ride);
     if (p.move !== 0) return;
-    if (!b) { if (tick) p.dir = riders.faces(ride, p.x, p.y); return; }
+    if (!b) { if (tick) { p.due = riders.faces(ride, p.x, p.y); if (!p.habit) p.dir = p.due; } return; }
     const g = gate(b, FIRST_OUT);
     if (!g) return;
     const { x, y } = riders.door(b, ride.on, p.x, p.y, spot);
@@ -252,6 +260,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
         const late = now - r.at - r.ahead;
         p.haste = late > VERY_LATE_MS ? RUN : late > LATE_MS ? HASTE : 1;
       }
+      if (tick && walks(s) && !r.stray && r.spot.moved && walkable(p.x, p.y) && nextTo(p, r.spot, 3)) return arrived(r); // there: not first into the lane
       // At a door they go in; elsewhere, where others stand already, near enough will do.
       if (p.there || (p.stuck > 0 && p.move === 0 && !s.inside && (!walks(s) || s.for.what === "queue" || !doorOf(s.place)) && nextTo(p, s.place, 2) && walkable(p.x, p.y) && !posts.has(cellOf(p.x, p.y)))) arrived(r);
       return;
@@ -266,7 +275,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     }
     if (r.at < now) r.at = Math.min(now, r.at + dt * HURRY); // never ahead of the clock, which stands while Kino talks
     if (r.at >= s.to) return advance(r);
-    if (!nextTo(p, s.place, r.range + 4)) citizens.halt(p); // driven off: back again
+    if (!nextTo(p, r.spot, r.leash + 4)) citizens.halt(p); // driven off: back again
     else if (tick && p.range === 1) settle(r); // keeps up with whom they are with
   }
 
@@ -330,7 +339,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       const r = records[i];
       if (r.p || r.on || (!r.lies && (!r.s || r.s.inside || (walks(r.s) && !r.way)))) continue;
       let at = r;
-      if (!r.lies) at = walks(r.s) ? ways.alongWay(r.way, r.way.length - left(r), spot) : r.s.place;
+      if (!r.lies) at = walks(r.s) ? ways.alongWay(r.way, r.way.length - left(r), spot) : r.spot;
       if (!inside(area, at.x, at.y)) continue;
       r.far = fromMiddle(view, at.x, at.y);
       r.held = !r.lies && walks(r.s) && r.at - r.s.from < AT_THE_DOOR && inside(view, r.s.start.x, r.s.start.y) && (r.s.off ? now - (r.due ||= now) < STATION_MS : now - r.at < WAIT_OUT && !!doorOf(r.s.start));
@@ -419,12 +428,13 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (q && place(r, q.x, q.y, area, view)) waitHere(r);
       return;
     }
-    const door = doorOf(s.place), { range } = r;
-    if (eager || !inside(view, s.place.x, s.place.y)) {
-      const c = Math.floor(s.place.x / tile), row = Math.floor(s.place.y / tile), reach = Math.floor(range), n = 2 * reach + 1, first = hash(1, r.id, 60) % (n * n);
+    const door = doorOf(s.place), { range, spot: at } = r;
+    if (eager || !inside(view, at.x, at.y)) {
+      const c = Math.floor(at.x / tile), row = Math.floor(at.y / tile), reach = Math.floor(range), n = 2 * reach + 1, first = hash(1, r.id, 60) % (n * n);
       for (let k = 0; k < n * n; k++) {
         const j = (first + k * 8) % (n * n), dc = j % n - reach, dr = Math.floor(j / n) - reach;
         if (range >= 1 && posts.has((row + dr) * cols + c + dc)) continue; // the seller's
+        if (at.moved && citizens.lane((c + dc + 0.5) * tile, (row + dr + 0.5) * tile)) continue; // there is room where they are about
         if (dc * dc + dr * dr <= range * range && place(r, (c + dc + 0.5) * tile, (row + dr + 0.5) * tile, area, view)) return atStop(s) ? waitHere(r) : settle(r);
       }
       return;
@@ -442,7 +452,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
 
   // ---- Who is near
-  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, beside: 0, range: 0, rest: 0, stray: false, dog: false, stop: null, on: null, due: 0, summoned: false }; lives.set(id, r); records.push(r); return r; }
+  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, beside: 0, range: 0, rest: 0, reach: 0, leash: 0, spot: { x: 0, y: 0, moved: false }, does: null, stray: false, dog: false, stop: null, on: null, due: 0, summoned: false }; lives.set(id, r); records.push(r); return r; }
   // From the end of the list to its beginning while going through it: the last one takes the place of whoever goes.
   function forget(r) { lives.delete(r.id); records[records.indexOf(r)] = records.at(-1); records.pop(); }
   // The timetable is asked with squares as high as the area, side by side.
@@ -514,6 +524,15 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     },
     /** Do they stand at a station, waiting for a TransmiKino? */
     atStation(id) { const r = lives.get(id); return !!r?.s?.ride && r.s.what !== "way" && !!r.p && !r.p.way && !r.stray; },
+    /** How many ms they may still stand and talk: on their way, before they have to hurry; at a place, until they leave; at a stop, until a bus comes. */
+    spare(id) {
+      const r = lives.get(id);
+      if (!r?.p || !r.s || r.stray) return Infinity;
+      if (r.p.way) return LATE_MS - (now - r.at - r.ahead);
+      if (r.p.lost || r.ask) return 0;
+      if (atStop(r.s)) return r.s.ride ? (riders.openFor(r.s.ride) ? 0 : Infinity) : r.stop && soon(r.stop.x, r.stop.y) ? 0 : Infinity;
+      return Math.max(r.s.to - now, (r.s.to - r.at) / HURRY); // their own time is behind the clock at times, and then runs faster
+    },
     /** Somebody is wanted at (x, y), by the police or by the story, whatever their day says: held under `by`. Somebody already in the street is held
      *  where they are, whatever (x, y). False if that cannot be: drowned, on a bus, on the floor, in somebody else's hands; or (x, y) in a wall or the
      *  road, beyond where the streets reach, or in view (not asked while the screen is black: unseen). citizens.release lets

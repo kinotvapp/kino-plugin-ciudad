@@ -3,13 +3,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { POSE } from "../game/citizens.mjs";
+import { HABIT, POSE } from "../game/citizens.mjs";
 import { boxSolid, isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { KINO_SIZE } from "../game/camera.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { PHRASES } from "../game/fight-talk.mjs";
 import { PHRASES as CRIES } from "../game/hawkers.mjs";
+import { PHRASES as GOSSIP } from "../game/company.mjs";
+import { neighbours } from "../game/identity.mjs";
 import { isOpen, pesos } from "../game/prices.mjs";
 import { attendant } from "../game/shopping.mjs";
 import { dirIndex } from "../game/walker.mjs";
@@ -108,6 +110,16 @@ function somebody(skip, tries = 0) {
     if (open) return p;
   }
   if (tries < 8) { home(); step(300); return somebody(skip, tries + 1); }
+  // Whoever stays somewhere stands beside things: one of them is taken to open sidewalk near by.
+  const p = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q !== skip && q.move < 2 && !q.sink);
+  for (let r = city.spawn.r - 12; p && r <= city.spawn.r + 12; r++) for (let c = city.spawn.c - 12; c <= city.spawn.c + 12; c++) {
+    const was = [p.x, p.y];
+    p.x = c * 32 + 16; p.y = r * 32 + 16;
+    let open = citizens.standable(p.x, p.y, false) && byThemselves(p);
+    for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
+    if (open) { p.move = 0; p.wait = 500; return p; }
+    [p.x, p.y] = was;
+  }
   assert.fail("nobody in the open");
 }
 // Kino `dy` under or over them, both standing still; nobody else's blows or stares in the way.
@@ -382,9 +394,9 @@ test("the register reaches the streets, and the walk asks how they feel", () => 
 
 test("after a blow a sign over their head; not over the foe, and the first to be left out", () => {
   here();
-  const ran = meet(false);
+  const ran = meet(false), had = ran.energy; // they may be in a mood already, from the tests before
   city.fight.punch();
-  assert.ok(until(() => city.people.mood(ran.id) && ran.pose === POSE.NONE, 120), "no mood"); // no sign over the face of who is being hit
+  assert.ok(until(() => ran.energy < had && city.people.mood(ran.id) && ran.pose === POSE.NONE, 120), "no mood"); // no sign over the face of who is being hit
   assert.ok(!over(signsDrawn(), ran), "a sign under what they shout");
   citizens.hold(ran); // where they are, in view
   step(110); // 1800 ms: the bubble is gone
@@ -402,6 +414,8 @@ test("after a blow a sign over their head; not over the foe, and the first to be
   near.sink = 0;
   for (const pose of [POSE.GUARD, POSE.PUNCH, POSE.HURT]) { near.pose = pose; assert.ok(!over(signsDrawn(), near), `a sign over a fighter's face, pose ${pose}`); }
   near.pose = POSE.NONE;
+  const other = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q !== near && q !== foe && q.pose === POSE.NONE && !q.sink && q.move < 2); // whoever else is about may be out of the picture
+  citizens.hold(other); other.x = near.x - 60; other.y = near.y;
   assert.ok(signsDrawn().length >= 2);
   const { cars, update } = city.traffic, n = cars.length, counts = [];
   city.traffic.update = noop;
@@ -1536,7 +1550,7 @@ test("running, the camera goes up and everybody keeps their size in the city: Ki
     for (let i = 0; i < 260; i++) { hold(1, 0); if (me.x > x + 60) me.x = x; step(); }
   } finally { hold(0, 0); Object.assign(gl, { hero, person, part, setCamera }); }
   assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
-  assert.deepEqual([[...seen.kino], [...seen.people]], [[32], [32]]);
+  assert.deepEqual([[...seen.kino], [...seen.people].filter((s) => s !== 32 * 0.8 && s !== 32 * 0.6)], [[32], [32]]); // but for a dog or a cat, always of that size
 });
 
 test("running west he is drawn with the east's run cells mirrored; standing again, with his own row", () => {
@@ -2036,11 +2050,68 @@ test("who lies on the ground is walked round, not over, and covers him when near
   gl.hero = hero; gl.person = person; gl.part = part;
 });
 
+// Two neighbours who are nowhere to be seen, put on open sidewalk near where he set out, side by side, and Kino beside them.
+function twoNeighbours() {
+  here(); home(); step(150);
+  const ids = Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game), "utf8")).people).map(Number), about = new Set(Array.from({ length: citizens.count }, (_, i) => citizens.at(i).id));
+  const a = ids.find((id) => { const b = neighbours(id)[0]; return ids.includes(b) && !about.has(id) && !about.has(b) && !city.people.gone(id) && !city.people.gone(b); }), b = neighbours(a)[0];
+  for (let d = 1; d < 14; d++) for (let r = city.spawn.r - d; r <= city.spawn.r + d; r++) for (let c = city.spawn.c - d; c <= city.spawn.c + d; c++) {
+    if (!citizens.room((c + 1) * 32 + 16, r * 32 + 16)) continue;
+    citizens.limit = 64;
+    const p = citizens.come(a, c * 32 + 16, r * 32 + 16), q = p && citizens.come(b, (c + 1) * 32 + 16, r * 32 + 16);
+    citizens.limit = 16;
+    if (!q || !citizens.abreast(p, q)) { for (const o of [p, q]) if (o) citizens.dismiss(o, 0); continue; }
+    put(p.x, p.y + 44);
+    step(2);
+    return [p, q];
+  }
+  assert.fail("no room for two");
+}
+
+test("two who stop to talk are heard and their words painted; Kino's punch ends it, and both are free", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  const [p, q] = twoNeighbours(), { company } = city, chat = () => company.chats.find((c) => c.on && c.until >= 0 && [c.a, c.b].includes(p));
+  citizens.keep(p, p.x, p.y, 0.5, 2, HABIT.WAIT); citizens.keep(q, q.x, q.y, 0.5, 2, HABIT.WAIT);
+  const heard = listen(), words = [GOSSIP.chat, GOSSIP.chat_m, GOSSIP.chat_f, GOSSIP.early, GOSSIP.noon, GOSSIP.late].flat().map((w) => w.en);
+  let turn = null;
+  assert.ok(until(() => { turn = heard.find((h) => h.as === "murmur" && typeof h.text === "number" && [p.id, q.id].includes(h.who.id)); return chat() && turn; }, 9000), "they never talk");
+  assert.ok(turn.text >= 4 && turn.text <= 9 && turn.place.gain > 0.5);
+  assert.deepEqual([p.dir, q.dir], [dirIndex(q.x - p.x, q.y - p.y), dirIndex(p.x - q.x, p.y - q.y)]);
+  let said = null;
+  assert.ok(until(() => (said = company.said.find((s) => s.on && s.as === "chat" && words.includes(s.text))) && chat(), 15000), "not a word");
+  written.length = 0;
+  step();
+  assert.ok(written.includes(said.text), "not painted");
+  assert.ok(heard.some((h) => h.text === said.text && h.as === "murmur"), "not heard");
+  put(p.x - 16, p.y);
+  punched(p);
+  assert.equal(chat(), undefined);
+  assert.deepEqual([p.chat, q.chat, company.said.some((s) => s.on && s.as === "chat")], [null, null, false]);
+  city.fight.reset();
+});
+
+test("a neighbour who passes near him says good morning", async () => {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  const [p, q] = twoNeighbours(), heard = listen(), words = [...GOSSIP.morning, ...GOSSIP.morning_m, ...GOSSIP.morning_f, ...GOSSIP.afternoon, ...GOSSIP.night].map((w) => w.en);
+  citizens.keep(p, p.x, p.y, 0.5, 2, HABIT.POST); citizens.keep(q, p.x, p.y, 3, 2, HABIT.BEAT);
+  let hello = null;
+  assert.ok(until(() => (hello = heard.find((h) => words.includes(h.text))), 9000), "no greeting");
+  assert.equal(hello.as, "murmur");
+  assert.ok(city.company.said.some((s) => s.on && s.as === "greet" && s.text === hello.text));
+  written.length = 0;
+  step();
+  assert.ok(written.includes(hello.text), "not painted");
+});
+
 test("leaving a fight he runs at once: his foe comes after him with no guard up", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   ({ me, citizens } = city);
   here();
-  const p = faceOff(-20, 0), { fight } = city;
+  const q = faceOff(-20, 0), { fight } = city;
+  assert.ok(until(() => braves().length > 0, 6000), "only the timid about"); // who never take him on
+  const [p] = braves();
+  if (p !== q) { citizens.hold(p); [p.x, p.y, q.x, q.y] = [q.x, q.y, p.x, p.y]; }
   assert.ok(fight.provoke(p));
   step(5);
   assert.deepEqual([fight.foe === p, p.pose, fight.pursued], [true, POSE.GUARD, false]);

@@ -495,17 +495,24 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // Square ground quad of people cell (col, row); lean raises the upper edge above z, like the buildings. Every cell has a
   // clear border, so the soft filtering takes nothing from the next one. The cell is (col, row) in setPeople's img, whose
   // alpha is the figure's shape; dye: the row of its colours. With no lean they lie, or swim: no shadow of theirs.
-  function person(x, y, z, size, col, row, mirror = false, lean = 0, dye = 0) {
+  function person(x, y, z, size, col, row, mirror = false, lean = 0, dye = 0, sway = 0) {
     if (split < 0) split = sprites.n;
-    const h = size / 2, left = col / peopleCols, right = (col + 1) / peopleCols;
+    const n = people.n, h = size / 2, left = col / peopleCols, right = (col + 1) / peopleCols;
     if (people.n < people.max) figures[people.n * 3 + 2] = 0;
     face(people, x - h, x + h, y - h, y + h, z + lean, z,
       mirror ? right : left, row / peopleRows, mirror ? left : right, (row + 1) / peopleRows, -16 - dye);
+    if (sway && people.n > n) bend(y + h, size, sway);
+  }
+  // sway: units a head goes to the side while the feet stay. The corners of the last queued quad go aside by their height over
+  // those feet (the bottom of the square), so the layers of a person drawn in parts never come apart.
+  function bend(foot, size, sway) {
+    const b = people.data;
+    for (let k = 0, o = (people.n - 1) * SPRITE_FLOATS; k < 4; k++, o += SPRITE_FLOATS / 4) b[o] += sway * (foot - b[o + 1]) / size;
   }
   // One layer of a person drawn in parts, in the same batch and on the same plane as person()'s square of that size and lean:
   // (sx, sy, sw, sh) is its rect in setPeople's img, (dx, dy) its top left in the cell the square is, all in the img's px.
   // mirror swaps u only (dx says where it lands); layer: 0 for the first of a person's, 1 for the next, up and on.
-  function part(x, y, z, size, sx, sy, sw, sh, dx, dy, mirror = false, lean = 0, dye = 0, layer = 0) {
+  function part(x, y, z, size, sx, sy, sw, sh, dx, dy, mirror = false, lean = 0, dye = 0, layer = 0, sway = 0) {
     if (split < 0) split = sprites.n;
     if (people.n >= people.max || !peopleImg) return;
     const cell = peopleImg.width / peopleCols, k = size / cell, left = x - size / 2 + dx * k, top = y - size / 2 + dy * k;
@@ -514,6 +521,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     figures[o] = x; figures[o + 1] = y + size / 2; figures[o + 2] = size;
     face(people, left, left + sw * k, top, top + sh * k, up + lean * (1 - dy / cell), up + lean * (1 - (dy + sh) / cell),
       mirror ? u1 : u0, v0, mirror ? u0 : u1, v1, -16 - dye);
+    if (sway) bend(y + size / 2, size, sway);
   }
   // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him,
   // but for what is south of the ground line `cut`: that stands as the people do, behind what the depth buffer holds, and
@@ -583,7 +591,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (!casters()) return;
     const d = batch.data, p = i * SPRITE_FLOATS, q = j * SPRITE_FLOATS, foot = d[q + 13], size = foot - d[p + 1], x = (d[p] + d[p + 6]) / 2, y = foot - size * 0.11, u0 = d[p + 3], v0 = d[p + 4], u1 = d[p + 9], v1 = d[q + 16];
     const o = casts.n++ * SPRITE_FLOATS, high = size * 0.93, under = v0 + (v1 - v0) * 0.93;
-    corner(o, x, y, high, u0, v0, -size / 2); corner(o + 6, x, y, high, u1, v0, size / 2); corner(o + 12, x, y, 0, u1, under, size / 2); corner(o + 18, x, y, 0, u0, under, -size / 2);
+    const s = batch === people ? x - (d[q + 12] + d[q + 18]) / 2 : 0; // a swaying person's shadow keeps its feet; the hero's as it was
+    corner(o, x - s, y, high, u0, v0, s - size / 2); corner(o + 6, x - s, y, high, u1, v0, s + size / 2); corner(o + 12, x - s, y, 0, u1, under, size / 2); corner(o + 18, x - s, y, 0, u0, under, -size / 2);
   }
   // The shadow of quad i of the people's batch when it is a part: as lay(), but of its square's figure, each row of the part
   // at its height over the feet, and nothing below them. One on another, the layers cast one shape: the casts write depth.
@@ -592,10 +601,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const d = people.data, p = i * SPRITE_FLOATS, size = figures[i * 3 + 2], cx = figures[i * 3], foot = figures[i * 3 + 1], top = foot - size;
     const t0 = (d[p + 1] - top) / size, t1 = (d[p + 13] - top) / size;
     if (t0 >= 0.93) return;
-    const end = Math.min(t1, 0.93), u0 = d[p + 3], v0 = d[p + 4], u1 = d[p + 9], v1 = v0 + (d[p + 16] - v0) * (end - t0) / (t1 - t0);
+    const end = Math.min(t1, 0.93), u0 = d[p + 3], v0 = d[p + 4], u1 = d[p + 9], cut = (end - t0) / (t1 - t0), v1 = v0 + (d[p + 16] - v0) * cut;
     const y = foot - size * 0.11, x0 = d[p] - cx, x1 = d[p + 6] - cx, high = size * (0.93 - t0), low = size * (0.93 - end);
     const o = casts.n++ * SPRITE_FLOATS;
-    corner(o, cx, y, high, u0, v0, x0); corner(o + 6, cx, y, high, u1, v0, x1); corner(o + 12, cx, y, low, u1, v1, x1); corner(o + 18, cx, y, low, u0, v1, x0);
+    const lean = (d[p + 18] - d[p]) * cut; // how much less aside the lower row is, when they sway
+    corner(o, cx, y, high, u0, v0, x0); corner(o + 6, cx, y, high, u1, v0, x1); corner(o + 12, cx, y, low, u1, v1, x1 + lean); corner(o + 18, cx, y, low, u0, v1, x0 + lean);
   }
   /** The hour's colour, kept until the next call; white with no light queued is day. */
   function ambient(r, g, b) { sky[0] = r; sky[1] = g; sky[2] = b; }
