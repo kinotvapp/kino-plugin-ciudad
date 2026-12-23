@@ -1,4 +1,5 @@
-"""Kino's sheet, tools/sheets/kino.png, from the owner's tools/kino/kino-sheet.png: 128 px cells, a row a direction (s, se, e,
+"""Kino's sheet, tools/sheets/kino.png, from the owner's tools/kino/kino-sheet.png (the same grid,
+larger; what its clear pixels hide is of no account): 128 px cells, a row a direction (s, se, e,
 ne, n, no, o, so), columns standing, steps 1-8, guard, punch, kick, hurt, down, and standing with half a breath and a whole
 one, in a 2048x1024 picture (power of two, for mipmaps). The edges stay soft.
 
@@ -63,14 +64,15 @@ def feet_middle(cell):
 
 def on_his_feet(cell, standing):
     """cell moved aside, as far as it has room, to stand where he stood."""
-    xs = np.where((cell[..., 3] > 0).any(axis=0))[0]
+    xs = np.where((cell[..., 3] >= 128).any(axis=0))[0]
     x = min(max(round(feet_middle(standing) - feet_middle(cell)), 2 - xs[0]), CELL - 3 - xs[-1])
     return np.roll(cell, x, axis=1)
 
 
 def build():
-    a = np.asarray(Image.open(ART).convert("RGBA")).astype(float)
-    assert a.shape == (ROWS * CELL, COLS * CELL, 4), a.shape
+    art = Image.open(ART)
+    assert art.mode == "RGBA" and art.width == 2 * art.height, (art.mode, art.size)
+    a = np.asarray(art.resize((COLS * CELL, ROWS * CELL), Image.LANCZOS)).astype(float)  # PIL weighs the colours by their alpha
     a[a[..., 3] < 8] = 0
     standing = cell_of(a, BEHIND, 0).copy()
     for c in range(1, 9):
