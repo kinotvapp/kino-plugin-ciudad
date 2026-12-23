@@ -32,6 +32,9 @@ const hash = (id, salt) => {
 /** Each lamp has its own moment: on between 17:45 and 18:30, off between 5:45 and 6:15. */
 export const lampsOn = (hour, id) => { const h = wrap(hour); return h >= 17.75 + 0.75 * hash(id, 0) || h < 5.75 + 0.5 * hash(id, 1); };
 
+/** The cars' lamps, each driver at their own moment: on between 17:00 and 17:40, before the street's, off between 6:00 and 6:40. */
+export const headsOn = (hour, id) => { const h = wrap(hour); return h >= 17 + 0.67 * hash(id, 0) || h < 6 + 0.67 * hash(id, 1); };
+
 // Colours are how much of the way from the hour's colour to full daylight a light goes in each channel, so a pool never
 // saturates with a hard rim and pales as the day comes. Over 1 widens the bright middle.
 const LAMP = [1, 0.8, 0.36], LANTERN = [1, 0.66, 0.18], POLE = [1, 0.62, 0.14], WINDOW = [1, 0.68, 0.2], PUMP = [0.85, 0.92, 0.95], STATION = [0.95, 0.8, 0.6], BULBS = [1.5, 0.95, 0.25], PLATE = [2, 1.8, 1.5];
@@ -40,7 +43,7 @@ const SHOPS = {
   tienda: [0.4, 0.8, 0.45], panaderia: [0.9, 0.6, 0.28], drogueria: [0.3, 0.7, 0.9], corrientazo: [0.95, 0.45, 0.3],
   banco: [0.7, 0.62, 0.4], taller: [0.85, 0.55, 0.3], gasolinera: [0.95, 0.75, 0.7],
 };
-const HEAD = [1.3, 1.2, 0.85], TAIL = [1.2, 0.05, 0.03], BLUE = [0, 0.3, 1.5], RED = [1.3, 0, 0.05], SCREEN = [0.45, 0.62, 0.9];
+const HEAD = [2.6, 2.4, 1.75], TAIL = [1.2, 0.05, 0.03], BLUE = [0, 0.3, 1.5], RED = [1.3, 0, 0.05], SCREEN = [0.45, 0.62, 0.9];
 const SIGNAL = [[0.8, 1.6, 1], [1.6, 1.4, 0.6], [1.6, 0.7, 0.6]]; // green, yellow, red
 const FLOOR_H = 32, SIGN_Z = 16, STATION_Z = 20, BEACON_MS = 260;
 const LAST_SHOWING = 23.5;
@@ -103,9 +106,9 @@ export function createLights(objects, PROPS) {
   const car = (c, i, hour, ms) => {
     const v = c.vehicle, half = v.length / 2, moto = v.kind === "moto";
     if (v.id === "police") { const f = Math.floor(ms / BEACON_MS) % 2 ? RED : BLUE; offer(c.x, c.y, 0, 170, 170, f[0], f[1], f[2]); }
-    if (!lampsOn(hour, i)) return;
-    const long = moto ? 120 : 170, ahead = half - 7 + long / 2;
-    offer(c.x + c.hx * ahead, c.y + c.hy * ahead, 0, moto ? 60 : 110, long, HEAD[0], HEAD[1], HEAD[2], c.angle, 1);
+    if (!headsOn(hour, i)) return;
+    const long = moto ? 150 : 210, ahead = half - 7 + long / 2;
+    offer(c.x + c.hx * ahead, c.y + c.hy * ahead, 0, moto ? 70 : 120, long, HEAD[0], HEAD[1], HEAD[2], c.angle, 1);
     offer(c.x - c.hx * half, c.y - c.hy * half, 0, v.width * 1.7, 34, TAIL[0], TAIL[1], TAIL[2], c.angle);
   };
   // Traffic lights keep their colours: each bar gets a light its own size that undoes the night there.

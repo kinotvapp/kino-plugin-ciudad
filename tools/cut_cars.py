@@ -58,6 +58,7 @@ DAMAGED = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black", "poli
 STATES = ["open", "dented", "dentedOpen"]
 FALLEN_TILT = atan2(86, 157)  # radians the lying bike's wheels rise to the right
 EFFECT_SIZES = {"smoke": (0, 10, 40), "smokeBig": (1, 26, 72), "glass": (2, 16, 48), "star": (3, 20, 64)}  # column, world width, px width
+MADE = ("headlamp",)  # made here: a lamp that is on
 BUS_W, BUS_PX = 28, 60
 # x0, y0, x1, y1 on the owner sheet, without the mirrors, and the length in world units
 BUS_BOXES = {"front": (200, 40, 332, 499, 95.67), "rear": (682, 44, 818, 504, 93.66), "bellows": (167, 699, 358, 843, 21.52), "feeder": (682, 566, 819, 978, 81.76)}
@@ -65,7 +66,7 @@ BUS_BOXES = {"front": (200, 40, 332, 499, 95.67), "rear": (682, 44, 818, 504, 93
 SHELVES = [
     [f"{v} {s}" for v in DAMAGED[:4] for s in STATES] + ["star"],
     [f"{v} {s}" for v in DAMAGED[4:] for s in STATES] + ["motorbike empty", "motorbike fallen", "motorbike kino", "delivery-truck open", "delivery-truck dented", "glass", "smoke", "smokeBig"],
-    ["front", "rear", "feeder", "bellows"],
+    ["front", "rear", "feeder", "bellows", "headlamp"],
 ]
 LAMPS = [((235, 50, 50), (70, 20, 20)), ((250, 200, 40), (80, 65, 15)), ((60, 220, 90), (20, 70, 30))]
 
@@ -233,6 +234,10 @@ def lower_half(sheet, rows):
     for name, (col, w, px) in EFFECT_SIZES.items():
         g, ratio = whole(cell(EFFECT_ART, 4, 2, col, 1), px)
         out[name] = g, {"w": w, "h": w * ratio}
+    yy, xx = np.mgrid[0:16, 0:24] + 0.5
+    far = np.clip(np.hypot((xx - 12) / 12, (yy - 8) / 8), 0, 1)[..., None]
+    lamp = np.array((255, 255, 250)) * (1 - far) + np.array((255, 236, 178)) * far
+    out["headlamp"] = Image.fromarray(np.dstack([lamp, np.where(far[..., 0] < 1, 255, 0)]).round().astype(np.uint8), "RGBA"), {"w": 6, "h": 4}
     for name, (*box, length) in BUS_BOXES.items():
         g, _ = whole(cut(BUS_ART, tuple(box)), BUS_PX, BUS_PX * length / BUS_W)
         out[name] = g, {"length": length, "width": BUS_W}
@@ -345,7 +350,7 @@ def build():
         lines[-1] += "," if states else " },"
         lines += [*states, "  },"] if states else []
     lines.append("];")
-    for const, note, names in (("EFFECTS", "w, h: world size.", EFFECT_SIZES), ("BUSES", "Trunk buses, noses up; not in VEHICLES, or the traffic would spawn them.", BUS_BOXES)):
+    for const, note, names in (("EFFECTS", "w, h: world size.", (*EFFECT_SIZES, *MADE)), ("BUSES", "Trunk buses, noses up; not in VEHICLES, or the traffic would spawn them.", BUS_BOXES)):
         lines += [f"// {note}", f"export const {const} = {{", *[f"  {n}: {entries[n]}," for n in names], "};"]
     lines.append("// Stop bars, 32x8 px strips: index 0 red, 1 yellow, 2 green; arrowBar: 0 green, 1 yellow left arrow.")
     lines.append("export const LIGHTS = {")

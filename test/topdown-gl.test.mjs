@@ -720,6 +720,15 @@ test("the hero: one quad of his own texture, drawn after everything, blended and
   assert.ok(!passes(gl, m).draws.some((d) => d.tex === last.tex), "drawn again without being asked");
 });
 
+test("a puff of dust: among the shadows, blended, and its shade says how thick it is", () => {
+  const { gl, td } = peopleSetup();
+  td.puff(1024, 1024, 30, 26, 0.5);
+  const m = gl.mark();
+  td.draw();
+  const quad = gl.since(m, "bufferSubData").map((c) => c.args[2]).find((q) => q.length === 24);
+  assert.deepEqual([quad[0], quad[1], quad[5]], [1009, 1011, -12.5]);
+});
+
 test("the hero at rest: his head aside, his feet where they were, cut by a line or not", () => {
   const { gl, td } = peopleSetup();
   td.setHero({ width: 2048, height: 1024 }, 16, 8);

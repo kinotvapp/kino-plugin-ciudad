@@ -141,6 +141,11 @@
       "sha256": "ea36f98e2cd53e0b14df40b569182ff0bc850857c9a24ff1a7f5dda9d5f2439f"
     },
     {
+      "path": "game/dust.mjs",
+      "bytes": 2651,
+      "sha256": "a785fc285cdf16111b5ae65ee7495b7397dca90281132e7d0352347b8206ab04"
+    },
+    {
       "path": "game/engine-sound.mjs",
       "bytes": 912,
       "sha256": "d09d04f9d72c58ac7686456f5c37e555ffb232826ad7aca7d8b8d23e61593421"
@@ -282,8 +287,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 46205,
-      "sha256": "50712124179598a0096bf46621bdd97c49d7bdd535054b6d5d4ba583d6e0bf77"
+      "bytes": 46763,
+      "sha256": "3016a432c61f07f8a523f62273db7b309da90edfb28c9a71a9118e0bcb1c3e1a"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -312,8 +317,8 @@
     },
     {
       "path": "game/lights.mjs",
-      "bytes": 10793,
-      "sha256": "e1a51a3c7c4924244614fbf68a8b2be57ce95adf1f7e70ac6f5484612fb35dd6"
+      "bytes": 11058,
+      "sha256": "9d6eafb544892b3ae77e5a441c8c3c375be38779fdb4040dfad16e8d82c575c6"
     },
     {
       "path": "game/looks.mjs",
@@ -322,8 +327,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 89176,
-      "sha256": "d2928778b1870e41ae22526a480c6365485412757b819eddc68d3df1a844ba6b"
+      "bytes": 90433,
+      "sha256": "15419bb9c92c959511edcd060f88ec8e65868f461ac0bbad9c590adeb745f917"
     },
     {
       "path": "game/memory.mjs",
@@ -542,8 +547,8 @@
     },
     {
       "path": "game/sprites/kino-dye.webp",
-      "bytes": 269558,
-      "sha256": "0e1cf5f0f23f695b8e88f83e52fe761bc4b1513af5280168f343ae969cf3372f"
+      "bytes": 263466,
+      "sha256": "60622767c8304ebe3e76a8843c919dae196b1014af0f11e27b3602ff6977286c"
     },
     {
       "path": "game/sprites/kino-moto-dye.webp",
@@ -552,8 +557,8 @@
     },
     {
       "path": "game/sprites/kino.webp",
-      "bytes": 580216,
-      "sha256": "c40e2a0f5133dfa3d689c2eda95ffa0d7240350e9f9678a1e8f940d7c7a0d556"
+      "bytes": 566348,
+      "sha256": "505208c35b399cf2db2380ed47383a515a693f8841b3f0a64300eb93887bf7f7"
     },
     {
       "path": "game/sprites/people-dye.webp",
@@ -582,8 +587,8 @@
     },
     {
       "path": "game/sprites/sheet.webp",
-      "bytes": 433026,
-      "sha256": "38883ae0e5857b132b298d9b3da8c38e2f377f9ee4eec8e65fbf23312e80a6bf"
+      "bytes": 434014,
+      "sha256": "eb21c80eca1ac0c00e56fcc660d3ead4989f20a37aff1cae7d4c872f5fa11ae2"
     },
     {
       "path": "game/sprites/wheel.png",
@@ -682,8 +687,8 @@
     },
     {
       "path": "game/vehicles.mjs",
-      "bytes": 6378,
-      "sha256": "b2b5dbe40af1aae871c2cdd1a189bc7cb663bcb8dd7655ed5a24bf98cc605cf1"
+      "bytes": 6468,
+      "sha256": "635e9d80bff5569d3835db57205b30a5eca9da1a9252ea10087484f077ac1d4d"
     },
     {
       "path": "game/voice.mjs",

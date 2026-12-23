@@ -73,7 +73,8 @@ import { KINO, createVoices } from "./voice.mjs";
 import { createChatter } from "./chatter.mjs";
 import { createFilms } from "./films.mjs";
 import { MOODS } from "./vehicles.mjs";
-import { createLights } from "./lights.mjs";
+import { createLights, headsOn } from "./lights.mjs";
+import { createDust } from "./dust.mjs";
 import { createSun, sunAt, windowsLit } from "./sun.mjs";
 import { createTransit } from "./transit.mjs";
 import { createInWay } from "./in-way.mjs";
@@ -204,7 +205,7 @@ const play = (() => {
   // Hits: knockback velocity decays to zero over KNOCK_MS; the shake offsets the camera, not Kino.
   const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
   let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, face = null;
-  const sounds = createSoundEvents({ tile: TILE }), rest = { frame: 0, sway: 0 };
+  const sounds = createSoundEvents({ tile: TILE }), rest = { frame: 0, sway: 0 }, dust = createDust();
   // His colours: tailor.wear({ hair, top, legs }), tailor.preview(ctx, x, y, h, colours).
   const tailor = createTailor({ gl, hero: assets.images.kino, sheet: assets.images.sheet, rider: VEHICLES.find((v) => v.id === "motorbike").kino, report,
     changed: (own) => {
@@ -582,6 +583,9 @@ const play = (() => {
       city.crossing.watch(city.citizens, alive && !dip.sinking && !away ? kinoState : null, dt); // where there are no lights the cars give way
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
       city.busetas.update(dt, city.presence.waiting(waiting), seen);
+      for (let i = 0; i < city.vehicles.length; i++) { const c = city.vehicles[i]; if (c.placed && !c.empty && inView(c, cam, CAR_MARGIN)) dust.wheels(c, dt); }
+      if (driving.on) dust.wheels(driving, dt, true);
+      dust.update(dt);
       if (alive && !dip.sinking && !away) {
         for (let i = 0; i < city.vehicles.length; i++) {
           const car = city.vehicles[i];
@@ -818,6 +822,12 @@ const play = (() => {
       if (city.driving.on) drawCar(city.driving, city.driving.vehicle.kino); else if (sunk) drawCar(sunk);
       for (let i = 0; i < buses.length; i++) if (buses[i].placed && inView(buses[i], cam, BUS_MARGIN)) drawBus(buses[i]);
       for (let i = 0; i < standing.list.length; i++) if (inView(standing.list[i], cam, CAR_MARGIN)) drawCar(standing.list[i]);
+      // Their lamps, and the dust of those that pull away, with what is left of the batch; a slow device goes without the dust.
+      if (hour >= 17 || hour < 7) for (let i = 0; i < city.lit.length && room > 2; i++) {
+        const c = city.lit[i];
+        if (c.placed && !c.inside && !c.empty && inView(c, cam, BUS_MARGIN) && headsOn(hour, i)) room -= drawHeads(c);
+      }
+      if (spare < 2) for (let i = 0; i < dust.list.length; i++) { const p = dust.list[i]; if (p.on) gl.puff(p.x, p.y, 30 * p.k, 26 * p.k, 0.85 * (1 - p.t) ** 1.3); }
       // What Kino has done to them, with what is left of the batch.
       for (let i = 0; i < cars.length && room > 0; i++) if (cars[i].placed) room -= drawHurt(cars[i], room);
       for (let i = 0; i < standing.list.length && room > 0; i++) if (inView(standing.list[i], cam, CAR_MARGIN)) room -= drawHurt(standing.list[i], room);
@@ -1043,6 +1053,12 @@ const play = (() => {
     gl.quad(car.x + Math.cos(car.angle) * dx, car.y + Math.sin(car.angle) * dx, 2, width * zoom, length * zoom, u.u0, u.v0, u.u1, u.v1, car.angle - (u === v.fallen ? FALLEN : 0), car.fade ? 4 + car.fade : plain ? 0.75 : 1); // 4: it dissolves
   }
   function drawEffect(u, x, y, z, k = 1) { gl.quad(x, y, z, u.w * k, u.h * k, u.u0, u.v0, u.u1, u.v1); }
+  // Its headlamps, lit; how many sprites they took.
+  function drawHeads(car) {
+    const { hx, hy, angle, vehicle: v } = car, u = EFFECTS.headlamp, at = v.length / 2 - 2.5, w = v.kind === "moto" ? 0 : v.width * 0.33;
+    for (let s = w ? -1 : 1; s <= 1; s += 2) gl.quad(car.x + hx * at - hy * w * s, car.y + hy * at + hx * w * s, 2.4, u.w, u.h, u.u0, u.v0, u.u1, u.v1, angle);
+    return w ? 2 : 1;
+  }
   // Its smoke and, where there is no drawing of it (the small bus), its open door, in at most `room` sprites; how many it took.
   function drawHurt(car, room) {
     const { x, y, angle, vehicle: v } = car, look = city.carhits.look(car), { smoke } = look, hx = Math.sin(angle), hy = -Math.cos(angle);

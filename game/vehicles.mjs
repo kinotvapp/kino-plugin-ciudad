@@ -67,6 +67,7 @@ export const EFFECTS = {
   smokeBig: { u0: 0.887695, v0: 0.618164, u1: 0.958008, v1: 0.678711, w: 26.00, h: 22.39 },
   glass: { u0: 0.799805, v0: 0.618164, u1: 0.840820, v1: 0.652344, w: 16.00, h: 13.33 },
   star: { u0: 0.914062, v0: 0.503906, u1: 0.967773, v1: 0.554688, w: 20.00, h: 18.91 },
+  headlamp: { u0: 0.253906, v0: 0.746094, u1: 0.277344, v1: 0.761719, w: 6.00, h: 4.00 },
 };
 // Trunk buses, noses up; not in VEHICLES, or the traffic would spawn them.
 export const BUSES = {

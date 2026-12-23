@@ -275,7 +275,7 @@ test("which vehicle has which states, and the effects and buses", () => {
     const want = CARS.includes(v.id) ? ["open", "dented", "dentedOpen"] : { "delivery-truck": ["open", "dented"], motorbike: ["empty", "fallen", "kino"] }[v.id] ?? [];
     assert.deepEqual(STATES.filter((s) => v[s]), want, v.id);
   }
-  assert.deepEqual(Object.keys(EFFECTS), ["smoke", "smokeBig", "glass", "star"]);
+  assert.deepEqual(Object.keys(EFFECTS), ["smoke", "smokeBig", "glass", "star", "headlamp"]);
   assert.deepEqual(Object.keys(BUSES), ["front", "rear", "bellows", "feeder"]);
 });
 

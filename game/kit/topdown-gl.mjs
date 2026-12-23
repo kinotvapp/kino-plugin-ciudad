@@ -71,6 +71,12 @@ void main() {
     gl_FragColor = vec4(min(c, vec3(d.a)), d.a);
     return;
   }
+  if (vShade < -11.5) { // a puff of dust: soft to its rim, as see-through as -12 - shade
+    vec2 d = vUv * 2.0 - 1.0;
+    float in_ = max(0.0, 1.0 - dot(d, d));
+    gl_FragColor = vec4(0.74, 0.68, 0.59, (-12.0 - vShade) * in_ * in_);
+    return;
+  }
   if (vShade < -9.0) { // a ghost: the atlas, cut as below, then as see-through as -10 - shade
     vec4 g = texture2D(uTex, vUv);
     if (g.a < 0.5) discard;
@@ -175,7 +181,7 @@ void main() {
 }`;
 
 /** Returns { available, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero,
- *  ghost, shadow, cast, sun, windows, wear, ambient, light, draw, stats, destroy, error? }.
+ *  ghost, shadow, puff, cast, sun, windows, wear, ambient, light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
@@ -219,7 +225,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, ghost, shadow, cast, sun, windows, wear, ambient, light, draw, destroy };
+  const out = { available: false, stats, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, ambient, light, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -512,6 +518,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   function shadow(x, y, w, h, k = 1) {
     if (split < 0) split = sprites.n;
     face(shadows, x - w / 2, x + w / 2, y - h / 2, y + h / 2, 1, 1, 0, 0, 1, 1, -k);
+  }
+  /** A puff of dust of w x h on the ground, under what is drawn after the shadows; alpha at its middle, up to 1. */
+  function puff(x, y, w, h, alpha) {
+    if (split < 0) split = sprites.n;
+    face(shadows, x - w / 2, x + w / 2, y - h / 2, y + h / 2, 1.2, 1.2, 0, 0, 1, 1, -12 - alpha);
   }
   /** The sun (sun.mjs), kept until the next call. still, moving: whether the city, and what moves about it, cast their shadows. */
   function sun(s, castStill = true, castMoving = true) {

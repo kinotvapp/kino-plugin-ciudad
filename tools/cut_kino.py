@@ -4,8 +4,8 @@ no, o, so), columns standing, steps 1-8, guard, punch, kick, hurt, down, and sta
 a 2048x1024 picture (power of two, for mipmaps). The edges stay soft. In kino.png he wears what he begins with.
 
 tools/kino/kino-guide.png: 8 x 10 cells, two rows a direction: standing and seven figures; one more, guard, punch, kick, hurt, down
-(and two of breathing, too unlike each other: his breath is made from the standing one). kino-guide-se.png, 4 x 2: the walk
-three quarters to us, which the first has not. What their clear pixels hide is of no account. The figures are not drawn in
+(and two of breathing, too unlike each other: his breath is made from the standing one). kino-guide-se.png,
+kino-guide-e.png and kino-guide-ne.png, 4 x 2: those walks with whole steps, which the first has not. What their clear pixels hide is of no account. The figures are not drawn in
 walking order: STEPS is the animation. West is east mirrored. poses-art.png beside them has Kino on the motorbike
 (cut_cars.py).
 
@@ -22,8 +22,8 @@ OUT = ROOT / "tools" / "sheets" / "kino.png"
 CELL, COLS, ROWS, FEET = 128, 16, 8, 120
 TALL = 111  # px of him standing
 FINE = 4  # the cells are drawn so much finer, then shrunk
-# 0-7: the figures of a direction's first row; 8: the second's first. For se, those of kino-guide-se.png.
-STEPS = [(5, 8, 1, 3, 4, 2, 6, 2), (0, 5, 6, 2, 4, 3, 1, 7), (1, 2, 3, 6, 4, 5, 8, 7), (8, 2, 3, 1, 4, 5, 6, 7), (7, 2, 5, 8, 1, 3, 6, 4)]
+# 0-7: the figures of a direction's first row; 8: the second's first. For se, e and ne, those of their own drawings.
+STEPS = [(5, 8, 1, 3, 4, 2, 6, 2), (0, 5, 6, 2, 4, 3, 1, 7), (4, 5, 1, 7, 0, 6, 2, 3), (4, 5, 1, 7, 0, 6, 2, 3), (7, 2, 5, 8, 1, 3, 6, 4)]
 STANDING = [0, 14, 0, 0, 0]  # se: the first looks the other way, a breathing one does not
 BREATH = {0: 0, 14: 0.7, 15: 1.4}  # px his chest is higher, by column
 BELT, CHEST = 0.47, 0.2  # down his height: from the one up the body is drawn out, and from the other up only lifted
@@ -90,7 +90,7 @@ def aside(cell, x):
 
 def guide():
     """The sheet's rows s to n, in the marker colours (float RGBA, 5 x COLS cells)."""
-    art, walk_se = figures("kino-guide.png", 8, 10), figures("kino-guide-se.png", 4, 2)
+    art, walks = figures("kino-guide.png", 8, 10), {r: figures(f"kino-guide-{d}.png", 4, 2) for r, d in ((1, "se"), (2, "e"), (3, "ne"))}
     out = np.zeros((5 * CELL, COLS * CELL, 4))
     for r in range(5):
         own = art[r * 16:r * 16 + 16]
@@ -99,7 +99,7 @@ def guide():
         k, middle = TALL / (foot - top), head_x(stand, top, foot - top)
         for c, lift in BREATH.items():
             cell_of(out, r, c)[:] = draw(stand, k, middle, top, lift)
-        steps = [walk_se[i] if r == 1 else own[i] for i in STEPS[r]]
+        steps = [walks.get(r, own)[i] for i in STEPS[r]]
         tall = np.max([np.subtract(*extent(g)[::-1]) for g in steps])
         for n, g in enumerate(steps):
             y0 = extent(g)[0]
