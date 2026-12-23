@@ -740,6 +740,25 @@ test("the hero at rest: his head aside, his feet where they were, cut by a line 
   assert.ok(Math.abs(cut[12] - cut[18 + 6 + 6]) < 1e-4 || Math.abs(cut[12] - cut[24 + 6]) < 1e-4, "the two parts meet");
 });
 
+test("the hero mirrored: every quad of him, in the open or cut by a line, and his shadow", () => {
+  const { gl, td } = sunny();
+  const sent = (cut, mirror) => { td.hero(1024, 1024, 12, 32, 32, 2, 3, 1, cut, false, 0.01, mirror); const m = gl.mark(); td.draw(); return gl.since(m, "bufferSubData").map((c) => c.args[2].slice()); };
+  for (const cut of [Infinity, 1028, 1008]) {
+    const plain = sent(cut, false), back = sent(cut, true);
+    assert.equal(back.length, plain.length);
+    let hero = 0;
+    plain.forEach((data, k) => {
+      for (let o = 0; o < data.length; o += 6) {
+        const u = data[o + 3], mine = Math.abs(u - 2 / 16) < 1e-6 ? 3 / 16 : Math.abs(u - 3 / 16) < 1e-6 ? 2 / 16 : null;
+        if (mine === null) continue;
+        hero++;
+        assert.ok(Math.abs(back[k][o + 3] - mine) < 1e-6 && back[k][o] === data[o] && back[k][o + 4] === data[o + 4], `cut ${cut}, vertex ${o / 6}`);
+      }
+    });
+    assert.ok(hero >= 8, "his quads and his shadow");
+  }
+});
+
 test("the hero's texture comes back after a context loss", () => {
   const { canvas, gl, td } = setup();
   const img = { width: 2048, height: 1024 };
