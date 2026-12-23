@@ -173,7 +173,6 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     tell("run_over", p, "kino", true);
   }
 
-  // He faces whom he hits, else his foe, else the way he already faces since his last blow, else where he was going.
   // Leaves in `spot` where whoever is at (ax, ay) goes to fight who is at (x, y): beside them, the side `last` when in doubt, or the other
   // one; with no room on either, GAP away on the straight line, or where they are if nearer. Returns the side, 0 without one.
   function aim(x, y, ax, ay, last, street) {
@@ -200,6 +199,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     closing += dt; before = left;
   }
 
+  // He faces whom he hits, else his foe, else the way he already faces since his last blow, else where he was going.
   function start(kino) {
     rush = Math.min(1, Math.max(0, (EASY_MS - sinceBlow) / (EASY_MS - RUSH_MS)));
     inRow = sinceBlow <= ROW_MS ? inRow + 1 : 1;

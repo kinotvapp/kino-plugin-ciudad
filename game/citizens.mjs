@@ -100,7 +100,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   if (sectorsX > ROW) throw new RangeError(`${cols} columns: ids run out at ${ROW * SECTOR}`);
   const active = new Uint8Array(personId(0, sectorsY, 0));
   // pool[0..count) are the active people.
-  const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: -1, pose: POSE.NONE, energy: 100, sink: 0,
+  const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: -1, pose: POSE.NONE, jab: 0, energy: 100, sink: 0,
     pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, curb: -1, curbMs: 0, stuck: 0, pass: false,
     alarm: 0, react: 0, calm: 0, leapt: false, // ms since they saw his car come at them, and until they jump; ms until they can take fright of it again
     scared: 0, fromX: 0, fromY: 0, wary: 0, cool: 0, glare: 0, by: null, out: 0, dazed: 0, after: 0,

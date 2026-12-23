@@ -119,6 +119,9 @@ const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: tru
 // Kino's fight cells in sprites/kino.webp (tools/cut_kino.py), by pose, after standing and the 8 steps: guard, punch, kick, hurt, down.
 const FIGHT_COL = { [POSE.GUARD]: 9, [POSE.PUNCH]: 10, [POSE.KICK]: 11, [POSE.HURT]: 12, [POSE.DOWN]: 13 };
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
+// The unit vector of each of the 8 directions (walker.mjs DIRS), along which a fighter's drawing is thrown.
+const D = Math.SQRT1_2, DX = [0, D, 1, D, 0, -D, -1, -D], DY = [1, D, 0, -D, -1, -D, 0, D];
+const SPARK_MS = 160, SPARKS = { punch: true, kick: true, hurt: true, blow: true }; // the fight events that show one
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
@@ -195,6 +198,9 @@ const play = (() => {
   const onFoot = { x: 0, y: 0, w: KINO_BOX, h: KINO_BOX, angle: 0 }; // as the things of onBusway
   const seen = { x: 0, y: 0, w: 0, h: 0 }, area = { x: 0, y: 0, w: 0, h: 0 };
   const queue = []; // people and animals of a frame, far to near
+  const late = []; // those of them drawn after Kino, so over him
+  const sparks = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, ms: 0 })); // where blows landed
+  let nextSpark = 0;
   const duty = { onDuty: false, stop: false }, worn = {}; // dutyCell's
   const ROLLING = 25; // u/s: faster than this at the wheel, nobody can have him
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
@@ -566,6 +572,7 @@ const play = (() => {
         refill = true;
         city.pets.reset(); // a new place: its animals are there at once
         fight.reset();
+        dropSparks();
       } else if (alive && hpBefore < health.max && health.value >= health.max) sfx.play("blip");
       sounds.update(dt, sfx.muted || movies.watching, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state);
       for (let k = 0; k < sounds.count; k++) sfx.play(sounds.events[k].name, sounds.events[k]);
@@ -592,6 +599,13 @@ const play = (() => {
       if (met && hornMs <= 0) { hornMs = 3000; playAt(HORN[driving.vehicle.kind], driving.x, driving.y, 0.7); }
       if (driving.on && driving.braking && brakeMs <= 0) { brakeMs = 1500; playAt("brake", driving.x, driving.y, 0.5, 1.25); }
       fight.update(dt, kinoState, city.vehicles, driving);
+      // His step to their side of whom he hits, before the events: a knock-back that starts now moves him from the next update.
+      const { vx, vy } = fight.step;
+      if ((vx || vy) && knockLeft <= 0 && !dip.sinking && health.phase === "alive") {
+        moveBox(me, vx * dt / 1000, vy * dt / 1000, city.footGrid);
+        kinoState.x = me.x + KINO_BOX / 2; kinoState.y = me.y + KINO_BOX / 2;
+      }
+      for (let i = 0; i < sparks.length; i++) sparks[i].ms -= dt; // before this update's are lit
       city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
       for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
@@ -683,6 +697,7 @@ const play = (() => {
       const hidden = city.ride.aboard || city.driving.on || health.blink && !city.dip.sinking && !city.fight.foe;
       if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH, contact);
       const order = city.citizens.order(kinoState), { pets } = city;
+      late.length = 0;
       farToNear(queue, order, pets.list, pets.count);
       for (let i = 0; i < queue.length; i++) { // far to near: the later one covers
         const p = queue[i];
@@ -694,10 +709,10 @@ const play = (() => {
           gl.person(p.x, p.y, 4, size, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, flip, LEAN);
           continue;
         }
-        duty.onDuty = city.onDuty(p.id);
-        const { cell: n, mirror, dye } = dutyCell(p, duty, worn), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
         if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH, contact);
-        gl.person(p.x, p.y, p.z - 8, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN, dye);
+        // A fighter nearer the camera than Kino covers him: after him.
+        if (!hidden && afloat === 1 && (p.pose !== POSE.NONE && p.pose !== POSE.DOWN || p === city.fight.foe) && p.y > kinoState.y && Math.abs(p.x - kinoState.x) < size && p.y - kinoState.y < size) late.push(p);
+        else drawPerson(p, size);
       }
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
@@ -729,6 +744,13 @@ const play = (() => {
       const speaker = talking.sign, bubble = signs.talking;
       if (speaker) gl.quad(speaker.x, speaker.y - size * 0.55, 16, SIGN_W, SIGN_W * 38 / 32, bubble.u0, bubble.v0, bubble.u1, bubble.v1);
       if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
+      for (let i = 0; i < late.length; i++) drawPerson(late[i], size);
+      for (let i = 0; i < sparks.length && room > 0; i++) {
+        const s = sparks[i];
+        if (s.ms <= 0 || !inView(s, cam, BIRD_MARGIN)) continue;
+        drawEffect(EFFECTS.star, s.x, s.y, 20, 0.35 + 0.35 * (1 - s.ms / SPARK_MS)); // over a crown, which is at 16
+        room--;
+      }
       // What he stands behind is drawn again over him, the crowns of trees see-through. Also while he blinks.
       const fountain = [0, 2, 1, 2][(city.clock / 180 | 0) % 4]; // low, full, tall, full
       if (afloat === 1 && !city.ride.aboard && !city.ride.away && !city.movies.away && !city.driving.on) city.canopy.draw(gl, x, y, size, fountain);
@@ -774,7 +796,7 @@ const play = (() => {
       }
     },
     input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : city?.movies.back() || city?.shopping.back() || manager.switch("title", null, FADE); },
-    exit() { uiDirty = true; lastDraw = 0; card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
+    exit() { uiDirty = true; lastDraw = 0; dropSparks(); card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
     get goal() { return story.goal; },
     // On the title nothing moves: the city is made there, and the timetable goes on, faster.
@@ -845,6 +867,7 @@ const play = (() => {
     health.restore(); knockLeft = 0; fadeIn = FADE_IN_MS; refill = true; uiDirty = true;
     presence.clear(clock.ms, at.x, at.y, START_STATES);
     pets.reset();
+    dropSparks();
     clampCamera(cam, at.x, at.y, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
     kinoState.x = at.x; kinoState.y = at.y;
   }
@@ -884,7 +907,12 @@ const play = (() => {
     if (FIGHT_SOUND[e.type]) playAt(FIGHT_SOUND[e.type], e.x, e.y, 1, PITCH[e.type]);
     if (LOUD[e.type]) scares.push(e);
     if (PUSH[e.type]) { knockVx = e.dx * PUSH[e.type]; knockVy = e.dy * PUSH[e.type]; knockLeft = KNOCK_MS; }
+    if (e.type === "punch") shake.shake(1.2, 70);
     if (e.type === "kick") shake.shake(2, 120);
+    if (SPARKS[e.type]) {
+      const s = sparks[nextSpark++ % sparks.length];
+      s.x = e.x - e.dx * 6; s.y = e.y - 8; s.ms = SPARK_MS;
+    }
     if (e.type === "over") { // under his own car: it slows down, and at full speed gets a scratch
       const { driving, carhits } = city, fast = Math.abs(driving.speed) > FAST;
       carhits.bump(driving, e.x, e.y, fast ? 5 : 0);
@@ -892,11 +920,20 @@ const play = (() => {
       shake.shake(4, 160);
     }
   }
+  function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; }
+  // One of the people, thrown along the way they face while they hit or are hit.
+  function drawPerson(p, size) {
+    duty.onDuty = city.onDuty(p.id);
+    const { cell: n, mirror, dye } = dutyCell(p, duty, worn), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
+    const jab = p.pose === POSE.PUNCH || p.pose === POSE.HURT ? p.jab : 0;
+    gl.person(p.x + DX[p.dir] * jab, p.y + DY[p.dir] * jab, p.z - 8, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN, dye);
+  }
   // His walking cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell.
   function drawKino(x, y, size) {
     const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : city.purse.bending ? POSE.GUARD : fight.pose, dir = state.dir;
     const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
-    gl.hero(x, y, 12, size, size, pose === POSE.NONE ? state.frame : FIGHT_COL[pose], dir, shade,
+    const jab = fight.jab; // only his drawing: what hides him is asked where he stands
+    gl.hero(x + DX[dir] * jab, y + DY[dir] * jab, 12, size, size, pose === POSE.NONE ? state.frame : FIGHT_COL[pose], dir, shade,
       city.under(x, y, size) ? y - size / 2 : city.behind(x, y, cam.x + shake.offsetX, cam.y + shake.offsetY - lift, camZ), pose === POSE.DOWN || city.dip.sinking);
   }
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.

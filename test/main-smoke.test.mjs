@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { POSE } from "../game/citizens.mjs";
-import { isSolidCell } from "../game/collide.mjs";
+import { boxSolid, isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { pesos } from "../game/prices.mjs";
@@ -112,7 +112,7 @@ function faceOff(dx, dy, skip) {
 const barOver = (p) => toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y;
 
 test("a fight: the blow lands, he stands still while he throws it, and the bar stays off his face", () => {
-  const p = faceOff(-20, 0);
+  const p = faceOff(-16, 0); // still beside them after those 5 frames: no closing step
   const before = me.x;
   hold(-1, 0);
   step(5);
@@ -233,9 +233,11 @@ test("who drowns is told to the city", () => {
   const map = JSON.parse(readFileSync(new URL("assets/city.tmj", game)));
   const jetty = map.layers.flatMap((l) => l.objects ?? []).find((o) => o.type === "jetty");
   const x = jetty.x + jetty.width / 2, y = jetty.y + jetty.height / 2, p = somebody(), id = p.id;
-  for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+  // Blows come from the side now, so they can only be thrown off it east or west.
+  for (const [dx, dy] of [[1, 0], [-1, 0]]) {
     citizens.hold(p);
-    p.x = x; p.y = y; // to the middle of the jetty, and off it blow by blow
+    p.x = x; p.y = y; // to the jetty, and off it blow by blow
+    while (Math.abs(p.x - x) < 200 && !city.dip.wet(p.x + dx, p.y)) p.x += dx; // from its edge: their walk back to 18 u would undo each blow
     for (let n = 0; n < 30 && p.id === id && !p.sink; n++) {
       citizens.hold(p);
       p.energy = 100;
@@ -1682,4 +1684,60 @@ test("a slow device loses first the shadows of what moves, then the wear of the 
     run(30, 500);
     assert.deepEqual(seen, [[true, true, true, true], [false, true, true, true], [false, false, true, true], [false, false, false, true], [false, false, false, false]]);
   } finally { Object.assign(gl, { sun, wear, windows }); }
+});
+
+// Frames until their energy drops; `each` is looked at in every one.
+const punched = (p, each = noop) => { const had = p.energy; city.fight.punch(); assert.ok(until(() => { each(); return p.energy < had; }, 60), "the blow never landed"); };
+
+test("his closing step: a foe north of him is hit from beside them, and against a wall he never steps into it", () => {
+  here(); home(); step(150);
+  const p = faceOff(0, 22);
+  punched(p);
+  assert.ok(Math.abs(centre().x - p.x) >= 12 && Math.abs(centre().y - p.y) <= 6, `${centre().x - p.x}, ${centre().y - p.y}: not beside them`);
+  // A wall east of him: the spot beside them is inside it by a few units, for his box.
+  step(150); city.fight.reset(); home(); step(3);
+  const g = city.footGrid, free = (c, r) => !isSolidCell(g, c, r) && !g.buckets?.[r * g.cols + c];
+  let wall = null;
+  for (let d = 1; d < 40 && !wall; d++) for (let r = city.spawn.r - d; r <= city.spawn.r + d && !wall; r++) for (let c = city.spawn.c - d; c <= city.spawn.c + d; c++) {
+    if (free(c, r) && free(c, r - 1) && free(c - 1, r) && free(c - 1, r - 1) && isSolidCell(g, c + 1, r) && isSolidCell(g, c + 1, r - 1)) { wall = { x: (c + 1) * 32, y: r * 32 + 16 }; break; }
+  }
+  assert.ok(wall, "no wall to stand against");
+  put(wall.x - me.w / 2 - 1, wall.y);
+  step(30);
+  const q = somebody(p);
+  for (let i = 0; i < citizens.count; i++) if (citizens.at(i) !== q) citizens.at(i).x += 3000;
+  citizens.hold(q); q.x = wall.x - 19; q.y = wall.y - 20;
+  put(wall.x - me.w / 2 - 1, wall.y);
+  const from = me.x;
+  punched(q, () => assert.ok(!boxSolid(g, me), "into the wall"));
+  assert.ok(me.x > from && me.x + me.w <= wall.x, `${me.x - from}: did not step up to the wall`);
+});
+
+test("a fighter south of him is drawn after him, over him; one north, before", () => {
+  here(); home(); step(150);
+  const { gl } = __g, { hero, person } = gl;
+  for (const dy of [-22, 22]) { // where Kino is from them
+    const p = faceOff(0, dy), drawn = [];
+    p.pose = POSE.GUARD;
+    gl.hero = (...a) => { drawn.push("kino"); hero(...a); };
+    gl.person = (...a) => { if (a[0] === p.x && a[1] === p.y) drawn.push("them"); person(...a); };
+    step();
+    gl.hero = hero; gl.person = person;
+    assert.deepEqual(drawn, dy < 0 ? ["kino", "them"] : ["them", "kino"]);
+  }
+});
+
+test("a punch throws his drawing forward and lights a spark, gone after 160 ms", () => {
+  here(); home(); step(150);
+  const p = faceOff(-20, 0), { gl } = __g, { quad, hero } = gl;
+  let sparks = [], thrown = 0;
+  gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0 && a[2] === 20) sparks.push(a[3]); quad(...a); };
+  gl.hero = (...a) => { thrown = a[0] - centre().x; hero(...a); };
+  punched(p);
+  assert.ok(Math.abs(thrown - 4) < 0.5, `${thrown}: not thrown forward`);
+  const sizes = [];
+  for (let n = 0; n < 30; n++, sparks = [], step()) if (sparks.length) sizes.push(sparks[0]);
+  gl.quad = quad; gl.hero = hero;
+  assert.equal(sizes.length, 10, `${sizes.length} frames of 16.7 ms`);
+  assert.ok(sizes[0] < sizes.at(-1), "it does not grow");
 });
