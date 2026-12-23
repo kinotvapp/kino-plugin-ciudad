@@ -7,7 +7,8 @@
 //   here: places.whereIs of where they stand         about(lang) -> describe()'s `facts` of this person, for ClaudIA
 //   at() -> the moment of their day they are living, by `routines`: on the street they are behind the clock. now() without it
 //   beside: what is seen in the street: { dog: their dog is with them, mate: so is whom they are married to, curb: they wait to cross, stop: for a
-//      bus, station: one of TransmiKino is here, homeStation: or a few streets from their home }
+//      bus, station: one of TransmiKino is here, homeStation: or a few streets from their home, trunk: they wait for one of its buses, rider: they go to
+//      work by it }
 //   cheer(who, ms) -> { key, since } or null: the hobby they have really done (needs.mjs's when not given)
 //   heard: a Map that this module fills, given again to every conversation, so that two people in a row do not say the same
 //

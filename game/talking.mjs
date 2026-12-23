@@ -59,7 +59,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     const near = (o) => !!o && Math.hypot(o.x - q.x, o.y - q.y) <= WITH, home = c.people.home(q.id);
     const station = (o, far) => !!o && c.transit.stops.some((s) => Math.hypot(o.x - s.x, o.y - s.y) <= far); // of TransmiKino
     return { dog: c.pets.list.some((o) => o.role === "own" && o.owner === q.id && near(o)), mate: person.spouse != null && near(c.people.find(person.spouse)), curb: q.curb >= 0,
-      stop: c.presence.atStop(q.id), station: station(q, STATION), homeStation: station(home, STREETS) };
+      stop: c.presence.atStop(q.id), station: station(q, STATION), homeStation: station(home, STREETS), trunk: c.presence.atStation(q.id), rider: c.routines.rides(person) };
   }
 
   // On top of him nobody sees who talks: a step back, away from him if there is free pavement, else to another side. Who sells at a stall stays.

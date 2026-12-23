@@ -603,11 +603,13 @@ test("what they are doing is in how they begin, and only what is true: sellers, 
   assert.match(as(way("goal", "walk", "park"), {}, () => true), /para el parque/);
   assert.doesNotMatch(as(way("work", undefined, "park"), {}, trade("dog-walker")), /para el parque/, "who works there is not out for a walk");
   for (const [stage, beside, find, says] of cases) { assert.match(as(stage, beside, find), says); assert.doesNotMatch(plain, says); }
-  // Who waits for the bus says so; the TransmiKino is named only near it, and nobody says that they take it: they do not yet (ways.mjs).
+  // Who waits for the bus says so; the TransmiKino is named only near it, and only who waits for it says that they take it.
   const stop = as(way("work", undefined, "office"), { stop: true }), station = as(at_("goal", "walk", "plaza"), { station: true }), all = [stop, station, as(way("home", undefined, "home"), { stop: true, station: true })].join("\n");
   assert.match(stop, /buseta/); assert.match(station, /TransmiKino/);
   assert.doesNotMatch(as(way("work", undefined, "office")), /buseta|TransmiKino/); assert.doesNotMatch(plain, /buseta|TransmiKino/);
-  assert.doesNotMatch(all, /(?:[Tt]omo|[Cc]ojo|[Mm]e monto|[Vv]oy|[Ee]spero|[Ee]sperando) (?:en )?el TransmiKino|I take the TransmiKino|waiting for the TransmiKino/);
+  assert.doesNotMatch(all, /(?:[Tt]omo|[Cc]ojo|[Mm]e monto|[Vv]oy|[Ee]spero|[Ee]sperando) (?:en )?el TransmiKino|I take the TransmiKino|waiting for the TransmiKino|Voy en TransmiKino|me monto igual/);
+  const trunk = as(way("work", undefined, "office"), { trunk: true, station: true, rider: true });
+  assert.match(trunk, /Voy en TransmiKino/); assert.match(trunk, /lleno/); assert.match(trunk, /transbordo/); assert.doesNotMatch(trunk, /buseta|se montó|te montaste/);
   // At a stall to buy something.
   assert.match(as(at_("goal", "buy", "stall", {}, "wafers"), {}, () => true), /una oblea/);
   assert.doesNotMatch(as(at_("goal", "buy", "stall", {}, "flowers"), {}, () => true), /antojo/i);
@@ -670,6 +672,7 @@ test("by the fact: numbers, ages, homes, small children, and who has drowned", (
   const up = everybody.find((p) => p.lives.key === "sancristobal"), blocks = (beside) => texts(has(up, "barrio", { ...c, ctx: { ...c.ctx, beside } }));
   assert.match(blocks({ homeStation: true }), /TransmiKino pasa a unas cuadras/);
   assert.doesNotMatch(blocks({}), /TransmiKino/);
+  assert.match(blocks({ homeStation: true, rider: true }), /me lleva al trabajo/); assert.doesNotMatch(blocks({ homeStation: true, rider: true }), /prefiriendo la buseta/);
   for (const p of everybody.filter((x) => x.lives.key === "candelaria")) assert.doesNotMatch(texts(has(p, "barrio")), /angost|estrech|callejon/, "its streets are straight and wide now");
   assert.match(texts(has(plainOne, "prices")), /en Chapinero vale 20\.800; en el Centro, 16\.000/);
   for (const p of sample) {

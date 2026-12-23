@@ -13,7 +13,7 @@ const LATER = (c) => !c.sameDay, TODAY = (c) => c.sameDay, SETTLED = (c) => !c.j
 // ---- How they begin
 // Of the first meeting, which the player hears most of all: `first` can be said by anybody, `kind` by who they are and at what hour, `doing` by what
 // they are at. c.doing: { way, what, key, place, sells, buys } of their stage, on their way to it or there; and as seen in the street { dog, mate, curb, stop,
-// station, homeStation } (`beside` of talk.mjs). Nobody takes the TransmiKino yet, they go by buseta (ways.mjs): so nobody says they do.
+// station, homeStation, trunk, rider } (`beside` of talk.mjs). Only who goes to work by TransmiKino (rider) says so, or waits for it (trunk).
 const is = (...traits) => (c) => c.who.traits.some((x) => traits.includes(x.en)), hour = (a, b) => (c) => (a < b ? c.hour >= a && c.hour < b : c.hour >= a || c.hour < b);
 const here = (f) => (c) => c.doing.way === false && f(c.doing, c), going = (f) => (c) => c.doing.way === true && f(c.doing, c);
 const home = (...keys) => here((d) => d.what === "near" && keys.includes(d.key)), job = (...keys) => here((d, c) => d.what === "work" && keys.includes(c.who.job.key));
@@ -163,7 +163,11 @@ export const OPEN = {
     ["{hello}. La buseta se demora, pero conversando se demora menos.", "{hello}. The bus is taking its time, but it takes less if we talk.", (c) => c.doing.stop],
     ["Si llega la buseta, que siga. No todos los días me habla un televisor.", "If the bus comes, let it go. It's not every day a TV set talks to me.", (c) => c.doing.stop],
     ["Ojalá en la buseta haya puesto. ¿[Usted/Tú] [paga/pagas] pasaje, o [viaja/viajas] como equipaje?", "I hope there's a seat on the bus. Do you pay a fare, or do you travel as luggage?", (c) => c.doing.stop],
-    ["{hello}. ¿Ya [se montó/te montaste] en el TransmiKino? Pasa aquí no más, por la Carrera 30.", "{hello}. Have you been on the TransmiKino yet? It runs right here, along Carrera 30.", (c) => c.doing.station],
+    ["{hello}. ¿Ya [se montó/te montaste] en el TransmiKino? Pasa aquí no más.", "{hello}. Have you been on the TransmiKino yet? It runs right here.", (c) => c.doing.station && !c.doing.trunk],
+    ["{hello}. Voy en TransmiKino, cuando llegue. ¿[Usted/Tú] también?", "{hello}. I'm taking the TransmiKino, when it comes. You too?", (c) => c.doing.trunk],
+    ["El TransmiKino se demora, pero cuando llega, llega con todos. {hello}.", "The TransmiKino takes its time, but when it comes, everybody's on it. {hello}.", (c) => c.doing.trunk],
+    ["{hello}. Si viene lleno me monto igual, que aquí nadie viaja solo.", "{hello}. If it's full I'll get on all the same. Nobody travels alone here.", (c) => c.doing.trunk],
+    ["{hello}. ¿[Va/Vas] a hacer transbordo? El segundo no se paga, y eso alegra el día.", "{hello}. Are you changing lines? The second one is free, and that makes anybody's day.", (c) => c.doing.trunk],
     ["{hello}. Tan rojo el TransmiKino, y [usted/tú] con tenis rojos. ¿Son familia?", "{hello}. The TransmiKino so red, and you in red trainers. Are you related?", (c) => c.doing.station],
     // At a stall, to buy something.
     ["{hello}. Vine por {buy}, y me encontré con la televisión.", "{hello}. I came for {buy}, and ran into television.", here((d) => d.buys)],
@@ -1094,7 +1098,8 @@ export const TRADES = [
 // ---- What they say of their neighbourhood, by the keys of places.mjs; "" for one that is not here
 export const BARRIOS = {
   sancristobal: [["Queda en la loma. Se sube con las piernas y se baja saludando.", "It's up on the hill. You climb with your legs and come down saying hello."], ["Las casas las levantó la misma gente, piso por piso. Por eso nadie se quiere ir.", "People built the houses themselves, floor by floor. That's why nobody wants to leave."], ["De noche se ve toda la ciudad prendida. Eso no lo venden en ninguna tienda.", "At night you can see the whole city lit up. No shop sells that."],
-    ["El TransmiKino pasa a unas cuadras de mi casa, y yo sigo prefiriendo la buseta. La costumbre.", "The TransmiKino runs a few streets from my home, and I still like the old bus better. Force of habit.", (c) => c.doing.homeStation]],
+    ["El TransmiKino pasa a unas cuadras de mi casa, y yo sigo prefiriendo la buseta. La costumbre.", "The TransmiKino runs a few streets from my home, and I still like the old bus better. Force of habit.", (c) => c.doing.homeStation && !c.doing.rider],
+    ["El TransmiKino me lleva al trabajo y me trae. A veces hasta hay puesto.", "The TransmiKino takes me to work and brings me home. Sometimes there's even a seat.", (c) => c.doing.rider]],
   candelaria: [["Es viejo y presumido: cada puerta se cree museo.", "It's old and vain: every door thinks it's a museum."], ["Allá las piedras saben más historia que los guías.", "The stones there know more history than the guides."], ["Casas viejas, calles de piedra y chocolate caliente. ¿Qué más [quiere/quieres]?", "Old houses, cobbled streets and hot chocolate. What more do you want?"]],
   fontibon: [["Los aviones pasan tan bajito que uno les lee el nombre.", "The planes fly so low you can read their names."], ["Es de viajeros: siempre hay alguien llegando con una maleta.", "It's full of travellers: somebody is always turning up with a suitcase."], ["Allá se aprende a conversar entre avión y avión.", "You learn to talk between one plane and the next."]],
   chico: [["Muy verde y muy callado. Se oye cuando un pato opina.", "Very green and very quiet. You can hear a duck having an opinion."], ["Árboles, agua y silencio. A veces hasta demasiado silencio.", "Trees, water and silence. Sometimes a bit too much silence."], ["Bonito es. Pero allá hasta el tinto se viste de gala, y cobra.", "It's pretty. But even the coffee dresses up there, and charges for it."]],

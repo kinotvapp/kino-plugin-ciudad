@@ -19,9 +19,9 @@ function setup({ turns = {}, make: maker } = {}) {
     look: (...a) => looks.push(a), room: (x, y) => room(x, y), move(q, dx, dy) { q.x += dx; q.y += dy; }, hold(q, by) { held = true; q.curb = -1; q.by = by; }, release(q) { released++; held = false; q.by = null; } };
   const city = { citizens, fight: { foe: null, busy: false }, brawls: { against: (id) => (id === person.id ? rival : rivals.get(id) ?? -1) }, purse: { bending: false },
     people: { find: (id) => [person, other].find((q) => q.id === id) ?? null, who: () => ({ first: "Maritza", last: "Martínez Díaz", spouse }), gone: () => false, facts: () => "", here: () => null, home: () => house, money: {}, did: (q) => (did.push(q.id), null) },
-    pets: { list: [] }, routines: {}, ride: { busy: false }, transit: { stops: [] }, presence: { time: () => own, atStop: () => waits } };
+    pets: { list: [] }, routines: { rides: () => rider }, ride: { busy: false }, transit: { stops: [] }, presence: { time: () => own, atStop: () => waits, atStation: () => trunk } };
   const kino = { x: 0, y: 0, alive: true }, health = { value: 100 }, did = [], looks = [];
-  let given = null, own = 0, room = () => true, spouse = null, waits = false, house = { x: 0, y: 99999 };
+  let given = null, own = 0, room = () => true, spouse = null, waits = false, trunk = false, rider = false, house = { x: 0, y: 99999 };
   let talk, said = [], left = 0;
   const open = { state: "open", line: LONG, after: null, options: [0, 1, 2, 3].map(() => ({ text: OPTION })), mood: "happy", ...turns.open };
   const make = (o) => (given = o, talk = {
@@ -40,7 +40,7 @@ function setup({ turns = {}, make: maker } = {}) {
   const draw = (w = 640, h = 360) => { texts.length = 0; talking.draw(ctx, w, h); return texts.map((x) => x.s).join(" "); };
   const tap = (x, y) => { for (const type of ["pointerdown", "pointerup"]) for (const f of listeners[type] ?? []) f({ pointerId: 1, pointerType: "touch", clientX: x, clientY: y }); };
   return { P, talking, person, other, rivals, target, listeners, city, kino, get measured() { return measured; }, get released() { return released; }, health, stick, run, draw, tap, texts, said, get talk() { return talk; }, get left() { return left; },
-    did, looks, get given() { return given; }, set own(v) { own = v; }, set spouse(v) { spouse = v; }, set waits(v) { waits = v; }, set house(v) { house = v; }, set room(v) { room = v; }, set held(v) { held = v; }, set street(v) { street = v; }, set rival(v) { rival = v; } };
+    did, looks, get given() { return given; }, set own(v) { own = v; }, set spouse(v) { spouse = v; }, set waits(v) { waits = v; }, set trunk(v) { trunk = v; }, set rider(v) { rider = v; }, set house(v) { house = v; }, set room(v) { room = v; }, set held(v) { held = v; }, set street(v) { street = v; }, set rival(v) { rival = v; } };
 }
 
 test("who can be talked to: within 45, on their feet, calm, off the street and nobody's", () => {
@@ -77,8 +77,9 @@ test("the talk is about the moment of their day they are living, which only pres
 
 test("what is seen beside them is told as it is when he comes up to them: their dog, whom they are married to, the kerb", () => {
   const seen = (change = () => {}) => { const s = setup(); s.person.curb = -1; change(s); s.talking.start(7); return s.given.ctx.beside; };
-  assert.deepEqual(seen(), { dog: false, mate: false, curb: false, stop: false, station: false, homeStation: false });
+  assert.deepEqual(seen(), { dog: false, mate: false, curb: false, stop: false, station: false, homeStation: false, trunk: false, rider: false });
   assert.equal(seen((s) => (s.waits = true)).stop, true);
+  assert.deepEqual([seen((s) => (s.trunk = true)).trunk, seen((s) => (s.rider = true)).rider], [true, true]);
   assert.equal(seen((s) => s.city.transit.stops.push({ x: 400, y: 0 })).station, true);
   assert.equal(seen((s) => s.city.transit.stops.push({ x: 600, y: 0 })).station, false, "too far to be here");
   assert.equal(seen((s) => { s.city.transit.stops.push({ x: 9000, y: 0 }); s.house = { x: 8000, y: 0 }; }).homeStation, true, "a few streets from their home");
