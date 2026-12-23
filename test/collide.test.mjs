@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boxSolid, solidGrid, isSolidCell, moveBox } from "../game/collide.mjs";
+import { boxSolid, solidGrid, isSolidCell, moveBox, withRects } from "../game/collide.mjs";
 import { createWalker } from "../game/walker.mjs";
 
 const size = 32, cols = 16, rows = 16, DT = 1000 / 60, WALK = 80;
@@ -147,4 +147,11 @@ test("an empty rect list moves exactly like no rects", () => {
 test("boxSolid: a cell, a rect or the edge of the grid under any of the box; touching is not in it", () => {
   const g = solidGrid(10, 10, 32, (c, r) => c === 3 && r === 3, [{ x: 200, y: 200, w: 6, h: 6 }]), at = (x, y) => boxSolid(g, { x, y, w: 8, h: 8 });
   assert.deepEqual([at(90, 100), at(88, 100), at(128, 100), at(196, 196), at(192, 192), at(206, 200), at(-2, 50), at(50, 50)], [true, false, false, true, false, false, true, false]);
+});
+
+test("withRects: more rects and without some, the first grid as it was", () => {
+  const a = { x: 40, y: 40, w: 10, h: 8 }, b = { x: 50, y: 50, w: 4, h: 4 }, g = solidGrid(4, 4, 32, () => false, [a, b]), up = withRects(g, [{ ...a, y: 30 }], (q) => q === a);
+  const at = (grid, x, y) => boxSolid(grid, { x, y, w: 2, h: 2 });
+  assert.deepEqual([at(g, 44, 45), at(g, 44, 31), at(g, 51, 51)], [true, false, true]);
+  assert.deepEqual([at(up, 44, 45), at(up, 44, 31), at(up, 51, 51)], [false, true, true]);
 });

@@ -56,6 +56,17 @@ export function pushOut(car, box, grid) {
   return false;
 }
 
+const feet = { x: 0, y: 0, w: 0, h: 0 };
+/** How far north the box has to go for what hangs `by` under it, his feet, to be off the car he stands behind; 0 when they are,
+ *  or when the box itself touches it (pushOut). */
+export function offFeet(car, box, by) {
+  feet.x = box.x; feet.y = box.y; feet.w = box.w; feet.h = box.h + by;
+  if (!carOverlaps(car, feet) || carOverlaps(car, box)) return 0;
+  let near = 0, far = by;
+  for (let k = 0; k < 8; k++) { const d = (near + far) / 2; feet.y = box.y - d; if (carOverlaps(car, feet)) near = d; else far = d; }
+  return far;
+}
+
 /** Puts the box at the centre of the nearest non-solid cell where isClear(c, r) holds, ring by ring. */
 export function nearestFree(grid, box, isClear, maxR = 6) {
   const s = grid.size, c0 = Math.floor((box.x + box.w / 2) / s), r0 = Math.floor((box.y + box.h / 2) / s);

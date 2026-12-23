@@ -216,6 +216,26 @@ test("context lost then restored: unavailable while lost, then draws again from 
   assert.deepEqual(gl.errors, []); // nothing from before the loss was used
 });
 
+test("a patch of the sheet: painted over it, again after a lost context, and off with null", () => {
+  const { canvas, gl, td } = setup(), patch = { width: 43, height: 112 };
+  let m = gl.mark();
+  td.patchSprites(patch, 8, 16);
+  assert.deepEqual(gl.since(m, "texSubImage2D").map((c) => [c.args[2], c.args[3], c.args.at(-1)]), [[8, 16, patch]]);
+  assert.equal(gl.since(m, "generateMipmap").length, 1);
+  canvas.fire("webglcontextlost");
+  m = gl.mark();
+  canvas.fire("webglcontextrestored");
+  assert.equal(gl.since(m, "texSubImage2D").length, 1);
+  m = gl.mark();
+  td.patchSprites(null);
+  assert.equal(gl.since(m, "texSubImage2D").length, 0);
+  assert.equal(gl.since(m, "texImage2D").at(-1).args.at(-1), sheet, "the drawn sheet again");
+  m = gl.mark();
+  td.patchSprites(null);
+  assert.equal(gl.since(m, "texImage2D").length, 0, "nothing to take off");
+  assert.deepEqual(gl.errors, []);
+});
+
 test("a failed restore reports through onError, releases the context and stays unavailable", () => {
   const canvas = fakeCanvas(), gl = canvas.gl, errors = [];
   const td = createTopdown(canvas, { kino: null, onError: (e) => errors.push(e) });

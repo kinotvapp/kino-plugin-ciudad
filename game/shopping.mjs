@@ -1,10 +1,12 @@
 // Kino buys: before a shop, a public place that sells, a stall or a hot dog cart a button opens what there is, at the prices of the neighbourhood.
+// Clothes and hair dye open a second screen of the panel with the colours (wardrobe.mjs); looking at one buys nothing.
 // At an outdoor gym he trains and at the library he reads, for nothing. Pure but for draw(), which paints it all on the #ui canvas. Modelled on movies.mjs.
 //
-// createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me }): body, of needs.mjs; me, Kino's box.
+// createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me, wardrobe, tailor }): body, of needs.mjs; me, Kino's box.
+//   tailor.preview(ctx, x, y, h, look) draws Kino from the front in an h by h box
 //   update(dt, ready)  ready: he can act. "moved": all is dark and the clock has jumped, the streets have to follow at once; else null
 //   down(x, y, id), up(id)  a finger, in view units; down: true when it is taken
-//   back()   the back key: true when it closed the panel. close(): he leaves for the title
+//   back()   the back key: true when it went back a screen or closed the panel. close(): he leaves for the title
 //   busy     at the panel, or training or reading; dark: 0 to 1, the fade to black; dirty: something of draw() has changed
 //   gift     what he has in hand to give away: "flowers", "sweets" or null. Whoever takes it sets it to null
 //   at       the place of places.workplaces() where he stands to buy, or null
@@ -14,6 +16,7 @@ import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
 import { hourOf } from "./movies.mjs";
 import { HOURS, PRICES, isOpen, pesos, priceOf } from "./prices.mjs";
+import { CATALOG } from "./wardrobe.mjs";
 import { BORDER, DARK, FONT, GREY, PANEL, RED, ROW_FONT, STEP, TOUCH, YELLOW, plate, text } from "./ride.mjs";
 
 const REACH = 48, BUYER = 24, HALF = 16; // from a door step or a pump; from the middle of a buyers' cell; half a cell
@@ -21,9 +24,11 @@ const FADE_MS = 250, SAY_MS = 2000, AGAIN_MS = 500, SPENT = 30 * 1000; // AGAIN_
 const HUNGRY = 0.7, FULL = 1 / 3; // over HUNGRY he hits less hard (needs.mjs)
 const WIDTH = 580, ROW = 36, BUY_W = 92, PINK = "#ff8a8a";
 const OPEN = 0, CLOSED = 1, NOBODY = 2;
+const CELL = 50, VIEW_W = 176, ACT_W = 140, OFF = "#4a4f5c"; // of the colours' screen: a swatch, Kino's column, its button
+const css3 = (c) => `rgb(${(c.rgb ?? c.swatch).join(",")})`;
 
 const both = (es, en) => ({ es, en });
-// What each does to him: `heal` of his battery; care: it is no food; gift: he keeps it in hand.
+// What each does to him: `heal` of his battery; care: it is no food; gift: he keeps it in hand; wear: a colour of that part (no food, no care).
 const THINGS = {
   gaseosa: { name: both("Gaseosa", "Soda"), heal: 10 }, empanada: { name: both("Empanada", "Empanada"), heal: 10 }, tinto: { name: both("Tinto", "Black coffee"), heal: 10 }, pan: { name: both("Pan", "Bread"), heal: 10 },
   desayuno: { name: both("Desayuno", "Breakfast"), heal: 40 }, almuerzo: { name: both("Almuerzo", "Set lunch"), heal: 40 }, sopa: { name: both("Sopa", "Soup"), heal: 20 }, torta: { name: both("Torta", "Cake"), heal: 20 },
@@ -33,12 +38,13 @@ const THINGS = {
   sweets: { name: both("Dulces", "Sweets"), gift: true }, flowers: { name: both("Flores", "Flowers"), gift: true },
   curitas: { name: both("Curitas", "Band-aids"), heal: 30, care: true }, remedio: { name: both("Remedio", "Medicine"), heal: 70, care: true },
   urgencias: { name: both("Urgencias", "Emergency care"), heal: 100, care: true }, consulta: { name: both("Consulta", "Check-up"), heal: 80, care: true }, recarga: { name: both("Recarga de batería", "Battery charge"), heal: 100, care: true },
+  camiseta: { name: both("Camiseta", "T-shirt"), wear: "top" }, pantalon: { name: both("Pantalón", "Trousers"), wear: "legs" }, tinte: { name: both("Tinte de pelo", "Hair dye"), wear: "hair" },
 }; // no `mercado`: he has no kitchen to cook it in
 // The kinds where he can do something. Not yet: taller, hotel, airport, banco; the cinema is movies.mjs's.
 const KINDS = {
   tienda: both("Tienda", "Corner shop"), panaderia: both("Panadería", "Bakery"), drogueria: both("Droguería", "Drugstore"), corrientazo: both("Corrientazo", "Set lunches"), cafe: both("Café", "Café"),
   market: both("Plaza de mercado", "Market"), hospital: both("Hospital", "Hospital"), "health-post": both("Puesto de salud", "Health post"), gasolinera: both("Gasolinera", "Gas station"),
-  gym: both("Entrenar", "Work out"), library: both("Leer", "Read"),
+  gym: both("Entrenar", "Work out"), library: both("Leer", "Read"), crafts: both("Artesanías", "Crafts"),
 };
 const STALLS = {
   "hot-dogs": both("Perros calientes", "Hot dogs"), "ice-cream": both("Helados", "Ice cream"), arepas: both("Arepas", "Arepas"), wafers: both("Obleas", "Wafers"), fruit: both("Frutas", "Fruit"),
@@ -51,10 +57,10 @@ export function attendant(citizens, seller) {
   return null;
 }
 
-export function createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me }) {
+export function createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me, wardrobe, tailor }) {
   const SAY = { trained: t(both("Ya entrenaste hoy", "Already worked out today")), hungry: t(both("Kino tiene hambre", "Kino is hungry")), some: t(both("Kino tiene algo de hambre", "Kino is a bit hungry")), full: t(both("Kino está lleno", "Kino is full")),
     fine: t(both("Kino no lo necesita: batería llena", "Kino does not need it: battery full")), held: t(both("Ya lo llevas en la mano", "You already have it in hand")), nobody: t(both("No hay nadie atendiendo", "Nobody is serving")), always: t(both("Abierto las 24 horas", "Open 24 hours")),
-    food: t(both("¡Que aproveche!", "Enjoy!")), care: t(both("¡Que te mejores!", "Get well soon!")), recarga: t(both("¡Batería llena!", "Fully charged!")), gift: t(both("¡Gracias por tu compra!", "Thank you!")), give: t(both("para regalar", "to give away")) };
+    food: t(both("¡Que aproveche!", "Enjoy!")), wear: t(both("¡Te queda muy bien!", "Looks great on you!")), care: t(both("¡Que te mejores!", "Get well soon!")), recarga: t(both("¡Batería llena!", "Fully charged!")), gift: t(both("¡Gracias por tu compra!", "Thank you!")), give: t(both("para regalar", "to give away")) };
   const money = (n) => pesos(n).replace(" ", "");
   const spots = [];
   for (const place of places.workplaces()) {
@@ -68,8 +74,13 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     const cart = place.cart && objects.find((o) => o.type === "cart" && place.key === `stall ${Math.round(o.x)},${Math.round(o.y)}`);
     if (cart) spots.push({ ...spot, x: cart.x, y: cart.y });
   }
+  // the craft stalls are only drawings on the map: nobody works there
+  for (const { type, x, y } of objects) if (type === "crafts") spots.push({ place: { kind: "crafts", key: `crafts ${Math.round(x)},${Math.round(y)}`, x, y }, label: t(KINDS.crafts), x, y, r: REACH });
   const box = { x: 0, y: 0, w: 0, h: 0, row: 0, buy: 0 }, shown = [];
   let can = false, spot = null, list = null, opens = "", hours = ""; // list: the rows while the panel is open
+  let picking = null, seen = ""; // the row whose colours are on screen, and the key of the one he looks at
+  const WORDS = { wear: t(both("Usar", "Wear")), worn: t(both("En uso", "Wearing")), colours: t(both("Colores ›", "Colours ›")) };
+  const shut = () => { list = picking = null; };
   let say = null, bad = false, saying = 0, calm = 0; // a line for two seconds; bad: it is a no
   let going = null, dark = 0, trained = -1, gift = null, dirty = true; // going: the place he trains or reads at; trained: the last day he did
   let finger = null, held = false, W = 0, H = 0;
@@ -97,9 +108,9 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
   function read() {
     const { kind, sells, x, y } = spot.place, barrio = places.zoneAt(x, y)?.name.es;
     list = (kind === "stall" ? [sells] : Object.keys(PRICES[kind]).filter((k) => THINGS[k])).map((thing) => {
-      const { name, heal, gift: gives, care } = THINGS[thing], price = priceOf(kind, thing, barrio);
-      return { thing, heal, gives, price, food: !care && !gives, name: t(name), cost: money(price), does: gives ? SAY.give : t(both(`+${heal} batería`, `+${heal} battery`)),
-        poor: t(both(`No te alcanza: ${money(price)}`, `Not enough money: ${money(price)}`)), thanks: gives ? SAY.gift : !care ? SAY.food : SAY[thing] ?? SAY.care };
+      const { name, heal, gift: gives, care, wear } = THINGS[thing], price = priceOf(kind, thing, barrio);
+      return { thing, heal, gives, wear, price, food: !care && !gives && !wear, name: t(name), cost: money(price), does: wear ? WORDS.colours : gives ? SAY.give : t(both(`+${heal} batería`, `+${heal} battery`)),
+        poor: t(both(`No te alcanza: ${money(price)}`, `Not enough money: ${money(price)}`)), thanks: wear ? SAY.wear : gives ? SAY.gift : !care ? SAY.food : SAY[thing] ?? SAY.care };
     });
   }
   function buy({ thing, heal, gives, price, food, poor, thanks }) {
@@ -113,12 +124,23 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     tell(thanks);
     api.onBuy?.(spot.place, thing);
   }
+  // The button under the colours: his already, it is free; else it is paid and put on at once.
+  function dress() {
+    const { wear: part, price, poor, thanks, thing } = picking;
+    if (calm > 0 || wardrobe.worn(part) === seen) return;
+    calm = AGAIN_MS;
+    if (wardrobe.owns(part, seen)) { wardrobe.wear(part, seen); return tell(thanks); }
+    if (!wallet.pay(price, spot.place.kind)) return tell(poor, true);
+    wardrobe.buy(part, seen);
+    tell(thanks);
+    api.onBuy?.(spot.place, thing);
+  }
   // Once a day, also after the page was opened again: his cheer says when it was.
   const hasTrained = () => trained === clock.day || (body.cheer?.key === "gym" && Math.floor(body.cheer.since / DAY) === clock.day);
   function press() {
     const { place } = spot;
     hoursOf(place);
-    if (!free(place)) { say = null; read(); }
+    if (!free(place)) { say = null; picking = null; read(); }
     else if (stage(spot) === CLOSED) tell(opens, true);
     else if (place.kind === "gym" && hasTrained()) tell(SAY.trained, true);
     else { going = place; dark = 0; }
@@ -126,16 +148,34 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
 
   const mark = (i, v) => { if (shown[i] !== v) { shown[i] = v; dirty = true; } };
   function look() {
-    mark(0, can && !going && spot); mark(1, list); mark(2, held); mark(3, say); mark(4, gift);
+    mark(0, can && !going && spot); mark(1, list); mark(7, picking); mark(8, seen); mark(9, picking && wardrobe.worn(picking.wear)); mark(2, held); mark(3, say); mark(4, gift);
     mark(5, list && stage(spot)); mark(6, list && hunger());
   }
 
   const atX = () => W - MARGIN, atY = () => H - MARGIN - STEP; // over the fist, as the cinema's
+  const inside = (x, y, q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h;
+  // On the colours' screen: the arrow and the cross of its title, a swatch (only looks) or the button.
+  function pick(x, y) {
+    const { cell, cols, gx, gy } = box, colours = CATALOG[picking.wear];
+    if (!box.act || !inside(x, y, box)) return;
+    if (y < box.y + box.row) {
+      if (x < box.x + box.row) { picking = null; say = null; } else if (x >= box.x + box.w - box.row) shut();
+    } else if (inside(x, y, box.act)) dress();
+    else {
+      const u = Math.floor((x - gx) / cell), v = Math.floor((y - gy) / cell), c = u >= 0 && u < cols && v >= 0 ? colours[v * cols + u] : null;
+      if (c) { seen = c.key; say = null; }
+    }
+  }
   function choose(x, y) {
+    if (picking) return pick(x, y);
     const n = Math.floor((y - box.y) / box.row);
     if (x < box.x || x >= box.x + box.w || y < box.y || y >= box.y + box.h) return;
-    if (n === 0) { if (x >= box.x + box.w - Math.max(box.row, TOUCH)) list = null; }
-    else if (n <= list.length && x >= box.buy && stage(spot) === OPEN) buy(list[n - 1]);
+    if (n === 0) { if (x >= box.x + box.w - Math.max(box.row, TOUCH)) shut(); }
+    else if (n <= list.length && stage(spot) === OPEN) {
+      const q = list[n - 1];
+      if (q.wear) { picking = q; seen = wardrobe.worn(q.wear); say = null; box.act = null; } // the whole row: it only opens; nothing to tap until painted
+      else if (x >= box.buy) buy(q);
+    }
   }
 
   function line(ctx, points, colour, width) {
@@ -177,13 +217,15 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     plate(ctx, x, y, w, box.h, 10, PANEL);
     ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
     ctx.font = "bold 16px sans-serif"; text(ctx, say && bad ? say : spot.label, x + 16, top, say && bad ? PINK : YELLOW);
-    line(ctx, [k - 7, top - 7, k + 7, top + 7], "#fff", 3); line(ctx, [k + 7, top - 7, k - 7, top + 7], "#fff", 3);
+    cross(ctx, k, top);
     box.buy = right - 8 - wide;
     for (let i = 0; i < rows; i++) {
       const at = y + row * (i + 1), { name, does, cost } = list[i];
       ctx.fillStyle = BORDER; ctx.fillRect(x + 8, at, w - 16, 1);
       plate(ctx, box.buy, at + 4, wide, row - 8, 6, RED);
       ctx.font = FONT; text(ctx, cost, box.buy + wide / 2, at + mid, "#fff", "center"); text(ctx, does, box.buy - 14, at + mid, GREY, "right");
+      const { wear } = list[i];
+      if (wear) plate(ctx, box.buy - 14 - ctx.measureText(does).width - 26, at + mid - 9, 18, 18, 4, css3(CATALOG[wear].find((c) => c.key === wardrobe.worn(wear))));
       ctx.font = ROW_FONT; text(ctx, name, x + 16, at + mid, "#fff");
     }
     ctx.fillStyle = BORDER; ctx.fillRect(x + 8, low - mid, w - 16, 1);
@@ -191,6 +233,46 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     if (now === OPEN) text(ctx, say && !bad ? say : hours, x + 16, low, say && !bad ? YELLOW : GREY);
     else { text(ctx, now === CLOSED ? opens : SAY.nobody, x + 16, low, PINK); text(ctx, hours, right - 16, low, GREY, "right"); }
     if (now === OPEN && list.some((q) => q.food)) text(ctx, hunger(), right - 16, low, body.hunger > HUNGRY ? PINK : "#fff", "right");
+  }
+
+  function cross(ctx, k, top) { line(ctx, [k - 7, top - 7, k + 7, top + 7], "#fff", 3); line(ctx, [k + 7, top - 7, k - 7, top + 7], "#fff", 3); }
+  function ring(ctx, x, y, w, colour) { ctx.strokeStyle = colour; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, w); }
+  // Kino with the colour he looks at, and the colours of the part, the original first: ticked if his, ringed in yellow the one he wears.
+  function colours(ctx, css) {
+    const part = picking.wear, all = CATALOG[part], row = box.row = Math.max(TOUCH * css, ROW), mid = row / 2;
+    box.w = Math.min(WIDTH, W - 16);
+    const column = Math.min(VIEW_W, Math.floor(box.w * 0.32)), cell = box.cell = Math.max(TOUCH * css, CELL), cols = box.cols = Math.max(1, Math.floor((box.w - column - 24) / cell));
+    const rows = Math.ceil(all.length / cols), tall = Math.max(rows * cell, Math.min(column, H - 16 - 2 * row));
+    box.h = 2 * row + tall + 8; box.x = (W - box.w) / 2; box.y = (H - box.h) / 2;
+    const { x, y, w } = box, top = y + mid, low = y + box.h - mid;
+    ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(0, 0, W, H);
+    plate(ctx, x, y, w, box.h, 10, PANEL);
+    ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
+    line(ctx, [x + mid + 5, top - 8, x + mid - 4, top, x + mid + 5, top + 8], "#fff", 3); cross(ctx, x + w - mid, top);
+    ctx.font = "bold 16px sans-serif"; text(ctx, picking.name, x + row + 8, top, YELLOW);
+    ctx.fillStyle = BORDER; ctx.fillRect(x + 8, y + row, w - 16, 1); ctx.fillRect(x + 8, low - mid, w - 16, 1);
+    const size = Math.min(column, tall) - 8, px = x + 8 + (column - size) / 2, py = y + row + (tall - size) / 2 + 4;
+    plate(ctx, px, py, size, size, 8, DARK);
+    const c = all.find((q) => q.key === seen);
+    tailor.preview(ctx, px, py, size, { ...wardrobe.look(), [part]: c.rgb });
+    const gx = box.gx = x + column + 16, gy = box.gy = y + row + 4 + (tall - rows * cell) / 2;
+    ctx.font = FONT;
+    all.forEach((q, i) => {
+      const u = gx + (i % cols) * cell, v = gy + Math.floor(i / cols) * cell;
+      plate(ctx, u + 5, v + 5, cell - 10, cell - 10, 6, css3(q));
+      ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
+      if (wardrobe.worn(part) === q.key) ring(ctx, u + 5, v + 5, cell - 10, YELLOW);
+      if (q.key === seen) ring(ctx, u + 2, v + 2, cell - 4, "#fff");
+      if (!wardrobe.owns(part, q.key)) return;
+      ctx.beginPath(); ctx.arc(u + cell - 11, v + 11, 8, 0, 2 * Math.PI); ctx.fillStyle = DARK; ctx.fill();
+      text(ctx, "✓", u + cell - 11, v + 12, "#fff", "center");
+    });
+    const worn = wardrobe.worn(part) === seen, wide = Math.max(ACT_W, TOUCH * css);
+    box.act = { x: x + w - 8 - wide, y: low - mid + 4, w: wide, h: row - 4 };
+    plate(ctx, box.act.x, box.act.y, wide, box.act.h - 4, 6, worn ? OFF : RED);
+    text(ctx, worn ? WORDS.worn : wardrobe.owns(part, seen) ? WORDS.wear : picking.cost, box.act.x + wide / 2, box.act.y + (box.act.h - 4) / 2, worn ? GREY : "#fff", "center");
+    ctx.font = ROW_FONT;
+    text(ctx, say ?? t(c.name), x + 16, low, !say ? "#fff" : bad ? PINK : YELLOW);
   }
 
   // What he has in hand, to the right of his money (purse.mjs).
@@ -228,8 +310,9 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
       }
       const was = spot;
       spot = here();
-      if (spot?.place !== was?.place) say = list = null;
-      if (!can) list = null;
+      if (spot?.place !== was?.place) { say = null; shut(); }
+      if (!can) shut();
+      if (picking && stage(spot) !== OPEN) picking = null; // shut for the day, or nobody there
       look();
       return event;
     },
@@ -242,15 +325,18 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
       return true;
     },
     up(id) { if (id === finger) { finger = null; held = false; } },
-    back() { const was = list !== null; list = null; return was; },
-    close() { list = null; },
+    back() {
+      if (picking) { picking = null; say = null; return true; }
+      const was = list !== null; list = null; return was;
+    },
+    close() { shut(); },
     /** css: a css px in view units. */
     draw(ctx, viewW, viewH, css) {
       dirty = false; W = viewW; H = viewH;
       ctx.save();
       ctx.textBaseline = "middle";
       if (gift) present(ctx);
-      if (can && spot && !going) { if (list) panel(ctx, css); else button(ctx); }
+      if (can && spot && !going) { if (picking) colours(ctx, css); else if (list) panel(ctx, css); else button(ctx); }
       ctx.restore();
     },
   };

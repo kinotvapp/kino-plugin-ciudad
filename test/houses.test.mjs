@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { PROPS as GAME_PROPS } from "../game/props.mjs";
 import { IN, OUT } from "../game/banks.mjs";
 import { MARKS } from "../game/ground.mjs";
-import { LEANING, houseScene, leanZ, postBases, postFoot } from "../game/houses.mjs";
+import { LEANING, houseScene, lampBases, leanZ, postBases, postFoot, trunkBases } from "../game/houses.mjs";
 
 const uv = (n) => ({ n });
 const atlas = {
@@ -532,4 +532,12 @@ test("path: with the ground's photographs, one layer of its earth that fades int
   assert.deepEqual(shown(200, 101), [1, 1, 1, 1], "whole in its middle");
   assert.equal(shown(200, 148), undefined, "nothing well off it");
   assert.ok(earth.some((d) => d.quad.some((p) => p[5] > 0 && p[5] < 1)), "a soft edge");
+});
+
+test("the feet of the lamp posts, under where they are drawn, and of the trunks, as the scene has them", () => {
+  const [a, b, c] = lampBases([obj("streetlamp", 200, 300, 0, 0), obj("streetlamp", 200, 300, 0, 0, { variant: 1 }), obj("streetlantern", 200, 300, 0, 0), obj("lamp", 0, 0, 0, 0)], GAME_PROPS), { w, h } = GAME_PROPS.streetlamp;
+  assert.ok(Math.abs(a.x + 3 - (200 + 0.29 * w)) < 1e-9 && Math.abs(b.x + 3 - (200 - 0.29 * w)) < 1e-9 && c.x + 3 === 200);
+  for (const q of [a, b]) assert.ok(Math.abs(q.y + q.h - (300 + h / 2)) < 1e-9);
+  const trees = ["tree", "tree-small", "pine", "palm", "lamp"].map((type) => obj(type, 200, 300, 0, 0));
+  assert.deepEqual(trunkBases([...trees, obj("bench", 200, 300, 0, 0)], GAME_PROPS), houseScene(trees, atlas, GAME_PROPS, O).solids);
 });

@@ -3,12 +3,13 @@
 export const PRICES = {
   tienda: { gaseosa: 3500, empanada: 2500, mercado: 28000 },
   panaderia: { tinto: 1800, pan: 1000, desayuno: 12000 },
-  drogueria: { curitas: 4000, remedio: 18000 },
+  drogueria: { curitas: 4000, remedio: 18000, tinte: 15000 }, // tinte: a new hair colour (wardrobe.mjs)
   corrientazo: { almuerzo: 16000, sopa: 7000 },
   cine: { boleta: 15000, crispetas: 14000 },
   taller: { despinche: 10000, reparacion: 60000 },
   gasolinera: { recarga: 15000 }, // Kino's battery
-  market: { fruta: 5000, mercado: 45000, jugo: 6000 },
+  market: { fruta: 5000, mercado: 45000, jugo: 6000, camiseta: 15000, pantalon: 45000 },
+  crafts: { camiseta: 15000, pantalon: 45000 }, // the craft stalls (the map's `crafts` objects)
   cafe: { tinto: 3000, torta: 9000 },
   // street stalls, by what they sell
   stall: { "hot-dogs": 9000, "ice-cream": 5000, arepas: 6000, wafers: 4500, fruit: 5000, coffee: 1500, empanadas: 2500, sweets: 1000, flowers: 12000 },
@@ -44,7 +45,7 @@ const h = (from, to) => [from * 60, to * 60];
 /** Opening hours in minutes of the day [from, to); "to" beyond 1440 runs past midnight. A place that is not listed never closes. */
 export const HOURS = {
   tienda: h(6, 22), panaderia: h(5, 20), drogueria: h(7, 22), corrientazo: h(11, 16), cine: h(14, 24), taller: h(8, 18), banco: h(8, 16),
-  market: h(5, 17), cafe: h(8, 21), school: h(6, 21), "health-post": h(7, 19), museum: h(9, 17), library: h(8, 20), church: h(6, 20),
+  market: h(5, 17), crafts: h(9, 18), cafe: h(8, 21), school: h(6, 21), "health-post": h(7, 19), museum: h(9, 17), library: h(8, 20), church: h(6, 20),
   "city-hall": h(8, 17), congress: h(8, 18), transit: h(4.5, 24),
   // street stalls, by what they sell; fast food closes at 20:00 (owner)
   stall: { arepas: h(11, 20), empanadas: h(11, 20), "hot-dogs": h(11, 20), coffee: h(5, 12), fruit: h(8, 17), "ice-cream": h(10, 18), wafers: h(10, 18), sweets: h(8, 20), flowers: h(8, 18) },
