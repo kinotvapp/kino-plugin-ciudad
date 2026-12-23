@@ -1702,8 +1702,33 @@ const cadence = (speed) => { const p = { clock: 0 }; for (let i = 0; i < 60; i++
 
 test("the legs go as fast as the ground they cover, up to 1.7 times a walk at 40", () => {
   for (const speed of [20, 30, 40, 50]) assert.ok(Math.abs(cadence(speed) - speed * 4 / 31) < 1e-9, `at ${speed}`);
-  const top = 1.7 * 40 * 4 / 31;
-  for (const speed of [80, 130, 220]) assert.ok(Math.abs(cadence(speed) - top) < 1e-9, `at ${speed}`);
+});
+
+// Somebody who goes at `speed` for `ms`, at 60 frames; then what is asked of them.
+const go = (p, speed, ms) => { for (let t = 0; t < ms; t += 1000 / 60) walked(p, speed / 60, 1000 / 60); return p; };
+
+test("who goes faster than 75 runs, and goes on running down to 65; nobody who walks or stands does", () => {
+  for (const speed of [30, 40, 50, 70]) assert.ok(!go({ clock: 0 }, speed, 2000).run, `at ${speed}`);
+  for (const speed of [80, 105, 130, 220]) assert.ok(go({ clock: 0 }, speed, 1000).run, `at ${speed}`);
+  const p = go({ clock: 0 }, 100, 1000);
+  assert.ok(go(p, 70, 2000).run, "between the two, as they were");
+  assert.ok(!go(p, 60, 2000).run);
+  assert.ok(!go(p, 70, 2000).run);
+  go(p, 130, 1000);
+  stand(p);
+  assert.ok(!p.run && !go(p, 70, 2000).run, "standing forgets");
+});
+
+test("one frame of a long stride is no run: the speed is smoothed", () => {
+  const p = go({ clock: 0 }, 40, 1000);
+  walked(p, 200 / 60, 1000 / 60);
+  assert.ok(!p.run);
+});
+
+test("running, a cycle every 50 units, none shorter than 0.5 s", () => {
+  const second = (speed) => { const p = go({ clock: 0 }, speed, 1000), { clock } = p; for (let i = 0; i < 60; i++) walked(p, speed / 60, 1000 / 60); return p.clock - clock; };
+  for (const speed of [80, 90, 100]) assert.ok(Math.abs(second(speed) - speed * 4 / 50) < 1e-9, `at ${speed}`);
+  for (const speed of [105, 130, 220]) assert.ok(Math.abs(second(speed) - 4 / 0.5) < 1e-9, `at ${speed}`);
 });
 
 // A lone walker, on their way.

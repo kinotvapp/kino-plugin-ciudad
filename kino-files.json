@@ -87,8 +87,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 83439,
-      "sha256": "89473487d6fb38ac2e4bedde2205c91bb34290b1ca63ce471b1bf7598e24d508"
+      "bytes": 84005,
+      "sha256": "0d618a6b2674ed6c56932bf039db0bfc75b092765cc6594ecfadac3bf2e90610"
     },
     {
       "path": "game/city-art.mjs",
@@ -327,13 +327,13 @@
     },
     {
       "path": "game/looks.mjs",
-      "bytes": 73586,
-      "sha256": "fc76ecea7c644ba3009dc0d2cea79f2a8a925b2216ad05e6ad3f8e9150571f73"
+      "bytes": 92158,
+      "sha256": "bc5cdaa636feb2f4585f2505967b4bc948d4e6d90670cf6ac2ca4bb885b542d5"
     },
     {
       "path": "game/main.js",
-      "bytes": 93859,
-      "sha256": "f131e19fbd154c98d75f32dc7f232aff98a9adefa0e2e8120979bf21c7c373cb"
+      "bytes": 93605,
+      "sha256": "14969cfe4f761a27af511f74f5b0c158077caaa4826df8c80ee871c93b1908dc"
     },
     {
       "path": "game/memory.mjs",
@@ -372,8 +372,8 @@
     },
     {
       "path": "game/parts.mjs",
-      "bytes": 2430,
-      "sha256": "549c887d514cf39c852a8b8555e36038d71a58460e224eea4b3f5b8c1169b082"
+      "bytes": 2717,
+      "sha256": "26c7f96326f54816cbc70123b2af1bd669eaeb319d98feaf6a12d1d4e5b38bb0"
     },
     {
       "path": "game/people.mjs",
@@ -557,8 +557,8 @@
     },
     {
       "path": "game/sprites/kino-dye.webp",
-      "bytes": 247602,
-      "sha256": "822ee53cc8f8b25f317e9e00f767f7d1b4ea50676b852a58bd4f3458beb53c92"
+      "bytes": 231432,
+      "sha256": "9d67939c8d4a7564fe8b5d98cb3d600c4d01c31e41163a6ee750dc84f936465d"
     },
     {
       "path": "game/sprites/kino-moto-dye.webp",
@@ -567,18 +567,18 @@
     },
     {
       "path": "game/sprites/kino.webp",
-      "bytes": 504458,
-      "sha256": "9e35c2be91878682f3e1def471510918286cae40373e75719e0a2c2782f04cc6"
+      "bytes": 488068,
+      "sha256": "3a9dc6d0b51a3ce70eddba413c82d8f7f5fd845e97f906aeed1062b4c9e859ca"
     },
     {
       "path": "game/sprites/people-dye.webp",
-      "bytes": 1032602,
-      "sha256": "7cef64c04a8ece568dd65ab4baffde5fd139b8a9052e4150c9d4b667f0e2428c"
+      "bytes": 1105744,
+      "sha256": "39ad909c5459115c6a5abb65d8002b73126a33ecbbddf8fa0df6e13bf2936772"
     },
     {
       "path": "game/sprites/people.webp",
-      "bytes": 1182224,
-      "sha256": "6cbc1001af54825caead5ced14bcf1010fff30409b73f657d2d37b3c84f2d5b5"
+      "bytes": 989738,
+      "sha256": "6952f1212caacb6b03d1abb03d43aeabdf4ce0d7f9de290e07bc119fbaa6f506"
     },
     {
       "path": "game/sprites/props.webp",
@@ -689,11 +689,6 @@
       "path": "game/transit.mjs",
       "bytes": 15341,
       "sha256": "56ef2bb1e775e925a8a4ee14eed13421a29aca36a32b2709c34cd7c3116a482f"
-    },
-    {
-      "path": "game/uniform.mjs",
-      "bytes": 1485,
-      "sha256": "9e8102eac46ade30bc832ef68746dc38cdfd8152a9e1d365297945ea17648719"
     },
     {
       "path": "game/vehicles.mjs",

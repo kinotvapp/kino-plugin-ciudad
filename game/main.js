@@ -81,7 +81,6 @@ import { createTransit } from "./transit.mjs";
 import { createInWay } from "./in-way.mjs";
 import { createBusway } from "./busway.mjs";
 import { stationScene } from "./stations.mjs";
-import { dutyCell } from "./uniform.mjs";
 import { SHEET_COLS, SHEET_ROWS, newParts, partsOf } from "./parts.mjs";
 import { createRide } from "./ride.mjs";
 import { createTailor, FACE } from "./tailor.mjs";
@@ -235,7 +234,7 @@ const play = (() => {
   let nextSpark = 0;
   const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1 + COMPANY_BUBBLES); // one for the shouts of fights and goals, the sellers' cries and what people say to each other: none over another
   const fightTalk = createFightTalk({ placer, words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
-  const duty = { onDuty: false, stop: false }, worn = {}; // dutyCell's
+  const duty = { onDuty: false, stop: false }; // partsOf's
   const dressed = newParts(); // partsOf's
   const CRASH = 60; // u/s: a lighter blow is not spoken of
   const ROLLING = 25; // u/s: faster than this at the wheel, nobody can have him
@@ -1048,7 +1047,7 @@ const play = (() => {
     }
   }
   function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; fightTalk.clear(); city?.hawkers.clear(); city?.company.clear(); }
-  // One of the people, thrown along the way they face while they hit or are hit: in parts, or a whole cell.
+  // One of the people, thrown along the way they face while they hit or are hit, in parts.
   function drawPerson(p, size) {
     duty.onDuty = city.onDuty(p.id);
     const left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
@@ -1056,16 +1055,12 @@ const play = (() => {
     const x = p.x + DX[p.dir] * jab, y = p.y + DY[p.dir] * jab, z = p.z - 8, lean = p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN;
     // Who stands sways: p.sway is the 0..1 phase of it.
     const sway = p.sway && p.pose === POSE.NONE && p.sink === 0 && walkStep(p) < 0 ? 0.5 * Math.sin(2 * Math.PI * p.sway) : 0;
-    const parts = partsOf(p, duty.onDuty, dressed);
-    if (parts) {
-      for (let i = 0; i < parts.layers.length; i++) {
-        const l = parts.layers[i];
-        gl.part(x, y, z, left, l.x, l.y, l.w, l.h, l.dx, l.dy, parts.mirror, lean, parts.dye, i, sway);
-      }
-      return;
+    const parts = partsOf(p, duty, dressed);
+    if (!parts) return;
+    for (let i = 0; i < parts.layers.length; i++) {
+      const l = parts.layers[i];
+      gl.part(x, y, z, left, l.x, l.y, l.w, l.h, l.dx, l.dy, parts.mirror, lean, parts.dye, i, sway);
     }
-    const { cell: n, mirror, dye } = dutyCell(p, duty, worn);
-    gl.person(x, y, z, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, lean, dye, sway);
   }
   // His walking or running cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell.
   function drawKino(x, y, size) {

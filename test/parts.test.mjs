@@ -3,43 +3,65 @@ import assert from "node:assert/strict";
 import { partsOf, newParts } from "../game/parts.mjs";
 import { POSE } from "../game/citizens.mjs";
 
-// A fake of looks.mjs: look 0 in parts (legs from piece 0, torso from 61, head from 122), look 1 a woman. Piece i is at
-// x = i, 40 x 30, its top left at (30, 20) in the cell; a head's piece is the pose's number mod 5.
-const PIECES = 183;
+// A fake of looks.mjs: look 0 in parts (legs from piece 0, torso from 110, head from 220), look 1 with no WEAR, look 2 an
+// officer (uniform 0: legs 330, torso 440, head 550, dye 60). Piece i is at x = i, 40 x 30, its top left at (30, 20) in the
+// cell; a head's piece is the pose's number mod 5.
+const PIECES = 660;
 const TABLES = {
   PARTS: Int16Array.from({ length: PIECES * 6 }, (_, k) => [Math.floor(k / 6), 500, 40, 30, 30, 20][k % 6]),
-  HEAD_PIECE: Array.from({ length: 61 }, (_, pose) => pose % 5),
-  HEAD_AT: Array.from({ length: 122 }, (_, k) => (k % 2 ? -(k >> 1) : k >> 1) % 7), // x: pose % 7, y: -(pose % 7)
-  WEAR: [[0, 61, 122], null],
+  HEAD_PIECE: Array.from({ length: 110 }, (_, pose) => pose % 5),
+  HEAD_AT: Array.from({ length: 220 }, (_, k) => (k % 2 ? -(k >> 1) : k >> 1) % 7), // x: pose % 7, y: -(pose % 7)
+  WEAR: [[0, 110, 220], null, [0, 110, 220]],
+  POLICE: { 2: 0 },
+  UNIFORMS: [{ dye: 60, wear: [330, 440, 550] }],
 };
-const who = (more = {}) => ({ look: 0, dir: 0, pose: POSE.NONE, phase: 0, gait: -1, ...more });
-const of = (p, onDuty = false) => partsOf(p, onDuty, newParts(), TABLES);
+const who = (more = {}) => ({ look: 0, dir: 0, pose: POSE.NONE, phase: 0, gait: -1, run: false, ...more });
+const of = (p, how) => partsOf(p, how, newParts(), TABLES);
 const pieces = (got) => got.layers.map((l) => l.x);
 
-test("the pose number: walking d*8 + step, standing 40 + d, fighting 45 + d*3 + k, down 60; a kick is a punch", () => {
+test("the pose number: walking d*8 + step, standing 40 + d, fighting 45 + d*4 + k, down 65 + d; a kick is a kick", () => {
   assert.equal(of(who({ dir: 2, gait: 5 })).pose, 21);
   assert.equal(of(who({ dir: 6, gait: 0 })).pose, 16, "dir 6 is view e, mirrored");
   assert.equal(of(who({ dir: 3 })).pose, 43);
-  assert.equal(of(who({ dir: 1, pose: POSE.GUARD, gait: 3 })).pose, 48);
-  assert.equal(of(who({ dir: 4, pose: POSE.PUNCH })).pose, 58);
-  assert.equal(of(who({ dir: 4, pose: POSE.KICK })).pose, 58);
-  assert.equal(of(who({ dir: 7, pose: POSE.HURT })).pose, 50, "dir 7 is view se");
-  assert.equal(of(who({ dir: 3, pose: POSE.DOWN })).pose, 60);
+  assert.equal(of(who({ dir: 1, pose: POSE.GUARD, gait: 3 })).pose, 49);
+  assert.equal(of(who({ dir: 4, pose: POSE.PUNCH })).pose, 62);
+  assert.equal(of(who({ dir: 4, pose: POSE.KICK })).pose, 63);
+  assert.equal(of(who({ dir: 7, pose: POSE.HURT })).pose, 52, "dir 7 is view se");
+  for (const dir of [0, 1, 2, 3, 4]) assert.equal(of(who({ dir, pose: POSE.DOWN })).pose, 65 + dir);
+  assert.equal(of(who({ dir: 5, pose: POSE.DOWN })).pose, 68);
 });
 
-test("nobody in parts on duty, without a WEAR entry, or while looks.mjs has none", () => {
-  assert.equal(of(who(), true), null);
+test("who runs: 70 + d*8 + step; standing or fighting, running is nothing", () => {
+  assert.equal(of(who({ dir: 0, gait: 0, run: true })).pose, 70);
+  assert.equal(of(who({ dir: 4, gait: 7, run: true })).pose, 109);
+  assert.equal(of(who({ dir: 6, gait: 2, run: true })).pose, 88);
+  assert.equal(of(who({ dir: 2, run: true })).pose, 42);
+  assert.equal(of(who({ dir: 2, gait: 2, run: true, pose: POSE.PUNCH })).pose, 54);
+});
+
+test("on duty: the uniform's pieces and row of colours; stop is the punch held; angry is drawn the same", () => {
+  const off = of(who({ look: 2, dir: 2 }), { onDuty: false, stop: true });
+  assert.deepEqual([off.dye, off.pose, pieces(off)], [2, 42, [42, 152, 222]]);
+  const on = of(who({ look: 2, dir: 2 }), { onDuty: true });
+  assert.deepEqual([on.dye, on.pose, pieces(on)], [60, 42, [372, 482, 552]]);
+  assert.equal(of(who({ look: 2, dir: 2, gait: 1 }), { onDuty: true, stop: true }).pose, 54);
+  assert.equal(of(who({ look: 2, dir: 6 }), { onDuty: true, stop: true }).mirror, true);
+  assert.equal(of(who({ look: 2, dir: 0, pose: POSE.GUARD }), { onDuty: true, stop: true }).pose, 45, "a blow is a blow");
+  assert.equal(of(who({ look: 2, dir: 0, gait: 3, run: true }), { onDuty: true, angry: true }).pose, 73);
+  assert.equal(of(who({ look: 0 }), { onDuty: true }).dye, 0, "no uniform: as ever");
+});
+
+test("nobody without a WEAR entry, or while looks.mjs has none", () => {
   assert.equal(of(who({ look: 1 })), null);
-  assert.equal(partsOf(who(), false, newParts(), {}), null);
+  assert.equal(partsOf(who(), undefined, newParts(), {}), null);
 });
 
-test("layers: legs, torso, head; the torso last for fists before the face, seen from the front", () => {
-  // standing, dir d: pose 40 + d; legs = pose, torso = 61 + pose, head = 122 + pose % 5
-  for (const d of [0, 1, 2, 3, 4]) assert.deepEqual(pieces(of(who({ dir: d }))), [40 + d, 101 + d, 122 + (40 + d) % 5]);
-  assert.deepEqual(pieces(of(who({ dir: 4, pose: POSE.DOWN }))), [60, 121, 122]);
-  for (const [pose, k] of [[POSE.GUARD, 0], [POSE.PUNCH, 1], [POSE.KICK, 1], [POSE.HURT, 2]]) for (const d of [0, 2, 3, 4]) {
-    const n = 45 + d * 3 + k, torso = 61 + n, head = 122 + n % 5;
-    assert.deepEqual(pieces(of(who({ dir: d, pose }))), d < 3 && k < 2 ? [n, head, torso] : [n, torso, head], `${pose} ${d}`);
+test("layers: legs, torso, head; the torso last with a fist before the face", () => {
+  // standing, dir d: pose 40 + d; legs = pose, torso = 110 + pose, head = 220 + pose % 5
+  for (const d of [0, 1, 2, 3, 4]) assert.deepEqual(pieces(of(who({ dir: d }))), [40 + d, 150 + d, 220 + (40 + d) % 5]);
+  for (const [pose, k] of [[POSE.GUARD, 0], [POSE.PUNCH, 1], [POSE.KICK, 2], [POSE.HURT, 3]]) for (const d of [0, 1, 2, 3, 4]) {
+    const n = 45 + d * 4 + k, torso = 110 + n, head = 220 + n % 5, under = (k < 2 && d < 3) || (k === 2 && d === 2);
+    assert.deepEqual(pieces(of(who({ dir: d, pose }))), under ? [n, head, torso] : [n, torso, head], `${pose} ${d}`);
   }
 });
 
