@@ -208,6 +208,8 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     get aboard() { return bus !== null; },
     get away() { return bus !== null || to !== null; },
     get busy() { return bus !== null || to !== null || list !== null; },
+    /** He stands where buses stop: up to three buttons show, over the fist. */
+    get platform() { return stop !== null; },
     get dark() { return dark; },
     get dir() { return dir; },
     get dirty() { return dirty; },

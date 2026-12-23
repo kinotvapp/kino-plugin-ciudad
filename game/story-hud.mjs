@@ -2,14 +2,17 @@
 // createStoryHud({ lang }) -> { show(text, note), update(dt), key(state), draw(ctx, state, viewW, viewH) }.
 //   state: { goal: {es,en}|null, carrying: {es,en}|null, target: {id,x,y,person}|null (world), cam: as toView takes it,
 //            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer, the arrow or a "!" over whom makes it.
+//            platform: he stands on one, with ride.mjs's buttons up the right side.
 //   show: text and note are {es,en} or strings; note optional. key: changes when draw() would paint something else.
 import { measure, t } from "./kit/text.mjs";
-import { toView } from "./fight-hud.mjs";
+import { MARGIN as CORNER, toView } from "./fight-hud.mjs";
+import { STEP as ROW } from "./ride.mjs";
 
 const EDGE = 28, TOP = 56, FIST = 90, BUTTONS = 168; // the arrow: inset from the edges, under the meter, clear of the fist and of the button over it
 const BOX_W = 200, METER_W = 190, MARGIN = 6, PAD = 6, LINE_H = 15, HEAD = 20;
 const BANNER_MS = 3000, BANNER_PAD = 10, BANNER_Y = 0.22;
 const ARROW_R = 14; // the arrow and its outline
+const LABELS = 300, LABEL = 13 + ARROW_R; // how far left the labels of a platform's three buttons may go; half of one's height and the arrow's
 const PANEL = "rgba(16,19,28,0.92)", YELLOW = "#f5c518", DARK = "rgba(0,0,0,0.85)";
 const GOAL_FONT = "bold 12px sans-serif", SMALL_FONT = "11px sans-serif", BANNER_FONT = "bold 16px sans-serif";
 const CARRY = { es: "Lleva: ", en: "Carrying: " };
@@ -60,7 +63,7 @@ export function createStoryHud({ lang } = {}) {
   let title = "", note = "", left = 0, banner = 0, shows = 0, version = 0, w = 640, h = 360;
   let carried = null, carriedLine = "", bottom = 0; // of the goal box as last drawn
 
-  function locate({ goal, target, cam, headY }) {
+  function locate({ goal, target, cam, headY, platform }) {
     mark.kind = NONE;
     if (target) arrowTo(target, cam, w, h, mark);
     if (!target) { mark.x = mark.y = 0; return; } // nothing painted: nothing for key() to follow
@@ -68,6 +71,10 @@ export function createStoryHud({ lang } = {}) {
       mark.kind = ARROW;
       const boxLeft = w - MARGIN - boxWidth();
       if (goal && mark.x + ARROW_R > boxLeft && mark.y < bottom + ARROW_R) mark.y = bottom + ARROW_R;
+      if (platform && mark.x > w - LABELS) { // between two labels, left of the buttons
+        mark.x = Math.min(mark.x, w - FIST);
+        for (let k = 1; k <= 3; k++) { const row = h - CORNER - k * ROW; if (Math.abs(mark.y - row) < LABEL) { mark.y = row + ROW / 2; break; } }
+      }
       return;
     }
     mark.kind = goal ? STEP : GIVER;

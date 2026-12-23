@@ -161,7 +161,7 @@ const play = (() => {
   const memory = createMemory({ storage, now: () => clock.ms });
   const films = createFilms({ storage });
   const story = createStory({ storage, onEvent: onStory }), storyHud = createStoryHud();
-  const mark = { id: -1, x: 0, y: 0, person: false }, told = { goal: null, carrying: null, target: null, cam: null, headY: null }; // for storyHud
+  const mark = { id: -1, x: 0, y: 0, person: false }, told = { goal: null, carrying: null, target: null, cam: null, headY: null, platform: false }; // for storyHud
   let needed = null, storySeen = false, storyShown = -1; // whom the mission needs, if they are in the streets; is it read and were they put there; what #ui last showed of it
   const saveAll = (leaving) => { if (leaving) talking.stop(); clock.save(leaving); memory.save(leaving); story.save(leaving); city?.people.save(leaving); city?.body.save(leaving); saveHeat(); };
   // How wanted he is, so that closing the page does not get him out of it: written when it changes.
@@ -756,7 +756,7 @@ const play = (() => {
   function storyOn() { return canAct() && !talking.on && !city.ride.busy && !city.movies.busy && !city.shopping.busy; }
   function tellStory() {
     const to = story.target;
-    told.goal = story.goal; told.carrying = story.carrying; told.cam = cam; told.headY = null; told.target = to && mark;
+    told.goal = story.goal; told.carrying = story.carrying; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark;
     if (!to) return told;
     const at = needed?.id === to.id ? needed : to;
     mark.id = to.id; mark.person = to.person; mark.x = at.x; mark.y = at.y;

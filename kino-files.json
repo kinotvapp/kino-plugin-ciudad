@@ -27,8 +27,8 @@
     },
     {
       "path": "game/buseta.mjs",
-      "bytes": 8672,
-      "sha256": "45e8fde9c0bc003fe9cdbe7ce582ebcfddf90cfa04c6bfb8f4e8dd5a2713ba86"
+      "bytes": 10024,
+      "sha256": "1f3926b4012d382dbffe2badba3a6a2db1f0a323c4817962daeaa9a3215a9120"
     },
     {
       "path": "game/busway.mjs",
@@ -272,8 +272,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 74166,
-      "sha256": "9a172212c8975d12b3760e83f64a493d17e29bd4d0472c200db6fa6e50968f46"
+      "bytes": 74219,
+      "sha256": "e750d0e2b481b155dc1f83218dce2b0ba2593f8650159ab40bab051acb298d74"
     },
     {
       "path": "game/memory.mjs",
@@ -337,8 +337,8 @@
     },
     {
       "path": "game/presence.mjs",
-      "bytes": 38015,
-      "sha256": "871957e7230c92a6c9b6e670fdeb392c009cab6f8422d5a4569e4db97ac67e21"
+      "bytes": 38638,
+      "sha256": "745b480f047864d701bb228dcd5119c14a4dc8fd80f562be784e1009e510ccfd"
     },
     {
       "path": "game/prices.mjs",
@@ -362,8 +362,8 @@
     },
     {
       "path": "game/ride.mjs",
-      "bytes": 14965,
-      "sha256": "3349955e84e1b139ee40838e4fd4a1d4cd7ec4e4e4aaf9b5c8ebde2542d7e1f3"
+      "bytes": 15091,
+      "sha256": "efd5dcaaf20120cf6fd5f259ef5c16fb8eaed1d78de472dc6953cb96c4d522fa"
     },
     {
       "path": "game/riders.mjs",
@@ -532,8 +532,8 @@
     },
     {
       "path": "game/story-hud.mjs",
-      "bytes": 7887,
-      "sha256": "eefb204424c9c176f62485b25704485e6896730ac5a257a9af58c9b75ac7bbf4"
+      "bytes": 8473,
+      "sha256": "8304862291f7714d7935f1297d95708cf6f19ffdc9504aeda7d9fc33e192d7d1"
     },
     {
       "path": "game/story.mjs",

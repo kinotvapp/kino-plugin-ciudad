@@ -14,3 +14,7 @@ npm run push       # install it on a device in plugin developer mode (adb); npm 
 
 - `game/main.js` is the game, `game/kit/` the game kit (copied: the page has no network), `game/sprites/` your art. The neighbours and the police (of no real force) are photographed persons (`tools/citizens/real/`), recoloured into `people.png` by `python tools/make_citizens.py`.
 - Every text goes through `t({ es, en })` so it shows in Spanish and English.
+
+## Map data
+
+The files of the centre of Bogotá in `tools/maps/` (`bogota_centro*`, `centro_bogota_osm.json`) come from OpenStreetMap: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). They are for the map tools and are not part of the plugin.

@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { MARGIN, R } from "../game/fight-hud.mjs";
+import { STEP } from "../game/ride.mjs";
 import { arrowTo, createStoryHud } from "../game/story-hud.mjs";
 
 const cam = { x: 1000, y: 1000, w: 640, h: 360 }, out = {};
@@ -152,4 +154,18 @@ test("after the goal or what he carries changes, the key settles once drawn", ()
   ctx = painted(state, "es", 640, 360, hud);
   assert.ok(ctx.moves[0][1] > high, "lower under the taller box");
   assert.equal(hud.key(state), changed);
+});
+
+test("on a platform the arrow is clear of the three round buttons and of their labels", () => {
+  for (const [w, h] of [[640, 360], [360, 640]]) {
+    for (let a = 0; a < 360; a += 5) {
+      const target = { id: -1, x: 1000 + 9000 * Math.cos(a * Math.PI / 180), y: 1000 + 9000 * Math.sin(a * Math.PI / 180), person: false };
+      const [[x, y]] = painted(at({ target, carrying: BAG, platform: true, cam: { x: 1000, y: 1000, w, h } }), "es", w, h).moves;
+      for (let k = 0; k < 4; k++) {
+        const by = h - MARGIN - k * STEP;
+        assert.ok(Math.hypot(x - (w - MARGIN), y - by) >= R + 12, `${w}x${h}, ${a} degrees: on button ${k}`);
+        if (k && x > w - 300) assert.ok(Math.abs(y - by) >= 13 + 12, `${w}x${h}, ${a} degrees: on label ${k}`);
+      }
+    }
+  }
 });

@@ -105,6 +105,23 @@ test("who stands a step back from the kerb, behind others, gets in too, and it w
   assert.ok(n >= 7, `${n} of 8`);
 });
 
+test("at every stop one can be sent for them: some lane out of the picture leads there, the way a bus may turn", () => {
+  const traffic = createTraffic({ lanes, tile: T, vehicles: fleetOf(VEHICLES), count: 20, seed: 5, signals }), i = traffic.cars.findIndex((c) => c.vehicle.id === "buseta"), car = traffic.cars[i], { nodes } = lanes, never = [];
+  const leads = (stop, b) => {
+    const todo = [b.node], seen = new Set(todo);
+    for (let k = 0, left = 1; k < 24 && todo.length; left--) {
+      if (!left) { k++; left = todo.length; }
+      const n = todo.shift(), [to] = nodes[n].next, x = nodes[n].c * T + 16, y = nodes[n].r * T + 16;
+      for (const m of nodes[n].prev) if (!seen.has(m)) { seen.add(m); todo.push(m); }
+      if (nodes[n].next.length > 1 || nodes[to].next.length > 1 || (Math.abs(x - stop.x) < VIEW[0] + 90 && Math.abs(y - stop.y) < VIEW[1] + 90)) continue;
+      for (let q = 0; q < 12; q++) { traffic.put(i, x, y, n, to, nodes[to].next[0]); if (car.ahead.includes(b.node)) return true; }
+    }
+    return false;
+  };
+  for (const s of stops) if (!berths(s.x, s.y).some((b) => leads(s, b))) never.push(`${s.x / T | 0},${s.y / T | 0}`);
+  assert.deepEqual(never, []);
+});
+
 test("two who wait get in one after the other, and it waits for both", () => {
   const stop = some(1, 4)[0], g = street(stop, 5), times = [];
   g.waiting.push({ x: stop.x + 6, y: stop.y, waited: 0 });
@@ -121,4 +138,18 @@ test("one that Kino has stopped stays his: it is not told to drive on, and nobod
   g.boarded = null; g.waiting.push({ x: stop.x, y: stop.y, waited: 0 });
   g.step(30 * 20);
   assert.ok(his.halted && !g.boarded);
+});
+
+test("Kino makes off with one while somebody is stepping in: whoever was shown its door can tell", () => {
+  const stop = some(1, 1)[0];
+  let his = null, stand = null;
+  const g = street(stop, 1, { holds: (c) => c === his }), { door } = g.busetas;
+  g.busetas.door = (x, y) => { const d = door(x, y); if (d) stand = d.stand; return d; };
+  while (!stand && g.t < 100000) g.step();
+  assert.ok(stand && !stand.gone);
+  g.step(3);
+  assert.ok(!stand.gone);
+  his = g.by;
+  g.step();
+  assert.equal(stand.gone, true);
 });
