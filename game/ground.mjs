@@ -6,6 +6,7 @@ import { PROPS } from "./props.mjs";
 
 // As in the tool: x, y, w, h in the block, whose corner is at (1536, 512) of the 2048x1024 picture.
 export const MARKS = {
+  ripple0: [124, 442, 112, 14], ripple1: [124, 464, 112, 14], shore: [244, 456, 256, 16], pebbles: [244, 480, 56, 30],
   zebra: [4, 4, 224, 112], patch0: [236, 4, 104, 72], patch1: [348, 4, 104, 72], drain: [460, 4, 44, 24],
   dash0: [236, 84, 56, 11], dash1: [300, 84, 56, 11], line0: [236, 103, 224, 7],
   kerbLit: [4, 124, 224, 16], kerbShade: [236, 124, 224, 16],

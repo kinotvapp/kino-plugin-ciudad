@@ -26,6 +26,11 @@
       "sha256": "75c616cfad666de19b1f36e7de1c624244e92d2a109e5367a01e289f566ace75"
     },
     {
+      "path": "game/banks.mjs",
+      "bytes": 7317,
+      "sha256": "6ccfe6430e4cb280456fc705c49725d9db5375a0130f992d5948d50dca70c752"
+    },
+    {
       "path": "game/brawls.mjs",
       "bytes": 9277,
       "sha256": "c26f3a52b72393a2c6cd83d7609dd6b3d4159b7cf59f279d0cd5a224547bb5c3"
@@ -77,8 +82,8 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 41161,
-      "sha256": "7ec7b1794ed1317ecd46af089fb23a5f90cd33b24d64fef44e82bb7ae1c5c3a8"
+      "bytes": 39052,
+      "sha256": "e1d00d5a0a3a0ac4d3dbc0021bfedc5577f7cebd595f883f614190206f524269"
     },
     {
       "path": "game/civic.mjs",
@@ -147,8 +152,8 @@
     },
     {
       "path": "game/ground.mjs",
-      "bytes": 18069,
-      "sha256": "2f349c2e52802b43ed6e010e331e1230998098d57c13f804cabef9956b268027"
+      "bytes": 18188,
+      "sha256": "3fa0f8c43f8bef93caa4d28371bd5b9ea77db021455bc1696aadfb6e0f9d0dce"
     },
     {
       "path": "game/health-hud.mjs",
@@ -167,8 +172,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 18345,
-      "sha256": "4fb7208a47e3dbe767ba0ab0ab0531619f92b1dda16feab76721a0d355ddb8f2"
+      "bytes": 16761,
+      "sha256": "e6801203ab32ae98b4e0af44f8e2db4aa9ac20052ff4446427ce1dbcba05156b"
     },
     {
       "path": "game/identity-data.mjs",
@@ -487,8 +492,8 @@
     },
     {
       "path": "game/sprites/ground.png",
-      "bytes": 3563636,
-      "sha256": "b1d089598d99abbb07a4e5947612a8570d662845f06469d6cd20cde96bb24063"
+      "bytes": 3567832,
+      "sha256": "3009975db5ab4aef7ac38b81de86fc4da5a6b713436c3a139fc68f6d4a0dc78c"
     },
     {
       "path": "game/sprites/kino.png",

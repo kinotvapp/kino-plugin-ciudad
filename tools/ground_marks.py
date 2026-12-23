@@ -19,7 +19,12 @@ MARKS = {
     "damp0": (364, 263, 64, 64), "damp1": (436, 263, 64, 64),
     "worn0": (4, 335, 112, 80), "worn1": (124, 335, 112, 80), "leaves0": (244, 335, 112, 112), "leaves1": (364, 335, 112, 112),
     "crumbs": (4, 423, 112, 80), "seam": (124, 423, 112, 11),
+    "ripple0": (124, 442, 112, 14), "ripple1": (124, 464, 112, 14), "shore": (244, 456, 256, 16), "pebbles": (244, 480, 56, 30),
 }
+# the water's bed by how far in from its edge (map units, negative on land): colour and how much it covers. game/banks.mjs has
+# the same ends.
+SHORE = [(-14, (104, 114, 70), 0), (-10, (110, 114, 72), 0.6), (-7, (170, 154, 112), 1), (-3.5, (164, 146, 106), 1), (-2, (122, 108, 78), 1),
+         (-0.5, (112, 112, 88), 1), (1, (100, 134, 116), 1), (8, (86, 124, 120), 1), (18, (66, 108, 122), 1), (28, (54, 97, 121), 1), (40, (46, 89, 117), 1)]
 WRAPS = {"foot", "kerbLit", "kerbShade", "edge", "line0", "line1", "seam"}  # end to end: their gutters go on with the other end
 KERB_TOP, KERB_FACE, KERB_GUTTER = 9, 2, 5  # px, from the pavement to the road
 
@@ -242,6 +247,26 @@ def seam(rng, h, w):
     return rgba((1, 1, 1), tone * (1 - bolt) + head * bolt, np.maximum(alpha, 0.85 * bolt))
 
 
+def shore(h, w):
+    at = np.linspace(SHORE[0][0], SHORE[-1][0], w)
+    stops = [s[0] for s in SHORE]
+    out = np.zeros((h, w, 4))
+    for k in range(3):
+        out[..., k] = np.interp(at, stops, [s[1][k] for s in SHORE])
+    out[..., 3] = 255 * np.interp(at, stops, [s[2] for s in SHORE])
+    return out
+
+
+def ripple(rng, h, w, kind):
+    """A soft glint of bowed water: a broad one, or two short ones; faded to nothing at the ends."""
+    y, x = grid(h, w)
+    alpha = np.zeros((h, w))
+    for cx, cy, half, bow, strong in ([(56, 8, 48, 4, 0.34)] if kind == 0 else [(34, 6, 28, 2, 0.3), (78, 9, 24, 3, 0.24)]):
+        k = 1 - ((x - cx) / half) ** 2
+        alpha += strong * np.clip(k, 0, 1) * np.exp(-(((y - cy + bow * k * 0.7) / 1.5) ** 2))
+    return rgba((150, 184, 196), 1, np.clip(alpha, 0, 1))
+
+
 def draw(name, h, w):
     rng = np.random.RandomState(list(MARKS).index(name) + 11)
     kind, n = name.rstrip("01234"), int(name[-1]) if name[-1].isdigit() else 0
@@ -261,6 +286,12 @@ def draw(name, h, w):
         return manhole(rng, h, w, n)
     if kind == "leaves":
         return scatter(rng, h, w, 26 if n == 0 else 17, [(120, 96, 40), (150, 112, 42), (98, 74, 38), (110, 122, 48), (134, 84, 40)], (3.2, 5.2), 0.5, 0.4)
+    if kind == "ripple":
+        return ripple(rng, h, w, n)
+    if kind == "shore":
+        return shore(h, w)
+    if kind == "pebbles":
+        return scatter(rng, h, w, 9, [(128, 118, 100), (150, 140, 120), (98, 86, 70), (172, 162, 140)], (1.6, 3.4), 0.72, 0.45)
     if kind == "crumbs":
         return scatter(rng, h, w, 15, [(74, 72, 68), (120, 116, 108), (58, 54, 50)], (0.9, 1.9), 0.8, 0.25)
     return {"patch": patch, "drain": drain, "foot": foot, "tyres": tyres, "oil": oil, "damp": damp, "worn": worn, "seam": seam}[kind](rng, h, w)
@@ -272,6 +303,8 @@ def marks():
     for name, (x, y, w, h) in MARKS.items():
         a = np.clip(np.rint(draw(name, h, w)), 0, 255).astype(np.uint8)
         out[y:y + h, x:x + w] = a
+        if name == "shore":  # its ends go on
+            out[y:y + h, x - 4:x], out[y:y + h, x + w:x + w + 4] = a[:, :1], a[:, -1:]
         if name in WRAPS:
             out[y:y + h, x - 4:x], out[y:y + h, x + w:x + w + 4] = a[:, -4:], a[:, :4]
     out[out[..., 3] == 0] = 0

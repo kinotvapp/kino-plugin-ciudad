@@ -1,12 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PROPS as GAME_PROPS } from "../game/props.mjs";
+import { IN, OUT } from "../game/banks.mjs";
+import { MARKS } from "../game/ground.mjs";
 import { LEANING, houseScene, leanZ, postBases, postFoot } from "../game/houses.mjs";
 
 const uv = (n) => ({ n });
 const atlas = {
   houseWalls: Array.from({ length: 8 }, (_, i) => uv("w" + i)), houseRoofs: [uv("r0"), uv("r1"), uv("r2")],
-  roof: Array.from({ length: 4 }, (_, i) => uv("roof" + i)), disc: { path: uv("path"), sand: uv("sand"), water: uv("water") }, shore: { verge: uv("verge"), wet: uv("wet"), deep: Array.from({ length: 6 }, (_, i) => uv("deep" + i)) }, ripple: uv("ripple"), planks: uv("planks"), planksV: uv("planksV"), door: uv("door"), garage: uv("garage"), fence: uv("fence"), court: uv("court"), line: uv("line"),
+  roof: Array.from({ length: 4 }, (_, i) => uv("roof" + i)), disc: { path: uv("path"), sand: uv("sand"), water: uv("water") }, planks: uv("planks"), planksV: uv("planksV"), door: uv("door"), garage: uv("garage"), fence: uv("fence"), court: uv("court"), line: uv("line"),
   curtain: uv("curtain"), zinc: uv("zinc"), slab: uv("slab"), chalk: uv("chalk"), props: { dark: uv("dark") },
   covers: { earth: uv("dirt"), stairs: uv("stairs"), cement: uv("cement"), asphalt: uv("road"), sidewalk: uv("walk") },
   patios: { grass: uv("grass"), tile: uv("tile"), earth: uv("earth"), asphalt: uv("asphalt"), soil: uv("soil") },
@@ -181,29 +183,29 @@ test("path: discs of its width every 8 units at most along the polyline, end to 
 const LAKE = [[401, 503, 210], [640, 531, 150], [650, 700, 90]];
 const lake = () => scene(...LAKE.map(([x, y, r]) => ({ ...obj("lake", x - r, y - r, 2 * r, 2 * r), ellipse: true })));
 
-test("lake: sand under water under ripples, a few ripples inside each circle, the same every time", () => {
-  const s = lake(), of = (uv) => s.decals.filter((d) => d.uv === uv);
-  const sand = of(atlas.disc.sand), water = of(atlas.disc.water), ripples = of(atlas.ripple);
-  assert.deepEqual(sand.map(rect), LAKE.map(([x, y, r]) => [x - r - 10, y - r - 10, x + r + 10, y + r + 10]));
-  assert.deepEqual(water.map(rect), LAKE.map(([x, y, r]) => [x - r, y - r, x + r, y + r]));
-  assert.ok(ripples.length >= LAKE.length * 2);
-  for (const d of ripples) {
-    const [x, y] = centre(d), half = (d.x1 - d.x0) / 2;
-    assert.ok(LAKE.some(([cx, cy, r]) => Math.hypot(x - cx, y - cy) + half <= r), "ripple on the water");
-  }
-  // sand < path (0.35) < water, the court lines at 0.75 and the shadows at 1 above all of it; 0.1 apart for 16 bit depth
-  const z = [0, sand[0].z, 0.35, water[0].z, ripples[0].z, 1];
-  for (let i = 1; i < z.length; i++) assert.ok(z[i] - z[i - 1] >= 0.1 - 1e-9, `heights ${z}`);
-  assert.deepEqual(s.decals, lake().decals);
-});
+// The blended marks of water and paths: the picture's mark each corner is in, and how deep it is told.
+const [SX, , SW] = MARKS.shore, deepAt = (p) => ((p[3] - 1) * 2048 - 1536 - SX) / SW * (OUT + IN) - OUT;
+const bed = (s) => s.decals.filter((d) => d.soft && !d.mark && d.z === 0.55);
+// How deep the drawn water is at a point, or -OUT where nothing is drawn: as the two triangles of its quad tell it.
+function drawn(quads, x, y) {
+  const d = quads.find((q) => x >= q.x0 && x <= q.x1 && y >= q.y0 && y <= q.y1);
+  if (!d) return -OUT;
+  const [a, b, c, e] = d.quad.map(deepAt), u = (x - d.x0) / (d.x1 - d.x0), v = (y - d.y0) / (d.y1 - d.y0);
+  return u > v ? a + (b - a) * u + (c - b) * v : a + (c - e) * u + (e - a) * v;
+}
 
-test("water: darker tones towards the middle and a wet rim and a grass edge round it, all above the ground", () => {
-  const s = scene(obj("lake", 0, 0, 400, 400)), of = (uv) => s.decals.filter((d) => d.uv === uv), size = (uv) => of(uv).map((d) => d.x1 - d.x0);
-  const rings = [atlas.shore.verge, atlas.disc.sand, atlas.shore.wet, atlas.disc.water, ...atlas.shore.deep];
-  const widths = rings.flatMap(size), heights = rings.map((uv) => of(uv)[0].z);
-  assert.equal(widths.length, rings.length);
-  for (let i = 1; i < rings.length; i++) assert.ok(widths[i] < widths[i - 1] && heights[i] > heights[i - 1], `ring ${i}: ${widths} ${heights}`);
-  assert.ok(heights.at(-1) < of(atlas.ripple)[0].z);
+test("lake: one layer over the ground, deeper towards the middle, with a few glints inside it, the same every time", () => {
+  const s = lake(), quads = bed(s), glints = s.decals.filter((d) => /^ripple/.test(d.mark));
+  for (const [i, a] of quads.entries()) for (const b of quads.slice(i + 1)) assert.ok(!(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1), "drawn twice");
+  for (let y = 281.5; y < 820; y += 7) for (let x = 181.5; x < 810; x += 7) {
+    const out = Math.min(...LAKE.map(([cx, cy, r]) => Math.hypot(x - cx, y - cy) - r));
+    if (out < -3) assert.ok(drawn(quads, x, y) > 0, `dry at ${x},${y}`);
+    if (out > 6) assert.ok(drawn(quads, x, y) < 0, `wet at ${x},${y}`);
+  }
+  assert.ok(Math.abs(drawn(quads, 401, 503) - IN) < 1e-6);
+  assert.ok(glints.length >= LAKE.length * 2 && glints.length <= LAKE.length * 4);
+  for (const g of glints) assert.ok(LAKE.some(([cx, cy, r]) => Math.hypot((g.x0 + g.x1) / 2 - cx, (g.y0 + g.y1) / 2 - cy) < r), "a glint on land");
+  assert.deepEqual(s.decals, lake().decals);
 });
 
 const hit = (list, x, y) => list.some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h);
@@ -256,21 +258,12 @@ test("pigeons are not baked into the ground: they are alive (pigeons.mjs)", () =
 const STREAM = { ...obj("stream", 600, 600, 0, 0, { width: 40 }), polyline: [{ x: 0, y: 0 }, { x: 30, y: 40 }, { x: 40, y: 80 }, { x: 40, y: 120 }, { x: 10, y: 150 }] };
 const POND = obj("lake", 550, 680, 140, 140);
 
-test("stream: sand 6 wider under water discs of its width, 8 units apart at most, end to end", () => {
-  const s = scene(STREAM), sand = s.decals.filter((d) => d.uv === atlas.disc.sand), water = s.decals.filter((d) => d.uv === atlas.disc.water);
-  // the banks lie under every other disc, and both ends
-  const banks = sand.map(centre).map(String), centres = water.map(centre).map(String);
-  assert.ok(banks.every((c) => centres.includes(c)) && banks.includes(centres[0]) && banks.includes(centres.at(-1)) && banks.length >= centres.length / 2);
-  for (const d of sand) assert.deepEqual([d.x1 - d.x0, d.z], [52, 0.25]);
-  for (const d of water) assert.deepEqual([d.x1 - d.x0, d.z], [40, 0.55]);
-  const at = water.map(centre);
-  assert.deepEqual([at[0], at.at(-1)], [[600, 600], [610, 750]]);
-  for (let i = 1; i < at.length; i++) assert.ok(Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]) <= 8 + 1e-9, `gap ${i}`);
-  assert.deepEqual(s.solids, []);
-});
-
 test("stream and pond: their water keeps to the drawn shore, with no dry seam between them", () => {
-  const s = scene(STREAM, POND), circles = s.decals.filter((d) => d.uv === atlas.disc.water).map((d) => [...centre(d), (d.x1 - d.x0) / 2]);
+  const s = scene(STREAM, POND), along = [];
+  for (let i = 1; i < STREAM.polyline.length; i++) for (let k = 0; k <= 8; k++) along.push([0, 1].map((j) => [STREAM.x, STREAM.y][j] + [STREAM.polyline[i - 1], STREAM.polyline[i]].map((p) => [p.x, p.y][j]).reduce((a, b) => a + (b - a) * k / 8)));
+  // one water: none of it shallow where the stream comes into the pond
+  for (const [x, y] of along) assert.ok(drawn(bed(s), x, y) > IN / 2, `a seam at ${x},${y}`);
+  const circles = [...along.map((p) => [...p, 20]), [620, 750, 70]];
   let wet = 0, dry = 0;
   for (let y = 560.5; y < 840; y++) for (let x = 530.5; x < 710; x++) {
     const out = Math.min(...circles.map(([cx, cy, r]) => Math.hypot(x - cx, y - cy) - r));
@@ -283,7 +276,7 @@ test("stream and pond: their water keeps to the drawn shore, with no dry seam be
 test("bridge: its art centred on the rectangle above the water, and the water leaves out exactly its cells", () => {
   const B = { x: 576, y: 640, w: 96, h: 64 };
   const s = scene(obj("bridge", B.x, B.y, B.w, B.h), STREAM), open = scene(STREAM).water;
-  const deck = s.decals.filter((d) => d.uv.u0 === 1156 / 2048);
+  const deck = s.decals.filter((d) => d.uv?.u0 === 1156 / 2048);
   assert.deepEqual(deck.map((d) => [...rect(d), d.z]), [[576, 642, 672, 702, 0.85]]);
   assert.ok(hit(open, 635.5, 660.5), "the bridge is over water");
   for (let y = 560.5; y < 780; y++) for (let x = 560.5; x < 690; x++)
@@ -466,4 +459,15 @@ test("the map's four bushes show all twelve of the sheet, each place always the 
     seen.add(JSON.stringify(shown(x, v)));
   }
   assert.equal(seen.size, 12);
+});
+
+test("path: with the ground's photographs, one layer of its earth that fades into the grass, and stones on it", () => {
+  const surfaceAt = (name) => ({ u0: 1.25, v0: 0.5, u1: 1.3, v1: 0.6, name });
+  const s = houseScene([{ ...obj("path", 100, 100, 0, 0, { width: 48 }), polyline: [{ x: 0, y: 0 }, { x: 200, y: 0 }] }], { ...atlas, surfaceAt }, PROPS, O);
+  const earth = s.decals.filter((d) => d.soft && !d.mark), stones = s.decals.filter((d) => d.mark === "pebbles");
+  assert.ok(earth.length && stones.length && earth.every((d) => d.z === 0.35 && d.quad.every((p) => p[3] >= 1.25 - 1e-9 && p[3] <= 1.3 + 1e-9)));
+  const shown = (x, y) => earth.find((d) => x >= d.x0 && x < d.x1 && y >= d.y0 && y < d.y1)?.quad.map((p) => p[5] - 10);
+  assert.deepEqual(shown(200, 101), [1, 1, 1, 1], "whole in its middle");
+  assert.equal(shown(200, 148), undefined, "nothing well off it");
+  assert.ok(earth.some((d) => d.quad.some((p) => p[5] > 10 && p[5] < 11)), "a soft edge");
 });
