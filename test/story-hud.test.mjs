@@ -56,12 +56,12 @@ test("a long goal takes two lines at most, cut with an ellipsis", () => {
   }
 });
 
-test("an offer is only the mark, and only while the giver is in view", () => {
+test("an offer is only a mark over the giver, or the arrow to them out of view", () => {
   const giver = { id: 1, x: 1100, y: 1000, person: true };
   const ctx = painted(at({ goal: null, target: giver, headY: 150 }));
   assert.deepEqual(ctx.texts, [{ s: "!", x: 420, y: 148, style: "#f5c518" }]);
   const away = painted(at({ goal: null, target: { ...giver, x: 9000 } }));
-  assert.deepEqual([away.texts, away.fills, away.rects, away.moves], [[], [], [], []]);
+  assert.deepEqual([away.texts, away.rects, away.fills, away.moves[0]], [[], [], ["#f5c518"], [612, 180]]);
 });
 
 test("a step: a down triangle over it in view, the arrow out of view", () => {
@@ -113,13 +113,11 @@ test("the key holds for a 1 px move and changes for 4 px, or when something pain
   assert.notEqual(hud.key(state), carrying);
 });
 
-test("an offer whose giver is out of view keeps its key however he moves", () => {
-  const hud = createStoryHud({ lang: "es" }), target = { id: 1, x: 9000, y: 1000, person: true };
-  const state = at({ goal: null, target }), first = hud.key(state);
-  for (const [x, y] of [[9000, 5000], [-9000, 1000], [1000, -9000]]) {
-    Object.assign(target, { x, y });
-    assert.equal(hud.key(state), first);
-  }
+test("the arrow of an offer keeps no room for the last mission's goal box, which is gone", () => {
+  const hud = createStoryHud({ lang: "es" }), target = { id: 1, x: 1000 + 10 * 292, y: 1000 - 10 * 124, person: true };
+  const [[, under]] = painted(at({ target, carrying: BAG }), "es", 640, 360, hud).moves;
+  assert.ok(under > 56);
+  assert.deepEqual(painted(at({ goal: null, target }), "es", 640, 360, hud).moves[0], [612, 56]);
 });
 
 test("the arrow to the north east goes under the goal box, and key() agrees with draw()", () => {

@@ -1,7 +1,7 @@
 // The mission on the #ui canvas: the goal at the top right, the arrow or mark of its target, and a passing banner.
 // createStoryHud({ lang }) -> { show(text, note), update(dt), key(state), draw(ctx, state, viewW, viewH) }.
 //   state: { goal: {es,en}|null, carrying: {es,en}|null, target: {id,x,y,person}|null (world), cam: as toView takes it,
-//            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer.
+//            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer, the arrow or a "!" over whom makes it.
 //   show: text and note are {es,en} or strings; note optional. key: changes when draw() would paint something else.
 import { measure, t } from "./kit/text.mjs";
 import { toView } from "./fight-hud.mjs";
@@ -63,11 +63,11 @@ export function createStoryHud({ lang } = {}) {
   function locate({ goal, target, cam, headY }) {
     mark.kind = NONE;
     if (target) arrowTo(target, cam, w, h, mark);
-    if (!target || (!mark.on && !goal)) { mark.x = mark.y = 0; return; } // nothing painted: nothing for key() to follow
+    if (!target) { mark.x = mark.y = 0; return; } // nothing painted: nothing for key() to follow
     if (!mark.on) {
       mark.kind = ARROW;
       const boxLeft = w - MARGIN - boxWidth();
-      if (mark.x + ARROW_R > boxLeft && mark.y < bottom + ARROW_R) mark.y = bottom + ARROW_R;
+      if (goal && mark.x + ARROW_R > boxLeft && mark.y < bottom + ARROW_R) mark.y = bottom + ARROW_R;
       return;
     }
     mark.kind = goal ? STEP : GIVER;

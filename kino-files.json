@@ -502,8 +502,8 @@
     },
     {
       "path": "game/story-hud.mjs",
-      "bytes": 7863,
-      "sha256": "6d00ac4a5787a8890edaaae0e857c52a7228270bfbed55b9262cb6af56550512"
+      "bytes": 7887,
+      "sha256": "eefb204424c9c176f62485b25704485e6896730ac5a257a9af58c9b75ac7bbf4"
     },
     {
       "path": "game/story.mjs",
