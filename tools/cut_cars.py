@@ -37,15 +37,15 @@ X0, SLOT_W, SLOT_H, FIT_W, FIT_H = 320, 64, 192, 60, 184
 UNIT, MAX_W = 32 / 3, 30  # world units per metre (32 per 3 m tile), widest allowed
 # id, kind, x0, x1, y0, y1 (source box on the owner sheet), length m, spawn weight
 TABLE = [
-    ("taxi", "car", 21, 221, 210, 581, 4.5, 4),
-    ("sedan-red", "car", 234, 432, 211, 581, 4.5, 3),
-    ("sedan-blue", "car", 445, 643, 211, 580, 4.5, 3),
-    ("sedan-silver", "car", 654, 850, 212, 581, 4.5, 3),
-    ("suv-black", "car", 858, 1085, 196, 599, 4.8, 2),
-    ("buseta", "heavy", 1110, 1315, 109, 662, 8, 1),
-    ("motorbike", "moto", 1557, 1717, 261, 559, 2.625, 2),  # drawn larger than its body: ZOOM
-    ("delivery-truck", "heavy", 1737, 1933, 202, 622, 7, 1),
-    ("police", "car", 1959, 2157, 213, 584, 4.5, 1),
+    ("taxi", "car", 24, 170, 173, 459, 4.5, 4),
+    ("sedan-red", "car", 193, 337, 175, 459, 4.5, 3),
+    ("sedan-blue", "car", 361, 505, 176, 459, 4.5, 3),
+    ("sedan-silver", "car", 527, 670, 176, 459, 4.5, 3),
+    ("suv-black", "car", 688, 857, 163, 473, 4.8, 2),
+    ("buseta", "heavy", 883, 1045, 92, 526, 8, 1),
+    ("motorbike", "moto", 1245, 1360, 212, 441, 2.625, 2),  # drawn larger than its body: ZOOM
+    ("delivery-truck", "heavy", 1382, 1538, 163, 494, 7, 1),
+    ("police", "car", 1564, 1710, 176, 461, 4.5, 1),
 ]
 ZOOM = {"motorbike": 1.2}  # Kino on it is as big as on foot (people are drawn large beside the cars); its body for the walls stays smaller
 # Traffic-light cells in the free area (x 320.., y 200..), index 0 red, 1 yellow, 2 green; 4 px pitch gutter.
