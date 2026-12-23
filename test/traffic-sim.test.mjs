@@ -11,7 +11,7 @@ import { carOverlaps, HIT_MIN_SPEED } from "../game/hit.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
-import { FOV, Z_RUN, placeRadius, keepRadius } from "../game/camera.mjs";
+import { FOV, Z_RUN, liveZ, placeRadius, keepRadius } from "../game/camera.mjs";
 import { clampCamera } from "../game/kit/td-math.mjs";
 import { CARRERA_30, CITY_AT, OLD, chicoAt, elDorado, joining } from "../tools/layout.mjs";
 import { drawPieces } from "../tools/make_city.mjs";
@@ -69,7 +69,7 @@ const spotCells = [...[0, 8, 17, 26, 34].map((k) => centreJ[k].cells[0]), city(4
   { c: elDorado(classes)[0] + 3, r: CARRERA_30[0] + 1 }, // Carrera 30 at El Dorado
   { c: 214, r: 20 }]; // a bend of La Candelaria's drive
 const spots = spotCells.map(({ c, r }) => {
-  clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
+  clampCamera(cam, c * T + 16, r * T + 16, liveZ(Z_RUN), FOV, 2400 / 1080, cols * T, rows * T);
   return [cam.x, cam.y];
 });
 const halfDiag = Math.hypot(cam.w, cam.h) / 2, KEEP = keepRadius(halfDiag), PLACE = placeRadius(halfDiag);
@@ -290,7 +290,7 @@ test("ring corners, a suburb bend, a hillside one and one of La Candelaria: 30 c
 test("portrait screen: no car is placed inside the view, and the fleet stays mostly placed", () => {
   const pc = { x: 0, y: 0, w: 0, h: 0 }, count = 20;
   const [sx, sy] = [centreJ[17].cells[0].c * T + 16, centreJ[17].cells[0].r * T + 16];
-  clampCamera(pc, sx, sy, Z_RUN, FOV, 1080 / 2400, cols * T, rows * T);
+  clampCamera(pc, sx, sy, liveZ(Z_RUN), FOV, 1080 / 2400, cols * T, rows * T);
   const hd = Math.hypot(pc.w, pc.h) / 2;
   let placements = 0, inView = 0, placedSum = 0, frames = 0;
   // Six fleets: how many are about hangs on the luck of one (11.9 to 14.4 of 20 before trucks and motorbikes were in it); of six, 13.4 to 14.1.
@@ -324,7 +324,7 @@ test("the fleet round the camera does not depend on how big the city is", () => 
       let sum = 0, frames = 0;
       for (let k = 0; k < 6; k++) {
         const { c, r } = signals.junctions[Math.floor((k + 0.5) * signals.junctions.length / 6)].cells[0];
-        clampCamera(view, c * T + 16, r * T + 16, Z_RUN, FOV, aspect, cols * T, rows * T);
+        clampCamera(view, c * T + 16, r * T + 16, liveZ(Z_RUN), FOV, aspect, cols * T, rows * T);
         const half = Math.hypot(view.w, view.h) / 2, tr = createTraffic({ ...city, tile: T, vehicles: VEHICLES, count, seed: k + 1 });
         for (let t = 0; t < 45000; t += STEP) {
           tr.update(STEP, view.x, view.y, keepRadius(half), placeRadius(half), t);
@@ -359,7 +359,7 @@ for (const spot of standSpots) {
     if (spot.cell) assert.ok(inJ[r * cols + c], "Kino stands on a junction cell");
     else assert.ok(isLane(c, r) && !inJ[r * cols + c], "Kino stands on a plain lane cell");
     const kino = { x: c * T + 12, y: r * T + 12, w: 8, h: 8 }, count = 30;
-    clampCamera(cam, c * T + 16, r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
+    clampCamera(cam, c * T + 16, r * T + 16, liveZ(Z_RUN), FOV, 2400 / 1080, cols * T, rows * T);
     const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed: spot.seed, signals });
     const wait = new Float64Array(count), m = { blocked: 0, touches: 0, hits: 0, overlaps: 0, stoppedInJunction: 0, kinoWaitsInJunction: 0, maxWaitAfter: 0, moving: 0, frames: 0, longestBlock: 0 };
     const ON = 20000, OFF = 80000, END = 200000;
@@ -450,7 +450,7 @@ function simulateParked(seed, { count = 30, ms = SIM_MS, changeMs = 0 }) {
   const x = new Float64Array(count), y = new Float64Array(count), v = new Float64Array(count), a0 = new Float64Array(count), was = new Uint8Array(count), first = new Int32Array(count).fill(-1), since = new Float64Array(count), held = new Float64Array(count);
   for (let t = DT, next = changeMs || Infinity; t <= ms; t += DT) {
     const at = places[Math.min(3, Math.floor(t / ms * 4))];
-    clampCamera(cam, at.c * T + 16, at.r * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
+    clampCamera(cam, at.c * T + 16, at.r * T + 16, liveZ(Z_RUN), FOV, 2400 / 1080, cols * T, rows * T);
     tr.update(DT, cam.x, cam.y, KEEP, PLACE, t);
     for (let i = 0; i < count; i++) {
       const c = tr.cars[i], same = c.placed && Math.hypot(c.x - x[i], c.y - y[i]) <= Math.max(v[i], c.speed) * DT / 1000 * 1.3 + 0.5;
@@ -534,7 +534,7 @@ function simulateHalts(seed, { count = 30, ms = 6 * 60000, stop = true, dt = 100
   const rnd = mulberry(seed * 313), js = signals.junctions, tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count, seed, signals }), { c: jc, r: jr } = js[Math.floor(rnd() * js.length)].cells[0];
   const m = { halts: 0, stood: 0, badly: 0, rounds: 0, removed: 0, overlaps: 0, worst: 0, snaps: 0, moved: 0, lateWait: 0, slowToStand: 0 };
   const x = new Float64Array(count), y = new Float64Array(count), v = new Float64Array(count), was = new Uint8Array(count), wait = new Float64Array(count), until = new Float64Array(count), asked = new Float64Array(count), kino = { x: 0, y: 0, w: 8, h: 8 };
-  clampCamera(cam, jc * T + 16, jr * T + 16, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
+  clampCamera(cam, jc * T + 16, jr * T + 16, liveZ(Z_RUN), FOV, 2400 / 1080, cols * T, rows * T);
   const QUIET = ms - 2 * 60000;
   let next = 5000, kinoUntil = 0;
   for (let t = dt; t <= ms; t += dt) {

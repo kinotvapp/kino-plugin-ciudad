@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { FOV, Z_RUN, placeRadius, keepRadius } from "../game/camera.mjs";
+import { FOV, Z_RUN, liveZ, placeRadius, keepRadius } from "../game/camera.mjs";
 import { KIND, cityKinds, createCitizens } from "../game/citizens.mjs";
 import { createCrossing } from "../game/crossing.mjs";
 import { carOverlaps } from "../game/hit.mjs";
@@ -33,7 +33,7 @@ const sides = places.map((cells) => {
 /** Five minutes at that crosswalk, with somebody who wants to cross every `every` ms from one side or the other. */
 function cross(z, { yields = true, every = 12000, ms = 300000, seed = 1, count = 20, kino = null, each = null }) {
   const [c, r] = sides[z][0], cam = { x: 0, y: 0, w: 0, h: 0 };
-  clampCamera(cam, c * T, r * T, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
+  clampCamera(cam, c * T, r * T, liveZ(Z_RUN), FOV, 2400 / 1080, cols * T, rows * T);
   const half = Math.hypot(cam.w, cam.h) / 2, area = { x: cam.x - cam.w / 2 - 128, y: cam.y - cam.h / 2 - 128, w: cam.w + 256, h: cam.h + 256 };
   const crossing = createCrossing({ lanes, signals, cols, rows, isCross }), far = { x: -9000, y: -9000, vx: 0, vy: 0, running: false };
   const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, seed, count, signals, fits: (car) => !crossing.endangers(car, citizens, clock), walkers: yields ? () => crossing : null });
