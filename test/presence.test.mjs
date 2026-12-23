@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DOORWAY, KIND, POSE, createCitizens } from "../game/citizens.mjs";
+import { createHabits } from "../game/habits.mjs";
 import { createPresence } from "../game/presence.mjs";
 import { createWays } from "../game/ways.mjs";
 
@@ -20,12 +21,12 @@ const indoors = (what, place, from, to) => stage(what, place, from, to, { inside
 const walk = (start, place, from, more = {}) => stage("way", place, from, from + Math.ceil((Math.abs(start.x - place.x) + Math.abs(start.y - place.y)) / 80), { start, for: { what: "work", place }, ...more });
 
 // days: id -> stages; the first and the last go on for ever. known(id): is their day worked out? Kino's camera looks at column `cam`.
-function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [], stalls = [], doors = [], bus, coming, riders, looks = () => 0, walk: paved = [] } = {}) {
+function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [], stalls = [], doors = [], bus, coming, riders, looks = () => 0, walk: paved = [], sights = [] } = {}) {
   const kinds = Uint8Array.from(GROUND);
   for (const i of paved) kinds[i] = WALK;
   for (const c of cross) kinds[5 * COLS + c] = kinds[5 * COLS + c + 1] = KIND.CROSS; // and under it the lane beside the houses across
   if (cross.length) for (let c = 0; c < COLS; c++) kinds[6 * COLS + c] = WALK;
-  const ways = createWays({ cols: COLS, rows: ROWS, kinds, stops: [] }), citizens = createCitizens({ cols: COLS, rows: ROWS, kinds, next: ways.nextCell, perSector: 3, fills: (id) => presence.fills(id), mayCross });
+  const ways = createWays({ cols: COLS, rows: ROWS, kinds, stops: [] }), citizens = createCitizens({ cols: COLS, rows: ROWS, kinds, next: ways.nextCell, perSector: 3, fills: (id) => presence.fills(id), mayCross, habits: createHabits({ cols: COLS, rows: ROWS, kinds, sights }) });
   citizens.limit = limit;
   const { come } = citizens;
   citizens.come = (...a) => { const p = come.apply(citizens, a); if (p) asked.came++; return p; };
@@ -314,7 +315,7 @@ test("doors that close before somebody is in: they turn round and wait for the n
 });
 
 const waits = (g, id) => g.find(id)?.move === 0 && !g.find(id).way && !g.find(id).lost && g.find(id).x > at(100).x;
-const drive = (g, p, c) => { Object.assign(p, { wary: 60000, fromX: at(96).x, fromY: at(96).y }); assert.ok(g.run(20000, () => p.x > at(c).x) > 0, "not driven off"); p.wary = 0; };
+const drive = (g, p, c) => { Object.assign(p, { wary: 60000, fromX: at(96).x, fromY: at(96).y, dir: 2 }); /* their back to him, as mind() has it */ assert.ok(g.run(20000, () => p.x > at(c).x) > 0, "not driven off"); p.wary = 0; };
 
 test("whoever Kino has driven off the platform walks back to it, and only from there into the bus", () => {
   const l = line(), g = world({ 1: l.day(90, 1), 2: l.day(88, 1) }, { riders: l.riders, w: 1400, cam: 110 });

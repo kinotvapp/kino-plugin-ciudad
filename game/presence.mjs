@@ -8,7 +8,8 @@
 //
 // They appear out of view, or out of a door; they leave out of view, or by a door. Whoever's day is not worked out yet walks about as a
 // neighbour of the block (`fills`), and once it is they go off to where they should be.
-import { DOORWAY, KIND, hash, sectorOf } from "./citizens.mjs";
+import { DOORWAY, HABIT, KIND, hash, sectorOf } from "./citizens.mjs";
+import { habitOf } from "./habits.mjs";
 const { WALK, CROSS } = KIND;
 
 const DAY = 1440000, UNIT_MS = 12.5; // of the timetable, for each unit of a way
@@ -91,6 +92,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (!r.s) return;
     r.since = 0;
     [r.range, r.rest] = about(s);
+    r.does = habitOf(s); r.reach = Math.max(r.range, r.does.range);
     r.dog = isDog(s) || (!!s.start && isDog(routines.stageAt(whoOf(r), s.from - 1))); // home again with it, too
     if (walks(s)) r.ask = routines.askWay(whoOf(r), s);
   }
@@ -127,9 +129,9 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   const mateOf = (r) => { const m = r.s?.with != null ? lives.get(r.s.with) : null; return m?.p && m.s && m.s.what === r.s.what && m.s.from === r.s.from && m.s.with === r.id ? m : null; };
 
   function settle(r) {
-    const { p, s, range, rest } = r, m = mateOf(r);
-    if (m && m.id < r.id && !m.s.start && m.p.range) citizens.keep(p, m.p.x, m.p.y, 1, 2); // beside whom they are with
-    else citizens.keep(p, s.place.x, s.place.y, range, rest);
+    const { p, s, reach, rest, does: { habit, haste } } = r, m = mateOf(r);
+    if (m && m.id < r.id && !m.s.start && m.p.range && habit !== HABIT.DANCE && habit !== HABIT.GAME) citizens.keep(p, m.p.x, m.p.y, 1, 2, habit, haste); // beside whom they are with
+    else citizens.keep(p, s.place.x, s.place.y, reach, rest, habit, haste);
   }
   // Begins the stage r.s on the street, from wherever they stand.
   function begin(r) {
@@ -159,7 +161,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       r.stop = { x, y, waited: 0 };
       if (s.ride && !nextTo(p, r.stop, 0)) { citizens.halt(p); return askAgain(r); }
     }
-    citizens.keep(p, r.stop.x, r.stop.y, s.ride ? 0.5 : 1, 2); // under 1: in that cell
+    citizens.keep(p, r.stop.x, r.stop.y, s.ride ? 0.5 : 1, 2, HABIT.WAIT); // under 1: in that cell
+    if (s.ride) p.due = riders.faces(s.ride, p.x, p.y);
   }
   const taken = (r, q) => records.some((o) => o !== r && o.p && o.s?.ride && o.stop?.x === q.x && o.stop.y === q.y);
   const placeAt = (r) => riders.spots(r.s.ride.on).find((q) => !taken(r, q) && (citizens.room(q.x, q.y) || (r.p && nextTo(r.p, q, 0))));
@@ -178,7 +181,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   function getIn(r, tick) {
     const { p, s: { ride } } = r, b = riders.openFor(ride);
     if (p.move !== 0) return;
-    if (!b) { if (tick) p.dir = riders.faces(ride, p.x, p.y); return; }
+    if (!b) { if (tick) { p.due = riders.faces(ride, p.x, p.y); if (!p.habit) p.dir = p.due; } return; }
     const g = gate(b, FIRST_OUT);
     if (!g) return;
     const { x, y } = riders.door(b, ride.on, p.x, p.y, spot);
@@ -266,7 +269,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     }
     if (r.at < now) r.at = Math.min(now, r.at + dt * HURRY); // never ahead of the clock, which stands while Kino talks
     if (r.at >= s.to) return advance(r);
-    if (!nextTo(p, s.place, r.range + 4)) citizens.halt(p); // driven off: back again
+    if (!nextTo(p, s.place, r.reach + 4)) citizens.halt(p); // driven off: back again
     else if (tick && p.range === 1) settle(r); // keeps up with whom they are with
   }
 
@@ -442,7 +445,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
 
   // ---- Who is near
-  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, beside: 0, range: 0, rest: 0, stray: false, dog: false, stop: null, on: null, due: 0, summoned: false }; lives.set(id, r); records.push(r); return r; }
+  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, beside: 0, range: 0, rest: 0, reach: 0, does: null, stray: false, dog: false, stop: null, on: null, due: 0, summoned: false }; lives.set(id, r); records.push(r); return r; }
   // From the end of the list to its beginning while going through it: the last one takes the place of whoever goes.
   function forget(r) { lives.delete(r.id); records[records.indexOf(r)] = records.at(-1); records.pop(); }
   // The timetable is asked with squares as high as the area, side by side.

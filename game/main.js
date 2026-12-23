@@ -62,6 +62,7 @@ import { createPlaces } from "./places.mjs";
 import { DAY, createMemory } from "./memory.mjs";
 import { createClock } from "./clock.mjs";
 import { createPeople } from "./people.mjs";
+import { createHabits, sightsOf } from "./habits.mjs";
 import { createPresence } from "./presence.mjs";
 import { createRoutines } from "./routines.mjs";
 import { createBerths, createBusetas, fleetOf } from "./buseta.mjs";
@@ -418,7 +419,8 @@ const play = (() => {
     const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);
     // People walk cell to cell, so a cell with any solid in it is closed to them.
     const berths = createBerths({ lanes, signals, isCross: (c, r) => idAt(c, r) === 3 }), stops = stopsOf(map, walk, (x, y) => berths(x, y).length > 0), ways = createWays({ cols, rows, kinds: walk, lawn: lawnOf(map), waits: waitsOf(map), stops });
-    const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, manner: (id) => city.people.manner(id), next: ways.nextCell, perSector: 3, fills: (id) => city.presence.fills(id) });
+    const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, manner: (id) => city.people.manner(id), next: ways.nextCell, perSector: 3, fills: (id) => city.presence.fills(id),
+      habits: createHabits({ kinds: walk, cols, rows, tile: TILE, sights: sightsOf(map.objects, walk, cols, rows, TILE) }) });
     // Nobody runs or is thrown through a parked car. Only now: to the citizens the pavement beside a wall would be a closed-in strip.
     const busway = createBusway({ lines: transit.lines, width: BUS.width });
     const standing = createStanding({ parked, grid, also: [driveGrid, footGrid], kinds: walk, traffic, onWay: busway.on, driven: () => (driving.on ? driving.uid : null), lists: [vehicles, lit], tile: TILE });
