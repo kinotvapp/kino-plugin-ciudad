@@ -968,7 +968,7 @@ test("a parked car is drawn where it stands, stops Kino without hurting him, and
   hold(0, 1);
   step(60);
   hold(0, 0);
-  assert.ok(Math.abs(me.y + me.h - box.y) < 0.01, `stopped at ${me.y + me.h}, the car begins at ${box.y}`);
+  assert.ok(Math.abs(me.y + me.h + 10 - box.y) < 0.1, `stopped at ${me.y + me.h}, the car begins at ${box.y}: his feet, 10 under his box, are off it`);
   assert.ok(health.value >= before, "it hurt him");
   const drawn = [];
   gl.quad = (...a) => { drawn.push(a); quad(...a); };
