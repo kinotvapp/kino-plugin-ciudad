@@ -173,6 +173,8 @@ def guide():
         def stepping(name, figs, n):
             k, out_of, aside = fit(name, figs, len(figs))
             g, (_, top, x, _) = figs[abs(n) - 1], seen[name][abs(n) - 1]
+            if name == "walk" and VIEWS[v] == "e":  # seen from the side both feet of a step are on one line, and walking one is always down
+                out_of = (STAND - NECK) / ((extent(g)[1] - top) * k - NECK)
             cell = draw(g, k, whole(g, k, x - aside), top, out_of)
             return cell[:, ::-1] if n < 0 else cell
 
