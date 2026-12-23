@@ -89,7 +89,7 @@ function shore(circles, jetties) {
 export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
   const cells = new Map(), boxes = [], decals = [], gables = [], solids = [], circles = [], jetties = [], veils = [], casts = [], lakes = [], streams = [], paths = [];
   const { disc = {}, covers = {}, props = {} } = atlas;
-  const box = (x0, y0, x1, y1, z1, uv) => boxes.push({ x0, y0, x1, y1, z0: 0, z1, top: uv, side: uv });
+  const box = (x0, y0, x1, y1, z1, uv, top = uv) => boxes.push({ x0, y0, x1, y1, z0: 0, z1, top, side: uv });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
   const dot = (cx, cy, r, z, uv) => flat(cx - r, cy - r, cx + r, cy + r, z, uv);
   // one decal per cell, so a texture keeps its size
@@ -120,7 +120,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
   const tower = (x, y, w, h, p) => {
     for (let r = y / tile; r < (y + h) / tile; r++) for (let c = x / tile; c < (x + w) / tile; c++) cells.set(`${c},${r}`, { roof: atlas.roof[0], wall: atlas.curtain });
     const cx = x + w / 2, cy = p.front === "n" ? y - 1 : y + h;
-    box(cx - LOBBY_W / 2, cy, cx + LOBBY_W / 2, cy + 1, LOBBY_H, atlas.door);
+    box(cx - LOBBY_W / 2, cy, cx + LOBBY_W / 2, cy + 1, LOBBY_H, atlas.door, atlas.doorTop);
     const top = p.floors * floorH;
     boxes.push({ x0: x + 10, y0: y + 10, x1: x + 42, y1: y + 36, z0: top, z1: top + TANK_H, top: atlas.slab, side: atlas.slab });
     const on = (type, px, py, k) => {
@@ -156,11 +156,12 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       }
       for (let r = y / tile; r < (y + h) / tile; r++) for (let c = x / tile; c < (x + w) / tile; c++) cells.set(`${c},${r}`, over);
       const y0 = p.front === "n" ? y - 1 : y + h;
-      const front = (at, fw, fh, uv) => box(x + at - fw / 2, y0, x + at + fw / 2, y0 + 1, fh, uv);
-      front(p.garage ? w / 4 : w / 2, DOOR_W, DOOR_H, atlas.door);
-      if (p.garage) front(w * 0.68, GARAGE_W, GARAGE_H, atlas.garage);
+      const front = (at, fw, fh, uv, top) => box(x + at - fw / 2, y0, x + at + fw / 2, y0 + 1, fh, uv, top);
+      front(p.garage ? w / 4 : w / 2, DOOR_W, DOOR_H, atlas.door, atlas.doorTop);
+      if (p.garage) front(w * 0.68, GARAGE_W, GARAGE_H, atlas.garage, atlas.garageTop);
     } else if (type === "wall") {
-      box(x, y, x + w, y + h, WALL_H, atlas.fence);
+      box(x, y, x + w, y + h, WALL_H, atlas.fence, atlas.coping);
+      boxes.at(-1).every = tile; // the brick keeps its size along the wall
       solids.push({ x, y, w, h });
     } else if (type === "patio") {
       cut(x, y, w, h, PATIO_Z, real(p.surface) ? (c, r) => atlas.groundAt(GROUND_ID[p.surface], c, r) : (c, r) => atlas.surfaceAt?.(p.surface, c, r) ?? atlas.patios[p.surface]);

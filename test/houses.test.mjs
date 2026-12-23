@@ -8,7 +8,7 @@ import { LEANING, houseScene, leanZ, postBases, postFoot } from "../game/houses.
 const uv = (n) => ({ n });
 const atlas = {
   houseWalls: Array.from({ length: 8 }, (_, i) => uv("w" + i)), houseRoofs: [uv("r0"), uv("r1"), uv("r2")],
-  roof: Array.from({ length: 4 }, (_, i) => uv("roof" + i)), disc: { path: uv("path"), sand: uv("sand"), water: uv("water") }, planks: uv("planks"), planksV: uv("planksV"), door: uv("door"), garage: uv("garage"), fence: uv("fence"), court: uv("court"), line: uv("line"),
+  roof: Array.from({ length: 4 }, (_, i) => uv("roof" + i)), disc: { path: uv("path"), sand: uv("sand"), water: uv("water") }, planks: uv("planks"), planksV: uv("planksV"), door: uv("door"), garage: uv("garage"), fence: uv("fence"), coping: uv("coping"), doorTop: uv("door-top"), garageTop: uv("garage-top"), court: uv("court"), line: uv("line"),
   curtain: uv("curtain"), zinc: uv("zinc"), slab: uv("slab"), chalk: uv("chalk"), props: { dark: uv("dark") },
   covers: { earth: uv("dirt"), stairs: uv("stairs"), cement: uv("cement"), asphalt: uv("road"), sidewalk: uv("walk") },
   patios: { grass: uv("grass"), tile: uv("tile"), earth: uv("earth"), asphalt: uv("asphalt"), soil: uv("soil") },
@@ -56,7 +56,7 @@ test("flat house: wall and trim only (the tile keeps its roof), no gable", () =>
 test("door and garage are thin boxes on the front face", () => {
   for (const front of ["n", "s"]) {
     const s = scene(house({ front, garage: true }));
-    assert.deepEqual(s.boxes.map((b) => b.top), [atlas.door, atlas.garage]);
+    assert.deepEqual(s.boxes.map((b) => [b.side, b.top]), [[atlas.door, atlas.doorTop], [atlas.garage, atlas.garageTop]]);
     for (const b of s.boxes) {
       assert.deepEqual([b.y0, b.y1], front === "n" ? [95, 96] : [192, 193]);
       assert.ok(b.x0 >= 64 && b.x1 <= 160 && b.z0 === 0 && b.z1 <= 20);
@@ -68,7 +68,8 @@ test("door and garage are thin boxes on the front face", () => {
 
 test("walls: a 14 high box and a solid each", () => {
   const s = scene(obj("wall", 30, 40, 4, 60));
-  assert.deepEqual([...rect(s.boxes[0]), s.boxes[0].z0, s.boxes[0].z1, s.boxes[0].top, s.boxes[0].side], [30, 40, 34, 100, 0, 14, atlas.fence, atlas.fence]);
+  assert.deepEqual([...rect(s.boxes[0]), s.boxes[0].z0, s.boxes[0].z1, s.boxes[0].top, s.boxes[0].side], [30, 40, 34, 100, 0, 14, atlas.coping, atlas.fence]);
+  assert.equal(s.boxes[0].every, 32, "the brick keeps its size");
   assert.deepEqual(s.solids, [{ x: 30, y: 40, w: 4, h: 60 }]);
 });
 
@@ -441,7 +442,7 @@ test("yard wall, statue base and flag", () => {
   assert.deepEqual(steps.map((b) => [b.x1 - b.x0, b.z1]), [[92, 4], [68, 8], [44, 12]]);
   assert.ok(s.decals.some((d) => d.uv === oldTown.civic.flag));
   assert.equal(s.solids.length, 2);
-  assert.equal(town(obj("wall", 0, 0, 96, 6)).boxes[0].top, atlas.fence, "other walls stay brick");
+  assert.equal(town(obj("wall", 0, 0, 96, 6)).boxes[0].side, atlas.fence, "other walls stay brick");
 });
 
 test("cobble and slab covers: a quarter turn per cell by position for the flags, none for the photographed cobbles, slab above cobble", () => {

@@ -221,17 +221,21 @@ test("the tool and the game agree on where the marks are", () => {
 test("roofs.png: each photographed surface copies its piece into its cell, over the painted ones", () => {
   const ctx = fakeCtx(), photos = {};
   const a = paintAtlas(ctx, 1024, 2048, 2048, photos), png = readFileSync(new URL("../tools/sheets/roofs.png", import.meta.url));
-  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [3456, 120]);
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [4416, 120]);
   const copies = ctx.calls.filter(([n, img]) => n === "drawImage" && img === photos).map(([, , x, , w, h, dx, dy, dw, dh]) => ({ x, w, h, dx, dy, dw, dh }));
   const into = (q, x, side) => copies.some((c) => c.x === x && c.w === side && c.h === side && c.dx === q.u0 * 2048 && c.dy === q.v0 * 2048 && c.dw === side && c.dh === side);
   assert.ok(into(a.houseRoofs[0], 0, 120) && into(a.houseRoofs[1], 120, 120) && into(a.houseRoofs[2], 240, 120) && into(a.roof[2], 0, 120));
   assert.ok(into(a.covers.cobble, 360, 120) && into(a.colonial.teja, 480, 56) && into(a.court, 536, 56) && into(a.covers.cement, 592, 120));
   assert.ok(into(a.slab, 712, 120) && into(a.civic.roof, 832, 56) && into(a.zinc, 888, 120) && into(a.roof[3], 1008, 120));
+  // the owner's things: doors, gate, brick (under its concrete coping), boards, steps and the canvas over every cloth
+  assert.ok(into(a.door, 1368, 120) && into(a.garage, 1488, 120) && into(a.planks, 1728, 120) && into(a.planksV, 1848, 120) && into(a.covers.stairs, 1968, 120));
+  assert.ok(into(a.fence, 592, 120) && copies.some((c) => c.x === 1608 && c.dy === a.coping.v0 * 2048 + 16 && c.dh === 104));
+  assert.deepEqual([2088, 2208].map((x) => copies.filter((c) => c.x === x && c.dw === 120 && c.dh === 120).length), [8, 8]);
   // the walls, after them: the city's four, the barrio's ten, the curtain and the school, then the three small ones
   const walls = [...a.wall, ...a.houseWalls, a.curtain, a.school], small = [a.colonial.wall, a.civic.wallPolice, a.civic.wallWhite];
-  for (const [i, q] of walls.entries()) assert.ok(into(q, 1368 + 120 * i, 120), `wall ${i}`);
-  for (const [i, q] of small.entries()) assert.ok(into(q, 1368 + 120 * walls.length + 56 * i, 56), `small wall ${i}`);
-  assert.equal(copies.length, 33);
+  for (const [i, q] of walls.entries()) assert.ok(into(q, 2328 + 120 * i, 120), `wall ${i}`);
+  for (const [i, q] of small.entries()) assert.ok(into(q, 2328 + 120 * walls.length + 56 * i, 56), `small wall ${i}`);
+  assert.equal(copies.length, 56);
   assert.ok(into(a.roof[0], 1128, 120) && into(a.roof[1], 1248, 120));
   // the walls' cells are cleared before their photograph, so that its glass keeps its alpha
   const clears = ctx.calls.filter(([n]) => n === "clearRect");
@@ -249,7 +253,10 @@ test("roofs.png: only the walls have glass, at alpha 204", () => {
   const rows = inflateSync(Buffer.concat(idat)), w = png.readUInt32BE(16);
   const alphas = (x0, side) => { const seen = []; for (let y = 0; y < side; y++) for (let x = x0; x < x0 + side; x++) seen.push(rows[y * (w * 4 + 1) + 1 + x * 4 + 3]); return seen; };
   assert.ok(alphas(0, 120).every((a) => a === 255));
-  const curtain = alphas(1368 + 14 * 120, 120), beige = alphas(1368, 120);
+  const curtain = alphas(2328 + 14 * 120, 120), beige = alphas(2328, 120);
+  // the canvas is shade only, see-through where the cloth is lit; the other things are opaque
+  for (let x = 1368; x < 2088; x += 120) assert.ok(alphas(x, 120).every((a) => a === 255), `piece ${x}`);
+  for (const x of [2088, 2208]) assert.ok(alphas(x, 120).every((a) => a <= 128) && alphas(x, 120).some((a) => a > 30), `canvas ${x}`);
   assert.ok(curtain.filter((a) => a === 204).length > curtain.length * 0.8);
   assert.ok(beige.includes(204) && beige.includes(255) && beige.every((a) => a >= 204));
 });

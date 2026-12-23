@@ -28,7 +28,8 @@ function hash(c, r, seed) {
  *  Roofs: a parapet (`parapetH` high, `parapetW` thick, uv from `buildingAt(...).trim`, else the wall) runs along
  *  every roof edge whose neighbour has fewer floors; each building (same-floors 4-connected cells) gets one roof tint;
  *  with `props` ({ metal, tank, glass, dark } uv rects) about one roof cell in four gets a small box, placed by `seed`.
- *  `boxes` ({ x0, y0, x1, y1, z0, z1, top, side }, world units, top/side uv rects) are extra solids without a bottom.
+ *  `boxes` ({ x0, y0, x1, y1, z0, z1, top, side }, world units, top/side uv rects) are extra solids without a bottom; with
+ *  `every`, the side's uv spans that many units and repeats along longer sides.
  *  A `gable: true` building has walls only; its roof comes from `gables` ({ x0, y0, x1, y1, z, h, ridge: "x" | "y",
  *  roof, wall }: two slopes and two triangular ends). `decals` ({ x0, y0, x1, y1, z, uv }) are upward quads; one with a `phase`
  *  is a chunk of its own, after the others, for the renderer to show in turn. Either
@@ -95,13 +96,24 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
         quad();
       };
       const free = ({ quad: q, shade }) => { for (const [x, y, z, u, w] of q) { vert(x, y, z, u, w, shade); if (z > maxZ) maxZ = z; } quad(); };
+      // A side that repeats its uv every `every` units along the ground, counted from the map's origin, so that neighbours join.
+      const run = (ax, ay, bx, by, z0, z1, uv, s, every) => {
+        const alongX = ay === by, a = alongX ? ax : ay, b = alongX ? bx : by, hi = Math.max(a, b);
+        for (let p = Math.min(a, b), q; p < hi; p = q) {
+          const from = Math.floor(p / every) * every;
+          q = Math.min(hi, from + every);
+          const u = (t) => uv.u0 + ((uv.u1 - uv.u0) * (t - from)) / every, [s0, s1] = a < b ? [p, q] : [q, p];
+          side(alongX ? s0 : ax, alongX ? ay : s0, alongX ? s1 : bx, alongX ? by : s1, z0, z1, { u0: u(Math.min(s0, s1)), v0: uv.v0, u1: u(Math.max(s0, s1)), v1: uv.v1 }, s);
+        }
+      };
       // Top and four sides; the bottom is never seen.
-      const block = (x0, y0, x1, y1, z0, z1, top, uv) => {
+      const block = (x0, y0, x1, y1, z0, z1, top, uv, every) => {
         flat(x0, y0, x1, y1, z1, top);
-        side(x0, y1, x1, y1, z0, z1, uv, SOUTH);
-        side(x1, y0, x0, y0, z0, z1, uv, NORTH);
-        side(x1, y1, x1, y0, z0, z1, uv, EAST_WEST);
-        side(x0, y0, x0, y1, z0, z1, uv, EAST_WEST);
+        const face = every ? (ax, ay, bx, by, s) => run(ax, ay, bx, by, z0, z1, uv, s, every) : (ax, ay, bx, by, s) => side(ax, ay, bx, by, z0, z1, uv, s);
+        face(x0, y1, x1, y1, SOUTH);
+        face(x1, y0, x0, y0, NORTH);
+        face(x1, y1, x1, y0, EAST_WEST);
+        face(x0, y0, x0, y1, EAST_WEST);
         if (z1 > maxZ) maxZ = z1;
       };
       // Sloped roof quad, corners in flat()'s order; `turn` lays u along y for a ridge that runs along y.
@@ -235,7 +247,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       let bx0 = c0 * tile, by0 = r0 * tile, bx1 = c1 * tile, by1 = r1 * tile;
       const grow = (b) => { bx0 = Math.min(bx0, b.x0); by0 = Math.min(by0, b.y0); bx1 = Math.max(bx1, b.x1); by1 = Math.max(by1, b.y1); };
       const key = (r0 / chunk) * perRow + c0 / chunk;
-      for (const b of boxesBy[key] ?? []) { block(b.x0, b.y0, b.x1, b.y1, b.z0, b.z1, b.top, b.side); grow(b); }
+      for (const b of boxesBy[key] ?? []) { block(b.x0, b.y0, b.x1, b.y1, b.z0, b.z1, b.top, b.side, b.every); grow(b); }
       for (const g of gablesBy[key] ?? []) { if (g.quad) free(g); else gable(g); grow(g); }
       for (const d of decalsBy[key] ?? []) { if (d.quad) free(d); else (d.z < 1 && d.uv.u0 > 1 ? ground : flat)(d.x0, d.y0, d.x1, d.y1, d.z, d.uv); if (d.z > maxZ) maxZ = d.z; grow(d); }
       if (v.length / 6 > 65536) throw new Error(`td-mesh: chunk at ${c0},${r0} has more than 65536 vertices; use a smaller chunk`);

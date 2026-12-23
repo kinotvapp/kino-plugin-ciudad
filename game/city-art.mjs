@@ -25,6 +25,8 @@ export function surfaceAt(name, c, r) {
 // flat colours, which stay for whoever has no picture. Left to right with these sides, the order of PIECES and then WALLS in the
 // tool. The walls' glass is not opaque (alpha 204), so their cells are cleared first: nothing painted may show through.
 const PHOTOS = Object.fromEntries(Object.entries({ red: 120, brown: 120, ochre: 120, cobble: 120, teja: 56, court: 56, cement: 120, slab: 120, white: 56, zinc: 120, metal: 120, gravel: 120, felt: 120,
+  // the owner's photographs of things (PARTS in the tool)
+  door: 120, garage: 120, fenceBrick: 120, planks: 120, planksV: 120, stairs: 120, canvas: 120, canvasV: 120,
   beige: 120, brick: 120, offices: 120, flats: 120, house0: 120, house1: 120, house2: 120, house3: 120, house4: 120, house5: 120, house6: 120, house7: 120,
   clay: 120, rawCement: 120, curtain: 120, school: 120, whitewash: 56, police: 56, hospital: 56 })
   .reduce((list, [name, side], i, all) => [...list, [name, { x: list.reduce((x, [, p]) => x + p.side, 0), side, glass: i >= all.findIndex(([n]) => n === "beige") }]], []));
@@ -168,6 +170,7 @@ const DISCS = { path: dot("205,180,138"), sand: dot("227,211,160") };
 const PLANKS = (r) => { r("#9a6b3f", 0, 0, N, N); for (let y = 0; y < N; y += 20) { r("#b07f4d", 0, y, N, 3); r("#4a3020", 0, y + 16, N, 4); } };
 // The same boards standing up, for a jetty that runs east-west.
 const PLANKS_V = (r) => PLANKS((c, x, y, w, h) => r(c, y, x, h, w));
+const JETTY = photo(PLANKS, PHOTOS.planks), JETTY_V = photo(PLANKS_V, PHOTOS.planksV); // the turned photograph is a piece of its own
 
 // Roof signs, one per business: dark rim, coloured frame, a background of its own and a big icon (no text).
 const sign = (frame, bg, icon) => (r) => { r("#14151a", 0, 0, N, N); r(frame, 3, 3, N - 6, N - 6); r(bg, 10, 10, N - 20, N - 20); icon(r, bg); };
@@ -213,17 +216,18 @@ const SIGNS = {
 
 // Awning cloth: stripes run from the wall outward, so north and south faces use these and east and west the transpose. A cell holds three pieces, each as
 // long and as deep as it is drawn, or mipmaps blur the stripes: the awning (AWNING rows from the wall, which shades it, to the hem), its hanging
-// edge and the cloth of a stall. The folds are soft bands along the stripes.
+// edge and the cloth of a stall. The folds are the photographed canvas's, or soft bands along the stripes for whoever has no picture.
 const CLOTH = {
   tienda: ["#238636", "#f2f2ec"], panaderia: ["#e67a0c", "#ffe7bd"], drogueria: ["#0b7fab", "#f2f2ec"], corrientazo: ["#c62828", "#ffd54a"],
   banco: ["#17245c", "#e8b923"], cine: ["#1b1b20", "#ffd21e"], taller: ["#f5871f", "#55524e"], gasolinera: ["#d32024", "#f2f2ec"],
 };
 const AWNING = 30, VALANCE = 14, FOLDS = [-0.2, -0.06, 0.1, 0.2, 0.12, 0, -0.1, -0.16]; // light (over 0) and shade across a fold of 15 px
-const stripes = (turn) => Object.fromEntries(Object.entries(CLOTH).map(([k, tones]) => [k, (draw) => {
+const stripes = (turn) => Object.fromEntries(Object.entries(CLOTH).map(([k, tones]) => [k, (draw, photos) => {
   const r = turn ? (c, x, y, w, h) => draw(c, y, x, h, w) : draw;
   const tone = (a) => (a < 0 ? `rgba(0,0,0,${-a})` : `rgba(255,255,255,${a})`);
   for (let i = 0; i < 6; i++) r(tones[i % 2], i * 20, 0, 20, N);
-  for (let x = 0, i = 0; x < N; x += 2 - (i++ % 8 === 7)) r(tone(FOLDS[i % 8]), x, 0, 2 - (i % 8 === 7), N);
+  if (photos) draw(turn ? PHOTOS.canvasV : PHOTOS.canvas, 0, 0, N, N); // turned already: the whole cell, so no transpose
+  else for (let x = 0, i = 0; x < N; x += 2 - (i++ % 8 === 7)) r(tone(FOLDS[i % 8]), x, 0, 2 - (i % 8 === 7), N);
   for (const [y, h, a] of [[0, 3, -0.4], [3, 3, -0.24], [6, 4, -0.12], [16, 7, 0.08], [25, 1, -0.25], [26, 3, 0.12], [29, 1, -0.3], [30, 2, -0.2], [42, 2, -0.3]]) r(tone(a), 0, y, N, h);
   for (const [y, h, a] of [[44, 3, -0.3], [47, 5, -0.12], [70, 24, 0.08], [112, 4, -0.12], [116, 4, -0.3]]) r(tone(a), 0, y, N, h);
 }]));
@@ -244,18 +248,24 @@ const facade = (base) => (r) => {
 const HOUSE_WALLS = ["#f2c14e", "#4f9dd6", "#e8798f", "#7cbf6b", "#ee8b45", "#45b8ac", "#eee3c8", "#c9574a"].map((colour, i) => photo(facade(colour), PHOTOS[`house${i}`]));
 const HOUSE_ROOFS = [photo(clay("#c9553f", "#de7259", "#9f3e2d"), PHOTOS.red), photo(clay("#9a6440", "#b07a52", "#754a2e"), PHOTOS.brown), photo(clay("#cf9440", "#e3ac5a", "#a5722c"), PHOTOS.ochre)];
 const HOUSE_BITS = {
-  door: (r) => { r("#f4f2ea", 0, 0, N, N); r("#7a4a28", 10, 8, N - 20, N - 8); for (const y of [20, 70]) r("#63391d", 24, y, N - 48, 36); r("#e8c252", 88, 62, 10, 10); },
-  garage: (r) => { r("#5c6066", 0, 0, N, N); for (let y = 8; y < N; y += 14) { r("#a7adb3", 6, y, N - 12, 11); r("#c3c8cd", 6, y, N - 12, 2); } },
-  fence: (r) => { // low brick wall with a light coping
-    r("#d9cbb8", 0, 0, N, N);
-    for (let y = 16, row = 0; y < N; y += 20, row++) for (let x = row % 2 ? -20 : 0; x < N; x += 40) r("#a8553c", Math.max(x, 0), y, Math.min(x + 37, N) - Math.max(x, 0), 17);
-  },
   grass: (r) => { r("#62924c", 0, 0, N, N); for (let i = 0; i < 60; i++) r(i % 2 ? "#74a65c" : "#4f7d3e", (i * 41) % (N - 3), (i * 67) % (N - 3), 3, 3); },
   tile: grain((r) => { r("#c98f6b", 0, 0, N, N); for (let k = 0; k < N; k += 30) { r("#a8714f", 0, k, N, 2); r("#a8714f", k, 0, 2, N); } }),
   earth: grain((r) => { r("#a07c55", 0, 0, N, N); for (let i = 0; i < 60; i++) r(i % 2 ? "#b39068" : "#876644", (i * 37) % (N - 3), (i * 53) % (N - 3), 3, 3); }),
   court: photo((r) => { r("#3f8f6b", 0, 0, N, N); for (let i = 0; i < 40; i++) r("#48996f", (i * 43) % (N - 3), (i * 29) % (N - 3), 3, 3); }, PHOTOS.court),
   line: (r) => r("#f2f2ec", 0, 0, N, N),
   soil: grain((r) => { r("#6e4a30", 0, 0, N, N); for (let y = 6; y < N; y += 24) { r("#4a3020", 0, y, N, 10); r("#86603f", 0, y + 10, N, 3); } }), // furrows
+};
+
+// The front doors and gates, and the low walls of the yards: brick under a smooth concrete coping, its top COPING rows,
+// which is also what the wall shows from above.
+const COPING = 16;
+const DOOR = photo((r) => { r("#f4f2ea", 0, 0, N, N); r("#7a4a28", 10, 8, N - 20, N - 8); for (const y of [20, 70]) r("#63391d", 24, y, N - 48, 36); r("#e8c252", 88, 62, 10, 10); }, PHOTOS.door);
+const GARAGE = photo((r) => { r("#5c6066", 0, 0, N, N); for (let y = 8; y < N; y += 14) { r("#a7adb3", 6, y, N - 12, 11); r("#c3c8cd", 6, y, N - 12, 2); } }, PHOTOS.garage);
+const FENCE = (r) => {
+  r("#d9cbb8", 0, 0, N, N);
+  r(PHOTOS.cement, 0, 0, N, N);
+  for (let y = COPING, row = 0; y < N; y += 20, row++) for (let x = row % 2 ? -20 : 0; x < N; x += 40) r("#a8553c", Math.max(x, 0), y, Math.min(x + 37, N) - Math.max(x, 0), 17);
+  r(PHOTOS.fenceBrick, 0, COPING, N, N - COPING);
 };
 
 // The hillside barrio. Brick and cement keep the top 24 px plain for the gable ends, like the other facades, with smaller
@@ -303,7 +313,7 @@ const EARTH = (r) => {
   for (const [x, y] of [[30, 40], [88, 96]]) for (let k = 0; k < 4; k++) { r("#946a42", x + 5 * k, y + 2 * k, 4, 2); r("#946a42", x + 5 * k - 4, y + 2 * k + 9, 4, 2); } // tyre marks
   for (const [x, y] of [[9, 11], [67, 33], [101, 17], [35, 71], [83, 63], [17, 113], [57, 101], [111, 93]]) { r("#b9966c", x, y, 3, 2); r("#8c633d", x, y + 2, 3, 1); } // pebbles
 };
-const STAIRS = (r) => { for (let y = 0; y < N; y += 30) { r("#cbc5b6", 0, y, N, 18); r("#e4dfd1", 0, y, N, 4); r("#8d887c", 0, y + 18, N, 12); r("#5f5b53", 0, y + 18, N, 3); } };
+const STAIRS = photo((r) => { for (let y = 0; y < N; y += 30) { r("#cbc5b6", 0, y, N, 18); r("#e4dfd1", 0, y, N, 4); r("#8d887c", 0, y + 18, N, 12); r("#5f5b53", 0, y + 18, N, 3); } }, PHOTOS.stairs);
 const CEMENT = (r) => {
   r("#b3b0a8", 0, 0, N, N);
   for (let i = 0; i < 50; i++) r(i % 2 ? "#c0bdb5" : "#a3a098", 4 + ((i * 41) % 112), 4 + ((i * 67) % 112), 3, 3);
@@ -469,7 +479,7 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
         ctx.drawImage(photos, c.x, 0, c.side, c.side, ...box);
       }
       else rect(ctx, c, ...box);
-    });
+    }, !!photos);
     const cv = ctx.canvas, uv = { u0: x0 / width, v0: y0 / height, u1: (x0 + art) / width, v1: (y0 + art) / height };
     if (!bleed) return uv; // the painter filled its own gutter
     // Gutter: stretch the 1 px edge strips outward (sides first, then full rows so the corners fill too).
@@ -500,13 +510,12 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   const named = (painters) => Object.fromEntries(Object.keys(painters).map((k) => [k, cell(painters, k)]));
   const signs = named(SIGNS), cloth = named(stripes(false)), clothV = named(stripes(true)), pump = cell([PUMP], 0);
   const painted = all(HOUSE_WALLS), houseRoofs = all(HOUSE_ROOFS);
-  const door = cell(HOUSE_BITS, "door");
-  const { door: _, ...flats } = HOUSE_BITS;
-  const { garage, fence, grass, tile, earth, court, line, soil } = quarters(flats);
+  const door = cell([DOOR], 0);
+  const { grass, tile, earth, court, line, soil } = quarters(HOUSE_BITS);
   // The old square is nearly full: these start its right-hand neighbour, row after row.
   const right = (draw, i, bleed) => paint(draw, size + (i % per) * CELL + GUT, Math.floor(i / per) * CELL + GUT, CELL, bleed);
   const disc = Object.fromEntries(Object.entries(DISCS).map(([k, draw], i) => [k, right(draw, i, false)]));
-  const planks = right(PLANKS, 4), planksV = right(PLANKS_V, 5);
+  const fence = right(FENCE, 2), garage = right(GARAGE, 3), planks = right(JETTY, 4), planksV = right(JETTY_V, 5);
   const [brick, cementWall, zinc, earthCover, stairs, cement, slab, chalk] = [photo(BRICK, PHOTOS.clay), photo(CEMENT_WALL, PHOTOS.rawCement), photo(ZINC, PHOTOS.zinc), grain(EARTH), STAIRS, CEMENT, SLAB, CHALK].map((draw, i) => right(draw, 6 + i));
   const houseWalls = [...painted, brick, cementWall];
   // The extension's last free cells: one for the cobbles, one in quarters for the rest of La Candelaria.
@@ -526,6 +535,9 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
     return [k, turn ? { ...q, u0: q.u0 + y * u, u1: q.u0 + y1 * u } : { ...q, v0: q.v0 + y * v, v1: q.v0 + y1 * v }];
   }));
   const awnings = rows(cloth, 0, AWNING), awningsV = rows(clothV, 0, AWNING, true), valances = rows(cloth, AWNING, AWNING + VALANCE);
+  // What a thin box shows from above: the top rows of its own cell (a door's lintel, a gate's frame, a wall's coping).
+  const top = (q, y) => ({ ...q, v1: q.v0 + (q.v1 - q.v0) * y / N });
+  const doorTop = top(door, 3), garageTop = top(garage, 3), coping = top(fence, COPING - 2);
   // uv inside the palette, in its painter's 120 px box
   const inPalette = (x, y) => [palette.u0 + (palette.u1 - palette.u0) * x / N, palette.v0 + (palette.v1 - palette.v0) * y / N];
   const points = SWATCHES.map((_, i) => { const [u, v] = inPalette((i % 8) * 15 + 7.5, Math.floor(i / 8) * 15 + 7.5); return { u0: u, v0: v, u1: u, v1: v }; });
@@ -565,5 +577,5 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   };
   const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, awningsV, valances, cloths: rows(cloth, AWNING + VALANCE, N), pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine };
+  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, awningsV, valances, cloths: rows(cloth, AWNING + VALANCE, N), pump, houseWalls, houseRoofs, door, doorTop, garage, garageTop, fence, coping, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine };
 }
