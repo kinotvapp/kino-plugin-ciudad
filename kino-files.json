@@ -87,8 +87,8 @@
     },
     {
       "path": "game/collide.mjs",
-      "bytes": 5491,
-      "sha256": "c882f7ee9802f0d362a583308fc27f1fbcbaafeacfe4bad73a40225835708162"
+      "bytes": 6073,
+      "sha256": "d5cf8d3ae2acf1337c4a48dd759f99d017b07dcb82150ccc880eb575d3c8d78b"
     },
     {
       "path": "game/colonial.mjs",
@@ -136,6 +136,11 @@
       "sha256": "a56fe65c32915513bbb8c08a7f44cddc164e9a781d98359529264f7fc9d344d4"
     },
     {
+      "path": "game/football.mjs",
+      "bytes": 13288,
+      "sha256": "c9f997ce49aff1f42a89f3bd60bc7ba271620e5384caf3a43a83b6190e1ebe09"
+    },
+    {
       "path": "game/health-hud.mjs",
       "bytes": 1380,
       "sha256": "d6abfc408b1996d2f70cd997d872320a5059592c5b94734ba5a56d62478f4477"
@@ -152,8 +157,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 15918,
-      "sha256": "b37d5435417e8d25db2efd8573764ddb3eb008393c439b2c7f1e9ee5a9d648c9"
+      "bytes": 15945,
+      "sha256": "34de81a56a722f74977b67b4dcb72e7c2bd7a84d1f84d71a3dff88a92ffbc094"
     },
     {
       "path": "game/identity-data.mjs",
@@ -272,8 +277,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 72694,
-      "sha256": "bd259b208ccb807e4351c31b1d72de03bff26bd892252d16f54d352d0e56e2a3"
+      "bytes": 74915,
+      "sha256": "925c85bb7256cb1e35f512e6cd7b43197067acd0a5dfebf1673116f5e3916aeb"
     },
     {
       "path": "game/memory.mjs",
@@ -472,8 +477,8 @@
     },
     {
       "path": "game/sprites/ground.png",
-      "bytes": 402931,
-      "sha256": "8885bef7ed3d649017efb54ca5961d23f0e5994fd7d305fda31ddf516bf7d544"
+      "bytes": 415322,
+      "sha256": "522434e6da20d59339deb667a95486d2f5232bd6234f73f1d0e9944c26b0a93e"
     },
     {
       "path": "game/sprites/kino.png",
@@ -497,13 +502,13 @@
     },
     {
       "path": "game/sprites/roofs.png",
-      "bytes": 354469,
-      "sha256": "c7d15c01a2edd4f2a466781be69cded068df93e4635df5ef9a8bb449802ed9ca"
+      "bytes": 357078,
+      "sha256": "b55e0d6dda41744161c146c6ee4b6e9c927d3ff33dcd8de3d71ed9daae46845a"
     },
     {
       "path": "game/sprites/sheet.png",
-      "bytes": 605826,
-      "sha256": "8c181e249e047a53f4bdf41bf02b2c9bd6f9279434ea43e79da45ad66cc1dcb1"
+      "bytes": 608791,
+      "sha256": "e522447ae7bca06394c60c9219fd5565c1412840b82d1b06135e65f39dfb4717"
     },
     {
       "path": "game/sprites/wheel.png",
@@ -587,8 +592,8 @@
     },
     {
       "path": "game/vehicles.mjs",
-      "bytes": 6264,
-      "sha256": "c100f61c2a9a3d6c7a0b0ee01c7d94dda19b3047e03a682c77311db2de49514f"
+      "bytes": 6378,
+      "sha256": "b2b5dbe40af1aae871c2cdd1a189bc7cb663bcb8dd7655ed5a24bf98cc605cf1"
     },
     {
       "path": "game/walker.mjs",

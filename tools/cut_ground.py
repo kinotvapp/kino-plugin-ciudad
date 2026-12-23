@@ -1,6 +1,6 @@
 """Compose game/sprites/ground.png (asphalt, slabs, grass, the plaza's setts) and game/sprites/roofs.png.
 
-Reads tools/ground/{asphalt,slabs,grass,plaza}.jpg, the first three with their -normal.jpg (relief, baked in), and
+Reads tools/ground/{asphalt,slabs,grass,plaza}.jpg, the first three with their -normal.jpg (relief, baked in; the setts and the cobbles have theirs worked out from the photo), and
 {teja,cobble,court,concrete,zinc}.jpg (owner art, 1024x1024; the ground's cover 4x4 map cells each).
 ground.png: one 256 px block each, of 4x4 cells of 64 px: 56 px of art and a 4 px gutter that goes on with
 the neighbouring art, round the edges of the texture too, so cells join and mipmaps do not bleed.
@@ -10,7 +10,7 @@ Usage: python tools/cut_ground.py [--check]
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 from cut_cars import png_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,7 +32,7 @@ TEXTURES = [
     ("slabs", 0.3, 96, (169, 167, 160), 0.9, 80, False, -1024 / SIDE / 2, 1.0),
     ("grass", 0.07, 14, (77, 118, 62), 0.75, 16, True, 0.0, 1.0),
     # grey-green and purple in the photo: a light warm stone, lighter than the pavements; 12 courses, 3 a cell
-    ("plaza", 0.0, 96, (191, 184, 168), 0.6, 80, False, 0.0, 0.35),
+    ("plaza", 0.3, 96, (191, 184, 168), 0.6, 80, False, 0.0, 0.35),
 ]
 # The pieces of roofs.png, left to right (the order of PHOTOS in city-art.mjs): photo, the (x, y, w, h) taken from it,
 # side in the atlas, mean colour, contrast, sigma (crop px) of the unevenness taken out, cross-faded to wrap.
@@ -57,9 +57,26 @@ PIECES = [
     (*ZINC, 120, (126, 132, 122), 0.6, 48, False),  # the metal sheet roof, greener
 ]
 
+COBBLE_RELIEF = 0.45
+
+
+def grooves(name):
+    """A normal map out of the photo: what is narrow and dark, the joints, lies low; a stone's own tone does not count."""
+    pad, size = 64, 25
+    lum = np.pad(np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float) @ LUMA, pad, "wrap")
+    im = Image.fromarray(np.rint(lum).astype(np.uint8))
+    closed = np.asarray(im.filter(ImageFilter.MaxFilter(size)).filter(ImageFilter.MinFilter(size)), float)
+    deep = (closed - lum)[pad:-pad, pad:-pad]
+    h = -(low(deep, 3) + 2 * low(deep, 9))  # the wide one rounds the stones' edges
+    dx, dy = np.roll(h, -1, 1) - np.roll(h, 1, 1), np.roll(h, 1, 0) - np.roll(h, -1, 0)  # y up
+    k = 1 / np.percentile(np.hypot(dx, dy), 95)
+    return np.dstack([-k * dx, -k * dy, np.ones_like(h)])
+
+
 def relief(name, strength):
     """The brightness a normal map gives under SUN, against flat ground."""
-    n = np.asarray(Image.open(ART / f"{name}-normal.jpg").convert("RGB"), float) / 127.5 - 1
+    path = ART / f"{name}-normal.jpg"
+    n = np.asarray(Image.open(path).convert("RGB"), float) / 127.5 - 1 if path.exists() else grooves(name)
     n[..., :2] -= n[..., :2].mean((0, 1))  # the JPEGs lean to one side as a whole
     n /= np.linalg.norm(n, axis=2, keepdims=True)
     d = n @ SUN / SUN[2] - 1
@@ -99,7 +116,10 @@ def shrink(a, side, box=None, shift=0.0):
 def piece(name, box, side, colour, contrast, sigma, blend):
     """side x side x 4: the photo's own variation, quieter by the contrast, around the colour."""
     x, y, w, h = box
-    a = np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float)[y:y + h, x:x + w]
+    a = np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float)
+    if name == "cobble":
+        a = a * relief(name, COBBLE_RELIEF)[..., None]
+    a = a[y:y + h, x:x + w]
     if blend:
         a = seamless(a, min(w, h) // 6)
     lum = a @ LUMA
