@@ -64,6 +64,7 @@ import { createRoutines } from "./routines.mjs";
 import { createBerths, createBusetas, fleetOf } from "./buseta.mjs";
 import { createWays, lawnOf, stopsOf, waitsOf } from "./ways.mjs";
 import { createCard } from "./card.mjs";
+import { drawStars, starsKey } from "./stars-hud.mjs";
 import { createPurse } from "./purse.mjs";
 import { createTalking } from "./talking.mjs";
 import { createFilms } from "./films.mjs";
@@ -192,7 +193,7 @@ const play = (() => {
   let hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0;
   // Hits: knockback velocity decays to zero over KNOCK_MS; the shake offsets the camera, not Kino.
   const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
-  let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, face = null;
+  let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, starsShown = 0, face = null;
   const sounds = createSoundEvents({ tile: TILE }), rest = { frame: 0, sway: 0 }, dust = createDust();
   // His colours: tailor.wear({ hair, top, legs }), tailor.preview(ctx, x, y, h, colours).
   const tailor = createTailor({ gl, hero: assets.images.kino, sheet: assets.images.sheet, rider: VEHICLES.find((v) => v.id === "motorbike").kino, report,
@@ -771,7 +772,7 @@ const play = (() => {
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
-      const key = meterKey(health.value, health.max, health.blink);
+      const key = meterKey(health.value, health.max, health.blink), stars = starsKey(city.police.heat, city.police.state, city.clock);
       const foe = city.fight.bar;
       const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "rob", "wheel", "getout"].indexOf(buttonNow()) : 0;
@@ -779,7 +780,7 @@ const play = (() => {
       city.address.place(ctx, cam, view.viewW, view.viewH, x, y, size);
       if (city.pill.dirty || city.address.dirty) uiDirty = true;
       const storyNow = storyOn() ? storyHud.key(tellStory()) : -1;
-      if (show || uiDirty || storyNow !== storyShown || key !== lastKey || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
+      if (show || uiDirty || storyNow !== storyShown || key !== lastKey || stars !== starsShown || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
         fistShown = fistNow; storyShown = storyNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
@@ -795,6 +796,7 @@ const play = (() => {
         fist.draw(ctx);
         drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
         city.purse.draw(ctx, assets.images.rob);
+        drawStars(ctx, starsShown = stars);
         city.policeHud.draw(ctx, x, y, cam, view.viewW, view.viewH);
         city.pill.draw(ctx, view.viewW);
         city.address.draw(ctx);
