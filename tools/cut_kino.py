@@ -39,8 +39,7 @@ RUN_ROW, RUN_STEPS = 5, 8
 RUN_CELLS = len(VIEWS) * RUN_STEPS
 SHEETS = {"walk": 8, "run": 8, "poses": 6}  # drawings in a row
 # The drawings of each view's row, from 1, in the order of the steps; -n: drawing n mirrored, which gives the other leg.
-# From the front and the back what tells the steps apart is how far one foot is from the other: far, near, past, near, far...
-WALK = [(2, 1, 3, 6, 4, 3, 1, 7)] + [(1, 2, 3, 4, 5, 6, 7, 8)] * 3 + [(1, 5, 3, 6, 2, 4, -3, 5)]
+WALK = [(1, 2, 3, 4, 5, 6, 7, 8)] * 5
 RUN = [(1, 2, 3, 8, 5, 6, -3, 4), (1, 2, 3, 3, 6, 7, 8, 4), (1, 2, 3, 4, 5, 6, 7, 8), (8, 8, 1, 2, 3, 4, 5, 6), (-5, -1, -6, -8, 5, 1, 6, 8)]  # the near arm swings back, through and forward, and back again
 
 
@@ -218,8 +217,6 @@ def guide():
         def stepping(name, figs, n):
             k, out_of, aside = fit(name, figs, len(figs))
             g, (_, top, x, _) = figs[abs(n) - 1], seen[name][abs(n) - 1]
-            if name == "walk" and VIEWS[v] == "e":  # seen from the side both feet of a step are on one line, and walking one is always down
-                out_of = (STAND - NECK) / ((extent(g)[1] - top) * k - NECK)
             cell = draw(g, k, whole(g, k, x - aside), top, out_of)
             return cell[:, ::-1] if n < 0 else cell
 
