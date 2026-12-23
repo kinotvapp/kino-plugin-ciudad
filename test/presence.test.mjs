@@ -40,7 +40,7 @@ function world(days, { known = () => true, gone = () => false, asleep = false, c
   const view = { x: cam * 32 - w / 2, y: 0, w, h: 440 }, area = { x: view.x - 200, y: -200, w: w + 400, h: 840 }, stops = [at(20), at(110), at(180)];
   const presence = createPresence({ routines, ways, citizens, places: { homes: [...homes, ...doors], workplaces: () => [shop(80), shop(120), PARK, ...stalls] }, stops, ids, who: (id) => ({ id, whole: true }), gone, bus, kinds, cols: COLS });
   const seen = (p) => p.x >= view.x && p.x < view.x + view.w && p.y >= view.y && p.y < view.y + view.h, shown = new Map(), bad = [];
-  const g = { ms: NINE, citizens, presence, view, area, days, again, said, asked, bad, seen,
+  const g = { ms: NINE, kinds, citizens, presence, view, area, days, again, said, asked, bad, seen,
     get people() { return Array.from({ length: citizens.count }, (_, i) => citizens.at(i)); }, find: (id) => g.people.find((p) => p.id === id),
     // Runs so long; whoever is in view must have walked there, or have come from behind a wall, and goes the same ways.
     run(ms, each = () => {}) {
@@ -825,4 +825,16 @@ test("summon: not into a wall or the road, nor where the streets do not reach", 
     assert.equal(g.presence.summon(1, p.x, p.y, "story", true), false, why);
   }
   assert.equal(g.find(1), undefined);
+});
+
+test("a car left across the door they are walking to: they do not stand on it for ever, and leave when nobody looks", () => {
+  const g = world({ 7: toWork(7, 0, 100, 120) }, { cam: 110 });
+  assert.ok(g.run(60000, () => !!g.find(7)?.way) >= 0);
+  g.kinds[4 * COLS + 120] = SOLID; // the pavement before the shop
+  g.run(60000);
+  const r = g.presence.lives.get(7);
+  assert.ok(!r?.p || r.stray, "still waiting for the door");
+  g.view.x = g.area.x = 0;
+  g.run(5000);
+  assert.equal(g.find(7), undefined);
 });

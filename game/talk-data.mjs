@@ -921,7 +921,7 @@ export const TOPICS = {
 
   payday: {
     group: "work", tone: "up", about: ["del día de pago", "pay day"],
-    ask: [["¿Hoy pagan?", "Is it pay day today?"], ["¿Por qué [camina/caminas] tan derech{o|a}?", "Why are you walking so tall?"]],
+    ask: [["¿Hoy pagan?", "Is it pay day today?"], ["¿Por qué [anda/andas] tan content{o|a}?", "Why are you so cheerful?"]],
     lines: [["¡Hoy pagaron! Mañana ya es otro cuento.", "It's pay day! Tomorrow is another story."], ["Hoy pagaron, y el mercado ya lo sabe.", "It's pay day, and the market already knows."], ["¡Hoy pagaron! Ando como si las monedas sonaran a música.", "It's pay day! I walk as if my coins made music."]],
     more: [{ ask: [["¿Y qué es lo primero?", "And what comes first?"]], lines: [["Las cuentas. Lo segundo, un helado para que no duelan.", "The bills. Second, an ice cream so they don't hurt."], ["El mercado. Después miro qué quedó, con un ojo cerrado.", "The shopping. Then I look at what's left, with one eye shut."], ["Pagar. Y guardar un poquito donde yo no lo encuentre.", "Paying. And hiding a little where I won't find it."]] }],
   },

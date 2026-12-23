@@ -1615,3 +1615,26 @@ test("caught: the box stops the clock and whatever he was at; a tap takes him to
   assert.deepEqual([city.police.heat, city.police.state], [3, "calm"]);
   store.clear();
 });
+
+test("one error does not end the game: an update that throws every frame is logged once, and the screen goes on being drawn", () => {
+  const { presence, fight } = city, { update } = presence, f = fight.update, { quad } = __g.gl, { error } = console, said = [];
+  let drawn = 0;
+  city.police.answer?.("go");
+  console.error = (...a) => said.push(a);
+  __g.gl.quad = (...a) => { drawn++; quad(...a); };
+  try {
+    presence.update = () => { throw new TypeError("people broke"); };
+    step(20);
+    assert.ok(drawn > 0, "nothing drawn");
+    presence.update = update;
+    drawn = 0;
+    fight.update = () => { throw new TypeError("something else broke"); };
+    step(20);
+    assert.ok(drawn > 0, "nothing drawn when the update stops halfway");
+    assert.equal(said.length, 2);
+    let n = 0;
+    fight.update = () => { throw new TypeError(`broke at ${n++}`); };
+    step(80);
+    assert.ok(n >= 80 && said.length <= 50, `${said.length} kinds logged`);
+  } finally { presence.update = update; fight.update = f; __g.gl.quad = quad; console.error = error; }
+});

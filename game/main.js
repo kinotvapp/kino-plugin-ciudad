@@ -143,6 +143,8 @@ const title = (() => {
 })();
 
 // --- Play: walk the city ---
+// One error must not end the game (the kit asks for the next frame only after update and draw): each kind is logged once, 50 at most (a message may hold an id), and on it goes.
+const broke = new Set(), report = (what, e) => { const key = `${what} ${e?.message}`; if (!broke.has(key) && broke.size < 50) { broke.add(key); console.error(`${what}:`, e?.stack ?? e); } };
 const play = (() => {
   let city = null, problem = null;
   // A context restore that fails leaves the renderer dead: show the same message as a failed start.
@@ -424,7 +426,7 @@ const play = (() => {
     const policeHud = createPoliceHud({ police, pointers: P, choose: answered }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, area, cars: traffic.cars };
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me });
-    city = { police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { hides: stations.hides, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.pill = createStreetPill({ places });
     city.cast = createStoryCast({ citizens, summon: presence.summon, story });
   }
@@ -549,7 +551,7 @@ const play = (() => {
       around(area, Math.max(Z_RUN, camZ), 128); // higher up, at the wheel, it goes along: nobody may appear in view
       kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !movies.away && !driving.on; kinoState.wheel = driving.on;
       city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
-      city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9);
+      try { city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9); } catch (e) { report("people", e); } // the rest of the city goes on
       needed = city.cast.update(dt, area, refill || !storySeen); // both times the screen is black; read late, once in view
       storySeen = story.read;
       if (alive) story.reach(kinoState.x, kinoState.y);
@@ -794,7 +796,7 @@ const play = (() => {
     uiDirty = true;
     if (!out.station) return;
     city.night0 = out.station;
-    city.policeHud.jail(out.offended);
+    city.policeHud.jail(out.offended, out.station.returned);
   }
   // The next morning, before the station's door: healthy, and the city as it is at that hour.
   function release() {
@@ -949,7 +951,7 @@ kino.input.on((e) => manager.input(e));
 // The kit's loop pauses itself when Kino pauses the page and resumes it after.
 let faded = false;
 loop({
-  update: (dt) => manager.update(dt),
+  update: (dt) => { try { manager.update(dt); } catch (e) { report("update", e); } },
   // one more clear after the fade ends: its last frame would stay on #ui, half dark after a slow load
-  draw: () => { if (manager.busy || faded) play.markDirty(); faded = manager.busy; manager.draw(ctx); },
+  draw: () => { try { if (manager.busy || faded) play.markDirty(); faded = manager.busy; manager.draw(ctx); } catch (e) { report("draw", e); } },
 });

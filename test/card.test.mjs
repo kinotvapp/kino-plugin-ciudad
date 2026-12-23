@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createCard } from '../game/card.mjs';
 import { pointers, joystick, touchButton } from '../game/kit/touch.mjs';
 import { MOODS } from '../game/vehicles.mjs';
+import { describe } from '../game/describe.mjs';
+import { FRONT, NEAR, SAY, WORK } from '../game/routines-data.mjs';
 
 function fakeTarget() {
   const l = {};
@@ -380,5 +382,30 @@ test('Kino, who has come up to them, is not under the card either: it goes to th
     const [x0, x1] = [Math.min, Math.max].map((f) => f(...points.map((p) => p[0]))), [y0, y1] = [Math.min, Math.max].map((f) => f(...points.map((p) => p[1])));
     for (const [who, px, py] of [['Kino', kx, ky], ['them', x, y]]) assert.ok(px + 10 <= x0 || px - 10 >= x1 || py + 15 <= y0 || py - 15 >= y1, `${lines} lines, Kino at ${dx},${dy} of ${at}: over ${who}, ${x0}-${x1} ${y0}-${y1}`);
     assert.ok(x0 >= 0 && y0 >= 0 && x1 <= 640 && y1 <= 360);
+  }
+});
+
+// Every activity text, with the longest of what goes in for its marks, through describe() and the card at 915 x 412.
+test('every activity text of a person is read whole on their card, in both languages', () => {
+  const FILL = [
+    { w: ' con su esposa', m: 'su esposa', n: 'María Fernanda Bohórquez', p: 'en el carrito de perros calientes', q: 'el Puesto de Salud San Cristóbal', a: 'en una oficina del tercer piso de la Avenida El Dorado',
+      z: 'en San Cristóbal', h: 'en una casa de San Cristóbal', g: 'echándoles maíz a las palomas', G: 'Echándoles maíz a las palomas', i: 'echarles maíz a las palomas', d: 'la perrita', x: 'hablando por teléfono', o: 'San Cristóbal' },
+    { w: ' with her husband', m: 'her husband', n: 'María Fernanda Bohórquez', p: 'at the hot dog cart', q: 'the Puesto de Salud San Cristóbal', a: 'in an office on the third floor of Avenida El Dorado',
+      z: 'in San Cristóbal', h: 'at a house in San Cristóbal', g: 'feeding the pigeons', G: 'Feeding the pigeons', i: 'feed the pigeons', d: 'the dog', x: 'on the phone', o: 'San Cristóbal' },
+  ];
+  const texts = [SAY, NEAR, FRONT, ...Object.values(WORK)].flatMap((o) => Object.values(o));
+  assert.ok(texts.length > 80);
+  const who = { first: 'Ana', last: 'Ruiz', sex: 'f', age: 30 };
+  for (const pair of texts) for (const [i, lang] of ['es', 'en'].entries()) {
+    const said = pair[i].replace(/%(\w)/g, (_, k) => FILL[i][k]).replace(/\[([^/\]]*)\/[^\]]*\]/g, '$1').replace(/\{[^{}|]*\|([^{}]*)\}/g, '$1');
+    const stage = { es: said, en: said }, { card: lines } = describe({ id: 1 }, { who, doing: 'walking', stage }, lang);
+    const { card, tap } = make({ card: lines, mood: null });
+    tap(400, 200);
+    card.place(400, 300, 280);
+    const ctx = fakeCtx();
+    ctx.measureText = (s) => ({ width: s.length * 5.5 }); // no less than the phone's 11 px letters
+    card.draw(ctx, 915, 412);
+    const read = ctx.texts.map((t) => t.s).join(' '), whole = said.length <= 48 ? said : said.replace(/,[^,]*$/, ''); // describe() may leave out what follows the last comma
+    assert.ok(read.includes(whole) && !read.includes('…'), `${lang}: "${whole}" reads "${read}"`);
   }
 });

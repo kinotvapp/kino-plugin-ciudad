@@ -4,13 +4,13 @@ import { toView } from "./fight-hud.mjs";
 import { measure, t } from "./kit/text.mjs";
 import { pesos } from "./prices.mjs";
 
-const SAY_MS = 1200, EDGE = 14, FADE_MS = 500, NIGHT_MS = 2200; // NIGHT_MS: black, the fade included, with the line read
+const SAY_MS = 1200, EDGE = 14, FADE_MS = 500, NIGHT_MS = 2200, MORE_MS = 1500; // NIGHT_MS: black, the fade included, with the line read; MORE_MS: and what was given back
 const PAD = 10, GAP = 8, MARGIN = 6, MAX_W = 520, OPTION_H = 44, LINE_H = 19;
 const LINE = "15px sans-serif", SAID = "bold 14px sans-serif";
 
 /** choose(key): "pay", "go" or "offer", for police.answer. */
 export function createPoliceHud({ police, pointers, choose }) {
-  let word = "", ms = 0, night = -1, offended = false;
+  let word = "", ms = 0, night = -1, offended = false, given = 0;
   const buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
   const inside = (q, b) => q.x >= b.x && q.x < b.x + b.w && q.y >= b.y && q.y < b.y + b.h;
   pointers.onDown((q) => {
@@ -62,6 +62,7 @@ export function createPoliceHud({ police, pointers, choose }) {
     ctx.font = LINE; ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const lines = [t({ es: "Pasó la noche en la estación.", en: "He spent the night at the station." })];
     if (offended) lines.unshift(t({ es: "«¿Plata a mí? Peor para usted.»", en: "«Money, to me? So much the worse for you.»" }));
+    if (given) lines.push(t({ es: `Le hicieron devolver la plata robada hoy: ${pesos(given)}.`, en: `He had to give back today's stolen money: ${pesos(given)}.` }));
     lines.forEach((s, i) => ctx.fillText(s, viewW / 2, viewH / 2 + (i - (lines.length - 1) / 2) * 2 * LINE_H, viewW - 2 * MARGIN));
     ctx.restore();
   }
@@ -80,7 +81,7 @@ export function createPoliceHud({ police, pointers, choose }) {
     /** The options as last drawn: { key, x, y, w, h }. */
     buttons,
     /** He is taken to the station: the screen goes black; update() says when he is there. */
-    jail(money) { night = 0; offended = !!money; ms = 0; buttons.length = 0; },
+    jail(insulted, returned = []) { night = 0; offended = !!insulted; given = returned.reduce((sum, r) => sum + r.amount, 0); ms = 0; buttons.length = 0; },
     get jailing() { return night >= 0; },
     /** 0 to 1. */
     get dark() { return night < 0 ? 0 : Math.min(1, night / FADE_MS); },
@@ -88,7 +89,7 @@ export function createPoliceHud({ police, pointers, choose }) {
     get on() { return ms > 0 || night >= 0 || police.state === "chase" || police.state === "caught"; },
     /** Every frame, after police.update; "shout" when one begins, "there" when the night at the station has been shown. */
     update(dt) {
-      if (night >= 0 && (night += dt) >= NIGHT_MS) { night = -1; return "there"; }
+      if (night >= 0 && (night += dt) >= NIGHT_MS + (given ? MORE_MS : 0)) { night = -1; return "there"; }
       ms -= dt;
       const say = police.say;
       if (!say) return null;
