@@ -131,6 +131,11 @@
       "sha256": "ea36f98e2cd53e0b14df40b569182ff0bc850857c9a24ff1a7f5dda9d5f2439f"
     },
     {
+      "path": "game/dust.mjs",
+      "bytes": 2651,
+      "sha256": "a785fc285cdf16111b5ae65ee7495b7397dca90281132e7d0352347b8206ab04"
+    },
+    {
       "path": "game/engine-sound.mjs",
       "bytes": 912,
       "sha256": "d09d04f9d72c58ac7686456f5c37e555ffb232826ad7aca7d8b8d23e61593421"
@@ -262,8 +267,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 45442,
-      "sha256": "331139bace1d257b0a34bb6ae5ddbc6d9968d239d5e9150ec75b3d95a2b10a6f"
+      "bytes": 46000,
+      "sha256": "65fdea4a6d14a768af92b5379c32f98625acad754eb5b1c023ad9e350e37a6e8"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -292,8 +297,8 @@
     },
     {
       "path": "game/lights.mjs",
-      "bytes": 10793,
-      "sha256": "e1a51a3c7c4924244614fbf68a8b2be57ce95adf1f7e70ac6f5484612fb35dd6"
+      "bytes": 11058,
+      "sha256": "9d6eafb544892b3ae77e5a441c8c3c375be38779fdb4040dfad16e8d82c575c6"
     },
     {
       "path": "game/looks.mjs",
@@ -302,8 +307,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 80744,
-      "sha256": "72cf8f4ee18db56e1420abbfdc6f1e4ca9a529cfe465c7d43900134e2343f7ed"
+      "bytes": 82001,
+      "sha256": "0bb7d6af0d3ea5ca40f80e915abfc69eeb1d52650293a800d0a5853647d434a2"
     },
     {
       "path": "game/memory.mjs",
@@ -557,8 +562,8 @@
     },
     {
       "path": "game/sprites/sheet.webp",
-      "bytes": 433026,
-      "sha256": "38883ae0e5857b132b298d9b3da8c38e2f377f9ee4eec8e65fbf23312e80a6bf"
+      "bytes": 434014,
+      "sha256": "eb21c80eca1ac0c00e56fcc660d3ead4989f20a37aff1cae7d4c872f5fa11ae2"
     },
     {
       "path": "game/sprites/wheel.png",
@@ -652,8 +657,8 @@
     },
     {
       "path": "game/vehicles.mjs",
-      "bytes": 6378,
-      "sha256": "b2b5dbe40af1aae871c2cdd1a189bc7cb663bcb8dd7655ed5a24bf98cc605cf1"
+      "bytes": 6468,
+      "sha256": "635e9d80bff5569d3835db57205b30a5eca9da1a9252ea10087484f077ac1d4d"
     },
     {
       "path": "game/walker.mjs",
