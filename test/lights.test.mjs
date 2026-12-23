@@ -120,9 +120,9 @@ test("a lamp's light falls under its bulb, a lantern's is warmer, a wall's goes 
   assert.ok(a.x < 100 && a.x > 100 - PROPS.lamp.w / 2);
   assert.ok(b.g / b.r < a.g / a.r && b.b / b.r < a.b / a.r);
   const [left, right] = [0, 1].map((variant) => createLights([{ ...lampAt(1, 100, 100), type: "streetlamp", properties: { variant } }], PROPS).list[0]);
-  assert.deepEqual([left.x, left.y, left.r], [a.x, a.y, a.r]);
+  assert.ok(left.x < 100 && left.x < a.x && left.y < a.y, "under its LED head, further out and higher than the lamp's hood");
   assert.ok(Math.abs(right.x - 100 - (100 - left.x)) < 1e-9 && right.y === left.y, "mirrored with its art");
-  assert.equal(left.z, leanZ((1 - 0.38) * PROPS.streetlamp.h), "as high as its bulb");
+  assert.equal(left.z, leanZ((1 - 0.13) * PROPS.streetlamp.h), "as high as its bulb");
   const [own] = createLights([{ ...lampAt(1, 100, 100), type: "streetlantern" }], PROPS).list;
   assert.deepEqual({ ...own, z: 0 }, b, "a lantern's light");
   assert.ok(own.z > 5 && own.z < left.z);

@@ -419,3 +419,14 @@ test("tower: its cells only swap the roof, a lobby door on the front, a tank and
     assert.deepEqual([s.gables, s.solids, s.water], [[], [], []]);
   }
 });
+
+test("the map's four bushes show all twelve of the sheet, each place always the same one", () => {
+  const cells = Array.from({ length: 12 }, (_, i) => cell(i));
+  const shown = (x, variant) => houseScene([obj("bush", x, 96, 0, 0, { variant })], atlas, { bush: { w: 26, h: 20, solid: null, cells } }, O).decals[0].uv;
+  const seen = new Set();
+  for (let x = 16; x < 2000; x += 32) for (let v = 0; v < 4; v++) {
+    assert.deepEqual(shown(x, v), shown(x, v));
+    seen.add(JSON.stringify(shown(x, v)));
+  }
+  assert.equal(seen.size, 12);
+});

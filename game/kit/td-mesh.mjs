@@ -24,7 +24,8 @@ function hash(c, r, seed) {
  *  with `props` ({ metal, tank, glass, dark } uv rects) about one roof cell in four gets a small box, placed by `seed`.
  *  `boxes` ({ x0, y0, x1, y1, z0, z1, top, side }, world units, top/side uv rects) are extra solids without a bottom.
  *  A `gable: true` building has walls only; its roof comes from `gables` ({ x0, y0, x1, y1, z, h, ridge: "x" | "y",
- *  roof, wall }: two slopes and two triangular ends). `decals` ({ x0, y0, x1, y1, z, uv }) are upward quads. Either
+ *  roof, wall }: two slopes and two triangular ends). `decals` ({ x0, y0, x1, y1, z, uv }) are upward quads; one with a `phase`
+ *  is a chunk of its own, after the others, for the renderer to show in turn. Either
  *  list also takes a free `quad` (4 x [x, y, z, u, v], corners in the order of a flat quad) with its `shade`: the
  *  mitred corners of a court roof, turned cobbles. */
 export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [] }) {
@@ -44,7 +45,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
     for (const b of list) (out[at((b.y0 + b.y1) / 2, rows) * perRow + at((b.x0 + b.x1) / 2, cols)] ??= []).push(b);
     return out;
   };
-  const boxesBy = bucket(boxes), gablesBy = bucket(gables), decalsBy = bucket(decals);
+  const boxesBy = bucket(boxes), gablesBy = bucket(gables), decalsBy = bucket(decals.filter((d) => d.phase === undefined));
 
   const chunks = [];
   for (let r0 = 0; r0 < rows; r0 += chunk) {
@@ -221,6 +222,11 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       });
     }
   }
+  // A decal of a moving picture is a chunk of its own, drawn only in its `phase`.
+  for (const { x0, y0, x1, y1, z, uv, phase } of decals) if (phase !== undefined) chunks.push({
+    x0, y0, x1, y1, maxZ: z, phase, tris: 2, indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
+    vertices: new Float32Array([x0, y0, z, uv.u0, uv.v0, ROOF, x1, y0, z, uv.u1, uv.v0, ROOF, x1, y1, z, uv.u1, uv.v1, ROOF, x0, y1, z, uv.u0, uv.v1, ROOF]),
+  });
   return chunks;
 }
 

@@ -188,14 +188,18 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         flat(x - w / 2, y0, x + w / 2, y0 + h, PLATE_Z, s.uv);
       });
     } else if (type !== "pigeons" && Object.hasOwn(PROPS, type)) { // the pigeons are alive: pigeons.mjs
-      const d = PROPS[type], px = d.cells[(p.variant ?? 0) % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;
+      // The map knows four bushes: the place says which of the sheet's three rows of them, always the same one.
+      const k = (p.variant ?? 0) + (type === "bush" ? 4 * (hash(x | 0, y | 0, 9) * 3 | 0) : 0);
+      const d = PROPS[type], px = d.cells[k % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;
       // Ground props share one height above the walls: their art never overlaps, and one low height keeps the art over
       // its footprint. Pots and bikes stand on sidewalks: under the people (z 4 up). Roof props clear the roof details (14).
       const z = p.z !== undefined ? p.z + 15 : type === "pot" || type === "bike" ? 3 : type === "duck" ? DUCK_Z : 16;
       if (LEANING.has(type)) {
         const { u0, v0, u1, v1 } = propUv(px), x1 = x0 + d.w, y1 = y0 + d.h, top = leanZ(d.h), foot = leanZ(0);
         decals.push({ x0, y0, x1, y1, quad: [[x0, y0, top, u0, v0], [x1, y0, top, u1, v0], [x1, y1, foot, u1, v1], [x0, y1, foot, u0, v1]], shade: 1 });
-      } else flat(x0, y0, x0 + d.w, y0 + d.h, z, propUv(px));
+      } else if (type === "fountain") { // its three drawings, one atop the other: the renderer draws the one of the moment
+        d.cells.forEach((c, phase) => decals.push({ x0, y0: y0 - (d.rise ?? 0), x1: x0 + d.w, y1: y0 + d.h, z, uv: propUv(c), phase }));
+      } else flat(x0, y0 - (d.rise ?? 0), x0 + d.w, y0 + d.h, z, propUv(px));
       if (p.z === undefined && d.solid) solids.push({ x: x + d.solid.dx, y: y + d.solid.dy, w: d.solid.w, h: d.solid.h });
     }
   }
