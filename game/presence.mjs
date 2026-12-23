@@ -31,6 +31,7 @@ const AT_THE_DOOR = 3000, WAIT_OUT = 10000; // ms: just setting off, by a door i
 const BACK = 5; // stages looked back over, for a way that comes from out of view
 const STEP = 40, NEXT = 12; // cells from the stop they got off at to one they may as well have, and from one where no bus comes to the next, at least
 const FACE = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] }, INSIDE = 30; // from a door inwards, so far that the roof hides them
+const FAR_OUT = 14; // cells from where they stay that those go who have no post: strolls, circles, tours (citizens.mjs)
 const OPEN = new Set(["park", "plaza", "court", "lake", "jetty", "gym", "playground"]);
 // How far from their place they stay, in cells, and at rest after one step in so many.
 const DOOR = [2, 1], SELLER = [0.5, 1], BUYER = [1, 1], ROUND = [4, 2], STROLL = [6, 8], BEAT = [7, 8];
@@ -93,6 +94,10 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     r.since = 0;
     [r.range, r.rest] = about(s);
     r.does = habitOf(s); r.reach = Math.max(r.range, r.does.range);
+    r.leash = r.does.habit === HABIT.POST || r.does.habit === HABIT.WAIT ? r.reach : Math.max(r.reach, FAR_OUT);
+    // On the way to a park with no room at its gate: where they will be about.
+    const to = walks(s) ? OPEN.has(s.place.kind) && s.for ? habitOf({ ...s.for, place: s.place }).habit : 0 : r.does.habit;
+    citizens.groundAt(s.place.x, s.place.y, to, r.spot);
     r.dog = isDog(s) || (!!s.start && isDog(routines.stageAt(whoOf(r), s.from - 1))); // home again with it, too
     if (walks(s)) r.ask = routines.askWay(whoOf(r), s);
   }
@@ -137,7 +142,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   function begin(r) {
     const { p, s } = r;
     if (!s || p.move === DOORWAY) return;
-    if (s.what === "bus" || (!walks(s) && nextTo(p, s.place, s.inside ? 0 : r.range))) return arrived(r);
+    if (s.what === "bus" || (!walks(s) && (nextTo(p, s.place, s.inside ? 0 : r.range) || (!s.inside && nextTo(p, r.spot, r.range))))) return arrived(r);
     citizens.halt(p); // until the way is there
   }
   function advance(r) { live(r, Math.max(r.at, r.s.to) + r.ahead); begin(r); }
@@ -255,6 +260,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
         const late = now - r.at - r.ahead;
         p.haste = late > VERY_LATE_MS ? RUN : late > LATE_MS ? HASTE : 1;
       }
+      if (tick && walks(s) && !r.stray && r.spot.moved && walkable(p.x, p.y) && nextTo(p, r.spot, 3)) return arrived(r); // there: not first into the lane
       // At a door they go in; elsewhere, where others stand already, near enough will do.
       if (p.there || (p.stuck > 0 && p.move === 0 && !s.inside && (!walks(s) || s.for.what === "queue" || !doorOf(s.place)) && nextTo(p, s.place, 2) && walkable(p.x, p.y) && !posts.has(cellOf(p.x, p.y)))) arrived(r);
       return;
@@ -269,7 +275,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     }
     if (r.at < now) r.at = Math.min(now, r.at + dt * HURRY); // never ahead of the clock, which stands while Kino talks
     if (r.at >= s.to) return advance(r);
-    if (!nextTo(p, s.place, r.reach + 4)) citizens.halt(p); // driven off: back again
+    if (!nextTo(p, r.spot, r.leash + 4)) citizens.halt(p); // driven off: back again
     else if (tick && p.range === 1) settle(r); // keeps up with whom they are with
   }
 
@@ -333,7 +339,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       const r = records[i];
       if (r.p || r.on || (!r.lies && (!r.s || r.s.inside || (walks(r.s) && !r.way)))) continue;
       let at = r;
-      if (!r.lies) at = walks(r.s) ? ways.alongWay(r.way, r.way.length - left(r), spot) : r.s.place;
+      if (!r.lies) at = walks(r.s) ? ways.alongWay(r.way, r.way.length - left(r), spot) : r.spot;
       if (!inside(area, at.x, at.y)) continue;
       r.far = fromMiddle(view, at.x, at.y);
       r.held = !r.lies && walks(r.s) && r.at - r.s.from < AT_THE_DOOR && inside(view, r.s.start.x, r.s.start.y) && (r.s.off ? now - (r.due ||= now) < STATION_MS : now - r.at < WAIT_OUT && !!doorOf(r.s.start));
@@ -422,12 +428,13 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (q && place(r, q.x, q.y, area, view)) waitHere(r);
       return;
     }
-    const door = doorOf(s.place), { range } = r;
-    if (eager || !inside(view, s.place.x, s.place.y)) {
-      const c = Math.floor(s.place.x / tile), row = Math.floor(s.place.y / tile), reach = Math.floor(range), n = 2 * reach + 1, first = hash(1, r.id, 60) % (n * n);
+    const door = doorOf(s.place), { range, spot: at } = r;
+    if (eager || !inside(view, at.x, at.y)) {
+      const c = Math.floor(at.x / tile), row = Math.floor(at.y / tile), reach = Math.floor(range), n = 2 * reach + 1, first = hash(1, r.id, 60) % (n * n);
       for (let k = 0; k < n * n; k++) {
         const j = (first + k * 8) % (n * n), dc = j % n - reach, dr = Math.floor(j / n) - reach;
         if (range >= 1 && posts.has((row + dr) * cols + c + dc)) continue; // the seller's
+        if (at.moved && citizens.lane((c + dc + 0.5) * tile, (row + dr + 0.5) * tile)) continue; // there is room where they are about
         if (dc * dc + dr * dr <= range * range && place(r, (c + dc + 0.5) * tile, (row + dr + 0.5) * tile, area, view)) return atStop(s) ? waitHere(r) : settle(r);
       }
       return;
@@ -445,7 +452,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
 
   // ---- Who is near
-  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, beside: 0, range: 0, rest: 0, reach: 0, does: null, stray: false, dog: false, stop: null, on: null, due: 0, summoned: false }; lives.set(id, r); records.push(r); return r; }
+  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, beside: 0, range: 0, rest: 0, reach: 0, leash: 0, spot: { x: 0, y: 0, moved: false }, does: null, stray: false, dog: false, stop: null, on: null, due: 0, summoned: false }; lives.set(id, r); records.push(r); return r; }
   // From the end of the list to its beginning while going through it: the last one takes the place of whoever goes.
   function forget(r) { lives.delete(r.id); records[records.indexOf(r)] = records.at(-1); records.pop(); }
   // The timetable is asked with squares as high as the area, side by side.

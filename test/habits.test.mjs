@@ -37,7 +37,7 @@ const between = (list, from, to) => list.every((v) => v >= from && v <= to);
 
 test("each stage has its habit", () => {
   const of = (what, key, kind = "home") => { const h = habitOf({ what, key, place: { kind } }); return [h.habit, h.range, h.haste]; };
-  assert.deepEqual(of("goal", "walk", "park"), [TOUR, 7, 1]);
+  assert.deepEqual(of("goal", "walk", "park"), [TOUR, 14, 1]);
   assert.deepEqual(of("like", "running", "park"), [LAPS, 9, 2]);
   assert.deepEqual(of("like", "cycling", "lake"), [LAPS, 9, 3]);
   assert.deepEqual([of("near", "dog"), of("near", "stroll")], [[WALKIES, 10, 1], [WALKIES, 10, 1]]);
@@ -177,13 +177,24 @@ test("beat: from corner to corner, 3 to 6 s at each; who plays football runs and
   assert.ok(between(choices(g, f, 40).map((o) => o.ms), 500, 1500));
 });
 
-test("porch: by the wall beside the door, facing the street, and every 20 to 40 s to the kerb or the next door and back", () => {
-  const g = ground(30, [], (set) => { for (let c = 0; c < 30; c++) { set(c, 14, SOLID); set(c, 18, ROAD); } });
-  g.citizens.doorstep(mid(15), mid(15));
-  const p = g.put(5, PORCH, 15, 15, 2, { at: [15, 16] }), list = choices(g, p, 60), home = list.filter((_, i) => i % 2 === 0), out = list.filter((_, i) => i % 2);
-  assert.ok(home.every((o) => Math.abs(o.c - 15) === 1 && o.c === home[0].c && o.r === 15 && o.fy > mid(o.r)), "not by the wall, or not facing the street");
-  assert.ok(between(home.map((o) => o.ms), 20000, 40000) && between(out.map((o) => o.ms), 2000, 5000));
-  assert.deepEqual([...new Set(out.map((o) => `${o.c},${o.r}`))].sort(), [`${30 - home[0].c + (15 - home[0].c)},15`, "15,17"].sort());
+test("porch: by the wall beside the door, facing the street, 20 to 25 s; then a stroll of 6 to 12 cells along the pavement, and the next time to the kerb or the next door", () => {
+  const g = ground(40, [], (set) => { for (let c = 0; c < 40; c++) { set(c, 14, SOLID); set(c, 18, ROAD); } });
+  g.citizens.doorstep(mid(20), mid(15));
+  const p = g.put(5, PORCH, 20, 15, 2, { at: [20, 16] }), list = choices(g, p, 80), of = (...k) => list.filter((_, i) => k.includes(i % 4)), home = of(0, 2), out = of(3), stroll = of(1);
+  assert.ok(home.every((o) => Math.abs(o.c - 20) === 1 && o.r === 15 && o.fy > mid(o.r)), "not by the wall, or not facing the street");
+  assert.ok(between(home.map((o) => o.ms), 20000, 25000) && between(out.map((o) => o.ms), 2000, 5000) && between(stroll.map((o) => o.ms), 1000, 3000));
+  assert.ok(out.every((o) => (o.c === 20 && o.r === 17) || (Math.abs(o.c - 20) === 2 && o.r === 15)));
+  assert.ok(between(stroll.map((o) => Math.abs(o.c - 20)), 6, 12) && stroll.every((o) => o.r === 15 && o.span === 12) && new Set(stroll.map((o) => o.c)).size > 6);
+  assert.ok(stroll.some((o) => o.c < 20) && stroll.some((o) => o.c > 20), "always the same way");
+});
+
+test("porch on their feet: a stroll every 40 to 90 s, and back by their door between", () => {
+  const g = ground(40, [], (set) => { for (let c = 0; c < 40; c++) { set(c, 14, SOLID); set(c, 18, ROAD); } });
+  g.citizens.doorstep(mid(20), mid(15));
+  const p = g.put(5, PORCH, 20, 15, 2, { at: [20, 16] }), far = [];
+  let away = false;
+  g.run(600000, (t) => { const d = Math.abs(cellOf(p)[0] - 20); if (d >= 5 && !away) { away = true; far.push(t); } else if (d <= 1) away = false; });
+  assert.ok(far.length >= 7 && between(far.slice(1).map((t, i) => t - far[i]), 40000, 90000), `${far.map((t) => t / 1000 | 0)}`);
 });
 
 test("dance: steps in place and turns, all to one beat, round one middle", () => {
@@ -199,9 +210,17 @@ test("dance: steps in place and turns, all to one beat, round one middle", () =>
 });
 
 test("game: round one table, facing it, at times a step nearer", () => {
-  const g = ground(30, [sight("bench", 17, 15)]), p = g.put(5, GAME, 15, 15, 3), list = choices(g, p, 60), far = list.map((o) => Math.max(Math.abs(o.c - 17), Math.abs(o.r - 15)));
-  assert.ok(list.every((o) => o.fx === mid(17) && o.fy === mid(15)) && between(list.map((o) => o.ms), 8000, 20000));
-  assert.deepEqual([far.filter((d) => d === 1).length, far.filter((d) => d === 2).length], [20, 40]);
+  const g = ground(30, [sight("bench", 17, 15)]), p = g.put(5, GAME, 15, 15, 3), far = [];
+  g.run(20);
+  assert.equal(p.mid, 15 * 30 + 17, "not at the table");
+  for (let i = 0, was = 0; i < 40; i++) {
+    assert.ok(g.run(60000, () => p.nth !== was && p.until > 0) >= 0);
+    was = p.nth;
+    const [c, r] = cellOf(p);
+    far.push(Math.max(Math.abs(c - 17), Math.abs(r - 15)));
+    assert.ok(p.ms >= 8000 && p.ms <= 20000 && p.front === dirIndex(mid(17) - p.x, mid(15) - p.y));
+  }
+  assert.ok(far.every((d) => d === 1 || d === 2) && far.filter((d) => d === 1).length >= 10 && far.filter((d) => d === 2).length >= 20, `${far}`);
 });
 
 test("whoever stands sways, each at their own pace, and is still for the drawing while they walk", () => {
@@ -244,11 +263,91 @@ test("talk, fear and a fall come first, and then they go on from where they are"
   }
 });
 
-test("two in each other's way in an alley: both get where they go", () => {
-  const g = ground(30, [], (set) => { for (let r = 0; r < 30; r++) for (let c = 0; c < 30; c++) if (!(r === 15 && c > 4 && c < 26) && !((c < 8 || c > 22) && Math.abs(r - 15) < 4 && c > 3 && c < 27)) set(c, r, SOLID); });
-  const p = g.put(5, BEAT, 15, 15, 9, { at: [8, 15] }), q = g.put(6, BEAT, 15, 15, 9, { at: [21, 15] }), seen = [new Set(), new Set()];
-  g.run(120000, () => { [p, q].forEach((o, i) => seen[i].add(cellOf(o)[0])); });
-  for (const s of seen) assert.ok(Math.min(...s) <= 8 && Math.max(...s) >= 21, `${[...s]}`);
+// Two rooms of 7 x 7 joined by a lane from column 9 to 24, `pockets` beside it.
+const joined = (sights = [], pockets = []) => ground(34, sights, (set) => {
+  for (let r = 0; r < 34; r++) for (let c = 0; c < 34; c++) if (!(r === 15 && c > 8 && c < 25) && !(r > 11 && r < 19 && ((c > 1 && c < 9) || (c > 24 && c < 32))) && !pockets.some(([x, y]) => x === c && y === r)) set(c, r, SOLID);
+});
+const ENDS = [sight("tree", 4, 14), sight("tree", 29, 14), sight("tree", 4, 17), sight("tree", 29, 17)];
+
+test("two in each other's way in a lane: both get where they go", () => {
+  const g = joined(ENDS), p = g.put(5, WALKIES, 17, 15, 14, { at: [8, 15] }), q = g.put(6, WALKIES, 17, 15, 14, { at: [25, 15] }), seen = [new Set(), new Set()];
+  g.run(180000, () => { [p, q].forEach((o, i) => seen[i].add(cellOf(o)[0])); });
+  for (const s of seen) assert.ok(Math.min(...s) <= 8 && Math.max(...s) >= 25, `${[...s]}`);
+});
+
+test("a lane: nobody with a habit stands in it but at their own door, post or stop; they go through", () => {
+  const g = joined(ENDS), list = [WALKIES, TOUR, LAPS, BEAT, GAME, DANCE].map((habit, i) => g.put(20 + i, habit, 17, 15, 9, { at: [3 + i, 16] })), post = g.put(30, POST, 20, 15, 2, { at: [19, 15] }), wait = g.put(31, WAIT, 12, 15, 1), still = new Map(), through = new Set();
+  g.run(300000, () => { for (const p of list) {
+    const [c, r] = cellOf(p), lane = g.citizens.lane(p.x, p.y);
+    assert.equal(lane, r === 15 && c > 9 && c < 24 || lane && (c === 9 || c === 24));
+    if (lane) through.add(p.id);
+    still.set(p.id, p.move === 0 && lane && !p.late ? (still.get(p.id) ?? 0) + 20 : 0);
+    assert.ok(still.get(p.id) < 1000, `habit ${p.habit} stands in the lane at ${c}`);
+  } });
+  assert.ok(through.size > 0, "nobody goes through");
+  for (const p of [post, wait]) assert.ok(Math.hypot(p.x - mid(p.hc), p.y - mid(p.hr)) < 6 * 32, "driven from what is theirs");
+});
+
+test("room for who gathers: from a lane to the nearest roomy spot, always the same; a stroll if there is none, and never over the street", () => {
+  const at = {}, g = joined();
+  for (const habit of [TOUR, DANCE, GAME, LAPS, BEAT]) {
+    const p = g.put(40 + habit, habit, 13, 15, 3, { at: [6, 13 + habit % 5] });
+    assert.ok(p.hc < 9 && p.hc > 2 && g.citizens.room(mid(p.hc), mid(p.hr), p), `${p.hc},${p.hr}`);
+    at[habit] = [p.hc, p.hr];
+    g.citizens.groundAt(mid(13), mid(15), habit, at);
+    assert.deepEqual([at.x, at.y, at.moved], [mid(p.hc), mid(p.hr), true], "presence.mjs is told somewhere else");
+    assert.deepEqual(at[habit], at[TOUR], "not the same for all");
+    g.citizens.leave(p); g.run(20);
+  }
+  const open = ground(30), o = open.put(5, TOUR, 15, 15, 7);
+  assert.deepEqual([o.hc, o.hr], [15, 15], "moved from where there is room");
+  // A lane between two streets, and a wide pavement across one of them.
+  const none = ground(40, [], (set) => { for (let r = 0; r < 40; r++) for (let c = 0; c < 40; c++) if (r !== 15 && r < 19) set(c, r, ROAD); }), q = none.put(5, DANCE, 20, 15, 3);
+  assert.equal(q.habit, WALKIES);
+  const cells = new Set();
+  none.run(60000, () => { cells.add(cellOf(q)[0]); assert.equal(cellOf(q)[1], 15); });
+  assert.ok(cells.size > 6);
+  none.citizens.keep(q, mid(20), mid(15), 3, 2, DANCE); // said again: goes on as they were
+  assert.deepEqual([q.habit, q.nth > 1], [WALKIES, true]);
+});
+
+test("no crowding: one standing to three roomy cells, four to a circle, a free cell between neighbours", () => {
+  const g = ground(30), list = Array.from({ length: 10 }, (_, i) => g.put(50 + i, DANCE, 15, 15, 4, { at: [5 + 2 * i, 25] }));
+  g.run(30000);
+  const circles = new Map();
+  for (const p of list) if (p.mid >= 0) { assert.equal(p.habit, DANCE); circles.set(p.mid, [...(circles.get(p.mid) ?? []), p]); }
+  assert.ok(circles.size >= 2);
+  g.run(60000, () => {
+    for (const [, c] of circles) {
+      assert.ok(c.filter((p) => p.mid === c[0].mid).length <= 4, `${c.length} in one`);
+      for (const p of c) for (const q of c) if (p !== q && p.mid === q.mid && p.goal >= 0 && q.goal >= 0) assert.ok(Math.max(Math.abs(p.goal % 30 - q.goal % 30), Math.abs(Math.floor(p.goal / 30) - Math.floor(q.goal / 30))) > 1, "elbow to elbow");
+    }
+  });
+  // A room of 36 cells, and no other ground: twelve at most.
+  const room = ground(20, [], (set) => { for (let r = 0; r < 20; r++) for (let c = 0; c < 20; c++) if (r < 4 || r > 9 || c < 4 || c > 9) set(c, r, SOLID); }), many = Array.from({ length: 18 }, (_, i) => room.put(80 + i, BEAT, 6, 6, 9, { at: [4 + i % 6, 4 + 2 * Math.floor(i / 6)] }));
+  let most = 0;
+  room.run(120000, (t) => { if (t > 5000) most = Math.max(most, many.filter((p) => p.until > 0 && p.k === p.n && p.move === 0 && p.ms > 0 && !p.late).length); });
+  assert.ok(most >= 6 && most <= 12, `${most} stand in 36 cells`);
+});
+
+test("a tour goes to what is at least 4 cells away when there is such a thing", () => {
+  const sights = [], g = ground(40, (() => { for (let c = 8; c < 34; c += 5) for (let r = 8; r < 34; r += 5) sights.push(sight("statue", c, r)); return sights; })()), p = g.put(5, TOUR, 20, 20, 14);
+  let x = p.x, y = p.y;
+  for (const o of choices(g, p, 100)) { assert.ok(Math.hypot(o.fx - x, o.fy - y) >= 128, "beside them"); x = mid(o.c); y = mid(o.r); }
+  const bare = ground(40), q = bare.put(5, TOUR, 20, 20, 14);
+  x = q.x; y = q.y;
+  for (const o of choices(bare, q, 100)) { assert.ok(Math.max(Math.abs(mid(o.c) - x), Math.abs(mid(o.r) - y)) >= 128 && Math.hypot(o.c - 20, o.r - 20) <= 14); x = mid(o.c); y = mid(o.r); }
+});
+
+test("in a lane they step back for who comes the other way, into a pocket within two cells, instead of changing places", () => {
+  const g = joined([], [[17, 14], [18, 14]]), { citizens } = g, p = g.put(5, WAIT, 15, 15, 1, { at: [16, 15] }), q = g.put(6, WALKIES, 17, 15, 14, { at: [9, 15] });
+  Object.assign(q, { goal: 15 * 34 + 26, k: 0, n: 17, until: -1, ms: 3000, fx: mid(29), fy: mid(15), nth: 1 });
+  for (let i = 0; i < 17; i++) q.trail[i] = 15 * 34 + 10 + i;
+  g.run(1000);
+  let turned = false, pocket = false;
+  assert.ok(g.run(30000, () => { const [c, r] = cellOf(p); pocket ||= r !== 15; turned ||= q.pass; return cellOf(q)[0] > 20; }) > 0, "does not get through");
+  assert.deepEqual([pocket || cellOf(p)[1] !== 15, turned], [true, false], "they change places");
+  assert.ok(citizens.count === 2);
 });
 
 test("at 16, 33 and 100 ms a frame the same places, one after the other", () => {
@@ -304,14 +403,23 @@ test("ten minutes of a crowded park: nobody stuck, to and fro, in a doorway, a p
   assert.ok(g.citizens.looked > 100 && g.citizens.looked <= 400, `${g.citizens.looked} cells`);
 });
 
-test("in the open a choice and its way look at 400 cells at most, one of them an update for the whole city", () => {
+test("in the open a choice and its way look at 400 cells at most, 700 for a tour or a stroll, one of them an update for the whole city", () => {
   const g = ground(40, [sight("statue", 39, 20)]);
   let asked = 0;
   const { next } = g.habits;
   g.habits.next = (...a) => { asked++; const o = next(...a); assert.ok(o.looked <= 80, `${o.looked}`); return o; };
   for (let i = 0; i < 12; i++) g.put(60 + i, [TOUR, LAPS, WALKIES, BEAT, DANCE, GAME][i % 6], 20, 20, 10, { at: [14 + i, 20] });
   for (let t = 0; t < 120000; t += 20) { asked = 0; g.citizens.update(20, FAR, g.all, NONE); assert.ok(asked <= 1, `${asked} in one update`); }
-  assert.ok(g.citizens.looked <= 400, `${g.citizens.looked}`);
+  assert.ok(g.citizens.looked <= 700, `${g.citizens.looked}`);
+  const near = ground(40);
+  for (let i = 0; i < 8; i++) near.put(60 + i, [LAPS, WALKIES, BEAT, DANCE][i % 4], 20, 20, 10, { at: [14 + i, 20] });
+  near.run(120000);
+  assert.ok(near.citizens.looked <= 400, `${near.citizens.looked}`);
+  const wide = ground(40);
+  wide.put(60, TOUR, 20, 20, 14, { at: [18, 20] });
+  for (let r = 0; r < 40; r++) for (let c = 0; c < 40; c++) wide.citizens.doorstep(mid(c), mid(r)); // nowhere to stand: all of it is looked over
+  wide.run(120000);
+  assert.ok(wide.citizens.looked > 400 && wide.citizens.looked <= 700, `${wide.citizens.looked}`);
 });
 
 test("two who are together: the second goes where the first goes and looks at the same", () => {

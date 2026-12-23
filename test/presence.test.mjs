@@ -1137,3 +1137,19 @@ test("sent somewhere from the middle of a lap they walk at their own pace, with 
   const p = g.find(3);
   assert.deepEqual([p.habit, p.haste, p.goal, p.sway < 1], [0, 1, -1, true]);
 });
+
+test("a park whose gate is in a lane: they are about where there is room, not sent back to the gate, and leave from there on time", () => {
+  const GATE = { kind: "park", ...at(84, 7), cells: 120 }, back = walk(GATE, at(60, 7), 60, { for: { what: "goal" } });
+  const g = world({ 2: [stage("goal", GATE, -5, 60, { key: "walk" }), back, stage("goal", { kind: "street", ...at(60, 7) }, (back.to - NINE) / MIN, 1e6)], 3: [stage("like", GATE, -5, 60, { key: "dancing" }), back, stage("goal", { kind: "street", ...at(60, 7) }, (back.to - NINE) / MIN, 1e6)] });
+  g.presence.update(20, g.ms, g.area, g.view); g.presence.fill(g.area, g.view);
+  let lane = 0;
+  g.run(58000, () => { for (const p of g.people) {
+    const r = g.presence.lives.get(p.id);
+    assert.ok(!p.lost && !p.way && r.s.what !== "way", "sent back to the gate");
+    lane = p.move === 0 && g.citizens.lane(p.x, p.y) ? lane + 20 : 0;
+    assert.ok(lane < 1500, "stands in the lane");
+  } });
+  assert.deepEqual([g.find(2).habit, g.find(3).habit, g.presence.lives.get(2).spot.moved], [HABIT.TOUR, HABIT.DANCE, true]);
+  assert.ok(g.people.every((p) => p.x > at(88).x));
+  assert.ok(g.run(20000, () => !!g.find(2)?.way && !!g.find(3)?.way) > 0, "do not leave when it is time");
+});
