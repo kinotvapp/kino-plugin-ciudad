@@ -323,7 +323,7 @@ test("whoever Kino has driven off the platform walks back to it, and only from t
   drive(g, p, 111);
   b.doors = true;
   g.run(20000, () => { if (p.id === 1 && p.move === DOORWAY && !from.length) from.push((p.x - l.here.x) / 32); });
-  assert.ok(from.length === 1 && from[0] < 3, `in from ${from[0]} cells off the stop`);
+  assert.ok(from.length === 1 && from[0] < 5, `in from ${from[0]} cells off the stop`);
   assert.equal(g.people.length, 0, "not in");
   assert.deepEqual(g.bad.filter((x) => !/vanishes at \d+,5/.test(x)), []);
 });

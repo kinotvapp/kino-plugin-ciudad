@@ -259,7 +259,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (r.stray) return;
     if (atStop(s)) {
       if (s.what === "stop") { if (r.at < now) r.at = Math.min(now, r.at + dt * HURRY); if (r.at >= s.to) return advance(r); }
-      if (s.ride) return r.stop && !nextTo(p, r.stop, 2) ? citizens.halt(p) : getIn(r, tick); // driven off: back again by a proper way, not in from there
+      if (s.ride) return r.stop && !nextTo(p, r.stop, 4) ? citizens.halt(p) : getIn(r, tick); // driven off: back again by a proper way, not in from there
       const door = p.move === 0 && bus(p.x, p.y);
       if (door && citizens.goIn(p, door.x, door.y)) { r.into = door.stand; if (s.what === "stop") live(r, s.to); r.at = Math.max(r.at, r.s.from); } else if ((r.waited += dt) > BUS_MS && !(r.waited < 2 * BUS_MS && coming(r.stop.x, r.stop.y))) walkOn(r);
       return;

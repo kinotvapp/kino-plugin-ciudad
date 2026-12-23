@@ -333,7 +333,7 @@
     {
       "path": "game/presence.mjs",
       "bytes": 38638,
-      "sha256": "7508d9154490a65cef49f900bdb74dcfbe13b76ded5bfbacf960612eef5eda70"
+      "sha256": "745b480f047864d701bb228dcd5119c14a4dc8fd80f562be784e1009e510ccfd"
     },
     {
       "path": "game/prices.mjs",
