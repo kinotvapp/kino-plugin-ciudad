@@ -367,8 +367,8 @@
     },
     {
       "path": "game/posts.mjs",
-      "bytes": 5113,
-      "sha256": "6268e7a16a9ab6d6e876adee4bb450c8300a8937371f3aee709b3791ba378b2b"
+      "bytes": 5277,
+      "sha256": "8ec6b3e4f3b805ac84f687024277ddf512029527b9fa890a313768f9949c7750"
     },
     {
       "path": "game/presence.mjs",

@@ -23,6 +23,11 @@ export function coversOf({ cols, rows, floorH, floorsAt, boxes, gables, decals, 
   return out;
 }
 
+// Every step of STEP within REACH, the nearest first: made once, as this runs while the city loads.
+const NEARBY = [];
+for (let dy = -REACH; dy <= REACH; dy += STEP) for (let dx = -REACH; dx <= REACH; dx += STEP) NEARBY.push([dx, dy]);
+NEARBY.sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2 || a[1] - b[1] || a[0] - b[0]);
+
 const artOf = ({ x, y }) => ({ x0: x - PROPS.sign.w / 2, y0: y - PROPS.sign.h, x1: x + PROPS.sign.w / 2, y1: y });
 const overlaps = (a, b, by = 0) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > by && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > by;
 /** Would any of `covers` ({ x0, y0, x1, y1, z1 }) be drawn over the post whose foot is `at`: over its art, and higher than it is there. */
@@ -60,9 +65,6 @@ export function settlePosts({ objects, idAt, builtAt, covers, others }) {
         if (!same.has(k) && Math.abs(c + dc - c0) <= 2 && Math.abs(r + dr - r0) <= 2 && paved(c + dc, r + dr)) { same.add(k); next.push([c + dc, r + dr]); }
       }
     }
-    const spots = [];
-    for (let dy = -REACH; dy <= REACH; dy += STEP) for (let dx = -REACH; dx <= REACH; dx += STEP) spots.push({ x: from.x + dx, y: from.y + dy, d: dx * dx + dy * dy });
-    spots.sort((a, b) => a.d - b.d || a.y - b.y || a.x - b.x);
     const fits = (at) => {
       const base = { x0: at.x - 6, y0: at.y - 6, x1: at.x + 6, y1: at.y };
       for (let r = Math.floor(base.y0 / T); r * T < base.y1; r++) for (let c = Math.floor(base.x0 / T); c * T < base.x1; c++) {
@@ -75,8 +77,12 @@ export function settlePosts({ objects, idAt, builtAt, covers, others }) {
       }
       return !hidden(at, near) && !in_.some((q) => overlaps(base, q));
     };
-    const to = spots.find(fits);
-    if (to) { o.foot = { x: to.x, y: to.y }; moved++; }
+    for (const [dx, dy] of NEARBY) {
+      const to = { x: from.x + dx, y: from.y + dy };
+      if (!fits(to)) continue;
+      o.foot = to; moved++;
+      break;
+    }
   }
   return { hidden: covered, moved };
 }
