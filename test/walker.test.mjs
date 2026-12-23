@@ -60,3 +60,11 @@ test("diagonal speed equals straight speed; frames cycle 1-4", () => {
 });
 
 // Collision (sliding, corners, tunnelling) is tested with the walker in collide.test.mjs.
+
+test("chased he runs at once and keeps running through turns; a weak push still walks", () => {
+  const w = createWalker();
+  assert.equal(w.update(1, 0, 1, 16, true).running, true);
+  assert.equal(w.update(0, 1, 1, 16, true).vy, 160);
+  assert.equal(w.update(0, 1, 0.3, 16, true).running, false);
+  assert.equal(w.update(-1, 0, 1, 16, false).running, false);
+});

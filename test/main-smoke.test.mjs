@@ -63,6 +63,7 @@ async function open() {
   for (const t0 = Date.now(); Date.now() - t0 < 90000 && !__g.city && !__g.problem;) { step(); await new Promise((r) => setTimeout(r, 5)); }
   assert.ok(__g.city || __g.problem, "the city never comes");
   assert.ifError(__g.problem);
+  __g.city.police.report = () => {}; // not about them here: a catch would stop the world (police.test.mjs, police-hud.test.mjs)
   step(3);
   return __g;
 }
@@ -1338,6 +1339,42 @@ test("beside a vehicle that can be taken: in a talk there is no wheel and no get
   driving.leave();
 });
 
+test("into the lake with it: it goes under and is gone, he swims and is back on the shore he drove off from; his next vehicle does not throw him out", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  const { driving, standing } = city, { gl } = __g, { quad } = gl, taxi = VEHICLES.find((v) => v.id === "taxi");
+  const jetty = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []).find((o) => o.type === "jetty");
+  // From somewhere round the lake towards it, until one gets there.
+  const tries = [];
+  for (let r = 4; r < 16; r += 2) for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) tries.push([jetty.x + jetty.width / 2 - dx * r * 32, jetty.y + jetty.height / 2 - dy * r * 32, dx, dy]);
+  let from = null;
+  health.hit(10, true);
+  const { value } = health;
+  for (const [x, y, dx, dy] of tries) {
+    hold(0, 0); if (dip.sinking) break;
+    if (isSolidCell(grid, Math.floor(x / 32), Math.floor(y / 32)) || dip.spot.x === undefined) continue;
+    put(x, y); step(1); if (dip.sinking) { until(() => !dip.sinking, 100); step(2); continue; }
+    driving.enter(taxi, x, y, Math.atan2(dx, -dy), "lake");
+    hold(dx, dy); from = { x, y };
+    if (until(() => dip.sinking, 200)) break;
+    driving.leave();
+  }
+  assert.ok(dip.sinking && !driving.on && health.value <= value - 30, "he never gets to the water");
+  { const { x, y, hx, hy } = driving, l = taxi.length * 0.4; assert.ok(dip.wet(x, y) && (dip.wet(x + hx * l, y + hy * l) || dip.wet(x - hx * l, y - hy * l)), "only its middle was over the water"); }
+  const at = centre(), drawn = [];
+  gl.quad = (...q) => { if (q[5] === taxi.u0) drawn.push(q[10]); quad(...q); };
+  step(3);
+  assert.ok(drawn.some((shade) => shade > 4 && shade < 4.2), "it is not seen going under");
+  step(70); drawn.length = 0; step(2); gl.quad = quad;
+  hold(0, 0); step(2);
+  assert.ok(!dip.sinking && !drawn.some((shade) => shade > 4) && !standing.list.some((t) => t.uid === "lake"));
+  assert.ok(Math.hypot(centre().x - at.x, centre().y - at.y) < 120 && Math.hypot(centre().x - from.x, centre().y - from.y) < 600, "far from where he drove in");
+  assert.ok(!isSolidCell(grid, Math.floor(centre().x / 32), Math.floor(centre().y / 32)));
+  driving.enter(taxi, centre().x, centre().y, 0, "next"); step(3);
+  assert.ok(driving.on);
+  driving.leave();
+});
+
 test("at the wheel he runs somebody over: thrown, his doing in their memory, a thump, the car slower; those who see it coming jump", async () => {
   location.search = "?autostart&drive=taxi&at=60,228";
   ({ city, health, stick, clock, memory, card } = await open());
@@ -1361,6 +1398,12 @@ test("at the wheel he runs somebody over: thrown, his doing in their memory, a t
   }
   hold(0, 0); sfx.play = play;
   assert.ok(over >= 2 && clear >= 2 && heard.filter((n) => n === "kick").length >= over, `${over} under it, ${clear} clear of it`);
+  // His horn for who comes into his way, not at every one; his brakes when he brakes hard.
+  const horns = heard.filter((n) => n === "horn-car").length;
+  assert.ok(horns >= 2 && horns <= 12, `${horns} horns`);
+  heard.length = 0; sfx.play = (name, at) => { heard.push(name); play(name, at); };
+  hold(1, 0); until(() => driving.speed > 180, 200); hold(-1, 0); step(20); sfx.play = play; hold(0, 0);
+  assert.equal(heard.filter((n) => n === "brake").length, 1, `${heard}`);
 });
 
 test("whoever waits at a stop in view is gone when the buseta is beside them: not one that is still coming, nor one across the street", async () => {
@@ -1471,4 +1514,40 @@ test("the street he comes into is named on screen, but not while a panel needs t
   step(2);
   assert.ok(written.includes("Carrera 15"), "told once the place is free");
   home();
+});
+
+test("caught: the box stops the clock and whatever he was at; a tap takes him to the station, at 7:00 and healthy; the page closed keeps the heat", async () => {
+  store.clear();
+  ({ city, health, stick, clock } = await open());
+  ({ me } = city);
+  const { police, policeHud, taking, ride, movies, shopping, station } = city, stopped = [];
+  const spy = (of, name, key) => { const real = of[name].bind(of); of[name] = (...a) => { if (a[0] === 0 || name === "stop") stopped.push(key); return real(...a); }; };
+  spy(taking, "stop", "taking"); spy(ride, "update", "ride"); spy(movies, "update", "movies"); spy(shopping, "update", "shopping");
+  hold(0, 0);
+  police.alarm(2, centre());
+  for (let i = 0; i < 5400 && police.state !== "caught"; i++) step();
+  assert.equal(police.state, "caught");
+  step(2);
+  assert.deepEqual([...new Set(stopped)].sort(), ["movies", "ride", "shopping", "taking"]);
+  const at = clock.ms;
+  step(120);
+  assert.equal(clock.ms, at, "the clock stands");
+  for (const f of paused) f();
+  assert.equal(store.get("ciudad.police"), "2");
+  for (const f of resumed) f();
+  health.hit(30);
+  step(2);
+  const go = policeHud.buttons.find((b) => b.key === "go");
+  tapAt(go.x + go.w / 2, go.y + go.h / 2);
+  step(400);
+  assert.ok(!policeHud.jailing);
+  assert.equal(Math.floor(clock.hour), 7);
+  assert.equal(health.value, health.max);
+  assert.ok(Math.hypot(centre().x - station.x, centre().y - station.y) < 8);
+  police.restore(3);
+  for (const f of paused) f();
+  ({ city } = await open());
+  step(3);
+  assert.deepEqual([city.police.heat, city.police.state], [3, "calm"]);
+  store.clear();
 });

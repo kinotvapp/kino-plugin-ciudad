@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { moodOf } from "../game/moods.mjs";
+import { moodOf, ANGRY_MS } from "../game/moods.mjs";
 import { createMemory } from "../game/memory.mjs";
 
 const HOUR = 60000; // a game hour in clock.ms
@@ -194,6 +194,7 @@ test("happy since 0:00, their own before their partner's", () => {
   assert.deepEqual(told(7, { spouse: 281 }), ["happy:birthday:7", "happy:birthday:281"]);
 });
 
+
 test("their car dented: angry or scared as for a robbery, and told apart from one", () => {
   const { memory, mood, kinds } = setup();
   memory.note(1, "car");
@@ -211,4 +212,15 @@ test("run over by Kino at the wheel, or their car stolen: angry or scared; not w
   const { memory, mood } = setup();
   memory.note(1, "run_over", null, "kino"); memory.note(1, "run_over", null, null);
   assert.deepEqual(mood(), []);
+});
+
+test("having heard Kino was caught, the anger at him lasts half as long", () => {
+  const records = [{ what: "arrested", at: 1000, by: "kino", n: 1 }, { what: "hit", at: 0, by: "kino", n: 1 }];
+  let now = ANGRY_MS / 2 - 1;
+  const memory = { records: () => records, age: (e) => now - e.at };
+  assert.equal(moodOf(1, { memory })[0].kind, "angry");
+  now = ANGRY_MS / 2 + 1;
+  assert.deepEqual(moodOf(1, { memory }).filter((m) => m.kind === "angry"), []);
+  records.shift();
+  assert.equal(moodOf(1, { memory })[0].kind, "angry");
 });

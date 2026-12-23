@@ -1130,5 +1130,13 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     };
   }
 
-  return { freeDays: (who) => self(who).free, goalOf, dayOf, stageAt, askWay, wayOf, outdoors: (who, ms) => !stageAt(who, ms).inside, sayStage, timetable };
+  /** Is an officer within their shift? False for everybody else. */
+  function onDuty(id, ms) { // by id: asked every second of every officer, and who they are is kept here
+    const p = get(id);
+    if (!p.officer) return false;
+    const day = Math.floor(ms / DAY), m = (ms - day * DAY) / MIN, now = shiftOf(p, day), before = shiftOf(p, day - 1);
+    return (!!now && m >= now[0] && m < now[1]) || (!!before && m + NIGHT >= before[0] && m + NIGHT < before[1]);
+  }
+
+  return { onDuty, freeDays: (who) => self(who).free, goalOf, dayOf, stageAt, askWay, wayOf, outdoors: (who, ms) => !stageAt(who, ms).inside, sayStage, timetable };
 }

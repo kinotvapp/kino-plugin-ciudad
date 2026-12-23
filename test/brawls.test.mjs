@@ -522,3 +522,10 @@ test("in the real city, wherever people may stop, and far enough from the lake",
     for (const q of water) assert.ok(Math.hypot(Math.max(q.x - x, 0, x - q.x - 32), Math.max(q.y - y, 0, y - q.y - 32)) >= 40, `by the water at ${x},${y}`);
   }
 });
+
+test("officers are left out of brawls", () => {
+  const w = world();
+  const brawls = createBrawls({ citizens: w.citizens, isAngry: () => true, nerveOf: () => "brave", seed: 1, untouchable: (id) => id === w.p.id });
+  for (let t = 0; t < 2000; t += 10) brawls.update(10, w.kino, w.seen);
+  assert.equal(brawls.active, false);
+});
