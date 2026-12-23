@@ -17,7 +17,7 @@ const CONSTANTS = {
 
 const PLAIN = ["shaderSource", "compileShader", "linkProgram", "bindAttribLocation", "uniform1i", "enable", "disable", "cullFace",
   "frontFace", "clearColor", "clear", "viewport", "enableVertexAttribArray", "vertexAttribPointer", "activeTexture",
-  "texParameteri", "pixelStorei", "generateMipmap", "depthMask", "depthFunc", "blendFunc"];
+  "texParameteri", "pixelStorei", "generateMipmap", "texSubImage2D", "depthMask", "depthFunc", "blendFunc"];
 
 function fakeGL() {
   const gl = { ...CONSTANTS, calls: [], errors: [], gen: 0, lost: false, bound: {} };
