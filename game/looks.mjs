@@ -61,14 +61,16 @@ export const LOOKS = [
   { sex: "f", outfit: "skirt", head: "curly", skin: "tan", hair: "dark brown", top: "white", bottom: "wine" },
   { sex: "m", outfit: "shorts", head: "curly", skin: "dark brown", hair: "brown", top: "green", bottom: "wine" },
 ];
-// Dogs and cats, facing right in the side view: the first of each coat's eleven cells (front stand, step, other step,
-// sit; side the same; back stand, step, other step).
+// Dogs and cats, facing right in the side view. PET_POSES: within a coat's cells, the walking cycle of each view
+// (side, front, back) as first and count, its standing cell, and the sitting cells (front, side).
+export const PET_POSES = { walk: [[0, 7], [7, 4], [11, 4]], stand: [0, 8, 12], sit: [15, 16], cells: 17 };
+// The first cell of each coat.
 export const PETS = {
-  dog: { brown: 224, black: 235, spotted: 246, golden: 257, grey: 268 },
-  cat: { grey: 279, orange: 290, black: 301, spotted: 312, siamese: 323 },
+  dog: { brown: 224, black: 241, spotted: 258, golden: 275, grey: 292 },
+  cat: { grey: 309, orange: 326, black: 343, spotted: 360, siamese: 377 },
 };
 // The sheets' cells (people.png and people-dye.png): PEOPLE_CELL px each, PEOPLE_COLS to a row.
-export const PEOPLE_CELL = 112, PEOPLE_COLS = 21, PEOPLE_ROWS = 16;
+export const PEOPLE_CELL = 112, PEOPLE_COLS = 21, PEOPLE_ROWS = 19;
 // The first of the twenty cells of the person each look is.
 export const BODY = [0, 120, 140, 0, 100, 120, 80, 80, 20, 120, 140, 20, 60, 160, 160, 60, 0, 120, 140, 40, 80, 120, 80, 80, 40, 120, 140, 20, 60, 160, 160, 60, 0, 100, 140, 40, 80, 120, 100, 80, 40, 140, 140, 20, 60, 160, 160, 60, 0, 100, 100, 40, 80, 120, 100, 100, 0, 100, 140, 20];
 // The police on duty (only what the officers of homes.json wear): a look's uniform, and each uniform's cells and dye row.

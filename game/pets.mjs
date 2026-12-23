@@ -2,6 +2,7 @@
 // they went and is never alone on the road; a cat keeps to the sidewalk by its house; a few dogs are nobody's. None
 // appears or vanishes on screen, except a cat that gets over a wall. Twelve at most, their objects made once.
 import { DOORWAY, hash, KIND, POSE } from "./citizens.mjs";
+import { PET_POSES } from "./looks.mjs";
 
 const { SOLID, WALK, CROSS } = KIND;
 const OUT_WITH_DOG = 6; // of ten dog owners in the street; later their routine says (withDog)
@@ -15,13 +16,20 @@ const FRONT = 0, SIDE = 1, BACK = 2;
 const TURN_MS = 300, TURN_BY = 1.4; // a view is held this long, and the other axis must win this clearly: no flicker
 const BARKS = 3, CALM_MS = 5000, STAY_MS = 15000, JUMP = 64; // barks an incident; a dog left alone waits this long, then goes home
 const ON_TOP = 16, STANDS_MS = 200, BACK_AGAIN = 44; // too close to a standing owner; a lost owner is theirs again this near
+// Ground covered in one cycle of the legs; running, the stride grows so that there are CYCLES a second at most (under
+// 30 new drawings at 60 fps). Legs still for STILL_MS: standing, not between two steps.
+const STRIDE = { dog: 14, cat: 10 }, CYCLES = 4, STILL_MS = 120;
 const BORED_MS = 30000, FOLLOW_MS = 8000, FILL_MS = 1000; // a stray's company and its not caring; the longest first fill
 const STRAY_COATS = ["brown", "black", "spotted", "golden", "grey"];
 const bucket = (bx, by) => by * 1024 + bx;
 const len = (x, y) => Math.sqrt(x * x + y * y); // Math.hypot makes garbage in V8
 
-/** Which of its coat's eleven cells a pet shows: front 0-3 (stand, step, other step, sit), side 4-7, back 8-10. */
-export const poseOf = (p) => (p.sit ? (p.view === FRONT ? 3 : 7) : p.view * 4 + p.frame); // nobody sits with their back to us: the side does
+/** Which of its coat's cells a pet shows (PET_POSES): p.gait is where its legs are in their cycle, -1 standing. */
+export function poseOf(p) {
+  if (p.sit) return PET_POSES.sit[p.view === FRONT ? 0 : 1]; // nobody sits with their back to us: the side does
+  const v = p.view === SIDE ? 0 : p.view === FRONT ? 1 : 2, [first, n] = PET_POSES.walk[v];
+  return p.gait < 0 ? PET_POSES.stand[v] : first + (p.gait * n | 0);
+}
 
 // petOf(id): { kind, name, coat: { key } } | null, as on their card. people: homes.json's id -> ["x,y" of the door, unit,
 // spouse]. kinds: the walk grid. strays: where the dogs of nobody live.
@@ -29,7 +37,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   let s = seed >>> 0 || 1;
   const random = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
   const pool = Array.from({ length: max }, () => ({ on: false, x: 0, y: 0, kind: "dog", coat: "brown", name: "", role: "own", owner: -1,
-    view: FRONT, frame: 0, mirror: false, sit: false, t: 0, walked: 0, still: 0, ox: 0, oy: 0, hx: 0, hy: 0, tx: 0, ty: 0, mode: 0, home: null,
+    view: FRONT, gait: -1, went: 0, lx: 0, ly: 0, mirror: false, sit: false, t: 0, walked: 0, still: 0, ox: 0, oy: 0, hx: 0, hy: 0, tx: 0, ty: 0, mode: 0, home: null,
     aside: false, inside: false, turned: 0, barks: 0, calm: 0, alone: 0, cold: 0, fx: 0, fy: 0, bx: 0, by: 0, off: 0, side: 1, lag: 0, trail: new Float32Array(2 * TRAIL), head: 0, len: 0 }));
   const known = new Map(); // id -> its pet, or null: whoIs is not asked twice
   const houses = new Map(); // bucket (a number: nothing is built per frame) -> [{ id, x, y, away }]
@@ -77,7 +85,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   }
 
   function start(p, kind, coat, name, role, x, y) {
-    p.on = true; p.kind = kind; p.coat = coat; p.name = name; p.role = role; p.x = x; p.y = y; p.view = FRONT; p.frame = 0;
+    p.on = true; p.kind = kind; p.coat = coat; p.name = name; p.role = role; p.x = x; p.y = y; p.view = FRONT; p.gait = -1; p.went = -STILL_MS;
     p.mirror = random() < 0.5; p.sit = role !== "own"; p.t = random() * 3000; p.walked = 0; p.still = 0; p.mode = 0; p.head = 0; p.len = 0; p.owner = -1; p.home = null;
     p.turned = -TURN_MS; p.aside = p.inside = false; p.barks = 0; p.calm = 0; p.alone = 0; p.cold = 0;
   }
@@ -90,19 +98,18 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
     p.view = view; p.mirror = mirror; p.turned = clock;
   }
 
-  // Towards (x, y) at `speed`; returns whether it got there. Its legs move by the ground covered.
+  // Towards (x, y) at `speed`; returns whether it got there.
   function go(p, x, y, speed, dt) {
     const dx = x - p.x, dy = y - p.y, left = len(dx, dy), reach = speed * dt / 1000;
     if (left < 0.5) return true;
     const k = Math.min(1, reach / left);
     p.x += dx * k; p.y += dy * k;
     face(p, dx, dy);
-    p.sit = false; p.walked += left * k;
-    p.frame = [1, 0, 2, 0][Math.floor(p.walked / 5) % 4];
+    p.sit = false;
     return k === 1;
   }
 
-  const rest = (p, sit) => { if (sit && !p.sit) p.turned = clock; p.frame = 0; p.sit = sit; };
+  const rest = (p, sit) => { if (sit && !p.sit) p.turned = clock; p.sit = sit; };
   const settled = (p) => p.sit && clock - p.turned < TURN_MS; // just sat down: not up again at once
 
   function bark(p) {
@@ -402,6 +409,16 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
     return true;
   }
 
+  // Its legs move by the ground it covered in this update, however it did.
+  function legs(p, dt) {
+    const moved = len(p.x - p.lx, p.y - p.ly);
+    if (!p.sit && moved > dt / 500) { // over 2 u/s
+      p.went = clock;
+      p.walked = (p.walked + Math.min(moved / STRIDE[p.kind], CYCLES * dt / 1000)) % 1;
+      p.gait = p.walked;
+    } else if (p.sit || clock - p.went >= STILL_MS) p.gait = -1;
+  }
+
   // { kino: { x, y, vx, vy, running }, citizens, view: what is on screen, area: what may be soon, pigeons, car: the one he drives, or null }
   function update(dtMs, { kino, citizens, view, area, pigeons = null, car = null }) {
     clock += dtMs;
@@ -412,7 +429,9 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
     owners(dtMs, citizens, view);
     homesNear(view, area);
     for (const p of pool) {
-      if (!p.on || (car && leap(p, car, dtMs))) continue;
+      if (!p.on) continue;
+      p.lx = p.x; p.ly = p.y;
+      if (car && leap(p, car, dtMs)) { legs(p, dtMs); continue; }
       if (p.role === "own") {
         let o = null;
         for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === p.owner) { o = citizens.at(i); break; }
@@ -429,6 +448,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
       else if (p.role === "cat") cat(p, dtMs, kino, pigeons, view);
       else stray(p, dtMs, kino);
       if (p.on && car) leap(p, car, dtMs); // who has just stepped in
+      legs(p, dtMs);
       // A dog on the move puts up the birds it runs into.
       if (p.on && p.kind === "dog" && !p.sit && pigeons) {
         for (let i = 0; i < pigeons.count; i++) {

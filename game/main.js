@@ -104,6 +104,7 @@ const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const STORAGE_MS = 2000; // the longest the start waits for what was kept
 const START_STATES = 100000; // of the timetable, worked out before the first picture (presence.mjs)
 const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs; the sign over a head, in world units
+const PET_SIZE = { dog: 0.8, cat: 0.6 }; // of a person's picture
 const LEAN = 12, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
 const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
@@ -687,11 +688,13 @@ const play = (() => {
       for (let i = 0; i < queue.length; i++) { // far to near: the later one covers
         const p = queue[i];
         if (p === kinoState) continue; // Kino is in the sprite batch
-        if (p.kind) { // a dog or a cat: in the same batch, at a standing person's height
-          const k = p.kind === "cat" ? 0.36 : 0.48;
-          gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4, contact);
+        if (p.kind) { // a dog or a cat: in the same batch, flat: low as they are, no shadow of theirs reaches far from their paws
+          const small = PET_SIZE[p.kind], own = size * small, k = (p.kind === "cat" ? 0.5 : 0.62) * small;
+          // under the paws: along the animal, which seen from in front or behind is up and down the ground
+          if (p.sit || p.view === 1) gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4);
+          else gl.shadow(p.x, p.y + feet - size * k * 0.35, size * k * 0.6, size * k * 0.85);
           const n = PETS[p.kind][p.coat] + poseOf(p), flip = p.mirror && (p.sit ? p.view !== 0 : p.view === 1);
-          gl.person(p.x, p.y, 4, size, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, flip, LEAN);
+          gl.person(p.x, p.y + feet * (1 - small), 4, own, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, flip);
           continue;
         }
         duty.onDuty = city.onDuty(p.id);
