@@ -4,11 +4,10 @@
 import * as looks from "./looks.mjs";
 import { POSE, walkStep } from "./citizens.mjs";
 
-const CELL = 112;
-// The sheet in cells, for the renderer: the grid of whole cells is at its top and the pieces are packed below. Until
-// looks.mjs says its size, the grid is all of it.
-export const SHEET_COLS = looks.PEOPLE_W ? looks.PEOPLE_W / CELL : looks.PEOPLE_COLS;
-export const SHEET_ROWS = looks.PEOPLE_H ? looks.PEOPLE_H / CELL : looks.PEOPLE_ROWS;
+const CELL = looks.PEOPLE_CELL;
+// The sheet in cells, for the renderer: the grid of whole cells is at its top and the pieces are packed below.
+export const SHEET_COLS = looks.PEOPLE_W / CELL;
+export const SHEET_ROWS = looks.PEOPLE_H / CELL;
 
 /** Where partsOf() writes. */
 export const newParts = () => ({ pose: 0, mirror: false, dye: 0, layers: [0, 1, 2].map(() => ({ x: 0, y: 0, w: 0, h: 0, dx: 0, dy: 0 })) });
@@ -36,9 +35,11 @@ export function partsOf(p, onDuty, out, from = looks) {
     pose = step < 0 ? 40 + d : d * 8 + step;
   }
   out.pose = pose; out.mirror = mirror; out.dye = p.look;
-  const behind = pose !== 60 && d > 2, { layers } = out; // seen from behind, the head is over the torso
+  // The neck is the torso's, and hair hangs over the back and shoulders: the head comes last. But for fists held up before
+  // the face, seen from the front.
+  const fists = pose >= 45 && pose < 60 && d < 3 && p.pose !== POSE.HURT, { layers } = out;
   lay(layers[0], from.PARTS, wear[0] + pose, 0, 0, mirror);
-  lay(layers[behind ? 1 : 2], from.PARTS, wear[1] + pose, 0, 0, mirror);
-  lay(layers[behind ? 2 : 1], from.PARTS, wear[2] + from.HEAD_PIECE[pose], from.HEAD_AT[pose * 2], from.HEAD_AT[pose * 2 + 1], mirror);
+  lay(layers[fists ? 2 : 1], from.PARTS, wear[1] + pose, 0, 0, mirror);
+  lay(layers[fists ? 1 : 2], from.PARTS, wear[2] + from.HEAD_PIECE[pose], from.HEAD_AT[pose * 2], from.HEAD_AT[pose * 2 + 1], mirror);
   return out;
 }

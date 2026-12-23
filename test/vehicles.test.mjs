@@ -1,4 +1,4 @@
-import { BODY, DYES, LOOKS, PETS, PET_POSES, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, UNIFORMS } from "../game/looks.mjs";
+import { BODY, DYES, LOOKS, PETS, PET_POSES, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, PEOPLE_W, PEOPLE_H, UNIFORMS, WEAR } from "../game/looks.mjs";
 import { poseOf } from "../game/pets.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -92,23 +92,11 @@ function assertCell(img, cx, cy, label, size = 64) {
   assert.ok(top > 0 && left > 0 && right < size - 1, `${label} touches a border`);
 }
 
-test("people.png holds twenty-six cells a person, walking and fighting", () => {
-  const img = decode("people.png");
-  assert.deepEqual([img.w, img.h], [PEOPLE_COLS * PEOPLE_CELL, PEOPLE_ROWS * PEOPLE_CELL]);
-  for (let i = 0; i < 9 * 26; i++) assertPerson(img, i, `person cell ${i}`);
-});
-
-test("every look is one of nine persons, in colours of its own; the dye covers nothing outside them", () => {
+test("people.png is the cells and, under them, the pieces; dye only where there is a figure", () => {
   const img = decode("people.png"), dye = decode("people-dye.png");
+  assert.deepEqual([img.w, img.h], [PEOPLE_W, PEOPLE_H]);
+  assert.equal(PEOPLE_W, PEOPLE_COLS * PEOPLE_CELL);
   assert.deepEqual([dye.w, dye.h], [img.w, img.h]);
-  assert.equal(BODY.length, LOOKS.length);
-  assert.deepEqual([...new Set(BODY)].sort((a, b) => a - b), [0, 26, 52, 78, 104, 130, 156, 182, 208]);
-  assert.equal(new Set(BODY.map((first, look) => `${first} ${DYES.slice(look * 16, look * 16 + 16)}`)).size, LOOKS.length);
-  assert.equal(DYES.length, (LOOKS.length + UNIFORMS.length) * 16);
-  LOOKS.forEach((l, look) => { // the alpha tells the shader which colours are very light (make_citizens.py lightness())
-    const [skin, top] = [DYES[look * 16 + 3], DYES[look * 16 + 11]];
-    assert.ok(skin === 0 && (l.top === "white" ? top === 255 : l.top === "yellow" ? top > 0 && top < 255 : top === 0), `look ${look}: ${l.top} ${top}`);
-  });
   for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
     if (img.at(x, y)) continue;
     const c = dye.rgb(x, y);
@@ -116,29 +104,19 @@ test("every look is one of nine persons, in colours of its own; the dye covers n
   }
 });
 
-const assertPerson = (img, i, label) => assertCell(img, i % PEOPLE_COLS, Math.floor(i / PEOPLE_COLS), label, PEOPLE_CELL);
-
-// How far aside of cell `stand` the upper body (top 60 %) of the figure in cell i is, in px.
-function aside(img, stand, i) {
-  const upper = (n) => {
-    const at = (x, y) => img.at((n % PEOPLE_COLS) * PEOPLE_CELL + x, Math.floor(n / PEOPLE_COLS) * PEOPLE_CELL + y) >= 128, solid = [];
-    for (let y = 0; y < PEOPLE_CELL; y++) for (let x = 0; x < PEOPLE_CELL; x++) if (at(x, y)) solid.push([x, y]);
-    const top = solid[0][1], end = solid.at(-1)[1] + 1;
-    return solid.filter(([, y]) => y < top + (end - top) * 0.6);
-  };
-  const body = new Set(upper(stand).map(([x, y]) => y * PEOPLE_CELL + x)), px = upper(i);
-  const overlap = (s) => px.filter(([x, y]) => body.has(y * PEOPLE_CELL + x + s)).length;
-  return [-4, -3, -2, -1, 0, 1, 2, 3, 4].reduce((a, b) => (overlap(b) > overlap(a) ? b : a), 0);
-}
-
-test("a citizen's head and chest keep their place as they step", () => {
-  const img = decode("people.png");
-  for (let i = 0; i < 9 * 26; i += i % 26 === 8 ? 18 : 2) {
-    assertPerson(img, i, `walking cell ${i}`);
-    assertPerson(img, i + 1, `walking cell ${i + 1}`);
-    assert.ok(Math.abs(aside(img, i, i + 1)) <= 2, `cell ${i + 1}: ${aside(img, i, i + 1)} px aside`);
-  }
+test("every look is drawn in parts, in clothes or colours of its own", () => {
+  assert.equal(BODY.length, LOOKS.length);
+  assert.equal(WEAR.length, LOOKS.length);
+  assert.ok(WEAR.every((w) => w.length === 3));
+  assert.equal(new Set(WEAR.map((w, look) => `${w} ${DYES.slice(look * 16, look * 16 + 16)}`)).size, LOOKS.length);
+  assert.equal(DYES.length, (LOOKS.length + UNIFORMS.length) * 16);
+  LOOKS.forEach((l, look) => { // the alpha tells the shader which colours are very light (make_citizens.py lightness())
+    const [skin, top] = [DYES[look * 16 + 3], DYES[look * 16 + 11]];
+    assert.ok(skin === 0 && (l.top === "white" ? top === 255 : l.top === "yellow" ? top > 0 && top < 255 : top === 0), `look ${look}: ${l.top} ${top}`);
+  });
 });
+
+const assertPerson = (img, i, label) => assertCell(img, i % PEOPLE_COLS, Math.floor(i / PEOPLE_COLS), label, PEOPLE_CELL);
 
 test("six 32 px pigeon cells, filled and off their borders", () => {
   assert.equal(PIGEON.length, 6);
@@ -197,7 +175,7 @@ test("dogs and cats: five coats each, seventeen cells a coat, in people.png afte
   const img = decode("people.png"), used = new Set();
   for (const [kind, coats] of Object.entries(PETS)) for (const [name, first] of Object.entries(coats)) for (let k = 0; k < PET_POSES.cells; k++) {
     const i = first + k;
-    assert.ok(i >= 286 && i < 456 && i < PEOPLE_COLS * PEOPLE_ROWS, `${kind} ${name} ${k} at ${i}`);
+    assert.ok(i >= 52 && i < 222 && i < PEOPLE_COLS * PEOPLE_ROWS, `${kind} ${name} ${k} at ${i}`);
     used.add(i);
     // the lowest paw of a walking one comes and goes a little above the line
     const { top, bottom, left, right } = box(img, i), slack = PET_POSES.sit.includes(k) ? 1 : 12;
