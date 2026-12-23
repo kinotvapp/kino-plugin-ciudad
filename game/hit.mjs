@@ -1,5 +1,5 @@
 // Car hits on Kino: oriented-box overlap, damage, knockback, getting unpinned, and where to respawn. Pure.
-import { moveBox, isSolidCell } from './collide.mjs';
+import { boxSolid, moveBox, isSolidCell } from './collide.mjs';
 
 export const HIT_MIN_SPEED = 20;
 const KIND_FACTOR = { car: 1, moto: 0.6, heavy: 1.5 };
@@ -65,6 +65,20 @@ export function offFeet(car, box, by) {
   let near = 0, far = by;
   for (let k = 0; k < 8; k++) { const d = (near + far) / 2; feet.y = box.y - d; if (carOverlaps(car, feet)) near = d; else far = d; }
   return far;
+}
+
+const LIE_W = 15, LIE_H = 8; // from the middle of who lies there to where he walks round them: beside, and before or behind
+/** Moves the box, `most` at most, out of who lies on the ground, so that he goes round them. With no room on either side of them he steps over. */
+export function offBody(p, box, grid, most) {
+  const dx = box.x + box.w / 2 - p.x, dy = box.y + box.h / 2 - p.y, d = Math.hypot(dx / LIE_W, dy / LIE_H);
+  if (d >= 1) return;
+  probe.w = box.w; probe.h = box.h; probe.y = p.y - box.h / 2;
+  probe.x = p.x - LIE_W - box.w / 2;
+  const west = boxSolid(grid, probe);
+  probe.x = p.x + LIE_W - box.w / 2;
+  if (west && boxSolid(grid, probe)) return;
+  const ux = d ? dx / d - dx : 0, uy = d ? dy / d - dy : LIE_H, k = Math.min(1, most / Math.hypot(ux, uy));
+  moveBox(box, ux * k, uy * k, grid);
 }
 
 /** Puts the box at the centre of the nearest non-solid cell where isClear(c, r) holds, ring by ring. */

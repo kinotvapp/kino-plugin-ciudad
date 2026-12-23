@@ -1991,3 +1991,26 @@ test("a seller of the street cries as Kino walks up, in their own voice; he buys
   assert.ok(written.some((s) => thanks.includes(s)), "not painted over the panel");
   store.clear();
 });
+
+test("who lies on the ground is walked round, not over, and covers him when nearer the camera", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens } = city);
+  here();
+  city.fight.reset();
+  const p = faceOff(-20, 0), { gl } = __g, { hero, person } = gl, order = [];
+  p.pose = POSE.DOWN; p.energy = 0;
+  let least = Infinity;
+  hold(-1, 0.05);
+  for (let i = 0; i < 90; i++) { step(); const c = centre(); least = Math.min(least, Math.hypot((c.x - p.x) / 15, (c.y - p.y) / 8)); }
+  hold(0, 0);
+  assert.equal(p.pose, POSE.DOWN);
+  assert.ok(least > 0.99, `over them: ${least}`);
+  assert.ok(centre().x < p.x - 10, "they stop him for good");
+  gl.hero = (...a) => { order.push("kino"); hero(...a); };
+  gl.person = (...a) => { if (Math.abs(a[0] - p.x) < 0.1 && Math.abs(a[1] - p.y) < 0.1) order.push("them"); person(...a); };
+  for (const [dy, want] of [[-9, "kino,them"], [9, "them,kino"]]) {
+    put(p.x, p.y + dy); step(); order.length = 0; step();
+    assert.equal(order.join(), want, `${dy}`);
+  }
+  gl.hero = hero; gl.person = person;
+});
