@@ -9,7 +9,10 @@ import { limitOf } from "../game/fight.mjs";
 import { KINO_SIZE } from "../game/camera.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { PHRASES } from "../game/fight-talk.mjs";
-import { pesos } from "../game/prices.mjs";
+import { PHRASES as CRIES } from "../game/hawkers.mjs";
+import { isOpen, pesos } from "../game/prices.mjs";
+import { attendant } from "../game/shopping.mjs";
+import { dirIndex } from "../game/walker.mjs";
 import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
@@ -1915,4 +1918,51 @@ test("the voices go on once a drawn frame with the time gone by, however many st
   step();
   assert.ok(got.length && got.every((ms) => ms < 20), `${got}`);
   voices.update = update;
+});
+
+test("a seller of the street cries as Kino walks up, in their own voice; he buys, and is thanked", async () => {
+  store.clear();
+  store.set("ciudad.clock", JSON.stringify({ v: 1, ms: 8 * DAY + 12 * 3600 * 1000 / 60 })); // a Tuesday at noon
+  ({ city, health, stick, clock, memory, card } = await open());
+  here(); knowAll();
+  const { hawkers, shopping } = city, cries = Object.values(CRIES).flat().map((p) => p.en);
+  // The first open stall where, once the city is filled, somebody is serving.
+  let stall = null, at = null;
+  for (const s of hawkers.stalls) {
+    if (!isOpen("stall", s.place.sells, clock.minuteOfDay) || !s.place.buyers[0]) continue;
+    at = s.place.buyers[0];
+    put(at.x, at.y); step(); // the eye is there: the streets are filled as after a fast travel
+    const { x, y, w, h } = __g.cam, area = { x: x - w, y: y - h, w: 2 * w, h: 2 * h };
+    city.presence.clear(clock.ms, at.x, at.y, 20000); city.presence.fill(area, area); citizens.fill(area); step(3);
+    if (attendant(citizens, s.place.seller)) { stall = s; break; }
+  }
+  assert.ok(stall, "nobody serves at any stall");
+  const heard = listen(), { seller } = stall.place;
+  written.length = 0;
+  put(at.x, at.y + 80);
+  hold(0, -1);
+  assert.ok(until(() => heard.some((h) => h.as === "call"), 60), "no cry");
+  hold(0, 0);
+  const cry = heard.find((h) => h.as === "call"), who = attendant(citizens, seller);
+  assert.ok(cries.includes(cry.text), cry.text);
+  assert.deepEqual([cry.who.id, cry.who.sex, cry.mood], [who.id, city.people.who(who.id).sex, "happy"]);
+  step(2);
+  assert.ok(written.includes(cry.text), "not painted");
+  assert.equal(who.dir, dirIndex(centre().x - who.x, centre().y - who.y), "their back to him");
+  put(at.x, at.y);
+  step(200);
+  assert.equal(shopping.at, stall.place);
+  tapAt(__g.view.viewW - 46, __g.view.viewH - 46 - 76);
+  step(2);
+  assert.ok(shopping.busy, "no panel");
+  written.length = 0;
+  heard.length = 0;
+  const { viewW, viewH } = __g.view, had = city.people.money.wallet.balance;
+  tapAt((viewW + Math.min(580, viewW - 16)) / 2 - 8 - 46, viewH / 2); // the price of the only row
+  step(2);
+  assert.ok(city.people.money.wallet.balance < had, "not bought");
+  const thanks = CRIES.thanks.map((p) => p.en);
+  assert.ok(heard.some((h) => thanks.includes(h.text) && h.who.id === who.id), JSON.stringify(heard));
+  assert.ok(written.some((s) => thanks.includes(s)), "not painted over the panel");
+  store.clear();
 });

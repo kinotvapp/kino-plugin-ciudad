@@ -2,8 +2,9 @@
 // (draw takes the #ui context); nothing is allocated after createFightTalk.
 import { createBubbles } from "./bubbles.mjs";
 import { KINO_SIZE } from "./camera.mjs";
-import { DOORWAY, POSE, hash, random } from "./citizens.mjs";
+import { DOORWAY, POSE, hash } from "./citizens.mjs";
 import { toView } from "./fight-hud.mjs";
+import { createRounds } from "./rounds.mjs";
 
 export const MOST = 2; // bubbles at once
 const SHOWN_MS = 1800, QUIET_MS = 2500, EVERY = 3; // QUIET_MS, EVERY: of a foe's replies
@@ -63,24 +64,11 @@ export const PHRASES = {
 /** words: { help, dare, reply, give_up }, each a list of strings in the player's language. placer: a createBubbles shared with others. */
 export function createFightTalk({ words, seed = 1, placer = null }) {
   const dice = { rng: hash(seed, 0, 16) || 1 };
-  const rounds = {}; // of each group: the order of this round, how far into it, the last said
-  for (const k in words) rounds[k] = { order: words[k].map((_, i) => i), next: words[k].length, last: -1 };
+  const pick = createRounds(words, dice);
   const said = Array.from({ length: MOST }, () => ({ on: false, id: -1, x: 0, y: 0, t: 0, text: "", w: 0 }));
   const bubbles = placer ?? createBubbles(MOST), at = { x: 0, y: 0 };
   // The foe's last words: whose, how long ago and how many blows since.
   let id = -1, quiet = 0, blows = 0;
-
-  // The next of a shuffled round: none twice until all are said, and a new round does not start with the last of the old one.
-  function pick(group) {
-    const r = rounds[group], { order } = r, n = order.length;
-    if (r.next === n) {
-      for (let i = n - 1; i > 0; i--) { const j = random(dice) % (i + 1), v = order[i]; order[i] = order[j]; order[j] = v; }
-      if (n > 1 && order[0] === r.last) { const j = 1 + random(dice) % (n - 1); order[0] = order[j]; order[j] = r.last; }
-      r.next = 0;
-    }
-    r.last = order[r.next++];
-    return words[group][r.last];
-  }
 
   const slotOf = (who) => { for (let i = 0; i < MOST; i++) if (said[i].on && said[i].id === who) return said[i]; return null; };
 
