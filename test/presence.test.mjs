@@ -20,8 +20,9 @@ const indoors = (what, place, from, to) => stage(what, place, from, to, { inside
 const walk = (start, place, from, more = {}) => stage("way", place, from, from + Math.ceil((Math.abs(start.x - place.x) + Math.abs(start.y - place.y)) / 80), { start, for: { what: "work", place }, ...more });
 
 // days: id -> stages; the first and the last go on for ever. known(id): is their day worked out? Kino's camera looks at column `cam`.
-function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [], stalls = [], doors = [], bus, coming, riders, looks = () => 0 } = {}) {
+function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [], stalls = [], doors = [], bus, coming, riders, looks = () => 0, walk: paved = [] } = {}) {
   const kinds = Uint8Array.from(GROUND);
+  for (const i of paved) kinds[i] = WALK;
   for (const c of cross) kinds[5 * COLS + c] = kinds[5 * COLS + c + 1] = KIND.CROSS; // and under it the lane beside the houses across
   if (cross.length) for (let c = 0; c < COLS; c++) kinds[6 * COLS + c] = WALK;
   const ways = createWays({ cols: COLS, rows: ROWS, kinds, stops: [] }), citizens = createCitizens({ cols: COLS, rows: ROWS, kinds, next: ways.nextCell, perSector: 3, fills: (id) => presence.fills(id), mayCross });
@@ -294,6 +295,21 @@ test("doors that close before somebody is in: they turn round and wait for the n
   assert.ok(p && p.move === 0 && Math.floor(p.y / 32) === 4 && !p.leaving, "in through closed doors");
   b.doors = true;
   assert.ok(g.run(5000, () => !g.find(1)) > 0);
+});
+
+test("out of the bus onto a platform full of people: by the walls behind it, and one after the other", () => {
+  const l = line(), days = {}, wide = [], until = (day) => day[3].to;
+  for (let i = 0; i < 6; i++) days[i + 1] = l.day(20 + i, -60, 5); // six come by bus
+  for (let i = 0; i < 6; i++) days[i + 11] = [stage("stop", { kind: "station", name: null, x: l.there.x, y: l.there.y }, -5, 900, { start: { kind: "station", name: null, x: l.there.x, y: l.there.y }, ride: l.back, for: { what: "work" } }), indoors("home", house(90), 900, 1e6)];
+  for (let c = 138; c < 148; c++) wide.push(3 * COLS + c); // the pavement is two cells wide there
+  const g = world(days, { riders: l.riders, w: 900, cam: 143, walk: wide }), b = l.bus(l.ride);
+  g.presence.warm(g.ms, 0, 0); g.citizens.update(20, FAR, g.area, g.view); g.presence.fill(g.area, g.view);
+  assert.equal(g.people.filter((p) => p.id > 10).length, 6, "the platform is not full");
+  g.run(Math.max(...[1, 2, 3, 4, 5, 6].map((id) => until(days[id]))) - g.ms + 1000);
+  b.x = l.there.x; b.next = l.there; b.doors = true;
+  const out = new Set();
+  g.run(6500, () => { for (const p of g.people) if (p.id < 10) out.add(p.id); });
+  assert.equal(out.size, 6);
 });
 
 test("a bus that is early: they get out of it there and then, though the timetable has them on it still and their way has yet to be found", () => {

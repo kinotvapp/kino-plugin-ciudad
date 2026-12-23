@@ -87,7 +87,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   function live(r, at) {
     const s = routines.stageAt(whoOf(r), at), waits = r.s?.what === "stop" && s.what === "bus" ? r.stop : null, { waited } = r;
     r.s = s.simple ? null : s;
-    r.way = r.ask = r.back = null; r.at = at; r.tries = 0; r.waited = 0; r.ahead = 0; r.stop = waits; if (waits) r.waited = waited; // the same place at the stop
+    r.way = r.ask = r.back = null; r.at = at; r.tries = 0; r.waited = 0; r.ahead = 0; r.due = 0; r.stop = waits; if (waits) r.waited = waited; // the same place at the stop
     if (!r.s) return;
     r.since = 0;
     [r.range, r.rest] = about(s);
@@ -190,11 +190,14 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     r.on = null;
     if (s) live(r, Math.max(r.at, s.to));
   }
+  // Where somebody can step out: on the platform, by the way out first, else on the pavement along it.
+  function landing(stop) {
+    for (const side of [0, -tile, tile]) { const q = riders.spots(stop).findLast((o) => citizens.room(o.x, o.y + side)); if (q) return { x: q.x, y: q.y + side }; }
+    return null;
+  }
   function getOut(r, area, view) {
-    const { off: ride, to } = r.s, b = riders.opensAt(ride);
-    if (!b || !turn(b, 0)) return;
-    const cell = riders.spots(ride.off).findLast((q) => citizens.room(q.x, q.y)); // by the way out
-    if (!cell || !place(r, cell.x, cell.y, area, view, riders.door(b, ride.off, cell.x, cell.y))) return;
+    const { off: ride, to } = r.s, b = riders.opensAt(ride), cell = b && landing(ride.off);
+    if (!cell || !turn(b, 0) || !place(r, cell.x, cell.y, area, view, riders.door(b, ride.off, cell.x, cell.y))) return;
     r.at = to - r.way.length * UNIT_MS; // the bus may have been early: they keep what it has gained them
     citizens.send(r.p, r.way);
   }
@@ -323,7 +326,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (!r.lies) at = walks(r.s) ? ways.alongWay(r.way, r.way.length - left(r), spot) : r.s.place;
       if (!inside(area, at.x, at.y)) continue;
       r.far = fromMiddle(view, at.x, at.y);
-      r.held = !r.lies && walks(r.s) && r.at - r.s.from < AT_THE_DOOR && inside(view, r.s.start.x, r.s.start.y) && (r.s.off ? now - r.at < STATION_MS : now - r.at < WAIT_OUT && !!doorOf(r.s.start));
+      r.held = !r.lies && walks(r.s) && r.at - r.s.from < AT_THE_DOOR && inside(view, r.s.start.x, r.s.start.y) && (r.s.off ? now - (r.due ||= now) < STATION_MS : now - r.at < WAIT_OUT && !!doorOf(r.s.start));
       due.push(r);
     }
     due.sort(nearest);
@@ -432,7 +435,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
 
   // ---- Who is near
-  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, beside: 0, range: 0, rest: 0, stray: false, dog: false, stop: null, on: null, summoned: false }; lives.set(id, r); records.push(r); return r; }
+  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, beside: 0, range: 0, rest: 0, stray: false, dog: false, stop: null, on: null, due: 0, summoned: false }; lives.set(id, r); records.push(r); return r; }
   // From the end of the list to its beginning while going through it: the last one takes the place of whoever goes.
   function forget(r) { lives.delete(r.id); records[records.indexOf(r)] = records.at(-1); records.pop(); }
   // The timetable is asked with squares as high as the area, side by side.
