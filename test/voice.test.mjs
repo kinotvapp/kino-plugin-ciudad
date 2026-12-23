@@ -227,6 +227,19 @@ test("a long frame skips what it missed, never several at once", () => {
   assert.equal(heard.length, n); assert.equal(v.talking(3), false);
 });
 
+test("who is hushed, or gives the place to another or to their own new words, fades out at once; who ends does not", () => {
+  const sounds = [], { v, run } = stage({ play: (d) => { const s = { d, stops: 0, stop() { s.stops++; } }; sounds.push(s); return s; } }), last = () => sounds.at(-1).stops;
+  v.say(LONG, man); run(200); assert.equal(last(), 0);
+  v.hush(3); assert.equal(last(), 1);
+  v.say(LONG, man); run(200); v.say("No.", man); assert.equal(last(), 1, "their own new words");
+  v.hushAll(); v.say(LONG, man); run(200); v.hushAll(); assert.equal(last(), 1);
+  v.say(LONG, man); run(200); const his = sounds.at(-1); v.say(LONG, woman); v.say(LONG, KINO); assert.equal(his.stops, 1, "the third");
+  v.hushAll(); v.say(6, man); run(200); v.say(LONG, woman, "angry", null, { as: "fight" }); assert.equal(last(), 1, "a murmur");
+  v.hushAll(); const from = sounds.length; v.say("No, vecino.", man); run(3000);
+  assert.ok(sounds.length > from && sounds.slice(from).every((s) => !s.stops));
+  for (const play of [() => {}, () => null]) { const quiet = stage({ play }); quiet.v.say(LONG, man); quiet.run(200); quiet.v.hush(3); quiet.v.hushAll(); }
+});
+
 test("nothing to pronounce: not said, and whoever speaks goes on", () => {
   const { v } = stage();
   v.say(LONG, man); v.say(LONG, woman);

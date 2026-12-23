@@ -357,7 +357,7 @@ const WARM = "¡Gracias, señor! ¿Usted trabaja en el centro, por la calle ocho
 const RANK = { talk: 3, fight: 2, call: 1, murmur: 0 };
 
 /**
- * play(samples, o): sfx.playSamples. now: a clock in ms, else the sum of what update(dt) is given. max: how many at once.
+ * play(samples, o): sfx.playSamples; what it gives is kept to be stopped, if it can be. now: a clock in ms, else the sum of what update(dt) is given. max: how many at once.
  *
  * say(text, who, mood, place, { as, after, ms }) -> whether it will be heard. It starts at the next update.
  *   text: a string, or a number: a murmur of that many syllables, another each time.
@@ -375,7 +375,8 @@ export function createVoices({ play, now, max = 2 }) {
   let clock = 0, turn = 0, warm = null;
   const time = now || (() => clock);
   const where = (id) => speakers.findIndex((s) => s.id === id);
-  const hush = (id) => { const k = where(id); if (k >= 0) speakers.splice(k, 1); };
+  const quit = (k) => { for (const sound of speakers.splice(k, 1)[0].sounds) sound?.stop?.(); };
+  const hush = (id) => { const k = where(id); if (k >= 0) quit(k); };
   return {
     say(text, who, mood = "calm", place = null, { as = "talk", after = null, ms = Infinity } = {}) {
       const murmur = typeof text === "number", rank = murmur ? RANK.murmur : RANK[as];
@@ -384,7 +385,7 @@ export function createVoices({ play, now, max = 2 }) {
       const plan = planPhrase(text, who.voice || voiceOf(who), mood, murmur ? ++turn : 0).filter((e, k) => !k || (e.at + e.secs) * 1000 <= ms);
       if (!plan.length) return false; // nothing to pronounce
       if (!murmur) {
-        for (let k = speakers.length - 1; k >= 0; k--) if (speakers[k].rank === RANK.murmur) speakers.splice(k, 1);
+        for (let k = speakers.length - 1; k >= 0; k--) if (speakers[k].rank === RANK.murmur) quit(k);
         if (speakers.length >= max) {
           let out = null;
           for (const s of speakers) if (s.id !== after && (!out || s.rank < out.rank)) out = s;
@@ -393,12 +394,12 @@ export function createVoices({ play, now, max = 2 }) {
         }
       }
       const end = plan.at(-1);
-      speakers.push({ id: who.id, rank, breaths: breathsOf(plan), next: 0, end: end.at + end.secs, start: -1, place, after });
+      speakers.push({ id: who.id, rank, breaths: breathsOf(plan), next: 0, end: end.at + end.secs, start: -1, place, after, sounds: [] }); // sounds: what play gave for the last two breaths, one sounding and one about to
       return true;
     },
-    /** No more syllables of that one; the one sounding ends by itself. */
+    /** That one stops: what is sounding fades out, if play gives { stop() }. */
     hush,
-    hushAll() { speakers.length = 0; },
+    hushAll() { while (speakers.length) quit(0); },
     /** Whether that one speaks, or waits to. */
     talking: (id) => where(id) >= 0,
     /** Every frame, dt in ms. It makes one syllable at most, of what somebody says next; what a long frame missed is not said. */
@@ -423,7 +424,8 @@ export function createVoices({ play, now, max = 2 }) {
         o.gain = b.gain * (from ? from.gain : 1);
         if (o.gain <= 0) continue;
         o.pan0 = o.pan1 = from ? from.pan : 0; o.delay = Math.max(0, b.at - t);
-        play(b.samples, o);
+        s.sounds.push(play(b.samples, o));
+        if (s.sounds.length > 2) s.sounds.shift();
       }
     },
   };
