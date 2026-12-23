@@ -66,7 +66,7 @@ void main() {
   gl_FragColor = vec4(vColor * mix(pool * pool, cone, vUv.z), 1.0);
 }`;
 
-/** Returns { available, setAtlas, setSprites, setPeople, setHero, upload, resize, setCamera, sprite, quad, person, hero, shadow, ambient,
+/** Returns { available, setAtlas, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero, shadow, ambient,
  *  light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
@@ -96,14 +96,14 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1;
   let night = null, nightFailed = false; // night: { prog, vs, fs, uVP, vb, tex, fb, w, h }
   const entries = new Map(); // chunk -> { vb, ib, count }
-  let atlasImg = null, sheetImg = null, cols = 1, rows = 1, chunks = [];
+  let atlasImg = null, sheetImg = null, cols = 1, rows = 1, chunks = [], step = 0;
   let peopleImg = null, peopleCols = 1, peopleRows = 1;
   let vw = canvas.width || 1, vh = canvas.height || 1, aspect = vw / vh;
   let camX = 0, camY = 0, camZ = 333, fov = Math.PI / 3, eyeUp = 0, dirty = true;
   let split = -1; // sprites queued before the frame's first person() or shadow(): ground marks, drawn under them
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
 
-  const out = { available: false, stats, setAtlas, setSprites, setPeople, setHero, upload, resize, setCamera, sprite, quad, person, hero: putHero, shadow, ambient, light, draw, destroy };
+  const out = { available: false, stats, setAtlas, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, shadow, ambient, light, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -222,6 +222,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     chunks = list;
     if (ready()) makeChunks();
   }
+  // Which chunks with a `phase` are drawn; those without one always are.
+  function phase(n) { step = n; }
   function resize(cssW, cssH, scale = 1) {
     vw = Math.max(1, Math.round(cssW * scale)); vh = Math.max(1, Math.round(cssH * scale));
     canvas.width = vw; canvas.height = vh;
@@ -406,7 +408,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const n = visibleChunks(chunks, rect, vis);
     for (let i = 0; i < n; i++) {
       const e = entries.get(vis[i]);
-      if (!e || !e.count) continue;
+      if (!e || !e.count || (vis[i].phase !== undefined && vis[i].phase !== step)) continue;
       gl.bindBuffer(gl.ARRAY_BUFFER, e.vb);
       pointers();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e.ib);

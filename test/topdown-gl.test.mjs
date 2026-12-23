@@ -693,3 +693,15 @@ test("the hero's texture comes back after a context loss", () => {
   assert.equal(gl.since(n, "drawElements").at(-1).args[1], 6);
   assert.deepEqual(gl.errors, []);
 });
+
+test("phase: of the chunks of a moving picture only the current one is drawn, the others always", () => {
+  const { gl, td } = setup(), at = { x0: 1000, y0: 1000, x1: 1040, y1: 1040, z: 16, uv: UV };
+  td.upload(buildChunks({ cols: 64, rows: 64, tile: 32, floorH: 16, chunk: 16, groundAt: () => UV, buildingAt: () => null, decals: [0, 1, 2].map((phase) => ({ ...at, phase })) }));
+  td.setCamera(...CENTRE, FOV);
+  for (const n of [0, 2, 1]) {
+    td.phase(n);
+    td.draw();
+    assert.equal(td.stats.drawCalls, 5, `phase ${n}`);
+  }
+  assert.deepEqual(gl.errors, []);
+});

@@ -10,6 +10,7 @@ const atlas = {
   zinc: uv("zinc"), slab: uv("slab"), chalk: uv("chalk"), props: { dark: uv("dark") },
   covers: { earth: uv("dirt"), stairs: uv("stairs"), cement: uv("cement"), asphalt: uv("road"), sidewalk: uv("walk") },
   patios: { grass: uv("grass"), tile: uv("tile"), earth: uv("earth"), asphalt: uv("asphalt"), soil: uv("soil") },
+  groundAt: (id, c, r) => { const u0 = id * 1000 + (c % 4) * 100, v0 = (r % 4) * 100; return { u0, v0, u1: u0 + 64, v1: v0 + 64 }; },
 };
 const cell = (u0) => ({ u0, v0: 0, u1: u0 + 120, v1: 60 });
 const PROPS = {
@@ -80,12 +81,20 @@ test("patio and court are flat decals near the ground, the lines above the court
 });
 
 test("asphalt and soil patios; a stripe is a white decal just above them", () => {
-  const s = scene(obj("patio", 0, 0, 64, 64, { surface: "asphalt" }), obj("patio", 64, 0, 64, 64, { surface: "soil" }), obj("stripe", 10, 8, 2, 40));
+  const s = scene(obj("patio", 0, 0, 32, 32, { surface: "asphalt" }), obj("patio", 64, 0, 64, 64, { surface: "soil" }), obj("stripe", 10, 8, 2, 40));
   const [a, b, line] = s.decals;
-  assert.deepEqual([a.uv, b.uv], [atlas.patios.asphalt, atlas.patios.soil]);
+  assert.deepEqual([a.uv, b.uv], [atlas.groundAt(0, 0, 0), atlas.patios.soil]);
   assert.deepEqual([...rect(line), line.uv], [10, 8, 12, 48, atlas.line]);
   assert.ok(line.z > a.z && line.z < 2);
   assert.deepEqual(s.solids, []);
+});
+
+test("a patio or a cover of the ground itself is cut along the grid, each piece the ground of its cell", () => {
+  const s = scene(obj("patio", 16, 0, 32, 32, { surface: "grass" }), obj("cover", 160, 32, 32, 64, { surface: "sidewalk" }));
+  const [a, b, c, d] = s.decals, left = atlas.groundAt(2, 0, 0), right = atlas.groundAt(2, 1, 0), mid = (q) => (q.u0 + q.u1) / 2;
+  assert.deepEqual([rect(a), rect(b)], [[16, 0, 32, 32], [32, 0, 48, 32]]);
+  assert.deepEqual([a.uv, b.uv], [{ ...left, u0: mid(left) }, { ...right, u1: mid(right) }]);
+  assert.deepEqual([c.uv, d.uv], [atlas.groundAt(1, 5, 1), atlas.groundAt(1, 5, 2)]);
 });
 
 test("booth: a 24 high box with its own top and side, and a solid", () => {
@@ -275,9 +284,9 @@ test("cover: its surface tiled per cell between the ground and the paths, the wa
 test("a deck cover is a bridge deck: at jetty height, with the water cut out exactly under it", () => {
   const D = { x: 576, y: 640, w: 96, h: 64 };
   const s = scene(obj("cover", D.x, D.y, D.w, D.h, { surface: "asphalt", deck: true }), STREAM), open = scene(STREAM).water;
-  const deck = s.decals.filter((d) => d.uv === atlas.covers.asphalt);
+  const deck = s.decals.filter((d) => d.z === 0.85);
   assert.equal(deck.length, 6);
-  for (const d of deck) assert.equal(d.z, 0.85);
+  for (const d of deck) assert.deepEqual(d.uv, atlas.groundAt(0, d.x0 / 32, d.y0 / 32));
   assert.ok(hit(open, 635.5, 660.5));
   for (let y = 560.5; y < 780; y++) for (let x = 560.5; x < 690; x++)
     assert.equal(hit(s.water, x, y), hit(open, x, y) && !(x > D.x && x < D.x + D.w && y > D.y && y < D.y + D.h), `${x},${y}`);
@@ -409,4 +418,15 @@ test("tower: its cells only swap the roof, a lobby door on the front, a tank and
     assert.ok(s.decals.length >= 3 && s.decals.every((d) => d.z > 192 && d.x0 >= 64 && d.x1 <= 256 && d.y0 >= 96 && d.y1 <= 256));
     assert.deepEqual([s.gables, s.solids, s.water], [[], [], []]);
   }
+});
+
+test("the map's four bushes show all twelve of the sheet, each place always the same one", () => {
+  const cells = Array.from({ length: 12 }, (_, i) => cell(i));
+  const shown = (x, variant) => houseScene([obj("bush", x, 96, 0, 0, { variant })], atlas, { bush: { w: 26, h: 20, solid: null, cells } }, O).decals[0].uv;
+  const seen = new Set();
+  for (let x = 16; x < 2000; x += 32) for (let v = 0; v < 4; v++) {
+    assert.deepEqual(shown(x, v), shown(x, v));
+    seen.add(JSON.stringify(shown(x, v)));
+  }
+  assert.equal(seen.size, 12);
 });
