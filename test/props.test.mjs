@@ -39,7 +39,7 @@ test("all ids, variant counts and sizes from the plan", () => {
     const p = PROPS[id];
     assert.equal(p.cells.length, variants, id);
     assert.equal(p[axis], size, id);
-    for (const c of p.cells) assert.ok(Math.abs((c.u1 - c.u0) * p.h / p.w - (c.v1 - c.v0)) <= 1, `${id} aspect`); // to the pixel
+    for (const c of p.cells) assert.ok(Math.abs((c.u1 - c.u0) * (p.h + (p.rise ?? 0)) / p.w - (c.v1 - c.v0)) <= 1, `${id} aspect`); // to the pixel
   }
 });
 
@@ -113,4 +113,8 @@ test("a stall's solid is the cart at the bottom, small enough for one map cell",
 
 test("patrol car and bike block like the car and the bike", () => {
   for (const id of ["patrol", "patrol-moto"]) assert.deepEqual(PROPS[id].solid, { dx: -PROPS[id].w / 2, dy: -PROPS[id].h / 2, w: PROPS[id].w, h: PROPS[id].h }, id);
+});
+
+test("the ground textures' place in the city atlas stays empty", () => {
+  for (const c of cells) assert.ok(c.u0 >= 1024 || c.v1 <= 768, JSON.stringify(c));
 });

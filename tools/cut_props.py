@@ -16,6 +16,7 @@ PROPS_PNG = ROOT / "game" / "sprites" / "props.png"
 PROPS_MJS = ROOT / "game" / "props.mjs"
 W, H, CELL, COLS = 1024, 1024, 128, 8
 QUARTER, GUTTERS = CELL // 2, 8
+GROUND_Y = 768  # from here down the first half stays empty: the ground textures go there in the city's atlas
 SPECK = 6  # px: a photograph's smaller loose pieces are dust
 SMALL = 35  # world units: up to here a quarter of a cell is as sharp as a tree in a whole one
 def art_sheet(name, cols, rows, folder="props"):
@@ -23,11 +24,11 @@ def art_sheet(name, cols, rows, folder="props"):
 
 
 # drawings, painted with a palette
-SHEETS = {"yard": art_sheet("yard", 4, 2), "street": art_sheet("street", 3, 2), "garden": art_sheet("garden", 4, 2),
+SHEETS = {"street": art_sheet("street", 3, 2), "garden": art_sheet("garden", 4, 2),
           "ladera": art_sheet("ladera", 4, 2), "transit": art_sheet("transit", 3, 2), "colonial": art_sheet("colonial", 4, 2),
           "airport": art_sheet("airport", 3, 2)}
 # photographs: they keep their own colours, and each figure is cut by its outline
-PHOTOS = {"plaza": art_sheet("plaza", 5, 2), "stalls": art_sheet("stalls", 4, 2), "shrubs": art_sheet("shrubs", 4, 3),
+PHOTOS = {"yard": art_sheet("yard", 4, 2), "plaza": art_sheet("plaza", 5, 2), "stalls": art_sheet("stalls", 4, 2), "shrubs": art_sheet("shrubs", 4, 3),
           "lamps": art_sheet("lamps", 3, 2), "cats": art_sheet("cat", 4, 3), "dogs": art_sheet("dog", 4, 3),
           "effects": art_sheet("effects", 4, 2, "cars")}
 # the drawings' colours as first published, one row each: what else is on the sheet never repaints them
@@ -57,6 +58,7 @@ ORANGE_BROWN, YELLOW = (10, 50), (38, 68)
 # the duck's body and its shading, above the orange bill
 YELLOW = (38, 68)
 PLUMAGE = (34, 65)
+CROWN = (62, 170)  # the leaves of a photograph, short of its olive trunk
 # ("ramp", darkest, lightest): a coat by the fur's lightness; the red and blue collars stay
 CREAM, BROWN = ("ramp", (96, 78, 58), (255, 246, 226)), ("ramp", (22, 12, 8), (170, 116, 80))
 SILVER, BLACK = ("ramp", (34, 36, 42), (232, 234, 238)), ("ramp", (8, 8, 10), (112, 108, 106))
@@ -78,19 +80,20 @@ TANK = [(0.25, 0.22), (0.75, 0.22), (0.75, 0.47), (0.25, 0.47)]
 
 # id, sheet, col, row, world size, axis the size refers to, solid, variants
 TABLE = [
-    ("tree", "yard", 0, 0, 64, "w", ("trunk", 10, 8), [[], [(*LEAF, 48, 1.05, 1.65)], [(*LEAF, 278, 0.68, 1.35)]]),
-    ("tree-small", "yard", 1, 0, 44, "w", ("trunk", 8, 6), [[], [(*LEAF, 122, 1.0, 0.8)], [(*LEAF, 335, 0.52, 1.14)]]),
+    # "rise": as (w, h), but a taller drawing stands up out of the box instead of shrinking
+    ("tree", "yard", 0, 0, (64, 64), "rise", ("trunk", 10, 8), [[], [("soft", *CROWN, 50, 1.15, 1.9)], [("soft", *CROWN, 268, 0.75, 1.55)]]),
+    ("tree-small", "yard", 1, 0, (44, 45.12), "rise", ("trunk", 8, 6), [[], [("soft", *CROWN, 125, 1.0, 0.7)], [("soft", *CROWN, 335, 0.65, 1.5)]]),
     ("bush", "shrubs", 0, 0, 26, "w", None, [[] for _ in range(12)]),
-    ("pot", "yard", 3, 0, 14, "w", None, [[]]),
+    ("pot", "yard", 3, 0, (14, 15.42), None, None, [[]]),
     ("clothesline", "yard", 0, 1, 46, "w", None, [
         [],
         [(*BLUE, 130, 0.9, 0.85), (*RED, 212, 0.95, 0.98)],
         [(*BLUE, 280, 0.65, 0.9), (*RED, 172, 0.95, 0.85)],
     ]),
-    ("tank", "yard", 1, 1, 22, "w", "full", [[], [(*BLUE, 220, 0.12, 0.33)]]),
-    ("doghouse", "yard", 2, 1, 22, "w", "full", [[], [(*RED, 215, 1.0, 0.95)], [(*RED, 128, 0.95, 0.75)]]),
+    ("tank", "yard", 1, 1, (22, 27.5), "rise", "full", [[], [("soft", 170, 300, 220, 0.12, 0.33)]]),
+    ("doghouse", "yard", 2, 1, (22, 25.64), "rise", "full", [[], [(*RED, 215, 1.0, 0.95)], [(*RED, 128, 0.95, 0.75)]]),
     # table top only: the chairs can be brushed past
-    ("table", "yard", 3, 1, 34, "w", ("part", 0.26, 0.25, 0.74, 0.70), [[], [WHITE_TO_RED]]),
+    ("table", "yard", 3, 1, (34, 34.28), "rise", ("part", 0.26, 0.25, 0.74, 0.70), [[], [WHITE_TO_RED]]),
     ("bin", "street", 0, 0, 14, "w", "full", [[], [(*LEAF, 212, 1.05, 1.1)]]),
     ("bench", "street", 1, 0, 30, "w", "full", [[]]),
     ("bike", "street", 2, 0, 20, "h", None, [[], [(*RED, 215, 1.0, 1.0)], [(*RED, 128, 0.95, 0.8)]]),
@@ -200,6 +203,11 @@ def recolour(art, rules):
         if rule == STONE:
             grey = (rgb @ (0.3, 0.59, 0.11)) ** 0.7
             m, new = np.ones(h.shape, bool), np.clip(grey[..., None] * (1.0, 0.98, 0.94), 0, 1)
+        elif rule[0] == "soft":
+            # a photograph goes pale in the light and dark in the shade, where MIN_S would leave freckles of the old colour
+            _, lo, hi, to, ks, kv = rule
+            m = (h >= lo) & (h < hi) & (s > 0.08)
+            new = rgb_of(np.full(h.shape, float(to)), np.clip(s * ks, 0, 1), np.clip(v * kv, 0, 1))
         elif rule[0] == "ramp":
             dark, light = np.array(rule[1:]) / 255
             m = ~((s > 0.45) & (((h >= 335) | (h < 12)) | ((h >= BLUE[0]) & (h < BLUE[1]))))
@@ -386,11 +394,11 @@ def compose():
     lines = [
         "// GENERATED by tools/cut_props.py from tools/props/*.png. Do not edit.",
         "// Regenerate: python tools/cut_props.py",
-        "// w, h: world size of the art box (centred on the prop). solid: footprint, {dx, dy} = its top-left relative to that",
+        "// w, h: world size of the art box (centred on the prop); rise: the drawing stands that much above it. solid: footprint, {dx, dy} = its top-left relative to that",
         "// centre. cells: one per variant, px of props.png: a drawing is tight to its art, a photograph may stand in a padded box.",
         "export const PROPS = {",
     ]
-    taken = [set(), set()]  # quarters taken in each half
+    taken = [{(x, y) for x in range(2 * COLS) for y in range(GROUND_Y // QUARTER, H // QUARTER)}, set()]  # quarters taken in each half
     masks = {s: np.zeros((H, 2 * W), bool) for s in PALETTE_ROWS}
     second = [row[0] for row in TABLE].index("pine")  # from there on, the second half of the sheet
 
@@ -415,7 +423,11 @@ def compose():
             arts = one_scale([figures(src)[c, r] for r in range(3) for c in range(4)])
         else:
             arts = [figures(src)[col, row] if photo else cut(src, col, row)] * len(variants)
-        fixed = size if axis is None else None
+        fixed, rise = size if axis in (None, "rise") else None, 0
+        if axis == "rise":
+            over = size[0] * arts[0].shape[0] / arts[0].shape[1] - size[1]
+            rise = round(over, 2) if over > 0.04 * size[1] else 0
+            fixed = size[0], size[1] + rise
         own = None if photo else src if src in PALETTE_ROWS else ""
         half = int(index >= second)
         cells = []
@@ -440,7 +452,7 @@ def compose():
             span = 4 if pid in BIG else 2
             g = fitted(span)
             # every variant shares one silhouette, so the last crop stands for all
-            w, h = fixed or (size if axis == "w" else size * g.width / g.height, size if axis == "h" else size * g.height / g.width)
+            w, h = size if fixed else (size if axis == "w" else size * g.width / g.height, size if axis == "h" else size * g.height / g.width)
             if max(w, h) <= SMALL:
                 span = 1
                 g = fitted(span)
@@ -454,12 +466,14 @@ def compose():
         # even hundredths: half sizes stay exact, so a full footprint never rounds outside the art box
         w, h = round(w / 2, 2) * 2, round(h / 2, 2) * 2
         key = f'"{pid}"' if "-" in pid else pid
-        lines.append(f"  {key}: {{ w: {num(w)}, h: {num(h)}, solid: {solid_box(solid, w, h)}, cells: [")
+        up = f" rise: {num(rise)}," if rise else ""
+        lines.append(f"  {key}: {{ w: {num(w)}, h: {num(h)},{up} solid: {solid_box(solid, w, h)}, cells: [")
         lines += [None if c is None else f"    {c}," for c in cells]
         lines.append("  ] },")
     lines.append("};")
     for at, i, *what in later:
         lines[at + 1 + i] = f"    {place(*what)},"
+    assert not sheet.crop((0, GROUND_Y, W, H)).getbbox(alpha_only=True), "the ground's place is taken"
     print("free cells:", *(sum(all((x + i, y + j) not in t for i in (0, 1) for j in (0, 1)) for y in range(0, 2 * COLS, 2) for x in range(0, 2 * COLS, 2)) for t in taken))
     return sheet, masks, "\n".join(lines) + "\n"
 

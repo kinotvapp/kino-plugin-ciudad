@@ -184,7 +184,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       if (LEANING.has(type)) {
         const { u0, v0, u1, v1 } = propUv(px), x1 = x0 + d.w, y1 = y0 + d.h, top = leanZ(d.h), foot = leanZ(0);
         decals.push({ x0, y0, x1, y1, quad: [[x0, y0, top, u0, v0], [x1, y0, top, u1, v0], [x1, y1, foot, u1, v1], [x0, y1, foot, u0, v1]], shade: 1 });
-      } else flat(x0, y0, x0 + d.w, y0 + d.h, z, propUv(px));
+      } else flat(x0, y0 - (d.rise ?? 0), x0 + d.w, y0 + d.h, z, propUv(px));
       if (p.z === undefined && d.solid) solids.push({ x: x + d.solid.dx, y: y + d.solid.dy, w: d.solid.w, h: d.solid.h });
     }
   }
