@@ -1,12 +1,17 @@
 // The cell of sprites/people.png for somebody who may be on duty as police (Task 9 says who and when). Beside citizens.mjs'
 // cellOf and mirrored, which it gives for everybody else.
 import { cellOf, mirrored, POSE } from "./citizens.mjs";
-import { POLICE, UNIFORMS } from "./looks.mjs";
+import { BODY, POLICE, UNIFORMS } from "./looks.mjs";
 
-/** p: { look, pose, dir, phase }; { onDuty, stop: the arm held out, angry }. Fills and returns `out`: { cell, mirror }. */
+// cellOf numbers ten walking and ten fight cells a look; the sheet holds them once a person: walking, then fighting.
+const body = (p) => { const n = cellOf(p); return BODY[p.look] + (p.pose ? 10 + (n - 608) % 10 : n % 10); };
+
+/** p: { look, pose, dir, phase }; { onDuty, stop: the arm held out, angry }. Fills and returns `out`: { cell, mirror, dye: the
+ *  row of DYES }. */
 export function dutyCell(p, { onDuty = false, stop = false, angry = false } = {}, out = {}) {
   const u = onDuty ? UNIFORMS[POLICE[p.look]] : undefined;
-  if (!u) { out.cell = cellOf(p); out.mirror = mirrored(p); return out; }
+  if (!u) { out.cell = body(p); out.mirror = mirrored(p); out.dye = p.look; return out; }
+  out.dye = u.dye;
   if (p.pose) {
     const side = p.dir === 0 ? 0 : p.dir === 4 ? 2 : 1, pose = p.pose === POSE.KICK ? POSE.PUNCH : p.pose;
     out.cell = u.fight[p.pose === POSE.DOWN ? 9 : side * 3 + pose - 1];
