@@ -26,7 +26,7 @@ import { buildLanes, busways, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
-import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, KINO_FIGHT, KINO_WALK } from "./vehicles.mjs";
+import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON } from "./vehicles.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { PETS, PEOPLE_ROWS } from "./looks.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
@@ -107,14 +107,14 @@ const WEIGHT = { car: 1, moto: 1.3, heavy: 0.75 }; // of a crash
 const PITCH = { metal: 1.7, glass: 2.6, breakdown: 0.6, alarm: 1.5 };
 const FAST = 180; // u/s
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
-// Kino's fight cells in the sheet, by pose: guard 0, punch 1, kick 2, hurt 3, down 4.
-const FIGHT_K = { [POSE.GUARD]: 0, [POSE.PUNCH]: 1, [POSE.KICK]: 2, [POSE.HURT]: 3, [POSE.DOWN]: 4 };
+// Kino's fight cells in sprites/kino.png (tools/cut_kino.py), by pose, after standing and the 8 steps: guard, punch, kick, hurt, down.
+const FIGHT_COL = { [POSE.GUARD]: 9, [POSE.PUNCH]: 10, [POSE.KICK]: 11, [POSE.HURT]: 12, [POSE.DOWN]: 13 };
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
 const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() - view.offsetX) / view.scale, y: (cy * dpr() - view.offsetY) / view.scale }) });
-const assets = await loadAssets({ images: { sheet: "sprites/sheet.png", people: "sprites/people.png", props: "sprites/props.png", fist: "sprites/fist.png", rob: "sprites/rob.png", wheel: "sprites/wheel.png", getout: "sprites/getout.png" } });
+const assets = await loadAssets({ images: { sheet: "sprites/sheet.png", kino: "sprites/kino.png", people: "sprites/people.png", props: "sprites/props.png", fist: "sprites/fist.png", rob: "sprites/rob.png", wheel: "sprites/wheel.png", getout: "sprites/getout.png" } });
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
 for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)
@@ -253,7 +253,7 @@ const play = (() => {
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, 32, PEOPLE_ROWS);
+    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setHero(assets.images.kino, 16, 8); gl.setPeople(assets.images.people, 32, PEOPLE_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
@@ -315,9 +315,9 @@ const play = (() => {
     me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
     const pv = PREVIEW.get("at")?.split(",").map(Number); if (pv?.length === 2) { me.x = pv[0] * TILE + TILE / 2 - KINO_BOX / 2; me.y = pv[1] * TILE + TILE / 2 - KINO_BOX / 2; } // preview only: ?at=col,row
     const clearOffLane = (c, r) => clearOfCars(c, r) && !isLane(c, r);
-    // Kino's face for the meter: the head of his front-facing idle frame (sheet cell 0, 0).
+    // Kino's face for the meter: the head of his front-facing idle frame (cell 0, 0 of kino.png).
     face = document.createElement("canvas"); face.width = face.height = 32;
-    face.getContext("2d").drawImage(assets.images.sheet, 24, 5, 16, 16, 0, 0, 32, 32);
+    face.getContext("2d").drawImage(assets.images.kino, 48, 10, 32, 32, 0, 0, 32, 32);
     // TV static for the switch-off: four noise frames, cycled one per frame.
     for (let k = 0; k < 4; k++) {
       const n = document.createElement("canvas"); n.width = 160; n.height = 90;
@@ -598,7 +598,7 @@ const play = (() => {
       const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
       meter.drawStart();
       gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV, lift); // the eye stays over Kino: no roof leans over the two who talk
-      // Sprite batch holds 192: cars + pigeons + Kino come first in the budget, lights only get what is left (a bar may drop, Kino never).
+      // Sprite batch holds 192: cars + pigeons come first in the budget, lights only get what is left (a bar may drop).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
       const vis = lights.filter((L) => lightVisible(L, camX, camY, cam.w, cam.h));
       const { pigeons, standing } = city, bird = 16; // the standing bird fills 22 of its 32 px: 11 u
@@ -834,18 +834,11 @@ const play = (() => {
       shake.shake(4, 160);
     }
   }
-  // His walking cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell, moved so that
-  // his feet stay put.
+  // His walking cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell.
   function drawKino(x, y, size) {
     const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : city.purse.bending ? POSE.GUARD : fight.pose, dir = state.dir;
     const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
-    if (pose === POSE.NONE) {
-      if (state.frame < 5) return gl.sprite(x, y, 12, size, size, state.frame, dir, shade); // standing and steps 1-4
-      const i = dir * 4 + state.frame - 5;
-      return gl.sprite(x, y, 12, size, size, KINO_WALK.col + i % KINO_WALK.cols, KINO_WALK.row + Math.floor(i / KINO_WALK.cols), shade);
-    }
-    const i = dir * 5 + FIGHT_K[pose];
-    gl.sprite(x + KINO_FIGHT.dx[i] / 64 * size, y, 12, size, size, KINO_FIGHT.col + i % KINO_FIGHT.cols, KINO_FIGHT.row + Math.floor(i / KINO_FIGHT.cols), shade);
+    gl.hero(x, y, 12, size, size, pose === POSE.NONE ? state.frame : FIGHT_COL[pose], dir, shade);
   }
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.
   // cell: its drawing, if it is to be another (Kino on the motorbike).
