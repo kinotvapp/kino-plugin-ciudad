@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCanopy, veilOf } from "../game/canopy.mjs";
-import { LEANING, houseScene } from "../game/houses.mjs";
+import { LEANING, houseScene, postBases } from "../game/houses.mjs";
 import { PROPS } from "../game/props.mjs";
 import { stationScene } from "../game/stations.mjs";
 
@@ -33,7 +33,8 @@ test("he is never drawn on top of a stall, a bench or a bush he is behind, nor c
     const [q] = houseScene([{ type, x: 500, y: 500, w: 0, h: 0, properties: {} }], atlas, PROPS, { tile: 32, floorH: 32 }).veils ?? [];
     if (type === "bridge" || !q || q.sheer) continue;
     kinds++;
-    const s = PROPS[type].solid, box = s && { x0: 500 + s.dx, y0: 500 + s.dy, x1: 500 + s.dx + s.w, y1: 500 + s.dy + s.h };
+    const base = type === "sign" && postBases([{ type, x: 500, y: 500 }])[0], s = PROPS[type].solid;
+    const box = base ? { x0: base.x, y0: base.y, x1: base.x + base.w, y1: base.y + base.h } : s && { x0: 500 + s.dx, y0: 500 + s.dy, x1: 500 + s.dx + s.w, y1: 500 + s.dy + s.h };
     for (let x = Math.floor(q.x0) - 20; x <= q.x1 + 20; x++) for (let y = Math.floor(q.y0) - 40; y <= q.y1 + 40; y++) {
       const across = box && x + 4 > box.x0 && x - 4 < box.x1;
       if (across && y + 4 > box.y0 && y - 4 < box.y1) continue; // inside it: not a place

@@ -165,7 +165,7 @@ for (const seed of [7, 8]) {
   });
 
   test(`La Candelaria: props keep their places (seed ${seed})`, () => {
-    const points = props.filter((o) => o.point && PROP_BOX[o.type] && prop(o, "z") === undefined);
+    const points = props.filter((o) => o.point && o.type !== "sign" && PROP_BOX[o.type] && prop(o, "z") === undefined);
     assert.equal(of("wall").length, 0, "yards lie behind houses");
     const box = (o) => { const p = PROP_BOX[o.type]; return { x: o.x - p.w / 2, y: o.y - p.h / 2, w: p.w, h: p.h }; };
     const cells = (b) => cellsOf({ x: b.x / 32, y: b.y / 32, w: b.w / 32, h: b.h / 32 });

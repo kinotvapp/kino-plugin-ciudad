@@ -6,16 +6,23 @@ const SLAB_Z = 0.42, COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75,
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
 // Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves. Water covers sand and path.
 const SAND_Z = 0.2, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.85, DUCK_Z = 0.9;
-// The room the map keeps for a sign: plates of PLATE_H from half a plate under its point up, and the post down from it.
-export const PLATE_H = 12, POST_W = 3, POST_DROP = 18;
-// The plates are drawn smaller and lower, over the kerb: higher up they hid whoever waits there. Over people's heads, the post under them.
-const SHOWN = 0.8, HANG = 14, PLATE_Z = 16.5, POST_Z = 3;
+// The street names' post (the map's `sign`): where its foot stands, that of the plate's old post, but never out of the cell of
+// its point, which is pavement; beyond it is often the road. Its base stops Kino alone (main.js): the neighbours' routes are frozen.
+const POST_DROP = 18, CELL = 32, HALF = 6, BASE = { dx: -4, dy: -5, w: 8, h: 5 }; // BASE: from the foot
+export const postFoot = ({ x, y }) => {
+  const c = Math.floor(x / CELL) * CELL, r = Math.floor(y / CELL) * CELL;
+  return { x: Math.min(c + CELL - HALF, Math.max(c + HALF, x)), y: Math.min(y + POST_DROP, r + CELL) };
+};
+export const postBases = (objects) => objects.filter((o) => o.type === "sign").map((o) => {
+  const at = postFoot(o);
+  return { x: at.x + BASE.dx, y: at.y + BASE.dy, w: BASE.w, h: BASE.h };
+});
 // What stands up leans back as people do: the foot is lower than whoever stands before it, the top over the cars, and
 // whoever stands behind the foot is hidden.
 // SHEER: trunks and posts, whose crowns let him show through when he is behind; the rest of what stands covers him.
 const SHEER = new Set(["streetlamp", "streetlantern", "lamp", "pole", "tree", "tree-small", "pine", "palm"]);
 export const LEANING = new Set([...SHEER, "statue", "stall", "cart", "parasol", "crafts", "shelter", "shelter-wood", "taxi-booth", "route-map",
-  "stop-sign", "taxi-sign", "mailbox", "lantern", "bell", "well", "easel", "clothesline", "slide", "swing", "gym", "mixer", "grill", "tank", "goal"]);
+  "stop-sign", "taxi-sign", "sign", "mailbox", "lantern", "bell", "well", "easel", "clothesline", "slide", "swing", "gym", "mixer", "grill", "tank", "goal"]);
 // Low things stay flat, and still cover him while he is behind them.
 const LOW = new Set(["bush", "pot", "table", "cafe-table", "bench", "rock", "sofa", "bin", "tyres", "basin", "recycler", "stew", "doghouse",
   "geraniums", "goal-back", "fountain", "fountain-stone", "stairs", "dish"]);
@@ -186,25 +193,19 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       line(x, y + LINE, x + LINE, y1 - LINE); line(x1 - LINE, y + LINE, x1, y1 - LINE);
       if (w >= h) line(x + (w - LINE) / 2, y + LINE, x + (w + LINE) / 2, y1 - LINE);
       else line(x + LINE, y + (h - LINE) / 2, x1 - LINE, y + (h + LINE) / 2);
-    } else if (type === "sign") {
-      const lines = p.lines.split("|");
-      flat(x - POST_W / 2, y, x + POST_W / 2, y + POST_DROP, POST_Z, atlas.signPost);
-      lines.forEach((text, i) => {
-        const s = atlas.signLine(text), w = s.w * SHOWN, h = PLATE_H * SHOWN, y0 = y + HANG - (lines.length - i) * h;
-        flat(x - w / 2, y0, x + w / 2, y0 + h, PLATE_Z, s.uv);
-      });
     } else if (type !== "pigeons" && type !== "ball" && Object.hasOwn(PROPS, type)) { // those are alive: pigeons.mjs, football.mjs
       // The map knows four bushes: the place says which of the sheet's three rows of them, always the same one.
       const k = (p.variant ?? 0) + (type === "bush" ? 4 * (hash(x | 0, y | 0, 9) * 3 | 0) : 0);
-      const d = PROPS[type], px = d.cells[k % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;
+      const d = PROPS[type], px = d.cells[k % d.cells.length];
+      const post = type === "sign" ? postFoot(o) : null, cx = post ? post.x : x, cy = post ? post.y - d.h / 2 : y, x0 = cx - d.w / 2, y0 = cy - d.h / 2;
       // Ground props share one height above the walls: their art never overlaps, and one low height keeps the art over
       // its footprint. Pots and bikes stand on sidewalks: under the people (z 4 up). Roof props clear the roof details (14).
       const z = p.z !== undefined ? p.z + 15 : type === "pot" || type === "bike" ? 3 : type === "duck" ? DUCK_Z : 16;
       const grounded = p.z === undefined; // not up on a roof
       // What canopy.mjs draws again over Kino when he is behind it. back, sx0, sx1: its footprint's far edge and sides.
       const veil = (q) => {
-        const s = d.solid;
-        veils.push(Object.assign(q, { sheer: SHEER.has(type) }, s && { back: y + s.dy, sx0: x + s.dx, sx1: x + s.dx + s.w }));
+        const s = post ? { ...BASE, dy: d.h / 2 + BASE.dy } : d.solid;
+        veils.push(Object.assign(q, { sheer: SHEER.has(type) }, s && { back: cy + s.dy, sx0: cx + s.dx, sx1: cx + s.dx + s.w }));
       };
       if (LEANING.has(type) && grounded) {
         const uv = propUv(px), { u0, v0, u1, v1 } = uv, t = y0 - (d.rise ?? 0), x1 = x0 + d.w, y1 = y0 + d.h, top = leanZ(y1 - t), foot = leanZ(0);

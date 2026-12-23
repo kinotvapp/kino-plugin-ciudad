@@ -17,7 +17,7 @@ import { cityKinds, createCitizens, POSE, DOORWAY } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
 import { cinemaScene } from "./cinema.mjs";
-import { houseScene } from "./houses.mjs";
+import { houseScene, postBases } from "./houses.mjs";
 import { createCanopy } from "./canopy.mjs";
 import { PROPS } from "./props.mjs";
 import { createWalker, dirIndex } from "./walker.mjs";
@@ -76,6 +76,7 @@ import { createMovies } from "./movies.mjs";
 import { createBody } from "./needs.mjs";
 import { createShopping } from "./shopping.mjs";
 import { createStreetPill } from "./street-pill.mjs";
+import { createAddressPanel } from "./address-panel.mjs";
 import { createStory } from "./story.mjs";
 import { createStoryCast } from "./story-cast.mjs";
 import { createStoryHud } from "./story-hud.mjs";
@@ -274,8 +275,8 @@ const play = (() => {
     const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
     const pumps = pumpCells(map.objects, TILE), parked = createParked(map.objects, VEHICLES);
     const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids.concat(parked.solids, stations.solids));
-    // Kino on foot, and only he, walks round the goals: the people's routes are frozen and the ball goes in.
-    const footGrid = withRects(grid, goalSolids(map.objects.filter((o) => o.type === "goal"), map.objects.filter((o) => o.type === "goal-back")));
+    // Kino on foot, and only he, walks round the goals and the street names' posts: the people's routes are frozen and the ball goes in.
+    const footGrid = withRects(grid, goalSolids(map.objects.filter((o) => o.type === "goal"), map.objects.filter((o) => o.type === "goal-back")).concat(postBases(map.objects)));
     const wet = solidGrid(map.cols, map.rows, TILE, () => false, barrio.water); // the lake's rects by cell, for people and pigeons
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
@@ -443,6 +444,7 @@ const play = (() => {
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me });
     city = { hides: stations.hides, under: stations.under, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.pill = createStreetPill({ places });
+    city.address = createAddressPanel({ map, places });
     city.cast = createStoryCast({ citizens, summon: presence.summon, story });
   }
 
@@ -593,7 +595,9 @@ const play = (() => {
       if ((sinceTidy += dt) >= 500) { city.standing.tidy((t) => inView(t, cam, 2 * CAR_MARGIN), Math.floor(clock.ms / DAY), sinceTidy); sinceTidy = 0; }
       talking.update(dt, stick);
       if (talking.on) state.dir = talking.dir;
-      city.pill.update(dt, kinoState.x, kinoState.y, canAct() && !ride.busy && !movies.busy && !city.shopping.busy && !talking.on && !fight.bar && card.id === -1);
+      const quiet = canAct() && !ride.busy && !movies.busy && !city.shopping.busy && !talking.on && !fight.bar && card.id === -1;
+      city.address.update(dt, kinoState.x, kinoState.y, quiet && !driving.on && !ride.away && !movies.away && !fight.foe && !city.purse.bending && !city.policeHud.on);
+      city.pill.update(dt, kinoState.x, kinoState.y, quiet && !city.address.on); // it would say the same
       if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       if (wanted) { city.police.alarm(wanted, kinoState); wanted = 0; } // preview only: ?police=2
       const { pigeons, pets } = city;
@@ -722,7 +726,8 @@ const play = (() => {
       const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "rob", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
-      if (city.pill.dirty) uiDirty = true;
+      city.address.place(ctx, cam, view.viewW, view.viewH, x, y, size);
+      if (city.pill.dirty || city.address.dirty) uiDirty = true;
       const storyNow = storyOn() ? storyHud.key(tellStory()) : -1;
       if (show || uiDirty || storyNow !== storyShown || key !== lastKey || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
@@ -742,6 +747,7 @@ const play = (() => {
         city.purse.draw(ctx, assets.images.rob);
         city.policeHud.draw(ctx, x, y, cam, view.viewW, view.viewH);
         city.pill.draw(ctx, view.viewW);
+        city.address.draw(ctx);
         if (storyNow !== -1) storyHud.draw(ctx, told, view.viewW, view.viewH);
         card.draw(ctx, view.viewW, view.viewH);
         talking.draw(ctx, view.viewW, view.viewH);

@@ -151,7 +151,7 @@ test("sign line: painted once; wider for long names, up to 64 units, inside the 
   assert.equal(a.signLine("LA ESPERANZA").w, 64);
   const long = a.signLine("AV KINO").w;
   assert.ok(long > 40 && long < 64);
-  const rects = [first, { uv: a.signPost }, a.signLine("LA ESPERANZA")];
+  const rects = [first, a.signLine("LA ESPERANZA")];
   for (let i = 10; i < 30; i++) rects.push(a.signLine(`KR ${i}`), a.signLine(`CALLEJON ${i}`));
   const px = rects.map((r) => [r.uv.u0, r.uv.v0, r.uv.u1, r.uv.v1].map((v) => v * 2048));
   for (const [i, [x0, y0, x1, y1]] of px.entries()) {

@@ -29,7 +29,7 @@ SHEETS = {"yard": art_sheet("yard", 4, 2), "plaza": art_sheet("plaza", 5, 2), "s
           "street": art_sheet("street", 3, 2), "garden": art_sheet("garden", 4, 2), "bridge": art_sheet("bridge", 1, 1),
           "ducks": art_sheet("ducks", 3, 1), "ladera": art_sheet("ladera", 4, 2), "pole-hen": art_sheet("pole-hen", 3, 1),
           "transit": art_sheet("transit", 3, 2), "colonial": art_sheet("colonial", 4, 2), "airport": art_sheet("airport", 3, 2),
-          "effects": art_sheet("effects", 4, 2, "cars")}
+          "effects": art_sheet("effects", 4, 2, "cars"), "info-post": (ROOT / "tools" / "props" / "info-post.png", 1, 1)}
 # these take a 2x2 block of cells
 BIG = {"airliner", "airliner-mid"}
 # A recolour is a list of rules (hue from, hue to, new hue, saturation factor, value factor). Only saturated, lit pixels
@@ -62,6 +62,8 @@ POSTS = {"lamp": 0.795, "streetlamp": 0.795, "pole": 0.455}
 TALL = {"pole": 68}
 # the bridge is too long for its place: the planks between these two gaps between planks are left out (px of its sheet's art)
 BRIDGE_CUT = (273, 949)
+# the information post's drawing is too slim to read: the share of its height left out of its plain lower panel
+POST_CUT = (0.562, 0.933)
 # a net is mostly holes: kept from less cover, or its threads vanish
 THIN = {"goal": 0.2, "goal-back": 0.2, "pole": 0.25, "swing": 0.3, "bike": 0.35, "grill": 0.35}
 CAR_IDS = ("sedan-red", "sedan-blue", "sedan-silver", "taxi", "suv-black")
@@ -164,6 +166,8 @@ TABLE = [
     # a thin post at the kerb, walked past: the arm to the left, then to the right
     ("streetlamp", "lamps", 1, 1, (26.76, 44), None, None, [[], []]),
     ("streetlantern", "lamps", 2, 1, (13, 21.08), None, None, [[]]),
+    # the street names' post (the map's `sign`); no solid: the neighbours' routes are frozen, houses.mjs gives Kino its base
+    ("sign", "info-post", 0, 0, (10.8, 36), None, None, [[]]),
 ]
 
 
@@ -343,6 +347,11 @@ def bridge():
     return np.concatenate([art[:, :BRIDGE_CUT[0]], art[:, BRIDGE_CUT[1]:]], 1)
 
 
+def info_post():
+    art = figures("info-post")[0, 0]
+    return np.concatenate([art[:round(POST_CUT[0] * len(art))], art[round(POST_CUT[1] * len(art)):]])
+
+
 def solid_art(a):
     """Alpha binary from half up, cropped."""
     a = np.dstack([a[..., :3], a[..., 3] >= 128 / 255])
@@ -440,6 +449,8 @@ def compose():
             arts = [cut_car(v) for v in CAR_IDS] if pid == "car" else [cut_car("police")]
         elif pid == "bridge":
             arts = [bridge()]
+        elif pid == "sign":
+            arts = [info_post()]
         elif pid == "duck":
             arts = ducks()
         elif src == "stalls":

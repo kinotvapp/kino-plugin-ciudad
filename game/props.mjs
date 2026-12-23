@@ -280,4 +280,7 @@ export const PROPS = {
   streetlantern: { w: 13, h: 21.08, solid: null, cells: [
     { u0: 1742, v0: 260, u1: 1777, v1: 316 },
   ] },
+  sign: { w: 10.8, h: 36, solid: null, cells: [
+    { u0: 1198, v0: 772, u1: 1234, v1: 892 },
+  ] },
 };

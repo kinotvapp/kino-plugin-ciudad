@@ -445,7 +445,7 @@ export const glyph = (ch) => {
 };
 // Plate sizes in texels, 4 per world unit; FONT_PX is a font pixel, narrowed when a long name hits PLATE_MAX.
 const TEXELS = 4, PLATE_MIN = 40, PLATE_MAX = 64, PLATE_PX = 12 * TEXELS, FONT_PX = 5, PAD = 8, BORDER = 3;
-// The columns of font pixels a line takes, and from them the plate's width in world units (tools/street-names.mjs places by it).
+// The columns of font pixels a line takes, and from them the plate's width in world units.
 const columns = (line) => [...line.toUpperCase().normalize("NFC")].reduce((n, ch) => n + (glyph(ch) ? 6 : 4), -1);
 export const plateWidth = (line) => Math.min(PLATE_MAX, Math.max(PLATE_MIN, Math.ceil((columns(line) * FONT_PX + 2 * PAD) / TEXELS)));
 const SIGNS_Y = 2 * CELL; // the extension's first two rows hold the discs, planks and ladera cells
@@ -541,8 +541,6 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
     shelves[i] += w + 2 * GUT;
     return [x, y, { u0: x / width, v0: y / height, u1: (x + w) / width, v1: (y + h) / height }];
   };
-  const [gx, gy, signPost] = shelf(8, 8);
-  rect(ctx, "#9aa0a6", gx - GUT, gy - GUT, 8 + 2 * GUT, 8 + 2 * GUT);
   const plates = new Map();
   /** { uv, w: world width } of the plate with this line, green unless told; its height is 12 world units. */
   const signLine = (text, most = PLATE_MAX, ground = "#0b6b3a") => {
@@ -566,5 +564,5 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   };
   const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, groundAt, busLane, curtain, school, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine, signPost };
+  return { ground, groundAt, busLane, curtain, school, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine };
 }

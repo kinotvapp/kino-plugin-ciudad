@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PROPS as GAME_PROPS } from "../game/props.mjs";
-import { LEANING, houseScene, leanZ } from "../game/houses.mjs";
+import { LEANING, houseScene, leanZ, postBases, postFoot } from "../game/houses.mjs";
 
 const uv = (n) => ({ n });
 const atlas = {
@@ -332,22 +332,16 @@ test("a dirt court: earth per cell, so it is not blown up, and faded lines", () 
   assert.ok(lines.every((l) => l.uv === atlas.chalk));
 });
 
-const signAtlas = { ...atlas, signPost: uv("post"), signLine: (t) => ({ uv: uv(t), w: t.length > 5 ? 56 : 40 }) };
 const near = (v) => (typeof v === "number" ? +v.toFixed(3) : v);
-const sign = (lines) => houseScene([obj("sign", 100, 200, 0, 0, { lines })], signAtlas, PROPS, O);
 
-test("sign: stacked plates over people's heads on a post under them, not solid", () => {
-  const s = sign("CL 16|AV KINO"), [post, a, b] = s.decals;
-  assert.deepEqual([...rect(post), post.z, post.uv.n], [98.5, 200, 101.5, 218, 3, "post"]);
-  // a fifth smaller than their art and down at the kerb: 5 over the point at most, where they hid whoever waits there
-  assert.deepEqual([...rect(a), a.z, a.uv.n].map(near), [84, 194.8, 116, 204.4, 16.5, "CL 16"]);
-  assert.deepEqual([...rect(b), b.z, b.uv.n].map(near), [77.6, 204.4, 122.4, 214, 16.5, "AV KINO"]);
-  assert.deepEqual([s.decals.length, s.solids, s.boxes], [3, [], []]);
-});
-
-test("a one line sign keeps its foot and hangs its plate where the lower line would be", () => {
-  const [post, plate, ...more] = sign("LA LOMA").decals;
-  assert.deepEqual([post.y1, near(plate.y0), plate.y1, more], [218, 204.4, 214, []]);
+test("sign: a post that stands and leans where the plate's post was, never past its pavement cell, solid for Kino alone", () => {
+  const signs = [obj("sign", 100, 200, 0, 0, { lines: "CL 16|AV KINO" })], s = houseScene(signs, atlas, GAME_PROPS, O), [post, ...more] = s.decals;
+  assert.deepEqual([...rect(post), more.length].map(near), [96.6, 182, 107.4, 218, 0], "6 off the edge of its cell");
+  assert.deepEqual(post.quad.map((v) => near(v[2])), [leanZ(36), leanZ(36), leanZ(0), leanZ(0)]);
+  assert.deepEqual([s.solids, s.boxes], [[], []]);
+  assert.deepEqual([s.veils.length, s.veils[0].sheer, s.veils[0].back, s.veils[0].sx0, s.veils[0].sx1], [1, false, 213, 98, 106]);
+  assert.deepEqual(postBases([...signs, obj("lamp", 0, 0, 0, 0)]), [{ x: 98, y: 213, w: 8, h: 5 }]);
+  assert.deepEqual(postFoot({ x: 176, y: 88 }), { x: 176, y: 96 }, "the road begins beyond the cell");
 });
 
 test("door points and the streets layer draw nothing", () => {

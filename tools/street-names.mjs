@@ -4,7 +4,6 @@
 // that; sides and faces ("n" = up) stay in screen terms, as cells do.
 
 import { plateWidth } from "../game/city-art.mjs";
-import { PLATE_H, POST_W, POST_DROP } from "../game/houses.mjs";
 import { buildLanes } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { headCorner } from "../game/light-cull.mjs";
@@ -53,7 +52,9 @@ La Cosecha|El Semillero|La Siembra|El Retoño|La Espiga|El Maizal|La Orquídea|E
 La Acacia|El Roble|La Magnolia|El Cedro|La Araucaria|El Caucho|La Yarumera|El Yarumo|La Nutria|El Venado|La Ardilla|El Conejo
 La Cigarra|El Grillo|La Luciérnaga|El Colibrí|La Mariposa|El Cucarrón|La Libélula|El Sapito|La Rana|El Gallito|La Lechuza|El Gavilán`.split(/[|\n]/);
 
-// The boxes a sign draws: its plates stack up from half a plate under the point, the post runs down from it.
+// The room the map was laid out with for a sign, the plates it once had: stacked up from half a plate under the point, and their
+// post down from it. The map is frozen: these keep where every sign, stall and lamp went. The game stands a post there now.
+const PLATE_H = 12, POST_W = 3, POST_DROP = 18;
 export const signArt = (x, y, lines) => {
   const w = Math.max(...lines.map(plateWidth)), h = lines.length * PLATE_H;
   return { plate: { x: x - w / 2, y: y + PLATE_H / 2 - h, w, h }, post: { x: x - POST_W / 2, y, w: POST_W, h: POST_DROP } };

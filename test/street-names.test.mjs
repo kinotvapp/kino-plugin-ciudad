@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { makeCity, platesOf, PROP_BOX } from "../tools/make_city.mjs";
-import { paintAtlas, plateWidth } from "../game/city-art.mjs";
+import { plateWidth } from "../game/city-art.mjs";
 import { signArt, BARRIOS } from "../tools/street-names.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
@@ -173,7 +173,7 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const grow = (b, m) => ({ x: b.x - m, y: b.y - m, w: b.w + 2 * m, h: b.h + 2 * m });
   const others = [
-    ...props.filter((o) => o.point && PROP_BOX[o.type] && prop(o, "z") === undefined).map((o) => ({ x: o.x - PROP_BOX[o.type].w / 2, y: o.y - PROP_BOX[o.type].h / 2, w: PROP_BOX[o.type].w, h: PROP_BOX[o.type].h })),
+    ...props.filter((o) => o.point && o.type !== "sign" && PROP_BOX[o.type] && prop(o, "z") === undefined).map((o) => ({ x: o.x - PROP_BOX[o.type].w / 2, y: o.y - PROP_BOX[o.type].h / 2, w: PROP_BOX[o.type].w, h: PROP_BOX[o.type].h })),
     ...[...props.filter((o) => o.type === "wall" || o.type === "booth"), ...layer("shops").objects.filter((o) => o.type === "pump")].map((o) => ({ x: o.x, y: o.y, w: o.width, h: o.height })),
   ];
   const art = (o) => signArt(o.x, o.y, prop(o, "lines").split("|"));
@@ -191,11 +191,11 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
     });
   });
   assert.ok(heads.length > 100);
-  // as drawn, lower than the room the map keeps: clear of the lights (their black boxes, 20 wide); two reach over the tip of a park lamp or tree
-  const plates = scene.decals.filter((d) => d.z === 16.5).map((d) => ({ x: d.x0, y: d.y0, w: d.x1 - d.x0, h: d.y1 - d.y0 }));
-  assert.equal(plates.length, signs.flatMap((o) => prop(o, "lines").split("|")).length);
-  assert.deepEqual(plates.filter((b) => heads.some((h) => hit({ ...h, w: 20, h: 20 }, b))), []);
-  assert.ok(plates.filter((b) => others.some((q) => hit(q, b))).length <= 2);
+  // the posts as drawn: their bases off the road and out of walls; a few tops reach over the tip of a park lamp or tree
+  const posts = scene.veils.filter((v) => v.back !== undefined && Math.abs(v.x1 - v.x0 - PROPS.sign.w) < 0.01).map((v) => ({ x: v.x0, y: v.y0, w: v.x1 - v.x0, h: v.y1 - v.y0 }));
+  assert.equal(posts.length, signs.length);
+  assert.ok(posts.filter((b) => others.some((q) => hit(q, b))).length <= 2);
+  for (const b of posts) for (const [c, r] of cells({ x: b.x / 32, y: (b.y + b.h - 5) / 32, w: b.w / 32, h: 5 / 32 })) assert.ok(!road(c, r) && !built(c, r), `post at ${b.x},${b.y} in the road or a wall`);
   const lines = new Set();
   for (const [i, o] of signs.entries()) {
     const at = `sign ${o.x},${o.y} ${prop(o, "lines")}`, text = prop(o, "lines").split("|"), { plate, post } = art(o);
@@ -221,9 +221,6 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
       assert.ok(streets.some((s) => s.type !== "paseo" && prop(s, "short") === start && Math.hypot(Math.max(s.x - o.x, o.x - s.x - s.width, 0), Math.max(s.y - o.y, o.y - s.y - s.height, 0)) < 64), `${at} not by its street`);
     }
   }
-  // the sign atlas has room for all of them, painted in the map's order as the game does; plates only as wide as their line, so more than the 36 the widest would allow
-  const { signLine } = paintAtlas({ canvas: {}, drawImage() {}, fillRect() {} }, 1024, 2048, 2048);
-  for (const o of signs) for (const line of prop(o, "lines").split("|")) assert.doesNotThrow(() => signLine(line), `${lines.size} distinct lines`);
 });
 
 for (const seed of [7, 8]) test(`neighbourhoods tile the map and draw nothing (seed ${seed})`, async () => {
