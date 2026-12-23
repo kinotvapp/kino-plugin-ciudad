@@ -998,7 +998,9 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     if (things.length && q >= 0 && keepRoom(car, i, q, end) < end) { car.behind = behind; car.blk = blk; return false; }
     leadRoom(car, i, need);
     if (leadCar >= 0) return leadAt - leadHalf + cars[leadCar].speed ** 2 / (2 * BRAKE) >= need;
-    return !leadThing || leadAt - leadHalf >= need || q >= PLAN || !(avoid[planAt(car, q)] & car.cls);
+    if (!leadThing || leadAt - leadHalf >= need || q >= PLAN || !(avoid[planAt(car, q)] & car.cls)) return true;
+    car.behind = true;
+    return false;
   }
   // Would it stand on no crosswalk and in no junction with its nose that much further along its way?
   function standsClear(car, nose, w) {
@@ -1399,8 +1401,19 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   /** It stands, the others can go round it, and no bus or truck is shut in behind any of those that stand: it may stay for good. */
   const passable = (car) => car.halted && !(cars.includes(car) ? (avoid[car.from] | avoid[car.to]) & LIGHT : kept.some((t) => t.of === car && t.cells.some(([c, r]) => inJ[r * cols + c] || [0, 1, 2, 3].some((d) => { const n = lanes.at(c, r, d); return n >= 0 && avoid[n] & LIGHT; })))) && !cars.some((o) => o !== car && o.placed && o.cls === HEAVY && avoid[o.to] & HEAVY);
 
+  /** Does a car stand waiting for that one, of setParked, giveBack or halt: is it the first thing on its way, however far off the car is held up (before a bend,
+   *  a junction or a crosswalk that it keeps clear)? */
+  function waitsFor(what) {
+    const { cells } = kept.find((o) => o.of === what) ?? thingOf({ x: what.x, y: what.y, w: what.vehicle.length, h: what.vehicle.width, angle: what.angle });
+    return cars.some((c) => {
+      if (c === what || !c.placed || c.halted || !c.behind || c.speed >= SLOW) return false;
+      for (let q = -1; q < PLAN; q++) { const k = cellOf(planAt(c, q)); if (block[k]) return cells.some(([x, y]) => y * cols + x === k); }
+      return false;
+    });
+  }
+
   /** Kino's box { x, y, w, h } (read each update, kept by reference), or null while he is off. */
   const setObstacle = (box) => { ob = box; };
 
-  return { cars, update, put, stats, setObstacle, setParked, halt, resume, remove, take, giveBack, passable };
+  return { cars, update, put, stats, setObstacle, setParked, halt, resume, remove, take, giveBack, passable, waitsFor };
 }

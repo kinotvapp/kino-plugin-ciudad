@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { avenuesOn, composed, makeCity, PROP_BOX, towersOn } from "../tools/make_city.mjs";
+import { dayBefore } from "./pieces.mjs";
 import { QUARTER, SITE } from "../tools/candelaria.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
@@ -27,7 +28,7 @@ const SIDES = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
 const quarter = { x: QUARTER[0], y: QUARTER[1], w: QUARTER[2], h: QUARTER[3] };
 
 function read(seed) {
-  const city = makeCity(seed), layer = (name) => city.tmj.layers.find((l) => l.name === name);
+  const city = dayBefore(makeCity(seed)), layer = (name) => city.tmj.layers.find((l) => l.name === name);
   const ground = layer("ground").data, bld = layer("buildings").data;
   const id = (c, r) => (ground[r * W + c] & 0xffff) - 1, floors = (c, r) => (bld[r * W + c] ? (bld[r * W + c] - 9) % 8 + 1 : 0);
   const here = (list) => list.filter((o) => within(quarter, o.x / 32, o.y / 32) && o.y < SEAM * 32);
@@ -274,18 +275,18 @@ for (const seed of [7, 8]) {
 
 test("the plates of before La Candelaria are the same", () => {
   const plates = JSON.parse(readFileSync(new URL("../tools/plates.json", import.meta.url)));
-  // the towers came after that snapshot; their plates are pinned in city-map.test.mjs. So did the public buildings by the avenues
-  const { layers } = makeCity(7).tmj, at = (name, test) => new Set(layers.find((l) => l.name === name).objects.filter(test).map((o) => `${o.x},${o.y}`));
+  // the towers came after that snapshot; their plates are pinned in city-map.test.mjs. So did the public buildings by the avenues, and Fontibón
+  const { tmj: { layers }, fontibon } = makeCity(7), west = new Set([...fontibon.fresh].map((o) => `${o.x},${o.y}`)), at = (name, test) => new Set(layers.find((l) => l.name === name).objects.filter(test).map((o) => `${o.x},${o.y}`));
   const towers = at("houses", (o) => prop(o, "style") === "tower"), publics = at("doors", (o) => prop(o, "use"));
   assert.equal(towers.size, 9);
-  const old = Object.entries(plates).filter(([k]) => { const [x, y] = k.split(",").map(Number); return !within(quarter, x / 32, y / 32) && !towers.has(k) && !publics.has(k); }).sort();
+  const old = Object.entries(plates).filter(([k]) => { const [x, y] = k.split(",").map(Number); return !within(quarter, x / 32, y / 32) && !towers.has(k) && !publics.has(k) && !west.has(k); }).sort();
   assert.equal(old.length, 775);
   assert.equal(createHash("sha256").update(JSON.stringify(old)).digest("hex"), "7d9771ded2277d430171836ccecde190aab4f2c49757a81ca7f3a0ce3270ffd6");
 });
 
 // Every object, id and cell outside it, as on the day before it was redrawn: whoever changes the city on purpose takes a new hash.
 test("redrawing La Candelaria moved nothing outside it and renumbered nothing", () => {
-  const { layers } = makeCity(7).tmj, seen = createHash("sha256"), ids = layers.flatMap((l) => l.objects ?? []).map((o) => o.id);
+  const { layers } = dayBefore(makeCity(7)).tmj, seen = createHash("sha256"), ids = layers.flatMap((l) => l.objects ?? []).map((o) => o.id);
   const out = (o) => !within(quarter, o.x / 32, o.y / 32) || ["stall", "barrio"].includes(o.type);
   for (const l of layers) seen.update(JSON.stringify(l.objects ? l.objects.filter(out) : l.data.map((v, i) => (within(quarter, i % W, Math.floor(i / W)) ? 0 : v))));
   assert.equal(new Set(ids).size, ids.length);

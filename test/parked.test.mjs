@@ -9,13 +9,14 @@ import { createTraffic } from "../game/traffic.mjs";
 import { createParked } from "../game/parked.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
 import { makeCity } from "../tools/make_city.mjs";
+import { beforeFontibon } from "./pieces.mjs";
 
 const FULL = !!process.env.KINO_SIM_FULL, T = 32;
 const gap = (a, b) => Math.hypot(Math.max(a.x - b.x - b.w, b.x - a.x - a.w, 0), Math.max(a.y - b.y - b.h, b.y - a.y - a.h, 0)) / T;
 const inside = (o, x, y) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h;
 const cities = {};
 for (const seed of [7, 8]) {
-  const { tmj, tsj } = makeCity(seed), map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
+  const city = makeCity(seed), { tmj, tsj } = city, map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
   const { cols, rows, objects } = map, id = (c, r) => map.tileAt("ground", c, r)?.id, lanes = buildLanes(cols, rows, laneRoad(map), busways(map)), signals = buildSignals(lanes, cols, rows, (c, r) => id(c, r) === 3), { nodes } = lanes;
   const inJ = new Uint8Array(cols * rows), parked = createParked(objects, VEHICLES), of = (...types) => objects.filter((o) => types.includes(o.type));
   for (const j of signals.junctions) for (const x of j.cells) inJ[x.r * cols + x.c] = 1;
@@ -66,7 +67,8 @@ for (const seed of [7, 8]) {
   });
 
   test(`parked: added after all but the stations, and nothing else in the map changed for them (seed ${seed})`, () => {
-    const props = tmj.layers.find((l) => l.name === "props").objects, mine = props.slice(-cars.length), buses = tmj.layers.find((l) => l.name === "transit").objects, others = tmj.layers.flatMap((l) => l.objects ?? []).filter((o) => o.type !== "parked" && !buses.includes(o)).map((o) => o.id);
+    const { tmj } = beforeFontibon(city); // its own came with it, later
+    const props = tmj.layers.find((l) => l.name === "props").objects, mine = props.slice(-props.filter((o) => o.type === "parked").length), buses = tmj.layers.find((l) => l.name === "transit").objects, others = tmj.layers.filter((l) => l.name !== "park").flatMap((l) => l.objects ?? []).filter((o) => o.type !== "parked" && !buses.includes(o)).map((o) => o.id);
     const late = mine.filter((o) => o.x < 200 * T || o.x >= 301 * T || o.y >= 58 * T), ids = late.map((o) => o.id); // La Candelaria was redrawn later: its own have numbers of its old objects
     assert.ok(mine.every((o) => o.type === "parked") && ids[0] > Math.max(...others) && ids.every((id, k) => !k || id > ids[k - 1]));
     assert.ok(buses[0].id > ids.at(-1));
@@ -83,8 +85,11 @@ for (const seed of [7, 8]) {
     const main = nodes.findIndex((n, i) => !junction(i) && of("avenida").some((o) => o.name === "Avenida Caracas" && inside(o, n.c * T, n.r * T)));
     const both = (ok) => [flood([main], (n) => out[n], ok), flood([main], (n) => inn[n], ok)], [f0, b0] = both(), [f, b] = both((n) => !closed.has(n));
     let open = 0;
+    // Carrera 23 came when cars stood already in the streets it leads to: traffic.mjs keeps buses and trucks out of the stretches that lead nowhere else, or that they only get to past one
+    const { area, junction: { calle20, calle16, row } } = city.fontibon, shut = (n) => (n.r >= row && n.r < row + 2 && n.c > calle20) || (n.dir === 2 && n.c === calle16 && n.r < row && n.r > area.y - 4);
     nodes.forEach((n, i) => {
       if (!f0.has(i) || !b0.has(i) || closed.has(i)) return;
+      if ((!b.has(i) || !(f.has(i) || past.has(i))) && shut(n)) return;
       assert.ok(b.has(i), `a bus at ${n.c},${n.r} dir ${n.dir} can only go where it is held up`);
       if (!past.has(i)) { assert.ok(f.has(i), `no bus gets to ${n.c},${n.r} dir ${n.dir} any more`); open++; }
     });

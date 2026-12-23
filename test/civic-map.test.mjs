@@ -1,4 +1,4 @@
-// The public buildings by the avenues (La Candelaria's have candelaria.test.mjs): layer `civic`, their doors and what stands before them (tools/civic.mjs).
+// The public buildings by the avenues (La Candelaria's have candelaria.test.mjs, Fontibón's hotel and warehouses fontibon.test.mjs): layer `civic`, their doors and what stands before them (tools/civic.mjs).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b
 for (const seed of [7, 8]) {
   const city = makeCity(seed), { tmj, avenues: { trunk, down } } = city;
   const map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : city.tsj), loadImage: async () => null });
-  const layer = (n) => tmj.layers.find((l) => l.name === n).objects, civic = layer("civic").filter(there), doors = layer("doors").filter((o) => prop(o, "use") && there(o)), props = layer("props");
+  const layer = (n) => tmj.layers.find((l) => l.name === n).objects, here = (o) => there(o) && !city.fontibon.fresh.has(o), civic = layer("civic").filter(here), doors = layer("doors").filter((o) => prop(o, "use") && here(o)), props = layer("props");
   const id = (c, r) => map.tileAt("ground", c, r)?.id, floors = (c, r) => map.tileAt("buildings", c, r)?.properties.floors;
   const cells = (o) => Array.from({ length: o.width / T * (o.height / T) }, (_, i) => [o.x / T + i % (o.width / T), o.y / T + Math.floor(i / (o.width / T))]);
   const groups = Map.groupBy(civic, (o) => o.name);
@@ -94,5 +94,5 @@ for (const seed of [7, 8]) {
 
 test("the committed map has the layer, before the neighbourhoods", () => {
   const { layers } = JSON.parse(readFileSync(new URL("../game/assets/city.tmj", import.meta.url)));
-  assert.deepEqual(layers.slice(-4).map((l) => l.name), ["doors", "civic", "barrios", "transit"]);
+  assert.deepEqual(layers.slice(-6).map((l) => l.name), ["doors", "civic", "barrios", "park", "transit", "fontibon"]);
 });

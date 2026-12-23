@@ -190,5 +190,6 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
   civic.cells.forEach((over, key) => cells.set(key, over));
   boxes.push(...civic.boxes);
   decals.push(...civic.decals);
+  gables.push(...civic.gables);
   return { houseAt: (c, r) => cells.get(`${c},${r}`) ?? null, boxes, decals, gables, solids, water: shore(circles, jetties) };
 }

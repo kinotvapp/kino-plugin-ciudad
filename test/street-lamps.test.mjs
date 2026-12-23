@@ -11,6 +11,7 @@ import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { QUARTER } from "../tools/candelaria.mjs";
 import { makeCity } from "../tools/make_city.mjs";
+import { beforeFontibon } from "./pieces.mjs";
 import { walkKindsOf } from "../tools/settle_people.mjs";
 import { signArt } from "../tools/street-names.mjs";
 
@@ -23,7 +24,7 @@ const art = (o) => ({ x: o.x - PROPS[o.type].w / 2, y: o.y - PROPS[o.type].h / 2
 const cell = (c, r) => ({ x: c * 32, y: r * 32, w: 32, h: 32 });
 
 for (const seed of [7, 8]) {
-  const { tmj, tsj } = makeCity(seed), map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
+  const city = makeCity(seed), { tmj, tsj } = city, map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
   const kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), road = laneRoad(map), W = map.cols;
   const ground = (c, r) => map.tileAt("ground", c, r)?.id, built = (c, r) => !!map.tileAt("buildings", c, r), zone = (c, r) => places.zoneAt(c * 32, r * 32).key;
   const of = (...types) => map.objects.filter((o) => types.includes(o.type)), bulbs = new Map(createLights(of(...MINE), PROPS).list.map((l) => [l.id, l]));
@@ -39,7 +40,7 @@ for (const seed of [7, 8]) {
     assert.ok(n("chapinero") > 40 && n("centro") > 70 && n("restrepo") > 80 && n("sancristobal") > 45 && n("chico") > 110);
     for (const q of lamps) assert.equal(q.type === "streetlantern", zone(q.c, q.r) === "candelaria", q.at);
     assert.ok(n("candelaria") >= 10);
-    if (seed === 7) assert.equal(lamps.filter(OUT).length, 455);
+    if (seed === 7) assert.equal(lamps.filter((q) => OUT(q) && q.layer !== "fontibon").length, 453); // two made room for Carrera 23
     for (const v of [0, 1]) assert.ok(lamps.filter((q) => q.properties.variant === v).length > lamps.length / 4);
   });
 
@@ -69,7 +70,7 @@ for (const seed of [7, 8]) {
       assert.ok([1, 5].includes(ground(q.c, q.r)) && kinds[q.r * W + q.c] === KIND.WALK, q.at);
       assert.ok(!AROUND.some(([x, y]) => ground(q.c + x, q.r + y) === 3), `${q.at} by a crosswalk`);
       assert.ok(q.roads.length < 2, `${q.at} on a corner`);
-      if (!q.roads.length) assert.ok(["sancristobal", "candelaria"].includes(zone(q.c, q.r)), `${q.at} away from the road`);
+      if (!q.roads.length) assert.ok(["sancristobal", "candelaria", "fontibon"].includes(zone(q.c, q.r)), `${q.at} away from the road`);
       for (const [c, r] of cellsOf(art(q))) assert.ok(!built(c, r) && ground(c, r) !== 3, `${q.at} over ${c},${r}`);
     }
   });
@@ -101,9 +102,11 @@ for (const seed of [7, 8]) {
   });
 
   test(`they were added after the stalls, before the parked cars, and close no cell (seed ${seed})`, () => {
-    const layer = tmj.layers.find((l) => l.name === "props"), mine = layer.objects.filter((o) => o.type !== "parked").slice(-lamps.length), late = mine.filter(OUT), ids = map.objects.filter((o) => o.layer !== "transit" && ![...MINE, "parked"].includes(o.type)).map((o) => o.id);
+    // Fontibón's came with it, later
+    const before = beforeFontibon(city).tmj.layers.flatMap((l) => (l.objects ?? []).map((o) => ({ ...o, layer: l.name }))), n = before.filter((o) => MINE.includes(o.type)).length;
+    const mine = before.filter((o) => o.layer === "props" && o.type !== "parked").slice(-n), late = mine.filter(OUT), ids = before.filter((o) => !["park", "transit"].includes(o.layer) && ![...MINE, "parked"].includes(o.type)).map((o) => o.id);
     assert.ok(mine.every((o) => MINE.includes(o.type)) && Math.min(...late.map((o) => o.id)) > Math.max(...ids));
-    assert.ok(Math.min(...map.objects.filter((o) => o.type === "parked" && OUT(o)).map((o) => o.id)) > Math.max(...late.map((o) => o.id)));
+    assert.ok(Math.min(...before.filter((o) => o.type === "parked" && OUT(o)).map((o) => o.id)) > Math.max(...late.map((o) => o.id)));
     assert.deepEqual(walkKindsOf({ ...map, objects: map.objects.filter((o) => !MINE.includes(o.type)), tileAt: map.tileAt }), kinds);
   });
 }

@@ -7,7 +7,10 @@ import { clear, pave, plant } from "./avenues.mjs";
 import { civic } from "./civic.mjs";
 import { candelaria, QUARTER } from "./candelaria.mjs";
 import { callesOf, CANVAS, compose } from "./layout.mjs";
+import { fontibon } from "./fontibon.mjs";
+import { barrioPark } from "./park.mjs";
 import { parked } from "./parked.mjs";
+import { sancris } from "./sancris.mjs";
 import { transit } from "./transit.mjs";
 import { stalls } from "./stalls.mjs";
 import { streetLamps } from "./street-lamps.mjs";
@@ -1294,15 +1297,15 @@ export function makeCity(seed = 7) {
   const winding = WINDING.map(([c, r, w, h]) => [c + chico[0], r + chico[1], w, h]), civics = [...quarter.civic, ...publics.objects];
   const named = nameCity({ width, height, ground: land, bld: built, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, quarter, avenues: roads, publics: publics.doors, propBox: PROP_BOX });
   shops.push(...quarter.shops); houses.push(...quarter.houses);
-  const labels = [...named.signs, ...named.streets, ...named.doors], late = (o) => named.late.has(o);
-  all.push(...labels.filter((o) => !late(o)));
+  const labels = [...named.signs, ...named.streets, ...named.doors], held_ = (o) => named.late.has(o);
+  all.push(...labels.filter((o) => !held_(o)));
   all.forEach((o, i) => { o.id = i + 1; });
   // La Candelaria was redrawn when all had their numbers: whatever is outside it, and what stayed in it, keeps its own. Its new objects
   // take those of the old ones, then the next free ones, last of all.
   const held = HELD.flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)), taken = new Set(held), waiting = [];
   let next = all.length + 1;
   const number = (list) => { for (const o of list) if (inQuarter(o)) waiting.push(o); else { while (taken.has(next)) next++; o.id = next++; } };
-  number([...quarter.shops, ...quarter.houses, ...quarter.props, ...works, ...civics, ...labels.filter(late), ...named.barrios]);
+  number([...quarter.shops, ...quarter.houses, ...quarter.props, ...works, ...civics, ...labels.filter(held_), ...named.barrios]);
   const layer = (id, name, data) => ({ id, name, type: "tilelayer", x: 0, y: 0, width, height, opacity: 1, visible: true, data });
   const group = (id, name, objects) => ({ id, name, type: "objectgroup", draworder: "topdown", x: 0, y: 0, opacity: 1, visible: true, objects });
   const tmj = {
@@ -1326,9 +1329,33 @@ export function makeCity(seed = 7) {
   for (const i of buses.cells) tmj.layers[0].data[i] = buses.id + 1;
   number(buses.objects);
   for (const o of waiting) o.id = held.shift() ?? next++;
+  // last of all, San Cristóbal's crosswalks, stops and park: their numbers come after everybody's
+  // `late` tells what was there before: the raw ground of the cells they changed, and what they took out of the props with its place there
+  const passes = [], late = { cells: new Map(), gone: [] }, kit = { ...tools, object, int }, things = tmj.layers.find((l) => l.name === "props");
+  for (const pass of [() => sancris(tmj, base.tiles, { heads: named.heads }, kit), () => barrioPark(seed, tmj, base.tiles, { heads: named.heads, mayo: roads.mayo }, kit)]) {
+    const done = pass();
+    for (const [i, id] of done.cells) { late.cells.set(i, tmj.layers[0].data[i]); tmj.layers[0].data[i] = id + 1; }
+    if (done.gone) things.objects = things.objects.filter((o, i) => !done.gone.has(o.id) || !late.gone.push([i, o]));
+    passes.push(done);
+  }
+  const [ring, green] = passes, grounds = [...ring.objects, ...green.objects];
+  number(ring.stops); number(grounds);
+  tmj.layers.push(group(tmj.nextlayerid++, "park", grounds), group(tmj.nextlayerid++, "transit", [...buses.objects, ...ring.stops]));
+  // and Fontibón, after all of it. `west` tells what was there before, as `late` does
+  const area = fontibon(seed, tmj, base.tiles, { roads }, { ...kit, gidOf: (floors, style) => 8 + style * 8 + floors }), west = { cells: new Map(), built: new Map(), gone: [], fresh: new Set(), cut: area.cut, area: area.area, junction: area.junction };
+  const here = (name) => tmj.layers.find((l) => l.name === name), join = (list, name, first) => { number(list); for (const o of list) west.fresh.add(o); if (name) here(name).objects[first ? "unshift" : "push"](...list); };
+  for (const [data, cells, was] of [[here("ground").data, area.cells, west.cells], [here("buildings").data, area.built, west.built]]) for (const [i, v] of cells) { was.set(i, data[i]); data[i] = v; }
+  here("props").objects.find((o) => o.id === area.cut.id).height = area.cut.height;
+  here("props").objects = here("props").objects.filter((o, i) => !area.gone.has(o.id) || !west.gone.push([i, o]));
+  for (const name of ["houses", "doors", "shops", "civic", "streets"]) join(area.out[name], name);
+  join(area.out.barrios, "barrios", true); // the first rect with a cell is its neighbourhood
+  const own = group(tmj.nextlayerid++, "fontibon", []), more = (list) => { join(list); own.objects.push(...list); };
+  tmj.layers.push(own);
+  more(area.out.things);
+  more(streetLamps(seed, tmj, base.tiles, area.heads, tools, area.area));
+  more(parked(seed, tmj, base.tiles, { mulberry32, object, int, str }, { ...area.area, most: 6 }));
   tmj.nextobjectid = next;
-  tmj.layers.push(group(tmj.nextlayerid++, "transit", buses.objects));
-  return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter, avenues: roads, towers: high.sites };
+  return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter, avenues: roads, towers: high.sites, late, fontibon: west };
 }
 
 // "x,y" -> plate of every house and door, the content of tools/plates.json.

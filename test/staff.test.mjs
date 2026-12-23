@@ -200,12 +200,12 @@ test("a stall takes two who sell just that, the nearest home first", () => {
   assert.deepEqual(assignPosts(folk, places), { 2: ["stall 0"], 3: ["stall 0"], 4: ["stall 500"] });
 });
 
-test("the 40 stalls and the ten carts, with a free cell for whoever sells and for whoever buys", () => {
+test("the 43 stalls and the ten carts, with a free cell for whoever sells and for whoever buys", () => {
   const kinds = walkKindsOf(map), list = createPlaces(map, { kinds }).workplaces();
   const free = ({ x, y }) => kinds[Math.floor(y / 32) * map.cols + Math.floor(x / 32)] === KIND.WALK, cell = (q) => [Math.floor(q.x / 32), Math.floor(q.y / 32)];
   const stalls = map.objects.filter((o) => o.type === "stall"), carts = map.objects.filter((o) => o.type === "cart");
   assert.deepEqual([list.filter((w) => w.kind === "stall" && !w.cart).length, list.filter((w) => w.cart).length], [stalls.length, carts.length]);
-  assert.equal(stalls.length, 40);
+  assert.equal(stalls.length, 43);
   const taken = new Set();
   for (const o of [...stalls, ...carts]) {
     const w = list.find((w) => w.key === `stall ${Math.round(o.x)},${Math.round(o.y)}`), at = w.key;
@@ -225,4 +225,11 @@ test("every stall gets a first seller before any gets a second", () => {
   const posts = assignPosts(folk, places), at = (key) => Object.values(posts).filter(([k]) => k === key).length;
   assert.deepEqual(places.map((p) => at(p.key)), [2, 1, 1]);
   assert.deepEqual(posts[1], ["stall 0"]);
+});
+
+test("nobody who was settled before becomes an officer: a new beat is manned by the newcomers", () => {
+  const people = folk(600), settled = new Set([...people.keys()].filter((id) => id % 3));
+  const officers = chooseOfficers(people, {}, 1, ["fontibon"], settled);
+  assert.equal(Object.keys(officers).length, 56);
+  for (const id of Object.keys(officers)) assert.ok(!settled.has(+id), id);
 });

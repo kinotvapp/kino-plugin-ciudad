@@ -7,8 +7,10 @@ import { carOverlaps, gapTo } from "./hit.mjs";
 const MOST = 6; // left by Kino at once
 // shortcut: it dissolves; its owner, or a tow, could come for it once there is one
 const JAM_MS = 40000, SEEN_MS = 80000, FADE_MS = 1000, BY = 112; // BY: the car stands so near to it, with the depth of a crosswalk between them that it keeps clear // a car has stood right by it for so long: away with it, also while Kino looks
-/** For how long some car of the traffic has stood waiting right by that vehicle, dt later; was: until now. */
-export const jam = (was, t, cars, dt) => (cars.some((c) => c !== t && c.placed && !c.halted && c.speed < 5 && Math.abs(c.x - t.x) < 200 && Math.abs(c.y - t.y) < 200 && gapTo(t, c.x, c.y) < c.vehicle.length / 2 + BY) ? was + dt : 0);
+/** For how long some car of the traffic has stood right by that vehicle, or waited for it further off, dt later; was: until now. Where nobody can get past it the
+ *  clock runs on once it has begun: at a red light, or with another way drawn, who waited for it seems to wait for something else. */
+export const jam = (was, t, traffic, dt) => (traffic.waitsFor?.(t) || traffic.cars?.some((c) => c !== t && c.placed && !c.halted && c.speed < 5 && Math.abs(c.x - t.x) < 200 && Math.abs(c.y - t.y) < 200 && gapTo(t, c.x, c.y) < c.vehicle.length / 2 + BY)
+  || (was > 0 && !traffic.passable(t)) ? was + dt : 0);
 /** seen: he looks. Where nobody can get past it it goes as soon as when he does not. */
 export const tooLong = (ms, seen) => ms > (seen ? SEEN_MS : JAM_MS);
 /** One more frame of a vehicle that dissolves in view (t.fade, 0 to 1). True when nothing is left of it. */
@@ -16,7 +18,7 @@ export const fades = (t, dt) => (t.fade = (t.fade ?? 0) + dt / FADE_MS) >= 1;
 const MID = 16; // u: people walk in the middle of their cells: it is shut when the vehicle reaches this far around that
 
 /** parked: { list, solids, at } of the map; grid: what is solid for Kino (their solids are in it); kinds: where people walk (changed here);
- *  traffic: { cars, take, giveBack, passable }; onWay(thing): is it where the buses go? driven(): the uid of what Kino drives. lists: arrays that are to hold those Kino leaves, as they come and go. */
+ *  traffic: { cars, take, giveBack, passable, waitsFor }; onWay(thing): is it where the buses go? driven(): the uid of what Kino drives. lists: arrays that are to hold those Kino leaves, as they come and go. */
 export function createStanding({ parked, grid, kinds, traffic, onWay = () => false, driven = () => null, lists = [], tile = 32 }) {
   let fading = null;
   const away = []; // the map's parked ones that he has driven off in: { t, b (its rect in the grid), day }
@@ -99,7 +101,7 @@ export function createStanding({ parked, grid, kinds, traffic, onWay = () => fal
     tidy(seen, day = 0, dt = 0) {
       if (away.length) comeBack(seen, day);
       const left = list.filter((t) => !t.parked), over = left.length - MOST;
-      for (const t of left) { t.day ??= day; t.jam = jam(t.jam ?? 0, t, traffic.cars ?? [], dt); }
+      for (const t of left) { t.day ??= day; t.jam = jam(t.jam ?? 0, t, traffic, dt); }
       const t = left.find((t, i) => { const s = seen(t); return tooLong(t.jam, s && traffic.passable(t)) || (!s && (i < over || t.day !== day || !traffic.passable(t) || onWay(t))); });
       if (t && !seen(t)) this.take(t); else if (t) fading ??= t;
       return t ?? null;

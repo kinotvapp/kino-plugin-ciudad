@@ -9,6 +9,7 @@ import { headCorner } from "../game/light-cull.mjs";
 import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { makeCity } from "../tools/make_city.mjs";
+import { beforeFontibon } from "./pieces.mjs";
 import { walkKindsOf } from "../tools/settle_people.mjs";
 import { signArt } from "../tools/street-names.mjs";
 
@@ -20,7 +21,7 @@ const art = (o) => ({ x: o.x - PROPS[o.type].w / 2, y: o.y - PROPS[o.type].h / 2
 const cell = (c, r) => ({ x: c * 32, y: r * 32, w: 32, h: 32 });
 
 for (const seed of [7, 8]) {
-  const { tmj, tsj } = makeCity(seed), map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
+  const city = makeCity(seed), { tmj, tsj } = city, map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : tsj), loadImage: async () => null });
   const kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), W = map.cols;
   const ground = (c, r) => map.tileAt("ground", c, r)?.id, built = (c, r) => !!map.tileAt("buildings", c, r), walk = (c, r) => kinds[r * W + c] === KIND.WALK;
   const of = (type) => map.objects.filter((o) => o.type === type);
@@ -98,8 +99,9 @@ for (const seed of [7, 8]) {
   });
 
   test(`they were added after the city, before the street lamps: every older object keeps its id (seed ${seed})`, () => {
-    const ids = map.objects.filter((o) => o.layer !== "transit" && !["stall", "parked", ...LAMPS].includes(o.type)).map((o) => o.id), mine = tmj.layers.find((l) => l.name === "props").objects.filter((o) => !["parked", ...LAMPS].includes(o.type)).slice(-stalls.length);
+    const before = beforeFontibon(city).tmj, all = before.layers.flatMap((l) => (l.objects ?? []).map((o) => ({ ...o, layer: l.name }))), n = all.filter((o) => o.type === "stall").length; // Fontibón's came with it, later
+    const ids = all.filter((o) => !["park", "transit"].includes(o.layer) && !["stall", "parked", ...LAMPS].includes(o.type)).map((o) => o.id), mine = before.layers.find((l) => l.name === "props").objects.filter((o) => !["parked", ...LAMPS].includes(o.type)).slice(-n);
     assert.ok(mine.every((o) => o.type === "stall") && Math.min(...mine.map((o) => o.id)) > Math.max(...ids));
-    assert.equal(Math.min(...LAMPS.flatMap(of).filter((o) => places.zoneAt(o.x, o.y).key !== "candelaria").map((o) => o.id)), Math.max(...mine.map((o) => o.id)) + 1); // La Candelaria was redrawn later
+    assert.equal(Math.min(...all.filter((o) => LAMPS.includes(o.type)).filter((o) => places.zoneAt(o.x, o.y).key !== "candelaria").map((o) => o.id)), Math.max(...mine.map((o) => o.id)) + 1); // La Candelaria was redrawn later
   });
 }

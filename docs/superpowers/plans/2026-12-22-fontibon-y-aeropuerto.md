@@ -20,3 +20,15 @@ Dorado lie in the real city. Growth is only downwards: new rows at the bottom, n
 - Sprites expected from the owner, one sheet of 3 x 2 seen from straight above, noses up: big airliner, middle airliner, light
   aircraft, airport fire engine, luggage cart with two wagons, boarding stairs. An airliner is about 7-9 cells long (220-290
   units): it needs a cell larger than the 128 px of props.png, or a sheet of its own.
+
+## Fontibón as built (`tools/fontibon.mjs`)
+
+- By line K, above Carrera 30, between Calle 20 and Avenida El Dorado: columns 129-229, rows 166-219. It runs last, over the finished map:
+  `beforeFontibon()` in `test/pieces.mjs` gives back the city before it, byte for byte.
+- One street for cars, Carrera 23 (rows 191-192): a T with Calle 20, a crossing with Calle 16 without left turns, a T with El Dorado, and
+  three crosswalks without lights where the streets for people go on. Two street lamps and three parked cars (seed 7) made room for the
+  junctions; the replacements follow the rules of `street-lamps.mjs` and `parked.mjs`, which take a `late` area for that.
+- Buses and trucks keep out of Carrera 23 between Calle 20 and Calle 16: cars were parked before in every street it leads to there, and no
+  bus gets past one. To open it to them, the ones on Calle 20 would have to go.
+- Its `barrios` rects lie over the older ones, first in the layer: the first one with a cell counts. They leave out one row and two columns,
+  where the corners of sectors with people are, and the hospital, so that nobody's neighbourhood changes.

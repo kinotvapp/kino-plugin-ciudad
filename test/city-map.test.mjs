@@ -7,7 +7,7 @@ import { composed, drawPieces, makeCity, PROP_BOX } from "../tools/make_city.mjs
 import { buildSignals } from "../game/signals.mjs";
 import { PROPS } from "../game/props.mjs";
 import { CANVAS, CITY_AT, chicoAt, elDorado, joining } from "../tools/layout.mjs";
-import { cityPiece, chicoPiece } from "./pieces.mjs";
+import { cityPiece, chicoPiece, dayBefore } from "./pieces.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { standIn } from "../tools/settle_people.mjs";
 // a street lamp's foot is on the pavement and its art reaches over the asphalt: street-lamps.test.mjs
@@ -182,7 +182,7 @@ test("a 2-wide ring road runs round the city and round Chicó, inside edge sidew
   }
   let aprons = 0;
   const stops = [];
-  for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) if (stop(map)(c, r)) stops.push([c, r]); else if (map.tileAt("ground", c, r).flipH) {
+  for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) if (stop(map)(c, r)) stops.push([c, r]); else if (map.tileAt("ground", c, r).flipH && !city7.fontibon.cells.has(r * map.cols + c)) { // Carrera 23's two Ts: fontibon.test.mjs
     aprons++; assert.equal(gid(c, r), 0); assert.ok(!isRoad(c, r), "apron is not lane road");
     const x = c - CITY_AT[0], y = r - CITY_AT[1];
     assert.ok(x < 0 || x >= OW || y < 0 || x === 2 || y === 2 || x === OW - 2 || y === ZONE || r >= trunk.y - 1, `apron ${c},${r}`);
@@ -678,7 +678,7 @@ for (const seed of [7, 8]) test(`hillside barrio (seed ${seed})`, async () => {
 });
 
 for (const seed of [7, 8]) test(`the pieces moved whole and the new land between them (seed ${seed})`, async () => {
-  const was = drawPieces(seed), now = makeCity(seed), { tmj } = now, { W: cols, H: rows } = CANVAS, [cx, cy] = CITY_AT, [zx, zy] = now.chico;
+  const was = drawPieces(seed), now = dayBefore(makeCity(seed)), { tmj } = now, { W: cols, H: rows } = CANVAS, [cx, cy] = CITY_AT, [zx, zy] = now.chico;
   const data = (name) => tmj.layers.find((l) => l.name === name).data, ground = data("ground"), built = data("buildings");
   const all = tmj.layers.find((l) => l.name === "props").objects.filter((o) => o.type !== "sign"), prop = (o, k) => o.properties.find((p) => p.name === k)?.value;
   const cell = (c, r) => [(ground[r * cols + c] & 0xffff) - 1, built[r * cols + c], ground[r * cols + c] > 0x7fffffff].join(), id = (c, r) => (ground[r * cols + c] & 0xffff) - 1;
