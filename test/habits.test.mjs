@@ -340,7 +340,7 @@ test("a tour goes to what is at least 4 cells away when there is such a thing", 
 });
 
 test("in a lane they step back for who comes the other way, into a pocket within two cells, instead of changing places", () => {
-  const g = joined([], [[17, 14], [18, 14]]), { citizens } = g, p = g.put(5, WAIT, 15, 15, 1, { at: [16, 15] }), q = g.put(6, WALKIES, 17, 15, 14, { at: [9, 15] });
+  const g = joined([], [[17, 14], [18, 14]]), { citizens } = g, p = g.put(5, PORCH, 15, 15, 1, { at: [16, 15] }), q = g.put(6, WALKIES, 17, 15, 14, { at: [9, 15] });
   Object.assign(q, { goal: 15 * 34 + 26, k: 0, n: 17, until: -1, ms: 3000, fx: mid(29), fy: mid(15), nth: 1 });
   for (let i = 0; i < 17; i++) q.trail[i] = 15 * 34 + 10 + i;
   g.run(1000);

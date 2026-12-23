@@ -288,3 +288,12 @@ test("Kino says the option he picked, cut short, and then the other answers", ()
   v.hush("kino"); heard.length = 0; run(200);
   assert.ok(by(heard[0].d, "No.", woman), "nobody to wait for");
 });
+
+test("words said as a murmur take nobody's place, and stop when somebody speaks", () => {
+  const { say, talking, update } = createVoices({ play: () => null });
+  assert.equal(say("¡Buenos días!", { id: 1, sex: "m" }, "calm", null, { as: "murmur" }), true);
+  assert.equal(say("¿Y la familia, bien?", { id: 2, sex: "f" }, "calm", null, { as: "call" }), true);
+  assert.equal(talking(1), false);
+  update(16);
+  assert.equal(say("¡Buenos días!", { id: 1, sex: "m" }, "calm", null, { as: "murmur" }), false);
+});

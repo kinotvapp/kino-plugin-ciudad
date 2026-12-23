@@ -577,3 +577,13 @@ test("what changes somebody's day is told at once, and read from what they remem
   assert.equal(people.did(people.who(q.id), 4), null);
   assert.deepEqual(people.did(people.who(q.id), 3), hobbyOn(people.who(q.id), 3));
 });
+
+test("who knows whom: neighbours, who is married and who works at one place; nobody else", () => {
+  const { people } = city([married]), crews = new Map();
+  assert.deepEqual([people.knows(married, mate), people.knows(married, neighbours(married)[0])], [true, true]);
+  for (const id of others) { const post = places.postOf(id); if (post) { const key = `${post.x} ${post.y} ${post.name.en}`; crews.set(key, [...(crews.get(key) ?? []), id]); } }
+  const [a, b] = [...crews.values()].find((l) => l.length > 1 && !neighbours(l[0]).includes(l[1]) && !people.kin(l[0], l[1]));
+  assert.equal(people.knows(a, b), true);
+  const stranger = others.find((id) => id !== a && !neighbours(a).includes(id) && !people.kin(a, id) && places.postOf(id)?.name.en !== places.postOf(a).name.en);
+  assert.equal(people.knows(a, stranger), false);
+});

@@ -3,13 +3,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { POSE } from "../game/citizens.mjs";
+import { HABIT, POSE } from "../game/citizens.mjs";
 import { boxSolid, isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { KINO_SIZE } from "../game/camera.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { PHRASES } from "../game/fight-talk.mjs";
 import { PHRASES as CRIES } from "../game/hawkers.mjs";
+import { PHRASES as GOSSIP } from "../game/company.mjs";
+import { neighbours } from "../game/identity.mjs";
 import { isOpen, pesos } from "../game/prices.mjs";
 import { attendant } from "../game/shopping.mjs";
 import { dirIndex } from "../game/walker.mjs";
@@ -2046,4 +2048,58 @@ test("who lies on the ground is walked round, not over, and covers him when near
     assert.equal(order.join(), want, `${dy}`);
   }
   gl.hero = hero; gl.person = person; gl.part = part;
+});
+
+// Two neighbours who are nowhere to be seen, put on open sidewalk near where he set out, side by side, and Kino beside them.
+function twoNeighbours() {
+  here(); home(); step(150);
+  const ids = Object.keys(JSON.parse(readFileSync(new URL("assets/homes.json", game), "utf8")).people).map(Number), about = new Set(Array.from({ length: citizens.count }, (_, i) => citizens.at(i).id));
+  const a = ids.find((id) => { const b = neighbours(id)[0]; return ids.includes(b) && !about.has(id) && !about.has(b) && !city.people.gone(id) && !city.people.gone(b); }), b = neighbours(a)[0];
+  for (let d = 1; d < 14; d++) for (let r = city.spawn.r - d; r <= city.spawn.r + d; r++) for (let c = city.spawn.c - d; c <= city.spawn.c + d; c++) {
+    if (!citizens.room((c + 1) * 32 + 16, r * 32 + 16)) continue;
+    citizens.limit = 64;
+    const p = citizens.come(a, c * 32 + 16, r * 32 + 16), q = p && citizens.come(b, (c + 1) * 32 + 16, r * 32 + 16);
+    citizens.limit = 16;
+    if (!q || !citizens.abreast(p, q)) { for (const o of [p, q]) if (o) citizens.dismiss(o, 0); continue; }
+    put(p.x, p.y + 44);
+    step(2);
+    return [p, q];
+  }
+  assert.fail("no room for two");
+}
+
+test("two who stop to talk are heard and their words painted; Kino's punch ends it, and both are free", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  const [p, q] = twoNeighbours(), { company } = city, chat = () => company.chats.find((c) => c.on && c.until >= 0 && [c.a, c.b].includes(p));
+  citizens.keep(p, p.x, p.y, 0.5, 2, HABIT.WAIT); citizens.keep(q, q.x, q.y, 0.5, 2, HABIT.WAIT);
+  const heard = listen(), words = [GOSSIP.chat, GOSSIP.chat_m, GOSSIP.chat_f, GOSSIP.early, GOSSIP.noon, GOSSIP.late].flat().map((w) => w.en);
+  let turn = null;
+  assert.ok(until(() => { turn = heard.find((h) => h.as === "murmur" && typeof h.text === "number" && [p.id, q.id].includes(h.who.id)); return chat() && turn; }, 9000), "they never talk");
+  assert.ok(turn.text >= 4 && turn.text <= 9 && turn.place.gain > 0.5);
+  assert.deepEqual([p.dir, q.dir], [dirIndex(q.x - p.x, q.y - p.y), dirIndex(p.x - q.x, p.y - q.y)]);
+  let said = null;
+  assert.ok(until(() => (said = company.said.find((s) => s.on && s.as === "chat" && words.includes(s.text))) && chat(), 15000), "not a word");
+  written.length = 0;
+  step();
+  assert.ok(written.includes(said.text), "not painted");
+  assert.ok(heard.some((h) => h.text === said.text && h.as === "murmur"), "not heard");
+  put(p.x - 16, p.y);
+  punched(p);
+  assert.equal(chat(), undefined);
+  assert.deepEqual([p.chat, q.chat, company.said.some((s) => s.on && s.as === "chat")], [null, null, false]);
+  city.fight.reset();
+});
+
+test("a neighbour who passes near him says good morning", async () => {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  const [p, q] = twoNeighbours(), heard = listen(), words = [...GOSSIP.morning, ...GOSSIP.morning_m, ...GOSSIP.morning_f, ...GOSSIP.afternoon, ...GOSSIP.night].map((w) => w.en);
+  citizens.keep(p, p.x, p.y, 0.5, 2, HABIT.POST); citizens.keep(q, p.x, p.y, 3, 2, HABIT.BEAT);
+  let hello = null;
+  assert.ok(until(() => (hello = heard.find((h) => words.includes(h.text))), 9000), "no greeting");
+  assert.equal(hello.as, "murmur");
+  assert.ok(city.company.said.some((s) => s.on && s.as === "greet" && s.text === hello.text));
+  written.length = 0;
+  step();
+  assert.ok(written.includes(hello.text), "not painted");
 });

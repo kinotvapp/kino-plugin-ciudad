@@ -524,6 +524,15 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     },
     /** Do they stand at a station, waiting for a TransmiKino? */
     atStation(id) { const r = lives.get(id); return !!r?.s?.ride && r.s.what !== "way" && !!r.p && !r.p.way && !r.stray; },
+    /** How many ms they may still stand and talk: on their way, before they have to hurry; at a place, until they leave; at a stop, until a bus comes. */
+    spare(id) {
+      const r = lives.get(id);
+      if (!r?.p || !r.s || r.stray) return Infinity;
+      if (r.p.way) return LATE_MS - (now - r.at - r.ahead);
+      if (r.p.lost || r.ask) return 0;
+      if (atStop(r.s)) return r.s.ride ? (riders.openFor(r.s.ride) ? 0 : Infinity) : r.stop && coming(r.stop.x, r.stop.y) ? 0 : Infinity;
+      return r.s.to - r.at;
+    },
     /** Somebody is wanted at (x, y), by the police or by the story, whatever their day says: held under `by`. Somebody already in the street is held
      *  where they are, whatever (x, y). False if that cannot be: drowned, on a bus, on the floor, in somebody else's hands; or (x, y) in a wall or the
      *  road, beyond where the streets reach, or in view (not asked while the screen is black: unseen). citizens.release lets

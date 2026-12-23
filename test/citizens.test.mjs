@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { KIND, OUT_MS, POSE, PER_SECTOR, cityKinds, createCitizens, cellOf, mirrored, personId, sectorOf, stand, walked, walkStep, STILL_MS } from "../game/citizens.mjs";
 import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
+import { HABIT, createHabits } from "../game/habits.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
 import { PROPS } from "../game/props.mjs";
@@ -1756,4 +1757,52 @@ test("without a habit whoever stays does as before: a step, and a rest", () => {
   for (let t = 0; t < 60000; t += 20) { c.update(20, FAR, all, NONE); if (p.move !== was) { if (p.move) steps++; else rests++; was = p.move; } assert.ok(Math.hypot(p.x - 336, p.y - 336) < 4 * 32); }
   assert.deepEqual([p.habit, p.haste], [0, 1]);
   assert.ok(steps > 3 && rests > 3, `${steps} ${rests}`);
+});
+
+// Two rooms joined by a lane from cell 6 to 17, along x or along y; ways are { to }: along the lane's row, then across it.
+const L = 24, laneTown = (along) => {
+  const at = (a, b) => (along === "x" ? b * L + a : a * L + b), k = new Uint8Array(L * L).fill(SOLID), on = (i) => (along === "x" ? [i % L, Math.floor(i / L)] : [Math.floor(i / L), i % L]);
+  for (let a = 1; a < L - 1; a++) for (let b = 8; b < 16; b++) if (b === 12 || a < 6 || a > 17) k[at(a, b)] = WALK;
+  const next = ({ to }, i) => {
+    const [a, b] = on(i), [ta, tb] = on(to), inLane = a > 4 && a < 19;
+    if (i === to) return i;
+    return Math.sign(ta - a) && (b === 12 || Math.abs(ta - a) < 5) ? at(a + Math.sign(ta - a), b) : at(a, b + Math.sign((inLane || Math.abs(ta - a) >= 5 ? 12 : tb) - b));
+  };
+  const c = createCitizens({ cols: L, rows: L, kinds: k, fills: () => false, next, habits: createHabits({ kinds: k, cols: L, rows: L }) });
+  return { c, k, at, on, put: (id, a, b) => { const p = c.come(id, on(at(a, b))[along === "x" ? 0 : 1] * 32 + 16, on(at(a, b))[along === "x" ? 1 : 0] * 32 + 16); assert.ok(p, "no room"); return p; } };
+};
+for (const along of ["x", "y"]) for (const [name, habit, range] of [["who sells", HABIT.POST, 0.5], ["a guard", HABIT.POST, 2], ["who waits", HABIT.WAIT, 0.5]]) test(`in a lane along ${along} ten people, from both ends, go past ${name}, who does not move by a unit; nobody is stuck`, () => {
+  for (const dt of [16, 100]) {
+    const { c, at, put } = laneTown(along), all = { x: 0, y: 0, w: L * 32, h: L * 32 }, keeper = put(1, 12, 12), here = (p) => Math.floor(p.y / 32) * L + Math.floor(p.x / 32);
+    if (range < 1 && habit === HABIT.POST) c.post(keeper.x, keeper.y);
+    c.keep(keeper, keeper.x, keeper.y, range, 1, habit);
+    for (let t = 0; t < 1000; t += dt) c.update(dt, FAR, all, NONE);
+    if (range > 1) { // wherever by the wall they stand
+      for (let t = 0; t < 8000 && keeper.move; t += dt) c.update(dt, FAR, all, NONE);
+      Object.assign(keeper, { until: 1e9 });
+    } else assert.equal(here(keeper), at(12, 12));
+    const { x, y } = keeper, spot = here(keeper), list = [];
+    for (let i = 0; i < 10; i++) { const west = i % 2 === 0, p = put(10 + i, west ? 1 + (i >> 1) % 3 : 22 - (i >> 1) % 3, 9 + (i >> 1)); c.send(p, { to: at(west ? 22 - (i >> 1) % 3 : 1 + (i >> 1) % 3, 9 + (i >> 1)) }); list.push(p); }
+    let together = 0, near = Infinity, t = 0;
+    const been = new Set();
+    for (; t < 240000 && !list.every((p) => p.there); t += dt) {
+      c.update(dt, FAR, all, NONE);
+      assert.deepEqual([keeper.x, keeper.y], [x, y], "moved");
+      const beside = list.filter((p) => here(p) === spot);
+      for (const p of beside) { been.add(p.id); near = Math.min(near, Math.hypot(p.x - x, p.y - y)); }
+      together = beside.length > 1 ? together + dt : 0;
+      assert.ok(together <= 1000, "more than one at a time");
+    }
+    assert.ok(list.every((p) => p.there), `${list.filter((p) => !p.there).length} held up`);
+    assert.equal(been.size, 10);
+    assert.ok(near >= 6, `through them: ${near}`); // with a wall to the north they pass south of them, where some stand already
+  }
+});
+
+test("past whoever is at their post only where there is no way round, and nobody else shares a cell", () => {
+  const n = 20, k = new Uint8Array(n * n).fill(WALK), c = createCitizens({ cols: n, rows: n, kinds: k, fills: () => false, next: (w, i) => (i % n === w.to % n ? i : i + 1), habits: createHabits({ kinds: k, cols: n, rows: n }) }), all = { x: 0, y: 0, w: 640, h: 640 };
+  const keeper = c.come(1, 336, 336), p = c.come(2, 176, 336);
+  c.keep(keeper, 336, 336, 0.5, 1, HABIT.POST); c.send(p, { to: 10 * n + 16 });
+  for (let t = 0; t < 20000 && !p.there; t += 16) { c.update(16, FAR, all, NONE); assert.ok(Math.floor(p.x / 32) !== 10 || Math.floor(p.y / 32) !== 10, "through their cell"); }
+  assert.ok(p.there);
 });

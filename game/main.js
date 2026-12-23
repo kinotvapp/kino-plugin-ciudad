@@ -71,7 +71,7 @@ import { createCard } from "./card.mjs";
 import { createPurse } from "./purse.mjs";
 import { createTalking } from "./talking.mjs";
 import { KINO, createVoices } from "./voice.mjs";
-import { createChatter } from "./chatter.mjs";
+import { MOST as COMPANY_BUBBLES, PHRASES as GOSSIP, createCompany } from "./company.mjs";
 import { createFilms } from "./films.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { createLights, headsOn } from "./lights.mjs";
@@ -132,12 +132,13 @@ const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: tru
 // Kino's fight columns in sprites/kino.webp (tools/cut_kino.py), by pose, after standing and the 8 steps: guard, punch, kick, hurt, down.
 const FIGHT_COL = { [POSE.GUARD]: 9, [POSE.PUNCH]: 10, [POSE.KICK]: 11, [POSE.HURT]: 12, [POSE.DOWN]: 13 };
 // How who speaks takes their place (voice.mjs), and the mood their voice has for the one on their card.
-const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
+const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur" }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
 const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" };
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
 // The unit vector of each of the 8 directions (walker.mjs DIRS), along which a fighter's drawing is thrown.
 const D = Math.SQRT1_2, DX = [0, D, 1, D, 0, -D, -1, -D], DY = [1, D, 0, -D, -1, -D, 0, D];
 const SPARK_MS = 160, SPARKS = { punch: true, kick: true, hurt: true, blow: true }; // the fight events that show one
+const SEEN = { punch: true, kick: true, hurt: true, blow: true, guard: true }; // those that make people say there is a fight
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
@@ -228,10 +229,11 @@ const play = (() => {
   const late = []; // those of them drawn after Kino, so over him
   const sparks = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, ms: 0 })); // where blows landed
   let nextSpark = 0;
-  const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1); // one for the shouts of fights and goals and the sellers' cries: none over another
+  const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1 + COMPANY_BUBBLES); // one for the shouts of fights and goals, the sellers' cries and what people say to each other: none over another
   const fightTalk = createFightTalk({ placer, words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
   const duty = { onDuty: false, stop: false }, worn = {}; // dutyCell's
   const dressed = newParts(); // partsOf's
+  const CRASH = 60; // u/s: a lighter blow is not spoken of
   const ROLLING = 25; // u/s: faster than this at the wheel, nobody can have him
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
   // Reused: loud things the pigeons hear, a sound's place, where the foe's bar goes.
@@ -251,10 +253,6 @@ const play = (() => {
   const toneOf = (id) => TONE[city.people.mood(id)] ?? "calm";
   const quietened = () => sfx.muted || city.movies.watching;
   const speak = (text, id, as, mood, place = placeOf) => !quietened() && voices.say(text, city.people.who(id), mood, place, as);
-  // The couples who walk together near him chat, when nobody else has anything to say.
-  const chatter = createChatter({ seed: Date.now() });
-  const chats = (p) => p.pose === POSE.NONE && p.move !== DOORWAY && !city.citizens.held(p) && !(p.scared > 0) && p.sink === 0 && !(p.out > 0) && city.brawls.against(p.id) < 0 && !city.citizens.inStreet(p) && inView(p, cam, 0);
-  const murmur = (syllables, id) => speak(syllables, id, undefined, toneOf(id));
   const kinoSays = (text) => !quietened() && voices.say(text, KINO, "calm", null, KINO_SAYS);
   // At a catch (police-hud.mjs): his answer cuts the officer short, and what they say next waits for it.
   function policeSays(text, id, mood) {
@@ -454,7 +452,7 @@ const play = (() => {
     const report = { what: "", p: null }, offence = (what, p) => { report.what = what; report.p = p; police?.report(report); };
     // What Kino does to them is remembered, and the police may hear of it.
     const OFFENCE = { hit: "blow", run_over: "run_over", car: "vehicle", stole_car: "vehicle" };
-    const tell = (what, p, by = "kino", wheel) => { city.people.tell(what, p, by, wheel); if (p && by === "kino" && OFFENCE[what]) offence(OFFENCE[what], p); };
+    const tell = (what, p, by = "kino", wheel) => { city.people.tell(what, p, by, wheel); if (what === "run_over") city.company.event("crash", p.x, p.y); if (p && by === "kino" && OFFENCE[what]) offence(OFFENCE[what], p); };
     const untouchable = (id) => !!police?.untouchable(id);
     const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined && !carhits.onFoot(id); };
     const drivers = createDrivers({ cars: traffic.cars, ids: Object.keys(settled.people).map(Number), who: (id) => people.glance(id), free });
@@ -527,6 +525,12 @@ const play = (() => {
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
+    // Who is about talks: two who stop, who greets in passing, who has seen something, the couples who walk together.
+    city.company = createCompany({ citizens, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(GOSSIP).map(([k, list]) => [k, list.map((p) => t(p))])),
+      hour: () => clock.hour, sexOf: (id) => people.who(id).sex, knows: people.knows, spare: presence.spare, visible: (p) => inView(p, cam, 0),
+      fit: (p) => !busy(p) && !citizens.held(p) && !fightTalk.has(p.id) && !city.hawkers.has(p.id),
+      say: (text, id, as) => sfx.muted || (as === "event" ? speak(text, id, AS_CALL, "scared") : speak(text, id, AS_MURMUR, as === "greet" ? "happy" : toneOf(id))), // muted: only seen
+      speaking: voices.talking, hush: (id) => { if (!talking.on && !fightTalk.has(id) && !city.hawkers.has(id)) voices.hush(id); } });
     city.pill = createStreetPill({ places });
     city.address = createAddressPanel({ map, places });
     city.cast = createStoryCast({ citizens, summon: presence.summon, story });
@@ -737,7 +741,7 @@ const play = (() => {
       }
       // After the fights and the talk, whose words go first.
       city.hawkers.update(dt, kinoState, cam, shopping.at, canAct() && !talking.on && !driving.on && !ride.busy && !movies.busy && !movies.watching && !taking.busy && !fight.foe && !fight.busy && !fight.bar && city.police.state !== "chase", shopping.busy, talking.id);
-      if (!talking.on && !fight.foe && !fight.busy && canAct() && !quietened()) chatter.update(dt, city.citizens, kinoState, chats, voices.talking, murmur);
+      city.company.update(dt, kinoState, canAct() && !talking.on && !movies.busy && !movies.watching && !shopping.busy, !fight.foe && !fight.busy && !fightTalk.showing && !football.showing && !city.hawkers.showing);
       if (football.kick) playAt("kick", football.kickX, football.kickY, football.kick, 1.3);
     },
     draw() {
@@ -848,7 +852,7 @@ const play = (() => {
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
       // Signs over the heads, with what is left of the batch: the first to be left out.
       for (let i = 0; i < order.length && room > 0; i++) {
-        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && (p.pose === POSE.NONE || p.pose === POSE.DOWN) && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
+        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id) && (p.pose === POSE.NONE || p.pose === POSE.DOWN) && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
         if (!sign || !inView(p, cam, BIRD_MARGIN)) continue;
         gl.quad(p.x, p.y - size * 0.55 + Math.sin(city.clock / 300 + p.id), p.z + 4, SIGN_W, SIGN_W * 38 / 32, sign.u0, sign.v0, sign.u1, sign.v1);
         room--;
@@ -873,7 +877,7 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing || fightTalk.showing || city.hawkers.showing;
+      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "rob", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
       city.address.place(ctx, cam, view.viewW, view.viewH, x, y, size);
@@ -905,6 +909,7 @@ const play = (() => {
         talking.draw(ctx, view.viewW, view.viewH);
         city.shopping.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         city.hawkers.draw(ctx, cam, view.viewW, view.viewH); // over the buying panel: the thanks come while it is open
+        city.company.draw(ctx, cam, view.viewW, view.viewH);
         city.ride.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         city.movies.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         if (hud) drawHud();
@@ -962,7 +967,7 @@ const play = (() => {
   function arrest() {
     const { fight, ride, posts, station } = city, far = (w) => Math.hypot(w.x - kinoState.x, w.y - kinoState.y), near = posts.reduce((a, b) => (far(b) < far(a) ? b : a));
     station.x = near.x; station.y = near.y;
-    fight.reset(); fightTalk.clear(); city.hawkers.clear(); talking.stop(); voices.hushAll(); card.hide(); knockLeft = 0; flashLeft = 0;
+    fight.reset(); fightTalk.clear(); city.hawkers.clear(); city.company.clear(); talking.stop(); voices.hushAll(); card.hide(); knockLeft = 0; flashLeft = 0;
     ride.update(0, false); city.movies.update(0, false); city.shopping.update(0, false); city.taking.stop(); // their buttons and panels too
   }
   function answered(choice) {
@@ -1001,6 +1006,7 @@ const play = (() => {
   // His car against another one, or against something solid (car: null).
   function crash(car, blow, x, y) {
     const { carhits, driving } = city;
+    if (blow >= CRASH) city.company.event("crash", x, y);
     if (car) {
       if (!car.line && !car.empty) car.speed = 0;
       const before = carhits.look(car);
@@ -1020,6 +1026,7 @@ const play = (() => {
     sfx.play(name, place);
   }
   function onFight(e) {
+    if (SEEN[e.type]) city.company.event("fight", e.x, e.y);
     if (FIGHT_SOUND[e.type]) playAt(FIGHT_SOUND[e.type], e.x, e.y, 1, PITCH[e.type]);
     if (LOUD[e.type]) scares.push(e);
     if (PUSH[e.type]) { knockVx = e.dx * PUSH[e.type]; knockVy = e.dy * PUSH[e.type]; knockLeft = KNOCK_MS; }
@@ -1036,7 +1043,7 @@ const play = (() => {
       shake.shake(4, 160);
     }
   }
-  function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; fightTalk.clear(); city?.hawkers.clear(); }
+  function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; fightTalk.clear(); city?.hawkers.clear(); city?.company.clear(); }
   // One of the people, thrown along the way they face while they hit or are hit: in parts, or a whole cell.
   function drawPerson(p, size) {
     duty.onDuty = city.onDuty(p.id);

@@ -1153,3 +1153,22 @@ test("a park whose gate is in a lane: they are about where there is room, not se
   assert.ok(g.people.every((p) => p.x > at(88).x));
   assert.ok(g.run(20000, () => !!g.find(2)?.way && !!g.find(3)?.way) > 0, "do not leave when it is time");
 });
+
+test("how long they can spare to talk: on their way until they would have to hurry, at a place until they leave, at a stop until a bus comes", () => {
+  let on = false;
+  const wait = stage("stop", STOP, -5, 50, { for: { what: "work", place: STOP } });
+  const g = world({ 3: [stage("goal", PARK, -5, 40, { key: "walk" }), walk(PARK, house(60), 40), indoors("home", house(60), 90, 1e6)], 4: [wait, stage("bus", STOP, 50, 1e6, { inside: true, start: STOP, for: wait.for })], 7: toWork(7, 1, 92, 120) }, { coming: () => on });
+  g.presence.update(20, g.ms, g.area, g.view); g.presence.fill(g.area, g.view);
+  g.run(3000);
+  const left = (id) => g.presence.spare(id), late = () => g.ms - g.presence.lives.get(7).at;
+  assert.ok(Math.abs(left(3) - (NINE + 40 * MIN - g.ms)) < 200, `${left(3)}`);
+  assert.equal(left(4), Infinity);
+  on = true; assert.equal(left(4), 0);
+  assert.ok(Math.abs(left(7) - (15000 - late())) < 1, `${left(7)}`);
+  assert.equal(left(99), Infinity);
+  // Held up for as long as they said, they still have no need to run.
+  const p = g.find(7), other = { x: p.x + 32, y: p.y }, can = left(7);
+  p.chat = other;
+  g.run(can - 200, () => assert.equal(p.haste, 1));
+  assert.ok(left(7) >= 0);
+});

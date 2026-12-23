@@ -365,7 +365,7 @@ const RANK = { talk: 3, fight: 2, call: 1, murmur: 0 };
  *   place: where it is heard from: { pan: -1..1, gain: 0..1 }, or a function (id) => that. Read again at each breath (a word or so), so
  *     whoever walks is followed, and only read: give the same object every time. None: in the middle, at full gain. A
  *     gain of 0 (far away): that breath goes by unheard.
- *   as: "talk" (with Kino; the default), "fight" or "call" (goals, the police). With every place taken, the oldest of the
+ *   as: "talk" (with Kino; the default), "fight", "call" (goals, the police) or "murmur" (people among themselves). With every place taken, the oldest of the
  *     lowest ones gives its own, never to a lower one. A murmur takes nobody's place, and stops when somebody speaks.
  *   after: an id: it waits, in its place, until that one has finished.
  *   ms: cut short: only the syllables that end by then.
@@ -379,7 +379,7 @@ export function createVoices({ play, now, max = 2 }) {
   const hush = (id) => { const k = where(id); if (k >= 0) quit(k); };
   return {
     say(text, who, mood = "calm", place = null, { as = "talk", after = null, ms = Infinity } = {}) {
-      const murmur = typeof text === "number", rank = murmur ? RANK.murmur : RANK[as];
+      const murmur = typeof text === "number" || as === "murmur", rank = murmur ? RANK.murmur : RANK[as];
       if (murmur && (speakers.some((s) => s.rank > rank) || (speakers.length >= max && where(who.id) < 0))) return false;
       hush(who.id);
       const plan = planPhrase(text, who.voice || voiceOf(who), mood, murmur ? ++turn : 0).filter((e, k) => !k || (e.at + e.secs) * 1000 <= ms);
