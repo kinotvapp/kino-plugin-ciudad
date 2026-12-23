@@ -168,7 +168,7 @@ uniform mat4 uVP;
 varying vec3 vUv;
 varying vec3 vColor;
 void main() { vUv = aUv; vColor = aColor; gl_Position = uVP * vec4(aPos, 1.0); }`;
-// uv.z: 0 a round pool, 1 a cone that leaves the v = 1 edge and widens towards v = 0.
+// uv.z: 0 a round pool, 1 a cone that leaves the v = 1 edge and widens towards v = 0, 2 a car's beam: such a cone without an edge.
 const LIGHT_FRAG = `precision mediump float;
 varying vec3 vUv;
 varying vec3 vColor;
@@ -177,7 +177,12 @@ void main() {
   float pool = max(0.0, 1.0 - dot(p, p));
   float side = p.x / mix(1.0, 0.3, vUv.y);
   float cone = max(0.0, 1.0 - side * side) * vUv.y * smoothstep(0.0, 0.06, 1.0 - vUv.y);
-  gl_FragColor = vec4(vColor * mix(pool * pool, cone, vUv.z), 1.0);
+  if (vUv.z > 1.5) {
+    float far = 1.0 - vUv.y, wide = p.x / mix(0.42, 1.0, far);
+    float soft = max(0.0, 1.0 - wide * wide);
+    cone = soft * soft * vUv.y * vUv.y * smoothstep(0.0, 0.16, far);
+  }
+  gl_FragColor = vec4(vColor * mix(pool * pool, cone, min(vUv.z, 1.0)), 1.0);
 }`;
 
 /** Returns { available, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero,

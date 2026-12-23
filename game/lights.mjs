@@ -43,7 +43,7 @@ const SHOPS = {
   tienda: [0.4, 0.8, 0.45], panaderia: [0.9, 0.6, 0.28], drogueria: [0.3, 0.7, 0.9], corrientazo: [0.95, 0.45, 0.3],
   banco: [0.7, 0.62, 0.4], taller: [0.85, 0.55, 0.3], gasolinera: [0.95, 0.75, 0.7],
 };
-const HEAD = [2.6, 2.4, 1.75], TAIL = [1.2, 0.05, 0.03], BLUE = [0, 0.3, 1.5], RED = [1.3, 0, 0.05], SCREEN = [0.45, 0.62, 0.9];
+const HEAD = [1.9, 1.75, 1.3], TAIL = [1.2, 0.05, 0.03], BLUE = [0, 0.3, 1.5], RED = [1.3, 0, 0.05], SCREEN = [0.45, 0.62, 0.9];
 const SIGNAL = [[0.8, 1.6, 1], [1.6, 1.4, 0.6], [1.6, 0.7, 0.6]]; // green, yellow, red
 const FLOOR_H = 32, SIGN_Z = 16, STATION_Z = 20, BEACON_MS = 260;
 const LAST_SHOWING = 23.5;
@@ -107,8 +107,8 @@ export function createLights(objects, PROPS) {
     const v = c.vehicle, half = v.length / 2, moto = v.kind === "moto";
     if (v.id === "police") { const f = Math.floor(ms / BEACON_MS) % 2 ? RED : BLUE; offer(c.x, c.y, 0, 170, 170, f[0], f[1], f[2]); }
     if (!headsOn(hour, i)) return;
-    const long = moto ? 150 : 210, ahead = half - 7 + long / 2;
-    offer(c.x + c.hx * ahead, c.y + c.hy * ahead, 0, moto ? 70 : 120, long, HEAD[0], HEAD[1], HEAD[2], c.angle, 1);
+    const long = moto ? 170 : 240, ahead = half - 7 + long / 2;
+    offer(c.x + c.hx * ahead, c.y + c.hy * ahead, 0, moto ? 100 : 170, long, HEAD[0], HEAD[1], HEAD[2], c.angle, 2);
     offer(c.x - c.hx * half, c.y - c.hy * half, 0, v.width * 1.7, 34, TAIL[0], TAIL[1], TAIL[2], c.angle);
   };
   // Traffic lights keep their colours: each bar gets a light its own size that undoes the night there.
