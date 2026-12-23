@@ -8,13 +8,13 @@ with the colours of the look in DYES (looks.mjs). A very light colour (white, ye
 an exponent on the light (lit()). people.png holds what is not dyed (eyes, mouth, shoes, belts) and the
 figure's alpha; people-dye.png how much of each colour the pixel shows, the shading included (the fourth in the upper half
 of alpha, so a decoder that premultiplies loses nothing).
-  A person (PERSONS, BODY in looks.mjs): 20 cells, d * 2 + step with d = s, se, e, ne, n and step 0 idle, 1 step; then
-    10 + side * 3 + pose with side = s, e, n and pose 0 guard, 1 punch, 2 hurt; 19 down (sitting on the ground, facing e).
-  Police, from 180: each drawing once, his then hers (POLICE, UNIFORMS in looks.mjs); "stop" is the punch, the arm held
+  A person (PERSONS, BODY in looks.mjs): 26 cells, d * 2 + step with d = s, se, e, ne, n and step 0 idle, 1 step; then
+    10 + d * 3 + pose with pose 0 guard, 1 punch, 2 hurt; 25 down (sitting on the ground, facing e).
+  Police, from 234: each drawing once, his then hers (POLICE, UNIFORMS in looks.mjs); "stop" is the punch, the arm held
     out. Art: tools/citizens/real/police-man.png and police-woman.png (the same 7x5), already in uniform: only their skin
     is dyed. The flag, the words, the crest and the cap badges the drawings came with were painted out of the files: the
     police here is of no real force.
-  Dogs and cats, from 224: seventeen cells a coat (PETS and PET_POSES in looks.mjs), ready in people.png, their dye empty.
+  Dogs and cats, from 286: seventeen cells a coat (PETS and PET_POSES in looks.mjs), ready in people.png, their dye empty.
     Art: tools/props/dog-walk.png and cat-walk.png (4x4 on a green screen, seen from above: eight side frames facing right,
     four front, four back) for walking and standing (a standing animal is one of its walking frames); dog-sheet.png and
     cat-sheet.png (the older 4x3 sheets) for sitting, front and side, their tone matched to the walking art. A golden dog and
@@ -42,8 +42,8 @@ LOOKS_OUT = ROOT / "game" / "looks.mjs"
 CELL, COLS, FEET = 112, 21, 105
 ADULT = 98  # px of a standing adult in their cell, on the average of all of them
 LOOKS, DIRS, STEPS = 60, 5, 2
-SIDES, PER_PERSON = (0, 2, 4), 20  # sides are the source columns s, e, n
-MAX_BYTES = 3_000_000  # the two files together
+PER_PERSON = 26
+MAX_BYTES = 3_500_000  # the two files together
 DYE_UNIT = 1.6  # a dye byte of 255: the pixel shows this much of the colour (a lit skin shows more than its tone)
 MAX_SIDE = 4096  # what Android GPUs take
 
@@ -113,7 +113,7 @@ SIT_POINTS = (((1092, 80, 33, 34), (1010, 222, 32, 26)), ((1172, 370, 34, 36), (
 # The police on duty.
 VEST_KEEP, VEST_LIGHT = 0.8, 0.92  # the vest's saturation and light: hi-vis cloth in daylight, not neon
 POLICE0 = len(PERSONS) * PER_PERSON
-PET0 = POLICE0 + 2 * 22  # an officer of each sex: standing, step and stop from 5 sides, guard and hurt from 3, down
+PET0 = POLICE0 + 2 * 26  # an officer of each sex: standing, step, stop, guard and hurt from 5 views (the punch is the stop), down
 SEED = 1  # createCitizens' default: the look of person `id` is hash(SEED, id, 10) % LOOKS
 HOMES = ROOT / "game" / "assets" / "homes.json"
 DUTY_POSES, MOODS2 = 3, 2  # standing, step, stop; calm, angry
@@ -352,12 +352,12 @@ def lying(figure):
 
 
 def person_cells(name, skin, hair, top, bottom):
-    """The twenty cells of one person in these colours (hair: the cap's, on who wears one), premultiplied floats."""
+    """The twenty-six cells of one person in these colours (hair: the cap's, on who wears one), premultiplied floats."""
     cap = PERSONS[name][2] == "cap"
     at = lambda row, col: shrunk(name, row, col, skin, HAIR[0] if cap else hair, top, bottom, cap=hair if cap else None)
     stand = [at(d, 0) for d in range(DIRS)]
     cells = [walking(f) for d in range(DIRS) for f in (stand[d], at(d, 1))]
-    cells += [fighting(at(d, pose), stand[d]) for d in SIDES for pose in (3, 4, 5)]
+    cells += [fighting(at(d, pose), stand[d]) for d in range(DIRS) for pose in (3, 4, 5)]
     return premultiplied([*cells, lying(at(2, 6))])
 
 
@@ -439,7 +439,7 @@ def fitted(name):
 @lru_cache(None)
 def police_art():
     """(cells, layout): the officers' cells, each drawing once, fitted (detail, w, alpha), and layout[sex] = {"duty": [30],
-    "fight": [10]} of cell numbers."""
+    "fight": [16]} of cell numbers."""
     parts, layout, n = [], {}, POLICE0
     for sex, name in (("m", "police-man"), ("f", "police-woman")):
         skins = sorted({skin for s_, skin in officers()[1] if s_ == sex})
@@ -450,7 +450,7 @@ def police_art():
             stand = [at(d, 0) for d in range(DIRS)]
             cells = [walking(f) for f in stand] + [walking(at(d, 1)) for d in range(DIRS)]
             cells += [fighting(at(d, 4), stand[d]) for d in range(DIRS)]
-            cells += [fighting(at(d, pose), stand[d]) for d in SIDES for pose in (3, 4, 5)]
+            cells += [fighting(at(d, pose), stand[d]) for d in range(DIRS) for pose in (3, 4, 5)]
             return premultiplied([*cells, lying(at(2, 6))])
 
         every = render(skins[0])
@@ -760,11 +760,11 @@ def looks_module():
     _, layout = police_art()
     lines += ["};", "// The sheets' cells (people.png and people-dye.png): PEOPLE_CELL px each, PEOPLE_COLS to a row.",
               f"export const PEOPLE_CELL = {CELL}, PEOPLE_COLS = {COLS}, PEOPLE_ROWS = {rows()};",
-              "// The first of the twenty cells of the person each look is.",
+              "// The first of the twenty-six cells of the person each look is.",
               "export const BODY = [" + ", ".join(str(list(PERSONS).index(n) * PER_PERSON) for n in persons()) + "];",
               "// The police on duty (only what the officers of homes.json wear): a look's uniform, and each uniform's cells and dye row.",
               "// duty[mood * 15 + pose * 5 + d]: mood 0 calm, 1 angry; pose 0 standing, 1 step, 2 stop; d = s, se, e, ne, n.",
-              "// fight[side * 3 + pose] with side s, e, n and pose guard, punch, hurt; fight[9] down.",
+              "// fight[d * 3 + pose] with pose guard, punch, hurt; fight[15] down.",
               "export const POLICE = {" + ", ".join(f"{look}: {u}" for look, u in of.items()) + "};",
               "export const UNIFORMS = ["]
     lines += [f"  {{ dye: {LOOKS + u}, duty: {layout[sex]['duty']}, fight: {layout[sex]['fight']} }}," for u, (sex, _) in enumerate(uniforms)]

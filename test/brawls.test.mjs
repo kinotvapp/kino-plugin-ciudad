@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { KIND, OUT_MS, POSE, createCitizens } from "../game/citizens.mjs";
 import { createBrawls } from "../game/brawls.mjs";
 import { createFight, limitOf } from "../game/fight.mjs";
+import { placed } from "../game/stance.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
 const { NONE, PUNCH, HURT, DOWN, GUARD } = POSE;
@@ -108,14 +109,36 @@ test("blows land, are stopped or miss, and say where, which way and on whom", ()
   assert.deepEqual([n("down"), n("end")], [30, 30]);
 });
 
-test("they come within a blow of each other without leaving their own cells", () => {
-  for (const dt of [10, 100]) for (const [a, b] of [[[388, 208], [427, 208]], [[414, 208], [418, 208]], [[400, 190], [400, 228]], [[405, 214], [430, 240]]]) {
+test("they get side by side without leaving their own cells, and face each other", () => {
+  // Beside (both ways round and across a cell's edge), one above the other, corner to corner.
+  const layouts = [[[388, 208], [427, 208]], [[427, 208], [388, 208]], [[414, 208], [418, 208]], [[400, 188], [400, 220]], [[405, 214], [430, 240]], [[430, 214], [405, 240]]];
+  for (const dt of [10, 100]) for (const [a, b] of layouts) {
     const w = world({ a, b, dt }), { p, q } = w, cells = () => [p, q].flatMap((o) => [Math.floor(o.x / 32), Math.floor(o.y / 32)]), before = cells();
     w.start();
+    w.until(() => { assert.deepEqual(cells(), before); return w.ms - w.t0 >= 600 - dt; });
+    assert.ok(placed(p.x - q.x, p.y - q.y), `${p.x - q.x}, ${p.y - q.y} from ${a} and ${b}, steps of ${dt}`);
+    assert.deepEqual([p.dir, q.dir], p.x < q.x ? [2, 6] : [6, 2]);
     w.until(() => { assert.deepEqual(cells(), before); return w.of("end").length; });
-    const d = Math.hypot(p.x - q.x, p.y - q.y);
-    assert.ok(d > 24 && d <= 34, `${d} apart from ${a} and ${b}`); // 34 is as far as Kino's fist goes
+    assert.ok(placed(p.x - q.x, p.y - q.y));
   }
+});
+
+test("a blow throws the striker 4 forward and the one hit 3 back; on guard, neither", () => {
+  const w = world(), { p, q } = w;
+  w.start();
+  assert.deepEqual([p.jab, q.jab], [0, 0]);
+  let most = 0, least = 0;
+  w.until(() => {
+    for (const o of [p, q]) {
+      if (o.pose === PUNCH) most = Math.max(most, o.jab); else if (o.pose === HURT) least = Math.min(least, o.jab); else assert.equal(o.jab, 0, `pose ${o.pose}`);
+      if (o.pose === HURT) assert.ok(o.jab <= 0 && o.jab >= -3);
+    }
+    return w.of("end").length;
+  });
+  assert.equal(most, 4);
+  assert.ok(least < -2.5, `${least}`);
+  w.run(3000);
+  assert.deepEqual([p.jab, q.jab], [0, 0]);
 });
 
 test("who does not fight: the calm, the far, the held, the scared, whoever the camera does not see", () => {
@@ -528,4 +551,15 @@ test("officers are left out of brawls", () => {
   const brawls = createBrawls({ citizens: w.citizens, isAngry: () => true, nerveOf: () => "brave", seed: 1, untouchable: (id) => id === w.p.id });
   for (let t = 0; t < 2000; t += 10) brawls.update(10, w.kino, w.seen);
   assert.equal(brawls.active, false);
+});
+
+test("who is hit has not recoiled at the contact", () => {
+  const w = world({ dt: 10 }), { p, q } = w;
+  w.start();
+  w.until(() => w.of("blow").length);
+  const on = w.byId(w.of("blow")[0].on);
+  assert.equal(on.pose, HURT);
+  assert.ok(on.jab <= 0 && on.jab > -0.6, `${on.jab}`); // told within 10 ms of the contact
+  w.run(60);
+  assert.ok(on.jab < -2.5, `${on.jab}`);
 });

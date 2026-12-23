@@ -10,6 +10,7 @@ import { dirIndex } from "./walker.mjs";
 const NEAR = 45, APART = 70, BESIDE = 90, WITH = 64, STATION = 480, STREETS = 1440, WAIT_MS = 4000, FACING = 28, STEP = 60, PULL = 0.6; // PULL: of the stick, to walk away
 const CPS = 60, DOTS_MS = 300, AFTER_MS = 2500, CLOSE_MS = 3500, ARM_MS = 250; // ARM_MS: a tap that completes the line takes no option
 const LONG_WORD = /(\S{30})(?=\S)/g;
+const VOICE_MS = 6000; // past its time, the most a line waits for its voice to finish before it closes or goes on
 const PAD = 10, GAP = 6, MARGIN = 6, MAX_W = 620, WIDE = 520, OPTION_H = 44;
 const NAME = "bold 13px sans-serif", LINE = "15px sans-serif", SAID = "14px sans-serif";
 const LINE_H = 19, SAID_H = 17;
@@ -17,8 +18,10 @@ const LINE_H = 19, SAID_H = 17;
 /**
  * city(): main.js's city, or null. kino: { x, y, alive }. image: the sheet, for the mood.
  * make: createTalk, else load() brings talk.mjs behind the walk. While `on`, the stick and the fist rest.
+ * onSay(text, id | "kino"): a line starts, theirs, or Kino picks an option. onHush(id): what is heard of the talk with id stops.
+ * speaking(id): are they still heard?
  */
-export function createTalking({ pointers, city, kino, health, memory, clock, films = null, image, lang, make = null }) {
+export function createTalking({ pointers, city, kino, health, memory, clock, films = null, image, lang, make = null, onSay = () => {}, onHush = () => {}, speaking = () => false }) {
   const heard = new Map(), buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
   let talk = null, scripted = false, story = false, p = null, id = -1, name = "", turn = null, text = "", options = [];
   let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0, called = -1, back = null; // back: where they step to, too close to him
@@ -47,6 +50,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
 
   function stop() {
     if (!talk) return;
+    onHush(id);
     talk.leave();
     if (p.id === id && p.by === "talk") {
       if (story) city().citizens.hold(p, "story"); else city().citizens.release(p);
@@ -96,12 +100,13 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     if (turn.state === "thinking") { waited = 0; options = []; return; }
     if (turn.line == null) return stop();
     text = split(turn.line); chars = typed = 0; after = false; options = turn.options;
+    onSay(turn.line, id);
   }
   const full = () => chars >= text.length;
   // What of the turn shows now, as one number.
   const shown = () => (turn.state === "thinking" ? -1 - dots() : full() ? text.length + 1 : Math.floor(chars));
   function more() {
-    if (turn.after && !after) { after = true; text = split(turn.after); chars = typed = 0; dirty = true; } else stop();
+    if (turn.after && !after) { after = true; text = split(turn.after); chars = typed = 0; dirty = true; onSay(turn.after, id); } else stop();
   }
 
   pointers.onDown((q) => {
@@ -110,8 +115,8 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     const n = buttons.findIndex(inside);
     if (n >= 0 || inside(box)) q.claimed = true; // the box takes its finger; elsewhere the stick may have it
     if (turn.state === "thinking") return;
-    if (!full()) { chars = text.length; typed = 0; dirty = true; }
-    else if (n >= 0 && typed >= ARM_MS) { buttons.length = 0; talk.choose(n); take(); }
+    if (!full()) { chars = text.length; typed = 0; dirty = true; onHush(id); }
+    else if (n >= 0 && typed >= ARM_MS) { const picked = options[n].text; buttons.length = 0; onHush(id); onSay(picked, "kino"); talk.choose(n); take(); }
     else if (turn.state === "over") more();
   });
 
@@ -185,7 +190,10 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       if (!talk) return;
       if (turn.state === "thinking") waited += dt;
       else if (!full()) chars += dt * CPS / 1000;
-      else if ((typed += dt) >= (turn.after && !after ? AFTER_MS : CLOSE_MS) && turn.state === "over") more();
+      else {
+        const due = turn.after && !after ? AFTER_MS : CLOSE_MS;
+        if ((typed += dt) >= due && turn.state === "over" && (typed >= due + VOICE_MS || !speaking(id))) more();
+      }
       if (talk && shown() !== drawn) dirty = true;
     },
     draw(ctx, viewW, viewH) {

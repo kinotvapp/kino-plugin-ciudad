@@ -17,8 +17,8 @@ test("every officer of the register has a uniform, inside the sheet", () => {
     const u = UNIFORMS[POLICE[look]];
     assert.ok(u, `look ${look} has no uniform: run python tools/make_citizens.py`);
     assert.equal(u.dye, LOOKS.length + POLICE[look]);
-    assert.deepEqual([u.duty.length, u.fight.length], [30, 10]);
-    for (const i of [...u.duty, ...u.fight]) assert.ok(i >= 180 && i < 224 && i < PEOPLE_ROWS * PEOPLE_COLS, `${i}`);
+    assert.deepEqual([u.duty.length, u.fight.length], [30, 16]);
+    for (const i of [...u.duty, ...u.fight]) assert.ok(i >= 9 * 26 && i < 9 * 26 + 2 * 26 && i < PEOPLE_ROWS * PEOPLE_COLS, `${i}`);
   }
   assert.ok(PEOPLE_ROWS * PEOPLE_CELL <= 4096);
 });
@@ -30,7 +30,15 @@ test("off duty, or with no uniform, a person looks as ever", () => {
   }
   // A blow: the fight cells of their person, after the ten walking ones.
   const blow = who(civil, { dir: 2, pose: POSE.PUNCH });
-  assert.equal(cell(blow, {}).cell, BODY[civil] + 10 + (cellOf(blow) - 608) % 10);
+  assert.equal(cell(blow, {}).cell, BODY[civil] + 10 + (cellOf(blow) - 608) % 16);
+  // Every pose and direction: the person's 26 cells, the officer's 16, mirrored alike; a kick draws as a punch.
+  const look = looks[0], u = UNIFORMS[POLICE[look]];
+  for (const pose of [POSE.GUARD, POSE.PUNCH, POSE.HURT, POSE.DOWN, POSE.KICK]) for (let dir = 0; dir < 8; dir++) {
+    const d = dir > 4 ? 8 - dir : dir, at = pose === POSE.DOWN ? 15 : d * 3 + (pose === POSE.KICK ? POSE.PUNCH : pose) - 1;
+    const mirror = dir > 4;
+    assert.deepEqual(cell(who(civil, { dir, pose }), {}), { cell: BODY[civil] + 10 + at, mirror, dye: civil });
+    assert.deepEqual(cell(who(look, { dir, pose }), { onDuty: true }), { cell: u.fight[at], mirror, dye: u.dye });
+  }
 });
 
 test("on duty: five directions and their mirrors, standing, step and stop, calm and angry", () => {
@@ -47,9 +55,9 @@ test("on duty: five directions and their mirrors, standing, step and stop, calm 
 
 test("on duty, blows and the floor in the uniform", () => {
   const look = looks[0], u = UNIFORMS[POLICE[look]], cells = new Set();
-  for (const pose of [POSE.GUARD, POSE.PUNCH, POSE.HURT]) for (const dir of [0, 2, 4]) cells.add(cell(who(look, { pose, dir }), { onDuty: true }).cell);
-  assert.equal(cells.size, 9);
-  assert.equal(cell(who(look, { pose: POSE.DOWN, dir: 4 }), { onDuty: true }).cell, u.fight[9]);
+  for (const pose of [POSE.GUARD, POSE.PUNCH, POSE.HURT]) for (const dir of [0, 1, 2, 3, 4]) cells.add(cell(who(look, { pose, dir }), { onDuty: true }).cell);
+  assert.equal(cells.size, 15);
+  assert.equal(cell(who(look, { pose: POSE.DOWN, dir: 4 }), { onDuty: true }).cell, u.fight[15]);
   assert.equal(cell(who(look, { pose: POSE.KICK, dir: 2 }), { onDuty: true }).cell, cell(who(look, { pose: POSE.PUNCH, dir: 2 }), { onDuty: true }).cell);
   assert.equal(cell(who(look, { pose: POSE.GUARD, dir: 6 }), { onDuty: true }).mirror, true);
 });

@@ -4,11 +4,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { POSE } from "../game/citizens.mjs";
-import { isSolidCell } from "../game/collide.mjs";
+import { boxSolid, isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { KINO_SIZE } from "../game/camera.mjs";
 import { toView } from "../game/fight-hud.mjs";
-import { pesos } from "../game/prices.mjs";
+import { PHRASES } from "../game/fight-talk.mjs";
+import { PHRASES as CRIES } from "../game/hawkers.mjs";
+import { isOpen, pesos } from "../game/prices.mjs";
+import { attendant } from "../game/shopping.mjs";
+import { dirIndex } from "../game/walker.mjs";
 import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
@@ -54,7 +58,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk };\n" + anchor);
 // Opens the page again: what was stored is all that is left.
 let opened = 0;
 async function open() {
@@ -113,7 +117,7 @@ function faceOff(dx, dy, skip) {
 const barOver = (p) => toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y;
 
 test("a fight: the blow lands, he stands still while he throws it, and the bar stays off his face", () => {
-  const p = faceOff(-20, 0);
+  const p = faceOff(-14, 0); // still beside them after those 5 frames: no closing step
   const before = me.x;
   hold(-1, 0);
   step(5);
@@ -134,6 +138,23 @@ test("a fight: the blow lands, he stands still while he throws it, and the bar s
   bars.length = 0;
   step();
   assert.ok(centre().y < low.y && bars.at(-1) > barOver(low), "below him: the bar goes under their feet");
+});
+
+test("with a foe on guard he neither breathes nor sways; alone he does both", () => {
+  const p = faceOff(-16, 0);
+  city.fight.punch();
+  assert.ok(until(() => city.fight.foe === p && !city.fight.busy, 120), "no foe");
+  const { gl } = __g, { hero } = gl, drawn = [];
+  gl.hero = (...a) => { drawn.push({ col: a[5], sway: a[10] }); hero(...a); };
+  let guarded = 0;
+  for (let n = 0; n < 150 && city.fight.foe; n++) { step(); guarded++; }
+  assert.ok(guarded > 60, `the foe left after ${guarded} steps`);
+  assert.ok(drawn.length > 60 && drawn.every((d) => d.col < 14 && d.sway === 0), "breathing or swaying in a fight");
+  city.fight.reset();
+  drawn.length = 0;
+  step(250);
+  gl.hero = hero;
+  assert.ok(drawn.some((d) => d.col >= 14) && drawn.some((d) => d.sway !== 0), "not breathing at rest");
 });
 
 test("a car that reaches him right after a foe's blow hurts him", () => {
@@ -234,9 +255,11 @@ test("who drowns is told to the city", () => {
   const map = JSON.parse(readFileSync(new URL("assets/city.tmj", game)));
   const jetty = map.layers.flatMap((l) => l.objects ?? []).find((o) => o.type === "jetty");
   const x = jetty.x + jetty.width / 2, y = jetty.y + jetty.height / 2, p = somebody(), id = p.id;
-  for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+  // Blows come from the side now, so they can only be thrown off it east or west.
+  for (const [dx, dy] of [[1, 0], [-1, 0]]) {
     citizens.hold(p);
-    p.x = x; p.y = y; // to the middle of the jetty, and off it blow by blow
+    p.x = x; p.y = y; // to the jetty, and off it blow by blow
+    while (Math.abs(p.x - x) < 200 && !city.dip.wet(p.x + dx, p.y)) p.x += dx; // from its edge: their walk back to 18 u would undo each blow
     for (let n = 0; n < 30 && p.id === id && !p.sink; n++) {
       citizens.hold(p);
       p.energy = 100;
@@ -355,7 +378,10 @@ test("after a blow a sign over their head; not over the foe, and the first to be
   here();
   const ran = meet(false);
   city.fight.punch();
-  assert.ok(until(() => city.people.mood(ran.id), 120), "no mood");
+  assert.ok(until(() => city.people.mood(ran.id) && ran.pose === POSE.NONE, 120), "no mood"); // no sign over the face of who is being hit
+  assert.ok(!over(signsDrawn(), ran), "a sign under what they shout");
+  citizens.hold(ran); // where they are, in view
+  step(110); // 1800 ms: the bubble is gone
   assert.ok(over(signsDrawn(), ran), "no sign");
   const foe = meet(true);
   city.fight.punch();
@@ -368,6 +394,8 @@ test("after a blow a sign over their head; not over the foe, and the first to be
   near.sink = 0.5;
   assert.ok(!over(signsDrawn(), near), "a sign over the drowning");
   near.sink = 0;
+  for (const pose of [POSE.GUARD, POSE.PUNCH, POSE.HURT]) { near.pose = pose; assert.ok(!over(signsDrawn(), near), `a sign over a fighter's face, pose ${pose}`); }
+  near.pose = POSE.NONE;
   assert.ok(signsDrawn().length >= 2);
   const { cars, update } = city.traffic, n = cars.length, counts = [];
   city.traffic.update = noop;
@@ -1596,10 +1624,15 @@ test("caught: the box stops the clock and whatever he was at; a tap takes him to
   const spy = (of, name, key) => { const real = of[name].bind(of); of[name] = (...a) => { if (a[0] === 0 || name === "stop") stopped.push(key); return real(...a); }; };
   spy(taking, "stop", "taking"); spy(ride, "update", "ride"); spy(movies, "update", "movies"); spy(shopping, "update", "shopping");
   hold(0, 0);
+  const heard = listen();
   police.alarm(2, centre());
-  for (let i = 0; i < 5400 && police.state !== "caught"; i++) step();
+  for (let i = 0; i < 5400 && police.state !== "caught"; i++) { const who = police.crew[0]?.p; if (who) __g.fightTalk.hear({ who, says: "dare" }); step(); } // a bubble up at the catch
   assert.equal(police.state, "caught");
+  assert.equal(__g.fightTalk.showing, false, "a bubble frozen over the catch box");
   step(2);
+  const { officer, crooked } = police.offer, line = heard.at(-1);
+  assert.deepEqual([line.who.id, line.who.sex, line.mood], [officer, city.people.who(officer).sex, crooked ? "calm" : "angry"]);
+  assert.ok(line.place.gain >= 0.85 && __g.voices.talking(officer), "the officer is not heard");
   assert.deepEqual([...new Set(stopped)].sort(), ["movies", "ride", "shopping", "taking"]);
   const at = clock.ms;
   step(120);
@@ -1611,8 +1644,10 @@ test("caught: the box stops the clock and whatever he was at; a tap takes him to
   step(2);
   const go = policeHud.buttons.find((b) => b.key === "go");
   tapAt(go.x + go.w / 2, go.y + go.h / 2);
+  assert.deepEqual([heard.at(-1).who.id, heard.at(-1).text], ["kino", go.text]);
+  assert.ok(!__g.voices.talking(officer), "he goes on over Kino's answer");
   step(400);
-  assert.ok(!policeHud.jailing);
+  assert.ok(!policeHud.jailing && !__g.voices.talking("kino"), "still heard when released");
   assert.equal(Math.floor(clock.hour), 7);
   assert.equal(health.value, health.max);
   assert.ok(Math.hypot(centre().x - station.x, centre().y - station.y) < 8);
@@ -1683,4 +1718,276 @@ test("a slow device loses first the shadows of what moves, then the wear of the 
     run(30, 500);
     assert.deepEqual(seen, [[true, true, true, true], [false, true, true, true], [false, false, true, true], [false, false, false, true], [false, false, false, false]]);
   } finally { Object.assign(gl, { sun, wear, windows }); }
+});
+
+// Frames until their energy drops; `each` is looked at in every one.
+const punched = (p, each = noop) => { const had = p.energy; city.fight.punch(); assert.ok(until(() => { each(); return p.energy < had; }, 60), "the blow never landed"); };
+
+test("his closing step: a foe north of him is hit from beside them, and against a wall he never steps into it", () => {
+  here(); home(); step(150);
+  const p = faceOff(0, 22);
+  punched(p);
+  assert.ok(Math.abs(centre().x - p.x) >= 12 && Math.abs(centre().y - p.y) <= 6, `${centre().x - p.x}, ${centre().y - p.y}: not beside them`);
+  // A wall east of him: the spot beside them is inside it by a few units, for his box.
+  step(150); city.fight.reset(); home(); step(3);
+  const g = city.footGrid, free = (c, r) => !isSolidCell(g, c, r) && !g.buckets?.[r * g.cols + c];
+  let wall = null;
+  for (let d = 1; d < 40 && !wall; d++) for (let r = city.spawn.r - d; r <= city.spawn.r + d && !wall; r++) for (let c = city.spawn.c - d; c <= city.spawn.c + d; c++) {
+    if (free(c, r) && free(c, r - 1) && free(c - 1, r) && free(c - 1, r - 1) && isSolidCell(g, c + 1, r) && isSolidCell(g, c + 1, r - 1)) { wall = { x: (c + 1) * 32, y: r * 32 + 16 }; break; }
+  }
+  assert.ok(wall, "no wall to stand against");
+  put(wall.x - me.w / 2 - 1, wall.y);
+  step(30);
+  const q = somebody(p);
+  for (let i = 0; i < citizens.count; i++) if (citizens.at(i) !== q) citizens.at(i).x += 3000;
+  citizens.hold(q); q.x = wall.x - 17; q.y = wall.y - 20;
+  put(wall.x - me.w / 2 - 1, wall.y);
+  const from = me.x;
+  punched(q, () => assert.ok(!boxSolid(g, me), "into the wall"));
+  assert.ok(me.x > from && me.x + me.w <= wall.x, `${me.x - from}: did not step up to the wall`);
+});
+
+test("a fighter south of him is drawn after him, over him; one north, before", () => {
+  here(); home(); step(150);
+  const { gl } = __g, { hero, person } = gl;
+  for (const dy of [-22, 22]) { // where Kino is from them
+    const p = faceOff(0, dy), drawn = [];
+    p.pose = POSE.GUARD;
+    gl.hero = (...a) => { drawn.push("kino"); hero(...a); };
+    gl.person = (...a) => { if (a[0] === p.x && a[1] === p.y) drawn.push("them"); person(...a); };
+    step();
+    gl.hero = hero; gl.person = person;
+    assert.deepEqual(drawn, dy < 0 ? ["kino", "them"] : ["them", "kino"]);
+  }
+});
+
+test("a punch throws his drawing forward and lights a spark, gone after 160 ms", () => {
+  here(); home(); step(150);
+  const p = faceOff(-20, 0), { gl } = __g, { quad, hero } = gl;
+  let sparks = [], thrown = 0, at = null, on = 0;
+  gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0 && a[2] === 20) { sparks.push(a[3]); at ??= a[0]; on ||= p.x; } quad(...a); };
+  gl.hero = (...a) => { thrown = a[0] - centre().x; hero(...a); };
+  punched(p);
+  assert.ok(Math.abs(thrown - 6) < 0.5, `${thrown}: not thrown forward`);
+  const sizes = [];
+  for (let n = 0; n < 30; n++, sparks = [], step()) if (sparks.length) sizes.push(sparks[0]);
+  gl.quad = quad; gl.hero = hero;
+  assert.ok(at > on - 2 && at < on + 2, `the spark at ${at - on} of them: not at the fist`); // pushed 4 since, so 3 ahead of where they were
+  assert.equal(sizes.length, 10, `${sizes.length} frames of 16.7 ms`);
+  assert.ok(sizes[0] < sizes.at(-1), "it does not grow");
+});
+
+test("a blow: they shout over their head, help or a dare by their nerve, it goes, and #ui is cleared", () => {
+  here(); home(); step(150);
+  const p = faceOff(-20, 0), group = PHRASES[limitOf(p.id, 1) === 100 ? "help" : "dare"].map((w) => w.en);
+  written.length = 0;
+  punched(p);
+  step();
+  assert.ok(written.some((s) => group.includes(s)), "nothing said");
+  city.fight.reset();
+  step(150);
+  const at = written.findLastIndex((s) => group.includes(s)), after = written.length;
+  step(3);
+  assert.equal(written.slice(after).some((s) => group.includes(s)), false, "it never goes");
+  assert.ok(cleared > at, "left on the screen");
+});
+
+const CORNER = [8508.48, 1872.62, 8514.47, 1850.3]; // found on the map: the straight step passes over the street
+// A punch from (x, y) at somebody held at (tx, ty), both by the city's own places, nobody else about; `each` in every frame.
+function punchAt(x, y, tx, ty, each) {
+  here(); city.fight.reset(); hold(0, 0); put(x, y); step(150);
+  const p = somebody();
+  for (let i = 0; i < citizens.count; i++) if (citizens.at(i) !== p) citizens.at(i).x += 3000;
+  citizens.hold(p); p.x = tx; p.y = ty; put(x, y);
+  const had = p.energy;
+  city.fight.punch();
+  for (let n = 0; n < 30; n++) { step(); each(); }
+  assert.ok(p.energy < had, "the blow never landed");
+}
+
+test("by the shore his closing step does not take him into the lake", () => {
+  step(150);
+  const before = health.value;
+  punchAt(2354, 3886, 2339, 3872, () => assert.ok(!dip.sinking, `into the lake at ${centre().x}, ${centre().y}`));
+  assert.ok(health.value >= before, `health ${before} -> ${health.value}`);
+});
+
+test("his closing step does not cut a corner into the street", () => {
+  step(150);
+  punchAt(...CORNER, () => assert.ok(!citizens.inStreet(centre()), `in the street at ${centre().x}, ${centre().y}`));
+});
+
+test("his closing step stops at a post and a trunk, and leaves his feet off a parked car", () => {
+  clock.skipTo((Math.floor(clock.ms / 1440000) + 1) * 1440000 + 12 * 60000); // at noon there are people about
+  step(150);
+  const { footGrid: g, traffic, parked } = city, { update } = traffic, all = new Set(g.buckets.flatMap((l) => l ?? []));
+  const walk = (x, y) => citizens.standable(x, y, false) && !isSolidCell(g, Math.floor(x / 32), Math.floor(y / 32));
+  const alone = (q, x0, x1) => [...all].every((o) => o === q || o.x > x1 || o.x + o.w < x0 || o.y > q.y + 40 || o.y + o.h < q.y - 30);
+  // A trunk stops everybody, lower down (its foot); a post, only him.
+  const trunk = (q) => city.grid.buckets[Math.floor((q.y + 10) / 32) * g.cols + Math.floor(q.x / 32)]?.some((o) => o.x === q.x && Math.abs(o.y - q.y - 10) < 1e-6 && o.w === q.w);
+  traffic.update = noop; // nobody drives over them meanwhile
+  for (const car of traffic.cars) Object.assign(car, { placed: false, x: -1e9, y: -1e9 });
+  try {
+    for (const [what, is] of [["post", (q) => q.w === 6 && q.h === 5 && !trunk(q)], ["trunk", trunk]]) {
+      const q = [...all].find((o) => is(o) && alone(o, o.x - 30, o.x + o.w + 30) && [-20, 0, o.w / 2, o.w + 20].every((d) => walk(o.x + d, o.y + o.h / 2)));
+      assert.ok(q, `no ${what} in the open`);
+      const x = q.x - 6, y = q.y + q.h / 2; // 2 from it, and the spot beside them is its middle
+      punchAt(x, y, q.x + q.w / 2 + 14, y, () => assert.ok(!boxSolid(g, me), `inside the ${what}`));
+      assert.ok(Math.abs(me.x + me.w - q.x) < 0.01, `${what}: ${q.x - me.x - me.w} from it, not up against it`);
+    }
+    const box = parked.solids.find((b, i) => parked.list[i].kind === "car" && [0, 24, 40].every((d) => walk(b.x + b.w / 2 - 12 + d, b.y - 15)) && alone(b, b.x - 20, b.x + b.w + 20));
+    assert.ok(box, "no parked car with a sidewalk north of it");
+    const x = box.x + box.w / 2 - 12, y = box.y - 14.5; // his feet just off it; they are nearer the car
+    punchAt(x, y, x + 24, y + 8, () => assert.ok(me.y + me.h + 10 <= box.y + 0.1, `his feet ${me.y + me.h + 10 - box.y} into the car`));
+  } finally { traffic.update = update; }
+});
+
+test("whoever is nearer the camera than a fighter drawn after him is drawn after that fighter", () => {
+  here(); home(); step(150);
+  const p = faceOff(0, -22); // Kino north of them
+  p.pose = POSE.GUARD;
+  let q = null;
+  for (let i = 0; i < citizens.count && !q; i++) if (citizens.at(i) !== p) q = citizens.at(i);
+  citizens.hold(q); q.x = p.x + 10; q.y = p.y + 8;
+  const { gl } = __g, { hero, person } = gl, drawn = [];
+  gl.hero = (...a) => { drawn.push("kino"); hero(...a); };
+  gl.person = (...a) => { if (a[0] === p.x && a[1] === p.y) drawn.push("fighter"); if (a[0] === q.x && a[1] === q.y) drawn.push("bystander"); person(...a); };
+  step();
+  gl.hero = hero; gl.person = person;
+  assert.deepEqual(drawn, ["kino", "fighter", "bystander"]);
+});
+
+// Everything said from here on: { text, who, mood, as }.
+function listen() {
+  const heard = [], { voices } = __g, { say } = voices;
+  voices.say = (text, who, mood, place, o) => { heard.push({ text, who, mood, as: o?.as, place: place && (typeof place === "function" ? { ...place(who.id) } : place) }); return say(text, who, mood, place, o); };
+  return heard;
+}
+
+test("they are heard: a fight bubble, the police and a goal, each with whose voice it is; muted, nothing", async () => {
+  store.clear(); // as a first opening: the hour and how wanted he is are those of the tests before
+  ({ city, health, stick, clock, memory, card } = await open());
+  here(); home(); step(150);
+  const p = faceOff(-20, 0), helps = limitOf(p.id, 1) === 100;
+  let heard = listen();
+  punched(p);
+  step();
+  const cry = heard.find((h) => h.as === "fight");
+  assert.ok(cry, "the bubble is mute");
+  assert.deepEqual([cry.who.id, cry.who.sex, cry.mood], [p.id, city.people.who(p.id).sex, helps ? "scared" : "angry"]);
+  assert.ok(cry.place.gain > 0.8);
+  __g.sfx.setMuted(true);
+  city.fight.reset(); step(150);
+  heard.length = 0;
+  punched(faceOff(-20, 0));
+  step(2);
+  assert.deepEqual(heard, []);
+  __g.sfx.setMuted(false);
+
+  city.fight.reset(); step(150);
+  heard = listen();
+  city.police.alarm(2, centre());
+  assert.ok(until(() => heard.some((h) => h.as === "call"), 1800), "the police shout without a voice");
+  const shout = heard.find((h) => h.as === "call");
+  assert.equal(shout.mood, "angry");
+  assert.ok(city.police.crew.some((m) => m.p.id === shout.who.id) && shout.place.gain > 0, "not an officer's");
+
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  const { football } = city, ball = football.list[0], goal = { x: ball.homeX, line: ball.court.y + 36 };
+  put(ball.homeX + 90, ball.homeY);
+  step(5);
+  for (const [i, id] of firstFill.slice(0, 3).entries()) {
+    const q = citizens.arrive(id, goal.x + 60 + 20 * i, goal.line + 40);
+    if (q) citizens.hold(q);
+  }
+  heard = listen();
+  Object.assign(ball, { x: goal.x, y: goal.line + 40, vx: 0, vy: -270 });
+  step(120);
+  const cheers = heard.filter((h) => h.as === "call");
+  assert.deepEqual([cheers.length, cheers.every((h) => h.mood === "happy")], [2, true], JSON.stringify(heard));
+  assert.deepEqual(cheers.map((h) => h.who.id).sort(), [football.shouts[0].id, football.shouts[1].id].sort());
+});
+
+test("they are heard in a talk: their line, the option Kino picks in his voice, their answer", async () => {
+  const p = await talkTo();
+  __g.talking.stop();
+  const heard = listen();
+  put(p.x - 24, p.y);
+  step(1);
+  __g.talking.start(p.id);
+  const list = await options();
+  press(list[0]);
+  for (let i = 0; i < 20 && heard.length < 3; i++) { await settle(); step(20); }
+  __g.talking.stop();
+  assert.deepEqual(heard.slice(0, 3).map((h) => h.who.id), [p.id, "kino", p.id], JSON.stringify(heard));
+  assert.equal(heard[0].who.sex, city.people.who(p.id).sex);
+  assert.ok(heard[0].place.gain >= 0.85);
+});
+
+test("the voices go on once a drawn frame with the time gone by, however many steps it took; a pause is no time", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  const { voices } = __g, { update } = voices, got = [];
+  voices.update = (dt) => { got.push(dt); update(dt); };
+  const frameAfter = (ms) => { now += ms; const f = frame; frame = null; f?.(now); };
+  step(2);
+  got.length = 0;
+  frameAfter(50);
+  assert.equal(got.length, 1, "once a step");
+  assert.ok(Math.abs(got[0] - 50) < 1, `${got}`);
+  for (const f of paused) f();
+  now += 60000;
+  for (const f of resumed) f();
+  got.length = 0;
+  step();
+  step();
+  assert.ok(got.length && got.every((ms) => ms < 20), `${got}`);
+  voices.update = update;
+});
+
+test("a seller of the street cries as Kino walks up, in their own voice; he buys, and is thanked", async () => {
+  store.clear();
+  store.set("ciudad.clock", JSON.stringify({ v: 1, ms: 8 * DAY + 12 * 3600 * 1000 / 60 })); // a Tuesday at noon
+  ({ city, health, stick, clock, memory, card } = await open());
+  here(); knowAll();
+  const { hawkers, shopping } = city, cries = Object.values(CRIES).flat().map((p) => p.en);
+  // The first open stall where, once the city is filled, somebody is serving.
+  let stall = null, at = null;
+  for (const s of hawkers.stalls) {
+    if (!isOpen("stall", s.place.sells, clock.minuteOfDay) || !s.place.buyers[0]) continue;
+    at = s.place.buyers[0];
+    put(at.x, at.y); step(); // the eye is there: the streets are filled as after a fast travel
+    const { x, y, w, h } = __g.cam, area = { x: x - w, y: y - h, w: 2 * w, h: 2 * h };
+    city.presence.clear(clock.ms, at.x, at.y, 20000); city.presence.fill(area, area); citizens.fill(area); step(3);
+    if (attendant(citizens, s.place.seller)) { stall = s; break; }
+  }
+  assert.ok(stall, "nobody serves at any stall");
+  const heard = listen(), { seller } = stall.place;
+  written.length = 0;
+  put(at.x, at.y + 80);
+  hold(0, -1);
+  assert.ok(until(() => heard.some((h) => h.as === "call"), 60), "no cry");
+  hold(0, 0);
+  const cry = heard.find((h) => h.as === "call"), who = attendant(citizens, seller);
+  assert.ok(cries.includes(cry.text), cry.text);
+  assert.deepEqual([cry.who.id, cry.who.sex, cry.mood], [who.id, city.people.who(who.id).sex, "happy"]);
+  step(2);
+  assert.ok(written.includes(cry.text), "not painted");
+  assert.equal(who.dir, dirIndex(centre().x - who.x, centre().y - who.y), "their back to him");
+  put(at.x, at.y);
+  step(200);
+  assert.equal(shopping.at, stall.place);
+  tapAt(__g.view.viewW - 46, __g.view.viewH - 46 - 76);
+  step(2);
+  assert.ok(shopping.busy, "no panel");
+  written.length = 0;
+  heard.length = 0;
+  const { viewW, viewH } = __g.view, had = city.people.money.wallet.balance;
+  tapAt((viewW + Math.min(580, viewW - 16)) / 2 - 8 - 46, viewH / 2); // the price of the only row
+  step(2);
+  assert.ok(city.people.money.wallet.balance < had, "not bought");
+  const thanks = CRIES.thanks.map((p) => p.en);
+  assert.ok(heard.some((h) => thanks.includes(h.text) && h.who.id === who.id), JSON.stringify(heard));
+  assert.ok(written.some((s) => thanks.includes(s)), "not painted over the panel");
+  store.clear();
 });

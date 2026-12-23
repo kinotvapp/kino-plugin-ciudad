@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createSfx, SR, MADE, AMB_CONTENT } from "../game/sfx.mjs";
+import { planPhrase, voiceOf, LEVEL } from "../game/voice.mjs";
 
 const param = (v = 0) => ({ value: v, ramps: [], setValueAtTime(x) { this.value = x; }, linearRampToValueAtTime(x, t) { this.ramps.push([x, t]); }, cancelScheduledValues() {} });
 const node = (extra = {}) => ({ connected: [], connect(n) { this.connected.push(n); return n; }, disconnect() { this.connected = []; }, ...extra });
@@ -12,7 +13,7 @@ function fakeContext({ panner = true, compressor = false } = {}) {
     createGain: () => node({ gain: param(1) }),
     createBufferSource() {
       const s = node({ buffer: null, playbackRate: param(1), started: false, stopped: false, onended: null,
-        start(when, offset = 0) { this.started = true; this.startOffset = offset; }, stop() { this.stopped = true; this.onended?.(); } });
+        start(when, offset = 0) { this.started = true; this.at = when; this.startOffset = offset; }, stop() { this.stopped = true; this.onended?.(); } });
       ac.sources.push(s); return s;
     },
     createBuffer(ch, length, sampleRate) { const d = new Float32Array(length); return { numberOfChannels: ch, length, sampleRate, duration: length / sampleRate, getChannelData: () => d }; },
@@ -115,6 +116,62 @@ test("at most 8 voices: the quietest goes first, the oldest among equals", async
   assert.ok(ac.sources[0].stopped && !ac.sources[1].stopped, "then the oldest");
   ac.sources[1].onended();
   assert.equal(sfx.voices, 7, "a voice that ends frees its slot");
+});
+
+test("samples made on the spot: panned, on time, copied, and silent with the mute or without the focus", async () => {
+  const kino = fakeKino(), { ac, sfx } = make({ kino });
+  await sfx.ready;
+  ac.currentTime = 2;
+  const d = Float32Array.from([0, 0.5, 0]);
+  sfx.playSamples(d, { pan0: -0.5, gain: 0.4, delay: 0.03 });
+  const s = ac.sources.at(-1), pan = s.connected[0];
+  assert.deepEqual([s.at, pan.pan.value, pan.connected[0].gain.value, s.buffer.sampleRate], [2.03, -0.5, 0.4, SR]);
+  d[1] = 9;
+  assert.equal(s.buffer.getChannelData(0)[1], 0.5);
+  const n = ac.sources.length;
+  await sfx.setMuted(true); sfx.playSamples(d); await sfx.setMuted(false);
+  kino.focus({ focus: "loss" }); sfx.playSamples(d);
+  assert.equal(ac.sources.length, n);
+});
+
+test("samples can be stopped: that voice alone fades out in 60 ms, once; nothing to stop when nothing started", async () => {
+  const { ac, sfx } = make(), d = new Float32Array(9000);
+  await sfx.ready;
+  sfx.play("punch");
+  const h = sfx.playSamples(d, { gain: 0.4 }), s = ac.sources.at(-1), g = s.connected[0].connected[0], stops = [];
+  s.stop = (t) => stops.push(t);
+  ac.currentTime = 3;
+  h.stop(); h.stop();
+  assert.deepEqual([g.gain.value, g.gain.ramps, stops], [0.4, [[0, 3.06]], [3.06]]);
+  assert.equal(sfx.voices, 1); assert.ok(!ac.sources.at(-2).stopped, "the punch goes on");
+  const over = sfx.playSamples(d), last = ac.sources.at(-1);
+  last.onended(); last.stop = () => assert.fail("it had ended");
+  over.stop();
+  for (let i = 0; i < 8; i++) sfx.play("punch");
+  assert.equal(sfx.playSamples(d), null, "no room");
+  await sfx.setMuted(true);
+  assert.equal(sfx.playSamples(d), null);
+});
+
+test("the babble never takes the place of another sound, and gives its own first, even when it is louder", async () => {
+  const { ac, sfx } = make(), d = new Float32Array(100);
+  await sfx.ready;
+  for (let i = 0; i < 7; i++) sfx.play("punch", { gain: 0.1 });
+  sfx.playSamples(d, { gain: 0.5 }); sfx.playSamples(d, { gain: 0.5 });
+  assert.ok(ac.sources[7].stopped && ac.sources[8].started, "one syllable for another");
+  sfx.play("punch", { gain: 0.05 });
+  assert.ok(ac.sources[8].stopped && ac.sources.slice(0, 7).every((s) => !s.stopped));
+  const n = ac.sources.length;
+  sfx.playSamples(d, { gain: 0.5 });
+  assert.deepEqual([ac.sources.length, sfx.voices], [n, 8], "no room: not said");
+});
+
+test("the loudest shout is clearly under a punch", () => {
+  const d = make().sfx.buffers.punch.getChannelData(0), n = Math.round(0.06 * SR), punch = Math.sqrt(d.slice(0, n).reduce((s, v) => s + v * v, 0) / n);
+  for (const mood of ["calm", "angry", "scared", "happy"]) {
+    const loud = Math.max(...planPhrase("¡Venga, pues!", voiceOf({ id: 1, sex: "m" }), mood).map((e) => e.gain)) * LEVEL;
+    assert.ok(loud < punch / 2, `${mood} ${loud.toFixed(3)} of ${punch.toFixed(3)}`);
+  }
 });
 
 test("a limiter sits between the master and the destination when the context has one", async () => {
@@ -268,7 +325,7 @@ test("a refused 22.05 kHz context falls back to the default one; no Web Audio ma
   globalThis.AudioContext = undefined;
   const none = createSfx({ kino });
   await none.ready;
-  none.play("hurt"); none.ambience(true); none.ambienceLevel(0.5); none.stopAll();
+  none.play("hurt"); none.playSamples(new Float32Array(9)); none.ambience(true); none.ambienceLevel(0.5); none.stopAll();
   await none.setMuted(true);
   assert.equal(none.muted, true);
 });

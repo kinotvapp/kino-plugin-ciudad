@@ -44,8 +44,8 @@ function closePockets(map, out) {
 }
 
 export const POSE = { NONE: 0, GUARD: 1, PUNCH: 2, HURT: 3, DOWN: 4, KICK: 5 }; // citizens never kick
-// Walking cells first; from 608 ten fight cells per look: guard, punch and hurt from three sides (s, e, n), then down.
-export const cellOf = (p) => p.pose ? 608 + p.look * 10 + (p.pose === POSE.DOWN ? 9 : (p.dir === 0 ? 0 : p.dir === 4 ? 2 : 1) * 3 + p.pose - 1)
+// Walking cells first; from 608 sixteen fight cells per look: guard, punch and hurt from five views (s, se, e, ne, n), then down.
+export const cellOf = (p) => p.pose ? 608 + p.look * 16 + (p.pose === POSE.DOWN ? 15 : (p.dir > 4 ? 8 - p.dir : p.dir) * 3 + p.pose - 1)
   : p.look * 10 + (p.dir > 4 ? 8 - p.dir : p.dir) * 2 + (p.phase & 1);
 export const mirrored = (p) => p.dir > 4 || (!p.pose && (p.dir === 0 || p.dir === 4) && p.phase === 3);
 
@@ -100,7 +100,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   if (sectorsX > ROW) throw new RangeError(`${cols} columns: ids run out at ${ROW * SECTOR}`);
   const active = new Uint8Array(personId(0, sectorsY, 0));
   // pool[0..count) are the active people.
-  const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: -1, pose: POSE.NONE, energy: 100, sink: 0,
+  const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, look: 0, id: -1, pose: POSE.NONE, jab: 0, energy: 100, sink: 0,
     pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, curb: -1, curbMs: 0, stuck: 0, pass: false,
     alarm: 0, react: 0, calm: 0, leapt: false, // ms since they saw his car come at them, and until they jump; ms until they can take fright of it again
     scared: 0, fromX: 0, fromY: 0, wary: 0, cool: 0, glare: 0, by: null, out: 0, dazed: 0, after: 0,
@@ -716,6 +716,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     get count() { return count; },
     at: (i) => pool[i], // 0 to count - 1, in no order
     inStreet(p) { const k = kindAt(p.x, p.y); return k === ROAD || k === CROSS; },
+    // May a fighter step to (x, y)? Into the street only when `street`.
+    standable(x, y, street) { const k = kindAt(x, y); return k !== SOLID && k !== WATER && (street || (k !== ROAD && k !== CROSS)); },
     get limit() { return limit; },
     set limit(v) { limit = Math.min(max, Math.max(16, Math.floor(v))); },
     fill(area) { spawn(area, null); },

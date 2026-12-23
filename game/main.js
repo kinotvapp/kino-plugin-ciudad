@@ -32,7 +32,7 @@ import { createTraffic } from "./traffic.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
 import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicles.mjs";
-import { createFootball, goalSolids } from "./football.mjs";
+import { BUBBLES as GOAL_BUBBLES, createFootball, goalSolids } from "./football.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { DYES, PETS, PEOPLE_COLS, PEOPLE_ROWS } from "./looks.mjs";
 import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nearestFree, respawnCell } from "./hit.mjs";
@@ -50,6 +50,9 @@ import { engineOf } from "./engine-sound.mjs";
 import { createStanding, fades } from "./standing.mjs";
 import { createTaking } from "./taking.mjs";
 import { createFight } from "./fight.mjs";
+import { MOST as FIGHT_BUBBLES, PHRASES, createFightTalk } from "./fight-talk.mjs";
+import { createBubbles } from "./bubbles.mjs";
+import { PHRASES as CRIES, createHawkers } from "./hawkers.mjs";
 import { createBrawls } from "./brawls.mjs";
 import { createPigeons, createFlap, inView } from "./pigeons.mjs";
 import { createDip } from "./water.mjs";
@@ -66,6 +69,8 @@ import { createWays, lawnOf, stopsOf, waitsOf } from "./ways.mjs";
 import { createCard } from "./card.mjs";
 import { createPurse } from "./purse.mjs";
 import { createTalking } from "./talking.mjs";
+import { KINO, createVoices } from "./voice.mjs";
+import { createChatter } from "./chatter.mjs";
 import { createFilms } from "./films.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { createLights, headsOn } from "./lights.mjs";
@@ -123,7 +128,13 @@ const FAST = 180; // u/s
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
 // Kino's fight cells in sprites/kino.webp (tools/cut_kino.py), by pose, after standing and the 8 steps: guard, punch, kick, hurt, down.
 const FIGHT_COL = { [POSE.GUARD]: 9, [POSE.PUNCH]: 10, [POSE.KICK]: 11, [POSE.HURT]: 12, [POSE.DOWN]: 13 };
+// How who speaks takes their place (voice.mjs), and the mood their voice has for the one on their card.
+const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
+const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" };
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
+// The unit vector of each of the 8 directions (walker.mjs DIRS), along which a fighter's drawing is thrown.
+const D = Math.SQRT1_2, DX = [0, D, 1, D, 0, -D, -1, -D], DY = [1, D, 0, -D, -1, -D, 0, D];
+const SPARK_MS = 160, SPARKS = { punch: true, kick: true, hurt: true, blow: true }; // the fight events that show one
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
@@ -132,6 +143,7 @@ const assets = await loadAssets({ images: { sheet: "sprites/sheet.webp", kino: "
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
 for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)
+const voices = createVoices({ play: (d, o) => sfx.playSamples(d, o) });
 const manager = scenes({ size: () => view });
 const FADE = { type: "fade", duration: 250 };
 // Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino, ?light=hour the light alone, ?hour=21 and
@@ -176,11 +188,11 @@ const play = (() => {
   const story = createStory({ storage, onEvent: onStory }), storyHud = createStoryHud();
   const mark = { id: -1, x: 0, y: 0, person: false }, told = { goal: null, carrying: null, target: null, cam: null, headY: null, platform: false }; // for storyHud
   let needed = null, storySeen = false, storyShown = -1; // whom the mission needs, if they are in the streets; is it read and were they put there; what #ui last showed of it
-  const saveAll = (leaving) => { if (leaving) talking.stop(); clock.save(leaving); memory.save(leaving); story.save(leaving); city?.people.save(leaving); city?.body.save(leaving); city?.wardrobe.save(leaving); saveHeat(); };
+  const saveAll = (leaving) => { if (leaving) { talking.stop(); voices.hushAll(); } clock.save(leaving); memory.save(leaving); story.save(leaving); city?.people.save(leaving); city?.body.save(leaving); city?.wardrobe.save(leaving); saveHeat(); };
   // How wanted he is, so that closing the page does not get him out of it: written when it changes.
   let keptHeat = 0;
   const HEAT = "ciudad.police", saveHeat = () => { const h = city?.police.heat ?? keptHeat; if (h !== keptHeat) { keptHeat = h; storage.set(HEAT, String(h)).catch(() => {}); } };
-  kino.app.onPause?.(() => saveAll(true));
+  kino.app.onPause?.(() => { lastDraw = 0; saveAll(true); }); // the pause is no time gone by
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler({ max: Math.max(1, Math.min(2, dpr())) }), cam = { x: 0, y: 0, w: 0, h: 0 };
   const sun = createSun();
   const motor = { hz: 0, cut: 0, gain: 0 };
@@ -210,6 +222,11 @@ const play = (() => {
   const onFoot = { x: 0, y: 0, w: KINO_BOX, h: KINO_BOX, angle: 0 }; // as the things of onBusway
   const seen = { x: 0, y: 0, w: 0, h: 0 }, area = { x: 0, y: 0, w: 0, h: 0 };
   const queue = []; // people and animals of a frame, far to near
+  const late = []; // those of them drawn after Kino, so over him
+  const sparks = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, ms: 0 })); // where blows landed
+  let nextSpark = 0;
+  const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1); // one for the shouts of fights and goals and the sellers' cries: none over another
+  const fightTalk = createFightTalk({ placer, words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
   const duty = { onDuty: false, stop: false }, worn = {}; // dutyCell's
   const ROLLING = 25; // u/s: faster than this at the wheel, nobody can have him
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
@@ -218,6 +235,36 @@ const play = (() => {
   // Whoever has this to do does not shout a goal.
   const busy = (p) => p.pose !== POSE.NONE || p.out > 0 || p.sink > 0 || p.move === DOORWAY || p.by === "talk" || p.id === talking.id || p === city.fight.foe || city.brawls.against(p.id) >= 0;
   kino.app.onResume?.(() => scaler.hold());
+  // Who speaks is heard from where they are, as the street sounds are; a talk, never faint. One object, reused: voices.mjs only reads it.
+  const mouth = { pan: 0, gain: 1 };
+  function hearAt(id, least) {
+    const p = city.people.find(id), dx = p ? p.x - kinoState.x : 0;
+    mouth.pan = Math.max(-1, Math.min(1, dx / (3 * TILE)));
+    mouth.gain = Math.max(least, p ? 1 - Math.hypot(dx, p.y - kinoState.y) / (12 * TILE) : 0);
+    return mouth;
+  }
+  const placeOf = (id) => hearAt(id, 0), placeNear = (id) => hearAt(id, 0.85);
+  const toneOf = (id) => TONE[city.people.mood(id)] ?? "calm";
+  const quietened = () => sfx.muted || city.movies.watching;
+  const speak = (text, id, as, mood, place = placeOf) => !quietened() && voices.say(text, city.people.who(id), mood, place, as);
+  // The couples who walk together near him chat, when nobody else has anything to say.
+  const chatter = createChatter({ seed: Date.now() });
+  const chats = (p) => p.pose === POSE.NONE && p.move !== DOORWAY && !city.citizens.held(p) && !(p.scared > 0) && p.sink === 0 && !(p.out > 0) && city.brawls.against(p.id) < 0 && !city.citizens.inStreet(p) && inView(p, cam, 0);
+  const murmur = (syllables, id) => speak(syllables, id, undefined, toneOf(id));
+  const kinoSays = (text) => !quietened() && voices.say(text, KINO, "calm", null, KINO_SAYS);
+  // At a catch (police-hud.mjs): his answer cuts the officer short, and what they say next waits for it.
+  function policeSays(text, id, mood) {
+    if (id !== "kino") return speak(text, id, AFTER_KINO, mood, placeNear);
+    voices.hushAll();
+    kinoSays(text);
+  }
+
+  // How far north he has to go for his feet to be off the cars that stand; 0 when they are.
+  function feetIn() {
+    let back = 0;
+    for (const list of city.bodies) for (let i = 0; i < list.length; i++) if (list[i].placed && !(list[i].speed >= HIT_MIN_SPEED)) back = Math.max(back, offFeet(list[i], city.me, FEET_UNDER));
+    return back;
+  }
 
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
   P.onDown((q) => {
@@ -225,7 +272,9 @@ const play = (() => {
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
   // The fist button claims its finger before the joystick sees it.
-  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet });
+  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet, speaking: voices.talking,
+    onSay: (text, id) => { if (id === "kino") kinoSays(text); else speak(text, id, AFTER_KINO, toneOf(id), placeNear); },
+    onHush: (id) => { voices.hush(id); voices.hush(KINO.id); } });
   let lift = 0;
   const halted = () => !!city && (city.police.state === "caught" || city.policeHud.jailing); // by the police: the world stands still
   const canAct = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking && !halted();
@@ -394,7 +443,7 @@ const play = (() => {
       return dip.wet(x, y) || !!standing.at(x, y) || lit.some((c) => c.placed && carOverlaps(c, spot));
     };
     const ofType = (type) => map.objects.filter((o) => o.type === type);
-    const football = createFootball({ courts: ofType("court"), balls: ofType("ball"), goals: ofType("goal"), backs: ofType("goal-back"), grid, gone: lost,
+    const football = createFootball({ placer, courts: ofType("court"), balls: ofType("ball"), goals: ofType("goal"), backs: ofType("goal-back"), grid, gone: lost,
       words: { big: t({ es: "¡GOOOL!", en: "GOOOAL!" }), said: t({ es: ["¡GOOOL!", "¡Goooolazo!", "¡Golazo!", "¡Gol, gol, gol!"], en: ["GOOOAL!", "What a goal!", "Goal, goal, goal!"] }) } });
     let police = null; // made below, once there is everything it asks
     const report = { what: "", p: null }, offence = (what, p) => { report.what = what; report.p = p; police?.report(report); };
@@ -466,10 +515,13 @@ const play = (() => {
     police = createPolice({ officers: onBeat, summon: presence.summon, citizens, see, money: people.money, station, tell: (what, p, by) => people.tell(what, p, by),
       stop: (p) => { if (fight.foe === p) fight.reset(); brawls.stop(p); }, tile: TILE });
     storage.get(HEAT).then((v) => { if (!police.heat) { police.restore(Number(v)); keptHeat = police.heat; } }, () => {});
-    const policeHud = createPoliceHud({ police, pointers: P, choose: answered }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, area, cars: traffic.cars };
+    const policeHud = createPoliceHud({ police, pointers: P, choose: answered, onSay: policeSays }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, area, cars: traffic.cars };
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor });
     city = { bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
+      say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
+    shopping.onBuy = (place) => city.hawkers.thank(place);
     city.pill = createStreetPill({ places });
     city.address = createAddressPanel({ map, places });
     city.cast = createStoryCast({ citizens, summon: presence.summon, story });
@@ -482,6 +534,7 @@ const play = (() => {
       city.clock += dt;
       clock.advance(talking.on || city.movies.watching || halted() ? 0 : dt); // a minute of talk would be an hour
       card.update(dt);
+      if (quietened()) voices.hushAll();
       city.people.update();
       saveAll();
       scares.length = 0;
@@ -549,8 +602,7 @@ const play = (() => {
           if (!pushOut(car, me, g) && !nearestFree(g, me, city.clearOffLane)) nearestFree(g, me, city.clearOfCars);
         }
         if (!taking.busy) { // behind a car that stands he keeps his feet off it; to its door he walks as close as it takes
-          let back = 0;
-          for (const list of city.bodies) for (let i = 0; i < list.length; i++) if (list[i].placed && !(list[i].speed >= HIT_MIN_SPEED)) back = Math.max(back, offFeet(list[i], me, FEET_UNDER));
+          const back = feetIn();
           if (back > 0) moveBox(me, 0, -Math.min(back, STEP_BACK * dt), city.footGrid);
         }
       }
@@ -584,6 +636,7 @@ const play = (() => {
       const hpBefore = health.value;
       if (health.update(dt) === "respawn") {
         sfx.play("wake");
+        voices.hushAll();
         const at = respawnCell(city.cols, city.rows, { c: Math.floor((me.x + KINO_BOX / 2) / TILE), r: Math.floor((me.y + KINO_BOX / 2) / TILE) }, city.isSidewalk, city.isLane, city.spawn);
         me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
         knockLeft = 0; fadeIn = FADE_IN_MS;
@@ -592,6 +645,7 @@ const play = (() => {
         refill = true;
         city.pets.reset(); // a new place: its animals are there at once
         fight.reset();
+        dropSparks();
       } else if (alive && hpBefore < health.max && health.value >= health.max) sfx.play("blip");
       sounds.update(dt, sfx.muted || movies.watching, health.phase === "alive", me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, traffic.cars, state);
       for (let k = 0; k < sounds.count; k++) sfx.play(sounds.events[k].name, sounds.events[k]);
@@ -618,9 +672,28 @@ const play = (() => {
       if (met && hornMs <= 0) { hornMs = 3000; playAt(HORN[driving.vehicle.kind], driving.x, driving.y, 0.7); }
       if (driving.on && driving.braking && brakeMs <= 0) { brakeMs = 1500; playAt("brake", driving.x, driving.y, 0.5, 1.25); }
       fight.update(dt, kinoState, city.vehicles, driving);
+      // His step to their side of whom he hits, before the events: a knock-back that starts now moves him from the next update.
+      const { vx, vy } = fight.step;
+      if ((vx || vy) && knockLeft <= 0 && !dip.sinking && health.phase === "alive") {
+        const { x, y } = me, was = city.citizens.inStreet(kinoState), under = feetIn();
+        moveBox(me, vx * dt / 1000, vy * dt / 1000, city.footGrid);
+        kinoState.x = me.x + KINO_BOX / 2; kinoState.y = me.y + KINO_BOX / 2;
+        // Never into the lake, nor off the sidewalk into the street, nor with his feet under a car that stands: put back, the step ends by itself.
+        if (dip.wet(kinoState.x, kinoState.y) || !was && city.citizens.inStreet(kinoState) || feetIn() > under) {
+          me.x = x; me.y = y;
+          kinoState.x = x + KINO_BOX / 2; kinoState.y = y + KINO_BOX / 2;
+        }
+      }
+      for (let i = 0; i < sparks.length; i++) sparks[i].ms -= dt; // before this update's are lit
       city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
-      for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
+      for (let i = 0; i < fight.count; i++) { // not the brawls'
+        const e = fight.events[i];
+        onFight(e);
+        const s = fightTalk.hear(e);
+        if (s) speak(s.text, s.id, AS_FIGHT, e.says === "help" || e.says === "give_up" ? "scared" : "angry");
+      }
+      fightTalk.update(dt, city.citizens, voices.hush);
       const { brawls, carhits } = city;
       for (let i = 0; i < carhits.count; i++) onFight(carhits.events[i]);
       brawls.update(dt, kinoState, seen); // after the fight, which may have taken one of them
@@ -647,12 +720,20 @@ const play = (() => {
       }
       const { football } = city;
       football.update(dt, kinoState, city.citizens, area, seen, busy);
+      for (let i = 0; i < 2; i++) { // the two nearest the goal are heard, each as their bubble comes up
+        const s = football.shouts[i];
+        if (s.on && s.t >= 0 && s.t < dt) speak(s.text, s.id, AS_CALL, "happy");
+      }
+      // After the fights and the talk, whose words go first.
+      city.hawkers.update(dt, kinoState, cam, shopping.at, canAct() && !talking.on && !driving.on && !ride.busy && !movies.busy && !movies.watching && !taking.busy && !fight.foe && !fight.busy && !fight.bar && city.police.state !== "chase", shopping.busy, talking.id);
+      if (!talking.on && !fight.foe && !fight.busy && canAct() && !quietened()) chatter.update(dt, city.citizens, kinoState, chats, voices.talking, murmur);
       if (football.kick) playAt("kick", football.kickX, football.kickY, football.kick, 1.3);
     },
     draw() {
-      const now = performance.now();
-      if (lastDraw) frameTiming(now - lastDraw);
+      const now = performance.now(), elapsed = lastDraw ? now - lastDraw : 0;
+      if (lastDraw) frameTiming(elapsed);
       lastDraw = now;
+      voices.update(elapsed); // once a frame, not once a step: a syllable a frame at most; also while a talk or a catch holds the world
       if (problem) { overlayMessage(t({ es: "No se pudo dibujar la ciudad en este aparato.", en: "The city could not be drawn on this device." })); return; }
       if (!city || !cam.w) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads (cam is set by update)
       const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
@@ -709,6 +790,7 @@ const play = (() => {
       const hidden = city.ride.aboard || city.driving.on || health.blink && !city.dip.sinking && !city.fight.foe;
       if (!hidden && afloat === 1 && contact > 0.02) gl.shadow(x, y + feet, shadowW, shadowH, contact);
       const order = city.citizens.order(kinoState), { pets } = city;
+      late.length = 0;
       farToNear(queue, order, pets.list, pets.count);
       for (let i = 0; i < queue.length; i++) { // far to near: the later one covers
         const p = queue[i];
@@ -722,10 +804,10 @@ const play = (() => {
           gl.person(p.x, p.y + feet * (1 - small), 4, own, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, flip);
           continue;
         }
-        duty.onDuty = city.onDuty(p.id);
-        const { cell: n, mirror, dye } = dutyCell(p, duty, worn), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
         if (p.sink === 0 && contact > 0.02) gl.shadow(p.x, p.y + feet, shadowW, shadowH, contact);
-        gl.person(p.x, p.y, p.z - 8, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN, dye);
+        // A fighter nearer the camera than Kino covers him: after him, and so is whoever near him is nearer still than that fighter.
+        if (!hidden && afloat === 1 && (late.length > 0 || p.pose !== POSE.NONE && p.pose !== POSE.DOWN || p === city.fight.foe) && p.y > kinoState.y && Math.abs(p.x - kinoState.x) < size && p.y - kinoState.y < size) late.push(p);
+        else drawPerson(p, size);
       }
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
@@ -755,7 +837,7 @@ const play = (() => {
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
       // Signs over the heads, with what is left of the batch: the first to be left out.
       for (let i = 0; i < order.length && room > 0; i++) {
-        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
+        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && (p.pose === POSE.NONE || p.pose === POSE.DOWN) && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
         if (!sign || !inView(p, cam, BIRD_MARGIN)) continue;
         gl.quad(p.x, p.y - size * 0.55 + Math.sin(city.clock / 300 + p.id), p.z + 4, SIGN_W, SIGN_W * 38 / 32, sign.u0, sign.v0, sign.u1, sign.v1);
         room--;
@@ -763,6 +845,13 @@ const play = (() => {
       const speaker = talking.sign, bubble = signs.talking;
       if (speaker) gl.quad(speaker.x, speaker.y - size * 0.55, 16, SIGN_W, SIGN_W * 38 / 32, bubble.u0, bubble.v0, bubble.u1, bubble.v1);
       if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
+      for (let i = 0; i < late.length; i++) drawPerson(late[i], size);
+      for (let i = 0; i < sparks.length && room > 0; i++) {
+        const s = sparks[i];
+        if (s.ms <= 0 || !inView(s, cam, BIRD_MARGIN)) continue;
+        drawEffect(EFFECTS.star, s.x, s.y, 20, 0.2 + 0.25 * (1 - s.ms / SPARK_MS)); // over a crown, which is at 16
+        room--;
+      }
       // What he stands behind is drawn again over him, the crowns of trees see-through. Also while he blinks.
       const fountain = [0, 2, 1, 2][(city.clock / 180 | 0) % 4]; // low, full, tall, full
       if (afloat === 1 && !city.ride.aboard && !city.ride.away && !city.movies.away && !city.driving.on) city.canopy.draw(gl, x, y, size, fountain);
@@ -773,7 +862,7 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing;
+      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing || fightTalk.showing || city.hawkers.showing;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "rob", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
       city.address.place(ctx, cam, view.viewW, view.viewH, x, y, size);
@@ -789,6 +878,8 @@ const play = (() => {
           toView(foe.x, foe.y + (foe.y > y ? size / 2 + 2 : -size / 2 - 6), cam, view.viewW, view.viewH, barAt);
           drawEnergy(ctx, barAt.x, barAt.y, city.fight.energy);
         }
+        placer.clear();
+        fightTalk.draw(ctx, cam, view.viewW, view.viewH, foe && foe.y <= y ? foe : null); // above the bar when that is over their head
         city.football.draw(ctx, cam, view.viewW, view.viewH);
         if (off) drawFaint();
         if (stick.active && !talking.on) stick.draw(ctx);
@@ -802,13 +893,14 @@ const play = (() => {
         card.draw(ctx, view.viewW, view.viewH);
         talking.draw(ctx, view.viewW, view.viewH);
         city.shopping.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
+        city.hawkers.draw(ctx, cam, view.viewW, view.viewH); // over the buying panel: the thanks come while it is open
         city.ride.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         city.movies.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         if (hud) drawHud();
       }
     },
     input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : city?.movies.back() || city?.shopping.back() || manager.switch("title", null, FADE); },
-    exit() { uiDirty = true; lastDraw = 0; card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
+    exit() { uiDirty = true; lastDraw = 0; dropSparks(); card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
     get goal() { return story.goal; },
     // On the title nothing moves: the city is made there, and the timetable goes on, faster.
@@ -853,13 +945,13 @@ const play = (() => {
     if (fight.foe) city.offence("attack", fight.foe);
     police.update(dt, copEnv);
     if (police.state === "caught") arrest();
-    if (policeHud.update(dt) === "shout") { const cop = policeHud.nearest(k.x, k.y); if (cop) playAt("blip", cop.x, cop.y, 1, 1.6); } // shortcut: no voice, a whistle of sorts
+    if (policeHud.update(dt) === "shout") { const cop = policeHud.nearest(k.x, k.y); if (cop) speak(t(police.say), cop.id, AS_CALL, "angry"); }
   }
   // Caught: whatever he was at is over, and the box asks.
   function arrest() {
     const { fight, ride, posts, station } = city, far = (w) => Math.hypot(w.x - kinoState.x, w.y - kinoState.y), near = posts.reduce((a, b) => (far(b) < far(a) ? b : a));
     station.x = near.x; station.y = near.y;
-    fight.reset(); talking.stop(); card.hide(); knockLeft = 0; flashLeft = 0;
+    fight.reset(); fightTalk.clear(); city.hawkers.clear(); talking.stop(); voices.hushAll(); card.hide(); knockLeft = 0; flashLeft = 0;
     ride.update(0, false); city.movies.update(0, false); city.shopping.update(0, false); city.taking.stop(); // their buttons and panels too
   }
   function answered(choice) {
@@ -873,12 +965,14 @@ const play = (() => {
   // The next morning, before the station's door: healthy, and the city as it is at that hour.
   function release() {
     const { me, driving, presence, pets, night0: at } = city;
+    voices.hushAll();
     clock.skipTo(at.until);
     if (driving.on) driving.leave(); // a stolen car goes back
     me.x = at.x - KINO_BOX / 2; me.y = at.y - KINO_BOX / 2;
     health.restore(); knockLeft = 0; fadeIn = FADE_IN_MS; refill = true; uiDirty = true;
     presence.clear(clock.ms, at.x, at.y, START_STATES);
     pets.reset();
+    dropSparks();
     clampCamera(cam, at.x, at.y, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
     kinoState.x = at.x; kinoState.y = at.y;
   }
@@ -918,7 +1012,12 @@ const play = (() => {
     if (FIGHT_SOUND[e.type]) playAt(FIGHT_SOUND[e.type], e.x, e.y, 1, PITCH[e.type]);
     if (LOUD[e.type]) scares.push(e);
     if (PUSH[e.type]) { knockVx = e.dx * PUSH[e.type]; knockVy = e.dy * PUSH[e.type]; knockLeft = KNOCK_MS; }
+    if (e.type === "punch") shake.shake(1.2, 70);
     if (e.type === "kick") shake.shake(2, 120);
+    if (SPARKS[e.type]) {
+      const s = sparks[nextSpark++ % sparks.length], reach = e.type === "punch" || e.type === "kick" ? 3 : 2; // at the fist, a little past their middle: told before the push
+      s.x = e.x + e.dx * reach; s.y = e.y - 8; s.ms = SPARK_MS;
+    }
     if (e.type === "over") { // under his own car: it slows down, and at full speed gets a scratch
       const { driving, carhits } = city, fast = Math.abs(driving.speed) > FAST;
       carhits.bump(driving, e.x, e.y, fast ? 5 : 0);
@@ -926,12 +1025,23 @@ const play = (() => {
       shake.shake(4, 160);
     }
   }
+  function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; fightTalk.clear(); city?.hawkers.clear(); }
+  // One of the people, thrown along the way they face while they hit or are hit.
+  function drawPerson(p, size) {
+    duty.onDuty = city.onDuty(p.id);
+    const { cell: n, mirror, dye } = dutyCell(p, duty, worn), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
+    const jab = p.pose === POSE.PUNCH || p.pose === POSE.HURT ? p.jab : 0;
+    gl.person(p.x + DX[p.dir] * jab, p.y + DY[p.dir] * jab, p.z - 8, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN, dye);
+  }
   // His walking cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell.
   function drawKino(x, y, size) {
     const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : city.purse.bending ? POSE.GUARD : fight.pose, dir = state.dir;
     const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
-    const { frame, sway } = restOf(pose === POSE.NONE && !city.dip.sinking ? state.still : 0, rest);
-    gl.hero(x, y, 12, size, size, pose === POSE.NONE ? state.frame || frame : FIGHT_COL[pose], dir, shade,
+    const jab = fight.jab; // only his drawing: what hides him is asked where he stands
+    // In a fight he neither breathes nor sways, between blows either.
+    const calm = pose === POSE.NONE && !city.dip.sinking && !fight.foe && !fight.busy;
+    const { frame, sway } = restOf(calm ? state.still : 0, rest);
+    gl.hero(x + DX[dir] * jab, y + DY[dir] * jab, 12, size, size, pose === POSE.NONE ? state.frame || frame : FIGHT_COL[pose], dir, shade,
       city.under(x, y, size) ? y - size / 2 : city.behind(x, y, cam.x + shake.offsetX, cam.y + shake.offsetY - lift, camZ), pose === POSE.DOWN || city.dip.sinking, sway);
   }
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.

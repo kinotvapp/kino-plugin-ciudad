@@ -1092,3 +1092,59 @@ test("the sun's shadows fall on the marks as on the ground: after them, and over
   assert.ok(!out[marks].write && cast > marks && out[cast].write, "the shadows' depth is free for them");
   assert.ok(soft.z < 1, "under the height all shadows are at");
 });
+
+// Who stands south of the hero is queued after hero() and drawn over him, and so is the spark of a blow.
+function fighting() {
+  const s = peopleSetup();
+  s.td.setHero(sheet, 16, 8);
+  s.before = () => { mark(s.td, 1.5); s.td.person(1000, 1000, 4, 32, 0, 0, false, 12); mark(s.td, 2); };
+  s.hero = () => s.td.hero(1024, 1024, 12, 32, 32, 0, 0);
+  s.after = () => { s.td.person(1024, 1040, 4, 32, 1, 0, false, 12); s.td.person(1040, 1040, 4, 32, 1, 0, false, 12); mark(s.td, 16); };
+  return s;
+}
+// What is drawn after the city: [quads, byte offset in the indices, depth tested], with the calls made.
+const layers = (gl, td, queue) => { const { calls, m } = frame(gl, td, queue); return { calls, m, shape: calls.map((c) => [c.count / 6, c.offset, c.depth]) }; };
+
+test("after hero(): people and quads over him, depth tested, people sent once; the next frame starts afresh", () => {
+  const { gl, td, before, hero, after } = fighting();
+  for (let i = 0; i < 2; i++) {
+    const { calls, m, shape: got } = layers(gl, td, () => { before(); hero(); after(); });
+    // ground mark, early person, mark, hero, two late people, late quad
+    assert.deepEqual(got, [[1, 0, true], [1, 0, true], [1, 12, true], [1, 0, false], [2, 12, true], [1, 24, true]]);
+    assert.equal(calls[1].base, calls[4].base);
+    assert.equal(calls[4].tex, calls[1].tex);
+    assert.deepEqual(calls[5].z, [16]);
+    assert.equal(gl.since(m, "bufferSubData").filter((c) => c.args[1] === calls[1].base).length, 1);
+    assert.deepEqual([passes(gl, m).state.depth, passes(gl, m).state.write, passes(gl, m).state.blend], [true, true, false]);
+  }
+  assert.deepEqual(layers(gl, td, () => { before(); td.person(1024, 1040, 4, 32, 1, 0, false, 12); }).shape, [[1, 0, true], [2, 0, true], [1, 12, true]]);
+  assert.deepEqual(gl.errors, []);
+});
+
+test("after hero(): with nothing early, still after him, and the people are sent", () => {
+  const { gl, td, hero, after } = fighting();
+  const { calls, m, shape: got } = layers(gl, td, () => { mark(td, 2); hero(); after(); });
+  assert.deepEqual(got, [[1, 0, true], [1, 0, false], [2, 0, true], [1, 12, true]]);
+  assert.equal(gl.since(m, "bufferSubData").filter((c) => c.args[1] === calls[2].base).length, 1);
+});
+
+test("after hero(): nothing late issues the calls of a frame without the split", () => {
+  const { gl, td, before, hero } = fighting();
+  const { calls, shape: got } = layers(gl, td, () => { before(); hero(); });
+  assert.deepEqual(got, [[1, 0, true], [1, 0, true], [1, 12, true], [1, 0, false]]);
+  assert.equal(calls.length, 4);
+});
+
+test("after hero(): before the ghosts, writing depth for them as the others, and casting as they do", () => {
+  const { gl, td, before, hero, after } = fighting();
+  td.sun(sunAt(15));
+  td.draw();
+  before(); hero(); after();
+  td.ghost(1000, 1000, 1040, 1060, 30, 2, 0, 0, 0.1, 0.1, 0.6);
+  const m = gl.mark();
+  td.draw();
+  const { out } = states(gl, m);
+  assert.deepEqual(out.slice(-5).map((d) => [d.count / 6, d.write, d.depth]), [[1, false, true], [1, false, false], [2, true, true], [1, false, true], [1, false, true]]);
+  assert.ok(out.some((d) => d.count === 18), "three people's shadows");
+  assert.deepEqual(gl.errors, []);
+});
