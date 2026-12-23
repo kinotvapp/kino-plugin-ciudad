@@ -209,6 +209,25 @@ test("dogs and cats: five coats each, eleven cells a coat, in people.png after t
   assert.equal(used.size, 110);
 });
 
+test("dogs and cats: the body keeps its place as the legs move", () => {
+  const img = decode("people.png");
+  const upper = (i) => { // the pixels of the top 60 % of the figure in cell i
+    const at = (x, y) => img.at((i % 32) * 64 + x, Math.floor(i / 32) * 64 + y) >= 128, solid = [];
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (at(x, y)) solid.push([x, y]);
+    const top = solid[0][1], end = solid.at(-1)[1] + 1;
+    return solid.filter(([, y]) => y < top + (end - top) * 0.6);
+  };
+  for (const coats of Object.values(PETS)) for (const first of Object.values(coats)) for (const view of [0, 4, 8]) {
+    const stand = new Set(upper(first + view).map(([x, y]) => y * 64 + x));
+    for (const step of [1, 2]) {
+      const px = upper(first + view + step);
+      const overlap = (s) => px.filter(([x, y]) => stand.has(y * 64 + x + s)).length;
+      const best = [-4, -3, -2, -1, 0, 1, 2, 3, 4].reduce((a, b) => (overlap(b) > overlap(a) ? b : a), 0);
+      assert.ok(Math.abs(best) <= 1, `cell ${first + view + step}: ${best} px aside`);
+    }
+  }
+});
+
 test("people.png holds the police's cells: filled, feet on the line, off the borders", () => {
   const img = decode("people.png"), cells = new Set(UNIFORMS.flatMap((u) => [...u.duty, ...u.fight]));
   for (const i of cells) assertCell(img, i % 32, Math.floor(i / 32), `police cell ${i}`);
