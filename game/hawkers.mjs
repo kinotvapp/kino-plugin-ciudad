@@ -9,6 +9,7 @@ import { inView } from "./pigeons.mjs";
 import { isOpen, pesos, priceOf } from "./prices.mjs";
 import { createRounds } from "./rounds.mjs";
 import { attendant } from "./shopping.mjs";
+import { dirIndex } from "./walker.mjs";
 
 const NEAR = 130, FAR = 200, SIDE = 96; // u: heard from; the count begins again beyond; sellers this close take turns
 const SHOWN_MS = 2200, FIRST_MS = 300, CHECK_MS = 250, AWAY_MS = 5000; // AWAY_MS: how long beyond FAR
@@ -91,7 +92,7 @@ export const PHRASES = {
     { es: "¿Qué le sirvo? A {price}", en: "What can I get you? {price}" },
     { es: "A {price}, ¿le doy?", en: "{price}, want one?" },
     { es: "Por ser usted, a {price}", en: "Yours for {price}" },
-    { es: "¿Le empaco? A {price}", en: "Shall I wrap one up? {price}" },
+    { es: "¿Le provoca? A {price}", en: "Fancy one? {price}" },
     { es: "Por {price} se lleva lo mejor", en: "The best, for {price}" },
   ],
   thanks: [
@@ -175,7 +176,10 @@ export function createHawkers({ places, citizens, clock, words, seed = 1, placer
         for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === bubble.id) { p = citizens.at(i); break; }
         if (!p || !fit(p) || p.id === talker || !ready || buying && !bubble.thanks) drop();
         else if ((bubble.t += dt) >= SHOWN_MS) bubble.on = false;
-        else { bubble.x = p.x; bubble.y = p.y; }
+        else {
+          bubble.x = p.x; bubble.y = p.y;
+          if (p.move === 0) p.dir = dirIndex(kino.x - p.x, kino.y - p.y); // standing: they face whom they speak to (after citizens.update)
+        }
       }
       if ((check -= dt) <= 0) { check = CHECK_MS; look(kino, cam, spot); }
       if (bubble.on || !ready || buying) return;

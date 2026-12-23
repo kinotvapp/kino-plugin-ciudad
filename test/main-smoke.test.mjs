@@ -12,6 +12,7 @@ import { PHRASES } from "../game/fight-talk.mjs";
 import { PHRASES as CRIES } from "../game/hawkers.mjs";
 import { isOpen, pesos } from "../game/prices.mjs";
 import { attendant } from "../game/shopping.mjs";
+import { dirIndex } from "../game/walker.mjs";
 import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
@@ -1930,6 +1931,7 @@ test("a seller of the street cries as Kino walks up, in their own voice; he buys
   assert.deepEqual([cry.who.id, cry.who.sex, cry.mood], [who.id, city.people.who(who.id).sex, "happy"]);
   step(2);
   assert.ok(written.includes(cry.text), "not painted");
+  assert.equal(who.dir, dirIndex(centre().x - who.x, centre().y - who.y), "their back to him");
   put(at.x, at.y);
   step(200);
   assert.equal(shopping.at, stall.place);

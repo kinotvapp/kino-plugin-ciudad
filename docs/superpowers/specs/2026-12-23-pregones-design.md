@@ -3,6 +3,7 @@
 Asked by the owner on 2026-12-23: the sellers of the street stalls should offer what they sell with words over their heads.
 
 - The white bubble of the fights and the goals (`bubbles.mjs`, the shared placer) and a voice (`voice.mjs`, mood "happy", as "call"), always the seller's own.
+  Whoever speaks faces Kino while the bubble is up, standing where they are.
 - **Who:** whoever is really serving at a stall or a cart that is open. Nobody there, closed, held, posed, scared, out or talking: silence.
 - **When:** Kino on foot within 130 u and on screen. The nearest seller only, one bubble at a time, 2200 ms. The first cry comes 300 ms after he comes near; then one every 7 to 12 s
   while he stays, the third and later every 15 to 25 s, so that nobody nags. After Kino has gone further than 200 u for a while the count begins again.
@@ -25,6 +26,6 @@ CRY
 ANY
 - ¡Siga, sin compromiso! / Come and look, no obligation! · ¡A la orden! / At your service! · ¡Bueno, bonito y barato! / Good, nice and cheap! · ¡Pregunte, que no muerdo! / Ask away, I don't bite! · ¡Aproveche, que se acaba! / Hurry, nearly gone! · ¡Venga, venga! / Come on over!
 OFFER
-- ¿Qué le sirvo? A {price} / What can I get you? {price} · A {price}, ¿le doy? / {price}, want one? · Por ser usted, a {price} / Yours for {price} · ¿Le empaco? A {price} / Shall I wrap one up? {price} · Por {price} se lleva lo mejor / The best, for {price}
+- ¿Qué le sirvo? A {price} / What can I get you? {price} · A {price}, ¿le doy? / {price}, want one? · Por ser usted, a {price} / Yours for {price} · ¿Le provoca? A {price} / Fancy one? {price} · Por {price} se lleva lo mejor / The best, for {price}
 THANKS
 - ¡Muchas gracias! / Thank you very much! · ¡Vuelva pronto! / Come back soon! · ¡Gracias, que esté bien! / Thanks, take care! · ¡Gracias por la compra! / Thanks for buying!

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DOORWAY, POSE } from "../game/citizens.mjs";
 import { PHRASES, createHawkers } from "../game/hawkers.mjs";
 import { pesos, priceOf } from "../game/prices.mjs";
+import { dirIndex } from "../game/walker.mjs";
 import { createVoices } from "../game/voice.mjs";
 
 const PRODUCTS = ["arepas", "empanadas", "hot-dogs", "coffee", "fruit", "ice-cream", "wafers", "sweets", "flowers"];
@@ -165,6 +166,28 @@ test("a bubble goes, and is hushed, when the seller can no longer say it or the 
   g.wait(700);
   g.hawkers.clear();
   assert.equal(g.hawkers.showing, false);
+});
+
+test("whoever cries or thanks turns to him while the bubble is up, without a step", () => {
+  const g = street(), p = g.people[0];
+  p.dir = 2; // their back to him
+  g.wait(700);
+  assert.equal(p.dir, dirIndex(-100, 0));
+  g.kino.x = 100; g.kino.y = 60; // he walks round
+  g.wait(100);
+  assert.deepEqual([p.dir, p.x, p.y], [dirIndex(0, 60), 100, 0]);
+  p.move = 1; p.dir = 2; // whoever is walking looks where they go
+  g.wait(100);
+  assert.equal(p.dir, 2);
+  p.move = 0;
+  g.wait(3000);
+  p.dir = 2;
+  g.wait(100);
+  assert.equal(p.dir, 2, "after the bubble they are their own");
+  g.busy = true;
+  g.hawkers.thank(g.stalls[0]);
+  g.wait(100);
+  assert.equal(p.dir, dirIndex(0, 60), "the thanks too");
 });
 
 test("no murmur starts over a cry", () => {
