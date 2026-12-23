@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { paintAtlas, isVerticalStreet } from "../game/city-art.mjs";
 
 function fakeCtx() {
@@ -167,4 +168,39 @@ test("tree and water cells are painted as grass", () => {
   const { ctx, at } = rasterCtx(1024);
   const a = paintAtlas(ctx, 1024), px = (r, x, y) => at(Math.round(r.u0 * 1024) + x, Math.round(r.v0 * 1024) + y);
   for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) for (const id of [4, 6]) assert.equal(px(a.ground[id], x, y), px(a.ground[2], x, y), `id ${id} pixel ${x},${y}`);
+});
+
+test("a photographed ground takes its cell by (c mod 4, r mod 4); the rest keeps its painted cell", () => {
+  const a = paintAtlas(fakeCtx(), 1024, 2048, 2048);
+  const px = (q) => [q.u0 * 2048, q.v0 * 2048, q.u1 * 2048, q.v1 * 2048];
+  for (const [id, block] of [[0, 0], [1, 1], [2, 2], [4, 2], [6, 2]]) for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+    const x = block * 256 + (c % 4) * 64 + 4, y = 1792 + (r % 4) * 64 + 4;
+    assert.deepEqual(px(a.groundAt(id, c, r)), [x, y, x + 56, y + 56], `id ${id} at ${c},${r}`);
+  }
+  for (const id of [3, 5, 7]) assert.equal(a.groundAt(id, 5, 6), a.ground[id]);
+});
+
+test("the crosswalks and the bus lane copy their asphalt from ground.png's place in the atlas", () => {
+  const ctx = fakeCtx();
+  paintAtlas(ctx, 1024, 2048, 2048);
+  assert.equal(ctx.calls.filter(([n, , x, y, w, h]) => n === "drawImage" && x === 4 && y === 1796 && w === 56 && h === 56).length, 3);
+});
+
+// Each gutter pixel is the neighbour cell's art, round the texture's edges too, so there is no seam anywhere.
+test("ground.png: three opaque blocks whose gutters go on with the neighbouring art", () => {
+  const png = readFileSync(new URL("../game/sprites/ground.png", import.meta.url));
+  const w = png.readUInt32BE(16), h = png.readUInt32BE(20), idat = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) if (png.toString("latin1", at + 4, at + 8) === "IDAT") idat.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+  const rows = inflateSync(Buffer.concat(idat)); // tools/cut_ground.py writes RGBA rows without a filter
+  assert.deepEqual([w, h], [1024, 256]);
+  const px = (x, y) => rows.readUInt32BE(y * (w * 4 + 1) + 1 + x * 4);
+  for (let block = 0; block < 3; block++) {
+    // the pixel u, v of the 224 px texture as the art of its own cell has it
+    const art = (u, v) => { const [i, j] = [(u + 224) % 224, (v + 224) % 224]; return px(block * 256 + Math.floor(i / 56) * 64 + 4 + (i % 56), Math.floor(j / 56) * 64 + 4 + (j % 56)); };
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+      const p = px(block * 256 + x, y);
+      assert.equal(p & 255, 255);
+      assert.equal(p, art(Math.floor(x / 64) * 56 + (x % 64) - 4, Math.floor(y / 64) * 56 + (y % 64) - 4), `block ${block} pixel ${x},${y}`);
+    }
+  }
 });

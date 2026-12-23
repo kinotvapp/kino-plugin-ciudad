@@ -14,6 +14,7 @@ const SHOWN = 0.8, HANG = 14, PLATE_Z = 16.5, POST_Z = 3;
 export const LEANING = new Set(["streetlamp", "streetlantern"]);
 export const leanZ = (up) => 1.5 + up / 2; // the height of the art `up` units above its foot
 const LOBBY_W = 22, LOBBY_H = 24, TANK_H = 14, ROOF_Z = 15; // ROOF_Z: over a roof, as the roof props
+const GROUND_ID = { asphalt: 0, sidewalk: 1, grass: 2 }; // the surfaces of patios and covers that are the ground itself
 const PATH_STEP = 8, BEACH = 10, BANK = 6, RIPPLES = 3, RIPPLE = 48, STRIP = 4;
 
 // 0..1 from integers: ripples look scattered but stay put.
@@ -71,6 +72,16 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
   const dot = (cx, cy, r, z, uv) => flat(cx - r, cy - r, cx + r, cy + r, z, uv);
   // one decal per cell, so a texture keeps its size
   const tiled = (x, y, w, h, z, uv) => { for (let j = y; j < y + h; j += tile) for (let i = x; i < x + w; i += tile) flat(i, j, i + tile, j + tile, z, uv); };
+  // The ground's photographs go by the cell: a patio or a cover of one is cut along the grid, or it would be stretched.
+  const soil = (x, y, w, h, z, id) => {
+    for (let j = y, q; j < y + h; j = q) for (let i = x, p, r = Math.floor(j / tile); i < x + w; i = p) {
+      const c = Math.floor(i / tile), uv = atlas.groundAt(id, c, r);
+      p = Math.min(x + w, (c + 1) * tile); q = Math.min(y + h, (r + 1) * tile);
+      const u = (at) => uv.u0 + (uv.u1 - uv.u0) * (at / tile - c), v = (at) => uv.v0 + (uv.v1 - uv.v0) * (at / tile - r);
+      flat(i, j, p, q, z, { u0: u(i), v0: v(j), u1: u(p), v1: v(q) });
+    }
+  };
+  const real = (surface) => atlas.groundAt && Object.hasOwn(GROUND_ID, surface);
   // bare columns waiting for the next floor: corners and every 2 cells along the edges, inside the walls
   const columns = (x, y, w, h, z) => {
     const marks = (len) => [...Array(Math.ceil(len / (2 * tile))).keys()].map((i) => i * 2 * tile).concat(len);
@@ -120,7 +131,8 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       box(x, y, x + w, y + h, WALL_H, atlas.fence);
       solids.push({ x, y, w, h });
     } else if (type === "patio") {
-      flat(x, y, x + w, y + h, PATIO_Z, atlas.patios[p.surface]);
+      if (real(p.surface)) soil(x, y, w, h, PATIO_Z, GROUND_ID[p.surface]);
+      else flat(x, y, x + w, y + h, PATIO_Z, atlas.patios[p.surface]);
     } else if (type === "stripe") {
       flat(x, y, x + w, y + h, LINE_Z, atlas.line);
     } else if (type === "path") {
@@ -155,6 +167,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         const at = [[i, j], [i + tile, j], [i + tile, j + tile], [i, j + tile]], uvs = [[uv.u0, uv.v0], [uv.u1, uv.v0], [uv.u1, uv.v1], [uv.u0, uv.v1]];
         decals.push({ x0: i, y0: j, x1: i + tile, y1: j + tile, z, uv, quad: at.map((q, k) => [...q, z, ...uvs[(k + turn) % 4]]), shade: 1 });
       }
+      else if (!jetty && real(p.surface)) soil(x, y, w, h, deck ? JETTY_Z : COVER_Z, GROUND_ID[p.surface]);
       else tiled(x, y, w, h, deck ? JETTY_Z : COVER_Z, uv);
     } else if (type === "booth") {
       boxes.push({ x0: x, y0: y, x1: x + w, y1: y + h, z0: 0, z1: BOOTH_H, top: atlas.roof[3], side: atlas.houseWalls[0] });
