@@ -7,6 +7,7 @@
 //   back()   the back key: true when it closed the panel. close(): he leaves for the title
 //   busy     at the panel, or training or reading; dark: 0 to 1, the fade to black; dirty: something of draw() has changed
 //   gift     what he has in hand to give away: "flowers", "sweets" or null. Whoever takes it sets it to null
+//   at       the place of places.workplaces() where he stands to buy, or null
 //   onBuy    null, or a function (place of places.workplaces(), thing of PRICES), called after each purchase
 import { MARGIN, R } from "./fight-hud.mjs";
 import { t } from "./kit/text.mjs";
@@ -44,6 +45,12 @@ const STALLS = {
   coffee: both("Tintos", "Coffee"), empanadas: both("Empanadas", "Empanadas"), sweets: both("Dulces", "Sweets"), flowers: both("Flores", "Flowers"),
 };
 
+/** Who is serving at a stall or a counter, or null: only who sells ever stands in that cell (presence.mjs). */
+export function attendant(citizens, seller) {
+  for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.abs(p.x - seller.x) < HALF && Math.abs(p.y - seller.y) < HALF && p.sink === 0 && !(p.out > 0)) return p; }
+  return null;
+}
+
 export function createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me }) {
   const SAY = { trained: t(both("Ya entrenaste hoy", "Already worked out today")), hungry: t(both("Kino tiene hambre", "Kino is hungry")), some: t(both("Kino tiene algo de hambre", "Kino is a bit hungry")), full: t(both("Kino está lleno", "Kino is full")),
     fine: t(both("Kino no lo necesita: batería llena", "Kino does not need it: battery full")), held: t(both("Ya lo llevas en la mano", "You already have it in hand")), nobody: t(both("No hay nadie atendiendo", "Nobody is serving")), always: t(both("Abierto las 24 horas", "Open 24 hours")),
@@ -79,12 +86,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     for (let i = 0; i < spots.length; i++) { const s = spots[i], d = Math.hypot(x - s.x, y - s.y); if (d <= s.r && d < bestD) { best = s; bestD = d; } }
     return best && !onPlatform(x, y) ? best : null;
   }
-  // Only who sells ever stands in that cell (presence.mjs).
-  function attended({ seller }) {
-    for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.abs(p.x - seller.x) < HALF && Math.abs(p.y - seller.y) < HALF && p.sink === 0 && !(p.out > 0)) return true; }
-    return false;
-  }
-  const stage = ({ place }) => (!isOpen(place.kind, place.sells, clock.minuteOfDay) ? CLOSED : place.seller && !attended(place) ? NOBODY : OPEN);
+  const stage = ({ place }) => (!isOpen(place.kind, place.sells, clock.minuteOfDay) ? CLOSED : place.seller && !attendant(citizens, place.seller) ? NOBODY : OPEN);
   const hunger = () => { const h = body.hunger; return h > HUNGRY ? SAY.hungry : h > FULL ? SAY.some : SAY.full; };
 
   function hoursOf({ kind, sells }) {
@@ -209,6 +211,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     onBuy: null,
     get gift() { return gift; },
     set gift(v) { gift = v; },
+    get at() { return spot?.place ?? null; },
     get busy() { return list !== null || going !== null; },
     get dark() { return dark; },
     get dirty() { return dirty; },
