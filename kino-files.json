@@ -21,6 +21,11 @@
       "sha256": "75c616cfad666de19b1f36e7de1c624244e92d2a109e5367a01e289f566ace75"
     },
     {
+      "path": "game/behind.mjs",
+      "bytes": 2430,
+      "sha256": "2ec7de77d3a5f27d321b209eaa9fe9a84bf246aa64bc56d6da80c4488a731455"
+    },
+    {
       "path": "game/brawls.mjs",
       "bytes": 9277,
       "sha256": "c26f3a52b72393a2c6cd83d7609dd6b3d4159b7cf59f279d0cd5a224547bb5c3"
@@ -157,8 +162,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 15968,
-      "sha256": "85d9a9442239ace72851f0073fa3b9bbbdf71967d4a0a932bd62d43c4487b467"
+      "bytes": 16191,
+      "sha256": "b4d347ef16ba011b1c0875191bf3d30c68d9f88897479be8a6464cfdb5c769fc"
     },
     {
       "path": "game/identity-data.mjs",
@@ -237,8 +242,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 29085,
-      "sha256": "7c2895ae4f4163bac371351a97ef51c14bbc6fac6f37c30a7bac74e9ceae6140"
+      "bytes": 29530,
+      "sha256": "eab19c8e62f3365985339a9d568a585cbc38cc0f9242468a878d10ab44bae237"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -277,8 +282,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 75209,
-      "sha256": "d3c07e38e91f980c1aa6cf413fcd2c38d47be608bdb6a665ea491606450c6a77"
+      "bytes": 75585,
+      "sha256": "2f28c7657e42e1ba45ea574c20fa21ba3ea86c7ae0673f85e19817d05fe57625"
     },
     {
       "path": "game/memory.mjs",
