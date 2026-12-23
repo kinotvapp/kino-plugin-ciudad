@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { PROPS } from "../game/props.mjs";
 
 // id: variants, size in world units, axis the size refers to
 const PLAN = {
-  tree: [3, 64, "w"], "tree-small": [3, 44, "w"], bush: [4, 26, "w"], pot: [1, 14, "w"], clothesline: [3, 46, "w"],
+  tree: [3, 64, "w"], "tree-small": [3, 44, "w"], bush: [12, 26, "w"], pot: [1, 14, "w"], clothesline: [3, 46, "w"],
   tank: [2, 22, "w"], doghouse: [3, 22, "w"], table: [2, 34, "w"], bin: [2, 14, "w"], bench: [1, 30, "w"],
   bike: [3, 20, "h"], slide: [1, 48, "h"], swing: [1, 50, "w"], goal: [1, 56, "w"],
-  fountain: [1, 72, "w"], statue: [2, 44, "w"], cart: [3, 34, "w"], parasol: [3, 46, "w"], pigeons: [1, 24, "w"],
+  fountain: [3, 72, "w"], statue: [2, 44, "w"], cart: [3, 34, "w"], parasol: [3, 46, "w"], pigeons: [1, 24, "w"],
   gym: [2, 24, "w"], mixer: [1, 42, "w"], lettuce: [2, 11, "w"], "goal-back": [1, 56, "w"], dog: [3, 18, "w"],
   cat: [3, 11, "w"], moto: [3, 25, "h"], ball: [1, 7, "w"], lamp: [1, 44, "h"], car: [5, 48, "h"],
   pine: [2, 50, "w"], palm: [1, 52, "w"], mailbox: [3, 14, "w"], grill: [1, 18, "w"], pool: [1, 92, "w"],
@@ -39,7 +40,7 @@ test("all ids, variant counts and sizes from the plan", () => {
     const p = PROPS[id];
     assert.equal(p.cells.length, variants, id);
     assert.equal(p[axis], size, id);
-    for (const c of p.cells) assert.ok(Math.abs((c.u1 - c.u0) * p.h / p.w - (c.v1 - c.v0)) <= 1, `${id} aspect`); // to the pixel
+    for (const c of p.cells) assert.ok(Math.abs((c.u1 - c.u0) * (p.h + (p.rise ?? 0)) / p.w - (c.v1 - c.v0)) <= 1, `${id} aspect`); // to the pixel
   }
 });
 
@@ -72,7 +73,7 @@ test("the lamp's solid is the post base only, right of centre", () => {
   assert.ok(solid.dx > 0 && solid.w < w / 2 && solid.h < h / 4);
 });
 
-test("the street lamp is the lamp, as drawn and mirrored", () => {
+test("the street lamp stands in the lamp's box, both ways", () => {
   assert.deepEqual([PROPS.streetlamp.w, PROPS.streetlamp.h], [PROPS.lamp.w, PROPS.lamp.h]);
   const [a, b, c] = [...PROPS.streetlamp.cells, ...PROPS.lamp.cells].map((q) => [q.u1 - q.u0, q.v1 - q.v0]);
   assert.deepEqual([a, b], [c, c]);
@@ -113,4 +114,20 @@ test("a stall's solid is the cart at the bottom, small enough for one map cell",
 
 test("patrol car and bike block like the car and the bike", () => {
   for (const id of ["patrol", "patrol-moto"]) assert.deepEqual(PROPS[id].solid, { dx: -PROPS[id].w / 2, dy: -PROPS[id].h / 2, w: PROPS[id].w, h: PROPS[id].h }, id);
+});
+
+test("the ground textures' place in the city atlas stays empty", () => {
+  for (const c of cells) assert.ok(c.u0 >= 1024 || c.v1 <= 768, JSON.stringify(c));
+});
+
+test("the fountain's basin keeps its pixels in the three drawings, only the water moves", () => {
+  // png_bytes writes one IDAT of unfiltered RGBA rows
+  const rows = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33)));
+  const row = (c, y) => rows.subarray((c.v0 + y) * (W * 4 + 1) + 1 + c.u0 * 4, (c.v0 + y) * (W * 4 + 1) + 1 + c.u1 * 4);
+  const [a, ...others] = PROPS.fountain.cells, height = a.v1 - a.v0;
+  for (const b of others) {
+    assert.deepEqual([b.u1 - b.u0, b.v1 - b.v0], [a.u1 - a.u0, height]);
+    for (let y = Math.round(height * 0.82); y < height; y++) assert.ok(row(a, y).equals(row(b, y)), `front wall, row ${y}`);
+    assert.ok([...Array(height).keys()].some((y) => !row(a, y).equals(row(b, y))), "the water differs");
+  }
 });

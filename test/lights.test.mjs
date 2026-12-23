@@ -48,7 +48,7 @@ test("lamps go on one by one from 17:45 to 18:30 and off from 5:45 to 6:15", () 
 
 test("by day nothing is queued", () => {
   const night = createLights([lampAt(1, 0, 0)], PROPS);
-  const gl = frame(night, 12, { cars: [carAt(0, 0)], junctions: [{ bars: [{ x: 0, y: 0, angle: 0, node: 0 }], heads: [] }], kinoX: 0 });
+  const gl = frame(night, 12, { cars: [carAt(0, 0)], junctions: [{ bars: [{ x: 0, y: 0, angle: 0, node: 0 }] }], kinoX: 0 });
   assert.deepEqual([gl.sky, gl.lights], [[1, 1, 1], []]);
 });
 
@@ -93,10 +93,10 @@ test("Kino's screen glows a little", () => {
 
 test("traffic lights are back to full daylight in every hour of the night, on top of MAX_LIGHTS", () => {
   const night = createLights(Array.from({ length: 100 }, (_, i) => lampAt(i, i, 0)), PROPS);
-  const mark = (node) => ({ x: 0, y: 0, angle: 0, node }), junctions = [{ bars: [mark(0), mark(1), mark(2)], heads: [mark(0), mark(1), mark(2)] }];
+  const mark = (node) => ({ x: 0, y: 0, angle: 0, node }), junctions = [{ bars: [mark(0), mark(1), mark(2)] }];
   for (const hour of [17, 18.3, 21]) {
-    const { lights, sky } = frame(night, hour, { junctions }), six = lights.slice(-6);
-    six.forEach((q, i) => { const own = [["g"], ["r", "g"], ["r"]][i % 3]; for (const c of own) assert.ok(q[c] + sky["rgb".indexOf(c)] >= 1); });
+    const { lights, sky } = frame(night, hour, { junctions }), three = lights.slice(-3);
+    three.forEach((q, i) => { const own = [["g"], ["r", "g"], ["r"]][i % 3]; for (const c of own) assert.ok(q[c] + sky["rgb".indexOf(c)] >= 1); });
   }
 });
 
@@ -120,9 +120,9 @@ test("a lamp's light falls under its bulb, a lantern's is warmer, a wall's goes 
   assert.ok(a.x < 100 && a.x > 100 - PROPS.lamp.w / 2);
   assert.ok(b.g / b.r < a.g / a.r && b.b / b.r < a.b / a.r);
   const [left, right] = [0, 1].map((variant) => createLights([{ ...lampAt(1, 100, 100), type: "streetlamp", properties: { variant } }], PROPS).list[0]);
-  assert.deepEqual([left.x, left.y, left.r], [a.x, a.y, a.r]);
+  assert.ok(left.x < 100 && left.x < a.x && left.y < a.y, "under its LED head, further out and higher than the lamp's hood");
   assert.ok(Math.abs(right.x - 100 - (100 - left.x)) < 1e-9 && right.y === left.y, "mirrored with its art");
-  assert.equal(left.z, leanZ((1 - 0.38) * PROPS.streetlamp.h), "as high as its bulb");
+  assert.equal(left.z, leanZ((1 - 0.13) * PROPS.streetlamp.h), "as high as its bulb");
   const [own] = createLights([{ ...lampAt(1, 100, 100), type: "streetlantern" }], PROPS).list;
   assert.deepEqual({ ...own, z: 0 }, b, "a lantern's light");
   assert.ok(own.z > 5 && own.z < left.z);

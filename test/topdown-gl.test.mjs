@@ -38,7 +38,7 @@ test("context: WebGL 1 with a depth buffer, depth test and back-face culling wit
   assert.equal(gl.named("useProgram").length, 1);
 });
 
-test("textures: atlas mipmapped LINEAR_MIPMAP_LINEAR, sprite sheet NEAREST without mipmaps, both clamped", () => {
+test("textures: atlas, sheet and hero mipmapped LINEAR_MIPMAP_LINEAR, people NEAREST without mipmaps, all clamped", () => {
   const canvas = fakeCanvas(), gl = canvas.gl, td = createTopdown(canvas, {});
   let m = gl.mark();
   td.setAtlas(atlas);
@@ -48,6 +48,16 @@ test("textures: atlas mipmapped LINEAR_MIPMAP_LINEAR, sprite sheet NEAREST witho
   assert.equal(params(m)[gl.TEXTURE_WRAP_S], gl.CLAMP_TO_EDGE);
   m = gl.mark();
   td.setSprites(sheet, 5, 8);
+  assert.equal(gl.since(m, "generateMipmap").length, 1);
+  assert.equal(params(m)[gl.TEXTURE_MIN_FILTER], gl.LINEAR_MIPMAP_LINEAR);
+  assert.equal(gl.since(m, "pixelStorei").length, 0);
+  m = gl.mark();
+  td.setHero(sheet, 16, 8); // premultiplied, and the setting put back for the textures that come after
+  assert.deepEqual(gl.since(m, "pixelStorei").map((c) => c.args), [[gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false]]);
+  assert.equal(params(m)[gl.TEXTURE_MIN_FILTER], gl.LINEAR_MIPMAP_LINEAR);
+  assert.equal(params(m)[gl.TEXTURE_MAG_FILTER], gl.LINEAR);
+  m = gl.mark();
+  td.setPeople(sheet, 4, 2);
   assert.equal(gl.since(m, "generateMipmap").length, 0);
   assert.equal(params(m)[gl.TEXTURE_MIN_FILTER], gl.NEAREST);
   assert.equal(params(m)[gl.TEXTURE_MAG_FILTER], gl.NEAREST);
@@ -647,4 +657,51 @@ test("the eye further up than the picture's middle: the ground stays where it is
   for (const [x, y] of [[cx, cy], [cx - 200, cy - 90], [cx + 150, cy + 120]]) near(seen(80, x, y, 0), seen(0, x, y, 0));
   near(seen(80, cx, cy - 80, 100), seen(80, cx, cy - 80, 0));
   assert.ok(seen(0, cx, cy - 80, 100)[1] > seen(0, cx, cy - 80, 0)[1] + 0.02, "from the middle it leans");
+});
+
+test("the hero: one quad of his own texture, drawn after everything, blended and over whatever is there, and only that frame", () => {
+  const { gl, td } = peopleSetup();
+  td.setHero({ width: 2048, height: 1024 }, 16, 8);
+  td.person(1024, 1024, 2, 32, 0, 0);
+  td.hero(1024, 1024, 12, 32, 32, 9, 3);
+  let m = gl.mark();
+  td.draw();
+  const { draws, state } = passes(gl, m), last = draws.at(-1);
+  assert.deepEqual([last.count, last.depth, last.blend, last.write], [6, false, true, false]);
+  assert.ok(!draws.slice(0, -1).some((d) => d.tex === last.tex), "a texture of his own");
+  assert.deepEqual(gl.since(m, "blendFunc").at(-1).args, [gl.ONE, gl.ONE_MINUS_SRC_ALPHA]);
+  assert.deepEqual([state.depth, state.write, state.blend], [true, true, false]);
+  const quad = gl.since(m, "bufferSubData").at(-1).args[2];
+  assert.deepEqual([quad[3], quad[4], quad[5]], [9 / 16, 3 / 8, -3], "cell (9, 3), and shade 1 as the shader reads it");
+  m = gl.mark();
+  td.draw();
+  assert.ok(!passes(gl, m).draws.some((d) => d.tex === last.tex), "drawn again without being asked");
+});
+
+test("the hero's texture comes back after a context loss", () => {
+  const { canvas, gl, td } = setup();
+  const img = { width: 2048, height: 1024 };
+  td.setHero(img, 16, 8);
+  canvas.fire("webglcontextlost");
+  const m = gl.mark();
+  canvas.fire("webglcontextrestored");
+  assert.ok(gl.since(m, "texImage2D").some((c) => c.args.at(-1) === img));
+  td.setCamera(...CENTRE, FOV);
+  td.hero(1024, 1024, 12, 32, 32, 0, 0);
+  const n = gl.mark();
+  td.draw();
+  assert.equal(gl.since(n, "drawElements").at(-1).args[1], 6);
+  assert.deepEqual(gl.errors, []);
+});
+
+test("phase: of the chunks of a moving picture only the current one is drawn, the others always", () => {
+  const { gl, td } = setup(), at = { x0: 1000, y0: 1000, x1: 1040, y1: 1040, z: 16, uv: UV };
+  td.upload(buildChunks({ cols: 64, rows: 64, tile: 32, floorH: 16, chunk: 16, groundAt: () => UV, buildingAt: () => null, decals: [0, 1, 2].map((phase) => ({ ...at, phase })) }));
+  td.setCamera(...CENTRE, FOV);
+  for (const n of [0, 2, 1]) {
+    td.phase(n);
+    td.draw();
+    assert.equal(td.stats.drawCalls, 5, `phase ${n}`);
+  }
+  assert.deepEqual(gl.errors, []);
 });

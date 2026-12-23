@@ -223,7 +223,7 @@ test("the same seed gives the same flock; the list and its birds are reused", ()
 // ---- on the real map ----
 const load = (rel) => loadTiled(new URL(rel, import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
 const map = await load("../game/assets/city.tmj");
-const anyUv = new Proxy({}, { get: (_, k) => (k === "signLine" ? () => ({ w: 40 }) : k === "colonial" ? { ink: { base: [], wood: [] }, teja: {} } : new Proxy({}, { get: () => ({}) })) });
+const anyUv = new Proxy({}, { get: (_, k) => (k === "signLine" ? () => ({ w: 40 }) : k === "groundAt" ? () => ({}) : k === "colonial" ? { ink: { base: [], wood: [] }, teja: {} } : new Proxy({}, { get: () => ({}) })) });
 const barrio = houseScene(map.objects, anyUv, PROPS, { tile: 32, floorH: 32 });
 const layers = map.layers.filter((L) => L.type === "tilelayer");
 const grid = solidGrid(map.cols, map.rows, 32, (c, r) => layers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }));

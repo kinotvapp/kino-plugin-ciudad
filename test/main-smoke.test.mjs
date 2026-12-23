@@ -8,7 +8,7 @@ import { isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { pesos } from "../game/prices.mjs";
-import { EFFECTS, KINO_FIGHT, MOODS, VEHICLES } from "../game/vehicles.mjs";
+import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
@@ -630,11 +630,11 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   step(3);
   hold(0, 0);
   assert.deepEqual(centre(), stood, "walked off while bending");
-  const { gl } = __g, { sprite } = gl, drawn = [];
-  gl.sprite = (...a) => { drawn.push(`${a[5]} ${a[6]}`); sprite(...a); };
+  const { gl } = __g, { hero } = gl, drawn = [];
+  gl.hero = (...a) => { drawn.push(`${a[5]} ${a[6]}`); hero(...a); };
   step();
-  gl.sprite = sprite;
-  const guard = Array.from({ length: 8 }, (_, d) => `${KINO_FIGHT.col + d * 5 % KINO_FIGHT.cols} ${KINO_FIGHT.row + Math.floor(d * 5 / KINO_FIGHT.cols)}`);
+  gl.hero = hero;
+  const guard = Array.from({ length: 8 }, (_, d) => `9 ${d}`); // the guard column of kino.png
   assert.ok(guard.includes(drawn.at(-1)), `not bending: ${drawn.at(-1)}`);
   assert.ok(memory.of(p.id).some((e) => e.what === "robbed" && e.by === "kino"));
   assert.ok(written.includes(`+${pesos(carried)}`), "nothing floats");
@@ -1064,7 +1064,7 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   wallet.earn(10000);
   const had = wallet.balance, x = view.viewW - 46, travelY = view.viewH - 46 - 76;
   // How many times Kino is drawn in a frame, and whether the joystick moves him.
-  const shows = () => { const { sprite } = gl; let n = 0; gl.sprite = (...a) => { n++; sprite(...a); }; step(); gl.sprite = sprite; return n; };
+  const shows = () => { const { hero } = gl; let n = 0; gl.hero = (...a) => { n++; hero(...a); }; step(); gl.hero = hero; return n; };
   const pushed = () => { const { x, y } = centre(); hold(0, 1); step(3); hold(0, 0); return Math.hypot(centre().x - x, centre().y - y); };
   const traffic = () => city.traffic.cars.some((c) => c.placed && Math.hypot(c.x - centre().x, c.y - centre().y) < 1200);
   health.hit(1, true); step(130); // a while without blinking
@@ -1221,7 +1221,7 @@ test("at the wheel (?drive): the stick drives, the camera goes higher and ahead,
   ({ city, health, stick, clock, memory, card } = await open());
   location.search = "?autostart";
   ({ me, citizens, grid, dip } = city);
-  const { driving, traffic, pets } = city, { cam, gl } = __g, { sprite, quad } = gl, walking = cam.h;
+  const { driving, traffic, pets } = city, { cam, gl } = __g, { hero, quad } = gl, walking = cam.h;
   assert.ok(driving.on && driving.hx === 1 && Math.abs(driving.y - 227.5 * 32) < 1, `${driving.x / 32},${driving.y / 32}`);
   // Who is there, by name: the animals' objects are used again, so where they were counts too.
   const there = () => { const m = new Map(); for (let i = 0; i < citizens.count; i++) m.set(citizens.at(i).id, { ...citizens.at(i) }); traffic.cars.forEach((c, i) => { if (c.placed) m.set(`car ${i}`, { x: c.x, y: c.y }); }); for (let i = 0; i < pets.count; i++) if (pets.list[i].kind === "dog") m.set(pets.list[i], { x: pets.list[i].x, y: pets.list[i].y }); return m; };
@@ -1231,7 +1231,7 @@ test("at the wheel (?drive): the stick drives, the camera goes higher and ahead,
   clear(true);
   step(30); // the animals of the start come over some frames
   let before = there(), seen = 0, sprites = 0;
-  gl.sprite = (...a) => { sprites++; sprite(...a); };
+  gl.hero = (...a) => { sprites++; hero(...a); };
   const { x } = driving, { value } = health;
   hold(1, 0);
   for (let k = 0; k < 900; k++) {
@@ -1242,7 +1242,7 @@ test("at the wheel (?drive): the stick drives, the camera goes higher and ahead,
     for (const [id, o] of before) if (shown(o)) assert.ok(!moved(o, now.get(id)), `${id.kind ?? id} vanishes at ${o.x - cam.x},${o.y - cam.y}, frame ${k}`);
     before = now;
   }
-  gl.sprite = sprite;
+  gl.hero = hero;
   assert.ok(seen > 900 * 3, `an empty city: ${seen}`); // people (16 at most in the area) and cars
   assert.ok(driving.speed > 200 && driving.x - x > 2600, `${driving.speed} u/s, ${driving.x - x} u`);
   assert.deepEqual([centre().x, centre().y], [driving.x, driving.y]);
@@ -1491,13 +1491,13 @@ test("no car is put on the street where it would run over somebody who is crossi
 test("running, the camera goes up and everybody keeps their size in the city: Kino, people and birds", async () => {
   ({ city, health, stick } = await open()); // a new game: nobody has moved him
   here();
-  const { gl } = __g, { sprite, person, setCamera } = gl, seen = { kino: new Set(), people: new Set(), z: new Set() }, { x } = me;
-  gl.sprite = (...a) => { seen.kino.add(a[3]); sprite(...a); };
+  const { gl } = __g, { hero, person, setCamera } = gl, seen = { kino: new Set(), people: new Set(), z: new Set() }, { x } = me;
+  gl.hero = (...a) => { seen.kino.add(a[3]); hero(...a); };
   gl.person = (...a) => { seen.people.add(a[3]); person(...a); };
   gl.setCamera = (...a) => { seen.z.add(Math.round(a[2])); setCamera(...a); };
   try {
     for (let i = 0; i < 260; i++) { hold(1, 0); if (me.x > x + 60) me.x = x; step(); }
-  } finally { hold(0, 0); Object.assign(gl, { sprite, person, setCamera }); }
+  } finally { hold(0, 0); Object.assign(gl, { hero, person, setCamera }); }
   assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
   assert.deepEqual([[...seen.kino], [...seen.people]], [[32], [32]]);
 });

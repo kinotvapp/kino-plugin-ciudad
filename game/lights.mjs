@@ -34,7 +34,7 @@ export const lampsOn = (hour, id) => { const h = wrap(hour); return h >= 17.75 +
 // Colours are how much of the way from the hour's colour to full daylight a light goes in each channel, so a pool never
 // saturates with a hard rim and pales as the day comes. Over 1 widens the bright middle.
 const LAMP = [1, 0.8, 0.36], LANTERN = [1, 0.66, 0.18], POLE = [1, 0.62, 0.14], WINDOW = [1, 0.68, 0.2], PUMP = [0.85, 0.92, 0.95], STATION = [0.95, 0.8, 0.6], BULBS = [1.5, 0.95, 0.25], PLATE = [2, 1.8, 1.5];
-const LAMPS = { lamp: { rgb: LAMP, size: 270, u: 0.25, v: 0.38 }, streetlamp: { rgb: LAMP, size: 230, u: 0.25, v: 0.38 }, lantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.3 }, streetlantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.3 }, pole: { rgb: POLE, size: 260, u: 0.85, v: 0.53 } }; // u, v: the bulb in the art; a mirrored variant has it on the other side
+const LAMPS = { lamp: { rgb: LAMP, size: 270, u: 0.34, v: 0.34 }, streetlamp: { rgb: LAMP, size: 230, u: 0.26, v: 0.13 }, lantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, streetlantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, pole: { rgb: POLE, size: 260, u: 0.85, v: 0.53 } }; // u, v: the bulb in the art; a mirrored variant has it on the other side
 const SHOPS = {
   tienda: [0.4, 0.8, 0.45], panaderia: [0.9, 0.6, 0.28], drogueria: [0.3, 0.7, 0.9], corrientazo: [0.95, 0.45, 0.3],
   banco: [0.7, 0.62, 0.4], taller: [0.85, 0.55, 0.3], gasolinera: [0.95, 0.75, 0.7],
@@ -107,7 +107,7 @@ export function createLights(objects, PROPS) {
     offer(c.x + c.hx * ahead, c.y + c.hy * ahead, 0, moto ? 60 : 110, long, HEAD[0], HEAD[1], HEAD[2], c.angle, 1);
     offer(c.x - c.hx * half, c.y - c.hy * half, 0, v.width * 1.7, 34, TAIL[0], TAIL[1], TAIL[2], c.angle);
   };
-  // Traffic lights keep their colours: each bar and head gets a light its own size that undoes the night there.
+  // Traffic lights keep their colours: each bar gets a light its own size that undoes the night there.
   // They come on top of MAX_LIGHTS, being tiny.
   const signal = (gl, m, g, w, h, z) => { const c = SIGNAL[g]; if (c) gl.light(m.x, m.y, z, w, h, c[0] * (1 - sky[0]), c[1] * (1 - sky[1]), c[2] * (1 - sky[2]), m.angle); };
 
@@ -135,12 +135,11 @@ export function createLights(objects, PROPS) {
       if (k > 0) gl.light(q.x, q.y, q.z, q.w, q.h, q.r * k * r0, q.g * k * g0, q.b * k * b0, q.angle, q.cone);
     }
     for (let j = 0; j < junctions.length; j++) {
-      const { bars, heads } = junctions[j];
+      const { bars } = junctions[j];
       for (let i = 0; i < bars.length; i++) signal(gl, bars[i], shown(signals, bars[i], clock), 48, 20, 0);
-      for (let i = 0; i < heads.length; i++) signal(gl, heads[i], shown(signals, heads[i], clock), 48, 48, 20);
     }
   }
   return { list, draw };
 }
-// The colour a head or bar shows: a left arrow on its own phase wins over the red. J, dir: a bar of the buses'.
+// The colour a bar shows: a left arrow on its own phase wins over the red. J, dir: a bar of the buses'.
 const shown = (signals, { node, J, dir }, ms) => { if (J) return signals.greenAt(J, dir, ms); const g = signals.stateOf(node, ms); return g === 2 ? Math.min(2, signals.leftStateOf(node, ms)) : g; };

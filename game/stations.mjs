@@ -35,7 +35,7 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
     if (type === "busway") {
       for (const [top, kerb, edge] of [[y, y - tile, y + tile - DASH_W], [y + h - tile, y + h, y + h - tile]]) for (let u = x; u < x + w; u += tile) {
         if (ground(u / tile, top / tile) !== 0 || [0, 3].includes(ground(u / tile, kerb / tile))) continue;
-        flat(u, top, u + tile, top + tile, FLOOR_Z, busway);
+        flat(u, top, u + tile, top + tile, FLOOR_Z, atlas.busLane ?? busway);
         flat(u + (tile - DASH) / 2, edge, u + (tile + DASH) / 2, edge + DASH_W, LINE_Z, yellow);
       }
     }

@@ -1,6 +1,6 @@
 // Top-down WebGL 1 city renderer for Kino canvas games (MIT, no dependencies beyond the kit).
 // One program, static chunk VBOs (from td-mesh.mjs) drawn when they touch the camera's ground rect, then the sprite
-// batch's ground marks, the ground shadows, the people and the rest of the sprites, all from one dynamic buffer.
+// batch's ground marks, the ground shadows, the people, the rest of the sprites and the hero, all from one dynamic buffer.
 // At night a small light map (the hour's colour plus the queued lights) is drawn first, so a tiled GPU does not have to
 // leave the picture half way, and multiplied over the finished picture. Its objects are made the first night.
 // Nothing called per frame allocates.
@@ -26,6 +26,11 @@ varying vec2 vUv;
 varying float vShade;
 float bayer(vec2 p) { p = mod(floor(p), 2.0); return 2.0 * abs(p.x - p.y) + p.y; } // 0 to 3
 void main() {
+  if (vShade < -1.5) { // the hero: premultiplied, soft edges blended; -2 - shade
+    vec4 k = texture2D(uTex, vUv);
+    gl_FragColor = vec4(min(k.rgb * (-2.0 - vShade), vec3(k.a)), k.a);
+    return;
+  }
   if (vShade < 0.0) { // ground shadow: uv runs 0..1 over the quad, only the inscribed ellipse is painted
     vec2 d = vUv - 0.5;
     if (dot(d, d) > 0.25) discard;
@@ -61,7 +66,7 @@ void main() {
   gl_FragColor = vec4(vColor * mix(pool * pool, cone, vUv.z), 1.0);
 }`;
 
-/** Returns { available, setAtlas, setSprites, setPeople, upload, resize, setCamera, sprite, quad, person, shadow, ambient,
+/** Returns { available, setAtlas, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero, shadow, ambient,
  *  light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
@@ -80,6 +85,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const shadows = makeBatch(MAX_SHADOWS, sprites.data.byteLength);
   const people = makeBatch(MAX_PEOPLE, shadows.offset + shadows.data.byteLength);
   const screen = makeBatch(1, people.offset + people.data.byteLength); // the light map's quad
+  const hero = makeBatch(1, screen.offset + screen.data.byteLength);
   const lights = makeBatch(MAX_LIGHTS, 0, 4 * LIGHT_FLOATS); // in a buffer of its own
   const spriteIdx = new Uint16Array(MAX_SPRITES * 6);
   for (let i = 0, q = 0; i < MAX_SPRITES; i++, q += 4) spriteIdx.set([q, q + 1, q + 2, q, q + 2, q + 3], i * 6);
@@ -87,16 +93,17 @@ export function createTopdown(canvas, { kino, onError } = {}) {
 
   let gl = null, lost = false;
   let prog = null, vs = null, fs = null, uVP = null, atlasTex = null, sheetTex = null, peopleTex = null, spriteVB = null, spriteIB = null;
+  let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1;
   let night = null, nightFailed = false; // night: { prog, vs, fs, uVP, vb, tex, fb, w, h }
   const entries = new Map(); // chunk -> { vb, ib, count }
-  let atlasImg = null, sheetImg = null, cols = 1, rows = 1, chunks = [];
+  let atlasImg = null, sheetImg = null, cols = 1, rows = 1, chunks = [], step = 0;
   let peopleImg = null, peopleCols = 1, peopleRows = 1;
   let vw = canvas.width || 1, vh = canvas.height || 1, aspect = vw / vh;
   let camX = 0, camY = 0, camZ = 333, fov = Math.PI / 3, eyeUp = 0, dirty = true;
   let split = -1; // sprites queued before the frame's first person() or shadow(): ground marks, drawn under them
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
 
-  const out = { available: false, stats, setAtlas, setSprites, setPeople, upload, resize, setCamera, sprite, quad, person, shadow, ambient, light, draw, destroy };
+  const out = { available: false, stats, setAtlas, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, shadow, ambient, light, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -114,12 +121,14 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("link: " + gl.getProgramInfoLog(p));
     return p;
   };
-  const texture = (img, nearest) => {
+  const texture = (img, nearest, premultiply = false) => {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
+    if (premultiply) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    // The atlas is power of two (mipmaps against shimmer when zoomed out); the Kino sheet is not: WebGL 1 then needs
-    // CLAMP_TO_EDGE and no mipmaps.
+    if (premultiply) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    // The atlas, the sheet and the hero's are power of two (mipmaps against shimmer when zoomed out); the people's is
+    // not: WebGL 1 then needs CLAMP_TO_EDGE and no mipmaps.
     if (!nearest) gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
@@ -155,16 +164,17 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CW);
     gl.clearColor(0.1, 0.1, 0.12, 1);
     gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
-    spriteVB = buffer(gl.ARRAY_BUFFER, screen.offset + screen.data.byteLength, gl.DYNAMIC_DRAW);
+    spriteVB = buffer(gl.ARRAY_BUFFER, hero.offset + hero.data.byteLength, gl.DYNAMIC_DRAW);
     spriteIB = buffer(gl.ELEMENT_ARRAY_BUFFER, spriteIdx, gl.STATIC_DRAW);
     if (atlasImg) atlasTex = texture(atlasImg, false);
-    if (sheetImg) sheetTex = texture(sheetImg, true);
+    if (sheetImg) sheetTex = texture(sheetImg, false);
+    if (heroImg) heroTex = texture(heroImg, false, true);
     if (peopleImg) peopleTex = texture(peopleImg, true);
     makeChunks();
     gl.viewport(0, 0, vw, vh);
     dirty = true;
   };
-  const forget = () => { night = null; nightFailed = false; prog = vs = fs = uVP = atlasTex = sheetTex = peopleTex = spriteVB = spriteIB = null; entries.clear(); };
+  const forget = () => { night = null; nightFailed = false; prog = vs = fs = uVP = atlasTex = sheetTex = peopleTex = heroTex = spriteVB = spriteIB = null; entries.clear(); };
   const dropNight = () => {
     if (!night) return;
     gl.deleteFramebuffer(night.fb); gl.deleteTexture(night.tex); gl.deleteBuffer(night.vb);
@@ -176,6 +186,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.deleteBuffer(spriteVB); gl.deleteBuffer(spriteIB);
     gl.deleteTexture(atlasTex); gl.deleteTexture(sheetTex);
     if (peopleTex) gl.deleteTexture(peopleTex);
+    if (heroTex) gl.deleteTexture(heroTex);
     gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
     forget();
   };
@@ -192,7 +203,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     sheetImg = img; cols = c; rows = r;
     if (!ready()) return;
     gl.deleteTexture(sheetTex);
-    sheetTex = texture(img, true);
+    sheetTex = texture(img, false);
   }
   function setPeople(img, c, r) {
     peopleImg = img; peopleCols = c; peopleRows = r;
@@ -200,11 +211,19 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (peopleTex) gl.deleteTexture(peopleTex);
     peopleTex = texture(img, true);
   }
+  function setHero(img, c, r) {
+    heroImg = img; heroCols = c; heroRows = r;
+    if (!ready()) return;
+    if (heroTex) gl.deleteTexture(heroTex);
+    heroTex = texture(img, false, true);
+  }
   function upload(list) {
     if (ready()) dropChunks();
     chunks = list;
     if (ready()) makeChunks();
   }
+  // Which chunks with a `phase` are drawn; those without one always are.
+  function phase(n) { step = n; }
   function resize(cssW, cssH, scale = 1) {
     vw = Math.max(1, Math.round(cssW * scale)); vh = Math.max(1, Math.round(cssH * scale));
     canvas.width = vw; canvas.height = vh;
@@ -255,6 +274,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const h = size / 2, left = col / peopleCols, right = (col + 1) / peopleCols;
     face(people, x - h, x + h, y - h, y + h, z + lean, z,
       mirror ? right : left, row / peopleRows, mirror ? left : right, (row + 1) / peopleRows, 1);
+  }
+  // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him.
+  function putHero(x, y, z, w, h, col, row, shade = 1) {
+    hero.n = 0;
+    face(hero, x - w / 2, x + w / 2, y - h / 2, y + h / 2, z, z, col / heroCols, row / heroRows, (col + 1) / heroCols, (row + 1) / heroRows, -2 - shade);
   }
   // Ellipse of w x h on the ground; the negative shade is what tells the fragment shader.
   function shadow(x, y, w, h) {
@@ -362,9 +386,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.enable(gl.DEPTH_TEST);
   };
   function draw() {
-    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n;
+    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n, nHero = hero.n;
     const early = split < 0 ? 0 : split;
-    sprites.n = shadows.n = people.n = lights.n = 0;
+    sprites.n = shadows.n = people.n = lights.n = hero.n = 0;
     const over = top < 0 ? queued : Math.max(early, top);
     split = top = -1;
     stats.drawCalls = 0; stats.tris = 0;
@@ -384,7 +408,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const n = visibleChunks(chunks, rect, vis);
     for (let i = 0; i < n; i++) {
       const e = entries.get(vis[i]);
-      if (!e || !e.count) continue;
+      if (!e || !e.count || (vis[i].phase !== undefined && vis[i].phase !== step)) continue;
       gl.bindBuffer(gl.ARRAY_BUFFER, e.vb);
       pointers();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e.ib);
@@ -393,7 +417,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     }
     if (queued) send(sprites, queued);
     // From here on the city hides what is behind it, but nothing writes depth: among themselves the queue order rules (people: far ones first).
-    if (queued || nShadows || nPeople) gl.depthMask(false);
+    if (queued || nShadows || nPeople || nHero) gl.depthMask(false);
     if (early) drawSprites(0, early);
     if (nShadows) { // blended over the ground
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -412,7 +436,16 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       drawSprites(over, queued - over);
       gl.enable(gl.DEPTH_TEST);
     }
-    if (queued || nShadows || nPeople) gl.depthMask(true); // clear() needs it
+    if (nHero && heroTex) {
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindTexture(gl.TEXTURE_2D, heroTex);
+      send(hero, 1);
+      elements(hero, 0, 1);
+      gl.disable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+    }
+    if (queued || nShadows || nPeople || nHero) gl.depthMask(true); // clear() needs it
     if (dim) multiply();
   }
 
