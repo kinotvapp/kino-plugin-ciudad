@@ -21,7 +21,7 @@ const crosswalk = (r) => { // stripes run across the cell, worn
 // Photographs that repeat every cell (game/sprites/roofs.png, tools/cut_ground.py): a piece a painted cell, copied over its
 // flat colours, which stay for whoever has no picture. Left to right with these sides, the order of PIECES and then WALLS in the
 // tool. The walls' glass is not opaque (alpha 204), so their cells are cleared first: nothing painted may show through.
-const PHOTOS = Object.fromEntries(Object.entries({ red: 120, brown: 120, ochre: 120, cobble: 120, teja: 56, court: 56, cement: 120, slab: 120, white: 56, zinc: 120, metal: 120,
+const PHOTOS = Object.fromEntries(Object.entries({ red: 120, brown: 120, ochre: 120, cobble: 120, teja: 56, court: 56, cement: 120, slab: 120, white: 56, zinc: 120, metal: 120, gravel: 120, felt: 120,
   beige: 120, brick: 120, offices: 120, flats: 120, house0: 120, house1: 120, house2: 120, house3: 120, house4: 120, house5: 120, house6: 120, house7: 120,
   clay: 120, rawCement: 120, curtain: 120, school: 120, whitewash: 56, police: 56, hospital: 56 })
   .reduce((list, [name, side], i, all) => [...list, [name, { x: list.reduce((x, [, p]) => x + p.side, 0), side, glass: i >= all.findIndex(([n]) => n === "beige") }]], []));
@@ -91,15 +91,15 @@ const clay = (base, light, joint) => (r) => {
   }
 };
 const ROOFS = [
-  (r) => { // gravel
+  photo((r) => { // gravel
     r("#8a8f96", 0, 0, N, N);
     tile4((ox, oy) => { for (let i = 0; i < 48; i++) r(["#7b8087", "#9ca1a8", "#6e737a"][i % 3], ox + ((i * 37) % 58), oy + ((i * 23 + (i >> 2)) % 58), 2, 2); });
-  },
-  (r) => { // tar paper: overlapping rolls every 20 px
+  }, PHOTOS.gravel),
+  photo((r) => { // tar paper: overlapping rolls every 20 px
     r("#5d5654", 0, 0, N, N);
     for (let y = 0; y < N; y += 20) { r("#48423f", 0, y, N, 2); r("#6b6461", 0, y + 2, N, 1); }
     tile4((ox, oy) => { for (let i = 0; i < 10; i++) r("#534c4a", ox + ((i * 29) % 54), oy + 5 + ((i * 7) % 12), 6, 1); });
-  },
+  }, PHOTOS.felt),
   photo(clay("#c9553f", "#de7259", "#9f3e2d"), PHOTOS.red),
   photo((r) => { // metal sheet: ribs every 12 px, a lap joint every 60 px
     r("#7b8078", 0, 0, N, N);

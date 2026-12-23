@@ -1,7 +1,7 @@
 """Compose game/sprites/ground.png (asphalt, slabs, grass, the plaza's setts) and game/sprites/roofs.png.
 
 Reads tools/ground/{asphalt,slabs,grass,plaza}.jpg, the first three with their -normal.jpg (relief, baked in; the setts and the cobbles have theirs worked out from the photo), and
-{teja,cobble,court,concrete,zinc}.jpg (owner art, 1024x1024; the ground's cover 4x4 map cells each).
+{teja,cobble,court,concrete,zinc,gravel,felt}.jpg (owner art, 1024x1024; the ground's cover 4x4 map cells each).
 ground.png: one 256 px block each, of 4x4 cells of 64 px: 56 px of art and a 4 px gutter that goes on with
 the neighbouring art, round the edges of the texture too, so cells join and mipmaps do not bleed.
 roofs.png: one tiling piece per painted atlas cell, at the size city-art.mjs copies it (PHOTOS there): the roofs and
@@ -57,6 +57,9 @@ PIECES = [
     (*CONCRETE, 56, (232, 234, 230), 0.5, 24, True),  # the public buildings' white roof
     (*ZINC, 120, (158, 168, 174), 0.6, 48, False),  # the barrio's zinc
     (*ZINC, 120, (126, 132, 122), 0.6, 48, False),  # the metal sheet roof, greener
+    # the flat roofs: gravel very quiet, or it shimmers as the camera moves; felt, 4 whole strips, wraps as it is
+    ("gravel", (0, 0, 512, 512), 120, (138, 143, 150), 0.25, 24, True),
+    ("felt", (0, 0, 512, 512), 120, (89, 86, 88), 0.8, 96, False),
 ]
 
 COBBLE_RELIEF = 0.45
