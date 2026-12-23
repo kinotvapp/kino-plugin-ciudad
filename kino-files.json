@@ -142,8 +142,8 @@
     },
     {
       "path": "game/fight.mjs",
-      "bytes": 21022,
-      "sha256": "edebc3cf5bed80269e4fb51a480b14fe4676f4ecd885667cd53be7a9e8b84e40"
+      "bytes": 21416,
+      "sha256": "5ba68bbba04fd6c3c44f8850c85d29fa04a07b72b26aa6d39b1d44718299ed38"
     },
     {
       "path": "game/films.mjs",
@@ -302,8 +302,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 80598,
-      "sha256": "5ddf3ccefbd9af09c523e9cc137a13c4e0002d8ac0e59eb6e784a563e3fdd925"
+      "bytes": 81062,
+      "sha256": "bbdec49410f9f679867d01138dc7b449cba3edf3a0c6a3a1fa00c8d7d328b02b"
     },
     {
       "path": "game/memory.mjs",
