@@ -486,3 +486,30 @@ test("a free quad, as a gable or a decal: its own corners, uvs and shade, and it
     assert.deepEqual([...c.vertices.slice(6, 12)].map((n) => +n.toFixed(3)), [8, 0, 9, 0.3, 0.2, 0.5]);
   }
 });
+
+test("the ground's brightness: by place at each corner, so cells and chunks agree on their borders; the ground's decals take it, others not", () => {
+  const uv = { u0: 0, v0: 0, u1: 0.1, v1: 0.1 }, real = { u0: 1.1, v0: 0, u1: 1.2, v1: 0.1 }, bright = (x, y) => 1 + ((x * 7 + y * 13) % 50) / 1000;
+  const chunks = buildChunks({ cols: 8, rows: 8, tile: 32, floorH: 32, chunk: 4, groundAt: () => real, buildingAt: () => null, groundShade: bright,
+    decals: [{ x0: 40, y0: 40, x1: 60, y1: 60, z: 0.5, uv: real }, { x0: 64, y0: 64, x1: 96, y1: 96, z: 0.4, uv }, { x0: 64, y0: 64, x1: 96, y1: 96, z: 40, uv: real }] });
+  const seen = new Map();
+  let lit = 0, plain = 0;
+  for (const { vertices: v } of chunks) for (let i = 0; i < v.length; i += 6) {
+    const [x, y, z, , , shade] = v.subarray(i, i + 6), k = `${x},${y}`;
+    if (z > 1 || Math.fround(0.4) === z) { assert.equal(shade, 1); plain++; continue; }
+    assert.ok(Math.abs(shade - bright(x, y)) < 1e-6);
+    if (seen.has(k)) assert.equal(shade, seen.get(k));
+    seen.set(k, shade);
+    lit += z > 0 ? 1 : 0;
+  }
+  assert.deepEqual([lit, plain], [4, 8]);
+});
+
+test("soft decals: in chunks of their own after the others, where they are, each corner with its shade", () => {
+  const at = (x, y) => ({ x0: x, y0: y, x1: x + 10, y1: y + 10, z: 0.8, soft: true, quad: [[x, y, 0.8, 1.5, 0.5, 10], [x + 10, y, 0.8, 1.6, 0.5, 11], [x + 10, y + 10, 0.8, 1.6, 0.6, 11], [x, y + 10, 0.8, 1.5, 0.6, 10]] });
+  const plain = { cols: 8, rows: 8, tile: 32, floorH: 32, chunk: 4, groundAt: () => ({ u0: 0, v0: 0, u1: 1, v1: 1 }), buildingAt: () => null };
+  const chunks = buildChunks({ ...plain, decals: [at(5, 5), at(200, 5), at(20, 30)] }), soft = chunks.filter((c) => c.soft);
+  assert.deepEqual(chunks.slice(0, 4), buildChunks(plain));
+  assert.deepEqual(soft.map((c) => [c.x0, c.y0, c.x1, c.y1, c.tris]), [[5, 5, 30, 40, 4], [200, 5, 210, 15, 2]]);
+  assert.deepEqual([...soft[1].vertices], at(200, 5).quad.flat().map(Math.fround));
+  assert.deepEqual([...soft[0].indices], [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+});

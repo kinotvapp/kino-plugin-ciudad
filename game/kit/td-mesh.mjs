@@ -27,13 +27,18 @@ function hash(c, r, seed) {
  *  roof, wall }: two slopes and two triangular ends). `decals` ({ x0, y0, x1, y1, z, uv }) are upward quads; one with a `phase`
  *  is a chunk of its own, after the others, for the renderer to show in turn. Either
  *  list also takes a free `quad` (4 x [x, y, z, u, v], corners in the order of a flat quad) with its `shade`: the
- *  mitred corners of a court roof, turned cobbles. */
-export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [] }) {
+ *  mitred corners of a court roof, turned cobbles. A `soft` one (such a quad, each corner with a shade of its own as a sixth number, 10 to 11) is blended by the renderer: they
+ *  go in chunks of their own (`soft`), after the others, where they are.
+ *  groundShade(x, y): how bright the ground is there; it also takes the decals on it that are of the ground's own texture (u over 1). */
+export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [], groundShade = () => ROOF }) {
   // Whole-map pass first, so parapets, tints and details agree across chunk borders.
   const cells = new Array(cols * rows), fl = new Int32Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const b = buildingAt(c, r) ?? null; cells[r * cols + c] = b; fl[r * cols + c] = b ? b.floors : 0; }
   const floorsAt = (c, r) => (c < 0 || r < 0 || c >= cols || r >= rows ? 0 : fl[r * cols + c]);
   const gableAt = (c, r) => floorsAt(c, r) > 0 && !!cells[r * cols + c].gable;
+  const bright = new Float32Array((cols + 1) * (rows + 1)); // the ground's brightness at each corner of the grid
+  for (let r = 0, i = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) bright[i++] = groundShade(c * tile, r * tile);
+  const shadeAt = (x, y) => { const c = x / tile, r = y / tile; return Number.isInteger(c) && Number.isInteger(r) && c >= 0 && r >= 0 && c <= cols && r <= rows ? bright[r * (cols + 1) + c] : groundShade(x, y); };
   const tint = buildingTints(cols, rows, fl, seed);
   const W = parapetW, H = parapetH;
 
@@ -45,7 +50,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
     for (const b of list) (out[at((b.y0 + b.y1) / 2, rows) * perRow + at((b.x0 + b.x1) / 2, cols)] ??= []).push(b);
     return out;
   };
-  const boxesBy = bucket(boxes), gablesBy = bucket(gables), decalsBy = bucket(decals.filter((d) => d.phase === undefined));
+  const boxesBy = bucket(boxes), gablesBy = bucket(gables), decalsBy = bucket(decals.filter((d) => d.phase === undefined && !d.soft));
 
   const chunks = [];
   for (let r0 = 0; r0 < rows; r0 += chunk) {
@@ -71,6 +76,12 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       // Floors `from`..floors-1, one quad per floor.
       const wall = (ax, ay, bx, by, from, floors, uv, s) => {
         for (let f = from; f < floors; f++) side(ax, ay, bx, by, f * floorH, f * floorH + floorH, uv, s);
+      };
+      // The same on the ground, each corner as bright as its place is.
+      const ground = (x0, y0, x1, y1, z, uv) => {
+        vert(x0, y0, z, uv.u0, uv.v0, shadeAt(x0, y0)); vert(x1, y0, z, uv.u1, uv.v0, shadeAt(x1, y0));
+        vert(x1, y1, z, uv.u1, uv.v1, shadeAt(x1, y1)); vert(x0, y1, z, uv.u0, uv.v1, shadeAt(x0, y1));
+        quad();
       };
       const free = ({ quad: q, shade }) => { for (const [x, y, z, u, w] of q) { vert(x, y, z, u, w, shade); if (z > maxZ) maxZ = z; } quad(); };
       // Top and four sides; the bottom is never seen.
@@ -123,7 +134,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           const x0 = c * tile, y0 = r * tile, x1 = x0 + tile, y1 = y0 + tile, b = cells[r * cols + c];
           if (!b) {
             const g = groundAt(c, r);
-            if (g) flat(x0, y0, x1, y1, 0, g);
+            if (g) ground(x0, y0, x1, y1, 0, g);
             continue;
           }
           const n = b.floors, top = n * floorH, roofShade = ROOF * tint[r * cols + c];
@@ -214,13 +225,22 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       const key = (r0 / chunk) * perRow + c0 / chunk;
       for (const b of boxesBy[key] ?? []) { block(b.x0, b.y0, b.x1, b.y1, b.z0, b.z1, b.top, b.side); grow(b); }
       for (const g of gablesBy[key] ?? []) { if (g.quad) free(g); else gable(g); grow(g); }
-      for (const d of decalsBy[key] ?? []) { if (d.quad) free(d); else flat(d.x0, d.y0, d.x1, d.y1, d.z, d.uv); if (d.z > maxZ) maxZ = d.z; grow(d); }
+      for (const d of decalsBy[key] ?? []) { if (d.quad) free(d); else (d.z < 1 && d.uv.u0 > 1 ? ground : flat)(d.x0, d.y0, d.x1, d.y1, d.z, d.uv); if (d.z > maxZ) maxZ = d.z; grow(d); }
       if (v.length / 6 > 65536) throw new Error(`td-mesh: chunk at ${c0},${r0} has more than 65536 vertices; use a smaller chunk`);
       chunks.push({
         x0: bx0, y0: by0, x1: bx1, y1: by1, maxZ,
         vertices: new Float32Array(v), indices: new Uint16Array(idx), tris: idx.length / 3,
       });
     }
+  }
+  const softBy = new Map();
+  for (const d of decals) if (d.soft) { const k = `${Math.floor((d.x0 + d.x1) / 2 / span)},${Math.floor((d.y0 + d.y1) / 2 / span)}`; (softBy.get(k) ?? softBy.set(k, []).get(k)).push(d); }
+  for (const list of softBy.values()) {
+    if (list.length > 16384) throw new Error("td-mesh: a soft chunk has more than 65536 vertices");
+    const c = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, maxZ: 0, soft: true, tris: list.length * 2,
+      vertices: new Float32Array(list.flatMap((d) => d.quad.flat())), indices: new Uint16Array(list.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k))) };
+    for (const d of list) { c.x0 = Math.min(c.x0, d.x0); c.y0 = Math.min(c.y0, d.y0); c.x1 = Math.max(c.x1, d.x1); c.y1 = Math.max(c.y1, d.y1); c.maxZ = Math.max(c.maxZ, d.z); }
+    chunks.push(c);
   }
   // A decal of a moving picture is a chunk of its own, drawn only in its `phase`.
   for (const { x0, y0, x1, y1, z, uv, phase } of decals) if (phase !== undefined) chunks.push({
