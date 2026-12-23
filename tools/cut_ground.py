@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 from cut_cars import png_bytes
+from facade_relief import height, shadow
 from ground_marks import marks, noise, step
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -82,7 +83,7 @@ PARTS = [
 ]
 FOLD = 2.2  # how much deeper the canvas's folds are than in the photo
 COBBLE_RELIEF = 0.45
-WALL_RELIEF = 0.08
+WALL_RELIEF = 0.3
 MODULE_X, MODULE_Y = (0, 362, 724, 1086, 1448), (0, 362, 723, 1086)  # facades.jpg's modules, a thin line between them
 INSET = 5
 # White plaster's window frames and sills, which paint does not reach: (x0, y0, x1, y1) in facades.jpg.
@@ -203,11 +204,12 @@ def part(box, how, side=120):
 
 @lru_cache(maxsize=1)
 def facades():
-    """The sheet of walls with its relief, and where its glass is (which takes none)."""
+    """The sheet of walls with its relief and the shadows of it (facade_relief.py), and where its glass is."""
     a = np.asarray(Image.open(ART / "facades.jpg").convert("RGB"), float)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     glass = (b > r + 15) & (b > g) & (a @ LUMA < 90)
-    return np.where(glass[..., None], a, a * relief("facades", WALL_RELIEF)[..., None]), glass
+    lit = np.where(glass, 1, relief("facades", WALL_RELIEF)) * shadow(height(), SUN)
+    return np.clip(a * lit[..., None], 0, 255), glass
 
 
 def wrapped(a):

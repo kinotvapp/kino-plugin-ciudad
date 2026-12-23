@@ -592,8 +592,8 @@
     },
     {
       "path": "game/sprites/roofs.webp",
-      "bytes": 133864,
-      "sha256": "fe0251d213adbc22e85a0866762c26cafbac9077575daf14a0434c77ad9e0d81"
+      "bytes": 143536,
+      "sha256": "41b21b215ab08a095717b22cc6aa81bd19238dac16dc1bae3f6fe4152a617db2"
     },
     {
       "path": "game/sprites/sheet.webp",
