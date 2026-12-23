@@ -50,13 +50,21 @@ test("release stops at once", () => {
   assert.equal(s.running, false); assert.equal(s.vx, 0); assert.equal(s.vy, 0); assert.equal(s.frame, 0);
 });
 
-test("diagonal speed equals straight speed; frames cycle 1-4", () => {
+test("diagonal speed equals straight speed; frames cycle 1-8", () => {
   const w = createWalker();
   const s = w.update(0.7, 0.7, 1, 16);
   assert.ok(Math.abs(Math.hypot(s.vx, s.vy) - 80) < 1e-9);
   const seen = new Set();
   for (let i = 0; i < 40; i++) seen.add(w.update(1, 0, 1, 50).frame);
-  assert.deepEqual([...seen].sort(), [1, 2, 3, 4]);
+  assert.deepEqual([...seen].sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
+test("a walking cycle takes 500 ms", () => {
+  const w = createWalker(), seen = [];
+  for (let t = 0; t < 990; t += 10) seen.push(w.update(1, 0, 0.4, 10).frame);
+  const starts = seen.flatMap((f, i) => (f === 1 && seen[i - 1] !== 1 ? [i * 10] : []));
+  assert.equal(starts.length, 2);
+  assert.ok(Math.abs(starts[1] - starts[0] - 500) <= 10, `${starts}`);
 });
 
 // Collision (sliding, corners, tunnelling) is tested with the walker in collide.test.mjs.

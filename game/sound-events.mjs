@@ -15,7 +15,7 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
   const events = Array.from({ length: pool }, () => ({ name: "", pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 }));
   let cap = 0, armed, prevSpeed, wasPlaced, braking, waitHonked, touchHonked, touching, touchedAgo, kinoNext;
-  let hornCool = 0, brakeCool = 0, prevFrame = 0, stepN = 0;
+  let hornCool = 0, brakeCool = 0, prevStride = 0, stepN = 0;
   const grow = (n) => { // per-car state, sized once for the car count
     cap = n; armed = new Uint8Array(n).fill(1); prevSpeed = new Float32Array(n); wasPlaced = new Uint8Array(n);
     braking = new Uint8Array(n); waitHonked = new Uint8Array(n); touchHonked = new Uint8Array(n); touching = new Uint8Array(n); touchedAgo = new Float32Array(n).fill(Infinity);
@@ -84,10 +84,11 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
       }
       prevSpeed[i] = v; wasPlaced[i] = 1;
     }
-    // footsteps: a foot lands on walk frames 1 and 3; running is faster and quieter
-    const f = walk.moving ? walk.frame : 0;
-    if (f !== prevFrame && (f === 1 || f === 3)) emit(stepN++ % 2 === 0 ? "step-1" : "step-2", 0, 0, walk.running ? 0.35 : 0.5, walk.running ? 1.2 : 1, walk.running ? 1.2 : 1);
-    prevFrame = f;
+    // footsteps: a foot lands on walk frames 1 and 5; running is faster and quieter. By half of the cycle, so a slow
+    // frame that jumps over one still sounds.
+    const stride = walk.moving ? Math.ceil(walk.frame / 4) : 0;
+    if (stride && stride !== prevStride) emit(stepN++ % 2 === 0 ? "step-1" : "step-2", 0, 0, walk.running ? 0.35 : 0.5, walk.running ? 1.2 : 1, walk.running ? 1.2 : 1);
+    prevStride = stride;
     // ambience follows how many cars are near, eased over about a second
     const target = AMB_MIN + (1 - AMB_MIN) * Math.min(1, near / AMB_FULL);
     api.level += (target - api.level) * Math.min(1, s);

@@ -26,7 +26,7 @@ import { buildLanes, busways, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
-import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, KINO_FIGHT } from "./vehicles.mjs";
+import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, KINO_FIGHT, KINO_WALK } from "./vehicles.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { PETS, PEOPLE_ROWS } from "./looks.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
@@ -101,7 +101,7 @@ const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
   metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
-const FALLEN = Math.atan2(195, 95); // how far the drawing of the bike on its side is turned from facing up
+const FALLEN = Math.atan2(157, 86); // how far the drawing of the bike on its side is turned from facing up
 // How fast some are played, so higher or lower.
 const WEIGHT = { car: 1, moto: 1.3, heavy: 0.75 }; // of a crash
 const PITCH = { metal: 1.7, glass: 2.6, breakdown: 0.6, alarm: 1.5 };
@@ -321,7 +321,7 @@ const play = (() => {
     const clearOffLane = (c, r) => clearOfCars(c, r) && !isLane(c, r);
     // Kino's face for the meter: the head of his front-facing idle frame (sheet cell 0, 0).
     face = document.createElement("canvas"); face.width = face.height = 32;
-    face.getContext("2d").drawImage(assets.images.sheet, 16, 14, 32, 32, 0, 0, 32, 32);
+    face.getContext("2d").drawImage(assets.images.sheet, 24, 5, 16, 16, 0, 0, 32, 32);
     // TV static for the switch-off: four noise frames, cycled one per frame.
     for (let k = 0; k < 4; k++) {
       const n = document.createElement("canvas"); n.width = 160; n.height = 90;
@@ -862,7 +862,11 @@ const play = (() => {
   function drawKino(x, y, size) {
     const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : city.purse.bending ? POSE.GUARD : fight.pose, dir = state.dir;
     const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
-    if (pose === POSE.NONE) return gl.sprite(x, y, 12, size, size, state.frame, dir, shade);
+    if (pose === POSE.NONE) {
+      if (state.frame < 5) return gl.sprite(x, y, 12, size, size, state.frame, dir, shade); // standing and steps 1-4
+      const i = dir * 4 + state.frame - 5;
+      return gl.sprite(x, y, 12, size, size, KINO_WALK.col + i % KINO_WALK.cols, KINO_WALK.row + Math.floor(i / KINO_WALK.cols), shade);
+    }
     const i = dir * 5 + FIGHT_K[pose];
     gl.sprite(x + KINO_FIGHT.dx[i] / 64 * size, y, 12, size, size, KINO_FIGHT.col + i % KINO_FIGHT.cols, KINO_FIGHT.row + Math.floor(i / KINO_FIGHT.cols), shade);
   }

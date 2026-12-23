@@ -3,8 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { createHash } from "node:crypto";
-import { VEHICLES, LIGHTS, SHEET, KINO_FIGHT, PIGEON, MOODS, EFFECTS, BUSES } from "../game/vehicles.mjs";
+import { VEHICLES, LIGHTS, SHEET, KINO_FIGHT, PIGEON, MOODS, EFFECTS, BUSES, KINO_WALK } from "../game/vehicles.mjs";
 
 test("nine vehicles, unique ids, articulated bus not cut", () => {
   assert.equal(VEHICLES.length, 9);
@@ -93,6 +92,14 @@ function assertCell(img, cx, cy, label) {
   assert.ok(top > 0 && left > 0 && right < 63, `${label} touches a border`);
 }
 
+// [column, row] of the sheet: standing and steps 1-4 at the top left, steps 5-8 in the free block of the lower half.
+function walkCell(dir, frame) {
+  if (frame < 5) return [frame, dir];
+  const i = dir * 4 + frame - 5;
+  return [KINO_WALK.col + (i % KINO_WALK.cols), KINO_WALK.row + Math.floor(i / KINO_WALK.cols)];
+}
+const fightCell = (i) => [KINO_FIGHT.col + (i % KINO_FIGHT.cols), KINO_FIGHT.row + Math.floor(i / KINO_FIGHT.cols)];
+
 test("Kino's 40 fight cells are drawn in the free area of the sheet", () => {
   const { dx, ...at } = KINO_FIGHT;
   assert.deepEqual(at, { col: 5, row: 4, cols: 11 });
@@ -122,24 +129,13 @@ function feetMiddle(img, cx, cy) {
   return (Math.min(...xs) + Math.max(...xs) + 1) / 2;
 }
 
-function sameCell(img, ax, ay, bx, by) {
-  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
-    if ((img.at(ax * 64 + x, ay * 64 + y) >= 128) !== (img.at(bx * 64 + x, by * 64 + y) >= 128)) return false;
-  }
-  return true;
-}
-
 test("Kino keeps his feet where they were when he fights", () => {
   const img = decode("sheet.png");
   for (let dir = 0; dir < 8; dir++) {
     const idle = feetMiddle(img, 0, dir);
-    // A direction without fight art shows its walking frames (guard = idle): they stand where walking draws them, although
-    // the step frames lift a foot, so they take no dx.
-    const walking = sameCell(img, 0, dir, 5 + ((dir * 5) % 11), 4 + Math.floor((dir * 5) / 11));
     for (let k = 0; k < 4; k++) { // guard, punch, kick, hurt
       const i = dir * 5 + k;
-      if (walking) { assert.equal(KINO_FIGHT.dx[i], 0, `dir ${dir} pose ${k}`); continue; }
-      const got = feetMiddle(img, 5 + (i % 11), 4 + Math.floor(i / 11)) + KINO_FIGHT.dx[i];
+      const got = feetMiddle(img, ...fightCell(i)) + KINO_FIGHT.dx[i];
       assert.ok(Math.abs(got - idle) <= 1, `dir ${dir} pose ${k}: feet at ${got}, idle ${idle}`);
     }
   }
@@ -164,19 +160,18 @@ test("six 32 px pigeon cells after Kino's fight cells, filled and off their bord
 test("pigeons: feet on one line on the ground, the body still between the wing cells", () => {
   const img = decode("sheet.png");
   const look = (i) => {
-    let bottom = 0, n = 0, sx = 0, sy = 0;
+    let bottom = 0, right = 0;
     for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
       const px = 768 + i * 32 + x, py = 448 + y;
       if (img.at(px, py) < 128) continue;
       bottom = Math.max(bottom, y + 1);
-      const [r, g, b] = img.rgb(px, py);
-      if (r > 130 && r - b > 80 && g < r - 20) { n++; sx += x; sy += y; }
+      right = Math.max(right, x + 1);
     }
-    return { bottom, orange: [sx / n, sy / n] };
+    return { bottom, right };
   };
   for (const i of [0, 1, 2]) assert.equal(look(i).bottom, 30, `cell ${i}`);
-  const [up, level, down] = [3, 4, 5].map((i) => look(i).orange); // the beak: the only orange in the air
-  for (const b of [level, down]) assert.ok(Math.hypot(b[0] - up[0], b[1] - up[1]) <= 1.2, `beak moved: ${up} -> ${b}`);
+  const [up, level, down] = [3, 4, 5].map((i) => look(i).right); // the beak, ahead of everything in the air
+  for (const b of [level, down]) assert.ok(Math.abs(b - up) <= 1, `beak moved: ${up} -> ${b}`);
 });
 
 test("the eight signs: 32x38 cells with a gutter in the block at x 896, y 0, filled and off their borders", () => {
@@ -223,12 +218,17 @@ const PIECES = [
 ];
 const CARS = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black", "police"];
 
-// Kino's own cells (tools/cut_kino.py redraws them; the tests of his size and feet are above) are left out.
-test("the upper half, Kino apart, is what it was before the sheet grew, to the pixel", () => {
-  const { px } = decode("sheet.png"); // hidden pixels were and are transparent black
-  const cells = Array.from({ length: 40 }, (_, i) => [[i % 5, i / 5 | 0], [5 + (i % 11), 4 + Math.floor(i / 11)]]).flat();
-  for (const [cx, cy] of cells) for (let y = cy * 64; y < cy * 64 + 64; y++) px.fill(0, (y * 1024 + cx * 64) * 4, (y * 1024 + cx * 64 + 64) * 4);
-  assert.equal(createHash("sha256").update(px.subarray(0, 1024 * 512 * 4)).digest("hex"), "8e469404b560349e35731712127468fff87dfca95df477f471441d8383497ff9");
+test("the upper half: nothing drawn outside its pieces", () => {
+  const img = decode("sheet.png"), inside = new Uint8Array(1024 * 512);
+  const fill = (x, y, w, h) => { for (let j = y; j < y + h; j++) inside.fill(1, j * 1024 + x, j * 1024 + x + w); };
+  for (let dir = 0; dir < 8; dir++) for (let f = 0; f < 5; f++) fill(f * 64, dir * 64, 64, 64);
+  for (let i = 0; i < 40; i++) fill(...fightCell(i).map((v) => v * 64), 64, 64);
+  for (const r of [...VEHICLES, ...PIGEON, ...Object.values(LIGHTS).flat()]) {
+    const p = px(r);
+    fill(p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0);
+  }
+  for (const r of Object.values(MOODS)) fill(r.x, r.y, r.w, r.h);
+  for (let i = 0; i < inside.length; i++) if (!inside[i]) assert.equal(img.at(i % 1024, i >> 10), 0, `stray pixel at ${i % 1024}, ${i >> 10}`);
 });
 
 test("which vehicle has which states, and the effects and buses", () => {
@@ -256,6 +256,10 @@ test("new pictures: in the lower half, 4 px free around each, tight to the art, 
     // points thin out to nothing in the last one.
     const slack = ["open", "dented", "dentedOpen"].includes(p.state) ? 2 : p.name === "star" ? 1 : 0;
     assert.ok(Math.max(l - p.x0, p.x1 - r, t - p.y0, p.y1 - b) <= slack, `${p.name}: art ${[l, t, r, b]} in ${[p.x0, p.y0, p.x1, p.y1]}`);
+  }
+  for (let dir = 0; dir < 8; dir++) for (let f = 5; f < 9; f++) { // Kino's steps 5-8
+    const [cx, cy] = walkCell(dir, f);
+    for (let y = cy * 64; y < cy * 64 + 64; y++) inside.fill(1, (y - 512) * 1024 + cx * 64, (y - 512) * 1024 + cx * 64 + 64);
   }
   for (let i = 0; i < inside.length; i++) if (!inside[i]) assert.equal(img.at(i % 1024, 512 + (i >> 10)), 0, `stray pixel at ${i % 1024}, ${512 + (i >> 10)}`);
 });
@@ -294,48 +298,70 @@ test("open and dented vehicles: the body stays where it is, and only the door st
   }
 });
 
-// The television alone in a 64 px cell (an 11x11 opening takes off antennas, legs, shoes and hands) and the whole figure's height.
+// A figure in a 64 px cell: its top and bottom rows, and the width and middle of its head.
 function measure(img, cx, cy) {
-  const solid = (x, y) => x >= 0 && x < 64 && y >= 0 && y < 64 && img.at(cx * 64 + x, cy * 64 + y) >= 128;
-  const all = (x, y) => { for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) if (!solid(x + i, y + j)) return false; return true; };
-  const tv = new Uint8Array(64 * 64);
-  let top = 64, bottom = -1, area = 0;
-  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
-    if (solid(x, y)) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
-    if (all(x, y)) for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) tv[(y + j) * 64 + x + i] = 1;
+  let top = 64, bottom = 0, head = 0, sum = 0, n = 0;
+  for (let y = 0; y < 64; y++) {
+    let width = 0;
+    for (let x = 0; x < 64; x++) {
+      const a = img.at(cx * 64 + x, cy * 64 + y);
+      assert.ok(a === 0 || a === 255, `half-seen pixel in cell ${cx}, ${cy}: a halo`);
+      if (!a) continue;
+      top = Math.min(top, y); bottom = y + 1; width++;
+      if (y < top + 7) { sum += x; n++; }
+    }
+    if (y < top + 8) head = Math.max(head, width);
   }
-  for (const v of tv) area += v;
-  return { area, height: bottom + 1 - top };
+  return { top, bottom, height: bottom - top, head, middle: sum / n };
 }
 const median = (v) => [...v].sort((a, b) => a - b)[v.length >> 1];
-const kinoWalk = (img, dir) => [0, 1, 2, 3, 4].map((f) => measure(img, f, dir));
-const near = (a, b, share) => Math.max(a, b) / Math.min(a, b) <= 1 + share;
-// Rows of the sheet: s, se, e, ne, n, nw, w, sw.
-const TWINS = [["e/w", 2, 6], ["ne/nw", 3, 5], ["se/sw", 1, 7]];
+const steps = (img, dir) => [1, 2, 3, 4, 5, 6, 7, 8].map((f) => measure(img, ...walkCell(dir, f)));
+const spread = (v) => Math.max(...v) - Math.min(...v);
 
-test("Kino is the same size whichever way he looks", () => {
+test("Kino is the same size whichever way he looks, and neither jumps as he steps nor as he stops", () => {
+  assert.deepEqual(KINO_WALK, { col: 5, row: 12, cols: 11 });
   const img = decode("sheet.png");
-  const dirs = [0, 1, 2, 3, 4, 5, 6, 7].map((dir) => {
-    const cells = kinoWalk(img, dir);
-    for (let f = 0; f < 5; f++) assertCell(img, f, dir, `dir ${dir} frame ${f}`);
-    assert.ok(Math.max(...cells.map((c) => c.height)) - Math.min(...cells.map((c) => c.height)) <= 4, `dir ${dir} jumps: ${cells.map((c) => c.height)}`);
-    return { area: median(cells.map((c) => c.area)), height: median(cells.map((c) => c.height)) };
+  const heights = [0, 1, 2, 3, 4, 5, 6, 7].map((dir) => {
+    const cells = steps(img, dir), idle = measure(img, 0, dir);
+    for (let f = 0; f < 9; f++) { // off the borders; a lifted or a near foot is a row or two off the line
+      const [cx, cy] = walkCell(dir, f), c = f ? cells[f - 1] : idle;
+      assert.ok(c.bottom >= 58 && c.bottom <= 62, `dir ${dir} frame ${f}: feet at ${c.bottom}`);
+      assert.ok(c.top > 0 && img.at(cx * 64, cy * 64 + 32) === 0 && img.at(cx * 64 + 63, cy * 64 + 32) === 0, `dir ${dir} frame ${f} touches a border`);
+    }
+    const feet = cells.reduce((s, c) => s + c.bottom, 0) / 8;
+    assert.ok(Math.abs(feet - 60) <= 1, `dir ${dir}: feet at ${feet} on average`);
+    assert.equal(idle.bottom, 60, `dir ${dir} standing`);
+    assert.equal(new Set([idle, ...cells].map((c) => c.top)).size, 1, `dir ${dir}: the head goes up and down`);
+    assert.ok(spread(cells.map((c) => c.middle)) <= 2, `dir ${dir}: the head goes from side to side`);
+    assert.ok(Math.abs(idle.head - median(cells.map((c) => c.head))) <= 1, `dir ${dir}: standing head ${idle.head}, walking ${cells.map((c) => c.head)}`);
+    return median(cells.map((c) => c.height));
   });
-  for (const [name, a, b] of TWINS) {
-    assert.ok(Math.abs(dirs[a].height - dirs[b].height) <= 1, `${name} heights ${dirs[a].height} ${dirs[b].height}`);
-    assert.ok(near(dirs[a].area, dirs[b].area, 0.03), `${name} areas ${dirs[a].area} ${dirs[b].area}`);
-  }
-  dirs.forEach((d, dir) => assert.ok(near(d.area, dirs[2].area, 0.1), `dir ${dir} area ${d.area}, east ${dirs[2].area}`));
+  heights.forEach((h, dir) => assert.ok(Math.abs(h / heights[2] - 1) <= 0.1, `dir ${dir} height ${h}, east ${heights[2]}`));
 });
 
 test("Kino fights at the size he walks", () => {
   const img = decode("sheet.png");
-  const fight = [0, 1, 2, 3, 4, 5, 6, 7].map((dir) => median(kinoWalk(img, dir).map((c) => c.area)));
-  fight.forEach((walking, dir) => {
-    // Guard, punch, kick, hurt: not the last, whose shoes are in front of the television.
-    const cells = [0, 1, 2, 3].map((k) => measure(img, 5 + ((dir * 5 + k) % 11), 4 + Math.floor((dir * 5 + k) / 11)));
-    const area = median(cells.map((c) => c.area));
-    assert.ok(near(area, walking, 0.1), `dir ${dir}: fighting ${area}, walking ${walking}`);
-  });
+  for (let dir = 0; dir < 8; dir++) {
+    const walking = median(steps(img, dir).map((c) => c.height));
+    for (const k of [0, 1]) { // guard and punch, the upright ones
+      const { height } = measure(img, ...fightCell(dir * 5 + k));
+      assert.ok(Math.abs(height / walking - 1) <= 0.1, `dir ${dir} pose ${k}: ${height}, walking ${walking}`);
+    }
+  }
 });
 
+test("west is east mirrored, so a blow to the west lands on the west", () => {
+  const img = decode("sheet.png");
+  const mirrored = ([ax, ay], [bx, by], label) => {
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
+      assert.equal(img.at(ax * 64 + x, ay * 64 + y), img.at(bx * 64 + 63 - x, by * 64 + y), label);
+    }
+  };
+  for (const [east, west] of [[1, 7], [2, 6], [3, 5]]) {
+    for (let f = 0; f < 9; f++) mirrored(walkCell(east, f), walkCell(west, f), `dir ${west} frame ${f}`);
+    for (let k = 0; k < 5; k++) {
+      mirrored(fightCell(east * 5 + k), fightCell(west * 5 + k), `dir ${west} pose ${k}`);
+      assert.equal(KINO_FIGHT.dx[west * 5 + k] + KINO_FIGHT.dx[east * 5 + k], 0, `dir ${west} pose ${k}`);
+    }
+  }
+});

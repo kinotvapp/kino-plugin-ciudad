@@ -267,8 +267,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 73744,
-      "sha256": "8f4e72d91a630ea83a5bcf22f91f45c0f412613a9e27102a9559f1180e747e94"
+      "bytes": 73995,
+      "sha256": "f7ab056a7dd4e30aa6714ffc535fc9efffab547bd44f1156858574541be4301c"
     },
     {
       "path": "game/memory.mjs",
@@ -402,8 +402,8 @@
     },
     {
       "path": "game/sound-events.mjs",
-      "bytes": 6425,
-      "sha256": "7a2d4f6579e4735be2f9aa7551daa86af3d61fdde4471a2ade3d8fa5cdcb4056"
+      "bytes": 6524,
+      "sha256": "47d6825c69e878569bd4a2211a2c4e094fcb3a2588a7f04b8a0d9aa439229cb3"
     },
     {
       "path": "game/sounds/ambience.mp3",
@@ -482,8 +482,8 @@
     },
     {
       "path": "game/sprites/sheet.png",
-      "bytes": 259476,
-      "sha256": "9b8173ff185291dac0fcb1a6560229c12604fa44b5bf4c70b04c3455b2097a96"
+      "bytes": 774593,
+      "sha256": "51779de84b6789c1a4053921e69da6435d176b39e5814af30735cfa3957f907c"
     },
     {
       "path": "game/sprites/wheel.png",
@@ -567,13 +567,13 @@
     },
     {
       "path": "game/vehicles.mjs",
-      "bytes": 7114,
-      "sha256": "21a2cfd0ddcf5b02f0d6a042ff20ed1052af3d77e793211d513bd590a08ba8c9"
+      "bytes": 7298,
+      "sha256": "df88f258450345f8ae15b03c8fdfdf8a9910e6be999a12387d4e75a65dec97b2"
     },
     {
       "path": "game/walker.mjs",
-      "bytes": 1615,
-      "sha256": "abaee6193fb680d2a2a1f5745dc8e474a4a88e784b94e9a579787d46d9a58369"
+      "bytes": 1616,
+      "sha256": "d4f5b729312ff34cbf40461f7212bdc3d640d507d82d16360d1bac94ddb7e2b0"
     },
     {
       "path": "game/water.mjs",

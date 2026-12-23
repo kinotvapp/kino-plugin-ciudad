@@ -130,9 +130,9 @@ test("a hard brake near Kino plays once per stop; normal braking does not", () =
 
 test("footsteps alternate on the walk cycle and are quieter and faster when running", () => {
   const ev = createSoundEvents(), walk = { moving: true, running: false, frame: 1 };
-  const steps = (n, running) => run(ev, [], n, { walk, step: (f) => { walk.running = running; walk.frame = 1 + (Math.floor(f / 6) % 4); } }).filter((e) => e.name.startsWith("step"));
+  const steps = (n, running) => run(ev, [], n, { walk, step: (f) => { walk.running = running; walk.frame = 1 + (Math.floor(f / 3) % 8); } }).filter((e) => e.name.startsWith("step"));
   const w = steps(48, false);
-  assert.equal(w.length, 4, "two per cycle");
+  assert.equal(w.length, 4, "two per cycle of 24 updates");
   assert.deepEqual(w.map((e) => e.name), ["step-1", "step-2", "step-1", "step-2"]);
   const r = steps(48, true);
   assert.ok(r[0].gain < w[0].gain && r[0].rate0 > w[0].rate0);
@@ -142,7 +142,7 @@ test("footsteps alternate on the walk cycle and are quieter and faster when runn
 test("nothing plays while muted or while Kino is off, and no backlog fires after", () => {
   for (const opt of [{ muted: true }, { alive: false }]) {
     const ev = createSoundEvents(), c = car(), walk = { moving: true, running: false, frame: 1 };
-    const out = run(ev, [c], 400, { ...opt, walk, step: (f) => { southward(c, T)(f); walk.frame = 1 + (Math.floor(f / 6) % 4); }, before: () => ev.touch(0) });
+    const out = run(ev, [c], 400, { ...opt, walk, step: (f) => { southward(c, T)(f); walk.frame = 1 + (Math.floor(f / 3) % 8); }, before: () => ev.touch(0) });
     assert.equal(out.length, 0, JSON.stringify(opt));
     const after = run(ev, [c], 10, { before: () => ev.touch(0) }).filter((e) => e.name.startsWith("passby"));
     assert.equal(after.length, 0, "the passed car does not fire late");
@@ -162,7 +162,7 @@ test("update reuses its event records", () => {
   const ev = createSoundEvents(), walk = { moving: true, running: false, frame: 1 };
   ev.update(DT, false, true, 0, 0, [], walk);
   const rec = ev.events[0];
-  walk.frame = 3; ev.update(DT, false, true, 0, 0, [], walk);
+  walk.frame = 5; ev.update(DT, false, true, 0, 0, [], walk);
   assert.equal(ev.count, 1);
   assert.equal(ev.events[0], rec);
 });

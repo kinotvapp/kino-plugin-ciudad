@@ -22,8 +22,8 @@ export function createWalker({ walkSpeed = 80, runSpeed = 160, runAfterMs = 2000
       state.dir = d; state.moving = true; state.running = heldMs >= runAfterMs || (chased && strength > minStrength);
       const speed = state.running ? runSpeed : walkSpeed;
       state.vx = (dx / len) * speed; state.vy = (dy / len) * speed;
-      clock += dtMs * (state.running ? 14 : 8) / 1000;
-      state.frame = 1 + (Math.floor(clock) % 4);
+      clock += dtMs * (state.running ? 28 : 16) / 1000;
+      state.frame = 1 + (Math.floor(clock) % 8);
       return state;
     },
   };
