@@ -15,7 +15,7 @@ import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, liveZ, placeRadius, kee
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
 import { paintAtlas } from "./city-art.mjs";
 import { groundScene, groundShade } from "./ground.mjs";
-import { cityKinds, createCitizens, POSE, DOORWAY } from "./citizens.mjs";
+import { cityKinds, createCitizens, POSE, DOORWAY, walkStep } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
 import { coversOf, settlePosts } from "./posts.mjs";
@@ -1041,16 +1041,18 @@ const play = (() => {
     const left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
     const jab = p.pose === POSE.PUNCH || p.pose === POSE.HURT ? p.jab : 0;
     const x = p.x + DX[p.dir] * jab, y = p.y + DY[p.dir] * jab, z = p.z - 8, lean = p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN;
+    // Who stands sways: p.sway is the 0..1 phase of it.
+    const sway = p.sway && p.pose === POSE.NONE && p.sink === 0 && walkStep(p) < 0 ? 0.5 * Math.sin(2 * Math.PI * p.sway) : 0;
     const parts = partsOf(p, duty.onDuty, dressed);
     if (parts) {
       for (let i = 0; i < parts.layers.length; i++) {
         const l = parts.layers[i];
-        gl.part(x, y, z, left, l.x, l.y, l.w, l.h, l.dx, l.dy, parts.mirror, lean, parts.dye, i);
+        gl.part(x, y, z, left, l.x, l.y, l.w, l.h, l.dx, l.dy, parts.mirror, lean, parts.dye, i, sway);
       }
       return;
     }
     const { cell: n, mirror, dye } = dutyCell(p, duty, worn);
-    gl.person(x, y, z, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, lean, dye);
+    gl.person(x, y, z, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, lean, dye, sway);
   }
   // His walking cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell.
   function drawKino(x, y, size) {

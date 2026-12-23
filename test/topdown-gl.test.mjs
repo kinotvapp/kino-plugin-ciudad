@@ -390,6 +390,16 @@ test("person: mirror swaps u only, so the winding stays; no lean is flat", () =>
   assert.deepEqual(column(d, 3), [0.5, 0.25, 0.25, 0.5]);
 });
 
+test("person: sway takes the upper corners aside and leaves the feet; without it, the same bytes", () => {
+  const { gl, td } = peopleSetup();
+  const d = (...more) => [...queuedData(gl, td, () => td.person(100, 50, 2, 40, 1, 1, false, 6, 3, ...more))];
+  const still = d();
+  assert.deepEqual(d(0), still);
+  const moved = d(0.5);
+  assert.deepEqual(column(moved, 0), [80.5, 120.5, 120, 80]);
+  assert.deepEqual(moved.filter((_, i) => i % 6), still.filter((_, i) => i % 6), "nothing but x");
+});
+
 test("shadow: ellipse quad at z 1, uv 0..1, negative shade", () => {
   const { gl, td } = peopleSetup();
   const d = queuedData(gl, td, () => td.shadow(100, 50, 20, 10));
@@ -893,6 +903,13 @@ test("shadows: he and the people are laid down from their feet, out along the su
   for (const v of [...quad(0), ...quad(1)]) assert.ok(Math.abs(Math.abs(v[0] - 1060) - 12) < 1e-6 && Math.abs(Math.abs(v[1] - 1000) - 24) < 1e-6 && [0, 13].includes(v[2]) && v[3] < 0);
   assert.ok(quad(0).every((v) => v[0] === 1072) && quad(1).every((v) => v[1] === 1024), "to the right and down in the afternoon");
 });
+test("shadows: who sways casts it with the head aside and the feet where they were", () => {
+  const { gl, td } = sunny(), cast = (...more) => { td.person(1000, 1000, 4, 32, 1, 1, false, 12, 0, ...more); const m = gl.mark(); td.draw(); return [...gl.since(m, "bufferSubData").map((c) => c.args[2]).find((d) => d.length === 24)]; };
+  const still = cast(), moved = cast(0.5);
+  assert.deepEqual(cast(0), still);
+  assert.deepEqual(column(moved, 5), [-15.5, 16.5, 16, -16]);
+  assert.deepEqual(moved.filter((_, i) => i % 6 !== 5), still.filter((_, i) => i % 6 !== 5));
+});
 test("shadows: with his legs behind something he still casts all of himself", () => {
   const { gl, td } = sunny(), cast = (cut) => { td.hero(1024, 1024, 12, 32, 32, 2, 3, 1, cut); const m = gl.mark(); td.draw(); return gl.since(m, "bufferSubData").map((c) => c.args[2]).find((d) => d.length === 24); };
   const whole = cast(Infinity);
@@ -1170,6 +1187,21 @@ test("part: a quad of its rect and place in the square, on the square's leaning 
   [18.3, 18.3, 2.3, 2.3].forEach((z, i) => assert.ok(Math.abs(column(whole, 2)[i] - z) < 1e-5, "two layers up"));
 });
 
+test("part: sway bends every layer by its height over the feet, so their edges stay together; without it, the same bytes", () => {
+  const { gl, td } = peopleSetup();
+  // square 64 at (100, 50): y 18..82; legs 50..82 under a torso 18..50
+  const d = (...more) => [...queuedData(gl, td, () => {
+    td.part(100, 50, 2, 64, 0, 32, 32, 32, 16, 32, false, 16, 3, 0, ...more);
+    td.part(100, 50, 2, 64, 0, 0, 32, 32, 16, 0, true, 16, 3, 1, ...more);
+  })];
+  const still = d();
+  assert.deepEqual(d(0), still);
+  const moved = d(0.5);
+  assert.deepEqual(column(moved, 0), [84.25, 116.25, 116, 84]);
+  assert.deepEqual(column(moved.slice(24), 0), [84.5, 116.5, 116.25, 84.25]);
+  assert.deepEqual(moved.filter((_, i) => i % 6), still.filter((_, i) => i % 6), "nothing but x");
+});
+
 test("part: in the people's one batch and draw call, in queue order, three to a person and all depth-written with ghosts", () => {
   const { gl, td } = peopleSetup();
   const queue = () => { for (let i = 0; i < 70; i++) for (let layer = 0; layer < 3; layer++) td.part(1024, 1024, 2, 32, 0, 0, 64, 64, 0, 0, false, 12, 0, layer); };
@@ -1206,6 +1238,22 @@ test("part: shadows stand at each part's height over the figure's feet, and writ
   near(lower.map((v) => v[4]), [0, 0, 0.25 * 0.86, 0.25 * 0.86]); // 0.43 of its 0.5 of the square
   const { out, end } = states(gl, m), casts = out.filter((d) => d.prog && d.prog !== end.prog);
   assert.ok(casts.every((d) => d.write && d.depth && d.func === gl.LESS));
+});
+
+test("part: the shadow of who sways follows each layer, the feet where they were", () => {
+  const { gl, td } = sunny(), cast = (...more) => {
+    td.part(1000, 1000, 4, 32, 0, 0, 32, 32, 16, 0, false, 12, 0, 0, ...more);
+    td.part(1000, 1000, 4, 32, 64, 0, 16, 32, 24, 32, true, 12, 0, 1, ...more);
+    const m = gl.mark();
+    td.draw();
+    return [...gl.since(m, "bufferSubData").map((c) => c.args[2]).find((d) => d.length === 2 * 24 && d[2] > 20)];
+  };
+  const still = cast(), moved = cast(0.5);
+  assert.deepEqual(cast(0), still);
+  const aside = moved.filter((_, i) => i % 6 === 5).map((v, i) => v - still[i * 6 + 5]);
+  // by the height over the figure's feet: all at the top of the square, half at its middle, 0.07 at the shadow's cut
+  [0.5, 0.5, 0.25, 0.25, 0.25, 0.25, 0.035, 0.035].forEach((want, i) => assert.ok(Math.abs(aside[i] - want) < 1e-3, `${aside}`));
+  assert.deepEqual(moved.filter((_, i) => i % 6 !== 5), still.filter((_, i) => i % 6 !== 5));
 });
 
 test("part: who lies casts nothing, a whole person after a part keeps its own shadow, and neither makes typed arrays", () => {
