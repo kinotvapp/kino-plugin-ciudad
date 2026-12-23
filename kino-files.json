@@ -327,8 +327,8 @@
     },
     {
       "path": "game/presence.mjs",
-      "bytes": 32341,
-      "sha256": "acd8264889d88c32a2f3f2c3592d360ad9cea3507e39bd9baa74eb16938597f6"
+      "bytes": 32495,
+      "sha256": "7d3981bfb174e24af4cbcaf9e68b86063b3384c14a091d657f191c3bf7fae2bc"
     },
     {
       "path": "game/prices.mjs",
@@ -547,8 +547,8 @@
     },
     {
       "path": "game/ways.mjs",
-      "bytes": 15304,
-      "sha256": "7f96768819856cf528d2f5052d9fceb73331d1990f1c916ba44cd2bfa755c544"
+      "bytes": 15652,
+      "sha256": "5c66e3e7f5c6136367ab980c5dfadff16669dd668c0a27f105db1a44dc99cf5b"
     }
   ],
   "packs": {}
