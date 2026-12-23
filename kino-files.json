@@ -267,8 +267,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 73744,
-      "sha256": "8f4e72d91a630ea83a5bcf22f91f45c0f412613a9e27102a9559f1180e747e94"
+      "bytes": 73797,
+      "sha256": "c42f97965eeb1b7b5efd1f985cf064b777cd74cb5526ac75f90179a2a73b88ab"
     },
     {
       "path": "game/memory.mjs",
@@ -357,8 +357,8 @@
     },
     {
       "path": "game/ride.mjs",
-      "bytes": 14965,
-      "sha256": "3349955e84e1b139ee40838e4fd4a1d4cd7ec4e4e4aaf9b5c8ebde2542d7e1f3"
+      "bytes": 15091,
+      "sha256": "efd5dcaaf20120cf6fd5f259ef5c16fb8eaed1d78de472dc6953cb96c4d522fa"
     },
     {
       "path": "game/riders.mjs",
@@ -512,8 +512,8 @@
     },
     {
       "path": "game/story-hud.mjs",
-      "bytes": 7887,
-      "sha256": "eefb204424c9c176f62485b25704485e6896730ac5a257a9af58c9b75ac7bbf4"
+      "bytes": 8473,
+      "sha256": "8304862291f7714d7935f1297d95708cf6f19ffdc9504aeda7d9fc33e192d7d1"
     },
     {
       "path": "game/story.mjs",
