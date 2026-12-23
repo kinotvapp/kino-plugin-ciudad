@@ -87,7 +87,7 @@ POINTS = (((157, 82, 33, 34), (100, 50, 20, 42)), ((468, 108, 33, 34), (484, 45,
           ((491, 632, 31, 30), (428, 625, 30, 56)), ((783, 634, 31, 30), (815, 725, 40, 38)))
 PET0 = 1216  # the first pet cell: the row after the last fight cell
 # The police on duty: of no real force. Shirt, trousers and cap dark olive; a bright yellow-green shirt.
-OLIVE, VEST = "#3B502C", "#C8F000"
+OLIVE, VEST = "#3B502C", "#B9C93A"
 POLICE0 = 1344  # the first police cell: the row after the last pet cell
 SEED = 1  # createCitizens' default: the look of person `id` is hash(SEED, id, 10) % LOOKS
 HOMES = ROOT / "game" / "assets" / "homes.json"
@@ -218,7 +218,11 @@ def muted(colour, keep):
 
 def shaded(v, ref, colour):
     """colour under the light the marker was under."""
+    # white keeps its folds: the darker parts darker than the marker's own shade would leave them
+    light = np.clip((colour @ np.array([0.299, 0.587, 0.114]) - 190) / 40, 0, 1)
     t = (v / ref)[..., None]
+    t = np.where(t < 1, t ** (1 + 0.8 * light), t)
+    colour = colour * (1 - 0.05 * light)
     return np.clip(np.where(t <= 1, colour * t, colour + (255 - colour) * (t - 1) * 0.4), 0, 255)
 
 
@@ -519,7 +523,7 @@ def police_cells():
 
     for sex, skin, hair in officers()[1]:
         name = "man-cap" if sex == "m" else "woman-cap"
-        at = lambda row, col: shrunk(name, row, col, skin, hair, VEST, OLIVE, cap=OLIVE, keep=0.7)
+        at = lambda row, col: shrunk(name, row, col, skin, hair, VEST, OLIVE, cap=OLIVE, keep=0.85)
         stand = [at(d, 0) for d in range(DIRS)]
         duty = [put(walking(f)) for f in stand]
         duty += [put(walking(at(d, 1))) for d in range(DIRS)]

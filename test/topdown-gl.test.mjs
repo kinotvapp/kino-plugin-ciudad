@@ -38,7 +38,7 @@ test("context: WebGL 1 with a depth buffer, depth test and back-face culling wit
   assert.equal(gl.named("useProgram").length, 1);
 });
 
-test("textures: atlas, sheet and hero mipmapped LINEAR_MIPMAP_LINEAR, people NEAREST without mipmaps, all clamped", () => {
+test("textures: atlas, sheet and hero mipmapped LINEAR_MIPMAP_LINEAR, people LINEAR without mipmaps, all clamped", () => {
   const canvas = fakeCanvas(), gl = canvas.gl, td = createTopdown(canvas, {});
   let m = gl.mark();
   td.setAtlas(atlas);
@@ -57,10 +57,11 @@ test("textures: atlas, sheet and hero mipmapped LINEAR_MIPMAP_LINEAR, people NEA
   assert.equal(params(m)[gl.TEXTURE_MIN_FILTER], gl.LINEAR_MIPMAP_LINEAR);
   assert.equal(params(m)[gl.TEXTURE_MAG_FILTER], gl.LINEAR);
   m = gl.mark();
-  td.setPeople(sheet, 4, 2);
+  td.setPeople(sheet, 4, 2); // not a power of two
+  assert.deepEqual(gl.since(m, "pixelStorei").map((c) => c.args), [[gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false]]);
   assert.equal(gl.since(m, "generateMipmap").length, 0);
-  assert.equal(params(m)[gl.TEXTURE_MIN_FILTER], gl.NEAREST);
-  assert.equal(params(m)[gl.TEXTURE_MAG_FILTER], gl.NEAREST);
+  assert.equal(params(m)[gl.TEXTURE_MIN_FILTER], gl.LINEAR);
+  assert.equal(params(m)[gl.TEXTURE_MAG_FILTER], gl.LINEAR);
   assert.equal(params(m)[gl.TEXTURE_WRAP_S], gl.CLAMP_TO_EDGE);
   assert.equal(params(m)[gl.TEXTURE_WRAP_T], gl.CLAMP_TO_EDGE);
 });
@@ -313,12 +314,12 @@ test("people pass: chunks, shadows, people, then sprites, each with its state, a
   const { draws, state } = passes(gl, m), [shadows, folk, sprites] = draws.slice(4);
   assert.equal(draws.length, 7);
   assert.deepEqual([shadows.count, shadows.depth, shadows.write, shadows.blend], [6, true, false, true]);
-  assert.deepEqual([folk.count, folk.depth, folk.write, folk.blend], [12, true, false, false]);
+  assert.deepEqual([folk.count, folk.depth, folk.write, folk.blend], [12, true, false, true], "soft edges over what is behind, roofs still hiding them");
   assert.deepEqual([sprites.count, sprites.depth, sprites.write, sprites.blend], [6, false, false, false]);
   assert.notEqual(folk.tex, draws[0].tex);
   assert.notEqual(folk.tex, sprites.tex);
   assert.deepEqual([state.depth, state.write, state.blend], [true, true, false]);
-  assert.deepEqual(gl.last("blendFunc").args, [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA]);
+  assert.deepEqual(gl.since(m, "blendFunc").map((c) => c.args), [[gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA], [gl.ONE, gl.ONE_MINUS_SRC_ALPHA]], "the people premultiplied");
   assert.equal(td.stats.drawCalls, 7);
   assert.equal(td.stats.tris, centreChunks.reduce((s, c) => s + c.tris, 0) + 8);
   assert.deepEqual(gl.errors, []);
@@ -341,7 +342,7 @@ test("person: square ground quad of the people cell, upper edge raised by lean",
   assert.deepEqual(column(d, 2), [8, 8, 2, 2]);
   assert.deepEqual(column(d, 3), [0.25, 0.5, 0.5, 0.25]);
   assert.deepEqual(column(d, 4), [0.5, 0.5, 1, 1]);
-  assert.deepEqual(column(d, 5), [1, 1, 1, 1]);
+  assert.deepEqual(column(d, 5), [-3, -3, -3, -3]); // shade 1 as the shader reads the hero's
 });
 
 test("person: mirror swaps u only, so the winding stays; no lean is flat", () => {
@@ -371,14 +372,14 @@ test("64 people and 96 shadows fit, the rest are dropped", () => {
   assert.deepEqual(gl.since(m, "drawElements").slice(4).map((c) => c.args[1]), [96 * 6, 64 * 6]);
 });
 
-test("people texture: NEAREST and clamped without mipmaps, rebuilt after a context loss, freed by destroy", () => {
+test("people texture: LINEAR and clamped without mipmaps, rebuilt after a context loss, freed by destroy", () => {
   const { canvas, gl, td } = setup();
   let m = gl.mark();
   td.setPeople(people, 4, 2);
   const params = Object.fromEntries(gl.since(m, "texParameteri").map((c) => [c.args[1], c.args[2]]));
   assert.equal(gl.since(m, "generateMipmap").length, 0);
-  assert.equal(params[gl.TEXTURE_MIN_FILTER], gl.NEAREST);
-  assert.equal(params[gl.TEXTURE_MAG_FILTER], gl.NEAREST);
+  assert.equal(params[gl.TEXTURE_MIN_FILTER], gl.LINEAR);
+  assert.equal(params[gl.TEXTURE_MAG_FILTER], gl.LINEAR);
   assert.equal(params[gl.TEXTURE_WRAP_S], gl.CLAMP_TO_EDGE);
   assert.equal(params[gl.TEXTURE_WRAP_T], gl.CLAMP_TO_EDGE);
   canvas.fire("webglcontextlost");
