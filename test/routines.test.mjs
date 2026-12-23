@@ -967,3 +967,16 @@ test("the partner of a drowned seller starts the new turns the next day", () => 
   step();
   assert.deepEqual([atStall(day), atStall(day + 1)], [false, true]);
 });
+
+test("on duty is within the shift of a day they work, over midnight too; nobody else ever is", () => {
+  const officers = people.filter((p) => places.officerOf(p.id)), at = (day, h) => day * DAY + h * HOUR;
+  for (const p of officers) {
+    const night = places.officerOf(p.id).shift === "night", free = new Set(routines.freeDays(p));
+    for (let day = 14; day < 28; day++) {
+      assert.equal(routines.onDuty(p.id, at(day, night ? 20 : 8)), !free.has(day % 14), `${p.id} ${day}`);
+      assert.equal(routines.onDuty(p.id, at(day, night ? 26 : 8)), !free.has(day % 14), `${p.id} ${day}: the same shift`);
+      assert.equal(routines.onDuty(p.id, at(day, night ? 12 : 3)), false, `${p.id} ${day}: between two`);
+    }
+  }
+  assert.equal(routines.onDuty(people.find((p) => !places.officerOf(p.id) && p.job.key !== "police").id, at(14, 10)), false);
+});

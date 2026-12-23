@@ -40,7 +40,7 @@ const STROLLS = new Set(["dog", "running", "walk", "outing", "cycling", "stroll"
  *  roofed(c, r): is there a building on that cell? bus(x, y): the door of one that stands there for them, { x, y }, or null. riders: of riders.mjs, for the TransmiKino. kinds, cols: the walk grid. */
 export function createPresence({ routines, ways, citizens, places, stops = [], ids, who, gone = () => false, roofed = () => false, bus = () => null, riders = null, kinds, cols, tile = 32 }) {
   const table = routines.timetable(ids), all = new Set(ids), lives = new Map(), records = [], verdicts = new Map(), found = [], spot = { x: 0, y: 0, dir: 0 };
-  let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false, over = 0, followed = -1, keptUntil = 0, midX = 0, midY = 0;
+  let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false, over = 0, seenNow = { x: 0, y: 0, w: 0, h: 0 }, streets = null, followed = -1, keptUntil = 0, midX = 0, midY = 0;
 
   // ---- Places
   const cellOf = (x, y) => Math.floor(y / tile) * cols + Math.floor(x / tile), middle = (v) => (Math.floor(v / tile) + 0.5) * tile;
@@ -213,12 +213,13 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
 
   function onStreet(r, dt, view, tick) {
     const { p } = r;
-    if (p.id !== r.id) { r.p = null; if (r.stray) forget(r); return; } // in by a door, out of view, or recycled
+    if (p.id !== r.id) { r.p = null; r.summoned = false; if (r.stray) forget(r); return; } // in by a door, out of view, or recycled
     r.x = p.x; r.y = p.y; r.lies = p.out > 0 ? now + p.out : 0;
     if (p.move === DOORWAY) {
       if (r.on && p.leaving && riders.openFor(r.s.ride) !== r.on) { r.on = null; citizens.turn(p, r.stop.x, r.stop.y); } // it shut its doors
       return;
     }
+    if (r.summoned && !citizens.held(p)) { r.summoned = r.stray = false; live(r, now); return begin(r); } // let go: from here on their day is their own again
     if (!r.s) {
       renew(r);
       if (r.s && !citizens.held(p)) begin(r);
@@ -287,7 +288,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     let last = null, most = r.far + NEARER;
     for (let i = 0; i < citizens.count; i++) {
       const q = citizens.at(i), far = q.real ? fromMiddle(view, q.x, q.y) : Infinity;
-      if (far > most && q.id !== followed && !citizens.talks(q) && (!passing || passes(lives.get(q.id))) && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
+      if (far > most && q.id !== followed && !citizens.talks(q) && !citizens.held(q) && (!passing || passes(lives.get(q.id))) && !q.gone && !(q.out > 0) && !inside(view, q.x, q.y) && !(lives.get(q.id)?.ahead > 0)) { most = far; last = q; }
     }
     if (last) citizens.leave(last);
     return !!last;
@@ -430,7 +431,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
 
   // ---- Who is near
-  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, beside: 0, range: 0, rest: 0, stray: false, dog: false, stop: null, on: null }; lives.set(id, r); records.push(r); return r; }
+  function record(id) { const r = { id, who: null, p: null, s: null, at: now, since: 0, look: 0, way: null, ask: null, back: null, x: 0, y: 0, lies: 0, held: false, far: 0, asked: 0, mark: 0, tries: 0, waited: 0, ahead: 0, beside: 0, range: 0, rest: 0, stray: false, dog: false, stop: null, on: null, summoned: false }; lives.set(id, r); records.push(r); return r; }
   // From the end of the list to its beginning while going through it: the last one takes the place of whoever goes.
   function forget(r) { lives.delete(r.id); records[records.indexOf(r)] = records.at(-1); records.pop(); }
   // The timetable is asked with squares as high as the area, side by side.
@@ -490,6 +491,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     return null;
   }
 
+  const find = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return citizens.at(i); return null; };
+
   return {
     time,
     /** Those who wait at a stop for a bus, into `out`: { x, y (the stop's), waited (ms) } each. */
@@ -500,13 +503,27 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     },
     /** Do they stand at a station, waiting for a TransmiKino? */
     atStation(id) { const r = lives.get(id); return !!r?.s?.ride && r.s.what !== "way" && !!r.p && !r.p.way && !r.stray; },
+    /** Somebody is wanted at (x, y), by the police or by the story, whatever their day says: held under `by`. Somebody already in the street is held
+     *  where they are, whatever (x, y). False if that cannot be: drowned, on a bus, on the floor, in somebody else's hands; or (x, y) in a wall or the
+     *  road, beyond where the streets reach, or in view (not asked while the screen is black: unseen). citizens.release lets
+     *  them go on with their day from there. */
+    summon(id, x, y, by, unseen = false) {
+      if (gone(id)) return false;
+      let p = find(id);
+      if (p ? citizens.held(p) || p.out > 0 || p.sink > 0 : lives.get(id)?.lies || lives.get(id)?.on || (!unseen && inside(seenNow, x, y)) || !walkable(x, y) || (streets && !inside(streets, x, y)) || !(p = citizens.arrive(id, x, y))) return false;
+      citizens.hold(p, by);
+      if (!citizens.held(p)) return false;
+      const r = lives.get(id) ?? record(id);
+      r.p = p; r.x = p.x; r.y = p.y; r.summoned = true; r.stray = false;
+      return true;
+    },
     /** Do they stand at a stop, waiting for a bus? */
     atStop(id) { const r = lives.get(id); return !!r?.s && !r.s.ride && (r.s.what === "stop" || r.s.what === "bus") && !!r.p && !r.p.way && !r.stray; },
     /** Every frame, after citizens.update. ms: the clock's; area: where people live; view: what the camera shows and a margin; unseen: the
      *  screen is black. */
     update(dt, ms, area, view, unseen = false) {
       if (Math.abs(ms - now) > 60000) for (let i = records.length - 1; i >= 0; i--) if (records[i].p) records[i].stray = true; else forget(records[i]); // the clock was set
-      now = ms;
+      now = ms; seenNow = view; streets = area;
       stages = STAGES; states = STATES;
       table.step(ms, unseen ? UNSEEN : table.ready(Math.floor(ms / DAY)) ? OTHER_DAYS : FIRST_DAY, area.x + area.w / 2, area.y + area.h / 2);
       sinceTick += dt; sinceAsk += dt;

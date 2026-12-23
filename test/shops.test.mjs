@@ -10,18 +10,18 @@ const O = { tile: 32, floorH: 32 };
 const shop = (type, x, y, w, h, faces = "", floors = 1) => ({ type, x, y, w, h, properties: { faces, floors } });
 const rect = (b) => [b.x0, b.y0, b.x1, b.y1];
 
-test("awnings: one thin piece per tile on each face, 10 out from the wall", () => {
+test("awnings: one thin piece per tile on each face, 7 out from the wall; on a south face under the heads of whoever stands there", () => {
   const boxes = shopBoxes([shop("tienda", 64, 64, 96, 64, "nsew")], atlas, O);
-  const aw = boxes.filter((b) => b.z0 === 20);
+  const aw = boxes.filter((b) => b.top !== atlas.signs.tienda);
   assert.equal(aw.length, 3 + 3 + 2 + 2);
-  for (const b of aw) assert.equal(b.z1, 23);
+  for (const b of aw) assert.deepEqual([b.z0, b.z1], b.y0 === 128 ? [8, 11] : [20, 23]);
   const on = (f) => aw.filter(f).map(rect);
-  assert.deepEqual(on((b) => b.y1 === 64), [[64, 54, 96, 64], [96, 54, 128, 64], [128, 54, 160, 64]]);
-  assert.deepEqual(on((b) => b.y0 === 128), [[64, 128, 96, 138], [96, 128, 128, 138], [128, 128, 160, 138]]);
-  assert.deepEqual(on((b) => b.x1 === 64), [[54, 64, 64, 96], [54, 96, 64, 128]]);
-  assert.deepEqual(on((b) => b.x0 === 160), [[160, 64, 170, 96], [160, 96, 170, 128]]);
-  for (const b of aw) assert.equal(b.top, b.x1 - b.x0 === 10 ? atlas.awningsV.tienda : atlas.awnings.tienda);
-  assert.equal(shopBoxes([shop("banco", 0, 0, 64, 64, "s")], atlas, O).filter((b) => b.z0 === 20).length, 2);
+  assert.deepEqual(on((b) => b.y1 === 64), [[64, 57, 96, 64], [96, 57, 128, 64], [128, 57, 160, 64]]);
+  assert.deepEqual(on((b) => b.y0 === 128), [[64, 128, 96, 135], [96, 128, 128, 135], [128, 128, 160, 135]]);
+  assert.deepEqual(on((b) => b.x1 === 64), [[57, 64, 64, 96], [57, 96, 64, 128]]);
+  assert.deepEqual(on((b) => b.x0 === 160), [[160, 64, 167, 96], [160, 96, 167, 128]]);
+  for (const b of aw) assert.equal(b.top, b.x1 - b.x0 === 7 ? atlas.awningsV.tienda : atlas.awnings.tienda);
+  assert.equal(shopBoxes([shop("banco", 0, 0, 64, 64, "s")], atlas, O).filter((b) => b.top === atlas.awnings.banco).length, 2);
 });
 
 test("roof sign: square, centred, inside the building, top at roof + 16, dark sides", () => {

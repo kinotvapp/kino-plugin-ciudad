@@ -30,8 +30,9 @@ export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; retur
  *  and dx, dy the unit vector of the push (0, 0 for a swing and a splash). Every punch and kick starts with a swing.
  *  tell(what, person, by): what has just happened to somebody, for their memory (people.mjs); by null: nobody did it.
  *  angry(id): are they angry with him? metal: what his blows land on when nobody is within reach (carhits.mjs): near(x, y, dir) gives the
- *  point in front of him, or null, and hit(type, x, y, dir) is the blow. */
-export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angry = () => false, metal = null }) {
+ *  point in front of him, or null, and hit(type, x, y, dir) is the blow.
+ *  untouchable(id): an officer, who stops every blow and loses nothing. */
+export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angry = () => false, metal = null, untouchable = () => false }) {
   const events = [], states = new Map(), dice = { rng: hash(seed, 0, 15) || 1 };
   let count = 0, pose = NONE, dir = -1, kx = 0, ky = 0;
   // Kino: what he is doing, for how long, which way and to whom (null once it has landed).
@@ -197,6 +198,10 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     const p = target, dx = p.x - kx, dy = p.y - ky, d = Math.hypot(dx, dy) || 1;
     target = null;
     if (p.id !== targetId || p.pose === DOWN || d > AWAY) return; // not there any more
+    if (untouchable(p.id)) {
+      emit("block", p.x, p.y, dx / d, dy / d);
+      return tell("hit", p);
+    }
     if (blocks(p, damage)) {
       p.energy -= BLOCK_DAMAGE;
       emit("block", p.x, p.y, dx / d, dy / d);
@@ -240,7 +245,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   function seek(p) {
     const s = stateOf(p), d2 = (p.x - kx) ** 2 + (p.y - ky) ** 2;
     if (d2 > PARTED * PARTED) s.keen = 0;
-    if (s.keen === 1 || chaser || foe || d2 > SIGHT * SIGHT || spent(p) || !angry(p.id) || !citizens.sees(p, kx, ky)) return;
+    if (s.keen === 1 || chaser || foe || d2 > SIGHT * SIGHT || spent(p) || !angry(p.id) || untouchable(p.id) || !citizens.sees(p, kx, ky)) return;
     if (s.keen === 0) s.keen = 1 + random(dice) % 2;
     if (s.keen === 2 && citizens.chase(p, CHASE_MS)) { s.keen = 1; chaser = p; }
   }

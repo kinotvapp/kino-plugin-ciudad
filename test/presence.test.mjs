@@ -257,6 +257,7 @@ test("at the station: each at a place of their own, the far end first; into the 
   b.doors = false; b.x = at(120).x;
   g.run(20000);
   assert.deepEqual([g.people.length, g.presence.where(1).inside, g.presence.where(1).x], [0, true, b.x], "on the bus, wherever it is");
+  assert.equal(g.presence.summon(1, at(108).x, at(108).y, "police", true), false, "on the bus and in the street");
   g.run(30000); // it is late: nobody is anywhere else in the meantime
   assert.equal(g.people.length, 0);
   g.view.x += 1100; g.area.x += 1100; // he has ridden along
@@ -891,4 +892,55 @@ test("who gives way: whoever only fills the streets first, never somebody walkin
   g.run(3000);
   assert.equal(left[0], first, `${left} for ${first}, other ${never}, ${g.people.map((p) => p.id + "@" + (p.x / 32 | 0)).join(" ")}`);
   assert.ok(!left.includes(never));
+});
+
+test("summon: brought to a point out of view, never twice; let go, they go on with their day from there", () => {
+  const work = shop(120);
+  const g = world({ 1: [indoors("sleep", house(20), -600, 600)], 2: [stage("work", work, -600, 600)] });
+  g.run(1000);
+  const p = at(116);
+  assert.equal(g.find(1), undefined);
+  assert.equal(g.presence.summon(1, at(100).x, at(100).y, "story"), false, "never in view");
+  assert.equal(g.presence.summon(1, p.x, p.y, "story"), true);
+  assert.equal(g.find(1).by, "story");
+  assert.equal(g.presence.summon(1, p.x, p.y, "police"), false, "somebody else has them");
+  g.run(3000);
+  assert.equal(g.find(1).x, p.x, "held");
+  assert.equal(g.people.filter((q) => q.id === 1).length, 1);
+  g.presence.changed(1);
+  g.citizens.release(g.find(1));
+  g.days[1] = [stage("work", work, -600, 600)];
+  g.run(8000);
+  assert.ok(g.find(1) && g.find(1).x > p.x, "walks on to where their day has them");
+  assert.deepEqual(g.bad, []);
+});
+
+test("summon while the screen is black: in view as well, once, and nothing else is let through", () => {
+  const g = world({ 1: [indoors("sleep", house(20), -600, 600)] });
+  g.run(1000);
+  assert.equal(g.presence.summon(1, at(100).x, at(100).y, "story"), false);
+  assert.equal(g.presence.summon(1, at(100).x, at(100).y, "story", true), true);
+  assert.equal(g.presence.summon(1, at(100).x, at(100).y, "story", true), false, "held already");
+  assert.equal(g.people.filter((q) => q.id === 1).length, 1);
+  assert.equal(g.find(1).by, "story");
+});
+
+test("summoned, they give up their place to nobody, however far they are and however full the streets", () => {
+  const days = { 1: [indoors("sleep", house(20), -600, 600)] };
+  for (let i = 2; i < 30; i++) days[i] = [indoors("sleep", house(20), -600, 3), stage("near", house(2 * (40 + i % 4)), 3, 600)];
+  const g = world(days, { limit: 16 });
+  g.run(1000);
+  assert.equal(g.presence.summon(1, at(120).x, at(120).y, "police"), true);
+  g.run(5000);
+  assert.equal(g.find(1)?.by, "police");
+});
+
+test("summon: not into a wall or the road, nor where the streets do not reach", () => {
+  const g = world({ 1: [indoors("sleep", house(20), -600, 600)] });
+  g.run(1000);
+  for (const [p, why] of [[at(116, 5), "road"], [at(116, 2), "wall"], [at(150), "out of the streets"]]) {
+    assert.equal(g.presence.summon(1, p.x, p.y, "story"), false, why);
+    assert.equal(g.presence.summon(1, p.x, p.y, "story", true), false, why);
+  }
+  assert.equal(g.find(1), undefined);
 });

@@ -9,7 +9,7 @@ size).
 | Sound | Source | When |
 |---|---|---|
 | City ambience | file `latin_city_ambience_loop.mp3` | always while walking; volume follows how many cars are near |
-| Car / bus / moto pass-by | files (`car_passby`, `diesel_bus_passby`, `motorcycle_125cc_passby`) | a car passes within ~3 tiles of Kino; panned left/right by side, louder when closer; playback rate slightly up while approaching and down while leaving (Doppler feel) |
+| Car / bus / moto pass-by | files (`car_passby`, `diesel_bus_passby`, the motorbike: the car's, 1.45 times as high) | a car passes within ~3 tiles of Kino; panned left/right by side, louder when closer; playback rate slightly up while approaching and down while leaving (Doppler feel) |
 | Horns (car, bus, moto) | files | a car blocked by Kino for > 1.5 s, or waiting in a queue > 8 s; at most one horn every 2 s overall, panned |
 | Hard brake | `car_tires_hard_brake.mp3` | a car brakes hard near Kino (deceleration above normal braking, within ~4 tiles) |
 | Kino footsteps | two single steps cut from `cartoon_concrete_footsteps.mp3` | on the walk cycle frames, alternating, quieter and faster when running |

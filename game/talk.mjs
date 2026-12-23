@@ -278,6 +278,9 @@ const WHEN = {
   loss: (c) => c.lost && c.partner && { weight: c.mourning ? 120 : 30, fresh: c.mourning, facts: [both(`Perdió a ${c.partner.first}`, `Lost ${c.partner.first}`)], s: { spouse: c.partner.first } },
   drowned: (c) => { const e = c.recent("neighbour_drowned", 10, (by) => by !== c.who.spouse), p = e && c.person(e.by); return p && { weight: 55, fresh: c.memory.age(e) < DAY, facts: [both(`${short(p)} se ahogó`, `${short(p)} drowned`)], s: { gone: short(p) } }; },
   others_fight: (c) => { const e = c.recent("saw_fight", 4, (by) => by !== "kino" && by !== c.who.spouse), by = e && someone(c, e.by); return by && { weight: 55, fresh: c.memory.age(e) < DAY, facts: [both(`Vio a ${short(by)} peleando`, `Saw ${short(by)} fighting`)], s: { by: short(by) } }; },
+  arrested: (c) => { const e = c.recent("arrested", 4, (by) => by === "kino"); return e && { weight: 45, fresh: c.memory.age(e) < DAY, facts: [both("Supo que a Kino lo agarraron", "Heard that Kino was caught")] }; },
+  bribed: (c) => { const e = c.recent("bribed", 6, (by) => by === "kino"); return e && { weight: 45, fresh: c.memory.age(e) < DAY, facts: [both("Vio que un policía le recibió plata a Kino", "Saw an officer take money from Kino")] }; },
+  took_bribe: (c) => { const e = c.recent("took_bribe", 6, (by) => by === "kino"); return e && { weight: 80, fresh: c.memory.age(e) < DAY, facts: [both("Le recibió plata a Kino", "Took money from Kino")] }; },
   saw_accident: (c) => { const e = c.recent("saw_run_over", 3); return e && { weight: 45, fresh: c.memory.age(e) < DAY, facts: [] }; },
   accident: (c) => { const e = c.recent("run_over", 3, (by, e) => !e.wheel); return e && { weight: 65, fresh: c.memory.age(e) < DAY, facts: [] }; },
   cheer: (c) => {

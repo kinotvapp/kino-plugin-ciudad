@@ -13,6 +13,7 @@
 //   partName(lang)     to follow an hour: "de la tarde" / "in the afternoon"
 //   text(lang)   "7:05 p. m." in Spanish, "7:05 pm" in English
 //   advance(dtMs)  every update of the play scene
+//   skipTo(ms)   jumps to that moment (a night at the station), never backwards
 //   load()       once at start; broken saved data leaves it at `start`. A read that fails writes nothing: it is tried again
 //                at the next save, and what was played meanwhile is added
 //   save(leaving)  writes at most every 10 s of play, `leaving` writes now; a promise only when it writes
@@ -67,6 +68,7 @@ export function createClock({ storage, start = 7 * 60 }) {
       return `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${t({ es: `${half}. m.`, en: `${half}m` }, lang)}`;
     },
     advance(dtMs) { if (dtMs > 0 && dtMs < Infinity) ms += dtMs; },
+    skipTo(to) { if (to > ms && to < Infinity) ms = to; },
     load,
     save(leaving = false) {
       if (loading || ms === savedMs || (!leaving && triedMs >= 0 && ms - triedMs < SAVE_MS)) return;

@@ -130,3 +130,12 @@ test("a wreck with no room round it at all: he is out, and it is gone", () => {
   w.broken = true; w.run(200);
   assert.deepEqual([w.driving.on, w.standing.list.filter((t) => t.x === 400 && t !== w.thing).length, w.me.x + 4, w.me.y + 4], [false, 0, 400, 400]);
 });
+
+test("stopped from outside: whatever he was at by the door is over", () => {
+  const w = world({ at: [445, 420] });
+  w.taking.press(); w.run(100);
+  w.taking.stop();
+  assert.ok(!w.taking.busy && !w.taking.can && !w.taking.dx && !w.taking.dy);
+  w.run(100, () => w.taking.busy);
+  assert.ok(!w.driving.on);
+});

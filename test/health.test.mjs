@@ -89,3 +89,15 @@ test('a hit may open another window: a blow of the foe opens none', () => {
   h.update(999);
   assert.equal(h.invulnerable, true, 'a short one never cuts a longer one');
 });
+
+test('heal gives some back, never above the maximum nor while off', () => {
+  const h = createHealth();
+  h.hit(50);
+  h.heal(30);
+  assert.equal(h.value, 80);
+  h.heal(30);
+  assert.equal(h.value, 100);
+  h.hit(150, true);
+  h.heal(30);
+  assert.deepEqual([h.value, h.phase], [0, 'off']);
+});

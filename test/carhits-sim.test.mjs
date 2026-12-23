@@ -133,6 +133,7 @@ function play({ junction, seed, blows = true, queue = false, drives = false, fit
     } else if (active) bot();
     kino.alive = active && !(off > 0) && !driving.on; // and then he is gone
     if (active || driving.on) look(kino.x, kino.y);
+    if (drives) standing.update(DT);
     if (drives) standing.tidy((t) => clock < ACTIVE + QUIET - UNSEEN && t.x > seen.x - 64 && t.x < seen.x + seen.w + 64 && t.y > seen.y - 64 && t.y < seen.y + seen.h + 64, 0, DT);
     traffic.setObstacle(driving.on ? { x: driving.x - 20, y: driving.y - 20, w: 40, h: 40 } : kino.alive ? { x: kino.x - 4, y: kino.y - 4, w: 8, h: 8 } : null);
     traffic.update(DT, cam.x, cam.y, keepRadius(half), placeRadius(half), clock); transit.update(DT, clock, 12);
