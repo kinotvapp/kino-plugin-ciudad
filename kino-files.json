@@ -162,8 +162,8 @@
     },
     {
       "path": "game/fight.mjs",
-      "bytes": 26072,
-      "sha256": "1205739301b6c2a4e347e35b85b5e6181a4e2c4a842e0f22e6843e3ea147bb81"
+      "bytes": 26517,
+      "sha256": "c4d1ce5c1490d5794afdb86b660cd3e9de417cba64cd25f5a6bbd8e4e1665d4d"
     },
     {
       "path": "game/films.mjs",

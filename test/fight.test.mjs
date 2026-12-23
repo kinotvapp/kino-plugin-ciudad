@@ -1763,7 +1763,21 @@ test("the drawing of a punch: fist back, half way, out as it lands, half way, gu
 
 test("the drawing of a kick: knee up, out from before it lands and 120 ms after, knee up, guard", () => {
   const at = (ms) => blowColumn(KICK, ms);
-  assert.deepEqual([0, 104, 105, 140, 259, 260, 304, 305, 320].map(at), [KNEE, KNEE, 11, 11, 11, KNEE, KNEE, 9, 9]);
+  assert.deepEqual([0, 124, 125, 140, 259, 260, 304, 305, 320].map(at), [KNEE, KNEE, 11, 11, 11, KNEE, KNEE, 9, 9]);
+});
+
+test("sideways he goes into a kick's lean and out of it little by little: his head never jumps", () => {
+  const w = world({ limit: STUBBORN, hitKino: () => false }), { p, fight } = w, HEAD = { 9: 1, 11: -5.8, [KNEE]: -5.8 }; // units ahead of him, drawn east
+  let last = 1, frames = 0;
+  for (let i = 0; i < 3; i++) {
+    p.pose = NONE; w.put(16, 0); fight.punch(); w.run(5);
+    for (; fight.busy; w.run(5)) if (fight.pose === KICK) {
+      const head = HEAD[blowColumn(KICK, fight.blowMs)] + fight.jab;
+      assert.ok(Math.abs(head - last) < 1.6, `${last} to ${head} at ${fight.blowMs} ms`);
+      last = head; frames++;
+    }
+  }
+  assert.ok(frames > 25 && Math.abs(last - 1) < 1, `${frames}, ${last}`);
 });
 
 test("on guard, hurt and down he has one drawing each, whenever", () => {

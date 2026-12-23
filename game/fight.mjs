@@ -42,10 +42,14 @@ const SIGHT = 160, PARTED = 240, CHASE_MS = 8000, FIRST_STRIKE = 600; // of who 
 // His drawing in a fight, ms into his blow: [until when, column of kino.png]; after the last one, on guard. The fist and the foot
 // are out before the blow lands and stay so a while.
 const [ON_GUARD_COL, PUNCH_COL, KICK_COL, HURT_COL, DOWN_COL, COCKED_COL, HALF_COL] = [9, 10, 11, 12, 13, 14, 15];
+const KNEE_UP = 125, KNEE_BACK = 260, KNEE_DOWN = 305;
 const DRAWN = {
   [PUNCH]: [[40, COCKED_COL], [70, HALF_COL], [150, PUNCH_COL], [195, HALF_COL]],
-  [KICK]: [[105, KNEE], [260, KICK_COL], [305, KNEE]],
+  [KICK]: [[KNEE_UP, KNEE], [KNEE_BACK, KICK_COL], [KNEE_DOWN, KNEE]],
 };
+// Sideways his kick is drawn leaning back, his head 6 units behind where it is on guard: he goes there and comes back, not at once.
+const LEANT = 6;
+const upright = (ms) => (ms < KNEE_UP ? 1 - ms / KNEE_UP : ms > KNEE_BACK && ms < KNEE_DOWN ? (ms - KNEE_BACK) / (KNEE_DOWN - KNEE_BACK) : 0);
 export function blowColumn(pose, ms) {
   if (pose === HURT) return HURT_COL;
   if (pose === DOWN) return DOWN_COL;
@@ -414,7 +418,8 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     /** Units his drawing is thrown towards `dir`; negative when hit. */
     get jab() {
       if (act === HURT) return 0 - RECOIL * recoil(actMs, ACTS[HURT].ms);
-      return act === NONE || closing >= 0 ? 0 : ACTS[act].jab * thrust(actMs, ACTS[act].lands, ACTS[act].ms);
+      if (act === NONE || closing >= 0) return 0;
+      return ACTS[act].jab * thrust(actMs, ACTS[act].lands, ACTS[act].ms) + (act === KICK && actDir % 4 === 2 ? LEANT * upright(actMs) : 0);
     },
     /** ms since his punch or kick began; 0 while he steps in, and when he throws none. */
     get blowMs() { return (act === PUNCH || act === KICK) && closing < 0 ? actMs : 0; },
