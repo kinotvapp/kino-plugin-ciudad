@@ -467,8 +467,8 @@
     },
     {
       "path": "game/sprites/people.png",
-      "bytes": 1761204,
-      "sha256": "1897a58fb193e995d32a7549ada4114049ae64e818962781bc1469448d17bc30"
+      "bytes": 2626119,
+      "sha256": "0a74f263e525070ef8055ca0ece27a3e6361defc9835d92917d5724d8528cf5f"
     },
     {
       "path": "game/sprites/props.png",
