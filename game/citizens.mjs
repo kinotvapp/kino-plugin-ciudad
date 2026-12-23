@@ -609,7 +609,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     } else if (vacant(p, to, i)) return goTo(p, c2, r2, WALKING);
     const o = habits && inWay(p, to);
     if (o && (o.goal === to || o.chat) && round(p, c, r, d, i)) return; // whoever stands there for a while is let be
-    if (o?.chat) o.chat = null; // no way round them: they have talked enough
+    if (o?.chat && p.stuck > STUCK_MS) o.chat = null; // still no way round them: they have talked enough
     if (slip(p, c, r, d)) return;
     if (o && aside(o, p, i)) { p.dir = d; p.wait = ASK_MS; return; }
     if (trade(p, c, r, d)) return;

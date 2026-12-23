@@ -1162,6 +1162,8 @@ test("how long they can spare to talk: on their way until they would have to hur
   g.run(3000);
   const left = (id) => g.presence.spare(id), late = () => g.ms - g.presence.lives.get(7).at;
   assert.ok(Math.abs(left(3) - (NINE + 40 * MIN - g.ms)) < 200, `${left(3)}`);
+  const r = g.presence.lives.get(3), { at: was } = r; // behind the clock their time runs twice as fast
+  r.at = r.s.to - 90000; assert.equal(left(3), 45000); r.at = was;
   assert.equal(left(4), Infinity);
   on = true; assert.equal(left(4), 0);
   assert.ok(Math.abs(left(7) - (15000 - late())) < 1, `${left(7)}`);

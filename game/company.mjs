@@ -10,8 +10,8 @@ import { createRounds } from "./rounds.mjs";
 export const MOST = 2; // bubbles at once
 const CHECK_MS = 250, CHATS = 4;
 const CHAT_MIN = 10000, CHAT_MORE = 20001, COMING_MS = 8000; // ms; for the one who goes to the other to get there
-const PLACE = 128, MEET = 96, ONE_MEETING_IN = 4, ONE_IN_PLACE = 3; // u between two at one place, and on the way; how many of them talk
-const AGAIN_MS = 60000, SOON_MS = 15000, REST_MIN = 30000, REST_MORE = 30001; // until the same two meet anew; until two at one place may think of it again; until somebody talks again
+const PLACE = 128, MEET = 96, ONE_MEETING_IN = 4, ONE_IN_PLACE = 2; // u between two at one place, and on the way; how many of them talk
+const AGAIN_MS = 60000, SOON_MS = 8000, REST_MIN = 20000, REST_MORE = 20001; // until the same two meet anew; until two at one place may think of it again; until somebody talks again
 const HEARD = 160, FEWEST = 4, SPREAD = 6; // u from Kino; syllables a turn, 4 to 9
 const TURN_MIN = 300, TURN_MORE = 901, PAUSE = 1000, PAUSE_MORE = 2001, REST = 6000, REST_LONGER = 4001, EVERY = 6; // ms between turns; of a couple on their way, one turn in EVERY followed by a rest
 const PHRASE_IN = 3, BUBBLE_MS = 8000, SHOWN_MS = 1800;
@@ -117,16 +117,17 @@ export function createCompany({ citizens, words, placer = null, seed = 1, hour, 
     if (!goesOn(a, c.ida, b) || !goesOn(b, c.idb, a)) return end(c);
     if (c.until < 0) { if (a.move === 0 && b.move === 0) c.until = now + c.ms; } else if (now >= c.until) end(c);
   }
-  const staying = (p) => p.real && !p.way && p.habit > 0 && p.move === 0 && p.k >= p.n && !BUSY.has(p.habit) && p.brisk === 1;
-  const goes = (p) => p.move === 1 && p.brisk === 1 && !BUSY.has(p.habit) && !mated(p);
-  const stops = (p) => goes(p) || staying(p);
-  // Two at one place: one goes over to the other.
+  const stops = (p) => p.brisk === 1 && !BUSY.has(p.habit);
+  const staying = (p) => p.real && !p.way && p.habit > 0 && stops(p);
+  // Two at one place: side by side they stop; standing apart, one goes over to the other.
   function atPlace(p, q) {
     const key = pair(p, q);
     if (!over(rests, p.id) || !over(rests, q.id) || !over(met, key)) return;
+    const beside = citizens.abreast(p, q);
+    if (!beside && (p.move || q.move)) return;
     met.set(key, -(now + SOON_MS));
     if (random(dice) % ONE_IN_PLACE) return;
-    if (citizens.abreast(p, q)) begin(p, q, false);
+    if (beside) begin(p, q, false);
     else if (p.habit === HABIT.POST || !begin(p, q, true)) if (q.habit !== HABIT.POST) begin(q, p, true);
   }
   // Two who know each other and meet: whether they stop is said once, and it happens when they are side by side.
@@ -161,9 +162,11 @@ export function createCompany({ citizens, words, placer = null, seed = 1, hour, 
       for (let j = 0; j < i; j++) {
         const q = citizens.at(j);
         if (!near(p, q, PLACE) || !free(q)) continue;
-        if (staying(p) && staying(q)) { atPlace(p, q); if (chatOf(p)) break; continue; }
+        const place = staying(p) && staying(q);
+        if (place) atPlace(p, q);
+        if (chatOf(p)) break;
         if (!near(p, q, MEET) || p.mate === q || !knows(p.id, q.id)) continue;
-        if (stops(p) && stops(q)) { onTheWay(p, q); if (chatOf(p)) break; }
+        if (!place && stops(p) && stops(q) && !mated(p) && !mated(q)) { onTheWay(p, q); if (chatOf(p)) break; }
         if (!calm || now - greetAt < GREET_MS || (p.move !== 1 && q.move !== 1) || !near(p, q, PASSING) || met.get(pair(p, q)) > now || !over(greeted, pair(p, q))) continue;
         if (roomFor() && near(p, kino, GREET_NEAR) && near(q, kino, GREET_NEAR) && visible(p) && visible(q)) if (p.move === 1) greet(p, q); else greet(q, p);
       }

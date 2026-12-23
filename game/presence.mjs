@@ -531,7 +531,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (r.p.way) return LATE_MS - (now - r.at - r.ahead);
       if (r.p.lost || r.ask) return 0;
       if (atStop(r.s)) return r.s.ride ? (riders.openFor(r.s.ride) ? 0 : Infinity) : r.stop && coming(r.stop.x, r.stop.y) ? 0 : Infinity;
-      return r.s.to - r.at;
+      return Math.max(r.s.to - now, (r.s.to - r.at) / HURRY); // their own time is behind the clock at times, and then runs faster
     },
     /** Somebody is wanted at (x, y), by the police or by the story, whatever their day says: held under `by`. Somebody already in the street is held
      *  where they are, whatever (x, y). False if that cannot be: drowned, on a bus, on the floor, in somebody else's hands; or (x, y) in a wall or the
