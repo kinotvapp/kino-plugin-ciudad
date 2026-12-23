@@ -81,6 +81,12 @@ const firstFill = Array.from({ length: citizens.count }, (_, i) => citizens.at(i
 const centre = () => ({ x: me.x + me.w / 2, y: me.y + me.h / 2 });
 const put = (x, y) => { me.x = x - me.w / 2; me.y = y - me.h / 2; };
 const hold = (dx, dy) => { stick.dx = dx; stick.dy = dy; stick.strength = dx || dy ? 1 : 0; };
+// see(args) for everybody drawn, whole or in parts (at the first of the three): x, y, z and size come first in both. Put gl.person and gl.part back after.
+function spyPeople(gl, see) {
+  const { person, part } = gl;
+  gl.person = (...a) => { see(a); person(...a); };
+  gl.part = (...a) => { if (!a[13]) see(a); part(...a); };
+}
 // Frames until `done`, at most `max`.
 const until = (done, max = 300) => { for (let i = 0; i < max && !done(); i++) step(); return done(); };
 let obstacle;
@@ -677,7 +683,7 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   gl.hero = (...a) => { drawn.push(`${a[5]} ${a[6]}`); hero(...a); };
   step();
   gl.hero = hero;
-  const guard = Array.from({ length: 8 }, (_, d) => `9 ${d}`); // the guard column of kino.png
+  const guard = Array.from({ length: 5 }, (_, d) => `9 ${d}`); // the guard column of kino.png
   assert.ok(guard.includes(drawn.at(-1)), `not bending: ${drawn.at(-1)}`);
   assert.ok(memory.of(p.id).some((e) => e.what === "robbed" && e.by === "kino"));
   assert.ok(written.includes(`+${pesos(carried)}`), "nothing floats");
@@ -985,14 +991,14 @@ test("beaten, somebody on their way to work goes home instead, and is still at h
 
 test("the people's batch is queued far to near, the animals among the people", () => {
   here();
-  const { gl } = __g, person = gl.person, update = city.pets.update, ys = [];
+  const { gl } = __g, person = gl.person, part = gl.part, update = city.pets.update, ys = [];
   const near = city.citizens.order({ x: me.x, y: me.y }).map((p) => p.y).sort((a, b) => a - b);
   const dog = { kind: "dog", coat: "golden", view: 0, frame: 0, sit: false, mirror: false, x: me.x, y: near[near.length >> 1] + 0.01 };
   city.pets.update = () => {};
   city.pets.list.length = 0; city.pets.list.push(dog); city.pets.count = 1;
-  gl.person = (...a) => { ys.push(a[1] + a[3] * 0.44); person(...a); };
+  spyPeople(gl, (a) => { ys.push(a[1] + a[3] * 0.44); });
   step();
-  gl.person = person; city.pets.update = update;
+  gl.person = person; gl.part = part; city.pets.update = update;
   assert.ok(ys.length > 5 && ys.some((y) => Math.abs(y - dog.y - KINO_SIZE * 0.44) < 1e-6), `${ys.length}`);
   for (let i = 1; i < ys.length; i++) assert.ok(ys[i] >= ys[i - 1] - 1e-6, `${i}`); // by their feet: the animals' pictures are smaller
 });
@@ -1534,15 +1540,30 @@ test("no car is put on the street where it would run over somebody who is crossi
 test("running, the camera goes up and everybody keeps their size in the city: Kino, people and birds", async () => {
   ({ city, health, stick } = await open()); // a new game: nobody has moved him
   here();
-  const { gl } = __g, { hero, person, setCamera } = gl, seen = { kino: new Set(), people: new Set(), z: new Set() }, { x } = me;
+  const { gl } = __g, { hero, person, part, setCamera } = gl, seen = { kino: new Set(), people: new Set(), z: new Set() }, { x } = me;
   gl.hero = (...a) => { seen.kino.add(a[3]); hero(...a); };
-  gl.person = (...a) => { seen.people.add(a[3]); person(...a); };
+  spyPeople(gl, (a) => { seen.people.add(a[3]); });
   gl.setCamera = (...a) => { seen.z.add(Math.round(a[2])); setCamera(...a); };
   try {
     for (let i = 0; i < 260; i++) { hold(1, 0); if (me.x > x + 60) me.x = x; step(); }
-  } finally { hold(0, 0); Object.assign(gl, { hero, person, setCamera }); }
+  } finally { hold(0, 0); Object.assign(gl, { hero, person, part, setCamera }); }
   assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
   assert.deepEqual([[...seen.kino], [...seen.people]], [[32], [32]]);
+});
+
+test("running west he is drawn with the east's run cells mirrored; standing again, with his own row", () => {
+  const { gl } = __g, { hero } = gl, x = me.x, drawn = [];
+  hold(0, 0); step(3); // from rest: coming out of a run he would slow down first
+  gl.hero = (...a) => { drawn.push({ col: a[5], row: a[6], mirror: a[11] }); hero(...a); };
+  try {
+    for (let i = 0; i < 200; i++) { hold(-1, 0); if (me.x < x - 60) me.x = x; step(); }
+    const runs = drawn.splice(0);
+    assert.ok(runs.slice(0, 100).every((d) => d.row === 2 && d.mirror && d.col <= 8), "walking west: the east row, mirrored");
+    assert.ok(runs.slice(-40).every((d) => d.row === 6 && d.mirror && d.col <= 7), `running: ${JSON.stringify(runs.at(-1))}`);
+    assert.equal(new Set(runs.slice(-40).map((d) => d.col)).size, 8, "all eight steps");
+    hold(0, 0); step(3);
+    assert.deepEqual([drawn.at(-1).row, drawn.at(-1).mirror], [2, true]);
+  } finally { hold(0, 0); gl.hero = hero; }
 });
 
 test("the street he comes into is named on screen, but not while a panel needs the place", () => {
@@ -1761,14 +1782,14 @@ test("his closing step: a foe north of him is hit from beside them, and against 
 
 test("a fighter south of him is drawn after him, over him; one north, before", () => {
   here(); home(); step(150);
-  const { gl } = __g, { hero, person } = gl;
+  const { gl } = __g, { hero, person, part } = gl;
   for (const dy of [-22, 22]) { // where Kino is from them
     const p = faceOff(0, dy), drawn = [];
     p.pose = POSE.GUARD;
     gl.hero = (...a) => { drawn.push("kino"); hero(...a); };
-    gl.person = (...a) => { if (a[0] === p.x && a[1] === p.y) drawn.push("them"); person(...a); };
+    spyPeople(gl, (a) => { if (a[0] === p.x && a[1] === p.y) drawn.push("them"); });
     step();
-    gl.hero = hero; gl.person = person;
+    gl.hero = hero; gl.person = person; gl.part = part;
     assert.deepEqual(drawn, dy < 0 ? ["kino", "them"] : ["them", "kino"]);
   }
 });
@@ -1861,11 +1882,11 @@ test("whoever is nearer the camera than a fighter drawn after him is drawn after
   let q = null;
   for (let i = 0; i < citizens.count && !q; i++) if (citizens.at(i) !== p) q = citizens.at(i);
   citizens.hold(q); q.x = p.x + 10; q.y = p.y + 8;
-  const { gl } = __g, { hero, person } = gl, drawn = [];
+  const { gl } = __g, { hero, person, part } = gl, drawn = [];
   gl.hero = (...a) => { drawn.push("kino"); hero(...a); };
-  gl.person = (...a) => { if (a[0] === p.x && a[1] === p.y) drawn.push("fighter"); if (a[0] === q.x && a[1] === q.y) drawn.push("bystander"); person(...a); };
+  spyPeople(gl, (a) => { if (a[0] === p.x && a[1] === p.y) drawn.push("fighter"); if (a[0] === q.x && a[1] === q.y) drawn.push("bystander"); });
   step();
-  gl.hero = hero; gl.person = person;
+  gl.hero = hero; gl.person = person; gl.part = part;
   assert.deepEqual(drawn, ["kino", "fighter", "bystander"]);
 });
 
@@ -2009,7 +2030,7 @@ test("who lies on the ground is walked round, not over, and covers him when near
   ({ me, citizens } = city);
   here();
   city.fight.reset();
-  const p = faceOff(-20, 0), { gl } = __g, { hero, person } = gl, order = [];
+  const p = faceOff(-20, 0), { gl } = __g, { hero, person, part } = gl, order = [];
   p.pose = POSE.DOWN; p.energy = 0;
   let least = Infinity;
   hold(-1, 0.05);
@@ -2019,10 +2040,10 @@ test("who lies on the ground is walked round, not over, and covers him when near
   assert.ok(least > 0.99, `over them: ${least}`);
   assert.ok(centre().x < p.x - 10, "they stop him for good");
   gl.hero = (...a) => { order.push("kino"); hero(...a); };
-  gl.person = (...a) => { if (Math.abs(a[0] - p.x) < 0.1 && Math.abs(a[1] - p.y) < 0.1) order.push("them"); person(...a); };
+  spyPeople(gl, (a) => { if (Math.abs(a[0] - p.x) < 0.1 && Math.abs(a[1] - p.y) < 0.1) order.push("them"); });
   for (const [dy, want] of [[-9, "kino,them"], [9, "them,kino"]]) {
     put(p.x, p.y + dy); step(); order.length = 0; step();
     assert.equal(order.join(), want, `${dy}`);
   }
-  gl.hero = hero; gl.person = person;
+  gl.hero = hero; gl.person = person; gl.part = part;
 });

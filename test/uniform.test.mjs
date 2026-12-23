@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dutyCell } from "../game/uniform.mjs";
 import { cellOf, hash, mirrored, POSE } from "../game/citizens.mjs";
-import { BODY, LOOKS, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, POLICE, UNIFORMS } from "../game/looks.mjs";
+import { BODY, LOOKS, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_H, PEOPLE_ROWS, POLICE, UNIFORMS } from "../game/looks.mjs";
 
 const officers = Object.keys(JSON.parse(readFileSync(new URL("../game/assets/homes.json", import.meta.url))).officers);
 const looks = officers.map((id) => hash(1, Number(id), 10) % LOOKS.length); // createCitizens' seed
@@ -18,9 +18,9 @@ test("every officer of the register has a uniform, inside the sheet", () => {
     assert.ok(u, `look ${look} has no uniform: run python tools/make_citizens.py`);
     assert.equal(u.dye, LOOKS.length + POLICE[look]);
     assert.deepEqual([u.duty.length, u.fight.length], [30, 16]);
-    for (const i of [...u.duty, ...u.fight]) assert.ok(i >= 9 * 26 && i < 9 * 26 + 2 * 26 && i < PEOPLE_ROWS * PEOPLE_COLS, `${i}`);
+    for (const i of [...u.duty, ...u.fight]) assert.ok(i >= 0 && i < 2 * 26 && i < PEOPLE_ROWS * PEOPLE_COLS, `${i}`);
   }
-  assert.ok(PEOPLE_ROWS * PEOPLE_CELL <= 4096);
+  assert.ok(PEOPLE_ROWS * PEOPLE_CELL <= PEOPLE_H && PEOPLE_H <= 4096);
 });
 
 test("off duty, or with no uniform, a person looks as ever", () => {
