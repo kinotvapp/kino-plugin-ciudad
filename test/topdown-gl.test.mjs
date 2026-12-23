@@ -756,3 +756,75 @@ test("the hero under a roof: faintly over everything, then whole where nothing i
   assert.deepEqual([data[2], data[5], data[26], data[38], data[29]], [12, -7, 16, 4, -3]);
   assert.deepEqual(gl.errors, []);
 });
+
+// The ground's own texture, and the marks blended over it.
+const soft = { x0: 1000, y0: 1000, x1: 1040, y1: 1040, z: 0.8, soft: true, quad: [[1000, 1000, 0.8, 1.8, 0.6, 11], [1040, 1000, 0.8, 1.9, 0.6, 11], [1040, 1040, 0.8, 1.9, 0.7, 11], [1000, 1040, 0.8, 1.8, 0.7, 11]] };
+test("the ground's texture: on unit 1, premultiplied, mipmapped; the city's chunks alone may take it, by a u over 1", () => {
+  const { gl, td } = setup();
+  let m = gl.mark();
+  td.setGround({ width: 2048, height: 1024 });
+  assert.deepEqual(gl.since(m, "activeTexture").map((c) => c.args[0]), [gl.TEXTURE1, gl.TEXTURE0], "unit 0 is what the rest binds to");
+  assert.deepEqual(gl.since(m, "pixelStorei").map((c) => c.args[1]), [true, false]);
+  assert.equal(gl.since(m, "generateMipmap").length, 1);
+  assert.ok(gl.since(m, "texParameteri").some((c) => c.args[1] === gl.TEXTURE_MIN_FILTER && c.args[2] === gl.LINEAR_MIPMAP_LINEAR));
+  const units = gl.named("uniform1i").map((c) => [c.args[0].name, c.args[1]]);
+  assert.deepEqual(units, [["uTex", 0], ["uGroundTex", 1]]);
+  td.setCamera(...CENTRE, FOV);
+  td.sprite(1024, 1024, 12, 32, 32, 0, 0);
+  m = gl.mark();
+  td.draw();
+  const flags = gl.calls.slice(m).filter((c) => c.fn === "uniform1f" || c.fn === "drawElements").map((c) => (c.fn === "uniform1f" ? c.args[1] : "draw"));
+  assert.deepEqual(flags, [1, "draw", "draw", "draw", "draw", 0, "draw"], "a sprite whose u is 1 at its edge stays on its sheet");
+  // the coordinate is worked out where floats have 32 bits
+  const [vert, frag] = gl.named("shaderSource").map((c) => c.args[1]);
+  assert.match(vert, /vUv = vec2\(aUv\.x - vGround/);
+  assert.match(frag, /varying UV vec2 vUv/);
+  td.setGround({ width: 2048, height: 1024 });
+  td.destroy();
+  assert.deepEqual(gl.errors, []);
+  assert.equal(gl.named("deleteTexture").filter((c) => c.args[0]).length, 4, "the first ground's, then all three");
+});
+
+test("the marks: after the city's chunks and before all else, blended premultiplied, writing no depth, and the state put back", () => {
+  const { gl, td } = peopleSetup();
+  td.setGround({ width: 2048, height: 1024 });
+  const cells = { cols: 64, rows: 64, tile: 32, floorH: 16, chunk: 16, groundAt: () => UV, buildingAt: () => null };
+  td.upload(buildChunks({ ...cells, decals: [soft] }));
+  td.person(1024, 1024, 2, 32, 0, 0);
+  const m = gl.mark();
+  td.draw();
+  const { draws, state } = passes(gl, m);
+  assert.deepEqual(draws.map((d) => [d.count, d.write, d.blend, d.depth]), [...Array(4).fill([1536, true, false, true]), [6, false, true, true], [6, false, true, true]]);
+  assert.deepEqual(gl.since(m, "blendFunc")[0].args, [gl.ONE, gl.ONE_MINUS_SRC_ALPHA]);
+  assert.deepEqual([state.write, state.blend, state.depth], [true, false, true]);
+  assert.equal(td.stats.drawCalls, 6);
+  td.setCamera(300, 300, 333, FOV); // out of view: no pass at all
+  const m2 = gl.mark();
+  td.draw();
+  assert.equal(gl.since(m2, "enable").length, 0);
+});
+
+test("a lost context: the ground's texture comes back on its unit", () => {
+  const { canvas, gl, td } = setup();
+  const img = { width: 2048, height: 1024 };
+  td.setGround(img);
+  canvas.fire("webglcontextlost");
+  const m = gl.mark();
+  canvas.fire("webglcontextrestored");
+  assert.ok(gl.since(m, "texImage2D").some((c) => c.args.at(-1) === img));
+  assert.deepEqual(gl.since(m, "activeTexture").map((c) => c.args[0]), [gl.TEXTURE0, gl.TEXTURE1, gl.TEXTURE0]);
+  td.setCamera(...CENTRE, FOV);
+  td.draw();
+  assert.deepEqual(gl.errors, []);
+});
+
+test("sharper filtering across is asked for only where there is the extension", () => {
+  const { gl, td } = setup(), set = [];
+  gl.texParameterf = (...a) => set.push(a);
+  td.setGround({ width: 2048, height: 1024 });
+  assert.equal(set.length, 0);
+  gl.getExtension = (name) => (name === "EXT_texture_filter_anisotropic" ? { TEXTURE_MAX_ANISOTROPY_EXT: 34046, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 34047 } : null);
+  gl.getParameter = () => 16;
+  td.setGround({ width: 2048, height: 1024 });
+  assert.deepEqual(set, [[gl.TEXTURE_2D, 34046, 2]]);
+});

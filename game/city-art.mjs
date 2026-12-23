@@ -3,20 +3,23 @@
 const CELL = 128, GUT = 4, INNER = CELL - 2 * GUT, N = INNER;
 
 const rect = (ctx, c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
-// The photographed ground (game/sprites/ground.png, tools/cut_ground.py): main.js draws it at (0, GROUND_Y) of the 2048x2048
-// atlas before painting. A block of 4x4 cells of 64 px each for the asphalt, the slabs, the grass and the plaza.
-const GROUND_Y = 1792, BLOCK = 256, TEXEL = 64, TEXEL_ART = TEXEL - 2 * GUT;
-const TEXTURE = { 0: 0, 1: 1, 2: 2, 4: 2, 5: 3, 6: 2 }; // ground id -> block
-// What is painted on asphalt starts from a piece of the real one; the flat colour is only for whoever has no picture.
-const asphalt = (r) => { r("#3a3d42", 0, 0, N, N); r(ASPHALT, 0, 0, N, N); };
-const ASPHALT = "asphalt";
-const crosswalk = (r) => { // stripes run across the cell, worn
-  asphalt(r);
-  for (let y = 8; y < N; y += 24) {
-    r("rgba(226,226,218,0.85)", 4, y, N - 8, 12);
-    for (let i = 0; i < 9; i++) r("rgba(60,62,66,0.3)", 4 + ((i * i * 29 + i * 13 + y * 7) % (N - 14)), y + ((i * i + i * 3 + y) % 11), 2 + (i % 3) * 2, 1 + (i % 2));
-  }
-};
+// The photographed ground is a texture of its own (game/sprites/ground.png, tools/cut_ground.py; 2048x1024, whose u is told from the
+// atlas's by being over 1): blocks of cells of 128 px, 112 of them art. Each surface: where it starts, in cells, and how many it has a
+// side before it repeats. Its last block are the marks of ground.mjs.
+const GROUND_W = 2048, GROUND_H = 1024, SHOT = 128, SHOT_GUT = 8;
+const SURFACES = { asphalt: [0, 0, 4], sidewalk: [4, 0, 4], grass: [8, 0, 4], plaza: [12, 0, 4], cobble: [0, 4, 4], busLane: [4, 4, 4],
+  court: [8, 4, 2], cement: [10, 4, 2], earth: [8, 6, 2], red: [10, 6, 1], yellow: [11, 6, 1], slab: [10, 7, 2] };
+const PHOTOGRAPHED = ["asphalt", "sidewalk", "grass", "asphalt", "grass", "plaza", "grass", "earth"]; // by ground id; the crosswalks' stripes are marks
+/** The uv of the surface in the cell (c, r) of the map, or undefined when it has no photograph there. The slabs' cells are whole flags each, and so are La Candelaria's two,
+ *  so they lie in any order and nothing in them comes back in step. */
+export function surfaceAt(name, c, r) {
+  const at = SURFACES[name];
+  if (!at) return undefined;
+  const loose = name === "sidewalk" || name === "slab", any = loose ? Math.imul(Math.imul(c + 1, 374761393) ^ Math.imul(r + 1, 668265263), 1274126177) >>> 13 : 0;
+  const i = loose ? any % at[2] : c % at[2], j = name === "slab" ? 0 : loose ? (any >>> 5) % at[2] : r % at[2];
+  const x = (at[0] + i) * SHOT + SHOT_GUT, y = (at[1] + j) * SHOT + SHOT_GUT, art = SHOT - 2 * SHOT_GUT;
+  return { u0: 1 + x / GROUND_W, v0: y / GROUND_H, u1: 1 + (x + art) / GROUND_W, v1: (y + art) / GROUND_H };
+}
 
 // Photographs that repeat every cell (game/sprites/roofs.png, tools/cut_ground.py): a piece a painted cell, copied over its
 // flat colours, which stay for whoever has no picture. Left to right with these sides, the order of PIECES and then WALLS in the
@@ -50,7 +53,7 @@ const GROUND = [
     r("#4f7d43", 0, 0, N, N);
     for (let i = 0; i < 90; i++) r(i % 2 ? "#5d8f4f" : "#3f6a37", (i * 41) % N, (i * 67) % N, 3, 3);
   },
-  crosswalk,
+  null, // 3, a crosswalk: asphalt, under stripes that are marks
   null, // 4, the water under the lake: painted as grass below, so no square corner shows past the round shore
   (r) => { // plaza: light paving stones
     r("#cfc7b4", 0, 0, N, N);
@@ -64,11 +67,6 @@ const GROUND = [
 ];
 
 GROUND[4] = GROUND[6] = GROUND[2];
-
-// The same crosswalk with vertical stripes, for vertical streets. Kept out of GROUND, whose indices are tile ids.
-const CROSS_V = (r) => crosswalk((c, x, y, w, h) => r(c, y, x, h, w));
-// TransmiKino's lane: red paint over the asphalt.
-const BUS_LANE = (r) => { asphalt(r); r("rgba(160,48,42,0.72)", 0, 0, N, N); };
 
 // True when the street through (c, r) runs vertically: going left or right past the crosswalk (ground id 3), a
 // sidewalk (id 1) comes first. Looking past it covers the middle lane of a three-lane street.
@@ -238,13 +236,21 @@ const SIGNS = {
   }),
 };
 
-// Awning cloth: stripes run from the wall outward, so north and south faces use these and east and west the transpose.
+// Awning cloth: stripes run from the wall outward, so north and south faces use these and east and west the transpose. A cell holds three pieces, each as
+// long and as deep as it is drawn, or mipmaps blur the stripes: the awning (AWNING rows from the wall, which shades it, to the hem), its hanging
+// edge and the cloth of a stall. The folds are soft bands along the stripes.
 const CLOTH = {
   tienda: ["#238636", "#f2f2ec"], panaderia: ["#e67a0c", "#ffe7bd"], drogueria: ["#0b7fab", "#f2f2ec"], corrientazo: ["#c62828", "#ffd54a"],
   banco: ["#17245c", "#e8b923"], cine: ["#1b1b20", "#ffd21e"], taller: ["#f5871f", "#55524e"], gasolinera: ["#d32024", "#f2f2ec"],
 };
-const stripes = (turn) => Object.fromEntries(Object.entries(CLOTH).map(([k, tones]) => [k, (r) => {
-  for (let i = 0; i < 6; i++) turn ? r(tones[i % 2], 0, i * 20, N, 20) : r(tones[i % 2], i * 20, 0, 20, N);
+const AWNING = 30, VALANCE = 14, FOLDS = [-0.2, -0.06, 0.1, 0.2, 0.12, 0, -0.1, -0.16]; // light (over 0) and shade across a fold of 15 px
+const stripes = (turn) => Object.fromEntries(Object.entries(CLOTH).map(([k, tones]) => [k, (draw) => {
+  const r = turn ? (c, x, y, w, h) => draw(c, y, x, h, w) : draw;
+  const tone = (a) => (a < 0 ? `rgba(0,0,0,${-a})` : `rgba(255,255,255,${a})`);
+  for (let i = 0; i < 6; i++) r(tones[i % 2], i * 20, 0, 20, N);
+  for (let x = 0, i = 0; x < N; x += 2 - (i++ % 8 === 7)) r(tone(FOLDS[i % 8]), x, 0, 2 - (i % 8 === 7), N);
+  for (const [y, h, a] of [[0, 3, -0.4], [3, 3, -0.24], [6, 4, -0.12], [16, 7, 0.08], [25, 1, -0.25], [26, 3, 0.12], [29, 1, -0.3], [30, 2, -0.2], [42, 2, -0.3]]) r(tone(a), 0, y, N, h);
+  for (const [y, h, a] of [[44, 3, -0.3], [47, 5, -0.12], [70, 24, 0.08], [112, 4, -0.12], [116, 4, -0.3]]) r(tone(a), 0, y, N, h);
 }]));
 
 // Fuel pump, squeezed onto a narrow box: red shell, white display, dark base.
@@ -483,8 +489,7 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
     const art = side - 2 * GUT, at = (v) => Math.round((v * art) / N);
     draw((c, x, y, w, h) => {
       const box = [x0 + at(x), y0 + at(y), at(x + w) - at(x), at(y + h) - at(y)];
-      if (c === ASPHALT) ctx.drawImage(ctx.canvas, GUT, GROUND_Y + GUT, TEXEL_ART, TEXEL_ART, ...box);
-      else if (typeof c === "object") {
+      if (typeof c === "object") {
         if (!photos) return;
         if (c.glass) ctx.clearRect(...box);
         ctx.drawImage(photos, c.x, 0, c.side, c.side, ...box);
@@ -512,14 +517,14 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   };
   const all = (painters) => painters.map((_, i) => cell(painters, i));
   // Cells 4 and 6 of the ground are the grass again, which only cell 2 has to hold: the curtain and the school walls go there.
-  const ground = all(Object.assign([...GROUND], { 4: CURTAIN, 6: SCHOOL })), roof = all(ROOFS), wall = all(WALLS), trim = all(TRIMS);
+  const ground = all(Object.assign([...GROUND], { 3: GROUND[0], 4: CURTAIN, 6: SCHOOL })), roof = all(ROOFS), wall = all(WALLS), trim = all(TRIMS);
   const [curtain, school] = [ground[4], ground[6]];
-  ground[4] = ground[6] = ground[2];
+  ground[3] = ground[0]; ground[4] = ground[6] = ground[2];
   const props = {};
   for (const k of Object.keys(PROPS)) props[k] = cell(PROPS, k);
-  const crossV = cell([CROSS_V], 0); // new cells go after the old ones, so none moves
+  n++; // a free cell, as ground 3's: new ones go after the old ones, so none moves
   const named = (painters) => Object.fromEntries(Object.keys(painters).map((k) => [k, cell(painters, k)]));
-  const signs = named(SIGNS), awnings = named(stripes(false)), awningsV = named(stripes(true)), pump = cell([PUMP], 0);
+  const signs = named(SIGNS), cloth = named(stripes(false)), clothV = named(stripes(true)), pump = cell([PUMP], 0);
   const painted = all(HOUSE_WALLS), houseRoofs = all(HOUSE_ROOFS);
   const door = cell(HOUSE_BITS, "door");
   const { door: _, ...flats } = HOUSE_BITS;
@@ -540,14 +545,15 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   const civicSigns = Object.fromEntries(Object.entries(CIVIC_SIGNS).map(([key, draw]) => [key, right(draw, k++)]));
   const civicFlats = Object.fromEntries(Object.entries(CIVIC_FLATS).map(([key, draw], i) =>
     [key, paint(draw, size + ((k + (i >> 2)) % per) * CELL + (i % 2) * (CELL / 2) + GUT, CIVIC_ROW * CELL + ((i >> 1) % 2) * (CELL / 2) + GUT, CELL / 2)]));
-  const bloom = quarter(BLOOM, 63, 2), busLane = quarter(BUS_LANE, 63, 3);
-  /** The uv of the ground with this id in the cell (c, r): a photograph repeats every 4 cells, the rest is painted. */
-  const groundAt = (id, c, r) => {
-    const block = TEXTURE[id];
-    if (block === undefined) return ground[id];
-    const x = block * BLOCK + (c % 4) * TEXEL + GUT, y = GROUND_Y + (r % 4) * TEXEL + GUT;
-    return { u0: x / width, v0: y / height, u1: (x + TEXEL_ART) / width, v1: (y + TEXEL_ART) / height };
-  };
+  const bloom = quarter(BLOOM, 63, 2);
+  /** The uv of the ground with this id in the cell (c, r). */
+  const groundAt = (id, c, r) => surfaceAt(PHOTOGRAPHED[id], c, r) ?? ground[id];
+  // The rows y to y1 of each cloth's cell (columns, turned).
+  const rows = (cells, y, y1, turn) => Object.fromEntries(Object.entries(cells).map(([k, q]) => {
+    const u = (q.u1 - q.u0) / N, v = (q.v1 - q.v0) / N;
+    return [k, turn ? { ...q, u0: q.u0 + y * u, u1: q.u0 + y1 * u } : { ...q, v0: q.v0 + y * v, v1: q.v0 + y1 * v }];
+  }));
+  const awnings = rows(cloth, 0, AWNING), awningsV = rows(clothV, 0, AWNING, true), valances = rows(cloth, AWNING, AWNING + VALANCE);
   // uv inside the palette, in its painter's 120 px box
   const inPalette = (x, y) => [palette.u0 + (palette.u1 - palette.u0) * x / N, palette.v0 + (palette.v1 - palette.v0) * y / N];
   const points = SWATCHES.map((_, i) => { const [u, v] = inPalette((i % 8) * 15 + 7.5, Math.floor(i / 8) * 15 + 7.5); return { u0: u, v0: v, u1: u, v1: v }; });
@@ -587,5 +593,5 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   };
   const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, groundAt, busLane, curtain, school, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, shore, ripple, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine };
+  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, awningsV, valances, cloths: rows(cloth, AWNING + VALANCE, N), pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, shore, ripple, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine };
 }

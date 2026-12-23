@@ -1,9 +1,11 @@
-"""Compose game/sprites/ground.png (asphalt, slabs, grass, the plaza's setts) and game/sprites/roofs.png.
+"""Compose game/sprites/ground.png (what is under people's feet) and game/sprites/roofs.png.
 
 Reads tools/ground/{asphalt,slabs,grass,plaza}.jpg, the first three with their -normal.jpg (relief, baked in; the setts and the cobbles have theirs worked out from the photo), and
 {teja,cobble,court,concrete,zinc,gravel,felt}.jpg (owner art, 1024x1024; the ground's cover 4x4 map cells each).
-ground.png: one 256 px block each, of 4x4 cells of 64 px: 56 px of art and a 4 px gutter that goes on with
-the neighbouring art, round the edges of the texture too, so cells join and mipmaps do not bleed.
+ground.png: 4 x 2 blocks of 512 px: asphalt, slabs, grass, the plaza's setts; cobbles, the buses' lane, a block of
+smaller surfaces (SMALL) and the marks laid over the ground (ground_marks.py). A block has 4x4 cells of 128 px: 112 px of art
+and an 8 px gutter that goes on with the neighbouring art, round the edges of the texture too, so cells join and mipmaps
+do not bleed.
 roofs.png: one tiling piece per painted atlas cell, at the size city-art.mjs copies it (PHOTOS there): the roofs and
 covers, then the walls, one floor by one cell each, from tools/ground/facades.jpg (4 x 3 modules). Their glass has alpha
 204 (the rest 255), for lit windows later: the shader only cuts below 128.
@@ -11,32 +13,36 @@ Usage: python tools/cut_ground.py [--check]
 """
 import sys
 from functools import lru_cache
+from io import BytesIO
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 from cut_cars import png_bytes
+from ground_marks import marks, noise, step
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "tools" / "ground"
 GROUND_PNG = ROOT / "game" / "sprites" / "ground.png"
 ROOFS_PNG = ROOT / "game" / "sprites" / "roofs.png"
-CELL, GUT = 64, 4
+CELL, GUT = 128, 8
 INNER = CELL - 2 * GUT
 SIDE = 4 * INNER  # the whole texture, shrunk
-SUN = np.array([-1.0, 1.0, 1.4]) / np.linalg.norm([-1.0, 1.0, 1.4])  # x right, y up: from the upper left
+SUN = np.array([-0.4, 1.0, 1.2]) / np.linalg.norm([-0.4, 1.0, 1.2])  # x right, y up: from above, a little from the left
 LUMA = np.array([0.299, 0.587, 0.114])
 # name: relief (most it lights or darkens), sigma of the unevenness taken out, mean colour, contrast, soft limit of
-# the bright and dark spots, seamless by blending, source px the sample is shifted, how much of the colour variation stays
+# the bright and dark spots, seamless by blending, how much of the colour variation stays
 TEXTURES = [
     # the photo is greenish: grey, a little cool, nearly the painted #3a3d42
-    ("asphalt", 0.07, 48, (60, 62, 66), 1.2, 14, True, 0.0, 0.0),
-    # the joint's walls are thinner than a pixel of the result: 0.3 here is about +-12 % of light there
-    # its joints are on the wrap already, centred: shifted half a target pixel each falls on one pixel, not on two
-    ("slabs", 0.3, 96, (169, 167, 160), 0.9, 80, False, -1024 / SIDE / 2, 1.0),
-    ("grass", 0.07, 14, (77, 118, 62), 0.75, 16, True, 0.0, 1.0),
+    ("asphalt", 0.16, 48, (62, 64, 68), 1.2, 20, True, 0.0),
+    ("slabs", 0.4, 96, (168, 166, 159), 0.95, 90, False, 1.0),
+    ("grass", 0.12, 14, (77, 115, 62), 0.8, 22, True, 1.0),
     # grey-green and purple in the photo: a light warm stone, lighter than the pavements; 12 courses, 3 a cell
-    ("plaza", 0.3, 96, (191, 184, 168), 0.6, 80, False, 0.0, 0.35),
+    ("plaza", 0.42, 96, (188, 181, 165), 0.62, 80, False, 0.35),
 ]
+SLAB_TONES = 0.035  # how far a slab's tone goes from the next one's
+LANE = (127, 49, 45)  # the paint of the buses' lane
+# The block of small surfaces: where each starts, in cells, and how many it has a side before it repeats.
+SMALL = {"court": (0, 0, 2), "cement": (2, 0, 2), "earth": (0, 2, 2), "red": (2, 2, 1), "yellow": (3, 2, 1), "flags0": (2, 3, 1), "flags1": (3, 3, 1)}
 # The pieces of roofs.png, left to right (the order of PHOTOS in city-art.mjs): photo, the (x, y, w, h) taken from it,
 # side in the atlas, mean colour, contrast, sigma (crop px) of the unevenness taken out, cross-faded to wrap.
 TEJA = ("teja", (84, 98, 511, 512))  # 8 columns and 6 courses; this crop wraps as it is
@@ -87,13 +93,18 @@ WALLS += [
 ]
 
 
-def grooves(name):
-    """A normal map out of the photo: what is narrow and dark, the joints, lies low; a stone's own tone does not count."""
+def depth(name):
+    """How deep each pixel of the photo lies: what is narrow and dark, the joints, is low."""
     pad, size = 64, 25
     lum = np.pad(np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float) @ LUMA, pad, "wrap")
     im = Image.fromarray(np.rint(lum).astype(np.uint8))
     closed = np.asarray(im.filter(ImageFilter.MaxFilter(size)).filter(ImageFilter.MinFilter(size)), float)
-    deep = (closed - lum)[pad:-pad, pad:-pad]
+    return (closed - lum)[pad:-pad, pad:-pad]
+
+
+def grooves(name):
+    """A normal map out of the photo's joints; a stone's own tone does not count."""
+    deep = depth(name)
     h = -(low(deep, 3) + 2 * low(deep, 9))  # the wide one rounds the stones' edges
     dx, dy = np.roll(h, -1, 1) - np.roll(h, 1, 1), np.roll(h, 1, 0) - np.roll(h, -1, 0)  # y up
     k = 1 / np.percentile(np.hypot(dx, dy), 95)
@@ -131,12 +142,12 @@ def seamless(a, band=160):
     return a
 
 
-def shrink(a, side, box=None, shift=0.0):
+def shrink(a, side, box=None):
     """The (x, y, w, h) of a (all of it by default), which wraps, at side x side."""
     pad = 64
     wide = np.pad(a, ((pad, pad), (pad, pad), (0, 0)), "wrap").astype(np.float32)
     x, y, w, h = box or (0, 0, a.shape[1], a.shape[0])
-    x, y = x + pad + shift, y + pad + shift
+    x, y = x + pad, y + pad
     return np.stack([np.asarray(Image.fromarray(wide[..., i]).resize((side, side), Image.BOX, box=(x, y, x + w, y + h)), float) for i in range(3)], 2)
 
 
@@ -208,43 +219,179 @@ def wall(module, side, paint, keep, down):
     return out
 
 
-def texture(name, strength, sigma, colour, contrast, limit, blend, shift, hues):
+def texture(name, strength, sigma, colour, contrast, limit, blend, hues):
     """SIDE x SIDE x 3, tiling."""
     a = np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float)
-    if strength:
-        a *= relief(name, strength)[..., None]
+    a = a * relief(name, strength)[..., None]
     lum = a @ LUMA
     a -= (low(lum, sigma) - lum.mean())[..., None]  # no patch brighter than another: it would show every 4 cells
     if blend:  # the grain ones: nor may the grain be coarser in one part than in another
         mean = a.mean((0, 1))
         spread = np.sqrt(low((a @ LUMA - mean @ LUMA) ** 2, sigma))
         a = seamless(mean + (a - mean) * (spread.mean() / spread)[..., None])
-    small = shrink(a, SIDE, shift=shift)
+    small = shrink(a, SIDE)
     d = small - small.mean((0, 1))
     grey = (d @ LUMA)[..., None]
     d = grey + hues * (d - grey)
     dl = d @ LUMA
     d += (limit * np.tanh(dl / limit) - dl)[..., None]  # dry spots, holes, stray stones
-    return np.clip(np.rint(np.array(colour) + contrast * d), 0, 255).astype(np.uint8)
+    out = np.array(colour) + contrast * d
+    if name == "slabs":  # game/city-art.mjs lays its cells in any order, so no tone comes back in step
+        half = INNER // 2
+        out *= np.kron(slab_tones(), np.ones((half, half)))[..., None]
+    return out
+
+
+def slab_tones():
+    """8 x 8, evenly spread, so that none stands out."""
+    rng = np.random.RandomState(5)
+    return 1 + SLAB_TONES * (rng.permutation(64).reshape(8, 8) / 31.5 - 1)
+
+
+def cobbles():
+    """SIDE x SIDE x 3: the photo has half a side of its own before it repeats, a cell's worth; bent and each stone in its own tone
+    it takes 4 cells to come back."""
+    n, k = 512, 2  # source px a cell, worked at half of that
+    a = np.asarray(Image.open(ART / "cobble.jpg").convert("RGB"), float)
+    a = a * relief("cobble", 0.6)[..., None]
+    lum = a @ LUMA
+    a -= (low(lum, 96) - lum.mean())[..., None]
+    deep = depth("cobble")
+    full = 4 * n // k
+    rng = np.random.RandomState(3)
+    y, x = np.mgrid[0:full, 0:full]
+    bend = [18 * noise(rng, full, full, 110) for _ in range(2)]
+    sy, sx = (y * k + bend[0]) % 1024, (x * k + bend[1]) % 1024
+    y0, x0 = np.floor(sy).astype(int), np.floor(sx).astype(int)
+    fy, fx = (sy - y0)[..., None], (sx - x0)[..., None]
+    at = lambda b, j, i: b[(y0 + j) % 1024, (x0 + i) % 1024]
+    b = (at(a, 0, 0) * (1 - fx) + at(a, 0, 1) * fx) * (1 - fy) + (at(a, 1, 0) * (1 - fx) + at(a, 1, 1) * fx) * fy
+    stone = at(low(deep, 3), 0, 0) < 9
+    label = np.where(stone, np.arange(full * full).reshape(full, full) + 1, 0)
+    while True:  # each stone takes the highest number in it
+        new = label
+        for axis in (0, 1):
+            for d in (1, -1):
+                new = np.maximum(new, np.roll(new, d, axis))
+        new = np.where(stone, new, 0)
+        if (new == label).all():
+            break
+        label = new
+    tone = 1 + 0.17 * (rng.uniform(-1, 1, full * full + 1)[label])
+    warm = rng.uniform(-1, 1, full * full + 1)[label] * 0.05
+    tone[label == 0], warm[label == 0] = 1, 0
+    b = b * np.dstack([low(tone * (1 + s * warm), 1.2) for s in (1, 0.1, -1)])
+    small = shrink(b, SIDE)
+    colour, mean = np.array((168, 159, 142)), small.mean((0, 1))
+    return colour * (1 + 0.54 * (small / mean - 1))
+
+
+def bus_lane(asphalt):
+    """The same asphalt under worn red paint: the grain comes through, the high stones are bare."""
+    rng = np.random.RandomState(8)
+    grain = (asphalt - asphalt.mean((0, 1))) @ LUMA
+    grain /= grain.std()
+    worn = 0.3 * noise(rng, SIDE, SIDE, 11) + 0.45 * noise(rng, SIDE, SIDE, 2) + 0.85 * grain  # no large spot, or it would show every 4 cells
+    bare = 0.5 * step(worn, 1.1, 2.6)
+    red = np.array(LANE) * (1 + 0.075 * grain + 0.02 * noise(rng, SIDE, SIDE, 7))[..., None]
+    return red * (1 - bare[..., None]) + asphalt * bare[..., None]
+
+
+def surface(name, sigma, colour, contrast, blend, side):
+    """side cells a side of a whole photograph, quiet as piece() makes it."""
+    return piece(name, (0, 0, 1024, 1024), side * INNER, colour, contrast, sigma, blend)[..., :3].astype(float)
+
+
+def joints(a):
+    """A groove round every cell: dark, its lower and right sides in the light."""
+    a = a.copy()
+    for k in range(0, len(a), INNER):
+        for axis in (0, 1):
+            b = np.moveaxis(a, axis, 0)
+            b[k - 1] *= 0.8
+            b[k] *= 0.62
+            b[k + 1] *= 1.12 if axis == 0 else 1.05
+    return a
+
+
+def flags(n):
+    """Reddish sidewalk flags over a cell, in three courses: one of two cells that go beside each other in any order."""
+    a = piece("concrete", (512 * n, 90, 512, 512), INNER, (176, 119, 98), 0.8, 30, True)[..., :3].astype(float)
+    rows = [(0, 38), (38, 75), (75, INNER)]
+    cuts = [[(0, 50, INNER), (0, 26, 78, INNER), (0, 62, INNER)], [(0, 30, 72, INNER), (0, 58, INNER), (0, 40, 84, INNER)]][n]
+    tones = np.random.RandomState(30 + n).permutation(8) / 7 * 0.13 - 0.065
+    k = 0
+    for (y0, y1), xs in zip(rows, cuts):
+        for x0, x1 in zip(xs, xs[1:]):
+            flag = a[y0:y1, x0:x1]
+            flag *= 1 + tones[k]
+            flag[0] *= 0.62  # the joint, and the edge past it in the light
+            flag[:, 0] *= 0.68
+            flag[1] *= 1.12
+            flag[:, 1] *= 1.05
+            flag[-1] *= 0.86
+            k += 1
+    return a
+
+
+def metal(colour):
+    """A painted sheet over a cell: 4 folds, and dust."""
+    rng = np.random.RandomState(21)
+    x = np.arange(INNER) + 0.5
+    t = (x % (INNER / 4)) / (INNER / 4)
+    ridge = 0.13 * (np.exp(-((t - 0.38) / 0.07) ** 2) - 1.25 * np.exp(-((t - 0.62) / 0.08) ** 2)) + 0.03 * (abs(t - 0.5) < 0.12)
+    dust = 0.02 * noise(rng, INNER, INNER, 16) + 0.02 * noise(rng, INNER, INNER, 9, 1.2) + 0.02 * noise(rng, INNER, INNER, 0.7)
+    shade = 1 + dust + ridge
+    grey = np.clip(0.07 + 0.05 * noise(rng, INNER, INNER, 12), 0, 0.2)[..., None]  # the sun has paled it
+    return (np.array(colour) * (1 - grey) + 150 * grey) * shade[..., None]
+
+
+def lay(out, x, y, a):
+    """Cells of a, which tiles, with their gutters, from (x, y)."""
+    side = len(a)
+    for j in range(side // INNER):
+        for i in range(side // INNER):
+            rows, cols = (np.arange(k * INNER - GUT, (k + 1) * INNER + GUT) % side for k in (j, i))
+            cell = out[y + j * CELL:y + (j + 1) * CELL, x + i * CELL:x + (i + 1) * CELL]
+            cell[..., :3] = np.clip(np.rint(a[np.ix_(rows, cols)]), 0, 255)
+            cell[..., 3] = 255
+
+
+def ground():
+    block = 4 * CELL
+    out = np.zeros((2 * block, 4 * block, 4), np.uint8)
+    arts = [texture(*spec) for spec in TEXTURES]
+    for i, a in enumerate(arts + [cobbles(), bus_lane(arts[0])]):
+        lay(out, i % 4 * block, i // 4 * block, a)
+    soil = 1 + 0.015 * noise(np.random.RandomState(9), 2 * INNER, 2 * INNER, 16) + 0.03 * noise(np.random.RandomState(10), 2 * INNER, 2 * INNER, 4)
+    earth = surface("gravel", 9, (160, 126, 87), 0.5, True, 2) * soil[..., None]
+    small = {
+        "court": surface("court", 16, (58, 126, 97), 0.4, True, 2),
+        "cement": joints(surface("concrete", 40, (177, 174, 166), 0.85, True, 2)),
+        "earth": earth, "red": metal((186, 38, 34)), "yellow": metal((226, 178, 40)),
+        "flags0": flags(0), "flags1": flags(1),
+    }
+    for name, (i, j, _) in SMALL.items():
+        lay(out, 2 * block + i * CELL, block + j * CELL, small[name])
+    out[block:, 3 * block:] = marks()
+    return out
+
+
+def filtered_png(a):
+    """With PIL's filters: a photograph takes a third less with them than with cut_cars.png_bytes."""
+    f = BytesIO()
+    Image.fromarray(a).save(f, "PNG", optimize=True)
+    return f.getvalue()
 
 
 def build():
-    out = np.zeros((4 * CELL, 16 * CELL, 4), np.uint8)
-    for block, spec in enumerate(TEXTURES):
-        a = texture(*spec)
-        for j in range(4):
-            for i in range(4):
-                rows, cols = (np.arange(k * INNER - GUT, (k + 1) * INNER + GUT) % SIDE for k in (j, i))
-                x = block * 4 * CELL + i * CELL
-                out[j * CELL:(j + 1) * CELL, x:x + CELL, :3] = a[np.ix_(rows, cols)]
-                out[j * CELL:(j + 1) * CELL, x:x + CELL, 3] = 255
     pieces = [piece(*spec) for spec in PIECES] + [wall(*spec) for spec in WALLS]
     roofs = np.zeros((max(len(p) for p in pieces), sum(len(p) for p in pieces), 4), np.uint8)
     x = 0
     for p in pieces:
         roofs[:len(p), x:x + len(p)] = p
         x += len(p)
-    return {GROUND_PNG: png_bytes(out), ROOFS_PNG: png_bytes(roofs)}
+    return {GROUND_PNG: filtered_png(ground()), ROOFS_PNG: png_bytes(roofs)}
 
 
 def main():

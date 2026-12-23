@@ -5,7 +5,7 @@ const CONSTANTS = {
   TRIANGLES: 4, DEPTH_TEST: 2929, CULL_FACE: 2884, BACK: 1029, CW: 2304, CCW: 2305,
   ARRAY_BUFFER: 34962, ELEMENT_ARRAY_BUFFER: 34963, STATIC_DRAW: 35044, DYNAMIC_DRAW: 35048,
   FLOAT: 5126, UNSIGNED_SHORT: 5123, UNSIGNED_BYTE: 5121, RGBA: 6408,
-  TEXTURE_2D: 3553, TEXTURE0: 33984, TEXTURE_MIN_FILTER: 10241, TEXTURE_MAG_FILTER: 10240,
+  TEXTURE_2D: 3553, TEXTURE0: 33984, TEXTURE1: 33985, TEXTURE_MIN_FILTER: 10241, TEXTURE_MAG_FILTER: 10240,
   TEXTURE_WRAP_S: 10242, TEXTURE_WRAP_T: 10243, CLAMP_TO_EDGE: 33071, NEAREST: 9728, LINEAR: 9729,
   LINEAR_MIPMAP_LINEAR: 9987, COLOR_BUFFER_BIT: 16384, DEPTH_BUFFER_BIT: 256,
   BLEND: 3042, SRC_ALPHA: 770, ONE_MINUS_SRC_ALPHA: 771,
@@ -14,7 +14,7 @@ const CONSTANTS = {
   VERTEX_SHADER: 35633, FRAGMENT_SHADER: 35632, COMPILE_STATUS: 35713, LINK_STATUS: 35714,
 };
 
-const PLAIN = ["shaderSource", "compileShader", "linkProgram", "bindAttribLocation", "uniform1i", "enable", "disable", "cullFace",
+const PLAIN = ["shaderSource", "compileShader", "linkProgram", "bindAttribLocation", "uniform1i", "uniform1f", "enable", "disable", "cullFace",
   "frontFace", "clearColor", "clear", "viewport", "enableVertexAttribArray", "vertexAttribPointer", "activeTexture",
   "texParameteri", "pixelStorei", "generateMipmap", "depthMask", "blendFunc"];
 
@@ -25,7 +25,7 @@ function fakeGL() {
   const rec = (fn, args) => gl.calls.push({ fn, args });
   const check = (fn, o) => { if (o && (o.gen !== gl.gen || !live.has(o))) gl.errors.push(`${fn}: stale ${o.kind} #${o.id}`); };
   const copy = (d) => (ArrayBuffer.isView(d) ? Array.from(d) : d);
-  for (const n of PLAIN) gl[n] = (...a) => { rec(n, a); if (n !== "uniform1i" && a[0] && typeof a[0] === "object") check(n, a[0]); };
+  for (const n of PLAIN) gl[n] = (...a) => { rec(n, a); if (!n.startsWith("uniform1") && a[0] && typeof a[0] === "object") check(n, a[0]); };
   for (const kind of ["Shader", "Program", "Buffer", "Texture", "Framebuffer"]) {
     gl["create" + kind] = (...a) => { rec("create" + kind, a); const o = { kind, id: next++, gen: gl.gen }; live.add(o); return o; };
     gl["delete" + kind] = (o) => { rec("delete" + kind, [o]); live.delete(o); };

@@ -300,7 +300,7 @@ test("the crooked one takes the money and lets him go; both remember it, and who
   const r = w.police.answer("pay");
   assert.deepEqual(r, { free: true, officer: 1, paid: 40000 });
   assert.equal(total(w, [1]), before);
-  assert.equal(w.money.wallet.balance, 140000);
+  assert.equal(w.money.wallet.balance, 160000);
   assert.deepEqual([w.police.state, w.police.heat, w.mine().length, w.police.offer], ["calm", 0, 0, null]);
   assert.deepEqual(w.told.filter(([what]) => what.includes("brib")).map(([what, id]) => `${what} ${id}`).sort(), ["bribed 900", "took_bribe 1"]);
 });

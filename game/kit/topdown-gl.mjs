@@ -18,15 +18,28 @@ const VERT = `attribute vec3 aPos;
 attribute vec2 aUv;
 attribute float aShade;
 uniform mat4 uVP;
+uniform float uGround; // 1 while the city is drawn: a u over 1 is then the ground's texture, at u - 1
 varying vec2 vUv;
 varying float vShade;
-void main() { vUv = aUv; vShade = aShade; gl_Position = uVP * vec4(aPos, 1.0); }`;
+varying float vGround;
+void main() { vGround = uGround * step(1.0, aUv.x); vUv = vec2(aUv.x - vGround, aUv.y); vShade = aShade; gl_Position = uVP * vec4(aPos, 1.0); }`;
 const FRAG = `precision mediump float;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+#define UV highp
+#else
+#define UV mediump
+#endif
 uniform sampler2D uTex;
-varying vec2 vUv;
+uniform sampler2D uGroundTex;
+varying UV vec2 vUv; // 16 bits would tell only half of a 2048 px texture's columns apart
 varying float vShade;
+varying float vGround;
 float bayer(vec2 p) { p = mod(floor(p), 2.0); return 2.0 * abs(p.x - p.y) + p.y; } // 0 to 3
 void main() {
+  if (vShade > 9.0) { // a mark on the ground, premultiplied: 10 and how much of it shows
+    gl_FragColor = texture2D(uGroundTex, vUv) * (vShade - 10.0);
+    return;
+  }
   if (vShade < -9.0) { // a ghost: the atlas, cut as below, then as see-through as -10 - shade
     vec4 g = texture2D(uTex, vUv);
     if (g.a < 0.5) discard;
@@ -47,7 +60,8 @@ void main() {
     gl_FragColor = vec4(0.0, 0.0, 0.0, 0.3);
     return;
   }
-  vec4 c = texture2D(uTex, vUv);
+  vec4 c;
+  if (vGround > 0.5) c = texture2D(uGroundTex, vUv); else c = texture2D(uTex, vUv);
   if (c.a < 0.5) discard;
   if (vShade > 3.5) { // 4 to 5: dissolves, pixel by pixel in 16 steps
     vec2 p = gl_FragCoord.xy / 2.0;
@@ -76,7 +90,7 @@ void main() {
   gl_FragColor = vec4(vColor * mix(pool * pool, cone, vUv.z), 1.0);
 }`;
 
-/** Returns { available, setAtlas, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero, ghost, shadow, ambient,
+/** Returns { available, setAtlas, setGround, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero, ghost, shadow, ambient,
  *  light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
@@ -103,7 +117,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const vis = [], sky = [1, 1, 1];
 
   let gl = null, lost = false;
-  let prog = null, vs = null, fs = null, uVP = null, atlasTex = null, sheetTex = null, peopleTex = null, spriteVB = null, spriteIB = null;
+  let prog = null, vs = null, fs = null, uVP = null, uGround = null, groundTex = null, groundImg = null, atlasTex = null, sheetTex = null, peopleTex = null, spriteVB = null, spriteIB = null;
   let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1;
   let night = null, nightFailed = false; // night: { prog, vs, fs, uVP, vb, tex, fb, w, h }
   const entries = new Map(); // chunk -> { vb, ib, count }
@@ -114,7 +128,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let split = -1; // sprites queued before the frame's first person() or shadow(): ground marks, drawn under them
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
 
-  const out = { available: false, stats, setAtlas, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, ghost, shadow, ambient, light, draw, destroy };
+  const out = { available: false, stats, setAtlas, setGround, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, ghost, shadow, ambient, light, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -147,6 +161,15 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   };
+  // The ground's stays on unit 1, which nothing else uses. Premultiplied, for the marks' soft edges; its cells are small on the
+  // screen from the wheel, where sharper filtering across helps a little.
+  const makeGround = () => {
+    gl.activeTexture(gl.TEXTURE1);
+    groundTex = texture(groundImg, true);
+    const fine = gl.getExtension("EXT_texture_filter_anisotropic");
+    if (fine) gl.texParameterf(gl.TEXTURE_2D, fine.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(2, gl.getParameter(fine.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1));
+    gl.activeTexture(gl.TEXTURE0);
+  };
   const buffer = (target, data, usage) => {
     const b = gl.createBuffer();
     gl.bindBuffer(target, b);
@@ -169,6 +192,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.useProgram(prog); // stays bound: only the light map uses another
     uVP = gl.getUniformLocation(prog, "uVP");
     gl.uniform1i(gl.getUniformLocation(prog, "uTex"), 0);
+    gl.uniform1i(gl.getUniformLocation(prog, "uGroundTex"), 1);
+    uGround = gl.getUniformLocation(prog, "uGround");
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
     // lookDown mirrors the axes: outward faces (CCW around their normal in world space) land clockwise on screen.
@@ -178,6 +203,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     spriteVB = buffer(gl.ARRAY_BUFFER, ghosts.offset + ghosts.data.byteLength, gl.DYNAMIC_DRAW);
     spriteIB = buffer(gl.ELEMENT_ARRAY_BUFFER, spriteIdx, gl.STATIC_DRAW);
     if (atlasImg) atlasTex = texture(atlasImg);
+    if (groundImg) makeGround();
     if (sheetImg) sheetTex = texture(sheetImg);
     if (heroImg) heroTex = texture(heroImg, true);
     if (peopleImg) peopleTex = texture(peopleImg, true, false);
@@ -185,7 +211,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.viewport(0, 0, vw, vh);
     dirty = true;
   };
-  const forget = () => { night = null; nightFailed = false; prog = vs = fs = uVP = atlasTex = sheetTex = peopleTex = heroTex = spriteVB = spriteIB = null; entries.clear(); };
+  const forget = () => { night = null; nightFailed = false; prog = vs = fs = uVP = uGround = groundTex = atlasTex = sheetTex = peopleTex = heroTex = spriteVB = spriteIB = null; entries.clear(); };
   const dropNight = () => {
     if (!night) return;
     gl.deleteFramebuffer(night.fb); gl.deleteTexture(night.tex); gl.deleteBuffer(night.vb);
@@ -196,6 +222,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     dropChunks(); dropNight();
     gl.deleteBuffer(spriteVB); gl.deleteBuffer(spriteIB);
     gl.deleteTexture(atlasTex); gl.deleteTexture(sheetTex);
+    if (groundTex) gl.deleteTexture(groundTex);
     if (peopleTex) gl.deleteTexture(peopleTex);
     if (heroTex) gl.deleteTexture(heroTex);
     gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
@@ -209,6 +236,13 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (!ready()) return;
     gl.deleteTexture(atlasTex);
     atlasTex = texture(img);
+  }
+  /** The ground's own texture: the chunks take it where u is over 1. */
+  function setGround(img) {
+    groundImg = img;
+    if (!ready()) return;
+    if (groundTex) gl.deleteTexture(groundTex);
+    makeGround();
   }
   function setSprites(img, c, r) {
     sheetImg = img; cols = c; rows = r;
@@ -346,6 +380,18 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     elements(batch, 0, count);
     gl.disable(gl.BLEND);
   };
+  // Of the n chunks in view, the soft ones or the others.
+  const drawChunks = (n, soft) => {
+    for (let i = 0; i < n; i++) {
+      const c = vis[i], e = entries.get(c);
+      if (!e || !e.count || !!c.soft !== soft || (c.phase !== undefined && c.phase !== step)) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, e.vb);
+      pointers();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e.ib);
+      gl.drawElements(gl.TRIANGLES, e.count, gl.UNSIGNED_SHORT, 0);
+      stats.drawCalls++; stats.tris += e.count / 3;
+    }
+  };
   const drawSprites = (first, count) => {
     gl.bindTexture(gl.TEXTURE_2D, sheetTex);
     elements(sprites, first, count);
@@ -436,15 +482,18 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
     const n = visibleChunks(chunks, rect, vis);
-    for (let i = 0; i < n; i++) {
-      const e = entries.get(vis[i]);
-      if (!e || !e.count || (vis[i].phase !== undefined && vis[i].phase !== step)) continue;
-      gl.bindBuffer(gl.ARRAY_BUFFER, e.vb);
-      pointers();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e.ib);
-      gl.drawElements(gl.TRIANGLES, e.count, gl.UNSIGNED_SHORT, 0);
-      stats.drawCalls++; stats.tris += e.count / 3;
+    let soft = false;
+    for (let i = 0; i < n; i++) if (vis[i].soft) soft = true;
+    gl.uniform1f(uGround, 1);
+    drawChunks(n, false);
+    if (soft) { // the marks on the ground: blended over it, behind whatever stands on it
+      gl.depthMask(false);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      drawChunks(n, true);
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
     }
+    gl.uniform1f(uGround, 0);
     if (queued) send(sprites, queued);
     // From here on the city hides what is behind it, but nothing writes depth: among themselves the queue order rules (people: far ones first).
     if (written) gl.depthMask(false);
