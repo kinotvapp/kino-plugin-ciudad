@@ -482,8 +482,8 @@
     },
     {
       "path": "game/stations.mjs",
-      "bytes": 7921,
-      "sha256": "9d1d368661ee462e7bea28d8b4045efb5a391247a3e18794cc4785abb97ad056"
+      "bytes": 8257,
+      "sha256": "7b5e6157cde9fd80cd2897b897802e32800d73e4ac4a72ea9fba0bf51b25aebf"
     },
     {
       "path": "game/street-pill.mjs",

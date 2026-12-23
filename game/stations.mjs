@@ -15,13 +15,15 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
   // 56: a short name then goes where the green plates leave a gap, as the atlas has hardly any room left
   // A name as wide as the hall, letter by letter out of flat strips: the sign atlas has no room for it.
   const letters = (name, cx, cy, z, dot = DOT, ground = redDark) => {
-    const rows = [...name.toUpperCase().normalize("NFC")].map(glyph), W = rows.reduce((n, g) => n + (g ? 6 : 4), -1) * dot, y = cy - 3.5 * dot;
-    flat(cx - W / 2 - 8, y - 7, cx + W / 2 + 8, y + 7 * dot + 7, z, ivory);
-    flat(cx - W / 2 - 6, y - 5, cx + W / 2 + 6, y + 7 * dot + 5, z + 0.3, ground);
+    // An accent stands above its letter, which keeps its size: the small plates' font squeezes both into seven rows.
+    const all = [...name.toUpperCase().normalize("NFC")].map((ch) => { const [base, mark] = ch.normalize("NFD"), g = glyph(base); return g && (mark ? glyph(ch).slice(0, 2) + "0" + g : "000" + g); });
+    const W = all.reduce((n, g) => n + (g ? 6 : 4), -1) * dot, y = cy - 3.5 * dot, up = all.some((g) => g && !g.startsWith("000")) ? 3 * dot : 0;
+    flat(cx - W / 2 - 8, y - up - 7, cx + W / 2 + 8, y + 7 * dot + 7, z, ivory);
+    flat(cx - W / 2 - 6, y - up - 5, cx + W / 2 + 6, y + 7 * dot + 5, z + 0.3, ground);
     let x = cx - W / 2;
-    for (const g of rows) {
-      if (g) for (let j = 0; j < 7; j++) for (let i = 0, from = -1, bits = parseInt(g[j], 32); i <= 5; i++) {
-        if (i < 5 && bits & (16 >> i)) { if (from < 0) from = i; } else if (from >= 0) { flat(x + from * dot, y + j * dot, x + i * dot, y + (j + 1) * dot, z + 0.6, ivory); from = -1; }
+    for (const g of all) {
+      if (g) for (let j = 0; j < 10; j++) for (let i = 0, from = -1, bits = parseInt(g[j], 32); i <= 5; i++) {
+        if (i < 5 && bits & (16 >> i)) { if (from < 0) from = i; } else if (from >= 0) { flat(x + from * dot, y + (j - 3) * dot, x + i * dot, y + (j - 2) * dot, z + 0.6, ivory); from = -1; }
       }
       x += (g ? 6 : 4) * dot;
     }
