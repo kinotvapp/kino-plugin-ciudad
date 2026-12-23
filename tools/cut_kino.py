@@ -28,7 +28,8 @@ CELL, COLS, ROWS = 128, 16, 8
 FINE = 4  # the cells are drawn so much finer, then shrunk
 MARGIN = 2  # px of a cell that stay empty on every side
 FEET = 113  # the row under his soles as he stands; main.js HERO_FEET
-STAND = 166  # his height, in px of the walking drawings
+UNIT = 198.4  # px a cell of the walking drawings is taken to be high, whatever it is
+STAND = 166  # his height, in those px
 ZOOM = 0.6  # px of a cell a px of the walking drawings is: as large as the highest and the widest pose allow
 NECK = 42  # px of the walking drawings under the top of his head that are never drawn out or in
 BREATH = {0: 0, 14: 0.7, 15: 1.4}  # px his chest is higher, by column
@@ -38,7 +39,7 @@ RUN_ROW, RUN_STEPS = 5, 8
 RUN_CELLS = len(VIEWS) * RUN_STEPS
 SHEETS = {"walk": 8, "run": 8, "poses": 6}  # drawings in a row
 # The drawings of each view's row, from 1, in the order of the steps; -n: drawing n mirrored, which gives the other leg.
-WALK = [(1, 2, -7, 3, 5, 8, 7, -3), (1, 2, 3, 4, 5, 6, 7, 3)] + [(1, 2, 3, 4, 5, 6, 7, 8)] * 3
+WALK = [(1, 2, 3, 4, 5, 6, 7, 8)] * 5
 RUN = [(1, 2, 3, 8, 5, 6, -3, 4), (1, 2, 3, 5, 6, 4, 7, 8), (8, 1, 2, 7, 3, 5, 6, 2), (8, 1, 2, 7, 3, 5, 6, 2), (-5, -1, -6, -8, 5, 1, 6, 8)]  # the near arm swings back, through and forward, and back again
 
 
@@ -62,7 +63,23 @@ def figures(name, cols, rows):
     a = np.asarray(im).astype(np.float32)
     a = np.dstack([a[..., :3] * (a[..., 3:] / 255), a[..., 3]])
     w, h = im.width / cols, im.height / rows
-    return [a[round(r * h):round((r + 1) * h), round(c * w):round((c + 1) * w)] for r in range(rows) for c in range(cols)]
+    return [whole_figure(a, *(round(q) for q in (r * h, (r + 1) * h, c * w, (c + 1) * w))) for r in range(rows) for c in range(cols)]
+
+
+def whole_figure(a, y0, y1, x0, x1, more=30):
+    """The figure of a cell of the drawing a: where it, or its neighbour, goes over the line between them, all of it and nothing
+    of the other."""
+    g = a[y0:y1, x0:x1]
+    solid = g[..., 3] >= 8
+    if not (solid[0].any() or solid[-1].any() or solid[:, 0].any() or solid[:, -1].any()):
+        return g
+    import dye_kino  # which takes this module's moves
+    top, left = max(0, y0 - more), max(0, x0 - more)
+    wide = a[top:y1 + more, left:x1 + more].copy()
+    inside = lambda piece: sum(y0 - top <= y < y1 - top and x0 - left <= x < x1 - left for y, x in piece)
+    own = dye_kino.filled(wide[..., 3] >= 8, max(dye_kino.pieces(wide[..., 3] >= 8), key=inside))
+    wide[~own] = 0
+    return wide
 
 
 @lru_cache(maxsize=None)
@@ -87,10 +104,12 @@ def parts(g):
 
 
 def measure(g):
-    """(the size of his head, the top of it, x of its middle, x of the middle of his trunk)."""
+    """(how wide his head is, the top of it, x of its middle, x of the middle of his trunk). Its width: how much of his hair shows
+    depends on how high the camera was."""
     head, shirt = parts(g)
-    x = np.mean([x for _, x in head]) + 0.5
-    return len(head) ** 0.5, min(y for y, _ in head), x, (x + shirt) / 2
+    xs = [x for _, x in head]
+    x = np.mean(xs) + 0.5
+    return np.subtract(*np.percentile(xs, (98, 2))), min(y for y, _ in head), x, (x + shirt) / 2
 
 
 def draw(g, k, x0, y0, out_of=1.0, lift=0.0):
@@ -135,9 +154,10 @@ def guide():
     """The sheet, in the marker colours (float RGBA, ROWS x COLS cells)."""
     out = np.zeros((ROWS * CELL, COLS * CELL, 4))
     walk, run, poses = sheet("walk"), sheet("run"), sheet("poses")
+    high = Image.open(ART / "kino-walk.png").height / len(VIEWS)
     for v in range(len(VIEWS)):
         seen = {name: [measure(g) for g in rows[v]] for name, rows in (("walk", walk), ("run", run), ("poses", poses))}
-        head = np.median([m[0] for m in seen["walk"]])
+        head = np.median([m[0] for m in seen["walk"]]) * UNIT / high
 
         def fit(name, figs, count):
             """Of a row of drawings: its scale, how much its bodies are drawn out, and how far its heads are from its trunks."""
@@ -163,7 +183,8 @@ def guide():
             cell_of(out, v, 8 + n)[:] = draw(g, k, whole(g, k, seen["poses"][n][3]), top, out_of)
         g = poses[v][5]  # down: the middle of him where he stood, what is lowest of him on the line of his soles
         (left, right), low = span(g, 1), extent(g)[1]
-        cell_of(out, v, 13)[:] = draw(g, k, (left + right) / 2, low - STAND / k)
+        flat = min(k, (CELL - 2 * MARGIN - 1) / ZOOM / (right - left))  # his legs stretched out have to fit
+        cell_of(out, v, 13)[:] = draw(g, flat, (left + right) / 2, low - STAND / flat)
         for i in range(RUN_STEPS):
             q = v * RUN_STEPS + i
             cell_of(out, v, 1 + i)[:] = stepping("walk", walk[v], WALK[v][i])

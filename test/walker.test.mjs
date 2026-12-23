@@ -60,12 +60,12 @@ test("diagonal speed equals straight speed; frames cycle 1-8", () => {
   assert.deepEqual([...seen].sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
 });
 
-test("a walking cycle takes 500 ms", () => {
+test("a walking cycle takes 571 ms", () => {
   const w = createWalker(), seen = [];
   for (let t = 0; t < 990; t += 10) seen.push(w.update(1, 0, 0.4, 10).frame);
   const starts = seen.flatMap((f, i) => (f === 1 && seen[i - 1] !== 1 ? [i * 10] : []));
   assert.equal(starts.length, 2);
-  assert.ok(Math.abs(starts[1] - starts[0] - 500) <= 10, `${starts}`);
+  assert.ok(Math.abs(starts[1] - starts[0] - 571) <= 10, `${starts}`);
 });
 
 // Collision (sliding, corners, tunnelling) is tested with the walker in collide.test.mjs.
@@ -131,7 +131,7 @@ test("letting go stops him at once and he sets off walking at once, chased or no
   assert.equal(c.update(1, 0, 1, RAMP_MS, true).vx, 120);
 });
 
-test("the step goes on across the change, a run cycle of 8 steps in 400 ms", () => {
+test("the step goes on across the change, a run cycle of 8 steps in 500 ms", () => {
   const { w, s: first } = held(1500);
   let last = first.frame;
   for (let t = 0; t < 1500; t += 10) {
@@ -143,7 +143,7 @@ test("the step goes on across the change, a run cycle of 8 steps in 400 ms", () 
   for (let t = 0; t < 790; t += 10) seen.push(w.update(1, 0, 1, 10).frame);
   const starts = seen.flatMap((f, i) => (f === 1 && i && seen[i - 1] !== 1 ? [i * 10] : []));
   assert.equal(starts.length, 2);
-  assert.ok(Math.abs(starts[1] - starts[0] - 400) <= 10, `${starts}`);
+  assert.ok(Math.abs(starts[1] - starts[0] - 500) <= 10, `${starts}`);
 });
 
 test("at 16 ms and at 33 ms a frame he gets as far", () => {
