@@ -24,7 +24,7 @@ import { houseScene, postBases, roofDetails } from "./houses.mjs";
 import { createCanopy } from "./canopy.mjs";
 import { createBehind } from "./behind.mjs";
 import { PROPS } from "./props.mjs";
-import { createWalker, dirIndex } from "./walker.mjs";
+import { createWalker, dirIndex, restOf } from "./walker.mjs";
 import { solidGrid, withRects, moveBox, boxSolid, isSolidCell, touchesSolid, coverOf } from "./collide.mjs";
 import { createScaler } from "./res-scale.mjs";
 import { buildLanes, busways, laneCells, laneRoad } from "./lanes.mjs";
@@ -200,7 +200,7 @@ const play = (() => {
   // Hits: knockback velocity decays to zero over KNOCK_MS; the shake offsets the camera, not Kino.
   const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
   let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, face = null;
-  const sounds = createSoundEvents({ tile: TILE });
+  const sounds = createSoundEvents({ tile: TILE }), rest = { frame: 0, sway: 0 };
   // Mutated in place: Kino at his centre, what the camera shows and where people live.
   const waiting = []; // at the stops
   const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false, alive: true, dir: 0 };
@@ -994,8 +994,11 @@ const play = (() => {
     const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : city.purse.bending ? POSE.GUARD : fight.pose, dir = state.dir;
     const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
     const jab = fight.jab; // only his drawing: what hides him is asked where he stands
-    gl.hero(x + DX[dir] * jab, y + DY[dir] * jab, 12, size, size, pose === POSE.NONE ? state.frame : FIGHT_COL[pose], dir, shade,
-      city.under(x, y, size) ? y - size / 2 : city.behind(x, y, cam.x + shake.offsetX, cam.y + shake.offsetY - lift, camZ), pose === POSE.DOWN || city.dip.sinking);
+    // In a fight he neither breathes nor sways, between blows either.
+    const calm = pose === POSE.NONE && !city.dip.sinking && !fight.foe && !fight.busy;
+    const { frame, sway } = restOf(calm ? state.still : 0, rest);
+    gl.hero(x + DX[dir] * jab, y + DY[dir] * jab, 12, size, size, pose === POSE.NONE ? state.frame || frame : FIGHT_COL[pose], dir, shade,
+      city.under(x, y, size) ? y - size / 2 : city.behind(x, y, cam.x + shake.offsetX, cam.y + shake.offsetY - lift, camZ), pose === POSE.DOWN || city.dip.sinking, sway);
   }
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.
   // cell: its drawing, if it is to be another (Kino on the motorbike).

@@ -467,19 +467,25 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   }
   // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him,
   // but for what is south of the ground line `cut`: that stands as the people do, behind what the depth buffer holds, and
-  // shows faintly through it. lies: no shadow of his.
-  function putHero(x, y, z, w, h, col, row, shade = 1, cut = Infinity, lies = false) {
+  // shows faintly through it. lies: no shadow of his. sway: how far aside his head is, of h; his feet stay.
+  function putHero(x, y, z, w, h, col, row, shade = 1, cut = Infinity, lies = false, sway = 0) {
     hero.n = 0; heroDeep = 0; heroLies = lies;
     late = sprites.n; latePeople = people.n;
     if (split < 0) split = 0; // no ground marks: what comes after him must not make any of what came before
     const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, u0 = col / heroCols, v0 = row / heroRows, u1 = (col + 1) / heroCols, v1 = (row + 1) / heroRows;
-    if (cut >= y1) { face(hero, x0, x1, y0, y1, z, z, u0, v0, u1, v1, -2 - shade); return; }
+    if (cut >= y1) { face(hero, x0, x1, y0, y1, z, z, u0, v0, u1, v1, -2 - shade); if (sway) lean(y1, h, sway); return; }
     // The heights of person() with main.js's lean. The part above the line stays at the line's: no gap between the two.
     const at = Math.max(cut, y0), t = (at - y0) / h, zc = 16 - 12 * t, vc = v0 + (v1 - v0) * t;
     if (at > y0) face(hero, x0, x1, y0, at, zc, zc, u0, v0, u1, vc, -2 - shade);
     face(hero, x0, x1, at, y1, zc, 4, u0, vc, u1, v1, -6 - shade);
     face(hero, x0, x1, at, y1, zc, 4, u0, vc, u1, v1, -2 - shade);
     heroDeep = 1;
+    if (sway) lean(y1, h, sway);
+  }
+  // The hero's corners go aside by their height over his feet, a twelfth of the picture above its foot.
+  function lean(y1, h, sway) {
+    const b = hero.data, foot = y1 - h / 12;
+    for (let o = 0; o < hero.n * SPRITE_FLOATS; o += SPRITE_FLOATS / 4) b[o] += sway * (foot - b[o + 1]);
   }
   // A piece of the atlas drawn over everything queued, the hero too, alpha see-through: a leaning quad as the city's, z0 at
   // y0 and z1 at y1. Depth tested against the city, so what covers it there still does.

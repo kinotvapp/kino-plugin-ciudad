@@ -277,8 +277,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 44984,
-      "sha256": "76c81a21e24fff2359ecc8bf89879ee7b4684dc83fb376d9b35960e067b71f49"
+      "bytes": 45401,
+      "sha256": "fd69733ea5ca50e9954a7d3c7e0b6b1b2f8d0d1b061bd572aefa883ad5cf6bc8"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -317,8 +317,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 85509,
-      "sha256": "574c8227d4ec57858613eba4b45fe21ce1135e4c3aabe7c418253c9907da5c9b"
+      "bytes": 85786,
+      "sha256": "c948325f3779527e86a273c37a2e3255ad7667f2d5415560275021b253ed8dae"
     },
     {
       "path": "game/memory.mjs",
@@ -527,8 +527,8 @@
     },
     {
       "path": "game/sprites/kino.webp",
-      "bytes": 662000,
-      "sha256": "7437bcc000cfde66776673218a554e57bc10775c4b12a46623dc28df3963acb8"
+      "bytes": 749498,
+      "sha256": "30440fa2e5d161d3c8c389aa4ae9ce8f8fc975af3561502daecb7d35179e084e"
     },
     {
       "path": "game/sprites/people-dye.webp",
@@ -662,8 +662,8 @@
     },
     {
       "path": "game/walker.mjs",
-      "bytes": 1616,
-      "sha256": "d4f5b729312ff34cbf40461f7212bdc3d640d507d82d16360d1bac94ddb7e2b0"
+      "bytes": 2399,
+      "sha256": "0cfe313fdc0059b5d1e1c155ad45d1ab8ddb8ee3c15ffa5cb5fbcc0d1d2750f3"
     },
     {
       "path": "game/water.mjs",

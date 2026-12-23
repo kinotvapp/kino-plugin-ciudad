@@ -137,6 +137,23 @@ test("a fight: the blow lands, he stands still while he throws it, and the bar s
   assert.ok(centre().y < low.y && bars.at(-1) > barOver(low), "below him: the bar goes under their feet");
 });
 
+test("with a foe on guard he neither breathes nor sways; alone he does both", () => {
+  const p = faceOff(-16, 0);
+  city.fight.punch();
+  assert.ok(until(() => city.fight.foe === p && !city.fight.busy, 120), "no foe");
+  const { gl } = __g, { hero } = gl, drawn = [];
+  gl.hero = (...a) => { drawn.push({ col: a[5], sway: a[10] }); hero(...a); };
+  let guarded = 0;
+  for (let n = 0; n < 150 && city.fight.foe; n++) { step(); guarded++; }
+  assert.ok(guarded > 60, `the foe left after ${guarded} steps`);
+  assert.ok(drawn.length > 60 && drawn.every((d) => d.col < 14 && d.sway === 0), "breathing or swaying in a fight");
+  city.fight.reset();
+  drawn.length = 0;
+  step(250);
+  gl.hero = hero;
+  assert.ok(drawn.some((d) => d.col >= 14) && drawn.some((d) => d.sway !== 0), "not breathing at rest");
+});
+
 test("a car that reaches him right after a foe's blow hurts him", () => {
   step(150);
   assert.ok(until(() => !health.invulnerable, 300));

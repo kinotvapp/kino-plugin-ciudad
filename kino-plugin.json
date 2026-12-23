@@ -1,7 +1,7 @@
 {
   "id": "kino-ciudad",
   "name": "Kino Ciudad",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "apiVersion": 41,
   "entry": "plugin.js",
   "description": "Experimento: Kino pasea por una ciudad vista desde arriba.",
@@ -24,7 +24,7 @@
       "index": {
         "path": "kino-files.json",
         "bytes": 20694,
-        "sha256": "9e0dd82847036eaf49a6dc11e74eadb084ca1402f75e9b6af018d57cad2b646c"
+        "sha256": "9998e3ae9c1fc895191fd8bae64cadd5b21260d3a5b01b6296cd8011fe97c7aa"
       }
     }
   },

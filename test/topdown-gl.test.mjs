@@ -700,6 +700,17 @@ test("the hero: one quad of his own texture, drawn after everything, blended and
   assert.ok(!passes(gl, m).draws.some((d) => d.tex === last.tex), "drawn again without being asked");
 });
 
+test("the hero at rest: his head aside, his feet where they were, cut by a line or not", () => {
+  const { gl, td } = peopleSetup();
+  td.setHero({ width: 2048, height: 1024 }, 16, 8);
+  const quads = (...more) => { td.hero(1024, 1024, 12, 32, 32, 0, 0, 1, ...more); const m = gl.mark(); td.draw(); return gl.since(m, "bufferSubData").at(-1).args[2].slice(); };
+  const [a, b] = [quads(), quads(Infinity, false, 0.02)];
+  assert.ok(Math.abs(b[0] - a[0] - 0.02 * (32 - 32 / 12)) < 1e-3 && b[1] === a[1], "the top");
+  assert.ok(Math.abs(b[12] - a[12]) < 0.06 && b[13] === a[13], "the feet");
+  const cut = quads(1030, false, 0.02);
+  assert.ok(Math.abs(cut[12] - cut[18 + 6 + 6]) < 1e-4 || Math.abs(cut[12] - cut[24 + 6]) < 1e-4, "the two parts meet");
+});
+
 test("the hero's texture comes back after a context loss", () => {
   const { canvas, gl, td } = setup();
   const img = { width: 2048, height: 1024 };

@@ -361,16 +361,15 @@ const median = (v) => [...v].sort((a, b) => a - b)[v.length >> 1];
 const steps = (dir) => STEPS.map((f) => measure(dir, f));
 const spread = (v) => Math.max(...v) - Math.min(...v);
 
-test("kino.png: 2048x1024 for mipmaps, 14 cells a direction, his edges soft and nothing past them", () => {
+test("kino.png: 2048x1024 for mipmaps, 16 cells a direction, his edges soft", () => {
   assert.deepEqual([kino.w, kino.h], [2048, 1024]);
   let soft = 0;
   for (let y = 0; y < 1024; y++) for (let x = 0; x < 2048; x++) {
     const a = kino.at(x, y);
-    if (x >= 14 * 128) assert.equal(a, 0, `drawn at ${x}, ${y}`);
-    else if (a > 0 && a < 255) soft++;
+    if (a > 0 && a < 255) soft++;
   }
   assert.ok(soft > 10000, `${soft} soft pixels: cut with a hard edge`);
-  for (let dir = 0; dir < 8; dir++) for (let col = 0; col < 14; col++) {
+  for (let dir = 0; dir < 8; dir++) for (let col = 0; col < 16; col++) {
     const c = measure(dir, col);
     assert.ok(c.bottom > 0, `dir ${dir} column ${col} is empty`);
     assert.ok(c.left >= 2 && c.right <= 126 && c.top >= 2 && c.bottom <= 126, `dir ${dir} column ${col} touches a border`);
@@ -423,7 +422,7 @@ test("Kino keeps his feet where they were when he fights", () => {
 });
 
 test("west is east mirrored, so a blow to the west lands on the west", () => {
-  for (const [east, west] of [[1, 7], [2, 6], [3, 5]]) for (let col = 0; col < 14; col++) {
+  for (const [east, west] of [[1, 7], [2, 6], [3, 5]]) for (let col = 0; col < 16; col++) {
     for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
       assert.equal(kino.at(col * 128 + x, west * 128 + y), kino.at(col * 128 + 127 - x, east * 128 + y), `dir ${west} column ${col}`);
     }
