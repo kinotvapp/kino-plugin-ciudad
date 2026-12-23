@@ -3,7 +3,8 @@
 
 tools/kino/walk-art.png: rows s, e, ne, n, se of 8 figures. poses-art.png: rows s, se, e, ne, n of 15 (1 standing, 10 guard,
 11 punch, 12 kick, 13 other kick, 14 hurt, 15 down) and, below, Kino on the motorbike (cut_cars.py). extra-art.png: punch s,
-guard ne, punch ne, punch n; below, figure 2 is a step for e. West is east mirrored.
+guard ne, punch ne, punch n; below, figure 2 is a step for e. front-art.png (on green): standing and four steps, twice, from the
+front, and the same three quarters: his head up, instead of walk-art's rows s and se. West is east mirrored.
 
 Usage: python tools/cut_kino.py [--check]
 """
@@ -31,6 +32,11 @@ FIGHT = {"s": ("B10", "X1", "B13", "B14", "B15"), "se": ("B10", "B11", "B12", "B
 WALK_K = 224 / 285
 POSE_K = WALK_K * 278 / 228 * 1.04
 EXTRA_K = WALK_K * 285 / 670
+FRONT_ROWS = {"s": 0, "se": 2}  # of front-art's 5 x 4 cells: that row and the next, in walking order
+# front-art was seen from lower down than the others: from above, what is nearer the eye is larger. How large his head and his feet.
+NEAR, AWAY = 1.36, 0.85
+SHORT = 0.92  # and his height, for his width
+TALL = 111  # px of a standing figure
 BIG_HEAD = 1.22  # the standing figures of poses-art have smaller heads than the walking ones
 
 
@@ -91,6 +97,75 @@ def big_head(g):
     out.alpha_composite(g.crop((0, neck, g.width, g.height)), (20, neck + up))
     out.alpha_composite(big, (round(20 + x - x * BIG_HEAD), 0))
     return out.crop(bbox(out))
+
+
+def front_figures():
+    """front-art's figures, cut from the green, each in its whole cell: {direction: standing and 8 steps}."""
+    a = np.asarray(Image.open(ART / "front-art.png").convert("RGB")).astype(float)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    over = g - np.maximum(r, b)  # 255 on the green, about 0 on him
+    alpha = np.clip(1 - (over - 20) / 150, 0, 1)
+    a[..., 1] = np.minimum(g, (r + b) / 2 + 4)  # skin has less than that; at the edges it is the green's
+    a[..., :3] = np.where(alpha[..., None] > 0.02, a, 0)
+    im = Image.fromarray(np.dstack([a, alpha * 255]).round().astype(np.uint8), "RGBA")
+    w, h = im.width / 5, im.height / 4
+    cell = lambda row, c: im.crop((round(c * w), round(row * h), round((c + 1) * w), round((row + 1) * h)))
+    return {d: [cell(row, 0)] + [cell(row + k // 4, 1 + k % 4) for k in range(8)] for d, row in FRONT_ROWS.items()}
+
+
+def seen_from_above(g, top, tall, k, x0):
+    """g at k with its lines from head to feet scaled from NEAR to AWAY, both ways, about x0, and wider by 1 / SHORT; `tall` px from `top` make TALL."""
+    n = 2000
+    v = np.linspace(0, 1.1, n)  # down the figure
+    s = NEAR + (AWAY - NEAR) * v
+    y = np.concatenate([[0], np.cumsum((s[1:] + s[:-1]) / 2 * (v[1] - v[0]))]) * tall * k
+    rows = np.arange(CELL * 4) / 4  # four times as fine, then shrunk: the edges stay soft
+    at = np.interp(rows, y, v)
+    ys = top + at * tall
+    xs = x0 + (np.arange(CELL * 4) / 4 - CELL / 2)[None, :] / (k / SHORT * (NEAR + (AWAY - NEAR) * at))[:, None]
+    a = np.asarray(g).astype(float)
+    a[..., :3] *= a[..., 3:] / 255
+    ys = np.repeat(ys[:, None], CELL * 4, 1)
+    i, j = np.clip(np.floor(ys).astype(int), 0, g.height - 2), np.clip(np.floor(xs).astype(int), 0, g.width - 2)
+    fy, fx = np.clip(ys - i, 0, 1)[..., None], np.clip(xs - j, 0, 1)[..., None]
+    out = (a[i, j] * (1 - fx) + a[i, j + 1] * fx) * (1 - fy) + (a[i + 1, j] * (1 - fx) + a[i + 1, j + 1] * fx) * fy
+    out[(rows > y[-1]) | (ys[:, 0] >= g.height - 1)] = 0
+    out = out.reshape(CELL, 4, CELL, 4, 4).mean((1, 3))
+    alpha = out[..., 3:]
+    out[..., :3] = np.where(alpha > 0, out[..., :3] * 255 / np.maximum(alpha, 1e-6), 0)
+    out[alpha[..., 0] < 8] = 0
+    return Image.fromarray(np.clip(out.round(), 0, 255).astype(np.uint8), "RGBA")
+
+
+def cloth(cells):
+    """The mean colours of the shirt and of the jeans of these cells."""
+    a = np.stack([np.asarray(c) for c in cells]).astype(float)
+    grey = (a[..., 3] > 250) & (a[..., :3].max(-1) < 125) & (a[..., :3].max(-1) - a[..., :3].min(-1) < 45)
+    return [a[:, y0:y1][grey[:, y0:y1]][:, :3].mean(0) for y0, y1 in ((40, 58), (74, 100))]
+
+
+def front_cells(like):
+    """The front and three quarters cells, their clothes in the colours of `like`'s (the other directions)."""
+    out = {}
+    for d, art in front_figures().items():
+        boxes = [bbox(g) for g in art]
+        top, tall = boxes[0][1], boxes[0][3] - boxes[0][1]
+        k = TALL / (tall * (NEAR + AWAY) / 2)
+        cells = [seen_from_above(g, b[1], tall, k, (head_x(g.crop((0, b[1], g.width, b[3]))) + torso_x(g.crop((0, b[1], g.width, b[3])))) / 2) for g, b in zip(art, boxes)]
+        cells = [c.transform((CELL, CELL), Image.AFFINE, (1, 0, 0, 0, 1, TALL - FEET)) for c in cells]
+        shirt, jeans = (np.array(b) / a for a, b in zip(cloth(cells), like))
+        belt = np.clip((np.arange(CELL) - 63) / 4, 0, 1)[:, None, None]
+        gain = shirt * (1 - belt) + jeans * belt
+        done = []
+        for c in cells:
+            a = np.asarray(c).astype(float)
+            rgb, high = a[..., :3], a[..., :3].max(-1)
+            is_cloth = np.clip((130 - high) / 25, 0, 1) * np.clip((55 - (high - rgb.min(-1))) / 15, 0, 1)
+            is_cloth[:33] = 0  # his hair
+            a[..., :3] = np.clip(rgb * (1 + (gain - 1) * is_cloth[..., None]), 0, 255)
+            done.append(Image.fromarray(a.round().astype(np.uint8), "RGBA"))
+        out[d] = done
+    return out
 
 
 def blank():
@@ -161,6 +236,7 @@ def build():
     poses = figures("poses-art.png", [15] * 5 + [1])
     extra = figures("extra-art.png", [4, 4])
     cells = walk_cells(walk, poses, extra)
+    cells |= front_cells(cloth(cells["e"] + cells["ne"] + cells["n"]))
     fights = {d: fight_cells(d, cells[d][0], poses, extra) for d in STEPS}
     for d, other in MIRRORED.items():
         cells[d] = [c.transpose(Image.FLIP_LEFT_RIGHT) for c in cells[other]]

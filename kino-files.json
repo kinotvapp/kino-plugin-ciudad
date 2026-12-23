@@ -512,8 +512,8 @@
     },
     {
       "path": "game/sprites/kino.webp",
-      "bytes": 663728,
-      "sha256": "c9ca64a9bc81a4a25c946afb922909091bf410ae75597e030f909fa04f92643f"
+      "bytes": 662000,
+      "sha256": "7437bcc000cfde66776673218a554e57bc10775c4b12a46623dc28df3963acb8"
     },
     {
       "path": "game/sprites/people-dye.webp",
