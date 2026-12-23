@@ -760,7 +760,7 @@ test("each stall is attended by turns through its hours, never by both; whoever 
       if (turn === "two" || attended) { share[turn][0] += attended; share[turn][1] += close - open; }
     }
   }
-  assert.equal(stalls.length, 40);
+  assert.equal(stalls.length, 43);
   for (const [turn, [done, of]] of Object.entries(share)) assert.ok(!of || done / of >= 0.95, `${turn}: ${(done / of * 100).toFixed(1)} %`);
 });
 
