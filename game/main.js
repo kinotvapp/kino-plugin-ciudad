@@ -20,7 +20,7 @@ import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
 import { coversOf, settlePosts } from "./posts.mjs";
 import { cinemaScene } from "./cinema.mjs";
-import { houseScene, postBases } from "./houses.mjs";
+import { houseScene, postBases, roofDetails } from "./houses.mjs";
 import { createCanopy } from "./canopy.mjs";
 import { createBehind } from "./behind.mjs";
 import { PROPS } from "./props.mjs";
@@ -282,7 +282,7 @@ const play = (() => {
       stops: signals.junctions.flatMap((J) => J.approaches.flatMap((a) => a.stopNodes.map((i) => lanes.nodes[i]))) });
     const behind = createBehind([...shops, ...barrio.boxes, ...cinema.boxes, ...barrio.gables], (c, r) => map.tileAt("buildings", c, r)?.properties.floors ?? 0, { tile: TILE, floorH: FLOOR_H });
     const mesh = {
-      cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
+      cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: { ...atlas.props, ...roofDetails(PROPS, atlas.props.metal) },
       boxes: [...shops, ...barrio.boxes, ...stations.boxes, ...cinema.boxes], gables: barrio.gables, decals: barrio.decals.concat(stations.decals, cinema.decals, marks), groundShade,
       groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? atlas.groundAt(g.id, c, r) : null; },
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r), ...cinema.cells.get(`${c},${r}`) }; },

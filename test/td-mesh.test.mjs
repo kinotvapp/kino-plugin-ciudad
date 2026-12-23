@@ -8,8 +8,8 @@ const T = 32, F = 16, PH = 3, PW = 2;
 const GROUND = { u0: 0, v0: 0, u1: 0.1, v1: 0.1 }, ROOF = { u0: 0.2, v0: 0, u1: 0.3, v1: 0.1 }, WALL = { u0: 0.375, v0: 0.25, u1: 0.5, v1: 0.375 };
 const TRIM = { u0: 0.5, v0: 0.5, u1: 0.625, v1: 0.625 };
 const PROPS = {
-  metal: { u0: 0.75, v0: 0, u1: 0.8125, v1: 0.0625 }, tank: { u0: 0.75, v0: 0.125, u1: 0.8125, v1: 0.1875 },
-  glass: { u0: 0.75, v0: 0.25, u1: 0.8125, v1: 0.3125 }, dark: { u0: 0.75, v0: 0.375, u1: 0.8125, v1: 0.4375 },
+  aircon: { u0: 0.75, v0: 0, u1: 0.8125, v1: 0.0625 }, tank: { u0: 0.75, v0: 0.125, u1: 0.8125, v1: 0.1875 },
+  skylight: { u0: 0.75, v0: 0.25, u1: 0.8125, v1: 0.3125 }, yagi: { u0: 0.75, v0: 0.375, u1: 0.8125, v1: 0.4375 },
 };
 const PROP_RECTS = Object.values(PROPS);
 
@@ -34,6 +34,7 @@ const isRoof = (v, i) => inRect(ROOF, v[i + 3], v[i + 4]);
 const isGround = (v, i) => inRect(GROUND, v[i + 3], v[i + 4]);
 const isParapet = (v, i) => inRect(TRIM, v[i + 3], v[i + 4]);
 const isProp = (v, i) => PROP_RECTS.some((R) => inRect(R, v[i + 3], v[i + 4]));
+const isFlatCut = (v, i) => inRect(PROPS.yagi, v[i + 3], v[i + 4]);
 const isCap = (v, i) => isParapet(v, i) && flatQuad(v, i);
 const only = (c0, r0, n) => (c, r) => (c === c0 && r === r0 ? n : 0);
 const checker = (c, r) => ((c * 7 + r * 3) % 5 === 0 ? 0 : 1 + ((c + r) % 8));
@@ -51,7 +52,7 @@ function collect(ch, pred) { const out = []; for (let i = 0; i < ch.vertices.len
 function details(ch) {
   const out = [], v = ch.vertices;
   for (let i = 0; i < v.length; i += 24) {
-    if (!isProp(v, i)) continue;
+    if (!isProp(v, i) || isFlatCut(v, i)) continue;
     for (let k = 0; k < 5; k++) assert.ok(isProp(v, i + k * 24), "a detail is 5 consecutive props quads");
     const g = [0, 1, 2, 3, 4].map((k) => box(v, i + k * 24));
     out.push({ start: i, x0: Math.min(...g.map((b) => b.x0)), y0: Math.min(...g.map((b) => b.y0)), x1: Math.max(...g.map((b) => b.x1)), y1: Math.max(...g.map((b) => b.y1)),
@@ -216,7 +217,7 @@ test("roof details: deterministic, about one per 4 roof cells, inside their cell
   assert.deepEqual(Buffer.from(a[0].vertices.buffer), Buffer.from(b[0].vertices.buffer));
   assert.deepEqual(Buffer.from(a[0].indices.buffer), Buffer.from(b[0].indices.buffer));
   const ds = details(a[0]), caps = collect(a[0], isCap), roofs = 30 * 30;
-  assert.ok(ds.length > roofs * 0.15 && ds.length < roofs * 0.35, `${ds.length} details on ${roofs} roofs`);
+  assert.ok(ds.length > roofs * 0.1 && ds.length < roofs * 0.3, `${ds.length} boxes on ${roofs} roofs`); // the antennas are flat
   const sizes = new Set();
   for (const d of ds) {
     const c = Math.floor(d.x0 / T), r = Math.floor(d.y0 / T), n = floors(c, r);
@@ -232,10 +233,32 @@ test("roof details: deterministic, about one per 4 roof cells, inside their cell
     assert.ok(d.z1 <= a[0].maxZ);
     sizes.add(`${Math.min(d.x1 - d.x0, d.y1 - d.y0)}x${Math.max(d.x1 - d.x0, d.y1 - d.y0)}x${d.z1 - d.z0}`);
   }
-  for (const s of sizes) assert.ok(["6x6x4", "8x8x7", "6x10x1", "1x1x14"].includes(s), s);
-  assert.equal(sizes.size, 4, "all four kinds show up");
+  for (const s of sizes) assert.ok(["9x9x4", "8x8x7", "8x12x1"].includes(s), s);
+  assert.equal(sizes.size, 3, "all three kinds of box show up");
   assert.equal(details(city(32, 32, floors, 32)[0]).length, 0, "no props, no details");
   assert.notDeepEqual(Buffer.from(city(32, 32, floors, 32, { props: PROPS, seed: 8 })[0].vertices.buffer), Buffer.from(a[0].vertices.buffer), "the seed moves them");
+});
+
+test("roof antennas are flat cut-outs over the roof, and a photograph turns with its footprint", () => {
+  const [ch] = city(16, 16, (c, r) => (c && r && c < 15 && r < 15 ? 1 : 0), 16, { props: PROPS }), v = ch.vertices, turns = new Set();
+  for (let i = 0; i < v.length; i += 24) {
+    const q = [0, 6, 12, 18].map((k) => v.subarray(i + k, i + k + 6)), uv = q[0][3];
+    const of = Object.keys(PROPS).find((k) => PROPS[k].u0 <= uv && uv <= PROPS[k].u1 && PROPS[k].v0 <= q[0][4] && q[0][4] <= PROPS[k].v1);
+    if (of !== "yagi" || q.some((p) => p[2] !== q[0][2])) continue;
+    assert.equal(q[0][2], F + 3);
+    const w = q[1][0] - q[0][0], d = q[3][1] - q[0][1], turned = d > w, along = turned ? [q[0], q[3]] : [q[0], q[1]];
+    assert.deepEqual([Math.max(w, d), Math.min(w, d)], [17, 12]);
+    assert.ok(along[0][3] !== along[1][3] && along[0][4] === along[1][4], "u runs along its long side");
+    turns.add(turned);
+  }
+  assert.equal(turns.size, 2);
+});
+
+test("a standing picture with a phase is a chunk of its own, on its own corners", () => {
+  const uv = { u0: 0.5, v0: 0.5, u1: 0.6, v1: 0.6 }, quad = [[0, 0, 30, 0.5, 0.5], [8, 0, 30, 0.6, 0.5], [8, 20, 2, 0.6, 0.6], [0, 20, 2, 0.5, 0.6]];
+  const ch = city(4, 4, () => 0, 4, { decals: [{ x0: 0, y0: 0, x1: 8, y1: 20, quad, uv, phase: 1 }] }).at(-1);
+  assert.deepEqual([ch.phase, ch.maxZ, ch.tris], [1, 30, 2]);
+  assert.deepEqual([0, 6, 12, 18].map((i) => [...ch.vertices.slice(i, i + 3)]), [[0, 0, 30], [8, 0, 30], [8, 20, 2], [0, 20, 2]]);
 });
 
 test("per-building tint: uniform within a same-floors component, the same across a chunk border, within 0.9..1.06", () => {
@@ -338,7 +361,8 @@ test("winding: outward normals, clockwise on screen iff facing the camera", () =
         const len = Math.hypot(...n);
         const g = [0, 1, 2].map((k) => (v[a + k] + v[b + k] + v[c + k]) / 3);
         const cen = centre.get(a - (a % 24));
-        if (cen) {
+        if (isFlatCut(v, a - (a % 24))) assert.ok(n[2] > 0, "an antenna faces up");
+        else if (cen) {
           // The mean of a box's 20 vertices lies inside it.
           assert.ok(n[0] * (g[0] - cen[0]) + n[1] * (g[1] - cen[1]) + n[2] * (g[2] - cen[2]) > 0, `detail triangle ${t / 3} faces inward`);
           props++;

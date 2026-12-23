@@ -10,8 +10,9 @@ const NORTH = 1 + 5 * FACING, EAST = 1 + 6 * FACING, SOUTH = 1 + 7 * FACING, WES
 const ROOF = 1, EAST_WEST = 0, PARAPET_IN = 0.6, GABLE_BAND = 0.2; // EAST_WEST: whichever of the two the side runs along
 const across = (ay, by, s) => (s !== EAST_WEST ? s : ay > by ? EAST : WEST);
 const TINT_MIN = 0.9, TINT_RANGE = 0.16;
-// Roof details: [width, depth, height, props key]. The skylight may turn 90 degrees.
-const DETAILS = [[6, 6, 4, "metal"], [8, 8, 7, "tank"], [10, 6, 1, "glass"], [1, 1, 14, "dark"]];
+// Roof details: [width, depth, height, props key, key of the sides]. Without sides, a flat cut-out that high over the roof.
+// All but the tank are photographs, which turn 90 degrees with their footprint.
+const DETAILS = [[9, 9, 4, "aircon", "plain"], [8, 8, 7, "tank", "tank"], [12, 8, 1, "skylight", "plain"], [17, 12, 3, "yagi"]];
 const EDGE_CLEAR = 4, INNER_CLEAR = 2;
 const QUAD = [0, 1, 2, 0, 2, 3];
 
@@ -67,10 +68,11 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       let maxZ = 0;
       const vert = (x, y, z, u, w, s) => { v.push(x, y, z, u, w, s); };
       const quad = () => { const n = v.length / 6 - 4; idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
-      // Upward-facing rectangle.
-      const flat = (x0, y0, x1, y1, z, uv, s = ROOF) => {
-        vert(x0, y0, z, uv.u0, uv.v0, s); vert(x1, y0, z, uv.u1, uv.v0, s);
-        vert(x1, y1, z, uv.u1, uv.v1, s); vert(x0, y1, z, uv.u0, uv.v1, s);
+      // Upward-facing rectangle; `turned` a quarter, its picture goes with it.
+      const flat = (x0, y0, x1, y1, z, uv, s = ROOF, turned = false) => {
+        const c = [[uv.u0, uv.v0], [uv.u1, uv.v0], [uv.u1, uv.v1], [uv.u0, uv.v1]], k = turned ? 3 : 0;
+        vert(x0, y0, z, ...c[k], s); vert(x1, y0, z, ...c[(k + 1) % 4], s);
+        vert(x1, y1, z, ...c[(k + 2) % 4], s); vert(x0, y1, z, ...c[(k + 3) % 4], s);
         quad();
       };
       // Vertical rectangle on edge A->B from za to zb; its outward normal is up x (B - A) (A on the outside viewer's
@@ -96,8 +98,8 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       };
       const free = ({ quad: q, shade }) => { for (const [x, y, z, u, w] of q) { vert(x, y, z, u, w, shade); if (z > maxZ) maxZ = z; } quad(); };
       // Top and four sides; the bottom is never seen.
-      const block = (x0, y0, x1, y1, z0, z1, top, uv) => {
-        flat(x0, y0, x1, y1, z1, top);
+      const block = (x0, y0, x1, y1, z0, z1, top, uv, turned) => {
+        flat(x0, y0, x1, y1, z1, top, ROOF, turned);
         side(x0, y1, x1, y1, z0, z1, uv, SOUTH);
         side(x1, y0, x0, y0, z0, z1, uv, NORTH);
         side(x1, y1, x1, y0, z0, z1, uv, EAST_WEST);
@@ -219,7 +221,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           if (!props) continue;
           const h = hash(c, r, seed);
           if ((h & 3) !== 0) continue;
-          const [dw0, dd0, dh, key] = DETAILS[(h >>> 2) & 3], turn = (h >>> 4) & 1, uv = props[key];
+          const [dw0, dd0, dh, key, sides] = DETAILS[(h >>> 2) & 3], turn = (h >>> 4) & 1, uv = props[key];
           if (!uv) continue;
           const dw = turn ? dd0 : dw0, dd = turn ? dw0 : dd0;
           const lx = x0 + (eW ? EDGE_CLEAR : INNER_CLEAR), hx = x1 - (eE ? EDGE_CLEAR : INNER_CLEAR);
@@ -228,7 +230,9 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           const sx = Math.floor(hx - lx - dw), sy = Math.floor(hy - ly - dd);
           if (sx < 0 || sy < 0) continue;
           const bx0 = lx + (((h >>> 5) & 1023) % (sx + 1)), by0 = ly + (((h >>> 15) & 1023) % (sy + 1));
-          block(bx0, by0, bx0 + dw, by0 + dd, top, top + dh, uv, uv);
+          const turned = turn === 1 && key !== "tank";
+          if (sides) block(bx0, by0, bx0 + dw, by0 + dd, top, top + dh, uv, props[sides] ?? uv, turned);
+          else { flat(bx0, by0, bx0 + dw, by0 + dd, top + dh, uv, ROOF, turned); maxZ = Math.max(maxZ, top + dh); }
         }
       }
       // The chunk's rect grows with its extras, or an overhang would vanish while still on screen.
@@ -260,11 +264,12 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
     for (const d of list) { c.x0 = Math.min(c.x0, d.x0); c.y0 = Math.min(c.y0, d.y0); c.x1 = Math.max(c.x1, d.x1); c.y1 = Math.max(c.y1, d.y1); c.maxZ = Math.max(c.maxZ, d.z); }
     chunks.push(c);
   }
-  // A decal of a moving picture is a chunk of its own, drawn only in its `phase`.
-  for (const { x0, y0, x1, y1, z, uv, phase } of decals) if (phase !== undefined) chunks.push({
-    x0, y0, x1, y1, maxZ: z, phase, tris: 2, indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
-    vertices: new Float32Array([x0, y0, z, uv.u0, uv.v0, ROOF, x1, y0, z, uv.u1, uv.v0, ROOF, x1, y1, z, uv.u1, uv.v1, ROOF, x0, y1, z, uv.u0, uv.v1, ROOF]),
-  });
+  // A decal of a moving picture, flat or standing (`quad`), is a chunk of its own, drawn only in its `phase`.
+  for (const { x0, y0, x1, y1, z, uv, phase, quad: q } of decals) if (phase !== undefined) {
+    const corners = q ?? [[x0, y0, z, uv.u0, uv.v0], [x1, y0, z, uv.u1, uv.v0], [x1, y1, z, uv.u1, uv.v1], [x0, y1, z, uv.u0, uv.v1]];
+    chunks.push({ x0, y0, x1, y1, maxZ: Math.max(...corners.map((c) => c[2])), phase, tris: 2, indices: new Uint16Array(QUAD),
+      vertices: new Float32Array(corners.flatMap((c) => [...c, ROOF])) });
+  }
   return chunks;
 }
 

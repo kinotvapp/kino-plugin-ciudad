@@ -6,7 +6,7 @@ const KINDS = ["tienda", "panaderia", "drogueria", "corrientazo", "banco", "cine
 let place = 0;
 const uv = (n) => ({ n, u0: ++place, v0: place + 0.25, u1: place + 0.5, v1: place + 0.75 });
 const set = (p) => Object.fromEntries(KINDS.map((k) => [k, uv(p + k)]));
-const atlas = { signs: set("s"), awnings: set("h"), awningsV: set("v"), pump: uv("pump"), props: { dark: uv("dark") } };
+const atlas = { signs: set("s"), awnings: set("h"), awningsV: set("v"), props: { dark: uv("dark") } };
 const O = { tile: 32, floorH: 32 };
 const shop = (type, x, y, w, h, faces = "", floors = 1) => ({ type, x, y, w, h, properties: { faces, floors } });
 const rect = (b) => [b.x0, b.y0, b.x1, b.y1];
@@ -43,11 +43,8 @@ test("roof sign: square, centred, inside the building, top at roof + 16, dark si
   }
 });
 
-test("pumps: a small box centred on the cell, which becomes solid; other objects are ignored", () => {
+test("pumps: no box, a prop stands there (houses.mjs); their cell is solid; other objects are ignored", () => {
   const objects = [{ type: "pump", x: 64, y: 96, w: 32, h: 32, properties: {} }, { type: "spawn", x: 0, y: 0, w: 32, h: 32, properties: {} }];
-  const boxes = shopBoxes(objects, atlas, O);
-  assert.equal(boxes.length, 1);
-  assert.deepEqual([...rect(boxes[0]), boxes[0].z0, boxes[0].z1], [75, 104, 85, 120, 0, 14]);
-  assert.equal(boxes[0].top, atlas.pump);
+  assert.deepEqual(shopBoxes(objects, atlas, O), []);
   assert.deepEqual([...pumpCells(objects, 32)], ["2,3"]);
 });

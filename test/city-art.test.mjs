@@ -132,7 +132,7 @@ const KINDS = ["tienda", "panaderia", "drogueria", "corrientazo", "banco", "cine
 test("shop cells keep their places, inside the atlas, without overlap", () => {
   const a = paintAtlas(fakeCtx(), 1024);
   for (const set of [a.signs, a.awnings, a.awningsV, a.valances, a.cloths]) assert.deepEqual(Object.keys(set), KINDS);
-  const added = [...Object.values(a.signs), ...Object.values(a.awnings), ...Object.values(a.awningsV), a.pump];
+  const added = [...Object.values(a.signs), ...Object.values(a.awnings), ...Object.values(a.awningsV)];
   const all = [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props), ...added];
   const index = (r) => Math.round((r.v0 * 1024 - 4) / 128) * 8 + Math.round((r.u0 * 1024 - 4) / 128);
   for (const r of added) assert.ok(index(r) > 24 && r.u1 <= 1 && r.v1 <= 1);
