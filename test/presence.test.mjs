@@ -20,7 +20,7 @@ const indoors = (what, place, from, to) => stage(what, place, from, to, { inside
 const walk = (start, place, from, more = {}) => stage("way", place, from, from + Math.ceil((Math.abs(start.x - place.x) + Math.abs(start.y - place.y)) / 80), { start, for: { what: "work", place }, ...more });
 
 // days: id -> stages; the first and the last go on for ever. known(id): is their day worked out? Kino's camera looks at column `cam`.
-function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [], stalls = [], doors = [], bus, riders } = {}) {
+function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [], stalls = [], doors = [], bus, riders, looks = () => 0 } = {}) {
   const kinds = Uint8Array.from(GROUND);
   for (const c of cross) kinds[5 * COLS + c] = kinds[5 * COLS + c + 1] = KIND.CROSS; // and under it the lane beside the houses across
   if (cross.length) for (let c = 0; c < COLS; c++) kinds[6 * COLS + c] = WALK;
@@ -32,7 +32,7 @@ function world(days, { known = () => true, gone = () => false, asleep = false, c
   const routines = {
     stageAt({ id, whole }, ms) { assert.ok(!gone(id), "the day of somebody who drowned"); assert.ok(whole, `${id}: only whoIs says who they are, also after again()`); asked.at.push(ms); return known(id) ? days[id].find((s) => ms < s.to) ?? days[id].at(-1) : { what: asleep ? "sleep" : "home", place: days[id][0].place, from: 0, to: 1e12, inside: true, simple: true }; },
     dayOf({ id }) { return known(id) ? days[id] : [{ simple: true }]; },
-    askWay({ id, whole }, s) { assert.ok(whole); const out = { way: null, run() { out.way = ways.wayBetween(s.start, s.place, Math.min(id, s.with ?? id)); return true; } }; return out; },
+    askWay({ id, whole }, s) { assert.ok(whole); let left = looks(); const out = { way: null, run() { if (left-- > 0) return false; out.way = ways.wayBetween(s.start, s.place, Math.min(id, s.with ?? id)); return true; } }; return out; },
     sayStage({ id }, ms) { said.push([id, ms]); return { es: `${id} ${this.stageAt({ id, whole: true }, ms).what}`, en: "" }; },
     timetable: () => ({ ready: () => ids.every(known), step(ms, n) { asked.step.push(n); }, again: (id) => again.push(id),
       near(x, y, r, ms, out) { let n = 0; for (const id of ids) if (!gone(id)) { const s = routines.stageAt({ id, whole: true }, ms); if (!s.inside && !s.simple) out[n++] = id; } return n; } }),
@@ -284,6 +284,23 @@ test("doors that close before somebody is in: they turn round and wait for the n
   assert.ok(p && p.move === 0 && Math.floor(p.y / 32) === 4 && !p.leaving, "in through closed doors");
   b.doors = true;
   assert.ok(g.run(5000, () => !g.find(1)) > 0);
+});
+
+test("a bus that is early: they get out of it there and then, though the timetable has them on it still and their way has yet to be found", () => {
+  let slow = 0; // so often it is asked whether the way is found
+  const l = line(), g = world({ 1: l.day(90, 1, 3) }, { riders: l.riders, w: 1400, cam: 110, looks: () => slow }), b = l.bus(l.ride);
+  assert.ok(g.run(60000, () => g.find(1)?.move === 0 && !g.find(1).way && !g.find(1).lost && !!g.presence.lives.get(1).s.ride) > 0);
+  b.doors = true;
+  assert.ok(g.run(8000, () => g.people.length === 0) > 0);
+  b.doors = false;
+  g.view.x += 1100; g.area.x += 1100; b.x = at(120).x;
+  g.run(3000);
+  slow = 200;
+  b.x = l.there.x; b.next = l.there; b.doors = true; // before its time
+  assert.ok(g.ms > g.days[1][3].from && g.ms < g.days[1][3].to - 15000);
+  assert.ok(g.run(3000, () => g.people.length === 1) >= 0, "still inside");
+  b.doors = false;
+  assert.ok(g.run(30000, () => g.presence.where(1).stage.what === "work" || g.find(1)?.x > at(118).x) >= 0);
 });
 
 test("whoever rode unseen comes out of a bus of theirs, not out of the air: held until one stands there", () => {

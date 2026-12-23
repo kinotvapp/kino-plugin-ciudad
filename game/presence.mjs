@@ -443,7 +443,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       const off = (2 * k + 1 - n) * (long - r) / Math.max(1, n - 1);
       for (let i = 0, count = table.near(cx + (wide ? off : 0), cy + (wide ? 0 : off), r, now, found); i < count; i++) if (!gone(found[i])) (lives.get(found[i]) ?? record(found[i])).mark = round;
     }
-    for (let i = records.length - 1; i >= 0; i--) { const r = records[i]; if (r.mark !== round && !r.p && !r.on && !r.lies && now - r.at < 2 * ASK_MS) forget(r); }
+    for (let i = records.length - 1; i >= 0; i--) { const r = records[i]; if (r.mark !== round && !r.p && !r.on && !r.lies && r.at <= now && now - r.at < 2 * ASK_MS) forget(r); } // not who is ahead of the timetable, out of a bus that was early
   }
   // Whoever only fills the streets, once it is known where they should be: off they go.
   function adopt(p) {
