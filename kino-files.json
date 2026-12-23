@@ -327,13 +327,13 @@
     },
     {
       "path": "game/looks.mjs",
-      "bytes": 92158,
-      "sha256": "bc5cdaa636feb2f4585f2505967b4bc948d4e6d90670cf6ac2ca4bb885b542d5"
+      "bytes": 105725,
+      "sha256": "212d4aed2b157f7c7d42d7aa595b60ab23bfb9f8ecb2b0fe43e00fbd019df156"
     },
     {
       "path": "game/main.js",
-      "bytes": 93605,
-      "sha256": "14969cfe4f761a27af511f74f5b0c158077caaa4826df8c80ee871c93b1908dc"
+      "bytes": 94135,
+      "sha256": "df8b18ee1ede9142ff431aaab1f2ab2864a644e3312819a8bc9c025c288495fb"
     },
     {
       "path": "game/memory.mjs",
@@ -382,8 +382,8 @@
     },
     {
       "path": "game/pets.mjs",
-      "bytes": 26146,
-      "sha256": "7835a5ce7ffadec930f838e0fe624b3b6b8ddf7990d29f246c9b31f0af9b8d95"
+      "bytes": 27162,
+      "sha256": "b3d6315869ae0a340763d904817df6ce02305e61d97b25b8625a23dff8ef46ce"
     },
     {
       "path": "game/pigeons.mjs",
@@ -572,13 +572,13 @@
     },
     {
       "path": "game/sprites/people-dye.webp",
-      "bytes": 1105744,
-      "sha256": "39ad909c5459115c6a5abb65d8002b73126a33ecbbddf8fa0df6e13bf2936772"
+      "bytes": 1103748,
+      "sha256": "ed3003d9e5b25d34de27734303add8b30cb80c62a2a6cf738d3acebc31267b60"
     },
     {
       "path": "game/sprites/people.webp",
-      "bytes": 989738,
-      "sha256": "6952f1212caacb6b03d1abb03d43aeabdf4ce0d7f9de290e07bc119fbaa6f506"
+      "bytes": 1459092,
+      "sha256": "fd542958b1b8a81a48ca5f031e033ce61d84cc78873e248c0ed5a10a2774608c"
     },
     {
       "path": "game/sprites/props.webp",

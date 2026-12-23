@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { DYES, HEAD_AT, HEAD_PIECE, LOOKS, PARTS, PEOPLE_CELL, PEOPLE_H, PEOPLE_ROWS, PEOPLE_W, POLICE, UNIFORMS, WEAR } from "../game/looks.mjs";
+import { DYES, HEAD_AT, HEAD_PIECE, LOOKS, PARTS, PEOPLE_CELL, PEOPLE_H, PEOPLE_W, POLICE, UNIFORMS, WEAR } from "../game/looks.mjs";
 import { hash } from "../game/citizens.mjs";
 
 // The alpha of people.png.
@@ -59,7 +59,7 @@ test("every officer of the register wears a uniform: jacket or blouse, long trou
   assert.equal(new Set(UNIFORMS.map((u) => DYES.slice(u.dye * 16 + 4, u.dye * 16 + 16).join())).size, 1);
 });
 
-test("the pieces: inside the sheet, under the cells, apart or the very same drawing, with a clear border", () => {
+test("the pieces: inside the sheet, apart or the very same drawing, with a clear border", () => {
   assert.ok(Number.isInteger(PARTS.length / 6) && PEOPLE_W <= 4096 && PEOPLE_H <= 4096);
   assert.equal(img.h, PEOPLE_H);
   const rects = new Set();
@@ -67,7 +67,7 @@ test("the pieces: inside the sheet, under the cells, apart or the very same draw
   const used = new Uint8Array(PEOPLE_W * PEOPLE_H);
   for (const rect of rects) {
     const [x, y, w, h] = rect.split(",").map(Number);
-    assert.ok(x >= 0 && y >= PEOPLE_ROWS * PEOPLE_CELL && x + w <= PEOPLE_W && y + h <= PEOPLE_H, `${rect} outside`);
+    assert.ok(x >= 0 && y >= 0 && x + w <= PEOPLE_W && y + h <= PEOPLE_H, `${rect} outside`);
     let seen = 0;
     for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
       assert.equal(used[(y + v) * PEOPLE_W + x + u]++, 0, `${rect} overlaps`);

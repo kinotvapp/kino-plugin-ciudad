@@ -1,4 +1,4 @@
-import { DYES, LOOKS, PETS, PET_POSES, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, PEOPLE_W, PEOPLE_H, UNIFORMS, WEAR } from "../game/looks.mjs";
+import { DYES, LOOKS, PETS, PET_PARTS, PET_POSES, PEOPLE_CELL, PEOPLE_W, PEOPLE_H, UNIFORMS, WEAR } from "../game/looks.mjs";
 import { readPng } from "./png.mjs";
 import { poseOf } from "../game/pets.mjs";
 import test from "node:test";
@@ -93,10 +93,11 @@ function assertCell(img, cx, cy, label, size = 64) {
   assert.ok(top > 0 && left > 0 && right < size - 1, `${label} touches a border`);
 }
 
-test("people.png is the cells and, under them, the pieces; dye only where there is a figure", () => {
+test("people.png is all pieces, of a size a phone takes; dye only where there is a figure", () => {
   const img = decode("people.png"), dye = decode("people-dye.png");
   assert.deepEqual([img.w, img.h], [PEOPLE_W, PEOPLE_H]);
-  assert.equal(PEOPLE_W, PEOPLE_COLS * PEOPLE_CELL);
+  assert.ok(PEOPLE_W <= 4096 && PEOPLE_H <= 4096);
+  assert.ok(PEOPLE_W * PEOPLE_H <= 1.15 * 2352 * 2218, `${PEOPLE_W} x ${PEOPLE_H}`);
   assert.deepEqual([dye.w, dye.h], [img.w, img.h]);
   for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
     if (img.at(x, y)) continue;
@@ -166,33 +167,59 @@ test("the eight signs: 32x38 cells with a gutter in the block at x 896, y 0, fil
   }
 });
 
-test("dogs and cats: five coats each, seventeen cells a coat, in people.png's first cells", () => {
+const WALK_VIEWS = 5;
+// The pieces of a coat's drawing k: its rect in people.png and its place in the square.
+const piece = (first, k) => { const [x, y, w, h, dx, dy] = PET_PARTS.subarray((first + k) * 6, (first + k) * 6 + 6); return { x, y, w, h, dx, dy }; };
+const coats = () => Object.entries(PETS).flatMap(([kind, of]) => Object.entries(of).map(([name, first]) => ({ kind, name, first, at: PET_POSES[kind] })));
+
+test("dogs and cats: five coats each, five views walking, standing, sitting, lying and barking, in pieces of people.png", () => {
   assert.deepEqual(Object.keys(PETS.dog), ["brown", "black", "spotted", "golden", "grey"]);
   assert.deepEqual(Object.keys(PETS.cat), ["grey", "orange", "black", "spotted", "siamese"]);
-  assert.equal(PET_POSES.cells, 17);
-  const img = decode("people.png"), used = new Set();
-  for (const [kind, coats] of Object.entries(PETS)) for (const [name, first] of Object.entries(coats)) for (let k = 0; k < PET_POSES.cells; k++) {
-    const i = first + k;
-    assert.ok(i >= 0 && i < 170 && i < PEOPLE_COLS * PEOPLE_ROWS, `${kind} ${name} ${k} at ${i}`);
-    used.add(i);
-    // the lowest paw of a walking one comes and goes a little above the line
-    const { top, bottom, left, right } = box(img, i), slack = PET_POSES.sit.includes(k) ? 1 : 12;
-    assert.ok(bottom >= 105 - slack && bottom <= 106, `${kind} ${name} ${k}: feet at ${bottom}`);
-    assert.ok(top > 0 && left > 0 && right < 111, `${kind} ${name} ${k} touches a border`);
+  const img = decode("people.png"), rows = new Set();
+  for (const { kind, name, first, at } of coats()) {
+    assert.equal(at.walk.length, WALK_VIEWS);
+    let n = 0;
+    for (const [from, steps] of at.walk) { assert.equal(from, n); assert.ok(steps >= 4); n += steps; }
+    for (const what of ["stand", "sit", "lie", "bark"]) for (const k of at[what]) assert.equal(k, n++, `${kind} ${what}`);
+    assert.equal(at.frames, n);
+    for (let k = 0; k < n; k++) {
+      rows.add(first + k);
+      const { x, y, w, h, dx, dy } = piece(first, k), label = `${kind} ${name} ${k}`;
+      assert.ok(x >= 0 && y >= 0 && x + w <= PEOPLE_W && y + h <= PEOPLE_H, `${label} outside`);
+      // the same place and size in every coat
+      const like = piece(Object.values(PETS[kind])[0], k);
+      assert.deepEqual([w, h, dx, dy], [like.w, like.h, like.dx, like.dy], label);
+      // its lowest paw on the line of everybody's feet; a walking one's comes and goes a little above it
+      const bottom = dy + h - 2, walking = k < at.stand[0];
+      assert.ok(bottom <= 106 && bottom >= (walking ? 93 : 104), `${label}: paws at ${bottom}`);
+      assert.ok(dx >= 0 && dx + w <= PEOPLE_CELL && dy >= 0, `${label} out of its square`);
+      let seen = 0, red = 0;
+      for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
+        const a = img.at(x + u, y + v);
+        if (u < 2 || v < 2 || u >= w - 2 || v >= h - 2) assert.equal(a, 0, `${label} border`);
+        if (a < 128) continue;
+        seen++;
+        const [r, g, b] = img.rgb(x + u, y + v);
+        if (r > 110 && g < 0.45 * r && b < 0.45 * r) red++;
+      }
+      assert.ok(seen > 200, `${label} has ${seen} pixels`);
+      // the dog's collar stays red in every coat, seen in most drawings
+      if (kind === "dog" && walking) assert.ok(red > 5, `${label}: collar ${red}`);
+    }
   }
-  assert.equal(used.size, 170);
+  assert.equal(rows.size * 6, PET_PARTS.length);
 });
 
-// What is seen of a cell: its box, and where its back is, column by column over the middle half.
-function box(img, i) {
-  const x0 = (i % PEOPLE_COLS) * PEOPLE_CELL, y0 = Math.floor(i / PEOPLE_COLS) * PEOPLE_CELL, tops = [];
+// What is seen of a drawing in its square: its box, and where its back is, column by column over the middle half.
+function box(img, { x, y, w, h, dx, dy }) {
+  const tops = [];
   let top = PEOPLE_CELL, bottom = 0, left = PEOPLE_CELL, right = 0;
-  for (let x = 0; x < PEOPLE_CELL; x++) {
+  for (let u = 0; u < w; u++) {
     let first = -1;
-    for (let y = 0; y < PEOPLE_CELL; y++) {
-      if (img.at(x0 + x, y0 + y) < 128) continue;
-      if (first < 0) first = y;
-      top = Math.min(top, y); bottom = Math.max(bottom, y + 1); left = Math.min(left, x); right = Math.max(right, x);
+    for (let v = 0; v < h; v++) {
+      if (img.at(x + u, y + v) < 128) continue;
+      if (first < 0) first = dy + v;
+      top = Math.min(top, dy + v); bottom = Math.max(bottom, dy + v + 1); left = Math.min(left, dx + u); right = Math.max(right, dx + u);
     }
     if (first >= 0) tops.push(first);
   }
@@ -200,24 +227,24 @@ function box(img, i) {
   return { top, bottom, left, right, back: middle[middle.length >> 1] };
 }
 
-test("dogs and cats: the frames of a view, the standing one among them, share one box: no trembling and no jumps", () => {
+test("dogs and cats: the steps of a view hold the body still: no trembling and no jumps", () => {
   const img = decode("people.png");
-  for (const coats of Object.values(PETS)) for (const first of Object.values(coats)) PET_POSES.walk.forEach(([from, n], v) => {
-    const all = Array.from({ length: n }, (_, k) => box(img, first + from + k));
-    assert.ok(PET_POSES.stand[v] >= from && PET_POSES.stand[v] < from + n, "standing is one of the walking drawings");
-    // seen from in front or behind the paws reach down the ground and the tail sways: a little more play
-    for (const [key, play] of [["top", v ? 3 : 2], ["back", v ? 4 : 2], ["left", 2], ["right", 2]]) {
-      const at = all.map((c) => c[key]);
-      assert.ok(Math.max(...at) - Math.min(...at) <= play, `cell ${first + from}, ${key}: ${at}`);
+  for (const { kind, name, first, at } of coats()) at.walk.forEach(([from, n], v) => {
+    const all = Array.from({ length: n }, (_, k) => box(img, piece(first, from + k)));
+    // the paws reach about and the tail and head sway: a little play. From the side the back is the body's; seen otherwise
+    // the tail stands over it.
+    for (const [key, play] of [["back", 4], ["top", 7], ["left", 7], ["right", 7]].slice(v === 2 ? 0 : 1)) {
+      const where = all.map((c) => c[key]);
+      assert.ok(Math.max(...where) - Math.min(...where) <= play, `${kind} ${name} view ${v}, ${key}: ${where}`);
     }
   });
 });
 
-test("dogs and cats walking never show a sitting cell, standing shows the view's own", () => {
-  for (const view of [0, 1, 2]) {
-    for (let gait = 0; gait < 1; gait += 0.01) assert.ok(!PET_POSES.sit.includes(poseOf({ sit: false, view, gait })), `view ${view} at ${gait}`);
-    assert.equal(poseOf({ sit: false, view, gait: -1 }), PET_POSES.stand[[1, 0, 2][view]]);
-    assert.ok(PET_POSES.sit.includes(poseOf({ sit: true, view, gait: -1 })));
+test("dogs and cats: an animal does not change size as it stops: the side view standing as long as walking", () => {
+  const img = decode("people.png"), long = (b) => b.right - b.left;
+  for (const { kind, name, first, at } of coats()) {
+    const walking = long(box(img, piece(first, at.walk[2][0]))), standing = long(box(img, piece(first, at.stand[2])));
+    assert.ok(Math.abs(walking - standing) <= 0.15 * walking, `${kind} ${name}: ${walking} walking, ${standing} standing`);
   }
 });
 
