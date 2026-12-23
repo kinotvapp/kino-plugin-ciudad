@@ -10,7 +10,7 @@ export const dirIndex = (dx, dy) => (Math.round(Math.atan2(dx, dy) / (Math.PI / 
 const BREATH = [[0, 1100], [14, 350], [15, 900], [14, 350]], BREATH_MS = BREATH.reduce((n, [, ms]) => n + ms, 0);
 export function restOf(still, out) {
   const t = still / 1000;
-  out.sway = Math.min(1, still / 900) * (0.013 * Math.sin(t * 1.05) + 0.007 * Math.sin(t * 0.43 + 1));
+  out.sway = Math.min(1, still / 900) * (0.006 * Math.sin(t * 1.05) + 0.003 * Math.sin(t * 0.43 + 1));
   let left = still % BREATH_MS, k = 0;
   while (left >= BREATH[k][1]) left -= BREATH[k++][1];
   out.frame = BREATH[k][0];

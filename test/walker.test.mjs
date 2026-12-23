@@ -87,7 +87,7 @@ test("standing he breathes and sways: softly from rest, by little, smoothly, and
     if (r.frame !== last.frame) seen.push(r.frame);
     most = Math.max(most, Math.abs(r.sway)); last = r;
   }
-  assert.ok(most > 0.015, "it shows");
+  assert.ok(most > 0.006 && most < 0.01, "it shows, and does not bend him");
   assert.deepEqual(seen.slice(0, 5), [14, 15, 14, 0, 14]);
   w.update(0, 0, 0, 500); assert.equal(w.update(0, 0, 0, 500).still, 1000);
   assert.equal(w.update(1, 0, 1, 16).still, 0);

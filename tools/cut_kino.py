@@ -1,13 +1,13 @@
-"""Kino's sheet, tools/sheets/kino.png, from the owner's tools/kino/kino-sheet.png (the same grid,
-larger; what its clear pixels hide is of no account): 128 px cells, a row a direction (s, se, e,
-ne, n, no, o, so), columns standing, steps 1-8, guard, punch, kick, hurt, down, and standing with half a breath and a whole
-one, in a 2048x1024 picture (power of two, for mipmaps). The edges stay soft.
+"""Kino's sheet, tools/sheets/kino.png, and the dye of his hair, shirt and trousers, tools/sheets/kino-dye.png (dye_kino.py), from
+the owner's drawings in marker colours: red hair, green shirt, blue jeans. 128 px cells, a row a direction (s, se, e, ne, n,
+no, o, so), columns standing, steps 1-8, guard, punch, kick, hurt, down, and standing with half a breath and a whole one, in
+a 2048x1024 picture (power of two, for mipmaps). The edges stay soft. In kino.png he wears what he begins with.
 
-The owner's sheet is taken as it is, but for the necks of the walk from behind, where two drawings were joined badly, and for
-where he fights: his feet stay where standing has them. West is east mirrored.
-poses-art.png beside it has Kino on the motorbike (cut_cars.py).
-
-tools/dye_kino.py makes the dye of his clothes and hair with the same moves.
+tools/kino/kino-guide.png: 8 x 10 cells, two rows a direction: standing and seven figures; one more, guard, punch, kick, hurt, down
+(and two of breathing, too unlike each other: his breath is made from the standing one). kino-guide-se.png, 4 x 2: the walk
+three quarters to us, which the first has not. What their clear pixels hide is of no account. The figures are not drawn in
+walking order: STEPS is the animation. West is east mirrored. poses-art.png beside them has Kino on the motorbike
+(cut_cars.py).
 
 Usage: python tools/cut_kino.py [--check]
 """
@@ -17,48 +17,60 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-ART = ROOT / "tools" / "kino" / "kino-sheet.png"
+ART = ROOT / "tools" / "kino"
 OUT = ROOT / "tools" / "sheets" / "kino.png"
 CELL, COLS, ROWS, FEET = 128, 16, 8, 120
-BEHIND = 4  # the row seen from behind
-SHIRT = 34  # where the shirt begins in its walking cells
-SHOULDERS = 28  # and where it does in the standing one: the body is drawn out up to there, a twentieth taller
+TALL = 111  # px of him standing
+FINE = 4  # the cells are drawn so much finer, then shrunk
+# 0-7: the figures of a direction's first row; 8: the second's first. For se, those of kino-guide-se.png.
+STEPS = [(5, 8, 1, 3, 4, 2, 6, 2), (0, 5, 6, 2, 4, 3, 1, 7), (1, 2, 3, 6, 4, 5, 8, 7), (8, 2, 3, 1, 4, 5, 6, 7), (7, 2, 5, 8, 1, 3, 6, 4)]
+STANDING = [0, 14, 0, 0, 0]  # se: the first looks the other way, a breathing one does not
+BREATH = {0: 0, 14: 0.7, 15: 1.4}  # px his chest is higher, by column
+BELT, CHEST = 0.47, 0.2  # down his height: from the one up the body is drawn out, and from the other up only lifted
 
 
 def cell_of(a, r, c):
     return a[r * CELL:(r + 1) * CELL, c * CELL:(c + 1) * CELL]
 
 
-def middle(cell):
-    """x of the middle of his head."""
-    return np.where(cell[10:24, :, 3] >= 128)[1].mean()
+def figures(name, cols, rows):
+    """The cells of a drawing, their colours weighed by alpha."""
+    im = Image.open(ART / name)
+    assert im.mode == "RGBA", (name, im.mode)
+    a = np.asarray(im).astype(np.float32)
+    a = np.dstack([a[..., :3] * (a[..., 3:] / 255), a[..., 3]])
+    w, h = im.width / cols, im.height / rows
+    return [a[round(r * h):round((r + 1) * h), round(c * w):round((c + 1) * w)] for r in range(rows) for c in range(cols)]
 
 
-def over(top, base):
-    """top on base, both of straight alpha."""
-    ta, ba = top[..., 3:] / 255, base[..., 3:] / 255 * (1 - top[..., 3:] / 255)
-    alpha = ta + ba
-    return np.dstack([(top[..., :3] * ta + base[..., :3] * ba) / np.maximum(alpha, 1e-6), alpha * 255])
+def extent(g):
+    ys = np.nonzero((g[..., 3] >= 128).any(1))[0]
+    return ys[0], ys[-1] + 1
 
 
-def mend_neck(cells, standings):
-    """The head and neck of the standing figure on a walking body, which comes up to them. cells, standings: the same cell of
-    every layer; where things go is decided by the first."""
-    shift = round(middle(cells[0]) - middle(standings[0]))
-    skin, outs = None, []
-    for cell, standing in zip(cells, standings):
-        body = Image.fromarray(cell[SHIRT:FEET + 2].round().astype(np.uint8), "RGBA").resize((CELL, FEET + 2 - SHOULDERS), Image.LANCZOS)
-        out = np.zeros_like(cell)
-        out[SHOULDERS:FEET + 2] = np.asarray(body)
-        head = np.roll(standing, shift, axis=1).copy()
-        head[SHOULDERS + 2:] = 0
-        if skin is None:
-            skin = head[SHOULDERS - 2:, :, 0] > head[SHOULDERS - 2:, :, 2] + 25  # of the rows by the shirt, only his neck
-        head[SHOULDERS - 2:][~skin] = 0
-        out = over(head, out)
-        out[out[..., 3] < 8] = 0
-        outs.append(out)
-    return outs
+def head_x(g, top, tall):
+    return np.nonzero(g[top:top + round(tall * 0.1), :, 3] >= 128)[1].mean() + 0.5
+
+
+def draw(g, k, x0, y0, lift=0.0):
+    """g at k on a cell: its (x0, y0) at the middle of the cell, TALL over the ground line; lift: BREATH."""
+    n = CELL * FINE
+    y = (np.arange(n) + 0.5) / FINE - (FEET - TALL)
+    if lift:  # which line of the standing figure is seen at each
+        belt, chest = BELT * TALL, CHEST * TALL
+        y = np.where(y >= belt, y, np.where(y <= chest - lift, y + lift, belt - (belt - y) * (belt - chest) / (belt - chest + lift)))
+    ys, xs = y0 + y / k - 0.5, x0 + ((np.arange(n) + 0.5) / FINE - CELL / 2) / k - 0.5
+    i, j = np.clip(np.floor(ys).astype(int), 0, g.shape[0] - 2), np.clip(np.floor(xs).astype(int), 0, g.shape[1] - 2)
+    fy, fx = np.clip(ys - i, 0, 1)[:, None, None], np.clip(xs - j, 0, 1)[None, :, None]
+    a, b, c, d = g[i][:, j], g[i][:, j + 1], g[i + 1][:, j], g[i + 1][:, j + 1]
+    out = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
+    out[(ys < -0.5) | (ys > g.shape[0] - 0.5)] = 0
+    out[:, (xs < -0.5) | (xs > g.shape[1] - 0.5)] = 0
+    out = out.reshape(CELL, FINE, CELL, FINE, 4).mean((1, 3))
+    alpha = out[..., 3:]
+    out = np.dstack([out[..., :3] * 255 / np.maximum(alpha, 1e-6), alpha])
+    out[alpha[..., 0] < 8] = 0
+    return np.clip(out, 0, 255)
 
 
 def feet_middle(cell):
@@ -70,49 +82,47 @@ def feet_middle(cell):
     return (xs[0] + xs[-1] + 1) / 2
 
 
-def on_his_feet(cell, standing):
-    """How far cell is to be moved aside, as far as it has room, to stand where he stood."""
+def aside(cell, x):
+    """cell moved by x, as far as it has room."""
     xs = np.where((cell[..., 3] >= 128).any(axis=0))[0]
-    return min(max(round(feet_middle(standing) - feet_middle(cell)), 2 - xs[0]), CELL - 3 - xs[-1])
+    return np.roll(cell, min(max(round(x), 2 - xs[0]), CELL - 3 - xs[-1]), axis=1)
 
 
-def fit(path):
-    """An owner sheet at our size."""
-    art = Image.open(path)
-    assert art.mode == "RGBA" and art.width == 2 * art.height, (art.mode, art.size)
-    a = np.asarray(art.resize((COLS * CELL, ROWS * CELL), Image.LANCZOS)).astype(float)  # PIL weighs the colours by their alpha
-    a[a[..., 3] < 8] = 0
-    return a
-
-
-def arrange(*layers):
-    """The corrections, in place, the same moves for every layer: the first is the drawing that decides them."""
-    a = layers[0]
-
-    def move(r, c, x):
-        for l in layers:
-            cell_of(l, r, c)[:] = np.roll(cell_of(l, r, c).copy(), x, axis=1)
-
-    standings = [cell_of(l, BEHIND, 0).copy() for l in layers]
-    for c in range(1, 9):
-        for l, out in zip(layers, mend_neck([cell_of(l, BEHIND, c).copy() for l in layers], standings)):
-            cell_of(l, BEHIND, c)[:] = out
+def guide():
+    """The sheet's rows s to n, in the marker colours (float RGBA, 5 x COLS cells)."""
+    art, walk_se = figures("kino-guide.png", 8, 10), figures("kino-guide-se.png", 4, 2)
+    out = np.zeros((5 * CELL, COLS * CELL, 4))
     for r in range(5):
-        aside = max(-1, min(1, round(CELL / 2 - feet_middle(cell_of(a, r, 0)))))  # the widest punch has no more room
-        for c in (0, 14, 15):
-            move(r, c, aside)
-        for c in range(9, 13):  # guard, punch, kick, hurt
-            move(r, c, on_his_feet(cell_of(a, r, c), cell_of(a, r, 0)))
-    for east, west in ((1, 7), (2, 6), (3, 5)):
-        for c in range(COLS):
-            for l in layers:
-                cell_of(l, west, c)[:] = cell_of(l, east, c)[:, ::-1]
-    return layers
+        own = art[r * 16:r * 16 + 16]
+        stand = own[STANDING[r]]
+        top, foot = extent(stand)
+        k, middle = TALL / (foot - top), head_x(stand, top, foot - top)
+        for c, lift in BREATH.items():
+            cell_of(out, r, c)[:] = draw(stand, k, middle, top, lift)
+        steps = [walk_se[i] if r == 1 else own[i] for i in STEPS[r]]
+        tall = np.max([np.subtract(*extent(g)[::-1]) for g in steps])
+        for n, g in enumerate(steps):
+            y0 = extent(g)[0]
+            cell_of(out, r, 1 + n)[:] = draw(g, TALL / tall, head_x(g, y0, tall), y0)
+        for n in range(5):  # guard, punch, kick, hurt, down: on the ground, at the size he stands
+            g = own[9 + n]
+            wide = np.nonzero((g[..., 3] >= 128).any(0))[0]
+            y1 = extent(g)[1]
+            cell = draw(g, k, (wide[0] + wide[-1] + 1) / 2, y1 - TALL / k)
+            cell_of(out, r, 9 + n)[:] = aside(cell, feet_middle(cell_of(out, r, 0)) - feet_middle(cell)) if n < 4 else cell
+    return out
+
+
+def mirrored(a):
+    """The rows s to n with those of the west under them."""
+    west = [np.concatenate([cell_of(a, r, c)[:, ::-1] for c in range(COLS)], 1) for r in (3, 2, 1)]
+    return np.concatenate([a, *west])
 
 
 def build():
-    a, = arrange(fit(ART))
-    Image.fromarray(a.round().astype(np.uint8), "RGBA").save(OUT, optimize=True)
+    import dye_kino  # which takes this module's moves
+    base, _ = dye_kino.sheets()
+    Image.fromarray(base, "RGBA").save(OUT, optimize=True)
     print(f"wrote {OUT}")
 
 

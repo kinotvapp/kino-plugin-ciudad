@@ -1,7 +1,7 @@
 """The dye of Kino's hair, shirt and trousers: what game/outfit.mjs repaints him with.
 
-tools/kino/kino-dye.png is the owner's sheet again with red hair, a green shirt and blue trousers. It goes through the moves of
-cut_kino.py with kino-sheet.png, so tools/sheets/kino-dye.png is pixel on pixel with kino.png. Opaque: R how much of the pixel
+The owner draws him in marker colours: red hair, a green shirt, blue jeans (cut_kino.py). From that both sheets are made, pixel on
+pixel: kino.png, with those parts in CLOTH, what he begins with, and tools/sheets/kino-dye.png. Opaque: R how much of the pixel
 is that part (0-255), G the light of the cloth there (128: the part's usual), B the part (0 none, 85 hair, 170 shirt, 255
 trousers). tools/sheets/kino-moto-dye.png is the same for him on the motorbike (vehicle.kino of sheet.png, where no dyed
 drawing exists: the parts are told apart by place and colour).
@@ -16,16 +16,17 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cut_kino as kino  # noqa: E402
-from cut_kino import BEHIND, CELL, COLS, ROWS, cell_of  # noqa: E402
+from cut_kino import CELL, COLS, ROWS, cell_of  # noqa: E402
 
 ROOT = kino.ROOT
-DYED = ROOT / "tools" / "kino" / "kino-dye.png"
 OUT = ROOT / "tools" / "sheets" / "kino-dye.png"
 MOTO_OUT = ROOT / "tools" / "sheets" / "kino-moto-dye.png"
 SHEET = ROOT / "tools" / "sheets" / "sheet.png"
 HAIR, TOP, LEGS = 85, 170, 255
 PARTS = (HAIR, TOP, LEGS)
 CLOTH = {HAIR: (33, 26, 23), TOP: (55, 57, 65), LEGS: (24, 29, 44)}  # the parts' usual colours as drawn; outfit.mjs has the same
+MARKER = {HAIR: (170, 16, 29), TOP: (42, 163, 57), LEGS: (32, 63, 94)}  # and their usual ones in the drawing
+FOLDS = {HAIR: 0.8, TOP: 0.9, LEGS: 0.9}  # how hard the light of the marker cloth, which runs wide, shades the darker one
 STEP = 2  # of the light: finer is only noise, and a heavier file
 NEAR = ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1))
 
@@ -77,7 +78,7 @@ def coverage(dyed):
     seen = dyed[..., 3] >= 8
     hair = ramp((r - np.maximum(g, b)) / np.maximum(r, 45), 0.38, 0.7) * seen
     top = ramp((g - np.maximum(r, b)) / np.maximum(g, 45), 0.06, 0.5) * seen
-    legs = ramp((b - np.maximum(r, g)) / np.maximum(b, 40), 0.14, 0.55) * seen
+    legs = ramp((b - np.maximum(r, g)) / np.maximum(b, 40), 0.06, 0.2) * seen
     return hair, top, legs
 
 
@@ -121,7 +122,7 @@ def closed(base, covers):
     return covers
 
 
-def paint(base, covers):
+def paint(base, covers, usual=CLOTH):
     """R, G, B of a cell's dye: covers, in the order of PARTS; where two meet the larger takes the pixel."""
     stack = np.stack(covers)
     which = stack.argmax(axis=0)
@@ -142,26 +143,41 @@ def paint(base, covers):
             sum_w += 0.5 * np.roll(w, (dy, dx), (0, 1))
         near = sum_y / np.maximum(sum_w, 1e-9)
         light = np.where((amount < 0.9) & (sum_w > 1e-9), near, y)
-        light = light / luma(np.array(CLOTH[part], float)) * 128
+        light = light / luma(np.array(usual[part], float)) * 128
         out[..., 1][mine] = np.clip(np.round(light[mine] / STEP) * STEP, 0, 255)
         out[..., 2][mine] = part
     out[..., 0] = np.round(amount * 255)
     return out
 
 
-def dye_sheet():
-    base, dyed = kino.arrange(kino.fit(kino.ART), kino.fit(DYED))
-    out = np.zeros((ROWS * CELL, COLS * CELL, 3), np.uint8)
-    for r in range(ROWS):
+def dressed(guide, dye):
+    """guide in CLOTH instead of the marker colours; and the green the shirt throws on his skin taken off."""
+    a, light, part = dye[..., 0:1] / 255.0, dye[..., 1:2] / 128.0, dye[..., 2]
+    out = guide[..., :3].copy()
+    own = np.where(a > 0.5, 1, a ** 4)  # where it is mostly cloth nothing of the marker colour is left
+    for p in PARTS:
+        new = np.array(CLOTH[p]) * light ** FOLDS[p]
+        mixed = out * (1 - own) + a * new - (a - own) * np.array(MARKER[p]) * light
+        out = np.where((part == p)[..., None] & (a > 0), mixed, out)
+    grey = (out[..., 0] + out[..., 2]) / 2  # neither greener, nor pink where too much green was taken
+    out[..., 1] = np.clip(out[..., 1], np.where((part == TOP) & (a[..., 0] > 0), grey * 0.88, 0), grey + np.where((part == TOP) & (a[..., 0] > 0), 1, 6))
+    hair = (part == HAIR) & (a[..., 0] > 0)  # nor red at the rim of his hair
+    out[..., 0] = np.where(hair, np.minimum(out[..., 0], np.maximum(out[..., 1], out[..., 2]) * 1.35 + 6), out[..., 0])
+    return np.dstack([np.clip(out, 0, 255), guide[..., 3]])
+
+
+def sheets():
+    """kino.png and kino-dye.png."""
+    guide = kino.guide()
+    dye = np.zeros(guide.shape[:2] + (3,), np.uint8)
+    for r in range(5):
         for c in range(COLS):
-            if r >= 5:  # west is east mirrored, as in the drawing
-                cell_of(out, r, c)[:] = cell_of(out, {7: 1, 6: 2, 5: 3}[r], c)[:, ::-1]
-                continue
-            b, d = cell_of(base, r, c), cell_of(dyed, r, c)
-            hair, top, legs = coverage(d)
-            hair = head_only(hair, np.maximum(top, legs), b, r, c)
-            cell_of(out, r, c)[:] = paint(b, closed(b, [hair, top * (1 - (hair > 0.5)), legs]))
-    return out
+            g = cell_of(guide, r, c)
+            hair, top, legs = coverage(g)
+            hair = head_only(hair, np.maximum(top, legs), g, r, c)
+            cell_of(dye, r, c)[:] = paint(g, closed(g, [hair, top * (1 - (hair > 0.5)), legs]), MARKER)
+    base = dressed(guide, dye.astype(float))
+    return kino.mirrored(base).round().astype(np.uint8), kino.mirrored(dye)
 
 
 def moto_cell():
@@ -204,7 +220,7 @@ def save(rgb, path):
 
 
 def build():
-    save(dye_sheet(), OUT)
+    save(sheets()[1], OUT)
     save(moto_dye(), MOTO_OUT)
     print(f"wrote {OUT} and {MOTO_OUT}")
 
