@@ -59,6 +59,7 @@ import { createDip } from "./water.mjs";
 import { createPolice } from "./police.mjs";
 import { createPoliceHud } from "./police-hud.mjs";
 import { createPlaces } from "./places.mjs";
+import { HAS } from "./identity-data.mjs";
 import { DAY, createMemory } from "./memory.mjs";
 import { createClock } from "./clock.mjs";
 import { createPeople } from "./people.mjs";
@@ -134,6 +135,7 @@ const BREATHES = 0.012; // how much taller he stands with his chest full
 const FAST = 180; // u/s
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
 // How who speaks takes their place (voice.mjs), and the mood their voice has for the one on their card.
+const BUSY_ZONES = new Set([...HAS.offices, ...HAS.airport]); // offices, tall buildings and travellers: nobody greets there in passing
 const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur", loud: 0.5 }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
 const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" };
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
@@ -529,7 +531,7 @@ const play = (() => {
     shopping.onBuy = (place) => city.hawkers.thank(place);
     // Who is about talks: two who stop, who greets in passing, who has seen something, the couples who walk together. Its dice, as those of the habits, are always the same: they move people.
     city.company = createCompany({ citizens, placer, words: Object.fromEntries(Object.entries(GOSSIP).map(([k, list]) => [k, list.map((p) => t(p))])),
-      hour: () => clock.hour, sexOf: (id) => people.who(id).sex, knows: people.knows, spare: presence.spare, visible: (p) => inView(p, cam, 0),
+      hour: () => clock.hour, sexOf: (id) => people.who(id).sex, knows: people.knows, homely: (p) => !BUSY_ZONES.has(places.zoneAt(p.x, p.y)?.key), spare: presence.spare, visible: (p) => inView(p, cam, 0),
       fit: (p) => !busy(p) && !citizens.held(p) && !fightTalk.has(p.id) && !city.hawkers.has(p.id),
       say: (text, id, as) => sfx.muted || (as === "event" ? speak(text, id, AS_CALL, "scared") : speak(text, id, AS_MURMUR, as === "greet" ? "happy" : toneOf(id), placeSeen)), // muted: only seen
       speaking: voices.talking, hush: (id) => { if (!talking.on && !fightTalk.has(id) && !city.hawkers.has(id)) voices.hush(id); } });

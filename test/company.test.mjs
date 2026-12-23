@@ -225,6 +225,14 @@ test("greetings: on the screen, those they know rather than strangers, and one e
   assert.ok(first.length >= 3 && first.every((t, i) => !i || t - first[i - 1] >= 40000), `${first}`);
 });
 
+test("where people go about their business nobody greets in passing, nor stops for a stranger; who knows whom may still stop", () => {
+  const stops = (more) => { let greets = 0, chats = 0; for (let seed = 1; seed <= 40; seed++) { const g = town({ seed, homely: () => false, ...more }); g.walk(5, 10, 15, 1, [24, 15]); g.walk(8, 20, 14, -1, [5, 14]); if (g.run(8000, () => !!g.chat())) chats++; greets += g.log.filter(([, , , as]) => as === "greet").length; } return [greets, chats]; };
+  assert.deepEqual(stops({ knows: () => false }), [0, 0]);
+  const [greets, chats] = stops({});
+  assert.equal(greets, 0);
+  assert.ok(chats > 0);
+});
+
 test("talk of the town: one of those looking says so within 2 s, once a fight; nobody who is far, behind a wall or taken", () => {
   for (const [kind, dt] of [["fight", 16], ["crash", 100]]) {
     const g = town({ dt }), p = g.stay(5, 14, 15, WAIT, 0.5), q = g.stay(8, 25, 25, BEAT);
