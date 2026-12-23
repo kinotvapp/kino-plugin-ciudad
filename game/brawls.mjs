@@ -4,14 +4,16 @@
 // of them (Kino's fight by hitting them, the water, the end of the area), and then it is over for both. Whoever loses is knocked out, and
 // citizens.mjs has them. Times in ms, distances in units.
 import { POSE, hash, random } from "./citizens.mjs";
+import { DEPTH, GAP, sideOf, thrust } from "./stance.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN } = POSE, OURS = "brawl";
 // One to a cell, whoever passes somebody is 20 to 44 away: this near is face to face or shoulder to shoulder.
 const NEAR = 40, BEAT_MS = 250, REST_MS = 30000, AGAIN_MS = 120000; // again: the same two, after 2 hours of the game's clock
-const READY_MS = 600, GAP = 700, GAP_SPREAD = 401, BLOWS = 8, BLOWS_SPREAD = 4; // 5.6 to 11.7 s until one of them falls
+const READY_MS = 600, BLOW_GAP = 700, GAP_SPREAD = 401, BLOWS = 8, BLOWS_SPREAD = 4; // 5.6 to 11.7 s until one of them falls
 const PUNCH_MS = 180, LANDS = 120, HURT_MS = 200, MISSED = 20, GUARDED = 25; // the last two in % of the blows
-const CLOSE = 26, STEP = 40; // how near they fight and how fast they get there, u/s
+const STEP = 60; // u/s: how fast they get side by side
+const JAB = 4, RECOIL = 3; // as in fight.mjs
 const STAND_MS = 1500; // the winner, before walking off
 
 /** isAngry(id), nerveOf(id): "shy", "brave" or "stubborn"; kin(a, b): are they married? They never fight; untouchable(id): nor do officers; tell(what, person, by): as in fight.mjs, by: the other one's id. Events: { type, x, y, dx, dy, on, winner, loser }: "blow", "guard" (it was
@@ -25,12 +27,13 @@ export function createBrawls({ citizens, isAngry, nerveOf, kin = () => false, se
   // Since they squared up; the blow being given: when it began, how long until the next one, how many are left with it (the last one is
   // the winner's), whether it has landed and hurt; and when the loser fell, -1 before.
   let t = 0, blowAt = 0, gap = 0, left = 0, landed = false, hurts = false, fellAt = -1;
+  let side = 1; // of the winner, on which the loser stands
 
   function emit(type, x, y, dx, dy, on, winner = -1, loser = -1) {
     const e = events[count++] ??= { type: "", x: 0, y: 0, dx: 0, dy: 0, on: -1, winner: -1, loser: -1 };
     e.type = type; e.x = x; e.y = y; e.dx = dx; e.dy = dy; e.on = on; e.winner = winner; e.loser = loser;
   }
-  const roll = () => GAP + random(dice) % GAP_SPREAD;
+  const roll = () => BLOW_GAP + random(dice) % GAP_SPREAD;
   const other = (s) => (s === win ? lose : win);
   const inside = (r, p) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
 
@@ -40,6 +43,7 @@ export function createBrawls({ citizens, isAngry, nerveOf, kin = () => false, se
   function letGo(s) {
     const { p } = s, { x, y } = other(s), ours = keeps(s);
     s.p = null;
+    if (p) p.jab = 0;
     if (!ours) return;
     citizens.release(p);
     p.dir = dirIndex(p.x - x, p.y - y);
@@ -59,6 +63,8 @@ export function createBrawls({ citizens, isAngry, nerveOf, kin = () => false, se
   function start(p, q) {
     const first = winnerOf(p.id, q.id) === p.id;
     take(win, first ? p : q); take(lose, first ? q : p);
+    // Their cells say so, else who is where.
+    side = Math.sign(Math.floor(lose.x / tile) - Math.floor(win.x / tile)) || sideOf(lose.x - win.x, (p.id + q.id) & 1 ? -1 : 1);
     t = 0; blowAt = READY_MS; gap = roll(); left = BLOWS + random(dice) % BLOWS_SPREAD; landed = hurts = false; fellAt = -1;
     nextAt = now + REST_MS;
     const m = met[++fought % met.length];
@@ -100,11 +106,16 @@ export function createBrawls({ citizens, isAngry, nerveOf, kin = () => false, se
     s.x = p.x; s.y = p.y;
   }
 
+  // Towards being side by side: half of what is missing each, and what the first one's cell does not let them do, the other.
   function close(dt) {
-    const dx = lose.x - win.x, dy = lose.y - win.y, d = Math.sqrt(dx * dx + dy * dy) || 1, most = STEP * dt / 1000;
-    const step = Math.max(-most, Math.min(most, (d - CLOSE) / 2)) / d;
-    shift(win, dx * step, dy * step);
-    shift(lose, -dx * step, -dy * step);
+    const most = STEP * dt / 1000;
+    for (let i = 0; i < 2; i++) {
+      const dx = lose.x - win.x, dy = lose.y - win.y;
+      const ex = side * GAP - dx, ey = Math.max(-DEPTH, Math.min(DEPTH, dy)) - dy, d = Math.sqrt(ex * ex + ey * ey);
+      if (d === 0) return;
+      const k = Math.min(i ? 1 : 0.5, most / d) * (i ? 1 : -1);
+      shift(i ? lose : win, ex * k, ey * k);
+    }
   }
 
   function land() {
@@ -117,6 +128,7 @@ export function createBrawls({ citizens, isAngry, nerveOf, kin = () => false, se
     if (left > 1) return;
     fellAt = blowAt + LANDS;
     emit("down", on.x, on.y, dx / d, dy / d, on.id);
+    on.p.jab = 0;
     citizens.knockOut(on.p);
     won(win);
     lose.p = null;
@@ -148,6 +160,7 @@ export function createBrawls({ citizens, isAngry, nerveOf, kin = () => false, se
       if (!p) continue;
       p.pose = s === striker && since >= 0 && since < PUNCH_MS ? PUNCH : s !== striker && hurts && since < LANDS + HURT_MS ? HURT : fellAt >= 0 ? NONE : GUARD;
       p.dir = dirIndex(o.x - s.x, o.y - s.y);
+      p.jab = p.pose === PUNCH ? JAB * thrust(since, LANDS, PUNCH_MS) : p.pose === HURT ? -RECOIL * Math.max(0, 1 - (since - LANDS) / HURT_MS) : 0;
     }
   }
 
