@@ -32,7 +32,7 @@ import { createTraffic } from "./traffic.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
 import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicles.mjs";
-import { createFootball, goalSolids } from "./football.mjs";
+import { BUBBLES as GOAL_BUBBLES, createFootball, goalSolids } from "./football.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { DYES, PETS, PEOPLE_COLS, PEOPLE_ROWS } from "./looks.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
@@ -50,7 +50,8 @@ import { engineOf } from "./engine-sound.mjs";
 import { createStanding, fades } from "./standing.mjs";
 import { createTaking } from "./taking.mjs";
 import { createFight } from "./fight.mjs";
-import { PHRASES, createFightTalk } from "./fight-talk.mjs";
+import { MOST as FIGHT_BUBBLES, PHRASES, createFightTalk } from "./fight-talk.mjs";
+import { createBubbles } from "./bubbles.mjs";
 import { createBrawls } from "./brawls.mjs";
 import { createPigeons, createFlap, inView } from "./pigeons.mjs";
 import { createDip } from "./water.mjs";
@@ -185,7 +186,7 @@ const play = (() => {
   // How wanted he is, so that closing the page does not get him out of it: written when it changes.
   let keptHeat = 0;
   const HEAT = "ciudad.police", saveHeat = () => { const h = city?.police.heat ?? keptHeat; if (h !== keptHeat) { keptHeat = h; storage.set(HEAT, String(h)).catch(() => {}); } };
-  kino.app.onPause?.(() => saveAll(true));
+  kino.app.onPause?.(() => { lastDraw = 0; saveAll(true); }); // the pause is no time gone by
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler({ max: Math.max(1, Math.min(2, dpr())) }), cam = { x: 0, y: 0, w: 0, h: 0 };
   const sun = createSun();
   const motor = { hz: 0, cut: 0, gain: 0 };
@@ -208,7 +209,8 @@ const play = (() => {
   const late = []; // those of them drawn after Kino, so over him
   const sparks = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, ms: 0 })); // where blows landed
   let nextSpark = 0;
-  const fightTalk = createFightTalk({ words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
+  const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES); // one for the shouts of fights and goals: none over another
+  const fightTalk = createFightTalk({ placer, words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
   const duty = { onDuty: false, stop: false }, worn = {}; // dutyCell's
   const ROLLING = 25; // u/s: faster than this at the wheel, nobody can have him
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
@@ -247,7 +249,7 @@ const play = (() => {
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
   // The fist button claims its finger before the joystick sees it.
-  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet,
+  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet, speaking: voices.talking,
     onSay: (text, id) => { if (id === "kino") kinoSays(text); else speak(text, id, AFTER_KINO, toneOf(id), placeNear); },
     onHush: (id) => { voices.hush(id); voices.hush(KINO.id); } });
   let lift = 0;
@@ -416,7 +418,7 @@ const play = (() => {
       return dip.wet(x, y) || !!standing.at(x, y) || lit.some((c) => c.placed && carOverlaps(c, spot));
     };
     const ofType = (type) => map.objects.filter((o) => o.type === type);
-    const football = createFootball({ courts: ofType("court"), balls: ofType("ball"), goals: ofType("goal"), backs: ofType("goal-back"), grid, gone: lost,
+    const football = createFootball({ placer, courts: ofType("court"), balls: ofType("ball"), goals: ofType("goal"), backs: ofType("goal-back"), grid, gone: lost,
       words: { big: t({ es: "¡GOOOL!", en: "GOOOAL!" }), said: t({ es: ["¡GOOOL!", "¡Goooolazo!", "¡Golazo!", "¡Gol, gol, gol!"], en: ["GOOOAL!", "What a goal!", "Goal, goal, goal!"] }) } });
     let police = null; // made below, once there is everything it asks
     const report = { what: "", p: null }, offence = (what, p) => { report.what = what; report.p = p; police?.report(report); };
@@ -504,7 +506,6 @@ const play = (() => {
       clock.advance(talking.on || city.movies.watching || halted() ? 0 : dt); // a minute of talk would be an hour
       card.update(dt);
       if (quietened()) voices.hushAll();
-      voices.update(dt); // also while a talk holds the clock
       city.people.update();
       saveAll();
       scares.length = 0;
@@ -691,9 +692,10 @@ const play = (() => {
       if (football.kick) playAt("kick", football.kickX, football.kickY, football.kick, 1.3);
     },
     draw() {
-      const now = performance.now();
-      if (lastDraw) frameTiming(now - lastDraw);
+      const now = performance.now(), elapsed = lastDraw ? now - lastDraw : 0;
+      if (lastDraw) frameTiming(elapsed);
       lastDraw = now;
+      voices.update(elapsed); // once a frame, not once a step: a syllable a frame at most; also while a talk or a catch holds the world
       if (problem) { overlayMessage(t({ es: "No se pudo dibujar la ciudad en este aparato.", en: "The city could not be drawn on this device." })); return; }
       if (!city || !cam.w) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads (cam is set by update)
       const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
@@ -830,6 +832,7 @@ const play = (() => {
           toView(foe.x, foe.y + (foe.y > y ? size / 2 + 2 : -size / 2 - 6), cam, view.viewW, view.viewH, barAt);
           drawEnergy(ctx, barAt.x, barAt.y, city.fight.energy);
         }
+        placer.clear();
         fightTalk.draw(ctx, cam, view.viewW, view.viewH, foe && foe.y <= y ? foe : null); // above the bar when that is over their head
         city.football.draw(ctx, cam, view.viewW, view.viewH);
         if (off) drawFaint();
@@ -901,7 +904,7 @@ const play = (() => {
   function arrest() {
     const { fight, ride, posts, station } = city, far = (w) => Math.hypot(w.x - kinoState.x, w.y - kinoState.y), near = posts.reduce((a, b) => (far(b) < far(a) ? b : a));
     station.x = near.x; station.y = near.y;
-    fight.reset(); talking.stop(); voices.hushAll(); card.hide(); knockLeft = 0; flashLeft = 0;
+    fight.reset(); fightTalk.clear(); talking.stop(); voices.hushAll(); card.hide(); knockLeft = 0; flashLeft = 0;
     ride.update(0, false); city.movies.update(0, false); city.shopping.update(0, false); city.taking.stop(); // their buttons and panels too
   }
   function answered(choice) {

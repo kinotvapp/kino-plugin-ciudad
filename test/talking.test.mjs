@@ -404,12 +404,23 @@ test("what is heard of a talk: each line, the option Kino picks, the after line;
   s.talk.turn = { state: "over", line: "Vea pues.", after: "Chao.", options: [] };
   s.run(100);
   assert.deepEqual(heard.splice(0), [[7, "Vea pues."]]);
-  s.run(1400);
-  assert.deepEqual(heard, [], "its voice may still go on");
-  s.run(200);
-  assert.deepEqual(heard.splice(0), [["hush", 7]]);
-  s.run(1100);
+  s.run(2400);
+  assert.deepEqual(heard, [], "a long line is not cut");
+  s.run(300);
   assert.deepEqual(heard.splice(0), [[7, "Chao."]]);
   s.talking.stop();
   assert.deepEqual(heard, [["hush", 7]]);
+});
+
+test("a line that is over waits for its voice before it goes on or closes, 6 s more at most", () => {
+  for (const [after, due] of [[null, 3500], ["Chao.", 2500]]) {
+    for (const [voice, waits] of [[Infinity, 6000], [due + 1000, 1000], [0, 0]]) {
+      let ms = 0;
+      const heard = [], s = setup({ voice: { speaking: (id) => id === 7 && ms < voice, onSay: (text) => heard.push(text) }, turns: { open: { state: "over", line: "Vea pues.", after, options: [] } } });
+      s.talking.start(7);
+      const moved = () => (after ? heard.length > 1 : !s.talking.on);
+      while (!moved() && ms < 20000) { ms += 50; s.run(50); }
+      assert.ok(Math.abs(ms - (due + waits + 150)) <= 200, `${after} ${voice}: ${ms}`); // 150: the line appearing
+    }
+  }
 });

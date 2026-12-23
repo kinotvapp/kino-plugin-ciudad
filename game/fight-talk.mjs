@@ -5,7 +5,8 @@ import { KINO_SIZE } from "./camera.mjs";
 import { DOORWAY, POSE, hash, random } from "./citizens.mjs";
 import { toView } from "./fight-hud.mjs";
 
-const SHOWN_MS = 1800, QUIET_MS = 2500, EVERY = 3, MOST = 2; // QUIET_MS, EVERY: of a foe's replies
+export const MOST = 2; // bubbles at once
+const SHOWN_MS = 1800, QUIET_MS = 2500, EVERY = 3; // QUIET_MS, EVERY: of a foe's replies
 const TOP = 6; // the highest a bubble goes: its hop stays on screen
 
 export const PHRASES = {
@@ -59,13 +60,13 @@ export const PHRASES = {
   ],
 };
 
-/** words: { help, dare, reply, give_up }, each a list of strings in the player's language. */
-export function createFightTalk({ words, seed = 1 }) {
+/** words: { help, dare, reply, give_up }, each a list of strings in the player's language. placer: a createBubbles shared with others. */
+export function createFightTalk({ words, seed = 1, placer = null }) {
   const dice = { rng: hash(seed, 0, 16) || 1 };
   const rounds = {}; // of each group: the order of this round, how far into it, the last said
   for (const k in words) rounds[k] = { order: words[k].map((_, i) => i), next: words[k].length, last: -1 };
   const said = Array.from({ length: MOST }, () => ({ on: false, id: -1, x: 0, y: 0, t: 0, text: "", w: 0 }));
-  const bubbles = createBubbles(MOST), at = { x: 0, y: 0 };
+  const bubbles = placer ?? createBubbles(MOST), at = { x: 0, y: 0 };
   // The foe's last words: whose, how long ago and how many blows since.
   let id = -1, quiet = 0, blows = 0;
 
@@ -127,7 +128,7 @@ export function createFightTalk({ words, seed = 1 }) {
       ctx.save();
       ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
       ctx.font = "bold 12px sans-serif";
-      bubbles.clear();
+      if (!placer) bubbles.clear(); // a shared one is cleared by who shares it
       for (let i = 0; i < MOST; i++) {
         const s = said[i];
         if (!s.on) continue;

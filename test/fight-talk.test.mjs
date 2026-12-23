@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createBubbles } from "../game/bubbles.mjs";
 import { DOORWAY, POSE } from "../game/citizens.mjs";
 import { PHRASES, createFightTalk } from "../game/fight-talk.mjs";
 
@@ -111,4 +112,12 @@ test("hear() tells what came up, and update() who lost their bubble by falling, 
   a.pose = POSE.DOWN;
   talk.update(16, crowd(a), (id) => lost.push(id));
   assert.deepEqual(lost, [1]);
+});
+
+test("two sets of shouts on one placer never lie on one another", () => {
+  const placer = createBubbles(4), sets = [createFightTalk({ words, placer }), createFightTalk({ words, placer })], ys = [];
+  const ctx = new Proxy({ measureText: (s) => ({ width: s.length * 7 }), fillText: (s, x, y) => ys.push(y) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
+  placer.clear();
+  sets.forEach((talk, i) => { talk.hear({ who: person(i + 1, 180, 180), says: "help" }); talk.draw(ctx, { x: 0, y: 0, w: 360, h: 360 }, 360, 360, null); });
+  assert.ok(ys.length === 2 && Math.abs(ys[0] - ys[1]) >= 19, `${ys}`);
 });

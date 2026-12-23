@@ -54,7 +54,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk };\n" + anchor);
 // Opens the page again: what was stored is all that is left.
 let opened = 0;
 async function open() {
@@ -1605,8 +1605,9 @@ test("caught: the box stops the clock and whatever he was at; a tap takes him to
   hold(0, 0);
   const heard = listen();
   police.alarm(2, centre());
-  for (let i = 0; i < 5400 && police.state !== "caught"; i++) step();
+  for (let i = 0; i < 5400 && police.state !== "caught"; i++) { const who = police.crew[0]?.p; if (who) __g.fightTalk.hear({ who, says: "dare" }); step(); } // a bubble up at the catch
   assert.equal(police.state, "caught");
+  assert.equal(__g.fightTalk.showing, false, "a bubble frozen over the catch box");
   step(2);
   const { officer, crooked } = police.offer, line = heard.at(-1);
   assert.deepEqual([line.who.id, line.who.sex, line.mood], [officer, city.people.who(officer).sex, crooked ? "calm" : "angry"]);
@@ -1876,4 +1877,24 @@ test("they are heard in a talk: their line, the option Kino picks in his voice, 
   assert.deepEqual(heard.slice(0, 3).map((h) => h.who.id), [p.id, "kino", p.id], JSON.stringify(heard));
   assert.equal(heard[0].who.sex, city.people.who(p.id).sex);
   assert.ok(heard[0].place.gain >= 0.85);
+});
+
+test("the voices go on once a drawn frame with the time gone by, however many steps it took; a pause is no time", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  const { voices } = __g, { update } = voices, got = [];
+  voices.update = (dt) => { got.push(dt); update(dt); };
+  const frameAfter = (ms) => { now += ms; const f = frame; frame = null; f?.(now); };
+  step(2);
+  got.length = 0;
+  frameAfter(50);
+  assert.equal(got.length, 1, "once a step");
+  assert.ok(Math.abs(got[0] - 50) < 1, `${got}`);
+  for (const f of paused) f();
+  now += 60000;
+  for (const f of resumed) f();
+  got.length = 0;
+  step();
+  step();
+  assert.ok(got.length && got.every((ms) => ms < 20), `${got}`);
+  voices.update = update;
 });

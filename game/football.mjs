@@ -38,7 +38,7 @@ export const goalSolids = (goals, backs) => [...goals.map((o) => goalOf(o, NORTH
  * courts ({ x, y, w, h }), balls, goals, backs: the map's `court`, `ball`, `goal` and `goal-back` objects; grid: collide.mjs's. gone(x, y): is it in the
  * water or under a car there? words: { big, said: [...] }, what a goal is shouted with.
  */
-export function createFootball({ courts, balls, goals = [], backs = [], grid, gone = never, words = { big: "¡GOOOL!", said: ["¡GOOOL!"] } }) {
+export function createFootball({ courts, balls, goals = [], backs = [], grid, gone = never, words = { big: "¡GOOOL!", said: ["¡GOOOL!"] }, placer = null }) {
   const list = [];
   for (const o of balls) {
     const rect = courts.find((c) => within(c, o.x, o.y));
@@ -49,7 +49,7 @@ export function createFootball({ courts, balls, goals = [], backs = [], grid, go
   }
   const box = { x: 0, y: 0, w: 2 * R, h: 2 * R };
   const shouts = Array.from({ length: BUBBLES }, () => ({ on: false, id: -1, x: 0, y: 0, t: 0, d: 0, text: "", w: 0 }));
-  const bubbles = createBubbles(BUBBLES), at = { x: 0, y: 0 };
+  const bubbles = placer ?? createBubbles(BUBBLES), at = { x: 0, y: 0 };
   const cheer = { x: 0, y: 0, t: CHEER_MS };
   let prevX = 0, prevY = 0, soundWait = 0, kick = 0, kickX = 0, kickY = 0;
 
@@ -224,7 +224,7 @@ export function createFootball({ courts, balls, goals = [], backs = [], grid, go
         ctx.globalAlpha = 1;
       }
       ctx.font = "bold 12px sans-serif";
-      bubbles.clear();
+      if (!placer) bubbles.clear(); // a shared one is cleared by who shares it
       for (let i = 0; i < BUBBLES; i++) {
         const s = shouts[i];
         if (!s.on || s.t < 0) continue;
