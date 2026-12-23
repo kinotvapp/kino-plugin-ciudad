@@ -833,7 +833,7 @@ test("while they talk both are over the box, level with it from any side, and th
     step(90);
     const k = centre(), at = (y) => toView(k.x, y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y, middle = (at(k.y) + at(p.y)) / 2, up = cameras.at(-1)[4];
     assert.ok(Math.abs(middle - __g.view.viewH * (0.5 - __g.talking.lift)) < 3, `the middle of the two is at ${middle.toFixed(0)}`);
-    assert.ok(up > 40 && Math.abs(cameras.at(-1)[1] - up - k.y) < 1, `the eye is ${(cameras.at(-1)[1] - up - k.y).toFixed(0)} from him`);
+    assert.ok(up > 0.1 * __g.cam.h && Math.abs(cameras.at(-1)[1] - up - k.y) < 1, `the eye is ${(cameras.at(-1)[1] - up - k.y).toFixed(0)} from him`);
     __g.talking.stop();
     step(120);
     assert.ok(Math.abs(cameras.at(-1)[4]) < 1, "and comes down again");

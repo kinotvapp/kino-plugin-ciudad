@@ -7,7 +7,7 @@ import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
 import { carOverlaps } from "../game/hit.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
-import { FOV, Z_RUN, placeRadius, keepRadius } from "../game/camera.mjs";
+import { FOV, Z_RUN, liveZ, placeRadius, keepRadius } from "../game/camera.mjs";
 import { clampCamera } from "../game/kit/td-math.mjs";
 import { KIND, cityKinds, createCitizens } from "../game/citizens.mjs";
 import { createCrossing } from "../game/crossing.mjs";
@@ -136,7 +136,7 @@ function simulate({ junction, seed, count = 20, looks = true, parked = [] }) {
   const { cols, rows } = map, kinds = cityKinds(map), cross = (c, r) => kinds[r * cols + c] === KIND.CROSS;
   const lanes = buildLanes(cols, rows, laneRoad(map), busways(map)), signals = buildSignals(lanes, cols, rows, cross);
   const at = signals.junctions.map((j) => j.cells[0]).find((k) => k.c === junction[0] + CITY_AT[0] && k.r === junction[1] + CITY_AT[1]), cam = { x: 0, y: 0, w: 0, h: 0 };
-  clampCamera(cam, at.c * T, at.r * T, Z_RUN, FOV, 2400 / 1080, cols * T, rows * T);
+  clampCamera(cam, at.c * T, at.r * T, liveZ(Z_RUN), FOV, 2400 / 1080, cols * T, rows * T);
   const half = Math.hypot(cam.w, cam.h) / 2, area = { x: cam.x - cam.w / 2 - 128, y: cam.y - cam.h / 2 - 128, w: cam.w + 256, h: cam.h + 256 };
   const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, seed, count, signals }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
   traffic.setParked(parked);

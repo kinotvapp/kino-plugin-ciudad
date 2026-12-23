@@ -42,8 +42,8 @@
     },
     {
       "path": "game/camera.mjs",
-      "bytes": 948,
-      "sha256": "ffb8fe168814043cd8950021346428ce5a067dc2860f45536eaa9838f4b3bad8"
+      "bytes": 1286,
+      "sha256": "e85035e7338f78013e82ff5df6740f64494fcd72d2e6b9ddb26400a78432eba1"
     },
     {
       "path": "game/canopy.mjs",
@@ -277,8 +277,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 74968,
-      "sha256": "7c48d150036b032d150a44e2133aa62f50e6efea4e1be88fff38a31034eee3a2"
+      "bytes": 75157,
+      "sha256": "be133d7378af08a465b928135df7b776e237873a049fc7c591506582726ac6b6"
     },
     {
       "path": "game/memory.mjs",
@@ -338,7 +338,7 @@
     {
       "path": "game/police.mjs",
       "bytes": 20513,
-      "sha256": "5fd03a8630bfe4941d07ab46142cf56cdf929c5dddb4ca3ede21589ad114324a"
+      "sha256": "ed6fcd246cafaa54dc2cc27d2c3635196e494fca860dc426f69807d6179c127e"
     },
     {
       "path": "game/presence.mjs",

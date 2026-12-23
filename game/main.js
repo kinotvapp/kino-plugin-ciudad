@@ -10,7 +10,7 @@ import { fpsMeter } from "./kit/debug.mjs";
 import { cameraFx } from "./kit/fx.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
-import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, placeRadius, keepRadius } from "./camera.mjs";
+import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, liveZ, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
 import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
 import { cityKinds, createCitizens, POSE, DOORWAY } from "./citizens.mjs";
@@ -245,7 +245,8 @@ const play = (() => {
   }
   const stick = joystick({ pointers: P, side: "left", viewW: () => view.viewW, radius: 48 });
 
-  const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
+  // The screen has more pixels than the page: up to twice as many a side are drawn; at its lowest the scaler is back at the page's.
+  const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale * Math.min(2, dpr()));
   kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); uiDirty = true; refill = true; });
 
   let started = false, wanted = Number(PREVIEW.get("police")) || 0;
@@ -495,7 +496,7 @@ const play = (() => {
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
       lift = easeTo(lift, talking.lift * cam.h + talking.middle, dt, 200);
       clampCamera(cam, me.x + KINO_BOX / 2 + ride.lead.x + ahead.x, me.y + KINO_BOX / 2 + ride.lead.y + ahead.y + lift, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
-      const halfDiag = Math.hypot(cam.w, cam.h) / 2;
+      const halfDiag = Math.hypot(cam.w, cam.h) / 2 * liveZ(camZ) / camZ;
       city.inWay.update(dt, driving.on ? boxOf(driving) : alive && !dip.sinking && !away ? me : null); // cars brake for Kino in their way, or for his car; switched off, under water or on a bus, he is not there
       city.crossing.watch(city.citizens, alive && !dip.sinking && !away ? kinoState : null, dt); // where there are no lights the cars give way
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
@@ -564,7 +565,7 @@ const play = (() => {
       kinoState.vx = pace ? driving.hx * pace : moving ? state.vx : 0; kinoState.vy = pace ? driving.hy * pace : moving ? state.vy : 0; kinoState.running = moving && state.running || Math.abs(pace) > 60; // the birds and the animals mind the car
       kinoState.dir = state.dir;
       around(seen, camZ, 48);
-      around(area, Math.max(Z_RUN, camZ), 128); // higher up, at the wheel, it goes along: nobody may appear in view
+      around(area, Math.max(liveZ(Z_RUN), camZ), 128); // higher up, at the wheel, it goes along: nobody may appear in view
       kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !movies.away && !driving.on; kinoState.wheel = driving.on;
       city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
       try { city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9); } catch (e) { report("people", e); } // the rest of the city goes on

@@ -106,7 +106,7 @@ test("an officer who sees a blow comes at once, shouting; a player who stands is
   const offer = w.police.offer;
   assert.ok(OFFICERS.includes(offer.officer));
   assert.equal(offer.crooked, crookedOf(offer.officer, 1));
-  assert.deepEqual([offer.price, offer.canPay], [60000, true]); // 30 % of 200.000
+  assert.deepEqual([offer.price, offer.canPay], [40000, true]); // 20 % of 200.000
   assert.ok(Math.hypot(w.find(offer.officer).x - w.kino.x, w.find(offer.officer).y - w.kino.y) <= CATCH.near);
 });
 
@@ -298,18 +298,18 @@ const total = (w, ids) => w.money.wallet.balance + ids.reduce((sum, id) => sum +
 test("the crooked one takes the money and lets him go; both remember it, and who saw it", () => {
   const w = caught(true), before = total(w, [1]);
   const r = w.police.answer("pay");
-  assert.deepEqual(r, { free: true, officer: 1, paid: 60000 });
+  assert.deepEqual(r, { free: true, officer: 1, paid: 40000 });
   assert.equal(total(w, [1]), before);
   assert.equal(w.money.wallet.balance, 140000);
   assert.deepEqual([w.police.state, w.police.heat, w.mine().length, w.police.offer], ["calm", 0, 0, null]);
   assert.deepEqual(w.told.filter(([what]) => what.includes("brib")).map(([what, id]) => `${what} ${id}`).sort(), ["bribed 900", "took_bribe 1"]);
 });
 
-test("the price: a share by what he did, at least $ 20.000, and who has not enough goes to the station", () => {
-  const poor = caught(true, { before: (w) => w.money.wallet.pay(185000, "x") });
-  assert.deepEqual([poor.police.offer.price, poor.police.offer.canPay], [20000, false]);
+test("the price: a share by what he did, at least $ 5.000, and who has not enough goes to the station", () => {
+  const poor = caught(true, { before: (w) => w.money.wallet.pay(196000, "x") });
+  assert.deepEqual([poor.police.offer.price, poor.police.offer.canPay], [5000, false]);
   assert.ok(poor.police.answer("pay").station);
-  assert.equal(poor.money.wallet.balance, 15000);
+  assert.equal(poor.money.wallet.balance, 4000);
 });
 
 test("the honest one is offended by money and takes him; the station is at 7:00 of the next day", () => {
