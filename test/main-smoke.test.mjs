@@ -1570,5 +1570,9 @@ test("one error does not end the game: an update that throws every frame is logg
     step(20);
     assert.ok(drawn > 0, "nothing drawn when the update stops halfway");
     assert.equal(said.length, 2);
+    let n = 0;
+    fight.update = () => { throw new TypeError(`broke at ${n++}`); };
+    step(80);
+    assert.ok(n >= 80 && said.length <= 50, `${said.length} kinds logged`);
   } finally { presence.update = update; fight.update = f; __g.gl.quad = quad; console.error = error; }
 });

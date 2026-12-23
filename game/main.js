@@ -134,8 +134,8 @@ const title = (() => {
 })();
 
 // --- Play: walk the city ---
-// One error must not end the game (the kit asks for the next frame only after update and draw): each kind is logged once, and on it goes.
-const broke = new Set(), report = (what, e) => { const key = `${what} ${e?.message}`; if (!broke.has(key)) { broke.add(key); console.error(`${what}:`, e?.stack ?? e); } };
+// One error must not end the game (the kit asks for the next frame only after update and draw): each kind is logged once, 50 at most (a message may hold an id), and on it goes.
+const broke = new Set(), report = (what, e) => { const key = `${what} ${e?.message}`; if (!broke.has(key) && broke.size < 50) { broke.add(key); console.error(`${what}:`, e?.stack ?? e); } };
 const play = (() => {
   let city = null, problem = null;
   // A context restore that fails leaves the renderer dead: show the same message as a failed start.
