@@ -27,6 +27,7 @@ const PURSUIT_MS = 8000, PURSUITS_MS = 8000, STUCK_MS = 3000;
 const ON_GUARD = 60; // standing, he has his guard up only with them this near
 const STEP_SPEED = 240, STEP_MS = 150, CIRCLE_MS = 400; // his step to their side, at most; how long they try to get to his before hitting from where they are
 const JAB = 4, RECOIL = 3; // units a drawing is thrown forward by a blow of theirs (`jab` of ACTS: of his, whose fist reaches less), and back by being hit
+const SHOWN = 4, FLY_MS = 120; // of a push, the units they are drawn to move at once; the rest, a kick's, over this long: it would land on air
 const STRIKE = 30, STRIKE_MS = 180, STRIKE_LANDS = 120, STRIKE_DAMAGE = 9, STRIKE_GAP = 1300, STRIKE_SPREAD = 601;
 const MERCY_MS = 1000; // one blow of theirs at most hurts him in this long, counters included; cars are not theirs
 // % of the blows on their guard they stop: when he takes EASY_MS from one to the next, and when he rushes them (RUSH_MS or less).
@@ -79,7 +80,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   // same object: people are recycled.
   function stateOf(p) {
     let s = states.get(p);
-    if (!s) states.set(p, s = { id: -1, keen: 0, struck: 0, hold: 0, calm: 0, safe: 0, slide: 0, vx: 0, vy: 0, car: null });
+    if (!s) states.set(p, s = { id: -1, keen: 0, struck: 0, hold: 0, calm: 0, safe: 0, slide: 0, flown: 0, vx: 0, vy: 0, car: null });
     if (s.id !== p.id || (s.hold > 0 && !citizens.held(p))) { s.id = p.id; s.keen = s.struck = s.hold = s.calm = s.safe = s.slide = 0; s.car = null; }
     return s;
   }
@@ -87,7 +88,8 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   function hold(p, as, ms) {
     citizens.hold(p);
     p.pose = as; p.dir = facing(p);
-    stateOf(p).hold = ms;
+    const s = stateOf(p);
+    s.hold = ms; s.flown = 0;
   }
 
   function hurt(p, damage, as, ms) {
@@ -269,7 +271,10 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     const says = p.energy === 0 ? "" : p === foe ? (spent(p) ? "give_up" : "reply") : foe || spent(p) ? "help" : "dare";
     emit(type, p.x, p.y, dx / d, dy / d, p, says);
     tell("hit", p);
+    const { x, y } = p;
     if (!push(p, dx / d * back, dy / d * back)) return;
+    const flown = Math.hypot(p.x - x, p.y - y) - SHOWN; // less than all of it against a wall
+    stateOf(p).flown = flown > 0.1 ? flown : 0;
     if (!foe && !spent(p)) takeOn(p, roll());
     if (p.energy === 0) { knockOut(p); emit("down", p.x, p.y, dx / d, dy / d, p); tell("lost_to_kino", p); }
   }
@@ -380,7 +385,9 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   function jabOf(p) {
     if (p.pose === PUNCH) return p === foe ? JAB * thrust(strikeMs, STRIKE_LANDS, STRIKE_MS) : 0;
     const s = p.pose === HURT && citizens.held(p) ? states.get(p) : null;
-    return s && s.hold > 0 ? 0 - RECOIL * recoil(HURT_MS - s.hold, HURT_MS) : 0;
+    if (!s || s.hold <= 0) return 0;
+    const ms = HURT_MS - s.hold;
+    return s.flown * Math.max(0, 1 - ms / FLY_MS) - RECOIL * recoil(ms, HURT_MS);
   }
 
   const bar = () => foe ?? (barMs > 0 && last.id === lastId ? last : null);

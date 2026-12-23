@@ -1890,6 +1890,19 @@ test("whoever is hit has not moved at the contact, is 3 back 60 ms later and in 
   assert.ok(fight.jab > -0.3 && fight.jab <= 0, `${fight.jab}`);
 });
 
+test("a kick is seen to land: they are drawn within its reach at the contact, and then slide to where it sent them", () => {
+  const w = world({ limit: STUBBORN, hitKino: () => false }), { p, fight } = w, seen = [];
+  w.put(16, 0);
+  for (let i = 0; i < 3; i++) {
+    p.pose = NONE; w.put(16, 0); fight.punch(); w.run(10);
+    let was = p.x;
+    while (fight.pose === KICK && p.pose !== HURT) { was = p.x; w.run(10); }
+    if (fight.pose === KICK) { assert.ok(Math.abs(p.x - was - 16) < 0.5 && Math.abs(p.jab - 12) < 0.5, `${p.x - was}, ${p.jab}`); w.run(130, () => seen.push(p.x - p.jab)); assert.ok(p.jab <= 0, `${p.jab}`); }
+    while (fight.busy) w.run(10);
+  }
+  assert.ok(seen.length > 5 && seen.every((x, i) => !i || x >= seen[i - 1] - 0.5), `${seen}`);
+});
+
 // The most stubborn foe, on open ground, and Kino going `turn` rad off the straight way past them for 20 s.
 test("going past the foe never traps him: walking or running he gets by and is rid of them", () => {
   const rows = Array(80).fill("w".repeat(80));

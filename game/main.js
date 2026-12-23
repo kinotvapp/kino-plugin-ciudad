@@ -822,7 +822,8 @@ const play = (() => {
           gl.person(p.x, p.y + feet * (1 - small), 4, own, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, flip);
           continue;
         }
-        if (p.sink === 0 && contact > 0.02) gl.shadow(p.x, p.y + feet, shadowW, shadowH, contact);
+        const flown = p.pose === POSE.HURT ? Math.max(0, p.jab) : 0; // a kick's push: their shadow goes with them
+        if (p.sink === 0 && contact > 0.02) gl.shadow(p.x + DX[p.dir] * flown, p.y + DY[p.dir] * flown + feet, shadowW, shadowH, contact);
         // A fighter, or who lies there, nearer the camera than Kino covers him: after him, and so is whoever near him is nearer still than that fighter.
         if (!hidden && afloat === 1 && (late.length > 0 || p.pose !== POSE.NONE || p === city.fight.foe) && p.y > kinoState.y && Math.abs(p.x - kinoState.x) < size && p.y - kinoState.y < size) late.push(p);
         else drawPerson(p, size);
@@ -1037,7 +1038,7 @@ const play = (() => {
     if (e.type === "kick") shake.shake(2, 120);
     if (SPARKS[e.type]) {
       const s = sparks[nextSpark++ % sparks.length], reach = e.type === "punch" || e.type === "kick" ? 3 : 2; // at the fist, a little past their middle: told before the push
-      s.x = e.x + e.dx * reach; s.y = e.y - 8; s.ms = SPARK_MS;
+      s.x = e.x + e.dx * reach; s.y = e.y + (e.type === "kick" ? 3 : -8); s.ms = SPARK_MS;
     }
     if (e.type === "over") { // under his own car: it slows down, and at full speed gets a scratch
       const { driving, carhits } = city, fast = Math.abs(driving.speed) > FAST;
