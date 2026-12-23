@@ -46,6 +46,11 @@
       "sha256": "ffb8fe168814043cd8950021346428ce5a067dc2860f45536eaa9838f4b3bad8"
     },
     {
+      "path": "game/canopy.mjs",
+      "bytes": 2943,
+      "sha256": "ccecb94c33b3b35da6dd8ae57086bbc8c7192b9b2987db207becf6f5a3650158"
+    },
+    {
       "path": "game/card.mjs",
       "bytes": 9383,
       "sha256": "096a99d2aa064739364bd29f4b00946f832ba3cc3b9f7318fdd38fd923a58242"
@@ -147,8 +152,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 14353,
-      "sha256": "36359d604808c8f4fdbce6e96a039036c66ec072489a690e2d2804129a3a2f1c"
+      "bytes": 14647,
+      "sha256": "8d601e4a630b3910ccfc8d661bb3915cd3c80fdee8cccb1d7bc1870f808a1d91"
     },
     {
       "path": "game/identity-data.mjs",
@@ -227,8 +232,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 24335,
-      "sha256": "0cb2a59f1eafb6a5b78676f61675c4ae262f39742559d4da6846f880d59d1fe9"
+      "bytes": 25355,
+      "sha256": "2fae974714d4acc4c91fbed8447e388c7c589857d8d463c442eed3ae00dc53b5"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -267,8 +272,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 72161,
-      "sha256": "737db6d610fe4fdb3911168cc9fe2982196f43b7428c721f722b98dccb3ca89f"
+      "bytes": 72502,
+      "sha256": "5dcc807a8552eeed7fc6f71121a8c0d130f0cadd23f88b341bf50e90632ee658"
     },
     {
       "path": "game/memory.mjs",
@@ -342,8 +347,8 @@
     },
     {
       "path": "game/props.mjs",
-      "bytes": 12351,
-      "sha256": "251604e0742735c553adfa35b9a4f7aac714dc7eb99d71f6b209a458b86cd6e5"
+      "bytes": 12350,
+      "sha256": "55a3ddd5fe531982f2317c2c2d08143e46014a11490c74bb6129f3a5dbddac31"
     },
     {
       "path": "game/purse.mjs",

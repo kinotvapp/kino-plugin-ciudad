@@ -18,6 +18,7 @@ import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
 import { cinemaScene } from "./cinema.mjs";
 import { houseScene } from "./houses.mjs";
+import { createCanopy } from "./canopy.mjs";
 import { PROPS } from "./props.mjs";
 import { createWalker, dirIndex } from "./walker.mjs";
 import { solidGrid, moveBox, boxSolid, isSolidCell, touchesSolid, coverOf } from "./collide.mjs";
@@ -426,7 +427,7 @@ const play = (() => {
     const policeHud = createPoliceHud({ police, pointers: P, choose: answered }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, area, cars: traffic.cars };
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me });
-    city = { hides: stations.hides, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { hides: stations.hides, under: stations.under, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.pill = createStreetPill({ places });
     city.cast = createStoryCast({ citizens, summon: presence.summon, story });
   }
@@ -680,8 +681,11 @@ const play = (() => {
       const speaker = talking.sign, bubble = signs.talking;
       if (speaker) gl.quad(speaker.x, speaker.y - size * 0.55, 16, SIGN_W, SIGN_W * 38 / 32, bubble.u0, bubble.v0, bubble.u1, bubble.v1);
       if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
+      // What he stands behind is drawn again over him, the crowns of trees see-through. Also while he blinks.
+      const fountain = [0, 2, 1, 2][(city.clock / 180 | 0) % 4]; // low, full, tall, full
+      if (afloat === 1 && !city.ride.aboard && !city.ride.away && !city.movies.away && !city.driving.on) city.canopy.draw(gl, x, y, size, fountain);
       city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, city.lit, x, y, city.ride.aboard || city.driving.on ? 0 : size * afloat, vis, signals, clock);
-      gl.phase([0, 2, 1, 2][(city.clock / 180 | 0) % 4]); // the fountains: low, full, tall, full
+      gl.phase(fountain);
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
@@ -841,7 +845,7 @@ const play = (() => {
   function drawKino(x, y, size) {
     const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : city.purse.bending ? POSE.GUARD : fight.pose, dir = state.dir;
     const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
-    gl.hero(x, y, 12, size, size, pose === POSE.NONE ? state.frame : FIGHT_COL[pose], dir, shade);
+    gl.hero(x, y, 12, size, size, pose === POSE.NONE ? state.frame : FIGHT_COL[pose], dir, shade, city.under(x, y, size));
   }
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.
   // cell: its drawing, if it is to be another (Kino on the motorbike).

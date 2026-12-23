@@ -8,7 +8,7 @@ const BOARD = 90, BOARD_Z = 17, BOARD_DOT = 1.8; // of a park's name: from its m
 
 /** ground(c, r): the id of the ground there: a bus lane is painted where there is no crosswalk or junction. solids: only for Kino; the glass stands on the busway's side of the edge, so the platform's own cells stay open to the people. */
 export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
-  const boxes = [], decals = [], solids = [], roofs = [], { red, redDark, yellow, pane, iron, stone, busway, ivory, wood, navy } = atlas.colonial.ink;
+  const boxes = [], decals = [], solids = [], roofs = [], built = [], { red, redDark, yellow, pane, iron, stone, busway, ivory, wood, navy } = atlas.colonial.ink;
   const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
   const wall = (x0, y0, x1, y1, z1, top, side) => { box(x0, y0, x1, y1, 0, z1, top, side); solids.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); };
@@ -31,7 +31,14 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
   const plate = (s, x, y, z, k) => flat(x - k * s.w / 2, y - 6 * k, x + k * s.w / 2, y + 6 * k, z, s.uv);
   const sign = (name, x, y, z, k = 1) => plate(atlas.signLine(name, name.length > 9 ? undefined : 56, "#8e1717"), x, y, z, k);
 
+  // The ground a station's or a kiosk's boxes stand on and reach over.
+  const bounds = (from) => {
+    const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (let i = from; i < boxes.length; i++) { const b = boxes[i]; r.x0 = Math.min(r.x0, b.x0); r.y0 = Math.min(r.y0, b.y0); r.x1 = Math.max(r.x1, b.x1); r.y1 = Math.max(r.y1, b.y1); }
+    built.push(r);
+  };
   for (const { type, name, x, y, w, h, properties: p } of objects) {
+    const first = boxes.length;
     if (type === "busway") {
       for (const [top, kerb, edge] of [[y, y - tile, y + tile - DASH_W], [y + h - tile, y + h, y + h - tile]]) for (let u = x; u < x + w; u += tile) {
         if (ground(u / tile, top / tile) !== 0 || [0, 3].includes(ground(u / tile, kerb / tile))) continue;
@@ -49,7 +56,10 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
       letters(name, x, y, p.z, p.posts ? BOARD_DOT : DOT, { green: wood[2], red: redDark, blue: navy }[p.ink]);
     }
     // the roof of a park's kiosk, in steps, over a `booth`, which is what stops people
-    if (type === "kiosk") [[-9, red], [3, ivory], [6, red], [18, yellow]].forEach(([in_, ink], i) => box(x + in_, y + in_, x + w - in_, y + h - in_, KIOSK_Z + i * 3, KIOSK_Z + i * 3 + 3, ink, redDark));
+    if (type === "kiosk") {
+      [[-9, red], [3, ivory], [6, red], [18, yellow]].forEach(([in_, ink], i) => box(x + in_, y + in_, x + w - in_, y + h - in_, KIOSK_Z + i * 3, KIOSK_Z + i * 3 + 3, ink, redDark));
+      bounds(first);
+    }
     if (type !== "station" && type !== "portal") continue;
     const east = p.gate === "e", x1 = x + w, y1 = y + h;
     // spans along the platform, measured from the turnstiles
@@ -103,8 +113,15 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
       roof(-4, w, y, y1, HALL_Z, HALL_H, [[6, 5, yellow], [85, 5, yellow], [22, 9, pane], [65, 9, pane]]);
       sign(name, x + w / 2, y + h / 2, HALL_Z + HALL_H + 1.2, 2);
     }
+    bounds(first);
   }
   // Would a station's roof hide whoever stands at (x, y)? Below it their head is the first to go, so more is asked there than above it.
   const hides = (x, y) => roofs.some((r) => x > r.x0 - 8 && x < r.x1 + 8 && y > r.y0 - 8 && y < r.y1 + 14);
-  return { boxes, decals, solids, hides };
+  // Can a picture of side `size` centred on (x, y) reach under a roof or behind a wall of theirs? 4: the eye's perspective.
+  const under = (x, y, size) => {
+    const k = size / 2 + 4;
+    for (let i = 0; i < built.length; i++) { const r = built[i]; if (x + k > r.x0 && x - k < r.x1 && y + k > r.y0 && y - k < r.y1) return true; }
+    return false;
+  };
+  return { boxes, decals, solids, hides, under };
 }
