@@ -1,4 +1,4 @@
-import { BODY, DYES, LOOKS, PETS, PET_POSES, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, PEOPLE_W, PEOPLE_H, UNIFORMS, WEAR } from "../game/looks.mjs";
+import { DYES, LOOKS, PETS, PET_POSES, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, PEOPLE_W, PEOPLE_H, UNIFORMS, WEAR } from "../game/looks.mjs";
 import { poseOf } from "../game/pets.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -105,18 +105,15 @@ test("people.png is the cells and, under them, the pieces; dye only where there 
 });
 
 test("every look is drawn in parts, in clothes or colours of its own", () => {
-  assert.equal(BODY.length, LOOKS.length);
   assert.equal(WEAR.length, LOOKS.length);
   assert.ok(WEAR.every((w) => w.length === 3));
   assert.equal(new Set(WEAR.map((w, look) => `${w} ${DYES.slice(look * 16, look * 16 + 16)}`)).size, LOOKS.length);
   assert.equal(DYES.length, (LOOKS.length + UNIFORMS.length) * 16);
   LOOKS.forEach((l, look) => { // the alpha tells the shader which colours are very light (make_citizens.py lightness())
     const [skin, top] = [DYES[look * 16 + 3], DYES[look * 16 + 11]];
-    assert.ok(skin === 0 && (l.top === "white" ? top === 255 : l.top === "yellow" ? top > 0 && top < 255 : top === 0), `look ${look}: ${l.top} ${top}`);
+    assert.ok(skin === 0 && (l.top === "white" ? top === 64 : l.top === "yellow" ? top > 0 && top < 64 : top === 0), `look ${look}: ${l.top} ${top}`);
   });
 });
-
-const assertPerson = (img, i, label) => assertCell(img, i % PEOPLE_COLS, Math.floor(i / PEOPLE_COLS), label, PEOPLE_CELL);
 
 test("six 32 px pigeon cells, filled and off their borders", () => {
   assert.equal(PIGEON.length, 6);
@@ -168,14 +165,14 @@ test("the eight signs: 32x38 cells with a gutter in the block at x 896, y 0, fil
   }
 });
 
-test("dogs and cats: five coats each, seventeen cells a coat, in people.png after the police", () => {
+test("dogs and cats: five coats each, seventeen cells a coat, in people.png's first cells", () => {
   assert.deepEqual(Object.keys(PETS.dog), ["brown", "black", "spotted", "golden", "grey"]);
   assert.deepEqual(Object.keys(PETS.cat), ["grey", "orange", "black", "spotted", "siamese"]);
   assert.equal(PET_POSES.cells, 17);
   const img = decode("people.png"), used = new Set();
   for (const [kind, coats] of Object.entries(PETS)) for (const [name, first] of Object.entries(coats)) for (let k = 0; k < PET_POSES.cells; k++) {
     const i = first + k;
-    assert.ok(i >= 52 && i < 222 && i < PEOPLE_COLS * PEOPLE_ROWS, `${kind} ${name} ${k} at ${i}`);
+    assert.ok(i >= 0 && i < 170 && i < PEOPLE_COLS * PEOPLE_ROWS, `${kind} ${name} ${k} at ${i}`);
     used.add(i);
     // the lowest paw of a walking one comes and goes a little above the line
     const { top, bottom, left, right } = box(img, i), slack = PET_POSES.sit.includes(k) ? 1 : 12;
@@ -221,11 +218,6 @@ test("dogs and cats walking never show a sitting cell, standing shows the view's
     assert.equal(poseOf({ sit: false, view, gait: -1 }), PET_POSES.stand[[1, 0, 2][view]]);
     assert.ok(PET_POSES.sit.includes(poseOf({ sit: true, view, gait: -1 })));
   }
-});
-
-test("people.png holds the police's cells: filled, feet on the line, off the borders", () => {
-  const img = decode("people.png"), cells = new Set(UNIFORMS.flatMap((u) => [...u.duty, ...u.fight]));
-  for (const i of cells) assertPerson(img, i, `police cell ${i}`);
 });
 
 // The lower half: every new picture as { name, x0, y0, x1, y1 (sheet px), of (its vehicle), ...fields }.
