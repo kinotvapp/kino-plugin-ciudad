@@ -8,13 +8,13 @@ const long = (s) => Math.hypot(s.dx, s.dy);
 const face = (s, i) => (s.faces[3 * i] + s.faces[3 * i + 1] + s.faces[3 * i + 2]) / 3;
 
 test("shadows fall down the screen all day: to the left in the morning, straight at noon, to the right in the evening", () => {
-  for (let h = 0; h < 24; h += 0.05) assert.ok(sunAt(h).dy > 0.4, `up at ${h}`);
+  for (let h = 0; h < 24; h += 0.05) assert.ok(sunAt(h).dy > 0.25, `up at ${h}`);
   for (const h of [6.5, 8, 10]) assert.ok(sunAt(h).dx < -0.1, h);
   for (const h of [14, 16, 18]) assert.ok(sunAt(h).dx > 0.1, h);
   assert.ok(Math.abs(sunAt(12.2).dx) < 0.01);
 });
 test("short at noon and longer and longer towards both ends", () => {
-  assert.ok(Math.abs(long(sunAt(12.2)) - 0.45) < 0.01);
+  assert.ok(Math.abs(long(sunAt(12.2)) - 0.27) < 0.01);
   for (let h = 12.2; h < 18.4; h += 0.1) assert.ok(long(sunAt(h + 0.1)) > long(sunAt(h)), h);
   for (let h = 12.2; h > 6; h -= 0.1) assert.ok(long(sunAt(h - 0.1)) > long(sunAt(h)), h);
   for (const h of [5.9, 18.5]) assert.ok(Math.abs(long(sunAt(h)) - 2.2) < 0.01);

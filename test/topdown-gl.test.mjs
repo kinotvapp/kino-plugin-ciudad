@@ -59,13 +59,16 @@ test("textures: atlas, sheet and hero mipmapped LINEAR_MIPMAP_LINEAR, people LIN
   assert.equal(params(m)[gl.TEXTURE_MIN_FILTER], gl.LINEAR_MIPMAP_LINEAR);
   assert.equal(params(m)[gl.TEXTURE_MAG_FILTER], gl.LINEAR);
   m = gl.mark();
-  td.setPeople(sheet, 4, 2); // not a power of two
-  assert.deepEqual(gl.since(m, "pixelStorei").map((c) => c.args), [[gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false]]);
+  td.setPeople(sheet, dye, COLOURS, 4, 2); // not powers of two
+  assert.deepEqual(gl.since(m, "pixelStorei").map((c) => c.args), [ // the figures premultiplied; the dye as it is, for it holds amounts
+    [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false],
+    [gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE], [gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL]]);
+  assert.deepEqual(gl.since(m, "activeTexture").map((c) => c.args[0]), [gl.TEXTURE1, gl.TEXTURE2, gl.TEXTURE0], "each on its own unit, and back");
   assert.equal(gl.since(m, "generateMipmap").length, 0);
-  assert.equal(params(m)[gl.TEXTURE_MIN_FILTER], gl.LINEAR);
-  assert.equal(params(m)[gl.TEXTURE_MAG_FILTER], gl.LINEAR);
   assert.equal(params(m)[gl.TEXTURE_WRAP_S], gl.CLAMP_TO_EDGE);
   assert.equal(params(m)[gl.TEXTURE_WRAP_T], gl.CLAMP_TO_EDGE);
+  // The figures and the dye smooth, the table of colours exact.
+  assert.deepEqual(gl.since(m, "texParameteri").filter((c) => c.args[1] === gl.TEXTURE_MAG_FILTER).map((c) => c.args[2]), [gl.LINEAR, gl.LINEAR, gl.NEAREST]);
 });
 
 test("draw: one drawElements per visible chunk plus one for the sprite batch, and stats match", () => {
@@ -285,10 +288,11 @@ test("upload replaces the chunk buffers; destroy frees everything and releases t
   td.draw();
 });
 
-const people = { width: 256, height: 128 };
+const people = { width: 256, height: 128 }, dye = { width: 256, height: 128 };
+const COLOURS = Uint8Array.from({ length: 2 * 16 }, (_, i) => i); // two rows of four colours
 function peopleSetup() {
   const s = setup();
-  s.td.setPeople(people, 4, 2);
+  s.td.setPeople(people, dye, COLOURS, 4, 2);
   s.td.setCamera(...CENTRE, FOV);
   return s;
 }
@@ -344,7 +348,13 @@ test("person: square ground quad of the people cell, upper edge raised by lean",
   assert.deepEqual(column(d, 2), [8, 8, 2, 2]);
   assert.deepEqual(column(d, 3), [0.25, 0.5, 0.5, 0.25]);
   assert.deepEqual(column(d, 4), [0.5, 0.5, 1, 1]);
-  assert.deepEqual(column(d, 5), [-3, -3, -3, -3]); // shade 1 as the shader reads the hero's
+  assert.deepEqual(column(d, 5), [-16, -16, -16, -16]); // the first row of colours
+});
+
+test("person: the row of their colours goes to the shader in the shade", () => {
+  const { gl, td } = peopleSetup();
+  const d = queuedData(gl, td, () => td.person(100, 50, 2, 40, 1, 1, false, 0, 61));
+  assert.deepEqual(column(d, 5), [-77, -77, -77, -77]);
 });
 
 test("person: mirror swaps u only, so the winding stays; no lean is flat", () => {
@@ -377,8 +387,8 @@ test("64 people and 96 shadows fit, the rest are dropped", () => {
 test("people texture: LINEAR and clamped without mipmaps, rebuilt after a context loss, freed by destroy", () => {
   const { canvas, gl, td } = setup();
   let m = gl.mark();
-  td.setPeople(people, 4, 2);
-  const params = Object.fromEntries(gl.since(m, "texParameteri").map((c) => [c.args[1], c.args[2]]));
+  td.setPeople(people, dye, COLOURS, 4, 2);
+  const params = Object.fromEntries(gl.since(m, "texParameteri").slice(0, 4).map((c) => [c.args[1], c.args[2]])); // the figures'
   assert.equal(gl.since(m, "generateMipmap").length, 0);
   assert.equal(params[gl.TEXTURE_MIN_FILTER], gl.LINEAR);
   assert.equal(params[gl.TEXTURE_MAG_FILTER], gl.LINEAR);
@@ -388,7 +398,11 @@ test("people texture: LINEAR and clamped without mipmaps, rebuilt after a contex
   td.person(0, 0, 2, 32, 0, 0); td.shadow(0, 0, 8, 8); td.draw();
   m = gl.mark();
   canvas.fire("webglcontextrestored");
-  assert.ok(gl.since(m, "texImage2D").some((c) => c.args.at(-1) === people));
+  const images = gl.since(m, "texImage2D").map((c) => c.args.at(-1));
+  assert.ok(images.includes(people) && images.includes(dye));
+  const table = images.find((d) => ArrayBuffer.isView(d));
+  assert.equal(table.length, 4 * 128 * 4);
+  assert.deepEqual([...table.slice(0, COLOURS.length)], [...COLOURS], "the colours are there again");
   td.setCamera(...CENTRE, FOV);
   td.person(1024, 1024, 2, 32, 0, 0);
   td.draw();
@@ -396,7 +410,7 @@ test("people texture: LINEAR and clamped without mipmaps, rebuilt after a contex
   assert.deepEqual(gl.errors, []);
   m = gl.mark();
   td.destroy();
-  assert.equal(gl.since(m, "deleteTexture").length, 3);
+  assert.equal(gl.since(m, "deleteTexture").length, 5);
 });
 
 test("person and shadow create no typed arrays over 100 frames", () => {
@@ -422,7 +436,7 @@ test("person and shadow create no typed arrays over 100 frames", () => {
 
 test("no WebGL: the people calls are safe no-ops", () => {
   const td = createTopdown(fakeCanvas({ noContext: true }), {});
-  td.setPeople(people, 4, 2); td.person(0, 0, 2, 32, 0, 0); td.shadow(0, 0, 8, 8); td.draw(); td.destroy();
+  td.setPeople(people, dye, COLOURS, 4, 2); td.person(0, 0, 2, 32, 0, 0); td.shadow(0, 0, 8, 8); td.draw(); td.destroy();
   assert.equal(td.available, false);
 });
 
@@ -712,7 +726,7 @@ test("phase: of the chunks of a moving picture only the current one is drawn, th
 test("ghosts: one more draw call after the hero, the atlas blended and depth tested, only in the frame they are queued, also after a context loss", () => {
   const { canvas, gl, td } = setup();
   td.setHero(sheet, 16, 8);
-  td.setPeople(sheet, 4, 2);
+  td.setPeople(sheet, dye, COLOURS, 4, 2);
   td.setCamera(...CENTRE, FOV);
   const queue = () => {
     td.person(1024, 1024, 4, 32, 0, 0, false, 12);

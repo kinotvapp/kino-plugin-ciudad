@@ -6,6 +6,7 @@ import { houseScene } from "../game/houses.mjs";
 const uv = (n) => ({ n });
 const set = (...k) => Object.fromEntries(k.map((n) => [n, uv(n)]));
 const atlas = {
+  school: uv("schoolWall"),
   civic: { signs: set("police", "hospital", "health", "school", "market"), ...set("wallPolice", "wallWhite", "roof", "green", "red", "blue", "fruit", "veg", "flag", "helipad") },
   awnings: set("tienda", "panaderia", "drogueria", "corrientazo", "banco", "cine", "taller", "gasolinera"),
   props: set("dark", "metal"), covers: set("cement"), houseWalls: Array.from({ length: 10 }, (_, i) => uv("w" + i)),
@@ -69,7 +70,7 @@ test("health post: white with a green cross", () => {
 
 test("school: brick, book sign, cement yard with a lined court inside it", () => {
   const s = scene(obj("school", "C", "main", 41, 85, 5, 3, 3), obj("school", "C", "yard", 41, 88, 5, 2, 0));
-  assert.equal(s.cells.get("41,85").wall, atlas.houseWalls[8]);
+  assert.equal(s.cells.get("41,85").wall, atlas.school);
   assert.ok(s.boxes.some((b) => b.top === atlas.civic.signs.school));
   assert.equal(s.decals.filter((d) => d.uv === atlas.covers.cement).length, 10);
   const court = s.decals.find((d) => d.z === 0.6), lines = s.decals.filter((d) => d.uv === atlas.line);

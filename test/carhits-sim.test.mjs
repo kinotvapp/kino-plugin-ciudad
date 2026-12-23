@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { FOV, Z_WALK, keepRadius, placeRadius } from "../game/camera.mjs";
+import { FOV, Z_WALK, liveZ, keepRadius, placeRadius } from "../game/camera.mjs";
 import { createCarhits } from "../game/carhits.mjs";
 import { KIND, cityKinds, createCitizens } from "../game/citizens.mjs";
 import { boxSolid, moveBox, solidGrid } from "../game/collide.mjs";
@@ -65,8 +65,8 @@ function play({ junction, seed, blows = true, queue = false, drives = false, fit
   const crew = createDrivers({ cars: traffic.cars, ids: register, who: people.glance, free: (id) => !inStreets(id) && !people.gone(id) && hits.inCar(id) === undefined });
   const hits = createCarhits({ traffic, vehicles, street: lit, citizens, tell, clock: time, parked: standing || parked, bill: people.repair, driverOf: crew.of });
   const fight = createFight({ citizens, tell, metal: hits, hitKino: (n) => { if (!kino.alive) return false; hp -= n; if (hp <= 0) { kino.alive = false; off = 3000; m.off++; } return true; } });
-  const around = (out, margin) => { groundRect(out, cam.x, cam.y, Z_WALK, FOV, 2400 / 1080); out.x -= margin; out.y -= margin; out.w += 2 * margin; out.h += 2 * margin; };
-  const look = (x, y) => { clampCamera(cam, x, y, Z_WALK, FOV, 2400 / 1080, cols * T, rows * T); around(seen, 48); around(area, 128); };
+  const around = (out, margin) => { groundRect(out, cam.x, cam.y, liveZ(Z_WALK), FOV, 2400 / 1080); out.x -= margin; out.y -= margin; out.w += 2 * margin; out.h += 2 * margin; };
+  const look = (x, y) => { clampCamera(cam, x, y, liveZ(Z_WALK), FOV, 2400 / 1080, cols * T, rows * T); around(seen, 48); around(area, 128); };
   look(kino.x, kino.y); citizens.fill(area);
   const half = Math.hypot(cam.w, cam.h) / 2, stands = traffic.cars.map(() => 0), was = traffic.cars.map(() => ({ x: 0, y: 0, px: 0, py: 0 })), wasIn = new Map();
 

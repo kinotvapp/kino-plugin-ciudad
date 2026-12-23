@@ -17,7 +17,7 @@ test("barrio cells: in the upper 1024 px of a 1024x2048 atlas, no overlap, and n
   assert.equal(a.houseRoofs.length, 3);
   const px = (r) => [r.u0 * 1024, r.v0 * 2048, r.u1 * 1024, r.v1 * 2048];
   assert.deepEqual(old(a).map(px), old(b).map((r) => [r.u0 * 1024, r.v0 * 1024, r.u1 * 1024, r.v1 * 1024]));
-  const all = [...old(a), ...barrio(a)];
+  const all = [...new Set([...old(a), ...barrio(a)])]; // ground 4 and 6 are cell 2
   const full = [...a.houseWalls.slice(0, 8), ...a.houseRoofs, a.door];
   for (const r of barrio(a)) {
     const [x0, y0, x1, y1] = px(r), side = full.includes(r) ? 120 : 56;

@@ -9,8 +9,8 @@ export const POLICE_PACE = 0.92, TIRED_PACE = 0.86, TIRE_MS = 13000; // of it: f
 // far, wait: who cannot be got at is had from there once he has not moved (more than `still`) for so long.
 export const CATCH = { near: 26, ms: 400, far: 60, wait: 10000, still: 16 };
 const SIGHT_CELLS = 9, CALL_CELLS = 7, LOST_CELLS = 22, LOST_MS = 10000, LOOK_MS = 4000, CHASE_MOST = 90000;
-const COME_MS = 12000, COME_SPREAD = 8001, SILENT = 30, CROOKED = 35; // the last two in %
-const HOUR_MS = 60000, MINUTE_MS = 60000, SHOUT_MS = 5000, BLOWS = 3, SHARE = [0.3, 0.3, 0.5, 0.7], LEAST = 20000; // SHARE by heat
+const COME_MS = 12000, COME_SPREAD = 8001, SILENT = 30, CROOKED = 75; // the last two in %
+const HOUR_MS = 60000, MINUTE_MS = 60000, SHOUT_MS = 5000, BLOWS = 3, SHARE = [0.2, 0.2, 0.35, 0.5], LEAST = 5000; // SHARE by heat
 const OFFICERS = [0, 2, 2, 4]; // by heat
 const DAY = 1_440_000, DAWN = 7 * 60000; // of the game's clock
 const SIDE = 9, APART = 14, BEYOND = 128; // a pair side by side; the streets go this far past the view (main.js)

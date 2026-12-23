@@ -1,7 +1,7 @@
 // The sun of the hour: which way and how far it throws a shadow, how bright it leaves each facing, and the windows lit after it has
 // gone. It goes from the right of the screen to the left by its upper side, so shadows always fall downwards. Pure; the output is reused.
 const UP = 5.9, FULL = 7.2, FADES = 17.3, DOWN = 18.5; // it is out from UP to DOWN, as lights.mjs turns the day's colour and the lamps
-const NOON = (UP + DOWN) / 2, SHORT = 0.45, LONG = 2.2, LOW = Math.PI / 9; // LOW: how far below the horizontal the longest shadows fall
+const NOON = (UP + DOWN) / 2, SHORT = 0.45, LONG = 2.2, HIGH = 0.6, LOW = Math.PI / 9; // HIGH: what is left of a shadow at noon, or a tower's covers the street; all of it again by 9:00 and 15:30. LOW: how far below the horizontal the longest fall
 const NIGHT = [1, 0.75, 0.9, 1, 0.72, 0.55, 0.7, 0.85, 0.7]; // flat, then slopes and walls n, e, s, w: with no sun
 const FACES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const SLOPE = 0.27, WALL = 0.86, WALL_SUN = 0.2;
@@ -14,7 +14,7 @@ export const createSun = () => ({ dx: 0, dy: SHORT, strength: 0, color: [1, 1, 1
  *  faces: rgb of each facing in td-mesh.mjs's order, over what flat ground has. */
 export function sunAt(hour, out = createSun()) {
   const h = Math.min(Math.max(wrap(hour), UP), DOWN), t = (h - NOON) / (DOWN - NOON); // -1 at dawn, 1 at dusk
-  const turn = Math.PI / 2 - t * (Math.PI / 2 - LOW), long = SHORT + (LONG - SHORT) * Math.abs(t) ** 2.4;
+  const turn = Math.PI / 2 - t * (Math.PI / 2 - LOW), long = (SHORT + (LONG - SHORT) * Math.abs(t) ** 2.4) * (HIGH + (1 - HIGH) * smooth(Math.abs(h - NOON) / 3.25));
   const x = Math.cos(turn), y = Math.sin(turn);
   out.dx = x * long; out.dy = y * long;
   out.strength = smooth((h - UP) / (FULL - UP)) * smooth((DOWN - h) / (DOWN - FADES));

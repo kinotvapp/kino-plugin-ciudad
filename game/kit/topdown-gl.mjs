@@ -17,6 +17,7 @@ const NEAR = 300, FAR = 1400;
 export const CLIP = { NEAR, FAR };
 const MAX_SPRITES = 192, MAX_PEOPLE = 64, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_LIGHTS = 128, MAX_CASTS = 160, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 4; // the light map is 1/MAP_SCALE of the canvas each way
+const DYE_ROWS = 128; // of the people's colour table, four colours a row
 
 // invariant: the lit windows are drawn again exactly where the walls are.
 const VERT = `invariant gl_Position;
@@ -35,18 +36,30 @@ void main() {
 }`;
 const FRAG = `precision mediump float;
 uniform sampler2D uTex;
+uniform sampler2D uDye; // the people's: how much of each of its four colours a pixel shows
+uniform sampler2D uColours; // and the colours, a row each look
 varying vec2 vUv;
 varying float vShade;
 varying vec3 vSun;
 float bayer(vec2 p) { p = mod(floor(p), 2.0); return 2.0 * abs(p.x - p.y) + p.y; } // 0 to 3
+vec3 colour(float k, float row) { return texture2D(uColours, vec2(0.125 + 0.25 * k, (row + 0.5) / ${DYE_ROWS}.0)).rgb; }
 void main() {
+  if (vShade < -15.0) { // a neighbour: -16 - their row of colours. uTex holds what is not dyed, premultiplied; uDye the rest
+    vec4 d = texture2D(uTex, vUv);
+    if (d.a < 0.02) discard; // nothing there: it writes no depth
+    vec4 w = texture2D(uDye, vUv); // the fourth amount is in the upper half of alpha (tools/make_citizens.py)
+    float row = floor(-vShade - 15.5);
+    vec3 c = d.rgb + 1.6 * (w.r * colour(0.0, row) + w.g * colour(1.0, row) + w.b * colour(2.0, row) + (1.0 - w.a) * 2.0 * colour(3.0, row));
+    gl_FragColor = vec4(min(c, vec3(d.a)), d.a);
+    return;
+  }
   if (vShade < -9.0) { // a ghost: the atlas, cut as below, then as see-through as -10 - shade
     vec4 g = texture2D(uTex, vUv);
     if (g.a < 0.5) discard;
     gl_FragColor = vec4(g.rgb, -10.0 - vShade);
     return;
   }
-  if (vShade < -1.5) { // the hero and the people: premultiplied, soft edges blended; -2 - shade, and 4 less for what shows through a roof
+  if (vShade < -1.5) { // the hero: premultiplied, soft edges blended; -2 - shade, and 4 less for what shows through a roof
     vec4 k = texture2D(uTex, vUv);
     if (k.a < 0.02) discard; // nothing there: it writes no depth
     float s = -2.0 - vShade, seen = 1.0;
@@ -112,12 +125,16 @@ uniform float uLit;
 varying vec2 vUv;
 varying vec3 vAt;
 void main() {
-  float a = texture2D(uTex, vUv).a;
+  vec4 c = texture2D(uTex, vUv);
+  float a = c.a;
   vec3 p = fract(floor(vAt) * vec3(0.1031, 0.1030, 0.0973));
   p += dot(p, p.yzx + 33.33);
   float n = fract((p.x + p.y) * p.z), warm = fract((p.y + p.z) * p.x);
   if (a < 0.7 || a > 0.9 || n >= uLit) discard;
-  gl_FragColor = vec4(mix(vec3(0.85, 0.5, 0.18), vec3(0.8, 0.66, 0.42), warm) * smoothstep(0.7, 0.75, a) * smoothstep(0.9, 0.85, a), 1.0);
+  // A room, not a patch: some dimmer, the lamp by the ceiling, curtains in folds, and what the glass itself shows.
+  float room = 0.55 + 0.5 * fract(37.0 * warm + n), lamp = mix(0.45, 1.05, smoothstep(0.15, 0.85, fract(vAt.z)));
+  float folds = 0.84 + 0.16 * sin(6.2832 * (5.0 * (vAt.x + vAt.y) + warm)), seen = clamp(0.45 + 4.0 * dot(c.rgb, vec3(0.3, 0.6, 0.1)), 0.55, 1.2);
+  gl_FragColor = vec4(mix(vec3(0.85, 0.52, 0.2), vec3(0.8, 0.68, 0.46), warm) * room * lamp * folds * seen * smoothstep(0.7, 0.75, a) * smoothstep(0.9, 0.85, a), 1.0);
 }`;
 const LIGHT_VERT = `attribute vec3 aPos;
 attribute vec3 aUv;
@@ -169,6 +186,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let gl = null, lost = false;
   let prog = null, vs = null, fs = null, uVP = null, uFaces = null, atlasTex = null, sheetTex = null, peopleTex = null, spriteVB = null, spriteIB = null;
   let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1, heroLies = false;
+  let dyeTex = null, colourTex = null, dyeImg = null, colourData = null;
   let night = null, nightFailed = false; // night: { prog, vs, fs, uVP, vb, tex, fb, w, h }
   let casting = null, glass = null; // the programs of the shadows and of the windows, made when first needed; false: this device cannot
   const entries = new Map(); // chunk -> { vb, ib, count, upper? }
@@ -212,6 +230,21 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
   };
+  // The people's other two textures, each on a unit of its own for good: nothing else is bound there. The dye's four
+  // channels are amounts, not a colour: neither premultiplied nor colour corrected.
+  const dyeing = () => {
+    gl.activeTexture(gl.TEXTURE1);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    dyeTex = texture(dyeImg, false, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+    gl.activeTexture(gl.TEXTURE2);
+    colourTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, colourTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 4, DYE_ROWS, 0, gl.RGBA, gl.UNSIGNED_BYTE, colourData);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
+  };
   const buffer = (target, data, usage) => {
     const b = gl.createBuffer();
     gl.bindBuffer(target, b);
@@ -235,6 +268,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     uFaces = gl.getUniformLocation(prog, "uFaces");
     gl.uniform3fv(uFaces, faces);
     gl.uniform1i(gl.getUniformLocation(prog, "uTex"), 0);
+    gl.uniform1i(gl.getUniformLocation(prog, "uDye"), 1);
+    gl.uniform1i(gl.getUniformLocation(prog, "uColours"), 2);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
     // lookDown mirrors the axes: outward faces (CCW around their normal in world space) land clockwise on screen.
@@ -246,12 +281,12 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (atlasImg) atlasTex = texture(atlasImg);
     if (sheetImg) sheetTex = texture(sheetImg);
     if (heroImg) heroTex = texture(heroImg, true);
-    if (peopleImg) peopleTex = texture(peopleImg, true, false);
+    if (peopleImg) { peopleTex = texture(peopleImg, true, false); dyeing(); }
     makeChunks();
     gl.viewport(0, 0, vw, vh);
     dirty = true;
   };
-  const forget = () => { night = casting = glass = null; nightFailed = false; prog = vs = fs = uVP = uFaces = atlasTex = sheetTex = peopleTex = heroTex = spriteVB = spriteIB = null; entries.clear(); };
+  const forget = () => { night = casting = glass = null; nightFailed = false; prog = vs = fs = uVP = uFaces = atlasTex = sheetTex = peopleTex = dyeTex = colourTex = heroTex = spriteVB = spriteIB = null; entries.clear(); };
   const dropNight = () => {
     if (!night) return;
     gl.deleteFramebuffer(night.fb); gl.deleteTexture(night.tex); gl.deleteBuffer(night.vb);
@@ -272,7 +307,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     dropChunks(); dropNight(); dropExtra(casting); dropExtra(glass);
     gl.deleteBuffer(spriteVB); gl.deleteBuffer(spriteIB);
     gl.deleteTexture(atlasTex); gl.deleteTexture(sheetTex);
-    if (peopleTex) gl.deleteTexture(peopleTex);
+    if (peopleTex) { gl.deleteTexture(peopleTex); gl.deleteTexture(dyeTex); gl.deleteTexture(colourTex); }
     if (heroTex) gl.deleteTexture(heroTex);
     gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
     forget();
@@ -292,11 +327,15 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.deleteTexture(sheetTex);
     sheetTex = texture(img);
   }
-  function setPeople(img, c, r) {
-    peopleImg = img; peopleCols = c; peopleRows = r;
+  // img and dye: two sheets of one layout, c x r cells (tools/make_citizens.py); colours: RGBA bytes, four colours a row.
+  function setPeople(img, dye, colours, c, r) {
+    peopleImg = img; dyeImg = dye; peopleCols = c; peopleRows = r;
+    colourData = new Uint8Array(4 * DYE_ROWS * 4);
+    colourData.set(colours);
     if (!ready()) return;
-    if (peopleTex) gl.deleteTexture(peopleTex);
+    if (peopleTex) { gl.deleteTexture(peopleTex); gl.deleteTexture(dyeTex); gl.deleteTexture(colourTex); }
     peopleTex = texture(img, true, false);
+    dyeing();
   }
   function setHero(img, c, r) {
     heroImg = img; heroCols = c; heroRows = r;
@@ -357,12 +396,13 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     b[o++] = x0; b[o++] = y1; b[o++] = z1; b[o++] = u0; b[o++] = v1; b[o] = shade;
   }
   // Square ground quad of people cell (col, row); lean raises the upper edge above z, like the buildings. Every cell has a
-  // clear border, so the soft filtering takes nothing from the next one. With no lean they lie, or swim: no shadow of theirs.
-  function person(x, y, z, size, col, row, mirror = false, lean = 0) {
+  // clear border, so the soft filtering takes nothing from the next one. The cell is (col, row) in setPeople's img, whose
+  // alpha is the figure's shape; dye: the row of its colours. With no lean they lie, or swim: no shadow of theirs.
+  function person(x, y, z, size, col, row, mirror = false, lean = 0, dye = 0) {
     if (split < 0) split = sprites.n;
     const h = size / 2, left = col / peopleCols, right = (col + 1) / peopleCols;
     face(people, x - h, x + h, y - h, y + h, z + lean, z,
-      mirror ? right : left, row / peopleRows, mirror ? left : right, (row + 1) / peopleRows, -3); // -2 - shade, as the hero
+      mirror ? right : left, row / peopleRows, mirror ? left : right, (row + 1) / peopleRows, -16 - dye);
   }
   // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him.
   // under: by a roof that must cover him. He then stands as the people do, behind what the depth buffer holds, and
@@ -406,10 +446,10 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       corner(o + 12, x + nx + ax, y + ny + ay, high, -1, 0, 0); corner(o + 18, x + nx - ax, y + ny - ay, high, -1, 0, 0);
     }
   }
-  // Quad i of the people's batch or the hero's, laid down from its feet: they are a little over the picture's foot.
+  // Quad i of the people's batch or the hero's, laid down from its feet: they are a little over the picture's foot, and the shadow starts behind them, as turning lowers one of them.
   function lay(batch, i) {
     if (!casters()) return;
-    const d = batch.data, p = i * SPRITE_FLOATS, size = d[p + 13] - d[p + 1], x = (d[p] + d[p + 6]) / 2, y = d[p + 13] - size * 0.07, u0 = d[p + 3], v0 = d[p + 4], u1 = d[p + 9], v1 = d[p + 16];
+    const d = batch.data, p = i * SPRITE_FLOATS, size = d[p + 13] - d[p + 1], x = (d[p] + d[p + 6]) / 2, y = d[p + 13] - size * 0.11, u0 = d[p + 3], v0 = d[p + 4], u1 = d[p + 9], v1 = d[p + 16];
     const o = casts.n++ * SPRITE_FLOATS, high = size * 0.93, under = v0 + (v1 - v0) * 0.93;
     corner(o, x, y, high, u0, v0, -size / 2); corner(o + 6, x, y, high, u1, v0, size / 2); corner(o + 12, x, y, 0, u1, under, size / 2); corner(o + 18, x, y, 0, u0, under, -size / 2);
   }
@@ -545,7 +585,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const long = Math.hypot(shiftX, shiftY);
     useExtra(casting);
     gl.uniform4f(casting.at[1], shiftX, shiftY, shiftY / long, -shiftX / long);
-    gl.uniform1f(casting.at[2], 0.38 * strength);
+    gl.uniform1f(casting.at[2], 0.32 * strength);
     gl.disable(gl.CULL_FACE); gl.depthMask(true);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);

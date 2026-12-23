@@ -7,7 +7,7 @@ const uv = (n) => ({ n });
 const atlas = {
   houseWalls: Array.from({ length: 8 }, (_, i) => uv("w" + i)), houseRoofs: [uv("r0"), uv("r1"), uv("r2")],
   roof: Array.from({ length: 4 }, (_, i) => uv("roof" + i)), disc: { path: uv("path"), sand: uv("sand"), water: uv("water") }, ripple: uv("ripple"), planks: uv("planks"), planksV: uv("planksV"), door: uv("door"), garage: uv("garage"), fence: uv("fence"), court: uv("court"), line: uv("line"),
-  zinc: uv("zinc"), slab: uv("slab"), chalk: uv("chalk"), props: { dark: uv("dark") },
+  curtain: uv("curtain"), zinc: uv("zinc"), slab: uv("slab"), chalk: uv("chalk"), props: { dark: uv("dark") },
   covers: { earth: uv("dirt"), stairs: uv("stairs"), cement: uv("cement"), asphalt: uv("road"), sidewalk: uv("walk") },
   patios: { grass: uv("grass"), tile: uv("tile"), earth: uv("earth"), asphalt: uv("asphalt"), soil: uv("soil") },
   groundAt: (id, c, r) => { const u0 = id * 1000 + (c % 4) * 100, v0 = (r % 4) * 100; return { u0, v0, u1: u0 + 64, v1: v0 + 64 }; },
@@ -462,11 +462,11 @@ test("public colonial buildings: cross on the church, dome on its tower, columns
   for (const [type, art] of [["museum", "banco"], ["library", "book"]]) assert.ok(civ(type, "main", { court: "4,4,2,2" }, 6, 7).boxes.some((b) => b.top.n === art));
 });
 
-test("tower: its cells only swap the roof, a lobby door on the front, a tank and plants on the roof, no atlas of its own", () => {
-  const tower = (front) => houseScene([house({ style: "tower", floors: 6, roof: "flat", color: 2, front }, 64, 96, 192, 160)], { roof: atlas.roof, door: atlas.door, slab: atlas.slab }, PROPS, O);
+test("tower: its cells take the glass walls and a flat roof, a lobby door on the front, a tank and plants on the roof, nothing else", () => {
+  const tower = (front) => houseScene([house({ style: "tower", floors: 6, roof: "flat", color: 2, front }, 64, 96, 192, 160)], { roof: atlas.roof, curtain: atlas.curtain, door: atlas.door, slab: atlas.slab }, PROPS, O);
   for (const front of ["n", "s"]) {
     const s = tower(front), [door, tank] = s.boxes;
-    assert.deepEqual(s.houseAt(2, 3), { roof: atlas.roof[0] });
+    assert.deepEqual(s.houseAt(2, 3), { roof: atlas.roof[0], wall: atlas.curtain });
     assert.equal(s.houseAt(8, 3), null);
     assert.deepEqual([door.top, door.y0, door.y1, door.z0], [atlas.door, ...(front === "n" ? [95, 96] : [256, 257]), 0]);
     assert.deepEqual([tank.z0, tank.z1], [192, 206]);
