@@ -132,7 +132,7 @@ const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: tru
 // Kino's fight columns in sprites/kino.webp (tools/cut_kino.py), by pose, after standing and the 8 steps: guard, punch, kick, hurt, down.
 const FIGHT_COL = { [POSE.GUARD]: 9, [POSE.PUNCH]: 10, [POSE.KICK]: 11, [POSE.HURT]: 12, [POSE.DOWN]: 13 };
 // How who speaks takes their place (voice.mjs), and the mood their voice has for the one on their card.
-const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur" }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
+const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur", loud: 0.5 }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
 const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" };
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
 // The unit vector of each of the 8 directions (walker.mjs DIRS), along which a fighter's drawing is thrown.
@@ -249,7 +249,7 @@ const play = (() => {
     mouth.gain = Math.max(least, p ? 1 - Math.hypot(dx, p.y - kinoState.y) / (12 * TILE) : 0);
     return mouth;
   }
-  const placeOf = (id) => hearAt(id, 0), placeNear = (id) => hearAt(id, 0.85);
+  const placeOf = (id) => hearAt(id, 0), placeNear = (id) => hearAt(id, 0.85), placeSeen = (id) => hearAt(id, 0.55); // anywhere on the screen, still over the ambience
   const toneOf = (id) => TONE[city.people.mood(id)] ?? "calm";
   const quietened = () => sfx.muted || city.movies.watching;
   const speak = (text, id, as, mood, place = placeOf) => !quietened() && voices.say(text, city.people.who(id), mood, place, as);
@@ -463,7 +463,7 @@ const play = (() => {
       days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id), liked: (id, day) => city.presence.liked(id, day), rides: (id) => routines.rides(people.who(id)) } });
     const riders = createRiders({ transit }), routines = createRoutines({ places, ways, stops, riders, person: people.who, drowned: people.gone, changes: people.change });
     const busetas = createBusetas({ traffic, lanes, berths, holds: (car) => city.carhits.holds(car), fits: (car) => !transit.hits(car) && !crossing.endangers(car, citizens, city.clock) });
-    const presence = createPresence({ bus: busetas.door, coming: busetas.coming, riders, routines, ways, citizens, places, stops, ids: Object.keys(settled.people).map(Number), who: people.who, gone: people.gone, kinds: walk, cols,
+    const presence = createPresence({ bus: busetas.door, coming: busetas.coming, soon: busetas.soon, riders, routines, ways, citizens, places, stops, ids: Object.keys(settled.people).map(Number), who: people.who, gone: people.gone, kinds: walk, cols,
       roofed: (c, r) => !!map.tileAt("buildings", c, r) });
     const markets = map.objects.filter((o) => o.type === "door" && o.properties.use === "market");
     const pets = createPets({ petOf: (id) => people.who(id).pet, people: settled.people, zoneAt: places.zoneAt, kinds: walk, cols, rows,
@@ -529,7 +529,7 @@ const play = (() => {
     city.company = createCompany({ citizens, placer, words: Object.fromEntries(Object.entries(GOSSIP).map(([k, list]) => [k, list.map((p) => t(p))])),
       hour: () => clock.hour, sexOf: (id) => people.who(id).sex, knows: people.knows, spare: presence.spare, visible: (p) => inView(p, cam, 0),
       fit: (p) => !busy(p) && !citizens.held(p) && !fightTalk.has(p.id) && !city.hawkers.has(p.id),
-      say: (text, id, as) => sfx.muted || (as === "event" ? speak(text, id, AS_CALL, "scared") : speak(text, id, AS_MURMUR, as === "greet" ? "happy" : toneOf(id))), // muted: only seen
+      say: (text, id, as) => sfx.muted || (as === "event" ? speak(text, id, AS_CALL, "scared") : speak(text, id, AS_MURMUR, as === "greet" ? "happy" : toneOf(id), placeSeen)), // muted: only seen
       speaking: voices.talking, hush: (id) => { if (!talking.on && !fightTalk.has(id) && !city.hawkers.has(id)) voices.hush(id); } });
     city.pill = createStreetPill({ places });
     city.address = createAddressPanel({ map, places });

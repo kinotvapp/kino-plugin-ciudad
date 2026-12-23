@@ -1229,11 +1229,11 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       const i = stopAt(p), j = stopAt(q);
       return apart(i, j) === 1 && roomy(i) && roomy(j);
     },
-    /** p, about a place, goes to stand beside q, by a way inside their ground, or two cells off it. The cell, or -1: there is none near. */
-    approach(p, q) {
+    /** p, about a place, goes to stand beside q, by a way inside their ground, or `off` cells off it. The cell, or -1: there is none near. */
+    approach(p, q, off = 2) {
       const to = cellAt(q.x, q.y);
       if (!p.habit || p.range < 1 || p.move !== IDLE || !roomy(to)) return -1;
-      choice.looked = p.span = 0; p.more = 2; // from a stop, too
+      choice.looked = p.span = 0; p.more = off;
       if (!plan(p, to, cellAt(p.x, p.y), true)) return -1;
       p.fx = q.x; p.fy = q.y; p.ms = ASK_MS * 4; p.steps = p.jig = false; p.haste = 1; p.late = p.wait = p.more = 0;
       return p.goal;

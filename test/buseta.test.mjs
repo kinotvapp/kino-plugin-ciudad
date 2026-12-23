@@ -153,3 +153,18 @@ test("Kino makes off with one while somebody is stepping in: whoever was shown i
   g.step();
   assert.equal(stand.gone, true);
 });
+
+test("one is said to be nearly there only a few seconds before, not since it was sent; and while it stands", () => {
+  let early = 0, late = 0;
+  const before = [];
+  for (const [k, stop] of some(16, 1).entries()) {
+    const g = street(stop, k + 1);
+    let on = -1;
+    while (!g.boarded && g.t < 80000) { g.step(); const soon = g.busetas.soon(stop.x, stop.y); if (soon && !g.busetas.coming(stop.x, stop.y)) assert.fail("there, but not on its way"); if (g.busetas.coming(stop.x, stop.y) && !soon) early++; if (!soon) on = -1; else if (on < 0) on = g.t; }
+    if (!g.boarded) continue;
+    if (on < 0) late++; else before.push((g.t - on) / 1000);
+  }
+  before.sort((a, b) => a - b);
+  assert.ok(early > 100 && late === 0, `${early} ${late}`);
+  assert.ok(before[before.length >> 1] > 2 && before.at(-1) < 14, before.map((s) => s.toFixed(0)).join(" ")); // it brakes, or waits at a light
+});

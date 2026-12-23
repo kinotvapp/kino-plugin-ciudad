@@ -297,3 +297,11 @@ test("words said as a murmur take nobody's place, and stop when somebody speaks"
   update(16);
   assert.equal(say("¡Buenos días!", { id: 1, sex: "m" }, "calm", null, { as: "murmur" }), false);
 });
+
+test("a murmur can be as loud as asked, words and syllables alike: half a voice", () => {
+  const loudest = (text, o) => { let most = 0; const v = createVoices({ play: (_, { gain }) => { most = Math.max(most, gain); return null; } }); v.say(text, { id: 1, sex: "m" }, "calm", { pan: 0, gain: 1 }, o); for (let i = 0; i < 200; i++) v.update(16); return most; };
+  const voice = loudest("Ahí vamos, luchando."), words = loudest("Ahí vamos, luchando.", { as: "murmur", loud: 0.5 }), syllables = loudest(7, { as: "murmur", loud: 0.5 });
+  assert.ok(Math.abs(words / voice - 0.5) < 0.01, `${words / voice}`);
+  assert.ok(syllables / voice > 0.4 && syllables / voice < 0.65, `${syllables / voice}`);
+  assert.ok(Math.min(words, syllables) * 0.55 >= 0.12, "lost under the ambience at the edge of the screen");
+});

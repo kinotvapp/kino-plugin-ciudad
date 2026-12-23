@@ -21,7 +21,7 @@ const indoors = (what, place, from, to) => stage(what, place, from, to, { inside
 const walk = (start, place, from, more = {}) => stage("way", place, from, from + Math.ceil((Math.abs(start.x - place.x) + Math.abs(start.y - place.y)) / 80), { start, for: { what: "work", place }, ...more });
 
 // days: id -> stages; the first and the last go on for ever. known(id): is their day worked out? Kino's camera looks at column `cam`.
-function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [], stalls = [], doors = [], bus, coming, riders, looks = () => 0, walk: paved = [], sights = [] } = {}) {
+function world(days, { known = () => true, gone = () => false, asleep = false, cam = 100, limit = 32, mayCross, w = 960, cross = [], stalls = [], doors = [], bus, coming, soon, riders, looks = () => 0, walk: paved = [], sights = [] } = {}) {
   const kinds = Uint8Array.from(GROUND);
   for (const i of paved) kinds[i] = WALK;
   for (const c of cross) kinds[5 * COLS + c] = kinds[5 * COLS + c + 1] = KIND.CROSS; // and under it the lane beside the houses across
@@ -40,7 +40,7 @@ function world(days, { known = () => true, gone = () => false, asleep = false, c
       near(x, y, r, ms, out) { let n = 0; for (const id of ids) if (!gone(id)) { const s = routines.stageAt({ id, whole: true }, ms); if (!s.inside && !s.simple) out[n++] = id; } return n; } }),
   };
   const view = { x: cam * 32 - w / 2, y: 0, w, h: 440 }, area = { x: view.x - 200, y: -200, w: w + 400, h: 840 }, stops = [at(20), at(110), at(180)];
-  const presence = createPresence({ routines, ways, citizens, places: { homes: [...homes, ...doors], workplaces: () => [shop(80), shop(120), PARK, ...stalls] }, stops, ids, who: (id) => ({ id, whole: true }), gone, bus, coming, riders, kinds, cols: COLS });
+  const presence = createPresence({ routines, ways, citizens, places: { homes: [...homes, ...doors], workplaces: () => [shop(80), shop(120), PARK, ...stalls] }, stops, ids, who: (id) => ({ id, whole: true }), gone, bus, coming, soon, riders, kinds, cols: COLS });
   const seen = (p) => p.x >= view.x && p.x < view.x + view.w && p.y >= view.y && p.y < view.y + view.h, shown = new Map(), bad = [];
   const g = { ms: NINE, kinds, ways, citizens, presence, view, area, days, again, said, asked, bad, seen,
     get people() { return Array.from({ length: citizens.count }, (_, i) => citizens.at(i)); }, find: (id) => g.people.find((p) => p.id === id),
@@ -1154,10 +1154,10 @@ test("a park whose gate is in a lane: they are about where there is room, not se
   assert.ok(g.run(20000, () => !!g.find(2)?.way && !!g.find(3)?.way) > 0, "do not leave when it is time");
 });
 
-test("how long they can spare to talk: on their way until they would have to hurry, at a place until they leave, at a stop until a bus comes", () => {
+test("how long they can spare to talk: on their way until they would have to hurry, at a place until they leave, at a stop until a bus is nearly there", () => {
   let on = false;
   const wait = stage("stop", STOP, -5, 50, { for: { what: "work", place: STOP } });
-  const g = world({ 3: [stage("goal", PARK, -5, 40, { key: "walk" }), walk(PARK, house(60), 40), indoors("home", house(60), 90, 1e6)], 4: [wait, stage("bus", STOP, 50, 1e6, { inside: true, start: STOP, for: wait.for })], 7: toWork(7, 1, 92, 120) }, { coming: () => on });
+  const g = world({ 3: [stage("goal", PARK, -5, 40, { key: "walk" }), walk(PARK, house(60), 40), indoors("home", house(60), 90, 1e6)], 4: [wait, stage("bus", STOP, 50, 1e6, { inside: true, start: STOP, for: wait.for })], 7: toWork(7, 1, 92, 120) }, { coming: () => true, soon: () => on });
   g.presence.update(20, g.ms, g.area, g.view); g.presence.fill(g.area, g.view);
   g.run(3000);
   const left = (id) => g.presence.spare(id), late = () => g.ms - g.presence.lives.get(7).at;

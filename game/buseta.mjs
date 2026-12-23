@@ -7,6 +7,7 @@
 // createBusetas({ traffic, lanes, berths, holds, fits })  holds(car): has somebody else stopped it, or got into it? fits(car): may it be put there?
 //   update(dt, waiting, view)  after traffic.update; waiting: those who stand at a stop, { x, y, waited (ms) } each; view: where no car may appear
 //   coming(x, y)  is one on its way to that stop?
+//   soon(x, y)  is one there, or some SOON_MS away as it drives now? Not while it stands at a light
 //   door(x, y)  into the one that stands there for who waits at that point: { x, y, stand }, once every BOARD_MS; else null. stand.gone: Kino has made off with it
 import { DIR } from "./lanes.mjs";
 import { VEHICLES } from "./vehicles.mjs";
@@ -17,6 +18,7 @@ const DOOR = 0.3 * LENGTH; // its front door, ahead of its middle
 const STAND_MS = 2500, BOARD_MS = 500, LONG_MS = 8000; // it stands for so long, one gets in every so often; at most
 const ROUND_MS = 10000, PATIENT_MS = 35000, AGAIN_MS = 1000, RETRY_MS = 300, PLACES = 3; // after so long one is sent for them; another, though one is on its way; the next after one was sent; tried again when it was no use, at so many places each time
 const AWAY = 160, UP = 24, ROOM = 220; // u: from the last stop on it may stop again; nodes up its way it is looked for a place (traffic.mjs knows 24 ahead); u to the nearest car there
+const SOON_MS = 6000;
 const BRAKE = 400; // u/s2, as traffic.mjs
 const PICTURE = [422, 217]; // u: half of what the camera shows round who waits, and a little: no car may appear in it
 
@@ -121,6 +123,10 @@ export function createBusetas({ traffic, lanes, berths, holds = () => false, fit
     },
     /** Is one on its way to who waits at that stop, or standing there? */
     coming(x, y) { const w = { x, y }; return mine.some((c) => comes(c, w) || (stands.has(c) && !stands.get(c).left && near(c, w))); },
+    soon(x, y) {
+      const w = { x, y };
+      return mine.some((c) => (stands.has(c) ? !stands.get(c).left && near(c, w) : c.placed && berths(x, y).some((b) => (c.ahead.includes(b.node) || (ahead(c, b) > 0 && ahead(c, b) < Infinity)) && Math.abs(b.x - c.x) + Math.abs(b.y - c.y) <= c.speed * SOON_MS / 1000)));
+    },
     door(x, y) {
       for (const [c, s] of stands) {
         if (s.left || !c.halted || s.next > 0 || !near(c, { x, y })) continue;
