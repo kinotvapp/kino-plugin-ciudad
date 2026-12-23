@@ -34,7 +34,7 @@ import { buildSignals } from "./signals.mjs";
 import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicles.mjs";
 import { BUBBLES as GOAL_BUBBLES, createFootball, goalSolids } from "./football.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
-import { DYES, PETS, PEOPLE_COLS } from "./looks.mjs";
+import { DYES, PETS, PET_PARTS, PET_POSES, PEOPLE_CELL } from "./looks.mjs";
 import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nearestFree, offBody, respawnCell } from "./hit.mjs";
 import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
@@ -813,15 +813,7 @@ const play = (() => {
       for (let i = 0; i < queue.length; i++) { // far to near: the later one covers
         const p = queue[i];
         if (p === kinoState) continue; // Kino is in the sprite batch
-        if (p.kind) { // a dog or a cat: in the same batch, flat: low as they are, no shadow of theirs reaches far from their paws
-          const small = PET_SIZE[p.kind], own = size * small, k = (p.kind === "cat" ? 0.5 : 0.62) * small;
-          // under the paws: along the animal, which seen from in front or behind is up and down the ground
-          if (p.sit || p.view === 1) gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4);
-          else gl.shadow(p.x, p.y + feet - size * k * 0.35, size * k * 0.6, size * k * 0.85);
-          const n = PETS[p.kind][p.coat] + poseOf(p), flip = p.mirror && (p.sit ? p.view !== 0 : p.view === 1);
-          gl.person(p.x, p.y + feet * (1 - small), 4, own, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, flip);
-          continue;
-        }
+        if (p.kind) { drawPet(p, size, feet); continue; } // a dog or a cat: in the same batch, flat, so it casts no shadow of the sun's
         const flown = p.pose === POSE.HURT ? Math.max(0, p.jab) : 0; // a kick's push: their shadow goes with them
         if (p.sink === 0 && contact > 0.02) gl.shadow(p.x + DX[p.dir] * flown, p.y + DY[p.dir] * flown + feet, shadowW, shadowH, contact);
         // A fighter, or who lies there, nearer the camera than Kino covers him: after him, and so is whoever near him is nearer still than that fighter.
@@ -1049,6 +1041,21 @@ const play = (() => {
   }
   function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; fightTalk.clear(); city?.hawkers.clear(); city?.company.clear(); }
   // One of the people, thrown along the way they face while they hit or are hit, in parts.
+  // An animal's drawing (PET_PARTS), in a square PET_SIZE of a person's with its paws on their line, over a soft shadow as
+  // long and wide as the drawing lies on the ground: along it, which seen from in front or behind is up and down. Walking,
+  // the shadow of it standing, or it would change with every step.
+  function drawPet(p, size, feet) {
+    const small = PET_SIZE[p.kind], own = size * small, u = own / PEOPLE_CELL, first = PETS[p.kind][p.coat], n = first + poseOf(p);
+    const under = (p.gait >= 0 && !p.sit ? first + PET_POSES[p.kind].stand[p.view] : n) * 6, w = PET_PARTS[under + 2] * u, h = PET_PARTS[under + 3] * u;
+    if (p.view === 2) gl.shadow(p.x, p.y + feet - w * 0.1, w * 0.8, w * 0.3);
+    else {
+      const slant = p.view === 1 || p.view === 3, long = h * (slant ? 0.5 : 0.7);
+      gl.shadow(p.x, p.y + feet - long * 0.4, w * (slant ? 0.8 : 1.1), long);
+    }
+    const o = n * 6, wide = PET_PARTS[o + 2], dx = PET_PARTS[o + 4];
+    gl.part(p.x, p.y + feet * (1 - small), 4, own, PET_PARTS[o], PET_PARTS[o + 1], wide, PET_PARTS[o + 3],
+      p.mirror ? PEOPLE_CELL - dx - wide : dx, PET_PARTS[o + 5], p.mirror);
+  }
   function drawPerson(p, size) {
     duty.onDuty = city.onDuty(p.id);
     const left = size * Math.max(0, 1 - p.sink); // shrinking as they drown

@@ -12,8 +12,11 @@ const TRAIL = 64, STEP = 4; // points kept of the owner's way, and how far apart
 // north or south where a wall leaves no room beside (their figure would hide it any closer).
 const BESIDE = 20, BEHIND = 22, FAR = 26;
 const SIT_MS = 1200, BARK_MS = 2000, GONE_MS = 30000, FLEE_MS = 1200, LOOK_PER_UPDATE = 4, BUCKET = 512;
-const FRONT = 0, SIDE = 1, BACK = 2;
-const TURN_MS = 300, TURN_BY = 1.4; // a view is held this long, and the other axis must win this clearly: no flicker
+const FRONT = 0, SLANT = 1; // of the five views s, se, e, ne, n (and, mirrored, the west)
+// A view is held this long, and the way must be this far (rad) from it, more than the half of an eighth turn: no flicker.
+const TURN_MS = 300, TURN_BY = 0.55, EIGHTH = Math.PI / 4;
+const LIE_MS = { dog: 20000, cat: 8000 }; // seated so long, it lies down
+const BARK_SHOW = 600, STARTLE_MS = 250; // a bark's drawing; a cat's fright before it runs
 const BARKS = 3, CALM_MS = 5000, STAY_MS = 15000, JUMP = 64; // barks an incident; a dog left alone waits this long, then goes home
 const ON_TOP = 16, STANDS_MS = 200, BACK_AGAIN = 44; // too close to a standing owner; a lost owner is theirs again this near
 // Ground covered in one cycle of the legs; running, the stride grows so that there are CYCLES a second at most (under
@@ -24,11 +27,14 @@ const STRAY_COATS = ["brown", "black", "spotted", "golden", "grey"];
 const bucket = (bx, by) => by * 1024 + bx;
 const len = (x, y) => Math.sqrt(x * x + y * y); // Math.hypot makes garbage in V8
 
-/** Which of its coat's cells a pet shows (PET_POSES): p.gait is where its legs are in their cycle, -1 standing. */
+/** Which of its coat's drawings a pet shows (PET_POSES): p.gait is where its legs are in their cycle, -1 standing; p.sat how
+ *  long it has rested seated; p.jolt what is left of a bark or of a cat's fright. A cat frightened stands arched. */
 export function poseOf(p) {
-  if (p.sit) return PET_POSES.sit[p.view === FRONT ? 0 : 1]; // nobody sits with their back to us: the side does
-  const v = p.view === SIDE ? 0 : p.view === FRONT ? 1 : 2, [first, n] = PET_POSES.walk[v];
-  return p.gait < 0 ? PET_POSES.stand[v] : first + (p.gait * n | 0);
+  const at = PET_POSES[p.kind], v = p.view;
+  if (p.kind === "cat" ? p.jolt > 0 || (p.mode === 1 && !p.sit && p.gait < 0) : p.jolt > 0 && p.gait < 0) return at.bark[v];
+  if (p.sit) return (p.sat >= LIE_MS[p.kind] && !(p.kind === "cat" && p.mode === 3) ? at.lie : at.sit)[v]; // washing, it sits up
+  const [first, n] = at.walk[v];
+  return p.gait < 0 ? at.stand[v] : first + (p.gait * n | 0);
 }
 
 // petOf(id): { kind, name, coat: { key } } | null, as on their card. people: homes.json's id -> ["x,y" of the door, unit,
@@ -38,7 +44,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   const random = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
   const pool = Array.from({ length: max }, () => ({ on: false, x: 0, y: 0, kind: "dog", coat: "brown", name: "", role: "own", owner: -1,
     view: FRONT, gait: -1, went: 0, lx: 0, ly: 0, mirror: false, sit: false, t: 0, walked: 0, still: 0, ox: 0, oy: 0, hx: 0, hy: 0, tx: 0, ty: 0, mode: 0, home: null,
-    aside: false, inside: false, turned: 0, barks: 0, calm: 0, alone: 0, cold: 0, fx: 0, fy: 0, bx: 0, by: 0, off: 0, side: 1, lag: 0, trail: new Float32Array(2 * TRAIL), head: 0, len: 0 }));
+    aside: false, inside: false, turned: 0, sat: 0, jolt: 0, barks: 0, calm: 0, alone: 0, cold: 0, fx: 0, fy: 0, bx: 0, by: 0, off: 0, side: 1, lag: 0, trail: new Float32Array(2 * TRAIL), head: 0, len: 0 }));
   const known = new Map(); // id -> its pet, or null: whoIs is not asked twice
   const houses = new Map(); // bucket (a number: nothing is built per frame) -> [{ id, x, y, away }]
   for (const [key, entry] of Object.entries(people)) {
@@ -87,15 +93,20 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   function start(p, kind, coat, name, role, x, y) {
     p.on = true; p.kind = kind; p.coat = coat; p.name = name; p.role = role; p.x = x; p.y = y; p.view = FRONT; p.gait = -1; p.went = -STILL_MS;
     p.mirror = random() < 0.5; p.sit = role !== "own"; p.t = random() * 3000; p.walked = 0; p.still = 0; p.mode = 0; p.head = 0; p.len = 0; p.owner = -1; p.home = null;
-    p.turned = -TURN_MS; p.aside = p.inside = false; p.barks = 0; p.calm = 0; p.alone = 0; p.cold = 0;
+    p.turned = -TURN_MS; p.sat = 0; p.jolt = 0; p.aside = p.inside = false; p.barks = 0; p.calm = 0; p.alone = 0; p.cold = 0;
   }
 
   function face(p, dx, dy) {
     if (!dx && !dy) return;
-    const side = p.view === SIDE ? Math.abs(dy) <= TURN_BY * Math.abs(dx) : Math.abs(dx) > TURN_BY * Math.abs(dy);
-    const view = side ? SIDE : dy > 0 ? FRONT : BACK, mirror = side ? dx < 0 : p.mirror;
-    if ((view === p.view && mirror === p.mirror) || clock - p.turned < TURN_MS) return;
-    p.view = view; p.mirror = mirror; p.turned = clock;
+    // From the south towards the east: the citizens' eight ways.
+    const a = Math.atan2(dx, dy), now = p.mirror && p.view % 4 ? 8 - p.view : p.view;
+    let off = Math.abs(a - now * EIGHTH) % (8 * EIGHTH);
+    if (off > 4 * EIGHTH) off = 8 * EIGHTH - off;
+    if (off <= TURN_BY || clock - p.turned < TURN_MS) return;
+    const d = Math.round(a / EIGHTH) & 7;
+    p.view = d > 4 ? 8 - d : d;
+    if (d % 4) p.mirror = d > 4;
+    p.turned = clock;
   }
 
   // Towards (x, y) at `speed`; returns whether it got there.
@@ -115,6 +126,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   function bark(p) {
     if (p.barks >= BARKS || clock - barked < BARK_MS) return;
     p.barks++;
+    p.jolt = BARK_SHOW;
     barked = clock;
     api.bark = p;
   }
@@ -342,10 +354,13 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   function cat(p, dt, kino, pigeons, view) {
     let from = kino.running && len(kino.x - p.x, kino.y - p.y) < 80 ? kino : null;
     if (!from) for (const q of pool) if (q.on && q.kind === "dog" && len(q.x - p.x, q.y - p.y) < 50) { from = q; break; }
-    if (from) { p.mode = 1; p.t = 1500; p.fx = from.x; p.fy = from.y; }
+    if (from) {
+      if (p.mode !== 1) p.jolt = STARTLE_MS;
+      p.mode = 1; p.t = 1500; p.fx = from.x; p.fy = from.y;
+    }
     p.t -= dt;
     if (p.mode === 1) { // running away
-      if (p.t > 0) return flee(p, view, dt);
+      if (p.t > 0) return p.jolt > 0 ? rest(p, false) : flee(p, view, dt); // arched a moment, then away
       p.mode = 0;
     }
     p.still = 0;
@@ -366,7 +381,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
       if (p.mode === 2) { p.tx = p.home.x + (random() - 0.5) * 96; p.ty = p.home.y + (random() - 0.5) * 64; }
     }
     if (p.mode === 2) { if (!stride(p, p.tx, p.ty, 22, dt) || len(p.tx - p.x, p.ty - p.y) < 1) p.mode = 0; return; }
-    if (p.mode === 3) { p.view = p.t % 900 < 450 ? FRONT : SIDE; return rest(p, true); } // washing: the head goes to and fro
+    if (p.mode === 3) { p.view = p.t % 900 < 450 ? FRONT : SLANT; return rest(p, true); } // washing: the head goes to and fro
     rest(p, true);
   }
 
@@ -412,6 +427,8 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
   // Its legs move by the ground it covered in this update, however it did.
   function legs(p, dt) {
     const moved = len(p.x - p.lx, p.y - p.ly);
+    // Rested: long since it went anywhere, seated; up for a sniff where it is does not end that.
+    if (moved > dt / 500) p.sat = 0; else if (p.sit) p.sat += dt;
     if (!p.sit && moved > dt / 500) { // over 2 u/s
       p.went = clock;
       p.walked = (p.walked + Math.min(moved / STRIDE[p.kind], CYCLES * dt / 1000)) % 1;
@@ -431,6 +448,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
     for (const p of pool) {
       if (!p.on) continue;
       p.lx = p.x; p.ly = p.y;
+      if (p.jolt > 0) p.jolt -= dtMs;
       if (car && leap(p, car, dtMs)) { legs(p, dtMs); continue; }
       if (p.role === "own") {
         let o = null;

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createPets, farToNear, poseOf, strayHomes } from "../game/pets.mjs";
 import { DOORWAY, KIND, POSE } from "../game/citizens.mjs";
+import { PET_POSES } from "../game/looks.mjs";
 
 const { SOLID, WALK, ROAD, CROSS } = KIND;
 // W sidewalk, # wall, r road, x crosswalk
@@ -68,7 +69,7 @@ test("it sits when they stand, barks and stays by them when they fight or fall",
   walkTo(pets, o, all, 120, 16);
   const d = pets.list[0];
   for (let i = 0; i < 500; i++) tick(pets, { citizens: all });
-  assert.ok(d.sit && poseOf(d) === 16 && dist(d, o) <= 24, `${d.sit} ${poseOf(d)} ${dist(d, o)}`);
+  assert.ok(d.sit && poseOf(d) === PET_POSES.dog.sit[2] && dist(d, o) <= 24, `${d.sit} ${poseOf(d)} ${dist(d, o)}`);
   o.pose = POSE.DOWN;
   const barks = [];
   for (let i = 0; i < 300; i++) { tick(pets, { citizens: all }); if (pets.bark) barks.push(i); }
@@ -205,13 +206,13 @@ test("one dog a home: the other of the two has none while it is out", () => {
   assert.equal(pets.count, 1);
 });
 
-for (const [swing, most] of [[0.12, 8], [0.5, 80]]) test(`a dog keeps its view while its owner wobbles ${swing} rad`, () => {
+for (const [way, swing, most] of [[Math.PI / 4, 0.12, 8], [Math.PI / 4, 0.5, 8], [Math.PI / 8, 0.12, 8], [Math.PI / 8, 0.5, 80]]) test(`a dog keeps its view while its owner wobbles ${swing} rad about ${way.toFixed(2)}`, () => {
   const pets = field(), o = person({ x: 200, y: 200 }), all = crowd(o);
   tick(pets, { citizens: all });
   const d = pets.list[0], changes = [];
   let was = `${d.view}${d.mirror}`;
   for (let i = 0; i < 1500; i++) {
-    const a = Math.PI / 4 + (i % 14 < 7 ? swing : -swing); // slantwise, a little more east, then a little more south
+    const a = way + (i % 14 < 7 ? swing : -swing); // slantwise, or between two views: a little more east, then a little more south
     o.x += Math.cos(a) * 0.3; o.y += Math.sin(a) * 0.3;
     tick(pets, { citizens: all });
     const now = `${d.view}${d.mirror}`;
@@ -546,4 +547,95 @@ test("one that walks into the car's way is out of it within the same frame; one 
   let road = 0;
   for (let k = 0; k < 400; k++) { car.x += 3.2; tick(kerb, { car, area: all }); if (q.y >= 640) road++; }
   assert.ok(road > 5 && kerb.list[0] === q && q.y < 640, `${road} frames in the road, at ${q.y}`);
+});
+
+// s, se, e, ne, n and, mirrored, the west: which way it goes is what is seen.
+const WAYS = [[0, 1, 0], [1, 1, 1], [1, 0, 2], [1, -1, 3], [0, -1, 4], [-1, -1, 3, true], [-1, 0, 2, true], [-1, 1, 1, true]];
+
+test("eight ways to go, five views and their mirror", () => {
+  for (const [dx, dy, view, mirror = false] of WAYS) {
+    const pets = field(), o = person({ x: 600, y: 600 }), all = crowd(o);
+    tick(pets, { citizens: all });
+    const d = pets.list[0];
+    let seen = null, ticks = 0; // well on its way
+    walkTo(pets, o, all, 600 + dx * 300, 600 + dy * 300, () => { if (++ticks === 400) seen = { view: d.view, mirror: d.mirror, pose: poseOf(d) }; });
+    assert.equal(seen.view, view, `going ${dx}, ${dy}`);
+    if (dx) assert.equal(seen.mirror, mirror, `going ${dx}, ${dy}`);
+    const [first, n] = PET_POSES.dog.walk[view];
+    assert.ok(seen.pose >= first && seen.pose < first + n, `${dx}, ${dy}: ${seen.pose}`);
+  }
+});
+
+test("every view has its standing, sitting, lying and barking drawing", () => {
+  for (const kind of ["dog", "cat"]) for (let view = 0; view < 5; view++) {
+    const at = PET_POSES[kind], p = { kind, view, gait: -1, sit: false, sat: 0, jolt: 0, mode: 0 };
+    assert.equal(poseOf(p), at.stand[view]);
+    assert.equal(poseOf({ ...p, sit: true }), at.sit[view]);
+    assert.equal(poseOf({ ...p, sit: true, sat: 60000 }), at.lie[view]);
+    assert.equal(poseOf({ ...p, jolt: 100 }), at.bark[view]);
+    const [first, n] = at.walk[view];
+    for (let gait = 0; gait < 1; gait += 0.01) {
+      const k = poseOf({ ...p, gait });
+      assert.ok(k >= first && k < first + n, `${kind} view ${view} at ${gait}: ${k}`);
+    }
+  }
+});
+
+test("after some twenty seconds seated a dog lies down, a cat sooner; going again it gets up", () => {
+  const pets = field(), o = person({ x: 300, y: 300 }), all = crowd(o);
+  tick(pets, { citizens: all });
+  const d = pets.list[0], is = (what) => PET_POSES[d.kind][what].includes(poseOf(d));
+  walkTo(pets, o, all, 400, 300);
+  for (let i = 0; i < 40; i++) tick(pets, { citizens: all }, 250); // 10 s
+  assert.ok(is("sit"), `${poseOf(d)}`);
+  for (let i = 0; i < 60; i++) tick(pets, { citizens: all }, 250);
+  assert.ok(is("lie"), `${poseOf(d)}`);
+  walkTo(pets, o, all, 500, 300);
+  assert.ok(!is("lie") && !is("sit"), `${poseOf(d)}`);
+  const stray = field({ petOf: () => null, strays: [{ x: 80, y: 80 }] });
+  tick(stray);
+  const s = stray.list[0];
+  let lay = false;
+  for (let i = 0; i < 4000 && !lay; i++) { tick(stray, {}, 250); lay = PET_POSES.dog.lie.includes(poseOf(s)); }
+  assert.ok(lay, "a dog of nobody too");
+  const home = make({ petOf: () => CAT, people: couple });
+  tick(home);
+  const c = home.list[0];
+  let at = 0, seated = 0;
+  for (let i = 1; i < 2000 && !at; i++) {
+    tick(home, {}, 250);
+    seated = c.sit ? seated + 250 : 0;
+    if (PET_POSES.cat.lie.includes(poseOf(c))) at = seated;
+  }
+  assert.ok(at >= 6000 && at <= 12000, `a cat lies after ${at} ms`);
+});
+
+test("a dog that barks is drawn barking for a moment", () => {
+  const pets = field(), o = person({ x: 300, y: 300 }), all = crowd(o);
+  tick(pets, { citizens: all });
+  const d = pets.list[0];
+  for (let i = 0; i < 100; i++) tick(pets, { citizens: all });
+  o.pose = POSE.HURT;
+  let drawn = 0, barks = 0;
+  for (let i = 0; i < 600; i++) {
+    tick(pets, { citizens: all });
+    if (pets.bark) { barks++; assert.ok(PET_POSES.dog.bark.includes(poseOf(d)), `${poseOf(d)}`); }
+    drawn += PET_POSES.dog.bark.includes(poseOf(d)) ? 16 : 0;
+  }
+  assert.ok(barks === 3 && drawn >= 900 && drawn <= 2400, `${barks} barks, ${drawn} ms`);
+});
+
+test("a cat is startled for a moment, back arched, before it runs; cornered it stays so", () => {
+  const pets = make({ petOf: () => CAT, people: couple });
+  tick(pets);
+  const c = pets.list[0], from = c.x, view = { x: -100, y: -100, w: 600, h: 400 }, kino = { x: c.x - 30, y: c.y, vx: 120, vy: 0, running: true };
+  for (let i = 0; i < 10; i++) { tick(pets, { kino, view }); assert.ok(c.x === from && PET_POSES.cat.bark.includes(poseOf(c)), `${i}: ${c.x - from} ${poseOf(c)}`); }
+  for (let i = 0; i < 20 && pets.count; i++) tick(pets, { kino, view });
+  assert.ok(c.x > from && !PET_POSES.cat.bark.includes(poseOf(c)), `${c.x - from} ${poseOf(c)}: then it runs`);
+  const map = Uint8Array.from({ length: 81 }, (_, i) => (i === 40 ? WALK : ROAD));
+  const shut = make({ petOf: () => CAT, people: { 3: ["36,36", 0, null] }, kinds: map, cols: 9, rows: 9, tile: 8 });
+  for (let i = 0; !shut.count; i++) tick(shut);
+  const s = shut.list[0];
+  for (let i = 0; i < 100; i++) tick(shut, { kino: { x: s.x - 30, y: s.y, vx: 90, vy: 0, running: true }, view: { x: 0, y: 0, w: 72, h: 72 } });
+  assert.ok(PET_POSES.cat.bark.includes(poseOf(s)), `${poseOf(s)}`);
 });
