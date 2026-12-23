@@ -1,4 +1,4 @@
-import { PETS, PEOPLE_ROWS, UNIFORMS } from "../game/looks.mjs";
+import { PETS, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, UNIFORMS } from "../game/looks.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -50,8 +50,10 @@ test("stop bar uv rects: three states and two arrows, no heads or poles, inside 
   }
 });
 
-// Pixels of an 8-bit PNG, palette (people.png) or truecolour with alpha (sheet.png).
-function decode(name) {
+// Pixels of an 8-bit PNG, palette or truecolour with alpha (sheet.png, people.png), read once.
+const decoded = new Map();
+const decode = (name) => decoded.get(name) ?? decoded.set(name, read(name)).get(name);
+function read(name) {
   const b = readFileSync(new URL(`../game/sprites/${name}`, import.meta.url));
   const w = b.readUInt32BE(16), h = b.readUInt32BE(20), idat = [];
   assert.ok(b[24] === 8 && (b[25] === 3 || b[25] === 6), `${name} is not an 8-bit palette or RGBA PNG`);
@@ -77,22 +79,46 @@ function decode(name) {
   return { w, h, at: (x, y) => trns[px[y * w + x]] ?? 255, rgb: (x, y) => plte.subarray(px[y * w + x] * 3, px[y * w + x] * 3 + 3) };
 }
 
-// A 64 px cell: filled, off the borders, lowest pixel on the feet line (y 60).
-function assertCell(img, cx, cy, label) {
-  let top = 64, bottom = -1, left = 64, right = -1;
-  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
-    if (img.at(cx * 64 + x, cy * 64 + y) < 128) continue;
+// A cell (64 px; 80 in people.png): filled, off the borders, lowest pixel on the feet line (60/64 of its height).
+function assertCell(img, cx, cy, label, size = 64) {
+  let top = size, bottom = -1, left = size, right = -1;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    if (img.at(cx * size + x, cy * size + y) < 128) continue;
     top = Math.min(top, y); bottom = Math.max(bottom, y); left = Math.min(left, x); right = Math.max(right, x);
   }
   assert.ok(bottom >= 0, `${label} is empty`);
-  assert.ok(Math.abs(bottom + 1 - 60) <= 1, `${label} feet at ${bottom + 1}`);
-  assert.ok(top > 0 && left > 0 && right < 63, `${label} touches a border`);
+  assert.ok(Math.abs(bottom + 1 - size * 60 / 64) <= 1, `${label} feet at ${bottom + 1}`);
+  assert.ok(top > 0 && left > 0 && right < size - 1, `${label} touches a border`);
 }
 
 test("people.png holds the citizens' fight cells from 608", () => {
   const img = decode("people.png");
-  assert.deepEqual([img.w, img.h], [2048, PEOPLE_ROWS * 64]);
-  for (let i = 608; i < 608 + 60 * 10; i++) assertCell(img, i % 32, Math.floor(i / 32), `people cell ${i}`);
+  assert.deepEqual([img.w, img.h], [4096, PEOPLE_ROWS * PEOPLE_CELL]);
+  for (let i = 608; i < 608 + 60 * 10; i++) assertPerson(img, i, `people cell ${i}`);
+});
+
+const assertPerson = (img, i, label) => assertCell(img, i % PEOPLE_COLS, Math.floor(i / PEOPLE_COLS), label, PEOPLE_CELL);
+
+// How far aside of cell `stand` the upper body (top 60 %) of the figure in cell i is, in px.
+function aside(img, stand, i) {
+  const upper = (n) => {
+    const at = (x, y) => img.at((n % PEOPLE_COLS) * PEOPLE_CELL + x, Math.floor(n / PEOPLE_COLS) * PEOPLE_CELL + y) >= 128, solid = [];
+    for (let y = 0; y < PEOPLE_CELL; y++) for (let x = 0; x < PEOPLE_CELL; x++) if (at(x, y)) solid.push([x, y]);
+    const top = solid[0][1], end = solid.at(-1)[1] + 1;
+    return solid.filter(([, y]) => y < top + (end - top) * 0.6);
+  };
+  const body = new Set(upper(stand).map(([x, y]) => y * PEOPLE_CELL + x)), px = upper(i);
+  const overlap = (s) => px.filter(([x, y]) => body.has(y * PEOPLE_CELL + x + s)).length;
+  return [-4, -3, -2, -1, 0, 1, 2, 3, 4].reduce((a, b) => (overlap(b) > overlap(a) ? b : a), 0);
+}
+
+test("a citizen's head and chest keep their place as they step", () => {
+  const img = decode("people.png");
+  for (let i = 0; i < 600; i += 2) {
+    assertPerson(img, i, `walking cell ${i}`);
+    assertPerson(img, i + 1, `walking cell ${i + 1}`);
+    assert.ok(Math.abs(aside(img, i, i + 1)) <= 2, `cell ${i + 1}: ${aside(img, i, i + 1)} px aside`);
+  }
 });
 
 test("six 32 px pigeon cells, filled and off their borders", () => {
@@ -153,33 +179,22 @@ test("dogs and cats: five coats each, eleven cells a coat, in people.png after t
     const i = first + k;
     assert.ok(i >= 1216 && i < 1344, `${kind} ${name} ${k} at ${i}`);
     used.add(i);
-    assertCell(img, i % 32, Math.floor(i / 32), `${kind} ${name} ${k}`);
+    assertPerson(img, i, `${kind} ${name} ${k}`);
   }
   assert.equal(used.size, 110);
 });
 
 test("dogs and cats: the body keeps its place as the legs move", () => {
   const img = decode("people.png");
-  const upper = (i) => { // the pixels of the top 60 % of the figure in cell i
-    const at = (x, y) => img.at((i % 32) * 64 + x, Math.floor(i / 32) * 64 + y) >= 128, solid = [];
-    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (at(x, y)) solid.push([x, y]);
-    const top = solid[0][1], end = solid.at(-1)[1] + 1;
-    return solid.filter(([, y]) => y < top + (end - top) * 0.6);
-  };
-  for (const coats of Object.values(PETS)) for (const first of Object.values(coats)) for (const view of [0, 4, 8]) {
-    const stand = new Set(upper(first + view).map(([x, y]) => y * 64 + x));
-    for (const step of [1, 2]) {
-      const px = upper(first + view + step);
-      const overlap = (s) => px.filter(([x, y]) => stand.has(y * 64 + x + s)).length;
-      const best = [-4, -3, -2, -1, 0, 1, 2, 3, 4].reduce((a, b) => (overlap(b) > overlap(a) ? b : a), 0);
-      assert.ok(Math.abs(best) <= 1, `cell ${first + view + step}: ${best} px aside`);
-    }
+  for (const coats of Object.values(PETS)) for (const first of Object.values(coats)) for (const view of [0, 4, 8]) for (const step of [1, 2]) {
+    const by = aside(img, first + view, first + view + step);
+    assert.ok(Math.abs(by) <= 1, `cell ${first + view + step}: ${by} px aside`);
   }
 });
 
 test("people.png holds the police's cells: filled, feet on the line, off the borders", () => {
   const img = decode("people.png"), cells = new Set(UNIFORMS.flatMap((u) => [...u.duty, ...u.fight]));
-  for (const i of cells) assertCell(img, i % 32, Math.floor(i / 32), `police cell ${i}`);
+  for (const i of cells) assertPerson(img, i, `police cell ${i}`);
 });
 
 // The lower half: every new picture as { name, x0, y0, x1, y1 (sheet px), of (its vehicle), ...fields }.
