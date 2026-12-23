@@ -38,6 +38,7 @@ const MIN = 1000, DAY = 1440 * MIN, CELL = 32;
 const WALK = 80, BUS = 160; // units a game minute, out of sight. On screen they walk at half of it, faster when they are late: the streets make up for that
 const AT_STOP = 30, RIDE = 5; // of the minutes by bus, so many at most they wait for it at the stop, and so many at least they are on it
 const AT_STATION = 50; // minutes: one for a TransmiKino to come, and what they lose at kerbs, and by walking on the screen at half of WALK
+const ON_FOOT = 40, FIRST_BUS = 270, LAST_BUS = 1260; // minutes: to and from the stations, about; before half past four there is one bus in an hour and a half, and late in the evening for who works past nine
 const NIGHT = 1440, SLEEP = 390, READY = 45; // minutes: midnight; the least they sleep; from bed to the door
 const VIEW_X = 368, VIEW_Y = 168; // half a view, world units
 const DAWN = 360, DUSK = 1065, LATE = 1320; // when it is light, and until when they are out by their door
@@ -230,7 +231,10 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
   // Whether they go to work by a line: by day, alone, from home to one place and back, or out of town (riders.mjs); null when they do not.
   const inTown = (p) => p.say !== "away" && !!p.post && !DRIVES.has(p.job.key);
   function commuteOf(p) {
-    if (p.commute === undefined) p.commute = riders && p.works && !p.officer && !p.rounds && !p.post?.turn && p.job.at !== "home" && !DAY_AND_NIGHT.has(p.kind) && (SHIFTS[p.job.hours] ?? SHIFTS.day)[1] <= LATE ? riders.commute(p.home, inTown(p) ? p.post : null) : null;
+    if (p.commute === undefined) {
+      const [from, to] = hoursAt(p), way = riders && p.works && !p.officer && !p.rounds && !p.post?.turn && p.job.at !== "home" && to <= LAST_BUS ? riders.commute(p.home, inTown(p) ? p.post : null) : null;
+      p.commute = way && from - way.there.min - AT_STATION - ON_FOOT >= FIRST_BUS ? way : null;
+    }
     return p.commute;
   }
   // Goes on with the search under way, as far as this frame may. Whether it is done.
@@ -329,11 +333,14 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
     if (!p.works || isFree(p, day)) return null;
     if (p.shift) return p.shift;
     if (p.post?.turn) return p.shift = hoursOf("stall", p.post.sells); // the stall's whole day, the turns being by day
+    return p.shift = hoursAt(p);
+  }
+  function hoursAt(p) {
     let [from, to] = (p.officer ? POLICE_SHIFTS : SHIFTS)[p.job.hours] ?? SHIFTS.day;
     const hours = hoursOf(p.kind, p.job.key);
     if (hours) { from = Math.max(from, hours[0]); to = Math.min(to, hours[1]); }
     if (p.job.kind === "study") to = Math.min(to, LAST_CLASS);
-    return p.shift = [from, to];
+    return [from, to];
   }
   const toWork = (p) => minutes(p.home, workOf(p).place, p.id), fromWork = (p) => minutes(workOf(p).place, p.home, p.id);
   const trait = (p, en) => p.traits.some((t) => t.en === en);

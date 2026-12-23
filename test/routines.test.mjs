@@ -588,8 +588,9 @@ test("who lives and works along a line takes it to work and back: on foot to the
     for (const w of [list[i - 2], after]) if (w?.what === "way" && w.for === s.for) assert.ok(routines.wayOf(p, w).length <= 100 * 32 && Math.abs(routines.wayOf(p, w).length / 80 - minutes(w)) <= 1, tell(p, w));
     if (hour >= 5 && hour < 9) { morning++; from[ride.on.name] = (from[ride.on.name] ?? 0) + 1; }
   });
-  assert.ok(who.size > 60 && who.size < 300 && morning > 30 && out > 20, `${who.size} people, ${morning} in the morning, ${out} out of town or back: ${JSON.stringify(from)}`);
+  assert.ok(who.size > 45 && who.size < 300 && morning > 30 && out > 20, `${who.size} people, ${morning} in the morning, ${out} out of town or back: ${JSON.stringify(from)}`);
   assert.ok(people.filter((p) => who.has(p.id)).every((p) => !p.officer && p.job.hours !== "night"));
+  for (const p of people) if (who.has(p.id)) { const s = weeks.get(p.id)[1].find((x) => x.what === "stop" && x.ride); assert.ok(!s || hourOf(s) >= 4.4, `at the station before the buses run: ${tell(p, s)}`); }
 });
 
 test("small things that would sound odd", () => {
