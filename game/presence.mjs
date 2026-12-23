@@ -37,8 +37,8 @@ const NO_DOOR = new Set(["stall", "gasolinera", "stop", "station", "away", "stre
 const STROLLS = new Set(["dog", "running", "walk", "outing", "cycling", "stroll"]);
 
 /** routines, ways, citizens, places: as made by their modules; stops: those of ways. ids: everybody. who(id): whoIs. gone(id): drowned.
- *  roofed(c, r): is there a building on that cell? bus(x, y): the door of one that stands there for them, { x, y }, or null. riders: of riders.mjs, for the TransmiKino. kinds, cols: the walk grid. */
-export function createPresence({ routines, ways, citizens, places, stops = [], ids, who, gone = () => false, roofed = () => false, bus = () => null, riders = null, kinds, cols, tile = 32 }) {
+ *  roofed(c, r): is there a building on that cell? bus(x, y): the door of one that stands there for them, { x, y }, or null; coming(x, y): is one on its way to that stop? riders: of riders.mjs, for the TransmiKino. kinds, cols: the walk grid. */
+export function createPresence({ routines, ways, citizens, places, stops = [], ids, who, gone = () => false, roofed = () => false, bus = () => null, coming = () => false, riders = null, kinds, cols, tile = 32 }) {
   const table = routines.timetable(ids), all = new Set(ids), lives = new Map(), records = [], verdicts = new Map(), found = [], spot = { x: 0, y: 0, dir: 0 };
   let now = 0, sinceTick = TICK_MS, sinceAsk = ASK_MS, stages = 0, states = 0, round = 0, eager = false, over = 0, seenNow = { x: 0, y: 0, w: 0, h: 0 }, streets = null, followed = -1, keptUntil = 0, midX = 0, midY = 0;
 
@@ -251,7 +251,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (s.what === "stop") { if (r.at < now) r.at = Math.min(now, r.at + dt * HURRY); if (r.at >= s.to) return advance(r); }
       if (s.ride) return getIn(r, tick);
       const door = p.move === 0 && bus(p.x, p.y);
-      if (door && citizens.goIn(p, door.x, door.y)) { if (s.what === "stop") live(r, s.to); r.at = Math.max(r.at, r.s.from); } else if ((r.waited += dt) > BUS_MS) walkOn(r);
+      if (door && citizens.goIn(p, door.x, door.y)) { if (s.what === "stop") live(r, s.to); r.at = Math.max(r.at, r.s.from); } else if ((r.waited += dt) > BUS_MS && !(r.waited < 2 * BUS_MS && coming(r.stop.x, r.stop.y))) walkOn(r);
       return;
     }
     if (r.at < now) r.at = Math.min(now, r.at + dt * HURRY); // never ahead of the clock, which stands while Kino talks
