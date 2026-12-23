@@ -47,8 +47,8 @@
     },
     {
       "path": "game/carhits.mjs",
-      "bytes": 22687,
-      "sha256": "5700335d7850ba112fb94737da8d7914816aa5793f283411c8a1065ead687445"
+      "bytes": 22682,
+      "sha256": "43d8344dc5613e3bfdf612d44d6e804b513922f2e6ff6114282151e90d4802d6"
     },
     {
       "path": "game/cinema.mjs",
@@ -477,8 +477,8 @@
     },
     {
       "path": "game/standing.mjs",
-      "bytes": 6852,
-      "sha256": "9bdf59a50eee6f913ca478ec9659e146433ccc3d1fb0978a3656a6c06a38fa88"
+      "bytes": 7114,
+      "sha256": "586f0d7879b7c49425ea9f3d6b9fa42c6121c8fd84cf7b9c4620bb8f796774eb"
     },
     {
       "path": "game/stations.mjs",
@@ -517,8 +517,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 88138,
-      "sha256": "d13b3f12f0f983e1efd127177d9f52bd6c5723869aa2261a5b6cae18d6bde2f2"
+      "bytes": 88899,
+      "sha256": "4ba461d29aa91aec6578e857f951ad09ccc860c594e5561ae6faf3251655c302"
     },
     {
       "path": "game/transit.mjs",

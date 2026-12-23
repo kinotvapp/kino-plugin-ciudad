@@ -322,7 +322,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     }
     if (r.state === OUT || r.state === BACK) return outside(r, dt, kino, view, fight);
     if (r.state === LEFT) {
-      r.jam = jam(r.jam, car, traffic.cars, dt);
+      r.jam = jam(r.jam, car, traffic, dt);
       const seen = inView(car, view);
       if (!seen || ((car.fade || tooLong(r.jam, seen)) && fades(car, dt))) { car.fade = 0; traffic.remove(car); bodies.delete(r.uid); forget(r); }
       return;

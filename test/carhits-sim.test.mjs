@@ -210,9 +210,8 @@ for (const [name, options] of [["the Centro", { junction: pick(0.45), seed: 11 }
   assert.ok(m.taken >= 4 && m.taken - m.gotOut === 0 && m.crashes > 3, `${m.taken} taken, ${m.gotOut} left, ${m.crashes} crashes`);
   assert.ok(m.most <= 4 && m.standing <= 6);
   assert.deepEqual([m.halted, m.outside], [0, 0]);
-  // With what he left in view, and after that. Queued behind his wrecks a seed now and then waits a little over two minutes (124 and 132 s
-  // seen, with either register of people), so that one has more room.
-  for (const [ms, most] of [[m.behind, 150000], [m.longest, 120000]]) assert.ok(ms < most, `a car has stood for ${Math.round(ms / 1000)} s`);
+  // With what he left in view, and after that. In 60 runs (three places, seeds 11 to 30) 24 and 28 s at most.
+  for (const ms of [m.behind, m.longest]) assert.ok(ms < 120000, `a car has stood for ${Math.round(ms / 1000)} s`);
   assert.deepEqual([m.red, m.breaker], [0, 0]);
 });
 test("... and there were enough of them", () => assert.ok(all.out >= 30 && all.back >= 10 && all.fights > 0, JSON.stringify(all)));
