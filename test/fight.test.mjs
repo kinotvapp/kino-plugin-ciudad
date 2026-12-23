@@ -1762,7 +1762,7 @@ test("a blow from any side lands side by side, drawn east or west", () => {
     assert.ok(placed(dx, dy), `${dir}: ${dx}, ${dy}`);
     assert.equal(fight.dir, dx > 0 ? 2 : 6, `from ${dir}`);
     assert.deepEqual([fight.pose, p.pose, fight.busy], [PUNCH, HURT, true]);
-    assert.deepEqual([fight.jab, p.jab], [6, 0]);
+    assert.deepEqual([fight.jab, p.jab], [7, 0]);
   }
 });
 

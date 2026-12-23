@@ -8,7 +8,7 @@ import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN, KICK } = POSE;
 const REACH = 34, REMEMBER_MS = 200, ROW_MS = 700; // his blows and theirs; the third of his in a row is a kick
-const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4, jab: 6 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16, jab: 4 }, [HURT]: { ms: 250 } };
+const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4, jab: 7 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16, jab: 6 }, [HURT]: { ms: 250 } };
 const BUMP = 14, STARE_MS = 2000, STARE_STREET_MS = 600, CALM_MS = 3000; // in the street cars come; calm: not bumped again
 // Hurt and their own blow are over before his next one lands (220 ms after the last), so whoever mashes meets a guard.
 const HURT_MS = 200, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
