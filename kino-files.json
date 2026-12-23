@@ -41,6 +41,11 @@
       "sha256": "b5fc1e772c073b908ef2628f94a78d00ee57772e22840fd7a80edd26b15ed35c"
     },
     {
+      "path": "game/bubbles.mjs",
+      "bytes": 1869,
+      "sha256": "d8273902447aa543b0274a83adaf6f91dd2f0ac88a1b6539dbe4a1b1f02f6594"
+    },
+    {
       "path": "game/buseta.mjs",
       "bytes": 10024,
       "sha256": "1f3926b4012d382dbffe2badba3a6a2db1f0a323c4817962daeaa9a3215a9120"
@@ -141,9 +146,14 @@
       "sha256": "be6c0caf38c29ea077f851102e3e9b5db8b0c4dfeb243f1b62fbc0cf00603775"
     },
     {
+      "path": "game/fight-talk.mjs",
+      "bytes": 6993,
+      "sha256": "1c0d3401547bbfa57e05eeff25ccaa5c265da62ca651a963f269a91ff8977add"
+    },
+    {
       "path": "game/fight.mjs",
-      "bytes": 21416,
-      "sha256": "5ba68bbba04fd6c3c44f8850c85d29fa04a07b72b26aa6d39b1d44718299ed38"
+      "bytes": 21849,
+      "sha256": "e129bef72505d844192cf4e29b71f5ce20e2b21130d26953daf253a61ac7cc75"
     },
     {
       "path": "game/films.mjs",
@@ -152,8 +162,8 @@
     },
     {
       "path": "game/football.mjs",
-      "bytes": 13288,
-      "sha256": "c9f997ce49aff1f42a89f3bd60bc7ba271620e5384caf3a43a83b6190e1ebe09"
+      "bytes": 12240,
+      "sha256": "c370648efa190d432aee689f51799c160f3cb356ef527d0978c6c71706318e4e"
     },
     {
       "path": "game/ground.mjs",
@@ -302,8 +312,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 81062,
-      "sha256": "bbdec49410f9f679867d01138dc7b449cba3edf3a0c6a3a1fa00c8d7d328b02b"
+      "bytes": 81602,
+      "sha256": "30f05de8ab001b8b22788cf5c8f283b49ea8c63ff98467de3239f871c84f26c8"
     },
     {
       "path": "game/memory.mjs",
