@@ -29,14 +29,17 @@ uniform sampler2D uColours; // and the colours, a row each look
 varying vec2 vUv;
 varying float vShade;
 float bayer(vec2 p) { p = mod(floor(p), 2.0); return 2.0 * abs(p.x - p.y) + p.y; } // 0 to 3
-vec3 colour(float k, float row) { return texture2D(uColours, vec2(0.125 + 0.25 * k, (row + 0.5) / ${DYE_ROWS}.0)).rgb; }
+vec4 colour(float k, float row) { return texture2D(uColours, vec2(0.125 + 0.25 * k, (row + 0.5) / ${DYE_ROWS}.0)); }
+// w of a colour under the pixel's light: a very light one (its alpha) is shaded deeper, to keep its folds.
+vec3 lit(float w, vec4 k, float light) { return w * pow(light, 0.8 * k.a) * k.rgb; }
 void main() {
   if (vShade < -15.0) { // a neighbour: -16 - their row of colours. uTex holds what is not dyed, premultiplied; uDye the rest
     vec4 d = texture2D(uTex, vUv);
     if (d.a < 0.02) discard; // nothing there: it writes no depth
     vec4 w = texture2D(uDye, vUv); // the fourth amount is in the upper half of alpha (tools/make_citizens.py)
     float row = floor(-vShade - 15.5);
-    vec3 c = d.rgb + 1.6 * (w.r * colour(0.0, row) + w.g * colour(1.0, row) + w.b * colour(2.0, row) + (1.0 - w.a) * 2.0 * colour(3.0, row));
+    float low = (1.0 - w.a) * 2.0, light = clamp((1.6 * (w.r + w.g + w.b + low) + min(d.r, min(d.g, d.b))) / d.a, 0.001, 1.0);
+    vec3 c = d.rgb + 1.6 * (lit(w.r, colour(0.0, row), light) + lit(w.g, colour(1.0, row), light) + lit(w.b, colour(2.0, row), light) + lit(low, colour(3.0, row), light));
     gl_FragColor = vec4(min(c, vec3(d.a)), d.a);
     return;
   }
@@ -247,7 +250,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.deleteTexture(sheetTex);
     sheetTex = texture(img);
   }
-  // img and dye: two sheets of one layout, c x r cells (tools/make_citizens.py); colours: RGBA bytes, four colours a row.
+  // img and dye: two sheets of one layout, c x r cells (tools/make_citizens.py); colours: RGBA bytes, four colours a row (A: how
+  // light the colour is, see lit()).
   function setPeople(img, dye, colours, c, r) {
     peopleImg = img; dyeImg = dye; peopleCols = c; peopleRows = r;
     colourData = new Uint8Array(4 * DYE_ROWS * 4);
