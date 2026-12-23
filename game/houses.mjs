@@ -23,13 +23,13 @@ export const postBases = (objects) => objects.filter((o) => o.type === "sign").m
 // What stands up leans back as people do: the foot is lower than whoever stands before it, the top over the cars, and
 // whoever stands behind the foot is hidden.
 // SHEER: trunks and posts, whose crowns let him show through when he is behind; the rest of what stands covers him.
-const SHEER = new Set(["streetlamp", "streetlantern", "lamp", "pole", "tree", "tree-small", "pine", "palm"]);
+const SHEER = new Set(["streetlamp", "streetlantern", "lamp", "pole", "flag", "tree", "tree-small", "pine", "palm"]);
 export const LEANING = new Set([...SHEER, "statue", "stall", "cart", "parasol", "crafts", "shelter", "shelter-wood", "taxi-booth", "route-map",
-  "stop-sign", "taxi-sign", "sign", "mailbox", "lantern", "bell", "well", "easel", "clothesline", "slide", "swing", "gym", "mixer", "grill", "tank", "goal"]);
+  "stop-sign", "taxi-sign", "sign", "pump", "mailbox", "lantern", "bell", "well", "easel", "clothesline", "slide", "swing", "gym", "mixer", "grill", "tank", "goal"]);
 // Low things cover him too while he is behind them. They lean as well, or what is flat high up would hide the legs of
 // whoever stands before it; not the fountains, drawn in turns, nor the pots, which are under the people already.
 const LOW = new Set(["bush", "pot", "table", "cafe-table", "bench", "rock", "sofa", "bin", "tyres", "basin", "recycler", "stew", "doghouse",
-  "geraniums", "goal-back", "fountain", "fountain-stone", "stairs", "dish"]);
+  "geraniums", "bike", "goal-back", "fountain", "fountain-stone", "stairs", "dish"]);
 // The shadow of what is as wide as a wall keeps its foot where it is; the others turn theirs to the sun, being as wide from every side.
 const PANEL = new Set(["stall", "cart", "crafts", "shelter", "shelter-wood", "taxi-booth", "route-map", "easel", "clothesline", "slide", "swing", "gym", "grill", "goal"]);
 const TALL = 0.9, LOW_H = 7; // how high a thing is for each unit of its drawing; of the low things
@@ -56,6 +56,24 @@ function chain(x, y, polyline, at) {
 }
 
 const propUv = (px) => ({ u0: px.u0 / ATLAS_W, v0: (PROPS_Y + px.v0) / ATLAS_H, u1: px.u1 / ATLAS_W, v1: (PROPS_Y + px.v1) / ATLAS_H });
+/** The photographs of the roof details for the mesher's `props`: `plain` is one point of the painted metal, for their sides. */
+export function roofDetails(PROPS, { u0, v0, u1, v1 }) {
+  const u = u0 + (u1 - u0) * 0.02, v = v0 + (v1 - v0) * 0.02;
+  return { ...Object.fromEntries(["aircon", "skylight", "yagi"].map((k) => [k, propUv(PROPS[k].cells[0])])), plain: { u0: u, v0: v, u1: u, v1: v } };
+}
+// A bike is wider than its place on the pavement was: it keeps inside the cell of its point, its wheels BIKE_FOOT under it
+// but short of the cell's south edge, where a wall may stand.
+const BIKE_FOOT = 10, BIKE_WALL = 4;
+// The flag's three phases by drawing: main.js shows them 0, 2, 1, 2, so the cloth goes to and fro.
+const FLAG_FRAMES = [0, 0, 1];
+/** The centre of the art box of what is not centred on its point. */
+function seat({ type, x, y, w, h }, d) {
+  if (type === "pump") return [x + w / 2, y + h / 2]; // a rectangle
+  if (type === "flag") return [x, y - d.h / 2]; // the point is the foot of its mast
+  if (type !== "bike") return [x, y];
+  const c = Math.floor(x / CELL) * CELL, r = Math.floor(y / CELL) * CELL;
+  return [Math.min(c + CELL - d.w / 2, Math.max(c + d.w / 2, x)), Math.min(y + BIKE_FOOT, r + CELL - BIKE_WALL) - d.h / 2];
+}
 
 // The union of the circles as strips, with the jetties and bridges cut out. Each width is taken 1 unit into the strip from its side
 // nearest the centre, so the rects stray from the drawn shore by 1.5 units into the water and 3.5 onto the sand at most.
@@ -137,7 +155,8 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
     for (const b of built) if (b.y + b.h > wall && b.y + b.h < foot && b.x < cx + w / 2 && b.x + b.w > cx - w / 2) wall = b.y + b.h;
     return wall > top ? (foot - wall - 1) / (foot - top) : 1;
   };
-  for (const o of objects) {
+  const civic = civicScene(objects, atlas, { tile, floorH }); // the public buildings' layer
+  for (const o of [...objects, ...civic.flags]) {
     const { type, x, y, w, h, properties: p, polyline } = o;
     if (colonialScene(o, atlas, { tile, floorH }, { cells, boxes, decals, gables, solids })) continue;
     if (type === "house" && p.style === "tower") {
@@ -210,10 +229,10 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       // The map knows four bushes: the place says which of the sheet's three rows of them, always the same one.
       const k = (p.variant ?? 0) + (type === "bush" ? 4 * (hash(x | 0, y | 0, 9) * 3 | 0) : 0);
       const d = PROPS[type], px = d.cells[k % d.cells.length];
-      const post = type === "sign" ? postFoot(o) : null, cx = post ? post.x : x, cy = post ? post.y - d.h / 2 : y, x0 = cx - d.w / 2, y0 = cy - d.h / 2;
+      const post = type === "sign" ? postFoot(o) : null, [cx, cy] = post ? [post.x, post.y - d.h / 2] : seat(o, d), x0 = cx - d.w / 2, y0 = cy - d.h / 2;
       // Ground props share one height above the walls: their art never overlaps, and one low height keeps the art over
-      // its footprint. Pots and bikes stand on sidewalks: under the people (z 4 up). Roof props clear the roof details (14).
-      const z = p.z !== undefined ? p.z + 15 : type === "pot" || type === "bike" ? 3 : type === "duck" ? DUCK_Z : 16;
+      // its footprint. Pots stand on sidewalks: under the people (z 4 up). Roof props clear the roof details (14).
+      const z = p.z !== undefined ? p.z + 15 : type === "pot" ? 3 : type === "duck" ? DUCK_Z : 16;
       const grounded = p.z === undefined; // not up on a roof
       // What canopy.mjs draws again over Kino when he is behind it. back, sx0, sx1: its footprint's far edge and sides.
       const veil = (q) => {
@@ -224,9 +243,11 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       if ((LEANING.has(type) || LOW.has(type) && type !== "fountain" && type !== "pot") && grounded) {
         const uv = propUv(px), { u0, v0, u1, v1 } = uv, y1 = y0 + d.h, full = y0 - (d.rise ?? 0), fit = TREES.has(type) ? fitOf(cx, d.w, full, y1) : 1;
         const t = y1 - (y1 - full) * fit, x0 = cx - d.w / 2 * fit, x1 = cx + d.w / 2 * fit, top = leanZ(y1 - t), foot = leanZ(0);
-        const q = { x0, y0: t, x1, y1, quad: [[x0, t, top, u0, v0], [x1, t, top, u1, v0], [x1, y1, foot, u1, v1], [x0, y1, foot, u0, v1]], shade: 1, uv };
-        decals.push(q);
-        veil(q);
+        const stand = (uv) => ({ x0, y0: t, x1, y1, quad: [[x0, t, top, uv.u0, uv.v0], [x1, t, top, uv.u1, uv.v0], [x1, y1, foot, uv.u1, uv.v1], [x0, y1, foot, uv.u0, uv.v1]], shade: 1, uv });
+        // a flag is a drawing a phase, the others one that stays
+        const drawn = type === "flag" ? FLAG_FRAMES.map((i, phase) => Object.assign(stand(propUv(d.cells[i])), { phase })) : [stand(uv)];
+        for (const q of drawn) { decals.push(q); veil(q); }
+        const q = drawn[0];
         if (LOW.has(type)) short(q);
         else {
           const fx = d.solid ? x + d.solid.dx + d.solid.w / 2 : type === "streetlamp" ? x0 + d.w * (p.variant ? 0.21 : 0.79) : cx, fy = y1 - 2, high = (y1 - t) * TALL, panel = PANEL.has(type);
@@ -252,7 +273,6 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
   }
   for (const d of paths.length ? pathScene(paths, atlas.surfaceAt) : []) decals.push(d);
   if (lakes.length || streams.length) for (const d of waterScene(lakes, streams)) decals.push(d);
-  const civic = civicScene(objects, atlas, { tile, floorH }); // the public buildings' layer
   civic.cells.forEach((over, key) => cells.set(key, over));
   boxes.push(...civic.boxes);
   decals.push(...civic.decals);

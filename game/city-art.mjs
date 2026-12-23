@@ -232,9 +232,6 @@ const stripes = (turn) => Object.fromEntries(Object.entries(CLOTH).map(([k, tone
   for (const [y, h, a] of [[44, 3, -0.3], [47, 5, -0.12], [70, 24, 0.08], [112, 4, -0.12], [116, 4, -0.3]]) r(tone(a), 0, y, N, h);
 }]));
 
-// Fuel pump, squeezed onto a narrow box: red shell, white display, dark base.
-const PUMP = (r) => { r("#d32024", 0, 0, N, N); r("#f4f4f0", 14, 14, N - 28, 46); r("#2f3236", 30, 28, N - 60, 18); r("#f4f4f0", 14, 76, N - 28, 10); r("#2f3236", 0, N - 14, N, 14); };
-
 // Barrio houses: bright facades, two barred windows. The top 24 px stay plain: gable ends sample that band.
 const facade = (base) => (r) => {
   r(base, 0, 0, N, N);
@@ -368,7 +365,6 @@ const CIVIC_FLATS = {
   blue: (r) => r("#1f5fe0", 0, 0, N, N),
   fruit: crate(["#e3262b", "#ffa81e", "#ffd21e"]),
   veg: crate(["#3f9b3a", "#8fc24a", "#e3262b"]),
-  flag: (r) => { r("#fcd116", 0, 0, N, 60); r("#0038a8", 0, 60, N, 30); r("#ce1126", 0, 90, N, 30); }, // Colombia
   helipad: (r) => {
     r("#8a8d90", 0, 0, N, N); disc(r, W, 60, 60, 56); disc(r, "#8a8d90", 60, 60, 44);
     r(W, 36, 30, 14, 60); r(W, 70, 30, 14, 60); r(W, 50, 53, 20, 14);
@@ -508,7 +504,8 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   for (const k of Object.keys(PROPS)) props[k] = cell(PROPS, k);
   n++; // a free cell, as ground 3's: new ones go after the old ones, so none moves
   const named = (painters) => Object.fromEntries(Object.keys(painters).map((k) => [k, cell(painters, k)]));
-  const signs = named(SIGNS), cloth = named(stripes(false)), clothV = named(stripes(true)), pump = cell([PUMP], 0);
+  const signs = named(SIGNS), cloth = named(stripes(false)), clothV = named(stripes(true));
+  n++; // the pump's old cell, left free
   const painted = all(HOUSE_WALLS), houseRoofs = all(HOUSE_ROOFS);
   const door = cell([DOOR], 0);
   const { grass, tile, earth, court, line, soil } = quarters(HOUSE_BITS);
@@ -577,5 +574,5 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   };
   const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, awningsV, valances, cloths: rows(cloth, AWNING + VALANCE, N), pump, houseWalls, houseRoofs, door, doorTop, garage, garageTop, fence, coping, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine };
+  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, awningsV, valances, cloths: rows(cloth, AWNING + VALANCE, N), houseWalls, houseRoofs, door, doorTop, garage, garageTop, fence, coping, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine };
 }

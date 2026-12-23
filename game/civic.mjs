@@ -1,7 +1,7 @@
 // The public buildings (map layer `civic`, typed by use, one object per part) turned into mesh input. Pure, all static.
 // Their cells are meshed as walls only (`gable`): the roof is painted here, so no roof clutter covers a sign or helipad.
 import { paintLine } from "./ground.mjs";
-const SIGN_H = 16, BEACON = 10, BEACON_H = 8, ZINC_RISE = 5, GATE_W = 58, GATE_H = 34, CANOPY = 12, AERIAL_H = 56, POLE_H = 56, AWN_Z0 = 26, AWN_Z1 = 29;
+const SIGN_H = 16, BEACON = 10, BEACON_H = 8, ZINC_RISE = 5, GATE_W = 58, GATE_H = 34, CANOPY = 12, AERIAL_H = 56, AWN_Z0 = 26, AWN_Z1 = 29;
 const CLOTHS = ["tienda", "corrientazo", "drogueria", "panaderia", "gasolinera"];
 // sign: art key and largest side in units; band: width of the roof's rim; margin: of the sign inside the roof. The
 // police sign may overhang a little: beside a central tower an 8 wide block leaves 96 units, and it has to reach 100.
@@ -32,7 +32,7 @@ function spot(o, taken, cap, m = 6) {
 }
 
 export function civicScene(objects, atlas, { tile, floorH }) {
-  const cells = new Map(), floorsOf = new Map(), boxes = [], decals = [], gables = [];
+  const cells = new Map(), floorsOf = new Map(), boxes = [], decals = [], gables = [], flags = [];
   const mine = objects.filter((o) => Object.hasOwn(STYLES, o.type));
   const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
@@ -44,10 +44,9 @@ export function civicScene(objects, atlas, { tile, floorH }) {
   for (const o of mine) {
     const { type, x, y, w, h, name, properties: { part, floors, front } } = o, style = STYLES[type], art = atlas.civic;
     if (part === "forecourt" && type === "police") {
-      // the flag pole stands in the corner next to the building, the flag flying inwards
-      const px = x + 6, py = front === "n" ? y + h - 12 : y + 8;
-      box(px, py, px + 3, py + 3, 0, POLE_H, atlas.props.dark);
-      flat(px + 3, py - 8, px + 33, py + 12, POLE_H, art.flag);
+      // The mast stands in the corner next to the building; houses.mjs draws it with the props. With the building to the north
+      // it stands a flag's height out from it, or the roof would cut the cloth.
+      flags.push({ type: "flag", x: x + 7.5, y: front === "n" ? y + h - 10.5 : y + Math.min(h - 8, 62), properties: {} });
     } else if (part === "yard" && type === "school") {
       each(o, (i, j) => flat(i, j, i + tile, j + tile, 0.3, atlas.surfaceAt?.("cement", i / tile, j / tile) ?? atlas.covers.cement));
       const cw = Math.min(w - 12, 128), ch = Math.min(h - 12, 80), x0 = x + (w - cw) / 2, y0 = y + (h - ch) / 2, x1 = x0 + cw, y1 = y0 + ch;
@@ -116,5 +115,5 @@ export function civicScene(objects, atlas, { tile, floorH }) {
       if (hotel) box(x + w / 2 - 40, front === "s" ? dy : dy - CANOPY, x + w / 2 + 40, front === "s" ? dy + CANOPY : dy, 8, 11, atlas.colonial.ink.red); // as low as a shop's awning
     }
   }
-  return { cells, boxes, decals, gables };
+  return { cells, boxes, decals, gables, flags };
 }

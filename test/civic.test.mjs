@@ -7,7 +7,7 @@ const uv = (n) => ({ n });
 const set = (...k) => Object.fromEntries(k.map((n) => [n, uv(n)]));
 const atlas = {
   school: uv("schoolWall"),
-  civic: { signs: set("police", "hospital", "health", "school", "market"), ...set("wallPolice", "wallWhite", "roof", "green", "red", "blue", "fruit", "veg", "flag", "helipad") },
+  civic: { signs: set("police", "hospital", "health", "school", "market"), ...set("wallPolice", "wallWhite", "roof", "green", "red", "blue", "fruit", "veg", "helipad") },
   awnings: set("tienda", "panaderia", "drogueria", "corrientazo", "banco", "cine", "taller", "gasolinera"),
   props: set("dark", "metal"), covers: set("cement"), houseWalls: Array.from({ length: 10 }, (_, i) => uv("w" + i)),
   houseRoofs: [uv("r0"), uv("r1"), uv("r2")], door: uv("door"), court: uv("court"), line: uv("line"),
@@ -43,8 +43,10 @@ test("police: the biggest sign, clear of the tower; beacon and aerial on the tow
   assert.ok(!overlaps(sign, { x0: 55 * 32, y0: 113 * 32, x1: 57 * 32, y1: 115 * 32 }));
   for (const uv of [atlas.civic.blue, atlas.civic.red]) assert.ok(s.boxes.some((b) => b.top === uv && b.z0 === 192));
   assert.ok(s.boxes.some((b) => b.top === atlas.props.dark && b.z1 - b.z0 >= 40 && b.z0 === 192), "aerial");
-  const flag = s.decals.find((d) => d.uv === atlas.civic.flag);
-  assert.ok(flag.z > 40 && flag.y0 >= 111 * 32 && flag.y1 <= 113 * 32 && flag.x0 >= 52 * 32 && flag.x1 <= 60 * 32);
+  // the flag's mast, for houses.mjs: in the forecourt, its 60 of height clear of the building when that stands behind it
+  assert.deepEqual(s.flags.map((f) => [f.type, f.x, f.y]), [["flag", 52 * 32 + 7.5, 111 * 32 + 53.5]]);
+  const south = scene(obj("police", "P", "forecourt", 52, 117, 8, 3, 0, "s")).flags[0];
+  assert.equal(south.y, 117 * 32 + 62);
 });
 
 test("a wide main block with no tower takes a 112 sign; a police post a small one", () => {

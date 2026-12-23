@@ -9,7 +9,7 @@ function ctx() {
 }
 const barrio = (a) => [...a.houseWalls.slice(0, 8), ...a.houseRoofs, a.door, a.garage, a.fence, a.patios.grass, a.patios.tile, a.patios.earth, a.patios.soil, a.court, a.line];
 const old = (a) => [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props),
-  ...Object.values(a.signs), ...Object.values(a.awnings), ...Object.values(a.awningsV), a.pump];
+  ...Object.values(a.signs), ...Object.values(a.awnings), ...Object.values(a.awningsV)];
 
 test("barrio cells: in the upper 1024 px of a 1024x2048 atlas, no overlap, and no old cell moves", () => {
   const a = paintAtlas(ctx().c, 1024, 2048), b = paintAtlas(ctx().c, 1024);
@@ -166,7 +166,7 @@ test("civic cells: the extension's last row, no old cell moves, signs full size,
   const a = paintAtlas(c, 1024, 2048, 2048), px = (r) => [r.u0 * 2048, r.v0 * 2048, r.u1 * 2048, r.v1 * 2048];
   const signs = Object.values(a.civic.signs).map(px), flats = Object.entries(a.civic).filter(([k]) => k !== "signs").map(([, r]) => px(r));
   assert.deepEqual(Object.keys(a.civic.signs), ["police", "hospital", "health", "school", "market"]);
-  assert.equal(flats.length, 10);
+  assert.equal(flats.length, 9);
   for (const [list, side] of [[signs, 120], [flats, 56]]) for (const [x0, y0, x1, y1] of list) {
     assert.deepEqual([x1 - x0, y1 - y0], [side, side]);
     assert.ok(x0 >= 1028 && x1 <= 2044 && y0 >= 900 && y1 <= 1020);

@@ -87,13 +87,13 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 39052,
-      "sha256": "e1d00d5a0a3a0ac4d3dbc0021bfedc5577f7cebd595f883f614190206f524269"
+      "bytes": 39797,
+      "sha256": "84a99d3972ad9df3a93ef80b72af1e6319fe3920af54d87c6b210fca0d7bf5ad"
     },
     {
       "path": "game/civic.mjs",
-      "bytes": 8222,
-      "sha256": "1a475a8b4bbbeecfa8f3054a14a9c2627e897f1b953f237002ec1f7c530b2f9f"
+      "bytes": 8368,
+      "sha256": "3f54d0c4df3c3bf0b5ae07972a68e7bf6c350c1709ccfdcb2799744586db923c"
     },
     {
       "path": "game/clock.mjs",
@@ -107,8 +107,8 @@
     },
     {
       "path": "game/colonial.mjs",
-      "bytes": 10533,
-      "sha256": "11711b2db49c8f40f218eea7660a79b11455a8f88137f4e2444892dc0c1dc783"
+      "bytes": 10356,
+      "sha256": "357c4c18d53f5b7b097394dab4d569003627c36b37f940da02b78cce6d899122"
     },
     {
       "path": "game/crossing.mjs",
@@ -177,8 +177,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 18973,
-      "sha256": "284e40210c93f32b7b84a1a4bc4c3cd925709df9da77850ee0d91ad9509708ce"
+      "bytes": 20690,
+      "sha256": "093f0ced32ad58a84eb20d5c232d59811a19f64355f166fc3d89c9c15ce2d69f"
     },
     {
       "path": "game/identity-data.mjs",
@@ -242,8 +242,8 @@
     },
     {
       "path": "game/kit/td-mesh.mjs",
-      "bytes": 21039,
-      "sha256": "ca7fbee4359c864318bf9ea90d0478c7a41647bd19cc75005729d663ca426b98"
+      "bytes": 22674,
+      "sha256": "0cc76ef77a19a66758f3b4bf77d872643112668611b9256813eafa4aacc0ef9e"
     },
     {
       "path": "game/kit/td-shadow.mjs",
@@ -302,8 +302,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 78054,
-      "sha256": "2a5e4837a7118a0b3579a314ccf5b39713f82106c1e2fe45d029d5a885ca5ba4"
+      "bytes": 78116,
+      "sha256": "78f2bf0a6d826ba605135077b557c3aa3f4f9a4d3a435153eb4d0c22fe6fedbf"
     },
     {
       "path": "game/memory.mjs",
@@ -382,8 +382,8 @@
     },
     {
       "path": "game/props.mjs",
-      "bytes": 12451,
-      "sha256": "7fbbec7335062a15393df86f115951a113de3c4cfdf8108239ca5cbfdebbd470"
+      "bytes": 13007,
+      "sha256": "4ab9dc085387a5754e5aacbb8b81937aac016fe7dfa6f8758117961dc1ab995b"
     },
     {
       "path": "game/purse.mjs",
@@ -432,8 +432,8 @@
     },
     {
       "path": "game/shops.mjs",
-      "bytes": 2460,
-      "sha256": "e5e2a5ebd746d80927ea3d32ae522338f65600fc50b4431fbf3088a48fc9d982"
+      "bytes": 2288,
+      "sha256": "93cece9af21bd38e3d4711e648a6eb68fa250719fe7132070d9c7908d0d18e23"
     },
     {
       "path": "game/signals.mjs",
@@ -527,8 +527,8 @@
     },
     {
       "path": "game/sprites/props.webp",
-      "bytes": 404652,
-      "sha256": "141e316519c528373eaaa6185c52832c65fada4cd7076b801cce2bd69c0673a6"
+      "bytes": 428084,
+      "sha256": "48a038eebd96fcc72150c164dfc0dd1bdd1eb86b63c9a8ada0c8b13909ad17c8"
     },
     {
       "path": "game/sprites/rob.png",
@@ -537,8 +537,8 @@
     },
     {
       "path": "game/sprites/roofs.webp",
-      "bytes": 89488,
-      "sha256": "db77e072c924a426e6de5aefab245ba39536019019a2b6b2013422e78cd190e5"
+      "bytes": 133864,
+      "sha256": "fe0251d213adbc22e85a0866762c26cafbac9077575daf14a0434c77ad9e0d81"
     },
     {
       "path": "game/sprites/sheet.webp",

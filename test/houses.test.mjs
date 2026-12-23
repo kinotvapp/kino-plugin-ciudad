@@ -123,6 +123,7 @@ test("the kerb's lamps lean: the foot under people, the arm over the cars, no so
 });
 test("what stands up leans: the foot stays on the ground where it was, the top is high, what rises included", () => {
   for (const type of LEANING) {
+    if (type === "flag") continue; // on its mast's foot: below
     const s = houseScene([obj(type, 200, 300, 0, 0)], atlas, GAME_PROPS, O), [{ quad }] = s.decals, { w, h, rise = 0, solid } = GAME_PROPS[type];
     const [a, b, c, d] = quad;
     for (const [q, x, y] of [[a, -w / 2, -h / 2 - rise], [b, w / 2, -h / 2 - rise], [c, w / 2, h / 2], [d, -w / 2, h / 2]]) assert.ok(Math.hypot(q[0] - 200 - x, q[1] - 300 - y) < 1e-9, `${type} corner`);
@@ -131,6 +132,33 @@ test("what stands up leans: the foot stays on the ground where it was, the top i
   }
   // up on a roof, it stays as it was
   assert.deepEqual(houseScene([obj("tank", 200, 300, 0, 0, { z: 64 })], atlas, GAME_PROPS, O).veils, []);
+});
+
+test("a flag stands on its point, three phases of two drawings to and fro, one shadow; the public buildings' too", () => {
+  const s = houseScene([obj("flag", 200, 300, 0, 0)], atlas, GAME_PROPS, O), { w, h } = GAME_PROPS.flag;
+  assert.deepEqual(s.decals.map((q) => q.phase), [0, 1, 2]);
+  const [a, b, c] = s.decals;
+  assert.deepEqual([a.uv, c.uv.u0 !== a.uv.u0], [b.uv, true]);
+  for (const q of s.decals) assert.deepEqual([q.x0, q.y0, q.x1, q.y1, q.quad[2][2]], [200 - w / 2, 300 - h, 200 + w / 2, 300, 1.5]);
+  assert.deepEqual([s.veils.length, s.veils[0].sheer, s.casts.length, s.boxes, s.solids], [3, true, 1, [], []]);
+  const police = houseScene([obj("police", 0, 0, 256, 96, { part: "forecourt", floors: 0, front: "n" })], { civic: {} }, GAME_PROPS, O);
+  assert.deepEqual([police.decals.length, police.decals[0].y1], [3, 85.5]);
+});
+
+test("a pump stands in the middle of its rectangle, its foot where the box had it, and blocks nothing here", () => {
+  const s = houseScene([obj("pump", 64, 96, 32, 32)], atlas, GAME_PROPS, O), [q, ...more] = s.decals;
+  assert.equal(more.length, 0);
+  assert.ok(Math.abs((q.x0 + q.x1) / 2 - 80) < 1e-9 && q.y1 === 120 && q.y1 - q.y0 >= 26 && q.y1 - q.y0 <= 30);
+  assert.deepEqual([s.casts.length, s.veils.length, s.solids], [1, 1, []]);
+});
+
+test("a bike keeps inside its cell, and short of the wall south of it", () => {
+  const { w } = GAME_PROPS.bike, at = (x, y) => houseScene([obj("bike", x, y, 0, 0)], atlas, GAME_PROPS, O).decals[0];
+  for (const [x, y, mid, foot] of [[322, 330, 332, 340], [336, 342, 336, 348], [349, 338, 340, 348]]) {
+    const q = at(x, y);
+    assert.ok(Math.abs((q.x0 + q.x1) / 2 - mid) < 1e-9 && Math.abs(q.y1 - foot) < 1e-9, `${x},${y}: ${q.x0} ${q.y1}`);
+    assert.ok(Math.abs(q.x1 - q.x0 - w) < 1e-9 && q.x0 >= 320 && q.x1 <= 352);
+  }
 });
 
 test("a tree just south of a building ends at its wall, its foot and what it blocks where they were; elsewhere it keeps its size", () => {
@@ -145,6 +173,7 @@ test("a tree just south of a building ends at its wall, its foot and what it blo
 test("shadows: what stands casts its own drawing from its foot, turned to the sun unless it is as wide as a wall; low things a short one; nothing up on a roof", () => {
   const cast = (type, p) => houseScene([obj(type, 200, 300, 0, 0, p)], atlas, GAME_PROPS, O);
   for (const type of LEANING) {
+    if (type === "flag") continue;
     const { casts: [c, more], decals: [{ uv, y0, y1 }] } = cast(type), [tl, tr, br, bl] = c.quad;
     assert.equal(more, undefined);
     assert.deepEqual([tl[3], tl[4], br[3], br[4]], [uv.u0, uv.v0, uv.u1, uv.v1], type);
@@ -187,7 +216,8 @@ test("props: decals centred on the point, atlas uv below y 1024, one height abov
   assert.deepEqual(rect(a), [168, 260, 232, 340]);
   assert.deepEqual(a.uv, { u0: 132 / 2048, v0: 1024 / 2048, u1: 252 / 2048, v1: 1084 / 2048 });
   assert.deepEqual([a.quad[3][2], b.quad[3][2], c.quad[3][2]], [1.5, 1.5, 1.5]); // they stand: see below
-  for (const t of ["pot", "bike"]) { const z = scene(obj(t, 200, 300, 0, 0)).decals[0].z; assert.ok(z > 1 && z < 4, `${t} under the people`); }
+  const [{ z }] = scene(obj("pot", 200, 300, 0, 0)).decals;
+  assert.ok(z > 1 && z < 4, "a pot under the people");
   assert.deepEqual(s.solids, [{ x: 195, y: 332, w: 10, h: 8 }, { x: 195, y: 3532, w: 10, h: 8 }]);
 });
 
@@ -389,7 +419,7 @@ test("door points and the streets layer draw nothing", () => {
 const inks = { base: [..."01234567"].map((i) => uv("base" + i)), wood: [..."01234567"].map((i) => uv("wood" + i)), plaster: uv("plaster"), stone: uv("stone"), stoneDark: uv("stoneDark"), iron: uv("iron") };
 const cell01 = { u0: 0, v0: 0, u1: 1, v1: 1 };
 const oldTown = {
-  ...atlas, wall: [uv("wall0")], signs: { banco: uv("banco") }, civic: { flag: uv("flag"), signs: { school: uv("book") } },
+  ...atlas, wall: [uv("wall0")], signs: { banco: uv("banco") }, civic: { signs: { school: uv("book") } },
   covers: { ...atlas.covers, cobble: cell01, slab: cell01, cement: uv("cement") },
   colonial: { wall: uv("whitewash"), teja: cell01, bloom: uv("bloom"), beams: uv("beams"), ink: inks },
 };
@@ -434,13 +464,12 @@ test("court house: the patio carries no cell, the roof falls both ways and meets
   assert.equal(Math.round(sum), 224 * 200 - 90 * 58);
 });
 
-test("yard wall, statue base and flag", () => {
-  const s = town(obj("wall", 0, 0, 96, 6, { style: "colonial", flowers: true }), obj("statue-base", 320, 320, 96, 96), obj("flag", 500, 500, 0, 0));
+test("yard wall and statue base", () => {
+  const s = town(obj("wall", 0, 0, 96, 6, { style: "colonial", flowers: true }), obj("statue-base", 320, 320, 96, 96));
   assert.deepEqual([s.boxes[0].z1, s.boxes[0].top], [14, inks.plaster]);
   assert.ok(s.decals.some((d) => d.uv === oldTown.colonial.teja) && s.decals.some((d) => d.uv === oldTown.colonial.bloom));
   const steps = s.boxes.slice(1, 4);
   assert.deepEqual(steps.map((b) => [b.x1 - b.x0, b.z1]), [[92, 4], [68, 8], [44, 12]]);
-  assert.ok(s.decals.some((d) => d.uv === oldTown.civic.flag));
   assert.equal(s.solids.length, 2);
   assert.equal(town(obj("wall", 0, 0, 96, 6)).boxes[0].side, atlas.fence, "other walls stay brick");
 });
