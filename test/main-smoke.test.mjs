@@ -665,7 +665,7 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   gl.hero = (...a) => { drawn.push(`${a[5]} ${a[6]}`); hero(...a); };
   step();
   gl.hero = hero;
-  const guard = Array.from({ length: 8 }, (_, d) => `9 ${d}`); // the guard column of kino.png
+  const guard = Array.from({ length: 5 }, (_, d) => `9 ${d}`); // the guard column of kino.png
   assert.ok(guard.includes(drawn.at(-1)), `not bending: ${drawn.at(-1)}`);
   assert.ok(memory.of(p.id).some((e) => e.what === "robbed" && e.by === "kino"));
   assert.ok(written.includes(`+${pesos(carried)}`), "nothing floats");
@@ -1531,6 +1531,21 @@ test("running, the camera goes up and everybody keeps their size in the city: Ki
   } finally { hold(0, 0); Object.assign(gl, { hero, person, setCamera }); }
   assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
   assert.deepEqual([[...seen.kino], [...seen.people]], [[32], [32]]);
+});
+
+test("running west he is drawn with the east's run cells mirrored; standing again, with his own row", () => {
+  const { gl } = __g, { hero } = gl, x = me.x, drawn = [];
+  hold(0, 0); step(3); // from rest: coming out of a run he would slow down first
+  gl.hero = (...a) => { drawn.push({ col: a[5], row: a[6], mirror: a[11] }); hero(...a); };
+  try {
+    for (let i = 0; i < 200; i++) { hold(-1, 0); if (me.x < x - 60) me.x = x; step(); }
+    const runs = drawn.splice(0);
+    assert.ok(runs.slice(0, 100).every((d) => d.row === 2 && d.mirror && d.col <= 8), "walking west: the east row, mirrored");
+    assert.ok(runs.slice(-40).every((d) => d.row === 6 && d.mirror && d.col <= 7), `running: ${JSON.stringify(runs.at(-1))}`);
+    assert.equal(new Set(runs.slice(-40).map((d) => d.col)).size, 8, "all eight steps");
+    hold(0, 0); step(3);
+    assert.deepEqual([drawn.at(-1).row, drawn.at(-1).mirror], [2, true]);
+  } finally { hold(0, 0); gl.hero = hero; }
 });
 
 test("the street he comes into is named on screen, but not while a panel needs the place", () => {

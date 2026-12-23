@@ -317,9 +317,12 @@ test("the hidden pixels beside a picture carry its colour: the sheet is filtered
   assert.deepEqual([...img.rgb(r.x0 - 1, r.y0 + 3)], [...img.rgb(r.x0, r.y0 + 3)]);
 });
 
-// Kino has a sheet of his own (tools/cut_kino.py): 128 px cells, a row a direction, in these columns.
+// Kino has a sheet of his own (tools/cut_kino.py): 128 px cells, a row a view (s, se, e, ne, n; the west is mirrored), in
+// these columns, and from row 5 the running cells, eight a view.
 const [IDLE, GUARD, PUNCH] = [0, 9, 10], STEPS = [1, 2, 3, 4, 5, 6, 7, 8], FIGHT = [9, 10, 11, 12, 13];
 const kino = decode("kino.png");
+
+const runCell = (view, step) => [(view * 8 + step) % 16, 5 + ((view * 8 + step) >> 4)]; // [col, row]
 
 // A figure in its cell, what is half seen or more: its top and bottom rows, and the width and middle of its head.
 function measure(dir, col) {
@@ -347,15 +350,19 @@ test("kino.png: 2048x1024 for mipmaps, 16 cells a direction, his edges soft", ()
     if (a > 0 && a < 255) soft++;
   }
   assert.ok(soft > 10000, `${soft} soft pixels: cut with a hard edge`);
-  for (let dir = 0; dir < 8; dir++) for (let col = 0; col < 16; col++) {
-    const c = measure(dir, col);
-    assert.ok(c.bottom > 0, `dir ${dir} column ${col} is empty`);
-    assert.ok(c.left >= 2 && c.right <= 126 && c.top >= 2 && c.bottom <= 126, `dir ${dir} column ${col} touches a border`);
+  const full = [];
+  for (let dir = 0; dir < 5; dir++) for (let col = 0; col < 16; col++) full.push([col, dir]);
+  for (let view = 0; view < 5; view++) for (let step = 0; step < 8; step++) full.push(runCell(view, step));
+  for (const [col, row] of full) {
+    const c = measure(row, col);
+    assert.ok(c.bottom > 0, `row ${row} column ${col} is empty`);
+    assert.ok(c.left >= 2 && c.right <= 126 && c.top >= 2 && c.bottom <= 126, `row ${row} column ${col} touches a border`);
   }
+  for (let col = 8; col < 16; col++) assert.equal(measure(7, col).bottom, 0, `row 7 column ${col} is to be empty`);
 });
 
 test("Kino is the same size whichever way he looks, and neither jumps as he steps nor as he stops", () => {
-  const heights = [0, 1, 2, 3, 4, 5, 6, 7].map((dir) => {
+  const heights = [0, 1, 2, 3, 4].map((dir) => {
     const cells = steps(dir), idle = measure(dir, IDLE);
     for (const [f, c] of cells.entries()) assert.ok(c.bottom >= 116 && c.bottom <= 124, `dir ${dir} step ${f + 1}: feet at ${c.bottom}`); // a lifted or a near foot
     const feet = cells.reduce((s, c) => s + c.bottom, 0) / 8;
@@ -369,8 +376,19 @@ test("Kino is the same size whichever way he looks, and neither jumps as he step
   heights.forEach((h, dir) => assert.ok(Math.abs(h / heights[2] - 1) <= 0.1, `dir ${dir} height ${h}, east ${heights[2]}`));
 });
 
+test("Kino runs at the size he walks, on the ground or a little over it, his body steady", () => {
+  for (let view = 0; view < 5; view++) {
+    const cells = [0, 1, 2, 3, 4, 5, 6, 7].map((step) => { const [col, row] = runCell(view, step); return measure(row, col); });
+    const walking = steps(view), height = median(walking.map((c) => c.height));
+    assert.ok(Math.abs(Math.max(...cells.map((c) => c.bottom)) - 120) <= 1, `view ${view}: the lowest foot`);
+    for (const c of cells) assert.ok(c.bottom >= 112 && Math.abs(c.height / height - 1) <= 0.1, `view ${view}: ${c.height} high, feet at ${c.bottom}; walking ${height}`);
+    assert.ok(Math.abs(median(cells.map((c) => c.head)) - median(walking.map((c) => c.head))) <= 2, `view ${view}: the head's size`);
+    assert.ok(spread(cells.map((c) => c.middle)) <= 2, `view ${view}: the head goes from side to side`);
+  }
+});
+
 test("Kino fights at the size he walks", () => {
-  for (let dir = 0; dir < 8; dir++) {
+  for (let dir = 0; dir < 5; dir++) {
     const walking = median(steps(dir).map((c) => c.height));
     for (const col of [GUARD, PUNCH]) { // the upright ones
       const { height } = measure(dir, col);
@@ -390,19 +408,11 @@ function feetMiddle(dir, col) {
 }
 
 test("Kino keeps his feet where they were when he fights", () => {
-  for (let dir = 0; dir < 8; dir++) {
+  for (let dir = 0; dir < 5; dir++) {
     const idle = feetMiddle(dir, IDLE);
     for (const col of FIGHT.slice(0, 4)) { // guard, punch, kick, hurt
       const got = feetMiddle(dir, col);
       assert.ok(Math.abs(got - idle) <= 2, `dir ${dir} column ${col}: feet at ${got}, idle ${idle}`);
-    }
-  }
-});
-
-test("west is east mirrored, so a blow to the west lands on the west", () => {
-  for (const [east, west] of [[1, 7], [2, 6], [3, 5]]) for (let col = 0; col < 16; col++) {
-    for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
-      assert.equal(kino.at(col * 128 + x, west * 128 + y), kino.at(col * 128 + 127 - x, east * 128 + y), `dir ${west} column ${col}`);
     }
   }
 });

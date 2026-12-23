@@ -16,7 +16,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cut_kino as kino  # noqa: E402
-from cut_kino import CELL, COLS, ROWS, cell_of  # noqa: E402
+from cut_kino import CELL, COLS, cell_of  # noqa: E402
 
 ROOT = kino.ROOT
 OUT = ROOT / "tools" / "sheets" / "kino-dye.png"
@@ -82,10 +82,10 @@ def coverage(dyed):
     return hair, top, legs
 
 
-def head_only(hair, cloth, base, row, col):
+def head_only(hair, cloth, base, view, where):
     """Red hands are no hair: only the piece that is his head, and what touches it. And the hair the dye missed."""
     found = pieces(hair > 0.5)
-    assert found, f"no hair r{row} c{col}"
+    assert found, f"no hair {where}"
     # the head is the largest piece; in a few cells a red fist is as large, and the head is then the higher
     head = min((p for p in found if len(p) >= 0.6 * len(found[0])), key=lambda p: np.mean([y for y, _ in p]))
     near = grow(filled(hair > 0, head), 3)
@@ -93,13 +93,13 @@ def head_only(hair, cloth, base, row, col):
         if p is not head and len(p) >= 4 and any(near[q] for q in p):
             near |= grow(filled(hair > 0, p), 2)
     hair = hair * near
-    if row > 0:  # the nape, and seen from the side the hair behind the ear: there is no face there to mistake for it
+    if view > 0:  # the nape, and seen from the side the hair behind the ear: there is no face there to mistake for it
         rgb = base[..., :3]
         ys, xs = [y for y, _ in head], [x for _, x in head]
         low = min(ys) + (max(ys) - min(ys)) * 1.45
         dark = (base[..., 3] >= 128) & (luma(rgb) < 75) & (rgb[..., 0] - rgb[..., 2] < 38) & (cloth < 0.3)
         dark[int(low) + 1:] = False
-        if row < 3:  # se and e: he faces right
+        if view < 3:  # se and e: he faces right
             dark[:, int(np.mean(xs)):] = False
         mine = hair > 0.5
         for _ in range(3):
@@ -170,14 +170,12 @@ def sheets():
     """kino.png and kino-dye.png."""
     guide = kino.guide()
     dye = np.zeros(guide.shape[:2] + (3,), np.uint8)
-    for r in range(5):
-        for c in range(COLS):
-            g = cell_of(guide, r, c)
-            hair, top, legs = coverage(g)
-            hair = head_only(hair, np.maximum(top, legs), g, r, c)
-            cell_of(dye, r, c)[:] = paint(g, closed(g, [hair, top * (1 - (hair > 0.5)), legs]), MARKER)
-    base = dressed(guide, dye.astype(float))
-    return kino.mirrored(base).round().astype(np.uint8), kino.mirrored(dye)
+    for r, c, view in kino.drawn():
+        g = cell_of(guide, r, c)
+        hair, top, legs = coverage(g)
+        hair = head_only(hair, np.maximum(top, legs), g, view, f"r{r} c{c}")
+        cell_of(dye, r, c)[:] = paint(g, closed(g, [hair, top * (1 - (hair > 0.5)), legs]), MARKER)
+    return dressed(guide, dye.astype(float)).round().astype(np.uint8), dye
 
 
 def moto_cell():
@@ -229,12 +227,11 @@ def check():
     base = np.asarray(Image.open(kino.OUT).convert("RGBA")).astype(int)
     dye = np.asarray(Image.open(OUT).convert("RGBA")).astype(int)
     assert dye.shape == base.shape and (dye[..., 3] == 255).all(), dye.shape
-    for r in range(ROWS):
-        for c in range(COLS):
-            b, d = cell_of(base, r, c), cell_of(dye, r, c)
-            for part in PARTS:
-                mine = (d[..., 2] == part) & (d[..., 0] >= 128)
-                assert mine.sum() >= 20, f"r{r} c{c}: no part {part}"
+    for r, c, _ in kino.drawn():
+        d = cell_of(dye, r, c)
+        for part in PARTS:
+            mine = (d[..., 2] == part) & (d[..., 0] >= 128)
+            assert mine.sum() >= 20, f"r{r} c{c}: no part {part}"
     assert not dye[..., 0][base[..., 3] == 0].any(), "dye off the figure"
     print("check ok")
 
