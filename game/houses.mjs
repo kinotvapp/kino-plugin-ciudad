@@ -9,9 +9,10 @@ const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png
 // Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves.
 const PATH_Z = 0.35, JETTY_Z = 0.85, DUCK_Z = 0.9;
 // The street names' post (the map's `sign`): where its foot stands, that of the plate's old post, but never out of the cell of
-// its point, which is pavement; beyond it is often the road. Its base stops Kino alone (main.js): the neighbours' routes are frozen.
+// its point, which is pavement; beyond it is often the road. Or the `foot` that posts.mjs gave one an awning would hide. Its base stops Kino alone (main.js): the neighbours' routes are frozen.
 const POST_DROP = 18, CELL = 32, HALF = 6, BASE = { dx: -4, dy: -5, w: 8, h: 5 }; // BASE: from the foot
-export const postFoot = ({ x, y }) => {
+export const postFoot = ({ x, y, foot }) => {
+  if (foot) return foot;
   const c = Math.floor(x / CELL) * CELL, r = Math.floor(y / CELL) * CELL;
   return { x: Math.min(c + CELL - HALF, Math.max(c + HALF, x)), y: Math.min(y + POST_DROP, r + CELL) };
 };

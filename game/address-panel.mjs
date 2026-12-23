@@ -112,7 +112,9 @@ export function createAddressPanel({ map, places }) {
         let nx = at < 2 ? foot.x - w / 2 : at === 2 ? Math.max(foot.x + SIDE * k, kx1) + GAP : Math.min(foot.x - SIDE * k, kx0) - GAP - w;
         let ny = at === 0 ? Math.min(foot.y - UP * k, ky0) - GAP - h : at === 1 ? Math.max(foot.y, ky1) + GAP : foot.y - UP * k / 2 - h / 2;
         nx = Math.round(Math.max(EDGE, Math.min(right, nx))); ny = Math.round(Math.max(TOP, Math.min(bottom, ny)));
-        if (n < 4 && nx < kx1 && kx0 < nx + w && ny < ky1 && ky0 < ny + h) continue;
+        // nor over the post itself, when there is room elsewhere
+        const covers = nx < foot.x + SIDE * k && foot.x - SIDE * k < nx + w && ny < foot.y && foot.y - UP * k < ny + h;
+        if (n < 4 && (covers || nx < kx1 && kx0 < nx + w && ny < ky1 && ky0 < ny + h)) continue;
         if (nx !== px || ny !== py) { px = nx; py = ny; moved = true; }
         side = at;
         break;
