@@ -107,7 +107,7 @@ export function createLights(objects, PROPS) {
     offer(c.x + c.hx * ahead, c.y + c.hy * ahead, 0, moto ? 60 : 110, long, HEAD[0], HEAD[1], HEAD[2], c.angle, 1);
     offer(c.x - c.hx * half, c.y - c.hy * half, 0, v.width * 1.7, 34, TAIL[0], TAIL[1], TAIL[2], c.angle);
   };
-  // Traffic lights keep their colours: each bar and head gets a light its own size that undoes the night there.
+  // Traffic lights keep their colours: each bar gets a light its own size that undoes the night there.
   // They come on top of MAX_LIGHTS, being tiny.
   const signal = (gl, m, g, w, h, z) => { const c = SIGNAL[g]; if (c) gl.light(m.x, m.y, z, w, h, c[0] * (1 - sky[0]), c[1] * (1 - sky[1]), c[2] * (1 - sky[2]), m.angle); };
 
@@ -135,12 +135,11 @@ export function createLights(objects, PROPS) {
       if (k > 0) gl.light(q.x, q.y, q.z, q.w, q.h, q.r * k * r0, q.g * k * g0, q.b * k * b0, q.angle, q.cone);
     }
     for (let j = 0; j < junctions.length; j++) {
-      const { bars, heads } = junctions[j];
+      const { bars } = junctions[j];
       for (let i = 0; i < bars.length; i++) signal(gl, bars[i], shown(signals, bars[i], clock), 48, 20, 0);
-      for (let i = 0; i < heads.length; i++) signal(gl, heads[i], shown(signals, heads[i], clock), 48, 48, 20);
     }
   }
   return { list, draw };
 }
-// The colour a head or bar shows: a left arrow on its own phase wins over the red. J, dir: a bar of the buses'.
+// The colour a bar shows: a left arrow on its own phase wins over the red. J, dir: a bar of the buses'.
 const shown = (signals, { node, J, dir }, ms) => { if (J) return signals.greenAt(J, dir, ms); const g = signals.stateOf(node, ms); return g === 2 ? Math.min(2, signals.leftStateOf(node, ms)) : g; };

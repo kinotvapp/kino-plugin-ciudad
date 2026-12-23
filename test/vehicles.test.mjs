@@ -37,12 +37,10 @@ test("sheet.png is 1024x1024", () => {
   assert.equal(b.readUInt32BE(20), 1024);
 });
 
-test("light uv rects: three states each, inside the sheet, clear of vehicles and Kino", () => {
-  const rects = [...LIGHTS.head, ...LIGHTS.bar, ...LIGHTS.pole, ...LIGHTS.arrowHead, ...LIGHTS.arrowBar];
-  assert.equal(LIGHTS.arrowHead.length, 2);
+test("stop bar uv rects: three states and two arrows, no heads or poles, inside the sheet, clear of vehicles", () => {
+  assert.deepEqual(Object.keys(LIGHTS), ["bar", "arrowBar"]);
+  const rects = [...LIGHTS.bar, ...LIGHTS.arrowBar];
   assert.equal(LIGHTS.arrowBar.length, 2);
-  assert.equal(LIGHTS.pole.length, 1);
-  assert.equal(LIGHTS.head.length, 3);
   assert.equal(LIGHTS.bar.length, 3);
   const kino = { u0: 0, v0: 0, u1: 320 / 1024, v1: 1 };
   for (const r of rects) assert.ok(r.u0 >= 0 && r.u1 <= 1 && r.v0 >= 0 && r.v1 <= 1 && r.u0 < r.u1 && r.v0 < r.v1);

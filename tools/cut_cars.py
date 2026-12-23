@@ -1,4 +1,4 @@
-"""Compose game/sprites/sheet.png (Kino's 5x8 grid, his fight cells, the pigeons and the vehicles) and game/vehicles.mjs.
+"""Compose game/sprites/sheet.png (Kino's 5x8 grid, his fight cells, the pigeons, the stop bars and the vehicles) and game/vehicles.mjs.
 
 Reads tools/kino/kino-sheet.png and kino-fight-sheet.png (cut_kino.py) and tools/cars/vehicles-sheet.png (owner art).
 Pigeons: tools/props/pigeon-sheet.png (3x2: stand, step, peck, wings up, level, down; all facing right).
@@ -49,8 +49,8 @@ TABLE = [
     ("police", "car", 1564, 1710, 176, 461, 48, 25.62, 1),
 ]
 ZOOM = {"motorbike": 1.2}  # Kino on it is as big as on foot (people are drawn large beside the cars); its body for the walls stays smaller
-# Traffic-light cells in the free area (x 320.., y 200..), index 0 red, 1 yellow, 2 green; 4 px pitch gutter.
-LIGHT_X, HEAD_Y, BAR_Y, HEAD_PX, BAR_W, BAR_H, PITCH, POLE_PX = 322, 200, 240, 32, 32, 8, 36, 16
+# Stop-bar cells at x 320.., y 240, index 0 red, 1 yellow, 2 green; 4 px pitch gutter.
+LIGHT_X, BAR_Y, BAR_W, BAR_H, PITCH = 322, 240, 32, 8, 36
 DAMAGE = ROOT / "tools" / "cars" / "damage-sheet.png"
 EFFECT_ART = ROOT / "tools" / "cars" / "effects-sheet.png"
 RIDER_ART = ROOT / "tools" / "kino" / "poses-art.png"  # its sixth row: Kino on the motorbike
@@ -72,48 +72,11 @@ SHELVES = [
 LAMPS = [((235, 50, 50), (70, 20, 20)), ((250, 200, 40), (80, 65, 15)), ((60, 220, 90), (20, 70, 30))]
 
 
-def head_cell(state):
-    """Dark rounded head: the lit lamp is one big bright circle, the other two are small dim dots in the corners."""
-    k = 4  # supersample
-    im = Image.new("RGBA", (HEAD_PX * k, HEAD_PX * k), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((0, 0, HEAD_PX * k - 1, HEAD_PX * k - 1), 9 * k, fill=(22, 24, 30, 255), outline=(70, 74, 84, 255), width=k)
-    on = LAMPS[state][0]
-    c = 16 * k
-    d.ellipse((c - 13 * k, c - 13 * k, c + 13 * k, c + 13 * k), fill=on + (90,))
-    d.ellipse((c - 10 * k, c - 10 * k, c + 10 * k, c + 10 * k), fill=on + (255,))
-    d.ellipse((c - 5 * k, c - 5 * k, c + 5 * k, c + 5 * k), fill=tuple(min(255, v + 90) for v in on) + (255,))
-    for i, (cx, cy) in zip([j for j in range(3) if j != state], ((6, 6), (26, 26))):
-        d.ellipse(((cx - 2) * k, (cy - 2) * k, (cx + 2) * k, (cy + 2) * k), fill=LAMPS[i][1] + (255,))
-    return im.resize((HEAD_PX, HEAD_PX), Image.LANCZOS)
-
-
-def arrow_head_cell(state):
-    """Dark head with one big arrow in the lamp colour (state 0 green, 1 yellow). Drawn pointing right: the head quad is
-    rotated to face its approach, which turns "right in the cell" into the driver's left."""
-    k = 4
-    im = Image.new("RGBA", (HEAD_PX * k, HEAD_PX * k), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    d.rounded_rectangle((0, 0, HEAD_PX * k - 1, HEAD_PX * k - 1), 9 * k, fill=(22, 24, 30, 255), outline=(70, 74, 84, 255), width=k)
-    on = LAMPS[2 - state][0]
-    pts = [(5, 12), (17, 12), (17, 5), (28, 16), (17, 27), (17, 20), (5, 20)]
-    d.polygon([(x * k, y * k) for x, y in pts], fill=on + (255,), outline=tuple(min(255, v + 90) for v in on) + (255,), width=k)
-    return im.resize((HEAD_PX, HEAD_PX), Image.LANCZOS)
-
-
 def arrow_bar_cell(state):
     """Stop-bar strip with a dark arrow pointing left (the bar quad is rotated per approach, so left stays the driver's left)."""
     im = bar_cell(2 - state)
     ImageDraw.Draw(im).polygon([(4, 4), (18, 0), (18, 3), (28, 3), (28, 4), (18, 4), (18, 7)], fill=(20, 22, 26, 255))
     return im
-
-
-def pole_cell():
-    """Soft dark disc: the pole's foot and shadow on the sidewalk."""
-    k = 4
-    im = Image.new("RGBA", (POLE_PX * k, POLE_PX * k), (0, 0, 0, 0))
-    ImageDraw.Draw(im).ellipse((0, 0, POLE_PX * k - 1, POLE_PX * k - 1), fill=(10, 10, 14, 200))
-    return im.resize((POLE_PX, POLE_PX), Image.LANCZOS)
 
 
 def bar_cell(state):
@@ -322,22 +285,15 @@ def build():
         sheet.alpha_composite(g, (px, py))
         l, t, r, b = g.getbbox()
         rows.append((vid, kind, (px + l, py + t, px + r, py + b), length, width, weight))
-    light_rects = {"head": [], "bar": [], "arrowHead": [], "arrowBar": []}
+    light_rects = {"bar": [], "arrowBar": []}
     for i in range(3):
         x = LIGHT_X + i * PITCH
-        sheet.alpha_composite(head_cell(i), (x, HEAD_Y))
         sheet.alpha_composite(bar_cell(i), (x, BAR_Y))
-        light_rects["head"].append((x, HEAD_Y, x + HEAD_PX, HEAD_Y + HEAD_PX))
         light_rects["bar"].append((x, BAR_Y, x + BAR_W, BAR_Y + BAR_H))
-    for i in range(2):  # arrow cells after the pole: index 0 green, 1 yellow
+    for i in range(2):  # arrow bars: index 0 green, 1 yellow
         x = LIGHT_X + (4 + i) * PITCH
-        sheet.alpha_composite(arrow_head_cell(i), (x, HEAD_Y))
         sheet.alpha_composite(arrow_bar_cell(i), (x, BAR_Y))
-        light_rects["arrowHead"].append((x, HEAD_Y, x + HEAD_PX, HEAD_Y + HEAD_PX))
         light_rects["arrowBar"].append((x, BAR_Y, x + BAR_W, BAR_Y + BAR_H))
-    px = LIGHT_X + 3 * PITCH
-    sheet.alpha_composite(pole_cell(), (px, HEAD_Y))
-    light_rects["pole"] = [(px, HEAD_Y, px + POLE_PX, HEAD_Y + POLE_PX)]
     SHEET_PNG.parent.mkdir(parents=True, exist_ok=True)
     kino = Image.open(KINO)  # standing and the 8 steps: the first five stay where they were, the others go to the free block
     sheet.alpha_composite(kino.crop((0, 0, 5 * CELL, kino.height)), (0, 0))
@@ -389,9 +345,9 @@ def build():
     lines.append("];")
     for const, note, names in (("EFFECTS", "w, h: world size.", EFFECT_SIZES), ("BUSES", "Trunk buses, noses up; not in VEHICLES, or the traffic would spawn them.", BUS_BOXES)):
         lines += [f"// {note}", f"export const {const} = {{", *[f"  {n}: {entries[n]}," for n in names], "};"]
-    lines.append("// Traffic lights: index 0 red, 1 yellow, 2 green (head 32x32 px cell, bar 32x8 px strip); arrowHead/arrowBar: 0 green, 1 yellow left arrow.")
+    lines.append("// Stop bars, 32x8 px strips: index 0 red, 1 yellow, 2 green; arrowBar: 0 green, 1 yellow left arrow.")
     lines.append("export const LIGHTS = {")
-    for name in ("head", "bar", "pole", "arrowHead", "arrowBar"):
+    for name in ("bar", "arrowBar"):
         uv = ", ".join(f"{{ u0: {l / W:.6f}, v0: {t / H:.6f}, u1: {r / W:.6f}, v1: {b / H:.6f} }}" for l, t, r, b in light_rects[name])
         lines.append(f"  {name}: [{uv}],")
     lines.append("};")
