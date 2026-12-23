@@ -33,23 +33,26 @@ test("nobody in parts on duty, without a WEAR entry, or while looks.mjs has none
   assert.equal(partsOf(who(), false, newParts(), {}), null);
 });
 
-test("layers: legs, head, torso from the front and down; legs, torso, head from behind", () => {
+test("layers: legs, torso, head; the torso last for fists before the face, seen from the front", () => {
   // standing, dir d: pose 40 + d; legs = pose, torso = 61 + pose, head = 122 + pose % 5
-  for (const d of [0, 1, 2]) assert.deepEqual(pieces(of(who({ dir: d }))), [40 + d, 122 + (40 + d) % 5, 101 + d]);
-  for (const d of [3, 4]) assert.deepEqual(pieces(of(who({ dir: d }))), [40 + d, 101 + d, 122 + (40 + d) % 5]);
-  assert.deepEqual(pieces(of(who({ dir: 4, pose: POSE.DOWN }))), [60, 122, 121]);
+  for (const d of [0, 1, 2, 3, 4]) assert.deepEqual(pieces(of(who({ dir: d }))), [40 + d, 101 + d, 122 + (40 + d) % 5]);
+  assert.deepEqual(pieces(of(who({ dir: 4, pose: POSE.DOWN }))), [60, 121, 122]);
+  for (const [pose, k] of [[POSE.GUARD, 0], [POSE.PUNCH, 1], [POSE.KICK, 1], [POSE.HURT, 2]]) for (const d of [0, 2, 3, 4]) {
+    const n = 45 + d * 3 + k, torso = 61 + n, head = 122 + n % 5;
+    assert.deepEqual(pieces(of(who({ dir: d, pose }))), d < 3 && k < 2 ? [n, head, torso] : [n, torso, head], `${pose} ${d}`);
+  }
 });
 
 test("each layer: its rect, its place, the head moved by HEAD_AT, and the row of their colours", () => {
   const got = of(who({ dir: 2 }));
-  const [legs, head] = got.layers;
+  const [legs, , head] = got.layers;
   assert.deepEqual([legs.x, legs.y, legs.w, legs.h, legs.dx, legs.dy], [42, 500, 40, 30, 30, 20]);
   assert.deepEqual([head.dx, head.dy], [30 + 42 % 7, 20 - 42 % 7]);
   assert.deepEqual([got.mirror, got.dye], [false, 0]);
 });
 
 test("mirrored past view n: each place flipped about the middle of the cell, HEAD_AT's x with it", () => {
-  const got = of(who({ dir: 6 })), [legs, head] = got.layers;
+  const got = of(who({ dir: 6 })), [legs, , head] = got.layers;
   assert.equal(got.mirror, true);
   assert.equal(legs.dx, 112 - 30 - 40);
   assert.equal(head.dx, 112 - (30 + 42 % 7) - 40);

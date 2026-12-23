@@ -68,8 +68,12 @@ test("CLOTH is what the parts are drawn in", () => {
   }
 });
 
-test("the dye lies on kino.png: hair on the head, nothing on the shoes, west as east mirrored", () => {
+test("the dye lies on kino.png: hair on the head, nothing on the shoes, nothing in the empty cells", () => {
   for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
+    if (row === 7 && col >= 8) { // the run's five views take 40 of rows 5-7
+      assert.ok(cut(base, col, row).data.every((v, i) => i % 4 !== 3 || v === 0) && cut(dye, col, row).data.every((v, i) => i % 4 !== 0 || v === 0), `r${row} c${col}: to be empty`);
+      continue;
+    }
     const b = cut(base, col, row).data, d = cut(dye, col, row).data, seen = { hair: [], top: [], legs: [] };
     let foot = 0;
     for (let i = 0; i < b.length; i += 4) {
@@ -91,10 +95,6 @@ test("the dye lies on kino.png: hair on the head, nothing on the shoes, west as 
       shoes++; if (d[i] >= 128) dyed++;
     }
     assert.ok(dyed <= shoes * 0.03, `r${row} c${col}: ${dyed} of ${shoes} shoe pixels dyed`);
-  }
-  for (const [east, west] of [[1, 7], [2, 6], [3, 5]]) for (let col = 0; col < COLS; col++) {
-    const e = cut(dye, col, east).data, w = cut(dye, col, west).data;
-    for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) for (let k = 0; k < 3; k++) assert.equal(w[(y * CELL + x) * 4 + k], e[(y * CELL + CELL - 1 - x) * 4 + k]);
   }
 });
 

@@ -525,12 +525,13 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   }
   // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him,
   // but for what is south of the ground line `cut`: that stands as the people do, behind what the depth buffer holds, and
-  // shows faintly through it. lies: no shadow of his. sway: how far aside his head is, of h; his feet stay.
-  function putHero(x, y, z, w, h, col, row, shade = 1, cut = Infinity, lies = false, sway = 0) {
+  // shows faintly through it. lies: no shadow of his. sway: how far aside his head is, of h; his feet stay. mirror: the cell
+  // the other way round, and so his shadow.
+  function putHero(x, y, z, w, h, col, row, shade = 1, cut = Infinity, lies = false, sway = 0, mirror = false) {
     hero.n = 0; heroDeep = 0; heroLies = lies;
     late = sprites.n; latePeople = people.n;
     if (split < 0) split = 0; // no ground marks: what comes after him must not make any of what came before
-    const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, u0 = col / heroCols, v0 = row / heroRows, u1 = (col + 1) / heroCols, v1 = (row + 1) / heroRows;
+    const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, u0 = (mirror ? col + 1 : col) / heroCols, v0 = row / heroRows, u1 = (mirror ? col : col + 1) / heroCols, v1 = (row + 1) / heroRows;
     if (cut >= y1) { face(hero, x0, x1, y0, y1, z, z, u0, v0, u1, v1, -2 - shade); if (sway) lean(y1, h, sway); return; }
     // The heights of person() with main.js's lean. The part above the line stays at the line's: no gap between the two.
     const at = Math.max(cut, y0), t = (at - y0) / h, zc = 16 - 12 * t, vc = v0 + (v1 - v0) * t;
