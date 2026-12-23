@@ -1,19 +1,21 @@
 """Kino's sheet, tools/sheets/kino.png, and the dye of his hair, shirt and trousers, tools/sheets/kino-dye.png (dye_kino.py), from
 the owner's drawings of him seen from a high camera, as the city is, in marker colours: red hair, a green shirt, blue jeans.
 128 px cells, 16 x 8 in a 2048x1024 picture (power of two, for mipmaps). Rows 0-4, a view each (s, se, e, ne, n), columns
-standing, steps 1-8, guard, punch, kick, hurt, down, and standing with half a breath and a whole one. Rows 5-7, the running cells:
-n = view * 8 + step (0-7) at row 5 + n // 16, column n % 16; the last 8 cells are empty. The west is not on the sheet: the game
+standing, steps 1-8, guard, punch, kick, hurt, down, the fist drawn back and the fist half way. Rows 5-7, the running cells:
+n = view * 8 + step (0-7) at row 5 + n // 16, column n % 16; after them, n = 40 + view, the knee up of the kick; the last 3 cells
+are empty. The west is not on the sheet: the game
 draws the east mirrored (walker.mjs kinoCell). The edges stay soft. In kino.png he wears what he begins with.
 
-tools/kino/alto/kino-walk.png and kino-run.png: 8 steps x 5 views. kino-poses.png: standing, guard, punch, kick, hurt, down x 5
-views. Their clear pixels hide nothing of account. The three sheets are not drawn at one size, nor his body at one height in
+tools/kino/alto/kino-walk.png and kino-run.png: 8 steps x 5 views. kino-fight-<view>.png, 4 x 2: guard, fist drawn back, half
+way, punch, coming back (not used: half way serves), knee up, kick, hurt. kino-poses.png: standing, guard, punch, kick, hurt, down
+x 5 views; only down is used. Their clear pixels hide nothing of account. The sheets are not drawn at one size, nor his body at one height in
 them: each row of each is scaled so that his head is as large as walking, and what is under his head is then drawn out or in so
 that he is STAND tall; standing, if his head is still larger, smaller yet. His head keeps its place: its top in one row, and aside of it what his trunk is in that view, so that it
 neither jumps nor shakes as he goes from one drawing to another. WALK and RUN are the animations: step 1 is the right foot
 forward and step 5 the left, walking and running (walker.mjs keeps the number when he changes from one to the other).
 tools/kino/poses-art.png has Kino on the motorbike (cut_cars.py).
 
-Usage: python tools/cut_kino.py [--check]
+Usage: python tools/cut_kino.py [--check | --shifts]
 """
 import sys
 from functools import lru_cache
@@ -32,11 +34,26 @@ UNIT = 198.4  # px a cell of the walking drawings is taken to be high, whatever 
 STAND = 166  # his height, in those px
 ZOOM = 0.6  # px of a cell a px of the walking drawings is: as large as the highest and the widest pose allow
 NECK = 42  # px of the walking drawings under the top of his head that are never drawn out or in
-BREATH = {0: 0, 14: 0.7, 15: 1.4}  # px his chest is higher, by column
-BELT, CHEST = 0.47, 0.2  # down his height: from the one up the body is drawn out, and from the other up only lifted
 VIEWS = ("s", "se", "e", "ne", "n")
 RUN_ROW, RUN_STEPS = 5, 8
 RUN_CELLS = len(VIEWS) * RUN_STEPS
+KNEE = RUN_CELLS  # of the run rows, the first cell after the run: the knee up, a view each
+# The columns of the fight's drawings (kino-fight-<view>.png, from 0) and the cell of its view's row; the knee is at KNEE.
+GUARD, COCKED, HALF, PUNCH, KNEE_UP, KICK, HURT = 0, 1, 2, 3, 5, 6, 7
+FIGHT = {GUARD: 9, PUNCH: 10, KICK: 11, HURT: 12, COCKED: 14, HALF: 15}
+BLOWS = ((COCKED, HALF, PUNCH), (KNEE_UP, KICK))  # the moments of each, moved as one if they do not fit
+# How far right of the middle of a cell the fist and the foot may get, px: 0.28 units each, so 14 and 14.2 units; with the throw
+# of fight.mjs (jab, 2) they meet the chest of whoever stands GAP away and do not go through it. A blow that reaches farther is
+# drawn that much farther back, all its moments alike.
+REACH = {PUNCH: 50, KICK: 50.7}
+# Where his feet are in each view's fight drawings, in px of the drawing's cell. In guard, fist drawn back, half way, punch and
+# hurt, half way between his two shoes; knee up and kick, the shoe he stands on.
+GROUND = [  # s, se, e, ne, n
+    {0: (200, 368), 1: (201, 366), 2: (201, 366), 3: (200, 362), 5: (221, 371), 6: (221, 354), 7: (200, 350)},
+    {0: (192, 349), 1: (190, 346), 2: (188, 346), 3: (185, 343), 5: (203, 348), 6: (185, 336), 7: (184, 335)},
+    {0: (191, 364), 1: (186, 364), 2: (186, 363), 3: (182, 362), 5: (186, 356), 6: (158, 356), 7: (179, 352)},
+    {0: (194, 366), 1: (191, 368), 2: (190, 368), 3: (187, 369), 5: (179, 361), 6: (160, 374), 7: (186, 356)},
+    {0: (201, 380), 1: (200, 382), 2: (200, 381), 3: (198, 381), 5: (175, 392), 6: (175, 411), 7: (200, 379)}]
 SHEETS = {"walk": 8, "run": 8, "poses": 6}  # drawings in a row
 # The drawings of each view's row, from 1, in the order of the steps; -n: drawing n mirrored, which gives the other leg.
 WALK = [(1, 2, 3, 4, 5, 6, 7, 8)] * 5
@@ -50,6 +67,8 @@ def drawn():
             yield r, c, r
     for n in range(RUN_CELLS):
         yield RUN_ROW + n // COLS, n % COLS, n // RUN_STEPS
+    for v in range(len(VIEWS)):
+        yield RUN_ROW + (KNEE + v) // COLS, (KNEE + v) % COLS, v
 
 
 def cell_of(a, r, c):
@@ -154,15 +173,12 @@ def girth(g):
     return np.median(shirt[round(a + (b - a) * 0.45):round(a + (b - a) * 0.9)].sum(1))
 
 
-def draw(g, k, x0, y0, out_of=1.0, lift=0.0, slim=1.0):
+def draw(g, k, x0, y0, out_of=1.0, slim=1.0):
     """g on a cell, k walking px a px of it: x0 in the middle of the cell, y0 (the top of his head) where it is standing; under
-    NECK drawn out_of times as long, and slim times as wide; lift: BREATH."""
+    NECK drawn out_of times as long, and slim times as wide."""
     n = CELL * FINE
     top = FEET - STAND * ZOOM
     y = (np.arange(n) + 0.5) / FINE - top
-    if lift:  # which line of the standing figure is seen at each
-        belt, chest = BELT * STAND * ZOOM, CHEST * STAND * ZOOM
-        y = np.where(y >= belt, y, np.where(y <= chest - lift, y + lift, belt - (belt - y) * (belt - chest) / (belt - chest + lift)))
     y = y / ZOOM
     y = np.where(y <= NECK, y, NECK + (y - NECK) / out_of)
     broad = 1 + (slim - 1) * ramp(y, NECK * 0.7, NECK * 1.2)  # not his head
@@ -191,6 +207,53 @@ def whole(g, k, x):
     left, right = span(g, 1)
     room = (CELL / 2 - MARGIN - 0.5) / (ZOOM * k)
     return min(max(x, right - room), left + room)
+
+
+def shoes_row(cell):
+    """The row half way between the two shoes of a figure on a cell."""
+    import dye_kino
+    rgb = cell[..., :3]
+    white = (cell[..., 3] >= 128) & (rgb.min(2) > 125) & (rgb.max(2) - rgb.min(2) < 50)
+    two = dye_kino.pieces(white)[:2]
+    return np.mean([np.mean([y for y, _ in p]) + 0.5 for p in two])
+
+
+def blows(figs, k, out_of, trunk, stands_y, view):
+    """Guard, the moments of punch and kick, and hurt, on cells: by drawing. Guard has its middle over where he stands and its
+    shoes where they are standing; every other keeps his feet (GROUND) on the ground where guard has them. The knee up keeps his
+    trunk where guard has it, and the kick the foot he stands on where the knee up has it."""
+    at, zk = GROUND[view], ZOOM * k
+    top_row = FEET - STAND * ZOOM
+    fx, fy = at[GUARD]
+    y_guard = fy - (NECK + ((stands_y - top_row) / ZOOM - NECK) / out_of) / k  # the source line that falls on the top of a head
+    place = {d: (trunk[GUARD] + at[d][0] - fx, y_guard + at[d][1] - fy) for d in (GUARD, COCKED, HALF, PUNCH, HURT)}
+    knee_x, knee_y = at[KNEE_UP]
+    place[KNEE_UP] = (trunk[KNEE_UP], y_guard + knee_y - fy)
+    place[KICK] = (trunk[KNEE_UP] + at[KICK][0] - knee_x, y_guard + at[KICK][1] - fy)
+
+    def rows(y, y0):  # the row of the cell a line of the drawing falls on
+        u = (y - y0) * k
+        return top_row + ZOOM * np.where(u <= NECK, u, NECK + (u - NECK) * out_of)
+
+    def room(d):  # how far it can be moved: (least, most) across, and down, in px of the cell
+        g, (x0, y0) = figs[d], place[d]
+        (left, right), (high, low) = span(g, 1), span(g, 0)
+        edge = MARGIN + 0.25
+        return (edge - (CELL / 2 + (left - x0) * zk), CELL - edge - (CELL / 2 + (right - x0) * zk),
+                edge - rows(high, y0), CELL - edge - rows(low, y0))
+
+    moved = {}
+    for group in ((GUARD,),) + BLOWS + ((HURT,),):
+        x_lo, x_hi, y_lo, y_hi = (f(r[i] for r in map(room, group)) for i, f in enumerate((max, min, max, min)))
+        for d in set(group) & set(REACH):
+            x_hi = min(x_hi, REACH[d] - (span(figs[d], 1)[1] - place[d][0]) * zk)
+        assert x_lo <= x_hi and y_lo <= y_hi, (view, group, x_lo, x_hi, y_lo, y_hi)
+        dx, dy = float(min(max(0, x_lo), x_hi)), float(min(max(0, y_lo), y_hi))
+        for d in group:
+            moved[d] = dx, dy
+    if "--shifts" in sys.argv:
+        print(VIEWS[view], {d: (round(a, 1), round(b, 1)) for d, (a, b) in moved.items()})
+    return {d: draw(figs[d], k, x0 - moved[d][0] / zk, y0 - moved[d][1] / zk, out_of) for d, (x0, y0) in place.items()}
 
 
 def guide():
@@ -226,22 +289,25 @@ def guide():
         wide, top, x, trunk = measure(stand)
         own = head / wide
         longer = (STAND - NECK) / ((extent(stand)[1] - top) * own - NECK)
-        for c, lift in BREATH.items():
-            cell_of(out, v, c)[:] = draw(stand, own, whole(stand, own, trunk), top, longer, lift, min(1.0, broad / across([stand], own)))
-        k, out_of, _ = fit("poses", poses[v], 1)  # he is drawn fighting broader than he walks: as in the first of them, standing
+        cell_of(out, v, 0)[:] = draw(stand, own, whole(stand, own, trunk), top, longer, min(1.0, broad / across([stand], own)))
+        k, _, _ = fit("poses", poses[v], 1)  # he is drawn there broader than he walks: as in the first of them, standing
         top = seen["poses"][0][1]
         slim = min(1.0, broad / across(poses[v][:1], k))
-        for n in range(1, 5):  # guard, punch, kick, hurt: his trunk where it was, his head as high as it is drawn over the standing one
-            g = poses[v][n]
-            cell_of(out, v, 8 + n)[:] = draw(g, k, whole(g, k, seen["poses"][n][3]), top, out_of, 0, slim)
         g = poses[v][5]  # down: the middle of him where he stood, what is lowest of him on the line of his soles
         (left, right), low = span(g, 1), extent(g)[1]
         flat = min(k, (CELL - 2 * MARGIN - 1) / ZOOM / (right - left))  # his legs stretched out have to fit
-        cell_of(out, v, 13)[:] = draw(g, flat, (left + right) / 2, low - STAND / flat, 1, 0, slim)
+        cell_of(out, v, 13)[:] = draw(g, flat, (left + right) / 2, low - STAND / flat, 1, slim)
         for i in range(RUN_STEPS):
             q = v * RUN_STEPS + i
             cell_of(out, v, 1 + i)[:] = stepping("walk", walk[v], WALK[v][i])
             cell_of(out, RUN_ROW + q // COLS, q % COLS)[:] = stepping("run", run[v], RUN[v][i])
+        figs = evened(figures(f"kino-fight-{VIEWS[v]}.png", 4, 2))
+        marks = [measure(g) for g in figs]
+        _, out_of, _ = fit("walk", walk[v], 8)  # the same man: his body as much drawn out as walking
+        cells = blows(figs, head / np.median([m[0] for m in marks]), out_of, [m[3] for m in marks], shoes_row(cell_of(out, v, 0)), v)
+        for d, c in FIGHT.items():
+            cell_of(out, v, c)[:] = cells[d]
+        cell_of(out, RUN_ROW + (KNEE + v) // COLS, (KNEE + v) % COLS)[:] = cells[KNEE_UP]
     return out
 
 
@@ -269,7 +335,7 @@ def check():
         assert max(tops) - min(tops) <= 2, f"view {v}: his head goes up and down, {tops}"
         low = extent(np.dstack([going[0]] * 4))[1]
         assert abs(low - FEET) <= 3, f"view {v}: standing, his soles are at {low}"
-    for n in range(RUN_CELLS, (ROWS - RUN_ROW) * COLS):
+    for n in range(RUN_CELLS + len(VIEWS), (ROWS - RUN_ROW) * COLS):
         assert not cell_of(a, RUN_ROW + n // COLS, n % COLS).any(), f"cell {n} of the run is to be empty"
     print("check ok")
 

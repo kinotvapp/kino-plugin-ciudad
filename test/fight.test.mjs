@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { KIND, OUT_MS, POSE, createCitizens } from "../game/citizens.mjs";
-import { createFight, limitOf } from "../game/fight.mjs";
+import { blowColumn, createFight, limitOf } from "../game/fight.mjs";
+import { KNEE } from "../game/walker.mjs";
 import { createHealth } from "../game/health.mjs";
 import { GAP, placed } from "../game/stance.mjs";
 import { hitDamage } from "../game/hit.mjs";
@@ -1755,6 +1756,35 @@ function approach(dir, dt = 10, rows = PLAZA) {
   assert.fail(`no blow from ${dir}`);
 }
 
+test("the drawing of a punch: fist back, half way, out as it lands, half way, guard", () => {
+  const at = (ms) => blowColumn(PUNCH, ms);
+  assert.deepEqual([0, 39, 40, 69, 70, 80, 149, 150, 194, 195, 220].map(at), [14, 14, 15, 15, 10, 10, 10, 15, 15, 9, 9]);
+});
+
+test("the drawing of a kick: knee up, out from before it lands and 120 ms after, knee up, guard", () => {
+  const at = (ms) => blowColumn(KICK, ms);
+  assert.deepEqual([0, 104, 105, 140, 259, 260, 304, 305, 320].map(at), [KNEE, KNEE, 11, 11, 11, KNEE, KNEE, 9, 9]);
+});
+
+test("on guard, hurt and down he has one drawing each, whenever", () => {
+  for (const ms of [0, 100, 500]) assert.deepEqual([GUARD, HURT, DOWN].map((pose) => blowColumn(pose, ms)), [9, 12, 13]);
+});
+
+test("the ms since his blow began: from 0, none while he steps in", () => {
+  const w = world(), { fight } = w;
+  w.put(0, -30);
+  fight.punch();
+  w.run(50);
+  assert.deepEqual([fight.pose, fight.blowMs], [GUARD, 0]);
+  while (fight.pose !== PUNCH) w.run(10);
+  const from = fight.blowMs;
+  w.run(60);
+  assert.equal(fight.blowMs - from, 60);
+  assert.ok(from <= 10, `${from}`);
+  w.run(400);
+  assert.equal(fight.blowMs, 0);
+});
+
 test("a blow from any side lands side by side, drawn east or west", () => {
   for (let dir = 0; dir < 8; dir++) {
     // At the contact: where they were before the push.
@@ -1762,7 +1792,7 @@ test("a blow from any side lands side by side, drawn east or west", () => {
     assert.ok(placed(dx, dy), `${dir}: ${dx}, ${dy}`);
     assert.equal(fight.dir, dx > 0 ? 2 : 6, `from ${dir}`);
     assert.deepEqual([fight.pose, p.pose, fight.busy], [PUNCH, HURT, true]);
-    assert.deepEqual([fight.jab, p.jab], [7, 0]);
+    assert.deepEqual([fight.jab, p.jab], [2, 0]);
   }
 });
 

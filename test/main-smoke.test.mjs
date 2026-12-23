@@ -163,16 +163,28 @@ test("with a foe on guard he neither breathes nor sways; alone he does both", ()
   city.fight.punch();
   assert.ok(until(() => city.fight.foe === p && !city.fight.busy, 120), "no foe");
   const { gl } = __g, { hero } = gl, drawn = [];
-  gl.hero = (...a) => { drawn.push({ col: a[5], sway: a[10] }); hero(...a); };
+  gl.hero = (...a) => { drawn.push({ col: a[5], tall: a[4] / a[3], sway: a[10] }); hero(...a); };
   let guarded = 0;
   for (let n = 0; n < 150 && city.fight.foe; n++) { step(); guarded++; }
   assert.ok(guarded > 60, `the foe left after ${guarded} steps`);
-  assert.ok(drawn.length > 60 && drawn.every((d) => d.col < 14 && d.sway === 0), "breathing or swaying in a fight");
+  assert.ok(drawn.length > 60 && drawn.every((d) => (d.col === 9 || d.col === 12) && d.tall === 1 && d.sway === 0), "breathing or swaying in a fight");
   city.fight.reset();
   drawn.length = 0;
   step(250);
   gl.hero = hero;
-  assert.ok(drawn.some((d) => d.col >= 14) && drawn.some((d) => d.sway !== 0), "not breathing at rest");
+  assert.ok(drawn.some((d) => d.tall > 1.01) && drawn.every((d) => d.tall <= 1.012 + 1e-9) && drawn.some((d) => d.sway !== 0), "not breathing at rest");
+});
+
+test("breathing he stands taller, his feet where they were", () => {
+  city.fight.reset();
+  hold(0, 0);
+  const { gl } = __g, { hero } = gl, drawn = [];
+  gl.hero = (...a) => { drawn.push({ y: a[1], w: a[3], h: a[4] }); hero(...a); };
+  step(250);
+  gl.hero = hero;
+  const soles = drawn.map((d) => d.y + d.h * (113 / 128 - 0.5));
+  assert.ok(Math.max(...drawn.map((d) => d.h / d.w)) > 1.01, "no breath");
+  assert.ok(Math.max(...soles) - Math.min(...soles) < 1e-6, `${Math.min(...soles)} to ${Math.max(...soles)}`);
 });
 
 test("a car that reaches him right after a foe's blow hurts him", () => {
@@ -1796,6 +1808,18 @@ test("a fighter south of him is drawn after him, over him; one north, before", (
   }
 });
 
+test("a punch goes through its drawings, the fist out as it lands", () => {
+  here(); home(); step(150);
+  const p = faceOff(-20, 0), { gl } = __g, { hero } = gl, cols = [];
+  gl.hero = (...a) => { if (cols.at(-1) !== a[5]) cols.push(a[5]); hero(...a); };
+  punched(p);
+  const landed = cols.at(-1);
+  step(30);
+  gl.hero = hero;
+  assert.equal(landed, 10);
+  assert.deepEqual(cols.slice(cols.indexOf(14), cols.indexOf(14) + 5), [14, 15, 10, 15, 9], `${cols}`);
+});
+
 test("a punch throws his drawing forward and lights a spark, gone after 160 ms", () => {
   here(); home(); step(150);
   const p = faceOff(-20, 0), { gl } = __g, { quad, hero } = gl;
@@ -1803,7 +1827,7 @@ test("a punch throws his drawing forward and lights a spark, gone after 160 ms",
   gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0 && a[2] === 20) { sparks.push(a[3]); at ??= a[0]; on ||= p.x; } quad(...a); };
   gl.hero = (...a) => { thrown = a[0] - centre().x; hero(...a); };
   punched(p);
-  assert.ok(Math.abs(thrown - 7) < 0.5, `${thrown}: not thrown forward`);
+  assert.ok(Math.abs(thrown - 2) < 0.5, `${thrown}: not thrown forward`);
   const sizes = [];
   for (let n = 0; n < 30; n++, sparks = [], step()) if (sparks.length) sizes.push(sparks[0]);
   gl.quad = quad; gl.hero = hero;

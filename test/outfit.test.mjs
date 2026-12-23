@@ -70,7 +70,7 @@ test("CLOTH is what the parts are drawn in", () => {
 
 test("the dye lies on kino.png: hair on the head, nothing on the shoes, nothing in the empty cells", () => {
   for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
-    if (row === 7 && col >= 8) { // the run's five views take 40 of rows 5-7
+    if (row === 7 && col >= 13) { // the run's five views take 40 of rows 5-7, and the knee up five more
       assert.ok(cut(base, col, row).data.every((v, i) => i % 4 !== 3 || v === 0) && cut(dye, col, row).data.every((v, i) => i % 4 !== 0 || v === 0), `r${row} c${col}: to be empty`);
       continue;
     }

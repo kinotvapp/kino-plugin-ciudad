@@ -4,11 +4,11 @@
 import { DOORWAY, POSE, hash, random, stand, walked } from "./citizens.mjs";
 import { carOverlaps, hitDamage, knockback } from "./hit.mjs";
 import { GAP, placed, recoil, sideOf, spotBeside, thrust } from "./stance.mjs";
-import { dirIndex } from "./walker.mjs";
+import { KNEE, dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN, KICK } = POSE;
 const REACH = 34, REMEMBER_MS = 200, ROW_MS = 700; // his blows and theirs; the third of his in a row is a kick
-const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4, jab: 7 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16, jab: 6 }, [HURT]: { ms: 250 } };
+const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4, jab: 2 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16, jab: 2 }, [HURT]: { ms: 250 } };
 const BUMP = 14, STARE_MS = 2000, STARE_STREET_MS = 600, CALM_MS = 3000; // in the street cars come; calm: not bumped again
 // Hurt and their own blow are over before his next one lands (220 ms after the last), so whoever mashes meets a guard.
 const HURT_MS = 200, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
@@ -38,6 +38,21 @@ const FALL = 10, RUN_OVER_MS = 2000, SLIDE_MS = 250, SAFE_MS = 2000; // safe: no
 const BAR_MS = 2000, NO_CARS = [];
 const BLOW_MS = 3000; // run over this soon after his blow: his doing
 const SIGHT = 160, PARTED = 240, CHASE_MS = 8000, FIRST_STRIKE = 600; // of who is angry with him; the last: on guard before they hit
+
+// His drawing in a fight, ms into his blow: [until when, column of kino.png]; after the last one, on guard. The fist and the foot
+// are out before the blow lands and stay so a while.
+const [ON_GUARD_COL, PUNCH_COL, KICK_COL, HURT_COL, DOWN_COL, COCKED_COL, HALF_COL] = [9, 10, 11, 12, 13, 14, 15];
+const DRAWN = {
+  [PUNCH]: [[40, COCKED_COL], [70, HALF_COL], [150, PUNCH_COL], [195, HALF_COL]],
+  [KICK]: [[105, KNEE], [260, KICK_COL], [305, KNEE]],
+};
+export function blowColumn(pose, ms) {
+  if (pose === HURT) return HURT_COL;
+  if (pose === DOWN) return DOWN_COL;
+  const moments = DRAWN[pose];
+  if (moments) for (let i = 0; i < moments.length; i++) if (ms < moments[i][0]) return moments[i][1];
+  return ON_GUARD_COL;
+}
 
 /** The energy at which somebody has had enough, always the same for them: 50 % run at the first blow, 35 % at 30, 15 % at 0. */
 export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; return n < 50 ? 100 : n < 85 ? 30 : 0; };
@@ -401,6 +416,8 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       if (act === HURT) return 0 - RECOIL * recoil(actMs, ACTS[HURT].ms);
       return act === NONE || closing >= 0 ? 0 : ACTS[act].jab * thrust(actMs, ACTS[act].lands, ACTS[act].ms);
     },
+    /** ms since his punch or kick began; 0 while he steps in, and when he throws none. */
+    get blowMs() { return (act === PUNCH || act === KICK) && closing < 0 ? actMs : 0; },
     get count() { return count; },
     get pose() { return pose; },
     /** 0 to 7, or -1 for wherever he walks. */
