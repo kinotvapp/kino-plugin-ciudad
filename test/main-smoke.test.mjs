@@ -394,9 +394,9 @@ test("the register reaches the streets, and the walk asks how they feel", () => 
 
 test("after a blow a sign over their head; not over the foe, and the first to be left out", () => {
   here();
-  const ran = meet(false);
+  const ran = meet(false), had = ran.energy; // they may be in a mood already, from the tests before
   city.fight.punch();
-  assert.ok(until(() => city.people.mood(ran.id) && ran.pose === POSE.NONE, 120), "no mood"); // no sign over the face of who is being hit
+  assert.ok(until(() => ran.energy < had && city.people.mood(ran.id) && ran.pose === POSE.NONE, 120), "no mood"); // no sign over the face of who is being hit
   assert.ok(!over(signsDrawn(), ran), "a sign under what they shout");
   citizens.hold(ran); // where they are, in view
   step(110); // 1800 ms: the bubble is gone
@@ -1550,7 +1550,7 @@ test("running, the camera goes up and everybody keeps their size in the city: Ki
     for (let i = 0; i < 260; i++) { hold(1, 0); if (me.x > x + 60) me.x = x; step(); }
   } finally { hold(0, 0); Object.assign(gl, { hero, person, part, setCamera }); }
   assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
-  assert.deepEqual([[...seen.kino], [...seen.people]], [[32], [32]]);
+  assert.deepEqual([[...seen.kino], [...seen.people].filter((s) => s !== 32 * 0.8 && s !== 32 * 0.6)], [[32], [32]]); // but for a dog or a cat, always of that size
 });
 
 test("running west he is drawn with the east's run cells mirrored; standing again, with his own row", () => {

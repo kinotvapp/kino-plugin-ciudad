@@ -525,8 +525,8 @@ const play = (() => {
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
-    // Who is about talks: two who stop, who greets in passing, who has seen something, the couples who walk together.
-    city.company = createCompany({ citizens, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(GOSSIP).map(([k, list]) => [k, list.map((p) => t(p))])),
+    // Who is about talks: two who stop, who greets in passing, who has seen something, the couples who walk together. Its dice, as those of the habits, are always the same: they move people.
+    city.company = createCompany({ citizens, placer, words: Object.fromEntries(Object.entries(GOSSIP).map(([k, list]) => [k, list.map((p) => t(p))])),
       hour: () => clock.hour, sexOf: (id) => people.who(id).sex, knows: people.knows, spare: presence.spare, visible: (p) => inView(p, cam, 0),
       fit: (p) => !busy(p) && !citizens.held(p) && !fightTalk.has(p.id) && !city.hawkers.has(p.id),
       say: (text, id, as) => sfx.muted || (as === "event" ? speak(text, id, AS_CALL, "scared") : speak(text, id, AS_MURMUR, as === "greet" ? "happy" : toneOf(id))), // muted: only seen
