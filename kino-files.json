@@ -102,8 +102,8 @@
     },
     {
       "path": "game/collide.mjs",
-      "bytes": 6073,
-      "sha256": "d5cf8d3ae2acf1337c4a48dd759f99d017b07dcb82150ccc880eb575d3c8d78b"
+      "bytes": 6227,
+      "sha256": "db80af4d9f3bf9eb5fca8a66518d9847dc442293d29dace1f820e586d3aa105e"
     },
     {
       "path": "game/colonial.mjs",
@@ -172,13 +172,13 @@
     },
     {
       "path": "game/hit.mjs",
-      "bytes": 4847,
-      "sha256": "74f0363660c636ffc24879c7f2c521fcefaa70f5f10a64f210d6d3f10d5670f0"
+      "bytes": 5423,
+      "sha256": "1a4f16d711c61b0644379d4033175bce9ccd31e5770eea26b515802baec63342"
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 20690,
-      "sha256": "093f0ced32ad58a84eb20d5c232d59811a19f64355f166fc3d89c9c15ce2d69f"
+      "bytes": 21673,
+      "sha256": "5366c8f07b2b732a9b45deb3b99d243f63b51aa2f3e78235ff5cd37815d240e1"
     },
     {
       "path": "game/identity-data.mjs",
@@ -302,8 +302,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 78666,
-      "sha256": "418d32be724be4556597f898fcaebb79571b47022d3236418aa46807e9ff39c5"
+      "bytes": 79836,
+      "sha256": "cc5d2644a621179e0be39b75f6795bdd1842884ed08c4e762173c1334c84022d"
     },
     {
       "path": "game/memory.mjs",
@@ -552,8 +552,8 @@
     },
     {
       "path": "game/standing.mjs",
-      "bytes": 7114,
-      "sha256": "586f0d7879b7c49425ea9f3d6b9fa42c6121c8fd84cf7b9c4620bb8f796774eb"
+      "bytes": 7268,
+      "sha256": "eb3e9bc1185739569ef0159d6016be4875950626d5fedf711a28d0115e767258"
     },
     {
       "path": "game/stations.mjs",

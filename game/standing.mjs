@@ -17,9 +17,9 @@ export const tooLong = (ms, seen) => ms > (seen ? SEEN_MS : JAM_MS);
 export const fades = (t, dt) => (t.fade = (t.fade ?? 0) + dt / FADE_MS) >= 1;
 const MID = 16; // u: people walk in the middle of their cells: it is shut when the vehicle reaches this far around that
 
-/** parked: { list, solids, at } of the map; grid: what is solid for Kino (their solids are in it); kinds: where people walk (changed here);
+/** parked: { list, solids, at } of the map; grid: what is solid for Kino (their solids are in it); also: grids made from it, withRects(); kinds: where people walk (changed here);
  *  traffic: { cars, take, giveBack, passable, waitsFor }; onWay(thing): is it where the buses go? driven(): the uid of what Kino drives. lists: arrays that are to hold those Kino leaves, as they come and go. */
-export function createStanding({ parked, grid, kinds, traffic, onWay = () => false, driven = () => null, lists = [], tile = 32 }) {
+export function createStanding({ parked, grid, also = [], kinds, traffic, onWay = () => false, driven = () => null, lists = [], tile = 32 }) {
   let fading = null;
   const away = []; // the map's parked ones that he has driven off in: { t, b (its rect in the grid), day }
   const list = [], under = new Map(), solids = new Map(); // thing -> the cells it shuts, [cell, kind, ...]; and its rect in the grid
@@ -57,7 +57,7 @@ export function createStanding({ parked, grid, kinds, traffic, onWay = () => fal
     const [{ t, b }] = away.splice(k, 1), s = grid.size;
     t.uid += "'"; t.placed = true; t.fade = 0;
     solids.set(t, b); list.push(t); shut(t);
-    for (let r = Math.floor(b.y / s); r * s < b.y + b.h; r++) for (let c = Math.floor(b.x / s); c * s < b.x + b.w; c++) (grid.buckets[r * grid.cols + c] ??= []).push(b);
+    for (let r = Math.floor(b.y / s); r * s < b.y + b.h; r++) for (let c = Math.floor(b.x / s); c * s < b.x + b.w; c++) for (const g of [grid, ...also]) { const cell = g.buckets[r * grid.cols + c] ??= []; if (!cell.includes(b)) cell.push(b); }
     traffic.giveBack(t);
   }
 
@@ -78,7 +78,7 @@ export function createStanding({ parked, grid, kinds, traffic, onWay = () => fal
       open(t);
       const b = solids.get(t);
       if (b) {
-        for (const cell of grid.buckets) { const k = cell ? cell.indexOf(b) : -1; if (k >= 0) cell.splice(k, 1); }
+        for (const g of [grid, ...also]) for (const cell of g.buckets) { const k = cell ? cell.indexOf(b) : -1; if (k >= 0) cell.splice(k, 1); }
         away.push({ t, b, day: null });
       }
       solids.delete(t);

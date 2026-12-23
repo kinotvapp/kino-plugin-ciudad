@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gapTo, carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from '../game/hit.mjs';
+import { gapTo, offFeet, carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from '../game/hit.mjs';
 import { solidGrid } from '../game/collide.mjs';
 
 const car = (o = {}) => ({ x: 100, y: 100, hx: 1, hy: 0, speed: 100, vehicle: { kind: 'car', length: 40, width: 20 }, ...o });
@@ -87,4 +87,11 @@ test('gapTo: from a point to the body, whichever way it is turned; 0 in it', () 
   const car = { x: 100, y: 100, hx: 0, hy: -1, vehicle: { length: 48, width: 26 } }, turned = { ...car, hx: Math.SQRT1_2, hy: -Math.SQRT1_2 };
   assert.deepEqual([gapTo(car, 100, 100), gapTo(car, 123, 100), gapTo(car, 100, 144), gapTo(car, 116, 128)], [0, 10, 20, 5]);
   assert.ok(Math.abs(gapTo(turned, 100 + 40 * Math.SQRT1_2, 100 + 40 * Math.SQRT1_2) - 27) < 1e-9);
+});
+
+test('offFeet: behind a car he goes back until his feet are off it; not beside it, before it, nor when they are clear', () => {
+  const car = { x: 100, y: 100, hx: 1, hy: 0, vehicle: { length: 48, width: 26 } }, at = (x, y) => offFeet(car, { x: x - 4, y: y - 4, w: 8, h: 8 }, 10); // its north side is at y 87
+  assert.ok(Math.abs(at(100, 82) - 9) < 0.1, `${at(100, 82)}`);
+  assert.ok(Math.abs(at(120, 76) - 3) < 0.1, `${at(120, 76)}`);
+  assert.deepEqual([at(100, 72), at(130, 82), at(100, 120), at(100, 90)], [0, 0, 0, 0]);
 });

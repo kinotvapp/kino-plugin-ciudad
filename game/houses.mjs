@@ -20,6 +20,16 @@ export const postBases = (objects) => objects.filter((o) => o.type === "sign").m
   const at = postFoot(o);
   return { x: at.x + BASE.dx, y: at.y + BASE.dy, w: BASE.w, h: BASE.h };
 });
+// The kerb's lamp posts: the foot of each, for Kino and for what he drives alone, as the signs'.
+const POST = { w: 6, h: 5 }, POST_AT = [0.79, 0.21]; // where the post stands across the drawing, by its variant
+const lampFoot = (type, x0, w, variant) => x0 + w * (type === "streetlamp" ? POST_AT[variant ? 1 : 0] : 0.5);
+export const lampBases = (objects, PROPS) => objects.filter((o) => o.type === "streetlamp" || o.type === "streetlantern").map((o) => {
+  const d = PROPS[o.type], x = lampFoot(o.type, o.x - d.w / 2, d.w, o.properties?.variant);
+  return { x: x - POST.w / 2, y: o.y + d.h / 2 - POST.h, w: POST.w, h: POST.h };
+});
+/** What the trunks and posts that stop everybody have on the ground, as in houseScene's solids. */
+export const trunkBases = (objects, PROPS) => objects.filter((o) => SHEER.has(o.type) && PROPS[o.type]?.solid && o.properties?.z === undefined)
+  .map((o) => { const s = PROPS[o.type].solid; return { x: o.x + s.dx, y: o.y + s.dy, w: s.w, h: s.h }; });
 // What stands up leans back as people do: the foot is lower than whoever stands before it, the top over the cars, and
 // whoever stands behind the foot is hidden.
 // SHEER: trunks and posts, whose crowns let him show through when he is behind; the rest of what stands covers him.
@@ -250,7 +260,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         const q = drawn[0];
         if (LOW.has(type)) short(q);
         else {
-          const fx = d.solid ? x + d.solid.dx + d.solid.w / 2 : type === "streetlamp" ? x0 + d.w * (p.variant ? 0.21 : 0.79) : cx, fy = y1 - 2, high = (y1 - t) * TALL, panel = PANEL.has(type);
+          const fx = d.solid ? x + d.solid.dx + d.solid.w / 2 : type === "streetlamp" ? lampFoot(type, x0, d.w, p.variant) : cx, fy = y1 - 2, high = (y1 - t) * TALL, panel = PANEL.has(type);
           const at = (px, h, u, v) => (panel ? [px, fy, h, u, v, 0] : [fx, fy, h, u, v, px - fx]);
           casts.push({ x: fx, y: fy, r: d.w, quad: [at(x0, high, u0, v0), at(x1, high, u1, v0), at(x1, 0, u1, v1), at(x0, 0, u0, v1)] });
         }

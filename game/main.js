@@ -20,7 +20,7 @@ import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
 import { coversOf, settlePosts } from "./posts.mjs";
 import { cinemaScene } from "./cinema.mjs";
-import { houseScene, postBases, roofDetails } from "./houses.mjs";
+import { houseScene, lampBases, postBases, roofDetails, trunkBases } from "./houses.mjs";
 import { createCanopy } from "./canopy.mjs";
 import { createBehind } from "./behind.mjs";
 import { PROPS } from "./props.mjs";
@@ -35,7 +35,7 @@ import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicle
 import { createFootball, goalSolids } from "./football.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { DYES, PETS, PEOPLE_COLS, PEOPLE_ROWS } from "./looks.mjs";
-import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
+import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
@@ -99,7 +99,7 @@ globalThis.kino ??= {
   storage: { get: async (k) => localStorage.getItem(k), set: async (k, v) => localStorage.setItem(k, v) },
 };
 
-const TILE = 32, FLOOR_H = 32, KINO_BOX = 8;
+const TILE = 32, FLOOR_H = 32, KINO_BOX = 8, FEET_UNDER = 10, STEP_BACK = 0.24; // his shoes are drawn so far under his box; u/ms he goes back when a car would be under them
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const STORAGE_MS = 2000; // the longest the start waits for what was kept
 const START_STATES = 100000; // of the timetable, worked out before the first picture (presence.mjs)
@@ -296,7 +296,9 @@ const play = (() => {
     const pumps = pumpCells(map.objects, TILE), parked = createParked(map.objects, VEHICLES);
     const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids.concat(parked.solids, stations.solids));
     // Kino on foot, and only he, walks round the goals and the street names' posts: the people's routes are frozen and the ball goes in.
-    const footGrid = withRects(grid, goalSolids(map.objects.filter((o) => o.type === "goal"), map.objects.filter((o) => o.type === "goal-back")).concat(postBases(map.objects)));
+    // Posts and trunks are narrow: he goes round them by his feet, which are drawn under his box, so for him they stand that much further up.
+    const poles = postBases(map.objects).concat(lampBases(map.objects, PROPS)), trunks = trunkBases(map.objects, PROPS), spotOf = (q) => `${q.x},${q.y}`, thin = new Set(trunks.map(spotOf));
+    const driveGrid = withRects(grid, poles), footGrid = withRects(grid, goalSolids(map.objects.filter((o) => o.type === "goal"), map.objects.filter((o) => o.type === "goal-back")).concat(poles.concat(trunks).map((q) => ({ ...q, y: q.y - FEET_UNDER }))), (q) => thin.has(spotOf(q)));
     const wet = solidGrid(map.cols, map.rows, TILE, () => false, barrio.water); // the lake's rects by cell, for people and pigeons
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
     const { cols, rows } = map;
@@ -353,7 +355,7 @@ const play = (() => {
     const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, manner: (id) => city.people.manner(id), next: ways.nextCell, perSector: 3, fills: (id) => city.presence.fills(id) });
     // Nobody runs or is thrown through a parked car. Only now: to the citizens the pavement beside a wall would be a closed-in strip.
     const busway = createBusway({ lines: transit.lines, width: BUS.width });
-    const standing = createStanding({ parked, grid, kinds: walk, traffic, onWay: busway.on, driven: () => (driving.on ? driving.uid : null), lists: [vehicles, lit], tile: TILE });
+    const standing = createStanding({ parked, grid, also: [driveGrid, footGrid], kinds: walk, traffic, onWay: busway.on, driven: () => (driving.on ? driving.uid : null), lists: [vehicles, lit], tile: TILE });
     traffic.setParked(standing.list);
     citizens.limit = Math.round(MAX_CITIZENS * Math.min(1, scaler.scale));
     // Pigeons stand on open ground: not solid, not road (ids 0, 3), not water (id 4). Sampled once: tileAt allocates.
@@ -409,7 +411,7 @@ const play = (() => {
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy", "talking"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
-    const driving = createDriving({ grids: [grid], cars: [lit, standing.list] });
+    const driving = createDriving({ grids: [driveGrid], cars: [lit, standing.list] });
     const wheels = VEHICLES.find((v) => v.id === PREVIEW.get("drive")); // preview only: at the wheel from the start, on the nearest lane, along it
     if (wheels) {
       const far = (n) => Math.hypot((n.c + 0.5) * TILE - me.x, (n.r + 0.5) * TILE - me.y) + (parked.at((n.c + 0.5) * TILE, (n.r + 0.5) * TILE) ? 1e9 : 0), n = lanes.nodes.reduce((a, b) => (far(b) < far(a) ? b : a));
@@ -418,7 +420,7 @@ const play = (() => {
     lit.push(driving);
     const box = { x: 0, y: 0, w: KINO_BOX, h: KINO_BOX }, roomAt = (x, y) => {
       box.x = x - KINO_BOX / 2; box.y = y - KINO_BOX / 2;
-      return !boxSolid(grid, box) && !boxSolid(wet, box) && !lit.some((c) => c.placed && carOverlaps(c, box));
+      return !boxSolid(footGrid, box) && !boxSolid(wet, box) && !lit.some((c) => c.placed && carOverlaps(c, box));
     };
     const taking = createTaking({ driving, standing, traffic, carhits, me, free: roomAt });
     const robbed = Object.create(people, { rob: { value: (p) => { const amount = people.rob(p); if (amount > 0) offence("robbed", p); return amount; } } });
@@ -452,7 +454,7 @@ const play = (() => {
     const policeHud = createPoliceHud({ police, pointers: P, choose: answered }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, area, cars: traffic.cars };
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me });
-    city = { hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.pill = createStreetPill({ places });
     city.address = createAddressPanel({ map, places });
     city.cast = createStoryCast({ citizens, summon: presence.summon, story });
@@ -527,6 +529,11 @@ const play = (() => {
           } else if (dmg === 0 && !car.halted) sounds.touch(i); // a slow car pushing Kino: a horn
           const g = city.footGrid;
           if (!pushOut(car, me, g) && !nearestFree(g, me, city.clearOffLane)) nearestFree(g, me, city.clearOfCars);
+        }
+        if (!taking.busy) { // behind a car that stands he keeps his feet off it; to its door he walks as close as it takes
+          let back = 0;
+          for (const list of city.bodies) for (let i = 0; i < list.length; i++) if (list[i].placed && !(list[i].speed >= HIT_MIN_SPEED)) back = Math.max(back, offFeet(list[i], me, FEET_UNDER));
+          if (back > 0) moveBox(me, 0, -Math.min(back, STEP_BACK * dt), city.footGrid);
         }
       }
       // The lake. Not asked while he is switched off: he stays under until the respawn.
@@ -638,7 +645,7 @@ const play = (() => {
       gl.sun(sun, spare < 4, spare < 1);
       gl.wear(spare < 2);
       gl.windows(spare < 3 ? windowsLit(hour) : 0);
-      const contact = spare < 1 ? 1 - 0.65 * sun.strength : 1; // under their feet, fainter the more the sun lays their shadow
+      const contact = spare < 1 ? 1 - 2 * sun.strength : 1; // under their feet, only while the sun lays no shadow of theirs (owner)
       gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV, lift); // the eye stays over Kino: no roof leans over the two who talk
       // Sprite batch holds 192: cars + pigeons come first in the budget, lights only get what is left (a bar may drop).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
@@ -682,7 +689,7 @@ const play = (() => {
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
       // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
       const hidden = city.ride.aboard || city.driving.on || health.blink && !city.dip.sinking && !city.fight.foe;
-      if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH, contact);
+      if (!hidden && afloat === 1 && contact > 0.02) gl.shadow(x, y + feet, shadowW, shadowH, contact);
       const order = city.citizens.order(kinoState), { pets } = city;
       farToNear(queue, order, pets.list, pets.count);
       for (let i = 0; i < queue.length; i++) { // far to near: the later one covers
@@ -699,7 +706,7 @@ const play = (() => {
         }
         duty.onDuty = city.onDuty(p.id);
         const { cell: n, mirror, dye } = dutyCell(p, duty, worn), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
-        if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH, contact);
+        if (p.sink === 0 && contact > 0.02) gl.shadow(p.x, p.y + feet, shadowW, shadowH, contact);
         gl.person(p.x, p.y, p.z - 8, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN, dye);
       }
       for (let i = 0; i < pigeons.count; i++) {
