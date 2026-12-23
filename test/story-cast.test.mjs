@@ -55,6 +55,18 @@ test("reopened in front of them: there at once with the screen black, never out 
   assert.equal(w.who(7).by, "story");
 });
 
+test("their spot stays in view: after three seconds they are there all the same, and leaving starts the count again", () => {
+  const w = world(carlos());
+  w.inView = true;
+  const seconds = (n, area) => { for (let i = 0; i < n * 62.5; i++) w.cast.update(16, area); };
+  seconds(2, AREA);
+  seconds(1, FAR);
+  seconds(2, AREA);
+  assert.equal(w.who(7), undefined);
+  seconds(2, AREA);
+  assert.equal(w.who(7).by, "story");
+});
+
 test("in the streets already: they wait where they are, even far from their spot", () => {
   const p = { id: 7, x: 90, y: 80 }, w = world(carlos(), [p]);
   assert.equal(w.cast.update(16, FAR), p);

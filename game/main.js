@@ -753,7 +753,7 @@ const play = (() => {
     if (at === needed) { toView(at.x, at.y - KINO_SIZE / 2, cam, view.viewW, view.viewH, at2); told.headY = at2.y; }
     return told;
   }
-  // Within a talk: nothing here may end it. The story is written before the money: cut off in between, it is not paid twice.
+  // Within a talk: nothing here may end it. The story is written before the money: cut off in between, it is not paid twice (it is if only the story could not be written).
   function onStory({ type, mission }) {
     if (type === "start") return storyHud.show(mission.name);
     storyHud.show(mission.name, `+ ${pesos(mission.pay)}`);

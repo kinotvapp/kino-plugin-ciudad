@@ -6,7 +6,7 @@
 import { measure, t } from "./kit/text.mjs";
 import { toView } from "./fight-hud.mjs";
 
-const EDGE = 28, TOP = 56, FIST = 90; // the arrow: inset from the edges, under the meter, clear of the fist
+const EDGE = 28, TOP = 56, FIST = 90, BUTTONS = 168; // the arrow: inset from the edges, under the meter, clear of the fist and of the button over it
 const BOX_W = 200, METER_W = 190, MARGIN = 6, PAD = 6, LINE_H = 15, HEAD = 20;
 const BANNER_MS = 3000, BANNER_PAD = 10, BANNER_Y = 0.22;
 const ARROW_R = 14; // the arrow and its outline
@@ -24,7 +24,7 @@ export function arrowTo(target, cam, viewW, viewH, out) {
   if (out.on) return out;
   const k = Math.min(dx ? ((dx > 0 ? viewW - EDGE : EDGE) - cx) / dx : Infinity, dy ? ((dy > 0 ? viewH - EDGE : TOP) - cy) / dy : Infinity);
   out.x = cx + k * dx; out.y = cy + k * dy;
-  if (out.x > viewW - FIST && out.y > viewH - FIST) out.y = viewH - FIST;
+  if (out.x > viewW - FIST && out.y > viewH - BUTTONS) out.y = viewH - BUTTONS;
   return out;
 }
 
@@ -117,7 +117,7 @@ export function createStoryHud({ lang } = {}) {
     ctx.beginPath();
     if (kind === ARROW) {
       ctx.translate(x, y); ctx.rotate(mark.angle);
-      ctx.moveTo(12, 0); ctx.lineTo(-8, -9); ctx.lineTo(-8, 9);
+      ctx.moveTo(14, 0); ctx.lineTo(-10, -9); ctx.lineTo(-5, 0); ctx.lineTo(-10, 9);
     } else { ctx.moveTo(x, y - 2); ctx.lineTo(x - 7, y - 13); ctx.lineTo(x + 7, y - 13); }
     ctx.closePath(); ctx.stroke(); ctx.fill();
   }

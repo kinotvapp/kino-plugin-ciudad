@@ -262,8 +262,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 72719,
-      "sha256": "2fc838efcf6b08b8b969098cec4d8fed4b888a9175395d9cd8902464c5dea352"
+      "bytes": 72766,
+      "sha256": "06894452a3aaedbd75ac51df9b82bf7a1779386c1df9edfa30fa41241d372d51"
     },
     {
       "path": "game/memory.mjs",
@@ -492,8 +492,8 @@
     },
     {
       "path": "game/story-cast.mjs",
-      "bytes": 1657,
-      "sha256": "0a74fb834b507c73f671f0e83d1ff989cf159e5efc6e6e973b2712e4d19b6501"
+      "bytes": 2019,
+      "sha256": "f8c5feba667ab722446569a5b1d69256b6d0ccf2301b2767e8eea65e4e4e9f8d"
     },
     {
       "path": "game/story-data.mjs",
@@ -502,8 +502,8 @@
     },
     {
       "path": "game/story-hud.mjs",
-      "bytes": 7795,
-      "sha256": "c5e31d1c130491ccd80a4d19d428c806f992662cfaf69c594677a40a17a3a1ae"
+      "bytes": 7863,
+      "sha256": "6d00ac4a5787a8890edaaae0e857c52a7228270bfbed55b9262cb6af56550512"
     },
     {
       "path": "game/story.mjs",

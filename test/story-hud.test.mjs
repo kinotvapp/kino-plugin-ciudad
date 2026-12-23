@@ -7,7 +7,7 @@ test("in view: its place", () => { arrowTo({ x: 1100, y: 1000 }, cam, 640, 360, 
 test("to the east: on the right edge", () => { arrowTo({ x: 9000, y: 1000 }, cam, 640, 360, out); assert.deepEqual([out.on, out.x, out.y, out.angle], [false, 612, 180, 0]); });
 test("never over the fist", () => {
   arrowTo({ x: 9000, y: 6000 }, cam, 640, 360, out);
-  assert.ok(out.x <= 550 || out.y <= 270);
+  assert.ok(out.x <= 550 || out.y <= 192, "nor over the button above it, whose top is 151 from below");
   assert.ok(Math.abs(out.angle - Math.atan2(5000, 8000)) < 1e-9, "still pointing at it");
 });
 test("north: under the meter", () => { arrowTo({ x: 1000, y: -9000 }, cam, 640, 360, out); assert.equal(out.y, 56); });
