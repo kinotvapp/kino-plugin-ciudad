@@ -1678,3 +1678,10 @@ test("shove: out of its way on their feet, not into a wall or the water", () => 
   assert.equal(w.citizens.shove(p, 0, -20), false);
   assert.ok(w.citizens.shove(p, 0, 20) && p.y === 60 && p.pose === 0);
 });
+
+test("standable: where a fighter may step; never a wall, water or off the map, and the street only when asked", () => {
+  const c = createCitizens({ cols: 8, rows: 8, kinds: grid(["#.wX~www", ...Array(7).fill("wwwwwwww")]) }), at = (col, street) => c.standable(col * 32 + 16, 16, street);
+  assert.deepEqual([0, 1, 2, 3, 4].map((col) => at(col, false)), [false, false, true, false, false]);
+  assert.deepEqual([0, 1, 2, 3, 4].map((col) => at(col, true)), [false, true, true, true, false]);
+  assert.equal(c.standable(-1, 16, true), false);
+});
