@@ -34,7 +34,7 @@ import { buildSignals } from "./signals.mjs";
 import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicles.mjs";
 import { BUBBLES as GOAL_BUBBLES, createFootball, goalSolids } from "./football.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
-import { DYES, PETS, PEOPLE_COLS, PEOPLE_ROWS } from "./looks.mjs";
+import { DYES, PETS, PEOPLE_COLS } from "./looks.mjs";
 import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nearestFree, offBody, respawnCell } from "./hit.mjs";
 import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
@@ -81,6 +81,7 @@ import { createInWay } from "./in-way.mjs";
 import { createBusway } from "./busway.mjs";
 import { stationScene } from "./stations.mjs";
 import { dutyCell } from "./uniform.mjs";
+import { SHEET_COLS, SHEET_ROWS, newParts, partsOf } from "./parts.mjs";
 import { createRide } from "./ride.mjs";
 import { createTailor } from "./tailor.mjs";
 import { coloursOf } from "./outfit.mjs";
@@ -229,6 +230,7 @@ const play = (() => {
   const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1); // one for the shouts of fights and goals and the sellers' cries: none over another
   const fightTalk = createFightTalk({ placer, words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
   const duty = { onDuty: false, stop: false }, worn = {}; // dutyCell's
+  const dressed = newParts(); // partsOf's
   const ROLLING = 25; // u/s: faster than this at the wheel, nobody can have him
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
   // Reused: loud things the pigeons hear, a sound's place, where the foe's bar goes.
@@ -332,7 +334,7 @@ const play = (() => {
     const atlas = paintAtlas(atlasCtx, 1024, 2048, 2048, assets.images.roofs);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const houses = (objects) => houseScene(objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), barrio = houses(map.objects.filter((o) => o.type !== "sign")), shops = shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, assets.images.dye, DYES, PEOPLE_COLS, PEOPLE_ROWS);
+    gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, assets.images.dye, DYES, SHEET_COLS, SHEET_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     // The street names' posts last: they keep clear of whatever else would hide them.
     settlePosts({ objects: map.objects, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r),
@@ -1033,12 +1035,22 @@ const play = (() => {
     }
   }
   function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; fightTalk.clear(); city?.hawkers.clear(); }
-  // One of the people, thrown along the way they face while they hit or are hit.
+  // One of the people, thrown along the way they face while they hit or are hit: in parts, or a whole cell.
   function drawPerson(p, size) {
     duty.onDuty = city.onDuty(p.id);
-    const { cell: n, mirror, dye } = dutyCell(p, duty, worn), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
+    const left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
     const jab = p.pose === POSE.PUNCH || p.pose === POSE.HURT ? p.jab : 0;
-    gl.person(p.x + DX[p.dir] * jab, p.y + DY[p.dir] * jab, p.z - 8, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN, dye);
+    const x = p.x + DX[p.dir] * jab, y = p.y + DY[p.dir] * jab, z = p.z - 8, lean = p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN;
+    const parts = partsOf(p, duty.onDuty, dressed);
+    if (parts) {
+      for (let i = 0; i < parts.layers.length; i++) {
+        const l = parts.layers[i];
+        gl.part(x, y, z, left, l.x, l.y, l.w, l.h, l.dx, l.dy, parts.mirror, lean, parts.dye, i);
+      }
+      return;
+    }
+    const { cell: n, mirror, dye } = dutyCell(p, duty, worn);
+    gl.person(x, y, z, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, lean, dye);
   }
   // His walking cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell.
   function drawKino(x, y, size) {

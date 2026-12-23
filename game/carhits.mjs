@@ -1,7 +1,7 @@
 // Kino's blows on cars, and the driver who gets out (no DOM, no GL). Cars belong to traffic.mjs (halt, resume, remove) and people to
 // citizens.mjs: a driver is held here, under a name, only while they walk up to him, wait for their turn or walk back to the car; whoever
 // else has them (fight.mjs, a brawl, the police, the floor) is waited for. Times in ms, distances in units.
-import { KIND } from "./citizens.mjs";
+import { KIND, stand, stride } from "./citizens.mjs";
 import { limitOf } from "./fight.mjs";
 import { fades, jam, tooLong } from "./standing.mjs";
 import { dirIndex } from "./walker.mjs";
@@ -186,10 +186,10 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   // Up to `most` units towards the point q, no nearer than `stop`.
   function walk(p, q, most, stop = 0) {
     const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), step = Math.min(most * (p.dazed > 0 ? DAZED : 1), d - stop), { x, y } = p;
-    if (step <= 0) { p.phase = 0; return; }
+    if (step <= 0) { stand(p); return; }
     citizens.move(p, dx / d * step, dy / d * step, true);
     p.dir = dirIndex(dx, dy);
-    p.clock += Math.hypot(p.x - x, p.y - y) / 8; p.phase = Math.floor(p.clock) % 4;
+    p.clock += Math.hypot(p.x - x, p.y - y) / 8; stride(p);
   }
 
   // How many steps from every cell around to the car's door, over sidewalk and street.
@@ -271,7 +271,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   function goAfter(r, dt, fight) {
     const { p } = r;
     if (!mine(p) && !takes(r)) return;
-    p.dir = dirIndex(kx - p.x, ky - p.y); p.phase = 0;
+    p.dir = dirIndex(kx - p.x, ky - p.y); stand(p);
     if (fight.foe) return;
     if ((r.back += dt) > KEEN_MS) { r.fought = true; return; }
     aim.x = kx; aim.y = ky;
@@ -295,13 +295,13 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
       const waits = (kino.alive || kino.wheel) && !far && r.ms < OUT_MS && !(p.dazed > 0);
       if (waits && onRoad(p.x, p.y)) { if (mine(p)) citizens.release(p); return; } // off the street first
       if (!mine(p) && !takes(r)) return;
-      if (waits) { p.dir = dirIndex(kx - p.x, ky - p.y); p.phase = 0; return; } // watching him from where they ran to
+      if (waits) { p.dir = dirIndex(kx - p.x, ky - p.y); stand(p); return; } // watching him from where they ran to
       r.state = BACK; r.back = 0;
       wayBack(r);
     }
     if (broken(r)) return giveUp(r);
     if (!mine(p) && !takes(r)) return;
-    p.phase = 0;
+    stand(p);
     r.back += dt;
     const at = doorOf(r, true), seen = inView(p, view) || inView(car, view);
     if (at && dist(p, at) <= AT_DOOR) return getIn(r);

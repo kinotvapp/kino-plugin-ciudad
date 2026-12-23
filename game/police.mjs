@@ -1,7 +1,7 @@
 // The police (no DOM, no GL): what is an offence, who calls them, the chase on foot, the catch, the bribe or the night at the
 // station, and the angry one they take away. Officers are citizens: taken only when there is work, held under a name, moved here
 // and given back, as fight.mjs and brawls.mjs do. Times in ms of play, distances in units.
-import { KIND, POSE, hash } from "./citizens.mjs";
+import { KIND, POSE, hash, stride } from "./citizens.mjs";
 import { dirIndex } from "./walker.mjs";
 
 export const RUN_SPEED = 120; // Kino's, as main.js gives it to walker.mjs
@@ -106,7 +106,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     citizens.move(p, dx / d * by, dy / d * by, true);
     p.dir = dirIndex(dx, dy);
     const came = dist(p, from);
-    p.clock += came / 8; p.phase = Math.floor(p.clock) % 4;
+    p.clock += came / 8; stride(p);
     return came;
   }
 

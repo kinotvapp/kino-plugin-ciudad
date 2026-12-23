@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
-import { KIND, OUT_MS, POSE, PER_SECTOR, cityKinds, createCitizens, cellOf, mirrored, personId, sectorOf } from "../game/citizens.mjs";
+import { KIND, OUT_MS, POSE, PER_SECTOR, cityKinds, createCitizens, cellOf, mirrored, personId, sectorOf, stand, stride, walkStep } from "../game/citizens.mjs";
 import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { pumpCells } from "../game/shops.mjs";
@@ -208,7 +208,7 @@ test("a person recycled in the middle of a walk starts idle and clean", () => {
   p.wait = 1234; p.curb = 5; p.stuck = 900; p.pass = true; // what a person waiting at a crosswalk or behind somebody leaves behind
   c.fill(area);
   assert.equal(people(c)[0], p, "the same object is reused");
-  assert.deepEqual([p.move, p.wait, p.clock, p.curb, p.phase, p.stuck, p.pass], [0, 0, 0, -1, 0, 0, false]);
+  assert.deepEqual([p.move, p.wait, p.clock, p.curb, p.phase, p.gait, p.stuck, p.pass], [0, 0, 0, -1, 0, -1, 0, false]);
 });
 
 test("same seed, same neighbours", () => {
@@ -1684,4 +1684,29 @@ test("standable: where a fighter may step; never a wall, water or off the map, a
   assert.deepEqual([0, 1, 2, 3, 4].map((col) => at(col, false)), [false, false, true, false, false]);
   assert.deepEqual([0, 1, 2, 3, 4].map((col) => at(col, true)), [false, true, true, true, false]);
   assert.equal(c.standable(-1, 16, true), false);
+});
+
+test("the walk in eight steps to the four of phase, and standing is no step", () => {
+  const p = { clock: 0 };
+  assert.equal(walkStep(p), -1, "never walked");
+  const steps = [];
+  for (let i = 0; i < 10; i++) { p.clock = i / 2; stride(p); steps.push([walkStep(p), p.phase]); }
+  assert.deepEqual(steps, [[0, 0], [1, 0], [2, 1], [3, 1], [4, 2], [5, 2], [6, 3], [7, 3], [0, 0], [1, 0]]);
+  p.clock = 0; stride(p);
+  assert.equal(walkStep(p), 0, "walking, at the start of the cycle");
+  stand(p);
+  assert.deepEqual([walkStep(p), p.phase], [-1, 0]);
+});
+
+test("who walks has a step that goes through all eight, and who is stopped has none", () => {
+  const { c, p, area } = lone(PLAZA, middle);
+  const seen = new Set();
+  for (let i = 0; i < 600; i++) {
+    c.update(16, FAR, area, NONE);
+    if (p.move === 1) { seen.add(walkStep(p)); assert.ok(walkStep(p) >= 0 && walkStep(p) >> 1 === p.phase); }
+    else assert.deepEqual([walkStep(p), p.phase], [-1, 0]);
+  }
+  assert.deepEqual([...seen].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7]);
+  c.hold(p);
+  assert.equal(walkStep(p), -1);
 });
