@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { composed, makeCity, PROP_BOX } from "../tools/make_city.mjs";
+import { beforeFontibon } from "./pieces.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { buildLanes, busways, DIR, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
@@ -13,7 +14,7 @@ const cellsOf = (b) => { const out = []; for (let r = Math.floor(b.y / T); r * T
 const foot = (o) => { const s = PROP_BOX[o.type]?.solid; return s && { x: o.x + s[0], y: o.y + s[1], w: s[2], h: s[3] }; };
 
 for (const seed of [7, 8]) {
-  const city = makeCity(seed), { tmj, avenues: { trunk, mayo, down } } = city, W = tmj.width, H = tmj.height;
+  const city = beforeFontibon(makeCity(seed)), { tmj, avenues: { trunk, mayo, down } } = city, W = tmj.width, H = tmj.height; // Carrera 23 came later: fontibon.test.mjs
   const map = await loadTiled("city.tmj", { loadJson: async (u) => (u === "city.tmj" ? tmj : city.tsj), loadImage: async () => null });
   const layer = (n) => tmj.layers.find((l) => l.name === n).objects, props = layer("props"), points = props.filter((o) => o.point && PROP_BOX[o.type] && prop(o, "z") === undefined);
   const id = (c, r) => map.tileAt("ground", c, r)?.id, built = (c, r) => !!map.tileAt("buildings", c, r), road = laneRoad(map);

@@ -13,7 +13,7 @@ const [TOP, MIDDLE, ACROSS, FRONT] = [166, 178, 207, 218]; // the first rows of 
 const PLAZA_AT = { x: 153, y: 169, w: 18, h: 20 };
 // Who is seen where is told by the corner of each 8 x 8 sector: the rects leave out the row and the columns with corners of sectors people were
 // already seen in, so that nobody's neighbourhood changes.
-const HELD = [208, 224], RECT_ROWS = [[166, 216], [217, 220]];
+const HELD = [208, 224], HELD_ROW = 216, HOSPITAL = [195, 171]; // HOSPITAL: from this column on, only from this row down: Chapinero's hospital lies above
 // What stands on the people's streets' cells: rows of houses, wall to wall. [first row, depth, front, floors to draw from]. Seen from
 // below a house leans over the street behind it, so those south of a street are low.
 const ROWS = [[SOUTH, 4, "n", [1, 2, 2]], [ACROSS - 4, 4, "s", [2, 2, 3]], [ACROSS + WIDE, 3, "n", [1, 1, 2]], [FRONT - 3, 3, "s", [2, 3, 3]]];
@@ -66,8 +66,8 @@ export function fontibon(seed, tmj, tiles, { roads }, { mulberry32, object, int,
   const taken = new Set(objects.flatMap((o) => (o.properties.plate ? [o.properties.plate] : [])));
   const crossings = [{ n: 20, x: calle20, w: 2 }, { n: 16, x: calle16, w: 2 }, { n: 15, x: dorado, w: 3 }];
   // as tools/street-names.mjs counts them: on Carrera 23 from the lower of the two corners beside the door, on the others from their start
-  const plateOf = (b, [c, r]) => {
-    const own = lanes.find((s) => c >= s.x && c < s.x + s.w && r >= s.y && r < s.y + s.h && s.w > s.h), s = own ?? { ...road, name: `Carrera ${ROAD.number}` }, even = b.y + b.h / 2 > s.y + s.h / 2, x = b.x + b.w / 2;
+  const plateOf = (b, [c, r]) => { // a yard may lie between the door and a street for people
+    const own = [r, r - 1].flatMap((k) => lanes.filter((s) => c >= s.x && c < s.x + s.w && k >= s.y && k < s.y + s.h && s.w > s.h))[0], s = own ?? { ...road, name: `Carrera ${ROAD.number}` }, even = b.y + b.h / 2 > s.y + s.h / 2, x = b.x + b.w / 2;
     const near = [crossings.filter((q) => q.x < x).at(-1), crossings.find((q) => q.x > x)].reduce((p, q) => (q.n < p.n ? q : p)), metres = 3 * (own ? x - s.x : near.x > x ? near.x - x : x - near.x - near.w);
     let n = Math.round(metres); if ((n % 2 === 0) !== even) n += metres < n && n > 0 ? -1 : 1;
     const text = () => (own ? `${s.name} # ${n}` : `${s.name} # ${near.n}-${String(n).padStart(2, "0")}`);
@@ -122,7 +122,8 @@ export function fontibon(seed, tmj, tiles, { roads }, { mulberry32, object, int,
   street("carrera", `Carrera ${ROAD.number}`, `KR ${ROAD.number}`, road, [int("number", ROAD.number)]);
   for (const b of lanes) street("callejon", b.name, plain(b.name.replace(/^\S+ /, "")), b);
   for (const b of frame) street("callejon", `Plaza de ${NAME}`, "DE FONTIBON", b);
-  for (const [y0, y1] of RECT_ROWS) for (const [x0, x1] of [[west, HELD[0]], [HELD[0] + 1, mid], [east, HELD[1]], [HELD[1] + 1, last]]) object(out.barrios, "barrio", x0 * 32, y0 * 32, (x1 - x0) * 32, (y1 - y0) * 32, [int("estrato", 3), { name: "afueras", type: "bool", value: true }], { name: NAME });
+  const spans = [[west, HOSPITAL[0], TOP], ...[[HOSPITAL[0], HELD[0]], [HELD[0] + 1, mid], [east, HELD[1]], [HELD[1] + 1, last]].map((s) => [...s, HOSPITAL[1]])];
+  for (const [x0, x1, top] of spans) for (const [y0, y1] of [[top, HELD_ROW], [HELD_ROW + 1, SITE.y + SITE.h]]) object(out.barrios, "barrio", x0 * 32, y0 * 32, (x1 - x0) * 32, (y1 - y0) * 32, [int("estrato", 3), { name: "afueras", type: "bool", value: true }], { name: NAME });
 
   // What grew or stood where it is something else now. The plants go; so do the lamps and parked cars that Carrera 23's junctions leave no room for.
   const gone = new Set(), box = (o) => artBox(o.type, o.x, o.y), changed = (b) => cellsOf(b).some(([c, r]) => now.has(at(c, r)));
@@ -157,7 +158,7 @@ export function fontibon(seed, tmj, tiles, { roads }, { mulberry32, object, int,
   for (const [c, r] of [[1, 1], [16, 1], [6, 7], [11, 7], [6, 11], [11, 11], [1, 17], [16, 17], [1, 9], [16, 9]]) cell("lamp", P.x + c, P.y + r, open);
   for (const [type, c, r] of [["bin", 6, 9], ["bin", 11, 14], ["pigeons", 8, 12], ["pigeons", 9, 12], ["pigeons", 5, 9], ["dog", 12, 10], ["parasol", 6, 4], ["parasol", 11, 4]]) cell(type, P.x + c, P.y + r, open);
   // by the paint of the pavement of Carrera 23 or on the plaza: a cell for who sells above, three for who buys below
-  for (const [sells, c, r] of [["arepas", 3, 16], ["ice-cream", 8, 16], ["coffee", 13, 16]]) if (!add("stall", (P.x + c) * 32 + 16, (P.y + r) * 32 + 10, open, SELLS[sells], [str("sells", sells), str("seller", "n")])) throw new Error(`fontibon(${seed}): no room for ${sells}`);
+  for (const [sells, c, r] of [["arepas", 3, 17], ["ice-cream", 8, 17], ["coffee", 13, 17]]) if (!add("stall", (P.x + c) * 32 + 16, (P.y + r) * 32 + 10, open, SELLS[sells], [str("sells", sells), str("seller", "n")])) throw new Error(`fontibon(${seed}): no room for ${sells}`);
 
   for (const c of [west + 9, west + 19]) must("lamp", c, NORTH - 3, [TREES]); // by the warehouses' yards
   // names on the roofs, by the front, in flat letters: the sign atlas has hardly any room left

@@ -19,7 +19,7 @@ const TRUCK = 0.3, SHOP_NEAR = 4; // one in so many of those near a shop is a de
 
 // late: { x, y, w, h, most }: that many more in that rect of cells, among those the map has already, on a stream of their own.
 export function parked(seed, tmj, tiles, { mulberry32, object, int, str }, late = null) {
-  const map = loaded(tmj, tiles), { cols, rows, objects } = map, others = mulberry32(seed + (late ? 18000 : STREAM)), own = mulberry32(seed + 13011), out = [];
+  const map = loaded(tmj, tiles), { cols, rows, objects } = map, others = mulberry32(seed + (late ? 19001 : STREAM)), own = mulberry32(seed + 13011), out = [];
   // laneRoad asks for the flip, which `loaded` leaves out
   const raw = tmj.layers.find((l) => l.name === "ground").data, id = (c, r) => map.tileAt("ground", c, r)?.id, road = laneRoad({ tileAt: (name, c, r) => { const t = map.tileAt(name, c, r); return t && { ...t, flipH: raw[r * cols + c] >= 2 ** 31 }; } });
   const lanes = buildLanes(cols, rows, road), { nodes } = lanes, signals = buildSignals(lanes, cols, rows, (c, r) => id(c, r) === 3), inJ = new Uint8Array(cols * rows);

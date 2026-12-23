@@ -42,6 +42,7 @@ test("seed 7 has the plan's streets on the plan's cells, calles up and down the 
     const [[a, b], [c, d]] = [way[i - 1], way[i]];
     rects.push(["Transversal de la Loma", Math.min(a, c), Math.min(b, d), Math.max(a, c) + 2, Math.max(b, d) + 2]);
   }
+  rects.push(["Carrera 23", 128, 191, 232, 193]); // Fontibón's
   const cellsOf = (list) => new Set(list.flatMap(([name, x0, y0, x1, y1]) => range(y0, y1).flatMap((r) => range(x0, x1).map((c) => `${name} ${c},${r}`))));
   const roads = streets.filter((o) => !["callejon", "escalera", "paseo"].includes(o.type));
   for (const o of roads) if (/^(Calle|Carrera) /.test(o.name)) assert.equal(o.type, o.width > o.height ? "carrera" : "calle", o.name);
@@ -54,7 +55,7 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   const [ground, bld] = [layer("ground").data, layer("buildings").data];
   const gid = (c, r) => ground[r * W + c] - 1, built = (c, r) => !!bld[r * W + c], walk = (c, r) => gid(c, r) === 1 && !built(c, r);
   const road = (c, r) => (gid(c, r) === 0 || gid(c, r) === 3) && !built(c, r); // aprons carry the flip bit, so they are not
-  const streets = layer("streets").objects, props = layer("props").objects, houses = layer("houses").objects, doors = layer("doors").objects;
+  const streets = layer("streets").objects, props = [...layer("props").objects, ...layer("fontibon").objects], houses = layer("houses").objects, doors = layer("doors").objects;
   const rect = (o) => ({ x: o.x / 32, y: o.y / 32, w: o.width / 32, h: o.height / 32 });
   const cells = (b) => range(Math.floor(b.y), Math.ceil(b.y + b.h)).flatMap((r) => range(Math.floor(b.x), Math.ceil(b.x + b.w)).map((c) => [c, r]));
   const roads = streets.filter((o) => !["callejon", "escalera", "paseo"].includes(o.type));
@@ -67,10 +68,10 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   const named = new Set(roads.flatMap((o) => cells(rect(o)).map(String)));
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) assert.equal(named.has(`${c},${r}`), road(c, r) || middle_(c, r), `road ${c},${r}`);
   for (const o of alleys) for (const [c, r] of cells(rect(o))) assert.ok(walk(c, r), `${o.name} ${c},${r}`);
-  // one name, one alley: its pieces hang together, and no base name is used twice; La Candelaria's straight streets go on across the drive, on the same line
+  // one name, one alley: its pieces hang together, and no base name is used twice; La Candelaria's straight streets go on across the drive, and Fontibón's over Carrera 23, on the same line
   const byName = Map.groupBy(alleys, (o) => o.name);
   for (const [name, list] of byName) {
-    if (list.length > 1 && [["x", "width"], ["y", "height"]].some((ks) => ks.every((k) => list.every((o) => o[k] === list[0][k]))) && list.every((o) => o.y < 58 * 32 && Math.min(o.width, o.height) === 96)) continue;
+    if (list.length > 1 && [["x", "width"], ["y", "height"]].some((ks) => ks.every((k) => list.every((o) => o[k] === list[0][k]))) && list.every((o) => Math.min(o.width, o.height) === 96)) continue;
     const todo = new Set(list.flatMap((o) => cells(rect(o)).map(String))), seen = [[...todo][0]];
     todo.delete(seen[0]);
     for (const k of seen) {
@@ -85,11 +86,11 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   assert.equal(new Set(paseos.map((o) => o.name)).size, paseos.length);
 
   // one door per old-city building with a sidewalk side, on a sidewalk cell next to it
-  const key = (b) => `${b.x},${b.y},${b.w},${b.h}`;
+  const key = (b) => `${b.x},${b.y},${b.w},${b.h}`, older = (o) => !city.fontibon.fresh.has(o); // Fontibón's: fontibon.test.mjs
   const beside = (b) => [...range(b.x, b.x + b.w).flatMap((c) => [[c, b.y - 1], [c, b.y + b.h]]), ...range(b.y, b.y + b.h).flatMap((r) => [[b.x - 1, r], [b.x + b.w, r]])];
-  const buildings = new Map([...city.lots, ...layer("civic").objects.filter((o) => prop(o, "part") === "main").map(rect), ...layer("shops").objects.filter((o) => o.type !== "pump" && o.x < (CX + 165) * 32 && o.y > CY * 32).map(rect)].map((b) => [key(b), b]));
+  const buildings = new Map([...city.lots, ...layer("civic").objects.filter((o) => prop(o, "part") === "main" && older(o)).map(rect), ...layer("shops").objects.filter((o) => o.type !== "pump" && o.x < (CX + 165) * 32 && o.y > CY * 32 && older(o)).map(rect)].map((b) => [key(b), b]));
   const fronts = doors.map((o) => ({ o, x: prop(o, "x0") / 32, y: prop(o, "y0") / 32, w: prop(o, "w") / 32, h: prop(o, "h") / 32 }));
-  assert.deepEqual(fronts.map(key).sort(), [...buildings.values()].filter((b) => beside(b).some(([c, r]) => walk(c, r))).map(key).sort());
+  assert.deepEqual(fronts.filter((d) => older(d.o)).map(key).sort(), [...buildings.values()].filter((b) => beside(b).some(([c, r]) => walk(c, r))).map(key).sort());
   for (const d of fronts) {
     const [c, r] = [Math.floor(d.o.x / 32), Math.floor(d.o.y / 32)], f = prop(d.o, "face");
     assert.ok(walk(c, r), `door ${c},${r}`);
@@ -227,19 +228,23 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
 
 for (const seed of [7, 8]) test(`neighbourhoods tile the map and draw nothing (seed ${seed})`, async () => {
   const city = makeCity(seed), { tmj } = city;
-  const at = tmj.layers.findIndex((l) => l.name === "barrios"), barrios = tmj.layers[at].objects; // after it only San Cristóbal's park's and the buses' own layers
-  assert.deepEqual(tmj.layers.slice(at + 1).map((l) => l.name), ["park", "transit"]);
+  const at = tmj.layers.findIndex((l) => l.name === "barrios"), rects = tmj.layers[at].objects, west = rects.filter((o) => o.name === "Fontibón"), barrios = rects.slice(west.length); // after it only the later layers
+  // Fontibón's lie over the others, first in the layer: every reader takes the first one with a cell
+  assert.ok(west.length && barrios.every((o) => !west.includes(o)) && west.every((o) => prop(o, "estrato") === 3 && prop(o, "afueras") === true));
+  assert.deepEqual(tmj.layers.slice(at + 1).map((l) => l.name), ["park", "transit", "fontibon"]);
   assert.deepEqual(barrios.map((o) => [o.type, o.name, o.x / 32, o.y / 32, o.width / 32, o.height / 32, prop(o, "estrato"), prop(o, "afueras")]),
     BARRIOS.map((b) => ["barrio", b.name, ...b.rect, b.estrato, b.afueras]));
   // the owner's choice, one estrato and side of town per name
   assert.deepEqual(Object.fromEntries(BARRIOS.map((b) => [b.name, [b.estrato, b.afueras]])), { "Chicó": [6, true], "Chapinero": [4, false], Centro: [3, false], Restrepo: [2, false], "San Cristóbal": [1, true], "La Candelaria": [3, false] });
-  assert.ok(barrios[0].id > Math.max(...tmj.layers.slice(2, at).flatMap((l) => l.objects.filter((o) => !["stall", "streetlamp", "streetlantern", "parked"].includes(o.type)).map((o) => o.id))));
+  assert.ok(barrios[0].id > Math.max(...tmj.layers.slice(2, at).flatMap((l) => l.objects.filter((o) => !city.fontibon.fresh.has(o) && !["stall", "streetlamp", "streetlantern", "parked"].includes(o.type)).map((o) => o.id))));
   const inside = (b, x, y) => x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) assert.equal(barrios.filter((b) => inside(b, c * 32, r * 32)).length, 1, `${c},${r}`);
+  for (const [i, a] of west.entries()) for (const b of west.slice(i + 1)) assert.ok(!inside(a, b.x, b.y) && !inside(b, a.x, a.y));
   const of = (x, y) => barrios.filter((b) => inside(b, x, y)).map((b) => b.name).join();
   const border = tmj.layers.find((l) => l.name === "streets").objects.find((o) => o.name === "Calle 16").x / 32; // doors stand beside it, never on it
   const count = {};
-  for (const o of tmj.layers.filter((l) => l.name === "houses" || l.name === "doors").flatMap((l) => l.objects)) {
+  for (const o of tmj.layers.filter((l) => l.name === "houses" || l.name === "doors").flatMap((l) => l.objects).filter((o) => !city.fontibon.fresh.has(o))) {
+    assert.ok(!west.some((b) => inside(b, o.x, o.y)));
     const hits = barrios.filter((b) => inside(b, o.x + (o.width ?? 0) / 2, o.y + (o.height ?? 0) / 2)), col = o.x / 32, row = o.y / 32;
     assert.equal(hits.length, 1, `${col},${row}`);
     const n = of(o.x + (o.width ?? 0) / 2, o.y + (o.height ?? 0) / 2);

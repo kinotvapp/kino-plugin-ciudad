@@ -182,7 +182,7 @@ test("a 2-wide ring road runs round the city and round Chicó, inside edge sidew
   }
   let aprons = 0;
   const stops = [];
-  for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) if (stop(map)(c, r)) stops.push([c, r]); else if (map.tileAt("ground", c, r).flipH) {
+  for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) if (stop(map)(c, r)) stops.push([c, r]); else if (map.tileAt("ground", c, r).flipH && !city7.fontibon.cells.has(r * map.cols + c)) { // Carrera 23's two Ts: fontibon.test.mjs
     aprons++; assert.equal(gid(c, r), 0); assert.ok(!isRoad(c, r), "apron is not lane road");
     const x = c - CITY_AT[0], y = r - CITY_AT[1];
     assert.ok(x < 0 || x >= OW || y < 0 || x === 2 || y === 2 || x === OW - 2 || y === ZONE || r >= trunk.y - 1, `apron ${c},${r}`);

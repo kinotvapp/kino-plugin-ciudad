@@ -200,12 +200,12 @@ test("a stall takes two who sell just that, the nearest home first", () => {
   assert.deepEqual(assignPosts(folk, places), { 2: ["stall 0"], 3: ["stall 0"], 4: ["stall 500"] });
 });
 
-test("the 40 stalls and the ten carts, with a free cell for whoever sells and for whoever buys", () => {
+test("the 43 stalls and the ten carts, with a free cell for whoever sells and for whoever buys", () => {
   const kinds = walkKindsOf(map), list = createPlaces(map, { kinds }).workplaces();
   const free = ({ x, y }) => kinds[Math.floor(y / 32) * map.cols + Math.floor(x / 32)] === KIND.WALK, cell = (q) => [Math.floor(q.x / 32), Math.floor(q.y / 32)];
   const stalls = map.objects.filter((o) => o.type === "stall"), carts = map.objects.filter((o) => o.type === "cart");
   assert.deepEqual([list.filter((w) => w.kind === "stall" && !w.cart).length, list.filter((w) => w.cart).length], [stalls.length, carts.length]);
-  assert.equal(stalls.length, 40);
+  assert.equal(stalls.length, 43);
   const taken = new Set();
   for (const o of [...stalls, ...carts]) {
     const w = list.find((w) => w.key === `stall ${Math.round(o.x)},${Math.round(o.y)}`), at = w.key;

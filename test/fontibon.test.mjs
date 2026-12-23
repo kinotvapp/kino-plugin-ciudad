@@ -120,6 +120,14 @@ for (const seed of [7, 8]) {
       }
     }
     assert.equal(signals.junctions.length, was.signals.junctions.length + 3);
+    // El Dorado's median opens there, green on both sides of it with room to pass a stopped car
+    const grass = objects.filter((o) => o.type === "cover" && o.properties.surface === "grass" && o.x === (dorado + 1) * T && o.y >= (area.y - 2) * T && o.y < 220 * T), stand = objects.filter((o) => o.point && PROP_BOX[o.type]?.solid && Math.floor(o.x / T) === dorado + 1).map(art);
+    assert.equal(grass.length, 2);
+    for (const o of grass) {
+      assert.ok(o.y >= (row + 4) * T || o.y + o.h <= (row - 2) * T);
+      let run = 0, most = 0; for (let y = o.y; y < o.y + o.h; y += T) { run = stand.some((b) => hit(b, { x: o.x, y, w: T, h: T })) ? 0 : run + 1; most = Math.max(most, run); }
+      assert.ok(most >= 5, `${most} cells free`); // and the junction beyond
+    }
     const inside = new Set(signals.junctions.flatMap((j) => j.cells.map((k) => k.r * W + k.c))), cell = (i) => nodes[i].r * W + nodes[i].c;
     const links = nodes.map((n, i) => (inside.has(cell(i)) ? [] : n.next.flatMap((m) => (inside.has(cell(m)) ? [0, 1, 3].map((k) => signals.exitOf(m, k)).filter((x) => x >= 0) : [m])))), back = nodes.map(() => []);
     links.forEach((l, i) => l.forEach((m) => back[m].push(i)));
@@ -129,7 +137,7 @@ for (const seed of [7, 8]) {
 
   test(`the traffic round it flows as before (seed ${seed})`, () => {
     const drive = ({ objects: list, lanes: l, signals: s }, n) => {
-      const m = { moving: 0, frames: 0, longest: 0, overlaps: 0, red: 0, breaker: 0, on23: 0 }, STEP = 1000 / 60, count = 34;
+      const m = { moving: 0, frames: 0, longest: 0, overlaps: 0, red: 0, breaker: 0, on23: 0, shutIn: 0 }, STEP = 1000 / 60, count = 34;
       const spots = [[calle16, row], [170, row], [calle20, row], [dorado, row]].map(([c, r]) => [(c + 1) * T, (r + 1) * T]);
       for (const [k, [x, y]] of spots.entries()) {
         const tr = createTraffic({ lanes: l, tile: T, vehicles: VEHICLES, count, seed: n * 10 + k, signals: s }), wait = new Float64Array(count);
@@ -139,7 +147,7 @@ for (const seed of [7, 8]) {
           for (const [i, c] of tr.cars.entries()) {
             if (!c.placed) { wait[i] = 0; continue; }
             m.frames++; if (c.speed > 20) { m.moving++; wait[i] = 0; } else m.longest = Math.max(m.longest, wait[i] += STEP);
-            if (Math.floor(c.y / T) - row >>> 0 < 2 && c.x > (calle20 + 3) * T && c.x < dorado * T) m.on23++;
+            if (Math.floor(c.y / T) - row >>> 0 < 2 && c.x > (calle20 + 3) * T && c.x < dorado * T) { m.on23++; if (c.vehicle.kind === "heavy" && c.hx < 0 && c.x < calle16 * T) m.shutIn++; } // that way it only leads to Calle 20's parked cars, which no truck gets past
           }
           if (Math.round(t / STEP) % 6 === 0) for (const [i, a] of tr.cars.entries()) for (const b of tr.cars.slice(i + 1)) if (a.placed && b.placed && Math.abs(a.x - b.x) < 90 && Math.abs(a.y - b.y) < 90 && depth(a, b) > 2) m.overlaps++;
         }
@@ -149,7 +157,7 @@ for (const seed of [7, 8]) {
     };
     const runs = [1, 2, 3].map((n) => [drive(was, n), drive(is, n)]), mean = (k) => runs.reduce((n, r) => n + r[k].share, 0) / runs.length;
     if (FULL) console.log(`seed ${seed}: moving ${mean(0).toFixed(3)} -> ${mean(1).toFixed(3)}, longest wait ${runs.map((r) => r.map((m) => Math.round(m.longest / 1000)).join(" -> ")).join(", ")} s, car-frames on Carrera 23 ${runs.map((r) => r[1].on23)}`);
-    for (const [, m] of runs) assert.deepEqual([m.red, m.breaker, m.overlaps], [0, 0, 0]);
+    for (const [, m] of runs) assert.deepEqual([m.red, m.breaker, m.overlaps, m.shutIn], [0, 0, 0, 0]);
     assert.ok(runs.every(([, m]) => m.on23 > 1000), "nobody drives on it");
     assert.ok(mean(1) > mean(0) - 0.06 && runs.every(([, m]) => m.longest < 75000), `${mean(0)} -> ${mean(1)}, ${runs.map(([, m]) => m.longest)}`);
   });

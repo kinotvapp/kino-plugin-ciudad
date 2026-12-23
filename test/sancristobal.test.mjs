@@ -14,7 +14,7 @@ import { stopsOf } from "../game/ways.mjs";
 import { makeCity, PROP_BOX } from "../tools/make_city.mjs";
 import { standIn, walkKindsOf } from "../tools/settle_people.mjs";
 import { cellsOf } from "../tools/stalls.mjs";
-import { dayBefore } from "./pieces.mjs";
+import { beforeFontibon, dayBefore } from "./pieces.mjs";
 
 const T = 32, hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const gap = (a, b) => Math.hypot(Math.max(a.x - b.x - b.w, b.x - a.x - a.w, 0), Math.max(a.y - b.y - b.h, b.y - a.y - a.h, 0)) / T;
@@ -110,7 +110,7 @@ for (const seed of [7, 8]) {
   });
 
   test(`only added: new numbers after all others, and what went were plants of the park's own ground (seed ${seed})`, () => {
-    const all = tmj.layers.flatMap((l) => l.objects ?? []), fresh = new Set([...mine, ...stops].map((o) => o.id)), others = all.map((o) => o.id).filter((n) => !fresh.has(n));
+    const all = beforeFontibon(city).tmj.layers.flatMap((l) => l.objects ?? []), fresh = new Set([...mine, ...stops].map((o) => o.id)), others = all.map((o) => o.id).filter((n) => !fresh.has(n));
     assert.equal(new Set(all.map((o) => o.id)).size, all.length);
     assert.ok(Math.min(...fresh) > Math.max(...others) && tmj.nextobjectid > Math.max(...fresh));
     for (const [, o] of late.gone) assert.ok(["tree", "tree-small", "pine", "bush", "rock"].includes(o.type) && parks.some((q) => gap(art(o), q) < 7), `${o.type} ${o.x / T},${o.y / T}`);
