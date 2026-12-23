@@ -716,6 +716,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     get count() { return count; },
     at: (i) => pool[i], // 0 to count - 1, in no order
     inStreet(p) { const k = kindAt(p.x, p.y); return k === ROAD || k === CROSS; },
+    // May a fighter step to (x, y)? Into the street only when `street`.
+    standable(x, y, street) { const k = kindAt(x, y); return k !== SOLID && k !== WATER && (street || (k !== ROAD && k !== CROSS)); },
     get limit() { return limit; },
     set limit(v) { limit = Math.min(max, Math.max(16, Math.floor(v))); },
     fill(area) { spawn(area, null); },
