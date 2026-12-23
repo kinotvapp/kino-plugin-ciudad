@@ -50,6 +50,7 @@ import { engineOf } from "./engine-sound.mjs";
 import { createStanding, fades } from "./standing.mjs";
 import { createTaking } from "./taking.mjs";
 import { createFight } from "./fight.mjs";
+import { PHRASES, createFightTalk } from "./fight-talk.mjs";
 import { createBrawls } from "./brawls.mjs";
 import { createPigeons, createFlap, inView } from "./pigeons.mjs";
 import { createDip } from "./water.mjs";
@@ -201,6 +202,7 @@ const play = (() => {
   const late = []; // those of them drawn after Kino, so over him
   const sparks = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, ms: 0 })); // where blows landed
   let nextSpark = 0;
+  const fightTalk = createFightTalk({ words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
   const duty = { onDuty: false, stop: false }, worn = {}; // dutyCell's
   const ROLLING = 25; // u/s: faster than this at the wheel, nobody can have him
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
@@ -614,7 +616,8 @@ const play = (() => {
       for (let i = 0; i < sparks.length; i++) sparks[i].ms -= dt; // before this update's are lit
       city.purse.update(fist.held);
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
-      for (let i = 0; i < fight.count; i++) onFight(fight.events[i]);
+      for (let i = 0; i < fight.count; i++) { onFight(fight.events[i]); fightTalk.hear(fight.events[i]); } // not the brawls'
+      fightTalk.update(dt, city.citizens);
       const { brawls, carhits } = city;
       for (let i = 0; i < carhits.count; i++) onFight(carhits.events[i]);
       brawls.update(dt, kinoState, seen); // after the fight, which may have taken one of them
@@ -742,7 +745,7 @@ const play = (() => {
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
       // Signs over the heads, with what is left of the batch: the first to be left out.
       for (let i = 0; i < order.length && room > 0; i++) {
-        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && (p.pose === POSE.NONE || p.pose === POSE.DOWN) && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
+        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && !fightTalk.has(p.id) && (p.pose === POSE.NONE || p.pose === POSE.DOWN) && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
         if (!sign || !inView(p, cam, BIRD_MARGIN)) continue;
         gl.quad(p.x, p.y - size * 0.55 + Math.sin(city.clock / 300 + p.id), p.z + 4, SIGN_W, SIGN_W * 38 / 32, sign.u0, sign.v0, sign.u1, sign.v1);
         room--;
@@ -767,7 +770,7 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing;
+      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing || fightTalk.showing;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "rob", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
       city.address.place(ctx, cam, view.viewW, view.viewH, x, y, size);
@@ -783,6 +786,7 @@ const play = (() => {
           toView(foe.x, foe.y + (foe.y > y ? size / 2 + 2 : -size / 2 - 6), cam, view.viewW, view.viewH, barAt);
           drawEnergy(ctx, barAt.x, barAt.y, city.fight.energy);
         }
+        fightTalk.draw(ctx, cam, view.viewW, view.viewH, foe && foe.y <= y ? foe : null); // above the bar when that is over their head
         city.football.draw(ctx, cam, view.viewW, view.viewH);
         if (off) drawFaint();
         if (stick.active && !talking.on) stick.draw(ctx);
@@ -926,7 +930,7 @@ const play = (() => {
       shake.shake(4, 160);
     }
   }
-  function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; }
+  function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; fightTalk.clear(); }
   // One of the people, thrown along the way they face while they hit or are hit.
   function drawPerson(p, size) {
     duty.onDuty = city.onDuty(p.id);

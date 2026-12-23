@@ -7,6 +7,7 @@ import { POSE } from "../game/citizens.mjs";
 import { boxSolid, isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { toView } from "../game/fight-hud.mjs";
+import { PHRASES } from "../game/fight-talk.mjs";
 import { pesos } from "../game/prices.mjs";
 import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
 
@@ -357,6 +358,9 @@ test("after a blow a sign over their head; not over the foe, and the first to be
   const ran = meet(false);
   city.fight.punch();
   assert.ok(until(() => city.people.mood(ran.id) && ran.pose === POSE.NONE, 120), "no mood"); // no sign over the face of who is being hit
+  assert.ok(!over(signsDrawn(), ran), "a sign under what they shout");
+  citizens.hold(ran); // where they are, in view
+  step(110); // 1800 ms: the bubble is gone
   assert.ok(over(signsDrawn(), ran), "no sign");
   const foe = meet(true);
   city.fight.punch();
@@ -1743,6 +1747,21 @@ test("a punch throws his drawing forward and lights a spark, gone after 160 ms",
   assert.ok(at > on - 2 && at < on + 2, `the spark at ${at - on} of them: not at the fist`); // pushed 4 since, so 3 ahead of where they were
   assert.equal(sizes.length, 10, `${sizes.length} frames of 16.7 ms`);
   assert.ok(sizes[0] < sizes.at(-1), "it does not grow");
+});
+
+test("a blow: they shout over their head, help or a dare by their nerve, it goes, and #ui is cleared", () => {
+  here(); home(); step(150);
+  const p = faceOff(-20, 0), group = PHRASES[limitOf(p.id, 1) === 100 ? "help" : "dare"].map((w) => w.en);
+  written.length = 0;
+  punched(p);
+  step();
+  assert.ok(written.some((s) => group.includes(s)), "nothing said");
+  city.fight.reset();
+  step(150);
+  const at = written.findLastIndex((s) => group.includes(s)), after = written.length;
+  step(3);
+  assert.equal(written.slice(after).some((s) => group.includes(s)), false, "it never goes");
+  assert.ok(cleared > at, "left on the screen");
 });
 
 const CORNER = [8508.48, 1872.62, 8514.47, 1850.3]; // found on the map: the straight step passes over the street
