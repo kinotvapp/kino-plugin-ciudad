@@ -10,7 +10,9 @@ Sheet: 4096 px wide, 51 cols x (as many rows as the police need) of 80x80 cells,
   (4x3: stand, step, other step, sit x front, right side, back): a golden dog and an orange and white cat, recoloured by
   coat. The sitting back view is left out.
   Police on duty: from 1344, the uniforms the officers of homes.json need (POLICE, UNIFORMS in looks.mjs), each drawing
-  once: the persons with a cap, in uniform colours; "stop" is the punch, the arm held out.
+  once; "stop" is the punch, the arm held out. Art: tools/citizens/real/police-man.png and police-woman.png (the same
+  7x5), already in uniform: only their skin is recoloured (black hair for all). The flag, the words, the crest and the cap
+  badges the drawings came with were painted out of the files: the police here is of no real force.
 Art: tools/citizens/real/<person>.png (7x5: stand, step, other step, guard, punch, hurt, down x s, se, e, ne, n), with the
 shirt or dress green, the trousers, skirt or shorts blue and the hair, moustache or cap red.
 Saved as a truecolour PNG with soft alpha, the colours in steps of 4.
@@ -86,8 +88,8 @@ POINTS = (((157, 82, 33, 34), (100, 50, 20, 42)), ((468, 108, 33, 34), (484, 45,
           ((892, 398, 34, 36), (665, 355, 30, 52)), ((1172, 370, 34, 36), (998, 512, 50, 26)), ((208, 624, 31, 30), (88, 624, 30, 56)),
           ((491, 632, 31, 30), (428, 625, 30, 56)), ((783, 634, 31, 30), (815, 725, 40, 38)))
 PET0 = 1216  # the first pet cell: the row after the last fight cell
-# The police on duty: of no real force. Shirt, trousers and cap dark olive; a bright yellow-green shirt.
-OLIVE, VEST = "#3B502C", "#B9C93A"
+# The police on duty.
+VEST_KEEP, VEST_LIGHT = 0.8, 0.92  # the vest's saturation and light: hi-vis cloth in daylight, not neon
 POLICE0 = 1344  # the first police cell: the row after the last pet cell
 SEED = 1  # createCitizens' default: the look of person `id` is hash(SEED, id, 10) % LOOKS
 HOMES = ROOT / "game" / "assets" / "homes.json"
@@ -183,6 +185,16 @@ def person(name):
             c = np.where(core[..., None], c, bleed(c, core, 3))
             c = np.where(c.any(axis=-1, keepdims=True), c, a[..., :3])  # too thin to have an inside
             top, bottom, red, skin, v = classes(c, alpha)
+            vest = None
+            if name.startswith("police"):  # not marker art: the yellow-green vest, and skin, which is redder than any cloth
+                hi, lo = c.max(axis=-1), c.min(axis=-1)
+                s = (hi - lo) / np.maximum(hi, 1)
+                red_most = c[..., 0] >= hi
+                hue = 60 * (c[..., 1] - c[..., 2]) / np.maximum(hi - lo, 1e-6)  # where red is the most
+                skin = (alpha > 0) * red_most * ramp(s, 0.16, 0.24) * ((hue > -20) & (hue < 42)) * ramp(v, 45, 70)
+                yellow_green = (c[..., 1] >= hi) | (red_most & (hue >= 45))
+                vest = (alpha > 0) * yellow_green * ramp(s, 0.3, 0.45) * ramp(v, 80, 120)
+                top, bottom, red = (np.zeros(v.shape),) * 3
             solid = alpha >= 128
             for key, m in (("top", top), ("bottom", bottom), ("red", red)):
                 values[key].append(v[(m > 0.9) & solid])
@@ -190,12 +202,12 @@ def person(name):
             skins.append(sk[(sk[:, 0] > sk[:, 2] * 1.15)])
             tall = ys.max() + 1 - ys.min()
             head = np.where(solid[2:2 + round(tall * 0.13)])[1].mean()
-            chest = np.where((top > 0.5)[2 + round(tall * 0.2):2 + round(tall * 0.5)])[1]
+            chest = np.where(((top if vest is None else vest) > 0.5)[2 + round(tall * 0.2):2 + round(tall * 0.5)])[1]
             anchor = (head + np.median(chest)) / 2 + 0.5 if len(chest) else head
             row.append({"c": c, "alpha": alpha, "top": top, "bottom": bottom, "red": red, "skin": skin, "v": v,
-                        "tall": tall, "anchor": anchor})
+                        "tall": tall, "anchor": anchor, "vest": vest})
         rows_.append(row)
-    ref = {k: np.percentile(np.concatenate(x), 80) for k, x in values.items()}
+    ref = {k: np.percentile(np.concatenate(x), 80) if any(map(len, x)) else 1 for k, x in values.items()}
     middle = np.median(ycc(np.concatenate(skins)), axis=0)
     return rows_, ref, middle
 
@@ -243,8 +255,13 @@ def dressed(name, row, col, skin, hair, top, bottom, cap=None, keep=0.8):
     y = want[0] * (np.maximum(mine[..., 0], 0) / middle[0]) ** 0.95
     y = np.where(y > 196, 196 + (y - 196) * 0.45, y)  # light skin does not burn out
     k = np.clip(y / want[0], 0.5, 1.15)
-    lay(f["skin"], np.clip(from_ycc(y, (want[1] + (mine[..., 1] - middle[1]) * 0.7) * k,
-                                    (want[2] + (mine[..., 2] - middle[2]) * 0.7) * k), 0, 255))
+    hue = mine[..., 1:] - middle[1:]
+    if f["vest"] is not None:  # her shaded hands went burgundy
+        hue = np.clip(hue, -10, 10)
+    lay(f["skin"], np.clip(from_ycc(y, (want[1] + hue[..., 0] * 0.7) * k, (want[2] + hue[..., 1] * 0.7) * k), 0, 255))
+    if f["vest"] is not None:
+        grey = (c @ np.array([0.299, 0.587, 0.114]))[..., None]
+        lay(f["vest"], (grey + (c - grey) * VEST_KEEP) * VEST_LIGHT)
     lay(f["top"], shaded(v, ref["top"], muted(top, keep)))
     lay(f["bottom"], shaded(v, ref["bottom"], muted(bottom, keep)))
     red = shaded(v, ref["red"], muted(hair, 0.85))
@@ -499,12 +516,11 @@ def persons():
 
 @lru_cache(None)
 def officers():
-    """({look: uniform}, uniforms as (sex, skin, hair)): only what the officers of homes.json wear."""
+    """({look: uniform}, uniforms as (sex, skin)): only what the officers of homes.json wear."""
     ids = json.loads(HOMES.read_text(encoding="utf-8"))["officers"]
     looks = sorted({hash32(SEED, int(i), 10) % LOOKS for i in ids})
-    hairs = []
-    colours = choices(hairs)
-    of = {look: (sex_of(look), colours[look][0], hairs[look]) for look in looks}
+    colours = choices()
+    of = {look: (sex_of(look), colours[look][0]) for look in looks}
     uniforms = sorted(set(of.values()))
     return {look: uniforms.index(u) for look, u in of.items()}, uniforms
 
@@ -521,9 +537,9 @@ def police_cells():
             cells.append(cell)
         return seen[key]
 
-    for sex, skin, hair in officers()[1]:
-        name = "man-cap" if sex == "m" else "woman-cap"
-        at = lambda row, col: shrunk(name, row, col, skin, hair, VEST, OLIVE, cap=OLIVE, keep=0.85)
+    for sex, skin in officers()[1]:
+        name = "police-man" if sex == "m" else "police-woman"
+        at = lambda row, col: shrunk(name, row, col, skin, HAIR[0], TOP[0], BOTTOM[0])  # no marker to take the last three
         stand = [at(d, 0) for d in range(DIRS)]
         duty = [put(walking(f)) for f in stand]
         duty += [put(walking(at(d, 1))) for d in range(DIRS)]

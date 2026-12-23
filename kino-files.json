@@ -262,8 +262,8 @@
     },
     {
       "path": "game/looks.mjs",
-      "bytes": 13649,
-      "sha256": "8708d17fc6fc29ad8c8d6a041368d7143c6467da05434a061a99304592ecae90"
+      "bytes": 10742,
+      "sha256": "67dc0644d2205ebe3a59aea1e04b809c6d54b5bf12ac0f97cbe3a520361a3c7b"
     },
     {
       "path": "game/main.js",
@@ -477,8 +477,8 @@
     },
     {
       "path": "game/sprites/people.png",
-      "bytes": 5856396,
-      "sha256": "13eed5125559cb76903f6402d8ebbf54823eb7151c2bb293398eabaf52b2debb"
+      "bytes": 5375362,
+      "sha256": "a87462121f686adcf3ceba75bdd8e6effb58931b401ea0a246dbd4915bcb51c7"
     },
     {
       "path": "game/sprites/props.png",
