@@ -142,8 +142,8 @@
     },
     {
       "path": "game/ground.mjs",
-      "bytes": 17393,
-      "sha256": "cc8b89bb8293867b0dc81e76a0acc76648d568821bf32580a1b522845d8bc780"
+      "bytes": 18069,
+      "sha256": "2f349c2e52802b43ed6e010e331e1230998098d57c13f804cabef9956b268027"
     },
     {
       "path": "game/health-hud.mjs",
@@ -482,8 +482,8 @@
     },
     {
       "path": "game/sprites/ground.png",
-      "bytes": 3564991,
-      "sha256": "c05e9c1ab1ad417a4be71d1631e29fbf23ffc41ea814c81109a83a6a5e4155b5"
+      "bytes": 3563636,
+      "sha256": "b1d089598d99abbb07a4e5947612a8570d662845f06469d6cd20cde96bb24063"
     },
     {
       "path": "game/sprites/kino.png",

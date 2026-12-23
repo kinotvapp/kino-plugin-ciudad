@@ -80,8 +80,8 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { ids[key(c, r)] = idAt(c, r) ?? -1; walled[key(c, r)] = builtAt(c, r) ? 1 : 0; }
   const id = (c, r) => (inside(c, r) ? ids[key(c, r)] : undefined), built = (c, r) => inside(c, r) && walled[key(c, r)] === 1;
   // What covers the ground's own surface, by cell: 1 what a road may have on it, 2 what a pavement may, 3 anything else, 0 nothing.
-  const over = new Uint8Array(cols * rows), KIND = { asphalt: 1, cobble: 1, sidewalk: 2, slab: 2, cement: 2, grass: 2 }, cover = (o, what, pad = 0) => {
-    for (let r = Math.floor((o.y - pad) / T); r * T < o.y + o.h + pad; r++) for (let c = Math.floor((o.x - pad) / T); c * T < o.x + o.w + pad; c++) if (inside(c, r)) over[key(c, r)] = KIND[what] ?? 3;
+  const over = new Uint8Array(cols * rows), bays = new Uint8Array(cols * rows), KIND = { asphalt: 1, cobble: 1, sidewalk: 2, slab: 2, cement: 2, grass: 2 }, cover = (o, what, pad = 0) => {
+    for (let r = Math.floor((o.y - pad) / T); r * T < o.y + o.h + pad; r++) for (let c = Math.floor((o.x - pad) / T); c * T < o.x + o.w + pad; c++) if (inside(c, r)) { over[key(c, r)] = KIND[what] ?? 3; bays[key(c, r)] = what === "asphalt" ? 1 : 0; }
   };
   const doors = new Map(); // "side,line" of a wall -> gaps along it; side: 0 the wall is above the ground before it, 1 to its right, 2 below, 3 to its left
   const gap = (side, line, at, half) => { const k = `${side},${line}`; (doors.get(k) ?? doors.set(k, []).get(k)).push([at - half, at + half]); };
@@ -107,7 +107,14 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
       if (p.garage) { gap(side, line, x + w * 0.68, GARAGE); garages.push({ x: x + w * 0.68, r: side ? line - 1 : line, step: side ? -1 : 1 }); }
     }
   }
-  const road = (c, r) => (id(c, r) === 0 || id(c, r) === 3) && over[key(c, r)] < 2;
+  // The roadway: the roads, and the parking bays laid beside them over the pavement; not a car park behind it.
+  const way = new Uint8Array(cols * rows), next = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if ((id(c, r) === 0 || id(c, r) === 3) && over[key(c, r)] < 2) { way[key(c, r)] = 1; if (id(c, r) === 0) next.push(c, r); }
+  while (next.length) {
+    const r = next.pop(), c = next.pop();
+    for (const [dc, dr] of AXIS) { const k = key(c + dc, r + dr); if (inside(c + dc, r + dr) && !way[k] && bays[k] && !built(c + dc, r + dr)) { way[k] = 1; next.push(c + dc, r + dr); } }
+  }
+  const road = (c, r) => inside(c, r) && way[key(c, r)] === 1;
   const pavement = (c, r) => inside(c, r) && (id(c, r) === 1 || id(c, r) === 5) && over[key(c, r)] % 2 === 0 && !built(c, r);
   // 0 road, 1 pavement, 2 grass, 5 plaza; -1 where nothing else may be laid
   const plain = (c, r) => {
@@ -165,7 +172,7 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
     const luck = chance(c, r, 11), n = chance(c, r, 12), size = 0.8 + 0.5 * chance(c, r, 13), turn = chance(c, r, 14) * 4 | 0, flip = chance(c, r, 15) < 0.5;
     const x = (c + 0.3 + 0.4 * chance(c, r, 16)) * T, y = (r + 0.3 + 0.4 * chance(c, r, 17)) * T, more = { turn, flip };
     if (g === 0) {
-      if (waits.has(key(c, r))) { if (luck < 0.3) out.push(mark(`oil${n * 3 | 0}`, (c + 0.5) * T, (r + 0.5) * T, 15 * size, 15 * size, { ...more, alpha: 0.7 })); }
+      if (waits.has(key(c, r))) { if (luck < 0.3) out.push(mark(`oil${n * 3 | 0}`, (c + 0.5) * T, (r + 0.5) * T, 11 * size, 11 * size, { ...more, alpha: 0.6 })); }
       else if (luck < 0.022) put(mark(`patch${n * 2 | 0}`, x, y, 104 / PX * size, 72 / PX * size, more), 0);
       else if (luck < 0.05) put(mark(`crack${n * 2 | 0}`, x, y, LONG * size * 0.9, 40 / PX, more), 0);
       else if (luck < 0.085) put(mark(`oil${n * 3 | 0}`, x, y, 15 * size, 15 * size, { ...more, alpha: 0.75 }), 0);

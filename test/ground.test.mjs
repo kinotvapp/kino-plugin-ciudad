@@ -57,6 +57,16 @@ test("kerbs stop at a crosswalk, before a garage, and by what covers the ground"
   assert.deepEqual(kerbs(scene("1111\n0000", [{ type: "cover", x: 0, y: 0, w: 4 * T, h: 2 * T, properties: { surface: "cobble" } }])), [], "one square of cobbles");
 });
 
+test("a parking bay beside the road is roadway to the kerb, a car park behind the pavement is not", () => {
+  const bay = { type: "patio", x: T, y: T, w: 2 * T, h: T, properties: { surface: "asphalt" } }, map = "1111\n1111\n0000";
+  const marks = kerbs(scene(map, [bay]));
+  assert.ok(marks.some((m) => m.x1 - m.x0 > T && m.y0 < T && m.y1 > T), "behind the bay");
+  assert.ok(!marks.some((m) => covers(m, 2 * T, 2 * T)), "open to the road");
+  assert.ok(Math.abs(total(marks) - total(kerbs(scene("1111\n1001\n0000")))) < 1e-6);
+  const park = kerbs(scene("1111\n1111\n1111\n0000", [{ ...bay, y: 0 }]));
+  assert.ok(park.every((m) => m.y0 > 2 * T));
+});
+
 test("crosswalks: a mark every two cells of depth, turned with the street", () => {
   const across = scene("1111\n0330\n0330\n1111").filter((m) => m.mark === "zebra");
   assert.deepEqual(across.map((m) => [m.x0, m.y0, m.x1, m.y1]), [[T, T, 3 * T, 2 * T], [T, 2 * T, 3 * T, 3 * T]]);
@@ -106,8 +116,9 @@ test("the city: wear always the same, never on a crosswalk, a building or before
   assert.ok(wear.length > 2000 && marks.length < 16000, `${wear.length} of ${marks.length}`);
   for (const m of wear) for (let r = Math.floor(m.y0 / T); r * T < m.y1; r++) for (let c = Math.floor(m.x0 / T); c * T < m.x1; c++)
     if (id(c, r) === 3 || built(c, r) || doors.has(`${c},${r}`)) assert.fail(`${m.mark} at ${c},${r}`);
+  const bays = new Set(map.objects.filter((o) => ["patio", "cover"].includes(o.type) && o.properties.surface === "asphalt").flatMap((o) => { const out = []; for (let y = o.y; y < o.y + o.h; y += T) for (let x = o.x; x < o.x + o.w; x += T) out.push(`${Math.floor(x / T)},${Math.floor(y / T)}`); return out; }));
   for (const m of kerbs(marks)) {
-    const x = (m.x0 + m.x1) / 2, y = (m.y0 + m.y1) / 2, flat = m.x1 - m.x0 > m.y1 - m.y0, by = (d) => id(Math.floor((x + (flat ? 0 : d)) / T), Math.floor((y + (flat ? d : 0)) / T));
-    assert.deepEqual([[0, 1].includes(by(-6)) || by(-6) === 5, [0, 1].includes(by(6)) || by(6) === 5, (by(-6) === 0) !== (by(6) === 0)], [true, true, true], `kerb at ${x},${y}`);
+    const x = (m.x0 + m.x1) / 2, y = (m.y0 + m.y1) / 2, flat = m.x1 - m.x0 > m.y1 - m.y0, by = (d) => { const c = Math.floor((x + (flat ? 0 : d)) / T), r = Math.floor((y + (flat ? d : 0)) / T); return id(c, r) === 0 || bays.has(`${c},${r}`) ? "road" : id(c, r) === 1 || id(c, r) === 5 ? "pavement" : id(c, r); };
+    assert.deepEqual([by(-6), by(6)].sort(), ["pavement", "road"], `kerb at ${x},${y}`);
   }
 });

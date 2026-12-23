@@ -363,7 +363,8 @@ def ground():
     arts = [texture(*spec) for spec in TEXTURES]
     for i, a in enumerate(arts + [cobbles(), bus_lane(arts[0])]):
         lay(out, i % 4 * block, i // 4 * block, a)
-    earth = surface("gravel", 40, (160, 126, 87), 0.5, True, 2) * (surface("concrete", 60, (128, 128, 128), 0.9, True, 2) / 128)
+    soil = 1 + 0.015 * noise(np.random.RandomState(9), 2 * INNER, 2 * INNER, 16) + 0.03 * noise(np.random.RandomState(10), 2 * INNER, 2 * INNER, 4)
+    earth = surface("gravel", 9, (160, 126, 87), 0.5, True, 2) * soil[..., None]
     small = {
         "court": surface("court", 16, (58, 126, 97), 0.4, True, 2),
         "cement": joints(surface("concrete", 40, (177, 174, 166), 0.85, True, 2)),
