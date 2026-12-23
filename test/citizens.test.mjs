@@ -1748,3 +1748,12 @@ test("pushed or thrown about, they do not step", () => {
   assert.ok(p.x !== x || p.y !== y);
   assert.deepEqual([p.clock, walkStep(p), p.phase], [clock, -1, 0]);
 });
+
+test("without a habit whoever stays does as before: a step, and a rest", () => {
+  const k = new Uint8Array(400).fill(WALK), c = createCitizens({ cols: 20, rows: 20, kinds: k, fills: () => false }), p = c.come(7, 336, 336), all = { x: 0, y: 0, w: 640, h: 640 };
+  c.keep(p, 336, 336, 3, 3, 1, 2); // no habits in this city: asked for one or not
+  let steps = 0, rests = 0, was = 0;
+  for (let t = 0; t < 60000; t += 20) { c.update(20, FAR, all, NONE); if (p.move !== was) { if (p.move) steps++; else rests++; was = p.move; } assert.ok(Math.hypot(p.x - 336, p.y - 336) < 4 * 32); }
+  assert.deepEqual([p.habit, p.haste], [0, 1]);
+  assert.ok(steps > 3 && rests > 3, `${steps} ${rests}`);
+});

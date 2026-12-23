@@ -1,7 +1,7 @@
 // presence.mjs with a timetable of its own: a street, doors, a park and a stop, and people whose day is written here.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DOORWAY, KIND, POSE, createCitizens } from "../game/citizens.mjs";
+import { DOORWAY, HABIT, KIND, POSE, createCitizens } from "../game/citizens.mjs";
 import { createHabits } from "../game/habits.mjs";
 import { createPresence } from "../game/presence.mjs";
 import { createWays } from "../game/ways.mjs";
@@ -274,7 +274,9 @@ test("at the station: each at a place of their own, the far end first; into the 
   assert.deepEqual(col(), [103, 102, 101, 100]);
   g.run(30000); // later than the timetable has them on the bus
   assert.deepEqual(col(), [103, 102, 101, 100]);
-  assert.ok(g.people.every((p) => p.dir === 0), "they look for the bus");
+  let looks = 0;
+  g.run(10000, () => { for (const p of g.people) if (p.dir === 0) looks++; });
+  assert.ok(looks > 2000 * 0.4, `they look for the bus ${looks / 20} % of the time`); // and at whatever else is there, a moment
   const b = l.bus(l.ride), into = [];
   g.run(3000);
   assert.equal(g.people.filter((p) => p.move === DOORWAY).length, 0, "through closed doors");
@@ -1048,8 +1050,7 @@ test("summon: brought to a point out of view, never twice; let go, they go on wi
   g.presence.changed(1);
   g.citizens.release(g.find(1));
   g.days[1] = [stage("work", work, -600, 600)];
-  g.run(8000);
-  assert.ok(g.find(1) && g.find(1).x > p.x, "walks on to where their day has them");
+  assert.ok(g.run(40000, () => g.find(1).x > p.x + 64) > 0, "walks on to where their day has them"); // from the near corner of their beat to the far one
   assert.deepEqual(g.bad, []);
 });
 
@@ -1093,4 +1094,46 @@ test("a car left across the door they are walking to: they do not stand on it fo
   g.view.x = g.area.x = 0;
   g.run(5000);
   assert.equal(g.find(7), undefined);
+});
+
+// What each does where they are: habits.mjs.
+test("each about what they came for: by the door, at the park, running; never standing in a doorway, and gone in on time", () => {
+  const days = { 1: [stage("near", house(100), -5, 100, { key: "door" }), indoors("home", house(100), 100, 1e6)], 2: [stage("goal", PARK, -5, 900, { key: "walk" })], 3: [stage("like", PARK, -5, 900, { key: "running" })], 4: [stage("like", PARK, -5, 900, { key: "dancing" })] };
+  const g = world(days, { sights: [{ kind: "bench", ...at(97, 8) }, { kind: "statue", ...at(103, 10) }, { kind: "swing", ...at(98, 11) }, { kind: "easel", ...at(104, 7) }] });
+  g.presence.update(20, g.ms, g.area, g.view); g.presence.fill(g.area, g.view);
+  g.run(20); g.bad.length = 0; // they were put in the picture
+  const still = {}, spots = { 1: new Set(), 2: new Set(), 3: new Set(), 4: new Set() };
+  g.run(90000, () => { for (const p of g.people) {
+    const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
+    still[p.id] = p.move === 0 ? (still[p.id] ?? 0) + 20 : 0;
+    if (r === 4 && c % 2 === 0) assert.ok(still[p.id] < 2500, `${p.id} stands in the doorway of ${c}`);
+    if (still[p.id] === 1000) spots[p.id].add(`${c},${r}`);
+    assert.equal(g.kinds[r * COLS + c], WALK);
+  } });
+  assert.deepEqual([1, 2, 3, 4].map((id) => g.find(id)?.habit), [HABIT.PORCH, HABIT.TOUR, HABIT.LAPS, HABIT.DANCE]);
+  assert.equal(g.find(3).brisk, 2);
+  assert.ok(spots[2].size >= 4, `${spots[2].size} places seen`);
+  assert.ok(g.run(25000, () => !g.find(1)) > 0, "does not go in when it is time");
+  assert.deepEqual(g.bad, []);
+});
+
+test("whoever waits at a stop looks out for the bus from there, minutes long, and gets in when it comes", () => {
+  let by = null;
+  const g = world({ 4: [stage("stop", STOP, -5, 5, { for: { what: "work", place: STOP } }), stage("bus", STOP, 5, 60, { inside: true, start: STOP, for: { what: "work", place: STOP } }), indoors("work", STOP, 60, 1e6)] }, { bus: (x) => (by !== null && Math.abs(x - by) < 112 ? { x: by, y: at(0, 5).y, stand: {} } : null), coming: () => true });
+  g.presence.update(20, g.ms, g.area, g.view); g.presence.fill(g.area, g.view);
+  const dirs = new Set();
+  g.run(70000, () => { const p = g.find(4); assert.ok(p && Math.abs(p.x - at(110).x) < 112, "wanders off"); assert.equal(p.habit, HABIT.WAIT); dirs.add(p.dir); });
+  assert.ok(dirs.has(2), "never looks where it comes from"); // the street is to the south: from the east
+  by = at(110).x;
+  assert.ok(g.run(6000, () => !g.find(4)) >= 0, "not in");
+});
+
+test("sent somewhere from the middle of a lap they walk at their own pace, with nothing left of it", () => {
+  const g = world({ 3: [stage("like", PARK, -5, 20, { key: "running" }), walk(PARK, house(60), 20), indoors("home", house(60), 60, 1e6)] });
+  g.presence.update(20, g.ms, g.area, g.view); g.presence.fill(g.area, g.view);
+  g.run(12000);
+  assert.deepEqual([g.find(3).habit, g.find(3).haste], [HABIT.LAPS, 2]);
+  assert.ok(g.run(20000, () => !!g.find(3)?.way) > 0, "runs on for ever");
+  const p = g.find(3);
+  assert.deepEqual([p.habit, p.haste, p.goal, p.sway < 1], [0, 1, -1, true]);
 });

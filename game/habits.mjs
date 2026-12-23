@@ -121,12 +121,11 @@ export function createHabits({ kinds, cols, rows, tile = 32, sights = [], seed =
     out.c = c; out.r = r;
     face(out, c + DX[roll(p, 5) % 8], r + DY[roll(p, 5) % 8]);
   }
-  // Corner k of n round the middle of their ground.
+  // Corner k of n round their ground: citizens.mjs takes them as near to it as the ground goes, to the ends of an alley too.
   function corner(p, k, n, out) {
-    const a = 2 * Math.PI * (k + 0.5) / n;
-    out.c = p.hc; out.r = p.hr;
-    along(p, p.hc, p.hr, Math.cos(a), Math.sin(a), Math.floor(p.range), out);
-    face(out, out.c + Math.round(2 * Math.cos(a)), out.r + Math.round(2 * Math.sin(a)));
+    const a = 2 * Math.PI * (k + 0.5) / n, x = Math.cos(a), y = Math.sin(a);
+    out.c = p.hc + Math.round(p.range * x); out.r = p.hr + Math.round(p.range * y);
+    face(out, out.c + 2 * x, out.r + 2 * y);
   }
   // The way to the nearest street, straight: 0, 2, 4 or 6, or -1.
   function street(c, r) {
@@ -188,6 +187,7 @@ export function createHabits({ kinds, cols, rows, tile = 32, sights = [], seed =
           for (let k = 0, d = roll(p, 4) % 8; k < 8; k++, d = (d + 1) % 8) if (off2(p, c + DX[d], r + DY[d]) <= p.range * p.range && at(c + DX[d], r + DY[d]) === WALK) { out.c = c + DX[d]; out.r = r + DY[d]; break; }
         }
       }
+      if (out.c >= 0) { out.c = Math.min(cols - 1, out.c); out.r = Math.max(0, Math.min(rows - 1, out.r)); } else if (p.real) out.c = 0; // the edge of the map
       out.looked = looked;
       return out;
     },

@@ -686,7 +686,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       p.goal = i;
       p.front = dirIndex(p.fx - p.x, p.fy - p.y);
     }
-    if (p.goal >= 0 && p.until < 0) { p.until = now + p.ms; p.late = 0; p.front = p.dir = dirIndex(p.fx - p.x, p.fy - p.y); }
+    if (p.goal >= 0 && p.until < 0) { p.until = now + p.ms; p.late = 0; p.front = p.dir = dirIndex(p.fx - p.x, p.fy - p.y); if (p.ms > 0) { p.wait = ASK_MS; p.jig = p.steps; return; } }
     if (p.goal >= 0 && (q || now < p.until)) return idle(p);
     if (!p.real && p.goal >= 0) { quit(p); return decide(p); }
     if (!unasked) return;
