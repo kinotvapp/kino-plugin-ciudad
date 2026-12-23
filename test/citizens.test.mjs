@@ -750,13 +750,13 @@ test("area beyond the map edge", () => {
 test("500 ms steps never enter a building", () => crowd(500, 120));
 test("16 ms dodges never cross a building", () => crowd(16, 3750));
 
-test("fight cells: three sides and one lying down, after the walking ones", () => {
+test("fight cells: five views and one lying down, after the walking ones", () => {
   assert.deepEqual(POSE, { NONE: 0, GUARD: 1, PUNCH: 2, HURT: 3, DOWN: 4, KICK: 5 });
-  const at = (pose) => [0, 1, 2, 3, 4, 5, 6, 7].map((dir) => cellOf({ look: 2, dir, phase: 3, pose }) - 628);
-  assert.deepEqual(at(POSE.GUARD), [0, 3, 3, 3, 6, 3, 3, 3]);
-  assert.deepEqual(at(POSE.PUNCH), [1, 4, 4, 4, 7, 4, 4, 4]);
-  assert.deepEqual(at(POSE.HURT), [2, 5, 5, 5, 8, 5, 5, 5]);
-  assert.deepEqual(at(POSE.DOWN), Array(8).fill(9));
+  const at = (pose) => [0, 1, 2, 3, 4, 5, 6, 7].map((dir) => cellOf({ look: 2, dir, phase: 3, pose }) - (608 + 2 * 16));
+  assert.deepEqual(at(POSE.GUARD), [0, 3, 6, 9, 12, 9, 6, 3]);
+  assert.deepEqual(at(POSE.PUNCH), [1, 4, 7, 10, 13, 10, 7, 4]);
+  assert.deepEqual(at(POSE.HURT), [2, 5, 8, 11, 14, 11, 8, 5]);
+  assert.deepEqual(at(POSE.DOWN), Array(8).fill(15));
   assert.equal(cellOf({ look: 2, dir: 6, phase: 1, pose: POSE.NONE }), 25);
   // The third step mirrors the walk seen from the front or the back, never a fight pose.
   for (const pose of [POSE.GUARD, POSE.PUNCH, POSE.HURT, POSE.DOWN]) {
