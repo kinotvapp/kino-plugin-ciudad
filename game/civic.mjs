@@ -75,8 +75,8 @@ export function civicScene(objects, atlas, { tile, floorH }) {
       const wall = atlas.houseWalls[x / tile % 2 ? 8 : 9], out = front === "s" ? y + h : y - 1;
       each(o, (i, j) => cells.set(key(i, j), { wall, trim: wall, roof: atlas.zinc, gable: true }));
       gables.push({ x0: x, y0: y, x1: x + w, y1: y + h, z: floors * floorH, h: ZINC_RISE, ridge: o.properties.ridge, roof: atlas.zinc, wall });
-      for (const at of [x + w / 4 - 4, x + w * 3 / 4 + 4]) box(at - GATE_W / 2, out, at + GATE_W / 2, out + 1, 0, GATE_H, atlas.garage);
-      box(x + w / 2 - 8, out, x + w / 2 + 8, out + 1, 0, 20, atlas.door);
+      for (const at of [x + w / 4 - 4, x + w * 3 / 4 + 4]) box(at - GATE_W / 2, out, at + GATE_W / 2, out + 1, 0, GATE_H, atlas.garageTop ?? atlas.garage, atlas.garage);
+      box(x + w / 2 - 8, out, x + w / 2 + 8, out + 1, 0, 20, atlas.doorTop ?? atlas.door, atlas.door);
       continue;
     }
     const helipad = part === "helipad", top = floors * floorH;
@@ -112,7 +112,7 @@ export function civicScene(objects, atlas, { tile, floorH }) {
     }
     if (part === "main") {
       const dy = front === "s" ? y + h : y - 1;
-      box(x + w / 2 - 8, dy, x + w / 2 + 8, dy + 1, 0, 20, atlas.door);
+      box(x + w / 2 - 8, dy, x + w / 2 + 8, dy + 1, 0, 20, atlas.doorTop ?? atlas.door, atlas.door);
       if (hotel) box(x + w / 2 - 40, front === "s" ? dy : dy - CANOPY, x + w / 2 + 40, front === "s" ? dy + CANOPY : dy, 8, 11, atlas.colonial.ink.red); // as low as a shop's awning
     }
   }

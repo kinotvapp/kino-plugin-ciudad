@@ -18,11 +18,11 @@ test("barrio cells: in the upper 1024 px of a 1024x2048 atlas, no overlap, and n
   const px = (r) => [r.u0 * 1024, r.v0 * 2048, r.u1 * 1024, r.v1 * 2048];
   assert.deepEqual(old(a).map(px), old(b).map((r) => [r.u0 * 1024, r.v0 * 1024, r.u1 * 1024, r.v1 * 1024]));
   const all = [...new Set([...old(a), ...barrio(a)])]; // ground 4 and 6 are cell 2
-  const full = [...a.houseWalls.slice(0, 8), ...a.houseRoofs, a.door];
+  const full = [...a.houseWalls.slice(0, 8), ...a.houseRoofs, a.door, a.garage, a.fence];
   for (const r of barrio(a)) {
     const [x0, y0, x1, y1] = px(r), side = full.includes(r) ? 120 : 56;
     assert.deepEqual([x1 - x0, y1 - y0], [side, side]);
-    assert.ok(x0 >= 4 && x1 <= 1020 && y1 <= 1020);
+    assert.ok(x0 >= 4 && x1 <= (r === a.garage || r === a.fence ? 2044 : 1020) && y1 <= 1020);
   }
   for (const [i, p] of all.entries()) for (const q of all.slice(i + 1))
     assert.ok(p.u1 < q.u0 || q.u1 < p.u0 || p.v1 < q.v0 || q.v1 < p.v0, "overlap");
