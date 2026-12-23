@@ -186,7 +186,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         const s = atlas.signLine(text), w = s.w * SHOWN, h = PLATE_H * SHOWN, y0 = y + HANG - (lines.length - i) * h;
         flat(x - w / 2, y0, x + w / 2, y0 + h, PLATE_Z, s.uv);
       });
-    } else if (type !== "pigeons" && Object.hasOwn(PROPS, type)) { // the pigeons are alive: pigeons.mjs
+    } else if (type !== "pigeons" && type !== "ball" && Object.hasOwn(PROPS, type)) { // those are alive: pigeons.mjs, football.mjs
       // The map knows four bushes: the place says which of the sheet's three rows of them, always the same one.
       const k = (p.variant ?? 0) + (type === "bush" ? 4 * (hash(x | 0, y | 0, 9) * 3 | 0) : 0);
       const d = PROPS[type], px = d.cells[k % d.cells.length], x0 = x - d.w / 2, y0 = y - d.h / 2;

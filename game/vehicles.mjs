@@ -3,6 +3,8 @@
 export const SHEET = { w: 1024, h: 1024, cols: 16, rows: 16 };
 // Pigeons, facing right: stand, step, peck, wings up, wings level, wings down.
 export const PIGEON = [{ u0: 0.750000, v0: 0.437500, u1: 0.781250, v1: 0.468750 }, { u0: 0.781250, v0: 0.437500, u1: 0.812500, v1: 0.468750 }, { u0: 0.812500, v0: 0.437500, u1: 0.843750, v1: 0.468750 }, { u0: 0.843750, v0: 0.437500, u1: 0.875000, v1: 0.468750 }, { u0: 0.875000, v0: 0.437500, u1: 0.906250, v1: 0.468750 }, { u0: 0.906250, v0: 0.437500, u1: 0.937500, v1: 0.468750 }];
+// The football, seen from above.
+export const BALL = { u0: 0.003906, v0: 0.003906, u1: 0.035156, v1: 0.035156 };
 // Signs over the heads, in sheet px (tools/ui/moods-sheet.png).
 export const MOODS = {
   sad: { x: 900, y: 4, w: 32, h: 38 },
