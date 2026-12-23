@@ -52,7 +52,7 @@ function sheet(shapes, margin, z, at) {
     for (let j = 0; j < n; j += size) for (let i = 0; i < n; i += size) {
       const four = [[i, j], [i + size, j], [i + size, j + size], [i, j + size]];
       if (four.every(([a, b]) => corners[b * (n + 1) + a][2] === 0)) continue;
-      const quad = four.map(([a, b]) => { const [u, v, alpha] = corners[b * (n + 1) + a]; return [c * TILE + a * STEP, r * TILE + b * STEP, z, u, v, 10 + alpha]; });
+      const quad = four.map(([a, b]) => { const [u, v, alpha] = corners[b * (n + 1) + a]; return [c * TILE + a * STEP, r * TILE + b * STEP, z, u, v, alpha]; });
       out.push({ x0: quad[0][0], y0: quad[0][1], x1: quad[2][0], y1: quad[2][1], z, soft: true, quad });
     }
   }
