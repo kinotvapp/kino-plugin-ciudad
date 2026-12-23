@@ -422,8 +422,8 @@
     },
     {
       "path": "game/sfx.mjs",
-      "bytes": 16011,
-      "sha256": "41e46c163125ebab603dc694fdf5b85a2971b70b14e3a1e5c9aab4b964b4c3e6"
+      "bytes": 16585,
+      "sha256": "df49a6be2e585787e49bdbc168cfb844e2caf7b9a392e1348564bb293498786f"
     },
     {
       "path": "game/shopping.mjs",
@@ -639,6 +639,11 @@
       "path": "game/vehicles.mjs",
       "bytes": 6378,
       "sha256": "b2b5dbe40af1aae871c2cdd1a189bc7cb663bcb8dd7655ed5a24bf98cc605cf1"
+    },
+    {
+      "path": "game/voice.mjs",
+      "bytes": 21379,
+      "sha256": "eb35e4486f961c9170fcc74e5537b092eb158a245a2e0630f238f7f4122f768d"
     },
     {
       "path": "game/walker.mjs",
