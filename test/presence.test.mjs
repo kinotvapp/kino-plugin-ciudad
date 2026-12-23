@@ -308,6 +308,8 @@ test("a bus that is early: they get out of it there and then, though the timetab
   slow = 200;
   b.x = l.there.x; b.next = l.there; b.doors = true; // before its time
   assert.ok(g.ms > g.days[1][3].from && g.ms < g.days[1][3].to - 15000);
+  g.run(200); // out of it, and their way not found yet
+  assert.ok(Math.abs(g.presence.where(1).x - l.there.x) < 200, `said to be at ${g.presence.where(1).x / 32}`);
   assert.ok(g.run(3000, () => g.people.length === 1) >= 0, "still inside");
   b.doors = false;
   assert.ok(g.run(30000, () => g.presence.where(1).stage.what === "work" || g.find(1)?.x > at(118).x) >= 0);

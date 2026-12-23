@@ -587,7 +587,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (r?.p) return { x: r.p.x, y: r.p.y, inside: false, stage: s };
       if (r?.on) return { x: r.on.x, y: r.on.y, inside: true, stage: s };
       if (r?.way && walks(s)) { ways.alongWay(r.way, r.way.length - left(r), spot); return { x: spot.x, y: spot.y, inside: s.inside, stage: s }; }
-      const k = s.start ? Math.min(1, (now - s.from) / (s.to - s.from)) : 1, from = s.start ?? s.place;
+      const k = s.start ? Math.max(0, Math.min(1, (now - s.from) / (s.to - s.from))) : 1, from = s.start ?? s.place;
       return { x: from.x + (s.place.x - from.x) * k, y: from.y + (s.place.y - from.y) * k, inside: s.inside, stage: s };
     },
     /** What they are at, in words, { es, en }; null while nobody knows. */
