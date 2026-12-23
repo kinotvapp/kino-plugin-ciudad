@@ -97,10 +97,10 @@ void main() {
     gl_FragColor = vec4(min(k.rgb * s, vec3(k.a)), k.a) * seen;
     return;
   }
-  if (vShade < 0.0) { // ground shadow: uv runs 0..1 over the quad, only the inscribed ellipse is painted
+  if (vShade < 0.0) { // ground shadow: uv runs 0..1 over the quad; dark in the middle, gone at the rim of the inscribed ellipse
     vec2 d = vUv - 0.5;
-    if (dot(d, d) > 0.25) discard;
-    gl_FragColor = vec4(0.0, 0.0, 0.0, -0.3 * vShade);
+    float in_ = max(0.0, 1.0 - 4.0 * dot(d, d));
+    gl_FragColor = vec4(0.0, 0.0, 0.0, -0.45 * vShade * in_);
     return;
   }
   vec4 c;
@@ -224,7 +224,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
 
   let gl = null, lost = false;
   let prog = null, vs = null, fs = null, uVP = null, uFaces = null, uGround = null, atlasTex = null, sheetTex = null, peopleTex = null, spriteVB = null, spriteIB = null;
-  let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1, heroLies = false, heroDeep = 0; // heroDeep: its last quad is depth tested
+  let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1, heroSoles = 0.93, heroLies = false, heroDeep = 0; // heroDeep: its last quad is depth tested
   let dyeTex = null, colourTex = null, dyeImg = null, colourData = null;
   let groundTex = null, groundImg = null, worn = true; // worn: the marks of wear are drawn too, not only the paint
   let night = null, nightFailed = false; // night: { prog, vs, fs, uVP, vb, tex, fb, w, h }
@@ -434,8 +434,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     peopleTex = texture(img, true, false);
     dyeing();
   }
-  function setHero(img, c, r) {
-    heroImg = img; heroCols = c; heroRows = r;
+  function setHero(img, c, r, soles = 0.93) {
+    heroImg = img; heroCols = c; heroRows = r; heroSoles = soles;
     if (!ready()) return;
     if (heroTex) gl.deleteTexture(heroTex);
     heroTex = texture(img, true);
@@ -587,10 +587,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     }
   }
   // The figure of quads i to j of the people's batch or the hero's, laid down from its feet: they are a little over the picture's foot, and the shadow starts behind them, as turning lowers one of them.
+  // How far down the picture the feet are is 0.93 of the people's, and of the hero's what setHero was told.
   function lay(batch, i, j = i) {
     if (!casters()) return;
-    const d = batch.data, p = i * SPRITE_FLOATS, q = j * SPRITE_FLOATS, foot = d[q + 13], size = foot - d[p + 1], x = (d[p] + d[p + 6]) / 2, y = foot - size * 0.11, u0 = d[p + 3], v0 = d[p + 4], u1 = d[p + 9], v1 = d[q + 16];
-    const o = casts.n++ * SPRITE_FLOATS, high = size * 0.93, under = v0 + (v1 - v0) * 0.93;
+    const d = batch.data, p = i * SPRITE_FLOATS, q = j * SPRITE_FLOATS, foot = d[q + 13], size = foot - d[p + 1], soles = batch === people ? 0.93 : heroSoles, x = (d[p] + d[p + 6]) / 2, y = foot - size * (1.04 - soles), u0 = d[p + 3], v0 = d[p + 4], u1 = d[p + 9], v1 = d[q + 16];
+    const o = casts.n++ * SPRITE_FLOATS, high = size * soles, under = v0 + (v1 - v0) * soles;
     const s = batch === people ? x - (d[q + 12] + d[q + 18]) / 2 : 0; // a swaying person's shadow keeps its feet; the hero's as it was
     corner(o, x - s, y, high, u0, v0, s - size / 2); corner(o + 6, x - s, y, high, u1, v0, s + size / 2); corner(o + 12, x - s, y, 0, u1, under, size / 2); corner(o + 18, x - s, y, 0, u0, under, -size / 2);
   }

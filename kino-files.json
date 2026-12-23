@@ -292,8 +292,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 51027,
-      "sha256": "e17580e0e59d32ff5653f9cde913c25f18896c24897b02381c23dfac8783c535"
+      "bytes": 51288,
+      "sha256": "0946406dcad65956fa4c721201662c0dfe167dfede233cb6771fc1655bea982e"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -332,8 +332,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 93277,
-      "sha256": "09e6885326cdc1c2a684a929668c8cd124d485a5043454a932a07bbde5bd073a"
+      "bytes": 93859,
+      "sha256": "f131e19fbd154c98d75f32dc7f232aff98a9adefa0e2e8120979bf21c7c373cb"
     },
     {
       "path": "game/memory.mjs",
@@ -557,8 +557,8 @@
     },
     {
       "path": "game/sprites/kino-dye.webp",
-      "bytes": 247792,
-      "sha256": "8b1291fc46d2fefebab900cc5dd06412ca104eb325f9f6e6e6eb89619a1f0070"
+      "bytes": 309570,
+      "sha256": "a58d8e6cce15d9ae10da9b0633d1f12b6b9b7f7546ec7b5f6c20f31c03fd8d8d"
     },
     {
       "path": "game/sprites/kino-moto-dye.webp",
@@ -567,8 +567,8 @@
     },
     {
       "path": "game/sprites/kino.webp",
-      "bytes": 524770,
-      "sha256": "6f60fb63e6b2e6b3df49f76a71579d5e4d3327ee4fdb81da1c959663a8e44b59"
+      "bytes": 639774,
+      "sha256": "80d7f9691f66d1c0b6bfd40c223b4cb7b2dd7b80fbdf19bd9128730073bed539"
     },
     {
       "path": "game/sprites/people-dye.webp",
@@ -652,8 +652,8 @@
     },
     {
       "path": "game/tailor.mjs",
-      "bytes": 5655,
-      "sha256": "09f82c550b92b61759880b72b78f220a51e355af71d626e9cdede57508b31bfa"
+      "bytes": 5766,
+      "sha256": "77885380194771f3736fc91215b5b3f3f1bc223ffbe2b607dba488d7e3c26329"
     },
     {
       "path": "game/taking.mjs",
