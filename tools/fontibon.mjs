@@ -161,7 +161,7 @@ export function fontibon(seed, tmj, tiles, { roads }, { mulberry32, object, int,
   for (const [sells, c, r] of [["arepas", 3, 17], ["ice-cream", 8, 17], ["coffee", 13, 17]]) if (!add("stall", (P.x + c) * 32 + 16, (P.y + r) * 32 + 10, open, SELLS[sells], [str("sells", sells), str("seller", "n")])) throw new Error(`fontibon(${seed}): no room for ${sells}`);
 
   for (const c of [west + 9, west + 19]) must("lamp", c, NORTH - 3, [TREES]); // by the warehouses' yards
-  for (const [c, r] of [[west + 7, TOP + 4], [west + 16, TOP + 4], [shops + 4, 181], [shops + 12, 181], [hotel + 11, 181], [east + 6, 181]]) cell("lamp", c, r, [TREES]); // over the streets behind
+  for (const [c, r] of [[west + 7, TOP + 4], [west + 16, TOP + 4], [shops + 4, 182], [shops + 12, 182], [hotel + 11, 182], [east + 6, 182]]) cell("lamp", c, r, [TREES]); // over the streets behind
   // names on the roofs, by the front, in flat letters: the sign atlas has hardly any room left
   for (const o of out.civic) { const hotel_ = o.type === "hotel", n = hotel_ ? 4 : 2; object(out.things, "board", o.x + o.width / 2, o.properties[2].value === "s" ? o.y + o.height - 40 : o.y + 40, 0, 0, [int("z", n * 32 + (hotel_ ? 1 : 7)), str("ink", hotel_ ? "red" : "blue")], { name: hotel_ ? "HOTEL" : o.name.replace(/^Depósito (El|La) /, "").toUpperCase(), point: true }); }
   // yards, then the lawns: big trees first
