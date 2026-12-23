@@ -13,11 +13,17 @@ const BUMP = 14, STARE_MS = 2000, STARE_STREET_MS = 600, CALM_MS = 3000; // in t
 // Hurt and their own blow are over before his next one lands (220 ms after the last), so whoever mashes meets a guard.
 const HURT_MS = 200, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
 const CHASE = 70, CHASE_AWAY = 55; // on guard; away: slower than he walks
-// Farther than LEAVE they drop their guard and go after him, until within STRIKE: faster than he walks, slower than he runs.
+// Their guard is up with him within STRIKE (to LEAVE, once up) and not going away. Else they go after him: faster than he
+// walks, slower than he runs, and no nearer than HEEL while he goes, from where they hit on the move.
 const LEAVE = 42, PURSUE = 80, PURSUE_RUN = 105, PACE_MS = 200; // PACE_MS: from one of those speeds to the other
-const CATCH_WAIT = 600; // caught up, their guard is up this long at least before they hit
-// What ends it: one pursuit this long, those of a whole fight this long, or held up this long in a row.
-const PURSUIT_MS = 8000, PURSUITS_MS = 25000, STUCK_MS = 3000;
+const HEEL = 22;
+// Going away: his way points this much (cos) or more from them, for LEAVING_MS: a tap of the stick drops nobody's guard.
+const AWAY_COS = 0.3, LEAVING_MS = 150;
+const REEL_MS = 300; // thrown back by a blow of theirs (main.js: 250), standing is not stopping
+const CATCH_WAIT = 600; // farther than LEAVE and reached again: this long at least before they hit
+// What ends it: this long after him without reaching him; this long in all the fight with him going away or ahead of them;
+// held up this long in a row.
+const PURSUIT_MS = 8000, PURSUITS_MS = 12000, STUCK_MS = 3000;
 const ON_GUARD = 60; // standing, he has his guard up only with them this near
 const STEP_SPEED = 240, STEP_MS = 150, CIRCLE_MS = 400; // his step to their side, at most; how long they try to get to his before hitting from where they are
 const JAB = 4, RECOIL = 3; // units a drawing is thrown forward by a blow of theirs (`jab` of ACTS: of his, whose fist reaches less), and back by being hit
@@ -49,8 +55,9 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   let act = NONE, actMs = 0, actDir = -1, target = null, targetId = -1, wanted = 0, sinceBlow = Infinity, inRow = 0, rush = 0;
   // The foe: how long their blow has lasted and whether it is still to land, the wait for the next one.
   let foe = null, foeId = -1, strikeMs = 0, toLand = false, nextStrike = 0, mercy = 0;
-  // Are they going after him, how fast, for how long this time and in all the fight, and for how long held up.
-  let pursuing = false, pace = PURSUE, pursuedMs = 0, pursuitsMs = 0, stuckMs = 0;
+  // Are they going after him and how fast; has he got farther than LEAVE; for how long he has been going away, they after him
+  // without reaching him, both in all the fight, and held up.
+  let pursuing = false, pace = PURSUE, outrun = false, awayMs = 0, pursuedMs = 0, pursuitsMs = 0, stuckMs = 0;
   let last = null, lastId = -1, barMs = 0; // the last one hurt
   let chaser = null; // who is coming for him
   let aimed = false, alive = true; // his blow is for the metal; he can be fought
@@ -240,7 +247,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
 
   function takeOn(p, wait) {
     foe = p; foeId = p.id; nextStrike = wait; fside = -(kside || 1);
-    pursuing = false; pursuitsMs = stuckMs = 0;
+    pursuing = outrun = false; awayMs = pursuedMs = pursuitsMs = stuckMs = 0;
   }
 
   function land({ type, damage, back }) {
@@ -271,8 +278,17 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   function fightBack(dt, kino) {
     const dx = kx - foe.x, dy = ky - foe.y, d = Math.hypot(dx, dy) || 1;
     foe.dir = facing(foe);
+    const v = Math.hypot(kino.vx, kino.vy), away = v > 0 && kino.vx * dx + kino.vy * dy > AWAY_COS * v * d;
+    if (away) awayMs += dt; else if (mercy <= MERCY_MS - REEL_MS) awayMs = 0; // mercy: from their last blow that hurt
+    if (d > LEAVE) outrun = true;
+    else if (outrun && d <= STRIKE) { outrun = false; nextStrike = Math.max(nextStrike, CATCH_WAIT); }
+    const was = pursuing;
+    pursuing = outrun || awayMs >= LEAVING_MS;
+    if (pursuing && !was) pace = PURSUE;
+    if (d <= STRIKE) pursuedMs = 0; else if (pursuing) pursuedMs += dt;
+    if (pursuing || away) pursuitsMs += dt;
     if (foe.pose === PUNCH) {
-      if (strikeMs >= STRIKE_MS) foe.pose = GUARD;
+      if (strikeMs >= STRIKE_MS) foe.pose = pursuing ? NONE : GUARD;
       if (!toLand || strikeMs < STRIKE_LANDS) return;
       toLand = false;
       if (d > REACH || mercy > 0 || !hitKino(STRIKE_DAMAGE)) return;
@@ -281,16 +297,14 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       act = HURT; actMs = 0; actDir = dirIndex(-dx, -dy); target = null; aimed = false; closing = -1;
       return;
     }
-    if (d >= PARTED) return letGo(foe);
-    if (!pursuing && d > LEAVE) {
-      pursuing = true; pace = PURSUE; pursuedMs = 0;
-    } else if (pursuing && d <= STRIKE) {
-      pursuing = false; nextStrike = Math.max(nextStrike, CATCH_WAIT);
-      stand(foe);
-    }
+    if (d >= PARTED || (pursuing && pursuedMs >= PURSUIT_MS) || ((pursuing || away) && pursuitsMs >= PURSUITS_MS)) return letGo(foe);
     foe.pose = pursuing ? NONE : GUARD; // hurt or down on the way, wait() leaves them on guard
-    const side = aim(kx, ky, foe.x, foe.y, fside, citizens.inStreet(kino), STRIKE); // from farther they come, street or not
-    if (!pursuing && nextStrike <= 0 && (placed(dx, dy) || (d <= STRIKE && (!side || nextStrike <= -CIRCLE_MS)))) return strike();
+    if (!pursuing) stand(foe);
+    const heels = pursuing && awayMs > 0;
+    let side = 0;
+    if (heels) { spot.x = kx; spot.y = ky; }
+    else side = aim(kx, ky, foe.x, foe.y, fside, citizens.inStreet(kino), STRIKE); // from farther they come, street or not
+    if (nextStrike <= 0 && (pursuing ? d <= STRIKE : placed(dx, dy) || (d <= STRIKE && (!side || nextStrike <= -CIRCLE_MS)))) return strike();
     if (side) {
       fside = side;
       const off = (foe.x - kx) * side;
@@ -302,17 +316,16 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       pace += Math.max(-most, Math.min(most, (kino.running ? PURSUE_RUN : PURSUE) - pace));
     }
     const speed = pursuing ? pace : kino.vx * dx + kino.vy * dy > 0 ? CHASE_AWAY : CHASE;
-    const { x, y } = foe, far = Math.hypot(spot.x - x, spot.y - y), go = Math.min(speed * dt / 1000, far);
+    const { x, y } = foe, far = Math.hypot(spot.x - x, spot.y - y), go = Math.min(speed * dt / 1000, far, heels ? Math.max(0, d - HEEL) : Infinity);
     if (go > 0) citizens.move(foe, (spot.x - x) / far * go, (spot.y - y) / far * go, true);
     const came = Math.hypot(foe.x - x, foe.y - y);
     if (pursuing) {
       if (came > 0) foe.dir = dirIndex(foe.x - x, foe.y - y);
       walked(foe, came, dt);
-      pursuedMs += dt; pursuitsMs += dt;
     }
     // Something in between that they can only slide along.
     stuckMs = d <= STRIKE || came > go / 2 ? 0 : stuckMs + dt;
-    if (stuckMs >= STUCK_MS || (pursuing && (pursuedMs >= PURSUIT_MS || pursuitsMs >= PURSUITS_MS))) letGo(foe);
+    if (stuckMs >= STUCK_MS) letGo(foe);
   }
 
   // Who is angry with him, has the energy and sees him goes after him, half of the times they meet; one at a time, while he fights nobody.
