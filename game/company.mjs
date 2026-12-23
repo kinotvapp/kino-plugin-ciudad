@@ -19,7 +19,7 @@ const STILL_MS = 12000; // nobody on the screen has talked for so long: one goes
 const HEARD = 160, FEWEST = 4, SPREAD = 6; // u from Kino, of a couple on their way; syllables a turn, 4 to 9
 const TURN_MIN = 300, TURN_MORE = 901, PAUSE = 1000, PAUSE_MORE = 2001, REST = 6000, REST_LONGER = 4001, EVERY = 6; // ms between turns; of a couple on their way, one turn in EVERY followed by a rest
 const PHRASE_IN = 3, BUBBLE_MS = 5000, SHOWN_MS = 1800;
-const PASSING = 40, GREET_MS = 5000, NOD_MS = 500, ANSWER_MS = 600;
+const PASSING = 40, GREET_MS = 12000, NOD_MS = 500, ANSWER_MS = 600;
 const WITNESS = 130, QUIET_MS = 15000, SOONEST = 300, LATEST = 1900; // u; without another blow so long, the next one is another fight; ms after it
 const TOP = 6; // the highest a bubble goes: its hop stays on screen
 const BUSY = new Set([HABIT.LAPS, HABIT.DANCE]);

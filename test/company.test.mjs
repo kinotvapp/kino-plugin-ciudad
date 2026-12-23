@@ -211,7 +211,7 @@ test("a greeting: who passes turns for half a second without stopping, with the 
   }
 });
 
-test("greetings: on the screen, to anybody, and one every 5 s in all", () => {
+test("greetings: on the screen, to anybody, and one every 12 s in all", () => {
   const pass = (more, kino) => { const g = town({ spare: () => 0, ...more }); if (kino) g.kino = kino; g.walk(5, 10, 15, 1, [24, 15]); g.walk(8, 20, 14, -1, [5, 14]); g.run(15000); return g.log.length; };
   assert.ok(pass({}) > 0);
   assert.ok(pass({ knows: () => false }) > 0);
@@ -219,7 +219,7 @@ test("greetings: on the screen, to anybody, and one every 5 s in all", () => {
   const g = town({ spare: () => 0 }), first = [];
   for (let k = 0; k < 4; k++) { g.walk(5 + 2 * k, 6 + 2 * k, 15, 1, [28, 15]); g.walk(6 + 2 * k, 23 - 2 * k, 14, -1, [1, 14]); }
   g.run(30000, () => { for (const [t] of g.log.splice(0)) if (!first.length || t - first.at(-1) > 1500) first.push(t); });
-  assert.ok(first.length >= 2 && first.every((t, i) => !i || t - first[i - 1] >= 5000), `${first}`);
+  assert.ok(first.length >= 2 && first.every((t, i) => !i || t - first[i - 1] >= 12000), `${first}`);
 });
 
 test("talk of the town: one of those looking says so within 2 s, once a fight; nobody who is far, behind a wall or taken", () => {

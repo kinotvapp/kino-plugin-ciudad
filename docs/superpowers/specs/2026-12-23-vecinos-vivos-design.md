@@ -32,7 +32,7 @@ A **habit** says what somebody who stays does next: go to a spot, for how long t
 ## Stage 2: with others
 - **Chats:** two who stay at the same place, or neighbours who meet on the way (one meeting in four, if neither is late), stand face to face in neighbouring cells 10 to 30 s and talk by turns: the murmur of `voice.mjs`, now and
   then a bubble with a phrase of the hour, the weather or the place. At most one bubble every 8 s and one chat heard at once.
-- **Greetings:** who passes somebody they know (`neighbours`, spouse, workmates) near Kino turns to them for a moment: "¡Buenas!", without stopping. At most one every 6 s.
+- **Greetings:** who passes somebody they know (`neighbours`, spouse, workmates) near Kino turns to them for a moment: "¡Buenas!", without stopping. At most one every 12 s.
 - **Circles:** dancers, players and those who watch them stand round a middle, not anywhere.
 - **Talk of the town:** those near a fight, a crash or a goal look, and one of them says so.
 - Never during a talk with Kino, the police box or a film; nobody says anything about Kino's looks, nor swears.
