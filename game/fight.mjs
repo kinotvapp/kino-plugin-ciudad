@@ -3,6 +3,7 @@
 // People belong to citizens.mjs: here they are held, posed, pushed and let go. Times in ms, distances in units.
 import { DOORWAY, POSE, hash, random } from "./citizens.mjs";
 import { carOverlaps, hitDamage, knockback } from "./hit.mjs";
+import { GAP, placed, sideOf, spotBeside, thrust } from "./stance.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN, KICK } = POSE;
@@ -11,7 +12,9 @@ const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4
 const BUMP = 14, STARE_MS = 2000, STARE_STREET_MS = 600, CALM_MS = 3000; // in the street cars come; calm: not bumped again
 // Hurt and their own blow are over before his next one lands (220 ms after the last), so whoever mashes meets a guard.
 const HURT_MS = 200, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
-const CHASE = 70, CHASE_AWAY = 55, CLOSE = 24; // away: slower than he walks
+const CHASE = 70, CHASE_AWAY = 55; // away: slower than he walks
+const STEP_SPEED = 240, STEP_MS = 150, CIRCLE_MS = 400; // his step to their side, at most; how long they try to get to his before hitting from where they are
+const JAB = 4, RECOIL = 3; // units a drawing is thrown forward by a blow, and back by being hit
 const STRIKE = 30, STRIKE_MS = 180, STRIKE_LANDS = 120, STRIKE_DAMAGE = 9, STRIKE_GAP = 1300, STRIKE_SPREAD = 601;
 const MERCY_MS = 1000; // one blow of theirs at most hurts him in this long, counters included; cars are not theirs
 // % of the blows on their guard they stop: when he takes EASY_MS from one to the next, and when he rushes them (RUSH_MS or less).
@@ -42,6 +45,9 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   let last = null, lastId = -1, barMs = 0; // the last one hurt
   let chaser = null; // who is coming for him
   let aimed = false, alive = true; // his blow is for the metal; he can be fought
+  // His step to their side before the blow: how long it has taken, -1 when he takes none, and how far he still was.
+  let closing = -1, before = 0, kside = 0, fside = 0; // the side of the other one each last took
+  const step = { vx: 0, vy: 0 }, spot = { x: 0, y: 0 };
   const box = { x: 0, y: 0, w: 8, h: 8 };
 
   function emit(type, x, y, dx, dy) {
@@ -168,6 +174,32 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   }
 
   // He faces whom he hits, else his foe, else the way he already faces since his last blow, else where he was going.
+  // Leaves in `spot` where whoever is at (ax, ay) goes to fight who is at (x, y): beside them, the side `last` when in doubt, or the other
+  // one; with no room on either, GAP away on the straight line, or where they are if nearer. Returns the side, 0 without one.
+  function aim(x, y, ax, ay, last, street) {
+    let side = sideOf(ax - x, last);
+    for (let i = 0; i < 2; i++, side = -side) {
+      spotBeside(x, y, ay - y, side, spot);
+      if (citizens.standable(spot.x, spot.y, street)) return side;
+    }
+    const k = Math.min(1, GAP / (Math.hypot(ax - x, ay - y) || 1));
+    spot.x = x + (ax - x) * k; spot.y = y + (ay - y) * k;
+    return 0;
+  }
+
+  // The step ends on arrival, when its time is up, against a wall or if he walks off; then the blow begins.
+  function closeIn(dt, kino) {
+    const p = target;
+    if (p.id !== targetId || p.pose === DOWN || Math.hypot(p.x - kx, p.y - ky) > AWAY) { act = NONE; target = null; closing = -1; return; }
+    actDir = dirIndex(p.x - kx, p.y - ky);
+    kside = aim(p.x, p.y, kx, ky, kside, citizens.inStreet(kino)) || kside;
+    const dx = spot.x - kx, dy = spot.y - ky, left = Math.hypot(dx, dy);
+    if (left <= 1 || closing >= STEP_MS || left >= before || (closing > 0 && (kino.vx !== 0 || kino.vy !== 0))) { closing = -1; return; }
+    const v = dt > 0 ? Math.min(left, STEP_SPEED * Math.min(dt, STEP_MS - closing) / 1000) / left * 1000 / dt : 0;
+    step.vx = dx * v; step.vy = dy * v;
+    closing += dt; before = left;
+  }
+
   function start(kino) {
     rush = Math.min(1, Math.max(0, (EASY_MS - sinceBlow) / (EASY_MS - RUSH_MS)));
     inRow = sinceBlow <= ROW_MS ? inRow + 1 : 1;
@@ -178,9 +210,12 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     targetId = target ? target.id : -1;
     const at = target ?? (foe?.pose === DOWN ? null : foe);
     actDir = at ? dirIndex(at.x - kx, at.y - ky) : dir >= 0 ? dir : kino.dir ?? -1;
-    const spot = target ? null : metal?.near(kx, ky, actDir);
-    aimed = !!spot;
-    if (spot) actDir = dirIndex(spot.x - kx, spot.y - ky);
+    const point = target ? null : metal?.near(kx, ky, actDir);
+    aimed = !!point;
+    if (point) actDir = dirIndex(point.x - kx, point.y - ky);
+    closing = target && !placed(target.x - kx, target.y - ky) ? 0 : -1;
+    before = Infinity;
+    if (closing === 0 && target === foe) kside = -fside; // the one they leave him
     emit("swing", kx, ky, 0, 0);
   }
 
@@ -192,7 +227,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     return p === foe && p.pose === GUARD && p.energy - damage > limit && random(dice) % 100 < easy + rush * (rushed - easy);
   }
 
-  function takeOn(p, wait) { foe = p; foeId = p.id; nextStrike = wait; followMs = followed = 0; }
+  function takeOn(p, wait) { foe = p; foeId = p.id; nextStrike = wait; followMs = followed = 0; fside = -(kside || 1); }
 
   function land({ type, damage, back }) {
     const p = target, dx = p.x - kx, dy = p.y - ky, d = Math.hypot(dx, dy) || 1;
@@ -227,16 +262,22 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       if (d > REACH || mercy > 0 || !hitKino(STRIKE_DAMAGE)) return;
       mercy = MERCY_MS;
       emit("hurt", kx, ky, dx / d, dy / d);
-      act = HURT; actMs = 0; actDir = dirIndex(-dx, -dy); target = null; aimed = false;
+      act = HURT; actMs = 0; actDir = dirIndex(-dx, -dy); target = null; aimed = false; closing = -1;
       return;
     }
-    if (d <= STRIKE && nextStrike <= 0) return strike();
+    const side = aim(kx, ky, foe.x, foe.y, fside, citizens.inStreet(kino));
+    if (nextStrike <= 0 && (placed(dx, dy) || (d <= STRIKE && (!side || nextStrike <= -CIRCLE_MS)))) return strike();
+    if (side) {
+      fside = side;
+      const off = (foe.x - kx) * side;
+      if (off >= 12 && off < GAP) spot.x = foe.x; // a little near: no reason to step back
+    }
     const speed = kino.vx * dx + kino.vy * dy > 0 ? CHASE_AWAY : CHASE;
-    const { x, y } = foe, step = Math.min(speed * dt / 1000, d - CLOSE);
-    if (step > 0) citizens.move(foe, dx / d * step, dy / d * step, true);
+    const { x, y } = foe, far = Math.hypot(spot.x - x, spot.y - y), go = Math.min(speed * dt / 1000, far);
+    if (go > 0) citizens.move(foe, (spot.x - x) / far * go, (spot.y - y) / far * go, true);
     const came = Math.hypot(foe.x - x, foe.y - y);
     // Too far behind, or something in between that they can only slide along: their patience is for the whole fight.
-    if (d <= AWAY && (d <= STRIKE || came > step / 2)) return;
+    if (d <= AWAY && (d <= STRIKE || came > go / 2)) return;
     followMs += dt; followed += came;
     if (followMs >= FOLLOW_MS || followed >= FOLLOW) letGo(foe);
   }
@@ -282,16 +323,31 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
 
   function reset() {
     if (foe && foe.pose !== DOWN) letGo(foe); // who is down stays down their time
-    foe = target = null; aimed = false;
+    foe = target = null; aimed = false; closing = -1;
+    step.vx = step.vy = 0;
     callOff();
     act = pose = NONE; dir = -1;
     wanted = 0;
+  }
+
+  // How far a person's drawing is thrown, while they hit or are hit.
+  function jabOf(p) {
+    if (p.pose === PUNCH) return p === foe ? JAB * thrust(strikeMs, STRIKE_LANDS, STRIKE_MS) : 0;
+    const s = p.pose === HURT && citizens.held(p) ? states.get(p) : null;
+    return s && s.hold > 0 ? -RECOIL * Math.min(1, s.hold / HURT_MS) : 0;
   }
 
   const bar = () => foe ?? (barMs > 0 && last.id === lastId ? last : null);
 
   return {
     events, reset,
+    /** u/s: how he must be moved after this update, while he steps to their side. */
+    step,
+    /** Units his drawing is thrown towards `dir`; negative when hit. */
+    get jab() {
+      if (act === HURT) return -RECOIL * Math.max(0, 1 - actMs / ACTS[HURT].ms);
+      return act === NONE || closing >= 0 ? 0 : JAB * thrust(actMs, ACTS[act].lands, ACTS[act].ms);
+    },
     get count() { return count; },
     get pose() { return pose; },
     /** 0 to 7, or -1 for wherever he walks. */
@@ -316,10 +372,11 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     /** cars: all that can run somebody over; wheel: the one Kino drives, or null. Events of that: "over". */
     update(dt, kino, cars = NO_CARS, wheel = null) {
       count = 0;
+      step.vx = step.vy = 0;
       kx = kino.x; ky = kino.y;
       const standing = kino.vx === 0 && kino.vy === 0;
       if (!standing) dir = -1;
-      actMs += dt; sinceBlow += dt; strikeMs += dt; nextStrike -= dt; barMs -= dt; mercy -= dt;
+      actMs = closing >= 0 ? 0 : actMs + dt; sinceBlow += dt; strikeMs += dt; nextStrike -= dt; barMs -= dt; mercy -= dt;
       if (foe && (foe.id !== foeId || !citizens.held(foe))) foe = null; // recycled
       alive = kino.alive;
       if (!alive) reset();
@@ -331,10 +388,12 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       // Theirs before his next one starts: a blow that has just begun would be cancelled, and still make the one after it a rushed one.
       if (foe && (foe.pose === GUARD || foe.pose === PUNCH)) fightBack(dt, kino);
       if (wanted > 0) { if (act === NONE) start(kino); else wanted -= dt; }
+      if (closing >= 0) closeIn(dt, kino);
       if (chaser) chase();
       if (!standing && !kino.running && !foe && act === NONE) bump(kino);
-      pose = act !== NONE ? act : foe && standing ? GUARD : NONE;
+      pose = closing >= 0 ? GUARD : act !== NONE ? act : foe && standing ? GUARD : NONE;
       dir = act !== NONE ? actDir : pose === GUARD ? dirIndex(foe.x - kx, foe.y - ky) : dir;
+      for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); p.jab = jabOf(p); }
     },
   };
 }
