@@ -1,8 +1,10 @@
-"""Compose game/sprites/ground.png: the textures of the asphalt, the slabs and the grass, their relief baked in.
+"""Compose game/sprites/ground.png (asphalt, slabs, grass, the plaza's setts) and game/sprites/roofs.png.
 
-Reads tools/ground/{asphalt,slabs,grass}.jpg and their -normal.jpg (owner art, 1024x1024, 4x4 map cells each).
-One 256 px block each (the fourth is empty), of 4x4 cells of 64 px: 56 px of art and a 4 px gutter that goes on with
+Reads tools/ground/{asphalt,slabs,grass,plaza}.jpg, the first three with their -normal.jpg (relief, baked in), and
+{teja,cobble,court,concrete,zinc}.jpg (owner art, 1024x1024; the ground's cover 4x4 map cells each).
+ground.png: one 256 px block each, of 4x4 cells of 64 px: 56 px of art and a 4 px gutter that goes on with
 the neighbouring art, round the edges of the texture too, so cells join and mipmaps do not bleed.
+roofs.png: one tiling piece per painted atlas cell, at the size city-art.mjs copies it (PHOTOS there).
 Usage: python tools/cut_ground.py [--check]
 """
 import sys
@@ -14,22 +16,46 @@ from cut_cars import png_bytes
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "tools" / "ground"
 GROUND_PNG = ROOT / "game" / "sprites" / "ground.png"
+ROOFS_PNG = ROOT / "game" / "sprites" / "roofs.png"
 CELL, GUT = 64, 4
 INNER = CELL - 2 * GUT
 SIDE = 4 * INNER  # the whole texture, shrunk
 SUN = np.array([-1.0, 1.0, 1.4]) / np.linalg.norm([-1.0, 1.0, 1.4])  # x right, y up: from the upper left
 LUMA = np.array([0.299, 0.587, 0.114])
 # name: relief (most it lights or darkens), sigma of the unevenness taken out, mean colour, contrast, soft limit of
-# the bright and dark spots, seamless by blending, source px the sample is shifted
+# the bright and dark spots, seamless by blending, source px the sample is shifted, how much of the colour variation stays
 TEXTURES = [
     # the photo is greenish: grey, a little cool, nearly the painted #3a3d42
-    ("asphalt", 0.07, 48, (60, 62, 66), 1.2, 14, True, 0.0),
+    ("asphalt", 0.07, 48, (60, 62, 66), 1.2, 14, True, 0.0, 0.0),
     # the joint's walls are thinner than a pixel of the result: 0.3 here is about +-12 % of light there
     # its joints are on the wrap already, centred: shifted half a target pixel each falls on one pixel, not on two
-    ("slabs", 0.3, 96, (169, 167, 160), 0.9, 80, False, -1024 / SIDE / 2),
-    ("grass", 0.07, 14, (77, 118, 62), 0.75, 16, True, 0.0),
+    ("slabs", 0.3, 96, (169, 167, 160), 0.9, 80, False, -1024 / SIDE / 2, 1.0),
+    ("grass", 0.07, 14, (77, 118, 62), 0.75, 16, True, 0.0, 1.0),
+    # grey-green and purple in the photo: a light warm stone, lighter than the pavements; 12 courses, 3 a cell
+    ("plaza", 0.0, 96, (191, 184, 168), 0.6, 80, False, 0.0, 0.35),
 ]
-
+# The pieces of roofs.png, left to right (the order of PHOTOS in city-art.mjs): photo, the (x, y, w, h) taken from it,
+# side in the atlas, mean colour, contrast, sigma (crop px) of the unevenness taken out, cross-faded to wrap.
+TEJA = ("teja", (84, 98, 511, 512))  # 8 columns and 6 courses; this crop wraps as it is
+COBBLE = ("cobble", (114, 22, 512, 512))  # about 6 stones across; wraps as it is
+TURF = ("court", (320, 300, 384, 384))
+CONCRETE = ("concrete", (0, 440, 512, 512))  # large stains: taken out hard, or they would show cell after cell
+ZINC = ("zinc", (285, 530, 202, 202))  # 8 ridges, between two sheets' joints; wraps as it is
+PIECES = [
+    (*TEJA, 120, (182, 88, 66), 0.75, 96, False),  # the barrio's roofs: red, brown, ochre
+    (*TEJA, 120, (146, 100, 72), 0.75, 96, False),
+    (*TEJA, 120, (192, 142, 82), 0.75, 96, False),
+    # lightened and quiet: it repeats every cell, and La Candelaria's streets stay apart from asphalt
+    (*COBBLE, 120, (172, 162, 144), 0.5, 96, False),
+    (*TEJA, 56, (170, 100, 70), 0.75, 96, False),  # the colonial roofs
+    (*TURF, 56, (58, 128, 98), 0.4, 16, True),  # the court: bluer and more even than the park's grass
+    (*CONCRETE, 120, (179, 176, 168), 0.8, 24, True),  # cement paving
+    (*CONCRETE, 120, (143, 140, 133), 0.8, 24, True),  # the bare slab of an unfinished floor
+    (*CONCRETE, 120, (164, 162, 156), 0.8, 24, True),  # a cement wall
+    (*CONCRETE, 56, (232, 234, 230), 0.5, 24, True),  # the public buildings' white roof
+    (*ZINC, 120, (158, 168, 174), 0.6, 48, False),  # the barrio's zinc
+    (*ZINC, 120, (126, 132, 122), 0.6, 48, False),  # the metal sheet roof, greener
+]
 
 def relief(name, strength):
     """The brightness a normal map gives under SUN, against flat ground."""
@@ -61,22 +87,45 @@ def seamless(a, band=160):
     return a
 
 
-def texture(name, strength, sigma, colour, contrast, limit, blend, shift):
+def shrink(a, side, box=None, shift=0.0):
+    """The (x, y, w, h) of a (all of it by default), which wraps, at side x side."""
+    pad = 64
+    wide = np.pad(a, ((pad, pad), (pad, pad), (0, 0)), "wrap").astype(np.float32)
+    x, y, w, h = box or (0, 0, a.shape[1], a.shape[0])
+    x, y = x + pad + shift, y + pad + shift
+    return np.stack([np.asarray(Image.fromarray(wide[..., i]).resize((side, side), Image.BOX, box=(x, y, x + w, y + h)), float) for i in range(3)], 2)
+
+
+def piece(name, box, side, colour, contrast, sigma, blend):
+    """side x side x 4: the photo's own variation, quieter by the contrast, around the colour."""
+    x, y, w, h = box
+    a = np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float)[y:y + h, x:x + w]
+    if blend:
+        a = seamless(a, min(w, h) // 6)
+    lum = a @ LUMA
+    a = a - (low(lum, sigma) - lum.mean())[..., None]  # it repeats every cell: no patch brighter than another
+    small = shrink(a, side)
+    mean = small.mean((0, 1))
+    out = np.full((side, side, 4), 255, np.uint8)
+    out[..., :3] = np.clip(np.rint(np.array(colour) * (1 + contrast * (small / mean - 1))), 0, 255)
+    return out
+
+
+def texture(name, strength, sigma, colour, contrast, limit, blend, shift, hues):
     """SIDE x SIDE x 3, tiling."""
-    a = np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float) * relief(name, strength)[..., None]
+    a = np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float)
+    if strength:
+        a *= relief(name, strength)[..., None]
     lum = a @ LUMA
     a -= (low(lum, sigma) - lum.mean())[..., None]  # no patch brighter than another: it would show every 4 cells
     if blend:  # the grain ones: nor may the grain be coarser in one part than in another
         mean = a.mean((0, 1))
         spread = np.sqrt(low((a @ LUMA - mean @ LUMA) ** 2, sigma))
         a = seamless(mean + (a - mean) * (spread.mean() / spread)[..., None])
-    pad = 64
-    wide = np.pad(a, ((pad, pad), (pad, pad), (0, 0)), "wrap").astype(np.float32)
-    box = (pad + shift, pad + shift, pad + shift + a.shape[1], pad + shift + a.shape[0])
-    small = np.stack([np.asarray(Image.fromarray(wide[..., i]).resize((SIDE, SIDE), Image.BOX, box=box), float) for i in range(3)], 2)
+    small = shrink(a, SIDE, shift=shift)
     d = small - small.mean((0, 1))
-    if name == "asphalt":
-        d = (d @ LUMA)[..., None] * np.ones(3)
+    grey = (d @ LUMA)[..., None]
+    d = grey + hues * (d - grey)
     dl = d @ LUMA
     d += (limit * np.tanh(dl / limit) - dl)[..., None]  # dry spots, holes, stray stones
     return np.clip(np.rint(np.array(colour) + contrast * d), 0, 255).astype(np.uint8)
@@ -92,18 +141,23 @@ def build():
                 x = block * 4 * CELL + i * CELL
                 out[j * CELL:(j + 1) * CELL, x:x + CELL, :3] = a[np.ix_(rows, cols)]
                 out[j * CELL:(j + 1) * CELL, x:x + CELL, 3] = 255
-    return png_bytes(out)
+    roofs = np.zeros((max(p[2] for p in PIECES), sum(p[2] for p in PIECES), 4), np.uint8)
+    x = 0
+    for spec in PIECES:
+        roofs[:spec[2], x:x + spec[2]] = piece(*spec)
+        x += spec[2]
+    return {GROUND_PNG: png_bytes(out), ROOFS_PNG: png_bytes(roofs)}
 
 
 def main():
-    data = build()
-    if "--check" in sys.argv[1:]:
-        if not GROUND_PNG.exists() or GROUND_PNG.read_bytes() != data:
-            sys.exit(f"{GROUND_PNG.name} is stale: run python tools/cut_ground.py")
-        print("ground.png up to date")
-        return
-    GROUND_PNG.write_bytes(data)
-    print(f"wrote {GROUND_PNG} ({len(data)} bytes)")
+    for path, data in build().items():
+        if "--check" in sys.argv[1:]:
+            if not path.exists() or path.read_bytes() != data:
+                sys.exit(f"{path.name} is stale: run python tools/cut_ground.py")
+            print(f"{path.name} up to date")
+        else:
+            path.write_bytes(data)
+            print(f"wrote {path} ({len(data)} bytes)")
 
 
 if __name__ == "__main__":
