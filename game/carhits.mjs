@@ -1,7 +1,7 @@
 // Kino's blows on cars, and the driver who gets out (no DOM, no GL). Cars belong to traffic.mjs (halt, resume, remove) and people to
 // citizens.mjs: a driver is held here, under a name, only while they walk up to him, wait for their turn or walk back to the car; whoever
 // else has them (fight.mjs, a brawl, the police, the floor) is waited for. Times in ms, distances in units.
-import { KIND } from "./citizens.mjs";
+import { KIND, stand, walked } from "./citizens.mjs";
 import { limitOf } from "./fight.mjs";
 import { fades, jam, tooLong } from "./standing.mjs";
 import { dirIndex } from "./walker.mjs";
@@ -184,12 +184,12 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   }
 
   // Up to `most` units towards the point q, no nearer than `stop`.
-  function walk(p, q, most, stop = 0) {
-    const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), step = Math.min(most * (p.dazed > 0 ? DAZED : 1), d - stop), { x, y } = p;
-    if (step <= 0) { p.phase = 0; return; }
+  function walk(p, q, dt, stop = 0) {
+    const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), step = Math.min(PACE * dt / 1000 * (p.dazed > 0 ? DAZED : 1), d - stop), { x, y } = p;
+    if (step <= 0) return;
     citizens.move(p, dx / d * step, dy / d * step, true);
     p.dir = dirIndex(dx, dy);
-    p.clock += Math.hypot(p.x - x, p.y - y) / 8; p.phase = Math.floor(p.clock) % 4;
+    walked(p, Math.hypot(p.x - x, p.y - y), dt);
   }
 
   // How many steps from every cell around to the car's door, over sidewalk and street.
@@ -271,13 +271,13 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   function goAfter(r, dt, fight) {
     const { p } = r;
     if (!mine(p) && !takes(r)) return;
-    p.dir = dirIndex(kx - p.x, ky - p.y); p.phase = 0;
+    p.dir = dirIndex(kx - p.x, ky - p.y);
     if (fight.foe) return;
     if ((r.back += dt) > KEEN_MS) { r.fought = true; return; }
     aim.x = kx; aim.y = ky;
     const to = round(p, { x: kx, y: ky }, r.car);
     if (to.x === kx && to.y === ky && dist(p, to) <= NEAR && clear(p, to) && fight.provoke(p)) { r.fought = true; r.back = 0; return; }
-    walk(p, to, PACE * dt / 1000, to.x === kx && to.y === ky ? CLOSE : 0);
+    walk(p, to, dt, to.x === kx && to.y === ky ? CLOSE : 0);
   }
 
   function outside(r, dt, kino, view, fight) {
@@ -295,13 +295,12 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
       const waits = (kino.alive || kino.wheel) && !far && r.ms < OUT_MS && !(p.dazed > 0);
       if (waits && onRoad(p.x, p.y)) { if (mine(p)) citizens.release(p); return; } // off the street first
       if (!mine(p) && !takes(r)) return;
-      if (waits) { p.dir = dirIndex(kx - p.x, ky - p.y); p.phase = 0; return; } // watching him from where they ran to
+      if (waits) { p.dir = dirIndex(kx - p.x, ky - p.y); stand(p); return; } // watching him from where they ran to
       r.state = BACK; r.back = 0;
       wayBack(r);
     }
     if (broken(r)) return giveUp(r);
     if (!mine(p) && !takes(r)) return;
-    p.phase = 0;
     r.back += dt;
     const at = doorOf(r, true), seen = inView(p, view) || inView(car, view);
     if (at && dist(p, at) <= AT_DOOR) return getIn(r);
@@ -309,7 +308,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     if (at && dist(p, at) <= 3 * tile && clear(p, at)) round(p, at, car);
     else if (!onward(r, p)) return getIn(r);
     if (onRoad(aim.x, aim.y) && !onRoad(p.x, p.y) && threat(aim.x, aim.y, car)) return; // they look before they step down
-    walk(p, aim, PACE * dt / 1000);
+    walk(p, aim, dt);
   }
 
   function step(r, dt, kino, view, fight) {

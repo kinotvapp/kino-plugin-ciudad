@@ -76,7 +76,7 @@ test("at most MAX_LIGHTS, the nearest, and the last ones fade out instead of pop
 test("cars: a cone ahead and red behind; the police blinks blue and red; parked in the pool, nothing", () => {
   const night = createLights([], PROPS);
   const [tail, head] = frame(night, 21, { cars: [carAt(0, 0)] }).lights;
-  assert.ok(head.cone === 1 && head.x > 48 && head.y === 0 && head.angle === Math.PI / 2);
+  assert.ok(head.cone === 2 && head.x > 48 && head.y === 0 && head.angle === Math.PI / 2);
   assert.ok(head.x - head.h / 2 < 24, "starts on the bonnet");
   assert.ok(tail.x === -24 && tail.r > 5 * tail.g);
   assert.equal(frame(night, 21, { cars: [carAt(0, 0, { placed: false })] }).lights.length, 0);

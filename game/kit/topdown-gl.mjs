@@ -16,7 +16,13 @@ import { visibleShadows } from "./td-shadow.mjs";
 // Camera z ~675..1066 and roofs up to 8 floors (256): a tight depth range keeps 16-bit phone depth buffers precise.
 const NEAR = 300, FAR = 1400;
 export const CLIP = { NEAR, FAR };
-const MAX_SPRITES = 192, MAX_PEOPLE = 64, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_LIGHTS = 128, MAX_CASTS = 160, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
+// A person in parts is three quads of the people's batch, and three of the casts'.
+const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
+// The batches are drawn with one list of indices, long enough for the longest.
+const MAX_QUADS = Math.max(MAX_SPRITES, MAX_PEOPLE, MAX_SHADOWS, MAX_LIGHTS, MAX_CASTS);
+// How much nearer the eye each layer of a person in parts is than the one under it: they are on one plane, and where the
+// people write depth (with ghosts) an equal depth would not pass. Some three steps of a 16-bit buffer at the far end.
+const LAYER_LIFT = 0.15;
 const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 4; // the light map is 1/MAP_SCALE of the canvas each way
 const DYE_ROWS = 128; // of the people's colour table, four colours a row
 
@@ -168,7 +174,7 @@ uniform mat4 uVP;
 varying vec3 vUv;
 varying vec3 vColor;
 void main() { vUv = aUv; vColor = aColor; gl_Position = uVP * vec4(aPos, 1.0); }`;
-// uv.z: 0 a round pool, 1 a cone that leaves the v = 1 edge and widens towards v = 0.
+// uv.z: 0 a round pool, 1 a cone that leaves the v = 1 edge and widens towards v = 0, 2 a car's beam: such a cone without an edge.
 const LIGHT_FRAG = `precision mediump float;
 varying vec3 vUv;
 varying vec3 vColor;
@@ -177,10 +183,15 @@ void main() {
   float pool = max(0.0, 1.0 - dot(p, p));
   float side = p.x / mix(1.0, 0.3, vUv.y);
   float cone = max(0.0, 1.0 - side * side) * vUv.y * smoothstep(0.0, 0.06, 1.0 - vUv.y);
-  gl_FragColor = vec4(vColor * mix(pool * pool, cone, vUv.z), 1.0);
+  if (vUv.z > 1.5) {
+    float far = 1.0 - vUv.y, wide = p.x / mix(0.42, 1.0, far);
+    float soft = max(0.0, 1.0 - wide * wide);
+    cone = soft * soft * vUv.y * vUv.y * smoothstep(0.0, 0.16, far);
+  }
+  gl_FragColor = vec4(vColor * mix(pool * pool, cone, min(vUv.z, 1.0)), 1.0);
 }`;
 
-/** Returns { available, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero,
+/** Returns { available, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero,
  *  ghost, shadow, puff, cast, sun, windows, wear, ambient, light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
@@ -203,8 +214,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const ghosts = makeBatch(MAX_GHOSTS, hero.offset + hero.data.byteLength);
   const casts = makeBatch(MAX_CASTS, ghosts.offset + ghosts.data.byteLength); // cars, then people, then the hero
   const lights = makeBatch(MAX_LIGHTS, 0, 4 * LIGHT_FLOATS); // in a buffer of its own
-  const spriteIdx = new Uint16Array(MAX_SPRITES * 6);
-  for (let i = 0, q = 0; i < MAX_SPRITES; i++, q += 4) spriteIdx.set([q, q + 1, q + 2, q, q + 2, q + 3], i * 6);
+  // Of each quad of the people's batch that is a part: the middle of its figure's square, the y of its feet and its size; size
+  // 0: the quad is the whole square.
+  const figures = new Float32Array(MAX_PEOPLE * 3);
+  const spriteIdx = new Uint16Array(MAX_QUADS * 6);
+  for (let i = 0, q = 0; i < MAX_QUADS; i++, q += 4) spriteIdx.set([q, q + 1, q + 2, q, q + 2, q + 3], i * 6);
   const vis = [], dark = [], sky = [1, 1, 1], faces = new Float32Array(FACES);
   let shiftX = 0, shiftY = 1, strength = 0, still = true, moving = true, lit = 0, shades = [];
 
@@ -225,7 +239,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, ambient, light, draw, destroy };
+  const out = { available: false, stats, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, ambient, light, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -484,8 +498,22 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   function person(x, y, z, size, col, row, mirror = false, lean = 0, dye = 0) {
     if (split < 0) split = sprites.n;
     const h = size / 2, left = col / peopleCols, right = (col + 1) / peopleCols;
+    if (people.n < people.max) figures[people.n * 3 + 2] = 0;
     face(people, x - h, x + h, y - h, y + h, z + lean, z,
       mirror ? right : left, row / peopleRows, mirror ? left : right, (row + 1) / peopleRows, -16 - dye);
+  }
+  // One layer of a person drawn in parts, in the same batch and on the same plane as person()'s square of that size and lean:
+  // (sx, sy, sw, sh) is its rect in setPeople's img, (dx, dy) its top left in the cell the square is, all in the img's px.
+  // mirror swaps u only (dx says where it lands); layer: 0 for the first of a person's, 1 for the next, up and on.
+  function part(x, y, z, size, sx, sy, sw, sh, dx, dy, mirror = false, lean = 0, dye = 0, layer = 0) {
+    if (split < 0) split = sprites.n;
+    if (people.n >= people.max || !peopleImg) return;
+    const cell = peopleImg.width / peopleCols, k = size / cell, left = x - size / 2 + dx * k, top = y - size / 2 + dy * k;
+    const u0 = sx / peopleImg.width, u1 = (sx + sw) / peopleImg.width, v0 = sy / peopleImg.height, v1 = (sy + sh) / peopleImg.height;
+    const o = people.n * 3, up = z + layer * LAYER_LIFT;
+    figures[o] = x; figures[o + 1] = y + size / 2; figures[o + 2] = size;
+    face(people, left, left + sw * k, top, top + sh * k, up + lean * (1 - dy / cell), up + lean * (1 - (dy + sh) / cell),
+      mirror ? u1 : u0, v0, mirror ? u0 : u1, v1, -16 - dye);
   }
   // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him,
   // but for what is south of the ground line `cut`: that stands as the people do, behind what the depth buffer holds, and
@@ -555,6 +583,18 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const d = batch.data, p = i * SPRITE_FLOATS, q = j * SPRITE_FLOATS, foot = d[q + 13], size = foot - d[p + 1], x = (d[p] + d[p + 6]) / 2, y = foot - size * 0.11, u0 = d[p + 3], v0 = d[p + 4], u1 = d[p + 9], v1 = d[q + 16];
     const o = casts.n++ * SPRITE_FLOATS, high = size * 0.93, under = v0 + (v1 - v0) * 0.93;
     corner(o, x, y, high, u0, v0, -size / 2); corner(o + 6, x, y, high, u1, v0, size / 2); corner(o + 12, x, y, 0, u1, under, size / 2); corner(o + 18, x, y, 0, u0, under, -size / 2);
+  }
+  // The shadow of quad i of the people's batch when it is a part: as lay(), but of its square's figure, each row of the part
+  // at its height over the feet, and nothing below them. One on another, the layers cast one shape: the casts write depth.
+  function layPart(i) {
+    if (!casters()) return;
+    const d = people.data, p = i * SPRITE_FLOATS, size = figures[i * 3 + 2], cx = figures[i * 3], foot = figures[i * 3 + 1], top = foot - size;
+    const t0 = (d[p + 1] - top) / size, t1 = (d[p + 13] - top) / size;
+    if (t0 >= 0.93) return;
+    const end = Math.min(t1, 0.93), u0 = d[p + 3], v0 = d[p + 4], u1 = d[p + 9], v1 = v0 + (d[p + 16] - v0) * (end - t0) / (t1 - t0);
+    const y = foot - size * 0.11, x0 = d[p] - cx, x1 = d[p + 6] - cx, high = size * (0.93 - t0), low = size * (0.93 - end);
+    const o = casts.n++ * SPRITE_FLOATS;
+    corner(o, cx, y, high, u0, v0, x0); corner(o + 6, cx, y, high, u1, v0, x1); corner(o + 12, cx, y, low, u1, v1, x1); corner(o + 18, cx, y, low, u0, v1, x0);
   }
   /** The hour's colour, kept until the next call; white with no light queued is day. */
   function ambient(r, g, b) { sky[0] = r; sky[1] = g; sky[2] = b; }
@@ -695,7 +735,10 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (strength <= 0 || casting === false) return false;
     const n = still ? visibleShadows(shades, rect, shiftX, shiftY, dark) : 0;
     casts.n = moving ? nCars : 0;
-    if (moving && peopleTex) for (let i = 0; i < nPeople; i++) if (people.data[i * SPRITE_FLOATS + 2] !== people.data[i * SPRITE_FLOATS + 14]) lay(people, i);
+    if (moving && peopleTex) for (let i = 0; i < nPeople; i++) {
+      if (people.data[i * SPRITE_FLOATS + 2] === people.data[i * SPRITE_FLOATS + 14]) continue; // lies, or swims
+      if (figures[i * 3 + 2]) layPart(i); else lay(people, i);
+    }
     const folk = casts.n;
     if (moving && nHero && heroTex && !heroLies) lay(hero, 0, nHero - 1);
     const all = casts.n;
