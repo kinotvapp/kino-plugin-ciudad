@@ -211,15 +211,18 @@ test("a greeting: who passes turns for half a second without stopping, with the 
   }
 });
 
-test("greetings: on the screen, to anybody, and one every 12 s in all", () => {
-  const pass = (more, kino) => { const g = town({ spare: () => 0, ...more }); if (kino) g.kino = kino; g.walk(5, 10, 15, 1, [24, 15]); g.walk(8, 20, 14, -1, [5, 14]); g.run(15000); return g.log.length; };
-  assert.ok(pass({}) > 0);
-  assert.ok(pass({ knows: () => false }) > 0);
+test("greetings: on the screen, those they know rather than strangers, and one every 40 s in all", () => {
+  const pass = (more) => { let n = 0; for (let seed = 1; seed <= 40; seed++) { const g = town({ seed, spare: () => 0, ...more }); g.walk(5, 10, 15, 1, [24, 15]); g.walk(8, 20, 14, -1, [5, 14]); g.run(8000); if (g.log.length) n++; } return n; };
+  const known = pass({}), strangers = pass({ knows: () => false });
+  assert.ok(strangers > 0 && strangers * 1.5 < known, `${strangers} strangers, ${known} they know`);
   assert.deepEqual([pass({ visible: () => false }), pass({ fit: () => false })], [0, 0]);
   const g = town({ spare: () => 0 }), first = [];
-  for (let k = 0; k < 4; k++) { g.walk(5 + 2 * k, 6 + 2 * k, 15, 1, [28, 15]); g.walk(6 + 2 * k, 23 - 2 * k, 14, -1, [1, 14]); }
-  g.run(30000, () => { for (const [t] of g.log.splice(0)) if (!first.length || t - first.at(-1) > 1500) first.push(t); });
-  assert.ok(first.length >= 2 && first.every((t, i) => !i || t - first[i - 1] >= 12000), `${first}`);
+  for (let k = 0; k < 10; k++) {
+    for (let j = 0; j < 2; j++) { g.walk(100 + 10 * k + 2 * j, 6 + 2 * j, 15, 1, [28, 15]); g.walk(101 + 10 * k + 2 * j, 23 - 2 * j, 14, -1, [1, 14]); }
+    g.run(20000, () => { for (const [t, , , as] of g.log.splice(0)) if (as === "greet" && (!first.length || t - first.at(-1) > 1500)) first.push(t); });
+    for (let i = 0; i < g.citizens.count; i++) g.citizens.leave(g.citizens.at(i));
+  }
+  assert.ok(first.length >= 3 && first.every((t, i) => !i || t - first[i - 1] >= 40000), `${first}`);
 });
 
 test("talk of the town: one of those looking says so within 2 s, once a fight; nobody who is far, behind a wall or taken", () => {

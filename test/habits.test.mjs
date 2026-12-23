@@ -38,8 +38,8 @@ const between = (list, from, to) => list.every((v) => v >= from && v <= to);
 test("each stage has its habit", () => {
   const of = (what, key, kind = "home") => { const h = habitOf({ what, key, place: { kind } }); return [h.habit, h.range, h.haste]; };
   assert.deepEqual(of("goal", "walk", "park"), [TOUR, 14, 1]);
-  assert.deepEqual(of("like", "running", "park"), [LAPS, 9, 2]);
-  assert.deepEqual(of("like", "cycling", "lake"), [LAPS, 9, 3]);
+  assert.deepEqual(of("like", "running", "park"), [LAPS, 9, 1.7]);
+  assert.deepEqual(of("like", "cycling", "lake"), [TOUR, 14, 1]); // there is no bicycle to draw
   assert.deepEqual([of("near", "dog"), of("near", "stroll")], [[WALKIES, 10, 1], [WALKIES, 10, 1]]);
   for (const [what, kind] of [["stop", "stop"], ["bus", "station"], ["queue", "banco"], ["goal", "stall"]]) assert.equal(of(what, undefined, kind)[0], WAIT, what);
   assert.equal(of("work", undefined, "stall")[0], POST);
@@ -108,9 +108,21 @@ test("laps: 6 to 10 waypoints round the ground, at twice or three times their pa
   }
 });
 
+test("nobody breaks into a run: who goes for one, or is stopped on the way, sets off walking", () => {
+  const g = ground(30), p = g.put(3, LAPS, 15, 15, 9, { haste: 3 });
+  for (let k = 0; k < 2; k++) {
+    let ran = -1, ms = 0;
+    g.run(6000, () => { ms += 20; if (p.run && ran < 0) ran = ms; });
+    assert.ok(ran > 700, `runs after ${ran} ms`);
+    g.citizens.hold(p); g.run(400); g.citizens.release(p);
+    assert.equal(p.run, false);
+  }
+});
+
 test("laps on their feet: as fast as said, their legs by the ground they cover", () => {
   for (const haste of [1, 2, 3]) {
     const g = ground(30), p = g.put(3, LAPS, 15, 15, 9, { haste });
+    g.run(5000); // up to speed
     let x = p.x, y = p.y, far = 0, ms = 0, clock = p.clock;
     g.run(12000, () => { const d = Math.hypot(p.x - x, p.y - y); if (p.move === 1 && d) { far += d; ms += 20; } x = p.x; y = p.y; });
     const v = far / ms * 1000, steps = (p.clock - clock) / ms * 1000;

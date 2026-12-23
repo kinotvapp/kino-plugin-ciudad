@@ -87,8 +87,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 84005,
-      "sha256": "0d618a6b2674ed6c56932bf039db0bfc75b092765cc6594ecfadac3bf2e90610"
+      "bytes": 84254,
+      "sha256": "3bd3a8827cf4b4247947e13dd9dfede059227ea1b9673eece9f620ceb2d97b2d"
     },
     {
       "path": "game/city-art.mjs",
@@ -117,8 +117,8 @@
     },
     {
       "path": "game/company.mjs",
-      "bytes": 20706,
-      "sha256": "80a1d42201975de23e8156ca118dc474a5a26bef9d2f624dcb5f666ac0beebba"
+      "bytes": 20862,
+      "sha256": "fe982393df58195fbccebacaffb470bc01ac4e1edc13e309d249a19a1db64850"
     },
     {
       "path": "game/crossing.mjs",
@@ -182,8 +182,8 @@
     },
     {
       "path": "game/habits.mjs",
-      "bytes": 15414,
-      "sha256": "a58738a7666dc85bef71bb2311485bbd9f995963fcb3e6f37cd6b4f782759650"
+      "bytes": 15405,
+      "sha256": "0bfd13b30c70f3492cc192d86f2510ecdc02d312add0b8d383559014d22eccaa"
     },
     {
       "path": "game/hawkers.mjs",
@@ -412,8 +412,8 @@
     },
     {
       "path": "game/presence.mjs",
-      "bytes": 40514,
-      "sha256": "437e5da7a47cc9bc7d357001b02795eaf6f1b08a8feb96d7054c1a2cdf571b0b"
+      "bytes": 40496,
+      "sha256": "a8c77f05a0d7bb81a652c86ea26ebb5a5d3866cc7ca632dee5203d69609c7177"
     },
     {
       "path": "game/prices.mjs",

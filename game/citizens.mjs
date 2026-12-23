@@ -59,12 +59,13 @@ export const STILL_MS = 150; // without moving that long, they stand: less would
 const RUN_CADENCE = 1.7, TOP_CLOCK = RUN_CADENCE * 40 * 4 / CYCLE; // a second
 const RUN_ON = 75, RUN_OFF = 65, RUN_CYCLE = 50, RUN_MS = 500; // units a second, units a second, units of ground, ms
 const SPEED_MS = 200; // their speed is smoothed over this long
-export function stand(p) { p.phase = 0; p.gait = -1; p.speed = 0; p.run = false; }
+const WARM_MS = 3000; // who goes for a run sets off walking, and is at full speed after so long without a stop
+export function stand(p) { p.phase = 0; p.gait = -1; p.speed = 0; p.run = false; p.warm = 0; }
 /** p has walked `ground` units on their own feet in dtMs: not for who is pushed or thrown, who do not step. Whoever does
  *  not call it for STILL_MS of citizens' updates stands. */
 export function walked(p, ground, dtMs) {
   if (!(ground > 0)) return;
-  p.still = 0;
+  p.still = 0; p.warm = Math.min(WARM_MS, (p.warm ?? 0) + dtMs);
   const speed = p.speed ?? 0;
   if (dtMs > 0) p.speed = speed + (ground * 1000 / dtMs - speed) * Math.min(1, dtMs / SPEED_MS);
   p.run = p.speed > (p.run ? RUN_OFF : RUN_ON);
@@ -144,7 +145,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     alarm: 0, react: 0, calm: 0, leapt: false, // ms since they saw his car come at them, and until they jump; ms until they can take fright of it again
     scared: 0, fromX: 0, fromY: 0, wary: 0, cool: 0, glare: 0, by: null, out: 0, dazed: 0, after: 0,
     real: false, way: null, there: false, lost: false, roam: 0, along: 0, alongDir: 0, range: 0, hc: 0, hr: 0, rest: 0, mate: null, mateId: -1, leads: false, refused: -1, haste: 1, alone: 0, still: 0, leaving: false, gone: false,
-    habit: 0, wish: 0, brisk: 1, span: 0, room: 0, mid: -1, same: 0, nth: 0, leg: -1, turn: 0, last: -1, last2: -1, aside: 0, due: -1, sway: 0, speed: 0, run: false,
+    habit: 0, wish: 0, brisk: 1, span: 0, room: 0, mid: -1, same: 0, nth: 0, leg: -1, turn: 0, last: -1, last2: -1, aside: 0, due: -1, sway: 0, speed: 0, run: false, warm: 0,
     goal: -1, trail: new Int32Array(TRAIL), k: 0, n: 0, until: -1, ms: 0, fx: 0, fy: 0, front: 0, late: 0, miss: 0, more: 0, heed: -1, steps: false, jig: false,
     chat: null, past: -1, nod: 0, nodAt: null, heading: 0 })); // scared: ms left of running away from (fromX, fromY); stuck: ms behind somebody; pass: stepping past them
   // By mood (manner(id)): ms left of walking away from (fromX, fromY), until they mind Kino again, and of looking at him. by: who holds them, if they said so.
@@ -1015,7 +1016,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     if (p.move === IDLE) { if (p.jig) dance(p, dtMs); return; }
     const dodging = p.move === DODGING, sad = feels?.startsWith("sad");
     const slow = p.dazed > 0 ? DAZED_PACE : sad ? SAD_PACE : 1, crossing = slow < 1 && (kindAt(p.x, p.y) === CROSS || kindAt(p.tx, p.ty) === CROSS); // over the street nobody dawdles
-    const own = p.way || (p.habit && !driven(p)) ? p.pace * p.haste : p.pace, { mate } = p;
+    const own = p.way || (p.habit && !driven(p)) ? p.pace * (p.habit === HABIT.LAPS ? 1 + (p.haste - 1) * p.warm / WARM_MS : p.haste) : p.pace, { mate } = p;
     const pace = mate && mate.id === p.mateId ? Math.min(own, mate.pace * mate.haste) * (!p.leads && p.way && (mate.x - p.x) ** 2 + (mate.y - p.y) ** 2 > 48 * 48 ? 1.3 : 1) : own;
     const reach = (dodging ? (p.jump ? 220 : 90) : p.scared > 0 ? FLEE_SPEED : p.after > 0 ? AFTER_PACE : crossing ? pace : pace * slow) * dtMs / 1000;
     const dx = p.tx - p.x, dy = p.ty - p.y, left = Math.hypot(dx, dy);

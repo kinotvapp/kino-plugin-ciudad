@@ -10,7 +10,7 @@ const { TOUR, LAPS, WALKIES, WAIT, POST, BEAT, PORCH, DANCE, GAME } = HABIT;
 // range: how far they go at least, in cells; 0: as far as presence.mjs says. haste: times their walking pace, while they go.
 const does = (habit, range = 0, haste = 1) => Object.freeze({ habit, range, haste });
 const ABOUT = does(TOUR, 14), AT_WORK = does(BEAT), IN_THE_OPEN = does(BEAT, 7), WAITS = does(WAIT), SELLS = does(POST), DOOR = does(PORCH), PLAYS = does(GAME), PETS = does(WALKIES, 10);
-const BY_KEY = new Map(Object.entries({ running: does(LAPS, 9, 2), cycling: does(LAPS, 9, 3), dog: PETS, stroll: PETS, dancing: does(DANCE), chess: PLAYS, parques: PLAYS, tejo: PLAYS, game: PLAYS, match: PLAYS,
+const BY_KEY = new Map(Object.entries({ running: does(LAPS, 9, 1.7), cycling: ABOUT, dog: PETS, stroll: PETS, dancing: does(DANCE), chess: PLAYS, parques: PLAYS, tejo: PLAYS, game: PLAYS, match: PLAYS,
   football: does(BEAT, 0, 2), sweep: AT_WORK, front: SELLS, kids: ABOUT })); // who plays football runs from one end of the court to the other
 const OPEN = new Set(["park", "plaza", "court", "lake", "jetty", "gym", "playground"]);
 
