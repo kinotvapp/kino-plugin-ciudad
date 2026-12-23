@@ -24,7 +24,7 @@ const newContext = () => {
 
 // Same shape as createSfx, silent: a device without Web Audio still plays the game.
 const silent = () => {
-  const api = { buffers: {}, muted: false, voices: 0, unlock() {}, diagState: () => ({ ctx: "none", sr: 0, bank: "ok", buffers: 0, voices: 0, started: 0, amb: "none", muted: false }), play() {}, stopAll() {}, engine() {}, ambience() {}, ambienceLevel() {}, setMuted(v) { api.muted = !!v; return Promise.resolve(); } };
+  const api = { buffers: {}, muted: false, voices: 0, unlock() {}, diagState: () => ({ ctx: "none", sr: 0, bank: "ok", buffers: 0, voices: 0, started: 0, amb: "none", muted: false }), play() {}, playSamples() {}, stopAll() {}, engine() {}, ambience() {}, ambienceLevel() {}, setMuted(v) { api.muted = !!v; return Promise.resolve(); } };
   api.ready = Promise.resolve(api);
   return api;
 };
@@ -93,38 +93,47 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
   };
   const voices = [];
   const drop = (v) => { const k = voices.indexOf(v); if (k >= 0) voices.splice(k, 1); };
+  // babble: the people's voices, which give their place before any other sound
+  const start = (b, o, babble) => {
+    if (bank.muted || focusLost) return;
+    ac.resume?.();
+    if (voices.length >= maxVoices) { // drop the quietest; the oldest among equals
+      let q = voices[0];
+      for (const v of voices) if (v.babble !== q.babble ? v.babble : v.gain < q.gain) q = v;
+      if (babble && !q.babble) return;
+      drop(q); // a 10 ms fade, not a dry stop (click)
+      try { const e = ac.currentTime; q.g.gain.setValueAtTime(q.g.gain.value, e); q.g.gain.linearRampToValueAtTime(0, e + 0.01); q.src.stop(e + 0.01); } catch { /* already ended */ }
+    }
+    const { pan0 = 0, pan1 = pan0, gain = 1, rate0 = 1, rate1 = rate0, delay = 0 } = o;
+    const t = ac.currentTime + delay, src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = b; src.playbackRate.value = rate0;
+    if (rate1 !== rate0) { src.playbackRate.setValueAtTime(rate0, t); src.playbackRate.linearRampToValueAtTime(rate1, t + b.duration * 2 / (rate0 + rate1)); }
+    g.gain.value = gain;
+    const pan = ac.createStereoPanner?.(); // old WebViews lack it: play unpanned
+    if (pan) {
+      pan.pan.value = pan0;
+      if (pan1 !== pan0) { pan.pan.setValueAtTime(pan0, t); pan.pan.linearRampToValueAtTime(pan1, t + b.duration); }
+      src.connect(pan); pan.connect(g);
+    } else src.connect(g);
+    g.connect(bank.sfx || ac.destination);
+    const v = { src, gain, g, babble };
+    src.onended = () => { drop(v); g.disconnect(); };
+    voices.push(v);
+    src.start(delay ? t : 0);
+    diag.started++;
+  };
   const api = {
     bank, buffers: bank.buffers,
     get muted() { return bank.muted; },
     get voices() { return voices.length; },
-    /** o: { pan0, pan1 (pan swept over the clip), gain, rate0, rate1 (playback rate ramped over the clip) }. */
-    play(name, o = FLAT) {
-      const b = bank.buffers[name];
-      if (bank.muted || focusLost || !b) return;
-      ac.resume?.();
-      if (voices.length >= maxVoices) { // drop the quietest; the oldest among equals
-        let q = voices[0];
-        for (const v of voices) if (v.gain < q.gain) q = v;
-        drop(q); // a 10 ms fade, not a dry stop (click)
-        try { const e = ac.currentTime; q.g.gain.setValueAtTime(q.g.gain.value, e); q.g.gain.linearRampToValueAtTime(0, e + 0.01); q.src.stop(e + 0.01); } catch { /* already ended */ }
-      }
-      const t = ac.currentTime, src = ac.createBufferSource(), g = ac.createGain();
-      const { pan0 = 0, pan1 = pan0, gain = 1, rate0 = 1, rate1 = rate0 } = o;
-      src.buffer = b; src.playbackRate.value = rate0;
-      if (rate1 !== rate0) { src.playbackRate.setValueAtTime(rate0, t); src.playbackRate.linearRampToValueAtTime(rate1, t + b.duration * 2 / (rate0 + rate1)); }
-      g.gain.value = gain;
-      const pan = ac.createStereoPanner?.(); // old WebViews lack it: play unpanned
-      if (pan) {
-        pan.pan.value = pan0;
-        if (pan1 !== pan0) { pan.pan.setValueAtTime(pan0, t); pan.pan.linearRampToValueAtTime(pan1, t + b.duration); }
-        src.connect(pan); pan.connect(g);
-      } else src.connect(g);
-      g.connect(bank.sfx || ac.destination);
-      const v = { src, gain, g };
-      src.onended = () => { drop(v); g.disconnect(); };
-      voices.push(v);
-      src.start(0);
-      diag.started++;
+    /** o: { pan0, pan1 (pan swept over the clip), gain, rate0, rate1 (playback rate ramped over the clip), delay (s until it starts) }. */
+    play(name, o = FLAT) { const b = bank.buffers[name]; if (b) start(b, o, false); },
+    /** Samples made on the spot (22.05 kHz mono; copied), as play(): the people's babble (voice.mjs), which gives way to every other sound. */
+    playSamples(d, o = FLAT) {
+      if (bank.muted || focusLost) return;
+      const b = ac.createBuffer(1, d.length, SR);
+      b.getChannelData(0).set(d);
+      start(b, o, true);
     },
     /** A real touch: resume the context and start the ambience if it should play. Again after a focus loss, else a no-op. */
     unlock() {
