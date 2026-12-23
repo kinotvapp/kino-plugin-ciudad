@@ -14,9 +14,11 @@ of alpha, so a decoder that premultiplies loses nothing).
     out. Art: tools/citizens/real/police-man.png and police-woman.png (the same 7x5), already in uniform: only their skin
     is dyed. The flag, the words, the crest and the cap badges the drawings came with were painted out of the files: the
     police here is of no real force.
-  Dogs and cats, from 224: eleven cells a coat (PETS in looks.mjs), ready in people.png, their dye empty. Art:
-    tools/props/dog-sheet.png and cat-sheet.png (4x3: stand, step, other step, sit x front, right side, back): a golden
-    dog and an orange and white cat, recoloured by coat. The sitting back view is left out.
+  Dogs and cats, from 224: seventeen cells a coat (PETS and PET_POSES in looks.mjs), ready in people.png, their dye empty.
+    Art: tools/props/dog-walk.png and cat-walk.png (4x4 on a green screen, seen from above: eight side frames facing right,
+    four front, four back) for walking and standing (a standing animal is one of its walking frames); dog-sheet.png and
+    cat-sheet.png (the older 4x3 sheets) for sitting, front and side, their tone matched to the walking art. A golden dog and
+    an orange cat, recoloured by coat.
 Art: tools/citizens/real/<person>.png (7x5: stand, step, other step, guard, punch, hurt, down x s, se, e, ne, n), with the
 shirt or dress green, the trousers, skirt or shorts blue and the hair, moustache or cap red. Hair under a cap is dark.
 
@@ -63,8 +65,17 @@ PERSONS = {  # sheet -> (sex, outfit, head): what is seen
 # Photographed skin at the six tones of SKIN, which are drawing colours: too yellow and too pale on a photo.
 SKIN_PHOTO = [(217, 177, 156), (202, 157, 130), (184, 134, 103), (153, 106, 78), (116, 78, 58), (82, 55, 43)]
 PET_ART = {"dog": ROOT / "tools" / "props" / "dog-sheet.png", "cat": ROOT / "tools" / "props" / "cat-sheet.png"}
-PET_HEIGHT = {"dog": 84, "cat": 70}  # px of the standing front figure in its cell; a taller dog does not fit sideways
-PET_FIGURES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)  # the sitting back view (11) is left out: the side one serves
+PET_WALK = {kind: ROOT / "tools" / "props" / f"{kind}-walk.png" for kind in PET_ART}
+PET_HEIGHT = {"dog": 84, "cat": 70}  # px of the old sheet's standing front figure: the scale of the sitting cells
+PET_LENGTH = {"dog": 96, "cat": 78}  # px of the walking side view, nose to tail: the scale of all the walking views
+# The cycle of each view as (row, column) of the walking sheet, side, front, back. The side rows hold much the same half of
+# a gait twice; in this order both near paws go forward and come back without a jump. The fifth drawing (legs under the
+# body) opens the cycle and is the standing one; the first, a paw in the air, is left out.
+CYCLES = (((1, 0), (0, 1), (0, 2), (0, 3), (1, 3), (1, 2), (1, 1)), ((2, 0), (2, 1), (2, 2), (2, 3)),
+          ((3, 0), (3, 1), (3, 2), (3, 3)))
+STANDS = (0, 1, 1)  # the standing frame of each view's cycle: legs under the body
+SIT_FIGURES = (3, 7)  # of the old sheets: sitting, front and side
+PET_CELLS = sum(map(len, CYCLES)) + len(SIT_FIGURES)
 PET_FEET = FEET  # the people's feet line
 # coat key (identity-data.mjs) -> None (as drawn) or (fur, marks), each a (dark, light) pair the fur's lightness runs along
 PET_COATS = {
@@ -78,20 +89,27 @@ PET_COATS = {
 }
 WHITE_STAYS = ("grey", "spotted")  # coats on which the cat's white chest and paws stay white
 # Spots of the spotted coats, a view each (front, side, back): (x, y, rx, ry) in the box of its standing figure. One place
-# in the cell for all the frames of a view, so they do not swim as the legs move.
+# in the cell for all the frames of a view, on the body rather than the legs, so they do not swim as the legs move.
 SPOTS = {
-    "dog": (((.3, .1, .2, .14), (.72, .5, .2, .13), (.3, .7, .14, .1)),
-            ((.87, .1, .1, .14), (.4, .4, .17, .18), (.08, .55, .1, .14), (.66, .7, .07, .1)),
-            ((.3, .1, .2, .12), (.68, .42, .26, .15), (.25, .66, .2, .11))),
-    "cat": (((.34, .28, .2, .13), (.76, .56, .2, .14), (.3, .76, .16, .09)),
-            ((.82, .27, .1, .15), (.45, .5, .15, .18), (.2, .62, .12, .15), (.04, .2, .08, .2)),
-            ((.72, .3, .2, .13), (.38, .55, .24, .16), (.2, .14, .16, .12))),
+    "dog": (((.34, .2, .24, .1), (.72, .38, .22, .09), (.35, .78, .2, .08)),
+            ((.3, .24, .13, .2), (.55, .48, .12, .2), (.84, .34, .1, .2), (.05, .48, .08, .2)),
+            ((.3, .42, .24, .1), (.72, .6, .2, .09), (.7, .14, .2, .07))),
+    "cat": (((.36, .26, .24, .09), (.68, .44, .24, .09), (.34, .8, .22, .07)),
+            ((.33, .38, .1, .18), (.55, .5, .12, .2), (.82, .24, .08, .18), (.04, .66, .07, .16)),
+            ((.34, .36, .24, .09), (.68, .54, .22, .09), (.66, .16, .18, .07))),
 }
-# The siamese's face and ears, and tail: (x, y, rx, ry) in the px of cat-sheet.png, by figure. Its paws are the foot of each.
-POINTS = (((157, 82, 33, 34), (100, 50, 20, 42)), ((468, 108, 33, 34), (484, 45, 24, 34)), ((780, 108, 33, 34), (794, 45, 24, 34)),
-          ((1092, 80, 33, 34), (1010, 222, 32, 26)), ((263, 375, 34, 36), (44, 350, 30, 52)), ((578, 396, 34, 36), (358, 350, 30, 52)),
-          ((892, 398, 34, 36), (665, 355, 30, 52)), ((1172, 370, 34, 36), (998, 512, 50, 26)), ((208, 624, 31, 30), (88, 624, 30, 56)),
-          ((491, 632, 31, 30), (428, 625, 30, 56)), ((783, 634, 31, 30), (815, 725, 40, 38)))
+SIT_SPOTS = {  # the same for the sitting figures (front, side), in the box of the old standing one
+    "dog": (((.3, .1, .2, .14), (.72, .5, .2, .13), (.3, .7, .14, .1)),
+            ((.87, .1, .1, .14), (.4, .4, .17, .18), (.08, .55, .1, .14), (.66, .7, .07, .1))),
+    "cat": (((.34, .28, .2, .13), (.76, .56, .2, .14), (.3, .76, .16, .09)),
+            ((.82, .27, .1, .15), (.45, .5, .15, .18), (.2, .62, .12, .15), (.04, .2, .08, .2))),
+}
+# The siamese's face and ears, tail and paws: (x, y, rx, ry), walking in the px of a cell of cat-walk.png (side, front,
+# back), sitting in the px of cat-sheet.png.
+POINTS = (((250, 116, 36, 34), (34, 150, 44, 30), (101, 216, 34, 22), (172, 220, 40, 20), (230, 222, 46, 18)),
+          ((155, 212, 38, 40), (153, 34, 24, 34), (148, 270, 36, 22)),
+          ((155, 36, 36, 32), (158, 250, 22, 52)))
+SIT_POINTS = (((1092, 80, 33, 34), (1010, 222, 32, 26)), ((1172, 370, 34, 36), (998, 512, 50, 26)))
 # The police on duty.
 VEST_KEEP, VEST_LIGHT = 0.8, 0.92  # the vest's saturation and light: hi-vis cloth in daylight, not neon
 POLICE0 = len(PERSONS) * PER_PERSON
@@ -504,62 +522,125 @@ def coat(a, ramps, span, marks, keep_white):
     return out
 
 
-def small(a, k):
-    """A figure scaled by k, its edge left soft, cropped to what is seen."""
-    g = Image.fromarray(a).resize((round(a.shape[1] * k), round(a.shape[0] * k)), Image.LANCZOS)
-    g = np.array(g)
-    g[g[:, :, 3] < 8] = 0
-    g = Image.fromarray(g)
-    return g.crop(g.getbbox())
+def keyed(a):
+    """A piece of the green screen (RGB) as RGBA: hard alpha, one px off the edge, where the screen bleeds into the fur,
+    and no green cast left."""
+    c = a.astype(int)
+    seen = ~grown(c[..., 1] - np.maximum(c[..., 0], c[..., 2]) > 45, 1)
+    c[..., 1] = np.minimum(c[..., 1], np.round(0.65 * c[..., 0] + 0.35 * c[..., 2]).astype(int))
+    return np.where(seen[..., None], np.dstack([c, np.full(seen.shape, 255)]), 0).astype(np.uint8)
 
 
-def upper(figure):
-    """Where the figure's upper body is in a cell's height, standing on the feet line: the top 60 %."""
-    a = np.array(figure)[..., 3] >= 128
-    out = np.zeros((CELL, a.shape[1]), bool)
-    out[PET_FEET - a.shape[0]:PET_FEET - a.shape[0] + round(a.shape[0] * 0.6)] = a[:round(a.shape[0] * 0.6)]
+def walk_figures(path):
+    """{(row, column): the figure in its whole cell of the 4x4 sheet, RGBA}."""
+    art = np.array(Image.open(path).convert("RGB"))
+    step = art.shape[0] / 4
+    side = int(step)
+    return {(r, c): keyed(art[round(r * step):round(r * step) + side, round(c * step):round(c * step) + side])
+            for r in range(4) for c in range(4)}
+
+
+def aligned(frames, stand):
+    """The frames of a view moved the few px that lay their upper bodies on the standing one's: back, head and collar."""
+    rows_ = np.where((frames[stand][..., 3] > 0).any(axis=1))[0]
+    half = (rows_[0] + rows_[-1]) // 2
+    want = frames[stand][:half, :, 3] > 0
+    out = []
+    for f in frames:
+        shifts = ((dx, dy) for dy in range(-5, 6) for dx in range(-5, 6))
+        dx, dy = min(shifts, key=lambda s: (int((want ^ (np.roll(f[..., 3], s[::-1], (0, 1))[:half] > 0)).sum()), abs(s[0]) + abs(s[1])))
+        out.append(np.roll(f, (dy, dx), (0, 1)))
     return out
 
 
-def best_shift(first, frame):
-    """The x of `frame` from `first`'s left edge at which their upper bodies overlap best."""
-    a, b = (np.pad(m, ((0, 0), (CELL, CELL))) for m in (first, np.pad(frame, ((0, 0), (0, CELL - frame.shape[1])))))
-    a = np.pad(a, ((0, 0), (0, b.shape[1] - a.shape[1]))) if b.shape[1] > a.shape[1] else a
-    return max(range(-CELL // 2, CELL // 2 + 1), key=lambda s: (int((a & np.roll(b, s, 1)).sum()), -abs(s)))
+def walk_views(kind):
+    """The cycles of the three views, side, front, back: (frames RGBA in the sheet's cell, one box of them all), and the
+    scale that makes the side view PET_LENGTH long."""
+    art = walk_figures(PET_WALK[kind])
+    views = []
+    for cycle, stand in zip(CYCLES, STANDS):
+        frames = aligned([art[at] for at in cycle], stand)
+        boxes = np.array([Image.fromarray(f).getbbox() for f in frames])
+        views.append((frames, (*boxes[:, :2].min(axis=0).tolist(), *boxes[:, 2:].max(axis=0).tolist())))
+    left, _, right, _ = views[0][1]
+    return views, PET_LENGTH[kind] / (right - left)
+
+
+def furs(figures):
+    """The fur pixels of some figures, RGB."""
+    return np.concatenate([a[..., :3][(a[..., 3] > 0) & (furred(a) == 1)] for a in figures])
+
+
+def sitting(a, gain):
+    """A sitting figure of the old sheets, as the walking art has the animal: the cat's blue collar painted out with what is
+    round it, the fur in the new tone."""
+    blue = (a[..., 2].astype(int) > a[..., 0].astype(int) + 8) & (a[..., 3] > 0)
+    if blue.sum() > 200:  # a collar, not a speck
+        blue = grown(blue, 2) & (a[..., 3] > 0)
+        a = a.copy()
+        a[..., :3] = np.where(blue[..., None], np.round(bleed(a[..., :3].astype(float), ~blue & (a[..., 3] > 0), 30)), a[..., :3])
+    out = a.copy()
+    out[..., :3] = np.round(np.clip(a[..., :3] * (1 + furred(a)[..., None] * (gain - 1)), 0, 255))
+    return out
+
+
+def marked(kind, name, a, x, y, box, spots, points):
+    """Where the coat's marks are on a figure, or None. x, y: its px in the art; box: (x, y, w, h) the spots are laid in."""
+    if name == "spotted":
+        bx, by, bw, bh = box
+        u, w = (x - bx) / bw, (y - by) / bh
+        return ellipses(u + 0.025 * np.sin(17 * w + 5 * u), w + 0.018 * np.sin(13 * u + 2), spots)  # ragged, not dots
+    if name == "siamese":
+        return ellipses(x, y, points)
+    return None
 
 
 def pet_cells(kind):
-    """{coat: eleven cells}. One scale a kind; feet on one line; the frames of a view keep the upper body in one
-    place, so the body does not shake as the legs move."""
-    art = pet_figures(PET_ART[kind])
-    k = PET_HEIGHT[kind] / art[0][0].shape[0]
-    plain = [small(a, k) for a, _ in art]
-    at, box = {}, {}
-    for v, view in enumerate((PET_FIGURES[0:4], PET_FIGURES[4:8], PET_FIGURES[8:])):
-        rel = [best_shift(upper(plain[view[0]]), upper(plain[i])) for i in view]
-        anchor = (CELL - max(r + plain[i].width for r, i in zip(rel, view)) - min(rel)) // 2
-        at.update({i: min(max(anchor + r, 1), CELL - 1 - plain[i].width) for r, i in zip(rel, view)})
-        first = plain[view[0]]
-        box.update({i: (v, at[view[0]], PET_FEET - first.height, first.width, first.height) for i in view})
-    span = np.percentile(np.concatenate([luma(a)[(a[..., 3] > 0) & (furred(a) == 1)] for a, _ in art]), (3, 97))
+    """{coat: PET_CELLS cells}: the walking frames of the side, front and back views, then sitting front and side. The frames
+    of a view are cut with one box, at one scale, and put at one place: the body stays still as the legs move."""
+    views, k = walk_views(kind)
+    old = pet_figures(PET_ART[kind])
+    k_old = PET_HEIGHT[kind] / old[0][0].shape[0]
+    new = furs([f for frames, _ in views for f in frames])
+    gain = new.mean(axis=0) / furs([a for a, _ in old]).mean(axis=0)
+    sits = [(sitting(old[i][0], gain), old[i][1]) for i in SIT_FIGURES]
+    span = np.percentile(np.concatenate([new, furs([a for a, _ in sits])]) @ np.array([0.299, 0.587, 0.114]), (3, 97))
     out = {name: [] for name in PET_COATS[kind]}
-    for i in PET_FIGURES:
-        a, (sx, sy) = art[i]
+
+    def put(figure, size, at):
+        g = Image.fromarray(figure).resize(size, Image.LANCZOS)
+        g = np.array(g)
+        g[g[:, :, 3] < 8] = 0
+        cell = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
+        cell.alpha_composite(Image.fromarray(g), at)
+        return cell
+
+    for v, (frames, (left, top, right, bottom)) in enumerate(views):
+        size = round((right - left) * k), round((bottom - top) * k)
+        assert size[0] <= CELL - 2 and size[1] <= PET_FEET - 1, f"{kind} view {v} does not fit: {size}"
+        at = (CELL - size[0]) // 2, PET_FEET - size[1]
+        stand = Image.fromarray(frames[STANDS[v]]).getbbox()
+        box = stand[0], stand[1], stand[2] - stand[0], stand[3] - stand[1]
+        for a in frames:
+            a = a[top:bottom, left:right]
+            y, x = np.mgrid[top:bottom, left:right].astype(float)
+            for name, ramps in PET_COATS[kind].items():
+                marks = marked(kind, name, a, x, y, box, SPOTS[kind][(1, 0, 2)[v]], POINTS[v] if kind == "cat" else ())
+                out[name].append(put(a if ramps is None else coat(a, ramps, span, marks, name in WHITE_STAYS), size, at))
+    for n, (a, (sx, sy)) in enumerate(sits):
+        stand, (ox, oy) = old[n * 4]
         y, x = np.mgrid[:a.shape[0], :a.shape[1]].astype(float)
-        v, bx, by, bw, bh = box[i]
-        # px of the cell, as shares of the box of the view's standing figure
-        u, w = (at[i] + x * k - bx) / bw, (PET_FEET - (a.shape[0] - y) * k - by) / bh
+        x, y = x + sx, y + sy
+        # the standing figure's box, its left and feet on this one's
+        box = sx, sy + a.shape[0] - stand.shape[0], stand.shape[1], stand.shape[0]
+        size = round(a.shape[1] * k_old), round(a.shape[0] * k_old)
+        assert size[0] <= CELL - 2 and size[1] <= PET_FEET - 1, f"{kind} sit {n} does not fit: {size}"
         for name, ramps in PET_COATS[kind].items():
-            marks = None
-            if name == "spotted":
-                marks = ellipses(u, w, SPOTS[kind][v])
-            elif name == "siamese":
-                marks = np.maximum(ellipses(x + sx, y + sy, POINTS[i]), np.clip((y - a.shape[0] * 0.86) / 8, 0, 1))
-            g = small(a if ramps is None else coat(a, ramps, span, marks, name in WHITE_STAYS), k)
-            assert g.width <= CELL - 2 and g.height <= PET_FEET - 1, f"{kind} figure {i} does not fit: {g.size}"
-            cell = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
-            cell.alpha_composite(g, (at[i], PET_FEET - g.height))
-            out[name].append(cell)
+            marks = marked(kind, name, a, x, y, box, SIT_SPOTS[kind][n], SIT_POINTS[n] if kind == "cat" else ())
+            if name == "siamese":  # the paws are the foot of the figure
+                marks = np.maximum(marks, np.clip((y - sy - a.shape[0] * 0.86) / 8, 0, 1))
+            out[name].append(put(a if ramps is None else coat(a, ramps, span, marks, name in WHITE_STAYS), size,
+                                 ((CELL - size[0]) // 2, PET_FEET - size[1])))
     return out
 
 
@@ -570,7 +651,7 @@ def pet_first():
         out[kind] = {}
         for name in coats:
             out[kind][name] = n
-            n += len(PET_FIGURES)
+            n += PET_CELLS
     return out
 
 
@@ -641,7 +722,7 @@ def officers():
 
 def count():
     """Cells in use: the pets are the last."""
-    return PET0 + sum(len(c) for c in PET_COATS.values()) * len(PET_FIGURES)
+    return PET0 + sum(len(c) for c in PET_COATS.values()) * PET_CELLS
 
 
 def rows():
@@ -667,8 +748,13 @@ def looks_module():
         skin, hair, top, bottom = (NAMES[c] for c in colours)
         lines.append(f'  {{ sex: "{sex}", outfit: "{outfit}", head: "{head}", skin: "{skin}", {"cap" if head == "cap" else "hair"}: "{hair}", '
                      f'top: "{top}", bottom: "{bottom}" }},')
-    lines += ["];", "// Dogs and cats, facing right in the side view: the first of each coat's eleven cells (front stand, step, other step,",
-              "// sit; side the same; back stand, step, other step).", "export const PETS = {"]
+    lens = [len(c) for c in CYCLES]
+    firsts = [0, lens[0], lens[0] + lens[1]]
+    lines += ["];", "// Dogs and cats, facing right in the side view. PET_POSES: within a coat's cells, the walking cycle of each view",
+              "// (side, front, back) as first and count, its standing cell, and the sitting cells (front, side).",
+              "export const PET_POSES = { " + f"walk: {[list(x) for x in zip(firsts, lens)]}, stand: {[f + s for f, s in zip(firsts, STANDS)]}, "
+              f"sit: {[sum(lens), sum(lens) + 1]}, cells: {PET_CELLS}" + " };",
+              "// The first cell of each coat.", "export const PETS = {"]
     lines += [f"  {kind}: {{ " + ", ".join(f"{name}: {first}" for name, first in coats.items()) + " }," for kind, coats in pet_first().items()]
     of, uniforms = officers()
     _, layout = police_art()
@@ -779,7 +865,8 @@ def check():
             continue
         assert a.any(), f"empty cell {i}"
         bottom = np.where((a >= 128).any(axis=1))[0][-1] + 1
-        assert abs(bottom - FEET) <= 1, f"cell {i} feet {bottom}"
+        # a walking animal's lowest paw comes and goes a little above the line
+        assert -(12 if i >= PET0 else 1) <= bottom - FEET <= 1, f"cell {i} feet {bottom}"
         assert not (a[0].any() or a[-1].any() or a[:, 0].any() or a[:, -1].any()), f"cell {i} touches a border"
     idle = {rebuilt(body_of(look), look).tobytes() for look in range(LOOKS)}
     assert len(idle) == LOOKS, f"only {len(idle)} different looks"

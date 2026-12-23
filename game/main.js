@@ -689,7 +689,9 @@ const play = (() => {
         if (p === kinoState) continue; // Kino is in the sprite batch
         if (p.kind) { // a dog or a cat: in the same batch, at a standing person's height
           const k = p.kind === "cat" ? 0.36 : 0.48;
-          gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4, contact);
+          // under the paws: along the animal, which seen from in front or behind is up and down the ground
+          if (p.sit || p.view === 1) gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4, contact);
+          else gl.shadow(p.x, p.y + feet - size * k * 0.35, size * k * 0.6, size * k * 0.85, contact);
           const n = PETS[p.kind][p.coat] + poseOf(p), flip = p.mirror && (p.sit ? p.view !== 0 : p.view === 1);
           gl.person(p.x, p.y, 4, size, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, flip, LEAN);
           continue;
