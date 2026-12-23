@@ -39,7 +39,8 @@ RUN_ROW, RUN_STEPS = 5, 8
 RUN_CELLS = len(VIEWS) * RUN_STEPS
 SHEETS = {"walk": 8, "run": 8, "poses": 6}  # drawings in a row
 # The drawings of each view's row, from 1, in the order of the steps; -n: drawing n mirrored, which gives the other leg.
-WALK = [(1, 2, 3, 4, 5, 6, 7, 8)] * 5
+# From the front and the back what tells the steps apart is how far one foot is from the other: far, near, past, near, far...
+WALK = [(2, 1, 3, 6, 4, 3, 1, 7)] + [(1, 2, 3, 4, 5, 6, 7, 8)] * 3 + [(1, 5, 3, 6, 2, 4, -3, 5)]
 RUN = [(1, 2, 3, 8, 5, 6, -3, 4), (1, 2, 3, 3, 6, 7, 8, 4), (1, 2, 3, 4, 5, 6, 7, 8), (8, 8, 1, 2, 3, 4, 5, 6), (-5, -1, -6, -8, 5, 1, 6, 8)]  # the near arm swings back, through and forward, and back again
 
 
@@ -201,6 +202,7 @@ def guide():
     figs = figures("kino-walk.png", 8, len(VIEWS))
     first = [walk[v] if not (ART / f"kino-walk-{view}.png").exists() else figs[v * 8:v * 8 + 8] for v, view in enumerate(VIEWS)]
     walk, run, poses = ([evened(row) for row in rows] for rows in (walk, run, poses))
+    stands = [evened([g])[0] for g in figures("kino-stand.png", len(VIEWS), 2)[:len(VIEWS)]]
     for v in range(len(VIEWS)):
         seen = {name: [measure(g) for g in rows[v]] for name, rows in (("walk", walk), ("run", run), ("poses", poses))}
         drawn_first = seen["walk"] if not (ART / f"kino-walk-{VIEWS[v]}.png").exists() else [measure(g) for g in first[v]]
@@ -221,16 +223,17 @@ def guide():
             cell = draw(g, k, whole(g, k, x - aside), top, out_of)
             return cell[:, ::-1] if n < 0 else cell
 
-        k, out_of, aside = fit("poses", poses[v], 1)
-        stand, (_, top, x, _) = poses[v][0], seen["poses"][0]
-        own = k * min(1, head / (seen["poses"][0][0] * k))  # in some views he is drawn standing with a larger head than walking
-        longer = (STAND - NECK) / ((extent(stand)[1] - top) * own - NECK)
-        # He is drawn standing, and fighting, broader than he walks.
         across = lambda figs, k: np.median([girth(g) * k for g in figs])
-        k_walk = head / np.median([m[0] for m in seen["walk"]])
-        slim = min(1.0, across(walk[v], k_walk) / across(poses[v][:1], own))
+        broad = across(walk[v], head / np.median([m[0] for m in seen["walk"]]))
+        stand = stands[v]
+        wide, top, x, trunk = measure(stand)
+        own = head / wide
+        longer = (STAND - NECK) / ((extent(stand)[1] - top) * own - NECK)
         for c, lift in BREATH.items():
-            cell_of(out, v, c)[:] = draw(stand, own, whole(stand, own, x - aside), top, longer, lift, slim)
+            cell_of(out, v, c)[:] = draw(stand, own, whole(stand, own, trunk), top, longer, lift, min(1.0, broad / across([stand], own)))
+        k, out_of, _ = fit("poses", poses[v], 1)  # he is drawn fighting broader than he walks: as in the first of them, standing
+        top = seen["poses"][0][1]
+        slim = min(1.0, broad / across(poses[v][:1], k))
         for n in range(1, 5):  # guard, punch, kick, hurt: his trunk where it was, his head as high as it is drawn over the standing one
             g = poses[v][n]
             cell_of(out, v, 8 + n)[:] = draw(g, k, whole(g, k, seen["poses"][n][3]), top, out_of, 0, slim)
