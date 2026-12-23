@@ -174,15 +174,17 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   }
 
   // Leaves in `spot` where whoever is at (ax, ay) goes to fight who is at (x, y): beside them, the side `last` when in doubt, or the other
-  // one; with no room on either, GAP away on the straight line, or where they are if nearer. Returns the side, 0 without one.
-  function aim(x, y, ax, ay, last, street) {
+  // one; with no room on either, GAP away on the straight line, or where they are if nearer, or if that spot cannot be stood on and they
+  // are within `stay` already. Returns the side, 0 without one.
+  function aim(x, y, ax, ay, last, street, stay) {
     let side = sideOf(ax - x, last);
     for (let i = 0; i < 2; i++, side = -side) {
       spotBeside(x, y, ay - y, side, spot);
       if (citizens.standable(spot.x, spot.y, street)) return side;
     }
-    const k = Math.min(1, GAP / (Math.hypot(ax - x, ay - y) || 1));
+    const d = Math.hypot(ax - x, ay - y), k = Math.min(1, GAP / (d || 1));
     spot.x = x + (ax - x) * k; spot.y = y + (ay - y) * k;
+    if (d <= stay && !citizens.standable(spot.x, spot.y, street)) { spot.x = ax; spot.y = ay; }
     return 0;
   }
 
@@ -191,7 +193,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     const p = target;
     if (p.id !== targetId || p.pose === DOWN || Math.hypot(p.x - kx, p.y - ky) > AWAY) { act = NONE; target = null; closing = -1; return; }
     actDir = dirIndex(p.x - kx, p.y - ky);
-    kside = aim(p.x, p.y, kx, ky, kside, citizens.inStreet(kino)) || kside;
+    kside = aim(p.x, p.y, kx, ky, kside, citizens.inStreet(kino), Infinity) || kside; // never into the street for it
     const dx = spot.x - kx, dy = spot.y - ky, left = Math.hypot(dx, dy);
     if (left <= 1 || closing >= STEP_MS || left >= before || (closing > 0 && (kino.vx !== 0 || kino.vy !== 0))) { closing = -1; return; }
     const v = dt > 0 ? Math.min(left, STEP_SPEED * Math.min(dt, STEP_MS - closing) / 1000) / left * 1000 / dt : 0;
@@ -265,12 +267,13 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       act = HURT; actMs = 0; actDir = dirIndex(-dx, -dy); target = null; aimed = false; closing = -1;
       return;
     }
-    const side = aim(kx, ky, foe.x, foe.y, fside, citizens.inStreet(kino));
+    const side = aim(kx, ky, foe.x, foe.y, fside, citizens.inStreet(kino), STRIKE); // from farther they come, street or not
     if (nextStrike <= 0 && (placed(dx, dy) || (d <= STRIKE && (!side || nextStrike <= -CIRCLE_MS)))) return strike();
     if (side) {
       fside = side;
       const off = (foe.x - kx) * side;
-      if (off >= 12 && off < GAP) spot.x = foe.x; // a little near: no reason to step back
+      // A little near is no reason to step back, nor is him walking at them: they would back off ahead of him and never let him past.
+      if (off < GAP && (off >= 12 || kino.vx * side > 0)) spot.x = foe.x;
     }
     const speed = kino.vx * dx + kino.vy * dy > 0 ? CHASE_AWAY : CHASE;
     const { x, y } = foe, far = Math.hypot(spot.x - x, spot.y - y), go = Math.min(speed * dt / 1000, far);

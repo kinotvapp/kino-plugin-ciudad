@@ -1744,3 +1744,43 @@ test("a punch throws his drawing forward and lights a spark, gone after 160 ms",
   assert.equal(sizes.length, 10, `${sizes.length} frames of 16.7 ms`);
   assert.ok(sizes[0] < sizes.at(-1), "it does not grow");
 });
+
+const CORNER = [8508.48, 1872.62, 8514.47, 1850.3]; // found on the map: the straight step passes over the street
+// A punch from (x, y) at somebody held at (tx, ty), both by the city's own places, nobody else about; `each` in every frame.
+function punchAt(x, y, tx, ty, each) {
+  here(); city.fight.reset(); hold(0, 0); put(x, y); step(150);
+  const p = somebody();
+  for (let i = 0; i < citizens.count; i++) if (citizens.at(i) !== p) citizens.at(i).x += 3000;
+  citizens.hold(p); p.x = tx; p.y = ty; put(x, y);
+  const had = p.energy;
+  city.fight.punch();
+  for (let n = 0; n < 30; n++) { step(); each(); }
+  assert.ok(p.energy < had, "the blow never landed");
+}
+
+test("by the shore his closing step does not take him into the lake", () => {
+  step(150);
+  const before = health.value;
+  punchAt(2354, 3886, 2339, 3872, () => assert.ok(!dip.sinking, `into the lake at ${centre().x}, ${centre().y}`));
+  assert.ok(health.value >= before, `health ${before} -> ${health.value}`);
+});
+
+test("his closing step does not cut a corner into the street", () => {
+  step(150);
+  punchAt(...CORNER, () => assert.ok(!citizens.inStreet(centre()), `in the street at ${centre().x}, ${centre().y}`));
+});
+
+test("whoever is nearer the camera than a fighter drawn after him is drawn after that fighter", () => {
+  here(); home(); step(150);
+  const p = faceOff(0, -22); // Kino north of them
+  p.pose = POSE.GUARD;
+  let q = null;
+  for (let i = 0; i < citizens.count && !q; i++) if (citizens.at(i) !== p) q = citizens.at(i);
+  citizens.hold(q); q.x = p.x + 10; q.y = p.y + 8;
+  const { gl } = __g, { hero, person } = gl, drawn = [];
+  gl.hero = (...a) => { drawn.push("kino"); hero(...a); };
+  gl.person = (...a) => { if (a[0] === p.x && a[1] === p.y) drawn.push("fighter"); if (a[0] === q.x && a[1] === q.y) drawn.push("bystander"); person(...a); };
+  step();
+  gl.hero = hero; gl.person = person;
+  assert.deepEqual(drawn, ["kino", "fighter", "bystander"]);
+});

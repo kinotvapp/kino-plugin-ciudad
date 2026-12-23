@@ -602,8 +602,14 @@ const play = (() => {
       // His step to their side of whom he hits, before the events: a knock-back that starts now moves him from the next update.
       const { vx, vy } = fight.step;
       if ((vx || vy) && knockLeft <= 0 && !dip.sinking && health.phase === "alive") {
+        const { x, y } = me, was = city.citizens.inStreet(kinoState);
         moveBox(me, vx * dt / 1000, vy * dt / 1000, city.footGrid);
         kinoState.x = me.x + KINO_BOX / 2; kinoState.y = me.y + KINO_BOX / 2;
+        // Never into the lake, nor off the sidewalk into the street: put back, the step ends by itself.
+        if (dip.wet(kinoState.x, kinoState.y) || !was && city.citizens.inStreet(kinoState)) {
+          me.x = x; me.y = y;
+          kinoState.x = x + KINO_BOX / 2; kinoState.y = y + KINO_BOX / 2;
+        }
       }
       for (let i = 0; i < sparks.length; i++) sparks[i].ms -= dt; // before this update's are lit
       city.purse.update(fist.held);
@@ -710,8 +716,8 @@ const play = (() => {
           continue;
         }
         if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH, contact);
-        // A fighter nearer the camera than Kino covers him: after him.
-        if (!hidden && afloat === 1 && (p.pose !== POSE.NONE && p.pose !== POSE.DOWN || p === city.fight.foe) && p.y > kinoState.y && Math.abs(p.x - kinoState.x) < size && p.y - kinoState.y < size) late.push(p);
+        // A fighter nearer the camera than Kino covers him: after him, and so is whoever near him is nearer still than that fighter.
+        if (!hidden && afloat === 1 && (late.length > 0 || p.pose !== POSE.NONE && p.pose !== POSE.DOWN || p === city.fight.foe) && p.y > kinoState.y && Math.abs(p.x - kinoState.x) < size && p.y - kinoState.y < size) late.push(p);
         else drawPerson(p, size);
       }
       for (let i = 0; i < pigeons.count; i++) {

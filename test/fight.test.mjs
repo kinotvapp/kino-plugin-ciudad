@@ -1634,7 +1634,7 @@ test("against a wall or in a one-cell alley with them north of him: no jitter, t
   u.fight.punch();
   u.run(400);
   assert.ok(Math.abs(u.kino.x - 400) < 1e-9 && Math.abs(u.p.x - 400) < 1e-9 && u.kino.y < 416, `at ${u.kino.x}, ${u.kino.y}`);
-  assert.ok(Math.abs(u.dist() - GAP) < 1e-6, `${u.dist()}`); // the push would not take them further into it
+  assert.ok(Math.abs(u.dist() - (GAP + 4)) < 1e-6, `${u.dist()}`); // pushed 4, and within reach already they stay there
   // A wall east of him only: the other side, kept.
   const walled = PLAZA.map((row) => row.slice(0, 13) + "#" + row.slice(14));
   const v = world({ rows: walled }), xs = [];
@@ -1721,4 +1721,33 @@ test("whoever is hit has not moved at the contact, is 3 back 60 ms later and in 
   assert.deepEqual(seen(() => fight.jab), [0, -3]);
   w.run(180);
   assert.ok(fight.jab > -0.3 && fight.jab <= 0, `${fight.jab}`);
+});
+
+// A foe who never gives up, on open ground, and Kino walking `turn` rad off the straight way past them for 20 s.
+test("walking past the foe gets away from them, straight or up to 45 degrees off", () => {
+  const rows = Array(80).fill("w".repeat(80));
+  for (const turn of [0, 22, -22, 45, -45]) for (const side of [1, -1]) for (const seed of [1, 7, 31]) {
+    const w = world({ rows, limit: STUBBORN, seed }), { fight, kino, p } = w, a = turn * Math.PI / 180;
+    kino.x = kino.y = 1280;
+    w.put(16 * side, 0);
+    w.land();
+    w.run(800);
+    assert.equal(fight.foe, p);
+    w.hits.length = 0;
+    w.walk(side * 60 * Math.cos(a), 60 * Math.sin(a));
+    w.run(20000, () => { if (fight.busy) return; kino.x += kino.vx * 0.01; kino.y += kino.vy * 0.01; });
+    assert.equal(fight.foe, null, `${turn} deg, side ${side}, seed ${seed}: still after him`);
+    assert.ok(w.hits.length <= 3, `${turn} deg, side ${side}, seed ${seed}: hit ${w.hits.length} times`);
+  }
+});
+
+test("them in the street and him on the sidewalk: he never leaves it, and the blow lands", () => {
+  for (const dx of [0, 6, -6]) {
+    const w = world({ rows: STREET }), { fight, p, citizens, kino } = w;
+    w.put(dx, Math.sqrt(34 * 34 - dx * dx));
+    assert.equal(citizens.inStreet(p), true);
+    fight.punch();
+    w.run(400, () => assert.equal(citizens.inStreet(kino), false, `at ${kino.x}, ${kino.y}`));
+    assert.equal(p.energy, 86, `${dx}: no blow`);
+  }
 });
