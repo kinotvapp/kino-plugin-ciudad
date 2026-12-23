@@ -120,3 +120,14 @@ for (const seed of [7, 8]) {
     assert.equal(createHash("sha256").update(JSON.stringify(dayBefore(city).tmj)).digest("hex"), "e156c6bf027c9009bfeaf68277f595bc4965c32a28c88667013615f60c93a3cb");
   });
 }
+
+test("in the big letters an accent stands above its letter, which keeps its size", () => {
+  const ink = new Proxy({}, { get: (_, k) => k }), atlas = new Proxy(standIn, { get: (o, k) => (k === "colonial" ? { ink } : o[k]) });
+  const heights = (name) => {
+    const portal = { type: "portal", name, x: 0, y: 0, w: 256, h: 96, properties: { sign: "x", lines: "B" } };
+    const dots = stationScene([portal], atlas, { tile: 32 }).decals.filter((d) => d.uv === "ivory" && d.y1 - d.y0 < 4);
+    return [Math.min(...dots.map((d) => d.y0)), Math.max(...dots.map((d) => d.y1))];
+  };
+  const [top, low] = heights("PORTAL"), [accent, foot] = heights("CHICÓ");
+  assert.deepEqual([foot, accent], [low, top - 9]);
+});
