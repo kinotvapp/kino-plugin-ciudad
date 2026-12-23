@@ -152,8 +152,7 @@ test("props: decals centred on the point, atlas uv below y 1024, one height abov
   const [a, b, c] = s.decals;
   assert.deepEqual(rect(a), [168, 260, 232, 340]);
   assert.deepEqual(a.uv, { u0: 132 / 2048, v0: 1024 / 2048, u1: 252 / 2048, v1: 1084 / 2048 });
-  assert.equal(b.z, 16);
-  assert.deepEqual([a.quad[3][2], c.quad[3][2]], [1.5, 1.5]); // the trees stand: see below
+  assert.deepEqual([a.quad[3][2], b.quad[3][2], c.quad[3][2]], [1.5, 1.5, 1.5]); // they stand: see below
   for (const t of ["pot", "bike"]) { const z = scene(obj(t, 200, 300, 0, 0)).decals[0].z; assert.ok(z > 1 && z < 4, `${t} under the people`); }
   assert.deepEqual(s.solids, [{ x: 195, y: 332, w: 10, h: 8 }, { x: 195, y: 3532, w: 10, h: 8 }]);
 });

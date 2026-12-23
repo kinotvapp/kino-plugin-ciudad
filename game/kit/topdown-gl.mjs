@@ -33,11 +33,11 @@ void main() {
     gl_FragColor = vec4(g.rgb, -10.0 - vShade);
     return;
   }
-  if (vShade < -1.5) { // the hero and the people: premultiplied, soft edges blended; -2 - shade, and 4 less for what shows through a roof
+  if (vShade < -1.5) { // the hero and the people: premultiplied, soft edges blended; -2 - shade, and 4 less for what is faint of him behind something
     vec4 k = texture2D(uTex, vUv);
     if (k.a < 0.02) discard; // nothing there: it writes no depth
     float s = -2.0 - vShade, seen = 1.0;
-    if (s > 3.5) { s -= 4.0; seen = 0.4; }
+    if (s > 3.5) { s -= 4.0; seen = 0.35; }
     gl_FragColor = vec4(min(k.rgb * s, vec3(k.a)), k.a) * seen;
     return;
   }
@@ -95,7 +95,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const shadows = makeBatch(MAX_SHADOWS, sprites.data.byteLength);
   const people = makeBatch(MAX_PEOPLE, shadows.offset + shadows.data.byteLength);
   const screen = makeBatch(1, people.offset + people.data.byteLength); // the light map's quad
-  const hero = makeBatch(2, screen.offset + screen.data.byteLength);
+  const hero = makeBatch(3, screen.offset + screen.data.byteLength);
   const ghosts = makeBatch(MAX_GHOSTS, hero.offset + hero.data.byteLength);
   const lights = makeBatch(MAX_LIGHTS, 0, 4 * LIGHT_FLOATS); // in a buffer of its own
   const spriteIdx = new Uint16Array(MAX_SPRITES * 6);
@@ -104,7 +104,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
 
   let gl = null, lost = false;
   let prog = null, vs = null, fs = null, uVP = null, atlasTex = null, sheetTex = null, peopleTex = null, spriteVB = null, spriteIB = null;
-  let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1;
+  let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1, heroDeep = 0; // heroDeep: its last quad is depth tested
   let night = null, nightFailed = false; // night: { prog, vs, fs, uVP, vb, tex, fb, w, h }
   const entries = new Map(); // chunk -> { vb, ib, count }
   let atlasImg = null, sheetImg = null, cols = 1, rows = 1, chunks = [], step = 0;
@@ -287,14 +287,19 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     face(people, x - h, x + h, y - h, y + h, z + lean, z,
       mirror ? right : left, row / peopleRows, mirror ? left : right, (row + 1) / peopleRows, -3); // -2 - shade, as the hero
   }
-  // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him.
-  // under: by a roof that must cover him. He then stands as the people do, behind what the depth buffer holds, and
+  // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him,
+  // but for what is south of the ground line `cut`: that stands as the people do, behind what the depth buffer holds, and
   // shows faintly through it.
-  function putHero(x, y, z, w, h, col, row, shade = 1, under = false) {
-    hero.n = 0;
+  function putHero(x, y, z, w, h, col, row, shade = 1, cut = Infinity) {
+    hero.n = 0; heroDeep = 0;
     const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, u0 = col / heroCols, v0 = row / heroRows, u1 = (col + 1) / heroCols, v1 = (row + 1) / heroRows;
-    face(hero, x0, x1, y0, y1, z, z, u0, v0, u1, v1, under ? -6 - shade : -2 - shade);
-    if (under) face(hero, x0, x1, y0, y1, 16, 4, u0, v0, u1, v1, -2 - shade); // the heights of person() with main.js's lean
+    if (cut >= y1) { face(hero, x0, x1, y0, y1, z, z, u0, v0, u1, v1, -2 - shade); return; }
+    // The heights of person() with main.js's lean. The part above the line stays at the line's: no gap between the two.
+    const at = Math.max(cut, y0), t = (at - y0) / h, zc = 16 - 12 * t, vc = v0 + (v1 - v0) * t;
+    if (at > y0) face(hero, x0, x1, y0, at, zc, zc, u0, v0, u1, vc, -2 - shade);
+    face(hero, x0, x1, at, y1, zc, 4, u0, vc, u1, v1, -6 - shade);
+    face(hero, x0, x1, at, y1, zc, 4, u0, vc, u1, v1, -2 - shade);
+    heroDeep = 1;
   }
   // A piece of the atlas drawn over everything queued, the hero too, alpha see-through: a leaning quad as the city's, z0 at
   // y0 and z1 at y1. Depth tested against the city, so what covers it there still does.
@@ -471,9 +476,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.bindTexture(gl.TEXTURE_2D, heroTex);
       send(hero, nHero);
-      elements(hero, 0, 1);
+      elements(hero, 0, nHero - heroDeep);
       gl.enable(gl.DEPTH_TEST);
-      if (nHero > 1) elements(hero, 1, 1); // whole where nothing is in front of him
+      if (heroDeep) elements(hero, nHero - 1, 1); // whole where nothing is in front of him
       gl.disable(gl.BLEND);
     }
     if (nGhosts) {

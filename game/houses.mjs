@@ -16,7 +16,8 @@ const SHOWN = 0.8, HANG = 14, PLATE_Z = 16.5, POST_Z = 3;
 const SHEER = new Set(["streetlamp", "streetlantern", "lamp", "pole", "tree", "tree-small", "pine", "palm"]);
 export const LEANING = new Set([...SHEER, "statue", "stall", "cart", "parasol", "crafts", "shelter", "shelter-wood", "taxi-booth", "route-map",
   "stop-sign", "taxi-sign", "mailbox", "lantern", "bell", "well", "easel", "clothesline", "slide", "swing", "gym", "mixer", "grill", "tank", "goal"]);
-// Low things stay flat, and still cover him while he is behind them.
+// Low things cover him too while he is behind them. They lean as well, or what is flat high up would hide the legs of
+// whoever stands before it; not the fountains, drawn in turns, nor the pots, which are under the people already.
 const LOW = new Set(["bush", "pot", "table", "cafe-table", "bench", "rock", "sofa", "bin", "tyres", "basin", "recycler", "stew", "doghouse",
   "geraniums", "goal-back", "fountain", "fountain-stone", "stairs", "dish"]);
 export const leanZ = (up) => 1.5 + up / 2; // the height of the art `up` units above its foot
@@ -206,7 +207,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         const s = d.solid;
         veils.push(Object.assign(q, { sheer: SHEER.has(type) }, s && { back: y + s.dy, sx0: x + s.dx, sx1: x + s.dx + s.w }));
       };
-      if (LEANING.has(type) && grounded) {
+      if ((LEANING.has(type) || LOW.has(type) && type !== "fountain" && type !== "pot") && grounded) {
         const uv = propUv(px), { u0, v0, u1, v1 } = uv, t = y0 - (d.rise ?? 0), x1 = x0 + d.w, y1 = y0 + d.h, top = leanZ(y1 - t), foot = leanZ(0);
         const q = { x0, y0: t, x1, y1, quad: [[x0, t, top, u0, v0], [x1, t, top, u1, v0], [x1, y1, foot, u1, v1], [x0, y1, foot, u0, v1]], shade: 1, uv };
         decals.push(q);

@@ -742,17 +742,27 @@ test("ghosts: one more draw call after the hero, the atlas blended and depth tes
   assert.deepEqual(gl.since(m, "depthMask").map((c) => c.args[0]), [false, true], "no ghost, no depth from the people");
 });
 
-test("the hero under a roof: faintly over everything, then whole where nothing is in front, standing as people do", () => {
+test("the hero behind something: what is south of the line is faint over everything, then whole where nothing is in front", () => {
   const { gl, td } = setup();
   td.setHero(sheet, 16, 8);
   td.setCamera(...CENTRE, FOV);
-  td.hero(1024, 1024, 12, 32, 32, 0, 0, 1, true);
-  const m = gl.mark();
-  td.draw();
-  const calls = gl.calls.slice(m), draws = calls.flatMap((c, i) => (c.fn === "drawElements" ? [i] : [])).slice(-2);
-  const depth = (at) => calls.slice(0, at).findLast((c) => (c.fn === "enable" || c.fn === "disable") && c.args[0] === gl.DEPTH_TEST).fn;
-  assert.deepEqual(draws.map((i) => [calls[i].args[1], calls[i].args[3], depth(i)]), [[6, 0, "disable"], [6, 12, "enable"]]);
-  const data = gl.since(m, "bufferSubData").at(-1).args[2];
-  assert.deepEqual([data[2], data[5], data[26], data[38], data[29]], [12, -7, 16, 4, -3]);
+  const frame = (...more) => {
+    td.hero(1024, 1024, 12, 32, 32, 0, 0, 1, ...more);
+    const m = gl.mark();
+    td.draw();
+    const calls = gl.calls.slice(m), depth = (at) => calls.slice(0, at).findLast((c) => (c.fn === "enable" || c.fn === "disable") && c.args[0] === gl.DEPTH_TEST).fn;
+    const draws = calls.flatMap((c, i) => (c.fn === "drawElements" && i > calls.findLastIndex((q) => q.fn === "bufferSubData") ? [[c.args[1], c.args[3], depth(i)]] : []));
+    return { draws, data: gl.since(m, "bufferSubData").at(-1).args[2] };
+  };
+  assert.deepEqual(frame().draws, [[6, 0, "disable"]]); // in the open: one call, as it was
+  const cut = frame(1028); // his box's south edge: 20 of his 32 above it
+  assert.deepEqual(cut.draws, [[12, 0, "disable"], [6, 24, "enable"]]);
+  const corner = (q, i) => [cut.data[q * 24 + i * 6 + 1], cut.data[q * 24 + i * 6 + 2], cut.data[q * 24 + i * 6 + 5]];
+  assert.deepEqual([corner(0, 0), corner(0, 2)], [[1008, 8.5, -3], [1028, 8.5, -3]]);
+  assert.deepEqual([corner(1, 0), corner(1, 2)], [[1028, 8.5, -7], [1040, 4, -7]]);
+  assert.deepEqual([corner(2, 0), corner(2, 2)], [[1028, 8.5, -3], [1040, 4, -3]]);
+  const whole = frame(1008); // under a station's roof: all of him, as people stand
+  assert.deepEqual(whole.draws, [[6, 0, "disable"], [6, 12, "enable"]]);
+  assert.deepEqual([whole.data[2], whole.data[5], whole.data[26], whole.data[38], whole.data[29]], [16, -7, 16, 4, -3]);
   assert.deepEqual(gl.errors, []);
 });
