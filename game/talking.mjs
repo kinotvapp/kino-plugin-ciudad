@@ -166,7 +166,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       c.citizens.hold(p, "talk");
       name = `${person.first} ${person.last.split(" ")[0]}`;
       talk = script ?? make({ who: person, lang, memory, now: () => clock.ms,
-        ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, here: c.people.here(p), about: (language) => c.people.facts(id, language),
+        ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, wears: c.wardrobe?.said(), here: c.people.here(p), about: (language) => c.people.facts(id, language),
           beside: seen, cheer: (q, ms) => cheer(q, ms, c.people), ...(at !== null && { routines: c.routines, at: () => at }) } });
       hurt = health.value; armed = false; back = stepBack();
       talk.open();
