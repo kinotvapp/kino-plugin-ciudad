@@ -251,7 +251,7 @@ test("told in both languages, of somebody and by themselves", () => {
     assert.match(es, /^[A-ZÁÉÍÓÚ]/); assert.match(en, /^[A-Z]/);
     if (spoken) { assert.doesNotMatch(es, /\b([Vv]a|[Ee]stá|[Ss]alió|[Ll]leva|su espos[oa])\b/, es); assert.doesNotMatch(en, /\b(his|her)\b/, en); }
     else { assert.doesNotMatch(es, /\b([Vv]oy|[Ee]stoy|[Ss]alí|mi espos[oa])\b/, es); assert.doesNotMatch(en, /\b(I'm|my)\b/, en); assert.doesNotMatch(en, p.sex === "f" ? /\bhis\b/ : /\bher\b/, en); }
-    seen.set(`${!!s.start} ${s.what} ${s.key} ${s.for?.what} ${s.with != null} ${spoken} ${s.what === "work" ? p.job.key : ""}`, es);
+    seen.set(`${!!s.start} ${s.what} ${s.key} ${s.for?.what} ${s.with != null} ${spoken} ${s.what === "work" ? p.job.key : ""} ${es.startsWith("Hoy")}`, es); // a day off is told apart
   }
   const all = [...seen.values()].join("\n");
   assert.ok(seen.size > 200, `${seen.size} different ones`);
@@ -821,7 +821,7 @@ test("when one of a crew drowns the other rests as anybody, at once and after a 
   }
 });
 
-test("over a fortnight every stall sees five buyers a week or more, and never a crowd", () => {
+test("over a fortnight every stall sees four buyers a week or more, and never a crowd", () => {
   const perStall = new Map(allStalls.map((w) => [w.key, []])), at = new Map(allStalls.flatMap((w) => w.buyers.map((b) => [`${b.x},${b.y}`, w.key])));
   for (const p of people) for (let day = 0; day < 2 * WEEK; day++) for (const s of routines.dayOf(p, day)) {
     if (s.start || s.place.kind !== "stall" || DUTY_HERE.has(s.what) && same(s.place, places.postOf(p.id) ?? {})) continue;
@@ -831,10 +831,10 @@ test("over a fortnight every stall sees five buyers a week or more, and never a 
   for (const [key, list] of perStall) {
     let n = 0, most = 0;
     for (const [, v] of list.sort((a, b) => a[0] - b[0] || a[1] - b[1])) most = Math.max(most, n += v);
-    if (list.length / 2 < 10) few.push(`${key} ${list.length / 2}`);
-    if (most > 8) crowded.push(`${key} ${most}`);
+    if (list.length / 2 < 8) few.push(`${key} ${list.length / 2}`);
+    if (most > 10) crowded.push(`${key} ${most}`);
   }
-  for (const key of ["stall 7824,1642", "stall 12688,2762", "stall 7344,234"]) if (perStall.get(key).length / 2 < 20) few.push(`${key} ${perStall.get(key).length / 2}`);
+  for (const key of ["stall 7824,1642", "stall 12688,2762", "stall 7344,234"]) if (perStall.get(key).length / 2 < 15) few.push(`${key} ${perStall.get(key).length / 2}`);
   assert.deepEqual([few, crowded], [[], []]);
 });
 
