@@ -20,20 +20,21 @@ const LINE_H = 19, SAID_H = 17;
  */
 export function createTalking({ pointers, city, kino, health, memory, clock, films = null, image, lang, make = null }) {
   const heard = new Map(), buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
-  let talk = null, p = null, id = -1, name = "", turn = null, text = "", options = [];
+  let talk = null, scripted = false, story = false, p = null, id = -1, name = "", turn = null, text = "", options = [];
   let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0, called = -1, back = null; // back: where they step to, too close to him
 
   let dirty = false, drawn = null;
   const wrapped = { text: null, options: null, w: 0, said: [], lines: [], rows: [] };
   const split = (s) => s.replace(LONG_WORD, "$1 "); // a word without end would leave the box
   const dots = () => (waited < DOTS_MS ? 0 : 1 + Math.floor(waited / DOTS_MS) % 3);
-  const talkable = (q, c) => q.sink === 0 && !(q.out > 0) && !(q.scared > 0) && !(q.after > 0) && q.pose === POSE.NONE && q.move !== DOORWAY && c.brawls.against(q.id) < 0;
+  // forScript: a mission's lines are said whether or not they are scared or after him.
+  const talkable = (q, c, forScript) => q.sink === 0 && !(q.out > 0) && (forScript || (!(q.scared > 0) && !(q.after > 0))) && q.pose === POSE.NONE && q.move !== DOORWAY && c.brawls.against(q.id) < 0;
   const calm = (c) => kino.alive && !c.fight.foe && !c.fight.busy && !c.purse.bending && !c.ride.busy && !c.taking?.busy;
   const apart = (q) => Math.hypot(q.x - kino.x, q.y - kino.y);
 
-  function can(who) {
-    const c = city(), q = !talk && make && c?.people.find(who);
-    return !!q && calm(c) && talkable(q, c) && !c.citizens.held(q) && !c.citizens.inStreet(q) && apart(q) <= (who === called ? APART : NEAR);
+  function can(who, forScript = false) {
+    const c = city(), q = !talk && (forScript || make) && c?.people.find(who);
+    return !!q && calm(c) && talkable(q, c, forScript) && (!c.citizens.held(q) || (forScript && q.by === "story")) && !c.citizens.inStreet(q) && apart(q) <= (who === called ? APART : NEAR);
   }
 
   // He tapped them: whoever is within reach stops at the next cell and looks at him for a while, which is time to press the button.
@@ -47,8 +48,11 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
   function stop() {
     if (!talk) return;
     talk.leave();
-    if (p.id === id && p.by === "talk") city().citizens.release(p);
+    if (p.id === id && p.by === "talk") {
+      if (story) city().citizens.hold(p, "story"); else city().citizens.release(p);
+    }
     talk = p = turn = null;
+    scripted = story = false;
     buttons.length = 0;
     lift = 0;
     dirty = true;
@@ -76,7 +80,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
   // Has anything happened to them or to Kino?
   function broken() {
     const c = city();
-    if (health.value < hurt || !calm(c) || p.id !== id || !c.citizens.held(p) || p.by !== "talk" || !talkable(p, c) || apart(p) > APART) return true;
+    if (health.value < hurt || !calm(c) || p.id !== id || !c.citizens.held(p) || p.by !== "talk" || !talkable(p, c, scripted) || apart(p) > APART) return true;
     hurt = health.value;
     for (let i = 0; i < c.citizens.count; i++) {
       const q = c.citizens.at(i);
@@ -152,14 +156,16 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     async load() {
       await (make ?? import("./talk.mjs").then((m) => { make = m.createTalk; }, (e) => console.warn("talk", e)));
     },
-    start(who) {
-      if (!can(who)) return;
+    /** script: a conversation written beforehand (script.mjs), played as it is: nothing is asked of or told to talk.mjs. */
+    start(who, script = null) {
+      if (!can(who, script !== null)) return;
       const c = city();
       p = c.people.find(who); id = who;
-      const person = c.people.who(who), seen = beside(p, person, c), at = c.presence.time(who); // the clock stands while they talk, and so does their day
+      scripted = script !== null; story = c.citizens.held(p) && p.by === "story";
+      const person = c.people.who(who), seen = script ? null : beside(p, person, c), at = script ? null : c.presence.time(who); // the clock stands while they talk, and so does their day
       c.citizens.hold(p, "talk");
       name = `${person.first} ${person.last.split(" ")[0]}`;
-      talk = make({ who: person, lang, memory, now: () => clock.ms,
+      talk = script ?? make({ who: person, lang, memory, now: () => clock.ms,
         ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, here: c.people.here(p), about: (language) => c.people.facts(id, language),
           beside: seen, cheer: (q, ms) => cheer(q, ms, c.people), ...(at !== null && { routines: c.routines, at: () => at }) } });
       hurt = health.value; armed = false; back = stepBack();

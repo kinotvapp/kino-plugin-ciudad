@@ -74,6 +74,11 @@ import { createMovies } from "./movies.mjs";
 import { createBody } from "./needs.mjs";
 import { createShopping } from "./shopping.mjs";
 import { createStreetPill } from "./street-pill.mjs";
+import { createStory } from "./story.mjs";
+import { createStoryCast } from "./story-cast.mjs";
+import { createStoryHud } from "./story-hud.mjs";
+import { createScript } from "./script.mjs";
+import { pesos } from "./prices.mjs";
 
 // Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
 globalThis.kino ??= {
@@ -128,8 +133,12 @@ const title = (() => {
   m.add(soundOn);
   m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
   sfx.ready.catch((e) => console.warn("sound", e));
+  let goal = null; // of the mission he is on, under the name of the game
   return {
-    update: (dt) => { soundOn.value = !sfx.muted; m.update(dt); play.idle(); }, // the kit reads the saved mute after the menu is built
+    update: (dt) => {
+      if (play.goal !== goal) { m.items.splice(1, goal ? 1 : 0, ...(play.goal ? [label(t(play.goal))] : [])); goal = play.goal; }
+      soundOn.value = !sfx.muted; m.update(dt); play.idle();
+    }, // the kit reads the saved mute after the menu is built
     draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH); },
     input: (e) => m.handle(e),
   };
@@ -150,7 +159,10 @@ const play = (() => {
   const lightHour = PREVIEW.has("light") ? () => Number(PREVIEW.get("light")) : () => clock.hour; // the hour the city is lit for
   const memory = createMemory({ storage, now: () => clock.ms });
   const films = createFilms({ storage });
-  const saveAll = (leaving) => { if (leaving) talking.stop(); clock.save(leaving); memory.save(leaving); city?.people.save(leaving); city?.body.save(leaving); saveHeat(); };
+  const story = createStory({ storage, onEvent: onStory }), storyHud = createStoryHud();
+  const mark = { id: -1, x: 0, y: 0, person: false }, told = { goal: null, carrying: null, target: null, cam: null, headY: null }; // for storyHud
+  let needed = null, storySeen = false, storyShown = -1; // whom the mission needs, if they are in the streets; is it read and were they put there; what #ui last showed of it
+  const saveAll = (leaving) => { if (leaving) talking.stop(); clock.save(leaving); memory.save(leaving); story.save(leaving); city?.people.save(leaving); city?.body.save(leaving); saveHeat(); };
   // How wanted he is, so that closing the page does not get him out of it: written when it changes.
   let keptHeat = 0;
   const HEAT = "ciudad.police", saveHeat = () => { const h = city?.police.heat ?? keptHeat; if (h !== keptHeat) { keptHeat = h; storage.set(HEAT, String(h)).catch(() => {}); } };
@@ -213,7 +225,7 @@ const play = (() => {
     return best;
   }
   const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted(), image: assets.images.sheet,
-    action: { label: t({ es: "Conversar", en: "Talk" }), can: talking.can, run: talking.start }, onOpen: talking.call, personAt, lines: (id) => city.people.card(id) });
+    action: { label: t({ es: "Conversar", en: "Talk" }), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => story.talked(id, i) }) : null) }, onOpen: talking.call, personAt, lines: (id) => city.people.card(id) });
   // The card follows its person; gone, under water or out of the view, it closes.
   function placeCard() {
     if (card.id === -1) return;
@@ -355,7 +367,7 @@ const play = (() => {
     const carhits = createCarhits({ traffic, vehicles, street: lit, citizens, tell, clock, parked: standing, bill: (id) => people.repair(id), driverOf: drivers.of });
     const fight = createFight({ citizens, hitKino, tell, metal: carhits, untouchable, angry: (id) => city.people.angry(id, "kino") });
     const brawls = createBrawls({ citizens, tell, untouchable, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
-    const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure,
+    const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure, spared: story.isCast,
       days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id), liked: (id, day) => city.presence.liked(id, day), rides: (id) => routines.rides(people.who(id)) } });
     const riders = createRiders({ transit }), routines = createRoutines({ places, ways, stops, riders, person: people.who, drowned: people.gone, changes: people.change });
     const busetas = createBusetas({ traffic, lanes, berths, holds: (car) => city.carhits.holds(car), fits: (car) => !transit.hits(car) && !crossing.endangers(car, citizens, city.clock) });
@@ -368,7 +380,7 @@ const play = (() => {
     pets.withDog = (id) => presence.withDog(id) ?? withDog(id); // some of those whose day is not known yet, too
     const body = createBody({ storage, now: () => clock.ms }); // read after the clock, which says how long ago he ate
     // What was kept, the drowned before the streets are filled. A storage that never answers is not waited for: unread, nothing is written over it.
-    await Promise.race([Promise.all([clock.load().then(body.load), memory.load(), people.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);
+    await Promise.race([Promise.all([clock.load().then(body.load), memory.load(), people.load(), story.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);
     presence.warm(clock.ms, me.x, me.y, START_STATES);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
@@ -418,6 +430,7 @@ const play = (() => {
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me });
     city = { hides: stations.hides, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.pill = createStreetPill({ places });
+    city.cast = createStoryCast({ citizens, summon: presence.summon, story });
   }
 
   return {
@@ -542,6 +555,10 @@ const play = (() => {
       kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !movies.away && !driving.on; kinoState.wheel = driving.on;
       city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
       try { city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9); } catch (e) { report("people", e); } // the rest of the city goes on
+      needed = city.cast.update(dt, area, refill || !storySeen); // both times the screen is black; read late, once in view
+      storySeen = story.read;
+      if (alive) story.reach(kinoState.x, kinoState.y);
+      if (storyOn()) storyHud.update(dt);
       city.drivers.update();
       city.carhits.update(dt, kinoState, seen, fight);
       const met = driving.on && city.citizens.beware(driving, dt);
@@ -694,9 +711,10 @@ const play = (() => {
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "rob", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
       if (city.pill.dirty) uiDirty = true;
-      if (show || uiDirty || key !== lastKey || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
+      const storyNow = storyOn() ? storyHud.key(tellStory()) : -1;
+      if (show || uiDirty || storyNow !== storyShown || key !== lastKey || fistNow !== fistShown || card.dirty || talking.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
-        fistShown = fistNow;
+        fistShown = fistNow; storyShown = storyNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
         uiDirty = show; lastKey = key;
         if (foe) {
@@ -711,6 +729,7 @@ const play = (() => {
         city.purse.draw(ctx, assets.images.rob);
         city.policeHud.draw(ctx, x, y, cam, view.viewW, view.viewH);
         city.pill.draw(ctx, view.viewW);
+        if (storyNow !== -1) storyHud.draw(ctx, told, view.viewW, view.viewH);
         card.draw(ctx, view.viewW, view.viewH);
         talking.draw(ctx, view.viewW, view.viewH);
         city.shopping.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
@@ -722,10 +741,31 @@ const play = (() => {
     input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : city?.movies.back() || city?.shopping.back() || manager.switch("title", null, FADE); },
     exit() { uiDirty = true; lastDraw = 0; card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
+    get goal() { return story.goal; },
     // On the title nothing moves: the city is made there, and the timetable goes on, faster.
     idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); else start(); },
   };
 
+  // The mission: does it need them now, does it show, and what storyHud is to show: the mark follows whom it needs once they are about.
+  function isNeeded(id) { const to = story.target; return !!to?.person && to.id === id; }
+  function storyOn() { return canAct() && !talking.on && !city.ride.busy && !city.movies.busy && !city.shopping.busy; }
+  function tellStory() {
+    const to = story.target;
+    told.goal = story.goal; told.carrying = story.carrying; told.cam = cam; told.headY = null; told.target = to && mark;
+    if (!to) return told;
+    const at = needed?.id === to.id ? needed : to;
+    mark.id = to.id; mark.person = to.person; mark.x = at.x; mark.y = at.y;
+    if (at === needed) { toView(at.x, at.y - KINO_SIZE / 2, cam, view.viewW, view.viewH, at2); told.headY = at2.y; }
+    return told;
+  }
+  // Within a talk: nothing here may end it. The story is written before the money: cut off in between, it is not paid twice (it is if only the story could not be written).
+  function onStory({ type, mission }) {
+    if (type === "start") return storyHud.show(mission.name);
+    storyHud.show(mission.name, `+ ${pesos(mission.pay)}`);
+    city.people.money.wallet.earn(mission.pay, mission.id);
+    sfx.play("blip");
+    story.save(true); city.people.save(true);
+  }
   // A blow from the foe; false when Kino cannot be hurt now (fight.mjs).
   function hitKino(damage) {
     // No window: whoever a punch throws under a car is run over (fight.mjs keeps their blows apart).

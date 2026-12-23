@@ -62,8 +62,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 53116,
-      "sha256": "4335e3515256e28b96359333042486d8393eb56eeaa115ad7f61e152c67c13cb"
+      "bytes": 53430,
+      "sha256": "7729ff16c085a2cb952fa0dd31f697264933bd42ca66623525c3203a836fdd4d"
     },
     {
       "path": "game/city-art.mjs",
@@ -267,13 +267,13 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 70852,
-      "sha256": "74e1329eabd6d8c8c5cbe1ed62bdd403fd359b9776250ac8153ec6251c6fcd8a"
+      "bytes": 73744,
+      "sha256": "8f4e72d91a630ea83a5bcf22f91f45c0f412613a9e27102a9559f1180e747e94"
     },
     {
       "path": "game/memory.mjs",
-      "bytes": 12130,
-      "sha256": "f7963d79e52dd4b10caf10a85338319d834b2b2b314a1e1ae0349cd1ec144a8c"
+      "bytes": 13063,
+      "sha256": "5b194a0cb14d4ee0cf7a672191fa5189a0d1d1ae8f09d668c40a25079d47438e"
     },
     {
       "path": "game/money.mjs",
@@ -302,8 +302,8 @@
     },
     {
       "path": "game/people.mjs",
-      "bytes": 11347,
-      "sha256": "bc3701dfd5a70a888791eea0d09b0588da10740af4305958425e3761b3de385a"
+      "bytes": 11715,
+      "sha256": "cd9ff8f369064798a0ccb60a5cd69c76f3271cef2eb94233bf428ef5aea00e4d"
     },
     {
       "path": "game/pets.mjs",
@@ -374,6 +374,11 @@
       "path": "game/routines.mjs",
       "bytes": 87693,
       "sha256": "5775ebcc001acf97d70176b3fe906677cba327642d578111d638d04b6b6f4c50"
+    },
+    {
+      "path": "game/script.mjs",
+      "bytes": 1709,
+      "sha256": "c4c1d6ab1cdadfa7713b46d1415f8647a8d06cc6cfe1c9959775707ccf7089f4"
     },
     {
       "path": "game/sfx.mjs",
@@ -496,6 +501,26 @@
       "sha256": "0875f1d1ba598abbb13d944efa7ab44d783c11243c407d6945eeee85c854b8fc"
     },
     {
+      "path": "game/story-cast.mjs",
+      "bytes": 2019,
+      "sha256": "f8c5feba667ab722446569a5b1d69256b6d0ccf2301b2767e8eea65e4e4e9f8d"
+    },
+    {
+      "path": "game/story-data.mjs",
+      "bytes": 1863,
+      "sha256": "0d82c0a16c673537e99e28a2be0a2fa0423595512a38d45c650a6a49db5ce8c8"
+    },
+    {
+      "path": "game/story-hud.mjs",
+      "bytes": 7887,
+      "sha256": "eefb204424c9c176f62485b25704485e6896730ac5a257a9af58c9b75ac7bbf4"
+    },
+    {
+      "path": "game/story.mjs",
+      "bytes": 5519,
+      "sha256": "67b6428f707adcc324dfb136e2e61629b694766d4780da0d513d7c6503b61895"
+    },
+    {
       "path": "game/street-pill.mjs",
       "bytes": 3532,
       "sha256": "aa1acbfabb0450f18fd82f54728ce63b3a45804cb2940d338e481e256bf7234a"
@@ -522,8 +547,8 @@
     },
     {
       "path": "game/talking.mjs",
-      "bytes": 12459,
-      "sha256": "7817f687aab4b26e7a2085658f1139871264a8aa8e467a3cb4f05639f26db92d"
+      "bytes": 13075,
+      "sha256": "5b23b43878d111c6ee00b4596b0b4d32698c48cfbfa8cf4990c9997604119b23"
     },
     {
       "path": "game/traffic.mjs",

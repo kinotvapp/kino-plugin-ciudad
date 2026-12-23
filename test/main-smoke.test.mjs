@@ -1523,6 +1523,68 @@ test("the street he comes into is named on screen, but not while a panel needs t
   home();
 });
 
+test("the errand, from don Carlos to the pay: there at once if the page opens in front of him, kept halfway, paid once", async () => {
+  const { search } = location, saved = () => JSON.parse(store.get("ciudad.story") ?? "null");
+  const at = async (c, r) => { location.search = `?autostart&at=${c},${r}`; ({ city, health, stick, clock, card } = await open()); ({ me, citizens } = city); hold(0, 0); };
+  const find = (id) => people().find((p) => p.id === id);
+  // Beside them, their card, its button.
+  const talk = (p) => {
+    put(p.x - 24, p.y);
+    step(2);
+    talkButton = null;
+    tap(p);
+    step(2);
+    assert.equal(card.id, p.id);
+    tapAt(talkButton.x + talkButton.w / 2, talkButton.y + talkButton.h / 2);
+    step(2);
+    assert.equal(__g.talking.on, true, "no talk");
+  };
+  const through = async () => {
+    for (let k = 0; __g.talking.on && k < 10; k++) { const list = await options(); if (!list.length) break; press(list[0]); }
+    for (let i = 0; i < 40 && __g.talking.on; i++) step(60);
+    assert.equal(__g.talking.on, false, "never ends");
+  };
+  store.clear();
+  await at(231, 66);
+  const carlos = find(2416);
+  assert.equal(carlos?.by, "story", "nobody there");
+  step(600);
+  assert.equal(find(2416), carlos, "he does not wait");
+  talk(carlos);
+  assert.ok((await options()).length);
+  __g.talking.stop(); // off in the middle of it
+  step(2);
+  assert.equal(saved()?.mission ?? null, null, "accepted by walking off");
+  assert.equal(carlos.by, "story");
+  talk(carlos);
+  await through();
+  assert.deepEqual([saved().mission, saved().step], ["mandado", 0]);
+  written.length = 0;
+  step(30);
+  assert.ok(written.some((w) => /^(Lleve el|Take the)/.test(w)), "the goal is not on the screen");
+  assert.notEqual(carlos.by, "story", "his part is over");
+
+  await at(377, 120); // some way off: she must be there by the time he comes
+  step(5);
+  assert.equal(saved().step, 1, "he is in San Cristóbal");
+  const esperanza = find(6257), { wallet } = city.people.money, before = wallet.balance;
+  assert.equal(esperanza?.by, "story");
+  talk(esperanza);
+  await through();
+  assert.equal(wallet.balance, before + 15000);
+  await settle();
+  assert.deepEqual([saved().done, saved().mission], [["mandado"], null]);
+  for (const f of paused) f();
+  await settle();
+
+  await at(231, 66);
+  step(60);
+  assert.equal(city.people.money.wallet.balance, before + 15000);
+  assert.notEqual(find(2416)?.by, "story", "offered again");
+  location.search = search;
+  store.clear();
+});
+
 test("caught: the box stops the clock and whatever he was at; a tap takes him to the station, at 7:00 and healthy; the page closed keeps the heat", async () => {
   store.clear();
   ({ city, health, stick, clock } = await open());

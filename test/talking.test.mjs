@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DOORWAY, POSE } from "../game/citizens.mjs";
 import { createTalking } from "../game/talking.mjs";
+import { createScript } from "../game/script.mjs";
 import { pointers } from "../game/kit/touch.mjs";
 import { stationScene } from "../game/stations.mjs";
 import { standIn } from "../tools/settle_people.mjs";
@@ -294,6 +295,82 @@ test("the words are loaded behind: no button until they are there", async () => 
   assert.ok(!s.talking.can(7));
   await s.talking.load();
   assert.ok(s.talking.can(7));
+});
+
+// A written conversation of two lines; ends: what onEnd was told.
+function story(s) {
+  const ends = [];
+  s.held = true; s.person.by = "story";
+  return { ends, script: createScript({ lines: [{ es: "Oiga.", en: "Hey." }, { es: "Chao.", en: "Bye." }], lang: "es", onEnd: (i) => ends.push(i) }) };
+}
+
+test("a script opens with whom the story holds, before the words are loaded, and hands them back", () => {
+  const s = setup({ make: null }), { script, ends } = story(s);
+  assert.ok(!s.talking.can(7), "not for a chat");
+  assert.ok(s.talking.can(7, true));
+  s.talking.start(7, script);
+  assert.ok(s.talking.on);
+  assert.equal(s.given, null);
+  s.run(200);
+  assert.ok(s.talking.on);
+  assert.ok(s.draw().includes("Maritza Martínez"));
+  assert.ok(s.draw().includes("Oi"));
+  s.tap(5, 5); s.run(300); s.draw();
+  s.tap(s.talking.buttons[0].x + 5, s.talking.buttons[0].y + 5);
+  assert.deepEqual(ends, [-1]);
+  s.run(10000);
+  assert.ok(!s.talking.on);
+  assert.deepEqual([s.person.by, s.released], ["story", 0]);
+});
+
+test("a script is not stopped by their being scared or after Kino", () => {
+  for (const key of ["scared", "after"]) {
+    const s = setup(), { script } = story(s);
+    s.person[key] = 1;
+    s.talking.start(7, script);
+    s.run(200);
+    assert.ok(s.talking.on, key);
+  }
+});
+
+test("a script does not open with somebody down, in the street, held by others or out of reach", () => {
+  for (const [what, change] of Object.entries({
+    down: (s) => (s.person.pose = POSE.DOWN), water: (s) => (s.person.sink = 0.1), doorway: (s) => (s.person.move = DOORWAY), out: (s) => (s.person.out = 1),
+    brawl: (s) => (s.rival = 3), street: (s) => (s.street = true), others: (s) => (s.person.by = null), far: (s) => (s.person.x = 46), busy: (s) => (s.city.ride.busy = true),
+  })) {
+    const s = setup(), { script } = story(s);
+    change(s);
+    assert.ok(!s.talking.can(7, true), what);
+    s.talking.start(7, script);
+    assert.ok(!s.talking.on, what);
+  }
+});
+
+test("leaving a script before its end delivers nothing and they stay the story's", () => {
+  for (const [what, leave] of Object.entries({ "walking off": (s) => { s.stick.strength = 0; s.run(50); s.stick.strength = 1; }, "a blow": (s) => (s.health.value = 90) })) {
+    const s = setup(), { script, ends } = story(s);
+    s.talking.start(7, script);
+    s.run(100);
+    assert.ok(s.talking.on, what);
+    leave(s);
+    s.run(50);
+    assert.ok(!s.talking.on, what);
+    script.choose(0); script.choose(0);
+    assert.deepEqual([ends, s.person.by, s.released], [[], "story", 0], what);
+  }
+});
+
+test("after a script a chat is as before: scared stops it, and they are released", () => {
+  const s = setup(), { script } = story(s);
+  s.talking.start(7, script);
+  assert.ok(s.talking.on);
+  s.talking.stop();
+  s.held = false; s.person.by = null;
+  s.talking.start(7);
+  s.run(50);
+  s.person.scared = 1;
+  s.run(50);
+  assert.deepEqual([s.talking.on, s.person.by, s.released], [false, null, 1]);
 });
 
 test("nobody is left, nor steps back, under a station's roof, where they are not seen", () => {
