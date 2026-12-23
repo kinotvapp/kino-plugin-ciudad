@@ -27,8 +27,8 @@
     },
     {
       "path": "game/buseta.mjs",
-      "bytes": 8672,
-      "sha256": "45e8fde9c0bc003fe9cdbe7ce582ebcfddf90cfa04c6bfb8f4e8dd5a2713ba86"
+      "bytes": 10024,
+      "sha256": "1f3926b4012d382dbffe2badba3a6a2db1f0a323c4817962daeaa9a3215a9120"
     },
     {
       "path": "game/busway.mjs",
@@ -332,8 +332,8 @@
     },
     {
       "path": "game/presence.mjs",
-      "bytes": 38015,
-      "sha256": "871957e7230c92a6c9b6e670fdeb392c009cab6f8422d5a4569e4db97ac67e21"
+      "bytes": 38638,
+      "sha256": "7508d9154490a65cef49f900bdb74dcfbe13b76ded5bfbacf960612eef5eda70"
     },
     {
       "path": "game/prices.mjs",

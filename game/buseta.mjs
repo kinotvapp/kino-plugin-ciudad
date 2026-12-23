@@ -2,11 +2,12 @@
 //
 // fleetOf(vehicles)  those of vehicles.mjs with more busetas among them
 // createBerths({ lanes, signals, isCross })  -> berths(x, y): where a buseta can stand for who waits at that point of the pavement, on its right: all
-//   of it on plain lane, before the crosswalk or behind it; [{ x, y (its middle), dir, node (under its nose) }], the nearest door first; [] when none can
+//   of it on plain lane, before the crosswalk or behind it, and one can be sent there; [{ x, y (its middle), dir, node (under its nose) }], the nearest door
+//   first; [] when none can
 // createBusetas({ traffic, lanes, berths, holds, fits })  holds(car): has somebody else stopped it, or got into it? fits(car): may it be put there?
 //   update(dt, waiting, view)  after traffic.update; waiting: those who stand at a stop, { x, y, waited (ms) } each; view: where no car may appear
 //   coming(x, y)  is one on its way to that stop?
-//   door(x, y)  into the one that stands there for who waits at that point: { x, y }, once every BOARD_MS; else null
+//   door(x, y)  into the one that stands there for who waits at that point: { x, y, stand }, once every BOARD_MS; else null. stand.gone: Kino has made off with it
 import { DIR } from "./lanes.mjs";
 import { VEHICLES } from "./vehicles.mjs";
 
@@ -17,6 +18,7 @@ const STAND_MS = 2500, BOARD_MS = 500, LONG_MS = 8000; // it stands for so long,
 const ROUND_MS = 10000, PATIENT_MS = 35000, AGAIN_MS = 1000, RETRY_MS = 300, PLACES = 3; // after so long one is sent for them; another, though one is on its way; the next after one was sent; tried again when it was no use, at so many places each time
 const AWAY = 160, UP = 24, ROOM = 220; // u: from the last stop on it may stop again; nodes up its way it is looked for a place (traffic.mjs knows 24 ahead); u to the nearest car there
 const BRAKE = 400; // u/s2, as traffic.mjs
+const PICTURE = [422, 217]; // u: half of what the camera shows round who waits, and a little: no car may appear in it
 
 /** The vehicles for traffic.mjs, with busetas enough for people who wait at several corners at once: two or three in a fleet of twenty. */
 export const fleetOf = (vehicles) => vehicles.map((v) => (v.id === "buseta" ? { ...v, weight: 3 } : v));
@@ -25,6 +27,18 @@ export function createBerths({ lanes, signals, isCross, tile = 32 }) {
   const { nodes } = lanes, inJ = new Set(signals.junctions.flatMap((j) => j.cells.map((k) => k.r * lanes.cols + k.c))), known = new Map();
   const plain = (c, r, d) => { const n = lanes.at(c, r, d); return n >= 0 && !isCross(c, r) && !inJ.has(r * lanes.cols + c) && nodes[n].next.length === 1 && nodes[n].prev.length === 1 && nodes[nodes[n].next[0]].dir === d ? n : -1; };
   const cells = Math.ceil((LENGTH + 4) / tile); // under it, its nose at the edge of the first
+  // Node -> [a node before it, how far] for a bus: at the lights straight on or to the right, but not right onto or off a street with a busway (traffic.mjs).
+  const before = nodes.map(() => []), at = (n) => nodes[n].r * lanes.cols + nodes[n].c;
+  nodes.forEach(({ next, c, r }, n) => { if (!inJ.has(at(n))) for (const m of next) for (const x of inJ.has(at(m)) ? [0, 1].map((k) => (k && (nodes[m].wide || nodes[signals.exitOf(m, 1)]?.wide) ? -1 : signals.exitOf(m, k))) : [m]) if (x >= 0) before[x].push([n, Math.abs(nodes[x].c - c) + Math.abs(nodes[x].r - r)]); });
+  // Can one be sent there for who waits at that cell? Only from out of the picture, and no further off than traffic.mjs knows its way.
+  function served(node, c, r) {
+    const far = new Map([[node, 0]]);
+    for (const [n, k] of far) {
+      if (Math.abs(nodes[n].c - c) * tile > PICTURE[0] + LENGTH / 2 || Math.abs(nodes[n].r - r) * tile > PICTURE[1] + LENGTH / 2) return true;
+      for (const [m, d] of before[n]) if (k + d <= UP && !far.has(m)) far.set(m, k + d);
+    }
+    return false;
+  }
   function find(c, r) {
     const out = [];
     for (let d = 0; d < 4; d++) {
@@ -38,7 +52,7 @@ export function createBerths({ lanes, signals, isCross, tile = 32 }) {
         const s = (k + 0.5) * tile - 2 - LENGTH / 2, apart = Math.hypot(s + DOOR, tile); // of its middle from theirs, along
         if (ok && apart < far) { far = apart; best = { x: (c0 + 0.5) * tile + hx * s, y: (r0 + 0.5) * tile + hy * s, dir: d, node, apart }; }
       }
-      if (best) out.push(best);
+      if (best && served(best.node, c, r)) out.push(best);
     }
     return out.sort((a, b) => a.apart - b.apart);
   }
@@ -46,7 +60,7 @@ export function createBerths({ lanes, signals, isCross, tile = 32 }) {
 }
 
 export function createBusetas({ traffic, lanes, berths, holds = () => false, fits = () => true, tile = 32 }) {
-  const { nodes } = lanes, mine = traffic.cars.filter((c) => c.vehicle.id === "buseta"), stands = new Map(), at = { x: 0, y: 0 }; // stands: car -> { ms, next, left }
+  const { nodes } = lanes, mine = traffic.cars.filter((c) => c.vehicle.id === "buseta"), stands = new Map(), at = { x: 0, y: 0, stand: null }; // stands: car -> { ms, next, left, gone (Kino has it) }
   let sinceSent = AGAIN_MS, tried = 0;
   const inside = (v, x, y) => x > v.x - LENGTH / 2 && x < v.x + v.w + LENGTH / 2 && y > v.y - LENGTH / 2 && y < v.y + v.h + LENGTH / 2;
   const near = (c, { x, y }) => { const s = (y - c.y) * c.hx - (x - c.x) * c.hy; return s > tile / 2 && s < ROWS * tile && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy - DOOR) < REACH * tile; };
@@ -92,7 +106,7 @@ export function createBusetas({ traffic, lanes, berths, holds = () => false, fit
           }
           continue;
         }
-        if (!c.placed || holds(c)) { stands.delete(c); continue; }
+        if (!c.placed || holds(c)) { s.gone = true; stands.delete(c); continue; }
         if (s.left) { if (!c.halted && Math.hypot(c.x - s.x, c.y - s.y) > AWAY) stands.delete(c); continue; }
         if (!c.halted) continue; // braking, or rolling on to where it can stand
         s.ms += dt; s.next -= dt;
@@ -110,7 +124,7 @@ export function createBusetas({ traffic, lanes, berths, holds = () => false, fit
     door(x, y) {
       for (const [c, s] of stands) {
         if (s.left || !c.halted || s.next > 0 || !near(c, { x, y })) continue;
-        s.next = BOARD_MS;
+        s.next = BOARD_MS; at.stand = s;
         at.x = c.x + c.hx * DOOR - c.hy * (WIDTH / 2 - 6); at.y = c.y + c.hy * DOOR + c.hx * (WIDTH / 2 - 6);
         return at;
       }

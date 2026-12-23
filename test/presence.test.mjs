@@ -41,7 +41,7 @@ function world(days, { known = () => true, gone = () => false, asleep = false, c
   const view = { x: cam * 32 - w / 2, y: 0, w, h: 440 }, area = { x: view.x - 200, y: -200, w: w + 400, h: 840 }, stops = [at(20), at(110), at(180)];
   const presence = createPresence({ routines, ways, citizens, places: { homes: [...homes, ...doors], workplaces: () => [shop(80), shop(120), PARK, ...stalls] }, stops, ids, who: (id) => ({ id, whole: true }), gone, bus, coming, riders, kinds, cols: COLS });
   const seen = (p) => p.x >= view.x && p.x < view.x + view.w && p.y >= view.y && p.y < view.y + view.h, shown = new Map(), bad = [];
-  const g = { ms: NINE, kinds, citizens, presence, view, area, days, again, said, asked, bad, seen,
+  const g = { ms: NINE, kinds, ways, citizens, presence, view, area, days, again, said, asked, bad, seen,
     get people() { return Array.from({ length: citizens.count }, (_, i) => citizens.at(i)); }, find: (id) => g.people.find((p) => p.id === id),
     // Runs so long; whoever is in view must have walked there, or have come from behind a wall, and goes the same ways.
     run(ms, each = () => {}) {
@@ -199,6 +199,22 @@ test("in full view at the stop: they wait, and are gone with the next bus that c
   assert.ok(/ at 110,5$/.test(g.bad[0]));
 });
 
+test("Kino makes off with the buseta while somebody is stepping in: they turn back and wait for the next", () => {
+  let by = null;
+  const way = walk(house(100), STOP, 1), end = (way.to - NINE) / MIN, bus = (x) => (by && Math.abs(x - by.x) < 64 ? { x: by.x, y: at(0, 5).y - 6, stand: by } : null);
+  const g = world({ 4: [indoors("home", house(100), -999, 1), way, stage("bus", at(180), end, end + 20, { inside: true, start: STOP, for: { what: "work" } }), indoors("work", shop(120), end + 20, 1e6)] }, { bus });
+  assert.ok(g.run(60000, () => g.presence.lives.get(4)?.s?.what === "bus" && !g.find(4)?.way && g.find(4)?.move === 0) > 0);
+  const his = by = { x: at(110).x, gone: false };
+  assert.ok(g.run(1000, () => g.find(4).move === DOORWAY) >= 0);
+  by = null; his.gone = true;
+  g.run(5000);
+  const p = g.find(4);
+  assert.ok(p && p.move !== DOORWAY && Math.floor(p.y / 32) === 4, "gone into thin air");
+  assert.deepEqual(g.bad, []);
+  by = { x: at(110).x, gone: false };
+  assert.ok(g.run(5000, () => !g.find(4)) > 0, "not in by the next");
+});
+
 test("Kino talks with whoever waits at the stop: a bus may go by meanwhile, they take the next", () => {
   let by = null;
   const way = walk(house(100), STOP, 1), end = (way.to - NINE) / MIN, bus = (x) => by !== null && Math.abs(x - by) < 64;
@@ -295,6 +311,57 @@ test("doors that close before somebody is in: they turn round and wait for the n
   assert.ok(p && p.move === 0 && Math.floor(p.y / 32) === 4 && !p.leaving, "in through closed doors");
   b.doors = true;
   assert.ok(g.run(5000, () => !g.find(1)) > 0);
+});
+
+const waits = (g, id) => g.find(id)?.move === 0 && !g.find(id).way && !g.find(id).lost && g.find(id).x > at(100).x;
+const drive = (g, p, c) => { Object.assign(p, { wary: 60000, fromX: at(96).x, fromY: at(96).y }); assert.ok(g.run(20000, () => p.x > at(c).x) > 0, "not driven off"); p.wary = 0; };
+
+test("whoever Kino has driven off the platform walks back to it, and only from there into the bus", () => {
+  const l = line(), g = world({ 1: l.day(90, 1), 2: l.day(88, 1) }, { riders: l.riders, w: 1400, cam: 110 });
+  assert.ok(g.run(60000, () => waits(g, 1) && waits(g, 2)) > 0);
+  const b = l.bus(l.ride), p = g.find(1), from = [];
+  drive(g, p, 111);
+  b.doors = true;
+  g.run(20000, () => { if (p.id === 1 && p.move === DOORWAY && !from.length) from.push((p.x - l.here.x) / 32); });
+  assert.ok(from.length === 1 && from[0] < 3, `in from ${from[0]} cells off the stop`);
+  assert.equal(g.people.length, 0, "not in");
+  assert.deepEqual(g.bad.filter((x) => !/vanishes at \d+,5/.test(x)), []);
+});
+
+test("no way back to the platform: they do not stand there for good, but walk about, and are gone when nobody looks", () => {
+  const l = line(), g = world({ 1: l.day(90, 1) }, { riders: l.riders, w: 1400, cam: 110 });
+  assert.ok(g.run(60000, () => waits(g, 1)) > 0);
+  const b = l.bus(l.ride), p = g.find(1);
+  drive(g, p, 111);
+  g.ways.ask = () => ({ way: null, run: () => true });
+  b.doors = true;
+  const cells = new Set();
+  g.run(40000, () => { cells.add(Math.floor(p.x / 32)); assert.notEqual(p.move, DOORWAY, "in from there"); });
+  assert.ok(cells.size > 5, `stands there: ${[...cells]}`);
+  g.view.x -= 2200; g.area.x -= 2200;
+  assert.ok(g.run(20000, () => !g.find(1)) >= 0, "still there");
+  assert.deepEqual(g.bad, []);
+});
+
+test("one who cannot come out of the bus, with the police or in hospital, keeps nobody else in it", () => {
+  const l = line(), days = {};
+  for (let i = 0; i < 4; i++) days[i + 1] = l.day(20 + i, -60, 5);
+  const g = world(days, { riders: l.riders, w: 900, cam: 143 }), b = l.bus(l.ride);
+  g.citizens.absent(1, true); g.citizens.absent(2, true);
+  g.run(Math.max(...[1, 2, 3, 4].map((id) => days[id][3].to)) - g.ms + 1000);
+  b.x = l.there.x; b.next = l.there; b.doors = true;
+  const out = new Set();
+  g.run(4000, () => { for (const p of g.people) out.add(p.id); });
+  assert.deepEqual([...out].sort(), [3, 4]);
+});
+
+test("Kino talks and the clock stands: they get into the open bus and out of it all the same", () => {
+  const l = line(), g = world({ 1: l.day(90, 1), 2: l.day(88, 1) }, { riders: l.riders, w: 1400, cam: 110 });
+  assert.ok(g.run(60000, () => waits(g, 1) && waits(g, 2)) > 0);
+  const b = l.bus(l.ride);
+  g.stopped = true;
+  b.doors = true;
+  assert.ok(g.run(6000, () => g.people.length === 0) > 0, `${g.people.length} still wait`);
 });
 
 test("out of the bus onto a platform full of people: by the walls behind it, and one after the other", () => {

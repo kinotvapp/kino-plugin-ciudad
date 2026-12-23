@@ -46,6 +46,18 @@ test("a bus with open doors at their stop on their way is theirs; it opens at th
   assert.ok(riders.gone(there, bus), "still theirs after the end of the line");
 });
 
+test("one platform for both ways (Carrera 30): the bus that goes the other way is not theirs", () => {
+  const line = transit.lines.find((l) => l.name === "K"), [there, back] = [0, 1].map((leg) => ({ line, leg, halts: line.legs[leg].halts })), stop = there.halts.slice(1, -1).map((h) => h.stop).find((s) => back.halts.slice(1, -1).some((h) => h.stop === s));
+  assert.ok(stop, "no stop of the line serves both ways");
+  const rides = [there, back].map(({ leg, halts }) => ({ line, leg, on: stop, off: halts.at(-1).stop })), seen = [0, 0];
+  let clock = 1000, hour = 7;
+  for (let k = 0; k < 40000 && !(seen[0] && seen[1]); k++) {
+    clock += 50; hour += 50 / 60000; transit.update(50, clock, hour);
+    for (const b of transit.buses) if (b.placed && b.line === line && b.doors && b.next === stop) { seen[b.leg]++; assert.equal(riders.openFor(rides[1 - b.leg])?.leg ?? 1 - b.leg, 1 - b.leg, "into the bus that goes the other way"); assert.ok(riders.gone(rides[1 - b.leg], b)); }
+  }
+  assert.ok(seen[0] && seen[1], `${seen}`);
+});
+
 test("they fill a stop from the end away from the way in", () => {
   for (const stop of transit.stops) {
     const list = riders.spots(stop), off = (p) => Math.abs(p.x - stop.x) + Math.abs(p.y - stop.y);
