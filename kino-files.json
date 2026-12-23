@@ -12,8 +12,8 @@
     },
     {
       "path": "game/assets/homes.json",
-      "bytes": 268798,
-      "sha256": "6e897115f13f66b772e76e881ebe1e894ce4752c92e6b97d257be2dc9b777542"
+      "bytes": 285716,
+      "sha256": "81f3eea2e6abfeeeb9eac24a520a6b0b236aadb26b89206c24924367ec6f3408"
     },
     {
       "path": "game/audio-diag.mjs",
@@ -257,8 +257,8 @@
     },
     {
       "path": "game/looks.mjs",
-      "bytes": 13559,
-      "sha256": "ce6bff9a53a484d5311ed39ccf1bd83fc77aa1340711ff4f6fbff7cb8e91a935"
+      "bytes": 13566,
+      "sha256": "16db2fda7e8fe6ef32127643301de199b298dacff3be8ecc8c559dfb021f0f3e"
     },
     {
       "path": "game/main.js",
@@ -357,8 +357,8 @@
     },
     {
       "path": "game/routines-data.mjs",
-      "bytes": 18595,
-      "sha256": "e6cab7e1d08668533d501184f2015ac5f1922305c7dd3c6a9c207242f6c101e8"
+      "bytes": 18601,
+      "sha256": "d7ed81d5a15dc370d11b0fcf07f4f28a5ede97dcc088b1fcf591a84bedc6a1ba"
     },
     {
       "path": "game/routines.mjs",
