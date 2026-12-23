@@ -20,7 +20,7 @@ ROOFS_PNG = ROOT / "game" / "sprites" / "roofs.png"
 CELL, GUT = 64, 4
 INNER = CELL - 2 * GUT
 SIDE = 4 * INNER  # the whole texture, shrunk
-SUN = np.array([-1.0, 1.0, 1.4]) / np.linalg.norm([-1.0, 1.0, 1.4])  # x right, y up: from the upper left
+SUN = np.array([-0.4, 1.0, 1.2]) / np.linalg.norm([-0.4, 1.0, 1.2])  # x right, y up: from above, a little to the left: it suits the whole day (game/sun.mjs)
 LUMA = np.array([0.299, 0.587, 0.114])
 # name: relief (most it lights or darkens), sigma of the unevenness taken out, mean colour, contrast, soft limit of
 # the bright and dark spots, seamless by blending, source px the sample is shifted, how much of the colour variation stays
