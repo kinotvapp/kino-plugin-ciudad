@@ -152,8 +152,8 @@
     },
     {
       "path": "game/fight-talk.mjs",
-      "bytes": 7364,
-      "sha256": "258a8a673e44bca96ad46f447ab7339266158ed8c6557c5bfb6ee3735aa9ff41"
+      "bytes": 6663,
+      "sha256": "71557c496a6a72f9b3ebf19d7fe8bdf5b84e50896ad2fbe185ace7c80fe621ad"
     },
     {
       "path": "game/fight.mjs",
@@ -174,6 +174,11 @@
       "path": "game/ground.mjs",
       "bytes": 19258,
       "sha256": "3815051abdcff6933600f0d05bfa153a2256f41aa8c57f93220067d541247211"
+    },
+    {
+      "path": "game/hawkers.mjs",
+      "bytes": 11230,
+      "sha256": "307f520cf5f714724b50a60ec5b0a4a3d373910142eaa0e738b02981e0f76085"
     },
     {
       "path": "game/health-hud.mjs",
@@ -317,8 +322,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 85509,
-      "sha256": "574c8227d4ec57858613eba4b45fe21ce1135e4c3aabe7c418253c9907da5c9b"
+      "bytes": 86568,
+      "sha256": "5d3ff87b60e0dd781aa04e0143a52eb081f98a36d2057dd93518c7ec838c0cb7"
     },
     {
       "path": "game/memory.mjs",
@@ -421,6 +426,11 @@
       "sha256": "92030255a23a277a0c69197dfbde17832eeb8f6b6bb4a740bd41f05932e40faf"
     },
     {
+      "path": "game/rounds.mjs",
+      "bytes": 1091,
+      "sha256": "3e5d9e7c2cd0fc5f7e80b68680a3279634cbba9d4fb66d1e78bbfb26cbd9a36f"
+    },
+    {
       "path": "game/routines-data.mjs",
       "bytes": 18782,
       "sha256": "85baf51630e4b6f5de0ef829a754b0fd026f449147e95ba6d029ccaafcd2ef0c"
@@ -442,8 +452,8 @@
     },
     {
       "path": "game/shopping.mjs",
-      "bytes": 16967,
-      "sha256": "a804ce61a99f8bc77407f62065380b26b1b1ef2a7d7a93baa562893322f23481"
+      "bytes": 17164,
+      "sha256": "77bc71e4d1a25154dccf6d87c7b49156f3b94ad27fbfd06852e312ad5ad4c37d"
     },
     {
       "path": "game/shops.mjs",
