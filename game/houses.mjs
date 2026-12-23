@@ -16,7 +16,8 @@ const SHOWN = 0.8, HANG = 14, PLATE_Z = 16.5, POST_Z = 3;
 const SHEER = new Set(["streetlamp", "streetlantern", "lamp", "pole", "tree", "tree-small", "pine", "palm"]);
 export const LEANING = new Set([...SHEER, "statue", "stall", "cart", "parasol", "crafts", "shelter", "shelter-wood", "taxi-booth", "route-map",
   "stop-sign", "taxi-sign", "mailbox", "lantern", "bell", "well", "easel", "clothesline", "slide", "swing", "gym", "mixer", "grill", "tank", "goal"]);
-// Low things stay flat, and still cover him while he is behind them.
+// Low things cover him too while he is behind them. They lean as well, or what is flat high up would hide the legs of
+// whoever stands before it; not the fountains, drawn in turns, nor the pots, which are under the people already.
 const LOW = new Set(["bush", "pot", "table", "cafe-table", "bench", "rock", "sofa", "bin", "tyres", "basin", "recycler", "stew", "doghouse",
   "geraniums", "goal-back", "fountain", "fountain-stone", "stairs", "dish"]);
 // The shadow of what is as wide as a wall keeps its foot where it is; the others turn theirs to the sun, being as wide from every side.
@@ -210,14 +211,17 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         veils.push(Object.assign(q, { sheer: SHEER.has(type) }, s && { back: y + s.dy, sx0: x + s.dx, sx1: x + s.dx + s.w }));
       };
       const short = ({ x0, y0, x1, y1, uv: { u0, v0, u1, v1 } }) => casts.push({ x, y, r: 0, quad: [[x0, y0, u0, v0], [x1, y0, u1, v0], [x1, y1, u1, v1], [x0, y1, u0, v1]].map(([i, j, u, v]) => [i, j, LOW_H, u, v, 0]) });
-      if (LEANING.has(type) && grounded) {
+      if ((LEANING.has(type) || LOW.has(type) && type !== "fountain" && type !== "pot") && grounded) {
         const uv = propUv(px), { u0, v0, u1, v1 } = uv, t = y0 - (d.rise ?? 0), x1 = x0 + d.w, y1 = y0 + d.h, top = leanZ(y1 - t), foot = leanZ(0);
         const q = { x0, y0: t, x1, y1, quad: [[x0, t, top, u0, v0], [x1, t, top, u1, v0], [x1, y1, foot, u1, v1], [x0, y1, foot, u0, v1]], shade: 1, uv };
         decals.push(q);
         veil(q);
-        const fx = d.solid ? x + d.solid.dx + d.solid.w / 2 : type === "streetlamp" ? x0 + d.w * (p.variant ? 0.21 : 0.79) : x, fy = y1 - 2, high = (y1 - t) * TALL, panel = PANEL.has(type);
-        const at = (px, h, u, v) => (panel ? [px, fy, h, u, v, 0] : [fx, fy, h, u, v, px - fx]);
-        casts.push({ x: fx, y: fy, r: d.w, quad: [at(x0, high, u0, v0), at(x1, high, u1, v0), at(x1, 0, u1, v1), at(x0, 0, u0, v1)] });
+        if (LOW.has(type)) short(q);
+        else {
+          const fx = d.solid ? x + d.solid.dx + d.solid.w / 2 : type === "streetlamp" ? x0 + d.w * (p.variant ? 0.21 : 0.79) : x, fy = y1 - 2, high = (y1 - t) * TALL, panel = PANEL.has(type);
+          const at = (px, h, u, v) => (panel ? [px, fy, h, u, v, 0] : [fx, fy, h, u, v, px - fx]);
+          casts.push({ x: fx, y: fy, r: d.w, quad: [at(x0, high, u0, v0), at(x1, high, u1, v0), at(x1, 0, u1, v1), at(x0, 0, u0, v1)] });
+        }
       } else if (type === "fountain") { // its three drawings, one atop the other: the renderer draws the one of the moment
         d.cells.forEach((c, phase) => {
           const q = { x0, y0: y0 - (d.rise ?? 0), x1: x0 + d.w, y1: y0 + d.h, z, uv: propUv(c), phase };

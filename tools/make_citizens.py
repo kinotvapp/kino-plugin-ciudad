@@ -2,9 +2,10 @@
 the GPU in every look's colours, the police, and the dogs and cats; and game/looks.mjs: what each look wears, its colours
 and where its cells are.
 
-Two sheets of one layout, 20 cols of 80x80 cells, cell i = row * 20 + col. A pixel on screen is (premultiplied)
+Two sheets of one layout, 21 cols of 112x112 cells, cell i = row * 21 + col. A pixel on screen is (premultiplied)
   people.png  + 1.6 * (w.r * skin + w.g * hair or cap + w.b * top + (1 - w.a) * 2 * bottom),  w = people-dye.png
-with the colours of the look in DYES (looks.mjs). people.png holds what is not dyed (eyes, mouth, shoes, belts) and the
+with the colours of the look in DYES (looks.mjs). A very light colour (white, yellow) is shaded deeper: its alpha in DYES is
+an exponent on the light (lit()). people.png holds what is not dyed (eyes, mouth, shoes, belts) and the
 figure's alpha; people-dye.png how much of each colour the pixel shows, the shading included (the fourth in the upper half
 of alpha, so a decoder that premultiplies loses nothing).
   A person (PERSONS, BODY in looks.mjs): 20 cells, d * 2 + step with d = s, se, e, ne, n and step 0 idle, 1 step; then
@@ -36,11 +37,11 @@ SRC = ROOT / "tools" / "citizens" / "real"
 OUT = ROOT / "game" / "sprites" / "people.png"
 DYE_OUT = ROOT / "game" / "sprites" / "people-dye.png"
 LOOKS_OUT = ROOT / "game" / "looks.mjs"
-CELL, COLS, FEET = 80, 20, 75
-ADULT = 70  # px of a standing adult in their cell, on the average of all of them
+CELL, COLS, FEET = 112, 21, 105
+ADULT = 98  # px of a standing adult in their cell, on the average of all of them
 LOOKS, DIRS, STEPS = 60, 5, 2
 SIDES, PER_PERSON = (0, 2, 4), 20  # sides are the source columns s, e, n
-MAX_BYTES = 2_000_000  # the two files together
+MAX_BYTES = 3_000_000  # the two files together
 DYE_UNIT = 1.6  # a dye byte of 255: the pixel shows this much of the colour (a lit skin shows more than its tone)
 MAX_SIDE = 4096  # what Android GPUs take
 
@@ -62,7 +63,7 @@ PERSONS = {  # sheet -> (sex, outfit, head): what is seen
 # Photographed skin at the six tones of SKIN, which are drawing colours: too yellow and too pale on a photo.
 SKIN_PHOTO = [(217, 177, 156), (202, 157, 130), (184, 134, 103), (153, 106, 78), (116, 78, 58), (82, 55, 43)]
 PET_ART = {"dog": ROOT / "tools" / "props" / "dog-sheet.png", "cat": ROOT / "tools" / "props" / "cat-sheet.png"}
-PET_HEIGHT = {"dog": 60, "cat": 50}  # px of the standing front figure in its 80 px cell; a taller dog does not fit sideways
+PET_HEIGHT = {"dog": 84, "cat": 70}  # px of the standing front figure in its cell; a taller dog does not fit sideways
 PET_FIGURES = (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)  # the sitting back view (11) is left out: the side one serves
 PET_FEET = FEET  # the people's feet line
 # coat key (identity-data.mjs) -> None (as drawn) or (fur, marks), each a (dark, light) pair the fur's lightness runs along
@@ -232,10 +233,14 @@ def muted(colour, keep):
     return grey + (c - grey) * keep
 
 
+def lightness(colour):
+    """How near white (0..1): white keeps its folds, its darker parts darker than the marker's own shade would leave them."""
+    return np.clip((colour @ np.array([0.299, 0.587, 0.114]) - 190) / 40, 0, 1)
+
+
 def shaded(v, ref, colour):
     """colour under the light the marker was under."""
-    # white keeps its folds: the darker parts darker than the marker's own shade would leave them
-    light = np.clip((colour @ np.array([0.299, 0.587, 0.114]) - 190) / 40, 0, 1)
+    light = lightness(colour)
     t = (v / ref)[..., None]
     t = np.where(t < 1, t ** (1 + 0.8 * light), t)
     colour = colour * (1 - 0.05 * light)
@@ -350,27 +355,30 @@ def tones(name):
 
 
 def colour_of(name, k, tone):
-    """What dye k of a look puts on the GPU (DYES in looks.mjs)."""
+    """(colour, lightness): what dye k of a look puts on the GPU (DYES in looks.mjs)."""
     if k == 0:
-        return np.array(SKIN_PHOTO[SKIN.index(tone)], float)
-    return muted(tone, 0.85 if k == 1 and PERSONS[name][2] != "cap" else 0.8)
+        return np.array(SKIN_PHOTO[SKIN.index(tone)], float), 0.0
+    colour = muted(tone, 0.85 if k == 1 and PERSONS[name][2] != "cap" else 0.8)
+    light = float(lightness(colour))
+    return colour * (1 - 0.05 * light), light
 
 
 def fit(render, choices_, colours, used):
     """(detail rgb, w per dye): for each dye the line c = a + w * colour that comes nearest, pixel by pixel, to the
-    recolouring over its tones, weighted by how many looks wear each. render(tones) -> premultiplied cells."""
-    ref = tuple(c[0] for c in choices_)
+    recolouring over its tones, weighted by how many looks wear each. The light colours are left out of it: the renderer
+    shades them from the same w (lit()). render(tones) -> premultiplied cells."""
+    plain = [[t for t in options if colours[k] is None or not colours[k](t)[1]] for k, options in enumerate(choices_)]
+    ref = tuple(c[0] for c in plain)
     base = render(*ref)
     detail = base[..., :3].copy()
     weights = []
-    for k, options in enumerate(choices_):
+    for k, options in enumerate(plain):
         if colours[k] is None:
             weights.append(np.zeros(base.shape[:3], np.float32))
             continue
-        # white cloth is shaded deeper (shaded()), which no one line with the others follows: it counts double, or it takes their tint
-        n = np.array([used[k].count(t) * (2 if t == TOP[-1] else 1) + 0.02 for t in options])
+        n = np.array([used[k].count(t) + 0.02 for t in options])
         n /= n.sum()
-        c = np.array([colours[k](t) for t in options], np.float32)
+        c = np.array([colours[k](t)[0] for t in options], np.float32)
         c_mean = (n[:, None] * c).sum(axis=0).astype(np.float32)
         out = [base[..., :3] if t == ref[k] else render(*ref[:k], t, *ref[k + 1:])[..., :3] for t in options]
         mean = sum(float(m) * o for m, o in zip(n, out))
@@ -433,7 +441,7 @@ def police_art():
             first.setdefault(cell.tobytes(), i)
         own = sorted(first.values())
         number = [n + own.index(first[c.tobytes()]) for c in every]
-        colours = [lambda t: np.array(SKIN_PHOTO[SKIN.index(t)], float), None, None, None]
+        colours = [lambda t, n=name: colour_of(n, 0, t), None, None, None]
         parts.append(fit(lambda *t: render(*t)[own], (skins, [None], [None], [None]), colours, [skins, [], [], []]))
         layout[sex] = {"duty": number[:15] * MOODS2, "fight": number[15:]}  # an angry officer is drawn the same
         n += len(own)
@@ -641,9 +649,13 @@ def rows():
 
 
 def dyes():
-    """The colour table, four colours a row: the looks, then the uniforms (skin alone)."""
-    out = [[colour_of(name, k, tone) for k, tone in enumerate(wears(look))] for look, name in enumerate(persons())]
-    out += [[np.array(SKIN_PHOTO[SKIN.index(skin)]), *np.zeros((3, 3))] for _, skin in officers()[1]]
+    """The colour table, four colours a row, RGBA (the alpha the lightness): the looks, then the uniforms (skin alone)."""
+    def entry(name, k, tone):
+        colour, light = colour_of(name, k, tone)
+        return [*colour, light * 255]
+
+    out = [[entry(name, k, tone) for k, tone in enumerate(wears(look))] for look, name in enumerate(persons())]
+    out += [[entry("police-man", 0, skin), *np.zeros((3, 4))] for _, skin in officers()[1]]
     return np.round(np.array(out)).astype(np.uint8)
 
 
@@ -670,9 +682,9 @@ def looks_module():
               "export const POLICE = {" + ", ".join(f"{look}: {u}" for look, u in of.items()) + "};",
               "export const UNIFORMS = ["]
     lines += [f"  {{ dye: {LOOKS + u}, duty: {layout[sex]['duty']}, fight: {layout[sex]['fight']} }}," for u, (sex, _) in enumerate(uniforms)]
-    lines += ["];", "// The colours the sheets are dyed with, a row a look then a uniform: skin, hair or cap, top, bottom, as RGBA.",
+    lines += ["];", "// The colours the sheets are dyed with, a row a look then a uniform: skin, hair or cap, top, bottom, as RGBA (A: lightness).",
               "export const DYES = new Uint8Array(["]
-    lines += ["  " + ", ".join(str(v) for c in row for v in (*c, 255)) + "," for row in dyes()]
+    lines += ["  " + ", ".join(str(v) for v in row.ravel()) + "," for row in dyes()]
     return "\n".join([*lines, "]);", ""]).encode()
 
 
@@ -700,13 +712,16 @@ def sheets():
 
 
 def rebuilt(cell, row):
-    """What the shader makes of a cell dyed with a row of DYES, premultiplied."""
+    """What the shader makes of a cell dyed with a row of DYES, premultiplied: its lit()."""
     people, dye = sheets()
     x0, y0, x1, y1 = cell_box(cell)
     a = people[y0:y1, x0:x1].astype(float)
     w = dye[y0:y1, x0:x1].astype(float) / 255
     w[..., 3] = (1 - w[..., 3]) * 2
-    c = np.round(a[..., :3] * a[..., 3:] / 255) + DYE_UNIT * np.einsum("hwk,kc->hwc", w, dyes()[row].astype(float))
+    d = np.round(a[..., :3] * a[..., 3:] / 255)
+    table = dyes()[row].astype(float)
+    light = np.clip((DYE_UNIT * w.sum(axis=-1) * 255 + d.min(axis=-1)) / np.maximum(a[..., 3], 1), 0.001, 1)
+    c = d + DYE_UNIT * np.einsum("hwk,kc->hwc", w * light[..., None] ** (0.8 * table[:, 3] / 255), table[:, :3])
     return np.minimum(c, a[..., 3:])
 
 

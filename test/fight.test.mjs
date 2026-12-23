@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { clampCamera } from "../game/kit/td-math.mjs";
 import { cityKinds } from "../game/citizens.mjs";
-import { FOV, Z_RUN, placeRadius, keepRadius } from "../game/camera.mjs";
+import { FOV, Z_RUN, liveZ, placeRadius, keepRadius } from "../game/camera.mjs";
 import { createCrossing } from "../game/crossing.mjs";
 import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
@@ -1349,7 +1349,7 @@ const cityMap = await loadTiled(new URL("../game/assets/city.tmj", import.meta.u
 function runOverInTheCity(junction, seed, looks = true) {
   const { cols, rows } = cityMap, kinds = cityKinds(cityMap), cross = (c, r) => kinds[r * cols + c] === KIND.CROSS;
   const lanes = buildLanes(cols, rows, laneRoad(cityMap), busways(cityMap)), signals = buildSignals(lanes, cols, rows, cross), cam = { x: 0, y: 0, w: 0, h: 0 };
-  clampCamera(cam, (junction[0] + CITY_AT[0]) * 32, (junction[1] + CITY_AT[1]) * 32, Z_RUN, FOV, 2400 / 1080, cols * 32, rows * 32);
+  clampCamera(cam, (junction[0] + CITY_AT[0]) * 32, (junction[1] + CITY_AT[1]) * 32, liveZ(Z_RUN), FOV, 2400 / 1080, cols * 32, rows * 32);
   const half = Math.hypot(cam.w, cam.h) / 2, around = (m) => ({ x: cam.x - cam.w / 2 - m, y: cam.y - cam.h / 2 - m, w: cam.w + 2 * m, h: cam.h + 2 * m }), area = around(128), view = around(0);
   const traffic = createTraffic({ lanes, tile: 32, vehicles: VEHICLES, seed, count: 40, signals, fits: (car) => !crossing.endangers(car, citizens, clock) }), crossing = createCrossing({ lanes, signals, cols, rows, isCross: cross });
   let clock = 0, down = 0, steps = 0;
