@@ -37,6 +37,7 @@ export const leanZ = (up) => 1.5 + up / 2; // the height of the art `up` units a
 const LOBBY_W = 22, LOBBY_H = 24, TANK_H = 14, ROOF_Z = 15; // ROOF_Z: over a roof, as the roof props
 const GROUND_ID = { asphalt: 0, sidewalk: 1, grass: 2 }; // the surfaces of patios and covers that are the ground itself
 const PATH_STEP = 8, STRIP = 4;
+const TREES = new Set(["tree", "tree-small", "pine", "palm"]);
 
 // 0..1 from integers: what looks scattered stays put.
 const hash = (a, b, c) => {
@@ -129,6 +130,13 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
     for (let i = 0; 24 + i * 40 < w - 12; i++) on("bush", x + 24 + i * 40, y + h - 20, i);
     for (let i = 0; i < 2 && hash(x, y, 0) < 0.5; i++) on("parasol", x + w - 36 - i * 52, y + 36, i);
   };
+  const built = objects.filter((o) => o.w > 0 && o.properties?.floors);
+  // A tree just south of a building is drawn smaller, from its foot, so that its crown ends at the wall: under the roof it was cut.
+  const fitOf = (cx, w, top, foot) => {
+    let wall = top;
+    for (const b of built) if (b.y + b.h > wall && b.y + b.h < foot && b.x < cx + w / 2 && b.x + b.w > cx - w / 2) wall = b.y + b.h;
+    return wall > top ? (foot - wall - 1) / (foot - top) : 1;
+  };
   for (const o of objects) {
     const { type, x, y, w, h, properties: p, polyline } = o;
     if (colonialScene(o, atlas, { tile, floorH }, { cells, boxes, decals, gables, solids })) continue;
@@ -213,7 +221,8 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       };
       const short = ({ x0, y0, x1, y1, uv: { u0, v0, u1, v1 } }) => casts.push({ x: cx, y: cy, r: 0, quad: [[x0, y0, u0, v0], [x1, y0, u1, v0], [x1, y1, u1, v1], [x0, y1, u0, v1]].map(([i, j, u, v]) => [i, j, LOW_H, u, v, 0]) });
       if ((LEANING.has(type) || LOW.has(type) && type !== "fountain" && type !== "pot") && grounded) {
-        const uv = propUv(px), { u0, v0, u1, v1 } = uv, t = y0 - (d.rise ?? 0), x1 = x0 + d.w, y1 = y0 + d.h, top = leanZ(y1 - t), foot = leanZ(0);
+        const uv = propUv(px), { u0, v0, u1, v1 } = uv, y1 = y0 + d.h, full = y0 - (d.rise ?? 0), fit = TREES.has(type) ? fitOf(cx, d.w, full, y1) : 1;
+        const t = y1 - (y1 - full) * fit, x0 = cx - d.w / 2 * fit, x1 = cx + d.w / 2 * fit, top = leanZ(y1 - t), foot = leanZ(0);
         const q = { x0, y0: t, x1, y1, quad: [[x0, t, top, u0, v0], [x1, t, top, u1, v0], [x1, y1, foot, u1, v1], [x0, y1, foot, u0, v1]], shade: 1, uv };
         decals.push(q);
         veil(q);

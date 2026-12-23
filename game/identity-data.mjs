@@ -608,8 +608,9 @@ export const PACES = [
 ];
 
 // What is on their mind: whole sentences, the hook of a conversation.
+// key: what this one said once: whose it is follows from it, and must not change.
 export const STORIES = [
-  say("Le contó a todo el mundo que vio un televisor corriendo por la calle, y nadie le cree.", "{He|She} has told everybody about the TV set {he|she} saw running down the street, and nobody believes {him|her}.", { w: 2 }),
+  say("Le contó a todo el mundo que vio a un muchacho ganarle a pie a una buseta, y nadie le cree.", "{He|She} has told everybody about the young man {he|she} saw outrun a bus, and nobody believes {him|her}.", { w: 2, key: "Le contó a todo el mundo que vio un televisor corriendo por la calle, y nadie le cree." }),
   say("Caminó quince cuadras porque el bus que pasa cada cinco minutos no pasó en media hora.", "{He|She} walked fifteen blocks because the bus that comes every five minutes did not come for half an hour.", { s: [1, 4], nojob: ["drive", "courier", "delivery"], topic: "bus" }),
   say("Se queda dormid{o|a} en el bus y así ha conocido barrios que ni sabía que existían.", "{He|She} keeps falling asleep on the bus and has got to know neighbourhoods {he|she} never knew existed.", { s: [1, 4], nojob: ["drive", "courier", "delivery"], topic: "bus" }),
   say("Se encontró un llavero con un pato de peluche y anda preguntando de quién es.", "{He|She} found a set of keys with a fluffy duck on it and is asking around for the owner."),

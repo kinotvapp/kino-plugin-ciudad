@@ -132,6 +132,15 @@ test("what stands up leans: the foot stays on the ground where it was, the top i
   assert.deepEqual(houseScene([obj("tank", 200, 300, 0, 0, { z: 64 })], atlas, GAME_PROPS, O).veils, []);
 });
 
+test("a tree just south of a building ends at its wall, its foot and what it blocks where they were; elsewhere it keeps its size", () => {
+  const { w, h, rise } = GAME_PROPS.tree, top = 300 - h / 2 - rise, foot = 300 + h / 2, near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
+  const plant = (...more) => houseScene([...more, obj("tree", 200, 300, 0, 0)], atlas, GAME_PROPS, O), of = (s) => s.veils[0], alone = plant();
+  const s = plant(house({}, 128, 160, 128, top + 11 - 160)), q = of(s), k = (foot - top - 12) / (foot - top);
+  near(q.y0, top + 12); near(q.y1, foot); near(q.x1 - q.x0, w * k); near((q.x0 + q.x1) / 2, 200); near(q.quad[0][2], leanZ(foot - top - 12)); near(q.quad[2][2], 1.5);
+  assert.deepEqual(s.solids, alone.solids);
+  for (const b of [house({}, 128, 160, 128, top - 160), house({}, 300, 160, 96, 96), house({}, 128, foot, 128, 96)]) assert.deepEqual([of(plant(b)).x0, of(plant(b)).y0], [200 - w / 2, top]);
+});
+
 test("shadows: what stands casts its own drawing from its foot, turned to the sun unless it is as wide as a wall; low things a short one; nothing up on a roof", () => {
   const cast = (type, p) => houseScene([obj(type, 200, 300, 0, 0, p)], atlas, GAME_PROPS, O);
   for (const type of LEANING) {

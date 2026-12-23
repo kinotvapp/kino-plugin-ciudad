@@ -4,7 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { mp3Info } from './mp3-info.mjs';
-import { TV, AMB_CONTENT } from '../game/sfx.mjs';
+import { MADE, AMB_CONTENT } from '../game/sfx.mjs';
 
 const dir = new URL('../game/sounds/', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'));
@@ -40,8 +40,8 @@ test('shipped files <= 350 KB in total', () => {
   assert.ok(total <= 350 * 1024, 'total ' + total);
 });
 
-test('decoded at 22.05 kHz: files (ambience included) plus code-made TV sounds <= 2.5 MB', () => {
-  const secs = manifest.reduce((s, m) => s + m.duration, 0) + Object.values(TV).reduce((s, d) => s + d, 0);
+test('decoded at 22.05 kHz: files (ambience included) plus code-made sounds <= 2.5 MB', () => {
+  const secs = manifest.reduce((s, m) => s + m.duration, 0) + Object.values(MADE).reduce((s, d) => s + d, 0);
   const est = secs * 22050 * 4;
   assert.ok(est <= 2.5 * 1024 * 1024, 'decoded ' + est);
 });

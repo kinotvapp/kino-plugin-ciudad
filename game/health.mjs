@@ -1,5 +1,5 @@
 // Kino's health: a hit opens an invulnerability window, health regenerates after a quiet spell, and reaching zero
-// switches him off for a moment before a single "respawn". Pure; update(dt) takes milliseconds.
+// makes him faint for a moment before a single "respawn". Pure; update(dt) takes milliseconds.
 export function createHealth({ max = 100, invulnMs = 1000, regenDelayMs = 4000, regenPerS = 8, offMs = 1000, respawnInvulnMs = 2000 } = {}) {
   let value = max, phase = 'alive', invuln = 0, sinceHit = Infinity, offLeft = 0, blinkT = 0, blink = false;
   return {

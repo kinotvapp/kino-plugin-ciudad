@@ -1,13 +1,13 @@
-// Kino Ciudad's sound engine: the kit's sound() bank (street effects and the city ambience decoded from sounds/, TV
-// sounds made in code), positional play (pan, gain, playback-rate ramp) with an 8-voice cap, and the ambience as a looping
+// Kino Ciudad's sound engine: the kit's sound() bank (street effects and the city ambience decoded from sounds/, others
+// made in code), positional play (pan, gain, playback-rate ramp) with an 8-voice cap, and the ambience as a looping
 // buffer with a level the play scene sets every frame. No media element: on Android, Chromium's media focus for an
 // <audio> takes Kino's game audio focus away for good (see docs/2026-12-22-sound-design.md, Ruling).
 import { sound } from "./kit/engine.mjs";
 
 export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~2.5 MB in memory
 const FILES = ["passby-car", "passby-bus", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience"];
-/** Code-made TV and fight sounds and their lengths in seconds. */
-export const TV = { "tv-static": 0.9, "tv-off": 0.4, "tv-on": 0.4, zap: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24, crash: 0.4 };
+/** The sounds made in code and their lengths in seconds. */
+export const MADE = { faint: 0.9, fall: 0.4, wake: 0.4, hurt: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24, crash: 0.4 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
 const AMB_FADE = 0.8, DUCK = 0.3; // s; master gain while another app ducks us
 // The ambience loop's real length (manifest.json contentDuration; a test keeps them equal). A decoder that keeps the MP3
@@ -36,7 +36,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
   const getBytes = fetchBytes || (async (u) => { const r = await fetch(u); if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); });
   const tracked = async (u) => { try { return await getBytes(u); } catch (e) { diag.bankErr = `${u}: ${e && e.message || e}`; throw e; } };
   const bank = sound(Object.fromEntries(FILES.map((n) => [n, `${base}${n}.mp3`])), { kino, audio: ac, fetchBytes: tracked });
-  for (const [name, s] of Object.entries(TV)) bank.buffers[name] = tvSound(ac, name, s);
+  for (const [name, s] of Object.entries(MADE)) bank.buffers[name] = madeSound(ac, name, s);
   if (bank.master && ac.createDynamicsCompressor) { // limiter: two pass-bys plus the ambience would clip at +-1
     const lim = ac.createDynamicsCompressor();
     lim.threshold.value = -6; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.25;
@@ -134,7 +134,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
       ambOn();
     },
     diagState: () => ({
-      ctx: ac.state || "?", sr: ac.sampleRate || 0, bank: diag.bank, bankErr: diag.bankErr, buffers: Object.keys(bank.buffers).length - Object.keys(TV).length,
+      ctx: ac.state || "?", sr: ac.sampleRate || 0, bank: diag.bank, bankErr: diag.bankErr, buffers: Object.keys(bank.buffers).length - Object.keys(MADE).length,
       voices: voices.length, started: diag.started, amb: amb ? "playing" : bank.buffers.ambience ? "stopped" : "none",
       ambReady: bank.buffers.ambience ? "buf" : "-", ambErr: diag.ambErr, muted: bank.muted, focus: diag.focus,
     }),
@@ -169,31 +169,34 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
 
 const PLATE = [[530, 0.16, 0.09], [910, 0.13, 0.07], [1430, 0.1, 0.05], [2290, 0.08, 0.035]]; // crash: Hz, how loud, how fast it dies (s)
 const BUBBLES = [[0.17, 420], [0.27, 560], [0.37, 480]]; // splash: start s, Hz
-// TV and fight sounds filled sample by sample (no OfflineAudioContext needed). The noise is a fixed LCG, so they are the same
+// Filled sample by sample (no OfflineAudioContext needed). The noise is a fixed LCG, so they are the same
 // on every load.
-function tvSound(ac, name, secs) {
+function madeSound(ac, name, secs) {
   const n = Math.round(secs * SR), buf = ac.createBuffer(1, n, SR), d = buf.getChannelData(0);
   let seed = 12345, lp = 0, ph = 0, lo = 0;
   const noise = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 2147483648 - 1; };
-  const click = (i, at) => (i >= at && i < at + 60 ? (1 - (i - at) / 60) * 0.6 : 0);
   const knock = (hz, amp, ts) => amp * Math.sin(2 * Math.PI * hz * ts) * Math.exp(-ts / 0.025) * Math.min(1, ts / 0.003);
   for (let i = 0; i < n; i++) {
     const p = i / n, ts = i / SR;
     let v = 0;
-    if (name === "tv-static") { // hiss: noise minus its low end, quick attack, fades over the last 0.2 s
-      lp += (noise() - lp) * 0.3; const x = noise() - lp * 0.5;
-      v = 0.3 * x * Math.min(1, ts / 0.02) * Math.min(1, (secs - ts) / 0.2);
-    } else if (name === "tv-off") { // click, then a tone falling 1200 -> 60 Hz as the picture collapses
-      ph += 2 * Math.PI * 1200 * Math.pow(0.05, p) / SR;
-      v = click(i, 0) + 0.35 * Math.sin(ph) * (1 - p);
-    } else if (name === "tv-on") { // a rising whoosh (noise through an opening low-pass) and a click at the end
-      lp += (noise() - lp) * (0.02 + 0.5 * p);
-      ph += 2 * Math.PI * (150 + 1500 * p * p) / SR;
-      v = (0.6 * lp + 0.12 * Math.sin(ph)) * Math.min(1, p * 4) + click(i, n - 80);
-    } else if (name === "zap") { // a 110 Hz buzz chopped at 30 Hz, with grit, decaying
-      ph += 2 * Math.PI * 110 / SR;
-      const saw = (ph / Math.PI) % 2 - 1;
-      v = (0.45 * saw + 0.12 * noise()) * (Math.sin(2 * Math.PI * 30 * ts) > 0 ? 1 : 0.4) * (1 - p);
+    if (name === "faint") { // a heart that slows down: two beats of two knocks, the second softer
+      for (const [at, amp] of [[0, 1], [0.16, 0.7], [0.48, 0.6], [0.68, 0.4]]) if (ts >= at) {
+        const u = ts - at;
+        v += amp * (0.6 * Math.sin(2 * Math.PI * 62 * u) * Math.exp(-u / 0.06) * Math.min(1, u / 0.006) + knock(300, 0.25, u)); // phone speakers drop the low sine
+      }
+      v *= Math.min(1, (secs - ts) / 0.05);
+    } else if (name === "fall") { // he drops: a low thud and the rustle of clothes
+      ph += 2 * Math.PI * 120 * Math.pow(0.4, p) / SR;
+      lp += (noise() - lp) * 0.2;
+      v = (0.6 * Math.sin(ph) * Math.exp(-ts / 0.07) + 0.6 * lp * Math.exp(-ts / 0.1) + knock(380, 0.2, ts)) * Math.min(1, ts / 0.004) * (1 - p);
+    } else if (name === "wake") { // a breath in: soft noise that opens and dies away
+      lp += (noise() - lp) * (0.05 + 0.3 * p);
+      lo += (lp - lo) * 0.03;
+      v = 0.7 * (lp - lo) * Math.sin(Math.PI * Math.pow(p, 1.5));
+    } else if (name === "hurt") { // a blow to the body: a dull knock and a slap
+      ph += 2 * Math.PI * 170 * Math.pow(0.4, p) / SR;
+      lp += (noise() - lp) * 0.4;
+      v = (0.42 * Math.sin(ph) + 0.48 * lp * Math.exp(-ts / 0.03)) * Math.min(1, ts / 0.002) * (1 - p) * (1 - p) + knock(420, 0.17, ts);
     } else if (name === "swing") { // a whoosh: band of noise whose pitch rises and falls, silent at both ends
       const arc = Math.sin(Math.PI * p), x = noise();
       lp += (x - lp) * (0.08 + 0.45 * arc);

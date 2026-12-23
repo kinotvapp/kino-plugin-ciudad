@@ -1,8 +1,8 @@
-// The sound engine over a fake Web Audio context: file bank through the kit, code-made TV sounds, the 8-voice cap,
+// The sound engine over a fake Web Audio context: file bank through the kit, code-made sounds, the 8-voice cap,
 // the ambience looping in a buffer (never a media element), audio focus, and mute persisted by the kit.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSfx, SR, TV, AMB_CONTENT } from "../game/sfx.mjs";
+import { createSfx, SR, MADE, AMB_CONTENT } from "../game/sfx.mjs";
 
 const param = (v = 0) => ({ value: v, ramps: [], setValueAtTime(x) { this.value = x; }, linearRampToValueAtTime(x, t) { this.ramps.push([x, t]); }, cancelScheduledValues() {} });
 const node = (extra = {}) => ({ connected: [], connect(n) { this.connected.push(n); return n; }, disconnect() { this.connected = []; }, ...extra });
@@ -47,16 +47,16 @@ test("decodes every effect file and the ambience", async () => {
   assert.deepEqual(ac.decoded.sort(), ["ambience", "brake", "horn-bus", "horn-car", "horn-moto", "passby-bus", "passby-car", "step-1", "step-2"].map((n) => `sounds/${n}.mp3`));
 });
 
-test("code-made TV sounds have the right lengths and are not silent or clipped", () => {
+test("code-made sounds have the right lengths and are not silent or clipped", () => {
   const { sfx } = make();
-  for (const [name, s] of Object.entries(TV)) {
+  for (const [name, s] of Object.entries(MADE)) {
     const b = sfx.buffers[name];
     assert.ok(b, name);
     assert.equal(b.length, Math.round(s * SR), name);
     let peak = 0; for (const v of b.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
     assert.ok(peak > 0.05 && peak <= 1, `${name} peak ${peak}`);
   }
-  assert.deepEqual(Object.keys(TV).sort(), ["bark", "blip", "bump", "crash", "flap", "kick", "punch", "splash", "swing", "tv-off", "tv-on", "tv-static", "zap"]);
+  assert.deepEqual(Object.keys(MADE).sort(), ["bark", "blip", "bump", "crash", "faint", "fall", "flap", "hurt", "kick", "punch", "splash", "swing", "wake"]);
 });
 
 test("the fight sounds: their lengths, within +-1, the same on every load, starting and ending near 0", () => {
@@ -205,7 +205,7 @@ test("mute persists through the kit and silences effects and ambience", async ()
   assert.ok(ambSources(ac)[0].stopped, "the loop stops while muted");
   assert.equal(sfx.bank.master.gain.value, 0);
   const n = ac.sources.length;
-  sfx.play("zap");
+  sfx.play("hurt");
   assert.equal(ac.sources.length, n);
   const again = make({ kino: fakeKino(store) });
   again.sfx.ambience(true);
@@ -224,12 +224,12 @@ test("audio focus: a loss suspends until gain or a touch, a duck lowers the mast
   kino.focus({ focus: "loss" });
   assert.equal(ac.state, "suspended");
   const n = ac.sources.length;
-  sfx.play("zap");
+  sfx.play("hurt");
   assert.equal(ac.sources.length, n, "no effect (and no resume) while another app has focus");
   assert.equal(ac.state, "suspended");
   kino.focus({ focus: "gain" });
   assert.equal(ac.state, "running");
-  sfx.play("zap");
+  sfx.play("hurt");
   assert.equal(ac.sources.length, n + 1);
   kino.focus({ focus: "duck" });
   assert.equal(sfx.bank.master.gain.value, 0.3);
@@ -263,12 +263,12 @@ test("a refused 22.05 kHz context falls back to the default one; no Web Audio ma
   const sfx = createSfx({ kino, fetchBytes: async (url) => ({ url }) });
   await sfx.ready;
   assert.equal(made.length, 1);
-  sfx.play("zap");
+  sfx.play("hurt");
   assert.ok(made[0].sources.at(-1).started);
   globalThis.AudioContext = undefined;
   const none = createSfx({ kino });
   await none.ready;
-  none.play("zap"); none.ambience(true); none.ambienceLevel(0.5); none.stopAll();
+  none.play("hurt"); none.ambience(true); none.ambienceLevel(0.5); none.stopAll();
   await none.setMuted(true);
   assert.equal(none.muted, true);
 });
@@ -281,11 +281,11 @@ test("the thuds carry on a phone speaker: enough of their first 60 ms is above 3
     for (let i = 0; i < n; i++) { y = a * (y + d[i] - x); x = d[i]; y2 = a * (y2 + y - x2); x2 = y; sum += (poles === 2 ? y2 : y) ** 2; }
     return Math.sqrt(sum / n);
   };
-  const zap = rms("zap");
-  for (const [name, share] of [["punch", 1 / 3], ["kick", 1 / 3], ["bump", 1 / 5], ["crash", 1]]) assert.ok(rms(name) >= zap * share, `${name} ${(rms(name) / zap).toFixed(2)} of zap`);
+  const hurt = rms("hurt");
+  for (const [name, share] of [["punch", 1 / 3], ["kick", 1 / 3], ["bump", 1 / 5], ["crash", 1]]) assert.ok(rms(name) >= hurt * share, `${name} ${(rms(name) / hurt).toFixed(2)} of hurt`);
   // a small speaker falls off steeper than one pole: the knock of kick and bump has to carry them there too
-  const steep = rms("zap", 2);
-  for (const [name, share] of [["punch", 2 / 3], ["kick", 2 / 3], ["bump", 1 / 3], ["splash", 2 / 3], ["crash", 1]]) assert.ok(rms(name, 2) >= steep * share, `${name} ${(rms(name, 2) / steep).toFixed(2)} of zap, two poles`);
+  const steep = rms("hurt", 2);
+  for (const [name, share] of [["punch", 2 / 3], ["kick", 2 / 3], ["bump", 1 / 3], ["splash", 2 / 3], ["crash", 1]]) assert.ok(rms(name, 2) >= steep * share, `${name} ${(rms(name, 2) / steep).toFixed(2)} of hurt, two poles`);
 });
 
 test("the engine: two oscillators and no buffer, one pair however many frames; gone with him, the mute, the focus or the scene", async () => {

@@ -523,7 +523,7 @@ test("down a street: nobody begins as one of the twelve before did, and they har
   assert.ok(met > 200 && again / parted < 0.1, `${again} of ${parted} goodbyes heard a moment ago, ${met} met`);
 });
 
-test("nor among those he has bumped into, those he knows already and those who are sad; and not all of them speak of the TV set", () => {
+test("nor among those he has bumped into, those he knows already and those who are sad", () => {
   const says = (past, days = 0) => {
     const c = city(T0), heard = new Map(), begun = [];
     for (const p of everybody.slice(300, 340)) {
@@ -540,8 +540,18 @@ test("nor among those he has bumped into, those he knows already and those who a
   assert.ok(bumped.some((x) => T.OPEN.wary.some(([es]) => es === x)));
   says((m, p) => m.note(p.id, "talked", "x", "kino", { topics: ["trait"], line: "x" }), 1);
   says((m, p) => p.spouse !== null && m.note(p.spouse, "hit", "x", 109));
-  const c = city(T0), all = everybody.filter((_, n) => n % 5 === 0).map((p) => talkWith(p, { ctx: { ...c.ctx, heard: new Map() } }).open().line), tv = all.filter((x) => /televis|pantalla|antena|canal|enchufe|electrodom/i.test(x)).length;
-  assert.ok(tv / all.length < 0.75, `${(100 * tv / all.length).toFixed(0)} % speak of the TV set`);
+});
+
+test("nobody takes Kino for a TV set any more: he is a young man, for the neighbours and for ClaudIA", () => {
+  const texts = [], walk = (x) => { if (typeof x === "string") texts.push(x); else if (x && typeof x === "object") Object.values(x).forEach(walk); };
+  walk({ ...T }); walk(I.STORIES.map(({ es, en }) => [es, en]));
+  assert.ok(texts.length > 3000, `${texts.length}`);
+  const OLD = /antenas?\b|antennas?\b|enchuf|electrodom|appliance|un televisor|a TV set|TV set\?|(?:su|tu|esa|that|your) (?:pantalla|screen)|tenis rojos|red trainers|sintoniz|switch(?:ed)? you|\[se apaga/i;
+  assert.deepEqual(texts.filter((x) => OLD.test(x)), []);
+  for (const lang of ["es", "en"]) {
+    const { system } = promptOf({ who: everybody[0], facts: "", turns: [], said: "", lang });
+    assert.ok(!OLD.test(system) && /muchacho|young man/.test(system), system);
+  }
 });
 
 test("nor among those he has hurt and those in mourning, whoever they are and however long ago it was", () => {

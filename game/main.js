@@ -187,8 +187,8 @@ const play = (() => {
   let hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0;
   // Hits: knockback velocity decays to zero over KNOCK_MS; the shake offsets the camera, not Kino.
   const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
-  let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, noiseI = 0, face = null;
-  const noise = [], sounds = createSoundEvents({ tile: TILE });
+  let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, face = null;
+  const sounds = createSoundEvents({ tile: TILE });
   // Mutated in place: Kino at his centre, what the camera shows and where people live.
   const waiting = []; // at the stops
   const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false, alive: true, dir: 0 };
@@ -344,13 +344,6 @@ const play = (() => {
     // Kino's face for the meter: the head of his front-facing idle frame (cell 0, 0 of kino.png).
     face = document.createElement("canvas"); face.width = face.height = 32;
     face.getContext("2d").drawImage(assets.images.kino, 48, 10, 32, 32, 0, 0, 32, 32);
-    // TV static for the switch-off: four noise frames, cycled one per frame.
-    for (let k = 0; k < 4; k++) {
-      const n = document.createElement("canvas"); n.width = 160; n.height = 90;
-      const nc = n.getContext("2d"), img = nc.createImageData(160, 90);
-      for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255; }
-      nc.putImageData(img, 0, 0); noise.push(n);
-    }
     const crossing = createCrossing({ lanes, signals, cols, rows, isCross: (c, r) => map.tileAt("ground", c, r)?.id === 3 });
     // Asked while people walk (never during load), so city is set and its clock is the one the lights and traffic run on.
     const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);
@@ -528,8 +521,8 @@ const play = (() => {
             const kb = knockback(car, me);
             knockVx = kb.vx; knockVy = kb.vy; knockLeft = KNOCK_MS; flashLeft = FLASH_MS;
             shake.shake(6, 200);
-            sfx.play("zap");
-            if (health.phase === "off") sfx.play("tv-static");
+            sfx.play("hurt");
+            if (health.phase === "off") sfx.play("faint");
           } else if (dmg === 0 && !car.halted) sounds.touch(i); // a slow car pushing Kino: a horn
           const g = city.footGrid;
           if (!pushOut(car, me, g) && !nearestFree(g, me, city.clearOffLane)) nearestFree(g, me, city.clearOfCars);
@@ -545,8 +538,8 @@ const play = (() => {
           knockVx = mx * k; knockVy = my * k; knockLeft = 0;
           fight.reset();
           scares.push(kinoState); // updated below, before the pigeons hear it: where he went in
-          sfx.play("splash"); sfx.play("zap");
-          if (health.hit(dip.damage, true) && health.phase === "off") sfx.play("tv-static");
+          sfx.play("splash"); sfx.play("hurt");
+          if (health.hit(dip.damage, true) && health.phase === "off") sfx.play("faint");
         } else if (ev === "back" && health.phase === "alive") {
           me.x = dip.spot.x - KINO_BOX / 2; me.y = dip.spot.y - KINO_BOX / 2;
           fadeIn = FADE_IN_MS;
@@ -560,11 +553,11 @@ const play = (() => {
       const offBefore = offT;
       offT = health.phase === "off" ? offT + dt : 0;
       if (!offBefore && offT) fight.reset(); // switched off just now, by a car, a blow or the lake
-      if (offBefore < OFF_MS / 2 && offT >= OFF_MS / 2) sfx.play("tv-off"); // the picture collapses as the black comes in
+      if (offBefore < OFF_MS / 2 && offT >= OFF_MS / 2) sfx.play("fall"); // as the black closes in
       fadeIn = Math.max(0, fadeIn - dt);
       const hpBefore = health.value;
       if (health.update(dt) === "respawn") {
-        sfx.play("tv-on");
+        sfx.play("wake");
         const at = respawnCell(city.cols, city.rows, { c: Math.floor((me.x + KINO_BOX / 2) / TILE), r: Math.floor((me.y + KINO_BOX / 2) / TILE) }, city.isSidewalk, city.isLane, city.spawn);
         me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
         knockLeft = 0; fadeIn = FADE_IN_MS;
@@ -763,7 +756,7 @@ const play = (() => {
           drawEnergy(ctx, barAt.x, barAt.y, city.fight.energy);
         }
         city.football.draw(ctx, cam, view.viewW, view.viewH);
-        if (off) drawSwitchOff();
+        if (off) drawFaint();
         if (stick.active && !talking.on) stick.draw(ctx);
         fist.draw(ctx);
         drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
@@ -814,7 +807,7 @@ const play = (() => {
     if (!health.hit(damage, false, 0)) return false;
     flashLeft = FLASH_MS;
     shake.shake(3, 150);
-    if (health.phase === "off") { sfx.play("tv-static"); city.people.tell("beat_kino", city.fight.foe); }
+    if (health.phase === "off") { sfx.play("faint"); city.people.tell("beat_kino", city.fight.foe); }
     return true;
   }
   // After the fights: who is after him, and what they shout.
@@ -969,14 +962,15 @@ const play = (() => {
     ctx.fillText(line, 6, 45);
     ctx.restore();
   }
-  // Switch-off: static rises to 0.9 over the first half, then black fades to opaque; after the respawn black fades out.
-  function drawSwitchOff() {
+  // He faints: the dark closes in from the edges, then black fades to opaque; after the respawn black fades out.
+  function drawFaint() {
     ctx.save();
     if (offT > 0) {
       const p = offT / OFF_MS;
-      ctx.imageSmoothingEnabled = false;
-      ctx.globalAlpha = Math.min(0.9, 1.8 * p);
-      ctx.drawImage(noise[noiseI = (noiseI + 1) & 3], 0, 0, view.viewW, view.viewH);
+      const w = view.viewW, h = view.viewH, far = Math.hypot(w, h) / 2, open = Math.max(0, 1 - 1.4 * p);
+      const g = ctx.createRadialGradient(w / 2, h / 2, far * open * 0.6, w / 2, h / 2, far * (0.25 + open));
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.95)");
+      ctx.globalAlpha = Math.min(1, 4 * p); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
       ctx.globalAlpha = Math.min(1, Math.max(0, 2 * p - 1));
     } else ctx.globalAlpha = Math.max(fadeIn / FADE_IN_MS, city.ride.dark, city.movies.dark, city.shopping.dark);
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, view.viewW, view.viewH);
