@@ -156,20 +156,40 @@ const disc = (r, c, cx, cy, rad) => { for (let y = -rad; y < rad; y += 2) { cons
 // discards: transparent pixels upload as black, which filtering would blend into a dark rim. The alpha survives the
 // canvas's premultiplied 8 bits.
 const FAINT = 0.1;
-// Each pixel is written once, with its coverage as alpha, so the 0.5 cut follows a smooth circle however big the disc.
-const dot = (rgb) => (r) => {
+// 0..1, the same every time; value() blends it over squares of `s` pixels.
+const speck = (x, y) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const value = (x, y, s) => {
+  const i = Math.floor(x / s), j = Math.floor(y / s), u = x / s - i, v = y / s - j;
+  const a = speck(i, j) + (speck(i + 1, j) - speck(i, j)) * u, b = speck(i, j + 1) + (speck(i + 1, j + 1) - speck(i, j + 1)) * u;
+  return a + (b - a) * v;
+};
+// Each pixel is written once, with its coverage as alpha, so the 0.5 cut follows a smooth line however big the disc.
+// rough: how many pixels its rim wanders in; grain: how much lighter and darker it is speckled.
+const dot = (rgb, rough = 0, grain = 0) => (r) => {
+  const tones = [-grain, 0, grain].map((k) => rgb.split(",").map((c) => Number(c) + k).join());
   for (let y = -GUT; y < N + GUT; y++) for (let x = -GUT, from = x, last; x <= N + GUT; x++) {
-    const a = x < N + GUT ? +Math.max(FAINT, Math.min(1, H2 + 0.5 - Math.hypot(x + 0.5 - H2, y + 0.5 - H2))).toFixed(3) : -1;
-    if (a === last) continue;
-    if (x > from) r(`rgba(${rgb},${last})`, from, y, x - from, 1);
-    last = a; from = x;
+    let next = null;
+    if (x < N + GUT) {
+      const wander = rough && rough * (0.7 * value(x + 8, y + 8, 9) + 0.3 * value(x + 8, y + 8, 3));
+      const a = +Math.max(FAINT, Math.min(1, H2 + 0.5 - wander - Math.hypot(x + 0.5 - H2, y + 0.5 - H2))).toFixed(2);
+      next = `rgba(${tones[grain ? Math.max(0, Math.min(2, Math.floor(value(x + 8, y + 8, 2) * 4 - 0.5))) : 1]},${a})`;
+    }
+    if (next === last) continue;
+    if (x > from) r(last, from, y, x - from, 1);
+    last = next; from = x;
   }
 };
-const DISCS = { path: dot("205,180,138"), sand: dot("227,211,160"), water: dot("60,120,168") };
-// Strokes 8 px thick, so they survive the mipmaps and the alpha test.
+const DISCS = { path: dot("205,180,138"), sand: dot("172,156,112", 5, 9), water: dot("96,134,116", 1) };
+// The shore round the sand and the water's edge, and the water's tones towards its middle (houses.mjs lays them).
+const SHORE = { verge: dot("100,112,66", 10, 10), wet: dot("124,110,78", 3, 6) };
+const DEEPS = ["89,127,118", "81,120,120", "73,113,122", "64,105,123", "56,98,122", "48,91,118"].map((rgb) => dot(rgb, 6));
+// Thin bowed strokes, two pixels in their middle, close in tone to the water under them.
 const RIPPLE = (r) => {
-  r(`rgba(156,200,228,${FAINT})`, -GUT, -GUT, CELL, CELL);
-  for (const [x, y, w] of [[20, 30, 40], [58, 62, 44], [28, 90, 30]]) { r("#9cc8e4", x, y, w, 8); r("#9cc8e4", x + 8, y - 4, w - 16, 4); }
+  r(`rgba(75,117,144,${FAINT})`, -GUT, -GUT, CELL, CELL);
+  for (const [cx, cy, half] of [[42, 34, 26], [78, 66, 30], [40, 94, 18]]) for (let x = -half; x <= half; x++) {
+    const k = 1 - (x / half) ** 2;
+    r("#4b7590", cx + x, cy - Math.round(5 * k), 1, k > 0.45 ? 2 : 1);
+  }
 };
 // Jetty boards across with darker gaps; the 20 px period joins one 32 unit tile to the next.
 const PLANKS = (r) => { r("#9a6b3f", 0, 0, N, N); for (let y = 0; y < N; y += 20) { r("#b07f4d", 0, y, N, 3); r("#4a3020", 0, y + 16, N, 4); } };
@@ -449,7 +469,8 @@ const TEXELS = 4, PLATE_MIN = 40, PLATE_MAX = 64, PLATE_PX = 12 * TEXELS, FONT_P
 const columns = (line) => [...line.toUpperCase().normalize("NFC")].reduce((n, ch) => n + (glyph(ch) ? 6 : 4), -1);
 export const plateWidth = (line) => Math.min(PLATE_MAX, Math.max(PLATE_MIN, Math.ceil((columns(line) * FONT_PX + 2 * PAD) / TEXELS)));
 const SIGNS_Y = 2 * CELL; // the extension's first two rows hold the discs, planks and ladera cells
-const CIVIC_ROW = 7; // the public buildings take the extension's last row, so the plates stop above it
+const CIVIC_ROW = 7; // the public buildings take the extension's last row
+const SHORE_ROW = CIVIC_ROW - 1; // the shore's and the deep water's discs take the one above it, so the plates stop above that
 
 /** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, ripple, planks and barrio cells into those right of it;
  *  `height` and `width` are the full canvas size (u and v are relative to it), `photos` is roofs.png. */
@@ -506,6 +527,8 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   // The old square is nearly full: these start its right-hand neighbour, row after row.
   const right = (draw, i, bleed) => paint(draw, size + (i % per) * CELL + GUT, Math.floor(i / per) * CELL + GUT, CELL, bleed);
   const disc = Object.fromEntries(Object.entries(DISCS).map(([k, draw], i) => [k, right(draw, i, false)]));
+  const [verge, wet] = Object.values(SHORE).map((draw, i) => right(draw, SHORE_ROW * per + i, false));
+  const shore = { verge, wet, deep: DEEPS.map((draw, i) => right(draw, SHORE_ROW * per + 2 + i, false)) };
   const ripple = right(RIPPLE, 3, false), planks = right(PLANKS, 4), planksV = right(PLANKS_V, 5);
   const [brick, cementWall, zinc, earthCover, stairs, cement, slab, chalk] = [photo(BRICK, PHOTOS.clay), photo(CEMENT_WALL, PHOTOS.rawCement), photo(ZINC, PHOTOS.zinc), grain(EARTH), STAIRS, CEMENT, SLAB, CHALK].map((draw, i) => right(draw, 6 + i));
   const houseWalls = [...painted, brick, cementWall];
@@ -536,7 +559,7 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   const shelf = (w, h) => {
     let i = shelves.findIndex((x) => x + w + 2 * GUT <= size);
     if (i < 0) i = shelves.push(0) - 1;
-    if (SIGNS_Y + (i + 1) * SHELF > CIVIC_ROW * CELL) throw new Error("city-art: no room for more sign plates");
+    if (SIGNS_Y + (i + 1) * SHELF > SHORE_ROW * CELL) throw new Error("city-art: no room for more sign plates");
     const x = size + shelves[i] + GUT, y = SIGNS_Y + i * SHELF + GUT;
     shelves[i] += w + 2 * GUT;
     return [x, y, { u0: x / width, v0: y / height, u1: (x + w) / width, v1: (y + h) / height }];
@@ -564,5 +587,5 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   };
   const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, groundAt, busLane, curtain, school, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine };
+  return { ground, groundAt, busLane, curtain, school, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, shore, ripple, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine };
 }

@@ -6,7 +6,7 @@ import { LEANING, houseScene, leanZ, postBases, postFoot } from "../game/houses.
 const uv = (n) => ({ n });
 const atlas = {
   houseWalls: Array.from({ length: 8 }, (_, i) => uv("w" + i)), houseRoofs: [uv("r0"), uv("r1"), uv("r2")],
-  roof: Array.from({ length: 4 }, (_, i) => uv("roof" + i)), disc: { path: uv("path"), sand: uv("sand"), water: uv("water") }, ripple: uv("ripple"), planks: uv("planks"), planksV: uv("planksV"), door: uv("door"), garage: uv("garage"), fence: uv("fence"), court: uv("court"), line: uv("line"),
+  roof: Array.from({ length: 4 }, (_, i) => uv("roof" + i)), disc: { path: uv("path"), sand: uv("sand"), water: uv("water") }, shore: { verge: uv("verge"), wet: uv("wet"), deep: Array.from({ length: 6 }, (_, i) => uv("deep" + i)) }, ripple: uv("ripple"), planks: uv("planks"), planksV: uv("planksV"), door: uv("door"), garage: uv("garage"), fence: uv("fence"), court: uv("court"), line: uv("line"),
   curtain: uv("curtain"), zinc: uv("zinc"), slab: uv("slab"), chalk: uv("chalk"), props: { dark: uv("dark") },
   covers: { earth: uv("dirt"), stairs: uv("stairs"), cement: uv("cement"), asphalt: uv("road"), sidewalk: uv("walk") },
   patios: { grass: uv("grass"), tile: uv("tile"), earth: uv("earth"), asphalt: uv("asphalt"), soil: uv("soil") },
@@ -193,8 +193,17 @@ test("lake: sand under water under ripples, a few ripples inside each circle, th
   }
   // sand < path (0.35) < water, the court lines at 0.75 and the shadows at 1 above all of it; 0.1 apart for 16 bit depth
   const z = [0, sand[0].z, 0.35, water[0].z, ripples[0].z, 1];
-  for (let i = 1; i < z.length; i++) assert.ok(z[i] - z[i - 1] >= 0.1, `heights ${z}`);
+  for (let i = 1; i < z.length; i++) assert.ok(z[i] - z[i - 1] >= 0.1 - 1e-9, `heights ${z}`);
   assert.deepEqual(s.decals, lake().decals);
+});
+
+test("water: darker tones towards the middle and a wet rim and a grass edge round it, all above the ground", () => {
+  const s = scene(obj("lake", 0, 0, 400, 400)), of = (uv) => s.decals.filter((d) => d.uv === uv), size = (uv) => of(uv).map((d) => d.x1 - d.x0);
+  const rings = [atlas.shore.verge, atlas.disc.sand, atlas.shore.wet, atlas.disc.water, ...atlas.shore.deep];
+  const widths = rings.flatMap(size), heights = rings.map((uv) => of(uv)[0].z);
+  assert.equal(widths.length, rings.length);
+  for (let i = 1; i < rings.length; i++) assert.ok(widths[i] < widths[i - 1] && heights[i] > heights[i - 1], `ring ${i}: ${widths} ${heights}`);
+  assert.ok(heights.at(-1) < of(atlas.ripple)[0].z);
 });
 
 const hit = (list, x, y) => list.some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h);
@@ -249,9 +258,10 @@ const POND = obj("lake", 550, 680, 140, 140);
 
 test("stream: sand 6 wider under water discs of its width, 8 units apart at most, end to end", () => {
   const s = scene(STREAM), sand = s.decals.filter((d) => d.uv === atlas.disc.sand), water = s.decals.filter((d) => d.uv === atlas.disc.water);
-  assert.equal(sand.length + water.length, s.decals.length);
-  assert.deepEqual(sand.map(centre), water.map(centre));
-  for (const d of sand) assert.deepEqual([d.x1 - d.x0, d.z], [52, 0.2]);
+  // the banks lie under every other disc, and both ends
+  const banks = sand.map(centre).map(String), centres = water.map(centre).map(String);
+  assert.ok(banks.every((c) => centres.includes(c)) && banks.includes(centres[0]) && banks.includes(centres.at(-1)) && banks.length >= centres.length / 2);
+  for (const d of sand) assert.deepEqual([d.x1 - d.x0, d.z], [52, 0.25]);
   for (const d of water) assert.deepEqual([d.x1 - d.x0, d.z], [40, 0.55]);
   const at = water.map(centre);
   assert.deepEqual([at[0], at.at(-1)], [[600, 600], [610, 750]]);

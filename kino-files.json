@@ -77,8 +77,8 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 37952,
-      "sha256": "6b3271511ea47ff4bbc08ea740a35306a121b3399c46005ff1df3b6fd44b32e2"
+      "bytes": 39689,
+      "sha256": "bc98761d00a4bda65d489bed897d599a149c35e6a5b59042d9b9012c9ac07cd3"
     },
     {
       "path": "game/civic.mjs",
@@ -162,8 +162,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 16163,
-      "sha256": "088859ad955c535a17c5ff843dbde67b8f030de363e7cc859bf7e716876a3b71"
+      "bytes": 17525,
+      "sha256": "6f3a60cf695806395b09a05c651cf619f9eb89ce98516daf790255c9058d588d"
     },
     {
       "path": "game/identity-data.mjs",

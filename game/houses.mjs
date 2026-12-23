@@ -4,8 +4,9 @@ import { colonialScene } from "./colonial.mjs";
 const RISE = 14, ZINC_RISE = 5, COLUMN = 3, COLUMN_H = 12, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 18, GARAGE_W = 30, GARAGE_H = 20;
 const SLAB_Z = 0.42, COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
-// Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves. Water covers sand and path.
-const SAND_Z = 0.2, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.85, DUCK_Z = 0.9;
+// Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves. Water covers sand and path. Closer are the
+// shore's rings and the water's tones, DEEP apart: where two of those were not told apart they are nearly one colour anyway.
+const VERGE_Z = 0.2, SAND_Z = 0.25, WET_Z = 0.3, DEEP = 0.02, PATH_Z = 0.35, WATER_Z = 0.55, RIPPLE_Z = 0.7, JETTY_Z = 0.85, DUCK_Z = 0.9;
 // The street names' post (the map's `sign`): where its foot stands, that of the plate's old post, but never out of the cell of
 // its point, which is pavement; beyond it is often the road. Its base stops Kino alone (main.js): the neighbours' routes are frozen.
 const POST_DROP = 18, CELL = 32, HALF = 6, BASE = { dx: -4, dy: -5, w: 8, h: 5 }; // BASE: from the foot
@@ -29,7 +30,9 @@ const LOW = new Set(["bush", "pot", "table", "cafe-table", "bench", "rock", "sof
 export const leanZ = (up) => 1.5 + up / 2; // the height of the art `up` units above its foot
 const LOBBY_W = 22, LOBBY_H = 24, TANK_H = 14, ROOF_Z = 15; // ROOF_Z: over a roof, as the roof props
 const GROUND_ID = { asphalt: 0, sidewalk: 1, grass: 2 }; // the surfaces of patios and covers that are the ground itself
-const PATH_STEP = 8, BEACH = 10, BANK = 6, RIPPLES = 3, RIPPLE = 48, STRIP = 4;
+const PATH_STEP = 8, BEACH = 10, BANK = 6, VERGE = 6, WET = 3, RIPPLES = 7, RIPPLE = 48, STRIP = 4;
+const DEEPS = [[0.08, 4], [0.17, 9], [0.27, 15], [0.38, 22], [0.5, 31], [0.64, 42]]; // each deeper tone: how far in from the shore, as a share of the radius and at most
+const STREAM_RIPPLE = 24, EVERY = 9; // a stream's: smaller, one every so many of its discs
 
 // 0..1 from integers: ripples look scattered but stay put.
 const hash = (a, b, c) => {
@@ -80,7 +83,7 @@ function shore(circles, jetties) {
 
 export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
   const cells = new Map(), boxes = [], decals = [], gables = [], solids = [], circles = [], jetties = [], veils = [];
-  const { disc = {}, ripple, covers = {}, props = {} } = atlas;
+  const { disc = {}, shore: banks = {}, ripple, covers = {}, props = {} } = atlas;
   const box = (x0, y0, x1, y1, z1, uv) => boxes.push({ x0, y0, x1, y1, z0: 0, z1, top: uv, side: uv });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
   const dot = (cx, cy, r, z, uv) => flat(cx - r, cy - r, cx + r, cy + r, z, uv);
@@ -119,6 +122,16 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
     for (let i = 0; 24 + i * 40 < w - 12; i++) on("bush", x + 24 + i * 40, y + h - 20, i);
     for (let i = 0; i < 2 && hash(x, y, 0) < 0.5; i++) on("parasol", x + w - 36 - i * 52, y + 36, i);
   };
+  // Water of radius r in its bed: from the middle out, so that the depth test spares the phone what is covered. broad: with
+  // the sand and the grass's edge, which may skip discs of a chain.
+  const pool = (cx, cy, r, bank, broad) => {
+    for (let i = DEEPS.length - 1; i >= 0; i--) dot(cx, cy, r - Math.min(r * DEEPS[i][0], DEEPS[i][1]), WATER_Z + DEEP * (i + 1), banks.deep?.[i]);
+    dot(cx, cy, r, WATER_Z, disc.water);
+    dot(cx, cy, r + WET, WET_Z, banks.wet);
+    if (!broad) return;
+    dot(cx, cy, r + bank, SAND_Z, disc.sand);
+    dot(cx, cy, r + bank + VERGE, VERGE_Z, banks.verge);
+  };
   for (const o of objects) {
     const { type, x, y, w, h, properties: p, polyline } = o;
     if (colonialScene(o, atlas, { tile, floorH }, { cells, boxes, decals, gables, solids })) continue;
@@ -151,11 +164,19 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
     } else if (type === "path") {
       chain(x, y, polyline, (cx, cy) => dot(cx, cy, p.width / 2, PATH_Z, disc.path));
     } else if (type === "stream") {
+      let n = 0, last;
       chain(x, y, polyline, (cx, cy) => {
-        circles.push([cx, cy, p.width / 2]);
-        dot(cx, cy, p.width / 2 + BANK, SAND_Z, disc.sand);
-        dot(cx, cy, p.width / 2, WATER_Z, disc.water);
+        const r = p.width / 2;
+        circles.push([cx, cy, r]);
+        pool(cx, cy, r, BANK, n % 2 === 0);
+        if (n % EVERY === 4) {
+          const jitter = (k) => (hash(x | 0, n, k) - 0.5) * (p.width - STREAM_RIPPLE);
+          dot(cx + jitter(0) * 0.7, cy + jitter(1) * 0.7, STREAM_RIPPLE / 2, RIPPLE_Z, ripple);
+        }
+        last = [cx, cy];
+        n++;
       });
+      if (n % 2 === 0) pool(...last, p.width / 2, BANK, true); // the far end has its bank too
     } else if (type === "bridge") { // before the props: its id is one too, but this is a rectangle, not a point
       const d = PROPS.bridge, cx = x + w / 2, cy = y + h / 2;
       jetties.push({ x, y, w, h });
@@ -163,8 +184,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
     } else if (type === "lake") {
       const r = w / 2, cx = x + r, cy = y + r;
       circles.push([cx, cy, r]);
-      dot(cx, cy, r + BEACH, SAND_Z, disc.sand);
-      dot(cx, cy, r, WATER_Z, disc.water);
+      pool(cx, cy, r, BEACH, true);
       for (let i = 0; i < RIPPLES; i++) {
         const turn = hash(x | 0, y | 0, 2 * i) * 2 * Math.PI, out = Math.sqrt(hash(x | 0, y | 0, 2 * i + 1)) * (r - RIPPLE);
         dot(cx + Math.cos(turn) * out, cy + Math.sin(turn) * out, RIPPLE / 2, RIPPLE_Z, ripple);
