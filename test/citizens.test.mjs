@@ -400,15 +400,40 @@ test("steps aside for a running Kino", () => {
 });
 
 test("nobody steps aside for a walking Kino", () => {
-  const after = (kinoAt) => {
-    const c = city();
+  const hops = (running) => {
+    const c = city(); let n = 0;
     c.fill(ALL);
-    for (let i = 0; i < 300; i++) c.update(16, kinoAt(c, i), ALL, NONE);
-    return snap(c);
+    for (let i = 0; i < 300; i++) { c.update(16, hunt(c, Math.floor(i / 7), running), ALL, NONE); for (let k = 0; k < c.count; k++) if (c.at(k).move === 2) n++; }
+    return n;
   };
-  const alone = after(() => FAR);
-  assert.deepEqual(after((c, i) => hunt(c, Math.floor(i / 7), false)), alone);
-  assert.notDeepEqual(after((c, i) => hunt(c, Math.floor(i / 7))), alone, "control: running");
+  assert.equal(hops(false), 0);
+  assert.ok(hops() > 0, "control: running");
+});
+
+test("who is at ease stops for Kino when he walks up to them, looks at him, and goes on; not when he passes by, nor again soon", () => {
+  // Kino comes at 80 u/s from 80 behind them, `off` to one side of their way.
+  const come = (off, manner = () => null) => {
+    const { c, p, area } = lone(PLAZA, middle, { manner });
+    for (let i = 0; i < 400 && p.move !== 1; i++) c.update(16, FAR, area, NONE);
+    const d = Math.hypot(p.tx - p.x, p.ty - p.y), ux = (p.tx - p.x) / d, uy = (p.ty - p.y) / d, kino = { x: p.x - 58 * ux - off * uy, y: p.y - 58 * uy + off * ux, vx: 80 * ux, vy: 80 * uy, running: false };
+    c.update(16, kino, area, NONE);
+    return { c, p, area, kino };
+  };
+  const { c, p, area, kino } = come(0), at = [p.x, p.y];
+  assert.equal(p.dir, Math.round(Math.atan2(kino.x - p.x, kino.y - p.y) / (Math.PI / 4) + 8) % 8, "not looking at him");
+  for (let ms = 0; ms < 2900; ms += 16) c.update(16, { ...kino, vx: 0, vy: 0 }, area, NONE);
+  assert.deepEqual([p.x, p.y], at, "does not wait");
+  let far = 0;
+  for (let ms = 0; ms < 9000; ms += 16) { c.update(16, { ...kino, x: p.x + kino.x - at[0], y: p.y + kino.y - at[1] }, area, NONE); far = Math.max(far, Math.hypot(p.x - at[0], p.y - at[1])); }
+  assert.ok(far > 20, "stops for him again and again");
+  assert.equal(come(40).p.glare, 0, "he only passes by");
+});
+
+test("who has hopped off his line once does not hop again when he turns to them", () => {
+  const { c, p, area } = lone(PLAZA, middle);
+  let hops = 0, was = 0;
+  for (let ms = 0; ms < 5000; ms += 16) { c.update(16, { x: p.x - 40, y: p.y, vx: 160, vy: 0, running: true }, area, NONE); if (p.move === 2 && was !== 2) hops++; was = p.move; }
+  assert.equal(hops, 1);
 });
 
 test("returns from the road", () => {
@@ -451,7 +476,7 @@ test("returns from two cells into the road", () => {
   const { c, p, k, area } = lone(rows, (q) => q.x > 64 && q.x < 192);
   const row = () => Math.floor(p.y / 32);
   // Kino stays on their heels, his line 9 units behind their back, until they are two rows off the sidewalk.
-  for (let i = 0; i < 100 && row() !== 5; i++) c.update(16, { x: p.x - 30, y: p.y - 9, vx: 160, vy: 0, running: true }, area, NONE);
+  for (let i = 0; i < 100 && row() !== 5; i++, p.hopped = 0) c.update(16, { x: p.x - 30, y: p.y - 9, vx: 160, vy: 0, running: true }, area, NONE);
   assert.equal(row(), 5);
   for (let ms = 0; kindAt(k, 8, p.x, p.y) !== WALK && ms < 5000; ms += 16) c.update(16, FAR, area, NONE);
   assert.equal(kindAt(k, 8, p.x, p.y), WALK);
@@ -671,7 +696,8 @@ test("never cuts across Kino when a wall is on their side", () => {
     return { crossed: low >= line, moved };
   };
   assert.deepEqual(at(7), { crossed: true, moved: true }, "control: 7 units aside may cross");
-  for (const off of [8.5, 12, 16, 19]) assert.deepEqual(at(off), { crossed: false, moved: true }, off + " aside");
+  for (const off of [8.5, 11.5]) assert.deepEqual(at(off), { crossed: false, moved: true }, off + " aside");
+  for (const off of [14, 19]) assert.deepEqual(at(off), { crossed: false, moved: false }, off + " aside: he passes beside them");
 });
 
 test("more than 8 aside never crosses his line, whatever his heading", () => {

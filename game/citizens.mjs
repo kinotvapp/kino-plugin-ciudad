@@ -81,6 +81,8 @@ const STUCK_MS = 1200; // behind somebody before turning back: longer than the s
 const NEAR = 72; // no more than two others this close, seen from where they are going: 64 on their way there
 const FLEE_SPEED = 130, SINK_MS = 900;
 const SAD_PACE = 0.75, SCARED_AT = 90, NOTICE = 40, ANGRY_AT = 60, WARY_MS = 2500, LOOK_MS = 1200, MIND_MS = 5000;
+const GREETED_AT = 60, STOP_MS = 3000, STOP_AGAIN_MS = 15000; // Kino walks up to somebody at ease: from how far they notice, and how long they stop for him; until they do it anew
+const HOP_AGAIN_MS = 6000; // who has stepped off his line once stays where they are when he turns to them again
 const AFTER_PACE = 55; // going after Kino: slower than he walks
 // With no energy left, whatever did it: how long on the floor, then sitting up, then walking slowly. A car's throw is over in THROWN_MS.
 export const OUT_MS = 30000;
@@ -145,7 +147,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     alarm: 0, react: 0, calm: 0, leapt: false, // ms since they saw his car come at them, and until they jump; ms until they can take fright of it again
     scared: 0, fromX: 0, fromY: 0, wary: 0, cool: 0, glare: 0, by: null, out: 0, dazed: 0, after: 0,
     real: false, way: null, there: false, lost: false, roam: 0, along: 0, alongDir: 0, range: 0, hc: 0, hr: 0, rest: 0, mate: null, mateId: -1, leads: false, refused: -1, haste: 1, alone: 0, still: 0, leaving: false, gone: false,
-    habit: 0, wish: 0, brisk: 1, span: 0, room: 0, mid: -1, same: 0, nth: 0, leg: -1, turn: 0, last: -1, last2: -1, aside: 0, due: -1, sway: 0, speed: 0, run: false, warm: 0,
+    habit: 0, wish: 0, brisk: 1, span: 0, room: 0, mid: -1, same: 0, nth: 0, leg: -1, turn: 0, last: -1, last2: -1, aside: 0, due: -1, sway: 0, speed: 0, run: false, warm: 0, hopped: 0,
     goal: -1, trail: new Int32Array(TRAIL), k: 0, n: 0, until: -1, ms: 0, fx: 0, fy: 0, front: 0, late: 0, miss: 0, more: 0, heed: -1, steps: false, jig: false,
     chat: null, past: -1, nod: 0, nodAt: null, heading: 0 })); // scared: ms left of running away from (fromX, fromY); stuck: ms behind somebody; pass: stepping past them
   // By mood (manner(id)): ms left of walking away from (fromX, fromY), until they mind Kino again, and of looking at him. by: who holds them, if they said so.
@@ -221,7 +223,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   const plain = new Int32Array(FAR_MOST), last = new Int32Array(FAR_MOST);
   let search = 0;
   // Forgets whatever they were up to: waiting at a curb, a jump, a pose, running away.
-  const stop = (p, move) => { p.move = move; p.pose = POSE.NONE; stand(p); p.z = 12; p.wait = 0; p.curb = -1; p.stuck = 0; p.pass = false; p.scared = 0; p.wary = 0; p.glare = 0; p.by = null; p.out = 0; p.dazed = 0; p.after = 0; p.jig = false; p.sway = 0; p.chat = null; p.past = -1; p.nod = 0; };
+  const stop = (p, move) => { p.move = move; p.pose = POSE.NONE; stand(p); p.z = 12; p.wait = 0; p.curb = -1; p.stuck = 0; p.pass = false; p.scared = 0; p.wary = 0; p.glare = 0; p.hopped = 0; p.by = null; p.out = 0; p.dazed = 0; p.after = 0; p.jig = false; p.sway = 0; p.chat = null; p.past = -1; p.nod = 0; };
 
   // Is the spot this person would take in that cell inside the area? They turn round at its edge: who walks out while Kino
   // stands still cannot come back if their home is on screen, and the streets would slowly empty. Not whoever is real: they go
@@ -491,7 +493,14 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
 
   const fit = (p) => p.energy >= FIT && !(p.dazed > 0);
 
-  // Who is scared of Kino and sees him coming walks away from him; who is angry stops to look. True while they only look.
+  // Does Kino walk straight up to them, who are not coming his way themselves?
+  function approached(p, kino, dx, dy, d) {
+    const v = Math.hypot(kino.vx, kino.vy);
+    if (!(v > 0) || d > GREETED_AT || kino.vx * dx + kino.vy * dy > -0.9 * v * d) return false;
+    return p.move === IDLE || (p.tx - p.x) * dx + (p.ty - p.y) * dy <= 0.5 * d * Math.hypot(p.tx - p.x, p.ty - p.y);
+  }
+
+  // Who is scared of Kino and sees him coming walks away from him; who is angry stops to look, and so does whoever he walks up to. True while they only look.
   function mind(p, feels, dtMs, kino) {
     if (p.wary > 0) p.wary -= dtMs;
     if (p.cool > 0) p.cool -= dtMs;
@@ -502,11 +511,16 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     }
     const scared = feels?.endsWith("scared"), angry = feels?.endsWith("angry");
     // Never on the way onto a crosswalk or over it, nor while stepping past somebody.
-    if ((!scared && !angry) || p.cool > 0 || p.curb >= 0 || p.scared > 0 || p.pass || kindAt(p.x, p.y) !== WALK || (p.move === WALKING && kindAt(p.tx, p.ty) !== WALK)) return false;
+    if (p.cool > 0 || p.curb >= 0 || p.scared > 0 || p.pass || kindAt(p.x, p.y) !== WALK || (p.move === WALKING && kindAt(p.tx, p.ty) !== WALK)) return false;
     const dx = kino.x - p.x, dy = kino.y - p.y, d = Math.hypot(dx, dy);
     if (angry) {
       if (d > ANGRY_AT) return false;
       p.dir = dirIndex(dx, dy); p.glare = LOOK_MS; p.cool = MIND_MS; stand(p);
+      return true;
+    }
+    if (!scared) {
+      if (!approached(p, kino, dx, dy, d)) return false;
+      p.dir = dirIndex(dx, dy); p.glare = STOP_MS; p.cool = STOP_AGAIN_MS; stand(p);
       return true;
     }
     if (d > SCARED_AT || !faces(p, dx, dy, d)) return false;
@@ -930,12 +944,12 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   function dodge(p, kino) {
     const speed = Math.hypot(kino.vx, kino.vy);
     const rx = p.x - kino.x, ry = p.y - kino.y;
-    if (!kino.running || !speed || rx * kino.vx + ry * kino.vy <= 0 || rx * rx + ry * ry > 72 * 72) {
+    if (!kino.running || !speed || (p.hopped > 0 && p.move !== TUCKED) || rx * kino.vx + ry * kino.vy <= 0 || rx * rx + ry * ry > 72 * 72) {
       if (p.move === TUCKED) p.move = IDLE;
       return;
     }
     const perp = (kino.vx * ry - kino.vy * rx) / speed, off = Math.abs(perp);
-    if (off > 20) return; // someone tucked stays so until he is past
+    if (off > (p.move === TUCKED ? 20 : 12)) return; // he passes beside them; someone tucked stays so until he is past
     const vertical = Math.abs(kino.vx) >= Math.abs(kino.vy);
     const side = (perp >= 0 ? 1 : -1) * Math.sign(vertical ? kino.vx : -kino.vy);
     const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile), dc = vertical ? 0 : side, dr = vertical ? side : 0;
@@ -954,7 +968,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     p.wait = 0; p.curb = -1;
     p.move = p.total > 0 ? DODGING : TUCKED;
     if (p.total > 0) p.dir = dirIndex(p.tx - p.x, p.ty - p.y);
-    p.jump = !p.tuck;
+    p.jump = !p.tuck; p.hopped = HOP_AGAIN_MS;
   }
 
   // On the sidewalk, neither afraid nor after somebody nor at a curb: whoever stands turns to the point (x, y) and stays ms; whoever
@@ -996,6 +1010,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     if (p.move === SINKING) { p.sink += dtMs / SINK_MS; return; }
     if (p.move === DOORWAY) return throughDoor(p, dtMs);
     if (p.roam > 0) p.roam -= dtMs;
+    if (p.hopped > 0) p.hopped -= dtMs;
     if (p.scared > 0) p.scared -= dtMs; // too scared to step aside
     else if (p.move !== DODGING && !(p.after > 0)) dodge(p, kino);
     if (p.move === TUCKED) { stand(p); return; }
