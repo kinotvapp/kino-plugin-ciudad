@@ -21,7 +21,7 @@ const CHANGES = { robbed: "robbed", lost_to_kino: "hurt", run_over: "hurt", stol
 
 export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure, days = null, spared = () => false }) {
   // days: presence.mjs, { changed(id, at), says(id), liked(id, day) }. spared(id): the story needs them, they never drown.
-  const known = new Map(), felt = new Map(), manners = new Map(), witnessed = new Map(), gone = new Set(), mates = new Map();
+  const known = new Map(), felt = new Map(), manners = new Map(), witnessed = new Map(), gone = new Set(), mates = new Map(), works = new Map();
   // unread: the saved drowned are not read yet, and nothing may be written over them. owed: some are not written yet.
   let turn = 0, unread = true, owed = false, reading = false, writing = false, triedAt = -Infinity;
 
@@ -34,6 +34,12 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     let mate = mates.get(id);
     if (mate === undefined) mates.set(id, mate = places.homeOf(id)?.residents.find((other) => other !== id) ?? null);
     return mate;
+  }
+  // Where they work, in a word, or null: kept, as their mate.
+  function workOf(id) {
+    let work = works.get(id);
+    if (work === undefined) { const post = places.postOf?.(id); works.set(id, work = post ? `${post.x} ${post.y} ${post.name.en}` : null); }
+    return work;
   }
   const find = (id) => {
     for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return citizens.at(i);
@@ -211,6 +217,8 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     manner: (id) => manners.get(id) ?? null,
     /** Are they married to each other? */
     kin: (a, b) => mateOf(a) === b,
+    /** Do they know each other: neighbours, married or workmates? */
+    knows: (a, b) => neighbours(a).includes(b) || mateOf(a) === b || (workOf(a) !== null && workOf(a) === workOf(b)),
     /** Would they fight now? Kino, if they are angry with him; else anybody, if anger is what shows. */
     angry: (id, by) => (by === "kino" ? !!manners.get(id)?.endsWith("angry") : felt.get(id) === "angry"),
     /** { card, mood } for card.mjs, or null when they are not there. */
