@@ -23,7 +23,7 @@ const REEL_MS = 300; // thrown back by a blow of theirs (main.js: 250), standing
 const CATCH_WAIT = 600; // farther than LEAVE and reached again: this long at least before they hit
 // What ends it: this long after him without reaching him; this long in all the fight with him going away or ahead of them;
 // held up this long in a row.
-const PURSUIT_MS = 8000, PURSUITS_MS = 12000, STUCK_MS = 3000;
+const PURSUIT_MS = 8000, PURSUITS_MS = 8000, STUCK_MS = 3000;
 const ON_GUARD = 60; // standing, he has his guard up only with them this near
 const STEP_SPEED = 240, STEP_MS = 150, CIRCLE_MS = 400; // his step to their side, at most; how long they try to get to his before hitting from where they are
 const JAB = 4, RECOIL = 3; // units a drawing is thrown forward by a blow of theirs (`jab` of ACTS: of his, whose fist reaches less), and back by being hit
@@ -400,6 +400,8 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     get dir() { return dir; },
     get busy() { return act !== NONE; },
     get foe() { return foe; },
+    /** Is the foe going after him, their guard down? */
+    get pursued() { return !!foe && pursuing; },
     /** Whose energy to show: the foe's, else for a while that of the last one hurt, or null; energy is theirs, 0 to 1. */
     get bar() { return bar(); },
     get energy() { return (bar()?.energy ?? 0) / 100; },

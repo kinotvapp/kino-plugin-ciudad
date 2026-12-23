@@ -573,7 +573,7 @@ const play = (() => {
         knockLeft -= dt;
       } else if (alive) {
         const door = taking.busy, push = door ? (taking.dx || taking.dy ? 0.5 : 0) : fight.busy || city.purse.bending || ride.busy || movies.busy || shopping.busy || talking.on ? 0 : strength; // 0.5: he walks to the door, never runs. // no walking in the middle of a blow or a theft
-        state = walker.update(push ? (door ? taking : stick).dx : 0, push ? (door ? taking : stick).dy : 0, push, dt, city.police.state === "chase");
+        state = walker.update(push ? (door ? taking : stick).dx : 0, push ? (door ? taking : stick).dy : 0, push, dt, city.police.state === "chase" || fight.pursued);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, city.footGrid);
       }
       camZ = easeTo(camZ, driving.on ? Z_DRIVE : state.running || ride.aboard ? Z_RUN : Z_WALK, dt, 300);

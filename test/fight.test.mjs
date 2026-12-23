@@ -772,14 +772,14 @@ test("while he walks away they stay at his heels, 20 to 24 units, guard down, an
   const w = left({ hitKino: () => true }), { p, fight } = w, poses = [];
   w.hits.length = 0;
   go(w, 1000, 60);
-  go(w, 8000, 60, () => {
+  go(w, 6000, 60, () => {
     // Stepping, but in the frame their blow ends.
     if (p.pose !== PUNCH) assert.ok(p.pose === NONE && (p.gait >= 0 || poses.at(-1) === PUNCH) && w.dist() > 20 && w.dist() < 36, `pose ${p.pose}, gait ${p.gait}, ${w.dist()} units`);
     if (p.pose !== poses.at(-1)) poses.push(p.pose);
   });
   assert.equal(fight.foe, p);
   assert.ok(poses.every((q) => q === NONE || q === PUNCH), `guard up and down: ${poses}`);
-  assert.ok(w.hits.length >= 4, `${w.hits.length} blows`);
+  assert.ok(w.hits.length >= 3, `${w.hits.length} blows`);
   assert.ok(w.hits.slice(1).every(([t], i) => t - w.hits[i][0] >= 1300), "the usual gap between blows");
   // He stops: on guard, and the fight goes on with the energy they had.
   w.walk(0);
@@ -839,7 +839,7 @@ test("they give up after 8 s of going after him without catching him", () => {
   assert.equal(p.dir, 6, "turned away from him");
 });
 
-test("catching him starts their patience anew, but a fight's pursuing ends at 12 s", () => {
+test("catching him starts their patience anew, but a fight's pursuing ends at 8 s", () => {
   const w = left({ hitKino: () => false }), { p, fight, citizens } = w;
   let pursued = 0, times = 0;
   while (fight.foe && times < 10) {
@@ -851,8 +851,8 @@ test("catching him starts their patience anew, but a fight's pursuing ends at 12
     w.run(500);
     assert.equal(fight.foe, p);
   }
-  assert.equal(times, 2);
-  assert.ok(Math.abs(pursued - 12000) <= 50, `${pursued} ms`);
+  assert.equal(times, 1);
+  assert.ok(Math.abs(pursued - 8000) <= 50, `${pursued} ms`);
   assert.deepEqual([citizens.held(p), p.pose], [false, NONE]);
   // The next fight starts with all their patience.
   w.kino.x = p.x + 26; w.kino.y = p.y;
@@ -862,7 +862,7 @@ test("catching him starts their patience anew, but a fight's pursuing ends at 12
   assert.equal(fight.foe, p);
 });
 
-test("who only walks away is followed 12 s and gets out alive, the guard dropping once", () => {
+test("who only walks away is followed 8 s and gets out alive, the guard dropping once", () => {
   for (let seed = 1; seed <= 20; seed++) {
     const health = createHealth(), w = world({ rows: LONG, limit: STUBBORN, seed: seed * 50, hitKino: () => health.hit(9, false, 0) }), { p, fight, citizens } = w;
     w.brawl();
@@ -872,7 +872,7 @@ test("who only walks away is followed 12 s and gets out alive, the guard droppin
       if (fight.foe && (p.pose === GUARD || p.pose === NONE) && (p.pose === GUARD) !== was) { was = !was; changes++; }
     });
     assert.deepEqual([health.phase, fight.foe, citizens.held(p), changes], ["alive", null, false, 1], `seed ${seed}, ${t} ms`);
-    assert.ok(t >= 12000 && t <= 12600, `${t} ms`);
+    assert.ok(t >= 8000 && t <= 8600, `${t} ms`);
   }
 });
 

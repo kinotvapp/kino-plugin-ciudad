@@ -162,8 +162,8 @@
     },
     {
       "path": "game/fight.mjs",
-      "bytes": 24630,
-      "sha256": "84e16ed13a6a944155b5fae6ad1dd4a8a8b88e2d846ad3a0c12e6d089d876c0c"
+      "bytes": 24735,
+      "sha256": "b4f51cfed91be8928593006a308d7b41a137c98a365f816acb519dada41c8c5e"
     },
     {
       "path": "game/films.mjs",
@@ -327,8 +327,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 91581,
-      "sha256": "a03110e250c0a8db2301b032588093ad27e503cb938de6fe82db725b8b9a47d1"
+      "bytes": 91598,
+      "sha256": "9c87026b8deb3a07286155df20ac9c753976c66075ce904f4f1858c3e109e56b"
     },
     {
       "path": "game/memory.mjs",
@@ -702,8 +702,8 @@
     },
     {
       "path": "game/walker.mjs",
-      "bytes": 3751,
-      "sha256": "c458031872507f48d7fc89afa42dbb1385254ec51c1d869c98127a6309b39c40"
+      "bytes": 3765,
+      "sha256": "77a855c444a7baa5ea8bb053f1ebfc348680b76c40f726481924e307ae075b1d"
     },
     {
       "path": "game/wardrobe.mjs",

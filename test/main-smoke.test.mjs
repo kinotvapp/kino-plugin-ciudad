@@ -2035,3 +2035,19 @@ test("who lies on the ground is walked round, not over, and covers him when near
   }
   gl.hero = hero; gl.person = person; gl.part = part;
 });
+
+test("leaving a fight he runs at once: his foe comes after him with no guard up", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens } = city);
+  here();
+  const p = faceOff(-20, 0), { fight } = city;
+  assert.ok(fight.provoke(p));
+  step(5);
+  assert.deepEqual([fight.foe === p, p.pose, fight.pursued], [true, POSE.GUARD, false]);
+  const from = me.x;
+  hold(1, 0);
+  step(60); // a second: half of what a run takes to begin otherwise
+  hold(0, 0);
+  assert.ok(fight.pursued && p.pose === POSE.NONE, `pose ${p.pose}`);
+  assert.ok(me.x - from > 75, `${me.x - from} units: walking it is 60`);
+});
