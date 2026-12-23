@@ -642,8 +642,8 @@
     },
     {
       "path": "game/voice.mjs",
-      "bytes": 21379,
-      "sha256": "eb35e4486f961c9170fcc74e5537b092eb158a245a2e0630f238f7f4122f768d"
+      "bytes": 29685,
+      "sha256": "024194a038cf5e4236a5ccae21ed00d673d6450703ca986b47a48f1f4775d474"
     },
     {
       "path": "game/walker.mjs",
