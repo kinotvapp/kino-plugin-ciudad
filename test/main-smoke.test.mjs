@@ -415,12 +415,12 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
 
 // A scene for these alone: everybody else goes and nobody comes, until what is returned is called. Whoever passes by may be angry, too, or in the way.
 function onlyThese(...stay) {
-  const { presence } = city, { update, fills, fill } = presence;
-  presence.update = presence.fill = noop; presence.fills = () => false;
+  const { presence, cast } = city, { update, fills, fill } = presence, { update: summons } = cast;
+  presence.update = presence.fill = noop; presence.fills = () => false; cast.update = () => null; // whom a mission needs would be back at once
   for (let i = 0; i < citizens.count; i++) if (!stay.includes(citizens.at(i))) citizens.leave(citizens.at(i));
   step(2);
   assert.equal(citizens.count, stay.length, "somebody else is about");
-  return () => { assert.ok(citizens.count <= stay.length, "somebody came"); Object.assign(presence, { update, fills, fill }); };
+  return () => { assert.ok(citizens.count <= stay.length, "somebody came"); Object.assign(presence, { update, fills, fill }); cast.update = summons; };
 }
 
 // Who stands and fights, free to walk, with nothing to remember, the nearest first: those far off may leave the streets.
