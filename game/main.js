@@ -116,14 +116,14 @@ const WEIGHT = { car: 1, moto: 1.3, heavy: 0.75 }; // of a crash
 const PITCH = { metal: 1.7, glass: 2.6, breakdown: 0.6, alarm: 1.5 };
 const FAST = 180; // u/s
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
-// Kino's fight cells in sprites/kino.png (tools/cut_kino.py), by pose, after standing and the 8 steps: guard, punch, kick, hurt, down.
+// Kino's fight cells in sprites/kino.webp (tools/cut_kino.py), by pose, after standing and the 8 steps: guard, punch, kick, hurt, down.
 const FIGHT_COL = { [POSE.GUARD]: 9, [POSE.PUNCH]: 10, [POSE.KICK]: 11, [POSE.HURT]: 12, [POSE.DOWN]: 13 };
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
 const dpr = () => kino.device.dpr || 1;
 const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() - view.offsetX) / view.scale, y: (cy * dpr() - view.offsetY) / view.scale }) });
-const assets = await loadAssets({ images: { sheet: "sprites/sheet.png", kino: "sprites/kino.png", people: "sprites/people.png", dye: "sprites/people-dye.png", props: "sprites/props.png", ground: "sprites/ground.png", roofs: "sprites/roofs.png", fist: "sprites/fist.png", rob: "sprites/rob.png", wheel: "sprites/wheel.png", getout: "sprites/getout.png" } });
+const assets = await loadAssets({ images: { sheet: "sprites/sheet.webp", kino: "sprites/kino.webp", people: "sprites/people.webp", dye: "sprites/people-dye.webp", props: "sprites/props.webp", ground: "sprites/ground.webp", roofs: "sprites/roofs.webp", fist: "sprites/fist.png", rob: "sprites/rob.png", wheel: "sprites/wheel.png", getout: "sprites/getout.png" } });
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
 for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)

@@ -25,7 +25,7 @@ const PLAN = {
   luggage: [1, 74, "h"], stairs: [1, 48, "h"],
   stall: [8, 37, "w"], streetlamp: [2, 44, "h"], streetlantern: [1, 13, "w"], sign: [1, 10.8, "w"],
 };
-const png = readFileSync(new URL("../game/sprites/props.png", import.meta.url));
+const png = readFileSync(new URL("../tools/sheets/props.png", import.meta.url));
 const W = png.readUInt32BE(16), H = png.readUInt32BE(20);
 const cells = Object.values(PROPS).flatMap((p) => p.cells);
 

@@ -1,4 +1,4 @@
-"""Cut Kino from the owner's drawings into game/sprites/kino.png: 128 px cells, a row a direction, columns standing, steps
+"""Cut Kino from the owner's drawings into tools/sheets/kino.png: 128 px cells, a row a direction, columns standing, steps
 1-8, guard, punch, kick, hurt, down, in a 2048x1024 picture (power of two, for mipmaps). The edges stay soft.
 
 tools/kino/walk-art.png: rows s, e, ne, n, se of 8 figures. poses-art.png: rows s, se, e, ne, n of 15 (1 standing, 10 guard,
@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "tools" / "kino"
 DIRS = ["s", "se", "e", "ne", "n", "no", "o", "so"]  # row order = direction index
 MIRRORED = {"no": "ne", "o": "e", "so": "se"}
-OUT = ROOT / "game" / "sprites" / "kino.png"
+OUT = ROOT / "tools" / "sheets" / "kino.png"
 CELL, COLS, FEET = 128, 14, 120
 SIZE = (2048, 1024)
 WALK_ROW = {"s": 0, "e": 1, "ne": 2, "n": 3, "se": 4}

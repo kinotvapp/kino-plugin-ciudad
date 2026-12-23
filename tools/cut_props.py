@@ -1,4 +1,4 @@
-"""Compose game/sprites/props.png (yard and street props with their colour variants) and game/props.mjs.
+"""Compose tools/sheets/props.png (yard and street props with their colour variants) and game/props.mjs.
 
 Reads tools/props/*-sheet.png and tools/cars/{vehicles,effects}-sheet.png (owner art, all photographs: they keep their
 own colours, and each figure is cut by its outline).
@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 from cut_cars import CARS, TABLE as VEHICLES, png_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
-PROPS_PNG = ROOT / "game" / "sprites" / "props.png"
+PROPS_PNG = ROOT / "tools" / "sheets" / "props.png"
 PROPS_MJS = ROOT / "game" / "props.mjs"
 W, H, CELL, COLS = 1024, 1024, 128, 8
 QUARTER, GUTTERS = CELL // 2, 8

@@ -28,7 +28,7 @@
     {
       "path": "game/banks.mjs",
       "bytes": 7312,
-      "sha256": "195b9a6adcfda9ffb0f15ea1c39730faafe66ee848750059a3ad6176fd6cf9cb"
+      "sha256": "3e6b930ce04c116c4d43d58ed43bee88807e83bfdf9b06f3530afbba8ff0a71d"
     },
     {
       "path": "game/behind.mjs",
@@ -302,8 +302,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 78390,
-      "sha256": "0b9c2488bdbfd69033218f721e07e0c04305ea4bcf9851126d7de9621338885c"
+      "bytes": 78398,
+      "sha256": "18e806153e9be814a533d1a095d8a00d421e1d5a8279ac591281cd9d883d7587"
     },
     {
       "path": "game/memory.mjs",
@@ -506,29 +506,29 @@
       "sha256": "31cf7d431771a86465a9f4a795fa9af2094aaf9ddf111fcc18827fc303af54cc"
     },
     {
-      "path": "game/sprites/ground.png",
-      "bytes": 3567832,
-      "sha256": "3009975db5ab4aef7ac38b81de86fc4da5a6b713436c3a139fc68f6d4a0dc78c"
+      "path": "game/sprites/ground.webp",
+      "bytes": 681920,
+      "sha256": "d8e6a71c23fe6748d5dbcb92842dad7e227b92cde1d1428c064aaa369fc817fc"
     },
     {
-      "path": "game/sprites/kino.png",
-      "bytes": 911573,
-      "sha256": "b0082414cde40a4078696123d019da586ac9bef1e37bf5668f88f86e8875a446"
+      "path": "game/sprites/kino.webp",
+      "bytes": 663728,
+      "sha256": "c9ca64a9bc81a4a25c946afb922909091bf410ae75597e030f909fa04f92643f"
     },
     {
-      "path": "game/sprites/people-dye.png",
-      "bytes": 647857,
-      "sha256": "5835f8f497e0b1723c26694f44a1665ae6261ccb9a9159465cec21c84ce8c21a"
+      "path": "game/sprites/people-dye.webp",
+      "bytes": 481062,
+      "sha256": "2cc755df2a622b8b03705dd036930ee28132506d4142314f28898aa19b52f48a"
     },
     {
-      "path": "game/sprites/people.png",
-      "bytes": 1862140,
-      "sha256": "826989b249ccef3258f4bcc3681b5fa2e2896d92ee5fe959162f15afb283afa7"
+      "path": "game/sprites/people.webp",
+      "bytes": 573398,
+      "sha256": "e08507594f0ddf8197c33bc16a0f8a32c6b16bb9cfa7597afff32bfe57b3521a"
     },
     {
-      "path": "game/sprites/props.png",
-      "bytes": 1612454,
-      "sha256": "7caf77016768dd7e7402c9e189a26ed33df0901d38872210424051e98af81f73"
+      "path": "game/sprites/props.webp",
+      "bytes": 404652,
+      "sha256": "141e316519c528373eaaa6185c52832c65fada4cd7076b801cce2bd69c0673a6"
     },
     {
       "path": "game/sprites/rob.png",
@@ -536,14 +536,14 @@
       "sha256": "7ba333d445e8ba9096df44a9cb290b41875d335c48f51a86877857af5a337d3a"
     },
     {
-      "path": "game/sprites/roofs.png",
-      "bytes": 825858,
-      "sha256": "1ef260d593a8291f23b9663ec99ef31a7c52274890adae978bf26631809b5e1e"
+      "path": "game/sprites/roofs.webp",
+      "bytes": 89488,
+      "sha256": "db77e072c924a426e6de5aefab245ba39536019019a2b6b2013422e78cd190e5"
     },
     {
-      "path": "game/sprites/sheet.png",
-      "bytes": 608791,
-      "sha256": "e522447ae7bca06394c60c9219fd5565c1412840b82d1b06135e65f39dfb4717"
+      "path": "game/sprites/sheet.webp",
+      "bytes": 433026,
+      "sha256": "38883ae0e5857b132b298d9b3da8c38e2f377f9ee4eec8e65fbf23312e80a6bf"
     },
     {
       "path": "game/sprites/wheel.png",

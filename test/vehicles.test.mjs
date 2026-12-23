@@ -32,7 +32,7 @@ test("sizes in world units", () => {
 });
 
 test("sheet.png is 1024x1024", () => {
-  const b = readFileSync(new URL("../game/sprites/sheet.png", import.meta.url));
+  const b = readFileSync(new URL("../tools/sheets/sheet.png", import.meta.url));
   assert.equal(b.readUInt32BE(16), 1024);
   assert.equal(b.readUInt32BE(20), 1024);
 });
@@ -54,7 +54,7 @@ test("stop bar uv rects: three states and two arrows, no heads or poles, inside 
 const decoded = new Map();
 const decode = (name) => decoded.get(name) ?? decoded.set(name, read(name)).get(name);
 function read(name) {
-  const b = readFileSync(new URL(`../game/sprites/${name}`, import.meta.url));
+  const b = readFileSync(new URL(`../tools/sheets/${name}`, import.meta.url));
   const w = b.readUInt32BE(16), h = b.readUInt32BE(20), idat = [];
   assert.ok(b[24] === 8 && (b[25] === 3 || b[25] === 6), `${name} is not an 8-bit palette or RGBA PNG`);
   const n = b[25] === 6 ? 4 : 1, row = w * n;

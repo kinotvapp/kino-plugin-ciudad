@@ -189,7 +189,7 @@ test("the slabs lie in any order, always the same: nothing comes back every 4 ce
 
 // Each gutter pixel is the neighbour cell's art, round the texture's edges too, so there is no seam anywhere.
 test("ground.png: opaque surfaces whose gutters go on with the neighbouring art, then the marks", () => {
-  const { width, height, px } = readPng(new URL("../game/sprites/ground.png", import.meta.url));
+  const { width, height, px } = readPng(new URL("../tools/sheets/ground.png", import.meta.url));
   assert.deepEqual([width, height], [2048, 1024]);
   const surfaces = [[0, 0, 4], [4, 0, 4], [8, 0, 4], [12, 0, 4], [0, 4, 4], [4, 4, 4], [8, 4, 2], [10, 4, 2], [8, 6, 2], [10, 6, 1], [11, 6, 1], [10, 7, 1], [11, 7, 1]]; // where, in cells, and how many
   for (const [i0, j0, n] of surfaces) {
@@ -220,7 +220,7 @@ test("the tool and the game agree on where the marks are", () => {
 
 test("roofs.png: each photographed surface copies its piece into its cell, over the painted ones", () => {
   const ctx = fakeCtx(), photos = {};
-  const a = paintAtlas(ctx, 1024, 2048, 2048, photos), png = readFileSync(new URL("../game/sprites/roofs.png", import.meta.url));
+  const a = paintAtlas(ctx, 1024, 2048, 2048, photos), png = readFileSync(new URL("../tools/sheets/roofs.png", import.meta.url));
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [3456, 120]);
   const copies = ctx.calls.filter(([n, img]) => n === "drawImage" && img === photos).map(([, , x, , w, h, dx, dy, dw, dh]) => ({ x, w, h, dx, dy, dw, dh }));
   const into = (q, x, side) => copies.some((c) => c.x === x && c.w === side && c.h === side && c.dx === q.u0 * 2048 && c.dy === q.v0 * 2048 && c.dw === side && c.dh === side);
@@ -244,7 +244,7 @@ test("roofs.png: each photographed surface copies its piece into its cell, over 
 
 // Glass is marked for windows lit at night later: alpha 204, anything opaque 255, nothing below the shader's cut.
 test("roofs.png: only the walls have glass, at alpha 204", () => {
-  const png = readFileSync(new URL("../game/sprites/roofs.png", import.meta.url)), idat = [];
+  const png = readFileSync(new URL("../tools/sheets/roofs.png", import.meta.url)), idat = [];
   for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) if (png.toString("latin1", at + 4, at + 8) === "IDAT") idat.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
   const rows = inflateSync(Buffer.concat(idat)), w = png.readUInt32BE(16);
   const alphas = (x0, side) => { const seen = []; for (let y = 0; y < side; y++) for (let x = x0; x < x0 + side; x++) seen.push(rows[y * (w * 4 + 1) + 1 + x * 4 + 3]); return seen; };

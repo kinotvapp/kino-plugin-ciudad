@@ -114,7 +114,7 @@ export function pathScene(paths, surfaceAt) {
   let run = 0;
   for (const s of shapes) {
     const [ax, ay, bx, by] = s.line;
-    if ((run += Math.hypot(bx - ax, by - ay)) < 26) continue;
+    if ((run += Math.hypot(bx - ax, by - ay)) < 44) continue;
     run = 0;
     const x = Math.round(bx + (chance(bx, by, 50) - 0.5) * (s.r - 6) * 2), y = Math.round(by + (chance(bx, by, 51) - 0.5) * (s.r - 6) * 2), long = 11 + 8 * chance(x, y, 52);
     sprinkle(out, "pebbles", x, y, long, long * 0.54, { z: PATH_Z, turn: chance(x, y, 53) * 4 | 0, flip: chance(x, y, 54) < 0.5 });

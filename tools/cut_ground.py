@@ -1,4 +1,4 @@
-"""Compose game/sprites/ground.png (what is under people's feet) and game/sprites/roofs.png.
+"""Compose tools/sheets/ground.png (what is under people's feet) and tools/sheets/roofs.png.
 
 Reads tools/ground/{asphalt,slabs,grass,plaza}.jpg, the first three with their -normal.jpg (relief, baked in; the setts and the cobbles have theirs worked out from the photo), and
 {teja,cobble,court,concrete,zinc,gravel,felt}.jpg (owner art, 1024x1024; the ground's cover 4x4 map cells each).
@@ -22,8 +22,8 @@ from ground_marks import marks, noise, step
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "tools" / "ground"
-GROUND_PNG = ROOT / "game" / "sprites" / "ground.png"
-ROOFS_PNG = ROOT / "game" / "sprites" / "roofs.png"
+GROUND_PNG = ROOT / "tools" / "sheets" / "ground.png"
+ROOFS_PNG = ROOT / "tools" / "sheets" / "roofs.png"
 CELL, GUT = 128, 8
 INNER = CELL - 2 * GUT
 SIDE = 4 * INNER  # the whole texture, shrunk

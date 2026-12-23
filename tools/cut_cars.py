@@ -1,4 +1,4 @@
-"""Compose game/sprites/sheet.png (the vehicles, the stop bars, the pigeons and the signs) and game/vehicles.mjs.
+"""Compose tools/sheets/sheet.png (the vehicles, the stop bars, the pigeons and the signs) and game/vehicles.mjs.
 
 Reads tools/cars/vehicles-sheet.png (owner art).
 Pigeons: tools/props/pigeon-sheet.png (3x2: stand, step, peck, wings up, level, down; all facing right).
@@ -27,7 +27,7 @@ MOOD_NAMES = ["sad", "angry", "scared", "happy", "love", "surprise", "sleepy", "
 MOOD_W, MOOD_H = 32, 38  # three to a row in the free block at the top right, 8 and 6 px apart
 MOOD_CELLS = [(900 + i % 3 * 40, 4 + i // 3 * 44) for i in range(len(MOOD_NAMES))]
 CARS = ROOT / "tools" / "cars" / "vehicles-sheet.png"
-SHEET_PNG = ROOT / "game" / "sprites" / "sheet.png"
+SHEET_PNG = ROOT / "tools" / "sheets" / "sheet.png"
 VEHICLES_MJS = ROOT / "game" / "vehicles.mjs"
 W, H, CELL, COLS, ROWS = 1024, 1024, 64, 16, 16
 HALF = 512  # where the lower half starts

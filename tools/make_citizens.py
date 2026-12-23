@@ -1,4 +1,4 @@
-"""Build game/sprites/people.png and people-dye.png: the photographed persons the citizens are, each drawn once and dyed on
+"""Build tools/sheets/people.png and people-dye.png: the photographed persons the citizens are, each drawn once and dyed on
 the GPU in every look's colours, the police, and the dogs and cats; and game/looks.mjs: what each look wears, its colours
 and where its cells are.
 
@@ -34,8 +34,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "citizens" / "real"
-OUT = ROOT / "game" / "sprites" / "people.png"
-DYE_OUT = ROOT / "game" / "sprites" / "people-dye.png"
+OUT = ROOT / "tools" / "sheets" / "people.png"
+DYE_OUT = ROOT / "tools" / "sheets" / "people-dye.png"
 LOOKS_OUT = ROOT / "game" / "looks.mjs"
 CELL, COLS, FEET = 112, 21, 105
 ADULT = 98  # px of a standing adult in their cell, on the average of all of them

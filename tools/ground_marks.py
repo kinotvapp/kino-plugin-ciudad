@@ -1,4 +1,4 @@
-"""The last block of game/sprites/ground.png: marks laid over the ground, see-through where there is nothing.
+"""The last block of tools/sheets/ground.png: marks laid over the ground, see-through where there is nothing.
 
 Paint, kerbs, stains, covers of manholes: drawn here out of noise, 3.5 px a map unit as the ground, light from above and a little
 from the left. MARKS says where each lies in the block; game/ground.mjs has the same table.
@@ -291,7 +291,7 @@ def draw(name, h, w):
     if kind == "shore":
         return shore(h, w)
     if kind == "pebbles":
-        return scatter(rng, h, w, 9, [(128, 118, 100), (150, 140, 120), (98, 86, 70), (172, 162, 140)], (1.6, 3.4), 0.72, 0.45)
+        return scatter(rng, h, w, 9, [(168, 146, 114), (182, 164, 134), (150, 126, 94), (194, 178, 150)], (1.6, 3.4), 0.72, 0.18)
     if kind == "crumbs":
         return scatter(rng, h, w, 15, [(74, 72, 68), (120, 116, 108), (58, 54, 50)], (0.9, 1.9), 0.8, 0.25)
     return {"patch": patch, "drain": drain, "foot": foot, "tyres": tyres, "oil": oil, "damp": damp, "worn": worn, "seam": seam}[kind](rng, h, w)
