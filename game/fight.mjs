@@ -29,8 +29,9 @@ const SIGHT = 160, PARTED = 240, CHASE_MS = 8000, FIRST_STRIKE = 600; // of who 
 /** The energy at which somebody has had enough, always the same for them: 50 % run at the first blow, 35 % at 30, 15 % at 0. */
 export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; return n < 50 ? 100 : n < 85 ? 30 : 0; };
 
-/** hitKino(damage): takes his health; false when he cannot be hurt now. Events: { type, x, y, dx, dy }, x, y where it happens
+/** hitKino(damage): takes his health; false when he cannot be hurt now. Events: { type, x, y, dx, dy, who, says }, x, y where it happens
  *  and dx, dy the unit vector of the push (0, 0 for a swing and a splash). Every punch and kick starts with a swing.
+ *  who: the person his blow landed on, else null; says: what they shout then (fight-talk.mjs): "help", "give_up", "dare", "reply" or "".
  *  tell(what, person, by): what has just happened to somebody, for their memory (people.mjs); by null: nobody did it.
  *  angry(id): are they angry with him? metal: what his blows land on when nobody is within reach (carhits.mjs): near(x, y, dir) gives the
  *  point in front of him, or null, and hit(type, x, y, dir) is the blow.
@@ -50,9 +51,9 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   const step = { vx: 0, vy: 0 }, spot = { x: 0, y: 0 };
   const box = { x: 0, y: 0, w: 8, h: 8 };
 
-  function emit(type, x, y, dx, dy) {
-    const e = events[count++] ??= { type: "", x: 0, y: 0, dx: 0, dy: 0 };
-    e.type = type; e.x = x; e.y = y; e.dx = dx; e.dy = dy;
+  function emit(type, x, y, dx, dy, who = null, says = "") {
+    const e = events[count++] ??= { type: "", x: 0, y: 0, dx: 0, dy: 0, who: null, says: "" };
+    e.type = type; e.x = x; e.y = y; e.dx = dx; e.dy = dy; e.who = who; e.says = says;
   }
   const roll = () => STRIKE_GAP + random(dice) % STRIKE_SPREAD;
   const spent = (p) => p.energy <= limitOf(p.id, seed);
@@ -236,21 +237,23 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     target = null;
     if (p.id !== targetId || p.pose === DOWN || d > AWAY) return; // not there any more
     if (untouchable(p.id)) {
-      emit("block", p.x, p.y, dx / d, dy / d);
+      emit("block", p.x, p.y, dx / d, dy / d, p);
       return tell("hit", p);
     }
     if (blocks(p, damage)) {
       p.energy -= BLOCK_DAMAGE;
-      emit("block", p.x, p.y, dx / d, dy / d);
+      emit("block", p.x, p.y, dx / d, dy / d, p, "reply");
       return strike();
     }
     hurt(p, damage, HURT, HURT_MS);
     stateOf(p).struck = BLOW_MS;
-    emit(type, p.x, p.y, dx / d, dy / d);
+    // Who has somebody else in front of him runs too (wait()).
+    const says = p.energy === 0 ? "" : p === foe ? (spent(p) ? "give_up" : "reply") : foe || spent(p) ? "help" : "dare";
+    emit(type, p.x, p.y, dx / d, dy / d, p, says);
     tell("hit", p);
     if (!push(p, dx / d * back, dy / d * back)) return;
     if (!foe && !spent(p)) takeOn(p, roll());
-    if (p.energy === 0) { knockOut(p); emit("down", p.x, p.y, dx / d, dy / d); tell("lost_to_kino", p); }
+    if (p.energy === 0) { knockOut(p); emit("down", p.x, p.y, dx / d, dy / d, p); tell("lost_to_kino", p); }
   }
 
   // The foe on guard or hitting; hurt or down, wait() has them.

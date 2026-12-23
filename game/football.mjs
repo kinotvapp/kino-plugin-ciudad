@@ -1,5 +1,6 @@
 // The footballs of the courts: Kino dribbles and shoots them, and a goal is shouted by whoever is about. No DOM, no GL (draw takes
 // the #ui context); nothing is allocated after createFootball, and nothing is kept.
+import { createBubbles } from "./bubbles.mjs";
 import { boxSolid } from "./collide.mjs";
 import { toView } from "./fight-hud.mjs";
 
@@ -48,7 +49,7 @@ export function createFootball({ courts, balls, goals = [], backs = [], grid, go
   }
   const box = { x: 0, y: 0, w: 2 * R, h: 2 * R };
   const shouts = Array.from({ length: BUBBLES }, () => ({ on: false, id: -1, x: 0, y: 0, t: 0, d: 0, text: "", w: 0 }));
-  const placed = Array.from({ length: BUBBLES }, () => ({ x: 0, y: 0, w: 0 })), at = { x: 0, y: 0 };
+  const bubbles = createBubbles(BUBBLES), at = { x: 0, y: 0 };
   const cheer = { x: 0, y: 0, t: CHEER_MS };
   let prevX = 0, prevY = 0, soundWait = 0, kick = 0, kickX = 0, kickY = 0;
 
@@ -223,31 +224,14 @@ export function createFootball({ courts, balls, goals = [], backs = [], grid, go
         ctx.globalAlpha = 1;
       }
       ctx.font = "bold 12px sans-serif";
-      let n = 0;
+      bubbles.clear();
       for (let i = 0; i < BUBBLES; i++) {
         const s = shouts[i];
         if (!s.on || s.t < 0) continue;
         toView(s.x, s.y - 18, cam, viewW, viewH, at);
         if (at.x < 0 || at.x > viewW || at.y < 0 || at.y > viewH) continue;
         s.w ||= ctx.measureText(s.text).width + 14;
-        const x = Math.max(2, Math.min(viewW - s.w - 2, at.x - s.w / 2)), h = 19;
-        let y = at.y - h - 5;
-        for (let j = 0; j < n; j++) { // upwards, past every one it would cover
-          const q = placed[j];
-          if (x < q.x + q.w + 2 && x + s.w + 2 > q.x && y < q.y + h + 2 && y + h + 2 > q.y) { y = q.y - h - 2; j = -1; }
-        }
-        const slot = placed[n++];
-        slot.x = x; slot.y = y; slot.w = s.w;
-        const top = y - 4 * Math.abs(Math.sin(s.t / 140)), tail = Math.max(x + 8, Math.min(x + s.w - 8, at.x)), r = 8;
-        ctx.beginPath();
-        ctx.moveTo(x + r, top);
-        ctx.arcTo(x + s.w, top, x + s.w, top + h, r); ctx.arcTo(x + s.w, top + h, x, top + h, r);
-        ctx.lineTo(tail + 4, top + h); ctx.lineTo(tail, top + h + 5); ctx.lineTo(tail - 4, top + h);
-        ctx.arcTo(x, top + h, x, top, r); ctx.arcTo(x, top, x + s.w, top, r);
-        ctx.closePath();
-        ctx.fillStyle = "#ffffff"; ctx.fill();
-        ctx.strokeStyle = "rgba(16,19,28,0.6)"; ctx.lineWidth = 1; ctx.stroke();
-        ctx.fillStyle = "#10131c"; ctx.fillText(s.text, x + s.w / 2, top + h / 2 + 1);
+        bubbles.draw(ctx, s.text, s.w, at.x, at.y, viewW, s.t);
       }
       ctx.restore();
     },

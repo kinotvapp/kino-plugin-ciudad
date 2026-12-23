@@ -1751,3 +1751,41 @@ test("them in the street and him on the sidewalk: he never leaves it, and the bl
     assert.equal(p.energy, 86, `${dx}: no blow`);
   }
 });
+
+test("what they shout: help from who runs, a dare from a new foe, then replies, and giving up", () => {
+  const blow = (w) => { w.fight.punch(); w.run(90); return w.log.filter((e) => e.says !== "" || e.who).at(-1); };
+  const runner = world({ limit: MEEK });
+  runner.put(16, 0);
+  assert.deepEqual([blow(runner).says, blow(runner).who], ["help", runner.p]);
+  assert.ok(runner.log.every((e) => e.type !== "swing" || (e.who === null && e.says === "")));
+
+  const w = world(), { p } = w;
+  w.put(16, 0);
+  assert.equal(blow(w).says, "dare");
+  w.run(800);
+  w.log.length = 0;
+  p.pose = HURT; // caught off guard
+  assert.equal(blow(w).says, "reply");
+  w.run(800);
+  p.pose = HURT; p.energy = 40;
+  w.log.length = 0;
+  assert.equal(blow(w).says, "give_up");
+});
+
+test("nothing is shouted by an officer, nor with the blow that knocks them out", () => {
+  const citizens = createCitizens({ cols: 24, rows: 24, kinds: grid(PLAZA), max: 1 });
+  citizens.fill({ x: 0, y: 0, w: 768, h: 768 });
+  const officer = createFight({ citizens, hitKino: () => true, untouchable: () => true }), p = citizens.at(0), kino = { x: p.x - 16, y: p.y, vx: 0, vy: 0, running: false, alive: true };
+  citizens.hold(p);
+  officer.punch();
+  for (let ms = 0; ms < 90; ms += 10) {
+    officer.update(10, kino);
+    for (let i = 0; i < officer.count; i++) if (officer.events[i].type === "block") assert.deepEqual([officer.events[i].who, officer.events[i].says], [p, ""]);
+  }
+  const w = world({ limit: STUBBORN });
+  w.put(16, 0);
+  w.p.energy = 10;
+  w.fight.punch();
+  w.run(90);
+  assert.deepEqual(w.log.filter((e) => e.who).map((e) => [e.type, e.says]), [["punch", ""], ["down", ""]]);
+});
