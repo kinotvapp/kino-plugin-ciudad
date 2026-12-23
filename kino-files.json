@@ -342,8 +342,8 @@
     },
     {
       "path": "game/props.mjs",
-      "bytes": 12278,
-      "sha256": "e60b2089bece7763a80663ee21e6bbf55583e2c90fbffffafea625b348e4981f"
+      "bytes": 12302,
+      "sha256": "fd4721bd59a891eeb500a35ab75bf3512e8512262c9319fd21d9f9c97f5c9926"
     },
     {
       "path": "game/purse.mjs",
@@ -472,8 +472,8 @@
     },
     {
       "path": "game/sprites/props.png",
-      "bytes": 1155747,
-      "sha256": "5a7f2f697823a987e265f1768bb254d9bca80d3c05e555301c482699eab1473c"
+      "bytes": 1159241,
+      "sha256": "015ce183ddef48e1e095a8938494952f84a3ec1e2904729170055e31d39bc401"
     },
     {
       "path": "game/sprites/rob.png",

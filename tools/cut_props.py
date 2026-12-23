@@ -116,8 +116,8 @@ TABLE = [
     ("mixer", "plaza", 3, 1, (42, 41.3), None, "full", [[]]),
     ("lettuce", "plaza", 4, 1, 11, "w", None, [[], [(*LEAF, 292, 0.7, 0.85)]]),
     ("goal-back", "lamps", 1, 0, 56, "w", None, [[]]),
-    ("dog", "dogs", 3, 1, (18, 10.94), None, None, [[], [BROWN], [CREAM]]),
-    ("cat", "cats", 3, 0, (11, 11.9), None, None, [[], [SILVER], [BLACK]]),
+    ("dog", "dogs", 3, 1, (18, 10.94), "rise", None, [[], [BROWN], [CREAM]]),
+    ("cat", "cats", 3, 0, (11, 11.9), "rise", None, [[], [SILVER], [BLACK]]),
     ("moto", "effects", 0, 0, (15.2, 25), None, "full", [[], [(*RED, 215, 1.0, 1.0)], [(*RED, 230, 0.15, 0.32)]]),
     ("ball", "lamps", 2, 0, 7, "w", None, [[]]),
     # size as (w, h): the box the map was laid out with; the drawing is fitted inside it
