@@ -177,8 +177,8 @@
     },
     {
       "path": "game/hawkers.mjs",
-      "bytes": 11230,
-      "sha256": "307f520cf5f714724b50a60ec5b0a4a3d373910142eaa0e738b02981e0f76085"
+      "bytes": 11420,
+      "sha256": "c97c8bf16700ec8d1ddb05b70527e0c2910e059fc0832e3ae4610d01aa0273be"
     },
     {
       "path": "game/health-hud.mjs",
