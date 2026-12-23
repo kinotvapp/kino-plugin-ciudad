@@ -326,6 +326,19 @@ test("a stage on the way has its way, from where they are to where they go, in t
   assert.ok(n > 500);
 });
 
+test("no way at all (a car left across a door): the walk has no way, and whoever something happens to on it starts from where they set out", () => {
+  let p, s;
+  for (const q of people) if ((s = weeks.get(q.id)[2].find((x) => x.what === "way" && x.from % DAY && x.to % DAY && x.to - x.from > 3 * MIN))) { p = q; break; }
+  let shut = false, change = null;
+  const told = make({ ways: { ...ways, ask: (...a) => shut ? { trip: null, run: () => true } : ways.ask(...a) }, changes: (id) => id === p.id ? change : null });
+  told.dayOf(p, 2);
+  shut = true;
+  assert.equal(told.wayOf(p, s), null);
+  change = { what: "robbed", at: s.from + 2 * MIN };
+  const after = told.dayOf(p, 2).find((x) => x.what === "way" && x.from === s.from);
+  assert.deepEqual([after.place.x, after.place.y], [s.start.x, s.start.y]);
+});
+
 // ---- Second round
 const hourOf = (s) => (s.from % DAY) / HOUR, endOf = (s) => hourOf(s) + (s.to - s.from) / HOUR;
 const all = (f) => { for (const p of people) weeks.get(p.id).forEach((list, day) => list.forEach((s, i) => f(p, s, day, list, i))); };

@@ -849,8 +849,8 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       way: null,
       run(states) {
         if (!ask.run(states)) return false;
-        const way = half ? ask.trip.last : ask.trip.first;
-        out.way = back ? { cells: [...way.cells].reverse(), length: way.length } : way;
+        const way = (half ? ask.trip?.last : ask.trip?.first) ?? null; // null: shut in, by a car Kino left across a door
+        out.way = back && way ? { cells: [...way.cells].reverse(), length: way.length } : way;
         return true;
       },
     };
@@ -902,7 +902,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       if (states <= 0) throw PAUSE;
       if (asked?.key !== key) asked = { key, ask: askWay(p, s), done: false };
       if (!look()) throw PAUSE;
-      const { x, y } = ways.alongWay(asked.ask.way, (ms - s.from) / MIN * WALK);
+      const { way } = asked.ask, { x, y } = way ? ways.alongWay(way, (ms - s.from) / MIN * WALK) : s.start ?? s.place;
       asked = null;
       if (spots.size >= 1024) spots.delete(spots.keys().next().value); // whoever is dropped is asked for again and again
       spots.set(key, { kind: "street", name: null, x, y });
