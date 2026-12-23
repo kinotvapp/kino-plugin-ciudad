@@ -3,8 +3,9 @@
 import { cellOf, mirrored, POSE } from "./citizens.mjs";
 import { BODY, POLICE, UNIFORMS } from "./looks.mjs";
 
-// cellOf numbers ten walking and ten fight cells a look; the sheet holds them once a person: walking, then fighting.
-const body = (p) => { const n = cellOf(p); return BODY[p.look] + (p.pose ? 10 + (n - 608) % 10 : n % 10); };
+// cellOf numbers ten walking and sixteen fight cells a look; the sheet holds them once a person: walking, then fighting.
+// A kick draws as a punch, the pose three cells before it.
+const body = (p) => { const n = cellOf(p); return BODY[p.look] + (p.pose ? 10 + (n - 608 - (p.pose === POSE.KICK ? 3 : 0)) % 16 : n % 10); };
 
 /** p: { look, pose, dir, phase }; { onDuty, stop: the arm held out, angry }. Fills and returns `out`: { cell, mirror, dye: the
  *  row of DYES }. */
@@ -13,8 +14,8 @@ export function dutyCell(p, { onDuty = false, stop = false, angry = false } = {}
   if (!u) { out.cell = body(p); out.mirror = mirrored(p); out.dye = p.look; return out; }
   out.dye = u.dye;
   if (p.pose) {
-    const side = p.dir === 0 ? 0 : p.dir === 4 ? 2 : 1, pose = p.pose === POSE.KICK ? POSE.PUNCH : p.pose;
-    out.cell = u.fight[p.pose === POSE.DOWN ? 9 : side * 3 + pose - 1];
+    const d = p.dir > 4 ? 8 - p.dir : p.dir, pose = p.pose === POSE.KICK ? POSE.PUNCH : p.pose;
+    out.cell = u.fight[p.pose === POSE.DOWN ? 15 : d * 3 + pose - 1];
     out.mirror = p.dir > 4;
     return out;
   }

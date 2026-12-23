@@ -92,17 +92,17 @@ function assertCell(img, cx, cy, label, size = 64) {
   assert.ok(top > 0 && left > 0 && right < size - 1, `${label} touches a border`);
 }
 
-test("people.png holds twenty cells a person, walking and fighting", () => {
+test("people.png holds twenty-six cells a person, walking and fighting", () => {
   const img = decode("people.png");
   assert.deepEqual([img.w, img.h], [PEOPLE_COLS * PEOPLE_CELL, PEOPLE_ROWS * PEOPLE_CELL]);
-  for (let i = 0; i < 9 * 20; i++) assertPerson(img, i, `person cell ${i}`);
+  for (let i = 0; i < 9 * 26; i++) assertPerson(img, i, `person cell ${i}`);
 });
 
 test("every look is one of nine persons, in colours of its own; the dye covers nothing outside them", () => {
   const img = decode("people.png"), dye = decode("people-dye.png");
   assert.deepEqual([dye.w, dye.h], [img.w, img.h]);
   assert.equal(BODY.length, LOOKS.length);
-  assert.deepEqual([...new Set(BODY)].sort((a, b) => a - b), [0, 20, 40, 60, 80, 100, 120, 140, 160]);
+  assert.deepEqual([...new Set(BODY)].sort((a, b) => a - b), [0, 26, 52, 78, 104, 130, 156, 182, 208]);
   assert.equal(new Set(BODY.map((first, look) => `${first} ${DYES.slice(look * 16, look * 16 + 16)}`)).size, LOOKS.length);
   assert.equal(DYES.length, (LOOKS.length + UNIFORMS.length) * 16);
   LOOKS.forEach((l, look) => { // the alpha tells the shader which colours are very light (make_citizens.py lightness())
@@ -133,7 +133,7 @@ function aside(img, stand, i) {
 
 test("a citizen's head and chest keep their place as they step", () => {
   const img = decode("people.png");
-  for (let i = 0; i < 9 * 20; i += i % 20 === 8 ? 12 : 2) {
+  for (let i = 0; i < 9 * 26; i += i % 26 === 8 ? 18 : 2) {
     assertPerson(img, i, `walking cell ${i}`);
     assertPerson(img, i + 1, `walking cell ${i + 1}`);
     assert.ok(Math.abs(aside(img, i, i + 1)) <= 2, `cell ${i + 1}: ${aside(img, i, i + 1)} px aside`);
@@ -197,7 +197,7 @@ test("dogs and cats: five coats each, seventeen cells a coat, in people.png afte
   const img = decode("people.png"), used = new Set();
   for (const [kind, coats] of Object.entries(PETS)) for (const [name, first] of Object.entries(coats)) for (let k = 0; k < PET_POSES.cells; k++) {
     const i = first + k;
-    assert.ok(i >= 224 && i < 394 && i < PEOPLE_COLS * PEOPLE_ROWS, `${kind} ${name} ${k} at ${i}`);
+    assert.ok(i >= 286 && i < 456 && i < PEOPLE_COLS * PEOPLE_ROWS, `${kind} ${name} ${k} at ${i}`);
     used.add(i);
     // the lowest paw of a walking one comes and goes a little above the line
     const { top, bottom, left, right } = box(img, i), slack = PET_POSES.sit.includes(k) ? 1 : 12;

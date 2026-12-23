@@ -3,15 +3,18 @@
 // People belong to citizens.mjs: here they are held, posed, pushed and let go. Times in ms, distances in units.
 import { DOORWAY, POSE, hash, random } from "./citizens.mjs";
 import { carOverlaps, hitDamage, knockback } from "./hit.mjs";
+import { GAP, placed, recoil, sideOf, spotBeside, thrust } from "./stance.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN, KICK } = POSE;
 const REACH = 34, REMEMBER_MS = 200, ROW_MS = 700; // his blows and theirs; the third of his in a row is a kick
-const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16 }, [HURT]: { ms: 250 } };
+const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4, jab: 6 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16, jab: 4 }, [HURT]: { ms: 250 } };
 const BUMP = 14, STARE_MS = 2000, STARE_STREET_MS = 600, CALM_MS = 3000; // in the street cars come; calm: not bumped again
 // Hurt and their own blow are over before his next one lands (220 ms after the last), so whoever mashes meets a guard.
 const HURT_MS = 200, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
-const CHASE = 70, CHASE_AWAY = 55, CLOSE = 24; // away: slower than he walks
+const CHASE = 70, CHASE_AWAY = 55; // away: slower than he walks
+const STEP_SPEED = 240, STEP_MS = 150, CIRCLE_MS = 400; // his step to their side, at most; how long they try to get to his before hitting from where they are
+const JAB = 4, RECOIL = 3; // units a drawing is thrown forward by a blow of theirs (`jab` of ACTS: of his, whose fist reaches less), and back by being hit
 const STRIKE = 30, STRIKE_MS = 180, STRIKE_LANDS = 120, STRIKE_DAMAGE = 9, STRIKE_GAP = 1300, STRIKE_SPREAD = 601;
 const MERCY_MS = 1000; // one blow of theirs at most hurts him in this long, counters included; cars are not theirs
 // % of the blows on their guard they stop: when he takes EASY_MS from one to the next, and when he rushes them (RUSH_MS or less).
@@ -26,8 +29,9 @@ const SIGHT = 160, PARTED = 240, CHASE_MS = 8000, FIRST_STRIKE = 600; // of who 
 /** The energy at which somebody has had enough, always the same for them: 50 % run at the first blow, 35 % at 30, 15 % at 0. */
 export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; return n < 50 ? 100 : n < 85 ? 30 : 0; };
 
-/** hitKino(damage): takes his health; false when he cannot be hurt now. Events: { type, x, y, dx, dy }, x, y where it happens
+/** hitKino(damage): takes his health; false when he cannot be hurt now. Events: { type, x, y, dx, dy, who, says }, x, y where it happens
  *  and dx, dy the unit vector of the push (0, 0 for a swing and a splash). Every punch and kick starts with a swing.
+ *  who: the person his blow landed on, else null; says: what they shout then (fight-talk.mjs): "help", "give_up", "dare", "reply" or "".
  *  tell(what, person, by): what has just happened to somebody, for their memory (people.mjs); by null: nobody did it.
  *  angry(id): are they angry with him? metal: what his blows land on when nobody is within reach (carhits.mjs): near(x, y, dir) gives the
  *  point in front of him, or null, and hit(type, x, y, dir) is the blow.
@@ -42,11 +46,14 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   let last = null, lastId = -1, barMs = 0; // the last one hurt
   let chaser = null; // who is coming for him
   let aimed = false, alive = true; // his blow is for the metal; he can be fought
+  // His step to their side before the blow: how long it has taken, -1 when he takes none, and how far he still was.
+  let closing = -1, before = 0, kside = 0, fside = 0; // the side of the other one each last took
+  const step = { vx: 0, vy: 0 }, spot = { x: 0, y: 0 };
   const box = { x: 0, y: 0, w: 8, h: 8 };
 
-  function emit(type, x, y, dx, dy) {
-    const e = events[count++] ??= { type: "", x: 0, y: 0, dx: 0, dy: 0 };
-    e.type = type; e.x = x; e.y = y; e.dx = dx; e.dy = dy;
+  function emit(type, x, y, dx, dy, who = null, says = "") {
+    const e = events[count++] ??= { type: "", x: 0, y: 0, dx: 0, dy: 0, who: null, says: "" };
+    e.type = type; e.x = x; e.y = y; e.dx = dx; e.dy = dy; e.who = who; e.says = says;
   }
   const roll = () => STRIKE_GAP + random(dice) % STRIKE_SPREAD;
   const spent = (p) => p.energy <= limitOf(p.id, seed);
@@ -167,6 +174,34 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     tell("run_over", p, "kino", true);
   }
 
+  // Leaves in `spot` where whoever is at (ax, ay) goes to fight who is at (x, y): beside them, the side `last` when in doubt, or the other
+  // one; with no room on either, GAP away on the straight line, or where they are if nearer, or if that spot cannot be stood on and they
+  // are within `stay` already. Returns the side, 0 without one.
+  function aim(x, y, ax, ay, last, street, stay) {
+    let side = sideOf(ax - x, last);
+    for (let i = 0; i < 2; i++, side = -side) {
+      spotBeside(x, y, ay - y, side, spot);
+      if (citizens.standable(spot.x, spot.y, street)) return side;
+    }
+    const d = Math.hypot(ax - x, ay - y), k = Math.min(1, GAP / (d || 1));
+    spot.x = x + (ax - x) * k; spot.y = y + (ay - y) * k;
+    if (d <= stay && !citizens.standable(spot.x, spot.y, street)) { spot.x = ax; spot.y = ay; }
+    return 0;
+  }
+
+  // The step ends on arrival, when its time is up, against a wall or if he walks off; then the blow begins.
+  function closeIn(dt, kino) {
+    const p = target;
+    if (p.id !== targetId || p.pose === DOWN || Math.hypot(p.x - kx, p.y - ky) > AWAY) { act = NONE; target = null; closing = -1; return; }
+    actDir = dirIndex(p.x - kx, p.y - ky);
+    kside = aim(p.x, p.y, kx, ky, kside, citizens.inStreet(kino), Infinity) || kside; // never into the street for it
+    const dx = spot.x - kx, dy = spot.y - ky, left = Math.hypot(dx, dy);
+    if (left <= 1 || closing >= STEP_MS || left >= before || (closing > 0 && (kino.vx !== 0 || kino.vy !== 0))) { closing = -1; return; }
+    const v = dt > 0 ? Math.min(left, STEP_SPEED * Math.min(dt, STEP_MS - closing) / 1000) / left * 1000 / dt : 0;
+    step.vx = dx * v; step.vy = dy * v;
+    closing += dt; before = left;
+  }
+
   // He faces whom he hits, else his foe, else the way he already faces since his last blow, else where he was going.
   function start(kino) {
     rush = Math.min(1, Math.max(0, (EASY_MS - sinceBlow) / (EASY_MS - RUSH_MS)));
@@ -178,9 +213,12 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     targetId = target ? target.id : -1;
     const at = target ?? (foe?.pose === DOWN ? null : foe);
     actDir = at ? dirIndex(at.x - kx, at.y - ky) : dir >= 0 ? dir : kino.dir ?? -1;
-    const spot = target ? null : metal?.near(kx, ky, actDir);
-    aimed = !!spot;
-    if (spot) actDir = dirIndex(spot.x - kx, spot.y - ky);
+    const point = target ? null : metal?.near(kx, ky, actDir);
+    aimed = !!point;
+    if (point) actDir = dirIndex(point.x - kx, point.y - ky);
+    closing = target && !placed(target.x - kx, target.y - ky) ? 0 : -1;
+    before = Infinity;
+    if (closing === 0 && target === foe) kside = -fside; // the one they leave him
     emit("swing", kx, ky, 0, 0);
   }
 
@@ -192,28 +230,30 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     return p === foe && p.pose === GUARD && p.energy - damage > limit && random(dice) % 100 < easy + rush * (rushed - easy);
   }
 
-  function takeOn(p, wait) { foe = p; foeId = p.id; nextStrike = wait; followMs = followed = 0; }
+  function takeOn(p, wait) { foe = p; foeId = p.id; nextStrike = wait; followMs = followed = 0; fside = -(kside || 1); }
 
   function land({ type, damage, back }) {
     const p = target, dx = p.x - kx, dy = p.y - ky, d = Math.hypot(dx, dy) || 1;
     target = null;
     if (p.id !== targetId || p.pose === DOWN || d > AWAY) return; // not there any more
     if (untouchable(p.id)) {
-      emit("block", p.x, p.y, dx / d, dy / d);
+      emit("block", p.x, p.y, dx / d, dy / d, p);
       return tell("hit", p);
     }
     if (blocks(p, damage)) {
       p.energy -= BLOCK_DAMAGE;
-      emit("block", p.x, p.y, dx / d, dy / d);
+      emit("block", p.x, p.y, dx / d, dy / d, p, "reply");
       return strike();
     }
     hurt(p, damage, HURT, HURT_MS);
     stateOf(p).struck = BLOW_MS;
-    emit(type, p.x, p.y, dx / d, dy / d);
+    // Who has somebody else in front of him runs too (wait()).
+    const says = p.energy === 0 ? "" : p === foe ? (spent(p) ? "give_up" : "reply") : foe || spent(p) ? "help" : "dare";
+    emit(type, p.x, p.y, dx / d, dy / d, p, says);
     tell("hit", p);
     if (!push(p, dx / d * back, dy / d * back)) return;
     if (!foe && !spent(p)) takeOn(p, roll());
-    if (p.energy === 0) { knockOut(p); emit("down", p.x, p.y, dx / d, dy / d); tell("lost_to_kino", p); }
+    if (p.energy === 0) { knockOut(p); emit("down", p.x, p.y, dx / d, dy / d, p); tell("lost_to_kino", p); }
   }
 
   // The foe on guard or hitting; hurt or down, wait() has them.
@@ -227,16 +267,23 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       if (d > REACH || mercy > 0 || !hitKino(STRIKE_DAMAGE)) return;
       mercy = MERCY_MS;
       emit("hurt", kx, ky, dx / d, dy / d);
-      act = HURT; actMs = 0; actDir = dirIndex(-dx, -dy); target = null; aimed = false;
+      act = HURT; actMs = 0; actDir = dirIndex(-dx, -dy); target = null; aimed = false; closing = -1;
       return;
     }
-    if (d <= STRIKE && nextStrike <= 0) return strike();
+    const side = aim(kx, ky, foe.x, foe.y, fside, citizens.inStreet(kino), STRIKE); // from farther they come, street or not
+    if (nextStrike <= 0 && (placed(dx, dy) || (d <= STRIKE && (!side || nextStrike <= -CIRCLE_MS)))) return strike();
+    if (side) {
+      fside = side;
+      const off = (foe.x - kx) * side;
+      // A little near is no reason to step back, nor is him walking at them: they would back off ahead of him and never let him past.
+      if (off < GAP && (off >= 10 || kino.vx * side > 0)) spot.x = foe.x;
+    }
     const speed = kino.vx * dx + kino.vy * dy > 0 ? CHASE_AWAY : CHASE;
-    const { x, y } = foe, step = Math.min(speed * dt / 1000, d - CLOSE);
-    if (step > 0) citizens.move(foe, dx / d * step, dy / d * step, true);
+    const { x, y } = foe, far = Math.hypot(spot.x - x, spot.y - y), go = Math.min(speed * dt / 1000, far);
+    if (go > 0) citizens.move(foe, (spot.x - x) / far * go, (spot.y - y) / far * go, true);
     const came = Math.hypot(foe.x - x, foe.y - y);
     // Too far behind, or something in between that they can only slide along: their patience is for the whole fight.
-    if (d <= AWAY && (d <= STRIKE || came > step / 2)) return;
+    if (d <= AWAY && (d <= STRIKE || came > go / 2)) return;
     followMs += dt; followed += came;
     if (followMs >= FOLLOW_MS || followed >= FOLLOW) letGo(foe);
   }
@@ -282,16 +329,31 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
 
   function reset() {
     if (foe && foe.pose !== DOWN) letGo(foe); // who is down stays down their time
-    foe = target = null; aimed = false;
+    foe = target = null; aimed = false; closing = -1;
+    step.vx = step.vy = 0;
     callOff();
     act = pose = NONE; dir = -1;
     wanted = 0;
+  }
+
+  // How far a person's drawing is thrown, while they hit or are hit.
+  function jabOf(p) {
+    if (p.pose === PUNCH) return p === foe ? JAB * thrust(strikeMs, STRIKE_LANDS, STRIKE_MS) : 0;
+    const s = p.pose === HURT && citizens.held(p) ? states.get(p) : null;
+    return s && s.hold > 0 ? 0 - RECOIL * recoil(HURT_MS - s.hold, HURT_MS) : 0;
   }
 
   const bar = () => foe ?? (barMs > 0 && last.id === lastId ? last : null);
 
   return {
     events, reset,
+    /** u/s: how he must be moved after this update, while he steps to their side. */
+    step,
+    /** Units his drawing is thrown towards `dir`; negative when hit. */
+    get jab() {
+      if (act === HURT) return 0 - RECOIL * recoil(actMs, ACTS[HURT].ms);
+      return act === NONE || closing >= 0 ? 0 : ACTS[act].jab * thrust(actMs, ACTS[act].lands, ACTS[act].ms);
+    },
     get count() { return count; },
     get pose() { return pose; },
     /** 0 to 7, or -1 for wherever he walks. */
@@ -316,10 +378,11 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     /** cars: all that can run somebody over; wheel: the one Kino drives, or null. Events of that: "over". */
     update(dt, kino, cars = NO_CARS, wheel = null) {
       count = 0;
+      step.vx = step.vy = 0;
       kx = kino.x; ky = kino.y;
       const standing = kino.vx === 0 && kino.vy === 0;
       if (!standing) dir = -1;
-      actMs += dt; sinceBlow += dt; strikeMs += dt; nextStrike -= dt; barMs -= dt; mercy -= dt;
+      actMs = closing >= 0 ? 0 : actMs + dt; sinceBlow += dt; strikeMs += dt; nextStrike -= dt; barMs -= dt; mercy -= dt;
       if (foe && (foe.id !== foeId || !citizens.held(foe))) foe = null; // recycled
       alive = kino.alive;
       if (!alive) reset();
@@ -331,10 +394,12 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       // Theirs before his next one starts: a blow that has just begun would be cancelled, and still make the one after it a rushed one.
       if (foe && (foe.pose === GUARD || foe.pose === PUNCH)) fightBack(dt, kino);
       if (wanted > 0) { if (act === NONE) start(kino); else wanted -= dt; }
+      if (closing >= 0) closeIn(dt, kino);
       if (chaser) chase();
       if (!standing && !kino.running && !foe && act === NONE) bump(kino);
-      pose = act !== NONE ? act : foe && standing ? GUARD : NONE;
+      pose = closing >= 0 ? GUARD : act !== NONE ? act : foe && standing ? GUARD : NONE;
       dir = act !== NONE ? actDir : pose === GUARD ? dirIndex(foe.x - kx, foe.y - ky) : dir;
+      for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); p.jab = jabOf(p); }
     },
   };
 }

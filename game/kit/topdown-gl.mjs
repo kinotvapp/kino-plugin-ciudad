@@ -1,7 +1,7 @@
 // Top-down WebGL 1 city renderer for Kino canvas games (MIT, no dependencies beyond the kit).
 // One program, static chunk VBOs (from td-mesh.mjs) drawn when they touch the camera's ground rect, then the sprite
-// batch's ground marks, the ground shadows, the people, the rest of the sprites, the hero and the see-through pieces of
-// the atlas over him, all from one dynamic buffer.
+// batch's ground marks, the ground shadows, the people, the rest of the sprites, the hero, the people and sprites queued
+// after him and the see-through pieces of the atlas, all from one dynamic buffer.
 // The marks of the city's ground (td-mesh.mjs's soft chunks) are blended over it before anything else, so that shadows fall on both.
 // At night a small light map (the hour's colour plus the queued lights) is drawn first, so a tiled GPU does not have to
 // leave the picture half way, and multiplied over the finished picture; then the lit windows are added. Its objects are made the first night.
@@ -228,6 +228,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let camX = 0, camY = 0, camZ = 333, fov = Math.PI / 3, eyeUp = 0, dirty = true;
   let split = -1; // sprites queued before the frame's first person() or shadow(): ground marks, drawn under them
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
+  let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
   const out = { available: false, stats, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, ambient, light, draw, destroy };
   const ready = () => out.available && !lost;
@@ -496,6 +497,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // shows faintly through it. lies: no shadow of his. sway: how far aside his head is, of h; his feet stay.
   function putHero(x, y, z, w, h, col, row, shade = 1, cut = Infinity, lies = false, sway = 0) {
     hero.n = 0; heroDeep = 0; heroLies = lies;
+    late = sprites.n; latePeople = people.n;
+    if (split < 0) split = 0; // no ground marks: what comes after him must not make any of what came before
     const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, u0 = col / heroCols, v0 = row / heroRows, u1 = (col + 1) / heroCols, v1 = (row + 1) / heroRows;
     if (cut >= y1) { face(hero, x0, x1, y0, y1, z, z, u0, v0, u1, v1, -2 - shade); if (sway) lean(y1, h, sway); return; }
     // The heights of person() with main.js's lean. The part above the line stays at the line's: no gap between the two.
@@ -590,13 +593,19 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_SHORT, first * 12); // 6 uint16 indices per quad
     stats.drawCalls++; stats.tris += count * 2;
   };
-  // The hero and the people: photographs with soft edges, premultiplied, blended over what is there.
-  const blended = (tex, batch, count) => {
+  // The people: photographs with soft edges, premultiplied, blended over what is there. upload: the batch is not in the buffer yet.
+  const blended = (tex, batch, first, count, upload) => {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    send(batch, count);
-    elements(batch, 0, count);
+    if (upload) send(batch, upload);
+    elements(batch, first, count);
     gl.disable(gl.BLEND);
+  };
+  // People [first, first + count). With ghosts they write depth, so that a ghost does not cover who stands before them.
+  const drawPeople = (first, count, upload, haunted) => {
+    if (haunted) gl.depthMask(true);
+    blended(peopleTex, people, first, count, upload);
+    if (haunted) gl.depthMask(false);
   };
   const drawSprites = (first, count) => {
     gl.bindTexture(gl.TEXTURE_2D, sheetTex);
@@ -743,8 +752,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const written = queued || nShadows || nPeople || nHero || nGhosts;
     const early = split < 0 ? 0 : split;
     sprites.n = shadows.n = people.n = lights.n = hero.n = ghosts.n = casts.n = 0;
-    const over = top < 0 ? queued : Math.max(early, top);
-    split = top = -1;
+    const mid = late < 0 ? queued : late, folk = late < 0 ? nPeople : latePeople;
+    const over = Math.min(mid, top < 0 ? queued : Math.max(early, top));
+    split = top = late = -1;
     stats.drawCalls = 0; stats.tris = 0;
     if (!ready()) return;
     if (dirty) {
@@ -790,15 +800,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       gl.disable(gl.BLEND);
     }
     const laid = drawCasts(nCars, nPeople, nHero);
-    if (nPeople && peopleTex) {
-      if (nGhosts) gl.depthMask(true); // they write depth, so that a ghost does not cover who stands before them
-      blended(peopleTex, people, nPeople);
-      if (nGhosts) gl.depthMask(false);
-    }
+    if (folk && peopleTex) drawPeople(0, folk, nPeople, nGhosts);
     if (over > early) drawSprites(early, over - early);
-    if (queued > over) { // Kino's quad reaches past his collider and the camera follows him, so nothing may cover him
+    if (mid > over) { // Kino's quad reaches past his collider and the camera follows him, so nothing may cover him
       gl.disable(gl.DEPTH_TEST);
-      drawSprites(over, queued - over);
+      drawSprites(over, mid - over);
       gl.enable(gl.DEPTH_TEST);
     }
     if (nHero && heroTex) {
@@ -811,6 +817,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       if (heroDeep) elements(hero, nHero - 1, 1); // whole where nothing is in front of him
       gl.disable(gl.BLEND);
     }
+    if (nPeople > folk && peopleTex) drawPeople(folk, nPeople - folk, folk ? 0 : nPeople, nGhosts);
+    if (queued > mid) drawSprites(mid, queued - mid);
     if (nGhosts) {
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.bindTexture(gl.TEXTURE_2D, atlasTex);
