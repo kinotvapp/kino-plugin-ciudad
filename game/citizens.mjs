@@ -812,6 +812,11 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       return p;
     },
     // `by`: a name to know later whether they are still one's own: anybody else who holds, releases or scares them clears it.
+    /** Whoever is on their way in through a door turns round, to the cell of (x, y). */
+    turn(p, x, y) {
+      if (p.move !== DOORWAY || !p.leaving) return;
+      p.leaving = false; p.tx = (Math.floor(x / tile) + 0.5) * tile + asideX(p.id); p.ty = (Math.floor(y / tile) + 0.5) * tile + asideY(p.id); p.dir = dirIndex(p.tx - p.x, p.ty - p.y);
+    },
     hold(p, by = null) { if (p.id >= 0 && p.move !== SINKING && p.move !== DOORWAY) { stop(p, HELD); p.by = by; } },
     release(p) { if (held(p)) stop(p, IDLE); },
     // Walking or standing, fit to brawl, where they may stay a while and others can go round: on sidewalk two cells wide or more, not on a jetty or a
