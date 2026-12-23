@@ -147,8 +147,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 13081,
-      "sha256": "1ebd67d2c0c9e6a7196e84eb2a68052b0f97f1103ee2e9f8e6c4ed341b562e92"
+      "bytes": 13342,
+      "sha256": "037ea9a7f7203837be17d6f5a6b00e1499cabb442eb648c7cf2e03e1871656a1"
     },
     {
       "path": "game/identity-data.mjs",
@@ -212,8 +212,8 @@
     },
     {
       "path": "game/kit/td-mesh.mjs",
-      "bytes": 17226,
-      "sha256": "8d338e7b8d72881802fd00180629a001805fedd672e8a4f7ac79f33ca8186869"
+      "bytes": 17795,
+      "sha256": "95b86828efdb38d8dc211dd2f47987ae9cc8292790e9f5587f59d4b527150e2d"
     },
     {
       "path": "game/kit/text.mjs",
@@ -227,8 +227,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 22553,
-      "sha256": "ba09415ecf31cc35f07b2495134fbd58b097deed66b511b7299b49a717b538d4"
+      "bytes": 22742,
+      "sha256": "2e7715af7d9fa1fc8ad380b97a5b884d01f0539d49f7da7e21350751438edbcd"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -267,8 +267,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 73744,
-      "sha256": "8f4e72d91a630ea83a5bcf22f91f45c0f412613a9e27102a9559f1180e747e94"
+      "bytes": 73842,
+      "sha256": "aea6d8ae1e0407442612b7e6940e05dcbd16b11d2eb6f9b2d5ac61ac561a7c8b"
     },
     {
       "path": "game/memory.mjs",
@@ -342,8 +342,8 @@
     },
     {
       "path": "game/props.mjs",
-      "bytes": 12178,
-      "sha256": "ce4236c0b79d5be0128aea34b4350d37ee83176414fa1b93216da9e2516705f8"
+      "bytes": 12278,
+      "sha256": "e60b2089bece7763a80663ee21e6bbf55583e2c90fbffffafea625b348e4981f"
     },
     {
       "path": "game/purse.mjs",
@@ -472,8 +472,8 @@
     },
     {
       "path": "game/sprites/props.png",
-      "bytes": 1125176,
-      "sha256": "0cbb00b3cc4073a0f791657becf2b3d10cf1b0ede9ba6973adaf305bdf1392e3"
+      "bytes": 1155747,
+      "sha256": "5a7f2f697823a987e265f1768bb254d9bca80d3c05e555301c482699eab1473c"
     },
     {
       "path": "game/sprites/rob.png",

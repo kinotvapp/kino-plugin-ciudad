@@ -702,6 +702,7 @@ const play = (() => {
       if (speaker) gl.quad(speaker.x, speaker.y - size * 0.55, 16, SIGN_W, SIGN_W * 38 / 32, bubble.u0, bubble.v0, bubble.u1, bubble.v1);
       if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
       city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, city.lit, x, y, city.ride.aboard || city.driving.on ? 0 : size * afloat, vis, signals, clock);
+      gl.phase([0, 2, 1, 2][(city.clock / 180 | 0) % 4]); // the fountains: low, full, tall, full
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.

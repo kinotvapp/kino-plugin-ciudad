@@ -648,3 +648,15 @@ test("the eye further up than the picture's middle: the ground stays where it is
   near(seen(80, cx, cy - 80, 100), seen(80, cx, cy - 80, 0));
   assert.ok(seen(0, cx, cy - 80, 100)[1] > seen(0, cx, cy - 80, 0)[1] + 0.02, "from the middle it leans");
 });
+
+test("phase: of the chunks of a moving picture only the current one is drawn, the others always", () => {
+  const { gl, td } = setup(), at = { x0: 1000, y0: 1000, x1: 1040, y1: 1040, z: 16, uv: UV };
+  td.upload(buildChunks({ cols: 64, rows: 64, tile: 32, floorH: 16, chunk: 16, groundAt: () => UV, buildingAt: () => null, decals: [0, 1, 2].map((phase) => ({ ...at, phase })) }));
+  td.setCamera(...CENTRE, FOV);
+  for (const n of [0, 2, 1]) {
+    td.phase(n);
+    td.draw();
+    assert.equal(td.stats.drawCalls, 5, `phase ${n}`);
+  }
+  assert.deepEqual(gl.errors, []);
+});

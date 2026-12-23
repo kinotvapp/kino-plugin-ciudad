@@ -69,6 +69,8 @@ UMBRELLA = {"cart": [(0.42, 0), (0.62, 0.02), (0.9, 0.17), (1, 0.4), (0.92, 0.5)
             "parasol": [(0, 0), (1, 0), (1, 0.42), (0.5, 0.5), (0, 0.42)]}
 # the second variant looks the other way
 MIRRORED = {"streetlamp"}
+# the map was laid out with this many of their variants: the rest go last on the sheet
+MAP_VARIANTS = {"bush": 4, "fountain": 1}
 # where the post of a lamp stands across its box, as it did: the map and its solid count on it
 POSTS = {"lamp": 0.795, "streetlamp": 0.795}
 # a net is mostly holes: kept from less cover, or its threads vanish
@@ -101,7 +103,7 @@ TABLE = [
     ("swing", "street", 1, 1, 50, "w", None, [[]]),
     ("goal", "lamps", 0, 0, 56, "w", None, [[]]),
     # basin only: the jet above it can be walked behind
-    ("fountain", "plaza", 0, 0, (72, 73.84), None, ("part", 0, 0.2, 1, 1), [[]]),
+    ("fountain", "plaza", 0, 0, (72, 73.84), "rise", ("part", 0, 0.2, 1, 1), [[], [], []]),
     ("statue", "plaza", 3, 0, (44, 69.48), None, ("part", 0, 0.6, 1, 1), [[STONE], []]),
     ("cart", "plaza", 4, 0, (34, 41.64), None, ("part", 0.13, 0.54, 0.92, 1), [
         [],
@@ -312,6 +314,22 @@ def one_scale(arts):
     return [np.pad(a, ((h - a.shape[0], 0), ((w - a.shape[1]) // 2, (w - a.shape[1] + 1) // 2), (0, 0))) for a in arts]
 
 
+def water_frames():
+    """The fountain's low jet, tall jet and full fall (one scale already), standing on one bottom edge, with the stone of
+    the first in all three: only the water moves."""
+    arts = [figures("plaza")[c, 0] for c in range(3)]
+    h, w = max(a.shape[0] for a in arts), arts[0].shape[1]
+    assert all(a.shape[1] == w for a in arts), "the fountain's drawings are not of one width"
+    arts = [np.pad(a, ((h - a.shape[0], 0), (0, 0), (0, 0))) for a in arts]
+    # the pool inside the rim, and the column of the bowl and its jets over it (fractions of the width, px from the bottom)
+    water = Image.new("1", (w, h))
+    pen = ImageDraw.Draw(water)
+    pen.ellipse((0.09 * w, h - 0.67 * w, 0.91 * w, h - 0.27 * w), fill=1)
+    pen.rectangle((0.22 * w, 0, 0.78 * w, h - 0.47 * w), fill=1)
+    water = np.asarray(water)[..., None]
+    return [np.where(water, a, arts[0]) for a in arts]
+
+
 def solid_art(a):
     """Alpha binary from half up (the drawings from 200), cropped."""
     if isinstance(a, Image.Image):
@@ -419,13 +437,15 @@ def compose():
             arts = [cut_car(v) for v in CAR_IDS] if pid == "car" else [cut_car("police")]
         elif src == "stalls":
             arts = one_scale([figures(src)[c, r] for r in range(2) for c in range(4)])
+        elif pid == "fountain":
+            arts = water_frames()
         elif src == "shrubs":
             arts = one_scale([figures(src)[c, r] for r in range(3) for c in range(4)])
         else:
             arts = [figures(src)[col, row] if photo else cut(src, col, row)] * len(variants)
         fixed, rise = size if axis in (None, "rise") else None, 0
         if axis == "rise":
-            over = size[0] * arts[0].shape[0] / arts[0].shape[1] - size[1]
+            over = size[0] * arts[0].shape[0] / arts[0].shape[1] * (1.04 if pid == "fountain" else 1) - size[1]  # its basin is flatter than the footprint
             rise = round(over, 2) if over > 0.04 * size[1] else 0
             fixed = size[0], size[1] + rise
         own = None if photo else src if src in PALETTE_ROWS else ""
@@ -458,7 +478,7 @@ def compose():
                 g = fitted(span)
             if pid in MIRRORED and cells:
                 g = g.transpose(Image.FLIP_LEFT_RIGHT)
-            if pid == "bush" and len(cells) >= 4:
+            if len(cells) >= MAP_VARIANTS.get(pid, 99):
                 later.append((len(lines), len(cells), pid, g, span, half, own))
                 cells.append(None)
             else:
