@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DIRS, dirIndex, createWalker } from "../game/walker.mjs";
+import { DIRS, dirIndex, createWalker, restOf } from "../game/walker.mjs";
 
 test("dirIndex covers the 8 unit directions", () => {
   const v = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
@@ -75,4 +75,20 @@ test("chased he runs at once and keeps running through turns; a weak push still 
   assert.equal(w.update(0, 1, 1, 16, true).vy, 160);
   assert.equal(w.update(0, 1, 0.3, 16, true).running, false);
   assert.equal(w.update(-1, 0, 1, 16, false).running, false);
+});
+
+test("standing he breathes and sways: softly from rest, by little, smoothly, and it ends as he walks", () => {
+  const w = createWalker(), out = {}, at = (ms) => ({ ...restOf(ms, out) }), seen = [];
+  assert.deepEqual([Math.abs(at(0).sway), at(0).frame], [0, 0]);
+  let last = at(0), most = 0;
+  for (let ms = 16; ms < 60000; ms += 16) {
+    const r = at(ms);
+    assert.ok(Math.abs(r.sway - last.sway) < 0.0006 && Math.abs(r.sway) <= 0.02, `${ms}`);
+    if (r.frame !== last.frame) seen.push(r.frame);
+    most = Math.max(most, Math.abs(r.sway)); last = r;
+  }
+  assert.ok(most > 0.015, "it shows");
+  assert.deepEqual(seen.slice(0, 5), [14, 15, 14, 0, 14]);
+  w.update(0, 0, 0, 500); assert.equal(w.update(0, 0, 0, 500).still, 1000);
+  assert.equal(w.update(1, 0, 1, 16).still, 0);
 });
