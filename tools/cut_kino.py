@@ -159,9 +159,12 @@ def guide():
     out = np.zeros((ROWS * CELL, COLS * CELL, 4))
     walk, run, poses = sheet("walk"), sheet("run"), sheet("poses")
     high = Image.open(ART / "kino-walk.png").height / len(VIEWS)
+    figs = figures("kino-walk.png", 8, len(VIEWS))
+    first = [walk[v] if not (ART / f"kino-walk-{view}.png").exists() else figs[v * 8:v * 8 + 8] for v, view in enumerate(VIEWS)]
     for v in range(len(VIEWS)):
         seen = {name: [measure(g) for g in rows[v]] for name, rows in (("walk", walk), ("run", run), ("poses", poses))}
-        head = np.median([m[0] for m in seen["walk"]]) * UNIT / high
+        drawn_first = seen["walk"] if walk[v] is first[v] else [measure(g) for g in first[v]]
+        head = np.median([m[0] for m in drawn_first]) * UNIT / high  # of the sheet with all the views: one size of head for them all
 
         def fit(name, figs, count):
             """Of a row of drawings: its scale, how much its bodies are drawn out, and how far its heads are from its trunks."""
