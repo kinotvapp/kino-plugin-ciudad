@@ -769,16 +769,21 @@ test("the timetable gets a share of each frame: more on the first day, far more 
   assert.deepEqual(g.asked.step, [400, 4000, 200, 5]);
 });
 
-test("whoever is more than half a minute behind hurries", () => {
+test("whoever is behind hurries, and runs when it is a lot", () => {
   const days = { 7: toWork(7, 1, 92, 120) }, g = world(days);
   g.run(3000);
   const p = g.find(7);
   assert.equal(p.haste, 1);
   g.citizens.hold(p);
-  g.run(40000);
+  g.run(22000);
   g.citizens.release(p);
-  g.run(3000);
-  assert.ok(p.haste > 1.2);
+  g.run(1000);
+  assert.equal(p.haste, 1.5);
+  g.citizens.hold(p);
+  g.run(30000);
+  g.citizens.release(p);
+  g.run(1000);
+  assert.equal(p.haste, 2);
   const x = p.x;
   g.run(1000);
   assert.ok(p.x - x > p.pace * 1.2, `${p.x - x} of ${p.pace}`);

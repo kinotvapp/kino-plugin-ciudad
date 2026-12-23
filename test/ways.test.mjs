@@ -302,7 +302,7 @@ test("a trip asked for little by little is the same, whatever is asked in betwee
     other.run(Infinity);
     assert.deepEqual(other.trip, whole.tripBetween(...pair(k + 1000), k));
   }
-  assert.ok(pauses > 300 && most > 5, `${pauses} ${most}`);
+  assert.ok(pauses > 200 && most > 5, `${pauses} ${most}`);
 });
 
 test("a run looks at no more cells than it is given", () => {

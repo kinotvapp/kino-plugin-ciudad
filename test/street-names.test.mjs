@@ -227,8 +227,8 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
 
 for (const seed of [7, 8]) test(`neighbourhoods tile the map and draw nothing (seed ${seed})`, async () => {
   const city = makeCity(seed), { tmj } = city;
-  const at = tmj.layers.findIndex((l) => l.name === "barrios"), barrios = tmj.layers[at].objects; // after it only the buses' own layer
-  assert.deepEqual(tmj.layers.slice(at + 1).map((l) => l.name), ["transit"]);
+  const at = tmj.layers.findIndex((l) => l.name === "barrios"), barrios = tmj.layers[at].objects; // after it only San Cristóbal's park's and the buses' own layers
+  assert.deepEqual(tmj.layers.slice(at + 1).map((l) => l.name), ["park", "transit"]);
   assert.deepEqual(barrios.map((o) => [o.type, o.name, o.x / 32, o.y / 32, o.width / 32, o.height / 32, prop(o, "estrato"), prop(o, "afueras")]),
     BARRIOS.map((b) => ["barrio", b.name, ...b.rect, b.estrato, b.afueras]));
   // the owner's choice, one estrato and side of town per name

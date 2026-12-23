@@ -7,7 +7,7 @@ import { composed, drawPieces, makeCity, PROP_BOX } from "../tools/make_city.mjs
 import { buildSignals } from "../game/signals.mjs";
 import { PROPS } from "../game/props.mjs";
 import { CANVAS, CITY_AT, chicoAt, elDorado, joining } from "../tools/layout.mjs";
-import { cityPiece, chicoPiece } from "./pieces.mjs";
+import { cityPiece, chicoPiece, dayBefore } from "./pieces.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { standIn } from "../tools/settle_people.mjs";
 // a street lamp's foot is on the pavement and its art reaches over the asphalt: street-lamps.test.mjs
@@ -678,7 +678,7 @@ for (const seed of [7, 8]) test(`hillside barrio (seed ${seed})`, async () => {
 });
 
 for (const seed of [7, 8]) test(`the pieces moved whole and the new land between them (seed ${seed})`, async () => {
-  const was = drawPieces(seed), now = makeCity(seed), { tmj } = now, { W: cols, H: rows } = CANVAS, [cx, cy] = CITY_AT, [zx, zy] = now.chico;
+  const was = drawPieces(seed), now = dayBefore(makeCity(seed)), { tmj } = now, { W: cols, H: rows } = CANVAS, [cx, cy] = CITY_AT, [zx, zy] = now.chico;
   const data = (name) => tmj.layers.find((l) => l.name === name).data, ground = data("ground"), built = data("buildings");
   const all = tmj.layers.find((l) => l.name === "props").objects.filter((o) => o.type !== "sign"), prop = (o, k) => o.properties.find((p) => p.name === k)?.value;
   const cell = (c, r) => [(ground[r * cols + c] & 0xffff) - 1, built[r * cols + c], ground[r * cols + c] > 0x7fffffff].join(), id = (c, r) => (ground[r * cols + c] & 0xffff) - 1;

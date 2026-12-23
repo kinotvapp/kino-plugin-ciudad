@@ -13,7 +13,7 @@ const { WALK, CROSS } = KIND;
 
 const DAY = 1440000, UNIT_MS = 12.5; // of the timetable, for each unit of a way
 const HURRY = 2, UNSEEN_HURRY = 4; // how much faster own time runs when it is behind: at a place on the street, out of sight
-const LATE_MS = 15000, HASTE = 1.5; // behind by more than this they walk so much faster: as Kino walks. The timetable counts twice their pace
+const LATE_MS = 15000, HASTE = 1.5, VERY_LATE_MS = 40000, RUN = 2; // behind by more than this they walk so much faster, as Kino walks; then they run. The timetable counts twice their pace
 const TICK_MS = 100, ASK_MS = 250; // between two looks at who may come, and two questions of who is near
 const AHEAD = 192; // units past the area for which their stage and their way are got ready
 const STAGES = 2, STATES = 250; // stages looked up and cells searched in a frame, for those here
@@ -195,7 +195,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (!b || !turn(b, 0)) return;
     const cell = riders.spots(ride.off).findLast((q) => citizens.room(q.x, q.y)); // by the way out
     if (!cell || !place(r, cell.x, cell.y, area, view, riders.door(b, ride.off, cell.x, cell.y))) return;
-    r.at = Math.min(now, to - r.way.length * UNIT_MS);
+    r.at = to - r.way.length * UNIT_MS; // the bus may have been early: they keep what it has gained them
     citizens.send(r.p, r.way);
   }
 
@@ -239,7 +239,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (tick && walks(s) && !r.stray) {
         const done = ways.distanceAt(p.way, cellOf(p.x, p.y));
         if (done >= 0) r.at = s.to - (p.way.length - done) * UNIT_MS;
-        p.haste = now - r.at - r.ahead > LATE_MS ? HASTE : 1;
+        const late = now - r.at - r.ahead;
+        p.haste = late > VERY_LATE_MS ? RUN : late > LATE_MS ? HASTE : 1;
       }
       // At a door they go in; elsewhere, where others stand already, near enough will do.
       if (p.there || (p.stuck > 0 && p.move === 0 && !s.inside && (!walks(s) || s.for.what === "queue" || !doorOf(s.place)) && nextTo(p, s.place, 2) && walkable(p.x, p.y) && !posts.has(cellOf(p.x, p.y)))) arrived(r);

@@ -101,7 +101,7 @@ for (const seed of [7, 8]) {
   });
 
   test(`they were added after the stalls, before the parked cars, and close no cell (seed ${seed})`, () => {
-    const layer = tmj.layers.find((l) => l.name === "props"), mine = layer.objects.filter((o) => o.type !== "parked").slice(-lamps.length), late = mine.filter(OUT), ids = map.objects.filter((o) => o.layer !== "transit" && ![...MINE, "parked"].includes(o.type)).map((o) => o.id);
+    const layer = tmj.layers.find((l) => l.name === "props"), mine = layer.objects.filter((o) => o.type !== "parked").slice(-lamps.length), late = mine.filter(OUT), ids = map.objects.filter((o) => !["park", "transit"].includes(o.layer) && ![...MINE, "parked"].includes(o.type)).map((o) => o.id);
     assert.ok(mine.every((o) => MINE.includes(o.type)) && Math.min(...late.map((o) => o.id)) > Math.max(...ids));
     assert.ok(Math.min(...map.objects.filter((o) => o.type === "parked" && OUT(o)).map((o) => o.id)) > Math.max(...late.map((o) => o.id)));
     assert.deepEqual(walkKindsOf({ ...map, objects: map.objects.filter((o) => !MINE.includes(o.type)), tileAt: map.tileAt }), kinds);

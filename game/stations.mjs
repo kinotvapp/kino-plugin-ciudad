@@ -3,25 +3,27 @@ import { glyph } from "./city-art.mjs";
 
 const ROOF_Z = 44, ROOF_H = 4, HALL_Z = 46, HALL_H = 6, OPEN = 64, PANE_H = 20, POST = 2, SHADE = 14, WALL = 2, EDGE = 3, EAVE = 7; // OPEN: of a platform without a roof, by the turnstiles; SHADE: how deep the roof of a stop at the kerb is
 const DOT = 3, DASH = 16, DASH_W = 3, FLOOR_Z = 0.5, LINE_Z = 0.75, BAY = 32;
+const KIOSK_Z = 24; // as high as a booth
+const BOARD = 90, BOARD_Z = 17, BOARD_DOT = 1.8; // of a park's name: from its middle to its posts, how high it hangs, and the size of its letters
 
 /** ground(c, r): the id of the ground there: a bus lane is painted where there is no crosswalk or junction. solids: only for Kino; the glass stands on the busway's side of the edge, so the platform's own cells stay open to the people. */
 export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
-  const boxes = [], decals = [], solids = [], { red, redDark, yellow, pane, iron, stone, busway, ivory } = atlas.colonial.ink;
+  const boxes = [], decals = [], solids = [], { red, redDark, yellow, pane, iron, stone, busway, ivory, wood } = atlas.colonial.ink;
   const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
   const wall = (x0, y0, x1, y1, z1, top, side) => { box(x0, y0, x1, y1, 0, z1, top, side); solids.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); };
   // 56: a short name then goes where the green plates leave a gap, as the atlas has hardly any room left
   // A name as wide as the hall, letter by letter out of flat strips: the sign atlas has no room for it.
-  const letters = (name, cx, cy, z) => {
-    const rows = [...name.toUpperCase().normalize("NFC")].map(glyph), W = rows.reduce((n, g) => n + (g ? 6 : 4), -1) * DOT, y = cy - 3.5 * DOT;
-    flat(cx - W / 2 - 8, y - 7, cx + W / 2 + 8, y + 7 * DOT + 7, z, ivory);
-    flat(cx - W / 2 - 6, y - 5, cx + W / 2 + 6, y + 7 * DOT + 5, z + 0.3, redDark);
+  const letters = (name, cx, cy, z, dot = DOT, ground = redDark) => {
+    const rows = [...name.toUpperCase().normalize("NFC")].map(glyph), W = rows.reduce((n, g) => n + (g ? 6 : 4), -1) * dot, y = cy - 3.5 * dot;
+    flat(cx - W / 2 - 8, y - 7, cx + W / 2 + 8, y + 7 * dot + 7, z, ivory);
+    flat(cx - W / 2 - 6, y - 5, cx + W / 2 + 6, y + 7 * dot + 5, z + 0.3, ground);
     let x = cx - W / 2;
     for (const g of rows) {
       if (g) for (let j = 0; j < 7; j++) for (let i = 0, from = -1, bits = parseInt(g[j], 32); i <= 5; i++) {
-        if (i < 5 && bits & (16 >> i)) { if (from < 0) from = i; } else if (from >= 0) { flat(x + from * DOT, y + j * DOT, x + i * DOT, y + (j + 1) * DOT, z + 0.6, ivory); from = -1; }
+        if (i < 5 && bits & (16 >> i)) { if (from < 0) from = i; } else if (from >= 0) { flat(x + from * dot, y + j * dot, x + i * dot, y + (j + 1) * dot, z + 0.6, ivory); from = -1; }
       }
-      x += (g ? 6 : 4) * DOT;
+      x += (g ? 6 : 4) * dot;
     }
   };
   const plate = (s, x, y, z, k) => flat(x - k * s.w / 2, y - 6 * k, x + k * s.w / 2, y + 6 * k, z, s.uv);
@@ -35,6 +37,13 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
         flat(u + (tile - DASH) / 2, edge, u + (tile + DASH) / 2, edge + DASH_W, LINE_Z, yellow);
       }
     }
+    if (type === "park" && p.board) { // the park's name by its gate, green as the streets', on two posts
+      const [cx, cy] = p.board.split(",").map((n) => n * tile);
+      for (const u of [cx - BOARD, cx + BOARD]) box(u - 1, cy + 12, u + 1, cy + 14, 0, BOARD_Z, iron);
+      letters(name || p.name, cx, cy, BOARD_Z, BOARD_DOT, wood[2]);
+    }
+    // the roof of a park's kiosk, in steps, over a `booth`, which is what stops people
+    if (type === "kiosk") [[-9, red], [3, ivory], [6, red], [18, yellow]].forEach(([in_, ink], i) => box(x + in_, y + in_, x + w - in_, y + h - in_, KIOSK_Z + i * 3, KIOSK_Z + i * 3 + 3, ink, redDark));
     if (type !== "station" && type !== "portal") continue;
     const east = p.gate === "e", x1 = x + w, y1 = y + h;
     // spans along the platform, measured from the turnstiles
