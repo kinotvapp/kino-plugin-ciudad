@@ -1,10 +1,10 @@
 // Where fighters stand so that the drawn fist reaches the body (no DOM, no GL): side by side, one left, one right. Distances in units.
-export const GAP = 16, DEPTH = 2; // side by side: apart left to right, and at most this much nearer the camera
+export const GAP = 14, DEPTH = 2; // side by side: apart left to right, and at most this much nearer the camera
 const HOLD_MS = 50; // the contact is held this long
 const BACK_MS = 60; // from the contact until whoever is hit is farthest back
 
 /** (dx, dy) from one to the other: are they side by side? */
-export function placed(dx, dy) { const a = Math.abs(dx); return a >= 12 && a <= 22 && Math.abs(dy) <= 3; }
+export function placed(dx, dy) { const a = Math.abs(dx); return a >= 10 && a <= 20 && Math.abs(dy) <= 3; }
 /** -1 or 1: the side dx is on; about straight above or below, `last`, or 1. */
 export const sideOf = (dx, last = 0) => (Math.abs(dx) < 6 ? last || 1 : Math.sign(dx));
 /** The spot on that side of (x, y) for whoever is dy below it, written to `out`. */

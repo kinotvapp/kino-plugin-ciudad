@@ -52,8 +52,8 @@ regenerate `tools/sheets/people.png`, `people-dye.png`, `game/looks.mjs`, `game/
 **Produces:**
 ```js
 // stance.mjs, pure
-export const GAP = 16, DEPTH = 2;          // side by side: apart left to right, and at most this much nearer the camera
-export function placed(dx, dy)             // (dx, dy) from one to the other: true when 12 <= |dx| <= 22 and |dy| <= 3
+export const GAP = 14, DEPTH = 2;          // side by side: apart left to right, and at most this much nearer the camera
+export function placed(dx, dy)             // (dx, dy) from one to the other: true when 10 <= |dx| <= 20 and |dy| <= 3
 export function sideOf(dx, last = 0)       // -1 or 1: the sign of dx; when |dx| < 6 it is `last`, or 1 if last is 0
 export function spotBeside(x, y, dy, side, out)  // out.x = x + side * GAP, out.y = y + clamp(dy, -DEPTH, DEPTH)
 export function thrust(ms, lands, total)   // 0..1: grows to 1 at `lands`, stays 1 for 50 ms, back to 0 at `total`; 0 outside
@@ -61,8 +61,8 @@ export function thrust(ms, lands, total)   // 0..1: grows to 1 at `lands`, stays
 standable(x, y, street)                    // not SOLID nor WATER; ROAD and CROSS only when `street` is true
 // fight.mjs, new members
 step      // { vx, vy } in u/s: how main.js must move Kino this update; the same object always; 0, 0 when he is not closing in
-jab       // units, 0..4: how far his drawing goes towards `dir` (thrust * 4 while punching or kicking); -3..0 while HURT (0 at the contact, -3 60 ms later, 0 at the end of the hurt time: stance.mjs recoil)
-// on every person p: `p.jab`, the same for them, written each update while posed PUNCH or HURT by fight.mjs or brawls.mjs, 0 in any other pose
+jab       // units, 0..6: how far his drawing goes towards `dir` (thrust * 6 while punching, * 4 while kicking); -3..0 while HURT (0 at the contact, -3 60 ms later, 0 at the end of the hurt time: stance.mjs recoil)
+// on every person p: `p.jab`, the same for them (0..4), written each update while posed PUNCH or HURT by fight.mjs or brawls.mjs, 0 in any other pose
 ```
 
 Kino's closing step (`fight.mjs`): when a blow starts with a target and `placed` is false, he first closes in: `busy` is true, `pose` is GUARD, facing the target, `step` heads for the spot beside
@@ -101,6 +101,6 @@ People's cast shadows and everything else as today. Without any such call the GL
 - `fight.step` moves Kino through `moveBox(me, ..., city.footGrid)` once an update right after `fight.update`, unless knocked back, sinking or off; `kinoState.x/y` follow.
 - Draw Kino at `x + DX[dir] * fight.jab`, `y + DY[dir] * jab` (unit vector of `state.dir`), people in PUNCH or HURT the same with `p.jab`; shadows stay. The camera does not move with it.
 - People with `p.pose` or `p === fight.foe`, south of Kino (`p.y > kino.y`) and within KINO_SIZE of him, are queued after `drawKino`; the rest as today.
-- Sparks: 4 reused `{ x, y, ms }`; on `punch`, `kick`, `hurt`, `blow` one starts at `(e.x + e.dx * 3, e.y - 8)` for punch and kick, `(e.x, e.y - 8)` for hurt and blow: at the fist, `EFFECTS.star`, 160 ms, scale 0.2 to 0.45, drawn after Kino. `punch` shakes 1.2 for 70 ms, `kick` as today; brawls do not shake.
+- Sparks: 4 reused `{ x, y, ms }`; on `punch`, `kick`, `hurt`, `blow` one starts at `(e.x + e.dx * 3, e.y - 8)` for punch and kick, `(e.x + e.dx * 2, e.y - 8)` for hurt and blow: at the fist, `EFFECTS.star`, 160 ms, scale 0.2 to 0.45, drawn after Kino. `punch` shakes 1.2 for 70 ms, `kick` as today; brawls do not shake.
 - [ ] Tests in main-smoke: the step moves him and never into a wall; a foe south of him is queued after him, north before; sparks end.
 - [ ] `npm run build`, `npm test`, `npm run validate`; screenshots of the running game: Kino against a foe from 8 directions at contact, and a brawl.

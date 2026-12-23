@@ -258,6 +258,13 @@ const play = (() => {
     kinoSays(text);
   }
 
+  // How far north he has to go for his feet to be off the cars that stand; 0 when they are.
+  function feetIn() {
+    let back = 0;
+    for (const list of city.bodies) for (let i = 0; i < list.length; i++) if (list[i].placed && !(list[i].speed >= HIT_MIN_SPEED)) back = Math.max(back, offFeet(list[i], city.me, FEET_UNDER));
+    return back;
+  }
+
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
   P.onDown((q) => {
     if (manager.current !== "play") { q.claimed = true; return; } // menus take taps through kino.input; no joystick there
@@ -591,8 +598,7 @@ const play = (() => {
           if (!pushOut(car, me, g) && !nearestFree(g, me, city.clearOffLane)) nearestFree(g, me, city.clearOfCars);
         }
         if (!taking.busy) { // behind a car that stands he keeps his feet off it; to its door he walks as close as it takes
-          let back = 0;
-          for (const list of city.bodies) for (let i = 0; i < list.length; i++) if (list[i].placed && !(list[i].speed >= HIT_MIN_SPEED)) back = Math.max(back, offFeet(list[i], me, FEET_UNDER));
+          const back = feetIn();
           if (back > 0) moveBox(me, 0, -Math.min(back, STEP_BACK * dt), city.footGrid);
         }
       }
@@ -665,11 +671,11 @@ const play = (() => {
       // His step to their side of whom he hits, before the events: a knock-back that starts now moves him from the next update.
       const { vx, vy } = fight.step;
       if ((vx || vy) && knockLeft <= 0 && !dip.sinking && health.phase === "alive") {
-        const { x, y } = me, was = city.citizens.inStreet(kinoState);
+        const { x, y } = me, was = city.citizens.inStreet(kinoState), under = feetIn();
         moveBox(me, vx * dt / 1000, vy * dt / 1000, city.footGrid);
         kinoState.x = me.x + KINO_BOX / 2; kinoState.y = me.y + KINO_BOX / 2;
-        // Never into the lake, nor off the sidewalk into the street: put back, the step ends by itself.
-        if (dip.wet(kinoState.x, kinoState.y) || !was && city.citizens.inStreet(kinoState)) {
+        // Never into the lake, nor off the sidewalk into the street, nor with his feet under a car that stands: put back, the step ends by itself.
+        if (dip.wet(kinoState.x, kinoState.y) || !was && city.citizens.inStreet(kinoState) || feetIn() > under) {
           me.x = x; me.y = y;
           kinoState.x = x + KINO_BOX / 2; kinoState.y = y + KINO_BOX / 2;
         }
@@ -999,7 +1005,7 @@ const play = (() => {
     if (e.type === "punch") shake.shake(1.2, 70);
     if (e.type === "kick") shake.shake(2, 120);
     if (SPARKS[e.type]) {
-      const s = sparks[nextSpark++ % sparks.length], reach = e.type === "punch" || e.type === "kick" ? 3 : 0; // at the fist: told before the push, his arm is longer
+      const s = sparks[nextSpark++ % sparks.length], reach = e.type === "punch" || e.type === "kick" ? 3 : 2; // at the fist, a little past their middle: told before the push
       s.x = e.x + e.dx * reach; s.y = e.y - 8; s.ms = SPARK_MS;
     }
     if (e.type === "over") { // under his own car: it slows down, and at full speed gets a scratch

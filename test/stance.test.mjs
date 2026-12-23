@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DEPTH, GAP, placed, recoil, sideOf, spotBeside, thrust } from "../game/stance.mjs";
 
-test("placed: 12 to 22 apart left to right, 3 at most up or down", () => {
-  assert.deepEqual([GAP, DEPTH], [16, 2]);
-  for (const [dx, dy, yes] of [[12, 0, true], [-22, 3, true], [20, -3, true], [11.9, 0, false], [22.1, 0, false], [16, 3.1, false], [0, 18, false]]) assert.equal(placed(dx, dy), yes, `${dx}, ${dy}`);
+test("placed: 10 to 20 apart left to right, 3 at most up or down", () => {
+  assert.deepEqual([GAP, DEPTH], [14, 2]);
+  for (const [dx, dy, yes] of [[10, 0, true], [-20, 3, true], [18, -3, true], [9.9, 0, false], [20.1, 0, false], [14, 3.1, false], [0, 18, false]]) assert.equal(placed(dx, dy), yes, `${dx}, ${dy}`);
 });
 
 test("sideOf: the sign of dx, the last one when about straight above or below", () => {
@@ -14,9 +14,9 @@ test("sideOf: the sign of dx, the last one when about straight above or below", 
 test("spotBeside: GAP to that side, and hardly up or down", () => {
   const out = {};
   assert.equal(spotBeside(100, 50, 30, 1, out), out);
-  assert.deepEqual(out, { x: 116, y: 52 });
-  assert.deepEqual(spotBeside(100, 50, -30, -1, out), { x: 84, y: 48 });
-  assert.deepEqual(spotBeside(100, 50, 1, -1, out), { x: 84, y: 51 });
+  assert.deepEqual(out, { x: 114, y: 52 });
+  assert.deepEqual(spotBeside(100, 50, -30, -1, out), { x: 86, y: 48 });
+  assert.deepEqual(spotBeside(100, 50, 1, -1, out), { x: 86, y: 51 });
 });
 
 test("thrust: grows to the contact, holds it 50 ms, comes back", () => {

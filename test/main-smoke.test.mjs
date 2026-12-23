@@ -117,7 +117,7 @@ function faceOff(dx, dy, skip) {
 const barOver = (p) => toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y;
 
 test("a fight: the blow lands, he stands still while he throws it, and the bar stays off his face", () => {
-  const p = faceOff(-16, 0); // still beside them after those 5 frames: no closing step
+  const p = faceOff(-14, 0); // still beside them after those 5 frames: no closing step
   const before = me.x;
   hold(-1, 0);
   step(5);
@@ -1740,7 +1740,7 @@ test("his closing step: a foe north of him is hit from beside them, and against 
   step(30);
   const q = somebody(p);
   for (let i = 0; i < citizens.count; i++) if (citizens.at(i) !== q) citizens.at(i).x += 3000;
-  citizens.hold(q); q.x = wall.x - 19; q.y = wall.y - 20;
+  citizens.hold(q); q.x = wall.x - 17; q.y = wall.y - 20;
   put(wall.x - me.w / 2 - 1, wall.y);
   const from = me.x;
   punched(q, () => assert.ok(!boxSolid(g, me), "into the wall"));
@@ -1768,7 +1768,7 @@ test("a punch throws his drawing forward and lights a spark, gone after 160 ms",
   gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0 && a[2] === 20) { sparks.push(a[3]); at ??= a[0]; on ||= p.x; } quad(...a); };
   gl.hero = (...a) => { thrown = a[0] - centre().x; hero(...a); };
   punched(p);
-  assert.ok(Math.abs(thrown - 4) < 0.5, `${thrown}: not thrown forward`);
+  assert.ok(Math.abs(thrown - 6) < 0.5, `${thrown}: not thrown forward`);
   const sizes = [];
   for (let n = 0; n < 30; n++, sparks = [], step()) if (sparks.length) sizes.push(sparks[0]);
   gl.quad = quad; gl.hero = hero;
@@ -1815,6 +1815,31 @@ test("by the shore his closing step does not take him into the lake", () => {
 test("his closing step does not cut a corner into the street", () => {
   step(150);
   punchAt(...CORNER, () => assert.ok(!citizens.inStreet(centre()), `in the street at ${centre().x}, ${centre().y}`));
+});
+
+test("his closing step stops at a post and a trunk, and leaves his feet off a parked car", () => {
+  clock.skipTo((Math.floor(clock.ms / 1440000) + 1) * 1440000 + 12 * 60000); // at noon there are people about
+  step(150);
+  const { footGrid: g, traffic, parked } = city, { update } = traffic, all = new Set(g.buckets.flatMap((l) => l ?? []));
+  const walk = (x, y) => citizens.standable(x, y, false) && !isSolidCell(g, Math.floor(x / 32), Math.floor(y / 32));
+  const alone = (q, x0, x1) => [...all].every((o) => o === q || o.x > x1 || o.x + o.w < x0 || o.y > q.y + 40 || o.y + o.h < q.y - 30);
+  // A trunk stops everybody, lower down (its foot); a post, only him.
+  const trunk = (q) => city.grid.buckets[Math.floor((q.y + 10) / 32) * g.cols + Math.floor(q.x / 32)]?.some((o) => o.x === q.x && Math.abs(o.y - q.y - 10) < 1e-6 && o.w === q.w);
+  traffic.update = noop; // nobody drives over them meanwhile
+  for (const car of traffic.cars) Object.assign(car, { placed: false, x: -1e9, y: -1e9 });
+  try {
+    for (const [what, is] of [["post", (q) => q.w === 6 && q.h === 5 && !trunk(q)], ["trunk", trunk]]) {
+      const q = [...all].find((o) => is(o) && alone(o, o.x - 30, o.x + o.w + 30) && [-20, 0, o.w / 2, o.w + 20].every((d) => walk(o.x + d, o.y + o.h / 2)));
+      assert.ok(q, `no ${what} in the open`);
+      const x = q.x - 6, y = q.y + q.h / 2; // 2 from it, and the spot beside them is its middle
+      punchAt(x, y, q.x + q.w / 2 + 14, y, () => assert.ok(!boxSolid(g, me), `inside the ${what}`));
+      assert.ok(Math.abs(me.x + me.w - q.x) < 0.01, `${what}: ${q.x - me.x - me.w} from it, not up against it`);
+    }
+    const box = parked.solids.find((b, i) => parked.list[i].kind === "car" && [0, 24, 40].every((d) => walk(b.x + b.w / 2 - 12 + d, b.y - 15)) && alone(b, b.x - 20, b.x + b.w + 20));
+    assert.ok(box, "no parked car with a sidewalk north of it");
+    const x = box.x + box.w / 2 - 12, y = box.y - 14.5; // his feet just off it; they are nearer the car
+    punchAt(x, y, x + 24, y + 8, () => assert.ok(me.y + me.h + 10 <= box.y + 0.1, `his feet ${me.y + me.h + 10 - box.y} into the car`));
+  } finally { traffic.update = update; }
 });
 
 test("whoever is nearer the camera than a fighter drawn after him is drawn after that fighter", () => {

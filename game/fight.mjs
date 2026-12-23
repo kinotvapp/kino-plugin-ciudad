@@ -8,13 +8,13 @@ import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN, KICK } = POSE;
 const REACH = 34, REMEMBER_MS = 200, ROW_MS = 700; // his blows and theirs; the third of his in a row is a kick
-const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16 }, [HURT]: { ms: 250 } };
+const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4, jab: 6 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16, jab: 4 }, [HURT]: { ms: 250 } };
 const BUMP = 14, STARE_MS = 2000, STARE_STREET_MS = 600, CALM_MS = 3000; // in the street cars come; calm: not bumped again
 // Hurt and their own blow are over before his next one lands (220 ms after the last), so whoever mashes meets a guard.
 const HURT_MS = 200, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
 const CHASE = 70, CHASE_AWAY = 55; // away: slower than he walks
 const STEP_SPEED = 240, STEP_MS = 150, CIRCLE_MS = 400; // his step to their side, at most; how long they try to get to his before hitting from where they are
-const JAB = 4, RECOIL = 3; // units a drawing is thrown forward by a blow, and back by being hit
+const JAB = 4, RECOIL = 3; // units a drawing is thrown forward by a blow of theirs (`jab` of ACTS: of his, whose fist reaches less), and back by being hit
 const STRIKE = 30, STRIKE_MS = 180, STRIKE_LANDS = 120, STRIKE_DAMAGE = 9, STRIKE_GAP = 1300, STRIKE_SPREAD = 601;
 const MERCY_MS = 1000; // one blow of theirs at most hurts him in this long, counters included; cars are not theirs
 // % of the blows on their guard they stop: when he takes EASY_MS from one to the next, and when he rushes them (RUSH_MS or less).
@@ -276,7 +276,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       fside = side;
       const off = (foe.x - kx) * side;
       // A little near is no reason to step back, nor is him walking at them: they would back off ahead of him and never let him past.
-      if (off < GAP && (off >= 12 || kino.vx * side > 0)) spot.x = foe.x;
+      if (off < GAP && (off >= 10 || kino.vx * side > 0)) spot.x = foe.x;
     }
     const speed = kino.vx * dx + kino.vy * dy > 0 ? CHASE_AWAY : CHASE;
     const { x, y } = foe, far = Math.hypot(spot.x - x, spot.y - y), go = Math.min(speed * dt / 1000, far);
@@ -352,7 +352,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     /** Units his drawing is thrown towards `dir`; negative when hit. */
     get jab() {
       if (act === HURT) return 0 - RECOIL * recoil(actMs, ACTS[HURT].ms);
-      return act === NONE || closing >= 0 ? 0 : JAB * thrust(actMs, ACTS[act].lands, ACTS[act].ms);
+      return act === NONE || closing >= 0 ? 0 : ACTS[act].jab * thrust(actMs, ACTS[act].lands, ACTS[act].ms);
     },
     get count() { return count; },
     get pose() { return pose; },
