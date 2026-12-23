@@ -134,6 +134,8 @@ const title = (() => {
 })();
 
 // --- Play: walk the city ---
+// One error must not end the game (the kit asks for the next frame only after update and draw): each kind is logged once, and on it goes.
+const broke = new Set(), report = (what, e) => { const key = `${what} ${e?.message}`; if (!broke.has(key)) { broke.add(key); console.error(`${what}:`, e?.stack ?? e); } };
 const play = (() => {
   let city = null, problem = null;
   // A context restore that fails leaves the renderer dead: show the same message as a failed start.
@@ -536,7 +538,7 @@ const play = (() => {
       around(area, Math.max(Z_RUN, camZ), 128); // higher up, at the wheel, it goes along: nobody may appear in view
       kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !movies.away && !driving.on; kinoState.wheel = driving.on;
       city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
-      city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9);
+      try { city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9); } catch (e) { report("people", e); } // the rest of the city goes on
       city.drivers.update();
       city.carhits.update(dt, kinoState, seen, fight);
       const met = driving.on && city.citizens.beware(driving, dt);
@@ -909,7 +911,7 @@ kino.input.on((e) => manager.input(e));
 // The kit's loop pauses itself when Kino pauses the page and resumes it after.
 let faded = false;
 loop({
-  update: (dt) => manager.update(dt),
+  update: (dt) => { try { manager.update(dt); } catch (e) { report("update", e); } },
   // one more clear after the fade ends: its last frame would stay on #ui, half dark after a slow load
-  draw: () => { if (manager.busy || faded) play.markDirty(); faded = manager.busy; manager.draw(ctx); },
+  draw: () => { try { if (manager.busy || faded) play.markDirty(); faded = manager.busy; manager.draw(ctx); } catch (e) { report("draw", e); } },
 });
