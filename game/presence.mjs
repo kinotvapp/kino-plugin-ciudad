@@ -147,6 +147,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (walks(s)) return advance(r);
     if (atStop(s)) return waitHere(r); // or until nobody looks
     if (!s.inside) return settle(r);
+    if (!walkable(s.place.x, s.place.y)) { citizens.halt(p); p.lost = false; r.stray = true; return; } // a car across the door: about until nobody looks
     const door = wayIn(s);
     if (!nextTo(p, s.place, 0) || !citizens.goIn(p, door.x, door.y)) citizens.halt(p);
   }

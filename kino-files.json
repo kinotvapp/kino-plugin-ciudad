@@ -47,8 +47,8 @@
     },
     {
       "path": "game/card.mjs",
-      "bytes": 8823,
-      "sha256": "c0abd5f0a4bd892c66e82790824d23ce6cb7848c1801c6e1a957648ae95bef6a"
+      "bytes": 9383,
+      "sha256": "096a99d2aa064739364bd29f4b00946f832ba3cc3b9f7318fdd38fd923a58242"
     },
     {
       "path": "game/carhits.mjs",
@@ -97,8 +97,8 @@
     },
     {
       "path": "game/describe.mjs",
-      "bytes": 35759,
-      "sha256": "2667b28bd1f0d56ea35d79958e2b8ad84244f8cbd27849373724bf8667c0c300"
+      "bytes": 35863,
+      "sha256": "1866ba8eef9bf882bae835ff7da366d586f5f2f8a76dd51c46de10ed6916747b"
     },
     {
       "path": "game/drivers.mjs",
@@ -267,8 +267,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 70274,
-      "sha256": "92c55c95921d136e1d2a50342fa9afeefd1f52a39157ac94f1d6ade0322dddda"
+      "bytes": 70852,
+      "sha256": "74e1329eabd6d8c8c5cbe1ed62bdd403fd359b9776250ac8153ec6251c6fcd8a"
     },
     {
       "path": "game/memory.mjs",
@@ -322,8 +322,8 @@
     },
     {
       "path": "game/police-hud.mjs",
-      "bytes": 7064,
-      "sha256": "674828b23a8b5977ba15e858b920996a17f710fc9f1ca03d5173b69569f27a53"
+      "bytes": 7392,
+      "sha256": "c836672dbb4e92a29517efd960565811995b4aa4bcf273ee5de6195fdf54500d"
     },
     {
       "path": "game/police.mjs",
@@ -332,8 +332,8 @@
     },
     {
       "path": "game/presence.mjs",
-      "bytes": 37861,
-      "sha256": "40c780382980a16335cd5d1fc4674ae2df467ade59fcb0abca6fb5a10f0e0d3c"
+      "bytes": 38015,
+      "sha256": "871957e7230c92a6c9b6e670fdeb392c009cab6f8422d5a4569e4db97ac67e21"
     },
     {
       "path": "game/prices.mjs",
@@ -492,8 +492,8 @@
     },
     {
       "path": "game/stations.mjs",
-      "bytes": 8257,
-      "sha256": "7b5e6157cde9fd80cd2897b897802e32800d73e4ac4a72ea9fba0bf51b25aebf"
+      "bytes": 8569,
+      "sha256": "0875f1d1ba598abbb13d944efa7ab44d783c11243c407d6945eeee85c854b8fc"
     },
     {
       "path": "game/street-pill.mjs",
@@ -512,8 +512,8 @@
     },
     {
       "path": "game/talk-data.mjs",
-      "bytes": 286237,
-      "sha256": "4bac2a08f943e74ff62317e3d8e38c8dd68acc1ad7a565861307eb22eaaf1684"
+      "bytes": 286230,
+      "sha256": "92152e1e183263776928b629469ac957b3b865920a34a3b1511413f3c38fa386"
     },
     {
       "path": "game/talk.mjs",
@@ -522,8 +522,8 @@
     },
     {
       "path": "game/talking.mjs",
-      "bytes": 12169,
-      "sha256": "6d93d34d9eff97eb43bd8d1ee712c807150fb5fbe3aa3b7e87714637e506519c"
+      "bytes": 12459,
+      "sha256": "7817f687aab4b26e7a2085658f1139871264a8aa8e467a3cb4f05639f26db92d"
     },
     {
       "path": "game/traffic.mjs",
@@ -557,8 +557,8 @@
     },
     {
       "path": "game/ways.mjs",
-      "bytes": 15777,
-      "sha256": "6bf490a0d5cb8da7db6598319e40407e89b0f6373152d4d16effe581b025e168"
+      "bytes": 16125,
+      "sha256": "d1052edcb831bfcbfa141ebd2d3170f29de4a1f257441a3111b713d8e1a87344"
     }
   ],
   "packs": {}

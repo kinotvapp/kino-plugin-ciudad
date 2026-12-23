@@ -41,3 +41,19 @@ test("the night at the station: the screen goes black, then he is there, once", 
   for (let t = 0; t < 4000; t += 100) { if (w.h.update(100) === "there") there++; dark = Math.max(dark, w.h.dark); }
   assert.deepEqual([there, dark, w.h.jailing, w.h.dark], [1, 1, false, 0]);
 });
+
+test("the station screen says what was given back, only when something was, in both languages", () => {
+  const screen = (lang, returned) => {
+    globalThis.kino = { device: { lang } };
+    const w = hud({ crooked: false, price: 0, canPay: false }), said = [];
+    w.police.state = "calm";
+    w.h.jail(false, returned);
+    w.h.draw(new Proxy({ fillText: (s) => said.push(s) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true }), 0, 0, cam, 640, 360);
+    delete globalThis.kino;
+    return said;
+  };
+  for (const [lang, line] of [["es", "Le hicieron devolver la plata robada hoy: $ 25.000."], ["en", "He had to give back today's stolen money: $ 25.000."]]) {
+    assert.equal(screen(lang, []).length, 1, "nothing given back");
+    assert.deepEqual(screen(lang, [{ id: 1, amount: 20000 }, { id: 2, amount: 5000 }]).slice(1), [line]);
+  }
+});

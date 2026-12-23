@@ -62,12 +62,15 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       stop: c.presence.atStop(q.id), station: station(q, STATION), homeStation: station(home, STREETS), trunk: c.presence.atStation(q.id), rider: c.routines.rides(person) };
   }
 
-  // On top of him nobody sees who talks: a step back, away from him if there is free pavement, else to another side. Who sells at a stall stays.
+  // On top of him or under a station's roof nobody sees who talks: a step to where they are seen, away from him if there is free pavement, else to
+  // another side. Who sells at a stall stays.
   function stepBack() {
-    if (apart(p) >= FACING || (p.range > 0 && p.range < 1)) return null;
+    const under = (x, y) => !!city().hides?.(x, y), hid = under(p.x, p.y);
+    if ((apart(p) >= FACING && !hid) || (p.range > 0 && p.range < 1)) return null;
     const sx = p.x < kino.x ? -FACING : FACING, sy = p.y < kino.y ? -FACING : FACING, wide = Math.abs(p.x - kino.x) >= Math.abs(p.y - kino.y);
     const x = [[kino.x + sx, p.y], [kino.x - sx, p.y]], y = [[p.x, kino.y + sy], [p.x, kino.y - sy]];
-    return (wide ? [x[0], y[0], x[1], y[1]] : [y[0], x[0], y[1], x[1]]).find(([tx, ty]) => city().citizens.room(tx, ty, p)) ?? null;
+    const free = (wide ? [x[0], y[0], x[1], y[1]] : [y[0], x[0], y[1], x[1]]).filter(([tx, ty]) => Math.hypot(tx - kino.x, ty - kino.y) <= APART && city().citizens.room(tx, ty, p));
+    return free.find(([tx, ty]) => !under(tx, ty)) ?? (hid && apart(p) < FACING ? free[0] : null) ?? null;
   }
 
   // Has anything happened to them or to Kino?

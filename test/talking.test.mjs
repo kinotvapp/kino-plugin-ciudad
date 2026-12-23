@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { DOORWAY, POSE } from "../game/citizens.mjs";
 import { createTalking } from "../game/talking.mjs";
 import { pointers } from "../game/kit/touch.mjs";
+import { stationScene } from "../game/stations.mjs";
+import { standIn } from "../tools/settle_people.mjs";
 
 const LONG = "Me preocupa que Jeronimo ya no me cuente las cosas, y eso que antes hablaba hasta por los codos, imaginese usted, todas las noches en la cocina hasta tarde.";
 const OPTION = "¿Y cómo hago para que me cuente las cosas otra vez, así?";
@@ -292,4 +294,18 @@ test("the words are loaded behind: no button until they are there", async () => 
   assert.ok(!s.talking.can(7));
   await s.talking.load();
   assert.ok(s.talking.can(7));
+});
+
+test("nobody is left, nor steps back, under a station's roof, where they are not seen", () => {
+  const settle = (x, y, roof) => { const s = setup(); s.city.hides = roof; s.person.x = x; s.person.y = y; s.talking.start(7); s.run(3000); return [Math.round(s.person.x), Math.round(s.person.y)]; };
+  assert.deepEqual(settle(6, 2, (x, y) => y > 0), [6, -28], "on top of him: to the side that is seen");
+  assert.deepEqual(settle(40, 20, (x, y) => y > 10), [40, -28], "already under it, however far off");
+  assert.deepEqual(settle(6, 2, (x, y) => Math.hypot(x, y) > 20), [6, 2], "seen where they are and nowhere else: they stay");
+  assert.deepEqual(settle(6, 2, () => true), [28, 2], "not seen anyway: a step back all the same");
+});
+
+test("a stop on Avenida Caracas: under its roof they are not seen, further up the platform they are", () => {
+  const { hides } = stationScene([{ type: "station", name: "Caracas - Calle 16", x: 7072, y: 3520, w: 192, h: 32, properties: { sign: "CL 16", road: "s" } }], standIn, { tile: 32 });
+  assert.deepEqual([3504, 3528, 3536, 3545, 3560, 3568].map((y) => hides(7100, y)), [false, false, true, true, true, false]);
+  assert.ok(!hides(7040, 3545), "beside it");
 });

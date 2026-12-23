@@ -8,7 +8,7 @@ const BOARD = 90, BOARD_Z = 17, BOARD_DOT = 1.8; // of a park's name: from its m
 
 /** ground(c, r): the id of the ground there: a bus lane is painted where there is no crosswalk or junction. solids: only for Kino; the glass stands on the busway's side of the edge, so the platform's own cells stay open to the people. */
 export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
-  const boxes = [], decals = [], solids = [], { red, redDark, yellow, pane, iron, stone, busway, ivory, wood, navy } = atlas.colonial.ink;
+  const boxes = [], decals = [], solids = [], roofs = [], { red, redDark, yellow, pane, iron, stone, busway, ivory, wood, navy } = atlas.colonial.ink;
   const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
   const wall = (x0, y0, x1, y1, z1, top, side) => { box(x0, y0, x1, y1, 0, z1, top, side); solids.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); };
@@ -63,6 +63,7 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
     // red, a yellow stripe along it and a dark seam at every bay
     const roof = (a, b, y0, y2, z, thick, stripes) => {
       const [c, d] = from(a, b), top = z + thick;
+      roofs.push({ x0: c, y0, x1: d, y1: y2 });
       box(c, y0, d, y2, z, top, red, redDark);
       for (let u = c + BAY; u < d; u += BAY) flat(u - 0.5, y0 + 1, u + 0.5, y2 - 1, top + 0.4, redDark);
       for (const [v, high, uv] of stripes) flat(c + 2, y0 + v, d - 2, y0 + v + high, top + 0.8, uv);
@@ -103,5 +104,7 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
       sign(name, x + w / 2, y + h / 2, HALL_Z + HALL_H + 1.2, 2);
     }
   }
-  return { boxes, decals, solids };
+  // Would a station's roof hide whoever stands at (x, y)? Below it their head is the first to go, so more is asked there than above it.
+  const hides = (x, y) => roofs.some((r) => x > r.x0 - 8 && x < r.x1 + 8 && y > r.y0 - 8 && y < r.y1 + 14);
+  return { boxes, decals, solids, hides };
 }

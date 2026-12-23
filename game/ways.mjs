@@ -3,7 +3,7 @@
 // createWays({ cols, rows, kinds, lawn, waits, stops, tile = 32 }): kinds is cityKinds' grid; lawn(c, r) the open ground people would rather
 // not cross (lawnOf); waits(c, r) where others wait for a bus, to be walked round (waitsOf); stops [{ x, y }] where people get on one (stopsOf). Points are { x, y } in units; `who`
 // is a person's id: each has their own side and streets, always the same. Two who walk side by side ask with one `who`.
-//   wayBetween(a, b, who)         { cells: [first, corners..., last], length } or null: cells as r * cols + c, length in units;
+//   wayBetween(a, b, who)         (a, b on the ground as createWays found it: what stands there later does not count) { cells: [first, corners..., last], length } or null: cells as r * cols + c, length in units;
 //                                 the last ways asked for are kept and given again: not to be changed
 //   alongWay(way, distance, out)  out.x, out.y, out.dir (as citizens') after so many units; before the start and past the end, there
 //   distanceAt(way, cell)         the units from the start to a cell of the way, -1 for any other
@@ -34,6 +34,9 @@ export function createWays({ cols, rows, kinds, lawn = () => false, waits = () =
   const size = cols * rows, nodeAt = new Int32Array(size).fill(-1), open = [];
   for (let i = 0; i < size; i++) if (kinds[i] === WALK || kinds[i] === CROSS) { nodeAt[i] = open.length; open.push(i); }
   const cells = Int32Array.from(open), n = cells.length;
+  // Where a way may end, by the ground as it was made: a car Kino leaves shuts its cells in `kinds` for a while, and whole days worked out
+  // meanwhile are kept. They come to it and cannot go on: the same as for a car half way.
+  const ends = Uint8Array.from(cells, (i) => kinds[i] === WALK);
   const apart = (i, j) => Math.abs(i % cols - j % cols) + Math.abs(Math.floor(i / cols) - Math.floor(j / cols));
   const beside = (i, d) => {
     const c = i % cols + DX[d], j = i + DX[d] + DY[d] * cols;
@@ -144,7 +147,7 @@ export function createWays({ cols, rows, kinds, lawn = () => false, waits = () =
   const kept = new Map();
   function* findWay(from, to, who, desk, slow = null) {
     const a = nodeOf(from), b = nodeOf(to);
-    if (a < 0 || b < 0 || kinds[cells[b]] !== WALK) return null;
+    if (a < 0 || b < 0 || !ends[b]) return null;
     if (a === b) return { cells: [cells[a]], length: 0 };
     if (slow) return yield* search(a, b, who, desk, slow); // true today only: not kept
     const key = `${a},${b},${who}`;
@@ -200,7 +203,7 @@ export function createWays({ cols, rows, kinds, lawn = () => false, waits = () =
   function* findTrip(from, to, who, desk, onFoot = false, slow = null) {
     if (onFoot) { const first = yield* findWay(from, to, who, desk, slow); return first && { first, ride: 0, last: null }; }
     const a = nodeOf(from), b = nodeOf(to);
-    if (a < 0 || b < 0 || kinds[cells[b]] !== WALK) return null;
+    if (a < 0 || b < 0 || !ends[b]) return null;
     const s = stopOf[a], t = stopOf[b], stops = s >= 0 && t >= 0 && s !== t, ride = stops ? apart(cells[s], cells[t]) : 0;
     const byBus = stops ? stopFar[a] + stopFar[b] + ride / BUS_SPEED : Infinity, air = apart(cells[a], cells[b]);
     // When even as the crow flies it is too far there is no need to look for the way on foot.
