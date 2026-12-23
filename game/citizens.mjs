@@ -724,7 +724,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         const p = pool[i];
         step(p, dtMs, kino);
         // Over the limit (a slow device lowered it) people leave at once, but only off screen.
-        if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count <= limit || inside(view, p.x, p.y) || talks(p))) continue;
+        if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count <= limit || held(p) || inside(view, p.x, p.y) || talks(p))) continue;
         if (p.out > 0) left.set(p.id, { until: now + p.out, x: p.x, y: p.y });
         leave(i);
       }
@@ -855,14 +855,16 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       p.dir = dirIndex(p.x - x, p.y - y);
     },
     // Once a frame while Kino drives, after update(): whoever is in the way of his car jumps aside if they notice in time; those near run from it.
+    // Returns whether somebody has just come into its way.
     beware(car, dtMs) {
+      let more = false;
       const way = Math.sign(car.speed), v = Math.abs(car.speed), half = car.vehicle.width / 2 + CLEAR_OF;
       for (let i = 0; i < count; i++) {
         const p = pool[i], rx = p.x - car.x, ry = p.y - car.y, gap = (rx * car.hx + ry * car.hy) * way - car.vehicle.length / 2, b = ry * car.hx - rx * car.hy;
         if (p.calm > 0) p.calm -= dtMs;
         if (v < CRAWL || p.move === HELD || p.move === SINKING || p.move === DOORWAY) { p.alarm = 0; continue; }
         if (gap > -car.vehicle.length && gap < SEES_CAR && Math.abs(b) < half) {
-          if (!p.alarm) p.react = REACT_MIN + random(p) % REACT_MORE;
+          if (!p.alarm) { p.react = REACT_MIN + random(p) % REACT_MORE; more = true; }
           p.alarm += dtMs;
           if (p.alarm >= p.react && p.move !== DODGING) leap(p, car, b, half);
           continue;
@@ -872,6 +874,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         p.calm = CALM_MS; p.leapt = false;
         this.flee(p, p.x + b * car.hy, p.y - b * car.hx, FRIGHT_MS); // away from its line, not along it
       }
+      return more;
     },
     // Pushed out of the way by that much, on their feet, if there is room.
     shove(p, dx, dy) {

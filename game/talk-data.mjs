@@ -888,6 +888,24 @@ export const TOPICS = {
     lines: [["Vi cómo un carro atropelló a alguien. Todavía me suena el frenazo.", "I saw somebody get run over. I can still hear the brakes."], ["Porque los carros de acá no perdonan. Lo vi con mis propios ojos.", "Because the cars here forgive nobody. I saw it with my own eyes."], ["Desde que vi ese accidente miro dos veces. [Hágalo/Hazlo] también.", "Since I saw that accident I look twice. You should too."]],
     more: [{ ask: [["Yo siempre paso por la cebra.", "I always use the crossing."]], lines: [["Así me gusta. Y con el semáforo a favor.", "That's what I like to hear. And with the light on your side."], ["Eso. Que los repuestos de televisor son carísimos.", "Good. Spare parts for TV sets cost a fortune."], ["[Siga/Sigue] así, que [lo/te] queremos entero.", "Keep it up. We want you in one piece."]] }],
   },
+  arrested: {
+    group: "heart", about: ["de cuando agarraron a Kino", "the day Kino was caught"],
+    ask: [["¿Qué se cuenta de la policía?", "What's the word about the police?"]],
+    lines: [["Que a [usted se lo/ti te] llevaron. Aquí todo se sabe.", "That they took you away. Everything gets known around here."], ["Supe que [durmió/dormiste] en la estación. ¿Qué tal la cobija?", "I heard you slept at the station. How was the blanket?"], ["Que hay un televisor con antecedentes. No digo nombres.", "That there's a TV set with a record. I'm naming no names."]],
+    more: [{ ask: [["Fue una noche no más.", "It was just one night."]], lines: [["Una noche alcanza para que el barrio hable un mes.", "One night is enough for the neighbourhood to talk for a month."], ["Pues que sea la última, ¿sí?", "Well, let it be the last one, all right?"], ["Eso dicen todos los que vuelven.", "That's what everybody who goes back says."]] }],
+  },
+  bribed: {
+    group: "heart", about: ["del policía que recibió plata", "the officer who took money"],
+    ask: [["¿Por qué [mira/miras] así a los policías?", "Why do you look at the police like that?"]],
+    lines: [["Porque vi a uno recibirle plata a [usted/ti]. Y después piden respeto.", "Because I saw one take money from you. And then they ask for respect."], ["Con plata se arregla todo, parece. Yo lo vi.", "Money fixes everything, it seems. I saw it."], ["Uno de ellos no es tan derecho como el uniforme. No [pregunte/preguntes] más.", "One of them isn't as straight as the uniform. Don't ask more."]],
+    more: [{ ask: [["Yo no vi nada.", "I didn't see a thing."]], lines: [["Claro. Y el policía tampoco.", "Sure. Neither did the officer."], ["Así empieza todo el mundo: no viendo.", "That's how everybody starts: not seeing."], ["Pues yo sí, y no se me olvida.", "Well, I did, and I won't forget it."]] }],
+  },
+  took_bribe: {
+    group: "heart", tone: "grave", about: ["de la plata que recibió", "the money {he|she} took"],
+    ask: [["¿Y la plata que [le/te] di?", "What about the money I gave you?"]],
+    lines: [["¿Cuál plata? Yo a [usted/ti] no [le/te] conozco.", "What money? I don't know you."], ["[Baje/Baja] la voz. Eso nunca pasó.", "Keep your voice down. That never happened."], ["Se me fue en deudas, si [quiere/quieres] saber. Con este sueldo...", "It went on debts, if you must know. On this pay..."]],
+    more: [{ ask: [["Tranquil{o|a}, no digo nada.", "Relax, I won't say anything."]], lines: [["Más [le/te] vale. Que yo sé dónde está la estación.", "You'd better not. I know where the station is."], ["Así nos entendemos.", "Then we understand each other."], ["Mejor para los dos.", "Better for both of us."]] }],
+  },
   accident: {
     group: "heart", about: ["del accidente", "the accident"],
     ask: [["¿Qué [le/te] pasó?", "What happened to you?"]],

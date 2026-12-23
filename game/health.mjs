@@ -8,6 +8,8 @@ export function createHealth({ max = 100, invulnMs = 1000, regenDelayMs = 4000, 
     get phase() { return phase; },
     get invulnerable() { return invuln > 0; },
     get blink() { return blink; },
+    // Back to full, as after a respawn: a night at the station.
+    restore() { value = max; invuln = respawnInvulnMs; sinceHit = 0; blinkT = 0; },
     // sure: the invulnerable window does not save him (the lake). safeMs: the window this hit opens.
     hit(damage, sure = false, safeMs = invulnMs) {
       if (phase !== 'alive' || (invuln > 0 && !sure)) return false;

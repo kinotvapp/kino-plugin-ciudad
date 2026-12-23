@@ -19,6 +19,7 @@
 //   rob(who)           all they have goes into the wallet; the amount, 0 if nothing
 //   robbed(id)         { at, amount } while they are without it, else null
 //   bill(who, n)       something to pay out of what they have at home this month
+//   give(id, n)        a bribe; giveBack() what was taken today goes back -> [{ id, amount }]
 //   wallet             balance, has(n), pay(n, what), earn(n, what) (bools, whole pesos), lose(share of 0 to 1) -> amount,
 //                      last: { n (negative when it left), what, at } or null, for the display
 //   load(), save(leaving)  like clock.mjs
@@ -166,7 +167,7 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
         balance = Math.max(0, saved.balance + (balance - start)); // plus what was earned and paid meanwhile
         for (const row of Array.isArray(saved.robbed) ? saved.robbed : []) {
           const [id, at, amount, sum] = Array.isArray(row) ? row : [];
-          if (!Number.isInteger(id) || !Number.isFinite(at) || !whole(amount) || !whole(sum)) continue;
+          if (!Number.isInteger(id) || !Number.isFinite(at) || !whole(amount) || !Number.isSafeInteger(sum)) continue;
           const newer = victims.get(id); // robbed again before this was read
           if (!newer) victims.set(id, { at, amount, sum });
           else if (thisMonth(newer, dayOf(at))) newer.sum += sum;
@@ -260,6 +261,27 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
       victims.set(who.id, { at, amount, sum: (thisMonth(before, dayOf(at)) ? before.sum : 0) + amount });
       change(amount, "rob");
       return amount;
+    },
+    /** n pesos of Kino's into their pocket, a bribe: false if he has not got them. */
+    give(id, n) {
+      if (!whole(n) || !n || n > balance) return false;
+      prune();
+      const at = now(), before = victims.get(id), r = thisMonth(before, dayOf(at)) ? before : { at, amount: 0, sum: 0 };
+      victims.set(id, { at: r.at, amount: r.amount, sum: r.sum - n });
+      change(-n, "give");
+      return true;
+    },
+    /** What he took today goes back to those who live, as far as what he carries reaches: [{ id, amount }]. */
+    giveBack() {
+      const out = [];
+      for (const [id, r] of victims) {
+        const amount = dayOf(r.at) === dayOf(now()) && !drowned(id) ? Math.min(r.amount, balance) : 0;
+        if (!amount) continue;
+        r.amount -= amount; r.sum -= amount;
+        change(-amount, "give");
+        out.push({ id, amount });
+      }
+      return out;
     },
     wallet: {
       get balance() { return balance; },
