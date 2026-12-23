@@ -34,7 +34,7 @@ export const lampsOn = (hour, id) => { const h = wrap(hour); return h >= 17.75 +
 // Colours are how much of the way from the hour's colour to full daylight a light goes in each channel, so a pool never
 // saturates with a hard rim and pales as the day comes. Over 1 widens the bright middle.
 const LAMP = [1, 0.8, 0.36], LANTERN = [1, 0.66, 0.18], POLE = [1, 0.62, 0.14], WINDOW = [1, 0.68, 0.2], PUMP = [0.85, 0.92, 0.95], STATION = [0.95, 0.8, 0.6], BULBS = [1.5, 0.95, 0.25], PLATE = [2, 1.8, 1.5];
-const LAMPS = { lamp: { rgb: LAMP, size: 270, u: 0.34, v: 0.34 }, streetlamp: { rgb: LAMP, size: 230, u: 0.26, v: 0.13 }, lantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, streetlantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, pole: { rgb: POLE, size: 260, u: 0.85, v: 0.53 } }; // u, v: the bulb in the art; a mirrored variant has it on the other side
+const LAMPS = { lamp: { rgb: LAMP, size: 270, u: 0.34, v: 0.34 }, streetlamp: { rgb: LAMP, size: 230, u: 0.26, v: 0.13 }, lantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, streetlantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, pole: { rgb: POLE, size: 260, u: 0.88, v: -0.52 } }; // u, v: the bulb in the art box (v under 0: up in what rises above it); a mirrored variant has it on the other side
 const SHOPS = {
   tienda: [0.4, 0.8, 0.45], panaderia: [0.9, 0.6, 0.28], drogueria: [0.3, 0.7, 0.9], corrientazo: [0.95, 0.45, 0.3],
   banco: [0.7, 0.62, 0.4], taller: [0.85, 0.55, 0.3], gasolinera: [0.95, 0.75, 0.7],
