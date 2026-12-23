@@ -1,7 +1,7 @@
 {
   "id": "kino-ciudad",
   "name": "Kino Ciudad",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "apiVersion": 41,
   "entry": "plugin.js",
   "description": "Experimento: Kino pasea por una ciudad vista desde arriba.",
@@ -54,5 +54,9 @@
         "phone"
       ]
     }
+  },
+  "signature": {
+    "authorKey": "82b87b938e0a95b142467c815a8823cb54310a13a828c3c4c77b1eda43294ae6",
+    "value": "0bd84187487a2fba6fd08f2ea333e891fa66a4ff0e74128c2359ff462b3b0f8c483fa36113657df200626f7c312f3f2fe0d1e0f39d955aa49ace3487a0c02508"
   }
 }
