@@ -1,7 +1,7 @@
 // Talking with somebody, on screen: who can be talked to, both standing face to face, the box at the bottom and when it
 // closes. What is said is talk.mjs's. The kit's dialogue is not used: its choices are one column above the box that does not
 // wrap them, four of them a thumb can hit do not fit a phone in landscape.
-import { DOORWAY, POSE } from "./citizens.mjs";
+import { DOORWAY, POSE, walked } from "./citizens.mjs";
 import { measure } from "./kit/text.mjs";
 import { cheer } from "./needs.mjs";
 import { MOODS } from "./vehicles.mjs";
@@ -183,7 +183,12 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       if (broken() || (armed && stick.strength > PULL)) return stop();
       if (back) {
         const dx = back[0] - p.x, dy = back[1] - p.y, left = Math.hypot(dx, dy), k = Math.min(1, STEP * dt / 1000 / left);
-        if (left < 0.5) back = null; else city().citizens.move(p, dx * k, dy * k, true);
+        if (left < 0.5) back = null;
+        else {
+          const { x, y } = p;
+          city().citizens.move(p, dx * k, dy * k, true);
+          walked(p, Math.hypot(p.x - x, p.y - y), dt);
+        }
       }
       p.dir = dirIndex(kino.x - p.x, kino.y - p.y);
       if (talk.turn !== turn) take();

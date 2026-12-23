@@ -1,7 +1,7 @@
 // The police (no DOM, no GL): what is an offence, who calls them, the chase on foot, the catch, the bribe or the night at the
 // station, and the angry one they take away. Officers are citizens: taken only when there is work, held under a name, moved here
 // and given back, as fight.mjs and brawls.mjs do. Times in ms of play, distances in units.
-import { KIND, POSE, hash, stride } from "./citizens.mjs";
+import { KIND, POSE, hash, walked } from "./citizens.mjs";
 import { dirIndex } from "./walker.mjs";
 
 export const RUN_SPEED = 120; // Kino's, as main.js gives it to walker.mjs
@@ -106,12 +106,12 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     citizens.move(p, dx / d * by, dy / d * by, true);
     p.dir = dirIndex(dx, dy);
     const came = dist(p, from);
-    p.clock += came / 8; stride(p);
     return came;
   }
 
-  // A stretch of up to `budget` units towards the target, cell by cell, `side` units off the middle of the way.
-  function walk(p, target, budget, cars, side = 0) {
+  // A stretch of up to `budget` units towards the target, cell by cell, `side` units off the middle of the way, in dt ms.
+  function walk(p, target, budget, cars, dt, side = 0) {
+    let came = 0;
     wayTo(target.x, target.y);
     for (let turn = 0; turn < 3 && budget > 0.01; turn++) {
       const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
@@ -127,8 +127,11 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       x -= hy / h * side; y += hx / h * side;
       const d = Math.hypot(x - p.x, y - p.y), len = Math.min(budget, to < 0 ? d - STOP_AT : d);
       budget -= len;
-      if (len <= 0 || step(p, x, y, len) === 0 || to < 0) break;
+      const went = len > 0 ? step(p, x, y, len) : 0;
+      came += went;
+      if (went === 0 || to < 0) break;
     }
+    walked(p, came, dt);
   }
 
   const inView = (p, view, more = MARGIN) => p.x >= view.x - more && p.x <= view.x + view.w + more && p.y >= view.y - more && p.y <= view.y + view.h + more;
@@ -290,7 +293,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       // Too close behind a colleague he lets them go first, on the sidewalk only: never standing in the street.
       let wait = false;
       for (let j = 0; j < i && !wait; j++) wait = dist(crew[j].p, m.p) < APART && kindOf(Math.floor(m.p.x / tile), Math.floor(m.p.y / tile)) === KIND.WALK;
-      if (!wait) walk(m.p, inSight ? kino : trail, pace * RUN_SPEED * dt / 1000, cars, i % 2 ? SIDE : -SIDE);
+      if (!wait) walk(m.p, inSight ? kino : trail, pace * RUN_SPEED * dt / 1000, cars, dt, i % 2 ? SIDE : -SIDE);
       const d = dist(m.p, kino);
       const free = kino.hurt || kino.rolling || kino.hidden; // at the wheel he is had only when he stands
       m.near = !free && d <= CATCH.near ? m.near + dt : 0;
@@ -320,7 +323,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     }
     const cop = j.cop.p;
     if (!j.away) {
-      walk(cop, j.p, POLICE_PACE * RUN_SPEED * dt / 1000, cars);
+      walk(cop, j.p, POLICE_PACE * RUN_SPEED * dt / 1000, cars, dt);
       if (dist(cop, j.p) > CATCH.near) return;
       stop(j.p);
       if (citizens.held(j.p)) return; // on the floor, or still somebody else's
@@ -329,11 +332,11 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       j.ms = 0;
       return;
     }
-    walk(cop, j.away, AWAY_PACE * dt / 1000, cars);
+    walk(cop, j.away, AWAY_PACE * dt / 1000, cars, dt);
     // Beside the officer; around whatever is between them if he has fallen behind.
     const [dx, dy] = STEPS[cop.dir];
-    if (dist(j.p, cop) < 48) step(j.p, cop.x - dy * APART, cop.y + dx * APART, AWAY_PACE * 1.5 * dt / 1000);
-    else walk(j.p, cop, AWAY_PACE * dt / 1000, cars);
+    if (dist(j.p, cop) < 48) walked(j.p, step(j.p, cop.x - dy * APART, cop.y + dx * APART, AWAY_PACE * 1.5 * dt / 1000), dt);
+    else walk(j.p, cop, AWAY_PACE * dt / 1000, cars, dt);
     if (inView(cop, view) || inView(j.p, view)) return;
     kept.set(j.id, morning());
     citizens.dismiss(j.p, Infinity);
