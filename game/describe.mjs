@@ -339,7 +339,7 @@ export function describe(person, { who, look, where, doing, stage = null, rival,
     nearest && (nearest === there ? W.thereShort(there.name) : `${W.near}: ${nearest.name}${nearest.metres != null ? ` (${nearest.metres} m)` : ""}`),
     (events.length || feels !== 0) && !sore && `${W.withKino}: ${g(W.feels[feels + 3][1])}`,
     favoured.length ? `${W.tastes}: ${favoured.join(" · ")}` : labelled(W.likes, own(who.likes)),
-  ].filter(Boolean).slice(0, CARD_LINES).map((line) => short(cap(line)));
+  ].filter(Boolean).slice(0, CARD_LINES).map((line) => short(cap(line), errand && line === timed ? 2 * LINE_MAX : LINE_MAX)); // the activity goes on in a second line (card.mjs)
 
   return { card, facts };
 }

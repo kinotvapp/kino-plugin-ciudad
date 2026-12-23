@@ -31,6 +31,15 @@ function cutName(ctx, s, max) {
   return cut(ctx, words.join(" "), max - ctx.measureText(age).width) + age;
 }
 
+// A line too wide goes on in a second one, from a space; what still does not fit is cut.
+function wrap(ctx, s, max) {
+  const words = s.split(" ");
+  let n = words.length;
+  while (n > 1 && ctx.measureText(words.slice(0, n).join(" ")).width > max) n--;
+  const rest = words.slice(n).join(" ");
+  return rest ? [cut(ctx, words.slice(0, n).join(" "), max), cut(ctx, rest, max)] : [cut(ctx, s, max)];
+}
+
 /**
  * personAt(viewX, viewY) -> id or -1; lines(id) -> { card: [name, ...], mood: kind or null }, the mood's line being the second.
  * A tap is a finger that no control registered before this one has claimed. image: sprites/sheet.png, for the mood's sign.
@@ -84,14 +93,17 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
 
   function measure(ctx, max) {
     let widest = 0;
+    shown.length = 0; // [row, which line of text]
     for (let i = 0; i < text.length; i++) {
-      const sign = i === 1 && mood ? SIGN_ROOM : 0;
+      const sign = i === 1 && mood ? SIGN_ROOM : 0, room = max - 2 * PAD - sign;
       ctx.font = fontOf(i);
-      shown[i] = (i ? cut : cutName)(ctx, text[i], max - 2 * PAD - sign);
-      widest = Math.max(widest, ctx.measureText(shown[i]).width + sign);
+      for (const row of i ? wrap(ctx, text[i], room) : [cutName(ctx, text[i], room)]) {
+        shown.push([row, i]);
+        widest = Math.max(widest, ctx.measureText(row).width + sign);
+      }
     }
     box.w = clamp(Math.ceil(widest) + 2 * PAD, MIN_W, max);
-    box.h = 2 * PAD + NAME_H + (text.length - 1) * LINE_H + (able ? BUTTON_H + PAD : 0);
+    box.h = 2 * PAD + NAME_H + (shown.length - 1) * LINE_H + (able ? BUTTON_H + PAD : 0);
     cutAt = max;
   }
 
@@ -154,10 +166,10 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
       ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
       ctx.textAlign = "left"; ctx.textBaseline = "middle";
       let y = box.y + PAD;
-      for (let i = 0; i < text.length; i++) {
-        const lh = i ? LINE_H : NAME_H, felt = i === 1 && mood;
+      for (let k = 0; k < shown.length; k++) {
+        const [row, i] = shown[k], lh = i ? LINE_H : NAME_H, felt = i === 1 && mood;
         let x = box.x + PAD;
-        if (felt && image && MOODS[mood]) {
+        if (felt && k === 1 && image && MOODS[mood]) {
           const s = MOODS[mood];
           ctx.imageSmoothingEnabled = true;
           ctx.drawImage(image, s.x, s.y, s.w, s.h, x, y + (lh - SIGN_H) / 2, SIGN_W, SIGN_H);
@@ -165,7 +177,7 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
         if (felt) x += SIGN_ROOM;
         ctx.font = fontOf(i);
         ctx.fillStyle = felt ? MOOD_COLOURS[mood] ?? "#ffffff" : i ? "#d5d9e4" : "#ffffff";
-        ctx.fillText(shown[i], x, y + lh / 2);
+        ctx.fillText(row, x, y + lh / 2);
         y += lh;
       }
       if (able) {
