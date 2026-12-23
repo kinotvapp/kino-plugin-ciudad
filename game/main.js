@@ -9,6 +9,7 @@ import { t, kinoTheme } from "./kit/text.mjs";
 import { fpsMeter } from "./kit/debug.mjs";
 import { cameraFx } from "./kit/fx.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
+import { buildShadows } from "./kit/td-shadow.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
@@ -65,6 +66,7 @@ import { createTalking } from "./talking.mjs";
 import { createFilms } from "./films.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { createLights } from "./lights.mjs";
+import { createSun, sunAt, windowsLit } from "./sun.mjs";
 import { createTransit } from "./transit.mjs";
 import { createInWay } from "./in-way.mjs";
 import { createBusway } from "./busway.mjs";
@@ -103,6 +105,7 @@ const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
   metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
+const CAR_H = { car: 13, moto: 12, heavy: 24 }, BUS_H = 26; // for their shadows
 const FALLEN = Math.atan2(157, 86); // how far the drawing of the bike on its side is turned from facing up
 // How fast some are played, so higher or lower.
 const WEIGHT = { car: 1, moto: 1.3, heavy: 0.75 }; // of a crash
@@ -170,6 +173,7 @@ const play = (() => {
   const HEAT = "ciudad.police", saveHeat = () => { const h = city?.police.heat ?? keptHeat; if (h !== keptHeat) { keptHeat = h; storage.set(HEAT, String(h)).catch(() => {}); } };
   kino.app.onPause?.(() => saveAll(true));
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler(), cam = { x: 0, y: 0, w: 0, h: 0 };
+  const sun = createSun();
   const motor = { hz: 0, cut: 0, gain: 0 };
   let hornMs = 0, brakeMs = 0; // until his horn, and his brakes, are heard again
   let sinceTidy = 0, sunk = null; // sunk: the vehicle he has driven into the lake, while it goes under
@@ -261,12 +265,13 @@ const play = (() => {
     const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
     gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setHero(assets.images.kino, 16, 8); gl.setPeople(assets.images.people, 4096 / PEOPLE_CELL, PEOPLE_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
-    gl.upload(buildChunks({
+    const mesh = {
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
       boxes: [...shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), ...barrio.boxes, ...stations.boxes, ...cinema.boxes], gables: barrio.gables, decals: barrio.decals.concat(stations.decals, cinema.decals),
       groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? (g.id === 3 && isVerticalStreet(idAt, c, r) ? atlas.crossV : atlas.groundAt(g.id, c, r)) : null; },
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r), ...cinema.cells.get(`${c},${r}`) }; },
-    }));
+    };
+    gl.upload(buildChunks(mesh), buildShadows({ ...mesh, casts: barrio.casts }));
     resize();
     // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not
     // the water tile (id 4): he can walk into the lake, and falls in (water.mjs).
@@ -617,6 +622,12 @@ const play = (() => {
       if (!city || !cam.w) { ctx.clearRect(0, 0, view.viewW, view.viewH); return; } // no leftover title frame while the city loads (cam is set by update)
       const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
       meter.drawStart();
+      // What a slow device goes without, in this order (res-scale.mjs): the shadows of what moves, the lit windows, those of the city.
+      const hour = lightHour(), { spare } = scaler;
+      sunAt(hour, sun);
+      gl.sun(sun, spare < 3, spare < 1);
+      gl.windows(spare < 2 ? windowsLit(hour) : 0);
+      const contact = spare < 1 ? 1 - 0.65 * sun.strength : 1; // under their feet, fainter the more the sun lays their shadow
       gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV, lift); // the eye stays over Kino: no roof leans over the two who talk
       // Sprite batch holds 192: cars + pigeons come first in the budget, lights only get what is left (a bar may drop).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
@@ -660,7 +671,7 @@ const play = (() => {
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
       // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
       const hidden = city.ride.aboard || city.driving.on || health.blink && !city.dip.sinking && !city.fight.foe;
-      if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH);
+      if (!hidden && afloat === 1) gl.shadow(x, y + feet, shadowW, shadowH, contact);
       const order = city.citizens.order(kinoState), { pets } = city;
       farToNear(queue, order, pets.list, pets.count);
       for (let i = 0; i < queue.length; i++) { // far to near: the later one covers
@@ -668,15 +679,15 @@ const play = (() => {
         if (p === kinoState) continue; // Kino is in the sprite batch
         if (p.kind) { // a dog or a cat: in the same batch, at a standing person's height
           const k = p.kind === "cat" ? 0.36 : 0.48;
-          gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4);
+          gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4, contact);
           const n = PETS[p.kind][p.coat] + poseOf(p), flip = p.mirror && (p.sit ? p.view !== 0 : p.view === 1);
           gl.person(p.x, p.y, 4, size, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, flip, LEAN);
           continue;
         }
         duty.onDuty = city.onDuty(p.id);
         const { cell: n, mirror } = dutyCell(p, duty, worn), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
-        if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH);
-        gl.person(p.x, p.y, p.z - 8, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, LEAN);
+        if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH, contact);
+        gl.person(p.x, p.y, p.z - 8, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN);
       }
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
@@ -711,7 +722,7 @@ const play = (() => {
       // What he stands behind is drawn again over him, the crowns of trees see-through. Also while he blinks.
       const fountain = [0, 2, 1, 2][(city.clock / 180 | 0) % 4]; // low, full, tall, full
       if (afloat === 1 && !city.ride.aboard && !city.ride.away && !city.movies.away && !city.driving.on) city.canopy.draw(gl, x, y, size, fountain);
-      city.night.draw(gl, lightHour(), camX, camY, cam.w, cam.h, city.lit, x, y, city.ride.aboard || city.driving.on ? 0 : size * afloat, vis, signals, clock);
+      city.night.draw(gl, hour, camX, camY, cam.w, cam.h, city.lit, x, y, city.ride.aboard || city.driving.on ? 0 : size * afloat, vis, signals, clock);
       gl.phase(fountain);
       gl.draw();
       meter.drawEnd();
@@ -873,13 +884,14 @@ const play = (() => {
   function drawKino(x, y, size) {
     const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : city.purse.bending ? POSE.GUARD : fight.pose, dir = state.dir;
     const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
-    gl.hero(x, y, 12, size, size, pose === POSE.NONE ? state.frame : FIGHT_COL[pose], dir, shade, city.under(x, y, size));
+    gl.hero(x, y, 12, size, size, pose === POSE.NONE ? state.frame : FIGHT_COL[pose], dir, shade, city.under(x, y, size), pose === POSE.DOWN || city.dip.sinking);
   }
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.
   // cell: its drawing, if it is to be another (Kino on the motorbike).
   function drawCar(car, cell) {
     const v = car.vehicle, look = city.carhits.look(car), u = cell ?? cellFor(v, look, car.empty), { dx = 0, width = v.width, length = v.length } = u, { zoom = 1 } = v;
     const plain = look.dents && !v.dented; // no drawing of its dents (the small bus, the motorbike): darker
+    if (!car.fade) gl.cast(car.x, car.y, v.width * 0.9, v.length * 0.94, car.angle, u === v.fallen ? 5 : CAR_H[v.kind]);
     gl.quad(car.x + Math.cos(car.angle) * dx, car.y + Math.sin(car.angle) * dx, 2, width * zoom, length * zoom, u.u0, u.v0, u.u1, u.v1, car.angle - (u === v.fallen ? FALLEN : 0), car.fade ? 4 + car.fade : plain ? 0.75 : 1); // 4: it dissolves
   }
   function drawEffect(u, x, y, z, k = 1) { gl.quad(x, y, z, u.w * k, u.h * k, u.u0, u.v0, u.u1, u.v1); }
@@ -902,7 +914,7 @@ const play = (() => {
     const { front, rear, bellows } = BUSES, half = b.vehicle.length / 2;
     part(b, (rear.length - front.length) / 2, bellows); part(b, half - front.length / 2, front); part(b, rear.length / 2 - half, rear);
   }
-  function part(b, along, u) { gl.quad(b.x + b.hx * along, b.y + b.hy * along, 2, u.width, u.length, u.u0, u.v0, u.u1, u.v1, b.angle); }
+  function part(b, along, u) { gl.cast(b.x + b.hx * along, b.y + b.hy * along, u.width * 0.94, u.length, b.angle, BUS_H); gl.quad(b.x + b.hx * along, b.y + b.hy * along, 2, u.width, u.length, u.u0, u.v0, u.u1, u.v1, b.angle); }
   // Birds face right in the sheet: mirrored by swapping u.
   function drawBird(b, size) {
     const u = PIGEON[b.cell];

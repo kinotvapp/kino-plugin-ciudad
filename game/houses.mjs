@@ -19,6 +19,9 @@ export const LEANING = new Set([...SHEER, "statue", "stall", "cart", "parasol", 
 // Low things stay flat, and still cover him while he is behind them.
 const LOW = new Set(["bush", "pot", "table", "cafe-table", "bench", "rock", "sofa", "bin", "tyres", "basin", "recycler", "stew", "doghouse",
   "geraniums", "goal-back", "fountain", "fountain-stone", "stairs", "dish"]);
+// The shadow of what is as wide as a wall keeps its foot where it is; the others turn theirs to the sun, being as wide from every side.
+const PANEL = new Set(["stall", "cart", "crafts", "shelter", "shelter-wood", "taxi-booth", "route-map", "easel", "clothesline", "slide", "swing", "gym", "grill", "goal"]);
+const TALL = 0.9, LOW_H = 7; // how high a thing is for each unit of its drawing; of the low things
 export const leanZ = (up) => 1.5 + up / 2; // the height of the art `up` units above its foot
 const LOBBY_W = 22, LOBBY_H = 24, TANK_H = 14, ROOF_Z = 15; // ROOF_Z: over a roof, as the roof props
 const GROUND_ID = { asphalt: 0, sidewalk: 1, grass: 2 }; // the surfaces of patios and covers that are the ground itself
@@ -72,7 +75,7 @@ function shore(circles, jetties) {
 }
 
 export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
-  const cells = new Map(), boxes = [], decals = [], gables = [], solids = [], circles = [], jetties = [], veils = [];
+  const cells = new Map(), boxes = [], decals = [], gables = [], solids = [], circles = [], jetties = [], veils = [], casts = [];
   const { disc = {}, ripple, covers = {}, props = {} } = atlas;
   const box = (x0, y0, x1, y1, z1, uv) => boxes.push({ x0, y0, x1, y1, z0: 0, z1, top: uv, side: uv });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
@@ -211,6 +214,9 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         const q = { x0, y0: t, x1, y1, quad: [[x0, t, top, u0, v0], [x1, t, top, u1, v0], [x1, y1, foot, u1, v1], [x0, y1, foot, u0, v1]], shade: 1, uv };
         decals.push(q);
         veil(q);
+        const fx = d.solid ? x + d.solid.dx + d.solid.w / 2 : type === "streetlamp" ? x0 + d.w * (p.variant ? 0.21 : 0.79) : x, fy = y1 - 2, high = (y1 - t) * TALL, panel = PANEL.has(type);
+        const at = (px, h, u, v) => (panel ? [px, fy, h, u, v, 0] : [fx, fy, h, u, v, px - fx]);
+        casts.push({ x: fx, y: fy, r: d.w, quad: [at(x0, high, u0, v0), at(x1, high, u1, v0), at(x1, 0, u1, v1), at(x0, 0, u0, v1)] });
       } else if (type === "fountain") { // its three drawings, one atop the other: the renderer draws the one of the moment
         d.cells.forEach((c, phase) => {
           const q = { x0, y0: y0 - (d.rise ?? 0), x1: x0 + d.w, y1: y0 + d.h, z, uv: propUv(c), phase };
@@ -219,7 +225,11 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         });
       } else {
         flat(x0, y0 - (d.rise ?? 0), x0 + d.w, y0 + d.h, z, propUv(px));
-        if (LOW.has(type) && grounded) veil(decals.at(-1));
+        if (LOW.has(type) && grounded) {
+          veil(decals.at(-1));
+          const { u0, v0, u1, v1 } = propUv(px), x1 = x0 + d.w, y1 = y0 + d.h;
+          casts.push({ x, y, r: 0, quad: [[x0, y0, LOW_H, u0, v0, 0], [x1, y0, LOW_H, u1, v0, 0], [x1, y1, LOW_H, u1, v1, 0], [x0, y1, LOW_H, u0, v1, 0]] });
+        }
       }
       if (p.z === undefined && d.solid) solids.push({ x: x + d.solid.dx, y: y + d.solid.dy, w: d.solid.w, h: d.solid.h });
     }
@@ -229,5 +239,5 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
   boxes.push(...civic.boxes);
   decals.push(...civic.decals);
   gables.push(...civic.gables);
-  return { houseAt: (c, r) => cells.get(`${c},${r}`) ?? null, boxes, decals, gables, solids, water: shore(circles, jetties), veils };
+  return { houseAt: (c, r) => cells.get(`${c},${r}`) ?? null, boxes, decals, gables, casts, solids, water: shore(circles, jetties), veils };
 }

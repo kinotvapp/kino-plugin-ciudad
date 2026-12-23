@@ -3,28 +3,41 @@
 // batch's ground marks, the ground shadows, the people, the rest of the sprites, the hero and the see-through pieces of
 // the atlas over him, all from one dynamic buffer.
 // At night a small light map (the hour's colour plus the queued lights) is drawn first, so a tiled GPU does not have to
-// leave the picture half way, and multiplied over the finished picture. Its objects are made the first night.
+// leave the picture half way, and multiplied over the finished picture; then the lit windows are added. Its objects are made the first night.
+// While the sun is out, shadows are laid on the ground before the people. All of them are at one height, where they write depth
+// and have to be nearer than what is there: where two overlap only the first is painted. (The camera looks straight down, so that
+// height is one exact depth; a stencil would do the same and ask every phone for one more buffer.)
 // Nothing called per frame allocates.
 import { perspective, lookDown, mul, groundRect } from "./td-math.mjs";
-import { visibleChunks } from "./td-mesh.mjs";
+import { FACING, visibleChunks } from "./td-mesh.mjs";
+import { visibleShadows } from "./td-shadow.mjs";
 
 // Camera z ~675..1066 and roofs up to 8 floors (256): a tight depth range keeps 16-bit phone depth buffers precise.
 const NEAR = 300, FAR = 1400;
 export const CLIP = { NEAR, FAR };
-const MAX_SPRITES = 192, MAX_PEOPLE = 64, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_LIGHTS = 128, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
+const MAX_SPRITES = 192, MAX_PEOPLE = 64, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_LIGHTS = 128, MAX_CASTS = 160, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 4; // the light map is 1/MAP_SCALE of the canvas each way
 
-const VERT = `attribute vec3 aPos;
+// invariant: the lit windows are drawn again exactly where the walls are.
+const VERT = `invariant gl_Position;
+attribute vec3 aPos;
 attribute vec2 aUv;
 attribute float aShade;
 uniform mat4 uVP;
+uniform vec3 uFaces[9];
 varying vec2 vUv;
 varying float vShade;
-void main() { vUv = aUv; vShade = aShade; gl_Position = uVP * vec4(aPos, 1.0); }`;
+varying vec3 vSun;
+void main() {
+  float facing = max(0.0, floor(aShade / ${FACING}.0));
+  vUv = aUv; vShade = aShade - ${FACING}.0 * facing; vSun = uFaces[int(facing + 0.5)];
+  gl_Position = uVP * vec4(aPos, 1.0);
+}`;
 const FRAG = `precision mediump float;
 uniform sampler2D uTex;
 varying vec2 vUv;
 varying float vShade;
+varying vec3 vSun;
 float bayer(vec2 p) { p = mod(floor(p), 2.0); return 2.0 * abs(p.x - p.y) + p.y; } // 0 to 3
 void main() {
   if (vShade < -9.0) { // a ghost: the atlas, cut as below, then as see-through as -10 - shade
@@ -44,7 +57,7 @@ void main() {
   if (vShade < 0.0) { // ground shadow: uv runs 0..1 over the quad, only the inscribed ellipse is painted
     vec2 d = vUv - 0.5;
     if (dot(d, d) > 0.25) discard;
-    gl_FragColor = vec4(0.0, 0.0, 0.0, 0.3);
+    gl_FragColor = vec4(0.0, 0.0, 0.0, -0.3 * vShade);
     return;
   }
   vec4 c = texture2D(uTex, vUv);
@@ -55,7 +68,56 @@ void main() {
     gl_FragColor = vec4(c.rgb, 1.0);
     return;
   }
-  gl_FragColor = vec4(c.rgb * vShade, 1.0);
+  gl_FragColor = vec4(c.rgb * vShade * vSun, 1.0);
+}`;
+const FACES = new Float32Array([1, 0.75, 0.9, 1, 0.72, 0.55, 0.7, 0.85, 0.7].flatMap((v) => [v, v, v])); // until sun() says
+// td-shadow.mjs's vertices: x, y, height, u, v, side; all of them end at the shadows' height.
+const CAST_VERT = `attribute vec3 aPos;
+attribute vec2 aUv;
+attribute float aSide;
+uniform mat4 uVP;
+uniform vec4 uShift;
+varying vec2 vUv;
+void main() { vUv = aUv; gl_Position = uVP * vec4(aPos.xy + aPos.z * uShift.xy + aSide * uShift.zw, 1.0, 1.0); }`;
+const CAST_FRAG = `precision mediump float;
+uniform sampler2D uTex;
+uniform float uDark;
+varying vec2 vUv;
+void main() {
+  float a = texture2D(uTex, vUv).a;
+  if (vUv.x >= 0.0 && a < 0.5) discard;
+  gl_FragColor = vec4(0.03, 0.05, 0.14, uDark);
+}`;
+// The glass of the atlas has alpha 0.8. A window's number comes from its cell and its floor, a little inside its wall.
+const GLASS_VERT = `invariant gl_Position;
+attribute vec3 aPos;
+attribute vec2 aUv;
+attribute float aShade;
+uniform mat4 uVP;
+varying vec2 vUv;
+varying vec3 vAt;
+void main() {
+  float to = floor(aShade / ${FACING}.0) - 5.0;
+  vec2 out_ = to < 0.5 ? vec2(0.0, -1.0) : to < 1.5 ? vec2(1.0, 0.0) : to < 2.5 ? vec2(0.0, 1.0) : vec2(-1.0, 0.0);
+  vUv = aUv; vAt = (aPos - vec3(out_ * 4.0, 0.0)) / 32.0;
+  gl_Position = uVP * vec4(aPos, 1.0);
+}`;
+const GLASS_FRAG = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D uTex;
+uniform float uLit;
+varying vec2 vUv;
+varying vec3 vAt;
+void main() {
+  float a = texture2D(uTex, vUv).a;
+  vec3 p = fract(floor(vAt) * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  float n = fract((p.x + p.y) * p.z), warm = fract((p.y + p.z) * p.x);
+  if (a < 0.7 || a > 0.9 || n >= uLit) discard;
+  gl_FragColor = vec4(mix(vec3(0.85, 0.5, 0.18), vec3(0.8, 0.66, 0.42), warm) * smoothstep(0.7, 0.75, a) * smoothstep(0.9, 0.85, a), 1.0);
 }`;
 const LIGHT_VERT = `attribute vec3 aPos;
 attribute vec3 aUv;
@@ -76,7 +138,7 @@ void main() {
   gl_FragColor = vec4(vColor * mix(pool * pool, cone, vUv.z), 1.0);
 }`;
 
-/** Returns { available, setAtlas, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero, ghost, shadow, ambient,
+/** Returns { available, setAtlas, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero, ghost, shadow, cast, sun, windows, ambient,
  *  light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
@@ -97,16 +159,19 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const screen = makeBatch(1, people.offset + people.data.byteLength); // the light map's quad
   const hero = makeBatch(2, screen.offset + screen.data.byteLength);
   const ghosts = makeBatch(MAX_GHOSTS, hero.offset + hero.data.byteLength);
+  const casts = makeBatch(MAX_CASTS, ghosts.offset + ghosts.data.byteLength); // cars, then people, then the hero
   const lights = makeBatch(MAX_LIGHTS, 0, 4 * LIGHT_FLOATS); // in a buffer of its own
   const spriteIdx = new Uint16Array(MAX_SPRITES * 6);
   for (let i = 0, q = 0; i < MAX_SPRITES; i++, q += 4) spriteIdx.set([q, q + 1, q + 2, q, q + 2, q + 3], i * 6);
-  const vis = [], sky = [1, 1, 1];
+  const vis = [], dark = [], sky = [1, 1, 1], faces = new Float32Array(FACES);
+  let shiftX = 0, shiftY = 1, strength = 0, still = true, moving = true, lit = 0, shades = [];
 
   let gl = null, lost = false;
-  let prog = null, vs = null, fs = null, uVP = null, atlasTex = null, sheetTex = null, peopleTex = null, spriteVB = null, spriteIB = null;
-  let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1;
+  let prog = null, vs = null, fs = null, uVP = null, uFaces = null, atlasTex = null, sheetTex = null, peopleTex = null, spriteVB = null, spriteIB = null;
+  let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1, heroLies = false;
   let night = null, nightFailed = false; // night: { prog, vs, fs, uVP, vb, tex, fb, w, h }
-  const entries = new Map(); // chunk -> { vb, ib, count }
+  let casting = null, glass = null; // the programs of the shadows and of the windows, made when first needed; false: this device cannot
+  const entries = new Map(); // chunk -> { vb, ib, count, upper? }
   let atlasImg = null, sheetImg = null, cols = 1, rows = 1, chunks = [], step = 0;
   let peopleImg = null, peopleCols = 1, peopleRows = 1;
   let vw = canvas.width || 1, vh = canvas.height || 1, aspect = vw / vh;
@@ -114,7 +179,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let split = -1; // sprites queued before the frame's first person() or shadow(): ground marks, drawn under them
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
 
-  const out = { available: false, stats, setAtlas, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, ghost, shadow, ambient, light, draw, destroy };
+  const out = { available: false, stats, setAtlas, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, ghost, shadow, cast, sun, windows, ambient, light, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -154,12 +219,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     return b;
   };
   const makeChunks = () => {
-    for (let i = 0; i < chunks.length; i++) {
-      const c = chunks[i];
+    for (const list of [chunks, shades]) for (const c of list) {
       entries.set(c, { vb: buffer(gl.ARRAY_BUFFER, c.vertices, gl.STATIC_DRAW), ib: buffer(gl.ELEMENT_ARRAY_BUFFER, c.indices, gl.STATIC_DRAW), count: c.indices.length });
     }
   };
-  const dropChunks = () => { for (const e of entries.values()) { gl.deleteBuffer(e.vb); gl.deleteBuffer(e.ib); } entries.clear(); };
+  const dropChunks = () => { for (const e of entries.values()) { gl.deleteBuffer(e.vb); gl.deleteBuffer(e.ib); if (e.upper) gl.deleteBuffer(e.upper); } entries.clear(); };
 
   // (Re)create everything from what was last passed in: at start and after a context restore.
   const build = () => {
@@ -168,6 +232,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     prog = link(vs, fs, ["aPos", "aUv", "aShade"]);
     gl.useProgram(prog); // stays bound: only the light map uses another
     uVP = gl.getUniformLocation(prog, "uVP");
+    uFaces = gl.getUniformLocation(prog, "uFaces");
+    gl.uniform3fv(uFaces, faces);
     gl.uniform1i(gl.getUniformLocation(prog, "uTex"), 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
@@ -175,7 +241,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CW);
     gl.clearColor(0.1, 0.1, 0.12, 1);
     gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
-    spriteVB = buffer(gl.ARRAY_BUFFER, ghosts.offset + ghosts.data.byteLength, gl.DYNAMIC_DRAW);
+    spriteVB = buffer(gl.ARRAY_BUFFER, casts.offset + casts.data.byteLength, gl.DYNAMIC_DRAW);
     spriteIB = buffer(gl.ELEMENT_ARRAY_BUFFER, spriteIdx, gl.STATIC_DRAW);
     if (atlasImg) atlasTex = texture(atlasImg);
     if (sheetImg) sheetTex = texture(sheetImg);
@@ -185,15 +251,25 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.viewport(0, 0, vw, vh);
     dirty = true;
   };
-  const forget = () => { night = null; nightFailed = false; prog = vs = fs = uVP = atlasTex = sheetTex = peopleTex = heroTex = spriteVB = spriteIB = null; entries.clear(); };
+  const forget = () => { night = casting = glass = null; nightFailed = false; prog = vs = fs = uVP = uFaces = atlasTex = sheetTex = peopleTex = heroTex = spriteVB = spriteIB = null; entries.clear(); };
   const dropNight = () => {
     if (!night) return;
     gl.deleteFramebuffer(night.fb); gl.deleteTexture(night.tex); gl.deleteBuffer(night.vb);
     gl.deleteShader(night.vs); gl.deleteShader(night.fs); gl.deleteProgram(night.prog);
     night = null;
   };
+  const extra = (vert, frag, names) => {
+    const p = { vs: null, fs: null, prog: null };
+    try {
+      p.vs = compile(gl.VERTEX_SHADER, vert); p.fs = compile(gl.FRAGMENT_SHADER, frag);
+      p.prog = link(p.vs, p.fs, ["aPos", "aUv", names[0]]);
+      p.at = names.slice(1).map((n) => gl.getUniformLocation(p.prog, n));
+      return p;
+    } catch (err) { report(err); dropExtra(p); return false; }
+  };
+  const dropExtra = (p) => { if (p) { gl.deleteShader(p.vs); gl.deleteShader(p.fs); gl.deleteProgram(p.prog); } };
   const teardown = () => {
-    dropChunks(); dropNight();
+    dropChunks(); dropNight(); dropExtra(casting); dropExtra(glass);
     gl.deleteBuffer(spriteVB); gl.deleteBuffer(spriteIB);
     gl.deleteTexture(atlasTex); gl.deleteTexture(sheetTex);
     if (peopleTex) gl.deleteTexture(peopleTex);
@@ -228,9 +304,10 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (heroTex) gl.deleteTexture(heroTex);
     heroTex = texture(img, true);
   }
-  function upload(list) {
+  // list: td-mesh.mjs's chunks; cast: td-shadow.mjs's.
+  function upload(list, cast = []) {
     if (ready()) dropChunks();
-    chunks = list;
+    chunks = list; shades = cast;
     if (ready()) makeChunks();
   }
   // Which chunks with a `phase` are drawn; those without one always are.
@@ -280,7 +357,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     b[o++] = x0; b[o++] = y1; b[o++] = z1; b[o++] = u0; b[o++] = v1; b[o] = shade;
   }
   // Square ground quad of people cell (col, row); lean raises the upper edge above z, like the buildings. Every cell has a
-  // clear border, so the soft filtering takes nothing from the next one.
+  // clear border, so the soft filtering takes nothing from the next one. With no lean they lie, or swim: no shadow of theirs.
   function person(x, y, z, size, col, row, mirror = false, lean = 0) {
     if (split < 0) split = sprites.n;
     const h = size / 2, left = col / peopleCols, right = (col + 1) / peopleCols;
@@ -289,9 +366,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   }
   // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him.
   // under: by a roof that must cover him. He then stands as the people do, behind what the depth buffer holds, and
-  // shows faintly through it.
-  function putHero(x, y, z, w, h, col, row, shade = 1, under = false) {
-    hero.n = 0;
+  // shows faintly through it. lies: no shadow of his.
+  function putHero(x, y, z, w, h, col, row, shade = 1, under = false, lies = false) {
+    hero.n = 0; heroLies = lies;
     const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, u0 = col / heroCols, v0 = row / heroRows, u1 = (col + 1) / heroCols, v1 = (row + 1) / heroRows;
     face(hero, x0, x1, y0, y1, z, z, u0, v0, u1, v1, under ? -6 - shade : -2 - shade);
     if (under) face(hero, x0, x1, y0, y1, 16, 4, u0, v0, u1, v1, -2 - shade); // the heights of person() with main.js's lean
@@ -301,10 +378,40 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   function ghost(x0, y0, x1, y1, z0, z1, u0, v0, u1, v1, alpha) {
     face(ghosts, x0, x1, y0, y1, z0, z1, u0, v0, u1, v1, -10 - alpha);
   }
-  // Ellipse of w x h on the ground; the negative shade is what tells the fragment shader.
-  function shadow(x, y, w, h) {
+  // Ellipse of w x h on the ground, k of its full darkness (over 0, up to 1.5); the negative shade is what tells the fragment shader.
+  function shadow(x, y, w, h, k = 1) {
     if (split < 0) split = sprites.n;
-    face(shadows, x - w / 2, x + w / 2, y - h / 2, y + h / 2, 1, 1, 0, 0, 1, 1, -1);
+    face(shadows, x - w / 2, x + w / 2, y - h / 2, y + h / 2, 1, 1, 0, 0, 1, 1, -k);
+  }
+  /** The sun (sun.mjs), kept until the next call. still, moving: whether the city, and what moves about it, cast their shadows. */
+  function sun(s, castStill = true, castMoving = true) {
+    shiftX = s.dx; shiftY = s.dy; strength = s.strength; still = castStill; moving = castMoving;
+    faces.set(s.faces);
+    if (ready()) gl.uniform3fv(uFaces, faces);
+  }
+  /** The part of the windows that is lit at night. */
+  function windows(part) { lit = part; }
+  const corner = (o, x, y, h, u, v, side) => { const b = casts.data; b[o] = x; b[o + 1] = y; b[o + 2] = h; b[o + 3] = u; b[o + 4] = v; b[o + 5] = side; };
+  const casters = () => moving && strength > 0 && casts.n < MAX_CASTS;
+  // The shadow of a box of w x h, turned as in quad(), that stands on the ground and is `high`: what it covers itself is left out, so
+  // the two sides that look away from the sun, swept.
+  function cast(x, y, w, h, angle, high) {
+    if (split < 0) split = sprites.n;
+    const reach = w + h + 3 * high;
+    if (x + reach < rect.x || x - reach > rect.x + rect.w || y + reach < rect.y || y - reach > rect.y + rect.h) return;
+    for (let i = 0; i < 2 && casters(); i++) { // half its width and length along the ground
+      const c = Math.cos(angle), s = Math.sin(angle), k = (i ? -s * shiftX + c * shiftY : c * shiftX + s * shiftY) < 0 ? -0.5 : 0.5;
+      const nx = (i ? -s * h : c * w) * k, ny = (i ? c * h : s * w) * k, ax = (i ? c * w : -s * h) / 2, ay = (i ? s * w : c * h) / 2, o = casts.n++ * SPRITE_FLOATS;
+      corner(o, x + nx - ax, y + ny - ay, 0, -1, 0, 0); corner(o + 6, x + nx + ax, y + ny + ay, 0, -1, 0, 0);
+      corner(o + 12, x + nx + ax, y + ny + ay, high, -1, 0, 0); corner(o + 18, x + nx - ax, y + ny - ay, high, -1, 0, 0);
+    }
+  }
+  // Quad i of the people's batch or the hero's, laid down from its feet: they are a little over the picture's foot.
+  function lay(batch, i) {
+    if (!casters()) return;
+    const d = batch.data, p = i * SPRITE_FLOATS, size = d[p + 13] - d[p + 1], x = (d[p] + d[p + 6]) / 2, y = d[p + 13] - size * 0.07, u0 = d[p + 3], v0 = d[p + 4], u1 = d[p + 9], v1 = d[p + 16];
+    const o = casts.n++ * SPRITE_FLOATS, high = size * 0.93, under = v0 + (v1 - v0) * 0.93;
+    corner(o, x, y, high, u0, v0, -size / 2); corner(o + 6, x, y, high, u1, v0, size / 2); corner(o + 12, x, y, 0, u1, under, size / 2); corner(o + 18, x, y, 0, u0, under, -size / 2);
   }
   /** The hour's colour, kept until the next call; white with no light queued is day. */
   function ambient(r, g, b) { sky[0] = r; sky[1] = g; sky[2] = b; }
@@ -414,11 +521,67 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
   };
+  const useExtra = (p) => { gl.useProgram(p.prog); gl.uniformMatrix4fv(p.at[0], false, vp); };
+  const drawIndexed = (e, ib, count) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, e.vb);
+    pointers();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+    stats.drawCalls++; stats.tris += count / 3;
+  };
+  // Leaves the depth unwritten, as what comes next needs; true when it has drawn.
+  const drawCasts = (nCars, nPeople, nHero) => {
+    if (strength <= 0 || casting === false) return false;
+    const n = still ? visibleShadows(shades, rect, shiftX, shiftY, dark) : 0;
+    casts.n = moving ? nCars : 0;
+    if (moving && peopleTex) for (let i = 0; i < nPeople; i++) if (people.data[i * SPRITE_FLOATS + 2] !== people.data[i * SPRITE_FLOATS + 14]) lay(people, i);
+    const folk = casts.n;
+    if (moving && nHero && heroTex && !heroLies) lay(hero, 0);
+    const all = casts.n;
+    casts.n = 0;
+    if (!n && !all) return false;
+    casting ??= extra(CAST_VERT, CAST_FRAG, ["aSide", "uVP", "uShift", "uDark"]);
+    if (!casting) return false;
+    const long = Math.hypot(shiftX, shiftY);
+    useExtra(casting);
+    gl.uniform4f(casting.at[1], shiftX, shiftY, shiftY / long, -shiftX / long);
+    gl.uniform1f(casting.at[2], 0.38 * strength);
+    gl.disable(gl.CULL_FACE); gl.depthMask(true);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    for (let i = 0; i < n; i++) { const e = entries.get(dark[i]); drawIndexed(e, e.ib, e.count); }
+    if (all) {
+      send(casts, all);
+      if (folk) { if (peopleTex) gl.bindTexture(gl.TEXTURE_2D, peopleTex); elements(casts, 0, folk); }
+      if (all > folk) { gl.bindTexture(gl.TEXTURE_2D, heroTex); elements(casts, folk, all - folk); }
+    }
+    gl.disable(gl.BLEND);
+    gl.enable(gl.CULL_FACE); gl.depthMask(false);
+    gl.useProgram(prog);
+    return true;
+  };
+  // The upper walls once more over the finished night, only their lit glass, where they are what is seen.
+  const drawWindows = (n) => {
+    glass ??= extra(GLASS_VERT, GLASS_FRAG, ["aShade", "uVP", "uLit"]);
+    if (!glass) return;
+    useExtra(glass);
+    gl.uniform1f(glass.at[1], lit);
+    gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.depthFunc(gl.EQUAL); gl.depthMask(false);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    for (let i = 0; i < n; i++) {
+      const c = vis[i], e = entries.get(c);
+      if (e && c.upper?.length) drawIndexed(e, e.upper ??= buffer(gl.ELEMENT_ARRAY_BUFFER, c.upper, gl.STATIC_DRAW), c.upper.length);
+    }
+    gl.disable(gl.BLEND);
+    gl.depthFunc(gl.LESS); gl.depthMask(true);
+    gl.useProgram(prog);
+  };
   function draw() {
-    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n, nHero = hero.n, nGhosts = ghosts.n;
+    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n, nHero = hero.n, nGhosts = ghosts.n, nCars = casts.n;
     const written = queued || nShadows || nPeople || nHero || nGhosts;
     const early = split < 0 ? 0 : split;
-    sprites.n = shadows.n = people.n = lights.n = hero.n = ghosts.n = 0;
+    sprites.n = shadows.n = people.n = lights.n = hero.n = ghosts.n = casts.n = 0;
     const over = top < 0 ? queued : Math.max(early, top);
     split = top = -1;
     stats.drawCalls = 0; stats.tris = 0;
@@ -439,11 +602,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     for (let i = 0; i < n; i++) {
       const e = entries.get(vis[i]);
       if (!e || !e.count || (vis[i].phase !== undefined && vis[i].phase !== step)) continue;
-      gl.bindBuffer(gl.ARRAY_BUFFER, e.vb);
-      pointers();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e.ib);
-      gl.drawElements(gl.TRIANGLES, e.count, gl.UNSIGNED_SHORT, 0);
-      stats.drawCalls++; stats.tris += e.count / 3;
+      drawIndexed(e, e.ib, e.count);
     }
     if (queued) send(sprites, queued);
     // From here on the city hides what is behind it, but nothing writes depth: among themselves the queue order rules (people: far ones first).
@@ -455,6 +614,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       elements(shadows, 0, nShadows);
       gl.disable(gl.BLEND);
     }
+    const laid = drawCasts(nCars, nPeople, nHero);
     if (nPeople && peopleTex) {
       if (nGhosts) gl.depthMask(true); // they write depth, so that a ghost does not cover who stands before them
       blended(peopleTex, people, nPeople);
@@ -483,8 +643,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       elements(ghosts, 0, nGhosts);
       gl.disable(gl.BLEND);
     }
-    if (written) gl.depthMask(true); // clear() needs it
+    if (written || laid) gl.depthMask(true); // clear() needs it
     if (dim) multiply();
+    if (dim && lit > 0) drawWindows(n);
   }
 
   const onLost = (e) => { e?.preventDefault?.(); lost = true; out.available = false; forget(); };

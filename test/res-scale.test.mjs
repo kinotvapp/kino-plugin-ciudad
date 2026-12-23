@@ -45,6 +45,24 @@ test("recovers by 0.25 after 10 s of good frames, up to 1", () => {
   assert.deepEqual(feed(s, 16.7, 30000), [1]);
 });
 
+test("at the lowest scale it spares one thing more every 2 s, up to three; the scale does not change", () => {
+  const s = createScaler(), seen = [];
+  for (let t = 0; t < 30000; t += 30) { s.frame(30); if (seen.at(-1) !== `${s.scale} ${s.spare}`) seen.push(`${s.scale} ${s.spare}`); }
+  assert.deepEqual(seen, ["1 0", "0.75 0", "0.5 0", "0.5 1", "0.5 2", "0.5 3"]);
+});
+test("what was spared comes back one by one before the resolution, later each time it was too soon", () => {
+  const s = createScaler(), good = (until) => { let t = 0; while (!until() && t < 1e6) { s.frame(16.7); t += 16.7; } return t; };
+  feed(s, 30, 7000);
+  assert.deepEqual([s.scale, s.spare], [0.5, 1]);
+  const first = good(() => s.spare === 0);
+  assert.equal(s.scale, 0.5);
+  feed(s, 30, 2600);
+  assert.equal(s.spare, 1);
+  assert.ok(first > 19000 && good(() => s.spare === 0) > 1.8 * first);
+  good(() => s.scale === 1);
+  assert.deepEqual([s.scale, s.spare], [1, 0]);
+});
+
 test("a slow window resets the good streak", () => {
   const s = createScaler();
   feed(s, 30, 3000);

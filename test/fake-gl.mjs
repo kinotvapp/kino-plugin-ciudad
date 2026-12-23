@@ -10,13 +10,13 @@ const CONSTANTS = {
   LINEAR_MIPMAP_LINEAR: 9987, COLOR_BUFFER_BIT: 16384, DEPTH_BUFFER_BIT: 256,
   BLEND: 3042, SRC_ALPHA: 770, ONE_MINUS_SRC_ALPHA: 771,
   UNPACK_PREMULTIPLY_ALPHA_WEBGL: 37441,
-  ONE: 1, ZERO: 0, DST_COLOR: 774, FRAMEBUFFER: 36160, COLOR_ATTACHMENT0: 36064, FRAMEBUFFER_COMPLETE: 36053,
+  ONE: 1, ZERO: 0, LESS: 513, EQUAL: 514, DST_COLOR: 774, FRAMEBUFFER: 36160, COLOR_ATTACHMENT0: 36064, FRAMEBUFFER_COMPLETE: 36053,
   VERTEX_SHADER: 35633, FRAGMENT_SHADER: 35632, COMPILE_STATUS: 35713, LINK_STATUS: 35714,
 };
 
 const PLAIN = ["shaderSource", "compileShader", "linkProgram", "bindAttribLocation", "uniform1i", "enable", "disable", "cullFace",
   "frontFace", "clearColor", "clear", "viewport", "enableVertexAttribArray", "vertexAttribPointer", "activeTexture",
-  "texParameteri", "pixelStorei", "generateMipmap", "depthMask", "blendFunc"];
+  "texParameteri", "pixelStorei", "generateMipmap", "depthMask", "depthFunc", "blendFunc"];
 
 function fakeGL() {
   const gl = { ...CONSTANTS, calls: [], errors: [], gen: 0, lost: false, bound: {} };
@@ -47,6 +47,7 @@ function fakeGL() {
     checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
     texImage2D(...a) { rec("texImage2D", a); },
     uniformMatrix4fv(loc, tr, m) { rec("uniformMatrix4fv", [loc, tr, Array.from(m)]); if (loc.gen !== gl.gen) gl.errors.push("stale uniform"); },
+    ...Object.fromEntries(["uniform1f", "uniform4f", "uniform3fv"].map((fn) => [fn, (loc, ...a) => { rec(fn, [loc, ...a.map(copy)]); if (loc.gen !== gl.gen) gl.errors.push("stale uniform"); }])),
     drawElements(mode, count, type, off) {
       rec("drawElements", [mode, count, type, off]);
       if (gl.lost) gl.errors.push("drawElements while lost");

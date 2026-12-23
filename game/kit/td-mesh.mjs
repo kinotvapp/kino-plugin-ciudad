@@ -1,9 +1,14 @@
 // Chunked static city meshes for the top-down WebGL renderer (MIT, no dependencies).
-// Vertex = 6 floats: x, y, z, u, v, shade. Every face winds counter-clockwise around its outward normal in world
+// Vertex = 6 floats: x, y, z, u, v, shade + 8 * facing (0 flat; 1 to 4 a roof's slope to the north, east, south, west; 5 to 8 a wall):
+// the renderer lights each facing by the hour, and the shade is what is the piece's own. Every face winds counter-clockwise around its outward normal in world
 // space; lookDown mirrors the axes, so on screen camera-facing faces are clockwise (the renderer culls with frontFace CW).
 
-const ROOF = 1, SOUTH = 0.85, EAST_WEST = 0.7, NORTH = 0.55, PARAPET_IN = 0.6;
-const SLOPE_N = 0.75, SLOPE_S = 1, SLOPE_W = 0.72, SLOPE_E = 0.9, GABLE_BAND = 0.2;
+export const FACING = 8;
+/** The shade of a roof's slope that faces n, e, s or w. */
+export const SLOPES = { n: 1 + FACING, e: 1 + 2 * FACING, s: 1 + 3 * FACING, w: 1 + 4 * FACING };
+const NORTH = 1 + 5 * FACING, EAST = 1 + 6 * FACING, SOUTH = 1 + 7 * FACING, WEST = 1 + 8 * FACING;
+const ROOF = 1, EAST_WEST = 0, PARAPET_IN = 0.6, GABLE_BAND = 0.2; // EAST_WEST: whichever of the two the side runs along
+const across = (ay, by, s) => (s !== EAST_WEST ? s : ay > by ? EAST : WEST);
 const TINT_MIN = 0.9, TINT_RANGE = 0.16;
 // Roof details: [width, depth, height, props key]. The skylight may turn 90 degrees.
 const DETAILS = [[6, 6, 4, "metal"], [8, 8, 7, "tank"], [10, 6, 1, "glass"], [1, 1, 14, "dark"]];
@@ -51,7 +56,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
   for (let r0 = 0; r0 < rows; r0 += chunk) {
     for (let c0 = 0; c0 < cols; c0 += chunk) {
       const c1 = Math.min(c0 + chunk, cols), r1 = Math.min(r0 + chunk, rows);
-      const v = [], idx = [];
+      const v = [], idx = [], upper = [];
       let maxZ = 0;
       const vert = (x, y, z, u, w, s) => { v.push(x, y, z, u, w, s); };
       const quad = () => { const n = v.length / 6 - 4; idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
@@ -63,14 +68,18 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       };
       // Vertical rectangle on edge A->B from za to zb; its outward normal is up x (B - A) (A on the outside viewer's
       // right). The uv cell top (v0) sits at zb.
-      const side = (ax, ay, bx, by, za, zb, uv, s) => {
+      const side = (ax, ay, bx, by, za, zb, uv, to) => {
+        const s = across(ay, by, to);
         vert(ax, ay, za, uv.u1, uv.v1, s); vert(ax, ay, zb, uv.u1, uv.v0, s);
         vert(bx, by, zb, uv.u0, uv.v0, s); vert(bx, by, za, uv.u0, uv.v1, s);
         quad();
       };
       // Floors `from`..floors-1, one quad per floor.
       const wall = (ax, ay, bx, by, from, floors, uv, s) => {
-        for (let f = from; f < floors; f++) side(ax, ay, bx, by, f * floorH, f * floorH + floorH, uv, s);
+        for (let f = from; f < floors; f++) {
+          side(ax, ay, bx, by, f * floorH, f * floorH + floorH, uv, s);
+          if (f) upper.push(...idx.slice(-6));
+        }
       };
       const free = ({ quad: q, shade }) => { for (const [x, y, z, u, w] of q) { vert(x, y, z, u, w, shade); if (z > maxZ) maxZ = z; } quad(); };
       // Top and four sides; the bottom is never seen.
@@ -94,7 +103,8 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       };
       // Triangular end as a quad with the apex twice (side()'s order). It samples only the wall cell's top band,
       // which is plain paint above the windows.
-      const end = (ax, ay, bx, by, z, h, uv, s) => {
+      const end = (ax, ay, bx, by, z, h, uv, to) => {
+        const s = across(ay, by, to);
         const mx = (ax + bx) / 2, my = (ay + by) / 2, um = (uv.u0 + uv.u1) / 2, vb = uv.v0 + (uv.v1 - uv.v0) * GABLE_BAND;
         vert(ax, ay, z, uv.u1, vb, s); vert(mx, my, z + h, um, uv.v0, s);
         vert(mx, my, z + h, um, uv.v0, s); vert(bx, by, z, uv.u0, vb, s);
@@ -105,7 +115,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
         const mid = (b0 + b1) / 2;
         for (let p = a0; p < a1; p += tile) {
           const q = Math.min(p + tile, a1);
-          for (const [from, to, rising, s] of [[b0, mid, true, turn ? SLOPE_W : SLOPE_N], [mid, b1, false, turn ? SLOPE_E : SLOPE_S]]) {
+          for (const [from, to, rising, s] of [[b0, mid, true, turn ? SLOPES.w : SLOPES.n], [mid, b1, false, turn ? SLOPES.e : SLOPES.s]]) {
             const zAt = (t) => z + h * (rising ? (t - from) / (to - from) : (to - t) / (to - from));
             for (let t = from; t < to; t += tile) {
               const e = Math.min(t + tile, to);
@@ -219,6 +229,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       chunks.push({
         x0: bx0, y0: by0, x1: bx1, y1: by1, maxZ,
         vertices: new Float32Array(v), indices: new Uint16Array(idx), tris: idx.length / 3,
+        upper: new Uint16Array(upper), // the walls over the ground floor, whose windows light up
       });
     }
   }

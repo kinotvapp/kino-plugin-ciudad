@@ -38,6 +38,7 @@ const isCap = (v, i) => isParapet(v, i) && flatQuad(v, i);
 const only = (c0, r0, n) => (c, r) => (c === c0 && r === r0 ? n : 0);
 const checker = (c, r) => ((c * 7 + r * 3) % 5 === 0 ? 0 : 1 + ((c + r) % 8));
 const f32 = Math.fround;
+const [NORTH, EAST, SOUTH, WEST] = [5, 6, 7, 8].map((facing) => 1 + 8 * facing); // shade 1 and the way a wall faces
 
 // Axis-aligned xy rect of a quad, plus its z range.
 function box(v, i) {
@@ -95,7 +96,7 @@ test("reference 3x3 block: a 2-floor building covering a 3x3 map is 9 roofs + 24
   assert.equal(ch.tris, 90);
 });
 
-test("shades: ground 1.0, roof tinted, walls south 0.85 / east-west 0.7 / north 0.55, one wall cell per floor", () => {
+test("shades: ground 1.0, roof tinted, walls with the way they face, one wall cell per floor", () => {
   const [ch] = city(3, 3, only(1, 1, 2));
   const v = ch.vertices, seen = new Set();
   for (let i = 0; i < v.length; i += 6) {
@@ -104,17 +105,18 @@ test("shades: ground 1.0, roof tinted, walls south 0.85 / east-west 0.7 / north 
     if (isGround(v, q)) assert.equal(s, 1);
     if (isRoof(v, q)) assert.ok(s >= f32(0.9) && s <= f32(1.06), `roof tint ${s}`);
     if (!isWall(v, q)) continue;
-    seen.add(Math.round(s * 100) / 100);
-    if (Math.abs(s - 0.85) < 1e-6) assert.equal(y, 64);
-    if (Math.abs(s - 0.55) < 1e-6) assert.equal(y, 32);
-    if (Math.abs(s - 0.7) < 1e-6) assert.ok(x === 32 || x === 64);
+    seen.add(s);
+    if (s === SOUTH) assert.equal(y, 64);
+    if (s === NORTH) assert.equal(y, 32);
+    if (s === EAST) assert.equal(x, 64);
+    if (s === WEST) assert.equal(x, 32);
     // One floor per quad: its top samples the cell top (v0), its bottom v1, so the texture repeats once per floor.
     const top = Math.max(v[q + 2], v[q + 8], v[q + 14], v[q + 20]);
     assert.equal(top - Math.min(v[q + 2], v[q + 8], v[q + 14], v[q + 20]), F);
     assert.equal(w, z === top ? WALL.v0 : WALL.v1);
     assert.ok(u === WALL.u0 || u === WALL.u1);
   }
-  assert.deepEqual([...seen].sort(), [0.55, 0.7, 0.85]);
+  assert.deepEqual([...seen].sort(), [NORTH, EAST, SOUTH, WEST]);
 });
 
 test("parapet faces: outer continues the wall plane with the wall shade, cap carries the roof tint, inner 0.6; 3 high, 2 thick", () => {
@@ -132,9 +134,9 @@ test("parapet faces: outer continues the wall plane with the wall shade, cap car
     const onEdge = (b.x0 === b.x1 && (b.x0 === 32 || b.x0 === 64)) || (b.y0 === b.y1 && (b.y0 === 32 || b.y0 === 64));
     if (onEdge) outer++; else inner++;
     if (!onEdge) assert.equal(s, f32(0.6));
-    else if (b.y0 === 64 && b.y1 === 64) assert.equal(s, f32(0.85));
-    else if (b.y0 === 32 && b.y1 === 32) assert.equal(s, f32(0.55));
-    else assert.equal(s, f32(0.7));
+    else if (b.y0 === 64 && b.y1 === 64) assert.equal(s, SOUTH);
+    else if (b.y0 === 32 && b.y1 === 32) assert.equal(s, NORTH);
+    else assert.equal(s, b.x0 === 64 ? EAST : WEST);
   }
   assert.equal(outer, 4);
   assert.equal(inner, 4);
@@ -290,6 +292,12 @@ test("worst case (8-floor checkerboard) still fits Uint16 indices", () => {
   for (const i of ch.indices) assert.ok(i < ch.vertices.length / 6);
 });
 
+test("upper: the walls over the ground floor, apart, for the windows that light up", () => {
+  const [ch] = city(3, 3, only(1, 1, 3)), v = ch.vertices;
+  assert.equal(ch.upper.length, 4 * 2 * 6);
+  for (const i of ch.upper) assert.ok(isWall(v, 6 * (i - (i % 4))) && v[6 * i + 2] >= F);
+});
+
 test("visibleChunks returns exactly the chunks a rect touches, into the caller's array", () => {
   const chunks = city(64, 64, checker), out = [];
   assert.equal(visibleChunks(chunks, { x: 500, y: 500, w: 40, h: 40 }, out), 4);
@@ -363,8 +371,8 @@ test("boxes: a top and four shaded sides, no bottom, outward normals, in the chu
   assert.equal(ch.maxZ, 23);
   assert.deepEqual(collect(ch, isTop)[0], { x0: 40, y0: 40, x1: 60, y1: 50, z0: 23, z1: 23 });
   const v = ch.vertices, shades = [], cen = [50, 45, 21.5];
-  for (let i = 0; i < v.length; i += 24) if (isSide(v, i)) shades.push(Math.round(v[i + 5] * 100) / 100);
-  assert.deepEqual(shades, [0.85, 0.55, 0.7, 0.7]);
+  for (let i = 0; i < v.length; i += 24) if (isSide(v, i)) shades.push(v[i + 5]);
+  assert.deepEqual(shades, [SOUTH, NORTH, EAST, WEST]);
   let tris = 0;
   for (let t = 0; t < ch.indices.length; t += 3) {
     const [a, b, c] = [ch.indices[t] * 6, ch.indices[t + 1] * 6, ch.indices[t + 2] * 6];

@@ -1,8 +1,7 @@
 // La Candelaria: colonial houses, yard walls, the Plaza de Bolívar's buildings. Turned into the mesher's input. Pure.
+import { SLOPES } from "./kit/td-mesh.mjs";
 const OH = 4, BEAMS = 5, RISE = 12, DOME_RISE = 6;
 const WALL_H = 14, DOOR_W = 11, DOOR_H = 19, BASE_H = 8, BALCONY = 6, SIGN = 40;
-// The mesher's slope shades: a roof side is lit by the way it faces.
-const SHADE = { n: 0.75, s: 1, w: 0.72, e: 0.9 };
 
 // A convex polygon of [along, depth] points cut to the side of `at` that `sign` points to.
 const clip = (poly, at, sign) => poly.flatMap((a, i) => {
@@ -125,8 +124,8 @@ export function colonialScene(o, atlas, { tile, floorH }, { cells, boxes, decals
     const ridge = ring((x + court.x0) / 2, (y + court.y0) / 2, (x1 + court.x1) / 2, (y1 + court.y1) / 2, top + RISE);
     for (const [face, back] of [["n", "s"], ["e", "w"], ["s", "n"], ["w", "e"]]) {
       const upright = face === "e" || face === "w";
-      side(ridge[face], outer[face], upright, SHADE[face]);
-      side(ridge[face], inner[face], upright, SHADE[back]);
+      side(ridge[face], outer[face], upright, SLOPES[face]);
+      side(ridge[face], inner[face], upright, SLOPES[back]);
     }
     if (sideways) { beams(x - BEAMS, y, x - OH + 2, y1); beams(x1 + OH - 2, y, x1 + BEAMS, y1); }
     else { beams(x, y - BEAMS, x1, y - OH + 2); beams(x, y1 + OH - 2, x1, y1 + BEAMS); }
