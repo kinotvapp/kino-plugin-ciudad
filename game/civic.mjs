@@ -79,7 +79,7 @@ export function civicScene(objects, atlas, { tile, floorH }) {
       continue;
     }
     const helipad = part === "helipad", top = floors * floorH;
-    const wall = type === "school" ? atlas.houseWalls[8] : type === "market" ? atlas.houseWalls[6] : style.sign === "police" ? art.wallPolice : art.wallWhite, hotel = type === "hotel";
+    const wall = type === "school" ? atlas.school : type === "market" ? atlas.houseWalls[6] : style.sign === "police" ? art.wallPolice : art.wallWhite, hotel = type === "hotel";
     const roof = helipad ? atlas.covers.cement : type === "school" ? atlas.houseRoofs[0] : type === "market" ? atlas.houseRoofs[2] : art.roof;
     const rim = style.sign === "police" ? art.green : hotel ? atlas.colonial.ink.red : atlas.props.metal;
     each(o, (i, j) => {

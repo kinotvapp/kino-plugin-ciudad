@@ -19,9 +19,12 @@ const crosswalk = (r) => { // stripes run across the cell, worn
 };
 
 // Photographs that repeat every cell (game/sprites/roofs.png, tools/cut_ground.py): a piece a painted cell, copied over its
-// flat colours, which stay for whoever has no picture. Left to right with these sides, the order of PIECES in the tool.
-const PHOTOS = Object.fromEntries(Object.entries({ red: 120, brown: 120, ochre: 120, cobble: 120, teja: 56, court: 56, cement: 120, slab: 120, wall: 120, white: 56, zinc: 120, metal: 120 })
-  .reduce((list, [name, side]) => [...list, [name, { x: list.reduce((x, [, p]) => x + p.side, 0), side }]], []));
+// flat colours, which stay for whoever has no picture. Left to right with these sides, the order of PIECES and then WALLS in the
+// tool. The walls' glass is not opaque (alpha 204), so their cells are cleared first: nothing painted may show through.
+const PHOTOS = Object.fromEntries(Object.entries({ red: 120, brown: 120, ochre: 120, cobble: 120, teja: 56, court: 56, cement: 120, slab: 120, white: 56, zinc: 120, metal: 120, gravel: 120, felt: 120,
+  beige: 120, brick: 120, offices: 120, flats: 120, house0: 120, house1: 120, house2: 120, house3: 120, house4: 120, house5: 120, house6: 120, house7: 120,
+  clay: 120, rawCement: 120, curtain: 120, school: 120, whitewash: 56, police: 56, hospital: 56 })
+  .reduce((list, [name, side], i, all) => [...list, [name, { x: list.reduce((x, [, p]) => x + p.side, 0), side, glass: i >= all.findIndex(([n]) => n === "beige") }]], []));
 const photo = (flat, piece) => (r) => { flat(r); r(piece, 0, 0, N, N); };
 // What has no photograph yet gets a grain over its colours, so that it does not look flat beside one.
 const grain = (draw) => (r) => {
@@ -88,15 +91,15 @@ const clay = (base, light, joint) => (r) => {
   }
 };
 const ROOFS = [
-  (r) => { // gravel
+  photo((r) => { // gravel
     r("#8a8f96", 0, 0, N, N);
     tile4((ox, oy) => { for (let i = 0; i < 48; i++) r(["#7b8087", "#9ca1a8", "#6e737a"][i % 3], ox + ((i * 37) % 58), oy + ((i * 23 + (i >> 2)) % 58), 2, 2); });
-  },
-  (r) => { // tar paper: overlapping rolls every 20 px
+  }, PHOTOS.gravel),
+  photo((r) => { // tar paper: overlapping rolls every 20 px
     r("#5d5654", 0, 0, N, N);
     for (let y = 0; y < N; y += 20) { r("#48423f", 0, y, N, 2); r("#6b6461", 0, y + 2, N, 1); }
     tile4((ox, oy) => { for (let i = 0; i < 10; i++) r("#534c4a", ox + ((i * 29) % 54), oy + 5 + ((i * 7) % 12), 6, 1); });
-  },
+  }, PHOTOS.felt),
   photo(clay("#c9553f", "#de7259", "#9f3e2d"), PHOTOS.red),
   photo((r) => { // metal sheet: ribs every 12 px, a lap joint every 60 px
     r("#7b8078", 0, 0, N, N);
@@ -112,12 +115,18 @@ const wall = (base, trim, glass, count) => (r) => {
   const w = 18, gap = 14, total = count * w + (count - 1) * gap, x0 = (N - total) / 2;
   for (let i = 0; i < count; i++) { const x = x0 + i * (w + gap); r(trim, x - 2, 30, w + 4, 62); r(glass, x, 32, w, 58); r(trim, x, 60, w, 2); }
 };
-const WALLS = [wall("#c9b79c", "#9b8a70", "#4a6a85", 3), wall("#a45a48", "#7d4234", "#37495c", 4), wall("#b9bcbf", "#8a8e92", "#5b7f95", 3), wall("#d6cdb8", "#a89f8a", "#3f5568", 2)];
+const WALLS = [
+  photo(wall("#c9b79c", "#9b8a70", "#4a6a85", 3), PHOTOS.beige), photo(wall("#a45a48", "#7d4234", "#37495c", 4), PHOTOS.brick),
+  photo(wall("#b9bcbf", "#8a8e92", "#5b7f95", 3), PHOTOS.offices), photo(wall("#d6cdb8", "#a89f8a", "#3f5568", 2), PHOTOS.flats),
+];
+// The towers' curtain wall, and the school's: they take the two cells of grass nothing draws (see paintAtlas).
+const CURTAIN = photo(wall("#1d3854", "#8a929b", "#1d3854", 3), PHOTOS.curtain);
+const SCHOOL = photo(wall("#b25c44", "#e4e0d4", "#35485c", 3), PHOTOS.school);
 
 // Parapet trim, one per wall style: horizontal bands only (a light coping on top, the wall trim colour below, a
 // darker drip line at the foot), so it stretches along runs of any length and over the thin cap.
 const trim = (coping, body, foot) => (r) => { r(body, 0, 0, N, N); r(coping, 0, 0, N, 28); r(foot, 0, 28, N, 4); r(foot, 0, N - 10, N, 10); };
-const TRIMS = [trim("#bcae95", "#9b8a70", "#7f705a"), trim("#9b5645", "#7d4234", "#64352a"), trim("#aeb2b5", "#8a8e92", "#6f7377"), trim("#c6bea9", "#a89f8a", "#8a826f")];
+const TRIMS = [trim("#d8c8b0", "#b4a38d", "#8f826f"), trim("#a8684e", "#8a513d", "#6e4031"), trim("#b4b3af", "#929190", "#747371"), trim("#e4d8c8", "#bfb4a5", "#999084")];
 
 // Roof details; each atlas cell maps whole onto every face of a small box.
 const PROPS = {
@@ -231,7 +240,7 @@ const facade = (base) => (r) => {
     r("#f4f2ea", x + 4, 59, 26, 2);
   }
 };
-const HOUSE_WALLS = ["#f2c14e", "#4f9dd6", "#e8798f", "#7cbf6b", "#ee8b45", "#45b8ac", "#eee3c8", "#c9574a"].map(facade);
+const HOUSE_WALLS = ["#f2c14e", "#4f9dd6", "#e8798f", "#7cbf6b", "#ee8b45", "#45b8ac", "#eee3c8", "#c9574a"].map((colour, i) => photo(facade(colour), PHOTOS[`house${i}`]));
 const HOUSE_ROOFS = [photo(clay("#c9553f", "#de7259", "#9f3e2d"), PHOTOS.red), photo(clay("#9a6440", "#b07a52", "#754a2e"), PHOTOS.brown), photo(clay("#cf9440", "#e3ac5a", "#a5722c"), PHOTOS.ochre)];
 const HOUSE_BITS = {
   door: (r) => { r("#f4f2ea", 0, 0, N, N); r("#7a4a28", 10, 8, N - 20, N - 8); for (const y of [20, 70]) r("#63391d", 24, y, N - 48, 36); r("#e8c252", 88, 62, 10, 10); },
@@ -263,7 +272,6 @@ const BRICK = (r) => {
 const CEMENT_WALL = (r) => {
   r("#a4a29c", 0, 0, N, N);
   for (const [x, y, w, h] of [[4, 30, 10, 14], [52, 90, 20, 12], [104, 28, 12, 16]]) r("#94928c", x, y, w, h);
-  r(PHOTOS.wall, 0, 0, N, N);
   for (let y = 24; y < N; y += 24) r("#8b8983", 0, y, N, 2);
   smallWindows(r, "#e4e0d4");
   r("#6d6a66", 0, N - 8, N, 8);
@@ -341,8 +349,8 @@ const crate = (tones) => (r) => {
   for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) disc(r, tones[(i + j) % tones.length], 22 + 38 * i, 22 + 38 * j, 17);
 };
 const CIVIC_FLATS = {
-  wallPolice: (r) => { r("#f4f5f2", 0, 0, N, N); r("#1e8a46", 0, 0, N, 30); windows(r); r("#1e8a46", 0, N - 10, N, 10); },
-  wallWhite: (r) => { r("#f4f5f2", 0, 0, N, N); r("#c9ccc8", 0, 0, N, 8); windows(r); r("#9a9d99", 0, N - 10, N, 10); },
+  wallPolice: (r) => { r("#f4f5f2", 0, 0, N, N); windows(r); r(PHOTOS.police, 0, 0, N, N); r("#1e8a46", 0, 0, N, 30); r("#1e8a46", 0, N - 10, N, 10); },
+  wallWhite: (r) => { r("#f4f5f2", 0, 0, N, N); windows(r); r(PHOTOS.hospital, 0, 0, N, N); r("#c9ccc8", 0, 0, N, 8); r("#9a9d99", 0, N - 10, N, 10); },
   roof: photo((r) => { r("#eef0ec", 0, 0, N, N); for (let i = 0; i < 24; i++) r("#e2e4df", (i * 37) % (N - 4), (i * 53) % (N - 4), 4, 4); }, PHOTOS.white),
   green: (r) => r("#1e8a46", 0, 0, N, N),
   red: (r) => r("#e3262b", 0, 0, N, N),
@@ -455,7 +463,11 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
     draw((c, x, y, w, h) => {
       const box = [x0 + at(x), y0 + at(y), at(x + w) - at(x), at(y + h) - at(y)];
       if (c === ASPHALT) ctx.drawImage(ctx.canvas, GUT, GROUND_Y + GUT, TEXEL_ART, TEXEL_ART, ...box);
-      else if (typeof c === "object") { if (photos) ctx.drawImage(photos, c.x, 0, c.side, c.side, ...box); }
+      else if (typeof c === "object") {
+        if (!photos) return;
+        if (c.glass) ctx.clearRect(...box);
+        ctx.drawImage(photos, c.x, 0, c.side, c.side, ...box);
+      }
       else rect(ctx, c, ...box);
     });
     const cv = ctx.canvas, uv = { u0: x0 / width, v0: y0 / height, u1: (x0 + art) / width, v1: (y0 + art) / height };
@@ -478,7 +490,10 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
     }));
   };
   const all = (painters) => painters.map((_, i) => cell(painters, i));
-  const ground = all(GROUND), roof = all(ROOFS), wall = all(WALLS), trim = all(TRIMS);
+  // Cells 4 and 6 of the ground are the grass again, which only cell 2 has to hold: the curtain and the school walls go there.
+  const ground = all(Object.assign([...GROUND], { 4: CURTAIN, 6: SCHOOL })), roof = all(ROOFS), wall = all(WALLS), trim = all(TRIMS);
+  const [curtain, school] = [ground[4], ground[6]];
+  ground[4] = ground[6] = ground[2];
   const props = {};
   for (const k of Object.keys(PROPS)) props[k] = cell(PROPS, k);
   const crossV = cell([CROSS_V], 0); // new cells go after the old ones, so none moves
@@ -492,12 +507,12 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   const right = (draw, i, bleed) => paint(draw, size + (i % per) * CELL + GUT, Math.floor(i / per) * CELL + GUT, CELL, bleed);
   const disc = Object.fromEntries(Object.entries(DISCS).map(([k, draw], i) => [k, right(draw, i, false)]));
   const ripple = right(RIPPLE, 3, false), planks = right(PLANKS, 4), planksV = right(PLANKS_V, 5);
-  const [brick, cementWall, zinc, earthCover, stairs, cement, slab, chalk] = [BRICK, CEMENT_WALL, photo(ZINC, PHOTOS.zinc), grain(EARTH), STAIRS, CEMENT, SLAB, CHALK].map((draw, i) => right(draw, 6 + i));
+  const [brick, cementWall, zinc, earthCover, stairs, cement, slab, chalk] = [photo(BRICK, PHOTOS.clay), photo(CEMENT_WALL, PHOTOS.rawCement), photo(ZINC, PHOTOS.zinc), grain(EARTH), STAIRS, CEMENT, SLAB, CHALK].map((draw, i) => right(draw, 6 + i));
   const houseWalls = [...painted, brick, cementWall];
   // The extension's last free cells: one for the cobbles, one in quarters for the rest of La Candelaria.
   const cobble = right(photo(COBBLE, PHOTOS.cobble), 14);
   const quarter = (draw, slotNo, i) => paint(draw, size + (slotNo % per) * CELL + (i % 2) * (CELL / 2) + GUT, Math.floor(slotNo / per) * CELL + (i >> 1) * (CELL / 2) + GUT, CELL / 2);
-  const [flags, teja, whitewash, palette] = [grain(FLAGS), photo(TEJA, PHOTOS.teja), WHITEWASH, PALETTE].map((draw, i) => quarter(draw, 15, i));
+  const [flags, teja, whitewash, palette] = [grain(FLAGS), photo(TEJA, PHOTOS.teja), photo(WHITEWASH, PHOTOS.whitewash), PALETTE].map((draw, i) => quarter(draw, 15, i));
   let k = CIVIC_ROW * per;
   const civicSigns = Object.fromEntries(Object.entries(CIVIC_SIGNS).map(([key, draw]) => [key, right(draw, k++)]));
   const civicFlats = Object.fromEntries(Object.entries(CIVIC_FLATS).map(([key, draw], i) =>
@@ -551,5 +566,5 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   };
   const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, groundAt, busLane, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine, signPost };
+  return { ground, groundAt, busLane, curtain, school, roof, wall, trim, props, crossV, signs, awnings, awningsV, pump, houseWalls, houseRoofs, door, garage, fence, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, ripple, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine, signPost };
 }
