@@ -275,11 +275,11 @@ for (const seed of [7, 8]) {
 
 test("the plates of before La Candelaria are the same", () => {
   const plates = JSON.parse(readFileSync(new URL("../tools/plates.json", import.meta.url)));
-  // the towers came after that snapshot; their plates are pinned in city-map.test.mjs. So did the public buildings by the avenues
-  const { layers } = makeCity(7).tmj, at = (name, test) => new Set(layers.find((l) => l.name === name).objects.filter(test).map((o) => `${o.x},${o.y}`));
+  // the towers came after that snapshot; their plates are pinned in city-map.test.mjs. So did the public buildings by the avenues, and Fontibón
+  const { tmj: { layers }, fontibon } = makeCity(7), west = new Set([...fontibon.fresh].map((o) => `${o.x},${o.y}`)), at = (name, test) => new Set(layers.find((l) => l.name === name).objects.filter(test).map((o) => `${o.x},${o.y}`));
   const towers = at("houses", (o) => prop(o, "style") === "tower"), publics = at("doors", (o) => prop(o, "use"));
   assert.equal(towers.size, 9);
-  const old = Object.entries(plates).filter(([k]) => { const [x, y] = k.split(",").map(Number); return !within(quarter, x / 32, y / 32) && !towers.has(k) && !publics.has(k); }).sort();
+  const old = Object.entries(plates).filter(([k]) => { const [x, y] = k.split(",").map(Number); return !within(quarter, x / 32, y / 32) && !towers.has(k) && !publics.has(k) && !west.has(k); }).sort();
   assert.equal(old.length, 775);
   assert.equal(createHash("sha256").update(JSON.stringify(old)).digest("hex"), "7d9771ded2277d430171836ccecde190aab4f2c49757a81ca7f3a0ce3270ffd6");
 });

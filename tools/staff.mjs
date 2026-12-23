@@ -51,11 +51,12 @@ const BEATS = [["central", 4], ["centro", 4], ["restrepo", 1], ["sancristobal", 
 const NEW_BEATS = [["candelaria", 2], ["fontibon", 2]]; // a neighbourhood that comes brings its own (owner)
 
 // folk: id -> { spouse, age, working, shift: the one whoIs gives them as police }. previous and the result: { id: [shift, beat, partner] }.
-export function chooseOfficers(folk, previous = {}, seed = 1, zones = []) {
+// settled: who was in the register already: nobody among them changes job, so only the others are drawn.
+export function chooseOfficers(folk, previous = {}, seed = 1, zones = [], settled = new Set()) {
   const beats = [...BEATS, ...NEW_BEATS.filter(([zone]) => zones.includes(zone))];
   const out = {}, free = (id) => !out[id] && !out[folk.get(id).spouse];
   for (const [key, [shift, beat, partner]] of Object.entries(previous)) if (folk.get(+key)?.shift === shift && free(+key)) out[key] = [shift, beat, partner];
-  const drawn = [...folk].filter(([, p]) => p.working && p.age >= 21 && p.age <= 55).map(([id]) => id).sort((a, b) => hash(seed, a, 34) - hash(seed, b, 34) || a - b);
+  const drawn = [...folk].filter(([id, p]) => !settled.has(id) && p.working && p.age >= 21 && p.age <= 55).map(([id]) => id).sort((a, b) => hash(seed, a, 34) - hash(seed, b, 34) || a - b);
   for (const shift of ["day", "night"]) for (const [beat, pairs] of beats) {
     const here = () => Object.keys(out).filter((id) => out[id][0] === shift && out[id][1] === beat).map(Number);
     for (const id of drawn) {

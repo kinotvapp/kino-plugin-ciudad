@@ -252,7 +252,7 @@ export function registerMap(map, { previous = {}, seed = 1, moved = [] } = {}) {
   const places = createPlaces(map, { kinds, settled: { version: HOMES_VERSION, people } }), asked = askedOf(places, people, seed);
   const civil = new Map([...asked].map(([id, q]) => [id, whoIs(q)]));
   const sectors = sectorsOf(map, kinds, bare);
-  const officers = chooseOfficers(new Map([...civil].map(([id, w]) => [id, { spouse: w.spouse, age: w.age, working: w.job.kind === "work", shift: whoIs({ ...asked.get(id), officer: true }).job.hours }])), previous.officers, seed, sectors.map((s) => s.zone));
+  const officers = chooseOfficers(new Map([...civil].map(([id, w]) => [id, { spouse: w.spouse, age: w.age, working: w.job.kind === "work", shift: whoIs({ ...asked.get(id), officer: true }).job.hours }])), previous.officers, seed, sectors.map((s) => s.zone), new Set(Object.keys(previous.people ?? {}).map(Number)));
   const workers = [];
   for (const [id, w] of civil) {
     const { x, y } = asked.get(id).house, police = officers[id]?.[1], { key, at, place } = w.job;

@@ -180,8 +180,9 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (!turn(b, FIRST_OUT)) return;
     const { x, y } = riders.door(b, ride.on, p.x, p.y, spot);
     if (!citizens.goIn(p, x, y)) return;
-    if (r.s.what === "stop") live(r, r.s.to);
-    r.on = b;
+    const { stop } = r;
+    if (r.s.what === "stop") live(r, r.s.to); // what comes next may not be known yet
+    r.stop = stop; r.on = b;
   }
   // On the bus until it opens where they go; at the end of its way, or when it began anew, the timetable knows.
   function riding(r) {
@@ -219,7 +220,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     if (p.id !== r.id) { r.p = null; r.summoned = false; if (r.stray) forget(r); return; } // in by a door, out of view, or recycled
     r.x = p.x; r.y = p.y; r.lies = p.out > 0 ? now + p.out : 0;
     if (p.move === DOORWAY) {
-      if (r.on && p.leaving && riders.openFor(r.s.ride) !== r.on) { r.on = null; citizens.turn(p, r.stop.x, r.stop.y); } // it shut its doors
+      if (r.on && p.leaving && !r.on.doors) { r.on = null; citizens.turn(p, r.stop.x, r.stop.y); } // it shut its doors
       return;
     }
     if (r.summoned && !citizens.held(p)) { r.summoned = r.stray = false; live(r, now); return begin(r); } // let go: from here on their day is their own again

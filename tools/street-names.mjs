@@ -63,6 +63,15 @@ const plain = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase();
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const touches = (a, b, gap = 0) => a.x - gap < b.x + b.w && b.x < a.x + a.w + gap && a.y - gap < b.y + b.h && b.y < a.y + a.h + gap;
 
+// The traffic lights' heads (20 u, their shadow 4 more south-east), where main.js puts them.
+export const headsOf = (W, H, road, isCross, walk) => buildSignals(buildLanes(W, H, road), W, H, isCross).junctions.flatMap((J) => {
+  const cs = J.cells.map((k) => k.c), rs = J.cells.map((k) => k.r);
+  return J.approaches.map((a) => {
+    const h = headCorner(Math.min(...cs) * 32, Math.min(...rs) * 32, (Math.max(...cs) + 1) * 32, (Math.max(...rs) + 1) * 32, a.dir, 24, 32, walk);
+    return { x: h.x - 10, y: h.y - 10, w: 24, h: 24 };
+  });
+});
+
 export function nameCity({ width: W, height: H, ground, bld, flipped, shops, houses, props, lots, way, winding, alleyCells, chico, joins, quarter, avenues, publics, propBox }) {
   const at = (c, r) => r * W + c, inMap = (c, r) => c >= 0 && r >= 0 && c < W && r < H;
   const road = (c, r) => inMap(c, r) && !flipped.has(at(c, r)) && !bld[at(c, r)] && (ground[at(c, r)] === ASPHALT || ground[at(c, r)] === CROSSWALK);
@@ -329,14 +338,7 @@ export function nameCity({ width: W, height: H, ground, bld, flipped, shops, hou
   const cellsUnder = (b) => range(Math.floor(b.y / 32), Math.ceil((b.y + b.h) / 32)).flatMap((r) => range(Math.floor(b.x / 32), Math.ceil((b.x + b.w) / 32)).map((c) => [c, r]));
   // walls lean outward on screen, the taller the more
   const nearWall = (plate) => cellsUnder(grow(plate, 6)).some(([c, r]) => bld[at(c, r)] && hit(grow(plate, 6), { x: c * 32, y: r * 32, w: 32, h: 32 }));
-  // The traffic lights' heads (20 u, their shadow 4 more south-east), where main.js puts them.
-  const heads = buildSignals(buildLanes(W, H, road), W, H, (c, r) => ground[at(c, r)] === CROSSWALK).junctions.flatMap((J) => {
-    const cs = J.cells.map((k) => k.c), rs = J.cells.map((k) => k.r);
-    return J.approaches.map((a) => {
-      const h = headCorner(Math.min(...cs) * 32, Math.min(...rs) * 32, (Math.max(...cs) + 1) * 32, (Math.max(...rs) + 1) * 32, a.dir, 24, 32, walk);
-      return { x: h.x - 10, y: h.y - 10, w: 24, h: 24 };
-    });
-  });
+  const heads = headsOf(W, H, road, (c, r) => ground[at(c, r)] === CROSSWALK, walk);
   const signs = [], STEPS = [0, -8, 8, -14, 14, 2, 6, 10, -16, 15]; // where in its cell a sign may stand
   const stand = (cells, text, late, ok = walk) => {
     for (const [c, r] of cells) {

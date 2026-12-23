@@ -7,6 +7,7 @@ import { clear, pave, plant } from "./avenues.mjs";
 import { civic } from "./civic.mjs";
 import { candelaria, QUARTER } from "./candelaria.mjs";
 import { callesOf, CANVAS, compose } from "./layout.mjs";
+import { fontibon } from "./fontibon.mjs";
 import { barrioPark } from "./park.mjs";
 import { parked } from "./parked.mjs";
 import { sancris } from "./sancris.mjs";
@@ -1339,9 +1340,22 @@ export function makeCity(seed = 7) {
   }
   const [ring, green] = passes, grounds = [...ring.objects, ...green.objects];
   number(ring.stops); number(grounds);
-  tmj.nextobjectid = next;
   tmj.layers.push(group(tmj.nextlayerid++, "park", grounds), group(tmj.nextlayerid++, "transit", [...buses.objects, ...ring.stops]));
-  return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter, avenues: roads, towers: high.sites, late };
+  // and Fontibón, after all of it. `west` tells what was there before, as `late` does
+  const area = fontibon(seed, tmj, base.tiles, { roads }, { ...kit, gidOf: (floors, style) => 8 + style * 8 + floors }), west = { cells: new Map(), built: new Map(), gone: [], fresh: new Set(), cut: area.cut, area: area.area, junction: area.junction };
+  const here = (name) => tmj.layers.find((l) => l.name === name), join = (list, name, first) => { number(list); for (const o of list) west.fresh.add(o); if (name) here(name).objects[first ? "unshift" : "push"](...list); };
+  for (const [data, cells, was] of [[here("ground").data, area.cells, west.cells], [here("buildings").data, area.built, west.built]]) for (const [i, v] of cells) { was.set(i, data[i]); data[i] = v; }
+  here("props").objects.find((o) => o.id === area.cut.id).height = area.cut.height;
+  here("props").objects = here("props").objects.filter((o, i) => !area.gone.has(o.id) || !west.gone.push([i, o]));
+  for (const name of ["houses", "doors", "shops", "civic", "streets"]) join(area.out[name], name);
+  join(area.out.barrios, "barrios", true); // the first rect with a cell is its neighbourhood
+  const own = group(tmj.nextlayerid++, "fontibon", []), more = (list) => { join(list); own.objects.push(...list); };
+  tmj.layers.push(own);
+  more(area.out.things);
+  more(streetLamps(seed, tmj, base.tiles, area.heads, tools, area.area));
+  more(parked(seed, tmj, base.tiles, { mulberry32, object, int, str }, { ...area.area, most: 6 }));
+  tmj.nextobjectid = next;
+  return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter, avenues: roads, towers: high.sites, late, fontibon: west };
 }
 
 // "x,y" -> plate of every house and door, the content of tools/plates.json.

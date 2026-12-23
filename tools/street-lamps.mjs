@@ -16,11 +16,12 @@ const SIDES = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 const AWNING = 10;
 const STOOD = [[212, 54.9375], [288, 52.9375], [253, 55.9375], [272, 55.9375], [220, 54.9375]].map(([c, r]) => ({ c, r })); // La Candelaria's lanterns by the city's top street before it was redrawn: that street's lamps still keep their distance, so none moves
 
-export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBox, hit, propBox }) {
+// late: a rect in cells: only there, among the lamps the map has already, and by the façades of its streets for people. On a stream of its own.
+export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBox, hit, propBox }, late = null) {
   const map = loaded(tmj, tiles), kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), { cols: W, rows: H, objects } = map, raw = tmj.layers.find((l) => l.name === "ground").data;
-  const rnd = mulberry32(seed + 12000), out = [], { put } = placer(rnd, out);
+  const rnd = mulberry32(seed + (late ? 16000 : 12000)), out = [], { put } = placer(rnd, out);
   const inMap = (c, r) => c >= 0 && r >= 0 && c < W && r < H, built = (c, r) => !!map.tileAt("buildings", c, r), ground = (c, r) => (inMap(c, r) ? map.tileAt("ground", c, r)?.id : undefined);
-  const road = (c, r, ...ids) => ids.includes(ground(c, r)) && !(raw[r * W + c] & APRON) && !built(c, r), walk = (c, r) => inMap(c, r) && kinds[r * W + c] === KIND.WALK;
+  const road = (c, r, ...ids) => ids.includes(ground(c, r)) && !(raw[r * W + c] & APRON) && !built(c, r), walk = (c, r) => inMap(c, r) && kinds[r * W + c] === KIND.WALK, here = (c, r) => !late || (c >= late.x && c < late.x + late.w && r >= late.y && r < late.y + late.h);
   const zone = (c, r) => places.zoneAt(c * 32, r * 32).key, cell = (c, r) => ({ x: c * 32, y: r * 32, w: 32, h: 32 });
 
   const { art, water } = obstacles(objects, heads, { artBox, propBox }), { spawnCol, spawnRow } = map.properties;
@@ -78,7 +79,7 @@ export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBo
   const line = (old) => {
     const kerb = [], streets = new Map();
     for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
-      if (ground(c, r) !== SIDEWALK || built(c, r) || (zone(c, r) === "candelaria") !== old) continue;
+      if (ground(c, r) !== SIDEWALK || built(c, r) || (zone(c, r) === "candelaria") !== old || !here(c, r)) continue;
       for (const [side, [dx, dy]] of Object.entries(SIDES)) {
         if (!road(c + dx, r + dy, ASPHALT, CROSSWALK)) continue;
         kerb.push({ c, r, side });
@@ -109,6 +110,15 @@ export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBo
 
     fill(kerb, kerb.map((q) => spot(q.c, q.r, q.side)).filter(Boolean), WORTH.street);
   };
+  const front = (c, r) => Object.values(SIDES).some(([x, y]) => built(c + x, r + y) && walk(c - x, r - y) && walk(c - 2 * x, r - 2 * y));
+  if (late) {
+    for (const { type, x, y, properties: p } of objects) if (type === "streetlamp") lights.push({ type, c: Math.floor((x + (p.variant ? -1 : 1) * (propBox[type].w / 2 - ART[type].half)) / 32), r: Math.floor((y + propBox[type].h / 2 - 1) / 32) });
+    line(false);
+    const own = [];
+    for (let r = late.y; r < late.y + late.h; r++) for (let c = late.x; c < late.x + late.w; c++) if (walk(c, r) && zone(c, r) === "fontibon" && ground(c, r) === SIDEWALK) own.push({ c, r });
+    fill(own, own.filter((q) => front(q.c, q.r)).map((q) => spot(q.c, q.r)).filter(Boolean), WORTH.alley);
+    return out;
+  }
   lights.push(...STOOD);
   line(false);
   // San Cristóbal's stairs, alleys and little squares
@@ -118,7 +128,7 @@ export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBo
   for (const s of STOOD) lights.splice(lights.indexOf(s), 1);
   line(true); // La Candelaria last, so that its lanterns move no lamp
   // its streets for people: by the façades, where two cells or more are left beside them
-  const own = [], front = (c, r) => Object.values(SIDES).some(([x, y]) => built(c + x, r + y) && walk(c - x, r - y) && walk(c - 2 * x, r - 2 * y));
+  const own = [];
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (walk(c, r) && zone(c, r) === "candelaria" && ground(c, r) === SIDEWALK) own.push({ c, r });
   fill(own, own.filter((q) => front(q.c, q.r)).map((q) => spot(q.c, q.r)).filter(Boolean), WORTH.alley);
   return out;

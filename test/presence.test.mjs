@@ -331,6 +331,26 @@ test("a bus that is early: they get out of it there and then, though the timetab
   assert.ok(g.run(30000, () => g.presence.where(1).stage.what === "work" || g.find(1)?.x > at(118).x) >= 0);
 });
 
+test("their day changes, or is not known, while they are in the door of the bus: in all the same, or back when it shuts", () => {
+  for (const how of ["changed", "unknown"]) for (const shut of [false, true]) {
+    let known = true;
+    const l = line(), g = world({ 1: l.day(90, 1, 200) }, { riders: l.riders, w: 1400, cam: 110, known: () => known }), b = l.bus(l.ride);
+    assert.ok(g.run(60000, () => g.find(1)?.move === 0 && !g.find(1).way && !g.find(1).lost && g.presence.lives.get(1).s.what === "stop" && g.find(1).x > at(102).x) > 0);
+    b.doors = true;
+    if (how === "unknown") known = false; // the timetable has not got to it
+    assert.ok(g.run(4000, () => g.find(1).move === DOORWAY) >= 0, how);
+    if (how === "changed") g.presence.changed(1);
+    if (shut) b.doors = false;
+    g.run(2500);
+    if (!shut) { assert.ok(!g.bad.some((x) => /twice/.test(x)) && g.presence.lives.get(1)?.on == null, how); continue; } // in; what they do next, the timetable says
+    known = true;
+    const p = g.find(1);
+    assert.ok(p && Math.floor(p.y / 32) === 4 && !p.leaving, `${how}: in through closed doors`);
+    g.run(5000);
+    assert.ok(g.find(1), how);
+  }
+});
+
 test("whoever rode unseen comes out of a bus of theirs, not out of the air: held until one stands there", () => {
   const l = line(), g = world({ 1: l.day(20, -60, 5) }, { riders: l.riders, w: 700, cam: 143 }); // by the second stop, to look at
   const until = g.days[1][4].from + 5000;

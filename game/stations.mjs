@@ -8,20 +8,22 @@ const BOARD = 90, BOARD_Z = 17, BOARD_DOT = 1.8; // of a park's name: from its m
 
 /** ground(c, r): the id of the ground there: a bus lane is painted where there is no crosswalk or junction. solids: only for Kino; the glass stands on the busway's side of the edge, so the platform's own cells stay open to the people. */
 export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
-  const boxes = [], decals = [], solids = [], { red, redDark, yellow, pane, iron, stone, busway, ivory, wood } = atlas.colonial.ink;
+  const boxes = [], decals = [], solids = [], { red, redDark, yellow, pane, iron, stone, busway, ivory, wood, navy } = atlas.colonial.ink;
   const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
   const wall = (x0, y0, x1, y1, z1, top, side) => { box(x0, y0, x1, y1, 0, z1, top, side); solids.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); };
   // 56: a short name then goes where the green plates leave a gap, as the atlas has hardly any room left
   // A name as wide as the hall, letter by letter out of flat strips: the sign atlas has no room for it.
   const letters = (name, cx, cy, z, dot = DOT, ground = redDark) => {
-    const rows = [...name.toUpperCase().normalize("NFC")].map(glyph), W = rows.reduce((n, g) => n + (g ? 6 : 4), -1) * dot, y = cy - 3.5 * dot;
-    flat(cx - W / 2 - 8, y - 7, cx + W / 2 + 8, y + 7 * dot + 7, z, ivory);
-    flat(cx - W / 2 - 6, y - 5, cx + W / 2 + 6, y + 7 * dot + 5, z + 0.3, ground);
+    // An accent stands above its letter, which keeps its size: the small plates' font squeezes both into seven rows.
+    const all = [...name.toUpperCase().normalize("NFC")].map((ch) => { const [base, mark] = ch.normalize("NFD"), g = glyph(base); return g && (mark ? glyph(ch).slice(0, 2) + "0" + g : "000" + g); });
+    const W = all.reduce((n, g) => n + (g ? 6 : 4), -1) * dot, y = cy - 3.5 * dot, up = all.some((g) => g && !g.startsWith("000")) ? 3 * dot : 0;
+    flat(cx - W / 2 - 8, y - up - 7, cx + W / 2 + 8, y + 7 * dot + 7, z, ivory);
+    flat(cx - W / 2 - 6, y - up - 5, cx + W / 2 + 6, y + 7 * dot + 5, z + 0.3, ground);
     let x = cx - W / 2;
-    for (const g of rows) {
-      if (g) for (let j = 0; j < 7; j++) for (let i = 0, from = -1, bits = parseInt(g[j], 32); i <= 5; i++) {
-        if (i < 5 && bits & (16 >> i)) { if (from < 0) from = i; } else if (from >= 0) { flat(x + from * dot, y + j * dot, x + i * dot, y + (j + 1) * dot, z + 0.6, ivory); from = -1; }
+    for (const g of all) {
+      if (g) for (let j = 0; j < 10; j++) for (let i = 0, from = -1, bits = parseInt(g[j], 32); i <= 5; i++) {
+        if (i < 5 && bits & (16 >> i)) { if (from < 0) from = i; } else if (from >= 0) { flat(x + from * dot, y + (j - 3) * dot, x + i * dot, y + (j - 2) * dot, z + 0.6, ivory); from = -1; }
       }
       x += (g ? 6 : 4) * dot;
     }
@@ -41,6 +43,10 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
       const [cx, cy] = p.board.split(",").map((n) => n * tile);
       for (const u of [cx - BOARD, cx + BOARD]) box(u - 1, cy + 12, u + 1, cy + 14, 0, BOARD_Z, iron);
       letters(name || p.name, cx, cy, BOARD_Z, BOARD_DOT, wood[2]);
+    }
+    if (type === "board") { // a name in the open, on two posts, or on a roof
+      if (p.posts) for (const u of [x - p.posts, x + p.posts]) box(u - 1, y + 12, u + 1, y + 14, 0, p.z, iron);
+      letters(name, x, y, p.z, p.posts ? BOARD_DOT : DOT, { green: wood[2], red: redDark, blue: navy }[p.ink]);
     }
     // the roof of a park's kiosk, in steps, over a `booth`, which is what stops people
     if (type === "kiosk") [[-9, red], [3, ivory], [6, red], [18, yellow]].forEach(([in_, ink], i) => box(x + in_, y + in_, x + w - in_, y + h - in_, KIOSK_Z + i * 3, KIOSK_Z + i * 3 + 3, ink, redDark));

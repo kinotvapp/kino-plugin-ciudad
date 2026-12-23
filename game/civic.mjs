@@ -1,6 +1,6 @@
 // The public buildings (map layer `civic`, typed by use, one object per part) turned into mesh input. Pure, all static.
 // Their cells are meshed as walls only (`gable`): the roof is painted here, so no roof clutter covers a sign or helipad.
-const SIGN_H = 16, BEACON = 10, BEACON_H = 8, AERIAL_H = 56, POLE_H = 56, AWN_Z0 = 26, AWN_Z1 = 29;
+const SIGN_H = 16, BEACON = 10, BEACON_H = 8, ZINC_RISE = 5, GATE_W = 58, GATE_H = 34, CANOPY = 12, AERIAL_H = 56, POLE_H = 56, AWN_Z0 = 26, AWN_Z1 = 29;
 const CLOTHS = ["tienda", "corrientazo", "drogueria", "panaderia", "gasolinera"];
 // sign: art key and largest side in units; band: width of the roof's rim; margin: of the sign inside the roof. The
 // police sign may overhang a little: beside a central tower an 8 wide block leaves 96 units, and it has to reach 100.
@@ -11,6 +11,9 @@ const STYLES = {
   "health-post": { sign: "health", cap: 48, band: 4 },
   school: { sign: "school", cap: 64, band: 0 },
   market: { sign: "market", cap: 40, band: 0 },
+  // their names are on the roof in letters: `board` in stations.mjs
+  hotel: { cap: 0, band: 5 },
+  warehouse: { cap: 0, band: 0 },
 };
 
 // The largest square up to `cap` on `o` that misses the `taken` rects, as near its middle as it gets.
@@ -28,7 +31,7 @@ function spot(o, taken, cap, m = 6) {
 }
 
 export function civicScene(objects, atlas, { tile, floorH }) {
-  const cells = new Map(), floorsOf = new Map(), boxes = [], decals = [];
+  const cells = new Map(), floorsOf = new Map(), boxes = [], decals = [], gables = [];
   const mine = objects.filter((o) => Object.hasOwn(STYLES, o.type));
   const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
@@ -62,10 +65,18 @@ export function civicScene(objects, atlas, { tile, floorH }) {
     }
     if (!floors) continue;
 
+    if (type === "warehouse") { // a metal roof, and wide gates on both sides of the door
+      const wall = atlas.houseWalls[x / tile % 2 ? 8 : 9], out = front === "s" ? y + h : y - 1;
+      each(o, (i, j) => cells.set(key(i, j), { wall, trim: wall, roof: atlas.zinc, gable: true }));
+      gables.push({ x0: x, y0: y, x1: x + w, y1: y + h, z: floors * floorH, h: ZINC_RISE, ridge: o.properties.ridge, roof: atlas.zinc, wall });
+      for (const at of [x + w / 4 - 4, x + w * 3 / 4 + 4]) box(at - GATE_W / 2, out, at + GATE_W / 2, out + 1, 0, GATE_H, atlas.garage);
+      box(x + w / 2 - 8, out, x + w / 2 + 8, out + 1, 0, 20, atlas.door);
+      continue;
+    }
     const helipad = part === "helipad", top = floors * floorH;
-    const wall = type === "school" ? atlas.houseWalls[8] : type === "market" ? atlas.houseWalls[6] : style.sign === "police" ? art.wallPolice : art.wallWhite;
+    const wall = type === "school" ? atlas.houseWalls[8] : type === "market" ? atlas.houseWalls[6] : style.sign === "police" ? art.wallPolice : art.wallWhite, hotel = type === "hotel";
     const roof = helipad ? atlas.covers.cement : type === "school" ? atlas.houseRoofs[0] : type === "market" ? atlas.houseRoofs[2] : art.roof;
-    const rim = style.sign === "police" ? art.green : atlas.props.metal;
+    const rim = style.sign === "police" ? art.green : hotel ? atlas.colonial.ink.red : atlas.props.metal;
     each(o, (i, j) => {
       const k = key(i, j);
       if (floorsOf.get(k) !== floors) return; // a taller part owns this cell
@@ -96,7 +107,8 @@ export function civicScene(objects, atlas, { tile, floorH }) {
     if (part === "main") {
       const dy = front === "s" ? y + h : y - 1;
       box(x + w / 2 - 8, dy, x + w / 2 + 8, dy + 1, 0, 20, atlas.door);
+      if (hotel) box(x + w / 2 - 40, front === "s" ? dy : dy - CANOPY, x + w / 2 + 40, front === "s" ? dy + CANOPY : dy, 8, 11, atlas.colonial.ink.red); // as low as a shop's awning
     }
   }
-  return { cells, boxes, decals };
+  return { cells, boxes, decals, gables };
 }

@@ -22,10 +22,10 @@ while (queue.length) {
 const reached = ({ x, y }) => seen[Math.floor(y / 32) * map.cols + Math.floor(x / 32)] === 1;
 
 // The new neighbours of the streets that opened: only added.
-const added = Object.fromEntries([...before.newcomers, ...before.later].map((id) => [id, 1])); // later: those of the bigger San Cristóbal
+const added = Object.fromEntries([...before.newcomers, ...before.later].map((id) => [id, 1])); // later: those of the bigger San Cristóbal and of Fontibón
 
 test("nothing changed but the homes of who lived there and the posts in it", () => {
-  const old = (o) => without(o, added), rest = [without(old(now.people), before.residents), now.officers, old(now.tenure), without(without(old(now.posts), before.posts), Object.fromEntries(before.laterPosts.map((id) => [id, 1])))]; // laterPosts: who had none and got one in a new park
+  const old = (o) => without(o, added), rest = [without(old(now.people), before.residents), old(now.officers), old(now.tenure), without(without(old(now.posts), before.posts), Object.fromEntries(before.laterPosts.map((id) => [id, 1])))]; // laterPosts: who had none and got one in a new park or shop
   assert.equal(createHash("sha256").update(JSON.stringify(rest)).digest("hex"), before.rest);
 });
 
