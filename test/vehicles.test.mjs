@@ -383,12 +383,13 @@ test("kino.png: 2048x1024 for mipmaps, 16 cells a direction, his edges soft", ()
   const full = [];
   for (let dir = 0; dir < 5; dir++) for (let col = 0; col < 16; col++) full.push([col, dir]);
   for (let view = 0; view < 5; view++) for (let step = 0; step < 8; step++) full.push(runCell(view, step));
+  for (let view = 0; view < 5; view++) full.push([8 + view, 7]); // the knee up of his kick
   for (const [col, row] of full) {
     const c = measure(row, col);
     assert.ok(c.bottom > 0, `row ${row} column ${col} is empty`);
     assert.ok(c.left >= 2 && c.right <= 126 && c.top >= 2 && c.bottom <= 126, `row ${row} column ${col} touches a border`);
   }
-  for (let col = 8; col < 16; col++) assert.equal(measure(7, col).bottom, 0, `row 7 column ${col} is to be empty`);
+  for (let col = 13; col < 16; col++) assert.equal(measure(7, col).bottom, 0, `row 7 column ${col} is to be empty`);
 });
 
 test("Kino is the same size whichever way he looks, and his head neither jumps as he steps nor as he stops", () => {
@@ -418,10 +419,22 @@ test("Kino runs at the size he walks, his head steady and as high", () => {
 // Middle of his trunk: between the middle of his hair and that of his shirt.
 const trunk = (dir, col) => (partOf(dir, col, 85).middle + partOf(dir, col, 170).middle) / 2;
 
+// 0.28 units a px of a cell (32 x 1.12 units in 128): with the throw of fight.mjs, 2 units, the fist and the foot then meet the
+// chest of whoever stands 14 away, which begins some 14 from his middle, and do not go through it.
+test("from the side his fist and his foot reach 14 units from the middle of the cell", () => {
+  for (const [what, row, col] of [["fist", 2, PUNCH], ["foot", 2, 11]]) {
+    const reach = (measure(row, col).right - 64) * 0.28;
+    assert.ok(reach >= 13 && reach <= 14.5, `${what}: ${reach}`);
+  }
+});
+
 test("Kino stays where he is as he raises his guard and punches", () => {
   for (let dir = 0; dir < 5; dir++) {
     const idle = trunk(dir, IDLE);
-    for (const col of [GUARD, PUNCH]) assert.ok(Math.abs(trunk(dir, col) - idle) <= 3, `dir ${dir} column ${col}: ${trunk(dir, col)}, standing ${idle}`);
+    assert.ok(Math.abs(trunk(dir, GUARD) - idle) <= 3, `dir ${dir} on guard: ${trunk(dir, GUARD)}, standing ${idle}`);
+    // He leans into a punch and draws back from it, no more.
+    for (const col of [14, 15, PUNCH]) assert.ok(Math.abs(trunk(dir, col) - idle) <= 8, `dir ${dir} column ${col}: ${trunk(dir, col)}, standing ${idle}`);
+    for (const col of [14, 15, PUNCH]) assert.ok(Math.abs(measure(dir, col).bottom - measure(dir, GUARD).bottom) <= 3, `dir ${dir} column ${col}: his feet move`);
     for (const col of FIGHT.slice(0, 4)) {
       const { bottom } = measure(dir, col);
       assert.ok(bottom >= 96 && bottom <= 126, `dir ${dir} column ${col}: lowest at ${bottom}`);

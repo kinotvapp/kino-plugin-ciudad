@@ -162,8 +162,8 @@
     },
     {
       "path": "game/fight.mjs",
-      "bytes": 25156,
-      "sha256": "5cd1d1134c0f21f4297744810a719a84eee775967ab8b4c592f6bb9c97eface8"
+      "bytes": 26072,
+      "sha256": "1205739301b6c2a4e347e35b85b5e6181a4e2c4a842e0f22e6843e3ea147bb81"
     },
     {
       "path": "game/films.mjs",
@@ -332,8 +332,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 94317,
-      "sha256": "1b95a0d8ad52af5899cd14f1674dbd53def0fb54c24dc0d6a82e388fd3896bdd"
+      "bytes": 94275,
+      "sha256": "88059f5e58c46166cbc65efb75fa563cc58d7893b982ea449fa5fb6d697791c2"
     },
     {
       "path": "game/memory.mjs",
@@ -557,8 +557,8 @@
     },
     {
       "path": "game/sprites/kino-dye.webp",
-      "bytes": 234100,
-      "sha256": "705ec076fb9730fdcef55e8c997a28e75dc5913e869b77ff6335f0590e0cb96e"
+      "bytes": 250708,
+      "sha256": "92de3a798f513ee52ca6be137bfdb7bbf4cae8fdc69b955cb741a68e25fe2654"
     },
     {
       "path": "game/sprites/kino-moto-dye.webp",
@@ -567,8 +567,8 @@
     },
     {
       "path": "game/sprites/kino.webp",
-      "bytes": 500404,
-      "sha256": "79ce5d8127bca7138792bb57a1cc60359e91c3271dce0cf34cee2d64aa65b7e2"
+      "bytes": 545412,
+      "sha256": "dfa26f21f402c9c345e00136f6569ec198089aa587dc9bf8f447864e787f2b76"
     },
     {
       "path": "game/sprites/people-dye.webp",
@@ -702,8 +702,8 @@
     },
     {
       "path": "game/walker.mjs",
-      "bytes": 3820,
-      "sha256": "34e7ba74e6356cb3ba914d57f740e47b46f37e257f20538a142fc1ee3226c896"
+      "bytes": 4078,
+      "sha256": "df3291f5052e772e74f8e2bf05acc08aeeec76832bddbeb58591103146ddc4df"
     },
     {
       "path": "game/wardrobe.mjs",

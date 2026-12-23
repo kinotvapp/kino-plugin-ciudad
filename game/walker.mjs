@@ -4,28 +4,30 @@ export const DIRS = ["s", "se", "e", "ne", "n", "no", "o", "so"];
 // Screen y down: (0,1) -> 0 "s", (1,0) -> 2 "e", (0,-1) -> 4 "n".
 export const dirIndex = (dx, dy) => (Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) + 8) % 8;
 
-// Standing he breathes (kino.png: half a breath, a whole one, half, none) and his weight goes from one leg to the other, never
-// twice the same: waves whose periods share no multiple. Into out: { frame: his cell, sway: how far aside his head is, of his
-// height }. It begins softly.
-const BREATH = [[0, 1100], [14, 350], [15, 900], [14, 350]], BREATH_MS = BREATH.reduce((n, [, ms]) => n + ms, 0);
+// Standing he breathes and his weight goes from one leg to the other, never twice the same: waves whose periods share no
+// multiple. Into out: { chest: how full his chest is, 0 to 1 (main.js draws him that much taller), sway: how far aside his head
+// is, of his height }. It begins softly.
+const BREATH_MS = 2700, IN_AT = 900, FULL_AT = 1600, OUT_AT = 2100; // empty, in, full, out
+const smooth = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
 export function restOf(still, out) {
   const t = still / 1000;
   out.sway = Math.min(1, still / 900) * (0.006 * Math.sin(t * 1.05) + 0.003 * Math.sin(t * 0.43 + 1));
-  let left = still % BREATH_MS, k = 0;
-  while (left >= BREATH[k][1]) left -= BREATH[k++][1];
-  out.frame = BREATH[k][0];
+  const at = still % BREATH_MS;
+  out.chest = smooth((at - IN_AT) / (FULL_AT - IN_AT)) - smooth((at - OUT_AT) / (BREATH_MS - OUT_AT));
   return out;
 }
 
-// His cell of kino.png (tools/cut_kino.py) for direction dir, column (standing, steps 1-8, the fight's, breathing) and whether
+// His cell of kino.png (tools/cut_kino.py) for direction dir, column (standing, steps 1-8, the fight's, or KNEE) and whether
 // he runs. Rows 0-4: s, se, e, ne, n; the three of the west are those of the east mirrored. From row RUN_ROW on, the run cells,
-// eight a view one after the other; only a step has one. Into out: { col, row, mirror }.
-const RUN_ROW = 5, COLS = 16;
+// eight a view one after the other; only a step has one. After them, the knee up of his kick, one a view: column KNEE. Into out: { col, row, mirror }.
+export const KNEE = 16;
+const RUN_ROW = 5, COLS = 16, RUN_CELLS = 40;
 export function kinoCell(dir, column, running, out) {
   const view = dir > 4 ? 8 - dir : dir;
   out.mirror = dir > 4;
-  if (running && column >= 1 && column <= 8) {
-    const n = view * 8 + column - 1;
+  const step = running && column >= 1 && column <= 8;
+  if (step || column === KNEE) {
+    const n = step ? view * 8 + column - 1 : RUN_CELLS + view;
     out.col = n % COLS; out.row = RUN_ROW + Math.floor(n / COLS);
   } else { out.col = column; out.row = view; }
   return out;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DIRS, dirIndex, createWalker, restOf, kinoCell, RAMP_MS } from "../game/walker.mjs";
+import { DIRS, dirIndex, createWalker, restOf, kinoCell, KNEE, RAMP_MS } from "../game/walker.mjs";
 
 test("dirIndex covers the 8 unit directions", () => {
   const v = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
@@ -80,16 +80,18 @@ test("chased he runs at once and keeps running through turns; a weak push still 
 
 test("standing he breathes and sways: softly from rest, by little, smoothly, and it ends as he walks", () => {
   const w = createWalker(), out = {}, at = (ms) => ({ ...restOf(ms, out) }), seen = [];
-  assert.deepEqual([Math.abs(at(0).sway), at(0).frame], [0, 0]);
+  assert.deepEqual([Math.abs(at(0).sway), at(0).chest], [0, 0]);
   let last = at(0), most = 0;
   for (let ms = 16; ms < 60000; ms += 16) {
     const r = at(ms);
     assert.ok(Math.abs(r.sway - last.sway) < 0.0006 && Math.abs(r.sway) <= 0.02, `${ms}`);
-    if (r.frame !== last.frame) seen.push(r.frame);
+    assert.ok(r.chest >= 0 && r.chest <= 1 && Math.abs(r.chest - last.chest) < 0.05, `${ms}: ${r.chest}`);
     most = Math.max(most, Math.abs(r.sway)); last = r;
   }
   assert.ok(most > 0.006 && most < 0.01, "it shows, and does not bend him");
-  assert.deepEqual(seen.slice(0, 5), [14, 15, 14, 0, 14]);
+  // One breath in 2700 ms: empty, in, full, out.
+  assert.deepEqual([500, 1850, 3200, 4550].map((ms) => at(ms).chest), [0, 1, 0, 1]);
+  assert.ok(at(1250).chest > 0 && at(1250).chest < 1 && at(2400).chest > 0 && at(2400).chest < 1);
   w.update(0, 0, 0, 500); assert.equal(w.update(0, 0, 0, 500).still, 1000);
   assert.equal(w.update(1, 0, 1, 16).still, 0);
 });
@@ -168,4 +170,6 @@ test("his cell: rows 0-4 a view each, west mirrored; running, the 40 cells from 
   assert.deepEqual(of(4, 8, true), [7, 7, false]);
   assert.deepEqual(of(6, 3, true), [2, 6, true]);
   for (const column of [0, 9, 13, 14, 15]) assert.deepEqual(of(2, column, true), [column, 2, false], "no run cell but of a step");
+  // The knee up is after the run cells, one a view.
+  for (let d = 0; d < 8; d++) assert.deepEqual(of(d, KNEE, false), [8 + Math.min(d, 8 - d), 7, d > 4]);
 });

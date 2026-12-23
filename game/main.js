@@ -49,7 +49,7 @@ import { createDriving, topOf } from "./driving.mjs";
 import { engineOf } from "./engine-sound.mjs";
 import { createStanding, fades } from "./standing.mjs";
 import { createTaking } from "./taking.mjs";
-import { createFight } from "./fight.mjs";
+import { blowColumn, createFight } from "./fight.mjs";
 import { MOST as FIGHT_BUBBLES, PHRASES, createFightTalk } from "./fight-talk.mjs";
 import { createBubbles } from "./bubbles.mjs";
 import { PHRASES as CRIES, createHawkers } from "./hawkers.mjs";
@@ -130,10 +130,9 @@ const CONTACT = 0.7; // how much of the soft shadow under their feet is left by 
 // Kino's drawing (tools/cut_kino.py): HERO_SCALE times as large as KINO_SIZE, HERO_FEET the row of his cell under his soles (its
 // FEET), which are drawn HERO_GROUND of KINO_SIZE below where he is.
 const HERO_SCALE = 1.12, HERO_FEET = 113, HERO_GROUND = 0.4375;
+const BREATHES = 0.012; // how much taller he stands with his chest full
 const FAST = 180; // u/s
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
-// Kino's fight columns in sprites/kino.webp (tools/cut_kino.py), by pose, after standing and the 8 steps: guard, punch, kick, hurt, down.
-const FIGHT_COL = { [POSE.GUARD]: 9, [POSE.PUNCH]: 10, [POSE.KICK]: 11, [POSE.HURT]: 12, [POSE.DOWN]: 13 };
 // How who speaks takes their place (voice.mjs), and the mood their voice has for the one on their card.
 const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur", loud: 0.5 }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
 const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" };
@@ -212,7 +211,7 @@ const play = (() => {
   // Hits: knockback velocity decays to zero over KNOCK_MS; the shake offsets the camera, not Kino.
   const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
   let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, face = null;
-  const sounds = createSoundEvents({ tile: TILE }), rest = { frame: 0, sway: 0 }, heroCell = { col: 0, row: 0, mirror: false }, dust = createDust();
+  const sounds = createSoundEvents({ tile: TILE }), rest = { chest: 0, sway: 0 }, heroCell = { col: 0, row: 0, mirror: false }, dust = createDust();
   // His colours: tailor.wear({ hair, top, legs }), tailor.preview(ctx, x, y, h, colours).
   const tailor = createTailor({ gl, hero: assets.images.kino, sheet: assets.images.sheet, rider: VEHICLES.find((v) => v.id === "motorbike").kino, report,
     changed: (own) => {
@@ -1077,12 +1076,14 @@ const play = (() => {
     const jab = fight.jab; // only his drawing: what hides him is asked where he stands
     // In a fight he neither breathes nor sways, between blows either.
     const calm = pose === POSE.NONE && !city.dip.sinking && !fight.foe && !fight.busy;
-    const { frame, sway } = restOf(calm ? state.still : 0, rest);
+    const { chest, sway } = restOf(calm ? state.still : 0, rest);
     const lies = pose === POSE.DOWN || city.dip.sinking;
-    kinoCell(dir, pose === POSE.NONE ? state.frame || frame : FIGHT_COL[pose], pose === POSE.NONE && !lies && state.strides, heroCell);
-    const large = size * HERO_SCALE, drop = size * HERO_GROUND - large * (HERO_FEET / 128 - 0.5); // the picture's middle below his
-    gl.hero(x + DX[dir] * jab, y + DY[dir] * jab + drop, 12, large, large, heroCell.col, heroCell.row, shade,
-      city.under(x, y, size) ? y + drop - large / 2 : city.behind(x, y, cam.x + shake.offsetX, cam.y + shake.offsetY - lift, camZ), lies, sway, heroCell.mirror);
+    kinoCell(dir, pose === POSE.NONE ? state.frame : blowColumn(pose, fight.blowMs), pose === POSE.NONE && !lies && state.strides, heroCell);
+    // Breathing in he is a little taller, his feet where they are.
+    const large = size * HERO_SCALE, tall = large * (1 + BREATHES * chest);
+    const drop = size * HERO_GROUND - tall * (HERO_FEET / 128 - 0.5); // the picture's middle below his
+    gl.hero(x + DX[dir] * jab, y + DY[dir] * jab + drop, 12, large, tall, heroCell.col, heroCell.row, shade,
+      city.under(x, y, size) ? y + drop - tall / 2 : city.behind(x, y, cam.x + shake.offsetX, cam.y + shake.offsetY - lift, camZ), lies, sway, heroCell.mirror);
   }
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.
   // cell: its drawing, if it is to be another (Kino on the motorbike).
