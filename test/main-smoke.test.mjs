@@ -2052,7 +2052,8 @@ test("leaving a fight he runs at once: his foe comes after him with no guard up"
   ({ city, health, stick, clock, memory, card } = await open());
   ({ me, citizens } = city);
   here();
-  const p = faceOff(-20, 0), { fight } = city;
+  const q = faceOff(-20, 0), p = braves()[0], { fight } = city; // the timid never take him on
+  if (p !== q) { citizens.hold(p); [p.x, p.y, q.x, q.y] = [q.x, q.y, p.x, p.y]; }
   assert.ok(fight.provoke(p));
   step(5);
   assert.deepEqual([fight.foe === p, p.pose, fight.pursued], [true, POSE.GUARD, false]);
