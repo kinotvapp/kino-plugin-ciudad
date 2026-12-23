@@ -1,6 +1,7 @@
 """Compose game/sprites/props.png (yard and street props with their colour variants) and game/props.mjs.
 
-Reads tools/props/*-sheet.png, tools/cars/{vehicles,effects}-sheet.png (owner art) and tools/props/cartoon-palettes.png.
+Reads tools/props/*-sheet.png and tools/cars/{vehicles,effects}-sheet.png (owner art, all photographs: they keep their
+own colours, and each figure is cut by its outline).
 Usage: python tools/cut_props.py [--check]
 """
 import functools
@@ -17,35 +18,22 @@ PROPS_MJS = ROOT / "game" / "props.mjs"
 W, H, CELL, COLS = 1024, 1024, 128, 8
 QUARTER, GUTTERS = CELL // 2, 8
 GROUND_Y = 768  # from here down the first half stays empty: the ground textures go there in the city's atlas
-SPECK = 6  # px: a photograph's smaller loose pieces are dust
+SPECK = 6  # px: smaller loose pieces are dust
 SMALL = 35  # world units: up to here a quarter of a cell is as sharp as a tree in a whole one
 def art_sheet(name, cols, rows, folder="props"):
     return ROOT / "tools" / folder / f"{name}-sheet.png", cols, rows
 
 
-# drawings, painted with a palette
-SHEETS = {"street": art_sheet("street", 3, 2), "garden": art_sheet("garden", 4, 2),
-          "ladera": art_sheet("ladera", 4, 2), "transit": art_sheet("transit", 3, 2), "colonial": art_sheet("colonial", 4, 2),
-          "airport": art_sheet("airport", 3, 2)}
-# photographs: they keep their own colours, and each figure is cut by its outline
-PHOTOS = {"yard": art_sheet("yard", 4, 2), "plaza": art_sheet("plaza", 5, 2), "stalls": art_sheet("stalls", 4, 2), "shrubs": art_sheet("shrubs", 4, 3),
+SHEETS = {"yard": art_sheet("yard", 4, 2), "plaza": art_sheet("plaza", 5, 2), "stalls": art_sheet("stalls", 4, 2), "shrubs": art_sheet("shrubs", 4, 3),
           "lamps": art_sheet("lamps", 3, 2), "cats": art_sheet("cat", 4, 3), "dogs": art_sheet("dog", 4, 3),
+          "street": art_sheet("street", 3, 2), "garden": art_sheet("garden", 4, 2), "bridge": art_sheet("bridge", 1, 1),
+          "ducks": art_sheet("ducks", 3, 1), "ladera": art_sheet("ladera", 4, 2), "pole-hen": art_sheet("pole-hen", 3, 1),
+          "transit": art_sheet("transit", 3, 2), "colonial": art_sheet("colonial", 4, 2), "airport": art_sheet("airport", 3, 2),
           "effects": art_sheet("effects", 4, 2, "cars")}
-# the drawings' colours as first published, one row each: what else is on the sheet never repaints them
-PALETTES = ROOT / "tools" / "props" / "cartoon-palettes.png"
-PALETTE_ROWS = ("", "ladera", "transit", "colonial", "airport")  # "" is everybody else's
 # these take a 2x2 block of cells
 BIG = {"airliner", "airliner-mid"}
-# the sofa starts left of its grid cell: move that edge into the gap after the stew, {(sheet, row, column): x}
-EDGES = {("ladera", 1, 2): 846}
-# drawings that cross their grid cell, cut by outline instead: {(sheet, row, column): (left, top, right, bottom)}
-BOXES = {("transit", 0, 0): (36, 116, 629, 453), ("transit", 0, 1): (706, 50, 961, 489), ("transit", 0, 2): (1170, 58, 1425, 489),
-         ("transit", 1, 0): (30, 558, 549, 977), ("transit", 1, 1): (586, 562, 1005, 973), ("transit", 1, 2): (1062, 546, 1511, 989),
-         ("airport", 0, 0): (12, 40, 421, 545), ("airport", 0, 1): (464, 84, 793, 493), ("airport", 0, 2): (872, 144, 1221, 469),
-         ("airport", 1, 0): (100, 656, 333, 1217), ("airport", 1, 1): (536, 636, 717, 1221), ("airport", 1, 2): (924, 652, 1165, 1213)}
-
 # A recolour is a list of rules (hue from, hue to, new hue, saturation factor, value factor). Only saturated, lit pixels
-# match, so outlines, whites and greys survive; scaling S and V keeps the painted shading.
+# match, so whites and greys survive; scaling S and V keeps the painted shading.
 MIN_S, MIN_V = 0.30, 0.15
 LEAF = (65, 170)
 PINK = (310, 355)
@@ -54,10 +42,7 @@ BLUE = (185, 250)
 # white plastic is the one thing with no hue: rule selected by low saturation instead
 WHITE_TO_RED = "white-to-red"
 # ("grey", value from, value to, hue, saturation, value factor): stone and fur have no hue either
-ORANGE_BROWN, YELLOW = (10, 50), (38, 68)
-# the duck's body and its shading, above the orange bill
 YELLOW = (38, 68)
-PLUMAGE = (34, 65)
 CROWN = (62, 170)  # the leaves of a photograph, short of its olive trunk
 # ("ramp", darkest, lightest): a coat by the fur's lightness; the red and blue collars stay
 CREAM, BROWN = ("ramp", (96, 78, 58), (255, 246, 226)), ("ramp", (22, 12, 8), (170, 116, 80))
@@ -72,9 +57,13 @@ MIRRORED = {"streetlamp"}
 # the map was laid out with this many of their variants: the rest go last on the sheet
 MAP_VARIANTS = {"bush": 4, "fountain": 1}
 # where the post of a lamp stands across its box, as it did: the map and its solid count on it
-POSTS = {"lamp": 0.795, "streetlamp": 0.795}
+POSTS = {"lamp": 0.795, "streetlamp": 0.795, "pole": 0.455}
+# a utility pole is tall: its height with the box, kept narrow so that the post stays over its solid
+TALL = {"pole": 68}
+# the bridge is too long for its place: the planks between these two gaps between planks are left out (px of its sheet's art)
+BRIDGE_CUT = (273, 949)
 # a net is mostly holes: kept from less cover, or its threads vanish
-THIN = {"goal": 0.2, "goal-back": 0.2}
+THIN = {"goal": 0.2, "goal-back": 0.2, "pole": 0.25, "swing": 0.3, "bike": 0.35, "grill": 0.35}
 CAR_IDS = ("sedan-red", "sedan-blue", "sedan-silver", "taxi", "suv-black")
 CAR_BOXES = {v[0]: v[2:6] for v in VEHICLES}
 # the police bike is the red one with a white tank and green ends
@@ -96,10 +85,10 @@ TABLE = [
     ("doghouse", "yard", 2, 1, (22, 25.64), "rise", "full", [[], [(*RED, 215, 1.0, 0.95)], [(*RED, 128, 0.95, 0.75)]]),
     # table top only: the chairs can be brushed past
     ("table", "yard", 3, 1, (34, 34.28), "rise", ("part", 0.26, 0.25, 0.74, 0.70), [[], [WHITE_TO_RED]]),
-    ("bin", "street", 0, 0, 14, "w", "full", [[], [(*LEAF, 212, 1.05, 1.1)]]),
-    ("bench", "street", 1, 0, 30, "w", "full", [[]]),
+    ("bin", "street", 0, 0, (14, 16.8), "rise", "full", [[], [("soft", 80, 200, 212, 1.05, 1.35)]]),
+    ("bench", "street", 1, 0, (30, 18.5), "rise", "full", [[]]),
     ("bike", "street", 2, 0, 20, "h", None, [[], [(*RED, 215, 1.0, 1.0)], [(*RED, 128, 0.95, 0.8)]]),
-    ("slide", "street", 0, 1, 48, "h", "full", [[]]),
+    ("slide", "street", 0, 1, (23.6, 48), None, "full", [[]]),
     ("swing", "street", 1, 1, 50, "w", None, [[]]),
     ("goal", "lamps", 0, 0, 56, "w", None, [[]]),
     # basin only: the jet above it can be walked behind
@@ -125,52 +114,51 @@ TABLE = [
     # one variant per car of the traffic sheet, not recolours
     ("car", "cars", 0, 0, (25.6, 48), None, "full", [[] for _ in CAR_IDS]),
     # the garden ids go to a second half of the sheet, so the ones above keep their place
-    ("pine", "garden", 0, 0, 50, "w", ("trunk", 8, 7), [[], [(*LEAF, 150, 1.0, 1.3)]]),
-    ("palm", "garden", 1, 0, 52, "w", ("trunk", 9, 7), [[]]),
-    ("mailbox", "garden", 2, 0, 14, "w", ("trunk", 4, 4), [[], [(*RED, 215, 1.0, 1.0)], [(*RED, 128, 0.95, 0.75)]]),
-    ("grill", "garden", 3, 0, 18, "w", ("part", 0, 0.5, 1, 1), [[]]),
-    ("pool", "garden", 0, 1, 92, "w", "full", [[]]),
-    ("bridge", "garden", 1, 1, 96, "w", None, [[]]),
-    ("duck", "garden", 2, 1, 13, "w", None, [[], [(*PLUMAGE, 45, 0.08, 1.0)], [(*PLUMAGE, 24, 0.85, 0.62)]]),
-    ("rock", "garden", 3, 1, 30, "w", ("part", 0, 1 / 3, 1, 1), [[], [("grey", 0.2, 1.01, 32, 0.22, 1.0)]]),
-    # the post stands left of centre, beside the lamp arm
-    ("pole", "ladera", 0, 0, 30, "w", ("part", 0.37, 0.87, 0.54, 1), [[]]),
-    ("tyres", "ladera", 1, 0, 16, "w", ("part", 0, 0.5, 1, 1), [[]]),
+    ("pine", "garden", 0, 0, (50, 63.82), "rise", ("trunk", 8, 7), [[], [("soft", 50, 180, 150, 1.0, 1.3)]]),
+    ("palm", "garden", 1, 0, (52, 53.8), "rise", ("trunk", 9, 7), [[]]),
+    ("mailbox", "garden", 2, 0, (14, 17.88), "rise", ("trunk", 4, 4), [[], [(*RED, 215, 1.0, 1.0)], [(*RED, 128, 0.95, 0.75)]]),
+    ("grill", "garden", 3, 0, (18, 20.18), "rise", ("part", 0, 0.5, 1, 1), [[]]),
+    ("pool", "garden", 0, 1, (92, 63.64), None, "full", [[]]),
+    ("bridge", "bridge", 0, 0, (96, 60.8), None, None, [[]]),
+    ("duck", "ducks", 0, 0, 13, "w", None, [[], [], []]),
+    ("rock", "garden", 3, 1, (30, 26), "rise", ("part", 0, 1 / 3, 1, 1), [[], [("grey", 0.2, 1.01, 28, 0.36, 0.92)]]),
+    # the lamp arm reaches right of the post
+    ("pole", "pole-hen", 0, 0, (30, 39.14), "rise", ("part", 0.37, 0.87, 0.54, 1), [[]]),
+    ("tyres", "ladera", 1, 0, (16, 18.82), "rise", ("part", 0, 0.5, 1, 1), [[]]),
     ("dish", "ladera", 2, 0, 16, "w", None, [[]]),
-    # the chicks are saturated, so only the white hen changes
-    ("hen", "ladera", 3, 0, 15, "w", None, [[], [("grey", 0.3, 1.01, 24, 0.72, 0.68)], [("grey", 0.3, 1.01, 240, 0.12, 0.36)]]),
-    ("recycler", "ladera", 0, 1, 32, "w", ("part", 0, 0.5, 0.8, 1), [[]]),
-    ("stew", "ladera", 1, 1, 22, "w", ("part", 0, 0.5, 1, 1), [[]]),
-    ("sofa", "ladera", 2, 1, 30, "w", ("part", 0, 1 / 3, 1, 1), [[], [(*RED, 135, 0.8, 0.95)], [(*RED, 215, 0.85, 1.05)]]),
-    ("basin", "ladera", 3, 1, 28, "w", ("part", 0, 1 / 3, 1, 1), [[]]),
+    # variants are drawings of their own: see hen_families
+    ("hen", "ladera", 3, 0, 15, "w", None, [[], [], []]),
+    ("recycler", "ladera", 0, 1, (32, 26.66), "rise", ("part", 0, 0.5, 0.8, 1), [[]]),
+    ("stew", "ladera", 1, 1, (22, 24.9), "rise", ("part", 0, 0.5, 1, 1), [[]]),
+    ("sofa", "ladera", 2, 1, (30, 20.24), "rise", ("part", 0, 1 / 3, 1, 1), [[], [(*RED, 135, 0.8, 0.95)], [(*RED, 215, 0.85, 1.05)]]),
+    ("basin", "ladera", 3, 1, (28, 21.46), "rise", ("part", 0, 1 / 3, 1, 1), [[]]),
     # people wait inside the shelters, so they have no solid
     ("shelter", "transit", 0, 0, 72, "w", None, [[]]),
-    ("stop-sign", "transit", 1, 0, 15, "w", ("trunk", 5, 4), [[], [(*RED, 215, 1.0, 1.0)], [(*RED, 128, 0.95, 0.75)]]),
-    ("taxi-sign", "transit", 2, 0, 15, "w", ("trunk", 5, 4), [[]]),
+    ("stop-sign", "transit", 1, 0, (15, 26.08), "rise", ("trunk", 5, 4), [[], [(*RED, 215, 1.0, 1.0)], [(*RED, 128, 0.95, 0.75)]]),
+    ("taxi-sign", "transit", 2, 0, (15, 25.36), "rise", ("trunk", 5, 4), [[]]),
     ("shelter-wood", "transit", 0, 1, 60, "w", None, [[]]),
-    ("route-map", "transit", 1, 1, 28, "w", ("part", 0, 2 / 3, 1, 1), [[]]),
-    ("taxi-booth", "transit", 2, 1, 44, "w", ("part", 0, 0.5, 1, 1), [[]]),
+    ("route-map", "transit", 1, 1, (28, 27.3), "rise", ("part", 0, 2 / 3, 1, 1), [[]]),
+    ("taxi-booth", "transit", 2, 1, (44, 43.26), "rise", ("part", 0, 0.5, 1, 1), [[]]),
     # basin only, the jet can be walked behind
-    ("fountain-stone", "colonial", 0, 0, 60, "w", ("part", 0, 0.12, 1, 1), [[]]),
+    ("fountain-stone", "colonial", 0, 0, (60, 51.5), "rise", ("part", 0, 0.12, 1, 1), [[]]),
     ("lantern", "lamps", 2, 1, (13, 21.08), None, ("trunk", 5, 4), [[]]),
-    ("well", "colonial", 2, 0, 30, "w", ("part", 0, 0.5, 1, 1), [[]]),
+    ("well", "colonial", 2, 0, (30, 37.9), "rise", ("part", 0, 0.5, 1, 1), [[]]),
     # the round table, not the chairs
-    ("cafe-table", "colonial", 3, 0, 32, "w", ("part", 0.25, 0.18, 0.75, 1), [[]]),
-    ("crafts", "colonial", 0, 1, 38, "w", ("part", 0, 1 / 3, 1, 1), [[]]),
-    ("geraniums", "colonial", 1, 1, 20, "w", None, [[], [(*RED, 330, 0.6, 1.08)], [(*RED, 0, 0.05, 1.1)]]),
-    ("bell", "colonial", 2, 1, 34, "w", ("part", 0, 0.75, 1, 1), [[]]),
-    ("easel", "colonial", 3, 1, 28, "w", ("part", 0, 2 / 3, 1, 1), [[]]),
+    ("cafe-table", "colonial", 3, 0, (32, 21.6), "rise", ("part", 0.25, 0.18, 0.75, 1), [[]]),
+    ("crafts", "colonial", 0, 1, (38, 35.14), "rise", ("part", 0, 1 / 3, 1, 1), [[]]),
+    ("geraniums", "colonial", 1, 1, 20, "w", None, [[], [(340, 10, 330, 0.6, 1.08)], [(340, 10, 0, 0.05, 1.12)]]),
+    ("bell", "colonial", 2, 1, (34, 33.44), "rise", ("part", 0, 0.75, 1, 1), [[]]),
+    ("easel", "colonial", 3, 1, (28, 30.54), "rise", ("part", 0, 2 / 3, 1, 1), [[]]),
     # the police car of the traffic sheet and the parked bike repainted
     ("patrol", "cars", 0, 0, (25.6, 48), None, "full", [[]]),
     ("patrol-moto", "effects", 0, 0, (15.2, 25), None, "full", [[(*RED, 135, 0.95, 0.8)]]),
     # planes block along the fuselage only: wings and tail can be walked under
-    ("airliner", "airport", 0, 0, 250, "h", ("part", 0.38, 0, 0.62, 1), [[], [(*RED, 215, 1.0, 1.0)]]),
-    ("airliner-mid", "airport", 1, 0, 200, "h", ("part", 0.38, 0, 0.62, 1), [[]]),
-    # the shaded yellow reaches into orange
-    ("light-plane", "airport", 2, 0, 78, "w", ("part", 0.38, 0, 0.62, 1), [[], [(25, 68, 0, 1.0, 0.92)]]),
-    ("fire-engine", "airport", 0, 1, 66, "h", "full", [[]]),
-    ("luggage", "airport", 1, 1, 74, "h", "full", [[]]),
-    ("stairs", "airport", 2, 1, 48, "h", "full", [[]]),
+    ("airliner", "airport", 0, 0, (202.62, 250), None, ("part", 0.38, 0, 0.62, 1), [[], [(*RED, 215, 1.0, 1.0)]]),
+    ("airliner-mid", "airport", 1, 0, (161.3, 200), None, ("part", 0.38, 0, 0.62, 1), [[]]),
+    ("light-plane", "airport", 2, 0, (78, 72.8), None, ("part", 0.38, 0, 0.62, 1), [[], [(25, 68, 0, 1.0, 0.92)]]),
+    ("fire-engine", "airport", 0, 1, (27.5, 66), None, "full", [[]]),
+    ("luggage", "airport", 1, 1, (22.2, 74), None, "full", [[]]),
+    ("stairs", "airport", 2, 1, (20.4, 48), None, "full", [[]]),
     # one variant per drawing of its sheet; the body under the awning, inside one map cell
     ("stall", "stalls", 0, 0, (37, 43.1), None, ("part", 0.08, 0.58, 0.86, 1), [[] for _ in range(8)]),
     # a thin post at the kerb, walked past: the arm to the left, then to the right
@@ -239,25 +227,6 @@ def inside(art, polygon):
     return np.asarray(m)
 
 
-def cut(sheet, col, row):
-    """One sheet cell as float RGBA, alpha binary (drops the glow of the street sheet), cropped to the art."""
-    path, cols, rows = SHEETS[sheet]
-    im = Image.open(path).convert("RGBA")
-    x0, x1 = (EDGES.get((sheet, row, c), c * im.width // cols) for c in (col, col + 1))
-    box = BOXES.get((sheet, row, col), (x0, row * im.height // rows, x1, (row + 1) * im.height // rows))
-    art = solid_art(im.crop(box))
-    return centre_piece(art) if sheet == "airport" else art
-
-
-def centre_piece(art):
-    """Only the piece under the centre: the airport background holds faint specks."""
-    m = Image.fromarray((art[..., 3] > 0).astype(np.uint8) * 255).copy()  # floodfill needs a writable image
-    centre = (m.width // 2, m.height // 2)
-    assert m.getpixel(centre), "no art under the centre"
-    ImageDraw.floodfill(m, centre, 128)
-    return np.dstack([art[..., :3], np.asarray(m) == 128])
-
-
 def pieces(mask):
     """(labels, sizes) of the 8-connected pieces of a mask, labelled from 1: runs of each row joined with the row above."""
     parent, runs, above = [0], [], []
@@ -287,8 +256,8 @@ def pieces(mask):
 
 @functools.cache
 def figures(sheet):
-    """{(column, row): art} of a photograph sheet: every piece goes to the cell its middle is in, as figures cross the grid."""
-    path, cols, rows = PHOTOS[sheet]
+    """{(column, row): art} of a sheet: every piece goes to the cell its middle is in, as figures cross the grid."""
+    path, cols, rows = SHEETS[sheet]
     a = np.asarray(Image.open(path).convert("RGBA"), dtype=np.float64) / 255
     labels, sizes = pieces(a[..., 3] >= 128 / 255)
     ys, xs = np.nonzero(labels)
@@ -330,29 +299,67 @@ def water_frames():
     return [np.where(water, a, arts[0]) for a in arts]
 
 
+def hen_families():
+    """The white hen with her chicks; the brown one with two loose chicks placed about her the same way; her again near
+    black. One scale, one box."""
+    white = figures("ladera")[3, 0]
+    brown = figures("pole-hen")[1, 0]
+    loose = figures("pole-hen")[2, 0]
+    labels, sizes = pieces(loose[..., 3] > 0)
+    chicks = sorted((np.nonzero(labels == n) for n in np.argsort(sizes[1:])[-3:] + 1), key=lambda at: at[1].min())
+    # the one that looks right stands on the left, the one that looks left on the right
+    left, right = (solid_art(loose[ys.min(): ys.max() + 1, xs.min(): xs.max() + 1]) for ys, xs in (chicks[1], chicks[0]))
+    out = [white]
+    for rules in ([], [("ramp", (8, 8, 10), (92, 88, 90))]):
+        hen = recolour(brown, rules)
+        h, w = hen.shape[:2]
+        g = Image.new("RGBA", (round(1.32 * w), round(1.05 * h)))
+        for art, x, y, k in ((hen, 0.05 * w, 0, 1), (left, 0, None, 1.1), (right, None, None, 1.1)):
+            im = Image.fromarray(np.round(art * 255).astype(np.uint8), "RGBA")
+            im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+            g.alpha_composite(im, (round(g.width - im.width if x is None else x), round(g.height - im.height if y is None else y)))
+        k = white.shape[0] / g.height
+        out.append(solid_art(np.asarray(g.resize((round(g.width * k), white.shape[0]), Image.LANCZOS), dtype=np.float64) / 255))
+    return one_scale(out)
+
+
+def ducks():
+    """The three, afloat: no orange foot showing under the breast, and nothing below the line of the water."""
+    out = []
+    for c in range(3):
+        art = figures("ducks")[c, 0].copy()
+        h, w = art.shape[:2]
+        hue, sat, _ = hsv(art[..., :3])
+        foot = (hue > 5) & (hue < 40) & (sat > 0.5)
+        foot[:int(0.7 * h)] = foot[:, w // 2:] = False  # the bill and the brown duck's breast stay
+        art[foot, 3] = 0
+        art[int(0.95 * h):, :, 3] = 0
+        out.append(solid_art(art))
+    return one_scale(out)
+
+
+def bridge():
+    art = figures("bridge")[0, 0]
+    return np.concatenate([art[:, :BRIDGE_CUT[0]], art[:, BRIDGE_CUT[1]:]], 1)
+
+
 def solid_art(a):
-    """Alpha binary from half up (the drawings from 200), cropped."""
-    if isinstance(a, Image.Image):
-        a = np.asarray(a, dtype=np.float64) / 255
-        a = np.dstack([a[..., :3], a[..., 3] >= 200 / 255])
+    """Alpha binary from half up, cropped."""
     a = np.dstack([a[..., :3], a[..., 3] >= 128 / 255])
     ys, xs = np.nonzero(a[..., 3])
     return a[ys.min(): ys.max() + 1, xs.min(): xs.max() + 1]
 
 
-def shrink(art, size, cover=None):
-    """Resize to size (w, h) px: premultiplied so hidden pixels cannot bleed, then a steep alpha for a clean edge; a
-    photograph is cut hard at `cover` instead, and its loose specks dropped."""
+def shrink(art, size, cover):
+    """Resize to size (w, h) px: premultiplied so hidden pixels cannot bleed, then cut hard at `cover`, and loose specks
+    dropped."""
     pre = np.dstack([art[..., :3] * art[..., 3:], art[..., 3]])
     bands = [Image.fromarray(pre[..., i].astype(np.float32)).resize(size, Image.LANCZOS) for i in range(4)]
     p = np.stack([np.asarray(b, dtype=np.float64) for b in bands], -1)
     alpha = np.clip(p[..., 3], 0, 1)
     rgb = np.clip(p[..., :3] / np.maximum(alpha, 1e-3)[..., None], 0, 1)
-    if cover is None:
-        hard = np.clip((alpha - 0.5) * 2.5 + 0.5, 0, 1)
-    else:
-        labels, sizes = pieces(alpha >= cover)
-        hard = ((labels > 0) & (sizes[labels] >= SPECK)).astype(np.float64)
+    labels, sizes = pieces(alpha >= cover)
+    hard = ((labels > 0) & (sizes[labels] >= SPECK)).astype(np.float64)
     rgb[hard == 0] = 0
     return Image.fromarray(np.round(np.dstack([rgb, hard]) * 255).astype(np.uint8), "RGBA")
 
@@ -413,42 +420,44 @@ def compose():
         "// GENERATED by tools/cut_props.py from tools/props/*.png. Do not edit.",
         "// Regenerate: python tools/cut_props.py",
         "// w, h: world size of the art box (centred on the prop); rise: the drawing stands that much above it. solid: footprint, {dx, dy} = its top-left relative to that",
-        "// centre. cells: one per variant, px of props.png: a drawing is tight to its art, a photograph may stand in a padded box.",
+        "// centre. cells: one per variant, px of props.png: tight to its art, or a box padded around it.",
         "export const PROPS = {",
     ]
     taken = [{(x, y) for x in range(2 * COLS) for y in range(GROUND_Y // QUARTER, H // QUARTER)}, set()]  # quarters taken in each half
-    masks = {s: np.zeros((H, 2 * W), bool) for s in PALETTE_ROWS}
     second = [row[0] for row in TABLE].index("pine")  # from there on, the second half of the sheet
 
-    def place(pid, g, span, half, own):
+    def place(pid, g, span, half):
         x, y = free_block(taken[half], span)
         x += half * W + (span * QUARTER - g.width) // 2
         y += (span * QUARTER - g.height) // 2
         assert y + g.height <= H, f"{pid}: the sheet is full"
-        if own is not None:
-            masks[own][y: y + g.height, x: x + g.width] = True
         sheet.paste(g, (x, y))
         return f"{{ u0: {x}, v0: {y}, u1: {x + g.width}, v1: {y + g.height} }}"
 
     later = []  # variants the map was not laid out with go after everything, so that nothing moves to make room
     for index, (pid, src, col, row, size, axis, solid, variants) in enumerate(TABLE):
-        photo = src == "cars" or src in PHOTOS
         if src == "cars":
             arts = [cut_car(v) for v in CAR_IDS] if pid == "car" else [cut_car("police")]
+        elif pid == "bridge":
+            arts = [bridge()]
+        elif pid == "duck":
+            arts = ducks()
         elif src == "stalls":
             arts = one_scale([figures(src)[c, r] for r in range(2) for c in range(4)])
+        elif pid == "hen":
+            arts = hen_families()
         elif pid == "fountain":
             arts = water_frames()
         elif src == "shrubs":
             arts = one_scale([figures(src)[c, r] for r in range(3) for c in range(4)])
         else:
-            arts = [figures(src)[col, row] if photo else cut(src, col, row)] * len(variants)
+            arts = [figures(src)[col, row]] * len(variants)
         fixed, rise = size if axis in (None, "rise") else None, 0
         if axis == "rise":
-            over = size[0] * arts[0].shape[0] / arts[0].shape[1] * (1.04 if pid == "fountain" else 1) - size[1]  # its basin is flatter than the footprint
+            tall = TALL.get(pid) or size[0] * arts[0].shape[0] / arts[0].shape[1] * (1.04 if pid == "fountain" else 1)  # its basin is flatter than the footprint
+            over = tall - size[1]
             rise = round(over, 2) if over > 0.04 * size[1] else 0
             fixed = size[0], size[1] + rise
-        own = None if photo else src if src in PALETTE_ROWS else ""
         half = int(index >= second)
         cells = []
         for art, rules in zip(arts, variants):
@@ -466,8 +475,8 @@ def compose():
                 if fixed:
                     return boxed(painted, fixed, fit, POSTS.get(pid), THIN.get(pid, 0.5))
                 size = longest(painted.shape[1], painted.shape[0], fit)
-                g = shrink(painted, size, THIN.get(pid, 0.5) if photo else None)
-                return g if src == "shrubs" else g.crop(g.getbbox(alpha_only=True))
+                g = shrink(painted, size, THIN.get(pid, 0.5))
+                return g if pid in ("bush", "hen", "duck") else g.crop(g.getbbox(alpha_only=True))  # those are padded to one box already
 
             span = 4 if pid in BIG else 2
             g = fitted(span)
@@ -479,10 +488,10 @@ def compose():
             if pid in MIRRORED and cells:
                 g = g.transpose(Image.FLIP_LEFT_RIGHT)
             if len(cells) >= MAP_VARIANTS.get(pid, 99):
-                later.append((len(lines), len(cells), pid, g, span, half, own))
+                later.append((len(lines), len(cells), pid, g, span, half))
                 cells.append(None)
             else:
-                cells.append(place(pid, g, span, half, own))
+                cells.append(place(pid, g, span, half))
         # even hundredths: half sizes stay exact, so a full footprint never rounds outside the art box
         w, h = round(w / 2, 2) * 2, round(h / 2, 2) * 2
         key = f'"{pid}"' if "-" in pid else pid
@@ -495,30 +504,12 @@ def compose():
         lines[at + 1 + i] = f"    {place(*what)},"
     assert not sheet.crop((0, GROUND_Y, W, H)).getbbox(alpha_only=True), "the ground's place is taken"
     print("free cells:", *(sum(all((x + i, y + j) not in t for i in (0, 1) for j in (0, 1)) for y in range(0, 2 * COLS, 2) for x in range(0, 2 * COLS, 2)) for t in taken))
-    return sheet, masks, "\n".join(lines) + "\n"
-
-
-def repaint(sheet, masks):
-    """The drawings take the few colours of PALETTES, so that the PNG stays small; photographs band in a palette and keep
-    theirs. A drawing's soft edge (always the black outline) gets its own alpha steps."""
-    src = np.asarray(sheet)
-    alpha = src[..., 3]
-    drawn = np.logical_or.reduce(list(masks.values()))
-    a = np.zeros_like(src)
-    a[~drawn] = src[~drawn]
-    a[..., 3] = np.where(alpha % 255 == 0, alpha, np.clip(np.round(alpha / 17), 1, 14) * 17)
-    palettes = np.asarray(Image.open(PALETTES).convert("RGB"), dtype=int)
-    for colours, mask in zip(palettes, masks.values()):
-        mask = mask & (alpha == 255)
-        new, back = np.unique(src[mask][:, :3].astype(int), axis=0, return_inverse=True)
-        near = np.concatenate([((c[:, None] - colours) ** 2).sum(-1).argmin(1) for c in np.array_split(new, len(new) // 4096 + 1)])
-        a[mask, :3] = colours[near[back.ravel()]]
-    return a
+    return sheet, "\n".join(lines) + "\n"
 
 
 def outputs():
-    sheet, masks, mjs = compose()
-    return png_bytes(repaint(sheet, masks)), mjs.encode("utf-8")
+    sheet, mjs = compose()
+    return png_bytes(np.asarray(sheet)), mjs.encode("utf-8")
 
 
 def build():
