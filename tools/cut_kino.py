@@ -116,9 +116,47 @@ def measure(g):
     return np.subtract(*np.percentile(xs, (98, 2))), min(y for y, _ in head), x, (x + shirt) / 2
 
 
-def draw(g, k, x0, y0, out_of=1.0, lift=0.0):
+# The usual light of his shirt, his jeans and his hair, and the usual colour of his skin, in all the drawings: they came lighter and
+# darker, and he changed as he stopped.
+LIGHT, SKIN = (88.0, 32.0, 62.0), (156.0, 108.0, 80.0)
+
+
+def evened(figs):
+    """A row of drawings in the usual light: each part of him times one number."""
+    import dye_kino  # which takes this module's moves
+    seen = []
+    for g in figs:
+        c = np.dstack([g[..., :3] * 255 / np.maximum(g[..., 3:], 1e-6), g[..., 3]])
+        hair, top, legs = dye_kino.coverage(c)
+        r, gr, b = c[..., 0], c[..., 1], c[..., 2]
+        skin = ramp(r / np.maximum(gr, 1), 1.12, 1.22) * ramp(gr / np.maximum(b, 1), 1.0, 1.08) * ramp(r, 60, 90) * (1 - hair) * (1 - top) * (1 - legs)
+        seen.append((c, (top, legs, hair, skin)))
+    solid = lambda c, m: c[(m > 0.95) & (c[..., 3] >= 250)][:, :3]
+    all_of = lambda i: np.concatenate([solid(c, m[i]) for c, m in seen])
+    gains = [np.full(3, LIGHT[i] / np.median(all_of(i) @ (0.299, 0.587, 0.114))) for i in range(3)] + [np.array(SKIN) / np.median(all_of(3), 0)]
+    out = []
+    for g, (_, masks) in zip(figs, seen):
+        gain = 1 + sum(m[..., None] * (np.clip(q, 0.5, 2) - 1) for m, q in zip(masks, gains))
+        out.append(np.dstack([np.minimum(g[..., :3] * gain, g[..., 3:]), g[..., 3]]))
+    return out
+
+
+def ramp(x, lo, hi):
+    return np.clip((x - lo) / (hi - lo), 0, 1)
+
+
+def girth(g):
+    """How wide his shirt is, half way down it."""
+    import dye_kino
+    shirt = dye_kino.coverage(np.dstack([g[..., :3] * 255 / np.maximum(g[..., 3:], 1e-6), g[..., 3]]))[1] > 0.5
+    ys = np.nonzero(shirt.sum(1) > 3)[0]
+    a, b = ys[0], ys[-1]
+    return np.median(shirt[round(a + (b - a) * 0.45):round(a + (b - a) * 0.9)].sum(1))
+
+
+def draw(g, k, x0, y0, out_of=1.0, lift=0.0, slim=1.0):
     """g on a cell, k walking px a px of it: x0 in the middle of the cell, y0 (the top of his head) where it is standing; under
-    NECK drawn out_of times as long; lift: BREATH."""
+    NECK drawn out_of times as long, and slim times as wide; lift: BREATH."""
     n = CELL * FINE
     top = FEET - STAND * ZOOM
     y = (np.arange(n) + 0.5) / FINE - top
@@ -127,13 +165,14 @@ def draw(g, k, x0, y0, out_of=1.0, lift=0.0):
         y = np.where(y >= belt, y, np.where(y <= chest - lift, y + lift, belt - (belt - y) * (belt - chest) / (belt - chest + lift)))
     y = y / ZOOM
     y = np.where(y <= NECK, y, NECK + (y - NECK) / out_of)
-    ys, xs = y0 + y / k - 0.5, x0 + ((np.arange(n) + 0.5) / FINE - CELL / 2) / (ZOOM * k) - 0.5
-    i, j = np.clip(np.floor(ys).astype(int), 0, g.shape[0] - 2), np.clip(np.floor(xs).astype(int), 0, g.shape[1] - 2)
-    fy, fx = np.clip(ys - i, 0, 1)[:, None, None], np.clip(xs - j, 0, 1)[None, :, None]
-    a, b, c, d = g[i][:, j], g[i][:, j + 1], g[i + 1][:, j], g[i + 1][:, j + 1]
+    broad = 1 + (slim - 1) * ramp(y, NECK * 0.7, NECK * 1.2)  # not his head
+    ys, xs = y0 + y / k - 0.5, x0 + ((np.arange(n) + 0.5) / FINE - CELL / 2)[None] / (ZOOM * k * broad[:, None]) - 0.5
+    i, j = np.clip(np.floor(ys).astype(int), 0, g.shape[0] - 2)[:, None], np.clip(np.floor(xs).astype(int), 0, g.shape[1] - 2)
+    fy, fx = np.clip(ys[:, None] - i, 0, 1)[..., None], np.clip(xs - j, 0, 1)[..., None]
+    a, b, c, d = g[i, j], g[i, j + 1], g[i + 1, j], g[i + 1, j + 1]
     out = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
     out[(ys < -0.5) | (ys > g.shape[0] - 0.5)] = 0
-    out[:, (xs < -0.5) | (xs > g.shape[1] - 0.5)] = 0
+    out[(xs < -0.5) | (xs > g.shape[1] - 0.5)] = 0
     out = out.reshape(CELL, FINE, CELL, FINE, 4).mean((1, 3))
     alpha = out[..., 3:]
     out = np.dstack([out[..., :3] * 255 / np.maximum(alpha, 1e-6), alpha])
@@ -161,9 +200,10 @@ def guide():
     high = Image.open(ART / "kino-walk.png").height / len(VIEWS)
     figs = figures("kino-walk.png", 8, len(VIEWS))
     first = [walk[v] if not (ART / f"kino-walk-{view}.png").exists() else figs[v * 8:v * 8 + 8] for v, view in enumerate(VIEWS)]
+    walk, run, poses = ([evened(row) for row in rows] for rows in (walk, run, poses))
     for v in range(len(VIEWS)):
         seen = {name: [measure(g) for g in rows[v]] for name, rows in (("walk", walk), ("run", run), ("poses", poses))}
-        drawn_first = seen["walk"] if walk[v] is first[v] else [measure(g) for g in first[v]]
+        drawn_first = seen["walk"] if not (ART / f"kino-walk-{VIEWS[v]}.png").exists() else [measure(g) for g in first[v]]
         head = np.median([m[0] for m in drawn_first]) * UNIT / high  # of the sheet with all the views: one size of head for them all
 
         def fit(name, figs, count):
@@ -185,15 +225,19 @@ def guide():
         stand, (_, top, x, _) = poses[v][0], seen["poses"][0]
         own = k * min(1, head / (seen["poses"][0][0] * k))  # in some views he is drawn standing with a larger head than walking
         longer = (STAND - NECK) / ((extent(stand)[1] - top) * own - NECK)
+        # He is drawn standing, and fighting, broader than he walks.
+        across = lambda figs, k: np.median([girth(g) * k for g in figs])
+        k_walk = head / np.median([m[0] for m in seen["walk"]])
+        slim = min(1.0, across(walk[v], k_walk) / across(poses[v][:1], own))
         for c, lift in BREATH.items():
-            cell_of(out, v, c)[:] = draw(stand, own, whole(stand, own, x - aside), top, longer, lift)
+            cell_of(out, v, c)[:] = draw(stand, own, whole(stand, own, x - aside), top, longer, lift, slim)
         for n in range(1, 5):  # guard, punch, kick, hurt: his trunk where it was, his head as high as it is drawn over the standing one
             g = poses[v][n]
-            cell_of(out, v, 8 + n)[:] = draw(g, k, whole(g, k, seen["poses"][n][3]), top, out_of)
+            cell_of(out, v, 8 + n)[:] = draw(g, k, whole(g, k, seen["poses"][n][3]), top, out_of, 0, slim)
         g = poses[v][5]  # down: the middle of him where he stood, what is lowest of him on the line of his soles
         (left, right), low = span(g, 1), extent(g)[1]
         flat = min(k, (CELL - 2 * MARGIN - 1) / ZOOM / (right - left))  # his legs stretched out have to fit
-        cell_of(out, v, 13)[:] = draw(g, flat, (left + right) / 2, low - STAND / flat)
+        cell_of(out, v, 13)[:] = draw(g, flat, (left + right) / 2, low - STAND / flat, 1, 0, slim)
         for i in range(RUN_STEPS):
             q = v * RUN_STEPS + i
             cell_of(out, v, 1 + i)[:] = stepping("walk", walk[v], WALK[v][i])
