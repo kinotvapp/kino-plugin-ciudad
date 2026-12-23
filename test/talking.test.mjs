@@ -11,7 +11,7 @@ import { standIn } from "../tools/settle_people.mjs";
 const LONG = "Me preocupa que Jeronimo ya no me cuente las cosas, y eso que antes hablaba hasta por los codos, imaginese usted, todas las noches en la cocina hasta tarde.";
 const OPTION = "¿Y cómo hago para que me cuente las cosas otra vez, así?";
 
-function setup({ turns = {}, make: maker } = {}) {
+function setup({ turns = {}, make: maker, voice = {} } = {}) {
   const listeners = {};
   const target = { addEventListener: (type, f) => (listeners[type] ??= []).push(f), removeEventListener() {} };
   const person = { id: 7, x: 30, y: 0, pose: 0, sink: 0, scared: 0, out: 0, after: 0, dir: 0, by: null, move: 0 };
@@ -34,7 +34,7 @@ function setup({ turns = {}, make: maker } = {}) {
     leave() { left++; return (this.turn = { state: "over", line: null, options: [] }); },
   });
   const P = pointers({ target });
-  const talking = createTalking({ pointers: P, city: () => city, kino, health, memory: {}, clock: { ms: 0 }, image: "sheet", lang: "es", make: maker === undefined ? make : maker });
+  const talking = createTalking({ pointers: P, city: () => city, kino, health, memory: {}, clock: { ms: 0 }, image: "sheet", lang: "es", make: maker === undefined ? make : maker, ...voice });
   const stick = { dx: 0, dy: 0, strength: 0 };
   const run = (ms, step = 50) => { for (let i = 0; i < ms; i += step) talking.update(step, stick); };
   const texts = [];
@@ -385,4 +385,31 @@ test("a stop on Avenida Caracas: under its roof they are not seen, further up th
   const { hides } = stationScene([{ type: "station", name: "Caracas - Calle 16", x: 7072, y: 3520, w: 192, h: 32, properties: { sign: "CL 16", road: "s" } }], standIn, { tile: 32 });
   assert.deepEqual([3504, 3528, 3536, 3545, 3560, 3568].map((y) => hides(7100, y)), [false, false, true, true, true, false]);
   assert.ok(!hides(7040, 3545), "beside it");
+});
+
+test("what is heard of a talk: each line, the option Kino picks, the after line; a skip and a close hush it", () => {
+  const heard = [], s = setup({ voice: { onSay: (text, who) => heard.push([who, text]), onHush: (id) => heard.push(["hush", id]) },
+    turns: { open: { options: [{ text: OPTION }] } } });
+  s.talking.start(7);
+  assert.deepEqual(heard, [[7, LONG]]);
+  s.draw();
+  s.tap(320, 340); // the line completed: hushed at once
+  assert.deepEqual(heard.splice(0), [[7, LONG], ["hush", 7]]);
+  s.run(300); s.draw();
+  const b = s.talking.buttons[0];
+  s.tap(b.x + 5, b.y + 5);
+  assert.deepEqual(heard.splice(0), [["hush", 7], ["kino", OPTION]]);
+  s.run(3000);
+  assert.deepEqual(heard, [], "nothing sounds while they think");
+  s.talk.turn = { state: "over", line: "Vea pues.", after: "Chao.", options: [] };
+  s.run(100);
+  assert.deepEqual(heard.splice(0), [[7, "Vea pues."]]);
+  s.run(1400);
+  assert.deepEqual(heard, [], "its voice may still go on");
+  s.run(200);
+  assert.deepEqual(heard.splice(0), [["hush", 7]]);
+  s.run(1100);
+  assert.deepEqual(heard.splice(0), [[7, "Chao."]]);
+  s.talking.stop();
+  assert.deepEqual(heard, [["hush", 7]]);
 });

@@ -85,27 +85,30 @@ export function createFightTalk({ words, seed = 1 }) {
 
   return {
     said,
-    /** Of one of fight.mjs's events. */
+    /** Of one of fight.mjs's events. The bubble that comes up, { id, text }, or null. */
     hear({ who, says }) {
-      if (!says) return;
+      if (!says) return null;
       if (says === "reply") {
         if (who.id !== id) { id = who.id; quiet = QUIET_MS; blows = 0; }
-        if (++blows < EVERY || quiet < QUIET_MS) return;
+        if (++blows < EVERY || quiet < QUIET_MS) return null;
       }
       if (says === "reply" || says === "dare") { id = who.id; quiet = blows = 0; }
       let s = slotOf(who.id);
       if (!s) { s = said[0]; for (let i = 1; i < MOST; i++) if (s.on && (!said[i].on || said[i].t > s.t)) s = said[i]; } // a free one, or the oldest
       s.on = true; s.id = who.id; s.x = who.x; s.y = who.y; s.t = 0; s.text = pick(says); s.w = 0;
+      return s;
     },
-    /** Once an update. citizens: { count, at(i) }. */
-    update(dt, citizens) {
+    /** Once an update. citizens: { count, at(i) }. lost(id): the bubble went because they are down, drowned or gone. */
+    update(dt, citizens, lost = null) {
       quiet += dt;
       for (let i = 0; i < MOST; i++) {
         const s = said[i];
         if (!s.on) continue;
         let p = null;
         for (let k = 0; k < citizens.count; k++) if (citizens.at(k).id === s.id) { p = citizens.at(k); break; }
-        if ((s.t += dt) >= SHOWN_MS || !p || p.pose === POSE.DOWN || p.out > 0 || p.sink > 0 || p.move === DOORWAY) s.on = false;
+        const gone = !p || p.pose === POSE.DOWN || p.out > 0 || p.sink > 0 || p.move === DOORWAY;
+        if (gone) lost?.(s.id);
+        if ((s.t += dt) >= SHOWN_MS || gone) s.on = false;
         else { s.x = p.x; s.y = p.y; }
       }
     },

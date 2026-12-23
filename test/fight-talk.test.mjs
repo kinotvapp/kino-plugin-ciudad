@@ -99,3 +99,16 @@ test("two bubbles never lie on one another nor leave a narrow screen, the one wi
   };
   assert.ok(tip(person(1)) <= 100 - 22 && tip(person(1)) < tip(null), "not above the bar, whose top is 22 over them");
 });
+
+test("hear() tells what came up, and update() who lost their bubble by falling, not by time", () => {
+  const talk = createFightTalk({ words }), a = person(1), lost = [];
+  const s = talk.hear({ who: a, says: "help" });
+  assert.deepEqual([s.id, s.text], [1, texts(talk)[0]]);
+  assert.equal(talk.hear({ who: a, says: "" }), null);
+  talk.update(2000, crowd(a), (id) => lost.push(id));
+  assert.deepEqual(lost, []);
+  talk.hear({ who: a, says: "dare" });
+  a.pose = POSE.DOWN;
+  talk.update(16, crowd(a), (id) => lost.push(id));
+  assert.deepEqual(lost, [1]);
+});

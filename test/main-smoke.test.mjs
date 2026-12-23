@@ -54,7 +54,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices };\n" + anchor);
 // Opens the page again: what was stored is all that is left.
 let opened = 0;
 async function open() {
@@ -1802,4 +1802,72 @@ test("whoever is nearer the camera than a fighter drawn after him is drawn after
   step();
   gl.hero = hero; gl.person = person;
   assert.deepEqual(drawn, ["kino", "fighter", "bystander"]);
+});
+
+// Everything said from here on: { text, who, mood, as }.
+function listen() {
+  const heard = [], { voices } = __g, { say } = voices;
+  voices.say = (text, who, mood, place, o) => { heard.push({ text, who, mood, as: o?.as, place: place && (typeof place === "function" ? { ...place(who.id) } : place) }); return say(text, who, mood, place, o); };
+  return heard;
+}
+
+test("they are heard: a fight bubble, the police and a goal, each with whose voice it is; muted, nothing", async () => {
+  store.clear(); // as a first opening: the hour and how wanted he is are those of the tests before
+  ({ city, health, stick, clock, memory, card } = await open());
+  here(); home(); step(150);
+  const p = faceOff(-20, 0), helps = limitOf(p.id, 1) === 100;
+  let heard = listen();
+  punched(p);
+  step();
+  const cry = heard.find((h) => h.as === "fight");
+  assert.ok(cry, "the bubble is mute");
+  assert.deepEqual([cry.who.id, cry.who.sex, cry.mood], [p.id, city.people.who(p.id).sex, helps ? "scared" : "angry"]);
+  assert.ok(cry.place.gain > 0.8);
+  __g.sfx.setMuted(true);
+  city.fight.reset(); step(150);
+  heard.length = 0;
+  punched(faceOff(-20, 0));
+  step(2);
+  assert.deepEqual(heard, []);
+  __g.sfx.setMuted(false);
+
+  city.fight.reset(); step(150);
+  heard = listen();
+  city.police.alarm(2, centre());
+  assert.ok(until(() => heard.some((h) => h.as === "call"), 1800), "the police shout without a voice");
+  const shout = heard.find((h) => h.as === "call");
+  assert.equal(shout.mood, "angry");
+  assert.ok(city.police.crew.some((m) => m.p.id === shout.who.id) && shout.place.gain > 0, "not an officer's");
+
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  const { football } = city, ball = football.list[0], goal = { x: ball.homeX, line: ball.court.y + 36 };
+  put(ball.homeX + 90, ball.homeY);
+  step(5);
+  for (const [i, id] of firstFill.slice(0, 3).entries()) {
+    const q = citizens.arrive(id, goal.x + 60 + 20 * i, goal.line + 40);
+    if (q) citizens.hold(q);
+  }
+  heard = listen();
+  Object.assign(ball, { x: goal.x, y: goal.line + 40, vx: 0, vy: -270 });
+  step(120);
+  const cheers = heard.filter((h) => h.as === "call");
+  assert.deepEqual([cheers.length, cheers.every((h) => h.mood === "happy")], [2, true], JSON.stringify(heard));
+  assert.deepEqual(cheers.map((h) => h.who.id).sort(), [football.shouts[0].id, football.shouts[1].id].sort());
+});
+
+test("they are heard in a talk: their line, the option Kino picks in his voice, their answer", async () => {
+  const p = await talkTo();
+  __g.talking.stop();
+  const heard = listen();
+  put(p.x - 24, p.y);
+  step(1);
+  __g.talking.start(p.id);
+  const list = await options();
+  press(list[0]);
+  for (let i = 0; i < 20 && heard.length < 3; i++) { await settle(); step(20); }
+  __g.talking.stop();
+  assert.deepEqual(heard.slice(0, 3).map((h) => h.who.id), [p.id, "kino", p.id], JSON.stringify(heard));
+  assert.equal(heard[0].who.sex, city.people.who(p.id).sex);
+  assert.ok(heard[0].place.gain >= 0.85);
 });
