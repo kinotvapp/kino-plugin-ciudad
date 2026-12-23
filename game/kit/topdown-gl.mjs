@@ -174,8 +174,8 @@ void main() {
   gl_FragColor = vec4(vColor * mix(pool * pool, cone, vUv.z), 1.0);
 }`;
 
-/** Returns { available, setAtlas, setGround, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero, ghost, shadow, cast, sun, windows, wear, ambient,
- *  light, draw, stats, destroy, error? }.
+/** Returns { available, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero,
+ *  ghost, shadow, cast, sun, windows, wear, ambient, light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
@@ -210,6 +210,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let night = null, nightFailed = false; // night: { prog, vs, fs, uVP, vb, tex, fb, w, h }
   let casting = null, glass = null; // the programs of the shadows and of the windows, made when first needed; false: this device cannot
   const entries = new Map(), packs = []; // chunk -> { pack, base: its first vertex, start, count: its indices, upperStart }; a pack: { vb, ib, upper, chunks }
+  let sheetPatch = null; // { img, x, y }: a piece of the sheet painted over
   let atlasImg = null, sheetImg = null, cols = 1, rows = 1, chunks = [], step = 0;
   let peopleImg = null, peopleCols = 1, peopleRows = 1;
   let vw = canvas.width || 1, vh = canvas.height || 1, aspect = vw / vh;
@@ -217,7 +218,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let split = -1; // sprites queued before the frame's first person() or shadow(): ground marks, drawn under them
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
 
-  const out = { available: false, stats, setAtlas, setGround, setSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, ghost, shadow, cast, sun, windows, wear, ambient, light, draw, destroy };
+  const out = { available: false, stats, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, hero: putHero, ghost, shadow, cast, sun, windows, wear, ambient, light, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -330,7 +331,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     spriteIB = buffer(gl.ELEMENT_ARRAY_BUFFER, spriteIdx, gl.STATIC_DRAW);
     if (atlasImg) atlasTex = texture(atlasImg);
     if (groundImg) makeGround();
-    if (sheetImg) sheetTex = texture(sheetImg);
+    if (sheetImg) { sheetTex = texture(sheetImg); if (sheetPatch) paintPatch(); }
     if (heroImg) heroTex = texture(heroImg, true);
     if (peopleImg) { peopleTex = texture(peopleImg, true, false); dyeing(); }
     makeChunks();
@@ -385,6 +386,21 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (!ready()) return;
     gl.deleteTexture(sheetTex);
     sheetTex = texture(img);
+    if (sheetPatch) paintPatch();
+  }
+  const paintPatch = () => {
+    gl.bindTexture(gl.TEXTURE_2D, sheetTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, sheetPatch.x, sheetPatch.y, gl.RGBA, gl.UNSIGNED_BYTE, sheetPatch.img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  };
+  /** Paints img (ImageData, straight alpha like the sheet) over the sheet at (x, y), and again after a lost context; null
+   *  takes the last one off. */
+  function patchSprites(img, x = 0, y = 0) {
+    const had = sheetPatch;
+    sheetPatch = img ? { img, x, y } : null;
+    if (!ready() || !sheetImg) return;
+    if (sheetPatch) paintPatch();
+    else if (had) setSprites(sheetImg, cols, rows);
   }
   // img and dye: two sheets of one layout, c x r cells (tools/make_citizens.py); colours: RGBA bytes, four colours a row (A: how
   // light the colour is, see lit()).

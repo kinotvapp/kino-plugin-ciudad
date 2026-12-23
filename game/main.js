@@ -76,6 +76,8 @@ import { createBusway } from "./busway.mjs";
 import { stationScene } from "./stations.mjs";
 import { dutyCell } from "./uniform.mjs";
 import { createRide } from "./ride.mjs";
+import { createTailor } from "./tailor.mjs";
+import { coloursOf } from "./outfit.mjs";
 import { createRiders } from "./riders.mjs";
 import { createMovies } from "./movies.mjs";
 import { createBody } from "./needs.mjs";
@@ -190,6 +192,16 @@ const play = (() => {
   const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
   let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, face = null;
   const sounds = createSoundEvents({ tile: TILE }), rest = { frame: 0, sway: 0 };
+  // His colours: tailor.wear({ hair, top, legs }), tailor.preview(ctx, x, y, h, colours).
+  const tailor = createTailor({ gl, hero: assets.images.kino, sheet: assets.images.sheet, rider: VEHICLES.find((v) => v.id === "motorbike").kino, report,
+    changed: (own) => {
+      uiDirty = true;
+      if (!face) return;
+      const g = face.getContext("2d");
+      g.clearRect(0, 0, 32, 32);
+      if (own) g.drawImage(own, 0, 0); else g.drawImage(assets.images.kino, 48, 10, 32, 32, 0, 0, 32, 32); // the head of cell 0, 0 of kino.png
+    } });
+  if (PREVIEW.has("wear")) tailor.wear(coloursOf(PREVIEW.get("wear"))); // preview only: ?wear=hair:ffd34d,top:ffffff,legs:202020
   // Mutated in place: Kino at his centre, what the camera shows and where people live.
   const waiting = []; // at the stops
   const kinoState = { x: 0, y: 0, vx: 0, vy: 0, running: false, alive: true, dir: 0 };
@@ -268,7 +280,7 @@ const play = (() => {
     const atlas = paintAtlas(atlasCtx, 1024, 2048, 2048, assets.images.roofs);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const houses = (objects) => houseScene(objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), barrio = houses(map.objects.filter((o) => o.type !== "sign")), shops = shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setHero(assets.images.kino, 16, 8); gl.setPeople(assets.images.people, assets.images.dye, DYES, PEOPLE_COLS, PEOPLE_ROWS);
+    gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, assets.images.dye, DYES, PEOPLE_COLS, PEOPLE_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     // The street names' posts last: they keep clear of whatever else would hide them.
     settlePosts({ objects: map.objects, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r),
@@ -344,9 +356,9 @@ const play = (() => {
     me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
     const pv = PREVIEW.get("at")?.split(",").map(Number); if (pv?.length === 2) { me.x = pv[0] * TILE + TILE / 2 - KINO_BOX / 2; me.y = pv[1] * TILE + TILE / 2 - KINO_BOX / 2; } // preview only: ?at=col,row
     const clearOffLane = (c, r) => clearOfCars(c, r) && !isLane(c, r);
-    // Kino's face for the meter: the head of his front-facing idle frame (cell 0, 0 of kino.png).
+    // Kino's face for the meter; the tailor draws it, with his sheet, in what he wears.
     face = document.createElement("canvas"); face.width = face.height = 32;
-    face.getContext("2d").drawImage(assets.images.kino, 48, 10, 32, 32, 0, 0, 32, 32);
+    tailor.dress();
     const crossing = createCrossing({ lanes, signals, cols, rows, isCross: (c, r) => map.tileAt("ground", c, r)?.id === 3 });
     // Asked while people walk (never during load), so city is set and its clock is the one the lights and traffic run on.
     const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);

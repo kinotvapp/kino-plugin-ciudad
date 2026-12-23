@@ -7,6 +7,8 @@ The owner's sheet is taken as it is, but for the necks of the walk from behind, 
 where he fights: his feet stay where standing has them. West is east mirrored.
 poses-art.png beside it has Kino on the motorbike (cut_cars.py).
 
+tools/dye_kino.py makes the dye of his clothes and hair with the same moves.
+
 Usage: python tools/cut_kino.py [--check]
 """
 import sys
@@ -39,18 +41,24 @@ def over(top, base):
     return np.dstack([(top[..., :3] * ta + base[..., :3] * ba) / np.maximum(alpha, 1e-6), alpha * 255])
 
 
-def mend_neck(cell, standing):
-    """The head and neck of the standing figure on a walking body, which comes up to them."""
-    body = Image.fromarray(cell[SHIRT:FEET + 2].round().astype(np.uint8), "RGBA").resize((CELL, FEET + 2 - SHOULDERS), Image.LANCZOS)
-    out = np.zeros_like(cell)
-    out[SHOULDERS:FEET + 2] = np.asarray(body)
-    head = np.roll(standing, round(middle(cell) - middle(standing)), axis=1).copy()
-    head[SHOULDERS + 2:] = 0
-    skin = head[SHOULDERS - 2:, :, 0] > head[SHOULDERS - 2:, :, 2] + 25  # of the rows by the shirt, only his neck
-    head[SHOULDERS - 2:][~skin] = 0
-    out = over(head, out)
-    out[out[..., 3] < 8] = 0
-    return out
+def mend_neck(cells, standings):
+    """The head and neck of the standing figure on a walking body, which comes up to them. cells, standings: the same cell of
+    every layer; where things go is decided by the first."""
+    shift = round(middle(cells[0]) - middle(standings[0]))
+    skin, outs = None, []
+    for cell, standing in zip(cells, standings):
+        body = Image.fromarray(cell[SHIRT:FEET + 2].round().astype(np.uint8), "RGBA").resize((CELL, FEET + 2 - SHOULDERS), Image.LANCZOS)
+        out = np.zeros_like(cell)
+        out[SHOULDERS:FEET + 2] = np.asarray(body)
+        head = np.roll(standing, shift, axis=1).copy()
+        head[SHOULDERS + 2:] = 0
+        if skin is None:
+            skin = head[SHOULDERS - 2:, :, 0] > head[SHOULDERS - 2:, :, 2] + 25  # of the rows by the shirt, only his neck
+        head[SHOULDERS - 2:][~skin] = 0
+        out = over(head, out)
+        out[out[..., 3] < 8] = 0
+        outs.append(out)
+    return outs
 
 
 def feet_middle(cell):
@@ -63,29 +71,47 @@ def feet_middle(cell):
 
 
 def on_his_feet(cell, standing):
-    """cell moved aside, as far as it has room, to stand where he stood."""
+    """How far cell is to be moved aside, as far as it has room, to stand where he stood."""
     xs = np.where((cell[..., 3] >= 128).any(axis=0))[0]
-    x = min(max(round(feet_middle(standing) - feet_middle(cell)), 2 - xs[0]), CELL - 3 - xs[-1])
-    return np.roll(cell, x, axis=1)
+    return min(max(round(feet_middle(standing) - feet_middle(cell)), 2 - xs[0]), CELL - 3 - xs[-1])
 
 
-def build():
-    art = Image.open(ART)
+def fit(path):
+    """An owner sheet at our size."""
+    art = Image.open(path)
     assert art.mode == "RGBA" and art.width == 2 * art.height, (art.mode, art.size)
     a = np.asarray(art.resize((COLS * CELL, ROWS * CELL), Image.LANCZOS)).astype(float)  # PIL weighs the colours by their alpha
     a[a[..., 3] < 8] = 0
-    standing = cell_of(a, BEHIND, 0).copy()
+    return a
+
+
+def arrange(*layers):
+    """The corrections, in place, the same moves for every layer: the first is the drawing that decides them."""
+    a = layers[0]
+
+    def move(r, c, x):
+        for l in layers:
+            cell_of(l, r, c)[:] = np.roll(cell_of(l, r, c).copy(), x, axis=1)
+
+    standings = [cell_of(l, BEHIND, 0).copy() for l in layers]
     for c in range(1, 9):
-        cell_of(a, BEHIND, c)[:] = mend_neck(cell_of(a, BEHIND, c).copy(), standing)
+        for l, out in zip(layers, mend_neck([cell_of(l, BEHIND, c).copy() for l in layers], standings)):
+            cell_of(l, BEHIND, c)[:] = out
     for r in range(5):
         aside = max(-1, min(1, round(CELL / 2 - feet_middle(cell_of(a, r, 0)))))  # the widest punch has no more room
         for c in (0, 14, 15):
-            cell_of(a, r, c)[:] = np.roll(cell_of(a, r, c).copy(), aside, axis=1)
+            move(r, c, aside)
         for c in range(9, 13):  # guard, punch, kick, hurt
-            cell_of(a, r, c)[:] = on_his_feet(cell_of(a, r, c).copy(), cell_of(a, r, 0))
+            move(r, c, on_his_feet(cell_of(a, r, c), cell_of(a, r, 0)))
     for east, west in ((1, 7), (2, 6), (3, 5)):
         for c in range(COLS):
-            cell_of(a, west, c)[:] = cell_of(a, east, c)[:, ::-1]
+            for l in layers:
+                cell_of(l, west, c)[:] = cell_of(l, east, c)[:, ::-1]
+    return layers
+
+
+def build():
+    a, = arrange(fit(ART))
     Image.fromarray(a.round().astype(np.uint8), "RGBA").save(OUT, optimize=True)
     print(f"wrote {OUT}")
 
