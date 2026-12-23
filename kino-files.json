@@ -467,8 +467,8 @@
     },
     {
       "path": "game/sprites/ground.png",
-      "bytes": 402931,
-      "sha256": "8885bef7ed3d649017efb54ca5961d23f0e5994fd7d305fda31ddf516bf7d544"
+      "bytes": 415322,
+      "sha256": "522434e6da20d59339deb667a95486d2f5232bd6234f73f1d0e9944c26b0a93e"
     },
     {
       "path": "game/sprites/kino.png",
@@ -492,8 +492,8 @@
     },
     {
       "path": "game/sprites/roofs.png",
-      "bytes": 354469,
-      "sha256": "c7d15c01a2edd4f2a466781be69cded068df93e4635df5ef9a8bb449802ed9ca"
+      "bytes": 357078,
+      "sha256": "b55e0d6dda41744161c146c6ee4b6e9c927d3ff33dcd8de3d71ed9daae46845a"
     },
     {
       "path": "game/sprites/sheet.png",
