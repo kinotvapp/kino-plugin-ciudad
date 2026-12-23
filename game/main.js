@@ -28,7 +28,7 @@ import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
 import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, KINO_FIGHT, KINO_WALK } from "./vehicles.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
-import { PETS, PEOPLE_ROWS } from "./looks.mjs";
+import { PETS, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS } from "./looks.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
 import { lightVisible, headCorner } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
@@ -253,7 +253,7 @@ const play = (() => {
     const atlasCtx = atlasCanvas.getContext("2d"), atlas = paintAtlas(atlasCtx, 1024, 2048, 2048);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, 32, PEOPLE_ROWS);
+    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, 4096 / PEOPLE_CELL, PEOPLE_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
@@ -653,13 +653,13 @@ const play = (() => {
           const k = p.kind === "cat" ? 0.36 : 0.48;
           gl.shadow(p.x, p.y + feet, size * k, size * k * 0.4);
           const n = PETS[p.kind][p.coat] + poseOf(p), flip = p.mirror && (p.sit ? p.view !== 0 : p.view === 1);
-          gl.person(p.x, p.y, 4, size, n % 32, n / 32 | 0, flip, LEAN);
+          gl.person(p.x, p.y, 4, size, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, flip, LEAN);
           continue;
         }
         duty.onDuty = city.onDuty(p.id);
         const { cell: n, mirror } = dutyCell(p, duty, worn), left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
         if (p.sink === 0) gl.shadow(p.x, p.y + feet, shadowW, shadowH);
-        gl.person(p.x, p.y, p.z - 8, left, n % 32, n / 32 | 0, mirror, LEAN);
+        gl.person(p.x, p.y, p.z - 8, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, LEAN);
       }
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs

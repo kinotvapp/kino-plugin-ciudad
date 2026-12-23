@@ -50,13 +50,15 @@ const partsOf = (p) => p.family.es.split("; "), childrenOf = (p) => partsOf(p).f
 const agesIn = (part) => [...part.matchAll(/\((\d+)\)/g)].map((m) => +m[1]);
 const told = (p) => [p.story, p.likes, p.worry, p.wish];
 
-test("what each look wears follows the order of make_citizens.py", () => {
+test("what each look wears is what its person wears; sex and who wears a cap are as the city was settled", () => {
   assert.equal(LOOKS.length, 60);
   const colours = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "white"];
   LOOKS.forEach((l, i) => {
-    assert.equal(l.outfit, ["pants", "dress", "skirt", "shorts"][i % 4]);
-    assert.equal(l.head, ["short", "long", "curly", "cap"][(i >> 2) % 4]);
-    assert.equal(l.sex, l.outfit === "dress" || l.outfit === "skirt" || l.head === "long" ? "f" : "m");
+    const kind = i % 4, head = (i >> 2) % 4; // make_citizens.py OUTFITS and HEADS: names and ages rest on them
+    assert.equal(l.sex, kind === 1 || kind === 2 || head === 1 ? "f" : "m");
+    assert.equal(l.head === "cap", head === 3);
+    assert.ok((l.sex === "f" ? ["pants", "dress", "skirt"] : ["pants", "shorts"]).includes(l.outfit), `${i} ${l.outfit}`);
+    assert.ok(["short", "long", "curly", "cap"].includes(l.head));
     assert.ok(["very light", "light", "tan", "brown", "dark brown", "black"].includes(l.skin) && colours.includes(l.top));
     assert.ok(["navy", "charcoal", "brown", "khaki", "wine", "olive"].includes(l.bottom));
     assert.ok(l.head === "cap" ? colours.includes(l.cap) && !("hair" in l) : ["black", "dark brown", "brown", "blond", "red", "grey"].includes(l.hair) && !("cap" in l));
