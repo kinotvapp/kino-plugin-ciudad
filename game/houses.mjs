@@ -209,6 +209,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
         const s = d.solid;
         veils.push(Object.assign(q, { sheer: SHEER.has(type) }, s && { back: y + s.dy, sx0: x + s.dx, sx1: x + s.dx + s.w }));
       };
+      const short = ({ x0, y0, x1, y1, uv: { u0, v0, u1, v1 } }) => casts.push({ x, y, r: 0, quad: [[x0, y0, u0, v0], [x1, y0, u1, v0], [x1, y1, u1, v1], [x0, y1, u0, v1]].map(([i, j, u, v]) => [i, j, LOW_H, u, v, 0]) });
       if (LEANING.has(type) && grounded) {
         const uv = propUv(px), { u0, v0, u1, v1 } = uv, t = y0 - (d.rise ?? 0), x1 = x0 + d.w, y1 = y0 + d.h, top = leanZ(y1 - t), foot = leanZ(0);
         const q = { x0, y0: t, x1, y1, quad: [[x0, t, top, u0, v0], [x1, t, top, u1, v0], [x1, y1, foot, u1, v1], [x0, y1, foot, u0, v1]], shade: 1, uv };
@@ -222,13 +223,13 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
           const q = { x0, y0: y0 - (d.rise ?? 0), x1: x0 + d.w, y1: y0 + d.h, z, uv: propUv(c), phase };
           decals.push(q);
           veil(q);
+          if (!phase) short(q);
         });
       } else {
         flat(x0, y0 - (d.rise ?? 0), x0 + d.w, y0 + d.h, z, propUv(px));
         if (LOW.has(type) && grounded) {
           veil(decals.at(-1));
-          const { u0, v0, u1, v1 } = propUv(px), x1 = x0 + d.w, y1 = y0 + d.h;
-          casts.push({ x, y, r: 0, quad: [[x0, y0, LOW_H, u0, v0, 0], [x1, y0, LOW_H, u1, v0, 0], [x1, y1, LOW_H, u1, v1, 0], [x0, y1, LOW_H, u0, v1, 0]] });
+          short(decals.at(-1));
         }
       }
       if (p.z === undefined && d.solid) solids.push({ x: x + d.solid.dx, y: y + d.solid.dy, w: d.solid.w, h: d.solid.h });

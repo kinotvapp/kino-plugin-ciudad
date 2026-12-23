@@ -157,8 +157,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 17055,
-      "sha256": "1a3624472ea198048cbd206209b033b74eb75fb7ea9f341448d0df68a4131a65"
+      "bytes": 17104,
+      "sha256": "67f30f0285c5913326037a553af5c8eba329ee9f09c6404e212a2f80260d0558"
     },
     {
       "path": "game/identity-data.mjs",
@@ -242,8 +242,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 35604,
-      "sha256": "2f05febfc9a9cc3459c83eb0b302142756052b8d059d9e39ea0d679ef0d6aee4"
+      "bytes": 35676,
+      "sha256": "f8e74ea10aa19b44e3668db565a718fc6469f121cffdcf1d4b428d376be02ba8"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -367,8 +367,8 @@
     },
     {
       "path": "game/res-scale.mjs",
-      "bytes": 2306,
-      "sha256": "beed57cb23059ea871afc251134bec3f442957e68976717f2ca196a15ce966e6"
+      "bytes": 2377,
+      "sha256": "fa9785a4bdf20e11f4c0d8904580384a36ed7d2e1081494233f571fced0e189c"
     },
     {
       "path": "game/ride.mjs",

@@ -148,6 +148,7 @@ test("shadows: what stands casts its own drawing from its foot, turned to the su
   assert.ok(foot(0) > 5 && Math.abs(foot(0) + foot(1)) < 1e-9, "the kerb's lamp on either hand");
   const bench = cast("bench").casts[0].quad;
   assert.ok(bench.every((q) => q[2] === bench[0][2] && q[2] < 10));
+  assert.equal(cast("fountain").casts.length, 1, "one for its three drawings");
   assert.deepEqual(cast("tank", { z: 64 }).casts.concat(cast("bush", { z: 64 }).casts), []);
 });
 

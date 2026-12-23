@@ -6,7 +6,7 @@
 // hold() ignores the next 2 s (entering the scene, resuming). Pure, allocation-free.
 export function createScaler({ windowMs = 250, slowMs = 22, dropAfterMs = 2000, recoverAfterMs = 10000, graceMs = 2000,
   gapMs = 500, step = 0.25, min = 0.5, max = 1, spares = 3 } = {}) {
-  let graceLeft = 0, winMs = 0, winFrames = 0, winSlow = 0, badMs = 0, goodMs = 0, waitMs = recoverAfterMs;
+  let graceLeft = 0, winMs = 0, winFrames = 0, winSlow = 0, badMs = 0, goodMs = 0, waitMs = 2 * recoverAfterMs, cameBack = false;
   const out = {
     scale: max, spare: 0,
     /** Starts a fresh 2 s grace and forgets any half-built streak. */
@@ -25,14 +25,14 @@ export function createScaler({ windowMs = 250, slowMs = 22, dropAfterMs = 2000, 
         if (badMs < dropAfterMs) return false;
         badMs = 0;
         if (out.scale <= min) {
-          if (out.spare < spares) { out.spare++; waitMs = Math.min(2 * waitMs, 32 * recoverAfterMs); }
+          if (out.spare < spares) { out.spare++; if (cameBack) waitMs = Math.min(2 * waitMs, 32 * recoverAfterMs); cameBack = false; }
           return false;
         } out.scale = Math.max(min, out.scale - step);
         return true;
       }
       badMs = 0; goodMs += len;
       if (out.spare > 0) {
-        if (goodMs >= waitMs) { goodMs = 0; out.spare--; }
+        if (goodMs >= waitMs) { goodMs = 0; out.spare--; cameBack = true; }
         return false;
       }
       if (goodMs < recoverAfterMs || out.scale >= max) return false;

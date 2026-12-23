@@ -84,8 +84,8 @@ uniform sampler2D uTex;
 uniform float uDark;
 varying vec2 vUv;
 void main() {
-  float a = texture2D(uTex, vUv).a;
-  if (vUv.x >= 0.0 && a < 0.5) discard;
+  float a = texture2D(uTex, vUv, -1.0).a; // sharper: laid short at noon, a lamp's thin post would fade out
+  if (vUv.x >= 0.0 && a < 0.4) discard;
   gl_FragColor = vec4(0.03, 0.05, 0.14, uDark);
 }`;
 // The glass of the atlas has alpha 0.8. A window's number comes from its cell and its floor, a little inside its wall.
