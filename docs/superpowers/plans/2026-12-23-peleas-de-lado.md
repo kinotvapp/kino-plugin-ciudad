@@ -101,6 +101,6 @@ People's cast shadows and everything else as today. Without any such call the GL
 - `fight.step` moves Kino through `moveBox(me, ..., city.footGrid)` once an update right after `fight.update`, unless knocked back, sinking or off; `kinoState.x/y` follow.
 - Draw Kino at `x + DX[dir] * fight.jab`, `y + DY[dir] * jab` (unit vector of `state.dir`), people in PUNCH or HURT the same with `p.jab`; shadows stay. The camera does not move with it.
 - People with `p.pose` or `p === fight.foe`, south of Kino (`p.y > kino.y`) and within KINO_SIZE of him, are queued after `drawKino`; the rest as today.
-- Sparks: 4 reused `{ x, y, ms }`; on `punch`, `kick`, `hurt`, `blow` one starts at `(e.x + e.dx * 3, e.y - 8)` for punch and kick, `(e.x, e.y - 8)` for hurt and blow: at the fist`, `EFFECTS.star`, 160 ms, scale 0.2 to 0.45, drawn after Kino. `punch` shakes 1.2 for 70 ms, `kick` as today; brawls do not shake.
+- Sparks: 4 reused `{ x, y, ms }`; on `punch`, `kick`, `hurt`, `blow` one starts at `(e.x + e.dx * 3, e.y - 8)` for punch and kick, `(e.x, e.y - 8)` for hurt and blow: at the fist, `EFFECTS.star`, 160 ms, scale 0.2 to 0.45, drawn after Kino. `punch` shakes 1.2 for 70 ms, `kick` as today; brawls do not shake.
 - [ ] Tests in main-smoke: the step moves him and never into a wall; a foe south of him is queued after him, north before; sparks end.
 - [ ] `npm run build`, `npm test`, `npm run validate`; screenshots of the running game: Kino against a foe from 8 directions at contact, and a brawl.
