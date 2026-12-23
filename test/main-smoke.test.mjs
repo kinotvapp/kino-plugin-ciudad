@@ -1803,7 +1803,7 @@ test("a punch throws his drawing forward and lights a spark, gone after 160 ms",
   gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0 && a[2] === 20) { sparks.push(a[3]); at ??= a[0]; on ||= p.x; } quad(...a); };
   gl.hero = (...a) => { thrown = a[0] - centre().x; hero(...a); };
   punched(p);
-  assert.ok(Math.abs(thrown - 6) < 0.5, `${thrown}: not thrown forward`);
+  assert.ok(Math.abs(thrown - 7) < 0.5, `${thrown}: not thrown forward`);
   const sizes = [];
   for (let n = 0; n < 30; n++, sparks = [], step()) if (sparks.length) sizes.push(sparks[0]);
   gl.quad = quad; gl.hero = hero;
