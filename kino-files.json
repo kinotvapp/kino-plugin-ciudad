@@ -242,8 +242,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 29530,
-      "sha256": "eab19c8e62f3365985339a9d568a585cbc38cc0f9242468a878d10ab44bae237"
+      "bytes": 29921,
+      "sha256": "8016be5a61a956564f308943adcfc067dbbf86b5459b33d525a035e9d156f1e7"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -277,8 +277,8 @@
     },
     {
       "path": "game/looks.mjs",
-      "bytes": 16197,
-      "sha256": "3fde88503c19580aea9bea543e2a9d3becdf1118e002b71371c78be91167cf81"
+      "bytes": 15668,
+      "sha256": "c1b9e8011671acb113fc29d5f9ceb9071fceaef83297000649d3f4bcbdef0e93"
     },
     {
       "path": "game/main.js",
@@ -492,13 +492,13 @@
     },
     {
       "path": "game/sprites/people-dye.png",
-      "bytes": 366943,
-      "sha256": "1d07d10b1521c7427b4f5a6d50de886250ac7b267302ec6b34857a376688bd7c"
+      "bytes": 647857,
+      "sha256": "5835f8f497e0b1723c26694f44a1665ae6261ccb9a9159465cec21c84ce8c21a"
     },
     {
       "path": "game/sprites/people.png",
-      "bytes": 1102672,
-      "sha256": "372c591cb2c7612decf80e62831752bd707ecfe7826990899611f5fb8210875f"
+      "bytes": 1862140,
+      "sha256": "826989b249ccef3258f4bcc3681b5fa2e2896d92ee5fe959162f15afb283afa7"
     },
     {
       "path": "game/sprites/props.png",

@@ -104,6 +104,10 @@ test("every look is one of nine persons, in colours of its own; the dye covers n
   assert.deepEqual([...new Set(BODY)].sort((a, b) => a - b), [0, 20, 40, 60, 80, 100, 120, 140, 160]);
   assert.equal(new Set(BODY.map((first, look) => `${first} ${DYES.slice(look * 16, look * 16 + 16)}`)).size, LOOKS.length);
   assert.equal(DYES.length, (LOOKS.length + UNIFORMS.length) * 16);
+  LOOKS.forEach((l, look) => { // the alpha tells the shader which colours are very light (make_citizens.py lightness())
+    const [skin, top] = [DYES[look * 16 + 3], DYES[look * 16 + 11]];
+    assert.ok(skin === 0 && (l.top === "white" ? top === 255 : l.top === "yellow" ? top > 0 && top < 255 : top === 0), `look ${look}: ${l.top} ${top}`);
+  });
   for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
     if (img.at(x, y)) continue;
     const c = dye.rgb(x, y);
