@@ -289,6 +289,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   };
   // The ground's stays on unit 3, which nothing else uses. Premultiplied, for the marks' soft edges; its cells are small on the
   // screen from the wheel, where sharper filtering across helps a little.
+  // The walls are seen nearly edge on: without it their windows run together.
+  const sharp = (most) => {
+    const fine = gl.getExtension("EXT_texture_filter_anisotropic");
+    if (fine) gl.texParameterf(gl.TEXTURE_2D, fine.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(most, gl.getParameter(fine.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1));
+  };
   const makeGround = () => {
     gl.activeTexture(gl.TEXTURE3);
     groundTex = texture(groundImg, true);
@@ -350,7 +355,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
     spriteVB = buffer(gl.ARRAY_BUFFER, casts.offset + casts.data.byteLength, gl.DYNAMIC_DRAW);
     spriteIB = buffer(gl.ELEMENT_ARRAY_BUFFER, spriteIdx, gl.STATIC_DRAW);
-    if (atlasImg) atlasTex = texture(atlasImg);
+    if (atlasImg) { atlasTex = texture(atlasImg); sharp(8); }
     if (groundImg) makeGround();
     if (sheetImg) { sheetTex = texture(sheetImg); if (sheetPatch) paintPatch(); }
     if (heroImg) heroTex = texture(heroImg, true);
@@ -393,7 +398,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     atlasImg = img;
     if (!ready()) return;
     gl.deleteTexture(atlasTex);
-    atlasTex = texture(img);
+    atlasTex = texture(img); sharp(8);
   }
   /** The ground's own texture: the chunks take it where u is over 1. */
   function setGround(img) {

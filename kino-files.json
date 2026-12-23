@@ -292,8 +292,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 51288,
-      "sha256": "0946406dcad65956fa4c721201662c0dfe167dfede233cb6771fc1655bea982e"
+      "bytes": 51647,
+      "sha256": "d31f636396fca693ca767db268f1028dd6fe6ecf2871fca56d1a5171b3deca02"
     },
     {
       "path": "game/kit/touch.mjs",
