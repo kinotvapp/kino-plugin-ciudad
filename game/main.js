@@ -52,7 +52,7 @@ import { createClock } from "./clock.mjs";
 import { createPeople } from "./people.mjs";
 import { createPresence } from "./presence.mjs";
 import { createRoutines } from "./routines.mjs";
-import { createBerths, createBusetas } from "./buseta.mjs";
+import { createBerths, createBusetas, fleetOf } from "./buseta.mjs";
 import { createWays, lawnOf, stopsOf, waitsOf } from "./ways.mjs";
 import { createCard } from "./card.mjs";
 import { createPurse } from "./purse.mjs";
@@ -270,7 +270,7 @@ const play = (() => {
       }
       return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, heads, both: J.buses === undefined ? 0 : 2 }; // padded: heads and stop bars lie outside the cell bbox; both: how many more marks its arrows take, being for left and right beside the green
     });
-    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: VEHICLES, signals, fits: (car) => !transit.hits(car) && !crossing.endangers(car, city.citizens, city.clock), walkers: () => crossing }); // no car appears on a bus, nor where it would run over somebody who is crossing
+    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: fleetOf(VEHICLES), signals, fits: (car) => !transit.hits(car) && !crossing.endangers(car, city.citizens, city.clock), walkers: () => crossing }); // no car appears on a bus, nor where it would run over somebody who is crossing
     // The buses keep to their lights as strictly as the cars, so mayCross needs no word of them. vehicles: all that can run somebody over.
     const transit = createTransit({ objects: map.objects, signals, isCross: (c, r) => idAt(c, r) === 3, vehicle: BUS, tile: TILE }), vehicles = traffic.cars.concat(transit.buses), lit = vehicles.slice(); // lit: those, and the one Kino drives; both, and those he leaves standing
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.

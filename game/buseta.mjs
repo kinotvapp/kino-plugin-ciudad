@@ -1,5 +1,6 @@
 // The busetas stop for who waits at the kerb. Pure: they are cars of traffic.mjs, told to halt and to resume.
 //
+// fleetOf(vehicles)  those of vehicles.mjs with more busetas among them
 // createBerths({ lanes, signals, isCross })  -> berths(x, y): where a buseta can stand for who waits at that point of the pavement, on its right: all
 //   of it on plain lane, before the crosswalk or behind it; [{ x, y (its middle), dir, node (under its nose) }], the nearest door first; [] when none can
 // createBusetas({ traffic, lanes, berths, holds, fits })  holds(car): has somebody else stopped it, or got into it? fits(car): may it be put there?
@@ -12,9 +13,12 @@ const { length: LENGTH, width: WIDTH } = VEHICLES.find((v) => v.id === "buseta")
 const SEARCH = 5, REACH = 3.5; // cells along the lane; cells from somebody to its door, at most
 const DOOR = 0.3 * LENGTH; // its front door, ahead of its middle
 const STAND_MS = 2500, BOARD_MS = 500, LONG_MS = 8000; // it stands for so long, one gets in every so often; at most
-const ROUND_MS = 10000, AGAIN_MS = 1000; // after so long one is sent for them; tried again
+const ROUND_MS = 10000, PATIENT_MS = 35000, AGAIN_MS = 1000; // after so long one is sent for them; another, though one is on its way; tried again
 const AWAY = 160, UP = 24, ROOM = 220; // u: from the last stop on it may stop again; nodes up its way it is looked for a place (traffic.mjs knows 24 ahead); u to the nearest car there
 const BRAKE = 400; // u/s2, as traffic.mjs
+
+/** The vehicles for traffic.mjs, with busetas enough for people who wait at several corners at once: two or three in a fleet of twenty. */
+export const fleetOf = (vehicles) => vehicles.map((v) => (v.id === "buseta" ? { ...v, weight: 3 } : v));
 
 export function createBerths({ lanes, signals, isCross, tile = 32 }) {
   const { nodes } = lanes, inJ = new Set(signals.junctions.flatMap((j) => j.cells.map((k) => k.r * lanes.cols + k.c))), known = new Map();
@@ -48,9 +52,11 @@ export function createBusetas({ traffic, lanes, berths, holds = () => false, fit
   // How far it has yet to go to that berth, along its lane; Infinity when it is not on its way there.
   const ahead = (c, b) => { const [hx, hy] = DIR[b.dir]; return c.hx === hx && c.hy === hy && Math.abs((b.y - c.y) * hx - (b.x - c.x) * hy) < 2 ? (b.x - c.x) * hx + (b.y - c.y) * hy : Infinity; };
 
+  const comes = (c, w) => c.placed && berths(w.x, w.y).some((b) => (ahead(c, b) > 0 && ahead(c, b) < Infinity) || c.ahead.includes(b.node));
+
   // Before the berth on some way to it, out of the picture, on a plain piece with nobody about; and only if its way leads by.
-  function send(w, view) {
-    const car = mine.find((c) => !stands.has(c) && !holds(c) && !c.halted && !c.halting && !(c.placed && inside(view, c.x, c.y)));
+  function send(w, waiting, view) {
+    const car = mine.find((c) => !stands.has(c) && !waiting.some((q) => comes(c, q)) && !holds(c) && !c.halted && !c.halting && !(c.placed && inside(view, c.x, c.y)));
     if (!car) return;
     const i = traffic.cars.indexOf(car);
     for (const b of berths(w.x, w.y)) {
@@ -63,7 +69,7 @@ export function createBusetas({ traffic, lanes, berths, holds = () => false, fit
         if (traffic.cars.some((c) => c !== car && c.placed && Math.hypot(c.x - x, c.y - y) < ROOM)) continue;
         for (let turn = 0; turn < 12; turn++) {
           traffic.put(i, x, y, n, to, nodes[to].next[0]);
-          if (car.ahead.includes(b.node) && fits(car)) return;
+          if (car.ahead.includes(b.node) && car.nres >= 3 && car.boxS < 0 && fits(car)) return; // not so near a light that it could not stop, as when traffic.mjs puts one there
         }
         traffic.remove(car);
       }
@@ -89,12 +95,12 @@ export function createBusetas({ traffic, lanes, berths, holds = () => false, fit
         if (s.ms >= LONG_MS || (s.ms >= STAND_MS && !waiting.some((w) => near(c, w)))) { s.left = true; s.x = c.x; s.y = c.y; traffic.resume(c); }
       }
       if ((sinceSent += dt) < AGAIN_MS) return;
-      // The one who has waited longest, unless one is on its way to them.
+      // The one who has waited longest, unless one is on its way to them: it may have long red lights before it.
       let w = null;
       for (const q of waiting) if (q.waited > ROUND_MS && (!w || q.waited > w.waited)) w = q;
-      if (!w || mine.some((c) => c.placed && berths(w.x, w.y).some((b) => (ahead(c, b) > 0 && ahead(c, b) < Infinity) || c.ahead.includes(b.node)))) return;
+      if (!w || (w.waited < PATIENT_MS && mine.some((c) => comes(c, w)))) return;
       sinceSent = 0;
-      send(w, view);
+      send(w, waiting, view);
     },
     door(x, y) {
       for (const [c, s] of stands) {
