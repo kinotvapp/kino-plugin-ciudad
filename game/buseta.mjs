@@ -11,7 +11,7 @@ import { DIR } from "./lanes.mjs";
 import { VEHICLES } from "./vehicles.mjs";
 
 const { length: LENGTH, width: WIDTH } = VEHICLES.find((v) => v.id === "buseta");
-const SEARCH = 5, REACH = 3.5; // cells along the lane; cells from somebody to its door, at most
+const SEARCH = 5, REACH = 3.5, ROWS = 2.7; // cells along the lane; cells from somebody to its door, at most, along it and to its side: two may stand one behind the other
 const DOOR = 0.3 * LENGTH; // its front door, ahead of its middle
 const STAND_MS = 2500, BOARD_MS = 500, LONG_MS = 8000; // it stands for so long, one gets in every so often; at most
 const ROUND_MS = 10000, PATIENT_MS = 35000, AGAIN_MS = 1000, RETRY_MS = 300, PLACES = 3; // after so long one is sent for them; another, though one is on its way; the next after one was sent; tried again when it was no use, at so many places each time
@@ -49,7 +49,7 @@ export function createBusetas({ traffic, lanes, berths, holds = () => false, fit
   const { nodes } = lanes, mine = traffic.cars.filter((c) => c.vehicle.id === "buseta"), stands = new Map(), at = { x: 0, y: 0 }; // stands: car -> { ms, next, left }
   let sinceSent = AGAIN_MS, tried = 0;
   const inside = (v, x, y) => x > v.x - LENGTH / 2 && x < v.x + v.w + LENGTH / 2 && y > v.y - LENGTH / 2 && y < v.y + v.h + LENGTH / 2;
-  const near = (c, { x, y }) => { const s = (y - c.y) * c.hx - (x - c.x) * c.hy; return s > tile / 2 && s < 1.6 * tile && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy - DOOR) < REACH * tile; };
+  const near = (c, { x, y }) => { const s = (y - c.y) * c.hx - (x - c.x) * c.hy; return s > tile / 2 && s < ROWS * tile && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy - DOOR) < REACH * tile; };
   // How far it has yet to go to that berth, along its lane; Infinity when it is not on its way there.
   const ahead = (c, b) => { const [hx, hy] = DIR[b.dir]; return c.hx === hx && c.hy === hy && Math.abs((b.y - c.y) * hx - (b.x - c.x) * hy) < 2 ? (b.x - c.x) * hx + (b.y - c.y) * hy : Infinity; };
 

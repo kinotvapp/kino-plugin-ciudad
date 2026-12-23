@@ -91,6 +91,20 @@ test("people at three corners at once, others after them: half within 45 s, nine
   assert.ok(waits.length > 50 && waits[waits.length >> 1] < 45 && waits[Math.floor(waits.length * 0.88)] <= 80, waits.map((x) => x.toFixed(0)).join(" "));
 });
 
+test("who stands a step back from the kerb, behind others, gets in too, and it waits for them", () => {
+  let n = 0;
+  for (const [k, stop] of some(8, 1).entries()) {
+    const g = street(stop, k + 1), [berth] = berths(stop.x, stop.y), [hx, hy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][berth.dir], back = { x: stop.x - hy * T, y: stop.y + hx * T };
+    g.waiting.length = 0;
+    const w = { x: stop.x, y: stop.y, waited: 0 }, { door } = g.busetas;
+    g.waiting.push(w);
+    g.busetas.door = (x, y) => door(back.x, back.y); // they stand there
+    while (!g.boarded && g.t < 100000) g.step();
+    if (g.boarded) n++;
+  }
+  assert.ok(n >= 7, `${n} of 8`);
+});
+
 test("two who wait get in one after the other, and it waits for both", () => {
   const stop = some(1, 4)[0], g = street(stop, 5), times = [];
   g.waiting.push({ x: stop.x + 6, y: stop.y, waited: 0 });
