@@ -152,8 +152,8 @@
     },
     {
       "path": "game/fight-talk.mjs",
-      "bytes": 7206,
-      "sha256": "ab9e776f5d58659ee903e26a300387582d98c291058b6d6d77143b84110ca8fd"
+      "bytes": 7364,
+      "sha256": "258a8a673e44bca96ad46f447ab7339266158ed8c6557c5bfb6ee3735aa9ff41"
     },
     {
       "path": "game/fight.mjs",
@@ -167,8 +167,8 @@
     },
     {
       "path": "game/football.mjs",
-      "bytes": 12240,
-      "sha256": "c370648efa190d432aee689f51799c160f3cb356ef527d0978c6c71706318e4e"
+      "bytes": 12322,
+      "sha256": "b3f08f3bed6d7507bf41b002101b2b816e1e3415104675d60d4cf18339bc3932"
     },
     {
       "path": "game/ground.mjs",
@@ -317,8 +317,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 84588,
-      "sha256": "29f0154e102f1da7cdcda46c27ec13b1e7173bce46e8e63e1a4e5c2b6d3df55b"
+      "bytes": 85051,
+      "sha256": "8cf92a2b5e5145f0c8a945419447a30d640348d1a6e5a217097799f9bc0926d6"
     },
     {
       "path": "game/memory.mjs",
@@ -632,8 +632,8 @@
     },
     {
       "path": "game/talking.mjs",
-      "bytes": 13546,
-      "sha256": "bfe4b6a7ca1fa0c41cd32d30d6a6e3d08c25f8a09d59998f891297f497edee21"
+      "bytes": 13651,
+      "sha256": "9fef98bb7728003decfff329abbe7dcec96f58edb66609bc6cdb65712e17573c"
     },
     {
       "path": "game/traffic.mjs",
