@@ -12,7 +12,7 @@ npm run sign       # build + sign (v2): needs kino-author-key.pem (node sdk/seal
 npm run push       # install it on a device in plugin developer mode (adb); npm run push -- --watch re-pushes on every save
 ```
 
-- `game/main.js` is the game, `game/kit/` the game kit (copied: the page has no network), `game/sprites/` your art. The neighbours and the police (of no real force) are photographed persons (`tools/citizens/real/`), drawn once each into `people.png` and `people-dye.png` (the renderer dyes each look) by `python tools/make_citizens.py`.
+- `game/main.js` is the game, `game/kit/` the game kit (copied: the page has no network), `game/sprites/` your art. The neighbours and the police (of no real force) are drawn in parts (`tools/citizens/alto/`), each piece once into `people.png` and `people-dye.png` (the renderer dyes each look) by `python tools/make_citizens.py`.
 - Every text goes through `t({ es, en })` so it shows in Spanish and English.
 
 ## Map data

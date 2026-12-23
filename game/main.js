@@ -81,10 +81,9 @@ import { createTransit } from "./transit.mjs";
 import { createInWay } from "./in-way.mjs";
 import { createBusway } from "./busway.mjs";
 import { stationScene } from "./stations.mjs";
-import { dutyCell } from "./uniform.mjs";
 import { SHEET_COLS, SHEET_ROWS, newParts, partsOf } from "./parts.mjs";
 import { createRide } from "./ride.mjs";
-import { createTailor } from "./tailor.mjs";
+import { createTailor, FACE } from "./tailor.mjs";
 import { coloursOf } from "./outfit.mjs";
 import { createRiders } from "./riders.mjs";
 import { createMovies } from "./movies.mjs";
@@ -127,6 +126,10 @@ const FALLEN = Math.atan2(157, 86); // how far the drawing of the bike on its si
 // How fast some are played, so higher or lower.
 const WEIGHT = { car: 1, moto: 1.3, heavy: 0.75 }; // of a crash
 const PITCH = { metal: 1.7, glass: 2.6, breakdown: 0.6, alarm: 1.5 };
+const CONTACT = 0.7; // how much of the soft shadow under their feet is left by day: with none they float, or look as if they lay there
+// Kino's drawing (tools/cut_kino.py): HERO_SCALE times as large as KINO_SIZE, HERO_FEET the row of his cell under his soles (its
+// FEET), which are drawn HERO_GROUND of KINO_SIZE below where he is.
+const HERO_SCALE = 1.12, HERO_FEET = 113, HERO_GROUND = 0.4375;
 const FAST = 180; // u/s
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
 // Kino's fight columns in sprites/kino.webp (tools/cut_kino.py), by pose, after standing and the 8 steps: guard, punch, kick, hurt, down.
@@ -217,7 +220,7 @@ const play = (() => {
       if (!face) return;
       const g = face.getContext("2d");
       g.clearRect(0, 0, 32, 32);
-      if (own) g.drawImage(own, 0, 0); else g.drawImage(assets.images.kino, 48, 10, 32, 32, 0, 0, 32, 32); // the head of cell 0, 0 of kino.png
+      if (own) g.drawImage(own, 0, 0); else g.drawImage(assets.images.kino, FACE.x, FACE.y, FACE.s, FACE.s, 0, 0, 32, 32); // the head of cell 0, 0 of kino.png
     } });
   if (PREVIEW.has("wear")) tailor.wear(coloursOf(PREVIEW.get("wear"))); // preview only: ?wear=hair:ffd34d,top:ffffff,legs:202020
   // Mutated in place: Kino at his centre, what the camera shows and where people live.
@@ -231,7 +234,7 @@ const play = (() => {
   let nextSpark = 0;
   const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1 + COMPANY_BUBBLES); // one for the shouts of fights and goals, the sellers' cries and what people say to each other: none over another
   const fightTalk = createFightTalk({ placer, words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
-  const duty = { onDuty: false, stop: false }, worn = {}; // dutyCell's
+  const duty = { onDuty: false, stop: false }; // partsOf's
   const dressed = newParts(); // partsOf's
   const CRASH = 60; // u/s: a lighter blow is not spoken of
   const ROLLING = 25; // u/s: faster than this at the wheel, nobody can have him
@@ -759,7 +762,7 @@ const play = (() => {
       gl.sun(sun, spare < 4, spare < 1);
       gl.wear(spare < 2);
       gl.windows(spare < 3 ? windowsLit(hour) : 0);
-      const contact = spare < 1 ? 1 - 2 * sun.strength : 1; // under their feet, only while the sun lays no shadow of theirs (owner)
+      const contact = Math.max(CONTACT, spare < 1 ? 1 - 2 * sun.strength : 1); // under their feet: faint while the sun lays a shadow of theirs
       gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV, lift); // the eye stays over Kino: no roof leans over the two who talk
       // Sprite batch holds 192: cars + pigeons come first in the budget, lights only get what is left (a bar may drop).
       const { lights, signals, clock } = city, camX = cam.x + shake.offsetX, camY = cam.y + shake.offsetY;
@@ -1044,7 +1047,7 @@ const play = (() => {
     }
   }
   function dropSparks() { for (let i = 0; i < sparks.length; i++) sparks[i].ms = 0; fightTalk.clear(); city?.hawkers.clear(); city?.company.clear(); }
-  // One of the people, thrown along the way they face while they hit or are hit: in parts, or a whole cell.
+  // One of the people, thrown along the way they face while they hit or are hit, in parts.
   function drawPerson(p, size) {
     duty.onDuty = city.onDuty(p.id);
     const left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
@@ -1052,16 +1055,12 @@ const play = (() => {
     const x = p.x + DX[p.dir] * jab, y = p.y + DY[p.dir] * jab, z = p.z - 8, lean = p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN;
     // Who stands sways: p.sway is the 0..1 phase of it.
     const sway = p.sway && p.pose === POSE.NONE && p.sink === 0 && walkStep(p) < 0 ? 0.5 * Math.sin(2 * Math.PI * p.sway) : 0;
-    const parts = partsOf(p, duty.onDuty, dressed);
-    if (parts) {
-      for (let i = 0; i < parts.layers.length; i++) {
-        const l = parts.layers[i];
-        gl.part(x, y, z, left, l.x, l.y, l.w, l.h, l.dx, l.dy, parts.mirror, lean, parts.dye, i, sway);
-      }
-      return;
+    const parts = partsOf(p, duty, dressed);
+    if (!parts) return;
+    for (let i = 0; i < parts.layers.length; i++) {
+      const l = parts.layers[i];
+      gl.part(x, y, z, left, l.x, l.y, l.w, l.h, l.dx, l.dy, parts.mirror, lean, parts.dye, i, sway);
     }
-    const { cell: n, mirror, dye } = dutyCell(p, duty, worn);
-    gl.person(x, y, z, left, n % PEOPLE_COLS, n / PEOPLE_COLS | 0, mirror, lean, dye, sway);
   }
   // His walking or running cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell.
   function drawKino(x, y, size) {
@@ -1073,8 +1072,9 @@ const play = (() => {
     const { frame, sway } = restOf(calm ? state.still : 0, rest);
     const lies = pose === POSE.DOWN || city.dip.sinking;
     kinoCell(dir, pose === POSE.NONE ? state.frame || frame : FIGHT_COL[pose], pose === POSE.NONE && !lies && state.strides, heroCell);
-    gl.hero(x + DX[dir] * jab, y + DY[dir] * jab, 12, size, size, heroCell.col, heroCell.row, shade,
-      city.under(x, y, size) ? y - size / 2 : city.behind(x, y, cam.x + shake.offsetX, cam.y + shake.offsetY - lift, camZ), lies, sway, heroCell.mirror);
+    const large = size * HERO_SCALE, drop = size * HERO_GROUND - large * (HERO_FEET / 128 - 0.5); // the picture's middle below his
+    gl.hero(x + DX[dir] * jab, y + DY[dir] * jab + drop, 12, large, large, heroCell.col, heroCell.row, shade,
+      city.under(x, y, size) ? y + drop - large / 2 : city.behind(x, y, cam.x + shake.offsetX, cam.y + shake.offsetY - lift, camZ), lies, sway, heroCell.mirror);
   }
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.
   // cell: its drawing, if it is to be another (Kino on the motorbike).

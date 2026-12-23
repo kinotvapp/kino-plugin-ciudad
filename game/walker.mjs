@@ -57,7 +57,7 @@ export function createWalker({ walkSpeed = 80, runSpeed = 160, runAfterMs = 2000
       const fast = runSpeed > walkSpeed ? (pace - walkSpeed) / (runSpeed - walkSpeed) : 0; // 0 walking, 1 running
       state.strides = fast >= 0.5;
       state.vx = (dx / len) * pace; state.vy = (dy / len) * pace;
-      clock += dtMs * (16 + 4 * fast) / 1000; // steps a second
+      clock += dtMs * (14 + 2 * fast) / 1000; // steps a second: faster, a swinging fist is seen in two places at once
       state.frame = 1 + (Math.floor(clock) % 8);
       return state;
     },

@@ -1,12 +1,12 @@
-"""The neighbours in parts (make_citizens.py): the owner's sheets of tools/citizens/parts cut into legs, torsos and heads that
-share one scale and one place, so any of one fits any of the others.
+"""The neighbours in parts (make_citizens.py): the owner's sheets of tools/citizens/alto, seen from a high camera, cut into
+legs, torsos and heads that share one scale and one place, so any of one fits any of the others.
 
-A body (BODIES) is a bald figure in every pose, once a garment set, and its heads apart. For each pose the figure is placed in
-the 112 px cell by the body of the first set (the base), and every set is laid there:
+A body (BODIES) is a bald figure walking, running (8 steps x 5 views) and posing (6 columns x 5 views), once a set of
+clothes, and its heads apart. Each pose's figure is placed in the 112 px cell by the first set's (the base), every set is
+laid there:
   torso   the shirt, the arms and both hands, whatever they hang in front of;
   legs    the trousers or shorts, calves, socks and shoes, run up under the hem, so no top leaves a gap at the waist;
-  head    a bust of the heads sheet without its shirt, the neck run down under the collar (seen from behind, where the head is
-          drawn over the torso, the neck is the torso's and the head stops at the nape).
+  head    a bust of the heads sheet without its shirt, laid over the bald head (by the window it was drawn in: HEAD_WINDOW).
 The pieces come out SS times their size, marked with what of each pixel is dyed; make_citizens recolours and shrinks them."""
 from functools import lru_cache
 from pathlib import Path
@@ -14,61 +14,86 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-SRC = Path(__file__).resolve().parent / "citizens" / "parts"
+SRC = Path(__file__).resolve().parent / "citizens" / "alto"
 VIEWS = ("s", "se", "e", "ne", "n")
-CELL, FEET, ADULT = 112, 105, 98
+KINDS = {"walk": 8, "run": 8, "poses": 6}  # columns of a sheet, five rows each
+CELL, FEET = 112, 105
 SS = 4  # the pieces are cut this many times their size
 MARGIN = 24  # px round the cell a piece may reach into
-HEAD_WINDOW = 0.34  # of a walking cell: the square each bust of a heads sheet shows
-# A body: its sets of garments (the first is the base: it places every pose) and heads; "bald" the head of its sheet that shows
-# the face best, "chin" where its chin ends in a bust, "dress" the set of legs drawn again in the top's colour; and what a
-# look of the register wears, the sets to share out: legs by outfit, torso by outfit (else all), head by its record's.
+# A bust of a heads sheet shows a square of this much of a walking cell, its top that much of a cell above the head's top,
+# centred on the head, as step REFERENCE of each view of the first walk sheet has it.
+HEAD_WINDOW, HEAD_ABOVE, REFERENCE = 0.42, 0.09, 2
+SPILL = 0.15  # of a cell: how far a figure may reach past its own
+CHIN = 0.58  # of a bust's height: under it only hair stays
+NECK = 0.13  # of a figure's height: under the head's top by this the torso keeps the face and neck the head is laid over
+# Poses of a set: d * 8 + step walking; 40 + d standing; 45 + d * 4 + k guard, punch, kick, hurt; 65 + d down;
+# 70 + d * 8 + step running.
+POSES = 110
+# The drawings of a run sheet (from 1) that make a running cycle, a view each, -n the drawing n mirrored: the near arm
+# swings forward and back, and the same leg leads as at the same step of walking. Kino's order: the sheets share his poses.
+RUN = ((1, 2, 3, 8, 5, 6, -3, 4), (1, 2, 3, 5, 6, 4, 7, 8), (8, 1, 2, 7, 3, 5, 6, 2), (8, 1, 2, 7, 3, 5, 6, 2),
+       (-5, -1, -6, -8, 5, 1, 6, 8))
+# The px of a walking sheet's drawings across and down (times "across") that each kind of sheet takes, as Kino's (cut_kino.py):
+# his walking bodies are drawn out, under the camera of the poses, and the poses' cells are larger, so theirs take fewer
+# across (their heads as wide as walking) and, down, what makes each view stand "height" tall.
+FIT = {"walk": (1.0, 1.1), "run": (1.0, 1.1), "poses": 0.8}
+# A body: its sets of clothes (the first is the base: it places every pose) and heads; how tall a man or woman of it stands
+# (px of the cell, hair apart) and "across", the px of the cell a px of a walking sheet takes: broad as Kino; "walk" the
+# sheet's cells that make the walking cycle, a view each (the drawings are not quite regular: the right leg leads the first
+# four steps); "dress" the set of legs drawn again in the top's colour; and what a look of the register wears, the sets to
+# share out: legs by outfit, torso by outfit (else all), head by its record's.
 BODIES = {
-    "man": {"sex": "m", "base": "man", "sets": ("man", "man-jacket-shorts", "man-shirt-trousers", "man-hoodie-sweats"),
-            "heads": "man-heads", "head_count": 8, "bald": 2, "chin": 0.55, "dress": None, "caps": (5, 7), "grey": 4,
-            "legs": {"shorts": (1,), "pants": (0, 2, 3)}, "torso": {},
+    "man": {"sex": "m", "sets": ("man-tee", "man-jacket-shorts"), "heads": "man-heads", "head_count": 8, "height": 97, "across": 0.585,
+            "walk": (tuple(range(8)),) * 4 + ((0, 1, 2, 6, 3, 4, 5, 7),),
+            "dress": None, "caps": (5, 7), "grey": 4,
+            "legs": {"pants": (0,), "shorts": (1,)}, "torso": {},
             "head": {"short": (0, 2, 3, 6), "curly": (1,), "cap": (5, 7)}},
-    "woman": {"sex": "f", "base": "woman", "sets": ("woman", "woman-blouse-skirt", "woman-jacket-trousers", "woman-hoodie-shorts"),
-              "heads": "woman-heads", "head_count": 8, "bald": 6, "chin": 0.575, "dress": 1, "caps": (5,), "grey": 4,
-              "legs": {"pants": (0, 2, 0, 2, 3), "skirt": (1,), "dress": (4,)}, "torso": {"dress": (1,)},
+    "woman": {"sex": "f", "sets": ("woman-tee", "woman-blouse-skirt"), "heads": "woman-heads", "head_count": 8, "height": 92, "across": 0.555,
+              "walk": ((1, 2, 3, 5, 0, 4, 6, 7),) + (tuple(range(8)),) * 3 + ((0, 1, 2, 1, 3, 4, 6, 7),),
+              "dress": 1, "caps": (5,), "grey": 4,
+              "legs": {"pants": (0,), "skirt": (1,), "dress": (2,)}, "torso": {"dress": (1,)},
               "head": {"long": (0, 2, 3, 6, 7), "curly": (1,), "cap": (5,)}},
 }
-SCALE_OF = "man"  # whose standing height sets the one scale of all the sheets
-# Poses of a garment set: d * 8 + step walking; 40 + d standing; 45 + d * 3 + k guard, punch, hurt; 60 down (view e).
-POSES = 61
 
 
 def legs_sets(body):
     return len(body["sets"]) + (body["dress"] is not None)
 
 
+def kind_of(pose):
+    return "walk" if pose < 40 else "run" if pose >= 70 else "poses"
+
+
 def view_of(pose):
-    return pose // 8 if pose < 40 else pose - 40 if pose < 45 else (pose - 45) // 3 if pose < 60 else 2
+    return pose // 8 if pose < 40 else pose - 40 if pose < 45 else (pose - 45) // 4 if pose < 65 else pose - 65 if pose < 70 else (pose - 70) // 8
+
+
+def fighting(pose):
+    """guard, punch, kick, hurt (0..3); else None."""
+    return (pose - 45) % 4 if 45 <= pose < 65 else None
 
 
 def head_under(pose):
-    """Is the head drawn under the torso: with the fists up before the face (guard and punch, d 0..2). Else it goes last."""
-    return 45 <= pose < 60 and (pose - 45) % 3 != 2 and view_of(pose) < 3
+    """Is the head drawn under the torso: with a fist or an arm before the face (guard and punch seen from the front and the
+    side, the kick from the side). Else it goes last, over the collar and the shoulders. parts.mjs says the same."""
+    k, d = fighting(pose), view_of(pose)
+    return k is not None and ((k < 2 and d < 3) or (k == 2 and d == 2))
+
+
+def sheet_cell(pose, body):
+    """(kind of sheet, column, row) of a pose; a run's column counts from 1, negative: mirrored (RUN)."""
+    d = view_of(pose)
+    if pose < 40:
+        return "walk", body["walk"][d][pose % 8], d
+    if pose >= 70:
+        return "run", RUN[d][(pose - 70) % 8], d
+    return "poses", 0 if pose < 45 else 5 if pose >= 65 else 1 + fighting(pose), d
 
 
 # Every head set has a piece a pose, so each body's head moves as its own figure does: many share one drawing's rect.
 HEAD_PIECE = list(range(POSES))
-# A head's drawings: upright in the five views, thrown back (hurt) in the five, bowed (down); the pose each is turned to.
-DRAWINGS = [5 + view_of(p) if 45 <= p < 60 and (p - 45) % 3 == 2 else 10 if p == 60 else view_of(p) for p in range(POSES)]
-REFERENCE = [40, 41, 42, 43, 44, 47, 50, 53, 56, 59, 60]
-
-
-@lru_cache(None)
-def work_size():
-    """A walking cell in work px: a standing man of SCALE_OF is ADULT tall."""
-    name = BODIES[SCALE_OF]["base"]
-    art = Image.open(SRC / f"{name}-poses.png").convert("RGBA")
-    tall = []
-    for d in range(5):
-        a = np.asarray(art.crop((0, round(d * art.height / 5), round(art.width / 5), round((d + 1) * art.height / 5))))
-        ys = np.where((a[..., 3] >= 128).sum(axis=1) > 0)[0]
-        tall.append((ys[-1] + 1 - ys[0]) / (art.height / 5))
-    return round(ADULT / float(np.mean(tall)) * SS)
+# A head's drawings: upright in the five views, thrown back (hurt) in the five, bowed (down) in the five.
+DRAWINGS = [5 + view_of(p) if fighting(p) == 3 else 10 + view_of(p) if 65 <= p < 70 else view_of(p) for p in range(POSES)]
 
 
 def ramp(x, lo, hi):
@@ -138,37 +163,46 @@ def reached(seed, within):
     return keep[lab]
 
 
+def sheet_file(name, kind):
+    return f"{name}-{kind}.png"
+
+
 class Cut:
     """The pieces of one body. classes and bleed are make_citizens'."""
 
     def __init__(self, body, classes, bleed):
         self.body, self.classes, self.bleed = body, classes, bleed
-        self.size = work_size()
         self.canvas = (CELL + 2 * MARGIN) * SS
-        self.sets = [self.garment(name) for name in body["sets"]]
+        self.arts, self.cut_up = {}, {}
+        self.size = self.work_size()
         self.place()
 
-    def cells(self, name, cols, rows_):
-        w, h = Image.open(SRC / name).size
-        return [[(c * w / cols, r * h / rows_, (c + 1) * w / cols, (r + 1) * h / rows_) for c in range(cols)] for r in range(rows_)]
+    def art(self, name):
+        if name not in self.arts:
+            assert (SRC / name).exists(), f"missing sheet: {SRC / name}"
+            self.arts[name] = Image.open(SRC / name).convert("RGBA")
+        return self.arts[name]
 
-    def boxes(self, name):
-        """(file, box) of each of the 61 poses of a set."""
-        out = []
-        if (SRC / f"{name}-s.png").exists():  # a sheet of 4x2 steps a view
-            for v in VIEWS:
-                out += [(f"{name}-{v}.png", b) for row in self.cells(f"{name}-{v}.png", 4, 2) for b in row]
-        else:  # one of 8x5, steps by views
-            out += [(f"{name}.png", b) for row in self.cells(f"{name}.png", 8, 5) for b in row]
-        poses = self.cells(f"{name}-poses.png", 5, 5)
-        out += [(f"{name}-poses.png", poses[d][0]) for d in range(5)]
-        out += [(f"{name}-poses.png", poses[d][k]) for d in range(5) for k in (1, 2, 3)]
-        out.append((f"{name}-poses.png", poses[2][4]))
+    def box(self, name, cols, col, row):
+        w, h = self.art(name).size
+        return col * w / cols, row * h / 5, (col + 1) * w / cols, (row + 1) * h / 5
+
+    def work_size(self):
+        """[view]: {kind: work px (across, down) of one px of that sheet}."""
+        name = f'{self.body["sets"][0]}-poses.png'
+        across, out = SS * self.body["across"], []
+        for d in range(5):
+            box = self.box(name, 6, 0, d)
+            a = np.asarray(self.art(name).crop(tuple(map(round, box))))
+            ys = np.where((a[..., 3] >= 128).any(axis=1))[0]
+            fit = {kind: (across * FIT[kind][0], across * FIT[kind][1]) for kind in ("walk", "run")}
+            fit["poses"] = across * FIT["poses"], SS * self.body["height"] / float(ys[-1] + 1 - ys[0])
+            out.append(fit)
         return out
 
     def cell(self, art, box, size):
-        """A cell of a sheet at `size`, its pale cut-out rim given the colour from inside."""
-        a = np.array(art.resize((size, size), Image.LANCZOS, box=box))
+        """A cell of a sheet at `size` (w, h), its pale cut-out rim given the colour from inside."""
+        a = np.array(art.resize(size, Image.LANCZOS, box=box))
         # a faint haze some drawings have all over goes; the soft rim of the figure, beside its solid, stays
         a[(a[..., 3] < 16) | ((a[..., 3] < 128) & ~grown(a[..., 3] >= 128, 4))] = 0
         ys, xs = np.where(a[..., 3] > 0)
@@ -182,47 +216,130 @@ class Cut:
         a[y0:y1, x0:x1] = np.clip(np.round(part), 0, 255).astype(np.uint8)
         return a
 
-    def garment(self, name):
-        arts, out = {}, []
-        for file, box in self.boxes(name):
-            art = arts.setdefault(file, Image.open(SRC / file).convert("RGBA"))
-            out.append(self.cell(art, box, self.size))
-        return out
+    def raw(self, name, kind, col, row):
+        """A cell of a sheet in work px, with SPILL of a cell round it: a few figures reach past their cell, and each is
+        taken whole, without whatever of its neighbours is in the way."""
+        file, cols = sheet_file(name, kind), KINDS[kind]
+        mirror = kind == "run" and col < 0
+        if kind == "run":
+            col = abs(col) - 1
+        art, lab, owner = self.figures(file, cols)
+        x0, y0, x1, y1 = self.box(file, cols, col, row)
+        w, h = x1 - x0, y1 - y0
+        pad = int(np.ceil(SPILL * max(w, h)))
+        x0, y0, x1, y1 = x0 + pad - SPILL * w, y0 + pad - SPILL * h, x1 + pad + SPILL * w, y1 + pad + SPILL * h
+        ox, oy = int(x0) - 1, int(y0) - 1
+        part, ids = (a[max(oy, 0):int(y1) + 2, max(ox, 0):int(x1) + 2].copy() for a in (art, lab))
+        own = owner[ids] == row * cols + col
+        others = (ids > 0) & ~own
+        part[others | (grown(others, 4) & ~grown(own, 4))] = 0
+        kx, ky = self.size[row][kind]
+        bx0, by0, bx1, by1 = self.box(sheet_file(self.body["sets"][0], kind), cols, col, row)
+        w, h = bx1 - bx0, by1 - by0  # of the first set's cell, so that every set's is the same size to the px
+        size = (round(w * (1 + 2 * SPILL) * kx), round(h * (1 + 2 * SPILL) * ky))
+        out = self.cell(Image.fromarray(part), (x0 - max(ox, 0), y0 - max(oy, 0), x1 - max(ox, 0), y1 - max(oy, 0)), size)
+        return out[:, ::-1].copy() if mirror else out
+
+    def figures(self, file, cols):
+        """(the sheet padded all round, its solid regions, the cell each region belongs to: where its middle is)."""
+        if (file, cols) not in self.cut_up:
+            a = np.asarray(self.art(file))
+            pad = int(np.ceil(SPILL * max(a.shape[1] / cols, a.shape[0] / 5)))
+            a = np.pad(a, ((pad, pad), (pad, pad), (0, 0)))
+            lab, n = labels(a[..., 3] >= 128)
+            flat = lab.ravel()
+            count = np.maximum(np.bincount(flat, minlength=n + 1), 1)
+            ys, xs = np.divmod(np.arange(flat.size), lab.shape[1])
+            y = np.bincount(flat, weights=ys, minlength=n + 1) / count - pad
+            x = np.bincount(flat, weights=xs, minlength=n + 1) / count - pad
+            h, w = (a.shape[0] - 2 * pad) / 5, (a.shape[1] - 2 * pad) / cols
+            owner = np.clip(y // h, 0, 4).astype(int) * cols + np.clip(x // w, 0, cols - 1).astype(int)
+            owner[0] = -1
+            tall = np.zeros(n + 1)
+            for i in np.flatnonzero(count > 400):
+                rows_ = np.where((lab == i).any(axis=1))[0]
+                tall[i] = rows_[-1] - rows_[0]
+            assert tall[1:].max() < 1.2 * h, f"{file}: two figures touch"
+            self.cut_up[file, cols] = a, lab, owner
+        return self.cut_up[file, cols]
+
+    def measures(self, a):
+        """Of a figure: its lowest row + 1, the head (x of its middle, top row), the x its head and chest stand on, that of
+        the chest alone and that of the whole."""
+        solid = a[..., 3] >= 128
+        ys = np.where(solid.any(axis=1))[0]
+        top, bottom = ys[0], ys[-1] + 1
+        # the head: the biggest piece of the figure's top (a raised elbow or fist is smaller)
+        band = solid[top:top + round((bottom - top) * 0.1)]
+        lab, _ = labels(band)
+        sizes = np.bincount(lab.ravel())
+        sizes[0] = 0
+        crown = lab == sizes.argmax()
+        head = float(np.where(crown)[1].mean())
+        head_top = int(top + np.where(crown)[0][0])
+        r, g, b = (a[..., i].astype(int) for i in range(3))
+        green = solid & (g > r * 1.25) & (g > b * 1.25)
+        chest = np.where(green[top + round((bottom - top) * 0.15):top + round((bottom - top) * 0.55)])[1]
+        chest = float(np.median(chest)) if len(chest) else head
+        cols = np.where(solid.any(axis=0))[0]
+        return {"bottom": bottom, "x": head, "top": head_top, "chest": chest, "anchor": (head + chest) / 2 + 0.5,
+                "middle": (cols[0] + cols[-1] + 1) / 2}
 
     def place(self):
-        """Where each pose's cell goes in the canvas (make_citizens' walking, fighting and lying, by the base body), each
-        other set's constant offset from the base, and every set laid there."""
-        base = self.sets[0]
-
-        def measures(a):
-            solid = a[..., 3] >= 128
-            ys = np.where(solid.any(axis=1))[0]
-            top, bottom = ys[0], ys[-1] + 1
-            xs = np.where(solid[bottom - max(2, (bottom - top) // 10):bottom].any(axis=0))[0]
-            head = np.where(solid[top:top + round((bottom - top) * 0.13)])[1].mean()
-            r, g, b = (a[..., i].astype(int) for i in range(3))
-            green = solid & (g > r * 1.25) & (g > b * 1.25)
-            chest = np.where(green[top + round((bottom - top) * 0.2):top + round((bottom - top) * 0.5)])[1]
-            anchor = (head + np.median(chest)) / 2 + 0.5 if len(chest) else head
-            cols = np.where(solid.any(axis=0))[0]
-            return {"bottom": bottom, "feet": (xs[0] + xs[-1] + 1) / 2, "anchor": anchor, "middle": (cols[0] + cols[-1] + 1) / 2}
-
-        m = [measures(a) for a in base]
+        """Every set's figures laid on the canvas. The base's: standing, the head and chest in the middle and the feet on the
+        line; walking and running, the head where the standing one's is in every step, so that nothing trembles and nobody
+        changes height on stopping (a step towards the camera reaches lower); a blow where its cell has it against the
+        standing one's, the chest where it was; down, in the middle, on the line. The other sets: each pose's constant offset
+        from the base's."""
         mid, feet = (MARGIN + CELL / 2) * SS, (MARGIN + FEET) * SS
-        at = []
-        for p, me in enumerate(m):
-            if p < 45:
-                x = mid - me["anchor"]
-            elif p < 60:
-                stand = m[40 + view_of(p)]
-                x = mid - stand["anchor"] + stand["feet"] - me["feet"]
-            else:
-                x = mid - me["middle"]
-            at.append((round(x), round(feet - me["bottom"])))
+        name = self.body["sets"][0]
+        raw, at = [None] * POSES, [None] * POSES
+        cols = {"walk": [range(8)] * 5, "run": RUN, "poses": [range(6)] * 5}  # of each view
+        sheet = {(kind, col, d): self.raw(name, kind, col, d) for kind in KINDS for d in range(5) for col in set(cols[kind][d])}
+        seen = {key: self.measures(a) for key, a in sheet.items()}
+        for d in range(5):
+            stand = seen["poses", 0, d]
+            x, y = round(mid - stand["anchor"]), round(feet - stand["bottom"])
+            top = y + stand["top"]  # where the head's top is, standing
+            for kind in ("walk", "run"):
+                self.steady([seen[kind, col, d] for col in cols[kind][d]], [sheet[kind, col, d] for col in cols[kind][d]],
+                            stand["bottom"] - stand["top"])
+            walked = [seen["walk", col, d] for col in range(8)]
+            walk_top = np.median([m["top"] for m in walked])
+            moving = {}
+            for kind in ("walk", "run"):
+                frames = [seen[kind, col, d] for col in cols[kind][d]]
+                over = float(np.median([m["x"] - m["anchor"] for m in frames]))
+                down = float(np.median([m["top"] for m in frames]) - walk_top)  # running they lean: the head comes down
+                moving[kind] = (over, down)
+            for p in range(POSES):
+                if view_of(p) != d:
+                    continue
+                kind, col, _ = sheet_cell(p, self.body)
+                raw[p], me = sheet[kind, col, d], seen[kind, col, d]
+                if kind != "poses":
+                    over, down = moving[kind]
+                    at[p] = (round(mid + over - me["x"]), round(top + down - me["top"]))
+                elif p < 45:
+                    at[p] = (x, y)
+                elif p < 65:
+                    at[p] = (round(x + stand["chest"] - me["chest"]), y)
+                else:
+                    at[p] = (round(mid - me["middle"]), round(feet - me["bottom"]))
         self.at = at
-
-        ys = np.where((base[40][..., 3] >= 128).any(axis=1))[0]
-        tall = ys[-1] + 1 - ys[0]
+        self.tall = [seen["poses", 0, d]["bottom"] - seen["poses", 0, d]["top"] for d in range(5)]
+        self.head_at = [(seen[sheet_cell(p, self.body)[0], sheet_cell(p, self.body)[1], view_of(p)]["x"] + at[p][0],
+                         seen[sheet_cell(p, self.body)[0], sheet_cell(p, self.body)[1], view_of(p)]["top"] + at[p][1]) for p in range(POSES)]
+        # the bald heads the heads sheets are laid by
+        self.ref = []
+        for d in range(5):
+            stand, me = seen["poses", 0, d], seen["walk", REFERENCE, d]
+            over = float(np.median([seen["walk", c, d]["x"] - seen["walk", c, d]["anchor"] for c in range(8)]))
+            dx = round(mid + over - me["x"])
+            dy = round(feet - stand["bottom"] + stand["top"] - me["top"])
+            self.ref.append((self.lay(sheet["walk", REFERENCE, d], dx, dy), me["x"] + dx, me["top"] + dy))
+        base = raw
+        tall = float(np.mean(self.tall))
 
         def features(a, pose):
             """What every dress of a body shares: its skin above the knees and the outline of its head and shoulders."""
@@ -230,8 +347,9 @@ class Cut:
             rows_ = np.where(solid.sum(axis=1) > 2)[0]
             _, _, _, skin, _ = self.classes(a[..., :3].astype(float), a[..., 3].astype(float))
             yy = np.arange(a.shape[0])[:, None]
-            upper = yy < (rows_[0] + 0.62 * tall if pose < 60 else a.shape[0])
-            return ((skin > 0.5) & solid & upper), solid & (yy < rows_[0] + (0.22 * tall if pose < 60 else a.shape[0]))
+            low = 65 <= pose < 70  # sitting on the ground: all of it
+            upper = yy < (a.shape[0] if low else rows_[0] + 0.62 * tall)
+            return ((skin > 0.5) & solid & upper), solid & (yy < (a.shape[0] if low else rows_[0] + 0.22 * tall))
 
         def offset(want, have):
             """The px `have` is moved by to lie on `want`."""
@@ -244,17 +362,30 @@ class Cut:
             return fine[2], fine[3]
 
         wanted = [features(a, p) for p, a in enumerate(base)]
+        self.sets = [[self.lay(a, *at[p]) for p, a in enumerate(base)]]
         self.offsets = [[(0, 0)] * POSES]
-        for s in range(1, len(self.sets)):
-            self.offsets.append([offset(wanted[p], features(a, p)) for p, a in enumerate(self.sets[s])])
-        laid = []
-        for s, cells in enumerate(self.sets):
-            row = []
-            for p, a in enumerate(cells):
-                dx, dy = self.offsets[s][p]
+        for s in range(1, len(self.body["sets"])):
+            row, offsets = [], []
+            for p, a in enumerate(base):
+                kind, col, d = sheet_cell(p, self.body)
+                a = self.raw(self.body["sets"][s], kind, col, d)
+                dx, dy = offset(wanted[p], features(a, p))
+                offsets.append((dx, dy))
                 row.append(self.lay(a, at[p][0] + dx, at[p][1] + dy))
-            laid.append(row)
-        self.sets = laid
+            self.sets.append(row)
+            self.offsets.append(offsets)
+
+    def steady(self, frames, cells, tall):
+        """The head of each step of a view, where a raised elbow or fist was taken for it: it is near the others'."""
+        x = float(np.median([m["x"] for m in frames]))
+        for m, a in zip(frames, cells):
+            if abs(m["x"] - x) <= 0.05 * tall:
+                continue
+            x0 = round(x - 0.08 * tall)
+            column = a[:, x0:round(x + 0.08 * tall), 3] >= 128
+            top = int(np.where(column.sum(axis=1) > 2 * SS)[0][0])
+            m["x"], m["top"] = x0 + float(np.where(column[top:top + round(0.1 * tall)])[1].mean()), top
+            m["anchor"] = (m["x"] + m["chest"]) / 2 + 0.5
 
     def lay(self, a, x, y):
         """a on an empty canvas, its left top at x, y."""
@@ -272,24 +403,36 @@ class Cut:
 
     def busts(self):
         """[head][view]: the busts without their shirts, the ends of long hair rounded off where the window cut them."""
-        name, n = self.body["heads"], self.body["head_count"]
-        art = Image.open(SRC / f"{name}.png").convert("RGBA")
-        hs = self.hs = round(HEAD_WINDOW * self.size)
-        boxes = self.cells(f"{name}.png", n, 5)
-        yy, xx = np.mgrid[0:hs, 0:hs]
+        name, n = self.body["heads"] + ".png", self.body["head_count"]
+        w, h = self.art(f'{self.body["sets"][0]}-walk.png').size
+        windows = [(round(HEAD_WINDOW * w / 8 * k["walk"][0]), round(HEAD_WINDOW * h / 5 * k["walk"][1])) for k in self.size]
+        self.above = [HEAD_ABOVE * h / 5 * k["walk"][1] for k in self.size]
+        self.windows = windows
         out = []
         for head in range(n):
             row = []
             for d in range(5):
-                a = self.cell(art, boxes[d][head], hs)
+                hsx, hsy = windows[d]
+                yy, xx = np.mgrid[0:hsy, 0:hsx]
+                a = self.cell(self.art(name), self.box(name, n, head, d), windows[d])
                 r, g, b = (a[..., i].astype(int) for i in range(3))
                 shirt = (a[..., 3] > 0) & (g > r * 1.08) & (g > b * 1.15) & (g > 40)
                 shirt = grown(shirt, 2) & (a[..., 3] > 0) & (g >= r * 0.92)
-                # under the chin only hair stays: red, or the dark brown of a beard or of the hair under a cap
-                low = yy > hs * 0.66
+                # under the chin only hair stays: red, or the dark brown of a beard or of the hair under a cap. No neck
+                # covers a collar, and no bare chest of the tee a jacket
+                low = yy > hsy * CHIN
                 hair = (r > 1.6 * g) | ((r > 1.08 * g) & (np.maximum(r, g) < 120))
-                hair = reached(hair & (yy < hs * 0.62), hair & ~shirt)
+                hair = reached(hair & (yy < hsy * CHIN), hair & ~shirt)
                 a[shirt | (low & ~hair)] = 0
+                skin = self.skinlike(a)
+                value = a[..., :3].max(axis=-1)
+                own = np.median(value[skin & (yy < hsy * 0.5)]) if (skin & (yy < hsy * 0.5)).any() else 150
+                a[skin & low & (value > own * 0.45)] = 0
+                # nor the lit top of the shoulders beside the chin
+                face = skin & (yy > hsy * 0.33) & (yy < hsy * 0.47)
+                if face.any():
+                    beside = np.abs(xx - np.median(xx[face])) > hsx * 0.11
+                    a[skin & beside & (yy > hsy * 0.5)] = 0
                 lab, count = labels(a[..., 3] > 0)
                 if count:
                     sizes = np.bincount(lab.ravel())
@@ -297,10 +440,10 @@ class Cut:
                     a[sizes[lab] < sizes.max() * 0.03] = 0  # crumbs of the shirt's rim
                 # the window's bottom edge: each lock that reaches it ends round
                 alpha = a[..., 3].astype(float)
-                ends = (a[..., 3] > 0) & (yy > hs * 0.78)
+                ends = (a[..., 3] > 0) & (yy > hsy * 0.78)
                 lab, count = labels(ends)
                 floor = np.where((a[..., 3] >= 128).any(axis=1))[0][-1]
-                if floor > hs * 0.93:
+                if floor > hsy * 0.93:
                     for i in range(1, count + 1):
                         ys, xs = np.where(lab == i)
                         if ys.max() < floor - 2 * SS:
@@ -323,94 +466,97 @@ class Cut:
 
     def posed(self, bust, angle, x, y):
         """A bust turned `angle` degrees about the foot of its neck and laid with its corner at x, y."""
-        hs = self.hs
+        hsy, hsx = bust.shape[:2]
         im = Image.fromarray(bust)
         if angle:
-            im = im.rotate(angle, Image.BICUBIC, center=(hs / 2, hs * 0.58))
+            im = im.rotate(angle, Image.BICUBIC, center=(hsx / 2, hsy * CHIN))
         return self.lay(np.array(im), x, y)
 
+    def bald(self, d):
+        """The bald head of view d in its bust's window: (the window's pixels, its corner in the canvas)."""
+        art, hx, top = self.ref[d]
+        hsx, hsy = self.windows[d]
+        x0, y0 = round(hx - hsx / 2), round(top - self.above[d])
+        a = art[y0:y0 + hsy, x0:x0 + hsx].copy()
+        yy, xx = np.mgrid[0:hsy, 0:hsx]
+        r, g = a[..., 0].astype(float), a[..., 1].astype(float)
+        head = (yy < self.above[d] + 0.2 * self.tall[d]) & (np.abs(xx - hsx / 2) < 0.11 * self.tall[d])
+        a[~head | (g > r * 1.1)] = 0
+        return a, x0, y0
+
+    def match(self, face, want, angles):
+        """(angle, x, y): the bald head `face` turned and moved to lie on the figure `want` of the canvas."""
+        hsy, hsx = face.shape[:2]
+
+        def pixels(turned, k):
+            ys, xs = np.where(turned[::k, ::k, 3] >= 128)
+            return ys, xs, turned[::k, ::k, :3][ys, xs].astype(np.int16)
+
+        coarse = want[::SS, ::SS].astype(np.int16)
+        far = np.where(coarse[..., 3:] >= 128, coarse[..., :3], 4000)  # clear: far from any colour
+        rows_, cols = coarse.shape[0] - hsy // SS - 1, coarse.shape[1] - hsx // SS - 1
+        best = []
+        for angle in angles:
+            im = Image.fromarray(face)
+            turned = np.array(im.rotate(angle, Image.BICUBIC, center=(hsx / 2, hsy * CHIN))) if angle else face
+            ys, xs, t = pixels(turned, SS)
+            total = np.zeros((rows_, cols))
+            for y, x, c in zip(ys, xs, t):
+                total += np.minimum(np.abs(far[y:y + rows_, x:x + cols] - c).sum(axis=-1) / 3, 160)
+            y, x = np.unravel_index(total.argmin(), total.shape)
+            best.append((total[y, x] / len(ys), angle, int(x) * SS, int(y) * SS, turned))
+        out = []
+        for _, angle, x, y, turned in sorted(best, key=lambda b: b[0])[:3]:
+            ys, xs, t = pixels(turned, 2)
+            ys, xs = ys * 2, xs * 2
+            for dy in range(-SS, SS + 1, 2):
+                for dx in range(-SS, SS + 1, 2):
+                    if not (0 <= y + dy <= want.shape[0] - hsy and 0 <= x + dx <= want.shape[1] - hsx):
+                        continue
+                    under = want[ys + y + dy, xs + x + dx]
+                    apart = np.where(under[:, 3] >= 128, np.abs(under[:, :3].astype(np.int16) - t).mean(axis=1), 160)
+                    out.append((float(apart.mean()), angle, x + dx, y + dy))
+        return min(out)[1:]
+
     def heads(self):
-        """([head][pose] (drawing, figure on the canvas), the head mask of each pose)."""
+        """([head][drawing] figures, [head][pose] (drawing, how far it moves in px), the head mask of each pose)."""
         busts = self.busts()
-        hs, face = self.hs, busts[self.body["bald"]]
-        base = self.sets[0]
-        chin = int(hs * self.body["chin"])
-
-        def head_at(a):
-            solid = a[..., 3] >= 128
-            y = np.where(solid.sum(axis=1) > 2)[0][0]
-            return float(np.where(solid[y:y + 6 * SS])[1].mean()), int(y)
-
-        found = [head_at(a) for a in base]
-
-        def match(pose, d, angles):
-            """(score, angle, x, y): the face of view d turned and moved to lie on the pose's own head."""
-            want = base[pose].astype(np.float32)
-            hx, hy = found[pose]
-            out = []
-            for angle in angles:
-                im = Image.fromarray(face[d])
-                turned = np.array(im.rotate(angle, Image.BICUBIC, center=(hs / 2, hs * 0.58))) if angle else face[d]
-                r, g = turned[..., 0].astype(float), turned[..., 1].astype(float)
-                solid = (turned[..., 3] >= 128) & ~((r > 2 * g) & (r > 60))  # the face, not the hair
-                solid[chin:] = False
-                ys, xs = np.where(solid)
-                t = turned[ys, xs, :3].astype(np.float32)
-                x0 = round(hx - hs / 2)
-                y0 = round(hy - 0.07 * self.size)
-                for dy in range(-14, 15, 2):
-                    for dx in range(-16, 17, 2):
-                        under = want[ys + y0 + dy, xs + x0 + dx]
-                        apart = np.where(under[:, 3] >= 128, np.abs(under[:, :3] - t).mean(axis=1), 160)
-                        out.append((float(apart.mean()), angle, x0 + dx, y0 + dy))
-            return min(out)
-
-        place = {}  # drawing -> (bust view, angle, x, y)
-        for n in range(10):
-            _, angle, x, y = match(REFERENCE[n], n % 5, range(-44, 45, 4) if n >= 5 else (0,))
-            place[n] = (n % 5, angle, x, y)
-        _, d, angle, x, y = min((s, d, a, x, y) for d in (0, 1, 2) for s, a, x, y in [match(60, d, range(-44, 45, 4))])
-        place[10] = (d, angle, x, y)
-        # each pose moves its drawing as its own head lies from the one the drawing was turned to
-        move = [tuple(found[p][i] - found[REFERENCE[DRAWINGS[p]]][i] for i in (0, 1)) for p in range(POSES)]
-
-        yy = np.mgrid[0:hs, 0:hs][0]
-        cut = []
+        faces = [self.bald(d) for d in range(5)]
+        place = {d: (d, 0, faces[d][1], faces[d][2]) for d in range(5)}  # drawing -> (view, angle, x, y)
+        steps, spots = [], []  # of each pose: its move from the drawing's place in cell px; (view, angle, x, y) of its head
+        for p in range(POSES):
+            d, n, (face, x0, y0) = view_of(p), DRAWINGS[p], faces[view_of(p)]
+            if kind_of(p) != "poses" or p < 45:  # standing too: the head top where walking has it
+                _, hx, top = self.ref[d]
+                move = (self.head_at[p][0] - hx, self.head_at[p][1] - top)
+            else:
+                turned = n >= 5
+                angle, x, y = self.match(face, self.sets[0][p], range(-44, 45, 4) if turned else (0,))
+                if turned:
+                    place[n] = (d, angle, x, y)
+                    move = (0, 0)
+                else:
+                    move = (x - x0, y - y0)
+            step = tuple(round(v / SS) for v in move)  # whole px of the cell, so a drawing cut once serves every pose
+            steps.append((n, step))
+            spots.append((d, place[n][1], place[n][2] + step[0] * SS, place[n][3] + step[1] * SS))
+        drawings = []
         for head in range(self.body["head_count"]):
             row = []
-            for n in range(len(REFERENCE)):
+            for n in range(15):
                 d, angle, x, y = place[n]
-                a = busts[head][d].copy()
-                skin = self.skinlike(a)
-                value = a[..., :3].max(axis=-1)
-                upper = skin & (yy < hs * 0.5)
-                own = np.median(value[upper]) if upper.any() else 150
-                a[skin & (yy > chin) & (value > own * 0.45)] = 0  # the neck is the torso's: no neck covers a collar
-                row.append(a)
-            cut.append(row)
-
-        def moved(a, n, p):
-            d, angle, x, y = place[n]
-            return self.posed(a, angle, round(x + move[p][0]), round(y + move[p][1]))
-
-        @lru_cache(None)
-        def figure(head, n, fx, fy):
-            d, angle, x, y = place[n]
-            return self.posed(cut[head][n], angle, x + fx, y + fy)
-
-        # whole px of the cell, so that a drawing cut once serves every pose that moves it
-        steps = [tuple(round(v / SS) for v in m) for m in move]
-        pieces = [[(DRAWINGS[p], steps[p]) for p in range(POSES)] for _ in range(self.body["head_count"])]
-        drawings = [[figure(head, n, 0, 0) for n in range(len(REFERENCE))] for head in range(self.body["head_count"])]
-
+                row.append(self.posed(busts[head][d], angle, x, y))
+            drawings.append(row)
+        pieces = [steps for _ in range(self.body["head_count"])]
         # what of each pose's figure is the bald head, to be left out of the garments
+        # all of it where the head goes under the torso; else down to the mouth, so that no gap opens under the chin
         masks = []
-        for p in range(POSES):
-            n = DRAWINGS[p]
-            d = place[n][0]
-            head = face[d].copy()
-            head[yy > chin - 4 * SS] = 0
-            masks.append(moved(head, n, p)[..., 3] >= 64)
+        for p, (d, angle, x, y) in enumerate(spots):
+            face = faces[d][0]
+            if not head_under(p):
+                face = face.copy()
+                face[int(self.above[d] + NECK * self.tall[d]):] = 0
+            masks.append(self.posed(face, angle, x, y)[..., 3] >= 64)
         return drawings, pieces, masks
 
     # ---- garments --------------------------------------------------------------------------------------------------------
@@ -432,7 +578,7 @@ class Cut:
         b = np.bincount(lab[grown(blue, 3)], minlength=n + 1)
         row = np.bincount(flat, weights=np.repeat(np.arange(lab.shape[0]), lab.shape[1]), minlength=n + 1) / np.maximum(size, 1)
         seen = (size >= SS * SS) & (np.arange(n + 1) > 0)
-        shin = ((pose == 60) | (row > low)) & (b >= g)
+        shin = ((65 <= pose < 70) | (row > low)) & (b >= g)
         upper = (seen & ~shin & (g > 0))[lab]
         calves = (seen & (shin | ((g == 0) & (b > 0))))[lab]
         blue_rows = np.where(blue.sum(axis=1) > SS)[0]
@@ -489,7 +635,7 @@ class Cut:
         b2 = np.where((dyed < 0.5) & (b > r + 14) & (b > g2), np.maximum(r + 14, g2), b)
         c = np.stack([r, g2, b2], axis=-1).astype(np.float64)
         return {"c": c, "alpha": alpha.astype(np.float64), "top": top, "bottom": bottom, "red": red, "skin": skin,
-                "v": c.max(axis=-1), "vest": None}
+                "v": c.max(axis=-1)}
 
     def under_hem(self, fig, hands, allowed, covered):
         """The legs run up where some top may leave them bare, and behind the hand this sheet's man hung before them."""
@@ -532,9 +678,10 @@ class Cut:
         fig["v"] = fig["c"].max(axis=-1)
 
     def pieces(self):
-        """{"legs": [set][pose], "torso": [set][pose] of figures, "head": [head][drawing] of figures, "at": [head][pose]
-        (drawing, how far it moves in px)}, each figure cut to its own box (which starts and ends on a multiple of SS; "at":
-        its corner in the cell's px). With a dress, the last set of legs is that set's, in the top's colour."""
+        """{"legs": [set][pose], "torso": [set][pose] of figures, "head": [head][drawing] of
+        figures, "moves": [head][pose] (drawing, how far it moves in px)}, each figure cut to its own box (which starts and
+        ends on a multiple of SS; "at": its corner in the cell's px). With a dress, the last set of legs is that set's, in
+        the top's colour."""
         drawings, moves, masks = self.heads()
         dress = self.body["dress"]
         out = {"legs": [[] for _ in range(legs_sets(self.body))], "torso": [[] for _ in self.sets], "head": [], "moves": moves}
@@ -556,8 +703,7 @@ class Cut:
                 out["torso"][s].append(self.boxed(torso, x0, y0))
                 out["legs"][s].append(self.boxed(leg, x0, y0))
                 if s == dress:
-                    worn = dict(leg, top=leg["bottom"], bottom=leg["top"])
-                    out["legs"][-1].append(self.boxed(worn, x0, y0))
+                    out["legs"][-1].append(self.boxed(dict(leg, top=leg["bottom"], bottom=leg["top"]), x0, y0))
         for row in drawings:
             out["head"].append([self.boxed(self.figure(a, a[..., 3] > 0, "head")) for a in row])
         return out
@@ -568,6 +714,12 @@ class Cut:
         assert len(ys), "an empty piece"
         y0, y1 = ys.min() // SS * SS, (ys.max() // SS + 1) * SS
         x0, x1 = xs.min() // SS * SS, (xs.max() // SS + 1) * SS
-        out = {k: (None if v is None else v[y0:y1, x0:x1].astype(np.float32)) for k, v in fig.items()}
+        out = {k: v[y0:y1, x0:x1].astype(np.float32) for k, v in fig.items()}
         out["at"] = ((left + x0) // SS - MARGIN, (top + y0) // SS - MARGIN)
         return out
+
+
+def cut_body(name):
+    """Cut(body).pieces(), for a process of its own."""
+    import make_citizens
+    return Cut(BODIES[name], make_citizens.classes, make_citizens.bleed).pieces()

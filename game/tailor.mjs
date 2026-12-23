@@ -2,7 +2,8 @@
 // is loaded the first time it is wanted and never goes to the GPU; with nothing dyed the pictures are the drawn ones.
 import { bleed, dyeInto, PARTS, plain } from "./outfit.mjs";
 
-const CELL = 128, COLS = 16, ROWS = 8, FACE = { x: 48, y: 10, s: 32 }; // of cell 0, 0: the health meter's face
+export const FACE = { x: 48, y: 12, s: 32 }; // of cell 0, 0: the health meter's face
+const CELL = 128, COLS = 16, ROWS = 8, SOLES = 113 / CELL; // the row under his soles (cut_kino.py FEET): his shadow stands on it
 const DYES = ["sprites/kino-dye.webp", "sprites/kino-moto-dye.webp"];
 const KEPT = 32; // previews in cache
 const BAND = 2; // rows of cells dyed at a time
@@ -38,7 +39,7 @@ export function createTailor({ gl, hero, sheet, rider, changed, report, load = i
   const fetchDyes = () => (dyes ??= Promise.all(DYES.map((url) => load(url))).then((got) => (loaded = got), (e) => { dyes = null; report("dye", e); return null; }));
 
   function dress() {
-    gl.setHero(look, COLS, ROWS);
+    gl.setHero(look, COLS, ROWS, SOLES);
     gl.patchSprites(patch, at.x, at.y);
     changed(face);
   }
