@@ -4,10 +4,13 @@ Reads tools/ground/{asphalt,slabs,grass,plaza}.jpg, the first three with their -
 {teja,cobble,court,concrete,zinc}.jpg (owner art, 1024x1024; the ground's cover 4x4 map cells each).
 ground.png: one 256 px block each, of 4x4 cells of 64 px: 56 px of art and a 4 px gutter that goes on with
 the neighbouring art, round the edges of the texture too, so cells join and mipmaps do not bleed.
-roofs.png: one tiling piece per painted atlas cell, at the size city-art.mjs copies it (PHOTOS there).
+roofs.png: one tiling piece per painted atlas cell, at the size city-art.mjs copies it (PHOTOS there): the roofs and
+covers, then the walls, one floor by one cell each, from tools/ground/facades.jpg (4 x 3 modules). Their glass has alpha
+204 (the rest 255), for lit windows later: the shader only cuts below 128.
 Usage: python tools/cut_ground.py [--check]
 """
 import sys
+from functools import lru_cache
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
@@ -51,13 +54,34 @@ PIECES = [
     (*TURF, 56, (58, 128, 98), 0.4, 16, True),  # the court: bluer and more even than the park's grass
     (*CONCRETE, 120, (179, 176, 168), 0.8, 24, True),  # cement paving
     (*CONCRETE, 120, (143, 140, 133), 0.8, 24, True),  # the bare slab of an unfinished floor
-    (*CONCRETE, 120, (164, 162, 156), 0.8, 24, True),  # a cement wall
     (*CONCRETE, 56, (232, 234, 230), 0.5, 24, True),  # the public buildings' white roof
     (*ZINC, 120, (158, 168, 174), 0.6, 48, False),  # the barrio's zinc
     (*ZINC, 120, (126, 132, 122), 0.6, 48, False),  # the metal sheet roof, greener
 ]
 
 COBBLE_RELIEF = 0.45
+WALL_RELIEF = 0.08
+MODULE_X, MODULE_Y = (0, 362, 724, 1086, 1448), (0, 362, 723, 1086)  # facades.jpg's modules, a thin line between them
+INSET = 5
+# White plaster's window frames and sills, which paint does not reach: (x0, y0, x1, y1) in facades.jpg.
+BARRED = ((101, 450, 263, 632), (93, 630, 270, 645))
+PAIR = ((411, 470, 514, 602), (573, 470, 676, 602), (404, 600, 520, 615), (566, 600, 682, 615))
+THREE = ((394, 831, 473, 976), (504, 831, 581, 976), (613, 831, 691, 976), (387, 974, 479, 988), (497, 974, 588, 988), (606, 974, 699, 988))
+# The wall pieces, after PIECES and in the order of PHOTOS: (column, row) of the module, side in the atlas, the paint and
+# what it leaves alone, and rows the module is moved down (the top fifth of a wall is what a gable's end shows: plain).
+WALLS = [((c, 0), 120, None, (), 0) for c in range(4)]  # the city's: beige, brick, concrete offices, cream flats
+WALLS += [(m, 120, paint, keep, 0) for paint, (m, keep) in zip(
+    ((242, 193, 78), (79, 157, 214), (232, 121, 143), (124, 191, 107), (238, 139, 69), (69, 184, 172), (238, 227, 200), (201, 87, 74)),
+    (((0, 1), BARRED), ((1, 1), PAIR)) * 4)]  # the barrio's eight colours, on the two white walls in turn
+WALLS += [
+    ((2, 1), 120, None, (), 0),  # bare clay block
+    ((3, 1), 120, None, (), 0),  # raw cement
+    ((2, 2), 120, None, (), 0),  # the towers' glass
+    ((1, 2), 120, (178, 92, 68), THREE, 0),  # the school, brick red
+    ((0, 2), 56, None, (), 10),  # colonial whitewash
+    ((1, 2), 56, None, (), 0),  # police and hospital: their bands are painted over it
+    ((1, 2), 56, None, (), 0),
+]
 
 
 def grooves(name):
@@ -131,6 +155,56 @@ def piece(name, box, side, colour, contrast, sigma, blend):
     return out
 
 
+@lru_cache(maxsize=1)
+def facades():
+    """The sheet of walls with its relief, and where its glass is (which takes none)."""
+    a = np.asarray(Image.open(ART / "facades.jpg").convert("RGB"), float)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    glass = (b > r + 15) & (b > g) & (a @ LUMA < 90)
+    return np.where(glass[..., None], a, a * relief("facades", WALL_RELIEF)[..., None]), glass
+
+
+def wrapped(a):
+    """a with the step between opposite edges shared out over a tenth at each: cross-fading would leave ghost windows."""
+    for axis in (0, 1):
+        a = np.moveaxis(a, axis, 0).copy()
+        n = max(1, len(a) // 10)
+        ramp = np.linspace(1, 0, n)[:, None, None]
+        step = (a[0] - a[-1]) / 2
+        a[:n] -= ramp * step
+        a[-n:] += ramp[::-1] * step
+        a = np.moveaxis(a, 0, axis)
+    return a
+
+
+def wall(module, side, paint, keep, down):
+    """side x side x 4: one floor of one cell."""
+    sheet, glass = facades()
+    c, r = module
+    if module == (2, 2):  # the curtain wall: three panes by one between mullions, stacked twice, so it wraps on them
+        box = (slice(835, 961), slice(755, 1056))
+        a, mask = np.tile(sheet[box], (2, 1, 1)), np.tile(glass[box], (2, 1))
+    else:
+        box = (slice(MODULE_Y[r] + INSET, MODULE_Y[r + 1] - INSET), slice(MODULE_X[c] + INSET, MODULE_X[c + 1] - INSET))
+        a, mask = sheet[box], glass[box]
+    if paint:  # the plaster's grain and shadows stay, a little stronger; the paint a little duller than the pure colour
+        lum = a @ LUMA
+        shade = 1 + 1.3 * (lum / np.median(lum) - 1)
+        colour = np.array(paint, float)
+        colour = colour @ LUMA + 0.85 * (colour - colour @ LUMA)
+        free = ~mask
+        for x0, y0, x1, y1 in keep:
+            free[max(0, y0 - box[0].start):max(0, y1 - box[0].start), max(0, x0 - box[1].start):max(0, x1 - box[1].start)] = False
+        a = np.where(free[..., None], colour * shade[..., None], a)
+    if module != (2, 2):
+        a = wrapped(a)
+    a, mask = np.roll(a, down, 0), np.roll(mask, down, 0)
+    out = np.empty((side, side, 4), np.uint8)
+    out[..., :3] = np.clip(np.rint(shrink(a, side)), 0, 255)
+    out[..., 3] = np.rint(255 - 51 * shrink(np.dstack([mask.astype(float)] * 3), side)[..., 0])
+    return out
+
+
 def texture(name, strength, sigma, colour, contrast, limit, blend, shift, hues):
     """SIDE x SIDE x 3, tiling."""
     a = np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float)
@@ -161,11 +235,12 @@ def build():
                 x = block * 4 * CELL + i * CELL
                 out[j * CELL:(j + 1) * CELL, x:x + CELL, :3] = a[np.ix_(rows, cols)]
                 out[j * CELL:(j + 1) * CELL, x:x + CELL, 3] = 255
-    roofs = np.zeros((max(p[2] for p in PIECES), sum(p[2] for p in PIECES), 4), np.uint8)
+    pieces = [piece(*spec) for spec in PIECES] + [wall(*spec) for spec in WALLS]
+    roofs = np.zeros((max(len(p) for p in pieces), sum(len(p) for p in pieces), 4), np.uint8)
     x = 0
-    for spec in PIECES:
-        roofs[:spec[2], x:x + spec[2]] = piece(*spec)
-        x += spec[2]
+    for p in pieces:
+        roofs[:len(p), x:x + len(p)] = p
+        x += len(p)
     return {GROUND_PNG: png_bytes(out), ROOFS_PNG: png_bytes(roofs)}
 
 

@@ -91,9 +91,9 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       boxes.push({ x0, y0, x1: x0 + COLUMN, y1: y0 + COLUMN, z0: z, z1: z + COLUMN_H, top: props.dark, side: atlas.slab });
     }
   };
-  // A tower keeps its tile's glass walls: only the lobby door and the roof terrace are added.
+  // A tower has walls of glass, over its tile's: the lobby door and the roof terrace are added.
   const tower = (x, y, w, h, p) => {
-    for (let r = y / tile; r < (y + h) / tile; r++) for (let c = x / tile; c < (x + w) / tile; c++) cells.set(`${c},${r}`, { roof: atlas.roof[0] });
+    for (let r = y / tile; r < (y + h) / tile; r++) for (let c = x / tile; c < (x + w) / tile; c++) cells.set(`${c},${r}`, { roof: atlas.roof[0], wall: atlas.curtain });
     const cx = x + w / 2, cy = p.front === "n" ? y - 1 : y + h;
     box(cx - LOBBY_W / 2, cy, cx + LOBBY_W / 2, cy + 1, LOBBY_H, atlas.door);
     const top = p.floors * floorH;

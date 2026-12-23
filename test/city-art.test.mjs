@@ -7,7 +7,7 @@ import { paintAtlas, isVerticalStreet } from "../game/city-art.mjs";
 function fakeCtx() {
   const calls = [];
   const ctx = { calls, canvas: {}, fillStyle: "", strokeStyle: "", lineWidth: 1 };
-  for (const n of ["fillRect", "strokeRect", "beginPath", "rect", "fill", "drawImage"]) ctx[n] = (...a) => calls.push([n, ...a]);
+  for (const n of ["clearRect", "fillRect", "strokeRect", "beginPath", "rect", "fill", "drawImage"]) ctx[n] = (...a) => calls.push([n, ...a]);
   return ctx;
 }
 
@@ -31,7 +31,7 @@ test("paintAtlas returns 8 ground, roof, wall and trim rects and 4 props, inside
   const a = paintAtlas(ctx, 1024);
   assert.equal(a.ground.length, 8); assert.equal(a.roof.length, 4); assert.equal(a.wall.length, 4); assert.equal(a.trim.length, 4);
   assert.deepEqual(Object.keys(a.props).sort(), ["dark", "glass", "metal", "tank"]);
-  const all = [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props)];
+  const all = [...new Set(a.ground), ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props)]; // 4 and 6 are cell 2
   for (const r of all) {
     assert.deepEqual(Object.keys(r), ["u0", "v0", "u1", "v1"]);
     assert.ok(r.u0 >= 0 && r.v0 >= 0 && r.u1 <= 1 && r.v1 <= 1);
@@ -147,7 +147,7 @@ test("shop cells are appended after crossV, inside the atlas, without overlap", 
   const all = [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props), a.crossV, ...added];
   const index = (r) => ((r.v0 * 1024 - 4) / 128) * 8 + (r.u0 * 1024 - 4) / 128;
   for (const r of added) assert.ok(index(r) > 24 && r.u1 <= 1 && r.v1 <= 1);
-  assert.equal(new Set(all.map(index)).size, all.length);
+  assert.equal(new Set(all.map(index)).size, new Set(all).size); // ground 4 and 6 are cell 2
 });
 
 test("each sign has its own background; awning stripes run outward from the wall", () => {
@@ -208,14 +208,34 @@ test("ground.png: four opaque blocks whose gutters go on with the neighbouring a
 test("roofs.png: each photographed surface copies its piece into its cell, over the painted ones", () => {
   const ctx = fakeCtx(), photos = {};
   const a = paintAtlas(ctx, 1024, 2048, 2048, photos), png = readFileSync(new URL("../game/sprites/roofs.png", import.meta.url));
-  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1248, 120]);
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [3216, 120]);
   const copies = ctx.calls.filter(([n, img]) => n === "drawImage" && img === photos).map(([, , x, , w, h, dx, dy, dw, dh]) => ({ x, w, h, dx, dy, dw, dh }));
   const into = (q, x, side) => copies.some((c) => c.x === x && c.w === side && c.h === side && c.dx === q.u0 * 2048 && c.dy === q.v0 * 2048 && c.dw === side && c.dh === side);
   assert.ok(into(a.houseRoofs[0], 0, 120) && into(a.houseRoofs[1], 120, 120) && into(a.houseRoofs[2], 240, 120) && into(a.roof[2], 0, 120));
   assert.ok(into(a.covers.cobble, 360, 120) && into(a.colonial.teja, 480, 56) && into(a.court, 536, 56) && into(a.covers.cement, 592, 120));
-  assert.ok(into(a.slab, 712, 120) && into(a.houseWalls[9], 832, 120) && into(a.civic.roof, 952, 56) && into(a.zinc, 1008, 120) && into(a.roof[3], 1128, 120));
-  assert.equal(copies.length, 13);
+  assert.ok(into(a.slab, 712, 120) && into(a.civic.roof, 832, 56) && into(a.zinc, 888, 120) && into(a.roof[3], 1008, 120));
+  // the walls, after them: the city's four, the barrio's ten, the curtain and the school, then the three small ones
+  const walls = [...a.wall, ...a.houseWalls, a.curtain, a.school], small = [a.colonial.wall, a.civic.wallPolice, a.civic.wallWhite];
+  for (const [i, q] of walls.entries()) assert.ok(into(q, 1128 + 120 * i, 120), `wall ${i}`);
+  for (const [i, q] of small.entries()) assert.ok(into(q, 1128 + 120 * walls.length + 56 * i, 56), `small wall ${i}`);
+  assert.equal(copies.length, 31);
+  // the walls' cells are cleared before their photograph, so that its glass keeps its alpha
+  const clears = ctx.calls.filter(([n]) => n === "clearRect");
+  assert.equal(clears.length, 19);
+  for (const [, x, y] of clears) assert.ok([...walls, ...small].some((q) => q.u0 * 2048 === x && q.v0 * 2048 === y));
   const none = fakeCtx();
   paintAtlas(none, 1024, 2048, 2048);
   assert.ok(!none.calls.some(([n, img]) => n === "drawImage" && img === undefined));
+});
+
+// Glass is marked for windows lit at night later: alpha 204, anything opaque 255, nothing below the shader's cut.
+test("roofs.png: only the walls have glass, at alpha 204", () => {
+  const png = readFileSync(new URL("../game/sprites/roofs.png", import.meta.url)), idat = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) if (png.toString("latin1", at + 4, at + 8) === "IDAT") idat.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+  const rows = inflateSync(Buffer.concat(idat)), w = png.readUInt32BE(16);
+  const alphas = (x0, side) => { const seen = []; for (let y = 0; y < side; y++) for (let x = x0; x < x0 + side; x++) seen.push(rows[y * (w * 4 + 1) + 1 + x * 4 + 3]); return seen; };
+  assert.ok(alphas(0, 120).every((a) => a === 255));
+  const curtain = alphas(1128 + 14 * 120, 120), beige = alphas(1128, 120);
+  assert.ok(curtain.filter((a) => a === 204).length > curtain.length * 0.8);
+  assert.ok(beige.includes(204) && beige.includes(255) && beige.every((a) => a >= 204));
 });
