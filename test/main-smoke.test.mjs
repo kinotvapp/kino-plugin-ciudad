@@ -995,7 +995,9 @@ test("a standing car: his blows show on it, its driver gets out and remembers, a
   car.cruise = car.speed = 0;
   const own = car.vehicle;
   // Nobody in the way of his blows, the driver either (who may be out at the first one): they would take them.
-  const beside = () => { const at = side(car); put(at.x, at.y); for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - at.x, p.y - at.y) < 60) { p.x += 200; } } city.fight.reset(); };
+  const beside = () => { const at = side(car); put(at.x, at.y); for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - at.x, p.y - at.y) < 60) aside(p); } city.fight.reset(); };
+  // Out of the way of his blows, to open ground: shoved into a wall they could not walk back.
+  const aside = (p) => { const to = [200, -200, 400, -400].flatMap((d) => [[d, 0], [0, d]]).find(([dx, dy]) => [1, 2, 3].includes(citizens.kindAt(p.x + dx, p.y + dy))); if (to) { p.x += to[0]; p.y += to[1]; } };
   const quads = [], quad = __g.gl.quad;
   __g.gl.quad = (...a) => { quads.push(a); quad(...a); };
   for (let n = 0; n < 6 && carhits.look(car).dents < 1; n++) {
