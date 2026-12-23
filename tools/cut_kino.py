@@ -40,7 +40,7 @@ RUN_CELLS = len(VIEWS) * RUN_STEPS
 SHEETS = {"walk": 8, "run": 8, "poses": 6}  # drawings in a row
 # The drawings of each view's row, from 1, in the order of the steps; -n: drawing n mirrored, which gives the other leg.
 WALK = [(1, 2, 3, 4, 5, 6, 7, 8)] * 5
-RUN = [(1, 2, 3, 8, 5, 6, -3, 4), (1, 2, 3, 5, 6, 4, 7, 8), (8, 1, 2, 7, 3, 5, 6, 2), (8, 1, 2, 7, 3, 5, 6, 2), (-5, -1, -6, -8, 5, 1, 6, 8)]  # the near arm swings back, through and forward, and back again
+RUN = [(1, 2, 3, 8, 5, 6, -3, 4), (1, 2, 3, 5, 6, 4, 7, 8), (1, 2, 3, 4, 5, 6, 7, 8), (8, 1, 2, 7, 3, 5, 6, 2), (-5, -1, -6, -8, 5, 1, 6, 8)]  # the near arm swings back, through and forward, and back again
 
 
 def drawn():
@@ -86,7 +86,11 @@ def whole_figure(a, y0, y1, x0, x1, more=30):
 def sheet(name):
     """Each row of the drawings name: its figures."""
     figs = figures(f"kino-{name}.png", SHEETS[name], len(VIEWS))
-    return [figs[v * SHEETS[name]:(v + 1) * SHEETS[name]] for v in range(len(VIEWS))]
+    rows = [figs[v * SHEETS[name]:(v + 1) * SHEETS[name]] for v in range(len(VIEWS))]
+    for v, view in enumerate(VIEWS):  # a view drawn again on its own, 4 x 2, already in the order of the steps
+        if (ART / f"kino-{name}-{view}.png").exists():
+            rows[v] = figures(f"kino-{name}-{view}.png", 4, 2)
+    return rows
 
 
 def extent(g):
