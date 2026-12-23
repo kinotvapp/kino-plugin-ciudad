@@ -1,9 +1,10 @@
 // Where fighters stand so that the drawn fist reaches the body (no DOM, no GL): side by side, one left, one right. Distances in units.
-export const GAP = 18, DEPTH = 4; // side by side: apart left to right, and at most this much nearer the camera
+export const GAP = 16, DEPTH = 2; // side by side: apart left to right, and at most this much nearer the camera
 const HOLD_MS = 50; // the contact is held this long
+const BACK_MS = 60; // from the contact until whoever is hit is farthest back
 
 /** (dx, dy) from one to the other: are they side by side? */
-export function placed(dx, dy) { const a = Math.abs(dx); return a >= 12 && a <= 24 && Math.abs(dy) <= 6; }
+export function placed(dx, dy) { const a = Math.abs(dx); return a >= 12 && a <= 22 && Math.abs(dy) <= 3; }
 /** -1 or 1: the side dx is on; about straight above or below, `last`, or 1. */
 export const sideOf = (dx, last = 0) => (Math.abs(dx) < 6 ? last || 1 : Math.sign(dx));
 /** The spot on that side of (x, y) for whoever is dy below it, written to `out`. */
@@ -16,4 +17,9 @@ export function spotBeside(x, y, dy, side, out) {
 export function thrust(ms, lands, total) {
   if (ms <= 0 || ms >= total) return 0;
   return ms < lands ? ms / lands : ms <= lands + HOLD_MS ? 1 : (total - ms) / (total - lands - HOLD_MS);
+}
+/** 0 to 1: how far back whoever was hit is, `ms` after the contact, in place again at `total`. */
+export function recoil(ms, total) {
+  if (ms <= 0 || ms >= total) return 0;
+  return ms < BACK_MS ? ms / BACK_MS : (total - ms) / (total - BACK_MS);
 }

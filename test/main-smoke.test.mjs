@@ -356,7 +356,7 @@ test("after a blow a sign over their head; not over the foe, and the first to be
   here();
   const ran = meet(false);
   city.fight.punch();
-  assert.ok(until(() => city.people.mood(ran.id), 120), "no mood");
+  assert.ok(until(() => city.people.mood(ran.id) && ran.pose === POSE.NONE, 120), "no mood"); // no sign over the face of who is being hit
   assert.ok(over(signsDrawn(), ran), "no sign");
   const foe = meet(true);
   city.fight.punch();
@@ -369,6 +369,8 @@ test("after a blow a sign over their head; not over the foe, and the first to be
   near.sink = 0.5;
   assert.ok(!over(signsDrawn(), near), "a sign over the drowning");
   near.sink = 0;
+  for (const pose of [POSE.GUARD, POSE.PUNCH, POSE.HURT]) { near.pose = pose; assert.ok(!over(signsDrawn(), near), `a sign over a fighter's face, pose ${pose}`); }
+  near.pose = POSE.NONE;
   assert.ok(signsDrawn().length >= 2);
   const { cars, update } = city.traffic, n = cars.length, counts = [];
   city.traffic.update = noop;
@@ -1730,14 +1732,15 @@ test("a fighter south of him is drawn after him, over him; one north, before", (
 test("a punch throws his drawing forward and lights a spark, gone after 160 ms", () => {
   here(); home(); step(150);
   const p = faceOff(-20, 0), { gl } = __g, { quad, hero } = gl;
-  let sparks = [], thrown = 0;
-  gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0 && a[2] === 20) sparks.push(a[3]); quad(...a); };
+  let sparks = [], thrown = 0, at = null, on = 0;
+  gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0 && a[2] === 20) { sparks.push(a[3]); at ??= a[0]; on ||= p.x; } quad(...a); };
   gl.hero = (...a) => { thrown = a[0] - centre().x; hero(...a); };
   punched(p);
   assert.ok(Math.abs(thrown - 4) < 0.5, `${thrown}: not thrown forward`);
   const sizes = [];
   for (let n = 0; n < 30; n++, sparks = [], step()) if (sparks.length) sizes.push(sparks[0]);
   gl.quad = quad; gl.hero = hero;
+  assert.ok(at > on - 2 && at < on + 2, `the spark at ${at - on} of them: not at the fist`); // pushed 4 since, so 3 ahead of where they were
   assert.equal(sizes.length, 10, `${sizes.length} frames of 16.7 ms`);
   assert.ok(sizes[0] < sizes.at(-1), "it does not grow");
 });

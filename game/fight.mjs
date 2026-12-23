@@ -3,7 +3,7 @@
 // People belong to citizens.mjs: here they are held, posed, pushed and let go. Times in ms, distances in units.
 import { DOORWAY, POSE, hash, random } from "./citizens.mjs";
 import { carOverlaps, hitDamage, knockback } from "./hit.mjs";
-import { GAP, placed, sideOf, spotBeside, thrust } from "./stance.mjs";
+import { GAP, placed, recoil, sideOf, spotBeside, thrust } from "./stance.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN, KICK } = POSE;
@@ -334,7 +334,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   function jabOf(p) {
     if (p.pose === PUNCH) return p === foe ? JAB * thrust(strikeMs, STRIKE_LANDS, STRIKE_MS) : 0;
     const s = p.pose === HURT && citizens.held(p) ? states.get(p) : null;
-    return s && s.hold > 0 ? -RECOIL * Math.min(1, s.hold / HURT_MS) : 0;
+    return s && s.hold > 0 ? 0 - RECOIL * recoil(HURT_MS - s.hold, HURT_MS) : 0;
   }
 
   const bar = () => foe ?? (barMs > 0 && last.id === lastId ? last : null);
@@ -345,7 +345,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     step,
     /** Units his drawing is thrown towards `dir`; negative when hit. */
     get jab() {
-      if (act === HURT) return -RECOIL * Math.max(0, 1 - actMs / ACTS[HURT].ms);
+      if (act === HURT) return 0 - RECOIL * recoil(actMs, ACTS[HURT].ms);
       return act === NONE || closing >= 0 ? 0 : JAB * thrust(actMs, ACTS[act].lands, ACTS[act].ms);
     },
     get count() { return count; },

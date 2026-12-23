@@ -552,3 +552,14 @@ test("officers are left out of brawls", () => {
   for (let t = 0; t < 2000; t += 10) brawls.update(10, w.kino, w.seen);
   assert.equal(brawls.active, false);
 });
+
+test("who is hit has not recoiled at the contact", () => {
+  const w = world({ dt: 10 }), { p, q } = w;
+  w.start();
+  w.until(() => w.of("blow").length);
+  const on = w.byId(w.of("blow")[0].on);
+  assert.equal(on.pose, HURT);
+  assert.ok(on.jab <= 0 && on.jab > -0.6, `${on.jab}`); // told within 10 ms of the contact
+  w.run(60);
+  assert.ok(on.jab < -2.5, `${on.jab}`);
+});

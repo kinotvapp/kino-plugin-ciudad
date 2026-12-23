@@ -736,7 +736,7 @@ const play = (() => {
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
       // Signs over the heads, with what is left of the batch: the first to be left out.
       for (let i = 0; i < order.length && room > 0; i++) {
-        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
+        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && (p.pose === POSE.NONE || p.pose === POSE.DOWN) && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
         if (!sign || !inView(p, cam, BIRD_MARGIN)) continue;
         gl.quad(p.x, p.y - size * 0.55 + Math.sin(city.clock / 300 + p.id), p.z + 4, SIGN_W, SIGN_W * 38 / 32, sign.u0, sign.v0, sign.u1, sign.v1);
         room--;
@@ -748,7 +748,7 @@ const play = (() => {
       for (let i = 0; i < sparks.length && room > 0; i++) {
         const s = sparks[i];
         if (s.ms <= 0 || !inView(s, cam, BIRD_MARGIN)) continue;
-        drawEffect(EFFECTS.star, s.x, s.y, 20, 0.35 + 0.35 * (1 - s.ms / SPARK_MS)); // over a crown, which is at 16
+        drawEffect(EFFECTS.star, s.x, s.y, 20, 0.2 + 0.25 * (1 - s.ms / SPARK_MS)); // over a crown, which is at 16
         room--;
       }
       // What he stands behind is drawn again over him, the crowns of trees see-through. Also while he blinks.
@@ -910,8 +910,8 @@ const play = (() => {
     if (e.type === "punch") shake.shake(1.2, 70);
     if (e.type === "kick") shake.shake(2, 120);
     if (SPARKS[e.type]) {
-      const s = sparks[nextSpark++ % sparks.length];
-      s.x = e.x - e.dx * 6; s.y = e.y - 8; s.ms = SPARK_MS;
+      const s = sparks[nextSpark++ % sparks.length], reach = e.type === "punch" || e.type === "kick" ? 3 : 0; // at the fist: told before the push, his arm is longer
+      s.x = e.x + e.dx * reach; s.y = e.y - 8; s.ms = SPARK_MS;
     }
     if (e.type === "over") { // under his own car: it slows down, and at full speed gets a scratch
       const { driving, carhits } = city, fast = Math.abs(driving.speed) > FAST;

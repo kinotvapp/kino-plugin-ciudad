@@ -12,7 +12,7 @@ a blow, as in classic street fighting games: the fist reaches the body whatever 
 room); (3) new drawings with more frames: smoother, costs the owner credit, does not solve the diagonal.
 
 **What the player gets**
-- Kino closes in with a quick step as he hits; the foe circles to be beside him. Both end about 18 u apart, one left, one right.
+- Kino closes in with a quick step as he hits; the foe circles to be beside him. Both end about 16 u apart, one left, one right.
 - Nobody goes through walls, into water, or from the sidewalk into the street to get there. No room: they hit from where they are, with the diagonal drawings.
 - Whoever hits thrusts forward and holds the contact for an instant; whoever is hit recoils; a spark at the contact; a light shake for Kino's fights.
 - Whoever stands nearer the camera covers the other one.

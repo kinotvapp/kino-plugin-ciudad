@@ -4,7 +4,7 @@
 // of them (Kino's fight by hitting them, the water, the end of the area), and then it is over for both. Whoever loses is knocked out, and
 // citizens.mjs has them. Times in ms, distances in units.
 import { POSE, hash, random } from "./citizens.mjs";
-import { DEPTH, GAP, sideOf, thrust } from "./stance.mjs";
+import { DEPTH, GAP, recoil, sideOf, thrust } from "./stance.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN } = POSE, OURS = "brawl";
@@ -160,7 +160,7 @@ export function createBrawls({ citizens, isAngry, nerveOf, kin = () => false, se
       if (!p) continue;
       p.pose = s === striker && since >= 0 && since < PUNCH_MS ? PUNCH : s !== striker && hurts && since < LANDS + HURT_MS ? HURT : fellAt >= 0 ? NONE : GUARD;
       p.dir = dirIndex(o.x - s.x, o.y - s.y);
-      p.jab = p.pose === PUNCH ? JAB * thrust(since, LANDS, PUNCH_MS) : p.pose === HURT ? -RECOIL * Math.max(0, 1 - (since - LANDS) / HURT_MS) : 0;
+      p.jab = p.pose === PUNCH ? JAB * thrust(since, LANDS, PUNCH_MS) : p.pose === HURT ? 0 - RECOIL * recoil(since - LANDS, HURT_MS) : 0;
     }
   }
 
