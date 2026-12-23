@@ -115,6 +115,13 @@ test("shops shut around 22:00, gas stations never, most windows are dark after 2
   assert.ok(late > 5 && late < evening / 4, late);
 });
 
+test("a leaning lamp's or pole's light is as high as its bulb, which may be over its box", () => {
+  for (const [type, v] of [["lamp", 0.34], ["pole", -0.52]]) {
+    const [L] = createLights([{ ...lampAt(1, 100, 100), type }], PROPS).list;
+    assert.equal(L.z, leanZ((1 - v) * PROPS[type].h), type);
+  }
+});
+
 test("a lamp's light falls under its bulb, a lantern's is warmer, a wall's goes outwards", () => {
   const [a] = createLights([lampAt(1, 100, 100)], PROPS).list, [b] = createLights([{ ...lampAt(1, 100, 100), type: "lantern" }], PROPS).list;
   assert.ok(a.x < 100 && a.x > 100 - PROPS.lamp.w / 2);
@@ -124,7 +131,7 @@ test("a lamp's light falls under its bulb, a lantern's is warmer, a wall's goes 
   assert.ok(Math.abs(right.x - 100 - (100 - left.x)) < 1e-9 && right.y === left.y, "mirrored with its art");
   assert.equal(left.z, leanZ((1 - 0.13) * PROPS.streetlamp.h), "as high as its bulb");
   const [own] = createLights([{ ...lampAt(1, 100, 100), type: "streetlantern" }], PROPS).list;
-  assert.deepEqual({ ...own, z: 0 }, b, "a lantern's light");
+  assert.deepEqual(own, b, "a lantern's light");
   assert.ok(own.z > 5 && own.z < left.z);
   assert.ok(left.w === right.w && left.w < a.w);
   for (const [f, dx, dy] of [["n", 0, -1], ["e", 1, 0], ["s", 0, 1], ["w", -1, 0]]) {
