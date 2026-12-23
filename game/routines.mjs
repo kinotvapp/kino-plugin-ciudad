@@ -37,7 +37,7 @@ import { BEATS, BUYS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, FRONT, HABITS, INDOOR
 const MIN = 1000, DAY = 1440 * MIN, CELL = 32;
 const WALK = 80, BUS = 160; // units a game minute, out of sight. On screen they walk at half of it, faster when they are late: the streets make up for that
 const AT_STOP = 30, RIDE = 5; // of the minutes by bus, so many at most they wait for it at the stop, and so many at least they are on it
-const AT_STATION = 20; // minutes for a TransmiKino, on average
+const AT_STATION = 50; // minutes: one for a TransmiKino to come, and what they lose at kerbs, and by walking on the screen at half of WALK
 const NIGHT = 1440, SLEEP = 390, READY = 45; // minutes: midnight; the least they sleep; from bed to the door
 const VIEW_X = 368, VIEW_Y = 168; // half a view, world units
 const DAWN = 360, DUSK = 1065, LATE = 1320; // when it is light, and until when they are out by their door

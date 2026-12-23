@@ -24,7 +24,7 @@ const PASSING = 10, EXTRA = 4; // passers-by at most; how many more, and over th
 const FOLLOWED = 200, FOLLOW_MS = 6000, KEPT_MS = 60000; // units: whom he has walked so near to for so long, he follows; remembered so long after
 const NEARER = 96; // units nearer than the furthest out of view, to be given their place
 const BUS_MS = 80000; // at a stop, while somebody looks and no bus comes; then they walk on
-const STATION_MS = 90000, STEP_MS = 400, FIRST_OUT = 1200; // who is due out of a TransmiKino waits so long for one; from one who gets in or out to the next; who gets out goes first
+const STATION_MS = 60000, STEP_MS = 400, FIRST_OUT = 1200; // who is due out of a TransmiKino waits so long for one; from one who gets in or out to the next; who gets out goes first
 const SHUNNED_MS = 90000; // a crosswalk that did not get safe
 const AT_THE_DOOR = 3000, WAIT_OUT = 10000; // ms: just setting off, by a door in view, they wait inside for room in the street, so long at most
 const BACK = 5; // stages looked back over, for a way that comes from out of view

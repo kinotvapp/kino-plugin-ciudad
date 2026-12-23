@@ -583,7 +583,7 @@ test("who lives and works along a line takes it to work and back: on foot to the
     const { ride } = s, before = list[i - 1], after = list[i + 1], home = s.for.what !== "work" && s.for.what !== "break", hour = s.from % DAY / HOUR;
     assert.ok(home || same(s.for.place, routines.dayOf(p, 1).find((x) => x.what === "work").place), tell(p, s));
     assert.equal(minutes(s), ride.min);
-    if (!same(s.start, ride.out && home ? ride.on : {})) assert.ok(before.what === "stop" && before.ride === ride && minutes(before) === 20 && same(before.place, ride.on), tell(p, s));
+    if (!same(s.start, ride.out && home ? ride.on : {})) assert.ok(before.what === "stop" && before.ride === ride && minutes(before) === 50 && same(before.place, ride.on), tell(p, s));
     if (ride.out) out++; else assert.ok(after.what === "way" && after.off === ride && same(after.start, ride.off) || same(s.place, s.for.place), tell(p, s));
     for (const w of [list[i - 2], after]) if (w?.what === "way" && w.for === s.for) assert.ok(routines.wayOf(p, w).length <= 100 * 32 && Math.abs(routines.wayOf(p, w).length / 80 - minutes(w)) <= 1, tell(p, w));
     if (hour >= 5 && hour < 9) { morning++; from[ride.on.name] = (from[ride.on.name] ?? 0) + 1; }
