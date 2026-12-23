@@ -3,6 +3,7 @@
 Reads tools/cars/vehicles-sheet.png (owner art).
 Pigeons: tools/props/pigeon-sheet.png (3x2: stand, step, peck, wings up, level, down; all facing right).
 Signs over the heads: tools/ui/moods-sheet.png (4x2, see MOOD_NAMES).
+The football: tools/props/lamps-sheet.png, cell (0,2) of its 3x2.
 The photographs would band in 256 colours: the sheet is written as truecolour.
 Lower half: open and dented vehicles, effects, Kino on the motorbike and the trunk buses (see lower_half).
 Usage: python tools/cut_cars.py [--check]
@@ -19,6 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PIGEONS = ROOT / "tools" / "props" / "pigeon-sheet.png"
 PIGEON_X, PIGEON_Y, PIGEON_PX = 768, 448, 32  # six cells, columns 12-15 of row 7
 PIGEON_STAND = 22  # px width of the standing bird; every pose takes its scale, and the three wing cells still fit at 22
+BALL_ART = ROOT / "tools" / "props" / "lamps-sheet.png"
+BALL_X, BALL_Y, BALL_PX = 4, 4, 32  # the free block at the top left
 MOOD_ART = ROOT / "tools" / "ui" / "moods-sheet.png"
 MOOD_NAMES = ["sad", "angry", "scared", "happy", "love", "surprise", "sleepy", "talking"]
 MOOD_W, MOOD_H = 32, 38  # three to a row in the free block at the top right, 8 and 6 px apart
@@ -308,6 +311,8 @@ def build():
     sheet.alpha_composite(pigeon_cells(), (PIGEON_X, PIGEON_Y))
     for sign, (x, y) in zip(mood_cells(), MOOD_CELLS):
         sheet.alpha_composite(sign, (x, y))
+    ball, _ = whole(cell(BALL_ART, 3, 2, 2, 0), BALL_PX - 2, BALL_PX - 2)
+    sheet.alpha_composite(ball, (BALL_X + (BALL_PX - ball.width) // 2, BALL_Y + (BALL_PX - ball.height) // 2))
     entries = shelve(sheet, lower_half(sheet, rows))
     bleed(sheet).save(SHEET_PNG, optimize=True)
     lines = [
@@ -318,6 +323,8 @@ def build():
         "export const PIGEON = [" + ", ".join(
             f"{{ u0: {(PIGEON_X + i * PIGEON_PX) / W:.6f}, v0: {PIGEON_Y / H:.6f}, u1: {(PIGEON_X + (i + 1) * PIGEON_PX) / W:.6f}, v1: {(PIGEON_Y + PIGEON_PX) / H:.6f} }}"
             for i in range(6)) + "];",
+        "// The football, seen from above.",
+        f"export const BALL = {{ u0: {BALL_X / W:.6f}, v0: {BALL_Y / H:.6f}, u1: {(BALL_X + BALL_PX) / W:.6f}, v1: {(BALL_Y + BALL_PX) / H:.6f} }};",
         "// Signs over the heads, in sheet px (tools/ui/moods-sheet.png).",
         "export const MOODS = {",
         *[f"  {n}: {{ x: {x}, y: {y}, w: {MOOD_W}, h: {MOOD_H} }}," for n, (x, y) in zip(MOOD_NAMES, MOOD_CELLS)],

@@ -13,7 +13,7 @@ import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
 import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
-import { cityKinds, createCitizens, POSE } from "./citizens.mjs";
+import { cityKinds, createCitizens, POSE, DOORWAY } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
 import { cinemaScene } from "./cinema.mjs";
@@ -26,7 +26,8 @@ import { buildLanes, busways, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
-import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON } from "./vehicles.mjs";
+import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicles.mjs";
+import { createFootball } from "./football.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { PETS, PEOPLE_ROWS } from "./looks.mjs";
 import { carOverlaps, hitDamage, knockback, pushOut, nearestFree, respawnCell } from "./hit.mjs";
@@ -190,6 +191,8 @@ const play = (() => {
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
   // Reused: loud things the pigeons hear, a sound's place, where the foe's bar goes.
   const scares = [], place = { pan0: 0, pan1: 0, gain: 1 }, barAt = { x: 0, y: 0 }, wings = createFlap();
+  // Whoever has this to do does not shout a goal.
+  const busy = (p) => p.pose !== POSE.NONE || p.out > 0 || p.sink > 0 || p.move === DOORWAY || p.by === "talk" || p.id === talking.id || p === city.fight.foe || city.brawls.against(p.id) >= 0;
   kino.app.onResume?.(() => scaler.hold());
 
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
@@ -354,6 +357,14 @@ const play = (() => {
     };
     const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree, max: 60 });
     const dip = createDip({ rects: barrio.water });
+    // Under a car or in the water a ball goes back to its spot.
+    const spot = { x: 0, y: 0, w: 6, h: 6 }, lost = (x, y) => {
+      spot.x = x - 3; spot.y = y - 3;
+      return dip.wet(x, y) || !!standing.at(x, y) || lit.some((c) => c.placed && carOverlaps(c, spot));
+    };
+    const ofType = (type) => map.objects.filter((o) => o.type === type);
+    const football = createFootball({ courts: ofType("court"), balls: ofType("ball"), goals: ofType("goal"), backs: ofType("goal-back"), grid, gone: lost,
+      words: { big: t({ es: "¡GOOOL!", en: "GOOOAL!" }), said: t({ es: ["¡GOOOL!", "¡Goooolazo!", "¡Golazo!", "¡Gol, gol, gol!"], en: ["GOOOAL!", "What a goal!", "Goal, goal, goal!"] }) } });
     let police = null; // made below, once there is everything it asks
     const report = { what: "", p: null }, offence = (what, p) => { report.what = what; report.p = p; police?.report(report); };
     // What Kino does to them is remembered, and the police may hear of it.
@@ -426,7 +437,7 @@ const play = (() => {
     const policeHud = createPoliceHud({ police, pointers: P, choose: answered }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, area, cars: traffic.cars };
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me });
-    city = { hides: stations.hides, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { hides: stations.hides, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.pill = createStreetPill({ places });
     city.cast = createStoryCast({ citizens, summon: presence.summon, story });
   }
@@ -590,6 +601,9 @@ const play = (() => {
         for (let i = 0; i < pigeons.count; i++) if (pigeons.list[i].flying) { sx += pigeons.list[i].x; sy += pigeons.list[i].y; n++; }
         if (n) playAt("flap", sx / n, sy / n, 0.8);
       }
+      const { football } = city;
+      football.update(dt, kinoState, city.citizens, area, seen, busy);
+      if (football.kick) playAt("kick", football.kickX, football.kickY, football.kick, 1.3);
     },
     draw() {
       const now = performance.now();
@@ -610,10 +624,16 @@ const play = (() => {
       for (let i = 0; i < buses.length; i++) if (buses[i].placed && inView(buses[i], cam, BUS_MARGIN)) stand += 3;
       for (let i = 0; i < standing.list.length; i++) if (inView(standing.list[i], cam, CAR_MARGIN)) stand++;
       for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
+      const balls = city.football.list;
+      for (let i = 0; i < balls.length; i++) if (inView(balls[i], cam, BIRD_MARGIN)) birds++; // counted with them
       const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - stand - 1; // 1: the car he drives
       let room = free; // what is left for the bars and what comes after them
       // Birds on the ground are ground marks (under people); flying ones go after the cars.
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (!b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
+      for (let i = 0; i < balls.length; i++) { // on the ground, as they
+        const b = balls[i], s = 8 * b.size;
+        if (inView(b, cam, BIRD_MARGIN)) gl.quad(b.x, b.y, 2, s, s, BALL.u0, BALL.v0, BALL.u1, BALL.v1, b.angle);
+      }
       // An arrow and its mirror image, side by side; left: where along the mark's own x the driver's left is.
       const turns = (m, z, w, h, u, left) => {
         const x = Math.cos(m.angle) * left, y = Math.sin(m.angle) * left;
@@ -658,6 +678,10 @@ const play = (() => {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
         if (inView(b, cam, BIRD_MARGIN)) gl.shadow(b.x, b.y + bird * 0.3, bird * 0.5 * k, bird * 0.22 * k);
       }
+      for (let i = 0; i < balls.length; i++) {
+        const b = balls[i];
+        if (inView(b, cam, BIRD_MARGIN)) gl.shadow(b.x + 1, b.y + 3, 8 * b.size, 4.5 * b.size);
+      }
       const { carhits } = city, { star, glass } = carhits;
       for (let i = 0; i < cars.length; i++) if (cars[i].placed) drawCar(cars[i]);
       if (city.driving.on) drawCar(city.driving, city.driving.vehicle.kino); else if (sunk) drawCar(sunk);
@@ -687,7 +711,7 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on;
+      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "rob", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
       if (city.pill.dirty) uiDirty = true;
@@ -702,6 +726,7 @@ const play = (() => {
           toView(foe.x, foe.y + (foe.y > y ? size / 2 + 2 : -size / 2 - 6), cam, view.viewW, view.viewH, barAt);
           drawEnergy(ctx, barAt.x, barAt.y, city.fight.energy);
         }
+        city.football.draw(ctx, cam, view.viewW, view.viewH);
         if (off) drawSwitchOff();
         if (stick.active && !talking.on) stick.draw(ctx);
         fist.draw(ctx);

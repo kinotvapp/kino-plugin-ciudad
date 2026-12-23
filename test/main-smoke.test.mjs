@@ -13,6 +13,7 @@ import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
 const written = []; // every text painted; "rob", "wheel", "getout", "fist": the round button
+let cleared = 0; // how much of `written` was there at the last clear of a canvas
 let talkButton = null; // the card's button as last painted (44 high)
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
 let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
@@ -20,6 +21,7 @@ const unanswered = []; // what a hung one was asked: each may still be answered
 
 const ctx2d = () => new Proxy({
   createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
+  clearRect: () => { cleared = written.length; },
   fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); if (h === 44 && w > 100) talkButton = { x, y, w, h }; }, fillText: (s) => written.push(s),
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.png$/)?.[1]); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
@@ -1642,4 +1644,26 @@ test("one error does not end the game: an update that throws every frame is logg
     step(80);
     assert.ok(n >= 80 && said.length <= 50, `${said.length} kinds logged`);
   } finally { presence.update = update; fight.update = f; __g.gl.quad = quad; console.error = error; }
+});
+
+test("a goal in the running game: those about say it in bubbles, which go, and #ui is cleared", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  const { football } = city, ball = football.list[0], goal = { x: ball.homeX, line: ball.court.y + 36 };
+  assert.equal(football.list.length, 3);
+  put(ball.homeX + 90, ball.homeY);
+  step(5);
+  for (const [i, id] of firstFill.slice(0, 3).entries()) {
+    const p = citizens.arrive(id, goal.x + 60 + 20 * i, goal.line + 40);
+    if (p) citizens.hold(p);
+  }
+  Object.assign(ball, { x: goal.x, y: goal.line + 40, vx: 0, vy: -270 });
+  written.length = 0;
+  const said = /GOOOA|What a goal|Goal, goal/;
+  assert.ok(until(() => written.filter((s) => said.test(s)).length > 3, 90), "nobody says it");
+  assert.ok(until(() => !football.showing, 400), "it never goes");
+  step(3);
+  const at = written.findLastIndex((s) => said.test(s));
+  assert.ok(cleared > at, "left on the screen");
+  assert.ok(until(() => ball.x === ball.homeX && ball.y === ball.homeY, 300), "not back on its spot");
 });

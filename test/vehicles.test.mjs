@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { VEHICLES, LIGHTS, SHEET, PIGEON, MOODS, EFFECTS, BUSES } from "../game/vehicles.mjs";
+import { VEHICLES, LIGHTS, SHEET, PIGEON, BALL, MOODS, EFFECTS, BUSES } from "../game/vehicles.mjs";
 
 test("nine vehicles, unique ids, articulated bus not cut", () => {
   assert.equal(VEHICLES.length, 9);
@@ -194,7 +194,7 @@ const CARS = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black", "p
 test("the upper half: nothing drawn outside its pieces", () => {
   const img = decode("sheet.png"), inside = new Uint8Array(1024 * 512);
   const fill = (x, y, w, h) => { for (let j = y; j < y + h; j++) inside.fill(1, j * 1024 + x, j * 1024 + x + w); };
-  for (const r of [...VEHICLES, ...PIGEON, ...Object.values(LIGHTS).flat()]) {
+  for (const r of [...VEHICLES, ...PIGEON, BALL, ...Object.values(LIGHTS).flat()]) {
     const p = px(r);
     fill(p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0);
   }
