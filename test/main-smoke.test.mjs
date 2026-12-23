@@ -102,6 +102,16 @@ function somebody(skip, tries = 0) {
     if (open) return p;
   }
   if (tries < 8) { home(); step(300); return somebody(skip, tries + 1); }
+  // Whoever stays somewhere stands beside things: one of them is taken to open sidewalk near by.
+  const p = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q !== skip && q.move < 2 && !q.sink);
+  for (let r = city.spawn.r - 12; p && r <= city.spawn.r + 12; r++) for (let c = city.spawn.c - 12; c <= city.spawn.c + 12; c++) {
+    const was = [p.x, p.y];
+    p.x = c * 32 + 16; p.y = r * 32 + 16;
+    let open = citizens.standable(p.x, p.y, false) && byThemselves(p);
+    for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
+    if (open) { p.move = 0; p.wait = 500; return p; }
+    [p.x, p.y] = was;
+  }
   assert.fail("nobody in the open");
 }
 // Kino `dy` under or over them, both standing still; nobody else's blows or stares in the way.
@@ -396,6 +406,8 @@ test("after a blow a sign over their head; not over the foe, and the first to be
   near.sink = 0;
   for (const pose of [POSE.GUARD, POSE.PUNCH, POSE.HURT]) { near.pose = pose; assert.ok(!over(signsDrawn(), near), `a sign over a fighter's face, pose ${pose}`); }
   near.pose = POSE.NONE;
+  const other = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q !== near && q !== foe && q.pose === POSE.NONE && !q.sink && q.move < 2); // whoever else is about may be out of the picture
+  citizens.hold(other); other.x = near.x - 60; other.y = near.y;
   assert.ok(signsDrawn().length >= 2);
   const { cars, update } = city.traffic, n = cars.length, counts = [];
   city.traffic.update = noop;
