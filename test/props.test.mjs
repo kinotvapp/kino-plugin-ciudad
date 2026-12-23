@@ -8,7 +8,7 @@ import { PROPS } from "../game/props.mjs";
 const PLAN = {
   tree: [3, 64, "w"], "tree-small": [3, 44, "w"], bush: [12, 26, "w"], pot: [1, 14, "w"], clothesline: [3, 46, "w"],
   tank: [2, 22, "w"], doghouse: [3, 22, "w"], table: [2, 34, "w"], bin: [2, 14, "w"], bench: [1, 30, "w"],
-  bike: [3, 20, "h"], slide: [1, 48, "h"], swing: [1, 50, "w"], goal: [1, 56, "w"],
+  bike: [3, 24, "w"], slide: [1, 48, "h"], swing: [1, 50, "w"], goal: [1, 56, "w"],
   fountain: [3, 72, "w"], statue: [2, 44, "w"], cart: [3, 34, "w"], parasol: [3, 46, "w"], pigeons: [1, 24, "w"],
   gym: [2, 24, "w"], mixer: [1, 42, "w"], lettuce: [2, 11, "w"], "goal-back": [1, 56, "w"], dog: [3, 18, "w"],
   cat: [3, 11, "w"], moto: [3, 25, "h"], ball: [1, 7, "w"], lamp: [1, 44, "h"], car: [5, 48, "h"],
@@ -24,6 +24,7 @@ const PLAN = {
   airliner: [2, 250, "h"], "airliner-mid": [1, 200, "h"], "light-plane": [2, 78, "w"], "fire-engine": [1, 66, "h"],
   luggage: [1, 74, "h"], stairs: [1, 48, "h"],
   stall: [8, 37, "w"], streetlamp: [2, 44, "h"], streetlantern: [1, 13, "w"], sign: [1, 10.8, "w"],
+  pump: [1, 13.4, "w"], flag: [2, 60, "h"], aircon: [1, 9, "w"], skylight: [1, 12, "w"], yagi: [1, 17, "w"],
 };
 const png = readFileSync(new URL("../tools/sheets/props.png", import.meta.url));
 const W = png.readUInt32BE(16), H = png.readUInt32BE(20);
@@ -48,7 +49,8 @@ test("uv boxes are inside the PNG and their own cell's 4 px gutter, without over
   const used = new Set(); // quarters of a cell, 64 px
   let blocks = 0;
   for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) {
-    const n = id === "airliner" || id === "airliner-mid" ? 4 : Math.max(p.w, p.h) <= 35 ? 1 : 2, s = n * 64; // the big planes take 2x2 cells, small props a quarter of one
+    // the big planes take 2x2 cells, small props a quarter of one unless they are thin
+    const n = id === "airliner" || id === "airliner-mid" ? 4 : Math.max(p.w, p.h) <= 35 && !["bike", "pump", "yagi"].includes(id) ? 1 : 2, s = n * 64;
     assert.ok(c.u0 >= 0 && c.v0 >= 0 && c.u0 < c.u1 && c.v0 < c.v1 && c.u1 <= W && c.v1 <= H, JSON.stringify(c));
     const x = Math.floor(c.u0 / s), y = Math.floor(c.v0 / s);
     assert.ok(c.u0 >= x * s + 4 && c.v0 >= y * s + 4 && c.u1 <= x * s + s - 4 && c.v1 <= y * s + s - 4, JSON.stringify(c));
@@ -64,7 +66,8 @@ test("the garden, ladera, transit, colonial, patrol, airport, stall and street l
     "pole", "tyres", "dish", "hen", "recycler", "stew", "sofa", "basin",
     "shelter", "stop-sign", "taxi-sign", "shelter-wood", "route-map", "taxi-booth",
     "fountain-stone", "lantern", "well", "cafe-table", "crafts", "geraniums", "bell", "easel", "patrol", "patrol-moto",
-    "airliner", "airliner-mid", "light-plane", "fire-engine", "luggage", "stairs", "stall", "streetlamp", "streetlantern", "sign"];
+    "airliner", "airliner-mid", "light-plane", "fire-engine", "luggage", "stairs", "stall", "streetlamp", "streetlantern", "sign",
+    "pump", "flag", "aircon", "skylight", "yagi"];
   for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) assert.equal(c.u0 >= 1024, second.includes(id), id);
 });
 
@@ -77,6 +80,15 @@ test("the street lamp stands in the lamp's box, both ways", () => {
   assert.deepEqual([PROPS.streetlamp.w, PROPS.streetlamp.h], [PROPS.lamp.w, PROPS.lamp.h]);
   const [a, b, c] = [...PROPS.streetlamp.cells, ...PROPS.lamp.cells].map((q) => [q.u1 - q.u0, q.v1 - q.v0]);
   assert.deepEqual([a, b], [c, c]);
+});
+
+test("the flag's two drawings are one mast, pixel for pixel, and two cloths", () => {
+  const rows = inflateSync(png.subarray(41, 41 + png.readUInt32BE(33))), [a, b] = PROPS.flag.cells, w = a.u1 - a.u0;
+  assert.deepEqual([b.u1 - b.u0, b.v1 - b.v0], [w, a.v1 - a.v0]);
+  const part = (c, y, x0, x1) => rows.subarray((c.v0 + y) * (W * 4 + 1) + 1 + (c.u0 + x0) * 4, (c.v0 + y) * (W * 4 + 1) + 1 + (c.u0 + x1) * 4);
+  const mid = w >> 1, lines = [...Array(a.v1 - a.v0).keys()];
+  for (const y of lines) assert.ok(part(a, y, 0, mid + 2).equals(part(b, y, 0, mid + 2)), `mast, row ${y}`);
+  assert.ok(lines.some((y) => !part(a, y, mid, w).equals(part(b, y, mid, w))), "the cloth differs");
 });
 
 test("the pole's solid is the post base only, left of centre", () => {
@@ -99,7 +111,7 @@ test("planes block along the fuselage only", () => {
 });
 
 test("solids sit inside the art box, only where the plan has one", () => {
-  const none = ["bush", "pot", "clothesline", "bike", "swing", "goal", "pigeons", "lettuce", "goal-back", "dog", "cat", "ball", "bridge", "duck", "dish", "hen", "shelter", "shelter-wood", "geraniums", "streetlamp", "streetlantern", "sign"];
+  const none = ["bush", "pot", "clothesline", "bike", "swing", "goal", "pigeons", "lettuce", "goal-back", "dog", "cat", "ball", "bridge", "duck", "dish", "hen", "shelter", "shelter-wood", "geraniums", "streetlamp", "streetlantern", "sign", "pump", "flag", "aircon", "skylight", "yagi"];
   for (const [id, { w, h, solid }] of Object.entries(PROPS)) {
     if (none.includes(id)) { assert.equal(solid, null, id); continue; }
     assert.ok(solid.w > 0 && solid.h > 0, id);

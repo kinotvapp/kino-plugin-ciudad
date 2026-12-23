@@ -68,7 +68,7 @@ test("it sits when they stand, barks and stays by them when they fight or fall",
   walkTo(pets, o, all, 120, 16);
   const d = pets.list[0];
   for (let i = 0; i < 500; i++) tick(pets, { citizens: all });
-  assert.ok(d.sit && poseOf(d) === 7 && dist(d, o) <= 24, `${d.sit} ${poseOf(d)} ${dist(d, o)}`);
+  assert.ok(d.sit && poseOf(d) === 16 && dist(d, o) <= 24, `${d.sit} ${poseOf(d)} ${dist(d, o)}`);
   o.pose = POSE.DOWN;
   const barks = [];
   for (let i = 0; i < 300; i++) { tick(pets, { citizens: all }); if (pets.bark) barks.push(i); }
@@ -479,6 +479,26 @@ test("out of the door with its owner in full view, and in after them; whoever go
   const other = make(), leaves = person({ x: 80, y: 60, move: DOORWAY, leaving: true });
   for (let i = 0; i < 80; i++) tick(other, { citizens: crowd(leaves), view: NOWHERE });
   assert.equal(other.count, 0);
+});
+
+test("its legs go by the ground it covers, never a new drawing sooner than every other frame", () => {
+  for (const speed of [8, 40, 150, 400]) {
+    const pets = make(), o = person({ x: 16, y: 16 }), all = crowd(o);
+    tick(pets, { citizens: all });
+    const d = pets.list[0];
+    let at = d.x, was = poseOf(d), changes = 0, standing = 0;
+    for (let i = 0; i < 60; i++) {
+      o.x += Math.min(speed, 150) * 0.016; // a second of walking
+      tick(pets, { citizens: all });
+      if (poseOf(d) !== was) changes++;
+      if (i > 30 && d.gait < 0) standing++;
+      was = poseOf(d);
+    }
+    assert.ok(d.x > at && changes <= 30, `${speed} u/s: ${changes} drawings in a second`);
+    assert.equal(standing, 0, `${speed} u/s: it stands between two steps`);
+    for (let i = 0; i < 300; i++) tick(pets, { citizens: all });
+    assert.ok(d.sit || d.gait < 0, "still: its legs stop");
+  }
 });
 
 test("animals and people are queued together, far to near by their feet", () => {

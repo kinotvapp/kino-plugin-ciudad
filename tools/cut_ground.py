@@ -7,7 +7,7 @@ smaller surfaces (SMALL) and the marks laid over the ground (ground_marks.py). A
 and an 8 px gutter that goes on with the neighbouring art, round the edges of the texture too, so cells join and mipmaps
 do not bleed.
 roofs.png: one tiling piece per painted atlas cell, at the size city-art.mjs copies it (PHOTOS there): the roofs and
-covers, then the walls, one floor by one cell each, from tools/ground/facades.jpg (4 x 3 modules). Their glass has alpha
+covers, the things of tools/ground/parts.png (PARTS), then the walls, one floor by one cell each, from tools/ground/facades.jpg (4 x 3 modules). Their glass has alpha
 204 (the rest 255), for lit windows later: the shader only cuts below 128.
 Usage: python tools/cut_ground.py [--check]
 """
@@ -68,6 +68,19 @@ PIECES = [
     ("felt", (0, 0, 512, 512), 120, (89, 86, 88), 0.8, 96, False),
 ]
 
+# The owner's photographs of things, after PIECES: the (x, y, w, h) taken from parts.png (clear of its magenta lines) and
+# what is done to it: nothing, joined edge to edge, the same turned, or only the canvas's folds as shade, and those turned.
+PARTS = [
+    ((148, 15, 233, 486), "asis"),  # the door with its frame
+    ((515, 9, 506, 493), "asis"),  # the garage's roller gate
+    ((1070, 141, 391, 162), "tile"),  # the yard walls' brick: 4 bricks by 5 courses
+    ((45, 546, 420, 276), "tile"),  # jetty boards: 6 whole ones, short of the nails at their ends
+    ((45, 546, 420, 276), "turned"),
+    ((540, 616, 460, 301), "tile"),  # three whole steps
+    ((1030, 516, 500, 504), "shade"),  # the awnings' canvas
+    ((1030, 516, 500, 504), "shade-turned"),
+]
+FOLD = 2.2  # how much deeper the canvas's folds are than in the photo
 COBBLE_RELIEF = 0.45
 WALL_RELIEF = 0.08
 MODULE_X, MODULE_Y = (0, 362, 724, 1086, 1448), (0, 362, 723, 1086)  # facades.jpg's modules, a thin line between them
@@ -167,6 +180,25 @@ def piece(name, box, side, colour, contrast, sigma, blend):
     out = np.full((side, side, 4), 255, np.uint8)
     out[..., :3] = np.clip(np.rint(np.array(colour) * (1 + contrast * (small / mean - 1))), 0, 255)
     return out
+
+
+def part(box, how, side=120):
+    """side x side x 4 out of parts.png. A "shade" piece is black, as opaque as the canvas is dark there, so that laid over
+    a stripe it multiplies it."""
+    x, y, w, h = box
+    a = np.asarray(Image.open(ART / "parts.png").convert("RGB"), float)[y:y + h, x:x + w]
+    if how != "asis":
+        a = wrapped(a)
+    a = shrink(a, side)
+    out = np.full((side, side, 4), 255, np.uint8)
+    if how.startswith("shade"):
+        lum = a @ LUMA
+        ref = np.percentile(lum, 97)
+        out[..., :3] = 0
+        out[..., 3] = np.rint(np.clip(FOLD * (ref - lum) / ref, 0, 0.5) * 255)
+    else:
+        out[..., :3] = np.clip(np.rint(a), 0, 255)
+    return out.transpose(1, 0, 2) if how.endswith("turned") else out
 
 
 @lru_cache(maxsize=1)
@@ -385,7 +417,7 @@ def filtered_png(a):
 
 
 def build():
-    pieces = [piece(*spec) for spec in PIECES] + [wall(*spec) for spec in WALLS]
+    pieces = [piece(*spec) for spec in PIECES] + [part(*spec) for spec in PARTS] + [wall(*spec) for spec in WALLS]
     roofs = np.zeros((max(len(p) for p in pieces), sum(len(p) for p in pieces), 4), np.uint8)
     x = 0
     for p in pieces:

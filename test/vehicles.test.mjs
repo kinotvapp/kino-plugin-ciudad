@@ -1,4 +1,5 @@
-import { BODY, DYES, LOOKS, PETS, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, UNIFORMS } from "../game/looks.mjs";
+import { BODY, DYES, LOOKS, PETS, PET_POSES, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, UNIFORMS } from "../game/looks.mjs";
+import { poseOf } from "../game/pets.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -189,24 +190,58 @@ test("the eight signs: 32x38 cells with a gutter in the block at x 896, y 0, fil
   }
 });
 
-test("dogs and cats: five coats each, eleven cells a coat, in people.png after the police", () => {
+test("dogs and cats: five coats each, seventeen cells a coat, in people.png after the police", () => {
   assert.deepEqual(Object.keys(PETS.dog), ["brown", "black", "spotted", "golden", "grey"]);
   assert.deepEqual(Object.keys(PETS.cat), ["grey", "orange", "black", "spotted", "siamese"]);
+  assert.equal(PET_POSES.cells, 17);
   const img = decode("people.png"), used = new Set();
-  for (const [kind, coats] of Object.entries(PETS)) for (const [name, first] of Object.entries(coats)) for (let k = 0; k < 11; k++) {
+  for (const [kind, coats] of Object.entries(PETS)) for (const [name, first] of Object.entries(coats)) for (let k = 0; k < PET_POSES.cells; k++) {
     const i = first + k;
-    assert.ok(i >= 286 && i < 396, `${kind} ${name} ${k} at ${i}`);
+    assert.ok(i >= 286 && i < 456 && i < PEOPLE_COLS * PEOPLE_ROWS, `${kind} ${name} ${k} at ${i}`);
     used.add(i);
-    assertPerson(img, i, `${kind} ${name} ${k}`);
+    // the lowest paw of a walking one comes and goes a little above the line
+    const { top, bottom, left, right } = box(img, i), slack = PET_POSES.sit.includes(k) ? 1 : 12;
+    assert.ok(bottom >= 105 - slack && bottom <= 106, `${kind} ${name} ${k}: feet at ${bottom}`);
+    assert.ok(top > 0 && left > 0 && right < 111, `${kind} ${name} ${k} touches a border`);
   }
-  assert.equal(used.size, 110);
+  assert.equal(used.size, 170);
 });
 
-test("dogs and cats: the body keeps its place as the legs move", () => {
+// What is seen of a cell: its box, and where its back is, column by column over the middle half.
+function box(img, i) {
+  const x0 = (i % PEOPLE_COLS) * PEOPLE_CELL, y0 = Math.floor(i / PEOPLE_COLS) * PEOPLE_CELL, tops = [];
+  let top = PEOPLE_CELL, bottom = 0, left = PEOPLE_CELL, right = 0;
+  for (let x = 0; x < PEOPLE_CELL; x++) {
+    let first = -1;
+    for (let y = 0; y < PEOPLE_CELL; y++) {
+      if (img.at(x0 + x, y0 + y) < 128) continue;
+      if (first < 0) first = y;
+      top = Math.min(top, y); bottom = Math.max(bottom, y + 1); left = Math.min(left, x); right = Math.max(right, x);
+    }
+    if (first >= 0) tops.push(first);
+  }
+  const middle = tops.slice(tops.length >> 2, (3 * tops.length) >> 2).sort((a, b) => a - b);
+  return { top, bottom, left, right, back: middle[middle.length >> 1] };
+}
+
+test("dogs and cats: the frames of a view, the standing one among them, share one box: no trembling and no jumps", () => {
   const img = decode("people.png");
-  for (const coats of Object.values(PETS)) for (const first of Object.values(coats)) for (const view of [0, 4, 8]) for (const step of [1, 2]) {
-    const by = aside(img, first + view, first + view + step);
-    assert.ok(Math.abs(by) <= 1, `cell ${first + view + step}: ${by} px aside`);
+  for (const coats of Object.values(PETS)) for (const first of Object.values(coats)) PET_POSES.walk.forEach(([from, n], v) => {
+    const all = Array.from({ length: n }, (_, k) => box(img, first + from + k));
+    assert.ok(PET_POSES.stand[v] >= from && PET_POSES.stand[v] < from + n, "standing is one of the walking drawings");
+    // seen from in front or behind the paws reach down the ground and the tail sways: a little more play
+    for (const [key, play] of [["top", v ? 3 : 2], ["back", v ? 4 : 2], ["left", 2], ["right", 2]]) {
+      const at = all.map((c) => c[key]);
+      assert.ok(Math.max(...at) - Math.min(...at) <= play, `cell ${first + from}, ${key}: ${at}`);
+    }
+  });
+});
+
+test("dogs and cats walking never show a sitting cell, standing shows the view's own", () => {
+  for (const view of [0, 1, 2]) {
+    for (let gait = 0; gait < 1; gait += 0.01) assert.ok(!PET_POSES.sit.includes(poseOf({ sit: false, view, gait })), `view ${view} at ${gait}`);
+    assert.equal(poseOf({ sit: false, view, gait: -1 }), PET_POSES.stand[[1, 0, 2][view]]);
+    assert.ok(PET_POSES.sit.includes(poseOf({ sit: true, view, gait: -1 })));
   }
 });
 

@@ -29,9 +29,14 @@ SHEETS = {"yard": art_sheet("yard", 4, 2), "plaza": art_sheet("plaza", 5, 2), "s
           "street": art_sheet("street", 3, 2), "garden": art_sheet("garden", 4, 2), "bridge": art_sheet("bridge", 1, 1),
           "ducks": art_sheet("ducks", 3, 1), "ladera": art_sheet("ladera", 4, 2), "pole-hen": art_sheet("pole-hen", 3, 1),
           "transit": art_sheet("transit", 3, 2), "colonial": art_sheet("colonial", 4, 2), "airport": art_sheet("airport", 3, 2),
-          "effects": art_sheet("effects", 4, 2, "cars"), "info-post": (ROOT / "tools" / "props" / "info-post.png", 1, 1)}
+          "effects": art_sheet("effects", 4, 2, "cars"), "info-post": (ROOT / "tools" / "props" / "info-post.png", 1, 1),
+          "roof": art_sheet("roof", 3, 2), "flag": art_sheet("flag", 2, 1)}
+# photographed on pure green: keyed out here
+KEYED = {"roof", "flag"}
 # these take a 2x2 block of cells
 BIG = {"airliner", "airliner-mid"}
+# thin or tall things that keep a whole cell however small they are
+SHARP = {"bike", "pump", "flag", "yagi"}
 # A recolour is a list of rules (hue from, hue to, new hue, saturation factor, value factor). Only saturated, lit pixels
 # match, so whites and greys survive; scaling S and V keeps the painted shading.
 MIN_S, MIN_V = 0.30, 0.15
@@ -65,7 +70,7 @@ BRIDGE_CUT = (273, 949)
 # the information post's drawing is too slim to read: the share of its height left out of its plain lower panel
 POST_CUT = (0.562, 0.933)
 # a net is mostly holes: kept from less cover, or its threads vanish
-THIN = {"goal": 0.2, "goal-back": 0.2, "pole": 0.25, "swing": 0.3, "bike": 0.35, "grill": 0.35}
+THIN = {"yagi": 0.25, "goal": 0.2, "goal-back": 0.2, "pole": 0.25, "swing": 0.3, "bike": 0.35, "grill": 0.35}
 CAR_IDS = ("sedan-red", "sedan-blue", "sedan-silver", "taxi", "suv-black")
 CAR_BOXES = {v[0]: v[2:6] for v in VEHICLES}
 # the police bike is the red one with a white tank and green ends
@@ -89,7 +94,7 @@ TABLE = [
     ("table", "yard", 3, 1, (34, 34.28), "rise", ("part", 0.26, 0.25, 0.74, 0.70), [[], [WHITE_TO_RED]]),
     ("bin", "street", 0, 0, (14, 16.8), "rise", "full", [[], [("soft", 80, 200, 212, 1.05, 1.35)]]),
     ("bench", "street", 1, 0, (30, 18.5), "rise", "full", [[]]),
-    ("bike", "street", 2, 0, 20, "h", None, [[], [(*RED, 215, 1.0, 1.0)], [(*RED, 128, 0.95, 0.8)]]),
+    ("bike", "roof", 0, 0, 24, "w", None, [[], [(*RED, 215, 1.0, 1.0)], [(*RED, 128, 0.95, 0.8)]]),
     ("slide", "street", 0, 1, (23.6, 48), None, "full", [[]]),
     ("swing", "street", 1, 1, 50, "w", None, [[]]),
     ("goal", "lamps", 0, 0, 56, "w", None, [[]]),
@@ -168,6 +173,14 @@ TABLE = [
     ("streetlantern", "lamps", 2, 1, (13, 21.08), None, None, [[]]),
     # the street names' post (the map's `sign`); no solid: the neighbours' routes are frozen, houses.mjs gives Kino its base
     ("sign", "info-post", 0, 0, (10.8, 36), None, None, [[]]),
+    # the gas pump, on the box it was drawn as; houses.mjs stands it in its rectangle, shops.mjs blocks with its cell
+    ("pump", "roof", 1, 0, (13.4, 16), "rise", None, [[]]),
+    # two drawings of one mast, in its middle: only the cloth moves
+    ("flag", "flag", 0, 0, 60, "h", None, [[], []]),
+    # what stands on the flat roofs, seen from above
+    ("aircon", "roof", 0, 1, 9, "w", None, [[]]),
+    ("skylight", "roof", 1, 1, 12, "w", None, [[]]),
+    ("yagi", "roof", 2, 1, 17, "w", None, [[]]),
 ]
 
 
@@ -258,11 +271,24 @@ def pieces(mask):
     return labels, np.bincount(labels.ravel())
 
 
+def keyed(a):
+    """The green of the backdrop made clear, and its spill taken off what stays."""
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    side = np.maximum(r, b)
+    return np.dstack([r, np.minimum(g, side), b, g - side < 0.35])
+
+
+@functools.cache
+def load(sheet):
+    a = np.asarray(Image.open(SHEETS[sheet][0]).convert("RGBA"), dtype=np.float64) / 255
+    return keyed(a) if sheet in KEYED else a
+
+
 @functools.cache
 def figures(sheet):
     """{(column, row): art} of a sheet: every piece goes to the cell its middle is in, as figures cross the grid."""
-    path, cols, rows = SHEETS[sheet]
-    a = np.asarray(Image.open(path).convert("RGBA"), dtype=np.float64) / 255
+    _, cols, rows = SHEETS[sheet]
+    a = load(sheet)
     labels, sizes = pieces(a[..., 3] >= 128 / 255)
     ys, xs = np.nonzero(labels)
     of = labels[ys, xs]
@@ -273,6 +299,25 @@ def figures(sheet):
         for col in range(cols):
             mine = (labels > 0) & (cell_of[labels] == row * cols + col)
             out[col, row] = solid_art(np.dstack([a[..., :3], mine]))
+    return out
+
+
+def flag_frames():
+    """The flag's two drawings with the foot of the mast on one spot, in the middle of one box."""
+    a = load("flag")
+    halves = [a[:, :a.shape[1] // 2], a[:, a.shape[1] // 2:]]
+    at = []
+    for h in halves:
+        ys, xs = np.nonzero(h[..., 3])
+        foot = xs[ys > ys.max() - 20]
+        at.append((int(round((foot.min() + foot.max()) / 2)), ys.min(), ys.max() + 1, max(xs.min(), 0), xs.max() + 1))
+    reach = max(max(mx - x0, x1 - mx) for mx, _, _, x0, x1 in at)
+    high = max(y1 - y0 for _, y0, y1, _, _ in at)
+    out = []
+    for h, (mx, y0, y1, x0, x1) in zip(halves, at):
+        g = np.zeros((high, 2 * reach, 4))
+        g[high - (y1 - y0):, reach - (mx - x0):reach + (x1 - mx)] = h[y0:y1, x0:x1]
+        out.append(g)
     return out
 
 
@@ -449,6 +494,8 @@ def compose():
             arts = [cut_car(v) for v in CAR_IDS] if pid == "car" else [cut_car("police")]
         elif pid == "bridge":
             arts = [bridge()]
+        elif pid == "flag":
+            arts = flag_frames()
         elif pid == "sign":
             arts = [info_post()]
         elif pid == "duck":
@@ -487,15 +534,20 @@ def compose():
                     return boxed(painted, fixed, fit, POSTS.get(pid), THIN.get(pid, 0.5))
                 size = longest(painted.shape[1], painted.shape[0], fit)
                 g = shrink(painted, size, THIN.get(pid, 0.5))
-                return g if pid in ("bush", "hen", "duck") else g.crop(g.getbbox(alpha_only=True))  # those are padded to one box already
+                return g if pid in ("bush", "hen", "duck", "flag") else g.crop(g.getbbox(alpha_only=True))  # those are padded to one box already
 
             span = 4 if pid in BIG else 2
             g = fitted(span)
             # every variant shares one silhouette, so the last crop stands for all
             w, h = size if fixed else (size if axis == "w" else size * g.width / g.height, size if axis == "h" else size * g.height / g.width)
-            if max(w, h) <= SMALL:
+            if max(w, h) <= SMALL and pid not in SHARP:
                 span = 1
                 g = fitted(span)
+            if pid == "flag":
+                if cells:  # the first's mast, pixel for pixel: only the cloth moves
+                    g.paste(mast, (0, 0))
+                else:
+                    mast = g.crop((0, 0, g.width // 2 + 2, g.height))
             if pid in MIRRORED and cells:
                 g = g.transpose(Image.FLIP_LEFT_RIGHT)
             if len(cells) >= MAP_VARIANTS.get(pid, 99):

@@ -21,7 +21,7 @@ export function colonialScene(o, atlas, { tile, floorH }, { cells, boxes, decals
   const { type, x, y, w, h, properties: p } = o, art = atlas.colonial, ink = art?.ink;
   const civic = ["church", "congress", "city-hall", "museum", "library"].includes(type);
   const house = type === "house" && p.style === "colonial";
-  if (!civic && !house && !(type === "wall" && p.style === "colonial") && type !== "statue-base" && type !== "flag") return false;
+  if (!civic && !house && !(type === "wall" && p.style === "colonial") && type !== "statue-base") return false;
 
   const x1 = x + w, y1 = y + h;
   const box = (a, b, c, d, z0, z1, top, side = top) => boxes.push({ x0: a, y0: b, x1: c, y1: d, z0, z1, top, side });
@@ -54,11 +54,6 @@ export function colonialScene(o, atlas, { tile, floorH }, { cells, boxes, decals
   if (type === "statue-base") {
     [2, 14, 26].forEach((in_, i) => box(x + in_, y + in_, x1 - in_, y1 - in_, i * 4, i * 4 + 4, ink[i % 2 ? "stoneDark" : "stone"], ink.stoneDark));
     solids.push({ x, y, w, h });
-    return true;
-  }
-  if (type === "flag") {
-    box(x - 1, y - 1, x + 1, y + 1, 20, 34, ink.iron);
-    flat(x, y - 6, x + 16, y + 6, 34, atlas.civic.flag);
     return true;
   }
 

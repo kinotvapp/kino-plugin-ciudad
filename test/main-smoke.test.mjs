@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { POSE } from "../game/citizens.mjs";
 import { boxSolid, isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
+import { KINO_SIZE } from "../game/camera.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { PHRASES } from "../game/fight-talk.mjs";
 import { pesos } from "../game/prices.mjs";
@@ -21,7 +22,7 @@ let broken = false, hung = false, slow = 0; // a storage that never answers, or 
 const unanswered = []; // what a hung one was asked: each may still be answered
 
 const ctx2d = () => new Proxy({
-  createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
+  createRadialGradient: () => ({ addColorStop() {} }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   clearRect: () => { cleared = written.length; },
   fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); if (h === 44 && w > 100) talkButton = { x, y, w, h }; }, fillText: (s) => written.push(s),
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.(?:png|webp)$/)?.[1]); }, // a 60 px button
@@ -957,11 +958,11 @@ test("the people's batch is queued far to near, the animals among the people", (
   const dog = { kind: "dog", coat: "golden", view: 0, frame: 0, sit: false, mirror: false, x: me.x, y: near[near.length >> 1] + 0.01 };
   city.pets.update = () => {};
   city.pets.list.length = 0; city.pets.list.push(dog); city.pets.count = 1;
-  gl.person = (...a) => { ys.push(a[1]); person(...a); };
+  gl.person = (...a) => { ys.push(a[1] + a[3] * 0.44); person(...a); };
   step();
   gl.person = person; city.pets.update = update;
-  assert.ok(ys.length > 5 && ys.includes(dog.y), `${ys.length}`);
-  assert.deepEqual(ys, [...ys].sort((a, b) => a - b));
+  assert.ok(ys.length > 5 && ys.some((y) => Math.abs(y - dog.y - KINO_SIZE * 0.44) < 1e-6), `${ys.length}`);
+  for (let i = 1; i < ys.length; i++) assert.ok(ys[i] >= ys[i - 1] - 1e-6, `${i}`); // by their feet: the animals' pictures are smaller
 });
 
 test("a parked car is drawn where it stands, stops Kino without hurting him, and nobody walks into it", () => {

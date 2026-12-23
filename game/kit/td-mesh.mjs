@@ -10,8 +10,9 @@ const NORTH = 1 + 5 * FACING, EAST = 1 + 6 * FACING, SOUTH = 1 + 7 * FACING, WES
 const ROOF = 1, EAST_WEST = 0, PARAPET_IN = 0.6, GABLE_BAND = 0.2; // EAST_WEST: whichever of the two the side runs along
 const across = (ay, by, s) => (s !== EAST_WEST ? s : ay > by ? EAST : WEST);
 const TINT_MIN = 0.9, TINT_RANGE = 0.16;
-// Roof details: [width, depth, height, props key]. The skylight may turn 90 degrees.
-const DETAILS = [[6, 6, 4, "metal"], [8, 8, 7, "tank"], [10, 6, 1, "glass"], [1, 1, 14, "dark"]];
+// Roof details: [width, depth, height, props key, key of the sides]. Without sides, a flat cut-out that high over the roof.
+// All but the tank are photographs, which turn 90 degrees with their footprint.
+const DETAILS = [[9, 9, 4, "aircon", "plain"], [8, 8, 7, "tank", "tank"], [12, 8, 1, "skylight", "plain"], [17, 12, 3, "yagi"]];
 const EDGE_CLEAR = 4, INNER_CLEAR = 2;
 const QUAD = [0, 1, 2, 0, 2, 3];
 
@@ -28,7 +29,8 @@ function hash(c, r, seed) {
  *  Roofs: a parapet (`parapetH` high, `parapetW` thick, uv from `buildingAt(...).trim`, else the wall) runs along
  *  every roof edge whose neighbour has fewer floors; each building (same-floors 4-connected cells) gets one roof tint;
  *  with `props` ({ metal, tank, glass, dark } uv rects) about one roof cell in four gets a small box, placed by `seed`.
- *  `boxes` ({ x0, y0, x1, y1, z0, z1, top, side }, world units, top/side uv rects) are extra solids without a bottom.
+ *  `boxes` ({ x0, y0, x1, y1, z0, z1, top, side }, world units, top/side uv rects) are extra solids without a bottom; with
+ *  `every`, the side's uv spans that many units and repeats along longer sides.
  *  A `gable: true` building has walls only; its roof comes from `gables` ({ x0, y0, x1, y1, z, h, ridge: "x" | "y",
  *  roof, wall }: two slopes and two triangular ends). `decals` ({ x0, y0, x1, y1, z, uv }) are upward quads; one with a `phase`
  *  is a chunk of its own, after the others, for the renderer to show in turn. Either
@@ -67,10 +69,11 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       let maxZ = 0;
       const vert = (x, y, z, u, w, s) => { v.push(x, y, z, u, w, s); };
       const quad = () => { const n = v.length / 6 - 4; idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
-      // Upward-facing rectangle.
-      const flat = (x0, y0, x1, y1, z, uv, s = ROOF) => {
-        vert(x0, y0, z, uv.u0, uv.v0, s); vert(x1, y0, z, uv.u1, uv.v0, s);
-        vert(x1, y1, z, uv.u1, uv.v1, s); vert(x0, y1, z, uv.u0, uv.v1, s);
+      // Upward-facing rectangle; `turned` a quarter, its picture goes with it.
+      const flat = (x0, y0, x1, y1, z, uv, s = ROOF, turned = false) => {
+        const c = [[uv.u0, uv.v0], [uv.u1, uv.v0], [uv.u1, uv.v1], [uv.u0, uv.v1]], k = turned ? 3 : 0;
+        vert(x0, y0, z, ...c[k], s); vert(x1, y0, z, ...c[(k + 1) % 4], s);
+        vert(x1, y1, z, ...c[(k + 2) % 4], s); vert(x0, y1, z, ...c[(k + 3) % 4], s);
         quad();
       };
       // Vertical rectangle on edge A->B from za to zb; its outward normal is up x (B - A) (A on the outside viewer's
@@ -95,13 +98,24 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
         quad();
       };
       const free = ({ quad: q, shade }) => { for (const [x, y, z, u, w] of q) { vert(x, y, z, u, w, shade); if (z > maxZ) maxZ = z; } quad(); };
+      // A side that repeats its uv every `every` units along the ground, counted from the map's origin, so that neighbours join.
+      const run = (ax, ay, bx, by, z0, z1, uv, s, every) => {
+        const alongX = ay === by, a = alongX ? ax : ay, b = alongX ? bx : by, hi = Math.max(a, b);
+        for (let p = Math.min(a, b), q; p < hi; p = q) {
+          const from = Math.floor(p / every) * every;
+          q = Math.min(hi, from + every);
+          const u = (t) => uv.u0 + ((uv.u1 - uv.u0) * (t - from)) / every, [s0, s1] = a < b ? [p, q] : [q, p];
+          side(alongX ? s0 : ax, alongX ? ay : s0, alongX ? s1 : bx, alongX ? by : s1, z0, z1, { u0: u(Math.min(s0, s1)), v0: uv.v0, u1: u(Math.max(s0, s1)), v1: uv.v1 }, s);
+        }
+      };
       // Top and four sides; the bottom is never seen.
-      const block = (x0, y0, x1, y1, z0, z1, top, uv) => {
-        flat(x0, y0, x1, y1, z1, top);
-        side(x0, y1, x1, y1, z0, z1, uv, SOUTH);
-        side(x1, y0, x0, y0, z0, z1, uv, NORTH);
-        side(x1, y1, x1, y0, z0, z1, uv, EAST_WEST);
-        side(x0, y0, x0, y1, z0, z1, uv, EAST_WEST);
+      const block = (x0, y0, x1, y1, z0, z1, top, uv, every, turned) => {
+        flat(x0, y0, x1, y1, z1, top, ROOF, turned);
+        const face = every ? (ax, ay, bx, by, s) => run(ax, ay, bx, by, z0, z1, uv, s, every) : (ax, ay, bx, by, s) => side(ax, ay, bx, by, z0, z1, uv, s);
+        face(x0, y1, x1, y1, SOUTH);
+        face(x1, y0, x0, y0, NORTH);
+        face(x1, y1, x1, y0, EAST_WEST);
+        face(x0, y0, x0, y1, EAST_WEST);
         if (z1 > maxZ) maxZ = z1;
       };
       // Sloped roof quad, corners in flat()'s order; `turn` lays u along y for a ridge that runs along y.
@@ -219,7 +233,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           if (!props) continue;
           const h = hash(c, r, seed);
           if ((h & 3) !== 0) continue;
-          const [dw0, dd0, dh, key] = DETAILS[(h >>> 2) & 3], turn = (h >>> 4) & 1, uv = props[key];
+          const [dw0, dd0, dh, key, sides] = DETAILS[(h >>> 2) & 3], turn = (h >>> 4) & 1, uv = props[key];
           if (!uv) continue;
           const dw = turn ? dd0 : dw0, dd = turn ? dw0 : dd0;
           const lx = x0 + (eW ? EDGE_CLEAR : INNER_CLEAR), hx = x1 - (eE ? EDGE_CLEAR : INNER_CLEAR);
@@ -228,14 +242,16 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           const sx = Math.floor(hx - lx - dw), sy = Math.floor(hy - ly - dd);
           if (sx < 0 || sy < 0) continue;
           const bx0 = lx + (((h >>> 5) & 1023) % (sx + 1)), by0 = ly + (((h >>> 15) & 1023) % (sy + 1));
-          block(bx0, by0, bx0 + dw, by0 + dd, top, top + dh, uv, uv);
+          const turned = turn === 1 && key !== "tank";
+          if (sides) block(bx0, by0, bx0 + dw, by0 + dd, top, top + dh, uv, props[sides] ?? uv, 0, turned);
+          else { flat(bx0, by0, bx0 + dw, by0 + dd, top + dh, uv, ROOF, turned); maxZ = Math.max(maxZ, top + dh); }
         }
       }
       // The chunk's rect grows with its extras, or an overhang would vanish while still on screen.
       let bx0 = c0 * tile, by0 = r0 * tile, bx1 = c1 * tile, by1 = r1 * tile;
       const grow = (b) => { bx0 = Math.min(bx0, b.x0); by0 = Math.min(by0, b.y0); bx1 = Math.max(bx1, b.x1); by1 = Math.max(by1, b.y1); };
       const key = (r0 / chunk) * perRow + c0 / chunk;
-      for (const b of boxesBy[key] ?? []) { block(b.x0, b.y0, b.x1, b.y1, b.z0, b.z1, b.top, b.side); grow(b); }
+      for (const b of boxesBy[key] ?? []) { block(b.x0, b.y0, b.x1, b.y1, b.z0, b.z1, b.top, b.side, b.every); grow(b); }
       for (const g of gablesBy[key] ?? []) { if (g.quad) free(g); else gable(g); grow(g); }
       for (const d of decalsBy[key] ?? []) { if (d.quad) free(d); else (d.z < 1 && d.uv.u0 > 1 ? ground : flat)(d.x0, d.y0, d.x1, d.y1, d.z, d.uv); if (d.z > maxZ) maxZ = d.z; grow(d); }
       if (v.length / 6 > 65536) throw new Error(`td-mesh: chunk at ${c0},${r0} has more than 65536 vertices; use a smaller chunk`);
@@ -260,11 +276,12 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
     for (const d of list) { c.x0 = Math.min(c.x0, d.x0); c.y0 = Math.min(c.y0, d.y0); c.x1 = Math.max(c.x1, d.x1); c.y1 = Math.max(c.y1, d.y1); c.maxZ = Math.max(c.maxZ, d.z); }
     chunks.push(c);
   }
-  // A decal of a moving picture is a chunk of its own, drawn only in its `phase`.
-  for (const { x0, y0, x1, y1, z, uv, phase } of decals) if (phase !== undefined) chunks.push({
-    x0, y0, x1, y1, maxZ: z, phase, tris: 2, indices: new Uint16Array([0, 1, 2, 0, 2, 3]),
-    vertices: new Float32Array([x0, y0, z, uv.u0, uv.v0, ROOF, x1, y0, z, uv.u1, uv.v0, ROOF, x1, y1, z, uv.u1, uv.v1, ROOF, x0, y1, z, uv.u0, uv.v1, ROOF]),
-  });
+  // A decal of a moving picture, flat or standing (`quad`), is a chunk of its own, drawn only in its `phase`.
+  for (const { x0, y0, x1, y1, z, uv, phase, quad: q } of decals) if (phase !== undefined) {
+    const corners = q ?? [[x0, y0, z, uv.u0, uv.v0], [x1, y0, z, uv.u1, uv.v0], [x1, y1, z, uv.u1, uv.v1], [x0, y1, z, uv.u0, uv.v1]];
+    chunks.push({ x0, y0, x1, y1, maxZ: Math.max(...corners.map((c) => c[2])), phase, tris: 2, indices: new Uint16Array(QUAD),
+      vertices: new Float32Array(corners.flatMap((c) => [...c, ROOF])) });
+  }
   return chunks;
 }
 
