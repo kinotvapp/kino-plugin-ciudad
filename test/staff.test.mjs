@@ -226,3 +226,10 @@ test("every stall gets a first seller before any gets a second", () => {
   assert.deepEqual(places.map((p) => at(p.key)), [2, 1, 1]);
   assert.deepEqual(posts[1], ["stall 0"]);
 });
+
+test("nobody who was settled before becomes an officer: a new beat is manned by the newcomers", () => {
+  const people = folk(600), settled = new Set([...people.keys()].filter((id) => id % 3));
+  const officers = chooseOfficers(people, {}, 1, ["fontibon"], settled);
+  assert.equal(Object.keys(officers).length, 56);
+  for (const id of Object.keys(officers)) assert.ok(!settled.has(+id), id);
+});
