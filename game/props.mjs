@@ -154,7 +154,7 @@ export const PROPS = {
   bridge: { w: 96, h: 60.8, solid: null, cells: [
     { u0: 1668, v0: 26, u1: 1788, v1: 102 },
   ] },
-  duck: { w: 13, h: 5.84, solid: null, cells: [
+  duck: { w: 18, h: 8.1, solid: null, cells: [
     { u0: 1796, v0: 19, u1: 1852, v1: 44 },
     { u0: 1860, v0: 19, u1: 1916, v1: 44 },
     { u0: 1796, v0: 83, u1: 1852, v1: 108 },

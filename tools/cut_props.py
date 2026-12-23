@@ -120,7 +120,7 @@ TABLE = [
     ("grill", "garden", 3, 0, (18, 20.18), "rise", ("part", 0, 0.5, 1, 1), [[]]),
     ("pool", "garden", 0, 1, (92, 63.64), None, "full", [[]]),
     ("bridge", "bridge", 0, 0, (96, 60.8), None, None, [[]]),
-    ("duck", "ducks", 0, 0, 13, "w", None, [[], [], []]),
+    ("duck", "ducks", 0, 0, 18, "w", None, [[], [], []]),
     ("rock", "garden", 3, 1, (30, 26), "rise", ("part", 0, 1 / 3, 1, 1), [[], [("grey", 0.2, 1.01, 28, 0.36, 0.92)]]),
     # the lamp arm reaches right of the post
     ("pole", "pole-hen", 0, 0, (30, 39.14), "rise", ("part", 0.37, 0.87, 0.54, 1), [[]]),

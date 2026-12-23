@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createFootball, BUBBLES, HEAR, R, SHOT } from "../game/football.mjs";
+import { createFootball, goalSolids, BUBBLES, HEAR, R, SHOT } from "../game/football.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { houseScene } from "../game/houses.mjs";
 import { PROPS } from "../game/props.mjs";
-import { solidGrid, boxSolid } from "../game/collide.mjs";
+import { solidGrid, withRects, moveBox, boxSolid } from "../game/collide.mjs";
 
 const DT = 16, ALL = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
 const kino = (x, y, vx = 0, vy = 0, running = false) => ({ x, y, vx, vy, running, alive: true });
@@ -259,5 +259,27 @@ test("real map: no goal from behind nor from the side of a net", () => {
     const north = type === "goal", line = g.y + (north ? 16 : 3), back = g.y + (north ? 4 : 16), mid = (line + back) / 2, behind = back + (north ? -20 : 20);
     for (const x of [-20, 0, 20]) assert.equal(shot(f, b, g.x + x, behind, g.x + x, mid), 0, `${type}: from behind, ${x}`);
     for (const x of [-50, 50]) for (const speed of [80, SHOT]) assert.equal(shot(f, b, g.x + x, mid, g.x, mid, speed), 0, `${type}: from ${x}`);
+  }
+});
+
+test("real map: the goals are solid for who walks on footGrid, from every side, and the ball does not see them", () => {
+  const before = grid.buckets?.slice(), foot = withRects(grid, goalSolids(of("goal"), of("goal-back")));
+  assert.deepEqual(grid.buckets, before, "the grid the ball and the people use is left alone");
+  assert.equal(of("goal").length + of("goal-back").length, 6);
+  for (const g of [...of("goal"), ...of("goal-back")]) {
+    const north = g.type === "goal", line = g.y + (north ? 16 : 3), back = g.y + (north ? 4 : 16);
+    const top = Math.min(line, back) - 1.2, bottom = Math.max(line, back) + 1.2, left = g.x - 28, right = g.x + 28; // post to post, their width included
+    const walk = (x, y, dx, dy) => moveBox({ x: x - 4, y: y - 4, w: 8, h: 8 }, dx, dy, foot);
+    for (const x of [left - 3, g.x, right + 3]) {
+      assert.ok(Math.abs(walk(x, top - 20, 0, 60).y + 8 - top) < 1e-9, `${g.type} from the north at ${x - g.x}`);
+      assert.ok(Math.abs(walk(x, bottom + 20, 0, -60).y - bottom) < 1e-9, `${g.type} from the south at ${x - g.x}`);
+    }
+    const mid = (top + bottom) / 2;
+    assert.ok(Math.abs(walk(left - 30, mid, 50, 0).x + 8 - left) < 1e-9 && Math.abs(walk(right + 30, mid, -50, 0).x - right) < 1e-9, `${g.type} from the sides`);
+    assert.ok(walk(g.x, mid, 0, 40).y > bottom && walk(g.x, mid, 0, -40).y + 8 < top, "put inside, he walks out");
+    assert.ok(!boxSolid(grid, { x: g.x - 4, y: mid - 4, w: 8, h: 8 }) && boxSolid(foot, { x: g.x - 4, y: mid - 4, w: 8, h: 8 }));
+    // stopped at the mouth, his body still reaches the ball on the line
+    const stop = north ? walk(g.x, line + 30, 0, -60).y + 4 : walk(g.x, line - 30, 0, 60).y + 4;
+    assert.ok(stop - 6 - 4.5 - R < line && stop + 14 + 4.5 + R > line, `${g.type}: he stands ${stop - line} off the line`);
   }
 });

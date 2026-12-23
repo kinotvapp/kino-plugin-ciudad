@@ -97,7 +97,7 @@ export const PROP_BOX = {
   lettuce: prop(11, 11, 2), dog: prop(18, 11, 3), cat: prop(11, 12, 3), moto: prop(16, 25, 3, true), car: prop(26, 48, 5, true),
   lamp: prop(28, 44, 1, [2, 14, 12, 8]), pine: prop(50, 64, 2, [-4, 24.9, 8, 7.1]), palm: prop(52, 54, 1, [-4.5, 19.9, 9, 7.1]),
   mailbox: prop(14, 18, 3, [-2, 4.9, 4, 4.1]), grill: prop(18, 21, 1, [-9, 0, 18, 10.5]), pool: prop(92, 64, 1, true),
-  bridge: prop(96, 64), duck: prop(13, 12, 3), rock: prop(30, 26, 2, [-15, -4.4, 30, 17.5]),
+  bridge: prop(96, 64), duck: prop(18, 12, 3), rock: prop(30, 26, 2, [-15, -4.4, 30, 17.5]),
   pole: prop(30, 40, 1, [-4, 14.4, 5.3, 5.2]), tyres: prop(16, 19, 1, [-8, 0, 16, 9.5]), dish: prop(16, 20), hen: prop(15, 15, 3),
   recycler: prop(32, 27, 1, [-16, 0, 25.6, 13.4]), stew: prop(22, 26, 1, [-11, 0, 22, 12.5]),
   sofa: prop(30, 21, 3, [-15, -3.5, 30, 13.7]), basin: prop(28, 22, 1, [-14, -3.7, 28, 14.5]),

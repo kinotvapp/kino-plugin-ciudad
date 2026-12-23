@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PROPS as GAME_PROPS } from "../game/props.mjs";
-import { houseScene } from "../game/houses.mjs";
+import { LEANING, houseScene, leanZ } from "../game/houses.mjs";
 
 const uv = (n) => ({ n });
 const atlas = {
@@ -118,12 +118,42 @@ test("the kerb's lamps lean: the foot under people, the arm over the cars, no so
     assert.ok(a[2] > CAR + 5);
   }
 });
+test("what stands up leans: the foot stays on the ground where it was, the top is high, what rises included", () => {
+  for (const type of LEANING) {
+    const s = houseScene([obj(type, 200, 300, 0, 0)], atlas, GAME_PROPS, O), [{ quad }] = s.decals, { w, h, rise = 0, solid } = GAME_PROPS[type];
+    const [a, b, c, d] = quad;
+    for (const [q, x, y] of [[a, -w / 2, -h / 2 - rise], [b, w / 2, -h / 2 - rise], [c, w / 2, h / 2], [d, -w / 2, h / 2]]) assert.ok(Math.hypot(q[0] - 200 - x, q[1] - 300 - y) < 1e-9, `${type} corner`);
+    assert.deepEqual([a[2], b[2], c[2], d[2]].map((z) => z.toFixed(6)), [leanZ(h + rise), leanZ(h + rise), 1.5, 1.5].map((z) => z.toFixed(6)), type);
+    assert.deepEqual(s.solids, solid ? [{ x: 200 + solid.dx, y: 300 + solid.dy, w: solid.w, h: solid.h }] : [], `${type}: its foot blocks as before`);
+  }
+  // up on a roof, it stays as it was
+  assert.deepEqual(houseScene([obj("tank", 200, 300, 0, 0, { z: 64 })], atlas, GAME_PROPS, O).veils, []);
+});
+
+// The depth buffer against gl.person in main.js: 32 wide, its head (y - 16) at z 16 and the lower edge (y + 16) at z 4, feet at y + 14.
+test("somebody 3 units south of a trunk's foot is drawn over the tree, 6 north is hidden by it", () => {
+  for (const type of ["tree", "tree-small", "pine", "palm"]) {
+    const [{ quad }] = houseScene([obj(type, 200, 300, 0, 0)], atlas, GAME_PROPS, O).decals, [[, top, topZ], , [, foot, footZ]] = quad;
+    const tree = (y) => footZ + (topZ - footZ) * (foot - y) / (foot - top);
+    const over = (feet) => { // of the part of them over the tree's drawing, the share that is drawn on it
+      let on = 0, all = 0;
+      for (let y = feet - 30; y <= Math.min(feet, foot); y += 0.5) if (y >= top) { all++; on += 4 + 12 * (feet + 2 - y) / 32 > tree(y); }
+      return on / all;
+    };
+    assert.equal(over(foot + 3), 1, `${type}: all of them, 3 south`);
+    assert.ok(over(foot - 6) < 0.2, `${type}: ${over(foot - 6)} of them, 6 north`);
+  }
+});
+
 test("props: decals centred on the point, atlas uv below y 1024, one height above the walls, solids from the footprint", () => {
   const s = scene(obj("tree", 200, 300, 0, 0, { variant: 1 }), obj("bush", 200, 500, 0, 0), obj("tree", 200, 3500, 0, 0));
+  assert.deepEqual(s.veils, s.decals); // canopy.mjs may draw each again over Kino
+  assert.deepEqual(s.veils.map((q) => q.sheer), [true, false, true]);
   const [a, b, c] = s.decals;
   assert.deepEqual(rect(a), [168, 260, 232, 340]);
   assert.deepEqual(a.uv, { u0: 132 / 2048, v0: 1024 / 2048, u1: 252 / 2048, v1: 1084 / 2048 });
-  assert.deepEqual([a.z, b.z, c.z], [16, 16, 16]);
+  assert.equal(b.z, 16);
+  assert.deepEqual([a.quad[3][2], c.quad[3][2]], [1.5, 1.5]); // the trees stand: see below
   for (const t of ["pot", "bike"]) { const z = scene(obj(t, 200, 300, 0, 0)).decals[0].z; assert.ok(z > 1 && z < 4, `${t} under the people`); }
   assert.deepEqual(s.solids, [{ x: 195, y: 332, w: 10, h: 8 }, { x: 195, y: 3532, w: 10, h: 8 }]);
 });

@@ -706,3 +706,53 @@ test("phase: of the chunks of a moving picture only the current one is drawn, th
   }
   assert.deepEqual(gl.errors, []);
 });
+
+test("ghosts: one more draw call after the hero, the atlas blended and depth tested, only in the frame they are queued, also after a context loss", () => {
+  const { canvas, gl, td } = setup();
+  td.setHero(sheet, 16, 8);
+  td.setPeople(sheet, 4, 2);
+  td.setCamera(...CENTRE, FOV);
+  const queue = () => {
+    td.person(1024, 1024, 4, 32, 0, 0, false, 12);
+    td.hero(1024, 1024, 12, 32, 32, 0, 0);
+    td.ghost(1000, 1000, 1040, 1060, 30, 2, 0, 0, 0.1, 0.1, 0.6);
+    td.ghost(1001, 1000, 1041, 1060, 30, 2, 0, 0, 0.1, 0.1, 1);
+  };
+  for (const restored of [false, true]) {
+    if (restored) { canvas.fire("webglcontextlost"); canvas.fire("webglcontextrestored"); }
+    queue();
+    const m = gl.mark();
+    td.draw();
+    assert.equal(td.stats.drawCalls, centreChunks.length + 3);
+    const calls = gl.calls.slice(m), draws = calls.flatMap((c, i) => (c.fn === "drawElements" ? [i] : [])), last = draws.at(-1), people = draws.at(-3);
+    const state = (at, fn) => calls.slice(0, at).findLast((c) => c.fn === fn)?.args;
+    assert.equal(calls[last].args[1], 12);
+    assert.deepEqual(state(last, "blendFunc"), [gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA]);
+    assert.equal(calls.slice(0, last).findLast((c) => (c.fn === "enable" || c.fn === "disable") && c.args[0] === gl.DEPTH_TEST).fn, "enable");
+    assert.deepEqual([state(people, "depthMask"), state(last, "depthMask")], [[true], [false]], "people write depth, for the ghosts to stay behind them");
+    const data = state(last, "bufferSubData")[2];
+    assert.deepEqual([data.length, data[2], data[14]], [48, 30, 2]);
+    assert.ok(Math.abs(data[5] + 10.6) < 1e-5 && Math.abs(data[29] + 11) < 1e-5, "how see-through, in the shade");
+    assert.deepEqual(gl.errors, []);
+  }
+  td.person(1024, 1024, 4, 32, 0, 0, false, 12);
+  const m = gl.mark();
+  td.draw();
+  assert.equal(td.stats.drawCalls, centreChunks.length + 1);
+  assert.deepEqual(gl.since(m, "depthMask").map((c) => c.args[0]), [false, true], "no ghost, no depth from the people");
+});
+
+test("the hero under a roof: faintly over everything, then whole where nothing is in front, standing as people do", () => {
+  const { gl, td } = setup();
+  td.setHero(sheet, 16, 8);
+  td.setCamera(...CENTRE, FOV);
+  td.hero(1024, 1024, 12, 32, 32, 0, 0, 1, true);
+  const m = gl.mark();
+  td.draw();
+  const calls = gl.calls.slice(m), draws = calls.flatMap((c, i) => (c.fn === "drawElements" ? [i] : [])).slice(-2);
+  const depth = (at) => calls.slice(0, at).findLast((c) => (c.fn === "enable" || c.fn === "disable") && c.args[0] === gl.DEPTH_TEST).fn;
+  assert.deepEqual(draws.map((i) => [calls[i].args[1], calls[i].args[3], depth(i)]), [[6, 0, "disable"], [6, 12, "enable"]]);
+  const data = gl.since(m, "bufferSubData").at(-1).args[2];
+  assert.deepEqual([data[2], data[5], data[26], data[38], data[29]], [12, -7, 16, 4, -3]);
+  assert.deepEqual(gl.errors, []);
+});

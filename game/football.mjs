@@ -28,6 +28,11 @@ function goalOf(o, side) {
   return { x, line, back, field: side.field, walls };
 }
 
+/** The ground each goal and goal-back takes up, post to post and from the line to the back of the net: solid for Kino, not for
+ *  the ball, which has walls of its own. */
+export const goalSolids = (goals, backs) => [...goals.map((o) => goalOf(o, NORTH)), ...backs.map((o) => goalOf(o, SOUTH))]
+  .map(({ walls: [a, b] }) => ({ x: a.x, y: a.y, w: b.x + b.w - a.x, h: a.h }));
+
 /**
  * courts ({ x, y, w, h }), balls, goals, backs: the map's `court`, `ball`, `goal` and `goal-back` objects; grid: collide.mjs's. gone(x, y): is it in the
  * water or under a car there? words: { big, said: [...] }, what a goal is shouted with.

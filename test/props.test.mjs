@@ -13,7 +13,7 @@ const PLAN = {
   gym: [2, 24, "w"], mixer: [1, 42, "w"], lettuce: [2, 11, "w"], "goal-back": [1, 56, "w"], dog: [3, 18, "w"],
   cat: [3, 11, "w"], moto: [3, 25, "h"], ball: [1, 7, "w"], lamp: [1, 44, "h"], car: [5, 48, "h"],
   pine: [2, 50, "w"], palm: [1, 52, "w"], mailbox: [3, 14, "w"], grill: [1, 18, "w"], pool: [1, 92, "w"],
-  bridge: [1, 96, "w"], duck: [3, 13, "w"], rock: [2, 30, "w"],
+  bridge: [1, 96, "w"], duck: [3, 18, "w"], rock: [2, 30, "w"],
   pole: [1, 30, "w"], tyres: [1, 16, "w"], dish: [1, 16, "w"], hen: [3, 15, "w"], recycler: [1, 32, "w"], stew: [1, 22, "w"],
   sofa: [3, 30, "w"], basin: [1, 28, "w"],
   shelter: [1, 72, "w"], "stop-sign": [3, 15, "w"], "taxi-sign": [1, 15, "w"], "shelter-wood": [1, 60, "w"],
