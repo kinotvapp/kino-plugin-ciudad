@@ -187,4 +187,4 @@ export const BEATS = { central: ["centro", "candelaria"], centro: ["centro", "ch
 
 // The sellers of hot dogs of homes.json: no stall is theirs, so routines.mjs lends them the carts. Listed, because finding them takes
 // whoIs of everybody (0.7 s on a PC); test/routines.test.mjs says when the list is out of date.
-export const LENT = [1161, 1897, 2158, 2202, 4238, 4286, 4473, 4502, 4520, 4521, 4726, 5554, 6508, 6764, 7297];
+export const LENT = [1161, 1897, 2158, 2202, 4238, 4286, 4473, 4502, 4520, 4521, 4726, 5554, 6508, 6764, 7297, 7344];

@@ -843,14 +843,14 @@ test("while they talk both are over the box, level with it from any side, and th
 test("leaving in the middle: a pull of the stick, a blow and a hidden page all close it", async () => {
   const ways = [() => { hold(1, 0); step(3); hold(0, 0); }, () => { health.hit(5, true); step(2); }, () => { for (const f of paused) f(); step(1); for (const f of resumed) f(); }];
   for (const [n, way] of ways.entries()) {
-    const p = await talkTo();
+    const p = await talkTo([], (q) => !__g.memory.of(q.id).length); // not somebody he has hit before: they cut a talk short
     press((await options())[0]);
     await settle();
     step(2);
     way();
     assert.equal(__g.talking.on, false, `way ${n}`);
     assert.equal(citizens.held(p), false, `way ${n}: still held`);
-    assert.ok(memory.of(p.id).some((e) => e.what === "talked"), `way ${n}: not kept`);
+    assert.ok(memory.of(p.id).some((e) => e.what === "talked" || e.what === "apologised"), `way ${n}: not kept`); // the first thing to say may be sorry
   }
 });
 
@@ -993,8 +993,8 @@ test("a standing car: his blows show on it, its driver gets out and remembers, a
   assert.ok(until(() => (car = traffic.cars.find(fits)), 1200), "no car to hit");
   car.cruise = car.speed = 0;
   const own = car.vehicle;
-  // Nobody else in the way of his blows: they would take them.
-  const beside = () => { const at = side(car); put(at.x, at.y); for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (p.id !== carhits.driver(car) && Math.hypot(p.x - at.x, p.y - at.y) < 60) { p.x += 200; } } city.fight.reset(); };
+  // Nobody in the way of his blows, the driver either (who may be out at the first one): they would take them.
+  const beside = () => { const at = side(car); put(at.x, at.y); for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - at.x, p.y - at.y) < 60) { p.x += 200; } } city.fight.reset(); };
   const quads = [], quad = __g.gl.quad;
   __g.gl.quad = (...a) => { quads.push(a); quad(...a); };
   for (let n = 0; n < 6 && carhits.look(car).dents < 1; n++) {
