@@ -4,9 +4,9 @@ const CELL = 128, GUT = 4, INNER = CELL - 2 * GUT, N = INNER;
 
 const rect = (ctx, c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
 // The photographed ground (game/sprites/ground.png, tools/cut_ground.py): main.js draws it at (0, GROUND_Y) of the 2048x2048
-// atlas before painting. A block of 4x4 cells of 64 px each for the asphalt, the slabs and the grass.
+// atlas before painting. A block of 4x4 cells of 64 px each for the asphalt, the slabs, the grass and the plaza.
 const GROUND_Y = 1792, BLOCK = 256, TEXEL = 64, TEXEL_ART = TEXEL - 2 * GUT;
-const TEXTURE = { 0: 0, 1: 1, 2: 2, 4: 2, 6: 2 }; // ground id -> block
+const TEXTURE = { 0: 0, 1: 1, 2: 2, 4: 2, 5: 3, 6: 2 }; // ground id -> block
 // What is painted on asphalt starts from a piece of the real one; the flat colour is only for whoever has no picture.
 const asphalt = (r) => { r("#3a3d42", 0, 0, N, N); r(ASPHALT, 0, 0, N, N); };
 const ASPHALT = "asphalt";
@@ -15,6 +15,20 @@ const crosswalk = (r) => { // stripes run across the cell, worn
   for (let y = 8; y < N; y += 24) {
     r("rgba(226,226,218,0.85)", 4, y, N - 8, 12);
     for (let i = 0; i < 9; i++) r("rgba(60,62,66,0.3)", 4 + ((i * i * 29 + i * 13 + y * 7) % (N - 14)), y + ((i * i + i * 3 + y) % 11), 2 + (i % 3) * 2, 1 + (i % 2));
+  }
+};
+
+// Photographs that repeat every cell (game/sprites/roofs.png, tools/cut_ground.py): a piece a painted cell, copied over its
+// flat colours, which stay for whoever has no picture. Left to right with these sides, the order of PIECES in the tool.
+const PHOTOS = Object.fromEntries(Object.entries({ red: 120, brown: 120, ochre: 120, cobble: 120, teja: 56, court: 56, cement: 120, slab: 120, wall: 120, white: 56, zinc: 120, metal: 120 })
+  .reduce((list, [name, side]) => [...list, [name, { x: list.reduce((x, [, p]) => x + p.side, 0), side }]], []));
+const photo = (flat, piece) => (r) => { flat(r); r(piece, 0, 0, N, N); };
+// What has no photograph yet gets a grain over its colours, so that it does not look flat beside one.
+const grain = (draw) => (r) => {
+  draw(r);
+  for (let i = 0; i < 420; i++) {
+    const h = Math.imul(i + 1, 2654435761) >>> 0;
+    r(h & 1 ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.09)", (h >>> 4) % (N - 4), (h >>> 17) % (N - 4), 3 + ((h >>> 1) & 1), 3 + ((h >>> 2) & 1));
   }
 };
 
@@ -40,10 +54,10 @@ const GROUND = [
     for (let k = 0; k <= N; k += N / 4) { r("#b4ac98", 0, Math.min(k, N - 2), N, 2); r("#b4ac98", Math.min(k, N - 2), 0, 2, N); }
   },
   null, // 6, tree cells: painted as grass below, the canopies are props
-  (r) => { // lot: packed earth and gravel
+  grain((r) => { // lot: packed earth and gravel
     r("#b39a74", 0, 0, N, N);
     for (let i = 0; i < 70; i++) r(i % 2 ? "#c4ad88" : "#9d8560", (i * 37) % N, (i * 53) % N, 3, 3);
-  },
+  }),
 ];
 
 GROUND[4] = GROUND[6] = GROUND[2];
@@ -83,12 +97,12 @@ const ROOFS = [
     for (let y = 0; y < N; y += 20) { r("#48423f", 0, y, N, 2); r("#6b6461", 0, y + 2, N, 1); }
     tile4((ox, oy) => { for (let i = 0; i < 10; i++) r("#534c4a", ox + ((i * 29) % 54), oy + 5 + ((i * 7) % 12), 6, 1); });
   },
-  clay("#c9553f", "#de7259", "#9f3e2d"),
-  (r) => { // metal sheet: ribs every 12 px, a lap joint every 60 px
+  photo(clay("#c9553f", "#de7259", "#9f3e2d"), PHOTOS.red),
+  photo((r) => { // metal sheet: ribs every 12 px, a lap joint every 60 px
     r("#7b8078", 0, 0, N, N);
     for (let x = 0; x < N; x += 12) { r("#9ba197", x, 0, 2, N); r("#5e635b", x + 2, 0, 1, N); }
     r("#666b63", 0, 0, N, 1); r("#666b63", 0, H2, N, 1);
-  },
+  }, PHOTOS.metal),
 ];
 
 // Walls: one floor per cell, symmetric left-right (a centred row of windows, symmetric trim).
@@ -218,7 +232,7 @@ const facade = (base) => (r) => {
   }
 };
 const HOUSE_WALLS = ["#f2c14e", "#4f9dd6", "#e8798f", "#7cbf6b", "#ee8b45", "#45b8ac", "#eee3c8", "#c9574a"].map(facade);
-const HOUSE_ROOFS = [clay("#c9553f", "#de7259", "#9f3e2d"), clay("#9a6440", "#b07a52", "#754a2e"), clay("#cf9440", "#e3ac5a", "#a5722c")];
+const HOUSE_ROOFS = [photo(clay("#c9553f", "#de7259", "#9f3e2d"), PHOTOS.red), photo(clay("#9a6440", "#b07a52", "#754a2e"), PHOTOS.brown), photo(clay("#cf9440", "#e3ac5a", "#a5722c"), PHOTOS.ochre)];
 const HOUSE_BITS = {
   door: (r) => { r("#f4f2ea", 0, 0, N, N); r("#7a4a28", 10, 8, N - 20, N - 8); for (const y of [20, 70]) r("#63391d", 24, y, N - 48, 36); r("#e8c252", 88, 62, 10, 10); },
   garage: (r) => { r("#5c6066", 0, 0, N, N); for (let y = 8; y < N; y += 14) { r("#a7adb3", 6, y, N - 12, 11); r("#c3c8cd", 6, y, N - 12, 2); } },
@@ -227,11 +241,11 @@ const HOUSE_BITS = {
     for (let y = 16, row = 0; y < N; y += 20, row++) for (let x = row % 2 ? -20 : 0; x < N; x += 40) r("#a8553c", Math.max(x, 0), y, Math.min(x + 37, N) - Math.max(x, 0), 17);
   },
   grass: (r) => { r("#62924c", 0, 0, N, N); for (let i = 0; i < 60; i++) r(i % 2 ? "#74a65c" : "#4f7d3e", (i * 41) % (N - 3), (i * 67) % (N - 3), 3, 3); },
-  tile: (r) => { r("#c98f6b", 0, 0, N, N); for (let k = 0; k < N; k += 30) { r("#a8714f", 0, k, N, 2); r("#a8714f", k, 0, 2, N); } },
-  earth: (r) => { r("#a07c55", 0, 0, N, N); for (let i = 0; i < 60; i++) r(i % 2 ? "#b39068" : "#876644", (i * 37) % (N - 3), (i * 53) % (N - 3), 3, 3); },
-  court: (r) => { r("#3f8f6b", 0, 0, N, N); for (let i = 0; i < 40; i++) r("#48996f", (i * 43) % (N - 3), (i * 29) % (N - 3), 3, 3); },
+  tile: grain((r) => { r("#c98f6b", 0, 0, N, N); for (let k = 0; k < N; k += 30) { r("#a8714f", 0, k, N, 2); r("#a8714f", k, 0, 2, N); } }),
+  earth: grain((r) => { r("#a07c55", 0, 0, N, N); for (let i = 0; i < 60; i++) r(i % 2 ? "#b39068" : "#876644", (i * 37) % (N - 3), (i * 53) % (N - 3), 3, 3); }),
+  court: photo((r) => { r("#3f8f6b", 0, 0, N, N); for (let i = 0; i < 40; i++) r("#48996f", (i * 43) % (N - 3), (i * 29) % (N - 3), 3, 3); }, PHOTOS.court),
   line: (r) => r("#f2f2ec", 0, 0, N, N),
-  soil: (r) => { r("#6e4a30", 0, 0, N, N); for (let y = 6; y < N; y += 24) { r("#4a3020", 0, y, N, 10); r("#86603f", 0, y + 10, N, 3); } }, // furrows
+  soil: grain((r) => { r("#6e4a30", 0, 0, N, N); for (let y = 6; y < N; y += 24) { r("#4a3020", 0, y, N, 10); r("#86603f", 0, y + 10, N, 3); } }), // furrows
 };
 
 // The hillside barrio. Brick and cement keep the top 24 px plain for the gable ends, like the other facades, with smaller
@@ -248,8 +262,9 @@ const BRICK = (r) => {
 };
 const CEMENT_WALL = (r) => {
   r("#a4a29c", 0, 0, N, N);
-  for (let y = 24; y < N; y += 24) r("#8b8983", 0, y, N, 2);
   for (const [x, y, w, h] of [[4, 30, 10, 14], [52, 90, 20, 12], [104, 28, 12, 16]]) r("#94928c", x, y, w, h);
+  r(PHOTOS.wall, 0, 0, N, N);
+  for (let y = 24; y < N; y += 24) r("#8b8983", 0, y, N, 2);
   smallWindows(r, "#e4e0d4");
   r("#6d6a66", 0, N - 8, N, 8);
 };
@@ -282,14 +297,15 @@ const EARTH = (r) => {
 const STAIRS = (r) => { for (let y = 0; y < N; y += 30) { r("#cbc5b6", 0, y, N, 18); r("#e4dfd1", 0, y, N, 4); r("#8d887c", 0, y + 18, N, 12); r("#5f5b53", 0, y + 18, N, 3); } };
 const CEMENT = (r) => {
   r("#b3b0a8", 0, 0, N, N);
-  r("#918e86", 0, 0, N, 2); r("#918e86", 0, 0, 2, N);
   for (let i = 0; i < 50; i++) r(i % 2 ? "#c0bdb5" : "#a3a098", 4 + ((i * 41) % 112), 4 + ((i * 67) % 112), 3, 3);
-  for (let k = 0; k < 6; k++) r("#918e86", 70 + 6 * k, 30 + 4 * k, 7, 2); // a crack
+  r(PHOTOS.cement, 0, 0, N, N);
+  r("#918e86", 0, 0, N, 2); r("#918e86", 0, 0, 2, N); // the paving's joints
 };
 // The bare slab of an unfinished floor: darker than the alleys, with block dust and rebar ends.
 const SLAB = (r) => {
   r("#8f8c85", 0, 0, N, N);
   for (let i = 0; i < 60; i++) r(i % 2 ? "#9a9790" : "#838079", (i * 43 + i * i * 7) % (N - 4), (i * 59 + i * i * 13) % (N - 4), 4, 4);
+  r(PHOTOS.slab, 0, 0, N, N);
   r("#b5713f", 27, 34, 8, 5); r("#b5713f", 82, 91, 5, 3); r("#6f4a3a", 68, 47, 3, 3); // a broken brick, a crumb, a rebar end
 };
 const CHALK = (r) => r("#d9ccb0", 0, 0, N, N);
@@ -327,7 +343,7 @@ const crate = (tones) => (r) => {
 const CIVIC_FLATS = {
   wallPolice: (r) => { r("#f4f5f2", 0, 0, N, N); r("#1e8a46", 0, 0, N, 30); windows(r); r("#1e8a46", 0, N - 10, N, 10); },
   wallWhite: (r) => { r("#f4f5f2", 0, 0, N, N); r("#c9ccc8", 0, 0, N, 8); windows(r); r("#9a9d99", 0, N - 10, N, 10); },
-  roof: (r) => { r("#eef0ec", 0, 0, N, N); for (let i = 0; i < 24; i++) r("#e2e4df", (i * 37) % (N - 4), (i * 53) % (N - 4), 4, 4); },
+  roof: photo((r) => { r("#eef0ec", 0, 0, N, N); for (let i = 0; i < 24; i++) r("#e2e4df", (i * 37) % (N - 4), (i * 53) % (N - 4), 4, 4); }, PHOTOS.white),
   green: (r) => r("#1e8a46", 0, 0, N, N),
   red: (r) => r("#e3262b", 0, 0, N, N),
   blue: (r) => r("#1f5fe0", 0, 0, N, N),
@@ -428,8 +444,8 @@ const SIGNS_Y = 2 * CELL; // the extension's first two rows hold the discs, plan
 const CIVIC_ROW = 7; // the public buildings take the extension's last row, so the plates stop above it
 
 /** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, ripple, planks and barrio cells into those right of it;
- *  `height` and `width` are the full canvas size (u and v are relative to it). */
-export function paintAtlas(ctx, size = 1024, height = size, width = size) {
+ *  `height` and `width` are the full canvas size (u and v are relative to it), `photos` is roofs.png. */
+export function paintAtlas(ctx, size = 1024, height = size, width = size, photos = null) {
   const per = size / CELL, smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false; // the gutter self-copies must repeat edge pixels exactly, not blend them
   let n = 0;
@@ -439,6 +455,7 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size) {
     draw((c, x, y, w, h) => {
       const box = [x0 + at(x), y0 + at(y), at(x + w) - at(x), at(y + h) - at(y)];
       if (c === ASPHALT) ctx.drawImage(ctx.canvas, GUT, GROUND_Y + GUT, TEXEL_ART, TEXEL_ART, ...box);
+      else if (typeof c === "object") { if (photos) ctx.drawImage(photos, c.x, 0, c.side, c.side, ...box); }
       else rect(ctx, c, ...box);
     });
     const cv = ctx.canvas, uv = { u0: x0 / width, v0: y0 / height, u1: (x0 + art) / width, v1: (y0 + art) / height };
@@ -475,12 +492,12 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size) {
   const right = (draw, i, bleed) => paint(draw, size + (i % per) * CELL + GUT, Math.floor(i / per) * CELL + GUT, CELL, bleed);
   const disc = Object.fromEntries(Object.entries(DISCS).map(([k, draw], i) => [k, right(draw, i, false)]));
   const ripple = right(RIPPLE, 3, false), planks = right(PLANKS, 4), planksV = right(PLANKS_V, 5);
-  const [brick, cementWall, zinc, earthCover, stairs, cement, slab, chalk] = [BRICK, CEMENT_WALL, ZINC, EARTH, STAIRS, CEMENT, SLAB, CHALK].map((draw, i) => right(draw, 6 + i));
+  const [brick, cementWall, zinc, earthCover, stairs, cement, slab, chalk] = [BRICK, CEMENT_WALL, photo(ZINC, PHOTOS.zinc), grain(EARTH), STAIRS, CEMENT, SLAB, CHALK].map((draw, i) => right(draw, 6 + i));
   const houseWalls = [...painted, brick, cementWall];
   // The extension's last free cells: one for the cobbles, one in quarters for the rest of La Candelaria.
-  const cobble = right(COBBLE, 14);
+  const cobble = right(photo(COBBLE, PHOTOS.cobble), 14);
   const quarter = (draw, slotNo, i) => paint(draw, size + (slotNo % per) * CELL + (i % 2) * (CELL / 2) + GUT, Math.floor(slotNo / per) * CELL + (i >> 1) * (CELL / 2) + GUT, CELL / 2);
-  const [flags, teja, whitewash, palette] = [FLAGS, TEJA, WHITEWASH, PALETTE].map((draw, i) => quarter(draw, 15, i));
+  const [flags, teja, whitewash, palette] = [grain(FLAGS), photo(TEJA, PHOTOS.teja), WHITEWASH, PALETTE].map((draw, i) => quarter(draw, 15, i));
   let k = CIVIC_ROW * per;
   const civicSigns = Object.fromEntries(Object.entries(CIVIC_SIGNS).map(([key, draw]) => [key, right(draw, k++)]));
   const civicFlats = Object.fromEntries(Object.entries(CIVIC_FLATS).map(([key, draw], i) =>

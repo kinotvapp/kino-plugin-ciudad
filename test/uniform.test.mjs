@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dutyCell } from "../game/uniform.mjs";
 import { cellOf, hash, mirrored, POSE } from "../game/citizens.mjs";
-import { LOOKS, PEOPLE_ROWS, POLICE, UNIFORMS } from "../game/looks.mjs";
+import { LOOKS, PEOPLE_CELL, PEOPLE_COLS, PEOPLE_ROWS, POLICE, UNIFORMS } from "../game/looks.mjs";
 
 const officers = Object.keys(JSON.parse(readFileSync(new URL("../game/assets/homes.json", import.meta.url))).officers);
 const looks = officers.map((id) => hash(1, Number(id), 10) % LOOKS.length); // createCitizens' seed
@@ -17,9 +17,9 @@ test("every officer of the register has a uniform, inside the sheet", () => {
     const u = UNIFORMS[POLICE[look]];
     assert.ok(u, `look ${look} has no uniform: run python tools/make_citizens.py`);
     assert.deepEqual([u.duty.length, u.fight.length], [30, 10]);
-    for (const i of [...u.duty, ...u.fight]) assert.ok(i >= 42 * 32 && i < PEOPLE_ROWS * 32, `${i}`);
+    for (const i of [...u.duty, ...u.fight]) assert.ok(i >= 1344 && i < PEOPLE_ROWS * PEOPLE_COLS, `${i}`);
   }
-  assert.ok(PEOPLE_ROWS * 64 <= 4096);
+  assert.ok(PEOPLE_ROWS * PEOPLE_CELL <= 4096);
 });
 
 test("off duty, or with no uniform, a person looks as ever", () => {
@@ -38,8 +38,7 @@ test("on duty: five directions and their mirrors, standing, step and stop, calm 
   assert.deepEqual(at({ dir: 0, phase: 3 }), { cell: at({ dir: 0, phase: 1 }).cell, mirror: true }, "the other foot");
   assert.notEqual(at({ dir: 2 }, { stop: true }).cell, at({ dir: 2 }).cell, "stop");
   assert.equal(at({ dir: 2, phase: 1 }, { stop: true }).cell, at({ dir: 2 }, { stop: true }).cell);
-  for (const dir of [0, 1, 2]) assert.notEqual(at({ dir }, { angry: true }).cell, at({ dir }).cell, `angry ${dir}`);
-  for (const dir of [3, 4]) assert.equal(at({ dir }, { angry: true }).cell, at({ dir }).cell, "no face from behind");
+  for (const dir of [0, 1, 2, 3, 4]) assert.equal(at({ dir }, { angry: true }).cell, at({ dir }).cell, "no angry art: the same drawing");
 });
 
 test("on duty, blows and the floor in the uniform", () => {

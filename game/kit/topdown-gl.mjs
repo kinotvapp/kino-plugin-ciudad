@@ -33,8 +33,9 @@ void main() {
     gl_FragColor = vec4(g.rgb, -10.0 - vShade);
     return;
   }
-  if (vShade < -1.5) { // the hero: premultiplied, soft edges blended; -2 - shade, and 4 less for what shows through a roof
+  if (vShade < -1.5) { // the hero and the people: premultiplied, soft edges blended; -2 - shade, and 4 less for what shows through a roof
     vec4 k = texture2D(uTex, vUv);
+    if (k.a < 0.02) discard; // nothing there: it writes no depth
     float s = -2.0 - vShade, seen = 1.0;
     if (s > 3.5) { s -= 4.0; seen = 0.4; }
     gl_FragColor = vec4(min(k.rgb * s, vec3(k.a)), k.a) * seen;
@@ -131,7 +132,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("link: " + gl.getProgramInfoLog(p));
     return p;
   };
-  const texture = (img, nearest, premultiply = false) => {
+  const texture = (img, premultiply = false, mips = true) => {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     if (premultiply) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -139,9 +140,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (premultiply) gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     // The atlas, the sheet and the hero's are power of two (mipmaps against shimmer when zoomed out); the people's is
     // not: WebGL 1 then needs CLAMP_TO_EDGE and no mipmaps.
-    if (!nearest) gl.generateMipmap(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, nearest ? gl.NEAREST : gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, nearest ? gl.NEAREST : gl.LINEAR);
+    if (mips) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return t;
@@ -176,10 +177,10 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
     spriteVB = buffer(gl.ARRAY_BUFFER, ghosts.offset + ghosts.data.byteLength, gl.DYNAMIC_DRAW);
     spriteIB = buffer(gl.ELEMENT_ARRAY_BUFFER, spriteIdx, gl.STATIC_DRAW);
-    if (atlasImg) atlasTex = texture(atlasImg, false);
-    if (sheetImg) sheetTex = texture(sheetImg, false);
-    if (heroImg) heroTex = texture(heroImg, false, true);
-    if (peopleImg) peopleTex = texture(peopleImg, true);
+    if (atlasImg) atlasTex = texture(atlasImg);
+    if (sheetImg) sheetTex = texture(sheetImg);
+    if (heroImg) heroTex = texture(heroImg, true);
+    if (peopleImg) peopleTex = texture(peopleImg, true, false);
     makeChunks();
     gl.viewport(0, 0, vw, vh);
     dirty = true;
@@ -207,25 +208,25 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     atlasImg = img;
     if (!ready()) return;
     gl.deleteTexture(atlasTex);
-    atlasTex = texture(img, false);
+    atlasTex = texture(img);
   }
   function setSprites(img, c, r) {
     sheetImg = img; cols = c; rows = r;
     if (!ready()) return;
     gl.deleteTexture(sheetTex);
-    sheetTex = texture(img, false);
+    sheetTex = texture(img);
   }
   function setPeople(img, c, r) {
     peopleImg = img; peopleCols = c; peopleRows = r;
     if (!ready()) return;
     if (peopleTex) gl.deleteTexture(peopleTex);
-    peopleTex = texture(img, true);
+    peopleTex = texture(img, true, false);
   }
   function setHero(img, c, r) {
     heroImg = img; heroCols = c; heroRows = r;
     if (!ready()) return;
     if (heroTex) gl.deleteTexture(heroTex);
-    heroTex = texture(img, false, true);
+    heroTex = texture(img, true);
   }
   function upload(list) {
     if (ready()) dropChunks();
@@ -278,12 +279,13 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     b[o++] = x1; b[o++] = y1; b[o++] = z1; b[o++] = u1; b[o++] = v1; b[o++] = shade;
     b[o++] = x0; b[o++] = y1; b[o++] = z1; b[o++] = u0; b[o++] = v1; b[o] = shade;
   }
-  // Square ground quad of people cell (col, row); lean raises the upper edge above z, like the buildings.
+  // Square ground quad of people cell (col, row); lean raises the upper edge above z, like the buildings. Every cell has a
+  // clear border, so the soft filtering takes nothing from the next one.
   function person(x, y, z, size, col, row, mirror = false, lean = 0) {
     if (split < 0) split = sprites.n;
     const h = size / 2, left = col / peopleCols, right = (col + 1) / peopleCols;
     face(people, x - h, x + h, y - h, y + h, z + lean, z,
-      mirror ? right : left, row / peopleRows, mirror ? left : right, (row + 1) / peopleRows, 1);
+      mirror ? right : left, row / peopleRows, mirror ? left : right, (row + 1) / peopleRows, -3); // -2 - shade, as the hero
   }
   // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him.
   // under: by a roof that must cover him. He then stands as the people do, behind what the depth buffer holds, and
@@ -335,6 +337,14 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, spriteIB);
     gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_SHORT, first * 12); // 6 uint16 indices per quad
     stats.drawCalls++; stats.tris += count * 2;
+  };
+  // The hero and the people: photographs with soft edges, premultiplied, blended over what is there.
+  const blended = (tex, batch, count) => {
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    send(batch, count);
+    elements(batch, 0, count);
+    gl.disable(gl.BLEND);
   };
   const drawSprites = (first, count) => {
     gl.bindTexture(gl.TEXTURE_2D, sheetTex);
@@ -446,10 +456,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       gl.disable(gl.BLEND);
     }
     if (nPeople && peopleTex) {
-      gl.bindTexture(gl.TEXTURE_2D, peopleTex);
-      send(people, nPeople);
-      if (nGhosts) gl.depthMask(true); // they write depth, so that a ghost does not cover who stands before it
-      elements(people, 0, nPeople);
+      if (nGhosts) gl.depthMask(true); // they write depth, so that a ghost does not cover who stands before them
+      blended(peopleTex, people, nPeople);
       if (nGhosts) gl.depthMask(false);
     }
     if (over > early) drawSprites(early, over - early);

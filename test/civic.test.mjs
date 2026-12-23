@@ -72,7 +72,7 @@ test("school: brick, book sign, cement yard with a lined court inside it", () =>
   assert.equal(s.cells.get("41,85").wall, atlas.houseWalls[8]);
   assert.ok(s.boxes.some((b) => b.top === atlas.civic.signs.school));
   assert.equal(s.decals.filter((d) => d.uv === atlas.covers.cement).length, 10);
-  const court = s.decals.find((d) => d.uv === atlas.court), lines = s.decals.filter((d) => d.uv === atlas.line);
+  const court = s.decals.find((d) => d.z === 0.6), lines = s.decals.filter((d) => d.uv === atlas.line);
   assert.ok(court.x0 > 41 * 32 && court.x1 < 46 * 32 && court.y0 > 88 * 32 && court.y1 < 90 * 32);
   assert.ok(lines.length >= 5 && lines.every((l) => l.z > court.z));
 });

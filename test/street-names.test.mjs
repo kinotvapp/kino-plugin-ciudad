@@ -179,7 +179,7 @@ for (const seed of [7, 8]) test(`names, plates, doors and signs (seed ${seed})`,
   const art = (o) => signArt(o.x, o.y, prop(o, "lines").split("|"));
   // the traffic lights' heads, built as main.js does
   const map = await loadTiled("city.tmj", { loadJson: async (u) => u === "city.tmj" ? tmj : city.tsj, loadImage: async () => null });
-  const atlas = { roof: [], houseWalls: [], houseRoofs: [], patios: {}, colonial: { ink: { base: [], wood: [] }, teja: {} }, civic: { signs: {} }, disc: {}, signs: {}, wall: [], covers: { cobble: {}, slab: {} }, props: {}, awnings: {}, signLine: (line) => ({ w: plateWidth(line) }) };
+  const atlas = { roof: [], houseWalls: [], houseRoofs: [], patios: { tile: {}, earth: {}, soil: {}, asphalt: {}, sidewalk: {}, grass: {} }, colonial: { ink: { base: [], wood: [] }, teja: {} }, civic: { signs: {} }, disc: {}, court: {}, signs: {}, wall: [], covers: { cobble: {}, slab: {} }, props: {}, awnings: {}, signLine: (line) => ({ w: plateWidth(line) }) };
   const scene = houseScene(map.objects, atlas, PROPS, { tile: 32, floorH: 32 });
   const pumps = pumpCells(map.objects, 32), tiles = map.layers.filter((L) => L.type === "tilelayer");
   const grid = solidGrid(W, H, 32, (c, r) => pumps.has(`${c},${r}`) || tiles.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), [...scene.solids, ...scene.water]);
