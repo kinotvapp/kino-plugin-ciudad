@@ -2,7 +2,7 @@
 // month's robberies are stored: the rest follows from who they are, the day and what homes.json settled once. A money day begins at 6:00, when the robbed have
 // filled up again from home; a month is 30 of them and day 0, 30, 60... is pay day.
 //
-// createMoney({ storage, now, start = 20000, tenure, person, homeOf, drowned, did }), now = () => clock.ms
+// createMoney({ storage, now, start = 20000, tenure, person, homeOf, drowned, did, rides }), now = () => clock.ms
 //   tenure: the `tenure` of homes.json. person(id) -> whoIs (cache them), homeOf: places.homeOf, drowned(id) -> bool
 //   did(who, day): the hobby they really did that day, as hobbyOn of needs.mjs, which it is without it
 //   salary(who)        per month, by the stratum of where they live. who.job.kind: "study" | "retired" | "home" | "work" |
@@ -49,7 +49,7 @@ function amount(n) {
 const nameOf = (who) => `${who.first} ${who.last.split(" ")[0]}`;
 const list = (names, and) => names.join(", ").replace(/, ([^,]*)$/, ` ${and} $1`);
 
-export function createMoney({ storage, now, start = 20000, tenure: settled = {}, person = () => null, homeOf = () => null, drowned = () => false, did = hobbyOn }) {
+export function createMoney({ storage, now, start = 20000, tenure: settled = {}, person = () => null, homeOf = () => null, drowned = () => false, did = hobbyOn, rides = () => false }) {
   let balance = start, last = null, dirty = false, loading = false, unread = true, savedAt = -Infinity;
   const victims = new Map(); // id -> the last robbery of the month, { at, amount } (amount 0: none, only bills), and the month's sum, bills and all
 
@@ -115,7 +115,7 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
       sum += priceOf(hobby.place, hobby.thing, who.lives?.name?.es);
     }
     const kind = who.job?.kind ?? "work";
-    if ((kind === "work" || kind === "study") && (day % 7 + 7) % 7 < 5) sum += 2 * PRICES.transit.bus;
+    if ((kind === "work" || kind === "study") && (day % 7 + 7) % 7 < 5) sum += 2 * PRICES.transit[rides(who.id) ? "transmikino" : "bus"];
     return sum;
   }
 

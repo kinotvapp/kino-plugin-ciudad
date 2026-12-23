@@ -1,7 +1,7 @@
 // What everybody does with their day (no DOM, no GL). A pure function of who they are, the map and the clock: nothing is stored.
 //
-// createRoutines({ places, ways, stops, person, drowned, changes })
-//   ways: createWays; stops: the ones it was made with. person(id) -> whoIs, asked once for each.
+// createRoutines({ places, ways, stops, riders, person, drowned, changes })
+//   ways: createWays; stops: the ones it was made with; riders: who goes by the TransmiKino (riders.mjs). person(id) -> whoIs, asked once for each.
 //   drowned(id) -> bool. changes(id) -> what happened to somebody (see dayOf) or null: then all that is said here counts with it.
 //
 //   dayOf(who, day, changed)   the stages that fill the day's 24 hours, one after another, all in whole game minutes; not to be changed:
@@ -35,7 +35,9 @@ import { HOURS } from "./prices.mjs";
 import { BEATS, BUYS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, FRONT, HABITS, INDOORS, LENT, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK } from "./routines-data.mjs";
 
 const MIN = 1000, DAY = 1440 * MIN, CELL = 32;
-const WALK = 80, BUS = 160; // units a game minute, out of sight. On screen they walk at half of it: the streets make up for that
+const WALK = 80, BUS = 160; // units a game minute, out of sight. On screen they walk at half of it, faster when they are late: the streets make up for that
+const AT_STOP = 30, RIDE = 5; // of the minutes by bus, so many at most they wait for it at the stop, and so many at least they are on it
+const AT_STATION = 20; // minutes for a TransmiKino, on average
 const NIGHT = 1440, SLEEP = 390, READY = 45; // minutes: midnight; the least they sleep; from bed to the door
 const VIEW_X = 368, VIEW_Y = 168; // half a view, world units
 const DAWN = 360, DUSK = 1065, LATE = 1320; // when it is light, and until when they are out by their door
@@ -67,7 +69,7 @@ const byNight = (shift) => !!shift && shift[1] > NIGHT;
 const CALLS = new Set(["visit", "host"]), calls = (a) => CALLS.has(a.what), together = (a, b) => a.with != null && a.with === b.with && !calls(a) && !calls(b);
 const PAUSE = Symbol("no more searches in this frame");
 
-export function createRoutines({ places, ways, stops = [], person, drowned = () => false, changes = () => null }) {
+export function createRoutines({ places, ways, stops = [], riders = null, person, drowned = () => false, changes = () => null }) {
   // ---- Who and where
   const folk = new Map(), homePlace = (h) => ({ kind: "home", name: null, x: h.x, y: h.y, zone: h.zone, own: h.door }); // own: which of the doors on that bit of pavement
   // What a day needs of whoIs, kept for good: the rest of it is several times as much.
@@ -189,15 +191,17 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     return best?.spots && day !== null ? best.spots[Math.floor(roll(id, day, 172) * best.spots.length)] : best;
   }
 
-  // From a to b for somebody: { min, box } on foot, or by bus { min, times, on, off, boxes }, its three parts and two stops; box: the
+  // From a to b for somebody: { min, box } on foot, or by bus { min, times, on, off, boxes }, its four parts (on foot, at the stop, the ride, on foot) and two stops; box: the
   // ground a way covers, when that is more than its ends say. A search is what a day costs most: they come back by the streets they
   // went, and what was asked for the day being made and the one before is kept, without the ways.
   const cellOf = ({ x, y }) => Math.floor(y / CELL) * 512 + Math.floor(x / CELL), HERE = { min: 0 }, NEVER = { min: Infinity }, KEPT = 60000;
   const isBack = (a, b) => cellOf(a) > cellOf(b) && a.kind !== "street"; // whichever is asked first. Out in a street no way may end
   let trips = new Map(), before = new Map(), states = Infinity, idle = Infinity, asked = null; // states: how many more may be looked at now
   const turnOver = () => { before = trips; trips = new Map(); };
-  function trip(a, b, id) {
+  function trip(a, b, id, pair = false) { // pair: two go together, by the ways of `id`, and never by a line
     if (same(a, b)) return HERE;
+    const line = pair ? null : lineTrip(a, b, id);
+    if (line) return line;
     const [from, to] = isBack(a, b) ? [b, a] : [a, b], key = (cellOf(from) * 262144 + cellOf(to)) * 16384 + id;
     let t = trips.get(key);
     if (t) return t;
@@ -212,6 +216,22 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     if (trips.size >= KEPT) turnOver();
     trips.set(key, t);
     return t;
+  }
+  // To work or home again by a line, or null: { min, ride (of riders.mjs), on, off, first, last (the ways on foot), wait }.
+  const station = ({ x, y }) => ({ kind: "station", name: null, x, y });
+  function lineTrip(a, b, id) {
+    const p = folk.get(id), ride = p?.rides && p.work && (same(a, p.home) && same(b, p.work.place) ? p.rides.there : same(a, p.work.place) && same(b, p.home) ? p.rides.back : null);
+    if (!ride) return null;
+    if (ride.trip) return ride.trip;
+    const on = station(ride.on), off = station(ride.off), first = trip(a, on, id), last = trip(off, b, id), wait = same(a, on) ? 0 : AT_STATION; // from the portal they come in the bus
+    if (first.times || last.times || first.min + last.min === Infinity) return p.rides = null; // no way there on foot
+    return ride.trip = { min: first.min + wait + ride.min + last.min, ride, on, off, first, last, wait };
+  }
+  // Whether they go to work by a line: by day, alone, from home to one place and back, or out of town (riders.mjs); null when they do not.
+  const inTown = (p) => p.say !== "away" && !!p.post && !DRIVES.has(p.job.key);
+  function commuteOf(p) {
+    if (p.commute === undefined) p.commute = riders && p.works && !p.officer && !p.rounds && !p.post?.turn && p.job.at !== "home" && !DAY_AND_NIGHT.has(p.kind) && (SHIFTS[p.job.hours] ?? SHIFTS.day)[1] <= LATE ? riders.commute(p.home, inTown(p) ? p.post : null) : null;
+    return p.commute;
   }
   // Goes on with the search under way, as far as this frame may. Whether it is done.
   const STRIDE = 40;
@@ -229,10 +249,10 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       return box.join() === own ? undefined : box;
     };
     if (!w.ride) return { min: Math.max(1, last(w.first.length, WALK)), box: boxOf(w.first) };
-    const times = [last(w.first.length, WALK), last(w.ride, BUS), last(w.last.length, WALK)]; // 0 when they live at the stop
-    return { min: times[0] + times[1] + times[2], times, on: spot(w.first, Infinity), off: spot(w.last, 0), boxes: [boxOf(w.first), boxOf(w.last)] };
+    const [a, b] = [w.first, w.last].map((way) => last(way.length, WALK)), ride = last(w.ride, BUS), wait = Math.max(0, Math.min(AT_STOP, ride - RIDE)), times = [a, wait, ride - wait, b]; // a, b: 0 when they live at the stop
+    return { min: times.reduce((n, t) => n + t), times, on: spot(w.first, Infinity), off: spot(w.last, 0), boxes: [boxOf(w.first), boxOf(w.last)] };
   }
-  const minutes = (a, b, id) => trip(a, b, id).min;
+  const minutes = (a, b, id, pair) => trip(a, b, id, pair).min;
   const walker = (p, other) => other == null ? p.id : Math.min(p.id, other); // each has their own streets; two together, the lower id's
 
   // ---- Work
@@ -282,9 +302,10 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       return p.work = { place, around: homes().filter((q) => cells(place, q) <= rounds.far && !same(q, p.home)), inside: !!rounds.inside };
     }
     if (p.job.at === "home") return p.work = { place: p.home, inside: true };
-    if (p.say !== "away" && post && !DRIVES.has(p.job.key) && reached(post) === post) return p.work = { place: post, inside: !OPEN_AIR.has(post.kind) };
-    // What the map has not: they leave by the nearest stop and are out of sight until they are back.
-    const { x, y } = reached(nearest(stops, p.home));
+    if (inTown(p) && reached(post) === post) { p.rides = commuteOf(p); return p.work = { place: post, inside: !OPEN_AIR.has(post.kind) }; }
+    // What the map has not: they leave by a portal, or by the nearest stop, and are out of sight until they are back.
+    p.rides = inTown(p) ? null : commuteOf(p);
+    const { x, y } = p.rides?.there.off ?? reached(nearest(stops, p.home));
     return p.work = { place: { kind: "away", name: null, x, y, zone: places.zoneAt(x, y)?.key }, inside: true };
   }
 
@@ -334,7 +355,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   function lay(p, parts) {
     let t = 0;
     return parts.map(({ dur, ...it }, i) => {
-      if (i) t += minutes(parts[i - 1].place, it.place, walker(p, together(parts[i - 1], it) ? it.with : null));
+      if (i) t += minutes(parts[i - 1].place, it.place, walker(p, together(parts[i - 1], it) ? it.with : null), together(parts[i - 1], it));
       return { ...it, from: t, to: t += dur };
     });
   }
@@ -466,7 +487,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   // A shift from place to place, that ends where it began. Two officers have the same one: that of the lower id.
   function shiftRound(p, day, [from, to]) {
     const { place, inside, around: houses } = workOf(p), { rounds } = p, mate = p.officer?.partner ?? null, paired = mate !== null && !drowned(mate), lead = p.officer ? get(p.lead) : p;
-    const more = paired ? { inside, with: mate } : { inside }, whose = walker(p, paired ? mate : null), go = (a, b) => minutes(a, b, whose), out = [], [least, most] = rounds.stay, spots = (houses ?? mine(p, groundOf(beatOn(p, day)))).filter((q) => mod(day, 7) < 5 || !REST_AT_WEEKENDS.has(q.kind));
+    const more = paired ? { inside, with: mate } : { inside }, whose = walker(p, paired ? mate : null), go = (a, b) => minutes(a, b, whose, paired), out = [], [least, most] = rounds.stay, spots = (houses ?? mine(p, groundOf(beatOn(p, day)))).filter((q) => mod(day, 7) < 5 || !REST_AT_WEEKENDS.has(q.kind));
     const lunch = mealOf(lead, day, "lunch"), supper = mealOf(lead, day, "supper"), m = from <= lunch.at - 30 && to >= 810 ? lunch : from <= supper.at && to > NIGHT ? supper : null;
     const last = [place]; // they do not go to and fro between two places
     let here = place, t = from, due = m ? Math.max(m.at, from + 90) : Infinity;
@@ -835,13 +856,22 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     }
   }
   function travel(p, out, a, b, from) {
-    const other = together(a, b) ? b.with : undefined, t = trip(a.place, b.place, walker(p, other)), back = isBack(a.place, b.place), ends = back ? { from: b.place, to: a.place } : { from: a.place, to: b.place };
+    const other = together(a, b) ? b.with : undefined, t = trip(a.place, b.place, walker(p, other), other !== undefined), back = isBack(a.place, b.place), ends = back ? { from: b.place, to: a.place } : { from: a.place, to: b.place };
     const round = p.rounds && b.what === "work" && (a.what === "work" || (a.what in MEALS && !same(a.place, p.home))), goal = { what: b.what, key: round ? "round" : b.key, n: b.n, place: b.place, with: b.with, host: b.host };
     const leg = (what, start, place, dur, half, box) => { if (dur) out.push({ what, start, place, from, to: from += dur, inside: what === "bus", with: other, trip: { ...ends, half, back }, box, for: goal }); };
+    if (t.ride) {
+      const { ride, on, off } = t, foot = (start, place, { min, box }, more) => { const turned = isBack(start, place); if (min) out.push({ what: "way", start, place, from, to: from += min, inside: false, with: undefined, trip: { from: turned ? place : start, to: turned ? start : place, half: 0, back: turned }, box, for: goal, ...more }); };
+      foot(a.place, on, t.first);
+      if (t.wait) out.push({ what: "stop", start: on, place: on, from, to: from += t.wait, inside: false, with: undefined, for: goal, ride });
+      out.push({ what: "bus", start: t.wait ? on : a.place, place: t.last.min ? off : b.place, from, to: from += ride.min, inside: true, with: undefined, for: goal, ride });
+      foot(off, b.place, t.last, { off: ride });
+      return;
+    }
     if (!t.times) { leg("way", a.place, b.place, t.min, 0, t.box); return; }
-    const [on, off] = back ? [t.off, t.on] : [t.on, t.off], [first, ride, last] = back ? [...t.times].reverse() : t.times, half = back ? 1 : 0;
+    const [on, off] = back ? [t.off, t.on] : [t.on, t.off], [first, wait, ride, last] = back ? [t.times[3], t.times[1], t.times[2], t.times[0]] : t.times, half = back ? 1 : 0, stop = first ? on : a.place;
     leg("way", a.place, on, first, half, t.boxes[half]);
-    leg("bus", first ? on : a.place, last ? off : b.place, ride);
+    if (wait) out.push({ what: "stop", start: stop, place: stop, from, to: from += wait, inside: false, with: other, for: goal });
+    leg("bus", stop, last ? off : b.place, ride);
     leg("way", off, b.place, last, 1 - half, t.boxes[1 - half]);
   }
   function askWay(who, { trip: { from, to, half, back }, with: other }) {
@@ -865,9 +895,9 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     const stay = (from, to) => { if (to <= from) return; if (still) out.push(at("home", p.home, from, to, { n: 0 })); else atHome(p, day, out, from, to, used); };
     const push = (a) => { if (a.to > a.from) out.push(a); };
     list.forEach((a, i) => {
-      const b = list[i + 1];
+      const next = list[i + 1], b = next?.what === "home" && a.with != null && a.with === p.spouse && !calls(a) ? { ...next, with: a.with } : next; // from what the two did they go home together
       if (!b) { push(a); return; }
-      const pair = together(a, b), here = same(a.place, p.home), there = same(b.place, p.home), direct = minutes(a.place, b.place, walker(p, pair ? b.with : null)), free = b.from - a.to - direct;
+      const pair = together(a, b), here = same(a.place, p.home), there = same(b.place, p.home), direct = minutes(a.place, b.place, walker(p, pair ? b.with : null), pair), free = b.from - a.to - direct;
       if (here) { push(a); stay(a.to, b.from - direct); travel(p, out, a, b, b.from - direct); return; }
       if (there) { push(a); travel(p, out, a, free > 0 ? home : b, a.to); stay(a.to + direct, b.from); return; }
       if (free >= 40 && b.from - a.to >= far(a.place, p.home) + far(p.home, b.place) + 40) {
@@ -902,7 +932,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
       if (states <= 0) throw PAUSE;
       if (asked?.key !== key) asked = { key, ask: askWay(p, s), done: false };
       if (!look()) throw PAUSE;
-      const { x, y } = ways.alongWay(asked.ask.way, (ms - s.from) / MIN * WALK);
+      const { x, y } = ways.alongWay(asked.ask.way, asked.ask.way.length - (s.to - ms) / MIN * WALK);
       asked = null;
       if (spots.size >= 1024) spots.delete(spots.keys().next().value); // whoever is dropped is asked for again and again
       spots.set(key, { kind: "street", name: null, x, y });
@@ -1015,6 +1045,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
   // Is the one they are said to be with really there?
   const isThere = (id, what, place, ms, me) => { const o = stageAt(get(id), ms); return o.what === what && same(o.place, place) && (me === undefined || o.with === me); };
   function lineOf(p, s, b, free, ms) {
+    if (s.what === "stop") return lineOf(p, { ...s, what: "way" }, s.for, free, ms).map((line, i) => `${(s.ride ? SAY.station : SAY.stop)[i]}. ${line}`);
     if (!s.start) {
       if (s.what === "host") return b.with == null ? SAY.home : SAY.host;
       if (s.what === "visit") return isThere(b.with, "host", s.place, ms) ? SAY.visit : SAY.wait;
@@ -1031,9 +1062,9 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     return s.host === p.spouse ? SAY.party_mate : isThere(s.host, "party", s.place, ms) ? SAY.party_guest : SAY.wait;
   }
   // By bus: "Va en el bus para...", "On the bus to...".
-  function byBus(line, i) {
-    const [from, to] = [["[Va/Voy]", "[Va/Voy] en el bus"], [MY_WAY, "[On the bus/I'm on the bus]"]][i];
-    return line.startsWith(from) ? to + line.slice(from.length) : `${line}${[", en el bus", " by bus"][i]}`;
+  function byBus(line, i, trunk) {
+    const [from, to] = [["[Va/Voy]", `[Va/Voy] en ${trunk ? "TransmiKino" : "el bus"}`], [MY_WAY, `[On the ${trunk ? "TransmiKino" : "bus"}/I'm on the ${trunk ? "TransmiKino" : "bus"}]`]][i];
+    return line.startsWith(from) ? to + line.slice(from.length) : `${line}${trunk ? [", en TransmiKino", " by TransmiKino"][i] : [", en el bus", " by bus"][i]}`;
   }
   function sayStage(who, ms, { spoken = false } = {}) {
     const p = self(who), s = stageAt(p, ms), b = s.start ? { ...s.for, inside: true } : s.what === "host" ? { ...s, with: blockOf(p).find((id) => isThere(id, "visit", s.place, ms, p.id)) } : s, mate = mateOf(p), free = p.works && isFree(p, Math.floor(ms / DAY)), line = lineOf(p, s, b, free, ms);
@@ -1041,7 +1072,7 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     if (mate) { const o = stageAt(mate, ms); beside = o.what === s.what && same(o.place, s.place) && (s.with === mate.id ? o.with === p.id : s.what in MEALS); }
     const does = beside && b.key === "coffee" ? COFFEE : doesOf(b), wife = mate?.sex === "f", [es, en] = [0, 1].map((i) => {
       const [there, name] = whereOf(p, b, i), [zone, of] = zoneOf(b.place)[i], doing = does?.[i * 2 + 1] ?? "";
-      return finish(s.what === "bus" ? byBus(line[i], i) : line[i], p, i, spoken, {
+      return finish(s.what === "bus" ? byBus(line[i], i, !!s.ride) : line[i], p, i, spoken, {
         p: there, q: name, z: zone, ...wordsFor(b.place, i), h: i ? `at a house ${zone}` : `en una casa ${of}`, a: p.say === "place" && p.post ? [p.post.address.es, p.post.address.en][i] : "",
         w: !beside ? "" : i ? ` with [{his|her}/my] ${wife ? "wife" : "husband"}` : ` con [su/mi] ${wife ? "esposa" : "esposo"}`, m: i ? `[{his|her}/my] ${wife ? "wife" : "husband"}` : `[su/mi] ${wife ? "esposa" : "esposo"}`,
         n: (b.host ?? (CALLS.has(b.what) ? b.with : null)) != null ? nameOf(get(b.host ?? b.with)) : "", i: b.what in MEALS ? MEALS[b.what][i] : does?.[i * 2] ?? "", g: doing, G: doing && doing[0].toUpperCase() + doing.slice(1), x: INDOORS[s.n ?? 0]?.[i],
@@ -1130,5 +1161,5 @@ export function createRoutines({ places, ways, stops = [], person, drowned = () 
     };
   }
 
-  return { freeDays: (who) => self(who).free, goalOf, dayOf, stageAt, askWay, wayOf, outdoors: (who, ms) => !stageAt(who, ms).inside, sayStage, timetable };
+  return { freeDays: (who) => self(who).free, goalOf, dayOf, stageAt, askWay, wayOf, outdoors: (who, ms) => !stageAt(who, ms).inside, sayStage, timetable, rides: (who) => !!commuteOf(self(who)) };
 }

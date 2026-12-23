@@ -21,6 +21,12 @@ const all = (m, person, days = 2000) => Array.from({ length: days }, (_, day) =>
 const mid = (m, person) => all(m, person, 4000).filter((_, day) => day % 30 >= 7 && day % 30 <= 22);
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 
+test("who goes to work by TransmiKino pays its fare, the others the bus's, there and back on weekdays", () => {
+  const spent = (rides, day) => { const m = createMoney({ storage: { get: async () => null, set: async () => {} }, now: () => day * 24 * HOUR + 23 * HOUR, rides }); return m.budget(who(9, 3), day * 24 * HOUR + 23 * HOUR).spentToday; };
+  assert.equal(spent(() => true, 1) - spent(() => false, 1), 2 * (3500 - 3200));
+  assert.equal(spent(() => true, 5), spent(() => false, 5), "on a Saturday");
+});
+
 test("what somebody leaves home with goes by stratum, times 0.4 to 1.7 by the day", () => {
   const { m } = setup();
   for (const [stratum, low, high] of [[1, 6000, 25500], [2, 10000, 42500], [3, 18000, 76500], [4, 36000, 153000], [5, 60000, 255000], [6, 88000, 374000]]) {

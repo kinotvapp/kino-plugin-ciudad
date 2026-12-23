@@ -25,7 +25,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
   // unread: the saved drowned are not read yet, and nothing may be written over them. owed: some are not written yet.
   let turn = 0, unread = true, owed = false, reading = false, writing = false, triedAt = -Infinity;
 
-  const money = createMoney({ storage, now: () => clock.ms, tenure, person: who, homeOf: places.homeOf, drowned: (id) => gone.has(id), did });
+  const money = createMoney({ storage, now: () => clock.ms, tenure, person: who, homeOf: places.homeOf, drowned: (id) => gone.has(id), did, rides: (id) => !!days?.rides?.(id) });
   // The like they really did on a day; what they meant to do while their day is not worked out. For cheer() and strength() of needs.mjs, too.
   function did(p, day) { const real = days?.liked(p.id, day); return real === undefined ? hobbyOn(p, day) : real || null; }
   const lookOf = (id) => ({ id, look: citizens.lookOf(id) });

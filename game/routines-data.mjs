@@ -121,6 +121,8 @@ export const SAY = {
   break: ["[Salió/Salí] del trabajo un momento, a tomar aire", "[Out/I'm out] for a moment's break from work"],
   recess: ["[Salió/Salí] de clase un momento, a tomar aire", "[Out/I'm out] for a moment's break from class"],
   wait: ["[Está/Estoy] haciendo tiempo %p%w", "[Killing/I'm killing] time %p%w"],
+  station: ["[Está/Estoy] esperando el TransmiKino", "[Waiting/I'm waiting] for the TransmiKino"],
+  stop: ["[Está/Estoy] esperando el bus", "[Waiting/I'm waiting] for the bus"],
   queue: ["[Está/Estoy] haciendo fila %p%w", "[Queuing/I'm queuing] %p%w"],
   like: ["[Está/Estoy] %g %p%w", "[%G/I'm %g] %p%w"],
   visit: ["[Está/Estoy] de visita donde %n", "[Visiting/I'm visiting] %n"],

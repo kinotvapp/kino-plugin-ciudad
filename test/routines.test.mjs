@@ -13,7 +13,8 @@ import { createRoutines } from "../game/routines.mjs";
 import { LENT } from "../game/routines-data.mjs";
 import { createWays, lawnOf, stopsOf, waitsOf } from "../game/ways.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
-import { kerbOf } from "./kerb.mjs";
+import { createRiders } from "../game/riders.mjs";
+import { kerbOf, realTransit } from "./kerb.mjs";
 
 const MIN = 1000, DAY = 1440 * MIN, HOUR = 60 * MIN, WEEK = 7;
 const DAYS = Number(process.env.ROUTINE_DAYS ?? 14); // a fortnight has every kind of day; 60 were run once
@@ -26,7 +27,7 @@ function ask(id, at = places) {
   return whoIs({ id, look: lookOf(id), home: at.zoneAt(house.x, house.y), seen: at.zoneAt(sx * 256, sy * 256), house, mate: mate === undefined ? null : { id: mate, look: lookOf(mate) }, officer: at.officerOf(id)?.beat ?? false });
 }
 const people = Object.keys(settled.people).map((id) => ask(+id)), byId = new Map(people.map((p) => [p.id, p])), person = (id) => byId.get(id) ?? null;
-const make = (more) => createRoutines({ places, ways, stops, person, ...more });
+const transit = realTransit(map), riders = createRiders({ transit }), make = (more) => createRoutines({ places, ways, stops, riders, person, ...more });
 const routines = make();
 const same = (a, b) => a.x === b.x && a.y === b.y, mod = (n, m) => (n % m + m) % m;
 const isHome = (p, place) => same(place, places.homeOf(p.id));
@@ -422,10 +423,11 @@ test("those who work from house to house go in when it is a repair, and never wo
   assert.ok(n > 500);
 });
 
-test("whose place the map has not leaves by a stop", () => {
-  let n = 0;
-  all((p, s) => { if (s.place.kind === "away" && s.what === "work") { n++; assert.ok(stops.some((q) => Math.hypot(q.x - s.place.x, q.y - s.place.y) < 32), tell(p, s)); } });
-  assert.ok(n > 50);
+test("whose place the map has not leaves by a stop, or in the TransmiKino by a portal", () => {
+  const portals = transit.stops.filter((q) => q.name.startsWith("Portal"));
+  let n = 0, out = 0;
+  all((p, s) => { if (s.place.kind === "away" && s.what === "work") { n++; const portal = portals.some((q) => same(q, s.place)); out += portal; assert.ok(portal || stops.some((q) => Math.hypot(q.x - s.place.x, q.y - s.place.y) < 32), tell(p, s)); } });
+  assert.ok(n > 50 && out > 50 && out < n);
 });
 
 test("errands keep their hours where the place has none", () => {
@@ -549,7 +551,7 @@ test("on pay day many go to the bank or do the shopping", () => {
 test("they leave later instead of waiting, and never go from a stop to the same stop", () => {
   let waits = 0, long = 0, longest = 0;
   all((p, s) => {
-    if (s.start) assert.ok(!same(s.start, s.place), tell(p, s));
+    if (s.start && s.what !== "stop") assert.ok(!same(s.start, s.place), tell(p, s));
     if (s.what !== "wait") return;
     waits++; long += minutes(s) > 30;
     if (s.from % DAY && s.to % DAY) longest = Math.max(longest, minutes(s));
@@ -557,6 +559,37 @@ test("they leave later instead of waiting, and never go from a stop to the same 
   assert.ok(longest <= 60, `a wait of ${longest} minutes`);
   assert.ok(waits < people.length * 8 * 0.06, `${waits} waits`);
   assert.ok(long < people.length * 8 * 0.01, `${long} of them over half an hour`);
+});
+
+test("whoever goes by bus waits at the stop for it, most of the time it takes and half an hour at most, and says so", () => {
+  let rides = 0, waited = 0;
+  for (const p of people.filter((_, i) => i % 5 === 0)) for (const day of [1, 5]) weeks.get(p.id)[day].forEach((s, i, list) => {
+    if (s.what === "bus" && s.from % DAY && list[i - 1].from % DAY && minutes(s) > 5 && !s.ride) {
+      const stop = list[i - 1];
+      assert.ok(stop.what === "stop" && !stop.inside && same(stop.place, s.start) && stop.to === s.from && minutes(stop) <= 30 && minutes(s) >= 5, tell(p, s));
+      rides++; waited += minutes(stop);
+    }
+    if (s.what === "stop") { const { es, en } = routines.sayStage(p, s.from); assert.match(es, s.ride ? /^Está esperando el TransmiKino\. V/ : /^Está esperando el bus\. \S/); assert.match(en, s.ride ? /^Waiting for the TransmiKino\. On (his|her) way / : /^Waiting for the bus\. \S/); }
+  });
+  assert.ok(rides > 100 && waited / rides > 15, `${rides} rides, ${waited / rides} minutes at the stop`);
+});
+
+test("who lives and works along a line takes it to work and back: on foot to the station, a wait there, the ride, on foot again", () => {
+  const who = new Set(), from = {};
+  let morning = 0, out = 0;
+  for (const p of people) weeks.get(p.id)[1].forEach((s, i, list) => {
+    if (s.what !== "bus" || !s.ride || !(s.from % DAY)) return;
+    who.add(p.id);
+    const { ride } = s, before = list[i - 1], after = list[i + 1], home = s.for.what !== "work" && s.for.what !== "break", hour = s.from % DAY / HOUR;
+    assert.ok(home || same(s.for.place, routines.dayOf(p, 1).find((x) => x.what === "work").place), tell(p, s));
+    assert.equal(minutes(s), ride.min);
+    if (!same(s.start, ride.out && home ? ride.on : {})) assert.ok(before.what === "stop" && before.ride === ride && minutes(before) === 20 && same(before.place, ride.on), tell(p, s));
+    if (ride.out) out++; else assert.ok(after.what === "way" && after.off === ride && same(after.start, ride.off) || same(s.place, s.for.place), tell(p, s));
+    for (const w of [list[i - 2], after]) if (w?.what === "way" && w.for === s.for) assert.ok(routines.wayOf(p, w).length <= 100 * 32 && Math.abs(routines.wayOf(p, w).length / 80 - minutes(w)) <= 1, tell(p, w));
+    if (hour >= 5 && hour < 9) { morning++; from[ride.on.name] = (from[ride.on.name] ?? 0) + 1; }
+  });
+  assert.ok(who.size > 60 && who.size < 300 && morning > 30 && out > 20, `${who.size} people, ${morning} in the morning, ${out} out of town or back: ${JSON.stringify(from)}`);
+  assert.ok(people.filter((p) => who.has(p.id)).every((p) => !p.officer && p.job.hours !== "night"));
 });
 
 test("small things that would sound odd", () => {
@@ -568,7 +601,7 @@ test("small things that would sound odd", () => {
     const { es, en } = routines.sayStage(p, s.from);
     assert.doesNotMatch(es, /(barriendo|patrullando|recogiendo|entregando).*bus|con (un amigo|una amiga).*con (su|mi) espos|; v[ao]/, es);
     assert.doesNotMatch(en, /, by bus|with a friend.*with (his|her)/, en);
-    if (s.what === "bus") { assert.match(es, /en el bus/); assert.match(en, /bus/); }
+    if (s.what === "bus") { assert.match(es, s.ride ? /en TransmiKino/ : /en el bus/); assert.match(en, s.ride ? /TransmiKino/ : /bus/); }
   }
 });
 
