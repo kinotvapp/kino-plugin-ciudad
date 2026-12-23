@@ -233,6 +233,13 @@ const play = (() => {
   const chatter = createChatter({ seed: Date.now() });
   const chats = (p) => p.pose === POSE.NONE && p.move !== DOORWAY && !city.citizens.held(p) && !(p.scared > 0) && p.sink === 0 && !(p.out > 0) && city.brawls.against(p.id) < 0 && !city.citizens.inStreet(p) && inView(p, cam, 0);
   const murmur = (syllables, id) => speak(syllables, id, undefined, toneOf(id));
+  const kinoSays = (text) => !quietened() && voices.say(text, KINO, "calm", null, KINO_SAYS);
+  // At a catch (police-hud.mjs): his answer cuts the officer short, and what they say next waits for it.
+  function policeSays(text, id, mood) {
+    if (id !== "kino") return speak(text, id, AFTER_KINO, mood, placeNear);
+    voices.hushAll();
+    kinoSays(text);
+  }
 
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
   P.onDown((q) => {
@@ -241,7 +248,7 @@ const play = (() => {
   });
   // The fist button claims its finger before the joystick sees it.
   const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet,
-    onSay: (text, id) => { if (id !== "kino") speak(text, id, AFTER_KINO, toneOf(id), placeNear); else if (!quietened()) voices.say(text, KINO, "calm", null, KINO_SAYS); },
+    onSay: (text, id) => { if (id === "kino") kinoSays(text); else speak(text, id, AFTER_KINO, toneOf(id), placeNear); },
     onHush: (id) => { voices.hush(id); voices.hush(KINO.id); } });
   let lift = 0;
   const halted = () => !!city && (city.police.state === "caught" || city.policeHud.jailing); // by the police: the world stands still
@@ -480,7 +487,7 @@ const play = (() => {
     police = createPolice({ officers: onBeat, summon: presence.summon, citizens, see, money: people.money, station, tell: (what, p, by) => people.tell(what, p, by),
       stop: (p) => { if (fight.foe === p) fight.reset(); brawls.stop(p); }, tile: TILE });
     storage.get(HEAT).then((v) => { if (!police.heat) { police.restore(Number(v)); keptHeat = police.heat; } }, () => {});
-    const policeHud = createPoliceHud({ police, pointers: P, choose: answered }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, area, cars: traffic.cars };
+    const policeHud = createPoliceHud({ police, pointers: P, choose: answered, onSay: policeSays }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, area, cars: traffic.cars };
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me });
     city = { hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
@@ -908,6 +915,7 @@ const play = (() => {
   // The next morning, before the station's door: healthy, and the city as it is at that hour.
   function release() {
     const { me, driving, presence, pets, night0: at } = city;
+    voices.hushAll();
     clock.skipTo(at.until);
     if (driving.on) driving.leave(); // a stolen car goes back
     me.x = at.x - KINO_BOX / 2; me.y = at.y - KINO_BOX / 2;

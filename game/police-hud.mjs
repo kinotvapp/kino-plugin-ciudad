@@ -8,17 +8,24 @@ const SAY_MS = 1200, EDGE = 14, FADE_MS = 500, NIGHT_MS = 2200, MORE_MS = 1500; 
 const PAD = 10, GAP = 8, MARGIN = 6, MAX_W = 520, OPTION_H = 44, LINE_H = 19;
 const LINE = "15px sans-serif", SAID = "bold 14px sans-serif";
 
-/** choose(key): "pay", "go" or "offer", for police.answer. */
-export function createPoliceHud({ police, pointers, choose }) {
+/**
+ * choose(key): "pay", "go" or "offer", for police.answer. onSay(text, officer's id | "kino", mood): somebody says what the screen
+ * shows: the officer's line when the box comes up, the answer Kino picks, the offended officer at night.
+ */
+export function createPoliceHud({ police, pointers, choose, onSay = () => {} }) {
   let word = "", ms = 0, night = -1, offended = false, given = 0;
+  let heard = null, officer = -1; // the offer whose line was said, and who made it: they may be gone by the night
   const buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
   const inside = (q, b) => q.x >= b.x && q.x < b.x + b.w && q.y >= b.y && q.y < b.y + b.h;
   pointers.onDown((q) => {
     if (police.state !== "caught") return;
     q.claimed = true; // nothing else is to be done until he has answered
     const b = buttons.find((o) => inside(q, o));
-    if (b) choose(b.key);
+    if (!b) return;
+    onSay(b.text, "kino", "calm");
+    choose(b.key);
   });
+  const offence = () => t({ es: "«¿Plata a mí? Peor para usted.»", en: "«Money, to me? So much the worse for you.»" });
   // What the officer says, and what Kino may answer.
   function asked({ crooked, price, canPay }) {
     const go = { key: "go", text: t({ es: "Vamos a la estación", en: "Take me to the station" }) };
@@ -48,7 +55,7 @@ export function createPoliceHud({ police, pointers, choose }) {
     ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.font = LINE; ctx.fillStyle = "#ffffff";
     said.forEach((s, i) => ctx.fillText(s, box.x + PAD, box.y + PAD + i * LINE_H));
     options.forEach((o, i) => {
-      const b = { key: o.key, x: box.x + i * (colW + GAP), y: box.y + top + GAP, w: colW, h: OPTION_H };
+      const b = { key: o.key, text: o.text, x: box.x + i * (colW + GAP), y: box.y + top + GAP, w: colW, h: OPTION_H };
       panel(ctx, b, "rgba(38,46,68,0.95)");
       ctx.font = SAID; ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(o.text, b.x + b.w / 2, b.y + b.h / 2, b.w - PAD);
@@ -61,7 +68,7 @@ export function createPoliceHud({ police, pointers, choose }) {
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, viewW, viewH);
     ctx.font = LINE; ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     const lines = [t({ es: "Pasó la noche en la estación.", en: "He spent the night at the station." })];
-    if (offended) lines.unshift(t({ es: "«¿Plata a mí? Peor para usted.»", en: "«Money, to me? So much the worse for you.»" }));
+    if (offended) lines.unshift(offence());
     if (given) lines.push(t({ es: `Le hicieron devolver la plata robada hoy: ${pesos(given)}.`, en: `He had to give back today's stolen money: ${pesos(given)}.` }));
     lines.forEach((s, i) => ctx.fillText(s, viewW / 2, viewH / 2 + (i - (lines.length - 1) / 2) * 2 * LINE_H, viewW - 2 * MARGIN));
     ctx.restore();
@@ -81,7 +88,10 @@ export function createPoliceHud({ police, pointers, choose }) {
     /** The options as last drawn: { key, x, y, w, h }. */
     buttons,
     /** He is taken to the station: the screen goes black; update() says when he is there. */
-    jail(insulted, returned = []) { night = 0; offended = !!insulted; given = returned.reduce((sum, r) => sum + r.amount, 0); ms = 0; buttons.length = 0; },
+    jail(insulted, returned = []) {
+      night = 0; offended = !!insulted; given = returned.reduce((sum, r) => sum + r.amount, 0); ms = 0; buttons.length = 0;
+      if (offended) onSay(offence(), officer, "angry");
+    },
     get jailing() { return night >= 0; },
     /** 0 to 1. */
     get dark() { return night < 0 ? 0 : Math.min(1, night / FADE_MS); },
@@ -89,6 +99,10 @@ export function createPoliceHud({ police, pointers, choose }) {
     get on() { return ms > 0 || night >= 0 || police.state === "chase" || police.state === "caught"; },
     /** Every frame, after police.update; "shout" when one begins, "there" when the night at the station has been shown. */
     update(dt) {
+      if (police.state === "caught" && police.offer !== heard) {
+        heard = police.offer; officer = heard.officer;
+        onSay(asked(heard).line, officer, heard.crooked ? "calm" : "angry");
+      }
       if (night >= 0 && (night += dt) >= NIGHT_MS + (given ? MORE_MS : 0)) { night = -1; return "there"; }
       ms -= dt;
       const say = police.say;

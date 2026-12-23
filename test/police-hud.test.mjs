@@ -5,10 +5,10 @@ import { createPoliceHud } from "../game/police-hud.mjs";
 
 const ctx = new Proxy({ measureText: (s) => ({ width: s.length * 7 }) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true });
 const cam = { x: 0, y: 0, w: 640, h: 360 };
-function hud(offer) {
+function hud(offer, onSay) {
   const police = { state: "caught", offer, say: null, crew: [] }, chosen = [];
   let down;
-  const h = createPoliceHud({ police, pointers: { onDown: (f) => (down = f) }, choose: (c) => chosen.push(c) });
+  const h = createPoliceHud({ police, pointers: { onDown: (f) => (down = f) }, choose: (c) => chosen.push(c), onSay });
   h.draw(ctx, 0, 0, cam, 640, 360);
   const tap = (b) => { const q = { x: b.x + b.w / 2, y: b.y + b.h / 2 }; down(q); return q; };
   return { h, police, chosen, tap };
@@ -56,4 +56,28 @@ test("the station screen says what was given back, only when something was, in b
     assert.equal(screen(lang, []).length, 1, "nothing given back");
     assert.deepEqual(screen(lang, [{ id: 1, amount: 20000 }, { id: 2, amount: 5000 }]).slice(1), [line]);
   }
+});
+
+test("what is said at a catch: the officer's line once, Kino's answer before it is taken, the offended officer at night", () => {
+  for (const [crooked, mood] of [[false, "angry"], [true, "calm"]]) {
+    const heard = [], w = hud({ officer: 9, crooked, price: 20000, canPay: true }, (...a) => heard.push(a));
+    w.h.update(16); w.h.update(16);
+    const line = [];
+    w.h.draw(new Proxy({ fillText: (s) => line.push(s), measureText: (s) => ({ width: s.length }) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true }), 0, 0, cam, 640, 360);
+    assert.deepEqual(heard.splice(0), [[line[0], 9, mood]]);
+    const b = w.h.buttons.at(-1);
+    w.tap(b);
+    assert.deepEqual(heard.splice(0), [[line.at(-1), "kino", "calm"]]);
+  }
+  const heard = [], w = hud({ officer: 9, crooked: false, price: 0, canPay: false }, (...a) => heard.push(a));
+  w.h.update(16);
+  w.police.state = "calm"; w.police.offer = null; // answered: the officer's id was kept
+  heard.length = 0;
+  w.h.jail(true);
+  const screen = [];
+  w.h.draw(new Proxy({ fillText: (s) => screen.push(s) }, { get: (o, k) => (k in o ? o[k] : () => {}), set: () => true }), 0, 0, cam, 640, 360);
+  assert.deepEqual(heard.splice(0), [[screen[0], 9, "angry"]]);
+  w.h.jail(false);
+  for (let t = 0; t < 4000; t += 100) w.h.update(100);
+  assert.deepEqual(heard, [], "the rest of that screen is narration");
 });

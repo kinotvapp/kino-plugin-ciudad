@@ -1603,10 +1603,14 @@ test("caught: the box stops the clock and whatever he was at; a tap takes him to
   const spy = (of, name, key) => { const real = of[name].bind(of); of[name] = (...a) => { if (a[0] === 0 || name === "stop") stopped.push(key); return real(...a); }; };
   spy(taking, "stop", "taking"); spy(ride, "update", "ride"); spy(movies, "update", "movies"); spy(shopping, "update", "shopping");
   hold(0, 0);
+  const heard = listen();
   police.alarm(2, centre());
   for (let i = 0; i < 5400 && police.state !== "caught"; i++) step();
   assert.equal(police.state, "caught");
   step(2);
+  const { officer, crooked } = police.offer, line = heard.at(-1);
+  assert.deepEqual([line.who.id, line.who.sex, line.mood], [officer, city.people.who(officer).sex, crooked ? "calm" : "angry"]);
+  assert.ok(line.place.gain >= 0.85 && __g.voices.talking(officer), "the officer is not heard");
   assert.deepEqual([...new Set(stopped)].sort(), ["movies", "ride", "shopping", "taking"]);
   const at = clock.ms;
   step(120);
@@ -1618,8 +1622,10 @@ test("caught: the box stops the clock and whatever he was at; a tap takes him to
   step(2);
   const go = policeHud.buttons.find((b) => b.key === "go");
   tapAt(go.x + go.w / 2, go.y + go.h / 2);
+  assert.deepEqual([heard.at(-1).who.id, heard.at(-1).text], ["kino", go.text]);
+  assert.ok(!__g.voices.talking(officer), "he goes on over Kino's answer");
   step(400);
-  assert.ok(!policeHud.jailing);
+  assert.ok(!policeHud.jailing && !__g.voices.talking("kino"), "still heard when released");
   assert.equal(Math.floor(clock.hour), 7);
   assert.equal(health.value, health.max);
   assert.ok(Math.hypot(centre().x - station.x, centre().y - station.y) < 8);
