@@ -1,5 +1,6 @@
 // TransmiKino's stations, portals and red bus lanes (map layer `transit`, tools/transit.mjs) turned into mesh input. Pure, all static.
 import { glyph } from "./city-art.mjs";
+import { mark, paintLine } from "./ground.mjs";
 
 const ROOF_Z = 44, ROOF_H = 4, HALL_Z = 46, HALL_H = 6, OPEN = 64, PANE_H = 20, POST = 2, SHADE = 14, WALL = 2, EDGE = 3, EAVE = 7; // OPEN: of a platform without a roof, by the turnstiles; SHADE: how deep the roof of a stop at the kerb is
 const DOT = 3, DASH = 16, DASH_W = 3, FLOOR_Z = 0.5, LINE_Z = 0.75, BAY = 32;
@@ -11,6 +12,16 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
   const boxes = [], decals = [], solids = [], roofs = [], built = [], { red, redDark, yellow, pane, iron, stone, busway, ivory, wood, navy } = atlas.colonial.ink;
   const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
   const flat = (x0, y0, x1, y1, z, uv) => decals.push({ x0, y0, x1, y1, z, uv });
+  // Paint and photographs where the atlas has them, the flat colours where not.
+  const real = !!atlas.surfaceAt, shot = (name, u, v, painted) => atlas.surfaceAt?.(name, Math.floor(u / tile), Math.floor(v / tile)) ?? painted;
+  const edge = (x0, y0, x1, y1) => { if (real) decals.push(...paintLine("edge", x0, y0, x1, y1)); else flat(x0, y0, x1, y1, LINE_Z, yellow); };
+  // A painted sheet over the rect, folds across it; it starts at the rect's corner.
+  const sheet = (name, x0, y0, x1, y1, z) => {
+    for (let v = y0; v < y1; v += tile) for (let u = x0; u < x1; u += tile) {
+      const q = atlas.surfaceAt(name, 0, 0), p = Math.min(u + tile, x1), w = Math.min(v + tile, y1);
+      flat(u, v, p, w, z, { ...q, u1: q.u0 + (q.u1 - q.u0) * (p - u) / tile, v1: q.v0 + (q.v1 - q.v0) * (w - v) / tile });
+    }
+  };
   const wall = (x0, y0, x1, y1, z1, top, side) => { box(x0, y0, x1, y1, 0, z1, top, side); solids.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); };
   // 56: a short name then goes where the green plates leave a gap, as the atlas has hardly any room left
   // A name as wide as the hall, letter by letter out of flat strips: the sign atlas has no room for it.
@@ -40,10 +51,11 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
   for (const { type, name, x, y, w, h, properties: p } of objects) {
     const first = boxes.length;
     if (type === "busway") {
-      for (const [top, kerb, edge] of [[y, y - tile, y + tile - DASH_W], [y + h - tile, y + h, y + h - tile]]) for (let u = x; u < x + w; u += tile) {
+      for (const [top, kerb, line] of [[y, y - tile, y + tile - DASH_W], [y + h - tile, y + h, y + h - tile]]) for (let u = x; u < x + w; u += tile) {
         if (ground(u / tile, top / tile) !== 0 || [0, 3].includes(ground(u / tile, kerb / tile))) continue;
-        flat(u, top, u + tile, top + tile, FLOOR_Z, atlas.busLane ?? busway);
-        flat(u + (tile - DASH) / 2, edge, u + (tile + DASH) / 2, edge + DASH_W, LINE_Z, yellow);
+        flat(u, top, u + tile, top + tile, FLOOR_Z, shot("busLane", u, top, busway));
+        if (real) decals.push(mark(`dash${u / tile & 1}`, u + tile / 2, line + DASH_W / 2, DASH, DASH_W + 0.2, { flip: (u / tile & 2) > 0 }));
+        else flat(u + (tile - DASH) / 2, line, u + (tile + DASH) / 2, line + DASH_W, LINE_Z, yellow);
       }
     }
     if (type === "park" && p.board) { // the park's name by its gate, green as the streets', on two posts
@@ -65,24 +77,32 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
     // spans along the platform, measured from the turnstiles
     const from = (a, b) => (east ? [x1 - b, x1 - a] : [x + a, x + b]);
     const floor = (a, b, top) => {
-      for (let u = a; u < b; u += tile) { const [c, d] = from(u, u + tile); flat(c, top, d, top + tile, FLOOR_Z, atlas.covers.cement); }
+      for (let u = a; u < b; u += tile) { const [c, d] = from(u, u + tile); flat(c, top, d, top + tile, FLOOR_Z, shot("cement", c, top, atlas.covers.cement)); }
       const [c, d] = from(a, b);
-      flat(c, top, d, top + EDGE, LINE_Z, yellow); flat(c, top + tile - EDGE, d, top + tile, LINE_Z, yellow);
+      edge(c, top, d, top + EDGE); edge(c, top + tile - EDGE, d, top + tile);
     };
     const gates = (a, top) => { for (const dy of [1, 9.5, 18, 26.5]) { const [c, d] = from(a, a + 10); box(c, top + dy, d, top + dy + 4, 0, 11, yellow, red); } };
-    // red, a yellow stripe along it and a dark seam at every bay
+    // red, a yellow stripe along it and a dark seam at every bay: folded sheets, bolted, with dust along the edges
     const roof = (a, b, y0, y2, z, thick, stripes) => {
       const [c, d] = from(a, b), top = z + thick;
       roofs.push({ x0: c, y0, x1: d, y1: y2 });
       box(c, y0, d, y2, z, top, red, redDark);
+      if (real) {
+        const long = d - c, n = Math.ceil(long / (3 * tile)), rim = Math.min(9, (y2 - y0) / 2), z = top + 0.6;
+        sheet("red", c, y0, d, y2, top + 0.2);
+        for (const [v, high, uv] of stripes) if (uv === yellow) sheet("yellow", c + 1, y0 + v, d - 1, y0 + v + high, top + 0.4); else flat(c + 2, y0 + v, d - 2, y0 + v + high, top + 0.4, uv);
+        for (let u = c + BAY; u < d; u += BAY) for (let v = y0; v < y2; v += tile) { const q = Math.min(tile, y2 - v); decals.push(mark("seam", u, v + q / 2, q, 3, { turn: 1, z, to: q / tile })); }
+        for (let i = 0; i < n; i++) for (const [v, turn, alpha] of [[y0 + rim / 2, 0, 0.55], [y2 - rim / 2, 2, 0.8]]) decals.push(mark("foot", c + (i + 0.5) * long / n, v, long / n, rim, { turn, z, alpha }));
+        return;
+      }
       for (let u = c + BAY; u < d; u += BAY) flat(u - 0.5, y0 + 1, u + 0.5, y2 - 1, top + 0.4, redDark);
       for (const [v, high, uv] of stripes) flat(c + 2, y0 + v, d - 2, y0 + v + high, top + 0.8, uv);
     };
     // Line B's, on the pavement and over a whole avenue: no solids, as people walk there and cars drive through.
     if (p.sign && type === "station") {
       const inner = p.road === "s" ? y1 - EDGE : y, back = y1 - SHADE; // the roof over the lower part: heads show above it
-      for (let u = x; u < x1; u += tile) flat(u, y, u + tile, y1, FLOOR_Z, atlas.covers.cement);
-      flat(x, inner, x1, inner + EDGE, LINE_Z, yellow);
+      for (let u = x; u < x1; u += tile) flat(u, y, u + tile, y1, FLOOR_Z, shot("cement", u, y, atlas.covers.cement));
+      edge(x, inner, x1, inner + EDGE);
       for (let u = x + 1; u < x1; u += (w - 2 - POST) / 3) box(u, back + 1, u + POST, back + 1 + POST, 0, ROOF_Z, iron);
       roof(0, w, back, y1, ROOF_Z, ROOF_H, [[1, 2, yellow], [SHADE - 3, 2, yellow]]);
       plate(atlas.signLine(p.sign), x + w / 2, back + SHADE / 2, ROOF_Z + ROOF_H + 1.2, 0.6);

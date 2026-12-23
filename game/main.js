@@ -12,7 +12,8 @@ import { buildChunks } from "./kit/td-mesh.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, liveZ, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
-import { paintAtlas, isVerticalStreet } from "./city-art.mjs";
+import { paintAtlas } from "./city-art.mjs";
+import { groundScene, groundShade } from "./ground.mjs";
 import { cityKinds, createCitizens, POSE, DOORWAY } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
@@ -256,16 +257,20 @@ const play = (() => {
     const map = await loadTiled("assets/city.tmj", { loadImage: async () => null });
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = 2048; atlasCanvas.height = 2048;
     const atlasCtx = atlasCanvas.getContext("2d");
-    atlasCtx.drawImage(assets.images.ground, 0, 1792); // before painting: the crosswalks copy their asphalt from it
     const atlas = paintAtlas(atlasCtx, 1024, 2048, 2048, assets.images.roofs);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const barrio = houseScene(map.objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setHero(assets.images.kino, 16, 8); gl.setPeople(assets.images.people, 4096 / PEOPLE_CELL, PEOPLE_ROWS);
+    gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setHero(assets.images.kino, 16, 8); gl.setPeople(assets.images.people, 4096 / PEOPLE_CELL, PEOPLE_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
+    const lanes = buildLanes(map.cols, map.rows, laneRoad(map), busways(map));
+    // A light at every junction; crosswalks (ground id 3) put the stop line before them.
+    const signals = buildSignals(lanes, map.cols, map.rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
+    const marks = groundScene({ cols: map.cols, rows: map.rows, tile: TILE, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r), objects: map.objects,
+      stops: signals.junctions.flatMap((J) => J.approaches.flatMap((a) => a.stopNodes.map((i) => lanes.nodes[i]))) });
     gl.upload(buildChunks({
       cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, chunk: 16, props: atlas.props,
-      boxes: [...shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), ...barrio.boxes, ...stations.boxes, ...cinema.boxes], gables: barrio.gables, decals: barrio.decals.concat(stations.decals, cinema.decals),
-      groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? (g.id === 3 && isVerticalStreet(idAt, c, r) ? atlas.crossV : atlas.groundAt(g.id, c, r)) : null; },
+      boxes: [...shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), ...barrio.boxes, ...stations.boxes, ...cinema.boxes], gables: barrio.gables, decals: barrio.decals.concat(stations.decals, cinema.decals, marks), groundShade,
+      groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? atlas.groundAt(g.id, c, r) : null; },
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r), ...cinema.cells.get(`${c},${r}`) }; },
     }));
     resize();
@@ -286,9 +291,6 @@ const play = (() => {
     const walk = cityKinds(map, (c, r) => touchesSolid(grid, c, r) && !parkedOn.has(r * cols + c), (c, r) => coverOf(wet, c, r));
     const settled = await (await fetch("assets/homes.json")).json();
     const places = createPlaces(map, { kinds: walk, settled });
-    const lanes = buildLanes(cols, rows, laneRoad(map), busways(map));
-    // A light at every junction; crosswalks (ground id 3) put the stop line before them.
-    const signals = buildSignals(lanes, cols, rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
     // Per junction: a ground rect for culling and stop bars (one per stop node).
     const lights = signals.junctions.map((J) => {
       let c0 = cols, c1 = -1, r0 = rows, r1 = -1;

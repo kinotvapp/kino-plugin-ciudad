@@ -1,6 +1,7 @@
 // The barrio's `houses` and `props` object layers turned into mesh input and collision rects. Pure.
 import { civicScene } from "./civic.mjs";
 import { colonialScene } from "./colonial.mjs";
+import { paintLine } from "./ground.mjs";
 const RISE = 14, ZINC_RISE = 5, COLUMN = 3, COLUMN_H = 12, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 18, GARAGE_W = 30, GARAGE_H = 20;
 const SLAB_Z = 0.42, COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
@@ -88,6 +89,9 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       flat(i, j, p, q, z, p - i === tile && q - j === tile ? uv : { u0: u(i), v0: v(j), u1: u(p), v1: v(q) });
     }
   };
+  // One decal a cell too, of a surface that has a photograph; the painted cell for whoever has none.
+  const shot = (surface, x, y, w, h, z, painted) => { for (let j = y; j < y + h; j += tile) for (let i = x; i < x + w; i += tile) flat(i, j, i + tile, j + tile, z, atlas.surfaceAt?.(surface, Math.floor(i / tile), Math.floor(j / tile)) ?? painted); };
+  const lines = (a, b, c, d, painted, alpha = 1) => { if (atlas.surfaceAt) decals.push(...paintLine("line", a, b, c, d, { alpha })); else flat(a, b, c, d, LINE_Z, painted); };
   const real = (surface) => atlas.groundAt && Object.hasOwn(GROUND_ID, surface);
   // bare columns waiting for the next floor: corners and every 2 cells along the edges, inside the walls
   const columns = (x, y, w, h, z) => {
@@ -138,9 +142,9 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       box(x, y, x + w, y + h, WALL_H, atlas.fence);
       solids.push({ x, y, w, h });
     } else if (type === "patio") {
-      cut(x, y, w, h, PATIO_Z, real(p.surface) ? (c, r) => atlas.groundAt(GROUND_ID[p.surface], c, r) : () => atlas.patios[p.surface]);
+      cut(x, y, w, h, PATIO_Z, real(p.surface) ? (c, r) => atlas.groundAt(GROUND_ID[p.surface], c, r) : (c, r) => atlas.surfaceAt?.(p.surface, c, r) ?? atlas.patios[p.surface]);
     } else if (type === "stripe") {
-      flat(x, y, x + w, y + h, LINE_Z, atlas.line);
+      lines(x, y, x + w, y + h, atlas.line);
     } else if (type === "path") {
       chain(x, y, polyline, (cx, cy) => dot(cx, cy, p.width / 2, PATH_Z, disc.path));
     } else if (type === "stream") {
@@ -166,22 +170,23 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       const jetty = type === "jetty", deck = jetty || p.deck;
       if (deck) jetties.push({ x, y, w, h });
       const uv = jetty ? (w > h ? atlas.planksV : atlas.planks) : covers[p.surface];
-      // Flags turn a quarter at a time by a hash of the cell: never mirrored, which would draw butterflies. Not the cobbles,
+      // Painted flags turn a quarter at a time by a hash of the cell: never mirrored, which would draw butterflies. Not the cobbles,
       // a photograph whose stones join only the way they lie. A slab band may cross a cobbled square, so it lies a step higher.
       if (p.surface === "cobble" || p.surface === "slab") for (let j = y; j < y + h; j += tile) for (let i = x; i < x + w; i += tile) {
+        const photo = atlas.surfaceAt?.(p.surface, Math.floor(i / tile), Math.floor(j / tile)), uv = photo ?? covers[p.surface];
         const turn = p.surface === "slab" ? hash(i / tile | 0, j / tile | 0, 7) * 4 | 0 : 0, z = p.surface === "slab" ? SLAB_Z : COVER_Z;
         const at = [[i, j], [i + tile, j], [i + tile, j + tile], [i, j + tile]], uvs = [[uv.u0, uv.v0], [uv.u1, uv.v0], [uv.u1, uv.v1], [uv.u0, uv.v1]];
-        decals.push({ x0: i, y0: j, x1: i + tile, y1: j + tile, z, uv, quad: at.map((q, k) => [...q, z, ...uvs[(k + turn) % 4]]), shade: 1 });
+        decals.push({ x0: i, y0: j, x1: i + tile, y1: j + tile, z, uv, ...(!photo && { quad: at.map((q, k) => [...q, z, ...uvs[(k + turn) % 4]]), shade: 1 }) });
       }
       else if (!jetty && real(p.surface)) cut(x, y, w, h, deck ? JETTY_Z : COVER_Z, (c, r) => atlas.groundAt(GROUND_ID[p.surface], c, r));
-      else tiled(x, y, w, h, deck ? JETTY_Z : COVER_Z, uv);
+      else shot(jetty ? "" : p.surface, x, y, w, h, deck ? JETTY_Z : COVER_Z, uv);
     } else if (type === "booth") {
       boxes.push({ x0: x, y0: y, x1: x + w, y1: y + h, z0: 0, z1: BOOTH_H, top: atlas.roof[3], side: atlas.houseWalls[0] });
       solids.push({ x, y, w, h });
     } else if (type === "court") {
-      const x1 = x + w, y1 = y + h, line = (a, b, c, d) => flat(a, b, c, d, LINE_Z, p.dirt ? atlas.chalk : atlas.line);
-      if (p.dirt) tiled(x, y, w, h, COURT_Z, covers.earth);
-      else tiled(x, y, w, h, COURT_Z, atlas.court);
+      const x1 = x + w, y1 = y + h, line = (a, b, c, d) => (p.dirt ? lines(a, b, c, d, atlas.chalk, 0.7) : lines(a, b, c, d, atlas.line));
+      if (p.dirt) shot("earth", x, y, w, h, COURT_Z, covers.earth);
+      else shot("court", x, y, w, h, COURT_Z, atlas.court);
       line(x, y, x1, y + LINE); line(x, y1 - LINE, x1, y1);
       line(x, y + LINE, x + LINE, y1 - LINE); line(x1 - LINE, y + LINE, x1, y1 - LINE);
       if (w >= h) line(x + (w - LINE) / 2, y + LINE, x + (w + LINE) / 2, y1 - LINE);

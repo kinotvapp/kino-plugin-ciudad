@@ -1,5 +1,6 @@
 // The public buildings (map layer `civic`, typed by use, one object per part) turned into mesh input. Pure, all static.
 // Their cells are meshed as walls only (`gable`): the roof is painted here, so no roof clutter covers a sign or helipad.
+import { paintLine } from "./ground.mjs";
 const SIGN_H = 16, BEACON = 10, BEACON_H = 8, ZINC_RISE = 5, GATE_W = 58, GATE_H = 34, CANOPY = 12, AERIAL_H = 56, POLE_H = 56, AWN_Z0 = 26, AWN_Z1 = 29;
 const CLOTHS = ["tienda", "corrientazo", "drogueria", "panaderia", "gasolinera"];
 // sign: art key and largest side in units; band: width of the roof's rim; margin: of the sign inside the roof. The
@@ -48,15 +49,15 @@ export function civicScene(objects, atlas, { tile, floorH }) {
       box(px, py, px + 3, py + 3, 0, POLE_H, atlas.props.dark);
       flat(px + 3, py - 8, px + 33, py + 12, POLE_H, art.flag);
     } else if (part === "yard" && type === "school") {
-      each(o, (i, j) => flat(i, j, i + tile, j + tile, 0.3, atlas.covers.cement));
+      each(o, (i, j) => flat(i, j, i + tile, j + tile, 0.3, atlas.surfaceAt?.("cement", i / tile, j / tile) ?? atlas.covers.cement));
       const cw = Math.min(w - 12, 128), ch = Math.min(h - 12, 80), x0 = x + (w - cw) / 2, y0 = y + (h - ch) / 2, x1 = x0 + cw, y1 = y0 + ch;
       // a cell's turf at a time, or it would be stretched
-      const { u0, v0, u1, v1 } = atlas.court;
       for (let j = y0; j < y1; j += tile) for (let i = x0; i < x1; i += tile) {
         const p = Math.min(i + tile, x1), q = Math.min(j + tile, y1);
-        flat(i, j, p, q, 0.6, p - i === tile && q - j === tile ? atlas.court : { u0, v0, u1: u0 + (u1 - u0) * (p - i) / tile, v1: v0 + (v1 - v0) * (q - j) / tile });
+        const turf = atlas.surfaceAt?.("court", (i - x0) / tile, (j - y0) / tile) ?? atlas.court, { u0, v0, u1, v1 } = turf;
+        flat(i, j, p, q, 0.6, p - i === tile && q - j === tile ? turf : { u0, v0, u1: u0 + (u1 - u0) * (p - i) / tile, v1: v0 + (v1 - v0) * (q - j) / tile });
       }
-      const line = (a, b, c, d) => flat(a, b, c, d, 0.9, atlas.line);
+      const line = (a, b, c, d) => { if (atlas.surfaceAt) decals.push(...paintLine("line", a, b, c, d)); else flat(a, b, c, d, 0.9, atlas.line); };
       line(x0, y0, x1, y0 + 2); line(x0, y1 - 2, x1, y1); line(x0, y0 + 2, x0 + 2, y1 - 2); line(x1 - 2, y0 + 2, x1, y1 - 2);
       line(x0 + cw / 2 - 1, y0 + 2, x0 + cw / 2 + 1, y1 - 2);
     } else if (part === "hall") {
@@ -64,7 +65,7 @@ export function civicScene(objects, atlas, { tile, floorH }) {
         const c = (i - x) / tile, r = (j - y) / tile;
         // awning short of the cell's south edge, where the crates show
         for (const dx of [3, 27]) for (const dy of [3, 20]) box(i + dx, j + dy, i + dx + 2, j + dy + 2, 0, AWN_Z0, atlas.props.dark);
-        box(i + 1, j + 1, i + 31, j + 23, AWN_Z0, AWN_Z1, atlas.awnings[CLOTHS[(c + 2 * r) % CLOTHS.length]]);
+        box(i + 1, j + 1, i + 31, j + 23, AWN_Z0, AWN_Z1, (atlas.cloths ?? atlas.awnings)[CLOTHS[(c + 2 * r) % CLOTHS.length]]);
         for (const [n, dx] of [3, 17].entries()) box(i + dx, j + 21, i + dx + 12, j + 31, 0, 8, (c + r + n) % 2 ? art.veg : art.fruit);
       });
     }

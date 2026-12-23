@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { shopBoxes, pumpCells } from "../game/shops.mjs";
 
 const KINDS = ["tienda", "panaderia", "drogueria", "corrientazo", "banco", "cine", "taller", "gasolinera"];
-const uv = (n) => ({ n });
+let place = 0;
+const uv = (n) => ({ n, u0: ++place, v0: place + 0.25, u1: place + 0.5, v1: place + 0.75 });
 const set = (p) => Object.fromEntries(KINDS.map((k) => [k, uv(p + k)]));
 const atlas = { signs: set("s"), awnings: set("h"), awningsV: set("v"), pump: uv("pump"), props: { dark: uv("dark") } };
 const O = { tile: 32, floorH: 32 };
@@ -20,7 +21,14 @@ test("awnings: one thin piece per tile on each face, 7 out from the wall; on a s
   assert.deepEqual(on((b) => b.y0 === 128), [[64, 128, 96, 135], [96, 128, 128, 135], [128, 128, 160, 135]]);
   assert.deepEqual(on((b) => b.x1 === 64), [[57, 64, 64, 96], [57, 96, 64, 128]]);
   assert.deepEqual(on((b) => b.x0 === 160), [[160, 64, 167, 96], [160, 96, 167, 128]]);
-  for (const b of aw) assert.equal(b.top, b.x1 - b.x0 === 7 ? atlas.awningsV.tienda : atlas.awnings.tienda);
+  // the cloth's first edge, which the wall shades, is at the wall on every face
+  const { u0, v0, u1, v1 } = atlas.awnings.tienda, { awningsV: { tienda: across } } = atlas;
+  for (const b of aw) {
+    if (b.y0 === 128) assert.equal(b.top, atlas.awnings.tienda);
+    else if (b.y1 === 64) assert.deepEqual(b.top, { u0, v0: v1, u1, v1: v0 });
+    else if (b.x0 === 160) assert.equal(b.top, across);
+    else assert.deepEqual(b.top, { u0: across.u1, v0: across.v0, u1: across.u0, v1: across.v1 });
+  }
   assert.equal(shopBoxes([shop("banco", 0, 0, 64, 64, "s")], atlas, O).filter((b) => b.top === atlas.awnings.banco).length, 2);
 });
 
