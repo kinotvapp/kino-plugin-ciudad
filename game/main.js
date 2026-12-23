@@ -82,6 +82,7 @@ import { createRiders } from "./riders.mjs";
 import { createMovies } from "./movies.mjs";
 import { createBody } from "./needs.mjs";
 import { createShopping } from "./shopping.mjs";
+import { createWardrobe } from "./wardrobe.mjs";
 import { createStreetPill } from "./street-pill.mjs";
 import { createAddressPanel } from "./address-panel.mjs";
 import { createStory } from "./story.mjs";
@@ -174,7 +175,7 @@ const play = (() => {
   const story = createStory({ storage, onEvent: onStory }), storyHud = createStoryHud();
   const mark = { id: -1, x: 0, y: 0, person: false }, told = { goal: null, carrying: null, target: null, cam: null, headY: null, platform: false }; // for storyHud
   let needed = null, storySeen = false, storyShown = -1; // whom the mission needs, if they are in the streets; is it read and were they put there; what #ui last showed of it
-  const saveAll = (leaving) => { if (leaving) talking.stop(); clock.save(leaving); memory.save(leaving); story.save(leaving); city?.people.save(leaving); city?.body.save(leaving); saveHeat(); };
+  const saveAll = (leaving) => { if (leaving) talking.stop(); clock.save(leaving); memory.save(leaving); story.save(leaving); city?.people.save(leaving); city?.body.save(leaving); city?.wardrobe.save(leaving); saveHeat(); };
   // How wanted he is, so that closing the page does not get him out of it: written when it changes.
   let keptHeat = 0;
   const HEAT = "ciudad.police", saveHeat = () => { const h = city?.police.heat ?? keptHeat; if (h !== keptHeat) { keptHeat = h; storage.set(HEAT, String(h)).catch(() => {}); } };
@@ -417,8 +418,9 @@ const play = (() => {
     const { withDog } = pets;
     pets.withDog = (id) => presence.withDog(id) ?? withDog(id); // some of those whose day is not known yet, too
     const body = createBody({ storage, now: () => clock.ms }); // read after the clock, which says how long ago he ate
+    const wardrobe = createWardrobe({ storage, now: () => clock.ms, onChange: (look) => { if (!PREVIEW.has("wear")) tailor.wear(look); } });
     // What was kept, the drowned before the streets are filled. A storage that never answers is not waited for: unread, nothing is written over it.
-    await Promise.race([Promise.all([clock.load().then(body.load), memory.load(), people.load(), story.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);
+    await Promise.race([Promise.all([clock.load().then(body.load), memory.load(), people.load(), story.load(), wardrobe.load()]), new Promise((done) => setTimeout(done, STORAGE_MS))]);
     presence.warm(clock.ms, me.x, me.y, START_STATES);
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
@@ -465,8 +467,8 @@ const play = (() => {
     storage.get(HEAT).then((v) => { if (!police.heat) { police.restore(Number(v)); keptHeat = police.heat; } }, () => {});
     const policeHud = createPoliceHud({ police, pointers: P, choose: answered }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, area, cars: traffic.cars };
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
-    const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me });
-    city = { bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor });
+    city = { bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.pill = createStreetPill({ places });
     city.address = createAddressPanel({ map, places });
     city.cast = createStoryCast({ citizens, summon: presence.summon, story });

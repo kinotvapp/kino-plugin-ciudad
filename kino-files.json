@@ -262,8 +262,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 44638,
-      "sha256": "2b39b3dab47fe5a0e93a67993b9698428ff33ee0b1382ef1cf44845f0e01fd40"
+      "bytes": 45442,
+      "sha256": "331139bace1d257b0a34bb6ae5ddbc6d9968d239d5e9150ec75b3d95a2b10a6f"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -302,8 +302,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 79836,
-      "sha256": "cc5d2644a621179e0be39b75f6795bdd1842884ed08c4e762173c1334c84022d"
+      "bytes": 80744,
+      "sha256": "72cf8f4ee18db56e1420abbfdc6f1e4ca9a529cfe465c7d43900134e2343f7ed"
     },
     {
       "path": "game/memory.mjs",
@@ -329,6 +329,11 @@
       "path": "game/needs.mjs",
       "bytes": 19581,
       "sha256": "a2b427123671dd2c9b22becac1757fd5d2cc5c70a17b45e564f6bd8886db05a4"
+    },
+    {
+      "path": "game/outfit.mjs",
+      "bytes": 4363,
+      "sha256": "96eba28ff9933d39e883d4f74478865c87f417496cc54d780e72ee4f574c0f93"
     },
     {
       "path": "game/parked.mjs",
@@ -377,8 +382,8 @@
     },
     {
       "path": "game/prices.mjs",
-      "bytes": 3757,
-      "sha256": "bad80a0eea59f58c5f252f6326f4213470adb9f7db649d53938dd6fba2159011"
+      "bytes": 3963,
+      "sha256": "368ffce4780ce6ef1c8d7ed6376d3bd79b58ff358d77d1b1f385445a34a08197"
     },
     {
       "path": "game/props.mjs",
@@ -427,8 +432,8 @@
     },
     {
       "path": "game/shopping.mjs",
-      "bytes": 16967,
-      "sha256": "a804ce61a99f8bc77407f62065380b26b1b1ef2a7d7a93baa562893322f23481"
+      "bytes": 23363,
+      "sha256": "331e44c22995e0d5db09aac1d9983d2933737a42dd5230f19ff3719b0173858c"
     },
     {
       "path": "game/shops.mjs",
@@ -511,6 +516,16 @@
       "sha256": "d8e6a71c23fe6748d5dbcb92842dad7e227b92cde1d1428c064aaa369fc817fc"
     },
     {
+      "path": "game/sprites/kino-dye.webp",
+      "bytes": 267834,
+      "sha256": "72b9dd4ac8c5900370a532b093802f7b25129183fff194851de88993408cc24b"
+    },
+    {
+      "path": "game/sprites/kino-moto-dye.webp",
+      "bytes": 996,
+      "sha256": "20f28955c76f63c03f1b9f79765a1fd143e9ac7854f1e6cc7778cd9c041301cd"
+    },
+    {
       "path": "game/sprites/kino.webp",
       "bytes": 749498,
       "sha256": "30440fa2e5d161d3c8c389aa4ae9ce8f8fc975af3561502daecb7d35179e084e"
@@ -591,6 +606,11 @@
       "sha256": "3fedcb329c8149485fd5ea2fec3dd59821feba35ff7315f05f83d957396ba8b8"
     },
     {
+      "path": "game/tailor.mjs",
+      "bytes": 5655,
+      "sha256": "09f82c550b92b61759880b72b78f220a51e355af71d626e9cdede57508b31bfa"
+    },
+    {
       "path": "game/taking.mjs",
       "bytes": 6318,
       "sha256": "25e2d9dc2e5e73da28c8558d2785c061371d8b8372d84ed1bf54fa4d0704a55f"
@@ -607,13 +627,13 @@
     },
     {
       "path": "game/talk.mjs",
-      "bytes": 59184,
-      "sha256": "aaa191fe7307b89e2c960024183ee77b8641e71c66d03181252eb6646338d63e"
+      "bytes": 59456,
+      "sha256": "8934dec4b5aed9a635da8c969e9dbc6c9c5bf74d16eba829ac38faa9a2e0f2a1"
     },
     {
       "path": "game/talking.mjs",
-      "bytes": 13075,
-      "sha256": "5b23b43878d111c6ee00b4596b0b4d32698c48cfbfa8cf4990c9997604119b23"
+      "bytes": 13102,
+      "sha256": "663bc03c883daeef953acee741ee4f982f4deede23e39e9c9e3651c66809b5a7"
     },
     {
       "path": "game/traffic.mjs",
@@ -639,6 +659,11 @@
       "path": "game/walker.mjs",
       "bytes": 2399,
       "sha256": "0cfe313fdc0059b5d1e1c155ad45d1ab8ddb8ee3c15ffa5cb5fbcc0d1d2750f3"
+    },
+    {
+      "path": "game/wardrobe.mjs",
+      "bytes": 5893,
+      "sha256": "ce1ce91c117d67938227b7eb857c1bd6300426bfac3549541a829a07c3218905"
     },
     {
       "path": "game/water.mjs",
