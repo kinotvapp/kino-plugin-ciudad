@@ -134,6 +134,25 @@ test("samples made on the spot: panned, on time, copied, and silent with the mut
   assert.equal(ac.sources.length, n);
 });
 
+test("samples can be stopped: that voice alone fades out in 60 ms, once; nothing to stop when nothing started", async () => {
+  const { ac, sfx } = make(), d = new Float32Array(9000);
+  await sfx.ready;
+  sfx.play("punch");
+  const h = sfx.playSamples(d, { gain: 0.4 }), s = ac.sources.at(-1), g = s.connected[0].connected[0], stops = [];
+  s.stop = (t) => stops.push(t);
+  ac.currentTime = 3;
+  h.stop(); h.stop();
+  assert.deepEqual([g.gain.value, g.gain.ramps, stops], [0.4, [[0, 3.06]], [3.06]]);
+  assert.equal(sfx.voices, 1); assert.ok(!ac.sources.at(-2).stopped, "the punch goes on");
+  const over = sfx.playSamples(d), last = ac.sources.at(-1);
+  last.onended(); last.stop = () => assert.fail("it had ended");
+  over.stop();
+  for (let i = 0; i < 8; i++) sfx.play("punch");
+  assert.equal(sfx.playSamples(d), null, "no room");
+  await sfx.setMuted(true);
+  assert.equal(sfx.playSamples(d), null);
+});
+
 test("the babble never takes the place of another sound, and gives its own first, even when it is louder", async () => {
   const { ac, sfx } = make(), d = new Float32Array(100);
   await sfx.ready;
