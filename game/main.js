@@ -24,7 +24,7 @@ import { shopBoxes, frontSigns, pumpCells } from "./shops.mjs";
 import { facadeWalls, woodenDoor } from "./facades.mjs";
 import { coversOf, settlePosts } from "./posts.mjs";
 import { cinemaScene } from "./cinema.mjs";
-import { houseScene, lampBases, postBases, roofDetails, trunkBases } from "./houses.mjs";
+import { backDoors, houseScene, lampBases, postBases, roofDetails, trunkBases } from "./houses.mjs";
 import { createCanopy } from "./canopy.mjs";
 import { createStalls } from "./stalls.mjs";
 import { createDoors, listDoors } from "./doors.mjs";
@@ -72,6 +72,7 @@ import { createPolice } from "./police.mjs";
 import { createPoliceHud } from "./police-hud.mjs";
 import { createPlaces } from "./places.mjs";
 import { entrancesOf } from "./entrances.mjs";
+import { createYards } from "./yards.mjs";
 import { HAS } from "./identity-data.mjs";
 import { DAY, createMemory } from "./memory.mjs";
 import { createClock } from "./clock.mjs";
@@ -421,6 +422,7 @@ const play = (() => {
       others: barrio.veils.concat(barrio.solids.map((q) => ({ x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h }))) });
     const signed = houses(shown.filter((o, i) => o.type === "sign" || i >= map.objects.length)); // and the slabs before a door on grass
     barrio.decals.push(...signed.decals); barrio.veils.push(...signed.veils); barrio.casts.push(...signed.casts);
+    barrio.boxes.push(...backDoors(shown, atlas)); // the doors of the houses that turn their back
     const lanes = buildLanes(map.cols, map.rows, laneRoad(map), busways(map));
     // A light at every junction; crosswalks (ground id 3) put the stop line before them.
     const signals = buildSignals(lanes, map.cols, map.rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
@@ -538,11 +540,12 @@ const play = (() => {
     const fight = createFight({ citizens, hitKino, tell, metal: carhits, untouchable, kicks, angry: (id) => city.people.angry(id, "kino") });
     const brawls = createBrawls({ citizens, tell, untouchable, kicks, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
     const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure, spared: story.isCast, uniformed: nursing,
-      days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id), liked: (id, day) => city.presence.liked(id, day), rides: (id) => routines.rides(people.who(id)) } });
+      days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.yards.says(id) ?? city.presence.says(id), liked: (id, day) => city.presence.liked(id, day), rides: (id) => routines.rides(people.who(id)) } });
     const riders = createRiders({ transit }), routines = createRoutines({ places, ways, stops, riders, person: people.who, drowned: people.gone, changes: people.change });
     const busetas = createBusetas({ traffic, lanes, berths, holds: (car) => city.carhits.holds(car), fits: (car) => !transit.hits(car) && !crossing.endangers(car, citizens, city.clock) });
     const presence = createPresence({ bus: busetas.door, coming: busetas.coming, soon: busetas.soon, riders, routines, ways, citizens, places, stops, ids: Object.keys(settled.people).map(Number), who: people.who, gone: people.gone, kinds: walk, cols,
       roofed: (c, r) => !!map.tileAt("buildings", c, r) });
+    const yards = createYards({ citizens, routines, places, who: people.who, gone: people.gone, ids: Object.keys(settled.people).map(Number), tile: TILE });
     const markets = map.objects.filter((o) => o.type === "door" && o.properties.use === "market");
     const pets = createPets({ petOf: (id) => people.who(id).pet, people: settled.people, zoneAt: places.zoneAt, kinds: walk, cols, rows,
       strays: strayHomes({ kinds: walk, cols, rows, people: Object.keys(settled.people).length, markets }) });
@@ -610,7 +613,7 @@ const play = (() => {
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me, may });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor, may, there: stalls.there });
     const covered = createCovered(floorsAt, TILE);
-    city = { doors, covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(shown, PROPS, places.zoneAt, hang.hung, TURNED, stalls.of), stalls, canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { doors, covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, yards, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(shown, PROPS, places.zoneAt, hang.hung, TURNED, stalls.of), stalls, canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
@@ -788,6 +791,7 @@ const play = (() => {
       around(area, Math.max(liveZ(Z_RUN), camZ), 128); // higher up, at the wheel, it goes along: nobody may appear in view
       kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !inside && !driving.on; kinoState.wheel = driving.on;
       city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
+      try { city.yards.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9); } catch (e) { report("people", e); }
       try { city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9); } catch (e) { report("people", e); } // the rest of the city goes on
       needed = city.cast.update(dt, area, refill || !storySeen); // both times the screen is black; read late, once in view
       storySeen = story.read;
@@ -837,7 +841,7 @@ const play = (() => {
       city.address.update(dt, kinoState.x, kinoState.y, quiet && !driving.on && !ride.away && !inside && !fight.foe && !city.policeHud.on);
       city.pill.update(dt, kinoState.x, kinoState.y, quiet && !city.address.on); // it would say the same
       const filled = refill;
-      if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
+      if (refill) { refill = false; city.presence.fill(area, seen); city.yards.fill(clock.ms, area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       city.stalls.update(dt, { citizens: city.citizens, sells: serves, minute: clock.minuteOfDay, me: driving.on ? boxOf(driving) : me, view: seen, jump: filled });
       if (wanted) { city.police.alarm(wanted, kinoState); wanted = 0; } // preview only: ?police=2
       if (city.beside) { city.beside(); city.beside = null; }

@@ -4,6 +4,7 @@ import { colonialScene } from "./colonial.mjs";
 import { paintLine } from "./ground.mjs";
 import { pathScene, waterScene } from "./banks.mjs";
 const RISE = 14, ZINC_RISE = 5, COLUMN = 3, COLUMN_H = 12, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 24, GARAGE_W = 30, GARAGE_H = 27;
+const STEP_W = 14, STEP_H = 1.5, COLONIAL_W = 11, COLONIAL_H = 19; // the step before a door on bare ground; colonial.mjs's door
 const SLAB_Z = 0.42, COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
 // Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves.
@@ -112,6 +113,20 @@ function shore(circles, jetties) {
       if (up && up.y + up.h === y) up.h += STRIP;
       else { const q = { x: a, y, w: b - a, h: STRIP }; out.push(q); above.set(key, q); }
     }
+  }
+  return out;
+}
+
+/** The boxes of the doors the houses that turn their back have on this side (entrances.mjs): as those of the houses that face south,
+ *  none where the facade's picture has its own (facades.mjs: a house with a facade colour); and the step before it in a bare yard. */
+export function backDoors(objects, atlas) {
+  const out = [];
+  for (const { y, h, properties: p, exit } of objects) {
+    if (!exit) continue;
+    const wall = y + h, box = (w, y0, y1, z1, side, top = side) => out.push({ x0: exit.x - w / 2, y0, x1: exit.x + w / 2, y1, z0: 0, z1, top, side });
+    if (p.style === "colonial") { const wood = atlas.colonial.ink.wood[(p.color ?? 1) % 8]; box(COLONIAL_W, wall, wall + 1, COLONIAL_H, wood); }
+    else if (!(p.color < 8)) box(DOOR_W, wall, wall + 1, DOOR_H, atlas.door, atlas.doorTop);
+    if (exit.step) box(STEP_W, wall + 1, wall + 5, STEP_H, atlas.slab);
   }
   return out;
 }

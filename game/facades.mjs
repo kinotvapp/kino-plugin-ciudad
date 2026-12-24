@@ -69,12 +69,13 @@ export function woodenDoor(o, { tile, groundId, floorsAt }) {
 /** (c, r, side, floor) -> the uv of that floor of that side, or undefined where it is the building's plain wall. Its nameAt, of
  *  the same, -> { name, colour (of a house's) } of the picture there, or undefined. */
 export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, objects, atlas }) {
-  const houses = new Map(), doors = new Set(), shops = new Set(), entries = new Set(); // entries: the shops' own doors
+  const houses = new Map(), doors = new Set(), shops = new Set(), entries = new Set(), backs = new Set(); // entries: the shops' own doors; backs: the houses' doors on this side
   for (const o of objects) {
     const { type, x, y, w, h, properties: p = {} } = o;
     if (type === "house" && w > 0 && p.color < 8 && !p.style) {
       for (let r = y / tile; r < (y + h) / tile; r++) for (let c = x / tile; c < (x + w) / tile; c++) houses.set(r * cols + c, o);
       if (woodenDoor(o, { tile, groundId, floorsAt })) { const d = frontDoor(o, tile); doors.add(`${d.c},${d.r},${d.side}`); }
+      if (o.exit) { const cell = `${o.exit.c},${o.exit.r - 1},s`; doors.add(cell); backs.add(cell); } // entrances.mjs
     } else if (type === "door" && p.w) {
       const flat = p.face === "n" || p.face === "s";
       const c = flat ? Math.floor(x / tile) : (p.face === "w" ? p.x0 : p.x0 + p.w - tile) / tile;
@@ -104,10 +105,10 @@ export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, 
       const close = () => {
         if (!run.length) return;
         const { family, house, b } = first, cells = run.map(({ c, r }) => ({
-          paved: !floorsAt(c + dx, r + dy) && (PAVED.has(groundId(c + dx, r + dy)) || entries.has(`${c},${r},${side}`)), // grass has its slab there
+          paved: !floorsAt(c + dx, r + dy) && (PAVED.has(groundId(c + dx, r + dy)) || entries.has(`${c},${r},${side}`)) || backs.has(`${c},${r},${side}`), // grass has its slab there; a yard is closed ground
           entrance: entries.has(`${c},${r},${side}`),
           door: doors.has(`${c},${r},${side}`), shop: shops.has(`${c},${r},${side}`),
-          front: family === "house" && side === (house.properties.front === "n" ? "n" : "s"),
+          front: family === "house" && (side === (house.properties.front === "n" ? "n" : "s") || side === "s" && !!house.exit),
         }));
         for (let floor = 0; floor < b.floors; floor++) facadeRun(family, floor, cells, [run[0].c, run[0].r, s]).forEach((name, i) => {
           if (!name) return;

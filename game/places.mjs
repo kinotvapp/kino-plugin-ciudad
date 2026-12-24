@@ -152,7 +152,7 @@ function patches(map, id, starts, allowed = () => true) {
 
 // The walkable cell people use from a house's door: straight ahead over its front garden, else the nearest by a short way that
 // crosses no building nor water. null when there is none.
-function spotOf(map, walk, col, row, [dx, dy]) {
+export function spotOf(map, walk, col, row, [dx, dy]) {
   const { cols, rows } = map;
   const open = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && !map.tileAt("buildings", c, r) && map.tileAt("ground", c, r)?.id !== 4;
   const walkable = (c, r) => walk[r * cols + c] === KIND.WALK;
@@ -198,7 +198,7 @@ function frontDoors(map, walk, zoneOf) {
     if (!spot) continue;
     const [c, r] = spot;
     const pool = pools.some((p) => p.x > o.x - 3 * CELL && p.x < o.x + o.w + 3 * CELL && p.y > o.y - 3 * CELL && p.y < o.y + o.h + 3 * CELL);
-    add(c, r, !dx && c === col ? door.x : c * CELL + CELL / 2, door, zoneOf(o.x / CELL, o.y / CELL), tower ? "tower" : "house", tower ? floors || Math.ceil(homes / 4) : floors, colonial ? null : COLOURS[color] ?? null, face, plate, { garden: Array.from({ length: Math.abs(dx ? c - col : r - row) }, (_, i) => ground(col + i * dx, row + i * dy)).some((g) => LAWN.has(g)), pool, ...(colonial && { style, court: Boolean(court) }), ...(tower && { homes, lobby: lobby === true, name: o.name || null }) });
+    add(c, r, !dx && c === col ? door.x : c * CELL + CELL / 2, door, zoneOf(o.x / CELL, o.y / CELL), tower ? "tower" : "house", tower ? floors || Math.ceil(homes / 4) : floors, colonial ? null : COLOURS[color] ?? null, face, plate, { garden: Array.from({ length: Math.abs(dx ? c - col : r - row) }, (_, i) => ground(col + i * dx, row + i * dy)).some((g) => LAWN.has(g)), pool, ...(colonial && { style, court: Boolean(court) }), ...(tower && { homes, lobby: lobby === true, name: o.name || null }), ...(o.exit && { exit: o.exit }) });
   }
   // The green zone lives in houses only: no flats there.
   const green = (c, r) => zoneOf(c, r).key === "chico";
@@ -333,6 +333,12 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
 
   const homes = frontDoors(map, walk, zoneOf), people = settled?.version === HOMES_VERSION ? settled.people ?? {} : {};
   const doorOf = doorFinder(homes, people);
+  // A house with its new door on a pavement or grass is entered from there (entrances.mjs): only now, so that the register was
+  // matched by the old one and everybody lives where they lived.
+  for (const h of homes) if (h.exit?.kind === "street") {
+    const { x, c, r } = h.exit;
+    Object.assign(h, { x, y: r * CELL + CELL / 2, c, r, door: { x, y: r * CELL }, face: "s" });
+  }
   // Where somebody lives, as settled once: a house, its second floor or back room, or a flat. null for nobody.
   function homeOf(id) {
     const entry = people[id], door = entry && doorOf(entry);

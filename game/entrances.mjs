@@ -2,6 +2,8 @@
 // the register are frozen: the `door` objects stay (they are the flats' doors and the jobs' keys), and a shop's way in is its own.
 import { KIND } from "./citizens.mjs";
 import { LEANING, postFoot } from "./houses.mjs";
+import { spotOf } from "./places.mjs";
+import { PROPS } from "./props.mjs";
 
 const T = 32, SHOPS = new Set(["tienda", "panaderia", "drogueria", "corrientazo", "banco", "taller"]);
 const PAVED = new Set([1, 5]), GRASS = 2, STREET = new Set([0, 3, 4]); // ground ids
@@ -12,6 +14,11 @@ const IN_WAY = new Set([...LEANING, "bench", "bush", "bin", "pot", "table", "caf
   "geraniums", "bike", "tyres", "fountain", "fountain-stone", "stop"]);
 // The middle of the drawn door, of the cell's width: the brick front's and a house's shop have theirs to the left (a wall shows its picture mirrored).
 const LEFT = 29 / 120, MIDDLE = 1 / 2, BRICK = 1;
+// The houses that turn their back: closed ground a door may open on besides a patio, what a patio's is made of that asks for a step
+// before the door, and where one stands in a cell of a yard, off its middle, the first that is clear.
+const CLOSED = new Set([6, 7]), BARE = new Set(["grass", "earth", "soil"]), OUTWARD = { n: [0, -1], w: [-1, 0], e: [1, 0] };
+const STANDS = [[0, 0], [0, -4], [-5, 0], [5, 0], [-5, -4], [5, -4], [0, -8], [0, -12], [-5, -12], [5, -12]];
+const HALF = 5, TOE = 6, HEEL = 14; // the box of somebody's feet, from where they are: half as wide, and from how far to how far below
 
 /** { objects, at }: the map's objects with one "entrance" (shaped like a `door`) per shop that gets one, and the relocated shops'
  *  rects moved to their new front; at: the workplace's key -> { x, y (the pavement before it), door (on the wall), moved }.
@@ -165,5 +172,95 @@ export function entrancesOf(map, kinds) {
     copies.set(s, copy);
     enter(door, c, r + 1, { x0: copy.x, y0: copy.y, w: copy.w, h: copy.h, house: !!q.house }, true);
   }
+  exits();
   return { objects: objects.map((o) => copies.get(o) ?? o).concat(added), at };
+
+  // A house that turns its back has another door on this side, `exit` on its copy: { kind, x (its middle), c, r (the cell before
+  // it) }. "street": pavement or grass one can walk to from the old door, and the home is entered from there (places.mjs).
+  // "yard": closed ground; a patio's has `yard`, the places where one stands in it (yards.mjs), the one before the door first.
+  function exits() {
+    const stand = new Map(), cover = new Map(), tall = new Map(); // cell -> the rects of what stands on it; its patio; what would hide a door
+    const note = (map_, q) => {
+      for (let r = Math.floor(q.y / T); r * T < q.y + q.h; r++) for (let c = Math.floor(q.x / T); c * T < q.x + q.w; c++) {
+        const i = at_(c, r);
+        (map_.get(i) ?? map_.set(i, []).get(i)).push(q);
+      }
+    };
+    for (const o of objects) {
+      const { type, x, y, w, h, properties: p } = o;
+      if (type === "patio") { for (let r = y / T; r < (y + h) / T; r++) for (let c = x / T; c < (x + w) / T; c++) cover.set(at_(c, r), o); }
+      else if (type === "wall" || type === "booth") note(stand, o);
+      else if (!w && p.z === undefined && PROPS[type]) {
+        const d = PROPS[type], s = d.solid;
+        if (s) note(stand, { x: x + s.dx, y: y + s.dy, w: s.w, h: s.h });
+        else if (type === "lettuce") note(stand, { x: x - d.w / 2, y: y - d.h / 2, w: d.w, h: d.h });
+        else if (IN_WAY.has(type)) note(stand, { x: x - d.w / 2, y: y + d.h / 2 - 8, w: d.w, h: 8 });
+        if (LEANING.has(type)) note(tall, { x: x - d.w / 2, y: y - d.h / 2, w: d.w, h: d.h });
+      }
+    }
+    const hits = (map_, x0, y0, x1, y1) => {
+      for (let r = Math.floor(y0 / T); r * T < y1; r++) for (let c = Math.floor(x0 / T); c * T < x1; c++) {
+        for (const q of map_.get(at_(c, r)) ?? []) if (x0 < q.x + q.w && x1 > q.x && y0 < q.y + q.h && y1 > q.y) return true;
+      }
+      return false;
+    };
+    const clear = (yard, x, y) => x - HALF >= yard.x && x + HALF <= yard.x + yard.w && y + TOE >= yard.y && y + HEEL <= yard.y + yard.h && !hits(stand, x - HALF, y + TOE, x + HALF, y + HEEL);
+    // The places of a yard that one walks to from the cell (c, r): one a cell, and `next`, those it is straight on to.
+    const spots = (yard, c, r) => {
+      const pick = (c, r) => {
+        if (tile(c, r)) return null;
+        for (const [dx, dy] of STANDS) { const x = c * T + T / 2 + dx, y = r * T + T / 2 + dy; if (clear(yard, x, y)) return { x, y, c, r, next: [] }; }
+        return null;
+      };
+      const first = pick(c, r);
+      if (!first) return null;
+      const out = [first], seen = new Map([[at_(c, r), 0]]);
+      for (let i = 0; i < out.length; i++) {
+        const a = out[i];
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const c2 = a.c + dx, r2 = a.r + dy, k = at_(c2, r2);
+          if (c2 * T < yard.x || c2 * T >= yard.x + yard.w || r2 * T < yard.y || r2 * T >= yard.y + yard.h) continue;
+          const j = seen.get(k), b = j === undefined ? pick(c2, r2) : out[j];
+          if (!b) continue;
+          const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2);
+          let way = true;
+          for (let s = 1; s < n && way; s++) way = clear(yard, a.x + (b.x - a.x) * s / n, a.y + (b.y - a.y) * s / n);
+          if (!way) continue;
+          if (j === undefined) { seen.set(k, out.length); a.next.push(out.length); out.push(b); } else a.next.push(j);
+        }
+      }
+      return out;
+    };
+    for (const o of objects) {
+      const { type, x, y, w, h, properties: p } = o;
+      if (type !== "house" || !OUTWARD[p.front] || p.style === "tower") continue;
+      const [dx, dy] = OUTWARD[p.front], along = p.garage ? 4 : 2, old = dx ? { x: dx < 0 ? x : x + w, y: y + h / along } : { x: x + w / along, y };
+      const spot = spotOf(map, kinds, Math.floor(old.x / T) - (dx < 0 ? 1 : 0), Math.floor(old.y / T) - (dy < 0 ? 1 : 0), [dx, dy]);
+      const r = (y + h) / T, mid = (x + w / 2) / T - 0.5, wall = r * T;
+      // Nearest the middle, and one that nothing tall stands before, if there is one.
+      const hidden = (c) => hits(tall, c * T + 10, wall - 20, c * T + 22, wall);
+      const cells = Array.from({ length: w / T }, (_, i) => x / T + i).filter((c) => r < rows && !tile(c, r)).sort((a, b) => hidden(a) - hidden(b) || Math.abs(a - mid) - Math.abs(b - mid) || a - b);
+      let exit = null, ground_ = -1;
+      for (const c of cells) {
+        if ((free(c, r, paved) || free(c, r, grass)) && (!spot || partOf(at_(c, r)) === partOf(at_(spot[0], spot[1])))) {
+          exit = { kind: "street", x: c * T + T / 2, c, r };
+          gate.add(at_(c, r));
+          if (grass(ground(c, r))) ground_ = c;
+          break;
+        }
+      }
+      if (!exit) for (const c of cells) {
+        const i = at_(c, r), g = ground(c, r), patio = cover.get(i), px = c * T + T / 2;
+        if (walk(c, r) || STREET.has(g) || g === 4 || g < 0 || !(patio || CLOSED.has(g)) || busy.has(i) || hits(stand, px - 6, wall + 4, px + 6, wall + 14)) continue;
+        const yard = patio && spots(patio, c, r);
+        if (patio && !yard) continue;
+        exit = { kind: "yard", x: px, c, r, ...(yard && { yard, ...(BARE.has(patio.properties.surface) && { step: true }) }) };
+        if (!patio) ground_ = c;
+        break;
+      }
+      if (!exit) continue;
+      copies.set(o, { ...o, exit });
+      if (ground_ >= 0) added.push({ id: o.id, name: "", type: "cover", x: ground_ * T, y: wall, w: T, h: T, properties: { surface: "slab" }, layer: o.layer });
+    }
+  }
 }

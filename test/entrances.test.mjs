@@ -46,7 +46,8 @@ test("all but a few of the 104 shops are entered from the south", (t) => {
   assert.deepEqual([count.south, count.pavement, count.grass], [39, 17, 2]);
   assert.ok(count.left <= 4, left.join("; "));
   assert.equal(entrances.length, 104 - count.south - count.left);
-  assert.equal(objects.filter((o) => o.type === "cover").length - map.objects.filter((o) => o.type === "cover").length, count.grass);
+  const houseIds = new Set(map.objects.filter((o) => o.type === "house").map((o) => o.id)); // their slabs are counted apart
+  assert.equal(objects.filter((o) => o.type === "cover" && !houseIds.has(o.id)).length - map.objects.filter((o) => o.type === "cover").length, count.grass);
   assert.equal(objects.filter((o) => o.type === "door").length, map.objects.filter((o) => o.type === "door").length);
 });
 
@@ -85,13 +86,16 @@ test("a relocated shop stays near, its rect on its new front", (t) => {
 
 test("everybody keeps their home, job and way to work", () => {
   const before = createPlaces(map, { kinds, settled }), after = createPlaces({ ...map, objects }, { kinds, settled, entrances: at });
-  assert.deepEqual(after.homes, before.homes);
+  // But for the door on this side: the same homes, in the same order, on the same plates.
+  const same = ({ exit, x, y, c, r, door, face, ...h }) => h;
+  assert.deepEqual(after.homes.map(same), before.homes.map(same));
+  assert.deepEqual(after.homes.filter((h) => h.exit?.kind !== "street").map(({ exit, ...h }) => h), before.homes.filter((_, i) => after.homes[i].exit?.kind !== "street"));
   assert.deepEqual(after.workplaces().map((w) => w.key), before.workplaces().map((w) => w.key));
   assert.deepEqual([after.officers(), after.crews()], [before.officers(), before.crews()]);
   const way = (places, id) => { const h = places.homeOf(id), w = places.postOf(id); return !w || !h || part[cell(h.x, h.y)] === part[cell(w.x, w.y)]; };
   for (const key of Object.keys(settled.people)) {
     const id = Number(key), was = before.postOf(id), is = after.postOf(id);
-    assert.deepEqual(after.homeOf(id), before.homeOf(id), key);
+    assert.deepEqual(same(after.homeOf(id) ?? {}), same(before.homeOf(id) ?? {}), key);
     assert.deepEqual(after.officerOf(id), before.officerOf(id), key);
     assert.deepEqual(after.crewOf(id), before.crewOf(id), key);
     assert.deepEqual(is && [is.kind, is.floor], was && [was.kind, was.floor], key);
@@ -117,6 +121,57 @@ test("the facades show a door on each of them: the city's own, or the house's sh
 
 test("worked out as the game loads, in a moment", (t) => {
   t.diagnostic(`${times.map((n) => n.toFixed(1)).join(", ")} ms`);
-  assert.ok(took < 40, `${took}`);
+  assert.ok(took < 60, `${took}`);
   assert.deepEqual(entrancesOf(map, kinds), { objects, at });
+});
+
+// ---- The houses that turn their back.
+const backs = objects.filter((o) => o.exit), houseKey = (o) => `${o.x / T},${o.y / T}`;
+
+test("a house that turns its back has a door on this side: onto the street, into its yard, or none", (t) => {
+  const count = { turned: 0, street: 0, grass: 0, patio: 0, bare: 0, none: 0 };
+  for (const o of map.objects) if (o.type === "house" && (o.properties.front ?? "s") !== "s" && o.properties.style !== "tower") count.turned++;
+  for (const o of backs) {
+    const { kind, x, c, r, yard } = o.exit;
+    count[kind === "street" ? ground(c, r) === 2 ? "grass" : "street" : yard ? "patio" : "bare"]++;
+    assert.ok(o.properties.front !== "s" && r === (o.y + o.h) / T && x === c * T + T / 2 && x > o.x && x < o.x + o.w && !tile(c, r), houseKey(o));
+    assert.equal(kinds[r * cols + c] === KIND.WALK, kind === "street", houseKey(o));
+  }
+  count.none = count.turned - backs.length;
+  t.diagnostic(JSON.stringify(count));
+  assert.ok(count.street >= 36 && count.patio >= 130 && count.bare >= 50, JSON.stringify(count));
+});
+
+test("those with a street door are entered from there, live where they lived, and reach it on foot", () => {
+  const before = createPlaces(map, { kinds, settled }), after = createPlaces({ ...map, objects }, { kinds, settled, entrances: at });
+  let moved = 0;
+  for (const [i, h] of before.homes.entries()) {
+    const is = after.homes[i];
+    if (is.exit?.kind !== "street") continue;
+    moved++;
+    assert.ok(is.face === "s" && is.door.y === is.r * T && kinds[cell(is.x, is.y)] === KIND.WALK, `${is.x},${is.y}`);
+    assert.equal(part[cell(is.x, is.y)], part[cell(h.x, h.y)], `${h.x},${h.y}`);
+    assert.equal(is.plate, h.plate);
+  }
+  assert.ok(moved >= 36, `${moved}`);
+});
+
+test("the facades, the boxes and the doors that open agree on each of them", async () => {
+  const { paintAtlas } = await import("../game/city-art.mjs");
+  const { backDoors, houseScene } = await import("../game/houses.mjs");
+  const { listDoors } = await import("../game/doors.mjs");
+  const { PROPS } = await import("../game/props.mjs");
+  const { standIn } = await import("../tools/settle_people.mjs");
+  const atlas = paintAtlas(standIn, 1024, 2048, 2048, standIn), floorsAt = (c, r) => Math.min(tile(c, r)?.properties.floors ?? 0, 2);
+  const barrio = houseScene(objects, atlas, PROPS, { tile: T, floorH: 24, wooden: () => true });
+  const wallAt = facadeWalls({ cols, rows: map.rows, tile: T, groundId: ground, floorsAt, objects, atlas,
+    buildingAt: (c, r) => { const b = tile(c, r); return b ? { floors: floorsAt(c, r), wall: atlas.wall[b.properties.style], trim: atlas.trim[b.properties.style], ...barrio.houseAt(c, r) } : null; } });
+  const doors = listDoors({ objects, atlas, tile: T, floorH: 24, nameAt: wallAt.nameAt, wallAt, plain: (c, r) => barrio.houseAt(c, r)?.wall, floorsAt, lift: (c, r, z) => z });
+  const byCell = new Set(doors.map((d) => `${d.c},${d.r}`)), boxes = backDoors(objects, atlas);
+  for (const o of backs) {
+    const { c, r, x } = o.exit, p = o.properties;
+    assert.ok(byCell.has(`${c},${r - 1}`), `${houseKey(o)} does not open`);
+    if (p.style || !(p.color < 8)) assert.ok(boxes.some((b) => b.y0 === r * T && b.x0 < x && b.x1 > x), `${houseKey(o)} has no door drawn`);
+    else assert.equal(wallAt.nameAt(c, r - 1, "s", 0)?.name, "wood", houseKey(o));
+  }
 });

@@ -20,6 +20,7 @@ const PICTURES = {
   shop: { kind: "shop", top: 18, leaves: [[75, 108, -1]], borrowed: true }, // an open doorway: its leaf is office's, shut or not
 };
 const BOX_W = 12, BOX_H = 24; // the door before a house whose picture has none (houses.mjs)
+const COLONIAL_W = 11, COLONIAL_H = 19; // colonial.mjs's
 const ease = (t) => t * t * (3 - 2 * t), clamp = (v) => Math.min(1, Math.max(0, v));
 export const isNight = (hour) => hour >= 17.75 || hour < 6;
 
@@ -68,10 +69,15 @@ export function listDoors({ objects, atlas, tile, floorH, nameAt, wallAt, plain,
   for (const o of objects) {
     const { type, x, y, w, h, properties: p = {} } = o;
     if ((type === "door" || type === "entrance") && p.face === "s" && p.w && !p.use && p.shop !== "cine") picture(Math.floor(x / tile), (p.y0 + p.h) / tile - 1);
-    else if (type === "house" && w > 0 && p.front !== "n" && p.style !== "tower" && p.style !== "colonial") {
-      const at = x + (p.garage ? w / 4 : w / 2), c = Math.floor(at / tile), r = (y + h) / tile - 1;
+    else if (type === "house" && w > 0 && p.style !== "tower") {
+      const colonial = p.style === "colonial", { exit } = o; // exit: the door on this side of one that faces elsewhere (entrances.mjs)
+      if (!exit && (colonial ? p.front !== "s" : p.front === "n")) continue;
+      const at = exit?.x ?? x + (p.garage && !colonial ? w / 4 : w / 2), c = Math.floor(at / tile), r = (y + h) / tile - 1;
       if (floorsAt(c, r + 1)) continue; // something stands against it
-      if (nameAt(c, r, "s", 0)?.name === "wood" && at % tile === tile / 2) picture(c, r);
+      if (colonial) { // colonial.mjs's: one plank of its colour
+        const uv = atlas.colonial.ink.wood[(p.color ?? 1) % 8], line = y + h + 1;
+        add("colonial", c, r, line, COLONIAL_H, true, false, [{ x0: at - COLONIAL_W / 2, x1: at + COLONIAL_W / 2, ...uv, to: 1 }]);
+      } else if (nameAt(c, r, "s", 0)?.name === "wood" && at % tile === tile / 2) picture(c, r);
       else {
         // The wood of atlas.door, inside its white frame (10 px of 120 at the sides, 8 over it), which stays. Its knob shows on the
         // left, so it hangs on the right.
