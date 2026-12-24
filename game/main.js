@@ -784,7 +784,7 @@ const play = (() => {
       hornMs -= dt; brakeMs -= dt;
       sfx.engine(driving.on ? engineOf(driving.vehicle.kind, driving.speed, topOf(driving.vehicle.kind), motor) : null);
       if (met && hornMs <= 0) { hornMs = 3000; playAt(HORN[driving.vehicle.kind], driving.x, driving.y, 0.7); }
-      if (driving.on && driving.braking && brakeMs <= 0) { brakeMs = 1500; playAt("brake", driving.x, driving.y, 0.5, 1.25); }
+      if (driving.on && driving.braking && brakeMs <= 0) { brakeMs = 1500; playAt("brake", driving.x, driving.y, 0.25, 1.25); }
       fight.update(dt, kinoState, city.vehicles, driving);
       // His step to their side of whom he hits, before the events: a knock-back that starts now moves him from the next update.
       const { vx, vy } = fight.step;
