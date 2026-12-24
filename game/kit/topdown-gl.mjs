@@ -85,10 +85,10 @@ vec3 shone(vec3 paint) {
   vec2 xy = (m.rg * 255.0 - 128.0) / 127.0;
   vec3 n = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy))));
   float g = m.b, at = max(dot(n, vShine), 0.0), rim = 1.0 - n.z;
-  float spark = pow(at, 8.0 + 130.0 * g * g * g) * g * g * 0.7 + pow(at, 14.0) * g * 0.09;
+  float spark = pow(at, 8.0 + 130.0 * g * g * g) * g * g * 1.5, broad = pow(at, 12.0) * g * 0.6; // the sun itself, and its light spread by the paint, of its colour
   float deep = max(paint.r, max(paint.g, paint.b)); // a dark paint gives back less
-  vec3 back = spark * (0.6 + 0.4 * deep) * mix(vec3(1.0), paint, 0.35) * uGlint + min(1.0, 2.0 * rim) * g * (0.4 + 0.6 * deep) * uSheen;
-  paint *= 1.0 - 0.16 * g * (1.0 - at * at * at) * uGlint.g; // metal: darker where it turns from the sun
+  vec3 back = spark * (0.6 + 0.4 * deep) * mix(vec3(1.0), paint, 0.35) * uGlint + broad * paint * uGlint + min(1.0, 2.0 * rim) * g * (0.4 + 0.6 * deep) * uSheen;
+  paint *= 1.0 - 0.38 * g * (1.0 - at * at * at) * uGlint.g; // metal: darker where it turns from the sun
   return paint + back * (1.0 - 0.6 * paint);
 }
 void main() {
