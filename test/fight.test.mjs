@@ -133,9 +133,37 @@ test("no bump unless he walks into them", () => {
   assert.equal(bumped(-10, 0), false, "behind him");
   assert.equal(bumped(-3, 13), false, "behind him, to one side");
   assert.equal(bumped(10, 0, (w) => w.walk(0)), false, "standing");
-  assert.equal(bumped(10, 0, (w) => w.walk(120, 0, true)), false, "running");
+  assert.equal(bumped(10, 0, (w) => w.walk(120, 0, true)), false, "running: they fall instead");
   assert.equal(bumped(10, 0, (w) => { w.kino.alive = false; }), false, "switched off");
   assert.equal(bumped(10, 0, (w) => w.fight.punch()), false, "punching");
+});
+
+test("running into somebody: they fall the way he goes, sit up, stand looking at him and walk on, with all their energy", () => {
+  const w = world(), { p, citizens } = w, energy = p.energy;
+  w.put(10, 0);
+  const { x, y } = p;
+  w.walk(120, 0, true); w.run(10); w.walk(0);
+  assert.deepEqual([w.types(), w.log[0].dx, p.pose, citizens.held(p)], [["fell"], 1, DOWN, true]);
+  const seen = [];
+  w.run(2290, () => { if (seen.at(-1) !== p.pose) seen.push(p.pose); assert.equal(p.jab, 0); });
+  assert.deepEqual(seen, [DOWN, HURT, NONE]);
+  assert.ok(p.x - x > 5 && p.x - x < 14 && Math.abs(p.y - y) < 1e-9, `moved ${p.x - x}`);
+  w.run(20);
+  assert.deepEqual([citizens.held(p), p.energy, w.fight.foe], [false, energy, null]);
+  // Not again for 3 s; in a fight with somebody else, too; never an officer, nor from his car.
+  w.put(10, 0); w.walk(120, 0, true); w.run(1000);
+  assert.deepEqual(w.types(), ["fell"]);
+});
+
+test("whom he runs into is not thrown into the water nor off the pavement, and who has fallen is not run over", () => {
+  for (const [next, by] of [["w", 11], [".", 0], ["~", 0]]) {
+    const w = world({ rows: PLAZA.map((row) => row.slice(0, 13) + next.repeat(11)) }), { p } = w, edge = 13 * 32;
+    w.kino.x = edge - 14; w.put(10, 0);
+    const { x } = p;
+    w.walk(120, 0, true); w.run(10); w.walk(0); w.run(300);
+    assert.equal(p.pose, DOWN, next);
+    assert.ok(Math.abs(p.x - x - by) < 2, `${next}: ${p.x - x}`);
+  }
 });
 
 test("the same person is not bumped again until 3 s after being let go; somebody else is", () => {
@@ -1572,7 +1600,7 @@ test("random play: one foe at most, nobody in a wall, nobody left behind, events
   let rnd = 5, left = 0, speed = 0, a = 0, mash = 0;
   const rand = (n) => { rnd ^= rnd << 13; rnd ^= rnd >>> 17; rnd ^= rnd << 5; return (rnd >>> 0) % n; };
   const solid = (x, y) => x < 0 || y < 0 || x >= 768 || y >= 768 || kinds[Math.floor(y / 32) * cols + Math.floor(x / 32)] === KIND.SOLID;
-  const n = { bump: 0, swing: 0, punch: 0, kick: 0, hurt: 0, down: 0, block: 0 }, events = fight.events, records = new Set();
+  const n = { bump: 0, swing: 0, punch: 0, kick: 0, hurt: 0, down: 0, block: 0, fell: 0 }, events = fight.events, records = new Set();
   let deaths = 0, chases = 0, foes = new Set();
   const cars = [336, 720, 368, 720, 336, 690].map((y, i) => car(i * 250, y, 150, i % 2 ? BUS : SEDAN));
   let mostDown = 0;
