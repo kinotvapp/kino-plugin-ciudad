@@ -13,6 +13,8 @@
 // 205 u that sets off LAG after the green is across after 5.5 s); then, the buses at red, whoever turns off it too, left and right over
 // the bus lanes (4 s; straight on stays green all along, or in the one lane they would hold each other up); the calle straight and right
 // (7 s): 29 s. Its ends are Ts without the phases of what cannot be driven there.
+import { drain } from "./loading.mjs";
+
 const AVENUE = 5000, CALLE = 7000, GO = 8000, ARROW = 4000, YELLOW = 2000, CLEAR = 1000, CLEAR_WIDE = 2000, ON_FOOT = 4000;
 const SHOWN = 1000, LAST = 1000, HOLD = 12000; // favour(): the least another's green is seen; what is left of its own when it is held; for so long at most
 
@@ -25,7 +27,9 @@ function mulberry32(a) {
   };
 }
 
-export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) {
+export const buildSignals = (...args) => drain(signalSteps(...args));
+// buildSignals in steps, for the loading (loading.mjs).
+export function* signalSteps(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) {
   const { nodes } = lanes;
   const dirsAt = new Uint8Array(cols * rows);
   for (const n of nodes) dirsAt[n.r * cols + n.c] |= 1 << n.dir;
@@ -77,7 +81,7 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
   const stopOf = new Int32Array(nodes.length).fill(-1);
   const rng = mulberry32(seed);
   const junctions = [];
-  cellsOf.forEach((cells, cl) => {
+  const junction = (cells, cl) => { // (a plain function: V8 runs a generator's own loops several times slower)
     const byDir = [[], [], [], []];
     nodes.forEach((n, i) => {
       if (jOf[n.r * cols + n.c] === cl) return;
@@ -128,7 +132,11 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
     });
     at += ON_FOOT;
     junctions.push({ cells, approaches, phases: list, cycle: at, offset: Math.floor(rng() * at), ...(through && { buses: one[0].dir }) });
-  });
+  };
+  for (const [cl, cells] of cellsOf.entries()) {
+    yield;
+    junction(cells, cl);
+  }
 
   // 0 green, 1 yellow, 2 red for a window of `green` ms starting `at` ms into the junction's cycle (at < 0: never)
   function lamp(J, at, green, tMs) {

@@ -3,6 +3,7 @@
 // Kino's grid and the address panel read (houses.mjs: postFoot).
 import { leanZ, postFoot } from "./houses.mjs";
 import { PROPS } from "./props.mjs";
+import { drain } from "./loading.mjs";
 
 const T = 32, REACH = 80, STEP = 2; // REACH: how far along the pavement it may go
 const RAMP = 10; // from a crosswalk's side of the pavement, where the kerb ramps down
@@ -40,19 +41,20 @@ export function hidden(at, covers) {
 
 /** Notes `foot` on the posts that have to move; returns { hidden, moved }. idAt(c, r): the ground's; builtAt(c, r); others: the
  *  rects of whatever else stands there, and of walls, which the post keeps off. */
-export function settlePosts({ objects, idAt, builtAt, covers, others }) {
+export const settlePosts = (input) => drain(postSteps(input));
+// settlePosts in steps, for the loading (loading.mjs).
+export function* postSteps({ objects, idAt, builtAt, covers, others }) {
   const doors = new Set();
-  for (const { type, x, y, w, h, properties: p = {} } of objects) {
+  for (const { type, x, y, w, h, properties: p = {}, exit } of objects) {
     if ((type === "door" || type === "entrance") && OUT[p.face]) doors.add(`${Math.floor((x + OUT[p.face][0] * 4) / T)},${Math.floor((y + OUT[p.face][1] * 4) / T)}`);
-    if (type === "house") doors.add(`${Math.floor((x + (p.garage ? w / 4 : w / 2)) / T)},${Math.floor((p.front === "n" ? y - 4 : y + h + 4) / T)}`);
+    if (type === "house") doors.add(`${Math.floor((exit?.moved ? exit.x : x + (p.garage ? w / 4 : w / 2)) / T)},${Math.floor((p.front === "n" ? y - 4 : y + h + 4) / T)}`);
   }
   let covered = 0, moved = 0;
-  for (const o of objects) {
-    if (o.type !== "sign") continue;
+  const settle = (o) => { // (a plain function: V8 runs a generator's own loops several times slower)
     delete o.foot;
     const from = postFoot(o), reach = { x0: from.x - REACH - T, y0: from.y - REACH - 2 * T, x1: from.x + REACH + T, y1: from.y + REACH + T };
     const near = covers.filter((q) => overlaps(reach, q)), in_ = others.filter((q) => overlaps(reach, q));
-    if (!hidden(from, near)) continue;
+    if (!hidden(from, near)) return;
     covered++;
     const c0 = Math.floor(o.x / T), r0 = Math.floor(o.y / T), own = idAt(c0, r0);
     // never the road or a crosswalk: the pavement, the plaza, or what its own cell is in an alley's yard
@@ -84,6 +86,11 @@ export function settlePosts({ objects, idAt, builtAt, covers, others }) {
       o.foot = to; moved++;
       break;
     }
+  };
+  for (const o of objects) {
+    if (o.type !== "sign") continue;
+    yield;
+    settle(o);
   }
   return { hidden: covered, moved };
 }

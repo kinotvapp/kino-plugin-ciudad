@@ -11,7 +11,7 @@ roofs.png: one tiling piece per painted atlas cell, at the size city-art.mjs cop
 covers, the things of tools/ground/parts.png (PARTS), then the walls, one floor by one cell each, from tools/ground/facades.jpg (4 x 3 modules). Their glass has alpha
 204 (the rest 255), for lit windows later: the shader only cuts below 128. Last, the ground floors and the other windows, from
 facades-2.jpg: the city's (CITY2, one floor by one cell) and the barrio's (HOUSE2 in each of its eight colours), half as tall as wide,
-two to a column, as a wall's height is what the camera sees least of.
+two to a column, as a wall's height is what the camera sees least of. At the very end, the signs the owner drew (tools/signs, SIGNS), as they are.
 Usage: python tools/cut_ground.py [--check]
 """
 import sys
@@ -539,8 +539,15 @@ def filtered_png(a):
     return f.getvalue()
 
 
+SIGNS = ("super", "iglesia")
+
+
+def sign(name):
+    return np.asarray(Image.open(ROOT / "tools" / "signs" / f"{name}.png").convert("RGBA").resize((INNER_WALL, INNER_WALL), Image.LANCZOS))
+
+
 def build():
-    pieces = [piece(*spec) for spec in PIECES] + [part(*spec, relief) for spec, relief in zip(PARTS, normals.PART_RELIEF, strict=True)] + [wall(*spec) for spec in WALLS] + facade_pieces()
+    pieces = [piece(*spec) for spec in PIECES] + [part(*spec, relief) for spec, relief in zip(PARTS, normals.PART_RELIEF, strict=True)] + [wall(*spec) for spec in WALLS] + facade_pieces() + [sign(name) for name in SIGNS]
     roofs = np.zeros((max(len(p) for p in pieces), sum(len(p) for p in pieces), 4), np.uint8)
     x = 0
     for p in pieces:

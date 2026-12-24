@@ -81,3 +81,10 @@ test("what is said at a catch: the officer's line once, Kino's answer before it 
   for (let t = 0; t < 4000; t += 100) w.h.update(100);
   assert.deepEqual(heard, [], "the rest of that screen is narration");
 });
+
+test("for the keys: a number takes that option of the box", () => {
+  const w = hud({ crooked: false, price: 0, canPay: false });
+  w.h.key(5);
+  w.h.key(1);
+  assert.deepEqual(w.chosen, ["offer"]);
+});

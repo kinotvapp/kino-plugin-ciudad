@@ -329,3 +329,14 @@ test("a bus held up on its way: he stays aboard, and gets there", () => {
   g.until(() => !g.ride.aboard);
   assert.ok(g.here());
 });
+
+test("for the keys: the button nearest the corner, a station by its number, the panel shut", () => {
+  const g = play(), at = g.stop("Calle 16");
+  g.put(at); g.open(at); g.step(); g.painted();
+  assert.deepEqual([g.ride.act.x, g.ride.act.y], [W - 46, H - 46 - 76], "fast travel, over the fist");
+  g.ride.act.go(); g.step(); g.painted();
+  assert.equal(g.ride.act, null);
+  assert.equal(g.ride.back(), true);
+  assert.equal(g.ride.back(), false);
+  assert.equal(g.ride.option(0), false);
+});

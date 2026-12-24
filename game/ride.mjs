@@ -10,7 +10,7 @@
 //   lead     what to add to his place for the camera, so that it glides to the bus and back
 //   dir      the way he faces once out; dark: 0 to 1, the fade to black before he is there
 //   dirty    something of draw() has changed
-import { MARGIN, R } from "./fight-hud.mjs";
+import { MARGIN, R, digit, shrunk } from "./fight-hud.mjs";
 import { easeTo } from "./kit/td-math.mjs";
 import { t } from "./kit/text.mjs";
 import { PRICES, pesos } from "./prices.mjs";
@@ -162,6 +162,13 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     ctx.globalAlpha = held === which ? 1 : 0.85;
     ctx.beginPath(); ctx.arc(x, y, R - 1, 0, 2 * Math.PI); ctx.fillStyle = ink; ctx.fill();
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+    shrunk(ctx, x, y, () => front(ctx, which, x, y, ink));
+    ctx.globalAlpha = 1;
+    const w = ctx.measureText(label).width + 20, right = x - R - 6;
+    plate(ctx, right - w, y - 13, w, 26, 13, PANEL);
+    text(ctx, label, right - 10, y + 1, label === POOR ? "#ff8a8a" : "#fff", "right");
+  }
+  function front(ctx, which, x, y, ink) {
     plate(ctx, x - 13, y + 9, 8, 11, 2, "#000"); plate(ctx, x + 5, y + 9, 8, 11, 2, "#000");
     plate(ctx, x - 17, y - 19, 34, 35, 8, "#000");
     plate(ctx, x - 15, y - 17, 30, 31, 6, "#fff");
@@ -174,10 +181,6 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
       ctx.strokeStyle = "#000"; ctx.lineWidth = 4; ctx.stroke();
       ctx.fillStyle = YELLOW; ctx.fill();
     }
-    ctx.globalAlpha = 1;
-    const w = ctx.measureText(label).width + 20, right = x - R - 6;
-    plate(ctx, right - w, y - 13, w, 26, 13, PANEL);
-    text(ctx, label, right - 10, y + 1, label === POOR ? "#ff8a8a" : "#fff", "right");
   }
 
   function panel(ctx, css) {
@@ -199,6 +202,7 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
       ctx.fillStyle = RED; ctx.fillRect(x + 21, first ? top + mid : top, 4, first || last ? mid : box.row); // the line, from stop to stop
       ctx.beginPath(); ctx.arc(x + 23, top + mid, 6, 0, 2 * Math.PI); ctx.fillStyle = here ? YELLOW : "#fff"; ctx.fill();
       text(ctx, list[i].name, x + 42, top + mid, here ? GREY : "#fff");
+      digit(ctx, i + 1, x + 9, top + mid);
       if (here) text(ctx, HERE, x + box.col - 14, top + mid, YELLOW, "right");
     }
   }
@@ -243,6 +247,13 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     up(id) { if (id === finger) { finger = null; held = 0; } },
     /** The panel shut: he leaves for the title. */
     close() { list = null; },
+    /** For the keys: the button E presses, the one nearest the corner, or null; the n-th station; Escape at the panel. */
+    get act() {
+      for (let which = TRAVEL; which >= UPPER; which--) if (visible(which)) return { x: atX(), y: atY(which), go: () => press(which) };
+      return null;
+    },
+    option(i) { if (!list) return false; if (list[i] && list[i].name !== stop.name) go(list[i]); return true; },
+    back() { const was = list !== null; list = null; return was; },
     /** css: a css px in view units. */
     draw(ctx, viewW, viewH, css) {
       dirty = false; W = viewW; H = viewH;

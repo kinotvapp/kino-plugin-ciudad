@@ -381,3 +381,25 @@ test("give and giveBack: never more than he carries, nothing to the drowned, kep
   assert.deepEqual(m.giveBack(), [{ id: 1, amount: Math.min(100, again1) }]);
   assert.equal(m.wallet.balance, 0);
 });
+
+test("the bank: what is saved is not taken by a catch, a bribe or giving back; kept across a reload, and an older game reads as none saved", async () => {
+  const disk = { "ciudad.money": JSON.stringify({ v: 1, balance: 30500, robbed: [] }) }, storage = { get: async (k) => disk[k] ?? null, set: async (k, v) => { disk[k] = v; } };
+  const make = () => createMoney({ storage, now: () => 12 * 60000, start: 20000 });
+  const a = make();
+  assert.equal(a.wallet.deposit(1000), false, "not before it is read");
+  await a.load();
+  assert.deepEqual([a.wallet.balance, a.wallet.savings], [30500, 0]);
+  assert.deepEqual([a.wallet.deposit(31000), a.wallet.deposit(0), a.wallet.deposit(2.5), a.wallet.withdraw(1000)], [false, false, false, false]);
+  assert.equal(a.wallet.deposit(30000), true);
+  a.wallet.lose(1);
+  assert.equal(a.give(1, 1000), false);
+  a.giveBack();
+  assert.deepEqual([a.wallet.balance, a.wallet.savings], [0, 30000]);
+  await a.save(true);
+  assert.equal(JSON.parse(disk["ciudad.money"]).savings, 30000);
+  const b = make();
+  await b.load();
+  assert.deepEqual([b.wallet.balance, b.wallet.savings], [0, 30000]);
+  assert.equal(b.wallet.withdraw(15000), true);
+  assert.deepEqual([b.wallet.balance, b.wallet.savings], [15000, 15000]);
+});

@@ -68,15 +68,14 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
     if (who === -1 || who === id) close(); else open(who);
   };
 
+  const run = () => { const who = id; close(); action.run(who); };
   // It only watches: claiming nothing, the stick and the buttons get their fingers as before.
   const onButton = (q) => able && placed && q.x >= box.x && q.x < box.x + box.w && q.y >= box.y + box.h - PAD - BUTTON_H && q.y < box.y + box.h;
   const offs = [
     pointers.onDown((q) => {
       if (q.claimed || !visible() || !onButton(q)) return;
-      const who = id;
       q.claimed = true;
-      close();
-      action.run(who);
+      run();
     }),
     pointers.onDown((q) => { if (!q.claimed && visible()) taps.set(q.id, { x: q.x, y: q.y, at: clock }); }),
     pointers.onMove((q) => {
@@ -157,6 +156,8 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
       px = viewX; py = viewY; head = headY; kx = kinoX; ky = kinoY; placed = true; dirty = true;
     },
     hide: close,
+    /** For the keys: the button under the lines, or null. */
+    get act() { return able && placed && visible() ? { x: box.x, y: box.y, go: run } : null; },
     draw(ctx, viewW, viewH) {
       dirty = false;
       if (id === -1 || !placed || !visible()) return;

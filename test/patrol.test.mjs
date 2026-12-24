@@ -244,7 +244,7 @@ test("one who leaves his car and stands, far from any officer, is still come for
 test("one who flees can get away at two stars; at five he is had far more often", () => {
   const two = flees(2), five = flees(5);
   if (FULL) console.log("flees 2", JSON.stringify(two), "\nflees 5", JSON.stringify(five));
-  assert.ok(two.away >= N * 0.35, JSON.stringify(two));
+  assert.ok(two.away >= N * (FULL ? 0.35 : 0.25), JSON.stringify(two)); // some 37 % over 60 chases: 15 are too few to ask for that
   assert.ok(two.caught + two.away + two.still === N && five.reached >= N * 0.7, JSON.stringify(five));
   assert.ok(five.caught >= two.caught, `${five.caught} < ${two.caught}`);
   for (const o of [two, five]) assert.ok(o.bad.hit === 0 && o.bad.popped === 0 && o.jam < 60, JSON.stringify(o)); // s a patrol far from him may wait in a queue

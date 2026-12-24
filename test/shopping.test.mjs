@@ -11,8 +11,9 @@ import { createBody } from "../game/needs.mjs";
 import { entrancesOf } from "../game/entrances.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { PRICES, isOpen, pesos, priceOf } from "../game/prices.mjs";
-import { createShopping } from "../game/shopping.mjs";
-import { createWardrobe } from "../game/wardrobe.mjs";
+import { bankRows, createShopping } from "../game/shopping.mjs";
+import { CATALOG, createWardrobe } from "../game/wardrobe.mjs";
+import { setRound } from "../game/fight-hud.mjs";
 import { SEEN } from "../game/hiding.mjs";
 import { t } from "../game/kit/text.mjs";
 import { walkKindsOf } from "../tools/settle_people.mjs";
@@ -26,14 +27,14 @@ const inBarrio = (kind, name) => all.find((w) => w.kind === kind && w.door && pl
 const cost = (n) => pesos(n).replace(" ", ""), near = (a, b) => Math.abs(a - b) < 0.01;
 
 function play({ hour = 12, start = 100000, at = inBarrio("tienda", "Centro"), stops = [], seller = true, list = places, may } = {}) {
-  const clock = createClock({ storage, start: hour * 60 }), { wallet } = createMoney({ storage, now: () => clock.ms, start }), health = createHealth(), body = createBody({ storage, now: () => clock.ms }), me = { x: 0, y: 0, w: 8, h: 8 };
+  const clock = createClock({ storage, start: hour * 60 }), money = createMoney({ storage, now: () => clock.ms, start }), { wallet } = money, health = createHealth(), body = createBody({ storage, now: () => clock.ms }), me = { x: 0, y: 0, w: 8, h: 8 };
   const people = [], citizens = { get count() { return people.length; }, at: (i) => people[i] }, bought = [], written = [], events = [];
   const wardrobe = createWardrobe({ storage }), shop = createShopping({ objects, places: list, citizens, transit: { stops }, wallet, body, clock, health, me, wardrobe, tailor: { preview() {} }, may });
   shop.onBuy = (place, thing) => bought.push([place.key, thing]);
   const ctx = new Proxy({ measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
   let ready = true;
   const g = {
-    clock, wallet, health, body, me, shop, people, bought, events, set ready(v) { ready = v; },
+    clock, money, wallet, health, body, me, shop, people, bought, events, set ready(v) { ready = v; },
     step(ms = DT) { for (let q = 0; q < ms - 1e-6; q += DT) { clock.advance(DT); const e = shop.update(DT, ready); if (e) events.push(e); } },
     put(x, y) { me.x = x - 4; me.y = y - 4; g.step(); },
     painted() { written.length = 0; shop.draw(ctx, W, H, CSS); return written.map((q) => q.s); },
@@ -72,6 +73,7 @@ test("each place that sells is there with its things at the neighbourhood's pric
   for (const w of all) {
     const g = play({ hour: 11.5, at: w, list: { ...places, workplaces: () => [w] } });
     if (w.kind === "gym" || w.kind === "library") { assert.equal(g.painted().length, 1); continue; }
+    if (w.kind === "banco") { assert.deepEqual(g.painted(), ["$", "Banco Kino"]); continue; } // its own panel, below
     if (!SELL.includes(w.kind)) { assert.deepEqual(g.painted(), [], w.kind); continue; }
     const seen = g.open(), barrio = places.zoneAt(w.x, w.y).name.es, things = w.sells ? [w.sells] : Object.keys(PRICES[w.kind]).filter((k) => k !== "mercado");
     assert.equal(seen.filter((s) => /^\$\d/.test(s)).length, things.length);
@@ -197,6 +199,65 @@ test("the gym once a day and the library in its hours: a short dark, half an hou
   assert.deepEqual([l.events, l.body.cheer.key, l.wallet.balance], [["moved"], "library", 100000]);
 });
 
+// The city with the sites on it (entrances.mjs).
+const entered = entrancesOf(map, walkKindsOf(map)), sited = createPlaces({ ...map, objects: entered.objects }, { kinds: walkKindsOf(map), entrances: entered.at });
+const site = (kind) => sited.workplaces().find((w) => w.kind === kind);
+const at = (kind, more) => play({ at: site(kind), list: { ...sited, workplaces: () => [site(kind)] }, ...more });
+
+test("the D1: eight things, cheaper, from 7 to 21", () => {
+  const g = at("super"), seen = g.open(), barrio = sited.zoneAt(site("super").x, site("super").y).name.es;
+  assert.equal(seen.filter((s) => /^\$\d/.test(s)).length, 8);
+  g.on(cost(priceOf("super", "gaseosa", barrio)));
+  assert.deepEqual(g.bought, [[site("super").key, "gaseosa"]]);
+  assert.ok(at("super", { hour: 6 }).open().some((s) => s.startsWith("Closed · opens at 7:00")));
+});
+
+test("the church: a rest of half an hour and 40 of battery, free, once a day, in its hours, kept across a reload", async () => {
+  const early = at("iglesia", { hour: 12 });
+  early.press(); early.step(1000);
+  assert.deepEqual([early.events, early.body.rested], [[], false]);
+  const g = at("iglesia", { hour: 19 });
+  g.health.hit(60);
+  const hp = g.health.value, from = g.clock.ms;
+  assert.deepEqual(g.painted(), ["Rest"]);
+  g.press(); g.step(600);
+  assert.deepEqual([g.events, g.health.value - hp, g.wallet.balance, g.body.rested], [["moved"], 40, 100000, true]);
+  assert.ok(g.clock.ms - from >= 30000);
+  g.press(); g.step(600);
+  assert.equal(g.events.length, 1);
+  assert.ok(g.painted().includes("Already rested today"));
+  const disk = {}, keep = { get: async (k) => disk[k] ?? null, set: async (k, v) => { disk[k] = v; } };
+  const body = createBody({ storage: keep, now: () => 19 * HOUR });
+  await body.load(); body.rest(); await body.save(true);
+  const again = createBody({ storage: keep, now: () => 20 * HOUR }), next = createBody({ storage: keep, now: () => DAY + 19 * HOUR });
+  await again.load(); await next.load();
+  assert.deepEqual([again.rested, next.rested], [true, false]);
+});
+
+test("the bank's rows: whole thousands, and why a row cannot be done", () => {
+  const amounts = (b, s) => bankRows(b, s).map((r) => r.amount);
+  assert.deepEqual(amounts(25700, 0), [25000, 12000, 0, 0]);
+  assert.deepEqual(amounts(1999, 3000), [1000, 0, 3000, 1000]);
+  assert.deepEqual(bankRows(999, 0).map((r) => r.why.es), ["Menos de $ 1.000", "Menos de $ 1.000", "No tienes ahorros", "No tienes ahorros"]);
+  assert.deepEqual(bankRows(5000, 5000, false).map((r) => r.amount), [0, 0, 0, 0]);
+});
+
+test("at the bank: a panel with the savings on top, which saves and takes out", async () => {
+  const b = play({ at: inBarrio("banco", "Centro"), start: 25700 });
+  assert.ok(b.open().includes("The bank is not answering"), "not before the saved money is read");
+  await b.money.load();
+  b.shop.back(); b.step();
+  assert.ok(b.open().includes("Savings: $0"));
+  b.step(600); b.on("$25.000");
+  assert.deepEqual([b.wallet.balance, b.wallet.savings], [700, 25000]);
+  assert.ok(b.painted().includes("Savings: $25.000") && b.painted().includes("Under $ 1.000"));
+  b.step(600); b.on("$12.000");
+  assert.deepEqual([b.wallet.balance, b.wallet.savings], [12700, 13000]);
+  assert.equal(b.shop.inside?.kind, "banco", "a bank is an inside as any shop");
+  const night = play({ at: inBarrio("banco", "Centro"), hour: 17 });
+  assert.ok(night.open().includes("Closed · opens at 8:00 am"));
+});
+
 test("the back key, the cross and leaving shut the panel, and so does walking away", () => {
   const g = play({ at: of("hospital") });
   g.open(); assert.equal(g.shop.back(), true); g.step(); assert.equal(g.shop.busy, false); assert.equal(g.shop.back(), false);
@@ -286,4 +347,55 @@ test("seen, he does not get into a shop with a door, and it says why; a stall se
   assert.ok(g.painted().includes(t(SEEN)), g.painted().join());
   const stall = of("stall", "arepas"), s = play({ at: stall, list: { ...places, workplaces: () => [stall] }, may: () => false });
   s.open();
+});
+
+test("for the keys: E opens the shop, a number buys that row", () => {
+  const g = play();
+  g.painted();
+  assert.equal(g.shop.option(0), false);
+  g.shop.act.go(); g.step(); g.painted();
+  assert.equal(g.shop.act, null);
+  g.health.hit(50);
+  assert.equal(g.shop.option(0), true);
+  assert.equal(g.bought.length, 1);
+});
+
+test("for the keys: every row of the D1 and of Banco Kino by its digit, and Rest by E", async () => {
+  const d1 = at("super");
+  d1.shop.act.go(); d1.step(); d1.painted();
+  for (let i = 0; i < 6; i++) { d1.step(600); d1.health.hit(12, true); d1.painted(); assert.equal(d1.shop.option(i), true); d1.step(); }
+  assert.equal(d1.bought.length, 6);
+  for (const i of [6, 7]) { // the two kinds of clothes: their colours
+    d1.step(600); d1.painted(); d1.shop.option(i); d1.step();
+    assert.ok(d1.painted().includes(t(i === 6 ? { es: "Camiseta", en: "T-shirt" } : { es: "Pantalón", en: "Trousers" })));
+    assert.equal(d1.shop.back(), true);
+  }
+
+  const bank = at("banco", { hour: 10 });
+  await bank.money.load();
+  bank.shop.act.go(); bank.step(); bank.painted();
+  const had = bank.wallet.balance;
+  bank.shop.option(0); bank.step(600);
+  assert.deepEqual([bank.wallet.balance < 1000, bank.wallet.savings + bank.wallet.balance], [true, had]);
+  bank.painted(); bank.shop.option(3); // take out half
+  assert.ok(bank.wallet.balance > 1000);
+
+  const church = at("iglesia", { hour: 19 });
+  church.shop.act.go(); church.step(600);
+  assert.deepEqual(church.events, ["moved"]);
+});
+
+test("for the keys: a digit looks at a colour, E wears or buys it; the digits are written on a computer only", () => {
+  const shop = all.find((w) => w.door && PRICES[w.kind]?.camiseta && isOpen(w.kind, w.sells, 12 * 60, 0)), g = play({ at: shop, list: { ...places, workplaces: () => [shop] } });
+  g.open();
+  g.shop.option(Object.keys(PRICES[shop.kind]).filter((k) => k !== "mercado").indexOf("camiseta")); g.step();
+  const digits = () => g.painted().filter((s) => /^[1-9]$/.test(s)).length;
+  assert.equal(digits(), 0, "a finger's screen");
+  setRound(25);
+  assert.equal(digits(), Math.min(9, CATALOG.top.length));
+  setRound(30);
+  const had = g.wallet.balance;
+  g.step(600); g.shop.option(1); g.step(); g.painted();
+  g.shop.act.go();
+  assert.ok(g.wallet.balance < had);
 });
