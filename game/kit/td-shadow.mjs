@@ -82,7 +82,7 @@ export function buildShadows({ cols, rows, tile, floorH, chunk, buildingAt, para
     else if (g.ridge === "y") { quad(o, [[x0, y0, z], [x, y0, top], [x, y1, top], [x0, y1, z]]); quad(o, [[x, y0, top], [x1, y0, z], [x1, y1, z], [x, y1, top]]); }
     else { quad(o, [[x0, y0, z], [x1, y0, z], [x1, y, top], [x0, y, top]]); quad(o, [[x0, y, top], [x1, y, top], [x1, y1, z], [x0, y1, z]]); }
   }
-  const own = []; // a `live` cast is a chunk of its own, cast only while its live.k is half or more
+  const own = []; // a `live` cast is a chunk of its own, whose shadow is live.tall of its length while not live.whole
   for (const c of casts) {
     const o = c.live ? { ...blank(), live: c.live } : mine(c.x, c.y);
     if (c.live) own.push(o);

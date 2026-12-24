@@ -35,7 +35,7 @@ export function createCanopy(veils) {
       const cell = grid.get(r * 4096 + c);
       if (cell) for (let i = 0; i < cell.length; i++) {
         const q = cell[i];
-        if ((q.phase !== undefined && q.phase !== phase) || (q.live && !q.live.k) || veilOf(q, x, y, size) <= 0) continue;
+        if ((q.phase !== undefined && q.phase !== phase) || (q.live && !q.live.whole) || veilOf(q, x, y, size) <= 0) continue;
         let j = found.length;
         for (; j > 0 && found[j - 1].y1 > q.y1; j--) found[j] = found[j - 1]; // far to near: the nearer covers
         found[j] = q;
@@ -47,7 +47,7 @@ export function createCanopy(veils) {
       const x0 = Math.max(q.x0, x - h - PAD), x1 = Math.min(q.x1, x + h + PAD), y0 = Math.max(q.y0, y - h - PAD), y1 = Math.min(q.y1, y + h + PAD);
       const s0 = (x0 - q.x0) / (q.x1 - q.x0), s1 = (x1 - q.x0) / (q.x1 - q.x0), t0 = (y0 - q.y0) / (q.y1 - q.y0), t1 = (y1 - q.y0) / (q.y1 - q.y0);
       gl.ghost(x0, y0, x1, y1, top + (foot - top) * t0 + LIFT, top + (foot - top) * t1 + LIFT,
-        u0 + (u1 - u0) * s0, v0 + (v1 - v0) * t0, u0 + (u1 - u0) * s1, v0 + (v1 - v0) * t1, veilOf(q, x, y, size) * (q.live?.k ?? 1), Math.min(top, foot) < STANDING_Z && Math.max(top, foot) > STANDING_Z ? q.y1 : undefined);
+        u0 + (u1 - u0) * s0, v0 + (v1 - v0) * t0, u0 + (u1 - u0) * s1, v0 + (v1 - v0) * t1, veilOf(q, x, y, size), Math.min(top, foot) < STANDING_Z && Math.max(top, foot) > STANDING_Z ? q.y1 : undefined);
     }
   }
   return { draw };

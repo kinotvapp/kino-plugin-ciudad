@@ -167,8 +167,8 @@ export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle 
       const cell = grid.get(r * 4096 + c);
       if (cell) for (let i = 0; i < cell.length; i++) {
         const L = cell[i];
-        if (since >= L.until || !lampsOn(hour, L.id) || (L.live && !L.live.k)) continue;
-        const f = (L.live?.k ?? 1) * (L.flicker && hash(L.id, Math.floor(clock / 110)) < 0.25 ? 0.45 : 1);
+        if (since >= L.until || !lampsOn(hour, L.id) || (L.live && !L.live.light)) continue;
+        const f = (L.live?.light ?? 1) * (L.flicker && hash(L.id, Math.floor(clock / 110)) < 0.25 ? 0.45 : 1);
         offer(L.x, L.y, L.z, L.w, L.h, L.r * f, L.g * f, L.b * f, L.angle, L.cone, L.high, L.far);
       }
     }

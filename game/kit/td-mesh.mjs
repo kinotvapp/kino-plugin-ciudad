@@ -377,7 +377,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
     chunks.push(c);
   }
   // A decal of a moving picture, flat or standing (`quad`), is a chunk of its own, drawn only in its `phase`; so is one that is
-  // `live`, drawn only while its live.k is 1.
+  // `live`, drawn only while it is live.whole.
   for (const { x0, y0, x1, y1, z, uv, phase, live, quad: q } of decals) if (phase !== undefined || live) {
     const corners = q ?? [[x0, y0, z, uv.u0, uv.v0], [x1, y0, z, uv.u1, uv.v0], [x1, y1, z, uv.u1, uv.v1], [x0, y1, z, uv.u0, uv.v1]];
     chunks.push({ x0, y0, x1, y1, maxZ: Math.max(...corners.map((c) => c[2])), phase, ...(live && { live }), tris: 2, indices: new Uint16Array(QUAD),

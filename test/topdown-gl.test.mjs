@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createTopdown } from "../game/kit/topdown-gl.mjs";
-import { buildChunks } from "../game/kit/td-mesh.mjs";
+import { UP, buildChunks } from "../game/kit/td-mesh.mjs";
 import { buildShadows } from "../game/kit/td-shadow.mjs";
 import { sunAt } from "../game/sun.mjs";
 import { CITY_FRAG, SPRITE_FRAG } from "../game/kit/td-glsl.mjs";
@@ -909,6 +909,22 @@ test("ghosts: one more draw call after the hero, the atlas blended and depth tes
   td.draw();
   assert.equal(td.stats.drawCalls, centreChunks.length + 1);
   assert.deepEqual(gl.since(m, "depthMask").map((c) => c.args[0]), [false, true], "no ghost, no depth from the people");
+});
+
+test("pages: by the city's program, its shade as what stands, the upright row on its foot and as much see-through as asked", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  const rows = Array.from({ length: 7 }, (_, i) => ({ y: 1060 - 5 * i, z: 1.5 + 2.5 * i, x0: 1000, x1: 1040, v: 0.1 - 0.01 * i }));
+  const m = gl.mark();
+  td.page(rows, 0, 0.1, 1, 0.5);
+  td.draw();
+  assert.equal(td.stats.drawCalls, centreChunks.length + 1);
+  assert.deepEqual(gl.since(m, "blendColor").map((c) => c.args), [[0, 0, 0, 0.5]]);
+  const data = gl.since(m, "bufferSubData").at(-1).args[2];
+  assert.equal(data.length, 6 * 4 * 6);
+  const up = (o) => Math.floor(data[o + 5] / UP) / 4;
+  assert.deepEqual([up(12), up(0)], [0, 5]);
+  assert.deepEqual(gl.errors, []);
 });
 
 test("the hero behind a building has his legs hidden by it; all of him under a roof, he shows faintly through it", () => {

@@ -828,7 +828,7 @@ const play = (() => {
       city.pill.update(dt, kinoState.x, kinoState.y, quiet && !city.address.on); // it would say the same
       const filled = refill;
       if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
-      city.stalls.update(dt, { citizens: city.citizens, sells: serves, me: driving.on ? boxOf(driving) : me, view: seen, jump: filled });
+      city.stalls.update(dt, { citizens: city.citizens, sells: serves, minute: clock.minuteOfDay, me: driving.on ? boxOf(driving) : me, view: seen, jump: filled });
       if (wanted) { city.police.alarm(wanted, kinoState); wanted = 0; } // preview only: ?police=2
       if (city.beside) { city.beside(); city.beside = null; }
       if (fined) { if (KINDS.includes(fined)) { city.police.pullOver(fined); city.policeHud.notice(fined); } fined = null; }
