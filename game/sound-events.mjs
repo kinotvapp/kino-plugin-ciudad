@@ -79,7 +79,7 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
         if (decel < BRAKE_CALM) braking[i] = 0;
         else if (decel >= BRAKE_HARD && prevSpeed[i] >= BRAKE_MIN_SPEED && !braking[i] && dist <= BRAKE_NEAR * tile && brakeCool <= 0) {
           braking[i] = 1; brakeCool = BRAKE_GAP_MS;
-          emit("brake", clamp(dx / span, -1, 1), clamp(dx / span, -1, 1), 1 - 0.5 * dist / (BRAKE_NEAR * tile), 1, 1);
+          emit("brake", clamp(dx / span, -1, 1), clamp(dx / span, -1, 1), 0.5 - 0.25 * dist / (BRAKE_NEAR * tile), 1, 1);
         }
       }
       prevSpeed[i] = v; wasPlaced[i] = 1;
