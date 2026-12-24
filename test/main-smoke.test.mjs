@@ -74,6 +74,7 @@ async function open() {
   for (const t0 = Date.now(); Date.now() - t0 < 90000 && !__g.city && !__g.problem;) { step(); await new Promise((r) => setTimeout(r, 5)); }
   assert.ok(__g.city || __g.problem, "the city never comes");
   assert.ifError(__g.problem);
+  __g.report = __g.city.police.report; // the real one, for a test that wants them told
   __g.city.police.report = () => {}; // not about them here: a catch would stop the world (police.test.mjs, police-hud.test.mjs)
   step(3);
   return __g;
@@ -2362,5 +2363,62 @@ test("the patrol wrecks his car: he gets out by himself and they catch him", asy
   assert.ok(!driving.on, "still at the wheel");
   assert.ok(until(() => police.state === "caught", 90 * 60), police.state);
   carhits.crash = bump;
+  store.clear();
+});
+
+// Calm, no stars, on foot beside an ordinary police car that stands, nobody else in the way of his blow.
+async function besidePolice(wait = 0, moving = false) {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  city.police.report = __g.report;
+  hold(0, 0); step(wait);
+  const { traffic } = city;
+  const side = (c) => ({ x: c.x - c.hy * (c.vehicle.width / 2 + 10), y: c.y + c.hx * (c.vehicle.width / 2 + 10) });
+  const clear = (c) => { const at = side(c), col = Math.floor(at.x / 32), row = Math.floor(at.y / 32); return c.placed && Math.abs(c.hx * c.hy) < 0.01 && !isSolidCell(grid, col, row) && !grid.buckets?.[row * grid.cols + col]; };
+  let car;
+  for (let i = 0; i < 40 && !car; i++) { // by one place and another until there is one
+    until(() => (car = traffic.cars.find((c) => c.vehicle.id === "police" && clear(c))), 600);
+    if (!car) { const other = traffic.cars.filter((c) => c.placed)[i % 7]; if (other) put(other.x, other.y); }
+  }
+  assert.ok(car, "no police car to hit");
+  if (!moving) car.cruise = car.speed = 0;
+  const at = side(car);
+  put(at.x, at.y);
+  for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - at.x, p.y - at.y) < 60) { p.x += 200; } }
+  hold(car.hy, -car.hx); step(2); hold(0, 0); // facing it
+  if (!moving) step(2);
+  return car;
+}
+const officersBy = (car) => city.police.crew.filter((m) => m.p && Math.hypot(m.p.x - car.x, m.p.y - car.y) < 3 * 32).length;
+
+test("he hits a police car: two officers get out of it and come after him", async () => {
+  const car = await besidePolice(), { police } = city, { dismount } = police;
+  let fromCars = 0; // not those who were on their way on foot
+  police.dismount = (doors) => { const n = dismount(doors); fromCars += n; return n; };
+  assert.deepEqual([police.state, police.heat, city.driving.on], ["calm", 0, false]);
+  city.fight.punch();
+  assert.ok(until(() => police.state === "chase", 60), police.state);
+  assert.equal(police.heat, 2);
+  assert.ok(until(() => officersBy(car) === 2, 300), `${police.crew.length} out`);
+  assert.equal(fromCars, 2, "not out of the car");
+  assert.ok(until(() => police.state === "caught", 900), police.state);
+  store.clear();
+});
+
+test("a punch on somebody else's car, no police about: as before", async () => {
+  await besidePolice();
+  const { police, traffic, carhits } = city, car = traffic.cars.find((c) => c.placed && c.vehicle.id === "taxi" && Math.abs(c.hx * c.hy) < 0.01);
+  assert.ok(car, "no taxi");
+  car.cruise = car.speed = 0;
+  city.patrol.sees = () => false;
+  const told = [];
+  police.report = ({ what, p }) => told.push([what, p.id]);
+  put(car.x - car.hy * (car.vehicle.width / 2 + 10), car.y + car.hx * (car.vehicle.width / 2 + 10));
+  for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 60) p.x += 200; }
+  hold(car.hy, -car.hx); step(2); hold(0, 0); step(2);
+  city.fight.punch(); step(40);
+  const id = carhits.driver(car);
+  assert.ok(told.every(([, who]) => who === id) && told.length > 0 === id >= 0, `told of more than its driver: ${JSON.stringify(told)}`);
   store.clear();
 });
