@@ -268,7 +268,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
 
   // (Re)create everything from what was last passed in: at start and after a context restore.
   const build = () => {
-    city = program(GLSL.CITY_VERT, GLSL.CITY_FRAG, "aShade", [...COMMON, "uGround", "uZenith", "uHorizon", "uEye", "uPx", "uTime", "uLit"], CITY_UNITS);
+    city = program(GLSL.CITY_VERT, GLSL.CITY_FRAG, "aShade", [...COMMON, "uGround", "uZenith", "uHorizon", "uEye", "uPx", "uDown", "uTime", "uLit"], CITY_UNITS);
     crowd = program(GLSL.SPRITE_VERT, GLSL.SPRITE_FRAG, "aShade", [...COMMON, "uHalf", "uGlint", "uSheen"], SPRITE_UNITS);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
@@ -844,6 +844,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.uniform3fv(city.u.uZenith, zenith); gl.uniform3fv(city.u.uHorizon, horizon);
     gl.uniform3f(city.u.uEye, camX, camY - eyeUp, camZ);
     gl.uniform2f(city.u.uPx, 6 / vw, 6 / vh);
+    gl.uniform1f(city.u.uDown, 1 / rect.h);
     gl.uniform1f(city.u.uTime, clock); gl.uniform1f(city.u.uLit, lit);
     bindUnit(1, atlasNormals ?? flatTex); bindUnit(2, groundNormals ?? flatTex);
     bindUnit(5, shaded ? shading.soft.tex : zeroTex); bindUnit(6, glowing ? night.tex : zeroTex);
