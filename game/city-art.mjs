@@ -492,13 +492,14 @@ export function paintNormals(ctx, size = 1024, height = size, width = size, phot
 
 /** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, planks and barrio cells into those right of it;
  *  `height` and `width` are the full canvas size (u and v are relative to it), `photos` is roofs.png. */
-export function paintAtlas(ctx, size = 1024, height = size, width = size, photos = null) {
-  return layAtlas(ctx, size, height, width, photos, false);
+export function paintAtlas(ctx, size = 1024, height = size, width = size, photos = null, desk = null) {
+  return layAtlas(ctx, size, height, width, photos, false, null, desk);
 }
 
-function layAtlas(ctx, size, height, width, photos, flat, later = null) {
+function layAtlas(ctx, size, height, width, photos, flat, later = null, desk = null) {
   const per = size / CELL, smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false; // the gutter self-copies must repeat edge pixels exactly, not blend them
+  if (desk) desk.imageSmoothingEnabled = false;
   let n = 0;
   // The gutter of the normals, pixel by pixel: a canvas drawn onto itself is copied whole each time, seconds of it for 2048 px.
   const byPixels = flat && !!ctx.getImageData;
@@ -507,28 +508,32 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null) {
   const paint = (draw, x0, y0, side, bleed = true, high = side) => {
     const art = side - 2 * GUT, tall = high - 2 * GUT, uv = { u0: x0 / width, v0: y0 / height, u1: (x0 + art) / width, v1: (y0 + tall) / height };
     const cellNow = () => {
-      const at = (v) => Math.round((v * art) / N), down = (v) => Math.round((v * tall) / N);
+      const at = (v) => Math.round((v * art) / N), down = (v) => Math.round((v * tall) / N), on = desk ?? ctx, left = desk ? GUT : x0, top = desk ? GUT : y0;
+      if (desk) desk.clearRect(0, 0, side, high);
       draw((c, x, y, w, h) => {
-        const box = [x0 + at(x), y0 + down(y), at(x + w) - at(x), down(y + h) - down(y)];
+        const box = [left + at(x), top + down(y), at(x + w) - at(x), down(y + h) - down(y)];
         if (typeof c === "object") {
           if (!photos) return;
-          if (c.glass) ctx.clearRect(...box);
-          ctx.drawImage(photos, c.x, c.y, c.side, c.high, ...box);
+          if (c.glass) on.clearRect(...box);
+          on.drawImage(photos, c.x, c.y, c.side, c.high, ...box);
         }
-        else if (!flat) rect(ctx, c, ...box);
+        else if (!flat) rect(on, c, ...box);
       }, !!photos);
-      const cv = ctx.canvas;
-      if (!bleed) return; // the painter filled its own gutter
+      if (bleed) gutter(on, left, top);
+      if (desk) { ctx.clearRect(x0 - GUT, y0 - GUT, side, high); ctx.drawImage(desk.canvas, 0, 0, side, high, x0 - GUT, y0 - GUT, side, high); }
+    };
+    const gutter = (on, x0, y0) => { // (else the painter filled its own)
+      const cv = on.canvas;
       if (byPixels) {
         repeat(x0, y0, 1, tall, x0 - GUT, y0, 1, 0); repeat(x0 + art - 1, y0, 1, tall, x0 + art, y0, 1, 0);
         repeat(x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, 0, 1); repeat(x0 - GUT, y0 + tall - 1, side, 1, x0 - GUT, y0 + tall, 0, 1);
         return;
       }
       // Gutter: stretch the 1 px edge strips outward (sides first, then full rows so the corners fill too).
-      ctx.drawImage(cv, x0, y0, 1, tall, x0 - GUT, y0, GUT, tall);
-      ctx.drawImage(cv, x0 + art - 1, y0, 1, tall, x0 + art, y0, GUT, tall);
-      ctx.drawImage(cv, x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, side, GUT);
-      ctx.drawImage(cv, x0 - GUT, y0 + tall - 1, side, 1, x0 - GUT, y0 + tall, side, GUT);
+      on.drawImage(cv, x0, y0, 1, tall, x0 - GUT, y0, GUT, tall);
+      on.drawImage(cv, x0 + art - 1, y0, 1, tall, x0 + art, y0, GUT, tall);
+      on.drawImage(cv, x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, side, GUT);
+      on.drawImage(cv, x0 - GUT, y0 + tall - 1, side, 1, x0 - GUT, y0 + tall, side, GUT);
     };
     if (later) later.push(cellNow); else cellNow();
     return uv;
