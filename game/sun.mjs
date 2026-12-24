@@ -1,31 +1,46 @@
-// The sun of the hour: which way and how far it throws a shadow, how bright it leaves each facing, and the windows lit after it has
-// gone. It goes from the right of the screen to the left by its upper side, so shadows always fall downwards. Pure; the output is reused.
+// The sun and the sky of the hour: which way it throws a shadow, the light it leaves on flat ground, what the sky gives and looks
+// like (the moon's by night), and the windows lit after it has gone. It goes from the right of the screen to the left by its upper
+// side, so shadows always fall downwards. Pure; the output is reused.
 const UP = 5.9, FULL = 7.2, FADES = 17.3, DOWN = 18.5; // it is out from UP to DOWN, as lights.mjs turns the day's colour and the lamps
 const NOON = (UP + DOWN) / 2, SHORT = 0.45, LONG = 2.2, HIGH = 0.6, LOW = Math.PI / 9; // HIGH: what is left of a shadow at noon, or a tower's covers the street; all of it again by 9:00 and 15:30. LOW: how far below the horizontal the longest fall
-const NIGHT = [1, 0.75, 0.9, 1, 0.72, 0.55, 0.7, 0.85, 0.7]; // flat, then slopes and walls n, e, s, w: with no sun
-const FACES = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-const SLOPE = 0.27, WALL = 0.86, WALL_SUN = 0.2;
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const wrap = (hour) => ((hour % 24) + 24) % 24;
 
-export const createSun = () => ({ dx: 0, dy: SHORT, strength: 0, color: [1, 1, 1], faces: new Float32Array(27) });
+const MOON_X = -Math.sqrt((1 - 0.8 * 0.8) / 2); // up and to the left, 0.8 high
+const MOON = [0.07, 0.09, 0.15];
+// Hour, then r, g, b on flat ground. None at UP and DOWN: there `to` swaps between sun and moon, and must not show.
+const SUN = [
+  [0, ...MOON], [5.2, ...MOON], [UP, 0, 0, 0], [6.2, 0.3, 0.17, 0.12], [7.5, 0.62, 0.5, 0.36], [10, 0.66, 0.62, 0.54], [14.5, 0.66, 0.62, 0.54],
+  [16.5, 0.74, 0.58, 0.36], [17.6, 0.8, 0.42, 0.16], [18.2, 0.4, 0.16, 0.07], [DOWN, 0, 0, 0], [19.3, ...MOON], [24, ...MOON],
+];
+const NIGHT = [0.13, 0.155, 0.26, 0.02, 0.035, 0.09, 0.1, 0.11, 0.18], DAY = [0.4, 0.45, 0.54, 0.33, 0.54, 0.88, 0.8, 0.88, 0.95];
+// Hour, then sky, zenith and horizon.
+const SKY = [
+  [0, ...NIGHT], [5.2, ...NIGHT], [6.2, 0.4, 0.38, 0.5, 0.3, 0.34, 0.55, 0.95, 0.6, 0.5], [7.5, 0.44, 0.47, 0.56, 0.36, 0.52, 0.82, 0.95, 0.84, 0.72],
+  [10, ...DAY], [14.5, ...DAY], [16.5, 0.38, 0.41, 0.5, 0.36, 0.48, 0.78, 1, 0.8, 0.55], [17.6, 0.38, 0.35, 0.45, 0.36, 0.34, 0.6, 1, 0.52, 0.22],
+  [18.2, 0.36, 0.29, 0.43, 0.26, 0.22, 0.46, 0.95, 0.36, 0.22], [18.7, 0.25, 0.23, 0.38, 0.12, 0.12, 0.3, 0.5, 0.24, 0.3], [19.3, ...NIGHT], [24, ...NIGHT],
+];
+/** The row of a table at hour h (0 to 24), eased between its keys, into the threes of `a`, `b` and `c`. */
+function keyed(table, h, a, b, c) {
+  let i = 1;
+  while (table[i][0] < h) i++;
+  const from = table[i - 1], to = table[i], k = smooth((h - from[0]) / (to[0] - from[0]));
+  for (let n = 1; n < from.length; n++) (n < 4 ? a : n < 7 ? b : c)[(n - 1) % 3] = from[n] + (to[n] - from[n]) * k;
+}
 
-/** dx, dy: how far a shadow goes over the ground per unit of height. strength 0 to 1: 0 = no sun. color: of what faces it.
- *  faces: rgb of each facing in td-mesh.mjs's order, over what flat ground has. */
+export const createSun = () => ({ dx: 0, dy: SHORT, strength: 0, to: [MOON_X, MOON_X, 0.8], sun: [...MOON], sky: NIGHT.slice(0, 3), zenith: NIGHT.slice(3, 6), horizon: NIGHT.slice(6) });
+
+/** dx, dy: how far a shadow goes over the ground per unit of height. strength 0 to 1: 0 = no sun. to: the unit vector to the sun,
+ *  to the moon with no sun. sun: its light on flat ground, strength in it. sky: what the whole sky gives. zenith, horizon: its colours. */
 export function sunAt(hour, out = createSun()) {
-  const h = Math.min(Math.max(wrap(hour), UP), DOWN), t = (h - NOON) / (DOWN - NOON); // -1 at dawn, 1 at dusk
+  const at = wrap(hour), h = Math.min(Math.max(at, UP), DOWN), t = (h - NOON) / (DOWN - NOON); // -1 at dawn, 1 at dusk
   const turn = Math.PI / 2 - t * (Math.PI / 2 - LOW), long = (SHORT + (LONG - SHORT) * Math.abs(t) ** 2.4) * (HIGH + (1 - HIGH) * smooth(Math.abs(h - NOON) / 3.25));
-  const x = Math.cos(turn), y = Math.sin(turn);
-  out.dx = x * long; out.dy = y * long;
+  out.dx = Math.cos(turn) * long; out.dy = Math.sin(turn) * long;
   out.strength = smooth((h - UP) / (FULL - UP)) * smooth((DOWN - h) / (DOWN - FADES));
-  const warm = smooth((h - 15) / 2.5), pink = smooth((8.5 - h) / 2);
-  out.color[0] = 1 + 0.05 * warm + 0.03 * pink; out.color[1] = 1 - 0.03 * warm - 0.04 * pink; out.color[2] = 1 - 0.16 * warm - 0.02 * pink;
-  const flat = long / Math.hypot(1, long); // how level its light comes
-  for (let i = 0; i < 9; i++) {
-    const n = FACES[(i - 1) & 3], to = i ? -(n[0] * x + n[1] * y) * flat : 0; // over 0: it faces the sun
-    const day = i === 0 ? 1 : i < 5 ? 1 + SLOPE * to : WALL + WALL_SUN * to, k = Math.max(0, to);
-    for (let c = 0; c < 3; c++) out.faces[3 * i + c] = NIGHT[i] + (day * (1 + (out.color[c] - 1) * k) - NIGHT[i]) * out.strength;
-  }
+  const far = Math.hypot(long, 1), up = out.strength > 0;
+  out.to[0] = up ? -out.dx / far : MOON_X; out.to[1] = up ? -out.dy / far : MOON_X; out.to[2] = up ? 1 / far : 0.8;
+  keyed(SUN, at, out.sun);
+  keyed(SKY, at, out.sky, out.zenith, out.horizon);
   return out;
 }
 
