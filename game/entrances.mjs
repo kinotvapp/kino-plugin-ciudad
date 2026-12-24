@@ -10,8 +10,8 @@ const HOUSE_COST = 1000; // more than all the walking saved: a house takes a sho
 // What stands on a cell and would be in a doorway, besides what leans (houses.mjs).
 const IN_WAY = new Set([...LEANING, "bench", "bush", "bin", "pot", "table", "cafe-table", "rock", "sofa", "basin", "recycler", "stew", "doghouse",
   "geraniums", "bike", "tyres", "fountain", "fountain-stone", "stop"]);
-// The middle of the drawn door, of the cell's width: the brick front's and a house's shop have theirs to the right.
-const RIGHT = 91 / 120, MIDDLE = 1 / 2, BRICK = 1;
+// The middle of the drawn door, of the cell's width: the brick front's and a house's shop have theirs to the left (a wall shows its picture mirrored).
+const LEFT = 29 / 120, MIDDLE = 1 / 2, BRICK = 1;
 
 /** { objects, at }: the map's objects with one "entrance" (shaped like a `door`) per shop that gets one, and the relocated shops'
  *  rects moved to their new front; at: the workplace's key -> { x, y (the pavement before it), door (on the wall), moved }.
@@ -45,11 +45,11 @@ export function entrancesOf(map, kinds) {
   const added = [], copies = new Map(), at = new Map(), away = [];
   // The entrance on the wall over the pavement cell (c, r).
   const enter = (door, c, r, lot, moved) => {
-    const p = door.properties, key = `${p.shop} ${door.x},${door.y}`, house = lot.house, right = house || tile(c, r - 1).properties.style === BRICK;
+    const p = door.properties, key = `${p.shop} ${door.x},${door.y}`, house = lot.house, left = house || tile(c, r - 1).properties.style === BRICK;
     const x = c * T + T / 2, y = r * T + T / 2;
     gate.add(at_(c, r));
     added.push({ ...door, type: "entrance", x, y, properties: { ...p, face: "s", key, x0: lot.x0, y0: lot.y0, w: lot.w, h: lot.h } });
-    at.set(key, { x, y, door: { x: c * T + T * (right ? RIGHT : MIDDLE), y: r * T }, ...(moved && { moved }) });
+    at.set(key, { x, y, door: { x: c * T + T * (left ? LEFT : MIDDLE), y: r * T }, ...(moved && { moved }) });
   };
 
   for (const s of objects) {
