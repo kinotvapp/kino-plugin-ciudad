@@ -462,14 +462,14 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
   }
   const register = settled?.version === HOMES_VERSION ? settled : {};
   // The ids with a post at a stall, the lowest first: they take turns (routines.mjs).
-  let crews = null;
-  function crewOf(key) {
-    if (!crews) {
-      crews = new Map();
-      for (const [id, [at]] of Object.entries(register.posts ?? {})) if (at.startsWith("stall ")) (crews.get(at) ?? crews.set(at, []).get(at)).push(Number(id));
-      for (const list of crews.values()) list.sort((a, b) => a - b);
+  let stallTurns = null;
+  function turnsOf(key) {
+    if (!stallTurns) {
+      stallTurns = new Map();
+      for (const [id, [at]] of Object.entries(register.posts ?? {})) if (at.startsWith("stall ")) (stallTurns.get(at) ?? stallTurns.set(at, []).get(at)).push(Number(id));
+      for (const list of stallTurns.values()) list.sort((a, b) => a - b);
     }
-    return crews.get(key) ?? [];
+    return stallTurns.get(key) ?? [];
   }
   // Where somebody works, as settled once: { kind, name, address, x, y, door, plate, floor }; null for whoever has no place.
   function postOf(id) {
@@ -480,7 +480,7 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     const name = what ? OFFICES[what] : w.name, street = w.door ? w.plate?.split(" # ")[0] ?? streetAt(w.x, w.y)?.es.split(" con ")[0] : null;
     const up = what && floor > 1 && FLOORS[Math.min(floor, FLOORS.length - 1)];
     const the = street && (/^(Callejón|Paseo)/.test(street) ? `del ${street}` : `de la ${street}`);
-    const turn = w.kind === "stall" ? { sells: w.sells, turn: [crewOf(key).indexOf(Number(id)), crewOf(key)] } : null;
+    const turn = w.kind === "stall" ? { sells: w.sells, turn: [turnsOf(key).indexOf(Number(id)), turnsOf(key)] } : null;
     return { ...turn, kind: what ?? w.kind, name, x: w.x, y: w.y, door: w.door, plate: w.plate, floor, address: both(
       [`en ${name.es}`, up && `del ${up.es} piso`, the].filter(Boolean).join(" "),
       `${what ? "in" : "at"} ${name.en}${up ? ` on the ${up.en} floor` : ""}${street ? `${up ? "," : ""} on ${street}` : ""}`) };
@@ -491,6 +491,10 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     return o ? { shift: o[0], beat: o[1], partner: o[2] } : null;
   }
 
+  // ["driver" | "medic", 1..4] for who works in an ambulance, teams 1 and 2 by day; null for everybody else.
+  const crewOf = (id) => register.crews?.[id] ?? null;
+  const crews = () => Object.keys(register.crews ?? {}).map(Number);
+
   // The ids of the police; and roughly where everybody lives and works: [{ id, home, post or null }], points, without looking up each one.
   const officers = () => Object.keys(register.officers ?? {}).map(Number);
   const living = () => Object.entries(people).map(([id, [point]]) => {
@@ -498,5 +502,5 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     return { id: Number(id), home: at(point), post: typeof post === "string" ? at(post.slice(post.lastIndexOf(" ") + 1)) : null };
   });
 
-  return { zoneAt, whereIs, near, find, kinds, wayTo: (from, to) => wayTo(from, to, north), homes, homeOf, residents, address, workplaces, postOf, officerOf, officers, living };
+  return { zoneAt, whereIs, near, find, kinds, wayTo: (from, to) => wayTo(from, to, north), homes, homeOf, residents, address, workplaces, postOf, officerOf, officers, crewOf, crews, living };
 }

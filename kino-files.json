@@ -17,8 +17,8 @@
     },
     {
       "path": "game/assets/homes.json",
-      "bytes": 285716,
-      "sha256": "81f3eea2e6abfeeeb9eac24a520a6b0b236aadb26b89206c24924367ec6f3408"
+      "bytes": 285890,
+      "sha256": "f251752a7d1b3e2a31c3090dc2b67eaf86d1a6357ca6ed997d3e3eb93e3f79ec"
     },
     {
       "path": "game/audio-diag.mjs",
@@ -107,8 +107,8 @@
     },
     {
       "path": "game/clothes.mjs",
-      "bytes": 2516,
-      "sha256": "155d07c65f6a86fa049b6a8ee9d255a96e81053cbdc919cd7572754851d61622"
+      "bytes": 3560,
+      "sha256": "d3fecbce9a8c1e1a88b95d2d515782e7c692ea0337aabc0f0feb3159538040e7"
     },
     {
       "path": "game/collide.mjs",
@@ -217,13 +217,13 @@
     },
     {
       "path": "game/identity-data.mjs",
-      "bytes": 135551,
-      "sha256": "905c7dc08423824e49ebb4e79b3418a7be02b9531741afd57ba996c010e5afbd"
+      "bytes": 136014,
+      "sha256": "c9d4b03e2d1682e12ce6840f819ad10d09735730d3da075605b3d18e99d7cf2f"
     },
     {
       "path": "game/identity.mjs",
-      "bytes": 16092,
-      "sha256": "fa94a38f2a1348a08197b5f70e8a039d816aa0129e46fbd3cf53815e05555621"
+      "bytes": 16280,
+      "sha256": "c93ce1d743858aeac836cad4c0096ff02e54672d92830bb13b11e2b06d0a4cf0"
     },
     {
       "path": "game/in-way.mjs",
@@ -382,8 +382,8 @@
     },
     {
       "path": "game/people.mjs",
-      "bytes": 12221,
-      "sha256": "a8e2b8ed84ea3300a1b2d6c34f136bb436a0a5c3d397db5d0c133191ae0cafe7"
+      "bytes": 12248,
+      "sha256": "a19fe53e172c316edc8e9d6ddcfb2884d05ba661e70ab583e39dcb30a1e8f8f0"
     },
     {
       "path": "game/pets.mjs",
@@ -397,8 +397,8 @@
     },
     {
       "path": "game/places.mjs",
-      "bytes": 39302,
-      "sha256": "d57d1f6eb99c3cc8b08198d7d253cc86a0181d45c81626a4a0bb11c7487795da"
+      "bytes": 39590,
+      "sha256": "7fee9d87a22fff62c79796b055eb76e1af2b538a2989be64fa273cc350ce24d0"
     },
     {
       "path": "game/police-hud.mjs",
@@ -672,8 +672,8 @@
     },
     {
       "path": "game/talk-data.mjs",
-      "bytes": 285748,
-      "sha256": "ef853a854e5b688dd3c97e288324e52fdb6499ec673dcd58001cfc7743668a96"
+      "bytes": 286673,
+      "sha256": "2b0d6899d1f7f623a75dd9819b048d01187cb8532983f095ccea9e7363891e09"
     },
     {
       "path": "game/talk.mjs",

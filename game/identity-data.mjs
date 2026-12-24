@@ -314,6 +314,12 @@ export const SOUGHT = {
 // Nobody draws this one: the police are given (whoIs, officer).
 export const POLICE = say("policía", "police officer", { key: "police", where: "place", shifts: ["day", "night"], tags: ["police"] });
 
+// Nor these: the ambulances' crews (homes.json), by their role there (whoIs, crew). They were nurses, and keep the shift.
+export const CREW = {
+  driver: say("conductor{|a} de ambulancia", "ambulance driver", { key: "ambulance-driver", where: "place", shifts: ["day", "night"], tags: ["ambulance-driver"] }),
+  medic: say("enfermer{o|a} de ambulancia", "ambulance nurse", { key: "paramedic", where: "place", shifts: ["day", "night"], tags: ["paramedic"] }),
+};
+
 // Why somebody who lives in another neighbourhood is here; said after their name.
 export const REASONS = [
   say("trabaja por aquí cerca", "works near here", { job: ["work"], near: true, nojob: ["drive", "sells", "courier", "delivery", "build", "repairs", "teach", "gardener", "house-cook", "nanny"], w: 30 }),

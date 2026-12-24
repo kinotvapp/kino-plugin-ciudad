@@ -49,7 +49,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
   function tellOf(id) {
     const house = places.homeOf(id), { sx, sy } = sectorOf(id), sighted = places.zoneAt(sx * SECTOR_PX, sy * SECTOR_PX), mate = mateOf(id);
     return whoIs({ ...lookOf(id), home: house ? places.zoneAt(house.x, house.y) : sighted, seen: sighted, house,
-      address: house && places.address(house), mate: mate === null ? null : lookOf(mate), officer: places.officerOf(id) !== null, seed });
+      address: house && places.address(house), mate: mate === null ? null : lookOf(mate), officer: places.officerOf(id) !== null, crew: places.crewOf?.(id), seed });
   }
   function who(id) {
     let p = known.get(id);

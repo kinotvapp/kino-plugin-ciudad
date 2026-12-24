@@ -228,9 +228,9 @@ function households(people, told) {
 }
 
 // The same of a map and its people; officers: the `officers` of homes.json, who are told as police.
-export function householdsOf(map, people, { officers = {}, seed = 1 } = {}) {
+export function householdsOf(map, people, { officers = {}, crews = {}, seed = 1 } = {}) {
   const asked = askedOf(createPlaces(map, { settled: { version: HOMES_VERSION, people } }), people, seed);
-  return households(people, (id) => whoIs({ ...asked.get(id), officer: officers[id]?.[1] ?? false }));
+  return households(people, (id) => whoIs({ ...asked.get(id), officer: officers[id]?.[1] ?? false, crew: crews[id] }));
 }
 
 // homes.json: { version, people, officers, posts, tenure } and whatever other sections it grows, one line a person.
@@ -250,9 +250,9 @@ export function registerMap(map, { previous = {}, seed = 1, moved = [] } = {}) {
   const kinds = walkKindsOf(map), bare = createPlaces(map, { kinds });
   const people = settle(sectorsOf(map, kinds, bare), bare.homes, { previous: previous.people, seed, moved });
   const places = createPlaces(map, { kinds, settled: { version: HOMES_VERSION, people } }), asked = askedOf(places, people, seed);
-  const civil = new Map([...asked].map(([id, q]) => [id, whoIs(q)]));
+  const civil = new Map([...asked].map(([id, q]) => [id, whoIs({ ...q, crew: previous.crews?.[id] })]));
   const sectors = sectorsOf(map, kinds, bare);
-  const officers = chooseOfficers(new Map([...civil].map(([id, w]) => [id, { spouse: w.spouse, age: w.age, working: w.job.kind === "work", shift: whoIs({ ...asked.get(id), officer: true }).job.hours }])), previous.officers, seed, sectors.map((s) => s.zone), new Set(Object.keys(previous.people ?? {}).map(Number)));
+  const officers = chooseOfficers(new Map([...civil].map(([id, w]) => [id, { spouse: w.spouse, age: w.age, working: w.job.kind === "work" && !previous.crews?.[id], shift: whoIs({ ...asked.get(id), officer: true }).job.hours }])), previous.officers, seed, sectors.map((s) => s.zone), new Set(Object.keys(previous.people ?? {}).map(Number)));
   const workers = [];
   for (const [id, w] of civil) {
     const { x, y } = asked.get(id).house, police = officers[id]?.[1], { key, at, place } = w.job;

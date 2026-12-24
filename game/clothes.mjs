@@ -4,10 +4,12 @@ import { DYES, LOOKS } from "./looks.mjs";
 
 export const VARIANTS = 4;
 const OWN = DYES.length / 16; // rows of looks and uniforms: the variants go behind them
-/** DYES, then three rows a look: its skin and hair, another's shirt and trousers. */
-export const COLOURS = new Uint8Array(DYES.length + LOOKS.length * (VARIANTS - 1) * 16);
-COLOURS.set(DYES);
-export const dyeOf = (look, variant) => variant ? OWN + look * (VARIANTS - 1) + variant - 1 : look;
+// The looks of the ambulances' crews (homes.json; test/crews.test.mjs holds them to it): only theirs, for all 60 do not fit.
+const CREW_LOOKS = [1, 8, 30, 32, 42, 48, 51, 57];
+const ROWS = OWN + LOOKS.length * (VARIANTS - 1), table = new Uint8Array((ROWS + CREW_LOOKS.length) * 16);
+table.set(DYES);
+const CREW = []; // look -> { row, worn }
+export const dyeOf = (look, variant, crew = false) => (crew && CREW[look]?.row) || (variant ? OWN + look * (VARIANTS - 1) + variant - 1 : look);
 
 const WORN = LOOKS.map((l, look) => {
   const worn = [l];
@@ -16,14 +18,26 @@ const WORN = LOOKS.map((l, look) => {
     const other = (look + 7 * k) % LOOKS.length, { top, bottom } = LOOKS[other];
     if (worn.some((w) => w.top === top)) continue;
     const at = dyeOf(look, worn.length) * 16;
-    COLOURS.set(DYES.subarray(look * 16, look * 16 + 8), at);
-    COLOURS.set(DYES.subarray(other * 16 + 8, other * 16 + 16), at + 8);
+    table.set(DYES.subarray(look * 16, look * 16 + 8), at);
+    table.set(DYES.subarray(other * 16 + 8, other * 16 + 16), at + 8);
     worn.push({ ...l, top, bottom });
   }
   return worn;
 });
-/** What LOOKS says of the look, in the clothes of that variant. */
-export const wornBy = (look, variant) => WORN[look][variant];
+// The crews' uniform, a white shirt and navy trousers: a row that already has those bytes is used again, else one goes behind.
+let used = ROWS;
+const shirt = LOOKS.findIndex((l) => l.top === "white") * 16 + 8, trousers = LOOKS.findIndex((l) => l.bottom === "navy") * 16 + 12;
+for (const look of CREW_LOOKS) {
+  const bytes = [...DYES.subarray(look * 16, look * 16 + 8), ...DYES.subarray(shirt, shirt + 4), ...DYES.subarray(trousers, trousers + 4)];
+  let row = 0;
+  while (row < used && !bytes.every((b, i) => table[row * 16 + i] === b)) row++;
+  if (row === used) table.set(bytes, used++ * 16);
+  CREW[look] = { row, worn: { ...LOOKS[look], top: "white", bottom: "navy" } };
+}
+/** Every row the renderer dyes by: 256 at most. */
+export const COLOURS = table.subarray(0, used * 16);
+/** What LOOKS says of the look, in the clothes of that variant, or in the crews' uniform. */
+export const wornBy = (look, variant, crew = false) => (crew && CREW[look]?.worn) || WORN[look][variant];
 
 // What is seen of somebody: neither hair nor skin count, and a dress is all of the colour `top`.
 const KEYS = WORN.map((worn) => worn.map((l) => `${l.sex} ${l.outfit} ${l.cap ?? ""} ${l.top} ${l.outfit === "dress" ? "" : l.bottom}`));
