@@ -91,7 +91,7 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
       const a = polyline[i - 1], b = polyline[i], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 16) || 1;
       for (let k = 0; k <= n; k++) cover({ x: x + a.x + (b.x - a.x) * k / n, y: y + a.y + (b.y - a.y) * k / n, w: 0.1, h: 0.1 }, type, p.width / 2 + 6);
     }
-    if (type === "door") {
+    if (type === "door" || type === "entrance") {
       const side = { s: 0, w: 1, n: 2, e: 3 }[p.face], flat = side % 2 === 0;
       if (side === undefined) continue;
       gap(side, Math.round((flat ? y : x) / T), flat ? x : y, DOOR);

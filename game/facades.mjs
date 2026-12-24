@@ -15,7 +15,7 @@ const hash = (...ns) => {
 };
 
 /** The names along one side of one building, on one floor: null where the wall stays plain. family: "beige", "brick", "offices",
- *  "flats" or "house"; cells, in order: { paved, door: the entrance people use, shop, front: of a house }; seed: whole numbers that
+ *  "flats" or "house"; cells, in order: { paved, door: the entrance people use, entrance: a shop's own, shop, front: of a house }; seed: whole numbers that
  *  tell this side apart. The same picture is never twice side by side. */
 export function facadeRun(family, floor, cells, seed) {
   const out = cells.map(() => null);
@@ -31,7 +31,7 @@ export function facadeRun(family, floor, cells, seed) {
     return out;
   }
   if (family === "house") {
-    cells.forEach((q, i) => { if (q.paved && q.door) out[i] = "wood"; });
+    cells.forEach((q, i) => { if (q.paved && q.door) out[i] = q.entrance ? "shop" : "wood"; });
     // Other doors only off the house's front, and never beside another: one door, one garage, a shop at an end.
     const free = (i) => cells[i]?.paved && !cells[i].front && !out[i - 1] && !out[i] && !out[i + 1];
     const put = (i, name) => { if (free(i)) out[i] = name; };
@@ -41,13 +41,12 @@ export function facadeRun(family, floor, cells, seed) {
     if (roll(5) % 4 === 0) put(roll(6) % n, "garage");
     return out;
   }
-  const at = cells.findIndex((q) => q.door);
   cells.forEach((q, i) => {
     if (!q.paved) return;
     if (q.door) { out[i] = ENTRANCE[family]; return; }
     if (out[i - 1] || (cells[i + 1]?.door && family === "brick")) return;
     // brick's shop window has a door of its own: not beside the true one
-    if (q.shop) out[i] = family === "brick" ? (at < 0 || Math.abs(i - at) > 1 ? "shopBrick" : null) : SHUTTER[family];
+    if (q.shop) out[i] = family === "brick" ? (!cells[i - 1]?.door && !cells[i + 1]?.door ? "shopBrick" : null) : SHUTTER[family];
     else if (SHUTTER[family] && family !== "offices" && roll(i) % 7 === 0) out[i] = SHUTTER[family];
   });
   return out;
@@ -69,7 +68,7 @@ export function woodenDoor(o, { tile, groundId, floorsAt }) {
 
 /** (c, r, side, floor) -> the uv of that floor of that side, or undefined where it is the building's plain wall. */
 export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, objects, atlas }) {
-  const houses = new Map(), doors = new Set(), shops = new Set();
+  const houses = new Map(), doors = new Set(), shops = new Set(), entries = new Set(); // entries: the shops' own doors
   for (const o of objects) {
     const { type, x, y, w, h, properties: p = {} } = o;
     if (type === "house" && w > 0 && p.color < 8 && !p.style) {
@@ -80,6 +79,9 @@ export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, 
       const c = flat ? Math.floor(x / tile) : (p.face === "w" ? p.x0 : p.x0 + p.w - tile) / tile;
       const r = flat ? (p.face === "n" ? p.y0 : p.y0 + p.h - tile) / tile : Math.floor(y / tile);
       doors.add(`${c},${r},${p.face}`);
+    } else if (type === "entrance") { // entrances.mjs: on the south, over the pavement cell of its point
+      const cell = `${Math.floor(x / tile)},${Math.floor(y / tile) - 1},s`;
+      doors.add(cell); entries.add(cell);
     } else if (p.faces && type !== "cine") {
       for (let r = y / tile; r < (y + h) / tile; r++) for (let c = x / tile; c < (x + w) / tile; c++) for (const side of p.faces) shops.add(`${c},${r},${side}`);
     }
@@ -101,7 +103,8 @@ export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, 
       const close = () => {
         if (!run.length) return;
         const { family, house, b } = first, cells = run.map(({ c, r }) => ({
-          paved: !floorsAt(c + dx, r + dy) && PAVED.has(groundId(c + dx, r + dy)),
+          paved: !floorsAt(c + dx, r + dy) && (PAVED.has(groundId(c + dx, r + dy)) || entries.has(`${c},${r},${side}`)), // grass has its slab there
+          entrance: entries.has(`${c},${r},${side}`),
           door: doors.has(`${c},${r},${side}`), shop: shops.has(`${c},${r},${side}`),
           front: family === "house" && side === (house.properties.front === "n" ? "n" : "s"),
         }));
