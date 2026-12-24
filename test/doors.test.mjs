@@ -105,6 +105,6 @@ test("on the real map: the doors by kind", async () => {
   const kinds = {};
   for (const d of doors) kinds[d.kind] = (kinds[d.kind] ?? 0) + 1;
   if (process.env.DOORS) console.log(kinds, doors.map((d) => `${d.kind} ${d.c},${d.r}`).join("\n"));
-  assert.deepEqual(kinds, { box: 205, wood: 73, brick: 59, portal: 39, office: 18, shop: 2 });
+  assert.deepEqual(kinds, { box: 205, wood: 73, brick: 59, portal: 39, office: 18, shop: 2, colonial: 46 }); // the colonial ones open too
   assert.ok(doors.every((a) => doors.every((b) => a === b || a.y !== b.y && Math.abs(a.y - b.y) > 1 || a.x1 <= b.x0 || b.x1 <= a.x0)), "no two over each other");
 });

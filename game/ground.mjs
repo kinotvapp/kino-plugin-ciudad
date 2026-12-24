@@ -83,7 +83,7 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
   const doors = new Map(); // "side,line" of a wall -> gaps along it; side: 0 the wall is above the ground before it, 1 to its right, 2 below, 3 to its left
   const gap = (side, line, at, half) => { const k = `${side},${line}`; (doors.get(k) ?? doors.set(k, []).get(k)).push([at - half, at + half]); };
   const before = new Uint8Array(cols * rows), garages = []; // before: the cells in front of the doors
-  for (const { type, x, y, w, h, properties: p = {}, polyline } of objects) {
+  for (const { type, x, y, w, h, properties: p = {}, polyline, exit } of objects) {
     if (type === "cover" || type === "patio") cover({ x, y, w, h }, p.surface);
     else if (["court", "station", "portal", "lake", "jetty", "bridge", "kiosk"].includes(type)) cover({ x, y, w, h }, type);
     else if (type === "pool") cover({ x: x - PROPS.pool.w / 2, y: y - PROPS.pool.h / 2, w: PROPS.pool.w, h: PROPS.pool.h }, type);
@@ -101,6 +101,7 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
       const side = p.front === "n" ? 2 : 0, line = (p.front === "n" ? y : y + h) / T, at = x + (p.garage ? w / 4 : w / 2);
       gap(side, line, at, DOOR);
       before[key(Math.floor(at / T), side ? line - 1 : line)] = 1;
+      if (exit) { gap(0, exit.r, exit.x, DOOR); before[key(exit.c, exit.r)] = 1; } // entrances.mjs
       if (p.garage) { gap(side, line, x + w * 0.68, GARAGE); garages.push({ x: x + w * 0.68, r: side ? line - 1 : line, step: side ? -1 : 1 }); }
     }
   }

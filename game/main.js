@@ -24,7 +24,7 @@ import { shopBoxes, frontSigns, pumpCells } from "./shops.mjs";
 import { facadeWalls, woodenDoor } from "./facades.mjs";
 import { coversOf, settlePosts } from "./posts.mjs";
 import { cinemaScene } from "./cinema.mjs";
-import { houseScene, lampBases, postBases, roofDetails, trunkBases } from "./houses.mjs";
+import { backDoors, houseScene, lampBases, postBases, roofDetails, trunkBases } from "./houses.mjs";
 import { createCanopy } from "./canopy.mjs";
 import { createStalls } from "./stalls.mjs";
 import { createDoors, listDoors } from "./doors.mjs";
@@ -421,6 +421,7 @@ const play = (() => {
       others: barrio.veils.concat(barrio.solids.map((q) => ({ x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h }))) });
     const signed = houses(shown.filter((o, i) => o.type === "sign" || i >= map.objects.length)); // and the slabs before a door on grass
     barrio.decals.push(...signed.decals); barrio.veils.push(...signed.veils); barrio.casts.push(...signed.casts);
+    barrio.boxes.push(...backDoors(shown, atlas)); // the doors of the houses that turn their back
     const lanes = buildLanes(map.cols, map.rows, laneRoad(map), busways(map));
     // A light at every junction; crosswalks (ground id 3) put the stop line before them.
     const signals = buildSignals(lanes, map.cols, map.rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
