@@ -4,9 +4,6 @@ import { createSun, sunAt, windowsLit } from "../game/sun.mjs";
 import { lampsOn } from "../game/lights.mjs";
 
 const long = (s) => Math.hypot(s.dx, s.dy);
-// Facings: 0 flat, slopes 1 to 4 and walls 5 to 8, each n, e, s, w.
-const face = (s, i) => (s.faces[3 * i] + s.faces[3 * i + 1] + s.faces[3 * i + 2]) / 3;
-
 test("shadows fall down the screen all day: to the left in the morning, straight at noon, to the right in the evening", () => {
   for (let h = 0; h < 24; h += 0.05) assert.ok(sunAt(h).dy > 0.25, `up at ${h}`);
   for (const h of [6.5, 8, 10]) assert.ok(sunAt(h).dx < -0.1, h);
@@ -24,32 +21,42 @@ test("full by day, none at night, and none left when every lamp is on", () => {
   for (const h of [18.5, 21, 0, 3, 5.9, 24, 27]) assert.equal(sunAt(h).strength, 0, h);
   assert.ok(sunAt(18).strength < 0.6 && lampsOn(18.5, 3));
 });
-test("no jumps in what can be seen of it, midnight included", () => {
-  let last = sunAt(24 - 1 / 600);
-  for (let h = 0; h < 24; h += 1 / 600) {
-    const s = sunAt(h), near = (a, b, most, what) => assert.ok(Math.abs(a - b) < most, `${what} jumps at ${h}`);
-    near(s.strength, last.strength, 0.01, "strength");
-    if (s.strength > 0 && last.strength > 0) { near(s.dx, last.dx, 0.01, "dx"); near(s.dy, last.dy, 0.01, "dy"); }
-    s.faces.forEach((v, i) => near(v, last.faces[i], 0.01, "a face"));
+// What a surface of normal n gets, as the shader has it, without shade or lamps.
+const lit = (s, n, c) => s.sun[c] * Math.min(Math.max(n[0] * s.to[0] + n[1] * s.to[1] + n[2] * s.to[2], 0) / Math.max(s.to[2], 0.3), 2.2) + s.sky[c] * (0.62 + 0.38 * n[2]);
+const T = 0.5, Z = Math.sqrt(1 - T * T), NORMALS = [[0, 0, 1], [T, 0, Z], [-T, 0, Z], [0, T, Z], [0, -T, Z]]; // flat, and 30 degrees each way
+test("no jumps in the light on flat or tilted ground, nor in the sky, midnight and the swaps to the moon included", () => {
+  let last = sunAt(24 - 0.005);
+  for (let h = 0; h < 24; h += 0.005) {
+    const s = sunAt(h), near = (a, b, what) => assert.ok(Math.abs(a - b) <= 0.02, `${what} jumps at ${h}: ${a - b}`);
+    near(s.strength, last.strength, "strength");
+    for (let c = 0; c < 3; c++) {
+      for (const n of NORMALS) near(lit(s, n, c), lit(last, n, c), `light on ${n}`);
+      for (const key of ["sun", "sky", "zenith", "horizon"]) near(s[key][c], last[key][c], key);
+    }
     last = s;
   }
 });
-test("what faces the sun is brighter than what looks away; no wall is too dark by day; flat ground is always 1", () => {
-  const morning = sunAt(8), noon = sunAt(12), evening = sunAt(17.3);
-  for (const first of [1, 5]) {
-    const [n, e, s, w] = [0, 1, 2, 3].map((i) => first + i);
-    assert.ok(face(morning, e) > face(morning, w) && face(evening, w) > face(evening, e));
-    for (const at of [morning, noon, evening]) assert.ok(face(at, n) > face(at, s));
+test("towards the sun is against its shadows, a unit long; with no sun it is the moon's, up and to the left", () => {
+  for (const h of [6.5, 9, 12, 17]) {
+    const s = sunAt(h), far = Math.hypot(s.dx, s.dy, 1);
+    [-s.dx, -s.dy, 1].forEach((v, i) => assert.ok(Math.abs(s.to[i] - v / far) < 1e-9, h));
   }
-  assert.ok(face(evening, 4) > 1.05 && face(evening, 2) < 0.9);
-  assert.ok(evening.faces[12] > evening.faces[14] + 0.1, "warm");
-  for (let h = 7.2; h <= 17.3; h += 0.1) for (let i = 5; i < 9; i++) assert.ok(face(sunAt(h), i) > 0.6, `wall ${i} at ${h}`);
-  for (let h = 0; h < 24; h += 0.5) assert.deepEqual([...sunAt(h).faces.slice(0, 3)], [1, 1, 1]);
+  for (const h of [0, 5.9, 18.5, 21]) {
+    const [x, y, z] = sunAt(h).to;
+    assert.ok(x < 0 && y < 0 && z === 0.8 && Math.abs(Math.hypot(x, y, z) - 1) < 1e-9, h);
+  }
 });
-test("with no sun the faces are as they always were", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map((i) => +face(sunAt(21), i).toFixed(3)), [0.75, 0.9, 1, 0.72, 0.55, 0.7, 0.85, 0.7]);
+test("the light of each hour: white enough at noon, warm at sunset, blue by the moon", () => {
+  const r = (v) => v.map((x) => +x.toFixed(6)), noon = sunAt(12), dusk = sunAt(17.6), night = sunAt(22);
+  assert.deepEqual([r(noon.sun), r(noon.sky)], [[0.66, 0.62, 0.54], [0.4, 0.45, 0.54]]);
+  assert.deepEqual([r(dusk.sun), r(dusk.horizon)], [[0.8, 0.42, 0.16], [1, 0.52, 0.22]]);
+  assert.deepEqual([night.sun, night.sky, night.zenith, night.horizon].map(r), [[0.07, 0.09, 0.15], [0.13, 0.155, 0.26], [0.02, 0.035, 0.09], [0.1, 0.11, 0.18]]);
 });
-test("it writes into the one given", () => { const s = createSun(), { faces } = s; assert.equal(sunAt(9, s), s); assert.equal(s.faces, faces); });
+test("it writes into the one given", () => {
+  const s = createSun(), { to, sun, sky, zenith, horizon } = s;
+  assert.equal(sunAt(9, s), s);
+  assert.ok(s.to === to && s.sun === sun && s.sky === sky && s.zenith === zenith && s.horizon === horizon);
+});
 
 test("windows: none by day, some 45 % in the evening, fewer after midnight, a few till dawn", () => {
   for (const h of [6.3, 7, 12, 17.5]) assert.equal(windowsLit(h), 0, h);
