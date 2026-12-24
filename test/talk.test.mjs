@@ -208,7 +208,7 @@ test("everybody has whole conversations, in any mood and at any hour: 3 or 4 dif
     if (name === "widowed" && p.spouse !== null) c.gone.add(p.spouse);
     c.clock.ms += ((n % 3) * 9 + 1) * HOUR;
     const talk = talkWith(p, c, { lang }), asked = new Set();
-    let turn = talk.open(), count = 0;
+    let turn = talk.open(), count = 0, took = false;
     const see = (t, where) => { for (const text of texts(t)) for (const w of wrongs(p, text, lang, MAX_LINE, "spouse")) bad.set(`${w} (${where}): ${text}`, p.id); };
     see(turn, `open ${name}`);
     for (; turn.state === "open"; count++) {
@@ -219,6 +219,7 @@ test("everybody has whole conversations, in any mood and at any hour: 3 or 4 dif
       const i = (n * 31 + count * 17) % (said.length - (count < 5 ? 1 : 0)); // seldom a goodbye
       kinds.set(turn.options[i].kind, (kinds.get(turn.options[i].kind) ?? 0) + 1);
       asked.add(said[i]);
+      took ||= turn.options[i].kind === "topic";
       turn = await after(talk, i);
       see(turn, turn.state);
       assert.ok(turn.line, "nothing said");
@@ -227,7 +228,10 @@ test("everybody has whole conversations, in any mood and at any hour: 3 or 4 dif
     assert.deepEqual([turn.state, turn.options], ["over", []]);
     lengths.set(count, (lengths.get(count) ?? 0) + 1);
     const talked = c.memory.of(p.id).find((e) => e.what === "talked");
-    if (talked && (talked.about || !(n % 2))) { assert.ok(talked.about.topics.length && talked.about.line.length > 10 && talked.about.line.length <= 90, talked.about.line); for (const w of wrongs(p, talked.about.line, lang, 90, "spouse")) bad.set(`${w} (memory): ${talked.about.line}`, p.id); }
+    // Who was taken to some subject keeps the summary, but for who went because of the questions.
+    if (took && !c.memory.of(p.id).some((e) => e.what === "pried")) assert.ok(talked?.about, `${p.id}: no summary`);
+    if (talked && !(n % 2)) assert.ok(talked.about);
+    if (talked?.about) { assert.ok(talked.about.topics.length && talked.about.line.length > 10 && talked.about.line.length <= 90, talked.about.line); for (const w of wrongs(p, talked.about.line, lang, 90, "spouse")) bad.set(`${w} (memory): ${talked.about.line}`, p.id); }
     n++;
   }
   assert.deepEqual([...bad].slice(0, 25), [], `${bad.size}`);
@@ -474,19 +478,23 @@ test("leaving at any moment ends it, and keeps what they talked about", async ()
 });
 
 test("people do not sound alike", async () => {
-  const c = city(T0), first = new Map(), lines = new Map();
-  let all = 0;
-  for (const p of everybody.filter((_, n) => n % 9 === 0)) {
-    const close = city(T0);
-    befriend(close, p); // strangers have few subjects in common: how somebody speaks is heard in all of theirs
-    close.ctx.heard = c.ctx.heard;
-    const talk = talkWith(p, close);
-    let turn = talk.open();
-    first.set(turn.line, (first.get(turn.line) ?? 0) + 1);
-    for (let k = 0; k < 3 && turn.state === "open"; k++) { turn = await after(talk, Math.max(0, pickKind(turn, "topic"))); lines.set(turn.line, (lines.get(turn.line) ?? 0) + 1); all++; }
-    talk.leave();
+  const c = city(T0);
+  // Strangers have few subjects in common; a friend has all of theirs.
+  for (const [friends, floor] of [[true, 0.65], [false, 0.429]]) {
+    const first = new Map(), lines = new Map(), heard = new Map();
+    let all = 0;
+    for (const p of everybody.filter((_, n) => n % 9 === 0)) {
+      const own = city(T0);
+      if (friends) befriend(own, p);
+      own.ctx.heard = heard;
+      const talk = talkWith(p, own);
+      let turn = talk.open();
+      first.set(turn.line, (first.get(turn.line) ?? 0) + 1);
+      for (let k = 0; k < 3 && turn.state === "open"; k++) { turn = await after(talk, Math.max(0, pickKind(turn, "topic"))); lines.set(turn.line, (lines.get(turn.line) ?? 0) + 1); all++; }
+      talk.leave();
+    }
+    assert.ok(lines.size / all > floor, `${friends ? "friends" : "strangers"}: ${lines.size} different lines of ${all}, ${(100 * lines.size / all).toFixed(1)} %`);
   }
-  assert.ok(lines.size / all > 0.65, `${lines.size} different lines of ${all}`);
   // One after the other they do not even begin the same.
   const fresh = city(T0), begin = everybody.slice(0, 60).map((p) => talkWith(p, fresh).open().line.replace(/[^\p{L} ]/gu, "").split(" ").slice(-3).join(" "));
   begin.forEach((line, n) => assert.ok(!begin.slice(Math.max(0, n - 3), n).includes(line), `${line} again after ${begin.slice(Math.max(0, n - 3), n).join(" | ")}`));
@@ -888,6 +896,7 @@ test("before their shift and before lunch, without their day: the police have ho
 
 test("the question to ClaudIA carries our answer to our own questions, nothing to hers, and the other day", async () => {
   const c = city(T0), p = plainOne;
+  befriend(c, p); // another day is brought up to her only once they trust him
   c.memory.note(p.id, "talked", null, "kino", { topics: ["story"], line: "Habló con Kino de su sueño." });
   c.clock.ms += DAY;
   const plugins = door((arg) => says(`Pues mire, Kino: ${subjectOf(arg)}`, ["¿Y después?", "¿Me la cuenta toda?"])), talk = createTalk({ who: p, ctx: c.ctx, plugins, lang: "es" });
@@ -1095,34 +1104,115 @@ const evasionOf = (key) => T.EVADE[Object.entries({ heart: "trait story worry wi
 const word = (text) => new RegExp(`(?<!\\p{L})${text}(?!\\p{L})`, "u");
 
 let walked;
-// Everybody at three hours, never met before, Kino taking topics to the end.
+// One in four of the city at three hours, never met before, in either language: taking topics to the end, every other one also the second questions, and
+// leaving at once. A third of the married have lost their partner: half of those today, half a week ago.
+const SOME = everybody.filter((_, n) => n % 4 === 0);
 function strangers() {
   return walked ??= (async () => {
-    const told = [], thin = [];
+    const told = [], thin = [], seen = { married: 0, widowed: 0, parents: 0, more: 0, tu: 0, open: 0, usual: 0, reserved: 0 };
     for (const h of [8, 13, 20]) {
       const c = city(at(43, h));
-      for (const p of everybody) {
-        const talk = talkWith(p, c), kin = [...p.family.es.matchAll(/(\p{Lu}\p{Ll}+) \(\d+\)/gu)].map((m) => m[1]);
-        const secrets = [p.story.es, mine(p.worry.es, "es"), mine(p.wish.es, "es"), p.lives.address?.text.es, p.spouse === null ? null : who(p.spouse).first, ...kin].filter(Boolean);
-        // A name with a surname after it is a neighbour's; why a visitor came (a topic only when there are no routines) may name a child.
-        const named = (s, line) => (/^\p{Lu}\p{Ll}+$/u.test(s) ? new RegExp(`(?<!\\p{L}|San )${s}(?!\\p{L}| \\p{Lu})`, "u") : word(s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).test(line);
-        let turn = talk.open();
+      for (const [n, p] of SOME.entries()) {
+        const lang = n % 2 ? "en" : "es", lost = p.spouse !== null && n % 3 === 0;
+        const own = lost ? city(at(43, h), { gone: [p.spouse] }) : c;
+        if (lost) { own.clock.ms -= (n % 2 ? 0 : 7) * DAY; PASTS.widowed(own.memory, p); own.clock.ms = at(43, h); }
+        const kin = [...p.family.es.matchAll(/(\p{Lu}\p{Ll}+) \(\d+\)/gu)].map((m) => m[1]);
+        const secrets = [p.story[lang], mine(p.worry[lang], lang), mine(p.wish[lang], lang), p.lives.address?.text[lang], p.spouse === null ? null : who(p.spouse).first, ...kin].filter(Boolean);
+        // A name with a surname after it is a neighbour's, and there is a barrio San Cristóbal.
+        const named = (s, line) => new RegExp(/^\p{Lu}\p{Ll}+$/u.test(s) ? `(?<!\\p{L}|San )${s}(?!\\p{L}| \\p{Lu})` : `(?<!\\p{L})${s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\p{L})`, "u").test(line);
+        // A neighbour may have lived what they have: what is told of a neighbour is not theirs.
+        const read = (text, about) => { for (const s of secrets) if (text && !(about === "neighbour" && s === p.story[lang]) && named(s, text)) told.push(`${p.id}: ${s}: ${text}`); };
+        seen.married += p.spouse !== null; seen.widowed += lost; seen.parents += kin.length > 0; seen.tu += p.speech.form === "tu"; seen[reserveOf(p)]++;
+        const quick = talkWith(p, own, { lang }), hello = quick.open();
+        if (hello.state === "open") read((await after(quick, hello.options.length - 1)).line);
+        const talk = talkWith(p, own, { lang });
+        let turn = talk.open(), about = null;
         if (talk.trust !== 0) told.push(`${p.id}: begins at ${talk.trust}`);
+        read(turn.line); read(turn.after);
         while (turn.state === "open") {
           const kinds = turn.options.map((o) => o.kind), pries = kinds.filter((k) => k === "pry").length;
           if (kinds.length < 3 || kinds.length > 4 || kinds.slice(0, 2).includes("pry") || pries > 1) thin.push(`${p.id}: ${kinds}`);
           for (const o of turn.options) if (o.kind === "topic" && NEEDS[o.topic.key] > talk.trust) told.push(`${p.id}: asks ${o.topic.key} at ${talk.trust}`);
-          const i = Math.max(0, pickKind(turn, "topic")), visit = turn.options[i].topic?.key === "visit";
+          const more = n % 4 < 2 ? pickKind(turn, "more") : -1, i = more >= 0 ? more : Math.max(0, pickKind(turn, "topic"));
+          about = turn.options[i].topic?.key ?? (more >= 0 ? about : null);
+          seen.more += more >= 0;
           turn = await after(talk, i);
-          if (talk.trust <= 1 && !visit) for (const s of secrets) if (named(s, turn.line)) told.push(`${p.id}: ${s}: ${turn.line}`);
+          // Why a visitor came may name their child: that topic is there only without routines.
+          if (talk.trust <= 1) { if (about !== "visit") read(turn.line, about); read(turn.after); }
         }
       }
     }
-    return { told, thin };
+    return { told, thin, seen };
   })();
 }
-test("a stranger tells nothing private", async () => { const { told } = await strangers(); assert.deepEqual(told.slice(0, 10), [], `${told.length}`); });
+test("a stranger tells nothing private", async () => {
+  const { told, seen } = await strangers();
+  assert.deepEqual(told.slice(0, 10), [], `${told.length}`);
+  for (const [what, n] of Object.entries(seen)) assert.ok(n > 100, `${what}: ${n}`);
+});
 test("a stranger always has something to talk about", async () => { const { thin } = await strangers(); assert.deepEqual(thin.slice(0, 10), [], `${thin.length}`); });
+
+test("below the third stage nobody names their partner, but for who walks beside them; a friend does", async () => {
+  const married = everybody.filter((p) => p.spouse !== null).slice(0, 300), c = city(T0);
+  let asked = 0, close = 0;
+  for (const p of married) {
+    const name = new RegExp(`(?<!\\p{L}|San )${who(p.spouse).first}(?!\\p{L}| \\p{Lu})`, "u");
+    for (const topic of topicsOf(p, c.ctx)) if (["film", "food"].includes(topic.key)) asked += saysOf(topic, "es").some((x) => name.test(x.text)); // from outside, everything
+    const friend = city(T0);
+    befriend(friend, p);
+    const talk = talkWith(p, friend);
+    let turn = talk.open();
+    while (turn.state === "open") { turn = await after(talk, pickKind(turn, "more") >= 0 ? pickKind(turn, "more") : Math.max(0, pickKind(turn, "topic"))); close += name.test(turn.line); }
+  }
+  assert.ok(asked > 50 && close > 50, `${asked} ${close}`);
+  // Beside them they are there to be seen.
+  let beside = 0;
+  for (const p of married) {
+    const c = city(T0), talk = talkWith(p, { ctx: { ...c.ctx, beside: { mate: p.spouse }, routines: { ...ROUTINES, stageAt: () => ({ from: 0, to: 9e9, inside: false, what: "near", key: "stroll", place: { kind: "home" } }) }, heard: new Map() } });
+    if (talk.open().line.includes(who(p.spouse).first)) beside++;
+  }
+  assert.ok(beside > 20, `${beside}`);
+});
+
+test("Kino still says sorry for their partner by name, and they still answer for them", () => {
+  const p = everybody.find((x) => x.spouse !== null && x.nerve !== "shy"), c = city(T0);
+  c.memory.note(p.spouse, "hit");
+  const turn = talkWith(p, c).open(), name = who(p.spouse).first;
+  assert.ok(turn.options.some((o) => o.kind === "sorry" && o.text.includes(name)), turn.options.map((o) => o.text).join(" | "));
+  const topic = topicsOf(p, c.ctx).find((x) => x.key === "spouse_by_kino");
+  assert.ok(topic && topic.c.trust === undefined);
+});
+
+test("ClaudIA is not told the partner's name nor what was said to a friend, until they trust him", async () => {
+  const p = everybody.find((x) => x.spouse !== null && x.nerve === "brave"), name = who(p.spouse).first;
+  const asked = async (past) => {
+    const c = city(T0), plugins = door(says(`Con ${name} vamos bien.`));
+    past(c);
+    const talk = createTalk({ who: p, ctx: c.ctx, plugins, lang: "es" });
+    talk.open();
+    const next = await talk.say("¿Qué tal todo?").reply;
+    return { prompt: plugins.calls[0].arg.prompt, line: next.line };
+  };
+  const other = (c) => { c.memory.note(p.id, "talked", null, "kino", { topics: ["story"], line: "Habló con Kino de su sueño." }); c.clock.ms += DAY; };
+  const stranger = await asked(() => {});
+  assert.ok(!stranger.line.includes(name), "a name she was not told");
+  // Talked with on one day before, and wary of him now: still not to be told what was said then.
+  assert.doesNotMatch((await asked((c) => { other(c); c.memory.note(p.id, "pried"); })).prompt, /OTRO DÍA/);
+  assert.match((await asked((c) => { befriend(c, p); other(c); })).prompt, /OTRO DÍA/);
+});
+
+test("a second bribe puts them on guard, whoever has drowned", () => {
+  const p = plainOne, stageWith = (bribes) => {
+    const c = city(T0);
+    befriend(c, p);
+    c.memory.note(p.id, "neighbour_drowned", "el lago", 109);
+    for (let k = 0; k < bribes; k++) c.memory.note(p.id, "bribed");
+    const talk = talkWith(p, c);
+    talk.open();
+    return talk.trust;
+  };
+  assert.deepEqual([stageWith(0), stageWith(2)], [3, 0]);
+});
 
 test("the first question too soon is evaded, the second ends it", async () => {
   let seen = 0;

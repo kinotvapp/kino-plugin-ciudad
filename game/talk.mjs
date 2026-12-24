@@ -65,17 +65,21 @@ const list = (items, and) => items.join(", ").replace(/, ([^,]*)$/, ` ${and} $1`
 
 // ---- Texts (see talk-data.mjs)
 
+// Whom they are married to is nobody's business below this stage. c.trust is not set outside a conversation: there all is said.
+const hidden = (c) => c.trust < TRUSTED && !!c.partner;
+const names = (c, v) => new RegExp(`(?<!\\p{L}|San )${c.partner.first}(?!\\p{L}| \\p{Lu})`, "u").test(v); // with a surname it is a neighbour
+
 /** A text in one language (i: 0 Spanish, 1 English), or null when something it needs is not known. */
 function fill(text, c, i) {
   let whole = true;
   const said = text.replace(/\[([^[\]/]*)\/([^[\]]*)\]/g, (_, usted, tu) => c.form === "tu" ? tu : usted).replace(/\{(?:(\w+):)?([^{}|]*)(?:\|([^{}]*))?\}/g, (_, whose, m, f, at, all) => {
     if (f !== undefined) {
       const sex = whose ? c.sex[whose] : c.who.sex;
-      if (!sex) whole = false;
+      if (!sex || (whose === "spouse" && hidden(c))) whole = false;
       return sex === "f" ? f : m;
     }
     const low = m[0].toLowerCase() + m.slice(1), raw = pick(c.s[low] ?? "", i), v = raw && fill(raw, c, i);
-    if (!v) whole = false;
+    if (!v || (hidden(c) && names(c, v))) whole = false;
     if (low === "hello" && /[,:;] $/.test(all.slice(0, at))) return v[0].toLowerCase() + v.slice(1); // the only one that is written with a capital
     return v && low !== m ? cap(v) : v;
   });
@@ -269,7 +273,7 @@ const WHEN = {
     const said = c.ctx.money?.sayHome(c.who), es = /tiene ((?:una|\d+) casas? arrendadas?): a (.+)$/.exec(said?.es), en = /rents (a home|\d+ homes) to (.+)$/.exec(said?.en);
     return es && en && !c.ctx.money.tenantsOf(c.who).some((p) => c.gone(p.id)) && { weight: 22, facts: [both(`Tiene ${es[1]}: a ${es[2]}`, `Rents out ${en[1]} to ${en[2]}`)], s: { let: both(es[1], en[1]), tenants: both(es[2].replace(/otras (\d+)$/, (_, n) => (n === "1" ? "una más" : `${n} más`)), en[2]) } };
   },
-  barrio: (c) => ({ weight: 20, facts: [both(`Vive ${c.s.in_barrio.es}`, `Lives ${c.s.in_barrio.en}`), c.ctx.here?.zone?.key === c.zone && c.ctx.here.zone.about?.es && c.ctx.here.zone.about].filter(Boolean), lines: (BARRIOS[c.zone] ?? BARRIOS[""]) }),
+  barrio: (c) => ({ weight: 20, facts: [both(`Vive ${c.s.in_barrio.es}`, `Lives ${c.s.in_barrio.en}`), c.ctx.here?.zone?.key === c.zone && c.ctx.here.zone.about?.es && c.ctx.here.zone.about].filter(Boolean), lines: [...(BARRIOS[c.zone] ?? BARRIOS[""]), ...BARRIOS.any] }),
   neighbour: (c) => {
     const [p, q] = neighboursOf(c).filter((x) => x.lives.key === c.zone), tells = p && tellable(c)(p) && gossiped(c) !== p; // next door, not only in the same streets
     if (!p || c.who.worry.es.includes(LONELY)) return null;
@@ -280,7 +284,8 @@ const WHEN = {
   hit: kinoDid("hit"), robbed: kinoDid("robbed"), fight: kinoDid("fight"), bumped: kinoDid("bumped", 60), saw_fight: kinoDid("saw_fight", 70), run_over: kinoDid("run_over"), stole_car: kinoDid("stole_car"), car: kinoDid("car"),
   saw_robbery: (c) => { const { by } = c.harm === "saw_robbery" ? c.recent("saw_robbery", 5) : {}, victim = by !== undefined && !c.gone(by) && c.person(by); return victim && { weight: 75, fresh: true, facts: [], s: { victim: short(victim) } }; },
   won: (c) => c.recent("beat_kino", 8, (by) => by === "kino") && { weight: 50, fresh: c.recent("beat_kino", 1, (by) => by === "kino"), facts: [] },
-  spouse_by_kino: (c) => c.mate && c.moods.some((m) => m.cause === "spouse" && m.by === "kino") && { weight: 90, fresh: true, facts: [] },
+  // He hurt them: whom it was about is no secret.
+  spouse_by_kino: (c) => c.mate && c.moods.some((m) => m.cause === "spouse" && m.by === "kino") && { weight: 90, fresh: true, facts: [], with: { trust: undefined } },
   spouse_hurt: (c) => { const m = c.mate && c.moods.find((x) => x.cause === "spouse" && x.by !== "kino"); return m && { weight: 85, fresh: true, facts: [], with: { spouseHit: m.blow } }; },
   fought: (c) => { const m = c.moods.find((x) => x.cause === "fight" && x.by !== "kino"), by = m && someone(c, m.by); return by && { weight: 85, fresh: true, facts: [], s: { by: short(by) } }; },
   loss: (c) => c.lost && c.partner && { weight: c.mourning ? 120 : 30, fresh: c.mourning, facts: [both(`Perdió a ${c.partner.first}`, `Lost ${c.partner.first}`)], s: { spouse: c.partner.first } },
@@ -344,7 +349,7 @@ function budgetOf(c) { // "Ya se me fue medio sueldo": already theirs
 const untilPay = (c) => { const n = c.ctx.money.payday(c.ms); return n === 1 ? both("mañana pagan", "pay day is tomorrow") : both(`faltan ${n} días para que paguen`, `it's ${n} days to pay day`); };
 
 // The lines of a list that may be said now, in one language, each with its text.
-const fitting = (lines, c, i, max = MAX_LINE) => lines.filter(([, , when]) => !when || when(c)).map((line) => ({ line, text: fill(line[i], c, i) })).filter(({ text }) => text && text.length <= max);
+const fitting = (lines, c, i, max = MAX_LINE) => lines.filter(([, , when]) => !when || when(c)).map((line) => ({ line, text: fill(line[i], line[2]?.beside ? { ...c, trust: undefined } : c, i) })).filter(({ text }) => text && text.length <= max);
 
 /** Every topic they have, also those of today. */
 function allTopics(c) {
@@ -354,10 +359,11 @@ function allTopics(c) {
     if (!it) continue;
     const own = { ...c, ...it.with, s: { ...c.s, ...it.s }, sex: { ...c.sex, ...it.sex } }, again = !!c.last && [...(c.last.today ? [] : c.last.topics), ...c.last.old].includes(key);
     const lines = again && data.again ? data.again.lines : it.lines ?? data.lines, asks = (again && data.again ? data.again.ask : data.ask).filter(([, , when]) => !when || when(own)).map(([es, en]) => [fill(es, own, 0), fill(en, own, 1)]).filter(([es, en]) => es && en);
-    if (!asks.length || [0, 1].some((i) => fitting(lines, own, i).length < WAYS)) continue;
+    const whole = { ...own, trust: undefined }; // whether it is a topic of theirs does not depend on how well they know him
+    if (!asks.length || [0, 1].some((i) => fitting(lines, whole, i).length < WAYS)) continue;
     const [es, en] = asks[Math.floor(roll(c.who.id, c.day, 220 + markOf(key) % 64) * asks.length)];
     const chance = roll(c.who.id, c.day, 300 + markOf(key) % 64), luck = it.fresh ? 0.8 + 0.4 * chance : 0.5 + chance, stale = again && !data.again;
-    const said = data.about.map((x, i) => fill(x, own, i));
+    const said = data.about.map((x, i) => fill(x, whole, i)); // for the memory, not said aloud
     out.push({ key, group: data.group, ask: both(es, en), facts: it.facts.map((f) => both(fill(f.es, own, 0) ?? f.es, fill(f.en, own, 1) ?? f.en)), weight: it.weight * luck * (stale ? 0.3 : 1), fresh: !!it.fresh, about: both(said[0], said[1]), c: own, lines, more: data.more ?? [], again, tone: it.tone ?? data.tone });
   }
   return out.sort((a, b) => b.weight - a.weight);
@@ -457,7 +463,7 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
   }
   // Something Kino may say, other than what he has said; one not shown yet if there is one.
   function kino(lines, own = c) {
-    const fits = fitting(lines, own, i, MAX_OPTION).map((x) => x.text).filter((text) => !spoken.some((x) => x.kino && x.text === text)), fresh = fits.filter((text) => !done.has(text)), from = fresh.length ? fresh : fits;
+    const fits = fitting(lines, { ...own, trust: undefined }, i, MAX_OPTION).map((x) => x.text).filter((text) => !spoken.some((x) => x.kino && x.text === text)), fresh = fits.filter((text) => !done.has(text)), from = fresh.length ? fresh : fits;
     const text = from[hash(hash(1, id, 250), count + opened % 997, 251) % from.length] ?? null;
     done.add(text);
     return text;
@@ -479,7 +485,7 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
   const moodNow = () => c.moods[0]?.kind ?? null;
   const temper = () => (closed ? sore : c.mourning ? "sad" : wary ? "wary" : c.low ? "sad" : c.feels >= 2 || c.trust === FRIEND ? "warm" : "any");
   // Who drowned also counts in feels, and may make them wary alone: that is no distrust of him, a friend in grief stays one.
-  const distrust = () => wary && (sore || c.harm || c.moods.some((m) => m.cause === "spouse" && m.by === "kino") || c.recent("pried", 4, (by) => by === "kino") || !c.recent("neighbour_drowned", 10));
+  const distrust = () => wary && (sore || c.harm || c.moods.some((m) => m.cause === "spouse" && m.by === "kino") || c.recent("pried", 4, (by) => by === "kino") || c.recent("bribed", 5, (by) => by === "kino")?.n > 1 || !c.recent("neighbour_drowned", 10));
   const stage = () => (closed || distrust() ? 0 : trustOf(who, { memory, ms: c.ms, answers: good }));
   const look = () => { c = caseOf(who, city); c.answered = count > 0; c.trust = stage(); };
 
@@ -640,12 +646,12 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
   async function ask({ text: said, kind, typed }, mine_) {
     let timer;
     try {
-      const facts = city.about?.(language, c.trust) ?? "", topic = thread?.topic.facts.map((f) => f[language]).join(". "), before = c.last && !c.last.today ? c.last.line : "", turns = spoken.slice(0, -1);
+      const facts = city.about?.(language, c.trust) ?? "", topic = thread?.topic.facts.map((f) => f[language]).join(". "), before = c.last && !c.last.today && c.trust >= TRUSTED ? c.last.line : "", turns = spoken.slice(0, -1);
       // To a question of her own ours is a way round it: that is no help to her.
       const idea = kind === "free" && !closed ? "" : mine_.line, question = promptOf({ who, facts, topic, before, turns, said, idea, lang: language, wears: city.wears, trust: c.trust });
       // She keeps to the subject where we have an answer as good as hers; to a question of her own a dodge is worse than an answer from the side.
       // What the player wrote is no news of the city: a name in it does not become true.
-      const known = [who.first, who.last, facts, topic, before, mine_.line, ...wordsOf(thread?.topic.c.s ?? c.s), ...turns.filter((x) => !x.typed).map((x) => x.text), typed ? "" : said].join(" ");
+      const known = [who.first, who.last, facts, topic, before, mine_.line, ...wordsOf(thread?.topic.c.s ?? c.s).filter((v) => !(hidden(c) && names(c, v))), ...turns.filter((x) => !x.typed).map((x) => x.text), typed ? "" : said].join(" ");
       const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("late")), PATIENCE); });
       const r = await Promise.race([plugins.call("claudia", "askJson", question), late]);
       return check(r?.json, { form: who.speech.form, lang: language, known, subject: idea && `${known} ${said}` });
@@ -700,23 +706,23 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
 
   // The first turn, whole and ours.
   function start() {
-      look();
-      opened = c.ms || 1;
-      ({ sore } = c); // as they are when it begins: it may pass while they talk
-      const no = (day) => roll(id, day, 270) * 100 < REFUSES || roll(id, day, 274) < 0.3;
-      denies = sore === "angry" && no(c.day) && !(c.since < c.day && no(c.day - 1)); // the whole day, and never two days running: they said "tomorrow"
-      closed = !!sore && (denies || !c.sorryToday);
-      wary = !closed && (!!sore || c.feels < 0 || c.moods.some((m) => m.cause === "spouse" && m.by === "kino"));
-      c.trust = stage();
-      const chatty = who.traits.some((x) => x.en === "talkative" || x.en === "fond of gossip"), quiet = who.nerve === "shy" || who.traits.some((x) => x.en === "quiet");
-      limit = closed ? (c.sorryToday ? 1 : AFRAID) : Math.min(TURNS[1], TURNS[0] + Math.floor(roll(id, c.day, 276) * 3) + (quiet ? 0 : 1) + (chatty ? 1 : 0) + (c.feels > 0 ? 1 : 0));
-      const line = first();
-      heard.set("begun", [...(heard.get("begun") ?? []), latest].slice(-BEGUN));
-      if (c.doing.way && OPEN.doing.some(([es]) => es === latest)) offered.set("errand", 0); // they have just said where they are going
-      // In mourning they talk only with who is close.
-      if (c.mourning && !closed && c.trust < TRUSTED) return { state: "over", line, after: null, options: [], mood: moodNow() };
-      const next = options(), over = few(next);
-      return { state: over ? "over" : "open", line, after: over ? nothingLeft() : null, options: over ? [] : next, mood: moodNow() };
+    look();
+    opened = c.ms || 1;
+    ({ sore } = c); // as they are when it begins: it may pass while they talk
+    const no = (day) => roll(id, day, 270) * 100 < REFUSES || roll(id, day, 274) < 0.3;
+    denies = sore === "angry" && no(c.day) && !(c.since < c.day && no(c.day - 1)); // the whole day, and never two days running: they said "tomorrow"
+    closed = !!sore && (denies || !c.sorryToday);
+    wary = !closed && (!!sore || c.feels < 0 || c.moods.some((m) => m.cause === "spouse" && m.by === "kino"));
+    c.trust = stage();
+    const chatty = who.traits.some((x) => x.en === "talkative" || x.en === "fond of gossip"), quiet = who.nerve === "shy" || who.traits.some((x) => x.en === "quiet");
+    limit = closed ? (c.sorryToday ? 1 : AFRAID) : Math.min(TURNS[1], TURNS[0] + Math.floor(roll(id, c.day, 276) * 3) + (quiet ? 0 : 1) + (chatty ? 1 : 0) + (c.feels > 0 ? 1 : 0));
+    const line = first();
+    heard.set("begun", [...(heard.get("begun") ?? []), latest].slice(-BEGUN));
+    if (c.doing.way && OPEN.doing.some(([es]) => es === latest)) offered.set("errand", 0); // they have just said where they are going
+    // In mourning they talk only with who is close.
+    if (c.mourning && !closed && c.trust < TRUSTED) return { state: "over", line, after: null, options: [], mood: moodNow() };
+    const next = options(), over = few(next);
+    return { state: over ? "over" : "open", line, after: over ? nothingLeft() : null, options: over ? [] : next, mood: moodNow() };
   }
   // open() after prepare(): hers when she has it in GREET ms, else ours, and that alone does not give her up.
   function greet(g) {
