@@ -60,7 +60,7 @@ function chase(seed, who) {
   const find = (who) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === who) return citizens.at(i); return null; };
   const officers = () => [id, mate].map((o, i) => ({ id: o, x: find(o)?.x ?? k.x, y: find(o)?.y ?? k.y, partner: i ? id : mate }));
   const police = createPolice({ officers, citizens, see, seed, money: { wallet: { balance: 0, has: () => false }, giveBack: () => [] }, station: { x: 0, y: 0 }, tell: () => {} });
-  police.report({ what: "blow", p: { id: -2, x: k.x, y: k.y } });
+  police.report({ what: "robbed", p: { id: -2, x: k.x, y: k.y } }); // seen, so the chase starts at once (a fight would have to go on)
   if (police.state !== "chase") return null;
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 });
   let dir = -1, next = 0;
