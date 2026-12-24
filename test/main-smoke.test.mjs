@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { HABIT, POSE } from "../game/citizens.mjs";
 import { dyeOf } from "../game/clothes.mjs";
-import { boxSolid, isSolidCell, withRects } from "../game/collide.mjs";
+import { boxSolid, isSolidCell, moveBox, withRects } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { KINO_SIZE } from "../game/camera.mjs";
 import { BODY } from "../game/stance.mjs";
@@ -2373,7 +2373,7 @@ test("the cars and bikes in the lots between buildings are real ones: the button
   store.clear();
   ({ city, health, stick, clock, memory, card } = await open());
   ({ me, citizens, grid, dip } = city);
-  const { standing, taking, driving } = city, objects = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []);
+  const { standing, taking, driving, footGrid } = city, objects = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []);
   const lots = objects.filter((o) => o.type === "car" || o.type === "moto"), real = [], none = [];
   // Beside it, on a side where he can stand.
   const beside = (t) => [1, -1].map((s) => ({ x: t.x + s * (t.vehicle.width / 2 + 7), y: t.y })).find((p) => !boxSolid(grid, { x: p.x - me.w / 2, y: p.y - me.h / 2, w: me.w, h: me.h }));
@@ -2403,5 +2403,23 @@ test("the cars and bikes in the lots between buildings are real ones: the button
   hold(0, s);
   assert.ok(until(() => city.isLane(Math.floor(driving.x / 32), Math.floor(driving.y / 32)), 400), `stuck at ${driving.x},${driving.y}`);
   hold(0, 0);
+  driving.leave();
+  // Each of them, one at a time: whoever is offered its wheel gets in, and it is back the next day.
+  let day = 100;
+  const back = (q) => { for (let k = 0; k < 2; k++) standing.tidy(() => false, day++, 500); return standing.list.includes(q); }, gone = [], stuck = [], entered = [];
+  back(t);
+  for (const q of real) { if (!standing.list.includes(q)) { gone.push(`${q.x},${q.y}`); continue; }
+    const at = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([i, j]) => ({ x: q.x + i * (q.vehicle.width / 2 + 7), y: q.y + j * (q.vehicle.length / 2 + 7) }))
+      .find((p) => { if (boxSolid(footGrid, { x: p.x - me.w / 2, y: p.y - me.h / 2, w: me.w, h: me.h })) return false; put(p.x, p.y); taking.update(16, true, 0); return taking.can === q; });
+    if (at) {
+      taking.press();
+      for (let k = 0; k < 400 && !driving.on; k++) { taking.update(16, true, 0); moveBox(me, taking.dx, taking.dy, footGrid); }
+      if (driving.on) { entered.push(q); driving.leave(); } else { stuck.push(`${q.x},${q.y}`); taking.stop(); }
+    }
+    standing.take(q);
+    if (!back(q)) gone.push(`${q.x},${q.y}`);
+  }
+  console.log(`lots: ${entered.length} of ${city.parked.lots.length} entered, ${city.parked.lots.length - gone.length} back`);
+  assert.deepEqual([stuck, gone], [[], []]);
   store.clear();
 });
