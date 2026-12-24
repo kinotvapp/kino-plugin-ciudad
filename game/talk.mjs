@@ -52,7 +52,7 @@ const GRIEF = new Set(["loss", "children", "grown", "grand", "family", "pet"]); 
 const EVERYDAY = new Set(["errand", "hunger", "cheer", "payday"]); // of now, and yet no news
 const REFUSES = 35; // % of the angry who do not want to talk at all
 // How a question too soon is put off, by what it asks about; "small" for the rest.
-const EVADED = Object.fromEntries(Object.entries({ heart: "trait story worry wish", kin: "spouse alone children grown grand family", home: "home", money: "money low oddjobs", work: "job study seeking retired homemaker" }).flatMap(([what, keys]) => keys.split(" ").map((key) => [key, what])));
+const EVADED = Object.fromEntries(Object.entries({ heart: "story worry wish", kin: "spouse alone children grown grand family", home: "home", money: "money low oddjobs", work: "job study seeking retired homemaker" }).flatMap(([what, keys]) => keys.split(" ").map((key) => [key, what])));
 
 const both = (es, en) => ({ es, en });
 const cap = (s) => s.replace(/^[¿¡«]*\p{L}/u, (ch) => ch.toUpperCase());
@@ -446,7 +446,7 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
   let c = null, opened = 0, count = 0, limit = 0, closed = false, sore = null, denies = false, wary = false, thread = null, down = !plugins?.call, asked = 0, answer = null, latest = null; // latest: what was chosen last, as it is written
   // What was said; the topics of this conversation, with what they are called; the turn each was last offered; what has had its turn.
   const spoken = [], today = new Map(), offered = new Map(), done = new Set();
-  let good = 0, evaded = 0, greeting = null; // good: answers of this conversation; evaded: questions too soon; greeting: prepare()'s, until open()
+  let good = 0, evaded = 0, evadedAt = -1, greeting = null; // good: answers of this conversation; evaded: questions too soon, and the turn of the last; greeting: prepare()'s, until open()
 
   // Their own order of the lines, those the player heard lately last. fixed: always the same.
   function choose(lines, own = c, fixed = false) {
@@ -484,9 +484,8 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
 
   const moodNow = () => c.moods[0]?.kind ?? null;
   const temper = () => (closed ? sore : c.mourning ? "sad" : wary ? "wary" : c.low ? "sad" : c.feels >= 2 || c.trust === FRIEND ? "warm" : "any");
-  // Who drowned also counts in feels, and may make them wary alone: that is no distrust of him, a friend in grief stays one.
-  const distrust = () => wary && (sore || c.harm || c.moods.some((m) => m.cause === "spouse" && m.by === "kino") || c.recent("pried", 4, (by) => by === "kino") || c.recent("bribed", 5, (by) => by === "kino")?.n > 1 || !c.recent("neighbour_drowned", 10));
-  const stage = () => (closed || distrust() ? 0 : trustOf(who, { memory, ms: c.ms, answers: good }));
+  const pried = () => c.recent("pried", 2, (by) => by === "kino");
+  const stage = () => (closed || wary ? 0 : trustOf(who, { memory, ms: c.ms, answers: good }));
   const look = () => { c = caseOf(who, city); c.answered = count > 0; c.trust = stage(); };
 
   // What comes next, when it is near: { kind, own, only: true when it can wait } or null. Only what does not wait cuts a conversation, and never
@@ -546,11 +545,12 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
         out.push({ kind, text, topic });
       }
     };
-    const may = (x) => NEEDS[x.key] <= c.trust || (x.key === "job" && c.doing.what === "work" && c.doing.way === false) || (c.mourning && c.trust >= TRUSTED && GRIEF.has(x.key));
+    // With no line left that they can say (a film called as their partner) it is not offered: the box would close without a word.
+    const may = (x) => (NEEDS[x.key] <= c.trust || (x.key === "job" && c.doing.what === "work" && c.doing.way === false) || (c.mourning && c.trust >= TRUSTED && GRIEF.has(x.key))) && [0, 1].every((i) => fitting(x.lines, x.c, i).length);
     const free = rest.filter(may);
     fillUp(free, "topic", room - 1);
     // Third, and only after two others: a question one stage too soon.
-    if (out.length === room - 1 && !wary && !c.mourning && evaded < 2) fillUp(rest.filter((x) => PRIVATE.has(x.key) && NEEDS[x.key] === c.trust + 1 && !may(x)), "pry", room);
+    if (out.length === room - 1 && !wary && !c.mourning && evaded < 2 && evadedAt !== count) fillUp(rest.filter((x) => PRIVATE.has(x.key) && NEEDS[x.key] === c.trust + 1 && !may(x)), "pry", room);
     fillUp(free, "topic", room);
     for (const o of out) if (o.topic) offered.set(o.topic.key, count);
     if (out.length) add({ kind: "bye", text: kino(KINO_BYE) ?? fill(KINO_BYE[0][i], c, i) });
@@ -571,7 +571,7 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
       return sore === "scared" ? lines("scared") : begin(OPEN[`angry_${c.harm}`] ?? OPEN.angry_fight, OPEN.angry);
     }
     if (c.mourning) return lines(c.trust < TRUSTED ? "private" : "mourning");
-    if (wary) return lines(!c.harm && c.recent("pried", 4, (by) => by === "kino") ? "pried" : "wary");
+    if (wary) return lines(!c.harm && pried() ? "pried" : "wary");
     if (c.low) return begin(c.brawled ? OPEN.brawl : [], OPEN.sad);
     if (c.birthday) return lines("birthday");
     if (c.last?.today) return lines("today");
@@ -608,6 +608,7 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
       line = season(choose(m.lines, topic.c, m.fixed), topic.tone, true);
     } else if (o.kind === "pry") {
       thread = null;
+      evadedAt = count;
       if (++evaded < 2) line = choose(EVADE[EVADED[o.topic.key] ?? "small"]);
       else { line = choose(PRIED); over = gone = true; memory?.note(id, "pried"); }
     } else if (o.kind === "why" || o.kind === "calm") {
@@ -712,7 +713,8 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
     const no = (day) => roll(id, day, 270) * 100 < REFUSES || roll(id, day, 274) < 0.3;
     denies = sore === "angry" && no(c.day) && !(c.since < c.day && no(c.day - 1)); // the whole day, and never two days running: they said "tomorrow"
     closed = !!sore && (denies || !c.sorryToday);
-    wary = !closed && (!!sore || c.feels < 0 || c.moods.some((m) => m.cause === "spouse" && m.by === "kino"));
+    // Who drowned also counts in feels: alone it is no distrust of him, a friend in grief stays one.
+    wary = !closed && !!(sore || pried() || c.moods.some((m) => m.cause === "spouse" && m.by === "kino") || (c.feels < 0 && (c.harm || c.recent("bribed", 5, (by) => by === "kino")?.n > 1 || !c.recent("neighbour_drowned", 10))));
     c.trust = stage();
     const chatty = who.traits.some((x) => x.en === "talkative" || x.en === "fond of gossip"), quiet = who.nerve === "shy" || who.traits.some((x) => x.en === "quiet");
     limit = closed ? (c.sorryToday ? 1 : AFRAID) : Math.min(TURNS[1], TURNS[0] + Math.floor(roll(id, c.day, 276) * 3) + (quiet ? 0 : 1) + (chatty ? 1 : 0) + (c.feels > 0 ? 1 : 0));
@@ -742,7 +744,7 @@ export function createTalk({ who, ctx, plugins = null, memory = ctx.memory, lang
       if (opened) return;
       const first = start(), g = greeting = { hello, first };
       spoken.push({ kino: true, text: hello });
-      if (down || closed || first.state === "over") return;
+      if (down || sore || c.mourning || first.state === "over") return; // our own line: hers would not know how things stand
       g.hers = ask({ kind: "hello", text: hello }, first);
       g.hers.then((hers) => { g.answered = hers; });
     },

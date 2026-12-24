@@ -588,7 +588,7 @@ export const EVADE = {
 export const PRIED = [ // the second time: they go
   ["Bueno, ya son muchas preguntas. Me voy.", "Right, that's a lot of questions. I'm off."],
   ["No, Kino. Así no. Chao.", "No, Kino. Not like this. Bye."],
-  ["Yo a [usted/ti] casi no [lo/te] conozco. Hasta luego.", "I hardly know you. Goodbye.", NEW],
+  ["Yo a [usted/ti] casi no [lo/te] conozco. Hasta luego.", "I hardly know you. Goodbye.", (c) => c.trust < 1],
   ["Eso ya es meterse mucho. Que [esté/estés] bien.", "Now you're prying. Take care."],
   ["¿Otra vez con lo mismo? Mejor me voy.", "That again? I'd better go."],
   ["Hay cosas que no se preguntan, Kino. Hablamos otro día.", "There are things you don't ask, Kino. We'll talk another day."],
@@ -747,7 +747,7 @@ export const TOPICS = {
   family: {
     group: "kin", about: ["de su familia", "{his|her} family"],
     ask: [["¿Y [su/tu] familia?", "And your family?"]],
-    lines: [["{Kin}.", "{Kin}."], ["Pues {kin}. La familia es así.", "Well, {kin}. That's family for you."], ["{Kin}. ¿[Usted tiene/Tú tienes] familia, o [viene/vienes] de fábrica?", "{Kin}. Have you got a family, or did you come from a factory?"], ["{Kin}. Uno no la escoge, pero yo repetiría.", "{Kin}. You don't choose them, but I'd pick mine again."]],
+    lines: [["{Kin}.", "{Kin}."], ["Pues {kin}. La familia es así.", "Well, {kin}. That's family for you."], ["{Kin}. ¿Y la [suya/tuya]?", "{Kin}. And yours?"], ["{Kin}. Uno no la escoge, pero yo repetiría.", "{Kin}. You don't choose them, but I'd pick mine again."]],
     more: [{ ask: [["Yo a mi familia la extraño.", "I miss my family."]], lines: [["Entonces [llámela/llámala] hoy. No [espere/esperes] a que sea domingo.", "Then call them today. Don't wait until Sunday."], ["Eso se quita con una visita y un almuerzo largo.", "That's cured with a visit and a long lunch."], ["Se entiende. Aquí por lo menos [tiene/tienes] vecinos.", "I understand. At least you've got neighbours here."]] }],
   },
   pet: {
@@ -1056,7 +1056,7 @@ export const TOPICS = {
       ["Depende de la cuadra. El mismo tinto: {cheap} en San Cristóbal y {dear} en Chicó.", "It depends on the street. The same coffee: {cheap} in San Cristóbal and {dear} in Chicó."],
       ["Lo más caro, en Chicó. Lo más barato, en San Cristóbal. Y uno en la mitad, haciendo cuentas.", "Dearest in Chicó, cheapest in San Cristóbal. And you in the middle, doing sums."],
       ["En Chicó hasta mirar la carta da susto. En el Centro se almuerza por {cheapLunch}.", "In Chicó even the menu gives you a fright. In the Centro you can have lunch for {cheapLunch}."],
-      ["Sube todo, menos yo. Un almuerzo en Chapinero ya va en {dearLunch}.", "Everything goes up except me. Lunch in Chapinero is {dearLunch} already."]],
+      ["Sube todo, menos yo. Y en Chicó más que en ninguna parte: un tinto ya va en {dear}.", "Everything goes up except me. In Chicó more than anywhere: a coffee is {dear} already."]],
     more: [{ ask: [["¿Y dónde rinde más?", "Where does it go furthest?"]], lines: [["En San Cristóbal y en Restrepo. Y donde lo conozcan a uno, mejor.", "In San Cristóbal and Restrepo. And best of all, where they know you."], ["En la plaza de mercado, al final: ya nadie quiere cargar nada de vuelta.", "At the market, late: by then nobody wants to carry anything back."], ["Donde pregunten por la familia antes de cobrar.", "Wherever they ask after your family before they charge you."]] }],
   },
 
@@ -1108,7 +1108,7 @@ export const TOPICS = {
     group: "taste", about: ["de animales", "animals"],
     ask: [["¿Cuál es [su/tu] animal favorito?", "What's your favourite animal?"]],
     lines: [["{Animals}. No me [pregunte/preguntes] por qué: {animals:los|las} veo y me río.", "{Animals}. Don't ask me why: I see them and I smile."], ["{Animals}. Tienen mejor genio que mucha gente.", "{Animals}. They're better tempered than a lot of people."], ["Me encantan {animals}. Una vez vi un documental y lloré.", "I love {animals}. I once saw a documentary about them and cried."],
-      ["{Animals}. En otra vida fui uno, seguro.", "{Animals}. I was one in another life, for sure."],
+      ["{Animals}. En otra vida fui {animals:uno|una}, seguro.", "{Animals}. I was one in another life, for sure."],
       ["{Animals}. No piden plata prestada, y eso se agradece.", "{Animals}. They never ask to borrow money, and that's a blessing."],
       ["{Animals}, desde siempre. Los otros que no se ofendan.", "{Animals}, always have been. No offence to the others."],
       ["Fácil: {animals}. Me quedo mirándo{animals:los|las} y se me olvida todo.", "Easy: {animals}. I stand there watching them and forget everything."],
@@ -1118,7 +1118,7 @@ export const TOPICS = {
   colour: {
     group: "taste", about: ["de colores", "colours"],
     ask: [["¿Cuál es [su/tu] color favorito?", "What's your favourite colour?"]],
-    lines: [["{Colour}. Desde chiquit{o|a}, y no pienso cambiar.", "{Colour}. Ever since I was little, and I'm not changing."], ["{Colour}. Dicen que me queda bien, y yo no discuto.", "{Colour}. They say it suits me, and I don't argue."], ["{Colour}. ¿Y [usted/tú] siempre [anda/andas] de gris?", "{Colour}. And do you always wear grey?"],
+    lines: [["{Colour}. Desde chiquit{o|a}, y no pienso cambiar.", "{Colour}. Ever since I was little, and I'm not changing."], ["{Colour}. Dicen que me queda bien, y yo no discuto.", "{Colour}. They say it suits me, and I don't argue."], ["{Colour}. ¿No se me nota?", "{Colour}. Can't you tell?"],
       ["{Colour}. Si por mí fuera, pintaba la cuadra entera.", "{Colour}. If it were up to me, I'd paint the whole street."],
       ["{Colour}. Me pone de buen genio, no sé por qué.", "{Colour}. It puts me in a good mood, I don't know why."],
       ["Depende del día, pero casi siempre {colour}.", "It depends on the day, but nearly always {colour}."],

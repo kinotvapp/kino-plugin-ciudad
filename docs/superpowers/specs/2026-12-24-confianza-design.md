@@ -28,7 +28,7 @@ A stage follows from what `memory.mjs` already keeps (`talked`.n: on how many ga
 | Trusted | partner, children, family, home, money, gossip | 3rd day | 2nd day | 4th day |
 | Friend | their story, what worries them, their dream, whom they lost, their fights | 5th day | 4th day | 7th day |
 
-- Open: talkative, fond of gossip. Reserved: shy, quiet, wary, serious. Both at once: usual.
+- Open: talkative, fond of gossip. Reserved: quiet, wary, serious (not the shy of a fight, who are half the city). Both at once: usual.
 - A game day is 24 minutes. The days need not be in a row.
 - While they are angry with Kino, afraid of him or hold something against him (`feels` < 0) they answer as a stranger at most. It comes back when that passes.
 - The angry and the scared, and the missions' written conversations, stay as they are.
@@ -67,3 +67,9 @@ Asked by the owner the same day: the button to talk takes long to appear; it sho
 
 - Every new text in Spanish (usted and tú) and English, within `MAX_LINE`, checked by the tests that read every line.
 - Tests: what each stage may say, for everybody in the city; the days for the three kinds; prying twice; a friend after 130 others and after a month; the card; the facts for ClaudIA.
+
+## Before ClaudIA is connected to the conversations
+
+- She is not today: `talking.mjs` passes no `plugins` and the manifest allows only `discover`, by the decision of 2026-12-22 that she chooses among true lines and does not write.
+- Then somebody who holds something against Kino needs a rule of their own instead of the stranger's.
+- And the requests by tap need a limit.

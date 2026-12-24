@@ -1629,7 +1629,7 @@ test("the street he comes into is named on screen, but not while a panel needs t
 
 test("the errand, from don Carlos to the pay: there at once if the page opens in front of him, kept halfway, paid once", async () => {
   const { search } = location, saved = () => JSON.parse(store.get("ciudad.story") ?? "null");
-  const at = async (c, r) => { location.search = `?autostart&at=${c},${r}`; ({ city, health, stick, clock, card } = await open()); ({ me, citizens } = city); hold(0, 0); };
+  const at = async (c, r) => { location.search = `?autostart&at=${c},${r}`; ({ city, health, stick, clock, memory, card } = await open()); ({ me, citizens } = city); hold(0, 0); };
   const find = (id) => people().find((p) => p.id === id);
   // Beside them, their card, its button.
   const talk = (p) => {
@@ -1663,6 +1663,7 @@ test("the errand, from don Carlos to the pay: there at once if the page opens in
   talk(carlos);
   await through();
   assert.deepEqual([saved().mission, saved().step], ["mandado", 0]);
+  assert.ok(memory.of(2416).some((e) => e.what === "talked"), "not known the next day");
   written.length = 0;
   step(30);
   assert.ok(written.some((w) => /^(Lleve el|Take the)/.test(w)), "the goal is not on the screen");
@@ -2451,6 +2452,7 @@ test("the cars and bikes in the lots between buildings are real ones: the button
     if (!back(q)) gone.push(`${q.x},${q.y}`);
   }
   console.log(`lots: ${entered.length} of ${city.parked.lots.length} entered, ${city.parked.lots.length - gone.length} back`);
+  assert.ok(entered.length >= 60, `${entered.length} entered`);
   assert.deepEqual([stuck, gone], [[], []]);
   store.clear();
 });

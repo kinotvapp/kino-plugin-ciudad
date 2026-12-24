@@ -1100,7 +1100,7 @@ test("run over by Kino, their vehicle dented or taken: they begin with it, say w
 // A line of a list as this person says it, to compare: without {hello}, which depends on the hour.
 const saidBy = (list, p) => list.map(([es]) => es.replace(/\[([^\]/]*)\/([^\]]*)\]/g, p.speech.form === "tu" ? "$2" : "$1"));
 const oneOfThese = (list, p, text) => saidBy(list, p).some((raw) => new RegExp(`^${raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\\\{[hH]ello\\\}/g, "[Bb]uen[^.,!?]+")}$`).test(text));
-const evasionOf = (key) => T.EVADE[Object.entries({ heart: "trait story worry wish", kin: "spouse alone children grown grand family", home: "home", money: "money low oddjobs", work: "job study seeking retired homemaker" }).find(([, keys]) => keys.split(" ").includes(key))?.[0] ?? "small"];
+const evasionOf = (key) => T.EVADE[Object.entries({ heart: "story worry wish", kin: "spouse alone children grown grand family", home: "home", money: "money low oddjobs", work: "job study seeking retired homemaker" }).find(([, keys]) => keys.split(" ").includes(key))?.[0] ?? "small"];
 const word = (text) => new RegExp(`(?<!\\p{L})${text}(?!\\p{L})`, "u");
 
 let walked;
@@ -1443,5 +1443,115 @@ test("the greeting: ClaudIA thinks while the button is pressed, and nobody waits
     give(says(HERS));
     await wait();
     assert.deepEqual([gone.turn, gone.open(), city_.memory.of(plainOne.id)], [over, over, []]);
+  }
+});
+
+// Pried one day, by somebody talked with before: `days` ago and how many.
+async function priedAfter(days) {
+  let seen = 0;
+  for (const p of everybody.filter((_, n) => n % 9 === 0)) {
+    const c = city(T0);
+    for (let d = days; d > 0; d--) { c.clock.ms = T0 - d * DAY; c.memory.note(p.id, "talked"); }
+    c.clock.ms = T0;
+    const was = talkWith(p, c);
+    was.open();
+    const trust = was.trust;
+    was.leave();
+    if (!(await pry(p, c))) continue;
+    seen++;
+    c.clock.ms += 2 * HOUR;
+    const soon = talkWith(p, c), turn = soon.open();
+    assert.ok(oneOfThese(T.OPEN.pried, p, turn.line), `${p.id}: ${turn.line}`);
+    assert.deepEqual([soon.trust, pickKind(turn, "pry")], [0, -1], `${p.id}`);
+    soon.leave();
+    c.clock.ms += 3 * DAY;
+    const later = talkWith(p, c), then = later.open();
+    assert.ok(!oneOfThese(T.OPEN.pried, p, then.line), then.line);
+    assert.ok(later.trust >= trust, `${p.id}: ${later.trust} of ${trust}`);
+  }
+  return seen;
+}
+test("prying is remembered by whoever he talked with the day before, and by a trusted one", async () => {
+  for (const days of [1, 3]) assert.ok((await priedAfter(days)) > 50, `${days}`);
+});
+
+test("a topic with no line that fits is not offered", async () => {
+  let ran = 0, friends = 0;
+  for (const p of everybody.filter((x) => x.spouse !== null).slice(0, 80)) {
+    const films = { wants: () => ({ title: `La historia de ${who(p.spouse).first}`, director: null, genres: [] }) };
+    const c = city(T0, { films });
+    assert.ok(topicsOf(p, c.ctx).some((x) => x.key === "film"));
+    for (let d = 0; d < 5; d++) { c.clock.ms = T0 + d * HOUR; c.ctx.heard.clear(); const turn = talkWith(p, c).open(); ran++; assert.ok(!turn.options.some((o) => o.topic?.key === "film"), `${p.id}`); }
+    const friend = city(T0, { films });
+    befriend(friend, p);
+    friends += talkWith(p, friend).open().options.some((o) => o.topic?.key === "film");
+  }
+  assert.ok(ran > 300 && friends > 0, `${ran} ${friends}`);
+});
+
+test("who has been in another life an animal that is a she was one of them", () => {
+  const c = city(T0), seen = { m: 0, f: 0 };
+  for (const p of everybody.slice(0, 600)) for (const { text } of saysOf(topicsOf(p, c.ctx).find((x) => x.key === "animal") ?? { c: {}, lines: [], more: [] }, "es")) {
+    if (!/En otra vida/.test(text)) continue;
+    const f = /^Las /.test(text);
+    seen[f ? "f" : "m"]++;
+    assert.ok(text.includes(f ? "fui una," : "fui uno,"), text);
+  }
+  assert.ok(seen.m && seen.f, JSON.stringify(seen));
+});
+
+test("a friend whose neighbour drowned is not on guard; with a reason of Kino's own they are", async () => {
+  for (const p of everybody.filter((_, n) => n % 37 === 0)) {
+    const ends = async (past) => {
+      const c = city(T0);
+      befriend(c, p);
+      c.memory.note(p.id, "neighbour_drowned", "el lago", 109);
+      past?.(c);
+      assert.ok(c.memory.feels(p.id) < 0);
+      const talk = talkWith(p, c), turn = talk.open(), line = turn.line, trust = talk.trust;
+      return { trust, line, bye: (await after(talk, turn.options.length - 1)).line };
+    };
+    const friend = await ends();
+    assert.equal(friend.trust, 3);
+    assert.ok(!oneOfThese(T.OPEN.wary, p, friend.line) && !oneOfThese(T.BYE.wary, p, friend.bye), `${friend.line} / ${friend.bye}`);
+    const bumped = await ends((c) => { PASTS.bumped(c.memory, p); PASTS.bumped(c.memory, p); });
+    assert.equal(bumped.trust, 0);
+    assert.ok(oneOfThese(T.OPEN.wary, p, bumped.line) && oneOfThese(T.BYE.wary, p, bumped.bye), `${bumped.line} / ${bumped.bye}`);
+  }
+});
+
+test("only a stranger says they hardly know him as they go", () => {
+  const [, , when] = T.PRIED.find(([es]) => es.startsWith("Yo a ["));
+  assert.deepEqual([0, 1, 2].map((trust) => when({ trust })), [true, false, false]);
+});
+
+test("after an evasion the next turn asks nothing too soon, the one after may", async () => {
+  let again = 0;
+  for (const p of everybody.filter((_, n) => n % 9 === 0)) {
+    const talk = talkWith(p, city(T0));
+    let turn = talk.open();
+    if (pickKind(turn, "pry") < 0) continue;
+    turn = await after(talk, pickKind(turn, "pry"));
+    assert.equal(pickKind(turn, "pry"), -1, `${p.id}`);
+    if (turn.state !== "open") continue;
+    turn = await after(talk, Math.max(0, pickKind(turn, "topic")));
+    again += pickKind(turn, "pry") >= 0;
+  }
+  assert.ok(again > 50, `${again}`);
+});
+
+test("ClaudIA is not asked for the first line of who is in mourning or sore with him, also after an apology", () => {
+  const widow = everybody.find((p) => p.spouse !== null);
+  const grief = city(T0, { gone: [widow.spouse] });
+  befriend(grief, widow);
+  PASTS.widowed(grief.memory, widow);
+  const sorry = city(T0);
+  PASTS.hit(sorry.memory, shyOne);
+  sorry.memory.note(shyOne.id, "apologised");
+  for (const [c, p] of [[grief, widow], [sorry, shyOne]]) {
+    const plugins = door(says("Hola.")), talk = createTalk({ who: p, ctx: c.ctx, plugins, lang: "es" });
+    talk.prepare("Hola");
+    assert.equal(talk.open().state, "open", `${p.id}`);
+    assert.equal(plugins.calls.length, 0, `${p.id}`);
   }
 });

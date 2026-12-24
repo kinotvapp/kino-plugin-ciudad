@@ -11,6 +11,7 @@ const setup = () => { const clock = { ms: 100 * DAY }; return { clock, memory: c
 test("every topic has its stage, and no other", () => {
   assert.deepEqual(Object.keys(NEEDS).sort(), Object.keys(TOPICS).sort());
   for (const key of PRIVATE) assert.ok(NEEDS[key] > 0, key);
+  assert.deepEqual([NEEDS.trait, PRIVATE.has("trait")], [1, false]); // wanting to know them better is a kind thing to say
   assert.deepEqual([STRANGER, KNOWN, TRUSTED, FRIEND], [0, 1, 2, 3]);
 });
 
@@ -18,8 +19,8 @@ test("who opens soon and who does not", () => {
   assert.equal(reserveOf(person(["talkative"])), "open");
   assert.equal(reserveOf(person(["fond of gossip"])), "open");
   for (const trait of ["quiet", "wary", "serious"]) assert.equal(reserveOf(person([trait])), "reserved", trait);
-  assert.equal(reserveOf(person([], "shy")), "reserved");
-  assert.equal(reserveOf(person(["talkative"], "shy")), "usual");
+  assert.equal(reserveOf(person([], "shy")), "usual"); // the shy of a fight, who are half the city
+  assert.equal(reserveOf(person(["talkative"], "shy")), "open");
   assert.equal(reserveOf(person()), "usual");
 });
 

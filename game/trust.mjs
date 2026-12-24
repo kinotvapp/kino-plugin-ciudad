@@ -3,10 +3,11 @@ import { DAY } from "./memory.mjs";
 
 export const STRANGER = 0, KNOWN = 1, TRUSTED = 2, FRIEND = 3;
 
+// Not the shy of a fight (nerve), who are half the city.
 const OPEN = ["talkative", "fond of gossip"], CLOSED = ["quiet", "wary", "serious"];
 export function reserveOf(who) {
   const has = (list) => !!who.traits?.some((t) => list.includes(t.en));
-  const open = has(OPEN), reserved = who.nerve === "shy" || has(CLOSED);
+  const open = has(OPEN), reserved = has(CLOSED);
   return open === reserved ? "usual" : open ? "open" : "reserved";
 }
 
@@ -30,4 +31,4 @@ export const NEEDS = Object.fromEntries([
   "story worry wish fought loss",
 ].flatMap((keys, stage) => keys.split(" ").map((key) => [key, stage])));
 
-export const PRIVATE = new Set("like trait pet nopet job study seeking retired homemaker neighbour hobby birthday spouse alone children grown grand family home low money oddjobs story worry wish".split(" "));
+export const PRIVATE = new Set("like pet nopet job study seeking retired homemaker neighbour hobby birthday spouse alone children grown grand family home low money oddjobs story worry wish".split(" "));
