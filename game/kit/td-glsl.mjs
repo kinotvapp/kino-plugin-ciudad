@@ -42,6 +42,7 @@ vec3 light(vec3 n, float sunlit, float open, vec3 lamps) {
   // the last: what the sunlit street gives back to what stands
   return uSky * open * (0.74 + 0.26 * n.z) + uSun * (d * sunlit + 0.12 * (1.0 - n.z)) + lamps;
 }
+vec3 soften(vec3 l) { return l / (1.0 + 0.35 * max(l.r, max(l.g, l.b))); } // or lamps together burn the ground white
 vec3 graded(vec3 c) { return mix(c, 1.0 - 0.25 * exp(-4.0 * (c - 0.75)), step(0.75, c)); }
 `;
 
@@ -90,11 +91,13 @@ uniform P vec3 uEye;
 uniform P vec2 uPx; // 6 pixels of the canvas
 uniform float uTime, uLit;
 // the lamps' light comes from where their map brightens
-vec3 lampsOn(vec3 n, vec2 at, float z) {
+vec3 lampsOn(vec3 n, vec2 at, float z, out vec3 glow) { // glow: unsoftened, for the air round a bulb
   vec4 l = texture2D(uLamps, at); float c = dot(l.rgb, LUM);
   vec2 to = vec2(dot(texture2D(uLamps, at + vec2(uPx.x, 0.0)).rgb, LUM) - c, c - dot(texture2D(uLamps, at + vec2(0.0, uPx.y)).rgb, LUM));
   float k = clamp(1.0 + 9.0 * dot(n.xy, to) / (c + 0.04), 0.35, 1.9), up = smoothstep(24.0, 56.0, z);
-  return 2.0 * l.rgb * k * mix(1.0, clamp(l.a / (c + 0.004), 0.0, 1.0), up);
+  k *= mix(1.0, clamp(l.a / (c + 0.004), 0.0, 1.0), up);
+  glow = 2.0 * l.rgb * k;
+  return soften(2.0 * l.rgb) * k;
 }
 float over(float h, float t) { return smoothstep(t, t + ${5 / HIGH}, h); }
 void main() {
@@ -129,8 +132,8 @@ ${disc(8, 0, (at) => `    cover += over(softAt(g + ${at} * 3.0).a, t);`)}
   float sunlit = 1.0 - uCast * cover;
   float open = 1.0 - 0.55 * softAt(vWorld.xy).b * clamp(1.0 - vWorld.z / 14.0, 0.0, 1.0);
   P vec2 at = vTrue.xy / vTrue.z * 0.5 + 0.5; // where the lamps' map has this place, however far north it is drawn
-  vec3 lamps = lampsOn(n, at, vWorld.z);
-  vec3 col = base * light(n, sunlit, open, lamps) + 0.10 * lamps * lamps; // the air round a lamp
+  vec3 glow, lamps = lampsOn(n, at, vWorld.z, glow);
+  vec3 col = base * light(n, sunlit, open, lamps) + 0.10 * glow * glow; // the air round a lamp
   if (gloss > 0.01) {
     P vec3 v = normalize(uEye - vWorld);
     if (dot(n, uTo) > 0.0) col += uSun * (sunlit * gloss * 1.5 * pow(max(dot(n, normalize(uTo + v)), 0.0), mix(12.0, 160.0, gloss)));
@@ -199,7 +202,7 @@ vec3 lit(float w, vec4 k, float light) { return w * pow(light, 0.8 * k.a) * k.rg
 vec3 scene(out float sunlit, out vec3 lamps) {
   sunlit = 1.0 - uCast * softAt(vWorld.xy + vWorld.z * uShift).r;
   lamps = 2.0 * texture2D(uLamps, gl_FragCoord.xy * uScreen).rgb;
-  return max(light(vec3(0.0, 0.0, 1.0), sunlit, 1.0, lamps), vec3(0.44, 0.47, 0.60));
+  return max(light(vec3(0.0, 0.0, 1.0), sunlit, 1.0, soften(lamps)), vec3(0.44, 0.47, 0.60));
 }
 // A vehicle's colour with what its paint and glass give back: the sun where the body turns it to the eye, wider and fainter the
 // less it shines, a little of the paint's colour in it; the sky where the body curves away; and the lamps overhead.

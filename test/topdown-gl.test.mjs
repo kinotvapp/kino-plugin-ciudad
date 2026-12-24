@@ -5,6 +5,7 @@ import { buildChunks } from "../game/kit/td-mesh.mjs";
 import { LEAN_MOST, leanOf } from "../game/kit/td-math.mjs";
 import { buildShadows } from "../game/kit/td-shadow.mjs";
 import { sunAt } from "../game/sun.mjs";
+import { CITY_FRAG, SPRITE_FRAG } from "../game/kit/td-glsl.mjs";
 import { fakeCanvas } from "./fake-gl.mjs";
 
 const FOV = Math.PI / 3;
@@ -664,6 +665,7 @@ test("lamps: whoever is under a wide round one casts a shadow away from the stro
   const casts = (queue) => { queue(); const k = gl.mark(); td.draw(); return passed(gl, k).out.filter((q) => q.fn?.[0] === gl.ZERO).length; };
   assert.equal(casts(() => { lampAt(td, 964, 1000); td.cast(1024, 1000, 24, 48, 0, 13); }), 1);
   assert.equal(casts(() => { lampAt(td, 964, 1000, 0, 1); lampAt(td, 964, 1000, 0, 0, 1); td.light(1000, 1000, 0, 100, 100, 1, 1, 1); td.person(1024, 1000, 4, 32, 0, 0, false, 12); }), 0);
+  assert.equal(casts(() => { td.light(964, 1000, 0, 400, 400, 1, 1, 1, 0, 0, 0, 1); td.person(1024, 1000, 4, 32, 0, 0, false, 12); }), 0, "a junction's");
   td.sun(sunAt(21), true, false);
   assert.equal(casts(() => { lampAt(td, 964, 1000); td.person(1024, 1000, 4, 32, 0, 0, false, 12); }), 0);
 });
@@ -1487,3 +1489,9 @@ test("a chunk just south of the view is drawn, as its roofs lean into it; one fu
   td.setCamera(...CENTRE, FOV);
   for (const [gap, drawn] of [[LEAN_MOST - 1, 1], [LEAN_MOST + 1, 0]]) { td.upload([at(south + gap)]); td.draw(); assert.equal(td.stats.drawCalls, drawn, `${gap} south`); }
 });
+
+test("the lamps' sum is softened before it lights, in the city and on the sprites", () => {
+  assert.match(CITY_FRAG, /return soften\(2\.0 \* l\.rgb\) \* k;/);
+  assert.match(SPRITE_FRAG, /light\(vec3\(0\.0, 0\.0, 1\.0\), sunlit, 1\.0, soften\(lamps\)\)/);
+});
+
