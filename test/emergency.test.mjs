@@ -216,6 +216,22 @@ test("speed by the call; a point that moves is followed, and the way looked for 
   assert.deepEqual(g.bad, NONE);
 });
 
+test("calm it goes as one car more: no light is hurried nor held, nobody before it is made to hurry; called without it, as ever", () => {
+  const at = some(40, 1)[9], g = street(at, 10, { people: false }), [car] = g.cars, { emergency, signals, traffic } = g;
+  const offsets = signals.junctions.map((J) => J.offset), own = traffic.cars.map((c) => c.cruise);
+  assert.ok(emergency.call(car, at.x, at.y, g.view, { speed: 110, calm: true }));
+  assert.ok(until(g, 90000, () => ["there", "near"].includes(emergency.state(car))) < Infinity, emergency.state(car));
+  assert.deepEqual(signals.junctions.map((J) => J.offset), offsets);
+  assert.ok(signals.junctions.every((J) => !J.held));
+  traffic.cars.forEach((c, i) => c.reserved || assert.equal(c.cruise, own[i]));
+  const to = some(40, 1)[3];
+  assert.ok(emergency.call(car, to.x, to.y, g.view));
+  assert.deepEqual([emergency.state(car), emergency.stop(car)], ["coming", null], "another place: neither there nor the old stop");
+  let held = false;
+  assert.ok(until(g, 90000, () => { held ||= signals.junctions.some((J) => J.held); return ["there", "near"].includes(emergency.state(car)); }) < Infinity, emergency.state(car));
+  assert.ok(held || signals.junctions.some((J, j) => J.offset !== offsets[j]), "the lights were not asked");
+});
+
 test("where no lane comes near it goes to the nearest, and says so; none at all: false", () => {
   let best = null, far = 0; // the pavement or lawn furthest from a lane, but not so far that none is looked for
   for (let r = 40; r < rows - 40; r += 3) for (let c = 40; c < cols - 40; c += 3) if (kind(c, r) === KIND.WALK) { let d = 30; for (let y = -14; y <= 14; y++) for (let x = -14; x <= 14; x++) if (driven[(r + y) * cols + c + x]) d = Math.min(d, Math.hypot(x, y)); if (d > far && d < 13) { far = d; best = { x: c * T + 16, y: r * T + 16 }; } }

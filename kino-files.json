@@ -7,8 +7,8 @@
     },
     {
       "path": "game/ambulance.mjs",
-      "bytes": 21820,
-      "sha256": "0ee44e2d82982378a7694bd8453074a439196ffc9dd1464ef0869fb381b18a4c"
+      "bytes": 23826,
+      "sha256": "ee68fdfe0544ae7656935f8132233bc565037fa93f7ca10ecc7ed1c01796e3fc"
     },
     {
       "path": "game/assets/city.tmj",
@@ -157,8 +157,8 @@
     },
     {
       "path": "game/emergency.mjs",
-      "bytes": 20781,
-      "sha256": "4c893881b076447f4fca793061b4477a285df8c942eceb07b157c06316f7cc89"
+      "bytes": 21554,
+      "sha256": "e33adcaa55fdb9ef8e8056e843fc7123a10173be4147fe910c544aceaeab9ccf"
     },
     {
       "path": "game/engine-sound.mjs",
@@ -287,8 +287,8 @@
     },
     {
       "path": "game/kit/td-glsl.mjs",
-      "bytes": 21526,
-      "sha256": "84c67eb43a95f8056c13e5a8628b0c57cb26c4b070321be112f6901c81dba9e2"
+      "bytes": 21533,
+      "sha256": "e2f2644c750a84824c9b058883bfd9fd109156cd2715c42cb206d4640ae77c9b"
     },
     {
       "path": "game/kit/td-math.mjs",
@@ -322,8 +322,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 59772,
-      "sha256": "04360f72ca307bf5e526cc33cc2b74540e67b58c1235e7bceb57c18a5814181d"
+      "bytes": 59834,
+      "sha256": "795bacea9bd134d577bc47218d59633bdf642a1d0c5a3a9654fb77354eaea19a"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -362,8 +362,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 98882,
-      "sha256": "d4256ee10b3322a222670527b7a0bd5407e98c83a81499448180530072bf5be3"
+      "bytes": 99407,
+      "sha256": "4b5afcbed832aa942e47383c9bdd58af2f2c671f0e087809c360f8ff661f71ec"
     },
     {
       "path": "game/memory.mjs",
