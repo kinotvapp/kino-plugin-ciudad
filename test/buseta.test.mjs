@@ -168,3 +168,14 @@ test("one is said to be nearly there only a few seconds before, not since it was
   assert.ok(early > 100 && late === 0, `${early} ${late}`);
   assert.ok(before[before.length >> 1] > 2 && before.at(-1) < 14, before.map((s) => s.toFixed(0)).join(" ")); // it brakes, or waits at a light
 });
+
+test("in a full street one is sent, too: there is room for it where traffic.mjs would put a car itself", () => {
+  const waits = [];
+  for (const [k, stop] of some(12, 1).entries()) {
+    const g = street(stop, k + 1, { count: 45 });
+    while (!g.boarded && g.t < 90000) g.step();
+    waits.push(g.boarded ? g.t / 1000 : Infinity);
+    assert.deepEqual([g.popped, g.traffic.stats.redEntries, g.traffic.stats.breakerFires], [[], 0, 0]);
+  }
+  assert.ok(waits.filter((s) => s <= 90).length >= 11, waits.map((s) => s.toFixed(0)).join(" "));
+});

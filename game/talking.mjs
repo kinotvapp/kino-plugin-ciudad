@@ -49,7 +49,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
   function prepare(q) {
     const c = city(), who = q.id, person = c.people.who(who), seen = beside(q, person, c), at = c.yards?.time(who) ?? c.presence.time(who); // the clock stands while they talk, and so does their day
     const made = make({ who: person, lang, memory, now: () => clock.ms,
-      ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, wears: c.wardrobe?.said(), here: c.people.here(q), about: (language, trust) => c.people.facts(who, language, trust),
+      ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, wears: c.wardrobe?.said(), here: c.people.here(q),
         beside: seen, cheer: (o, ms) => cheer(o, ms, c.people), ...(at !== null && { routines: c.routines, at: () => at }) } });
     made.prepare?.(t(HELLO, lang));
     return made;

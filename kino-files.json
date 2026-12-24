@@ -57,8 +57,8 @@
     },
     {
       "path": "game/buseta.mjs",
-      "bytes": 10468,
-      "sha256": "d9bc511fe80ae5beeb4d51a4703676cb2a149739357008de6f0dabbd9f138012"
+      "bytes": 10719,
+      "sha256": "0aa000784f6c472eb32823d66cee658f0a8b4efc273af00f5245356b55de3c02"
     },
     {
       "path": "game/busway.mjs",
@@ -772,23 +772,28 @@
     },
     {
       "path": "game/talk-check.mjs",
-      "bytes": 46615,
-      "sha256": "0d67e7b021b08c97ac7f65681db94bd31c6ce2f1f931a9b6bf80c04aba033c16"
+      "bytes": 16017,
+      "sha256": "828821e67891560e4ef2326774520d8d0afab990df43e024b649cc9266a7e946"
     },
     {
       "path": "game/talk-data.mjs",
-      "bytes": 298342,
-      "sha256": "6e1abf29984a8207cbfe1126caacb5617acee59c4d507121bb4afa610d6a96ea"
+      "bytes": 298604,
+      "sha256": "1753db908d679382ea391bf0e7ecc891b98bee6bfed2053f9c7bf3d0b7ea5e23"
+    },
+    {
+      "path": "game/talk-thread.mjs",
+      "bytes": 6991,
+      "sha256": "f109dd3876e471c241256ad4db1a48131c1fcf1b9405c4710cd2c62c9077e6d5"
     },
     {
       "path": "game/talk.mjs",
-      "bytes": 65702,
-      "sha256": "ff5624550d52ab906ad6a524f552f41aaea0804441b3fef5023765503072ca25"
+      "bytes": 60916,
+      "sha256": "143dc20c4dd28bb6554be583a3afaf8597c3a506c06c9ebfe88451e7910d9163"
     },
     {
       "path": "game/talking.mjs",
-      "bytes": 17303,
-      "sha256": "d26b81065d197a47c5ce641421ccb2e53d4941373718b5ebb725eb80e800e1a8"
+      "bytes": 17237,
+      "sha256": "464d4ebe09e275d7804c3ac58e5e1df509611cb133fed9dce1592fb428d6dda0"
     },
     {
       "path": "game/traffic.mjs",
