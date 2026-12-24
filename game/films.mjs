@@ -53,9 +53,9 @@ async function ask(plugins, lang, year) {
     }
   } catch { return []; }
   const items = [...found.values()], list = [];
-  // At most 4 calls at once, the page's limit for door calls.
-  await Promise.all([0, 1, 2, 3].map(async (k) => {
-    for (let i = k; i < items.length; i += 4) {
+  // Two calls at once: the page may have four, a fifth is refused, and talk-pick.mjs has up to two.
+  await Promise.all([0, 1].map(async (k) => {
+    for (let i = k; i < items.length; i += 2) {
       const x = items[i];
       let info = null;
       try {

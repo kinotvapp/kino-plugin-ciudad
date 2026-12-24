@@ -19,7 +19,7 @@ chooses. She never writes: whatever she does, the player reads our own words.
   there when he presses is ours, as today. No dots for her.
 - **By numbers.** She gets numbered lists and answers numbers. A number out of range, a broken answer or none: ours, for that part alone.
 - **Only what is allowed.** The lists are made by the engine with the rules it already has: what they can truthfully say, the stage of trust, not said lately, no
-  partner's name before the third stage. Her choice is checked again when it is used, since the stage may have changed.
+  partner's name before the third stage, but for who has just said it because the partner walks beside them. Her choice is checked again when it is used, since the stage may have changed.
 - **What stays of today's rules:** the second question of a topic (`more`) first; the question too soon (`pry`) in its place; what just happened to them comes before
   her questions on the first turn; the goodbye.
 - **Not with her:** who is angry, scared, wary of him or in mourning, and the lines of missions.

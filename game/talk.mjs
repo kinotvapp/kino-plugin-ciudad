@@ -410,7 +410,7 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
   let there = null; // their topics as they are now, until look() looks again
   const picks = new WeakMap(); // what ClaudIA chose for each thing Kino may say, { line, topics }: late, it is of no use to any other turn
 
-  // The lines they would choose from, their own choice first: those the player has not heard lately, or all of them. fixed: always the same one.
+  // The lines they would choose from, their own choice first: those the player has not heard lately, else the half he heard longest ago. fixed: always the same one.
   function among(lines, own = c, fixed = false) {
     const all = fitting(lines, own, i), seen = heard.get("n") ?? 0, brief = !fixed && (who.speech.pace.en === "soft and brief" || who.traits.some((x) => x.en === "quiet"));
     const rank = (line) => { const at = fixed ? undefined : heard.get(line[0]); return at !== undefined && seen - at < HEARD ? at + 1 : 0; };
@@ -420,7 +420,7 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     fits.sort((a, b) => a.at - b.at || a.long - b.long || a.luck - b.luck);
     if (fixed) return fits.slice(0, 1);
     const fresh = fits.filter((x) => !x.at), short = fresh.filter((x) => !x.long);
-    return short.length ? short : fresh.length ? fresh : fits;
+    return short.length ? short : fresh.length ? fresh : fits.slice(0, Math.ceil(fits.length / 2));
   }
   // wish: the line ClaudIA would say, in Spanish, as it is written.
   function choose(lines, own, fixed, wish) {

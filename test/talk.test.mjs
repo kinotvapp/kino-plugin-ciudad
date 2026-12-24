@@ -999,11 +999,12 @@ test("only what may be said is put to her: true, of this stage, not heard lately
     }
   }
   assert.ok(turns > 400 && names > 30 && brief > 30, `${turns} ${names} ${brief}`);
-  // What he has heard lately is left out, unless it is all there is.
+  // What he has heard lately is left out; when it is all there is, the half heard last.
   const c = city(T0), one = talkWith(plainOne, c).open().options[0], raw = T.TOPICS[one.topic.key].lines.map(([es]) => es), heard = (list) => { const hers = chooser(() => null); talkWith(plainOne, { ctx: { ...c.ctx, heard: new Map([["n", list.length], ...list.map((es, k) => [es, k])]) } }, { picker: hers }).open(); return hers.asked[0].asks[0].answers; };
-  const all = heard([]), few = heard(raw.slice(1));
+  const all = heard([]), few = heard(raw.slice(1)), old = heard(raw), recent = heard([...raw].reverse());
   assert.ok(all.length > 2);
-  assert.deepEqual([few.length, heard(raw).length], [1, all.length], few.join(" | "));
+  assert.deepEqual([few.length, old.length], [1, Math.ceil(all.length / 2)], few.join(" | "));
+  assert.ok(old.filter((x) => recent.includes(x)).length <= all.length % 2, "the last heard are put to her");
 });
 
 test("she is not asked about who is angry, scared, on guard or in mourning, and only about questions", async () => {
