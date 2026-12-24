@@ -16,9 +16,10 @@ import { visibleShadows } from "./td-shadow.mjs";
 import * as GLSL from "./td-glsl.mjs";
 import { ripples } from "./td-water.mjs";
 
-// Camera z ~675..1066 and roofs up to 8 floors (256): a tight depth range keeps 16-bit phone depth buffers precise.
-const NEAR = 300, FAR = 1400, TALLEST = 376, UNDER = 64; // the planes go with the camera: from TALLEST over the ground to UNDER below it
-export const CLIP = { NEAR, FAR };
+// A tight depth range keeps 16-bit phone depth buffers precise, so the planes go with the camera: from TALLEST over the ground to
+// UNDER below it, the near one never closer than NEAR.
+const NEAR = 300, TALLEST = 376, UNDER = 64;
+export const CLIP = { NEAR, TALLEST, UNDER };
 // A person in parts is three quads of the people's batch, and three of the casts'.
 const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 // The batches are drawn with one list of indices, long enough for the longest.

@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createInset, roofDepth, sameWarp, zAt } from "../game/kit/inset.mjs";
+import { readFileSync } from "node:fs";
+import { MOST_FLOORS } from "../game/camera.mjs";
+import { capped, createInset, roofDepth, sameWarp, zAt } from "../game/kit/inset.mjs";
+import { loadTiled } from "../game/kit/tiled.mjs";
 import { UP, buildChunks } from "../game/kit/td-mesh.mjs";
 
 const T = 32;
@@ -76,4 +79,14 @@ test("an L is cut into rectangles that cover its cells once", () => {
   }));
   // a column of three, then the two cells beside its foot
   assert.deepEqual([...rects].map(([q, n]) => [q.y0, q.y1, n]), [[0, 96, 3], [64, 96, 2]]);
+});
+
+test("the cap of floors is of what is drawn: the map that places.mjs is given keeps its own", async () => {
+  const map = await loadTiled(new URL("../game/assets/city.tmj", import.meta.url).href, { loadJson: async (u) => JSON.parse(readFileSync(new URL(u))), loadImage: async () => null });
+  const before = JSON.stringify(map.objects), tall = map.objects.filter((o) => o.properties?.floors > MOST_FLOORS);
+  const shown = capped(map.objects, MOST_FLOORS);
+  assert.ok(tall.length > 0 && shown.every((o) => !(o.properties?.floors > MOST_FLOORS)));
+  assert.equal(shown.filter((o, i) => o !== map.objects[i]).length, tall.length, "the rest are the map's own");
+  assert.equal(JSON.stringify(map.objects), before);
+  assert.ok(tall.some((o) => map.tileAt("buildings", o.x / 32, o.y / 32)?.properties.floors > MOST_FLOORS));
 });

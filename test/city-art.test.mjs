@@ -131,8 +131,8 @@ const KINDS = ["tienda", "panaderia", "drogueria", "corrientazo", "banco", "cine
 
 test("shop cells keep their places, inside the atlas, without overlap", () => {
   const a = paintAtlas(fakeCtx(), 1024);
-  for (const set of [a.signs, a.awnings, a.awningsV, a.valances, a.cloths]) assert.deepEqual(Object.keys(set), KINDS);
-  const added = [...Object.values(a.signs), ...Object.values(a.awnings), ...Object.values(a.awningsV)];
+  for (const set of [a.signs, a.awnings, a.valances, a.cloths]) assert.deepEqual(Object.keys(set), KINDS);
+  const added = [...Object.values(a.signs), ...Object.values(a.awnings)];
   const all = [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props), ...added];
   const index = (r) => Math.round((r.v0 * 1024 - 4) / 128) * 8 + Math.round((r.u0 * 1024 - 4) / 128);
   for (const r of added) assert.ok(index(r) > 24 && r.u1 <= 1 && r.v1 <= 1);
@@ -148,13 +148,12 @@ test("each sign has its own background; awning stripes run outward from the wall
   const { calls } = (() => { const c = fakeCtx(); c.fillRect = (...r) => c.calls.push([c.fillStyle, ...r]); paintAtlas(c, 1024); return c; })();
   for (const k of KINDS) {
     assert.notEqual(px(a.signs[k], 1, 1), px(a.signs[k], 13, 13), `${k} has a border`);
-    const q = a.awnings[k], v = a.awningsV[k], size = (r) => [(r.u1 - r.u0) * 1024, (r.v1 - r.v0) * 1024].map(Math.round);
-    assert.deepEqual([size(q), size(v), size(a.valances[k]), size(a.cloths[k])], [[120, 30], [30, 120], [120, 14], [120, 76]]);
+    const q = a.awnings[k], size = (r) => [(r.u1 - r.u0) * 1024, (r.v1 - r.v0) * 1024].map(Math.round);
+    assert.deepEqual([size(q), size(a.valances[k]), size(a.cloths[k])], [[120, 30], [120, 14], [120, 76]]);
     assert.ok(Math.abs(30 / 120 - 7 / 32) < 0.05);
     const x0 = Math.round(q.u0 * 1024), y0 = Math.round(q.v0 * 1024), tones = calls.filter(([c, x, y, w, h]) => c[0] === "#" && w === 20 && h === 120 && y === y0 && x >= x0 && x < x0 + 120);
     assert.equal(tones.length, 6);
     assert.equal(new Set(tones.map(([c]) => c)).size, 2, `${k} has two tones`);
-    for (let y = 0; y < 30; y++) for (let x = 0; x < 120; x++) assert.equal(px(v, y, x), px(q, x, y));
   }
 });
 
@@ -230,7 +229,7 @@ test("roofs.png: each photographed surface copies its piece into its cell, over 
   // the owner's things: doors, gate, brick (under its concrete coping), boards, steps and the canvas over every cloth
   assert.ok(into(a.door, 1368, 120) && into(a.garage, 1488, 120) && into(a.planks, 1728, 120) && into(a.planksV, 1848, 120) && into(a.covers.stairs, 1968, 120));
   assert.ok(into(a.fence, 592, 120) && copies.some((c) => c.x === 1608 && c.dy === a.coping.v0 * 2048 + 16 && c.dh === 104));
-  assert.deepEqual([2088, 2208].map((x) => copies.filter((c) => c.x === x && c.dw === 120 && c.dh === 120).length), [8, 8]);
+  assert.deepEqual([2088, 2208].map((x) => copies.filter((c) => c.x === x && c.dw === 120 && c.dh === 120).length), [8, 0], "the canvas turned is not drawn: no awning is on a side");
   // the walls, after them: the city's four, the barrio's ten, the curtain and the school, then the three small ones
   const walls = [...a.wall, ...a.houseWalls, a.curtain, a.school], small = [a.colonial.wall, a.civic.wallPolice, a.civic.wallWhite];
   for (const [i, q] of walls.entries()) assert.ok(into(q, 2328 + 120 * i, 120), `wall ${i}`);
@@ -240,7 +239,7 @@ test("roofs.png: each photographed surface copies its piece into its cell, over 
   assert.deepEqual([city.length, house.length], [11, 48]);
   for (const [i, q] of city.entries()) assert.ok(into(q, 4416 + 120 * i, 120), `city facade ${i}`);
   for (const [i, q] of house.entries()) assert.ok(copies.some((c) => c.x === 5736 + 120 * (i >> 1) && c.y === (i % 2) * 56 && c.h === 56 && c.dx === q.u0 * 2048 && c.dy === q.v0 * 2048 && c.dw === 120 && c.dh === 56), `house facade ${i}`);
-  assert.equal(copies.length, 56 + 59);
+  assert.equal(copies.length, 48 + 59);
   assert.ok(into(a.roof[0], 1128, 120) && into(a.roof[1], 1248, 120));
   // the walls' cells are cleared before their photograph, so that its glass keeps its alpha
   const clears = ctx.calls.filter(([n]) => n === "clearRect");
@@ -281,7 +280,7 @@ test("paintNormals lays the same photographs on the same cells as paintAtlas, fl
   assert.equal(sliced.copies().length, 0, "nothing painted yet");
   cells.forEach((cell) => cell());
   assert.deepEqual(sliced.copies(), normal.copies());
-  assert.equal(normal.copies().length, 56 + 59); // the facades too
+  assert.equal(normal.copies().length, 48 + 59); // the facades too
   assert.deepEqual([...normal.inks], ["rgb(128,128,0)"]);
 });
 
