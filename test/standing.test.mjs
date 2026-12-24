@@ -110,6 +110,23 @@ test("a parked one that he drove off in is back in its place on another day, who
   assert.ok(s.take(p) && !s.at(x, y) && !stops(x, y), "and he can drive off in it again");
 });
 
+test("two in bays side by side, as in the lots: the one taken is back the next day beside the other, unless something stands in its bay", () => {
+  const car = (id, x) => ({ id, type: "car", x, y: 10 * T, properties: {} });
+  const parked = createParked([car(1, 10 * T + 16), car(2, 11 * T + 16)], VEHICLES, { solid: () => false, road: (c, r) => r === 0 });
+  const s = createStanding({ parked, grid: solidGrid(N, N, T, () => false, parked.solids), kinds: new Uint8Array(N * N).fill(KIND.WALK), traffic: { cars: [], take() {}, giveBack() {}, passable: () => true } });
+  const [a, b] = s.list, next = (day) => { s.tidy(() => false, day, 500); return s.list.includes(a); };
+  assert.equal(b.x - a.x, T);
+  s.take(a);
+  assert.ok(!next(1), "the same day");
+  assert.ok(next(2), "beside its neighbour");
+  s.take(a);
+  const askew = s.put(taxi, a.x + 20, a.y - 30, 0.8, "left");
+  next(2);
+  assert.ok(!next(3), "into the one he left across its bay");
+  s.take(askew);
+  assert.ok(next(3));
+});
+
 // A street round a block, with a bend at each corner; the outer lane goes round to the left: west along the top, then down.
 const RING = 40, ring = (c, r) => c >= 4 && r >= 4 && c < 36 && r < 36 && (c < 6 || r < 6 || c > 33 || r > 33);
 test("who waits for it further off counts too: before a bend, which a car does not block; it goes after 40 s where nobody can pass, also while he looks", () => {

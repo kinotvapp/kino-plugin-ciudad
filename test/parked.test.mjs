@@ -8,6 +8,11 @@ import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
 import { createParked } from "../game/parked.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
+import { boxSolid, solidGrid } from "../game/collide.mjs";
+import { houseScene } from "../game/houses.mjs";
+import { PROPS } from "../game/props.mjs";
+import { pumpCells } from "../game/shops.mjs";
+import { loadMap, standIn } from "../tools/settle_people.mjs";
 import { makeCity } from "../tools/make_city.mjs";
 import { beforeFontibon } from "./pieces.mjs";
 
@@ -247,4 +252,26 @@ test("one car that stands, on every eleventh lane cell of the map in turn (FULL:
     const tr = createTraffic({ lanes, tile: T, vehicles: VEHICLES, signals });
     for (const n of lanes.nodes.filter((_, i) => FULL || i % 11 === 0)) tr.setParked([{ x: (n.c + 0.5) * T, y: (n.r + 0.5) * T, w: 48, h: 26, angle: n.dir * Math.PI / 2, kind: "car" }]); // an endless loop here is what this is about
   }
+});
+
+// The game does not look (it takes long on a phone, and the map stays as it is): a new map must not shut one in.
+test("parked: every vehicle of the lots has a way out to a road", async () => {
+  const map = await loadMap(), tiles = map.layers.filter((l) => l.type === "tilelayer"), pumps = pumpCells(map.objects, T);
+  const solid = (c, r) => pumps.has(`${c},${r}`) || tiles.some((l) => { const g = map.tileAt(l.name, c, r); return g?.properties.solid === true && g.id !== 4; });
+  const road = (x, y) => { const id = map.tileAt("ground", Math.floor(x / T), Math.floor(y / T))?.id; return id === 0 || id === 3; };
+  const { solids, lots } = createParked(map.objects, VEHICLES, { solid, road: (c, r) => road(c * T, r * T) }), taken = new Set(lots.map((q) => q.id));
+  const grid = solidGrid(map.cols, map.rows, T, solid, houseScene(map.objects.filter((o) => !taken.has(o.id)), standIn, PROPS, { tile: T, floorH: 28 }).solids.concat(solids));
+  // By places it has room to turn in, a square as wide as it is, 16 apart and as far as 420.
+  const leaves = ({ box: own, vehicle }) => {
+    const w = vehicle.width, x = own.x + own.w / 2, y = own.y + own.h / 2, todo = [[0, 0]], seen = new Set(["0,0"]), others = { ...grid, buckets: grid.buckets.map((l) => l.filter((q) => q !== own)) };
+    for (const [i, j] of todo) for (const [u, v] of [[i, j - 1], [i, j + 1], [i - 1, j], [i + 1, j]]) {
+      const px = x + u * 16, py = y + v * 16;
+      if (seen.has(`${u},${v}`) || Math.abs(px - x) > 420 || Math.abs(py - y) > 420 || boxSolid(others, { x: px - w / 2, y: py - w / 2, w, h: w })) continue;
+      if (road(px, py)) return true;
+      seen.add(`${u},${v}`); todo.push([u, v]);
+    }
+    return false;
+  };
+  assert.ok(lots.length >= 60, `${lots.length}`);
+  assert.deepEqual(lots.filter((q) => !leaves(q)).map((q) => q.id), []);
 });

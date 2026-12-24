@@ -24,7 +24,7 @@ export function createTaking({ driving, standing, traffic, carhits, me, free }) 
       const t = list[k];
       if (Math.abs(t.x - mx()) > 120 || Math.abs(t.y - my()) > 120 || !open(t)) continue;
       const d = gapTo(t, mx(), my());
-      if (d <= gap) { gap = d; best = t; }
+      if (d <= gap && door(t)) { gap = d; best = t; }
     }
     return best;
   }
@@ -39,11 +39,16 @@ export function createTaking({ driving, standing, traffic, carhits, me, free }) 
   }
   const isWreck = (t) => !t.parked && Math.abs(t.x - mx()) < 120 && Math.abs(t.y - my()) < 120 && carhits.broken(t);
   function stop() { phase = NONE; api.dx = api.dy = 0; }
-  // On the side he is on, or where there is room.
+  // The side with room to stand at its door, that which he is on first; 0: neither.
+  function door(t) {
+    for (let k = 0, s = across(t) > 0 ? 1 : -1; k < 2; k++, s = -s) { spot(t, 0, s * (t.vehicle.width / 2 + SIDE)); if (free(at.x, at.y, t)) return s; }
+    return 0;
+  }
   function begin(t) {
-    side = across(t) > 0 ? 1 : -1;
-    for (let k = 0; k < 2; k++, side = -side) { spot(t, 0, side * (t.vehicle.width / 2 + SIDE)); if (free(at.x, at.y, t)) { phase = TO_DOOR; ms = 0; api.can = t; return true; } }
-    return false;
+    side = door(t);
+    if (!side) return false;
+    phase = TO_DOOR; ms = 0; api.can = t;
+    return true;
   }
   function toDoor(t) {
     const b = across(t) * side, out = t.vehicle.width / 2 + SIDE, a = (mx() - t.x) * t.hx + (my() - t.y) * t.hy;
