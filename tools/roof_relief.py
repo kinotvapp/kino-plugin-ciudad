@@ -1,10 +1,10 @@
-"""The relief of the roofs: how far each px of a roof's piece stands out, by what it is made of, and its light: barrel tiles in
-courses over one another, corrugated zinc, strips of felt, gravel. cut_ground.py bakes it in, with the shadows it throws."""
+"""The relief of the roofs: how far each px of a roof's piece stands out, by what it is made of: barrel tiles in courses over one
+another, corrugated zinc, strips of felt, gravel. cut_ground.py darkens its cavities, normals.py lights it."""
 import numpy as np
-from facade_relief import blur, normal, shadow
+from facade_relief import blur
 
 LUMA = np.array([0.299, 0.587, 0.114])
-STRENGTH = {"teja": 0.34, "zinc": 0.3, "felt": 0.3, "gravel": 0.5}
+MADE = {"teja", "zinc", "felt", "gravel"}  # those with a shape of their own
 
 
 def height(name, a):
@@ -23,12 +23,3 @@ def height(name, a):
         return 5 * (y / (h / 4) % 1)
     lum = a @ LUMA
     return np.clip((blur(lum, 1) - blur(lum, 9)) / 14, -2, 2.5)
-
-
-def lit(name, a, sun):
-    """What the light under sun makes of each px, 1 on average."""
-    z = blur(height(name, a), 0.8)
-    d = normal(z) @ sun / sun[2] - 1
-    d = np.where(d > 0, d / np.percentile(d[d > 0], 97), d / np.percentile(-d[d < 0], 97))
-    out = (1 + STRENGTH[name] * np.clip(d, -1, 1)) * (shadow(z, sun) if name != "zinc" else 1)
-    return out / out.mean()

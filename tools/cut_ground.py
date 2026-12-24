@@ -1,7 +1,8 @@
 """Compose tools/sheets/ground.png (what is under people's feet) and tools/sheets/roofs.png.
 
-Reads tools/ground/{asphalt,slabs,grass,plaza}.jpg, the first three with their -normal.jpg (relief, baked in; the setts and the cobbles have theirs worked out from the photo), and
+Reads tools/ground/{asphalt,slabs,grass,plaza}.jpg and
 {teja,cobble,court,concrete,zinc,gravel,felt}.jpg (owner art, 1024x1024; the ground's cover 4x4 map cells each).
+No light is baked in, only the joints a little darker: the relief is in the normal maps (normals.py).
 ground.png: 4 x 2 blocks of 512 px: asphalt, slabs, grass, the plaza's setts; cobbles, the buses' lane, a block of
 smaller surfaces (SMALL) and the marks laid over the ground (ground_marks.py). A block has 4x4 cells of 128 px: 112 px of art
 and an 8 px gutter that goes on with the neighbouring art, round the edges of the texture too, so cells join and mipmaps
@@ -18,7 +19,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 from cut_cars import png_bytes
-from facade_relief import height, shadow
+from facade_relief import blur, height
+import normals
+from normals import cavity, delit
 from ground_marks import marks, noise, step
 import roof_relief
 
@@ -29,17 +32,16 @@ ROOFS_PNG = ROOT / "tools" / "sheets" / "roofs.png"
 CELL, GUT = 128, 8
 INNER = CELL - 2 * GUT
 SIDE = 4 * INNER  # the whole texture, shrunk
-SUN = np.array([-0.4, 1.0, 1.2]) / np.linalg.norm([-0.4, 1.0, 1.2])  # x right, y up: from above, a little to the left: it suits the whole day (game/sun.mjs)
 LUMA = np.array([0.299, 0.587, 0.114])
-# name: relief (most it lights or darkens), sigma of the unevenness taken out, mean colour, contrast, soft limit of
+# name: joints darkened (1) or not (0), sigma of the unevenness taken out, mean colour, contrast, soft limit of
 # the bright and dark spots, seamless by blending, how much of the colour variation stays
 TEXTURES = [
     # the photo is greenish: grey, a little cool, nearly the painted #3a3d42
-    ("asphalt", 0.16, 48, (62, 64, 68), 1.2, 20, True, 0.0),
-    ("slabs", 0.4, 96, (168, 166, 159), 0.95, 90, False, 1.0),
-    ("grass", 0.12, 14, (77, 115, 62), 0.8, 22, True, 1.0),
+    ("asphalt", 0, 48, (62, 64, 68), 1.2, 20, True, 0.0),
+    ("slabs", 1, 96, (168, 166, 159), 0.95, 90, False, 1.0),
+    ("grass", 0, 14, (77, 115, 62), 0.8, 22, True, 1.0),
     # grey-green and purple in the photo: a light warm stone, lighter than the pavements; 12 courses, 3 a cell
-    ("plaza", 0.42, 96, (188, 181, 165), 0.62, 80, False, 0.35),
+    ("plaza", 1, 96, (188, 181, 165), 0.62, 80, False, 0.35),
 ]
 SLAB_TONES = 0.035  # how far a slab's tone goes from the next one's
 LANE = (127, 49, 45)  # the paint of the buses' lane
@@ -83,8 +85,6 @@ PARTS = [
     ((1030, 516, 500, 504), "shade-turned"),
 ]
 FOLD = 2.2  # how much deeper the canvas's folds are than in the photo
-COBBLE_RELIEF = 0.45
-WALL_RELIEF = 0.3
 MODULE_X, MODULE_Y = (0, 362, 724, 1086, 1448), (0, 362, 723, 1086)  # facades.jpg's modules, a thin line between them
 INSET = 5
 # White plaster's window frames and sills, which paint does not reach: (x0, y0, x1, y1) in facades.jpg.
@@ -108,6 +108,7 @@ WALLS += [
 ]
 
 
+@lru_cache(maxsize=None)
 def depth(name):
     """How deep each pixel of the photo lies: what is narrow and dark, the joints, is low."""
     pad, size = 64, 25
@@ -124,18 +125,6 @@ def grooves(name):
     dx, dy = np.roll(h, -1, 1) - np.roll(h, 1, 1), np.roll(h, 1, 0) - np.roll(h, -1, 0)  # y up
     k = 1 / np.percentile(np.hypot(dx, dy), 95)
     return np.dstack([-k * dx, -k * dy, np.ones_like(h)])
-
-
-def relief(name, strength):
-    """The brightness a normal map gives under SUN, against flat ground."""
-    path = ART / f"{name}-normal.jpg"
-    n = np.asarray(Image.open(path).convert("RGB"), float) / 127.5 - 1 if path.exists() else grooves(name)
-    n[..., :2] -= n[..., :2].mean((0, 1))  # the JPEGs lean to one side as a whole
-    n /= np.linalg.norm(n, axis=2, keepdims=True)
-    d = n @ SUN / SUN[2] - 1
-    # each side by its own reach: a JPEG's walls toward the sun are flatter than those away, and would not show
-    d = np.where(d > 0, d / np.percentile(d[d > 0], 99), d / np.percentile(-d[d < 0], 99))
-    return 1 + strength * np.clip(d, -1, 1)
 
 
 def low(a, sigma):
@@ -171,22 +160,23 @@ def piece(name, box, side, colour, contrast, sigma, blend):
     x, y, w, h = box
     a = np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float)
     if name == "cobble":
-        a = a * relief(name, COBBLE_RELIEF)[..., None]
+        a = a * cavity(depth(name))[..., None]
     a = a[y:y + h, x:x + w]
-    if name in roof_relief.STRENGTH:
-        a = np.clip(a * roof_relief.lit(name, a, SUN)[..., None], 0, 255)
+    if name in roof_relief.MADE:
+        z = blur(roof_relief.height(name, a), 0.8)
+        a = a * cavity(blur(z, 6) - z)[..., None]
     if blend:
         a = seamless(a, min(w, h) // 6)
     lum = a @ LUMA
     a = a - (low(lum, sigma) - lum.mean())[..., None]  # it repeats every cell: no patch brighter than another
-    small = shrink(a, side)
+    small = delit(shrink(a, side), normals.piece_slopes(sys.modules[__name__], name, box, side, blend))
     mean = small.mean((0, 1))
     out = np.full((side, side, 4), 255, np.uint8)
     out[..., :3] = np.clip(np.rint(np.array(colour) * (1 + contrast * (small / mean - 1))), 0, 255)
     return out
 
 
-def part(box, how, side=120):
+def part(box, how, relief, side=120):
     """side x side x 4 out of parts.png. A "shade" piece is black, as opaque as the canvas is dark there, so that laid over
     a stripe it multiplies it."""
     x, y, w, h = box
@@ -201,18 +191,22 @@ def part(box, how, side=120):
         out[..., :3] = 0
         out[..., 3] = np.rint(np.clip(FOLD * (ref - lum) / ref, 0, 0.5) * 255)
     else:
-        out[..., :3] = np.clip(np.rint(a), 0, 255)
-    return out.transpose(1, 0, 2) if how.endswith("turned") else out
+        out[..., :3] = a  # the light is taken off below, once turned
+    if how.endswith("turned"):
+        out, a = out.transpose(1, 0, 2), a.transpose(1, 0, 2)
+    if not how.startswith("shade"):
+        out[..., :3] = np.clip(np.rint(delit(a, normals.part_slopes(sys.modules[__name__], box, how, *relief, side))), 0, 255)
+    return out
 
 
 @lru_cache(maxsize=1)
 def facades():
-    """The sheet of walls with its relief and the shadows of it (facade_relief.py), and where its glass is."""
+    """The sheet of walls with its cavities (facade_relief.py's heights), and where its glass is."""
     a = np.asarray(Image.open(ART / "facades.jpg").convert("RGB"), float)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     glass = (b > r + 15) & (b > g) & (a @ LUMA < 90)
-    lit = np.where(glass, 1, relief("facades", WALL_RELIEF)) * shadow(height(), SUN)
-    return np.clip(a * lit[..., None], 0, 255), glass
+    h = height()
+    return a * np.where(glass, 1, cavity(blur(h, 6) - h))[..., None], glass
 
 
 def wrapped(a):
@@ -251,15 +245,16 @@ def wall(module, side, paint, keep, down):
         a = wrapped(a)
     a, mask = np.roll(a, down, 0), np.roll(mask, down, 0)
     out = np.empty((side, side, 4), np.uint8)
-    out[..., :3] = np.clip(np.rint(shrink(a, side)), 0, 255)
+    out[..., :3] = np.clip(np.rint(delit(shrink(a, side), normals.wall_slopes(sys.modules[__name__], module, side, down), shrink(np.dstack([mask.astype(float)] * 3), side)[..., 0] == 0)), 0, 255)
     out[..., 3] = np.rint(255 - 51 * shrink(np.dstack([mask.astype(float)] * 3), side)[..., 0])
     return out
 
 
-def texture(name, strength, sigma, colour, contrast, limit, blend, hues):
+def texture(name, joined, sigma, colour, contrast, limit, blend, hues):
     """SIDE x SIDE x 3, tiling."""
     a = np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float)
-    a = a * relief(name, strength)[..., None]
+    if joined:
+        a = a * cavity(depth(name))[..., None]
     lum = a @ LUMA
     a -= (low(lum, sigma) - lum.mean())[..., None]  # no patch brighter than another: it would show every 4 cells
     if blend:  # the grain ones: nor may the grain be coarser in one part than in another
@@ -267,6 +262,8 @@ def texture(name, strength, sigma, colour, contrast, limit, blend, hues):
         spread = np.sqrt(low((a @ LUMA - mean @ LUMA) ** 2, sigma))
         a = seamless(mean + (a - mean) * (spread.mean() / spread)[..., None])
     small = shrink(a, SIDE)
+    if not joined:
+        small = delit(small, normals.grain_slopes(sys.modules[__name__], name))
     d = small - small.mean((0, 1))
     grey = (d @ LUMA)[..., None]
     d = grey + hues * (d - grey)
@@ -285,15 +282,9 @@ def slab_tones():
     return 1 + SLAB_TONES * (rng.permutation(64).reshape(8, 8) / 31.5 - 1)
 
 
-def cobbles():
-    """SIDE x SIDE x 3: the photo has half a side of its own before it repeats, a cell's worth; bent and each stone in its own tone
-    it takes 4 cells to come back."""
+def bent(a):
+    """The cobbles' photo (1024 px square) as the sheet lays it: 4 cells of it, bent so that it takes them all to come back."""
     n, k = 512, 2  # source px a cell, worked at half of that
-    a = np.asarray(Image.open(ART / "cobble.jpg").convert("RGB"), float)
-    a = a * relief("cobble", 0.6)[..., None]
-    lum = a @ LUMA
-    a -= (low(lum, 96) - lum.mean())[..., None]
-    deep = depth("cobble")
     full = 4 * n // k
     rng = np.random.RandomState(3)
     y, x = np.mgrid[0:full, 0:full]
@@ -301,9 +292,24 @@ def cobbles():
     sy, sx = (y * k + bend[0]) % 1024, (x * k + bend[1]) % 1024
     y0, x0 = np.floor(sy).astype(int), np.floor(sx).astype(int)
     fy, fx = (sy - y0)[..., None], (sx - x0)[..., None]
-    at = lambda b, j, i: b[(y0 + j) % 1024, (x0 + i) % 1024]
-    b = (at(a, 0, 0) * (1 - fx) + at(a, 0, 1) * fx) * (1 - fy) + (at(a, 1, 0) * (1 - fx) + at(a, 1, 1) * fx) * fy
-    stone = at(low(deep, 3), 0, 0) < 9
+    at = lambda j, i: a[(y0 + j) % 1024, (x0 + i) % 1024]
+    return (at(0, 0) * (1 - fx) + at(0, 1) * fx) * (1 - fy) + (at(1, 0) * (1 - fx) + at(1, 1) * fx) * fy
+
+
+def cobbles():
+    """SIDE x SIDE x 3: the photo has half a side of its own before it repeats, a cell's worth; bent and each stone in its own tone
+    it takes 4 cells to come back."""
+    a = np.asarray(Image.open(ART / "cobble.jpg").convert("RGB"), float)
+    deep = depth("cobble")
+    a = a * cavity(deep)[..., None]
+    lum = a @ LUMA
+    a -= (low(lum, 96) - lum.mean())[..., None]
+    b = bent(a)
+    full = len(b)
+    rng = np.random.RandomState(3)
+    for _ in range(2):  # past what bent() draws, so the tones stay as they were
+        noise(rng, full, full, 110)
+    stone = bent(low(deep, 3)[..., None])[..., 0] < 9
     label = np.where(stone, np.arange(full * full).reshape(full, full) + 1, 0)
     while True:  # each stone takes the highest number in it
         new = label
@@ -340,14 +346,14 @@ def surface(name, sigma, colour, contrast, blend, side):
 
 
 def joints(a):
-    """A groove round every cell: dark, its lower and right sides in the light."""
+    """A dark groove round every cell."""
     a = a.copy()
     for k in range(0, len(a), INNER):
         for axis in (0, 1):
             b = np.moveaxis(a, axis, 0)
             b[k - 1] *= 0.8
+            b[k + 1] *= 0.8
             b[k] *= 0.62
-            b[k + 1] *= 1.12 if axis == 0 else 1.05
     return a
 
 
@@ -362,23 +368,25 @@ def flags(n):
         for x0, x1 in zip(xs, xs[1:]):
             flag = a[y0:y1, x0:x1]
             flag *= 1 + tones[k]
-            flag[0] *= 0.62  # the joint, and the edge past it in the light
+            flag[0] *= 0.62  # the joint
             flag[:, 0] *= 0.68
-            flag[1] *= 1.12
-            flag[:, 1] *= 1.05
-            flag[-1] *= 0.86
             k += 1
     return a
+
+
+def fold():
+    """INNER: how high a painted sheet stands across a cell, 4 folds."""
+    t = ((np.arange(INNER) + 0.5) % (INNER / 4)) / (INNER / 4)
+    return 3 * np.exp(-((t - 0.5) / 0.12) ** 2)
 
 
 def metal(colour):
     """A painted sheet over a cell: 4 folds, and dust."""
     rng = np.random.RandomState(21)
-    x = np.arange(INNER) + 0.5
-    t = (x % (INNER / 4)) / (INNER / 4)
-    ridge = 0.13 * (np.exp(-((t - 0.38) / 0.07) ** 2) - 1.25 * np.exp(-((t - 0.62) / 0.08) ** 2)) + 0.03 * (abs(t - 0.5) < 0.12)
+    t = ((np.arange(INNER) + 0.5) % (INNER / 4)) / (INNER / 4)
+    groove = 0.1 * (np.exp(-((t - 0.33) / 0.06) ** 2) + np.exp(-((t - 0.67) / 0.06) ** 2))  # where the folds start
     dust = 0.02 * noise(rng, INNER, INNER, 16) + 0.02 * noise(rng, INNER, INNER, 9, 1.2) + 0.02 * noise(rng, INNER, INNER, 0.7)
-    shade = 1 + dust + ridge
+    shade = 1 + dust - groove
     grey = np.clip(0.07 + 0.05 * noise(rng, INNER, INNER, 12), 0, 0.2)[..., None]  # the sun has paled it
     return (np.array(colour) * (1 - grey) + 150 * grey) * shade[..., None]
 
@@ -422,7 +430,7 @@ def filtered_png(a):
 
 
 def build():
-    pieces = [piece(*spec) for spec in PIECES] + [part(*spec) for spec in PARTS] + [wall(*spec) for spec in WALLS]
+    pieces = [piece(*spec) for spec in PIECES] + [part(*spec, relief) for spec, relief in zip(PARTS, normals.PART_RELIEF, strict=True)] + [wall(*spec) for spec in WALLS]
     roofs = np.zeros((max(len(p) for p in pieces), sum(len(p) for p in pieces), 4), np.uint8)
     x = 0
     for p in pieces:

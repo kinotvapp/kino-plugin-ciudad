@@ -1,5 +1,5 @@
 """The relief of the walls: tools/ground/facades-normal.jpg, a normal map of facades.jpg worked out from what is known of it (its glass
-is sunk, frames and sills stand out, bricks between their joints), and the shadows those throw, which cut_ground.py bakes in with it.
+is sunk, frames and sills stand out, bricks between their joints). cut_ground.py darkens its cavities, normals.py lights it.
 
 Usage: python tools/facade_relief.py [--check]
 """
@@ -17,7 +17,6 @@ SUNK, FRAME, SILL, GRAIN = -13, 3, 12, 2.2  # px of the photo, over the wall; GR
 SILLS = ((43, 247, 157, 259), (210, 247, 317, 259), (403, 246, 515, 267), (571, 246, 682, 267), (1113, 307, 1421, 332),
          (93, 630, 270, 645), (404, 600, 520, 615), (566, 600, 682, 615), (847, 596, 961, 611), (1209, 596, 1324, 609),
          (99, 794, 267, 809), (101, 1016, 262, 1031), (387, 974, 479, 988), (497, 974, 588, 988), (606, 974, 699, 988))
-SHADE = 0.5  # what is left of the light in a shadow
 
 
 def blur(a, sigma):
@@ -52,17 +51,6 @@ def normal(h):
     dx, dy = np.gradient(h, axis=1), -np.gradient(h, axis=0)  # y up
     n = np.dstack([-dx, -dy, np.full_like(h, 1.6)])
     return n / np.linalg.norm(n, axis=2, keepdims=True)
-
-
-def shadow(h, sun):
-    """SHADE where something between it and the sun stands higher, 1 elsewhere, soft at the edge."""
-    flat = np.hypot(sun[0], sun[1])
-    ux, uy, rise = sun[0] / flat, -sun[1] / flat, sun[2] / flat  # towards the sun; rows go down
-    dark = np.zeros(h.shape, bool)
-    for t in range(2, 26):
-        dx, dy = round(ux * t), round(uy * t)
-        dark |= np.roll(h, (-dy, -dx), (0, 1)) > h + rise * t + 0.8
-    return 1 - (1 - SHADE) * blur(dark.astype(float), 1.2)
 
 
 def jpeg():

@@ -458,9 +458,20 @@ export const plateWidth = (line) => Math.min(PLATE_MAX, Math.max(PLATE_MIN, Math
 const SIGNS_Y = 2 * CELL; // the extension's first two rows hold the discs, planks and ladera cells
 const CIVIC_ROW = 7; // the public buildings take the extension's last row, so the plates stop above it
 
+/** The atlas's normal maps (tools/normals.py): paintAtlas's cells with `photos` = roofs-normal.png and no painted colour, flat
+ *  (128, 128, 0) wherever there is no photograph. */
+export function paintNormals(ctx, size = 1024, height = size, width = size, photos = null) {
+  rect(ctx, "rgb(128,128,0)", 0, 0, width, height);
+  layAtlas(ctx, size, height, width, photos, true);
+}
+
 /** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, planks and barrio cells into those right of it;
  *  `height` and `width` are the full canvas size (u and v are relative to it), `photos` is roofs.png. */
 export function paintAtlas(ctx, size = 1024, height = size, width = size, photos = null) {
+  return layAtlas(ctx, size, height, width, photos, false);
+}
+
+function layAtlas(ctx, size, height, width, photos, flat) {
   const per = size / CELL, smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false; // the gutter self-copies must repeat edge pixels exactly, not blend them
   let n = 0;
@@ -474,7 +485,7 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
         if (c.glass) ctx.clearRect(...box);
         ctx.drawImage(photos, c.x, 0, c.side, c.side, ...box);
       }
-      else rect(ctx, c, ...box);
+      else if (!flat) rect(ctx, c, ...box);
     }, !!photos);
     const cv = ctx.canvas, uv = { u0: x0 / width, v0: y0 / height, u1: (x0 + art) / width, v1: (y0 + art) / height };
     if (!bleed) return uv; // the painter filled its own gutter
