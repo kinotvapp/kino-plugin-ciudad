@@ -7,6 +7,7 @@ import { createDriving } from "./driving.mjs";
 import { threat } from "./hit.mjs";
 import { impulse, ranInto } from "./impact.mjs";
 import { carry, createLaneBack } from "./lane-back.mjs";
+import { fades } from "./standing.mjs";
 
 export const PATROLS = [0, 0, 1, 2, 3, 5]; // cars, by heat
 export const SPEED = [0, 0, 165, 180, 180, 196]; // along the lanes, by heat (his car's top is 204; emergency.mjs lets nobody past 196)
@@ -29,6 +30,7 @@ const SHOVE = 4, SLID = 400; // u a frame, at most, that what it runs into moves
 const GUESS_FROM = 3;
 const BESIDE_MS = 300, REST_MS = 10000; // stopped by one who stands, they get out; one that no unit is free for stands so long
 const WEDGED_MS = 1500; // on its way back, pressing against something for so long
+const LOST_MS = 20000; // on its way back and on no lane so long after it set out, it is off the street
 const HALT_MS = 1000, PAST = 8; // told to halt, so long to come to stand, and so much further from him than it has been
 const WARY = 18, REACTS = 0.35; // beside its path, a person is in the way; s of its speed it looks further
 const OFFSET = 2 * 32; // off its own line: he is not in its lane
@@ -75,7 +77,7 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     car.reserved = false; car.cruise = u.cruise; car.steer = null; car.siren = false;
     u.car = u.own;
   }
-  function gone(u) { quiet(u); u.body.leave(); release(u); u.mode = "off"; u.out = u.braked = u.stop = u.cut = u.taken = false; u.hang = u.past = u.pastMs = u.cutMs = u.halting = 0; u.nearest = Infinity; }
+  function gone(u) { quiet(u); u.body.leave(); u.car.fade = 0; release(u); u.mode = "off"; u.out = u.braked = u.stop = u.cut = u.taken = false; u.hang = u.past = u.pastMs = u.cutMs = u.halting = 0; u.nearest = Infinity; }
   // One this has stopped drives on.
   function unbrake(u) { if (u.braked && u.car.placed) traffic.resume(u.car, true); u.braked = false; u.halting = 0; u.nearest = Infinity; }
   // It is over for this one: its own drives off, the traffic's goes back to its rounds.
@@ -169,7 +171,7 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
 
   // To the lane again (lane-back.mjs). What it asks is made once, for whichever unit is at it.
   let him = null;
-  const laneBack = createLaneBack({ traffic, blocked: (body) => inPath(body, him), tile });
+  const laneBack = createLaneBack({ traffic, blocked: (body) => inPath(body, him), tile, cars: [cars, his, ...others], grids, wet });
   const way = {
     u: null, dt: 0, kino: null, heat: 0, wait: BACK_MS, strength: 0.35,
     attach: () => emergency.attach(way.u.car, guess().x, guess().y, { speed: SPEED[way.heat] || SPEED[2] }),
@@ -183,8 +185,8 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
   function returning(u, dt, kino, view, heat) {
     const { car, body } = u;
     if (!inView(body, view, 64)) return remove(u);
+    if ((u.ms += dt) >= LOST_MS || car.fade) { if (fades(car, dt)) remove(u); return; } // it gets to none: dissolving before his eyes
     if (body.sliding) return steer(u, dt, body.x, body.y, 0, 0, kino); // pushed: onto the lane once at rest
-    u.ms += dt;
     const after = heat > 1 && !u.away;
     way.u = u; way.dt = dt; way.kino = kino; way.heat = heat; him = kino.car ? null : kino;
     if (!laneBack.step(car, body, dt, u.ms, way)) return;
@@ -287,7 +289,7 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     /** car takes the blow of c (as driving.mjs tells it) from one of the mass `by`: off its lane if it is not, and pushed. Does it move? */
     hit(car, c, by) {
       const u = unitOf(car);
-      if (!u || !car.placed || (!car.loose && !detach(u))) return false;
+      if (!u || !car.placed || car.fade || (!car.loose && !detach(u))) return false;
       if (u.mode !== "back") u.mode = "loose";
       impulse(car, c, by, push);
       u.body.shove(push.vx, push.vy, push.spin);
@@ -365,13 +367,13 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
           const d = dist(car, kino), offLane = Math.abs((kino.y - car.y) * car.hx - (kino.x - car.x) * car.hy) > OFFSET || (kino.x - car.x) * car.hx + (kino.y - car.y) * car.hy < 0;
           const slow = !kino.car || kino.pace < HIM, arrived = /there|near/.test(emergency.state(car));
           if (ram || (d < LOOSE && !kino.hidden && spotted && (slow || offLane || arrived) && (d > BLOCK || !slow) && see(car, kino))) detach(u);
-        } else if (u.mode === "back" && ram) u.mode = "loose";
+        } else if (u.mode === "back" && ram && !car.fade) u.mode = "loose";
         if (u.mode === "loose") {
           if (!need) back(u); else loose(u, dt, kino, view, heat);
         }
         if (u.mode === "back") returning(u, dt, kino, view, heat);
         if (u.mode === "off") continue;
-        if (u.mode !== "leaving" && !u.away) { getOut(u, dt, kino); hear(u, kino); }
+        if (u.mode !== "leaving" && !u.away && !car.fade) { getOut(u, dt, kino); hear(u, kino); }
         else quiet(u);
       }
     },

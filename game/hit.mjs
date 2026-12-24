@@ -135,3 +135,11 @@ export function gapTo({ x: cx, y: cy, hx, hy, vehicle: v }, x, y) {
   const rx = x - cx, ry = y - cy;
   return Math.hypot(Math.max(0, Math.abs(rx * hx + ry * hy) - v.length / 2), Math.max(0, Math.abs(ry * hx - rx * hy) - v.width / 2));
 }
+
+/** How deep one vehicle's box is in another's ({ x, y, hx, hy, vehicle }): the least that would part them; 0 or less: they are apart. */
+export function carDeep(a, b) {
+  const l = a.vehicle.length / 2, w = a.vehicle.width / 2, ol = b.vehicle.length / 2, ow = b.vehicle.width / 2, dx = b.x - a.x, dy = b.y - a.y;
+  const c = Math.abs(a.hx * b.hx + a.hy * b.hy), s = Math.abs(a.hx * b.hy - a.hy * b.hx);
+  return Math.min(l + ol * c + ow * s - Math.abs(dx * a.hx + dy * a.hy), w + ol * s + ow * c - Math.abs(dy * a.hx - dx * a.hy),
+    ol + l * c + w * s - Math.abs(dx * b.hx + dy * b.hy), ow + l * s + w * c - Math.abs(dy * b.hx - dx * b.hy));
+}
