@@ -94,5 +94,5 @@ for (const seed of [7, 8]) {
 
 test("the committed map has the layer, before the neighbourhoods", () => {
   const { layers } = JSON.parse(readFileSync(new URL("../game/assets/city.tmj", import.meta.url)));
-  assert.deepEqual(layers.slice(-6).map((l) => l.name), ["doors", "civic", "barrios", "park", "transit", "fontibon"]);
+  assert.deepEqual(layers.slice(-7).map((l) => l.name), ["doors", "civic", "barrios", "park", "transit", "fontibon", "lamps"]);
 });

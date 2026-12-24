@@ -161,7 +161,7 @@ test("stalls, courts, paths, fronts, fountains, pools and bus stops have their o
   const cases = [
     [o("stall"), 1], [o("cart"), 1], [o("court", { w: 288, h: 192 }), 4], [o("path", { polyline: [{ x: 0, y: 0 }, { x: 500, y: 0 }, { x: 500, y: 400 }] }), 4],
     [main("church", "s"), 2], [main("congress", "w"), 1], [main("museum", "n"), 2], [main("city-hall", "e"), 1], [main("hospital", "n"), 2], [main("police", "s"), 2],
-    [o("church", { w: 64, h: 64, properties: { part: "tower", front: "s" } }), 0], [o("fountain"), 1], [o("pool"), 1],
+    [o("church", { w: 64, h: 64, properties: { part: "tower", front: "s" } }), 0], [o("fountain"), 1], [o("statue-base", { w: 96, h: 96 }), 1], [o("pool"), 1],
     [o("stop", { properties: { kind: "bus" } }), 1], [o("stop", { properties: { kind: "transmikino" } }), 0],
   ];
   for (const [object, n] of cases) {

@@ -1356,6 +1356,10 @@ export function makeCity(seed = 7) {
   more(area.out.things);
   more(streetLamps(seed, tmj, base.tiles, area.heads, tools, area.area));
   more(parked(seed, tmj, base.tiles, { mulberry32, object, int, str }, { ...area.area, most: 6 }));
+  // the very last: lamps where the finished city is still dark, in a layer of their own and with the numbers after all
+  const lamps = streetLamps(seed, tmj, base.tiles, [...named.heads, ...area.heads], tools, "dark");
+  for (const o of lamps) { while (taken.has(next)) next++; o.id = next++; }
+  tmj.layers.push(group(tmj.nextlayerid++, "lamps", lamps));
   tmj.nextobjectid = next;
   return { tmj, tsj, lots, uses, park, plaza, moved: named.moved, chico, joins, quarter, avenues: roads, towers: high.sites, late, fontibon: west };
 }
