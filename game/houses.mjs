@@ -171,7 +171,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () =>
   const civic = civicScene(objects, atlas, { tile, floorH, facade }); // the public buildings' layer
   for (const o of [...objects, ...civic.flags]) {
     const { type, x, y, w, h, properties: p, polyline } = o;
-    if (colonialScene(o, atlas, { tile, floorH }, { cells, boxes, decals, gables, solids })) continue;
+    if (colonialScene(o, atlas, { tile, floorH, facade }, { cells, boxes, decals, gables, solids })) continue;
     if (type === "house" && p.style === "tower") {
       tower(x, y, w, h, p);
     } else if (type === "house") {
