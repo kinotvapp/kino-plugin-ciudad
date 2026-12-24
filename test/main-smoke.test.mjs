@@ -2305,7 +2305,9 @@ test("a stall hides nobody", async () => {
   for (const s of hawkers.stalls) {
     const at = s.place.buyers[0];
     if (!at || !isOpen("stall", s.place.sells, clock.minuteOfDay)) continue;
-    put(at.x, at.y); step(3);
+    put(at.x, at.y); step(); // the streets filled as after a fast travel: a stall is there only with its seller
+    const { x, y, w, h } = __g.cam, area = { x: x - w, y: y - h, w: 2 * w, h: 2 * h };
+    city.presence.clear(clock.ms, at.x, at.y, 20000); city.presence.fill(area, area); citizens.fill(area); step(3);
     if (shopping.at !== s.place) continue;
     police.officerNear = () => true; // it serves him all the same
     police.alarm(2, centre()); step(2);

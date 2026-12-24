@@ -116,8 +116,9 @@ function shore(circles, jetties) {
   return out;
 }
 
-/** wooden(o): whether that house's front door is drawn on its wall (facades.mjs), so that no door is put before it. */
-export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () => false, facade }) {
+/** wooden(o): whether that house's front door is drawn on its wall (facades.mjs), so that no door is put before it. live(o): for
+ *  what comes and goes (stalls.mjs), the object that its drawing, its shadow and its solid carry as `live`. */
+export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () => false, facade, live = () => undefined }) {
   const cells = new Map(), boxes = [], decals = [], gables = [], solids = [], circles = [], jetties = [], veils = [], casts = [], lakes = [], streams = [], paths = [];
   const { disc = {}, covers = {}, props = {} } = atlas;
   const box = (x0, y0, x1, y1, z1, uv, top = uv) => boxes.push({ x0, y0, x1, y1, z0: 0, z1, top, side: uv });
@@ -246,7 +247,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () =>
       // Ground props share one height above the walls: their art never overlaps, and one low height keeps the art over
       // its footprint. Pots stand on sidewalks: under the people (z 4 up). Roof props clear the roof details (14).
       const z = p.z !== undefined ? p.z + 15 : type === "pot" ? 3 : type === "duck" ? DUCK_Z : 16;
-      const grounded = p.z === undefined; // not up on a roof
+      const grounded = p.z === undefined, alive = live(o); // grounded: not up on a roof
       // What canopy.mjs draws again over Kino when he is behind it. back, sx0, sx1: its footprint's far edge and sides.
       const veil = (q) => {
         const s = post ? { ...BASE, dy: d.h / 2 + BASE.dy } : d.solid;
@@ -256,7 +257,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () =>
       if ((LEANING.has(type) || LOW.has(type) && type !== "fountain" && type !== "pot") && grounded) {
         const uv = propUv(px), { u0, v0, u1, v1 } = uv, y1 = y0 + d.h, full = y0 - (d.rise ?? 0), fit = TREES.has(type) ? fitOf(cx, d.w, full, y1) : 1;
         const [l, r] = reachOf(d, p.variant), t = y1 - (y1 - full) * fit, x0 = cx - d.w / 2 * fit - l, x1 = cx + d.w / 2 * fit + r, top = leanZ(y1 - t), foot = leanZ(0);
-        const stand = (uv) => ({ x0, y0: t, x1, y1, quad: [[x0, t, top, uv.u0, uv.v0], [x1, t, top, uv.u1, uv.v0], [x1, y1, foot, uv.u1, uv.v1], [x0, y1, foot, uv.u0, uv.v1]], shade: 1, uv });
+        const stand = (uv) => ({ x0, y0: t, x1, y1, quad: [[x0, t, top, uv.u0, uv.v0], [x1, t, top, uv.u1, uv.v0], [x1, y1, foot, uv.u1, uv.v1], [x0, y1, foot, uv.u0, uv.v1]], shade: 1, uv, ...(alive && { live: alive }) });
         // a flag is a drawing a phase, the others one that stays
         const drawn = type === "flag" ? FLAG_FRAMES.map((i, phase) => Object.assign(stand(propUv(d.cells[i])), { phase })) : [stand(uv)];
         for (const q of drawn) { decals.push(q); veil(q); }
@@ -265,7 +266,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () =>
         else {
           const fx = d.solid ? x + d.solid.dx + d.solid.w / 2 : type === "streetlamp" ? lampFoot(type, cx - d.w / 2, d.w, p.variant) : cx, fy = y1 - 2, high = (y1 - t) * TALL, panel = PANEL.has(type);
           const at = (px, h, u, v) => (panel ? [px, fy, h, u, v, 0] : [fx, fy, h, u, v, px - fx]);
-          casts.push({ x: fx, y: fy, r: d.w + Math.max(l, 0) + Math.max(r, 0), quad: [at(x0, high, u0, v0), at(x1, high, u1, v0), at(x1, 0, u1, v1), at(x0, 0, u0, v1)] });
+          casts.push({ x: fx, y: fy, ...(alive && { live: alive }), r: d.w + Math.max(l, 0) + Math.max(r, 0), quad: [at(x0, high, u0, v0), at(x1, high, u1, v0), at(x1, 0, u1, v1), at(x0, 0, u0, v1)] });
         }
       } else if (type === "fountain") { // its three drawings, one atop the other: the renderer draws the one of the moment
         d.cells.forEach((c, phase) => {
@@ -281,7 +282,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () =>
           short(decals.at(-1));
         }
       }
-      if (p.z === undefined && d.solid) solids.push({ x: x + d.solid.dx, y: y + d.solid.dy, w: d.solid.w, h: d.solid.h });
+      if (p.z === undefined && d.solid) solids.push({ x: x + d.solid.dx, y: y + d.solid.dy, w: d.solid.w, h: d.solid.h, ...(alive && { live: alive }) });
     }
   }
   for (const d of paths.length ? pathScene(paths, atlas.surfaceAt) : []) decals.push(d);

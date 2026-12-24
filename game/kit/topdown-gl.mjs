@@ -21,7 +21,7 @@ import { ripples } from "./td-water.mjs";
 const NEAR = 300, TALLEST = 376, UNDER = 64;
 export const CLIP = { NEAR, TALLEST, UNDER };
 // A person in parts is three quads of the people's batch, and three of the casts'.
-const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
+const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_FADES = 24, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 // The batches are drawn with one list of indices, long enough for the longest.
 const MAX_QUADS = Math.max(MAX_SPRITES, MAX_PEOPLE, MAX_SHADOWS, MAX_LIGHTS, MAX_CASTS);
 // How much nearer the eye each layer of a person in parts is than the one under it: they are on one plane, and where the
@@ -84,6 +84,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const hero = makeBatch(3, screen.offset + screen.data.byteLength);
   const ghosts = makeBatch(MAX_GHOSTS, hero.offset + hero.data.byteLength);
   const casts = makeBatch(MAX_CASTS, ghosts.offset + ghosts.data.byteLength); // cars, then people, then the hero
+  const fades = makeBatch(MAX_FADES, casts.offset + casts.data.byteLength); // ghosts drawn right after the city
   const lights = makeBatch(MAX_LIGHTS, 0, 4 * LIGHT_FLOATS); // in a buffer of its own
   // Of each quad of the people's batch that is a part: the middle of its figure's square, the y of its feet and its size; size
   // 0: the quad is the whole square.
@@ -334,7 +335,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CW);
     gl.clearColor(0.1, 0.1, 0.12, 1);
     gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
-    spriteVB = buffer(gl.ARRAY_BUFFER, casts.offset + casts.data.byteLength, gl.DYNAMIC_DRAW);
+    spriteVB = buffer(gl.ARRAY_BUFFER, fades.offset + fades.data.byteLength, gl.DYNAMIC_DRAW);
     spriteIB = buffer(gl.ELEMENT_ARRAY_BUFFER, spriteIdx, gl.STATIC_DRAW);
     flatTex = blank(1, 1, new Uint8Array([128, 128, 0, 255]));
     zeroTex = blank(1, 1, new Uint8Array(4));
@@ -558,12 +559,14 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // A piece of the atlas drawn over everything queued, the hero too, alpha see-through: a leaning quad as the city's, z0 at
   // y0 and z1 at y1. Depth tested against the city, so what covers it there still does.
   // ground: the y of the foot of what stands, to lean exactly as the city draws it turned (CITY_VERT).
-  function ghost(x0, y0, x1, y1, z0, z1, u0, v0, u1, v1, alpha, ground) {
-    const from = ghosts.n * SPRITE_FLOATS;
-    face(ghosts, x0, x1, y0, y1, z0, z1, u0, v0, u1, v1, -10 - alpha);
-    if (angle && ground !== undefined) for (let o = from; o < ghosts.n * SPRITE_FLOATS; o += FLOATS) {
-      const up = ground - ghosts.data[o + 1];
-      ghosts.data[o] -= up * sin; ghosts.data[o + 1] += up * (1 - cos);
+  // under: a piece of the city that is coming or going (stalls.mjs): drawn right after it, writing depth, so that people and Kino are
+  // over it or behind it as with the city's own.
+  function ghost(x0, y0, x1, y1, z0, z1, u0, v0, u1, v1, alpha, ground, under = false) {
+    const batch = under ? fades : ghosts, from = batch.n * SPRITE_FLOATS;
+    face(batch, x0, x1, y0, y1, z0, z1, u0, v0, u1, v1, -10 - alpha);
+    if (angle && ground !== undefined) for (let o = from; o < batch.n * SPRITE_FLOATS; o += FLOATS) {
+      const up = ground - batch.data[o + 1];
+      batch.data[o] -= up * sin; batch.data[o + 1] += up * (1 - cos);
     }
   }
   // Ellipse of w x h on the ground, k of its full darkness (over 0, up to 1.5); the negative shade is what tells the fragment shader.
@@ -774,7 +777,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     // The contact strips come first in each chunk: they stay when the city casts nothing.
     for (let i = 0; i < n; i++) {
       const c = dark[i], e = entries.get(c);
-      if (e) join(e.pack, e.pack.ib, e.start, sunny && still ? e.count : c.contact ?? 0);
+      if (e && !(c.live?.k < 0.5)) join(e.pack, e.pack.ib, e.start, sunny && still ? e.count : c.contact ?? 0);
     }
     flush();
     if (all) {
@@ -917,10 +920,10 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.uniform2f(p.u.uScreen, 1 / vw, 1 / vh);
   };
   function draw() {
-    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n, nHero = hero.n, nGhosts = ghosts.n;
-    const written = queued || nShadows || nPeople || nHero || nGhosts;
+    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n, nHero = hero.n, nGhosts = ghosts.n, nFades = fades.n;
+    const written = queued || nShadows || nPeople || nHero || nGhosts || nFades;
     const early = split < 0 ? 0 : split;
-    sprites.n = shadows.n = people.n = lights.n = hero.n = ghosts.n = 0;
+    sprites.n = shadows.n = people.n = lights.n = hero.n = ghosts.n = fades.n = 0;
     const mid = late < 0 ? queued : late, folk = late < 0 ? nPeople : latePeople;
     const over = Math.min(mid, top < 0 ? queued : Math.max(early, top));
     split = top = late = -1;
@@ -963,7 +966,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const n = visibleChunks(chunks, rect, vis);
     gl.uniform1f(city.u.uGround, 1);
     gl.disable(gl.CULL_FACE); // fronts drawn lifted leave slits where a neighbour's wall is seen from behind
-    for (let i = 0; i < n; i++) { const c = vis[i]; if (!c.soft && (c.phase === undefined || c.phase === step)) joinChunk(c); }
+    for (let i = 0; i < n; i++) { const c = vis[i]; if (!c.soft && !(c.live?.k < 1) && (c.phase === undefined || c.phase === step)) joinChunk(c); }
     flush();
     let soft = false;
     for (let i = 0; i < n; i++) if (vis[i].soft && (worn || vis[i].wear < vis[i].indices.length)) {
@@ -985,6 +988,13 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       lightUp(crowd, shaded);
       gl.uniform3fv(crowd.u.uHalf, halfway); gl.uniform3fv(crowd.u.uGlint, glint); gl.uniform3fv(crowd.u.uSheen, sheen);
       if (peopleTex) { bindUnit(1, dyeTex); bindUnit(2, colourTex); gl.activeTexture(gl.TEXTURE0); }
+    }
+    if (nFades) { // while depth is still written: it hides what is behind it
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      send(fades, nFades);
+      elements(fades, 0, nFades);
+      gl.disable(gl.BLEND);
     }
     if (queued) send(sprites, queued);
     // From here on the city hides what is behind it, but nothing writes depth: among themselves the queue order rules (people: far ones first).

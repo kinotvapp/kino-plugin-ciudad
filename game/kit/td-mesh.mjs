@@ -74,7 +74,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
     for (const b of list) (out[at((b.y0 + b.y1) / 2, rows) * perRow + at((b.x0 + b.x1) / 2, cols)] ??= []).push(b);
     return out;
   };
-  const boxesBy = bucket(boxes), gablesBy = bucket(gables), decalsBy = bucket(decals.filter((d) => d.phase === undefined && !d.soft));
+  const boxesBy = bucket(boxes), gablesBy = bucket(gables), decalsBy = bucket(decals.filter((d) => d.phase === undefined && !d.live && !d.soft));
 
   const chunks = [];
   for (let r0 = 0; r0 < rows; r0 += chunk) {
@@ -376,10 +376,11 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
     for (const d of list) { c.x0 = Math.min(c.x0, d.x0); c.y0 = Math.min(c.y0, d.y0); c.x1 = Math.max(c.x1, d.x1); c.y1 = Math.max(c.y1, d.y1); c.maxZ = Math.max(c.maxZ, d.z); }
     chunks.push(c);
   }
-  // A decal of a moving picture, flat or standing (`quad`), is a chunk of its own, drawn only in its `phase`.
-  for (const { x0, y0, x1, y1, z, uv, phase, quad: q } of decals) if (phase !== undefined) {
+  // A decal of a moving picture, flat or standing (`quad`), is a chunk of its own, drawn only in its `phase`; so is one that is
+  // `live`, drawn only while its live.k is 1.
+  for (const { x0, y0, x1, y1, z, uv, phase, live, quad: q } of decals) if (phase !== undefined || live) {
     const corners = q ?? [[x0, y0, z, uv.u0, uv.v0], [x1, y0, z, uv.u1, uv.v0], [x1, y1, z, uv.u1, uv.v1], [x0, y1, z, uv.u0, uv.v1]];
-    chunks.push({ x0, y0, x1, y1, maxZ: Math.max(...corners.map((c) => c[2])), phase, tris: 2, indices: new Uint16Array(QUAD),
+    chunks.push({ x0, y0, x1, y1, maxZ: Math.max(...corners.map((c) => c[2])), phase, ...(live && { live }), tris: 2, indices: new Uint16Array(QUAD),
       vertices: new Float32Array(corners.flatMap((c) => [...c, ROOF])) });
   }
   return chunks;
