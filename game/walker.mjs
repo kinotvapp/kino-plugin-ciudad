@@ -2,6 +2,8 @@
 export const DIRS = ["s", "se", "e", "ne", "n", "no", "o", "so"];
 
 // Screen y down: (0,1) -> 0 "s", (1,0) -> 2 "e", (0,-1) -> 4 "n".
+import { BODY } from "./stance.mjs";
+
 export const dirIndex = (dx, dy) => (Math.round(Math.atan2(dx, dy) / (Math.PI / 4)) + 8) % 8;
 
 // Standing he breathes and his weight goes from one leg to the other, never twice the same: waves whose periods share no
@@ -59,7 +61,7 @@ export function createWalker({ walkSpeed = 80, runSpeed = 160, runAfterMs = 2000
       const fast = runSpeed > walkSpeed ? (pace - walkSpeed) / (runSpeed - walkSpeed) : 0; // 0 walking, 1 running
       state.strides = fast >= 0.5;
       state.vx = (dx / len) * pace; state.vy = (dy / len) * pace;
-      clock += dtMs * (14 + 2 * fast) / 1000; // steps a second: faster, a swinging fist is seen in two places at once
+      clock += dtMs * (14 + 2 * fast) / BODY / 1000; // drawings a second, quicker as the steps are shorter: faster, a swinging fist is seen in two places at once
       state.frame = 1 + (Math.floor(clock) % 8);
       return state;
     },

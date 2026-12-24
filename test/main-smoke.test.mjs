@@ -8,6 +8,7 @@ import { dyeOf } from "../game/clothes.mjs";
 import { boxSolid, isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { KINO_SIZE } from "../game/camera.mjs";
+import { BODY } from "../game/stance.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { PHRASES } from "../game/fight-talk.mjs";
 import { PHRASES as CRIES } from "../game/hawkers.mjs";
@@ -136,7 +137,7 @@ function faceOff(dx, dy, skip) {
 const barOver = (p) => toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y;
 
 test("a fight: the blow lands, he stands still while he throws it, and the bar stays off his face", () => {
-  const p = faceOff(-14, 0); // still beside them after those 5 frames: no closing step
+  const p = faceOff(-11, 0); // still beside them after those 5 frames: no closing step
   const before = me.x;
   hold(-1, 0);
   step(5);
@@ -395,7 +396,7 @@ function meet(fights, tries = 0) {
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
     if (!open) continue;
     citizens.hold(p);
-    put(p.x - 20, p.y);
+    put(p.x - 17, p.y);
     step(2);
     return p;
   }
@@ -1050,7 +1051,7 @@ test("a parked car is drawn where it stands, stops Kino without hurting him, and
   hold(0, 1);
   step(60);
   hold(0, 0);
-  assert.ok(Math.abs(me.y + me.h + 10 - box.y) < 0.1, `stopped at ${me.y + me.h}, the car begins at ${box.y}: his feet, 10 under his box, are off it`);
+  assert.ok(Math.abs(me.y + me.h + 10 * BODY - box.y) < 0.1, `stopped at ${me.y + me.h}, the car begins at ${box.y}: his feet, 9 under his box, are off it`);
   assert.ok(health.value >= before, "it hurt him");
   const drawn = [];
   gl.quad = (...a) => { drawn.push(a); quad(...a); };
@@ -1584,7 +1585,7 @@ test("running, the camera goes up and everybody keeps their size in the city: Ki
     for (let i = 0; i < 260; i++) { hold(1, 0); if (me.x > x + 60) me.x = x; step(); }
   } finally { hold(0, 0); Object.assign(gl, { hero, person, part, setCamera }); }
   assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
-  assert.deepEqual([[...seen.kino], [...seen.people].filter((s) => s !== 32 * 0.8 && s !== 32 * 0.6)], [[32 * 1.12], [32]]); // but for a dog or a cat, always of that size; Kino's picture is HERO_SCALE of it
+  assert.deepEqual([[...seen.kino], [...seen.people].filter((s) => s !== KINO_SIZE * 0.8 && s !== KINO_SIZE * 0.6)], [[KINO_SIZE * 1.12], [KINO_SIZE]]); // but for a dog or a cat, always of that size; Kino's picture is HERO_SCALE of it
 });
 
 test("running west he is drawn with the east's run cells mirrored; standing again, with his own row", () => {
@@ -1905,7 +1906,7 @@ test("his closing step stops at a post and a trunk, and leaves his feet off a pa
   const walk = (x, y) => citizens.standable(x, y, false) && !isSolidCell(g, Math.floor(x / 32), Math.floor(y / 32));
   const alone = (q, x0, x1) => [...all].every((o) => o === q || o.x > x1 || o.x + o.w < x0 || o.y > q.y + 40 || o.y + o.h < q.y - 30);
   // A trunk stops everybody, lower down (its foot); a post, only him.
-  const trunk = (q) => city.grid.buckets[Math.floor((q.y + 10) / 32) * g.cols + Math.floor(q.x / 32)]?.some((o) => o.x === q.x && Math.abs(o.y - q.y - 10) < 1e-6 && o.w === q.w);
+  const trunk = (q) => city.grid.buckets[Math.floor((q.y + 10 * BODY) / 32) * g.cols + Math.floor(q.x / 32)]?.some((o) => o.x === q.x && Math.abs(o.y - q.y - 10 * BODY) < 1e-6 && o.w === q.w);
   traffic.update = noop; // nobody drives over them meanwhile
   for (const car of traffic.cars) Object.assign(car, { placed: false, x: -1e9, y: -1e9 });
   try {
@@ -1919,7 +1920,7 @@ test("his closing step stops at a post and a trunk, and leaves his feet off a pa
     const box = parked.solids.find((b, i) => parked.list[i].kind === "car" && [0, 24, 40].every((d) => walk(b.x + b.w / 2 - 12 + d, b.y - 15)) && alone(b, b.x - 20, b.x + b.w + 20));
     assert.ok(box, "no parked car with a sidewalk north of it");
     const x = box.x + box.w / 2 - 12, y = box.y - 14.5; // his feet just off it; they are nearer the car
-    punchAt(x, y, x + 24, y + 8, () => assert.ok(me.y + me.h + 10 <= box.y + 0.1, `his feet ${me.y + me.h + 10 - box.y} into the car`));
+    punchAt(x, y, x + 24, y + 8, () => assert.ok(me.y + me.h + 10 * BODY <= box.y + 0.1, `his feet ${me.y + me.h + 10 * BODY - box.y} into the car`));
   } finally { traffic.update = update; }
 });
 

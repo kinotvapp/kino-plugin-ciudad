@@ -4,7 +4,7 @@
 // of them (Kino's fight by hitting them, the water, the end of the area), and then it is over for both. Whoever loses is knocked out, and
 // citizens.mjs has them. Times in ms, distances in units.
 import { POSE, hash, random } from "./citizens.mjs";
-import { DEPTH, GAP, recoil, sideOf, thrust } from "./stance.mjs";
+import { BODY, DEPTH, GAP, recoil, sideOf, thrust } from "./stance.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN } = POSE, OURS = "brawl";
@@ -13,7 +13,7 @@ const NEAR = 40, BEAT_MS = 250, REST_MS = 30000, AGAIN_MS = 120000; // again: th
 const READY_MS = 600, BLOW_GAP = 700, GAP_SPREAD = 401, BLOWS = 8, BLOWS_SPREAD = 4; // 5.6 to 11.7 s until one of them falls
 const PUNCH_MS = 180, LANDS = 120, HURT_MS = 200, MISSED = 20, GUARDED = 25; // the last two in % of the blows
 const STEP = 60; // u/s: how fast they get side by side
-const JAB = 2, RECOIL = 3; // as the foe's in fight.mjs
+const JAB = 2 * BODY, RECOIL = 3 * BODY; // as the foe's in fight.mjs
 const STAND_MS = 1500; // the winner, before walking off
 
 /** isAngry(id), nerveOf(id): "shy", "brave" or "stubborn"; kin(a, b): are they married? They never fight; untouchable(id): nor do officers; tell(what, person, by): as in fight.mjs, by: the other one's id. Events: { type, x, y, dx, dy, on, winner, loser }: "blow", "guard" (it was

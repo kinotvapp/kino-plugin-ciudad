@@ -4,6 +4,7 @@
 // to a cell. All objects are created once.
 // Whoever is `real` has been sent by presence.mjs (`come`) and has something to do: a way to walk or a place to stay about. It only
 // says which cell they would like next: how they get there, and what comes first, is the same for everybody.
+import { BODY } from "./stance.mjs";
 import { dirIndex } from "./walker.mjs";
 
 export const KIND = { SOLID: 0, ROAD: 1, WALK: 2, CROSS: 3, WATER: 4 };
@@ -52,12 +53,12 @@ export const cellOf = (p) => p.pose ? 608 + p.look * 16 + (p.pose === POSE.DOWN 
 export const mirrored = (p) => p.dir > 4 || (!p.pose && (p.dir === 0 || p.dir === 4) && p.phase === 3);
 // Whoever walks goes through `phase`, the four of the two drawings, and `gait`, the eight steps of those in parts
 // (parts.mjs), once each to a cycle of their clock, 4 of it: walked() moves it on by the ground they cover, stand() stops.
-const CYCLE = 31; // units of ground: two strides of a man of 28
+const CYCLE = 31 * BODY; // units of ground: two strides, as long as a body is large
 export const STILL_MS = 150; // without moving that long, they stand: less would flicker
 // The legs of a walk go no faster than this many times those of a walk at 40 u/s, and above that the feet slide. Who goes
 // faster than RUN_ON runs (and goes on running down to RUN_OFF): a longer stride, and no cycle shorter than RUN_MS.
 const RUN_CADENCE = 1.7, TOP_CLOCK = RUN_CADENCE * 40 * 4 / CYCLE; // a second
-const RUN_ON = 75, RUN_OFF = 65, RUN_CYCLE = 50, RUN_MS = 500; // units a second, units a second, units of ground, ms
+const RUN_ON = 75, RUN_OFF = 65, RUN_CYCLE = 50 * BODY, RUN_MS = 500 * BODY; // units a second, units a second, units of ground, ms
 const SPEED_MS = 200; // their speed is smoothed over this long
 const WARM_MS = 3000; // who goes for a run sets off walking, and is at full speed after so long without a stop
 export function stand(p) { p.phase = 0; p.gait = -1; p.speed = 0; p.run = false; p.warm = 0; }

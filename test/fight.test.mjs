@@ -4,7 +4,7 @@ import { KIND, OUT_MS, POSE, createCitizens } from "../game/citizens.mjs";
 import { blowColumn, createFight, limitOf } from "../game/fight.mjs";
 import { KNEE } from "../game/walker.mjs";
 import { createHealth } from "../game/health.mjs";
-import { GAP, placed } from "../game/stance.mjs";
+import { BODY, DEPTH, GAP, placed } from "../game/stance.mjs";
 import { hitDamage } from "../game/hit.mjs";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
@@ -61,7 +61,7 @@ function world({ rows = PLAZA, max = 1, limit = FIGHTER, hitKino = () => true, s
   // For w.run: whoever would be on guard is caught off it, so that nothing is blocked.
   w.offGuard = () => { if (p.pose === GUARD) p.pose = HURT; };
   // A fight with one blow already given and the foe back on guard.
-  w.brawl = () => { w.put(16, 0); w.land(); w.run(800); assert.equal(w.fight.foe, p); assert.equal(p.pose, GUARD); w.log.length = w.hits.length = 0; };
+  w.brawl = () => { w.put(16 * BODY, 0); w.land(); w.run(800); assert.equal(w.fight.foe, p); assert.equal(p.pose, GUARD); w.log.length = w.hits.length = 0; };
   return w;
 }
 
@@ -169,7 +169,7 @@ test("no bumps during a fight", () => {
 
 test("a punch: 220 ms standing still, lands at 80 ms, 14 energy, hurt 200 ms, 4 units back", () => {
   const w = world(), { p, fight, kino } = w;
-  w.put(12, 3); // side by side already
+  w.put(12 * BODY, 3 * BODY); // side by side already
   assert.deepEqual([fight.busy, fight.pose, fight.dir, fight.foe, fight.energy], [false, NONE, -1, null, 0]);
   const d = w.dist();
   fight.punch();
@@ -218,7 +218,7 @@ test("with a foe, a blow that reaches nobody faces them, however far", () => {
   const w = world({ limit: STUBBORN }), { p, fight, kino } = w;
   p.energy = 20;
   w.brawl();
-  w.put(20, 0); fight.punch(); w.run(300);
+  w.put(20 * BODY, 0); fight.punch(); w.run(300);
   assert.equal(p.pose, DOWN);
   w.walk(0, 60); w.run(10); w.walk(0);
   kino.dir = 7;
@@ -252,7 +252,7 @@ test("without a foe, a blow that reaches nobody faces where he was going", () =>
 test("after a blow he goes on facing that way until he moves", () => {
   const w = world({ limit: MEEK }), { p, fight, kino } = w;
   kino.dir = 0;
-  w.put(20, 0);
+  w.put(20 * BODY, 0);
   fight.punch();
   w.run(5000, () => assert.equal(fight.dir, 2));
   assert.deepEqual([fight.pose, fight.foe, p.pose], [NONE, null, NONE]);
@@ -269,7 +269,7 @@ test("after a blow he goes on facing that way until he moves", () => {
 
 test("he hits the nearest, but the foe first", () => {
   const w = world({ max: 3 }), { p, fight } = w, [, q, r] = w.people;
-  w.put(0, 200, p); w.put(20, 0, q); w.put(0, 24, r);
+  w.put(0, 200, p); w.put(20 * BODY, 0, q); w.put(0, 24, r);
   fight.punch();
   w.run(200);
   assert.deepEqual([p.energy, q.energy, r.energy], [100, 86, 100]);
@@ -286,14 +286,14 @@ test("he hits the nearest, but the foe first", () => {
 test("the third punch in a row is a kick: 320 ms, lands at 140 ms, 26 energy, 16 units back", () => {
   const w = world({ limit: STUBBORN }), { p, fight } = w;
   const blow = () => {
-    w.put(20, 0);
+    w.put(20 * BODY, 0);
     p.energy = 100;
     const from = w.ms;
     fight.punch();
     w.run(10);
     const pose = fight.pose;
     while (fight.busy) w.run(10);
-    const busy = w.ms - from - 10, back = Math.round(w.dist() - 20);
+    const busy = w.ms - from - 10, back = Math.round(w.dist() - 20 * BODY);
     while (p.pose !== GUARD) w.run(10);
     return [pose, w.log.at(-1).type, w.log.at(-1).ms - from - 10, busy, 100 - p.energy, back];
   };
@@ -330,7 +330,7 @@ test("a punch asked for while busy is remembered 200 ms", () => {
 test("somebody gone before the blow lands is not hit, nor whoever takes their place", () => {
   for (const swap of [false, true]) {
     const w = world(), { p, citizens, fight } = w;
-    w.put(20, 0);
+    w.put(20 * BODY, 0);
     fight.punch();
     w.run(40);
     citizens.update(10, w.kino, { x: -9000, y: 0, w: 1, h: 1 }, NOWHERE);
@@ -340,7 +340,7 @@ test("somebody gone before the blow lands is not hit, nor whoever takes their pl
       citizens.fill(w.area);
       assert.equal(citizens.at(0), p);
       p.id += 1000;
-      w.put(20, 0);
+      w.put(20 * BODY, 0);
     } else p.x = w.kino.x + 20;
     w.run(300);
     assert.deepEqual(w.types(), ["swing"]);
@@ -350,7 +350,7 @@ test("somebody gone before the blow lands is not hit, nor whoever takes their pl
 
 test("Kino taken away before his blow lands hits nobody", () => {
   const w = world(), { p, fight } = w;
-  w.put(20, 0);
+  w.put(20 * BODY, 0);
   fight.punch();
   w.run(40);
   w.kino.x -= 60;
@@ -375,7 +375,7 @@ test("whoever ran is not bumped until 3 s after they stop", () => {
 
 test("half run at the first blow, for 4 s", () => {
   const w = world({ limit: MEEK }), { p, citizens, fight } = w;
-  w.put(20, 0);
+  w.put(20 * BODY, 0);
   w.land();
   assert.equal(fight.foe, null);
   w.run(190);
@@ -391,7 +391,7 @@ test("half run at the first blow, for 4 s", () => {
 test("the fighters go on until 30 energy or less, then run 4 s", () => {
   const w = world({ limit: FIGHTER, hitKino: () => false }), { p, citizens, fight } = w, energies = [];
   for (let i = 0; i < 20 && (i === 0 || fight.foe); i++) {
-    w.put(20, 0);
+    w.put(20 * BODY, 0);
     w.land();
     energies.push(p.energy);
     if (p.energy > 30) assert.equal(fight.foe, p);
@@ -406,7 +406,7 @@ test("the fighters go on until 30 energy or less, then run 4 s", () => {
 test("the stubborn go on to 0 and are out for half a minute, out of reach and nobody's foe; then they walk off", () => {
   const w = world({ limit: STUBBORN }), { p, citizens, fight } = w;
   for (let i = 0; i < 20 && p.energy > 0; i++) {
-    w.put(20, 0);
+    w.put(20 * BODY, 0);
     fight.punch();
     w.run(90);
     if (p.energy > 0) w.run(710);
@@ -414,8 +414,9 @@ test("the stubborn go on to 0 and are out for half a minute, out of reach and no
   assert.deepEqual([p.pose, fight.foe, fight.bar, fight.energy], [DOWN, null, p, 0]);
   assert.deepEqual(w.types().slice(-2), ["punch", "down"]);
   assert.equal(w.types().filter((t) => t === "down").length, 1);
+  w.run(310); // thrown and settled clear of the cell's edge
   const at = [p.x, p.y], n = w.log.length;
-  w.run(710);
+  w.run(400);
   assert.equal(fight.pose, NONE, "on guard against somebody who is out");
   fight.punch();
   w.run(OUT_MS - 750, () => assert.deepEqual([p.x, p.y, p.pose], [...at, DOWN]));
@@ -430,7 +431,7 @@ test("whoever is left without energy is out, by a blow or a car, and told as bea
   for (const limit of [MEEK, FIGHTER, STUBBORN]) {
     const w = world({ limit }), { p, fight } = w;
     p.energy = 14;
-    w.put(20, 0);
+    w.put(20 * BODY, 0);
     fight.punch(); w.run(100);
     assert.deepEqual([p.pose, p.energy, p.by, fight.foe], [DOWN, 0, "out", null]);
     assert.deepEqual(w.told, [["hit", p.id, undefined], ["lost_to_kino", p.id, undefined]]);
@@ -453,7 +454,7 @@ test("whoever is left without energy is out, by a blow or a car, and told as bea
 
 test("a blow at somebody who is sitting up after being out does not reach them", () => {
   const w = world(), { p, citizens, fight } = w;
-  w.put(20, 0);
+  w.put(20 * BODY, 0);
   citizens.knockOut(p);
   w.run(OUT_MS + 100);
   assert.equal(p.pose, HURT);
@@ -462,7 +463,7 @@ test("a blow at somebody who is sitting up after being out does not reach them",
   assert.deepEqual([w.types(), p.pose, w.told], [["swing"], HURT, []]);
   w.run(600);
   assert.deepEqual([p.pose, citizens.held(p), p.energy], [NONE, false, 30]);
-  w.put(20, 0);
+  w.put(20 * BODY, 0);
   fight.punch(); w.run(100);
   assert.deepEqual(w.types(), ["swing", "swing", "punch"], "up, he can hit them");
 });
@@ -472,7 +473,7 @@ test("with one out he can take on somebody else at once", () => {
   while (limitOf(q.id, w.seed) === MEEK) q.id++;
   w.put(200, 0, q);
   p.energy = 14;
-  w.put(16, 0);
+  w.put(16 * BODY, 0);
   fight.punch(); w.run(300);
   w.put(-16, 0, q);
   fight.punch(); w.run(100);
@@ -502,7 +503,7 @@ test("whoever lies there does not take the blows meant for somebody else", () =>
   w.put(200, 0, q);
   p.energy = 20;
   w.brawl();
-  w.put(16, 0);
+  w.put(16 * BODY, 0);
   w.fight.punch(); w.run(100);
   assert.deepEqual([p.pose, fight.foe], [DOWN, null]);
   w.put(-16, 0, q);
@@ -530,7 +531,7 @@ test("only one foe: anybody else who is hit runs", () => {
   for (const q of others) {
     if (limitOf(q.id, 1) !== MEEK) fighters++;
     w.put(60, 0); // the foe out of reach
-    w.put(-20, 0, q);
+    w.put(-20 * BODY, 0, q);
     fight.punch();
     w.run(90);
     assert.deepEqual([q.pose, q.energy, fight.foe], [HURT, 86, p]);
@@ -544,14 +545,14 @@ test("only one foe: anybody else who is hit runs", () => {
 test("the foe comes at 70 units/s to 14 beside him and stays on guard facing him", () => {
   const w = world(), { p, kino } = w;
   w.brawl();
-  assert.ok(Math.abs(w.dist() - 14) < 1e-6, "at " + w.dist());
+  assert.ok(Math.abs(w.dist() - GAP) < 1e-6, "at " + w.dist());
   kino.y -= 36;
   const { x, y } = p;
   w.run(100);
   assert.ok(Math.abs(Math.hypot(p.x - x, p.y - y) - 7) < 1e-6, "came " + Math.hypot(p.x - x, p.y - y));
   assert.deepEqual([p.pose, p.dir], [GUARD, 5]);
   w.run(600);
-  assert.ok(Math.abs(p.x - kino.x - 14) < 1e-6 && Math.abs(p.y - kino.y - 2) < 1e-6, `at ${p.x - kino.x}, ${p.y - kino.y}`);
+  assert.ok(Math.abs(p.x - kino.x - GAP) < 1e-6 && Math.abs(p.y - kino.y - DEPTH) < 1e-6, `at ${p.x - kino.x}, ${p.y - kino.y}`);
   kino.x = p.x + 11; kino.y = p.y;
   const at = p.x;
   w.run(100);
@@ -594,7 +595,7 @@ test("a blow that lands hurts Kino 250 ms; blocked or out of 34 units it does no
   assert.deepEqual([fight.pose, fight.busy], [GUARD, false]);
   // Kino gets away in time.
   upTo(w, PUNCH);
-  w.kino.x -= 21;
+  w.kino.x -= 35 - GAP; // 35 away: out of reach
   w.run(200);
   assert.equal(w.hits.length, 1);
   // His health says no (still blinking from the last blow).
@@ -611,7 +612,7 @@ function spar(limit, times, gap, then, before = () => {}) {
   w.brawl();
   for (let i = 0; i < times; i++) {
     w.run(Math.max(0, gap - (i ? w.ms - w.began : 0)));
-    w.put(20, 0);
+    w.put(20 * BODY, 0);
     p.pose = GUARD; p.energy = 100;
     before(w);
     w.log.length = 0; w.began = w.ms;
@@ -635,10 +636,10 @@ test("a foe on guard blocks: the faster he strikes the more, the stubborn more t
 test("blocked: not hurt nor pushed, and they hit back at once", () => {
   const w = world({ limit: STUBBORN }), { p, fight, kino } = w;
   w.brawl();
-  for (let i = 0; i < 40 && !w.types().includes("block"); i++) { w.put(14, 0); p.pose = GUARD; p.energy = 100; w.log.length = w.hits.length = 0; fight.punch(); w.run(90); if (!w.types().includes("block")) w.run(1000); }
+  for (let i = 0; i < 40 && !w.types().includes("block"); i++) { w.put(GAP, 0); p.pose = GUARD; p.energy = 100; w.log.length = w.hits.length = 0; fight.punch(); w.run(90); if (!w.types().includes("block")) w.run(1000); }
   const e = w.log.at(-1), t = w.ms;
   assert.deepEqual([e.type, e.x, e.y, e.dx, e.dy, e.ms], ["block", p.x, p.y, 1, 0, t]);
-  assert.deepEqual([p.pose, w.dist(), p.energy, fight.foe, w.hits.length], [PUNCH, 14, 99, p, 0]);
+  assert.deepEqual([p.pose, +w.dist().toFixed(6), p.energy, fight.foe, w.hits.length], [PUNCH, +GAP.toFixed(6), 99, p, 0]);
   fight.punch(); // he goes on mashing
   w.run(110);
   assert.equal(w.hits.length, 0);
@@ -662,7 +663,7 @@ test("caught hitting or hurt they do not block, nor is the blow that would finis
   for (let i = 0; i < 60; i++) {
     const w = world({ limit: STUBBORN, hitKino: () => false });
     w.run(10 * i);
-    w.put(16, 0);
+    w.put(16 * BODY, 0);
     w.land();
     assert.deepEqual(w.types(), ["swing", "punch"]);
   }
@@ -670,10 +671,10 @@ test("caught hitting or hurt they do not block, nor is the blow that would finis
 
 test("three quick blows that get through: the kick still reaches, whatever the first two pushed", () => {
   const w = world({ limit: STUBBORN }), { fight } = w;
-  w.put(16, 0);
+  w.put(GAP, 0);
   for (let k = 0; k < 3; k++) { fight.punch(); do w.run(10, w.offGuard); while (fight.busy); }
   assert.deepEqual(w.types(), ["swing", "punch", "swing", "punch", "swing", "kick"]);
-  assert.ok(Math.abs(w.dist() - 30) < 1, "at " + w.dist()); // pushed 4 and 4 from 16, he steps back to 14 before the kick, which throws 16
+  assert.ok(Math.abs(w.dist() - GAP - 16) < 1, "at " + w.dist()); // pushed 4 and 4 from GAP, he steps back to it before the kick, which throws 16
 });
 
 // Fights on open ground as main.js plays them: his real health, and 90 units/s of knock-back fading over 250 ms when he is hit.
@@ -1009,7 +1010,7 @@ test("switched off, the foe is let go and everything starts over", () => {
 test("somebody down when Kino is switched off stays down their time", () => {
   const w = world({ limit: STUBBORN }), { p, citizens, fight } = w;
   p.energy = 20;
-  w.put(16, 0);
+  w.put(GAP, 0);
   fight.punch(); w.run(250); fight.punch(); w.run(100);
   assert.equal(p.pose, DOWN);
   w.kino.alive = false;
@@ -1046,7 +1047,7 @@ test("a foe who is recycled is no foe, and the next person in their place is a s
   p.x = w.kino.x + 20; p.y = w.kino.y; p.dir = 6;
   fight.reset(); // as after a respawn, before the next update
   assert.equal(p.dir, 6, "a stranger was turned round");
-  w.put(20, 0);
+  w.put(20 * BODY, 0);
   fight.update(10, w.kino);
   assert.deepEqual([fight.foe, fight.energy, fight.pose], [null, 0, NONE]);
   assert.deepEqual([p.pose, p.energy], [NONE, 100]);
@@ -1073,7 +1074,7 @@ test("hurt before, they start the next fight from what they have left", () => {
   w.run(10);
   w.kino.alive = true;
   assert.deepEqual([fight.foe, p.energy], [null, 86]);
-  w.put(20, 0);
+  w.put(20 * BODY, 0);
   w.land();
   assert.deepEqual([fight.foe, fight.energy], [p, 0.72]);
 });
@@ -1206,10 +1207,10 @@ test("nobody is hit twice by the same pass, however slow and long the bus", () =
   w.brawl();
   w.put(0, 40);
   p.pose = GUARD;
-  kino.x = p.x - 14; kino.y = p.y; // beside him: the foe stays where they are, under the bus
+  kino.x = p.x - GAP; kino.y = p.y; // beside him: the foe stays where they are, under the bus
   w.cars.push(car(400 - 104, 440, 21, { ...BUS, width: 60 }));
   let under = 0;
-  w.run(12000, () => { if (Math.abs(w.cars[0].x - p.x) < 100) under = w.ms; kino.x = p.x - 14; kino.y = p.y; });
+  w.run(12000, () => { if (Math.abs(w.cars[0].x - p.x) < 100) under = w.ms; kino.x = p.x - GAP; kino.y = p.y; });
   const downs = () => w.log.filter((e) => e.type === "down");
   assert.ok(under - downs()[0].ms > 6000, "it was gone too soon to prove anything");
   assert.equal(downs().length, 1);
@@ -1339,7 +1340,7 @@ test("the bar shows the foe, else the last one hurt for 2 s", () => {
   const w = world({ max: 2, limit: MEEK, rows: STREET }), { p, fight, citizens } = w, [, q] = w.people;
   w.put(250, 0, q);
   assert.deepEqual([fight.bar, fight.energy], [null, 0]);
-  w.put(20, 0);
+  w.put(20 * BODY, 0);
   w.land();
   assert.deepEqual([fight.foe, fight.bar, fight.energy], [null, p, 0.86]);
   w.run(1990);
@@ -1767,17 +1768,17 @@ test("the drawing of a kick: knee up, out from before it lands and 120 ms after,
 });
 
 test("sideways he goes into a kick's lean and out of it little by little: his head never jumps", () => {
-  const w = world({ limit: STUBBORN, hitKino: () => false }), { p, fight } = w, HEAD = { 9: 1, 11: -5.8, [KNEE]: -5.8 }; // units ahead of him, drawn east
-  let last = 1, frames = 0;
+  const w = world({ limit: STUBBORN, hitKino: () => false }), { p, fight } = w, HEAD = { 9: BODY, 11: -5.8 * BODY, [KNEE]: -5.8 * BODY }; // units ahead of him, drawn east
+  let last = BODY, frames = 0;
   for (let i = 0; i < 3; i++) {
-    p.pose = NONE; w.put(16, 0); fight.punch(); w.run(5);
+    p.pose = NONE; w.put(16 * BODY, 0); fight.punch(); w.run(5);
     for (; fight.busy; w.run(5)) if (fight.pose === KICK) {
       const head = HEAD[blowColumn(KICK, fight.blowMs)] + fight.jab;
       assert.ok(Math.abs(head - last) < 1.6, `${last} to ${head} at ${fight.blowMs} ms`);
       last = head; frames++;
     }
   }
-  assert.ok(frames > 25 && Math.abs(last - 1) < 1, `${frames}, ${last}`);
+  assert.ok(frames > 25 && Math.abs(last - BODY) < 1, `${frames}, ${last}`);
 });
 
 test("on guard, hurt and down he has one drawing each, whenever", () => {
@@ -1806,7 +1807,7 @@ test("a blow from any side lands side by side, drawn east or west", () => {
     assert.ok(placed(dx, dy), `${dir}: ${dx}, ${dy}`);
     assert.equal(fight.dir, dx > 0 ? 2 : 6, `from ${dir}`);
     assert.deepEqual([fight.pose, p.pose, fight.busy], [PUNCH, HURT, true]);
-    assert.deepEqual([fight.jab, p.jab], [2, 0]);
+    assert.deepEqual([fight.jab, p.jab], [2 * BODY, 0]);
   }
 });
 
@@ -1901,7 +1902,7 @@ test("walking off or being hurt ends the step and nothing stays held", () => {
 test("they are north or south of him exactly: one side, kept", () => {
   for (const dir of [0, 4]) {
     const { p, kino } = approach(dir, 16);
-    assert.ok(Math.abs(Math.abs(p.x - kino.x) - 18) <= 4.1, `${p.x - kino.x}`);
+    assert.ok(Math.abs(Math.abs(p.x - kino.x) - GAP - 4) <= 4.1, `${p.x - kino.x}`);
   }
   const w = world({ hitKino: () => false }), { p, kino } = w;
   w.brawl();
@@ -1909,7 +1910,7 @@ test("they are north or south of him exactly: one side, kept", () => {
   p.pose = GUARD;
   const xs = [];
   w.run(1500, () => xs.push(p.x - kino.x));
-  assert.ok(xs.every((x, i) => !i || Math.abs(x) >= Math.abs(xs[i - 1]) - 1e-9) && Math.abs(p.x - kino.x) >= 10, `${p.x - kino.x}`);
+  assert.ok(xs.every((x, i) => !i || Math.abs(x) >= Math.abs(xs[i - 1]) - 1e-9) && Math.abs(p.x - kino.x) >= 10 * BODY, `${p.x - kino.x}`);
 });
 
 test("mashing at a foe beside him: the same rhythm, and he does not step", () => {
@@ -1922,23 +1923,23 @@ test("mashing at a foe beside him: the same rhythm, and he does not step", () =>
 
 test("whoever is hit has not moved at the contact, is 3 back 60 ms later and in place when it ends: they and Kino", () => {
   const w = world({ limit: STUBBORN }), { p, fight } = w, seen = (of) => { const at = [of()]; w.run(60); at.push(of()); return at; };
-  w.put(16, 0);
+  w.put(16 * BODY, 0);
   fight.punch();
   while (p.pose !== HURT) w.run(10);
-  assert.deepEqual(seen(() => p.jab), [0, -3]);
+  assert.deepEqual(seen(() => p.jab), [0, -3 * BODY]);
   w.run(130);
   assert.ok(p.jab > -0.3 && p.jab <= 0, `${p.jab}`);
   while (fight.pose !== HURT) w.run(10); // theirs
-  assert.deepEqual(seen(() => fight.jab), [0, -3]);
+  assert.deepEqual(seen(() => fight.jab), [0, -3 * BODY]);
   w.run(180);
   assert.ok(fight.jab > -0.3 && fight.jab <= 0, `${fight.jab}`);
 });
 
 test("a kick is seen to land: they are drawn within its reach at the contact, and then slide to where it sent them", () => {
   const w = world({ limit: STUBBORN, hitKino: () => false }), { p, fight } = w, seen = [];
-  w.put(16, 0);
+  w.put(16 * BODY, 0);
   for (let i = 0; i < 3; i++) {
-    p.pose = NONE; w.put(16, 0); fight.punch(); w.run(10);
+    p.pose = NONE; w.put(16 * BODY, 0); fight.punch(); w.run(10);
     let was = p.x;
     while (fight.pose === KICK && p.pose !== HURT) { was = p.x; w.run(10); }
     if (fight.pose === KICK) { assert.ok(Math.abs(p.x - was - 16) < 0.5 && Math.abs(p.jab - 12) < 0.5, `${p.x - was}, ${p.jab}`); w.run(130, () => seen.push(p.x - p.jab)); assert.ok(p.jab <= 0, `${p.jab}`); }
@@ -1981,12 +1982,12 @@ test("them in the street and him on the sidewalk: he never leaves it, and the bl
 test("what they shout: help from who runs, a dare from a new foe, then replies, and giving up", () => {
   const blow = (w) => { w.fight.punch(); w.run(90); return w.log.filter((e) => e.says !== "" || e.who).at(-1); };
   const runner = world({ limit: MEEK });
-  runner.put(16, 0);
+  runner.put(16 * BODY, 0);
   assert.deepEqual([blow(runner).says, blow(runner).who], ["help", runner.p]);
   assert.ok(runner.log.every((e) => e.type !== "swing" || (e.who === null && e.says === "")));
 
   const w = world(), { p } = w;
-  w.put(16, 0);
+  w.put(16 * BODY, 0);
   assert.equal(blow(w).says, "dare");
   w.run(800);
   w.log.length = 0;
@@ -2009,7 +2010,7 @@ test("nothing is shouted by an officer, nor with the blow that knocks them out",
     for (let i = 0; i < officer.count; i++) if (officer.events[i].type === "block") assert.deepEqual([officer.events[i].who, officer.events[i].says], [p, ""]);
   }
   const w = world({ limit: STUBBORN });
-  w.put(16, 0);
+  w.put(16 * BODY, 0);
   w.p.energy = 10;
   w.fight.punch();
   w.run(90);

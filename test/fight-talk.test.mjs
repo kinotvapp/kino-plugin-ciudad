@@ -1,3 +1,4 @@
+import { KINO_SIZE } from "../game/camera.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBubbles } from "../game/bubbles.mjs";
@@ -98,7 +99,7 @@ test("two bubbles never lie on one another nor leave a narrow screen, the one wi
     talk.draw(ctx, { x: 180, y: 320, w: 360, h: 640 }, 360, 640, foe);
     return y;
   };
-  assert.ok(tip(person(1)) <= 100 - 22 && tip(person(1)) < tip(null), "not above the bar, whose top is 22 over them");
+  assert.ok(tip(person(1)) <= 100 - KINO_SIZE / 2 - 6 && tip(person(1)) < tip(null), "not above the bar, whose top is 6 over their head");
 });
 
 test("hear() tells what came up, and update() who lost their bubble by falling, not by time", () => {

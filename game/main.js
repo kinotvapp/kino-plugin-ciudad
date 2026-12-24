@@ -12,6 +12,7 @@ import { buildChunks } from "./kit/td-mesh.mjs";
 import { buildShadows } from "./kit/td-shadow.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, liveZ, placeRadius, keepRadius } from "./camera.mjs";
+import { BODY } from "./stance.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
 import { paintAtlas, paintNormals } from "./city-art.mjs";
 import { groundScene, groundShade } from "./ground.mjs";
@@ -118,14 +119,14 @@ globalThis.kino ??= {
   storage: { get: async (k) => localStorage.getItem(k), set: async (k, v) => localStorage.setItem(k, v) },
 };
 
-const TILE = 32, FLOOR_H = 32, KINO_BOX = 8, FEET_UNDER = 10, STEP_BACK = 0.24; // his shoes are drawn so far under his box; u/ms he goes back when a car would be under them
+const TILE = 32, FLOOR_H = 32, KINO_BOX = 8, FEET_UNDER = 10 * BODY, STEP_BACK = 0.24; // his shoes are drawn so far under his box; u/ms he goes back when a car would be under them
 const ROUND = 160; // u/s, how fast who lies on the ground moves him off them: faster than he runs
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const STORAGE_MS = 2000; // the longest the start waits for what was kept
 const START_STATES = 100000; // of the timetable, worked out before the first picture (presence.mjs)
 const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs; the sign over a head, in world units
 const PET_SIZE = { dog: 0.8, cat: 0.6 }; // of a person's picture
-const LEAN = 12, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
+const LEAN = 12 * BODY, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
 const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
@@ -1129,8 +1130,8 @@ const play = (() => {
     if (e.type === "punch") shake.shake(1.2, 70);
     if (e.type === "kick") shake.shake(2, 120);
     if (SPARKS[e.type]) {
-      const s = sparks[nextSpark++ % sparks.length], reach = e.type === "punch" || e.type === "kick" ? 3 : 2; // at the fist, a little past their middle: told before the push
-      s.x = e.x + e.dx * reach; s.y = e.y + (e.type === "kick" ? 3 : -8); s.ms = SPARK_MS;
+      const s = sparks[nextSpark++ % sparks.length], reach = (e.type === "punch" || e.type === "kick" ? 3 : 2) * BODY; // at the fist, a little past their middle: told before the push
+      s.x = e.x + e.dx * reach; s.y = e.y + (e.type === "kick" ? 3 : -8) * BODY; s.ms = SPARK_MS;
     }
     if (e.type === "over") { // under his own car: it slows down, and at full speed gets a scratch
       const { driving, carhits } = city, fast = Math.abs(driving.speed) > FAST;

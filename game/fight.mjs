@@ -3,12 +3,12 @@
 // People belong to citizens.mjs: here they are held, posed, pushed and let go. Times in ms, distances in units.
 import { DOORWAY, POSE, hash, random, stand, walked } from "./citizens.mjs";
 import { carOverlaps, hitDamage, knockback } from "./hit.mjs";
-import { GAP, placed, recoil, sideOf, spotBeside, thrust } from "./stance.mjs";
+import { BODY, GAP, placed, recoil, sideOf, spotBeside, thrust } from "./stance.mjs";
 import { KNEE, dirIndex } from "./walker.mjs";
 
 const { NONE, GUARD, PUNCH, HURT, DOWN, KICK } = POSE;
 const REACH = 34, REMEMBER_MS = 200, ROW_MS = 700; // his blows and theirs; the third of his in a row is a kick
-const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4, jab: 2 }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16, jab: 2 }, [HURT]: { ms: 250 } };
+const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4, jab: 2 * BODY }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16, jab: 2 * BODY }, [HURT]: { ms: 250 } };
 const BUMP = 14, STARE_MS = 2000, STARE_STREET_MS = 600, CALM_MS = 3000; // in the street cars come; calm: not bumped again
 // Hurt and their own blow are over before his next one lands (220 ms after the last), so whoever mashes meets a guard.
 const HURT_MS = 200, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
@@ -26,7 +26,7 @@ const CATCH_WAIT = 600; // farther than LEAVE and reached again: this long at le
 const PURSUIT_MS = 8000, PURSUITS_MS = 8000, STUCK_MS = 3000;
 const ON_GUARD = 60; // standing, he has his guard up only with them this near
 const STEP_SPEED = 240, STEP_MS = 150, CIRCLE_MS = 400; // his step to their side, at most; how long they try to get to his before hitting from where they are
-const JAB = 2, RECOIL = 3; // units a drawing is thrown forward by a blow of theirs (as `jab` of ACTS, of his), and back by being hit
+const JAB = 2 * BODY, RECOIL = 3 * BODY; // units a drawing is thrown forward by a blow of theirs (as `jab` of ACTS, of his), and back by being hit
 const SHOWN = 4, FLY_MS = 120; // of a push, the units they are drawn to move at once; the rest, a kick's, over this long: it would land on air
 const STRIKE = 30, STRIKE_MS = 180, STRIKE_LANDS = 120, STRIKE_DAMAGE = 9, STRIKE_GAP = 1300, STRIKE_SPREAD = 601;
 const MERCY_MS = 1000; // one blow of theirs at most hurts him in this long, counters included; cars are not theirs
@@ -48,7 +48,7 @@ const DRAWN = {
   [KICK]: [[KNEE_UP, KNEE], [KNEE_BACK, KICK_COL], [KNEE_DOWN, KNEE]],
 };
 // Sideways his kick is drawn leaning back, his head 6 units behind where it is on guard: he goes there and comes back, not at once.
-const LEANT = 6;
+const LEANT = 6 * BODY;
 const upright = (ms) => (ms < KNEE_UP ? 1 - ms / KNEE_UP : ms > KNEE_BACK && ms < KNEE_DOWN ? (ms - KNEE_BACK) / (KNEE_DOWN - KNEE_BACK) : 0);
 export function blowColumn(pose, ms) {
   if (pose === HURT) return HURT_COL;
@@ -333,7 +333,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       fside = side;
       const off = (foe.x - kx) * side;
       // A little near is no reason to step back, nor is him walking at them: they would back off ahead of him and never let him past.
-      if (off < GAP && (off >= 10 || kino.vx * side > 0)) spot.x = foe.x;
+      if (off < GAP && (off >= 10 * BODY || kino.vx * side > 0)) spot.x = foe.x;
     }
     if (pursuing) {
       const most = (PURSUE_RUN - PURSUE) * dt / PACE_MS;
