@@ -2,6 +2,7 @@
 // Keys are the shops' kinds and the `use` of public buildings; each has the few things one can pay for there.
 export const PRICES = {
   tienda: { gaseosa: 3500, empanada: 2500, mercado: 28000 },
+  super: { gaseosa: 2900, empanada: 2000, pan: 800, fruta: 4000, jugo: 4800, curitas: 3200, camiseta: 12000, pantalon: 36000 }, // the D1: some 20 % under the others
   panaderia: { tinto: 1800, pan: 1000, desayuno: 12000 },
   drogueria: { curitas: 4000, remedio: 18000, tinte: 15000 }, // tinte: a new hair colour (wardrobe.mjs)
   corrientazo: { almuerzo: 16000, sopa: 7000 },

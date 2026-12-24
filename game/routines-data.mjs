@@ -57,7 +57,7 @@ export const ERRANDS = [
     ["pagar el recibo de la luz", "pagando el recibo de la luz", "pay the electricity bill", "paying the electricity bill"],
     ["consignar una plata", "consignando una plata", "pay some money in", "paying some money in"],
     ["sacar plata", "haciendo fila para sacar plata", "take some money out", "queuing to take some money out"]] },
-  { key: "groceries", kinds: ["market", "tienda"], dur: 25, w: 4, far: 80, pair: true, pays: true, does: [
+  { key: "groceries", kinds: ["market", "tienda", "super"], dur: 25, w: 4, far: 80, pair: true, pays: true, does: [
     ["hacer mercado", "haciendo mercado", "do the shopping", "doing the shopping"],
     ["comprar lo de la comida", "comprando lo de la comida", "buy something for supper", "buying something for supper"]] },
   { key: "bread", kinds: ["panaderia"], dur: 12, w: 3, far: 60, does: [["comprar pan", "comprando pan", "buy bread", "buying bread"]] },

@@ -46,6 +46,7 @@ const THINGS = {
 }; // no `mercado`: he has no kitchen to cook it in
 // The kinds where he can do something. Not yet: taller, hotel, airport, banco; the cinema is movies.mjs's.
 const KINDS = {
+  super: both("D1", "D1"),
   tienda: both("Tienda", "Corner shop"), panaderia: both("Panadería", "Bakery"), drogueria: both("Droguería", "Drugstore"), corrientazo: both("Corrientazo", "Set lunches"), cafe: both("Café", "Café"),
   market: both("Plaza de mercado", "Market"), hospital: both("Hospital", "Hospital"), "health-post": both("Puesto de salud", "Health post"), gasolinera: both("Gasolinera", "Gas station"),
   gym: both("Entrenar", "Work out"), library: both("Leer", "Read"), crafts: both("Artesanías", "Crafts"),
@@ -215,7 +216,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
   }
 
   function panel(ctx, css) {
-    const now = stage(spot), rows = now === OPEN ? list.length : 0, row = box.row = Math.max(TOUCH * css, ROW), mid = row / 2;
+    const now = stage(spot), rows = now === OPEN ? list.length : 0, row = box.row = Math.min(Math.max(TOUCH * css, ROW), Math.floor((H - 8) / (rows + 2))), mid = row / 2; // a long list: thinner rows, all in sight
     box.w = Math.min(WIDTH, W - 16); box.h = row * (rows + 2); box.x = (W - box.w) / 2; box.y = (H - box.h) / 2;
     const { x, y, w } = box, right = x + w, k = right - mid, top = y + mid, low = y + box.h - mid, wide = Math.max(BUY_W, TOUCH * css);
     ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(0, 0, W, H);
