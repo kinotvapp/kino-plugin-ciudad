@@ -4,6 +4,7 @@ import { describe, doingOf, DOING } from "../game/describe.mjs";
 import { createMemory, EVENTS } from "../game/memory.mjs";
 import { POSE } from "../game/citizens.mjs";
 import { createClock } from "../game/clock.mjs";
+import { yearDayOf } from "../game/calendar.mjs";
 
 const both = (es, en) => ({ es, en });
 const ZONE = { key: "restrepo", name: both("Restrepo", "Restrepo"), stratum: 2, tone: both("ruidoso y alegre", "loud and cheerful"), about: both("Casas de ladrillo y tiendas de esquina.", "Brick houses and corner shops.") };
@@ -728,5 +729,136 @@ test("whatever they can remember of him has its words, in both languages", async
     const memory = await memoryWith();
     memory.note(person.id, what, "el parque", what === "saw_robbery" ? 7001 : "kino");
     assert.ok(full(lang, { memory, people: [freddy] }).facts.includes(label), `${what}, ${lang}`);
+  }
+});
+
+// Trust: what is shown of them, by how well they know him (0 stranger, 1 known, 2 trusted, 3 friend).
+const kids = both("dos hijos, Samuel y Sara", "two children, Samuel and Sara");
+const paired = { ...settled, family: kids };
+const errand = both("Va para la panadería", "Heading to the bakery");
+const stages = async (events, over, lang, nowMs) => {
+  const memory = await memoryWith(...events);
+  if (nowMs !== undefined) { memory.clock.t = nowMs; memory.note(person.id, "talked"); }
+  const of = (trust, more) => full(lang, { who: paired, people: [neighbour, julian], memory, doing: "walking", stage: errand, ...over, trust, ...more });
+  return [of(0), of(1), of(2), of(3), of];
+};
+
+test("the card shows what he has learnt: married, on their birthday", async () => {
+  const ms = yearDayOf(person.id) * DAY + DAY / 2, now = { ...clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon"), ms };
+  for (const [lang, expected] of [
+    ["es", [
+      ["Mujer de unos 40 años", "Caminando · Restrepo · 4:20 p. m.", "Cerca: la droguería (60 m)", "Con Kino: le cae bien"],
+      ["Rosa Quintero, 35 años", "¡Hoy cumple 35 años!", "Panadera", "Vive en San Cristóbal", "Va para la panadería · Restrepo · 4:20 p. m.", "Cerca: la droguería (60 m)", "Con Kino: conocida"],
+      ["Rosa Quintero, 35 años", "¡Hoy cumple 35 años!", "Panadera · casada", "Vive en San Cristóbal · Calle 16 # 11-34", "Va para la panadería · Restrepo · 4:20 p. m.", "Cerca: la droguería (60 m)", "Con Kino: de confianza"],
+      ["Rosa Quintero, 35 años", "¡Hoy cumple 35 años!", "Panadera · casada", "Vive en San Cristóbal · Calle 16 # 11-34", "Va para la panadería · Restrepo · 4:20 p. m.", "Cerca: la droguería (60 m)", "Con Kino: amiga"],
+    ]],
+    ["en", [
+      ["Woman, about 40", "Walking · Restrepo · 4:20 pm", "Nearby: the drugstore (60 m)", "With Kino: likes him"],
+      ["Rosa Quintero, 35", "Turns 35 today!", "Baker", "Lives in San Cristóbal", "Heading to the bakery · Restrepo · 4:20 pm", "Nearby: the drugstore (60 m)", "With Kino: knows him"],
+      ["Rosa Quintero, 35", "Turns 35 today!", "Baker · married", "Lives in San Cristóbal · Calle 16 # 11-34", "Heading to the bakery · Restrepo · 4:20 pm", "Nearby: the drugstore (60 m)", "With Kino: trusts him"],
+      ["Rosa Quintero, 35", "Turns 35 today!", "Baker · married", "Lives in San Cristóbal · Calle 16 # 11-34", "Heading to the bakery · Restrepo · 4:20 pm", "Nearby: the drugstore (60 m)", "With Kino: friend"],
+    ]],
+  ]) {
+    const [a, b, c, d, of] = await stages([], { now }, lang, ms);
+    assert.deepEqual([a, b, c, d].map((x) => x.card), expected);
+    assert.equal(of(0, { named: true }).card[0], expected[1][0]);
+    assert.equal(of(0, { named: true }).facts, a.facts);
+    assert.ok(a.facts.includes(lang === "es" ? "Hoy es su cumpleaños" : "Today is her birthday"), "a birthday of today is always said");
+    assert.deepEqual(d.facts, of(null).facts);
+  }
+});
+
+test("the facts and the card keep what he has not been told", async () => {
+  const secrets = ["Julián", "Samuel", "Sara", "Calle 16", "Canela", "arriendo", "horno"];
+  const now = { ...clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon"), ms: (yearDayOf(person.id) + 20) * DAY };
+  const [a, b, c, d, of] = await stages(["talked"], { now }, "es");
+  for (const x of [a, b]) for (const s of secrets) assert.ok(!(x.facts + x.card.join("|")).includes(s), `${s}\n${x.facts}`);
+  for (const s of ["Oficio", "Le gusta: la salsa", "Conoce a sus vecinos", "Cumple años"]) assert.ok(!a.facts.includes(s) && b.facts.includes(s), `${s}\n${a.facts}\n${b.facts}`);
+  for (const s of ["Rosa Quintero", "Vive en San Cristóbal", "piel trigueña", "alegre", "Trata de usted", "sumercé", "color favorito", "Ahora está", "Va para la panadería", "Habló con Kino"]) assert.ok(a.facts.includes(s), `${s}\n${a.facts}`);
+  for (const s of ["Está casada con Julián Peña", "Familia: dos hijos", "Calle 16", "estrato 2"]) assert.ok(!b.facts.includes(s) && c.facts.includes(s), `${s}\n${c.facts}`);
+  for (const s of ["Canela", "arriendo", "horno"]) assert.ok(!c.facts.includes(s) && d.facts.includes(s), `${s}\n${d.facts}`);
+  assert.equal(d.facts, of(null).facts);
+});
+
+test("whoever lost their partner does not name them until trusted", async () => {
+  const m = await memoryWith("talked");
+  m.note(person.id, "neighbour_drowned", ZONE.name, julian.id);
+  const of = (lang, trust) => full(lang, { who: paired, people: [neighbour, julian], memory: m, doing: "walking", trust });
+  for (const [lang, mourning, lost, first, job, home, near] of [
+    ["es", "Está de luto", "Perdió a su esposo, Julián", "Mujer de unos 30 años", "Panadera", "Vive en San Cristóbal", "Cerca: la droguería (60 m)"],
+    ["en", "She is in mourning", "She lost her husband, Julián", "Woman, about 30", "Baker", "Lives in San Cristóbal", "Nearby: the drugstore (60 m)"],
+  ]) {
+    const name = lang === "es" ? "Rosa Quintero, 34 años" : "Rosa Quintero, 34", walking = lang === "es" ? "Caminando · Restrepo" : "Walking · Restrepo";
+    const widow = `${job} · ${lang === "es" ? "viuda" : "widowed"}`, address = `${home} · Calle 16 # 11-34`, kino = lang === "es" ? "Con Kino: " : "With Kino: ";
+    const words = lang === "es" ? ["le da lo mismo", "conocida", "de confianza", "amiga"] : ["indifferent", "knows him", "trusts him", "friend"];
+    const cards = [0, 1, 2, 3].map((t) => of(lang, t).card), tail = cards.map((c) => c.filter((l) => l.startsWith(kino)));
+    assert.deepEqual(cards.map((c) => c.filter((l) => !l.startsWith(kino))), [
+      [first, mourning, walking, near],
+      [name, mourning, job, home, walking, near],
+      [name, lost, widow, address, walking, near],
+      [name, lost, widow, address, walking, near],
+    ]);
+    assert.deepEqual(tail, words.map((w) => [kino + w]));
+    for (const t of [0, 1]) assert.ok(!(of(lang, t).facts + of(lang, t).card.join("|")).includes("Julián"));
+    assert.ok(!of(lang, 2).facts.includes("Julián"), "whom they lost is told to a friend");
+    assert.equal(of(lang, 3).facts, of(lang, null).facts);
+  }
+});
+
+test("a partner who is only hurt is not named either", async () => {
+  const m = await memoryWith("talked");
+  m.note(person.id, "hit", ZONE.name, julian.id);
+  for (const trust of [0, 1]) {
+    const { card, facts } = full("es", { who: paired, people: [julian], memory: m, trust });
+    assert.doesNotMatch(facts + card.join("|"), /Julián/);
+  }
+});
+
+const onDay = { ...clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon"), ms: yearDayOf(person.id) * DAY + DAY / 2 };
+const memoryAt = async (ms, ...by) => { const m = await memoryWith(); m.clock.t = ms; for (const who of by) m.note(person.id, "hit", ZONE.name, who); return m; };
+
+test("a robbery is not told on a stranger's card", () => {
+  for (const [lang, line] of [["es", "Le robaron, anda sin un peso"], ["en", "Got robbed, not a peso left"]]) {
+    assert.ok(!full(lang, { broke: true, trust: 0 }).card.includes(line));
+    assert.ok(full(lang, { broke: true, trust: 1 }).card.includes(line));
+  }
+});
+
+test("the mood is that of the second line, or none", async () => {
+  let twin = 0;
+  while (twin === person.id || yearDayOf(twin) !== yearDayOf(person.id)) twin++;
+  const who = { ...paired, spouse: twin }, people = [{ ...julian, id: twin }];
+  for (const [by, over, lines] of [
+    [[], {}, [[null], ["happy", "¡Hoy cumple 35 años!"], ["happy", "¡Hoy cumple 35 años!"]]],
+    [["kino"], {}, [["angry", "Brava con Kino"], ["happy", "¡Hoy cumple 35 años!"], ["happy", "¡Hoy cumple 35 años!"]]],
+    [[], { who, people }, [[null], ["happy", "¡Hoy cumplen años los dos!"], ["happy", "¡Hoy cumplen años los dos!"]]],
+  ]) {
+    const memory = await memoryAt(onDay.ms, ...by);
+    for (const [i, trust] of [0, 1, 3].entries()) {
+      const { card, mood } = full("es", { now: onDay, memory, trust, ...over });
+      assert.equal(mood, lines[i][0], `${trust}: ${card.join(" | ")}`);
+      if (lines[i][1]) assert.equal(card[1], lines[i][1]);
+    }
+  }
+  const memory = await memoryWith("talked");
+  memory.note(person.id, "neighbour_drowned", ZONE.name, julian.id);
+  for (const trust of [0, 1, 2, 3]) assert.equal(full("es", { who: paired, people: [julian], memory, trust }).mood, "sad");
+  assert.equal(full("es", { memory: await memoryWith(), trust: 0, broke: true }).mood, null);
+});
+
+test("an errand that speaks of the partner is left out until trusted", () => {
+  for (const [lang, errands, seen] of [
+    ["es", ["Va para el cumpleaños de Julián", "Paseando con su esposa", "Almorzando con la pareja"], "caminando"],
+    ["en", ["Off to Julián's birthday", "Walking with her husband", "Lunch with a partner"], "walking"],
+  ]) {
+    for (const errand of errands) {
+      const of = (trust) => full(lang, { who: paired, people: [julian], memory: undefined, doing: "walking", stage: both(errand, errand), trust });
+      for (const trust of [0, 1]) {
+        const { card, facts } = of(trust);
+        assert.ok(!(facts + card.join("|")).includes(errand), `${trust}: ${facts}`);
+        assert.ok(facts.includes(seen) && card.some((l) => l.toLowerCase().startsWith(`${seen} · `)), card.join("|"));
+      }
+      assert.ok(of(2).facts.includes(errand) && of(2).card.some((l) => l.startsWith(errand)), of(2).card.join("|"));
+    }
   }
 });
