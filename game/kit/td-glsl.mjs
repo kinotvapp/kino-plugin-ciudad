@@ -159,8 +159,9 @@ void main() {
   else { // the soft map is of the ground: up here the height of what stands is compared with the pixel's own
     float t = (vWorld.z + 2.0) / ${HIGH}.0;
     cover = 0.0;
-${disc(8, 0, (at) => `    cover += over(softAt(g + ${at} * 3.0).a, t);`)}
-    cover /= 8.0;
+    // four readings, not eight: a phone makes them for every pixel of the city, whatever the branch, and they were a third of its frame
+${disc(4, 0, (at) => `    cover += over(softAt(g + ${at} * 3.0).a, t);`)}
+    cover /= 4.0;
   }
   bool sign = vUv.w < -0.5, faced = vN.y > 0.5 && vN.z < 0.5; // faced: a front, which is drawn as seen from the south
   float sunlit = sign ? 1.0 : 1.0 - uCast * cover;
