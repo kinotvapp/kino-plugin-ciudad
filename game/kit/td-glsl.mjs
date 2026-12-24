@@ -12,6 +12,7 @@ const LEAN = `vec3 lean(vec3 p) { return vec3(p.x, p.y - clamp(p.z - ${LEAN_FROM
 
 export const HIGH = 320; // the height that the maps' 1.0 stands for
 export const TURNS = 256; // the steps of a turn that a vehicle's shade tells
+export const LAMP_RANGE = 4; // the lamps' map holds their light divided by this: from 0 to it
 export const DYE_ROWS = 256; // of the people's colour table, four colours a row
 const GABLE = 0.8; // rise over run of a sloped roof, for its normal: the vertices do not carry it
 
@@ -43,6 +44,8 @@ vec3 light(vec3 n, float sunlit, float open, vec3 lamps) {
   return uSky * open * (0.74 + 0.26 * n.z) + uSun * (d * sunlit + 0.12 * (1.0 - n.z)) + lamps;
 }
 vec3 soften(vec3 l) { return l / (1.0 + 0.35 * max(l.r, max(l.g, l.b))); } // or lamps together burn the ground white
+// The glow of the air round a lamp, never so bright that its hue is lost.
+vec3 air(vec3 l) { vec3 g = 0.10 * l * l; return g * min(1.0, 0.55 / max(max(g.r, max(g.g, g.b)), 0.001)); }
 vec3 graded(vec3 c) { return mix(c, 1.0 - 0.25 * exp(-4.0 * (c - 0.75)), step(0.75, c)); }
 `;
 
@@ -89,15 +92,20 @@ ${LIGHT}
 uniform vec3 uZenith, uHorizon;
 uniform P vec3 uEye;
 uniform P vec2 uPx; // 6 pixels of the canvas
-uniform float uTime, uLit;
+uniform P float uTime;
+uniform float uLit;
+uniform sampler2D uRipple; // td-water.mjs
+vec2 ripple(P vec2 at) { return (texture2D(uRipple, at).rg * 255.0 - 128.0) / 127.0; }
+uniform P float uDown; // the lamps' map up the screen, per world unit of ground
 // the lamps' light comes from where their map brightens
 vec3 lampsOn(vec3 n, vec2 at, float z, out vec3 glow) { // glow: unsoftened, for the air round a bulb
   vec4 l = texture2D(uLamps, at); float c = dot(l.rgb, LUM);
   vec2 to = vec2(dot(texture2D(uLamps, at + vec2(uPx.x, 0.0)).rgb, LUM) - c, c - dot(texture2D(uLamps, at + vec2(0.0, uPx.y)).rgb, LUM));
-  float k = clamp(1.0 + 9.0 * dot(n.xy, to) / (c + 0.04), 0.35, 1.9), up = smoothstep(24.0, 56.0, z);
-  k *= mix(1.0, clamp(l.a / (c + 0.004), 0.0, 1.0), up);
-  glow = 2.0 * l.rgb * k;
-  return soften(2.0 * l.rgb) * k;
+  // a pool brightens gently: a steeper rise is a shadow's edge, which would speckle with the ground's grain
+  float k = clamp(1.0 + 9.0 * dot(n.xy, clamp(to / (c + 0.02), -0.06, 0.06)), 0.35, 1.9), up = smoothstep(24.0, 56.0, z);
+  k *= mix(1.0, clamp(l.a / (c + 0.002), 0.0, 1.0), up);
+  glow = ${LAMP_RANGE}.0 * l.rgb * k;
+  return soften(${LAMP_RANGE}.0 * l.rgb) * k;
 }
 float over(float h, float t) { return smoothstep(t, t + ${5 / HIGH}, h); }
 void main() {
@@ -111,12 +119,15 @@ void main() {
   vec2 xy = (m.rg * 255.0 - 128.0) / 127.0;
   float gloss = m.b;
   vec3 n = normalize(vT * xy.x + vB * xy.y + vN * sqrt(max(0.0, 1.0 - dot(xy, xy))));
-  if (gloss > 0.97) { // water: three small waves
+  bool water = gloss > 0.97;
+  float still = onGround && !water ? smoothstep(0.75, 0.87, gloss) : 0.0; // a puddle
+  base *= 1.0 - 0.4 * still;
+  vec2 slope = vec2(0.0); // of the ripples: a lake's, and a puddle's much flatter
+  if (water || still > 0.0) {
     P vec2 p = vWorld.xy;
-    vec2 g = vec2(0.8, 0.6) * (0.06 * cos(dot(p, vec2(0.248, 0.186)) + 1.6 * uTime))
-      + vec2(-0.5, 0.866) * (0.05 * cos(dot(p, vec2(-0.235, 0.407)) + 2.1 * uTime))
-      + vec2(0.2, -0.98) * (0.035 * cos(dot(p, vec2(0.166, -0.813)) + 2.9 * uTime));
-    n = normalize(vec3(-g, 1.0));
+    slope = 0.6 * ripple(p / 96.0 + uTime * vec2(0.010, 0.006)) + 0.4 * ripple(p / 41.0 + uTime * vec2(-0.013, 0.009));
+    slope *= water ? 0.30 : 0.06 * still;
+    n = water ? normalize(vec3(-slope, 1.0)) : normalize(n - vec3(slope, 0.0));
   }
   // walls and slopes look a little out of themselves, or they would shade themselves in stripes
   P vec2 g = vWorld.xy + vN.xy * 1.5 + vWorld.z * uShift;
@@ -133,24 +144,42 @@ ${disc(8, 0, (at) => `    cover += over(softAt(g + ${at} * 3.0).a, t);`)}
   float open = 1.0 - 0.55 * softAt(vWorld.xy).b * clamp(1.0 - vWorld.z / 14.0, 0.0, 1.0);
   P vec2 at = vTrue.xy / vTrue.z * 0.5 + 0.5; // where the lamps' map has this place, however far north it is drawn
   vec3 glow, lamps = lampsOn(n, at, vWorld.z, glow);
-  vec3 col = base * light(n, sunlit, open, lamps) + 0.10 * glow * glow; // the air round a lamp
+  vec3 col = base * light(n, sunlit, open, lamps) + air(glow);
+  // A window's number comes from its cell and its floor, a little inside its wall.
+  P vec3 w = (vWorld - vec3(vN.xy * 4.0, 0.0)) / 32.0;
+  P vec3 p = fract(floor(w) * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  float k = fract((p.x + p.y) * p.z), warm = fract((p.y + p.z) * p.x);
   if (gloss > 0.01) {
     P vec3 v = normalize(uEye - vWorld);
-    if (dot(n, uTo) > 0.0) col += uSun * (sunlit * gloss * 1.5 * pow(max(dot(n, normalize(uTo + v)), 0.0), mix(12.0, 160.0, gloss)));
+    if (dot(n, uTo) > 0.0) {
+      float at_ = max(dot(n, normalize(uTo + v)), 0.0);
+      col += uSun * sunlit * (water ? 0.8 * pow(at_, 400.0) : gloss * 1.5 * pow(at_, mix(12.0, 160.0, gloss)));
+    }
     if (gloss > 0.5) {
-      float f = smoothstep(0.5, 0.8, gloss) * (0.08 + 0.92 * pow(1.0 - max(dot(n, v), 0.0), 5.0));
-      col = mix(col, mix(uHorizon, uZenith, clamp(reflect(-v, n).z, 0.0, 1.0)), f);
-      vec3 l = 2.0 * texture2D(uLamps, at + n.xy * vec2(4.0, -4.0) * uPx).rgb;
-      col += 0.5 * gloss * l * l;
+      float z = reflect(-v, n).z, fresnel = pow(1.0 - max(dot(n, v), 0.0), 5.0);
+      vec3 sky = mix(uHorizon, uZenith, clamp(z, 0.0, 1.0));
+      vec2 bent = at + n.xy * vec2(4.0, -4.0) * uPx;
+      if (water || still > 0.0) { // a flat mirror sees only high sky
+        float f = water ? 0.30 : mix(smoothstep(0.5, 0.8, gloss) * 0.08, 0.34, still);
+        float high = water ? smoothstep(0.72, 1.0, z) : clamp(5.0 * z - 4.0, 0.0, 1.0);
+        col = mix(col, mix(uHorizon, uZenith, high), f + (1.0 - f) * fresnel);
+      } else if (!onGround && vN.z < 0.5 && gloss > 0.75 && gloss < 0.85) { // a window: darker to its sill, no two alike
+        col = mix(col, sky * mix(0.45, 1.0, fract(w.z)) * (0.6 + 0.4 * k), 0.5);
+      } else col = mix(col, sky, smoothstep(0.5, 0.8, gloss) * (0.08 + 0.92 * fresnel));
+      if (water) { // a shore lamp leaves a broken streak below it: what is under it on the screen looks up the map at it
+        // uDown is per unit down the screen; across, the same unit is as much by the screen's shape
+        vec2 broken = at + slope * vec2(7.0 * uDown * uScreen.x / uScreen.y, -7.0 * uDown);
+        vec3 l = texture2D(uLamps, broken).rgb + texture2D(uLamps, broken + vec2(0.0, 12.0 * uDown)).rgb + texture2D(uLamps, broken + vec2(0.0, 26.0 * uDown)).rgb;
+        col += 1.3 * ${LAMP_RANGE}.0 / 3.0 * l;
+      } else {
+        vec3 l = ${LAMP_RANGE}.0 * texture2D(uLamps, bent).rgb;
+        col += mix(0.5 * gloss, 0.35, still) * l * l;
+      }
     }
   }
-  // Lit windows, from the second floor up: the glass of the atlas has alpha 0.8, and a window's number comes from its cell
-  // and its floor, a little inside its wall.
+  // Lit windows, from the second floor up: the glass of the atlas has alpha 0.8.
   if (uLit > 0.0 && !onGround && vN.z < 0.5 && vWorld.z >= 32.0 && c.a > 0.7 && c.a < 0.9) {
-    P vec3 w = (vWorld - vec3(vN.xy * 4.0, 0.0)) / 32.0;
-    P vec3 p = fract(floor(w) * vec3(0.1031, 0.1030, 0.0973));
-    p += dot(p, p.yzx + 33.33);
-    float k = fract((p.x + p.y) * p.z), warm = fract((p.y + p.z) * p.x);
     if (k < uLit) { // a room, not a patch: some dimmer, the lamp by the ceiling, curtains in folds, and what the glass itself shows
       float room = 0.55 + 0.5 * fract(37.0 * warm + k), lamp = mix(0.45, 1.05, smoothstep(0.15, 0.85, fract(w.z)));
       float folds = 0.84 + 0.16 * sin(6.2832 * (5.0 * (w.x + w.y) + warm)), seen = clamp(0.45 + 4.0 * dot(c.rgb, LUM), 0.55, 1.2);
@@ -201,7 +230,7 @@ vec3 lit(float w, vec4 k, float light) { return w * pow(light, 0.8 * k.a) * k.rg
 // What the hour, the shade of what stands (never their own) and the lamps give who is here. Never so little that they are lost.
 vec3 scene(out float sunlit, out vec3 lamps) {
   sunlit = 1.0 - uCast * softAt(vWorld.xy + vWorld.z * uShift).r;
-  lamps = 2.0 * texture2D(uLamps, gl_FragCoord.xy * uScreen).rgb;
+  lamps = ${LAMP_RANGE}.0 * texture2D(uLamps, gl_FragCoord.xy * uScreen).rgb;
   return max(light(vec3(0.0, 0.0, 1.0), sunlit, 1.0, soften(lamps)), vec3(0.44, 0.47, 0.60));
 }
 // A vehicle's colour with what its paint and glass give back: the sun where the body turns it to the eye, wider and fainter the
@@ -270,7 +299,7 @@ void main() {
   vec3 l = scene(sunlit, lamps);
   vec3 seen = c.rgb * shade * l;
   if (vShine.z > 0.0) seen = shone(seen, sunlit, lamps);
-  gl_FragColor = vec4(graded(seen) + 0.10 * lamps * lamps, 1.0);
+  gl_FragColor = vec4(graded(seen) + air(lamps), 1.0);
 }`;
 
 // td-shadow.mjs's vertices: x, y, height, u, v, side. Into the heights' map, moved along the sun by its height.
@@ -346,7 +375,7 @@ void main() {
     float soft = max(0.0, 1.0 - wide * wide);
     cone = soft * soft * vUv.y * vUv.y * smoothstep(0.0, 0.16, far);
   }
-  vec3 c = 0.5 * vColor * mix(pool, cone, min(kind, 1.0));
+  vec3 c = vColor * mix(pool, cone, min(kind, 1.0)) / ${LAMP_RANGE}.0;
   float grain = (fract(dot(gl_FragCoord.xy, vec2(0.7548, 0.5698))) - 0.5) / 255.0; // or the wide pools show bands
   gl_FragColor = vec4(c + grain * step(0.002, max(c.r, max(c.g, c.b))), high * dot(c, vec3(0.3, 0.6, 0.1)));
 }`;
@@ -364,6 +393,7 @@ uniform sampler2D uTex;
 varying vec2 vUv;
 varying float vShade;
 void main() {
-  if (vUv.x >= 0.0 && texture2D(uTex, vUv).a < 0.4) discard;
-  gl_FragColor = vec4(0.0, 0.0, 0.0, vShade);
+  float a = vUv.x >= 0.0 ? smoothstep(0.2, 0.6, texture2D(uTex, vUv).a) : 1.0; // a soft edge, not blocks
+  if (a <= 0.0) discard;
+  gl_FragColor = vec4(0.0, 0.0, 0.0, vShade * a);
 }`;

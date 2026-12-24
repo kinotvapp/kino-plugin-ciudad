@@ -151,9 +151,11 @@ PUDDLE = 0.55  # how much a puddle covers
 
 
 def damp(rng, h, w):
-    s, rim = blot(rng, h, w, 0.3, 0.05)
-    """A puddle: dark, ragged, fading at its rim; the normal map makes it a mirror."""
-    return rgba((30, 30, 32), 1, PUDDLE * rim * step(s, 0.18, 0.4))
+    """A puddle: dark, roundish and uneven, fading at its rim; the normal map makes it a mirror. Its noise is broad: a fine
+    one grows spikes, and one of those looked like a pan's handle."""
+    y, x = grid(h, w)
+    d = np.hypot((y - h / 2) / (h / 2), (x - w / 2) / (w / 2)) + 0.11 * noise(rng, h, w, 10) + 0.02 * noise(rng, h, w, 3)
+    return rgba((30, 30, 32), 1, PUDDLE * step(0.86 - d, 0, 0.2))
 
 
 def patch(rng, h, w):

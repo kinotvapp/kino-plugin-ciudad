@@ -210,7 +210,7 @@ test("context lost then restored: unavailable while lost, then draws again from 
   assert.equal(td.available, true);
   assert.equal(gl.since(m, "createProgram").length, 2);
   assert.equal(gl.since(m, "createBuffer").length, packs(chunks) * 2 + 2);
-  assert.equal(gl.since(m, "texImage2D").length, 4); // the atlas, the sheet and the two stand-ins
+  assert.equal(gl.since(m, "texImage2D").length, 5); // the atlas, the sheet, the two stand-ins and the ripples
   assert.ok(gl.since(m, "viewport").some((c) => c.args[2] === 800 && c.args[3] === 400));
   td.sprite(1024, 1024, 12, 32, 32, 0, 0);
   td.draw();
@@ -309,7 +309,7 @@ test("upload replaces the chunk buffers; destroy frees everything and releases t
   assert.equal(td.available, false);
   assert.equal(gl.since(m, "loseContext").length, 1);
   assert.equal(gl.since(m, "deleteProgram").length, 2);
-  assert.equal(gl.since(m, "deleteTexture").length, 4);
+  assert.equal(gl.since(m, "deleteTexture").length, 5);
   assert.equal((canvas.listeners.webglcontextlost ?? []).length, 0);
   assert.equal((canvas.listeners.webglcontextrestored ?? []).length, 0);
   td.draw();
@@ -437,7 +437,7 @@ test("people texture: LINEAR and clamped without mipmaps, rebuilt after a contex
   canvas.fire("webglcontextrestored");
   const images = gl.since(m, "texImage2D").map((c) => c.args.at(-1));
   assert.ok(images.includes(people) && images.includes(dye));
-  const table = images.find((d) => ArrayBuffer.isView(d) && d.length > 4);
+  const table = images.find((d) => ArrayBuffer.isView(d) && d.length === 4 * 256 * 4);
   assert.equal(table.length, 4 * 256 * 4);
   assert.deepEqual([...table.slice(0, COLOURS.length)], [...COLOURS], "the colours are there again");
   td.setCamera(...CENTRE, FOV);
@@ -447,7 +447,7 @@ test("people texture: LINEAR and clamped without mipmaps, rebuilt after a contex
   assert.deepEqual(gl.errors, []);
   m = gl.mark();
   td.destroy();
-  assert.equal(gl.since(m, "deleteTexture").length, 7);
+  assert.equal(gl.since(m, "deleteTexture").length, 8);
 });
 
 test("person and shadow create no typed arrays over 100 frames", () => {
@@ -612,14 +612,14 @@ test("lamps: none queued, nothing made and nothing drawn for them", () => {
   assert.ok(unit(gl, m, 6), "a stand-in of zeros");
 });
 
-test("lamps: the lights in one added call into a quarter-size map, which the city then reads", () => {
+test("lamps: the lights in one added call into a third-size map, which the city then reads", () => {
   const { gl, td } = peopleSetup();
   lampAt(td); td.light(1100, 1024, 0, 60, 120, 1, 1, 1, 1, 1);
   td.shadow(1024, 1024, 20, 10); mark(td, 12);
   const m = gl.mark();
   td.draw();
   const { out, end } = passed(gl, m), first = out[0];
-  assert.deepEqual([first.count, first.fn, first.view], [12, [gl.ONE, gl.ONE], [0, 0, 200, 100]]);
+  assert.deepEqual([first.count, first.fn, first.view], [12, [gl.ONE, gl.ONE], [0, 0, 267, 134]]);
   assert.ok(first.fb && !first.depth);
   assert.ok(out.slice(1).every((c) => c.fb === null && c.prog !== first.prog && c.view[2] === 800));
   assert.equal(unit(gl, m, 6), gl.last("framebufferTexture2D").args[3]);
@@ -680,9 +680,9 @@ test("lamps: the map follows the canvas size", () => {
   td.light(1024, 1024, 0, 50, 50, 1, 1, 1);
   m = gl.mark();
   td.draw();
-  assert.deepEqual(gl.since(m, "texImage2D").map((c) => c.args.slice(3, 5)), [[38, 76]]);
-  assert.deepEqual(gl.since(m, "renderbufferStorage").map((c) => c.args.slice(2)), [[38, 76]]);
-  assert.deepEqual(gl.since(m, "viewport").map((c) => c.args), [[0, 0, 38, 76], [0, 0, 150, 301]]);
+  assert.deepEqual(gl.since(m, "texImage2D").map((c) => c.args.slice(3, 5)), [[50, 101]]);
+  assert.deepEqual(gl.since(m, "renderbufferStorage").map((c) => c.args.slice(2)), [[50, 101]]);
+  assert.deepEqual(gl.since(m, "viewport").map((c) => c.args), [[0, 0, 50, 101], [0, 0, 150, 301]]);
 });
 
 test("night with shadows: everything comes back after a lost context, and destroy frees it", () => {
@@ -1114,7 +1114,7 @@ test("the ground's texture: on unit 3, premultiplied, mipmapped; the city's chun
   assert.equal(gl.since(m, "generateMipmap").length, 1);
   assert.ok(gl.since(m, "texParameteri").some((c) => c.args[1] === gl.TEXTURE_MIN_FILTER && c.args[2] === gl.LINEAR_MIPMAP_LINEAR));
   const units = gl.named("uniform1i").map((c) => [c.args[0].name, c.args[1]]);
-  assert.deepEqual(units, [["uTex", 0], ["uNormals", 1], ["uGroundNormals", 2], ["uGroundTex", 3], ["uSoft", 5], ["uLamps", 6], ["uTex", 0], ["uDye", 1], ["uColours", 2], ["uShine", 4], ["uSoft", 5], ["uLamps", 6]]);
+  assert.deepEqual(units, [["uTex", 0], ["uNormals", 1], ["uGroundNormals", 2], ["uGroundTex", 3], ["uSoft", 5], ["uLamps", 6], ["uRipple", 7], ["uTex", 0], ["uDye", 1], ["uColours", 2], ["uShine", 4], ["uSoft", 5], ["uLamps", 6]]);
   td.setCamera(...CENTRE, FOV);
   td.sprite(1024, 1024, 12, 32, 32, 0, 0);
   m = gl.mark();
@@ -1128,7 +1128,7 @@ test("the ground's texture: on unit 3, premultiplied, mipmapped; the city's chun
   td.setGround({ width: 2048, height: 1024 });
   td.destroy();
   assert.deepEqual(gl.errors, []);
-  assert.equal(gl.named("deleteTexture").filter((c) => c.args[0]).length, 6, "the first ground's, then all five");
+  assert.equal(gl.named("deleteTexture").filter((c) => c.args[0]).length, 7, "the first ground's, then all five");
 });
 
 test("the marks: after the city's chunks and before all else, blended premultiplied, writing no depth, and the state put back", () => {
@@ -1457,7 +1457,7 @@ test("shine: a lost context brings it back, and destroy frees it", () => {
   assert.equal(read(queued(td, gl)[5]).shade, 1);
   const d = gl.mark();
   td.destroy();
-  assert.equal(gl.since(d, "deleteTexture").length, 5, "atlas, sheet, shine and the stand-ins");
+  assert.equal(gl.since(d, "deleteTexture").length, 6, "atlas, sheet, shine and the stand-ins");
   assert.deepEqual(gl.errors, []);
 });
 
@@ -1491,7 +1491,7 @@ test("a chunk just south of the view is drawn, as its roofs lean into it; one fu
 });
 
 test("the lamps' sum is softened before it lights, in the city and on the sprites", () => {
-  assert.match(CITY_FRAG, /return soften\(2\.0 \* l\.rgb\) \* k;/);
+  assert.match(CITY_FRAG, /return soften\(4\.0 \* l\.rgb\) \* k;/);
   assert.match(SPRITE_FRAG, /light\(vec3\(0\.0, 0\.0, 1\.0\), sunlit, 1\.0, soften\(lamps\)\)/);
 });
 

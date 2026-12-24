@@ -801,11 +801,12 @@ const play = (() => {
         const b = balls[i], s = 8 * b.size;
         if (inView(b, cam, BIRD_MARGIN)) gl.quad(b.x, b.y, 2, s, s, BALL.u0, BALL.v0, BALL.u1, BALL.v1, b.angle);
       }
+      const LAMP_BAR = 1.7; // the bars are lamps: brighter than what the hour's light leaves them
       // An arrow and its mirror image, side by side; left: where along the mark's own x the driver's left is.
       const turns = (m, z, w, h, u, left) => {
         const x = Math.cos(m.angle) * left, y = Math.sin(m.angle) * left;
-        gl.quad(m.x + x, m.y + y, z, w, h, u.u0, u.v0, u.u1, u.v1, m.angle);
-        gl.quad(m.x - x, m.y - y, z, w, h, u.u1, u.v0, u.u0, u.v1, m.angle);
+        gl.quad(m.x + x, m.y + y, z, w, h, u.u0, u.v0, u.u1, u.v1, m.angle, LAMP_BAR);
+        gl.quad(m.x - x, m.y - y, z, w, h, u.u1, u.v0, u.u0, u.v1, m.angle, LAMP_BAR);
       };
       // bars under the cars, only for junctions on screen
       for (let j = 0; j < vis.length; j++) {
@@ -813,8 +814,8 @@ const play = (() => {
         for (let k = 0; k < L.bars.length && room > 0; k++, room--) {
           const b = L.bars[k], g = b.J ? signals.greenAt(b.J, b.dir, clock) : signals.stateOf(b.node, clock), l = !b.J && (g === 2 || L.both) ? signals.leftStateOf(b.node, clock) : 2;
           const u = l < 2 ? LIGHTS.arrowBar[l] : LIGHTS.bar[2 - g]; // a left arrow on its own phase shows an arrow mark
-          if (l < 2 && L.both && room > 2) { turns(b, 1.5, 9, 8, u, -9.5); room -= 2; const s = LIGHTS.bar[2 - g]; gl.quad(b.x, b.y, 1.5, 10, 8, s.u0, s.v0, s.u1, s.v1, b.angle); }
-          else gl.quad(b.x, b.y, 1.5, 28, l < 2 ? 8 : 4, u.u0, u.v0, u.u1, u.v1, b.angle);
+          if (l < 2 && L.both && room > 2) { turns(b, 1.5, 9, 8, u, -9.5); room -= 2; const s = LIGHTS.bar[2 - g]; gl.quad(b.x, b.y, 1.5, 10, 8, s.u0, s.v0, s.u1, s.v1, b.angle, LAMP_BAR); }
+          else gl.quad(b.x, b.y, 1.5, 28, l < 2 ? 8 : 4, u.u0, u.v0, u.u1, u.v1, b.angle, LAMP_BAR);
         }
       }
       // Order matters: sprites queued before the first shadow() or person() are ground marks and draw under people.

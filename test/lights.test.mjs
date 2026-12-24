@@ -70,10 +70,10 @@ test("cars: a cone ahead and red behind; the police blinks blue and red; parked 
   assert.ok(beacon(0).b > beacon(0).r && beacon(300).r > beacon(300).b);
 });
 
-test("Kino's screen glows a little", () => {
+test("Kino has a faint neutral light of his own", () => {
   const [q, ...rest] = frame(createLights([], PROPS), 21, { kinoX: 0 }).lights;
   assert.equal(rest.length, 0);
-  assert.ok(q.x === 0 && q.b > 0 && q.b <= 0.55);
+  assert.deepEqual([q.x, q.r, q.g, q.b], [0, 0.2, 0.2, 0.21]);
 });
 
 test("traffic lights shine their own colour at night, on top of MAX_LIGHTS", () => {
@@ -192,8 +192,10 @@ test("a junction has one light of its own at its centre, after dark, on top of M
   const own = (junctions, hour) => frame(night, hour, { junctions }).lights.filter((q) => q.flat);
   const small = { x0: -50, y0: -40, x1: 50, y1: 40, bars: [] }, big = { x0: 0, y0: 0, x1: 256, y1: 192, bars: [] };
   const [a, b] = own([small, big], 21);
-  assert.deepEqual([a.x, a.y, a.z, a.w, a.h, a.r, a.g, a.b], [0, 0, 0, 300, 300, 0.62, 0.58, 0.5]);
-  assert.deepEqual([b.x, b.y, b.w, b.h], [128, 96, 1.9 * 256, 1.9 * 256]);
+  assert.deepEqual([a.x, a.y, a.z, a.w, a.h, a.r, a.g, a.b], [0, 0, 0, 100, 80, 0.75, 0.7, 0.6]);
+  assert.deepEqual([b.x, b.y, b.w, b.h], [128, 96, 256, 192]);
+  const [out] = own([{ x0: 451, y0: -40, x1: 700, y1: 40, bars: [] }], 21); // just out of the view, which ends at x 450
+  assert.ok(out.x - out.w / 2 > 450, "nor does its light reach it");
   assert.deepEqual([own([small, big], 12).length, own([small, big], 17.5).length], [0, 0]);
 });
 
