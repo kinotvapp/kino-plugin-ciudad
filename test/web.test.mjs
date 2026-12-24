@@ -107,15 +107,29 @@ test("no films API, or a broken one: [], nothing thrown, and after a 404 not ask
   for (const fetch of [reply(200, "{}"), reply(200, "x"), reply(429, ""), async () => { throw new Error("offline"); }]) assert.deepEqual(await createWebFilms({ fetch })(), []);
 });
 
-function page({ localStorage, navigator = {} } = {}) {
+function page({ localStorage, navigator = {}, coarse = false } = {}) {
   const on = {}, hear = (type, f) => (on[type] ??= []).push(f);
   const document = { body: null, documentElement: {}, visibilityState: "visible", addEventListener: hear };
-  const win = { innerWidth: 915, innerHeight: 412, devicePixelRatio: 2, navigator, document, matchMedia: (q) => ({ matches: q.includes("reduced-motion") }), addEventListener: hear,
+  const win = { innerWidth: 915, innerHeight: 412, devicePixelRatio: 2, navigator, document, matchMedia: (q) => ({ matches: q.includes("reduced-motion") || coarse && q === "(pointer: coarse)" }), addEventListener: hear,
     fire(type, e = {}) { for (const f of on[type] ?? []) f(e); },
     hide(hidden) { document.visibilityState = hidden ? "hidden" : "visible"; win.fire("visibilitychange"); } };
   Object.defineProperty(win, "localStorage", { get: localStorage ?? (() => ({ getItem: () => null, setItem() {} })) });
   return win;
 }
+
+test("vibration: only a phone that can; a softer pulse is a shorter one, the pauses stay", async () => {
+  const got = [], navigator = { vibrate(p) { assert.equal(this, navigator); got.push(p); return true; } };
+  const phone = createBrowser(page({ navigator, coarse: true })).kino.haptics;
+  assert.deepEqual(phone.available, { device: true, gamepad: false });
+  await phone.vibrate(40);
+  await phone.vibrate(40, { strength: 0 });
+  await phone.vibrate([80, 60, 80], { strength: 0.5 });
+  assert.deepEqual(got, [[40], [20], [60, 60, 60]]);
+  assert.equal(createBrowser(page({ navigator })).kino.haptics.available.device, false, "a computer");
+  const iphone = createBrowser(page({ coarse: true })).kino.haptics;
+  assert.equal(iphone.available.device, false);
+  await iphone.vibrate(40);
+});
 
 test("leaving the page is a pause, coming back a resume: by either event, once a change", () => {
   const win = page(), { kino } = createBrowser(win), heard = [];

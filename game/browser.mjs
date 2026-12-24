@@ -37,6 +37,15 @@ export function createBrowser(win) {
       set: (k, v) => { const done = (async () => win.localStorage.setItem(k, v))(); done.catch(() => {}); return done; }, // the write is made before this returns
     },
     plugins: createWebAI({ fetch: win.fetch?.bind(win) }),
+    haptics: {
+      // A computer's Chrome has the function and no motor.
+      available: { device: coarse && typeof win.navigator.vibrate === "function", gamepad: false },
+      // navigator.vibrate takes no strength: a softer pulse is a shorter one, half at 0. The pauses stay.
+      vibrate: async (pattern, { strength = 1 } = {}) => {
+        const k = 0.5 + 0.5 * Math.max(0, Math.min(1, strength));
+        win.navigator.vibrate?.([].concat(pattern).map((ms, i) => (i % 2 ? ms : Math.round(ms * k))));
+      },
+    },
   };
   const ui = { device: device(fits) }, size = { w: 640, h: 360 }, sizes = { landscape: size, portrait: size, mode: "fill" };
 
