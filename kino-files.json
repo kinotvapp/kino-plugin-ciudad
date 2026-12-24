@@ -7,8 +7,8 @@
     },
     {
       "path": "game/ambulance.mjs",
-      "bytes": 21820,
-      "sha256": "0ee44e2d82982378a7694bd8453074a439196ffc9dd1464ef0869fb381b18a4c"
+      "bytes": 23826,
+      "sha256": "ee68fdfe0544ae7656935f8132233bc565037fa93f7ca10ecc7ed1c01796e3fc"
     },
     {
       "path": "game/assets/city.tmj",
@@ -157,8 +157,8 @@
     },
     {
       "path": "game/emergency.mjs",
-      "bytes": 20781,
-      "sha256": "4c893881b076447f4fca793061b4477a285df8c942eceb07b157c06316f7cc89"
+      "bytes": 21554,
+      "sha256": "e33adcaa55fdb9ef8e8056e843fc7123a10173be4147fe910c544aceaeab9ccf"
     },
     {
       "path": "game/engine-sound.mjs",
@@ -352,8 +352,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 96828,
-      "sha256": "7d4c7080524d06111bc3ed74b712b034b38d77f00f5d4ceb022934dfb5ab8a3e"
+      "bytes": 97353,
+      "sha256": "7bb160340428b1055b16e808d2d80f041b73e0d609267786ccb3fa99c83fba5c"
     },
     {
       "path": "game/memory.mjs",

@@ -509,7 +509,7 @@ const play = (() => {
     const officers = new Set(places.officers()), onDuty = (id) => officers.has(id) && routines.onDuty(id, clock.ms);
     for (const id of officers) routines.onDuty(id, 0); // who they are, told now: else the first offence stops the frame for it
     // Those on duty, asked again once a second: where they are, or where they were last known to be.
-    const posts = places.workplaces().filter((w) => w.kind === "police" || w.kind === "police-post"), station = { x: posts[0].x, y: posts[0].y };
+    const posts = places.workplaces().filter((w) => w.kind === "police" || w.kind === "police-post"), station = { x: posts[0].x, y: posts[0].y }, wards = places.workplaces().filter((w) => w.kind === "hospital" || w.kind === "health-post");
     let duty = [], dutyAt = -Infinity;
     const onBeat = () => {
       if (city.clock - dutyAt < 1000) return duty;
@@ -538,7 +538,7 @@ const play = (() => {
       siren: { set: (id, v) => { if (city.movies.watching) sfx.siren.stop(id); else sfx.siren.set(id, v); }, stop: sfx.siren.stop } }), rescue = { kino: kinoState, view: seen, area, cars: lit };
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor });
-    city = { emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
@@ -670,7 +670,11 @@ const play = (() => {
       if (health.update(dt) === "respawn") {
         sfx.play("wake");
         voices.hushAll();
-        const at = respawnCell(city.cols, city.rows, { c: Math.floor((me.x + KINO_BOX / 2) / TILE), r: Math.floor((me.y + KINO_BOX / 2) / TILE) }, city.isSidewalk, city.isLane, city.spawn);
+        // He wakes before the door of the nearest hospital or health post, looking at the street.
+        const far = (w) => Math.hypot(w.x - me.x, w.y - me.y), ward = city.wards.length ? city.wards.reduce((a, b) => (far(b) < far(a) ? b : a)) : null, from = ward ?? { x: me.x + KINO_BOX / 2, y: me.y + KINO_BOX / 2 };
+        const at = respawnCell(city.cols, city.rows, { c: Math.floor(from.x / TILE), r: Math.floor(from.y / TILE) }, city.isSidewalk, city.isLane, city.spawn);
+        if (city.driving.on) city.driving.leave();
+        if (ward) state.dir = dirIndex(ward.x - ward.door.x, ward.y - ward.door.y);
         me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
         knockLeft = 0; fadeIn = FADE_IN_MS;
         // He may be far away: move the camera now and fill the streets there, under the fade from black.

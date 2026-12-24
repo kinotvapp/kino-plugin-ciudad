@@ -250,12 +250,30 @@ test("a switch-off: the foe is let go, he lies down, and respawns whole", () => 
   city.presence.fill = (area, view) => { filled = [centre(), { ...area }]; fill(area, view); };
   step(2);
   assert.equal(city.fight.foe, null);
+  const fell = centre(), wards = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []).filter((o) => o.type === "door" && o.properties?.some((q) => q.name === "use" && (q.value === "hospital" || q.value === "health-post")));
+  const far = (o) => Math.hypot(o.x - fell.x, o.y - fell.y), ward = wards.sort((a, b) => far(a) - far(b))[0];
+  assert.equal(wards.length, 2);
   assert.ok(until(() => health.phase === "alive", 120), "never came back");
+  const woke = centre();
+  assert.ok(Math.hypot(woke.x - ward.x, woke.y - ward.y) <= 5 * 32, `${woke.x},${woke.y} is not by ${ward.x},${ward.y}`);
+  assert.ok(city.isSidewalk(Math.floor(woke.x / 32), Math.floor(woke.y / 32)));
   step(2);
   assert.deepEqual([health.value, dip.sinking], [100, false]);
   city.presence.fill = fill;
   // Whoever is really about there, at once; by the lake it may be nobody.
   assert.ok(filled && Math.abs(filled[1].x + filled[1].w / 2 - __g.cam.x) < 1 && Math.hypot(filled[0].x - centre().x, filled[0].y - centre().y) < 1, "the streets are not filled where he comes back");
+});
+
+test("by the hospital the ambulance waits, silent; Kino cannot take it, and hitting it brings nobody out of it", () => {
+  const { traffic, ambulance, taking, carhits, emergency } = city, car = traffic.cars.at(-1), door = city.wards.find((w) => w.kind === "hospital");
+  put(door.x, door.y);
+  assert.ok(until(() => car.placed && car.halted && emergency.state(car) === "there", 90 * 60), `${emergency.state(car)} at ${car.x},${car.y}`);
+  assert.deepEqual([ambulance.state, car.siren], ["off", false]);
+  carhits.bump(car, car.x, car.y, 30);
+  put(car.x, car.y + car.vehicle.width / 2 + 8);
+  step(5);
+  assert.ok(taking.can !== car && !carhits.empty(car) && !carhits.holds(car));
+  home(); step(3);
 });
 
 // A finger down and up where the person is drawn.
