@@ -195,6 +195,19 @@ test("three at once to one place: no two on top of each other, nor all in one la
   assert.ok(all >= 14 && lanesUsed >= 5, `${all} of 18 there, ${lanesUsed} of 6 in more than one lane`);
 });
 
+test("five aimed anew in the same frame: one way worked out in each", () => {
+  const at = some(40, 1)[9], g = street(at, 10, { extra: [police, police, police, police, police], people: false }), { emergency, traffic, cars } = g;
+  for (const car of cars) assert.ok(until(g, 20000, () => emergency.call(car, at.x, at.y, g.view)) < Infinity);
+  g.step(1000);
+  const routed = new Set(), ever = new Set(), { reroute } = traffic, { update } = emergency;
+  let most = 0;
+  traffic.reroute = (car) => { routed.add(car); ever.add(car); reroute(car); };
+  emergency.update = (...a) => { routed.clear(); update(...a); most = Math.max(most, routed.size); };
+  for (const car of cars) emergency.aim(car, at.x + 1500, at.y + 900);
+  g.step(12000);
+  assert.deepEqual([most, ever.size], [1, 5]);
+});
+
 test("speed by the call; a point that moves is followed, and the way looked for only when another lane is the nearest", () => {
   const at = some(40, 1)[9], g = street(at, 10, { extra: [police], people: false }), [car] = g.cars, { emergency } = g;
   let looked = 0;
