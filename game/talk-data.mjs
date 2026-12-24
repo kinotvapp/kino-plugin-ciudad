@@ -9,6 +9,8 @@
 const UP = (c) => !c.low;
 // c.sameDay: what Kino did was today or a few hours ago. c.justLost: their partner has been gone for less than two days. c.answered: they have said something
 const LATER = (c) => !c.sameDay, TODAY = (c) => c.sameDay, SETTLED = (c) => !c.justLost, ANSWERED = (c) => c.answered, BACK = (c) => !c.s.at && !c.s.since;
+// c.trust: how well they know Kino, 0 to 3; c.reserve: how soon they open up (trust.mjs)
+const NEW = (c) => c.trust < 2, CLOSER = (c) => c.trust >= 1, OPENLY = (c) => c.reserve === "open", SHUT = (c) => c.reserve === "reserved";
 
 // ---- How they begin
 // Of the first meeting, which the player hears most of all: `first` can be said by anybody, `kind` by who they are and at what hour, `doing` by what
@@ -307,6 +309,21 @@ export const OPEN = {
     ["Hola, Kino. Si suspiro, no es por [usted/ti].", "Hello, Kino. If I sigh, it isn't because of you."],
     ["{hello}, Kino. [Cuénteme/Cuéntame] algo, que yo hoy no tengo ganas de pensar.", "{hello}, Kino. Tell me something, I don't feel like thinking today."],
   ],
+  pried: [
+    ["Ah, el de las preguntas. {hello}.", "Oh, the one with the questions. {hello}."],
+    ["{hello}. Hoy, si [quiere/quieres], hablamos del clima.", "{hello}. Today, if you like, we can talk about the weather."],
+    ["Mm. {hello}, Kino. Pero hoy sin interrogatorio.", "Hm. {hello}, Kino. But no interrogation today."],
+    ["{hello}. Preguntas facilitas, por favor.", "{hello}. Easy questions, please."],
+    ["Kino. {hello}. Vamos despacio esta vez, ¿sí?", "Kino. {hello}. Let's go slowly this time, all right?"],
+    ["{hello}. ¿[Viene/Vienes] a conversar o a averiguar?", "{hello}. Have you come to chat or to find things out?"],
+  ],
+  private: [ // in mourning, to who is not close
+    ["{hello}. Perdón, no es un buen momento.", "{hello}. Sorry, it isn't a good moment."],
+    ["Hoy no tengo palabras. Gracias por saludar.", "I have no words today. Thanks for saying hello."],
+    ["{hello}... Otro día, ¿sí? Estos días no.", "{hello}... Another day, all right? Not these days."],
+    ["Gracias por parar. Pero quiero estar en silencio.", "Thanks for stopping. But I want to be quiet."],
+    ["{hello}. Ando pasando un mal rato. [Discúlpeme/Discúlpame].", "{hello}. I'm having a hard time. Forgive me."],
+  ],
   mourning: [
     ["Hola, Kino. Estoy de luto. Hablemos bajito.", "Hello, Kino. I'm in mourning. Let's keep our voices down."],
     ["{hello}. Son días tristes. Pero [quédese/quédate], no me molesta.", "{hello}. These are sad days. But stay, I don't mind."],
@@ -511,7 +528,70 @@ export const DODGE = [
   ["¡Las cosas que se [le/te] ocurren! Eso no lo sé.", "The things you come up with! I don't know that."],
   ["Si [le/te] contesto eso, me toca inventar, y yo no invento.", "If I answered that I'd have to make it up, and I don't make things up."],
 ];
-export const ENOUGH = [["Kino, por hoy ya [le/te] conté la vida entera.", "Kino, I've told you my whole life for one day."], ["Ya [me preguntó/me preguntaste] de todo. Mañana hay más.", "You've asked me everything. There'll be more tomorrow."], ["[Déjeme/Déjame] algo para contar mañana, Kino.", "Leave me something to tell you tomorrow, Kino."]];
+export const ENOUGH = [["Kino, por hoy ya [le/te] conté la vida entera.", "Kino, I've told you my whole life for one day.", (c) => c.trust >= 2], ["Ya [me preguntó/me preguntaste] de todo. Mañana hay más.", "You've asked me everything. There'll be more tomorrow."], ["[Déjeme/Déjame] algo para contar mañana, Kino.", "Leave me something to tell you tomorrow, Kino."],
+  ["Por hoy ya está bien de preguntas, Kino.", "That's enough questions for today, Kino."]];
+
+// ---- What they do not tell yet, by what he asked about
+export const EVADE = {
+  heart: [
+    ["Uy, eso es largo de contar, y apenas nos estamos conociendo.", "Oh, that's a long story, and we've only just met.", NEW],
+    ["Eso me lo guardo, Kino. Por ahora.", "I'll keep that to myself, Kino. For now."],
+    ["Mm... [Pregúnteme/Pregúntame] algo más facilito.", "Hm... Ask me something easier."],
+    ["Cosas mías. Nada grave.", "Just my own things. Nothing serious."],
+    ["Casi [se lo/te lo] cuento. Casi. Otro día.", "I nearly told you. Nearly. Another day.", CLOSER],
+    ["¡Ja! Eso no se cuenta en el primer tinto.", "Ha! You don't tell that over the first coffee.", (c) => OPENLY(c) && NEW(c)],
+    ["Eso no lo cuento.", "I don't tell people that.", SHUT],
+  ],
+  kin: [
+    ["De mi familia hablo cuando hay más confianza.", "I talk about my family once I know people better."],
+    ["Todos bien por la casa, gracias. Y hasta ahí [le/te] cuento.", "Everybody's fine at home, thanks. And that's as far as I'll go.", (c) => c.married],
+    ["¿Y esa pregunta? Eso es de puertas para adentro.", "What kind of question is that? That stays behind closed doors."],
+    ["De eso hablamos otro día, ¿sí?", "We'll talk about that another day, all right?"],
+    ["¡Qué rápido [va/vas]! Primero hablemos del clima.", "You're going fast! Let's talk about the weather first.", OPENLY],
+    ["Eso es cosa mía.", "That's my business.", SHUT],
+  ],
+  home: [
+    ["Por aquí cerquita, por allá lejitos... Más o menos así.", "Nearby, far away... Something like that."],
+    ["Uno no anda dando la dirección por ahí, [usted/tú] me [entiende/entiendes].", "You don't go handing out your address, you understand."],
+    ["Vivo donde me coge la noche. No, mentiras. Pero no [le/te] digo.", "I live wherever night finds me. No, I'm joking. But I'm not telling."],
+    ["En un lugar con puerta y ventana. Con eso basta por hoy.", "In a place with a door and a window. That'll do for today."],
+    ["¡Uy, no! Después me [cae/caes] de visita sin avisar.", "Oh, no! Next you'll be turning up without warning.", OPENLY],
+    ["¿Y para qué [quiere/quieres] saber?", "And why do you want to know?", SHUT],
+  ],
+  money: [
+    ["De plata no se habla con cualquiera. Sin ofender.", "You don't talk about money with just anybody. No offence."],
+    ["La plata va y viene. Más va que viene. Y ya.", "Money comes and goes. Mostly it goes. That's all."],
+    ["¿Me [va/vas] a prestar? ¿No? Entonces otro tema.", "Are you going to lend me some? No? Then let's change the subject."],
+    ["Ahí, como todo el mundo.", "Oh, the same as everybody."],
+    ["¡Ja! Si [le/te] cuento, lloramos los dos.", "Ha! If I told you, we'd both cry.", OPENLY],
+    ["Eso no se pregunta.", "That's not something you ask.", SHUT],
+  ],
+  work: [
+    ["En mis cosas. Un poco de todo.", "This and that. A little of everything."],
+    ["Ahí, en la lucha, como todos.", "Getting by, like everybody."],
+    ["¿Y esta entrevista? A mí no me avisaron.", "Is this an interview? Nobody told me."],
+    ["Por lo visto, a contestar preguntas.", "Answering questions, by the look of it."],
+    ["¡[Adivine/Adivina]! Y si [acierta/aciertas], otro día [le/te] cuento.", "Guess! And if you're right, I'll tell you another day.", OPENLY],
+    ["Nada que [le/te] interese.", "Nothing that would interest you.", SHUT],
+  ],
+  small: [ // tastes, pets, neighbours, birthdays
+    ["Ah, eso después. Primero nos vamos conociendo.", "Oh, later. Let's get to know each other first."],
+    ["¡Cuánta pregunta! Vamos despacio.", "So many questions! Let's take it slowly."],
+    ["Eso [se lo/te lo] cuento cuando nos conozcamos mejor.", "I'll tell you when we know each other better."],
+    ["Eso todavía no, Kino.", "Not yet, Kino."],
+    ["¡Ja! [Gánese/Gánate] la respuesta: [vuelva/vuelve] otro día.", "Ha! Earn the answer: come back another day.", OPENLY],
+    ["[Usted pregunta/Tú preguntas] mucho, ¿no?", "You ask a lot, don't you?", SHUT],
+  ],
+};
+export const PRIED = [ // the second time: they go
+  ["Bueno, ya son muchas preguntas. Me voy.", "Right, that's a lot of questions. I'm off."],
+  ["No, Kino. Así no. Chao.", "No, Kino. Not like this. Bye."],
+  ["Yo a [usted/ti] casi no [lo/te] conozco. Hasta luego.", "I hardly know you. Goodbye.", NEW],
+  ["Eso ya es meterse mucho. Que [esté/estés] bien.", "Now you're prying. Take care."],
+  ["¿Otra vez con lo mismo? Mejor me voy.", "That again? I'd better go."],
+  ["Hay cosas que no se preguntan, Kino. Hablamos otro día.", "There are things you don't ask, Kino. We'll talk another day."],
+  ["Hasta aquí. Permiso.", "That's enough. Excuse me.", SHUT],
+];
 
 // ---- Goodbyes. Kino's, and theirs when he leaves (BYE) or when it is they who go (GO)
 export const KINO_BYE = [["Me voy. ¡[Cuídese/Cuídate]!", "I'm off. Take care!"], ["Bueno, sigo mi camino.", "Well, I'll be on my way."], ["¡Chao! Fue bonito hablar.", "Bye! It was nice talking."], ["¡Que [le/te] vaya bien!", "All the best!"], ["Se me hace tarde. ¡Chao!", "It's getting late. Bye!"], ["Nos vemos por ahí.", "See you around."],
