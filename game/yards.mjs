@@ -1,27 +1,27 @@
-// Who is out in their patio (no DOM, no GL). A home with a door to one (entrances.mjs `exit.yard`) has stages spent there
-// (routines.mjs: near, inside to the street, `yard`): out of that door, some steps between the free places of the yard, and in again
+// Who is out in their patio (no DOM, no GL). A home with a door to one (entrances.mjs `exit.yard`) has moments spent there
+// (routines.mjs inPatio): out of that door, some steps between the free places of the yard, and in again
 // by it. The walk grid says SOLID there, so they never walk by citizens.mjs's decisions: held "by" yard, moved here.
 import { DOORWAY, hash, stand, walked } from "./citizens.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const PACE = 20, MOST = 2; // u a second, an easy one; of a yard at a time
+const HERE = 8; // of all the yards about, at a time; beyond the limit of the street, whose room they never take
 const BEHIND = 30; // u behind the wall from where they come out and are gone, as presence.mjs's doors
 const LOOK_MS = 2000, A_FRAME = 2, TURN_MS = 2500; // a stage is asked again so often, of so many a frame
-const LEAST_MS = 8000; // of a stage left, to come out at all
+const LEAST_MS = 8000; // of an outing left, to come out at all
 
 /** routines, citizens, places: as made by their modules; who(id), gone(id), ids: as presence.mjs's. */
 export function createYards({ citizens, routines, places, who, gone = () => false, ids, tile = 32 }) {
   const list = [];
   for (const id of ids) {
     const home = places.homeOf(id), exit = home?.exit;
-    if (exit?.yard) list.push({ id, spots: exit.yard, x: exit.x, y: exit.r * tile, who: null, s: null, look: 0, p: null, at: 0, to: -1, path: [], wait: 0, turn: 0, done: -1, n: 0 });
+    if (exit?.yard) list.push({ id, spots: exit.yard, x: exit.x, y: exit.r * tile, who: null, s: null, look: 0, p: null, at: 0, to: -1, path: [], wait: 0, turn: 0, o: null, from: -1, done: -1, n: 0 });
   }
   let next = 0, now = 0;
   const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
   const whoOf = (d) => d.who ??= who(d.id);
-  const roll = (d) => hash(77, d.id + d.s.from % 1000003, d.n++);
-  const ask = (d) => { const s = routines.stageAt(whoOf(d), now); if (s.from !== d.s?.from) d.n = 0; d.s = s; d.look = now + LOOK_MS; };
-  const isOut = (s) => !!s && s.what === "near" && !!s.yard;
+  const roll = (d) => hash(77, d.id + d.from % 1000003, d.n++);
+  const ask = (d) => { d.s = routines.stageAt(whoOf(d), now); d.look = now + LOOK_MS; };
   const mine = (d) => d.p && d.p.id === d.id && !d.p.gone;
   // Is that place of their yard somebody's: theirs now, or the one they are walking to?
   const taken = (d, spot) => list.some((o) => o !== d && mine(o) && [o.at, o.to].some((i) => i >= 0 && o.spots[i] && Math.abs(o.spots[i].x - spot.x) < 16 && Math.abs(o.spots[i].y - spot.y) < 16));
@@ -36,7 +36,8 @@ export function createYards({ citizens, routines, places, who, gone = () => fals
 
   // Out into the yard: by the door if anybody may see it, else found where they would be.
   function come(d, hidden) {
-    if (citizens.count >= citizens.limit || list.filter((o) => o !== d && o.x === d.x && o.y === d.y && mine(o)).length >= MOST) return;
+    if (citizens.extras >= HERE || list.filter((o) => o !== d && o.x === d.x && o.y === d.y && mine(o)).length >= MOST) return;
+    d.from = d.o.from; d.n = 0;
     const free = d.spots.map((_, i) => i).filter((i) => !taken(d, d.spots[i]));
     if (!free.length) return;
     const i = hidden ? free[roll(d) % free.length] : 0, spot = d.spots[i];
@@ -62,11 +63,11 @@ export function createYards({ citizens, routines, places, who, gone = () => fals
       }
       return;
     }
-    // In again by the time the stage ends: as long as the way back takes, going round no more than by the two sides.
+    // In again by the time the outing ends: as long as the way back takes, going round no more than by the two sides.
     const back = (Math.abs(spots[d.at].c - spots[0].c) + Math.abs(spots[d.at].r - spots[0].r)) * tile;
-    if (!isOut(d.s) || d.s.to - now < back * 1000 / PACE + 1500) {
+    if (!d.o || d.o.to - now < back * 1000 / PACE + 1500) {
       if (d.at) { d.to = 0; d.path = way(spots, d.at, 0); return; }
-      d.done = d.s.from;
+      d.done = d.from;
       citizens.through(p, d.x, d.y - BEHIND, true);
       return;
     }
@@ -86,8 +87,9 @@ export function createYards({ citizens, routines, places, who, gone = () => fals
       if (d.p && !mine(d)) d.p = null;
       if (!d.p && !inside(area, d.x, d.y)) continue;
       if (asks > 0 && (!d.s || now >= d.look || now >= d.s.to || now < d.s.from)) { asks--; ask(d); if (!asks) next = (i + 1) % list.length; }
+      d.o = d.s && routines.inPatio(whoOf(d), now, d.s);
       if (d.p) live(d, dt);
-      else if (isOut(d.s) && d.s.from !== d.done && d.s.from <= now && d.s.to - now > LEAST_MS && !gone(d.id)) come(d, eager || unseen || !inside(view, d.x, d.y));
+      else if (d.o && d.o.from !== d.done && d.o.from <= now && d.o.to - now > LEAST_MS && !gone(d.id)) come(d, eager || unseen || !inside(view, d.x, d.y));
     }
   }
 
@@ -96,6 +98,11 @@ export function createYards({ citizens, routines, places, who, gone = () => fals
     update,
     /** Everybody whose time it is, at once and in view too: the camera has not been there. */
     fill(ms, area, view) { for (const d of list) { d.look = 0; d.done = -1; } update(0, ms, area, view, true, true); },
+    /** The moment they are living while they are in the yard, the clock's; else null. */
+    time(id) {
+      const d = list.find((o) => o.id === id);
+      return d && mine(d) ? now : null;
+    },
     /** What they say they are doing while they are in the yard, { es, en }; else null. */
     says(id) {
       const d = list.find((o) => o.id === id);

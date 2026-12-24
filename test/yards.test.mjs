@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createCitizens, DOORWAY } from "../game/citizens.mjs";
 import { entrancesOf } from "../game/entrances.mjs";
 import { createPlaces } from "../game/places.mjs";
+import { createPresence } from "../game/presence.mjs";
 import { createRiders } from "../game/riders.mjs";
 import { createRoutines } from "../game/routines.mjs";
 import { realTransit, kerbOf } from "./kerb.mjs";
@@ -34,16 +35,58 @@ const riders = createRiders({ transit: realTransit(map) }), routines = createRou
 const homeOf = (id) => places.homeOf(id), dwellers = ids.filter((id) => homeOf(id)?.exit?.yard);
 const isOut = (s) => s.what === "near" && s.yard === true;
 
-test("about how many are out in their patios", (t) => {
-  const near = dwellers.map((id) => person(id));
-  for (const hour of [8, 12, 17]) {
-    let out = 0, street = 0;
-    for (const p of near) for (let k = 0; k < 6; k++) { // a weekday, every ten minutes of the hour
-      const s = routines.stageAt(p, DAY + hour * HOUR + k * 10 * MIN);
-      if (isOut(s)) out++; else if (s.what === "near") street++;
+const patioOf = (id) => `${homeOf(id).exit.x},${homeOf(id).exit.r}`, patios = new Set(dwellers.map(patioOf));
+const outAt = (ms) => new Set(dwellers.filter((id) => routines.inPatio(person(id), ms)).map(patioOf));
+
+test("by day about one patio in four or five has somebody in it, none by night", (t) => {
+  const rows = [];
+  for (const [name, day] of [["weekday", 1], ["sunday", 6]]) for (const hour of [8, 12, 15, 17]) {
+    const n = outAt(day * DAY + hour * HOUR).size;
+    rows.push(`${name} ${hour}:00 ${n}`);
+    assert.ok(n >= 20 && n <= 45, `${name} ${hour} ${n}`);
+  }
+  t.diagnostic(`patios with somebody, of ${patios.size}: ${rows.join(", ")}`);
+  for (const hour of [0, 2, 5, 23]) assert.equal(outAt(DAY + hour * HOUR).size, 0, `${hour}`);
+});
+
+test("an outing at home: half an hour to an hour, the same each time asked, said as what one does in the patio", () => {
+  let n = 0;
+  for (const id of dwellers.slice(0, 120)) {
+    const p = person(id);
+    for (let ms = DAY + 7 * HOUR; ms < DAY + 18 * HOUR; ms += 10 * MIN) {
+      const o = routines.inPatio(p, ms);
+      if (!o || routines.stageAt(p, ms).what === "near") continue;
+      n++;
+      assert.ok(o.to - o.from >= 30 * MIN && o.to - o.from <= 60 * MIN && o.from <= ms && ms < o.to, `${o.from} ${o.to}`);
+      assert.deepEqual(routines.inPatio(p, ms), o);
+      for (const spoken of [false, true]) {
+        const { es, en } = routines.sayStage(p, ms, { spoken });
+        assert.ok(/patio/.test(es) && /patio/.test(en) && !/en la casa|At home|I'm at home/.test(es + en), `${es} | ${en}`);
+        if (spoken) assert.ok(/^Estoy /.test(es) && /^I'm /.test(en), `${es} | ${en}`);
+      }
     }
-    t.diagnostic(`${hour}:00 of ${dwellers.length} with a patio, ${(out / 6).toFixed(1)} out in it (${(street / 6).toFixed(1)} by their street door or about)`);
-    assert.ok(out > 0, `${hour}`);
+  }
+  assert.ok(n > 50, `${n}`);
+});
+
+test("the streets have the same people with them and without", () => {
+  const run = (hour, withYards) => {
+    const routines = createRoutines({ places, ways, stops: stopsOf(map, kinds, kerbOf(map)), riders, person });
+    const citizens = createCitizens({ cols, rows, kinds, next: ways.nextCell, fills: () => false });
+    const presence = createPresence({ routines, ways, citizens, places, stops: [], ids, who: person, kinds, cols });
+    const yards = withYards && createYards({ citizens, routines, places, who: person, ids });
+    const x = 300 * T, y = 68 * T, view = { x: x - 430, y: y - 190, w: 860, h: 380 }, area = { x: view.x - 128, y: view.y - 128, w: view.w + 256, h: view.h + 256 }, far = { x: 0, y: 0, vx: 0, vy: 0 };
+    let ms = DAY + hour * HOUR;
+    presence.warm(ms, x, y, 1e6);
+    citizens.update(0, far, area, view); presence.fill(area, view); yards && yards.fill(ms, area, view);
+    for (let i = 0; i < 200; i++, ms += 50) { citizens.update(50, far, area, view); yards && yards.update(50, ms, area, view); presence.update(50, ms, area, view); }
+    const all = Array.from({ length: citizens.count }, (_, i) => citizens.at(i));
+    return { street: all.filter((p) => !p.yard).map((p) => `${p.id} ${p.x.toFixed(1)},${p.y.toFixed(1)}`).sort(), yard: all.filter((p) => p.yard).length };
+  };
+  for (const hour of [8, 12, 17]) {
+    const a = run(hour, false), b = run(hour, true);
+    assert.deepEqual(b.street, a.street, `${hour}`);
+    assert.ok(a.street.length > 0 && b.yard > 0, `${hour}: ${a.street.length} ${b.yard}`);
   }
 });
 

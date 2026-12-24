@@ -107,14 +107,14 @@ function somebody(skip, tries = 0) {
   about();
   for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i), c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
-    let open = p !== skip && p.move < 2 && byThemselves(p); // walking or standing: not in a doorway
+    let open = p !== skip && !p.yard && p.move < 2 && byThemselves(p); // walking or standing: not in a doorway
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
     for (const [dx, dy] of [[-24, 0], [24, 0], [0, -24], [0, 24]]) open &&= !city.dip.wet(p.x + dx, p.y + dy); // where a test puts Kino beside them
     if (open) return p;
   }
   if (tries < 8) { home(); step(300); return somebody(skip, tries + 1); }
   // Whoever stays somewhere stands beside things: one of them is taken to open sidewalk near by.
-  const p = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q !== skip && q.move < 2 && !q.sink);
+  const p = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q !== skip && !q.yard && q.move < 2 && !q.sink);
   for (let r = city.spawn.r - 12; p && r <= city.spawn.r + 12; r++) for (let c = city.spawn.c - 12; c <= city.spawn.c + 12; c++) {
     const was = [p.x, p.y];
     p.x = c * 32 + 16; p.y = r * 32 + 16;
@@ -500,16 +500,18 @@ test("what the fight does reaches their memory by way of main.js, a car's blow b
 // A scene for these alone: everybody else goes and nobody comes, until what is returned is called. Whoever passes by may be angry, too, or in the way.
 function onlyThese(...stay) {
   const { presence, cast } = city, { update, fills, fill } = presence, { update: summons } = cast;
+  const { yards } = city, out = { update: yards.update, fill: yards.fill };
+  yards.update = yards.fill = noop; // nor out into a patio
   presence.update = presence.fill = noop; presence.fills = () => false; cast.update = () => null; // whom a mission needs would be back at once
   for (let i = 0; i < citizens.count; i++) if (!stay.includes(citizens.at(i))) citizens.leave(citizens.at(i));
   step(2);
   assert.equal(citizens.count, stay.length, "somebody else is about");
-  return () => { assert.ok(citizens.count <= stay.length, "somebody came"); Object.assign(presence, { update, fills, fill }); cast.update = summons; };
+  return () => { assert.ok(citizens.count <= stay.length, "somebody came"); Object.assign(presence, { update, fills, fill }); Object.assign(yards, out); cast.update = summons; };
 }
 
 // Who stands and fights, free to walk, with nothing to remember, the nearest first: those far off may leave the streets.
 const away = (p) => Math.hypot(p.x - centre().x, p.y - centre().y);
-const braves = () => Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).filter((p) => limitOf(p.id, 1) !== 100 && !p.sink && !(p.out > 0) && p.move !== 6 && p !== city.fight.foe && !memory.of(p.id).length).sort((a, b) => away(a) - away(b));
+const braves = () => Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).filter((p) => !p.yard && limitOf(p.id, 1) !== 100 && !p.sink && !(p.out > 0) && p.move !== 6 && p !== city.fight.foe && !memory.of(p.id).length).sort((a, b) => away(a) - away(b));
 const free = (p, x, y) => { citizens.hold(p); p.x = x; p.y = y; p.energy = 100; citizens.release(p); p.wait = 2000; };
 const alone = (p) => citizens.settled(p, { x: -99, y: -99 });
 // Kino goes to the end of a row of four cells of wide sidewalk, away from water and crosswalks, with `n` of those about: the nth

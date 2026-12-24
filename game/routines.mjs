@@ -22,6 +22,7 @@
 //   wayOf(who, stage)          the same at once: it may take 10 ms on a PC
 //   freeDays(who)              the days of a fortnight they do not work, 0 its first Monday
 //   goalOf(who, day)           { key, place, from, until, with, why: { es, en } } or null: something they really do that day
+//   inPatio(who, ms, stage?)   out in their patio then: { from, to, key: of YARD }, or null
 //   sayStage(who, ms, { spoken })  { es, en }: "Va para el Cine Kino con su esposo", spoken "Voy para..."
 //   timetable(ids)             who is outdoors near a place, for everybody at once: at the end. Once there is one nobody is worked out
 //                              when asked for, only by its step()
@@ -1075,8 +1076,28 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
     const [from, to] = [["[Va/Voy]", `[Va/Voy] en ${trunk ? "TransmiKino" : "el bus"}`], [MY_WAY, `[On the ${trunk ? "TransmiKino" : "bus"}/I'm on the ${trunk ? "TransmiKino" : "bus"}]`]][i];
     return line.startsWith(from) ? to + line.slice(from.length) : `${line}${trunk ? [", en TransmiKino", " by TransmiKino"][i] : [", en el bus", " by bus"][i]}`;
   }
+  // Out in the patio (yards.mjs): the stages that are spent there and, for more life in them, some moments of those at home awake
+  // by daylight: the day cut in slots, each their own, and by their dice one or none in each. The stages stay as they are: to the
+  // street they are indoors.
+  // the chance by the hour: a working morning and noon find few at home, the rest of the time many are.
+  const SLOT = 60 * MIN, SHORTEST = 30, LONGEST = 60;
+  const goes = (ms) => { const hour = ms % DAY / (60 * MIN); return hour >= 11 && hour < 14 || (hour < 11 && ms / DAY % 7 < 5) ? 1 : ms / DAY % 7 >= 5 ? 0.35 : 0.5; };
+  function inPatio(who, ms, s = stageAt(who, ms)) {
+    const p = self(who);
+    if (!p.home.yard) return null;
+    if (s.what === "near") return s.yard ? { from: s.from, to: s.to, key: s.key } : null;
+    if (!s.inside || s.start || s.what === "sleep" || s.what in MEALS || !same(s.place, p.home)) return null;
+    const phase = Math.floor(roll(p.id, 0, 301) * SLOT), n = Math.floor((ms + phase) / SLOT);
+    if (roll(p.id, n, 302) >= goes(n * SLOT - phase)) return null;
+    const long = (SHORTEST + Math.floor(roll(p.id, n, 303) * (LONGEST - SHORTEST + 1))) * MIN;
+    const from = Math.max(n * SLOT - phase + Math.floor(roll(p.id, n, 304) * (SLOT - long)), s.from), to = Math.min(from + long, s.to);
+    const day = Math.floor(from / DAY) * DAY;
+    if (ms < from || ms >= to || to - from < SHORTEST * MIN || from < day + 420 * MIN || to > day + DUSK * MIN) return null;
+    const may = Object.keys(YARD).filter((key) => !HABITS[key].ages || (p.age >= HABITS[key].ages[0] && p.age <= HABITS[key].ages[1]));
+    return { from, to, key: may[Math.floor(roll(p.id, n, 305) * may.length)] };
+  }
   function sayStage(who, ms, { spoken = false } = {}) {
-    const p = self(who), s = stageAt(p, ms), b = s.start ? { ...s.for, inside: true } : s.what === "host" ? { ...s, with: blockOf(p).find((id) => isThere(id, "visit", s.place, ms, p.id)) } : s, mate = mateOf(p), free = p.works && isFree(p, Math.floor(ms / DAY)), line = lineOf(p, s, b, free, ms);
+    const p = self(who), s = stageAt(p, ms), b = s.start ? { ...s.for, inside: true } : s.what === "host" ? { ...s, with: blockOf(p).find((id) => isThere(id, "visit", s.place, ms, p.id)) } : s, mate = mateOf(p), free = p.works && isFree(p, Math.floor(ms / DAY)), out = s.what !== "near" ? inPatio(p, ms, s) : null, line = out ? YARD[out.key] : lineOf(p, s, b, free, ms);
     let beside = false; // together is only said when the other one's day says so too
     if (mate) { const o = stageAt(mate, ms); beside = o.what === s.what && same(o.place, s.place) && (s.with === mate.id ? o.with === p.id : s.what in MEALS); }
     const does = beside && b.key === "coffee" ? COFFEE : doesOf(b), wife = mate?.sex === "f", [es, en] = [0, 1].map((i) => {
@@ -1178,5 +1199,5 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
     return (!!now && m >= now[0] && m < now[1]) || (!!before && m + NIGHT >= before[0] && m + NIGHT < before[1]);
   }
 
-  return { onDuty, freeDays: (who) => self(who).free, goalOf, dayOf, stageAt, askWay, wayOf, outdoors: (who, ms) => !stageAt(who, ms).inside, sayStage, timetable, rides: (who) => !!commuteOf(self(who)) };
+  return { onDuty, freeDays: (who) => self(who).free, goalOf, dayOf, stageAt, askWay, wayOf, outdoors: (who, ms) => !stageAt(who, ms).inside, sayStage, inPatio, timetable, rides: (who) => !!commuteOf(self(who)) };
 }
