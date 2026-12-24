@@ -59,7 +59,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   const met = new Map(); // id -> { first: "kino" | "them", until }: who started it, for a minute after the last of it
   const victims = new Map(); // id -> where, since he was last at the station
   const kept = new Map(); // id -> the clock at which the detained is home again. shortcut: not saved.
-  const struck = new Map(); // id -> when he last hit them: who is no officer
+  const struck = new Map(); // id -> { at, counts }: who is no officer and when he last hit them; counts no more once paid for
   let worseAt = -Infinity; // when it last got worse
   let fight = null, calledAt = -Infinity; // { last, seenFrom, asked }: the blows with no long break between them; when they were last called
 
@@ -265,7 +265,9 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   }
   const luck = (salt) => hash(seed ^ Math.floor(clockMs), ++calls, salt); // a new draw each time, and not the same after a reload
 
-  const hitLately = (id) => now - (struck.get(id) ?? -Infinity) < MINUTE_MS;
+  const hitLately = (id) => now - (struck.get(id)?.at ?? -Infinity) < MINUTE_MS;
+  // Paid for (a bribe, the station, a film): not forgotten, for their money is still part of that fight, which counts for nothing now.
+  const forgive = () => { for (const hit of struck.values()) hit.counts = false; fight = null; };
 
   // brawl: a blow to somebody who is no officer. spoils: the money of one of those, part of that fight. Otherwise it is grave.
   function offence(level, p, brawl, spoils) {
@@ -276,10 +278,9 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       if (sighted) fight.seenFrom ??= now;
     }
     const after = state === "chase" || state === "coming" || state === "caught"; // already on him: whatever is seen counts
-    const seenLong = !!fight && now - fight.last <= FIGHT.over && now - (fight.seenFrom ?? now) >= FIGHT.seen;
-    const steps = sighted && (brawl || spoils ? state === "chase" || state === "caught" || seenLong : true); // called or not, he waits
-    if (spoils) { // no draw of its own: it counts only if they are on him already
-      if (!steps && (state === "calm" || !(sighted || witnessed(at)))) return;
+    const steps = !spoils && sighted && (!brawl || state === "chase" || state === "caught" || now - fight.seenFrom >= FIGHT.seen); // called or not, he waits
+    if (spoils) { // no draw of its own and no officer for it: it counts only if they are on him already
+      if (state === "calm" || !(sighted || witnessed(at))) return;
     } else if (!steps) {
       if (!(after && sighted) && !witnessed(at)) return; // nobody saw it: nothing happens
       if (!after) { // one draw for the whole fight, however many see it
@@ -336,13 +337,13 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     }
     if (crooked && choice !== "go" && canPay && money.give(officer, price)) {
       witnesses("bribed", at, false, officer);
-      heat = 0; struck.clear(); fight = null; end();
+      heat = 0; forgive(); end();
       return { free: true, officer, paid: price };
     }
     const returned = money.giveBack();
     const told = witnesses("arrested", at, true);
     for (const [id, where] of victims) if (!told.has(id)) tell("arrested", { id, x: where.x, y: where.y }, "kino");
-    victims.clear(); met.clear(); struck.clear(); fight = null;
+    victims.clear(); met.clear(); forgive();
     heat = 0; end(); dropJob();
     const out = { station: { until: morning(), x: station.x, y: station.y, returned } };
     if (!crooked && choice === "offer") out.offended = true;
@@ -522,7 +523,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     /** He has been out of everybody's sight while the clock jumped by `ms` (a film): nobody is after him any more, and the stars are those that
      *  so long leaves. */
     slip(ms) {
-      lose(); dropJob(); struck.clear();
+      lose(); dropJob(); forgive();
       for (heatMs += ms; heat > 0 && heatMs >= HOUR_MS; heatMs -= HOUR_MS) heat--;
     },
     /** "calm", "coming", "pull" (told to pull over), "chase" or "caught"; while caught the caller keeps Kino still. */
@@ -587,21 +588,24 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
         return;
       }
       const officer = isOfficer(p.id);
-      if (what === "blow" && !officer && p.id >= 0) struck.set(p.id, now);
+      if (what === "blow" && !officer && p.id >= 0) struck.set(p.id, { at: now, counts: true });
       // Whoever steps in between him and the one who started it, and that one: still defending himself.
       if (what === "blow" && job?.cop && (p.id === job.id || p.id === job.cop.id)) return;
       if (what === "blow" && !officer && first === "them") { met.set(p.id, { first, until: now + MINUTE_MS }); return; }
       if (p.id >= 0) {
-        met.set(p.id, { first: "kino", until: now + MINUTE_MS });
+        // Taking the money of one who had come for him does not make it his doing.
+        met.set(p.id, { first: what === "robbed" && first === "them" ? "them" : "kino", until: now + MINUTE_MS });
         victims.set(p.id, { x: p.x, y: p.y });
       }
       let level = officer && what !== "robbed" ? 3 : 2;
       if (what === "blow" && !officer) {
         let beaten = 0; // whom he has hit and had not come for him
-        for (const id of struck.keys()) if (hitLately(id) && met.get(id)?.first !== "them") beaten++;
+        for (const [id, hit] of struck) if (hit.counts && hitLately(id) && met.get(id)?.first !== "them") beaten++;
         level = beaten >= 2 ? 2 : 1;
       }
-      offence(level, p, what === "blow" && !officer, what === "robbed" && hitLately(p.id));
+      const spoils = what === "robbed" && hitLately(p.id);
+      if (spoils && !struck.get(p.id).counts) return;
+      offence(level, p, what === "blow" && !officer, spoils);
     },
     /** After citizens.update and fight.update. kino: { x, y, alive, hurt, car, rolling, hidden }: hurt, in the water or run over; car: at the
      *  wheel; rolling: and moving; hidden: nobody sees him (hiding.mjs); indoors: and it is in a building; spotted: a patrol car sees him; patrolled: one is after him; expected: the first is on its way, and he is not lost meanwhile; view: what the camera sees. */

@@ -98,9 +98,9 @@ function seen(o = {}) {
 // A fight that goes on under an officer's eyes: a blow, and another 3,1 s later, when he steps in.
 const fought = (w, p) => { w.hit(p); w.run(3100); w.hit(p); };
 
-// A robbery that somebody calls in: the first seed whose draw does.
 // Somebody else than the one beside him: two different people hit are two stars.
 const other = (w) => ({ id: 901, x: w.kino.x, y: w.kino.y });
+// A robbery that somebody calls in: the first seed whose draw does.
 const calledIn = (w, p) => { for (let n = 1; n <= 40 && w.police.state !== "coming"; n++) { w.again(n); w.police.report({ what: "robbed", p }); } };
 
 test("an officer who sees a fight go on comes, shouting; a player who stands is caught", () => {
@@ -1498,4 +1498,66 @@ test("five stars are still there for who goes on running people over as they cha
   w.run(100);
   for (let n = 0; n < 3; n++) { w.police.report({ what: "run_over", p: { id: 950 + n, x: w.kino.x, y: w.kino.y } }); w.run(4100); }
   assert.deepEqual([w.police.state, w.police.heat], ["chase", 5]);
+});
+
+test("the money of a fight he has paid for is no robbery", () => {
+  const rob = (w) => w.police.report({ what: "robbed", p: w.victim });
+  const bribed = caught(true);
+  bribed.police.answer("pay");
+  rob(bribed);
+  assert.deepEqual([bribed.police.state, bribed.police.heat], ["calm", 0], "bribed");
+  const taken = caught(false);
+  taken.police.answer("go");
+  rob(taken);
+  assert.deepEqual([taken.police.state, taken.police.heat], ["calm", 0], "the station");
+  const gone = officerOnly();
+  gone.hit(gone.victim);
+  gone.police.slip(0);
+  rob(gone);
+  assert.deepEqual([gone.police.state, gone.police.heat], ["calm", 0], "slipped");
+});
+
+test("robbing one who had come for him does not make them count among those he has hit", () => {
+  const w = officerOnly(), b = w.put(901, at(34, 35), 1e9);
+  w.officers = [];
+  w.police.report({ what: "attack", p: w.victim });
+  w.hit(w.victim);
+  w.police.report({ what: "robbed", p: w.victim });
+  w.officers = [1];
+  fought(w, b);
+  assert.equal(w.police.heat, 1);
+});
+
+test("the money of a fight never brings an officer", () => {
+  for (const wait of [2900, 3100, 9000]) {
+    const w = officerOnly();
+    w.hit(w.victim);
+    w.run(1400);
+    w.hit(w.victim); // knocked out
+    w.run(wait - 1400);
+    w.police.report({ what: "robbed", p: w.victim });
+    assert.deepEqual([w.police.state, w.police.heat], ["calm", 0], `${wait} ms`);
+  }
+});
+
+test("money taken 59 s after the blow is part of the fight, 61 s after it is a robbery", () => {
+  for (const [wait, state, heat] of [[59000, "calm", 0], [61000, "chase", 2]]) {
+    const w = officerOnly();
+    w.victim.wait = w.cop.wait = 1e9;
+    w.hit(w.victim);
+    w.run(wait);
+    w.police.report({ what: "robbed", p: w.victim });
+    assert.deepEqual([w.police.state, w.police.heat], [state, heat], `${wait} ms`);
+  }
+});
+
+test("a fight and its money while they are after him for something else add nothing", () => {
+  const w = officerOnly();
+  w.kino.hurt = true;
+  w.police.report({ what: "run_over", p: { id: 950, x: w.kino.x, y: w.kino.y } });
+  w.run(4100);
+  assert.deepEqual([w.police.state, w.police.heat], ["chase", 2]);
+  w.hit(w.victim);
+  w.police.report({ what: "robbed", p: w.victim });
+  assert.deepEqual([w.police.state, w.police.heat], ["chase", 2]);
 });
