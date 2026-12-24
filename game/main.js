@@ -1116,7 +1116,7 @@ const play = (() => {
   // Its headlamps, lit; how many sprites they took.
   function drawHeads(car) {
     const { hx, hy, angle, vehicle: v } = car, u = EFFECTS.headlamp, at = v.length / 2 - 2.5, w = v.kind === "moto" ? 0 : v.width * 0.33;
-    for (let s = w ? -1 : 1; s <= 1; s += 2) gl.quad(car.x + hx * at - hy * w * s, car.y + hy * at + hx * w * s, 2.4, u.w, u.h, u.u0, u.v0, u.u1, u.v1, angle);
+    for (let s = w ? -1 : 1; s <= 1; s += 2) gl.quad(car.x + hx * at - hy * w * s, car.y + hy * at + hx * w * s, 2.4, u.w, u.h, u.u0, u.v0, u.u1, u.v1, angle, 2.6); // lamps, as the traffic bars
     return w ? 2 : 1;
   }
   // Its smoke and, where there is no drawing of it (the small bus), its open door, in at most `room` sprites; how many it took.

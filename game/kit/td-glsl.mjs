@@ -298,6 +298,7 @@ void main() {
   }
   vec3 l = scene(sunlit, lamps);
   vec3 seen = c.rgb * shade * l;
+  if (shade > 2.5) seen = c.rgb * vec3(1.15, 1.08, 0.95); // a lamp that is on (a headlamp): its own warm white, whatever the hour
   if (vShine.z > 0.0) seen = shone(seen, sunlit, lamps);
   gl_FragColor = vec4(graded(seen) + air(lamps), 1.0);
 }`;
