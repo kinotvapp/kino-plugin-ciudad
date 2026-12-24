@@ -3,7 +3,7 @@ import { civicScene } from "./civic.mjs";
 import { colonialScene } from "./colonial.mjs";
 import { paintLine } from "./ground.mjs";
 import { pathScene, waterScene } from "./banks.mjs";
-const RISE = 14, ZINC_RISE = 5, COLUMN = 3, COLUMN_H = 12, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 18, GARAGE_W = 30, GARAGE_H = 20;
+const RISE = 14, ZINC_RISE = 5, COLUMN = 3, COLUMN_H = 12, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 24, GARAGE_W = 30, GARAGE_H = 27;
 const SLAB_Z = 0.42, COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
 const PROPS_Y = 1024, ATLAS_W = 2048, ATLAS_H = 2048; // main.js draws props.png at y = PROPS_Y of the 2048x2048 atlas
 // Below the shadows (1); 0.1 or more apart, which 16 bit depth still resolves.
@@ -117,7 +117,7 @@ function shore(circles, jetties) {
 }
 
 /** wooden(o): whether that house's front door is drawn on its wall (facades.mjs), so that no door is put before it. */
-export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () => false }) {
+export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () => false, facade }) {
   const cells = new Map(), boxes = [], decals = [], gables = [], solids = [], circles = [], jetties = [], veils = [], casts = [], lakes = [], streams = [], paths = [];
   const { disc = {}, covers = {}, props = {} } = atlas;
   const box = (x0, y0, x1, y1, z1, uv, top = uv) => boxes.push({ x0, y0, x1, y1, z0: 0, z1, top, side: uv });
@@ -168,10 +168,10 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () =>
     for (const b of built) if (b.y + b.h > wall && b.y + b.h < foot && b.x < cx + w / 2 && b.x + b.w > cx - w / 2) wall = b.y + b.h;
     return wall > top ? (foot - wall - 1) / (foot - top) : 1;
   };
-  const civic = civicScene(objects, atlas, { tile, floorH }); // the public buildings' layer
+  const civic = civicScene(objects, atlas, { tile, floorH, facade }); // the public buildings' layer
   for (const o of [...objects, ...civic.flags]) {
     const { type, x, y, w, h, properties: p, polyline } = o;
-    if (colonialScene(o, atlas, { tile, floorH }, { cells, boxes, decals, gables, solids })) continue;
+    if (colonialScene(o, atlas, { tile, floorH, facade }, { cells, boxes, decals, gables, solids })) continue;
     if (type === "house" && p.style === "tower") {
       tower(x, y, w, h, p);
     } else if (type === "house") {

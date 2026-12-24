@@ -26,6 +26,7 @@ export function surfaceAt(name, c, r) {
 // tool. The walls' glass is not opaque (alpha 204), so their cells are cleared first: nothing painted may show through.
 const PHOTOS = Object.fromEntries(Object.entries({ red: 120, brown: 120, ochre: 120, cobble: 120, teja: 56, court: 56, cement: 120, slab: 120, white: 56, zinc: 120, metal: 120, gravel: 120, felt: 120,
   // the owner's photographs of things (PARTS in the tool)
+  // canvasV is no longer drawn: it keeps its place in the sheet, or every photograph after it would move.
   door: 120, garage: 120, fenceBrick: 120, planks: 120, planksV: 120, stairs: 120, canvas: 120, canvasV: 120,
   beige: 120, brick: 120, offices: 120, flats: 120, house0: 120, house1: 120, house2: 120, house3: 120, house4: 120, house5: 120, house6: 120, house7: 120,
   clay: 120, rawCement: 120, curtain: 120, school: 120, whitewash: 56, police: 56, hospital: 56 })
@@ -226,7 +227,7 @@ const SIGNS = {
   }),
 };
 
-// Awning cloth: stripes run from the wall outward, so north and south faces use these and east and west the transpose. A cell holds three pieces, each as
+// Awning cloth, over a south face: stripes run from the wall outward. A cell holds three pieces, each as
 // long and as deep as it is drawn, or mipmaps blur the stripes: the awning (AWNING rows from the wall, which shades it, to the hem), its hanging
 // edge and the cloth of a stall. The folds are the photographed canvas's, or soft bands along the stripes for whoever has no picture.
 const CLOTH = {
@@ -234,11 +235,10 @@ const CLOTH = {
   banco: ["#17245c", "#e8b923"], cine: ["#1b1b20", "#ffd21e"], taller: ["#f5871f", "#55524e"], gasolinera: ["#d32024", "#f2f2ec"],
 };
 const AWNING = 30, VALANCE = 14, FOLDS = [-0.2, -0.06, 0.1, 0.2, 0.12, 0, -0.1, -0.16]; // light (over 0) and shade across a fold of 15 px
-const stripes = (turn) => Object.fromEntries(Object.entries(CLOTH).map(([k, tones]) => [k, (draw, photos) => {
-  const r = turn ? (c, x, y, w, h) => draw(c, y, x, h, w) : draw;
+const STRIPES = Object.fromEntries(Object.entries(CLOTH).map(([k, tones]) => [k, (r, photos) => {
   const tone = (a) => (a < 0 ? `rgba(0,0,0,${-a})` : `rgba(255,255,255,${a})`);
   for (let i = 0; i < 6; i++) r(tones[i % 2], i * 20, 0, 20, N);
-  if (photos) draw(turn ? PHOTOS.canvasV : PHOTOS.canvas, 0, 0, N, N); // turned already: the whole cell, so no transpose
+  if (photos) r(PHOTOS.canvas, 0, 0, N, N);
   else for (let x = 0, i = 0; x < N; x += 2 - (i++ % 8 === 7)) r(tone(FOLDS[i % 8]), x, 0, 2 - (i % 8 === 7), N);
   for (const [y, h, a] of [[0, 3, -0.4], [3, 3, -0.24], [6, 4, -0.12], [16, 7, 0.08], [25, 1, -0.25], [26, 3, 0.12], [29, 1, -0.3], [30, 2, -0.2], [42, 2, -0.3]]) r(tone(a), 0, y, N, h);
   for (const [y, h, a] of [[44, 3, -0.3], [47, 5, -0.12], [70, 24, 0.08], [112, 4, -0.12], [116, 4, -0.3]]) r(tone(a), 0, y, N, h);
@@ -544,7 +544,8 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null) {
   for (const k of Object.keys(PROPS)) props[k] = cell(PROPS, k);
   n++; // a free cell, as ground 3's: new ones go after the old ones, so none moves
   const named = (painters) => Object.fromEntries(Object.keys(painters).map((k) => [k, cell(painters, k)]));
-  const signs = named(SIGNS), cloth = named(stripes(false)), clothV = named(stripes(true));
+  const signs = named(SIGNS), cloth = named(STRIPES);
+  n += Object.keys(STRIPES).length; // the side awnings' old cells, left free
   n++; // the pump's old cell, left free
   const painted = all(HOUSE_WALLS), houseRoofs = all(HOUSE_ROOFS);
   const door = cell([DOOR], 0);
@@ -575,12 +576,12 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null) {
   };
   /** The uv of the ground with this id in the cell (c, r). */
   const groundAt = (id, c, r) => surfaceAt(PHOTOGRAPHED[id], c, r) ?? ground[id];
-  // The rows y to y1 of each cloth's cell (columns, turned).
-  const rows = (cells, y, y1, turn) => Object.fromEntries(Object.entries(cells).map(([k, q]) => {
-    const u = (q.u1 - q.u0) / N, v = (q.v1 - q.v0) / N;
-    return [k, turn ? { ...q, u0: q.u0 + y * u, u1: q.u0 + y1 * u } : { ...q, v0: q.v0 + y * v, v1: q.v0 + y1 * v }];
+  // The rows y to y1 of each cloth's cell.
+  const rows = (cells, y, y1) => Object.fromEntries(Object.entries(cells).map(([k, q]) => {
+    const v = (q.v1 - q.v0) / N;
+    return [k, { ...q, v0: q.v0 + y * v, v1: q.v0 + y1 * v }];
   }));
-  const awnings = rows(cloth, 0, AWNING), awningsV = rows(clothV, 0, AWNING, true), valances = rows(cloth, AWNING, AWNING + VALANCE);
+  const awnings = rows(cloth, 0, AWNING), valances = rows(cloth, AWNING, AWNING + VALANCE);
   // What a thin box shows from above: the top rows of its own cell (a door's lintel, a gate's frame, a wall's coping).
   const top = (q, y) => ({ ...q, v1: q.v0 + (q.v1 - q.v0) * y / N });
   const doorTop = top(door, 3), garageTop = top(garage, 3), coping = top(fence, COPING - 2);
@@ -623,5 +624,5 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null) {
   };
   const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, awningsV, valances, cloths: rows(cloth, AWNING + VALANCE, N), houseWalls, houseRoofs, door, doorTop, garage, garageTop, fence, coping, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine, facade };
+  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, valances, cloths: rows(cloth, AWNING + VALANCE, N), houseWalls, houseRoofs, door, doorTop, garage, garageTop, fence, coping, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine, facade };
 }

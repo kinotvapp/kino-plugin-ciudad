@@ -17,7 +17,7 @@ function patio(court, tile) {
   return { x0: c * tile, y0: r * tile, x1: (c + w) * tile, y1: (r + h) * tile };
 }
 
-export function colonialScene(o, atlas, { tile, floorH }, { cells, boxes, decals, gables, solids }) {
+export function colonialScene(o, atlas, { tile, floorH, facade = () => false }, { cells, boxes, decals, gables, solids }) {
   const { type, x, y, w, h, properties: p } = o, art = atlas.colonial, ink = art?.ink;
   const civic = ["church", "congress", "city-hall", "museum", "library"].includes(type);
   const house = type === "house" && p.style === "colonial";
@@ -148,10 +148,11 @@ export function colonialScene(o, atlas, { tile, floorH }, { cells, boxes, decals
     onFront(a, b, BALCONY - 1.5, BALCONY, f0 + 10, f0 + 12, wood);
     for (const post of [a, b - 1.5]) onFront(post, post + 1.5, BALCONY - 1.5, BALCONY, f0 + 3, f0 + 10, wood);
   }
-  if (type === "museum" || type === "library") { // on the front wing's roof
+  const sign = type === "library" ? atlas.civic?.signs.school : type === "museum" ? atlas.signs?.banco : null;
+  if (sign && !facade(o, sign)) { // no free south front: on the front wing's roof
     const s = Math.min(SIGN, width - 8), wing = court ? (p.front === "n" ? (y + court.y0) / 2 : p.front === "w" ? (x + court.x0) / 2 : p.front === "e" ? (x1 + court.x1) / 2 : (y1 + court.y1) / 2) : sideways ? x + w / 2 : y + h / 2;
     const cx = sideways ? wing : x + w / 2, cy = sideways ? y + h / 2 : wing;
-    box(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2, top + RISE, top + RISE + 6, type === "library" ? atlas.civic.signs.school : atlas.signs.banco, ink.iron);
+    box(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2, top + RISE, top + RISE + 6, sign, ink.iron);
   }
   return true;
 }

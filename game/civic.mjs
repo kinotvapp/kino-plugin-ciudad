@@ -31,7 +31,7 @@ function spot(o, taken, cap, m = 6) {
   return null;
 }
 
-export function civicScene(objects, atlas, { tile, floorH }) {
+export function civicScene(objects, atlas, { tile, floorH, facade = () => false }) {
   const cells = new Map(), floorsOf = new Map(), boxes = [], decals = [], gables = [], flags = [];
   const mine = objects.filter((o) => Object.hasOwn(STYLES, o.type));
   const box = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
@@ -104,7 +104,7 @@ export function civicScene(objects, atlas, { tile, floorH }) {
       box(cx - BEACON - 2, cy - BEACON / 2, cx - 2, cy + BEACON / 2, top, top + BEACON_H, art.blue);
       box(cx + 2, cy - BEACON / 2, cx + BEACON + 2, cy + BEACON / 2, top, top + BEACON_H, art.red);
       box(cx - 1, cy - BEACON - 4, cx + 1, cy - BEACON - 2, top, top + AERIAL_H, atlas.props.dark);
-    } else if (part === "main" || (part === "wing" && type === "hospital")) {
+    } else if ((part === "main" || (part === "wing" && type === "hospital")) && !(style.sign && facade(o, art.signs[style.sign]))) {
       const taller = mine.filter((t) => t.name === name && t.properties.floors > floors);
       const at = spot(o, taller, part === "wing" ? Math.min(48, style.cap) : style.cap, style.margin);
       if (at) box(at.x, at.y, at.x + at.s, at.y + at.s, top, top + SIGN_H, art.signs[style.sign], rim);
@@ -112,7 +112,7 @@ export function civicScene(objects, atlas, { tile, floorH }) {
     if (part === "main") {
       const dy = front === "s" ? y + h : y - 1;
       box(x + w / 2 - 8, dy, x + w / 2 + 8, dy + 1, 0, 20, atlas.doorTop ?? atlas.door, atlas.door);
-      if (hotel) box(x + w / 2 - 40, front === "s" ? dy : dy - CANOPY, x + w / 2 + 40, front === "s" ? dy + CANOPY : dy, 8, 11, atlas.colonial.ink.red); // as low as a shop's awning
+      if (hotel) box(x + w / 2 - 40, front === "s" ? dy : dy - CANOPY, x + w / 2 + 40, front === "s" ? dy + CANOPY : dy, 8, 11, atlas.colonial.ink.red); // its canopy, over the door
     }
   }
   return { cells, boxes, decals, gables, flags };

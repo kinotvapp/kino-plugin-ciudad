@@ -1,5 +1,6 @@
 // Where a point of the city is (neighbourhood, side, ground, street, landmarks) and where its people live. Built once from the map
 // and homes.json; answers are computed when asked. Pure.
+import { MOST_FLOORS } from "./camera.mjs";
 import { KIND, cityKinds, hash, sectorOf } from "./citizens.mjs";
 const CELL = 32, M = 3 / 32, BLOCK_M = 50, BLOCK = BLOCK_M / M; // 32 units = 3 m
 const PARK_CELLS = 16; // smaller grass patches are not a park
@@ -94,9 +95,9 @@ const FACES = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
 // By the houses' `color`, the index of city-art's wall textures: [es, en].
 const COLOURS = [["amarilla", "yellow"], ["azul", "blue"], ["rosada", "pink"], ["verde", "green"], ["naranja", "orange"], ["aguamarina", "teal"],
   ["color crema", "cream"], ["roja", "red"], ["de ladrillo a la vista", "bare-brick"], ["en obra gris", "unplastered grey"]].map(([es, en]) => both(es, en));
-const STOREYS = [null, both("de un piso", "one-storey"), both("de dos pisos", "two-storey"), both("de tres pisos", "three-storey")];
-const FLOORS = [null, both("primer", "ground"), both("segundo", "second"), both("tercer", "third"), both("cuarto", "fourth"), both("quinto", "fifth"),
-  both("sexto", "sixth"), both("séptimo", "seventh"), both("octavo", "eighth"), both("noveno", "ninth"), both("décimo", "tenth")];
+// Said as drawn: no higher than MOST_FLOORS, though the map and the homes keep their own floors.
+const STOREYS = [null, both("de un piso", "one-storey"), both("de dos pisos", "two-storey")];
+const FLOORS = [null, both("primer", "ground"), both("segundo", "second")];
 // What a person would point at to say where they live.
 const REFERENCES = new Set(["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "hospital", "health-post", "school", "market", "police", "police-post", "church", "congress", "city-hall", "museum", "library", "airport", "hotel", "plaza", "park", "court", "playground"]);
 // Where those who work out of the map's places do it, in a building.
@@ -344,15 +345,17 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
   const residents = (home) => home?.residents ?? [];
   // How people say where a home is, and its plate when the map carries one. What is not known is left out.
   function address(home) {
-    const word = FLOORS[home.floor], level = both(word ? `el ${word.es} piso` : `el piso ${home.floor}`, word ? `the ${word.en} floor` : `floor ${home.floor}`);
+    const word = FLOORS[Math.min(home.floor, MOST_FLOORS)], level = both(`el ${word?.es} piso`, `the ${word?.en} floor`);
     const tower = home.kind === "tower", plate = home.plate && tower ? `${home.plate}, apto ${home.flat}` : home.plate ?? null;
     let what;
     if (tower) {
       const name = home.name?.replace(/^torre /i, ""), es = name ?? home.colour?.es, en = name ? `${name} tower` : [home.colour?.en, "tower"].filter(Boolean).join(" ");
-      what = both(`el apartamento ${home.flat}, en ${level.es} de la ${["torre", es].filter(Boolean).join(" ")}`, `apartment ${home.flat}, on ${level.en} of the ${en}`);
+      // Higher than what is drawn, the flat keeps its number and no floor is said: "604, on the second floor" would be two stories.
+      const low = home.floor <= MOST_FLOORS;
+      what = both(`el apartamento ${home.flat}${low ? `, en ${level.es}` : ""} de la ${["torre", es].filter(Boolean).join(" ")}`, `apartment ${home.flat}${low ? `, on ${level.en}` : ""} of the ${en}`);
     } else if (home.kind === "flat") what = both(`un apartamento en ${level.es}`, `a flat on ${level.en}`);
     else {
-      const storeys = STOREYS[home.floors] ?? (home.floors ? both(`de ${home.floors} pisos`, `${home.floors}-storey`) : null);
+      const storeys = STOREYS[Math.min(home.floors ?? 0, MOST_FLOORS)];
       const colonial = home.style === "colonial";
       const extra = home.court ? both(" con patio", " with a courtyard") : home.pool ? both(" con piscina", " with a pool") : home.garden ? both(" con antejardín", " with a front garden") : both("", "");
       what = both(["la casa", colonial && "colonial", home.colour?.es, storeys?.es].filter(Boolean).join(" ") + extra.es, ["the", home.colour?.en, storeys?.en, colonial && "colonial", "house"].filter(Boolean).join(" ") + extra.en);
@@ -478,7 +481,7 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
     const [key, what = null, floor = 1] = entry, w = (workplaces(), places.byKey.get(key));
     if (!w || !(what ? OFFICES[what] : w.name)) return null;
     const name = what ? OFFICES[what] : w.name, street = w.door ? w.plate?.split(" # ")[0] ?? streetAt(w.x, w.y)?.es.split(" con ")[0] : null;
-    const up = what && floor > 1 && FLOORS[Math.min(floor, FLOORS.length - 1)];
+    const up = what && floor > 1 && FLOORS[Math.min(floor, MOST_FLOORS)];
     const the = street && (/^(Callejón|Paseo)/.test(street) ? `del ${street}` : `de la ${street}`);
     const turn = w.kind === "stall" ? { sells: w.sells, turn: [turnsOf(key).indexOf(Number(id)), turnsOf(key)] } : null;
     return { ...turn, kind: what ?? w.kind, name, x: w.x, y: w.y, door: w.door, plate: w.plate, floor, address: both(

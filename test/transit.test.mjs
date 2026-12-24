@@ -292,7 +292,7 @@ for (const seed of [7, 8]) test(`cars and buses on Avenida Caracas keep apart (s
 
 test("by night: three lights a bus outside the portals, stations lit until 23:30, all within the renderer's batches", () => {
   const { map, lanes, signals, fleet, trunk, axis, way } = cities[7], night = createLights(map.objects, PROPS), tr = fleet(), cars = createTraffic({ lanes, tile: T, vehicles: VEHICLES, signals });
-  const vehicles = cars.cars.concat(tr.buses), count = (hour, list, x, y = (trunk.y + 2) * T) => { let n = 0; night.draw({ light() { n++; } }, hour, x, y, 1280, 576, list, x, 0, 32, [], signals, 0); return n; };
+  const vehicles = cars.cars.concat(tr.buses), count = (hour, list, x, y = (trunk.y + 2) * T) => { let n = 0; night.draw({ light() { n++; } }, hour, x, y, 1280, 576, list, [], signals, 0); return n; };
   const ids = map.objects.filter((o) => ["station", "portal"].includes(o.type)).map((o) => o.id), mine = night.list.filter((q) => ids.includes(q.id));
   assert.ok(mine.length === 7 + 8 && mine.every((q) => q.until === 23.5));
   tr.update(0, 1000, 21);
