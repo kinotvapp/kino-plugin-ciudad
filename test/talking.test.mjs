@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DOORWAY, POSE } from "../game/citizens.mjs";
-import { createTalking } from "../game/talking.mjs";
+import { createTalking, HELLO } from "../game/talking.mjs";
 import { createScript } from "../game/script.mjs";
 import { pointers } from "../game/kit/touch.mjs";
 import { stationScene } from "../game/stations.mjs";
@@ -21,20 +21,23 @@ function setup({ turns = {}, make: maker, voice = {} } = {}) {
   const citizens = { get count() { return 2; }, at: (i) => [person, other][i], held: () => held, inStreet: () => street,
     look: (...a) => looks.push(a), room: (x, y) => room(x, y), move(q, dx, dy) { q.x += dx; q.y += dy; }, hold(q, by) { held = true; q.curb = -1; q.by = by; }, release(q) { released++; held = false; q.by = null; } };
   const city = { citizens, fight: { foe: null, busy: false }, brawls: { against: (id) => (id === person.id ? rival : rivals.get(id) ?? -1) }, purse: { bending: false },
-    people: { find: (id) => [person, other].find((q) => q.id === id) ?? null, who: () => ({ first: "Maritza", last: "Martínez Díaz", spouse }), gone: () => false, facts: () => "", here: () => null, home: () => house, money: {}, did: (q) => (did.push(q.id), null) },
+    people: { find: (id) => [person, other].find((q) => q.id === id) ?? null, who: () => ({ id: person.id, first: "Maritza", last: "Martínez Díaz", sex: "f", spouse }), gone: () => false, facts: (...a) => (asked.push(a), ""), here: () => null, home: () => house, money: {}, did: (q) => (did.push(q.id), null) },
     pets: { list: [] }, routines: { rides: () => rider }, ride: { busy: false }, transit: { stops: [] }, presence: { time: () => own, atStop: () => waits, atStation: () => trunk } };
-  const kino = { x: 0, y: 0, alive: true }, health = { value: 100 }, did = [], looks = [];
+  const kino = { x: 0, y: 0, alive: true }, health = { value: 100 }, did = [], looks = [], asked = [], prepared = [];
+  let made = 0;
   let given = null, own = 0, room = () => true, spouse = null, waits = false, trunk = false, rider = false, house = { x: 0, y: 99999 };
   let talk, said = [], left = 0;
   const open = { state: "open", line: LONG, after: null, options: [0, 1, 2, 3].map(() => ({ text: OPTION })), mood: "happy", ...turns.open };
-  const make = (o) => (given = o, talk = {
+  const make = (o) => (made++, given = o, talk = {
     turn: null,
+    prepare(hello) { prepared.push(hello); },
     open() { return (this.turn = open); },
     choose(n) { said.push(n); return (this.turn = { state: "thinking", said: OPTION, options: [] }); },
     leave() { left++; return (this.turn = { state: "over", line: null, options: [] }); },
   });
+  let talked = [];
   const P = pointers({ target });
-  const talking = createTalking({ pointers: P, city: () => city, kino, health, memory: {}, clock: { ms: 0 }, image: "sheet", lang: "es", make: maker === undefined ? make : maker, ...voice });
+  const talking = createTalking({ pointers: P, city: () => city, kino, health, memory: { records: () => talked }, clock: { ms: 0 }, image: "sheet", lang: "es", make: maker === undefined ? make : maker, ...voice });
   const stick = { dx: 0, dy: 0, strength: 0 };
   const run = (ms, step = 50) => { for (let i = 0; i < ms; i += step) talking.update(step, stick); };
   const texts = [];
@@ -43,14 +46,14 @@ function setup({ turns = {}, make: maker, voice = {} } = {}) {
   const draw = (w = 640, h = 360) => { texts.length = 0; talking.draw(ctx, w, h); return texts.map((x) => x.s).join(" "); };
   const tap = (x, y) => { for (const type of ["pointerdown", "pointerup"]) for (const f of listeners[type] ?? []) f({ pointerId: 1, pointerType: "touch", clientX: x, clientY: y }); };
   return { P, talking, person, other, rivals, target, listeners, city, kino, get measured() { return measured; }, get released() { return released; }, health, stick, run, draw, tap, texts, said, get talk() { return talk; }, get left() { return left; },
-    did, looks, get given() { return given; }, set own(v) { own = v; }, set spouse(v) { spouse = v; }, set waits(v) { waits = v; }, set trunk(v) { trunk = v; }, set rider(v) { rider = v; }, set house(v) { house = v; }, set room(v) { room = v; }, set held(v) { held = v; }, set street(v) { street = v; }, set rival(v) { rival = v; } };
+    did, looks, asked, prepared, get made() { return made; }, set talked(v) { talked = v; }, get given() { return given; }, set own(v) { own = v; }, set spouse(v) { spouse = v; }, set waits(v) { waits = v; }, set trunk(v) { trunk = v; }, set rider(v) { rider = v; }, set house(v) { house = v; }, set room(v) { room = v; }, set held(v) { held = v; }, set street(v) { street = v; }, set rival(v) { rival = v; } };
 }
 
-test("who can be talked to: within 45, on their feet, calm, off the street and nobody's", () => {
+test("who can be talked to: within 120, on their feet, calm, off the street and nobody's", () => {
   const s = setup(), { talking, person, city, kino } = s;
   assert.ok(talking.can(7));
   assert.ok(!talking.can(8), "too far");
-  for (const [key, value] of [["x", 46], ["sink", 0.1], ["out", 1], ["scared", 1], ["after", 1], ["pose", POSE.DOWN], ["move", DOORWAY]]) {
+  for (const [key, value] of [["x", 121], ["sink", 0.1], ["out", 1], ["scared", 1], ["after", 1], ["pose", POSE.DOWN], ["move", DOORWAY]]) {
     const was = person[key];
     person[key] = value;
     assert.ok(!talking.can(7), key);
@@ -94,19 +97,137 @@ test("what is seen beside them is told as it is when he comes up to them: their 
   for (const [dog, is] of [[{ role: "own", owner: 7, x: 40, y: 0 }, true], [{ role: "own", owner: 7, x: 300, y: 0 }, false], [{ role: "own", owner: 8, x: 40, y: 0 }, false], [{ role: "cat", owner: 7, x: 40, y: 0 }, false]]) assert.equal(seen((s) => s.city.pets.list.push(dog)).dog, is);
 });
 
-test("whom he taps within reach stops to look at him, and can still be talked to a step further on", () => {
+test("whom he taps within reach stops to look at him, with the button there from the tap", () => {
   const s = setup();
   s.talking.call(8);
   assert.deepEqual(s.looks, [], "too far off to notice");
   s.talking.call(7);
   assert.deepEqual(s.looks.map(([q, x, y]) => [q.id, x, y]), [[7, 0, 0]]);
   assert.ok(s.looks[0][3] >= 3000);
-  s.person.x = 65;
-  assert.ok(s.talking.can(7));
-  s.person.x = 75;
+  for (const x of [45, 60, 119]) { s.person.x = x; assert.ok(s.talking.can(7), `${x}`); }
+  s.person.x = 121;
   assert.ok(!s.talking.can(7));
-  s.other.x = 65; s.person.x = 30;
-  assert.ok(!s.talking.can(8), "only whom he tapped");
+});
+
+test("the talk is made ahead at the tap, once, and the button opens that one", () => {
+  const s = setup();
+  s.talking.call(7);
+  s.talking.call(7);
+  assert.deepEqual([s.made, s.prepared, s.person.by, s.talking.on], [1, [HELLO.es], null, false]);
+  s.run(7900);
+  const ahead = s.talk;
+  s.talking.start(7);
+  assert.deepEqual([s.made, s.talk === ahead, s.left, s.talking.on], [1, true, 0, true]);
+});
+
+test("a talk made ahead is left when somebody else is tapped or 8 s go by, and a new one is made", () => {
+  for (const drop of [(s) => s.talking.call(8), (s) => s.run(8100)]) {
+    const s = setup();
+    s.talking.call(7);
+    drop(s);
+    assert.equal(s.left, 1);
+    s.talking.start(7);
+    assert.deepEqual([s.made, s.prepared.length, s.talking.on], [2, 2, true]);
+  }
+});
+
+test("nothing is made ahead for a script", () => {
+  const s = setup();
+  s.talking.call(7, true);
+  assert.deepEqual([s.made, s.looks.length], [0, 1]);
+});
+
+test("Kino says hello before their line, also to a script", () => {
+  for (const script of [false, true]) {
+    const heard = [], s = setup({ voice: { onSay: (text, who) => heard.push([who, text]) } });
+    s.talking.start(7, script ? story(s).script : null);
+    assert.deepEqual(heard, [["kino", HELLO.es], [7, script ? "Oiga." : LONG]]);
+  }
+});
+
+test("a first line still being thought of: their name and the dots, and then the line", () => {
+  const s = setup({ turns: { open: { state: "thinking", line: null, options: [] } } });
+  s.talking.start(7);
+  s.run(50);
+  assert.match(s.draw(), /^Maritza Martínez ?$/);
+  s.run(400);
+  assert.match(s.draw(), /^Maritza Martínez \.{1,3}$/);
+  s.tap(320, 340);
+  s.talk.turn = { state: "over", line: "Buenas.", after: null, options: [] };
+  s.run(500);
+  assert.ok(s.draw().includes("Buenas."));
+});
+
+test("from further off they come up to him, if the way is free, and the talk goes on", () => {
+  const s = setup();
+  s.person.x = 100;
+  s.talking.start(7);
+  s.run(500);
+  assert.ok(s.talking.on && s.person.x > 40 && s.person.x < 100, "on their way");
+  s.run(1000);
+  assert.deepEqual([Math.round(s.person.x), s.talking.on], [40, true]);
+  s.person.x = 75;
+  s.run(50);
+  assert.ok(!s.talking.on, "apart again");
+});
+
+test("who cannot come stays where they are and is heard from there; walking away still ends it", () => {
+  for (const [what, stuck] of Object.entries({ "no room on the way": (s) => (s.room = (x) => x < 60 || x > 70), "no room at the end": (s) => (s.room = (x) => x > 45), "sells at a stall": (s) => (s.person.range = 0.5) })) {
+    const s = setup();
+    s.person.x = 100;
+    stuck(s);
+    s.talking.start(7);
+    s.run(1500);
+    assert.deepEqual([s.person.x, s.talking.on], [100, true], what);
+    s.kino.x = -30;
+    s.run(50);
+    assert.ok(!s.talking.on, what);
+  }
+  const s = setup(), { script } = story(s);
+  s.person.x = 100;
+  s.talking.start(7, script);
+  s.run(1500);
+  assert.deepEqual([s.person.x, s.talking.on], [100, true], "held by the story");
+});
+
+test("a stranger's name is on the box once they have said it, and stays", () => {
+  const s = setup({ turns: { open: { state: "open", line: "Buenas.", options: [{ text: OPTION }] } } });
+  s.talking.start(7);
+  s.talk.trust = 0;
+  s.talking.stop();
+  s.talking.call(7);
+  s.talk.trust = 0;
+  s.talking.start(7);
+  s.run(100);
+  assert.ok(s.draw().includes("Desconocida") && !s.draw().includes("Maritza"));
+  s.talk.turn = { state: "open", line: "Me llamo Maritza.", options: [] };
+  s.run(100);
+  assert.ok(s.draw().includes("Maritza Martínez"));
+  s.talk.turn = { state: "open", line: "Pues sí.", options: [] };
+  s.run(100);
+  assert.ok(s.draw().includes("Maritza Martínez"));
+});
+
+test("whoever Kino knows, a trust of 1, the story's and a script have their name at once", () => {
+  const box = (trust, change = () => {}, script = false) => {
+    const s = setup({ turns: { open: { line: "Buenas." } } });
+    change(s);
+    if (!script) { s.talking.call(7); s.talk.trust = trust; }
+    s.talking.start(7, script ? story(s).script : null);
+    s.run(100);
+    return s.draw();
+  };
+  assert.ok(box(0).includes("Desconocida"));
+  assert.ok(box(1).includes("Maritza Martínez"));
+  assert.ok(box(0, (s) => (s.talked = [{ what: "talked", by: "kino", n: 9, at: 0 }])).includes("Maritza Martínez"), "known by the card, however angry");
+  assert.ok(box(0, undefined, true).includes("Maritza Martínez"));
+});
+
+test("ClaudIA's facts are asked for that trust", () => {
+  const s = setup();
+  s.talking.start(7);
+  s.given.ctx.about("es", 2);
+  assert.deepEqual(s.asked, [[7, "es", 2]]);
 });
 
 test("who is on top of him takes a step back, on to free pavement; who sells at a stall stays", () => {
@@ -336,7 +457,7 @@ test("a script is not stopped by their being scared or after Kino", () => {
 test("a script does not open with somebody down, in the street, held by others or out of reach", () => {
   for (const [what, change] of Object.entries({
     down: (s) => (s.person.pose = POSE.DOWN), water: (s) => (s.person.sink = 0.1), doorway: (s) => (s.person.move = DOORWAY), out: (s) => (s.person.out = 1),
-    brawl: (s) => (s.rival = 3), street: (s) => (s.street = true), others: (s) => (s.person.by = null), far: (s) => (s.person.x = 46), busy: (s) => (s.city.ride.busy = true),
+    brawl: (s) => (s.rival = 3), street: (s) => (s.street = true), others: (s) => (s.person.by = null), far: (s) => (s.person.x = 121), busy: (s) => (s.city.ride.busy = true),
   })) {
     const s = setup(), { script } = story(s);
     change(s);
@@ -391,10 +512,10 @@ test("what is heard of a talk: each line, the option Kino picks, the after line;
   const heard = [], s = setup({ voice: { onSay: (text, who) => heard.push([who, text]), onHush: (id) => heard.push(["hush", id]) },
     turns: { open: { options: [{ text: OPTION }] } } });
   s.talking.start(7);
-  assert.deepEqual(heard, [[7, LONG]]);
+  assert.deepEqual(heard.splice(0), [["kino", HELLO.es], [7, LONG]]);
   s.draw();
   s.tap(320, 340); // the line completed: hushed at once
-  assert.deepEqual(heard.splice(0), [[7, LONG], ["hush", 7]]);
+  assert.deepEqual(heard.splice(0), [["hush", 7]]);
   s.run(300); s.draw();
   const b = s.talking.buttons[0];
   s.tap(b.x + 5, b.y + 5);
@@ -416,11 +537,73 @@ test("a line that is over waits for its voice before it goes on or closes, 6 s m
   for (const [after, due] of [[null, 3500], ["Chao.", 2500]]) {
     for (const [voice, waits] of [[Infinity, 6000], [due + 1000, 1000], [0, 0]]) {
       let ms = 0;
-      const heard = [], s = setup({ voice: { speaking: (id) => id === 7 && ms < voice, onSay: (text) => heard.push(text) }, turns: { open: { state: "over", line: "Vea pues.", after, options: [] } } });
+      const heard = [], s = setup({ voice: { speaking: (id) => id === 7 && ms < voice, onSay: (text, who) => who === 7 && heard.push(text) }, turns: { open: { state: "over", line: "Vea pues.", after, options: [] } } });
       s.talking.start(7);
       const moved = () => (after ? heard.length > 1 : !s.talking.on);
       while (!moved() && ms < 20000) { ms += 50; s.run(50); }
       assert.ok(Math.abs(ms - (due + waits + 150)) <= 200, `${after} ${voice}: ${ms}`); // 150: the line appearing
     }
   }
+});
+
+test("from further off too, who is under a roof is brought to where they are seen, and no walk ends under one", () => {
+  const from100 = (roof, stuck = () => {}, script = false) => {
+    const s = setup();
+    s.city.hides = roof;
+    s.person.x = 100;
+    stuck(s);
+    s.talking.start(7, script ? story(s).script : null);
+    s.run(2500);
+    assert.ok(s.talking.on);
+    return [Math.round(s.person.x), Math.round(s.person.y)];
+  };
+  const blocked = (s) => (s.room = (x) => x < 60 || x > 70);
+  assert.deepEqual(from100((x) => x > 80), [40, 0], "they come up, out from under it");
+  assert.deepEqual(from100((x, y) => x > 80 && y > -10, blocked), [100, -28], "they cannot: aside, where they are seen");
+  assert.deepEqual(from100((x) => x < 50), [100, 0], "seen where they are, and not where they would end: they stay");
+  assert.deepEqual(from100(() => true), [100, 0], "nowhere to be seen");
+  assert.deepEqual(from100((x, y) => y > -10, blocked), [100, -28]);
+  assert.deepEqual(from100((x) => x > 80, undefined, true), [100, 0], "held by the story");
+});
+
+test("the story's people have their name on the box, a mission or not", () => {
+  const s = setup({ voice: { named: (id) => id === 7 }, turns: { open: { line: "Buenas." } } });
+  s.talking.call(7);
+  s.talk.trust = 0;
+  s.talking.start(7);
+  s.run(100);
+  assert.ok(s.draw().includes("Maritza Martínez"));
+});
+
+test("a talk made ahead does not outlive what happens next", () => {
+  for (const [what, happen] of Object.entries({
+    "an arrest or a new game": (s) => s.talking.stop(),
+    "they run off scared": (s) => { s.person.scared = 1; s.run(50); s.person.scared = 0; },
+  })) {
+    const s = setup();
+    s.talking.call(7);
+    happen(s);
+    assert.equal(s.left, 1, what);
+    s.talking.start(7);
+    assert.deepEqual([s.made, s.talking.on], [2, true], what);
+  }
+});
+
+test("something noted about them since the tap: a new talk is made", () => {
+  const s = setup();
+  s.talked = [{ what: "talked", by: "kino", n: 1, at: 0 }];
+  s.talking.call(7);
+  s.talked = [{ what: "hit", by: "kino", n: 1, at: 500 }, { what: "talked", by: "kino", n: 1, at: 0 }];
+  s.talking.start(7);
+  assert.deepEqual([s.made, s.left, s.talking.on], [2, 1, true]);
+});
+
+test("tapped as a neighbour, then the mission's before the press: the script plays and the talk made ahead is left", () => {
+  const s = setup();
+  s.talking.call(7);
+  const { script } = story(s);
+  s.talking.start(7, script);
+  s.run(200);
+  assert.deepEqual([s.made, s.left, s.talking.on], [1, 1, true]);
+  assert.ok(s.draw().includes("Oi"));
 });
