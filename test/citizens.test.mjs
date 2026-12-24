@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { KIND, OUT_MS, POSE, PER_SECTOR, cityKinds, createCitizens, cellOf, mirrored, personId, sectorOf, stand, walked, walkStep, STILL_MS } from "../game/citizens.mjs";
+import { dressAmong, outfitKey } from "../game/clothes.mjs";
 import { solidGrid, touchesSolid, coverOf } from "../game/collide.mjs";
 import { HABIT, createHabits } from "../game/habits.mjs";
 import { houseScene } from "../game/houses.mjs";
@@ -1856,4 +1857,18 @@ test("past whoever is at their post only where there is no way round, and nobody
   c.keep(keeper, 336, 336, 0.5, 1, HABIT.POST); c.send(p, { to: 10 * n + 16 });
   for (let t = 0; t < 20000 && !p.there; t += 16) { c.update(16, FAR, all, NONE); assert.ok(Math.floor(p.x / 32) !== 10 || Math.floor(p.y / 32) !== 10, "through their cell"); }
   assert.ok(p.there);
+});
+
+test("no two in the streets are dressed alike, as people come and go", () => {
+  let asked = 0, changed = 0;
+  const c = city({ max: LIMIT, perSector: 3, dress: (p, pool, n) => { asked++; const v = dressAmong(p, pool, n); if (v) changed++; return v; } });
+  let first = 0;
+  for (let step = 0; step < 60; step++) {
+    const x = 400 + (step % 12) * (SIZE - 800) / 11, y = 400 + Math.floor(step / 12) * (SIZE - 800) / 4;
+    for (let i = 0; i < 5; i++) c.update(100, FAR, { x: x - 500, y: y - 300, w: 1000, h: 600 }, NONE);
+    first ||= asked;
+    const keys = people(c).map((p) => outfitKey(p.look, p.variant));
+    assert.equal(new Set(keys).size, keys.length, `step ${step}`);
+  }
+  assert.ok(asked > first * 3 && changed, `people came and went, and some had to change: ${asked} came, ${changed} changed`);
 });

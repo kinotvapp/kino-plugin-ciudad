@@ -436,7 +436,7 @@ test("people texture: LINEAR and clamped without mipmaps, rebuilt after a contex
   const images = gl.since(m, "texImage2D").map((c) => c.args.at(-1));
   assert.ok(images.includes(people) && images.includes(dye));
   const table = images.find((d) => ArrayBuffer.isView(d));
-  assert.equal(table.length, 4 * 128 * 4);
+  assert.equal(table.length, 4 * 256 * 4);
   assert.deepEqual([...table.slice(0, COLOURS.length)], [...COLOURS], "the colours are there again");
   td.setCamera(...CENTRE, FOV);
   td.person(1024, 1024, 2, 32, 0, 0);
