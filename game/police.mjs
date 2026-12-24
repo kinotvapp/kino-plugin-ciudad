@@ -292,7 +292,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       if (!inSight && seesIt(m.p, kino)) inSight = true;
     }
     chaseMs += dt;
-    unseen = inSight ? 0 : unseen + dt;
+    unseen = inSight || kino.expected ? 0 : unseen + dt;
     if (inSight || !chaseMs || chaseMs <= dt) { trail.x = kino.x; trail.y = kino.y; }
     const over = (!near && !after) || chaseMs >= CHASE_MOST;
     if (lookMs > 0) {
@@ -416,8 +416,10 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       if (state !== "chase" && state !== "pull") return 0;
       let n = 0;
       for (const door of doors) for (const o of onDuty(door)) {
-        if (crew.some((m) => m.id === o.id) || find(o.id) || !summon(o.id, door.x, door.y, OURS, true)) continue;
-        const p = find(o.id);
+        if (crew.some((m) => m.id === o.id) || find(o.id)) continue;
+        const p = citizens.arrive(o.id, door.x, door.y); // presence.summon puts nobody on the street
+        if (!p) continue;
+        citizens.hold(p, OURS);
         p.pose = POSE.NONE;
         crew.push({ id: o.id, p, near: 0, wait: 0, x: 0, y: 0 });
         n++;
@@ -460,7 +462,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       offence(level, p);
     },
     /** After citizens.update and fight.update. kino: { x, y, alive, hurt, car, rolling, hidden }: hurt, in the water or run over; car: at the
-     *  wheel; rolling: and moving; hidden: on the bus; spotted: a patrol car sees him; patrolled: one is after him; view: what the camera sees. */
+     *  wheel; rolling: and moving; hidden: on the bus; spotted: a patrol car sees him; patrolled: one is after him; expected: the first is on its way, and he is not lost meanwhile; view: what the camera sees. */
     update(dt, { kino, clock, view, cars = NO_CARS, area: streets = null }) {
       area = streets; now += dt; clockMs = clock.ms; say = null;
       if (kept.size) for (const [id, until] of kept) if (clockMs >= until) { kept.delete(id); citizens.absent(id, false); }

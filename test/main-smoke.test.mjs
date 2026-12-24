@@ -2163,7 +2163,7 @@ test("somebody lies out cold where he set out: an ambulance comes and takes them
   ({ city, clock } = await open());
   ({ me, citizens } = city);
   home(); hold(0, 0);
-  const { ambulance, people, traffic, taking } = city, car = traffic.cars.at(-1), told = [], sirens = [], { set } = __g.sfx.siren;
+  const { ambulance, people, traffic, taking } = city, car = traffic.cars.find((c) => c.vehicle.id === "ambulance"), told = [], sirens = [], { set } = __g.sfx.siren;
   assert.ok(car.reserved && city.vehicles.includes(car), "it runs people over as any other");
   city.police.report = ({ what, p }) => told.push([what, p.id]);
   __g.sfx.siren.set = (id, v) => { sirens.push(ambulance.state); set(id, v); };
@@ -2199,4 +2199,28 @@ test("somebody lies out cold where he set out: an ambulance comes and takes them
   city.fight.reset(); home();
   assert.ok(until(() => ambulance.state === "off", 200 * 60), `still ${ambulance.state}`);
   for (let i = 0; i < citizens.count; i++) assert.notEqual(citizens.at(i).by, "ambulance");
+});
+
+test("chased at the wheel: patrol cars come with their siren; fainting and waking far away, they let him go", async () => {
+  store.clear();
+  const { search } = location;
+  location.search = "?autostart&drive=taxi&police=3";
+  ({ city, health, stick, clock } = await open());
+  ({ me } = city);
+  location.search = search;
+  hold(0, 0);
+  const { patrol, police, driving } = city, on = () => patrol.units.filter((u) => u.car.placed), sirens = new Set(), { set, stop } = __g.sfx.siren;
+  assert.ok(driving.on, "?drive put him at the wheel");
+  assert.ok(until(() => police.state === "chase", 600), police.state);
+  assert.ok(until(() => on().length > 0 && on().every((u) => u.car.siren) || police.state === "caught", 3600), `no patrol: ${police.state}`);
+  assert.ok(on().length > 0);
+  health.hit(1000, false, 0);
+  assert.ok(until(() => health.phase === "alive" && health.value === health.max, 1200), health.phase);
+  step(120);
+  assert.equal(police.state, "calm");
+  assert.ok(patrol.units.every((u) => !u.car.siren), "still wailing");
+  step(600);
+  assert.deepEqual([police.state, on().filter((u) => Math.hypot(u.car.x - centre().x, u.car.y - centre().y) < 400).length], ["calm", 0]);
+  for (let i = 0; i < citizens.count; i++) assert.notEqual(city.citizens.at(i).by, "police");
+  store.clear();
 });

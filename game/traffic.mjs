@@ -116,6 +116,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       yieldTo: -1, passes: -1, stoodMs: 0, // the crosswalk it gives way at, and the one it does not any more; for how long it has stood there
       short: false, // past its line, but held off the junction
       halting: false, halted: false, stuck: 0, wake: -1, clear: false, pace: 0,
+      loose: false, // off its lane (detach): the caller moves it, and keeps tx, ty as x, y
       uid: 0, // its name, a new one each time it is put on the street
     });
   }
@@ -455,7 +456,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     leadAt = Infinity; leadCar = -1; leadThing = false;
     for (let j = 0; j < cars.length; j++) {
       const o = cars[j];
-      if (j === i || !o.placed || o.halted) continue; // a halted one is among the things
+      if (j === i || !o.placed || o.halted || o.loose) continue; // a halted one is among the things, a loose one is seen as Kino is
       const reach = look + o.vehicle.length / 2;
       if (Math.abs(o.tx - car.tx) > reach + half || Math.abs(o.ty - car.ty) > reach + half) continue;
       let x0 = car.tx, y0 = car.ty, s0 = 0, px = 0, py = 0, bend = 0;
@@ -587,6 +588,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
 
   // is car o in the lane beside w, does it hold a cell of it, or would it get there within `time` at its speed?
   function comes(o, w, time) {
+    if (o.loose) return Math.hypot(o.x - w.x, o.y - w.y) < w.end + 2 * tile; // it goes by no lane
     const from = w.edge - tile, to = w.edge + Math.ceil((w.end - CLOSE - w.edge) / tile) * tile, len = o.vehicle.length, wid = o.vehicle.width, reach = o.speed * time + len / 2 + half;
     let x = o.x - w.x, y = o.y - w.y;
     const a = x * w.dx + y * w.dy, along = Math.abs(o.hx * w.dx + o.hy * w.dy), across = Math.abs(o.hx * w.nx + o.hy * w.ny), ea = (len * along + wid * across) / 2;
@@ -883,6 +885,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       const car = cars[i];
       if (!car.placed) { car.blockedByKino = false; car.kinoMs = 0; continue; }
       if (car.halted) { if (car.wake >= 0) wakeUp(car, i, dt * 1000); continue; }
+      if (car.loose) continue;
       car.held = car.behind = false; car.blk = -1;
       const len = car.vehicle.length, hx = car.hx, hy = car.hy;
       const room = leadRoom(car, i, len + GAP + (car.speed * car.speed) / (2 * BRAKE));
@@ -928,6 +931,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       }
       car.kinoMs = !kino ? 0 : car.speed < SLOW ? car.kinoMs + dt * 1000 : car.kinoMs;
       car.blockedByKino = kino;
+      if (loose.length) target = Math.min(target, shortOfLoose(car));
       if (walkers) target = Math.min(target, giveWay(car, i, dt));
       if (car.halting) target = Math.min(target, car.stuck >= GIVE_UP_MS || clearAt(car, brakeDist(car.speed)) ? 0 : V_TURN);
       if (car.speed < target) car.speed = Math.min(target, car.speed + ACCEL * dt);
@@ -1263,7 +1267,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     if (!signals) return;
     // routes drawn before: again from the first stop line not passed yet
     for (const car of cars) {
-      if (!car.placed) continue;
+      if (!car.placed || car.loose) continue;
       let q = afterStop(car);
       while (q < PLAN && !(avoid[car.ahead[q]] & car.cls)) q++;
       if (q < PLAN) reroute(car);
@@ -1419,10 +1423,65 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   function remove(car) {
     const was = car.halted;
     stand(car); releaseAll(car, cars.indexOf(car));
+    unlist(car);
     car.placed = false; car.x = car.y = -1e9; car.speed = 0;
     if (was) renew();
   }
 
+  // Those off their lanes. To the others each is as Kino in the way: they stop short of it, and wait as they would for him.
+  const loose = [], body = { x: 0, y: 0, w: 0, h: 0 };
+  function unlist(car) { const k = loose.indexOf(car); if (k >= 0) loose.splice(k, 1); car.loose = false; }
+  function shortOfLoose(car) {
+    const was = ob, wasX = obX, wasY = obY, len = car.vehicle.length, v = car.speed;
+    let most = Infinity;
+    for (let j = 0; j < loose.length; j++) {
+      const l = loose[j], hx = Math.abs(l.hx), hy = Math.abs(l.hy);
+      if (l === car) continue;
+      body.w = l.vehicle.length * hx + l.vehicle.width * hy; body.h = l.vehicle.length * hy + l.vehicle.width * hx;
+      body.x = l.x - body.w / 2; body.y = l.y - body.h / 2;
+      if (Math.abs(l.x - car.tx) > QUEUE || Math.abs(l.y - car.ty) > QUEUE) continue;
+      ob = body; obX = l.x; obY = l.y;
+      const e = kinoEdge(car, len / 2 + v * v / (2 * BRAKE) + GAP + half);
+      if (e === Infinity) continue;
+      most = Math.min(most, Math.sqrt(2 * BRAKE * Math.max(0, e - len / 2 - GAP - v * step)));
+      car.behind = true; // no gridlock: the breaker does not push it through
+    }
+    ob = was; obX = wasX; obY = wasY;
+    return most;
+  }
+  /** It leaves its lane where it is: it holds nothing, and the caller moves it (x, y, hx, hy, angle, speed, and tx, ty as x, y) until attach() or remove(). */
+  function detach(car) {
+    if (!car.placed || car.loose) return car.loose;
+    stand(car); releaseAll(car, cars.indexOf(car));
+    car.loose = true; loose.push(car);
+    return true;
+  }
+  /** Back onto the lane under it, heading as it does, if it is on one and nothing is in the way there. near: any lane within a cell and a half, whatever way it looks. */
+  function attach(car, near = false) {
+    if (!car.loose) return false;
+    const i = cars.indexOf(car), c0 = Math.floor(car.x / tile), r0 = Math.floor(car.y / tile), reach = near ? 1 : 0;
+    let n = -1, best = near ? 1.5 * tile : 8;
+    for (let r = r0 - reach; r <= r0 + reach; r++) for (let c = c0 - reach; c <= c0 + reach; c++) for (let d = 0; d < 4; d++) {
+      const m = lanes.at(c, r, d), [dx, dy] = DIR[d];
+      if (m < 0 || (!near && car.hx * dx + car.hy * dy < 0.96)) continue;
+      const off = dx ? Math.abs(car.y - cy(m)) : Math.abs(car.x - cx(m)), away = near ? Math.hypot(car.x - cx(m), car.y - cy(m)) : off;
+      if (away >= best || inJ[cellOf(m)] || straightNext(m) < 0 || block[cellOf(m)]) continue;
+      best = away; n = m;
+    }
+    if (n < 0) return false;
+    const to = straightNext(n), [dx, dy] = DIR[nodes[n].dir], along = Math.max(0, Math.min(tile - 1, (car.x - cx(n)) * dx + (car.y - cy(n)) * dy)), x = cx(n) + dx * along, y = cy(n) + dy * along;
+    if (noSpawn[cellOf(n)] || noSpawn[cellOf(to)] || owner[cellOf(n)] !== 0 || owner[cellOf(to)] !== 0) return false;
+    for (let j = 0; j < cars.length; j++) {
+      const o = cars[j];
+      if (o !== car && o.placed && Math.hypot(o.x - x, o.y - y) < (car.vehicle.length + o.vehicle.length) / 2 + 6) return false;
+    }
+    const { uid } = car;
+    unlist(car);
+    car.tx = x; car.ty = y;
+    start(car, i, n, to, pickNext(car, to, signals !== null && cellOf(to) === cellOf(n)));
+    car.uid = uid; car.speed = 0; // the same one, with its dents
+    return true;
+  }
   /** It stands, the others can go round it, and no bus or truck is shut in behind any of those that stand: it may stay for good. */
   const passable = (car) => car.halted && !(cars.includes(car) ? (avoid[car.from] | avoid[car.to]) & LIGHT : kept.some((t) => t.of === car && t.cells.some(([c, r]) => inJ[r * cols + c] || [0, 1, 2, 3].some((d) => { const n = lanes.at(c, r, d); return n >= 0 && avoid[n] & LIGHT; })))) && !cars.some((o) => o !== car && o.placed && o.cls === HEAVY && avoid[o.to] & HEAVY);
 
@@ -1440,5 +1499,5 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   /** Kino's box { x, y, w, h } (read each update, kept by reference), or null while he is off. */
   const setObstacle = (box) => { ob = box; };
 
-  return { cars, update, put, stats, setObstacle, setParked, halt, resume, remove, take, giveBack, passable, waitsFor, enter, reroute, open };
+  return { cars, update, put, stats, setObstacle, setParked, halt, resume, remove, take, giveBack, passable, waitsFor, enter, reroute, open, detach, attach };
 }
