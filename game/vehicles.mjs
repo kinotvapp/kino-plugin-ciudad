@@ -46,7 +46,7 @@ export const VEHICLES = [
     dentedOpen: { u0: 0.143555, v0: 0.618164, u1: 0.216797, v1: 0.722656, width: 38.75, dx: -3.88 },
   },
   { id: "buseta", kind: "heavy", u0: 0.626953, v0: 0.014648, u1: 0.685547, v1: 0.171875, length: 85.33, width: 30.00, weight: 1 },
-  { id: "motorbike", kind: "moto", u0: 0.689453, v0: 0.039062, u1: 0.748047, v1: 0.148438, length: 28.00, width: 15.03, weight: 2, zoom: 1.2,
+  { id: "motorbike", kind: "moto", u0: 0.689453, v0: 0.039062, u1: 0.748047, v1: 0.148438, length: 28.00, width: 15.03, weight: 2, zoom: 1.08,
     empty: { u0: 0.446289, v0: 0.618164, u1: 0.499023, v1: 0.727539, width: 13.50, dx: 0 },
     fallen: { u0: 0.502930, v0: 0.618164, u1: 0.610352, v1: 0.703125, length: 21.68, width: 27.42 },
     kino: { u0: 0.614258, v0: 0.618164, u1: 0.656250, v1: 0.727539, width: 10.75, dx: 0 },

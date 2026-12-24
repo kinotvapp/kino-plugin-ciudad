@@ -49,7 +49,7 @@ TABLE = [
 ]
 POLICE = TABLE[-1]
 SQUEEZED = {"buseta", "delivery-truck"}  # drawn as wide for their length as on the owner sheet: the game squeezes them to their width
-ZOOM = {"motorbike": 1.2}  # Kino on it is as big as on foot (people are drawn large beside the cars); its body for the walls stays smaller
+ZOOM = {"motorbike": 1.08}  # Kino on it is as big as on foot (people are drawn large beside the cars); its body for the walls stays smaller
 BEACON = {"police"}  # its roof lights blink (lights.mjs)
 # Stop-bar cells at x 320.., y 240, index 0 red, 1 yellow, 2 green; 4 px pitch gutter.
 LIGHT_X, BAR_Y, BAR_W, BAR_H, PITCH = 322, 240, 32, 8, 36

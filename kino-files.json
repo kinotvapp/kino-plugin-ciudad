@@ -772,8 +772,8 @@
     },
     {
       "path": "game/vehicles.mjs",
-      "bytes": 7575,
-      "sha256": "593d231c08175e9559bc66cbde721185a91fd95125842fe1bc8b56501e6d1b7c"
+      "bytes": 7576,
+      "sha256": "dd161a7bd58fdfcf6b5cd921c27d0dd6e373da96db4afcf135a88b9b1be50c38"
     },
     {
       "path": "game/voice.mjs",
