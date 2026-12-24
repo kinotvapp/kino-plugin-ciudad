@@ -1023,8 +1023,11 @@ test("beaten, somebody on their way to work goes home instead, and is still at h
   here();
   assert.equal(city.people.change(id)?.what, "hurt");
   knowAll();
-  const later = city.routines.stageAt(city.people.who(id), clock.ms + 150000); // whoever lives across the city is still on the bus at 90000
-  assert.ok(later.place.kind === "home" && !later.simple, `${later.what} at ${later.place.kind}`);
+  // On from there until they are at home, however far they live: some are on the bus for minutes; and never to work.
+  const whose = city.people.who(id), went = [];
+  let later = city.routines.stageAt(whose, clock.ms);
+  for (let n = 0; n < 12 && (later.what === "way" || later.place?.kind !== "home"); n++) { went.push(`${later.what} at ${later.place?.kind ?? later.for?.place?.kind}`); assert.ok(later.what !== "work" && later.for?.what !== "work", went.join(", ")); later = city.routines.stageAt(whose, later.to); }
+  assert.ok(later.place?.kind === "home" && !later.simple && later.from < clock.ms + 600000, `${went.join(", ")}, ${later.what} at ${later.place?.kind}`);
 });
 
 test("the people's batch is queued far to near, the animals among the people", () => {
