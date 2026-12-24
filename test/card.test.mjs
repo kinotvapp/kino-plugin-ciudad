@@ -344,6 +344,19 @@ test('the button shows while it can be used; its finger is claimed, the card clo
   assert.deepEqual([ran, claimed, card.id], [[4], [true], -1]);
 });
 
+test('the button that appears on an open card calls onOpen once more, and only once', () => {
+  const target = fakeTarget(), P = pointers({ target }), opened = [];
+  let able = false;
+  const card = createCard({ pointers: P, personAt: () => 4, lines: () => ({ card: ['Rosa, 40 años'], mood: null }), onOpen: (id) => opened.push(id), action: { label: '¡Hola!', can: () => able, run() {} } });
+  target.down(1, 300, 200); target.up(1, 300, 200);
+  card.update(16);
+  assert.deepEqual(opened, [4]);
+  able = true; card.update(16); card.update(16);
+  assert.deepEqual(opened, [4, 4]);
+  able = false; card.update(16);
+  assert.deepEqual(opened, [4, 4]);
+});
+
 test('a tall card with no room above or below goes beside them', () => {
   const target = fakeTarget(), P = pointers({ target });
   const card = createCard({ pointers: P, personAt: () => 4, lines: () => ({ card: Array(7).fill('Rosa, 40 años'), mood: null }), image: 'sheet', action: { label: 'Conversar', can: () => true, run() {} } });

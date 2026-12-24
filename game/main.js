@@ -81,7 +81,7 @@ import { createWays, lawnOf, stopsOf, waitsOf } from "./ways.mjs";
 import { createCard } from "./card.mjs";
 import { drawStars, starsKey } from "./stars-hud.mjs";
 import { createPurse } from "./purse.mjs";
-import { createTalking } from "./talking.mjs";
+import { createTalking, HELLO } from "./talking.mjs";
 import { KINO, createVoices } from "./voice.mjs";
 import { MOST as COMPANY_BUBBLES, PHRASES as GOSSIP, createCompany } from "./company.mjs";
 import { createFilms } from "./films.mjs";
@@ -324,7 +324,7 @@ const play = (() => {
     return best;
   }
   const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted(), image: assets.images.sheet,
-    action: { label: t({ es: "Conversar", en: "Talk" }), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => story.talked(id, i) }) : null) }, onOpen: talking.call, personAt, lines: (id) => city.people.card(id) });
+    action: { label: t(HELLO), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => story.talked(id, i) }) : null) }, onOpen: (id) => talking.call(id, isNeeded(id)), personAt, lines: (id) => city.people.card(id, story.isCast(id)) });
   // The card follows its person; gone, under water or out of the view, it closes.
   function placeCard() {
     if (card.id === -1) return;

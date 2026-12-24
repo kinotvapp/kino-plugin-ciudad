@@ -2,12 +2,16 @@
 // closes. What is said is talk.mjs's. The kit's dialogue is not used: its choices are one column above the box that does not
 // wrap them, four of them a thumb can hit do not fit a phone in landscape.
 import { DOORWAY, POSE, walked } from "./citizens.mjs";
-import { measure } from "./kit/text.mjs";
+import { measure, t } from "./kit/text.mjs";
 import { cheer } from "./needs.mjs";
+import { trustOf } from "./trust.mjs";
 import { MOODS } from "./vehicles.mjs";
 import { dirIndex } from "./walker.mjs";
 
-const NEAR = 45, APART = 70, BESIDE = 90, WITH = 64, STATION = 480, STREETS = 1440, WAIT_MS = 4000, FACING = 28, STEP = 60, PULL = 0.6; // PULL: of the stick, to walk away
+export const HELLO = { es: "¡Hola!", en: "Hello!" };
+const STRANGER = { f: { es: "Desconocida", en: "Stranger" }, m: { es: "Desconocido", en: "Stranger" } };
+// CALL: within it they can be talked to; from further than NEAR they come up to COME of him. AHEAD_MS: the age up to which a talk made at the tap is still theirs.
+const CALL = 120, COME = 40, WAY = 16, AHEAD_MS = 8000, NEAR = 45, APART = 70, BESIDE = 90, WITH = 64, STATION = 480, STREETS = 1440, WAIT_MS = 4000, FACING = 28, STEP = 60, PULL = 0.6; // PULL: of the stick, to walk away
 const CPS = 60, DOTS_MS = 300, AFTER_MS = 2500, CLOSE_MS = 3500, ARM_MS = 250; // ARM_MS: a tap that completes the line takes no option
 const LONG_WORD = /(\S{30})(?=\S)/g;
 const VOICE_MS = 6000; // past its time, the most a line waits for its voice to finish before it closes or goes on
@@ -23,8 +27,9 @@ const LINE_H = 19, SAID_H = 17;
  */
 export function createTalking({ pointers, city, kino, health, memory, clock, films = null, image, lang, make = null, onSay = () => {}, onHush = () => {}, speaking = () => false }) {
   const heard = new Map(), buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
-  let talk = null, scripted = false, story = false, p = null, id = -1, name = "", turn = null, text = "", options = [];
-  let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0, called = -1, back = null; // back: where they step to, too close to him
+  let talk = null, scripted = false, story = false, p = null, id = -1, name = "", stranger = "", turn = null, text = "", options = [];
+  let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0, back = null; // back: where they step to, too close to him or too far
+  let ahead = null, limit = APART, known = true, named = null; // ahead: { who, talk, age }, made at the tap; limit: further apart than this it breaks; named: their first name in a line
 
   let dirty = false, drawn = null;
   const wrapped = { text: null, options: null, w: 0, said: [], lines: [], rows: [] };
@@ -37,15 +42,27 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
 
   function can(who, forScript = false) {
     const c = city(), q = !talk && (forScript || make) && c?.people.find(who);
-    return !!q && calm(c) && talkable(q, c, forScript) && (!c.citizens.held(q) || (forScript && q.by === "story")) && !c.citizens.inStreet(q) && apart(q) <= (who === called ? APART : NEAR);
+    return !!q && calm(c) && talkable(q, c, forScript) && (!c.citizens.held(q) || (forScript && q.by === "story")) && !c.citizens.inStreet(q) && apart(q) <= CALL;
   }
 
-  // He tapped them: whoever is within reach stops at the next cell and looks at him for a while, which is time to press the button.
-  function call(who) {
-    called = -1;
-    if (!can(who)) return;
-    called = who;
-    city().citizens.look(city().people.find(who), kino.x, kino.y, WAIT_MS);
+  // The talk with them, made and asked to have its first line ready. Before they are held or turn to him: what he sees of them is as it is now.
+  function prepare(q) {
+    const c = city(), who = q.id, person = c.people.who(who), seen = beside(q, person, c), at = c.presence.time(who); // the clock stands while they talk, and so does their day
+    const made = make({ who: person, lang, memory, now: () => clock.ms,
+      ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, wears: c.wardrobe?.said(), here: c.people.here(q), about: (language, trust) => c.people.facts(who, language, trust),
+        beside: seen, cheer: (o, ms) => cheer(o, ms, c.people), ...(at !== null && { routines: c.routines, at: () => at }) } });
+    made.prepare?.(t(HELLO, lang));
+    return made;
+  }
+  function drop() { ahead?.talk.leave(); ahead = null; }
+
+  // He tapped them: whoever is within reach stops at the next cell and looks at him for a while, which is time to press the button, and to think.
+  function call(who, forScript = false) {
+    if (ahead && ahead.who !== who) drop();
+    if (!can(who, forScript)) return;
+    const q = city().people.find(who);
+    if (!forScript) ahead ??= { who, talk: prepare(q), age: 0 };
+    city().citizens.look(q, kino.x, kino.y, WAIT_MS);
   }
 
   function stop() {
@@ -81,10 +98,18 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     return free.find(([tx, ty]) => !under(tx, ty)) ?? (hid && apart(p) < FACING ? free[0] : null) ?? null;
   }
 
+  // From further off they come up to him, if they can walk all the way on the pavement. Who sells at a stall and whom the story holds stay.
+  function comeUp() {
+    if (story || (p.range > 0 && p.range < 1)) return null;
+    const k = COME / apart(p), tx = kino.x + (p.x - kino.x) * k, ty = kino.y + (p.y - kino.y) * k, len = Math.hypot(tx - p.x, ty - p.y);
+    for (let d = WAY; d < len; d += WAY) if (!city().citizens.room(p.x + (tx - p.x) * d / len, p.y + (ty - p.y) * d / len, p)) return null;
+    return city().citizens.room(tx, ty, p) ? [tx, ty] : null;
+  }
+
   // Has anything happened to them or to Kino?
   function broken() {
     const c = city();
-    if (health.value < hurt || !calm(c) || p.id !== id || !c.citizens.held(p) || p.by !== "talk" || !talkable(p, c, scripted) || apart(p) > APART) return true;
+    if (health.value < hurt || !calm(c) || p.id !== id || !c.citizens.held(p) || p.by !== "talk" || !talkable(p, c, scripted) || apart(p) > limit) return true;
     hurt = health.value;
     for (let i = 0; i < c.citizens.count; i++) {
       const q = c.citizens.at(i);
@@ -93,12 +118,17 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     return false;
   }
 
+  // A stranger's name is on the box once they have said it.
+  const hear = (line) => { known ||= named.test(line); };
+
   // The turn there is now, from its start.
   function take() {
     turn = talk.turn;
     dirty = true;
+    known ||= talk.trust !== 0;
     if (turn.state === "thinking") { waited = 0; options = []; return; }
     if (turn.line == null) return stop();
+    hear(turn.line);
     text = split(turn.line); chars = typed = 0; after = false; options = turn.options;
     onSay(turn.line, id);
   }
@@ -106,7 +136,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
   // What of the turn shows now, as one number.
   const shown = () => (turn.state === "thinking" ? -1 - dots() : full() ? text.length + 1 : Math.floor(chars));
   function more() {
-    if (turn.after && !after) { after = true; text = split(turn.after); chars = typed = 0; dirty = true; onSay(turn.after, id); } else stop();
+    if (turn.after && !after) { after = true; hear(turn.after); text = split(turn.after); chars = typed = 0; dirty = true; onSay(turn.after, id); } else stop();
   }
 
   pointers.onDown((q) => {
@@ -167,23 +197,30 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       const c = city();
       p = c.people.find(who); id = who;
       scripted = script !== null; story = c.citizens.held(p) && p.by === "story";
-      const person = c.people.who(who), seen = script ? null : beside(p, person, c), at = script ? null : c.presence.time(who); // the clock stands while they talk, and so does their day
+      const person = c.people.who(who), ready = !script && ahead?.who === who ? ahead.talk : null;
+      if (ready) ahead = null; else drop();
+      talk = script ?? ready ?? prepare(p);
       c.citizens.hold(p, "talk");
       name = `${person.first} ${person.last.split(" ")[0]}`;
-      talk = script ?? make({ who: person, lang, memory, now: () => clock.ms,
-        ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, wears: c.wardrobe?.said(), here: c.people.here(p), about: (language) => c.people.facts(id, language),
-          beside: seen, cheer: (q, ms) => cheer(q, ms, c.people), ...(at !== null && { routines: c.routines, at: () => at }) } });
-      hurt = health.value; armed = false; back = stepBack();
+      named = new RegExp(`(?<!\\p{L})${person.first}(?!\\p{L})`, "u");
+      stranger = t(STRANGER[person.sex] ?? STRANGER.m, lang);
+      known = scripted || story || trustOf(person, { memory, ms: clock.ms }) >= 1;
+      const far = apart(p);
+      limit = Math.max(APART, far + 25);
+      hurt = health.value; armed = false; back = far > NEAR ? comeUp() : stepBack();
+      text = ""; box.h = 0; // a first turn still being thought of has no line: none of the last talk's
+      onSay(t(HELLO, lang), "kino");
       talk.open();
       take();
     },
     update(dt, stick) {
+      if (ahead && (ahead.age += dt) > AHEAD_MS) drop();
       if (!talk) return;
       if (stick.strength === 0) armed = true;
       if (broken() || (armed && stick.strength > PULL)) return stop();
       if (back) {
         const dx = back[0] - p.x, dy = back[1] - p.y, left = Math.hypot(dx, dy), k = Math.min(1, STEP * dt / 1000 / left);
-        if (left < 0.5) back = null;
+        if (left < 0.5) { back = null; limit = APART; }
         else {
           const { x, y } = p;
           city().citizens.move(p, dx * k, dy * k, true);
@@ -220,7 +257,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       let y = box.y + PAD, left = x + PAD;
       const s = MOODS[turn.mood];
       if (s && image) { ctx.drawImage(image, s.x, s.y, s.w, s.h, left, y - 1, 14, 14 * s.h / s.w); left += 19; }
-      ctx.font = NAME; ctx.fillStyle = "#d6ee6b"; ctx.fillText(name, left, y);
+      ctx.font = NAME; ctx.fillStyle = "#d6ee6b"; ctx.fillText(known ? name : stranger, left, y);
       y += 18;
       ctx.font = LINE; ctx.fillStyle = "#ffffff";
       if (thinking && dots()) ctx.fillText(".".repeat(dots()), x + PAD, y);

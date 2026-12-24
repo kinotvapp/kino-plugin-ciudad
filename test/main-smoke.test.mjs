@@ -2001,11 +2001,11 @@ test("they are heard in a talk: their line, the option Kino picks in his voice, 
   __g.talking.start(p.id);
   const list = await options();
   press(list[0]);
-  for (let i = 0; i < 20 && heard.length < 3; i++) { await settle(); step(20); }
+  for (let i = 0; i < 20 && heard.length < 4; i++) { await settle(); step(20); }
   __g.talking.stop();
-  assert.deepEqual(heard.slice(0, 3).map((h) => h.who.id), [p.id, "kino", p.id], JSON.stringify(heard));
-  assert.equal(heard[0].who.sex, city.people.who(p.id).sex);
-  assert.ok(heard[0].place.gain >= 0.85);
+  assert.deepEqual(heard.slice(0, 4).map((h) => h.who.id), ["kino", p.id, "kino", p.id], JSON.stringify(heard));
+  assert.equal(heard[1].who.sex, city.people.who(p.id).sex);
+  assert.ok(heard[1].place.gain >= 0.85);
 });
 
 test("the voices go on once a drawn frame with the time gone by, however many steps it took; a pause is no time", async () => {
@@ -2367,4 +2367,33 @@ test("the patrol wrecks his car: he gets out by himself and they catch him", asy
   assert.ok(until(() => police.state === "caught", 90 * 60), police.state);
   carhits.crash = bump;
   store.clear();
+});
+
+test("from 90 units off the button is there at once, they stop, and pressing it begins the talk", async () => {
+  ({ city, health, stick, clock, memory, card } = await open());
+  here();
+  city.fight.reset();
+  hold(0, 0);
+  await new Promise((r) => setTimeout(r, 100)); // the words of the talks are loaded behind the walk
+  step(60);
+  const fits = (q) => q.move === 1 && !q.pose && !q.sink && !(q.out > 0) && !(q.scared > 0) && !(q.after > 0) && !(q.wary > 0) && !citizens.held(q) && !citizens.inStreet(q) && citizens.atEase(q) && !(q.curb >= 0);
+  let p = null;
+  for (let round = 0; round < 60 && !p; round++, step(60)) for (const q of people().filter(fits)) {
+    put(q.x - 90, q.y);
+    step(1);
+    if (!fits(q) || !__g.talking.can(q.id)) continue;
+    talkButton = null;
+    tap(q);
+    step(2);
+    if (card.id === q.id) { p = q; break; }
+  }
+  assert.ok(p, "nobody walking 90 units from him");
+  assert.ok(talkButton, "no button in the two frames after the tap");
+  const from = { x: p.x, y: p.y };
+  step(90);
+  assert.ok(Math.hypot(p.x - from.x, p.y - from.y) <= 32, `walked on ${Math.hypot(p.x - from.x, p.y - from.y)}`);
+  tapAt(talkButton.x + talkButton.w / 2, talkButton.y + talkButton.h / 2);
+  step(2);
+  assert.equal(__g.talking.on, true, "the button does not start a talk");
+  __g.talking.stop();
 });
