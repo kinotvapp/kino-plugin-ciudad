@@ -132,7 +132,7 @@ export function createLights(objects, PROPS, zoneAt) {
   // A red one at the back, a cone ahead that starts on the bonnet, the beacon, and the lit inside of a bus.
   const car = (c, i, hour, ms) => {
     const v = c.vehicle, half = v.length / 2, moto = v.kind === "moto";
-    if (v.beacon) { const f = Math.floor(ms / BEACON_MS) % 2 ? RED : BLUE; offer(c.x, c.y, 0, 170, 170, f[0], f[1], f[2]); }
+    if (v.beacon && (c.siren || !v.lit)) { const f = Math.floor(ms / BEACON_MS) % 2 ? RED : BLUE; offer(c.x, c.y, 0, 170, 170, f[0], f[1], f[2]); } // who has two pictures of its lamps flashes only on a call
     if (!headsOn(hour, i)) return;
     if (v.length > 150 || v.id === "buseta") offer(c.x, c.y, 24, v.width * 1.7, v.length, CABIN[0], CABIN[1], CABIN[2], c.angle);
     const long = moto ? 210 : 300, ahead = half - 7 + long / 2;
