@@ -1,7 +1,7 @@
 // Text to babble: the syllables of a text, the voice they are said with, their samples, and who speaks when.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { syllablesOf, planPhrase, breathsOf, renderPhrase, voiceOf, MOODS, KINO, LEVEL, RATE, createVoices } from "../game/voice.mjs";
+import { syllablesOf, swell, planPhrase, breathsOf, renderPhrase, voiceOf, MOODS, KINO, LEVEL, RATE, createVoices } from "../game/voice.mjs";
 import { SR } from "../game/sfx.mjs";
 
 const PLAIN = { pitch: 120, size: 1, speed: 7, rough: 0, breath: 0.1, lilt: 1, gain: 0.45 };
@@ -62,7 +62,7 @@ test("every breath: its syllables without a seam, within its time, as loud as it
     assert.ok(all.length < plan.length / 1.5 && plan.reduce((n, s) => [s.joined ? n[0] + 1 : 1, Math.max(n[1], s.joined ? n[0] + 1 : 1)], [0, 0])[1] <= 5);
     breathsOf(plan).map(whole).forEach((b, k) => {
       const d = b.samples, rms = Math.sqrt(d.reduce((n, v) => n + v * v, 0) / d.length), top = d.reduce((p, v) => Math.max(p, Math.abs(v)), 0);
-      assert.ok(top <= 0.8001 && rms <= LEVEL * 1.25 && rms > LEVEL * 0.6, `${mood}: peak ${top} level ${rms}`);
+      assert.ok(top <= 0.8001 && rms <= LEVEL * 1.3 && rms > LEVEL * 0.6, `${mood}: peak ${top} level ${rms}`);
       assert.ok(Math.abs(d[0]) < 0.002 && Math.abs(d.at(-1)) < 0.002);
       assert.deepEqual(all[k].samples, d);
     });
@@ -121,6 +121,16 @@ test("the tune: one line without steps; it falls, a question ends rising, a shou
   assert.ok(gap(",") > 0.1 && gap(".") > gap(",") && gap("...") > gap("."));
 });
 
+test("who talks begins softly, swells and ends softly; who quarrels or shouts begins softly and ends hard; each sentence anew (owner)", () => {
+  // the loudness of a sentence's first and last stresses, of its loudest
+  const text = "Yo trabajo en la tienda de la esquina con mi hermano desde hace muchos años", ends = (mark, mood) => { const g = planPhrase(text + mark, PLAIN, mood).filter((s) => s.strong).map((s) => s.gain), top = Math.max(...g); return [g[0] / top, g.at(-1) / top]; };
+  for (const mood of ["calm", "happy", "sad"]) { const [a, b] = ends(".", mood); assert.ok(a < 0.8 && b < 0.7, `${mood}: ${a} ${b}`); }
+  for (const [mark, mood] of [[".", "angry"], [".", "scared"], ["!", "calm"]]) { const [a, b] = ends(mark, mood); assert.ok(a < 0.65 && b === 1, `${mood}${mark}: ${a} ${b}`); }
+  const two = planPhrase(`${text}. ${text}.`, PLAIN), half = two.length / 2;
+  two.slice(0, half).forEach((s, k) => assert.ok(Math.abs(s.gain - two[half + k].gain) < 1e-9));
+  assert.ok(swell(0, 1, false) === swell(0, 1, true) && swell(0, 2, false) > 0.9, "a word or two hardly change");
+});
+
 test("the rhythm: short words are quick, stresses and the end of a clause slow, and no two phrases breathe alike", () => {
   const secs = (text) => planPhrase(text, PLAIN).map((s) => s.secs), [la, ca] = secs("la casa, no"), mean = (x) => x.reduce((a, b) => a + b) / x.length;
   assert.ok(la < ca * 0.75);
@@ -160,7 +170,7 @@ test("a whole phrase is its syllables together; a murmur has no text, is quieter
   assert.equal(renderPhrase("", PLAIN).length, 0);
   assert.equal(planPhrase(6, PLAIN).length, 6);
   assert.notDeepEqual(planPhrase(6, PLAIN, "calm", 1), planPhrase(6, PLAIN, "calm", 2));
-  assert.ok(Math.abs(planPhrase(6, PLAIN)[1].gain - PLAIN.gain / 3) < 1e-9);
+  assert.ok(Math.abs(Math.max(...planPhrase(6, PLAIN).map((s) => s.gain)) / PLAIN.gain - 1 / 3) < 0.06);
 });
 
 test("quick enough to be made while it is said", () => { // 0.3 ms on the desktop it was written on; the limit is for a busy one
