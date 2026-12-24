@@ -42,8 +42,8 @@
     },
     {
       "path": "game/brawls.mjs",
-      "bytes": 10038,
-      "sha256": "5c86dbb5e1f9b0238004e4133cb26022147371cdb547fc3ed5f597c3e0d59f3a"
+      "bytes": 10086,
+      "sha256": "81ef2366d11db2e85bac8b38de111911d98e11cc7d8b9dd478935f3f0479a582"
     },
     {
       "path": "game/bubbles.mjs",
@@ -92,8 +92,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 86760,
-      "sha256": "baac15daf37eda1a371edc9eff939159c4b0abf9b6921cdf72b4b42c448b5086"
+      "bytes": 86772,
+      "sha256": "20dbe7db13f3167620ce45c7705a4aa65fe9ba7928db446f91165c809d6664d8"
     },
     {
       "path": "game/city-art.mjs",
@@ -182,8 +182,8 @@
     },
     {
       "path": "game/fight.mjs",
-      "bytes": 26517,
-      "sha256": "c4d1ce5c1490d5794afdb86b660cd3e9de417cba64cd25f5a6bbd8e4e1665d4d"
+      "bytes": 26553,
+      "sha256": "db67d78c7706cc98448cfa9a67fcb2313f77ca817a7a5eaa882c7423d01bef80"
     },
     {
       "path": "game/films.mjs",
@@ -357,8 +357,8 @@
     },
     {
       "path": "game/looks.mjs",
-      "bytes": 105755,
-      "sha256": "f6ddf2f308b81b00f3b8f56f7e748a5c0a8689660c2a67cdafc5cf9cdb7f4e09"
+      "bytes": 116476,
+      "sha256": "d2c4cab0761381c595131a4500305e7aee087d68b0e3a52a41ca7f3a66a23de7"
     },
     {
       "path": "game/main.js",
@@ -407,8 +407,8 @@
     },
     {
       "path": "game/parts.mjs",
-      "bytes": 2848,
-      "sha256": "2464656865d66498f23eeefbce3576999887e8f631fd11c8e349aa84b38a9fdb"
+      "bytes": 3530,
+      "sha256": "e7d01725877b6abe50eb625844e668a807d6460b5dea2a56bd4c0dbff2b3f3cc"
     },
     {
       "path": "game/patrol.mjs",
@@ -622,13 +622,13 @@
     },
     {
       "path": "game/sprites/people-dye.webp",
-      "bytes": 1123826,
-      "sha256": "5d1bed320e42b1b76e92463c441f8a5ad36eac441cf901c4663b0256fe7cfce3"
+      "bytes": 1260444,
+      "sha256": "edba1cdd7a4d2c795bda3a70ddd231af3b792c96910151369fa195affea3c8c6"
     },
     {
       "path": "game/sprites/people.webp",
-      "bytes": 1531412,
-      "sha256": "945ef2bcf006596dc836c60e1ac311d759bc82da3bfeddf9166883c1db275b26"
+      "bytes": 1675550,
+      "sha256": "240bc365bf7e7029654efc1add8d0caf73f5e78259fc7227d8ef49401feb22cb"
     },
     {
       "path": "game/sprites/props-normal.webp",

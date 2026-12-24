@@ -123,7 +123,7 @@ test("they get side by side without leaving their own cells, and face each other
   }
 });
 
-test("a blow throws the striker 4 forward and the one hit 3 back; on guard, neither", () => {
+test("a blow throws the striker 2 forward and the one hit 3 back; on guard, neither", () => {
   const w = world(), { p, q } = w;
   w.start();
   assert.deepEqual([p.jab, q.jab], [0, 0]);
@@ -135,7 +135,7 @@ test("a blow throws the striker 4 forward and the one hit 3 back; on guard, neit
     }
     return w.of("end").length;
   });
-  assert.equal(most, 4);
+  assert.equal(most, 2);
   assert.ok(least < -2.5, `${least}`);
   w.run(3000);
   assert.deepEqual([p.jab, q.jab], [0, 0]);

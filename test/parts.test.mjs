@@ -10,7 +10,7 @@ import { POSE } from "../game/citizens.mjs";
 const PIECES = 660;
 const TABLES = {
   PARTS: Int16Array.from({ length: PIECES * 6 }, (_, k) => [Math.floor(k / 6), 500, 40, 30, 30, 20][k % 6]),
-  HEAD_PIECE: Array.from({ length: 110 }, (_, pose) => pose % 5),
+  HEAD_PIECE: Array.from({ length: 125 }, (_, pose) => pose % 5),
   HEAD_AT: Array.from({ length: 220 }, (_, k) => (k % 2 ? -(k >> 1) : k >> 1) % 7), // x: pose % 7, y: -(pose % 7)
   WEAR: [[0, 110, 220], null, [0, 110, 220]],
   POLICE: { 2: 0 },
@@ -58,13 +58,23 @@ test("nobody without a WEAR entry, or while looks.mjs has none", () => {
   assert.equal(partsOf(who(), undefined, newParts(), {}), null);
 });
 
-test("layers: legs, torso, head; the torso last with a fist before the face", () => {
+test("layers: legs, torso, head, in a blow too", () => {
   // standing, dir d: pose 40 + d; legs = pose, torso = 110 + pose, head = 220 + pose % 5
   for (const d of [0, 1, 2, 3, 4]) assert.deepEqual(pieces(of(who({ dir: d }))), [40 + d, 150 + d, 220 + (40 + d) % 5]);
   for (const [pose, k] of [[POSE.GUARD, 0], [POSE.PUNCH, 1], [POSE.KICK, 2], [POSE.HURT, 3]]) for (const d of [0, 1, 2, 3, 4]) {
-    const n = 45 + d * 4 + k, torso = 110 + n, head = 220 + n % 5, under = (k < 2 && d < 3) || (k === 2 && d === 2);
-    assert.deepEqual(pieces(of(who({ dir: d, pose }))), under ? [n, head, torso] : [n, torso, head], `${pose} ${d}`);
+    const n = 45 + d * 4 + k;
+    assert.deepEqual(pieces(of(who({ dir: d, pose }))), [n, 110 + n, 220 + n % 5], `${pose} ${d}`);
   }
+});
+
+test("a blow in time: a punch drawn back, half way, out as it lands, half way, on guard; a kick by its knee", () => {
+  const at = (pose, blowMs) => of(who({ dir: 2, pose, blowMs })).pose;
+  const guard = 45 + 2 * 4, punch = guard + 1, kick = guard + 2, cocked = 110 + 2 * 3, half = cocked + 1, knee = cocked + 2;
+  assert.deepEqual([0, 59, 60, 104, 105, 120, 149, 150, 169, 170].map((ms) => at(POSE.PUNCH, ms)),
+    [cocked, cocked, half, half, punch, punch, punch, half, half, guard]);
+  assert.deepEqual([0, 124, 125, 259, 260, 304, 305].map((ms) => at(POSE.KICK, ms)), [knee, knee, kick, kick, knee, knee, guard]);
+  // without a time, as it lands
+  for (const blowMs of [undefined, -1]) assert.deepEqual([at(POSE.PUNCH, blowMs), at(POSE.KICK, blowMs)], [punch, kick]);
 });
 
 test("each layer: its rect, its place, the head moved by HEAD_AT, and the row of their colours", () => {

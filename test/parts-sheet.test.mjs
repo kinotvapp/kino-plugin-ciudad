@@ -79,9 +79,9 @@ test("the pieces: inside the sheet, apart or the very same drawing, with a clear
   }
 });
 
-test("110 poses: a head piece each, already in its place", () => {
-  assert.deepEqual(HEAD_PIECE, [...Array(110).keys()]);
-  assert.deepEqual(HEAD_AT, Array(220).fill(0));
+test("125 poses: a head piece each, already in its place", () => {
+  assert.deepEqual(HEAD_PIECE, [...Array(125).keys()]);
+  assert.deepEqual(HEAD_AT, Array(250).fill(0));
 });
 
 // The alpha of a person of three sets (the head drawn last), in the cell and a margin round it: its rows and columns.
@@ -106,8 +106,8 @@ const worn = sexes.flatMap((who) => {
 });
 
 test("any legs, torso and head of a sex: its height, feet on the line, whole from head to hips", () => {
-  for (const sets_ of worn) for (let pose = 0; pose < 110; pose++) {
-    if (pose >= 45 && pose < 70) continue; // blows and the floor
+  for (const sets_ of worn) for (let pose = 0; pose < 125; pose++) {
+    if ((pose >= 45 && pose < 70) || pose >= 110) continue; // blows and the floor
     const { a, rows, cols, top, bottom } = composed(sets_, pose), label = `${sets_} pose ${pose}`;
     if (pose >= 40 && pose < 45) assert.ok(Math.abs(bottom - 105) <= 2, `${label}: feet at ${bottom}`);
     else assert.ok(bottom >= 92 && bottom <= 122, `${label}: feet at ${bottom}`); // a step reaches lower, or is off the ground

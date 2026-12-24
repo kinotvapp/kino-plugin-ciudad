@@ -1,8 +1,8 @@
 """The neighbours in parts (make_citizens.py): the owner's sheets of tools/citizens/alto, seen from a high camera, cut into
 legs, torsos and heads that share one scale and one place, so any of one fits any of the others.
 
-A body (BODIES) is a bald figure walking, running (8 steps x 5 views) and posing (6 columns x 5 views), once a set of
-clothes, and its heads apart. Each pose's figure is placed in the 112 px cell by the first set's (the base), every set is
+A body (BODIES) is a bald figure walking, running (8 steps x 5 views), fighting (8 moments x 5 views) and posing (6
+columns x 5 views, of which standing and down are used), once a set of clothes, and its heads apart. Each pose's figure is placed in the 112 px cell by the first set's (the base), every set is
 laid there:
   torso   the shirt, the arms and both hands, whatever they hang in front of;
   legs    the trousers or shorts, calves, socks and shoes, run up under the hem, so no top leaves a gap at the waist;
@@ -15,9 +15,11 @@ import numpy as np
 from PIL import Image
 
 
+import cut_kino  # the fight sheets share Kino's poses: where his feet are in each, his reach
+
 SRC = Path(__file__).resolve().parent / "citizens" / "alto"
 VIEWS = ("s", "se", "e", "ne", "n")
-KINDS = {"walk": 8, "run": 8, "poses": 6}  # columns of a sheet, five rows each
+KINDS = {"walk": 8, "run": 8, "fight": 8, "poses": 6}  # columns of a sheet, five rows each
 CELL, FEET = 112, 105
 SS = 4  # the pieces are cut this many times their size
 MARGIN = 24  # px round the cell a piece may reach into
@@ -28,8 +30,17 @@ SPILL = 0.15  # of a cell: how far a figure may reach past its own
 CHIN = 0.58  # of a bust's height: under it only hair stays
 NECK = 0.13  # of a figure's height: under the head's top by this the torso keeps the face and neck the head is laid over
 # Poses of a set: d * 8 + step walking; 40 + d standing; 45 + d * 4 + k guard, punch, kick, hurt; 65 + d down;
-# 70 + d * 8 + step running.
-POSES = 110
+# 70 + d * 8 + step running; 110 + d * 3 + j the fist drawn back, the fist half way, the knee up. parts.mjs says the same.
+POSES = 125
+MORE = 110
+# The moments of a blow (fighting(pose)) and the column of a fight sheet that draws each; column 4, coming back, is not used.
+GUARD, PUNCH, KICK, HURT, COCKED, HALF, KNEE = range(7)
+COLUMN = {GUARD: 0, COCKED: 1, HALF: 2, PUNCH: 3, KNEE: 5, KICK: 6, HURT: 7}
+# A fight figure's body is drawn longer under its head than the walking one: under NECK_FIGHT of its height from the top it is
+# drawn in until on guard it stands RISE times as high as standing (a view each: the stance spreads the feet towards the camera).
+NECK_FIGHT, RISE = 0.17, (1.0, 1.0, 1.03, 1.06, 1.08)
+# How far right of the middle of the cell the fist and the foot get at most, px: Kino's (cut_kino.REACH), a man's px for his.
+REACH = {p: cut_kino.REACH[k] * 97 / (cut_kino.STAND * cut_kino.ZOOM) for p, k in ((PUNCH, cut_kino.PUNCH), (KICK, cut_kino.KICK))}
 RUN = [tuple(range(1, 9))] * 5  # the run sheets were drawn over Kino's cells as they are played (cut_kino.RUN is already in them)
 # The px of the cell a px of a sheet takes, times "across": the poses' cells are larger and their bodies squatter, so theirs
 # take fewer across (their heads as wide as walking) and, down, what makes each view stand "height" tall. The walking and
@@ -37,17 +48,17 @@ RUN = [tuple(range(1, 9))] * 5  # the run sheets were drawn over Kino's cells as
 POSES_ACROSS = 0.8
 # A body: its sets of clothes (the first is the base: it places every pose) and heads; how tall a man or woman of it stands
 # (px of the cell, hair apart) and "across", the px of the cell the sheets' scales are times: broad as Kino; "fit", that of
-# the walking and running sheets, as tall walking as standing and their heads as wide (the woman's running ones are drawn a
+# the walking, running and fight sheets, as tall walking as standing and their heads as wide (the woman's running ones are drawn a
 # little larger); "walk" the sheet's cells that make the walking cycle, a view each; "dress" the set of legs drawn again in
 # the top's colour; and what a look of the register wears, the sets to share out: legs by outfit, torso by outfit (else all), head by its record's.
 BODIES = {
     "man": {"sex": "m", "sets": ("man-tee", "man-jacket-shorts"), "heads": "man-heads", "head_count": 8, "height": 97, "across": 0.585,
-            "fit": {"walk": 1.13, "run": 1.13}, "walk": (tuple(range(8)),) * 5,
+            "fit": {"walk": 1.13, "run": 1.13, "fight": 1.33}, "walk": (tuple(range(8)),) * 5,
             "dress": None, "caps": (5, 7), "grey": 4,
             "legs": {"pants": (0,), "shorts": (1,)}, "torso": {},
             "head": {"short": (0, 2, 3, 6), "curly": (1,), "cap": (5, 7)}},
     "woman": {"sex": "f", "sets": ("woman-tee", "woman-blouse-skirt"), "heads": "woman-heads", "head_count": 8, "height": 92, "across": 0.555,
-              "fit": {"walk": 1.12, "run": 1.08}, "walk": (tuple(range(8)),) * 5,
+              "fit": {"walk": 1.12, "run": 1.08, "fight": 1.32}, "walk": (tuple(range(8)),) * 5,
               "dress": 1, "caps": (5,), "grey": 4,
               "legs": {"pants": (0,), "skirt": (1,), "dress": (2,)}, "torso": {"dress": (1,)},
               "head": {"long": (0, 2, 3, 6, 7), "curly": (1,), "cap": (5,)}},
@@ -59,23 +70,20 @@ def legs_sets(body):
 
 
 def kind_of(pose):
-    return "walk" if pose < 40 else "run" if pose >= 70 else "poses"
+    return "walk" if pose < 40 else "fight" if fighting(pose) is not None else "run" if 70 <= pose < MORE else "poses"
 
 
 def view_of(pose):
+    if pose >= MORE:
+        return (pose - MORE) // 3
     return pose // 8 if pose < 40 else pose - 40 if pose < 45 else (pose - 45) // 4 if pose < 65 else pose - 65 if pose < 70 else (pose - 70) // 8
 
 
 def fighting(pose):
-    """guard, punch, kick, hurt (0..3); else None."""
+    """guard, punch, kick, hurt, drawn back, half way, knee up (0..6); else None."""
+    if pose >= MORE:
+        return COCKED + (pose - MORE) % 3
     return (pose - 45) % 4 if 45 <= pose < 65 else None
-
-
-def head_under(pose):
-    """Is the head drawn under the torso: with a fist or an arm before the face (guard and punch seen from the front and the
-    side, the kick from the side). Else it goes last, over the collar and the shoulders. parts.mjs says the same."""
-    k, d = fighting(pose), view_of(pose)
-    return k is not None and ((k < 2 and d < 3) or (k == 2 and d == 2))
 
 
 def sheet_cell(pose, body):
@@ -83,15 +91,17 @@ def sheet_cell(pose, body):
     d = view_of(pose)
     if pose < 40:
         return "walk", body["walk"][d][pose % 8], d
+    if fighting(pose) is not None:
+        return "fight", COLUMN[fighting(pose)], d
     if pose >= 70:
         return "run", RUN[d][(pose - 70) % 8], d
-    return "poses", 0 if pose < 45 else 5 if pose >= 65 else 1 + fighting(pose), d
+    return "poses", 0 if pose < 45 else 5, d
 
 
 # Every head set has a piece a pose, so each body's head moves as its own figure does: many share one drawing's rect.
 HEAD_PIECE = list(range(POSES))
 # A head's drawings: upright in the five views, thrown back (hurt) in the five, bowed (down) in the five.
-DRAWINGS = [5 + view_of(p) if fighting(p) == 3 else 10 + view_of(p) if 65 <= p < 70 else view_of(p) for p in range(POSES)]
+DRAWINGS = [5 + view_of(p) if fighting(p) == HURT else 10 + view_of(p) if 65 <= p < 70 else view_of(p) for p in range(POSES)]
 
 
 def ramp(x, lo, hi):
@@ -171,7 +181,7 @@ class Cut:
     def __init__(self, body, classes, bleed):
         self.body, self.classes, self.bleed = body, classes, bleed
         self.canvas = (CELL + 2 * MARGIN) * SS
-        self.arts, self.cut_up, self.usuals = {}, {}, {}
+        self.arts, self.cut_up, self.usuals, self.feet, self.squeezes = {}, {}, {}, {}, {}
         self.size = self.work_size()
         self.place()
 
@@ -194,6 +204,7 @@ class Cut:
             a = np.asarray(self.art(name).crop(tuple(map(round, box))))
             ys = np.where((a[..., 3] >= 128).any(axis=1))[0]
             fit = {kind: (across * self.body["fit"][kind],) * 2 for kind in ("walk", "run")}
+            fit["fight"] = (across * self.body["fit"]["fight"],) * 2
             fit["poses"] = across * POSES_ACROSS, SS * self.body["height"] / float(ys[-1] + 1 - ys[0])
             out.append(fit)
         return out
@@ -238,7 +249,42 @@ class Cut:
         out = self.cell(Image.fromarray(part), (x0 - max(ox, 0), y0 - max(oy, 0), x1 - max(ox, 0), y1 - max(oy, 0)), size)
         if kind != "poses":
             out = self.evened(out, name, kind)
+        if kind == "fight":
+            out = self.drawn_in(out, name, col, row)
         return out[:, ::-1].copy() if mirror else out
+
+    def squeeze(self, d):
+        """What the fight figures of view d are drawn in by, under the neck: from the base set on guard."""
+        if d not in self.squeezes:
+            file = sheet_file(self.body["sets"][0], "fight")
+            a = np.asarray(self.art(file).crop(tuple(map(round, self.box(file, 8, COLUMN[GUARD], d)))))
+            ys = np.where((a[..., 3] >= 128).any(axis=1))[0]
+            tall = (ys[-1] + 1 - ys[0]) * self.size[d]["fight"][1]
+            high = SS * self.body["height"]
+            self.squeezes[d] = float(np.clip((RISE[d] - NECK_FIGHT) * high / (tall - NECK_FIGHT * high), 0.7, 1))
+        return self.squeezes[d]
+
+    def drawn_in(self, a, name, col, row):
+        """A fight cell with what is under its neck drawn in; where its feet are on it goes into self.feet: where Kino's are
+        in his drawing of the same pose (cut_kino.GROUND), as much of the figure's box from its middle and above its lowest
+        px."""
+        solid = a[..., 3] >= 128
+        ys, xs = np.where(solid.any(axis=1))[0], np.where(solid.any(axis=0))[0]
+        kino = cut_kino.figures(f"kino-fight-{VIEWS[row]}.png", 4, 2)[col][..., 3] >= 128
+        ky, kx = np.where(kino.any(axis=1))[0], np.where(kino.any(axis=0))[0]
+        tall = (ys[-1] + 1 - ys[0]) / (ky[-1] + 1 - ky[0])
+        fx, fy = cut_kino.GROUND[row][col]
+        x = (xs[0] + xs[-1] + 1) / 2 + (fx - (kx[0] + kx[-1] + 1) / 2) * tall
+        y = ys[-1] + 1 - (ky[-1] + 1 - fy) * tall
+        neck = int(ys[0] + round(NECK_FIGHT * SS * self.body["height"]))
+        by = self.squeeze(row)
+        low = Image.fromarray(a[neck:])
+        low = np.array(low.resize((low.width, max(round(low.height * by), 1)), Image.LANCZOS))
+        self.feet[name, col, row] = float(x), float(y if y <= neck else neck + (y - neck) * by)
+        out = np.zeros_like(a)  # of the same size still: every set's cell is
+        out[:neck] = a[:neck]
+        out[neck:neck + len(low)] = low
+        return out
 
     def usual(self, name, kind):
         """[the value of its shirt, that of its trousers, the colour of its skin]: the middle of each over a sheet."""
@@ -311,13 +357,12 @@ class Cut:
     def place(self):
         """Every set's figures laid on the canvas. The base's: standing, the head and chest in the middle and the feet on the
         line; walking and running, the head where the standing one's is in every step, so that nothing trembles and nobody
-        changes height on stopping (a step towards the camera reaches lower); a blow where its cell has it against the
-        standing one's, the chest where it was; down, in the middle, on the line. The other sets: each pose's constant offset
-        from the base's."""
+        changes height on stopping (a step towards the camera reaches lower); fighting, by their feet (fight()); down, in the
+        middle, on the line. The other sets: each pose's constant offset from the base's."""
         mid, feet = (MARGIN + CELL / 2) * SS, (MARGIN + FEET) * SS
         name = self.body["sets"][0]
         raw, at = [None] * POSES, [None] * POSES
-        cols = {"walk": [range(8)] * 5, "run": RUN, "poses": [range(6)] * 5}  # of each view
+        cols = {"walk": [range(8)] * 5, "run": RUN, "fight": [tuple(COLUMN.values())] * 5, "poses": [(0, 5)] * 5}  # of each view
         sheet = {(kind, col, d): self.raw(name, kind, col, d) for kind in KINDS for d in range(5) for col in set(cols[kind][d])}
         seen = {key: self.measures(a) for key, a in sheet.items()}
         for d in range(5):
@@ -335,18 +380,20 @@ class Cut:
                 over = float(np.median([m["x"] - m["anchor"] for m in frames]))
                 down = float(np.median([m["top"] for m in frames]) - walk_top)  # running they lean: the head comes down
                 moving[kind] = (over, down)
+            blows = self.fight(name, d, {col: seen["fight", col, d] for col in COLUMN.values()},
+                               {col: sheet["fight", col, d] for col in COLUMN.values()}, y + self.shoes(sheet["poses", 0, d]), mid)
             for p in range(POSES):
                 if view_of(p) != d:
                     continue
                 kind, col, _ = sheet_cell(p, self.body)
                 raw[p], me = sheet[kind, col, d], seen[kind, col, d]
-                if kind != "poses":
+                if kind == "fight":
+                    at[p] = blows[col]
+                elif kind != "poses":
                     over, down = moving[kind]
                     at[p] = (round(mid + over - me["x"]), round(top + down - me["top"]))
                 elif p < 45:
                     at[p] = (x, y)
-                elif p < 65:
-                    at[p] = (round(x + stand["chest"] - me["chest"]), y)
                 else:
                     at[p] = (round(mid - me["middle"]), round(feet - me["bottom"]))
         self.at = at
@@ -397,6 +444,33 @@ class Cut:
                 row.append(self.lay(a, at[p][0] + dx, at[p][1] + dy))
             self.sets.append(row)
             self.offsets.append(offsets)
+
+    def shoes(self, a):
+        """The row of a standing figure half way between its two shoes."""
+        r, g, b = (a[..., i].astype(int) for i in range(3))
+        lo, hi = np.minimum(np.minimum(r, g), b), np.maximum(np.maximum(r, g), b)
+        lab, n = labels((a[..., 3] >= 128) & (lo > 125) & (hi - lo < 50))
+        two = np.argsort(np.bincount(lab.ravel(), minlength=n + 1)[1:])[::-1][:2] + 1
+        return float(np.mean([np.where(lab == i)[0].mean() + 0.5 for i in two]))
+
+    def fight(self, name, d, seen, cells, row, mid):
+        """{column of the fight sheet: where its cell goes}, as cut_kino.blows() lays Kino's: on guard the trunk in the middle
+        and the feet on `row`, where they are standing; the fist drawn back, half way and out and the hurt one keep their feet
+        where guard has them; the knee up keeps the trunk in the middle, and the kick the foot stood on where the knee up has
+        it. A punch or a kick that would reach past REACH is moved back, all its moments alike."""
+        feet = {col: self.feet[name, col, d] for col in seen}
+        trunk = lambda col: (seen[col]["x"] + seen[col]["chest"]) / 2 + 0.5
+        guard, knee, kick = COLUMN[GUARD], COLUMN[KNEE], COLUMN[KICK]
+        stood = feet[guard][0] + mid - trunk(guard), row
+        at = {col: (stood[0] - feet[col][0], stood[1] - feet[col][1]) for col in (COLUMN[k] for k in (GUARD, COCKED, HALF, PUNCH, HURT))}
+        at[knee] = mid - trunk(knee), row - feet[knee][1]
+        at[kick] = feet[knee][0] + at[knee][0] - feet[kick][0], row - feet[kick][1]
+        for reach, group in ((PUNCH, (COCKED, HALF, PUNCH)), (KICK, (KNEE, KICK))):
+            solid = np.where((cells[COLUMN[reach]][..., 3] >= 128).any(axis=0))[0]
+            over = max(at[COLUMN[reach]][0] + solid[-1] + 1 - (mid + REACH[reach] * SS), 0)
+            for k in group:
+                at[COLUMN[k]] = at[COLUMN[k]][0] - over, at[COLUMN[k]][1]
+        return {col: (round(x), round(y)) for col, (x, y) in at.items()}
 
     def steady(self, frames, cells, tall):
         """The head of each step of a view, where a raised elbow or fist was taken for it: it is near the others'."""
@@ -549,7 +623,7 @@ class Cut:
         steps, spots = [], []  # of each pose: its move from the drawing's place in cell px; (view, angle, x, y) of its head
         for p in range(POSES):
             d, n, (face, x0, y0) = view_of(p), DRAWINGS[p], faces[view_of(p)]
-            if kind_of(p) != "poses" or p < 45:  # standing too: the head top where walking has it
+            if kind_of(p) in ("walk", "run") or 40 <= p < 45:  # standing too: the head top where walking has it
                 _, hx, top = self.ref[d]
                 move = (self.head_at[p][0] - hx, self.head_at[p][1] - top)
             else:
@@ -571,14 +645,12 @@ class Cut:
                 row.append(self.posed(busts[head][d], angle, x, y))
             drawings.append(row)
         pieces = [steps for _ in range(self.body["head_count"])]
-        # what of each pose's figure is the bald head, to be left out of the garments
-        # all of it where the head goes under the torso; else down to the mouth, so that no gap opens under the chin
+        # what of each pose's figure is the bald head, to be left out of the garments: down to the mouth, so that no gap opens
+        # under the chin (no fist of the drawings comes before a face: the head goes last, over everything)
         masks = []
         for p, (d, angle, x, y) in enumerate(spots):
-            face = faces[d][0]
-            if not head_under(p):
-                face = face.copy()
-                face[int(self.above[d] + NECK * self.tall[d]):] = 0
+            face = faces[d][0].copy()
+            face[int(self.above[d] + NECK * self.tall[d]):] = 0
             masks.append(self.posed(face, angle, x, y)[..., 3] >= 64)
         return drawings, pieces, masks
 
@@ -601,11 +673,13 @@ class Cut:
         b = np.bincount(lab[grown(blue, 3)], minlength=n + 1)
         row = np.bincount(flat, weights=np.repeat(np.arange(lab.shape[0]), lab.shape[1]), minlength=n + 1) / np.maximum(size, 1)
         seen = (size >= SS * SS) & (np.arange(n + 1) > 0)
-        shin = ((65 <= pose < 70) | (row > low)) & (b >= g)
+        # a leg raised to kick is high: it is one that barely touches the shirt
+        raised = fighting(pose) in (KICK, KNEE)
+        shin = (((65 <= pose < 70) | (row > low)) & (b >= g)) | (raised & (b > 2 * g))
         upper = (seen & ~shin & (g > 0))[lab]
         calves = (seen & (shin | ((g == 0) & (b > 0))))[lab]
         blue_rows = np.where(blue.sum(axis=1) > SS)[0]
-        waist = blue_rows[0] if len(blue_rows) else ys[0]
+        waist = blue_rows[0] if len(blue_rows) and not raised else ys[0]  # a foot kicked up is above the trousers
         below = np.arange(a.shape[0])[:, None] >= waist
         # the legs are the cloth, the calves, the rim of both and the white socks and shoes under them: nothing else, or the
         # shade of a sleeve would come along
