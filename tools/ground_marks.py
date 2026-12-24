@@ -147,9 +147,13 @@ def oil(rng, h, w):
     return rgba((17, 16, 18), 1, alpha * rim)
 
 
+PUDDLE = 0.55  # how much a puddle covers
+
+
 def damp(rng, h, w):
     s, rim = blot(rng, h, w, 0.3, 0.05)
-    return rgba((66, 60, 52), 1, rim * (0.13 * step(s, 0.18, 0.5) + 0.03 * step(s, 0.18, 0.26) * (1 - step(s, 0.26, 0.38))))
+    """A puddle: dark, ragged, fading at its rim; the normal map makes it a mirror."""
+    return rgba((30, 30, 32), 1, PUDDLE * rim * step(s, 0.18, 0.4))
 
 
 def patch(rng, h, w):

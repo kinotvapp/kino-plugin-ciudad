@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { readPng } from "./png.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { MARKS, groundScene, groundShade, mark, paintLine } from "../game/ground.mjs";
 
@@ -120,5 +121,54 @@ test("the city: wear always the same, never on a crosswalk, a building or before
   for (const m of kerbs(marks)) {
     const x = (m.x0 + m.x1) / 2, y = (m.y0 + m.y1) / 2, flat = m.x1 - m.x0 > m.y1 - m.y0, by = (d) => { const c = Math.floor((x + (flat ? 0 : d)) / T), r = Math.floor((y + (flat ? d : 0)) / T); return id(c, r) === 0 || bays.has(`${c},${r}`) ? "road" : id(c, r) === 1 || id(c, r) === 5 ? "pavement" : id(c, r); };
     assert.deepEqual([by(-6), by(6)].sort(), ["pavement", "road"], `kerb at ${x},${y}`);
+  }
+});
+
+// The normal maps: n.x, n.y in R and G (128 flat, 127 a unit), the gloss in B.
+const sheet = (name) => readPng(new URL(`../tools/sheets/${name}.png`, import.meta.url));
+const rgb = (p) => [p >>> 24, (p >>> 16) & 255, (p >>> 8) & 255];
+for (const name of ["ground", "roofs", "props"]) test(`${name}-normal.png: the size of ${name}.png, opaque, no normal longer than 1`, () => {
+  const a = sheet(name), n = sheet(`${name}-normal`);
+  assert.deepEqual([n.width, n.height], [a.width, a.height]);
+  for (let y = 0; y < n.height; y++) for (let x = 0; x < n.width; x++) {
+    const p = n.px(x, y), [r, g] = rgb(p);
+    if ((p & 255) !== 255 || Math.hypot(r - 128, g - 128) > 127.8) assert.fail(`${x},${y}: ${p.toString(16)}`);
+  }
+});
+
+test("ground-normal.png: its gutters go on with the neighbouring normals", () => {
+  const { px } = sheet("ground-normal");
+  for (const [i0, j0, n] of [[0, 0, 4], [4, 0, 4], [8, 0, 4], [12, 0, 4], [0, 4, 4], [4, 4, 4], [8, 4, 2], [10, 4, 2], [8, 6, 2], [10, 6, 1], [11, 6, 1], [10, 7, 1], [11, 7, 1]]) {
+    const side = n * 112, art = (u, v) => { const [i, j] = [(u + side) % side, (v + side) % side]; return px((i0 + Math.floor(i / 112)) * 128 + 8 + (i % 112), (j0 + Math.floor(j / 112)) * 128 + 8 + (j % 112)); };
+    for (let y = 0; y < n * 128; y++) for (let x = 0; x < n * 128; x++)
+      if (px(i0 * 128 + x, j0 * 128 + y) !== art(Math.floor(x / 128) * 112 + (x % 128) - 8, Math.floor(y / 128) * 112 + (y % 128) - 8)) assert.fail(`surface at ${i0},${j0}, pixel ${x},${y}`);
+  }
+});
+
+// Each surface by itself: across surfaces the count of each side differs with their tone. Glass, dark by nature, aside.
+test("no light is baked in: on every surface, what faces up-left is no brighter than what faces down-right", () => {
+  const blocks = [...[0, 1, 2, 3, 4, 5].map((i) => [(i % 4) * 512, Math.floor(i / 4) * 512, 512]),
+    ...[[0, 0, 2], [2, 0, 2], [0, 2, 2], [2, 2, 1], [3, 2, 1], [2, 3, 1], [3, 3, 1]].map(([i, j, n]) => [1024 + i * 128, 512 + j * 128, n * 128])];
+  const pieces = [120, 120, 120, 120, 56, 56, 120, 120, 56, 120, 120, 120, 120, ...Array(24).fill(120), 56, 56, 56];
+  let x = 0;
+  const roofs = pieces.map((side) => [(x += side) - side, 0, side]);
+  // then the facades: the city's eleven, and the barrio's, two to a column
+  for (let i = 0; i < 11; i++, x += 120) roofs.push([x, 0, 120]);
+  for (let i = 0; i < 24; i++, x += 120) roofs.push([x, 0, 120, 56], [x, 56, 120, 56]);
+  assert.equal(x, sheet("roofs").width);
+  for (const [name, list] of [["ground", blocks], ["roofs", roofs]]) {
+    const a = sheet(name), n = sheet(`${name}-normal`);
+    for (const [x0, y0, side, high = side] of list) {
+      const sum = [0, 0], count = [0, 0];
+      for (let y = y0; y < y0 + high; y++) for (let x = x0; x < x0 + side; x++) {
+        const p = a.px(x, y), [r, g] = rgb(n.px(x, y)), lean = r + g - 256;
+        if ((p & 255) < 255 || Math.abs(lean) < 13) continue;
+        const [R, G, B] = rgb(p), way = lean < 0 ? 0 : 1;
+        sum[way] += 0.299 * R + 0.587 * G + 0.114 * B; count[way]++;
+      }
+      if (Math.min(...count) < 50) continue;
+      const off = sum[0] / count[0] / (sum[1] / count[1]) - 1;
+      assert.ok(Math.abs(off) < 0.02, `${name} at ${x0},${y0}: ${(100 * off).toFixed(1)} %`);
+    }
   }
 });

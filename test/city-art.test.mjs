@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { paintAtlas, isVerticalStreet, surfaceAt } from "../game/city-art.mjs";
+import { paintAtlas, paintNormals, isVerticalStreet, surfaceAt } from "../game/city-art.mjs";
 import { MARKS } from "../game/ground.mjs";
 import { readPng } from "./png.mjs";
 
@@ -264,6 +264,20 @@ test("roofs.png: only the walls have glass, at alpha 204", () => {
   for (const x of [2088, 2208]) assert.ok(alphas(x, 120).every((a) => a <= 128) && alphas(x, 120).some((a) => a > 30), `canvas ${x}`);
   assert.ok(curtain.filter((a) => a === 204).length > curtain.length * 0.8);
   assert.ok(beige.includes(204) && beige.includes(255) && beige.every((a) => a >= 204));
+});
+
+test("paintNormals lays the same photographs on the same cells as paintAtlas, flat everywhere else", () => {
+  const photos = {}, log = () => {
+    const ctx = fakeCtx(), inks = new Set();
+    ctx.fillRect = () => inks.add(ctx.fillStyle);
+    return { ctx, inks, copies: () => ctx.calls.filter(([n, img]) => n === "drawImage" && img === photos).map(([, , ...at]) => at) };
+  };
+  const albedo = log(), normal = log();
+  paintAtlas(albedo.ctx, 1024, 2048, 2048, photos);
+  paintNormals(normal.ctx, 1024, 2048, 2048, photos);
+  assert.deepEqual(normal.copies(), albedo.copies());
+  assert.equal(normal.copies().length, 56 + 59); // the facades too
+  assert.deepEqual([...normal.inks], ["rgb(128,128,0)"]);
 });
 
 // The city's facades take the atlas's last rows, which props.png (drawn at y 1024) must leave empty; the barrio's, the rows the

@@ -1,29 +1,18 @@
-"""The relief of the metal things that stand in the street, baked into their art (cut_props.py): they never turn, so it costs
-the phone nothing. For each, what of its cell is metal and what shape it has (PARTS); from that the normals, and from those
-the light: a narrow bright line along the side towards the sun, a darker far side, and on the far edge a faint light off
-the ground, as brushed or painted steel has. Only colours change: never the alpha, the size nor the place.
+"""The shape of the metal things that stand in the street: for each, what of its cell is metal and how it is rounded (PARTS), and from
+that its normals. No light is baked into their art, only the shade under what is over them.
 cut_props.py writes the normals beside the art (tools/props/metal-normal.png) and checks them with --check."""
 import numpy as np
 from PIL import Image, ImageFilter
 
 LUMA = np.array([0.299, 0.587, 0.114])
-unit = lambda *v: np.array(v) / np.linalg.norm(v)
-# cut_ground.py's SUN (x right, y up), swung further to its side: on a tube a few px wide a sun from above would not show
-SUN = unit(-1.0, 1.0, 1.2)
-LINE, LINE_HALF = 0.45, 0.24  # the bright line: where the surface turns this much towards the sun, and how narrow
-FLAT = SUN[2]
-# How much it shines: galvanized or bright steel, painted steel, black iron
-STEEL, PAINT, IRON = 0.8, 0.62, 0.46
-DIFFUSE_UP, DIFFUSE_DOWN = 0.22, 0.62  # most it lightens and darkens
-BOUNCE, BOUNCE_RGB = 0.26, np.array([0.80, 0.74, 0.64])
-RIM = 0.26  # how far a plate's edge turns: less than a tube, its paint keeps its colour
-SHINE_RGB = np.array([0.93, 0.96, 1.0])
+STEEL, PAINT, IRON = 0.8, 0.62, 0.46  # what each is made of
+RIM = 0.26  # how far a plate's edge turns: less than a tube
 
 # id: size of its cell, shine, parts. A part: (kind, (x0, y0, x1, y1) px of the cell[, its own number]), later over earlier.
 #   tube: round across its width (posts, and what was turned: collars, shades, cans)    bar: round across its height
 #   dome: round from its own outline (lamp heads, bases, curved arms), the number is how many px it rounds over
 #   rim: a flat plate's raised edge, that many px wide; the face stays as it was
-#   bolt: a bolt head at (x, y)    shade: in the shadow of what is over it
+#   bolt: a bolt head at (x, y)    shade: under what is over it
 _LANTERN = ((35, 56), IRON, [("bar", (3, 7, 32, 10)), ("tube", (15, 4, 20, 50)), ("tube", (2, 11, 11, 17)), ("tube", (25, 11, 34, 17)),
                              ("tube", (13, 42, 23, 56))])
 PARTS = {
@@ -116,35 +105,18 @@ def normals(alpha, parts):
     return n, metal, shade
 
 
-def lit(rgb, n, metal, shade, shine):
-    """rgb (0..1) under the sun, where it is metal."""
-    d = n @ SUN - FLAT  # against a flat face
-    d = np.where(d > 0, DIFFUSE_UP * d / (1 - FLAT), DIFFUSE_DOWN * d / (FLAT + 0.6))
-    out = rgb * (1 + np.clip(d, -DIFFUSE_DOWN, DIFFUSE_UP))[..., None]
-    out *= (1 - 0.32 * shade)[..., None]
-    # the line of the sun: only on what turns, or the flat faces would all pale
-    turned = np.clip((1 - n[..., 2]) * 30, 0, 1)
-    towards = n[..., :2] @ (-1, 1)  # up and to the left, so that posts and arms each have theirs
-    gleam = shine * np.exp(-((towards - LINE) / LINE_HALF) ** 2) * turned * (1 - 0.6 * shade)
-    out += gleam[..., None] * (SHINE_RGB - out)
-    # off the ground, on the edge that looks away from the sun
-    back = BOUNCE * np.clip(np.maximum(n[..., 0], -n[..., 1]), 0, 1) ** 6
-    out += back[..., None] * np.clip(BOUNCE_RGB - out, 0, 1)
-    return np.where(metal[..., None], np.clip(out, 0, 1), rgb)
-
-
 def bake(pid, art, mirrored=False):
-    """(the art lit, its normal map) for a metal prop; (art, None) for the rest."""
+    """(the art with its cavities, its normal map) for a metal prop; (art, None) for the rest."""
     if pid not in PARTS:
         return art, None
-    size, shine, parts = PARTS[pid]
+    size, _, parts = PARTS[pid]
     assert art.size == size, f"{pid}: its cell is {art.size}, the parts were drawn for {size}"
     a = np.asarray(art)
     if mirrored:  # the parts mirrored with the art, the sun where it was
         w = size[0]
         parts = [(k, (w - 1 - at[0], at[1]) if k == "bolt" else (w - at[2], at[1], w - at[0], at[3]), *m) for k, at, *m in parts]
-    n, metal, shade = normals(a[..., 3] > 0, parts)
+    n, _, shade = normals(a[..., 3] > 0, parts)
     out = a.copy()
-    out[..., :3] = np.rint(lit(a[..., :3] / 255, n, metal, shade, shine) * 255)
+    out[..., :3] = np.rint(a[..., :3] * (1 - 0.25 * shade)[..., None])
     normal = np.rint((n + 1) * 127.5).clip(0, 255).astype(np.uint8)
     return Image.fromarray(out, "RGBA"), Image.fromarray(normal, "RGB")

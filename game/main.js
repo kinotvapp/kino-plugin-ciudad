@@ -13,7 +13,7 @@ import { buildShadows } from "./kit/td-shadow.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, liveZ, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
-import { paintAtlas } from "./city-art.mjs";
+import { paintAtlas, paintNormals } from "./city-art.mjs";
 import { groundScene, groundShade } from "./ground.mjs";
 import { cityKinds, createCitizens, POSE, DOORWAY, walkStep } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
@@ -343,6 +343,15 @@ const play = (() => {
     gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows);
     // The vehicles' shine comes when it comes: the city does not wait for it, and without it they are drawn as they are.
     const shine = new Image(); shine.onload = () => gl.setShine(shine); shine.src = "sprites/sheet-shine.webp"; gl.setPeople(assets.images.people, assets.images.dye, COLOURS, SHEET_COLS, SHEET_ROWS);
+    // The normal maps come when they come, like the shine: until then all is flat.
+    const late = (name) => new Promise((done) => { const image = new Image(); image.onload = () => done(image); image.src = `sprites/${name}-normal.webp`; });
+    Promise.all(["ground", "roofs", "props"].map(late)).then(([ground, roofs, props]) => {
+      const canvas = document.createElement("canvas"); canvas.width = canvas.height = 2048;
+      const ctx = canvas.getContext("2d");
+      paintNormals(ctx, 1024, 2048, 2048, roofs);
+      ctx.drawImage(props, 0, 0, 2048, 896, 0, 1024, 2048, 896); // where props.png is in the atlas; under it, the facades
+      gl.setNormals?.({ ground, atlas: canvas });
+    });
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     // The street names' posts last: they keep clear of whatever else would hide them.
     settlePosts({ objects: map.objects, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r),
