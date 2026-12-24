@@ -564,7 +564,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   /** The part of the windows that is lit at night. */
   function windows(part) { lit = part; }
   /** The water moves with this clock. */
-  function time(ms) { clock = (ms % 62831.853) / 1000; } // a whole number of turns of every wave
+  function time(ms) { clock = (ms % 1e6) / 1000; } // in 1000 s each of the ripples' scrolls (CITY_FRAG) goes whole pictures: no jump
   const corner = (o, x, y, h, u, v, side) => { const b = casts.data; b[o] = x; b[o + 1] = y; b[o + 2] = h; b[o + 3] = u; b[o + 4] = v; b[o + 5] = side; };
   const casters = () => casts.n < MAX_CASTS;
   // A box of w x h, turned as in quad(), that stands on the ground, is `high` and casts.
@@ -792,11 +792,10 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       if (d2 >= 1) continue;
       const v = (lamps[o + 3] * (1 - d2) * (1 - d2)) / (1 + 7 * d2);
       total += v;
-      if (r >= 75 && v > best) { best = v; from = o; }
+      if (r >= 75 && v > best && dx * dx + dy * dy >= 1) { best = v; from = o; } // not a beacon on its own roof
     }
     if (from < 0) return false;
     const dx = x - lamps[from], dy = y - lamps[from + 1], away = Math.hypot(dx, dy);
-    if (away < 1) return false;
     const long = Math.min(1.6, away / 48) / away;
     thrownX = dx * long; thrownY = dy * long; thrownDark = (0.65 * best) / total;
     return true;

@@ -157,7 +157,7 @@ ${disc(8, 0, (at) => `    cover += over(softAt(g + ${at} * 3.0).a, t);`)}
       col += uSun * sunlit * (water ? 0.8 * pow(at_, 400.0) : gloss * 1.5 * pow(at_, mix(12.0, 160.0, gloss)));
     }
     if (gloss > 0.5) {
-      float z = reflect(-v, n).z, fresnel = pow(1.0 - max(dot(n, v), 0.0), 5.0);
+      float z = reflect(-v, n).z, fresnel = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 5.0);
       vec3 sky = mix(uHorizon, uZenith, clamp(z, 0.0, 1.0));
       vec2 bent = at + n.xy * vec2(4.0, -4.0) * uPx;
       if (water || still > 0.0) { // a flat mirror sees only high sky

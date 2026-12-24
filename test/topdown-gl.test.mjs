@@ -1152,6 +1152,27 @@ test("lamps: a car throws one soft box, at most 0.45 dark, that covers where it 
   assert.ok(Math.abs(d[0] - 1012) < 0.01 && d[6] > 1036, "from its far side to past its near one");
   assert.ok(d[5] > 0 && d[5] <= 0.4500001, `${d[5]}`);
 });
+test("lamps: the beacon on a car's own roof does not take the shadow a street lamp throws from it", () => {
+  const { gl, td } = peopleSetup();
+  td.draw(); // the view is known from here on
+  lampAt(td, 964, 1000);
+  td.light(1024, 1000, 0, 170, 170, 0, 0.3, 1.5); // brighter there than the lamp
+  td.cast(1024, 1000, 24, 48, 0, 13);
+  const m = gl.mark();
+  td.draw();
+  const d = gl.since(m, "bufferSubData").map((c) => c.args[2]).find((q) => q.length === 24 && q[3] === -1);
+  assert.ok(d && d[5] > 0 && d[6] > 1036, "it still falls away from the lamp");
+});
+test("the ripples do not jump when the clock starts over: by then each scroll has gone whole pictures", () => {
+  const { gl, td } = peopleSetup();
+  const seen = (ms) => { td.time(ms); const m = gl.mark(); td.draw(); return gl.since(m, "uniform1f").find((c) => c.args[0].name === "uTime").args[1]; };
+  const turn = 1000; // s
+  assert.ok(seen(turn * 1000 - 1) > turn - 0.01 && seen(turn * 1000 + 1) < 0.01);
+  const frag = gl.named("shaderSource").map((c) => c.args[1]).find((t) => t.includes("uTime * vec2("));
+  const speeds = [...frag.matchAll(/uTime \* vec2\((-?[\d.]+), (-?[\d.]+)\)/g)].flatMap((q) => [+q[1], +q[2]]);
+  assert.equal(speeds.length, 4);
+  for (const v of speeds) assert.ok(Math.abs(v * turn - Math.round(v * turn)) < 1e-9, `${v}`);
+});
 test("the windows and the water: told to the city's program, with no pass of their own", () => {
   const { gl, td } = peopleSetup();
   td.windows(0.45); td.time(1500);
