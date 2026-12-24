@@ -15,7 +15,7 @@ export function createBrowser(win) {
   const width = () => doc.body?.clientWidth || win.innerWidth, height = () => doc.body?.clientHeight || win.innerHeight;
   const changed = [], fits = [], relaid = [], keys = createKeys();
   let canvas = null, view = null, was = "", onKey = () => {}, hint = null; // hint: ms left of the line of keys; null until a computer plays
-  const device = (list) => ({ get width() { return width(); }, get height() { return height(); }, dpr: win.devicePixelRatio, orientation: "landscape", onChange: (f) => list.push(f) });
+  const device = (list) => ({ get width() { return width(); }, get height() { return height(); }, dpr: win.devicePixelRatio, orientation: "landscape", lang: /^en/i.test(win.navigator.language) ? "en" : "es", onChange: (f) => list.push(f) });
   const kino = {
     device: device(changed),
     app: { exit() {}, onPause() {}, onResume() {}, ready() {} },

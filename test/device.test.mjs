@@ -114,3 +114,11 @@ test("the line of keys: on a computer, some seconds, once", () => {
   assert.equal(pc.telling(16), false);
   setRound(30);
 });
+
+test("in a browser he is spoken to in his language, as index.html's cover does: English to whom has it, else Spanish", () => {
+  for (const [language, lang] of [["es-US", "es"], ["es-CO", "es"], ["en-GB", "en"], ["fr", "es"]]) {
+    const win = fakeWindow();
+    win.navigator.language = language;
+    assert.equal(createBrowser(win).kino.device.lang, lang);
+  }
+});
