@@ -14,7 +14,7 @@
 //   gift     what he has in hand to give away: "flowers", "sweets" or null. Whoever takes it sets it to null
 //   at       the place of places.workplaces() where he stands to buy, or null
 //   onBuy    null, or a function (place of places.workplaces(), thing of PRICES), called after each purchase
-import { MARGIN, R, shrunk } from "./fight-hud.mjs";
+import { MARGIN, R, digit, shrunk } from "./fight-hud.mjs";
 import { SEEN } from "./hiding.mjs";
 import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
@@ -264,6 +264,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
       const { wear } = list[i];
       if (wear) plate(ctx, box.buy - 14 - ctx.measureText(does).width - 26, at + mid - 9, 18, 18, 4, css3(CATALOG[wear].find((c) => c.key === wardrobe.worn(wear))));
       ctx.font = ROW_FONT; text(ctx, name, x + 16, at + mid, "#fff");
+      digit(ctx, i + 1, x + 8, at + mid);
     }
     ctx.fillStyle = BORDER; ctx.fillRect(x + 8, low - mid, w - 16, 1);
     ctx.font = ROW_FONT;
@@ -300,6 +301,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
       ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
       if (wardrobe.worn(part) === q.key) ring(ctx, u + 5, v + 5, cell - 10, YELLOW);
       if (q.key === seen) ring(ctx, u + 2, v + 2, cell - 4, "#fff");
+      digit(ctx, i + 1, u + 12, v + cell - 12);
       if (!wardrobe.owns(part, q.key)) return;
       ctx.beginPath(); ctx.arc(u + cell - 11, v + 11, 8, 0, 2 * Math.PI); ctx.fillStyle = DARK; ctx.fill();
       text(ctx, "✓", u + cell - 11, v + 12, "#fff", "center");
@@ -370,11 +372,19 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
       const was = list !== null; list = null; return was;
     },
     close() { shut(); },
-    /** For the keys: the button E presses, or null; the n-th row of what is sold. */
-    get act() { return can && spot && !going && !list ? { x: atX(), y: atY(), go: press } : null; },
+    /** For the keys: the button E presses, or null (on the colours' screen, its button); the n-th row or colour. */
+    get act() {
+      if (can && picking) return { x: -1, y: -1, go: dress };
+      return can && spot && !going && !list ? { x: atX(), y: atY(), go: press } : null;
+    },
     option(i) {
       if (!list) return false;
-      const q = !picking && stage(spot) === OPEN && list[i];
+      if (picking) {
+        const c = CATALOG[picking.wear][i];
+        if (c) { seen = c.key; say = null; }
+        return true;
+      }
+      const q = stage(spot) === OPEN && list[i];
       if (q) choose(box.buy, box.y + box.row * (i + 1.5)); // as a finger on that row's button
       return true;
     },

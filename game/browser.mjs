@@ -7,31 +7,40 @@ import { t } from "./kit/text.mjs";
 export const UPRIGHT = "(orientation: portrait) and (pointer: coarse)"; // as in index.html
 const HINT_MS = 8000;
 const SPACE = { es: "Espacio", en: "Space" };
-const HINT = { es: "WASD o flechas: caminar · Shift: despacio · Espacio: golpear · E: acción · 1 a 4: opciones · Esc: volver", en: "WASD or arrows: walk · Shift: slowly · Space: punch · E: action · 1 to 4: options · Esc: back" };
+const HINT = { es: "WASD o flechas: caminar · Shift: despacio · Espacio: golpear · E: acción · 1 a 9: opciones · Esc: volver", en: "WASD or arrows: walk · Shift: slowly · Space: punch · E: action · 1 to 9: options · Esc: back" };
 
 export function createBrowser(win) {
   const doc = win.document, upright = win.matchMedia(UPRIGHT), coarse = win.matchMedia("(pointer: coarse)").matches;
   let kind = firstKind({ coarse, fine: win.matchMedia("(pointer: fine)").matches, touches: win.navigator.maxTouchPoints });
   const width = () => doc.body?.clientWidth || win.innerWidth, height = () => doc.body?.clientHeight || win.innerHeight;
   const changed = [], fits = [], relaid = [], keys = createKeys();
-  let canvas = null, was = "", onKey = () => {}, hint = null; // hint: ms left of the line of keys; null until a computer plays
-  const device = (dpr, list) => ({ get width() { return width(); }, get height() { return height(); }, dpr, orientation: "landscape", onChange: (f) => list.push(f) });
+  let canvas = null, view = null, was = "", onKey = () => {}, hint = null; // hint: ms left of the line of keys; null until a computer plays
+  const device = (list) => ({ get width() { return width(); }, get height() { return height(); }, dpr: win.devicePixelRatio, orientation: "landscape", onChange: (f) => list.push(f) });
   const kino = {
-    device: device(win.devicePixelRatio, changed),
+    device: device(changed),
     app: { exit() {}, onPause() {}, onResume() {}, ready() {} },
     input: { on(cb) { win.addEventListener("click", (e) => cb({ type: "tap", x: e.clientX, y: e.clientY })); } },
     storage: { get: async (k) => win.localStorage.getItem(k), set: async (k, v) => win.localStorage.setItem(k, v) },
   };
-  const ui = { device: device(win.devicePixelRatio, fits) }, size = { w: 640, h: 360 }, sizes = { landscape: size, portrait: size, mode: "fill" };
+  const ui = { device: device(fits) }, size = { w: 640, h: 360 }, sizes = { landscape: size, portrait: size, mode: "fill" };
 
   // The UI alone is laid out again: the city does not hear of it.
   function relayout() {
-    const at = layoutOf(kind, width(), height(), win.devicePixelRatio);
-    size.w = at.w; size.h = at.h; ui.device.dpr = at.dpr;
+    const at = layoutOf(kind, width(), height());
+    ui.device.dpr = win.devicePixelRatio;
     setRound(at.round);
     for (const f of fits) f(ui.device);
-    if (canvas && at.dpr !== win.devicePixelRatio) canvas.style.imageRendering = "auto"; // shrunk a little to the screen: smoothly
+    if (at.u && canvas) exact(at.u);
     for (const f of relaid) f();
+  }
+  // fitScreen's scale is whole; u is not. Its layout is made over, one pixel of the canvas to one of the screen: sharp text.
+  function exact(u) {
+    const dpr = ui.device.dpr, scale = u * dpr, viewW = Math.ceil(width() / u), viewH = Math.ceil(height() / u);
+    Object.assign(view, { scale, viewW, viewH, offsetX: 0, offsetY: 0 });
+    canvas.width = Math.round(viewW * scale); canvas.height = Math.round(viewH * scale);
+    Object.assign(canvas.style, { width: canvas.width / dpr + "px", height: canvas.height / dpr + "px", left: "0px", top: "0px" });
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(scale, 0, 0, scale, 0, 0); ctx.imageSmoothingEnabled = false;
   }
   function resized() {
     const now = `${width()} ${height()} ${win.devicePixelRatio}`;
@@ -70,8 +79,8 @@ export function createBrowser(win) {
   return {
     kino, ui, sizes,
     get kind() { return kind; },
-    /** The UI canvas, once fitScreen has it. */
-    bind(el) { canvas = el; relayout(); },
+    /** The UI canvas and its layout, once fitScreen has them. */
+    bind(el, laid) { canvas = el; view = laid; relayout(); },
     /** f: the UI has another size. */
     onRelay(f) { relaid.push(f); },
     onKey(f) { onKey = f; },
@@ -93,7 +102,7 @@ export function createBrowser(win) {
     },
     drawHint(ctx, viewW, viewH) { pill(ctx, t(HINT), viewW / 2, viewH - 16, "13px sans-serif", viewW - 16); },
     /** Under the round button at (x, y), the key that presses it. */
-    tag(ctx, x, y, key, andE = false) { if (kind === "keys") pill(ctx, (key === "Space" ? t(SPACE) : key) + (andE ? " · E" : ""), x, y + R + 9, "bold 11px sans-serif"); },
+    tag(ctx, x, y, key) { if (kind === "keys") pill(ctx, key === "Space" ? t(SPACE) : key, x, y + R + 9, "bold 11px sans-serif"); },
   };
 }
 

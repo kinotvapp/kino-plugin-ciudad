@@ -6,6 +6,15 @@ export let R = 30; // of the round buttons on the right
 export const MARGIN = 46; // theirs from the corner (ride.mjs has its own)
 /** Smaller for a mouse (browser.mjs). Set before createFistButton: what a finger hits stays as made. */
 export const setRound = (r) => { R = r; };
+/** On a computer (the small buttons), the digit that picks the n-th row, from 1 to 9. */
+export function digit(ctx, n, x, y) {
+  if (R === 30 || n > 9) return;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 2 * Math.PI); ctx.fillStyle = "rgba(16,19,28,0.9)"; ctx.fill(); // read on a yellow swatch too
+  ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#f5c518";
+  ctx.fillText(String(n), x, y);
+  ctx.restore();
+}
 /** draw() of an icon made for R = 30, about its button's middle. */
 export function shrunk(ctx, x, y, draw) {
   if (R === 30) return draw();

@@ -12,7 +12,8 @@ import { entrancesOf } from "../game/entrances.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { PRICES, isOpen, pesos, priceOf } from "../game/prices.mjs";
 import { bankRows, createShopping } from "../game/shopping.mjs";
-import { createWardrobe } from "../game/wardrobe.mjs";
+import { CATALOG, createWardrobe } from "../game/wardrobe.mjs";
+import { setRound } from "../game/fight-hud.mjs";
 import { SEEN } from "../game/hiding.mjs";
 import { t } from "../game/kit/text.mjs";
 import { walkKindsOf } from "../tools/settle_people.mjs";
@@ -357,4 +358,44 @@ test("for the keys: E opens the shop, a number buys that row", () => {
   g.health.hit(50);
   assert.equal(g.shop.option(0), true);
   assert.equal(g.bought.length, 1);
+});
+
+test("for the keys: every row of the D1 and of Banco Kino by its digit, and Rest by E", async () => {
+  const d1 = at("super");
+  d1.shop.act.go(); d1.step(); d1.painted();
+  for (let i = 0; i < 6; i++) { d1.step(600); d1.health.hit(12, true); d1.painted(); assert.equal(d1.shop.option(i), true); d1.step(); }
+  assert.equal(d1.bought.length, 6);
+  for (const i of [6, 7]) { // the two kinds of clothes: their colours
+    d1.step(600); d1.painted(); d1.shop.option(i); d1.step();
+    assert.ok(d1.painted().includes(t(i === 6 ? { es: "Camiseta", en: "T-shirt" } : { es: "Pantalón", en: "Trousers" })));
+    assert.equal(d1.shop.back(), true);
+  }
+
+  const bank = at("banco", { hour: 10 });
+  await bank.money.load();
+  bank.shop.act.go(); bank.step(); bank.painted();
+  const had = bank.wallet.balance;
+  bank.shop.option(0); bank.step(600);
+  assert.deepEqual([bank.wallet.balance < 1000, bank.wallet.savings + bank.wallet.balance], [true, had]);
+  bank.painted(); bank.shop.option(3); // take out half
+  assert.ok(bank.wallet.balance > 1000);
+
+  const church = at("iglesia", { hour: 19 });
+  church.shop.act.go(); church.step(600);
+  assert.deepEqual(church.events, ["moved"]);
+});
+
+test("for the keys: a digit looks at a colour, E wears or buys it; the digits are written on a computer only", () => {
+  const shop = all.find((w) => w.door && PRICES[w.kind]?.camiseta && isOpen(w.kind, w.sells, 12 * 60, 0)), g = play({ at: shop, list: { ...places, workplaces: () => [shop] } });
+  g.open();
+  g.shop.option(Object.keys(PRICES[shop.kind]).filter((k) => k !== "mercado").indexOf("camiseta")); g.step();
+  const digits = () => g.painted().filter((s) => /^[1-9]$/.test(s)).length;
+  assert.equal(digits(), 0, "a finger's screen");
+  setRound(25);
+  assert.equal(digits(), Math.min(9, CATALOG.top.length));
+  setRound(30);
+  const had = g.wallet.balance;
+  g.step(600); g.shop.option(1); g.step(); g.painted();
+  g.shop.act.go();
+  assert.ok(g.wallet.balance < had);
 });

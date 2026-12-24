@@ -10,16 +10,14 @@ export const firstKind = ({ coarse, fine, touches }) => (coarse || (!fine && tou
 export const kindOf = (by) => (by === "touch" || by === "pen" ? "touch" : "keys");
 
 /**
- * What to ask fitScreen for, for a page of w x h css px: { w, h, dpr, round }. dpr is the UI canvas's own: a phone keeps the real
- * one (and today's 640 x 360); elsewhere a unit of the UI is u css px, drawn on a whole number of pixels, at least the screen's.
+ * The UI of a page of w x h css px: { u, round }. u: the css px of one of its units, drawn on the screen's own pixels; 0 on a
+ * phone, which is fitScreen's 640 x 360 as inside Kino.
  */
-export function layoutOf(kind, w, h, dpr) {
+export function layoutOf(kind, w, h) {
   const round = kind === "keys" ? PC_ROUND : ROUND;
-  if (kind === "touch" && Math.min(w, h) < TABLET) return { w: 640, h: 360, dpr, round };
-  // A tablet: 1, a button of some 11 mm. A computer: 1 up to 1080 rows, then with the height, no more than half as much again.
-  const u = Math.min(kind === "touch" ? 1 : Math.max(1, Math.min(1.5, h / 1080)), w / 640, h / 360);
-  const s = Math.max(1, Math.ceil(u * dpr - 1e-6));
-  return { w: Math.floor(w / u), h: Math.floor(h / u), dpr: s / u, round };
+  if (kind === "touch" && Math.min(w, h) < TABLET) return { u: 0, round };
+  // A tablet: 1, a button of some 11 mm. A computer: with the window's height, never under 1 nor over twice.
+  return { u: Math.min(kind === "touch" ? 1 : Math.max(1, Math.min(2, h / 860)), w / 640, h / 360), round };
 }
 
 /** A clientX, clientY on the page: turned a quarter clockwise when upright (index.html), pageH being its height, the screen's width. */
@@ -28,7 +26,7 @@ export const pageXY = (x, y, turned, pageH) => (turned ? [y, pageH - x] : [x, y]
 const KEYS = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
   Space: "punch", KeyE: "act", Enter: "act", NumpadEnter: "act", Escape: "back",
-  Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4,
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [[`Digit${n}`, n], [`Numpad${n}`, n]])),
 };
 export const keyName = (code) => KEYS[code] ?? null;
 

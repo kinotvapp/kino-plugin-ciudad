@@ -10,7 +10,7 @@
 //   lead     what to add to his place for the camera, so that it glides to the bus and back
 //   dir      the way he faces once out; dark: 0 to 1, the fade to black before he is there
 //   dirty    something of draw() has changed
-import { MARGIN, R, shrunk } from "./fight-hud.mjs";
+import { MARGIN, R, digit, shrunk } from "./fight-hud.mjs";
 import { easeTo } from "./kit/td-math.mjs";
 import { t } from "./kit/text.mjs";
 import { PRICES, pesos } from "./prices.mjs";
@@ -202,6 +202,7 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
       ctx.fillStyle = RED; ctx.fillRect(x + 21, first ? top + mid : top, 4, first || last ? mid : box.row); // the line, from stop to stop
       ctx.beginPath(); ctx.arc(x + 23, top + mid, 6, 0, 2 * Math.PI); ctx.fillStyle = here ? YELLOW : "#fff"; ctx.fill();
       text(ctx, list[i].name, x + 42, top + mid, here ? GREY : "#fff");
+      digit(ctx, i + 1, x + 9, top + mid);
       if (here) text(ctx, HERE, x + box.col - 14, top + mid, YELLOW, "right");
     }
   }

@@ -14,24 +14,24 @@ test("fingers or keys: what it looks to have, then what is used", () => {
 });
 
 test("the UI's size: a phone as before, a tablet's and a computer's buttons in css px", () => {
-  // w, h, dpr -> the css px across a round button, through the kit's own fitScreen
-  const across = (kind, w, h, dpr) => {
-    const at = layoutOf(kind, w, h, dpr), size = { w: at.w, h: at.h };
-    const view = fitScreen({ style: {} }, { landscape: size, portrait: size, mode: "fill" }, { kino: { device: { width: w, height: h, dpr: at.dpr, orientation: "landscape" } } });
-    assert.ok(view.viewW * view.scale / at.dpr >= w - 1 && view.viewH >= 360 - 1, `${w}x${h}`);
-    return 2 * at.round * view.scale / at.dpr;
-  };
-  assert.deepEqual(layoutOf("touch", 873, 393, 2.75), { w: 640, h: 360, dpr: 2.75, round: 30 });
-  assert.equal(Math.round(across("touch", 873, 393, 2.75)), 65);
-  assert.equal(across("touch", 844, 390, 3), 60);
-  assert.equal(across("touch", 1024, 768, 2), 60); // 11.5 mm on an iPad
-  assert.equal(across("keys", 1920, 1080, 1), 50);
-  assert.equal(across("keys", 1366, 768, 1), 50);
-  assert.equal(across("keys", 1536, 864, 1.25), 50);
-  assert.equal(across("keys", 1920, 1080, 2), 50); // a 4K at twice
-  assert.equal(across("keys", 3840, 2160, 1), 75); // at once: larger, and no more
-  assert.equal(across("keys", 7680, 4320, 1), 75);
-  assert.ok(across("keys", 500, 300, 1) < 50, "a small window: all of it shrinks to fit");
+  const across = (kind, w, h) => { const { u, round } = layoutOf(kind, w, h); return Math.round(2 * round * u); };
+  assert.deepEqual(layoutOf("touch", 873, 393), { u: 0, round: 30 }); // fitScreen's own, as inside Kino
+  assert.equal(across("touch", 1024, 768), 60); // 11.5 mm on an iPad
+  assert.equal(across("keys", 1366, 768), 50);
+  assert.equal(across("keys", 1920, 1080), 63);
+  assert.equal(across("keys", 2560, 1440), 84);
+  assert.equal(across("keys", 3840, 2160), 100);
+  assert.equal(across("keys", 7680, 4320), 100);
+  assert.ok(across("keys", 500, 300) < 50, "a small window: all of it shrinks to fit");
+});
+
+test("the UI's canvas has a pixel to each of the screen's, on any factor", () => {
+  const win = fakeWindow({ w: 1920, h: 1080, dpr: 1 }), pc = createBrowser(win);
+  const view = fitScreen({ style: {} }, pc.sizes, { kino: pc.ui }), set = [], canvas = { style: {}, getContext: () => ({ setTransform: (a) => set.push(a) }) };
+  pc.bind(canvas, view);
+  assert.equal(view.scale, 1080 / 860);
+  assert.deepEqual([view.viewW, view.viewH, canvas.width, canvas.height, canvas.style.width, set.at(-1)], [1529, 860, 1920, 1080, "1920px", view.scale]);
+  setRound(30);
 });
 
 test("a finger on a page laid on its side is where it is seen", () => {
@@ -53,7 +53,7 @@ test("the keys held are a stick: diagonals as fast, Shift half, opposites nothin
   k.down("ShiftLeft"); assert.equal(k.push().strength, 0.5);
   k.up("ShiftLeft"); k.down("KeyA"); assert.equal(k.push().dx, 0);
   k.clear(); assert.equal(k.push(), null);
-  assert.deepEqual(["Space", "KeyE", "Enter", "Escape", "Digit4", "KeyQ"].map(keyName), ["punch", "act", "act", "back", 4, null]);
+  assert.deepEqual(["Space", "KeyE", "Enter", "Escape", "Digit4", "Numpad9", "Digit0", "KeyQ"].map(keyName), ["punch", "act", "act", "back", 4, 9, null, null]);
 });
 
 function fakeWindow({ w = 1366, h = 768, dpr = 1, coarse = false, upright = false } = {}) {

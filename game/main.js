@@ -159,12 +159,12 @@ const SPARK_MS = 160, SPARKS = { punch: true, kick: true, hurt: true, blow: true
 const SEEN = { punch: true, kick: true, hurt: true, blow: true, guard: true }; // those that make people say there is a fight
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, pc ? pc.sizes : { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" }, pc ? { kino: pc.ui } : {});
-pc?.bind(uiCanvas);
-const dpr = () => kino.device.dpr || 1, uiDpr = () => (pc ? pc.ui.device.dpr : dpr()); // the UI canvas has its own on a computer
+pc?.bind(uiCanvas, view);
+const dpr = () => kino.device.dpr || 1;
 // A finger or the mouse, from css px of the screen to the UI's units. The one place where a turned page is turned back.
 const toUi = (cx, cy) => {
   const [x, y] = pc ? pc.page(cx, cy) : [cx, cy];
-  return { x: (x * uiDpr() - view.offsetX) / view.scale, y: (y * uiDpr() - view.offsetY) / view.scale };
+  return { x: (x * dpr() - view.offsetX) / view.scale, y: (y * dpr() - view.offsetY) / view.scale };
 };
 const P = pointers({ target: uiCanvas, toLogical: toUi });
 // Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino, ?light=hour the light alone, ?hour=21 and
@@ -318,7 +318,7 @@ const play = (() => {
   // The joystick (left half, floating) and the HUD corner both listen to #ui; the corner registers first and claims its finger.
   P.onDown((q) => {
     if (manager.current !== "play") { q.claimed = true; return; } // menus take taps through kino.input; no joystick there
-    if ((q.x * view.scale + view.offsetX) / uiDpr() < 48 && (q.y * view.scale + view.offsetY) / uiDpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
+    if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
   // The fist button claims its finger before the joystick sees it.
   const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet, speaking: voices.talking, named: story.isCast,
@@ -370,8 +370,9 @@ const play = (() => {
   const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
   kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); uiDirty = true; refill = true; stillAt = -Infinity; });
   pc?.onRelay(() => { fist.layout(view.viewW, view.viewH); uiDirty = true; stillAt = -Infinity; }); // fingers or keys: only the UI
-  // The button of the moment, for E: the round one by the corner if it is not just his fist, else the nearest to it.
-  const moment = () => (canPunch() && buttonNow() !== "fist" ? { x: view.viewW - MARGIN, y: view.viewH - MARGIN, go: press } : city.ride.act ?? city.movies.act ?? city.shopping.act ?? card.act);
+  // E is for the other button: the round one by the corner has Space, and is E's too only when there is no other.
+  const other = () => city.ride.act ?? city.movies.act ?? city.shopping.act ?? card.act;
+  const moment = () => other() ?? (canPunch() && buttonNow() !== "fist" ? { go: press } : null);
 
   let started = false, wanted = Number(PREVIEW.get("police")) || 0, fined = PREVIEW.get("fine"); // preview only: ?fine=red (or wrong_way, pavement, bus_lane): told to pull over for it
   const held = PREVIEW.get("go")?.split(",").map(Number); // preview only: ?go=1,0 holds the stick
@@ -1178,11 +1179,11 @@ const play = (() => {
         if (storyNow !== -1) storyHud.draw(ctx, told, view.viewW, view.viewH);
         card.draw(ctx, view.viewW, view.viewH);
         talking.draw(ctx, view.viewW, view.viewH);
-        city.shopping.draw(ctx, view.viewW, view.viewH, uiDpr() / view.scale);
+        city.shopping.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         city.hawkers.draw(ctx, cam, view.viewW, view.viewH); // over the buying panel: the thanks come while it is open
         city.company.draw(ctx, cam, view.viewW, view.viewH);
-        city.ride.draw(ctx, view.viewW, view.viewH, uiDpr() / view.scale);
-        city.movies.draw(ctx, view.viewW, view.viewH, uiDpr() / view.scale);
+        city.ride.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
+        city.movies.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         if (pc) drawKeys(telling);
         if (hud) drawHud();
         drawBar();
@@ -1478,10 +1479,9 @@ const play = (() => {
   }
   // On a computer: the key under each round button, and for some seconds, once, all of them.
   function drawKeys(telling) {
-    const x = view.viewW - MARGIN, y = view.viewH - MARGIN, punch = canPunch();
-    const at = moment(), round = punch && at?.go === press; // beside a car or at its wheel, E is the corner's too
-    if (punch) pc.tag(ctx, x, y, "Space", round);
-    if (at && !round && at.x >= 0 && !(card.act && at.x === card.act.x && at.y === card.act.y)) pc.tag(ctx, at.x, at.y, "E");
+    if (canPunch()) pc.tag(ctx, view.viewW - MARGIN, view.viewH - MARGIN, "Space");
+    const at = other();
+    if (at && at.x >= 0 && !(card.act && at.x === card.act.x && at.y === card.act.y)) pc.tag(ctx, at.x, at.y, "E"); // the card's is no round button
     if (telling && !talking.on && !city.shopping.busy && !city.movies.busy && !city.ride.busy) pc.drawHint(ctx, view.viewW, view.viewH);
   }
   function drawHud() {
