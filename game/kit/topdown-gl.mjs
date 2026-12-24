@@ -117,7 +117,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // With no sun the shadows' maps hold only the contact strips, which do not move: kept from frame to frame while this stands.
   let kept = false, keptStill = true;
   const keptRect = { x: 0, y: 0, w: 0, h: 0 };
-  const entries = new Map(), packs = []; // chunk -> { pack, base: its first vertex, start, count: its indices }; a pack: { vb, ib, chunks }
+  const entries = new Map(), packs = []; let lives = 0; // lives: how often the context's things were forgotten. entries: chunk -> { pack, base: its first vertex, start, count: its indices }; a pack: { vb, ib, chunks }
   let sheetPatch = null; // { img, x, y }: a piece of the sheet painted over
   let atlasImg = null, sheetImg = null, cols = 1, rows = 1, chunks = [], step = 0;
   let peopleImg = null, peopleCols = 1, peopleRows = 1;
@@ -127,7 +127,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, panel, stand, person, part, hero: putHero, ghost, page, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
+  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, uploadSteps, phase, resize, setCamera, sprite, quad, panel, stand, person, part, hero: putHero, ghost, page, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -269,8 +269,18 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     return b;
   };
   // Chunks share buffers in the order they come, as many as 16 bit indices reach, so that those side by side in view are one draw.
-  const makeChunks = () => {
+  // A pack at a time, so that uploadSteps can let a frame through between them; given up if the context is lost meanwhile (a
+  // restore makes them all).
+  function* packing() {
+    const mine = lives;
     for (const list of [chunks, shades]) for (let i = 0; i < list.length;) {
+      i = packFrom(list, i);
+      yield;
+      if (lives !== mine) return;
+    }
+  }
+  const makeChunks = () => { const s = packing(); while (!s.next().done); };
+  const packFrom = (list, i) => {
       const pack = { vb: null, ib: null, chunks: [] };
       let verts = 0, count = 0;
       while (i < list.length && verts + list[i].vertices.length / FLOATS <= 65536) {
@@ -289,7 +299,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       pack.vb = buffer(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
       pack.ib = buffer(gl.ELEMENT_ARRAY_BUFFER, all, gl.STATIC_DRAW);
       packs.push(pack);
-    }
+      return i;
   };
   const dropChunks = () => { for (const p of packs) { gl.deleteBuffer(p.vb); gl.deleteBuffer(p.ib); } packs.length = 0; entries.clear(); };
 
@@ -355,7 +365,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.viewport(0, 0, vw, vh);
     dirty = true;
   };
-  const forget = () => { kept = false; steps = []; half = null; shading = night = city = crowd = shineTex = groundTex = atlasNormals = groundNormals = flatTex = zeroTex = rippleTex = atlasTex = sheetTex = peopleTex = dyeTex = colourTex = heroTex = spriteVB = spriteIB = null; packs.length = 0; entries.clear(); };
+  const forget = () => { lives++; kept = false; steps = []; half = null; shading = night = city = crowd = shineTex = groundTex = atlasNormals = groundNormals = flatTex = zeroTex = rippleTex = atlasTex = sheetTex = peopleTex = dyeTex = colourTex = heroTex = spriteVB = spriteIB = null; packs.length = 0; entries.clear(); };
   const teardown = () => {
     dropChunks(); dropShading(); dropNight(); dropProgram(city); dropProgram(crowd);
     gl.deleteBuffer(spriteVB); gl.deleteBuffer(spriteIB);
@@ -447,10 +457,12 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     heroTex = texture(img, true);
   }
   // list: td-mesh.mjs's chunks; cast: td-shadow.mjs's.
-  function upload(list, cast = []) {
+  function upload(list, cast = []) { const s = uploadSteps(list, cast); while (!s.next().done); }
+  /** upload as a generator, which yields after each pack of buffers; draw() may not be called until it is done. */
+  function* uploadSteps(list, cast = []) {
     if (ready()) dropChunks();
     chunks = list; shades = cast; kept = false;
-    if (ready()) makeChunks();
+    if (ready()) yield* packing();
   }
   // Which chunks with a `phase` are drawn; those without one always are.
   function phase(n) { step = n; }

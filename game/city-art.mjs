@@ -491,9 +491,9 @@ export function paintNormals(ctx, size = 1024, height = size, width = size, phot
 }
 
 /** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, planks and barrio cells into those right of it;
- *  `height` and `width` are the full canvas size (u and v are relative to it), `photos` is roofs.png. */
-export function paintAtlas(ctx, size = 1024, height = size, width = size, photos = null, desk = null) {
-  return layAtlas(ctx, size, height, width, photos, false, null, desk);
+ *  `height` and `width` are the full canvas size (u and v are relative to it), `photos` is roofs.png. later: as paintNormals's. */
+export function paintAtlas(ctx, size = 1024, height = size, width = size, photos = null, desk = null, later = null) {
+  return layAtlas(ctx, size, height, width, photos, false, later, desk);
 }
 
 function layAtlas(ctx, size, height, width, photos, flat, later = null, desk = null) {

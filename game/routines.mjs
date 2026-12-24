@@ -33,6 +33,7 @@ import { YEAR, yearDayOf } from "./calendar.mjs";
 import { hash, personId, sectorOf } from "./citizens.mjs";
 import { HOBBIES, SHIFTS, SHOWS, hobbyOn, likesOf, mealsOf } from "./needs.mjs";
 import { HOURS } from "./prices.mjs";
+import { drain } from "./loading.mjs";
 import { BEATS, BUYS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, FRONT, HABITS, INDOORS, LENT, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK, YARD } from "./routines-data.mjs";
 
 const MIN = 1000, DAY = 1440 * MIN, CELL = 32;
@@ -1148,22 +1149,26 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
       t.first[i] = t.n; t.count[i] = stages.length;
       for (const { from, to, place: b, start: a = b, box = [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)] } of stages) t.rows.set([from / MIN - t.day * NIGHT, to / MIN - t.day * NIGHT, ...box], t.n++ * FIELDS);
     }
+    function* stepping(ms, n = 200, x, y) {
+      const day = Math.floor(ms / DAY);
+      if (days.some((t) => t.day !== day && t.day !== day + 1)) { days = days.filter((t) => t.day === day || t.day === day + 1); redo = redo.filter((r) => days.includes(r.t)); }
+      states = n;
+      try {
+        if (asked && !look()) return;
+        do {
+          const today = of(day) ?? open(day, ms), t = today.done < ids.length ? today : of(day + 1) ?? open(day + 1, ms);
+          if (t.done < ids.length) sortFor(t, x, y);
+          if (redo.length) { write(redo[0].t, redo[0].i); redo.shift(); } else if (t.done < ids.length) { write(t, t.order[t.done]); t.done++; } else return;
+          states -= PERSON;
+          yield;
+        } while (states > 0);
+      } catch (e) { if (e !== PAUSE) throw e; } finally { states = idle; } // goes on in the next frame, with what was found so far
+    }
     return {
       ready: (day) => of(day)?.done === ids.length && !redo.some((r) => r.t.day === day),
-      step(ms, n = 200, x, y) {
-        const day = Math.floor(ms / DAY);
-        if (days.some((t) => t.day !== day && t.day !== day + 1)) { days = days.filter((t) => t.day === day || t.day === day + 1); redo = redo.filter((r) => days.includes(r.t)); }
-        states = n;
-        try {
-          if (asked && !look()) return;
-          do {
-            const today = of(day) ?? open(day, ms), t = today.done < ids.length ? today : of(day + 1) ?? open(day + 1, ms);
-            if (t.done < ids.length) sortFor(t, x, y);
-            if (redo.length) { write(redo[0].t, redo[0].i); redo.shift(); } else if (t.done < ids.length) { write(t, t.order[t.done]); t.done++; } else return;
-            states -= PERSON;
-          } while (states > 0);
-        } catch (e) { if (e !== PAUSE) throw e; } finally { states = idle; } // goes on in the next frame, with what was found so far
-      },
+      step(ms, n, x, y) { drain(stepping(ms, n, x, y)); },
+      // step in steps, one of them a person, for the loading (loading.mjs): nothing else may ask anything until it is done.
+      stepping,
       near(x, y, r, ms, out) {
         const t = of(Math.floor(ms / DAY)), minute = mod(ms, DAY) / MIN;
         let n = 0;

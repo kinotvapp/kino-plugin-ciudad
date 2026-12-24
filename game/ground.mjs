@@ -3,6 +3,7 @@
 // renderer's soft pass (`soft` decals of kit/td-mesh.mjs).
 import { isVerticalStreet } from "./city-art.mjs";
 import { PROPS } from "./props.mjs";
+import { drain } from "./loading.mjs";
 
 // As in the tool: x, y, w, h in the block, whose corner is at (1536, 512) of the 2048x1024 picture.
 export const MARKS = {
@@ -74,7 +75,10 @@ const without = (from, to, gaps) => {
 
 /** idAt(c, r): of the ground, undefined off the map; builtAt(c, r): is there a building. objects: loadTiled's. stops: { c, r, dir } of the lane cells where cars
  *  wait at a light (dir: 0 up, 1 right, 2 down, 3 left). Returns the marks as decals. */
-export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = [] }) {
+export const groundScene = (input) => drain(groundSteps(input));
+// groundScene in steps, for the loading (loading.mjs).
+// Each loop is in a function of its own: V8 runs a generator's own loops several times slower.
+export function* groundSteps({ cols, rows, tile, idAt, builtAt, objects, stops = [] }) {
   const out = [], T = tile, key = (c, r) => r * cols + c, inside = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows;
   // What covers the ground's own surface, by cell: 1 what a road may have on it, 2 what a pavement may, 3 anything else, 0 nothing.
   const over = new Uint8Array(cols * rows), bays = new Uint8Array(cols * rows), KIND = { asphalt: 1, cobble: 1, sidewalk: 2, slab: 2, cement: 2, grass: 2 }, cover = (o, what, pad = 0) => {
@@ -83,6 +87,7 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
   const doors = new Map(); // "side,line" of a wall -> gaps along it; side: 0 the wall is above the ground before it, 1 to its right, 2 below, 3 to its left
   const gap = (side, line, at, half) => { const k = `${side},${line}`; (doors.get(k) ?? doors.set(k, []).get(k)).push([at - half, at + half]); };
   const before = new Uint8Array(cols * rows), garages = []; // before: the cells in front of the doors
+  (() => {
   for (const { type, x, y, w, h, properties: p = {}, polyline, exit } of objects) {
     if (type === "cover" || type === "patio") cover({ x, y, w, h }, p.surface);
     else if (["court", "station", "portal", "lake", "jetty", "bridge", "kiosk"].includes(type)) cover({ x, y, w, h }, type);
@@ -105,22 +110,30 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
       if (p.garage) { gap(side, line, x + w * 0.68, GARAGE); garages.push({ x: x + w * 0.68, r: side ? line - 1 : line, step: side ? -1 : 1 }); }
     }
   }
+  })();
+  yield;
   // The map is asked once a cell: its own answer is slow. way: the roads, and the parking bays laid beside them over the pavement; not a car park behind it.
   const ids = new Int8Array(cols * rows).fill(-1), walled = new Uint8Array(cols * rows), way = new Uint8Array(cols * rows), next = [];
+  (() => {
   for (let r = 0, k = 0; r < rows; r++) for (let c = 0; c < cols; c++, k++) {
     const g = idAt(c, r) ?? -1;
     ids[k] = g; walled[k] = builtAt(c, r) ? 1 : 0;
     if ((g === 0 || g === 3) && over[k] < 2) { way[k] = 1; if (g === 0) next.push(c, r); }
   }
+  })();
+  yield;
   const id = (c, r) => (inside(c, r) ? ids[key(c, r)] : undefined), built = (c, r) => inside(c, r) && walled[key(c, r)] === 1;
+  (() => {
   while (next.length) {
     const r = next.pop(), c = next.pop();
     for (const [dc, dr] of AXIS) { const k = key(c + dc, r + dr); if (inside(c + dc, r + dr) && !way[k] && bays[k] && !built(c + dc, r + dr)) { way[k] = 1; next.push(c + dc, r + dr); } }
   }
+  })();
   const road = (c, r) => inside(c, r) && way[key(c, r)] === 1;
   // What each cell is, all in one walk. bare: 0 road, 1 pavement, 2 grass, 5 plaza, -1 where nothing else may be laid. edges, a bit a side (0 above, 1 to the right,
   // 2 below, 3 to the left): there a pavement's kerb goes (and a crosswalk's side is not one), and 4 bits on the wall of a building.
   const paved = new Uint8Array(cols * rows), bare = new Int8Array(cols * rows).fill(-1), edges = new Uint8Array(cols * rows);
+  (() => {
   for (let r = 0, k = 0; r < rows; r++) for (let c = 0; c < cols; c++, k++) {
     if (walled[k]) continue;
     const g = ids[k], pave = (g === 1 || g === 5) && over[k] % 2 === 0;
@@ -135,6 +148,7 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
       if (open && walled[b]) edges[k] |= 16 << side;
     }
   }
+  })();
   const pavement = (c, r) => inside(c, r) && paved[key(c, r)] === 1, plain = (c, r) => (inside(c, r) ? bare[key(c, r)] : -1);
   // Each run of cells with this bit, along the side it means: the row (or the column), the first cell and the one past the last.
   const runs = (bit, flat, at) => {
@@ -159,7 +173,9 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
     out.push(m);
   };
 
+  yield;
   // The foot of the walls, where the ground is bare. Runs of cells whose wall is on the same side.
+  (() => {
   for (let side = 0; side < 4; side++) {
     const flat = side % 2 === 0;
     runs(16 << side, flat, (i, from, j) => {
@@ -174,17 +190,23 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
       }
     });
   }
+  })();
 
+  yield;
   // Tyres darken a lane before its light.
   const waits = new Set();
+  (() => {
   for (const { c, r, dir } of stops) {
     const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][dir], x = (c + 0.5) * T + dx * (T / 2 - 5), y = (r + 0.5) * T + dy * (T / 2 - 5);
     waits.add(key(c, r));
     const long = plain(c - dx, r - dy) === 0 ? LONG - 6 : T - 6;
     put(mark("tyres", x - dx * long / 2, y - dy * long / 2, long, 44 / PX * 1.15, { turn: [3, 0, 1, 2][dir], from: 1 - long / LONG }), 0);
   }
+  })();
 
+  yield;
   // One thing a cell at most, by chance.
+  (() => {
   for (let r = 0, k = 0; r < rows; r++) for (let c = 0; c < cols; c++, k++) {
     const g = bare[k], luck = g < 0 ? 1 : chance(c, r, 11);
     if (luck > (waits.has(k) ? 0.3 : 0.105)) continue;
@@ -202,15 +224,20 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
       else if (luck < 0.085) put(mark("crumbs", x, y, 32, 23, more), g);
     } else if (luck < 0.035) put(mark(`worn${n * 2 | 0}`, x, y, 34 * size, 24 * size, more), 2);
   }
+  })();
 
+  yield;
   // Kerbs. Runs of pavement with a road on one side, broken where a crosswalk or a garage's way out is; `side` of the pavement the road is on: 0 above,
   // 1 to the right, 2 below, 3 to the left.
   const drives = new Map(); // the line of a kerb -> gaps
+  (() => {
   for (const g of garages) for (let k = 0, r = g.r, c = Math.floor(g.x / T); k < 5 && inside(c, r); k++, r += g.step) if (road(c, r)) {
     const line = `${g.step > 0 ? 2 : 0},${g.step > 0 ? r : r + 1}`;
     (drives.get(line) ?? drives.set(line, []).get(line)).push([g.x - GARAGE, g.x + GARAGE]);
     break;
   }
+  })();
+  (() => {
   for (let side = 0; side < 4; side++) {
     const flat = side % 2 === 0, [dc, dr] = [[0, -1], [1, 0], [0, 1], [-1, 0]][side], cell = (i, j) => (flat ? [j, i] : [i, j]);
     // How the kerb ends at one end of a run, whose last cell is j: 1 it turns away round the pavement's corner, -1 it turns towards the road round the road's, 0 it just stops
@@ -240,22 +267,30 @@ export function groundScene({ cols, rows, tile, idAt, builtAt, objects, stops = 
       }
     });
   }
+  })();
 
+  yield;
   // Crosswalks: stripes two cells long, or one where the crossing is no deeper.
   const taken = new Set();
+  (() => {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) if (id(c, r) === 3 && !taken.has(key(c, r))) {
     const up = isVerticalStreet(id, c, r), c2 = up ? c : c + 1, r2 = up ? r + 1 : r, two = id(c2, r2) === 3 && isVerticalStreet(id, c2, r2) === up;
     if (two) taken.add(key(c2, r2));
     const long = two ? 2 * T : T, far = chance(c, r, 31) < 0.5 ? 2 : 0;
     out.push(mark("zebra", c * T + (up ? T : long) / 2, r * T + (up ? long : T) / 2, long, T, { turn: (up ? 1 : 0) + far, flip: chance(c, r, 32) < 0.5, to: long / LONG }));
   }
+  })();
 
   // Leaves about the foot of the trees.
+  (() => {
   for (const { type, x, y, properties: p } of objects) if ((type === "tree" || type === "tree-small") && p?.z === undefined && chance(x | 0, y | 0, 41) < 0.65) {
     const n = chance(x | 0, y | 0, 42), size = (type === "tree" ? 34 : 24) * (0.85 + 0.3 * n), m = mark(`leaves${n * 2 | 0}`, x + 5 * n, y + PROPS[type].h * 0.36, size, size, { turn: n * 40 & 3 });
     const c = Math.floor(x / T), r = Math.floor((m.y0 + m.y1) / 2 / T);
     if (plain(c, r) >= 1 && room(m, plain(c, r))) out.push(m);
   }
+  })();
+  (() => {
   for (let i = 0; i < out.length; i++) out[i].wear = out[i].mark !== "zebra";
+  })();
   return out;
 }

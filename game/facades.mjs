@@ -1,4 +1,5 @@
 // Which ground floor or window each cell of a wall shows (the atlas's `facade`, city-art.mjs). Pure.
+import { drain } from "./loading.mjs";
 const DIRS = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 const PAVED = new Set([1, 5]); // the ground ids of the pavement and the plaza: only there does a wall have doors
 const CITY = ["beige", "brick", "offices", "flats"]; // by the map's building style
@@ -68,7 +69,9 @@ export function woodenDoor(o, { tile, groundId, floorsAt }) {
 
 /** (c, r, side, floor) -> the uv of that floor of that side, or undefined where it is the building's plain wall. Its nameAt, of
  *  the same, -> { name, colour (of a house's) } of the picture there, or undefined. */
-export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, objects, atlas }) {
+export const facadeWalls = (input) => drain(facadeSteps(input));
+// facadeWalls in steps, for the loading (loading.mjs).
+export function* facadeSteps({ cols, rows, tile, groundId, floorsAt, buildingAt, objects, atlas }) {
   const houses = new Map(), doors = new Set(), shops = new Set(), entries = new Set(), backs = new Set(); // entries: the shops' own doors; backs: the houses' doors on this side
   for (const o of objects) {
     const { type, x, y, w, h, properties: p = {} } = o;
@@ -101,6 +104,8 @@ export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, 
   for (const [s, side] of [..."nsew"].entries()) {
     const [dx, dy] = DIRS[side], along = dy !== 0; // a north or south side runs along the columns
     for (let line = 0; line < (along ? rows : cols); line++) {
+      yield;
+      (() => { // a plain function: V8 runs a generator's own loops several times slower
       let run = [], first = null;
       const close = () => {
         if (!run.length) return;
@@ -126,6 +131,7 @@ export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, 
         run.push({ c, r });
       }
       close();
+      })();
     }
   }
   const wallAt = (c, r, side, floor) => found.get(key(c, r, side, floor));
