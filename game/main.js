@@ -87,7 +87,7 @@ import { createWays, lawnOf, stopsOf, waitsOf } from "./ways.mjs";
 import { createCard } from "./card.mjs";
 import { drawStars, starsKey } from "./stars-hud.mjs";
 import { PICTURE, billsPicture, createPurse } from "./purse.mjs";
-import { createTalking } from "./talking.mjs";
+import { createTalking, HELLO } from "./talking.mjs";
 import { KINO, createVoices } from "./voice.mjs";
 import { MOST as COMPANY_BUBBLES, PHRASES as GOSSIP, createCompany } from "./company.mjs";
 import { createFilms } from "./films.mjs";
@@ -301,7 +301,7 @@ const play = (() => {
     if ((q.x * view.scale + view.offsetX) / dpr() < 48 && (q.y * view.scale + view.offsetY) / dpr() < 48) { hud = !hud; uiDirty = true; q.claimed = true; }
   });
   // The fist button claims its finger before the joystick sees it.
-  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet, speaking: voices.talking,
+  const talking = createTalking({ pointers: P, city: () => city, kino: kinoState, health, memory, clock, films, image: assets.images.sheet, speaking: voices.talking, named: story.isCast,
     onSay: (text, id) => { if (id === "kino") kinoSays(text); else speak(text, id, AFTER_KINO, toneOf(id), placeNear); },
     onHush: (id) => { voices.hush(id); voices.hush(KINO.id); } });
   let lift = 0;
@@ -330,7 +330,7 @@ const play = (() => {
     return best;
   }
   const card = createCard({ pointers: P, visible: () => manager.current === "play" && !!city && !problem && !talking.on && !halted(), image: assets.images.sheet,
-    action: { label: t({ es: "Conversar", en: "Talk" }), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => story.talked(id, i) }) : null) }, onOpen: talking.call, personAt, lines: (id) => city.people.card(id) });
+    action: { label: t(HELLO), can: (id) => talking.can(id, isNeeded(id)), run: (id) => talking.start(id, isNeeded(id) ? createScript({ ...story.talkWith(id), onEnd: (i) => { story.talked(id, i); memory.note(id, "talked"); } }) : null) }, onOpen: (id) => talking.call(id, isNeeded(id)), personAt, lines: (id) => city.people.card(id, story.isCast(id)) });
   // The card follows its person; gone, under water or out of the view, it closes.
   function placeCard() {
     if (card.id === -1) return;
@@ -371,19 +371,22 @@ const play = (() => {
       ground: first, upper: (c, r) => UPPER_FLOOR * first(c, r) });
     const hang = frontSigns(atlas, { tile: TILE, floorH: FLOOR_H, inset, person });
     const stalls = createStalls(base);
+    // A cell is solid when its tile in any tile layer has the property solid (every building tile). Not the water tile (id 4): he can walk into the lake,
+    // and falls in (water.mjs).
+    const tileLayers = map.layers.filter((L) => L.type === "tilelayer"), pumps = pumpCells(map.objects, TILE);
+    const solidAt = (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; });
+    const parked = createParked(map.objects, VEHICLES, { solid: solidAt, road: (c, r) => { const id = map.tileAt("ground", c, r)?.id; return id === 0 || id === 3; } });
+    const taken = new Set(parked.lots.map((q) => q.id)); // those of the lots that are vehicles: no longer props
     // No water tanks on the roofs (owner); the two on the ground stay, people walk round them.
-    const houses = (objects) => houseScene(objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H, facade: hang, live: stalls.of, wooden: (o) => woodenDoor(o, { tile: TILE, groundId, floorsAt }) }), barrio = houses(base.filter((o) => o.type !== "sign" && !(o.type === "tank" && o.properties.z !== undefined))), stations = stationScene(base, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id });
-    // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not
-    // the water tile (id 4): he can walk into the lake, and falls in (water.mjs).
-    const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
-    const pumps = pumpCells(map.objects, TILE), parked = createParked(map.objects, VEHICLES);
-    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids.concat(parked.solids, stations.solids));
+    const houses = (objects) => houseScene(objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H, facade: hang, live: stalls.of, wooden: (o) => woodenDoor(o, { tile: TILE, groundId, floorsAt }) }), barrio = houses(base.filter((o) => o.type !== "sign" && !taken.has(o.id) && !(o.type === "tank" && o.properties.z !== undefined))), stations = stationScene(base, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id });
+    const grid = solidGrid(map.cols, map.rows, TILE, solidAt, barrio.solids.concat(parked.solids, stations.solids));
     const wet = solidGrid(map.cols, map.rows, TILE, () => false, barrio.water); // the lake's rects by cell, for people and pigeons
     const { cols, rows } = map;
     // The cells the parked cars stand on: three in a row at most.
-    const parkedOn = new Set(parked.solids.flatMap((b) => [0, 0.5, 1].map((k) => Math.floor((b.y + k * b.h) / TILE) * cols + Math.floor((b.x + k * b.w) / TILE))));
-    // The ground people walk on: the homes were settled on this same grid (tools/settle_people.mjs).
-    const walk = cityKinds(map, (c, r) => touchesSolid(grid, c, r) && !parkedOn.has(r * cols + c), (c, r) => coverOf(wet, c, r));
+    const parkedOn = new Set(parked.solids.slice(0, parked.solids.length - parked.lots.length).flatMap((b) => [0, 0.5, 1].map((k) => Math.floor((b.y + k * b.h) / TILE) * cols + Math.floor((b.x + k * b.w) / TILE))));
+    // The ground people walk on: the homes were settled on this same grid (tools/settle_people.mjs), with the cars of the lots as the props they were.
+    const lotBoxes = new Set(parked.lots.map((q) => q.box)), stood = withRects(grid, parked.lots.map((q) => q.was), (q) => lotBoxes.has(q));
+    const walk = cityKinds(map, (c, r) => touchesSolid(stood, c, r) && !parkedOn.has(r * cols + c), (c, r) => coverOf(wet, c, r));
     // Where each shop is entered now (entrances.mjs), and what is drawn with it: what did not change is the same object as in base.
     const entrances = entrancesOf(map, walk), shown = entrances.objects.map((o, i) => (o === map.objects[i] ? base[i] : capped([o], MOST_FLOORS)[0]));
     const shops = shopBoxes(shown, atlas, { tile: TILE, floorH: FLOOR_H, facade: hang, roofDepthAt: (x, y) => { const q = inset.rectAt(Math.floor(x / TILE), Math.floor(y / TILE)); return q ? roofDepth(q) : Infinity; } }), cinema = cinemaScene(shown, atlas, { tile: TILE, floorH: FLOOR_H });
@@ -421,7 +424,7 @@ const play = (() => {
     // The street names' posts last: they keep clear of whatever else would hide them.
     settlePosts({ objects: shown, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r),
       covers: coversOf({ cols: map.cols, rows: map.rows, floorH: FLOOR_H, floorsAt: floorsAt, boxes: shops.concat(barrio.boxes, stations.boxes, cinema.boxes), gables: barrio.gables, decals: barrio.decals.concat(stations.decals, cinema.decals), veils: barrio.veils }),
-      others: barrio.veils.concat(barrio.solids.map((q) => ({ x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h }))) });
+      others: barrio.veils.concat(barrio.solids.concat(parked.lots.map((q) => q.was)).map((q) => ({ x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h }))) });
     const signed = houses(shown.filter((o, i) => o.type === "sign" || i >= map.objects.length)); // and the slabs before a door on grass
     barrio.decals.push(...signed.decals); barrio.veils.push(...signed.veils); barrio.casts.push(...signed.casts);
     barrio.boxes.push(...backDoors(shown, atlas)); // the doors of the houses that turn their back

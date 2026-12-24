@@ -145,7 +145,10 @@ export function createCard({ pointers, visible = () => true, personAt, lines, on
     update(dt) {
       clock += dt;
       if (id !== -1 && ((openFor += dt) >= OPEN_MS || !visible())) close();
-      if (id !== -1 && action && action.can(id) !== able) { able = !able; cutAt = 0; dirty = true; }
+      if (id !== -1 && action && action.can(id) !== able) {
+        able = !able; cutAt = 0; dirty = true;
+        if (able) onOpen?.(id); // whoever was crossing stops as soon as they can be talked to
+      }
     },
     /** Where the person is on the screen: their centre and the top of their head; and Kino's centre. */
     place(viewX, viewY, headY, kinoX = kx, kinoY = ky) {

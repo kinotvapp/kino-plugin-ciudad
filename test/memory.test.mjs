@@ -387,9 +387,9 @@ test("at the limit of people a talk takes the place of nobody hurt, robbed, run 
   // With room, or among who only saw something, a talk is kept.
   const { m: free } = setup({ max: 3 });
   free.note(1, "hit"); free.note(2, "saw_fight"); free.note(3, "saw_fight"); free.note(4, "talked"); free.note(5, "talked");
-  assert.deepEqual([1, 2, 3, 4, 5].map((id) => free.of(id).length), [1, 0, 1, 0, 1]);
-  free.note(6, "bumped"); // who has only talked makes room for anything that happens
-  assert.deepEqual([1, 3, 5, 6].map((id) => free.of(id).length), [1, 1, 0, 1]);
+  assert.deepEqual([1, 2, 3, 4, 5].map((id) => free.of(id).length), [1, 0, 0, 1, 1]);
+  free.note(6, "bumped"); // who has only seen is gone: then who has only talked makes room
+  assert.deepEqual([1, 3, 5, 6].map((id) => free.of(id).length), [1, 0, 1, 1]);
 });
 
 test("over the 40 KB what was said goes first: a hundred talks lose neither victim nor widow", async () => {
@@ -476,7 +476,7 @@ test("a pending forget retries the read, at most once every 5 s, and writes only
 
 test("arrested and bribed: saved last, light", () => {
   const { m } = setup();
-  assert.deepEqual(EVENTS.slice(10), ["robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car", "took_bribe", "hospital"]);
+  assert.deepEqual(EVENTS.slice(10), ["robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car", "took_bribe", "hospital", "pried"]);
   m.note(1, "hit"); m.note(1, "arrested");
   assert.equal(m.feels(1), -1, "less angry than after the blow alone");
   m.note(2, "bribed");
@@ -492,7 +492,101 @@ test("took_bribe: the officer's own, saved last", () => {
 
 test("hospital: saved last, nobody did it, no feeling", () => {
   const { m } = setup();
-  assert.equal(EVENTS.at(-1), "hospital");
+  assert.equal(EVENTS[18], "hospital");
   m.note(1, "hospital", null, null);
   assert.deepEqual([m.of(1)[0].what, m.of(1)[0].by, m.feels(1)], ["hospital", null, 0]);
+});
+
+const days = (m, clock, id, n) => { for (let i = 0; i < n; i++) { m.note(id, "talked"); clock.t += DAY; } };
+
+test("a friend outlives 130 others", async () => {
+  const { m, clock, make } = setup({ max: 120 });
+  days(m, clock, 1, 6);
+  for (const [what, from] of [["bumped", 1000], ["hit", 2000]]) for (let id = from; id < from + 130; id++) { clock.t += 1000; m.note(id, what); }
+  const n = (memory) => memory.of(1).find((e) => e.what === "talked")?.n;
+  assert.equal(n(m), 6);
+  await m.save(true);
+  const again = make();
+  await again.load();
+  assert.equal(n(again), 6);
+});
+
+test("friends go after the trusted, and those after the rest", () => {
+  const { m, clock } = setup({ max: 3 });
+  const kept = () => [1, 2, 3, 4, 5].filter((id) => m.of(id).length);
+  days(m, clock, 1, 4); days(m, clock, 2, 2); m.note(3, "hit");
+  m.note(4, "neighbour_drowned", null, 9);
+  assert.deepEqual(kept(), [1, 2, 4], "the hurt before the trusted");
+  days(m, clock, 4, 2); // and no drowning is fresh any more
+  m.note(5, "hit");
+  assert.deepEqual(kept(), [1, 4, 5], "the oldest of the trusted, not the older friend");
+});
+
+test("of one person the talks stay", () => {
+  const { m, clock } = setup({ each: 8 });
+  m.note(1, "talked");
+  for (const what of ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "robbed", "apologised", "arrested", "car"]) { clock.t += 1000; m.note(1, what); }
+  assert.equal(m.of(1).length, 8);
+  assert.ok(m.of(1).some((e) => e.what === "talked"));
+  m.note(2, "talked");
+  for (let by = 0; by < 9; by++) m.note(2, "neighbour_drowned", null, by);
+  assert.ok(m.of(2).some((e) => e.what === "talked"), "among the drowned too");
+});
+
+test("a save from before", async () => {
+  const { m, disk } = setup();
+  disk.set("ciudad.memory", '{"v":1,"p":[[7,[[9,5760000,6,null]]]]}');
+  await m.load();
+  assert.deepEqual(m.of(7).map((e) => [e.what, e.n]), [["talked", 6]]);
+});
+
+test("pried: saved last, against him for two days, once a day", () => {
+  const { m, clock } = setup();
+  assert.equal(EVENTS.at(-1), "pried");
+  clock.t = 100 * DAY;
+  m.note(1, "pried", "el parque"); m.note(1, "pried", "el parque");
+  assert.deepEqual([m.of(1)[0].n, m.of(1)[0].where, m.feels(1)], [1, undefined, -1]);
+  clock.t += 1.9 * DAY;
+  assert.equal(m.feels(1), -1);
+  clock.t += 0.1 * DAY;
+  assert.equal(m.feels(1), 0);
+});
+
+test("a neighbour met yesterday goes after the passers-by", () => {
+  const { m, clock } = setup({ max: 3 });
+  m.note(1, "talked"); m.note(1, "saw_fight");
+  clock.t += DAY;
+  m.note(2, "saw_fight"); m.note(3, "saw_fight"); m.note(4, "saw_fight");
+  assert.deepEqual([1, 2, 3, 4].map((id) => m.of(id).length > 0), [true, false, true, true]);
+});
+
+test("a talk noted before the load on the day of the saved one does not count that day twice", async () => {
+  for (const [later, n] of [[0, 3], [DAY, 4]]) {
+    const { m, clock, make } = setup();
+    clock.t = 100 * DAY;
+    days(m, clock, 1, 3);
+    clock.t -= DAY; // the third day again
+    m.note(1, "hit");
+    await m.save(true);
+    clock.t += later + 5000;
+    const again = make();
+    again.note(1, "talked"); again.note(1, "hit");
+    await again.load();
+    assert.deepEqual(["talked", "hit"].map((what) => again.of(1).find((e) => e.what === what).n), [n, 2], `${later}`);
+  }
+});
+
+test("over the 40 KB a friend who is the oldest stays, and who has only seen goes before who has talked", async () => {
+  const { m, clock, make, writes } = setup();
+  const far = { es: "ñ".repeat(40), en: "ñ".repeat(40) };
+  days(m, clock, 1, 4);
+  m.note(2, "talked");
+  for (let id = 10; id < 120; id++) for (const what of ["saw_fight", "saw_run_over", "bumped"]) { clock.t += 1000; m.note(id, what, far); }
+  await m.save(true);
+  assert.ok(Buffer.byteLength(writes[0]) < 40 * 1024);
+  const again = make();
+  await again.load();
+  assert.equal(again.of(1)[0].n, 4);
+  assert.equal(again.of(2).length, 1);
+  assert.equal(again.of(10).length, 0, "the oldest who only saw");
 });

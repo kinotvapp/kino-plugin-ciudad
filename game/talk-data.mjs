@@ -9,6 +9,10 @@
 const UP = (c) => !c.low;
 // c.sameDay: what Kino did was today or a few hours ago. c.justLost: their partner has been gone for less than two days. c.answered: they have said something
 const LATER = (c) => !c.sameDay, TODAY = (c) => c.sameDay, SETTLED = (c) => !c.justLost, ANSWERED = (c) => c.answered, BACK = (c) => !c.s.at && !c.s.since;
+// Said of a partner who walks beside them, however little they know Kino: there they are to be seen
+const BESIDE = Object.assign((c) => c.doing.mate, { beside: true });
+// c.trust: how well they know Kino, 0 to 3; c.reserve: how soon they open up (trust.mjs)
+const NEW = (c) => c.trust < 2, CLOSER = (c) => c.trust >= 1, OPENLY = (c) => c.reserve === "open", SHUT = (c) => c.reserve === "reserved";
 
 // ---- How they begin
 // Of the first meeting, which the player hears most of all: `first` can be said by anybody, `kind` by who they are and at what hour, `doing` by what
@@ -152,9 +156,9 @@ export const OPEN = {
     ["{pet} [lo/te] vio primero. Yo venía pensando en otra cosa.", "{pet} saw you first. My mind was somewhere else.", (c) => c.doing.dog],
     ["Mira, {pet}: otro que salió a dar la vuelta. {hello}.", "Look, {pet}: somebody else out for a walk. {hello}.", (c) => c.doing.dog],
     ["{hello}. {pet} quiere saber si [usted/tú] también [tiene/tienes] perro.", "{hello}. {pet} would like to know whether you have a dog, too.", (c) => c.doing.dog],
-    ["{spouse}, mira: alguien que saluda. {hello}.", "{spouse}, look: somebody who says hello. {hello}.", (c) => c.doing.mate],
-    ["{spouse} y yo íbamos hablando, y [mire/mira] con quién nos encontramos. {hello}.", "{spouse} and I were just talking, and look who we've met. {hello}.", (c) => c.doing.mate],
-    ["¿Ves, {spouse}? Todavía queda gente que saluda. {hello}.", "See, {spouse}? There are still people who say hello. {hello}.", (c) => c.doing.mate],
+    ["{spouse}, mira: alguien que saluda. {hello}.", "{spouse}, look: somebody who says hello. {hello}.", BESIDE],
+    ["{spouse} y yo íbamos hablando, y [mire/mira] con quién nos encontramos. {hello}.", "{spouse} and I were just talking, and look who we've met. {hello}.", BESIDE],
+    ["¿Ves, {spouse}? Todavía queda gente que saluda. {hello}.", "See, {spouse}? There are still people who say hello. {hello}.", BESIDE],
     ["{hello}. Aquí, esperando para pasar la calle. ¿[Usted/Tú] también?", "{hello}. Just waiting to cross the street. You too?", (c) => c.doing.curb],
     ["Ojo al pasar la calle, que los carros no perdonan. {hello}.", "Mind how you cross the street, cars don't forgive. {hello}.", (c) => c.doing.curb],
     ["Mientras esperamos para pasar la calle: ¿[usted/tú] para dónde [va/vas]?", "While we wait to cross the street: where are you off to?", (c) => c.doing.curb],
@@ -306,6 +310,21 @@ export const OPEN = {
     ["{hello}. Hoy hablo pasito, ¿bueno?", "{hello}. I'm speaking softly today, all right?"],
     ["Hola, Kino. Si suspiro, no es por [usted/ti].", "Hello, Kino. If I sigh, it isn't because of you."],
     ["{hello}, Kino. [Cuénteme/Cuéntame] algo, que yo hoy no tengo ganas de pensar.", "{hello}, Kino. Tell me something, I don't feel like thinking today."],
+  ],
+  pried: [
+    ["Ah, el de las preguntas. {hello}.", "Oh, the one with the questions. {hello}."],
+    ["{hello}. Hoy, si [quiere/quieres], hablamos del clima.", "{hello}. Today, if you like, we can talk about the weather."],
+    ["Mm. {hello}, Kino. Pero hoy sin interrogatorio.", "Hm. {hello}, Kino. But no interrogation today."],
+    ["{hello}. Preguntas facilitas, por favor.", "{hello}. Easy questions, please."],
+    ["Kino. {hello}. Vamos despacio esta vez, ¿sí?", "Kino. {hello}. Let's go slowly this time, all right?"],
+    ["{hello}. ¿[Viene/Vienes] a conversar o a averiguar?", "{hello}. Have you come to chat or to find things out?"],
+  ],
+  private: [ // in mourning, to who is not close
+    ["{hello}. Perdón, no es un buen momento.", "{hello}. Sorry, it isn't a good moment."],
+    ["Hoy no tengo palabras. Gracias por saludar.", "I have no words today. Thanks for saying hello."],
+    ["{hello}... Otro día, ¿sí? Estos días no.", "{hello}... Another day, all right? Not these days."],
+    ["Gracias por parar. Pero quiero estar en silencio.", "Thanks for stopping. But I want to be quiet."],
+    ["{hello}. Ando pasando un mal rato. [Discúlpeme/Discúlpame].", "{hello}. I'm having a hard time. Forgive me."],
   ],
   mourning: [
     ["Hola, Kino. Estoy de luto. Hablemos bajito.", "Hello, Kino. I'm in mourning. Let's keep our voices down."],
@@ -511,7 +530,70 @@ export const DODGE = [
   ["¡Las cosas que se [le/te] ocurren! Eso no lo sé.", "The things you come up with! I don't know that."],
   ["Si [le/te] contesto eso, me toca inventar, y yo no invento.", "If I answered that I'd have to make it up, and I don't make things up."],
 ];
-export const ENOUGH = [["Kino, por hoy ya [le/te] conté la vida entera.", "Kino, I've told you my whole life for one day."], ["Ya [me preguntó/me preguntaste] de todo. Mañana hay más.", "You've asked me everything. There'll be more tomorrow."], ["[Déjeme/Déjame] algo para contar mañana, Kino.", "Leave me something to tell you tomorrow, Kino."]];
+export const ENOUGH = [["Kino, por hoy ya [le/te] conté la vida entera.", "Kino, I've told you my whole life for one day.", (c) => c.trust >= 2], ["Ya [me preguntó/me preguntaste] de todo. Mañana hay más.", "You've asked me everything. There'll be more tomorrow."], ["[Déjeme/Déjame] algo para contar mañana, Kino.", "Leave me something to tell you tomorrow, Kino."],
+  ["Por hoy ya está bien de preguntas, Kino.", "That's enough questions for today, Kino."]];
+
+// ---- What they do not tell yet, by what he asked about
+export const EVADE = {
+  heart: [
+    ["Uy, eso es largo de contar, y apenas nos estamos conociendo.", "Oh, that's a long story, and we've only just met.", NEW],
+    ["Eso me lo guardo, Kino. Por ahora.", "I'll keep that to myself, Kino. For now."],
+    ["Mm... [Pregúnteme/Pregúntame] algo más facilito.", "Hm... Ask me something easier."],
+    ["Cosas mías. Nada grave.", "Just my own things. Nothing serious."],
+    ["Casi [se lo/te lo] cuento. Casi. Otro día.", "I nearly told you. Nearly. Another day.", CLOSER],
+    ["¡Ja! Eso no se cuenta en el primer tinto.", "Ha! You don't tell that over the first coffee.", (c) => OPENLY(c) && NEW(c)],
+    ["Eso no lo cuento.", "I don't tell people that.", SHUT],
+  ],
+  kin: [
+    ["De mi familia hablo cuando hay más confianza.", "I talk about my family once I know people better."],
+    ["Todos bien por la casa, gracias. Y hasta ahí [le/te] cuento.", "Everybody's fine at home, thanks. And that's as far as I'll go.", (c) => c.married],
+    ["¿Y esa pregunta? Eso es de puertas para adentro.", "What kind of question is that? That stays behind closed doors."],
+    ["De eso hablamos otro día, ¿sí?", "We'll talk about that another day, all right?"],
+    ["¡Qué rápido [va/vas]! Primero hablemos del clima.", "You're going fast! Let's talk about the weather first.", OPENLY],
+    ["Eso es cosa mía.", "That's my business.", SHUT],
+  ],
+  home: [
+    ["Por aquí cerquita, por allá lejitos... Más o menos así.", "Nearby, far away... Something like that."],
+    ["Uno no anda dando la dirección por ahí, [usted/tú] me [entiende/entiendes].", "You don't go handing out your address, you understand."],
+    ["Vivo donde me coge la noche. No, mentiras. Pero no [le/te] digo.", "I live wherever night finds me. No, I'm joking. But I'm not telling."],
+    ["En un lugar con puerta y ventana. Con eso basta por hoy.", "In a place with a door and a window. That'll do for today."],
+    ["¡Uy, no! Después me [cae/caes] de visita sin avisar.", "Oh, no! Next you'll be turning up without warning.", OPENLY],
+    ["¿Y para qué [quiere/quieres] saber?", "And why do you want to know?", SHUT],
+  ],
+  money: [
+    ["De plata no se habla con cualquiera. Sin ofender.", "You don't talk about money with just anybody. No offence."],
+    ["La plata va y viene. Más va que viene. Y ya.", "Money comes and goes. Mostly it goes. That's all."],
+    ["¿Me [va/vas] a prestar? ¿No? Entonces otro tema.", "Are you going to lend me some? No? Then let's change the subject."],
+    ["Ahí, como todo el mundo.", "Oh, the same as everybody."],
+    ["¡Ja! Si [le/te] cuento, lloramos los dos.", "Ha! If I told you, we'd both cry.", OPENLY],
+    ["Eso no se pregunta.", "That's not something you ask.", SHUT],
+  ],
+  work: [
+    ["En mis cosas. Un poco de todo.", "This and that. A little of everything."],
+    ["Ahí, en la lucha, como todos.", "Getting by, like everybody."],
+    ["¿Y esta entrevista? A mí no me avisaron.", "Is this an interview? Nobody told me."],
+    ["Por lo visto, a contestar preguntas.", "Answering questions, by the look of it."],
+    ["¡[Adivine/Adivina]! Y si [acierta/aciertas], otro día [le/te] cuento.", "Guess! And if you're right, I'll tell you another day.", OPENLY],
+    ["Nada que [le/te] interese.", "Nothing that would interest you.", SHUT],
+  ],
+  small: [ // tastes, pets, neighbours, birthdays
+    ["Ah, eso después. Primero nos vamos conociendo.", "Oh, later. Let's get to know each other first."],
+    ["¡Cuánta pregunta! Vamos despacio.", "So many questions! Let's take it slowly."],
+    ["Eso [se lo/te lo] cuento cuando nos conozcamos mejor.", "I'll tell you when we know each other better."],
+    ["Eso todavía no, Kino.", "Not yet, Kino."],
+    ["¡Ja! [Gánese/Gánate] la respuesta: [vuelva/vuelve] otro día.", "Ha! Earn the answer: come back another day.", OPENLY],
+    ["[Usted pregunta/Tú preguntas] mucho, ¿no?", "You ask a lot, don't you?", SHUT],
+  ],
+};
+export const PRIED = [ // the second time: they go
+  ["Bueno, ya son muchas preguntas. Me voy.", "Right, that's a lot of questions. I'm off."],
+  ["No, Kino. Así no. Chao.", "No, Kino. Not like this. Bye."],
+  ["Yo a [usted/ti] casi no [lo/te] conozco. Hasta luego.", "I hardly know you. Goodbye.", (c) => c.trust < 1],
+  ["Eso ya es meterse mucho. Que [esté/estés] bien.", "Now you're prying. Take care."],
+  ["¿Otra vez con lo mismo? Mejor me voy.", "That again? I'd better go."],
+  ["Hay cosas que no se preguntan, Kino. Hablamos otro día.", "There are things you don't ask, Kino. We'll talk another day."],
+  ["Hasta aquí. Permiso.", "That's enough. Excuse me.", SHUT],
+];
 
 // ---- Goodbyes. Kino's, and theirs when he leaves (BYE) or when it is they who go (GO)
 export const KINO_BYE = [["Me voy. ¡[Cuídese/Cuídate]!", "I'm off. Take care!"], ["Bueno, sigo mi camino.", "Well, I'll be on my way."], ["¡Chao! Fue bonito hablar.", "Bye! It was nice talking."], ["¡Que [le/te] vaya bien!", "All the best!"], ["Se me hace tarde. ¡Chao!", "It's getting late. Bye!"], ["Nos vemos por ahí.", "See you around."],
@@ -531,7 +613,7 @@ export const BYE = {
     ["¡Nos pillamos, Kino!", "Catch you later, Kino!", (c) => c.age <= 32], ["Hasta la vista. Y [amárrese/amárrate] bien esos tenis.", "So long. And tie those trainers tight."], ["¡Chao! Con este cuento tengo para toda la semana.", "Bye! I'll be telling this one all week."],
     ["Que nunca [le/te] falte con quién hablar, Kino.", "May you never be short of somebody to talk to, Kino."], ["Listo, pues. Aquí estamos para conversar.", "Off you go, then. I'm always up for a chat."],
     ["¡A la orden, Kino! Cuando [quiera/quieras] {goods}, ya [sabe/sabes].", "Any time, Kino! When you fancy {goods}, you know where."], ["Chao, Kino. {pet} también se despide, a su manera.", "Bye, Kino. {pet} says goodbye too, in {pet:his|her} own way.", (c) => c.doing.dog],
-    ["Chao, Kino. {spouse} no va a hablar de otra cosa.", "Bye, Kino. {spouse} won't talk about anything else.", (c) => c.doing.mate]],
+    ["Chao, Kino. {spouse} no va a hablar de otra cosa.", "Bye, Kino. {spouse} won't talk about anything else.", BESIDE]],
   warm: [["¡Chao, Kino! Mañana a la misma hora y en la misma esquina.", "Bye, Kino! Same time tomorrow, same corner."], ["[Vuelva/Vuelve], ¿sí? Me [alegró/alegraste] el rato.", "Come back, all right? You cheered me up.", ANSWERED], ["¡Chao, Kino! Con gente así da gusto.", "Bye, Kino! You're good company."], ["¡Que [le/te] vaya bonito, Kino! Aquí [tiene/tienes] {un amigo|una amiga}.", "Go well, Kino! You have a friend here."]],
   sad: [["Gracias por quedar[se/te] un ratico.", "Thanks for staying a while.", ANSWERED], ["Chao, Kino. Hablar ayuda, aunque no parezca.", "Bye, Kino. Talking helps, even if it doesn't look like it.", ANSWERED], ["Bueno, Kino. Ya me pesa menos.", "All right, Kino. It weighs a little less now.", ANSWERED],
     ["Chao, Kino. Otro día, con más ánimo.", "Bye, Kino. Another day, in better spirits."], ["Bueno. [Pase/Pasa] otro día, si [quiere/quieres].", "All right. Come by another day, if you like."]],
@@ -665,7 +747,7 @@ export const TOPICS = {
   family: {
     group: "kin", about: ["de su familia", "{his|her} family"],
     ask: [["¿Y [su/tu] familia?", "And your family?"]],
-    lines: [["{Kin}.", "{Kin}."], ["Pues {kin}. La familia es así.", "Well, {kin}. That's family for you."], ["{Kin}. ¿[Usted tiene/Tú tienes] familia, o [viene/vienes] de fábrica?", "{Kin}. Have you got a family, or did you come from a factory?"], ["{Kin}. Uno no la escoge, pero yo repetiría.", "{Kin}. You don't choose them, but I'd pick mine again."]],
+    lines: [["{Kin}.", "{Kin}."], ["Pues {kin}. La familia es así.", "Well, {kin}. That's family for you."], ["{Kin}. ¿Y la [suya/tuya]?", "{Kin}. And yours?"], ["{Kin}. Uno no la escoge, pero yo repetiría.", "{Kin}. You don't choose them, but I'd pick mine again."]],
     more: [{ ask: [["Yo a mi familia la extraño.", "I miss my family."]], lines: [["Entonces [llámela/llámala] hoy. No [espere/esperes] a que sea domingo.", "Then call them today. Don't wait until Sunday."], ["Eso se quita con una visita y un almuerzo largo.", "That's cured with a visit and a long lunch."], ["Se entiende. Aquí por lo menos [tiene/tienes] vecinos.", "I understand. At least you've got neighbours here."]] }],
   },
   pet: {
@@ -733,7 +815,11 @@ export const TOPICS = {
   errand: {
     group: "now", about: ["de lo que estaba haciendo", "what {he|she} was doing"],
     ask: [["¿Qué [hace/haces] por acá?", "What are you up to?", (c) => c.doing.way !== true], ["¿Qué plan [tiene/tienes]?", "What are your plans?"], ["¿Para dónde [va/vas]?", "Where are you off to?", (c) => c.doing.way === true], ["¿En qué [anda/andas]?", "What are you doing?"]],
-    lines: [["{Stage}.", "{Stage}."], ["{Stage}. ¿Y [usted/tú]?", "{Stage}. And you?"], ["{Stage}. No es una película, pero es mi día.", "{Stage}. It's not a film, but it's my day."], ["Aquí, Kino. {Stage}.", "Oh, you know, Kino. {Stage}."]],
+    lines: [["{Stage}.", "{Stage}."], ["{Stage}. ¿Y [usted/tú]?", "{Stage}. And you?"], ["{Stage}. No es una película, pero es mi día.", "{Stage}. It's not a film, but it's my day."], ["Aquí, Kino. {Stage}.", "Oh, you know, Kino. {Stage}."],
+      ["Nada del otro mundo. {Stage}.", "Nothing special. {Stage}."],
+      ["{Stage}. [Usted anda/Tú andas] de paseo, me imagino.", "{Stage}. You're out for a walk, I suppose."],
+      ["{Stage}. Con calma, que correr no sirve.", "{Stage}. Nice and easy, hurrying never helped."],
+      ["Lo de siempre, Kino. {Stage}.", "The usual, Kino. {Stage}."]],
     more: [{ ask: [["¿Y hoy qué más [tiene/tienes]?", "What else have you got today?"]], lines: [["Más tarde voy {why}.", "Later on I'm going {why}."], ["Más tarde voy {why}, si no me pongo a conversar.", "Later on I'm going {why}, unless I get talking."], ["Ya fui {did}. Lo demás es ganancia.", "I've already managed {did}. The rest is a bonus."], ["Hoy ya salí de lo importante: fui {did}.", "I've done the important thing today: I managed {did}."], ["Nada más. Y eso también es un plan.", "Nothing else. And that's a plan too.", (c) => c.free], ["Lo que vaya saliendo. Los mejores días son así.", "Whatever comes up. The best days are like that.", (c) => c.free]] }],
   },
   visit: {
@@ -966,14 +1052,21 @@ export const TOPICS = {
     group: "work", about: ["de los precios", "prices"],
     ask: [["¿Todo está muy caro?", "Is everything very expensive?"], ["¿Dónde es más caro todo?", "Where is everything dearest?"]],
     lines: [["Un tinto en Chicó vale {dear} pesos; en San Cristóbal, {cheap}. Y el agua es la misma.", "A coffee in Chicó is {dear} pesos; in San Cristóbal, {cheap}. And it's the same water."],
-      ["El TransmiKino vale {trunk} pesos; la buseta, {fare}. Caminar sigue siendo gratis.", "The TransmiKino is {trunk} pesos; the bus, {fare}. Walking is still free."], ["En Chicó, {dear} pesos un tinto. ¿Será que viene con silla?", "In Chicó, {dear} pesos for a coffee. Maybe the chair comes with it."], ["Un almuerzo en Chapinero vale {dearLunch}; en el Centro, {cheapLunch}. Por eso la gente camina.", "Lunch in Chapinero is {dearLunch}; in the Centro, {cheapLunch}. That's why people walk."], ["En el norte la plata se acaba primero que el almuerzo. En el sur todavía rinde.", "In the north your money runs out before your lunch does. In the south it still goes a long way."]],
+      ["El TransmiKino vale {trunk} pesos; la buseta, {fare}. Caminar sigue siendo gratis.", "The TransmiKino is {trunk} pesos; the bus, {fare}. Walking is still free."], ["En Chicó, {dear} pesos un tinto. ¿Será que viene con silla?", "In Chicó, {dear} pesos for a coffee. Maybe the chair comes with it."], ["Un almuerzo en Chapinero vale {dearLunch}; en el Centro, {cheapLunch}. Por eso la gente camina.", "Lunch in Chapinero is {dearLunch}; in the Centro, {cheapLunch}. That's why people walk."], ["En el norte la plata se acaba primero que el almuerzo. En el sur todavía rinde.", "In the north your money runs out before your lunch does. In the south it still goes a long way."],
+      ["Depende de la cuadra. El mismo tinto: {cheap} en San Cristóbal y {dear} en Chicó.", "It depends on the street. The same coffee: {cheap} in San Cristóbal and {dear} in Chicó."],
+      ["Lo más caro, en Chicó. Lo más barato, en San Cristóbal. Y uno en la mitad, haciendo cuentas.", "Dearest in Chicó, cheapest in San Cristóbal. And you in the middle, doing sums."],
+      ["En Chicó hasta mirar la carta da susto. En el Centro se almuerza por {cheapLunch}.", "In Chicó even the menu gives you a fright. In the Centro you can have lunch for {cheapLunch}."],
+      ["Sube todo, menos yo. Y en Chicó más que en ninguna parte: un tinto ya va en {dear}.", "Everything goes up except me. In Chicó more than anywhere: a coffee is {dear} already."]],
     more: [{ ask: [["¿Y dónde rinde más?", "Where does it go furthest?"]], lines: [["En San Cristóbal y en Restrepo. Y donde lo conozcan a uno, mejor.", "In San Cristóbal and Restrepo. And best of all, where they know you."], ["En la plaza de mercado, al final: ya nadie quiere cargar nada de vuelta.", "At the market, late: by then nobody wants to carry anything back."], ["Donde pregunten por la familia antes de cobrar.", "Wherever they ask after your family before they charge you."]] }],
   },
 
   film: {
     group: "taste", about: ["de cine", "films"],
     ask: [["¿[Va/Vas] a ir a cine?", "Are you going to the cinema?"], ["¿Qué película [quiere/quieres] ver?", "What film do you want to see?"]],
-    lines: [["Quiero ver {film}, en el Cine Kino. No me [cuente/cuentes] el final.", "I want to see {film}, at Cine Kino. Don't tell me the ending."], ["{Film}. Voy por la película, pero también por las crispetas.", "{Film}. I'm going for the film, but also for the popcorn."], ["Me falta ver {film}. Cuando alguien habla de eso, me tapo los oídos.", "I still have to see {film}. When somebody talks about it I cover my ears."]],
+    lines: [["Quiero ver {film}, en el Cine Kino. No me [cuente/cuentes] el final.", "I want to see {film}, at Cine Kino. Don't tell me the ending."], ["{Film}. Voy por la película, pero también por las crispetas.", "{Film}. I'm going for the film, but also for the popcorn."], ["Me falta ver {film}. Cuando alguien habla de eso, me tapo los oídos.", "I still have to see {film}. When somebody talks about it I cover my ears."],
+      ["Le tengo el ojo puesto a {film}. A ver si esta semana.", "I've got my eye on {film}. Maybe this week."],
+      ["{Film}. Dicen que es buena, pero la gente dice tantas cosas.", "{Film}. They say it's good, but people say all sorts of things."],
+      ["Si me animo, {film}. Y si no, la cuento como si la hubiera visto.", "If I feel like it, {film}. If not, I'll talk about it as if I'd seen it."]],
     more: [
       { ask: [["¿Y con quién [va/vas]?", "Who are you going with?"]], lines: [["Con {spouse}. Yo lloro, y {spouse:él|ella} me pasa la servilleta.", "With {spouse}. I cry, and {spouse:he|she} hands me the napkin."], ["Con {spouse}, si nos ponemos de acuerdo en las crispetas.", "With {spouse}, if we can agree about the popcorn."], ["Con quien se deje invitar.", "With whoever says yes.", (c) => !c.married], ["Con nadie. Así las crispetas me duran.", "With nobody. That way the popcorn lasts.", (c) => !c.married]] },
       BIG_SCREEN,
@@ -984,13 +1077,20 @@ export const TOPICS = {
     group: "taste", about: ["de cine", "films"],
     ask: [["¿[Le/Te] gusta el cine?", "Do you like the cinema?"]],
     lines: [["Me gusta. La pantalla grande tiene su cosa.", "I do. There's something about a big screen.", (c) => !c.cinema], ["A mí me invitan a cine y ni pregunto qué dan.", "If somebody invites me to the cinema I don't even ask what's on.", (c) => !c.cinema], ["Lo que más me gusta es cuando apagan las luces y todo el mundo se calla.", "What I like best is when the lights go down and everybody hushes.", (c) => !c.cinema],
-      ["Trabajo en uno. O sea que [usted es/tú eres] de la competencia.", "I work in one. So you're the competition.", (c) => c.cinema], ["Trabajo en uno. La mejor película es la gente saliendo.", "I work in one. The best film is the people coming out.", (c) => c.cinema], ["Trabajo ahí. En la última fila siempre hay alguien roncando.", "I work there. There's always somebody snoring in the back row.", (c) => c.cinema]],
+      ["Trabajo en uno. O sea que [usted es/tú eres] de la competencia.", "I work in one. So you're the competition.", (c) => c.cinema], ["Trabajo en uno. La mejor película es la gente saliendo.", "I work in one. The best film is the people coming out.", (c) => c.cinema], ["Trabajo ahí. En la última fila siempre hay alguien roncando.", "I work there. There's always somebody snoring in the back row.", (c) => c.cinema],
+      ["Sí, pero me como las crispetas antes de que empiece.", "Yes, but I finish the popcorn before it starts.", (c) => !c.cinema],
+      ["Me gusta. Eso sí, adelante no, que salgo con el cuello torcido.", "I do. Just not the front row: I come out with a stiff neck.", (c) => !c.cinema],
+      ["Mucho. Dos horas sin que nadie me pregunte nada.", "Very much. Two hours without anybody asking me anything.", (c) => !c.cinema]],
     more: [BIG_SCREEN],
   },
   food: {
     group: "taste", tone: "up", about: ["de comida", "food"],
     ask: [["¿Cuál es [su/tu] comida favorita?", "What's your favourite food?"], ["¿Qué [le/te] gusta comer?", "What do you like to eat?"]],
-    lines: [["{Food}. No hay pena que le gane a eso.", "{Food}. No sorrow can beat that."], ["{Food}, sin pensarlo. Si me invitan, hasta me peino.", "{Food}, no question. If somebody invites me I even comb my hair."], ["¿Mi comida favorita? {Food}. [Usted/Tú] no [come/comes], ¿cierto? Qué pesar.", "My favourite? {Food}. You don't eat, do you? What a shame."], ["{Food}. Eso lo comería tres días seguidos, y ya lo he hecho.", "{Food}. I could eat that three days in a row, and I have."]],
+    lines: [["{Food}. No hay pena que le gane a eso.", "{Food}. No sorrow can beat that."], ["{Food}, sin pensarlo. Si me invitan, hasta me peino.", "{Food}, no question. If somebody invites me I even comb my hair."], ["¿Mi comida favorita? {Food}. ¿Y la [suya/tuya]?", "My favourite food? {Food}. And yours?"], ["{Food}. Eso lo comería tres días seguidos, y ya lo he hecho.", "{Food}. I could eat that three days in a row, and I have."],
+      ["{Food}. Con buena compañía sabe mejor.", "{Food}. It tastes better in good company."],
+      ["Fácil: {food}. Lo demás me lo como por educación.", "Easy: {food}. Everything else I eat to be polite."],
+      ["{Food}. Eso lo huelo a dos cuadras.", "{Food}. I can smell that two streets away."],
+      ["{Food}. Y que nadie me hable mientras como.", "{Food}. And nobody talk to me while I eat."]],
     more: [
       { ask: [["¿Y a qué sabe?", "What does it taste like?"]], lines: [["¿Cómo [le/te] explico? Sabe a domingo.", "How can I explain? It tastes like Sunday."], ["A la casa de uno, así uno esté lejos.", "Like home, even when you're far away."], ["Como cuando termina bien una película.", "Like when a film ends well."]] },
       { ask: [["¿Y quién cocina en [su/tu] casa?", "Who cooks at your home?"]], lines: [["Nos turnamos. Quien no cocina, lava.", "We take turns. Whoever doesn't cook does the dishes.", (c) => c.married], ["{spouse}, cuando quiere quedar bien. Yo, cuando hay afán.", "{spouse}, to impress. Me, when we're in a hurry."], ["{spouse} y yo. Uno cocina y el otro opina.", "{spouse} and I. One cooks and the other has opinions.", (c) => !c.bothWomen], ["Yo. Y el jurado también soy yo.", "I do. And I'm also the jury.", (c) => !c.married], ["Yo mism{o|a}. Por eso me alegro tanto cuando me invitan.", "I do. That's why I'm so happy when somebody invites me.", (c) => !c.married], ["Yo. Hay días en que gana el huevo, y no pasa nada.", "I do. Some days it's just eggs, and that's all right.", (c) => !c.married]] },
@@ -999,19 +1099,30 @@ export const TOPICS = {
   hunger: {
     group: "now", tone: "down", about: ["del hambre que tenía", "being hungry"],
     ask: [["¿Ya [comió/comiste]?", "Have you eaten?"], ["¿Qué es ese ruido?", "What's that noise?"]],
-    lines: [["Mi barriga ya habla sola. Hace rato no como.", "My stomach is talking to itself. It's been a while since I ate."], ["Llevo horas sin comer. Si contesto corto, no es [con usted/contigo]: es el hambre.", "I haven't eaten for hours. If I'm short with you, it's not you: it's the hunger."], ["Con el hambre que tengo me como hasta el recibo de la luz.", "I'm so hungry I could eat the electricity bill."]],
+    lines: [["Mi barriga ya habla sola. Hace rato no como.", "My stomach is talking to itself. It's been a while since I ate."], ["Llevo horas sin comer. Si contesto corto, no es [con usted/contigo]: es el hambre.", "I haven't eaten for hours. If I'm short with you, it's not you: it's the hunger."], ["Con el hambre que tengo me como hasta el recibo de la luz.", "I'm so hungry I could eat the electricity bill."],
+      ["Es el hambre, que ya tiene voz propia. Todavía no como.", "That's my hunger, it has its own voice by now. I haven't eaten yet."],
+      ["Todavía no como. Lo que suena es la barriga, reclamando.", "I haven't eaten yet. That noise is my stomach, complaining."]],
     more: [{ ask: [["¿Y qué [va/vas] a comer?", "And what will you have?"]], lines: [["Si hay justicia en el mundo, {food}.", "If there's justice in the world, {food}."], ["Lo primero que aparezca.", "The first thing I find."], ["Algo caliente. Con frío y con hambre nadie piensa bien.", "Something hot. Nobody thinks straight when they're cold and hungry."]] }],
   },
   animal: {
     group: "taste", about: ["de animales", "animals"],
     ask: [["¿Cuál es [su/tu] animal favorito?", "What's your favourite animal?"]],
-    lines: [["{Animals}. No me [pregunte/preguntes] por qué: {animals:los|las} veo y me río.", "{Animals}. Don't ask me why: I see them and I smile."], ["{Animals}. Tienen mejor genio que mucha gente.", "{Animals}. They're better tempered than a lot of people."], ["Me encantan {animals}. Una vez vi un documental y lloré.", "I love {animals}. I once saw a documentary about them and cried."]],
+    lines: [["{Animals}. No me [pregunte/preguntes] por qué: {animals:los|las} veo y me río.", "{Animals}. Don't ask me why: I see them and I smile."], ["{Animals}. Tienen mejor genio que mucha gente.", "{Animals}. They're better tempered than a lot of people."], ["Me encantan {animals}. Una vez vi un documental y lloré.", "I love {animals}. I once saw a documentary about them and cried."],
+      ["{Animals}. En otra vida fui {animals:uno|una}, seguro.", "{Animals}. I was one in another life, for sure."],
+      ["{Animals}. No piden plata prestada, y eso se agradece.", "{Animals}. They never ask to borrow money, and that's a blessing."],
+      ["{Animals}, desde siempre. Los otros que no se ofendan.", "{Animals}, always have been. No offence to the others."],
+      ["Fácil: {animals}. Me quedo mirándo{animals:los|las} y se me olvida todo.", "Easy: {animals}. I stand there watching them and forget everything."],
+      ["{Animals}. ¿Y el [suyo/tuyo]?", "{Animals}. And yours?"]],
     more: [{ ask: [["¿Y yo a qué animal me parezco?", "And what animal am I like?"]], lines: [["A un búho: todo el día con los ojos bien abiertos.", "An owl: your eyes are wide open all day."], ["A una hormiga: siempre de un lado para otro, y siempre saludando.", "An ant: always to and fro, and always saying hello."], ["A un cachorro. [Sigue/Sigues] a todo el mundo y [saluda/saludas].", "A puppy. You follow everybody and say hello."]] }],
   },
   colour: {
     group: "taste", about: ["de colores", "colours"],
     ask: [["¿Cuál es [su/tu] color favorito?", "What's your favourite colour?"]],
-    lines: [["{Colour}. Desde chiquit{o|a}, y no pienso cambiar.", "{Colour}. Ever since I was little, and I'm not changing."], ["{Colour}. Dicen que me queda bien, y yo no discuto.", "{Colour}. They say it suits me, and I don't argue."], ["{Colour}. ¿Y [usted/tú] siempre [anda/andas] de gris?", "{Colour}. And do you always wear grey?"]],
+    lines: [["{Colour}. Desde chiquit{o|a}, y no pienso cambiar.", "{Colour}. Ever since I was little, and I'm not changing."], ["{Colour}. Dicen que me queda bien, y yo no discuto.", "{Colour}. They say it suits me, and I don't argue."], ["{Colour}. ¿No se me nota?", "{Colour}. Can't you tell?"],
+      ["{Colour}. Si por mí fuera, pintaba la cuadra entera.", "{Colour}. If it were up to me, I'd paint the whole street."],
+      ["{Colour}. Me pone de buen genio, no sé por qué.", "{Colour}. It puts me in a good mood, I don't know why."],
+      ["Depende del día, pero casi siempre {colour}.", "It depends on the day, but nearly always {colour}."],
+      ["{Colour}. ¿Y el [suyo/tuyo]?", "{Colour}. And yours?"]],
     more: [{ ask: [["El mío es el blanco, como mis tenis.", "Mine is white, like my trainers."]], lines: [["[Le/Te] quedan de lujo. Pero ojo con el barro.", "They look great. But mind the mud."], ["Se ven desde la otra cuadra. Eso sirve para cruzar la calle.", "You can see them from the next block. That's useful for crossing the road."], ["Buen gusto. Con esos tenis uno corre aunque no tenga afán.", "Good taste. In trainers like that you'd run even without a hurry."]] }],
   },
   hobby: { // what they say of each one is in HOBBY_NOTES
@@ -1023,7 +1134,11 @@ export const TOPICS = {
   tv: {
     group: "taste", about: ["de televisión", "television"],
     ask: [["¿[Le/Te] gusta la televisión?", "Do you like television?"]],
-    lines: [["Me gusta. Pero siempre me quedo dormid{o|a} antes del final.", "I do. But I always fall asleep before the end."], ["Depende. Las novelas, sí. Las noticias, con un tinto al lado.", "It depends. Soap operas, yes. The news, with a coffee to hand."], ["La prendo para que haga ruido, y termino viéndola.", "I turn it on for the noise, and I end up watching it."], ["Me gusta más conversar. Y [mire/mira]: aquí estamos.", "I like talking better. And look: here we are."]],
+    lines: [["Me gusta. Pero siempre me quedo dormid{o|a} antes del final.", "I do. But I always fall asleep before the end."], ["Depende. Las novelas, sí. Las noticias, con un tinto al lado.", "It depends. Soap operas, yes. The news, with a coffee to hand."], ["La prendo para que haga ruido, y termino viéndola.", "I turn it on for the noise, and I end up watching it."], ["Me gusta más conversar. Y [mire/mira]: aquí estamos.", "I like talking better. And look: here we are."],
+      ["A ratos. Cuando empiezan los comerciales, aprovecho y hago tinto.", "Now and then. When the adverts start I go and make coffee."],
+      ["Sí, pero que nadie me cuente el final.", "Yes, but nobody tell me the ending."],
+      ["Más o menos. Me gusta más mirar por la ventana: ahí no repiten.", "So-so. I'd rather look out of the window: there are no repeats."],
+      ["Los partidos, sí. Lo demás me arrulla.", "The football, yes. The rest sends me to sleep."]],
     more: [
       { ask: [["¿No [le/te] parece raro hablar con un desconocido?", "Isn't it odd, talking to a stranger?"]], lines: [["Raro es quien no saluda. [Usted saluda/Tú saludas].", "What's odd is not saying hello. You do."], ["Al principio. Pero he hablado con gente más rara.", "At first. But I've talked to odder people."], ["Un poquito. Se me pasó cuando [se rio/te reíste].", "A little. I got over it when you laughed."]] },
       { ask: [["¿Qué programa [haría/harías]?", "What programme would you make?"]], lines: [["Uno de gente conversando en un andén. Este, casi.", "One about people chatting on a sidewalk. This one, nearly."], ["Uno sin propagandas. Soñar es gratis.", "One without commercials. Dreaming is free."], ["Uno donde el perro resuelve el crimen y nadie le da las gracias.", "One where the dog solves the crime and nobody thanks him."]] },
@@ -1052,13 +1167,21 @@ export const TOPICS = {
   time: {
     group: "now", about: ["de la hora", "the time"],
     ask: [["¿Qué hora es?", "What time is it?"], ["¿Hoy qué día es?", "What day is it today?"]],
-    lines: [["{Son}, y hoy es {date}. ¿[Usted no usa/Tú no usas] reloj?", "It's {son}, on {date}. Don't you wear a watch?"], ["Hoy es {date}. {Son}. Siempre es hora de un tinto.", "Today is {date}. It's {son}. It's always time for a coffee."], ["{Son}, {date}. Y yo que creía que era más temprano.", "It's {son}, {date}. And I thought it was earlier."]],
+    lines: [["{Son}, y hoy es {date}. ¿[Usted no usa/Tú no usas] reloj?", "It's {son}, on {date}. Don't you wear a watch?"], ["Hoy es {date}. {Son}. Siempre es hora de un tinto.", "Today is {date}. It's {son}. It's always time for a coffee."], ["{Son}, {date}. Y yo que creía que era más temprano.", "It's {son}, {date}. And I thought it was earlier."],
+      ["{Son}, si este reloj no miente. Y hoy es {date}.", "It's {son}, if this watch isn't lying. And today is {date}."],
+      ["[Déjeme/Déjame] ver... {Son}, y hoy es {date}.", "Let me see... It's {son}, and today is {date}."],
+      ["Hoy es {date}, y ya {son}. ¡Cómo corre el tiempo!", "Today is {date}, and it's {son} already. How time flies!"],
+      ["{Son}. Hoy es {date}, por si [anda/andas] en las nubes.", "It's {son}. Today is {date}, in case your head's in the clouds."]],
     more: [{ ask: [["¿Y qué tal el día?", "And how's the day going?"]], lines: [["{day}", "{day}"], ["Largo por la mañana y corto por la tarde. Como todos.", "Long in the morning and short in the afternoon. Like all of them."], ["Mejor desde que hay con quién conversar.", "Better now that there's somebody to talk to."]] }],
   },
   rain: {
     group: "now", about: ["de la lluvia", "the rain"],
     ask: [["¿Va a llover?", "Is it going to rain?"]],
-    lines: [["En Bogotá siempre va a llover. La pregunta es a qué hora.", "In Bogotá it's always going to rain. The question is when."], ["Si uno lleva sombrilla, no llueve. Eso es científico.", "If you carry an umbrella, it doesn't rain. That's science."], ["Si no se ven los cerros, ya está lloviendo. Si se ven, va a llover.", "If you can't see the hills, it's raining. If you can, it's going to."], ["[Dígamelo usted/Dímelo tú], que [anda/andas] todo el día en la calle.", "You tell me, you're out in the street all day."]],
+    lines: [["En Bogotá siempre va a llover. La pregunta es a qué hora.", "In Bogotá it's always going to rain. The question is when."], ["Si uno lleva sombrilla, no llueve. Eso es científico.", "If you carry an umbrella, it doesn't rain. That's science."], ["Si no se ven los cerros, ya está lloviendo. Si se ven, va a llover.", "If you can't see the hills, it's raining. If you can, it's going to."], ["[Dígamelo usted/Dímelo tú], que [anda/andas] todo el día en la calle.", "You tell me, you're out in the street all day."],
+      ["Si lavé la ropa, seguro que sí.", "If I've done the washing, it certainly will."],
+      ["Me duele la rodilla. Eso quiere decir que sí.", "My knee aches. That means yes."],
+      ["Ahorita no. En diez minutos, quién sabe.", "Not right now. In ten minutes, who knows."],
+      ["Puede ser. Aquí uno sale con sombrilla y con gafas de sol.", "Could be. Here you go out with an umbrella and sunglasses."]],
     more: [{ ask: [["¿Y si me mojo?", "What if I get wet?"]], lines: [["¡Ni se [le/te] ocurra! [Busque/Busca] un techo, que después viene la gripa.", "Don't you dare! Find a roof, or you'll catch a cold."], ["Debajo de un alero se hacen los mejores amigos de esta ciudad.", "The best friends in this city are made sheltering under a roof."], ["Aquí nadie se derrite. Pero [usted/tú] mejor no [ensaye/ensayes].", "Nobody melts here. But you'd better not try."]] }],
   },
 };
@@ -1127,6 +1250,11 @@ export const BARRIOS = {
   centro: [["Puro ruido y pura vida. Si uno se para quieto, le venden algo.", "All noise and all life. Stand still and somebody will sell you something."], ["Está la plaza, están los bancos, y media Colombia caminando.", "There's the plaza, there are the banks, and half of Colombia walking by."], ["Allá uno no se aburre: se pierde, que es distinto.", "You don't get bored there: you get lost, which is different."]],
   chapinero: [["Café, edificios y gente con audífonos.", "Coffee, tall buildings and people with headphones."], ["Hay tantos cafés que uno queda de verse «donde siempre», y nunca es el mismo.", "There are so many cafés that you agree to meet 'at the usual place', and it's never the same one."], ["Allá se conoce primero al perro y después al vecino.", "You get to know the dog first and the neighbour later."]],
   "": [["Es como todos: tiene su tienda, su perro y quien se entera de todo.", "It's like all of them: it has its shop, its dog and somebody who knows everything."], ["Tranquilo, menos cuando juega la selección.", "Quiet, except when the national team plays."], ["Uno sale por pan y vuelve con noticias.", "You go out for bread and come back with news."]],
+  any: [ // of whatever neighbourhood
+    ["Tiene sus huecos en la calle y su gente buena.", "It has its potholes and its good people."],
+    ["Le falta el mar. Lo demás lo tiene.", "All it's missing is the sea. It has everything else."],
+    ["Si [se pierde/te pierdes] por allá, [pregunte/pregunta] en la tienda: ahí saben todo.", "If you get lost there, ask at the shop: they know everything."],
+  ],
 };
 
 // ---- By the keys of HOBBIES (needs.mjs)
