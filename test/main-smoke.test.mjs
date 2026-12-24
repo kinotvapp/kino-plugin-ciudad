@@ -113,8 +113,11 @@ function somebody(skip, tries = 0) {
     if (open) return p;
   }
   if (tries < 8) { home(); step(300); return somebody(skip, tries + 1); }
-  // Whoever stays somewhere stands beside things: one of them is taken to open sidewalk near by.
-  const p = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q !== skip && !q.yard && q.move < 2 && !q.sink);
+  return intoTheOpen((q) => q !== skip) ?? assert.fail("nobody in the open");
+}
+// Whoever stays somewhere stands beside things: one of those who fit is taken to open sidewalk near by.
+function intoTheOpen(fits) {
+  const p = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => !q.yard && q.move < 2 && !q.sink && fits(q));
   for (let r = city.spawn.r - 12; p && r <= city.spawn.r + 12; r++) for (let c = city.spawn.c - 12; c <= city.spawn.c + 12; c++) {
     const was = [p.x, p.y];
     p.x = c * 32 + 16; p.y = r * 32 + 16;
@@ -123,7 +126,7 @@ function somebody(skip, tries = 0) {
     if (open) { p.move = 0; p.wait = 500; return p; }
     [p.x, p.y] = was;
   }
-  assert.fail("nobody in the open");
+  return null;
 }
 // Kino `dy` under or over them, both standing still; nobody else's blows or stares in the way.
 function faceOff(dx, dy, skip) {
@@ -386,23 +389,20 @@ function signsDrawn() {
 const over = (signs, p) => signs.some((s) => Math.abs(s.x - p.x) < 0.5 && s.y < p.y && p.y - s.y < 40); // not that of somebody further up
 // Somebody who stays to fight, or one who runs, standing by Kino.
 function meet(fights, tries = 0) {
+  const fits = (p) => (limitOf(p.id, 1) !== 100) === fights && city.fight.foe !== p, beside = (p) => { citizens.hold(p); put(p.x - 17, p.y); step(2); return p; };
   step(150);
   city.fight.reset();
   about();
   for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i);
-    if ((limitOf(p.id, 1) !== 100) !== fights || city.fight.foe === p) continue;
+    if (!fits(p)) continue;
     const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
     let open = p.sink === 0 && p.move < 2 && byThemselves(p);
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
-    if (!open) continue;
-    citizens.hold(p);
-    put(p.x - 17, p.y);
-    step(2);
-    return p;
+    if (open) return beside(p);
   }
   if (tries < 8) { home(); step(300); return meet(fights, tries + 1); }
-  assert.fail("nobody to meet");
+  return beside(intoTheOpen(fits) ?? assert.fail("nobody to meet"));
 }
 
 test("the register reaches the streets, and the walk asks how they feel", () => {
