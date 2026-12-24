@@ -3,6 +3,7 @@
 import { createKeys, firstKind, keyName, kindOf, layoutOf, pageXY } from "./device.mjs";
 import { setRound, R } from "./fight-hud.mjs";
 import { t } from "./kit/text.mjs";
+import { createWebAI } from "./web-ai.mjs";
 
 export const UPRIGHT = "(orientation: portrait) and (pointer: coarse)"; // as in index.html
 const HINT_MS = 8000;
@@ -21,6 +22,7 @@ export function createBrowser(win) {
     app: { exit() {}, onPause() {}, onResume() {}, ready() {} },
     input: { on(cb) { win.addEventListener("click", (e) => cb({ type: "tap", x: e.clientX, y: e.clientY })); } },
     storage: { get: async (k) => win.localStorage.getItem(k), set: async (k, v) => win.localStorage.setItem(k, v) },
+    plugins: createWebAI({ fetch: win.fetch?.bind(win) }),
   };
   const ui = { device: device(fits) }, size = { w: 640, h: 360 }, sizes = { landscape: size, portrait: size, mode: "fill" };
 
