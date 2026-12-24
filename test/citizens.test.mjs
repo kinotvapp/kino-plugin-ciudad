@@ -1872,3 +1872,26 @@ test("no two in the streets are dressed alike, as people come and go", () => {
   }
   assert.ok(asked > first * 3 && changed, `people came and went, and some had to change: ${asked} came, ${changed} changed`);
 });
+
+test("fetched: who is out stays out while waited for, is lifted lying, moved, and dropped out cold again", () => {
+  const { c, p, area, tick } = promenade(Array(12).fill("w".repeat(24)), { max: 1 });
+  put(c, p, 400, 200);
+  assert.equal(c.lift(p, "crew"), false, "not out");
+  c.knockOut(p);
+  for (let t = 0; t < OUT_MS + 5000; t += 100) { tick(100); c.await(p); assert.ok(p.out >= 5000); }
+  assert.deepEqual([p.pose, c.held(p)], [POSE.DOWN, true]);
+  assert.deepEqual([c.lift(p, "crew"), p.pose, p.out, p.energy, p.by, c.lifted(p)], [true, POSE.DOWN, 0, 0, "crew", true]);
+  tick(OUT_MS * 2);
+  assert.deepEqual([p.pose, c.held(p), c.lifted(p)], [POSE.DOWN, true, true], "gets up by themselves");
+  assert.equal(c.move(p, 20, 0), true);
+  c.drop(p);
+  assert.ok(p.out > 0 && p.by === "out" && !c.lifted(p));
+  tick(OUT_MS + 2000);
+  assert.deepEqual([c.held(p), p.pose], [false, POSE.NONE]);
+  // Left behind while carried: out, where they were, not up and healthy.
+  c.knockOut(p); c.lift(p, "crew");
+  const { id } = p;
+  c.update(16, FAR, AWAY, NONE);
+  assert.equal(c.count, 0);
+  assert.equal(c.back(id)?.pose, POSE.DOWN);
+});

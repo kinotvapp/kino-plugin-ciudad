@@ -107,7 +107,7 @@ export function createLights(objects, PROPS) {
   // A red one at the back, a cone ahead that starts on the bonnet, and the beacon of the police.
   const car = (c, i, hour, ms) => {
     const v = c.vehicle, half = v.length / 2, moto = v.kind === "moto";
-    if (v.id === "police") { const f = Math.floor(ms / BEACON_MS) % 2 ? RED : BLUE; offer(c.x, c.y, 0, 170, 170, f[0], f[1], f[2]); }
+    if (v.beacon) { const f = Math.floor(ms / BEACON_MS) % 2 ? RED : BLUE; offer(c.x, c.y, 0, 170, 170, f[0], f[1], f[2]); }
     if (!headsOn(hour, i)) return;
     const long = moto ? 170 : 240, ahead = half - 7 + long / 2;
     offer(c.x + c.hx * ahead, c.y + c.hy * ahead, 0, moto ? 100 : 170, long, HEAD[0], HEAD[1], HEAD[2], c.angle, 2);

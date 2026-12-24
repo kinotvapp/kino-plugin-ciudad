@@ -14,7 +14,7 @@ export function createPurse({ people, citizens, fight, kino, clock, untouchable 
   const down = new Map(); // id of the unconscious -> { at they went down, lifted: the finger has been up since }
   const since = (at) => Math.abs(clock.ms - at);
 
-  const out = (p) => p.pose === POSE.DOWN && p.energy === 0 && p.sink === 0;
+  const out = (p) => p.pose === POSE.DOWN && p.energy === 0 && p.sink === 0 && p.out > 0; // not whoever is being carried
 
   // The nearest within reach to take something from, or null. Never while a foe stands or a blow is under way: then
   // the button hits.

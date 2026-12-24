@@ -476,7 +476,7 @@ test("a pending forget retries the read, at most once every 5 s, and writes only
 
 test("arrested and bribed: saved last, light", () => {
   const { m } = setup();
-  assert.deepEqual(EVENTS.slice(10), ["robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car", "took_bribe"]);
+  assert.deepEqual(EVENTS.slice(10), ["robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car", "took_bribe", "hospital"]);
   m.note(1, "hit"); m.note(1, "arrested");
   assert.equal(m.feels(1), -1, "less angry than after the blow alone");
   m.note(2, "bribed");
@@ -485,7 +485,14 @@ test("arrested and bribed: saved last, light", () => {
 
 test("took_bribe: the officer's own, saved last", () => {
   const { m } = setup();
-  assert.equal(EVENTS.at(-1), "took_bribe");
+  assert.equal(EVENTS[17], "took_bribe");
   m.note(1, "took_bribe");
   assert.equal(m.of(1)[0].what, "took_bribe");
+});
+
+test("hospital: saved last, nobody did it, no feeling", () => {
+  const { m } = setup();
+  assert.equal(EVENTS.at(-1), "hospital");
+  m.note(1, "hospital", null, null);
+  assert.deepEqual([m.of(1)[0].what, m.of(1)[0].by, m.feels(1)], ["hospital", null, 0]);
 });

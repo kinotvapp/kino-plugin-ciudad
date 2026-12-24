@@ -2,6 +2,7 @@
 // station, and the angry one they take away. Officers are citizens: taken only when there is work, held under a name, moved here
 // and given back, as fight.mjs and brawls.mjs do. Times in ms of play, distances in units.
 import { KIND, POSE, hash, walked } from "./citizens.mjs";
+import { threat } from "./hit.mjs";
 import { dirIndex } from "./walker.mjs";
 
 export const RUN_SPEED = 120; // Kino's, as main.js gives it to walker.mjs
@@ -87,18 +88,6 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   }
   const costAt = (c, r) => c >= c0 && r >= r0 && c < c0 + WIDE && r < r0 + WIDE ? cost[(r - r0) * WIDE + c - c0] : FAR;
 
-  // Is a moving car on that cell, or about to be?
-  function threat(c, r, cars) {
-    const x = (c + 0.5) * tile, y = (r + 0.5) * tile;
-    for (let i = 0; i < cars.length; i++) {
-      const car = cars[i];
-      if (!car.placed || car.speed <= 5) continue;
-      const along = (x - car.x) * car.hx + (y - car.y) * car.hy, side = Math.abs((y - car.y) * car.hx - (x - car.x) * car.hy), half = car.vehicle.length / 2 + tile / 2;
-      if (side < tile * 0.75 && along > -half && along < half + car.speed) return true;
-    }
-    return false;
-  }
-
   // Moves them up to `len` towards (x, y); how far they came.
   function step(p, x, y, len) {
     const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy), by = Math.min(len, d), from = { x: p.x, y: p.y };
@@ -121,7 +110,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
         if (v < best && (!(n & 1) || (kindOf(c + dc, r) === KIND.WALK && kindOf(c, r + dr) === KIND.WALK))) { best = v; to = n; } // no corner of the street cut
       }
       const c2 = to < 0 ? c : c + STEPS[to][0], r2 = to < 0 ? r : r + STEPS[to][1];
-      if (to >= 0 && kindOf(c2, r2) !== KIND.WALK && threat(c2, r2, cars)) break;
+      if (to >= 0 && kindOf(c2, r2) !== KIND.WALK && threat(cars, (c2 + 0.5) * tile, (r2 + 0.5) * tile, null, tile)) break;
       let x = to < 0 ? target.x : (c2 + 0.5) * tile, y = to < 0 ? target.y : (r2 + 0.5) * tile;
       const hx = to < 0 ? x - p.x : STEPS[to][0], hy = to < 0 ? y - p.y : STEPS[to][1], h = Math.hypot(hx, hy) || 1;
       x -= hy / h * side; y += hx / h * side;

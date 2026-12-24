@@ -55,7 +55,7 @@ test("a wide main block with no tower takes a 112 sign; a police post a small on
   assert.ok(size(post)[0] <= 40);
 });
 
-test("hospital: white walls, red cross sign, helipad with its mark at its own height", () => {
+test("hospital: white walls, blue cross sign, helipad with its mark at its own height", () => {
   const s = scene(obj("hospital", "H", "main", 81, 111, 8, 4, 4), obj("hospital", "H", "helipad", 89, 111, 4, 4, 2));
   assert.equal(s.cells.get("81,111").wall, atlas.civic.wallWhite);
   const pad = s.decals.find((d) => d.uv === atlas.civic.helipad);

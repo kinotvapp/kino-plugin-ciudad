@@ -3,6 +3,7 @@
 // buffer with a level the play scene sets every frame. No media element: on Android, Chromium's media focus for an
 // <audio> takes Kino's game audio focus away for good (see docs/2026-12-22-sound-design.md, Ruling).
 import { sound } from "./kit/engine.mjs";
+import { createSiren } from "./siren.mjs";
 
 export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~2.5 MB in memory
 const FILES = ["passby-car", "passby-bus", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience"];
@@ -24,7 +25,7 @@ const newContext = () => {
 
 // Same shape as createSfx, silent: a device without Web Audio still plays the game.
 const silent = () => {
-  const api = { buffers: {}, muted: false, voices: 0, unlock() {}, diagState: () => ({ ctx: "none", sr: 0, bank: "ok", buffers: 0, voices: 0, started: 0, amb: "none", muted: false }), play() {}, playSamples: () => null, stopAll() {}, engine() {}, ambience() {}, ambienceLevel() {}, setMuted(v) { api.muted = !!v; return Promise.resolve(); } };
+  const api = { buffers: {}, muted: false, voices: 0, unlock() {}, diagState: () => ({ ctx: "none", sr: 0, bank: "ok", buffers: 0, voices: 0, started: 0, amb: "none", muted: false }), play() {}, playSamples: () => null, stopAll() {}, engine() {}, siren: createSiren(null), ambience() {}, ambienceLevel() {}, setMuted(v) { api.muted = !!v; return Promise.resolve(); } };
   api.ready = Promise.resolve(api);
   return api;
 };
@@ -123,6 +124,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
     diag.started++;
     return v;
   };
+  const siren = createSiren(ac, bank.sfx || ac.destination, () => bank.muted || focusLost);
   const api = {
     bank, buffers: bank.buffers,
     get muted() { return bank.muted; },
@@ -165,8 +167,10 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
       motor.a.frequency.setTargetAtTime(e.hz, t, 0.05); motor.b.frequency.setTargetAtTime(e.hz * 1.013, t, 0.05);
       motor.f.frequency.setTargetAtTime(e.cut, t, 0.05); motor.g.gain.setTargetAtTime(e.gain, t, 0.05);
     },
+    /** Sirens by id (see siren.mjs), on the effects bus. */
+    siren,
     /** Stops every effect still playing (leaving the play scene). */
-    stopAll() { motorOff(); for (const v of voices.splice(0)) try { v.src.stop(); } catch { /* already ended */ } },
+    stopAll() { motorOff(); siren.stopAll(); for (const v of voices.splice(0)) try { v.src.stop(); } catch { /* already ended */ } },
     /** Starts (true) or fades out (false) the city ambience; it starts once its buffer is decoded. */
     ambience(on) { wantAmb = on; if (on) ambOn(); else ambOff(true); },
     /** Ambience level 0..1 (cars near): written to its gain only when it moves by more than 0.01. */

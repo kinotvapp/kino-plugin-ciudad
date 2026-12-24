@@ -19,8 +19,9 @@ export function createDrivers({ cars, ids, who, free, seed = 1 }) {
     for (let k = list.length; k > 0; k--) { const id = list.shift(); list.push(id); if (ready(id)) return id; }
     return -1;
   }
-  // the patrol car is for police.mjs
-  const waits = (i) => cars[i].placed && seats[i].id < 0 && cars[i].vehicle.id !== "police";
+  // the patrol car is for police.mjs, and a reserved one brings its own crew (ambulance.mjs): nobody gets out of them to fight
+  const crewed = (car) => car.reserved || car.vehicle.id === "police";
+  const waits = (i) => cars[i].placed && seats[i].id < 0 && !crewed(cars[i]);
 
   return {
     /** Once a frame. */
@@ -45,7 +46,7 @@ export function createDrivers({ cars, ids, who, free, seed = 1 }) {
     /** The id of who drives the car, the same while it is about, or -1: nobody who gets out. */
     of(car) {
       const s = seats[cars.indexOf(car)];
-      if (!s || car.vehicle.id === "police") return -1;
+      if (!s || crewed(car)) return -1;
       if (s.id < 0 || !free(s.id)) s.id = next(spares);
       return s.id;
     },

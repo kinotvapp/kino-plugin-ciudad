@@ -9,7 +9,7 @@ const row = (table, i) => [...table.slice(i * 16, i * 16 + 16)];
 test("the original rows stay, and the whole table fits the renderer's 256", () => {
   assert.equal(VARIANTS, 4);
   assert.deepEqual([...COLOURS.slice(0, DYES.length)], [...DYES]);
-  assert.equal(COLOURS.length, DYES.length + LOOKS.length * 3 * 16);
+  assert.ok(COLOURS.length >= DYES.length + LOOKS.length * 3 * 16); // the crews' rows go behind (crews.test.mjs)
   assert.ok(COLOURS.length / 16 <= 256);
   const rows = all.flatMap((look) => variants.map((v) => dyeOf(look, v)));
   assert.equal(new Set(rows).size, rows.length, "a row each");

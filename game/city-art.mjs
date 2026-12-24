@@ -352,7 +352,7 @@ const STAR = [...Array(10)].map((_, i) => { const a = (i * Math.PI) / 5, d = i %
 const cross = (c) => (r) => { r(c, 45, 19, 30, 82); r(c, 19, 45, 82, 30); };
 const CIVIC_SIGNS = {
   police: sign(W, "#0f5c2e", (r) => poly(r, W, STAR)),
-  hospital: sign("#d32024", W, cross("#d32024")),
+  hospital: sign("#1454aa", W, cross("#1454aa")), // blue: the red cross is an emblem protected by law
   health: sign("#238636", W, cross("#238636")),
   school: sign(W, "#1e56a8", (r, bg) => { // open book
     poly(r, W, [[14, 30], [58, 42], [58, 96], [14, 84]]); poly(r, W, [[106, 30], [62, 42], [62, 96], [106, 84]]);
