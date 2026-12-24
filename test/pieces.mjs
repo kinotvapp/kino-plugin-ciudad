@@ -18,9 +18,9 @@ function cut(city, [dx, dy], top = 0) { // top: the piece's first row that is it
 // The city before Fontibón, which came last of all (tools/fontibon.mjs).
 export function beforeFontibon(city) {
   const { cells, built, gone, fresh, cut } = city.fontibon, was = { ground: cells, buildings: built };
-  const layers = city.tmj.layers.filter((l) => l.name !== "fontibon").map((l) => (l.objects ? { ...l, objects: l.objects.filter((o) => !fresh.has(o)).map((o) => (o.id === cut.id && l.name === "props" ? { ...o, height: cut.was } : o)) } : { ...l, data: l.data.map((v, i) => was[l.name].get(i) ?? v) }));
+  const layers = city.tmj.layers.filter((l) => l.name !== "fontibon" && l.name !== "lamps").map((l) => (l.objects ? { ...l, objects: l.objects.filter((o) => !fresh.has(o)).map((o) => (o.id === cut.id && l.name === "props" ? { ...o, height: cut.was } : o)) } : { ...l, data: l.data.map((v, i) => was[l.name].get(i) ?? v) }));
   for (const [i, o] of gone) layers.find((l) => l.name === "props").objects.splice(i, 0, o);
-  return { ...city, tmj: { ...city.tmj, layers, nextlayerid: city.tmj.nextlayerid - 1, nextobjectid: Math.min(...[...fresh].map((o) => o.id)) } };
+  return { ...city, tmj: { ...city.tmj, layers, nextlayerid: city.tmj.nextlayerid - 2, nextobjectid: Math.min(...[...fresh].map((o) => o.id)) } };
 }
 // The city before San Cristóbal's crosswalks, feeder stops and park, which came last (tools/sancris.mjs, tools/park.mjs).
 export function dayBefore(whole) {

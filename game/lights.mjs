@@ -94,6 +94,7 @@ export function createLights(objects, PROPS, zoneAt) {
       }
     } else if (type === "church" || type === "congress" || type === "museum" || type === "city-hall") { if (p.part === "main") front(id, x, y, w, h, p.front, UPLIGHT); }
     else if (type === "hospital" || type === "police" || type === "police-post" || type === "health-post") { if (p.part === "main") front(id, x, y, w, h, p.front, COOL); }
+    else if (type === "statue-base") add(id, x + w / 2, y + h / 2, 8, 240, 240, UPLIGHT, 1);
     else if (type === "fountain" || type === "fountain-stone") add(id, x, y, 8, 110, 110, COOL, 0.9);
     else if (type === "pool") add(id, x, y, 2, 90, 90, POOL, 0.9, 23);
     else if (type === "stop" && p.kind !== "transmikino") add(id, x, y, 24, 130, 130, COOL, 0.8); // a trunk stop is in its station's light

@@ -40,7 +40,7 @@ for (const seed of [7, 8]) {
     assert.ok(n("chapinero") > 40 && n("centro") > 70 && n("restrepo") > 80 && n("sancristobal") > 45 && n("chico") > 110);
     for (const q of lamps) assert.equal(q.type === "streetlantern", zone(q.c, q.r) === "candelaria", q.at);
     assert.ok(n("candelaria") >= 10);
-    if (seed === 7) assert.equal(lamps.filter((q) => OUT(q) && q.layer !== "fontibon").length, 453); // two made room for Carrera 23
+    if (seed === 7) assert.equal(lamps.filter((q) => OUT(q) && !["fontibon", "lamps"].includes(q.layer)).length, 453); // two made room for Carrera 23
     for (const v of [0, 1]) assert.ok(lamps.filter((q) => q.properties.variant === v).length > lamps.length / 4);
   });
 
@@ -70,7 +70,7 @@ for (const seed of [7, 8]) {
       assert.ok([1, 5].includes(ground(q.c, q.r)) && kinds[q.r * W + q.c] === KIND.WALK, q.at);
       assert.ok(!AROUND.some(([x, y]) => ground(q.c + x, q.r + y) === 3), `${q.at} by a crosswalk`);
       assert.ok(q.roads.length < 2, `${q.at} on a corner`);
-      if (!q.roads.length) assert.ok(["sancristobal", "candelaria", "fontibon"].includes(zone(q.c, q.r)), `${q.at} away from the road`);
+      if (!q.roads.length && q.layer !== "lamps") assert.ok(["sancristobal", "candelaria", "fontibon"].includes(zone(q.c, q.r)), `${q.at} away from the road`); // "lamps": the dark corners, wherever they are
       for (const [c, r] of cellsOf(art(q))) assert.ok(!built(c, r) && ground(c, r) !== 3, `${q.at} over ${c},${r}`);
     }
   });

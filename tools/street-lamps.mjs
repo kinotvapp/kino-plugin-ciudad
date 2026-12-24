@@ -1,6 +1,7 @@
 // Lamps along the kerbs of every street, so that by night the next pool of light is always in sight: the last pass, over the
 // finished map, and it only adds. They are walked past (no solid), so nobody's way changes. Own random stream.
 import { KIND } from "../game/citizens.mjs";
+import { createLights } from "../game/lights.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { walkKindsOf } from "./settle_people.mjs";
 import { cellsOf, grow, indexed, loaded, obstacles } from "./stalls.mjs";
@@ -17,8 +18,9 @@ const AWNING = 10;
 const STOOD = [[212, 54.9375], [288, 52.9375], [253, 55.9375], [272, 55.9375], [220, 54.9375]].map(([c, r]) => ({ c, r })); // La Candelaria's lanterns by the city's top street before it was redrawn: that street's lamps still keep their distance, so none moves
 
 // late: a rect in cells: only there, among the lamps the map has already, and by the façades of its streets for people. On a stream of its own.
+// late "dark", after all else: only where pavement or plaza is still farther than LIT from every light of the game (lights.mjs).
 export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBox, hit, propBox }, late = null) {
-  const map = loaded(tmj, tiles), kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), { cols: W, rows: H, objects } = map, raw = tmj.layers.find((l) => l.name === "ground").data;
+  const dark = late === "dark", map = loaded(tmj, tiles), kinds = walkKindsOf(map), places = createPlaces(map, { kinds }), { cols: W, rows: H, objects } = map, raw = tmj.layers.find((l) => l.name === "ground").data;
   const rnd = mulberry32(seed + (late ? 16000 : 12000)), out = [], { put } = placer(rnd, out);
   const inMap = (c, r) => c >= 0 && r >= 0 && c < W && r < H, built = (c, r) => !!map.tileAt("buildings", c, r), ground = (c, r) => (inMap(c, r) ? map.tileAt("ground", c, r)?.id : undefined);
   const road = (c, r, ...ids) => ids.includes(ground(c, r)) && !(raw[r * W + c] & APRON) && !built(c, r), walk = (c, r) => inMap(c, r) && kinds[r * W + c] === KIND.WALK, here = (c, r) => !late || (c >= late.x && c < late.x + late.w && r >= late.y && r < late.y + late.h);
@@ -26,6 +28,7 @@ export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBo
 
   const { art, water } = obstacles(objects, heads, { artBox, propBox }), { spawnCol, spawnRow } = map.properties;
   art.push(cell(spawnCol, spawnRow));
+  if (dark) for (const o of objects) if (o.type === "parked") art.push({ x: o.x - 32, y: o.y - 32, w: 64, h: 64 });
   for (const { type, x, y, w, h, properties: p } of objects) {
     if (type === "door") art.push({ x: x - 16, y: y - 16, w: 32, h: 32 }); // the step
     else if (type === "house" && p.garage) art.push({ x: x + w * 0.68 - 16, y: p.front === "n" ? y - 32 : y + h, w: 32, h: 32 });
@@ -111,6 +114,30 @@ export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBo
     fill(kerb, kerb.map((q) => spot(q.c, q.r, q.side)).filter(Boolean), WORTH.street);
   };
   const front = (c, r) => Object.values(SIDES).some(([x, y]) => built(c + x, r + y) && walk(c - x, r - y) && walk(c - 2 * x, r - 2 * y));
+  if (dark) {
+    for (const { type, x, y, properties: p } of objects) if (ART[type]) lights.push({ type, c: Math.floor((x + (p.variant ? -1 : 1) * (type === "streetlamp" ? propBox[type].w / 2 - ART[type].half : 0)) / 32), r: Math.floor((y + propBox[type].h / 2 - 1) / 32) });
+    const shining = createLights(objects, propBox).list.map((l) => ({ c: l.x / 32 - 0.5, r: l.y / 32 - 0.5 })), near = (a, b) => Math.hypot(a.c - b.c, a.r - b.r) <= LIT;
+    let left = [];
+    const spots = [];
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+      if (!walk(c, r) || built(c, r) || ![SIDEWALK, PLAZA].includes(ground(c, r))) continue;
+      if (!shining.some((l) => near(l, { c, r }))) left.push({ c, r });
+    }
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (left.some((q) => near(q, { c, r }))) for (const side of [undefined, ...Object.keys(SIDES)]) {
+      const s = spot(c, r, side);
+      if (s) spots.push(s);
+    }
+    for (;;) {
+      let best = null, most = 0;
+      for (const s of spots) {
+        const n = clear(s) ? left.reduce((sum, q) => sum + near(q, s), 0) : 0;
+        if (n > most) { most = n; best = s; }
+      }
+      if (!best) return out;
+      place(best);
+      left = left.filter((q) => !near(q, best));
+    }
+  }
   if (late) {
     for (const { type, x, y, properties: p } of objects) if (type === "streetlamp") lights.push({ type, c: Math.floor((x + (p.variant ? -1 : 1) * (propBox[type].w / 2 - ART[type].half)) / 32), r: Math.floor((y + propBox[type].h / 2 - 1) / 32) });
     line(false);

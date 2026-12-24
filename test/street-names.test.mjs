@@ -228,7 +228,7 @@ for (const seed of [7, 8]) test(`neighbourhoods tile the map and draw nothing (s
   const at = tmj.layers.findIndex((l) => l.name === "barrios"), rects = tmj.layers[at].objects, west = rects.filter((o) => o.name === "Fontibón"), barrios = rects.slice(west.length); // after it only the later layers
   // Fontibón's lie over the others, first in the layer: every reader takes the first one with a cell
   assert.ok(west.length && barrios.every((o) => !west.includes(o)) && west.every((o) => prop(o, "estrato") === 3 && prop(o, "afueras") === true));
-  assert.deepEqual(tmj.layers.slice(at + 1).map((l) => l.name), ["park", "transit", "fontibon"]);
+  assert.deepEqual(tmj.layers.slice(at + 1).map((l) => l.name), ["park", "transit", "fontibon", "lamps"]);
   assert.deepEqual(barrios.map((o) => [o.type, o.name, o.x / 32, o.y / 32, o.width / 32, o.height / 32, prop(o, "estrato"), prop(o, "afueras")]),
     BARRIOS.map((b) => ["barrio", b.name, ...b.rect, b.estrato, b.afueras]));
   // the owner's choice, one estrato and side of town per name
