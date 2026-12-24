@@ -241,6 +241,11 @@ test("on their birthday they are happy, and their spouse too, with nothing remem
   c.clock.ms = yearDayOf(married) * DAY + DAY / 2;
   c.turn();
   assert.deepEqual([c.people.mood(married), c.people.mood(mate), c.people.manner(married)], ["happy", "happy", null]);
+  assert.equal(c.people.card(married).mood, null, "a stranger's card has no birthday line");
+  c.people.tell("hit", c.list[0]);
+  const sore = c.people.card(married);
+  assert.match(sore.card[1], /Kino/);
+  assert.ok(["angry", "scared"].includes(sore.mood), sore.mood);
   befriend(c, married);
   const { card, mood } = c.people.card(married);
   assert.match(card[1], /cumple/i);
@@ -527,6 +532,7 @@ test("a robbery: Kino takes all they carry once, they and those who see it remem
   assert.deepEqual(c.memory.of(married).map((e) => [e.what, e.by, e.n]), [["robbed", "kino", 1]]);
   assert.deepEqual(c.memory.of(others[0]).map((e) => [e.what, e.by]), [["saw_robbery", married]]);
   assert.deepEqual(c.memory.of(others[1]), []);
+  assert.doesNotMatch(c.people.card(married).card.join("\n"), /Le robaron/, "a stranger does not say it");
   befriend(c, married);
   assert.match(c.people.card(married).card.join("\n"), /Le robaron, anda sin un peso/);
   await c.people.save(true);
@@ -631,7 +637,7 @@ test("fetched by an ambulance: noted, off the street, some hours in hospital, ov
 });
 
 test("the card goes up with the days he talks with them, and a blow does not take their name back", () => {
-  const id = others.find((o) => reserveOf(city([married]).people.who(o)) === "usual");
+  const id = others.find((o) => { const who = city([married]).people.who(o); return reserveOf(who) === "usual" && who.job?.title; });
   const at = (days) => { const c = city([id]); befriend(c, id, days); return c; };
   const stranger = at(0), me = stranger.people.who(id), name = `${me.first} ${me.last}`;
   assert.doesNotMatch(stranger.people.card(id).card.join(" | "), new RegExp(me.first));
@@ -646,5 +652,6 @@ test("the card goes up with the days he talks with them, and a blow does not tak
   }
   const c = at(0);
   assert.equal(c.people.facts(id, "es", 0).includes("Oficio"), false);
+  assert.ok(c.people.facts(id, "es", 1).includes("Oficio"));
   assert.equal(c.people.facts(id, "es"), c.people.facts(id, "es", 3));
 });

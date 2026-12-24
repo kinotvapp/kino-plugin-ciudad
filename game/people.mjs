@@ -241,11 +241,9 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     card(id, named = false) {
       const p = find(id);
       if (!p) return null;
-      const me = who(id), { card } = told(p, lang, trustOf(me, { memory, ms: clock.ms }), named);
+      const { card, mood } = told(p, lang, trustOf(who(id), { memory, ms: clock.ms }), named);
       look(id);
-      // The colour of the card's second line: their own birthday or their mourning stand there when they have them.
-      const widowed = me.spouse !== null && memory.records(id).some((e) => e.what === "neighbour_drowned" && e.by === me.spouse);
-      return { card, mood: born(id) ? "happy" : widowed && felt.get(id) ? "sad" : felt.get(id) };
+      return { card, mood };
     },
   };
 }

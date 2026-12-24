@@ -798,7 +798,7 @@ test("whoever lost their partner does not name them until trusted", async () => 
       [name, lost, widow, address, walking, near],
       [name, lost, widow, address, walking, near],
     ]);
-    for (const [i, l] of tail.entries()) if (l.length) assert.ok(i === 0 || l[0] === kino + words[i], l[0]);
+    assert.deepEqual(tail, words.map((w) => [kino + w]));
     for (const t of [0, 1]) assert.ok(!(of(lang, t).facts + of(lang, t).card.join("|")).includes("Julián"));
     assert.ok(!of(lang, 2).facts.includes("Julián"), "whom they lost is told to a friend");
     assert.equal(of(lang, 3).facts, of(lang, null).facts);
@@ -811,5 +811,54 @@ test("a partner who is only hurt is not named either", async () => {
   for (const trust of [0, 1]) {
     const { card, facts } = full("es", { who: paired, people: [julian], memory: m, trust });
     assert.doesNotMatch(facts + card.join("|"), /Julián/);
+  }
+});
+
+const onDay = { ...clockAt(16, 20, "afternoon", "de la tarde", "in the afternoon"), ms: yearDayOf(person.id) * DAY + DAY / 2 };
+const memoryAt = async (ms, ...by) => { const m = await memoryWith(); m.clock.t = ms; for (const who of by) m.note(person.id, "hit", ZONE.name, who); return m; };
+
+test("a robbery is not told on a stranger's card", () => {
+  for (const [lang, line] of [["es", "Le robaron, anda sin un peso"], ["en", "Got robbed, not a peso left"]]) {
+    assert.ok(!full(lang, { broke: true, trust: 0 }).card.includes(line));
+    assert.ok(full(lang, { broke: true, trust: 1 }).card.includes(line));
+  }
+});
+
+test("the mood is that of the second line, or none", async () => {
+  let twin = 0;
+  while (twin === person.id || yearDayOf(twin) !== yearDayOf(person.id)) twin++;
+  const who = { ...paired, spouse: twin }, people = [{ ...julian, id: twin }];
+  for (const [by, over, lines] of [
+    [[], {}, [[null], ["happy", "¡Hoy cumple 35 años!"], ["happy", "¡Hoy cumple 35 años!"]]],
+    [["kino"], {}, [["angry", "Brava con Kino"], ["happy", "¡Hoy cumple 35 años!"], ["happy", "¡Hoy cumple 35 años!"]]],
+    [[], { who, people }, [[null], ["happy", "¡Hoy cumplen años los dos!"], ["happy", "¡Hoy cumplen años los dos!"]]],
+  ]) {
+    const memory = await memoryAt(onDay.ms, ...by);
+    for (const [i, trust] of [0, 1, 3].entries()) {
+      const { card, mood } = full("es", { now: onDay, memory, trust, ...over });
+      assert.equal(mood, lines[i][0], `${trust}: ${card.join(" | ")}`);
+      if (lines[i][1]) assert.equal(card[1], lines[i][1]);
+    }
+  }
+  const memory = await memoryWith("talked");
+  memory.note(person.id, "neighbour_drowned", ZONE.name, julian.id);
+  for (const trust of [0, 1, 2, 3]) assert.equal(full("es", { who: paired, people: [julian], memory, trust }).mood, "sad");
+  assert.equal(full("es", { memory: await memoryWith(), trust: 0, broke: true }).mood, null);
+});
+
+test("an errand that speaks of the partner is left out until trusted", () => {
+  for (const [lang, errands, seen] of [
+    ["es", ["Va para el cumpleaños de Julián", "Paseando con su esposa", "Almorzando con la pareja"], "caminando"],
+    ["en", ["Off to Julián's birthday", "Walking with her husband", "Lunch with a partner"], "walking"],
+  ]) {
+    for (const errand of errands) {
+      const of = (trust) => full(lang, { who: paired, people: [julian], memory: undefined, doing: "walking", stage: both(errand, errand), trust });
+      for (const trust of [0, 1]) {
+        const { card, facts } = of(trust);
+        assert.ok(!(facts + card.join("|")).includes(errand), `${trust}: ${facts}`);
+        assert.ok(facts.includes(seen) && card.some((l) => l.toLowerCase().startsWith(`${seen} · `)), card.join("|"));
+      }
+      assert.ok(of(2).facts.includes(errand) && of(2).card.some((l) => l.startsWith(errand)), of(2).card.join("|"));
+    }
   }
 });
