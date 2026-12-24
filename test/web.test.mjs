@@ -1,7 +1,9 @@
-// The web page: its AI (game/web-ai.mjs against docs/web-api.md).
+// The web page: its AI (game/web-ai.mjs against docs/web-api.md), and what the browser's `kino` does by itself (game/browser.mjs).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createWebAI } from "../game/web-ai.mjs";
+import { createBrowser } from "../game/browser.mjs";
+import { sound } from "../game/kit/engine.mjs";
 
 const ASK = { system: "a", prompt: "b", schema: "{}", language: "es", maxTokens: 50 };
 const reply = (status, body) => async () => ({ status, text: async () => body });
@@ -39,4 +41,69 @@ test("after a 404 the server is not asked again; other plugins and methods are n
   assert.equal(asked, 1);
   await assert.rejects(ai.call("claudia", "askJson"), code("provider_missing"));
   await assert.rejects(createWebAI({ fetch: reply(200, "") }).call("claudia", "askJson"), code("provider_failed"), "no argument: rejected, not thrown");
+});
+
+function page({ localStorage, navigator = {} } = {}) {
+  const on = {}, hear = (type, f) => (on[type] ??= []).push(f);
+  const document = { body: null, documentElement: {}, visibilityState: "visible", addEventListener: hear };
+  const win = { innerWidth: 915, innerHeight: 412, devicePixelRatio: 2, navigator, document, matchMedia: (q) => ({ matches: q.includes("reduced-motion") }), addEventListener: hear,
+    fire(type, e = {}) { for (const f of on[type] ?? []) f(e); },
+    hide(hidden) { document.visibilityState = hidden ? "hidden" : "visible"; win.fire("visibilitychange"); } };
+  Object.defineProperty(win, "localStorage", { get: localStorage ?? (() => ({ getItem: () => null, setItem() {} })) });
+  return win;
+}
+
+test("leaving the page is a pause, coming back a resume: by either event, once a change", () => {
+  const win = page(), { kino } = createBrowser(win), heard = [];
+  kino.app.onPause(() => { throw new Error("one that breaks"); });
+  const off = kino.app.onPause(() => heard.push("pause"));
+  kino.app.onResume(() => heard.push("resume"));
+  const error = console.error;
+  console.error = () => {};
+  try {
+    win.fire("pageshow"); // the page's own first one
+    win.hide(true); win.fire("pagehide"); win.hide(true);
+    win.fire("pageshow"); win.hide(false);
+    win.fire("pagehide"); win.hide(true);
+    win.hide(false); win.fire("pageshow");
+    assert.deepEqual(heard, ["pause", "resume", "pause", "resume"]);
+    off(); win.hide(true);
+    assert.equal(heard.length, 4);
+  } finally { console.error = error; }
+});
+
+test("the sound goes quiet with the page", () => {
+  const win = page(), { kino } = createBrowser(win), did = [];
+  sound({}, { kino, audio: { suspend: () => did.push("suspend"), resume: () => did.push("resume") } });
+  win.hide(true); win.hide(false);
+  assert.deepEqual(did, ["suspend", "resume"]);
+});
+
+test("localStorage that is blocked or full: nothing kept, nothing broken", async () => {
+  const blocked = createBrowser(page({ localStorage: () => { throw new Error("SecurityError"); } })).kino;
+  assert.equal(await blocked.storage.get("k"), null);
+  await assert.rejects(blocked.storage.set("k", "v"));
+  const full = createBrowser(page({ localStorage: () => ({ getItem: () => "kept", setItem() { throw new Error("QuotaExceededError"); } }) })).kino;
+  assert.equal(await full.storage.get("k"), "kept");
+  await assert.rejects(full.storage.set("k", "v"), "who saves knows, and tries again");
+  full.storage.set("kit.muted", "1"); // nobody waits for this one: no unhandled rejection, which would fail the test
+  const bank = sound({}, { kino: blocked, audio: {} });
+  await bank.ready;
+  bank.setMuted(true);
+  await new Promise((r) => setImmediate(r));
+});
+
+test("when he sets off the browser is asked, once, to keep the game", async () => {
+  let asked = 0;
+  const pc = createBrowser(page({ navigator: { storage: { persist: async () => { asked++; throw new Error("no"); } } } }));
+  pc.walk(); pc.walk();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(asked, 1);
+  assert.doesNotThrow(() => createBrowser(page()).walk());
+});
+
+test("the browser brings the plugins and says whether less should move", () => {
+  const { kino } = createBrowser(page());
+  assert.equal(typeof kino.plugins.call, "function");
+  assert.equal(kino.device.reducedMotion, true);
 });

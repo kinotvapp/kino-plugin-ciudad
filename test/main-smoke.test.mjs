@@ -62,7 +62,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story };\n" + anchor);
 // Opens the page again: what was stored is all that is left.
 let opened = 0;
 async function open() {
@@ -2470,4 +2470,63 @@ test("the cars and bikes in the lots between buildings are real ones: the button
   assert.ok(entered.length >= 60, `${entered.length} entered`);
   assert.deepEqual([stuck, gone], [[], []]);
   store.clear();
+});
+
+// The title, from the city: what is painted there.
+function atTitle(back) {
+  back();
+  step(30);
+  written.length = 0;
+  step(2);
+  assert.ok(written.includes("Caminar") || written.includes("Walk"), "not at the title");
+  return written.includes("Salir") || written.includes("Exit");
+}
+
+test("inside Kino the menu can be left, and its plugins are Kino's own", async () => {
+  const own = { call: async () => { throw new Error("none here"); } };
+  kino.plugins = own;
+  await open();
+  assert.equal(atTitle(() => listeners.input({ type: "down", key: "b" })), true);
+  assert.equal(kino.plugins, own);
+});
+
+// Last: from here on there is no `kino`.
+test("in a browser: no way out of the menu, and leaving the page saves all of it before the handler returns", async () => {
+  const kept = new Map(), on = {}, hear = (type, f) => (on[type] ??= []).push(f), fire = (type, e = {}) => { for (const f of on[type] ?? []) f({ preventDefault() {}, ...e }); };
+  Object.assign(document, { body: null, documentElement: {}, visibilityState: "visible", addEventListener: hear });
+  delete globalThis.kino;
+  globalThis.window = {
+    document, innerWidth: 915, innerHeight: 412, devicePixelRatio: 2, navigator: { language: "es-CO", maxTouchPoints: 0 }, matchMedia: () => ({ matches: false }), addEventListener: hear,
+    localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) },
+  };
+  const g = await open();
+  await new Promise((r) => setTimeout(r, 20)); // what was kept is read
+  const { city, clock, memory, story } = g, p = city.citizens.at(0);
+  kept.clear();
+  clock.advance(60000);
+  city.people.money.wallet.earn(700, "test");
+  city.body.eat("almuerzo");
+  city.wardrobe.buy("top", "red");
+  memory.note(p.id, "talked");
+  city.people.tell("drowned", city.citizens.at(1));
+  story.talked(story.target.id, 0);
+  city.police.alarm(2, city.me);
+  await new Promise((r) => setImmediate(r));
+  document.visibilityState = "hidden";
+  fire("visibilitychange");
+  // nothing awaited from here: the page may be gone
+  assert.deepEqual(["clock", "money", "body", "story", "memory", "gone", "wardrobe", "police"].filter((k) => !kept.has(`ciudad.${k}`)), []);
+  assert.equal(frame, null, "the loop goes on");
+  const left = clock.ms;
+  now += 3600000;
+  document.visibilityState = "visible";
+  fire("visibilitychange");
+  step(1);
+  assert.ok(clock.ms - left < 100, `${clock.ms - left} ms gone by`);
+  assert.equal(atTitle(() => fire("keydown", { code: "Escape" })), false);
+  fire("keydown", { code: "Escape" }); // at the title, back does nothing
+  step(30);
+  written.length = 0;
+  step(2);
+  assert.ok(written.includes("Caminar"));
 });

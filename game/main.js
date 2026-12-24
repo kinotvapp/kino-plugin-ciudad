@@ -189,12 +189,12 @@ const FADE = { type: "fade", duration: 250 };
 
 // --- Title: Walk / Exit ---
 const title = (() => {
-  const m = menu({ fit: view, ...(pc && { toLogical: toUi }), style: kinoTheme(), onBack: () => kino.app.exit() });
+  const m = menu({ fit: view, ...(pc && { toLogical: toUi }), style: kinoTheme(), onBack: pc ? undefined : () => kino.app.exit() }); // a page is left by closing it
   m.add(label(t({ es: "Kino Ciudad", en: "Kino Ciudad" })));
   m.add(button(t({ es: "Caminar", en: "Walk" }), () => { pc?.walk(); manager.switch("play", null, FADE); }));
   const soundOn = toggle(t({ es: "Sonido", en: "Sound" }), !sfx.muted, (v) => sfx.setMuted(!v));
   m.add(soundOn);
-  m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
+  if (!pc) m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
   sfx.ready.catch((e) => console.warn("sound", e));
   let goal = null; // of the mission he is on, under the name of the game
   return {

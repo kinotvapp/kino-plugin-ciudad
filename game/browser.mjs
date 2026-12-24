@@ -16,12 +16,25 @@ export function createBrowser(win) {
   const width = () => doc.body?.clientWidth || win.innerWidth, height = () => doc.body?.clientHeight || win.innerHeight;
   const changed = [], fits = [], relaid = [], keys = createKeys();
   let canvas = null, view = null, was = "", onKey = () => {}, hint = null; // hint: ms left of the line of keys; null until a computer plays
-  const device = (list) => ({ get width() { return width(); }, get height() { return height(); }, dpr: win.devicePixelRatio, orientation: "landscape", lang: /^en/i.test(win.navigator.language) ? "en" : "es", onChange: (f) => list.push(f) });
+  // Leaving the page is Kino's pause: said by two events each way, heard once.
+  const pauses = new Set(), resumes = new Set(), still = win.matchMedia("(prefers-reduced-motion: reduce)");
+  let away = false, asked = false; // asked: the browser, to keep what is saved
+  const heard = (set) => (f) => { set.add(f); return () => set.delete(f); };
+  function leave(gone) {
+    if (gone === away) return;
+    away = gone;
+    for (const f of gone ? pauses : resumes) try { f(); } catch (e) { console.error(gone ? "pause:" : "resume:", e?.stack ?? e); } // one does not keep the rest from saving
+  }
+  const device = (list) => ({ get width() { return width(); }, get height() { return height(); }, dpr: win.devicePixelRatio, orientation: "landscape", get reducedMotion() { return still.matches; }, lang: /^en/i.test(win.navigator.language) ? "en" : "es", onChange: (f) => list.push(f) });
   const kino = {
     device: device(changed),
-    app: { exit() {}, onPause() {}, onResume() {}, ready() {} },
+    app: { exit() {}, onPause: heard(pauses), onResume: heard(resumes), ready() {} },
     input: { on(cb) { win.addEventListener("click", (e) => cb({ type: "tap", x: e.clientX, y: e.clientY })); } },
-    storage: { get: async (k) => win.localStorage.getItem(k), set: async (k, v) => win.localStorage.setItem(k, v) },
+    // Even reading `localStorage` may throw (blocked): then nothing was kept. A write that fails rejects, for who saves to try again.
+    storage: {
+      get: async (k) => { try { return win.localStorage.getItem(k); } catch { return null; } },
+      set: (k, v) => { const done = (async () => win.localStorage.setItem(k, v))(); done.catch(() => {}); return done; }, // the write is made before this returns
+    },
     plugins: createWebAI({ fetch: win.fetch?.bind(win) }),
   };
   const ui = { device: device(fits) }, size = { w: 640, h: 360 }, sizes = { landscape: size, portrait: size, mode: "fill" };
@@ -62,6 +75,9 @@ export function createBrowser(win) {
 
   relayout();
   was = `${width()} ${height()} ${win.devicePixelRatio}`;
+  doc.addEventListener("visibilitychange", () => leave(doc.visibilityState === "hidden"));
+  win.addEventListener("pagehide", () => leave(true));
+  win.addEventListener("pageshow", () => leave(false));
   win.addEventListener("resize", resized);
   win.visualViewport?.addEventListener("resize", resized); // the browser's bars that come and go
   win.addEventListener("pointerdown", (e) => use(e.pointerType || "mouse"), true); // before the game hears of the finger
@@ -89,8 +105,12 @@ export function createBrowser(win) {
     push: () => keys.push(),
     /** A clientX, clientY where it is on the page. */
     page: (x, y) => pageXY(x, y, upright.matches, height()),
-    /** He sets off, on a phone: the whole screen and lying down, where the browser lets; else the turned page is all. */
+    /** He sets off: the browser is asked to keep the game; on a phone, the whole screen and lying down, where the browser lets; else the turned page is all. */
     walk() {
+      if (!asked) {
+        asked = true;
+        try { win.navigator.storage?.persist?.()?.catch?.(() => {}); } catch { /* refused: it is kept as long as the browser likes */ }
+      }
       if (!coarse) return;
       try {
         Promise.resolve(doc.documentElement.requestFullscreen?.()).then(() => win.screen.orientation?.lock?.("landscape")).catch(() => {});

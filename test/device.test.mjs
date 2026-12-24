@@ -59,7 +59,7 @@ test("the keys held are a stick: diagonals as fast, Shift half, opposites nothin
 function fakeWindow({ w = 1366, h = 768, dpr = 1, coarse = false, upright = false } = {}) {
   const on = {}, win = {
     innerWidth: w, innerHeight: h, devicePixelRatio: dpr, navigator: { maxTouchPoints: coarse ? 5 : 0 }, localStorage: { getItem: () => null, setItem() {} },
-    document: { body: null, documentElement: {} },
+    document: { body: null, documentElement: {}, addEventListener() {} },
     matchMedia: (q) => ({ get matches() { return q === UPRIGHT ? upright : q.includes("coarse") ? coarse : !coarse; } }),
     addEventListener: (type, f) => (on[type] ??= []).push(f),
     fire(type, e = {}) { for (const f of on[type] ?? []) f({ preventDefault() {}, ...e }); },
