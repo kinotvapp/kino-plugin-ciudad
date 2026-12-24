@@ -12,8 +12,8 @@
     },
     {
       "path": "game/assets/city.tmj",
-      "bytes": 2307469,
-      "sha256": "dfebbcde169496b30df574d7a52119e98b61535a63eb00299bd0646ebebc0788"
+      "bytes": 2309304,
+      "sha256": "ff39a7269d6d6dcc10b9ae57d89d89b1b33747c166634d8aaf5a10a7906438be"
     },
     {
       "path": "game/assets/city.tsj",
@@ -97,8 +97,8 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 42220,
-      "sha256": "f3736d6fb2eef5d7ddb05717c5cd036bea96d58d83c1246ca57b9f7ccf012947"
+      "bytes": 43654,
+      "sha256": "210012ad0f1a88ab6a2455aa8a3a52cb5e2a750550bb1050ce5c7f553b71cedd"
     },
     {
       "path": "game/civic.mjs",
@@ -286,6 +286,11 @@
       "sha256": "17f61185e739da5b84dea4b6f7940f1bf7906c4a81e4be2015a76a819043370c"
     },
     {
+      "path": "game/kit/td-glsl.mjs",
+      "bytes": 21526,
+      "sha256": "84c67eb43a95f8056c13e5a8628b0c57cb26c4b070321be112f6901c81dba9e2"
+    },
+    {
       "path": "game/kit/td-math.mjs",
       "bytes": 2189,
       "sha256": "facbdb903f93d7dc83ae4e4198dc7792aca1ccb77d788db80066128c976a41a8"
@@ -297,8 +302,13 @@
     },
     {
       "path": "game/kit/td-shadow.mjs",
-      "bytes": 4910,
-      "sha256": "aa83b42b8683376fbfd31393823f97c5141e8bf09056d95ffbf86a9f2c89148c"
+      "bytes": 7091,
+      "sha256": "341e5a4d528a301440a183ef8776c5621b8826b7651bf9ae25b0b1c3aef93f69"
+    },
+    {
+      "path": "game/kit/td-water.mjs",
+      "bytes": 1621,
+      "sha256": "0d7c47fec64d8216fc8d943d1894b65ecd58a4996058cfa184d26d5bad74b215"
     },
     {
       "path": "game/kit/text.mjs",
@@ -312,8 +322,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 57382,
-      "sha256": "e61996dd668a55bd25512f91554082ce5ff718a7adec4897b559389cfea58a9b"
+      "bytes": 59772,
+      "sha256": "04360f72ca307bf5e526cc33cc2b74540e67b58c1235e7bceb57c18a5814181d"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -342,8 +352,8 @@
     },
     {
       "path": "game/lights.mjs",
-      "bytes": 11214,
-      "sha256": "234b4d07bf467b2d50f6d626fc11a47de7f8222339b501cba24035fe8b239855"
+      "bytes": 14219,
+      "sha256": "ed9bdae23a43631dd384d155026775e4462e80db28eeae683f3fe7626a277426"
     },
     {
       "path": "game/looks.mjs",
@@ -352,8 +362,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 96828,
-      "sha256": "7d4c7080524d06111bc3ed74b712b034b38d77f00f5d4ceb022934dfb5ab8a3e"
+      "bytes": 98882,
+      "sha256": "d4256ee10b3322a222670527b7a0bd5407e98c83a81499448180530072bf5be3"
     },
     {
       "path": "game/memory.mjs",
@@ -576,9 +586,14 @@
       "sha256": "31cf7d431771a86465a9f4a795fa9af2094aaf9ddf111fcc18827fc303af54cc"
     },
     {
+      "path": "game/sprites/ground-normal.webp",
+      "bytes": 2032022,
+      "sha256": "28cd92ef8c01f0fb6b60e6fbf789c9d0ad35431503752d651f941346a91aa7a8"
+    },
+    {
       "path": "game/sprites/ground.webp",
-      "bytes": 687872,
-      "sha256": "7c587c2ed2f0b889224d42bc05ee3bb56ae36eb0ca0e56a41fb635272035c85a"
+      "bytes": 615334,
+      "sha256": "a4e16dd55eaf262008235a645734f375af937bdec13f8be6e8041a99d7e85a74"
     },
     {
       "path": "game/sprites/kino-dye.webp",
@@ -606,9 +621,14 @@
       "sha256": "945ef2bcf006596dc836c60e1ac311d759bc82da3bfeddf9166883c1db275b26"
     },
     {
+      "path": "game/sprites/props-normal.webp",
+      "bytes": 657088,
+      "sha256": "ff88ba5ed5fe84281bfc1f8ffa453481431876f62b5bd74974b07ace6b6e107b"
+    },
+    {
       "path": "game/sprites/props.webp",
-      "bytes": 428756,
-      "sha256": "8c54004b47cdaaace5c8ec1784bb17ebc1af64d35b64016ed32c539728cefed2"
+      "bytes": 428668,
+      "sha256": "f5804d39d29d014459f7250c2b075130482f7d444b7dd145758bf00f33d2e1a1"
     },
     {
       "path": "game/sprites/rob.png",
@@ -616,9 +636,14 @@
       "sha256": "7ba333d445e8ba9096df44a9cb290b41875d335c48f51a86877857af5a337d3a"
     },
     {
+      "path": "game/sprites/roofs-normal.webp",
+      "bytes": 572518,
+      "sha256": "5177777e79587b855e5e01ab00b2c33d5b0378b3e2ff6ae38e11574b388538d2"
+    },
+    {
       "path": "game/sprites/roofs.webp",
-      "bytes": 243260,
-      "sha256": "ec08d6a678b922057c81598b41b6eb1d573d02f68e31470d1952fdeb0e2b78ae"
+      "bytes": 239978,
+      "sha256": "a51e0133d15a1f51f9da125f45c64c8627067f4fdf6c662e8d32a0aa4051d344"
     },
     {
       "path": "game/sprites/sheet-shine.webp",
@@ -677,8 +702,8 @@
     },
     {
       "path": "game/sun.mjs",
-      "bytes": 3101,
-      "sha256": "3fedcb329c8149485fd5ea2fec3dd59821feba35ff7315f05f83d957396ba8b8"
+      "bytes": 4229,
+      "sha256": "578be6af4520719ea5474c718535a7372bb2229f486dc45e384b82065bd7160f"
     },
     {
       "path": "game/tailor.mjs",
