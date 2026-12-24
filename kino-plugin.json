@@ -54,9 +54,5 @@
         "phone"
       ]
     }
-  },
-  "signature": {
-    "authorKey": "82b87b938e0a95b142467c815a8823cb54310a13a828c3c4c77b1eda43294ae6",
-    "value": "6d1f507e9cf74d7047d29c5e63e11ad4eea7394aa0b2d2fa36a3e5dc9ec14025fc51c47cbc310f7a5124010b58f708d467a25fe9f75051171ad03e6a2de05409"
   }
 }
