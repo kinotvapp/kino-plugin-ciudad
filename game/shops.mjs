@@ -9,7 +9,8 @@ const SIGN = 52, SIGN_MARGIN = 8, SIGN_H = 16; // the sign clears the tallest ro
 const FRONT_SIGN_MOST = 48, FRAME = 1.5;
 
 /** facade(o, uv, shop): where that building's south front is free to the ground, stands its sign on it (into facade.decals),
- *  square on screen and as large as a person, and says so. Under it a shop's awning, or a civic building's first floor. */
+ *  square on screen and as large as a person, and says so. Under it a shop's awning, or a civic building's first floor.
+ *  facade.hung: the objects that got theirs there. */
 export function frontSigns(atlas, { tile, floorH, inset, person = 28 }) {
   const facade = (o, uv, shop = false) => {
     const rect = inset.rectAt(Math.floor((o.x + o.w / 2) / tile), Math.floor((o.y + o.h - 1) / tile));
@@ -24,19 +25,22 @@ export function frontSigns(atlas, { tile, floorH, inset, person = 28 }) {
     };
     board(FRAME, 1, atlas.props.dark);
     board(0, 1.5, uv);
+    facade.hung.add(o);
     return true;
   };
   facade.decals = [];
+  facade.hung = new Set();
   return facade;
 }
 
 export function shopBoxes(objects, atlas, { tile, floorH, roofDepthAt = () => Infinity, facade = () => false }) {
   const boxes = [];
   const add = (x0, y0, x1, y1, z0, z1, top, side = top) => boxes.push({ x0, y0, x1, y1, z0, z1, top, side });
-  for (const { type, x, y, w, h, properties: p } of objects) {
+  for (const o of objects) {
+    const { type, x, y, w, h, properties: p } = o;
     if (!atlas.signs[type] || type === "cine") continue; // cinema.mjs builds the cinemas
     const faces = p.faces ?? "", cloth = atlas.awnings[type], edge = atlas.valances?.[type] ?? cloth;
-    const fronted = facade({ x, y, w, h }, atlas.signs[type], true); // then the sign is on the south front, under an awning
+    const fronted = facade(o, atlas.signs[type], true); // then the sign is on the south front, under an awning
     for (let i = 0; i < w; i += tile) {
       const a = x + i, b = Math.min(a + tile, x + w);
       if (faces.includes("s") || fronted) add(a, y + h, b, y + h + OUT, LOW_Z0, LOW_Z1, cloth, edge);

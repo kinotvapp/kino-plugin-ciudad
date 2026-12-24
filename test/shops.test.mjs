@@ -11,24 +11,11 @@ const O = { tile: 32, floorH: 32 };
 const shop = (type, x, y, w, h, faces = "", floors = 1) => ({ type, x, y, w, h, properties: { faces, floors } });
 const rect = (b) => [b.x0, b.y0, b.x1, b.y1];
 
-test("awnings: one thin piece per tile on each face, 7 out from the wall; on a south face under the heads of whoever stands there", () => {
+test("awnings: only on a south face, one thin piece per tile, 7 out, over the door", () => {
   const boxes = shopBoxes([shop("tienda", 64, 64, 96, 64, "nsew")], atlas, O);
   const aw = boxes.filter((b) => b.top !== atlas.signs.tienda);
-  assert.equal(aw.length, 3 + 3 + 2 + 2);
-  for (const b of aw) assert.deepEqual([b.z0, b.z1], b.y0 === 128 ? [8, 11] : [20, 23]);
-  const on = (f) => aw.filter(f).map(rect);
-  assert.deepEqual(on((b) => b.y1 === 64), [[64, 57, 96, 64], [96, 57, 128, 64], [128, 57, 160, 64]]);
-  assert.deepEqual(on((b) => b.y0 === 128), [[64, 128, 96, 135], [96, 128, 128, 135], [128, 128, 160, 135]]);
-  assert.deepEqual(on((b) => b.x1 === 64), [[57, 64, 64, 96], [57, 96, 64, 128]]);
-  assert.deepEqual(on((b) => b.x0 === 160), [[160, 64, 167, 96], [160, 96, 167, 128]]);
-  // the cloth's first edge, which the wall shades, is at the wall on every face
-  const { u0, v0, u1, v1 } = atlas.awnings.tienda, { awningsV: { tienda: across } } = atlas;
-  for (const b of aw) {
-    if (b.y0 === 128) assert.equal(b.top, atlas.awnings.tienda);
-    else if (b.y1 === 64) assert.deepEqual(b.top, { u0, v0: v1, u1, v1: v0 });
-    else if (b.x0 === 160) assert.equal(b.top, across);
-    else assert.deepEqual(b.top, { u0: across.u1, v0: across.v0, u1: across.u0, v1: across.v1 });
-  }
+  assert.deepEqual(aw.map(rect), [[64, 128, 96, 135], [96, 128, 128, 135], [128, 128, 160, 135]]);
+  for (const b of aw) assert.deepEqual([b.z0, b.z1, b.top], [24, 27, atlas.awnings.tienda]);
   assert.equal(shopBoxes([shop("banco", 0, 0, 64, 64, "s")], atlas, O).filter((b) => b.top === atlas.awnings.banco).length, 2);
 });
 

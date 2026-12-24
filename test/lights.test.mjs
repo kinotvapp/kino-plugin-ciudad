@@ -7,10 +7,10 @@ import { VEHICLES } from "../game/vehicles.mjs";
 
 const recorder = () => { const gl = { lights: [], light: (x, y, z, w, h, r, g, b, angle = 0, cone = 0, high = 0, flat = 0) => gl.lights.push({ x, y, z, w, h, r, g, b, angle, cone, high, flat }) }; return gl; };
 const signals = { stateOf: (n) => n % 3, leftStateOf: () => 2 };
-// One frame at (0, 0) seeing 900 x 440, Kino far off unless given.
-function frame(night, hour, { cars = [], junctions = [], x = 0, y = 0, kinoX = -9e5, clock = 0 } = {}) {
+// One frame at (0, 0) seeing 900 x 440.
+function frame(night, hour, { cars = [], junctions = [], x = 0, y = 0, clock = 0 } = {}) {
   const gl = recorder();
-  night.draw(gl, hour, x, y, 900, 440, cars, kinoX, 0, 32, junctions, signals, clock);
+  night.draw(gl, hour, x, y, 900, 440, cars, junctions, signals, clock);
   return gl;
 }
 const pools = (lights) => lights.filter((q) => q.w === 340);
@@ -31,7 +31,7 @@ test("lamps go on one by one from 17:45 to 18:30 and off from 5:45 to 6:15", () 
 
 test("by day nothing is queued", () => {
   const night = createLights([lampAt(1, 0, 0)], PROPS);
-  const gl = frame(night, 12, { cars: [carAt(0, 0)], junctions: [{ bars: [{ x: 0, y: 0, angle: 0, node: 0 }] }], kinoX: 0 });
+  const gl = frame(night, 12, { cars: [carAt(0, 0)], junctions: [{ bars: [{ x: 0, y: 0, angle: 0, node: 0 }] }] });
   assert.deepEqual(gl.lights, []);
 });
 
@@ -71,10 +71,8 @@ test("cars: a cone ahead and red behind; the police blinks blue and red; parked 
   assert.ok(beacon(0).b > beacon(0).r && beacon(300).r > beacon(300).b);
 });
 
-test("Kino has a faint neutral light of his own", () => {
-  const [q, ...rest] = frame(createLights([], PROPS), 21, { kinoX: 0 }).lights;
-  assert.equal(rest.length, 0);
-  assert.deepEqual([q.x, q.r, q.g, q.b], [0, 0.2, 0.2, 0.21]);
+test("Kino has no light of his own", () => {
+  assert.deepEqual(frame(createLights([], PROPS), 21).lights, []);
 });
 
 test("traffic lights shine their own colour at night, on top of MAX_LIGHTS", () => {
@@ -193,6 +191,17 @@ test("stalls, courts, paths, fronts, fountains, pools and bus stops have their o
 test("what is on a roof is marked high", () => {
   const [sign, door] = createLights([{ id: 1, type: "banco", x: 0, y: 0, w: 100, h: 100, properties: { faces: "s", floors: 3 } }], PROPS).list;
   assert.deepEqual([sign.high, door.high], [1, 0]);
+});
+
+test("a sign on the south front has no light on the roof, and its front spills to the south", () => {
+  const bank = (faces) => ({ id: 1, type: "banco", x: 0, y: 0, w: 100, h: 100, properties: { faces } });
+  for (const faces of ["", "s", "w"]) {
+    const o = bank(faces), lights = createLights([o], PROPS, undefined, new Set([o])).list;
+    assert.equal(lights.filter((q) => q.high).length, 0, faces);
+    assert.equal(lights.length, faces === "w" ? 2 : 1, faces);
+    assert.ok(lights.some((q) => q.cone === 1 && q.y > 100), faces);
+  }
+  assert.equal(createLights([bank("w")], PROPS, undefined, new Set()).list.filter((q) => q.high).length, 1);
 });
 
 test("a traffic light glows on the asphalt around its bar, in its colour", () => {

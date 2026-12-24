@@ -76,7 +76,7 @@ test("the atlas still has room for it after the map's own signs and stations", (
 
 test("lit from dusk until the last showing ends", () => {
   const night = createLights(objects.filter((o) => ["cine", "door", "barrio"].includes(o.type) && (o.type !== "door" || o.properties.shop === "cine")), PROPS);
-  const shot = (o, hour) => { const out = []; night.draw({ light: (x, y, z, w, h, r) => out.push({ x, y, z, w, r }) }, hour, o.x + o.w / 2, o.y + o.h / 2, 736, 336, [], -9e5, 0, 32, [], null, 0); return out; };
+  const shot = (o, hour) => { const out = []; night.draw({ light: (x, y, z, w, h, r) => out.push({ x, y, z, w, r }) }, hour, o.x + o.w / 2, o.y + o.h / 2, 736, 336, [], [], null, 0); return out; };
   assert.deepEqual([12, 21, 23.4, 23.6, 3].map((h) => [shot(flagship, h).length, shot(small, h).length]), [[0, 0], [3, 3], [3, 3], [0, 0], [0, 0]]);
 });
 
@@ -90,7 +90,7 @@ test("a busy night by the cinemas stays within MAX_LIGHTS", () => {
       cars.update(1000 / 60, x, y, 736, 336, t);
       if (Math.round(t * 60 / 1000) % 60) continue;
       // walking, and running with the camera at its highest
-      for (const [i, [w, h]] of [[736, 336], [980, 448]].entries()) { let n = 0; night.draw({ light() { n++; } }, 20, x, y, w, h, cars.cars, x, y, 32, [], signals, t); top[i] = Math.max(top[i], n); }
+      for (const [i, [w, h]] of [[736, 336], [980, 448]].entries()) { let n = 0; night.draw({ light() { n++; } }, 20, x, y, w, h, cars.cars, [], signals, t); top[i] = Math.max(top[i], n); }
     }
     most.push(...top);
   }

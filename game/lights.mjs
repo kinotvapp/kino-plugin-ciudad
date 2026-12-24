@@ -43,8 +43,9 @@ const JUNCTION = [0.75, 0.7, 0.6]; // what the lamps of its corners give togethe
 const FLOOR_H = 32, SIGN_Z = 16, STATION_Z = 20, BEACON_MS = 260;
 const LAST_SHOWING = 23.5;
 
-/** { list, draw }: list = the map's lights. zoneAt: places.mjs's, for the tone of the street lamps. */
-export function createLights(objects, PROPS, zoneAt) {
+/** { list, draw }: list = the map's lights. zoneAt: places.mjs's, for the tone of the street lamps. fronted: the objects whose
+ *  sign is on their south front (shops.mjs's frontSigns): no light on their roof. */
+export function createLights(objects, PROPS, zoneAt, fronted = new Set()) {
   const list = [], grid = new Map();
   // until: the hour it goes out if that comes before dawn (over 24: after midnight), 30 = stays on till dawn.
   // high: it is on a roof and lights roofs too. far: see BULB_FAR.
@@ -80,13 +81,14 @@ export function createLights(objects, PROPS, zoneAt) {
     const flat = face === "n" || face === "s", n = Math.max(1, Math.round((flat ? w : h) / FRONT_EVERY));
     for (let i = 0; i < n; i++) spill(id, flat ? x + i * w / n : x, flat ? y : y + i * h / n, flat ? w / n : w, flat ? h : h / n, face, 130, 90, rgb, 1, 30, 8);
   };
-  for (const { id, type, x, y, w, h, polyline, properties: p } of objects) {
-    const shop = SHOPS[type];
+  for (const o of objects) {
+    const { id, type, x, y, w, h, polyline, properties: p } = o, shop = SHOPS[type];
     if (LAMPS[type]) lampPost(id, type, x, y, p);
     else if (shop) {
       const until = type === "gasolinera" ? 30 : 21.7 + 0.6 * hash(id, 3), roof = (p.floors ?? 1) * FLOOR_H + SIGN_Z;
-      add(id, x + w / 2, y + h / 2, roof, 110, 110, shop, 1, until, 0, 0, 1);
-      for (const f of p.faces ?? "") spill(id, x, y, w, h, f, (f === "n" || f === "s" ? w : h) + 60, 110, shop.spill, 1, until);
+      const onFront = fronted.has(o), faces = p.faces ?? "";
+      if (!onFront) add(id, x + w / 2, y + h / 2, roof, 110, 110, shop, 1, until, 0, 0, 1);
+      for (const f of onFront && !faces.includes("s") ? faces + "s" : faces) spill(id, x, y, w, h, f, (f === "n" || f === "s" ? w : h) + 60, 110, shop.spill, 1, until);
     } else if (type === "station" || type === "portal") add(id, x + w / 2, y + h / 2, STATION_Z, w + 60, h + 90, STATION, 1, 23.5);
     else if (type === "pump") add(id, x + w / 2, y + h / 2, 14, 170, 170, PUMP);
     else if (type === "house") windows(id, x, y, w, h, p.front === "n" ? "n" : "s");
@@ -149,8 +151,8 @@ export function createLights(objects, PROPS, zoneAt) {
   };
 
   /** Queues the lights on the renderer. The camera's centre and ground size, the cars (one that is `inside`, under a roof,
-   *  shows no lights), Kino and his size, the junctions on screen, their signals and clock (ms). In full day it queues nothing. */
-  function draw(gl, hour, camX, camY, camW, camH, cars, kinoX, kinoY, kinoSize, junctions, signals, clock) {
+   *  shows no lights), the junctions on screen, their signals and clock (ms). In full day it queues nothing. */
+  function draw(gl, hour, camX, camY, camW, camH, cars, junctions, signals, clock) {
     const h = wrap(hour), since = h < 12 ? h + 24 : h;
     if (h >= 7.2 && h < 17) return;
     view.camX = camX; view.camY = camY; view.w = camW; view.h = camH; view.x = camX - camW / 2; view.y = camY - camH / 2;
