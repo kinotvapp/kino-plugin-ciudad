@@ -179,7 +179,7 @@ for (const [map, seed] of [[7, 1], [7, 2], [7, 3], [8, 4]]) test(`traffic of the
   if (FULL) console.log(`map ${map}, seed ${seed}`, JSON.stringify(m));
   check(m);
   assert.ok(m.passes >= 10, `${m.passes} passes`);
-  assert.ok(m.longest < 90000, `${m.longest} ms standing`);
+  assert.ok(m.longest < 75000, `${m.longest} ms standing`);
   assert.ok(m.moving >= 0.35, `moving ${m.moving}`);
 });
 test("only buses and trucks: they find their way", () => {
