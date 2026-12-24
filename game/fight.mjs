@@ -29,6 +29,7 @@ const STEP_SPEED = 240, STEP_MS = 150, CIRCLE_MS = 400; // his step to their sid
 const JAB = 2 * BODY, RECOIL = 3 * BODY; // units a drawing is thrown forward by a blow of theirs (as `jab` of ACTS, of his), and back by being hit
 const SHOWN = 4, FLY_MS = 120; // of a push, the units they are drawn to move at once; the rest, a kick's, over this long: it would land on air
 const STRIKE = 30, STRIKE_MS = 180, STRIKE_LANDS = 120, STRIKE_DAMAGE = 9, STRIKE_GAP = 1300, STRIKE_SPREAD = 601;
+export const KICK_EVERY = 3; // their third blow is a kick, as his third in a row
 const MERCY_MS = 1000; // one blow of theirs at most hurts him in this long, counters included; cars are not theirs
 // % of the blows on their guard they stop: when he takes EASY_MS from one to the next, and when he rushes them (RUSH_MS or less).
 const FIGHTER_BLOCKS = [55, 97], STUBBORN_BLOCKS = [60, 100], EASY_MS = 1000, RUSH_MS = 300, BLOCK_DAMAGE = 1;
@@ -50,6 +51,14 @@ const DRAWN = {
 // Sideways his kick is drawn leaning back, his head 6 units behind where it is on guard: he goes there and comes back, not at once.
 const LEANT = 6 * BODY;
 const upright = (ms) => (ms < KNEE_UP ? 1 - ms / KNEE_UP : ms > KNEE_BACK && ms < KNEE_DOWN ? (ms - KNEE_BACK) / (KNEE_DOWN - KNEE_BACK) : 0);
+/** How far forward a drawing is put, `ms` into a kick seen looking `dir` (0 to 7). */
+export const leant = (ms, dir) => (dir % 4 === 2 ? LEANT * upright(ms) : 0);
+// A neighbour's kick is given in the time of their punch, so that nothing of the fight changes: it lands at 120 ms as it, and
+// is drawn as Kino's kick from this far in (his lands later), on past where a punch would be over.
+export const KICK_LEAD = 20;
+/** `ms` into a neighbour's kick: is it still drawn, and how far forward it is put. */
+export const theirKick = (ms) => ({ drawn: ms + KICK_LEAD < ACTS[KICK].ms, at: ms + KICK_LEAD });
+export const theirKickJab = (ms, dir) => ACTS[KICK].jab * thrust(ms + KICK_LEAD, ACTS[KICK].lands, ACTS[KICK].ms) + leant(ms + KICK_LEAD, dir);
 export function blowColumn(pose, ms) {
   if (pose === HURT) return HURT_COL;
   if (pose === DOWN) return DOWN_COL;
@@ -68,13 +77,13 @@ export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; retur
  *  angry(id): are they angry with him? metal: what his blows land on when nobody is within reach (carhits.mjs): near(x, y, dir) gives the
  *  point in front of him, or null, and hit(type, x, y, dir) is the blow.
  *  untouchable(id): an officer, who stops every blow and loses nothing. */
-export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angry = () => false, metal = null, untouchable = () => false }) {
+export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angry = () => false, metal = null, untouchable = () => false, kicks = () => true }) {
   const events = [], states = new Map(), dice = { rng: hash(seed, 0, 15) || 1 };
   let count = 0, pose = NONE, dir = -1, kx = 0, ky = 0;
   // Kino: what he is doing, for how long, which way and to whom (null once it has landed).
   let act = NONE, actMs = 0, actDir = -1, target = null, targetId = -1, wanted = 0, sinceBlow = Infinity, inRow = 0, rush = 0;
-  // The foe: how long their blow has lasted and whether it is still to land, the wait for the next one.
-  let foe = null, foeId = -1, strikeMs = 0, toLand = false, nextStrike = 0, mercy = 0;
+  // The foe: how long their blow has lasted and whether it is still to land, the wait for the next one, how many they have thrown.
+  let foe = null, foeId = -1, strikes = 0, strikeMs = 0, toLand = false, nextStrike = 0, mercy = 0;
   // Are they going after him and how fast; has he got farther than LEAVE; for how long he has been going away, they after him
   // without reaching him, both in all the fight, and held up.
   let pursuing = false, pace = PURSUE, outrun = false, awayMs = 0, pursuedMs = 0, pursuitsMs = 0, stuckMs = 0;
@@ -258,16 +267,18 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     emit("swing", kx, ky, 0, 0);
   }
 
-  function strike() { foe.pose = PUNCH; strikeMs = 0; toLand = true; nextStrike = roll(); }
+  // For the fight a punch and a kick are one: the same damage, wait and moment of landing. The kick is only drawn so, and
+  // still drawn when a punch would be over. Officers and paramedics do not kick (kicks).
+  function strike() { foe.pose = ++strikes % KICK_EVERY === 0 && kicks(foe.id) ? KICK : PUNCH; strikeMs = 0; toLand = true; nextStrike = roll(); }
 
   // On guard they may stop a blow, unless it is the one that finishes them.
   function blocks(p, damage) {
     const limit = limitOf(p.id, seed), [easy, rushed] = limit ? FIGHTER_BLOCKS : STUBBORN_BLOCKS;
-    return p === foe && p.pose === GUARD && p.energy - damage > limit && random(dice) % 100 < easy + rush * (rushed - easy);
+    return p === foe && (p.pose === GUARD || (p.pose === KICK && strikeMs >= STRIKE_MS)) && p.energy - damage > limit && random(dice) % 100 < easy + rush * (rushed - easy);
   }
 
   function takeOn(p, wait) {
-    foe = p; foeId = p.id; nextStrike = wait; fside = -(kside || 1);
+    foe = p; foeId = p.id; strikes = 0; nextStrike = wait; fside = -(kside || 1);
     pursuing = outrun = false; awayMs = pursuedMs = pursuitsMs = stuckMs = 0;
   }
 
@@ -311,8 +322,9 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     if (pursuing && !was) pace = PURSUE;
     if (d <= STRIKE) pursuedMs = 0; else if (pursuing) pursuedMs += dt;
     if (pursuing || away) pursuitsMs += dt;
-    if (foe.pose === PUNCH) {
-      if (strikeMs >= STRIKE_MS) foe.pose = pursuing ? NONE : GUARD;
+    const kicking = foe.pose === KICK;
+    if (foe.pose === PUNCH || (kicking && (toLand || strikeMs < STRIKE_MS))) {
+      if (!kicking && strikeMs >= STRIKE_MS) foe.pose = pursuing ? NONE : GUARD;
       if (!toLand || strikeMs < STRIKE_LANDS) return;
       toLand = false;
       if (d > REACH || mercy > 0 || !hitKino(STRIKE_DAMAGE)) return;
@@ -322,7 +334,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       return;
     }
     if (d >= PARTED || (pursuing && pursuedMs >= PURSUIT_MS) || ((pursuing || away) && pursuitsMs >= PURSUITS_MS)) return letGo(foe);
-    foe.pose = pursuing ? NONE : GUARD; // hurt or down on the way, wait() leaves them on guard
+    foe.pose = pursuing ? NONE : foe.pose === KICK && theirKick(strikeMs).drawn ? KICK : GUARD; // hurt or down on the way, wait() leaves them on guard
     if (!pursuing) stand(foe);
     const heels = pursuing && awayMs > 0;
     let side = 0;
@@ -403,6 +415,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   // How far a person's drawing is thrown, while they hit or are hit.
   function jabOf(p) {
     if (p.pose === PUNCH) return p === foe ? JAB * thrust(strikeMs, STRIKE_LANDS, STRIKE_MS) : 0;
+    if (p.pose === KICK) return p === foe ? theirKickJab(strikeMs, p.dir) : 0;
     const s = p.pose === HURT && citizens.held(p) ? states.get(p) : null;
     if (!s || s.hold <= 0) return 0;
     const ms = HURT_MS - s.hold;
@@ -463,7 +476,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       if (aimed && actMs >= ACTS[act].lands) { aimed = false; metal.hit(ACTS[act].type, kx, ky, actDir); }
       if (act !== NONE && actMs >= ACTS[act].ms) act = NONE;
       // Theirs before his next one starts: a blow that has just begun would be cancelled, and still make the one after it a rushed one.
-      if (foe && (foe.pose === GUARD || foe.pose === PUNCH || (pursuing && foe.pose === NONE))) fightBack(dt, kino);
+      if (foe && (foe.pose === GUARD || foe.pose === PUNCH || foe.pose === KICK || (pursuing && foe.pose === NONE))) fightBack(dt, kino);
       if (wanted > 0) { if (act === NONE) start(kino); else wanted -= dt; }
       if (closing >= 0) closeIn(dt, kino);
       if (chaser) chase();
@@ -471,7 +484,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       const near = foe !== null && (foe.x - kx) ** 2 + (foe.y - ky) ** 2 <= ON_GUARD * ON_GUARD;
       pose = closing >= 0 ? GUARD : act !== NONE ? act : near && standing ? GUARD : NONE;
       dir = act !== NONE ? actDir : pose === GUARD ? dirIndex(foe.x - kx, foe.y - ky) : dir;
-      for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); p.jab = jabOf(p); p.blowMs = p === foe && p.pose === PUNCH ? strikeMs : -1; }
+      for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); p.jab = jabOf(p); p.blowMs = p !== foe ? -1 : p.pose === PUNCH ? strikeMs : p.pose === KICK ? theirKick(strikeMs).at : -1; }
     },
   };
 }

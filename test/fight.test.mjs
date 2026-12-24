@@ -32,14 +32,14 @@ function moveKino(kino, { vx, vy }, dt, kinds, cols) {
 }
 
 // Real citizens on a grid and a fight, in steps of 10 ms so every time in the rules is exact. `limit`: the character of the first person.
-function world({ rows = PLAZA, max = 1, limit = FIGHTER, hitKino = () => true, seed = 1, angry = () => false, metal } = {}) {
+function world({ rows = PLAZA, max = 1, limit = FIGHTER, hitKino = () => true, seed = 1, angry = () => false, metal, kicks } = {}) {
   const cols = rows[0].length, kinds = grid(rows), area = { x: 0, y: 0, w: cols * 32, h: rows.length * 32 };
   const citizens = createCitizens({ cols, rows: rows.length, kinds, max });
   citizens.fill(area);
   const people = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)), p = people[0];
   while (limitOf(p.id, seed) !== limit) seed++;
   const w = { seed, citizens, people, p, area, kinds, cols, ms: 0, log: [], told: [], hits: [], cars: [], kino: { x: 400, y: 400, vx: 0, vy: 0, running: false, alive: true } };
-  w.fight = createFight({ citizens, seed, angry, metal, hitKino: (damage) => { w.hits.push([w.ms, damage]); return hitKino(w); }, tell: (what, q, by) => w.told.push([what, q.id, by]) });
+  w.fight = createFight({ citizens, seed, angry, metal, kicks, hitKino: (damage) => { w.hits.push([w.ms, damage]); return hitKino(w); }, tell: (what, q, by) => w.told.push([what, q.id, by]) });
   w.run = (ms, each = () => {}) => {
     for (const end = w.ms + ms; w.ms < end;) {
       w.ms += 10;
@@ -560,7 +560,7 @@ test("the foe comes at 70 units/s to 14 beside him and stays on guard facing him
 });
 
 test("the foe hits every 1300 to 1900 ms, landing at 120 ms for 9", () => {
-  const w = world(), { p, fight, kino } = w, starts = [];
+  const w = world({ kicks: () => false }), { p, fight, kino } = w, starts = []; // punches only: a kick lands 20 ms later (below)
   w.brawl();
   let was = GUARD, ended = 0;
   w.run(90000, () => {
@@ -776,11 +776,11 @@ test("while he walks away they stay at his heels, 20 to 24 units, guard down, an
   go(w, 1000, 60);
   go(w, 6000, 60, () => {
     // Stepping, but in the frame their blow ends.
-    if (p.pose !== PUNCH) assert.ok(p.pose === NONE && (p.gait >= 0 || poses.at(-1) === PUNCH) && w.dist() > 20 && w.dist() < 36, `pose ${p.pose}, gait ${p.gait}, ${w.dist()} units`);
+    if (p.pose !== PUNCH && p.pose !== KICK) assert.ok(p.pose === NONE && (p.gait >= 0 || poses.at(-1) === PUNCH || poses.at(-1) === KICK) && w.dist() > 20 && w.dist() < 36, `pose ${p.pose}, gait ${p.gait}, ${w.dist()} units`);
     if (p.pose !== poses.at(-1)) poses.push(p.pose);
   });
   assert.equal(fight.foe, p);
-  assert.ok(poses.every((q) => q === NONE || q === PUNCH), `guard up and down: ${poses}`);
+  assert.ok(poses.every((q) => q === NONE || q === PUNCH || q === KICK), `guard up and down: ${poses}`);
   assert.ok(w.hits.length >= 3, `${w.hits.length} blows`);
   assert.ok(w.hits.slice(1).every(([t], i) => t - w.hits[i][0] >= 1300), "the usual gap between blows");
   // He stops: on guard, and the fight goes on with the energy they had.
@@ -2015,4 +2015,26 @@ test("nothing is shouted by an officer, nor with the blow that knocks them out",
   w.fight.punch();
   w.run(90);
   assert.deepEqual(w.log.filter((e) => e.who).map((e) => [e.type, e.says]), [["punch", ""], ["down", ""]]);
+});
+
+test("their third blow is a kick, the same damage, wait and moment of landing; drawn as his, from 20 ms in, until 300", () => {
+  const throws = (kicks) => {
+    const w = world({ kicks }), { p, fight } = w, out = [], began = [];
+    w.brawl();
+    for (let i = 0; i < 6; i++) {
+      while (p.pose !== PUNCH && p.pose !== KICK) w.run(10);
+      const pose = p.pose, from = w.ms, n = w.hits.length;
+      let drawn = 0, most = 0;
+      w.run(400, () => { if (p.pose === pose) { drawn = w.ms - from; most = Math.max(most, p.jab); assert.equal(p.blowMs, drawn + (pose === KICK ? 20 : 0)); } });
+      assert.equal(fight.foe, p);
+      began.push(from);
+      out.push([pose, w.hits[n][0] - from, w.hits[n][1], drawn, +most.toFixed(2) >= +(2 * BODY).toFixed(2)]);
+    }
+    return { out, began };
+  };
+  const PUNCHED = [PUNCH, 120, 9, 170, true], KICKED = [KICK, 120, 9, 290, true], mine = throws();
+  assert.deepEqual(mine.out, [PUNCHED, PUNCHED, KICKED, PUNCHED, PUNCHED, KICKED]);
+  const none = throws(() => false); // an officer, a paramedic
+  assert.deepEqual(none.out, Array(6).fill(PUNCHED));
+  assert.deepEqual(mine.began, none.began, "the same rhythm");
 });

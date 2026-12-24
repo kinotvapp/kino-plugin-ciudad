@@ -46,7 +46,7 @@ function closePockets(map, out) {
   }
 }
 
-export const POSE = { NONE: 0, GUARD: 1, PUNCH: 2, HURT: 3, DOWN: 4, KICK: 5 }; // citizens never kick
+export const POSE = { NONE: 0, GUARD: 1, PUNCH: 2, HURT: 3, DOWN: 4, KICK: 5 }; // theirs: every third blow of a fight (fight.mjs, brawls.mjs)
 // Walking cells first; from 608 sixteen fight cells per look: guard, punch and hurt from five views (s, se, e, ne, n), then down.
 export const cellOf = (p) => p.pose ? 608 + p.look * 16 + (p.pose === POSE.DOWN ? 15 : (p.dir > 4 ? 8 - p.dir : p.dir) * 3 + p.pose - 1)
   : p.look * 10 + (p.dir > 4 ? 8 - p.dir : p.dir) * 2 + (p.phase & 1);

@@ -42,8 +42,8 @@
     },
     {
       "path": "game/brawls.mjs",
-      "bytes": 10106,
-      "sha256": "1c5c13e7707ad869d8c9ab509eb3890a1dcaa09c594330a7e636770956eac1a3"
+      "bytes": 10653,
+      "sha256": "f5c2accd37bf5e6cb624389f8506d590c801d908e882c71530e9dab9476d4cdd"
     },
     {
       "path": "game/bubbles.mjs",
@@ -92,8 +92,8 @@
     },
     {
       "path": "game/citizens.mjs",
-      "bytes": 86843,
-      "sha256": "9b8fbbcbdf938732ea5e24999cd4fd73157d572b9feb48738d399e7ae763a7c9"
+      "bytes": 86883,
+      "sha256": "3250ac11111e33503347d4c41e8fe2b168690f97be6d8509094697e1c66f7ec2"
     },
     {
       "path": "game/city-art.mjs",
@@ -182,8 +182,8 @@
     },
     {
       "path": "game/fight.mjs",
-      "bytes": 26601,
-      "sha256": "963090098bd43b1d11428e2afd49603bdaa109b7e0d8e7da11c03e922c4755e4"
+      "bytes": 28124,
+      "sha256": "32991175f41ca1272b9dc4d3101ad4adad5bdc4b416b707e1455a1d69bf3c059"
     },
     {
       "path": "game/films.mjs",
@@ -367,8 +367,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 104517,
-      "sha256": "0ff8e2d8ba7b5ff013558c7b608a1e58aacb80ad50b8128ee44641192504d56a"
+      "bytes": 104673,
+      "sha256": "d53eda452ecde32d15bbbb3e26f6bdbac2b44ceb0b12ba558e9679b399f11f70"
     },
     {
       "path": "game/memory.mjs",
@@ -427,8 +427,8 @@
     },
     {
       "path": "game/pets.mjs",
-      "bytes": 27220,
-      "sha256": "a2f59d416338eeafa0361a5756d1826069359d9750b008f221ee0a726b2e1572"
+      "bytes": 27244,
+      "sha256": "1df0cdb6726ca51571d088c526706a14af354d1d301c4fb4d8883b74098b3a57"
     },
     {
       "path": "game/pigeons.mjs",

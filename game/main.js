@@ -504,8 +504,9 @@ const play = (() => {
     const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined && !carhits.onFoot(id) && !inWard(id) && !city?.ambulance.busy(id); };
     const drivers = createDrivers({ cars: traffic.cars, ids: Object.keys(settled.people).map(Number), who: (id) => people.glance(id), free });
     const carhits = createCarhits({ traffic, vehicles, street: lit, citizens, tell, clock, fetched: inWard, parked: standing, bill: (id) => people.repair(id), driverOf: drivers.of });
-    const fight = createFight({ citizens, hitKino, tell, metal: carhits, untouchable, angry: (id) => city.people.angry(id, "kino") });
-    const brawls = createBrawls({ citizens, tell, untouchable, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
+    const kicks = (id) => !city.onDuty(id) && !city.ambulance.crewOnDuty(id); // police and paramedics at work do not
+    const fight = createFight({ citizens, hitKino, tell, metal: carhits, untouchable, kicks, angry: (id) => city.people.angry(id, "kino") });
+    const brawls = createBrawls({ citizens, tell, untouchable, kicks, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
     const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure, spared: story.isCast, uniformed: nursing,
       days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id), liked: (id, day) => city.presence.liked(id, day), rides: (id) => routines.rides(people.who(id)) } });
     const riders = createRiders({ transit }), routines = createRoutines({ places, ways, stops, riders, person: people.who, drowned: people.gone, changes: people.change });
@@ -1160,7 +1161,7 @@ const play = (() => {
   function drawPerson(p, size) {
     duty.onDuty = city.onDuty(p.id); duty.crew = city.ambulance.crewOnDuty(p.id);
     const left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
-    const jab = p.pose === POSE.PUNCH || p.pose === POSE.HURT ? p.jab : 0;
+    const jab = p.pose === POSE.PUNCH || p.pose === POSE.HURT || p.pose === POSE.KICK ? p.jab : 0;
     const x = p.x + DX[p.dir] * jab, y = p.y + DY[p.dir] * jab, z = p.z - 8, lean = p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN;
     // Who stands sways: p.sway is the 0..1 phase of it.
     const sway = p.sway && p.pose === POSE.NONE && p.sink === 0 && walkStep(p) < 0 ? 0.5 * Math.sin(2 * Math.PI * p.sway) : 0;

@@ -153,7 +153,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
     const fighting = o.pose !== POSE.NONE;
     if (fighting) {
       p.calm = 0; p.mode = 0;
-      if (o.pose === POSE.DOWN || o.pose === POSE.HURT || o.pose === POSE.PUNCH) bark(p);
+      if (o.pose === POSE.DOWN || o.pose === POSE.HURT || o.pose === POSE.PUNCH || o.pose === POSE.KICK) bark(p);
     } else if ((p.calm += dt) > CALM_MS) p.barks = 0;
     p.t -= dt;
     if (p.t <= 0) {
