@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ambientAt, lampsOn, createLights, MAX_LIGHTS } from "../game/lights.mjs";
 import { leanZ } from "../game/houses.mjs";
-import { leanOf } from "../game/kit/td-math.mjs";
+import { LEAN_MOST, leanOf } from "../game/kit/td-math.mjs";
 import { PROPS } from "../game/props.mjs";
 
 const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -146,7 +146,7 @@ test("the lights of what is built lean with it: a roof's sign, and to the north 
   const shop = { id: 1, type: "banco", x: 0, y: 0, w: 100, h: 100, properties: { faces: "ns", floors: 2 } };
   const [sign, north, south] = createLights([shop], PROPS).list, edge = (q) => Math.abs(q.y - 50) - q.h / 2;
   assert.deepEqual([sign.y, sign.z], [50 - leanOf(sign.z), 80]);
-  assert.deepEqual([edge(north), edge(south)], [50 - 8 + 14, 50 - 8], "from just inside the roof's edge, and the wall's");
+  assert.deepEqual([edge(north), edge(south)], [50 - 8 + LEAN_MOST, 50 - 8], "from just inside the roof's edge, and the wall's");
   const lamp = createLights([lampAt(1, 0, 0)], PROPS).list[0];
   assert.ok(lamp.z > 16 && lamp.y === (0.34 - 0.5) * PROPS.lamp.h + 8);
 });

@@ -277,8 +277,8 @@
     },
     {
       "path": "game/kit/td-math.mjs",
-      "bytes": 2190,
-      "sha256": "ec8f537ac90adb691b78a078d5497c9f49968e5a87cfd47016390208ac3c83a1"
+      "bytes": 2189,
+      "sha256": "facbdb903f93d7dc83ae4e4198dc7792aca1ccb77d788db80066128c976a41a8"
     },
     {
       "path": "game/kit/td-mesh.mjs",

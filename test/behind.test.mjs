@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBehind } from "../game/behind.mjs";
-import { leanOf } from "../game/kit/td-math.mjs";
+import { LEAN_MOST, leanOf } from "../game/kit/td-math.mjs";
 
 const O = { tile: 32, floorH: 32 }, EYE = 676;
 // Cells: a house of 1 floor in row 10, columns 10 to 12; a tower of 8 floors in row 20, the same columns.
@@ -28,7 +28,7 @@ test("a building north of him or beside him never cuts him, wherever the eye is"
 test("a roof that leans over him from further south leaves his head", () => {
   const cut = of(), y = 640 - 40; // the tower's north edge 40 south of him: on flat ground it would miss him
   assert.equal(at(cut, X, y - 8), Infinity);
-  assert.equal(at(cut, X, y, X, y + 130), y - 14, "the eye south of him, as at the map's north edge");
+  assert.equal(at(cut, X, y, X, y + 130), y - LEAN_MOST, "the eye south of him, as at the map's north edge");
   assert.equal(at(cut, X, y, X, y - 130), Infinity, "and north of him it leans away");
 });
 

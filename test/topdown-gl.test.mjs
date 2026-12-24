@@ -1376,7 +1376,7 @@ test("shine: a lost context brings it back, and destroy frees it", () => {
 test("what is built leans in both programs that draw it, by one formula, and only while the city is drawn", () => {
   const { gl, td } = setup();
   td.setCamera(...CENTRE, FOV); td.ambient(0.3, 0.4, 0.6); td.windows(0.45); td.draw();
-  const sources = gl.named("shaderSource").map((c) => c.args[1]).filter((s) => s.includes("vec3 lean(vec3 p) { return vec3(p.x, p.y - clamp(p.z - 16.0, 0.0, 14.0), p.z); }"));
+  const sources = gl.named("shaderSource").map((c) => c.args[1]).filter((s) => s.includes(`vec3 lean(vec3 p) { return vec3(p.x, p.y - clamp(p.z - 16.0, 0.0, ${LEAN_MOST}.0), p.z); }`));
   assert.deepEqual(sources.map((s) => s.match(/gl_Position = (.*);/)[1]), ["uVP * vec4(uGround > 0.5 && !stands ? lean(aPos) : aPos, 1.0)", "uVP * vec4(lean(aPos), 1.0)"]);
 });
 
