@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { POSE } from "../game/citizens.mjs";
 import { createPurse } from "../game/purse.mjs";
 
-const out = (id, x) => ({ id, x, y: 0, pose: POSE.DOWN, energy: 0, sink: 0 });
+const out = (id, x) => ({ id, x, y: 0, pose: POSE.DOWN, energy: 0, sink: 0, out: 1000 });
 function setup(list) {
   const clock = { ms: 1000 }, taken = [], robbed = new Set(), fight = { foe: null, busy: false }, kino = { x: 0, y: 0 };
   const wallet = { balance: 20000, last: null };
@@ -33,7 +33,7 @@ function painted(purse) {
 test("the hand shows only beside somebody unconscious: in reach, not merely down, not under water", () => {
   const p = out(1, 30), { purse } = setup([p]);
   assert.ok(purse.hand);
-  for (const [key, value] of [["x", 31], ["energy", 5], ["pose", POSE.GUARD], ["sink", 0.5]]) {
+  for (const [key, value] of [["x", 31], ["energy", 5], ["pose", POSE.GUARD], ["sink", 0.5], ["out", 0]]) {
     const was = p[key];
     p[key] = value;
     assert.ok(!purse.hand, `${key} ${value}`);

@@ -232,6 +232,24 @@ test("robbed: to the police or home, and no bought meals; hurt: home; free: out 
   assert.ok(out > 200);
 });
 
+test("ward: in the hospital from since to at, over midnight too, and then home", () => {
+  const hospital = places.workplaces().find((w) => w.kind === "hospital");
+  let who, change;
+  const told = make({ changes: (id) => id === who ? change : null }); // one for all: making one is dear
+  for (const p of people.filter((_, i) => i % 7 === 0)) for (const [day, hour] of [[1, 11], [1, 23], [5, 3]]) {
+    const since = day * DAY + hour * HOUR, out = since + 5 * HOUR;
+    who = p.id; change = { what: "ward", since, at: out };
+    for (let ms = since; ms < out; ms += 20 * MIN) {
+      const s = told.stageAt(p, ms);
+      assert.ok(s.what === "ward" && s.inside && same(s.place, hospital), `${tell(p, s)} at ${clock(ms)}`);
+    }
+    const after = told.stageAt(p, out);
+    assert.ok(after.start ? isHome(p, after.for.place) : isHome(p, after.place), tell(p, after));
+    assert.deepEqual([told.sayStage(p, since).es.includes("en el hospital"), /in hospital/i.test(told.sayStage(p, since).en)], [true, true], told.sayStage(p, since).en);
+    assert.deepEqual(told.dayOf(p, day + 3), told.dayOf(p, day + 3, null)); // a night life day may begin before they are out
+  }
+});
+
 test("the changes of everybody can be given once, for all who ask", () => {
   const p = people.find((q) => q.spouse != null && routines.stageAt(q, DAY + 11 * HOUR).what !== "sleep"), change = { what: "hurt", at: DAY + 11 * HOUR };
   const told = make({ changes: (id) => id === p.id ? change : null });

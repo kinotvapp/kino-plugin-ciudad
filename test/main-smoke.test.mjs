@@ -675,12 +675,12 @@ test("a robbery: the hand beside who lies unconscious, one press takes it all, o
   here();
   city.fight.reset();
   const p = faceOff(-20, 0), { money } = city.people;
-  p.pose = 4; p.energy = 0; // POSE.DOWN
+  p.pose = 4; p.energy = 0; p.out = 30000; // POSE.DOWN, out cold
   const had = money.wallet.balance;
   written.length = 0;
   step(2);
   assert.ok(!written.includes("rob"), "the rob button at once");
-  step(45);
+  step(30); put(p.x - 20, p.y); step(15); // whoever is out slides to the kerb first
   assert.ok(written.includes("rob"), "the button does not show it robs");
   const carried = money.has(city.people.who(p.id));
   assert.ok(carried > 0);

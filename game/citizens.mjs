@@ -87,6 +87,7 @@ const AFTER_PACE = 55; // going after Kino: slower than he walks
 // With no energy left, whatever did it: how long on the floor, then sitting up, then walking slowly. A car's throw is over in THROWN_MS.
 export const OUT_MS = 30000;
 const FIT = 30; // energy: what they get up with, and the least to go after Kino or to brawl
+const AWAIT_MS = 5000; // the least left to whoever somebody is coming for
 const SIT_MS = 800, DAZED_MS = 10000, DAZED_PACE = 0.6, THROWN_MS = 300, KERB_SPEED = 160;
 const WATCH = 80, WATCH_EVERY = 250, WATCH_MS = 1500, GAPE_MS = 5000; // lookers: how near, how long after being asked, how long at whoever is out
 // Kino's car coming at them: from how far they notice, how long they take to (it is luck), how fast they jump and how far clear of it; slower than CRAWL it
@@ -224,6 +225,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
   const plain = new Int32Array(FAR_MOST), last = new Int32Array(FAR_MOST);
   let search = 0;
   // Forgets whatever they were up to: waiting at a curb, a jump, a pose, running away.
+  // Lifted by lift(): lying with no energy, and no time running on them.
+  const lifted = (p) => p.move === HELD && p.pose === POSE.DOWN && p.energy === 0 && !(p.out > 0);
   const stop = (p, move) => { p.move = move; p.pose = POSE.NONE; stand(p); p.z = 12; p.wait = 0; p.curb = -1; p.stuck = 0; p.pass = false; p.scared = 0; p.wary = 0; p.glare = 0; p.hopped = 0; p.by = null; p.out = 0; p.dazed = 0; p.after = 0; p.jig = false; p.sway = 0; p.chat = null; p.past = -1; p.nod = 0; };
 
   // Is the spot this person would take in that cell inside the area? They turn round at its edge: who walks out while Kino
@@ -1110,7 +1113,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         p.sway = p.move === IDLE && !p.jig ? (p.sway + dtMs / (SWAY_MS + p.id * 37 % SWAY_MORE)) % 1 : 0;
         // Over the limit (a slow device lowered it) people leave at once, but only off screen.
         if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count <= limit || held(p) || inside(view, p.x, p.y) || talks(p))) continue;
-        if (p.out > 0 && p.move !== SINKING) left.set(p.id, { until: now + p.out, x: p.x, y: p.y });
+        if ((p.out > 0 || lifted(p)) && p.move !== SINKING) left.set(p.id, { until: now + (p.out > 0 ? p.out : OUT_MS), x: p.x, y: p.y }); // left while carried: out, where they were
         leave(i);
       }
       for (let i = 0; i < count; i++) { // last: the ways of the others go by where they are heading
@@ -1274,6 +1277,18 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       stop(p, HELD);
       p.by = "out"; p.pose = POSE.DOWN; p.energy = 0; p.out = OUT_MS + SIT_MS;
     },
+    /** Whoever is out, waited for: they do not come to this update. */
+    await(p) { if (p.out > 0 && p.out < AWAIT_MS) { p.out = AWAIT_MS; p.pose = POSE.DOWN; } },
+    /** Picked up by `by`, lying: theirs to move(), and no longer getting up. False if they are not out. hold() would stand them up. */
+    lift(p, by) {
+      if (p.id < 0 || p.move !== HELD || !(p.out > 0)) return false;
+      stop(p, HELD);
+      p.by = by; p.pose = POSE.DOWN; p.energy = 0;
+      return true;
+    },
+    lifted,
+    /** Put down again where they are, out cold. */
+    drop(p) { if (lifted(p)) this.knockOut(p); },
     // Do they see the point (x, y), with nothing solid between?
     sees(p, x, y) {
       const dx = x - p.x, dy = y - p.y, d = Math.sqrt(dx * dx + dy * dy), n = Math.ceil(d / (tile / 2));
