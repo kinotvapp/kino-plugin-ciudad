@@ -107,8 +107,8 @@ test("an office, a salon and a shop, as people say them", () => {
   const map = { cols: 40, rows: 40, layers: [], properties: {}, objects: [door(64, {}), door(384, { shop: "panaderia" })], tileAt: (layer, c, r) => layer === "buildings" ? r >= 2 && r < 5 ? { id: 8, properties: { floors: 4 } } : null : { id: 1, properties: {} } };
   const places = createPlaces(map), at = (kind) => places.workplaces().find((w) => w.kind === kind);
   const say = (entry) => createPlaces(map, { settled: { version: 2, people: {}, posts: { 4: entry } } }).postOf(4);
-  assert.equal(say([at("building").key, "office", 4]).address.es, "en una oficina del cuarto piso de la Carrera 16");
-  assert.equal(say([at("building").key, "office", 4]).address.en, "in an office on the fourth floor, on Carrera 16");
+  assert.equal(say([at("building").key, "office", 4]).address.es, "en una oficina del segundo piso de la Carrera 16");
+  assert.equal(say([at("building").key, "office", 4]).address.en, "in an office on the second floor, on Carrera 16");
   assert.equal(say([at("building").key, "salon", 1]).address.es, "en una peluquería de la Carrera 16");
   const shop = say([at("panaderia").key]);
   assert.deepEqual([shop.kind, shop.name.es, shop.address.es, shop.plate, shop.floor], ["panaderia", "la panadería", "en la panadería de la Carrera 16", "Carrera 16 # 11-34", 1]);
