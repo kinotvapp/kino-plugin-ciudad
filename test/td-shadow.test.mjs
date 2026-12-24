@@ -9,7 +9,7 @@ const none = () => 0;
 // The triangles on the ground with the sun's shift, as the vertex shader leaves them.
 const laid = (chunks, { dx, dy }) => chunks.flatMap(({ vertices: v, indices }) => {
   const at = (i) => [v[6 * i] + v[6 * i + 2] * dx, v[6 * i + 1] + v[6 * i + 2] * dy], out = [];
-  for (let i = 0; i < indices.length; i += 3) out.push([at(indices[i]), at(indices[i + 1]), at(indices[i + 2])]);
+  for (let i = 0; i < indices.length; i += 3) if (v[6 * indices[i] + 3] !== -2) out.push([at(indices[i]), at(indices[i + 1]), at(indices[i + 2])]); // not the contact strips
   return out;
 });
 const inside = (tris, x, y) => tris.some((t) => {
@@ -42,15 +42,22 @@ test("a box's sweep covers its outline moved by the sun, and its foot stays", ()
       if (!(X > 100 && X < 130 && Y > 100 && Y < 120)) assert.ok(inside(tris, X, Y), `${X},${Y} at ${h}`);
     }
   }
-  for (let i = 0; i < v.length; i += 6) if (!v[i + 2]) assert.ok([100, 130].includes(v[i]) && [100, 120].includes(v[i + 1]));
+  for (let i = 0; i < v.length; i += 6) if (!v[i + 2] && v[i + 3] !== -2) assert.ok([100, 130].includes(v[i]) && [100, 120].includes(v[i + 1]));
   assert.ok(v.every((n, i) => i % 6 !== 3 || n < 0), "solid");
 });
-test("what hangs casts one quad off its foot; what is on a roof or stuck to a wall none", () => {
+// The triangles that are not contact strips.
+const cast = (chunks) => chunks.reduce((n, c) => n + c.tris - c.contact / 3, 0);
+test("what hangs casts one quad off its foot; what stands on a roof casts from the roof up; what is stuck to a wall none", () => {
   const box = (x0, y0, x1, y1, z0, z1) => ({ x0, y0, x1, y1, z0, z1 });
-  assert.equal(city(12, 12, none, { boxes: [box(40, 40, 80, 60, 44, 48)] })[0].tris, 2);
-  const roof = (c, r) => (c === 5 && r === 5 ? 1 : 0), alone = city(12, 12, roof)[0].tris;
+  assert.equal(cast(city(12, 12, none, { boxes: [box(40, 40, 80, 60, 44, 48)] })), 2);
+  const roof = (c, r) => (c === 5 && r === 5 ? 1 : 0), alone = cast(city(12, 12, roof));
   assert.equal(alone, 6);
-  assert.equal(city(12, 12, roof, { boxes: [box(165, 165, 185, 185, 32, 48), box(170, 192, 180, 193, 0, 20)] })[0].tris, alone);
+  assert.equal(cast(city(12, 12, roof, { boxes: [box(170, 192, 180, 193, 0, 20)] })), alone);
+  const [c] = city(12, 12, roof, { boxes: [box(165, 165, 185, 185, 32, 48)] });
+  assert.equal(cast([c]), alone + 6);
+  const own = []; // the box's three sides
+  for (let i = c.vertices.length - 3 * 4 * 6; i < c.vertices.length; i += 6) own.push(c.vertices[i + 2]);
+  assert.deepEqual([Math.min(...own), Math.max(...own)], [32, 48]);
 });
 test("a gable's ridge reaches further than its walls", () => {
   const g = { x0: 160, y0: 160, x1: 192, y1: 192, z: 32, h: 14 }, reach = (more) => Math.max(...laid(city(12, 12, (c, r) => (c === 5 && r === 5 ? 1 : 0), more), { dx: 0, dy: 2 }).flat().map((p) => p[1]));
@@ -58,8 +65,8 @@ test("a gable's ridge reaches further than its walls", () => {
   assert.equal(reach({ gables: [{ ...g, ridge: "y" }] }), 284);
 });
 test("runs of one height are one quad, cut at the chunk's border", () => {
-  assert.equal(city(40, 4, (c, r) => (r === 1 && c >= 2 && c <= 9 ? 2 : 0))[0].tris, 6);
-  assert.deepEqual(city(40, 4, (c, r) => (r === 1 && c >= 10 && c <= 19 ? 2 : 0)).map((c) => c.tris), [4, 4]);
+  assert.equal(cast(city(40, 4, (c, r) => (r === 1 && c >= 2 && c <= 9 ? 2 : 0))), 6);
+  assert.deepEqual(city(40, 4, (c, r) => (r === 1 && c >= 10 && c <= 19 ? 2 : 0)).map((c) => cast([c])), [4, 4]);
 });
 test("a picture keeps its uv, its side and its reach", () => {
   const quad = [[50, 90, 60, 0.1, 0.2, -10], [50, 90, 60, 0.3, 0.2, 10], [50, 90, 0, 0.3, 0.4, 10], [50, 90, 0, 0.1, 0.4, -10]];
@@ -79,4 +86,52 @@ test("culling: a long shadow is drawn while any of it is in the view, though its
     const pts = laid(chunks, sunAt(h)).flat();
     for (const [x, y] of pts) assert.equal(seen(h, { x: x - 1, y: y - 1, w: 2, h: 2 }), 1);
   }
+});
+
+// The renderer's rule, on the CPU: the heights' map keeps at each point of the ground the greatest height that lands on it, and a
+// point is in shade when what is kept where its own ray meets the ground is over it by more than 1.5.
+const height = (chunks, { dx, dy }, x, y) => {
+  let high = 0;
+  for (const { vertices: v, indices } of chunks) for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => { const j = 6 * indices[i + k]; return v[j + 3] === -2 ? null : [v[j] + v[j + 2] * dx, v[j + 1] + v[j + 2] * dy, v[j + 2]]; });
+    if (!a) continue;
+    const det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (!det) continue;
+    const s = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / det, t = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det;
+    if (s >= -1e-9 && t >= -1e-9 && s + t <= 1 + 1e-9) high = Math.max(high, a[2] + s * (b[2] - a[2]) + t * (c[2] - a[2]));
+  }
+  return high;
+};
+const shaded = (chunks, s, x, y, z) => height(chunks, s, x + z * s.dx, y + z * s.dy) > z + 1.5;
+
+test("a tower's shadow falls on a lower roof and not on a higher one", () => {
+  // a tower of 4 floors, south of it a roof of 1 floor, then one of 6
+  const floors = (c, r) => (c === 5 ? (r === 3 ? 4 : r === 4 ? 1 : r === 8 ? 6 : 0) : 0), chunks = city(12, 12, floors), s = { dx: 0, dy: 1 };
+  assert.ok(shaded(chunks, s, 176, 140, 32), "the low roof, by the tower's foot");
+  assert.ok(!shaded(chunks, s, 176, 140, 128), "a roof as high as the tower, at the same place");
+  assert.ok(!shaded(chunks, s, 176, 270, 192), "the higher roof further south");
+  assert.ok(!shaded(chunks, s, 176, 100, 128), "the tower's own roof");
+  assert.ok(shaded(chunks, s, 176, 232, 0), "and the ground beyond the low roof");
+});
+
+test("a parapet's north edge shades its own roof just south of it, from the roof up", () => {
+  const roof = (c, r) => (c === 5 && r === 5 ? 1 : 0), chunks = city(12, 12, roof, { parapetH: 3 }), s = { dx: 0, dy: 1 };
+  assert.ok(shaded(chunks, s, 176, 162, 32));
+  assert.ok(!shaded(chunks, s, 176, 170, 32));
+});
+
+test("contact strips: 14 wide out of every side on the ground, 1 at the wall and 0 at the rim, first in the chunk", () => {
+  const [c] = city(12, 12, (c, r) => (c === 5 && r === 5 ? 1 : 0)), v = c.vertices;
+  assert.equal(c.contact, 4 * 6);
+  const at = Array.from(c.indices.slice(0, c.contact), (i) => [...v.slice(6 * i, 6 * i + 6)]);
+  assert.ok(at.every(([x, y, z, u, w, side]) => z === 0 && u === -2 && side === 0 && (w === 1 || w === 0)));
+  for (const [x, y, , , w] of at) {
+    const out = Math.max(160 - x, x - 192, 160 - y, y - 192, 0);
+    assert.equal(out, w === 1 ? 0 : 14, `${x},${y}`);
+  }
+  // the whole ring is covered, corners too
+  const xs = at.map((p) => p[0]), ys = at.map((p) => p[1]);
+  assert.deepEqual([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], [146, 206, 146, 206]);
+  // none between two buildings, whatever their height
+  assert.equal(city(12, 12, (c, r) => (r === 5 && (c === 5 || c === 6) ? c - 4 : 0))[0].contact, 4 * 6, "one run a side");
 });

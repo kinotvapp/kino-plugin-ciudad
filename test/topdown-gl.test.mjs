@@ -42,7 +42,7 @@ test("context: WebGL 1 with a depth buffer, depth test and back-face culling wit
   assert.ok(enabled.includes(gl.DEPTH_TEST) && enabled.includes(gl.CULL_FACE));
   assert.equal(gl.last("frontFace").args[0], gl.CW); // proven against lookDown's mirror in td-mesh.test.mjs
   assert.equal(gl.last("cullFace").args[0], gl.BACK);
-  assert.equal(gl.named("useProgram").length, 1);
+  assert.equal(gl.named("useProgram").length, 2); // the city's and the sprites', told their units
 });
 
 test("textures: atlas, sheet and hero mipmapped LINEAR_MIPMAP_LINEAR, people LINEAR without mipmaps, all clamped", () => {
@@ -206,9 +206,9 @@ test("context lost then restored: unavailable while lost, then draws again from 
   m = gl.mark();
   canvas.fire("webglcontextrestored");
   assert.equal(td.available, true);
-  assert.equal(gl.since(m, "createProgram").length, 1);
+  assert.equal(gl.since(m, "createProgram").length, 2);
   assert.equal(gl.since(m, "createBuffer").length, packs(chunks) * 2 + 2);
-  assert.equal(gl.since(m, "texImage2D").length, 2);
+  assert.equal(gl.since(m, "texImage2D").length, 4); // the atlas, the sheet and the two stand-ins
   assert.ok(gl.since(m, "viewport").some((c) => c.args[2] === 800 && c.args[3] === 400));
   td.sprite(1024, 1024, 12, 32, 32, 0, 0);
   td.draw();
@@ -306,8 +306,8 @@ test("upload replaces the chunk buffers; destroy frees everything and releases t
   td.destroy();
   assert.equal(td.available, false);
   assert.equal(gl.since(m, "loseContext").length, 1);
-  assert.equal(gl.since(m, "deleteProgram").length, 1);
-  assert.equal(gl.since(m, "deleteTexture").length, 2);
+  assert.equal(gl.since(m, "deleteProgram").length, 2);
+  assert.equal(gl.since(m, "deleteTexture").length, 4);
   assert.equal((canvas.listeners.webglcontextlost ?? []).length, 0);
   assert.equal((canvas.listeners.webglcontextrestored ?? []).length, 0);
   td.draw();
@@ -435,7 +435,7 @@ test("people texture: LINEAR and clamped without mipmaps, rebuilt after a contex
   canvas.fire("webglcontextrestored");
   const images = gl.since(m, "texImage2D").map((c) => c.args.at(-1));
   assert.ok(images.includes(people) && images.includes(dye));
-  const table = images.find((d) => ArrayBuffer.isView(d));
+  const table = images.find((d) => ArrayBuffer.isView(d) && d.length > 4);
   assert.equal(table.length, 4 * 256 * 4);
   assert.deepEqual([...table.slice(0, COLOURS.length)], [...COLOURS], "the colours are there again");
   td.setCamera(...CENTRE, FOV);
@@ -445,7 +445,7 @@ test("people texture: LINEAR and clamped without mipmaps, rebuilt after a contex
   assert.deepEqual(gl.errors, []);
   m = gl.mark();
   td.destroy();
-  assert.equal(gl.since(m, "deleteTexture").length, 5);
+  assert.equal(gl.since(m, "deleteTexture").length, 7);
 });
 
 test("person and shadow create no typed arrays over 100 frames", () => {
@@ -571,131 +571,208 @@ test("ground marks: without a people texture both sprite ranges still draw", () 
   assert.deepEqual(calls.map((c) => c.z), [[1.5], [12]]);
 });
 
-// Every draw call after `from`: count, bound framebuffer, program, texture, blend function (null when off), viewport, depth test.
-function nightCalls(gl, from) {
-  const s = { fb: null, prog: null, tex: null, blend: false, fn: null, view: null, depth: true }, out = [];
+// Every draw call after `from`: count, the framebuffer, blend and viewport it had, and which of the lights' or the heights'
+// channel it was drawn into.
+function passed(gl, from) {
+  const s = { fb: null, prog: null, tex: null, blend: false, fn: null, eq: null, view: null, depth: true, cull: true, channel: null }, out = [];
+  const flags = { [gl.BLEND]: "blend", [gl.DEPTH_TEST]: "depth", [gl.CULL_FACE]: "cull" };
   for (const { fn, args } of gl.calls.slice(from)) {
     if (fn === "bindFramebuffer") s.fb = args[1];
     if (fn === "useProgram") s.prog = args[0];
     if (fn === "bindTexture") s.tex = args[1];
     if (fn === "blendFunc") s.fn = args;
+    if (fn === "blendEquation") s.eq = args[0];
     if (fn === "viewport") s.view = args;
-    if ((fn === "enable" || fn === "disable") && args[0] === gl.BLEND) s.blend = fn === "enable";
-    if ((fn === "enable" || fn === "disable") && args[0] === gl.DEPTH_TEST) s.depth = fn === "enable";
+    if (fn === "uniform4f" && args[0].name === "uChannel") s.channel = args.slice(1).join();
+    if (fn === "enable" || fn === "disable") s[flags[args[0]]] = fn === "enable";
     if (fn === "drawElements") out.push({ count: args[1], ...s, fn: s.blend ? s.fn : null });
   }
   return { out, end: s };
 }
-const NIGHT_MAKES = ["createFramebuffer", "createProgram", "createBuffer", "createTexture"];
+const unit = (gl, from, n) => { // the texture left on unit n
+  let active = gl.TEXTURE0, tex;
+  for (const { fn, args } of gl.calls.slice(from)) {
+    if (fn === "activeTexture") active = args[0];
+    if (fn === "bindTexture" && active === gl.TEXTURE0 + n) tex = args[1];
+  }
+  return tex;
+};
+const lampAt = (td, x = 1024, y = 1024, ...more) => td.light(x, y, 0, 200, 200, 1, 0.8, 0.4, ...more);
 
-test("day: white and no light adds no call and makes nothing, also after a night", () => {
+test("lamps: none queued, nothing made and nothing drawn for them", () => {
   const { gl, td } = peopleSetup();
-  td.draw();
-  let m = gl.mark();
-  td.draw();
-  const plain = gl.calls.slice(m).map((c) => c.fn);
-  td.ambient(1, 1, 1);
-  m = gl.mark();
-  td.draw();
-  assert.deepEqual(gl.calls.slice(m).map((c) => c.fn), plain);
-  assert.equal(gl.named("createFramebuffer").length, 0);
-  td.ambient(0.3, 0.4, 0.6); td.draw(); td.ambient(1, 1, 1);
-  m = gl.mark();
-  td.draw();
-  assert.deepEqual(gl.calls.slice(m).map((c) => c.fn), plain);
-});
-
-test("night: the lights in one added call into a quarter-size map, then the map multiplied over everything", () => {
-  const { gl, td } = peopleSetup();
-  td.ambient(0.3, 0.4, 0.6);
-  td.light(1024, 1024, 0, 100, 100, 1, 0.8, 0.4); td.light(1100, 1024, 0, 60, 120, 1, 1, 1, 1, 1);
-  td.shadow(1024, 1024, 20, 10); td.person(1024, 1024, 2, 32, 0, 0); mark(td, 12);
+  td.draw(); // the first says what the device lacks
   const m = gl.mark();
   td.draw();
-  const { out, end } = nightCalls(gl, m), first = out[0], last = out.at(-1);
-  assert.equal(out.length, 4 + 3 + 2);
+  assert.equal(gl.named("createFramebuffer").length, 0);
+  assert.equal(gl.since(m, "bindFramebuffer").length, 0);
+  assert.equal(td.stats.drawCalls, 4);
+  assert.ok(unit(gl, m, 6), "a stand-in of zeros");
+});
+
+test("lamps: the lights in one added call into a quarter-size map, which the city then reads", () => {
+  const { gl, td } = peopleSetup();
+  lampAt(td); td.light(1100, 1024, 0, 60, 120, 1, 1, 1, 1, 1);
+  td.shadow(1024, 1024, 20, 10); mark(td, 12);
+  const m = gl.mark();
+  td.draw();
+  const { out, end } = passed(gl, m), first = out[0];
   assert.deepEqual([first.count, first.fn, first.view], [12, [gl.ONE, gl.ONE], [0, 0, 200, 100]]);
-  assert.ok(first.fb);
+  assert.ok(first.fb && !first.depth);
   assert.ok(out.slice(1).every((c) => c.fb === null && c.prog !== first.prog && c.view[2] === 800));
-  assert.deepEqual([last.count, last.fn, last.depth], [6, [gl.DST_COLOR, gl.ZERO], false]);
-  assert.equal(last.tex, gl.last("framebufferTexture2D").args[3]);
-  assert.deepEqual([end.blend, end.depth, end.fb], [false, true, null]);
-  assert.deepEqual(gl.since(m, "clearColor").map((c) => c.args), [[0.3, 0.4, 0.6, 1], [0.1, 0.1, 0.12, 1]]);
-  assert.equal(td.stats.drawCalls, 9);
-  assert.equal(td.stats.tris, centreChunks.reduce((s, c) => s + c.tris, 0) + 6 + 4 + 2);
+  assert.equal(unit(gl, m, 6), gl.last("framebufferTexture2D").args[3]);
+  assert.deepEqual([end.blend, end.depth, end.cull, end.fb], [false, true, true, null]);
+  assert.equal(td.stats.drawCalls, 7);
+  assert.equal(td.stats.tris, centreChunks.reduce((s, c) => s + c.tris, 0) + 4 + 2 + 2);
   assert.deepEqual(gl.errors, []);
-  // The next night frame makes nothing, and with no light queued only the map's quad is left.
+  // The next frame with them makes nothing, and without them there is no pass.
+  lampAt(td);
   const m2 = gl.mark();
   td.draw();
-  for (const fn of [...NIGHT_MAKES, "texImage2D"]) assert.equal(gl.since(m2, fn).length, 0, fn);
-  assert.equal(td.stats.drawCalls, 5);
-});
-
-test("night: the map's quad covers the whole screen, right way up", () => {
-  const { gl, td } = peopleSetup();
-  td.ambient(0.3, 0.4, 0.6);
+  for (const fn of ["createFramebuffer", "createProgram", "createBuffer", "createTexture", "createRenderbuffer", "texImage2D"]) assert.equal(gl.since(m2, fn).length, 0, fn);
+  const m3 = gl.mark();
   td.draw();
-  const d = gl.last("bufferSubData").args[2], vp = gl.last("uniformMatrix4fv").args[2];
-  const at = (o, r) => (vp[r] * d[o] + vp[4 + r] * d[o + 1] + vp[8 + r] * d[o + 2] + vp[12 + r]) / (vp[3] * d[o] + vp[7] * d[o + 1] + vp[11] * d[o + 2] + vp[15]);
-  for (const o of O) for (const [axis, uv] of [[0, 3], [1, 4]]) {
-    assert.ok(Math.abs(at(o, axis)) > 1.01);
-    assert.ok(Math.abs(at(o, axis) - (d[o + uv] * 2 - 1)) < 1e-3, "clip space and the map's uv agree");
-  }
+  assert.equal(gl.since(m3, "bindFramebuffer").length, 0);
 });
 
-test("night: 128 lights fit; the map follows the canvas size", () => {
+test("lamps: a cone and a roof's light tell the shader so", () => {
+  const { gl, td } = peopleSetup();
+  td.light(1024, 1024, 0, 50, 50, 1, 1, 1); td.light(1024, 1024, 0, 50, 50, 1, 1, 1, 0, 2); td.light(1024, 1024, 60, 50, 50, 1, 1, 1, 0, 0, 1);
+  const m = gl.mark();
+  td.draw();
+  const d = gl.since(m, "bufferSubData")[0].args[2];
+  assert.deepEqual([d[5], d[36 + 5], d[72 + 5]], [0, 2, 4]);
+});
+
+test("lamps: whoever is under a wide round one casts a shadow away from the strongest, fainter by its share of the light", () => {
+  const { gl, td } = peopleSetup();
+  lampAt(td, 964, 1000); // 60 to the left of who stands at (1024, 1000)
+  td.light(1070, 1000, 0, 100, 100, 0.2, 0.2, 0.2); // too small to throw one, but it lights him too
+  td.person(1024, 1000, 4, 32, 0, 0, false, 12);
+  const m = gl.mark();
+  td.draw();
+  const cast = passed(gl, m).out.filter((d) => d.fb && d.fn?.[0] === gl.ZERO);
+  assert.equal(cast.length, 1);
+  assert.deepEqual([cast[0].fn, cast[0].depth], [[gl.ZERO, gl.ONE_MINUS_SRC_ALPHA], true]);
+  const d = gl.since(m, "bufferSubData").map((c) => c.args[2]).find((q) => q.length === 24 && q[5] > 0);
+  const top = [d[0], d[6]], foot = [d[12], d[18]];
+  assert.ok((top[0] + top[1]) / 2 > (foot[0] + foot[1]) / 2 + 20, "away from the lamp: to the right");
+  assert.ok([2, 8, 14, 20].every((o) => d[o] === 0), "on the ground");
+  assert.ok(d[5] > 0.2 && d[5] < 0.65, `${d[5]}: less than 0.65 by the other light's share`);
+  // A car casts too; nobody does under a cone, a roof's light or a small one, nor when what moves casts nothing.
+  const casts = (queue) => { queue(); const k = gl.mark(); td.draw(); return passed(gl, k).out.filter((q) => q.fn?.[0] === gl.ZERO).length; };
+  assert.equal(casts(() => { lampAt(td, 964, 1000); td.cast(1024, 1000, 24, 48, 0, 13); }), 1);
+  assert.equal(casts(() => { lampAt(td, 964, 1000, 0, 1); lampAt(td, 964, 1000, 0, 0, 1); td.light(1000, 1000, 0, 100, 100, 1, 1, 1); td.person(1024, 1000, 4, 32, 0, 0, false, 12); }), 0);
+  td.sun(sunAt(21), true, false);
+  assert.equal(casts(() => { lampAt(td, 964, 1000); td.person(1024, 1000, 4, 32, 0, 0, false, 12); }), 0);
+});
+
+test("lamps: the map follows the canvas size", () => {
   const { gl, td } = peopleSetup();
   for (let i = 0; i < 140; i++) td.light(1024, 1024, 0, 50, 50, 1, 1, 1);
   let m = gl.mark();
   td.draw();
   assert.equal(gl.since(m, "drawElements")[0].args[1], 128 * 6);
   td.resize(300, 602, 0.5);
-  td.ambient(0.3, 0.4, 0.6);
+  td.light(1024, 1024, 0, 50, 50, 1, 1, 1);
   m = gl.mark();
   td.draw();
   assert.deepEqual(gl.since(m, "texImage2D").map((c) => c.args.slice(3, 5)), [[38, 76]]);
+  assert.deepEqual(gl.since(m, "renderbufferStorage").map((c) => c.args.slice(2)), [[38, 76]]);
   assert.deepEqual(gl.since(m, "viewport").map((c) => c.args), [[0, 0, 38, 76], [0, 0, 150, 301]]);
 });
 
-test("night: rebuilt after a context loss, freed by destroy", () => {
+test("night with shadows: everything comes back after a lost context, and destroy frees it", () => {
   const { canvas, gl, td } = peopleSetup();
-  const frameAtNight = () => { td.ambient(0.3, 0.4, 0.6); td.light(1024, 1024, 0, 50, 50, 1, 1, 1); td.draw(); };
-  frameAtNight();
+  gl.minmax = true;
+  const frameAtNight = () => { lampAt(td, 964, 1000); td.person(1024, 1000, 4, 32, 0, 0, false, 12); td.draw(); return td.stats.drawCalls; };
+  const before = frameAtNight();
   canvas.fire("webglcontextlost");
   frameAtNight();
   canvas.fire("webglcontextrestored");
-  frameAtNight();
-  assert.equal(td.stats.drawCalls, 6);
+  td.setCamera(...CENTRE, FOV);
+  assert.equal(frameAtNight(), before);
   assert.deepEqual(gl.errors, []);
   const m = gl.mark();
   td.destroy();
-  assert.equal(gl.since(m, "deleteFramebuffer").length, 1);
-  assert.equal(gl.since(m, "deleteProgram").length, 2);
+  assert.equal(gl.since(m, "deleteFramebuffer").length, 3);
+  assert.equal(gl.since(m, "deleteRenderbuffer").length, 1);
+  assert.equal(gl.since(m, "deleteProgram").length, 6);
 });
 
-test("night: a device that cannot make the map keeps the city as by day", () => {
+test("a device without the MAX blend or without framebuffers draws the city, lit, says so once and does not try again (Review Focus 1)", () => {
+  for (const [lack, said, shadowless] of [[(gl) => { gl.minmax = false; }, /blend_minmax/, true], [(gl) => { gl.minmax = true; gl.checkFramebufferStatus = () => 0; }, /framebuffer/, false]]) {
+    const canvas = fakeCanvas(), gl = canvas.gl, said_ = [];
+    const td = createTopdown(canvas, { kino: { log: (t) => said_.push(t) } });
+    lack(gl);
+    td.setAtlas(atlas); td.upload(chunks); td.resize(800, 400, 1); td.setCamera(...CENTRE, FOV); td.sun(sunAt(15));
+    for (let i = 0; i < 3; i++) {
+      lampAt(td);
+      const m = gl.mark();
+      td.draw();
+      const out = passed(gl, m).out;
+      assert.equal(out.filter((d) => d.fb === null).length, 4, "the whole city");
+      assert.equal(gl.since(m, "uniform1f").find((c) => c.args[0].name === "uCast").args[1], 0, "and no shade read from a map that is not there");
+    }
+    assert.equal(td.available, true);
+    assert.equal(said_.filter((t) => said.test(t)).length, shadowless ? 1 : 2, "once each: the shadows' and the lamps'");
+    assert.equal(gl.named("createFramebuffer").length, shadowless ? 1 : 2, "tried once");
+    assert.equal(gl.bound[gl.FRAMEBUFFER], null);
+    assert.deepEqual(gl.errors, []);
+  }
+});
+
+test("frames with shadows and lamps create no typed arrays", () => {
   const { gl, td } = peopleSetup();
-  gl.checkFramebufferStatus = () => 0;
-  td.ambient(0.3, 0.4, 0.6);
-  for (let i = 0; i < 2; i++) { td.draw(); assert.equal(td.stats.drawCalls, 4); }
-  assert.equal(td.available, true);
-  assert.match(td.error, /framebuffer/);
-  assert.equal(gl.named("createFramebuffer").length, 1, "tried once");
-  assert.equal(gl.bound[gl.FRAMEBUFFER], null);
-});
-
-test("night frames create no typed arrays", () => {
-  const { td } = peopleSetup();
-  td.ambient(0.3, 0.4, 0.6);
-  td.draw();
+  gl.minmax = true;
+  td.upload(chunks, STILL);
+  td.setHero(sheet, 16, 8);
+  const s = sunAt(18);
+  const frame = (i) => {
+    td.sun(s); lampAt(td, 960 + i, 1000); td.person(1024, 1000, 4, 32, 0, 0, false, 12); td.cast(1060 + i, 1000, 24, 48, i, 13);
+    td.hero(1024, 1024, 12, 32, 32, 2, 3); td.draw();
+  };
+  frame(0);
   const Real = globalThis.Float32Array, sub = Real.prototype.subarray;
   let made = 0;
   globalThis.Float32Array = new Proxy(Real, { construct(t, a, nt) { made++; return Reflect.construct(t, a, nt); } });
   Real.prototype.subarray = function (...a) { made++; return sub.apply(this, a); };
-  try {
-    for (let i = 0; i < 100; i++) { td.light(1024 + i, 1024, 0, 50, 50, 1, 1, 1, i, i % 2); td.draw(); }
-  } finally { globalThis.Float32Array = Real; Real.prototype.subarray = sub; }
+  try { for (let i = 0; i < 100; i++) frame(i); } finally { globalThis.Float32Array = Real; Real.prototype.subarray = sub; }
   assert.equal(made, 0);
+});
+
+// The corner and the size of the shadows' map, as the city's program is told them.
+const mapOf = (gl, td) => { const m = gl.mark(); td.draw(); const [, x, y, w, h] = gl.since(m, "uniform4f").findLast((c) => c.args[0].name === "uMap").args; return { x, y, w: 1 / w, h: 1 / h }; };
+
+test("the shadows' map covers the view and what shades it, and outside it everything is lit (Review Focus 2)", () => {
+  const { gl, td } = peopleSetup();
+  for (const hour of [7, 12, 17.75]) {
+    const s = sunAt(hour);
+    td.sun(s);
+    for (const [x, y] of [[0, 0], [1024, 1024], [2048, 2048]]) { // the map's edges too
+      td.setCamera(x, y, 333, FOV);
+      const map = mapOf(gl, td), h = 2 * 333 * Math.tan(FOV / 2), view = { x0: x - h, x1: x + h, y0: y - h / 2, y1: y + h / 2 };
+      for (const z of [0, 160]) {
+        assert.ok(map.x <= view.x0 + z * s.dx && map.x + map.w >= view.x1 + z * s.dx, `x at ${hour}`);
+        assert.ok(map.y <= view.y0 + z * s.dy && map.y + map.h >= view.y1 + z * s.dy, `y at ${hour}`);
+      }
+    }
+  }
+  for (const [, src] of gl.named("shaderSource").map((c) => c.args).filter(([, src]) => src.includes("softAt("))) assert.match(src, /step\(vec2\(0\.0\), at\) \* step\(at, vec2\(1\.0\)\)/);
+});
+
+test("the shadows' map moves only in whole texels and keeps its size while the camera moves: no shadow swims (Review Focus 5)", () => {
+  const { gl, td } = peopleSetup();
+  gl.minmax = true;
+  td.sun(sunAt(9));
+  const sizes = new Set();
+  for (let i = 0; i < 60; i++) {
+    td.setCamera(1024 + i * 0.37, 1024 + i * 0.21, 333, FOV);
+    const map = mapOf(gl, td);
+    sizes.add(`${map.w}x${map.h}`);
+    for (const [at, size] of [[map.x, map.w], [map.y, map.h]]) for (const texels of [1024, 768]) assert.ok(Math.abs((at / (size / texels)) % 1) < 1e-6 || Math.abs((at / (size / texels)) % 1) > 1 - 1e-6, `${at} of ${size}`);
+  }
+  assert.equal(sizes.size, 1);
 });
 
 test("the eye further up than the picture's middle: the ground stays where it is, and nothing leans over who stands under the eye", () => {
@@ -862,6 +939,7 @@ const STILL = apart(buildShadows({ cols: 64, rows: 64, tile: 32, floorH: 16, chu
 function sunny(hour = 15) {
   const s = peopleSetup();
   s.td.setHero(sheet, 16, 8);
+  s.gl.minmax = true;
   s.td.upload(chunks, STILL);
   s.sun = sunAt(hour);
   s.td.sun(s.sun);
@@ -869,38 +947,27 @@ function sunny(hour = 15) {
   s.folk = () => { s.td.shadow(1024, 1034, 20, 10, 0.4); s.td.person(1000, 1000, 4, 32, 1, 1, false, 12); s.td.hero(1024, 1024, 12, 32, 32, 2, 3); s.td.cast(1060, 1000, 24, 48, 0, 13); };
   return s;
 }
-// Every draw after `from` with the program, texture and state it had.
-function states(gl, from) {
-  const s = { prog: null, tex: null, blend: false, cull: true, write: true, func: gl.LESS, depth: true }, out = [];
-  const flags = { [gl.BLEND]: "blend", [gl.CULL_FACE]: "cull", [gl.DEPTH_TEST]: "depth" };
-  for (const { fn, args } of gl.calls.slice(from)) {
-    if (fn === "enable" || fn === "disable") s[flags[args[0]]] = fn === "enable";
-    if (fn === "useProgram") s.prog = args[0];
-    if (fn === "bindTexture") s.tex = args[1];
-    if (fn === "depthMask") s.write = args[0];
-    if (fn === "depthFunc") s.func = args[0];
-    if (fn === "drawElements") out.push({ count: args[1], ...s });
-  }
-  return { out, end: s };
-}
+// What the soft map's quad is made of is not of the frame's.
+const sends = (gl, m) => gl.since(m, "bufferSubData").map((c) => c.args[2]).filter((d) => !(d.length === 24 && d[0] === -1 && d[1] === -1));
+// The quads of who moves that went into the heights' map: a count per draw.
+const moved = (gl, m) => passed(gl, m).out.filter((d) => d.fb && d.channel === "0,1,0,0" && d.view[2] === 1024 && d.eq !== gl.FUNC_ADD).map((d) => d.count);
 
-test("shadows: one pass before the people that writes depth and keeps only what is nearer, so that two never add up", () => {
+test("shadows: heights by MAX into their map, that blurred into another, then the picture, and the state put back", () => {
   const { gl, td, folk } = sunny();
   folk();
   const m = gl.mark();
   td.draw();
-  const { out, end } = states(gl, m), prog = end.prog, casts = out.filter((d) => d.prog && d.prog !== prog), n = casts.length;
-  const still = gl.since(m, "useProgram").length;
-  assert.equal(still, 2, "there and back");
-  assert.ok(n >= 4 + 2);
-  assert.ok(casts.every((d) => d.write && d.blend && d.depth && !d.cull && d.func === gl.LESS));
-  assert.deepEqual(casts.slice(-2).map((d) => d.count), [18, 6], "the car's two sides and the person, then the hero from his own texture");
-  assert.notEqual(casts.at(-1).tex, casts.at(-2).tex);
-  const at = out.indexOf(casts[0]);
-  assert.equal(at, 4 + 1, "after the city and the small ellipses");
-  assert.equal(out.length, at + n + 2, "then the people and the hero");
-  assert.ok(out.slice(at + n).every((d) => !d.write && d.cull !== false));
-  assert.deepEqual([end.write, end.blend, end.cull, end.depth], [true, false, true, true]);
+  const { out, end } = passed(gl, m), high = out.filter((d) => d.view[2] === 1024), soft = out.filter((d) => d.view[2] === 768), seen = out.filter((d) => d.fb === null);
+  assert.deepEqual(out, [...high, ...soft, ...seen]);
+  assert.ok(high.every((d) => d.fb === high[0].fb && d.blend && d.eq === 32776 && !d.depth && !d.cull));
+  assert.deepEqual(high.slice(-2).map((d) => d.count), [18, 6], "the car's two sides and the person, then the hero from his own texture");
+  assert.notEqual(high.at(-1).tex, high.at(-2).tex);
+  assert.ok(high.length > 2 && high.slice(0, -2).every((d) => d.channel === "1,0,0,0"));
+  assert.equal(soft.length, 1);
+  assert.ok(!soft[0].blend && soft[0].fb !== high[0].fb);
+  assert.equal(seen.length, 4 + 3, "the city, the ellipse, the people and the hero: no shadow is painted on the picture");
+  assert.deepEqual([end.eq, end.blend, end.cull, end.depth, end.fb], [gl.FUNC_ADD, false, true, true, null]);
+  assert.equal(gl.since(m, "uniform1f").find((c) => c.args[0].name === "uCast").args[1], 1);
   assert.deepEqual(gl.errors, []);
 });
 test("shadows: he and the people are laid down from their feet, out along the sun and as wide as they are across it", () => {
@@ -908,7 +975,7 @@ test("shadows: he and the people are laid down from their feet, out along the su
   folk();
   const m = gl.mark();
   td.draw();
-  const sent = gl.since(m, "bufferSubData").map((c) => c.args[2]).find((d) => d.length === 4 * 24), shift = gl.since(m, "uniform4f")[0].args.slice(1);
+  const sent = sends(gl, m).find((d) => d.length === 4 * 24), shift = gl.since(m, "uniform4f").find((c) => c.args[0].name === "uShift").args.slice(1);
   const quad = (i) => [0, 1, 2, 3].map((k) => sent.slice(i * 24 + k * 6, i * 24 + k * 6 + 6));
   for (const [i, x, foot] of [[2, 1000, 1000 + 16], [3, 1024, 1024 + 16]]) {
     const [tl, tr, br, bl] = quad(i);
@@ -934,71 +1001,93 @@ test("shadows: with his legs behind something he still casts all of himself", ()
   const whole = cast(Infinity);
   for (const cut of [1028, 1008]) assert.deepEqual(cast(cut), whole);
 });
-test("shadows: none without sun, of those who lie or swim, or of what is told not to", () => {
-  const { gl, td, folk, sun } = sunny(), pass = () => { const m = gl.mark(); td.draw(); return states(gl, m).out.filter((d, i, all) => d.prog && d.prog !== all.at(-1).prog && d.prog !== null).map((d) => d.count); };
+test("shadows: none without sun, of those who lie or swim, or of what is told not to; the contact strips stay", () => {
+  const { gl, td, folk, sun } = sunny(), pass = () => { const m = gl.mark(); td.draw(); return moved(gl, m); };
+  const city = () => { const m = gl.mark(); td.draw(); return passed(gl, m).out.filter((d) => d.view[2] === 1024 && d.channel === "1,0,0,0").reduce((n, d) => n + d.count, 0); };
+  const whole = city();
   td.sun(sun, false, true);
   folk();
   assert.deepEqual(pass(), [18, 6]);
+  const strips = city();
+  assert.ok(strips > 0 && strips < whole, `${strips} of ${whole}`);
+  td.sun(sun, false, true);
   td.person(1000, 1000, 4, 32, 1, 1, false, 0); td.hero(1024, 1024, 12, 32, 32, 2, 3, 1, Infinity, true);
   assert.deepEqual(pass(), []);
   td.sun(sun, true, false);
   folk();
-  const still = pass();
-  assert.ok(still.length >= 4 && !still.includes(18));
+  assert.deepEqual(pass(), []);
+  assert.equal(city(), whole);
   td.sun(sunAt(21));
   folk();
-  const m = gl.mark();
-  td.draw();
-  assert.equal(gl.since(m, "useProgram").length, 0, "no pass at night");
-  td.cast(9000, 1000, 24, 48, 0, 13); // off the screen
+  assert.deepEqual(pass(), []);
+  assert.equal(city(), strips, "at night, only contact");
   td.sun(sun, false, true);
+  td.cast(9000, 1000, 24, 48, 0, 13); // off the screen
   assert.deepEqual(pass(), []);
 });
-test("the sun's brightness of each facing reaches the city's program, also after a context loss, and so do its shadows", () => {
+test("the sun and the sky of the hour reach both programs, also after a context loss; what sun() is not told is a plain day", () => {
   const { canvas, gl, td, folk, sun } = sunny();
-  assert.deepEqual(gl.last("uniform3fv").args[1], [...sun.faces]);
-  const calls = () => { folk(); td.draw(); return td.stats.drawCalls; }, before = calls();
+  const told = () => { folk(); const m = gl.mark(); td.draw(); return ["uTo", "uSun", "uSky"].map((n) => gl.since(m, "uniform3fv").filter((c) => c.args[0].name === n).map((c) => c.args[1])); };
+  const close = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-6, `${a} is not ${b}`));
+  const given = { dx: 0.3, dy: 0.5, strength: 0.8, to: [0.1, -0.2, 0.97], sun: [0.1, 0.2, 0.3], sky: [0.4, 0.5, 0.6], zenith: [1, 0, 0], horizon: [0, 1, 0] };
+  td.sun(given);
+  for (const [n, of] of [[0, given.to], [1, given.sun], [2, given.sky]]) { const got = told()[n]; assert.equal(got.length, 2); got.forEach((v) => close(v, of)); }
+  td.sun({ dx: 0.3, dy: 0.5, strength: 1 });
+  const [to, sunlight, sky] = told();
+  assert.ok(to[0][0] < 0 && to[0][1] < 0 && to[0][2] > 0.8 && Math.abs(Math.hypot(...to[0]) - 1) < 1e-6);
+  close(sunlight[0], [0.66, 0.62, 0.54]); close(sky[0], [0.4, 0.45, 0.54]);
+  td.sun(sun);
+  const before = told();
   canvas.fire("webglcontextlost");
-  td.sun(sun); folk(); td.draw();
+  folk(); td.draw();
   canvas.fire("webglcontextrestored");
-  assert.deepEqual(gl.last("uniform3fv").args[1], [...sun.faces]);
-  assert.equal(calls(), before);
+  assert.deepEqual(told(), before);
   assert.deepEqual(gl.errors, []);
   const m = gl.mark();
   td.destroy();
   assert.equal(gl.since(m, "deleteBuffer").length, 2 * packs(chunks) + 2 * packs(STILL) + 2);
-  assert.equal(gl.since(m, "deleteProgram").length, 2);
+  assert.equal(gl.since(m, "deleteProgram").length, 4);
 });
-test("a device that cannot make the shadows' program goes on without them", () => {
+test("a device that cannot make the shadows' programs goes on without them", () => {
   const { gl, td } = peopleSetup();
+  gl.minmax = true;
   td.upload(chunks, STILL); td.sun(sunAt(15));
   gl.getProgramParameter = () => false;
   for (let i = 0; i < 2; i++) { td.draw(); assert.equal(td.stats.drawCalls, 4); }
-  assert.equal(gl.named("createProgram").length, 2, "tried once");
+  assert.equal(gl.named("createProgram").length, 3, "tried once");
   assert.equal(td.available, true);
+  assert.equal(gl.bound[gl.FRAMEBUFFER], null);
 });
-test("the windows: only at night and when some are lit, the upper walls again after the map, added where they are what is seen", () => {
-  const { canvas, gl, td } = peopleSetup();
-  td.windows(0.45);
+test("the normals: as they are, on the city's units 1 and 2, and flat without them; they come back after a loss", () => {
+  const { canvas, gl, td } = setup(), ground = { width: 2048, height: 1024 }, roofs = { width: 2048, height: 2048 };
+  td.setCamera(...CENTRE, FOV);
+  let m = gl.mark();
   td.draw();
-  assert.equal(td.stats.drawCalls, 4, "by day no extra pass");
-  td.ambient(0.3, 0.4, 0.6);
-  td.windows(0);
+  const flat = [unit(gl, m, 1), unit(gl, m, 2)];
+  assert.ok(flat[0] && flat[0] === flat[1], "one stand-in for both");
+  assert.deepEqual([...gl.named("texImage2D").find((c) => c.args.length === 9 && c.args[3] === 1).args[8]], [128, 128, 0, 255]);
+  m = gl.mark();
+  td.setNormals({ ground });
+  td.setAtlas(atlas, roofs);
+  assert.ok(gl.since(m, "pixelStorei").some((c) => c.args[0] === gl.UNPACK_COLORSPACE_CONVERSION_WEBGL && c.args[1] === gl.NONE));
+  m = gl.mark();
   td.draw();
-  assert.equal(td.stats.drawCalls, 5);
-  td.windows(0.45);
-  for (const restored of [false, true]) {
-    if (restored) { canvas.fire("webglcontextlost"); canvas.fire("webglcontextrestored"); }
-    const m = gl.mark();
-    td.draw();
-    const { out, end } = states(gl, m), last = out.slice(-4);
-    assert.equal(out.length, 9);
-    assert.ok(last.every((d) => d.func === gl.EQUAL && !d.write && d.blend && d.prog !== end.prog));
-    assert.deepEqual(last.map((d) => d.count).sort(), centreChunks.map((c) => c.upper.length).sort());
-    assert.equal(gl.since(m, "uniform1f").find((c) => c.args[0].name === "uLit").args[1], 0.45);
-    assert.deepEqual([end.func, end.write, end.blend], [gl.LESS, true, false]);
-  }
+  assert.ok(unit(gl, m, 1) !== flat[0] && unit(gl, m, 2) !== flat[0] && unit(gl, m, 1) !== unit(gl, m, 2));
+  canvas.fire("webglcontextlost");
+  m = gl.mark();
+  canvas.fire("webglcontextrestored");
+  const images = gl.since(m, "texImage2D").map((c) => c.args.at(-1));
+  assert.ok(images.includes(ground) && images.includes(roofs));
   assert.deepEqual(gl.errors, []);
+});
+test("the windows and the water: told to the city's program, with no pass of their own", () => {
+  const { gl, td } = peopleSetup();
+  td.windows(0.45); td.time(1500);
+  const m = gl.mark();
+  td.draw();
+  const told = (n) => gl.since(m, "uniform1f").find((c) => c.args[0].name === n).args[1];
+  assert.deepEqual([told("uLit"), told("uTime")], [0.45, 1.5]);
+  assert.equal(td.stats.drawCalls, 4);
 });
 test("a day's frames create no typed arrays", () => {
   const { td, folk, sun } = sunny();
@@ -1022,21 +1111,21 @@ test("the ground's texture: on unit 3, premultiplied, mipmapped; the city's chun
   assert.equal(gl.since(m, "generateMipmap").length, 1);
   assert.ok(gl.since(m, "texParameteri").some((c) => c.args[1] === gl.TEXTURE_MIN_FILTER && c.args[2] === gl.LINEAR_MIPMAP_LINEAR));
   const units = gl.named("uniform1i").map((c) => [c.args[0].name, c.args[1]]);
-  assert.deepEqual(units, [["uTex", 0], ["uDye", 1], ["uColours", 2], ["uGroundTex", 3], ["uShine", 4]]);
+  assert.deepEqual(units, [["uTex", 0], ["uNormals", 1], ["uGroundNormals", 2], ["uGroundTex", 3], ["uSoft", 5], ["uLamps", 6], ["uTex", 0], ["uDye", 1], ["uColours", 2], ["uShine", 4], ["uSoft", 5], ["uLamps", 6]]);
   td.setCamera(...CENTRE, FOV);
   td.sprite(1024, 1024, 12, 32, 32, 0, 0);
   m = gl.mark();
   td.draw();
-  const flags = gl.calls.slice(m).filter((c) => c.fn === "uniform1f" || c.fn === "drawElements").map((c) => (c.fn === "uniform1f" ? c.args[1] : "draw"));
-  assert.deepEqual(flags, [1, "draw", "draw", "draw", "draw", 0, "draw"], "a sprite whose u is 1 at its edge stays on its sheet");
+  const flags = gl.calls.slice(m).filter((c) => (c.fn === "uniform1f" && c.args[0].name === "uGround") || c.fn === "drawElements").map((c) => (c.fn === "uniform1f" ? c.args[1] : "draw"));
+  assert.deepEqual(flags, [1, "draw", "draw", "draw", "draw", "draw"], "only the city's program knows the ground: a sprite whose u is 1 at its edge stays on its sheet");
   // the coordinate is worked out where floats have 32 bits
   const [vert, frag] = gl.named("shaderSource").map((c) => c.args[1]);
-  assert.match(vert, /vUv = vec2\(aUv\.x - ground/);
-  assert.match(frag, /varying UV vec2 vUv/);
+  assert.match(vert, /vUv = vec4\(aUv\.x - ground/);
+  assert.match(frag, /varying P vec4 vUv/);
   td.setGround({ width: 2048, height: 1024 });
   td.destroy();
   assert.deepEqual(gl.errors, []);
-  assert.equal(gl.named("deleteTexture").filter((c) => c.args[0]).length, 4, "the first ground's, then all three");
+  assert.equal(gl.named("deleteTexture").filter((c) => c.args[0]).length, 6, "the first ground's, then all five");
 });
 
 test("the marks: after the city's chunks and before all else, blended premultiplied, writing no depth, and the state put back", () => {
@@ -1097,13 +1186,6 @@ test("chunks side by side in view are one draw, out of shared buffers that hold 
   const corners = (vertices, indices) => Array.from(indices, (k) => Array.from(vertices.slice(k * 6, k * 6 + 6)).join());
   assert.deepEqual(draws.flatMap(([n, at]) => corners(v, idx.slice(at / 2, at / 2 + n))), seen.flatMap((c) => corners(c.vertices, c.indices)));
   assert.equal(td.stats.tris, seen.reduce((n, c) => n + c.tris, 0));
-  // the lit windows' lists too
-  td.ambient(0.3, 0.4, 0.6); td.windows(0.45);
-  m = gl.mark();
-  td.draw();
-  const upper = gl.since(m, "bufferData").map((c) => c.args[1]).find((d) => Array.isArray(d) && d.length === list[5].upper.length), last = gl.since(m, "drawElements").at(-1);
-  assert.deepEqual(corners(v, upper), corners(list[5].vertices, list[5].upper));
-  assert.deepEqual([last.args[1], last.args[3]], [list[5].upper.length, 0]);
   assert.deepEqual(gl.errors, []);
 });
 
@@ -1116,17 +1198,17 @@ test("a slow device: the marks of wear go, the paint stays; with neither there i
   assert.deepEqual(draws([worn], false), []);
 });
 
-test("the sun's shadows fall on the marks as on the ground: after them, and over them", () => {
+test("the marks take their light as the ground does: the same program, after its surfaces", () => {
   const { gl, td, folk } = sunny();
   td.setGround({ width: 2048, height: 1024 });
   td.upload(chunks.concat(buildChunks({ cols: 64, rows: 64, tile: 32, floorH: 16, chunk: 64, groundAt: () => null, buildingAt: () => null, decals: [soft] }).slice(1)), STILL);
   folk();
   const m = gl.mark();
   td.draw();
-  const { out, end } = states(gl, m), marks = out.findIndex((d) => d.blend), cast = out.findIndex((d) => d.prog && d.prog !== end.prog);
+  const out = passed(gl, m).out.filter((d) => d.fb === null), marks = out.findIndex((d) => d.blend);
   assert.equal(marks, 4);
-  assert.ok(!out[marks].write && cast > marks && out[cast].write, "the shadows' depth is free for them");
-  assert.ok(soft.z < 1, "under the height all shadows are at");
+  assert.equal(out[marks].prog, out[0].prog);
+  assert.deepEqual(out[marks].fn, [gl.ONE, gl.ONE_MINUS_SRC_ALPHA]);
 });
 
 // Who stands south of the hero is queued after hero() and drawn over him, and so is the spark of a blow.
@@ -1173,15 +1255,18 @@ test("after hero(): nothing late issues the calls of a frame without the split",
 
 test("after hero(): before the ghosts, writing depth for them as the others, and casting as they do", () => {
   const { gl, td, before, hero, after } = fighting();
+  gl.minmax = true;
   td.sun(sunAt(15));
   td.draw();
   before(); hero(); after();
   td.ghost(1000, 1000, 1040, 1060, 30, 2, 0, 0, 0.1, 0.1, 0.6);
   const m = gl.mark();
   td.draw();
-  const { out } = states(gl, m);
-  assert.deepEqual(out.slice(-5).map((d) => [d.count / 6, d.write, d.depth]), [[1, false, true], [1, false, false], [2, true, true], [1, false, true], [1, false, true]]);
-  assert.ok(out.some((d) => d.count === 18), "three people's shadows");
+  const { out } = passed(gl, m);
+  const writes = gl.since(m, "depthMask").map((c) => c.args[0]);
+  assert.deepEqual(writes, [false, true, false, true, false, true], "for the people before him and after");
+  assert.deepEqual(out.slice(-5).map((d) => [d.count / 6, d.depth]), [[1, true], [1, false], [2, true], [1, true], [1, true]]);
+  assert.ok(moved(gl, m).includes(18), "three people's shadows");
   assert.deepEqual(gl.errors, []);
 });
 
@@ -1228,7 +1313,7 @@ test("part: in the people's one batch and draw call, in queue order, three to a 
   let m = gl.mark();
   td.draw();
   assert.deepEqual(gl.since(m, "drawElements").slice(4).map((c) => c.args[1]), [192 * 6]);
-  assert.equal(gl.since(m, "bindTexture").filter((c) => c.args[1]).length, 2, "the atlas and the people's");
+  assert.equal(passed(gl, m).out.at(-1).tex, unit(gl, m, 0), "the people's, bound last");
   queue(); td.ghost(0, 0, 8, 8, 0, 0, 0, 0, 1, 1, 0.5);
   m = gl.mark();
   td.draw();
@@ -1243,7 +1328,7 @@ test("part: shadows stand at each part's height over the figure's feet, and writ
   assert.ok(sun.strength > 0);
   const m = gl.mark();
   td.draw();
-  const sent = gl.since(m, "bufferSubData").map((c) => c.args[2]).find((d) => d.length === 2 * 24 && d[2] > 20);
+  const sent = sends(gl, m).find((d) => d.length === 2 * 24 && d[2] > 20);
   const quad = (i) => [0, 1, 2, 3].map((k) => sent.slice(i * 24 + k * 6, i * 24 + k * 6 + 6));
   const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-3, `${a} is not ${b}`));
   const y = 1016 - 32 * 0.11;
@@ -1255,8 +1340,7 @@ test("part: shadows stand at each part's height over the figure's feet, and writ
   near(lower.map((v) => v[5]), [-4, 4, 4, -4]);
   near(lower.map((v) => v[3]), [80 / 256, 64 / 256, 64 / 256, 80 / 256]); // mirrored
   near(lower.map((v) => v[4]), [0, 0, 0.25 * 0.86, 0.25 * 0.86]); // 0.43 of its 0.5 of the square
-  const { out, end } = states(gl, m), casts = out.filter((d) => d.prog && d.prog !== end.prog);
-  assert.ok(casts.every((d) => d.write && d.depth && d.func === gl.LESS));
+  assert.deepEqual(moved(gl, m), [12]);
 });
 
 test("part: the shadow of who sways follows each layer, the feet where they were", () => {
@@ -1276,7 +1360,7 @@ test("part: the shadow of who sways follows each layer, the feet where they were
 });
 
 test("part: who lies casts nothing, a whole person after a part keeps its own shadow, and neither makes typed arrays", () => {
-  const { gl, td } = sunny(), sent = () => { const m = gl.mark(); td.draw(); return gl.since(m, "bufferSubData").map((c) => c.args[2]); };
+  const { gl, td } = sunny(), sent = () => { const m = gl.mark(); td.draw(); return sends(gl, m); };
   legs(td, 1000, 1000, false, 0);
   assert.equal(sent().length, 1, "only the people themselves");
   legs(td, 1000, 1000); td.draw();
@@ -1343,8 +1427,10 @@ test("shine: what is no vehicle keeps its shade, and so do vehicles with no pict
 test("shine: the sun of the hour, half way to the eye, its light by its strength, and the sky's; none of the sun's at night", () => {
   const { gl, td } = setup();
   const sent = (hour) => {
-    const m = gl.mark(), s = sunAt(hour);
-    td.sun(s);
+    const s = sunAt(hour);
+    td.sun(s); td.sprite(1024, 1024, 12, 8, 8, 0, 0);
+    const m = gl.mark();
+    td.draw();
     return { s, ...Object.fromEntries(gl.since(m, "uniform3fv").map((c) => [c.args[0].name, c.args[1]])) };
   };
   const noon = sent(8), at = noon.uHalf;
@@ -1368,6 +1454,6 @@ test("shine: a lost context brings it back, and destroy frees it", () => {
   assert.equal(read(queued(td, gl)[5]).shade, 1);
   const d = gl.mark();
   td.destroy();
-  assert.equal(gl.since(d, "deleteTexture").length, 3, "atlas, sheet and shine");
+  assert.equal(gl.since(d, "deleteTexture").length, 5, "atlas, sheet, shine and the stand-ins");
   assert.deepEqual(gl.errors, []);
 });
