@@ -5,7 +5,7 @@ import { createFight } from "../game/fight.mjs";
 import { createMoney } from "../game/money.mjs";
 import { createMemory } from "../game/memory.mjs";
 import { describe } from "../game/describe.mjs";
-import { createPolice, crookedOf, CATCH, FINE, PULL, RUN_SPEED, POLICE_PACE } from "../game/police.mjs";
+import { createPolice, crookedOf, CATCH, FINE, PULL, RUN_SPEED, POLICE_PACE, FIGHT, GRAVE, HEARD_MS } from "../game/police.mjs";
 
 const TILE = 32, DAY = 1_440_000, COLS = 328;
 // Blocks of 4 x 4 houses, a sidewalk around each, streets two cells wide.
@@ -41,7 +41,9 @@ function world({ seed = 1, dt = 100, posts = [at(34, 50), at(36, 50), at(50, 34)
   w.officers = OFFICERS.slice(0, posts.length);
   const officers = () => w.officers.map((id, i) => { const p = w.stale ? null : w.find(id); return { id, x: p?.x ?? posts[i].x, y: p?.y ?? posts[i].y, partner: OFFICERS[i ^ 1], place: null }; });
   w.patrol = false; // a police car that sees
-  w.police = createPolice({ officers, citizens, see, seed, money, patrolSees: () => w.patrol, station: at(10, 7), stop: stop ?? ((p) => w.fight?.foe === p && w.fight.reset()), tell: (what, p, by) => w.told.push([what, p.id, by]) });
+  // w.again(n): the same streets with police who remember nothing, on another seed (a world is slow to build).
+  w.again = (n) => (w.police = createPolice({ officers, citizens, see, seed: n, money, patrolSees: () => w.patrol, station: at(10, 7), stop: stop ?? ((p) => w.fight?.foe === p && w.fight.reset()), tell: (what, p, by) => w.told.push([what, p.id, by]) }));
+  w.again(seed);
   // Puts somebody in the streets: a neighbour, or an officer on his beat.
   w.put = (id, spot, stand = 0) => { const p = citizens.arrive(id, spot.x, spot.y); assert.ok(p, `${id} could not be put`); if (stand) p.wait = stand; return p; };
   const env = { kino: w.kino, clock, view: w.view, cars: [] };
@@ -93,10 +95,13 @@ function seen(o = {}) {
   return w;
 }
 
-test("an officer who sees a blow comes at once, shouting; a player who stands is caught", () => {
+// A fight that goes on under an officer's eyes: a blow, and another 3,1 s later, when he steps in.
+const fought = (w, p) => { w.hit(p); w.run(3100); w.hit(p); };
+
+test("an officer who sees a fight go on comes, shouting; a player who stands is caught", () => {
   const w = seen();
   assert.equal(w.police.state, "calm");
-  w.hit(w.victim);
+  fought(w, w.victim);
   assert.equal(w.police.state, "chase");
   assert.equal(w.police.heat, 1);
   w.step();
@@ -113,7 +118,7 @@ test("an officer who sees a blow comes at once, shouting; a player who stands is
 
 test("caught only after 400 ms beside him, and never while he is hurt", () => {
   const w = seen();
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.kino.hurt = true;
   w.run(20000);
   assert.equal(w.police.state, "chase");
@@ -124,14 +129,14 @@ test("caught only after 400 ms beside him, and never while he is hurt", () => {
 test("defending himself is no offence, and nobody who was not offended against is after him", () => {
   const w = seen();
   w.police.report({ what: "attack", p: w.victim });
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(30000);
   assert.deepEqual([w.police.state, w.police.heat, w.mine().length], ["calm", 0, 0]);
 });
 
 test("an attack after Kino hit them does not undo it", () => {
   const w = seen();
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.police.report({ what: "attack", p: w.victim });
   assert.equal(w.police.heat, 1);
 });
@@ -146,9 +151,9 @@ test("nobody sees it: nothing happens", () => {
   assert.deepEqual([w.police.state, w.police.heat], ["calm", 0]);
 });
 
-test("a neighbour calls: a pair comes 12 to 20 s later, from out of view", () => {
+test("a neighbour calls: a pair comes 30 to 60 s later, from out of view", () => {
   let called = 0;
-  for (let seed = 1; seed <= 12; seed++) {
+  for (let seed = 1; seed <= 40; seed++) {
     const w = world({ seed, posts: [at(10, 10), at(12, 10)] });
     const victim = w.put(900 + seed, at(34, 34), 90000);
     w.run(100);
@@ -157,7 +162,7 @@ test("a neighbour calls: a pair comes 12 to 20 s later, from out of view", () =>
     called++;
     assert.equal(w.police.state, "coming");
     let came = 0;
-    for (let t = 100; t <= 25000 && !came; t += 100) {
+    for (let t = 100; t <= 65000 && !came; t += 100) {
       w.step();
       const mine = w.mine();
       if (mine.length) {
@@ -166,28 +171,29 @@ test("a neighbour calls: a pair comes 12 to 20 s later, from out of view", () =>
         assert.equal(mine.length, 2);
       }
     }
-    assert.ok(came >= 12000 && came <= 20100, `${came} ms`);
+    assert.ok(came >= 30000 && came <= 60200, `${came} ms`);
     assert.notEqual(w.run(30000, () => w.police.state === "caught"), Infinity, "they never got to him");
   }
-  assert.ok(called >= 4, `${called} of 12 called`);
+  assert.ok(called >= 4, `${called} of 40 called`);
 });
 
-test("about 30 % do not call", () => {
+test("about three in four do not call over a fight", () => {
   let called = 0;
-  for (let id = 0; id < 200; id++) {
-    const w = world({ posts: [at(10, 10)] });
-    const victim = w.put(1000 + id, at(34, 34), 90000);
-    w.run(100);
+  const w = world({ posts: [at(10, 10)] });
+  const victim = w.put(1000, at(34, 34), 900000);
+  w.run(100);
+  for (let seed = 1; seed <= 200; seed++) {
+    w.again(seed);
     w.hit(victim);
     if (w.police.state === "coming") called++;
   }
-  assert.ok(called > 120 && called < 160, `${called} of 200`);
+  assert.ok(called > 30 && called < 70, `${called} of 200`);
 });
 
 test("heat: one for a blow, two for three in a minute or a robbery, three for an officer; two officers, up to four", () => {
   const w = seen();
   w.kino.hurt = true; // not caught meanwhile
-  w.hit(w.victim); w.hit(w.victim);
+  fought(w, w.victim);
   assert.equal(w.police.heat, 1);
   w.hit(w.victim);
   assert.equal(w.police.heat, 2);
@@ -205,8 +211,8 @@ test("heat: one for a blow, two for three in a minute or a robbery, three for an
 
 test("far away they look around, give up and let everybody go; the heat falls a step a game hour", () => {
   const w = seen();
+  fought(w, w.victim);
   w.hit(w.victim);
-  w.hit(w.victim); w.hit(w.victim);
   w.run(500);
   w.margin = 3000; // nobody dropped with the streets left behind
   Object.assign(w.kino, at(66, 66));
@@ -222,7 +228,7 @@ test("far away they look around, give up and let everybody go; the heat falls a 
 
 test("10 s out of sight of all of them ends the chase", () => {
   const w = seen();
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(100);
   w.seeing = () => false;
   w.kino.hurt = true;
@@ -235,7 +241,7 @@ test("10 s out of sight of all of them ends the chase", () => {
 
 test("whoever takes an officer from them ends it cleanly, caught or not", () => {
   const w = seen();
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.officers = [1];
   w.step();
   w.citizens.hold(w.cop); // run over
@@ -243,7 +249,7 @@ test("whoever takes an officer from them ends it cleanly, caught or not", () => 
   assert.equal(w.cop.by, null);
   assert.equal(w.police.state, "calm");
   const c = seen();
-  c.hit(c.victim);
+  fought(c, c.victim);
   c.run(20000, () => c.police.state === "caught");
   for (const p of c.mine()) c.citizens.hold(p);
   c.step();
@@ -258,7 +264,7 @@ test("both officers lost at once while he is caught, whichever of them caught hi
     w.put(OFFICERS[near], at(34, 37), 60000);
     w.put(OFFICERS[1 - near], at(34, 41), 60000);
     w.run(100);
-    w.hit(w.victim);
+    fought(w, w.victim);
     w.run(2000, () => w.police.state === "chase");
     const [p, q] = [near, 1 - near].map((i) => w.find(OFFICERS[i])); // they change places on the way: the other one gets there first
     [p.x, p.y, q.x, q.y] = [q.x, q.y, p.x, p.y];
@@ -273,7 +279,7 @@ test("both officers lost at once while he is caught, whichever of them caught hi
 
 test("Kino switched off or under water: it is over", () => {
   const w = seen();
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.kino.alive = false;
   w.step();
   assert.deepEqual([w.police.state, w.mine().length], ["calm", 0]);
@@ -286,7 +292,7 @@ function caught(crooked, o = {}) {
     if (crookedOf(1, seed) !== crooked) continue;
     w.officers = [1];
     o.before?.(w);
-    w.hit(w.victim);
+    fought(w, w.victim);
     w.run(20000, () => w.police.state === "caught");
     assert.equal(w.police.state, "caught");
     return w;
@@ -378,7 +384,7 @@ test("an hour of play: one end to every chase, nobody held for ever, one state a
   for (const dt of [16.7, 33, 100]) for (const seed of [1, 2, 3]) {
     const w = world({ dt, seed, kino: at(162, 162), posts: [at(162, 178), at(164, 178), at(178, 162), at(178, 164), at(146, 162), at(162, 146)] }), running = seed !== 1, speed = running ? RUN_SPEED : 60, walk = w.walker(speed);
     w.money.wallet.earn(1000000, "x");
-    let since = -1, started = 0, ended = 0, sightAt = -1, last = "calm";
+    let brawl = null, since = -1, started = 0, ended = 0, sightAt = -1, last = "calm";
     for (let t = 0; t < 3600000 / (dt < 30 ? 4 : 1); t += dt) {
       if (w.police.state === "caught") {
         const whom = 1000 + started, round = [...OFFICERS, ...Array.from({ length: started + 1 }, (_, i) => 1000 + i)], before = total(w, round);
@@ -388,6 +394,8 @@ test("an hour of play: one end to every chase, nobody held for ever, one state a
         assert.ok(r.free || r.station);
         if (!r.free) w.clock.ms = r.station.until;
       } else walk();
+      // Every second until somebody is after him: an officer steps in once it has gone on for 3 s.
+      if (brawl && (brawl.ms += dt) >= 1000) { brawl.ms -= 1000; w.hit(brawl.p); if (w.police.state !== "calm" && w.police.state !== "coming" || (brawl.left -= 1) <= 0) brawl = null; }
       if (w.police.state === "calm" && t % 40000 < dt) {
         // A blow with an officer in sight, a few cells off, away from the edge of this small city.
         if (Math.hypot(w.kino.x - at(162, 162).x, w.kino.y - at(162, 162).y) > 1600) Object.assign(w.kino, at(162, 162));
@@ -402,7 +410,7 @@ test("an hour of play: one end to every chase, nobody held for ever, one state a
           const n = 3 + (started * 5 + seed) % 6;
           for (const [dc, dr] of [[n, 0], [-n, 0], [0, n], [0, -n]]) if (KINDS[(r + dr) * COLS + c + dc] === KIND.WALK && see(w, at(c + dc, r + dr))) return w.citizens.arrive(1, at(c + dc, r + dr).x, at(c + dc, r + dr).y);
         })();
-        if (victim && cop) w.hit(victim);
+        if (victim && cop) brawl = { p: victim, ms: 1000, left: 5 };
       }
       w.step();
       const s = w.police.state;
@@ -411,7 +419,7 @@ test("an hour of play: one end to every chase, nobody held for ever, one state a
       if (s === "chase" && sightAt < 0) sightAt = t;
       if (s === "caught" && last !== "caught" && sightAt >= 0) { const k = running ? "run" : "walk"; rates[k][0]++; rates[k][1]++; if (!running) rates.walk[2] = Math.max(rates.walk[2], t - sightAt); }
       if (s === "calm" && since >= 0) { ended++; if (last !== "caught" && sightAt >= 0) rates[running ? "run" : "walk"][1]++; since = -1; }
-      assert.ok(since < 0 || t - since < 20100 + 90000 + 4100, "a chase with no end");
+      assert.ok(since < 0 || t - since < 60200 + 90000 + 4100, "a chase with no end");
       if (s === "calm") assert.ok(w.mine().length <= 1, "held while calm");
       last = s;
     }
@@ -440,7 +448,7 @@ test("they do not step off the sidewalk in front of a moving car", () => {
   w.kino.hurt = true;
   w.env.cars = [{ placed: true, speed: 100, x: at(34, 33).x, y: 33 * TILE, hx: 1, hy: 0, vehicle: { length: 40, width: 20 } }];
   w.run(100);
-  w.hit(victim);
+  fought(w, victim);
   const cop = w.find(1);
   w.run(3000);
   assert.equal(w.police.state, "chase");
@@ -468,7 +476,7 @@ test("an officer somebody else holds is left to them", () => {
   const w = seen();
   w.officers = [1];
   w.citizens.hold(w.cop, "brawl");
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(2000);
   assert.equal(w.cop.by, "brawl");
 });
@@ -476,7 +484,7 @@ test("an officer somebody else holds is left to them", () => {
 test("no chase goes on for ever: after 90 s they give up though they see him", () => {
   const w = seen();
   w.kino.hurt = true; // never caught
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(89000);
   assert.equal(w.police.state, "chase");
   w.run(6000);
@@ -487,14 +495,14 @@ test("no chase goes on for ever: after 90 s they give up though they see him", (
 const outside = (w, p) => p.x < w.view.x || p.x > w.view.x + w.view.w || p.y < w.view.y || p.y > w.view.y + w.view.h;
 
 test("full streets: an officer brought in out of view is not sent home again", () => {
-  const w = world();
+  const w = world({ seed: 5 });
   for (let i = 0; i < 16; i++) w.put(900 + i, at(30 + i % 8, 34 + 8 * Math.floor(i / 8)), 90000);
   w.citizens.limit = 16;
   w.officers = [1];
   w.run(100);
-  w.hit(w.find(900));
+  w.police.report({ what: "robbed", p: w.find(900) });
   assert.equal(w.police.state, "coming");
-  w.run(21000);
+  w.run(46000);
   assert.ok(w.find(1), "dropped for being over the limit");
 });
 
@@ -545,14 +553,14 @@ test("a bribe starts the count of blows again", () => {
   w.police.report({ what: "robbed", p: w.victim });
   w.hit(w.victim); w.hit(w.victim);
   w.police.answer("pay");
-  w.hit(w.victim);
+  fought(w, w.victim);
   assert.equal(w.police.heat, 1);
 });
 
 test("a blow nobody sees counts for nothing, chase or not", () => {
   const w = seen();
   w.kino.hurt = true;
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(200);
   w.seeing = () => false;
   w.hit(w.victim); w.hit(w.victim);
@@ -564,17 +572,17 @@ test("an officer on the floor sees nothing", () => {
   const w = seen();
   w.officers = [1];
   w.citizens.knockOut(w.cop);
-  w.hit(w.victim);
+  fought(w, w.victim);
   assert.notEqual(w.police.state, "chase");
 });
 
 test("they come from near: within 22 cells and inside the streets of the camera", () => {
-  for (let seed = 1; seed <= 12; seed++) {
+  for (let seed = 1; seed <= 24; seed++) {
     const w = world({ seed, posts: [at(10, 10), at(12, 10)] });
     w.put(900 + seed, at(34, 34), 90000);
     w.run(100);
-    w.hit(w.find(900 + seed));
-    w.run(25000, () => w.mine().length);
+    w.police.report({ what: "robbed", p: w.find(900 + seed) });
+    w.run(46000, () => w.mine().length);
     for (const p of w.mine()) {
       assert.ok(Math.hypot(p.x - w.kino.x, p.y - w.kino.y) <= 22 * TILE);
       assert.ok(p.x >= w.area.x && p.x <= w.area.x + w.area.w && p.y >= w.area.y && p.y <= w.area.y + w.area.h);
@@ -589,7 +597,7 @@ test("where they cannot reach him they stand, shout, and after 10 s have him at 
   Object.assign(w.kino, at(35, 35)); // a yard: nobody but him gets in
   w.kino.x += 12; w.kino.y += 12;
   w.through = true; // seen over a low wall
-  w.hit(w.victim);
+  fought(w, w.victim);
   const cop = w.find(1);
   w.run(8000);
   const d = Math.hypot(cop.x - w.kino.x, cop.y - w.kino.y);
@@ -603,7 +611,7 @@ test("a pair does not walk one on top of the other", () => {
   w.put(2, at(34, 39), 60000);
   w.officers = [1, 2];
   w.kino.hurt = true;
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(1000);
   let on = 0, n = 0;
   for (let t = 0; t < 6000; t += 100) { w.step(); const [a, b] = w.mine(); n++; if (Math.hypot(a.x - b.x, a.y - b.y) < 12) on++; }
@@ -617,7 +625,7 @@ test("they look before every cell of street, and cut no corner of it", () => {
   w.officers = [1];
   w.kino.hurt = true;
   w.run(100);
-  w.hit(w.find(900));
+  fought(w, w.find(900));
   for (let t = 0; t < 8000; t += 100) {
     w.step();
     const c = Math.floor(cop.x / TILE), r = Math.floor(cop.y / TILE);
@@ -637,7 +645,7 @@ test("losing the one who caught him while another stands by: the offer goes, the
   const w = seen();
   w.put(2, at(34, 39), 60000);
   w.officers = [1, 2];
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(20000, () => w.police.state === "caught");
   w.citizens.hold(w.find(w.police.offer.officer));
   w.step();
@@ -659,14 +667,14 @@ test("after the station the count of blows and who started what are forgotten", 
   w.run(1000);
   w.cop.x = w.victim.x; w.cop.y = w.victim.y + 100;
   w.officers = [1];
-  w.hit(w.victim);
+  fought(w, w.victim);
   assert.equal(w.police.heat, 1);
 });
 
 test("the heat does not fall while they are after him", () => {
   const w = seen();
   w.kino.hurt = true;
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(75000);
   assert.deepEqual([w.police.state, w.police.heat], ["chase", 1]);
 });
@@ -677,7 +685,7 @@ test("a chase starting, the one being taken is let be", () => {
   w.officers = [1];
   w.police.report({ what: "attack", p: w.victim });
   w.run(200);
-  w.hit(w.find(901));
+  w.police.report({ what: "robbed", p: w.find(901) });
   const { x, y } = w.cop;
   w.run(1000);
   assert.equal(w.police.state, "chase");
@@ -701,7 +709,7 @@ test("an officer does not call: he sees or he does not", () => {
 test("an officer on the floor is not taken for work", () => {
   const w = seen();
   w.officers = [1];
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.citizens.knockOut(w.cop);
   w.cop.by = null;
   w.run(500);
@@ -709,13 +717,13 @@ test("an officer on the floor is not taken for work", () => {
 });
 
 test("gone from where they were called to before they arrive: nobody comes", () => {
-  const w = world({ posts: [at(10, 10), at(12, 10)] });
+  const w = world({ seed: 5, posts: [at(10, 10), at(12, 10)] });
   w.put(900, at(34, 34), 90000);
   w.run(100);
-  w.hit(w.find(900));
+  w.police.report({ what: "robbed", p: w.find(900) });
   assert.equal(w.police.state, "coming");
   Object.assign(w.kino, at(60, 60));
-  w.run(25000);
+  w.run(46000);
   assert.deepEqual([w.police.state, w.mine().length], ["calm", 0]);
 });
 
@@ -723,7 +731,7 @@ test("out of sight they go to where he was last seen", () => {
   const w = seen();
   w.officers = [1];
   w.kino.hurt = true;
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(100);
   const last = { x: w.kino.x, y: w.kino.y };
   w.seeing = () => false;
@@ -756,7 +764,7 @@ test("they wait for a car at a crosswalk too", () => {
   w.kino.hurt = true;
   w.env.cars = [{ placed: true, speed: 100, x: at(34, 33).x, y: 33 * TILE, hx: 1, hy: 0, vehicle: { length: 400, width: 20 } }];
   w.run(100);
-  w.hit(w.find(900));
+  fought(w, w.find(900));
   w.run(3000);
   assert.ok(cop.y < 32 * TILE, `${cop.y} is on the crosswalk`);
 });
@@ -768,7 +776,7 @@ test("they cut no corner of the street", () => {
   w.officers = [1];
   w.kino.hurt = true;
   w.run(100);
-  w.hit(w.find(900));
+  fought(w, w.find(900));
   let c = 31, r = 31;
   for (let t = 0; t < 4000; t += 100) {
     w.step();
@@ -807,13 +815,13 @@ test("what he does at the wheel: a dent or a theft, and running somebody over, a
 test("at the wheel he is caught only when he stands; hidden on a bus nobody sees him; out of their streets the chase goes on 10 s", () => {
   for (const [more, caught] of [[{ car: true, rolling: true }, false], [{ hidden: true }, false], [{ car: true, rolling: false }, true]]) {
     const w = seen();
-    w.hit(w.victim);
+    fought(w, w.victim);
     Object.assign(w.kino, more);
     w.run(8000);
     assert.equal(w.police.state === "caught", caught, JSON.stringify(more));
   }
   const w = seen();
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(500);
   Object.assign(w.kino, { car: true, rolling: true, x: w.kino.x + 40 * TILE });
   w.run(9000);
@@ -836,7 +844,7 @@ test("who comes is the officer who is there, whatever his post says", () => {
   const cop = w.put(1, at(34, 39), 60000), victim = w.put(900, at(34, 34), 60000), list = w.police;
   w.stale = true;
   w.run(100);
-  w.hit(victim);
+  fought(w, victim);
   w.run(100);
   assert.ok(list.crew.some((m) => m.p === cop), list.crew.map((m) => m.id).join());
 });
@@ -975,7 +983,7 @@ test("a patrol car that sees him keeps the chase on; lost by all, it ends", () =
 
 test("fainted while they are after him: the chase ends, the heat is kept, and nothing starts again where he wakes", () => {
   const w = seen();
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(500);
   assert.equal(w.police.state, "chase");
   w.kino.alive = false;
@@ -988,7 +996,7 @@ test("fainted while they are after him: the chase ends, the heat is kept, and no
 
 test("gone into a building: they go to where they last saw him, look round and go; out before that, they see him again", () => {
   const w = seen();
-  w.hit(w.victim);
+  fought(w, w.victim);
   w.run(500);
   Object.assign(w.kino, { hidden: true, indoors: true });
   w.run(8000);
@@ -997,7 +1005,7 @@ test("gone into a building: they go to where they last saw him, look round and g
   assert.deepEqual([w.police.state, w.police.heat, w.mine().length], ["calm", 1, 0]);
 
   const early = seen();
-  early.hit(early.victim);
+  fought(early, early.victim);
   early.run(500);
   Object.assign(early.kino, { hidden: true, indoors: true });
   early.run(3000);
@@ -1070,4 +1078,84 @@ test("after they lose him he is let be for 8 s, and until he has been out of sig
   assert.equal(soon.police.state, "calm", "within the truce");
   soon.run(2000);
   assert.equal(soon.police.state, "chase");
+});
+
+// Only the officer sees: no neighbour to call.
+const officerOnly = () => { const w = seen(); w.seeing = (a) => a.id === 1; return w; };
+
+test("one blow in front of an officer: nothing; still at it 3 s later: he comes", () => {
+  const w = officerOnly();
+  w.hit(w.victim);
+  assert.deepEqual([w.police.state, w.police.heat], ["calm", 0]);
+  for (let n = 0; n < 2; n++) {
+    w.run(1000);
+    w.hit(w.victim);
+    assert.equal(w.police.state, "calm", `${n + 1} s`);
+  }
+  w.run(1100);
+  w.hit(w.victim);
+  assert.equal(w.police.state, "chase");
+});
+
+test("two short fights 20 s apart are no long one", () => {
+  const w = officerOnly();
+  for (const wait of [0, 1000, 20000, 1000]) { w.run(wait); w.hit(w.victim); }
+  assert.deepEqual([w.police.state, w.police.heat], ["calm", 0]);
+});
+
+// Three neighbours around him and no officer in sight.
+function street(seed = 1) {
+  const w = world({ seed, posts: [at(10, 10), at(12, 10)] });
+  w.victim = w.put(900, at(34, 34), 90000);
+  w.put(901, at(34, 35), 90000);
+  w.put(902, at(34, 33), 90000);
+  w.run(100);
+  return w;
+}
+
+test("one fight in four is called in, however many see it and however many blows", () => {
+  let called = 0;
+  const w = street();
+  for (let seed = 1; seed <= 400; seed++) {
+    w.again(seed);
+    for (let n = 0; n < 5; n++) { w.hit(w.victim); w.run(1000); }
+    called += w.police.state === "coming";
+  }
+  assert.ok(called >= 72 && called <= 128, `${called} of 400`);
+  assert.deepEqual(FIGHT, { seen: 3000, over: 10000, call: 25, come: 30000, spread: 30001 });
+});
+
+test("a robbery is called in half of the times, and they take 25 to 45 s; a fight 30 to 60 s", () => {
+  for (const [what, low, high, from, to] of [["robbed", 80, 120, 25000, 45200], ["blow", 30, 70, 30000, 60200]]) {
+    let called = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const w = street(seed);
+      w.police.report({ what, p: w.victim });
+      if (w.police.state !== "coming") continue;
+      called++;
+      const came = w.run(to + 1000, () => w.mine().length);
+      assert.ok(came >= from && came <= to, `${what}: ${came} ms`);
+    }
+    assert.ok(called >= low && called <= high, `${what}: ${called} of 200`);
+  }
+  assert.deepEqual(GRAVE, { call: 50, come: 25000, spread: 20001 });
+});
+
+test("an officer who passes by hears of a call after 10 s", () => {
+  let seed = 0, w;
+  do { w = street(++seed); w.police.report({ what: "robbed", p: w.victim }); } while (w.police.state !== "coming" && seed < 40);
+  w.put(1, at(34, 39), 90000);
+  w.officers = [1];
+  w.run(HEARD_MS - 100);
+  assert.equal(w.police.state, "coming");
+  w.run(200);
+  assert.equal(w.police.state, "chase");
+});
+
+test("a blow to an officer, a robbery or a run over that an officer sees: at once", () => {
+  for (const [what, who] of [["blow", "cop"], ["robbed", "victim"], ["run_over", "victim"], ["medic", "victim"], ["vehicle", "victim"]]) {
+    const w = officerOnly();
+    w.police.report({ what, p: w[who] });
+    assert.equal(w.police.state, "chase", what);
+  }
 });
