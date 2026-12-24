@@ -44,8 +44,9 @@ TABLE = [
     ("buseta", "heavy", 883, 1045, 92, 526, 85.33, 30, 1),
     ("motorbike", "moto", 1245, 1360, 212, 441, 28, 15.03, 2),  # drawn larger than its body: ZOOM
     ("delivery-truck", "heavy", 1382, 1538, 163, 494, 74.67, 30, 1),
-    ("police", "car", 1564, 1710, 176, 461, 48, 25.62, 1),
+    ("police", "car", 1564, 1710, 176, 461, 48, 25.62, 1),  # its box is not used: it is drawn as PATROL_BASE, painted
 ]
+POLICE = TABLE[-1]
 ZOOM = {"motorbike": 1.2}  # Kino on it is as big as on foot (people are drawn large beside the cars); its body for the walls stays smaller
 BEACON = {"police"}  # its roof lights blink (lights.mjs)
 # Stop-bar cells at x 320.., y 240, index 0 red, 1 yellow, 2 green; 4 px pitch gutter.
@@ -67,13 +68,13 @@ BUS_BOXES = {"front": (200, 40, 332, 499, 95.67), "rear": (682, 44, 818, 504, 93
 SHELVES = [
     [f"{v} {s}" for v in DAMAGED[:4] for s in STATES] + ["star"],
     [f"{v} {s}" for v in DAMAGED[4:] for s in STATES] + ["motorbike empty", "motorbike fallen", "motorbike kino", "delivery-truck open", "delivery-truck dented", "glass", "smoke", "smokeBig"],
-    ["front", "rear", "feeder", "bellows", "headlamp", "ambulance", "ambulance lit", "ambulance open", "ambulance dented", "patrol", "patrol lit", "patrol dented"],
+    ["front", "rear", "feeder", "bellows", "headlamp", "ambulance", "ambulance lit", "ambulance open", "ambulance dented", "patrol lit"],
 ]
 # The ambulance is the delivery truck painted (a blue cross: the red one is a protected emblem). The box's roof in each of the
 # truck's source drawings (everyday, open, dented); the paint is placed in the everyday one and follows that roof in the others.
 AMB_ROOF = {"": (9, 98, 148, 268), "open": (49, 107, 200, 282), "dented": (8, 108, 157, 282)}
 AMB_BLUE = (20, 84, 170, 255)
-# The patrol car is the silver sedan painted: white with a broad green stripe and a light bar, with no letters, shield nor the
+# The police's cars (the traffic's "police" and the chases' PATROL, one drawing) are the silver sedan painted: white with a broad green stripe and a light bar, with no letters, shield nor the
 # colours of any real force's badge.
 PATROL_BASE = 3  # in TABLE, and its column of the damage sheet
 PATROL_GREEN = (34, 150, 86)
@@ -225,25 +226,42 @@ def ambulance_paint(art, state="", lit=False):
     return out
 
 
-def patrol_paint(art, lit=False):
-    """The sedan's drawing at its source size, painted; lit: the blue half of the light bar is on instead of the red one."""
+def patrol_paint(art, lit=False, body=None):
+    """The sedan's drawing at its source size, painted; lit: the blue half of the light bar is on instead of the red one.
+    body: the width of the car in it, at its right: an open door makes the drawing wider."""
     a = np.array(art).astype(float)
-    h, w = a.shape[:2]
+    h, width = a.shape[:2]
+    w = body or width
+    left = width - w
     rgb = a[:, :, :3]
     lum = rgb @ np.array((0.299, 0.587, 0.114))
     paint = (a[:, :, 3] > 0) & (lum > 88) & (rgb.max(axis=2) - rgb.min(axis=2) < 40)  # the silver: not glass, lamps nor tyres
-    y, x = np.mgrid[0:h, 0:w] + 0.5
+    y, x = np.mgrid[0:h, 0:width] + 0.5
+    x = x - left
     stripe = (np.abs(x / w - 0.5) < 0.17) | ((np.abs(x / w - 0.5) > 0.31) & (y / h > 0.4) & (y / h < 0.75))  # down the middle, and along the doors
     colour = np.where(stripe[..., None], np.array(PATROL_GREEN) * 1.0, np.array((255.0, 255.0, 255.0)))
     a[:, :, :3] = np.where(paint[..., None], np.clip(colour * np.clip(lum * 1.35 / 255, 0, 1)[..., None], 0, 255), rgb)
     out = Image.fromarray(a.round().astype(np.uint8), "RGBA")
     d = ImageDraw.Draw(out)
-    X, Y = lambda f: round(f * w), lambda f: round(f * h)
+    X, Y = lambda f: round(left + f * w), lambda f: round(f * h)
     d.rounded_rectangle((X(.23), Y(.43), X(.77), Y(.492)), round(.035 * w), fill=(40, 42, 48, 255))  # light bar, on the roof
     red, blue = ((150, 25, 25, 255), (80, 150, 255, 255)) if lit else ((255, 60, 50, 255), (40, 70, 170, 255))
     d.rounded_rectangle((X(.255), Y(.437), X(.465), Y(.485)), round(.03 * w), fill=red)
     d.rounded_rectangle((X(.535), Y(.437), X(.745), Y(.485)), round(.03 * w), fill=blue)
     return out
+
+
+def patrol_source(cars):
+    """The silver sedan on the owner sheet, painted."""
+    _, _, x0, x1, y0, y1, *_ = TABLE[PATROL_BASE]
+    return patrol_paint(cars.crop((x0, y0, x1, y1)))
+
+
+def patrol_damage(state):
+    """The silver sedan of the damage sheet in that state, painted."""
+    art = cell(DAMAGE, 6, 3, PATROL_BASE, STATES.index(state))
+    closed = cell(DAMAGE, 6, 3, PATROL_BASE, STATES.index("dented"))
+    return patrol_paint(art, body=closed.width if "open" in state.lower() else None)
 
 
 def drawn(src, length, width):
@@ -282,7 +300,7 @@ def lower_half(sheet, rows):
     out = {}
     for col, vid in enumerate(DAMAGED):
         for row, state in enumerate(STATES):
-            g, w, dx = body_fit(cell(DAMAGE, 6, 3, col, row), *old[vid])
+            g, w, dx = body_fit(patrol_damage(state) if vid == "police" else cell(DAMAGE, 6, 3, col, row), *old[vid])
             out[f"{vid} {state}"] = g, {"width": w, "dx": dx}
     for col, state in ((2, "open"), (3, "dented")):
         g, w, dx = body_fit(cell(EFFECT_ART, 4, 2, col, 0), *old["delivery-truck"])
@@ -296,14 +314,10 @@ def lower_half(sheet, rows):
     for col, state in ((2, "open"), (3, "dented")):
         g, w, dx = body_fit(ambulance_paint(cell(EFFECT_ART, 4, 2, col, 0), state), truck, out["ambulance"][0])
         out[f"ambulance {state}"] = g, {"width": w, "dx": dx}
-    base = TABLE[PATROL_BASE]
-    _, _, x0, x1, y0, y1, length, width, _ = base
-    src = Image.open(CARS).convert("RGBA").crop((x0, y0, x1, y1))
-    for name, lit in (("patrol", False), ("patrol lit", True)):
-        g = drawn(patrol_paint(src, lit=lit), length, width)
-        out[name] = g.crop(g.getbbox()), {}
-    g, w, dx = body_fit(patrol_paint(cell(DAMAGE, 6, 3, PATROL_BASE, 1)), base, out["patrol"][0])
-    out["patrol dented"] = g, {"width": w, "dx": dx}
+    _, _, x0, x1, y0, y1, *_ = TABLE[PATROL_BASE]
+    *_, length, width, _ = POLICE
+    g = drawn(patrol_paint(Image.open(CARS).convert("RGBA").crop((x0, y0, x1, y1)), lit=True), length, width)
+    out["patrol lit"] = g.crop(g.getbbox()), {}
     moto, standing = old["motorbike"]
     length, tall = moto[6], standing.height
     rider = cut(RIDER_ART, (0, 670, 160, 800))
@@ -378,7 +392,7 @@ def build():
     sheet = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     rows = []
     for i, (vid, kind, x0, x1, y0, y1, length, width, weight) in enumerate(TABLE):
-        g = drawn(cars.crop((x0, y0, x1, y1)), length, width)
+        g = drawn(patrol_source(cars) if vid == "police" else cars.crop((x0, y0, x1, y1)), length, width)
         px, py = X0 + i * SLOT_W + (SLOT_W - g.width) // 2, (SLOT_H - g.height) // 2
         sheet.alpha_composite(g, (px, py))
         l, t, r, b = g.getbbox()
@@ -429,6 +443,8 @@ def build():
         if vid in ZOOM:
             lines[-1] += f", zoom: {ZOOM[vid]}"
         states = [f"    {name.split()[1]}: {e}," for name, e in entries.items() if name.split()[0] == vid]
+        if vid == "police":
+            states.insert(0, f"    lit: {entries['patrol lit']},")
         lines[-1] += "," if states else " },"
         lines += [*states, "  },"] if states else []
     lines.append("];")
@@ -440,12 +456,13 @@ def build():
         *[f"    {s}: {entries['ambulance ' + s]}," for s in ("lit", "open", "dented")],
         "};",
     ]
-    _, kind, _, _, _, _, length, width, weight = TABLE[PATROL_BASE]
+    _, kind, (l, t, r, b), length, width, weight = next(q for q in rows if q[0] == "police")
     lines += [
-        "// The silver sedan as a police patrol car of nobody's: only police chases bring it (patrol.mjs). lit: the other half of its light bar on.",
+        "// The police's car as the chases bring it (patrol.mjs): the drawing of the traffic's \"police\". lit: the other half of its light bar on.",
         "export const PATROL = {",
-        f'  id: "patrol", kind: "{kind}", {entries["patrol"][2:-2]}, length: {length:.2f}, width: {width:.2f}, weight: 1, beacon: true,',
-        *[f"    {s}: {entries['patrol ' + s]}," for s in ("lit", "dented")],
+        f'  id: "patrol", kind: "{kind}", u0: {l / W:.6f}, v0: {t / H:.6f}, u1: {r / W:.6f}, v1: {b / H:.6f}, length: {length:.2f}, width: {width:.2f}, weight: {weight}, beacon: true,',
+        f"    lit: {entries['patrol lit']},",
+        f"    dented: {entries['police dented']},",
         "};",
     ]
     for const, note, names in (("EFFECTS", "w, h: world size.", (*EFFECT_SIZES, *MADE)), ("BUSES", "Trunk buses, noses up; not in VEHICLES, or the traffic would spawn them.", BUS_BOXES)):

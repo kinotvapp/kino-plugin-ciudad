@@ -21,7 +21,7 @@ const STOP_AT = 20, AWAY_PACE = 45, REACH_MS = 20000, AWAY_MOST = 30000, MARGIN 
 const WIDE = 49, HALF = 24, ROAD_COST = 3, FAR = 65535; // the way is looked for this many cells around
 // Told to pull over: so long to stand, so far from where he stood before it is running, so long for one of them to get there.
 export const PULL = { ms: 6000, far: 3, most: 30000 };
-export const FINE = 30000;
+export const FINE = 15000; // he sets out with 20.000
 const GRACE_MS = 2000, RAN_MS = 5000, ASK_MS = 1000; // more wrongs not counted at first; not had while he drives off; between two askings for officers
 const PULL_OVER = Object.freeze({ es: "¡Oríllese!", en: "Pull over!" });
 const STEPS = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
@@ -284,7 +284,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   function chasing(dt, kino, view, cars) {
     for (let i = crew.length - 1; i >= 0; i--) if (!ours(crew[i])) crew.splice(i, 1);
     if (OFFICERS[heat] > sent) send(OFFICERS[heat], kino, view);
-    const after = kino.car || kino.patrolled; // driven out of their streets, or with a patrol car about, he is still looked for
+    // driven out of their streets, with a patrol car about, or gone into a building, he is still looked for
+    const after = kino.car || kino.patrolled || kino.indoors;
     if (!crew.length && !(after && unseen < LOST_MS)) return end();
     let inSight = !!kino.spotted, near = inSight;
     for (const m of crew) {
@@ -381,7 +382,22 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     job = null;
   }
 
+  // Told to pull over for `kind`: one star, and officers walk up to him.
+  function pullOver(kind) {
+    heat = Math.max(1, heat); heatMs = 0; worseAt = now; wrong = kind;
+    state = "pull"; pullMs = askMs = shoutMs = 0; stood = null;
+  }
+
   return {
+    pullOver,
+    /** Is an officer on foot, awake, within `cells` of that point? */
+    officerNear: (at, cells) => crew.some((m) => inCells(m.p, at, cells)) || officers().some((o) => { const p = find(o.id); return !!p && awake(p) && inCells(p, at, cells); }),
+    /** He has been out of everybody's sight while the clock jumped by `ms` (a film): nobody is after him any more, and the stars are those that
+     *  so long leaves. */
+    slip(ms) {
+      end(); dropJob();
+      for (heatMs += ms; heat > 0 && heatMs >= HOUR_MS; heatMs -= HOUR_MS) heat--;
+    },
     /** "calm", "coming", "pull" (told to pull over), "chase" or "caught"; while caught the caller keeps Kino still. */
     get state() { return state; },
     /** 0 to MOST_WANTED: the stars. */
@@ -400,10 +416,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       if (state === "pull") {
         if (pullMs < GRACE_MS) return false;
         ran();
-      } else if (state === "calm" && heat < 2) { // the first small one: pull over and be fined
-        heat = 1; heatMs = 0; worseAt = now; wrong = kind;
-        state = "pull"; pullMs = askMs = shoutMs = 0; stood = null;
-      } else {
+      } else if (state === "calm" && heat < 2) pullOver(kind); // the first small one: pull over and be fined
+      else {
         if (state === "calm") chase();
         else if (now - worseAt >= WORSE_MS) { worseAt = now; heat = Math.min(MOST_WANTED, Math.max(2, heat + 1)); heatMs = 0; }
         if (state === "coming") chase();
@@ -462,7 +476,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       offence(level, p);
     },
     /** After citizens.update and fight.update. kino: { x, y, alive, hurt, car, rolling, hidden }: hurt, in the water or run over; car: at the
-     *  wheel; rolling: and moving; hidden: on the bus; spotted: a patrol car sees him; patrolled: one is after him; expected: the first is on its way, and he is not lost meanwhile; view: what the camera sees. */
+     *  wheel; rolling: and moving; hidden: nobody sees him (hiding.mjs); indoors: and it is in a building; spotted: a patrol car sees him; patrolled: one is after him; expected: the first is on its way, and he is not lost meanwhile; view: what the camera sees. */
     update(dt, { kino, clock, view, cars = NO_CARS, area: streets = null }) {
       area = streets; now += dt; clockMs = clock.ms; say = null;
       if (kept.size) for (const [id, until] of kept) if (clockMs >= until) { kept.delete(id); citizens.absent(id, false); }

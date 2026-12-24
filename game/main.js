@@ -32,8 +32,9 @@ import { buildLanes, busways, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
 import { createClear, createEmergency } from "./emergency.mjs";
 import { createAmbulance } from "./ambulance.mjs";
-import { createOffences } from "./offences.mjs";
+import { KINDS, createOffences } from "./offences.mjs";
 import { createPatrol } from "./patrol.mjs";
+import { NEAR as KEPT_OUT, hidden as unseen, indoors, mayEnter } from "./hiding.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
 import { AMBULANCE, BUSES, EFFECTS, PATROL, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicles.mjs";
@@ -293,7 +294,7 @@ const play = (() => {
   let lift = 0;
   const halted = () => !!city && (city.police.state === "caught" || city.policeHud.jailing); // by the police: the world stands still
   const canAct = () => manager.current === "play" && !!city && !problem && health.phase === "alive" && !city.dip.sinking && !halted();
-  const canPunch = () => canAct() && !city.ride.away && !city.movies.away && !talking.on;
+  const canPunch = () => canAct() && !city.ride.away && !city.indoors && !talking.on;
   P.onDown((q) => { if (!q.claimed && (city?.ride.down(q.x, q.y, q.id) || city?.movies.down(q.x, q.y, q.id) || city?.shopping.down(q.x, q.y, q.id))) q.claimed = true; }); // the cinema, boarding and fast travel, before the fist: the panel covers it
   P.onUp((q) => { city?.ride.up(q.id); city?.movies.up(q.id); city?.shopping.up(q.id); });
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: press, other: () => assets.images[buttonNow()] ?? null });
@@ -336,7 +337,7 @@ const play = (() => {
   const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
   kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); uiDirty = true; refill = true; });
 
-  let started = false, wanted = Number(PREVIEW.get("police")) || 0;
+  let started = false, wanted = Number(PREVIEW.get("police")) || 0, fined = PREVIEW.get("fine"); // preview only: ?fine=red (or wrong_way, pavement, bus_lane): told to pull over for it
   const held = PREVIEW.get("go")?.split(",").map(Number); // preview only: ?go=1,0 holds the stick
   const start = () => { if (!started && !problem) { started = true; load().catch((e) => { problem = e; console.error(e); }); } };
   async function load() {
@@ -563,7 +564,7 @@ const play = (() => {
     police = createPolice({ officers: onBeat, summon: presence.summon, citizens, see, money: people.money, station, tell: (what, p, by) => people.tell(what, p, by), patrolSees: (at) => city.patrol.sees(at),
       stop: (p) => { if (fight.foe === p) fight.reset(); brawls.stop(p); }, tile: TILE });
     storage.get(HEAT).then((v) => { if (!police.heat) { police.restore(Number(v)); keptHeat = police.heat; } }, () => {});
-    const policeHud = createPoliceHud({ police, pointers: P, choose: answered, onSay: policeSays }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false, spotted: false, patrolled: false, expected: false }, clock, view: seen, area, cars: traffic.cars };
+    const policeHud = createPoliceHud({ police, pointers: P, choose: answered, onSay: policeSays }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false, indoors: false, spotted: false, patrolled: false, expected: false }, clock, view: seen, area, cars: traffic.cars };
     const emergency = createEmergency({ traffic, lanes, signals, isCross: (c, r) => idAt(c, r) === 3, clear: createClear({ lanes, signals, isCross: (c, r) => idAt(c, r) === 3, buses: transit.buses,
       people: { get count() { return citizens.count + (kinoState.alive ? 1 : 0); }, at: (i) => (i < citizens.count ? citizens.at(i) : kinoState) } }) }); // he is on the crosswalks too
     const ambulance = createAmbulance({ citizens, emergency, traffic, car: traffic.cars.find((c) => c.vehicle === AMBULANCE), places, people, cast: story.isCast, hourOf: () => clock.hour, tile: TILE,
@@ -572,8 +573,9 @@ const play = (() => {
       siren: { set: (id, v) => { if (city.movies.watching) sfx.siren.stop(id); else sfx.siren.set(id, v); }, stop: sfx.siren.stop }, bump: (blow, x, y) => bumped(blow, x, y) }), chased = { kino: { x: 0, y: 0, alive: true, hidden: false, car: null }, view: seen };
     const offences = createOffences({ lanes, signals, busways: busways(map), tile: TILE, pavement: (x, y) => idAt(Math.floor(x / TILE), Math.floor(y / TILE)) === 1,
       blocked: (x, y) => !!standing.at(x, y) || vehicles.some((c) => c.placed && c.speed <= 5 && Math.hypot(c.x - x, c.y - y) < 40) });
-    const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
-    const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor });
+    const may = () => mayEnter(police, police.officerNear(kinoState, KEPT_OUT.officer), city.patrol.watching(kinoState, KEPT_OUT.patrol * TILE));
+    const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me, may });
+    const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor, may });
     city = { patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS, places.zoneAt), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
@@ -612,11 +614,13 @@ const play = (() => {
       const { fight } = city;
       const { me, grid, traffic, dip, ride, movies, shopping, driving, taking } = city, alive = health.phase === "alive";
       city.busway.update(driving.on ? driving : null, city.standing.list, traffic.cars);
-      if (alive && !dip.sinking && !ride.away && !movies.away && !driving.on) { onFoot.x = me.x + KINO_BOX / 2; onFoot.y = me.y + KINO_BOX / 2; city.onBusway.push(onFoot); } // the buses brake for him too
+      if (alive && !dip.sinking && !ride.away && !city.indoors && !driving.on) { onFoot.x = me.x + KINO_BOX / 2; onFoot.y = me.y + KINO_BOX / 2; city.onBusway.push(onFoot); } // the buses brake for him too
       city.transit.update(dt, city.clock, clock.hour, city.onBusway); // before him: he may be on one of them
-      const went = ride.update(dt, canAct() && !driving.on && !talking.on), handsFree = canAct() && !driving.on && !talking.on && !ride.busy && !taking.busy && !city.purse.bending && !fight.foe && !fight.busy, film = movies.update(dt, handsFree && !shopping.busy), did = shopping.update(dt, handsFree && !movies.busy), away = ride.away || movies.away || driving.on; // before he gets in or out in this frame
+      const wound = clock.ms; // a film winds it on
+      const went = ride.update(dt, canAct() && !driving.on && !talking.on), handsFree = canAct() && !driving.on && !talking.on && !ride.busy && !taking.busy && !city.purse.bending && !fight.foe && !fight.busy, film = movies.update(dt, handsFree && !shopping.busy), did = shopping.update(dt, handsFree && !movies.busy), inside = city.indoors = indoors(movies, shopping, city.police), away = ride.away || inside || driving.on; // before he gets in or out in this frame
       if (went) { knockLeft = 0; state.dir = ride.dir; }
       if (film) { knockLeft = 0; state.dir = movies.dir; fadeIn = FADE_IN_MS + dt; }
+      if (film === "moved") { city.police.slip(clock.ms - wound); city.patrol.clear(); } // lost for good while the film ran; nobody waits at the door
       if (went === "moved" || film === "moved" || did === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
       const { purse } = city, took = taking.update(dt, canAct() && !away && !talking.on && !ride.busy && !movies.busy && !shopping.busy && !purse.bending && !fight.foe && !fight.busy && knockLeft <= 0, stick.strength);
       if (took === "out") state.dir = dirIndex(me.x + KINO_BOX / 2 - driving.x, me.y + KINO_BOX / 2 - driving.y);
@@ -739,7 +743,7 @@ const play = (() => {
       kinoState.dir = state.dir;
       around(seen, camZ, 48);
       around(area, Math.max(liveZ(Z_RUN), camZ), 128); // higher up, at the wheel, it goes along: nobody may appear in view
-      kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !movies.away && !driving.on; kinoState.wheel = driving.on;
+      kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !inside && !driving.on; kinoState.wheel = driving.on;
       city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
       try { city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9); } catch (e) { report("people", e); } // the rest of the city goes on
       needed = city.cast.update(dt, area, refill || !storySeen); // both times the screen is black; read late, once in view
@@ -787,12 +791,13 @@ const play = (() => {
       talking.update(dt, stick);
       if (talking.on) state.dir = talking.dir;
       const quiet = canAct() && !ride.busy && !movies.busy && !city.shopping.busy && !talking.on && !fight.bar && card.id === -1;
-      city.address.update(dt, kinoState.x, kinoState.y, quiet && !driving.on && !ride.away && !movies.away && !fight.foe && !city.purse.bending && !city.policeHud.on);
+      city.address.update(dt, kinoState.x, kinoState.y, quiet && !driving.on && !ride.away && !inside && !fight.foe && !city.purse.bending && !city.policeHud.on);
       city.pill.update(dt, kinoState.x, kinoState.y, quiet && !city.address.on); // it would say the same
       if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       if (wanted) { city.police.alarm(wanted, kinoState); wanted = 0; } // preview only: ?police=2
+      if (fined) { if (KINDS.includes(fined)) { city.police.pullOver(fined); city.policeHud.notice(fined); } fined = null; }
       const { pigeons, pets } = city;
-      pets.update(dt, { kino: ride.away || movies.away ? NOBODY : kinoState, citizens: city.citizens, view: seen, area, pigeons, car: driving.on ? driving : null });
+      pets.update(dt, { kino: ride.away || inside ? NOBODY : kinoState, citizens: city.citizens, view: seen, area, pigeons, car: driving.on ? driving : null });
       for (let i = 0; i < pets.scares.length; i++) scares.push(pets.scares[i]);
       if (pets.bark) playAt("bark", pets.bark.x, pets.bark.y, 0.7);
       pigeons.update(dt, kinoState, scares, area);
@@ -872,7 +877,7 @@ const play = (() => {
       const size = KINO_SIZE, feet = size * 0.44, shadowW = size * 0.62, shadowH = size * 0.26;
       const afloat = 1 - city.dip.sink; // Kino shrinks away as he sinks
       // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
-      const hidden = city.ride.aboard || city.driving.on || health.blink && !city.dip.sinking && !city.fight.foe;
+      const hidden = city.ride.aboard || city.driving.on || city.indoors || health.blink && !city.dip.sinking && !city.fight.foe;
       if (!hidden && afloat === 1 && contact > 0.02) gl.shadow(x, y + feet, shadowW, shadowH, contact);
       const order = city.citizens.order(kinoState), { pets } = city;
       late.length = 0;
@@ -932,8 +937,8 @@ const play = (() => {
       }
       // What he stands behind is drawn again over him, the crowns of trees see-through. Also while he blinks.
       const fountain = [0, 2, 1, 2][(city.clock / 180 | 0) % 4]; // low, full, tall, full
-      if (afloat === 1 && !city.ride.aboard && !city.ride.away && !city.movies.away && !city.driving.on) city.canopy.draw(gl, x, y, size, fountain);
-      city.night.draw(gl, hour, camX, camY, cam.w, cam.h, city.lit, x, y, city.ride.aboard || city.driving.on ? 0 : size * afloat, vis, signals, clock);
+      if (afloat === 1 && !city.ride.aboard && !city.ride.away && !city.indoors && !city.driving.on) city.canopy.draw(gl, x, y, size, fountain);
+      city.night.draw(gl, hour, camX, camY, cam.w, cam.h, city.lit, x, y, city.ride.aboard || city.driving.on || city.indoors ? 0 : size * afloat, vis, signals, clock);
       gl.phase(fountain);
       gl.draw();
       meter.drawEnd();
@@ -1021,7 +1026,7 @@ const play = (() => {
     const { police, policeHud, copEnv, driving, ride, dip, fight } = city, k = copEnv.kino;
     k.x = kinoState.x; k.y = kinoState.y; k.alive = health.phase === "alive";
     k.hurt = health.blink || dip.sinking || knockLeft > 0;
-    k.car = driving.on; k.rolling = driving.on && Math.abs(driving.speed) > ROLLING; k.hidden = ride.away;
+    k.car = driving.on; k.rolling = driving.on && Math.abs(driving.speed) > ROLLING; k.hidden = unseen(ride, city.movies, city.shopping, police); k.indoors = indoors(city.movies, city.shopping, police);
     if (fight.foe) city.offence("attack", fight.foe);
     const { patrol, chased, offences } = city, wrong = offences.update(dt, driving.on ? driving : null, city.clock);
     if (wrong && police.traffic(driving, wrong)) { offences.done(wrong); policeHud.notice(wrong); }

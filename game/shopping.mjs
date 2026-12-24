@@ -2,7 +2,9 @@
 // Clothes and hair dye open a second screen of the panel with the colours (wardrobe.mjs); looking at one buys nothing.
 // At an outdoor gym he trains and at the library he reads, for nothing. Pure but for draw(), which paints it all on the #ui canvas. Modelled on movies.mjs.
 //
-// createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me, wardrobe, tailor }): body, of needs.mjs; me, Kino's box.
+// createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me, wardrobe, tailor, may }): body, of needs.mjs; me, Kino's box.
+//   may() may he go into a shop now (hiding.mjs)? If not, its button says why and opens nothing
+//   inside   the place with a door whose panel is open while it is open for the day, or null: he has gone in
 //   tailor.preview(ctx, x, y, h, look) draws Kino from the front in an h by h box
 //   update(dt, ready)  ready: he can act. "moved": all is dark and the clock has jumped, the streets have to follow at once; else null
 //   down(x, y, id), up(id)  a finger, in view units; down: true when it is taken
@@ -12,6 +14,7 @@
 //   at       the place of places.workplaces() where he stands to buy, or null
 //   onBuy    null, or a function (place of places.workplaces(), thing of PRICES), called after each purchase
 import { MARGIN, R } from "./fight-hud.mjs";
+import { SEEN } from "./hiding.mjs";
 import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
 import { hourOf } from "./movies.mjs";
@@ -57,7 +60,7 @@ export function attendant(citizens, seller) {
   return null;
 }
 
-export function createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me, wardrobe, tailor }) {
+export function createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me, wardrobe, tailor, may = () => true }) {
   const SAY = { trained: t(both("Ya entrenaste hoy", "Already worked out today")), hungry: t(both("Kino tiene hambre", "Kino is hungry")), some: t(both("Kino tiene algo de hambre", "Kino is a bit hungry")), full: t(both("Kino está lleno", "Kino is full")),
     fine: t(both("Kino no lo necesita: batería llena", "Kino does not need it: battery full")), held: t(both("Ya lo llevas en la mano", "You already have it in hand")), nobody: t(both("No hay nadie atendiendo", "Nobody is serving")), always: t(both("Abierto las 24 horas", "Open 24 hours")),
     food: t(both("¡Que aproveche!", "Enjoy!")), wear: t(both("¡Te queda muy bien!", "Looks great on you!")), care: t(both("¡Que te mejores!", "Get well soon!")), recarga: t(both("¡Batería llena!", "Fully charged!")), gift: t(both("¡Gracias por tu compra!", "Thank you!")), give: t(both("para regalar", "to give away")) };
@@ -140,7 +143,8 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
   function press() {
     const { place } = spot;
     hoursOf(place);
-    if (!free(place)) { say = null; picking = null; read(); }
+    if (!free(place) && place.door && !may()) tell(t(SEEN), true);
+    else if (!free(place)) { say = null; picking = null; read(); }
     else if (stage(spot) === CLOSED) tell(opens, true);
     else if (place.kind === "gym" && hasTrained()) tell(SAY.trained, true);
     else { going = place; dark = 0; }
@@ -294,6 +298,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     get gift() { return gift; },
     set gift(v) { gift = v; },
     get at() { return spot?.place ?? null; },
+    get inside() { return list !== null && spot?.place.door && stage(spot) !== CLOSED ? spot.place : null; },
     get busy() { return list !== null || going !== null; },
     get dark() { return dark; },
     get dirty() { return dirty; },

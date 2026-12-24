@@ -1,7 +1,8 @@
 // Kino at the cinema: by the door a button opens what is on that day, a ticket takes him in, and a quiet screen later the film is over.
 // Pure but for draw(), which paints it all on the #ui canvas. The films: films.mjs; the buildings: cinema.mjs. Modelled on ride.mjs.
 //
-// createMovies({ objects, films, wallet, clock, health, me }): objects, of the map; me, Kino's box, which stays where it is.
+// createMovies({ objects, films, wallet, clock, health, me, may }): objects, of the map; me, Kino's box, which stays where it is.
+//   may() may he go in now (hiding.mjs)? If not, neither the listings open nor is a ticket sold, and the button says why
 //   update(dt, ready)  ready: he can act. What has happened: "moved" (all is dark and the clock has jumped to the end of the film: the
 //                      streets have to follow at once), "out" (back at the door) or null
 //   down(x, y, id), up(id)  a finger, in view units; down: true when it is taken
@@ -12,6 +13,7 @@
 import { cut } from "./card.mjs";
 import { cinemas } from "./cinema.mjs";
 import { MARGIN, R } from "./fight-hud.mjs";
+import { SEEN as WATCHED } from "./hiding.mjs";
 import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
 import { pesos, priceOf } from "./prices.mjs";
@@ -30,7 +32,7 @@ const GENRES = { action: "acción", adventure: "aventura", animation: "animació
 export const hourOf = (m) => { const half = m < 720 ? "a" : "p"; return `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${t({ es: `${half}. m.`, en: `${half}m` })}`; };
 const stars = (film) => (film.rating > 0 ? `★ ${t({ es: film.rating.toFixed(1).replace(".", ","), en: film.rating.toFixed(1) })}` : "");
 
-export function createMovies({ objects, films, wallet, clock, health, me }) {
+export function createMovies({ objects, films, wallet, clock, health, me, may = () => true }) {
   const LABEL = t({ es: "Cartelera", en: "What's on" }), NONE = t({ es: "La cartelera no está disponible ahora.", en: "The listings are not available right now." });
   const SEEN = t({ es: "Vista", en: "Seen" }), SKIP = t({ es: "Toca para saltar", en: "Tap to skip" });
   const money = (n) => pesos(n).replace(" ", "");
@@ -46,7 +48,7 @@ export function createMovies({ objects, films, wallet, clock, health, me }) {
   const seen = new Set(), shown = [], box = { x: 0, y: 0, w: 0, h: 0, row: 0, buy: 0 }; // buy: from where to the right a row sells
   let can = false, spot = null, list = null, of = null, day = -1; // the door he is at; the day's rows while the panel is open, and the films and the day they are from
   let corn = 0, poor = 0, going = null, dark = 0, left = 0, dir = 0, dirty = true; // corn: 1 with popcorn; going: { film, end, corn } he has paid for; left: ms of the quiet screen
-  let finger = null, held = false, W = 0, H = 0;
+  let finger = null, held = false, W = 0, H = 0, warned = 0; // ms left of saying that he is seen
 
   // 0 still to come, 1 on sale, 2 past
   const stage = (row) => { const m = (row.at - clock.ms) / MINUTE; return m > EARLY ? 0 : m > -LATE ? 1 : 2; };
@@ -55,7 +57,13 @@ export function createMovies({ objects, films, wallet, clock, health, me }) {
     of = films.list; day = clock.day;
     list = films.showing(clock.ms)[spot.which].shows.filter((s) => s.film).map(({ minute, film }) => ({ film, at: day * DAY + minute * MINUTE, hour: hourOf(minute) }));
   }
+  function refused() {
+    if (may()) return false;
+    list = null; warned = POOR_MS;
+    return true;
+  }
   function buy(row) {
+    if (refused()) return;
     if (!wallet.pay(spot.price[corn], "cine")) { poor = POOR_MS; return; }
     going = { film: row.film, end: row.at + LENGTH * MINUTE, corn };
     dir = spot.dir; dark = 0; list = null;
@@ -68,7 +76,7 @@ export function createMovies({ objects, films, wallet, clock, health, me }) {
 
   const mark = (i, v) => { if (shown[i] !== v) { shown[i] = v; dirty = true; } };
   function look() {
-    mark(0, can && !going && spot); mark(1, list); mark(2, held); mark(3, poor > 0); mark(4, corn); mark(5, left > 0);
+    mark(0, can && !going && spot); mark(1, list); mark(2, held); mark(3, poor > 0); mark(4, corn); mark(5, left > 0); mark(9, warned > 0);
     for (let i = 0; i < 3; i++) mark(6 + i, list?.[i] ? stage(list[i]) : -1);
   }
 
@@ -91,9 +99,9 @@ export function createMovies({ objects, films, wallet, clock, health, me }) {
     for (let k = 0; k < 4; k++) for (const u of [x - 13, x + 9]) plate(ctx, u, y - 15 + 8.5 * k, 4, 5, 1, "#000");
     plate(ctx, x - 7, y - 15, 14, 14, 2, RED); plate(ctx, x - 7, y + 1, 14, 14, 2, YELLOW);
     ctx.globalAlpha = 1;
-    const w = ctx.measureText(LABEL).width + 20, right = x - R - 6;
+    const label = warned > 0 ? t(WATCHED) : LABEL, w = ctx.measureText(label).width + 20, right = x - R - 6;
     plate(ctx, right - w, y - 13, w, 26, 13, PANEL);
-    text(ctx, LABEL, right - 10, y + 1, "#fff", "right");
+    text(ctx, label, right - 10, y + 1, warned > 0 ? PINK : "#fff", "right");
   }
 
   function panel(ctx, css) {
@@ -167,7 +175,7 @@ export function createMovies({ objects, films, wallet, clock, health, me }) {
     get dirty() { return dirty; },
     update(dt, ready) {
       let event = null;
-      can = ready; poor -= dt;
+      can = ready; poor -= dt; warned -= dt;
       if (left > 0) { if ((left -= dt) <= 0) { leave(); event = "out"; } }
       else if (going && (dark += dt / FADE_MS) >= 1) { dark = 0; left = WATCH_MS; clock.advance(going.end - clock.ms); event = "moved"; }
       spot = null;
@@ -182,7 +190,7 @@ export function createMovies({ objects, films, wallet, clock, health, me }) {
       if (list) { choose(x, y); return true; }
       if (!can || !spot || Math.hypot(x - atX(), y - atY()) > R) return false;
       finger = id; held = true; corn = 0; poor = 0;
-      read();
+      if (!refused()) read();
       return true;
     },
     up(id) { if (id === finger) { finger = null; held = false; } },

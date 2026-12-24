@@ -985,3 +985,39 @@ test("fainted while they are after him: the chase ends, the heat is kept, and no
   w.run(20000);
   assert.deepEqual([w.police.state, w.police.heat, w.police.say], ["calm", 1, null]);
 });
+
+test("gone into a building: they go to where they last saw him, look round and go; out before that, they see him again", () => {
+  const w = seen();
+  w.hit(w.victim);
+  w.run(500);
+  Object.assign(w.kino, { hidden: true, indoors: true });
+  w.run(8000);
+  assert.equal(w.police.state, "chase");
+  w.run(10000);
+  assert.deepEqual([w.police.state, w.police.heat, w.mine().length], ["calm", 1, 0]);
+
+  const early = seen();
+  early.hit(early.victim);
+  early.run(500);
+  Object.assign(early.kino, { hidden: true, indoors: true });
+  early.run(3000);
+  Object.assign(early.kino, { hidden: false, indoors: false });
+  early.run(10000, () => early.police.state === "caught");
+  assert.equal(early.police.state, "caught");
+});
+
+test("an officer right by him is told, and one further off is not", () => {
+  const w = seen(); // the officer is five cells up the street
+  assert.equal(w.police.officerNear(w.kino, 3), false);
+  assert.equal(w.police.officerNear(w.kino, 6), true);
+});
+
+test("out of sight while a film ran: nobody is after him, and the stars are those so long leaves", () => {
+  for (const [minutes, left] of [[30, 3], [70, 2], [130, 1], [400, 0]]) {
+    const w = seen();
+    w.police.alarm(3, w.kino);
+    w.run(500);
+    w.police.slip(minutes * 1000);
+    assert.deepEqual([w.police.state, w.police.heat, w.mine().length], ["calm", left, 0], `${minutes} min`);
+  }
+});

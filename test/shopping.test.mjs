@@ -12,6 +12,8 @@ import { createPlaces } from "../game/places.mjs";
 import { PRICES, isOpen, pesos, priceOf } from "../game/prices.mjs";
 import { createShopping } from "../game/shopping.mjs";
 import { createWardrobe } from "../game/wardrobe.mjs";
+import { SEEN } from "../game/hiding.mjs";
+import { t } from "../game/kit/text.mjs";
 import { walkKindsOf } from "../tools/settle_people.mjs";
 
 const DT = 1000 / 60, W = 800, H = 360, CSS = 360 / 412, HOUR = 60000, DAY = 24 * HOUR, storage = { get: async () => null, set: async () => {} };
@@ -22,10 +24,10 @@ const SELL = ["tienda", "panaderia", "drogueria", "corrientazo", "market", "hosp
 const inBarrio = (kind, name) => all.find((w) => w.kind === kind && w.door && places.zoneAt(w.x, w.y).name.es === name);
 const cost = (n) => pesos(n).replace(" ", ""), near = (a, b) => Math.abs(a - b) < 0.01;
 
-function play({ hour = 12, start = 100000, at = inBarrio("tienda", "Centro"), stops = [], seller = true, list = places } = {}) {
+function play({ hour = 12, start = 100000, at = inBarrio("tienda", "Centro"), stops = [], seller = true, list = places, may } = {}) {
   const clock = createClock({ storage, start: hour * 60 }), { wallet } = createMoney({ storage, now: () => clock.ms, start }), health = createHealth(), body = createBody({ storage, now: () => clock.ms }), me = { x: 0, y: 0, w: 8, h: 8 };
   const people = [], citizens = { get count() { return people.length; }, at: (i) => people[i] }, bought = [], written = [], events = [];
-  const wardrobe = createWardrobe({ storage }), shop = createShopping({ objects, places: list, citizens, transit: { stops }, wallet, body, clock, health, me, wardrobe, tailor: { preview() {} } });
+  const wardrobe = createWardrobe({ storage }), shop = createShopping({ objects, places: list, citizens, transit: { stops }, wallet, body, clock, health, me, wardrobe, tailor: { preview() {} }, may });
   shop.onBuy = (place, thing) => bought.push([place.key, thing]);
   const ctx = new Proxy({ measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
   let ready = true;
@@ -255,4 +257,32 @@ test("main.js with it: at the panel he stands still, a lunch is paid and eaten a
   back({ type: "down", key: "b" }); step(60); await settle(); // to the title: all is kept
   assert.equal(JSON.parse(store.get("ciudad.body")).gym.length, 1);
   frame = null;
+});
+
+test("a shop with a door is an inside while its panel is open and it is; a stall, a cart, the pumps and the gym never", () => {
+  const g = play();
+  assert.equal(g.shop.inside, null);
+  g.open();
+  assert.equal(g.shop.inside?.kind, "tienda");
+  g.shop.close();
+  assert.equal(g.shop.inside, null);
+  for (const at of [of("stall", "arepas"), all.find((w) => w.cart), of("gasolinera")]) {
+    const s = play({ at, list: { ...places, workplaces: () => [at] } });
+    s.open();
+    assert.equal(s.shop.inside, null, at.key);
+  }
+  // closing time puts him out
+  const late = play();
+  late.open();
+  for (let h = 0; h < 24 && late.shop.inside; h++) { late.clock.advance(HOUR); late.step(); }
+  assert.deepEqual([late.shop.inside, late.shop.busy], [null, true]);
+});
+
+test("seen, he does not get into a shop with a door, and it says why; a stall serves him all the same", () => {
+  const g = play({ may: () => false });
+  g.press(); g.step();
+  assert.deepEqual([g.shop.busy, g.shop.inside], [false, null]);
+  assert.ok(g.painted().includes(t(SEEN)), g.painted().join());
+  const stall = of("stall", "arepas"), s = play({ at: stall, list: { ...places, workplaces: () => [stall] }, may: () => false });
+  s.open();
 });

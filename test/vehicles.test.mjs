@@ -256,9 +256,7 @@ const PIECES = [
   { name: "ambulance", of: AMBULANCE, ...px(AMBULANCE) },
   { name: "ambulance lit", of: AMBULANCE, ...px(AMBULANCE.lit) },
   ...STATES.filter((s) => AMBULANCE[s]).map((s) => ({ name: `ambulance ${s}`, state: s, of: AMBULANCE, ...AMBULANCE[s], ...px(AMBULANCE[s]) })),
-  { name: "patrol", of: PATROL, width: PATROL.width, ...px(PATROL) },
   { name: "patrol lit", of: PATROL, width: PATROL.width, ...px(PATROL.lit) },
-  { name: "patrol dented", state: "dented", of: PATROL, ...PATROL.dented, ...px(PATROL.dented) },
   ...Object.entries({ ...EFFECTS, ...BUSES }).map(([name, r]) => ({ name, ...r, ...px(r) })),
 ];
 const CARS = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black", "police"];
@@ -481,9 +479,11 @@ test("the shine: half the sheet's size, on the vehicles' drawings and nowhere el
   for (const other of [BALL, ...PIGEON, ...Object.values(EFFECTS), ...LIGHTS.bar]) assert.equal(gloss((other.u0 + other.u1) / 2, (other.v0 + other.v1) / 2), 0);
 });
 
-test("the patrol car: the silver sedan's size, apart from the traffic, white and green, two light drawings that differ only in the bar", () => {
-  const sedan = VEHICLES.find((v) => v.id === "sedan-silver");
-  assert.deepEqual([PATROL.id, PATROL.kind, PATROL.length, PATROL.width, PATROL.beacon], ["patrol", "car", sedan.length, sedan.width, true]);
+test("one kind of police car: the chases' and the traffic's share the drawing and the size, white and green, two light drawings that differ only in the bar", () => {
+  const police = VEHICLES.find((v) => v.id === "police");
+  assert.deepEqual([PATROL.id, PATROL.kind, PATROL.length, PATROL.width, PATROL.beacon], ["patrol", "car", police.length, police.width, true]);
+  // lit: or the beacon of one that only goes round would flash
+  assert.deepEqual([px(PATROL), PATROL.lit, PATROL.dented], [px(police), police.lit, police.dented]);
   assert.ok(!VEHICLES.some((v) => v.id === "patrol"), "traffic would spawn it");
   assert.deepEqual(STATES.filter((s) => PATROL[s]), ["dented"]);
   const img = decode("sheet.png"), a = px(PATROL), b = px(PATROL.lit), w = a.x1 - a.x0, h = a.y1 - a.y0;

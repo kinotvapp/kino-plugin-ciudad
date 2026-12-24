@@ -2242,3 +2242,127 @@ test("chased at the wheel: patrol cars come with their siren; fainting and wakin
   for (let i = 0; i < citizens.count; i++) assert.notEqual(city.citizens.at(i).by, "police");
   store.clear();
 });
+
+// A chase on foot, two stars, at a door: its officers on their way.
+async function chasedAt(door, hour = 12) {
+  store.clear();
+  store.set("ciudad.clock", JSON.stringify({ v: 1, ms: 8 * DAY + hour * 60000 })); // a Tuesday
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens } = city);
+  city.police.report = () => {};
+  put(door.x, door.y); step();
+  const { x, y, w, h } = __g.cam, area = { x: x - w, y: y - h, w: 2 * w, h: 2 * h };
+  city.presence.clear(clock.ms, door.x, door.y, 20000); city.presence.fill(area, area); citizens.fill(area); step(3);
+  city.police.alarm(2, centre());
+  assert.ok(until(() => city.police.state === "chase", 600), city.police.state);
+}
+const theButton = () => { tapAt(__g.view.viewW - 46, __g.view.viewH - 46 - 76); step(2); };
+const back = () => { listeners.input({ type: "down", key: "b" }); step(2); };
+const drawnKino = () => { const { gl } = __g, { hero } = gl; let n = 0; gl.hero = (...a) => { n++; hero(...a); }; step(2); gl.hero = hero; return n > 0; };
+const doorsOf = (kind) => JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []).filter((o) => o.type === "door" && o.properties?.some((q) => q.name === "shop" && q.value === kind));
+const placesAt = (kind) => doorsOf(kind)[0];
+// A shop's door where the button is up.
+async function chasedAtShop() {
+  for (const door of doorsOf("tienda").slice(0, 8)) {
+    await chasedAt(door);
+    if (city.shopping.at?.kind === "tienda") return;
+  }
+  assert.fail("no shop");
+}
+
+test("chased into a shop: not under their eyes; unseen he goes in, is not drawn, and they lose him; out too soon they see him again", async () => {
+  await chasedAtShop();
+  const { police, shopping } = city;
+  const near = police.officerNear;
+  police.officerNear = () => true;
+  written.length = 0;
+  theButton();
+  assert.deepEqual([shopping.busy, shopping.inside], [false, null]);
+  assert.ok(written.some((s) => s === "They can see you: lose them first" || s === "Lo están viendo: piérdalos primero"), "nothing says why");
+  police.officerNear = () => false;
+  theButton();
+  assert.equal(shopping.inside?.kind, "tienda");
+  assert.equal(drawnKino(), false, "drawn inside");
+  step(120);
+  back();
+  assert.ok(drawnKino() && police.state === "chase", police.state);
+  theButton();
+  assert.ok(until(() => police.state === "calm", 30 * 60), police.state);
+  assert.equal(shopping.busy, true, "the panel shut itself");
+  assert.equal(police.heat, 2);
+  police.officerNear = near;
+  back();
+  assert.ok(drawnKino());
+  store.clear();
+});
+
+test("a stall hides nobody", async () => {
+  await chasedAtShop();
+  const { police, shopping, hawkers } = city;
+  let found = false;
+  for (const s of hawkers.stalls) {
+    const at = s.place.buyers[0];
+    if (!at || !isOpen("stall", s.place.sells, clock.minuteOfDay)) continue;
+    put(at.x, at.y); step(3);
+    if (shopping.at !== s.place) continue;
+    police.officerNear = () => true; // it serves him all the same
+    police.alarm(2, centre()); step(2);
+    theButton();
+    assert.ok(shopping.busy);
+    assert.equal(shopping.inside, null);
+    assert.ok(drawnKino(), "gone from sight at a stall");
+    found = true;
+    break;
+  }
+  assert.ok(found, "no open stall");
+  store.clear();
+});
+
+test("chased into the cinema: the film ends the chase, nobody waits at the door and the stars are fewer", async () => {
+  kino.plugins = { call: async (alias, call) => { if (call === "discover") return { items: [{ tmdb: 1, title: "La Noche", year: new Date().getUTCFullYear() }] }; throw new Error("no"); } };
+  try {
+    const door = placesAt("cine");
+    await chasedAt(door, 14.5);
+    await settle();
+    step(5);
+    const { police, movies, patrol } = city, at = clock.ms;
+    police.officerNear = () => false;
+    patrol.watching = () => false;
+    theButton();
+    assert.ok(movies.busy, "no listings");
+    // the ticket, at the right of the first film on sale
+    for (let y = __g.view.viewH / 2 - 60; y < __g.view.viewH && !movies.away; y += 8) if (movies.busy) tapAt((__g.view.viewW + Math.min(580, __g.view.viewW - 16)) / 2 - 8 - 10, y);
+    assert.ok(movies.away, "no ticket");
+    assert.ok(until(() => movies.watching, 120));
+    assert.deepEqual([police.state, police.heat < 2, patrol.units.every((u) => !u.car.placed && !u.car.siren)], ["calm", true, true]);
+    assert.ok(clock.ms - at > 60 * 1000);
+    for (let i = 0; i < citizens.count; i++) assert.notEqual(citizens.at(i).by, "police");
+    assert.ok(until(() => !movies.away, 600));
+    step(60);
+    assert.ok(drawnKino() && police.state === "calm");
+  } finally { delete kino.plugins; store.clear(); }
+});
+
+test("the patrol wrecks his car: he gets out by himself and they catch him", async () => {
+  store.clear();
+  const { search } = location;
+  location.search = "?autostart&drive=taxi&police=5";
+  ({ city, health, stick, clock } = await open());
+  ({ me, citizens } = city);
+  location.search = search;
+  const { patrol, police, driving, carhits } = city, loose = () => patrol.units.find((u) => u.mode === "loose");
+  assert.ok(until(() => police.state === "chase", 600), police.state);
+  carhits.bump(driving, driving.x, driving.y, 99); // one more blow and it is done for
+  let bumped = false;
+  const bump = carhits.crash;
+  carhits.crash = (thing, ...a) => { if (thing === driving && loose()) bumped = true; bump(thing, ...a); };
+  // he dawdles up the street, so that it goes for his car
+  hold(driving.hx, driving.hy);
+  assert.ok(until(() => { stick.strength = driving.on && !carhits.broken(driving) ? 0.25 : 0; return !driving.on || police.state === "caught"; }, 90 * 60), `${police.state} ${patrol.units.map((u) => u.mode)}`);
+  hold(0, 0);
+  assert.ok(bumped, "the patrol never touched him");
+  assert.ok(!driving.on, "still at the wheel");
+  assert.ok(until(() => police.state === "caught", 90 * 60), police.state);
+  carhits.crash = bump;
+  store.clear();
+});

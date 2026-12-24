@@ -112,6 +112,7 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     const { car } = u, stopped = !kino.car || Math.abs(kino.car.speed) < SLOW;
     const d = dist(car, kino);
     u.still = stopped && car.speed < SLOW && d < SHORT ? u.still + dt : 0;
+    if (kino.hidden) u.still = 0; // they do not know he is there
     if (u.out || u.still < (d < LOOSE ? BOXED_MS : HELD_MS) || police.state !== "chase") return;
     const off = car.vehicle.width / 2 + DOOR;
     for (let s = 0; s < 2; s++) { doors[s].x = car.x + (s ? -1 : 1) * car.hy * off; doors[s].y = car.y - (s ? -1 : 1) * car.hx * off; }
@@ -136,6 +137,21 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     sees(at) {
       for (let i = 0; i < cars.length; i++) { const c = cars[i]; if ((c.vehicle === vehicle || c.vehicle.id === "police") && sees(c, at)) return true; }
       return false;
+    },
+    /** Is a police car within `far` of that point, seeing it? */
+    watching(at, far) {
+      for (let i = 0; i < cars.length; i++) { const c = cars[i]; if ((c.vehicle === vehicle || c.vehicle.id === "police") && c.placed && dist(c, at) <= far && see(c, at)) return true; }
+      return false;
+    },
+    /** All off the street at once, while the screen is black. */
+    clear() {
+      for (let k = 0; k < units.length; k++) {
+        const u = units[k];
+        emergency.detach(u.car);
+        if (u.car.placed) traffic.remove(u.car);
+        gone(u);
+      }
+      spotted = patrolled = expected = met = false; chaseMs = 0;
     },
     /** Every frame, after police.update. kino: { x, y, alive, hidden, car: what he drives or null }; view: what the camera shows, and a margin. */
     update(dt, { kino, view }) {

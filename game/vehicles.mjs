@@ -47,18 +47,19 @@ export const VEHICLES = [
   },
   { id: "buseta", kind: "heavy", u0: 0.626953, v0: 0.014648, u1: 0.685547, v1: 0.171875, length: 85.33, width: 30.00, weight: 1 },
   { id: "motorbike", kind: "moto", u0: 0.689453, v0: 0.039062, u1: 0.748047, v1: 0.148438, length: 28.00, width: 15.03, weight: 2, zoom: 1.2,
-    empty: { u0: 0.445312, v0: 0.618164, u1: 0.498047, v1: 0.727539, width: 13.50, dx: 0 },
-    fallen: { u0: 0.501953, v0: 0.618164, u1: 0.609375, v1: 0.703125, length: 21.68, width: 27.42 },
-    kino: { u0: 0.613281, v0: 0.618164, u1: 0.655273, v1: 0.727539, width: 10.75, dx: 0 },
+    empty: { u0: 0.446289, v0: 0.618164, u1: 0.499023, v1: 0.727539, width: 13.50, dx: 0 },
+    fallen: { u0: 0.502930, v0: 0.618164, u1: 0.610352, v1: 0.703125, length: 21.68, width: 27.42 },
+    kino: { u0: 0.614258, v0: 0.618164, u1: 0.656250, v1: 0.727539, width: 10.75, dx: 0 },
   },
   { id: "delivery-truck", kind: "heavy", u0: 0.751953, v0: 0.031250, u1: 0.810547, v1: 0.155273, length: 74.67, width: 30.00, weight: 1,
-    open: { u0: 0.659180, v0: 0.618164, u1: 0.733398, v1: 0.742188, width: 38.00, dx: -4.00 },
-    dented: { u0: 0.737305, v0: 0.618164, u1: 0.795898, v1: 0.742188, width: 30.00, dx: 0 },
+    open: { u0: 0.660156, v0: 0.618164, u1: 0.734375, v1: 0.742188, width: 38.00, dx: -4.00 },
+    dented: { u0: 0.738281, v0: 0.618164, u1: 0.796875, v1: 0.742188, width: 30.00, dx: 0 },
   },
   { id: "police", kind: "car", u0: 0.814453, v0: 0.039062, u1: 0.873047, v1: 0.148438, length: 48.00, width: 25.62, weight: 1, beacon: true,
+    lit: { u0: 0.546875, v0: 0.746094, u1: 0.605469, v1: 0.855469 },
     open: { u0: 0.220703, v0: 0.618164, u1: 0.297852, v1: 0.727539, width: 33.73, dx: -4.06 },
     dented: { u0: 0.301758, v0: 0.618164, u1: 0.360352, v1: 0.727539, width: 25.62, dx: 0 },
-    dentedOpen: { u0: 0.364258, v0: 0.618164, u1: 0.441406, v1: 0.727539, width: 33.73, dx: -4.06 },
+    dentedOpen: { u0: 0.364258, v0: 0.618164, u1: 0.442383, v1: 0.727539, width: 34.16, dx: -4.27 },
   },
 ];
 // The delivery truck as an ambulance; not in VEHICLES, or the traffic would spawn it. lit: the other half of its light bar on.
@@ -68,17 +69,17 @@ export const AMBULANCE = {
     open: { u0: 0.406250, v0: 0.746094, u1: 0.480469, v1: 0.870117, width: 38.00, dx: -4.00 },
     dented: { u0: 0.484375, v0: 0.746094, u1: 0.542969, v1: 0.870117, width: 30.00, dx: 0 },
 };
-// The silver sedan as a police patrol car of nobody's: only police chases bring it (patrol.mjs). lit: the other half of its light bar on.
+// The police's car as the chases bring it (patrol.mjs): the drawing of the traffic's "police". lit: the other half of its light bar on.
 export const PATROL = {
-  id: "patrol", kind: "car", u0: 0.546875, v0: 0.746094, u1: 0.605469, v1: 0.856445, length: 48.00, width: 25.50, weight: 1, beacon: true,
-    lit: { u0: 0.609375, v0: 0.746094, u1: 0.667969, v1: 0.856445 },
-    dented: { u0: 0.671875, v0: 0.746094, u1: 0.730469, v1: 0.856445, width: 25.50, dx: 0 },
+  id: "patrol", kind: "car", u0: 0.814453, v0: 0.039062, u1: 0.873047, v1: 0.148438, length: 48.00, width: 25.62, weight: 1, beacon: true,
+    lit: { u0: 0.546875, v0: 0.746094, u1: 0.605469, v1: 0.855469 },
+    dented: { u0: 0.301758, v0: 0.618164, u1: 0.360352, v1: 0.727539, width: 25.62, dx: 0 },
 };
 // w, h: world size.
 export const EFFECTS = {
-  smoke: { u0: 0.844727, v0: 0.618164, u1: 0.883789, v1: 0.652344, w: 10.00, h: 8.75 },
-  smokeBig: { u0: 0.887695, v0: 0.618164, u1: 0.958008, v1: 0.678711, w: 26.00, h: 22.39 },
-  glass: { u0: 0.799805, v0: 0.618164, u1: 0.840820, v1: 0.652344, w: 16.00, h: 13.33 },
+  smoke: { u0: 0.845703, v0: 0.618164, u1: 0.884766, v1: 0.652344, w: 10.00, h: 8.75 },
+  smokeBig: { u0: 0.888672, v0: 0.618164, u1: 0.958984, v1: 0.678711, w: 26.00, h: 22.39 },
+  glass: { u0: 0.800781, v0: 0.618164, u1: 0.841797, v1: 0.652344, w: 16.00, h: 13.33 },
   star: { u0: 0.914062, v0: 0.503906, u1: 0.967773, v1: 0.554688, w: 20.00, h: 18.91 },
   headlamp: { u0: 0.253906, v0: 0.746094, u1: 0.277344, v1: 0.761719, w: 6.00, h: 4.00 },
 };

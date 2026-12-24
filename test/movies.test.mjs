@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { cinemas } from "../game/cinema.mjs";
 import { createClock } from "../game/clock.mjs";
 import { createFilms } from "../game/films.mjs";
+import { SEEN } from "../game/hiding.mjs";
+import { t } from "../game/kit/text.mjs";
 import { createHealth } from "../game/health.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { createMoney } from "../game/money.mjs";
@@ -20,11 +22,11 @@ const FILMS = [{ title: "La Noche", genres: ["sci-fi", "drama"], rating: 7.84 },
 const plugins = (list) => ({ call: async (door, call) => { if (call === "discover") return { items: list.map((f, i) => ({ tmdb: i + 1, year: new Date().getUTCFullYear(), ...f })) }; throw new Error("missing"); } });
 const settle = () => new Promise((r) => setTimeout(r, 5));
 
-async function play({ hour = 14.5, start = 100000, list = FILMS, at = centro } = {}) {
+async function play({ hour = 14.5, start = 100000, list = FILMS, at = centro, may } = {}) {
   const films = createFilms({ plugins: plugins(list), storage, lang: "es" });
   await films.load(); await settle();
   const clock = createClock({ storage, start: hour * 60 }), { wallet } = createMoney({ storage, now: () => clock.ms, start }), health = createHealth(), me = { x: 0, y: 0, w: 8, h: 8 };
-  const movies = createMovies({ objects, films, wallet, clock, health, me }), written = [], events = [];
+  const movies = createMovies({ objects, films, wallet, clock, health, me, may }), written = [], events = [];
   const ctx = new Proxy({ measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
   let ready = true;
   const g = {
@@ -224,4 +226,20 @@ test("main.js with it: from the door into the film and out again, the city follo
   stick.dx = 1; stick.dy = 0; stick.strength = 1; step(10); stick.strength = 0;
   assert.notEqual(me.x, x, "he cannot walk away");
   frame = null;
+});
+
+test("seen, neither the listings open nor is a ticket sold, and the button says why", async () => {
+  let may = false;
+  const g = await play({ may: () => may });
+  g.press(); g.step();
+  assert.equal(g.movies.busy, false);
+  assert.deepEqual(g.painted(), [t(SEEN)]);
+  g.step(3000);
+  assert.deepEqual(g.painted(), [t({ es: "Cartelera", en: "What's on" })]);
+  may = true;
+  g.open();
+  may = false; // they come up while he chooses
+  const had = g.wallet.balance;
+  g.on(t({ es: "Boleta", en: "Ticket" })); g.step();
+  assert.deepEqual([g.movies.busy, g.movies.away, g.wallet.balance], [false, false, had]);
 });
