@@ -45,9 +45,9 @@ export const settlePosts = (input) => drain(postSteps(input));
 // settlePosts in steps, for the loading (loading.mjs).
 export function* postSteps({ objects, idAt, builtAt, covers, others }) {
   const doors = new Set();
-  for (const { type, x, y, w, h, properties: p = {} } of objects) {
+  for (const { type, x, y, w, h, properties: p = {}, exit } of objects) {
     if ((type === "door" || type === "entrance") && OUT[p.face]) doors.add(`${Math.floor((x + OUT[p.face][0] * 4) / T)},${Math.floor((y + OUT[p.face][1] * 4) / T)}`);
-    if (type === "house") doors.add(`${Math.floor((x + (p.garage ? w / 4 : w / 2)) / T)},${Math.floor((p.front === "n" ? y - 4 : y + h + 4) / T)}`);
+    if (type === "house") doors.add(`${Math.floor((exit?.moved ? exit.x : x + (p.garage ? w / 4 : w / 2)) / T)},${Math.floor((p.front === "n" ? y - 4 : y + h + 4) / T)}`);
   }
   let covered = 0, moved = 0;
   const settle = (o) => { // (a plain function: V8 runs a generator's own loops several times slower)

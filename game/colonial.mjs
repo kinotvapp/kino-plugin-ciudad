@@ -148,7 +148,7 @@ export function colonialScene(o, atlas, { tile, floorH, facade = () => false }, 
     onFront(a, b, BALCONY - 1.5, BALCONY, f0 + 10, f0 + 12, wood);
     for (const post of [a, b - 1.5]) onFront(post, post + 1.5, BALCONY - 1.5, BALCONY, f0 + 3, f0 + 10, wood);
   }
-  const sign = type === "library" ? atlas.civic?.signs.school : type === "museum" ? atlas.signs?.banco : null;
+  const sign = type === "library" ? atlas.civic?.signs.school : type === "museum" ? atlas.temple : null;
   if (sign && !facade(o, sign)) { // no free south front: on the front wing's roof
     const s = Math.min(SIGN, width - 8), wing = court ? (p.front === "n" ? (y + court.y0) / 2 : p.front === "w" ? (x + court.x0) / 2 : p.front === "e" ? (x1 + court.x1) / 2 : (y1 + court.y1) / 2) : sideways ? x + w / 2 : y + h / 2;
     const cx = sideways ? wing : x + w / 2, cy = sideways ? y + h / 2 : wing;

@@ -2161,7 +2161,8 @@ test("in a barrio a neighbour who passes near him says good morning; among the o
   const [p, q] = twoNeighbours({ c: Math.floor(court.x / 32), r: Math.floor(court.y / 32) }), heard = listen(), words = [...GOSSIP.morning, ...GOSSIP.morning_m, ...GOSSIP.morning_f, ...GOSSIP.afternoon, ...GOSSIP.night].map((w) => w.en);
   citizens.keep(p, p.x, p.y, 0.5, 2, HABIT.POST); citizens.keep(q, p.x, p.y, 3, 2, HABIT.BEAT);
   let hello = null;
-  assert.ok(until(() => (hello = heard.find((h) => words.includes(h.text))), 9000), "no greeting");
+  // from one of the two: a passer-by out of the picture may greet too
+  assert.ok(until(() => (hello = heard.find((h) => words.includes(h.text) && city.company.said.some((s) => s.on && s.text === h.text && (s.id === p.id || s.id === q.id)))), 9000), "no greeting");
   assert.equal(hello.as, "murmur");
   assert.ok(city.company.said.some((s) => s.on && s.as === "greet" && s.text === hello.text));
   written.length = 0;
