@@ -1,12 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ambientAt, lampsOn, createLights, MAX_LIGHTS } from "../game/lights.mjs";
+import { lampsOn, createLights, MAX_LIGHTS } from "../game/lights.mjs";
 import { leanZ } from "../game/houses.mjs";
-import { leanOf } from "../game/kit/td-math.mjs";
 import { PROPS } from "../game/props.mjs";
+import { VEHICLES } from "../game/vehicles.mjs";
 
-const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-const recorder = () => { const gl = { lights: [], sky: null, ambient: (...c) => (gl.sky = c), light: (x, y, z, w, h, r, g, b, angle = 0, cone = 0) => gl.lights.push({ x, y, z, w, h, r, g, b, angle, cone }) }; return gl; };
+const recorder = () => { const gl = { lights: [], light: (x, y, z, w, h, r, g, b, angle = 0, cone = 0, high = 0) => gl.lights.push({ x, y, z, w, h, r, g, b, angle, cone, high }) }; return gl; };
 const signals = { stateOf: (n) => n % 3, leftStateOf: () => 2 };
 // One frame at (0, 0) seeing 900 x 440, Kino far off unless given.
 function frame(night, hour, { cars = [], junctions = [], x = 0, y = 0, kinoX = -9e5, clock = 0 } = {}) {
@@ -14,26 +13,9 @@ function frame(night, hour, { cars = [], junctions = [], x = 0, y = 0, kinoX = -
   night.draw(gl, hour, x, y, 900, 440, cars, kinoX, 0, 32, junctions, signals, clock);
   return gl;
 }
+const pools = (lights) => lights.filter((q) => q.w === 250);
 const lampAt = (id, x, y) => ({ id, type: "lamp", x, y, w: 0, h: 0, properties: {} });
 const carAt = (x, y, more = {}) => ({ x, y, hx: 1, hy: 0, angle: Math.PI / 2, placed: true, vehicle: { id: "taxi", kind: "car", length: 48, width: 26 }, ...more });
-
-test("the hour's colour has no jumps over 24 h, midnight included, and never falls below the night", () => {
-  let last = ambientAt(24 - 1 / 600);
-  for (let h = 0; h < 24; h += 1 / 600) {
-    const c = ambientAt(h);
-    c.forEach((v, i) => { assert.ok(Math.abs(v - last[i]) < 0.01, `jump at ${h}`); assert.ok(v > 0 && v <= 1); });
-    assert.ok(luma(c) >= 0.36 && c[2] >= 0.36, `too dark at ${h}`);
-    last = c;
-  }
-});
-test("white by day, bluish at 36-42 % by night, warm in the afternoon", () => {
-  for (const h of [7, 9.5, 12, 16]) assert.deepEqual(ambientAt(h), [1, 1, 1]);
-  for (const h of [19, 21, 0, 3, 5, 27]) { const c = ambientAt(h); assert.ok(luma(c) <= 0.42 && c[2] > c[0]); }
-  const [r, g, b] = ambientAt(17.5);
-  assert.ok(r > g && g > b);
-  const out = [0, 0, 0];
-  assert.equal(ambientAt(21, out), out);
-});
 
 test("lamps go on one by one from 17:45 to 18:30 and off from 5:45 to 6:15", () => {
   const lit = (h) => Array.from({ length: 200 }, (_, id) => lampsOn(h, id)).filter(Boolean).length;
@@ -50,28 +32,30 @@ test("lamps go on one by one from 17:45 to 18:30 and off from 5:45 to 6:15", () 
 test("by day nothing is queued", () => {
   const night = createLights([lampAt(1, 0, 0)], PROPS);
   const gl = frame(night, 12, { cars: [carAt(0, 0)], junctions: [{ bars: [{ x: 0, y: 0, angle: 0, node: 0 }] }], kinoX: 0 });
-  assert.deepEqual([gl.sky, gl.lights], [[1, 1, 1], []]);
+  assert.deepEqual(gl.lights, []);
 });
 
 test("only the lights that reach the screen are queued, all over the grid", () => {
   const night = createLights([lampAt(1, 0, 0), lampAt(2, -500, 0), lampAt(3, 700, 0), lampAt(4, 5000, 5000), lampAt(5, 511, 100)], PROPS);
-  assert.equal(night.list.length, 5);
-  assert.deepEqual(frame(night, 21).lights.map((q) => Math.round(q.x / 100) + 0), [0, -5, 5]);
-  assert.equal(frame(night, 21, { x: 5000, y: 5000 }).lights.length, 1);
+  assert.equal(night.list.length, 10); // a pool and a bulb each
+  assert.deepEqual(pools(frame(night, 21).lights).map((q) => Math.round(q.x / 100) + 0), [0, -5, 5]);
+  assert.equal(frame(night, 21, { x: 5000, y: 5000 }).lights.length, 2);
 });
 
 test("at most MAX_LIGHTS, the nearest, and the last ones fade out instead of popping", () => {
   const many = Array.from({ length: 100 }, (_, i) => lampAt(i, (i % 20) * 40 - 380, Math.floor(i / 20) * 80 - 160));
   const night = createLights(many, PROPS), { lights } = frame(night, 21);
   assert.ok(lights.length <= MAX_LIGHTS && lights.length > 50);
-  const d = lights.map((q) => Math.hypot(q.x, q.y)), all = night.list.map((q) => Math.hypot(q.x, q.y)).sort((a, b) => a - b);
+  const d = pools(lights).map((q) => Math.hypot(q.x, q.y)), all = pools(night.list).map((q) => Math.hypot(q.x, q.y)).sort((a, b) => a - b);
   assert.deepEqual(d, all.slice(0, d.length));
-  assert.ok(lights.at(-1).r < 0.15 * lights[0].r);
-  for (let i = 1; i < lights.length; i++) assert.ok(lights[i].r <= lights[i - 1].r + 1e-9);
+  assert.ok(lights.at(-1).r < 0.25 * lights[0].r);
+  // The far bulbs go first: no bulb is drawn farther than 300 short of the farthest pool.
+  const far = (list) => Math.max(...list.map((q) => Math.hypot(q.x, q.y)));
+  assert.ok(far(lights.filter((q) => q.w === 34)) <= far(pools(lights)) - 250);
   // Crossing the limit does not dim the others in one frame.
   const few = createLights(many.slice(0, MAX_LIGHTS), PROPS), before = frame(few, 21).lights, after = frame(few, 21, { cars: [carAt(0, 0)] }).lights;
   const lamp = (q, list) => list.find((p) => p.x === q.x && p.y === q.y && p.cone === 0);
-  for (const q of before) { const p = lamp(q, after); if (p) assert.ok(Math.abs(p.r - q.r) < 0.15); }
+  for (const q of before) { const p = lamp(q, after); if (p && p.w === q.w) assert.ok(Math.abs(p.r - q.r) < 0.15 * q.r + 0.15, `${p.r} ${q.r}`); }
 });
 
 test("cars: a cone ahead and red behind; the police blinks blue and red; parked in the pool, nothing", () => {
@@ -81,7 +65,7 @@ test("cars: a cone ahead and red behind; the police blinks blue and red; parked 
   assert.ok(head.x - head.h / 2 < 24, "starts on the bonnet");
   assert.ok(tail.x === -24 && tail.r > 5 * tail.g);
   assert.equal(frame(night, 21, { cars: [carAt(0, 0, { placed: false })] }).lights.length, 0);
-  const police = [carAt(0, 0, { vehicle: { id: "police", kind: "car", length: 48, width: 26 } })];
+  const police = [carAt(0, 0, { vehicle: VEHICLES.find((v) => v.id === "police") })];
   const beacon = (clock) => frame(night, 21, { cars: police, clock }).lights[0];
   assert.ok(beacon(0).b > beacon(0).r && beacon(300).r > beacon(300).b);
 });
@@ -89,16 +73,19 @@ test("cars: a cone ahead and red behind; the police blinks blue and red; parked 
 test("Kino's screen glows a little", () => {
   const [q, ...rest] = frame(createLights([], PROPS), 21, { kinoX: 0 }).lights;
   assert.equal(rest.length, 0);
-  assert.ok(q.x === 0 && q.b > 0 && q.r + ambientAt(21)[0] < 1);
+  assert.ok(q.x === 0 && q.b > 0 && q.b <= 0.15);
 });
 
-test("traffic lights are back to full daylight in every hour of the night, on top of MAX_LIGHTS", () => {
+test("traffic lights shine their own colour at night, on top of MAX_LIGHTS", () => {
   const night = createLights(Array.from({ length: 100 }, (_, i) => lampAt(i, i, 0)), PROPS);
   const mark = (node) => ({ x: 0, y: 0, angle: 0, node }), junctions = [{ bars: [mark(0), mark(1), mark(2)] }];
-  for (const hour of [17, 18.3, 21]) {
-    const { lights, sky } = frame(night, hour, { junctions }), three = lights.slice(-3);
-    three.forEach((q, i) => { const own = [["g"], ["r", "g"], ["r"]][i % 3]; for (const c of own) assert.ok(q[c] + sky["rgb".indexOf(c)] >= 1); });
+  for (const hour of [18.3, 21]) {
+    const bars = frame(night, hour, { junctions }).lights.filter((q) => q.w === 48);
+    assert.equal(bars.length, 3);
+    const [green, yellow, red] = bars;
+    assert.ok(green.g > green.r && green.g > green.b && yellow.r > yellow.b && yellow.g > yellow.b && red.r > 2 * red.g);
   }
+  assert.ok(frame(night, 21, { junctions }).lights.filter((q) => q.w === 48).every((q) => Math.max(q.r, q.g) >= 1.5));
 });
 
 test("shops shut around 22:00, gas stations never, most windows are dark after 22:30", () => {
@@ -134,7 +121,7 @@ test("a lamp's light falls under its bulb, a lantern's is warmer, a wall's goes 
   const [own] = createLights([{ ...lampAt(1, 100, 100), type: "streetlantern" }], PROPS).list;
   assert.deepEqual(own, b, "a lantern's light");
   assert.ok(own.z > 5 && own.z < left.z);
-  assert.ok(left.w === right.w && left.w < a.w);
+  assert.ok(left.w === right.w && left.w === a.w);
   for (const [f, dx, dy] of [["n", 0, -1], ["e", 1, 0], ["s", 0, 1], ["w", -1, 0]]) {
     const q = createLights([{ id: 1, type: "banco", x: 0, y: 0, w: 100, h: 100, properties: { faces: f } }], PROPS).list[1];
     assert.deepEqual([Math.sign(Math.round(q.x - 50)), Math.sign(Math.round(q.y - 50))], [dx, dy]);
@@ -142,11 +129,60 @@ test("a lamp's light falls under its bulb, a lantern's is warmer, a wall's goes 
   }
 });
 
-test("the lights of what is built lean with it: a roof's sign, and to the north a door's; a lamp's stays", () => {
-  const shop = { id: 1, type: "banco", x: 0, y: 0, w: 100, h: 100, properties: { faces: "ns", floors: 2 } };
-  const [sign, north, south] = createLights([shop], PROPS).list, edge = (q) => Math.abs(q.y - 50) - q.h / 2;
-  assert.deepEqual([sign.y, sign.z], [50 - leanOf(sign.z), 80]);
-  assert.deepEqual([edge(north), edge(south)], [50 - 8 + 14, 50 - 8], "from just inside the roof's edge, and the wall's");
-  const lamp = createLights([lampAt(1, 0, 0)], PROPS).list[0];
-  assert.ok(lamp.z > 16 && lamp.y === (0.34 - 0.5) * PROPS.lamp.h + 8);
+test("a lamp is a pool of 250 and a bright bulb of 34, warm sodium in the barrios and whiter in Chico, none quite like another", () => {
+  const [pool, bulb] = createLights([lampAt(1, 100, 100)], PROPS).list;
+  assert.deepEqual([pool.w, bulb.w, bulb.z, bulb.high], [250, 34, pool.z, 0]);
+  assert.ok(Math.abs(bulb.r / pool.r - 1.6) < 1e-9 && Math.abs(bulb.y - (pool.y - 8)) < 1e-9);
+  const zoneAt = (x) => ({ key: x < 0 ? "restrepo" : "chico" });
+  const [warm, , white] = createLights([lampAt(1, -500, 0), lampAt(1, 500, 0)], PROPS, zoneAt).list;
+  assert.ok(warm.b / warm.r < 0.4 && white.b / white.r > 0.5);
+  const many = pools(createLights(Array.from({ length: 400 }, (_, i) => lampAt(i, 0, 0)), PROPS).list), r = many.map((q) => q.r);
+  assert.ok(Math.min(...r) >= 1.25 * 0.94 && Math.max(...r) <= 1.25 && new Set(r).size > 100);
+  const flickering = many.filter((q) => q.flicker).length;
+  assert.ok(flickering > 3 && flickering < 25, flickering);
+  const night = createLights(many.map((q) => lampAt(q.id, q.id * 2000, 0)), PROPS), one = many.find((q) => q.flicker).id;
+  const seen = new Set(Array.from({ length: 60 }, (_, i) => frame(night, 21, { x: one * 2000, clock: i * 110 }).lights[0].r));
+  assert.equal(seen.size, 2);
+});
+
+test("headlights reach 300; a bus is lit inside; whatever has a beacon blinks", () => {
+  const night = createLights([], PROPS);
+  assert.equal(frame(night, 21, { cars: [carAt(0, 0)] }).lights.find((q) => q.cone === 2).h, 300);
+  for (const vehicle of [{ id: "buseta", kind: "heavy", length: 85, width: 30 }, { kind: "heavy", length: 205, width: 28 }])
+    assert.equal(frame(night, 21, { cars: [carAt(0, 0, { vehicle })] }).lights.length, 3);
+  const ambulance = [carAt(0, 0, { vehicle: { id: "ambulance", kind: "car", length: 48, width: 26, beacon: true } })];
+  const [blue, red] = [0, 260].map((clock) => frame(night, 21, { cars: ambulance, clock }).lights[0]);
+  assert.ok(blue.b > blue.r && red.r > red.b);
+});
+
+test("stalls, courts, paths, fronts, fountains, pools and bus stops have their own lights at night, none by day", () => {
+  const o = (type, more = {}) => ({ id: 3, type, x: 0, y: 0, w: 0, h: 0, properties: {}, ...more });
+  const main = (type, face) => o(type, { w: 256, h: 128, properties: { part: "main", front: face } });
+  const cases = [
+    [o("stall"), 1], [o("cart"), 1], [o("court", { w: 288, h: 192 }), 4], [o("path", { polyline: [{ x: 0, y: 0 }, { x: 500, y: 0 }, { x: 500, y: 400 }] }), 4],
+    [main("church", "s"), 2], [main("congress", "w"), 1], [main("museum", "n"), 2], [main("city-hall", "e"), 1], [main("hospital", "n"), 2], [main("police", "s"), 2],
+    [o("church", { w: 64, h: 64, properties: { part: "tower", front: "s" } }), 0], [o("fountain"), 1], [o("pool"), 1],
+    [o("stop", { properties: { kind: "bus" } }), 1], [o("stop", { properties: { kind: "transmikino" } }), 0],
+  ];
+  for (const [object, n] of cases) {
+    const night = createLights([object], PROPS);
+    assert.equal(night.list.length, n, object.type);
+    assert.equal(frame(night, 12).lights.length, 0, object.type);
+  }
+  const court = createLights([o("court", { w: 288, h: 192 })], PROPS);
+  assert.equal(frame(court, 21).lights.length, 4);
+  // an uplight is outside its wall and throws away from it
+  const [up] = createLights([main("church", "s")], PROPS).list;
+  assert.ok(up.y > 128 && up.cone === 1 && up.r > up.b);
+});
+
+test("what is on a roof is marked high", () => {
+  const [sign, door] = createLights([{ id: 1, type: "banco", x: 0, y: 0, w: 100, h: 100, properties: { faces: "s", floors: 3 } }], PROPS).list;
+  assert.deepEqual([sign.high, door.high], [1, 0]);
+});
+
+test("a traffic light glows on the asphalt around its bar, in its colour", () => {
+  const junctions = [{ bars: [{ x: 0, y: 0, angle: 0, node: 0 }] }];
+  const [bar, glow] = frame(createLights([], PROPS), 21, { junctions }).lights;
+  assert.ok(glow.w === 110 && glow.h === 110 && glow.r < bar.r && Math.abs(glow.g / bar.g - 0.35) < 1e-9);
 });

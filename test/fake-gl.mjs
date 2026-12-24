@@ -12,12 +12,13 @@ const CONSTANTS = {
   UNPACK_PREMULTIPLY_ALPHA_WEBGL: 37441,
   TEXTURE1: 33985, TEXTURE2: 33986, TEXTURE3: 33987, TEXTURE4: 33988, MAX_TEXTURE_IMAGE_UNITS: 34930, UNPACK_COLORSPACE_CONVERSION_WEBGL: 37443, BROWSER_DEFAULT_WEBGL: 37444, NONE: 0,
   ONE: 1, ZERO: 0, LESS: 513, EQUAL: 514, DST_COLOR: 774, FRAMEBUFFER: 36160, COLOR_ATTACHMENT0: 36064, FRAMEBUFFER_COMPLETE: 36053,
+  FUNC_ADD: 32774, RENDERBUFFER: 36161, DEPTH_COMPONENT16: 33189, DEPTH_ATTACHMENT: 36096,
   VERTEX_SHADER: 35633, FRAGMENT_SHADER: 35632, COMPILE_STATUS: 35713, LINK_STATUS: 35714,
 };
 
 const PLAIN = ["shaderSource", "compileShader", "linkProgram", "bindAttribLocation", "uniform1i", "enable", "disable", "cullFace",
   "frontFace", "clearColor", "clear", "viewport", "enableVertexAttribArray", "vertexAttribPointer", "activeTexture",
-  "texParameteri", "pixelStorei", "generateMipmap", "texSubImage2D", "depthMask", "depthFunc", "blendFunc"];
+  "texParameteri", "pixelStorei", "generateMipmap", "texSubImage2D", "depthMask", "depthFunc", "blendFunc", "blendEquation", "renderbufferStorage"];
 
 function fakeGL() {
   const gl = { ...CONSTANTS, calls: [], errors: [], gen: 0, lost: false, bound: {} };
@@ -27,7 +28,7 @@ function fakeGL() {
   const check = (fn, o) => { if (o && (o.gen !== gl.gen || !live.has(o))) gl.errors.push(`${fn}: stale ${o.kind} #${o.id}`); };
   const copy = (d) => (ArrayBuffer.isView(d) ? Array.from(d) : d);
   for (const n of PLAIN) gl[n] = (...a) => { rec(n, a); if (n !== "uniform1i" && a[0] && typeof a[0] === "object") check(n, a[0]); };
-  for (const kind of ["Shader", "Program", "Buffer", "Texture", "Framebuffer"]) {
+  for (const kind of ["Shader", "Program", "Buffer", "Texture", "Framebuffer", "Renderbuffer"]) {
     gl["create" + kind] = (...a) => { rec("create" + kind, a); const o = { kind, id: next++, gen: gl.gen }; live.add(o); return o; };
     gl["delete" + kind] = (o) => { rec("delete" + kind, [o]); live.delete(o); };
   }
@@ -45,17 +46,20 @@ function fakeGL() {
     bufferSubData(t, off, d) { rec("bufferSubData", [t, off, copy(d)]); },
     bindFramebuffer(t, f) { rec("bindFramebuffer", [t, f]); check("bindFramebuffer", f); gl.bound[t] = f; },
     framebufferTexture2D(...a) { rec("framebufferTexture2D", a); check("framebufferTexture2D", a[3]); },
+    bindRenderbuffer(t, b) { rec("bindRenderbuffer", [t, b]); check("bindRenderbuffer", b); },
+    framebufferRenderbuffer(...a) { rec("framebufferRenderbuffer", a); check("framebufferRenderbuffer", a[3]); },
     checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
     texImage2D(...a) { rec("texImage2D", a); },
     uniformMatrix4fv(loc, tr, m) { rec("uniformMatrix4fv", [loc, tr, Array.from(m)]); if (loc.gen !== gl.gen) gl.errors.push("stale uniform"); },
-    ...Object.fromEntries(["uniform1f", "uniform4f", "uniform3fv"].map((fn) => [fn, (loc, ...a) => { rec(fn, [loc, ...a.map(copy)]); if (loc.gen !== gl.gen) gl.errors.push("stale uniform"); }])),
+    ...Object.fromEntries(["uniform1f", "uniform2f", "uniform3f", "uniform4f", "uniform3fv"].map((fn) => [fn, (loc, ...a) => { rec(fn, [loc, ...a.map(copy)]); if (loc.gen !== gl.gen) gl.errors.push("stale uniform"); }])),
     drawElements(mode, count, type, off) {
       rec("drawElements", [mode, count, type, off]);
       if (gl.lost) gl.errors.push("drawElements while lost");
       check("drawElements", gl.bound[gl.ARRAY_BUFFER]);
       check("drawElements", gl.bound[gl.ELEMENT_ARRAY_BUFFER]);
     },
-    getExtension: (name) => (name === "WEBGL_lose_context" ? { loseContext: () => rec("loseContext", []) } : null),
+    minmax: false, // EXT_blend_minmax, for the shadows' maps
+    getExtension: (name) => (name === "WEBGL_lose_context" ? { loseContext: () => rec("loseContext", []) } : name === "EXT_blend_minmax" && gl.minmax ? { MAX_EXT: 32776 } : null),
     isContextLost: () => gl.lost,
     units: 8, // MAX_TEXTURE_IMAGE_UNITS
     getParameter: (name) => (name === CONSTANTS.MAX_TEXTURE_IMAGE_UNITS ? gl.units : 0),
