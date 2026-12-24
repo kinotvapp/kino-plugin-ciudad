@@ -1404,7 +1404,7 @@ const drop = (w, m = w.police.crew[0]) => w.citizens.dismiss(m.p, 0);
 const inPicture = (w, p) => p.x >= w.view.x && p.x <= w.view.x + w.view.w && p.y >= w.view.y && p.y <= w.view.y + w.view.h;
 
 test("whoever the streets drop is replaced while they are after him", () => {
-  for (const [heat, count, every] of [[2, 2, 4000], [3, 4, 3000]]) {
+  for (const [heat, count, every] of [[2, 2, 2000], [3, 4, 2000]]) {
     const w = standing(heat);
     assert.equal(w.police.crew.length, count);
     drop(w);
@@ -1434,8 +1434,8 @@ test("after so long out of sight nobody more comes in", () => {
   const w = standing(2);
   w.env.kino.spotted = w.env.kino.patrolled = false;
   w.seeing = () => false;
-  w.run(7000);
-  drop(w); // to be made up for 4 s later, when he has not been seen for 11 s
+  w.run(9000);
+  drop(w); // to be made up for 2 s later, when he has not been seen for 11 s
   w.run(20000, () => (assert.ok(w.police.crew.length <= 1, "one more came"), w.police.state === "calm"));
   assert.equal(w.police.state, "calm");
 });
@@ -1560,4 +1560,41 @@ test("a fight and its money while they are after him for something else add noth
   w.hit(w.victim);
   w.police.report({ what: "robbed", p: w.victim });
   assert.deepEqual([w.police.state, w.police.heat], ["chase", 2]);
+});
+
+// Up a street with two after him; he turns a corner and nobody sees him any more. Who comes meanwhile: one in the place of one gone, and two more for two stars more.
+test("he turns a corner out of everybody's sight: who comes knows only where he was seen", () => {
+  let came = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const w = world({ seed, kino: at(98, 162), posts: [at(98, 200), at(98, 202), at(98, 204), at(98, 206)] });
+    w.put(1, at(98, 165), 600000);
+    w.put(2, at(98, 170), 600000);
+    w.officers = [1, 2];
+    w.env.area = w.area;
+    w.police.alarm(2, w.kino);
+    const k = w.kino, step = RUN_SPEED / 10;
+    const shows = (p) => p.x >= w.view.x && p.x <= w.view.x + w.view.w && p.y >= w.view.y && p.y <= w.view.y + w.view.h;
+    for (let t = 0; t < 3000; t += 100) { k.y -= step; w.step(); }
+    k.x = at(98, 0).x; k.y = at(0, 152).y + seed % 3 * 8; // the corner
+    w.seeing = () => false;
+    w.officers = [1, 2, 3, 4];
+    w.citizens.dismiss(w.police.crew[0].p, 0);
+    w.police.restore(4);
+    const last = { ...w.police.trail };
+    let was = new Map(w.mine().map((p) => [p.id, { x: p.x, y: p.y }]));
+    for (let t = 0; t < 8000 && w.police.state === "chase"; t += 100) {
+      k.x += step;
+      w.step();
+      for (const p of w.mine()) {
+        const old = was.get(p.id);
+        if (old && Math.hypot(p.x - old.x, p.y - old.y) < step) continue;
+        came++;
+        assert.ok(!shows(p), `seed ${seed}: ${p.id} put in the picture`);
+        const ahead = { x: k.x + 7 * TILE, y: k.y };
+        assert.ok(Math.hypot(p.x - last.x, p.y - last.y) < Math.hypot(p.x - ahead.x, p.y - ahead.y), `seed ${seed}: ${p.id} comes in ahead of him, at ${Math.round(p.x - k.x)}, ${Math.round(p.y - k.y)}`);
+      }
+      was = new Map(w.mine().map((p) => [p.id, { x: p.x, y: p.y }]));
+    }
+  }
+  assert.ok(came >= 30, `${came} came`);
 });
