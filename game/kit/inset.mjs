@@ -3,8 +3,9 @@
 
 /** The built cells as rectangles { y0, y1, n, base, T, L, off, S(z), N(z) } in world units. sameAt(c, r): the identity of the
  *  building there. ground, upper: how high a first floor and each one over it are drawn, or those of the building whose first
- *  cell is (c, r). most: how much of its depth a front takes before the building goes north of its lot. */
-export function createInset({ cols, rows, tile, floorH, floorsAt, sameAt, ground = 48, upper = 27, most = 0.8 }) {
+ *  cell is (c, r). most: how much of its depth a front takes before the building goes north of its lot; out: how far
+ *  north of it at most, or it would hide the street there: what is too tall for that has its floors a little lower. */
+export function createInset({ cols, rows, tile, floorH, floorsAt, sameAt, ground = 48, upper = 27, most = 0.8, out = tile }) {
   const cells = new Array(cols * rows).fill(null), comp = new Int32Array(cols * rows);
   const floors = (c, r) => (c < 0 || r < 0 || c >= cols || r >= rows ? 0 : floorsAt(c, r));
   for (let start = 0, id = 0; start < cols * rows; start++) {
@@ -34,19 +35,20 @@ export function createInset({ cols, rows, tile, floorH, floorsAt, sameAt, ground
     for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) cells[r * cols + c] = rect;
     rects.push({ rect, c0, c1, r0, r1 });
   }
-  // South to north: what stands behind another of its height goes up with it, or their roofs would come apart.
+  // South to north: what stands behind another of its height starts as high as that one ends, or their roofs would come apart. Its own
+  // roof takes that in: were it handed on whole, a row of lots would end by covering the street north of it.
   for (const { rect, c0, c1, r0, r1 } of rects.sort((a, b) => b.r1 - a.r1)) {
     const n = rect.n, first = typeof ground === "function" ? ground(c0, r0) : ground, rise = typeof upper === "function" ? upper(c0, r0) : upper;
     let base = Infinity, off = 0;
     for (let c = c0; c < c1; c++) base = Math.min(base, floors(c, r1));
     if (base) for (let c = c0; c < c1; c++) if (floors(c, r1) === base) off = Math.max(off, cells[r1 * cols + c].L);
     const h = base >= n ? 0 : base === 0 ? first + rise * (n - 1) : rise * (n - base);
-    const T = off + h, L = off + Math.max(0, h - most * (rect.y1 - rect.y0));
+    const holds = most * (rect.y1 - rect.y0), k = h ? Math.min(1, Math.max(0, holds + out - off) / h) : 1, T = off + h * k, L = Math.max(0, T - holds);
     const S = (z) => {
       const at = Math.min(z / floorH, n); // in floors
       if (at <= base) return base ? (off * Math.max(0, at)) / base : 0;
-      if (base > 0) return off + rise * (at - base);
-      return at <= 1 ? first * Math.max(0, at) : first + rise * (at - 1);
+      if (base > 0) return off + k * rise * (at - base);
+      return k * (at <= 1 ? first * Math.max(0, at) : first + rise * (at - 1));
     };
     Object.assign(rect, { base, off, T, L, S, N: (z) => (T ? (L * S(z)) / T : 0) });
   }

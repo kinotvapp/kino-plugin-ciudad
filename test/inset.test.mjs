@@ -43,21 +43,21 @@ test("a front deeper than most * D takes the building north; alike lots warp the
   assert.notEqual(inset.rectAt(0, 0), inset.rectAt(1, 0));
 });
 
-const column = (floorsOf, ids) => createInset({ cols: 1, rows: ids.length, tile: T, floorH: T, floorsAt: (c, r) => (ids[r] === "." ? 0 : floorsOf[ids[r]]), sameAt: (c, r) => ids[r] });
+const column = (floorsOf, ids, o = {}) => createInset({ cols: 1, rows: ids.length, tile: T, floorH: T, floorsAt: (c, r) => (ids[r] === "." ? 0 : floorsOf[ids[r]]), sameAt: (c, r) => ids[r], ...o });
 
 test("seven floors: every one over the first as high as the next", () => {
-  const q = column({ a: 7 }, "a.").rectAt(0, 0);
+  const q = column({ a: 7 }, "a.", { out: Infinity }).rectAt(0, 0);
   for (let f = 1; f < 7; f++) assert.equal(q.S((f + 1) * T) - q.S(f * T), 27);
   assert.equal(q.T, 48 + 6 * 27);
   assert.ok(Math.abs(roofDepth(q) - 0.2 * T) < 1e-9);
 });
 
-test("behind one of its height a building goes up with it, roofs together; behind a tall one a low one still overlaps", () => {
+test("behind one of its height a building starts as high as that one ends, roofs together; behind a tall one a low one still overlaps", () => {
   const inset = column({ a: 7, b: 7, c: 2 }, "cab."), low = inset.rectAt(0, 0), back = inset.rectAt(0, 1), front = inset.rectAt(0, 2);
   assert.equal(back.T, front.L);
-  assert.equal(back.L, front.L);
+  assert.equal(back.L, Math.max(0, back.T - 0.8 * T), "its own roof takes the lift in: it is not handed on from lot to lot");
   assert.equal(inset.y(back, back.y1, 7 * T), inset.y(front, front.y0, 7 * T));
-  assert.ok(roofDepth(back) >= 0.2 * T);
+  assert.ok(roofDepth(back) > 0.2 * T - 1e-9);
   assert.ok(inset.y(low, low.y1, 2 * T) >= inset.y(back, back.y0, 7 * T));
 });
 
@@ -89,4 +89,14 @@ test("the cap of floors is of what is drawn: the map that places.mjs is given ke
   assert.equal(shown.filter((o, i) => o !== map.objects[i]).length, tall.length, "the rest are the map's own");
   assert.equal(JSON.stringify(map.objects), before);
   assert.ok(tall.some((o) => map.tileAt("buildings", o.x / 32, o.y / 32)?.properties.floors > MOST_FLOORS));
+});
+
+test("no building goes more than a cell out of its lot: what is too tall has all its floors lower by the same share", () => {
+  const front = column({ a: 2 }, "a.").rectAt(0, 0), whole = column({ a: 2 }, "a.", { out: Infinity }).rectAt(0, 0);
+  assert.ok(whole.L > T, "it would hide the pavement and the road");
+  assert.ok(Math.abs(front.L - T) < 1e-9);
+  assert.ok(Math.abs(front.S(T) / whole.S(T) - front.T / whole.T) < 1e-9);
+  const row = column({ a: 2, b: 2, c: 2, d: 2 }, "dcba.");
+  for (let r = 0; r < 4; r++) assert.ok(row.rectAt(0, r).L <= T + 1e-9, `lot ${r}`);
+  for (let r = 0; r < 3; r++) assert.ok(Math.abs(row.rectAt(0, r).T - row.rectAt(0, r + 1).L) < 1e-9, "their roofs join");
 });
