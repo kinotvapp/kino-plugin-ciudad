@@ -37,12 +37,14 @@ export function createStanding({ parked, grid, also = [], kinds, traffic, onWay 
   }
   function open(t) {
     const cells = under.get(t);
+    if (!cells) return; // lifted: it shuts none
+    under.delete(t);
     for (let k = 0; k < cells.length; k += 2) {
-      const other = list.find((o) => over(o, cells[k])); // it stays shut, and that one opens it
+      const other = list.find((o) => under.has(o) && over(o, cells[k])); // it stays shut, and that one opens it
       if (other) under.get(other).push(cells[k], cells[k + 1]); else kinds[cells[k]] = cells[k + 1];
     }
-    under.delete(t);
   }
+  const unsolid = (b) => { for (const g of [grid, ...also]) for (const cell of g.buckets) { const k = cell ? cell.indexOf(b) : -1; if (k >= 0) cell.splice(k, 1); } };
   parked.list.forEach((p, i) => {
     const t = Object.assign(thingOf(p.vehicle, p.x, p.y, p.angle, `p${p.id}`), { parked: true });
     solids.set(t, parked.solids[i]);
@@ -78,7 +80,7 @@ export function createStanding({ parked, grid, also = [], kinds, traffic, onWay 
       open(t);
       const b = solids.get(t);
       if (b) {
-        for (const g of [grid, ...also]) for (const cell of g.buckets) { const k = cell ? cell.indexOf(b) : -1; if (k >= 0) cell.splice(k, 1); }
+        unsolid(b);
         away.push({ t, b, day: null });
       }
       solids.delete(t);
@@ -86,6 +88,25 @@ export function createStanding({ parked, grid, also = [], kinds, traffic, onWay 
       t.placed = false;
       traffic.take(t);
       return true;
+    },
+    /** It is being pushed (shove.mjs): off the grids, the ground and the traffic, still in the list and in Kino's lists. The map's is put by, as it
+     *  was, to come back another day. */
+    lift(t) {
+      if (t.lifted || !list.includes(t)) return;
+      const b = solids.get(t);
+      if (b) { unsolid(b); away.push({ t: { ...t }, b, day: null }); solids.delete(t); }
+      open(t);
+      traffic.take(t);
+      for (const l of lists) if (!l.includes(t)) l.push(t);
+      t.lifted = true;
+    },
+    /** It stands where it is now, as one Kino has left; a parked one stays locked. */
+    drop(t) {
+      if (!t.lifted) return;
+      t.lifted = false;
+      if (t.parked) { t.parked = false; t.locked = true; }
+      shut(t);
+      traffic.giveBack(t);
     },
     /** Left there by Kino. */
     put(vehicle, x, y, angle, uid) {

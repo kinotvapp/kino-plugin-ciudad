@@ -148,3 +148,20 @@ test("one that nobody can get past goes 40 s after somebody has first had to wai
     assert.ok(gone < 0 ? at < 0 : at >= gone && at <= gone + 1500, `${passable}: ${at}`);
   }
 });
+
+test("lifted (shove.mjs pushes it): nothing of it on the grids nor the ground, still in the list and among Kino's; dropped it stands there, a parked one locked", () => {
+  const w = street(), t = w.s.list[0], { x, y } = t, before = w.closed();
+  w.s.lift(t); w.s.lift(t);
+  assert.deepEqual([w.s.list.includes(t), w.s.at(x, y), w.stops(x, y), w.lists[0], t.lifted], [true, null, false, [t], true]);
+  const open = w.closed();
+  assert.ok(open < before);
+  t.x += 40; t.y += 64;
+  w.s.drop(t);
+  assert.deepEqual([t.parked, t.locked, t.lifted, w.closed() > open, w.s.at(x, y)], [false, true, false, true, null]);
+  assert.equal(w.kinds[Math.floor(t.y / T) * N + Math.floor(t.x / T)], KIND.SOLID);
+  assert.deepEqual(w.log, [["take", "p7"], ["giveBack", "p7"]]);
+  w.s.lift(t); w.s.drop(t); // pushed again: still locked, and not put by twice
+  assert.ok(t.locked && w.s.take(t));
+  w.s.tidy(() => false, 1); w.s.tidy(() => false, 2); w.s.tidy(() => false, 3);
+  assert.equal(w.s.list.filter((o) => o.parked && o.x === x && o.y === y).length, 1);
+});

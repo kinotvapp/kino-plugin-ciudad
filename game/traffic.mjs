@@ -19,6 +19,7 @@ const V_ROUND = 70, ARC = 12, OUT = 59 * Math.PI / 180, BACK = 45 * Math.PI / 18
 const LOOK_MS = 600, LOOK_MORE = 900, AGAIN_MS = 150, ASK_MS = 10000, WAY = 24, SWEEP = 0.24, CLOSE = 18, KERB = 10;
 const HEAVY = 1, LIGHT = 2, LONG = 4; // who cannot get past (avoid); LONG: a heavy one of `extra`, which goes round what stands in its lane as the cars do
 const BACK_SPEED = 15; // u/s
+const EASE = 40, SWING = 1.5; // u/s and rad/s: what is left of where it was attached from dies away so fast, as lane-back.mjs's glide
 const SEES = 540, SHORT = 6, STARTS_MS = 6000; // from how far it sees who waits at a crosswalk (crossing.mjs looks as far for cars); how far before it stops; the longest it waits for who does not start
 const IN_LINE = 8; // cells: three cars waiting behind a parked thing
 const NEARBY = 14 * 32; // u: further apart two things in the road are nothing to each other
@@ -117,6 +118,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       short: false, // past its line, but held off the junction
       halting: false, halted: false, stuck: 0, wake: -1, clear: false, pace: 0,
       loose: false, // off its lane (detach): the caller moves it, and keeps tx, ty as x, y
+      ox: 0, oy: 0, oa: 0, // how far the body still is from its line's place and heading (attach)
       uid: 0, // its name, a new one each time it is put on the street
     });
   }
@@ -774,8 +776,18 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       car.hx = ax * c + bx * sn; car.hy = ay * c + by * sn;
     } else if (car.go >= 0) lay(car, 0, car);
     else { car.x = car.tx; car.y = car.ty; car.hx = car.ux; car.hy = car.uy; }
+    if (car.ox || car.oy || car.oa) { // off its line yet
+      const c = Math.cos(car.oa), s = Math.sin(car.oa), hx = car.hx;
+      car.x += car.ox; car.y += car.oy; car.hx = hx * c - car.hy * s; car.hy = car.hy * c + hx * s;
+    }
     car.angle = Math.atan2(car.hx, -car.hy);
     if (car.angle < 0) car.angle += TAU;
+  }
+  // As it drives, never standing; and under 1 u a frame, however long that is, or with what it drives it would be seen to jump.
+  function ease(car) {
+    const way = Math.min(EASE * step, car.speed * step, 0.9), far = Math.hypot(car.ox, car.oy), k = far > way ? 1 - way / far : 0;
+    car.ox *= k; car.oy *= k;
+    if (car.speed > 0) car.oa = Math.sign(car.oa) * Math.max(0, Math.abs(car.oa) - SWING * step);
   }
   // route distance from the track point to where the next corner's curve starts: 0 on a curve, Infinity past `look`
   function curveAhead(car, look) {
@@ -792,6 +804,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   }
 
   function start(car, i, n, to, after) {
+    car.ox = car.oy = car.oa = 0;
     car.uid = ++uids; car.from = n; car.to = to; car.wait = car.look = 0; car.yieldTo = car.passes = -1; car.placed = true; car.skip = -1; car.behind = false;
     car.ahead[0] = after;
     for (let q = 1; q < PLAN; q++) extend(car, q);
@@ -876,7 +889,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
       if (car.reserved) continue;
-      if (car.placed && !car.halted && !car.halting && Math.hypot(car.x - camX, car.y - camY) > keepR) { // a halted one is the caller's (remove)
+      if (car.placed && !car.halted && !car.halting && !car.loose && Math.hypot(car.x - camX, car.y - camY) > keepR) { // a halted or loose one is the caller's (remove)
         releaseAll(car, i); car.placed = false; car.x = car.y = -1e9;
       }
       if (!car.placed) place(car, i, camX, camY, keepR, placeR);
@@ -974,6 +987,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       else if (!car.held && !kino && !(signals && b && inLine(i))) car.wait += dt * 1000;
       if (car.nsw) releaseSwing(car, i, false);
       if (signals) countRedEntry(car, len);
+      if (car.ox || car.oy || car.oa) ease(car);
       pose(car);
       if (car.halting) settle(car, i, dt * 1000);
     }
@@ -1427,7 +1441,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     const was = car.halted;
     stand(car); releaseAll(car, cars.indexOf(car));
     unlist(car);
-    car.placed = false; car.x = car.y = -1e9; car.speed = 0;
+    car.placed = false; car.x = car.y = -1e9; car.speed = 0; car.ox = car.oy = car.oa = 0;
     if (was) renew();
   }
 
@@ -1455,8 +1469,10 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   /** It leaves its lane where it is: it holds nothing, and the caller moves it (x, y, hx, hy, angle, speed, and tx, ty as x, y) until attach() or remove(). */
   function detach(car) {
     if (!car.placed || car.loose) return car.loose;
+    const was = car.halted;
     stand(car); releaseAll(car, cars.indexOf(car));
-    car.loose = true; loose.push(car);
+    car.loose = true; loose.push(car); car.ox = car.oy = car.oa = 0; // it is where it is
+    if (was) renew(); // or the others would go on round where it stood
     return true;
   }
   // The node of the lane under a loose car, or -1. near: any lane within a cell and a half, whatever way it looks.
@@ -1480,8 +1496,9 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     out.x = dx ? car.x : cx(n); out.y = dx ? cy(n) : car.y; out.hx = dx; out.hy = dy;
     return true;
   }
-  /** Back onto the lane under it, heading as it does, if it is on one and nothing is in the way there. */
-  function attach(car) {
+  /** Back onto the lane under it, heading as it does, if it is on one and nothing is in the way there. The rules take it for on the lane's line at once;
+   * its body stays where it is and eases onto it as it drives. still: nobody is at the wheel, so it stands at once (halted). */
+  function attach(car, still = false) {
     if (!car.loose) return false;
     const i = cars.indexOf(car), n = laneUnder(car, false);
     if (n < 0) return false;
@@ -1491,11 +1508,14 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       const o = cars[j];
       if (o !== car && o.placed && Math.hypot(o.x - x, o.y - y) < (car.vehicle.length + o.vehicle.length) / 2 + 6) return false;
     }
-    const { uid } = car;
+    const { uid, x: atX, y: atY, angle } = car;
     unlist(car);
     car.tx = x; car.ty = y;
     start(car, i, n, to, pickNext(car, to, signals !== null && cellOf(to) === cellOf(n)));
     car.uid = uid; car.speed = 0; // the same one, with its dents
+    car.ox = atX - car.x; car.oy = atY - car.y; car.oa = Math.atan2(Math.sin(angle - car.angle), Math.cos(angle - car.angle));
+    pose(car);
+    if (still) { halt(car); car.stuck = GIVE_UP_MS; settle(car, i, 0); }
     return true;
   }
   /** It stands, the others can go round it, and no bus or truck is shut in behind any of those that stand: it may stay for good. */
