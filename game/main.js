@@ -1181,8 +1181,9 @@ const play = (() => {
       if (!car.line && !car.empty) car.speed = 0;
       const before = carhits.look(car);
       carhits.crash(car, blow, x, y);
-      if (theirs && !ran) city.patrol.hit(car, c, massOf(driving));
-      else if (!theirs) city.shove.hit(car, c, massOf(driving)); // after carhits.mjs, which may have told it to stop for its driver
+      if (theirs && ran) city.patrol.rammed(car); // felt here first: it hangs back all the same
+      else if (theirs) city.patrol.hit(car, c, massOf(driving));
+      else city.shove.hit(car, c, massOf(driving)); // after carhits.mjs, which may have told it to stop for its driver
       // he has dented it; or a hard blow on the police, or on anybody while they are after him, dent or no dent
       if (!ran && (carhits.look(car) !== before || (blow >= CRASH && (cop || police.state === "chase")))) city.offence("vehicle", { id: -1, x, y });
       if (theirs && ran) return bumped(Math.max(blow, RAM[police.heat]), { x, y, nx: -c.nx, ny: -c.ny });

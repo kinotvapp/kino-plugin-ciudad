@@ -191,15 +191,17 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
   function getOut(u, dt, kino) {
     const { car } = u, stopped = standing(kino);
     const d = dist(car, kino), by = d < LOOSE && !kino.hidden && see(car, kino);
+    if (u.body.sliding) { u.still = 0; return; } // pushed, and not at rest yet
+    // he drives off: after him, and what it had counted starts over
+    if (!stopped) { unbrake(u); u.out = false; }
     // right by one who stands: it brakes where it is, and waits for them
-    if (by && stopped && u.mode === "coming" && !u.out && !car.halted && !car.halting && police.state === "chase") u.braked = traffic.halt(car);
-    else if (!stopped && u.braked) { unbrake(u); u.out = false; } // he drives off: after him
+    else if (by && u.mode === "coming" && !u.out && !car.halted && !car.halting && police.state === "chase") u.braked = traffic.halt(car);
     u.still = stopped && car.speed < SLOW && d < SHORT ? u.still + dt : 0;
     if (kino.hidden) u.still = 0; // they do not know he is there
     // Where it may not stand (a crossing, a bend) a halting car rolls on (traffic.mjs), and a loose one may go round and round him: too long, or away
     // from him, and it stops where it is by its own body.
     const rolling = u.mode === "coming" ? u.braked && !car.halted : u.mode === "loose" && !u.stop && !u.out && by;
-    if (rolling && stopped && (!kino.car || Math.abs(kino.car.speed) < SLOW) && police.state === "chase") {
+    if (rolling && stopped && police.state === "chase") {
       u.nearest = Math.min(u.nearest, d);
       if (((u.halting += dt) > HALT_MS || d > u.nearest + PAST) && (u.mode === "loose" || detach(u))) { u.stop = true; return; }
     }
@@ -270,6 +272,8 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     },
     /** Is that car in a chase? */
     after: (car) => !!unitOf(car),
+    /** That one has rammed him, as main.js felt it first: it hangs back, as after one it felt itself. */
+    rammed(car) { const u = unitOf(car); if (u) u.hang = RAM_MS; },
     /** car takes the blow of c (as driving.mjs tells it) from one of the mass `by`: off its lane if it is not, and pushed. Does it move? */
     hit(car, c, by) {
       const u = unitOf(car);

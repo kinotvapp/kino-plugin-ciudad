@@ -118,6 +118,7 @@ function city(k, { stars = 2, how = "stops", dt = STEP } = {}) {
         const c = driving.crashes[i], theirs = patrol.after(c.car), ran = theirs && ranInto(c.car, { hx: driving.hx, hy: driving.hy, speed: v0 }, -c.nx, -c.ny);
         if (ran) ram(Math.max(c.blow, RAM[police.heat]), { x: c.x, y: c.y, nx: -c.nx, ny: -c.ny });
         else if (theirs) patrol.hit(c.car, c, massOf(driving));
+        if (ran) patrol.rammed(c.car);
         if (!ran && c.blow >= 60 && police.state === "chase") police.report({ what: "vehicle", p: { id: -1, x: c.x, y: c.y } });
       }
       kino.x = driving.x; kino.y = driving.y;
@@ -283,6 +284,30 @@ test("off the lane it is an obstacle to the traffic, and back on it when the cha
   assert.equal(g.police.state, "calm");
   assert.ok(until(g, 90000, () => g.units.every((x) => x.mode === "off" && !x.car.placed)) < 90, g.units.map((x) => x.mode).join());
   assert.deepEqual([g.sirens.size, g.bad.popped], [0, 0]);
+});
+
+test("a ram that main.js feels first makes that unit hang back too", () => {
+  const g = upTo(), u = g.units.find((x) => x.mode === "loose");
+  assert.equal(u.hang <= 0, true);
+  g.patrol.rammed(u.car);
+  assert.ok(u.hang > 1000, `${u.hang}`);
+});
+
+test("he drives off: the unit beside him will let its officers out again, and what it counted starts over", () => {
+  const g = upTo(), u = g.units.find((x) => x.mode === "loose"), { driving } = g;
+  Object.assign(u, { out: true, halting: 900, nearest: 40 });
+  driving.enter(vehicle, driving.x, driving.y, driving.angle, 1e9);
+  const [hx, hy] = [driving.hx, driving.hy];
+  for (let i = 0; i < 40 && u.out; i++) { driving.update(STEP, hx, hy, 1); g.kino.x = driving.x; g.kino.y = driving.y; g.step(); }
+  assert.deepEqual([u.out, u.halting, u.nearest], [false, 0, Infinity]);
+});
+
+test("nobody gets out of a car that is still sliding", () => {
+  const g = upTo(), u = g.units.find((x) => x.mode === "loose");
+  u.still = 250;
+  u.body.shove(0, 0, 5);
+  g.step();
+  assert.ok(u.body.sliding && u.still === 0 && !u.out, `${u.still} ${u.out}`);
 });
 
 test("he faints, and wakes far away: they let him go, the patrols drive off, the officers are free, and nothing starts again there", () => {
