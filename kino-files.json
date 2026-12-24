@@ -552,8 +552,8 @@
     },
     {
       "path": "game/sprites/ground.webp",
-      "bytes": 681920,
-      "sha256": "d8e6a71c23fe6748d5dbcb92842dad7e227b92cde1d1428c064aaa369fc817fc"
+      "bytes": 687872,
+      "sha256": "7c587c2ed2f0b889224d42bc05ee3bb56ae36eb0ca0e56a41fb635272035c85a"
     },
     {
       "path": "game/sprites/kino-dye.webp",
@@ -592,8 +592,8 @@
     },
     {
       "path": "game/sprites/roofs.webp",
-      "bytes": 143536,
-      "sha256": "41b21b215ab08a095717b22cc6aa81bd19238dac16dc1bae3f6fe4152a617db2"
+      "bytes": 144658,
+      "sha256": "d25aca3661599796b56625a2e0a50c28f2c992e53626d07027df20cc840fcfd5"
     },
     {
       "path": "game/sprites/sheet.webp",

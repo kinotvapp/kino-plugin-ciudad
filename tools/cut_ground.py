@@ -20,6 +20,7 @@ from PIL import Image, ImageFilter
 from cut_cars import png_bytes
 from facade_relief import height, shadow
 from ground_marks import marks, noise, step
+import roof_relief
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "tools" / "ground"
@@ -172,6 +173,8 @@ def piece(name, box, side, colour, contrast, sigma, blend):
     if name == "cobble":
         a = a * relief(name, COBBLE_RELIEF)[..., None]
     a = a[y:y + h, x:x + w]
+    if name in roof_relief.STRENGTH:
+        a = np.clip(a * roof_relief.lit(name, a, SUN)[..., None], 0, 255)
     if blend:
         a = seamless(a, min(w, h) // 6)
     lum = a @ LUMA
