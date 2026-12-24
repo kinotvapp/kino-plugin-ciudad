@@ -163,6 +163,9 @@ test("headlights reach 300; a bus is lit inside; whatever has a beacon blinks", 
   const ambulance = [carAt(0, 0, { vehicle: { id: "ambulance", kind: "car", length: 48, width: 26, beacon: true } })];
   const [blue, red] = [0, 260].map((clock) => frame(night, 21, { cars: ambulance, clock }).lights[0]);
   assert.ok(blue.b > blue.r && red.r > red.b);
+  // the one with two pictures of its lamps: on a call, not while it waits by the hospital
+  const lamps = (siren) => frame(night, 21, { cars: [carAt(0, 0, { siren, vehicle: { ...ambulance[0].vehicle, lit: {} } })], clock: 0 }).lights.length;
+  assert.equal(lamps(true) - lamps(false), 1);
 });
 
 test("stalls, courts, paths, fronts, fountains, pools and bus stops have their own lights at night, none by day", () => {

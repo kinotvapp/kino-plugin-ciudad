@@ -7,8 +7,8 @@
     },
     {
       "path": "game/ambulance.mjs",
-      "bytes": 23826,
-      "sha256": "ee68fdfe0544ae7656935f8132233bc565037fa93f7ca10ecc7ed1c01796e3fc"
+      "bytes": 23868,
+      "sha256": "0da4e50264e23b79759eddd6d03fcb30b3538033d8ef40fcf799e42840e4c68d"
     },
     {
       "path": "game/assets/city.tmj",
@@ -357,8 +357,8 @@
     },
     {
       "path": "game/lights.mjs",
-      "bytes": 15128,
-      "sha256": "d81620507f111725efc0b8ea3f8848b55d5843b129625a47fc55e68088300e29"
+      "bytes": 15211,
+      "sha256": "866c6ee50908627e62b075a466036b29668b2a274cb4dd55a2ae9f8b5a44fbc8"
     },
     {
       "path": "game/looks.mjs",

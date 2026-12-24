@@ -264,6 +264,20 @@ test("Kino leaves: it is put away, and somebody far off is fetched as ever; one 
   assert.deepEqual([w.calls, w.calm, w.ambulance.state], [3, false, "coming"]);
 });
 
+test("waiting where nobody sees it, further than on foot: it is put away and comes from close by, without losing a try; seen, it drives from there", () => {
+  for (const seen of [false, true]) {
+    const w = world({ door: [34, 22] });
+    w.until(stands(w));
+    w.env.view = seen ? w.env.area : { x: 200, y: 200, w: 700, h: 700 };
+    w.hurt(1, 24, 24); // 17 cells from it
+    let away = false;
+    w.each = () => { away ||= !w.car.placed; };
+    w.until(() => w.ambulance.state === "coming");
+    assert.deepEqual([away, w.calls, w.calm], [!seen, 2, false], `${seen}`);
+    assert.ok(w.until(() => w.admitted.length) < 40000);
+  }
+});
+
 test("without a team, or without a way there, it does not come; and it does not insist", () => {
   const w = world({ door: [34, 22] });
   [101, 201].forEach((id, i) => w.put(id, 12 + i, 30));
