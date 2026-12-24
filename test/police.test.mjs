@@ -1733,3 +1733,17 @@ test("a crash told twice in one update is one draw: called in half of the times"
   }
   assert.ok(called >= 168 && called <= 232, `${called} of 400`);
 });
+
+test("told twice in one update, first where it is only witnessed, then where they see it: the seen one counts", () => {
+  const w = world(), witness = w.put(900, at(34, 34), 60000), p = { id: -1, x: w.kino.x, y: w.kino.y };
+  w.run(100);
+  assert.ok(witness);
+  for (let seed = 1; seed <= 20; seed++) {
+    w.again(seed);
+    w.patrol = false;
+    w.police.report({ what: "vehicle", p });
+    w.patrol = true;
+    w.police.report({ what: "vehicle", p });
+    assert.equal(w.police.state, "chase", `${seed}`);
+  }
+});

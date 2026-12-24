@@ -10,6 +10,7 @@ import { fades } from "./standing.mjs";
 const MOST = 6; // pushed at once: an empty one may be held for long
 const REST_MS = 700, LOST_MS = 20000; // at rest so long, a car sets out for its lane; not on it so long after it stopped, it is off the street
 const WAIT_MS = 2500, STRENGTH = 0.35; // lane-back.mjs: after so long it is eased over; how hard it steers
+const PATIENCE_MS = 3000; // barred so long by a wall's corner or a car beside it, it is eased through: or it would end dissolving
 const FAST = 400, SLACK = 4; // u/s and u: no more than this a frame moves it as it slides, or one deep in something would be seen to jump
 const CREEP = 72, ROUND = 3; // u/s and rad/s: not sliding, it gets out of what it is in little by little
 const BY = 6; // u: how far from its side somebody is moved
@@ -108,7 +109,7 @@ export function createShove({ traffic, standing, citizens, grids, others = [], h
 
   const laneBack = createLaneBack({ traffic, blocked, tile, cars: others, grids, wet });
   const way = {
-    wait: WAIT_MS, strength: STRENGTH,
+    wait: WAIT_MS, strength: STRENGTH, patience: PATIENCE_MS,
     attach: () => traffic.attach(at.car),
     steer(x, y, strength) {
       const { body } = at, dx = x - body.x, dy = y - body.y, d = Math.hypot(dx, dy) || 1;
@@ -172,7 +173,7 @@ export function createShove({ traffic, standing, citizens, grids, others = [], h
       }
       impulse(car, c, by, push);
       r.body.shove(push.vx, push.vy, push.spin);
-      r.rest = r.idle = r.lost = 0;
+      r.rest = r.idle = r.lost = r.body.barred = 0;
       return true;
     },
     /** Once a frame, after traffic.update. kino: { x, y, alive (on foot) }; view: what the camera shows, { x, y, w, h }. */

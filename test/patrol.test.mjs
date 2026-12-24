@@ -57,7 +57,7 @@ function city(k, { stars = 2, how = "stops", dt = STEP } = {}) {
   const push = {}, ram = (blow, c) => {
     if (g.t - g.bumpedAt < 500 || !driving.on) return;
     g.bumpedAt = g.t; g.rams++;
-    g.health = Math.max(0, g.health - Math.max(0, Math.round((Math.min(blow, 1.5 * RAM[police.heat] || blow) - 40) * 0.3)));
+    g.health = Math.max(0, g.health - Math.max(0, Math.round((Math.min(blow, 1.5 * RAM[Math.max(2, police.heat)]) - 40) * 0.3)));
     impulse(driving, { x: c.x, y: c.y, nx: c.nx, ny: c.ny, blow }, 1, push);
     driving.shove(push.vx, push.vy, push.spin);
   };

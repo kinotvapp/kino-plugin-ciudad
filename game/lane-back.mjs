@@ -50,31 +50,34 @@ export function createLaneBack({ traffic, blocked, tile = 32, cars = [], grids =
     }
     return soaked(at, wet) && !soaked(body, wet);
   }
-  // The body goes there, or not at all.
-  function ease(car, body, x, y, angle) {
+  // The body goes there, or not at all, and then it says so. through: whatever stands between.
+  function ease(car, body, x, y, angle, through) {
     at.x = x; at.y = y; at.hx = Math.sin(angle); at.hy = -Math.cos(angle); at.vehicle = body.vehicle;
-    if (bars(car, body)) return;
+    if (!through && bars(car, body)) return false;
     body.x = x; body.y = y; body.angle = angle; body.hx = at.hx; body.hy = at.hy;
+    return true;
   }
 
   // Sideways and round onto the lane, little by little: never a jump.
-  function glide(car, body, dt) {
-    const by = GLIDE * dt / 1000, most = SWING * dt / 1000;
+  function glide(car, body, dt, patience) {
+    const by = GLIDE * dt / 1000, most = SWING * dt / 1000, through = body.barred >= patience;
     let turn = Math.atan2(beside.hx, -beside.hy) - body.angle;
     turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI));
-    ease(car, body, body.x + Math.max(-by, Math.min(by, beside.x - body.x)), body.y + Math.max(-by, Math.min(by, beside.y - body.y)), body.angle + Math.max(-most, Math.min(most, turn)));
+    let held = !ease(car, body, body.x + Math.max(-by, Math.min(by, beside.x - body.x)), body.y + Math.max(-by, Math.min(by, beside.y - body.y)), body.angle + Math.max(-most, Math.min(most, turn)), through);
     body.speed = 0;
     // and on along it, out of a crossing where nobody may join, if nothing is there
-    if (!blocked(body)) ease(car, body, body.x + beside.hx * by, body.y + beside.hy * by, body.angle);
+    if (!blocked(body) && !ease(car, body, body.x + beside.hx * by, body.y + beside.hy * by, body.angle, through)) held = true;
+    if (held) body.barred = (body.barred || 0) + dt; // how long it has been kept from easing, on this way back
     carry(car, body);
   }
 
   return {
     /** One more frame, ms after it set out: true once it is on its lane. attach(): tries to put it there; until then steer(x, y, strength) moves it, so
-     *  hard towards a point on ahead, after `wait` ms it is eased over instead, and after twice that it is only let roll. */
-    step(car, body, dt, ms, { wait, attach, strength, steer }) {
+     *  hard towards a point on ahead, after `wait` ms it is eased over instead, and after twice that it is only let roll.
+     *  patience: once it has been barred so long (body.barred, for the caller to set back), it is eased through what bars it. */
+    step(car, body, dt, ms, { wait, attach, strength, steer, patience = Infinity }) {
       if (attach()) return true;
-      if (ms > wait && traffic.lane(car, beside)) { glide(car, body, dt); return false; }
+      if (ms > wait && traffic.lane(car, beside)) { glide(car, body, dt, patience); return false; }
       const hx = Math.abs(car.hx) > Math.abs(car.hy) ? Math.sign(car.hx) : 0, hy = hx ? 0 : Math.sign(car.hy) || 1;
       // the middle of the lane, on the grid: its own cell's, a few on
       steer(hx ? car.x + hx * 2 * tile : (Math.floor(car.x / tile) + 0.5) * tile, hy ? car.y + hy * 2 * tile : (Math.floor(car.y / tile) + 0.5) * tile, ms > 2 * wait ? 0 : strength);
