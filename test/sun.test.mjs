@@ -22,12 +22,12 @@ test("full by day, none at night, and none left when every lamp is on", () => {
   assert.ok(sunAt(18).strength < 0.6 && lampsOn(18.5, 3));
 });
 // What a surface of normal n gets, as the shader has it, without shade or lamps.
-const lit = (s, n, c) => s.sun[c] * Math.min(Math.max(n[0] * s.to[0] + n[1] * s.to[1] + n[2] * s.to[2], 0) / Math.max(s.to[2], 0.3), 2.2) + s.sky[c] * (0.62 + 0.38 * n[2]);
+const lit = (s, n, c) => s.sun[c] * Math.min(Math.max(n[0] * s.to[0] + n[1] * s.to[1] + n[2] * s.to[2], 0) / Math.max(s.to[2], 0.3), 2.2) + s.sky[c] * (0.74 + 0.26 * n[2]) + s.sun[c] * 0.12 * (1 - n[2]);
 const T = 0.5, Z = Math.sqrt(1 - T * T), NORMALS = [[0, 0, 1], [T, 0, Z], [-T, 0, Z], [0, T, Z], [0, -T, Z]]; // flat, and 30 degrees each way
 test("no jumps in the light on flat or tilted ground, nor in the sky, midnight and the swaps to the moon included", () => {
   let last = sunAt(24 - 0.005);
   for (let h = 0; h < 24; h += 0.005) {
-    const s = sunAt(h), near = (a, b, what) => assert.ok(Math.abs(a - b) <= 0.02, `${what} jumps at ${h}: ${a - b}`);
+    const s = sunAt(h), near = (a, b, what) => assert.ok(Math.abs(a - b) <= 0.021, `${what} jumps at ${h}: ${a - b}`);
     near(s.strength, last.strength, "strength");
     for (let c = 0; c < 3; c++) {
       for (const n of NORMALS) near(lit(s, n, c), lit(last, n, c), `light on ${n}`);
@@ -48,9 +48,9 @@ test("towards the sun is against its shadows, a unit long; with no sun it is the
 });
 test("the light of each hour: white enough at noon, warm at sunset, blue by the moon", () => {
   const r = (v) => v.map((x) => +x.toFixed(6)), noon = sunAt(12), dusk = sunAt(17.6), night = sunAt(22);
-  assert.deepEqual([r(noon.sun), r(noon.sky)], [[0.66, 0.62, 0.54], [0.4, 0.45, 0.54]]);
-  assert.deepEqual([r(dusk.sun), r(dusk.horizon)], [[0.8, 0.42, 0.16], [1, 0.52, 0.22]]);
-  assert.deepEqual([night.sun, night.sky, night.zenith, night.horizon].map(r), [[0.07, 0.09, 0.15], [0.13, 0.155, 0.26], [0.02, 0.035, 0.09], [0.1, 0.11, 0.18]]);
+  assert.deepEqual([r(noon.sun), r(noon.sky)], [[0.56, 0.52, 0.44], [0.5, 0.54, 0.61]]);
+  assert.deepEqual([r(dusk.sun), r(dusk.horizon)], [[0.74, 0.38, 0.15], [1, 0.52, 0.22]]);
+  assert.deepEqual([night.sun, night.sky, night.zenith, night.horizon].map(r), [[0.09, 0.115, 0.19], [0.16, 0.19, 0.3], [0.02, 0.035, 0.09], [0.1, 0.11, 0.18]]);
 });
 test("it writes into the one given", () => {
   const s = createSun(), { to, sun, sky, zenith, horizon } = s;

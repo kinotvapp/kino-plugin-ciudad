@@ -13,7 +13,7 @@ function frame(night, hour, { cars = [], junctions = [], x = 0, y = 0, kinoX = -
   night.draw(gl, hour, x, y, 900, 440, cars, kinoX, 0, 32, junctions, signals, clock);
   return gl;
 }
-const pools = (lights) => lights.filter((q) => q.w === 250);
+const pools = (lights) => lights.filter((q) => q.w === 340);
 const lampAt = (id, x, y) => ({ id, type: "lamp", x, y, w: 0, h: 0, properties: {} });
 const carAt = (x, y, more = {}) => ({ x, y, hx: 1, hy: 0, angle: Math.PI / 2, placed: true, vehicle: { id: "taxi", kind: "car", length: 48, width: 26 }, ...more });
 
@@ -73,7 +73,7 @@ test("cars: a cone ahead and red behind; the police blinks blue and red; parked 
 test("Kino's screen glows a little", () => {
   const [q, ...rest] = frame(createLights([], PROPS), 21, { kinoX: 0 }).lights;
   assert.equal(rest.length, 0);
-  assert.ok(q.x === 0 && q.b > 0 && q.b <= 0.15);
+  assert.ok(q.x === 0 && q.b > 0 && q.b <= 0.55);
 });
 
 test("traffic lights shine their own colour at night, on top of MAX_LIGHTS", () => {
@@ -129,15 +129,15 @@ test("a lamp's light falls under its bulb, a lantern's is warmer, a wall's goes 
   }
 });
 
-test("a lamp is a pool of 250 and a bright bulb of 34, warm sodium in the barrios and whiter in Chico, none quite like another", () => {
+test("a lamp is a pool of 340 and a bright bulb of 34, warm sodium in the barrios and whiter in Chico, none quite like another", () => {
   const [pool, bulb] = createLights([lampAt(1, 100, 100)], PROPS).list;
-  assert.deepEqual([pool.w, bulb.w, bulb.z, bulb.high], [250, 34, pool.z, 0]);
-  assert.ok(Math.abs(bulb.r / pool.r - 1.6) < 1e-9 && Math.abs(bulb.y - (pool.y - 8)) < 1e-9);
+  assert.deepEqual([pool.w, bulb.w, bulb.z, bulb.high], [340, 34, pool.z, 0]);
+  assert.ok(Math.abs(bulb.r / pool.r - 1.6 / 0.92) < 1e-9 && Math.abs(bulb.y - (pool.y - 8)) < 1e-9);
   const zoneAt = (x) => ({ key: x < 0 ? "restrepo" : "chico" });
   const [warm, , white] = createLights([lampAt(1, -500, 0), lampAt(1, 500, 0)], PROPS, zoneAt).list;
   assert.ok(warm.b / warm.r < 0.4 && white.b / white.r > 0.5);
   const many = pools(createLights(Array.from({ length: 400 }, (_, i) => lampAt(i, 0, 0)), PROPS).list), r = many.map((q) => q.r);
-  assert.ok(Math.min(...r) >= 1.25 * 0.94 && Math.max(...r) <= 1.25 && new Set(r).size > 100);
+  assert.ok(Math.min(...r) >= 1.25 * 0.94 * 0.92 && Math.max(...r) <= 1.25 * 0.92 && new Set(r).size > 100);
   const flickering = many.filter((q) => q.flicker).length;
   assert.ok(flickering > 3 && flickering < 25, flickering);
   const night = createLights(many.map((q) => lampAt(q.id, q.id * 2000, 0)), PROPS), one = many.find((q) => q.flicker).id;

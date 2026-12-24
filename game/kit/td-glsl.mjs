@@ -39,11 +39,17 @@ vec4 softAt(P vec2 g) { // outside the map everything is lit
 }
 vec3 light(vec3 n, float sunlit, float open, vec3 lamps) {
   float d = min(max(dot(n, uTo), 0.0) / max(uTo.z, 0.3), 2.2);
-  return uSky * open * (0.62 + 0.38 * n.z) + uSun * d * sunlit + lamps;
+  // the last: what the sunlit street gives back to what stands
+  return uSky * open * (0.74 + 0.26 * n.z) + uSun * (d * sunlit + 0.12 * (1.0 - n.z)) + lamps;
 }
 vec3 graded(vec3 c) { return mix(c, 1.0 - 0.25 * exp(-4.0 * (c - 0.75)), step(0.75, c)); }
 `;
 
+// Points spread evenly over a disc of radius 1 (a golden-angle spiral), written out: no arrays nor trigonometry per pixel.
+const disc = (n, turn, line) => Array.from({ length: n }, (_, i) => {
+  const r = Math.sqrt((i + 0.5) / n), a = i * 2.39996 + turn;
+  return line(`vec2(${(r * Math.cos(a)).toFixed(4)}, ${(r * Math.sin(a)).toFixed(4)})`);
+}).join("\n");
 export const CITY_VERT = `attribute vec3 aPos;
 attribute vec2 aUv;
 attribute float aShade;
@@ -90,7 +96,7 @@ vec3 lampsOn(vec3 n, vec2 at, float z) {
   float k = clamp(1.0 + 9.0 * dot(n.xy, to) / (c + 0.04), 0.35, 1.9), up = smoothstep(24.0, 56.0, z);
   return 2.0 * l.rgb * k * mix(1.0, clamp(l.a / (c + 0.004), 0.0, 1.0), up);
 }
-float over(float h, float t) { return smoothstep(t, t + ${2 / HIGH}, h); }
+float over(float h, float t) { return smoothstep(t, t + ${5 / HIGH}, h); }
 void main() {
   bool mark = vUv.w > 1.5, onGround = vUv.w > 0.5;
   vec4 c, m;
@@ -115,9 +121,10 @@ void main() {
   float cover;
   if (vWorld.z < 2.0) cover = max(s.r, s.g);
   else { // the soft map is of the ground: up here the height of what stands is compared with the pixel's own
-    float t = (vWorld.z + 1.5) / ${HIGH}.0;
-    cover = 0.2 * (over(s.a, t) + over(softAt(g + vec2(2.0, 1.0)).a, t) + over(softAt(g + vec2(-1.0, 2.0)).a, t)
-      + over(softAt(g + vec2(-2.0, -1.0)).a, t) + over(softAt(g + vec2(1.0, -2.0)).a, t));
+    float t = (vWorld.z + 2.0) / ${HIGH}.0;
+    cover = 0.0;
+${disc(8, 0, (at) => `    cover += over(softAt(g + ${at} * 3.0).a, t);`)}
+    cover /= 8.0;
   }
   float sunlit = 1.0 - uCast * cover;
   float open = 1.0 - 0.55 * softAt(vWorld.xy).b * clamp(1.0 - vWorld.z / 14.0, 0.0, 1.0);
@@ -192,7 +199,7 @@ vec3 lit(float w, vec4 k, float light) { return w * pow(light, 0.8 * k.a) * k.rg
 vec3 scene(out float sunlit, out vec3 lamps) {
   sunlit = 1.0 - uCast * softAt(vWorld.xy + vWorld.z * uShift).r;
   lamps = 2.0 * texture2D(uLamps, gl_FragCoord.xy * uScreen).rgb;
-  return max(light(vec3(0.0, 0.0, 1.0), sunlit, 1.0, lamps), vec3(0.3, 0.33, 0.45));
+  return max(light(vec3(0.0, 0.0, 1.0), sunlit, 1.0, lamps), vec3(0.44, 0.47, 0.60));
 }
 // A vehicle's colour with what its paint and glass give back: the sun where the body turns it to the eye, wider and fainter the
 // less it shines, a little of the paint's colour in it; the sky where the body curves away; and the lamps overhead.
@@ -292,11 +299,6 @@ export const SOFT_VERT = `attribute vec3 aPos;
 attribute vec2 aUv;
 varying vec2 vUv;
 void main() { vUv = aUv; gl_Position = vec4(aPos.xy, 0.0, 1.0); }`;
-// Points spread evenly over a disc of radius 1 (a golden-angle spiral), written out: no arrays nor trigonometry per pixel.
-const disc = (n, turn, line) => Array.from({ length: n }, (_, i) => {
-  const r = Math.sqrt((i + 0.5) / n), a = i * 2.39996 + turn;
-  return line(`vec2(${(r * Math.cos(a)).toFixed(4)}, ${(r * Math.sin(a)).toFixed(4)})`);
-}).join("\n");
 const LOW = 1.5 / HIGH; // nothing covers under this
 export const SOFT_FRAG = `${HEAD}
 uniform sampler2D uTex; // the heights
@@ -306,12 +308,12 @@ void main() {
   vec3 here = texture2D(uTex, vUv).rgb;
   // What covers about here, and how high it is.
   float h = max(here.r, here.g), sum = h * step(${LOW}, h), n = step(${LOW}, h);
-${disc(8, 0, (at) => `  { vec2 s = texture2D(uTex, vUv + ${at} * 6.0 * uStep).rg; h = max(s.r, s.g); } sum += h * step(${LOW}, h); n += step(${LOW}, h);`)}
+${disc(8, 0, (at) => `  { vec2 s = texture2D(uTex, vUv + ${at} * 9.0 * uStep).rg; h = max(s.r, s.g); } sum += h * step(${LOW}, h); n += step(${LOW}, h);`)}
   float shut = 0.2 * (here.b
 ${disc(4, 0.8, (at) => `    + texture2D(uTex, vUv + ${at} * 4.0 * uStep).b`)});
   vec2 cover = vec2(0.0);
   if (n > 0.0) {
-    vec2 r = clamp(0.05 * ${HIGH}.0 * sum / n, 0.8, 10.0) * uStep; // sharp at the foot, soft far from it
+    vec2 r = clamp(0.08 * ${HIGH}.0 * sum / n, 0.8, 14.0) * uStep; // sharp at the foot, soft far from it
 ${disc(12, 0.4, (at) => `    cover += smoothstep(0.0, ${2 * LOW}, texture2D(uTex, vUv + ${at} * r).rg);`)}
     cover /= 12.0;
   }
@@ -334,8 +336,8 @@ void main() {
   vec2 p = vUv.xy * 2.0 - 1.0;
   float high = step(3.5, vUv.z), kind = vUv.z - 4.0 * high;
   float d2 = dot(p, p), w = max(0.0, 1.0 - d2), pool = w * w / (1.0 + 7.0 * d2);
-  float side = p.x / mix(1.0, 0.3, vUv.y);
-  float cone = max(0.0, 1.0 - side * side) * vUv.y * smoothstep(0.0, 0.06, 1.0 - vUv.y);
+  float side = p.x / mix(1.0, 0.45, vUv.y), s = max(0.0, 1.0 - side * side);
+  float cone = 1.25 * s * s * vUv.y * smoothstep(0.0, 0.35, vUv.y) * smoothstep(0.0, 0.06, 1.0 - vUv.y);
   if (kind > 1.5) {
     float far = 1.0 - vUv.y, wide = p.x / mix(0.42, 1.0, far);
     float soft = max(0.0, 1.0 - wide * wide);
