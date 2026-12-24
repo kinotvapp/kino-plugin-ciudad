@@ -45,7 +45,7 @@ const LAST_SHOWING = 23.5;
 
 /** { list, draw }: list = the map's lights. zoneAt: places.mjs's, for the tone of the street lamps. fronted: the objects whose
  *  sign is on their south front (shops.mjs's frontSigns): no light on their roof. */
-export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle = 0) { // angle: of the camera (camera.mjs TURNED)
+export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle = 0, live = () => undefined) { // angle: of the camera (camera.mjs TURNED); live: of stalls.mjs, whose bulbs go with them
   const sin = Math.sin(angle), cos = Math.cos(angle);
   const list = [], grid = new Map();
   // until: the hour it goes out if that comes before dawn (over 24: after midnight), 30 = stays on till dawn.
@@ -96,7 +96,7 @@ export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle 
     else if (type === "pump") add(id, x + w / 2, y + h / 2, 14, 170, 170, PUMP);
     else if (type === "house") windows(id, x, y, w, h, p.front === "n" ? "n" : "s");
     else if (type === "door" && !p.shop && p.w) windows(id, p.x0, p.y0, p.w, p.h, p.face);
-    else if (type === "stall" || type === "cart") add(id, x, y, 20, 130, 130, BULB, 1, 21.5 + hash(id, 3));
+    else if (type === "stall" || type === "cart") { add(id, x, y, 20, 130, 130, BULB, 1, 21.5 + hash(id, 3)); list.at(-1).live = live(o); }
     else if (type === "court") for (let i = 0; i < 4; i++) add(id, x + w * (i & 1 ? 0.85 : 0.15), y + h * (i & 2 ? 0.85 : 0.15), 40, 220, 220, COOL, 0.8, 23);
     else if (type === "path") {
       let next = PATH_EVERY / 2;
@@ -167,8 +167,8 @@ export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle 
       const cell = grid.get(r * 4096 + c);
       if (cell) for (let i = 0; i < cell.length; i++) {
         const L = cell[i];
-        if (since >= L.until || !lampsOn(hour, L.id)) continue;
-        const f = L.flicker && hash(L.id, Math.floor(clock / 110)) < 0.25 ? 0.45 : 1;
+        if (since >= L.until || !lampsOn(hour, L.id) || (L.live && !L.live.light)) continue;
+        const f = (L.live?.light ?? 1) * (L.flicker && hash(L.id, Math.floor(clock / 110)) < 0.25 ? 0.45 : 1);
         offer(L.x, L.y, L.z, L.w, L.h, L.r * f, L.g * f, L.b * f, L.angle, L.cone, L.high, L.far);
       }
     }

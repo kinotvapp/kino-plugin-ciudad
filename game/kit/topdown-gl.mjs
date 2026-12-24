@@ -21,7 +21,7 @@ import { ripples } from "./td-water.mjs";
 const NEAR = 300, TALLEST = 376, UNDER = 64;
 export const CLIP = { NEAR, TALLEST, UNDER };
 // A person in parts is three quads of the people's batch, and three of the casts'.
-const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
+const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_PAGES = 24, PAGE_STRIPS = 6, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 // The batches are drawn with one list of indices, long enough for the longest.
 const MAX_QUADS = Math.max(MAX_SPRITES, MAX_PEOPLE, MAX_SHADOWS, MAX_LIGHTS, MAX_CASTS);
 // How much nearer the eye each layer of a person in parts is than the one under it: they are on one plane, and where the
@@ -58,7 +58,7 @@ export function markStanding(v) {
 }
 
 /** Returns { available, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person,
- *  part, hero, ghost, shadow, puff, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
+ *  part, hero, ghost, page, shadow, puff, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
@@ -84,6 +84,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const hero = makeBatch(3, screen.offset + screen.data.byteLength);
   const ghosts = makeBatch(MAX_GHOSTS, hero.offset + hero.data.byteLength);
   const casts = makeBatch(MAX_CASTS, ghosts.offset + ghosts.data.byteLength); // cars, then people, then the hero
+  const pages = makeBatch(MAX_PAGES * PAGE_STRIPS, casts.offset + casts.data.byteLength); // pieces of the city that turn (page())
+  const sheer = new Float32Array(MAX_PAGES); // how much of each shows
   const lights = makeBatch(MAX_LIGHTS, 0, 4 * LIGHT_FLOATS); // in a buffer of its own
   // Of each quad of the people's batch that is a part: the middle of its figure's square, the y of its feet and its size; size
   // 0: the quad is the whole square.
@@ -122,7 +124,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
+  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, page, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -334,7 +336,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CW);
     gl.clearColor(0.1, 0.1, 0.12, 1);
     gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
-    spriteVB = buffer(gl.ARRAY_BUFFER, casts.offset + casts.data.byteLength, gl.DYNAMIC_DRAW);
+    spriteVB = buffer(gl.ARRAY_BUFFER, pages.offset + pages.data.byteLength, gl.DYNAMIC_DRAW);
     spriteIB = buffer(gl.ELEMENT_ARRAY_BUFFER, spriteIdx, gl.STATIC_DRAW);
     flatTex = blank(1, 1, new Uint8Array([128, 128, 0, 255]));
     zeroTex = blank(1, 1, new Uint8Array(4));
@@ -579,6 +581,18 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       ghosts.data[o] -= up * sin; ghosts.data[o + 1] += up * (1 - cos);
     }
   }
+  // A picture of the atlas that stands on its foot line, rows[0], in strips up to its far edge (stalls.mjs), each row { y, z, x0, x1, v }.
+  // It is drawn by the city's own program, as what stands in its mesh (markStanding), so that upright it is that to the pixel; shade: its
+  // own, under 1 darker; alpha: how much of it shows.
+  function page(rows, u0, u1, shade, alpha) {
+    if (pages.n + PAGE_STRIPS > pages.max) return;
+    sheer[pages.n / PAGE_STRIPS] = alpha;
+    const b = pages.data, foot = rows[0].y;
+    let o = pages.n * SPRITE_FLOATS;
+    const vertex = (x, r, u) => { b[o++] = x; b[o++] = r.y; b[o++] = r.z; b[o++] = u; b[o++] = r.v; b[o++] = shade + GLSL.STANDS * FACING + UP * Math.round(4 * Math.max(0, foot - r.y)); };
+    for (let i = 0; i < PAGE_STRIPS; i++) { const a = rows[i + 1], c = rows[i]; vertex(a.x0, a, u0); vertex(a.x1, a, u1); vertex(c.x1, c, u1); vertex(c.x0, c, u0); }
+    pages.n += PAGE_STRIPS;
+  }
   // Ellipse of w x h on the ground, k of its full darkness (over 0, up to 1.5); the negative shade is what tells the fragment shader.
   function shadow(x, y, w, h, k = 1) {
     if (split < 0) split = sprites.n;
@@ -787,9 +801,17 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     // The contact strips come first in each chunk: they stay when the city casts nothing.
     for (let i = 0; i < n; i++) {
       const c = dark[i], e = entries.get(c);
-      if (e) join(e.pack, e.pack.ib, e.start, sunny && still ? e.count : c.contact ?? 0);
+      if (e && !(c.live && !c.live.whole)) join(e.pack, e.pack.ib, e.start, sunny && still ? e.count : c.contact ?? 0);
     }
     flush();
+    for (let i = 0; sunny && still && i < n; i++) { // what turns on its foot line: its shadow as much shorter
+      const c = dark[i], tall = c.live && !c.live.whole ? c.live.tall : 0;
+      if (!tall) continue;
+      gl.uniform4f(p.u.uShift, shiftX * tall, shiftY * tall, shiftY / long, -shiftX / long);
+      joinChunk(c);
+      flush();
+      gl.uniform4f(p.u.uShift, shiftX, shiftY, shiftY / long, -shiftX / long);
+    }
     if (all) {
       gl.uniform4f(p.u.uChannel, 0, 1, 0, 0);
       send(casts, all);
@@ -930,10 +952,10 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.uniform2f(p.u.uScreen, 1 / vw, 1 / vh);
   };
   function draw() {
-    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n, nHero = hero.n, nGhosts = ghosts.n;
+    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n, nHero = hero.n, nGhosts = ghosts.n, nPages = pages.n;
     const written = queued || nShadows || nPeople || nHero || nGhosts;
     const early = split < 0 ? 0 : split;
-    sprites.n = shadows.n = people.n = lights.n = hero.n = ghosts.n = 0;
+    sprites.n = shadows.n = people.n = lights.n = hero.n = ghosts.n = pages.n = 0;
     const mid = late < 0 ? queued : late, folk = late < 0 ? nPeople : latePeople;
     const over = Math.min(mid, top < 0 ? queued : Math.max(early, top));
     split = top = late = -1;
@@ -976,7 +998,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const n = visibleChunks(chunks, rect, vis);
     gl.uniform1f(city.u.uGround, 1);
     gl.disable(gl.CULL_FACE); // fronts drawn lifted leave slits where a neighbour's wall is seen from behind
-    for (let i = 0; i < n; i++) { const c = vis[i]; if (!c.soft && (c.phase === undefined || c.phase === step)) joinChunk(c); }
+    for (let i = 0; i < n; i++) { const c = vis[i]; if (!c.soft && !(c.live && !c.live.whole) && (c.phase === undefined || c.phase === step)) joinChunk(c); }
     flush();
     let soft = false;
     for (let i = 0; i < n; i++) if (vis[i].soft && (worn || vis[i].wear < vis[i].indices.length)) {
@@ -992,6 +1014,13 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       flush();
       gl.disable(gl.BLEND);
       gl.depthMask(true);
+    }
+    if (nPages) { // after the ground's marks, writing depth: it hides what is behind it
+      gl.uniform1f(city.u.uGround, 1);
+      send(pages, nPages);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+      for (let i = 0; i < nPages; i += PAGE_STRIPS) { gl.blendColor(0, 0, 0, sheer[i / PAGE_STRIPS]); elements(pages, i, PAGE_STRIPS); }
+      gl.disable(gl.BLEND);
     }
     gl.enable(gl.CULL_FACE);
     if (written) { // the rest is the sprites' program's

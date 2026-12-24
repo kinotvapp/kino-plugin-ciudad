@@ -35,7 +35,7 @@ export function createCanopy(veils) {
       const cell = grid.get(r * 4096 + c);
       if (cell) for (let i = 0; i < cell.length; i++) {
         const q = cell[i];
-        if ((q.phase !== undefined && q.phase !== phase) || veilOf(q, x, y, size) <= 0) continue;
+        if ((q.phase !== undefined && q.phase !== phase) || (q.live && !q.live.whole) || veilOf(q, x, y, size) <= 0) continue;
         let j = found.length;
         for (; j > 0 && found[j - 1].y1 > q.y1; j--) found[j] = found[j - 1]; // far to near: the nearer covers
         found[j] = q;
