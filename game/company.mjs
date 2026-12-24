@@ -321,7 +321,7 @@ export function createCompany({ citizens, words, placer = null, seed = 1, hour, 
         if (!s.on) continue;
         toView(s.x, s.y, cam, viewW, viewH, at);
         if (at.x < 0 || at.x > viewW || at.y < 0 || at.y > viewH) continue;
-        toView(s.x, s.y - KINO_SIZE / 2, cam, viewW, viewH, at);
+        toView(s.x, s.y, cam, viewW, viewH, at, KINO_SIZE / 2);
         s.w ||= ctx.measureText(s.text).width + 14;
         bubbles.draw(ctx, s.text, s.w, at.x, at.y, viewW, s.t, TOP);
       }

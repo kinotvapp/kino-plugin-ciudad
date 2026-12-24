@@ -211,7 +211,7 @@ export function createHawkers({ places, citizens, clock, words, seed = 1, placer
       if (!bubble.on) return;
       toView(bubble.x, bubble.y, cam, viewW, viewH, at);
       if (at.x < 0 || at.x > viewW || at.y < 0 || at.y > viewH) return;
-      toView(bubble.x, bubble.y - KINO_SIZE / 2, cam, viewW, viewH, at);
+      toView(bubble.x, bubble.y, cam, viewW, viewH, at, KINO_SIZE / 2);
       ctx.save();
       ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
       ctx.font = "bold 12px sans-serif";

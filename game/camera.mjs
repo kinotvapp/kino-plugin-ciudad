@@ -6,6 +6,9 @@ export const FOV = 2 * Math.atan(LENS / AWAY);
 export const FOV_DEG = FOV * 180 / Math.PI;
 const WIDE = Math.tan(14 * Math.PI / 180); // of the lens it had when the traffic was tuned
 export const Z_WALK = AWAY * 292 * Math.tan(Math.PI / 6) / WIDE, Z_RUN = AWAY * 900, Z_DRIVE = AWAY * 1300; // at the wheel he sees as far as before the lens was narrowed
+/** The camera rests a little turned, the picture clockwise on screen (rad): corners and sides of the buildings show. What stands up
+ *  stays upright on screen; the ground, the cars and the streets are seen turned (topdown-gl.mjs setCamera). */
+export const TURNED = 7 * Math.PI / 180;
 /** The city lives as far round as it would be seen from here: on foot further than the camera shows, or the same cars and people
  *  would crowd into the little that is seen. */
 export const liveZ = (z) => Math.min(Z_DRIVE, z * WIDE / LENS);

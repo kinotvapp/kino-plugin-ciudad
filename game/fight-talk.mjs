@@ -123,7 +123,7 @@ export function createFightTalk({ words, seed = 1, placer = null }) {
         toView(s.x, s.y, cam, viewW, viewH, at);
         if (at.x < 0 || at.x > viewW || at.y < 0 || at.y > viewH) continue;
         const barred = foe?.id === s.id;
-        toView(s.x, s.y - KINO_SIZE / 2 - (barred ? 6 : 0), cam, viewW, viewH, at); // 6: where main.js puts the bar
+        toView(s.x, s.y, cam, viewW, viewH, at, KINO_SIZE / 2 + (barred ? 6 : 0)); // 6: where main.js puts the bar
         s.w ||= ctx.measureText(s.text).width + 14;
         bubbles.draw(ctx, s.text, s.w, at.x, at.y - (barred ? 1 : 0), viewW, s.t, TOP);
       }

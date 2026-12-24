@@ -229,7 +229,7 @@ export function createFootball({ courts, balls, goals = [], backs = [], grid, go
       for (let i = 0; i < BUBBLES; i++) {
         const s = shouts[i];
         if (!s.on || s.t < 0) continue;
-        toView(s.x, s.y - 18 * BODY, cam, viewW, viewH, at);
+        toView(s.x, s.y, cam, viewW, viewH, at, 18 * BODY);
         if (at.x < 0 || at.x > viewW || at.y < 0 || at.y > viewH) continue;
         s.w ||= ctx.measureText(s.text).width + 14;
         bubbles.draw(ctx, s.text, s.w, at.x, at.y, viewW, s.t);

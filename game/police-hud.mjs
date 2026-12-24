@@ -141,7 +141,7 @@ export function createPoliceHud({ police, pointers, choose, onSay = () => {} }) 
       }
       const p = nearest(x, y);
       if (!p) return;
-      toView(p.x, p.y - 26 * BODY, cam, viewW, viewH, at);
+      toView(p.x, p.y, cam, viewW, viewH, at, 26 * BODY);
       const seen = at.x >= 0 && at.x <= viewW && at.y >= 0 && at.y <= viewH;
       const ex = Math.max(EDGE, Math.min(viewW - EDGE, at.x)), ey = Math.max(EDGE, Math.min(viewH - EDGE, at.y));
       ctx.save();

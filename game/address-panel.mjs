@@ -9,6 +9,7 @@
 //   dirty    something of draw() has changed
 import { cut } from "./card.mjs";
 import { toView } from "./fight-hud.mjs";
+import { TURNED } from "./camera.mjs";
 import { postFoot } from "./houses.mjs";
 import { t } from "./kit/text.mjs";
 import { PANEL, YELLOW, plate, text } from "./ride.mjs";
@@ -59,7 +60,7 @@ export function createAddressPanel({ map, places }) {
     list.sort((a, b) => a.d - b.d);
     const first = list.findIndex((l) => l.station);
     return list.filter((l, i) => !l.station || i === first).slice(0, MOST).map((l) => {
-      const arrow = ARROWS[Math.round(Math.atan2(l.y - y, l.x - x) / (Math.PI / 4)) & 7];
+      const arrow = ARROWS[Math.round((Math.atan2(l.y - y, l.x - x) + TURNED) / (Math.PI / 4)) & 7];
       return `${arrow} ${l.name}, ${Math.max(5, 5 * Math.round(l.d * M / 5))} m`;
     });
   }
@@ -101,10 +102,9 @@ export function createAddressPanel({ map, places }) {
       if (!step) return;
       if (!rows) { layout(ctx); side = 0; moved = true; }
       toView(post.x, post.y, cam, viewW, viewH, foot);
-      toView(x - size / 2, y - size / 2, cam, viewW, viewH, seen);
-      const kx0 = seen.x, ky0 = seen.y;
-      toView(x + size / 2, y + size / 2, cam, viewW, viewH, seen);
-      const kx1 = seen.x, ky1 = seen.y, k = (kx1 - kx0) / size; // view units a world unit takes
+      toView(x, y, cam, viewW, viewH, seen);
+      const k = viewW / (cam.vw ?? cam.w), half = size / 2 * k; // k: view units a world unit takes
+      const kx0 = seen.x - half, ky0 = seen.y - half, kx1 = seen.x + half, ky1 = seen.y + half;
       const right = Math.max(EDGE, viewW - BUTTONS - w), bottom = Math.max(TOP, viewH - EDGE - h);
       // 0 above the post, 1 below, 2 to its right, 3 to its left; the one it has is kept while it is clear of him
       for (let n = 0; n < 5; n++) {

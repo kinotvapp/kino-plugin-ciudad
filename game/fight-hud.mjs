@@ -49,9 +49,22 @@ export function drawEnergy(ctx, x, y, frac) {
   ctx.restore();
 }
 
-/** Ground point to #ui coordinates; the camera looks straight down and cam is the centre and size of the ground it sees. */
-export function toView(x, y, cam, viewW, viewH, out) {
-  out.x = ((x - cam.x) / cam.w + 0.5) * viewW;
-  out.y = ((y - cam.y) / cam.h + 0.5) * viewH;
+/** Ground point to #ui coordinates; the camera looks straight down and cam is the centre and size of the ground it sees. With the
+ *  picture turned (clampCamera): cam.angle, and cam.vw/vh the screen's size. rise: so many units up the screen from the point. */
+export function toView(x, y, cam, viewW, viewH, out, rise = 0) {
+  const w = cam.vw ?? cam.w, h = cam.vh ?? cam.h;
+  let dx = x - cam.x, dy = y - cam.y;
+  if (cam.angle) { const c = Math.cos(cam.angle), s = Math.sin(cam.angle), t = dx * c - dy * s; dy = dx * s + dy * c; dx = t; }
+  out.x = (dx / w + 0.5) * viewW;
+  out.y = ((dy - rise) / h + 0.5) * viewH;
+  return out;
+}
+
+/** toView backwards: the ground point under (vx, vy) of #ui. */
+export function fromView(vx, vy, cam, viewW, viewH, out) {
+  let dx = (vx / viewW - 0.5) * (cam.vw ?? cam.w), dy = (vy / viewH - 0.5) * (cam.vh ?? cam.h);
+  if (cam.angle) { const c = Math.cos(cam.angle), s = Math.sin(cam.angle), t = dx * c + dy * s; dy = dy * c - dx * s; dx = t; }
+  out.x = cam.x + dx;
+  out.y = cam.y + dy;
   return out;
 }

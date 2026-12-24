@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { createFistButton, drawEnergy, toView } from '../game/fight-hud.mjs';
+import { createFistButton, drawEnergy, fromView, toView } from '../game/fight-hud.mjs';
+import { TURNED } from '../game/camera.mjs';
+import { clampCamera } from '../game/kit/td-math.mjs';
 import { pointers, joystick } from '../game/kit/touch.mjs';
 
 function fakeTarget() {
@@ -172,4 +174,31 @@ test('the rob sheet is four 192x192 cells in a small palette PNG', () => {
   assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20), png[25]], [768, 192, 3]);
   assert.ok(png.includes('tRNS'), 'with alpha');
   assert.ok(png.length < 40 * 1024, `${png.length} bytes`);
+});
+
+test("with the picture turned, toView turns the ground about the middle of the screen, and fromView undoes it", () => {
+  const cam = clampCamera({}, 5000, 4000, 1000, 0.1, 2, 20000, 20000, TURNED), view = {}, back = {};
+  assert.deepEqual([cam.angle, cam.vh, cam.vw], [TURNED, 2000 * Math.tan(0.05), 4000 * Math.tan(0.05)]);
+  // the box round the screen, wider and taller than it
+  assert.ok(Math.abs(cam.w - (cam.vw * Math.cos(TURNED) + cam.vh * Math.sin(TURNED))) < 1e-9 && cam.h > cam.vh);
+  // east of the middle goes down the screen: clockwise
+  toView(cam.x + 50, cam.y, cam, 640, 320, view);
+  assert.ok(view.x > 320 && view.y > 160);
+  for (const [x, y] of [[cam.x + 80, cam.y - 30], [cam.x - 120, cam.y + 70]]) {
+    toView(x, y, cam, 640, 320, view);
+    fromView(view.x, view.y, cam, 640, 320, back);
+    assert.ok(Math.hypot(back.x - x, back.y - y) < 1e-9);
+  }
+  // rise: straight up the screen
+  const at = { ...toView(cam.x + 50, cam.y, cam, 640, 320, view) }, up = toView(cam.x + 50, cam.y, cam, 640, 320, back, 20);
+  assert.deepEqual([up.x, up.y < at.y], [at.x, true]);
+});
+
+test("turned: at the map's edge no corner of the screen is past it; not turned, the camera is as ever", () => {
+  const cam = clampCamera({}, 0, 0, 1000, 0.1, 2, 4000, 4000, TURNED);
+  for (const [i, j] of [[0, 0], [640, 0], [0, 320], [640, 320]]) {
+    const p = fromView(i, j, cam, 640, 320, {});
+    assert.ok(p.x >= -1e-9 && p.y >= -1e-9, `${p.x}, ${p.y}`);
+  }
+  assert.deepEqual(clampCamera({}, 0, 0, 1000, 0.1, 2, 4000, 4000, 0), clampCamera({}, 0, 0, 1000, 0.1, 2, 4000, 4000));
 });

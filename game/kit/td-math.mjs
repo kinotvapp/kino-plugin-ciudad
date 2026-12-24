@@ -38,10 +38,19 @@ export function groundRect(out, camX, camY, camZ, fovYRad, aspect) {
   return out;
 }
 
+/** The box along the axes round a rect turned `angle` about its middle, in place. */
+export function boxRound(rect, angle) {
+  const c = Math.abs(Math.cos(angle)), s = Math.abs(Math.sin(angle)), w = rect.w * c + rect.h * s, h = rect.h * c + rect.w * s;
+  rect.x += (rect.w - w) / 2; rect.y += (rect.h - h) / 2; rect.w = w; rect.h = h;
+  return rect;
+}
+
 // Camera centre (out.x, out.y) so the visible ground at height z stays inside a mapW x mapH map; an axis where the map
-// is smaller than the view is centred. out.w/out.h get the visible ground size.
-export function clampCamera(out, x, y, z, fovYRad, aspect, mapW, mapH) {
+// is smaller than the view is centred. out.w/out.h get the visible ground size. With the picture turned `angle`, they are of the
+// box round the screen, so that no corner shows past the map; the screen's own are out.vw/out.vh, and out.angle the turn.
+export function clampCamera(out, x, y, z, fovYRad, aspect, mapW, mapH, angle = 0) {
   groundRect(out, x, y, z, fovYRad, aspect);
+  if (angle) { out.vw = out.w; out.vh = out.h; out.angle = angle; boxRound(out, angle); }
   out.x = out.w >= mapW ? mapW / 2 : Math.min(Math.max(x, out.w / 2), mapW - out.w / 2);
   out.y = out.h >= mapH ? mapH / 2 : Math.min(Math.max(y, out.h / 2), mapH - out.h / 2);
   return out;
