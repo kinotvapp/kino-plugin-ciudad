@@ -3,6 +3,7 @@
 // else has them (fight.mjs, a brawl, the police, the floor) is waited for. Times in ms, distances in units.
 import { KIND, stand, walked } from "./citizens.mjs";
 import { limitOf } from "./fight.mjs";
+import { threat } from "./hit.mjs";
 import { fades, jam, tooLong } from "./standing.mjs";
 import { dirIndex } from "./walker.mjs";
 
@@ -30,8 +31,8 @@ export function cellFor(v, { dents, door, fallen }, empty = false) {
 
 /** traffic: { cars, halt, resume, remove, passable }; driverOf(car): the id of who is in it, or -1: they stay in and honk; tell(what, person, by) as in
  *  fight.mjs: "car", he has dented it; bill(id): they have to pay for a repair; parked: { at(x, y) -> { id, x, y, ... } | null }, cars nobody
- *  is in; vehicles: all there are in the street, the cars and the TransmiKino's buses; street: those and the one Kino drives; clock: { ms }, for those. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
-export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = () => {}, bill = () => {}, vehicles = traffic.cars, street = vehicles, parked = null, clock = null, seed = 1, tile = 32 }) {
+ *  is in; vehicles: all there are in the street, the cars and the TransmiKino's buses; street: those and the one Kino drives; clock: { ms }, for those; fetched(id): are they in hospital? Then nobody comes back for their car. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
+export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = () => {}, bill = () => {}, vehicles = traffic.cars, street = vehicles, parked = null, clock = null, fetched = () => false, seed = 1, tile = 32 }) {
   // What a vehicle has taken, by its uid, whoever drives it; and who drives each car that has been hit.
   const events = [], bodies = new Map(), cars = new Map(), robbed = new Map(); // robbed: whose car Kino has taken -> the day he did
   const spot = { x: 0, y: 0 }, door = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, star = { x: 0, y: 0 }, glass = { x: 0, y: 0 }, rest = [0, 0, 0, 0];
@@ -88,7 +89,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     keepIn(r);
     return r;
   }
-  const keepIn = (r) => { if (r.id >= 0) { citizens.absent(r.id, true); r.inside = true; } };
+  const keepIn = (r) => { if (r.id >= 0 && !fetched(r.id)) { citizens.absent(r.id, true); r.inside = true; } };
   const broken = (r) => r.body.health === 0;
 
   function honk(car) {
@@ -132,15 +133,6 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   }
 
   // ---- The street around a car
-  // Is a moving car on that point, or about to be?
-  function threat(x, y, own) {
-    for (const car of street) {
-      if (car === own || !car.placed || car.speed <= SLOW) continue;
-      const along = (x - car.x) * car.hx + (y - car.y) * car.hy, side = Math.abs((y - car.y) * car.hx - (x - car.x) * car.hy), half = car.vehicle.length / 2 + tile / 2;
-      if (side < tile * 0.75 && along > -half && along < half + car.speed) return true;
-    }
-    return false;
-  }
   // Under a car that stands? One that moves is a threat, not a wall.
   const covered = (x, y, own) => !!parked?.at(x, y) || street.some((c) => c !== own && c.placed && c.speed <= SLOW && Math.abs((x - c.x) * c.hx + (y - c.y) * c.hy) < c.vehicle.length / 2 + 5 && Math.abs((y - c.y) * c.hx - (x - c.x) * c.hy) < c.vehicle.width / 2 + 5);
 
@@ -230,12 +222,12 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   function driveOn(r) { r.state = IN; r.ms = r.back = 0; r.body.open = r.body.fallen = r.body.tipped = r.fought = false; r.p = r.way = null; traffic.resume(r.car); }
   function giveUp(r) { if (r.p && mine(r.p)) citizens.release(r.p); r.state = LEFT; r.p = r.way = null; }
   // Out of what is known: whoever is still in it may be anywhere again.
-  function forget(r) { cars.delete(r.car); if (r.inside) citizens.absent(r.id, false); }
+  function forget(r) { cars.delete(r.car); if (r.inside && !fetched(r.id)) citizens.absent(r.id, false); }
   function takes(r) { citizens.hold(r.p, OURS); return mine(r.p); }
 
   function getOut(r) {
     const at = doorOf(r);
-    if (at && r.ms < LOOK_MS && threat(at.x, at.y, r.car)) return;
+    if (at && r.ms < LOOK_MS && threat(street, at.x, at.y, r.car, tile)) return;
     citizens.absent(r.id, false);
     const p = at && citizens.arrive(r.id, at.x, at.y);
     if (!p) { // no room by the doors, or in the streets
@@ -260,9 +252,9 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     driveOn(r);
   }
 
-  // Not in the streets any more. Drowned: nobody comes for the car. Else they are back in it as soon as nobody sees it, or their time is over.
+  // Not in the streets any more. Drowned, or fetched by an ambulance: nobody comes for the car. Else they are back in it as soon as nobody sees it, or their time is over.
   function lost(r, view) {
-    if (r.drowned || broken(r)) return giveUp(r);
+    if (r.drowned || broken(r) || fetched(r.id)) return giveUp(r);
     if (r.p) { r.p = null; keepIn(r); }
     if (r.ms >= OUT_MS || !inView(r.car, view)) driveOn(r);
   }
@@ -307,7 +299,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     if (r.back > (seen ? LONG_MS : LONG_MS / 2)) return getIn(r); // better seen to vanish than to hold up the street
     if (at && dist(p, at) <= 3 * tile && clear(p, at)) round(p, at, car);
     else if (!onward(r, p)) return getIn(r);
-    if (onRoad(aim.x, aim.y) && !onRoad(p.x, p.y) && threat(aim.x, aim.y, car)) return; // they look before they step down
+    if (onRoad(aim.x, aim.y) && !onRoad(p.x, p.y) && threat(street, aim.x, aim.y, car, tile)) return; // they look before they step down
     walk(p, aim, dt);
   }
 

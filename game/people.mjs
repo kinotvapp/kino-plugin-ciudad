@@ -20,8 +20,8 @@ const SAD = { null: "sad", scared: "sad scared", angry: "sad angry" };
 const CHANGES = { robbed: "robbed", lost_to_kino: "hurt", run_over: "hurt", stole_car: "robbed" };
 const WARD_MIN = 180, WARD_MORE = 181, MINUTE = 1000; // in hospital: game minutes, by who and which day
 
-export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure, days = null, spared = () => false }) {
-  // days: presence.mjs, { changed(id, at), says(id), liked(id, day) }. spared(id): the story needs them, they never drown.
+export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure, days = null, spared = () => false, uniformed = () => false }) {
+  // days: presence.mjs, { changed(id, at), says(id), liked(id, day) }. spared(id): the story needs them, they never drown. uniformed(id): at work in an ambulance.
   const known = new Map(), felt = new Map(), manners = new Map(), witnessed = new Map(), gone = new Set(), mates = new Map(), works = new Map();
   // unread: the saved drowned are not read yet, and nothing may be written over them. owed: some are not written yet.
   let turn = 0, unread = true, owed = false, reading = false, writing = false, triedAt = -Infinity;
@@ -159,7 +159,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     if (me.spouse !== null) others.add(me.spouse);
     for (const e of memory.records(id)) if (Number.isInteger(e.by)) others.add(e.by);
     if (rival >= 0) others.add(rival);
-    return describe(p, { broke: !!money.robbed(id), who: me, look: wornBy(p.look, p.variant ?? 0), where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, language);
+    return describe(p, { broke: !!money.robbed(id), who: me, look: wornBy(p.look, p.variant ?? 0, uniformed(id)), where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, language);
   }
 
   return {
