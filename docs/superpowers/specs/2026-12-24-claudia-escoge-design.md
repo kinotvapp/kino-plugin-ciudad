@@ -46,3 +46,20 @@ A field to write; offering to install ClaudIA with the game (`recommends`, `bund
 
 First with stand-ins. Then, with the owner's yes, on their phone with the real ClaudIA: how often she is there before the press, and whether her choices beat luck.
 If they do not, it is not published.
+
+## After the trial with the real one (2026-12-24, on the owner's phone)
+
+She is in time (half in 1.5 s, one request at a time) but hardly beats luck: blind grades 0 to 3 of the questions, two judges, 97 cases: luck 1.24, GPT-4o mini 1.28, GPT-4o 1.32,
+Gemini 2.0 1.38, DeepSeek 1.39. Kilo takes 8 s. The judges' complaint was the same for all: the questions there are to choose from come out of the blue, or ask what has just been told.
+The owner approved ("sí") to mend that in the game, for everybody, and then to try her on top, with Gemini 2.0.
+
+### The thread, ours
+
+- What follows from what is written down once (`talk-thread.mjs`): for each topic, those a person would go on to; and words that lead to a topic when they are in the line just said
+  ("perro" -> their pet). The buttons are taken from the words first, then from the topic, then from small talk; within each, by the weight and luck there are today.
+- What is dear or private (partner, children, money, worries, dreams) is not asked out of the blue: only when it follows, or when there is nothing else.
+- What they have just told is not asked. If somebody says their dog's name, the button is the second question about the dog ("¿Y Sombra muerde?"), not "¿Tiene mascota?".
+- Unchanged: the lines, the stages of trust, the second question first, the question too soon third, the goodbye last.
+- ClaudIA gets the same questions, those that follow first, without what would come out of the blue.
+
+Proof: the same blind judges on today's game, the thread alone, and the thread with Gemini. She stays only if she adds.

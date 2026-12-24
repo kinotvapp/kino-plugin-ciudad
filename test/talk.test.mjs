@@ -17,6 +17,7 @@ import { createPlaces } from "../game/places.mjs";
 import { NEEDS, PRIVATE, reserveOf } from "../game/trust.mjs";
 import { createTalk, MAX_LINE, MAX_OPTION, mine, saysOf, topicsOf } from "../game/talk.mjs";
 import * as T from "../game/talk-data.mjs";
+import { followsOf, LATER, leads } from "../game/talk-thread.mjs";
 import { createRoutines } from "../game/routines.mjs";
 import { kerbOf } from "./kerb.mjs";
 import { createWays, lawnOf, stopsOf, waitsOf } from "../game/ways.mjs";
@@ -60,6 +61,15 @@ function city(ms, o = {}) {
 const talkWith = (p, c, o = {}) => createTalk({ who: p, ctx: c.ctx, lang: "es", ...o });
 const after = async (talk, n) => talk.choose(n).reply;
 const pickKind = (turn, ...kinds) => turn.options.findIndex((o) => kinds.includes(o.kind));
+// From the hello to the first question about a topic, by those that lead to it: the turn after it, or null.
+async function reach(talk, key) {
+  for (let turn = talk.open(), k = 0; turn.state === "open" && k < 5; k++) {
+    const i = turn.options.findIndex((o) => o.kind === "topic" && o.topic.key === key), on = turn.options.findIndex((o) => o.kind === "topic" && followsOf(o.topic.key).has(key));
+    if (i >= 0) return after(talk, i);
+    turn = await after(talk, on < 0 ? pickKind(turn, "topic", "more") : on);
+  }
+  return null;
+}
 // A friend: Kino has talked with them on seven days, the last of them a month ago.
 function befriend(c, p) {
   const ms = c.clock.ms;
@@ -354,15 +364,14 @@ test("their expressions: here and there, once each in a conversation, and never 
 });
 
 test("what happened once is always told the same, whoever told something like it before and whatever ClaudIA chooses", async () => {
-  let seen = 0;
+  let seen = 0, chosen = 0;
   for (const p of everybody.filter((x) => x.spouse !== null).slice(0, 150)) {
     const say = async (heard, picker = null) => {
       const c = city(T0);
       befriend(c, p);
       heard.forEach((line, n) => c.ctx.heard.set(line, n)); c.ctx.heard.set("n", heard.length);
-      const talk = talkWith(p, c, { picker }), turn = talk.open(), i = turn.options.findIndex((o) => o.topic?.key === "spouse");
-      if (i < 0) return null;
-      await after(talk, i);
+      const talk = talkWith(p, c, { picker });
+      if (!(await reach(talk, "spouse"))?.options.length) return null;
       await back();
       assert.match(talk.turn.options[0].text, /se conocieron/);
       return (await after(talk, 0)).line.slice(0, 20);
@@ -371,9 +380,10 @@ test("what happened once is always told the same, whoever told something like it
     if (!one) continue;
     seen++;
     for (const line of lines) assert.equal(await say([line]), one);
-    assert.equal(await say([], chooser(LAST)), one);
+    const hers = await say([], chooser(LAST)); // by her way they may not come to it
+    if (hers) { chosen++; assert.equal(hers, one); }
   }
-  assert.ok(seen > 15, `${seen}`);
+  assert.ok(seen > 15 && chosen > 10, `${seen} ${chosen}`);
 });
 
 test("anger that passes while they talk does not break the talk", async () => {
@@ -772,7 +782,7 @@ test("neighbours next door live next door; who worries about not knowing them ta
 
 test("two who are married tell the same story of how they met", async () => {
   let couples = 0;
-  const met = async (p) => { for (let d = 0; d < 40; d++) { const c = city(T0 + d * DAY); befriend(c, p); const talk = talkWith(p, c), i = talk.open().options.findIndex((o) => o.topic?.key === "spouse"); if (i < 0) continue; const t = await after(talk, i); if (!/se conocieron/.test(t.options[0]?.text)) return null; return (await after(talk, 0)).line.slice(0, 24); } return null; };
+  const met = async (p) => { for (let d = 0; d < 40; d++) { const c = city(T0 + d * DAY); befriend(c, p); const talk = talkWith(p, c), t = await reach(talk, "spouse"); if (!t) continue; if (!/se conocieron/.test(t.options[0]?.text)) return null; return (await after(talk, 0)).line.slice(0, 24); } return null; };
   for (const p of everybody.filter((x) => x.spouse !== null && x.id < x.spouse).slice(0, 120)) {
     const [one, other] = [await met(p), await met(who(p.spouse))];
     if (one && other) { couples++; assert.equal(one, other); }
@@ -1481,4 +1491,47 @@ test("after an evasion the next turn asks nothing too soon, the one after may", 
     again += pickKind(turn, "pry") >= 0;
   }
   assert.ok(again > 50, `${again}`);
+});
+
+test("the questions follow from what is talked of; what is dear is not asked out of the blue", async () => {
+  let turns = 0, near = 0, blue = 0;
+  for (const [n, p] of everybody.filter((_, k) => k % 12 === 3).entries()) {
+    const c = city(at(40, 8 + n % 12), { routines: n % 2 ? REAL : undefined });
+    if (n % 3) befriend(c, p);
+    const talk = talkWith(p, c);
+    let turn = talk.open(), about = null;
+    for (let k = 0; turn.state === "open"; k++) {
+      const asked = turn.options.filter((o) => o.kind === "topic"), on = (x) => followsOf(about).has(x.topic.key) || leads(turn.line).has(x.topic.key);
+      if (about && asked.length) { turns++; if (on(asked[0])) near++; }
+      blue += asked.filter((x) => LATER.has(x.topic.key) && !on(x)).length;
+      const i = (n + k) % (turn.options.length - 1), o = turn.options[i];
+      if (o.topic) about = o.topic.key;
+      turn = await after(talk, o.kind === "pry" ? 0 : i);
+      if (o.kind === "pry") about = turn.options.length ? null : about;
+    }
+  }
+  assert.ok(turns > 400 && near / turns > 0.8, `${near} of ${turns} go on with the thread`);
+  assert.ok(blue / turns < 0.05, `${blue} out of the blue in ${turns} turns`);
+});
+
+test("what they have just told is not asked: the dog that is with them, the work they are at", async () => {
+  const owners = everybody.filter((p) => p.pet?.kind === "dog" && !p.story.es.includes("cuadra por cuadra")).slice(0, 120); // but for whose dog has run away
+  let named = 0, second = 0;
+  for (const p of owners) for (const friend of [false, true]) {
+    const c = city(T0);
+    if (friend) befriend(c, p);
+    const talk = createTalk({ who: p, ctx: { ...c.ctx, beside: { dog: true } }, lang: "es" }), turn = talk.open();
+    if (turn.state !== "open" || !turn.line.includes(p.pet.name)) continue;
+    named++;
+    assert.ok(!turn.options.some((o) => o.kind === "topic" && o.topic.key === "pet"), turn.options.map((o) => o.text).join(" | "));
+    const i = turn.options.findIndex((o) => o.kind === "more" && o.topic?.key === "pet");
+    if (i < 0) continue;
+    second++;
+    assert.ok(!(/muerde/.test(turn.line) && /muerde/.test(turn.options[i].text)), `${turn.line} ${turn.options[i].text}`);
+    const next = await after(talk, i);
+    assert.ok(next.line);
+    talk.leave();
+    assert.deepEqual(c.memory.of(p.id).find((e) => e.what === "talked").about.topics, ["pet"]);
+  }
+  assert.ok(named > 15 && second === named, `${second} of ${named}`);
 });

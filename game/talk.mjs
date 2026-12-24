@@ -41,6 +41,7 @@ import { cheer, HOBBIES, likesOf, mealsOf, sayHunger, sayLikes, SHIFTS } from ".
 import { priceOf } from "./prices.mjs";
 import { BUYS } from "./routines-data.mjs";
 import { alike, MAX_LINE, MAX_OPTION } from "./talk-check.mjs";
+import { followsOf, LATER, leads, tells } from "./talk-thread.mjs";
 import { FRIEND, NEEDS, PRIVATE, reserveOf, TRUSTED, trustOf } from "./trust.mjs";
 import { ORIGINALS } from "./wardrobe.mjs";
 import { BARRIOS, BYE, CALM, DAYS, DODGE, ENOUGH, EVADE, GO, HOBBY_NOTES, KINO_BYE, KINO_LEAVES, MINE, NOT_NOW, OPEN, PRIED, RECALL, REFUSE, SEASON, SORRY, TOLD, TOPICS, TRADES, WEEK, WHY } from "./talk-data.mjs";
@@ -409,6 +410,8 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
   const spoken = [], today = new Map(), offered = new Map(), done = new Set();
   let good = 0, evaded = 0, evadedAt = -1, greeting = null; // good: answers of this conversation; evaded: questions too soon, and the turn of the last; greeting: prepare()'s, until open()
   let there = null; // their topics as they are now, until look() looks again
+  let words = ""; // the line just said, in Spanish: it leads to the next question
+  const told = new Set(); // the topics that need no first question: they have told it themselves
   const picks = new WeakMap(); // what ClaudIA chose for each thing Kino may say, { line, topics }: late, it is of no use to any other turn
 
   // The lines they would choose from, their own choice first: those the player has not heard lately, else the half he heard longest ago. fixed: always the same one.
@@ -428,6 +431,9 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     const from = among(lines, own, fixed), best = from.find(({ line }) => line[0] === wish) ?? from[0], seen = heard.get("n") ?? 0;
     if (!best) return null;
     [latest] = best.line;
+    words = i ? fitting([best.line], own ?? c, 0)[0]?.text ?? "" : best.text;
+    const doing = OPEN.doing.includes(best.line) || lines === TOPICS.errand.lines;
+    for (const key of tells(latest, words, { doing, working: OPEN.doing.includes(best.line) && c.doing.what === "work" && !c.doing.way })) told.add(key);
     heard.set("n", seen + 1); heard.set(best.line[0], seen);
     return best.text;
   }
@@ -487,13 +493,20 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
   // The questions there are, heaviest first, and which of them they may be asked now. With no line left that they can say (a film called as their
   // partner) it is not one of these: the box would close without a word.
   const spent = (text) => text.length > MAX_OPTION || spoken.some((x) => x.kino && alike(x.text, text)); // asked already, or too long for a button
-  const questions = () => (there ??= unused(c)).filter((x) => !today.has(x.key) && !(c.low && x.tone === "up") && !(c.mourning && !GRIEF.has(x.key)));
+  const questions = () => (there ??= unused(c)).filter((x) => !today.has(x.key) && !told.has(x.key) && !(c.low && x.tone === "up") && !(c.mourning && !GRIEF.has(x.key)));
   const may = (x) => (NEEDS[x.key] <= c.trust || (x.key === "job" && c.doing.what === "work" && c.doing.way === false) || (c.mourning && c.trust >= TRUSTED && GRIEF.has(x.key))) && [0, 1].every((i) => fitting(x.lines, x.c, i).length);
   // The lines there are for a first or a second question, as among() takes them.
-  function linesOf({ kind, topic }) {
+  function linesOf({ kind, topic, step }) {
     if (kind === "topic") return [topic.lines, topic.c, false];
-    const m = furtherOf(thread.topic)[thread.step];
-    return [m.lines, thread.topic.c, m.fixed];
+    const m = furtherOf(topic)[step];
+    return [m.lines, topic.c, m.fixed];
+  }
+  // The second question about what they have told without being asked: their dog, the work they are at. Not one that the line has answered.
+  function volunteered() {
+    const topic = (there ??= unused(c)).find((x) => told.has(x.key) && !today.has(x.key) && !(c.low && x.tone === "up") && (x.key === "pet" || x.group === "work") && NEEDS[x.key] <= Math.max(1, c.trust) && !(c.mourning && !GRIEF.has(x.key)));
+    if (!topic) return null;
+    const all = furtherOf(topic), step = all.findIndex((m) => !(m.ask[0][0].match(/\p{Ll}{5,}/gu) ?? []).some((word) => words.includes(word)));
+    return step < 0 ? null : { kind: "more", text: kino(all[step].ask, topic.c), topic, step };
   }
 
   // What Kino can say now, three or four things. wished: the questions ClaudIA would ask, by topic, the best first.
@@ -506,7 +519,9 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
       add({ kind: "bye", text: kino(KINO_LEAVES) ?? fill(KINO_LEAVES[1][i], c, i) });
       return out;
     }
-    if (thread) { const m = furtherOf(thread.topic)[thread.step]; if (m) add({ kind: "more", text: kino(m.ask, thread.topic.c) }); }
+    if (thread) { const { topic, step } = thread, m = furtherOf(topic)[step]; if (m) add({ kind: "more", text: kino(m.ask, topic.c), topic, step }); }
+    const theirs = volunteered();
+    if (theirs) add(theirs);
     const hurt = c.moods.some((m) => m.cause === "spouse" && m.by === "kino") ? "spouse" : { saw_robbery: "saw", saw_fight: "saw" }[c.harm] ?? c.harm;
     if (hurt && !c.sorryToday && !done.has("sorry") && count < 2) add({ kind: "sorry", text: kino(SORRY.ask[hurt]) });
     // shortcut: later deeds go here too (buying, a coin for who needs it, telling a seeker of a post, paying for the time of who charges for it): { kind: "deed", text, ... }
@@ -528,9 +543,12 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
         out.push({ kind, text, topic });
       }
     };
-    const free = rest.filter(may), hers = wished.map((key) => free.find((x) => x.key === key)).filter(Boolean);
+    // What follows from the words just said comes first, then what follows from the topic, small talk, and last what comes out of the blue.
+    const said = leads(words), next = followsOf(thread?.topic.key), tier = (x) => (said.has(x.key) ? 0 : next.has(x.key) ? 1 : LATER.has(x.key) ? 3 : 2);
+    if (count) rest.sort((a, b) => tier(a) - tier(b));
+    const free = rest.filter(may), hers = wished.map((key) => free.find((x) => x.key === key)).filter(Boolean), on = count ? free.filter((x) => tier(x) < 2) : [];
     if (!count && free.length && news(free[0])) hers.unshift(free[0]);
-    const follow = (upTo) => { fillUp(hers, "topic", upTo, [1]); fillUp(free, "topic", upTo); }; // hers may be about the same subject
+    const follow = (upTo) => { fillUp([...hers, ...on], "topic", upTo, [1]); fillUp(free.filter((x) => tier(x) < 3), "topic", upTo); fillUp(free, "topic", upTo); }; // these may be about the same subject
     follow(room - 1);
     // Third, and only after two others: a question one stage too soon.
     if (out.length === room - 1 && !wary && !c.mourning && evaded < 2 && evadedAt !== count) fillUp(rest.filter((x) => PRIVATE.has(x.key) && NEEDS[x.key] === c.trust + 1 && !may(x)), "pry", room);
@@ -588,8 +606,10 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
       today.set(topic.key, topic.about[language]);
       line = season(choose(...linesOf(o), hers?.line), topic.tone);
     } else if (o.kind === "more") {
+      ({ topic } = o);
       const from = linesOf(o);
-      thread.step++;
+      thread = { topic, step: o.step + 1 };
+      today.set(topic.key, topic.about[language]);
       line = season(choose(...from, hers?.line), topic.tone, true);
     } else if (o.kind === "pry") {
       thread = null;
@@ -624,7 +644,9 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     if (!picker || closed || wary || c.mourning) return;
     const asks = greeting ? [{ o: greeting, says: greeting.hello, from: [{ line: [latest], text: greeting.line }] }]
       : turn.options.filter((o) => o.kind === "topic" || o.kind === "more").map((o) => ({ o, says: o.text, from: among(...linesOf(o)).slice(0, MOST) }));
-    const left = questions().filter((x) => offered.get(x.key) !== count && !spent(x.ask[language]) && may(x)); // all but those he is offered now
+    // All but those he is offered now and what would come out of the blue after any of these; what follows first.
+    const next = new Set(asks.flatMap(({ o }) => [...followsOf(o.topic?.key)])), left = questions().filter((x) => offered.get(x.key) !== count && !spent(x.ask[language]) && may(x) && (next.has(x.key) || !LATER.has(x.key)))
+      .sort((a, b) => next.has(b.key) - next.has(a.key));
     const chosen = await picker.pick({
       facts: city.about?.(language, c.trust) ?? "", said: spoken.filter((x) => !x.typed).map(({ kino, text }) => ({ kino, text })), // what the player writes is not for her
       asks: asks.map(({ says, from }) => ({ says, answers: from.map((x) => x.text) })), questions: left.map((x) => x.ask[language]),
