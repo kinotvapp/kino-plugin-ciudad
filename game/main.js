@@ -24,8 +24,10 @@ import { shopBoxes, frontSigns, pumpCells } from "./shops.mjs";
 import { facadeWalls, woodenDoor } from "./facades.mjs";
 import { coversOf, settlePosts } from "./posts.mjs";
 import { cinemaScene } from "./cinema.mjs";
-import { houseScene, lampBases, postBases, roofDetails, trunkBases } from "./houses.mjs";
+import { backDoors, houseScene, lampBases, postBases, roofDetails, trunkBases } from "./houses.mjs";
 import { createCanopy } from "./canopy.mjs";
+import { createStalls } from "./stalls.mjs";
+import { createDoors, listDoors } from "./doors.mjs";
 import { createBehind } from "./behind.mjs";
 import { PROPS } from "./props.mjs";
 import { createWalker, dirIndex, restOf, kinoCell } from "./walker.mjs";
@@ -69,6 +71,8 @@ import { createDip } from "./water.mjs";
 import { createPolice } from "./police.mjs";
 import { createPoliceHud } from "./police-hud.mjs";
 import { createPlaces } from "./places.mjs";
+import { entrancesOf } from "./entrances.mjs";
+import { createYards } from "./yards.mjs";
 import { HAS } from "./identity-data.mjs";
 import { DAY, createMemory } from "./memory.mjs";
 import { createClock } from "./clock.mjs";
@@ -80,7 +84,7 @@ import { createBerths, createBusetas, fleetOf } from "./buseta.mjs";
 import { createWays, lawnOf, stopsOf, waitsOf } from "./ways.mjs";
 import { createCard } from "./card.mjs";
 import { drawStars, starsKey } from "./stars-hud.mjs";
-import { createPurse } from "./purse.mjs";
+import { PICTURE, billsPicture, createPurse } from "./purse.mjs";
 import { createTalking } from "./talking.mjs";
 import { KINO, createVoices } from "./voice.mjs";
 import { MOST as COMPANY_BUBBLES, PHRASES as GOSSIP, createCompany } from "./company.mjs";
@@ -135,7 +139,7 @@ const PERSON = 0.9, DOOR_OVER = 1.12, HOUSE_DOOR = 0.72, TOWN_DOOR = 0.58, UPPER
 const LEAN = 12 * BODY, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
 const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
-const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
+const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", fell: "fall", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
   metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
 const CAR_H = { car: 13, moto: 12, heavy: 24 }, BUS_H = 26, BUS_WIDE = 1.1; // for their shadows
 const FALLEN = Math.atan2(157, 86); // how far the drawing of the bike on its side is turned from facing up
@@ -305,9 +309,9 @@ const play = (() => {
   P.onDown((q) => { if (!q.claimed && (city?.ride.down(q.x, q.y, q.id) || city?.movies.down(q.x, q.y, q.id) || city?.shopping.down(q.x, q.y, q.id))) q.claimed = true; }); // the cinema, boarding and fast travel, before the fist: the panel covers it
   P.onUp((q) => { city?.ride.up(q.id); city?.movies.up(q.id); city?.shopping.up(q.id); });
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: press, other: () => assets.images[buttonNow()] ?? null });
-  // What the round button is for: out of the car he drives, the pockets of who lies there, into a car, or his fists.
-  const buttonNow = () => city.driving.on ? "getout" : city.purse.hand ? "rob" : city.taking.can ? "wheel" : "fist";
-  function press() { if (buttonNow() === "rob" ? !city.purse.press() : !city.taking.press()) city.fight.punch(); }
+  // What the round button is for: out of the car he drives, into a car, or his fists.
+  const buttonNow = () => city.driving.on ? "getout" : city.taking.can ? "wheel" : "fist";
+  function press() { if (!city.taking.press()) city.fight.punch(); }
   fist.layout(view.viewW, view.viewH);
   let pesosShown = null;
   let fistShown = 0; // 0 hidden, 1 up, 2 held: what #ui last showed
@@ -355,16 +359,32 @@ const play = (() => {
     const atlas = paintAtlas(atlasCtx, 1024, 2048, 2048, assets.images.roofs);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     // What is drawn has MOST_FLOORS at most; places.mjs is given the map itself.
-    const shown = capped(map.objects, MOST_FLOORS);
+    const base = capped(map.objects, MOST_FLOORS);
     const groundId = (c, r) => map.tileAt("ground", c, r)?.id, low = (n) => Math.min(n, MOST_FLOORS), floorsAt = (c, r) => low(map.tileAt("buildings", c, r)?.properties.floors ?? 0);
     // The 3/4 view: a building is one map object.
     const lots = new Map(), person = KINO_SIZE * PERSON;
-    for (const o of shown) if (o.properties?.floors) for (let y = o.y; y < o.y + o.h; y += TILE) for (let x = o.x; x < o.x + o.w; x += TILE) lots.set(`${x / TILE},${y / TILE}`, o);
+    for (const o of base) if (o.properties?.floors) for (let y = o.y; y < o.y + o.h; y += TILE) for (let x = o.x; x < o.x + o.w; x += TILE) lots.set(`${x / TILE},${y / TILE}`, o);
     const first = (c, r) => { const o = lots.get(`${c},${r}`); return (DOOR_OVER * person) / (o?.type === "house" && o.properties.style !== "tower" ? HOUSE_DOOR : TOWN_DOOR); };
     const inset = createInset({ cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, floorsAt, sameAt: (c, r) => lots.get(`${c},${r}`) ?? map.tileAt("buildings", c, r).id,
       ground: first, upper: (c, r) => UPPER_FLOOR * first(c, r) });
     const hang = frontSigns(atlas, { tile: TILE, floorH: FLOOR_H, inset, person });
-    const houses = (objects) => houseScene(objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H, facade: hang, wooden: (o) => woodenDoor(o, { tile: TILE, groundId, floorsAt }) }), barrio = houses(shown.filter((o) => o.type !== "sign")), shops = shopBoxes(shown, atlas, { tile: TILE, floorH: FLOOR_H, facade: hang, roofDepthAt: (x, y) => { const q = inset.rectAt(Math.floor(x / TILE), Math.floor(y / TILE)); return q ? roofDepth(q) : Infinity; } }), stations = stationScene(shown, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(shown, atlas, { tile: TILE, floorH: FLOOR_H });
+    const stalls = createStalls(base);
+    // No water tanks on the roofs (owner); the two on the ground stay, people walk round them.
+    const houses = (objects) => houseScene(objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H, facade: hang, live: stalls.of, wooden: (o) => woodenDoor(o, { tile: TILE, groundId, floorsAt }) }), barrio = houses(base.filter((o) => o.type !== "sign" && !(o.type === "tank" && o.properties.z !== undefined))), stations = stationScene(base, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id });
+    // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not
+    // the water tile (id 4): he can walk into the lake, and falls in (water.mjs).
+    const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
+    const pumps = pumpCells(map.objects, TILE), parked = createParked(map.objects, VEHICLES);
+    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids.concat(parked.solids, stations.solids));
+    const wet = solidGrid(map.cols, map.rows, TILE, () => false, barrio.water); // the lake's rects by cell, for people and pigeons
+    const { cols, rows } = map;
+    // The cells the parked cars stand on: three in a row at most.
+    const parkedOn = new Set(parked.solids.flatMap((b) => [0, 0.5, 1].map((k) => Math.floor((b.y + k * b.h) / TILE) * cols + Math.floor((b.x + k * b.w) / TILE))));
+    // The ground people walk on: the homes were settled on this same grid (tools/settle_people.mjs).
+    const walk = cityKinds(map, (c, r) => touchesSolid(grid, c, r) && !parkedOn.has(r * cols + c), (c, r) => coverOf(wet, c, r));
+    // Where each shop is entered now (entrances.mjs), and what is drawn with it: what did not change is the same object as in base.
+    const entrances = entrancesOf(map, walk), shown = entrances.objects.map((o, i) => (o === map.objects[i] ? base[i] : capped([o], MOST_FLOORS)[0]));
+    const shops = shopBoxes(shown, atlas, { tile: TILE, floorH: FLOOR_H, facade: hang, roofDepthAt: (x, y) => { const q = inset.rectAt(Math.floor(x / TILE), Math.floor(y / TILE)); return q ? roofDepth(q) : Infinity; } }), cinema = cinemaScene(shown, atlas, { tile: TILE, floorH: FLOOR_H });
     gl.castFolk?.(false); // people keep only the soft shadow under their feet (owner)
     gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows);
     // The vehicles' shine comes when it comes: the city does not wait for it, and without it they are drawn as they are.
@@ -400,8 +420,9 @@ const play = (() => {
     settlePosts({ objects: shown, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r),
       covers: coversOf({ cols: map.cols, rows: map.rows, floorH: FLOOR_H, floorsAt: floorsAt, boxes: shops.concat(barrio.boxes, stations.boxes, cinema.boxes), gables: barrio.gables, decals: barrio.decals.concat(stations.decals, cinema.decals), veils: barrio.veils }),
       others: barrio.veils.concat(barrio.solids.map((q) => ({ x0: q.x, y0: q.y, x1: q.x + q.w, y1: q.y + q.h }))) });
-    const signed = houses(shown.filter((o) => o.type === "sign"));
+    const signed = houses(shown.filter((o, i) => o.type === "sign" || i >= map.objects.length)); // and the slabs before a door on grass
     barrio.decals.push(...signed.decals); barrio.veils.push(...signed.veils); barrio.casts.push(...signed.casts);
+    barrio.boxes.push(...backDoors(shown, atlas)); // the doors of the houses that turn their back
     const lanes = buildLanes(map.cols, map.rows, laneRoad(map), busways(map));
     // A light at every junction; crosswalks (ground id 3) put the stop line before them.
     const signals = buildSignals(lanes, map.cols, map.rows, (c, r) => map.tileAt("ground", c, r)?.id === 3);
@@ -416,26 +437,21 @@ const play = (() => {
     };
     mesh.wallAt = facadeWalls({ cols: map.cols, rows: map.rows, tile: TILE, groundId, floorsAt, buildingAt: mesh.buildingAt, objects: shown, atlas });
     gl.upload(buildChunks({ ...mesh, inset, narrow: Math.sin(TURNED) || 1 }), buildShadows({ ...mesh, casts: barrio.casts }));
+    // Preview only: ?doors=0.5 holds every door on screen that much open.
+    const doors = createDoors(listDoors({ objects: shown, atlas, tile: TILE, floorH: FLOOR_H, nameAt: mesh.wallAt.nameAt, wallAt: mesh.wallAt, plain: (c, r) => mesh.buildingAt(c, r)?.wall, floorsAt, lift: (c, r, z) => inset.rectAt(c, r)?.S(z) ?? z }),
+      { inside: atlas.facade.inside, held: PREVIEW.has("doors") ? Number(PREVIEW.get("doors")) : null });
     resize();
-    // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not
-    // the water tile (id 4): he can walk into the lake, and falls in (water.mjs).
-    const tileLayers = map.layers.filter((L) => L.type === "tilelayer");
-    const pumps = pumpCells(map.objects, TILE), parked = createParked(map.objects, VEHICLES);
-    const grid = solidGrid(map.cols, map.rows, TILE, (c, r) => pumps.has(`${c},${r}`) || tileLayers.some((L) => { const g = map.tileAt(L.name, c, r); return g?.properties.solid === true && g.id !== 4; }), barrio.solids.concat(parked.solids, stations.solids));
     // Kino on foot, and only he, walks round the goals and the street names' posts: the people's routes are frozen and the ball goes in.
     // Posts and trunks are narrow: he goes round them by his feet, which are drawn under his box, so for him they stand that much further up.
     const poles = postBases(map.objects).concat(lampBases(map.objects, PROPS)), trunks = trunkBases(map.objects, PROPS), spotOf = (q) => `${q.x},${q.y}`, thin = new Set(trunks.map(spotOf));
-    const driveGrid = withRects(grid, poles), footGrid = withRects(grid, goalSolids(map.objects.filter((o) => o.type === "goal"), map.objects.filter((o) => o.type === "goal-back")).concat(poles.concat(trunks).map((q) => ({ ...q, y: q.y - FEET_UNDER }))), (q) => thin.has(spotOf(q)));
-    const wet = solidGrid(map.cols, map.rows, TILE, () => false, barrio.water); // the lake's rects by cell, for people and pigeons
+    // The stalls stop him and what he drives only while they are there (stalls.mjs): their rects are swapped for copies that go.
+    const stands = stalls.take(barrio);
+    const driveGrid = withRects(grid, poles.concat(stands.solids), stands.ours), footGrid = withRects(grid, goalSolids(map.objects.filter((o) => o.type === "goal"), map.objects.filter((o) => o.type === "goal-back")).concat(poles.concat(trunks).map((q) => ({ ...q, y: q.y - FEET_UNDER })), stands.solids), (q) => thin.has(spotOf(q)) || stands.ours(q));
     const me = { x: map.properties.spawnCol * TILE + TILE / 2 - KINO_BOX / 2, y: map.properties.spawnRow * TILE + TILE / 2 - KINO_BOX / 2, w: KINO_BOX, h: KINO_BOX };
-    const { cols, rows } = map;
     const isSidewalk = (c, r) => map.tileAt("ground", c, r)?.id === 1 && !isSolidCell(grid, c, r);
-    // The cells the parked cars stand on: three in a row at most.
-    const parkedOn = new Set(parked.solids.flatMap((b) => [0, 0.5, 1].map((k) => Math.floor((b.y + k * b.h) / TILE) * cols + Math.floor((b.x + k * b.w) / TILE))));
-    // The ground people walk on: the homes were settled on this same grid (tools/settle_people.mjs).
-    const walk = cityKinds(map, (c, r) => touchesSolid(grid, c, r) && !parkedOn.has(r * cols + c), (c, r) => coverOf(wet, c, r));
     const settled = await (await fetch("assets/homes.json")).json();
-    const places = createPlaces(map, { kinds: walk, settled });
+    const places = createPlaces({ ...map, objects: entrances.objects }, { kinds: walk, settled, entrances: entrances.at });
+    stalls.serve(places.workplaces());
     // Per junction: a ground rect for culling and stop bars (one per stop node).
     const lights = signals.junctions.map((J) => {
       let c0 = cols, c1 = -1, r0 = rows, r1 = -1;
@@ -524,11 +540,12 @@ const play = (() => {
     const fight = createFight({ citizens, hitKino, tell, metal: carhits, untouchable, kicks, angry: (id) => city.people.angry(id, "kino") });
     const brawls = createBrawls({ citizens, tell, untouchable, kicks, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
     const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure, spared: story.isCast, uniformed: nursing,
-      days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id), liked: (id, day) => city.presence.liked(id, day), rides: (id) => routines.rides(people.who(id)) } });
+      days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.yards.says(id) ?? city.presence.says(id), liked: (id, day) => city.presence.liked(id, day), rides: (id) => routines.rides(people.who(id)) } });
     const riders = createRiders({ transit }), routines = createRoutines({ places, ways, stops, riders, person: people.who, drowned: people.gone, changes: people.change });
     const busetas = createBusetas({ traffic, lanes, berths, holds: (car) => city.carhits.holds(car), fits: (car) => !transit.hits(car) && !crossing.endangers(car, citizens, city.clock) });
     const presence = createPresence({ bus: busetas.door, coming: busetas.coming, soon: busetas.soon, riders, routines, ways, citizens, places, stops, ids: Object.keys(settled.people).map(Number), who: people.who, gone: people.gone, kinds: walk, cols,
       roofed: (c, r) => !!map.tileAt("buildings", c, r) });
+    const yards = createYards({ citizens, routines, places, who: people.who, gone: people.gone, ids: Object.keys(settled.people).map(Number), tile: TILE });
     const markets = map.objects.filter((o) => o.type === "door" && o.properties.use === "market");
     const pets = createPets({ petOf: (id) => people.who(id).pet, people: settled.people, zoneAt: places.zoneAt, kinds: walk, cols, rows,
       strays: strayHomes({ kinds: walk, cols, rows, people: Object.keys(settled.people).length, markets }) });
@@ -554,8 +571,9 @@ const play = (() => {
       return !boxSolid(footGrid, box) && !boxSolid(wet, box) && !lit.some((c) => c.placed && carOverlaps(c, box));
     };
     const taking = createTaking({ driving, standing, traffic, carhits, me, free: roomAt });
-    const robbed = Object.create(people, { rob: { value: (p) => { const amount = people.rob(p); if (amount > 0) offence("robbed", p); return amount; } } });
-    const purse = createPurse({ people: robbed, untouchable, citizens, fight, kino: kinoState, clock });
+    const robbed = Object.create(people, { rob: { value: (p, his) => { const amount = people.rob(p, his); if (amount > 0 && his) offence("robbed", p); return amount; } } });
+    const purse = createPurse({ people: robbed, untouchable, citizens, kino: kinoState, clock });
+    gl.stamp?.(billsPicture(document.createElement("canvas")), PICTURE.x, PICTURE.y);
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
     const officers = new Set(places.officers()), onDuty = (id) => officers.has(id) && routines.onDuty(id, clock.ms);
     for (const id of officers) routines.onDuty(id, 0); // who they are, told now: else the first offence stops the frame for it
@@ -593,9 +611,9 @@ const play = (() => {
       blocked: (x, y) => !!standing.at(x, y) || vehicles.some((c) => c.placed && c.speed <= 5 && Math.hypot(c.x - x, c.y - y) < 40) });
     const may = () => mayEnter(police, police.officerNear(kinoState, KEPT_OUT.officer), city.patrol.watching(kinoState, KEPT_OUT.patrol * TILE));
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me, may });
-    const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor, may });
+    const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor, may, there: stalls.there });
     const covered = createCovered(floorsAt, TILE);
-    city = { covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(shown, PROPS, places.zoneAt, hang.hung, TURNED), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { doors, covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, yards, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(shown, PROPS, places.zoneAt, hang.hung, TURNED, stalls.of), stalls, canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
@@ -645,12 +663,12 @@ const play = (() => {
       if (alive && !dip.sinking && !ride.away && !city.indoors && !driving.on) { onFoot.x = me.x + KINO_BOX / 2; onFoot.y = me.y + KINO_BOX / 2; city.onBusway.push(onFoot); } // the buses brake for him too
       city.transit.update(dt, city.clock, clock.hour, city.onBusway); // before him: he may be on one of them
       const wound = clock.ms; // a film winds it on
-      const went = ride.update(dt, canAct() && !driving.on && !talking.on), handsFree = canAct() && !driving.on && !talking.on && !ride.busy && !taking.busy && !city.purse.bending && !fight.foe && !fight.busy, film = movies.update(dt, handsFree && !shopping.busy), did = shopping.update(dt, handsFree && !movies.busy), inside = city.indoors = indoors(movies, shopping, city.police), away = ride.away || inside || driving.on; // before he gets in or out in this frame
+      const went = ride.update(dt, canAct() && !driving.on && !talking.on), handsFree = canAct() && !driving.on && !talking.on && !ride.busy && !taking.busy && !fight.foe && !fight.busy, film = movies.update(dt, handsFree && !shopping.busy), did = shopping.update(dt, handsFree && !movies.busy), inside = city.indoors = indoors(movies, shopping, city.police), away = ride.away || inside || driving.on; // before he gets in or out in this frame
       if (went) { knockLeft = 0; state.dir = ride.dir; }
       if (film) { knockLeft = 0; state.dir = movies.dir; fadeIn = FADE_IN_MS + dt; }
       if (film === "moved") { city.police.slip(clock.ms - wound); city.patrol.clear(); } // lost for good while the film ran; nobody waits at the door
       if (went === "moved" || film === "moved" || did === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
-      const { purse } = city, took = taking.update(dt, canAct() && !away && !talking.on && !ride.busy && !movies.busy && !shopping.busy && !purse.bending && !fight.foe && !fight.busy && knockLeft <= 0, stick.strength);
+      const took = taking.update(dt, canAct() && !away && !talking.on && !ride.busy && !movies.busy && !shopping.busy && !fight.foe && !fight.busy && knockLeft <= 0, stick.strength);
       if (took === "out") state.dir = dirIndex(me.x + KINO_BOX / 2 - driving.x, me.y + KINO_BOX / 2 - driving.y);
       if (took && took !== "locked") playAt(FIGHT_SOUND.door, me.x, me.y);
       if (took === "in") city.offence("vehicle", { id: -1, x: driving.x, y: driving.y });
@@ -672,7 +690,7 @@ const play = (() => {
         moveBox(me, knockVx * k * dt / 1000, knockVy * k * dt / 1000, city.footGrid);
         knockLeft -= dt;
       } else if (alive) {
-        const door = taking.busy, push = door ? (taking.dx || taking.dy ? 0.5 : 0) : fight.busy || city.purse.bending || ride.busy || movies.busy || shopping.busy || talking.on ? 0 : strength; // 0.5: he walks to the door, never runs. // no walking in the middle of a blow or a theft
+        const door = taking.busy, push = door ? (taking.dx || taking.dy ? 0.5 : 0) : fight.busy || ride.busy || movies.busy || shopping.busy || talking.on ? 0 : strength; // 0.5: he walks to the door, never runs. // no walking in the middle of a blow
         state = walker.update(push ? (door ? taking : stick).dx : 0, push ? (door ? taking : stick).dy : 0, push, dt, city.police.state === "chase" || fight.pursued);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, city.footGrid);
       }
@@ -773,6 +791,7 @@ const play = (() => {
       around(area, Math.max(liveZ(Z_RUN), camZ), 128); // higher up, at the wheel, it goes along: nobody may appear in view
       kinoState.alive = health.phase === "alive" && !dip.sinking && !ride.away && !inside && !driving.on; kinoState.wheel = driving.on;
       city.citizens.update(dt, away ? NOBODY : kinoState, area, seen);
+      try { city.yards.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9); } catch (e) { report("people", e); }
       try { city.presence.update(dt, clock.ms, area, seen, offT > OFF_MS * 0.9); } catch (e) { report("people", e); } // the rest of the city goes on
       needed = city.cast.update(dt, area, refill || !storySeen); // both times the screen is black; read late, once in view
       storySeen = story.read;
@@ -784,7 +803,7 @@ const play = (() => {
       hornMs -= dt; brakeMs -= dt;
       sfx.engine(driving.on ? engineOf(driving.vehicle.kind, driving.speed, topOf(driving.vehicle.kind), motor) : null);
       if (met && hornMs <= 0) { hornMs = 3000; playAt(HORN[driving.vehicle.kind], driving.x, driving.y, 0.7); }
-      if (driving.on && driving.braking && brakeMs <= 0) { brakeMs = 1500; playAt("brake", driving.x, driving.y, 0.5, 1.25); }
+      if (driving.on && driving.braking && brakeMs <= 0) { brakeMs = 1500; playAt("brake", driving.x, driving.y, 0.25, 1.25); }
       fight.update(dt, kinoState, city.vehicles, driving);
       // His step to their side of whom he hits, before the events: a knock-back that starts now moves him from the next update.
       const { vx, vy } = fight.step;
@@ -799,7 +818,7 @@ const play = (() => {
         }
       }
       for (let i = 0; i < sparks.length; i++) sparks[i].ms -= dt; // before this update's are lit
-      city.purse.update(fist.held);
+      if (city.purse.update(canPunch() && !driving.on)) sfx.play("cash");
       if (fight.dir >= 0) state.dir = fight.dir; // the walker keeps it while he stands: he stays facing where he hit
       for (let i = 0; i < fight.count; i++) { // not the brawls'
         const e = fight.events[i];
@@ -819,9 +838,11 @@ const play = (() => {
       talking.update(dt, stick);
       if (talking.on) state.dir = talking.dir;
       const quiet = canAct() && !ride.busy && !movies.busy && !city.shopping.busy && !talking.on && !fight.bar && card.id === -1;
-      city.address.update(dt, kinoState.x, kinoState.y, quiet && !driving.on && !ride.away && !inside && !fight.foe && !city.purse.bending && !city.policeHud.on);
+      city.address.update(dt, kinoState.x, kinoState.y, quiet && !driving.on && !ride.away && !inside && !fight.foe && !city.policeHud.on);
       city.pill.update(dt, kinoState.x, kinoState.y, quiet && !city.address.on); // it would say the same
-      if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
+      const filled = refill;
+      if (refill) { refill = false; city.presence.fill(area, seen); city.yards.fill(clock.ms, area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
+      city.stalls.update(dt, { citizens: city.citizens, sells: serves, minute: clock.minuteOfDay, me: driving.on ? boxOf(driving) : me, view: seen, jump: filled });
       if (wanted) { city.police.alarm(wanted, kinoState); wanted = 0; } // preview only: ?police=2
       if (city.beside) { city.beside(); city.beside = null; }
       if (fined) { if (KINDS.includes(fined)) { city.police.pullOver(fined); city.policeHud.notice(fined); } fined = null; }
@@ -842,6 +863,7 @@ const play = (() => {
         if (s.on && s.t >= 0 && s.t < dt) speak(s.text, s.id, AS_CALL, "happy");
       }
       // After the fights and the talk, whose words go first.
+      city.doors.update(dt, city.citizens, shopping.inside);
       city.hawkers.update(dt, kinoState, cam, shopping.at, canAct() && !talking.on && !driving.on && !ride.busy && !movies.busy && !movies.watching && !taking.busy && !fight.foe && !fight.busy && !fight.bar && city.police.state !== "chase", shopping.busy, talking.id);
       city.company.update(dt, kinoState, canAct() && !talking.on && !movies.busy && !movies.watching && !shopping.busy, !fight.foe && !fight.busy && !fightTalk.showing && !football.showing && !city.hawkers.showing);
       if (football.kick) playAt("kick", football.kickX, football.kickY, football.kick, 1.3);
@@ -880,7 +902,8 @@ const play = (() => {
       for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
       const balls = city.football.list;
       for (let i = 0; i < balls.length; i++) if (inView(balls[i], cam, BIRD_MARGIN)) birds++; // counted with them
-      const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - stand - 1; // 1: the car he drives
+      const doorways = city.doors.plan(cam, hour);
+      const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - stand - doorways - 1 - 2 * city.purse.count; // 1: the car he drives
       let room = free; // what is left for the bars and what comes after them
       // Birds on the ground are ground marks (under people); flying ones go after the cars.
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (!b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
@@ -888,6 +911,8 @@ const play = (() => {
         const b = balls[i], s = 8 * b.size;
         if (inView(b, cam, BIRD_MARGIN)) gl.quad(b.x, b.y, 2, s, s, BALL.u0, BALL.v0, BALL.u1, BALL.v1, b.angle);
       }
+      city.doors.under(gl);
+      city.purse.ground(gl, hour >= 18 || hour < 6 ? 1.5 : 1);
       const LAMP_BAR = 1.7; // the bars are lamps: brighter than what the hour's light leaves them
       // An arrow and its mirror image, side by side; left: where along the mark's own x the driver's left is.
       const turns = (m, z, w, h, u, left) => {
@@ -918,15 +943,18 @@ const play = (() => {
       farToNear(queue, order, pets.list, pets.count);
       for (let i = 0; i < queue.length; i++) { // far to near: the later one covers
         const p = queue[i];
-        if (p === kinoState || city.walled(p)) continue; // Kino is in the sprite batch; indoors, a front would not hide them
+        const through = p === kinoState || p.kind ? null : city.doors.cross(p); // going through a door: seen there, whatever walled says
+        if (p === kinoState || !through && city.walled(p)) continue; // Kino is in the sprite batch; indoors, a front would not hide them
         if (p.kind) { drawPet(p, size, feet); continue; } // a dog or a cat: in the same batch, flat, so it casts no shadow of the sun's
         const flown = p.pose === POSE.HURT ? Math.max(0, p.jab) : 0; // a kick's push: their shadow goes with them
+        if (through) { drawThrough(p, through, size, shadowW, shadowH, contact); continue; }
         if (p.sink === 0 && contact > 0.02) gl.shadow(p.x + DX[p.dir] * flown, p.y + DY[p.dir] * flown + feet, shadowW, shadowH, contact);
         // A fighter, or who lies there, nearer the camera than Kino covers him: after him, and so is whoever near him is nearer still than that fighter.
         const under = late.length ? late[late.length - 1] : kinoState; // over whoever was put off last too, though Kino is out of their reach
         if (!hidden && afloat === 1 && (late.length > 0 || p.pose !== POSE.NONE || p === city.fight.foe) && p.y > kinoState.y && Math.abs(p.x - under.x) < size && p.y - under.y < size) late.push(p);
         else drawPerson(p, size);
       }
+      city.doors.over(gl);
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
         if (inView(b, cam, BIRD_MARGIN)) gl.shadow(b.x, b.y + bird * 0.3, bird * 0.5 * k, bird * 0.22 * k);
@@ -975,7 +1003,8 @@ const play = (() => {
       // What he stands behind is drawn again over him, the crowns of trees see-through. Also while he blinks.
       const fountain = [0, 2, 1, 2][(city.clock / 180 | 0) % 4]; // low, full, tall, full
       if (afloat === 1 && !city.ride.aboard && !city.ride.away && !city.indoors && !city.driving.on) city.canopy.draw(gl, x, y, size, fountain);
-      city.night.draw(gl, hour, camX, camY, cam.w, cam.h, city.lit, vis, signals, clock);
+      city.night.draw(gl, hour, camX, camY, cam.w, cam.h, city.lit, vis, signals, clock, city.doors.spills);
+      city.stalls.draw(gl);
       gl.phase(fountain);
       gl.draw();
       meter.drawEnd();
@@ -983,7 +1012,7 @@ const play = (() => {
       const key = meterKey(health.value, health.max, health.blink), stars = starsKey(city.police.heat, city.police.state, city.clock);
       const foe = city.fight.bar;
       const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing;
-      const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "rob", "wheel", "getout"].indexOf(buttonNow()) : 0;
+      const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
       city.address.place(ctx, cam, view.viewW, view.viewH, x, y, size);
       if (city.pill.dirty || city.address.dirty) uiDirty = true;
@@ -1029,6 +1058,8 @@ const play = (() => {
     idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); else start(); },
   };
 
+  // Is it at this stall that their stage of the day has them sell?
+  function serves(p, { seller }) { const at = city.presence.lives.get(p.id)?.s?.place; return at?.x === seller.x && at.y === seller.y; }
   // The mission: does it need them now, does it show, and what storyHud is to show: the mark follows whom it needs once they are about.
   function isNeeded(id) { const to = story.target; return !!to?.person && to.id === id; }
   function storyOn() { return canAct() && !talking.on && !city.ride.busy && !city.movies.busy && !city.shopping.busy; }
@@ -1201,9 +1232,21 @@ const play = (() => {
     }
     gl.foot?.();
   }
+  // Somebody going through a door (doors.mjs cross): past the wall's line they stand on it, a little smaller, and low in depth, so
+  // that the leaves and the front at the sides hide them.
+  function drawThrough(p, to, size, shadowW, shadowH, contact) {
+    const { x, y, z } = p, large = size * to.scale;
+    p.x = to.x; p.y = to.y;
+    if (to.behind) p.z = 9.5;
+    if (contact > 0.02) gl.shadow(p.x, p.y + large * 0.44, shadowW, shadowH, contact);
+    gl.stand?.(to.line + 2, to.room); // the shade of the pavement before the door; by night, the room's light
+    drawPerson(p, large);
+    gl.stand?.();
+    p.x = x; p.y = y; p.z = z;
+  }
   // His walking or running cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell.
   function drawKino(x, y, size) {
-    const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : city.purse.bending ? POSE.GUARD : fight.pose, dir = state.dir;
+    const { fight } = city, pose = health.phase === "off" ? POSE.DOWN : fight.pose, dir = state.dir;
     const shade = flashLeft > 0 ? 2.5 : health.blink && fight.foe ? 1.7 : 1;
     const jab = fight.jab; // only his drawing: what hides him is asked where he stands
     // In a fight he neither breathes nor sways, between blows either.

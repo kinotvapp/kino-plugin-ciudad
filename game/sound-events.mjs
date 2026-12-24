@@ -79,7 +79,7 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
         if (decel < BRAKE_CALM) braking[i] = 0;
         else if (decel >= BRAKE_HARD && prevSpeed[i] >= BRAKE_MIN_SPEED && !braking[i] && dist <= BRAKE_NEAR * tile && brakeCool <= 0) {
           braking[i] = 1; brakeCool = BRAKE_GAP_MS;
-          emit("brake", clamp(dx / span, -1, 1), clamp(dx / span, -1, 1), 1 - 0.5 * dist / (BRAKE_NEAR * tile), 1, 1);
+          emit("brake", clamp(dx / span, -1, 1), clamp(dx / span, -1, 1), 0.5 - 0.25 * dist / (BRAKE_NEAR * tile), 1, 1);
         }
       }
       prevSpeed[i] = v; wasPlaced[i] = 1;
@@ -87,7 +87,7 @@ export function createSoundEvents({ tile = 32, pool = 16 } = {}) {
     // footsteps: a foot lands on walk frames 1 and 5; running is faster and quieter. By half of the cycle, so a slow
     // frame that jumps over one still sounds.
     const stride = walk.moving ? Math.ceil(walk.frame / 4) : 0;
-    if (stride && stride !== prevStride) emit(stepN++ % 2 === 0 ? "step-1" : "step-2", 0, 0, walk.running ? 0.35 : 0.5, walk.running ? 1.2 : 1, walk.running ? 1.2 : 1);
+    if (stride && stride !== prevStride) emit(stepN++ % 2 === 0 ? "step-1" : "step-2", 0, 0, walk.running ? 0.18 : 0.25, walk.running ? 1.2 : 1, walk.running ? 1.2 : 1);
     prevStride = stride;
     // ambience follows how many cars are near, eased over about a second
     const target = AMB_MIN + (1 - AMB_MIN) * Math.min(1, near / AMB_FULL);

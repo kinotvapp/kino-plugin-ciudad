@@ -8,7 +8,7 @@ import { createSiren } from "./siren.mjs";
 export const SR = 22050; // the files are 22.05 kHz mono: decoding at that rate keeps everything ~2.5 MB in memory
 const FILES = ["passby-car", "passby-bus", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience"];
 /** The sounds made in code and their lengths in seconds. */
-export const MADE = { faint: 0.9, fall: 0.4, wake: 0.4, hurt: 0.25, blip: 0.12, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24, crash: 0.4 };
+export const MADE = { faint: 0.9, fall: 0.4, wake: 0.4, hurt: 0.25, blip: 0.12, cash: 0.35, swing: 0.12, punch: 0.14, kick: 0.2, bump: 0.12, splash: 0.5, flap: 0.35, bark: 0.24, crash: 0.4 };
 const FLAT = { pan0: 0, pan1: 0, gain: 1, rate0: 1, rate1: 1 };
 const AMB_FADE = 0.8, DUCK = 0.3, HUSH = 0.06; // s; master gain while another app ducks us; s
 // The ambience loop's real length (manifest.json contentDuration; a test keeps them equal). A decoder that keeps the MP3
@@ -257,6 +257,15 @@ function madeSound(ac, name, secs) {
       lp += (x - lp) * 0.35;
       lo += (lp - lo) * 0.08;
       v = 0.6 * (lp - lo) * Math.sin(Math.PI * Math.min(1, u / 0.7)) ** 2 * (u < 0.7 ? 1 : 0) * (1 - 0.4 * p);
+    } else if (name === "cash") { // money picked up: two coin pings a fifth apart, out of tune partials, over a soft rustle of paper
+      const x = noise();
+      lp += (x - lp) * 0.5;
+      v = 0.12 * (x - lp) * Math.sin(Math.PI * Math.min(1, ts / 0.16)) ** 2;
+      for (const [at, hz] of [[0.015, 1760], [0.095, 2637]]) if (ts >= at) {
+        const u = ts - at;
+        for (const [k, amp, dies] of [[1, 0.2, 0.07], [2.76, 0.08, 0.035], [4.1, 0.04, 0.02]]) v += amp * Math.sin(2 * Math.PI * hz * k * u) * Math.exp(-u / dies) * Math.min(1, u / 0.002);
+      }
+      v *= Math.min(1, ts / 0.002) * Math.min(1, (secs - ts) / 0.04);
     } else { // blip: two quick rising notes for a full meter
       ph += 2 * Math.PI * (p < 0.5 ? 880 : 1320) / SR;
       v = 0.4 * Math.sin(ph) * Math.min(1, ts / 0.005) * Math.min(1, (secs - ts) / 0.02);

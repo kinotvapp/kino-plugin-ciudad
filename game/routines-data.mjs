@@ -104,6 +104,14 @@ export const NEAR = {
   watch: ["[Está/Estoy] viendo pasar la gente frente a la casa", "[Watching/I'm watching] people go by outside the house"],
   dog: ["[Salió/Salí] a sacar %d", "[Out/I'm out] walking %d"],
 };
+// Of those, what one does in the patio instead, whoever has one.
+export const YARD = {
+  door: ["[Está/Estoy] en el patio de la casa, tomando el fresco", "[Getting/I'm getting] some air in the patio"],
+  sun: ["[Está/Estoy] llevando sol en el patio", "[Sitting/I'm sitting] in the sun in the patio"],
+  plants: ["[Está/Estoy] regando las matas del patio", "[Watering/I'm watering] the plants in the patio"],
+  read: ["[Está/Estoy] leyendo el periódico en el patio", "[Reading/I'm reading] the paper in the patio"],
+  radio: ["[Está/Estoy] oyendo radio en el patio", "[Listening/I'm listening] to the radio in the patio"],
+};
 export const INDOORS = [
   ["descansando", "resting"], ["haciendo oficio", "doing housework"], ["viendo televisión", "watching television"], ["oyendo música", "listening to music"], ["hablando por teléfono", "on the phone"],
 ];

@@ -37,7 +37,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
 
   function can(who, forScript = false) {
     const c = city(), q = !talk && (forScript || make) && c?.people.find(who);
-    return !!q && calm(c) && talkable(q, c, forScript) && (!c.citizens.held(q) || (forScript && q.by === "story")) && !c.citizens.inStreet(q) && apart(q) <= (who === called ? APART : NEAR);
+    return !!q && calm(c) && talkable(q, c, forScript) && (!c.citizens.held(q) || (forScript && q.by === "story") || q.by === "yard") && !c.citizens.inStreet(q) && apart(q) <= (who === called ? APART : NEAR);
   }
 
   // He tapped them: whoever is within reach stops at the next cell and looks at him for a while, which is time to press the button.
@@ -167,7 +167,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       const c = city();
       p = c.people.find(who); id = who;
       scripted = script !== null; story = c.citizens.held(p) && p.by === "story";
-      const person = c.people.who(who), seen = script ? null : beside(p, person, c), at = script ? null : c.presence.time(who); // the clock stands while they talk, and so does their day
+      const person = c.people.who(who), seen = script ? null : beside(p, person, c), at = script ? null : c.yards?.time(who) ?? c.presence.time(who); // the clock stands while they talk, and so does their day
       c.citizens.hold(p, "talk");
       name = `${person.first} ${person.last.split(" ")[0]}`;
       talk = script ?? make({ who: person, lang, memory, now: () => clock.ms,

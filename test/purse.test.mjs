@@ -1,27 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { POSE } from "../game/citizens.mjs";
+import { KIND, POSE } from "../game/citizens.mjs";
 import { createPurse } from "../game/purse.mjs";
 
-const out = (id, x) => ({ id, x, y: 0, pose: POSE.DOWN, energy: 0, sink: 0, out: 1000 });
-function setup(list) {
-  const clock = { ms: 1000 }, taken = [], robbed = new Set(), fight = { foe: null, busy: false }, kino = { x: 0, y: 0 };
+const out = (id, x, y = 0) => ({ id, x, y, pose: POSE.DOWN, energy: 0, sink: 0, out: 1000 });
+function setup(list, { kindAt = () => KIND.WALK, untouchable } = {}) {
+  const clock = { ms: 1000 }, taken = [], robbed = new Set(), kino = { x: 500, y: 0 }, his = new Set(list.map((p) => p.id));
   const wallet = { balance: 20000, last: null };
   const people = {
     money: { read: true, wallet, has: (who) => (robbed.has(who.id) ? 0 : 14500) },
     who: (id) => ({ id }),
-    rob(p) {
+    felledByKino: (id) => his.has(id),
+    rob(p, mine) {
       if (robbed.has(p.id)) return 0;
-      robbed.add(p.id); taken.push(p.id);
+      robbed.add(p.id); taken.push([p.id, mine]);
       wallet.balance += 14500; wallet.last = { n: 14500, at: clock.ms };
       return 14500;
     },
   };
-  const citizens = { get count() { return list.length; }, at: (i) => list[i] };
-  const purse = createPurse({ people, citizens, fight, kino, clock });
-  purse.update(false); // they go down now
-  clock.ms += 700;
-  return { purse, clock, taken, robbed, fight, wallet, money: people.money };
+  const citizens = { get count() { return list.length; }, at: (i) => list[i], kindAt };
+  const purse = createPurse({ people, citizens, kino, clock, untouchable });
+  const run = (ms, able = true) => { let got = 0; for (let t = 0; t < ms; t += 50) { clock.ms += 50; got += purse.update(able); } return got; };
+  // Every quad of the bills as [x, y].
+  const bills = () => { const q = []; purse.ground({ quad: (x, y, z, w) => w === 17 && q.push([x, y]) }); return q; };
+  return { purse, clock, taken, robbed, wallet, kino, his, people, run, bills };
 }
 // What is painted: every text.
 function painted(purse) {
@@ -29,59 +31,89 @@ function painted(purse) {
   purse.draw(ctx);
   return texts;
 }
+const near = (s, x, y = 0) => { s.kino.x = x; s.kino.y = y; };
 
-test("the hand shows only beside somebody unconscious: in reach, not merely down, not under water", () => {
-  const p = out(1, 30), { purse } = setup([p]);
-  assert.ok(purse.hand);
-  for (const [key, value] of [["x", 31], ["energy", 5], ["pose", POSE.GUARD], ["sink", 0.5], ["out", 0]]) {
-    const was = p[key];
-    p[key] = value;
-    assert.ok(!purse.hand, `${key} ${value}`);
-    assert.equal(purse.press(), false, "the button hits");
-    p[key] = was;
+test("the bills come out beside who lies unconscious, 16 to 20 units off, once they lie still", () => {
+  const p = out(1, 0), s = setup([p]);
+  s.run(200);
+  assert.equal(s.purse.count, 0, "still falling");
+  for (let i = 0; i < 10; i++) { p.x += 3; s.run(50); }
+  assert.equal(s.purse.count, 0, "still sliding");
+  s.run(800);
+  const [[x, y]] = s.bills(), d = Math.hypot(x - p.x, y - p.y);
+  assert.ok(d >= 16 && d <= 20, `${d}`);
+});
+
+test("never in a wall or water; in the roadway only when there is pavement on no side", () => {
+  const rest = (kindAt) => { const s = setup([out(1, 0)], { kindAt }); s.run(1000); return s.bills()[0]; };
+  assert.ok(rest((x, y) => (y > 2 ? KIND.SOLID : KIND.WALK))[1] <= 0, "a wall below");
+  assert.ok(rest((x, y) => (y > -6 ? KIND.ROAD : KIND.WALK))[1] < -10, "the pavement is above");
+  assert.ok(rest((x) => (x > -6 ? KIND.WATER : KIND.WALK))[0] < -10, "the water");
+  assert.ok(rest(() => KIND.ROAD)[1] > 10, "all road: below them");
+});
+
+test("taken by itself near the bills or near the person, not before 0.9 s on the ground, never twice", () => {
+  for (const at of [(x, y) => [x, y + 25], (x, y) => [x, y - 18 - 25]]) { // beyond the bills; beyond the person
+    const s = setup([out(1, 0)]);
+    s.run(800); // on the ground for 0.4 s, the hop over
+    const [[x, y]] = s.bills();
+    near(s, ...at(x, y));
+    assert.equal(s.run(450), 0, "before it was seen");
+    assert.equal(s.run(100), 14500);
+    assert.deepEqual(s.taken, [[1, true]]);
+    s.run(1000);
+    assert.equal(s.purse.count, 0);
+    assert.deepEqual(s.taken, [[1, true]]);
   }
+  const far = setup([out(1, 0)]);
+  far.run(800);
+  near(far, 0, 18 + 27);
+  assert.equal(far.run(2000), 0);
 });
 
-test("never in the middle of a fight: with a foe standing or a blow under way the button hits", () => {
-  const { purse, fight, taken } = setup([out(1, 10)]);
-  fight.foe = { pose: POSE.GUARD };
-  assert.ok(!purse.hand && !purse.press());
-  fight.foe = null; fight.busy = true;
-  assert.ok(!purse.hand && !purse.press());
-  fight.busy = false; fight.foe = { pose: POSE.DOWN };
-  assert.ok(purse.press());
-  assert.deepEqual(taken, [1]);
+test("not while driving or knocked out himself", () => {
+  const s = setup([out(1, 0)]);
+  near(s, 0);
+  assert.equal(s.run(3000, false), 0);
+  assert.equal(s.run(50), 14500);
 });
 
-test("one press takes it and Kino bends for 0.4 s; beside the robbed or the penniless the button stays the fist", () => {
-  const { purse, clock, taken, robbed } = setup([out(1, 5), out(2, 20)]);
-  robbed.add(1);
-  assert.ok(purse.press());
-  assert.deepEqual(taken, [2], "the nearest has nothing");
-  clock.ms += 399;
-  assert.ok(purse.bending && purse.press(), "a press while bending does nothing");
-  clock.ms += 1;
-  assert.ok(!purse.bending && !purse.hand);
-  assert.equal(purse.press(), false, "the button hits");
-  assert.deepEqual(taken, [2]);
-  assert.ok(!painted(purse).includes("0"));
+test("officers, the penniless and the unread money drop nothing", () => {
+  const officer = setup([out(1, 0)], { untouchable: () => true });
+  officer.run(2000);
+  assert.equal(officer.purse.count, 0);
+  const poor = setup([out(1, 0)]);
+  poor.robbed.add(1);
+  poor.run(2000);
+  assert.equal(poor.purse.count, 0);
+  const unread = setup([out(1, 0)]);
+  unread.people.money.read = false;
+  near(unread, 0);
+  assert.equal(unread.run(2000), 0);
+  assert.equal(unread.purse.balance, "…");
+  unread.people.money.read = true;
+  assert.equal(unread.run(2000), 14500);
 });
 
-test("the hand comes 0.7 s after they have gone down, once the finger has been lifted", () => {
-  const p = out(1, 10), { purse, clock } = setup([p]);
-  const downAgain = () => { p.pose = POSE.GUARD; purse.update(true); p.pose = POSE.DOWN; purse.update(true); };
-  downAgain();
-  clock.ms += 5000;
-  purse.update(true);
-  assert.ok(!purse.hand && !purse.press(), "the finger never left");
-  purse.update(false);
-  assert.ok(purse.hand);
-  downAgain();
-  purse.update(false);
-  clock.ms += 699;
-  assert.ok(!purse.hand && !purse.press(), "a mash right after the knock-out");
-  clock.ms += 1;
-  assert.ok(purse.hand && purse.press());
+test("whom somebody else left down is found money, not a robbery", () => {
+  const s = setup([out(1, 0)]);
+  s.his.clear();
+  near(s, 0);
+  assert.equal(s.run(2000), 14500);
+  assert.deepEqual(s.taken, [[1, false]]);
+});
+
+test("who gets up, is carried off or leaves the streets keeps theirs", () => {
+  for (const change of [(p) => { p.pose = POSE.HURT; }, (p) => { p.out = 0; }, (p, list) => { list.length = 0; }]) {
+    const p = out(1, 0), list = [p], s = setup(list);
+    s.run(1000);
+    assert.equal(s.purse.count, 1);
+    change(p, list);
+    near(s, 0);
+    assert.equal(s.run(1000), 0);
+    assert.equal(s.purse.count, 0);
+    assert.deepEqual([s.taken, s.bills()], [[], []]);
+  }
 });
 
 test("Kino's pesos, with what came in or went out floating for a second", () => {
@@ -97,34 +129,13 @@ test("Kino's pesos, with what came in or went out floating for a second", () => 
   assert.deepEqual([painted(purse), purse.moving], [["$ 20.000"], false]);
 });
 
-test("until the money is read: no hand, and no balance", () => {
-  const { purse, money, taken } = setup([out(1, 10)]);
-  money.read = false;
-  assert.ok(!purse.hand && !purse.press());
-  assert.deepEqual([painted(purse), purse.balance, taken], [["…"], "…", []]);
-  money.read = true;
-  assert.ok(purse.hand);
-  assert.equal(purse.balance, "$ 20.000");
-});
-
 test("with the sheet, the coin and the bundle of an amount that floats are its cells 3 and 2", () => {
-  const p = out(1, 20), { purse } = setup([p]), drawn = [];
+  const { purse, clock, wallet } = setup([]), drawn = [];
   const ctx = new Proxy({ drawImage: (...a) => drawn.push(a.slice(0, 3)) }, { get: (o, k) => (k in o ? o[k] : () => ({})), set: () => true });
   purse.draw(ctx, "rob");
   assert.deepEqual(drawn, [["rob", 576, 0]]);
-  purse.press();
+  wallet.last = { n: 14500, at: clock.ms };
   drawn.length = 0;
   purse.draw(ctx, "rob");
   assert.deepEqual(drawn, [["rob", 576, 0], ["rob", 384, 0]]);
-});
-
-
-test("an officer is not to be robbed, though he lies there", () => {
-  const list = [out(1, 20), out(2, 30)], clock = { ms: 1000 };
-  const people = { money: { read: true, wallet: { balance: 0, last: null }, has: () => 100 }, who: (id) => ({ id }), rob: () => 100 };
-  const purse = createPurse({ people, citizens: { get count() { return list.length; }, at: (i) => list[i] }, fight: { foe: null, busy: false }, kino: { x: 0, y: 0 }, clock, untouchable: (id) => id === 1 });
-  purse.update(false); clock.ms += 700;
-  assert.ok(purse.hand, "the neighbour");
-  list.pop();
-  assert.ok(!purse.hand);
 });

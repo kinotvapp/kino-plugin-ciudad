@@ -1,4 +1,4 @@
-// Kino's fights (no DOM, no GL): walking into people, his punches and kicks, one opponent at a time who hits back, the angry who
+// Kino's fights (no DOM, no GL): walking into people, or running, who then fall, his punches and kicks, one opponent at a time who hits back, the angry who
 // come for him, and people run over by the traffic or pushed into the water.
 // People belong to citizens.mjs: here they are held, posed, pushed and let go. Times in ms, distances in units.
 import { DOORWAY, POSE, hash, random, stand, walked } from "./citizens.mjs";
@@ -10,6 +10,7 @@ const { NONE, GUARD, PUNCH, HURT, DOWN, KICK } = POSE;
 const REACH = 34, REMEMBER_MS = 200, ROW_MS = 700; // his blows and theirs; the third of his in a row is a kick
 const ACTS = { [PUNCH]: { type: "punch", ms: 220, lands: 80, damage: 14, back: 4, jab: 2 * BODY }, [KICK]: { type: "kick", ms: 320, lands: 140, damage: 26, back: 16, jab: 2 * BODY }, [HURT]: { ms: 250 } };
 const BUMP = 14, STARE_MS = 2000, STARE_STREET_MS = 600, CALM_MS = 3000; // in the street cars come; calm: not bumped again
+const FELL_MS = 900, SIT_MS = 500, UP_MS = 900, SHOVED = 90, SHOVED_BY = 11; // whom he runs into: on the ground, sitting up, looking at him; u/s at first, and how far that takes them
 // Hurt and their own blow are over before his next one lands (220 ms after the last), so whoever mashes meets a guard.
 const HURT_MS = 200, FLEE_MS = 4000, FLEE_DOWN_MS = 2500;
 const CHASE = 70, CHASE_AWAY = 55; // on guard; away: slower than he walks
@@ -108,8 +109,8 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   // same object: people are recycled.
   function stateOf(p) {
     let s = states.get(p);
-    if (!s) states.set(p, s = { id: -1, keen: 0, struck: 0, hold: 0, calm: 0, safe: 0, slide: 0, flown: 0, vx: 0, vy: 0, car: null });
-    if (s.id !== p.id || (s.hold > 0 && !citizens.held(p))) { s.id = p.id; s.keen = s.struck = s.hold = s.calm = s.safe = s.slide = 0; s.car = null; }
+    if (!s) states.set(p, s = { id: -1, keen: 0, struck: 0, hold: 0, calm: 0, safe: 0, slide: 0, flown: 0, vx: 0, vy: 0, car: null, fell: false });
+    if (s.id !== p.id || (s.hold > 0 && !citizens.held(p))) { s.id = p.id; s.keen = s.struck = s.hold = s.calm = s.safe = s.slide = 0; s.car = null; s.fell = false; }
     return s;
   }
 
@@ -117,7 +118,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     citizens.hold(p);
     p.pose = as; p.dir = facing(p);
     const s = stateOf(p);
-    s.hold = ms; s.flown = 0;
+    s.hold = ms; s.flown = 0; s.fell = false;
   }
 
   function hurt(p, damage, as, ms) {
@@ -166,6 +167,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     if (s.hold <= 0) return;
     if (p.pose === NONE) p.dir = facing(p);
     if ((s.hold -= dt) > 0) return;
+    if (s.fell && p.pose !== NONE) { s.hold = p.pose === DOWN ? SIT_MS : UP_MS; p.pose = p.pose === DOWN ? HURT : NONE; return; } // they sit up, then stand
     if (p.pose === DOWN) s.safe = SAFE_MS;
     if (p.pose === NONE) letGo(p);
     else if (p === foe && !spent(p)) p.pose = GUARD;
@@ -389,7 +391,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   // Ahead of him, not just bumped or hurt, and in nobody else's hands.
   function inHisWay(p, { vx, vy }) {
     const s = stateOf(p);
-    return (p.x - kx) * vx + (p.y - ky) * vy > 0 && s.hold <= 0 && s.calm <= 0 && !p.by;
+    return p !== foe && (p.x - kx) * vx + (p.y - ky) * vy > 0 && s.hold <= 0 && s.calm <= 0 && !p.by;
   }
 
   // shortcut: looks at the two nearest only; look at everybody if crowds ever get that tight.
@@ -397,9 +399,20 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     let p = citizens.nearest(kx, ky, BUMP);
     if (p && !inHisWay(p, kino)) p = citizens.nearest(kx, ky, BUMP, p);
     if (!p || !inHisWay(p, kino)) return;
+    if (kino.running) return untouchable(p.id) ? undefined : knockOver(p, kino); // an officer keeps their feet: he would get rid of them so
     hold(p, NONE, citizens.inStreet(p) ? STARE_STREET_MS : STARE_MS);
     const d = Math.hypot(kx - p.x, ky - p.y) || 1;
     emit("bump", p.x, p.y, (kx - p.x) / d, (ky - p.y) / d);
+    tell("bumped", p);
+  }
+
+  // He runs into them: they fall the way he goes, sit up, stand and look at him. It hurts nobody and is no blow.
+  function knockOver(p, { vx, vy }) {
+    const v = Math.hypot(vx, vy), ux = vx / v, uy = vy / v, s = stateOf(p);
+    hold(p, DOWN, FELL_MS);
+    s.fell = true; s.safe = FELL_MS + SIT_MS + SAFE_MS;
+    if (citizens.standable(p.x + ux * SHOVED_BY, p.y + uy * SHOVED_BY, citizens.inStreet(p))) { s.vx = ux * SHOVED; s.vy = uy * SHOVED; s.slide = SLIDE_MS; } // never into the water, nor off the pavement
+    emit("fell", p.x, p.y, ux, uy);
     tell("bumped", p);
   }
 
@@ -417,7 +430,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     if (p.pose === PUNCH) return p === foe ? JAB * thrust(strikeMs, STRIKE_LANDS, STRIKE_MS) : 0;
     if (p.pose === KICK) return p === foe ? theirKickJab(strikeMs, p.dir) : 0;
     const s = p.pose === HURT && citizens.held(p) ? states.get(p) : null;
-    if (!s || s.hold <= 0) return 0;
+    if (!s || s.hold <= 0 || s.fell) return 0;
     const ms = HURT_MS - s.hold;
     return s.flown * Math.max(0, 1 - ms / FLY_MS) - RECOIL * recoil(ms, HURT_MS);
   }
@@ -480,7 +493,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       if (wanted > 0) { if (act === NONE) start(kino); else wanted -= dt; }
       if (closing >= 0) closeIn(dt, kino);
       if (chaser) chase();
-      if (!standing && !kino.running && !foe && act === NONE) bump(kino);
+      if (!standing && act === NONE && (kino.running ? !wheel?.on : !foe)) bump(kino);
       const near = foe !== null && (foe.x - kx) ** 2 + (foe.y - ky) ** 2 <= ON_GUARD * ON_GUARD;
       pose = closing >= 0 ? GUARD : act !== NONE ? act : near && standing ? GUARD : NONE;
       dir = act !== NONE ? actDir : pose === GUARD ? dirIndex(foe.x - kx, foe.y - ky) : dir;
