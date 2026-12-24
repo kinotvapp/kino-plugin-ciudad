@@ -101,7 +101,7 @@ test("on the real map: the doors by kind", async () => {
   const barrio = houseScene(shown.filter((o) => o.type !== "sign"), atlas, PROPS, { tile, floorH, wooden: (o) => woodenDoor(o, { tile, groundId, floorsAt }) });
   const buildingAt = (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: floorsAt(c, r), wall: atlas.wall[p.style], ...barrio.houseAt(c, r) }; };
   const wallAt = facadeWalls({ cols: map.cols, rows: map.rows, tile, groundId, floorsAt, buildingAt, objects: shown, atlas });
-  const doors = listDoors({ objects: shown, atlas, tile, floorH, nameAt: wallAt.nameAt, wallAt, plain: (c, r) => buildingAt(c, r)?.wall ?? atlas.wall[0], floorsAt, lift: (c, r, z) => z });
+  const doors = listDoors({ objects: shown, atlas, tile, floorH, nameAt: wallAt.nameAt, wallAt, plain: (c, r) => buildingAt(c, r)?.wall, floorsAt, lift: (c, r, z) => z });
   const kinds = {};
   for (const d of doors) kinds[d.kind] = (kinds[d.kind] ?? 0) + 1;
   if (process.env.DOORS) console.log(kinds, doors.map((d) => `${d.kind} ${d.c},${d.r}`).join("\n"));

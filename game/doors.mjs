@@ -24,7 +24,7 @@ const ease = (t) => t * t * (3 - 2 * t), clamp = (v) => Math.min(1, Math.max(0, 
 export const isNight = (hour) => hour >= 17.75 || hour < 6;
 
 /** The doors, from the map's objects as drawn: those of type "door" or "entrance" that face south, the front doors of the houses
- *  that do, and the houses' open doorways (their leaf). nameAt, wallAt: facadeWalls's; plain(c, r): the uv of that building's plain wall; lift(c, r, z): how far up the screen a point z
+ *  that do, and the houses' open doorways (their leaf). nameAt, wallAt: facadeWalls's; plain(c, r): the uv of that building's plain wall, if there is one there; lift(c, r, z): how far up the screen a point z
  *  high of that cell's front is drawn. Each: { kind, c, r, cx, y (the wall's line), x0, x1 (its opening), z, s (its top), hinged,
  *  always (its leaf is drawn shut too), leaves: [{ x0, x1, u0, v0, u1, v1, to }], walls: the pieces of front at its sides }. */
 export function listDoors({ objects, atlas, tile, floorH, nameAt, wallAt, plain, floorsAt, lift }) {
@@ -37,8 +37,8 @@ export function listDoors({ objects, atlas, tile, floorH, nameAt, wallAt, plain,
   const walls = (x0, x1, r, z, y) => {
     const list = [];
     for (let [a, end] of [[x0 - 9, x0], [x1, x1 + 9]]) while (a < end) {
-      const c = Math.floor(a / tile), b = Math.min(end, (c + 1) * tile), uv = wallOf(c, r);
-      list.push({ y, x0: a, x1: b, u0: uAt(uv, c, a), u1: uAt(uv, c, b), v0: uv.v1 - (uv.v1 - uv.v0) * z / floorH, v1: uv.v1 });
+      const c = Math.floor(a / tile), b = Math.min(end, (c + 1) * tile), uv = wallOf(c, r); // none: past the building's end
+      if (uv) list.push({ y, x0: a, x1: b, u0: uAt(uv, c, a), u1: uAt(uv, c, b), v0: uv.v1 - (uv.v1 - uv.v0) * z / floorH, v1: uv.v1 });
       a = b;
     }
     return list;
@@ -108,7 +108,7 @@ export function createDoors(list, { inside, held = null }) {
     return d && (p.leaving ? p.ty < d.y : p.ty > d.y && p.ty > p.y) ? d : null;
   };
   const active = new Set(), shown = [], shut = [], spills = Object.assign([...Array(SPILLS)].map(() => ({ x: 0, y: 0, k: 0, d: 0 })), { n: 0 });
-  const crossing = { x: 0, y: 0, scale: 1, behind: false };
+  const crossing = { x: 0, y: 0, scale: 1, behind: false, line: 0, room: 0 };
   let night = false;
   const open = (d) => held ?? ease(d.t);
 
@@ -132,13 +132,16 @@ export function createDoors(list, { inside, held = null }) {
     }
   }
 
-  /** Where and how large whoever is going through a door is drawn, or null. behind: past the wall's line, so held at it. */
+  /** Where and how large whoever is going through a door is drawn, or null. behind: past the wall's line, so held at it. line: the wall's. room: how much of the
+   *  room's light is on them, by night. */
   function cross(p) {
     const d = doorOf(p);
     if (!d) return null;
     const feet = p.y + FEET, deep = clamp((d.y - feet) / DEEP);
     crossing.scale = 1 - 0.12 * deep;
     crossing.behind = feet < d.y;
+    crossing.line = d.y;
+    crossing.room = night ? clamp((d.y + 16 - feet) / 16) : 0;
     crossing.x = p.x + (d.cx - 1.5 - p.x) * clamp((d.y + 16 - feet) / 16); // into line with the door
     crossing.y = crossing.behind ? d.y - FEET * crossing.scale - 0.8 : p.y; // 0.8: their soles end a little under their feet
     return crossing;
@@ -199,7 +202,7 @@ export function createDoors(list, { inside, held = null }) {
     }
     for (let i = 0; i < shut.length; i++) leaves(gl, shut[i]);
   }
-  /** After the people: what hides who is past a wall's line, and the shade over them in the doorway. */
+  /** After the people: what hides who is past a wall's line, and the room's tint over them: a little darker by day, warm by night. */
   function over(gl) {
     for (let i = 0; i < shown.length; i++) {
       const d = shown[i];
@@ -212,7 +215,7 @@ export function createDoors(list, { inside, held = null }) {
         const l = d.leaves[j], wide = d.hinged ? (l.x1 - l.x0) * Math.cos(open(d) * SWING) : Math.max(EDGE, (1 - open(d)) * (l.x1 - l.x0));
         if (l.to < 0) x0 = Math.max(x0, l.x0 + wide); else x1 = Math.min(x1, l.x1 - wide);
       }
-      if (x1 - x0 > 0.5) gl.ghost(x0, d.y - d.s, x1, d.y, d.z + 1.8, 1.8, inside.u0, inside.v0, inside.u0 + half(), inside.v0 + (inside.v1 - inside.v0) / 3, 0.2 + 0.3 * d.deep, d.y);
+      if (x1 - x0 > 0.5) gl.ghost(x0, d.y - d.s, x1, d.y, d.z + 1.8, 1.8, room(), inside.v0 + (inside.v1 - inside.v0) * 0.25, room() + half(), inside.v0 + (inside.v1 - inside.v0) * 0.6, 0.1 + 0.2 * d.deep, d.y); // a plain band of its wall
     }
   }
   return { list, update, cross, plan, under, over, spills };

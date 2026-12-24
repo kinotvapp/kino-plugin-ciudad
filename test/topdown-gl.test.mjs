@@ -1226,7 +1226,7 @@ test("the ground's texture: on unit 3, premultiplied, mipmapped; the city's chun
   assert.equal(gl.since(m, "generateMipmap").length, 1);
   assert.ok(gl.since(m, "texParameteri").some((c) => c.args[1] === gl.TEXTURE_MIN_FILTER && c.args[2] === gl.LINEAR_MIPMAP_LINEAR));
   const units = gl.named("uniform1i").map((c) => [c.args[0].name, c.args[1]]);
-  assert.deepEqual(units, [["uTex", 0], ["uNormals", 1], ["uGroundNormals", 2], ["uGroundTex", 3], ["uSoft", 5], ["uLamps", 6], ["uRipple", 7], ["uTex", 0], ["uDye", 1], ["uColours", 2], ["uShine", 4], ["uSoft", 5], ["uLamps", 6]]);
+  assert.deepEqual(units, [["uTex", 0], ["uNormals", 1], ["uGroundNormals", 2], ["uGroundTex", 3], ["uSoft", 5], ["uLamps", 6], ["uRipple", 7], ["uTex", 0], ["uDye", 1], ["uColours", 2], ["uShine", 4], ["uSoft", 5], ["uLamps", 6], ["uNormals", 7]]);
   td.setCamera(...CENTRE, FOV);
   td.sprite(1024, 1024, 12, 32, 32, 0, 0);
   m = gl.mark();
