@@ -20,7 +20,7 @@ test("she is asked once, with numbered lists", async () => {
     await createPicker({ plugins, lang }).pick(Q());
     assert.equal(plugins.calls.length, 1);
     const [alias, call, arg] = plugins.calls[0];
-    assert.deepEqual([alias, call, arg.language], ["claudia", "askJson", language]);
+    assert.deepEqual([alias, call, arg.model, arg.language], ["claudia", "askJson", "Gemini 2.0", language]);
     assert.ok(arg.maxTokens <= 200);
     for (const line of ["1. uno", "4. cuatro", "1. Bien", "2. Regular", "2. Nada", '1: "¿Qué tal?"', '2: "¿Y eso?"', "Vende frutas", "Kino: frase-7", "frase-2"]) assert.ok(arg.prompt.includes(line), line);
     assert.ok(!arg.prompt.includes("frase-1"), "only the last 6 said");

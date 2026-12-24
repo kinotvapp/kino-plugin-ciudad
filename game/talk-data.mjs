@@ -1098,7 +1098,7 @@ export const TOPICS = {
   },
   hunger: {
     group: "now", tone: "down", about: ["del hambre que tenía", "being hungry"],
-    ask: [["¿Ya [comió/comiste]?", "Have you eaten?"], ["¿Qué es ese ruido?", "What's that noise?"]],
+    ask: [["¿Ya [comió/comiste]?", "Have you eaten?"], ["¿[Tiene/Tienes] hambre?", "Are you hungry?"]],
     lines: [["Mi barriga ya habla sola. Hace rato no como.", "My stomach is talking to itself. It's been a while since I ate."], ["Llevo horas sin comer. Si contesto corto, no es [con usted/contigo]: es el hambre.", "I haven't eaten for hours. If I'm short with you, it's not you: it's the hunger."], ["Con el hambre que tengo me como hasta el recibo de la luz.", "I'm so hungry I could eat the electricity bill."],
       ["Es el hambre, que ya tiene voz propia. Todavía no como.", "That's my hunger, it has its own voice by now. I haven't eaten yet."],
       ["Todavía no como. Lo que suena es la barriga, reclamando.", "I haven't eaten yet. That noise is my stomach, complaining."]],

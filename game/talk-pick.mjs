@@ -5,6 +5,7 @@
 //   answer: index into that ask's answers, or null    next: up to 3 indexes into questions, best first
 import { t } from "./kit/text.mjs";
 
+const MODEL = "Gemini 2.0"; // of hers, the one that went on best with a thread, and as quick as any (tried on the owner's phone, 2026-12-24)
 const BUSY = 2, REST = 5, SAID = 6, NEXT = 3;
 const schema = (asks) => JSON.stringify({ picks: asks.map(() => ({ answer: "number", next: ["number"] })) }); // all of them written out: shown one, she answers for one
 const WORDS = {
@@ -49,7 +50,7 @@ export function createPicker({ plugins = globalThis.kino?.plugins, lang = global
           ...asks.map((a, k) => `${W.says} ${k + 1}: "${a.says}"\n${W.answers}:\n${numbered(a.answers)}`),
         ].filter(Boolean).join("\n\n");
         // No timer: Kino cuts a call at 10 s, and nobody waits for this one.
-        const r = await plugins.call("claudia", "askJson", { system: W.system, prompt, schema: schema(asks), language, maxTokens: 200 });
+        const r = await plugins.call("claudia", "askJson", { model: MODEL, system: W.system, prompt, schema: schema(asks), language, maxTokens: 200 });
         return chosen(r?.json, asks, questions);
       } catch (e) { // without her installed or declared, not asked again
         rest = Math.max(rest, e?.code === "provider_missing" || e?.code === "not_declared" ? Infinity : REST);
