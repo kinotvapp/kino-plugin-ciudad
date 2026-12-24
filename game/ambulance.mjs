@@ -178,8 +178,8 @@ export function createAmbulance({ citizens, emergency, traffic = null, car, plac
   function call(kino) {
     const w = pick(kino), team = w && (run ? run.team : teamNow());
     if (!team) return;
-    // One that waits far off and unseen is not driven across the city: it is put away first, and called afresh.
-    if (!run && car.placed && !inside(view, car) && dist(car, w.p) > FAR_HOME) { if (emergency.state(car) !== "leaving") emergency.cancel(car); return; }
+    // One that waits unseen and not close by is not driven all the way, which takes too long: it is put away first, and called afresh from round the corner.
+    if (!run && car.placed && !inside(view, car) && dist(car, w.p) > REACH) { if (emergency.state(car) !== "leaving") emergency.cancel(car); return; }
     sent = false;
     if (!emergency.call(car, w.p.x, w.p.y, view)) { w.misses++; return; }
     if (!run) { run = { team, crew: ["driver", "medic"].map((role) => ({ role, id: team[role], p: null, path: null, to: null, idle: 0, lost: false })) }; keep(true); }

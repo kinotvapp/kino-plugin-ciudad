@@ -7,8 +7,8 @@
     },
     {
       "path": "game/ambulance.mjs",
-      "bytes": 23826,
-      "sha256": "ee68fdfe0544ae7656935f8132233bc565037fa93f7ca10ecc7ed1c01796e3fc"
+      "bytes": 23868,
+      "sha256": "0da4e50264e23b79759eddd6d03fcb30b3538033d8ef40fcf799e42840e4c68d"
     },
     {
       "path": "game/assets/city.tmj",
