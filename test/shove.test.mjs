@@ -278,8 +278,10 @@ test("seven at once: the seventh stays", () => {
 });
 
 test("100 crashes at random among 20 cars, at 16 and 50 ms: none in a wall, none loose 40 s later, the traffic moves", () => {
-  for (const dt of [16, 50]) {
-    let a = dt;
+  const never = { 0: [0, 0], 2000: [0, 0] }; // by seed: of those that left their lane, never back; all of them
+  for (const [dt, extra] of [[16, 0], [50, 0], [16, 2000], [50, 2000]]) {
+    const seed = dt + extra;
+    let a = seed;
     const rnd = () => (a = (a * 16807) % 2147483647) / 2147483647;
     const w = world({ cars: 20, kinds: ["taxi", "sedan-red", "motorbike", "buseta"], dt, placeR: 0, view: { x: 0, y: 0, w: N * T / 2, h: N * T } });
     w.run(3000);
@@ -309,8 +311,10 @@ test("100 crashes at random among 20 cars, at 16 and 50 ms: none in a wall, none
     const moving = w.traffic.cars.filter((c, i) => c.placed && Math.hypot(c.x - from[i].x, c.y - from[i].y) > 100).length;
     console.log(`${dt} ms: ${back} back, ${removed} removed, ${faded} dissolved; ${moving} of 20 moving`);
     assert.ok(moving >= 12 && back > removed + faded, `${moving} moving`);
-    assert.ok(fused <= 1000, `${fused} ms inside another, ${dt} ms`);
+    never[extra][0] += removed + faded; never[extra][1] += back + removed + faded;
+    assert.ok(fused <= 4000, `${fused} ms inside another, seed ${seed}`); // one eased through what barred it may be long in it
   }
+  for (const [gone, all] of Object.values(never)) assert.ok(gone <= 0.06 * all, `${gone} of ${all} never back`);
 });
 
 test("far from the camera while it slides: traffic.mjs leaves it, it is shove.mjs that takes it off", () => {

@@ -232,6 +232,7 @@ function fall() {
 test("a fall: cars ignore him, it costs health even while protected, and he comes back on dry ground", () => {
   step(150);
   assert.equal(obstacle, me, "dry, the cars brake for him");
+  health.restore(); // it comes back slowly (health.mjs): the tests before leave him too low to live through the fall
   health.hit(10, true); // protected from here on
   const before = health.value;
   fall();
@@ -2530,8 +2531,8 @@ test("theirs runs into him: patrol.rammed; the damage goes by no more than 1.5 R
   const { police, carhits, patrol, driving, shove } = city, theirs = patrol.units[0].car, rammed = [];
   patrol.rammed = (car) => rammed.push(car);
   patrol.update = noop; police.update = noop;
-  const takes = { 2: [9, 20], 3: [14, 26], 4: [18, 33], 5: [24, 42] };
-  const health = () => { let h = 100; const { crash } = carhits; carhits.crash = (thing, blow, x, y) => { if (thing === driving) if (thing !== driving) return crash(thing, blow, x, y); h = 100 - Math.max(0, Math.round((blow - 40) * 0.3)); }; /* his is only read: twelve rams would end it */ return () => { carhits.crash = crash; return 100 - h; }; };
+  const takes = { 1: [6, 20], 2: [9, 20], 3: [14, 26], 4: [18, 33], 5: [24, 42] };
+  const health = () => { let h = 100; const { crash } = carhits; carhits.crash = (thing, blow, x, y) => { if (thing !== driving) return crash(thing, blow, x, y); h = 100 - Math.max(0, Math.round((blow - 40) * 0.3)); }; /* his is only read: twelve rams would end it */ return () => { carhits.crash = crash; return 100 - h; }; };
   for (const [heat, [low, high]] of Object.entries(takes)) for (const blow of [60, 150, 350]) {
     Object.defineProperty(police, "heat", { get: () => +heat, configurable: true });
     step(40); // past the last bump
@@ -2541,7 +2542,7 @@ test("theirs runs into him: patrol.rammed; the damage goes by no more than 1.5 R
     const took = taken();
     assert.ok(took >= low && took <= high && (blow > 60 || took === low) && (blow < 350 || took === high), `${heat} stars at ${blow}: ${took}`);
   }
-  assert.equal(rammed.length, 12);
+  assert.equal(rammed.length, 15);
   Object.assign(theirs, { placed: false, x: -1e9, y: -1e9 });
   // sliding from that ram, into somebody's car
   assert.ok(driving.sliding, "not pushed");
@@ -2556,6 +2557,26 @@ test("theirs runs into him: patrol.rammed; the damage goes by no more than 1.5 R
   step(120);
   crashInto(ahead(taxiAbout()), 200);
   assert.ok(told.includes("vehicle"), `${told}`);
+  store.clear();
+});
+
+test("rammed into the car just ahead of his: no report, and that one is dented and pushed", async () => {
+  await atWheel();
+  const { police, carhits, patrol, driving, shove } = city, told = [];
+  patrol.update = noop; police.update = noop;
+  for (const c of city.traffic.cars) if (c.placed && Math.hypot(c.x - driving.x, c.y - driving.y) < 300 && c.vehicle.id !== "taxi") city.traffic.remove(c);
+  const next = taxiAbout(), car = ahead(next, { far: (driving.vehicle.length + next.vehicle.length) / 2 + 6 }), theirs = patrol.units[0].car;
+  Object.assign(theirs, { placed: true, x: driving.x - driving.hx * ((driving.vehicle.length + theirs.vehicle.length) / 2 - 6), y: driving.y - driving.hy * ((driving.vehicle.length + theirs.vehicle.length) / 2 - 6), hx: driving.hx, hy: driving.hy, angle: driving.angle, speed: 380 });
+  driving.speed = 190; // on his way, as one who flees
+  police.report = (r) => told.push(r.what);
+  let pushed = 0, hit = shove.hit;
+  shove.hit = (c, ...a) => { pushed += c === car; return hit(c, ...a); };
+  const dents = carhits.look(car).dents;
+  step(1); // the ram: driving.mjs tells it, and he is pushed
+  Object.assign(theirs, { placed: false, x: -1e9, y: -1e9 }); // it hangs back
+  step(19);
+  assert.ok(pushed && carhits.look(car).dents > dents, `never into it: pushed ${pushed}`);
+  assert.deepEqual(told, []);
   store.clear();
 });
 

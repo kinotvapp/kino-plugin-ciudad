@@ -284,7 +284,7 @@ const play = (() => {
   let bumpedAt = -Infinity; // the last touch with a patrol car
   const BUMP_MS = 500;
   const CRASH = 60; // u/s: a lighter blow is not spoken of
-  const pace = createPace(), pushed = { vx: 0, vy: 0, spin: 0 }, wasAt = { hx: 0, hy: 0, speed: 0 }; // how far he gets; a ram's push; how he drove before the touch
+  const pace = createPace(), pushed = { vx: 0, vy: 0, spin: 0 }, wasAt = { hx: 0, hy: 0, speed: 0, sliding: false }; // how far he gets; a ram's push; how he drove before the touch
   const ROLLING = 25; // u/s: faster than this at the wheel, nobody can have him
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
   // Reused: loud things the pigeons hear, a sound's place, where the foe's bar goes.
@@ -820,7 +820,7 @@ const play = (() => {
         moveBox(me, knockVx * dt / 1000, knockVy * dt / 1000, city.footGrid);
       } else if (driving.on) { // he goes along in the middle of it
         state = walker.update(0, 0, 0, dt);
-        wasAt.speed = driving.speed;
+        wasAt.speed = driving.speed; wasAt.sliding = driving.sliding;
         driving.update(dt, pad.dx, pad.dy, strength);
         me.x = driving.x - KINO_BOX / 2; me.y = driving.y - KINO_BOX / 2;
         state.dir = dirIndex(driving.hx, driving.hy);
@@ -1318,7 +1318,7 @@ const play = (() => {
     if (city.clock - bumpedAt < BUMP_MS) return;
     bumpedAt = city.clock;
     const { driving } = city, { x, y, nx, ny } = c, { vx, vy, spin } = impulse(driving, { x, y, nx, ny, blow }, MASS.car, pushed);
-    city.carhits.crash(driving, Math.min(blow, 1.5 * RAM[city.police.heat] || blow), x, y); // what wears it: harder with each star, however fast they meet
+    city.carhits.crash(driving, Math.min(blow, 1.5 * RAM[Math.max(2, city.police.heat)]), x, y); // what wears it: harder with each star, however fast they meet
     driving.shove(vx, vy, spin);
     playAt("crash", x, y, Math.min(1, blow / 150), WEIGHT[city.driving.vehicle.kind]);
     shake.shake(Math.min(6, blow / 30), 150);
@@ -1331,7 +1331,7 @@ const play = (() => {
     if (cop) { wasAt.hx = driving.hx; wasAt.hy = driving.hy; ran = ranInto(car, wasAt, -c.nx, -c.ny); }
     if (blow >= CRASH) city.company.event("crash", x, y);
     if (car) {
-      city.hushed = driving.sliding && city.clock - bumpedAt < 1000; // rammed into it: not his offence
+      city.hushed = (wasAt.sliding || driving.sliding) && city.clock - bumpedAt < 1000; // rammed into it: not his offence (this update's touch may have taken the push)
       if (!car.line && !car.empty) car.speed = 0;
       const before = carhits.look(car);
       carhits.crash(car, blow, x, y);
