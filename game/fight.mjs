@@ -26,7 +26,7 @@ const CATCH_WAIT = 600; // farther than LEAVE and reached again: this long at le
 const PURSUIT_MS = 8000, PURSUITS_MS = 8000, STUCK_MS = 3000;
 const ON_GUARD = 60; // standing, he has his guard up only with them this near
 const STEP_SPEED = 240, STEP_MS = 150, CIRCLE_MS = 400; // his step to their side, at most; how long they try to get to his before hitting from where they are
-const JAB = 4, RECOIL = 3; // units a drawing is thrown forward by a blow of theirs (`jab` of ACTS: of his, whose fist reaches less), and back by being hit
+const JAB = 2, RECOIL = 3; // units a drawing is thrown forward by a blow of theirs (as `jab` of ACTS, of his), and back by being hit
 const SHOWN = 4, FLY_MS = 120; // of a push, the units they are drawn to move at once; the rest, a kick's, over this long: it would land on air
 const STRIKE = 30, STRIKE_MS = 180, STRIKE_LANDS = 120, STRIKE_DAMAGE = 9, STRIKE_GAP = 1300, STRIKE_SPREAD = 601;
 const MERCY_MS = 1000; // one blow of theirs at most hurts him in this long, counters included; cars are not theirs
@@ -471,7 +471,7 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
       const near = foe !== null && (foe.x - kx) ** 2 + (foe.y - ky) ** 2 <= ON_GUARD * ON_GUARD;
       pose = closing >= 0 ? GUARD : act !== NONE ? act : near && standing ? GUARD : NONE;
       dir = act !== NONE ? actDir : pose === GUARD ? dirIndex(foe.x - kx, foe.y - ky) : dir;
-      for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); p.jab = jabOf(p); }
+      for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); p.jab = jabOf(p); p.blowMs = p === foe && p.pose === PUNCH ? strikeMs : -1; }
     },
   };
 }

@@ -554,9 +554,9 @@ def looks_module():
     lines += ["  " + ", ".join(str(v) for v in row.ravel()) + "," for row in dyes()]
     table = packing()[0]
     lines += ["]);", "// The neighbours in parts: six numbers a piece, x, y, w, h in the sheets' px and dx, dy, where that rect's top left is in",
-              "// the PEOPLE_CELL square of the person. A set of a garment has 110 pieces: d * 8 + step walking (d = s, se, e, ne, n),",
-              "// 40 + d standing, 45 + d * 4 + k with k guard, punch, kick, hurt, 65 + d down, 70 + d * 8 + step running. Drawn legs,",
-              "// torso, head; with a fist before the face legs, head, torso (parts.mjs). Mirrored, dx is PEOPLE_CELL - dx - w.",
+              "// the PEOPLE_CELL square of the person. A set of a garment has 125 pieces: d * 8 + step walking (d = s, se, e, ne, n),",
+              "// 40 + d standing, 45 + d * 4 + k with k guard, punch, kick, hurt, 65 + d down, 70 + d * 8 + step running, 110 + d * 3 + j the fist drawn back, half way and the knee up. Drawn legs,",
+              "// torso, head (parts.mjs). Mirrored, dx is PEOPLE_CELL - dx - w.",
               "export const PARTS = new Int16Array(["]
     lines += ["  " + ", ".join(str(v) for row in table[i:i + 4] for v in row) + "," for i in range(0, len(table), 4)]
     lines += ["]);", "// The animals' drawings, six numbers each as PARTS; mirrored likewise.", "export const PET_PARTS = new Int16Array(["]
@@ -611,15 +611,13 @@ def dyed(box, row):
 
 
 def composed(look, pose, mirror=False, uniform=None):
-    """A look drawn in parts in a pose (0..109), as the game lays it: premultiplied, in a square of the cell and a margin of
+    """A look drawn in parts in a pose (0..124), as the game lays it: premultiplied, in a square of the cell and a margin of
     parts_.MARGIN px. uniform: an officer's (row of DYES, (sex, skin)) instead."""
     table, m = packing()[0], parts_.MARGIN
     out = np.zeros((CELL + 2 * m, CELL + 2 * m, 4))
     legs, torso, head = wear(look) if uniform is None else uniform_wear("man" if uniform[1][0] == "m" else "woman")
     row = look if uniform is None else uniform[0]
     layers = [legs + pose, torso + pose, head + parts_.HEAD_PIECE[pose]]
-    if parts_.head_under(pose):
-        layers[1:] = layers[:0:-1]
     for piece in layers:
         x, y, w, h, left, dy = table[piece]
         c = dyed((x, y, x + w, y + h), row)
