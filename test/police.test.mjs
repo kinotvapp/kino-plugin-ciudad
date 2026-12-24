@@ -250,6 +250,8 @@ test("whoever takes an officer from them ends it cleanly, caught or not", () => 
   w.citizens.hold(w.cop); // run over
   w.run(200);
   assert.equal(w.cop.by, null);
+  assert.deepEqual([w.police.state, w.police.crew.length], ["chase", 0]); // he was seen a moment ago: the next is on his way
+  w.run(15000);
   assert.equal(w.police.state, "calm");
   const c = seen();
   fought(c, c.victim);
@@ -829,6 +831,7 @@ test("at the wheel he is caught only when he stands; hidden on a bus nobody sees
   const w = seen();
   fought(w, w.victim);
   w.run(500);
+  w.officers = []; // nobody else on duty to make up for those left behind
   Object.assign(w.kino, { car: true, rolling: true, x: w.kino.x + 40 * TILE });
   w.run(9000);
   assert.equal(w.police.state, "chase", "driven off, 10 s");
@@ -1332,7 +1335,7 @@ function straight(seed) {
   w.police.alarm(2, w.kino);
   const k = w.kino, wrong = [], dt = 100, pace = POLICE_PACE * RUN_SPEED * dt / 1000 + 0.01;
   const shows = (p) => p.x >= w.view.x - 16 && p.x <= w.view.x + w.view.w + 16 && p.y >= w.view.y - 16 && p.y <= w.view.y + w.view.h + 16;
-  let was = new Map(w.mine().concat(w.find(1), w.find(2)).map((p) => [p.id, { x: p.x, y: p.y }])), ahead = false, anew = 0, changed = false;
+  let was = new Map(w.mine().concat(w.find(1), w.find(2)).map((p) => [p.id, { x: p.x, y: p.y }])), ahead = false, changed = false, had = 0, short = false;
   for (let t = 0; t < 20000 && w.police.state !== "caught"; t += dt) {
     k.y -= RUN_SPEED * dt / 1000;
     w.step();
@@ -1345,24 +1348,24 @@ function straight(seed) {
     }
     for (const [id, p] of now) {
       const old = was.get(id), put = !old || Math.hypot(p.x - old.x, p.y - old.y) > pace;
-      if (old && put) anew++;
       if (put && (shows(p) || old && shows(old))) wrong.push(`${t}: ${id} put in the picture`);
     }
     for (const [id, p] of was) if (!now.has(id) && shows(p)) wrong.push(`${t}: ${id} gone from the picture`);
-    for (const m of w.police.crew) {
-      ahead ||= m.p.y < k.y && shows(m.p);
-      changed ||= m.id > 2;
-    }
+    for (const m of w.police.crew) ahead ||= m.p.y < k.y && shows(m.p);
+    // Made up for: after one was missing, there are more again.
+    changed ||= short && w.police.crew.length > had;
+    short ||= w.police.crew.length < had;
+    had = w.police.crew.length;
     was = now;
   }
-  return { w, ahead, wrong, anew, changed };
+  return { w, ahead, wrong, changed };
 }
 const straights = [];
 const straightRuns = () => { if (!straights.length) for (let seed = 1; seed <= 30; seed++) straights.push(straight(seed)); return straights; };
 
 test("he runs down a long straight street: within 20 s one of them is ahead of him, in the picture", () => {
   const ahead = straightRuns().filter((r) => r.ahead).length;
-  console.log(`ahead of him in the picture: ${ahead}/30, put in again ${straights.reduce((n, r) => n + r.anew, 0)} times`);
+  console.log(`ahead of him in the picture: ${ahead}/30`);
   assert.ok(ahead >= 21, `${ahead} of 30`);
 });
 
@@ -1380,5 +1383,55 @@ test("nobody is left behind held", () => {
     w.step();
     assert.equal(w.mine().length, 0, `seed ${i + 1}`);
   }
-  assert.ok(changed > 0, "no cutter was ever changed for another");
+  assert.ok(changed > 0, "nobody was ever made up for");
+});
+
+// A chase he stands in, seen as by a patrol car, with more officers on duty than those after him.
+function standing(heat) {
+  const w = world({ posts: [at(34, 38), at(36, 34), at(50, 34), at(50, 36), at(18, 34), at(34, 18)] });
+  w.kino.hurt = true; // never caught
+  w.police.alarm(heat, w.kino);
+  w.env.kino.spotted = w.env.kino.patrolled = true;
+  w.run(2000);
+  return w;
+}
+// The streets let go of one of them.
+const drop = (w, m = w.police.crew[0]) => w.citizens.dismiss(m.p, 0);
+const inPicture = (w, p) => p.x >= w.view.x && p.x <= w.view.x + w.view.w && p.y >= w.view.y && p.y <= w.view.y + w.view.h;
+
+test("whoever the streets drop is replaced while they are after him", () => {
+  for (const [heat, count, every] of [[2, 2, 4000], [3, 4, 3000]]) {
+    const w = standing(heat);
+    assert.equal(w.police.crew.length, count);
+    drop(w);
+    let was = new Set(w.mine().map((p) => p.id));
+    const took = w.run(20000, () => {
+      for (const p of w.mine()) assert.ok(was.has(p.id) || !inPicture(w, p), `${p.id} appears in the picture`);
+      was = new Set(w.mine().map((p) => p.id));
+      return w.police.crew.length === count;
+    });
+    assert.ok(took >= every - 100 && took <= every + 1000, `heat ${heat}: ${took} ms`);
+  }
+});
+
+test("nobody left, seen a second ago: the chase goes on; unseen for 10 s it is lost", () => {
+  const w = standing(2);
+  w.officers = []; // nobody else to send
+  w.env.kino.spotted = w.env.kino.patrolled = false;
+  w.seeing = () => false;
+  for (const m of w.police.crew) drop(w, m);
+  w.run(9800);
+  assert.deepEqual([w.police.state, w.police.crew.length], ["chase", 0]);
+  w.run(5000);
+  assert.equal(w.police.state, "calm");
+});
+
+test("after so long out of sight nobody more comes in", () => {
+  const w = standing(2);
+  w.env.kino.spotted = w.env.kino.patrolled = false;
+  w.seeing = () => false;
+  w.run(7000);
+  drop(w); // to be made up for 4 s later, when he has not been seen for 11 s
+  w.run(20000, () => (assert.ok(w.police.crew.length <= 1, "one more came"), w.police.state === "calm"));
+  assert.equal(w.police.state, "calm");
 });
