@@ -292,6 +292,7 @@ def roofs():
 
 CROWNS = {"tree", "tree-small", "bush", "pine", "palm"}
 POSTS = {"lamp", "streetlamp", "lantern", "streetlantern", "pole", "sign", "flag", "stop-sign", "taxi-sign"}
+LAMP_GLOSS = {"lamp": 0.3, "streetlamp": 0.45, "lantern": 0.3, "streetlantern": 0.3}
 PAINTED_METAL = {"car", "patrol", "patrol-moto", "moto", "airliner", "airliner-mid", "light-plane", "fire-engine", "luggage", "stairs", "bike"}
 WATER = {"pool", "fountain", "fountain-stone"}
 
@@ -326,7 +327,7 @@ def prop(pid, rgba, metal):
     s[..., 2] = 0.45 if pid in PAINTED_METAL else 0.05
     if pid in POSTS:  # their thin parts are cylinders
         t = across(mask)
-        thin = mask & (across_width(mask) <= 14)
+        thin = mask & (across_width(mask) <= 14 * max(1, (mask.shape[0] - 2 * pad) / 120))  # the lamps' cells are taller
         s[thin, 0], s[thin, 1] = (0.9 * t / np.sqrt(1 - 0.81 * t * t))[thin], 0
     of = metal[..., :3] / 127.5 - 1
     is_metal = mask & (np.hypot(of[..., 0], of[..., 1]) > 0.05)
@@ -335,6 +336,16 @@ def prop(pid, rgba, metal):
     s[is_metal, 0], s[is_metal, 1] = of[is_metal, 0], -of[is_metal, 1]
     s[is_metal, 2] = 0.45
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    if pid in LAMP_GLOSS:  # painted iron or galvanised steel; the glass and the bulb shine more
+        h, w = mask.shape[0] - 2 * pad, mask.shape[1] - 2 * pad
+        ys, xs = np.mgrid[:mask.shape[0], :mask.shape[1]]
+        u, v = (xs - pad + 0.5) / w, (ys - pad + 0.5) / h
+        if pid == "streetlamp" and u[mask & (v < 0.03)].mean() > 0.5:
+            u = 1 - u  # the mirrored one
+        glass = lum > 130
+        if pid == "streetlamp":  # its steel is as light: only the lens under its head
+            glass &= (v < 0.03) & (u < 0.25)
+        s[..., 2] = np.where(glass, 0.5, LAMP_GLOSS[pid])
     if pid in WATER:
         water = (b > r + 30) & (g > r + 10)
         s[water, 2] = 0.92

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { lampsOn, createLights, MAX_LIGHTS } from "../game/lights.mjs";
-import { leanZ } from "../game/houses.mjs";
+import { leanZ, reachOf } from "../game/houses.mjs";
 import { PROPS } from "../game/props.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
 
@@ -103,24 +103,34 @@ test("shops shut around 22:00, gas stations never, most windows are dark after 2
   assert.ok(late > 5 && late < evening / 4, late);
 });
 
-test("a leaning lamp's or pole's light is as high as its bulb, which may be over its box", () => {
-  for (const [type, v] of [["lamp", 0.34], ["pole", -0.52]]) {
-    const [L] = createLights([{ ...lampAt(1, 100, 100), type }], PROPS).list;
-    assert.equal(L.z, leanZ((1 - v) * PROPS[type].h), type);
+// Where a lamp's drawing lies: its left edge, its width and its height over the foot.
+const drawnAt = (type, x, variant = 0) => { const d = PROPS[type], [l, r] = reachOf(d, variant); return { left: x - d.w / 2 - l, wide: d.w + l + r, high: d.h + d.rise }; };
+
+test("the small lights sit on the bulbs of the drawing, as high as they are; the pool lies on the ground under them", () => {
+  for (const [type, variant, spots] of [["lamp", 0, [[0.225, 0.205]]], ["streetlamp", 0, [[0.114, 0.013]]], ["streetlamp", 1, [[0.886, 0.013]]], ["lantern", 0, [[0.125, 0.32], [0.875, 0.32]]], ["streetlantern", 0, [[0.125, 0.32], [0.875, 0.32]]]]) {
+    const [pool, ...bulbs] = createLights([{ ...lampAt(1, 100, 100), type, properties: { variant } }], PROPS).list;
+    const { left, wide, high } = drawnAt(type, 100, variant), foot = 100 + PROPS[type].h / 2, near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${type} ${a} ${b}`);
+    assert.equal(bulbs.length, spots.length, type);
+    for (const [i, [u, v]] of spots.entries()) {
+      near(bulbs[i].x, left + u * wide); near(bulbs[i].y, foot - (1 - v) * high); near(bulbs[i].z, leanZ((1 - v) * high));
+      assert.equal(bulbs[i].w, spots.length > 1 ? 22 : 34, type);
+    }
+    near(pool.x, spots.length > 1 ? left + wide / 2 : bulbs[0].x); near(pool.y, foot - 0.3 * high); assert.equal(pool.z, 0);
   }
+  const [hung, bulb] = createLights([{ ...lampAt(1, 100, 100), type: "pole" }], PROPS).list;
+  assert.ok(Math.abs(bulb.z - leanZ(1.52 * PROPS.pole.h)) < 0.01 && hung.z === bulb.z, "a pole's stays as it was");
 });
 
 test("a lamp's light falls under its bulb, a lantern's is warmer, a wall's goes outwards", () => {
-  const [a] = createLights([lampAt(1, 100, 100)], PROPS).list, [b] = createLights([{ ...lampAt(1, 100, 100), type: "lantern" }], PROPS).list;
-  assert.ok(a.x < 100 && a.x > 100 - PROPS.lamp.w / 2);
+  const [a] = createLights([lampAt(1, 100, 100)], PROPS).list, [b, c] = createLights([{ ...lampAt(1, 100, 100), type: "lantern" }], PROPS).list;
+  assert.ok(a.x < 100 && b.x > c.x - 20 && c.x < 100);
   assert.ok(b.g / b.r < a.g / a.r && b.b / b.r < a.b / a.r);
   const [left, right] = [0, 1].map((variant) => createLights([{ ...lampAt(1, 100, 100), type: "streetlamp", properties: { variant } }], PROPS).list[0]);
-  assert.ok(left.x < 100 && left.x < a.x && left.y < a.y, "under its LED head, further out and higher than the lamp's hood");
+  assert.ok(left.x < 100 && left.x < a.x && left.y < a.y, "under its LED head, further out and higher up than the lamp's");
   assert.ok(Math.abs(right.x - 100 - (100 - left.x)) < 1e-9 && right.y === left.y, "mirrored with its art");
-  assert.equal(left.z, leanZ((1 - 0.13) * PROPS.streetlamp.h), "as high as its bulb");
-  const [own] = createLights([{ ...lampAt(1, 100, 100), type: "streetlantern" }], PROPS).list;
-  assert.deepEqual(own, b, "a lantern's light");
-  assert.ok(own.z > 5 && own.z < left.z);
+  const own = createLights([{ ...lampAt(1, 100, 100), type: "streetlantern" }], PROPS).list;
+  assert.deepEqual(own, createLights([{ ...lampAt(1, 100, 100), type: "lantern" }], PROPS).list, "a lantern's light");
+  assert.ok(own[1].z > 5 && own[1].z < leanZ(drawnAt("streetlamp", 100).high));
   assert.ok(left.w === right.w && left.w === a.w);
   for (const [f, dx, dy] of [["n", 0, -1], ["e", 1, 0], ["s", 0, 1], ["w", -1, 0]]) {
     const q = createLights([{ id: 1, type: "banco", x: 0, y: 0, w: 100, h: 100, properties: { faces: f } }], PROPS).list[1];
@@ -131,8 +141,8 @@ test("a lamp's light falls under its bulb, a lantern's is warmer, a wall's goes 
 
 test("a lamp is a pool of 340 and a bright bulb of 34, warm sodium in the barrios and whiter in Chico, none quite like another", () => {
   const [pool, bulb] = createLights([lampAt(1, 100, 100)], PROPS).list;
-  assert.deepEqual([pool.w, bulb.w, bulb.z, bulb.high], [340, 34, pool.z, 0]);
-  assert.ok(Math.abs(bulb.r / pool.r - 1.6 / 0.92) < 1e-9 && Math.abs(bulb.y - (pool.y - 8)) < 1e-9);
+  assert.deepEqual([pool.w, bulb.w, pool.z, bulb.high], [340, 34, 0, 0]);
+  assert.ok(Math.abs(bulb.r / pool.r - 1.6 / 0.92) < 1e-9 && bulb.y < pool.y);
   const zoneAt = (x) => ({ key: x < 0 ? "restrepo" : "chico" });
   const [warm, , white] = createLights([lampAt(1, -500, 0), lampAt(1, 500, 0)], PROPS, zoneAt).list;
   assert.ok(warm.b / warm.r < 0.4 && white.b / white.r > 0.5);
@@ -199,3 +209,16 @@ test("a junction has one light of its own at its centre, after dark, on top of M
   assert.deepEqual([own([small, big], 12).length, own([small, big], 17.5).length], [0, 0]);
 });
 
+
+test("no light whose box touches the view is missed, wherever the camera is", () => {
+  const night = createLights(Array.from({ length: 40 }, (_, i) => lampAt(i, (i * 977) % 6000, (i * 631) % 4000)), PROPS);
+  let seen = 0;
+  for (let i = 0; i < 400; i++) {
+    const x = (i * 263) % 6000, y = (i * 419) % 4000;
+    const due = night.list.filter((L) => { const h = Math.max(L.w, L.h) / 2; return L.x + h >= x - 450 && L.x - h <= x + 450 && L.y + h >= y - 220 && L.y - h <= y + 220; });
+    assert.ok(due.length <= MAX_LIGHTS);
+    assert.equal(frame(night, 21, { x, y }).lights.length, due.length, `${x},${y}`);
+    seen += due.length;
+  }
+  assert.ok(seen > 400, `${seen}`);
+});

@@ -44,6 +44,8 @@ const LOW = new Set(["bush", "pot", "table", "cafe-table", "bench", "rock", "sof
 const PANEL = new Set(["stall", "cart", "crafts", "shelter", "shelter-wood", "taxi-booth", "route-map", "easel", "clothesline", "slide", "swing", "gym", "grill", "goal"]);
 const TALL = 0.9, LOW_H = 7; // how high a thing is for each unit of its drawing; of the low things
 export const leanZ = (up) => 1.5 + up / 2; // the height of the art `up` units above its foot
+/** How far a drawing reaches out of its box to the left and to the right (props.mjs's `wide`, swapped when mirrored). */
+export const reachOf = (d, mirrored) => { const [a, b] = d.wide ?? [0, 0]; return mirrored ? [b, a] : [a, b]; };
 const LOBBY_W = 22, LOBBY_H = 24, TANK_H = 14, ROOF_Z = 15; // ROOF_Z: over a roof, as the roof props
 const GROUND_ID = { asphalt: 0, sidewalk: 1, grass: 2 }; // the surfaces of patios and covers that are the ground itself
 const PATH_STEP = 8, STRIP = 4;
@@ -253,7 +255,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () =>
       const short = ({ x0, y0, x1, y1, uv: { u0, v0, u1, v1 } }) => casts.push({ x: cx, y: cy, r: 0, quad: [[x0, y0, u0, v0], [x1, y0, u1, v0], [x1, y1, u1, v1], [x0, y1, u0, v1]].map(([i, j, u, v]) => [i, j, LOW_H, u, v, 0]) });
       if ((LEANING.has(type) || LOW.has(type) && type !== "fountain" && type !== "pot") && grounded) {
         const uv = propUv(px), { u0, v0, u1, v1 } = uv, y1 = y0 + d.h, full = y0 - (d.rise ?? 0), fit = TREES.has(type) ? fitOf(cx, d.w, full, y1) : 1;
-        const t = y1 - (y1 - full) * fit, x0 = cx - d.w / 2 * fit, x1 = cx + d.w / 2 * fit, top = leanZ(y1 - t), foot = leanZ(0);
+        const [l, r] = reachOf(d, p.variant), t = y1 - (y1 - full) * fit, x0 = cx - d.w / 2 * fit - l, x1 = cx + d.w / 2 * fit + r, top = leanZ(y1 - t), foot = leanZ(0);
         const stand = (uv) => ({ x0, y0: t, x1, y1, quad: [[x0, t, top, uv.u0, uv.v0], [x1, t, top, uv.u1, uv.v0], [x1, y1, foot, uv.u1, uv.v1], [x0, y1, foot, uv.u0, uv.v1]], shade: 1, uv });
         // a flag is a drawing a phase, the others one that stays
         const drawn = type === "flag" ? FLAG_FRAMES.map((i, phase) => Object.assign(stand(propUv(d.cells[i])), { phase })) : [stand(uv)];
@@ -261,9 +263,9 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () =>
         const q = drawn[0];
         if (LOW.has(type)) short(q);
         else {
-          const fx = d.solid ? x + d.solid.dx + d.solid.w / 2 : type === "streetlamp" ? lampFoot(type, x0, d.w, p.variant) : cx, fy = y1 - 2, high = (y1 - t) * TALL, panel = PANEL.has(type);
+          const fx = d.solid ? x + d.solid.dx + d.solid.w / 2 : type === "streetlamp" ? lampFoot(type, cx - d.w / 2, d.w, p.variant) : cx, fy = y1 - 2, high = (y1 - t) * TALL, panel = PANEL.has(type);
           const at = (px, h, u, v) => (panel ? [px, fy, h, u, v, 0] : [fx, fy, h, u, v, px - fx]);
-          casts.push({ x: fx, y: fy, r: d.w, quad: [at(x0, high, u0, v0), at(x1, high, u1, v0), at(x1, 0, u1, v1), at(x0, 0, u0, v1)] });
+          casts.push({ x: fx, y: fy, r: d.w + Math.max(l, 0) + Math.max(r, 0), quad: [at(x0, high, u0, v0), at(x1, high, u1, v0), at(x1, 0, u1, v1), at(x0, 0, u0, v1)] });
         }
       } else if (type === "fountain") { // its three drawings, one atop the other: the renderer draws the one of the moment
         d.cells.forEach((c, phase) => {

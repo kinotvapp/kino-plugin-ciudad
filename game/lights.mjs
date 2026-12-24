@@ -1,6 +1,6 @@
 // The night's lamps: the map's lights in a grid, and the ones to draw each frame (the hour's own light is sun.mjs). Pure; only createLights allocates.
 import { MARQUEE_Z, cinemas } from "./cinema.mjs";
-import { LEANING, leanZ } from "./houses.mjs";
+import { LEANING, leanZ, reachOf } from "./houses.mjs";
 import { createSun, sunAt } from "./sun.mjs";
 
 export const MAX_LIGHTS = 64; // the most seen, running past the busiest junctions
@@ -27,7 +27,11 @@ const LANTERN = [1.25, 0.72, 0.28], UPLIGHT = [1.25, 0.9, 0.5], POOL = [0.45, 1,
 const PUMP = [1.05, 1.12, 1.19], STATION = [1.15, 0.95, 0.68], BULBS = [1.6, 1.15, 0.45], PLATE = [1.5, 1.35, 1.1];
 const SODIUM_ZONES = new Set(["sancristobal", "candelaria", "restrepo", "fontibon"]); // the rest (Chicó, the offices) is whiter
 // u, v: the bulb in the art box (v under 0: up in what rises above it); a mirrored variant has it on the other side. No rgb: by the neighbourhood.
-const LAMPS = { lamp: { size: 340, u: 0.34, v: 0.34 }, streetlamp: { size: 340, u: 0.26, v: 0.13 }, lantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, streetlantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, pole: { rgb: SODIUM, size: 340, u: 0.88, v: -0.52 } };
+// bulbs: where each is in the drawing, fractions of it from its top left (of the drawings in tools/props/faroles). core:
+// the side of the small light on each. The pool of a lamp lies on the ground, POOL_DOWN of its height up from the foot.
+const TWIN = { rgb: LANTERN, size: 210, core: 22, bulbs: [[0.125, 0.32], [0.875, 0.32]] };
+const LAMPS = { lamp: { size: 340, bulbs: [[0.225, 0.205]] }, streetlamp: { size: 340, bulbs: [[0.114, 0.013]] }, lantern: TWIN, streetlantern: TWIN, pole: { rgb: SODIUM, size: 340, bulbs: [[0.88, 0.1251]], hung: true } };
+const POOL_DOWN = 0.3;
 const SHOPS = {
   tienda: [0.5, 1.1, 0.6], panaderia: [1.25, 0.85, 0.4], drogueria: [0.45, 1, 1.25], corrientazo: [1.3, 0.62, 0.42],
   banco: [0.95, 0.9, 0.7], taller: [1.15, 0.75, 0.42], gasolinera: [1.3, 1.05, 0.95],
@@ -62,11 +66,14 @@ export function createLights(objects, PROPS, zoneAt) {
   const windows = (id, x, y, w, h, face) => { if (hash(id, 2) < 0.45) spill(id, x, y, w, h, face, 90, 80, WINDOW, 1, hash(id, 3) < 0.125 ? 30 : 21 + 1.5 * hash(id, 4)); };
   // A lamp is a pool and, at the bulb, a small bright core that the air makes glow. No two quite alike; one in forty flickers.
   const lampPost = (id, type, x, y, p) => {
-    const lamp = LAMPS[type], art = PROPS[type] ?? { w: 0, h: 0 }, u = p.variant ? 1 - lamp.u : lamp.u;
-    const bx = x + (u - 0.5) * art.w, by = y + (lamp.v - 0.5) * art.h, z = LEANING.has(type) ? leanZ((1 - lamp.v) * art.h) : 0;
+    const lamp = LAMPS[type], art = PROPS[type] ?? { w: 0, h: 0 }, [l, r] = reachOf(art, p.variant), high = art.h + (art.rise ?? 0), foot = y + art.h / 2;
+    const at = lamp.bulbs.map(([u, v]) => ({ x: x - art.w / 2 - l + (p.variant ? 1 - u : u) * (art.w + l + r), up: (1 - v) * high }));
     const rgb = lamp.rgb ?? (!zoneAt || SODIUM_ZONES.has(zoneAt(x, y).key) ? SODIUM : WARM), k = 0.94 + 0.06 * hash(id, 5), flicker = hash(id, 6) < 1 / 40;
-    add(id, bx, by + 8, z, lamp.size, lamp.size, rgb, lamp.size > 300 ? 0.92 * k : k, 30, 0, 0, 0, 0, flicker); // a little below the bulb: the ground at the foot is lit
-    add(id, bx, by, z, 34, 34, rgb, 1.6 * k, 30, 0, 0, 0, BULB_FAR, flicker);
+    const z = (up) => (LEANING.has(type) ? leanZ(up) : 0), mid = at.reduce((sum, b) => sum + b.x, 0) / at.length, pool = lamp.size > 300 ? 0.92 * k : k;
+    // A pole's lamp hangs from its arm: its light falls a little below the bulb, at the bulb's height, as it was.
+    if (lamp.hung) add(id, mid, foot - at[0].up + 8, z(at[0].up), lamp.size, lamp.size, rgb, pool, 30, 0, 0, 0, 0, flicker);
+    else add(id, mid, foot - POOL_DOWN * high, 0, lamp.size, lamp.size, rgb, pool, 30, 0, 0, 0, 0, flicker);
+    for (const b of at) add(id, b.x, foot - b.up, z(b.up), lamp.core ?? 34, lamp.core ?? 34, rgb, 1.6 * k, 30, 0, 0, 0, BULB_FAR, flicker);
   };
   // Uplights at the foot of a front, evenly along it.
   const front = (id, x, y, w, h, face, rgb) => {
@@ -100,6 +107,8 @@ export function createLights(objects, PROPS, zoneAt) {
     else if (type === "pool") add(id, x, y, 2, 90, 90, POOL, 0.9, 23);
     else if (type === "stop" && p.kind !== "transmikino") add(id, x, y, 24, 130, 130, COOL, 0.8); // a trunk stop is in its station's light
   }
+
+  const margin = list.reduce((most, L) => Math.max(most, L.w, L.h), 0) / 2; // how far past the view a light still reaches it
 
   // the halls that cars drive through; 24: half a car, whose tail is still under the roof
   const halls = objects.filter((o) => o.type === "portal" && o.properties.sign);
@@ -149,8 +158,8 @@ export function createLights(objects, PROPS, zoneAt) {
     const dusk = 1 - sunAt(hour, sun).strength; // his screen and the traffic lights do not show while the sun is out
     if (dusk > 0) offer(kinoX, kinoY, 12, kinoSize * 2.6, kinoSize * 2.6, SCREEN[0] * dusk, SCREEN[1] * dusk, SCREEN[2] * dusk);
     for (let i = 0; i < cars.length; i++) if (cars[i].placed && !cars[i].inside && !cars[i].empty && !covered(cars[i])) car(cars[i], i, hour, clock);
-    const c0 = Math.floor((view.x - 128) / CELL), c1 = Math.floor((view.x + view.w + 128) / CELL), r1 = Math.floor((view.y + view.h + 128) / CELL);
-    for (let r = Math.floor((view.y - 128) / CELL); r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    const c0 = Math.floor((view.x - margin) / CELL), c1 = Math.floor((view.x + view.w + margin) / CELL), r1 = Math.floor((view.y + view.h + margin) / CELL);
+    for (let r = Math.floor((view.y - margin) / CELL); r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const cell = grid.get(r * 4096 + c);
       if (cell) for (let i = 0; i < cell.length; i++) {
         const L = cell[i];
