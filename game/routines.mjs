@@ -23,6 +23,7 @@
 //   freeDays(who)              the days of a fortnight they do not work, 0 its first Monday
 //   goalOf(who, day)           { key, place, from, until, with, why: { es, en } } or null: something they really do that day
 //   inPatio(who, ms, stage?)   out in their patio then: { from, to, key: of YARD }, or null
+//   culto(who)               is the church they go to the Pentecostal one?
 //   sayStage(who, ms, { spoken })  { es, en }: "Va para el Cine Kino con su esposo", spoken "Voy para..."
 //   timetable(ids)             who is outdoors near a place, for everybody at once: at the end. Once there is one nobody is worked out
 //                              when asked for, only by its step()
@@ -32,9 +33,9 @@
 import { YEAR, yearDayOf } from "./calendar.mjs";
 import { hash, personId, sectorOf } from "./citizens.mjs";
 import { HOBBIES, SHIFTS, SHOWS, hobbyOn, likesOf, mealsOf } from "./needs.mjs";
-import { HOURS } from "./prices.mjs";
+import { HOURS, spansOf } from "./prices.mjs";
 import { drain } from "./loading.mjs";
-import { BEATS, BUYS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, FRONT, HABITS, INDOORS, LENT, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK, YARD } from "./routines-data.mjs";
+import { BEATS, BUYS, CINEMA_FAR, CROWDS, COFFEE, CULTO, ERRANDS, FRONT, HABITS, INDOORS, LENT, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK, YARD } from "./routines-data.mjs";
 
 const MIN = 1000, DAY = 1440 * MIN, CELL = 32;
 const WALK = 80, BUS = 160; // units a game minute, out of sight. On screen they walk at half of it, faster when they are late: the streets make up for that
@@ -574,14 +575,20 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
     return (likes(a) || (!likes(b) && (day + a.id) % 2 === 0) ? a : b) === p;
   }
 
+  // Mass is heard at the nearest church to home, of either sort.
+  const churchOf = (p) => nearest([...placesOf("church"), ...placesOf("iglesia")], p.home);
+  // The hours a part there may have that day, the nearest to `want` first: the Pentecostal church has two on Sundays.
+  const spansAt = (place, day, hours, want) => place.kind !== "iglesia" ? [hours]
+    : spansOf(place.kind, null, day).sort((a, b) => Math.abs(a[0] - want) - Math.abs(b[0] - want));
+
   // The parts of a like, a list for each hour a film begins, the nearest to `want` first; [] when no such place is near enough to the way from a to b.
   // away: an outing to a park, a court or a square of another neighbourhood, when theirs had no room.
   function likeParts(p, key, a, b, want, day, id = p.id, away = false) {
     const h = hobbies.get(key), film = key === "cinema", [dur, , also = []] = LIKES[key];
     const list = () => [h.place, ...also].flatMap((kind) => placesOf(kind, h.thing));
-    const place = away ? pick(list().filter((q) => (q.cells !== undefined || q.kind === "stall") && q.zone !== p.home.zone), a, b, id, 196 + mod(day, 7), 2 * LIKE_FAR, { day }) : h.place === "home" ? p.home : pick(list(), a, b, id, 120, film ? CINEMA_FAR : LIKE_FAR, { day });
+    const place = away ? pick(list().filter((q) => (q.cells !== undefined || q.kind === "stall") && q.zone !== p.home.zone), a, b, id, 196 + mod(day, 7), 2 * LIKE_FAR, { day }) : h.place === "home" ? p.home : pick(key === "mass" ? [churchOf(p)].filter(Boolean) : list(), a, b, id, 120, film ? CINEMA_FAR : LIKE_FAR, { day });
     if (!place) return [];
-    if (!film) return [[part("like", place, dur, h.hours, { key, main: true })]];
+    if (!film) return spansAt(place, day, h.hours, want).map((hours) => [part("like", place, dur, hours, { key, main: true })]);
     return [...SHOWS].sort((s, t) => Math.abs(s - want) - Math.abs(t - want)).map((s) => [part("queue", place, 15, undefined, { key, inside: false }), part("like", place, dur, [s, s + dur], { key, main: true })]);
   }
   // When they would like to: at the hour of needs.mjs. Where there is only room for some, the hours they try: all over a day off, each from
@@ -597,10 +604,11 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
     return [...later, -90, 240, 390 - at, 330 - at].map((x) => at + x);
   }
   function errandParts(p, e, day, a, b, id = p.id, wants = null) {
-    const list = e.kinds.flatMap((kind) => placesOf(kind)), place = pick(e.elsewhere ? list.filter((q) => q.zone !== p.home.zone) : list, a, b, id, 122 + mod(day, 5) * 2, e.far, { day });
+    const list = e.key === "mass" ? [churchOf(p)].filter(Boolean) : e.kinds.flatMap((kind) => placesOf(kind)), place = pick(e.elsewhere ? list.filter((q) => q.zone !== p.home.zone) : list, a, b, id, 122 + mod(day, 5) * 2, e.far, { day });
     if (wants && place?.cells !== undefined && !wants.some((want) => letsIn(place, id, day, want, ERRAND))) return [];
     // The way there may be much longer than it looks, on the hillside.
-    return place && (minutes(a, place, id) <= e.far * 0.6 || minutes(b, place, id) <= e.far * 0.6) ? [[part(e.what ?? "goal", place, e.dur, hoursOf(place.kind, place.sells) ?? e.hours, { key: e.key, n: Math.floor(roll(id, day, 128) * e.does.length), main: true })]] : [];
+    return place && (minutes(a, place, id) <= e.far * 0.6 || minutes(b, place, id) <= e.far * 0.6) ? spansAt(place, day, hoursOf(place.kind, place.sells) ?? e.hours, wants?.[0] ?? 660)
+      .map((hours) => [part(e.what ?? "goal", place, e.dur, hours, { key: e.key, n: Math.floor(roll(id, day, 128) * e.does.length), main: true })]) : [];
   }
   // One of the errands there is a place for, by luck: another place only changes the day of those it wins. null when there is none. On pay day
   // it is most often the bank or the shopping.
@@ -1010,7 +1018,7 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
     try { const today = lived(p, day, change); return of(ms >= today[0].from ? today : lived(p, day - 1, change)); } catch (e) { if (e !== PAUSE) throw e; return of(plain(p, day)); }
   }
 
-  const doesOf = ({ what, key, n }) => what === "like" || what === "queue" ? LIKES[key][1] : key === "buy" ? BUYS[n] : errands.get(key)?.does?.[n];
+  const doesOf = ({ what, key, n, place }) => key === "mass" && place?.kind === "iglesia" ? CULTO : what === "like" || what === "queue" ? LIKES[key][1] : key === "buy" ? BUYS[n] : errands.get(key)?.does?.[n];
   function goalOf(who, day) {
     const p = self(who), change = changes(p.id);
     let goal, still;
@@ -1204,5 +1212,5 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
     return (!!now && m >= now[0] && m < now[1]) || (!!before && m + NIGHT >= before[0] && m + NIGHT < before[1]);
   }
 
-  return { onDuty, freeDays: (who) => self(who).free, goalOf, dayOf, stageAt, askWay, wayOf, outdoors: (who, ms) => !stageAt(who, ms).inside, sayStage, inPatio, timetable, rides: (who) => !!commuteOf(self(who)) };
+  return { onDuty, freeDays: (who) => self(who).free, goalOf, dayOf, stageAt, askWay, wayOf, outdoors: (who, ms) => !stageAt(who, ms).inside, sayStage, inPatio, timetable, rides: (who) => !!commuteOf(self(who)), culto: (who) => churchOf(self(who))?.kind === "iglesia" };
 }

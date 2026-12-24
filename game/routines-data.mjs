@@ -13,7 +13,7 @@ export const LIKES = {
   dog: [60, ["pasear %d", "paseando %d", "walk %d", "walking %d"], ["lake", "plaza"]],
   pigeons: [60, ["echarles maíz a las palomas", "echándoles maíz a las palomas", "feed the pigeons", "feeding the pigeons"], ["park"]],
   museum: [90, ["recorrer las salas", "recorriendo las salas", "look round", "looking round"]],
-  mass: [60, ["oír misa", "oyendo misa", "hear mass", "hearing mass"]],
+  mass: [60, ["oír misa", "oyendo misa", "hear mass", "hearing mass"], ["iglesia"]],
   coffee: [60, ["echar tinto con {un amigo|una amiga}", "echando tinto con {un amigo|una amiga}", "have a coffee with a friend", "having a coffee with a friend"]],
   running: [60, ["trotar", "trotando", "run", "running"], ["park"]],
   dancing: [100, ["bailar", "bailando", "dance", "dancing"], ["plaza"]],
@@ -33,6 +33,8 @@ export const LIKES = {
 export const BUYS = Object.fromEntries(Object.entries({ "ice-cream": ["un helado", "an ice cream"], arepas: ["una arepa", "an arepa"], wafers: ["una oblea", "a wafer"], fruit: ["fruta", "some fruit"],
   coffee: ["un tinto", "a coffee"], empanadas: ["una empanada", "an empanada"], sweets: ["unos dulces", "some sweets"], flowers: ["unas flores", "some flowers"], "hot-dogs": ["un perro caliente", "a hot dog"],
 }).map(([key, [es, en]]) => [key, [`comprar ${es}`, `comprando ${es}`, `buy ${en}`, `buying ${en}`]]));
+/** Mass, at the Pentecostal church. */
+export const CULTO = ["participar en el culto", "en el culto", "join the service", "at the service"];
 /** A coffee of two who live together: not with a friend. */
 export const COFFEE = ["tomar tinto", "tomando tinto", "have a coffee", "having a coffee"];
 /** Of a thousand for whom a place is the one of its kind, how many try to go there in each part of the day (of 100 minutes, the first from
@@ -68,7 +70,7 @@ export const ERRANDS = [
   { key: "mechanic", kinds: ["taller"], dur: 30, w: 1, far: 80, ages: [18, 65], does: [
     ["mandar arreglar la cicla", "mandando arreglar la cicla", "have the bike fixed", "having the bike fixed"],
     ["preguntar por un repuesto", "preguntando por un repuesto", "ask about a spare part", "asking about a spare part"]] },
-  { key: "mass", kinds: ["church"], dur: 60, w: 2, far: 80, ages: [35, 99], pair: true, does: [["oír misa", "oyendo misa", "hear mass", "hearing mass"]] },
+  { key: "mass", kinds: ["church", "iglesia"], dur: 60, w: 2, far: 80, ages: [35, 99], pair: true, does: [["oír misa", "oyendo misa", "hear mass", "hearing mass"]] },
   { key: "doctor", kinds: ["health-post", "hospital"], dur: 60, w: 1, far: 130, days: "week", hours: [420, 1080],
     does: [["cumplir una cita médica", "esperando turno para una cita médica", "keep a doctor's appointment", "waiting to see the doctor"]] },
   { key: "bench", kinds: ["park", "plaza", "lake"], dur: 45, w: 5, far: 60, hours: [420, 1065], pair: true, does: [

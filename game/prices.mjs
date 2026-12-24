@@ -52,10 +52,18 @@ export const HOURS = {
   stall: { arepas: h(11, 20), empanadas: h(11, 20), "hot-dogs": h(11, 20), coffee: h(5, 12), fruit: h(8, 17), "ice-cream": h(10, 18), wafers: h(10, 18), sweets: h(8, 20), flowers: h(8, 18) },
 };
 
-/** Is it open at this minute of the day (clock.minuteOfDay)? `thing` only matters for stalls. */
-export function isOpen(place, thing, minuteOfDay) {
+const SUNDAYS = { iglesia: h(9, 12) }; // besides HOURS, on Sundays
+
+/** The opening spans of a day (clock.day: 6 is a Sunday), the earlier first; none for what never closes. */
+export function spansOf(place, thing, day) {
   const t = HOURS[place], span = Array.isArray(t) ? t : t?.[thing];
-  if (!span) return true;
+  return !span ? [] : SUNDAYS[place] && ((day % 7) + 7) % 7 === 6 ? [SUNDAYS[place], span] : [span];
+}
+
+/** Is it open at this minute of the day (clock.minuteOfDay)? `thing` only matters for stalls, `day` for what has other hours on Sundays. */
+export function isOpen(place, thing, minuteOfDay, day) {
+  const spans = spansOf(place, thing, day);
+  if (!spans.length) return true;
   const m = ((minuteOfDay % 1440) + 1440) % 1440;
-  return (m >= span[0] && m < span[1]) || m + 1440 < span[1];
+  return spans.some((span) => (m >= span[0] && m < span[1]) || m + 1440 < span[1]);
 }

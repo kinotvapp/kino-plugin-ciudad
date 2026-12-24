@@ -10,7 +10,7 @@
 //   update(dt, ready)  ready: he can act. "moved": all is dark and the clock has jumped, the streets have to follow at once; else null
 //   down(x, y, id), up(id)  a finger, in view units; down: true when it is taken
 //   back()   the back key: true when it went back a screen or closed the panel. close(): he leaves for the title
-//   busy     at the panel, or training or reading; dark: 0 to 1, the fade to black; dirty: something of draw() has changed
+//   busy     at the panel, or training, reading or resting; dark: 0 to 1, the fade to black; dirty: something of draw() has changed
 //   gift     what he has in hand to give away: "flowers", "sweets" or null. Whoever takes it sets it to null
 //   at       the place of places.workplaces() where he stands to buy, or null
 //   onBuy    null, or a function (place of places.workplaces(), thing of PRICES), called after each purchase
@@ -19,12 +19,12 @@ import { SEEN } from "./hiding.mjs";
 import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
 import { hourOf } from "./movies.mjs";
-import { HOURS, PRICES, isOpen, pesos, priceOf } from "./prices.mjs";
+import { PRICES, isOpen, pesos, priceOf, spansOf } from "./prices.mjs";
 import { CATALOG } from "./wardrobe.mjs";
 import { BORDER, DARK, FONT, GREY, PANEL, RED, ROW_FONT, STEP, TOUCH, YELLOW, plate, text } from "./ride.mjs";
 
 const REACH = 48, BUYER = 24, HALF = 16; // from a door step or a pump; from the middle of a buyers' cell; half a cell
-const FADE_MS = 250, SAY_MS = 2000, AGAIN_MS = 500, SPENT = 30 * 1000; // AGAIN_MS: a double tap buys once; SPENT: 30 game minutes of gym or of reading
+const FADE_MS = 250, SAY_MS = 2000, AGAIN_MS = 500, SPENT = 30 * 1000, RESTS = 40; // AGAIN_MS: a double tap buys once; SPENT: 30 game minutes of gym, reading or rest; RESTS: of battery
 const HUNGRY = 0.7, FULL = 1 / 3; // over HUNGRY he hits less hard (needs.mjs)
 const WIDTH = 580, ROW = 36, BUY_W = 92, PINK = "#ff8a8a";
 const OPEN = 0, CLOSED = 1, NOBODY = 2;
@@ -46,7 +46,7 @@ const THINGS = {
 }; // no `mercado`: he has no kitchen to cook it in
 // The kinds where he can do something. Not yet: taller, hotel, airport, banco; the cinema is movies.mjs's.
 const KINDS = {
-  super: both("D1", "D1"),
+  super: both("D1", "D1"), iglesia: both("Descansar", "Rest"),
   tienda: both("Tienda", "Corner shop"), panaderia: both("Panadería", "Bakery"), drogueria: both("Droguería", "Drugstore"), corrientazo: both("Corrientazo", "Set lunches"), cafe: both("Café", "Café"),
   market: both("Plaza de mercado", "Market"), hospital: both("Hospital", "Hospital"), "health-post": both("Puesto de salud", "Health post"), gasolinera: both("Gasolinera", "Gas station"),
   gym: both("Entrenar", "Work out"), library: both("Leer", "Read"), crafts: both("Artesanías", "Crafts"),
@@ -64,6 +64,7 @@ export function attendant(citizens, seller) {
 
 export function createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me, wardrobe, tailor, may = () => true, there = () => true }) {
   const SAY = { trained: t(both("Ya entrenaste hoy", "Already worked out today")), hungry: t(both("Kino tiene hambre", "Kino is hungry")), some: t(both("Kino tiene algo de hambre", "Kino is a bit hungry")), full: t(both("Kino está lleno", "Kino is full")),
+    rested: t(both("Ya descansaste hoy", "Already rested today")),
     fine: t(both("Kino no lo necesita: batería llena", "Kino does not need it: battery full")), held: t(both("Ya lo llevas en la mano", "You already have it in hand")), nobody: t(both("No hay nadie atendiendo", "Nobody is serving")), always: t(both("Abierto las 24 horas", "Open 24 hours")),
     food: t(both("¡Que aproveche!", "Enjoy!")), wear: t(both("¡Te queda muy bien!", "Looks great on you!")), care: t(both("¡Que te mejores!", "Get well soon!")), recarga: t(both("¡Batería llena!", "Fully charged!")), gift: t(both("¡Gracias por tu compra!", "Thank you!")), give: t(both("para regalar", "to give away")) };
   const money = (n) => pesos(n).replace(" ", "");
@@ -90,7 +91,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
   let going = null, dark = 0, trained = -1, gift = null, dirty = true; // going: the place he trains or reads at; trained: the last day he did
   let finger = null, held = false, W = 0, H = 0;
 
-  const free = ({ kind }) => kind === "gym" || kind === "library";
+  const free = ({ kind }) => kind === "gym" || kind === "library" || kind === "iglesia";
   const tell = (s, no = false) => { say = s; bad = no; saying = SAY_MS; };
   function onPlatform(x, y) { // there the place of the button is the fast travel's
     for (let i = 0; i < transit.stops.length; i++) { const w = transit.stops[i].wait; if (x >= w.x && x < w.x + w.w && y >= w.y && y < w.y + w.h) return true; }
@@ -102,13 +103,23 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     for (let i = 0; i < spots.length; i++) { const s = spots[i], d = Math.hypot(x - s.x, y - s.y); if (d <= s.r && d < bestD && there(s.place.key)) { best = s; bestD = d; } }
     return best && !onPlatform(x, y) ? best : null;
   }
-  const stage = ({ place }) => (!isOpen(place.kind, place.sells, clock.minuteOfDay) ? CLOSED : place.seller && !attendant(citizens, place.seller) ? NOBODY : OPEN);
+  const stage = ({ place }) => (!isOpen(place.kind, place.sells, clock.minuteOfDay, clock.day) ? CLOSED : place.seller && !attendant(citizens, place.seller) ? NOBODY : OPEN);
   const hunger = () => { const h = body.hunger; return h > HUNGRY ? SAY.hungry : h > FULL ? SAY.some : SAY.full; };
 
   function hoursOf({ kind, sells }) {
-    const at = HOURS[kind], span = Array.isArray(at) ? at : at?.[sells];
-    opens = span ? t(both(`Cerrado · abre a las ${hourOf(span[0])}`, `Closed · opens at ${hourOf(span[0])}`)) : "";
-    hours = span ? t(both(`Horario: ${hourOf(span[0])} a ${hourOf(span[1])}`, `Hours: ${hourOf(span[0])} to ${hourOf(span[1])}`)) : SAY.always;
+    const spans = spansOf(kind, sells, clock.day), next = spans.find((s) => clock.minuteOfDay < s[0]) ?? spansOf(kind, sells, clock.day + 1)[0];
+    const said = (join, to) => spans.map(([a, b]) => `${hourOf(a)} ${to} ${hourOf(b)}`).join(` ${join} `);
+    opens = next ? t(both(`Cerrado · abre a las ${hourOf(next[0])}`, `Closed · opens at ${hourOf(next[0])}`)) : "";
+    hours = spans.length ? t(both(`Horario: ${said("y", "a")}`, `Hours: ${said("and", "to")}`)) : SAY.always;
+  }
+  function bankRead() {
+    list = bankRows(wallet.balance, wallet.savings, wallet.open).map(({ way, name, amount, why }) => ({ way, amount, name: t(name), cost: amount ? money(amount) : "—", does: why ? t(why) : "" }));
+  }
+  function bank({ way, amount }) {
+    if (calm > 0 || !amount) return;
+    calm = AGAIN_MS;
+    if (way === "save" ? wallet.deposit(amount) : wallet.withdraw(amount)) tell(way === "save" ? SAY.saved : SAY.taken);
+    bankRead();
   }
   function read() {
     const { kind, sells, x, y } = spot.place, barrio = places.zoneAt(x, y)?.name.es;
@@ -149,6 +160,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     else if (!free(place)) { say = null; picking = null; read(); }
     else if (stage(spot) === CLOSED) tell(opens, true);
     else if (place.kind === "gym" && hasTrained()) tell(SAY.trained, true);
+    else if (place.kind === "iglesia" && body.rested) tell(SAY.rested, true);
     else { going = place; dark = 0; }
   }
 
@@ -192,7 +204,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     if (kind === "gym") { // a dumbbell
       plate(ctx, x - 12, y - 2, 24, 4, 1, "#fff");
       for (const s of [-1, 1]) { plate(ctx, x + s * 11 - 3, y - 11, 6, 22, 2, RED); plate(ctx, x + s * 17 - 2, y - 7, 4, 14, 2, "#fff"); }
-    } else if (kind === "library") { // an open book
+    } else if (kind === "library" || kind === "iglesia") { // an open book
       plate(ctx, x - 18, y - 11, 36, 24, 3, RED); plate(ctx, x - 15, y - 13, 14, 23, 2, "#fff"); plate(ctx, x + 1, y - 13, 14, 23, 2, "#fff");
       for (const u of [x - 12, x + 4]) for (let k = 0; k < 3; k++) plate(ctx, u, y - 8 + 5 * k, 8, 2, 1, GREY);
     } else { // a basket
@@ -310,7 +322,9 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
       if (say && (saying -= dt) <= 0) say = null;
       if (going && !can) { going = null; dark = 0; } // he was hit
       else if (going && (dark += dt / FADE_MS) >= 1) {
-        if (going.kind === "gym") { body.train(); trained = clock.day; } else body.read();
+        if (going.kind === "gym") { body.train(); trained = clock.day; }
+        else if (going.kind === "iglesia") { body.rest(); health.heal(RESTS); }
+        else body.read();
         going = null; dark = 0;
         clock.advance(SPENT);
         event = "moved";
