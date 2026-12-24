@@ -140,6 +140,11 @@ function faceOff(dx, dy, skip) {
 }
 const barOver = (p) => toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y;
 
+test("inside Kino the UI is laid out as ever: nothing of the browser's", () => {
+  // globalThis has no window here: had main.js taken this for a browser it would not have booted
+  assert.deepEqual([__g.view.scale, __g.view.viewW, __g.view.viewH, els.ui.width, els.ui.height], [2, 915, 412, 1830, 824]);
+});
+
 test("a fight: the blow lands, he stands still while he throws it, and the bar stays off his face", () => {
   const p = faceOff(-11, 0); // still beside them after those 5 frames: no closing step
   const before = me.x;
