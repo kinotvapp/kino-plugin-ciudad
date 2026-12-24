@@ -1,36 +1,33 @@
-# La API que usa el juego en la web
+# Las APIs que usa el juego en la web
 
-El juego la llama en su mismo dominio. Mientras no exista (404), los vecinos hablan con nuestras frases y no se vuelve a preguntar en esa visita.
+El contrato completo lo guarda el dueño fuera del repositorio; aquí van solo las rutas que usa el código del juego.
+Todo se pide en el mismo dominio donde vive el juego. Dentro de Kino nada de esto se usa: ahí están los plugins ClaudIA e IMDb.
 
-## Pregunta
+| Para qué | En Kino | En la web |
+|---|---|---|
+| Preguntarle a la IA | `kino.plugins.call("claudia", "askJson", ...)` | la misma llamada, llevada a `POST /api/ai` (`web-ai.mjs`) |
+| La cartelera del cine | ClaudIA (`discover`) y el plugin de IMDb | `GET /api/imdb/top-grossing` y una consulta a `POST /api/imdb/gql` (`web-films.mjs`), una vez por semana |
 
-`POST /api/talk`, `Content-Type: application/json`
+Hoy el juego no le pregunta nada a la IA en las charlas; la puerta queda lista.
 
-```json
-{ "system": "texto", "prompt": "texto", "schema": "{\"picks\":[{\"answer\":\"number\",\"next\":[\"number\"]}]}", "language": "es", "maxTokens": 200 }
-```
+## IA
 
-- `system` y `prompt`: hasta unos 4.000 caracteres entre los dos.
-- `schema`: la forma que debe tener la respuesta, escrita como texto.
-- `language`: `es` o `en`.
-- No va el nombre de ningún modelo: eso lo decide el servidor.
+De la pregunta del juego sale `{ prompt, system, max_tokens, response_format: { "type": "json_object" } }`. La forma que debe tener la
+respuesta va escrita al final de `system`. **No se manda `model`:** lo decide el servidor, así que cambiar de modelo no toca el juego. De
+`{ content }` se lee el JSON, aunque venga entre comillas de código. No se usa `stream`.
 
-## Respuesta
+## Si algo falla
 
-`200` con `{ "json": ... }`. `json` es la respuesta de la IA, como objeto o como texto JSON, de 16 KB a lo sumo.
-
-| Código | Qué entiende el juego |
+| Respuesta | Qué hace el juego |
 |---|---|
-| 200 | usa la respuesta, si tiene la forma pedida |
 | 404 | no hay API: no pregunta más en esta visita |
-| 429 | van muchas: esta vez usa nuestras frases |
-| otro, o más de 10 segundos | falló: esta vez usa nuestras frases |
+| 429 | espera lo que diga `Retry-After` antes de volver a preguntar |
+| 400, 502, otra, o más de 10 segundos | sigue sin ella: nuestras frases, o el cine sin cartelera |
 
-## Lo que debe cuidar el servidor
+## Antes de publicar la web
 
-- **La llave de la IA vive solo en el servidor.** Nunca en el juego: cualquiera puede leer sus archivos.
-- **Un tope por persona y otro por día.** La dirección es pública y alguien podría usarla para sus propias preguntas y gastar el cupo.
-- Rechazar cuerpos de más de 16 KB, y responder en menos de 10 segundos.
-- No guardar lo que se pregunta.
-- **Que el proveedor permita el uso con menores.** Este juego también es para niños. Las condiciones de la API de Gemini (vigentes desde el
-  23 de marzo de 2026) prohíben usarla en aplicaciones dirigidas a menores de 18 años o a las que probablemente entren.
+- **La IA de `/api/ai` tiene que ser propia o contratada**, y de un proveedor que permita su uso con menores: este juego también es para
+  niños.
+- **Los datos de IMDb no se pueden usar en una página pública**, como dice el propio contrato. Hace falta su permiso, o que el servidor
+  conteste lo mismo con datos de otra fuente que sí lo permita. El juego no cambia.
+- La llave de la IA vive solo en el servidor.
