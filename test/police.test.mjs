@@ -972,3 +972,16 @@ test("a patrol car that sees him keeps the chase on; lost by all, it ends", () =
   w.run(8000);
   assert.equal(w.police.state, "calm");
 });
+
+test("fainted while they are after him: the chase ends, the heat is kept, and nothing starts again where he wakes", () => {
+  const w = seen();
+  w.hit(w.victim);
+  w.run(500);
+  assert.equal(w.police.state, "chase");
+  w.kino.alive = false;
+  w.run(1500);
+  assert.deepEqual([w.police.state, w.police.heat, w.mine().length], ["calm", 1, 0]);
+  Object.assign(w.kino, at(162, 162), { alive: true });
+  w.run(20000);
+  assert.deepEqual([w.police.state, w.police.heat, w.police.say], ["calm", 1, null]);
+});

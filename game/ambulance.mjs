@@ -1,6 +1,6 @@
 // The ambulance (no DOM, no GL): whoever is left without health is fetched, from the call to its doors closing. The driving is emergency.mjs's, the people
 // are citizens.mjs's: its crew are citizens taken only while they work, held under a name, moved here and given back, as police.mjs does. One ambulance, one
-// patient at a time; the rest are waited for on the ground. Whatever stops it, nobody is left held. Times in ms of play, distances in units.
+// patient at a time; the rest are waited for on the ground. Whatever stops it, nobody is left held. With nobody to fetch it waits by the hospital. Times in ms of play, distances in units.
 import { KIND, walked } from "./citizens.mjs";
 import { threat } from "./hit.mjs";
 import { dirIndex } from "./walker.mjs";
@@ -17,6 +17,9 @@ const EDGE = 16, INNER = 48; // of where the streets are: over it they are gone,
 const AHEAD = 96, CLEAR_MS = 8000; // one of its own before its nose is waited for
 const FAR = 28 * 32, WIDE = 6 * 32; // its siren is heard so far, and quite to one side from there on
 const DAY_FROM = 6, DAY_TO = 18, DAYS = [1, 2], NIGHTS = [3, 4];
+const HOME_SPEED = 110, NEAR_HOME = 30 * 32, FAR_HOME = 40 * 32, RETRY_MS = 5000, HOME_MS = 30000; // u/s; Kino from the hospital's door: it comes, it is put away; no room, no way
+// It stands so far east of the door, where Carrera 17 lets the others round it; so long with one waiting behind it, and it moves on.
+const ASIDE = 7 * 32, JAM_MS = 25000;
 const N = 49, HALF = 24, STREET = 2; // the way is looked for in so many cells around; a cell of street costs as two
 const NOTHING = [], STEPS = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
 
@@ -27,7 +30,8 @@ export function createAmbulance({ citizens, emergency, traffic = null, car, plac
   const teams = [null, { id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }], dressed = new Set(), voice = { gain: 0, pan: 0, tone: "wail" }, spot = { x: 0, y: 0 };
   for (const id of places.crews()) { const [role, n] = places.crewOf(id); teams[n][role] = id; }
   // coming | out (to them on foot) | lift | carry | in (back to its doors) | leaving. run: { w, crew: [driver, medic], phase, ms, idle, loaded, stop, line, s, end, way }
-  let run = null, now = 0, askMs = 0, able = false, cars = [], view = null, area = null;
+  let run = null, now = 0, askMs = 0, able = false, cars = [], view = null, area = null, homeMs = 0, jamMs = 0, sent = false; // sent: it is for the hospital's door
+  const door = places.workplaces?.().find((w) => w.kind === "hospital"), bay = door && { x: door.x + ASIDE, y: door.y };
 
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const inside = (r, q, by = 0) => q.x > r.x + by && q.x < r.x + r.w - by && q.y > r.y + by && q.y < r.y + r.h - by;
@@ -174,10 +178,25 @@ export function createAmbulance({ citizens, emergency, traffic = null, car, plac
   function call(kino) {
     const w = pick(kino), team = w && (run ? run.team : teamNow());
     if (!team) return;
+    // One that waits far off and unseen is not driven across the city: it is put away first, and called afresh.
+    if (!run && car.placed && !inside(view, car) && dist(car, w.p) > FAR_HOME) { if (emergency.state(car) !== "leaving") emergency.cancel(car); return; }
+    sent = false;
     if (!emergency.call(car, w.p.x, w.p.y, view)) { w.misses++; return; }
     if (!run) { run = { team, crew: ["driver", "medic"].map((role) => ({ role, id: team[role], p: null, path: null, to: null, idle: 0, lost: false })) }; keep(true); }
     Object.assign(run, { w, phase: "coming", ms: 0, loaded: false, stop: null, line: null, s: 0, end: 0, way: 1 });
     w.trips++;
+  }
+  // Nobody needs it: it waits by the hospital's door while Kino is about, as one car more, and is put away when he leaves.
+  function home(kino) {
+    const d = dist(door, kino), state = emergency.state(car);
+    if (d > FAR_HOME) { sent = false; if (state !== "off" && state !== "leaving") emergency.cancel(car); return; }
+    if (sent && state !== "coming" && state !== "there") { sent = false; homeMs = HOME_MS; if (state === "near") emergency.cancel(car); } // it cannot stand there, or does not get there
+    // A bus or a truck cannot go round it, and now and then nor can a car: it does not stay in their way.
+    jamMs = state === "there" && traffic?.waitsFor(car) ? jamMs + ASK_MS : 0;
+    if (jamMs >= JAM_MS) { jamMs = 0; sent = false; homeMs = HOME_MS; return emergency.cancel(car); }
+    if (state !== "off" || homeMs > 0 || d >= NEAR_HOME || (waiting.size && [...waiting.values()].some(hopes)) || !teamNow()) return;
+    sent = emergency.call(car, bay.x, bay.y, view, { speed: HOME_SPEED, calm: true });
+    if (!sent) homeMs = RETRY_MS;
   }
   function phase(name) { run.phase = name; run.ms = 0; }
   // Nobody in it needs help any more, or it cannot be given: away with it. quiet: as soon as nobody looks.
@@ -350,6 +369,8 @@ export function createAmbulance({ citizens, emergency, traffic = null, car, plac
         askMs = 0;
         for (const id of dressed) if (!people.find(id)) dressed.delete(id);
         if (waiting.size) { able = !!run || !!teamNow(); if (idle()) call(env.kino); }
+        homeMs -= ASK_MS;
+        if (!run && door) home(env.kino);
       }
       if (run) {
         if (run.phase === "coming") onItsWay(dt);

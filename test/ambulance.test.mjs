@@ -16,14 +16,14 @@ const CREW = { 101: ["driver", 1], 102: ["medic", 1], 201: ["driver", 2], 202: [
 const places = { crews: () => Object.keys(CREW).map(Number), crewOf: (id) => CREW[id] ?? null };
 
 // A street of two lanes, rows 20 and 21, pavement everywhere else. The truck drives in from the west and stands on row 21 at the column of whoever it goes to.
-function world({ hour = 10, arrives = 3000, lane = true, stopBy = null, kinds = null } = {}) {
+function world({ hour = 10, arrives = 3000, lane = true, stopBy = null, kinds = null, door = null } = {}) {
   const cols = 60, rows = 60, ground = Uint8Array.from({ length: cols * rows }, (_, i) => { const r = Math.floor(i / cols); return r === 20 || r === 21 ? KIND.ROAD : KIND.WALK; });
   kinds?.(ground, cols);
   const citizens = createCitizens({ cols, rows, kinds: ground, perSector: 0, max: 24 }), w = { citizens, hour, arrives, lane, calls: 0, admitted: [], sirens: [], t: 0, cast: new Set() };
   const car = w.car = { reserved: true, placed: false, x: -1e9, y: -1e9, hx: 1, hy: 0, angle: Math.PI / 2, speed: 0, vehicle: truck };
   let state = "off", ms = 0, to = null;
   const emergency = w.emergency = {
-    call(_, x) { if (!w.lane) return false; w.calls++; to = stopBy ?? { x, y: at(0, 21).y, dir: 1 }; car.placed = true; car.x = to.x - 700; car.y = to.y; car.speed = 160; state = "coming"; ms = 0; return true; },
+    call(_, x, y, view, o) { if (!w.lane) return false; w.calls++; w.calm = !!o?.calm; to = stopBy ?? { x, y: at(0, 21).y, dir: 1 }; car.placed = true; car.x = to.x - 700; car.y = to.y; car.speed = 160; state = "coming"; ms = 0; return true; },
     leave() { if (state === "off") return; state = "leaving"; ms = 0; to = null; car.speed = 100; }, cancel() { this.leave(); }, state: () => state, stop: () => to, off() { state = "off"; car.placed = false; },
     update(dt) {
       ms += dt;
@@ -36,7 +36,7 @@ function world({ hour = 10, arrives = 3000, lane = true, stopBy = null, kinds = 
   w.kino = { x: at(30, 26).x, y: at(30, 26).y, vx: 0, vy: 0, running: false, alive: true, dir: 0 };
   w.env = { kino: w.kino, view: { x: 400, y: 400, w: 1100, h: 700 }, area: { x: 200, y: 200, w: 1500, h: 1100 }, cars: [car] };
   w.fight = createFight({ citizens, hitKino: () => true });
-  w.ambulance = createAmbulance({ citizens, emergency, car, places, people, hourOf: () => w.hour, cast: (id) => w.cast.has(id), siren: { set: (_, v) => { w.siren = v.gain; }, stop: () => { w.siren = 0; } } });
+  w.ambulance = createAmbulance({ citizens, emergency, traffic: door && { waitsFor: () => !!w.jam, take() {}, giveBack() {} }, car, places: door ? { ...places, workplaces: () => [{ kind: "hospital", ...at(...door) }] } : places, people, hourOf: () => w.hour, cast: (id) => w.cast.has(id), siren: { set: (_, v) => { w.siren = v.gain; }, stop: () => { w.siren = 0; } } });
   w.step = () => { w.t += DT; emergency.update(DT); citizens.update(DT, w.kino, w.env.area, w.env.view); w.fight.update(DT, w.kino, w.env.cars); w.ambulance.update(DT, w.env); w.each?.(); };
   w.until = (done, most = 200000) => { const from = w.t; while (!done() && w.t - from < most) w.step(); return done() ? w.t - from : Infinity; };
   w.put = (id, c, r) => { const p = citizens.arrive(id, at(c, r).x, at(c, r).y); assert.ok(p, `${id}`); return p; };
@@ -227,6 +227,72 @@ for (const part of [0, 1, 2]) test(`whatever happens and whenever, it ends and n
     }
     w.over(400000);
   }
+});
+
+const stands = (w) => () => w.emergency.state() === "there";
+
+test("with nobody to fetch it waits by the hospital, without siren and with its crew free; it leaves from there with it, and comes back", () => {
+  const w = world({ door: [34, 22] });
+  assert.ok(w.until(stands(w), 10000) < Infinity);
+  assert.deepEqual([w.calm, w.car.x, w.car.siren, !w.siren, w.ambulance.state, w.held().length, w.calls], [true, at(41, 0).x, false, true, "off", 0, 1]);
+  assert.ok(places.crews().slice(0, 4).every((id) => w.citizens.ready(id) && !w.ambulance.busy(id)));
+  w.hurt(1, 30, 24);
+  w.until(() => w.ambulance.state === "coming");
+  w.step();
+  assert.deepEqual([w.calm, w.car.siren, w.siren > 0], [false, true, true]);
+  w.until(() => w.admitted.length);
+  assert.ok(w.until(() => w.ambulance.state === "off" && w.calm && stands(w)(), 60000) < Infinity, "not back");
+  assert.deepEqual([w.admitted, w.car.siren, w.held().length, w.calls], [[1], false, 0, 3]);
+});
+
+test("Kino leaves: it is put away, and somebody far off is fetched as ever; one put away unseen loses no try", () => {
+  const w = world({ door: [34, 22] });
+  w.until(stands(w));
+  w.kino.x = at(34 + 41, 26).x;
+  assert.ok(w.until(() => !w.car.placed, 10000) < Infinity);
+  w.until(() => false, 40000);
+  assert.equal(w.calls, 1);
+  // back by the hospital, and at once elsewhere with somebody on the ground, far from where it stands
+  w.kino.x = at(30, 26).x;
+  w.until(stands(w));
+  w.env.view = { x: 0, y: 0, w: 10, h: 10 }; w.env.area = { x: 0, y: 0, w: 60 * T, h: 60 * T };
+  w.kino.x = at(30, 55).x; w.kino.y = at(30, 55).y; w.hurt(1, 30, 24); // too far from the door for it to come home, and more than 40 cells from where it stands
+  w.car.x = at(80, 21).x;
+  w.until(() => !w.car.placed, 10000);
+  assert.equal(w.calls, 2);
+  w.until(() => w.calls === 3, 5000);
+  assert.deepEqual([w.calls, w.calm, w.ambulance.state], [3, false, "coming"]);
+});
+
+test("without a team, or without a way there, it does not come; and it does not insist", () => {
+  const w = world({ door: [34, 22] });
+  [101, 201].forEach((id, i) => w.put(id, 12 + i, 30));
+  w.until(() => false, 20000);
+  assert.equal(w.calls, 0);
+  const v = world({ door: [34, 22], lane: false });
+  let asked = 0; const { call } = v.emergency; v.emergency.call = (...a) => { asked++; return call(...a); };
+  v.until(() => false, 30000);
+  assert.ok(asked >= 3 && asked <= 7, `${asked}`);
+  // it stops too far off to make sense: put away, and not asked for again for half a minute
+  const u = world({ door: [34, 22] });
+  u.until(stands(u));
+  u.emergency.state = ((state) => () => (state() === "there" ? "near" : state()))(u.emergency.state);
+  u.until(() => !u.car.placed, 10000); u.until(() => false, 20000);
+  assert.equal(u.calls, 1);
+  u.until(() => u.calls === 2, 20000);
+  assert.equal(u.calls, 2);
+});
+
+test("with somebody waiting behind it for so long it moves on, and comes back later", () => {
+  const w = world({ door: [34, 22] });
+  w.until(stands(w));
+  w.jam = true;
+  const took = w.until(() => w.emergency.state() === "leaving");
+  assert.ok(took >= 25000 && took < 28000, `${took}`);
+  w.jam = false;
+  w.until(() => false, 28000);
+  assert.equal(w.calls, 1);
+  assert.ok(w.until(() => w.calls === 2, 5000) < Infinity);
 });
 
 // ---- The real streets
