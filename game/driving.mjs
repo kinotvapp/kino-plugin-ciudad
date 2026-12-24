@@ -25,6 +25,7 @@ const APART_MS = 400, REACH = 70; // apart from another vehicle for so long, the
 const TOUCH_MS = 120, BLOW = 30, SLIP = 30, STUCK = 12, STUCK_MS = 150; // how long a touch is remembered; less than BLOW u/s into a wall is no blow; how much faster than it gets on
 // along a wall it may think it is going; slower than STUCK for so long it is stopped
 const DRAG = 150, SPIN_DRAG = 6; // how fast a push dies away: u/s2, and rad/s2 of its turn
+const EASE = 600; // u/s2: how fast it comes down to the pace of one that moves and is in its way
 
 /** The heading a thumb means: within AXIS of up, right, down or left it is that one, as the streets run; then more and more its own, and at 45 degrees just that. */
 export function straighten(a) {
@@ -202,7 +203,10 @@ export function createDriving({ grids, cars = [], weigh = () => Infinity, least 
       touchMs = TOUCH_MS;
     }
     const got = Math.hypot(body.x - x, body.y - y) / s;
-    if (stopped) body.speed = Math.sign(body.speed) * Math.min(Math.abs(body.speed), got < STUCK && (wall || !soft) ? got : got + SLIP); // behind one that moves it never stops dead
+    if (stopped) {
+      const cap = got < STUCK ? got : got + SLIP;
+      body.speed = Math.sign(body.speed) * Math.min(Math.abs(body.speed), soft && !wall ? Math.max(cap, Math.abs(v) - EASE * s) : cap); // behind one that moves it never stops dead
+    }
     const slid = Math.hypot(vx, vy), left = slid > DRAG * s ? 1 - DRAG * s / slid : 0;
     vx *= left; vy *= left;
     spin = Math.sign(spin) * Math.max(0, Math.abs(spin) - SPIN_DRAG * s);

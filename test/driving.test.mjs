@@ -294,23 +294,36 @@ test("least: a touch of 10 u/s counts for one made with least 8", () => {
   }
 });
 
-test("after a crash he pushes on behind the car he hit, never stopped dead while it rolls", () => {
-  for (const dt of [DT, 50]) for (const off of [0, 14]) for (const id of ["sedan-red", "motorbike", "delivery-truck"]) {
-    const other = car(id, 130 * T, 100.5 * T + off, E), w = among("taxi", [other], { dt, weigh: massOf }), push = {}, s = dt / 1000;
-    let vx = 0, vy = 0, spin = 0, last = null, fall = 0, deep = 0, seen = 0;
-    w.run(9000, E, 1, () => {
-      const crashed = w.crashes.length > seen;
-      deep = Math.max(deep, overlap(w.d, other));
-      if (crashed) { impulse(other, w.crashes[seen++], massOf(w.d), push); vx += push.vx; vy += push.vy; spin += push.spin; }
-      else if (last !== null && (vx || vy)) fall = Math.max(fall, last - w.d.speed);
-      if (seen) last = w.d.speed;
-      other.x += vx * s; other.y += vy * s; other.angle += spin * s; other.hx = Math.sin(other.angle); other.hy = -Math.cos(other.angle);
-      const v = Math.hypot(vx, vy), left = v > 150 * s ? 1 - 150 * s / v : 0;
-      vx *= left; vy *= left; spin = Math.sign(spin) * Math.max(0, Math.abs(spin) - 6 * s);
-      return seen && !vx && !vy;
-    });
-    assert.ok(seen && fall <= 40, `${id}, off ${off}, step ${dt}: it fell ${fall} in a frame, ${seen} crashes`);
-    assert.ok(deep < 1.5, `${id}, off ${off}, step ${dt}: ${deep} deep`);
+// The stick held forward into one of weigh finite, which goes off as impulse() says and, once stopped or hit three times, stays there. still: how long he has been at it since; rest: his
+// most speed from half a second on; fall: the most his speed fell in a frame without a new crash.
+function pushBehind(id, off, dt) {
+  const other = car(id, 130 * T, 100.5 * T + off, E), w = among("taxi", [other], { dt, weigh: massOf }), push = {}, s = dt / 1000;
+  let vx = 0, vy = 0, spin = 0, last = null, fall = 0, deep = 0, seen = 0, still = 0, rest = 0, rolled = false, reached = false;
+  w.run(15000, E, 1, () => {
+    const crashed = w.crashes.length > seen;
+    deep = Math.max(deep, overlap(w.d, other));
+    if (crashed) { const c = w.crashes[seen++]; if (!rolled && seen <= 3) { impulse(other, c, massOf(w.d), push); vx += push.vx; vy += push.vy; spin += push.spin; } still = 0; }
+    else if (last !== null) fall = Math.max(fall, last - w.d.speed);
+    if (seen) last = w.d.speed;
+    other.x += vx * s; other.y += vy * s; other.angle += spin * s; other.hx = Math.sin(other.angle); other.hy = -Math.cos(other.angle);
+    const v = Math.hypot(vx, vy), left = v > 150 * s ? 1 - 150 * s / v : 0;
+    vx *= left; vy *= left; spin = Math.sign(spin) * Math.max(0, Math.abs(spin) - 6 * s);
+    if (seen && !vx && !vy) { rolled = true; reached ||= overlap(w.d, other) > -1; }
+    if (reached && !crashed) still += dt;
+    if (still > 500) rest = Math.max(rest, Math.abs(w.d.speed));
+    return still > 2500;
+  });
+  return { w, fall, rest, still, deep, seen };
+}
+
+test("after a crash he pushes on behind the car he hit, never stopped dead; once it stands, so does he; and he can steer away", () => {
+  for (const dt of [DT, 50]) for (const off of [0, 14]) for (const id of ["sedan-red", "motorbike", "delivery-truck"]) for (const away of off ? [N] : [N, S, W]) {
+    const { w, fall, rest, still, deep, seen } = pushBehind(id, off, dt), at = `${id}, off ${off}, step ${dt}`;
+    assert.ok(seen && fall <= 40, `${at}: it fell ${fall} in a frame, ${seen} crashes`);
+    assert.ok(deep < 1.5, `${at}: ${deep} deep`);
+    if (off) continue; // off its middle he slides round it and is gone
+    assert.ok(still > 2500 && rest < 5, `${at}: ${rest} u/s against one that stands, ${still} ms`);
+    assert.ok(w.run(2000, away, 1, () => w.d.speed > 60 || w.d.speed < -40), `${at}, stick ${away}: held at ${w.d.speed}`);
   }
 });
 
