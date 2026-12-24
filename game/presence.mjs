@@ -577,8 +577,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
      *  they should be. Before citizens.update. (x, y): where he is now; n: states to work out if the day is not known yet. */
     clear(ms, x, y, n = 0) {
       now = ms;
-      for (let i = citizens.count - 1; i >= 0; i--) { const p = citizens.at(i); if (!(p.out > 0)) citizens.leave(p); }
-      for (let i = records.length - 1; i >= 0; i--) if (!(records[i].p?.out > 0) && !(records[i].lies > now)) forget(records[i]);
+      for (let i = citizens.count - 1; i >= 0; i--) { const p = citizens.at(i); if (!(p.out > 0) && !citizens.lifted(p)) citizens.leave(p); } // nor whoever is being carried
+      for (let i = records.length - 1; i >= 0; i--) if (!(records[i].p?.out > 0) && !(records[i].p && citizens.lifted(records[i].p)) && !(records[i].lies > now)) forget(records[i]);
       if (!table.ready(Math.floor(ms / DAY))) table.step(ms, n, x, y);
     },
     /** Everybody who is about in the area, at once and in view too: the camera has not been there. */

@@ -1174,3 +1174,19 @@ test("how long they can spare to talk: on their way until they would have to hur
   g.run(can - 200, () => assert.equal(p.haste, 1));
   assert.ok(left(7) >= 0);
 });
+
+test("carried: neither let go, nor taken off by a jump of the clock, nor there twice", () => {
+  const g = world({ 7: toWork(7, -5, 92, 120) });
+  g.run(200);
+  g.presence.fill(g.area, g.view);
+  g.run(4000); // out of the door
+  const p = g.find(7);
+  g.citizens.knockOut(p);
+  g.run(400);
+  assert.equal(g.citizens.lift(p, "crew"), true);
+  g.run(2000);
+  g.presence.clear(g.ms, p.x, p.y);
+  g.run(2000);
+  assert.deepEqual([g.find(7) === p, g.citizens.lifted(p), g.people.length], [true, true, 1]);
+  assert.deepEqual(g.bad, []);
+});

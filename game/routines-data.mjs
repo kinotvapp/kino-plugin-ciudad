@@ -133,6 +133,7 @@ export const SAY = {
   party_guest: ["[Está/Estoy] en el cumpleaños de %n%w", "[At/I'm at] %n's birthday party%w"],
   outing: ["[Está/Estoy] %g%w", "[%G/I'm %g]%w"],
   held: ["[Está/Estoy] en la estación de policía", "[At/I'm at] the police station"],
+  ward: ["[Está/Estoy] en el hospital", "[In/I'm in] hospital"],
   to_like: ["[Va/Voy] para %q%w, a %i", `${MY_WAY} to %q%w, to %i`],
   to_visit: ["[Va/Voy] de visita donde %n", `${MY_WAY} to see %n`],
   to_cv: ["[Lleva/Llevo] una hoja de vida a %q", "[Taking/I'm taking] a CV to %q"],
