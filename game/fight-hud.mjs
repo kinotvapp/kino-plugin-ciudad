@@ -2,7 +2,17 @@
 import { touchButton } from "./kit/touch.mjs";
 import { COLOURS, colourIndex } from "./health-hud.mjs";
 
-export const R = 30, MARGIN = 46; // of the round buttons on the right (ride.mjs has its own)
+export let R = 30; // of the round buttons on the right
+export const MARGIN = 46; // theirs from the corner (ride.mjs has its own)
+/** Smaller for a mouse (browser.mjs). Set before createFistButton: what a finger hits stays as made. */
+export const setRound = (r) => { R = r; };
+/** draw() of an icon made for R = 30, about its button's middle. */
+export function shrunk(ctx, x, y, draw) {
+  if (R === 30) return draw();
+  ctx.save(); ctx.translate(x, y); ctx.scale(R / 30, R / 30); ctx.translate(-x, -y);
+  draw();
+  ctx.restore();
+}
 const CELL = 192; // CELL: one state in sprites/fist.png (tools/cut_fist.py)
 
 /**

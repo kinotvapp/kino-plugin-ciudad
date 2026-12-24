@@ -30,11 +30,9 @@ export function createPoliceHud({ police, pointers, choose, onSay = () => {} }) 
   pointers.onDown((q) => {
     if (police.state !== "caught") return;
     q.claimed = true; // nothing else is to be done until he has answered
-    const b = buttons.find((o) => inside(q, o));
-    if (!b) return;
-    onSay(b.text, "kino", "calm");
-    choose(b.key);
+    pick(buttons.find((o) => inside(q, o)));
   });
+  const pick = (b) => { if (!b) return; onSay(b.text, "kino", "calm"); choose(b.key); };
   const offence = () => t({ es: "«¿Plata a mí? Peor para usted.»", en: "«Money, to me? So much the worse for you.»" });
   // What the officer says, and what Kino may answer.
   function asked({ crooked, price, canPay, fine, kind }) {
@@ -100,6 +98,8 @@ export function createPoliceHud({ police, pointers, choose, onSay = () => {} }) 
   }
   return {
     nearest,
+    /** A key: the n-th option of the box. */
+    key(n) { if (police.state === "caught") pick(buttons[n]); },
     /** The options as last drawn: { key, x, y, w, h }. */
     buttons,
     /** He is taken to the station: the screen goes black; update() says when he is there. */

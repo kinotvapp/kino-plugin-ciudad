@@ -14,7 +14,7 @@
 //   gift     what he has in hand to give away: "flowers", "sweets" or null. Whoever takes it sets it to null
 //   at       the place of places.workplaces() where he stands to buy, or null
 //   onBuy    null, or a function (place of places.workplaces(), thing of PRICES), called after each purchase
-import { MARGIN, R } from "./fight-hud.mjs";
+import { MARGIN, R, shrunk } from "./fight-hud.mjs";
 import { SEEN } from "./hiding.mjs";
 import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
@@ -206,7 +206,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     ctx.globalAlpha = held ? 1 : 0.85;
     ctx.beginPath(); ctx.arc(x, y, R - 1, 0, 2 * Math.PI); ctx.fillStyle = held ? RED : DARK; ctx.fill();
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
-    icon(ctx, spot.place.kind, x, y);
+    shrunk(ctx, x, y, () => icon(ctx, spot.place.kind, x, y));
     ctx.globalAlpha = 1;
     ctx.font = FONT;
     const w = ctx.measureText(label).width + 20, right = x - R - 6;
@@ -336,6 +336,14 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
       const was = list !== null; list = null; return was;
     },
     close() { shut(); },
+    /** For the keys: the button E presses, or null; the n-th row of what is sold. */
+    get act() { return can && spot && !going && !list ? { x: atX(), y: atY(), go: press } : null; },
+    option(i) {
+      if (!list) return false;
+      const q = !picking && stage(spot) === OPEN && list[i];
+      if (q) choose(box.buy, box.y + box.row * (i + 1.5)); // as a finger on that row's button
+      return true;
+    },
     /** css: a css px in view units. */
     draw(ctx, viewW, viewH, css) {
       dirty = false; W = viewW; H = viewH;

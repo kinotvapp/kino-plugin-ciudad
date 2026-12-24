@@ -287,3 +287,14 @@ test("seen, he does not get into a shop with a door, and it says why; a stall se
   const stall = of("stall", "arepas"), s = play({ at: stall, list: { ...places, workplaces: () => [stall] }, may: () => false });
   s.open();
 });
+
+test("for the keys: E opens the shop, a number buys that row", () => {
+  const g = play();
+  g.painted();
+  assert.equal(g.shop.option(0), false);
+  g.shop.act.go(); g.step(); g.painted();
+  assert.equal(g.shop.act, null);
+  g.health.hit(50);
+  assert.equal(g.shop.option(0), true);
+  assert.equal(g.bought.length, 1);
+});
