@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { solidGrid } from "../game/collide.mjs";
 import { createDriving, straighten } from "../game/driving.mjs";
-import { impulse } from "../game/impact.mjs";
+import { impulse, massOf } from "../game/impact.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
 
 const T = 32, DT = 1000 / 60, FULL = !!process.env.KINO_SIM_FULL, deg = Math.PI / 180, vehicle = (id) => VEHICLES.find((v) => v.id === id);
@@ -267,7 +267,7 @@ test("into one that moves it keeps some of its speed; into one that stays it bou
       return after !== null && vx === 0;
     });
     assert.ok(after > 0.3 * before && after < 0.45 * before, `step ${dt}: ${after} of ${before}`);
-    assert.ok(deep < 1.5 + 204 * dt / 1000 && w.crashes.slice(1).every((c) => c.blow < 102), `${deep} deep, ${w.crashes.map((c) => c.blow)}`); // it catches it up again, more softly
+    assert.ok(deep < 1.5 && w.crashes.slice(1).every((c) => c.blow < 102), `${deep} deep, ${w.crashes.map((c) => c.blow)}`); // it catches it up again, more softly
   }
   const other = car("sedan-red", 130 * T, 100.5 * T, E), w = among("taxi", [other], { weigh: () => Infinity });
   w.run(8000, E, 1, () => w.crashes.length);
@@ -291,5 +291,35 @@ test("least: a touch of 10 u/s counts for one made with least 8", () => {
     const other = car("sedan-red", 100.5 * T - 60, 100.5 * T, E, 10), w = among("taxi", [other], { least });
     w.run(1500, undefined, 1, () => { other.x += other.speed * DT / 1000; });
     assert.equal(w.crashes.length, n, `least ${least}`);
+  }
+});
+
+test("after a crash he pushes on behind the car he hit, never stopped dead while it rolls", () => {
+  for (const dt of [DT, 50]) for (const off of [0, 14]) for (const id of ["sedan-red", "motorbike", "delivery-truck"]) {
+    const other = car(id, 130 * T, 100.5 * T + off, E), w = among("taxi", [other], { dt, weigh: massOf }), push = {}, s = dt / 1000;
+    let vx = 0, vy = 0, spin = 0, last = null, fall = 0, deep = 0, seen = 0;
+    w.run(9000, E, 1, () => {
+      const crashed = w.crashes.length > seen;
+      deep = Math.max(deep, overlap(w.d, other));
+      if (crashed) { impulse(other, w.crashes[seen++], massOf(w.d), push); vx += push.vx; vy += push.vy; spin += push.spin; }
+      else if (last !== null && (vx || vy)) fall = Math.max(fall, last - w.d.speed);
+      if (seen) last = w.d.speed;
+      other.x += vx * s; other.y += vy * s; other.angle += spin * s; other.hx = Math.sin(other.angle); other.hy = -Math.cos(other.angle);
+      const v = Math.hypot(vx, vy), left = v > 150 * s ? 1 - 150 * s / v : 0;
+      vx *= left; vy *= left; spin = Math.sign(spin) * Math.max(0, Math.abs(spin) - 6 * s);
+      return seen && !vx && !vy;
+    });
+    assert.ok(seen && fall <= 40, `${id}, off ${off}, step ${dt}: it fell ${fall} in a frame, ${seen} crashes`);
+    assert.ok(deep < 1.5, `${id}, off ${off}, step ${dt}: ${deep} deep`);
+  }
+});
+
+test("a car that stays and one that moves touched at once, in either order: the one that stays still counts", () => {
+  for (const moving of ["sedan-red", "sedan-blue"]) {
+    const others = [car("sedan-red", 103 * T, 100.5 * T - 20, E), car("sedan-blue", 103 * T, 100.5 * T + 20, E)];
+    const w = among("taxi", others, { weigh: (c) => (c.vehicle.id === moving ? 1 : Infinity) });
+    w.run(8000, E, 1, () => w.crashes.length);
+    assert.equal(w.crashes.length, 2);
+    assert.ok(w.d.speed <= 0, `${moving} moves: ${w.d.speed}`);
   }
 });

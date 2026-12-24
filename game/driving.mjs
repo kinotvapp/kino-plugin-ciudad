@@ -40,6 +40,7 @@ export function straighten(a) {
 export function createDriving({ grids, cars = [], weigh = () => Infinity, least = BLOW }) {
   let gear = 1, side = 1, gearMs = 0, stuckMs = 0, dazeMs = 0, wheel = 0, touchMs = 0, nx = 0, ny = 0; // side: which way it turns when held right back; (nx, ny): off the wall it touches
   let vx = 0, vy = 0, spin = 0; // the push it got
+  let wall = false, soft = false, wx = 0, wy = 0, fresh = null; // of the last push(): it touched something that stays (its normal), one that moves, and a new crash with such a one
   const hit = { d: 0, nx: 0, ny: 0, car: null };
   const near = [], touched = new Map(), crashes = []; // those close by; whom it touches -> ms since
   crashes.count = 0;
@@ -101,6 +102,7 @@ export function createDriving({ grids, cars = [], weigh = () => Infinity, least 
   function push() {
     const n = rows(), r = body.vehicle.width / 2, inertia = (body.vehicle.length ** 2 + body.vehicle.width ** 2) / 12;
     let pushed = false;
+    wall = soft = false; fresh = null;
     for (let pass = 0; pass < 4; pass++) {
       let any = false;
       for (let k = 0; k < n; k++) {
@@ -110,24 +112,27 @@ export function createDriving({ grids, cars = [], weigh = () => Infinity, least 
         body.x += hit.nx * m; body.y += hit.ny * m;
         if (arm) face(body.angle + arm * m / inertia);
         nx = hit.nx; ny = hit.ny; any = pushed = true;
-        if (hit.car) crash(hit.car, body.x + body.hx * a - nx * r, body.y + body.hy * a - ny * r);
+        const moves = !!hit.car && weigh(hit.car) !== Infinity;
+        if (moves) soft = true; else { wall = true; wx = nx; wy = ny; }
+        if (hit.car) { const c = crash(hit.car, body.x + body.hx * a - nx * r, body.y + body.hy * a - ny * r); if (moves && c) fresh ??= c; }
       }
       if (!any) break;
     }
     return pushed;
   }
-  // It touches that one at (x, y): a crash, unless it was touching it already.
+  // It touches that one at (x, y): a crash, unless it was touching it already. The new entry, if any.
   function crash(car, x, y) {
     const blow = -((body.hx * body.speed - car.hx * car.speed) * nx + (body.hy * body.speed - car.hy * car.speed) * ny);
-    if (!touched.has(car) && blow > least) { const c = crashes[crashes.count++] ??= {}; c.car = car; c.blow = blow; c.x = x; c.y = y; c.nx = nx; c.ny = ny; }
+    let c = null;
+    if (!touched.has(car) && blow > least) { c = crashes[crashes.count++] ??= {}; c.car = car; c.blow = blow; c.x = x; c.y = y; c.nx = nx; c.ny = ny; }
     touched.set(car, 0);
+    return c;
   }
 
-  // A crash with one that moves. The striker keeps the speed the other did not take; the struck one is left to shove().
+  // A crash with one that moves. The striker keeps the speed the other did not take; the struck one is left to shove(). Is it the striker?
   function give(c, v0) {
+    if (!ranInto(body, c.car, c.nx, c.ny)) return false;
     const its = weigh(c.car);
-    if (its === Infinity) return false;
-    if (!ranInto(body, c.car, c.nx, c.ny)) return true;
     body.speed = v0 - Math.sign(v0) * (1 + GIVE) * c.blow * its / (its + massOf(body)) * Math.abs(body.hx * c.nx + body.hy * c.ny);
     if (body.speed * v0 < 0) dazeMs = DAZE_MS;
     return true;
@@ -185,22 +190,24 @@ export function createDriving({ grids, cars = [], weigh = () => Infinity, least 
       if (!push()) continue;
       const lost = Math.min(0, vx * nx + vy * ny); // of the push, what goes into what it touches
       vx -= lost * nx; vy -= lost * ny;
-      if (crashes.count && give(crashes[0], v0)) break; // it moves out of the way: no wall
+      if (fresh && give(fresh, v0) && !wall) break; // it moves out of the way of the one that struck it
+      if (wall && soft) { nx = wx; ny = wy; } // what stays is what counts
       stopped = true;
       const into = Math.max(0, -(body.hx * nx + body.hy * ny) * Math.sign(body.speed)); // the part of its way that goes into the wall
-      if (touchMs <= 0) { // a blow: that part is gone
+      if (wall && touchMs <= 0) { // a blow: that part is gone; not against one that moves, which only holds it to what it gets on
         const blow = Math.abs(body.speed) * into;
-        if (blow > BLOW && !hit.car && !crashes.count) body.hit = Math.max(body.hit, blow);
+        if (blow > BLOW && (soft || !hit.car) && !crashes.count) body.hit = Math.max(body.hit, blow);
         body.speed *= 1 - into * into;
       }
       touchMs = TOUCH_MS;
     }
     const got = Math.hypot(body.x - x, body.y - y) / s;
-    if (stopped) body.speed = Math.sign(body.speed) * Math.min(Math.abs(body.speed), got < STUCK ? got : got + SLIP);
+    if (stopped) body.speed = Math.sign(body.speed) * Math.min(Math.abs(body.speed), got < STUCK && (wall || !soft) ? got : got + SLIP); // behind one that moves it never stops dead
     const slid = Math.hypot(vx, vy), left = slid > DRAG * s ? 1 - DRAG * s / slid : 0;
     vx *= left; vy *= left;
     spin = Math.sign(spin) * Math.max(0, Math.abs(spin) - SPIN_DRAG * s);
-    if (crashes.count && weigh(crashes[0].car) === Infinity) { const c = crashes[0], front = (c.x - body.x) * body.hx + (c.y - body.y) * body.hy; if (Math.abs(body.speed) < c.blow * REBOUND) { dazeMs = DAZE_MS; body.speed = -Math.sign(front) * Math.min(c.blow, 200) * REBOUND * Math.abs(body.hx * nx + body.hy * ny); } }
+    let k = 0; while (k < crashes.count && weigh(crashes[k].car) !== Infinity) k++;
+    if (k < crashes.count) { const c = crashes[k], front = (c.x - body.x) * body.hx + (c.y - body.y) * body.hy; if (Math.abs(body.speed) < c.blow * REBOUND) { dazeMs = DAZE_MS; body.speed = -Math.sign(front) * Math.min(c.blow, 200) * REBOUND * Math.abs(body.hx * nx + body.hy * ny); } }
     // Stopped by it, or its tail against it, with somewhere else to go: the other gear.
     stuckMs = stopped && strength > 0 && (got < STUCK || gear < 0) && Math.abs(off) > FULL_LOCK ? stuckMs + dt : 0;
     if (stuckMs > STUCK_MS) { gear = -gear; gearMs = GEAR_MS; stuckMs = 0; side = Math.sign(off); }
