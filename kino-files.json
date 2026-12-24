@@ -151,6 +151,11 @@
       "sha256": "a785fc285cdf16111b5ae65ee7495b7397dca90281132e7d0352347b8206ab04"
     },
     {
+      "path": "game/emergency.mjs",
+      "bytes": 20572,
+      "sha256": "2a1c1848dbc8eeef49530f63c2dba942a2c63ef66405d728accf15092e2b7c0e"
+    },
+    {
       "path": "game/engine-sound.mjs",
       "bytes": 912,
       "sha256": "d09d04f9d72c58ac7686456f5c37e555ffb232826ad7aca7d8b8d23e61593421"
@@ -487,8 +492,8 @@
     },
     {
       "path": "game/signals.mjs",
-      "bytes": 11732,
-      "sha256": "c46b22e2d7eb9f172dd6ad085df2cc427f046f7669a8ea0c9c8d9fd299959391"
+      "bytes": 14351,
+      "sha256": "9b535e5f03097d79d47b7c146b82b1548c612bd3d339872283e94f4b937beb19"
     },
     {
       "path": "game/sound-events.mjs",
@@ -687,8 +692,8 @@
     },
     {
       "path": "game/traffic.mjs",
-      "bytes": 88899,
-      "sha256": "4ba461d29aa91aec6578e857f951ad09ccc860c594e5561ae6faf3251655c302"
+      "bytes": 91007,
+      "sha256": "d0981d7965a75323c30f261246b62faee83982b851c4410e0bde740cbf9ec9b8"
     },
     {
       "path": "game/transit.mjs",
