@@ -422,3 +422,13 @@ test('every activity text of a person is read whole on their card, in both langu
     assert.ok(read.includes(whole) && !read.includes('…'), `${lang}: "${whole}" reads "${read}"`);
   }
 });
+
+test('for the keys: the button under the lines, while it is there', () => {
+  const target = fakeTarget(), P = pointers({ target }), run = [];
+  const card = createCard({ pointers: P, image: 'sheet', personAt: () => 1, lines: () => ({ card: CARD, mood: null }), action: { label: 'Hi', can: () => true, run: (id) => run.push(id) } });
+  assert.equal(card.act, null);
+  target.down(1, 400, 200); card.update(16); target.up(1, 400, 200);
+  card.place(400, 200, 180); card.draw(new Proxy({ measureText: () => ({ width: 50 }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true }), 640, 360);
+  card.act.go();
+  assert.deepEqual([run, card.id, card.act], [[1], -1, null]);
+});

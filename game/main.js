@@ -55,7 +55,8 @@ import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 import { createSfx } from "./sfx.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents, HORN } from "./sound-events.mjs";
-import { createFistButton, drawEnergy, toView, fromView } from "./fight-hud.mjs";
+import { createFistButton, drawEnergy, toView, fromView, MARGIN } from "./fight-hud.mjs";
+import { createBrowser } from "./browser.mjs";
 import { cellFor, createCarhits } from "./carhits.mjs";
 import { createDrivers } from "./drivers.mjs";
 import { createDriving, topOf } from "./driving.mjs";
@@ -115,16 +116,9 @@ import { createStoryHud } from "./story-hud.mjs";
 import { createScript } from "./script.mjs";
 import { pesos } from "./prices.mjs";
 
-// Desktop-preview stand-in: Kino's WebView always provides `kino`; plain Chrome does not. Taps come from DOM clicks.
-globalThis.kino ??= {
-  device: {
-    get width() { return innerWidth; }, get height() { return innerHeight; }, dpr: devicePixelRatio, orientation: "landscape",
-    onChange(f) { addEventListener("resize", () => f(kino.device)); },
-  },
-  app: { exit() {}, onPause() {}, onResume() {}, ready() {} },
-  input: { on(cb) { addEventListener("click", (e) => cb({ type: "tap", x: e.clientX, y: e.clientY })); } },
-  storage: { get: async (k) => localStorage.getItem(k), set: async (k, v) => localStorage.setItem(k, v) },
-};
+// Kino's WebView always provides `kino`; a browser does not, and there browser.mjs stands in for it and for what the app does by itself.
+const pc = globalThis.kino ? null : createBrowser(window);
+globalThis.kino ??= pc.kino;
 
 const TILE = 32, FLOOR_H = 32, KINO_BOX = 8, FEET_UNDER = 10 * BODY, STEP_BACK = 0.24; // his shoes are drawn so far under his box; u/ms he goes back when a car would be under them
 const ROUND = 160; // u/s, how fast who lies on the ground moves him off them: faster than he runs
@@ -164,9 +158,15 @@ const D = Math.SQRT1_2, DX = [0, D, 1, D, 0, -D, -1, -D], DY = [1, D, 0, -D, -1,
 const SPARK_MS = 160, SPARKS = { punch: true, kick: true, hurt: true, blow: true }; // the fight events that show one
 const SEEN = { punch: true, kick: true, hurt: true, blow: true, guard: true }; // those that make people say there is a fight
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
-const view = fitScreen(uiCanvas, { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" });
+const view = fitScreen(uiCanvas, pc ? pc.sizes : { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" }, pc ? { kino: pc.ui } : {});
+pc?.bind(uiCanvas, view);
 const dpr = () => kino.device.dpr || 1;
-const P = pointers({ target: uiCanvas, toLogical: (cx, cy) => ({ x: (cx * dpr() - view.offsetX) / view.scale, y: (cy * dpr() - view.offsetY) / view.scale }) });
+// A finger or the mouse, from css px of the screen to the UI's units. The one place where a turned page is turned back.
+const toUi = (cx, cy) => {
+  const [x, y] = pc ? pc.page(cx, cy) : [cx, cy];
+  return { x: (x * dpr() - view.offsetX) / view.scale, y: (y * dpr() - view.offsetY) / view.scale };
+};
+const P = pointers({ target: uiCanvas, toLogical: toUi });
 // Preview only: ?autostart skips the title, ?hud starts with the HUD on, ?t=ms sets the light clock, ?at=col,row places Kino, ?light=hour the light alone, ?hour=21 and
 // ?day=3 set the city's clock, which then saves nothing (the app never opens the page with a query).
 const PREVIEW = new URLSearchParams(location.search);
@@ -189,9 +189,9 @@ const FADE = { type: "fade", duration: 250 };
 
 // --- Title: Walk / Exit ---
 const title = (() => {
-  const m = menu({ fit: view, style: kinoTheme(), onBack: () => kino.app.exit() });
+  const m = menu({ fit: view, ...(pc && { toLogical: toUi }), style: kinoTheme(), onBack: () => kino.app.exit() });
   m.add(label(t({ es: "Kino Ciudad", en: "Kino Ciudad" })));
-  m.add(button(t({ es: "Caminar", en: "Walk" }), () => manager.switch("play", null, FADE)));
+  m.add(button(t({ es: "Caminar", en: "Walk" }), () => { pc?.walk(); manager.switch("play", null, FADE); }));
   const soundOn = toggle(t({ es: "Sonido", en: "Sound" }), !sfx.muted, (v) => sfx.setMuted(!v));
   m.add(soundOn);
   m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
@@ -341,7 +341,7 @@ const play = (() => {
   const at2 = { x: 0, y: 0 };
   function personAt(vx, vy) {
     const tap = fromView(vx, vy, cam, view.viewW, view.viewH, at2), tx = tap.x, ty = tap.y, k = view.viewW / (cam.vw ?? cam.w);
-    let best = -1, bestD = TAP_NEAR;
+    let best = -1, bestD = TAP_NEAR * (pc ? Math.max(1, view.viewH / 360) : 1); // a browser with more units to the screen: the person is larger in them
     for (let i = 0; i < city.citizens.count; i++) {
       const p = city.citizens.at(i);
       const d = Math.hypot(p.x - tx, p.y - ty) * k;
@@ -369,6 +369,10 @@ const play = (() => {
   // The screen has more pixels than the page: up to twice as many a side are drawn, fewer on a slow device.
   const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
   kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); uiDirty = true; refill = true; stillAt = -Infinity; });
+  pc?.onRelay(() => { fist.layout(view.viewW, view.viewH); uiDirty = true; stillAt = -Infinity; }); // fingers or keys: only the UI
+  // E is for the other button: the round one by the corner has Space, and is E's too only when there is no other.
+  const other = () => city.ride.act ?? city.movies.act ?? city.shopping.act ?? card.act;
+  const moment = () => other() ?? (canPunch() && buttonNow() !== "fist" ? { go: press } : null);
 
   let started = false, wanted = Number(PREVIEW.get("police")) || 0, fined = PREVIEW.get("fine"); // preview only: ?fine=red (or wrong_way, pavement, bus_lane): told to pull over for it
   const held = PREVIEW.get("go")?.split(",").map(Number); // preview only: ?go=1,0 holds the stick
@@ -798,18 +802,19 @@ const play = (() => {
       if (film) { knockLeft = 0; state.dir = movies.dir; fadeIn = FADE_IN_MS + dt; }
       if (film === "moved") { city.police.slip(clock.ms - wound); city.patrol.clear(); } // lost for good while the film ran; nobody waits at the door
       if (went === "moved" || film === "moved" || did === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
-      const took = taking.update(dt, canAct() && !away && !talking.on && !ride.busy && !movies.busy && !shopping.busy && !fight.foe && !fight.busy && knockLeft <= 0, stick.strength);
+      const took = taking.update(dt, canAct() && !away && !talking.on && !ride.busy && !movies.busy && !shopping.busy && !fight.foe && !fight.busy && knockLeft <= 0, pc?.push()?.strength ?? stick.strength);
       if (took === "out") state.dir = dirIndex(me.x + KINO_BOX / 2 - driving.x, me.y + KINO_BOX / 2 - driving.y);
       if (took && took !== "locked") playAt(FIGHT_SOUND.door, me.x, me.y);
       if (took === "in") city.offence("vehicle", { id: -1, x: driving.x, y: driving.y });
       if (held) { stick.dx = held[0]; stick.dy = held[1]; stick.strength = 1; }
-      const strength = dip.steer(stick.strength); // asked every update, so that letting go is always seen
+      const pad = pc?.push() ?? stick; // the keys held are a stick pushed all the way
+      const strength = dip.steer(pad.strength); // asked every update, so that letting go is always seen
       if (dip.sinking) { // going under: no control, still sliding in
         state = walker.update(0, 0, 0, dt);
         moveBox(me, knockVx * dt / 1000, knockVy * dt / 1000, city.footGrid);
       } else if (driving.on) { // he goes along in the middle of it
         state = walker.update(0, 0, 0, dt);
-        driving.update(dt, stick.dx, stick.dy, strength);
+        driving.update(dt, pad.dx, pad.dy, strength);
         me.x = driving.x - KINO_BOX / 2; me.y = driving.y - KINO_BOX / 2;
         state.dir = dirIndex(driving.hx, driving.hy);
         if (driving.hit) crash(null, driving.hit, driving.x + driving.hx * driving.vehicle.length / 2, driving.y + driving.hy * driving.vehicle.length / 2);
@@ -821,7 +826,7 @@ const play = (() => {
         knockLeft -= dt;
       } else if (alive) {
         const door = taking.busy, push = door ? (taking.dx || taking.dy ? 0.5 : 0) : fight.busy || ride.busy || movies.busy || shopping.busy || talking.on ? 0 : strength; // 0.5: he walks to the door, never runs. // no walking in the middle of a blow
-        state = walker.update(push ? (door ? taking : stick).dx : 0, push ? (door ? taking : stick).dy : 0, push, dt, city.police.state === "chase" || fight.pursued);
+        state = walker.update(push ? (door ? taking : pad).dx : 0, push ? (door ? taking : pad).dy : 0, push, dt, city.police.state === "chase" || fight.pursued);
         moveBox(me, state.vx * dt / 1000, state.vy * dt / 1000, city.footGrid);
       }
       camZ = easeTo(camZ, driving.on ? Z_DRIVE : state.running || ride.aboard ? Z_RUN : Z_WALK, dt, 300);
@@ -965,7 +970,7 @@ const play = (() => {
       city.ambulance.update(dt, city.rescue);
       city.standing.update(dt);
       if ((sinceTidy += dt) >= 500) { city.standing.tidy((t) => inView(t, cam, 2 * CAR_MARGIN), Math.floor(clock.ms / DAY), sinceTidy); sinceTidy = 0; }
-      talking.update(dt, stick);
+      talking.update(dt, pc?.push() ?? stick);
       if (talking.on) state.dir = talking.dir;
       const quiet = canAct() && !ride.busy && !movies.busy && !city.shopping.busy && !talking.on && !fight.bar && card.id === -1;
       city.address.update(dt, kinoState.x, kinoState.y, quiet && !driving.on && !ride.away && !inside && !fight.foe && !city.policeHud.on);
@@ -1004,6 +1009,7 @@ const play = (() => {
       lastDraw = now;
       voices.update(elapsed); // once a frame, not once a step: a syllable a frame at most; also while a talk or a catch holds the world
       if (!live) { drawStill(); drawBar(); return; } // until the first update of the living city
+      const telling = pc?.telling(elapsed) ?? false;
       shown = true;
       if (problem) { overlayMessage(t({ es: "No se pudo dibujar la ciudad en este aparato.", en: "The city could not be drawn on this device." })); return; }
       const x = city.me.x + KINO_BOX / 2, y = city.me.y + KINO_BOX / 2, cars = city.traffic.cars;
@@ -1142,7 +1148,7 @@ const play = (() => {
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
       const key = meterKey(health.value, health.max, health.blink), stars = starsKey(city.police.heat, city.police.state, city.clock);
       const foe = city.fight.bar;
-      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = performance.now() - readyAt < BAR_MS || stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing;
+      const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = telling || performance.now() - readyAt < BAR_MS || stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.on || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "wheel", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
       city.address.place(ctx, cam, view.viewW, view.viewH, x, y, size);
@@ -1162,7 +1168,7 @@ const play = (() => {
         fightTalk.draw(ctx, cam, view.viewW, view.viewH, foe && foe.y <= y ? foe : null); // above the bar when that is over their head
         city.football.draw(ctx, cam, view.viewW, view.viewH);
         if (off) drawFaint();
-        if (stick.active && !talking.on) stick.draw(ctx);
+        if (stick.active && !talking.on && pc?.kind !== "keys") stick.draw(ctx); // no thumb to show where it pushes
         fist.draw(ctx);
         drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
         city.purse.draw(ctx, assets.images.rob);
@@ -1178,9 +1184,26 @@ const play = (() => {
         city.company.draw(ctx, cam, view.viewW, view.viewH);
         city.ride.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
         city.movies.draw(ctx, view.viewW, view.viewH, dpr() / view.scale);
+        if (pc) drawKeys(telling);
         if (hud) drawHud();
         drawBar();
       }
+    },
+    // A key of a computer; true when it was for the walk, else it is a menu's (or Back).
+    key(name) {
+      if (!city || !live) return false;
+      if (name === "back") return city.ride.back(); // the stations' list, which the back of a remote does not shut
+      if (name === "punch" || name === "act") {
+        if (talking.on) talking.key(-1);
+        else if (name === "act" || city.movies.away) moment()?.go();
+        else if (canPunch() && !city.shopping.busy && !city.movies.busy) press(); // not behind a panel
+        return true;
+      }
+      if (typeof name !== "number") return false; // walking reads the keys held
+      if (talking.on) talking.key(name - 1);
+      else if (city.police.state === "caught") city.policeHud.key(name - 1);
+      else if (!city.shopping.option(name - 1) && !city.movies.option(name - 1)) city.ride.option(name - 1);
+      return true;
     },
     input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : city?.movies.back() || city?.shopping.back() || manager.switch("title", null, FADE); },
     exit() { uiDirty = true; lastDraw = 0; dropSparks(); card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
@@ -1454,6 +1477,13 @@ const play = (() => {
     if (ms <= 500) meter.frame(ms); // a load or pause gap is not render load
     if (scaler.frame(ms)) { resize(); if (city) city.citizens.limit = Math.round(MAX_CITIZENS * Math.min(1, scaler.scale)); }
   }
+  // On a computer: the key under each round button, and for some seconds, once, all of them.
+  function drawKeys(telling) {
+    if (canPunch()) pc.tag(ctx, view.viewW - MARGIN, view.viewH - MARGIN, "Space");
+    const at = other();
+    if (at && at.x >= 0 && !(card.act && at.x === card.act.x && at.y === card.act.y)) pc.tag(ctx, at.x, at.y, "E"); // the card's is no round button
+    if (telling && !talking.on && !city.shopping.busy && !city.movies.busy && !city.ride.busy) pc.drawHint(ctx, view.viewW, view.viewH);
+  }
   function drawHud() {
     meter.draw(ctx, 4, 28);
     const s = gl.stats;
@@ -1491,6 +1521,11 @@ const play = (() => {
 manager.add("title", title); manager.add("play", play);
 manager.switch(PREVIEW.has("autostart") ? "play" : "title", null, {});
 kino.input.on((e) => manager.input(e));
+const MENU_KEY = { act: "ok", punch: "ok", back: "b" }; // as a TV remote says them
+pc?.onKey((name) => {
+  sfx.unlock(); // a key is a gesture too
+  if (!(manager.current === "play" && !manager.busy && play.key(name))) manager.input({ type: "down", key: MENU_KEY[name] ?? name });
+});
 // The kit's loop pauses itself when Kino pauses the page and resumes it after.
 let faded = false;
 loop({

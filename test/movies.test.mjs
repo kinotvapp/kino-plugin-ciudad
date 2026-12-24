@@ -243,3 +243,11 @@ test("seen, neither the listings open nor is a ticket sold, and the button says 
   g.on(t({ es: "Boleta", en: "Ticket" })); g.step();
   assert.deepEqual([g.movies.busy, g.movies.away, g.wallet.balance], [false, false, had]);
 });
+
+test("for the keys: E opens what's on, a number buys that showing, E again at the film skips it", async () => {
+  const g = await play();
+  assert.equal(g.movies.option(0), false);
+  g.movies.act.go(); g.step(); g.painted();
+  assert.equal(g.movies.act, null);
+  assert.equal(g.movies.option(0), true);
+});

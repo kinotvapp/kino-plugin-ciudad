@@ -607,3 +607,15 @@ test("tapped as a neighbour, then the mission's before the press: the script pla
   assert.deepEqual([s.made, s.left, s.talking.on], [1, 1, true]);
   assert.ok(s.draw().includes("Oi"));
 });
+
+test("for the keys: -1 completes the line, a number takes that option and no other", () => {
+  const s = setup();
+  s.talking.start(7);
+  s.talking.key(2); // before the options show: the line in full, nothing taken
+  s.run(400); s.draw();
+  assert.deepEqual(s.said, []);
+  s.talking.key(s.talking.buttons.length); // there is no such option
+  assert.equal(s.talking.on, true);
+  s.talking.key(2);
+  assert.deepEqual(s.said, [2]);
+});

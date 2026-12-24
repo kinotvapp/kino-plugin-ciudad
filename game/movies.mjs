@@ -12,7 +12,7 @@
 //   seen     the titles he has seen since the page was opened
 import { cut } from "./card.mjs";
 import { cinemas } from "./cinema.mjs";
-import { MARGIN, R } from "./fight-hud.mjs";
+import { MARGIN, R, digit, shrunk } from "./fight-hud.mjs";
 import { SEEN as WATCHED } from "./hiding.mjs";
 import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
@@ -34,7 +34,7 @@ const stars = (film) => (film.rating > 0 ? `★ ${t({ es: film.rating.toFixed(1)
 
 export function createMovies({ objects, films, wallet, clock, health, me, may = () => true }) {
   const LABEL = t({ es: "Cartelera", en: "What's on" }), NONE = t({ es: "La cartelera no está disponible ahora.", en: "The listings are not available right now." });
-  const SEEN = t({ es: "Vista", en: "Seen" }), SKIP = t({ es: "Toca para saltar", en: "Tap to skip" });
+  const SEEN = t({ es: "Vista", en: "Seen" }), SKIP = t({ es: "Toca para saltar", en: "Tap to skip" }), SKIP_KEY = t({ es: "Espacio para saltar", en: "Space to skip" });
   const money = (n) => pesos(n).replace(" ", "");
   const doors = cinemas(objects).map(({ x, y, face, flagship, door, at }) => {
     const step = at(door, door, 16, 16), which = flagship ? 0 : 1, barrio = objects.find((o) => o.type === "barrio" && x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h)?.name;
@@ -94,14 +94,17 @@ export function createMovies({ objects, films, wallet, clock, health, me, may = 
     ctx.globalAlpha = held ? 1 : 0.85;
     ctx.beginPath(); ctx.arc(x, y, R - 1, 0, 2 * Math.PI); ctx.fillStyle = held ? RED : DARK; ctx.fill();
     ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
-    // a piece of film: its holes at both sides and two pictures
-    plate(ctx, x - 17, y - 20, 34, 40, 4, "#000"); plate(ctx, x - 15, y - 18, 30, 36, 3, "#fff");
-    for (let k = 0; k < 4; k++) for (const u of [x - 13, x + 9]) plate(ctx, u, y - 15 + 8.5 * k, 4, 5, 1, "#000");
-    plate(ctx, x - 7, y - 15, 14, 14, 2, RED); plate(ctx, x - 7, y + 1, 14, 14, 2, YELLOW);
+    shrunk(ctx, x, y, () => reel(ctx, x, y));
     ctx.globalAlpha = 1;
     const label = warned > 0 ? t(WATCHED) : LABEL, w = ctx.measureText(label).width + 20, right = x - R - 6;
     plate(ctx, right - w, y - 13, w, 26, 13, PANEL);
     text(ctx, label, right - 10, y + 1, warned > 0 ? PINK : "#fff", "right");
+  }
+  // a piece of film: its holes at both sides and two pictures
+  function reel(ctx, x, y) {
+    plate(ctx, x - 17, y - 20, 34, 40, 4, "#000"); plate(ctx, x - 15, y - 18, 30, 36, 3, "#fff");
+    for (let k = 0; k < 4; k++) for (const u of [x - 13, x + 9]) plate(ctx, u, y - 15 + 8.5 * k, 4, 5, 1, "#000");
+    plate(ctx, x - 7, y - 15, 14, 14, 2, RED); plate(ctx, x - 7, y + 1, 14, 14, 2, YELLOW);
   }
 
   function panel(ctx, css) {
@@ -122,6 +125,7 @@ export function createMovies({ objects, films, wallet, clock, health, me, may = 
       ctx.fillStyle = BORDER; ctx.fillRect(x + 8, at, w - 16, 1);
       ctx.font = FONT;
       text(ctx, hour, x + 16, at + mid, s === 2 ? GREY : YELLOW);
+      digit(ctx, i + 1, x + 8, at + mid);
       let end = right - 16;
       if (s === 1) { plate(ctx, box.buy, at + 4, wide, row - 8, 6, RED); text(ctx, label, right - 18, at + mid, "#fff", "right"); end = box.buy - 10; }
       const more = [seen.has(film.title) && SEEN, stars(film)].filter(Boolean).join(" · ");
@@ -162,10 +166,10 @@ export function createMovies({ objects, films, wallet, clock, health, me, may = 
       plate(ctx, 66, 40, 40, 60, 3, "#fff"); for (const x of [66, 82, 98]) plate(ctx, x, 40, 8, 60, 1, RED);
     }
     ctx.restore();
-    ctx.font = FONT; text(ctx, SKIP, W - 16, H - 18, GREY, "right");
+    ctx.font = FONT; text(ctx, R === 30 ? SKIP : SKIP_KEY, W - 16, H - 18, GREY, "right");
   }
 
-  return {
+  const api = {
     seen,
     get away() { return going !== null; },
     get watching() { return left > 0; },
@@ -199,6 +203,13 @@ export function createMovies({ objects, films, wallet, clock, health, me, may = 
       if (left > 0) left = 1;
       return going !== null;
     },
+    /** For the keys: what E does (at the film, skip it), and the n-th showing. */
+    get act() {
+      if (going) return { x: -1, y: -1, go: () => api.down(0, 0, -1) };
+      if (!can || !spot || list) return null;
+      return { x: atX(), y: atY(), go: () => { corn = 0; poor = 0; if (!refused()) read(); } };
+    },
+    option(i) { if (!list) return false; if (list[i] && stage(list[i]) === 1) buy(list[i]); return true; },
     /** The panel shut: he leaves for the title. A film paid for goes on when he is back. */
     close() { list = null; },
     /** css: a css px in view units. */
@@ -212,4 +223,5 @@ export function createMovies({ objects, films, wallet, clock, health, me, may = 
       ctx.restore();
     },
   };
+  return api;
 }
