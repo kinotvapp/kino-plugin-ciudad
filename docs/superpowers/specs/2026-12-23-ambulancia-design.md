@@ -46,5 +46,5 @@ One ambulance, one patient at a time, the nearest to Kino first. The rest wait t
   day and two by night. At work and not called, they are inside the hospital, as today.
 - On a slow device nothing of this costs a frame more than 1 ms.
 
-## Open
-- The emblem on its roof: the owner asked for a red cross. It is protected by law; a blue star or a green cross was drawn for him to choose.
+## The emblem
+A blue cross on its roof and on the hospital's signs, picked by the owner: the red one he first asked for is protected by law.
