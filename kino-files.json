@@ -272,8 +272,8 @@
     },
     {
       "path": "game/kit/inset.mjs",
-      "bytes": 4569,
-      "sha256": "a7e72b70a2a400508bb6aef90cc056fe9fbb344845b0450c6e4fb49f043b9fb8"
+      "bytes": 4929,
+      "sha256": "0e3690603344d1e45ce11fb8eb8dfe4231b988f112ec49a2e89f65bc251af18f"
     },
     {
       "path": "game/kit/motion.mjs",
