@@ -1,6 +1,7 @@
 // The web page: its AI (game/web-ai.mjs against docs/web-api.md), and what the browser's `kino` does by itself (game/browser.mjs).
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createWebAI } from "../game/web-ai.mjs";
 import { createBrowser } from "../game/browser.mjs";
 import { sound } from "../game/kit/engine.mjs";
@@ -106,4 +107,14 @@ test("the browser brings the plugins and says whether less should move", () => {
   const { kino } = createBrowser(page());
   assert.equal(typeof kino.plugins.call, "function");
   assert.equal(kino.device.reducedMotion, true);
+});
+
+test("the page's name, icon and manifest, all by paths that hold in any folder", () => {
+  const file = (name) => readFileSync(new URL(`../game/${name}`, import.meta.url)), html = file("index.html").toString();
+  assert.match(html, /<title>Kino Ciudad<\/title>/);
+  for (const has of ['name="description"', 'name="theme-color"', 'property="og:title"', 'property="og:description"', 'property="og:type"', 'rel="icon"', 'href="manifest.json"']) assert.ok(html.includes(has), has);
+  assert.doesNotMatch(html, /(href|src)="(\/|https?:)/);
+  const m = JSON.parse(file("manifest.json"));
+  assert.deepEqual([m.name, m.display, m.orientation, m.start_url], ["Kino Ciudad", "fullscreen", "landscape", "./index.html"]);
+  for (const icon of m.icons) assert.equal(`${file(icon.src).readUInt32BE(16)}x${file(icon.src).readUInt32BE(20)}`, icon.sizes); // of the PNG's header
 });
