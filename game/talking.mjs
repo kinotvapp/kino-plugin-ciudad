@@ -167,7 +167,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       const c = city();
       p = c.people.find(who); id = who;
       scripted = script !== null; story = c.citizens.held(p) && p.by === "story";
-      const person = c.people.who(who), seen = script ? null : beside(p, person, c), at = script ? null : c.presence.time(who); // the clock stands while they talk, and so does their day
+      const person = c.people.who(who), seen = script ? null : beside(p, person, c), at = script ? null : c.yards?.time(who) ?? c.presence.time(who); // the clock stands while they talk, and so does their day
       c.citizens.hold(p, "talk");
       name = `${person.first} ${person.last.split(" ")[0]}`;
       talk = script ?? make({ who: person, lang, memory, now: () => clock.ms,

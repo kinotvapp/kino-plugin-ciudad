@@ -269,7 +269,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     let n = 0;
     for (let k = 0; k < count; k++) {
       const q = pool[k];
-      if (q !== p && q.move !== SINKING && ((q.x - x) ** 2 + (q.y - y) ** 2 < NEAR * NEAR || (going(q) && (q.tx - x) ** 2 + (q.ty - y) ** 2 < NEAR * NEAR))) n++;
+      if (q !== p && !q.yard && q.move !== SINKING && ((q.x - x) ** 2 + (q.y - y) ** 2 < NEAR * NEAR || (going(q) && (q.tx - x) ** 2 + (q.ty - y) ** 2 < NEAR * NEAR))) n++;
     }
     return n;
   }
@@ -279,7 +279,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     if (company(p, x, y) > Math.max(2, company(p, p.x, p.y))) return true;
     for (let k = 0; k < count; k++) {
       const q = pool[k], qx = going(q) ? q.tx : q.x, qy = going(q) ? q.ty : q.y;
-      if (q === p || q.move === SINKING || (qx - x) ** 2 + (qy - y) ** 2 >= NEAR * NEAR || (qx - p.x) ** 2 + (qy - p.y) ** 2 < NEAR * NEAR) continue;
+      if (q === p || q.yard || q.move === SINKING || (qx - x) ** 2 + (qy - y) ** 2 >= NEAR * NEAR || (qx - p.x) ** 2 + (qy - p.y) ** 2 < NEAR * NEAR) continue;
       if (company(q, qx, qy) > 2) return true;
     }
     return false;
@@ -295,6 +295,8 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     return n > most;
   }
 
+  // Who is in a yard (yards.mjs) is not of the street: the limit is the street's.
+  const extras = () => { let n = 0; for (let i = 0; i < count; i++) if (pool[i].yard) n++; return n; };
   const lookOf = (id) => hash(seed, id, 10) % looks;
   // Where in a cell each one stands; further north the wall behind hides the head.
   const asideX = (id) => hash(seed, id, 8) % 13 - 6, asideY = (id) => hash(seed, id, 9) % 10 - 3;
@@ -349,7 +351,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     let stride = Math.round(n * 0.618);
     while (gcd(stride, n) > 1) stride++;
     for (let slot = 0; slot < perSector; slot++) for (let i = 0, k = 0; i < n; i++, k = (k + stride) % n) {
-      if (count >= limit) return;
+      if (count - extras() >= limit) return;
       const sx = x0 + k % w, sy = y0 + Math.floor(k / w), id = personId(sx, sy, slot);
       if (!active[id] && fills(id)) activate(id, sx, sy, area, view);
     }
@@ -1063,6 +1065,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     // May a fighter step to (x, y)? Into the street only when `street`.
     standable(x, y, street) { const k = kindAt(x, y); return k !== SOLID && k !== WATER && (street || (k !== ROAD && k !== CROSS)); },
     get looked() { return looked; },
+    get extras() { return extras(); },
     get limit() { return limit; },
     set limit(v) { limit = Math.min(max, Math.max(16, Math.floor(v))); },
     fill(area) { spawn(area, null); },
@@ -1076,7 +1079,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
         step(p, dtMs, kino);
         p.sway = p.move === IDLE && !p.jig ? (p.sway + dtMs / (SWAY_MS + p.id * 37 % SWAY_MORE)) % 1 : 0;
         // Over the limit (a slow device lowered it) people leave at once, but only off screen.
-        if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count <= limit || held(p) || inside(view, p.x, p.y) || talks(p))) continue;
+        if (p.sink < 1 && !p.gone && inside(area, p.x, p.y) && (count - extras() <= limit || held(p) || inside(view, p.x, p.y) || talks(p))) continue;
         if ((p.out > 0 || lifted(p)) && p.move !== SINKING) left.set(p.id, { until: now + (p.out > 0 ? p.out : OUT_MS), x: p.x, y: p.y }); // left while carried: out, where they were
         leave(i);
       }
@@ -1130,7 +1133,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     /** Somebody who is really about, in the cell of (x, y), or on their way to it out of a door, from the point `from` inside. The person, or null: no room.
      *  over: how many more than the limit there may be for them. */
     come(id, x, y, from = null, over = 0) {
-      if (count >= Math.min(max, limit + over) || active[id] || left.get(id)?.until > now || !this.room(x, y)) return null;
+      if (count >= max || count - extras() >= limit + over || active[id] || left.get(id)?.until > now || !this.room(x, y)) return null;
       left.delete(id);
       const ox = asideX(id), oy = asideY(id), tx = (Math.floor(x / tile) + 0.5) * tile + ox, ty = (Math.floor(y / tile) + 0.5) * tile + oy, p = enlist(id, from?.x ?? tx, from?.y ?? ty, ox, oy);
       p.real = true;
@@ -1184,7 +1187,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     /** Whoever was out cold when the streets were left behind, lying where they were for what is left of it; or null. */
     back(id) {
       const l = left.get(id);
-      if (!l || l.x === undefined || l.until <= now || count >= limit || active[id]) return null;
+      if (!l || l.x === undefined || l.until <= now || count - extras() >= limit || active[id]) return null;
       const p = enlist(id, l.x, l.y, asideX(id), asideY(id));
       left.delete(id);
       p.real = true; p.move = HELD; p.by = "out"; p.pose = POSE.DOWN; p.energy = 0; p.out = l.until - now;
