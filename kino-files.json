@@ -417,8 +417,8 @@
     },
     {
       "path": "game/patrol.mjs",
-      "bytes": 17690,
-      "sha256": "b64cc0d72829874e159efd32a135ab00e8cfab2aff86a6357c45e395caef5f49"
+      "bytes": 17980,
+      "sha256": "6f803ffc540bcdec4835336e645913ed8586c8d186ce0d43e383fd8817a2c83d"
     },
     {
       "path": "game/people.mjs",
