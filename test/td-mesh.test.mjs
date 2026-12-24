@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildChunks, visibleChunks } from "../game/kit/td-mesh.mjs";
+import { createInset } from "../game/kit/inset.mjs";
 import { perspective, lookDown, mul } from "../game/kit/td-math.mjs";
 
 const T = 32, F = 16, PH = 3, PW = 2;
@@ -573,4 +574,20 @@ test("each chunk draws what is on top first, and what is of one height in the or
   assert.deepEqual(low, [...low].sort((a, b) => b - a));
   assert.deepEqual(quads.filter((q, i) => low[i] > 0 && low[i] < 0.5).map((q) => Math.round(10 * q[0][3])), [5, 7]);
   assert.equal(new Set(c.indices).size, c.vertices.length / 6, "none is lost");
+});
+
+test("narrow (the camera turned): an east or west side shows that much of its plain wall, and no window of wallAt; not narrow, as ever", () => {
+  const mesh = { cols: 3, rows: 3, tile: T, floorH: T, chunk: 16, groundAt: () => null, buildingAt: (c, r) => (c === 1 && r === 1 ? { floors: 1, roof: ROOF, wall: WALL, gable: true } : null), wallAt: () => TRIM };
+  const inset = createInset({ cols: 3, rows: 3, tile: T, floorH: T, floorsAt: (c, r) => (c === 1 && r === 1 ? 1 : 0), sameAt: () => 1 });
+  const us = (narrow) => {
+    const [{ vertices: v }] = buildChunks({ ...mesh, inset, narrow }), found = {};
+    for (let o = 0; o < v.length; o += 24) {
+      const xs = [0, 6, 12, 18].map((k) => v[o + k]), side = xs.every((x) => x === 2 * T) ? "e" : xs.every((x) => x === T) ? "w" : null;
+      if (side) found[side] = [...new Set([0, 6, 12, 18].map((k) => v[o + k + 3]))].sort();
+    }
+    return found;
+  };
+  assert.deepEqual(us(1), { e: [TRIM.u0, TRIM.u1], w: [TRIM.u0, TRIM.u1] });
+  const slice = [WALL.u0, Math.fround(WALL.u0 + (WALL.u1 - WALL.u0) * 0.05)];
+  assert.deepEqual(us(0.05), { e: slice, w: slice });
 });

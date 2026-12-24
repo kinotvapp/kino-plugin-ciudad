@@ -7,6 +7,8 @@ import { sameWarp } from "./inset.mjs";
 export const FACING = 8;
 // Facings of what is drawn flat in depth, so that people stand before it: a south wall, the sides of a box hung on it and its south face.
 export const FRONT = 10, FRONT_SIDE = 11, FRONT_BOX = 12;
+// The sides that show with the picture turned (13 is td-glsl.mjs's SIGN): an east side's ground floor, a west side from behind.
+export const FRONT_EAST = 14, FRONT_WEST = 15;
 // A vertex keeps its true place; how far up the screen it is drawn rides on its shade, UP for each quarter unit.
 export const UP = 128;
 /** The shade of a roof's slope that faces n, e, s or w. */
@@ -47,8 +49,12 @@ function hash(c, r, seed) {
  *  wallAt(c, r, side, floor): the uv of one floor of one side ("n", "s", "e", "w") of a building's cell, where it is not its `wall`.
  *  inset (inset.mjs): draws each building with its south front showing, inside its lot or, too tall for it, out of it to the north
  *  (see UP); null draws everything where it is.
+ *  narrow: with the picture turned (camera.mjs TURNED) its sine, the part of a wall's width that an east or west side shows: it
+ *  takes that much of its plain wall's picture, at its own scale, and no windows or doors. 1: not turned, everything as is.
  *  groundShade(x, y): how bright the ground is there; it also takes the decals on it that are of the ground's own texture (u over 1). */
-export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [], groundShade = () => ROOF, wallAt = null, inset = null }) {
+export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [], groundShade = () => ROOF, wallAt = null, inset = null, narrow = 1 }) {
+  const PIER = 0.1; // the walls' pictures are plain this far in from their left edge: brick's window frames begin past it
+  const slice = (uv) => ({ u0: uv.u0, v0: uv.v0, u1: uv.u0 + (uv.u1 - uv.u0) * Math.min(narrow, PIER), v1: uv.v1 });
   // Whole-map pass first, so parapets, tints and details agree across chunk borders.
   const cells = new Array(cols * rows), fl = new Int32Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const b = buildingAt(c, r) ?? null; cells[r * cols + c] = b; fl[r * cols + c] = b ? b.floors : 0; }
@@ -124,8 +130,10 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       };
       // Floors `from`..floors-1, one quad per floor.
       const wall = (ax, ay, bx, by, from, floors, uv, s, c, r, face) => {
+        const aside = narrow < 1 && (face === "e" || face === "w"), plain = aside && slice(uv);
         for (let f = from; f < floors; f++) {
-          side(ax, ay, bx, by, f * floorH, f * floorH + floorH, wallAt?.(c, r, face, f) ?? uv, inset && !f && face === "s" ? 1 + FRONT * FACING : s);
+          const to = !inset ? s : aside && face === "w" ? 1 + FRONT_WEST * FACING : f ? s : face === "s" ? 1 + FRONT * FACING : aside ? 1 + FRONT_EAST * FACING : s;
+          side(ax, ay, bx, by, f * floorH, f * floorH + floorH, plain || (wallAt?.(c, r, face, f) ?? uv), to);
           if (f) upper.push(...idx.slice(-6));
         }
       };
@@ -143,6 +151,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       // A side that repeats its uv every `every` units along the ground, counted from the map's origin, so that neighbours join.
       const run = (ax, ay, bx, by, z0, z1, uv, s, every) => {
         const alongX = ay === by, a = alongX ? ax : ay, b = alongX ? bx : by, hi = Math.max(a, b);
+        if (!alongX && narrow < 1) uv = slice(uv);
         for (let p = Math.min(a, b), q; p < hi; p = q) {
           const from = Math.floor(p / every) * every;
           q = Math.min(hi, from + every);
