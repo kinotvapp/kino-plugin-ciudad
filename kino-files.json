@@ -472,8 +472,8 @@
     },
     {
       "path": "game/sfx.mjs",
-      "bytes": 17054,
-      "sha256": "d3ffbd3e9a8c97e7c06261e50fc175312cec41c1544d281370a2d1e2afeb0eaf"
+      "bytes": 17304,
+      "sha256": "65b114526ad79ba7d54ba8adccc02edf730cebdc32ac559715a0cb4edd4b9e23"
     },
     {
       "path": "game/shopping.mjs",
@@ -489,6 +489,11 @@
       "path": "game/signals.mjs",
       "bytes": 11732,
       "sha256": "c46b22e2d7eb9f172dd6ad085df2cc427f046f7669a8ea0c9c8d9fd299959391"
+    },
+    {
+      "path": "game/siren.mjs",
+      "bytes": 3229,
+      "sha256": "b8ddf292e1ea1ed1084f001c641b1c0c36d820aeb53bcd2b641cee7ba5e4d13b"
     },
     {
       "path": "game/sound-events.mjs",
