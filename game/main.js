@@ -356,7 +356,9 @@ const play = (() => {
     const map = await loadTiled("assets/city.tmj", { loadImage: async () => null });
     const atlasCanvas = document.createElement("canvas"); atlasCanvas.width = 2048; atlasCanvas.height = 2048;
     const atlasCtx = atlasCanvas.getContext("2d");
-    const atlas = paintAtlas(atlasCtx, 1024, 2048, 2048, assets.images.roofs);
+    // Each picture is painted on a small canvas and goes whole into the atlas: else the browser copies its 16 MB a thousand times over.
+    const desk = document.createElement("canvas"); desk.width = desk.height = 128;
+    const atlas = paintAtlas(atlasCtx, 1024, 2048, 2048, assets.images.roofs, desk.getContext("2d", { willReadFrequently: true }));
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     // What is drawn has MOST_FLOORS at most; places.mjs is given the map itself.
     const base = capped(map.objects, MOST_FLOORS);
