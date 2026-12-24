@@ -297,8 +297,8 @@
     },
     {
       "path": "game/kit/topdown-gl.mjs",
-      "bytes": 51288,
-      "sha256": "dae9dce389900dcbae4464d1514e2a022f3d12d2bd2670e2ff4027ee29864ce8"
+      "bytes": 51647,
+      "sha256": "d2b9480d6faf4f8745b0006a326db0465a7260a8e0fd62ef6d942b53f8528fe0"
     },
     {
       "path": "game/kit/touch.mjs",
@@ -587,8 +587,8 @@
     },
     {
       "path": "game/sprites/props.webp",
-      "bytes": 428084,
-      "sha256": "48a038eebd96fcc72150c164dfc0dd1bdd1eb86b63c9a8ada0c8b13909ad17c8"
+      "bytes": 428756,
+      "sha256": "8c54004b47cdaaace5c8ec1784bb17ebc1af64d35b64016ed32c539728cefed2"
     },
     {
       "path": "game/sprites/rob.png",
@@ -597,8 +597,8 @@
     },
     {
       "path": "game/sprites/roofs.webp",
-      "bytes": 133864,
-      "sha256": "fe0251d213adbc22e85a0866762c26cafbac9077575daf14a0434c77ad9e0d81"
+      "bytes": 143536,
+      "sha256": "41b21b215ab08a095717b22cc6aa81bd19238dac16dc1bae3f6fe4152a617db2"
     },
     {
       "path": "game/sprites/sheet.webp",
