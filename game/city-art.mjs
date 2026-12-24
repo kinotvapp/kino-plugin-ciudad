@@ -29,8 +29,20 @@ const PHOTOS = Object.fromEntries(Object.entries({ red: 120, brown: 120, ochre: 
   door: 120, garage: 120, fenceBrick: 120, planks: 120, planksV: 120, stairs: 120, canvas: 120, canvasV: 120,
   beige: 120, brick: 120, offices: 120, flats: 120, house0: 120, house1: 120, house2: 120, house3: 120, house4: 120, house5: 120, house6: 120, house7: 120,
   clay: 120, rawCement: 120, curtain: 120, school: 120, whitewash: 56, police: 56, hospital: 56 })
-  .reduce((list, [name, side], i, all) => [...list, [name, { x: list.reduce((x, [, p]) => x + p.side, 0), side, glass: i >= all.findIndex(([n]) => n === "beige") }]], []));
+  .reduce((list, [name, side], i, all) => [...list, [name, { x: list.reduce((x, [, p]) => x + p.side, 0), y: 0, side, high: side, glass: i >= all.findIndex(([n]) => n === "beige") }]], []));
+// The ground floors and other windows (game/facades.mjs says where each goes), after those: the city's, one floor by one cell, then
+// the barrio's six in each of the eight colours, HALF tall, two to a column.
+export const CITY_FACADES = ["portalBeige", "portalCream", "shopBrick", "office", "shutterBeige", "shutterCream", "shutterGrey", "windowBeige", "windowCream", "windowBrick", "washingCream"];
+export const HOUSE_FACADES = ["door", "wood", "garage", "shop", "balcony", "washing"];
+const HALF = 56, AFTER = Object.values(PHOTOS).reduce((x, p) => Math.max(x, p.x + p.side), 0);
+const CITY_PHOTOS = CITY_FACADES.map((_, i) => ({ x: AFTER + 120 * i, y: 0, side: 120, high: 120, glass: true }));
+const HOUSE_PHOTOS = HOUSE_FACADES.map((_, m) => Array.from({ length: 8 }, (_, c) => {
+  const i = 8 * m + c;
+  return { x: AFTER + 120 * CITY_FACADES.length + 120 * (i >> 1), y: (i % 2) * HALF, side: 120, high: HALF, glass: true };
+}));
 const photo = (flat, piece) => (r) => { flat(r); r(piece, 0, 0, N, N); };
+// A facade with no photograph: its wall and a dark opening.
+const opening = (wallColour) => (r) => { r(wallColour, 0, 0, N, N); r("#35485c", 34, 30, 52, N - 30); };
 // What has no photograph yet gets a grain over its colours, so that it does not look flat beside one.
 const grain = (draw) => (r) => {
   draw(r);
@@ -242,7 +254,8 @@ const facade = (base) => (r) => {
     r("#f4f2ea", x + 4, 59, 26, 2);
   }
 };
-const HOUSE_WALLS = ["#f2c14e", "#4f9dd6", "#e8798f", "#7cbf6b", "#ee8b45", "#45b8ac", "#eee3c8", "#c9574a"].map((colour, i) => photo(facade(colour), PHOTOS[`house${i}`]));
+const HOUSE_COLOURS = ["#f2c14e", "#4f9dd6", "#e8798f", "#7cbf6b", "#ee8b45", "#45b8ac", "#eee3c8", "#c9574a"];
+const HOUSE_WALLS = HOUSE_COLOURS.map((colour, i) => photo(facade(colour), PHOTOS[`house${i}`]));
 const HOUSE_ROOFS = [photo(clay("#c9553f", "#de7259", "#9f3e2d"), PHOTOS.red), photo(clay("#9a6440", "#b07a52", "#754a2e"), PHOTOS.brown), photo(clay("#cf9440", "#e3ac5a", "#a5722c"), PHOTOS.ochre)];
 const HOUSE_BITS = {
   grass: (r) => { r("#62924c", 0, 0, N, N); for (let i = 0; i < 60; i++) r(i % 2 ? "#74a65c" : "#4f7d3e", (i * 41) % (N - 3), (i * 67) % (N - 3), 3, 3); },
@@ -456,7 +469,10 @@ const TEXELS = 4, PLATE_MIN = 40, PLATE_MAX = 64, PLATE_PX = 12 * TEXELS, FONT_P
 const columns = (line) => [...line.toUpperCase().normalize("NFC")].reduce((n, ch) => n + (glyph(ch) ? 6 : 4), -1);
 export const plateWidth = (line) => Math.min(PLATE_MAX, Math.max(PLATE_MIN, Math.ceil((columns(line) * FONT_PX + 2 * PAD) / TEXELS)));
 const SIGNS_Y = 2 * CELL; // the extension's first two rows hold the discs, planks and ladera cells
-const CIVIC_ROW = 7; // the public buildings take the extension's last row, so the plates stop above it
+const CIVIC_ROW = 7; // the public buildings take the extension's last row
+// The barrio's facades are over it, two to a cell, a colour a column, so the plates stop above them. The city's are a row under props.png
+// (main.js draws it at y 1024 and its last 128 px are empty); the cells left there take the garages, so that the plates have a shelf more.
+const FACADE_ROW = 4.5, CITY_ROW = 15, UNDER = "garage";
 
 /** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, planks and barrio cells into those right of it;
  *  `height` and `width` are the full canvas size (u and v are relative to it), `photos` is roofs.png. */
@@ -465,24 +481,24 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   ctx.imageSmoothingEnabled = false; // the gutter self-copies must repeat edge pixels exactly, not blend them
   let n = 0;
   // Paints one cell of `side` px (gutter included) at (x0, y0), scaling the painter's 120 px box into its art.
-  const paint = (draw, x0, y0, side, bleed = true) => {
-    const art = side - 2 * GUT, at = (v) => Math.round((v * art) / N);
+  const paint = (draw, x0, y0, side, bleed = true, high = side) => {
+    const art = side - 2 * GUT, tall = high - 2 * GUT, at = (v) => Math.round((v * art) / N), down = (v) => Math.round((v * tall) / N);
     draw((c, x, y, w, h) => {
-      const box = [x0 + at(x), y0 + at(y), at(x + w) - at(x), at(y + h) - at(y)];
+      const box = [x0 + at(x), y0 + down(y), at(x + w) - at(x), down(y + h) - down(y)];
       if (typeof c === "object") {
         if (!photos) return;
         if (c.glass) ctx.clearRect(...box);
-        ctx.drawImage(photos, c.x, 0, c.side, c.side, ...box);
+        ctx.drawImage(photos, c.x, c.y, c.side, c.high, ...box);
       }
       else rect(ctx, c, ...box);
     }, !!photos);
-    const cv = ctx.canvas, uv = { u0: x0 / width, v0: y0 / height, u1: (x0 + art) / width, v1: (y0 + art) / height };
+    const cv = ctx.canvas, uv = { u0: x0 / width, v0: y0 / height, u1: (x0 + art) / width, v1: (y0 + tall) / height };
     if (!bleed) return uv; // the painter filled its own gutter
     // Gutter: stretch the 1 px edge strips outward (sides first, then full rows so the corners fill too).
-    ctx.drawImage(cv, x0, y0, 1, art, x0 - GUT, y0, GUT, art);
-    ctx.drawImage(cv, x0 + art - 1, y0, 1, art, x0 + art, y0, GUT, art);
+    ctx.drawImage(cv, x0, y0, 1, tall, x0 - GUT, y0, GUT, tall);
+    ctx.drawImage(cv, x0 + art - 1, y0, 1, tall, x0 + art, y0, GUT, tall);
     ctx.drawImage(cv, x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, side, GUT);
-    ctx.drawImage(cv, x0 - GUT, y0 + art - 1, side, 1, x0 - GUT, y0 + art, side, GUT);
+    ctx.drawImage(cv, x0 - GUT, y0 + tall - 1, side, 1, x0 - GUT, y0 + tall, side, GUT);
     return uv;
   };
   const slot = () => { const s = n++; if (s >= per * per) throw new Error("city-art: the painted atlas is full"); return [(s % per) * CELL, Math.floor(s / per) * CELL]; };
@@ -524,6 +540,15 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   const civicFlats = Object.fromEntries(Object.entries(CIVIC_FLATS).map(([key, draw], i) =>
     [key, paint(draw, size + ((k + (i >> 2)) % per) * CELL + (i % 2) * (CELL / 2) + GUT, CIVIC_ROW * CELL + ((i >> 1) % 2) * (CELL / 2) + GUT, CELL / 2)]));
   const bloom = quarter(BLOOM, 63, 2);
+  const cityWalls = ["#c9b79c", "#d6cdb8", "#a45a48", "#b9bcbf", "#c9b79c", "#d6cdb8", "#b9bcbf", "#c9b79c", "#d6cdb8", "#a45a48", "#d6cdb8"];
+  const facade = {
+    city: Object.fromEntries(CITY_FACADES.map((name, i) => [name, paint(photo(opening(cityWalls[i]), CITY_PHOTOS[i]), i * CELL + GUT, CITY_ROW * CELL + GUT, CELL)])),
+    house: Object.fromEntries(HOUSE_FACADES.map((name, m) => [name, HOUSE_PHOTOS[m].map((piece, c) => {
+      const row = HOUSE_FACADES.filter((n) => n !== UNDER).indexOf(name);
+      const [x, y] = name === UNDER ? [(CITY_FACADES.length + (c >> 1)) * CELL, CITY_ROW * CELL + (c % 2) * (CELL / 2)] : [size + c * CELL, FACADE_ROW * CELL + row * (CELL / 2)];
+      return paint(photo(opening(HOUSE_COLOURS[c]), piece), x + GUT, y + GUT, CELL, true, CELL / 2);
+    })])),
+  };
   /** The uv of the ground with this id in the cell (c, r). */
   const groundAt = (id, c, r) => surfaceAt(PHOTOGRAPHED[id], c, r) ?? ground[id];
   // The rows y to y1 of each cloth's cell (columns, turned).
@@ -546,7 +571,7 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   const shelf = (w, h) => {
     let i = shelves.findIndex((x) => x + w + 2 * GUT <= size);
     if (i < 0) i = shelves.push(0) - 1;
-    if (SIGNS_Y + (i + 1) * SHELF > CIVIC_ROW * CELL) throw new Error("city-art: no room for more sign plates");
+    if (SIGNS_Y + (i + 1) * SHELF > FACADE_ROW * CELL) throw new Error("city-art: no room for more sign plates");
     const x = size + shelves[i] + GUT, y = SIGNS_Y + i * SHELF + GUT;
     shelves[i] += w + 2 * GUT;
     return [x, y, { u0: x / width, v0: y / height, u1: (x + w) / width, v1: (y + h) / height }];
@@ -574,5 +599,5 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   };
   const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, awningsV, valances, cloths: rows(cloth, AWNING + VALANCE, N), houseWalls, houseRoofs, door, doorTop, garage, garageTop, fence, coping, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine };
+  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, awningsV, valances, cloths: rows(cloth, AWNING + VALANCE, N), houseWalls, houseRoofs, door, doorTop, garage, garageTop, fence, coping, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine, facade };
 }

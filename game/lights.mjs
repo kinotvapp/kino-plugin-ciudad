@@ -1,6 +1,7 @@
 // Day and night: the hour's colour, the map's lights in a grid, and the ones to draw each frame. Pure; only createLights allocates.
 import { MARQUEE_Z, cinemas } from "./cinema.mjs";
 import { LEANING, leanZ } from "./houses.mjs";
+import { LEAN_MOST, leanOf } from "./kit/td-math.mjs";
 import { createSun, sunAt } from "./sun.mjs";
 
 export const MAX_LIGHTS = 64; // the most seen, running past the busiest junctions
@@ -57,13 +58,14 @@ export function createLights(objects, PROPS) {
     list.push(L);
     (grid.get(key) ?? grid.set(key, []).get(key)).push(L);
   };
-  // Light spilling out of the middle of a wall: a cone from just inside it, so that the roof behind stays dark.
+  // Light spilling out of the middle of a wall: a cone from just inside it, so that the roof behind stays dark; to the north, from
+  // where the roof, leaning, ends.
   const spill = (id, x, y, w, h, face, wide, long, rgb, k, until) => {
-    const dx = face === "e" ? 1 : face === "w" ? -1 : 0, dy = face === "s" ? 1 : face === "n" ? -1 : 0, out = long / 2 - 8;
+    const dx = face === "e" ? 1 : face === "w" ? -1 : 0, dy = face === "s" ? 1 : face === "n" ? -1 : 0, out = long / 2 - 8 + (dy < 0 ? LEAN_MOST : 0);
     add(id, x + w / 2 + dx * (w / 2 + out), y + h / 2 + dy * (h / 2 + out), 0, wide, long, rgb, k, until, Math.atan2(dx, -dy), 1);
   };
   for (const { id, top, marquee, plate, clapper } of cinemas(objects, FLOOR_H)) {
-    const lit = (r, z, more, rgb) => add(id, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2, z, r.x1 - r.x0 + more, r.y1 - r.y0 + more, rgb, 1, LAST_SHOWING);
+    const lit = (r, z, more, rgb) => add(id, (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2 - leanOf(z), z, r.x1 - r.x0 + more, r.y1 - r.y0 + more, rgb, 1, LAST_SHOWING);
     lit(marquee, MARQUEE_Z, 170, BULBS); lit(plate, top + SIGN_Z, 90, PLATE); lit(clapper, top + SIGN_Z, 60, PLATE);
   }
   // Who is still up: most go to bed between 21:00 and 22:30, one in eight is up all night.
@@ -75,7 +77,7 @@ export function createLights(objects, PROPS) {
       add(id, x + (u - 0.5) * art.w, y + (lamp.v - 0.5) * art.h + 8, LEANING.has(type) ? leanZ((1 - lamp.v) * art.h) : 0, lamp.size, lamp.size, lamp.rgb); // a little below the bulb: both it and the ground at the foot are lit
     } else if (shop) {
       const until = type === "gasolinera" ? 30 : 21.7 + 0.6 * hash(id, 3), roof = (p.floors ?? 1) * FLOOR_H + SIGN_Z;
-      add(id, x + w / 2, y + h / 2, roof, 110, 110, shop, 1, until);
+      add(id, x + w / 2, y + h / 2 - leanOf(roof), roof, 110, 110, shop, 1, until);
       for (const f of p.faces ?? "") spill(id, x, y, w, h, f, (f === "n" || f === "s" ? w : h) + 60, 110, shop, 1, until);
     } else if (type === "station" || type === "portal") add(id, x + w / 2, y + h / 2, STATION_Z, w + 60, h + 90, STATION, 1, 23.5);
     else if (type === "pump") add(id, x + w / 2, y + h / 2, 14, 170, 170, PUMP);
