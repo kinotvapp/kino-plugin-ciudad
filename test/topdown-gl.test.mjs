@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createTopdown } from "../game/kit/topdown-gl.mjs";
 import { buildChunks } from "../game/kit/td-mesh.mjs";
+import { LEAN_MOST, leanOf } from "../game/kit/td-math.mjs";
 import { buildShadows } from "../game/kit/td-shadow.mjs";
 import { sunAt } from "../game/sun.mjs";
 import { fakeCanvas } from "./fake-gl.mjs";
@@ -1456,4 +1457,33 @@ test("shine: a lost context brings it back, and destroy frees it", () => {
   td.destroy();
   assert.equal(gl.since(d, "deleteTexture").length, 5, "atlas, sheet, shine and the stand-ins");
   assert.deepEqual(gl.errors, []);
+});
+
+const LEAN = "vec3 lean(vec3 p) { return vec3(p.x, p.y - clamp(p.z - 16.0, 0.0, 14.0), p.z); }";
+test("what is built leans, by one formula, in the city's program only; what stands on the ground does not", () => {
+  const { gl } = setup();
+  const sources = gl.named("shaderSource").map((c) => c.args[1]).filter((s) => s.includes(LEAN));
+  assert.deepEqual(sources.map((s) => s.match(/gl_Position = (.*);/)[1]), ["uVP * vec4(stands ? aPos : lean(aPos), 1.0)"]);
+});
+
+test("a roof at z 64 is drawn 14 north and takes its light and its shadow at its true place", () => {
+  const { gl, td } = setup();
+  const [vert, frag] = gl.named("shaderSource").map((c) => c.args[1]);
+  assert.match(vert, /vWorld = aPos;\n\s*vTrue = \(uVP \* vec4\(aPos, 1\.0\)\)\.xyw;/);
+  assert.match(frag, /g = vWorld\.xy \+ vN\.xy \* 1\.5 \+ vWorld\.z \* uShift;/);
+  assert.match(frag, /at = vTrue\.xy \/ vTrue\.z \* 0\.5 \+ 0\.5;/);
+  assert.ok(!frag.split("void main")[1].includes("gl_FragCoord"), "nothing of the city is read by where it is drawn");
+  assert.equal(leanOf(64), 14);
+  // and what is uploaded is the true place
+  const m = gl.mark();
+  td.upload(buildChunks({ cols: 16, rows: 16, tile: 32, floorH: 32, chunk: 16, groundAt: () => null, buildingAt: (c, r) => (c === 5 && r === 5 ? { floors: 2, roof: UV, wall: UV } : null) }));
+  const v = gl.since(m, "bufferData")[0].args[1], roof = [];
+  for (let o = 0; o < v.length; o += 6) if (v[o + 2] === 64 && v[o + 5] < 8) roof.push(v[o + 1]);
+  assert.deepEqual([Math.min(...roof), Math.max(...roof)], [160, 192]);
+});
+
+test("a chunk just south of the view is drawn, as its roofs lean into it; one further south is not", () => {
+  const { td } = setup(), south = 1024 + 333 * Math.tan(FOV / 2), at = (y0) => ({ ...centreChunks[0], x0: 960, x1: 1088, y0, y1: y0 + 512 });
+  td.setCamera(...CENTRE, FOV);
+  for (const [gap, drawn] of [[LEAN_MOST - 1, 1], [LEAN_MOST + 1, 0]]) { td.upload([at(south + gap)]); td.draw(); assert.equal(td.stats.drawCalls, drawn, `${gap} south`); }
 });

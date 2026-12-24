@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { perspective, lookDown, mul, groundRect, easeTo, clampCamera } from "../game/kit/td-math.mjs";
+import { perspective, lookDown, mul, groundRect, easeTo, clampCamera, leanOf } from "../game/kit/td-math.mjs";
 
 const FOV = Math.PI / 3;
 function project(m, x, y, z) {
@@ -75,4 +75,8 @@ test("clampCamera centres an axis where the map is smaller than the view", () =>
   clampCamera(out, 50, 900, 333, FOV, 16 / 9, 400, 2048); // view about 684 wide > 400
   assert.equal(out.x, 200);
   assert.equal(out.y, 900);
+});
+
+test("what is built leans north from 16 up, 14 at most", () => {
+  assert.deepEqual([0, 14, 16, 20, 30, 32, 256].map(leanOf), [0, 0, 0, 4, 14, 14, 14]);
 });

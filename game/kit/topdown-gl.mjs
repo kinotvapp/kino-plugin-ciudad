@@ -9,8 +9,8 @@
 // The vehicles shine as paint does: a second picture of the sheet's layout (tools/car_shine.py: normals and gloss) is lit by the sun
 // of the hour, turned with each. A vehicle's quad says so in its shade, under -999, with how it is turned.
 // Nothing called per frame allocates.
-import { perspective, lookDown, mul, groundRect } from "./td-math.mjs";
-import { visibleChunks } from "./td-mesh.mjs";
+import { LEAN_FROM, LEAN_MOST, perspective, lookDown, mul, groundRect } from "./td-math.mjs";
+import { FACING, visibleChunks } from "./td-mesh.mjs";
 import { visibleShadows } from "./td-shadow.mjs";
 import * as GLSL from "./td-glsl.mjs";
 
@@ -36,6 +36,20 @@ const CITY_UNITS = { uTex: 0, uNormals: 1, uGroundNormals: 2, uGroundTex: 3, uSo
 const SPRITE_UNITS = { uTex: 0, uDye: 1, uColours: 2, uShine: 4, uSoft: 5, uLamps: 6 };
 const COMMON = ["uVP", "uTo", "uSun", "uSky", "uMap", "uShift", "uCast", "uScreen"];
 
+/** Marks as standing (td-glsl.mjs's STANDS), in vertices of td-mesh.mjs's, four a picture, what rises from under LEAN_FROM to
+ *  over it in one piece and is no wall, which says where it faces; returns how many. */
+export function markStanding(v) {
+  let n = 0;
+  for (let o = 0; o < v.length; o += SPRITE_FLOATS) {
+    if (v[o + 5] >= FACING) continue;
+    const a = v[o + 2], b = v[o + 14]; // two opposite corners
+    if (Math.min(a, b) >= LEAN_FROM || Math.max(a, b) <= LEAN_FROM) continue;
+    for (let k = 5; k < SPRITE_FLOATS; k += FLOATS) v[o + k] += GLSL.STANDS * FACING;
+    n++;
+  }
+  return n;
+}
+
 /** Returns { available, setAtlas, setGround, setSprites, patchSprites, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person,
  *  part, hero, ghost, shadow, puff, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
@@ -43,7 +57,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
   const stats = { drawCalls: 0, tris: 0 };
   const proj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16);
-  const rect = { x: 0, y: 0, w: 0, h: 0 };
+  const rect = { x: 0, y: 0, w: 0, h: 0 }, reach = { x: 0, y: 0, w: 0, h: 0 }; // reach: with what stands south of it and leans in
   // A CPU-side batch of quads and its place (byte offset) in the dynamic buffer. filled[n] = view of the first n quads,
   // so bufferSubData uploads only those without allocating. n = quads queued this frame.
   const makeBatch = (max, offset, floats = SPRITE_FLOATS) => {
@@ -208,6 +222,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
         v.set(c.vertices, e.base * FLOATS);
         for (let k = 0; k < c.indices.length; k++) all[o++] = c.indices[k] + e.base; // moved to where their vertices are
       }
+      if (list === chunks) markStanding(v);
       pack.vb = buffer(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
       pack.ib = buffer(gl.ELEMENT_ARRAY_BUFFER, all, gl.STATIC_DRAW);
       packs.push(pack);
@@ -633,7 +648,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const placeMap = () => {
     const x = REACH * shiftX, y = REACH * shiftY;
     mapRect.w = Math.ceil((rect.w + Math.abs(x) + 24) / 64) * 64;
-    mapRect.h = Math.ceil((rect.h + Math.abs(y) + 24) / 64) * 64;
+    mapRect.h = Math.ceil((rect.h + Math.abs(y) + 24 + LEAN_MOST) / 64) * 64;
     const sx = mapRect.w / 256, sy = mapRect.h / 256;
     mapRect.x = Math.floor((rect.x + Math.min(0, x) - 8) / sx) * sx;
     mapRect.y = Math.floor((rect.y + Math.min(0, y) - 8) / sy) * sy;
@@ -815,6 +830,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       lookDown(view, camX, camY - eyeUp, camZ);
       mul(vp, proj, view);
       groundRect(rect, camX, camY, camZ, fov, aspect);
+      Object.assign(reach, rect); reach.h += LEAN_MOST;
       dirty = false;
     }
     placeMap();
@@ -833,7 +849,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     bindUnit(5, shaded ? shading.soft.tex : zeroTex); bindUnit(6, glowing ? night.tex : zeroTex);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-    const n = visibleChunks(chunks, rect, vis);
+    const n = visibleChunks(chunks, reach, vis);
     gl.uniform1f(city.u.uGround, 1);
     for (let i = 0; i < n; i++) { const c = vis[i]; if (!c.soft && (c.phase === undefined || c.phase === step)) joinChunk(c); }
     flush();

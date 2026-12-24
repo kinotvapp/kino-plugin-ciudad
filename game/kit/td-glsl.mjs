@@ -1,7 +1,14 @@
 // The shaders of topdown-gl.mjs (MIT, no dependencies). World: x right, y down the screen, z up; normals the same way.
 // Frame: heights (how high the sun's ray passes over each point of the ground), soft (that, blurred by how high it is), lamps
 // (the lights alone, halved), then the city and the sprites, two programs that share LIGHT.
+import { LEAN_FROM, LEAN_MOST } from "./td-math.mjs";
 import { FACING } from "./td-mesh.mjs";
+
+// The facing the renderer gives the trees, posts and other single pictures that stand up from the ground (markStanding): lit as
+// what is flat, never moved off their foot.
+export const STANDS = 9;
+// Where what is built is drawn: td-math.mjs's leanOf.
+const LEAN = `vec3 lean(vec3 p) { return vec3(p.x, p.y - clamp(p.z - ${LEAN_FROM}.0, 0.0, ${LEAN_MOST}.0), p.z); }`;
 
 export const HIGH = 320; // the height that the maps' 1.0 stands for
 export const TURNS = 256; // the steps of a turn that a vehicle's shade tells
@@ -45,11 +52,13 @@ uniform float uGround; // not 0: a u over 1 is the ground's texture, at u - 1. 1
 varying vec4 vUv; // uv, the piece's own shade, uGround
 varying vec3 vWorld; // the true place, whatever is drawn
 varying vec3 vN, vT, vB; // the facing's normal, and which way its picture's x and y run (td-mesh.mjs's flat, side and slope)
-// Where a point of the city is drawn; light and shadow take its true place.
-vec3 drawn(vec3 p) { return p; }
+varying vec3 vTrue; // and where that place would be on the screen (x, y, w): the lamps' map is made of true places
+${LEAN}
 void main() {
   float facing = max(0.0, floor(aShade / ${FACING}.0)), ground = uGround > 0.5 ? step(1.0, aUv.x) : 0.0;
   vUv = vec4(aUv.x - ground, aUv.y, aShade - ${FACING}.0 * facing, uGround * ground);
+  bool stands = facing > ${STANDS}.0 - 0.5;
+  if (stands) facing = 0.0;
   float side = mod(facing - 1.0, 4.0); // n, e, s, w
   vec2 d = side < 0.5 ? vec2(0.0, -1.0) : side < 1.5 ? vec2(1.0, 0.0) : side < 2.5 ? vec2(0.0, 1.0) : vec2(-1.0, 0.0);
   if (facing < 0.5) { vN = vec3(0.0, 0.0, 1.0); vT = vec3(1.0, 0.0, 0.0); vB = vec3(0.0, 1.0, 0.0); }
@@ -59,13 +68,15 @@ void main() {
     vB = normalize(vec3(abs(d.x), abs(d.y), -(d.x + d.y) * ${GABLE}));
   }
   vWorld = aPos;
-  gl_Position = uVP * vec4(drawn(aPos), 1.0);
+  vTrue = (uVP * vec4(aPos, 1.0)).xyw;
+  gl_Position = uVP * vec4(stands ? aPos : lean(aPos), 1.0);
 }`;
 
 export const CITY_FRAG = `${HEAD}
 varying P vec4 vUv;
 varying P vec3 vWorld;
 varying vec3 vN, vT, vB;
+varying P vec3 vTrue;
 uniform sampler2D uTex, uGroundTex, uNormals, uGroundNormals; // a normal sheet: R, G the normal along the picture, B how it mirrors
 ${LIGHT}
 uniform vec3 uZenith, uHorizon;
@@ -110,7 +121,7 @@ void main() {
   }
   float sunlit = 1.0 - uCast * cover;
   float open = 1.0 - 0.55 * softAt(vWorld.xy).b * clamp(1.0 - vWorld.z / 14.0, 0.0, 1.0);
-  P vec2 at = gl_FragCoord.xy * uScreen;
+  P vec2 at = vTrue.xy / vTrue.z * 0.5 + 0.5; // where the lamps' map has this place, however far north it is drawn
   vec3 lamps = lampsOn(n, at, vWorld.z);
   vec3 col = base * light(n, sunlit, open, lamps) + 0.10 * lamps * lamps; // the air round a lamp
   if (gloss > 0.01) {
