@@ -8,14 +8,14 @@
 //     { from, to (clock.ms), what, key, place, inside, with, start, for }
 //     what     sleep, home, near (outside their own door: key of NEAR), breakfast, lunch, supper, work (key "front": outside, at the door of
 //              the shop or their own; "kids": in a park with the children they look after), break, like (key of HOBBIES),
-//              goal (key of ERRANDS), visit, host, party (a birthday), cv, queue, wait, police, held; between two places: way, bus
+//              goal (key of ERRANDS), visit, host, party (a birthday), cv, queue, wait, police, held, ward (in hospital); between two places: way, bus
 //     place    { kind, name, x, y, zone }: a workplace of places.mjs, a home, or "away": where they leave the map for a job it lacks
 //     inside   not to be seen from the street
 //     with     the id of whom they are with all that time, on the way too: two together have one way. Of a visit, the other one
 //     host     of a party: whose birthday it is
 //     start    of a way or a bus: where it begins; `for`: what they are going to
-//     changed  { what: "robbed" | "hurt" | "free", at, since }, in clock.ms: robbed, to the police or home; hurt, home; free, at the
-//              station from `since` until `at` and then home. The next day is as always
+//     changed  { what: "robbed" | "hurt" | "free" | "ward", at, since }, in clock.ms: robbed, to the police or home; hurt, home; free, at the
+//              station from `since` until `at` and then home; ward, the same at the hospital. The next day is as always
 //     simple   true while their day is not worked out yet (see timetable): asleep, at home or at work, without the ways
 //   stageAt(who, ms), outdoors(who, ms)    here a stage is whole, also over midnight
 //   askWay(who, stage)         of a stage "way", { run(states), way }, as ways.ask: once run says so, `way` is theirs from `from` to `to`.
@@ -948,19 +948,19 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
   }
   // The stages of a life day with what happened to them, when it was then and they were not asleep.
   function changedLife(p, day, change) {
-    const { stages } = life(p, day), whole = (ms) => Math.floor(ms / MIN) * MIN, inMin = (ms) => (ms - day * DAY) / MIN, freed = change.what === "free", upTo = whole(change.at);
+    const { stages } = life(p, day), whole = (ms) => Math.floor(ms / MIN) * MIN, inMin = (ms) => (ms - day * DAY) / MIN, ward = change.what === "ward", freed = ward || change.what === "free", upTo = whole(change.at);
     const wakes = stages[0].from, end = stages.at(-1).to, start = freed && upTo < wakes && wakes - upTo < SOON ? upTo : wakes, since = freed ? whole(change.since ?? change.at) : upTo, s = stages.find((x) => since < x.to);
     if (upTo < start || since >= end || (!freed && s.what === "sleep")) return stages;
     const station = (from) => nearest(["police", "police-post"].flatMap((kind) => placesOf(kind)), from), out = stages.filter((x) => x.to <= since);
     let here = s.start ?? s.place, now = Math.max(since, start);
     if (since > s.from) {
       if (s.what === "way") here = spotOn(p, s, since);
-      out.push({ ...s, to: since, place: here });
+      out.push({ ...s, to: since, place: here, ...(ward && s.with != null && s.what !== "visit" && { with: undefined }) }); // carried off alone
     }
     if (freed) {
-      here = station(p.home) ?? placesOf("plaza")[0] ?? p.home; // the same whichever life day is asked
+      here = (ward ? places.workplaces().find((w) => w.kind === "hospital") : station(p.home)) ?? placesOf("plaza")[0] ?? p.home; // the same whichever life day is asked
       now = Math.min(upTo, end);
-      if (now > Math.max(since, start)) out.push(at("held", here, Math.max(since, start), now, { inside: true }));
+      if (now > Math.max(since, start)) out.push(at(ward ? "ward" : "held", here, Math.max(since, start), now, { inside: true }));
       if (end - now < SOON) return out;
     }
     const list = [at("home", here, inMin(now), inMin(now), { inside: true })], police = change.what === "robbed" ? station(here) : null;
@@ -971,7 +971,7 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
       const m = mealOf(p, day, name).at;
       if (m >= t && m + 100 < inMin(end)) list.push(at(name, p.home, m, t = m + 40));
     }
-    return [...out, ...inMs(fill(p, day, list, Math.min(bedOf(p), inMin(end) - 60), inMin(end), change.what === "hurt"), day)];
+    return [...out, ...inMs(fill(p, day, list, Math.min(bedOf(p), inMin(end) - 60), inMin(end), ward || change.what === "hurt"), day)];
   }
 
   // ---- What is asked from outside

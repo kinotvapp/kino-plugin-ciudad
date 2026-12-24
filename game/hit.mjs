@@ -30,6 +30,17 @@ export function knockback(car, box) {
   return { vx: car.hx * car.speed * 0.8 - car.hy * side * 120, vy: car.hy * car.speed * 0.8 + car.hx * side * 120 };
 }
 
+/** Is a moving car of the list, but `own`, on the point (x, y), or about to be within a second? For who looks before they step into the street. */
+export function threat(cars, x, y, own = null, tile = 32) {
+  for (let i = 0; i < cars.length; i++) {
+    const car = cars[i];
+    if (car === own || !car.placed || car.speed <= 5) continue;
+    const along = (x - car.x) * car.hx + (y - car.y) * car.hy, side = Math.abs((y - car.y) * car.hx - (x - car.x) * car.hy), half = car.vehicle.length / 2 + tile / 2;
+    if (side < tile * 0.75 && along > -half && along < half + car.speed) return true;
+  }
+  return false;
+}
+
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** Moves the box out of the car along the shortest free side (via moveBox). False when walls keep it overlapping. */

@@ -93,7 +93,7 @@ test("the data: every story, trade, hobby and expression is there, once; names o
   T.TOLD.forEach((row, n) => { assert.ok(row.length === 7 || (row.length === 8 && row[7] === "grave"), row[0]); assert.ok(I.STORIES[n].es.includes(row[0]), `order: ${row[0]}`); });
   const trades = T.TRADES.flatMap(([keys]) => keys.split(" "));
   assert.equal(new Set(trades).size, trades.length);
-  for (const key of new Set([...I.JOBS.map((j) => j.key), "police"])) assert.ok(trades.includes(key), key);
+  for (const key of new Set([...I.JOBS.map((j) => j.key), "police", ...Object.values(I.CREW).map((j) => j.key)])) assert.ok(trades.includes(key), key);
   for (const h of HOBBIES) assert.equal(T.HOBBY_NOTES[h.key]?.length, 2, h.key);
   for (const key of Object.keys(T.SEASON)) assert.ok(I.WORDS.map(plain).includes(key), key);
   const women = new Set(I.FIRST.f.flatMap(([, n]) => n));

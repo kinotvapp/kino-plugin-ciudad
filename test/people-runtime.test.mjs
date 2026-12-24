@@ -587,3 +587,33 @@ test("who knows whom: neighbours, who is married and who works at one place; nob
   const stranger = others.find((id) => id !== a && !neighbours(a).includes(id) && !people.kin(a, id) && places.postOf(id)?.name.en !== places.postOf(a).name.en);
   assert.equal(people.knows(a, stranger), false);
 });
+
+test("fetched by an ambulance: noted, off the street, some hours in hospital, over a reload and whatever comes next", async () => {
+  const gone = [], told = [], c = city([married, others[0]]);
+  const citizens = { count: 2, at: (i) => c.list[i], lookOf: (id) => hash(1, id, 10) % 60, drown() {}, dismiss: (p, ms) => gone.push([p.id, ms]) };
+  const make = (memory) => createPeople({ places, memory, clock: c.clock, citizens, storage: { get: async () => null, set: async () => {} }, lang: "es", days: { changed: (id) => told.push(id), says: () => null, liked: () => false } });
+  const people = make(c.memory), [p] = c.list, since = c.clock.ms;
+  await c.memory.load();
+  people.tell("run_over", p, null);
+  told.length = 0;
+  people.admit(p);
+  const ward = people.change(married);
+  assert.deepEqual([ward.what, ward.since], ["ward", since]);
+  assert.ok(ward.at - since >= 180_000 && ward.at - since <= 360_000 && ward.at % 1000 === 0, `${ward.at - since}`);
+  assert.deepEqual([told, gone], [[married], [[married, ward.at - since]]]);
+  assert.equal(c.memory.of(married)[0].what, "hospital");
+  assert.match(c.memory.of(married)[0].where.es, /Hospital Kino/);
+  c.clock.ms += 5000;
+  c.memory.note(married, "lost_to_kino", null); // whatever is noted of them while they are in
+  assert.deepEqual(people.change(married), ward);
+  await c.memory.save(true);
+  const again = createMemory({ storage: { get: async () => c.store["ciudad.memory"], set: async () => {} }, now: () => c.clock.ms });
+  await again.load();
+  assert.deepEqual(make(again).change(married), ward, "after a reload");
+  c.clock.ms = ward.at + 60_000;
+  assert.deepEqual(people.change(married), ward, "home for the rest of the day");
+  c.memory.note(married, "robbed", null);
+  assert.equal(people.change(married).what, "robbed", "what comes after they are out");
+  c.clock.ms += 3 * DAY;
+  assert.equal(people.change(married), null);
+});

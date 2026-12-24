@@ -17,13 +17,13 @@ const vehicle = (id) => VEHICLES.find((v) => v.id === id), VIEW = { x: 0, y: 0, 
 const ids = Array.from({ length: 900 }, (_, i) => i), [SHY, BRAVE, STUBBORN] = [100, 30, 0].map((limit) => ids.filter((id) => limitOf(id, 1) === limit));
 
 // drivers: whom driverOf gives to each car in turn; water: cells that are lake.
-function world({ cars = 1, kinds = ["taxi"], drivers = STUBBORN, parked = null, clock = null, water = () => false, view = VIEW } = {}) {
+function world({ cars = 1, kinds = ["taxi"], drivers = STUBBORN, parked = null, clock = null, water = () => false, view = VIEW, fetched } = {}) {
   const ground = Uint8Array.from({ length: N * N }, (_, i) => water(i % N, Math.floor(i / N)) ? KIND.WATER : road(i % N, Math.floor(i / N)) ? KIND.ROAD : KIND.WALK);
   const traffic = createTraffic({ lanes, tile: T, vehicles: kinds.map(vehicle), count: cars, seed: 7, signals: green });
   const citizens = createCitizens({ cols: N, rows: N, kinds: ground, perSector: 0 });
   const w = { traffic, citizens, view, told: [], bills: [], log: [], ms: 0, hurt: 0, kino: { x: 1000, y: 200, vx: 0, vy: 0, running: false, alive: true, dir: 0 } };
   const given = new Map(), tell = (what, p, by) => w.told.push([what, p.id, by]);
-  w.hits = createCarhits({ traffic, citizens, tell, bill: (id) => w.bills.push(id), parked, clock, driverOf: (car) => given.get(car) ?? (given.set(car, drivers[given.size] ?? -1), given.get(car)) });
+  w.hits = createCarhits({ traffic, citizens, tell, fetched, bill: (id) => w.bills.push(id), parked, clock, driverOf: (car) => given.get(car) ?? (given.set(car, drivers[given.size] ?? -1), given.get(car)) });
   w.fight = createFight({ citizens, tell, metal: w.hits, hitKino: () => { w.hurt++; return w.kino.alive; } });
   const area = { x: -64, y: -64, w: N * T + 128, h: N * T + 128 };
   w.people = () => Array.from({ length: citizens.count }, (_, i) => citizens.at(i));
@@ -587,4 +587,19 @@ test("a wreck by which a car stands while he looks: after 80 s it dissolves with
     assert.equal(car.placed, !waits);
     if (waits) assert.ok(faded > 50 && faded < 66 && !car.fade && w.ms - from > 80000, `${faded} frames, ${w.ms - from} ms`);
   }
+});
+
+test("a driver an ambulance has fetched is not put back at the wheel, nor let out of hospital with the car", () => {
+  const ward = new Set(), w = world({ fetched: (id) => ward.has(id) }), car = w.car(0, 4, 20, 2);
+  w.beside(0); w.kick();
+  assert.ok(w.run(10000, () => w.driver()) > 0);
+  const p = w.driver(), { id } = p;
+  w.citizens.knockOut(p); w.run(500);
+  assert.ok(w.citizens.lift(p, "ambulance")); w.run(1000);
+  assert.equal(p.by, "ambulance");
+  ward.add(id); w.citizens.dismiss(p, 60000);
+  w.run(1000);
+  assert.ok(car.halted && w.hits.inCar(id) === undefined, "the car stands there, nobody's");
+  w.view = NOWHERE; w.run(1000);
+  assert.ok(!car.placed && !w.citizens.ready(id));
 });

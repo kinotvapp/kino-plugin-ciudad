@@ -14,6 +14,7 @@
 // the bus lanes (4 s; straight on stays green all along, or in the one lane they would hold each other up); the calle straight and right
 // (7 s): 29 s. Its ends are Ts without the phases of what cannot be driven there.
 const AVENUE = 5000, CALLE = 7000, GO = 8000, ARROW = 4000, YELLOW = 2000, CLEAR = 1000, CLEAR_WIDE = 2000, ON_FOOT = 4000;
+const SHOWN = 1000, LAST = 1000, HOLD = 12000; // favour(): the least another's green is seen; what is left of its own when it is held; for so long at most
 
 function mulberry32(a) {
   return () => {
@@ -165,6 +166,43 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
     return p ? tMs + J.cycle - p : tMs;
   }
 
+  // does phase q leave somebody straight on at green who has it in the next one too (an avenue with bus lanes)?
+  function runsOn(phases, q) {
+    if (q < 0 || q + 1 >= phases.length) return false;
+    for (let k = 0; k < phases[q].go.length; k++) if (phases[q + 1].go.includes(phases[q].go[k])) return true;
+    return false;
+  }
+  /** Every frame, after the cars have moved: junction J hurries to its green for travel dir (left: that of its left arrow, or of the lane that turns off an
+   * avenue), and holds it. Its clock goes on past the rest of another's green, and from the end of a clearing straight to that green; every yellow that is
+   * seen, and the clearing after it, last as ever. clear(): nobody on foot is on its crosswalks, and no bus in it or let into it; else it runs as always, and so it does once that green is over, until release(). */
+  function favour(J, dir, tMs, dt, clear, left = false) {
+    let a = null;
+    for (let q = 0; q < J.approaches.length; q++) if (J.approaches[q].dir === dir) a = J.approaches[q];
+    const at = a ? (left ? a.leftAt : a.goAt) : -1;
+    if (at < 0) return;
+    const { phases, cycle } = J, p = ((tMs + J.offset) % cycle + cycle) % cycle, own = (left ? a.leftMs : a.goMs) - (p - at);
+    let by = 0;
+    if (p >= at && own > 0) {
+      J.had = at;
+      if (own > LAST || (J.held ?? 0) + dt > HOLD || !clear()) return;
+      J.held = (J.held ?? 0) + dt; by = -dt;
+    } else {
+      if (J.had === at) return; // once, or it would come back for ever
+      let q = phases.length - 1, to = 0;
+      while (phases[q].at > p) q--;
+      while (phases[to].at !== at) to++;
+      while (runsOn(phases, to - 1)) to--; // or that green would begin out of nothing
+      const { at: from, green } = phases[q], end = q + 1 < phases.length ? phases[q + 1].at : cycle - ON_FOOT, rest = end - p;
+      if (p < from + green) by = p - from < SHOWN ? 0 : from + green - p;
+      else if (p < from + green + YELLOW || runsOn(phases, q) || rest > CLEAR || cycle - p <= CLEAR) return; // the round's last second: it may be a clearing that was moved there
+      else by = (phases[to].at - Math.max(0, rest) - p + 2 * cycle) % cycle; // as much of the clearing before that green as was left of this one
+      if (!by || !clear()) return;
+    }
+    J.offset = (J.offset + by + cycle) % cycle;
+  }
+  /** It is done there: the lights run on by themselves. */
+  const release = (J) => { J.held = 0; J.had = -1; };
+
   // Movements: k = 0 straight on, 1 right, 3 left (a U-turn is never one). A turn happens at the first junction node
   // with a link that way whose lane runs straight out of the junction.
   const jAt = new Int32Array(cols * rows).fill(-1);
@@ -193,5 +231,5 @@ export function buildSignals(lanes, cols, rows, isCrosswalk, { seed = 1 } = {}) 
     }
     return -1;
   }
-  return { junctions, stopOf, stateOf, leftStateOf, greenAt, nextGreen, turnAt, exitOf };
+  return { junctions, stopOf, stateOf, leftStateOf, greenAt, nextGreen, turnAt, exitOf, favour, release };
 }

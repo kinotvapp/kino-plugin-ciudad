@@ -1,7 +1,7 @@
 // The people of the city at run time (no DOM, no GL): who somebody is, their card, how they feel, what they remember of
 // what happens in the street and who drowned. main.js only calls.
 import { DAY, YEAR, yearDayOf } from "./calendar.mjs";
-import { POSE, sectorOf } from "./citizens.mjs";
+import { POSE, hash, sectorOf } from "./citizens.mjs";
 import { describe, doingOf } from "./describe.mjs";
 import { neighbours, whoIs } from "./identity.mjs";
 import { wornBy } from "./clothes.mjs";
@@ -18,9 +18,10 @@ const SECTOR_PX = 8 * 32, GONE = "ciudad.gone", SAVE_MS = 5000;
 const SAD = { null: "sad", scared: "sad scared", angry: "sad angry" };
 // What changes somebody's day, as routines.mjs calls it. It is read from their memory, which is kept: so it holds after a reload.
 const CHANGES = { robbed: "robbed", lost_to_kino: "hurt", run_over: "hurt", stole_car: "robbed" };
+const WARD_MIN = 180, WARD_MORE = 181, MINUTE = 1000; // in hospital: game minutes, by who and which day
 
-export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure, days = null, spared = () => false }) {
-  // days: presence.mjs, { changed(id, at), says(id), liked(id, day) }. spared(id): the story needs them, they never drown.
+export function createPeople({ places, memory, clock, citizens, fight = null, brawls = null, storage, seen = null, seed = 1, lang, tenure, days = null, spared = () => false, uniformed = () => false }) {
+  // days: presence.mjs, { changed(id, at), says(id), liked(id, day) }. spared(id): the story needs them, they never drown. uniformed(id): at work in an ambulance.
   const known = new Map(), felt = new Map(), manners = new Map(), witnessed = new Map(), gone = new Set(), mates = new Map(), works = new Map();
   // unread: the saved drowned are not read yet, and nothing may be written over them. owed: some are not written yet.
   let turn = 0, unread = true, owed = false, reading = false, writing = false, triedAt = -Infinity;
@@ -49,7 +50,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
   function tellOf(id) {
     const house = places.homeOf(id), { sx, sy } = sectorOf(id), sighted = places.zoneAt(sx * SECTOR_PX, sy * SECTOR_PX), mate = mateOf(id);
     return whoIs({ ...lookOf(id), home: house ? places.zoneAt(house.x, house.y) : sighted, seen: sighted, house,
-      address: house && places.address(house), mate: mate === null ? null : lookOf(mate), officer: places.officerOf(id) !== null, seed });
+      address: house && places.address(house), mate: mate === null ? null : lookOf(mate), officer: places.officerOf(id) !== null, crew: places.crewOf?.(id), seed });
   }
   function who(id) {
     let p = known.get(id);
@@ -158,7 +159,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     if (me.spouse !== null) others.add(me.spouse);
     for (const e of memory.records(id)) if (Number.isInteger(e.by)) others.add(e.by);
     if (rival >= 0) others.add(rival);
-    return describe(p, { broke: !!money.robbed(id), who: me, look: wornBy(p.look, p.variant ?? 0), where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, language);
+    return describe(p, { broke: !!money.robbed(id), who: me, look: wornBy(p.look, p.variant ?? 0, uniformed(id)), where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, language);
   }
 
   return {
@@ -201,11 +202,25 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     },
     /** Drowned? */
     gone: (id) => gone.has(id),
-    /** The last thing that changed their day, { what, at }, as `changes` of routines.mjs wants it, or null. */
+    /** The last thing that changed their day, { what, at } or, in hospital, { what: "ward", since, at }, as `changes` of routines.mjs wants it, or null. */
     change(id) {
-      let last = null;
-      for (const e of memory.records(id)) if (CHANGES[e.what] && (!last || e.at > last.at)) last = e;
+      let last = null, ward = null;
+      for (const e of memory.records(id)) if (e.what === "hospital") ward = e; else if (CHANGES[e.what] && (!last || e.at > last.at)) last = e;
+      if (ward) {
+        const since = Math.floor(ward.at / MINUTE) * MINUTE, at = since + (WARD_MIN + hash(seed, id, 7000 + Math.floor(since / DAY)) % WARD_MORE) * MINUTE; // as saved: the same after a reload
+        // Over whatever came before they were out of it.
+        if (!last || last.at <= at || clock.ms < at) return Math.abs(clock.ms - since) < 2 * DAY ? { what: "ward", since, at } : null;
+      }
       return last && Math.abs(clock.ms - last.at) < 2 * DAY ? { what: CHANGES[last.what], at: last.at } : null;
+    },
+    /** An ambulance takes p away: they remember it, and are not seen in the streets until they are out of hospital. */
+    admit(p) {
+      if (!p || p.id < 0) return;
+      const id = p.id;
+      memory.note(id, "hospital", places.workplaces().find((w) => w.kind === "hospital")?.name, null);
+      upset(id); // before they go: it halts whoever has their place
+      // shortcut: the streets count their own ms, so a clock that skips leaves them off a few real minutes more.
+      citizens.dismiss(p, this.change(id).at - clock.ms);
     },
     /** A few people's moods a frame: everybody on screen within half a second. */
     update() {
