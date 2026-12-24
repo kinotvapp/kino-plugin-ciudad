@@ -92,8 +92,8 @@
     },
     {
       "path": "game/city-art.mjs",
-      "bytes": 39797,
-      "sha256": "84a99d3972ad9df3a93ef80b72af1e6319fe3920af54d87c6b210fca0d7bf5ad"
+      "bytes": 42167,
+      "sha256": "c042a53ea3c518c8eddf57ce892becbf4df6c7fa81f10bb1f6e6ec953bd34c89"
     },
     {
       "path": "game/civic.mjs",
@@ -156,6 +156,11 @@
       "sha256": "d09d04f9d72c58ac7686456f5c37e555ffb232826ad7aca7d8b8d23e61593421"
     },
     {
+      "path": "game/facades.mjs",
+      "bytes": 7110,
+      "sha256": "600008583a07e3d6c69dad04283caea6d0ab63c5235da9fce33e41f449ba8483"
+    },
+    {
       "path": "game/fight-hud.mjs",
       "bytes": 2571,
       "sha256": "be6c0caf38c29ea077f851102e3e9b5db8b0c4dfeb243f1b62fbc0cf00603775"
@@ -212,8 +217,8 @@
     },
     {
       "path": "game/houses.mjs",
-      "bytes": 21673,
-      "sha256": "5366c8f07b2b732a9b45deb3b99d243f63b51aa2f3e78235ff5cd37815d240e1"
+      "bytes": 21831,
+      "sha256": "f4381d354ac2a1e223b527e51af553622eb348dcb513913e920075dbd93abfaf"
     },
     {
       "path": "game/identity-data.mjs",
@@ -272,13 +277,13 @@
     },
     {
       "path": "game/kit/td-math.mjs",
-      "bytes": 2190,
-      "sha256": "ec8f537ac90adb691b78a078d5497c9f49968e5a87cfd47016390208ac3c83a1"
+      "bytes": 2189,
+      "sha256": "facbdb903f93d7dc83ae4e4198dc7792aca1ccb77d788db80066128c976a41a8"
     },
     {
       "path": "game/kit/td-mesh.mjs",
-      "bytes": 22674,
-      "sha256": "0cc76ef77a19a66758f3b4bf77d872643112668611b9256813eafa4aacc0ef9e"
+      "bytes": 22906,
+      "sha256": "2e9f52984c878ab4ad3b04339309d6ea8855ed72dc4878899a8cd6d872a1e931"
     },
     {
       "path": "game/kit/td-shadow.mjs",
@@ -337,8 +342,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 94851,
-      "sha256": "9fbd7e696730aed2b555a38ba27a462c987f36153cf41f020bd9d5e7ef653470"
+      "bytes": 95270,
+      "sha256": "d8293e66f3b1795960bfd60710fcfa09f1839c0f13e0ca2cd0140228c3f4a190"
     },
     {
       "path": "game/memory.mjs",
@@ -597,8 +602,8 @@
     },
     {
       "path": "game/sprites/roofs.webp",
-      "bytes": 144658,
-      "sha256": "d25aca3661599796b56625a2e0a50c28f2c992e53626d07027df20cc840fcfd5"
+      "bytes": 243260,
+      "sha256": "ec08d6a678b922057c81598b41b6eb1d573d02f68e31470d1952fdeb0e2b78ae"
     },
     {
       "path": "game/sprites/sheet-shine.webp",

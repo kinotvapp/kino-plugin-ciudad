@@ -552,3 +552,15 @@ test("the walls whose windows light up are of the atlas, whose glass is marked; 
   assert.equal(c.upper.length, 4 * 2 * 6);
   for (const k of c.upper) assert.ok(c.vertices[k * 6 + 3] < 1 && c.vertices[k * 6 + 5] >= 5 * 8);
 });
+
+test("wallAt: one floor of one side takes its own uv, with as many vertices", () => {
+  const own = { u0: 0.5, v0: 0.5, u1: 0.6, v1: 0.6 };
+  const map = { cols: 3, rows: 3, tile: 32, floorH: 32, chunk: 16, groundAt: () => null, parapetH: 0,
+    buildingAt: (c, r) => (c === 1 && r === 1 ? { floors: 2, roof: { u0: 0, v0: 0, u1: 0.1, v1: 0.1 }, wall: { u0: 0, v0: 0, u1: 0.1, v1: 0.1 } } : null) };
+  const [plain] = buildChunks(map), [mine] = buildChunks({ ...map, wallAt: (c, r, side, floor) => (side === "s" && floor === 1 ? own : undefined) });
+  assert.equal(mine.vertices.length, plain.vertices.length);
+  const changed = [];
+  for (let i = 0; i < mine.vertices.length; i += 6) if (mine.vertices[i + 3] !== plain.vertices[i + 3]) changed.push([...mine.vertices.slice(i, i + 3)]);
+  assert.equal(changed.length, 4);
+  for (const [, y, z] of changed) assert.ok(y === 64 && z >= 32 && z <= 64);
+});

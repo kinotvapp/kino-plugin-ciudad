@@ -8,7 +8,9 @@ and an 8 px gutter that goes on with the neighbouring art, round the edges of th
 do not bleed.
 roofs.png: one tiling piece per painted atlas cell, at the size city-art.mjs copies it (PHOTOS there): the roofs and
 covers, the things of tools/ground/parts.png (PARTS), then the walls, one floor by one cell each, from tools/ground/facades.jpg (4 x 3 modules). Their glass has alpha
-204 (the rest 255), for lit windows later: the shader only cuts below 128.
+204 (the rest 255), for lit windows later: the shader only cuts below 128. Last, the ground floors and the other windows, from
+facades-2.jpg: the city's (CITY2, one floor by one cell) and the barrio's (HOUSE2 in each of its eight colours), half as tall as wide,
+two to a column, as a wall's height is what the camera sees least of.
 Usage: python tools/cut_ground.py [--check]
 """
 import sys
@@ -18,7 +20,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 from cut_cars import png_bytes
-from facade_relief import height, shadow
+from facade_relief import height, height2, shadow
 from ground_marks import marks, noise, step
 import roof_relief
 
@@ -85,6 +87,7 @@ PARTS = [
 FOLD = 2.2  # how much deeper the canvas's folds are than in the photo
 COBBLE_RELIEF = 0.45
 WALL_RELIEF = 0.3
+INNER_WALL, HALF_WALL = 120, 56  # a wall cell's art in the atlas, and the height of the barrio's
 MODULE_X, MODULE_Y = (0, 362, 724, 1086, 1448), (0, 362, 723, 1086)  # facades.jpg's modules, a thin line between them
 INSET = 5
 # White plaster's window frames and sills, which paint does not reach: (x0, y0, x1, y1) in facades.jpg.
@@ -106,6 +109,30 @@ WALLS += [
     ((1, 2), 56, None, (), 0),  # police and hospital: their bands are painted over it
     ((1, 2), 56, None, (), 0),
 ]
+
+
+# The second sheet. A module is (column, row) of its 4 x 3; the wall each is toned to, a module of the first sheet.
+MODULE2, INSET2 = 512, 5
+BEIGE, BRICKS, CONCRETES, CREAM = 0, 1, 2, 3  # columns of facades.jpg's first row
+CITY2 = (  # the order of PHOTOS in city-art.mjs
+    ((0, 0), BEIGE), ((0, 0), CREAM), ((1, 0), BRICKS), ((2, 0), CONCRETES), ((3, 0), BEIGE), ((3, 0), CREAM), ((3, 0), CONCRETES),
+    ((0, 2), BEIGE), ((0, 2), CREAM), ((1, 2), BRICKS), ((3, 2), CREAM),
+)
+HOUSE2 = ((0, 1), (1, 1), (2, 1), (3, 1), (2, 2), (3, 2))  # B1 to B4, C3, C4: on white plaster, painted
+HOUSE_PAINTS = ((242, 193, 78), (79, 157, 214), (232, 121, 143), (124, 191, 107), (238, 139, 69), (69, 184, 172), (238, 227, 200), (201, 87, 74))
+# What is white in the white modules and is not plaster: (x0, y0, x1, y1) in facades-2.jpg.
+NOT_PLASTER = (
+    (276, 646, 459, 867),  # B1's window
+    (1078, 658, 1482, 1019),  # the garage door
+    (1589, 658, 1848, 867), (1852, 660, 1996, 1024), (1569, 867, 1854, 891),  # the shop: window, door, counter
+    (1128, 1461, 1432, 1493),  # the balcony's slab
+    (1712, 1170, 1750, 1350),  # curtain
+)
+# Flowers and clothes: there, what is darker than the plaster stays as it is.
+CLOTHES = (
+    (1160, 1365, 1230, 1462), (1340, 1380, 1400, 1462),  # flowers
+    (1617, 1372, 1678, 1474), (1674, 1376, 1712, 1506), (1698, 1376, 1746, 1502), (1868, 1388, 1904, 1442),  # clothes
+)
 
 
 def depth(name):
@@ -215,9 +242,9 @@ def facades():
     return np.clip(a * lit[..., None], 0, 255), glass
 
 
-def wrapped(a):
+def wrapped(a, axes=(0, 1)):
     """a with the step between opposite edges shared out over a tenth at each: cross-fading would leave ghost windows."""
-    for axis in (0, 1):
+    for axis in axes:
         a = np.moveaxis(a, axis, 0).copy()
         n = max(1, len(a) // 10)
         ramp = np.linspace(1, 0, n)[:, None, None]
@@ -226,6 +253,87 @@ def wrapped(a):
         a[-n:] += ramp[::-1] * step
         a = np.moveaxis(a, 0, axis)
     return a
+
+
+@lru_cache(maxsize=1)
+def facades2():
+    """As facades(), for the second sheet. The bars of the shop and what is seen through its open door are not glass."""
+    a = np.asarray(Image.open(ART / "facades-2.jpg").convert("RGB"), float)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    glass = (b > r + 15) & (b > g) & (a @ LUMA < 90)
+    glass[658:1024, 1569:1996] = False
+    lit = np.where(glass, 1, relief("facades-2", WALL_RELIEF)) * shadow(height2(), SUN)
+    return np.clip(a * lit[..., None], 0, 255), glass
+
+
+def box2(module):
+    c, r = module
+    return slice(r * MODULE2 + INSET2, (r + 1) * MODULE2 - INSET2), slice(c * MODULE2 + INSET2, (c + 1) * MODULE2 - INSET2)
+
+
+def resized(a, w, h):
+    return np.stack([np.asarray(Image.fromarray(a[..., i].astype(np.float32)).resize((w, h), Image.BOX), float) for i in range(a.shape[2])], 2)
+
+
+def finish(a, mask, w, h):
+    """h x w x 4 out of a module: it joins its neighbour in the same row; its top and bottom stay, a door on the ground."""
+    a = wrapped(a, (1,))
+    out = np.empty((h, w, 4), np.uint8)
+    out[..., :3] = np.clip(np.rint(resized(a, w, h)), 0, 255)
+    out[..., 3] = np.rint(255 - 51 * resized(mask[..., None].astype(float), w, h)[..., 0])
+    return out
+
+
+def toned(module, like):
+    """A city module, its wall brought to the colour of the first sheet's module (like, 0), so that a building reads as one."""
+    sheet, glass = facades2()
+    box = box2(module)
+    a, mask = sheet[box], glass[box]
+    first, first_glass = facades()
+    other = (slice(MODULE_Y[0] + INSET, MODULE_Y[1] - INSET), slice(MODULE_X[like] + INSET, MODULE_X[like + 1] - INSET))
+    want = np.median(first[other][~first_glass[other]], 0)
+    have = np.median(a[~mask], 0)
+    if module[0] == 1:  # brick: brick and mortar alike
+        new = a * (want / have)
+    else:  # plaster and concrete: only what looks like the wall, not the metal and the shadows; in one hue, or a band of another tint would turn peach
+        near = np.clip((75 - np.linalg.norm(a - have, axis=2)) / 30, 0, 1)[..., None]
+        new = a + near * (want * ((a @ LUMA) / (have @ LUMA))[..., None] - a)
+    a = np.where(mask[..., None], a, new)
+    return finish(a, mask, INNER_WALL, INNER_WALL)
+
+
+def painted(module, paint):
+    """A module on white plaster in a house's colour, as wall() paints one: the doors, pots, frames and clothes stay."""
+    sheet, glass = facades2()
+    box = box2(module)
+    a, mask = sheet[box], glass[box]
+    raw = np.asarray(Image.open(ART / "facades-2.jpg").convert("RGB"), float)[box]
+    hi, lo = raw.max(2), raw.min(2)
+    white = np.clip((raw @ LUMA - 120) / 40, 0, 1) * np.clip((0.14 - (hi - lo) / np.maximum(hi, 1)) / 0.05, 0, 1)
+    for x0, y0, x1, y1 in NOT_PLASTER:
+        white[max(0, y0 - box[0].start):max(0, y1 - box[0].start), max(0, x0 - box[1].start):max(0, x1 - box[1].start)] = 0
+    for x0, y0, x1, y1 in CLOTHES:
+        at = (slice(max(0, y0 - box[0].start), max(0, y1 - box[0].start)), slice(max(0, x0 - box[1].start), max(0, x1 - box[1].start)))
+        white[at] *= np.clip((raw[at] @ LUMA - 180) / 12, 0, 1)
+    white[mask] = 0
+    lum = a @ LUMA
+    shade = 1 + 1.3 * (lum / np.median(lum[white > 0.9]) - 1)
+    colour = np.array(paint, float)
+    colour = colour @ LUMA + 0.85 * (colour - colour @ LUMA)
+    a = a + white[..., None] * (colour * shade[..., None] - a)
+    return finish(a, mask, INNER_WALL, HALF_WALL)
+
+
+def facade_pieces():
+    """CITY2, then HOUSE2 by module and then colour, two to a column."""
+    city = [toned(*spec) for spec in CITY2]
+    house = [painted(m, p) for m in HOUSE2 for p in HOUSE_PAINTS]
+    columns = []
+    for i in range(0, len(house), 2):
+        column = np.zeros((INNER_WALL, INNER_WALL, 4), np.uint8)
+        column[:HALF_WALL], column[HALF_WALL:2 * HALF_WALL] = house[i], house[i + 1]
+        columns.append(column)
+    return city + columns
 
 
 def wall(module, side, paint, keep, down):
@@ -422,7 +530,7 @@ def filtered_png(a):
 
 
 def build():
-    pieces = [piece(*spec) for spec in PIECES] + [part(*spec) for spec in PARTS] + [wall(*spec) for spec in WALLS]
+    pieces = [piece(*spec) for spec in PIECES] + [part(*spec) for spec in PARTS] + [wall(*spec) for spec in WALLS] + facade_pieces()
     roofs = np.zeros((max(len(p) for p in pieces), sum(len(p) for p in pieces), 4), np.uint8)
     x = 0
     for p in pieces:

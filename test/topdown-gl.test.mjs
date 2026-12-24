@@ -1459,21 +1459,21 @@ test("shine: a lost context brings it back, and destroy frees it", () => {
   assert.deepEqual(gl.errors, []);
 });
 
-const LEAN = "vec3 lean(vec3 p) { return vec3(p.x, p.y - clamp(p.z - 16.0, 0.0, 14.0), p.z); }";
+const LEAN = `vec3 lean(vec3 p) { return vec3(p.x, p.y - clamp(p.z - 16.0, 0.0, ${LEAN_MOST}.0), p.z); }`;
 test("what is built leans, by one formula, in the city's program only; what stands on the ground does not", () => {
   const { gl } = setup();
   const sources = gl.named("shaderSource").map((c) => c.args[1]).filter((s) => s.includes(LEAN));
   assert.deepEqual(sources.map((s) => s.match(/gl_Position = (.*);/)[1]), ["uVP * vec4(stands ? aPos : lean(aPos), 1.0)"]);
 });
 
-test("a roof at z 64 is drawn 14 north and takes its light and its shadow at its true place", () => {
+test("a roof at z 64 is drawn north of its place and takes its light and its shadow at its true place", () => {
   const { gl, td } = setup();
   const [vert, frag] = gl.named("shaderSource").map((c) => c.args[1]);
   assert.match(vert, /vWorld = aPos;\n\s*vTrue = \(uVP \* vec4\(aPos, 1\.0\)\)\.xyw;/);
   assert.match(frag, /g = vWorld\.xy \+ vN\.xy \* 1\.5 \+ vWorld\.z \* uShift;/);
   assert.match(frag, /at = vTrue\.xy \/ vTrue\.z \* 0\.5 \+ 0\.5;/);
   assert.ok(!frag.split("void main")[1].includes("gl_FragCoord"), "nothing of the city is read by where it is drawn");
-  assert.equal(leanOf(64), 14);
+  assert.equal(leanOf(64), LEAN_MOST);
   // and what is uploaded is the true place
   const m = gl.mark();
   td.upload(buildChunks({ cols: 16, rows: 16, tile: 32, floorH: 32, chunk: 16, groundAt: () => null, buildingAt: (c, r) => (c === 5 && r === 5 ? { floors: 2, roof: UV, wall: UV } : null) }));
