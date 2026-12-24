@@ -337,8 +337,8 @@
     },
     {
       "path": "game/looks.mjs",
-      "bytes": 105725,
-      "sha256": "212d4aed2b157f7c7d42d7aa595b60ab23bfb9f8ecb2b0fe43e00fbd019df156"
+      "bytes": 105724,
+      "sha256": "5e60e028fa295c67d3b6db712432f3d6fb790d971ffaebd1eedab4be5b1da7f0"
     },
     {
       "path": "game/main.js",
@@ -582,13 +582,13 @@
     },
     {
       "path": "game/sprites/people-dye.webp",
-      "bytes": 1103748,
-      "sha256": "ed3003d9e5b25d34de27734303add8b30cb80c62a2a6cf738d3acebc31267b60"
+      "bytes": 1108154,
+      "sha256": "332ffde7b8a05d1816bcc3829c3bc1477f39e337b2b5ed58edde0fffdb0c3e75"
     },
     {
       "path": "game/sprites/people.webp",
-      "bytes": 1459092,
-      "sha256": "fd542958b1b8a81a48ca5f031e033ce61d84cc78873e248c0ed5a10a2774608c"
+      "bytes": 1521040,
+      "sha256": "4fdbc03f0fda007b9eee7aa75ea42ebddf6eb2c666b4c26fddb233088944a72c"
     },
     {
       "path": "game/sprites/props.webp",
