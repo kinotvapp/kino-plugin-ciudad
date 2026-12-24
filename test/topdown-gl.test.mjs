@@ -1115,6 +1115,18 @@ test("night: the shadows' map is kept while its rect, the city and the sun stand
   assert.deepEqual([made(), made()], [[true, 1], [false, 0]]);
   assert.deepEqual(gl.errors, []);
 });
+test("lamps: a car throws one soft box, at most 0.45 dark, that covers where it stands", () => {
+  const { gl, td } = peopleSetup();
+  td.draw(); // the view is known from here on
+  lampAt(td, 964, 1000);
+  td.cast(1024, 1000, 24, 48, 0, 13);
+  const m = gl.mark();
+  td.draw();
+  const d = gl.since(m, "bufferSubData").map((c) => c.args[2]).find((q) => q.length === 24 && q[3] === -1);
+  assert.deepEqual([0, 6, 12, 18].map((o) => [d[o + 3], d[o + 4]]), [[-1, 0], [-2, 0], [-2, 1], [-1, 1]]);
+  assert.ok(Math.abs(d[0] - 1012) < 0.01 && d[6] > 1036, "from its far side to past its near one");
+  assert.ok(d[5] > 0 && d[5] <= 0.4500001, `${d[5]}`);
+});
 test("the windows and the water: told to the city's program, with no pass of their own", () => {
   const { gl, td } = peopleSetup();
   td.windows(0.45); td.time(1500);

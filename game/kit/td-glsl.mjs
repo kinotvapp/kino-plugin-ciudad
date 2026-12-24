@@ -396,7 +396,12 @@ uniform sampler2D uTex;
 varying vec2 vUv;
 varying float vShade;
 void main() {
-  float a = vUv.x >= 0.0 ? smoothstep(0.2, 0.6, texture2D(uTex, vUv).a) : 1.0; // a soft edge, not blocks
+  float a;
+  if (vUv.x >= 0.0) a = smoothstep(0.2, 0.6, texture2D(uTex, vUv).a); // a soft edge, not blocks
+  else { // a car's: a rounded box that fades over its outer quarter
+    vec2 q = max(abs(vec2(-vUv.x - 1.0, vUv.y) * 2.0 - 1.0) - 0.5, 0.0);
+    a = 1.0 - smoothstep(0.0, 0.5, length(q));
+  }
   if (a <= 0.0) discard;
   gl_FragColor = vec4(0.0, 0.0, 0.0, vShade * a);
 }`;

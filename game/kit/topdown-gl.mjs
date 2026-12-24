@@ -771,6 +771,16 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       d[o] += h * thrownX + side * thrownY; d[o + 1] += h * thrownY - side * thrownX; d[o + 2] = 0; d[o + 5] = thrownDark;
     }
   };
+  // What a lamp throws from the box of car j: one soft rounded box (SHADE_FRAG: u -1 to -2 across it, v along) over where it
+  // stands and where its top lands.
+  const boxed = (j) => {
+    if (!casters()) return;
+    const x = cars[j * 6], y = cars[j * 6 + 1], w = cars[j * 6 + 2] / 2, h = cars[j * 6 + 3] / 2, c = Math.cos(cars[j * 6 + 4]), s = Math.sin(cars[j * 6 + 4]), high = cars[j * 6 + 5];
+    const tx = high * (c * thrownX + s * thrownY), ty = high * (c * thrownY - s * thrownX); // the throw, in the box's own frame
+    const x0 = Math.min(0, tx) - w, x1 = Math.max(0, tx) + w, y0 = Math.min(0, ty) - h, y1 = Math.max(0, ty) + h, dark = Math.min(0.45, thrownDark), o = casts.n++ * SPRITE_FLOATS;
+    corner(o, x + c * x0 - s * y0, y + s * x0 + c * y0, 0, -1, 0, dark); corner(o + 6, x + c * x1 - s * y0, y + s * x1 + c * y0, 0, -2, 0, dark);
+    corner(o + 12, x + c * x1 - s * y1, y + s * x1 + c * y1, 0, -2, 1, dark); corner(o + 18, x + c * x0 - s * y1, y + s * x0 + c * y1, 0, -1, 1, dark);
+  };
   // Pass 3. False when there is no lamps' map this frame.
   const drawLamps = (count, nPeople, nHero) => {
     if (night === false || !count) return false;
@@ -781,7 +791,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     let folk = 0;
     casts.n = 0;
     if (moving) {
-      for (let j = 0; j < nCars; j++) if (lampAt(cars[j * 6], cars[j * 6 + 1], count)) { const from = casts.n; sweep(j, thrownX, thrownY); throwFrom(from); }
+      for (let j = 0; j < nCars; j++) if (lampAt(cars[j * 6], cars[j * 6 + 1], count)) boxed(j);
       if (peopleTex) for (let i = 0; i < nPeople; i++) {
         if (!stands(i)) continue;
         const d = people.data, p = i * SPRITE_FLOATS, part = figures[i * 3 + 2];
