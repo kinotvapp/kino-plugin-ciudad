@@ -136,13 +136,14 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const gcd = (a, b) => (b ? gcd(b, a % b) : a);
 const inside = (r, x, y) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
-export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max = 64, perSector = PER_SECTOR, seed = 1, mayCross = () => true, manner = () => null, next = null, fills = () => true, habits = null }) {
+export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max = 64, perSector = PER_SECTOR, seed = 1, mayCross = () => true, manner = () => null, next = null, fills = () => true, habits = null, dress = null }) {
   // next(way, cell): nextCell of ways.mjs. fills(id): may this neighbour of a block be put in the streets as if they lived there for ever? habits: of habits.mjs.
+  // dress(p, pool, n): which variant of their look's clothes (clothes.mjs) p puts on among the first n of the pool.
   const sectorsX = Math.ceil(cols / SECTOR), sectorsY = Math.ceil(rows / SECTOR), span = SECTOR * tile;
   if (sectorsX > ROW) throw new RangeError(`${cols} columns: ids run out at ${ROW * SECTOR}`);
   const active = new Uint8Array(personId(0, sectorsY, 0));
   // pool[0..count) are the active people.
-  const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, gait: -1, look: 0, id: -1, pose: POSE.NONE, jab: 0, energy: 100, sink: 0,
+  const pool = Array.from({ length: max }, () => ({ x: 0, y: 0, z: 12, dir: 0, phase: 0, gait: -1, look: 0, variant: 0, id: -1, pose: POSE.NONE, jab: 0, energy: 100, sink: 0,
     pace: 0, ox: 0, oy: 0, rng: 1, move: IDLE, tx: 0, ty: 0, total: 0, jump: false, tuck: false, wait: 0, clock: 0, curb: -1, curbMs: 0, stuck: 0, pass: false,
     alarm: 0, react: 0, calm: 0, leapt: false, // ms since they saw his car come at them, and until they jump; ms until they can take fright of it again
     scared: 0, fromX: 0, fromY: 0, wary: 0, cool: 0, glare: 0, by: null, out: 0, dazed: 0, after: 0,
@@ -326,6 +327,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     stop(p, IDLE);
     p.id = id; p.x = x; p.y = y; p.ox = ox; p.oy = oy; p.clock = 0; p.energy = 100; p.sink = 0;
     p.look = lookOf(id);
+    p.variant = 0; if (dress) p.variant = dress(p, pool, count);
     p.cool = p.alarm = p.calm = 0; p.leapt = false;
     p.pace = 30 + hash(seed, id, 11) % 21;
     p.dir = hash(seed, id, 12) % 8;

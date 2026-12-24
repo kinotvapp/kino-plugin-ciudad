@@ -4,7 +4,7 @@ import { DAY, YEAR, yearDayOf } from "./calendar.mjs";
 import { POSE, sectorOf } from "./citizens.mjs";
 import { describe, doingOf } from "./describe.mjs";
 import { neighbours, whoIs } from "./identity.mjs";
-import { LOOKS } from "./looks.mjs";
+import { wornBy } from "./clothes.mjs";
 import { createMoney } from "./money.mjs";
 import { moodOf } from "./moods.mjs";
 import { priceOf } from "./prices.mjs";
@@ -158,7 +158,7 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     if (me.spouse !== null) others.add(me.spouse);
     for (const e of memory.records(id)) if (Number.isInteger(e.by)) others.add(e.by);
     if (rival >= 0) others.add(rival);
-    return describe(p, { broke: !!money.robbed(id), who: me, look: LOOKS[p.look], where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, language);
+    return describe(p, { broke: !!money.robbed(id), who: me, look: wornBy(p.look, p.variant ?? 0), where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, language);
   }
 
   return {
