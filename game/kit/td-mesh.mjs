@@ -45,7 +45,8 @@ function hash(c, r, seed) {
  *  go in chunks of their own (`soft`), after the others, where they are, row by row; those
  *  that are `wear` come first in each, up to index `wear`, so that a slow device can leave them out.
  *  wallAt(c, r, side, floor): the uv of one floor of one side ("n", "s", "e", "w") of a building's cell, where it is not its `wall`.
- *  inset (inset.mjs): draws each building inside its lot with its south front showing (see UP); null draws everything where it is.
+ *  inset (inset.mjs): draws each building with its south front showing, inside its lot or, too tall for it, out of it to the north
+ *  (see UP); null draws everything where it is.
  *  groundShade(x, y): how bright the ground is there; it also takes the decals on it that are of the ground's own texture (u over 1). */
 export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [], groundShade = () => ROOF, wallAt = null, inset = null }) {
   // Whole-map pass first, so parapets, tints and details agree across chunk borders.

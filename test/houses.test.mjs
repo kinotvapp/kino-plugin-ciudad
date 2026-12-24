@@ -59,8 +59,9 @@ test("door and garage are thin boxes on the front face", () => {
     assert.deepEqual(s.boxes.map((b) => [b.side, b.top]), [[atlas.door, atlas.doorTop], [atlas.garage, atlas.garageTop]]);
     for (const b of s.boxes) {
       assert.deepEqual([b.y0, b.y1], front === "n" ? [95, 96] : [192, 193]);
-      assert.ok(b.x0 >= 64 && b.x1 <= 160 && b.z0 === 0 && b.z1 <= 27);
+      assert.ok(b.x0 >= 64 && b.x1 <= 160 && b.z0 === 0);
     }
+    assert.deepEqual(s.boxes.map((b) => [b.x1 - b.x0, b.z1]), [[12, 24], [30, 27]], "width and height of the door and the garage");
     assert.ok(s.boxes[0].x1 <= s.boxes[1].x0, "door and garage do not overlap");
   }
   assert.equal(scene(house({})).boxes.length, 1);

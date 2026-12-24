@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createCanopy, veilOf } from "../game/canopy.mjs";
 import { LEANING, houseScene, postBases } from "../game/houses.mjs";
-import { leanOf } from "../game/kit/td-math.mjs";
 import { PROPS } from "../game/props.mjs";
 import { stationScene } from "../game/stations.mjs";
 
@@ -83,7 +82,7 @@ test("under: wherever a station's roof or wall, or a kiosk's roof, could reach h
   const ink = new Proxy({}, { get: () => ({}) }), atlas = { colonial: { ink }, covers: {}, signLine: () => ({ w: 10, uv: {} }) };
   const of = (type, w, h, properties) => stationScene([{ type, name: "X", x: 320, y: 320, w, h, properties }], atlas, { tile: 32 });
   for (const s of [of("station", 192, 32, { sign: "CL 16", road: "s" }), of("station", 320, 32, { gate: "w" }), of("portal", 320, 96, {}), of("kiosk", 64, 64, {})]) {
-    const x = s.boxes.map((b) => [b.x0, b.x1]).flat(), y = s.boxes.map((b) => [b.y0 - leanOf(b.z1), b.y1]).flat(), [x0, x1, y0, y1] = [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)];
+    const x = s.boxes.map((b) => [b.x0, b.x1]).flat(), y = s.boxes.map((b) => [b.y0, b.y1]).flat(), [x0, x1, y0, y1] = [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)];
     for (const b of s.boxes) assert.ok(s.under((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, SIZE));
     for (const [px, py] of [[x0 - 21, y0], [x1 + 21, y0], [x0, y0 - 21], [x0, y1 + 21]]) assert.ok(!s.under(px, py, SIZE), `${px},${py}`);
   }

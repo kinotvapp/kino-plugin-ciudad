@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createTopdown } from "../game/kit/topdown-gl.mjs";
 import { buildChunks } from "../game/kit/td-mesh.mjs";
-import { LEAN_MOST, leanOf } from "../game/kit/td-math.mjs";
 import { buildShadows } from "../game/kit/td-shadow.mjs";
 import { sunAt } from "../game/sun.mjs";
 import { CITY_FRAG, SPRITE_FRAG } from "../game/kit/td-glsl.mjs";
@@ -912,7 +911,7 @@ test("ghosts: one more draw call after the hero, the atlas blended and depth tes
   assert.deepEqual(gl.since(m, "depthMask").map((c) => c.args[0]), [false, true], "no ghost, no depth from the people");
 });
 
-test("the hero behind something: what is south of the line is faint over everything, then whole where nothing is in front", () => {
+test("the hero behind a building has his legs hidden by it; all of him under a roof, he shows faintly through it", () => {
   const { gl, td } = setup();
   td.setHero(sheet, 16, 8);
   td.setCamera(...CENTRE, FOV);
@@ -926,11 +925,11 @@ test("the hero behind something: what is south of the line is faint over everyth
   };
   assert.deepEqual(frame().draws, [[6, 0, "disable"]]); // in the open: one call, as it was
   const cut = frame(1028); // his box's south edge: 20 of his 32 above it
-  assert.deepEqual(cut.draws, [[12, 0, "disable"], [6, 24, "enable"]]);
+  assert.deepEqual(cut.draws, [[6, 0, "disable"], [6, 12, "enable"]]); // above the line over everything, below it only where nothing is in front
   const corner = (q, i) => [cut.data[q * 24 + i * 6 + 1], cut.data[q * 24 + i * 6 + 2], cut.data[q * 24 + i * 6 + 5]];
+  assert.equal(cut.data.length, 2 * 24, "no faint copy of his legs");
   assert.deepEqual([corner(0, 0), corner(0, 2)], [[1008, 8.5, -3], [1028, 8.5, -3]]);
-  assert.deepEqual([corner(1, 0), corner(1, 2)], [[1028, 8.5, -7], [1040, 4, -7]]);
-  assert.deepEqual([corner(2, 0), corner(2, 2)], [[1028, 8.5, -3], [1040, 4, -3]]);
+  assert.deepEqual([corner(1, 0), corner(1, 2)], [[1028, 8.5, -3], [1040, 4, -3]]);
   const whole = frame(1008); // under a station's roof: all of him, as people stand
   assert.deepEqual(whole.draws, [[6, 0, "disable"], [6, 12, "enable"]]);
   assert.deepEqual([whole.data[2], whole.data[5], whole.data[26], whole.data[38], whole.data[29]], [16, -7, 16, 4, -3]);
@@ -1029,6 +1028,13 @@ test("shadows: none without sun, of those who lie or swim, or of what is told no
   td.sun(sun, false, true);
   td.cast(9000, 1000, 24, 48, 0, 13); // off the screen
   assert.deepEqual(pass(), []);
+});
+test("with castFolk off no person throws a shadow of their shape; the cars still do", () => {
+  const { gl, td, folk } = sunny(), pass = () => { folk(); const m = gl.mark(); td.draw(); return moved(gl, m); };
+  td.castFolk(false);
+  assert.deepEqual(pass(), [12], "the car's two sides, without the person nor the hero");
+  td.castFolk(true);
+  assert.deepEqual(pass(), [18, 6]);
 });
 test("the sun and the sky of the hour reach both programs, also after a context loss; what sun() is not told is a plain day", () => {
   const { canvas, gl, td, folk, sun } = sunny();
@@ -1551,21 +1557,20 @@ test("shine: a lost context brings it back, and destroy frees it", () => {
   assert.deepEqual(gl.errors, []);
 });
 
-const LEAN = `vec3 lean(vec3 p) { return vec3(p.x, p.y - clamp(p.z - 16.0, 0.0, ${LEAN_MOST}.0), p.z); }`;
-test("what is built leans, by one formula, in the city's program only; what stands on the ground does not", () => {
+test("the city is drawn lifted by what each vertex says, in perspective no higher than one floor; what stands keeps its height", () => {
   const { gl } = setup();
-  const sources = gl.named("shaderSource").map((c) => c.args[1]).filter((s) => s.includes(LEAN));
-  assert.deepEqual(sources.map((s) => s.match(/gl_Position = (.*);/)[1]), ["uVP * vec4(stands ? aPos : lean(aPos), 1.0)"]);
+  const [vert] = gl.named("shaderSource").map((c) => c.args[1]);
+  assert.match(vert, /vec3 p = vec3\(aPos\.x, aPos\.y - up, stands \? aPos\.z : min\(aPos\.z, 32\.0\)\);/);
+  assert.match(vert, /gl_Position = uVP \* vec4\(p, 1\.0\);/);
 });
 
-test("a roof at z 64 is drawn north of its place and takes its light and its shadow at its true place", () => {
+test("a roof takes its light and its shadow at its true place, wherever it is drawn", () => {
   const { gl, td } = setup();
   const [vert, frag] = gl.named("shaderSource").map((c) => c.args[1]);
   assert.match(vert, /vWorld = aPos;\n\s*vTrue = \(uVP \* vec4\(aPos, 1\.0\)\)\.xyw;/);
   assert.match(frag, /g = vWorld\.xy \+ vN\.xy \* 1\.5 \+ vWorld\.z \* uShift;/);
   assert.match(frag, /at = vTrue\.xy \/ vTrue\.z \* 0\.5 \+ 0\.5;/);
   assert.ok(!frag.split("void main")[1].replace("floor(gl_FragCoord.xy)", "").includes("gl_FragCoord"), "nothing of the city is read by where it is drawn, but for the window's dither");
-  assert.equal(leanOf(64), LEAN_MOST);
   // and what is uploaded is the true place
   const m = gl.mark();
   td.upload(buildChunks({ cols: 16, rows: 16, tile: 32, floorH: 32, chunk: 16, groundAt: () => null, buildingAt: (c, r) => (c === 5 && r === 5 ? { floors: 2, roof: UV, wall: UV } : null) }));
@@ -1574,10 +1579,10 @@ test("a roof at z 64 is drawn north of its place and takes its light and its sha
   assert.deepEqual([Math.min(...roof), Math.max(...roof)], [160, 192]);
 });
 
-test("a chunk just south of the view is drawn, as its roofs lean into it; one further south is not", () => {
+test("a chunk is drawn while its rect is in view, and not just south of it", () => {
   const { td } = setup(), south = 1024 + 333 * Math.tan(FOV / 2), at = (y0) => ({ ...centreChunks[0], x0: 960, x1: 1088, y0, y1: y0 + 512 });
   td.setCamera(...CENTRE, FOV);
-  for (const [gap, drawn] of [[LEAN_MOST - 1, 1], [LEAN_MOST + 1, 0]]) { td.upload([at(south + gap)]); td.draw(); assert.equal(td.stats.drawCalls, drawn, `${gap} south`); }
+  for (const [gap, drawn] of [[-1, 1], [1, 0]]) { td.upload([at(south + gap)]); td.draw(); assert.equal(td.stats.drawCalls, drawn, `${gap} south`); }
 });
 
 test("the lamps' sum is softened before it lights, in the city and on the sprites", () => {

@@ -308,7 +308,7 @@ void main() {
     gl_FragColor = vec4(graded(g.rgb * scene(sunlit, lamps)), -10.0 - vShade);
     return;
   }
-  if (vShade < -1.5) { // the hero: premultiplied, soft edges blended; -2 - shade, and 4 less for what is faint of him behind something
+  if (vShade < -1.5) { // the hero: premultiplied, soft edges blended; -2 - shade, and 4 less for what is faint of him under a roof
     vec4 k = texture2D(uTex, vUv);
     if (k.a < 0.02) discard; // nothing there: it writes no depth
     float s = -2.0 - vShade, seen = 1.0;

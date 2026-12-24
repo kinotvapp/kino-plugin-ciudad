@@ -4,20 +4,22 @@
 // sprites, the hero, the people and sprites queued after him and the see-through pieces of the atlas.
 // The marks of the city's ground (td-mesh.mjs's soft chunks) are blended over it before anything else.
 // Light is per pixel: the hour's sun and sky (sun()), shadows from a map of the heights the sun's ray passes at (td-shadow.mjs's
-// geometry and whoever moves, blurred by how high), and the lamps (light()) in a map of their own, a third of the canvas.
+// geometry and whoever moves, blurred by how high; the people only with castFolk on), and the lamps (light()) in a map of their
+// own, a third of the canvas. see() opens a window through the fronts that stand between the eye and the street.
 // What a device lacks (the MAX blend, a framebuffer) is reported once and left out: the city is drawn all the same.
 // The vehicles shine as paint does: a second picture of the sheet's layout (tools/car_shine.py: normals and gloss) is lit by the sun
 // of the hour, turned with each. A vehicle's quad says so in its shade, under -999, with how it is turned.
 // Nothing called per frame allocates.
-import { LEAN_FROM, LEAN_MOST, perspective, lookDown, mul, groundRect } from "./td-math.mjs";
+import { perspective, lookDown, mul, groundRect } from "./td-math.mjs";
 import { FACING, visibleChunks } from "./td-mesh.mjs";
 import { visibleShadows } from "./td-shadow.mjs";
 import * as GLSL from "./td-glsl.mjs";
 import { ripples } from "./td-water.mjs";
 
-// Camera z ~675..1066 and roofs up to 8 floors (256): a tight depth range keeps 16-bit phone depth buffers precise.
-const NEAR = 300, FAR = 1400, TALLEST = 376, UNDER = 64; // the planes go with the camera: from TALLEST over the ground to UNDER below it
-export const CLIP = { NEAR, FAR };
+// A tight depth range keeps 16-bit phone depth buffers precise, so the planes go with the camera: from TALLEST over the ground to
+// UNDER below it, the near one never closer than NEAR.
+const NEAR = 300, TALLEST = 376, UNDER = 64;
+export const CLIP = { NEAR, TALLEST, UNDER };
 // A person in parts is three quads of the people's batch, and three of the casts'.
 const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 // The batches are drawn with one list of indices, long enough for the longest.
@@ -38,14 +40,16 @@ const CITY_UNITS = { uTex: 0, uNormals: 1, uGroundNormals: 2, uGroundTex: 3, uSo
 const SPRITE_UNITS = { uTex: 0, uDye: 1, uColours: 2, uShine: 4, uSoft: 5, uLamps: 6 };
 const COMMON = ["uVP", "uTo", "uSun", "uSky", "uMap", "uShift", "uCast", "uScreen"];
 
-/** Marks as standing (td-glsl.mjs's STANDS), in vertices of td-mesh.mjs's, four a picture, what rises from under LEAN_FROM to
- *  over it in one piece and is no wall, which says where it faces; returns how many. */
+/** A picture that rises from under this height to over it in one piece stands up from the ground. */
+export const STANDING_Z = 16;
+/** Marks as standing (td-glsl.mjs's STANDS), in vertices of td-mesh.mjs's, four a picture, what rises across STANDING_Z and
+ *  is no wall, which says where it faces; returns how many. */
 export function markStanding(v) {
   let n = 0;
   for (let o = 0; o < v.length; o += SPRITE_FLOATS) {
     if (v[o + 5] >= FACING) continue;
     const a = v[o + 2], b = v[o + 14]; // two opposite corners
-    if (Math.min(a, b) >= LEAN_FROM || Math.max(a, b) <= LEAN_FROM) continue;
+    if (Math.min(a, b) >= STANDING_Z || Math.max(a, b) <= STANDING_Z) continue;
     for (let k = 5; k < SPRITE_FLOATS; k += FLOATS) v[o + k] += GLSL.STANDS * FACING;
     n++;
   }
@@ -61,7 +65,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const proj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16);
   let folkCast = true; // whether people throw a shadow of their shape, by day and by the lamps
   let seeX = 0, seeY = 0, seeBottom = 0, seeWest = 0, seeEast = 0, seeScale = 0;
-  const rect = { x: 0, y: 0, w: 0, h: 0 }, reach = { x: 0, y: 0, w: 0, h: 0 }; // reach: with what stands south of it and leans in
+  const rect = { x: 0, y: 0, w: 0, h: 0 };
   // A CPU-side batch of quads and its place (byte offset) in the dynamic buffer. filled[n] = view of the first n quads,
   // so bufferSubData uploads only those without allocating. n = quads queued this frame.
   const makeBatch = (max, offset, floats = SPRITE_FLOATS) => {
@@ -478,7 +482,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     b[o++] = x1; b[o++] = y1; b[o++] = z1; b[o++] = u1; b[o++] = v1; b[o++] = shade;
     b[o++] = x0; b[o++] = y1; b[o++] = z1; b[o++] = u0; b[o++] = v1; b[o] = shade;
   }
-  // Square ground quad of people cell (col, row); lean raises the upper edge above z, like the buildings. Every cell has a
+  // Square ground quad of people cell (col, row); lean raises the upper edge above z: they stand on a slope. Every cell has a
   // clear border, so the soft filtering takes nothing from the next one. The cell is (col, row) in setPeople's img, whose
   // alpha is the figure's shape; dye: the row of its colours. With no lean they lie, or swim: no shadow of theirs.
   function person(x, y, z, size, col, row, mirror = false, lean = 0, dye = 0, sway = 0) {
@@ -510,8 +514,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (sway) bend(y + size / 2, size, sway);
   }
   // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him,
-  // but for what is south of the ground line `cut`: that stands as the people do, behind what the depth buffer holds, and
-  // shows faintly through it. lies: no shadow of his. sway: how far aside his head is, of h; his feet stay. mirror: the cell
+  // but for what is south of the ground line `cut`: that stands as the people do, behind what the depth buffer holds. With the
+  // line over all of him, he is under a roof and shows faintly through it. lies: no shadow of his. sway: how far aside his head is, of h; his feet stay. mirror: the cell
   // the other way round, and so his shadow.
   function putHero(x, y, z, w, h, col, row, shade = 1, cut = Infinity, lies = false, sway = 0, mirror = false) {
     hero.n = 0; heroDeep = 0; heroLies = lies;
@@ -709,7 +713,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     }
     const x = REACH * shiftX, y = REACH * shiftY;
     mapRect.w = Math.ceil((rect.w + Math.abs(x) + 24) / 64) * 64;
-    mapRect.h = Math.ceil((rect.h + Math.abs(y) + 24 + LEAN_MOST) / 64) * 64;
+    mapRect.h = Math.ceil((rect.h + Math.abs(y) + 24) / 64) * 64;
     const sx = mapRect.w / 256, sy = mapRect.h / 256;
     mapRect.x = Math.floor((rect.x + Math.min(0, x) - 8) / sx) * sx;
     mapRect.y = Math.floor((rect.y + Math.min(0, y) - 8) / sy) * sy;
@@ -904,7 +908,6 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       lookDown(view, camX, camY - eyeUp, camZ);
       mul(vp, proj, view);
       groundRect(rect, camX, camY, camZ, fov, aspect);
-      Object.assign(reach, rect); reach.h += LEAN_MOST;
       dirty = false;
     }
     placeMap();
@@ -926,9 +929,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     bindUnit(7, rippleTex);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-    const n = visibleChunks(chunks, reach, vis);
+    const n = visibleChunks(chunks, rect, vis);
     gl.uniform1f(city.u.uGround, 1);
-    gl.disable(gl.CULL_FACE); // fronts drawn leaning leave slits where a neighbour's wall is seen from behind
+    gl.disable(gl.CULL_FACE); // fronts drawn lifted leave slits where a neighbour's wall is seen from behind
     for (let i = 0; i < n; i++) { const c = vis[i]; if (!c.soft && (c.phase === undefined || c.phase === step)) joinChunk(c); }
     flush();
     let soft = false;

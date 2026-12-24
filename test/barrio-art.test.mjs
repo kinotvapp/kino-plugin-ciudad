@@ -9,7 +9,7 @@ function ctx() {
 }
 const barrio = (a) => [...a.houseWalls.slice(0, 8), ...a.houseRoofs, a.door, a.garage, a.fence, a.patios.grass, a.patios.tile, a.patios.earth, a.patios.soil, a.court, a.line];
 const old = (a) => [...a.ground, ...a.roof, ...a.wall, ...a.trim, ...Object.values(a.props),
-  ...Object.values(a.signs), ...Object.values(a.awnings), ...Object.values(a.awningsV)];
+  ...Object.values(a.signs), ...Object.values(a.awnings)];
 
 test("barrio cells: in the upper 1024 px of a 1024x2048 atlas, no overlap, and no old cell moves", () => {
   const a = paintAtlas(ctx().c, 1024, 2048), b = paintAtlas(ctx().c, 1024);
