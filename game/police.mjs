@@ -66,6 +66,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   const kept = new Map(); // id -> the clock at which the detained is home again. shortcut: not saved.
   const struck = new Map(); // id -> { at, counts }: who is no officer and when he last hit them; counts no more once paid for
   let worseAt = -Infinity; // when it last got worse
+  let graveAt = -Infinity, graveLevel = 0; // the update in which something grave was last told, and of how much
   let fight = null, calledAt = -Infinity; // { last, seenFrom, asked }: the blows with no long break between them; when they were last called
 
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -291,11 +292,14 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     }
     const after = state === "chase" || state === "coming" || state === "caught"; // already on him: whatever is seen counts
     const steps = !spoils && sighted && (!brawl || state === "chase" || state === "caught" || now - fight.seenFrom >= FIGHT.seen); // called or not, he waits
+    const grave = !brawl && !spoils; // one crash is told twice: one draw for what is grave in one update (only a graver one an officer sees still counts)
+    if (grave && graveAt === now && !(steps && level > graveLevel)) return;
     if (spoils) { // no draw of its own and no officer for it: it counts only if they are on him already
       if (state === "calm" || !(sighted || witnessed(at))) return;
-    } else if (!steps) {
-      if (!(after && sighted) && !witnessed(at)) return; // nobody saw it: nothing happens
-      if (!after) { // one draw for the whole fight, however many see it
+    } else {
+      if (!steps && !(after && sighted) && !witnessed(at)) return; // nobody saw it: nothing happens
+      if (grave) { graveAt = now; graveLevel = level; }
+      if (!steps && !after) { // one draw for the whole fight, however many see it
         if (brawl && fight.asked) return;
         if (brawl) fight.asked = true;
         if (luck(61) % 100 >= odds.call) return;
@@ -593,6 +597,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       return n;
     },
     answer,
+    /** How many draws there have been: for the tests. */
+    get draws() { return calls; },
     /** A blow to them takes no energy (fight.mjs). */
     untouchable: (id) => isOfficer(id),
     /** Kept at the station until the next morning: not in the streets. */

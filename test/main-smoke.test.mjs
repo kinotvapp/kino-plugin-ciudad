@@ -2465,6 +2465,52 @@ test("a punch on somebody else's car, no police about: as before", async () => {
   store.clear();
 });
 
+// At the wheel, nobody else on the move: a crash of his into that car, as driving.mjs would tell it, taken by main.js in the next frame.
+async function atWheel() {
+  store.clear();
+  const { search } = location;
+  location.search = "?autostart&drive=taxi&at=60,228"; // Carrera 30, eastwards
+  ({ city, health, stick, clock } = await open());
+  ({ me, citizens } = city);
+  location.search = search;
+  hold(0, 0); step(600);
+  city.traffic.update = noop;
+  return city;
+}
+// `ahead` of him, so far, and coming at him when `speed`.
+function ahead(car, { speed = 0, far = 50 } = {}) {
+  const { driving } = city;
+  Object.assign(car, { placed: true, x: driving.x + driving.hx * far, y: driving.y + driving.hy * far, hx: -driving.hx, hy: -driving.hy, angle: driving.angle + Math.PI, speed });
+  return car;
+}
+function crashInto(car, blow) {
+  const { driving } = city, { update } = driving;
+  driving.update = (...a) => {
+    update(...a);
+    driving.update = update;
+    driving.crashes[0] = { car, blow, x: driving.x + driving.hx * 25, y: driving.y + driving.hy * 25, nx: -driving.hx, ny: -driving.hy };
+    driving.crashes.count = 1;
+  };
+  step(1);
+  assert.equal(driving.update, update, "no update at the wheel");
+}
+const taxiAbout = () => city.traffic.cars.find((c) => c.placed && c.vehicle.id === "taxi");
+
+test("a hard crash into a car with a driver is told twice and drawn once", async () => {
+  await atWheel();
+  const { police, carhits, driving } = city, car = ahead(taxiAbout()), told = [], real = __g.report;
+  police.report = (r) => { told.push(r.what); real(r); };
+  city.patrol.sees = () => false;
+  let seer = null; // somebody who sees it, on the pavement or wherever beside him
+  for (let id = 1; !seer && id < 900; id++) seer = citizens.arrive(id, driving.x - driving.hx * 30, driving.y - driving.hy * 30);
+  assert.ok(seer, "nobody can be brought");
+  const draws = police.draws;
+  crashInto(car, 200);
+  assert.deepEqual(told, ["vehicle", "vehicle"], `driver ${carhits.driver(car)}`);
+  assert.equal(police.draws - draws, police.state === "coming" ? 2 : 1, police.state); // called in, there is one more draw: how long they take
+  store.clear();
+});
+
 test("from 90 units off the button is there at once, they stop, and pressing it begins the talk", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   here();
