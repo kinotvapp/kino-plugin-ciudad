@@ -68,6 +68,12 @@ export const AMBULANCE = {
     open: { u0: 0.406250, v0: 0.746094, u1: 0.480469, v1: 0.870117, width: 38.00, dx: -4.00 },
     dented: { u0: 0.484375, v0: 0.746094, u1: 0.542969, v1: 0.870117, width: 30.00, dx: 0 },
 };
+// The silver sedan as a police patrol car of nobody's: only police chases bring it (patrol.mjs). lit: the other half of its light bar on.
+export const PATROL = {
+  id: "patrol", kind: "car", u0: 0.546875, v0: 0.746094, u1: 0.605469, v1: 0.856445, length: 48.00, width: 25.50, weight: 1, beacon: true,
+    lit: { u0: 0.609375, v0: 0.746094, u1: 0.667969, v1: 0.856445 },
+    dented: { u0: 0.671875, v0: 0.746094, u1: 0.730469, v1: 0.856445, width: 25.50, dx: 0 },
+};
 // w, h: world size.
 export const EFFECTS = {
   smoke: { u0: 0.844727, v0: 0.618164, u1: 0.883789, v1: 0.652344, w: 10.00, h: 8.75 },
