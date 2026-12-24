@@ -352,8 +352,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 96828,
-      "sha256": "7d4c7080524d06111bc3ed74b712b034b38d77f00f5d4ceb022934dfb5ab8a3e"
+      "bytes": 97034,
+      "sha256": "bf90f44bea7e16ffb083c0432fcaf89f357de45add1fc900f6cf12dfc080aaba"
     },
     {
       "path": "game/memory.mjs",
@@ -422,8 +422,8 @@
     },
     {
       "path": "game/police.mjs",
-      "bytes": 20131,
-      "sha256": "568fd7fbf89a0813cf5e58d4987ce6773e94bd0a9e0a9b161a2671c30b8dfaba"
+      "bytes": 20688,
+      "sha256": "c222d67e84c22d83f87b8da6e1297f8646cb7ec5bdb8cda3d1b652db924ed955"
     },
     {
       "path": "game/posts.mjs",
@@ -644,6 +644,11 @@
       "path": "game/standing.mjs",
       "bytes": 7268,
       "sha256": "eb3e9bc1185739569ef0159d6016be4875950626d5fedf711a28d0115e767258"
+    },
+    {
+      "path": "game/stars-hud.mjs",
+      "bytes": 1377,
+      "sha256": "0d899a6bf6fcf6b9ed5dc2e3aa4240c59950d161da80afa6ab717bd0e26be8c9"
     },
     {
       "path": "game/stations.mjs",

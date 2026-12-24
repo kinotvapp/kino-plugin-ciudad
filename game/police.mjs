@@ -11,8 +11,10 @@ export const POLICE_PACE = 0.92, TIRED_PACE = 0.86, TIRE_MS = 13000; // of it: f
 export const CATCH = { near: 26, ms: 400, far: 60, wait: 10000, still: 16 };
 const SIGHT_CELLS = 9, CALL_CELLS = 7, LOST_CELLS = 22, LOST_MS = 10000, LOOK_MS = 4000, CHASE_MOST = 90000;
 const COME_MS = 12000, COME_SPREAD = 8001, SILENT = 30, CROOKED = 75; // the last two in %
-const HOUR_MS = 60000, MINUTE_MS = 60000, SHOUT_MS = 5000, BLOWS = 3, SHARE = [0.2, 0.2, 0.35, 0.5], LEAST = 5000; // SHARE by heat
-const OFFICERS = [0, 2, 2, 4]; // by heat
+const HOUR_MS = 60000, MINUTE_MS = 60000, SHOUT_MS = 5000, BLOWS = 3, SHARE = [0.2, 0.2, 0.35, 0.5, 0.65, 0.8], LEAST = 5000; // SHARE by heat
+const OFFICERS = [0, 2, 2, 4, 4, 4]; // by heat
+export const MOST_WANTED = 5; // the heat goes up to here, and then nobody takes money
+const WORSE_MS = 4000; // what he does while they are after him makes it worse by one, once in so long
 const DAY = 1_440_000, DAWN = 7 * 60000; // of the game's clock
 const SIDE = 9, APART = 14, BEYOND = 128; // a pair side by side; the streets go this far past the view (main.js)
 const STOP_AT = 20, AWAY_PACE = 45, REACH_MS = 20000, AWAY_MOST = 30000, MARGIN = 16;
@@ -36,7 +38,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   const met = new Map(); // id -> { first: "kino" | "them", until }: who started it, for a minute after the last of it
   const victims = new Map(); // id -> where, since he was last at the station
   const kept = new Map(); // id -> the clock at which the detained is home again. shortcut: not saved.
-  let blows = []; // when, the last minute
+  let blows = [], worseAt = -Infinity; // when, the last minute; when it last got worse
 
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const inCells = (a, b, n) => dist(a, b) <= n * tile;
@@ -202,7 +204,9 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     const at = { x: p.x, y: p.y }, sighted = officers().some((o) => watches(o, at));
     // Nobody saw it: nothing happens.
     if (!sighted && !caller(at)) return;
-    heat = Math.max(heat, level); heatMs = 0;
+    const worse = level >= 2 && (state === "chase" || state === "coming") && now - worseAt >= WORSE_MS; // he goes on with it as he runs
+    if (level > heat || worse) worseAt = now;
+    heat = Math.min(MOST_WANTED, Math.max(level, worse && level <= heat ? heat + 1 : heat)); heatMs = 0;
     if (state === "caught" || state === "chase") { unseen = 0; return; }
     if (sighted) return chase();
     if (state === "calm") {
@@ -226,7 +230,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   function caught(m) {
     const share = SHARE[heat], price = Math.max(LEAST, Math.round(money.wallet.balance * share / 1000) * 1000);
     state = "caught"; say = null;
-    offer = { officer: m.id, crooked: crookedOf(m.id, seed), price, canPay: money.wallet.has(price) };
+    offer = { officer: m.id, crooked: heat < MOST_WANTED && crookedOf(m.id, seed), price, canPay: money.wallet.has(price) };
   }
 
   function answer(choice) {
@@ -336,7 +340,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   return {
     /** "calm", "coming", "chase" or "caught"; while caught the caller keeps Kino still. */
     get state() { return state; },
-    /** 0 to 3. */
+    /** 0 to MOST_WANTED: the stars. */
     get heat() { return heat; },
     /** { officer, crooked, price, canPay } while caught, else null. */
     get offer() { return offer; },
@@ -349,8 +353,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     untouchable: (id) => isOfficer(id),
     /** Kept at the station until the next morning: not in the streets. */
     detained: (id) => (kept.get(id) ?? 0) > clockMs,
-    /** The heat he left with when the page was closed: a catch costs the same. Anything but 1 to 3 is nothing. */
-    restore(kept) { if (Number.isInteger(kept) && kept > 0 && kept <= 3) { heat = kept; heatMs = 0; } },
+    /** The heat he left with when the page was closed: a catch costs the same. Anything but 1 to MOST_WANTED is nothing. */
+    restore(kept) { if (Number.isInteger(kept) && kept > 0 && kept <= MOST_WANTED) { heat = kept; heatMs = 0; } },
     /** ?police=n: heat n, and officers come for him at once. */
     alarm(level, at) { heat = level; heatMs = 0; state = "coming"; scene = { x: at.x, y: at.y }; comeMs = 0; },
     /** { what: "blow" (Kino hit p) | "robbed" (he took p's money) | "attack" (p came for him or hit him) | "vehicle" (dented or taken) |

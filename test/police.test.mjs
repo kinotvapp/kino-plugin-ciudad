@@ -847,3 +847,15 @@ test("restore: the heat he left with, and nothing else; rubbish is nothing", () 
     assert.deepEqual([w.police.heat, w.police.state], [heat, "calm"], `${kept}`);
   }
 });
+
+test("what he goes on doing while they are after him makes it worse, one step at a time, up to five; then nobody takes money", () => {
+  const w = seen();
+  w.kino.hurt = true; // not caught meanwhile
+  const dent = () => w.police.report({ what: "vehicle", p: { x: w.kino.x, y: w.kino.y, id: -1 } });
+  dent(); dent();
+  assert.equal(w.police.heat, 2, "at once it counts once");
+  for (const heat of [3, 4, 5, 5]) { w.run(4100); assert.equal(w.police.state, "chase"); dent(); assert.equal(w.police.heat, heat); }
+  w.kino.hurt = false;
+  w.run(60000, () => w.police.state === "caught");
+  assert.deepEqual([w.police.state, w.police.offer?.crooked], ["caught", false]);
+});
