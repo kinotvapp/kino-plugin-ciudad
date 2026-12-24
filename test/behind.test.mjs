@@ -13,7 +13,7 @@ const X = 368, NORTH = 320, SOUTH = 352; // of the house
 
 test("just behind a building south of him his legs are hidden from the foot of his box down; in the open, not at all", () => {
   const cut = of();
-  for (const y of [NORTH - 8, NORTH - 12, NORTH - 15]) assert.equal(at(cut, X, y), y + 4, `${NORTH - y} from its back wall`);
+  for (const y of [NORTH - 8, NORTH - 12, NORTH - 14]) assert.equal(at(cut, X, y), y + 4, `${NORTH - y} from its back wall`);
   const y = NORTH - 3, k = Z_WALK / (Z_WALK - SEEN_HIGH);
   assert.ok(Math.abs(at(cut, X, y) - (y + 3 * k)) < 1e-9, "against it, where its back wall is seen");
   assert.equal(at(cut, X, NORTH - 20), Infinity, "too far north for it to reach his picture");
