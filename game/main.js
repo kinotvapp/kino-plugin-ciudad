@@ -922,7 +922,8 @@ const play = (() => {
         const flown = p.pose === POSE.HURT ? Math.max(0, p.jab) : 0; // a kick's push: their shadow goes with them
         if (p.sink === 0 && contact > 0.02) gl.shadow(p.x + DX[p.dir] * flown, p.y + DY[p.dir] * flown + feet, shadowW, shadowH, contact);
         // A fighter, or who lies there, nearer the camera than Kino covers him: after him, and so is whoever near him is nearer still than that fighter.
-        if (!hidden && afloat === 1 && (late.length > 0 || p.pose !== POSE.NONE || p === city.fight.foe) && p.y > kinoState.y && Math.abs(p.x - kinoState.x) < size && p.y - kinoState.y < size) late.push(p);
+        const under = late.length ? late[late.length - 1] : kinoState; // over whoever was put off last too, though Kino is out of their reach
+        if (!hidden && afloat === 1 && (late.length > 0 || p.pose !== POSE.NONE || p === city.fight.foe) && p.y > kinoState.y && Math.abs(p.x - under.x) < size && p.y - under.y < size) late.push(p);
         else drawPerson(p, size);
       }
       for (let i = 0; i < pigeons.count; i++) {

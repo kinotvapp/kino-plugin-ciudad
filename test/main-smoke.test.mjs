@@ -109,6 +109,7 @@ function somebody(skip, tries = 0) {
     const p = citizens.at(i), c = Math.floor(p.x / 32), r = Math.floor(p.y / 32);
     let open = p !== skip && p.move < 2 && byThemselves(p); // walking or standing: not in a doorway
     for (let y = r - 1; y <= r + 1; y++) for (let x = c - 2; x <= c + 2; x++) open &&= !isSolidCell(grid, x, y) && !grid.buckets?.[y * grid.cols + x];
+    for (const [dx, dy] of [[-24, 0], [24, 0], [0, -24], [0, 24]]) open &&= !city.dip.wet(p.x + dx, p.y + dy); // where a test puts Kino beside them
     if (open) return p;
   }
   if (tries < 8) { home(); step(300); return somebody(skip, tries + 1); }

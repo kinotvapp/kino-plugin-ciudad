@@ -372,8 +372,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 107015,
-      "sha256": "5fcb6eee3437a0cac89200871cfb127517ada841eefe6562e8e7c8dca60a3028"
+      "bytes": 107150,
+      "sha256": "676505ba3e3ce67b8fba2ed52225602cbdcd500f267d130f759357acc72ab412"
     },
     {
       "path": "game/memory.mjs",
