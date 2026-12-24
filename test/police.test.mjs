@@ -393,7 +393,7 @@ test("an hour of play: one end to every chase, nobody held for ever, one state a
   for (const dt of [16.7, 33, 100]) for (const seed of [1, 2, 3]) {
     const w = world({ dt, seed, kino: at(162, 162), posts: [at(162, 178), at(164, 178), at(178, 162), at(178, 164), at(146, 162), at(162, 146)] }), running = seed !== 1, speed = running ? RUN_SPEED : 60, walk = w.walker(speed);
     w.money.wallet.earn(1000000, "x");
-    let brawl = null, since = -1, started = 0, ended = 0, sightAt = -1, last = "calm";
+    let brawl = null, since = -1, started = 0, ended = 0, sightAt = -1, found = false, last = "calm";
     for (let t = 0; t < 3600000 / (dt < 30 ? 4 : 1); t += dt) {
       if (w.police.state === "caught") {
         const whom = 1000 + started, round = [...OFFICERS, ...Array.from({ length: started + 1 }, (_, i) => 1000 + i)], before = total(w, round);
@@ -424,10 +424,12 @@ test("an hour of play: one end to every chase, nobody held for ever, one state a
       w.step();
       const s = w.police.state;
       assert.ok(["calm", "coming", "chase", "caught"].includes(s), s);
-      if (s !== "calm" && since < 0) { since = t; started++; sightAt = -1; }
+      if (s !== "calm" && since < 0) { since = t; started++; sightAt = -1; found = false; }
       if (s === "chase" && sightAt < 0) sightAt = t;
+      // Called to where it happened, they may find nobody there: such a chase says nothing of who walks or runs from them.
+      if (s === "chase") found ||= sightAt === t && last !== "coming" || w.police.crew.some((m) => Math.hypot(m.p.x - w.kino.x, m.p.y - w.kino.y) <= 9 * TILE && see(w, m.p));
       if (s === "caught" && last !== "caught" && sightAt >= 0) { const k = running ? "run" : "walk"; rates[k][0]++; rates[k][1]++; if (!running) rates.walk[2] = Math.max(rates.walk[2], t - sightAt); }
-      if (s === "calm" && since >= 0) { ended++; if (last !== "caught" && sightAt >= 0) rates[running ? "run" : "walk"][1]++; since = -1; }
+      if (s === "calm" && since >= 0) { ended++; if (last !== "caught" && found) rates[running ? "run" : "walk"][1]++; since = -1; }
       assert.ok(since < 0 || t - since < 60200 + 90000 + 4100, "a chase with no end");
       if (s === "calm") assert.ok(w.mine().length <= 1, "held while calm");
       last = s;
@@ -1630,4 +1632,88 @@ test("what they tell each other by radio: him while seen, then on the way he was
     for (let t = 0; t < 3000; t += 100) w.step();
     assert.deepEqual([guess.x, guess.y, guess.vx, guess.vy], [k.x, k.y, 0, 0]);
   }
+});
+
+// Up a street with one after him from behind and one to cut him off, both put where the test says.
+function upStreet(seed, behind, cutter) {
+  const w = world({ seed, kino: at(98, 162), posts: [at(98, 200), at(98, 202)] });
+  w.put(1, at(98, behind), 600000);
+  w.put(2, at(98, cutter), 600000);
+  w.officers = [1, 2];
+  w.police.alarm(2, w.kino);
+  w.kino.hurt = true; // never caught
+  Object.assign(w.env.kino, { spotted: true, patrolled: true });
+  w.run_up = (ms) => { for (let t = 0; t < ms; t += 100) { w.kino.y -= RUN_SPEED / 10; w.step(); } };
+  return w;
+}
+
+test("who cuts him off and finds nobody where he was taken to be stands there, without going to and fro", () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const w = upStreet(seed, 165, 144 + seed % 8);
+    w.run_up(3000);
+    w.env.kino.spotted = false;
+    w.seeing = () => false;
+    w.look = () => {}; // the streets stay: nobody is dropped
+    const m = w.police.crew.find((c) => c.cuts);
+    let was = Infinity, way = 0, turns = 0;
+    for (let t = 0; t < 8000; t += 100) {
+      w.kino.x += RUN_SPEED / 10;
+      w.step();
+      const d = Math.hypot(m.p.x - w.police.guess.x, m.p.y - w.police.guess.y), now = d > was + 1 ? 1 : d < was - 1 ? -1 : 0;
+      if (t >= 3000 && now) { turns += way && now !== way; way = now; } // from when the guess stands still
+      was = d;
+    }
+    assert.ok(turns <= 1, `seed ${seed}: ${turns} turns`);
+  }
+});
+
+test("a chase that begins with nobody after him: the partner comes up from behind the first", () => {
+  const w = world({ kino: at(98, 162), posts: [at(98, 166), at(98, 130)] });
+  w.put(1, at(98, 166), 600000);
+  w.officers = [1, 2];
+  w.run(100);
+  w.police.report({ what: "robbed", p: { id: 950, x: w.kino.x, y: w.kino.y } });
+  assert.deepEqual([w.police.state, w.police.crew.length], ["chase", 0]);
+  w.run(100);
+  assert.equal(w.police.crew.length, 2);
+  for (const m of w.police.crew) assert.ok(m.p.y > w.kino.y, `${m.id} at ${Math.round(m.p.y - w.kino.y)}: the far side of him`);
+});
+
+test("who is called goes to where it happened: walked off round a corner, he is not found", () => {
+  let tried = 0;
+  for (let seed = 1; seed <= 30 && tried < 8; seed++) {
+    const w = street(seed);
+    calledIn(w, w.victim);
+    if (w.police.state !== "coming") continue;
+    tried++;
+    const scene = { x: w.victim.x, y: w.victim.y }, stars = w.police.heat;
+    Object.assign(w.kino, at(42, 43)); // 12 cells off, a block between
+    w.run(46000, () => w.police.state === "chase");
+    let near = Infinity;
+    w.run(30000, () => {
+      for (const m of w.police.crew) near = Math.min(near, Math.hypot(m.p.x - scene.x, m.p.y - scene.y));
+      return w.police.state === "calm";
+    });
+    assert.ok(near <= 3 * TILE, `seed ${seed}: no nearer than ${Math.round(near)} to the scene`);
+    assert.deepEqual([w.police.state, w.police.heat], ["calm", stars], `seed ${seed}`);
+  }
+  assert.ok(tried >= 8, `${tried}`);
+});
+
+test("the one behind is let go of after 3 s on end of it, not added up over several sightings", () => {
+  const w = upStreet(1, 164, 180); // out of the picture behind him
+  w.margin = 3000; // the streets keep him however far behind he falls
+  const m = () => w.police.crew.find((c) => c.id === 2);
+  const cutter = (w.run_up(100), m());
+  assert.ok(cutter?.cuts);
+  w.run_up(2400);
+  w.env.kino.spotted = false;
+  w.seeing = () => false;
+  w.run_up(1000);
+  w.env.kino.spotted = true;
+  w.seeing = () => true;
+  w.run_up(2400);
+  assert.equal(m(), cutter, "let go of");
+  w.run_up(2000);
+  assert.notEqual(m(), cutter, "never let go of");
 });

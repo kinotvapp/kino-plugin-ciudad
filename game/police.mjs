@@ -59,6 +59,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   // What they tell each other by radio: him as he is while seen; unseen, where he would be had he gone on as they last saw him.
   const radio = { x: 0, y: 0, vx: 0, vy: 0, car: false };
   let gone = 0; // since he was last seen
+  let called = false; // the chase began because somebody called them: until one of them sees him they have the scene, not him
   const crew = []; // those after Kino: { id, p, near }
   const met = new Map(); // id -> { first: "kino" | "them", until }: who started it, for a minute after the last of it
   const victims = new Map(); // id -> where, since he was last at the station
@@ -256,7 +257,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   }
 
   function chase() {
-    state = "chase"; unseen = lookMs = chaseMs = shoutMs = graceMs = owedMs = 0;
+    state = "chase"; unseen = lookMs = chaseMs = shoutMs = graceMs = owedMs = 0; called = false;
   }
 
   const seesIt = (o, at) => !at.hidden && inCells(o, at, SIGHT_CELLS) && see(o, at);
@@ -366,8 +367,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     if (now - calledAt >= HEARD_MS && officers().some((o) => watches(o, kino))) return chase(); // one on his beat has not heard of it at once
     if (comeMs > 0) return;
     if (!inCells(kino, scene, LOST_CELLS)) { state = "calm"; return; }
-    send(OFFICERS[heat], kino, view);
-    if (crew.length || (kino.car && heat >= 2)) chase(); // in a car, a patrol is called for him
+    send(OFFICERS[heat], kino, view, scene); // to where it happened, not to where he has got to
+    if (crew.length || (kino.car && heat >= 2)) { chase(); called = true; } // in a car, a patrol is called for him
     else state = "calm";
   }
 
@@ -378,10 +379,10 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   }
 
   // A cutter left behind, out of the picture, is let go of there.
-  function letGo(dt, kino, view) {
+  function letGo(dt, kino, view, seen) { // unseen, nobody can say who is behind him
     for (let i = crew.length - 1; i >= 0; i--) {
       const m = crew[i];
-      m.behind = m.cuts && running(radio) && !aside(m.p, radio, -SIDEWAYS) && !inView(m.p, view) ? m.behind + dt : 0;
+      m.behind = seen && m.cuts && running(radio) && !aside(m.p, radio, -SIDEWAYS) && !inView(m.p, view) ? m.behind + dt : 0;
       if (m.behind < BEHIND_MS) continue;
       release(m);
       citizens.dismiss(m.p, 0);
@@ -418,13 +419,15 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     chaseMs += dt;
     unseen = inSight || kino.expected ? 0 : unseen + dt;
     const seen = inSight && !kino.hidden;
-    if (seen || chaseMs <= dt) {
-      trail.x = kino.x; trail.y = kino.y; radio.vx = vel.x; radio.vy = vel.y; radio.car = !!kino.car; gone = 0; // the first: they are called for him
-      if (Math.hypot(vel.x, vel.y) < STOOD) radio.vx = radio.vy = 0;
+    const first = chaseMs <= dt, his = seen || (first && !called); // do they have him, or only where it was called in from
+    if (seen || first) {
+      const from = his ? kino : scene;
+      trail.x = from.x; trail.y = from.y; radio.vx = his ? vel.x : 0; radio.vy = his ? vel.y : 0; radio.car = !!kino.car; gone = 0;
+      if (Math.hypot(radio.vx, radio.vy) < STOOD) radio.vx = radio.vy = 0;
     } else gone += dt;
     const on = Math.min(gone, radio.car ? DRIVE_MS : GUESS_MS) / 1000;
     radio.x = trail.x + radio.vx * on; radio.y = trail.y + radio.vy * on;
-    if (OFFICERS[heat] > sent) send(OFFICERS[heat], kino, view, seen ? kino : trail, unseen < LOST_MS ? radio : null);
+    if (OFFICERS[heat] > sent) send(OFFICERS[heat], kino, view, his ? kino : trail, unseen < LOST_MS ? radio : null);
     const over = (!near && !after) || chaseMs >= CHASE_MOST;
     if (lookMs > 0) {
       if (inSight && !over) lookMs = 0;
@@ -433,7 +436,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     if (lookMs > 0) return;
     if ((shoutMs -= dt) <= 0) { shoutMs = SHOUT_MS; say = ALTO; }
     const pace = Math.max(TIRED_PACE, POLICE_PACE - (POLICE_PACE - TIRED_PACE) * chaseMs / TIRE_MS);
-    if (seen) letGo(dt, kino, view); // unseen, nobody can say who is behind him
+    letGo(dt, kino, view, seen);
     makeUp(dt, kino, view, seen);
     const fleeing = running(radio);
     if (fleeing) {
@@ -448,7 +451,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       if (!wait) {
         let target = inSight ? kino : trail, way = toHim;
         // Every other one cuts him off, while there is a way there from where he is.
-        if (fleeing && m.cuts && !inCells(m.p, radio, CLOSE)) {
+        // Seen and close, he goes for Kino himself; unseen, he goes where he was taken to be and stands there: not back.
+        if (fleeing && m.cuts && !(seen && inCells(m.p, radio, CLOSE))) {
           toSpot.to(spot.x, spot.y);
           if (toSpot.at(Math.floor(m.p.x / tile), Math.floor(m.p.y / tile)) < FAR) { target = spot; way = toSpot; }
         }
@@ -555,7 +559,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     get crew() { return crew; },
     /** Where one who chases him last saw him. */
     get trail() { return trail; },
-    /** Where they take him to be, { x, y, vx, vy }, one object kept: him while he is seen, else on from there as he was going, for a while. */
+    /** Where they take him to be, { x, y, vx, vy }, one object kept: him while he is seen, else on from there as he was going, for a while. Kept up only during a chase. */
     get guess() { return radio; },
     /** He did `kind` (offences.mjs) at `at` while driving: false if neither an officer nor a police car saw it, and nothing comes of it. */
     traffic(at, kind) {
