@@ -281,6 +281,7 @@ def roofs():
     pieces += [encode(part_slopes(g, *spec, *relief)) for spec, relief in zip(g.PARTS, PART_RELIEF, strict=True)]
     pieces += [encode(wall_slopes(g, module, side, down)) for module, side, _, _, down in g.WALLS]
     pieces += facade_normals(g)
+    pieces += [encode(np.zeros((g.INNER_WALL, g.INNER_WALL, 3))) for _ in g.SIGNS]  # flat
     out = np.zeros((max(len(p) for p in pieces), sum(len(p) for p in pieces), 4), np.uint8)
     out[...] = (128, 128, 0, 255)
     x = 0

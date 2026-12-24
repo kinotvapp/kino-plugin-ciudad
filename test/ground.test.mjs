@@ -155,6 +155,7 @@ test("no light is baked in: on every surface, what faces up-left is no brighter 
   // then the facades: the city's eleven, and the barrio's, two to a column
   for (let i = 0; i < 11; i++, x += 120) roofs.push([x, 0, 120]);
   for (let i = 0; i < 24; i++, x += 120) roofs.push([x, 0, 120, 56], [x, 56, 120, 56]);
+  for (let i = 0; i < 2; i++, x += 120) roofs.push([x, 0, 120]); // the owner's signs
   assert.equal(x, sheet("roofs").width);
   for (const [name, list] of [["ground", blocks], ["roofs", roofs]]) {
     const a = sheet(name), n = sheet(`${name}-normal`);
