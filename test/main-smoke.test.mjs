@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { HABIT, POSE } from "../game/citizens.mjs";
 import { dyeOf } from "../game/clothes.mjs";
-import { boxSolid, isSolidCell } from "../game/collide.mjs";
+import { boxSolid, isSolidCell, withRects } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { KINO_SIZE } from "../game/camera.mjs";
 import { BODY } from "../game/stance.mjs";
@@ -2366,5 +2366,42 @@ test("the patrol wrecks his car: he gets out by himself and they catch him", asy
   assert.ok(!driving.on, "still at the wheel");
   assert.ok(until(() => police.state === "caught", 90 * 60), police.state);
   carhits.crash = bump;
+  store.clear();
+});
+
+test("the cars and bikes in the lots between buildings are real ones: the button beside them, and one driven out to the road", async () => {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  const { standing, taking, driving } = city, objects = JSON.parse(readFileSync(new URL("assets/city.tmj", game))).layers.flatMap((l) => l.objects ?? []);
+  const lots = objects.filter((o) => o.type === "car" || o.type === "moto"), real = [], none = [];
+  // Beside it, on a side where he can stand.
+  const beside = (t) => [1, -1].map((s) => ({ x: t.x + s * (t.vehicle.width / 2 + 7), y: t.y })).find((p) => !boxSolid(grid, { x: p.x - me.w / 2, y: p.y - me.h / 2, w: me.w, h: me.h }));
+  for (const o of lots) {
+    const t = standing.list.find((t) => t.parked && Math.hypot(t.x - o.x, t.y - o.y) < 8), p = t && beside(t);
+    if (!t) continue;
+    real.push(t);
+    assert.equal(t.kind, o.type);
+    // nothing solid is under it but its own box
+    assert.ok(!boxSolid(withRects(grid, [], (q) => q.x === t.x - t.h / 2 && q.y === t.y - t.w / 2 && q.w === t.h), { x: t.x - t.h / 2 + 0.01, y: t.y - t.w / 2 + 0.01, w: t.h - 0.02, h: t.w - 0.02 }), `${o.type} ${o.x},${o.y} on something`);
+    if (!p) continue;
+    put(p.x, p.y); taking.update(16, true, 0);
+    if (!taking.can || Math.hypot(taking.can.x - p.x, taking.can.y - p.y) > 40) none.push(`${o.x},${o.y}`);
+  }
+  assert.ok(real.length >= 60, `${real.length} of ${lots.length}`);
+  assert.deepEqual(none, []);
+  // One of them, with a straight way to a lane ahead or behind.
+  const way = (t) => [-1, 1].find((s) => { for (let d = 0; d < 300; d += 4) { const y = t.y + s * d; if (city.isLane(Math.floor(t.x / 32), Math.floor(y / 32))) return true; if (d >= 60 && boxSolid(grid, { x: t.x - 15.5, y: y - 29, w: 31, h: 58 })) return false; } return false; });
+  const t = real.find((t) => t.kind === "car" && beside(t) && way(t)), s = t && way(t);
+  assert.ok(t, "none with a straight way out");
+  const from = beside(t);
+  put(from.x, from.y); step(2);
+  assert.ok(until(() => taking.can === t, 60));
+  assert.ok(taking.press());
+  assert.ok(until(() => driving.on, 400), "never got in");
+  assert.equal(driving.uid, t.uid);
+  hold(0, s);
+  assert.ok(until(() => city.isLane(Math.floor(driving.x / 32), Math.floor(driving.y / 32)), 400), `stuck at ${driving.x},${driving.y}`);
+  hold(0, 0);
   store.clear();
 });
