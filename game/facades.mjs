@@ -73,6 +73,7 @@ export const facadeWalls = (input) => drain(facadeSteps(input));
 // facadeWalls in steps, for the loading (loading.mjs).
 export function* facadeSteps({ cols, rows, tile, groundId, floorsAt, buildingAt, objects, atlas }) {
   const houses = new Map(), doors = new Set(), shops = new Set(), entries = new Set(), backs = new Set(); // entries: the shops' own doors; backs: the houses' doors on this side
+  const sites = new Map(); // cell -> "super" or "iglesia": a front painted whole, whatever the building
   for (const o of objects) {
     const { type, x, y, w, h, properties: p = {} } = o;
     if (type === "house" && w > 0 && p.color < 8 && !p.style) {
@@ -88,6 +89,7 @@ export function* facadeSteps({ cols, rows, tile, groundId, floorsAt, buildingAt,
       const cell = `${Math.floor(x / tile)},${Math.floor(y / tile) - 1},s`;
       doors.add(cell); entries.add(cell);
     } else if (p.faces && type !== "cine") {
+      if (type === "super" || type === "iglesia") for (let c = x / tile; c < (x + w) / tile; c++) sites.set(`${c},${y / tile}`, type);
       for (let r = y / tile; r < (y + h) / tile; r++) for (let c = x / tile; c < (x + w) / tile; c++) for (const side of p.faces) shops.add(`${c},${r},${side}`);
     }
   }
@@ -115,10 +117,11 @@ export function* facadeSteps({ cols, rows, tile, groundId, floorsAt, buildingAt,
           door: doors.has(`${c},${r},${side}`), shop: shops.has(`${c},${r},${side}`),
           front: family === "house" && (side === (house.properties.front === "n" ? "n" : "s") || side === "s" && !!house.exit),
         }));
-        for (let floor = 0; floor < b.floors; floor++) facadeRun(family, floor, cells, [run[0].c, run[0].r, s]).forEach((name, i) => {
+        for (let floor = 0; floor < b.floors; floor++) facadeRun(family, floor, cells, [run[0].c, run[0].r, s]).forEach((own, i) => {
+          const site = side === "s" && sites.get(`${run[i].c},${run[i].r}`), name = site ? site + (floor ? "Top" : cells[i].entrance ? "Door" : "Window") : own;
           if (!name) return;
           const at = key(run[i].c, run[i].r, side, floor), colour = house?.properties.color;
-          found.set(at, family === "house" ? atlas.facade.house[name][colour] : atlas.facade.city[name]);
+          found.set(at, site ? atlas.facade.site[name] : family === "house" ? atlas.facade.house[name][colour] : atlas.facade.city[name]);
           names.set(at, { name, colour });
         });
         run = [];

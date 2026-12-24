@@ -15,7 +15,8 @@ const map = await loadMap(), kinds = walkKindsOf(map), { cols } = map;
 // The best of three: the suite runs other files beside this one.
 const times = [], [{ objects, at }] = [0, 1, 2].map(() => { const t0 = performance.now(), out = entrancesOf(map, kinds); times.push(performance.now() - t0); return out; }), took = Math.min(...times);
 const cell = (x, y) => Math.floor(y / T) * cols + Math.floor(x / T), tile = (c, r) => map.tileAt("buildings", c, r), ground = (c, r) => map.tileAt("ground", c, r)?.id;
-const entrances = objects.filter((o) => o.type === "entrance"), doors = map.objects.filter((o) => o.type === "door" && o.properties.shop);
+const entrances = objects.filter((o) => o.type === "entrance" && !o.properties.site), // the sites' are tested in sites.test.mjs
+   doors = map.objects.filter((o) => o.type === "door" && o.properties.shop);
 const shops = map.objects.map((s, i) => [s, objects[i]]).filter(([s]) => SHOPS.has(s.type))
   .map(([s, now]) => ({ s, now, door: doors.find(({ properties: p }) => p.shop === s.type && p.x0 <= s.x && p.x0 + p.w >= s.x + s.w && p.y0 <= s.y && p.y0 + p.h >= s.y + s.h) }))
   .filter((q) => q.door);
@@ -90,7 +91,7 @@ test("everybody keeps their home, job and way to work", () => {
   const same = ({ exit, x, y, c, r, door, face, ...h }) => h;
   assert.deepEqual(after.homes.map(same), before.homes.map(same));
   assert.deepEqual(after.homes.filter((h) => h.exit?.kind !== "street").map(({ exit, ...h }) => h), before.homes.filter((_, i) => after.homes[i].exit?.kind !== "street"));
-  assert.deepEqual(after.workplaces().map((w) => w.key), before.workplaces().map((w) => w.key));
+  assert.deepEqual(after.workplaces().map((w) => w.key).filter((k) => !/^(super|iglesia) /.test(k)), before.workplaces().map((w) => w.key)); // the sites are new
   assert.deepEqual([after.officers(), after.crews()], [before.officers(), before.crews()]);
   const way = (places, id) => { const h = places.homeOf(id), w = places.postOf(id); return !w || !h || part[cell(h.x, h.y)] === part[cell(w.x, w.y)]; };
   for (const key of Object.keys(settled.people)) {
@@ -107,7 +108,7 @@ test("everybody keeps their home, job and way to work", () => {
 test("the facades show a door on each of them: the city's own, or the house's shop", () => {
   const atlas = { wall: ["beige", "brick", "offices", "flats"], houseWalls: Array.from({ length: 8 }, (_, i) => `h${i}`),
     facade: { city: Object.fromEntries(["portalBeige", "shopBrick", "office", "portalCream", "shutterBeige", "shutterGrey", "shutterCream", "windowBeige", "windowBrick", "windowCream", "washingCream"].map((k) => [k, k])),
-      house: Object.fromEntries(["wood", "door", "shop", "garage", "balcony", "washing"].map((k) => [k, Array(8).fill(k)])) } };
+      house: Object.fromEntries(["wood", "door", "shop", "garage", "balcony", "washing"].map((k) => [k, Array(8).fill(k)])), site: {} } };
   const house = (c, r) => objects.find((o) => o.type === "house" && !o.properties.style && o.properties.color < 8 && c >= o.x / T && c < (o.x + o.w) / T && r >= o.y / T && r < (o.y + o.h) / T);
   const wallAt = facadeWalls({ cols, rows: map.rows, tile: T, groundId: ground, floorsAt: (c, r) => Math.min(tile(c, r)?.properties.floors ?? 0, 2), objects, atlas,
     buildingAt: (c, r) => { const p = tile(c, r)?.properties, h = p && house(c, r); return p ? { floors: Math.min(p.floors, 2), wall: h ? atlas.houseWalls[h.properties.color] : atlas.wall[p.style] } : null; } });

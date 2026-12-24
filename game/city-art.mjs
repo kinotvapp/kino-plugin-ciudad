@@ -41,6 +41,8 @@ const HOUSE_PHOTOS = HOUSE_FACADES.map((_, m) => Array.from({ length: 8 }, (_, c
   const i = 8 * m + c;
   return { x: AFTER + 120 * CITY_FACADES.length + 120 * (i >> 1), y: (i % 2) * HALF, side: 120, high: HALF, glass: true };
 }));
+// The signs the owner drew (tools/signs), after the facades.
+const SIGN_PHOTOS = [0, 1].map((i) => ({ x: AFTER + 120 * (CITY_FACADES.length + 4 * HOUSE_FACADES.length + i), y: 0, side: 120, high: 120 }));
 const photo = (flat, piece) => (r) => { flat(r); r(piece, 0, 0, N, N); };
 // A facade with no photograph: its wall and a dark opening.
 const opening = (wallColour) => (r) => { r(wallColour, 0, 0, N, N); r("#35485c", 34, 30, 52, N - 30); };
@@ -233,6 +235,44 @@ const SIGNS = {
     r("#d32024", 24, 22, 46, 74); r("#d32024", 18, 94, 58, 10); r(bg, 32, 30, 30, 24);
     r("#d32024", 70, 58, 16, 7); r("#d32024", 82, 62, 7, 28); r("#d32024", 82, 86, 18, 7); r("#d32024", 94, 38, 7, 52); r("#d32024", 82, 28, 14, 14);
   }),
+};
+
+// The supermarket's front and the Pentecostal church's, a floor by a cell as the other facades: the door, the windows beside it and the
+// wall over them, where the sign hangs. The top 30 rows of the ground floor stay plain: the sign comes down to them.
+const RED = "#d3222a", CREAM = "#efe7d4", PLINTH = "#c9bc9c", OAK = "#7a4a28";
+const superWall = (r) => { r(RED, 0, 0, N, N); r("#a8171e", 0, 24, N, 3); r("#a8171e", 0, 111, N, 9); };
+const churchWall = (r) => { r(CREAM, 0, 0, N, N); r("#d8cdb2", 0, 20, N, 5); r(PLINTH, 0, 108, N, 12); };
+const SITE_FRONTS = {
+  superWindow: (r) => { // a large pane onto the white light inside: the ceiling's lamps, low shelves and a poster
+    superWall(r);
+    r("#8d979f", 4, 30, 112, 81); r("#f7fbfc", 8, 34, 104, 73);
+    for (const x of [18, 74]) r("#ffffff", x, 38, 28, 5);
+    r("#dde6ea", 8, 46, 104, 2);
+    for (const y of [86, 104]) { for (let x = 12, i = 0; x < 104; x += 11, i++) r(["#d9c08a", "#a9bfae", "#d3a79c", "#aab6cc"][(i + (y >> 3)) % 4], x, y - 10, 8, 10); r("#aeb9c0", 8, y, 104, 3); }
+    r("#8d979f", 58, 34, 4, 73);
+    r("#ffffff", 18, 52, 28, 22); r(RED, 21, 55, 22, 7); r("#f0c419", 25, 65, 14, 6);
+  },
+  superDoor: (r) => { // two glass leaves
+    superWall(r);
+    r("#8d979f", 26, 28, 68, 92); r("#e8f1f5", 30, 32, 60, 88);
+    for (const x of [30, 62]) { r("#b9d4e2", x + 3, 36, 22, 80); r(RED, x, 72, 28, 8); }
+    r("#6d777f", 58, 32, 4, 88);
+  },
+  superTop: (r) => { r("#e9ebee", 0, 0, N, N); r("#c6cbd0", 0, 58, N, 3); r("#a8171e", 0, 112, N, 8); },
+  iglesiaWindow: (r) => { // a tall arched window, warm
+    churchWall(r);
+    disc(r, "#8a6b45", 60, 52, 22); r("#8a6b45", 38, 52, 44, 52);
+    disc(r, "#f2c46a", 60, 52, 17); r("#f2c46a", 43, 52, 34, 47);
+    r("#8a6b45", 58, 35, 4, 64); for (const y of [56, 76]) r("#8a6b45", 43, y, 34, 3);
+    r("#d8cdb2", 34, 104, 52, 4);
+  },
+  iglesiaDoor: (r) => { // a double door of wood
+    churchWall(r);
+    r("#8a6b45", 29, 29, 62, 91); r(OAK, 34, 34, 52, 86);
+    for (const x of [38, 64]) for (const y of [42, 78]) r("#63391d", x, y, 18, 30);
+    r("#4a2a14", 59, 34, 2, 86); r("#e8c252", 53, 76, 4, 6); r("#e8c252", 63, 76, 4, 6);
+  },
+  iglesiaTop: (r) => { r(CREAM, 0, 0, N, N); r("#d8cdb2", 0, 0, N, 8); r(PLINTH, 0, 112, N, 8); },
 };
 
 // Awning cloth, over a south face: stripes run from the wall outward. A cell holds three pieces, each as
@@ -555,11 +595,15 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null, desk = n
   ground[3] = ground[0]; ground[4] = ground[6] = ground[2];
   const props = {};
   for (const k of Object.keys(PROPS)) props[k] = cell(PROPS, k);
-  n++; // a free cell, as ground 3's: new ones go after the old ones, so none moves
+  const free = [n++]; // a free cell, as ground 3's: new ones go after the old ones, so none moves
   const named = (painters) => Object.fromEntries(Object.keys(painters).map((k) => [k, cell(painters, k)]));
   const signs = named(SIGNS), cloth = named(STRIPES);
-  n += Object.keys(STRIPES).length; // the side awnings' old cells, left free
-  n++; // the pump's old cell, left free
+  for (let k = 0; k <= Object.keys(STRIPES).length; k++) free.push(n++); // the side awnings' old cells and the pump's
+  // The square is full: what came after takes those free cells.
+  const spare = (draw) => { const s = free.shift(); return paint(draw, (s % per) * CELL + GUT, Math.floor(s / per) * CELL + GUT, CELL); };
+  signs.super = spare(photo((r) => r(RED, 0, 0, N, N), SIGN_PHOTOS[0]));
+  signs.iglesia = spare(photo((r) => r(W, 0, 0, N, N), SIGN_PHOTOS[1]));
+  const site = Object.fromEntries(Object.entries(SITE_FRONTS).map(([name, draw]) => [name, spare(draw)]));
   const painted = all(HOUSE_WALLS), houseRoofs = all(HOUSE_ROOFS);
   const door = cell([DOOR], 0);
   const { grass, tile, earth, court, line, soil } = quarters(HOUSE_BITS);
@@ -587,6 +631,7 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null, desk = n
       return paint(photo(opening(HOUSE_COLOURS[c]), piece), x + GUT, y + GUT, CELL, true, CELL / 2);
     })])),
   };
+  facade.site = site;
   facade.inside = quarter(INSIDE, 63, 3);
   /** The uv of the ground with this id in the cell (c, r). */
   const groundAt = (id, c, r) => surfaceAt(PHOTOGRAPHED[id], c, r) ?? ground[id];

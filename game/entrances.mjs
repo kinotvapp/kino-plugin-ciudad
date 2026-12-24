@@ -19,6 +19,9 @@ const LEFT = 29 / 120, MIDDLE = 1 / 2, BRICK = 1;
 const CLOSED = new Set([6, 7]), BARE = new Set(["grass", "earth", "soil"]), OUTWARD = { n: [0, -1], w: [-1, 0], e: [1, 0] };
 const STANDS = [[0, 0], [0, -4], [-5, 0], [5, 0], [-5, -4], [5, -4], [0, -8], [0, -12], [-5, -12], [5, -12]];
 const HALF = 5, TOE = 6, HEEL = 14; // the box of somebody's feet, from where they are: half as wide, and from how far to how far below
+/** The supermarkets and the Pentecostal churches: [type, column, row, width], the cells of the wall that is their front, nobody's and with no
+ *  portal (test/entrances.test.mjs). Fixed: what people know must not move. Restrepo has none yet: no house of its has three free cells. */
+export const SITES = [["super", 202, 70, 4], ["iglesia", 207, 70, 4], ["super", 261, 84, 4], ["super", 217, 177, 5], ["iglesia", 208, 177, 4]];
 
 /** { objects, at }: the map's objects with one "entrance" (shaped like a `door`) per shop that gets one, and the relocated shops'
  *  rects moved to their new front; at: the workplace's key -> { x, y (the pavement before it), door (on the wall), moved }.
@@ -173,7 +176,20 @@ export function entrancesOf(map, kinds) {
     enter(door, c, r + 1, { x0: copy.x, y0: copy.y, w: copy.w, h: copy.h, house: !!q.house }, true);
   }
   exits();
+  sites(); // last: they take no cell a shop or a house's door wanted
   return { objects: objects.map((o) => copies.get(o) ?? o).concat(added), at };
+
+  // A site's door is in the second cell of four, the third of five; its sign hangs over it (`mid`).
+  function sites() {
+    for (const [i, [type, c, r, w]] of SITES.entries()) {
+      const d = c + ((w - 1) >> 1);
+      if (!tile(d, r) || !walk(d, r + 1)) continue; // another map
+      const x = d * T + T / 2, y = (r + 1) * T + T / 2, key = `${type} ${x},${y}`, floors = tile(d, r).properties.floors;
+      added.push({ id: 900000 + i, name: "", type, x: c * T, y: r * T, w: w * T, h: T, properties: { faces: "s", floors, mid: x } },
+        { id: 900100 + i, name: "", type: "entrance", x, y, properties: { shop: type, face: "s", key, x0: c * T, y0: r * T, w: w * T, h: T, site: true } });
+      at.set(key, { x, y, door: { x, y: (r + 1) * T } });
+    }
+  }
 
   // A house that turns its back has another door on this side, `exit` on its copy: { kind, x (its middle), c, r (the cell before
   // it) }. "street": pavement or grass one can walk to from the old door, and the home is entered from there (places.mjs).
