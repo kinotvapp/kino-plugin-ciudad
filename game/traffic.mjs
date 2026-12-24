@@ -1398,7 +1398,10 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   }
   /** It drives on: at once if it had not come to stand, else in START_MS and when nobody is on their way round it. If one was
    * halted on its way round it (car.go >= 0), free that one first: this one waits for it. */
-  function resume(car) { if (car.halted) { if (car.wake < 0) { car.wake = START_MS; car.cruise = car.pace; } } else stand(car); }
+  function resume(car, now = false) {
+    if (now && car.halted) { stand(car); renew(); } // at once: a patrol car that goes after somebody
+    else if (car.halted) { if (car.wake < 0) { car.wake = START_MS; car.cruise = car.pace; } } else stand(car);
+  }
   // One of those that stand comes or goes: what it is to the others near it is worked out anew.
   function change(t, list) {
     for (const o of kept) if (nearby(o, t)) o.first = o.then = null;
@@ -1456,10 +1459,9 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     car.loose = true; loose.push(car);
     return true;
   }
-  /** Back onto the lane under it, heading as it does, if it is on one and nothing is in the way there. near: any lane within a cell and a half, whatever way it looks. */
-  function attach(car, near = false) {
-    if (!car.loose) return false;
-    const i = cars.indexOf(car), c0 = Math.floor(car.x / tile), r0 = Math.floor(car.y / tile), reach = near ? 1 : 0;
+  // The node of the lane under a loose car, or -1. near: any lane within a cell and a half, whatever way it looks.
+  function laneUnder(car, near) {
+    const c0 = Math.floor(car.x / tile), r0 = Math.floor(car.y / tile), reach = near ? 1 : 0;
     let n = -1, best = near ? 1.5 * tile : 8;
     for (let r = r0 - reach; r <= r0 + reach; r++) for (let c = c0 - reach; c <= c0 + reach; c++) for (let d = 0; d < 4; d++) {
       const m = lanes.at(c, r, d), [dx, dy] = DIR[d];
@@ -1468,6 +1470,20 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       if (away >= best || inJ[cellOf(m)] || straightNext(m) < 0 || block[cellOf(m)]) continue;
       best = away; n = m;
     }
+    return n;
+  }
+  /** Where the lane nearest to a loose car runs beside it, into out ({ x, y, hx, hy }); false: none within a cell and a half. */
+  function lane(car, out) {
+    const n = laneUnder(car, true);
+    if (n < 0) return false;
+    const [dx, dy] = DIR[nodes[n].dir];
+    out.x = dx ? car.x : cx(n); out.y = dx ? cy(n) : car.y; out.hx = dx; out.hy = dy;
+    return true;
+  }
+  /** Back onto the lane under it, heading as it does, if it is on one and nothing is in the way there. */
+  function attach(car) {
+    if (!car.loose) return false;
+    const i = cars.indexOf(car), n = laneUnder(car, false);
     if (n < 0) return false;
     const to = straightNext(n), [dx, dy] = DIR[nodes[n].dir], along = Math.max(0, Math.min(tile - 1, (car.x - cx(n)) * dx + (car.y - cy(n)) * dy)), x = cx(n) + dx * along, y = cy(n) + dy * along;
     if (noSpawn[cellOf(n)] || noSpawn[cellOf(to)] || owner[cellOf(n)] !== 0 || owner[cellOf(to)] !== 0) return false;
@@ -1499,5 +1515,5 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   /** Kino's box { x, y, w, h } (read each update, kept by reference), or null while he is off. */
   const setObstacle = (box) => { ob = box; };
 
-  return { cars, update, put, stats, setObstacle, setParked, halt, resume, remove, take, giveBack, passable, waitsFor, enter, reroute, open, detach, attach };
+  return { cars, update, put, stats, setObstacle, setParked, halt, resume, remove, take, giveBack, passable, waitsFor, enter, reroute, open, detach, attach, lane };
 }

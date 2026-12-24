@@ -1021,3 +1021,53 @@ test("out of sight while a film ran: nobody is after him, and the stars are thos
     assert.deepEqual([w.police.state, w.police.heat, w.mine().length], ["calm", left, 0], `${minutes} min`);
   }
 });
+
+test("a wanted man is recognised by an officer or a police car that sees him for 0.6 s: not at one star, nor hidden", () => {
+  for (const [heat, hidden, state] of [[1, false, "calm"], [2, false, "chase"], [5, false, "chase"], [5, true, "calm"]]) {
+    const w = seen();
+    w.police.restore(heat);
+    w.kino.hidden = hidden;
+    w.run(400);
+    assert.equal(w.police.state, "calm", "at once");
+    w.run(600);
+    assert.equal(w.police.state, state, `${heat} ${hidden}`);
+  }
+  const w = world({ posts: [] });
+  w.police.restore(4);
+  w.run(2000);
+  assert.equal(w.police.state, "calm", "nobody sees him");
+  w.patrol = true;
+  w.env.kino.spotted = true;
+  w.run(800);
+  assert.deepEqual([w.police.state, w.police.heat], ["chase", 4]);
+});
+
+test("after they lose him he is let be for 8 s, and until he has been out of sight", () => {
+  const w = world({ posts: [] });
+  w.patrol = true;
+  w.police.restore(3);
+  w.run(800);
+  assert.equal(w.police.state, "chase");
+  w.run(20000, () => w.police.state === "calm"); // nothing keeps it on: the car says it does not see him to the chase
+  assert.equal(w.police.state, "calm");
+  w.run(30000);
+  assert.equal(w.police.state, "calm", "never out of sight");
+  w.patrol = false;
+  w.run(200);
+  w.patrol = true;
+  w.run(2000);
+  assert.equal(w.police.state, "chase");
+
+  const soon = world({ posts: [] });
+  soon.patrol = true;
+  soon.police.restore(3);
+  soon.run(800);
+  soon.run(20000, () => soon.police.state === "calm");
+  soon.patrol = false;
+  soon.run(200);
+  soon.patrol = true;
+  soon.run(7000);
+  assert.equal(soon.police.state, "calm", "within the truce");
+  soon.run(2000);
+  assert.equal(soon.police.state, "chase");
+});

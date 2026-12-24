@@ -337,9 +337,16 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
     if (run) off(run);
     return traffic.detach(car);
   }
-  /** Back onto the lane it is on (traffic.attach, near as there), and on its way to the point as after call(); false: not yet. */
-  function attach(car, x, y, { speed = SPEED, near = false } = {}) {
-    if (!traffic.attach(car, near)) return false;
+  /** No way is kept for it any more; it stays where it is, in its lane, as one car more. */
+  function drop(car) {
+    const run = find(car);
+    if (run) off(run);
+  }
+  /** One that is in a lane, or loose and back onto the lane it is on (traffic.attach): on its way to the point as after call();
+   *  false: not yet. */
+  function attach(car, x, y, { speed = SPEED } = {}) {
+    if (car.loose ? !traffic.attach(car) : !car.placed) return false;
+    drop(car);
     speed = Math.min(speed, Math.sqrt(2 * BRAKE * (2.25 * tile - long(car) / 2)));
     const run = { car, x, y, speed, lane: laneBy(x, y), move: new Int8Array(nodes.length), goal: new Int32Array(nodes.length).fill(-1), state: "coming", stop: null, at: -1, J: null, ms: 0, still: 0, since: AGAIN_MS, due: true, lost: false, told: false, again: false, out: false, quiet: false, steer: null, clear: null };
     run.move.fill(-1);
@@ -349,7 +356,7 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
     return true;
   }
   return {
-    call, aim, leave, detach, attach,
+    call, aim, leave, detach, attach, drop,
     cancel(car) { const run = find(car); if (!run) return; leave(car); run.quiet = true; letGo(run); },
     state(car) { const run = find(car); return !run ? "off" : run.state === "there" && Math.hypot(car.x - run.x, car.y - run.y) > FAR ? "near" : run.state; },
     stop(car) { return find(car)?.stop ?? null; },

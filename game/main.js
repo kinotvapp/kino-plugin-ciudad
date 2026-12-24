@@ -589,6 +589,15 @@ const play = (() => {
     city.pill = createStreetPill({ places });
     city.address = createAddressPanel({ map, places });
     city.cast = createStoryCast({ citizens, summon: presence.summon, story });
+    // Preview only: ?patrol brings a police car of the traffic down the lane by him.
+    if (PREVIEW.has("patrol")) city.beside = () => {
+      const off = (i) => Math.hypot((lanes.nodes[i].c + 0.5) * TILE - me.x, (lanes.nodes[i].r + 0.5) * TILE - me.y);
+      let n = lanes.nodes.reduce((a, q, i) => (q.next.length === 1 && q.prev.length === 1 && (a < 0 || off(i) < off(a)) ? i : a), -1);
+      for (let k = 0; k < 4 && lanes.nodes[n].prev.length === 1; k++) n = lanes.nodes[n].prev[0];
+      const i = Math.max(0, traffic.cars.findIndex((c) => !c.reserved && c.vehicle.id === "police")), at = lanes.nodes[n], [to] = at.next;
+      traffic.cars[i].vehicle = VEHICLES.find((v) => v.id === "police");
+      traffic.put(i, (at.c + 0.5) * TILE, (at.r + 0.5) * TILE, n, to, lanes.nodes[to].next[0]);
+    };
     // Preview only: ?drive=taxi puts him at the wheel of one, in the nearest lane.
     const mount = VEHICLES.find((v) => v.id === PREVIEW.get("drive"));
     if (mount) {
@@ -795,6 +804,7 @@ const play = (() => {
       city.pill.update(dt, kinoState.x, kinoState.y, quiet && !city.address.on); // it would say the same
       if (refill) { refill = false; city.presence.fill(area, seen); city.citizens.fill(area); } // after update, which first drops everybody left outside
       if (wanted) { city.police.alarm(wanted, kinoState); wanted = 0; } // preview only: ?police=2
+      if (city.beside) { city.beside(); city.beside = null; }
       if (fined) { if (KINDS.includes(fined)) { city.police.pullOver(fined); city.policeHud.notice(fined); } fined = null; }
       const { pigeons, pets } = city;
       pets.update(dt, { kino: ride.away || inside ? NOBODY : kinoState, citizens: city.citizens, view: seen, area, pigeons, car: driving.on ? driving : null });
@@ -1088,7 +1098,7 @@ const play = (() => {
   }
   // His car against another one, or against something solid (car: null).
   function crash(car, blow, x, y) {
-    const theirs = car?.vehicle === PATROL, ran = theirs && car.speed > 30; // it drove into him: nothing of his doing
+    const theirs = !!car && city.patrol.after(car), ran = theirs && car.speed > 30; // it drove into him: nothing of his doing
     const { carhits, driving } = city;
     if (blow >= CRASH) city.company.event("crash", x, y);
     if (car) {

@@ -22,6 +22,9 @@ const WIDE = 49, HALF = 24, ROAD_COST = 3, FAR = 65535; // the way is looked for
 // Told to pull over: so long to stand, so far from where he stood before it is running, so long for one of them to get there.
 export const PULL = { ms: 6000, far: 3, most: 30000 };
 export const FINE = 15000; // he sets out with 20.000
+// A wanted man is recognised: with these stars and more, seen for so long; not for so long after they lost him, nor before he has been out of sight.
+export const KNOWN = { heat: 2, ms: 600, truce: 8000 };
+const ARRIVE_MS = 1500; // that long after he is recognised the chase waits for whoever saw him to be after him
 const GRACE_MS = 2000, RAN_MS = 5000, ASK_MS = 1000; // more wrongs not counted at first; not had while he drives off; between two askings for officers
 const PULL_OVER = Object.freeze({ es: "¡Oríllese!", en: "Pull over!" });
 const STEPS = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
@@ -39,6 +42,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   let area = null, comeMs = 0, unseen = 0, lookMs = 0, chaseMs = 0, shoutMs = 0, sent = 0, scene = { x: 0, y: 0 };
   let job = null; // the angry one being taken away
   let pullMs = 0, askMs = 0, graceMs = 0, wrong = "", stood = null; // told to pull over: for so long, for what, and where he stood
+  let seenMs = 0, truceMs = 0, unmet = false, knownAt = -Infinity; // being recognised: seen for so long; unmet: not out of sight yet since they lost him
   const trail = { x: 0, y: 0 }; // where one of them last saw him: they do not know more than that
   const crew = []; // those after Kino: { id, p, near }
   const met = new Map(); // id -> { first: "kino" | "them", until }: who started it, for a minute after the last of it
@@ -186,6 +190,24 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     state = "calm"; offer = null; say = null; sent = 0; stood = null;
   }
 
+  // They have lost him: the chase is over, and nobody knows him again on the spot.
+  function lose() { end(); truceMs = KNOWN.truce; unmet = true; seenMs = 0; }
+
+  // Calm, but wanted: an officer or a police car that sees him for a moment comes after him.
+  function recognise(dt, kino) {
+    if (truceMs > 0) truceMs -= dt;
+    if (heat < KNOWN.heat) { seenMs = 0; return; }
+    let seen = false;
+    if (!kino.hidden) {
+      const list = officers();
+      for (let i = 0; i < list.length && !seen; i++) seen = watches(list[i], kino);
+      seen ||= patrolSees(kino);
+    }
+    if (!seen) unmet = false;
+    if (!seen || unmet || truceMs > 0) { seenMs = 0; return; }
+    if ((seenMs += dt) >= KNOWN.ms) { seenMs = 0; knownAt = now; chase(); }
+  }
+
   function chase() {
     state = "chase"; unseen = lookMs = chaseMs = shoutMs = graceMs = 0;
   }
@@ -285,8 +307,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     for (let i = crew.length - 1; i >= 0; i--) if (!ours(crew[i])) crew.splice(i, 1);
     if (OFFICERS[heat] > sent) send(OFFICERS[heat], kino, view);
     // driven out of their streets, with a patrol car about, or gone into a building, he is still looked for
-    const after = kino.car || kino.patrolled || kino.indoors;
-    if (!crew.length && !(after && unseen < LOST_MS)) return end();
+    const after = kino.car || kino.patrolled || kino.indoors || kino.spotted || now - knownAt < ARRIVE_MS;
+    if (!crew.length && !(after && unseen < LOST_MS)) return lose();
     let inSight = !!kino.spotted, near = inSight;
     for (const m of crew) {
       if (inCells(m.p, kino, LOST_CELLS)) near = true;
@@ -298,7 +320,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     const over = (!near && !after) || chaseMs >= CHASE_MOST;
     if (lookMs > 0) {
       if (inSight && !over) lookMs = 0;
-      else if ((lookMs -= dt) <= 0) return end();
+      else if ((lookMs -= dt) <= 0) return lose();
     } else if (over || unseen >= LOST_MS) lookMs = LOOK_MS;
     if (lookMs > 0) return;
     if ((shoutMs -= dt) <= 0) { shoutMs = SHOUT_MS; say = ALTO; }
@@ -395,7 +417,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     /** He has been out of everybody's sight while the clock jumped by `ms` (a film): nobody is after him any more, and the stars are those that
      *  so long leaves. */
     slip(ms) {
-      end(); dropJob();
+      lose(); dropJob();
       for (heatMs += ms; heat > 0 && heatMs >= HOUR_MS; heatMs -= HOUR_MS) heat--;
     },
     /** "calm", "coming", "pull" (told to pull over), "chase" or "caught"; while caught the caller keeps Kino still. */
@@ -481,12 +503,15 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       area = streets; now += dt; clockMs = clock.ms; say = null;
       if (kept.size) for (const [id, until] of kept) if (clockMs >= until) { kept.delete(id); citizens.absent(id, false); }
       if (state === "calm" && heat > 0 && (heatMs += dt) >= HOUR_MS) { heat--; heatMs = 0; }
-      if (!kino.alive) { if (state !== "calm") end(); dropJob(); return; }
+      if (!kino.alive) { if (state !== "calm") lose(); dropJob(); return; }
       if (state === "coming") coming(dt, kino, view);
       if (state === "chase") { dropJob(); chasing(dt, kino, view, cars); }
       else if (state === "pull") { dropJob(); pulling(dt, kino, view, cars); }
       else if (state === "caught") holding();
-      else if (job) taking(dt, view, cars);
+      else {
+        if (job) taking(dt, view, cars);
+        if (state === "calm") recognise(dt, kino);
+      }
     },
   };
 }

@@ -65,7 +65,8 @@ test("cars: a cone ahead and red behind; the police blinks blue and red; parked 
   assert.ok(head.x - head.h / 2 < 24, "starts on the bonnet");
   assert.ok(tail.x === -24 && tail.r > 5 * tail.g);
   assert.equal(frame(night, 21, { cars: [carAt(0, 0, { placed: false })] }).lights.length, 0);
-  const police = [carAt(0, 0, { vehicle: VEHICLES.find((v) => v.id === "police") })];
+  // one that only goes round does not flash: its roof does only while it is after somebody
+  const police = [carAt(0, 0, { vehicle: VEHICLES.find((v) => v.id === "police"), siren: true })];
   const beacon = (clock) => frame(night, 21, { cars: police, clock }).lights[0];
   assert.ok(beacon(0).b > beacon(0).r && beacon(300).r > beacon(300).b);
 });
