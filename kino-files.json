@@ -137,8 +137,8 @@
     },
     {
       "path": "game/drivers.mjs",
-      "bytes": 3039,
-      "sha256": "a06864a4b77cd175458ed5ffbe92dd95d0d99279eee6b9e3073984f2c0e0c52d"
+      "bytes": 3113,
+      "sha256": "e38db8ff573ec885211caffee6d38d7835f69454de84b4ae7c5732e19eb87135"
     },
     {
       "path": "game/driving.mjs",
@@ -332,8 +332,8 @@
     },
     {
       "path": "game/lights.mjs",
-      "bytes": 11059,
-      "sha256": "1f98e5bcbdb0c1828d138c0e52a2a5f11cff7065b2cb958c2bd116799185274c"
+      "bytes": 11050,
+      "sha256": "433b25a3d982c731d7e1787f70828dbdfefac876bdee556aebb858da0de469aa"
     },
     {
       "path": "game/looks.mjs",
@@ -342,8 +342,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 94851,
-      "sha256": "9fbd7e696730aed2b555a38ba27a462c987f36153cf41f020bd9d5e7ef653470"
+      "bytes": 94947,
+      "sha256": "6c463a50275a5586e2e1866ef6e58fe0e8143ec05a30d09a5aa8287ddc179152"
     },
     {
       "path": "game/memory.mjs",
@@ -612,13 +612,13 @@
     },
     {
       "path": "game/sprites/sheet-shine.webp",
-      "bytes": 99494,
-      "sha256": "16b8a2f59ed58c025922836fe123a25a28a5d887f7c41a3f8b17bd00364171de"
+      "bytes": 109158,
+      "sha256": "29687fa80eaa973bb2f68c6c942bba6876ecc075d8474d66d52063067fbfff1d"
     },
     {
       "path": "game/sprites/sheet.webp",
-      "bytes": 434014,
-      "sha256": "eb21c80eca1ac0c00e56fcc660d3ead4989f20a37aff1cae7d4c872f5fa11ae2"
+      "bytes": 461098,
+      "sha256": "5985f2810bd5a675bf155a28143ed256d9c2c189049699ac31cbdeb8ee62639e"
     },
     {
       "path": "game/sprites/wheel.png",
@@ -712,8 +712,8 @@
     },
     {
       "path": "game/vehicles.mjs",
-      "bytes": 6468,
-      "sha256": "635e9d80bff5569d3835db57205b30a5eca9da1a9252ea10087484f077ac1d4d"
+      "bytes": 7041,
+      "sha256": "e1501a7fdee72d3f91a698b5d9eafc42baf49ff653206f358993079c03bd3643"
     },
     {
       "path": "game/voice.mjs",

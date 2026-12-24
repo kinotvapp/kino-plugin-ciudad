@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { VEHICLES, LIGHTS, SHEET, PIGEON, BALL, MOODS, EFFECTS, BUSES } from "../game/vehicles.mjs";
+import { VEHICLES, LIGHTS, SHEET, PIGEON, BALL, MOODS, EFFECTS, BUSES, AMBULANCE } from "../game/vehicles.mjs";
 
 test("nine vehicles, unique ids, articulated bus not cut", () => {
   assert.equal(VEHICLES.length, 9);
@@ -253,6 +253,9 @@ const STATES = ["open", "dented", "dentedOpen", "empty", "fallen", "kino"];
 const px = (r) => ({ x0: Math.round(r.u0 * 1024), y0: Math.round(r.v0 * 1024), x1: Math.round(r.u1 * 1024), y1: Math.round(r.v1 * 1024) });
 const PIECES = [
   ...VEHICLES.flatMap((v) => STATES.filter((s) => v[s]).map((s) => ({ name: `${v.id} ${s}`, state: s, of: v, ...v[s], ...px(v[s]) }))),
+  { name: "ambulance", of: AMBULANCE, ...px(AMBULANCE) },
+  { name: "ambulance lit", of: AMBULANCE, ...px(AMBULANCE.lit) },
+  ...STATES.filter((s) => AMBULANCE[s]).map((s) => ({ name: `ambulance ${s}`, state: s, of: AMBULANCE, ...AMBULANCE[s], ...px(AMBULANCE[s]) })),
   ...Object.entries({ ...EFFECTS, ...BUSES }).map(([name, r]) => ({ name, ...r, ...px(r) })),
 ];
 const CARS = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black", "police"];
@@ -300,7 +303,7 @@ test("new pictures: in the lower half, 4 px free around each, tight to the art, 
 test("new pictures: world sizes in the drawing's proportions", () => {
   for (const p of PIECES) {
     const length = p.h ?? p.length ?? p.of.length, width = p.w ?? p.width;
-    if (p.of?.id === "delivery-truck") continue; // squeezed like the everyday one; the next test holds it to that
+    if (["delivery-truck", "ambulance"].includes(p.of?.id)) continue; // squeezed like the everyday one; the next test holds it to that
     assert.ok(Math.abs(width / length / ((p.x1 - p.x0) / (p.y1 - p.y0)) - 1) < 0.03, `${p.name}: ${width} x ${length}`);
   }
   for (const b of Object.values(BUSES)) assert.equal(b.width, 28);
@@ -308,6 +311,26 @@ test("new pictures: world sizes in the drawing's proportions", () => {
   assert.ok(!VEHICLES.some((v) => v.id in BUSES), "traffic would spawn them");
   const moto = VEHICLES.find((v) => v.id === "motorbike"), { length, width } = moto.fallen;
   assert.ok(Math.hypot(length, width) > moto.length && Math.max(length, width) < moto.length, "the lying bike is as long as the standing one");
+});
+
+test("the ambulance: the delivery truck's size, apart from the traffic, two light drawings that differ only in the bar", () => {
+  const truck = VEHICLES.find((v) => v.id === "delivery-truck");
+  assert.deepEqual([AMBULANCE.id, AMBULANCE.kind, AMBULANCE.length, AMBULANCE.width, AMBULANCE.beacon], ["ambulance", "heavy", truck.length, truck.width, true]);
+  assert.ok(!VEHICLES.some((v) => v.id === "ambulance"), "traffic would spawn it");
+  assert.deepEqual(VEHICLES.filter((v) => v.beacon).map((v) => v.id), ["police"]);
+  assert.deepEqual(STATES.filter((s) => AMBULANCE[s]), ["open", "dented"]);
+  const img = decode("sheet.png"), a = px(AMBULANCE), b = px(AMBULANCE.lit), t = px(truck);
+  const w = a.x1 - a.x0, h = a.y1 - a.y0;
+  assert.deepEqual([w, h], [t.x1 - t.x0, t.y1 - t.y0]);
+  assert.deepEqual([b.x1 - b.x0, b.y1 - b.y0], [w, h]);
+  let changed = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    assert.equal(img.at(a.x0 + x, a.y0 + y), img.at(b.x0 + x, b.y0 + y), "another outline");
+    if (img.at(a.x0 + x, a.y0 + y) < 128 || String([...img.rgb(a.x0 + x, a.y0 + y)]) === String([...img.rgb(b.x0 + x, b.y0 + y)])) continue;
+    changed++;
+    assert.ok(y > 0.29 * h && y < 0.41 * h, `differs at ${x}, ${y}, outside the light bar`);
+  }
+  assert.ok(changed > 50, `${changed} pixels of light`);
 });
 
 test("open and dented vehicles: the body stays where it is, and only the door sticks out, on the left", () => {

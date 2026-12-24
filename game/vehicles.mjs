@@ -55,12 +55,19 @@ export const VEHICLES = [
     open: { u0: 0.659180, v0: 0.618164, u1: 0.733398, v1: 0.742188, width: 38.00, dx: -4.00 },
     dented: { u0: 0.737305, v0: 0.618164, u1: 0.795898, v1: 0.742188, width: 30.00, dx: 0 },
   },
-  { id: "police", kind: "car", u0: 0.814453, v0: 0.039062, u1: 0.873047, v1: 0.148438, length: 48.00, width: 25.62, weight: 1,
+  { id: "police", kind: "car", u0: 0.814453, v0: 0.039062, u1: 0.873047, v1: 0.148438, length: 48.00, width: 25.62, weight: 1, beacon: true,
     open: { u0: 0.220703, v0: 0.618164, u1: 0.297852, v1: 0.727539, width: 33.73, dx: -4.06 },
     dented: { u0: 0.301758, v0: 0.618164, u1: 0.360352, v1: 0.727539, width: 25.62, dx: 0 },
     dentedOpen: { u0: 0.364258, v0: 0.618164, u1: 0.441406, v1: 0.727539, width: 33.73, dx: -4.06 },
   },
 ];
+// The delivery truck as an ambulance; not in VEHICLES, or the traffic would spawn it. lit: the other half of its light bar on.
+export const AMBULANCE = {
+  id: "ambulance", kind: "heavy", u0: 0.281250, v0: 0.746094, u1: 0.339844, v1: 0.870117, length: 74.67, width: 30.00, weight: 1, beacon: true,
+    lit: { u0: 0.343750, v0: 0.746094, u1: 0.402344, v1: 0.870117 },
+    open: { u0: 0.406250, v0: 0.746094, u1: 0.480469, v1: 0.870117, width: 38.00, dx: -4.00 },
+    dented: { u0: 0.484375, v0: 0.746094, u1: 0.542969, v1: 0.870117, width: 30.00, dx: 0 },
+};
 // w, h: world size.
 export const EFFECTS = {
   smoke: { u0: 0.844727, v0: 0.618164, u1: 0.883789, v1: 0.652344, w: 10.00, h: 8.75 },
