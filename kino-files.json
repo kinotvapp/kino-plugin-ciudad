@@ -297,8 +297,8 @@
     },
     {
       "path": "game/kit/td-glsl.mjs",
-      "bytes": 24146,
-      "sha256": "2225bc45236a677e02d6dee6f0e3fa0c6f3e567a3695fe07c1018b802a1de6d8"
+      "bytes": 24283,
+      "sha256": "482cd0927042adb54145000c054359368fe786237bf98131bb8d1022272759fc"
     },
     {
       "path": "game/kit/td-math.mjs",
@@ -307,8 +307,8 @@
     },
     {
       "path": "game/kit/td-mesh.mjs",
-      "bytes": 27966,
-      "sha256": "c4272d1390bcbd8ebf597a91dc074202cb7e8abed2e113265830e6963986445c"
+      "bytes": 28539,
+      "sha256": "40b85be3cc0f4bf774b9f00edba8fd2cef6f6030d12a1bd38bd5086bd9505c87"
     },
     {
       "path": "game/kit/td-shadow.mjs",
