@@ -14,42 +14,40 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from cut_kino import RUN  # the run sheets share Kino's poses: his order of steps, a view each, -n drawing n mirrored
+
 SRC = Path(__file__).resolve().parent / "citizens" / "alto"
 VIEWS = ("s", "se", "e", "ne", "n")
 KINDS = {"walk": 8, "run": 8, "poses": 6}  # columns of a sheet, five rows each
 CELL, FEET = 112, 105
 SS = 4  # the pieces are cut this many times their size
 MARGIN = 24  # px round the cell a piece may reach into
-# A bust of a heads sheet shows a square of this much of a walking cell, its top that much of a cell above the head's top,
-# centred on the head, as step REFERENCE of each view of the first walk sheet has it.
-HEAD_WINDOW, HEAD_ABOVE, REFERENCE = 0.42, 0.09, 2
+# A bust of a heads sheet shows this much of a walking figure, in px of a walking sheet times "across" (across, down), its top
+# HEAD_ABOVE above the head's top, centred on the head, as step REFERENCE of each view of the first walk sheet has it.
+HEAD_WINDOW, HEAD_ABOVE, REFERENCE = (82, 90), 19.3, 2
 SPILL = 0.15  # of a cell: how far a figure may reach past its own
 CHIN = 0.58  # of a bust's height: under it only hair stays
 NECK = 0.13  # of a figure's height: under the head's top by this the torso keeps the face and neck the head is laid over
 # Poses of a set: d * 8 + step walking; 40 + d standing; 45 + d * 4 + k guard, punch, kick, hurt; 65 + d down;
 # 70 + d * 8 + step running.
 POSES = 110
-# The drawings of a run sheet (from 1) that make a running cycle, a view each, -n the drawing n mirrored: the near arm
-# swings forward and back, and the same leg leads as at the same step of walking. Kino's order: the sheets share his poses.
-RUN = ((1, 2, 3, 8, 5, 6, -3, 4), (1, 2, 3, 5, 6, 4, 7, 8), (8, 1, 2, 7, 3, 5, 6, 2), (8, 1, 2, 7, 3, 5, 6, 2),
-       (-5, -1, -6, -8, 5, 1, 6, 8))
-# The px of a walking sheet's drawings across and down (times "across") that each kind of sheet takes, as Kino's (cut_kino.py):
-# his walking bodies are drawn out, under the camera of the poses, and the poses' cells are larger, so theirs take fewer
-# across (their heads as wide as walking) and, down, what makes each view stand "height" tall.
-FIT = {"walk": (1.0, 1.1), "run": (1.0, 1.1), "poses": 0.8}
+# The px of the cell a px of a sheet takes, times "across": the poses' cells are larger and their bodies squatter, so theirs
+# take fewer across (their heads as wide as walking) and, down, what makes each view stand "height" tall. The walking and
+# running drawings keep their shape ("fit", a body each).
+POSES_ACROSS = 0.8
 # A body: its sets of clothes (the first is the base: it places every pose) and heads; how tall a man or woman of it stands
-# (px of the cell, hair apart) and "across", the px of the cell a px of a walking sheet takes: broad as Kino; "walk" the
-# sheet's cells that make the walking cycle, a view each (the drawings are not quite regular: the right leg leads the first
-# four steps); "dress" the set of legs drawn again in the top's colour; and what a look of the register wears, the sets to
-# share out: legs by outfit, torso by outfit (else all), head by its record's.
+# (px of the cell, hair apart) and "across", the px of the cell the sheets' scales are times: broad as Kino; "fit", that of
+# the walking and running sheets, as tall walking as standing and their heads as wide (the woman's running ones are drawn a
+# little larger); "walk" the sheet's cells that make the walking cycle, a view each; "dress" the set of legs drawn again in
+# the top's colour; and what a look of the register wears, the sets to share out: legs by outfit, torso by outfit (else all), head by its record's.
 BODIES = {
     "man": {"sex": "m", "sets": ("man-tee", "man-jacket-shorts"), "heads": "man-heads", "head_count": 8, "height": 97, "across": 0.585,
-            "walk": (tuple(range(8)),) * 4 + ((0, 1, 2, 6, 3, 4, 5, 7),),
+            "fit": {"walk": 1.13, "run": 1.13}, "walk": (tuple(range(8)),) * 5,
             "dress": None, "caps": (5, 7), "grey": 4,
             "legs": {"pants": (0,), "shorts": (1,)}, "torso": {},
             "head": {"short": (0, 2, 3, 6), "curly": (1,), "cap": (5, 7)}},
     "woman": {"sex": "f", "sets": ("woman-tee", "woman-blouse-skirt"), "heads": "woman-heads", "head_count": 8, "height": 92, "across": 0.555,
-              "walk": ((1, 2, 3, 5, 0, 4, 6, 7),) + (tuple(range(8)),) * 3 + ((0, 1, 2, 1, 3, 4, 6, 7),),
+              "fit": {"walk": 1.12, "run": 1.08}, "walk": (tuple(range(8)),) * 5,
               "dress": 1, "caps": (5,), "grey": 4,
               "legs": {"pants": (0,), "skirt": (1,), "dress": (2,)}, "torso": {"dress": (1,)},
               "head": {"long": (0, 2, 3, 6, 7), "curly": (1,), "cap": (5,)}},
@@ -173,7 +171,7 @@ class Cut:
     def __init__(self, body, classes, bleed):
         self.body, self.classes, self.bleed = body, classes, bleed
         self.canvas = (CELL + 2 * MARGIN) * SS
-        self.arts, self.cut_up = {}, {}
+        self.arts, self.cut_up, self.usuals = {}, {}, {}
         self.size = self.work_size()
         self.place()
 
@@ -195,8 +193,8 @@ class Cut:
             box = self.box(name, 6, 0, d)
             a = np.asarray(self.art(name).crop(tuple(map(round, box))))
             ys = np.where((a[..., 3] >= 128).any(axis=1))[0]
-            fit = {kind: (across * FIT[kind][0], across * FIT[kind][1]) for kind in ("walk", "run")}
-            fit["poses"] = across * FIT["poses"], SS * self.body["height"] / float(ys[-1] + 1 - ys[0])
+            fit = {kind: (across * self.body["fit"][kind],) * 2 for kind in ("walk", "run")}
+            fit["poses"] = across * POSES_ACROSS, SS * self.body["height"] / float(ys[-1] + 1 - ys[0])
             out.append(fit)
         return out
 
@@ -238,7 +236,32 @@ class Cut:
         w, h = bx1 - bx0, by1 - by0  # of the first set's cell, so that every set's is the same size to the px
         size = (round(w * (1 + 2 * SPILL) * kx), round(h * (1 + 2 * SPILL) * ky))
         out = self.cell(Image.fromarray(part), (x0 - max(ox, 0), y0 - max(oy, 0), x1 - max(ox, 0), y1 - max(oy, 0)), size)
+        if kind != "poses":
+            out = self.evened(out, name, kind)
         return out[:, ::-1].copy() if mirror else out
+
+    def usual(self, name, kind):
+        """[the value of its shirt, that of its trousers, the colour of its skin]: the middle of each over a sheet."""
+        if (name, kind) not in self.usuals:
+            a = np.asarray(self.art(sheet_file(name, kind))).astype(np.float32)
+            a = a[a[..., 3] >= 250]
+            top, bottom, _, skin, v = self.classes(a[None, :, :3], a[None, :, 3])
+            self.usuals[name, kind] = [float(np.median(v[top > 0.95])), float(np.median(v[bottom > 0.95])),
+                                       np.median(a[skin[0] > 0.95][:, :3], axis=0)]
+        return self.usuals[name, kind]
+
+    def evened(self, a, name, kind):
+        """A cell of a walking or running sheet in the light of its set's poses, each part of the figure times one number: the
+        sheets came lighter and darker, and a neighbour changed as he stopped."""
+        want, have = self.usual(name, "poses"), self.usual(name, kind)
+        c = a[..., :3].astype(np.float32)
+        top, bottom, _, skin, _ = self.classes(c, a[..., 3].astype(np.float32))
+        gain = 1 + sum(m[..., None] * (np.clip(np.atleast_1d(w / h), 0.5, 2.5) - 1) for m, w, h in zip((top, bottom, skin), want, have))
+        out = a.copy()
+        lit = c * gain
+        lit *= np.minimum(1, 255 / np.maximum(lit.max(axis=-1, keepdims=True), 1))  # a light too strong keeps its hue
+        out[..., :3] = np.round(lit).astype(np.uint8)
+        return out
 
     def figures(self, file, cols):
         """(the sheet padded all round, its solid regions, the cell each region belongs to: where its middle is)."""
@@ -404,9 +427,9 @@ class Cut:
     def busts(self):
         """[head][view]: the busts without their shirts, the ends of long hair rounded off where the window cut them."""
         name, n = self.body["heads"] + ".png", self.body["head_count"]
-        w, h = self.art(f'{self.body["sets"][0]}-walk.png').size
-        windows = [(round(HEAD_WINDOW * w / 8 * k["walk"][0]), round(HEAD_WINDOW * h / 5 * k["walk"][1])) for k in self.size]
-        self.above = [HEAD_ABOVE * h / 5 * k["walk"][1] for k in self.size]
+        across = SS * self.body["across"]
+        windows = [tuple(round(px * across) for px in HEAD_WINDOW)] * 5
+        self.above = [HEAD_ABOVE * across] * 5
         self.windows = windows
         out = []
         for head in range(n):
