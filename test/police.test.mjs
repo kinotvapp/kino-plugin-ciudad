@@ -99,6 +99,8 @@ function seen(o = {}) {
 const fought = (w, p) => { w.hit(p); w.run(3100); w.hit(p); };
 
 // A robbery that somebody calls in: the first seed whose draw does.
+// Somebody else than the one beside him: two different people hit are two stars.
+const other = (w) => ({ id: 901, x: w.kino.x, y: w.kino.y });
 const calledIn = (w, p) => { for (let n = 1; n <= 40 && w.police.state !== "coming"; n++) { w.again(n); w.police.report({ what: "robbed", p }); } };
 
 test("an officer who sees a fight go on comes, shouting; a player who stands is caught", () => {
@@ -193,12 +195,14 @@ test("about three in four do not call over a fight", () => {
   assert.ok(called > 30 && called < 70, `${called} of 200`);
 });
 
-test("heat: one for a blow, two for three in a minute or a robbery, three for an officer; two officers, up to four", () => {
+test("heat: one for a blow, two for two people in a minute or a robbery, three for an officer; two officers, up to four", () => {
   const w = seen();
   w.kino.hurt = true; // not caught meanwhile
   fought(w, w.victim);
   assert.equal(w.police.heat, 1);
   w.hit(w.victim);
+  assert.equal(w.police.heat, 1, "the same one again");
+  w.hit(other(w));
   assert.equal(w.police.heat, 2);
   w.run(2000);
   assert.ok(w.mine().length <= 2);
@@ -215,7 +219,7 @@ test("heat: one for a blow, two for three in a minute or a robbery, three for an
 test("far away they look around, give up and let everybody go; the heat falls a step a game hour", () => {
   const w = seen();
   fought(w, w.victim);
-  w.hit(w.victim);
+  w.hit(other(w));
   w.run(500);
   w.margin = 3000; // nobody dropped with the streets left behind
   Object.assign(w.kino, at(66, 66));
@@ -551,10 +555,10 @@ test("the next 7:00, also after midnight; the taken one is back in the streets b
   assert.ok(!j.police.detained(900) && j.citizens.arrive(900, at(34, 34).x, at(34, 34).y));
 });
 
-test("a bribe starts the count of blows again", () => {
+test("a bribe starts the count of whom he has hit again", () => {
   const w = caught(true);
   w.police.report({ what: "robbed", p: w.victim });
-  w.hit(w.victim); w.hit(w.victim);
+  w.hit(w.victim); w.hit(other(w));
   w.police.answer("pay");
   fought(w, w.victim);
   assert.equal(w.police.heat, 1);
@@ -665,9 +669,9 @@ test("a blow to an officer is an offence even if he had gone for Kino first", ()
   assert.equal(w.police.heat, 3);
 });
 
-test("after the station the count of blows and who started what are forgotten", () => {
+test("after the station the count of whom he has hit and who started what are forgotten", () => {
   const w = caught(false);
-  w.hit(w.victim);
+  w.hit(other(w));
   w.police.answer("go");
   Object.assign(w.kino, at(34, 34));
   w.run(1000);
@@ -1176,10 +1180,10 @@ test("a fight already called in: the officer in sight still waits his 3 s, thoug
   w.seeing = (a) => a.id === 1; // from here on only the officer sees
   for (let n = 1; n <= 2; n++) {
     w.run(1000);
-    w.hit(w.victim);
+    w.hit(n === 1 ? w.victim : other(w));
     assert.equal(w.police.state, "coming", `${n} s`);
   }
-  assert.equal(w.police.heat, 2, "three blows");
+  assert.equal(w.police.heat, 2, "two people");
   w.run(1100);
   w.hit(w.victim);
   assert.equal(w.police.state, "chase");
@@ -1381,4 +1385,64 @@ test("nobody is left behind held", () => {
     assert.equal(w.mine().length, 0, `seed ${i + 1}`);
   }
   assert.ok(changed > 0, "no cutter was ever changed for another");
+});
+
+test("two people beaten and robbed: two stars at most", () => {
+  const w = street(1, 1e9), cop = at(34, 39);
+  const victims = [w.victim, w.find(901)];
+  w.kino.hurt = true; // in nobody's hands, to the end of it
+  // beaten: how many; robbed: whether their money is picked up. The most stars seen over the 60 seeds.
+  const most = (beaten, robbed, officer) => {
+    let top = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const p of w.mine()) w.citizens.dismiss(p, 0);
+      if (w.find(1)) w.citizens.dismiss(w.find(1), 0);
+      w.officers = officer ? [1] : [];
+      if (officer) w.put(1, cop, 1e9);
+      w.again(seed);
+      const some = victims.slice(0, beaten), look = () => { top = Math.max(top, w.police.heat); };
+      for (let n = 0; n < 12; n++) for (const p of some) { w.hit(p); look(); w.run(700, look); }
+      if (robbed) for (const p of some) { w.police.report({ what: "robbed", p }); look(); w.run(2000, look); }
+      w.run(5000, look);
+    }
+    return top;
+  };
+  for (const officer of [false, true]) {
+    assert.equal(most(1, false, officer), 1, `one beaten, officer ${officer}`);
+    assert.equal(most(1, true, officer), 2, `one beaten and robbed, officer ${officer}`);
+    assert.equal(most(2, false, officer), 2, `two beaten, officer ${officer}`);
+    assert.equal(most(2, true, officer), 2, `two beaten and robbed, officer ${officer}`);
+  }
+});
+
+test("the money of who he has just knocked out calls nobody", () => {
+  const w = street(1, 1e9);
+  let quiet = 0;
+  for (const officer of [false, true]) {
+    w.officers = officer ? [1] : [];
+    if (officer) w.put(1, at(34, 39), 1e9);
+    for (let seed = 1; seed <= 200; seed++) {
+      w.again(seed);
+      w.hit(w.victim);
+      if (w.police.state !== "calm") continue;
+      quiet++;
+      for (const wait of [2000, 18000]) {
+        w.run(wait);
+        w.police.report({ what: "robbed", p: w.victim });
+        assert.deepEqual([w.police.state, w.police.heat], ["calm", 0], `seed ${seed}, officer ${officer}`);
+      }
+    }
+  }
+  assert.ok(quiet > 200, `${quiet} fights nobody called in`);
+});
+
+test("five stars are still there for who goes on running people over as they chase him", () => {
+  const w = world({ posts: [at(10, 10), at(12, 10)] });
+  w.police.alarm(2, w.kino);
+  w.kino.hurt = true;
+  w.env.kino.spotted = w.env.kino.patrolled = true;
+  w.patrol = true;
+  w.run(100);
+  for (let n = 0; n < 3; n++) { w.police.report({ what: "run_over", p: { id: 950 + n, x: w.kino.x, y: w.kino.y } }); w.run(4100); }
+  assert.deepEqual([w.police.state, w.police.heat], ["chase", 5]);
 });
