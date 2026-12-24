@@ -42,7 +42,7 @@ export function leads(text) {
 }
 
 const NAMED = [[/\{pet\b/, "pet"], [/\{spouse\b/, "spouse"], [/\{(?:child|kids)\b/, "children"], [/\{in_barrio\b/i, "home"]]; // by the slot of the line
-const DOING = [[w("perr[oa]|gat[oa]"), "pet"], [w("trabajando|de turno|clases?|estudiando"), WORK], [w("com(?:er|ida)|almuerz\\p{L}*|almorz\\p{L}+|desayun\\p{L}*"), "hunger"], [w("niñ[oa]s?|hij[oa]s?|colegio"), "children"]];
+const DOING = [[w("perr[oa]|gat[oa]"), "pet"], [w("trabajando|de turno|clases?|estudiando"), WORK], [w("com(?:er|ida)|almuerz\\p{L}*|almorz\\p{L}+|desayun\\p{L}*"), "hunger"], [w("niñ[oa]s?|hij[oa]s?|colegio"), "children"], [w("en (?:la|mi) casa"), "home"]];
 /** What they have told of themselves with a line. line: as it is written; text: as it is said, in Spanish; doing: it says what they are at; working: and that is their work. */
 export function tells(line, text, { doing = false, working = false } = {}) {
   const out = new Set(NAMED.filter(([slot]) => slot.test(line)).map(([, key]) => key));

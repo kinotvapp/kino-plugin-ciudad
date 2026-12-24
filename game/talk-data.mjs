@@ -671,7 +671,7 @@ export const TOPICS = {
   },
   worry: {
     group: "heart", tone: "down", about: ["de lo que le preocupa", "what worries {him|her}"],
-    ask: [["¿Hay algo que [le/te] preocupe?", "Is anything worrying you?"], ["¿Por qué [suspira/suspiras]?", "Why the sigh?"]],
+    ask: [["¿Hay algo que [le/te] preocupe?", "Is anything worrying you?"], ["¿[Tiene/Tienes] algún problema?", "Is something the matter?"]],
     lines: [["Me tiene preocupad{o|a} {worry}.", "What worries me is {worry}."], ["{Worry}. Una bobada, pero a las tres de la mañana no parece.", "{Worry}. It's nothing, but at three in the morning it doesn't feel like it."], ["Lo que me quita el sueño es {worry}.", "What keeps me awake is {worry}."], ["Me preocupa {worry}. Ya, lo dije.", "I worry about {worry}. There, I've said it."]],
     more: [
       { ask: [["Todo va a salir bien.", "It's going to be fine."]], lines: [["Ojalá. Dicho por [usted/ti] suena a verdad.", "I hope so. When you say it, it sounds true."], ["Eso digo yo de día. De noche opino distinto.", "That's what I say by day. At night I think differently."], ["Gracias, Kino. A veces uno solo necesita que alguien lo diga.", "Thank you, Kino. Sometimes you just need somebody to say it."]] },
@@ -1140,7 +1140,7 @@ export const TOPICS = {
       ["Más o menos. Me gusta más mirar por la ventana: ahí no repiten.", "So-so. I'd rather look out of the window: there are no repeats."],
       ["Los partidos, sí. Lo demás me arrulla.", "The football, yes. The rest sends me to sleep."]],
     more: [
-      { ask: [["¿No [le/te] parece raro hablar con un desconocido?", "Isn't it odd, talking to a stranger?"]], lines: [["Raro es quien no saluda. [Usted saluda/Tú saludas].", "What's odd is not saying hello. You do."], ["Al principio. Pero he hablado con gente más rara.", "At first. But I've talked to odder people."], ["Un poquito. Se me pasó cuando [se rio/te reíste].", "A little. I got over it when you laughed."]] },
+      { ask: [["¿Y qué [prefiere/prefieres] ver?", "And what do you like to watch?"]], lines: [["Lo que haya. Al final siempre gana el sueño.", "Whatever is on. In the end sleep always wins."], ["Concursos. Me sé todas las respuestas, y nadie me llama.", "Quiz shows. I know all the answers, and nobody rings me."], ["Novelas. Al malo le digo de todo, a ver si cambia.", "Soap operas. I tell the villain what I think of him, in case he changes."], ["Los de cocina. Después como cualquier cosa, pero con ganas.", "The cooking ones. Then I eat any old thing, but gladly."]] },
       { ask: [["¿Qué programa [haría/harías]?", "What programme would you make?"]], lines: [["Uno de gente conversando en un andén. Este, casi.", "One about people chatting on a sidewalk. This one, nearly."], ["Uno sin propagandas. Soñar es gratis.", "One without commercials. Dreaming is free."], ["Uno donde el perro resuelve el crimen y nadie le da las gracias.", "One where the dog solves the crime and nobody thanks him."]] },
     ],
   },

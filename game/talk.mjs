@@ -432,7 +432,7 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     if (!best) return null;
     [latest] = best.line;
     words = i ? fitting([best.line], own ?? c, 0)[0]?.text ?? "" : best.text;
-    const doing = OPEN.doing.includes(best.line) || lines === TOPICS.errand.lines;
+    const doing = OPEN.doing.includes(best.line) || /\{(?:Stage|Done)\b/i.test(latest);
     for (const key of tells(latest, words, { doing, working: OPEN.doing.includes(best.line) && c.doing.what === "work" && !c.doing.way })) told.add(key);
     heard.set("n", seen + 1); heard.set(best.line[0], seen);
     return best.text;
@@ -493,7 +493,7 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
   // The questions there are, heaviest first, and which of them they may be asked now. With no line left that they can say (a film called as their
   // partner) it is not one of these: the box would close without a word.
   const spent = (text) => text.length > MAX_OPTION || spoken.some((x) => x.kino && alike(x.text, text)); // asked already, or too long for a button
-  const questions = () => (there ??= unused(c)).filter((x) => !today.has(x.key) && !told.has(x.key) && !(c.low && x.tone === "up") && !(c.mourning && !GRIEF.has(x.key)));
+  const questions = () => (there ??= unused(c)).filter((x) => !today.has(x.key) && !told.has(x.key) && !(x.key === "job" && c.doing.sells && c.doing.what === "work") && !(c.low && x.tone === "up") && !(c.mourning && !GRIEF.has(x.key)));
   const may = (x) => (NEEDS[x.key] <= c.trust || (x.key === "job" && c.doing.what === "work" && c.doing.way === false) || (c.mourning && c.trust >= TRUSTED && GRIEF.has(x.key))) && [0, 1].every((i) => fitting(x.lines, x.c, i).length);
   // The lines there are for a first or a second question, as among() takes them.
   function linesOf({ kind, topic, step }) {
@@ -551,7 +551,7 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     const follow = (upTo) => { fillUp([...hers, ...on], "topic", upTo, [1]); fillUp(free.filter((x) => tier(x) < 3), "topic", upTo); fillUp(free, "topic", upTo); }; // these may be about the same subject
     follow(room - 1);
     // Third, and only after two others: a question one stage too soon.
-    if (out.length === room - 1 && !wary && !c.mourning && evaded < 2 && evadedAt !== count) fillUp(rest.filter((x) => PRIVATE.has(x.key) && NEEDS[x.key] === c.trust + 1 && !may(x)), "pry", room);
+    if (out.length === room - 1 && !wary && !c.mourning && evaded < 2 && evadedAt !== count) fillUp(rest.filter((x) => PRIVATE.has(x.key) && NEEDS[x.key] === c.trust + 1 && tier(x) < 3 && !may(x)), "pry", room);
     follow(room);
     for (const o of out) if (o.topic) offered.set(o.topic.key, count);
     if (out.length) add({ kind: "bye", text: kino(KINO_BYE) ?? fill(KINO_BYE[0][i], c, i) });

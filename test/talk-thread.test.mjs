@@ -30,6 +30,8 @@ test("what they have told", () => {
   assert.ok(tells("{Stage}.", "Voy a pasear el perro.", { doing: true }).has("pet"));
   assert.ok(!tells("{gstory}", "Su perro ladra a la luna.").has("pet"), "somebody else's dog");
   assert.ok(tells("{Stage}.", "Estoy trabajando en la droguería.", { doing: true }).has("job"));
+  assert.ok(tells("{Done}. Y se me nota, ¿cierto?", "Vengo de pasear al perro. Y se me nota, ¿cierto?", { doing: true }).has("pet"));
+  assert.ok(tells("{Stage}.", "Estoy en la casa, hablando por teléfono.", { doing: true }).has("home"), "not whether it is near");
   assert.ok(!tells("{Stage}.", "Voy para el trabajo.", { doing: true }).has("job"), "they have not said which");
   const nanny = tells("Niños, saluden.", "Niños, saluden.", { doing: true, working: true });
   assert.ok(nanny.has("job") && !nanny.has("children"));
