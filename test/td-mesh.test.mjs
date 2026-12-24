@@ -564,3 +564,13 @@ test("wallAt: one floor of one side takes its own uv, with as many vertices", ()
   assert.equal(changed.length, 4);
   for (const [, y, z] of changed) assert.ok(y === 64 && z >= 32 && z <= 64);
 });
+
+test("each chunk draws what is on top first, and what is of one height in the order it came", () => {
+  const uv = (u) => ({ u0: u, v0: 0, u1: u + 0.01, v1: 1 }), at = (z, u) => ({ x0: 0, y0: 0, x1: 32, y1: 32, z, uv: uv(u) });
+  const [c] = buildChunks({ cols: 2, rows: 1, tile: 32, floorH: 32, chunk: 16, groundAt: () => uv(0.1), buildingAt: (x) => (x ? { floors: 1, roof: uv(0.2), wall: uv(0.3) } : null), decals: [at(0.3, 0.5), at(0.9, 0.6), at(0.3, 0.7)] });
+  const quads = Array.from({ length: c.indices.length / 6 }, (_, q) => [0, 1, 2, 5].map((k) => c.vertices.subarray(c.indices[6 * q + k] * 6)));
+  const low = quads.map((q) => Math.min(...q.map((p) => p[2])));
+  assert.deepEqual(low, [...low].sort((a, b) => b - a));
+  assert.deepEqual(quads.filter((q, i) => low[i] > 0 && low[i] < 0.5).map((q) => Math.round(10 * q[0][3])), [5, 7]);
+  assert.equal(new Set(c.indices).size, c.vertices.length / 6, "none is lost");
+});

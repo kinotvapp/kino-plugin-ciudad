@@ -348,7 +348,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       if (v.length / 6 > 65536) throw new Error(`td-mesh: chunk at ${c0},${r0} has more than 65536 vertices; use a smaller chunk`);
       chunks.push({
         x0: bx0, y0: by0, x1: bx1, y1: by1, maxZ,
-        vertices: new Float32Array(v), indices: new Uint16Array(idx), tris: idx.length / 3,
+        vertices: new Float32Array(v), indices: topFirst(idx, v), tris: idx.length / 3,
         upper: new Uint16Array(upper), // the walls over the ground floor, whose windows light up
       });
     }
@@ -374,6 +374,14 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       vertices: new Float32Array(corners.flatMap((c) => [...c, ROOF])) });
   }
   return chunks;
+}
+
+// The quads by their lowest corner, the highest first, those of one height as they came: what they hide (the paving under the cobbles,
+// a wall behind a roof) then fails the depth test before its light is worked out, which is what most of a phone's frame goes in.
+function topFirst(idx, v) {
+  const low = (q) => Math.min(...[0, 1, 2, 5].map((k) => v[idx[6 * q + k] * 6 + 2]));
+  const quads = Array.from({ length: idx.length / 6 }, (_, q) => ({ q, z: low(q) })).sort((a, b) => b.z - a.z);
+  return Uint16Array.from(quads.flatMap(({ q }) => idx.slice(6 * q, 6 * q + 6)));
 }
 
 // One roof tint per building: 4-connected cells with the same floors share the tint of the component's first cell in
