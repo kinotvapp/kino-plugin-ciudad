@@ -134,6 +134,7 @@ export function createLights(objects, PROPS, zoneAt) {
     const c = SIGNAL[g];
     if (!c) return;
     gl.light(m.x, m.y, 0, 48, 20, c[0] * k, c[1] * k, c[2] * k, m.angle);
+    gl.light(m.x, m.y, 0, 110, 110, c[0] * k * 0.35, c[1] * k * 0.35, c[2] * k * 0.35);
   };
 
   /** Queues the lights on the renderer. The camera's centre and ground size, the cars (one that is `inside`, under a roof,

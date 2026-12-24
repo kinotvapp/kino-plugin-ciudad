@@ -180,3 +180,9 @@ test("what is on a roof is marked high", () => {
   const [sign, door] = createLights([{ id: 1, type: "banco", x: 0, y: 0, w: 100, h: 100, properties: { faces: "s", floors: 3 } }], PROPS).list;
   assert.deepEqual([sign.high, door.high], [1, 0]);
 });
+
+test("a traffic light glows on the asphalt around its bar, in its colour", () => {
+  const junctions = [{ bars: [{ x: 0, y: 0, angle: 0, node: 0 }] }];
+  const [bar, glow] = frame(createLights([], PROPS), 21, { junctions }).lights;
+  assert.ok(glow.w === 110 && glow.h === 110 && glow.r < bar.r && Math.abs(glow.g / bar.g - 0.35) < 1e-9);
+});
