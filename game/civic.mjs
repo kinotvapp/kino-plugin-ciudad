@@ -112,7 +112,7 @@ export function civicScene(objects, atlas, { tile, floorH, facade = () => false 
     if (part === "main") {
       const dy = front === "s" ? y + h : y - 1;
       box(x + w / 2 - 8, dy, x + w / 2 + 8, dy + 1, 0, 20, atlas.doorTop ?? atlas.door, atlas.door);
-      if (hotel) box(x + w / 2 - 40, front === "s" ? dy : dy - CANOPY, x + w / 2 + 40, front === "s" ? dy + CANOPY : dy, 8, 11, atlas.colonial.ink.red); // as low as a shop's awning
+      if (hotel) box(x + w / 2 - 40, front === "s" ? dy : dy - CANOPY, x + w / 2 + 40, front === "s" ? dy + CANOPY : dy, 8, 11, atlas.colonial.ink.red); // its canopy, over the door
     }
   }
   return { cells, boxes, decals, gables, flags };

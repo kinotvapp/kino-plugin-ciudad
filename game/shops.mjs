@@ -1,5 +1,5 @@
-// Businesses seen from above: an awning over the sidewalk on each shop face and an icon sign on the roof. Visual only,
-// except that gas pumps block Kino (the pump itself is a prop: houses.mjs). Objects are loadTiled's: { type, x, y, w, h, properties }.
+// Businesses: an awning over the sidewalk on the south front, and an icon sign on that front, or on the roof where another house
+// stands against it. Visual only, except that gas pumps block Kino (the pump itself is a prop: houses.mjs). Objects are loadTiled's: { type, x, y, w, h, properties }.
 import { zAt } from "./kit/inset.mjs";
 import { SIGN as BOARD } from "./kit/td-glsl.mjs";
 import { FACING } from "./kit/td-mesh.mjs";
