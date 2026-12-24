@@ -114,7 +114,8 @@ function shore(circles, jetties) {
   return out;
 }
 
-export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
+/** wooden(o): whether that house's front door is drawn on its wall (facades.mjs), so that no door is put before it. */
+export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () => false }) {
   const cells = new Map(), boxes = [], decals = [], gables = [], solids = [], circles = [], jetties = [], veils = [], casts = [], lakes = [], streams = [], paths = [];
   const { disc = {}, covers = {}, props = {} } = atlas;
   const box = (x0, y0, x1, y1, z1, uv, top = uv) => boxes.push({ x0, y0, x1, y1, z0: 0, z1, top, side: uv });
@@ -186,7 +187,7 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH }) {
       for (let r = y / tile; r < (y + h) / tile; r++) for (let c = x / tile; c < (x + w) / tile; c++) cells.set(`${c},${r}`, over);
       const y0 = p.front === "n" ? y - 1 : y + h;
       const front = (at, fw, fh, uv, top) => box(x + at - fw / 2, y0, x + at + fw / 2, y0 + 1, fh, uv, top);
-      front(p.garage ? w / 4 : w / 2, DOOR_W, DOOR_H, atlas.door, atlas.doorTop);
+      if (!wooden(o)) front(p.garage ? w / 4 : w / 2, DOOR_W, DOOR_H, atlas.door, atlas.doorTop);
       if (p.garage) front(w * 0.68, GARAGE_W, GARAGE_H, atlas.garage, atlas.garageTop);
     } else if (type === "wall") {
       box(x, y, x + w, y + h, WALL_H, atlas.fence, atlas.coping);
