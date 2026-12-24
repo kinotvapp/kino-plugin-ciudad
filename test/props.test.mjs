@@ -5,6 +5,8 @@ import { inflateSync } from "node:zlib";
 import { PROPS } from "../game/props.mjs";
 
 // id: variants, size in world units, axis the size refers to
+// the lamps, foot to top: taller than their box, in cells of 128 x 256 over the ground textures' place
+const TALL = { lamp: 70, streetlamp: 96, lantern: 64, streetlantern: 64 };
 const PLAN = {
   tree: [3, 64, "w"], "tree-small": [3, 44, "w"], bush: [12, 26, "w"], pot: [1, 14, "w"], clothesline: [3, 46, "w"],
   tank: [2, 22, "w"], doghouse: [3, 22, "w"], table: [2, 34, "w"], bin: [2, 14, "w"], bench: [1, 30, "w"],
@@ -41,14 +43,25 @@ test("all ids, variant counts and sizes from the plan", () => {
     const p = PROPS[id];
     assert.equal(p.cells.length, variants, id);
     assert.equal(p[axis], size, id);
-    for (const c of p.cells) assert.ok(Math.abs((c.u1 - c.u0) * (p.h + (p.rise ?? 0)) / p.w - (c.v1 - c.v0)) <= 1, `${id} aspect`); // to the pixel
+    const [l, r] = p.wide ?? [0, 0], drawn = p.w + l + r;
+    if (id in TALL) assert.ok(Math.abs(p.h + p.rise - TALL[id]) < 1e-9, `${id} foot to top`);
+    for (const c of p.cells) assert.ok(Math.abs((c.u1 - c.u0) * (p.h + (p.rise ?? 0)) / drawn - (c.v1 - c.v0)) <= 1, `${id} aspect`); // to the pixel
   }
 });
 
 test("uv boxes are inside the PNG and their own cell's 4 px gutter, without overlap", () => {
-  const used = new Set(); // quarters of a cell, 64 px
+  const used = new Set(), seen = new Set(); // quarters of a cell, 64 px
   let blocks = 0;
   for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) {
+    if (seen.has(`${c.u0},${c.v0}`)) { assert.equal(id, "streetlantern"); continue; } // the lantern's own
+    seen.add(`${c.u0},${c.v0}`);
+    if (id in TALL) {
+      const x = Math.floor(c.u0 / 128);
+      assert.ok(c.u0 >= x * 128 + 4 && c.u1 <= x * 128 + 124 && c.v0 >= 644 && c.v1 <= 892, JSON.stringify(c));
+      for (let i = 0; i < 8; i++) used.add(`${x * 2 + (i % 2)},${10 + Math.floor(i / 2)}`);
+      blocks += 8;
+      continue;
+    }
     // the big planes take 2x2 cells, small props a quarter of one unless they are thin
     const n = id === "airliner" || id === "airliner-mid" ? 4 : Math.max(p.w, p.h) <= 35 && !["bike", "pump", "yagi"].includes(id) ? 1 : 2, s = n * 64;
     assert.ok(c.u0 >= 0 && c.v0 >= 0 && c.u0 < c.u1 && c.v0 < c.v1 && c.u1 <= W && c.v1 <= H, JSON.stringify(c));
@@ -65,10 +78,10 @@ test("the garden, ladera, transit, colonial, patrol, airport, stall and street l
   const second = ["pine", "palm", "mailbox", "grill", "pool", "bridge", "duck", "rock",
     "pole", "tyres", "dish", "hen", "recycler", "stew", "sofa", "basin",
     "shelter", "stop-sign", "taxi-sign", "shelter-wood", "route-map", "taxi-booth",
-    "fountain-stone", "lantern", "well", "cafe-table", "crafts", "geraniums", "bell", "easel", "patrol", "patrol-moto",
-    "airliner", "airliner-mid", "light-plane", "fire-engine", "luggage", "stairs", "stall", "streetlamp", "streetlantern", "sign",
+    "fountain-stone", "well", "cafe-table", "crafts", "geraniums", "bell", "easel", "patrol", "patrol-moto",
+    "airliner", "airliner-mid", "light-plane", "fire-engine", "luggage", "stairs", "stall", "sign",
     "pump", "flag", "aircon", "skylight", "yagi"];
-  for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) assert.equal(c.u0 >= 1024, second.includes(id), id);
+  for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) assert.equal(c.u0 >= 1024, second.includes(id), id); // the lamps: see TALL
 });
 
 test("the lamp's solid is the post base only, right of centre", () => {
@@ -78,8 +91,8 @@ test("the lamp's solid is the post base only, right of centre", () => {
 
 test("the street lamp stands in the lamp's box, both ways", () => {
   assert.deepEqual([PROPS.streetlamp.w, PROPS.streetlamp.h], [PROPS.lamp.w, PROPS.lamp.h]);
-  const [a, b, c] = [...PROPS.streetlamp.cells, ...PROPS.lamp.cells].map((q) => [q.u1 - q.u0, q.v1 - q.v0]);
-  assert.deepEqual([a, b], [c, c]);
+  const [a, b] = PROPS.streetlamp.cells.map((q) => [q.u1 - q.u0, q.v1 - q.v0]);
+  assert.deepEqual(a, b);
 });
 
 test("the flag's two drawings are one mast, pixel for pixel, and two cloths", () => {
@@ -129,7 +142,7 @@ test("patrol car and bike block like the car and the bike", () => {
 });
 
 test("the ground textures' place in the city atlas stays empty", () => {
-  for (const c of cells) assert.ok(c.u0 >= 1024 || c.v1 <= 768, JSON.stringify(c));
+  for (const [id, p] of Object.entries(PROPS)) for (const c of p.cells) assert.ok(c.u0 >= 1024 || c.v1 <= 768 || id in TALL && c.u0 >= 512 && c.v1 <= 896, JSON.stringify(c));
 });
 
 test("the fountain's basin keeps its pixels in the three drawings, only the water moves", () => {

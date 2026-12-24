@@ -105,11 +105,25 @@ def normals(alpha, parts):
     return n, metal, shade
 
 
+# the lamps' parts were drawn on a smaller cell: where in it their drawing lay (x, y, w, h), to scale them to today's
+DRAWN = {"streetlamp": (7, 0, 62, 120), "lamp": (10, 0, 59, 120), "lantern": (0, 1, 35, 55), "streetlantern": (0, 1, 35, 55)}
+
+
+def scaled(part, box, size):
+    kind, at, *more = part
+    ox, oy, w, h = box
+    sx, sy = size[0] / w, size[1] / h
+    at = [round((v - (ox, oy)[i % 2]) * (sx, sy)[i % 2]) for i, v in enumerate(at)]
+    return (kind, tuple(max(v, 0) for v in at), *(round(v * sx) for v in more))
+
+
 def bake(pid, art, mirrored=False):
     """(the art with its cavities, its normal map) for a metal prop; (art, None) for the rest."""
     if pid not in PARTS:
         return art, None
     size, _, parts = PARTS[pid]
+    if pid in DRAWN:
+        size, parts = art.size, [scaled(p, DRAWN[pid], art.size) for p in parts]
     assert art.size == size, f"{pid}: its cell is {art.size}, the parts were drawn for {size}"
     a = np.asarray(art)
     if mirrored:  # the parts mirrored with the art, the sun where it was

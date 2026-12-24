@@ -15,6 +15,7 @@ const WORTH = { street: 1, alley: 6 }; // dark cells one more lamp must light: a
 const ART = { streetlamp: { post: 7.9, half: 5.5, foot: { n: 16, other: 28 } }, streetlantern: { post: 0, half: 6.5, foot: { n: 24, other: 28 } } };
 const SIDES = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 const AWNING = 10;
+const BULB = { lamp: [0.34, 0.34], streetlamp: [0.26, 0.13], lantern: [0.5, 0.33], streetlantern: [0.5, 0.33], pole: [0.88, -0.52] };
 const STOOD = [[212, 54.9375], [288, 52.9375], [253, 55.9375], [272, 55.9375], [220, 54.9375]].map(([c, r]) => ({ c, r })); // La Candelaria's lanterns by the city's top street before it was redrawn: that street's lamps still keep their distance, so none moves
 
 // late: a rect in cells: only there, among the lamps the map has already, and by the façades of its streets for people. On a stream of its own.
@@ -116,7 +117,12 @@ export function streetLamps(seed, tmj, tiles, heads, { mulberry32, placer, artBo
   const front = (c, r) => Object.values(SIDES).some(([x, y]) => built(c + x, r + y) && walk(c - x, r - y) && walk(c - 2 * x, r - 2 * y));
   if (dark) {
     for (const { type, x, y, properties: p } of objects) if (ART[type]) lights.push({ type, c: Math.floor((x + (p.variant ? -1 : 1) * (type === "streetlamp" ? propBox[type].w / 2 - ART[type].half : 0)) / 32), r: Math.floor((y + propBox[type].h / 2 - 1) / 32) });
-    const shining = createLights(objects, propBox).list.map((l) => ({ c: l.x / 32 - 0.5, r: l.y / 32 - 0.5 })), near = (a, b) => Math.hypot(a.c - b.c, a.r - b.r) <= LIT;
+    // The posts' own lights as they were when the map was laid out (BULB, in their box): the game's follow the drawings, the map does not.
+    const was = objects.filter((o) => BULB[o.type]).flatMap(({ type, x, y, properties: p }) => {
+      const [u, v] = BULB[type], { w, h } = propBox[type], bx = x + ((p.variant ? 1 - u : u) - 0.5) * w, by = y + (v - 0.5) * h;
+      return [{ x: bx, y: by + 8 }, { x: bx, y: by }];
+    });
+    const shining = createLights(objects.filter((o) => !BULB[o.type]), propBox).list.concat(was).map((l) => ({ c: l.x / 32 - 0.5, r: l.y / 32 - 0.5 })), near = (a, b) => Math.hypot(a.c - b.c, a.r - b.r) <= LIT;
     let left = [];
     const spots = [];
     for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {

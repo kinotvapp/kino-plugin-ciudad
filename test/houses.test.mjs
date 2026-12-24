@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { PROPS as GAME_PROPS } from "../game/props.mjs";
 import { IN, OUT } from "../game/banks.mjs";
 import { MARKS } from "../game/ground.mjs";
-import { LEANING, houseScene, lampBases, leanZ, postBases, postFoot, trunkBases } from "../game/houses.mjs";
+import { LEANING, houseScene, lampBases, leanZ, postBases, postFoot, reachOf, trunkBases } from "../game/houses.mjs";
 
 const uv = (n) => ({ n });
 const atlas = {
@@ -108,25 +108,23 @@ test("booth: a 24 high box with its own top and side, and a solid", () => {
 });
 
 test("the kerb's lamps lean: the foot under people, the arm over the cars, no solid", () => {
-  const CAR = 2, PEOPLE = 4, ROOF = 28; // z in main.js: the cars, and the lower edge of people
-  for (const [type, over] of [["streetlamp", 1], ["streetlantern", 0]]) {
-    const s = houseScene([obj(type, 200, 300, 0, 0)], atlas, GAME_PROPS, O), [{ quad }] = s.decals, { w, h } = GAME_PROPS[type];
+  const CAR = 2, PEOPLE = 4; // z in main.js: the cars, and the lower edge of people
+  for (const [type, tall] of [["streetlamp", 96], ["streetlantern", 64]]) {
+    const s = houseScene([obj(type, 200, 300, 0, 0)], atlas, GAME_PROPS, O), [{ quad }] = s.decals, { w, h, rise } = GAME_PROPS[type], [l, r] = reachOf(GAME_PROPS[type]);
+    assert.ok(Math.abs(h + rise - tall) < 1e-9, `${type} foot to top`);
     assert.deepEqual([s.decals.length, s.solids], [1, []]);
     const [a, b, c, d] = quad;
-    for (const [q, sx, sy] of [[a, -1, -1], [b, 1, -1], [c, 1, 1], [d, -1, 1]]) assert.ok(Math.hypot(q[0] - 200 - sx * w / 2, q[1] - 300 - sy * h / 2) < 1e-9, "a flat quad's corners");
+    for (const [q, x, y] of [[a, -w / 2 - l, -h / 2 - rise], [b, w / 2 + r, -h / 2 - rise], [c, w / 2 + r, h / 2], [d, -w / 2 - l, h / 2]]) assert.ok(Math.hypot(q[0] - 200 - x, q[1] - 300 - y) < 1e-9, "a flat quad's corners");
     assert.ok(c[2] === d[2] && c[2] < PEOPLE && c[2] > 1, "the foot: under people, over the shadows");
-    assert.ok(a[2] === b[2] && a[2] < ROOF);
-    // at the kerb, the lowest a post is over the asphalt: 16 units above its foot at least
-    if (over) { const z = d[2] + (a[2] - d[2]) * 16 / h; assert.ok(z > CAR + 5, `${z}`); assert.ok(Math.abs(a[2] - 24) < 1); }
-    assert.ok(a[2] > CAR + 5);
+    assert.ok(a[2] === b[2] && a[2] === leanZ(tall) && a[2] > CAR + 5);
   }
 });
 test("what stands up leans: the foot stays on the ground where it was, the top is high, what rises included", () => {
   for (const type of LEANING) {
     if (type === "flag") continue; // on its mast's foot: below
     const s = houseScene([obj(type, 200, 300, 0, 0)], atlas, GAME_PROPS, O), [{ quad }] = s.decals, { w, h, rise = 0, solid } = GAME_PROPS[type];
-    const [a, b, c, d] = quad;
-    for (const [q, x, y] of [[a, -w / 2, -h / 2 - rise], [b, w / 2, -h / 2 - rise], [c, w / 2, h / 2], [d, -w / 2, h / 2]]) assert.ok(Math.hypot(q[0] - 200 - x, q[1] - 300 - y) < 1e-9, `${type} corner`);
+    const [a, b, c, d] = quad, [l, r] = reachOf(GAME_PROPS[type]);
+    for (const [q, x, y] of [[a, -w / 2 - l, -h / 2 - rise], [b, w / 2 + r, -h / 2 - rise], [c, w / 2 + r, h / 2], [d, -w / 2 - l, h / 2]]) assert.ok(Math.hypot(q[0] - 200 - x, q[1] - 300 - y) < 1e-9, `${type} corner`);
     assert.deepEqual([a[2], b[2], c[2], d[2]].map((z) => z.toFixed(6)), [leanZ(h + rise), leanZ(h + rise), 1.5, 1.5].map((z) => z.toFixed(6)), type);
     assert.deepEqual(s.solids, solid ? [{ x: 200 + solid.dx, y: 300 + solid.dy, w: solid.w, h: solid.h }] : [], `${type}: its foot blocks as before`);
   }
@@ -181,7 +179,8 @@ test("shadows: what stands casts its own drawing from its foot, turned to the su
     assert.ok(tl[2] > 0.8 * (y1 - y0) && tl[2] <= y1 - y0, `${type}: as high as it is drawn`);
     assert.ok(c.quad.every((q) => q[1] < y1 && q[1] > y1 - 4), "at its foot");
     const width = (l, r) => r[0] + r[5] - l[0] - l[5];
-    assert.ok(Math.abs(width(tl, tr) - GAME_PROPS[type].w) < 1e-9 && Math.abs(width(bl, br) - GAME_PROPS[type].w) < 1e-9);
+    const [l, r] = reachOf(GAME_PROPS[type]), drawn = GAME_PROPS[type].w + l + r;
+    assert.ok(Math.abs(width(tl, tr) - drawn) < 1e-9 && Math.abs(width(bl, br) - drawn) < 1e-9);
   }
   for (const type of ["tree", "lamp"]) assert.ok(cast(type).casts[0].quad.every((q) => q[0] === 200 + GAME_PROPS[type].solid.dx + GAME_PROPS[type].solid.w / 2 && q[5] !== 0), "round its trunk");
   assert.ok(cast("stall").casts[0].quad.every((q) => q[5] === 0));
