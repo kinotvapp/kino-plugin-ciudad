@@ -31,8 +31,8 @@ export function cellFor(v, { dents, door, fallen }, empty = false) {
 
 /** traffic: { cars, halt, resume, remove, passable }; driverOf(car): the id of who is in it, or -1: they stay in and honk; tell(what, person, by) as in
  *  fight.mjs: "car", he has dented it; bill(id): they have to pay for a repair; parked: { at(x, y) -> { id, x, y, ... } | null }, cars nobody
- *  is in; still(car): has one that was pushed off its lane (shove.mjs) come to rest? vehicles: all there are in the street, the cars and the TransmiKino's buses; street: those and the one Kino drives; clock: { ms }, for those; fetched(id): are they in hospital? Then nobody comes back for their car. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
-export function createCarhits({ traffic, citizens, still = () => false, driverOf = () => -1, tell = () => {}, bill = () => {}, vehicles = traffic.cars, street = vehicles, parked = null, clock = null, fetched = () => false, seed = 1, tile = 32 }) {
+ *  is in; struck(car): he has punched or kicked it; still(car): has one that was pushed off its lane (shove.mjs) come to rest? vehicles: all there are in the street, the cars and the TransmiKino's buses; street: those and the one Kino drives; clock: { ms }, for those; fetched(id): are they in hospital? Then nobody comes back for their car. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
+export function createCarhits({ traffic, citizens, still = () => false, driverOf = () => -1, tell = () => {}, bill = () => {}, struck = () => {}, vehicles = traffic.cars, street = vehicles, parked = null, clock = null, fetched = () => false, seed = 1, tile = 32 }) {
   // What a vehicle has taken, by its uid, whoever drives it; and who drives each car that has been hit.
   const events = [], bodies = new Map(), cars = new Map(), robbed = new Map(); // robbed: whose car Kino has taken -> the day he did
   const spot = { x: 0, y: 0 }, door = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, star = { x: 0, y: 0 }, glass = { x: 0, y: 0 }, rest = [0, 0, 0, 0];
@@ -104,6 +104,7 @@ export function createCarhits({ traffic, citizens, still = () => false, driverOf
     star.x = spot.x; star.y = spot.y; starMs = STAR_MS;
     emit("metal", spot.x, spot.y, dx / d, dy / d);
     if (found.line) return honk(found); // a TransmiKino: its driver stays in, and it takes no harm
+    struck(found);
     wear(found, DAMAGE[type], type === "kick");
   }
   /** A crash at (x, y): blow u/s between the two of them. Told for each. */

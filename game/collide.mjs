@@ -17,9 +17,9 @@ export function solidGrid(cols, rows, size, isSolid, rects = []) {
   return { cols, rows, size, cells, buckets };
 }
 
-/** g with more rects, and without those that `but` finds; the grid itself left as it is: for one who is stopped by other things than the rest. */
+/** g with more rects, and without those that `but` finds; the grid itself left as it is: for one who is stopped by other things than the rest. A cell left without any has no list (touchesSolid). */
 export function withRects(g, rects, but = null) {
-  const buckets = g.buckets ? (but ? Array.from(g.buckets, (list) => (list?.some(but) ? list.filter((q) => !but(q)) : list)) : g.buckets.slice()) : new Array(g.cols * g.rows), s = g.size;
+  const buckets = g.buckets ? (but ? Array.from(g.buckets, (list) => { if (!list?.some(but)) return list; const left = list.filter((q) => !but(q)); return left.length ? left : undefined; }) : g.buckets.slice()) : new Array(g.cols * g.rows), s = g.size;
   for (const q of rects) {
     for (let r = Math.max(0, Math.floor(q.y / s)); r < Math.min(g.rows, Math.ceil((q.y + q.h) / s)); r++) {
       for (let c = Math.max(0, Math.floor(q.x / s)); c < Math.min(g.cols, Math.ceil((q.x + q.w) / s)); c++) buckets[r * g.cols + c] = [...(buckets[r * g.cols + c] ?? []), q];

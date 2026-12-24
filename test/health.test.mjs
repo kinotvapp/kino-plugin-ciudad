@@ -13,15 +13,17 @@ test('one hit per invulnerable window', () => {
   assert.equal(h.hit(10), true);
 });
 
-test('regen waits 4 s then climbs at 8/s up to max', () => {
+test('health comes back by itself very slowly: 10 a minute, after 4 s with no hit; eating is quicker', () => {
   const h = createHealth();
   h.hit(50);
   h.update(1000); // invulnerability over
   h.update(3000);
   assert.equal(h.value, 50);
-  h.update(1000);
-  assert.ok(Math.abs(h.value - 58) < 1e-9);
   h.update(60000);
+  assert.ok(Math.abs(h.value - 60) < 1e-9);
+  h.heal(10); // a coffee: a minute of waiting
+  assert.ok(Math.abs(h.value - 70) < 1e-9);
+  h.update(600000);
   assert.equal(h.value, 100);
 });
 

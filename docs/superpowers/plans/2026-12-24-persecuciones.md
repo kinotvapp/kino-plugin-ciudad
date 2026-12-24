@@ -158,3 +158,16 @@ Why it climbs: with the police called or after him, every blow of level 2 seen a
   - `the money of who he has just knocked out calls nobody` — 200 seeds, a fight that was not called, then "robbed" 2 s and 20 s later: state and heat as before it.
   - `five stars are still there for who goes on running people over as they chase him`.
 - [ ] They fail; implement; adapt the tests that counted three blows to the new rule, saying which. `node --test test/police.test.mjs test/police-map.test.mjs test/purse.test.mjs test/fight.test.mjs test/main-smoke.test.mjs` pass. Commit `fix: a fight is worth two stars at most, and the money that falls in it is no robbery apart`.
+
+### Task 9: who hits a police car has the police out of it (added 2026-12-24, the owner: "I hit a patrol car and the policeman did not get out to arrest me or to chase me")
+
+**Files:** modify `game/carhits.mjs`, `game/main.js` (one line, where createCarhits is made); test `test/carhits.test.mjs`, `test/main-smoke.test.mjs`. After Task 5 (what is done in front of a patrol car is seen by it).
+
+Why nothing happens: drivers.mjs gives a police car no driver (-1), and carhits.mjs tells of a blow only when there is one: it honks, and nobody reports it.
+
+- `createCarhits` gets `struck = () => {}`: called with the car at every punch or kick of his that lands on one (not on a TransmiKino), before it wears. Nothing else in carhits.mjs changes.
+- In main.js: a car of the police (`vehicle.id === "police"` or `PATROL`) that is struck: `offence("vehicle", { id: -1, x, y })` at the car. police.mjs then does the rest: the car itself sees it, so it is a chase at once, two stars, one more each 4 s of going on; the car stops (`join` of patrol.mjs) and its two officers get out.
+- His own car against one of theirs is Task 6's.
+
+- [ ] Tests first: carhits: `struck: every punch and kick on a car, with the car; not on a bus, nor in the air`. main-smoke: `he hits a police car: two officers get out of it and come after him` — calm, no stars, on foot beside an ordinary police car that stands; one punch: "chase" and 2 stars in the same second; within 5 s two officers of `police.crew` are out within 3 cells of the car; standing still he is caught within 15 s. And `a punch on somebody else's car, no police about: as before`.
+- [ ] They fail; implement; `node --test test/carhits.test.mjs test/carhits-sim.test.mjs test/patrol.test.mjs test/police.test.mjs test/main-smoke.test.mjs` pass. Commit `fix: who hits a police car has its officers out and after him`.

@@ -54,7 +54,7 @@ export function createStanding({ parked, grid, also = [], kinds, traffic, onWay 
   // Back where the map has it, whole (another name, so that nobody knows what it has been through), if it is nowhere else and nothing is in its place.
   function comeBack(seen, day) {
     for (const a of away) a.day ??= day;
-    const k = away.findIndex(({ t, day: left }) => left !== day && !seen(t) && t.uid !== driven() && ![...list, ...(traffic.cars ?? [])].some((o) => o.placed && (o.uid === t.uid || (Math.abs(o.x - t.x) < 90 && Math.abs(o.y - t.y) < 90))));
+    const k = away.findIndex(({ t, b, day: left }) => !list.some((o) => carOverlaps(o, b)) && left !== day && !seen(t) && t.uid !== driven() && ![...list, ...(traffic.cars ?? [])].some((o) => o.placed && o.uid === t.uid) && !(traffic.cars ?? []).some((o) => o.placed && Math.abs(o.x - t.x) < 90 && Math.abs(o.y - t.y) < 90));
     if (k < 0) return;
     const [{ t, b }] = away.splice(k, 1), s = grid.size;
     t.uid += "'"; t.placed = true; t.fade = 0;

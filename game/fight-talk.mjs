@@ -38,6 +38,7 @@ export const PHRASES = {
     { es: "¡Póngase en guardia!", en: "Put your fists up!" },
     { es: "¿Y a usted quién lo invitó?", en: "And who invited you?" },
     { es: "¡Conmigo no se meta!", en: "Don't mess with me!" },
+    { es: "¡Usted no sabe quién soy yo!", en: "You don't know who I am!" },
   ],
   reply: [
     { es: "¿Eso es todo?", en: "Is that all?" },

@@ -1,5 +1,5 @@
 // What each person has lived with Kino (no DOM, no GL), and how they feel about him for it. Kept in kino.storage under one key.
-export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked", "robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car", "took_bribe", "hospital"]; // saved by position: only append
+export const EVENTS = ["bumped", "hit", "beat_kino", "lost_to_kino", "ran_away", "run_over", "saw_fight", "saw_run_over", "neighbour_drowned", "talked", "robbed", "saw_robbery", "apologised", "arrested", "bribed", "car", "stole_car", "took_bribe", "hospital", "pried"]; // saved by position: only append
 
 export const DAY = 1_440_000; // a game day: `now` is the game's clock (clock.ms), 1000 to the game minute
 // What each event weighs (below 0 against Kino) and the game days until it no longer does; it fades evenly. A feeling is the
@@ -24,9 +24,10 @@ const FEELINGS = {
   stole_car: [-3, 10], // and this is as being robbed
   took_bribe: [0, 5], // the officer's own
   hospital: [0, 0], // an ambulance fetched them
+  pried: [-1, 4], // Kino asked too much too soon
 };
 const BY_KINO = FEELINGS.robbed; // run over by Kino himself
-const TALK = new Set(["talked", "apologised"]); // more of them on one game day do not count again; where it was is not kept
+const TALK = new Set(["talked", "apologised", "pried"]); // more of them on one game day do not count again; where it was is not kept
 const SEEN = new Set([...TALK, "bumped", "saw_fight", "saw_run_over", "saw_robbery"]); // nothing of this happened to them
 const MORE = 0.5, TIMES = 4; // each repeat adds half as much again, up to the fourth
 const DROWNED_MOST = -1; // all the drownings together
@@ -54,15 +55,21 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   let unread = true, forgot = false;
   const later = []; // forgotten before the read: taken out of what is read, not of what was noted since
 
-  // Who is forgotten first when there is no room: 0 who has only talked, 1 who has only seen something, 2 whom something happened to, 3 who lost
-  // somebody in these three days; of each, the oldest.
-  const LAST = 3, weightOf = (list) => list.some((e) => e.what === "neighbour_drowned" && Math.abs(now() - e.at) < 3 * DAY) ? LAST : list.every((e) => TALK.has(e.what)) ? 0 : list.every((e) => SEEN.has(e.what)) ? 1 : 2;
+  // Who is forgotten first when there is no room: 0 who has only seen something, 1 who has only talked with him, whatever else they saw, 2 whom something
+  // happened to, 3 who lost somebody in these three days, 4 who has talked with him on two days, 5 on four; of each, the oldest.
+  const talks = (e) => e.what === "talked" && e.by === "kino"; // what says how well they know him
+  const LAST = 5, weightOf = (list) => {
+    const days = list.find(talks)?.n ?? 0;
+    if (days >= 2) return days >= 4 ? LAST : 4;
+    if (list.some((e) => e.what === "neighbour_drowned" && Math.abs(now() - e.at) < 3 * DAY)) return 3;
+    if (!list.every((e) => SEEN.has(e.what))) return 2;
+    return days || list.every((e) => TALK.has(e.what)) ? 1 : 0;
+  };
 
-  // Down to `max`: who has only talked goes first, then who has only seen, then the oldest, last those of 3. newest, the one just noted, stays; but for a talk only who has
-  // seen something makes room, or the talk is not kept.
+  // Down to `max`, in the order of weightOf. newest, the one just noted, stays; but for a first talk only 0 and 1 make room, or it is not kept.
   function trim(newest) {
-    const talk = people.has(newest) && weightOf(people.get(newest)) === 0;
-    for (const goes of [(w) => w === 0, (w) => w === 1, talk ? null : (w) => w < LAST, () => true]) {
+    const talk = people.has(newest) && weightOf(people.get(newest)) === 1;
+    for (const goes of [(w) => w === 0, (w) => w === 1, talk ? null : (w) => w < 3, (w) => w < 4, (w) => w < LAST, () => true]) {
       if (!goes) people.delete(newest);
       else for (const [id, list] of people) {
         if (people.size <= max) return;
@@ -77,13 +84,14 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   const aboutKino = (e) => e.by === "kino" || e.what === "saw_robbery";
 
   // Over the limit the oldest of what is not Kino's goes, never the one just added; nor who was lost; then what only was seen or said.
+  // The talks with him only when there is no other.
   function fit(list) {
     while (list.length > each) {
       let i = list.length - 1;
       while (i > 0 && (aboutKino(list[i]) || list[i].what === "neighbour_drowned")) i--;
-      if (i === 0) for (i = list.length - 1; i > 0 && !SEEN.has(list[i].what); i--);
-      if (i === 0) for (i = list.length - 1; i > 0 && list[i].what === "neighbour_drowned"; i--);
-      if (i > 0) list.splice(i, 1); else list.pop();
+      if (i === 0) for (i = list.length - 1; i > 0 && (talks(list[i]) || !SEEN.has(list[i].what)); i--);
+      if (i === 0) for (i = list.length - 1; i > 0 && (talks(list[i]) || list[i].what === "neighbour_drowned"); i--);
+      list.splice(i > 0 ? i : list.length - (talks(list.at(-1)) ? 2 : 1), 1);
     }
     return list;
   }
@@ -149,12 +157,12 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     }
   }
 
-  // What was noted meanwhile is newer than what was saved, and adds to it.
+  // What was noted meanwhile is newer than what was saved, and adds to it; a day of talk counts once.
   function merge(old) {
     for (const [id, list] of people) {
       for (const o of old.get(id) ?? []) {
         const e = list.find((n) => n.what === o.what && n.by === o.by);
-        if (e) { e.n += o.n; if (o.about && !e.about) e.about = o.about; if (o.wheel) e.wheel = true; } else list.push(o);
+        if (e) { e.n += o.n - (TALK.has(e.what) && sameDay(e.at, o.at) ? 1 : 0); if (o.about && !e.about) e.about = o.about; if (o.wheel) e.wheel = true; } else list.push(o);
       }
       old.delete(id); old.set(id, fit(list));
     }

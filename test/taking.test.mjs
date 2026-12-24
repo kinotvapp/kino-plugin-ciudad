@@ -8,14 +8,14 @@ import { VEHICLES } from "../game/vehicles.mjs";
 
 const T = 32, DT = 1000 / 60, vehicle = (id) => VEHICLES.find((v) => v.id === id);
 // One vehicle at (400, 400) and Kino beside it; what the other modules would do is written down.
-function world({ id = "taxi", angle = 0, empty = false, parked = false, driver = false, walls = () => false, at = [440, 400], room = () => true } = {}) {
+function world({ id = "taxi", angle = 0, empty = false, parked = false, driver = false, walls = () => false, at = [440, 400], room = () => true, taken = () => false } = {}) {
   const grid = solidGrid(40, 40, T, walls), me = { x: at[0] - 4, y: at[1] - 4, w: 8, h: 8 }, w = { log: [], me, broken: false, driver, said: [] };
   const thing = w.thing = { vehicle: vehicle(id), x: 400, y: 400, angle, hx: Math.sin(angle), hy: -Math.cos(angle), uid: 7, placed: true, halted: true, speed: 0, empty: empty || parked, parked };
   const traffic = { cars: thing.empty ? [] : [thing], take: (t) => { w.log.push("traffic.take"); t.placed = false; t.x = t.y = -1e9; } };
   const standing = w.standing = { list: thing.empty ? [thing] : [], take: (t) => { w.log.push("standing.take"); standing.list = standing.list.filter((o) => o !== t); }, put: (v, x, y, a, uid) => { const t = { ...thing, vehicle: v, x, y, angle: a, hx: Math.sin(a), hy: -Math.cos(a), uid, empty: true, parked: false, placed: true }; standing.list.push(t); return t; } };
   const carhits = { empty: () => !w.driver, broken: () => w.broken, alarm: () => w.log.push("alarm"), take: (t) => w.log.push(`carhits.take ${t.uid}`) };
   const driving = w.driving = createDriving({ grids: [grid] });
-  const free = (x, y, own) => { const b = { x: x - 4, y: y - 4, w: 8, h: 8 }, c = Math.floor(x / T), r = Math.floor(y / T); return room() && !grid.cells[r * 40 + c] && !carOverlaps(own, b); };
+  const free = (x, y, own) => { const b = { x: x - 4, y: y - 4, w: 8, h: 8 }, c = Math.floor(x / T), r = Math.floor(y / T); return room() && !taken(x, y) && !grid.cells[r * 40 + c] && !carOverlaps(own, b); };
   const taking = w.taking = createTaking({ driving, standing, traffic, carhits, me, free });
   w.step = (push = 0, ready = true) => { const e = taking.update(DT, ready, push); if (e) w.said.push(e); if (taking.dx || taking.dy) { moveBox(me, taking.dx * 60 * DT / 1000, taking.dy * 60 * DT / 1000, grid); assert.ok(!thing.placed || !carOverlaps(thing, { x: me.x + 2, y: me.y + 2, w: 4, h: 4 }), "through the car"); } driving.update(DT, 0, 0, 0); };
   w.run = (ms, until) => { for (let t = 0; t < ms; t += DT) { w.step(); if (until?.()) return t; } return -1; };
@@ -150,4 +150,20 @@ test("one that was pushed: not to be entered while it slides; left locked, it is
   const a = w.run(6000, () => w.driving.on), b = free.run(6000, () => free.driving.on);
   assert.ok(Math.abs(a - b - 1500) < 60, `${a} ${b}`);
   assert.deepEqual(w.said, ["locked", "in"]);
+});
+
+test("no door can be reached: no wheel, and the press is nothing to it; one side clear, or the neighbour driven off, and it shows", () => {
+  let shut = true;
+  const w = world({ parked: true, at: [400, 440], taken: (x) => shut && x !== 400 });
+  assert.deepEqual([w.taking.can, w.taking.press()], [null, false]);
+  shut = false; w.step();
+  assert.equal(w.taking.can, w.thing);
+  assert.equal(world({ parked: true, taken: (x) => x > 400 }).taking.can.uid, 7, "by the other door");
+});
+
+test("the nearest has no door free: the one further off that has is offered", () => {
+  const w = world({ parked: true, taken: (x) => x < 440 }), further = { ...w.thing, x: 485, uid: 8 };
+  w.standing.list.push(further);
+  w.step();
+  assert.equal(w.taking.can, further);
 });
