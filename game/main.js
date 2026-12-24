@@ -26,6 +26,7 @@ import { coversOf, settlePosts } from "./posts.mjs";
 import { cinemaScene } from "./cinema.mjs";
 import { houseScene, lampBases, postBases, roofDetails, trunkBases } from "./houses.mjs";
 import { createCanopy } from "./canopy.mjs";
+import { createDoors, listDoors } from "./doors.mjs";
 import { createBehind } from "./behind.mjs";
 import { PROPS } from "./props.mjs";
 import { createWalker, dirIndex, restOf, kinoCell } from "./walker.mjs";
@@ -416,6 +417,9 @@ const play = (() => {
     };
     mesh.wallAt = facadeWalls({ cols: map.cols, rows: map.rows, tile: TILE, groundId, floorsAt, buildingAt: mesh.buildingAt, objects: shown, atlas });
     gl.upload(buildChunks({ ...mesh, inset, narrow: Math.sin(TURNED) || 1 }), buildShadows({ ...mesh, casts: barrio.casts }));
+    // Preview only: ?doors=0.5 holds every door on screen that much open.
+    const doors = createDoors(listDoors({ objects: shown, atlas, tile: TILE, floorH: FLOOR_H, nameAt: mesh.wallAt.nameAt, wallAt: mesh.wallAt, plain: (c, r) => mesh.buildingAt(c, r)?.wall ?? atlas.wall[0], floorsAt, lift: (c, r, z) => inset.rectAt(c, r)?.S(z) ?? z }),
+      { inside: atlas.facade.inside, held: PREVIEW.has("doors") ? Number(PREVIEW.get("doors")) : null });
     resize();
     // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not
     // the water tile (id 4): he can walk into the lake, and falls in (water.mjs).
@@ -595,7 +599,7 @@ const play = (() => {
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me, may });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor, may });
     const covered = createCovered(floorsAt, TILE);
-    city = { covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(shown, PROPS, places.zoneAt, hang.hung, TURNED), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { doors, covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(shown, PROPS, places.zoneAt, hang.hung, TURNED), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
@@ -842,6 +846,7 @@ const play = (() => {
         if (s.on && s.t >= 0 && s.t < dt) speak(s.text, s.id, AS_CALL, "happy");
       }
       // After the fights and the talk, whose words go first.
+      city.doors.update(dt, city.citizens, shopping.inside);
       city.hawkers.update(dt, kinoState, cam, shopping.at, canAct() && !talking.on && !driving.on && !ride.busy && !movies.busy && !movies.watching && !taking.busy && !fight.foe && !fight.busy && !fight.bar && city.police.state !== "chase", shopping.busy, talking.id);
       city.company.update(dt, kinoState, canAct() && !talking.on && !movies.busy && !movies.watching && !shopping.busy, !fight.foe && !fight.busy && !fightTalk.showing && !football.showing && !city.hawkers.showing);
       if (football.kick) playAt("kick", football.kickX, football.kickY, football.kick, 1.3);
@@ -880,7 +885,8 @@ const play = (() => {
       for (let i = 0; i < pigeons.count; i++) if (inView(pigeons.list[i], cam, BIRD_MARGIN)) birds++;
       const balls = city.football.list;
       for (let i = 0; i < balls.length; i++) if (inView(balls[i], cam, BIRD_MARGIN)) birds++; // counted with them
-      const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - stand - 1; // 1: the car he drives
+      const doorways = city.doors.plan(cam, hour);
+      const free = 191 - birds - cars.reduce((n, c) => n + (c.placed ? 1 : 0), 0) - stand - doorways - 1; // 1: the car he drives
       let room = free; // what is left for the bars and what comes after them
       // Birds on the ground are ground marks (under people); flying ones go after the cars.
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (!b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
@@ -888,6 +894,7 @@ const play = (() => {
         const b = balls[i], s = 8 * b.size;
         if (inView(b, cam, BIRD_MARGIN)) gl.quad(b.x, b.y, 2, s, s, BALL.u0, BALL.v0, BALL.u1, BALL.v1, b.angle);
       }
+      city.doors.under(gl);
       const LAMP_BAR = 1.7; // the bars are lamps: brighter than what the hour's light leaves them
       // An arrow and its mirror image, side by side; left: where along the mark's own x the driver's left is.
       const turns = (m, z, w, h, u, left) => {
@@ -918,15 +925,18 @@ const play = (() => {
       farToNear(queue, order, pets.list, pets.count);
       for (let i = 0; i < queue.length; i++) { // far to near: the later one covers
         const p = queue[i];
-        if (p === kinoState || city.walled(p)) continue; // Kino is in the sprite batch; indoors, a front would not hide them
+        const through = p === kinoState || p.kind ? null : city.doors.cross(p); // going through a door: seen there, whatever walled says
+        if (p === kinoState || !through && city.walled(p)) continue; // Kino is in the sprite batch; indoors, a front would not hide them
         if (p.kind) { drawPet(p, size, feet); continue; } // a dog or a cat: in the same batch, flat, so it casts no shadow of the sun's
         const flown = p.pose === POSE.HURT ? Math.max(0, p.jab) : 0; // a kick's push: their shadow goes with them
+        if (through) { drawThrough(p, through, size, shadowW, shadowH, contact); continue; }
         if (p.sink === 0 && contact > 0.02) gl.shadow(p.x + DX[p.dir] * flown, p.y + DY[p.dir] * flown + feet, shadowW, shadowH, contact);
         // A fighter, or who lies there, nearer the camera than Kino covers him: after him, and so is whoever near him is nearer still than that fighter.
         const under = late.length ? late[late.length - 1] : kinoState; // over whoever was put off last too, though Kino is out of their reach
         if (!hidden && afloat === 1 && (late.length > 0 || p.pose !== POSE.NONE || p === city.fight.foe) && p.y > kinoState.y && Math.abs(p.x - under.x) < size && p.y - under.y < size) late.push(p);
         else drawPerson(p, size);
       }
+      city.doors.over(gl);
       for (let i = 0; i < pigeons.count; i++) {
         const b = pigeons.list[i], k = 1 - b.z / 180; // the shadow shrinks as the bird climbs
         if (inView(b, cam, BIRD_MARGIN)) gl.shadow(b.x, b.y + bird * 0.3, bird * 0.5 * k, bird * 0.22 * k);
@@ -975,7 +985,7 @@ const play = (() => {
       // What he stands behind is drawn again over him, the crowns of trees see-through. Also while he blinks.
       const fountain = [0, 2, 1, 2][(city.clock / 180 | 0) % 4]; // low, full, tall, full
       if (afloat === 1 && !city.ride.aboard && !city.ride.away && !city.indoors && !city.driving.on) city.canopy.draw(gl, x, y, size, fountain);
-      city.night.draw(gl, hour, camX, camY, cam.w, cam.h, city.lit, vis, signals, clock);
+      city.night.draw(gl, hour, camX, camY, cam.w, cam.h, city.lit, vis, signals, clock, city.doors.spills);
       gl.phase(fountain);
       gl.draw();
       meter.drawEnd();
@@ -1200,6 +1210,16 @@ const play = (() => {
       gl.part(x, y, z, left, l.x, l.y, l.w, l.h, l.dx, l.dy, parts.mirror, lean, parts.dye, i, sway);
     }
     gl.foot?.();
+  }
+  // Somebody going through a door (doors.mjs cross): past the wall's line they stand on it, a little smaller, and low in depth, so
+  // that the leaves and the front at the sides hide them.
+  function drawThrough(p, to, size, shadowW, shadowH, contact) {
+    const { x, y, z } = p, large = size * to.scale;
+    p.x = to.x; p.y = to.y;
+    if (to.behind) p.z = 9.5;
+    if (contact > 0.02) gl.shadow(p.x, p.y + large * 0.44, shadowW, shadowH, contact);
+    drawPerson(p, large);
+    p.x = x; p.y = y; p.z = z;
   }
   // His walking or running cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell.
   function drawKino(x, y, size) {

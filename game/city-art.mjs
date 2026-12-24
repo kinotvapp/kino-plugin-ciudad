@@ -53,6 +53,14 @@ const grain = (draw) => (r) => {
   }
 };
 
+// Behind an open door (doors.mjs): a dark room with a hint of floor on the left half, on the right the same lit and warm, by night.
+const INSIDE = (r) => {
+  const room = (x, wall, shade, floor, seam) => { r(wall, x, 0, 60, 120); r(shade, x, 0, 60, 22); r(floor, x, 88, 60, 32); r(seam, x, 88, 60, 4); r(seam, x, 104, 60, 2); };
+  room(0, "#242a33", "#181d25", "#4a4440", "#332f2d");
+  room(60, "#d9a45a", "#b98543", "#8a5a34", "#6a4428");
+  r("#fff0bd", 78, 4, 24, 10); // the lamp
+};
+
 // Each painter draws into a 120x120 box with origin (0,0) via the translate helper `r(color,x,y,w,h)`.
 const GROUND = [
   (r) => { // plain asphalt with specks: no lane mark, since horizontal and vertical streets share this cell
@@ -574,6 +582,7 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null) {
       return paint(photo(opening(HOUSE_COLOURS[c]), piece), x + GUT, y + GUT, CELL, true, CELL / 2);
     })])),
   };
+  facade.inside = quarter(INSIDE, 63, 3);
   /** The uv of the ground with this id in the cell (c, r). */
   const groundAt = (id, c, r) => surfaceAt(PHOTOGRAPHED[id], c, r) ?? ground[id];
   // The rows y to y1 of each cloth's cell.

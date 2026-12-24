@@ -263,6 +263,8 @@ uniform sampler2D uColours; // and the colours, a row each look
 uniform sampler2D uShine; // the vehicles': normal across, normal along, gloss
 uniform vec3 uGlint; // the sun's light on their paint
 uniform vec3 uSheen; // and the sky's
+uniform vec3 uHorizon; // what a door's glass gives back, as the windows beside it (CITY_FRAG)
+uniform P float uDown; // one unit down the screen, of the lamps' map
 ${LIGHT}
 float bayer(vec2 p) { p = mod(floor(p), 2.0); return 2.0 * abs(p.x - p.y) + p.y; } // 0 to 3
 vec4 colour(float k, float row) { return texture2D(uColours, vec2(0.125 + 0.25 * k, (row + 0.5) / ${DYE_ROWS}.0)); }
@@ -332,13 +334,20 @@ void main() {
   vec4 c = texture2D(uTex, vUv);
   if (c.a < 0.5) discard;
   float shade = vShade;
-  if (shade > 3.5) { // 4 to 5: dissolves, pixel by pixel in 16 steps
+  if (shade > 3.5 && shade < 8.0) { // 4 to 5: dissolves, pixel by pixel in 16 steps
     vec2 p = gl_FragCoord.xy / 2.0;
     if ((4.0 * bayer(p) + bayer(p / 2.0) + 0.5) / 16.0 < shade - 4.0) discard;
     shade = 1.0;
   }
   vec3 l = scene(sunlit, lamps);
+  if (shade > 8.0) { // a door's piece of its front (doors.mjs): lit as the city lights a south face, or it would show as a patch
+    shade -= 10.0;
+    // the lamps as a front reads them, on the pavement before it: about twice its height down the screen
+    lamps = ${LAMP_RANGE}.0 * texture2D(uLamps, gl_FragCoord.xy * uScreen - vec2(0.0, uDown * (3.0 + 2.0 * vWorld.z))).rgb * (1.0 - 0.6 * smoothstep(8.0, 72.0, vWorld.z));
+    l = light(vec3(0.0, 1.0, 0.0), sunlit, 1.0, soften(lamps)) + 0.42 * uSun;
+  }
   vec3 seen = c.rgb * shade * l;
+  if (vShade > 8.0 && c.a < 0.9) seen = mix(seen, uHorizon * 0.9 * mix(0.45, 1.0, clamp((vWorld.z - 1.6) / 32.0, 0.0, 1.0)), 0.5) + 0.25 * lamps * lamps; // its glass (alpha 0.8)
   if (shade > 2.5) seen = c.rgb * vec3(1.15, 1.08, 0.95); // a lamp that is on (a headlamp): its own warm white, whatever the hour
   if (vShine.z > 0.0) seen = shone(seen, sunlit, lamps);
   gl_FragColor = vec4(graded(seen) + air(lamps), 1.0);

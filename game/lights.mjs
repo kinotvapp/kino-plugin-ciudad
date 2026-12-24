@@ -37,6 +37,7 @@ const SHOPS = {
   banco: [0.95, 0.9, 0.7], taller: [1.15, 0.75, 0.42], gasolinera: [1.3, 1.05, 0.95],
 };
 for (const rgb of Object.values(SHOPS)) rgb.spill = rgb.map((v, i) => 0.6 * WARM[i] + 0.4 * v); // through the door and the windows
+const DOOR_GLOW = [0.65, 0.46, 0.25], DOOR_WIDE = 44, DOOR_LONG = 64;
 const HEAD = [1.7, 1.6, 1.35], TAIL = [1, 0.05, 0.03], BLUE = [0, 0.35, 1.7], RED = [1.6, 0, 0.06], CABIN = [0.75, 0.8, 0.85];
 const SIGNAL = [[0.8, 1.6, 1], [1.6, 1.4, 0.6], [1.6, 0.7, 0.6]]; // green, yellow, red
 const JUNCTION = [0.75, 0.7, 0.6]; // what the lamps of its corners give together, in the middle of a junction
@@ -155,12 +156,16 @@ export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle 
 
   /** Queues the lights on the renderer. The camera's centre and ground size, the cars (one that is `inside`, under a roof,
    *  shows no lights), the junctions on screen, their signals and clock (ms). In full day it queues nothing. */
-  function draw(gl, hour, camX, camY, camW, camH, cars, junctions, signals, clock) {
+  function draw(gl, hour, camX, camY, camW, camH, cars, junctions, signals, clock, spills = null) { // spills: of the open doors (doors.mjs)
     const h = wrap(hour), since = h < 12 ? h + 24 : h;
     if (h >= 7.2 && h < 17) return;
     view.camX = camX; view.camY = camY; view.w = camW; view.h = camH; view.x = camX - camW / 2; view.y = camY - camH / 2;
     n = 0;
     const dusk = 1 - sunAt(hour, sun).strength; // the traffic lights do not show while the sun is out
+    if (spills) for (let i = 0; i < spills.n; i++) { // a dim cone out of a door onto the pavement
+      const q = spills[i];
+      offer(q.x, q.y + DOOR_LONG / 2 - 6, 0, DOOR_WIDE, DOOR_LONG, DOOR_GLOW[0] * q.k, DOOR_GLOW[1] * q.k, DOOR_GLOW[2] * q.k, Math.PI, 1);
+    }
     for (let i = 0; i < cars.length; i++) if (cars[i].placed && !cars[i].inside && !cars[i].empty && !covered(cars[i])) car(cars[i], i, hour, clock);
     const c0 = Math.floor((view.x - margin) / CELL), c1 = Math.floor((view.x + view.w + margin) / CELL), r1 = Math.floor((view.y + view.h + margin) / CELL);
     for (let r = Math.floor((view.y - margin) / CELL); r <= r1; r++) for (let c = c0; c <= c1; c++) {
