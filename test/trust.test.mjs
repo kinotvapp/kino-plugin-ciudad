@@ -63,3 +63,11 @@ test("it does not fade, and a clock that starts over changes nothing", () => {
   assert.equal(trustOf(WHO.usual, { memory, ms: clock.ms }), FRIEND);
   assert.equal(trustOf(WHO.usual, { memory, ms: at - 100 * DAY }), FRIEND);
 });
+
+test("a clock that starts over, short of a friend: the same before and after", () => {
+  const { clock, memory } = setup();
+  memory.note(1, "talked"); clock.ms += DAY; memory.note(1, "talked");
+  const at = clock.ms;
+  assert.equal(trustOf(WHO.usual, { memory, ms: at }), KNOWN, "that same day");
+  for (const ms of [at + 100 * DAY, at - 100 * DAY]) assert.equal(trustOf(WHO.usual, { memory, ms }), TRUSTED, `${ms - at}`);
+});

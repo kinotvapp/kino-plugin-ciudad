@@ -387,9 +387,9 @@ test("at the limit of people a talk takes the place of nobody hurt, robbed, run 
   // With room, or among who only saw something, a talk is kept.
   const { m: free } = setup({ max: 3 });
   free.note(1, "hit"); free.note(2, "saw_fight"); free.note(3, "saw_fight"); free.note(4, "talked"); free.note(5, "talked");
-  assert.deepEqual([1, 2, 3, 4, 5].map((id) => free.of(id).length), [1, 0, 1, 0, 1]);
-  free.note(6, "bumped"); // who has only talked makes room for anything that happens
-  assert.deepEqual([1, 3, 5, 6].map((id) => free.of(id).length), [1, 1, 0, 1]);
+  assert.deepEqual([1, 2, 3, 4, 5].map((id) => free.of(id).length), [1, 0, 0, 1, 1]);
+  free.note(6, "bumped"); // who has only seen is gone: then who has only talked makes room
+  assert.deepEqual([1, 3, 5, 6].map((id) => free.of(id).length), [1, 0, 1, 1]);
 });
 
 test("over the 40 KB what was said goes first: a hundred talks lose neither victim nor widow", async () => {
@@ -550,4 +550,43 @@ test("pried: saved last, against him for two days, once a day", () => {
   assert.equal(m.feels(1), -1);
   clock.t += 0.1 * DAY;
   assert.equal(m.feels(1), 0);
+});
+
+test("a neighbour met yesterday goes after the passers-by", () => {
+  const { m, clock } = setup({ max: 3 });
+  m.note(1, "talked"); m.note(1, "saw_fight");
+  clock.t += DAY;
+  m.note(2, "saw_fight"); m.note(3, "saw_fight"); m.note(4, "saw_fight");
+  assert.deepEqual([1, 2, 3, 4].map((id) => m.of(id).length > 0), [true, false, true, true]);
+});
+
+test("a talk noted before the load on the day of the saved one does not count that day twice", async () => {
+  for (const [later, n] of [[0, 3], [DAY, 4]]) {
+    const { m, clock, make } = setup();
+    clock.t = 100 * DAY;
+    days(m, clock, 1, 3);
+    clock.t -= DAY; // the third day again
+    m.note(1, "hit");
+    await m.save(true);
+    clock.t += later + 5000;
+    const again = make();
+    again.note(1, "talked"); again.note(1, "hit");
+    await again.load();
+    assert.deepEqual(["talked", "hit"].map((what) => again.of(1).find((e) => e.what === what).n), [n, 2], `${later}`);
+  }
+});
+
+test("over the 40 KB a friend who is the oldest stays, and who has only seen goes before who has talked", async () => {
+  const { m, clock, make, writes } = setup();
+  const far = { es: "ñ".repeat(40), en: "ñ".repeat(40) };
+  days(m, clock, 1, 4);
+  m.note(2, "talked");
+  for (let id = 10; id < 120; id++) for (const what of ["saw_fight", "saw_run_over", "bumped"]) { clock.t += 1000; m.note(id, what, far); }
+  await m.save(true);
+  assert.ok(Buffer.byteLength(writes[0]) < 40 * 1024);
+  const again = make();
+  await again.load();
+  assert.equal(again.of(1)[0].n, 4);
+  assert.equal(again.of(2).length, 1);
+  assert.equal(again.of(10).length, 0, "the oldest who only saw");
 });

@@ -55,19 +55,20 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   let unread = true, forgot = false;
   const later = []; // forgotten before the read: taken out of what is read, not of what was noted since
 
-  // Who is forgotten first when there is no room: 0 who has only talked, 1 who has only seen something, 2 whom something happened to, 3 who lost
-  // somebody in these three days, 4 who has talked with him on two days, 5 on four; of each, the oldest.
-  const daysTalked = (list) => list.find((e) => e.what === "talked" && e.by === "kino")?.n ?? 0;
+  // Who is forgotten first when there is no room: 0 who has only seen something, 1 who has only talked with him, whatever else they saw, 2 whom something
+  // happened to, 3 who lost somebody in these three days, 4 who has talked with him on two days, 5 on four; of each, the oldest.
+  const talks = (e) => e.what === "talked" && e.by === "kino"; // what says how well they know him
   const LAST = 5, weightOf = (list) => {
-    const days = daysTalked(list);
+    const days = list.find(talks)?.n ?? 0;
     if (days >= 2) return days >= 4 ? LAST : 4;
-    return list.some((e) => e.what === "neighbour_drowned" && Math.abs(now() - e.at) < 3 * DAY) ? 3 : list.every((e) => TALK.has(e.what)) ? 0 : list.every((e) => SEEN.has(e.what)) ? 1 : 2;
+    if (list.some((e) => e.what === "neighbour_drowned" && Math.abs(now() - e.at) < 3 * DAY)) return 3;
+    if (!list.every((e) => SEEN.has(e.what))) return 2;
+    return days || list.every((e) => TALK.has(e.what)) ? 1 : 0;
   };
 
-  // Down to `max`: who has only talked goes first, then who has only seen, then the oldest of 2, then 3, 4 and 5. newest, the one just noted, stays; but for a talk only who has
-  // seen something makes room, or the talk is not kept.
+  // Down to `max`, in the order of weightOf. newest, the one just noted, stays; but for a first talk only 0 and 1 make room, or it is not kept.
   function trim(newest) {
-    const talk = people.has(newest) && weightOf(people.get(newest)) === 0;
+    const talk = people.has(newest) && weightOf(people.get(newest)) === 1;
     for (const goes of [(w) => w === 0, (w) => w === 1, talk ? null : (w) => w < 3, (w) => w < 4, (w) => w < LAST, () => true]) {
       if (!goes) people.delete(newest);
       else for (const [id, list] of people) {
@@ -83,8 +84,7 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
   const aboutKino = (e) => e.by === "kino" || e.what === "saw_robbery";
 
   // Over the limit the oldest of what is not Kino's goes, never the one just added; nor who was lost; then what only was seen or said.
-  // The talks with him, which say how well they know him, only when there is no other.
-  const talks = (e) => e.what === "talked" && e.by === "kino";
+  // The talks with him only when there is no other.
   function fit(list) {
     while (list.length > each) {
       let i = list.length - 1;
@@ -157,12 +157,12 @@ export function createMemory({ storage, now, max = 120, each = 8 }) {
     }
   }
 
-  // What was noted meanwhile is newer than what was saved, and adds to it.
+  // What was noted meanwhile is newer than what was saved, and adds to it; a day of talk counts once.
   function merge(old) {
     for (const [id, list] of people) {
       for (const o of old.get(id) ?? []) {
         const e = list.find((n) => n.what === o.what && n.by === o.by);
-        if (e) { e.n += o.n; if (o.about && !e.about) e.about = o.about; if (o.wheel) e.wheel = true; } else list.push(o);
+        if (e) { e.n += o.n - (TALK.has(e.what) && sameDay(e.at, o.at) ? 1 : 0); if (o.about && !e.about) e.about = o.about; if (o.wheel) e.wheel = true; } else list.push(o);
       }
       old.delete(id); old.set(id, fit(list));
     }
