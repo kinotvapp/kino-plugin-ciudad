@@ -13,6 +13,8 @@ Today an officer in sight chases from the first blow, and each neighbour who see
 - **A blow to an officer**: as today, at once.
 - Nobody called and no officer stepped in: no star. Gone from there when they arrive: they do not find him, as today.
 - An officer on the beat knows of a call only 10 s after it.
+- **What a fight is worth** (added the same day: "getting to 5 stars was very easy, I only hit 2 people and robbed 1"): one star, two if he hits two people or more within a minute. The money
+  that falls from who he has just knocked out is part of the fight. Neither adds stars by going on; what is grave does, as in the chase.
 
 ## 2. Crashes with weight
 - What he runs into is pushed by how hard it was, and turns if it was off its middle; it slides and stops in about a second. Parked ones too.

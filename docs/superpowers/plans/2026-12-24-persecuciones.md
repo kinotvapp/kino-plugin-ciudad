@@ -142,3 +142,19 @@ In `main.js` a crash with a car: `carhits.crash` as today, then `shove.hit(car, 
 
 ### Task 7: the lead
 - [ ] Whole suite; review of the branch; `npm run build`; in the browser: a fight, a crash with each kind, a chase at 2 and at 5 stars. Then the Redmi's frames, and the owner tries it.
+
+### Task 8: a fight is not five stars (added 2026-12-24, asked for by the owner playing 0.7.0: "getting to 5 stars was very easy, I only hit 2 people and robbed 1")
+
+**Files:** modify `game/police.mjs` (`report()`, `offence()`); test `test/police.test.mjs`. After Task 1; at the same time as the end of Task 5, which has the chase's part of the file.
+
+Why it climbs: with the police called or after him, every blow of level 2 seen adds a star each `WORSE_MS`, and since 0.7.0 the money of whoever he knocks out is picked up by itself and comes in as "robbed".
+
+- Blows to anybody but an officer or a paramedic: one star; two once he has hit two different people or more within a minute. The count of three blows (`BLOWS`) goes.
+- "robbed" from somebody he has hit within the last minute is part of that fight: worth two stars at most, no draw of its own, no officer at once because of it; it only counts if they have been called, are after him, or an officer has seen the fight for `FIGHT.seen`. From anybody else: grave, as now.
+- Neither of the two ever adds a star by going on ("worse"), called or chased. What is grave (run over, a vehicle, a blow to an officer or a paramedic, an offence at the wheel) adds one each `WORSE_MS` as today.
+
+- [ ] Tests first:
+  - `two people beaten and robbed: two stars at most` — 60 seeds, 12 blows to each 700 ms apart, the money of both, three neighbours about, with and without an officer in sight, with him in nobody's hands (`kino.hurt`): never over 2; one person beaten and robbed: never over 2, beaten only: never over 1.
+  - `the money of who he has just knocked out calls nobody` — 200 seeds, a fight that was not called, then "robbed" 2 s and 20 s later: state and heat as before it.
+  - `five stars are still there for who goes on running people over as they chase him`.
+- [ ] They fail; implement; adapt the tests that counted three blows to the new rule, saying which. `node --test test/police.test.mjs test/police-map.test.mjs test/purse.test.mjs test/fight.test.mjs test/main-smoke.test.mjs` pass. Commit `fix: a fight is worth two stars at most, and the money that falls in it is no robbery apart`.
