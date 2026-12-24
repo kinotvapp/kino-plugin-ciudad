@@ -541,3 +541,11 @@ test("the feet of the lamp posts, under where they are drawn, and of the trunks,
   const trees = ["tree", "tree-small", "pine", "palm", "lamp"].map((type) => obj(type, 200, 300, 0, 0));
   assert.deepEqual(trunkBases([...trees, obj("bench", 200, 300, 0, 0)], GAME_PROPS), houseScene(trees, atlas, GAME_PROPS, O).solids);
 });
+
+test("a house with the wooden door on its wall has no door box before it", () => {
+  const atlas = { houseWalls: Array.from({ length: 10 }, (_, i) => ({ i })), door: { d: 1 }, doorTop: {} };
+  const o = { type: "house", x: 0, y: 0, w: 96, h: 64, properties: { floors: 1, color: 2, roof: "flat", front: "s" } };
+  const with_ = houseScene([o], atlas, {}, { tile: 32, floorH: 32 }), without = houseScene([o], atlas, {}, { tile: 32, floorH: 32, wooden: () => true });
+  assert.equal(with_.boxes.length, 1);
+  assert.equal(without.boxes.length, 0);
+});

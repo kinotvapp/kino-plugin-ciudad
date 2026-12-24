@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createTopdown } from "../game/kit/topdown-gl.mjs";
 import { buildChunks } from "../game/kit/td-mesh.mjs";
+import { LEAN_MOST } from "../game/kit/td-math.mjs";
 import { buildShadows } from "../game/kit/td-shadow.mjs";
 import { sunAt } from "../game/sun.mjs";
 import { fakeCanvas } from "./fake-gl.mjs";
@@ -1370,4 +1371,17 @@ test("shine: a lost context brings it back, and destroy frees it", () => {
   td.destroy();
   assert.equal(gl.since(d, "deleteTexture").length, 3, "atlas, sheet and shine");
   assert.deepEqual(gl.errors, []);
+});
+
+test("what is built leans in both programs that draw it, by one formula, and only while the city is drawn", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV); td.ambient(0.3, 0.4, 0.6); td.windows(0.45); td.draw();
+  const sources = gl.named("shaderSource").map((c) => c.args[1]).filter((s) => s.includes(`vec3 lean(vec3 p) { return vec3(p.x, p.y - clamp(p.z - 16.0, 0.0, ${LEAN_MOST}.0), p.z); }`));
+  assert.deepEqual(sources.map((s) => s.match(/gl_Position = (.*);/)[1]), ["uVP * vec4(uGround > 0.5 && !stands ? lean(aPos) : aPos, 1.0)", "uVP * vec4(lean(aPos), 1.0)"]);
+});
+
+test("a chunk just south of the view is drawn, as its roofs lean into it; one further south is not", () => {
+  const { td } = setup(), south = 1024 + 333 * Math.tan(FOV / 2), at = (y0) => ({ ...centreChunks[0], x0: 960, x1: 1088, y0, y1: y0 + 512 });
+  td.setCamera(...CENTRE, FOV);
+  for (const [gap, drawn] of [[LEAN_MOST - 1, 1], [LEAN_MOST + 1, 0]]) { td.upload([at(south + gap)]); td.draw(); assert.equal(td.stats.drawCalls, drawn, `${gap} south`); }
 });

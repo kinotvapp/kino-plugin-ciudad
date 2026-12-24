@@ -1,5 +1,6 @@
 // talking.mjs on stand-ins: who can be talked to, the box and when it closes. What is said is talk.test.mjs's.
 import test from "node:test";
+import { LEAN_MOST } from "../game/kit/td-math.mjs";
 import assert from "node:assert/strict";
 import { DOORWAY, POSE } from "../game/citizens.mjs";
 import { createTalking } from "../game/talking.mjs";
@@ -383,8 +384,8 @@ test("nobody is left, nor steps back, under a station's roof, where they are not
 
 test("a stop on Avenida Caracas: under its roof they are not seen, further up the platform they are", () => {
   const { hides } = stationScene([{ type: "station", name: "Caracas - Calle 16", x: 7072, y: 3520, w: 192, h: 32, properties: { sign: "CL 16", road: "s" } }], standIn, { tile: 32 });
-  assert.deepEqual([3504, 3528, 3536, 3545, 3560, 3568].map((y) => hides(7100, y)), [false, false, true, true, true, false]);
-  assert.ok(!hides(7040, 3545), "beside it");
+  assert.deepEqual([3504, 3528, 3536, 3545, 3560, 3568].map((y) => hides(7100, y - LEAN_MOST)), [false, false, true, true, true, false]);
+  assert.ok(!hides(7040, 3545 - LEAN_MOST), "beside it");
 });
 
 test("what is heard of a talk: each line, the option Kino picks, the after line; a skip and a close hush it", () => {

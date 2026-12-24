@@ -11,7 +11,7 @@ from io import BytesIO
 from pathlib import Path
 import numpy as np
 from PIL import Image
-from facade_relief import blur, height as facade_height
+from facade_relief import blur, height as facade_height, height2 as facade_height2
 from metal_relief import across, outward
 import roof_relief
 
@@ -223,16 +223,56 @@ def wall_slopes(g, module, side, down):
         box = (slice(g.MODULE_Y[r] + g.INSET, g.MODULE_Y[r + 1] - g.INSET), slice(g.MODULE_X[c] + g.INSET, g.MODULE_X[c + 1] - g.INSET))
         s, mask = g.wrapped(walls[box]), glass[box]
     s, mask = np.roll(s, down, 0), np.roll(mask, down, 0)
-    edge = np.roll(np.hypot(walls[box][..., 0], walls[box][..., 1]) > 1, down, 0)  # reveals, frames, sills
+    edge = np.roll(steep(walls[box]), down, 0)
     if module == (2, 2):
         edge = np.tile(edge, (2, 1))
-    s, mask, edge = g.shrink(s, side), g.shrink(np.dstack([mask.astype(float)] * 3), side)[..., 0], g.shrink(np.dstack([edge.astype(float)] * 3), side)[..., 0]
+    s, mask, edge = g.shrink(s, side), g.shrink(flat3(mask), side)[..., 0], g.shrink(flat3(edge), side)[..., 0]
+    return wall_aimed(s, mask, edge)
+
+
+def steep(s):
+    """Where the reveals, frames and sills are."""
+    return np.hypot(s[..., 0], s[..., 1]) > 1
+
+
+def flat3(a):
+    return np.dstack([a.astype(float)] * 3)
+
+
+def wall_aimed(s, glass, edge):
+    """A wall's final slopes: 0.5 at its reveals and sills, 0.07 on its face; its glass mirrors."""
     k_edge = scale(s, 0.5, edge > 0.5) if (edge > 0.5).any() else 0
     k_face = scale(s, 0.07, edge < 0.05) if (edge < 0.05).any() else k_edge
     t = np.clip(edge * 2, 0, 1)[..., None]
     s = s * (k_face * (1 - t) + k_edge * t)
-    s[..., 2] = 0.05 + 0.75 * mask
+    s[..., 2] = 0.05 + 0.75 * glass
     return s
+
+
+@lru_cache(maxsize=1)
+def facade2_sheet():
+    return slopes(facade_height2())
+
+
+@lru_cache(maxsize=None)
+def facade2_slopes(g, module, w, h):
+    """The final slopes of a module of facades-2.jpg at w x h; it joins its neighbour in the same row, as cut_ground.finish."""
+    box = g.box2(module)
+    a, glass = facade2_sheet()[box], g.facades2()[1][box]
+    s = g.resized(g.wrapped(a, (1,)), w, h)
+    return wall_aimed(s, g.resized(flat3(glass), w, h)[..., 0], g.resized(flat3(steep(a)), w, h)[..., 0])
+
+
+def facade_normals(g):
+    """As cut_ground.facade_pieces(): CITY2, then HOUSE2 by module and then colour, two to a column."""
+    city = [encode(facade2_slopes(g, module, g.INNER_WALL, g.INNER_WALL)) for module, _ in g.CITY2]
+    house = [encode(facade2_slopes(g, m, g.INNER_WALL, g.HALF_WALL)) for m in g.HOUSE2 for _ in g.HOUSE_PAINTS]
+    columns = []
+    for i in range(0, len(house), 2):
+        column = encode(np.zeros((g.INNER_WALL, g.INNER_WALL, 3)))
+        column[:g.HALF_WALL], column[g.HALF_WALL:2 * g.HALF_WALL] = house[i], house[i + 1]
+        columns.append(column)
+    return city + columns
 
 
 def roofs():
@@ -240,6 +280,7 @@ def roofs():
     pieces = [encode(piece_slopes(g, name, box, side, blend)) for name, box, side, _, _, _, blend in g.PIECES]
     pieces += [encode(part_slopes(g, *spec, *relief)) for spec, relief in zip(g.PARTS, PART_RELIEF, strict=True)]
     pieces += [encode(wall_slopes(g, module, side, down)) for module, side, _, _, down in g.WALLS]
+    pieces += facade_normals(g)
     out = np.zeros((max(len(p) for p in pieces), sum(len(p) for p in pieces), 4), np.uint8)
     out[...] = (128, 128, 0, 255)
     x = 0

@@ -152,12 +152,15 @@ test("no light is baked in: on every surface, what faces up-left is no brighter 
   const pieces = [120, 120, 120, 120, 56, 56, 120, 120, 56, 120, 120, 120, 120, ...Array(24).fill(120), 56, 56, 56];
   let x = 0;
   const roofs = pieces.map((side) => [(x += side) - side, 0, side]);
+  // then the facades: the city's eleven, and the barrio's, two to a column
+  for (let i = 0; i < 11; i++, x += 120) roofs.push([x, 0, 120]);
+  for (let i = 0; i < 24; i++, x += 120) roofs.push([x, 0, 120, 56], [x, 56, 120, 56]);
   assert.equal(x, sheet("roofs").width);
   for (const [name, list] of [["ground", blocks], ["roofs", roofs]]) {
     const a = sheet(name), n = sheet(`${name}-normal`);
-    for (const [x0, y0, side] of list) {
+    for (const [x0, y0, side, high = side] of list) {
       const sum = [0, 0], count = [0, 0];
-      for (let y = y0; y < y0 + side; y++) for (let x = x0; x < x0 + side; x++) {
+      for (let y = y0; y < y0 + high; y++) for (let x = x0; x < x0 + side; x++) {
         const p = a.px(x, y), [r, g] = rgb(n.px(x, y)), lean = r + g - 256;
         if ((p & 255) < 255 || Math.abs(lean) < 13) continue;
         const [R, G, B] = rgb(p), way = lean < 0 ? 0 : 1;

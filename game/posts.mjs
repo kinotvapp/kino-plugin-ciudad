@@ -1,6 +1,7 @@
 // Where the street names' posts stand: where the map's plates had their post, unless an awning or a roof would hide it there; then
 // the nearest clear place of the same corner. Pure. The map is frozen: the place is noted on the object (`foot`), which the drawing,
 // Kino's grid and the address panel read (houses.mjs: postFoot).
+import { leanOf } from "./kit/td-math.mjs";
 import { leanZ, postFoot } from "./houses.mjs";
 import { PROPS } from "./props.mjs";
 
@@ -9,7 +10,8 @@ const RAMP = 10; // from a crosswalk's side of the pavement, where the kerb ramp
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]], OUT = { s: [0, 1], n: [0, -1], e: [1, 0], w: [-1, 0] };
 
 /** What may hide a post, of the city's geometry: the boxes (awnings, roofs, walls), the roofs of the buildings' cells, the
- *  gables, and what is laid high over the ground but is not a thing standing there (veils). floorsAt(c, r): of the building. */
+ *  gables, and what is laid high over the ground but is not a thing standing there (veils); each
+ *  reaches north to where it is drawn, leaning. floorsAt(c, r): of the building. */
 export function coversOf({ cols, rows, floorH, floorsAt, boxes, gables, decals, veils }) {
   const out = [...boxes, ...gables.map((g) => ({ x0: g.x0, y0: g.y0, x1: g.x1, y1: g.y1, z1: g.z + g.h }))], standing = new Set(veils);
   for (const d of decals) {
@@ -20,7 +22,7 @@ export function coversOf({ cols, rows, floorH, floorsAt, boxes, gables, decals, 
     const n = floorsAt(c, r);
     if (n > 0) out.push({ x0: c * T, y0: r * T, x1: c * T + T, y1: r * T + T, z1: n * floorH });
   }
-  return out;
+  return out.map((q) => ({ ...q, y0: q.y0 - leanOf(q.z1) }));
 }
 
 // Every step of STEP within REACH, the nearest first: made once, as this runs while the city loads.

@@ -146,7 +146,7 @@ test("sign line: painted once; wider for long names, up to 64 units, inside the 
   const long = a.signLine("AV KINO").w;
   assert.ok(long > 40 && long < 64);
   const rects = [first, a.signLine("LA ESPERANZA")];
-  for (let i = 10; i < 30; i++) rects.push(a.signLine(`KR ${i}`), a.signLine(`CALLEJON ${i}`));
+  for (let i = 10; i < 18; i++) rects.push(a.signLine(`KR ${i}`), a.signLine(`CALLEJON ${i}`));
   const px = rects.map((r) => [r.uv.u0, r.uv.v0, r.uv.u1, r.uv.v1].map((v) => v * 2048));
   for (const [i, [x0, y0, x1, y1]] of px.entries()) {
     assert.ok(x0 >= 1028 && x1 <= 2044 && y0 >= 260 && y1 <= 1020, `${[x0, y0, x1, y1]}`); // below the ladera cells
@@ -175,8 +175,8 @@ test("civic cells: the extension's last row, no old cell moves, signs full size,
   for (const [i, p] of all.entries()) for (const q of all.slice(i + 1)) assert.ok(p[2] < q[0] || q[2] < p[0] || p[3] < q[1] || q[3] < p[1], "overlap");
   fills.length = 0;
   let n = 0;
-  assert.throws(() => { for (; n < 200; n++) assert.ok(a.signLine(`LA ESPERANZA ${n}`).uv.v1 * 2048 <= 892); }, /no room/);
-  assert.ok(n >= 30, `${n} of the longest plates`);
+  assert.throws(() => { for (; n < 200; n++) assert.ok(a.signLine(`LA ESPERANZA ${n}`).uv.v1 * 2048 <= 572); }, /no room/);
+  assert.ok(n >= 15, `${n} of the longest plates`); // the facades are under them; the map paints eight or so
 });
 
 test("La Candelaria: cells in the extension over no other; the cobble border is one profile, the same both ways", () => {

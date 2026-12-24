@@ -18,6 +18,7 @@ import { groundScene, groundShade } from "./ground.mjs";
 import { cityKinds, createCitizens, POSE, DOORWAY, walkStep } from "./citizens.mjs";
 import { createCrossing } from "./crossing.mjs";
 import { shopBoxes, pumpCells } from "./shops.mjs";
+import { facadeWalls, woodenDoor } from "./facades.mjs";
 import { coversOf, settlePosts } from "./posts.mjs";
 import { cinemaScene } from "./cinema.mjs";
 import { houseScene, lampBases, postBases, roofDetails, trunkBases } from "./houses.mjs";
@@ -337,7 +338,8 @@ const play = (() => {
     const atlasCtx = atlasCanvas.getContext("2d");
     const atlas = paintAtlas(atlasCtx, 1024, 2048, 2048, assets.images.roofs);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
-    const houses = (objects) => houseScene(objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), barrio = houses(map.objects.filter((o) => o.type !== "sign")), shops = shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
+    const groundId = (c, r) => map.tileAt("ground", c, r)?.id, floorsAt = (c, r) => map.tileAt("buildings", c, r)?.properties.floors ?? 0;
+    const houses = (objects) => houseScene(objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H, wooden: (o) => woodenDoor(o, { tile: TILE, groundId, floorsAt }) }), barrio = houses(map.objects.filter((o) => o.type !== "sign")), shops = shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
     gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows);
     // The vehicles' shine comes when it comes: the city does not wait for it, and without it they are drawn as they are.
     const shine = new Image(); shine.onload = () => gl.setShine(shine); shine.src = "sprites/sheet-shine.webp"; gl.setPeople(assets.images.people, assets.images.dye, COLOURS, SHEET_COLS, SHEET_ROWS);
@@ -347,7 +349,7 @@ const play = (() => {
       const canvas = document.createElement("canvas"); canvas.width = canvas.height = 2048;
       const ctx = canvas.getContext("2d");
       paintNormals(ctx, 1024, 2048, 2048, roofs);
-      ctx.drawImage(props, 0, 1024); // where props.png is in the atlas
+      ctx.drawImage(props, 0, 0, 2048, 896, 0, 1024, 2048, 896); // where props.png is in the atlas; under it, the facades
       gl.setNormals?.({ ground, atlas: canvas });
     });
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
@@ -369,6 +371,7 @@ const play = (() => {
       groundAt: (c, r) => { const g = map.tileAt("ground", c, r); return g ? atlas.groundAt(g.id, c, r) : null; },
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: p.floors, roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r), ...cinema.cells.get(`${c},${r}`) }; },
     };
+    mesh.wallAt = facadeWalls({ cols: map.cols, rows: map.rows, tile: TILE, groundId, floorsAt, buildingAt: mesh.buildingAt, objects: map.objects, atlas });
     gl.upload(buildChunks(mesh), buildShadows({ ...mesh, casts: barrio.casts }));
     resize();
     // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not

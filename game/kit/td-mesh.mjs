@@ -38,8 +38,9 @@ function hash(c, r, seed) {
  *  mitred corners of a court roof, turned cobbles. A `soft` one (such a quad, each corner with how much of it shows, 0 to 1, as a sixth number) is blended by the renderer: they
  *  go in chunks of their own (`soft`), after the others, where they are, row by row; those
  *  that are `wear` come first in each, up to index `wear`, so that a slow device can leave them out.
+ *  wallAt(c, r, side, floor): the uv of one floor of one side ("n", "s", "e", "w") of a building's cell, where it is not its `wall`.
  *  groundShade(x, y): how bright the ground is there; it also takes the decals on it that are of the ground's own texture (u over 1). */
-export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [], groundShade = () => ROOF }) {
+export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [], groundShade = () => ROOF, wallAt = null }) {
   // Whole-map pass first, so parapets, tints and details agree across chunk borders.
   const cells = new Array(cols * rows), fl = new Int32Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const b = buildingAt(c, r) ?? null; cells[r * cols + c] = b; fl[r * cols + c] = b ? b.floors : 0; }
@@ -85,9 +86,9 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
         quad();
       };
       // Floors `from`..floors-1, one quad per floor.
-      const wall = (ax, ay, bx, by, from, floors, uv, s) => {
+      const wall = (ax, ay, bx, by, from, floors, uv, s, c, r, face) => {
         for (let f = from; f < floors; f++) {
-          side(ax, ay, bx, by, f * floorH, f * floorH + floorH, uv, s);
+          side(ax, ay, bx, by, f * floorH, f * floorH + floorH, wallAt?.(c, r, face, f) ?? uv, s);
           if (f) upper.push(...idx.slice(-6));
         }
       };
@@ -167,10 +168,10 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           const fN = floorsAt(c, r - 1), fS = floorsAt(c, r + 1), fE = floorsAt(c + 1, r), fW = floorsAt(c - 1, r);
           if (top > maxZ) maxZ = top;
           if (!b.gable) flat(x0, y0, x1, y1, top, b.roof, roofShade);
-          wall(x0, y1, x1, y1, fS, n, b.wall, SOUTH);
-          wall(x1, y0, x0, y0, fN, n, b.wall, NORTH);
-          wall(x1, y1, x1, y0, fE, n, b.wall, EAST_WEST);
-          wall(x0, y0, x0, y1, fW, n, b.wall, EAST_WEST);
+          wall(x0, y1, x1, y1, fS, n, b.wall, SOUTH, c, r, "s");
+          wall(x1, y0, x0, y0, fN, n, b.wall, NORTH, c, r, "n");
+          wall(x1, y1, x1, y0, fE, n, b.wall, EAST_WEST, c, r, "e");
+          wall(x0, y0, x0, y1, fW, n, b.wall, EAST_WEST, c, r, "w");
           if (b.gable || H <= 0 || W <= 0) continue;
 
           // Parapet on the exterior edges (neighbour lower). North/south strips run the full cell width, east/west

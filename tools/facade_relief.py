@@ -1,5 +1,6 @@
 """The relief of the walls: tools/ground/facades-normal.jpg, a normal map of facades.jpg worked out from what is known of it (its glass
 is sunk, frames and sills stand out, bricks between their joints). cut_ground.py darkens its cavities, normals.py lights it.
+The same for the second sheet, facades-2.jpg (facades-2-normal.jpg): its openings, doors, sills and pots are boxes told by hand (PARTS2).
 
 Usage: python tools/facade_relief.py [--check]
 """
@@ -19,27 +20,64 @@ SILLS = ((43, 247, 157, 259), (210, 247, 317, 259), (403, 246, 515, 267), (571, 
          (99, 794, 267, 809), (101, 1016, 262, 1031), (387, 974, 479, 988), (497, 974, 588, 988), (606, 974, 699, 988))
 
 
+# facades-2.jpg, 4 x 3 modules of 512 px: (x0, y0, x1, y1, height) in the sheet. A later box goes over an earlier one; glass, found
+# by its colour, lies deeper still, so that mullions and bars stand a little in front of it.
+RECESS, DOOR, DARK, LEDGE, POT = -8, -6, -13, 12, 9
+PARTS2 = (
+    (72, 146, 437, 503, RECESS),  # A1: the portal
+    (575, 146, 960, 425, RECESS), (832, 212, 958, 504, RECESS), (568, 428, 830, 452, LEDGE),  # A2
+    (1094, 152, 1466, 503, RECESS),  # A3
+    (1597, 142, 1986, 506, DOOR),  # A4: the shutter
+    (64, 664, 209, 1016, DOOR), (276, 646, 459, 867, RECESS),  # B1
+    (687, 662, 850, 1015, DOOR), (567, 966, 643, 1022, POT), (890, 958, 973, 1022, POT),  # B2
+    (1083, 663, 1477, 1015, DOOR),  # B3
+    (1589, 662, 1845, 866, RECESS), (1854, 662, 1993, 1018, DARK), (1570, 868, 1853, 888, LEDGE),  # B4
+    (54, 1160, 226, 1372, RECESS), (286, 1160, 458, 1372, RECESS), (50, 1376, 231, 1390, LEDGE), (281, 1376, 462, 1390, LEDGE),  # C1
+    (582, 1178, 722, 1374, RECESS), (814, 1178, 957, 1374, RECESS), (575, 1379, 724, 1402, LEDGE), (813, 1379, 962, 1402, LEDGE),  # C2
+    (1194, 1166, 1366, 1462, RECESS), (1130, 1463, 1430, 1490, LEDGE),  # C3: the balcony's slab
+    (1160, 1420, 1202, 1460, POT), (1222, 1430, 1256, 1460, POT), (1358, 1422, 1398, 1460, POT),
+    (1712, 1160, 1874, 1362, RECESS),  # C4
+)
+
+
 def blur(a, sigma):
     """Gaussian, wrapping round."""
     y, x = np.fft.fftfreq(a.shape[0]), np.fft.fftfreq(a.shape[1])
     return np.fft.ifft2(np.fft.fft2(a) * np.exp(-2 * (np.pi * sigma) ** 2 * (y[:, None] ** 2 + x[None, :] ** 2))).real
 
 
-def photo():
-    return np.asarray(Image.open(ART / "facades.jpg").convert("RGB"), float)
+def photo(name="facades"):
+    return np.asarray(Image.open(ART / f"{name}.jpg").convert("RGB"), float)
+
+
+def glass_of(a):
+    """The glass: dark blue."""
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    return (b > r + 15) & (b > g) & (a @ LUMA < 90)
+
+
+def grain(a):
+    lum = a @ LUMA
+    return np.clip((lum - blur(lum, 9)) / 40, -1, 0.35) * GRAIN
+
+
+def height2():
+    """As height(), for facades-2.jpg."""
+    a = photo("facades-2")
+    h = grain(a)
+    for x0, y0, x1, y1, z in PARTS2:
+        h[y0:y1, x0:x1] = z + h[y0:y1, x0:x1]
+    return blur(np.where(glass_of(a), float(SUNK), h), 0.8)
 
 
 def height():
     """How far each pixel stands out of its wall."""
     a = photo()
-    r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    glass = (b > r + 15) & (b > g) & (a @ LUMA < 90)
+    glass = glass_of(a)
     im = lambda m: Image.fromarray((m * 255).astype(np.uint8))
     opening = np.asarray(im(glass).filter(ImageFilter.MaxFilter(17)).filter(ImageFilter.MinFilter(17))) > 0
     frame = np.asarray(im(opening).filter(ImageFilter.MaxFilter(15))) > 0
-    lum = a @ LUMA
-    fine = np.clip((lum - blur(lum, 9)) / 40, -1, 0.35) * GRAIN
-    h = np.where(frame, FRAME, fine)
+    h = np.where(frame, FRAME, grain(a))
     h = np.where(opening, 1.0, h)  # bars and mullions, in front of the glass
     h = np.where(glass, SUNK, h)
     for x0, y0, x1, y1 in SILLS:
@@ -53,16 +91,17 @@ def normal(h):
     return n / np.linalg.norm(n, axis=2, keepdims=True)
 
 
-def jpeg():
+def jpeg(h):
     out = BytesIO()
-    Image.fromarray(np.rint((normal(height()) + 1) * 127.5).clip(0, 255).astype(np.uint8)).save(out, "JPEG", quality=95, subsampling=0)
+    Image.fromarray(np.rint((normal(h) + 1) * 127.5).clip(0, 255).astype(np.uint8)).save(out, "JPEG", quality=95, subsampling=0)
     return out.getvalue()
 
 
 if __name__ == "__main__":
-    if "--check" in sys.argv:
-        assert OUT.read_bytes() == jpeg(), "facades-normal.jpg is stale"
-        print("check ok")
-    else:
-        OUT.write_bytes(jpeg())
-        print(f"wrote {OUT}")
+    for out, h in ((OUT, height), (ART / "facades-2-normal.jpg", height2)):
+        if "--check" in sys.argv:
+            assert out.read_bytes() == jpeg(h()), f"{out.name} is stale"
+            print(f"{out.name} up to date")
+        else:
+            out.write_bytes(jpeg(h()))
+            print(f"wrote {out}")
