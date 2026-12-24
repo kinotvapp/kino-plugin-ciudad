@@ -1,12 +1,11 @@
 // Kino talks with somebody (no DOM, no GL). What there is to talk about follows from who they are and what the other modules know; the words are
-// in talk-data.mjs, and nobody else writes any. ClaudIA, when she is there, chooses among them while the player reads, by number; what she has not
-// chosen when he presses, or may not be said any more, is chosen here.
+// in talk-data.mjs, and what leads to what in talk-thread.mjs.
 //
 // ctx: what is known of the city, all but the first two optional:
 //   now() -> clock.ms    memory: createMemory
 //   person(id) -> whoIs  gone(id) -> they drowned    money: createMoney    films: createFilms    routines: createRoutines
 //   wears: what Kino has on, wardrobe.said(); the clothes he came with when not given
-//   here: places.whereIs of where they stand         about(lang, trust) -> describe()'s `facts` of this person, for ClaudIA, as far as they trust him
+//   here: places.whereIs of where they stand
 //   at() -> the moment of their day they are living, by `routines`: on the street they are behind the clock. now() without it
 //   beside: what is seen in the street: { dog: their dog is with them, mate: so is whom they are married to, curb: they wait to cross, stop: for a
 //      bus, station: one of TransmiKino is here, homeStation: or a few streets from their home, trunk: they wait for one of its buses, rider: they go to
@@ -17,10 +16,8 @@
 // topicsOf(who, ctx) -> [{ key, group, ask: { es, en }, facts: [{ es, en }], weight, fresh }], heaviest first: what they can talk about now, less what
 //   they already talked about today. fresh: it is of now (how they feel, what just happened, today's plan)
 //
-// createTalk({ who, ctx, picker, memory, lang, now, onTurn })
-//   picker       ClaudIA's, talk-pick.mjs's: pick({ facts, said, asks, questions }). Without it she is not asked. Nor is she about who is angry, scared,
-//                on guard or in mourning
-//   prepare(hello)  once, before open(): their first line is made and ClaudIA asked for the first questions while Kino's button, `hello`, waits to be pressed
+// createTalk({ who, ctx, memory, lang, now, onTurn })
+//   prepare(hello)  once, before open(): their first line is made, as things are now, while Kino's button, `hello`, waits to be pressed
 //   open()       the first turn, at once
 //   trust        how well they know him now, 0 to 3 (trust.mjs): what they may be asked about
 //   choose(i)    takes an option; say(text) what the player writes. Both give at once { state: "thinking", said, reply }: `reply` is a promise of the
@@ -47,7 +44,7 @@ import { ORIGINALS } from "./wardrobe.mjs";
 import { BARRIOS, BYE, CALM, DAYS, DODGE, ENOUGH, EVADE, GO, HOBBY_NOTES, KINO_BYE, KINO_LEAVES, MINE, NOT_NOW, OPEN, PRIED, RECALL, REFUSE, SEASON, SORRY, TOLD, TOPICS, TRADES, WEEK, WHY } from "./talk-data.mjs";
 
 export { MAX_LINE, MAX_OPTION };
-const SAYS = 200, MOST = 8; // what the player writes, at most; the answers to a question that ClaudIA chooses from
+const SAYS = 200; // what the player writes, at most
 const MIN = 1000, HOUR = 60 * MIN, SENTENCE = 90, HEARD = 100, BEGUN = 12; // HEARD: so many lines ago is long enough to hear one again; BEGUN: people, for how they begin
 const TURNS = [4, 8], AFRAID = 2, FORGIVEN = 3; // answers in a conversation; those of who is afraid or angry; those left after an apology
 const WAYS = 3; // a topic nobody can put in so many ways is not offered
@@ -402,7 +399,7 @@ function sayAt(ms) {
 const PUNCTUAL = new Set(["work", "queue", "cv", "party", "police", "cinema", "mass", "doctor"]);
 const POLICE = { day: 360, night: 1080 }; // they work twelve hours
 
-export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang = globalThis.kino?.device?.lang, now = ctx.now, onTurn = () => {} }) {
+export function createTalk({ who, ctx, memory = ctx.memory, lang = globalThis.kino?.device?.lang, now = ctx.now, onTurn = () => {} }) {
   const language = t({ es: "es", en: "en" }, lang), i = language === "es" ? 0 : 1, { id } = who, heard = ctx.heard ?? new Map(), city = { ...ctx, memory, now };
   let turn = { state: "over", line: null, after: null, options: [], mood: null }; // before it opens
   let c = null, opened = 0, count = 0, limit = 0, closed = false, sore = null, denies = false, wary = false, thread = null, asked = 0, answer = null, latest = null; // latest: what was chosen last, as it is written
@@ -412,26 +409,18 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
   let there = null; // their topics as they are now, until look() looks again
   let words = ""; // the line just said, in Spanish: it leads to the next question
   const told = new Set(); // the topics that need no first question: they have told it themselves
-  const picks = new WeakMap(); // what ClaudIA chose for each thing Kino may say, { line, topics }: late, it is of no use to any other turn
 
-  // The lines they would choose from, their own choice first: those the player has not heard lately, else the half he heard longest ago. fixed: always the same one.
-  function among(lines, own = c, fixed = false) {
-    const all = fitting(lines, own, i), seen = heard.get("n") ?? 0, brief = !fixed && (who.speech.pace.en === "soft and brief" || who.traits.some((x) => x.en === "quiet"));
-    const rank = (line) => { const at = fixed ? undefined : heard.get(line[0]); return at !== undefined && seen - at < HEARD ? at + 1 : 0; };
-    const half = all.map(({ text }) => text.length).sort((a, b) => a - b)[all.length >> 1]; // whoever says little keeps to the shorter half
-    const luck = (line) => hash(hash(1, fixed ? Math.min(id, who.spouse ?? id) : id, 240), markOf(line[0]), 241); // two who are married tell the same
-    const fits = all.map(({ line, text }) => ({ line, text, at: rank(line), long: brief && text.length > half, luck: luck(line) }));
-    fits.sort((a, b) => a.at - b.at || a.long - b.long || a.luck - b.luck);
-    if (fixed) return fits.slice(0, 1);
-    const fresh = fits.filter((x) => !x.at), short = fresh.filter((x) => !x.long);
-    return short.length ? short : fresh.length ? fresh : fits.slice(0, Math.ceil(fits.length / 2));
-  }
-  // wish: the line ClaudIA would say, in Spanish, as it is written.
-  function choose(lines, own, fixed, wish) {
-    const from = among(lines, own, fixed), best = from.find(({ line }) => line[0] === wish) ?? from[0], seen = heard.get("n") ?? 0;
+  // Their own order of the lines, those the player heard lately last. fixed: always the same.
+  function choose(lines, own = c, fixed = false) {
+    const fits = fitting(lines, own, i), seen = heard.get("n") ?? 0;
+    const brief = who.speech.pace.en === "soft and brief" || who.traits.some((x) => x.en === "quiet");
+    const rank = ({ line }) => { const at = fixed ? undefined : heard.get(line[0]); return at !== undefined && seen - at < HEARD ? at + 1 : 0; };
+    const half = fits.map(({ text }) => text.length).sort((a, b) => a - b)[fits.length >> 1]; // whoever says little keeps to the shorter half
+    const luck = ({ line, text }) => (brief && !fixed && text.length > half ? 2 ** 32 : 0) + hash(hash(1, fixed ? Math.min(id, who.spouse ?? id) : id, 240), markOf(line[0]), 241); // two who are married tell the same
+    const [best] = fits.sort((a, b) => rank(a) - rank(b) || luck(a) - luck(b));
     if (!best) return null;
     [latest] = best.line;
-    words = i ? fitting([best.line], own ?? c, 0)[0]?.text ?? "" : best.text;
+    words = i ? fitting([best.line], own, 0)[0]?.text ?? "" : best.text;
     const doing = OPEN.doing.includes(best.line) || /\{(?:Stage|Done)\b/i.test(latest);
     for (const key of tells(latest, words, { doing, working: OPEN.doing.includes(best.line) && c.doing.what === "work" && !c.doing.way })) told.add(key);
     heard.set("n", seen + 1); heard.set(best.line[0], seen);
@@ -495,7 +484,7 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
   const spent = (text) => text.length > MAX_OPTION || spoken.some((x) => x.kino && alike(x.text, text)); // asked already, or too long for a button
   const questions = () => (there ??= unused(c)).filter((x) => !today.has(x.key) && !told.has(x.key) && !(x.key === "job" && c.doing.sells && c.doing.what === "work") && !(c.low && x.tone === "up") && !(c.mourning && !GRIEF.has(x.key)));
   const may = (x) => (NEEDS[x.key] <= c.trust || (x.key === "job" && c.doing.what === "work" && c.doing.way === false) || (c.mourning && c.trust >= TRUSTED && GRIEF.has(x.key))) && [0, 1].every((i) => fitting(x.lines, x.c, i).length);
-  // The lines there are for a first or a second question, as among() takes them.
+  // The lines there are for a first or a second question, as choose() takes them.
   function linesOf({ kind, topic, step }) {
     if (kind === "topic") return [topic.lines, topic.c, false];
     const m = furtherOf(topic)[step];
@@ -509,8 +498,8 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     return step < 0 ? null : { kind: "more", text: kino(all[step].ask, topic.c), topic, step };
   }
 
-  // What Kino can say now, three or four things. wished: the questions ClaudIA would ask, by topic, the best first.
-  function options(wished = []) {
+  // What Kino can say now, three or four things.
+  function options() {
     const out = [], add = (o) => { if (o.text && !out.some((x) => alike(x.text, o.text))) out.push(o); };
     if (closed) {
       if (!c.sorryToday) add({ kind: "sorry", text: kino(SORRY.ask[c.harm] ?? SORRY.ask.fight) });
@@ -546,9 +535,8 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     // What follows from the words just said comes first, then what follows from the topic, small talk, and last what comes out of the blue.
     const said = leads(words), next = followsOf(thread?.topic.key), tier = (x) => (said.has(x.key) ? 0 : next.has(x.key) ? 1 : LATER.has(x.key) ? 3 : 2);
     if (count) rest.sort((a, b) => tier(a) - tier(b));
-    const free = rest.filter(may), hers = wished.map((key) => free.find((x) => x.key === key)).filter(Boolean), on = count ? free.filter((x) => tier(x) < 2) : [];
-    if (!count && free.length && news(free[0])) hers.unshift(free[0]);
-    const follow = (upTo) => { fillUp([...hers, ...on], "topic", upTo, [1]); fillUp(free.filter((x) => tier(x) < 3), "topic", upTo); fillUp(free, "topic", upTo); }; // these may be about the same subject
+    const free = rest.filter(may), on = free.filter((x, k) => (count ? tier(x) < 2 : !k && news(x)));
+    const follow = (upTo) => { fillUp(on, "topic", upTo, [1]); fillUp(free.filter((x) => tier(x) < 3), "topic", upTo); fillUp(free, "topic", upTo); }; // these may be about the same subject
     follow(room - 1);
     // Third, and only after two others: a question one stage too soon.
     if (out.length === room - 1 && !wary && !c.mourning && evaded < 2 && evadedAt !== count) fillUp(rest.filter((x) => PRIVATE.has(x.key) && NEEDS[x.key] === c.trust + 1 && tier(x) < 3 && !may(x)), "pry", room, [0, 1]); // not the same one turn after turn
@@ -596,7 +584,6 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
   // The next turn, whole.
   function own(o) {
     let line = null, over = false, gone = false, time = null, topic = thread?.topic;
-    const hers = picks.get(o);
     count++;
     if (!closed && ["topic", "more", "free"].includes(o.kind)) good++;
     look();
@@ -604,13 +591,13 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
       ({ topic } = o);
       thread = { topic, step: topic.again && TOPICS[topic.key].again ? 1 : 0 }; // the first question about it was for the first time
       today.set(topic.key, topic.about[language]);
-      line = season(choose(...linesOf(o), hers?.line), topic.tone);
+      line = season(choose(...linesOf(o)), topic.tone);
     } else if (o.kind === "more") {
       ({ topic } = o);
       const from = linesOf(o);
       thread = { topic, step: o.step + 1 };
       today.set(topic.key, topic.about[language]);
-      line = season(choose(...from, hers?.line), topic.tone, true);
+      line = season(choose(...from), topic.tone, true);
     } else if (o.kind === "pry") {
       thread = null;
       evadedAt = count;
@@ -633,31 +620,16 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     }
     if (!over && count >= 2) time = due();
     if (count >= limit || (time && !time.only)) over = true;
-    let next = over ? [] : options(hers?.topics), after = null;
+    let next = over ? [] : options(), after = null;
     if (!over && few(next)) { over = true; next = []; after = nothingLeft(); }
     if (over && !gone) after ??= farewell(time ?? due());
     return { state: over ? "over" : "open", line, after, options: next, mood: moodNow() };
   }
 
-  // ClaudIA is asked while the player reads: for each thing he may say, which line answers it best and what he could ask after that.
-  async function ahead() {
-    if (!picker || closed || wary || c.mourning) return;
-    const asks = greeting ? [{ o: greeting, says: greeting.hello, from: [{ line: [latest], text: greeting.line }] }]
-      : turn.options.filter((o) => o.kind === "topic" || o.kind === "more").map((o) => ({ o, says: o.text, from: among(...linesOf(o)).slice(0, MOST) }));
-    // All but those he is offered now and what would come out of the blue after any of these; what follows first.
-    const next = new Set(asks.flatMap(({ o }) => [...followsOf(o.topic?.key)])), left = questions().filter((x) => offered.get(x.key) !== count && !spent(x.ask[language]) && may(x) && (next.has(x.key) || !LATER.has(x.key)))
-      .sort((a, b) => next.has(b.key) - next.has(a.key));
-    const chosen = await picker.pick({
-      facts: city.about?.(language, c.trust) ?? "", said: spoken.filter((x) => !x.typed).map(({ kino, text }) => ({ kino, text })), // what the player writes is not for her
-      asks: asks.map(({ says, from }) => ({ says, answers: from.map((x) => x.text) })), questions: left.map((x) => x.ask[language]),
-    });
-    chosen?.forEach(({ answer, next }, n) => picks.set(asks[n].o, { line: asks[n].from[answer]?.line[0], topics: next.map((k) => left[k].key) }));
-  }
-
   function settle(next) {
     turn = next;
     if (turn.line) spoken.push({ kino: false, text: turn.line });
-    if (turn.state === "over") finish(); else ahead();
+    if (turn.state === "over") finish();
     const tell = answer;
     answer = null;
     tell?.(turn);
@@ -666,7 +638,7 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
   }
   // Kino says something: at once "thinking", and the answer in the same frame.
   function reply(o) {
-    spoken.push({ kino: true, text: o.text, typed: o.typed });
+    spoken.push({ kino: true, text: o.text });
     const my = ++asked, promise = new Promise((resolve) => { answer = resolve; });
     turn = { state: "thinking", said: o.text, line: null, after: null, options: [], mood: turn.mood, reply: promise };
     let next;
@@ -714,10 +686,10 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     return line;
   }
   // The first turn, whole.
-  function greet(line, wished) {
+  function greet(line) {
     // In mourning they talk only with who is close.
     if (c.mourning && !closed && c.trust < TRUSTED) return { state: "over", line, after: null, options: [], mood: moodNow() };
-    const next = options(wished), over = few(next);
+    const next = options(), over = few(next);
     return { state: over ? "over" : "open", line, after: over ? nothingLeft() : null, options: over ? [] : next, mood: moodNow() };
   }
 
@@ -727,11 +699,10 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     prepare(hello) {
       if (opened) return;
       greeting = { hello, line: start() };
-      ahead();
     },
     open() {
       if (opened && !greeting) return turn;
-      const { hello, line } = greeting ?? { line: start() }, next = greet(line, picks.get(greeting)?.topics);
+      const { hello, line } = greeting ?? { line: start() }, next = greet(line);
       greeting = null;
       if (hello) spoken.push({ kino: true, text: hello });
       return settle(next);
@@ -742,7 +713,7 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     },
     say(text) {
       const said = typeof text === "string" ? text.replace(/[\p{C}\s]+/gu, " ").trim().slice(0, SAYS).replace(/[\ud800-\udbff]$/, "") : "";
-      return turn.state === "open" && said ? reply({ kind: "free", text: said, typed: true }) : turn;
+      return turn.state === "open" && said ? reply({ kind: "free", text: said }) : turn;
     },
     leave() {
       greeting = null; // prepared and never opened: nothing is kept

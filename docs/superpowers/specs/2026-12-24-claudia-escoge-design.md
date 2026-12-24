@@ -63,3 +63,9 @@ The owner approved ("sí") to mend that in the game, for everybody, and then to 
 - ClaudIA gets the same questions, those that follow first, without what would come out of the blue.
 
 Proof: the same blind judges on today's game, the thread alone, and the thread with Gemini. She stays only if she adds.
+
+### Verdict (2026-12-24)
+
+Whole talks, two blind judges. 33 people: of 15 buttons, those that go on with the talk were 3.4 in 0.9.0, 4.2 with the thread, 3.6 with the thread and Gemini on top: she adds nothing.
+33 other people: the thread as it is now against 0.9.0, better in 26 talks, worse in 3; buttons out of place 0.4 against 1.5. The owner decided: she leaves the talks and stays for the
+films. What asked her (`talk-pick.mjs`, `ahead()` in `talk.mjs`) is in the history at a60a9ba, for the day the player can write to a neighbour: there somebody has to understand.
