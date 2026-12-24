@@ -11,7 +11,7 @@
 // and have to be nearer than what is there: where two overlap only the first is painted. (The camera looks straight down, so that
 // height is one exact depth; a stencil would do the same and ask every phone for one more buffer.)
 // Nothing called per frame allocates.
-import { perspective, lookDown, mul, groundRect } from "./td-math.mjs";
+import { LEAN_FROM, LEAN_MOST, perspective, lookDown, mul, groundRect } from "./td-math.mjs";
 import { FACING, visibleChunks } from "./td-mesh.mjs";
 import { visibleShadows } from "./td-shadow.mjs";
 
@@ -29,6 +29,24 @@ const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 4; // the l
 const DYE_ROWS = 256; // of the people's colour table, four colours a row
 const TURNS = 256; // the steps of a turn that a vehicle's shade tells
 
+// Where what is built is drawn: td-math.mjs's leanOf. Of the city only, not what moves about it, nor what stands on the ground (STANDS).
+const LEAN = `vec3 lean(vec3 p) { return vec3(p.x, p.y - clamp(p.z - ${LEAN_FROM}.0, 0.0, ${LEAN_MOST}.0), p.z); }`;
+// The facing given here to the trees, posts and other single pictures that stand up from the ground: lit as what is flat, never moved
+// off their foot. Nothing else rises from under LEAN_FROM to over it in one piece but the walls, which say where they face.
+const STANDS = 9;
+/** Marks them in vertices of td-mesh.mjs's, four a picture; returns how many. */
+export function markStanding(v) {
+  let n = 0;
+  for (let o = 0; o < v.length; o += SPRITE_FLOATS) {
+    if (v[o + 5] >= FACING) continue;
+    const a = v[o + 2], b = v[o + 14]; // two opposite corners
+    if (Math.min(a, b) >= LEAN_FROM || Math.max(a, b) <= LEAN_FROM) continue;
+    for (let k = 5; k < SPRITE_FLOATS; k += FLOATS) v[o + k] += STANDS * FACING;
+    n++;
+  }
+  return n;
+}
+
 // invariant: the lit windows are drawn again exactly where the walls are.
 const VERT = `invariant gl_Position;
 attribute vec3 aPos;
@@ -43,6 +61,7 @@ varying float vShade;
 varying float vGround;
 varying vec3 vSun;
 varying vec3 vShine; // of a vehicle, uHalf as its drawing sees it: x to its right, y to its rear. z 0: not one
+${LEAN}
 void main() {
   float shade = aShade;
   vShine = vec3(0.0);
@@ -53,8 +72,11 @@ void main() {
   }
   float facing = max(0.0, floor(shade / ${FACING}.0)), ground = uGround > 0.5 ? step(1.0, aUv.x) : 0.0;
   vGround = uGround * ground; vUv = vec2(aUv.x - ground, aUv.y);
-  vShade = shade - ${FACING}.0 * facing; vSun = uFaces[int(facing + 0.5)];
-  gl_Position = uVP * vec4(aPos, 1.0);
+  vShade = shade - ${FACING}.0 * facing;
+  bool stands = facing > ${STANDS}.0 - 0.5;
+  if (stands) facing = 0.0;
+  vSun = uFaces[int(facing + 0.5)];
+  gl_Position = uVP * vec4(uGround > 0.5 && !stands ? lean(aPos) : aPos, 1.0);
 }`;
 const FRAG = `precision mediump float;
 #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -170,11 +192,12 @@ attribute float aShade;
 uniform mat4 uVP;
 varying vec2 vUv;
 varying vec3 vAt;
+${LEAN}
 void main() {
   float to = floor(aShade / ${FACING}.0) - 5.0;
   vec2 out_ = to < 0.5 ? vec2(0.0, -1.0) : to < 1.5 ? vec2(1.0, 0.0) : to < 2.5 ? vec2(0.0, 1.0) : vec2(-1.0, 0.0);
   vUv = aUv; vAt = (aPos - vec3(out_ * 4.0, 0.0)) / 32.0;
-  gl_Position = uVP * vec4(aPos, 1.0);
+  gl_Position = uVP * vec4(lean(aPos), 1.0);
 }`;
 const GLASS_FRAG = `#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -228,7 +251,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
   const stats = { drawCalls: 0, tris: 0 };
   const proj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16);
-  const rect = { x: 0, y: 0, w: 0, h: 0 };
+  const rect = { x: 0, y: 0, w: 0, h: 0 }, reach = { x: 0, y: 0, w: 0, h: 0 }; // reach: with what stands south of it and leans in
   // A CPU-side batch of quads and its place (byte offset) in the dynamic buffer. filled[n] = view of the first n quads,
   // so bufferSubData uploads only those without allocating. n = quads queued this frame.
   const makeBatch = (max, offset, floats = SPRITE_FLOATS) => {
@@ -362,6 +385,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       }
       const v = new Float32Array(verts * FLOATS);
       for (const c of pack.chunks) v.set(c.vertices, entries.get(c).base * FLOATS);
+      if (list === chunks) markStanding(v);
       pack.vb = buffer(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
       pack.ib = indices(pack, "indices", count);
       packs.push(pack);
@@ -880,13 +904,14 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       lookDown(view, camX, camY - eyeUp, camZ);
       mul(vp, proj, view);
       groundRect(rect, camX, camY, camZ, fov, aspect);
+      Object.assign(reach, rect); reach.h += LEAN_MOST;
       gl.uniformMatrix4fv(uVP, false, vp);
       dirty = false;
     }
     const dim = (nLights > 0 || sky[0] < 1 || sky[1] < 1 || sky[2] < 1) && drawLights(nLights);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
-    const n = visibleChunks(chunks, rect, vis);
+    const n = visibleChunks(chunks, reach, vis);
     gl.uniform1f(uGround, 1);
     for (let i = 0; i < n; i++) { const c = vis[i]; if (!c.soft && (c.phase === undefined || c.phase === step)) joinChunk(c); }
     flush();
