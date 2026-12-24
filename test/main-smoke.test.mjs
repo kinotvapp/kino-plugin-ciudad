@@ -2513,6 +2513,40 @@ test("a hard crash into a car with a driver is told twice and drawn once", async
   store.clear();
 });
 
+test("theirs runs into him: patrol.rammed; the damage goes by no more than 1.5 RAM of the stars; and what he hits sliding from it is not his offence", async () => {
+  await atWheel();
+  const { police, carhits, patrol, driving, shove } = city, theirs = patrol.units[0].car, rammed = [];
+  patrol.rammed = (car) => rammed.push(car);
+  patrol.update = noop; police.update = noop;
+  const takes = { 2: [9, 20], 3: [14, 26], 4: [18, 33], 5: [24, 42] };
+  const health = () => { let h = 100; const { crash } = carhits; carhits.crash = (thing, blow, x, y) => { if (thing === driving) if (thing !== driving) return crash(thing, blow, x, y); h = 100 - Math.max(0, Math.round((blow - 40) * 0.3)); }; /* his is only read: twelve rams would end it */ return () => { carhits.crash = crash; return 100 - h; }; };
+  for (const [heat, [low, high]] of Object.entries(takes)) for (const blow of [60, 150, 350]) {
+    Object.defineProperty(police, "heat", { get: () => +heat, configurable: true });
+    step(40); // past the last bump
+    const taken = health();
+    driving.speed = 0;
+    crashInto(ahead(theirs, { speed: 120 }), blow);
+    const took = taken();
+    assert.ok(took >= low && took <= high && (blow > 60 || took === low) && (blow < 350 || took === high), `${heat} stars at ${blow}: ${took}`);
+  }
+  assert.equal(rammed.length, 12);
+  Object.assign(theirs, { placed: false, x: -1e9, y: -1e9 });
+  // sliding from that ram, into somebody's car
+  assert.ok(driving.sliding, "not pushed");
+  const told = [], car = ahead(taxiAbout()), dents = carhits.look(car).dents;
+  police.report = (r) => told.push(r.what);
+  let pushed = false;
+  const { hit } = shove;
+  shove.hit = (...a) => { pushed = true; return hit(...a); };
+  crashInto(car, 200);
+  assert.deepEqual([told, carhits.look(car).dents > dents, pushed], [[], true, true]);
+  // at rest again, it is
+  step(120);
+  crashInto(ahead(taxiAbout()), 200);
+  assert.ok(told.includes("vehicle"), `${told}`);
+  store.clear();
+});
+
 test("from 90 units off the button is there at once, they stop, and pressing it begins the talk", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   here();

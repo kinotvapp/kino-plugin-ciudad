@@ -1165,7 +1165,7 @@ const play = (() => {
     if (city.clock - bumpedAt < BUMP_MS) return;
     bumpedAt = city.clock;
     const { driving } = city, { x, y, nx, ny } = c, { vx, vy, spin } = impulse(driving, { x, y, nx, ny, blow }, MASS.car, pushed);
-    city.carhits.crash(driving, blow, x, y);
+    city.carhits.crash(driving, Math.min(blow, 1.5 * RAM[city.police.heat] || blow), x, y); // what wears it: harder with each star, however fast they meet
     driving.shove(vx, vy, spin);
     playAt("crash", x, y, Math.min(1, blow / 150), WEIGHT[city.driving.vehicle.kind]);
     shake.shake(Math.min(6, blow / 30), 150);
