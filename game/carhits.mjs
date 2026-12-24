@@ -31,8 +31,8 @@ export function cellFor(v, { dents, door, fallen }, empty = false) {
 
 /** traffic: { cars, halt, resume, remove, passable }; driverOf(car): the id of who is in it, or -1: they stay in and honk; tell(what, person, by) as in
  *  fight.mjs: "car", he has dented it; bill(id): they have to pay for a repair; parked: { at(x, y) -> { id, x, y, ... } | null }, cars nobody
- *  is in; vehicles: all there are in the street, the cars and the TransmiKino's buses; street: those and the one Kino drives; clock: { ms }, for those; fetched(id): are they in hospital? Then nobody comes back for their car. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
-export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = () => {}, bill = () => {}, vehicles = traffic.cars, street = vehicles, parked = null, clock = null, fetched = () => false, seed = 1, tile = 32 }) {
+ *  is in; still(car): has one that was pushed off its lane (shove.mjs) come to rest? vehicles: all there are in the street, the cars and the TransmiKino's buses; street: those and the one Kino drives; clock: { ms }, for those; fetched(id): are they in hospital? Then nobody comes back for their car. Events: { type, x, y, dx, dy }: "metal", "glass", "breakdown", "horn-car", "horn-bus", "door", "alarm". */
+export function createCarhits({ traffic, citizens, still = () => false, driverOf = () => -1, tell = () => {}, bill = () => {}, vehicles = traffic.cars, street = vehicles, parked = null, clock = null, fetched = () => false, seed = 1, tile = 32 }) {
   // What a vehicle has taken, by its uid, whoever drives it; and who drives each car that has been hit.
   const events = [], bodies = new Map(), cars = new Map(), robbed = new Map(); // robbed: whose car Kino has taken -> the day he did
   const spot = { x: 0, y: 0 }, door = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, star = { x: 0, y: 0 }, glass = { x: 0, y: 0 }, rest = [0, 0, 0, 0];
@@ -219,7 +219,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   const spent = (p) => p.energy <= limitOf(p.id, seed);
   const mine = (p) => citizens.held(p) && p.by === OURS;
 
-  function driveOn(r) { r.state = IN; r.ms = r.back = 0; r.body.open = r.body.fallen = r.body.tipped = r.fought = false; r.p = r.way = null; traffic.resume(r.car); }
+  function driveOn(r) { r.state = IN; r.ms = r.back = 0; r.body.open = r.body.fallen = r.body.tipped = r.fought = r.pushed = false; r.p = r.way = null; traffic.resume(r.car); }
   function giveUp(r) { if (r.p && mine(r.p)) citizens.release(r.p); r.state = LEFT; r.p = r.way = null; }
   // Out of what is known: whoever is still in it may be anywhere again.
   function forget(r) { cars.delete(r.car); if (r.inside && !fetched(r.id)) citizens.absent(r.id, false); }
@@ -235,7 +235,7 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
       if (r.ms < 2 * LOOK_MS) return;
       return broken(r) ? giveUp(r) : driveOn(r);
     }
-    r.inside = false; r.body.open = true; r.p = p; r.state = OUT; r.ms = 0;
+    r.inside = false; r.body.open = true; r.p = p; r.state = OUT; r.ms = 0; r.pushed = false;
     p.energy = r.energy; p.dir = dirIndex(kx - p.x, ky - p.y);
     r.body.fallen = r.car.vehicle.kind === "moto" && (r.body.tipped || spent(p)); // knocked off it, or in a hurry
     emit("door", p.x, p.y);
@@ -281,6 +281,14 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     if (fight.foe === p) r.fought = true;
     if (theirs || p.scared > 0 || p.after > 0) { r.state = OUT; return; } // somebody has them, or fear
     const far = Math.hypot(car.x - kx, car.y - ky) > FAR;
+    // Their car was pushed: nothing else matters to them than to get back into it, once they are fit to and it is at rest.
+    if (r.state === OUT && r.pushed && !broken(r)) {
+      if (p.dazed > 0 || fight.foe === p) return;
+      if (!mine(p) && !takes(r)) return;
+      if (!settled(car)) return stand(p);
+      r.state = BACK; r.back = 0;
+      wayBack(r);
+    }
     if (r.state === OUT) {
       if (kino.alive && !far && !r.fought && !(p.dazed > 0) && !spent(p) && dist(p, kino) <= SIGHT && r.ms < OUT_MS) return goAfter(r, dt, fight);
       if (broken(r)) return giveUp(r);
@@ -293,6 +301,8 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     }
     if (broken(r)) return giveUp(r);
     if (!mine(p) && !takes(r)) return;
+    if (!settled(car)) { r.way = null; stand(p); return; } // they wait for it to be at rest
+    if (!r.way) wayBack(r);
     r.back += dt;
     const at = doorOf(r, true), seen = inView(p, view) || inView(car, view);
     if (at && dist(p, at) <= AT_DOOR) return getIn(r);
@@ -303,14 +313,20 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     walk(p, aim, dt);
   }
 
+  // Loose (shove.mjs) or about to stand: is it at rest?
+  const settled = (car) => (car.loose ? still(car) : !car.halting);
+
   function step(r, dt, kino, view, fight) {
     const { car } = r;
     const gone = bodies.get(r.uid) !== r.body;
-    if (gone || (r.state >= OUT && !car.halted)) { // or somebody else has taken it: whoever is out has no car to go back to
+    const pushed = car.loose || car.halting; // by a crash (shove.mjs): nobody gets out or in until it is at rest
+    if (gone || (r.state >= OUT && !car.halted && !pushed)) { // or somebody else has taken it: whoever is out has no car to go back to
       if (r.p && mine(r.p)) citizens.release(r.p);
       r.body.open = r.body.fallen = false;
       return forget(r);
     }
+    if (car.loose && (r.state === OUT || r.state === BACK)) r.pushed = true;
+    if (r.state === LOOKING && !settled(car)) r.state = CALLED;
     if (r.state === OUT || r.state === BACK) return outside(r, dt, kino, view, fight);
     if (r.state === LEFT) {
       r.jam = jam(r.jam, car, traffic, dt);
@@ -321,7 +337,8 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     if (r.state === IN) return;
     if (!broken(r) && (!(kino.alive || kino.wheel) || Math.hypot(car.x - kx, car.y - ky) > FAR)) return driveOn(r);
     r.ms += dt;
-    if (r.state === CALLED) { if (car.halted) { r.state = LOOKING; r.ms = 0; } return; }
+    // A wreck does not find its lane: they get out of it where it lies.
+    if (r.state === CALLED) { if (car.halted || (car.loose && broken(r) && still(car))) { r.state = LOOKING; r.ms = 0; } return; }
     getOut(r);
   }
 
@@ -335,6 +352,10 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     empty: (car) => !!cars.get(car)?.body.open,
     /** Has he stopped it, or is its driver out of it? Then nobody else tells it to drive on. */
     holds: (car) => (cars.get(car)?.state ?? IN) !== IN,
+    /** Is nobody at the wheel to drive it off: its driver out or gone, or is it a wreck? */
+    idle(car) { const r = cars.get(car); return !!r && (r.state >= OUT || broken(r)); },
+    /** Is its driver out, and still to be waited for? */
+    coming(car) { const r = cars.get(car); return !!r && (r.state === OUT || r.state === BACK) && r.ms < OUT_MS + LONG_MS && !broken(r); },
     broken: (thing) => bodies.get(nameOf(thing))?.health === 0,
     /** Kino drives it from now on: its driver, if it had one, is let go where they are; what it has taken stays on it. */
     take(thing) {
