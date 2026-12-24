@@ -70,10 +70,10 @@ test("cars: a cone ahead and red behind; the police blinks blue and red; parked 
   assert.ok(beacon(0).b > beacon(0).r && beacon(300).r > beacon(300).b);
 });
 
-test("Kino's screen glows a little", () => {
+test("Kino has a faint neutral light of his own", () => {
   const [q, ...rest] = frame(createLights([], PROPS), 21, { kinoX: 0 }).lights;
   assert.equal(rest.length, 0);
-  assert.ok(q.x === 0 && q.b > 0 && q.b <= 0.55);
+  assert.deepEqual([q.x, q.r, q.g, q.b], [0, 0.2, 0.2, 0.21]);
 });
 
 test("traffic lights shine their own colour at night, on top of MAX_LIGHTS", () => {

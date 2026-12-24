@@ -4,7 +4,7 @@
 // sprites, the hero, the people and sprites queued after him and the see-through pieces of the atlas.
 // The marks of the city's ground (td-mesh.mjs's soft chunks) are blended over it before anything else.
 // Light is per pixel: the hour's sun and sky (sun()), shadows from a map of the heights the sun's ray passes at (td-shadow.mjs's
-// geometry and whoever moves, blurred by how high), and the lamps (light()) in a map of their own, a quarter of the canvas.
+// geometry and whoever moves, blurred by how high), and the lamps (light()) in a map of their own, a third of the canvas.
 // What a device lacks (the MAX blend, a framebuffer) is reported once and left out: the city is drawn all the same.
 // The vehicles shine as paint does: a second picture of the sheet's layout (tools/car_shine.py: normals and gloss) is lit by the sun
 // of the hour, turned with each. A vehicle's quad says so in its shade, under -999, with how it is turned.
@@ -13,6 +13,7 @@ import { LEAN_FROM, LEAN_MOST, perspective, lookDown, mul, groundRect } from "./
 import { FACING, visibleChunks } from "./td-mesh.mjs";
 import { visibleShadows } from "./td-shadow.mjs";
 import * as GLSL from "./td-glsl.mjs";
+import { ripples } from "./td-water.mjs";
 
 // Camera z ~675..1066 and roofs up to 8 floors (256): a tight depth range keeps 16-bit phone depth buffers precise.
 const NEAR = 300, FAR = 1400;
@@ -24,7 +25,7 @@ const MAX_QUADS = Math.max(MAX_SPRITES, MAX_PEOPLE, MAX_SHADOWS, MAX_LIGHTS, MAX
 // How much nearer the eye each layer of a person in parts is than the one under it: they are on one plane, and where the
 // people write depth (with ghosts) an equal depth would not pass. Some three steps of a 16-bit buffer at the far end.
 const LAYER_LIFT = 0.15;
-const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 4; // the light map is 1/MAP_SCALE of the canvas each way
+const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 3; // the light map is 1/MAP_SCALE of the canvas each way
 const { DYE_ROWS, TURNS } = GLSL;
 const MAX_CARS = 96; // boxes that cast, a frame
 const HEIGHTS = 1024, SOFT = 768; // the shadow maps' texels a side
@@ -32,7 +33,7 @@ const REACH = 160; // the height up to which what stands in view can be shaded
 // A plain day, for whatever sun() is not told.
 const DAY = { sun: [0.66, 0.62, 0.54], sky: [0.4, 0.45, 0.54], zenith: [0.33, 0.54, 0.88], horizon: [0.8, 0.88, 0.95] };
 // The units the textures of each program are on.
-const CITY_UNITS = { uTex: 0, uNormals: 1, uGroundNormals: 2, uGroundTex: 3, uSoft: 5, uLamps: 6 };
+const CITY_UNITS = { uTex: 0, uNormals: 1, uGroundNormals: 2, uGroundTex: 3, uSoft: 5, uLamps: 6, uRipple: 7 };
 const SPRITE_UNITS = { uTex: 0, uDye: 1, uColours: 2, uShine: 4, uSoft: 5, uLamps: 6 };
 const COMMON = ["uVP", "uTo", "uSun", "uSky", "uMap", "uShift", "uCast", "uScreen"];
 
@@ -95,7 +96,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let shineTex = null, shineImg = null; // the vehicles' shine; no texture: they are drawn without
   let groundTex = null, groundImg = null, worn = true; // worn: the marks of wear are drawn too, not only the paint
   const normalImgs = { atlas: null, ground: null };
-  let atlasNormals = null, groundNormals = null, flatTex = null, zeroTex = null; // flat, zero: stand-ins of 1 x 1
+  let atlasNormals = null, groundNormals = null, flatTex = null, zeroTex = null, rippleTex = null; // flat, zero: stand-ins of 1 x 1
   // The shadow maps and the lamps' map, made when first needed; false: this device cannot.
   let shading = null, night = null;
   const entries = new Map(), packs = []; // chunk -> { pack, base: its first vertex, start, count: its indices }; a pack: { vb, ib, chunks }
@@ -178,6 +179,14 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  // The water's ripples: repeated and mipmapped.
+  const rippled = () => {
+    const t = blank(128, 128, ripples(128));
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT);
     return t;
   };
   const makeNormals = () => {
@@ -280,6 +289,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     spriteIB = buffer(gl.ELEMENT_ARRAY_BUFFER, spriteIdx, gl.STATIC_DRAW);
     flatTex = blank(1, 1, new Uint8Array([128, 128, 0, 255]));
     zeroTex = blank(1, 1, new Uint8Array(4));
+    rippleTex = rippled();
     if (atlasImg) { atlasTex = texture(atlasImg); sharp(8); }
     if (groundImg) makeGround();
     makeNormals();
@@ -291,11 +301,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.viewport(0, 0, vw, vh);
     dirty = true;
   };
-  const forget = () => { shading = night = city = crowd = shineTex = groundTex = atlasNormals = groundNormals = flatTex = zeroTex = atlasTex = sheetTex = peopleTex = dyeTex = colourTex = heroTex = spriteVB = spriteIB = null; packs.length = 0; entries.clear(); };
+  const forget = () => { shading = night = city = crowd = shineTex = groundTex = atlasNormals = groundNormals = flatTex = zeroTex = rippleTex = atlasTex = sheetTex = peopleTex = dyeTex = colourTex = heroTex = spriteVB = spriteIB = null; packs.length = 0; entries.clear(); };
   const teardown = () => {
     dropChunks(); dropShading(); dropNight(); dropProgram(city); dropProgram(crowd);
     gl.deleteBuffer(spriteVB); gl.deleteBuffer(spriteIB);
-    for (const t of [atlasTex, sheetTex, flatTex, zeroTex, atlasNormals, groundNormals, groundTex, peopleTex, dyeTex, colourTex, heroTex, shineTex]) if (t) gl.deleteTexture(t);
+    for (const t of [atlasTex, sheetTex, flatTex, zeroTex, rippleTex, atlasNormals, groundNormals, groundTex, peopleTex, dyeTex, colourTex, heroTex, shineTex]) if (t) gl.deleteTexture(t);
     forget();
   };
   // Free what exists and hand the context back: old WebViews cap the number of live contexts.
@@ -848,6 +858,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.uniform1f(city.u.uTime, clock); gl.uniform1f(city.u.uLit, lit);
     bindUnit(1, atlasNormals ?? flatTex); bindUnit(2, groundNormals ?? flatTex);
     bindUnit(5, shaded ? shading.soft.tex : zeroTex); bindUnit(6, glowing ? night.tex : zeroTex);
+    bindUnit(7, rippleTex);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
     const n = visibleChunks(chunks, reach, vis);
