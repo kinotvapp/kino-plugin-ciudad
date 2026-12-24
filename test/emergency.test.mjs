@@ -201,7 +201,7 @@ test("speed by the call; a point that moves is followed, and the way looked for 
   const { reroute } = g.traffic;
   g.traffic.reroute = (c) => { looked++; reroute(c); };
   assert.ok(emergency.call(car, at.x, at.y, g.view, { speed: 190 }));
-  assert.equal(car.cruise, 190);
+  assert.equal(car.cruise, Math.min(190, Math.sqrt(2 * 400 * (2.25 * T - police.length / 2)))); // no faster than it can stop for, its nose being that far on
   assert.ok(until(g, 80000, () => emergency.state(car) === "there") < 80);
   const first = emergency.stop(car);
   for (let k = 0; k < 60; k++) { emergency.aim(car, at.x + (k % 2), at.y); g.step(); }

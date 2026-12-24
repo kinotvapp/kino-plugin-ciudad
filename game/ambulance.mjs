@@ -121,7 +121,7 @@ export function createAmbulance({ citizens, emergency, traffic = null, car, plac
   }
 
   // While they are out the lane right behind it is kept free, or whoever drives round it would swing over them: to the others something stands there.
-  const guarded = { x: 0, y: 0, w: ROOM, h: 28, angle: 0 };
+  const guarded = { x: 0, y: 0, w: ROOM, h: car.vehicle.width, angle: 0 };
   let guards = false;
   function guard(yes) {
     if (guards === yes || !traffic) return;

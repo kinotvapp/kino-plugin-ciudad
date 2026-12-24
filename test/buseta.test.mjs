@@ -24,7 +24,7 @@ function street(stop, seed, { count = 20, holds = () => false } = {}) {
     for (const w of waiting) w.waited += 1000 / 30;
     busetas.update(1000 / 30, waiting, view);
     for (const c of traffic.cars) { const o = was.get(c), here = c.placed && c.x > view.x && c.x < view.x + view.w && c.y > view.y && c.y < view.y + view.h; if (here && (!o || Math.hypot(o.x - c.x, o.y - c.y) > 30)) g.popped.push(c.vehicle.id); was.set(c, c.placed ? { x: c.x, y: c.y } : null); }
-    for (const w of [...waiting]) { const door = busetas.door(w.x, w.y); if (!door) continue; g.by = traffic.cars.find((c) => c.vehicle.id === "buseta" && Math.hypot(c.x - door.x, c.y - door.y) < 60); g.boarded = { t: g.t, door: { ...door }, w, speed: g.by?.speed, halted: g.by?.halted }; waiting.splice(waiting.indexOf(w), 1); }
+    for (const w of [...waiting]) { const door = busetas.door(w.x, w.y); if (!door) continue; g.by = traffic.cars.find((c) => c.vehicle.id === "buseta" && c.halted && Math.hypot(c.x - door.x, c.y - door.y) < 60); /* not one that only passes */ g.boarded = { t: g.t, door: { ...door }, w, speed: g.by?.speed, halted: g.by?.halted }; waiting.splice(waiting.indexOf(w), 1); }
   } };
   return g;
 }

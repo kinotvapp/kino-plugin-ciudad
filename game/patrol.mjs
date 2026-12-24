@@ -12,10 +12,13 @@ export const WAIT = [0, 0, 4000, 3000, 2500, 1500]; // from the chase to the cal
 export const SIGHT = 9 * 32, LOOSE = 6 * 32, BOXED_MS = 2000; // they see him from so far; the last stretch; so long stopped beside one and they get out
 const SHORT = 16 * 32, HELD_MS = 4000; // held up short of one who stands (a queue, no lane nearer) for so long: they get out and walk
 const FAR = 10 * 32, ASK_MS = 500, STUCK_MS = 4000, BACK_MS = 6000, SLOW = 25, HIM = 60; // off the lane; he is slow enough to be blocked
-const BLOCK = 44, FOOT = 52, DOOR = 9, BRAKE = 330; // at 2 stars they stop so far from him; on foot, so far
+const BLOCK = 54, FOOT = 58, DOOR = 9, BRAKE = 330; // at 2 stars they stop so far from him; on foot, so far
 const EXPECTED_MS = 30000; // the longest the chase waits for the first of them
 const HEARD = 28 * 32, WIDE = 6 * 32;
+const SHOVE = 4; // u a frame, at most, that what it runs into moves it
 const GLIDE = 40, SWING = 1.5; // u/s and rad/s: how a car that cannot steer onto a lane eases onto it
+// With so many stars and more, a patrol car of the traffic that has seen him goes for so long after where he is, seen or not (it has his number).
+const KEEN = { heat: 3, ms: 8000 };
 const BESIDE_MS = 300, REST_MS = 10000; // stopped by one who stands, they get out; one that no unit is free for stands so long
 const WARY = 18, REACTS = 0.35; // beside its path, a person is in the way; s of its speed it looks further
 const OFFSET = 2 * 32; // off its own line: he is not in its lane
@@ -26,7 +29,7 @@ const OFFSET = 2 * 32; // off its own line: he is not in its lane
 export function createPatrol({ cars, vehicle, emergency, traffic, police, citizens, see, grids, others = [], wet = () => false, siren, bump = () => {}, tile = 32 }) {
   const his = []; // what he drives, for them to run into
   const beside = { x: 0, y: 0, hx: 0, hy: 0 };
-  const units = cars.filter((c) => c.vehicle === vehicle).map((car, k) => ({ car, own: car, id: `patrol${k}`, mode: "off", body: createDriving({ grids, cars: [cars, his, ...others] }), ms: 0, ask: 0, stuck: 0, still: 0, away: false, out: false, braked: false, cruise: 0 }));
+  const units = cars.filter((c) => c.vehicle === vehicle).map((car, k) => ({ car, own: car, id: `patrol${k}`, mode: "off", body: createDriving({ grids, cars: [cars, his, ...others] }), ms: 0, ask: 0, stuck: 0, still: 0, away: false, out: false, braked: false, cruise: 0, keen: 0 }));
   const isPolice = (c) => c.vehicle === vehicle || c.vehicle.id === "police";
   const rest = []; // police cars no unit is free for, standing while their officers get out: { car, ms, out }
   const unitOf = (car) => units.find((u) => u.car === car);
@@ -59,7 +62,7 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
   function adopt(u, car, heat) {
     u.cruise = car.cruise; car.reserved = true; u.car = car;
     if (!emergency.attach(car, police.trail.x, police.trail.y, { speed: SPEED[heat] || SPEED[2] })) { car.reserved = false; u.car = u.own; return false; }
-    u.mode = "coming"; u.still = 0; u.out = false; u.stuck = u.ms = 0;
+    u.mode = "coming"; u.still = 0; u.out = false; u.stuck = u.ms = 0; u.keen = KEEN.ms;
     return true;
   }
   function detach(u) {
@@ -97,8 +100,12 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     const { body } = u, dx = x - body.x, dy = y - body.y, d = Math.hypot(dx, dy) || 1;
     body.stopping = d <= short + body.speed * body.speed / (2 * BRAKE) || inPath(body, kino.car ? null : kino);
     u.car.placed = false; // or it would run into itself
+    const x0 = body.x, y0 = body.y, v0 = Math.abs(body.speed);
     body.update(dt, dx / d, dy / d, body.stopping && Math.abs(body.speed) < 5 ? 0 : push);
     u.car.placed = true;
+    // out of what it is in little by little: a long body is pushed far at once, and would be seen to jump
+    const moved = Math.hypot(body.x - x0, body.y - y0), most = Math.max(v0, Math.abs(body.speed)) * dt / 1000 + SHOVE;
+    if (moved > most) { body.x = x0 + (body.x - x0) * most / moved; body.y = y0 + (body.y - y0) * most / moved; }
     citizens.beware(body, dt);
     sync(u);
     u.stuck = !body.stopping && Math.abs(body.speed) < 8 ? u.stuck + dt : 0;
@@ -270,7 +277,8 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
           if (emergency.state(car) === "off") { gone(u); continue; }
           if (u.braked) { getOut(u, dt, kino); hear(u, kino); continue; }
           if (/there|near/.test(emergency.state(car))) met = true;
-          emergency.aim(car, police.trail.x, police.trail.y);
+          const to = heat >= KEEN.heat && (u.keen -= dt) > 0 && !kino.hidden ? kino : police.trail;
+          emergency.aim(car, to.x, to.y);
           if (emergency.state(car) === "leaving") emergency.aim(car, police.trail.x + tile, police.trail.y); // lost its way: again
           const d = dist(car, kino), offLane = Math.abs((kino.y - car.y) * car.hx - (kino.x - car.x) * car.hy) > OFFSET || (kino.x - car.x) * car.hx + (kino.y - car.y) * car.hy < 0;
           const slow = !kino.car || Math.abs(kino.car.speed) < HIM, arrived = /there|near/.test(emergency.state(car));

@@ -32,21 +32,23 @@ VEHICLES_MJS = ROOT / "game" / "vehicles.mjs"
 W, H, CELL, COLS, ROWS = 1024, 1024, 64, 16, 16
 HALF = 512  # where the lower half starts
 X0, SLOT_W, SLOT_H, FIT_W, FIT_H = 320, 64, 192, 60, 184
-MAX_W = 30  # widest a vehicle may be, in world units (32 per 3 m tile)
+# World units, 32 per 3 m tile. No vehicle is wider than 31: a lane is 32, and two of them side by side are to clear each other. The cars are 1.2
+# times as long and wide as they first were, to the scale of the people (the owner's choice); the widest, the SUV, only up to 31.
 # id, kind, x0, x1, y0, y1 (source box on the owner sheet), length and width in world units, spawn weight. The traffic is
 # made with those sizes: the drawing is fitted to them, not they to the drawing. The seventh figure, a red bus, is not used.
 TABLE = [
-    ("taxi", "car", 24, 170, 173, 459, 48, 25.88, 4),
-    ("sedan-red", "car", 193, 337, 175, 459, 48, 25.69, 3),
-    ("sedan-blue", "car", 361, 505, 176, 459, 48, 25.76, 3),
-    ("sedan-silver", "car", 527, 670, 176, 459, 48, 25.50, 3),
-    ("suv-black", "car", 688, 857, 163, 473, 51.2, 28.84, 2),
+    ("taxi", "car", 24, 170, 173, 459, 57.50, 31.00, 4),
+    ("sedan-red", "car", 193, 337, 175, 459, 57.60, 30.83, 3),
+    ("sedan-blue", "car", 361, 505, 176, 459, 57.60, 30.91, 3),
+    ("sedan-silver", "car", 527, 670, 176, 459, 57.60, 30.60, 3),
+    ("suv-black", "car", 688, 857, 163, 473, 55.04, 31.00, 2),
     ("buseta", "heavy", 883, 1045, 92, 526, 85.33, 30, 1),
     ("motorbike", "moto", 1245, 1360, 212, 441, 28, 15.03, 2),  # drawn larger than its body: ZOOM
     ("delivery-truck", "heavy", 1382, 1538, 163, 494, 74.67, 30, 1),
-    ("police", "car", 1564, 1710, 176, 461, 48, 25.62, 1),  # its box is not used: it is drawn as PATROL_BASE, painted
+    ("police", "car", 1564, 1710, 176, 461, 57.60, 30.74, 1),  # its box is not used: it is drawn as PATROL_BASE, painted
 ]
 POLICE = TABLE[-1]
+SQUEEZED = {"buseta", "delivery-truck"}  # drawn as wide for their length as on the owner sheet: the game squeezes them to their width
 ZOOM = {"motorbike": 1.2}  # Kino on it is as big as on foot (people are drawn large beside the cars); its body for the walls stays smaller
 BEACON = {"police"}  # its roof lights blink (lights.mjs)
 # Stop-bar cells at x 320.., y 240, index 0 red, 1 yellow, 2 green; 4 px pitch gutter.
@@ -264,10 +266,9 @@ def patrol_damage(state):
     return patrol_paint(art, body=closed.width if "open" in state.lower() else None)
 
 
-def drawn(src, length, width):
-    """An everyday vehicle at the sheet's size: in the world's proportions, as it is drawn; the two that are capped (MAX_W) are
-    squeezed by the game."""
-    aspect = length / width if width < MAX_W else src.height / src.width
+def drawn(src, length, width, squeezed=False):
+    """An everyday vehicle at the sheet's size: in the world's proportions, as it is drawn, but those that are SQUEEZED."""
+    aspect = src.height / src.width if squeezed else length / width
     w = min(FIT_W, round(FIT_H / aspect))
     return hard(src.resize((w, round(w * aspect)), Image.LANCZOS))
 
@@ -283,7 +284,7 @@ def body_fit(art, table, everyday):
     wide = ew if wide - ew <= 2 else wide  # up to 2 px is the ragged edge of a dent
     out = Image.new("RGBA", (wide, eh), (0, 0, 0, 0))
     out.paste(g, (wide - g.width - right, 0))
-    unit = min(width, MAX_W) / ew
+    unit = width / ew
     return out, wide * unit, (ew - wide) / 2 * unit
 
 
@@ -309,7 +310,7 @@ def lower_half(sheet, rows):
     _, _, x0, x1, y0, y1, length, width, _ = truck
     src = Image.open(CARS).convert("RGBA").crop((x0, y0, x1, y1))
     for name, lit in (("ambulance", False), ("ambulance lit", True)):
-        g = drawn(ambulance_paint(src, lit=lit), length, width)
+        g = drawn(ambulance_paint(src, lit=lit), length, width, squeezed=True)
         out[name] = g.crop(g.getbbox()), {}
     for col, state in ((2, "open"), (3, "dented")):
         g, w, dx = body_fit(ambulance_paint(cell(EFFECT_ART, 4, 2, col, 0), state), truck, out["ambulance"][0])
@@ -392,7 +393,7 @@ def build():
     sheet = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     rows = []
     for i, (vid, kind, x0, x1, y0, y1, length, width, weight) in enumerate(TABLE):
-        g = drawn(patrol_source(cars) if vid == "police" else cars.crop((x0, y0, x1, y1)), length, width)
+        g = drawn(patrol_source(cars) if vid == "police" else cars.crop((x0, y0, x1, y1)), length, width, vid in SQUEEZED)
         px, py = X0 + i * SLOT_W + (SLOT_W - g.width) // 2, (SLOT_H - g.height) // 2
         sheet.alpha_composite(g, (px, py))
         l, t, r, b = g.getbbox()

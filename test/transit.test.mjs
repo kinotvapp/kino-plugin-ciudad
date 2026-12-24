@@ -257,7 +257,7 @@ for (const seed of [7, 8]) test(`cars and buses on Carrera 30 keep apart, and no
         for (const q of cars.cars) if (q.placed && Math.abs(q.x - b.x) < 170 && Math.abs(q.y - b.y) < 90) {
           near++; if (q.speed > 20) moved++;
           const d = depth(q, b), beside = Math.abs(q.y - b.y) > 24; // out of the lane beside, not across the busway
-          assert.ok(d <= (Math.abs(q.hy) > 0.02 && beside ? 4 : 2), `${q.vehicle.id} at ${q.x / T},${q.y / T} on the bus at ${b.x / T}, ${d} deep, clock ${start + t}`); // 4: the corner of a tail in a turn
+          assert.ok(d <= (Math.abs(q.hy) > 0.02 && beside ? 7 : 2), `${q.vehicle.id} at ${q.x / T},${q.y / T} on the bus at ${b.x / T}, ${d} deep, clock ${start + t}`); // 7: the corner of a tail in a turn, further out since the cars are 57 long, not 48
         }
       });
     }

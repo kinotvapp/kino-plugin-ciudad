@@ -1335,7 +1335,7 @@ test("at the wheel (?drive): the stick drives, the camera goes higher and ahead,
   assert.equal(sprites, 0, "Kino is drawn");
   assert.equal(health.value, value);
   const box = obstacleNow(), quads = [];
-  assert.ok(box.w === 48 && Math.abs(box.x + box.w / 2 - driving.x) < 1, "the others do not brake for the car");
+  assert.ok(box.w === driving.vehicle.length && Math.abs(box.x + box.w / 2 - driving.x) < 1, "the others do not brake for the car");
   gl.quad = (...a) => { quads.push(a); quad(...a); };
   written.length = 0;
   step();

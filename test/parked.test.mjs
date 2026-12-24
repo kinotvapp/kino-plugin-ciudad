@@ -113,12 +113,12 @@ for (const seed of [7, 8]) {
 test("createParked: the list as setParked takes it, and who stands at a point", () => {
   const { list, solids, at } = createParked([{ id: 5, type: "bush", x: 0, y: 0, properties: {} }, { id: 9, type: "parked", x: 48, y: 80, properties: { vehicle: "taxi", dir: 1 } }, { id: 12, type: "parked", x: 208, y: 80, properties: { vehicle: "motorbike", dir: 2 } }], VEHICLES);
   const taxi = VEHICLES.find((v) => v.id === "taxi");
-  assert.deepEqual(list[0], { id: 9, x: 48, y: 80, w: 48, h: taxi.width, angle: Math.PI / 2, kind: "car", vehicle: taxi });
-  assert.deepEqual(solids[0], { x: 24, y: 80 - taxi.width / 2, w: 48, h: taxi.width });
-  assert.equal(at(71, 80), list[0]);
+  assert.deepEqual(list[0], { id: 9, x: 48, y: 80, w: taxi.length, h: taxi.width, angle: Math.PI / 2, kind: "car", vehicle: taxi });
+  assert.deepEqual(solids[0], { x: 48 - taxi.length / 2, y: 80 - taxi.width / 2, w: taxi.length, h: taxi.width });
+  assert.equal(at(75, 80), list[0]);
   assert.equal(at(48, 92), list[0]);
-  assert.equal(at(48, 94), null); // off its side, though as near as its nose
-  assert.equal(at(73, 80), null);
+  assert.equal(at(48, 96), null); // off its side, though as near as its nose
+  assert.equal(at(78, 80), null);
   assert.equal(at(208, 90), list[1]); // this one stands along y
   assert.equal(at(218, 80), null);
 });
