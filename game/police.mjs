@@ -233,7 +233,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     }
     return false;
   }
-  const luck = (salt) => hash(seed, ++calls, salt); // a new draw each time
+  const luck = (salt) => hash(seed ^ Math.floor(clockMs), ++calls, salt); // a new draw each time, and not the same after a reload
 
   // brawl: a blow to somebody who is no officer. Otherwise it is grave.
   function offence(level, p, brawl) {
@@ -244,9 +244,9 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       if (sighted) fight.seenFrom ??= now;
     }
     const after = state === "chase" || state === "coming" || state === "caught"; // already on him: whatever is seen counts
-    const steps = sighted && (after || !brawl || now - fight.seenFrom >= FIGHT.seen);
+    const steps = sighted && (!brawl || state === "chase" || state === "caught" || now - fight.seenFrom >= FIGHT.seen); // called or not, he waits
     if (!steps) {
-      if (!witnessed(at)) return; // nobody saw it: nothing happens
+      if (!(after && sighted) && !witnessed(at)) return; // nobody saw it: nothing happens
       if (!after) { // one draw for the whole fight, however many see it
         if (brawl && fight.asked) return;
         if (brawl) fight.asked = true;

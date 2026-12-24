@@ -98,6 +98,9 @@ function seen(o = {}) {
 // A fight that goes on under an officer's eyes: a blow, and another 3,1 s later, when he steps in.
 const fought = (w, p) => { w.hit(p); w.run(3100); w.hit(p); };
 
+// A robbery that somebody calls in: the first seed whose draw does.
+const calledIn = (w, p) => { for (let n = 1; n <= 40 && w.police.state !== "coming"; n++) { w.again(n); w.police.report({ what: "robbed", p }); } };
+
 test("an officer who sees a fight go on comes, shouting; a player who stands is caught", () => {
   const w = seen();
   assert.equal(w.police.state, "calm");
@@ -495,12 +498,12 @@ test("no chase goes on for ever: after 90 s they give up though they see him", (
 const outside = (w, p) => p.x < w.view.x || p.x > w.view.x + w.view.w || p.y < w.view.y || p.y > w.view.y + w.view.h;
 
 test("full streets: an officer brought in out of view is not sent home again", () => {
-  const w = world({ seed: 5 });
+  const w = world();
   for (let i = 0; i < 16; i++) w.put(900 + i, at(30 + i % 8, 34 + 8 * Math.floor(i / 8)), 90000);
   w.citizens.limit = 16;
   w.officers = [1];
   w.run(100);
-  w.police.report({ what: "robbed", p: w.find(900) });
+  calledIn(w, w.find(900));
   assert.equal(w.police.state, "coming");
   w.run(46000);
   assert.ok(w.find(1), "dropped for being over the limit");
@@ -577,6 +580,7 @@ test("an officer on the floor sees nothing", () => {
 });
 
 test("they come from near: within 22 cells and inside the streets of the camera", () => {
+  let came = 0;
   for (let seed = 1; seed <= 24; seed++) {
     const w = world({ seed, posts: [at(10, 10), at(12, 10)] });
     w.put(900 + seed, at(34, 34), 90000);
@@ -584,10 +588,12 @@ test("they come from near: within 22 cells and inside the streets of the camera"
     w.police.report({ what: "robbed", p: w.find(900 + seed) });
     w.run(46000, () => w.mine().length);
     for (const p of w.mine()) {
+      came++;
       assert.ok(Math.hypot(p.x - w.kino.x, p.y - w.kino.y) <= 22 * TILE);
       assert.ok(p.x >= w.area.x && p.x <= w.area.x + w.area.w && p.y >= w.area.y && p.y <= w.area.y + w.area.h);
     }
   }
+  assert.ok(came > 0, "nobody came");
 });
 
 test("where they cannot reach him they stand, shout, and after 10 s have him at 60", () => {
@@ -717,10 +723,10 @@ test("an officer on the floor is not taken for work", () => {
 });
 
 test("gone from where they were called to before they arrive: nobody comes", () => {
-  const w = world({ seed: 5, posts: [at(10, 10), at(12, 10)] });
+  const w = world({ posts: [at(10, 10), at(12, 10)] });
   w.put(900, at(34, 34), 90000);
   w.run(100);
-  w.police.report({ what: "robbed", p: w.find(900) });
+  calledIn(w, w.find(900));
   assert.equal(w.police.state, "coming");
   Object.assign(w.kino, at(60, 60));
   w.run(46000);
@@ -1104,11 +1110,11 @@ test("two short fights 20 s apart are no long one", () => {
 });
 
 // Three neighbours around him and no officer in sight.
-function street(seed = 1) {
+function street(seed = 1, stand = 90000) {
   const w = world({ seed, posts: [at(10, 10), at(12, 10)] });
-  w.victim = w.put(900, at(34, 34), 90000);
-  w.put(901, at(34, 35), 90000);
-  w.put(902, at(34, 33), 90000);
+  w.victim = w.put(900, at(34, 34), stand);
+  w.put(901, at(34, 35), stand);
+  w.put(902, at(34, 33), stand);
   w.run(100);
   return w;
 }
@@ -1128,13 +1134,17 @@ test("one fight in four is called in, however many see it and however many blows
 test("a robbery is called in half of the times, and they take 25 to 45 s; a fight 30 to 60 s", () => {
   for (const [what, low, high, from, to] of [["robbed", 80, 120, 25000, 45200], ["blow", 30, 70, 30000, 60200]]) {
     let called = 0;
+    const w = street(1, 1e9);
     for (let seed = 1; seed <= 200; seed++) {
-      const w = street(seed);
+      w.again(seed);
       w.police.report({ what, p: w.victim });
       if (w.police.state !== "coming") continue;
       called++;
       const came = w.run(to + 1000, () => w.mine().length);
       assert.ok(came >= from && came <= to, `${what}: ${came} ms`);
+      const mine = w.mine();
+      w.police.slip(0);
+      for (const p of mine) w.citizens.dismiss(p, 0);
     }
     assert.ok(called >= low && called <= high, `${what}: ${called} of 200`);
   }
@@ -1158,4 +1168,32 @@ test("a blow to an officer, a robbery or a run over that an officer sees: at onc
     w.police.report({ what, p: w[who] });
     assert.equal(w.police.state, "chase", what);
   }
+});
+
+test("a fight already called in: the officer in sight still waits his 3 s, though the heat goes up", () => {
+  let seed = 0, w;
+  do { w = seen({ seed: ++seed }); w.hit(w.victim); } while (w.police.state !== "coming" && seed < 60);
+  w.seeing = (a) => a.id === 1; // from here on only the officer sees
+  for (let n = 1; n <= 2; n++) {
+    w.run(1000);
+    w.hit(w.victim);
+    assert.equal(w.police.state, "coming", `${n} s`);
+  }
+  assert.equal(w.police.heat, 2, "three blows");
+  w.run(1100);
+  w.hit(w.victim);
+  assert.equal(w.police.state, "chase");
+});
+
+test("the same seed and the same fight at another time of the city: called in some times and not others", () => {
+  const w = street(1, 1e9);
+  let called = 0;
+  for (let n = 0; n < 60; n++) {
+    w.again(1);
+    w.clock.ms += 7919;
+    w.run(100);
+    w.hit(w.victim);
+    called += w.police.state === "coming";
+  }
+  assert.ok(called > 0 && called < 60, `${called} of 60`);
 });
