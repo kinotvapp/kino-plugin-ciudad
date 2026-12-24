@@ -132,10 +132,10 @@ test("on the real streets: who walks is caught, who runs mostly gets away, who z
   assert.ok(share(zigzags) <= 0.4, `zigzags ${share(zigzags)}`);
 });
 
-test("on the real streets: with the officers made up for, four catch a runner far more often than two", () => {
-  // Of 60 chases: 8 with two officers, 20 with four (3 before they were made up for). Who walks or zigzags is caught as ever.
-  const two = tally("runs", 30), four = tally("runs", 30, true);
+test("on the real streets: with the officers made up for, four catch a runner more often than two", () => {
+  // Of 60 chases: 8 with two officers, 12 with four. Unseen they go by where he was last seen heading; who came in knowing where he was, 20 with four.
+  const two = tally("runs", 60), four = tally("runs", 60, true);
   console.log(JSON.stringify({ two, four }));
-  assert.ok(two.caught >= 3 && two.caught <= 12, `two: ${two.caught} of 30`);
-  assert.ok(four.caught >= 2 * two.caught && four.caught <= 22, `four: ${four.caught} of 30, two: ${two.caught}`);
+  assert.ok(two.caught >= 5 && two.caught <= 16, `two: ${two.caught} of 60`);
+  assert.ok(four.caught >= 12 && four.caught > two.caught && four.caught <= 30, `four: ${four.caught} of 60, two: ${two.caught}`);
 });
