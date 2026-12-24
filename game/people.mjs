@@ -175,10 +175,12 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
       const paid = money.save(leaving);
       return save(leaving) ?? paid;
     },
-    /** Kino takes all p carries: the pesos, 0 if nothing. They and those who see it remember. */
-    rob(p) {
+    /** Was it Kino who last left them down, by his blows or the car he drove? By what they remember. */
+    felledByKino: (id) => memory.records(id).find((e) => e.what === "lost_to_kino" || e.what === "run_over")?.by === "kino",
+    /** Kino takes all p carries: the pesos, 0 if nothing. his: he left them there, so it is a robbery, and they and those who see it remember. */
+    rob(p, his = true) {
       const amount = money.rob(who(p.id));
-      if (amount) {
+      if (amount && his) {
         note(p.id, "robbed", "kino", p.x, p.y);
         saw("saw_robbery", p.x, p.y, p.id, p.id);
         upset(p.id);

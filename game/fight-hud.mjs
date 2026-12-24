@@ -9,7 +9,7 @@ const CELL = 192; // CELL: one state in sprites/fist.png (tools/cut_fist.py)
  * The punch button, bottom right. layout(viewW, viewH) places it, draw(ctx) paints it, `held` while a finger is on it.
  * onPunch fires once per touch, at touch down. visible(): false hides it and ignores touches.
  * image: sprites/fist.png, the normal cell then the pressed one. other(): a sheet of the same layout to show instead
- * (sprites/rob.png where a press robs), or null; what a press began with stays until the finger is up.
+ * (sprites/wheel.png beside a car), or null; what a press began with stays until the finger is up.
  */
 export function createFistButton({ pointers, onPunch, visible = () => true, image, other = () => null }) {
   let pressed = null;

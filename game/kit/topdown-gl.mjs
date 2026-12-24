@@ -57,7 +57,7 @@ export function markStanding(v) {
   return n;
 }
 
-/** Returns { available, setAtlas, setGround, setSprites, patchSprites, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person,
+/** Returns { available, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person,
  *  part, hero, ghost, shadow, puff, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
@@ -122,7 +122,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
+  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -342,7 +342,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (atlasImg) { atlasTex = texture(atlasImg); sharp(8); }
     if (groundImg) makeGround();
     makeNormals();
-    if (sheetImg) { sheetTex = texture(sheetImg); if (sheetPatch) paintPatch(); }
+    if (sheetImg) { sheetTex = texture(sheetImg); paintStamps(); if (sheetPatch) paintPatch(); }
     if (heroImg) heroTex = texture(heroImg, true);
     if (shineImg) makeShine();
     if (peopleImg) { peopleTex = texture(peopleImg, true, false); dyeing(); }
@@ -388,8 +388,21 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (!ready()) return;
     gl.deleteTexture(sheetTex);
     sheetTex = texture(img);
+    paintStamps();
     if (sheetPatch) paintPatch();
   }
+  const stamps = [];
+  /** Paints img (as patchSprites') over a free part of the sheet for good: after a new sheet and a lost context too. */
+  function stamp(img, x, y) {
+    stamps.push({ img, x, y });
+    if (ready() && sheetImg) paintStamps();
+  }
+  const paintStamps = () => {
+    if (!stamps.length) return;
+    gl.bindTexture(gl.TEXTURE_2D, sheetTex);
+    for (const s of stamps) gl.texSubImage2D(gl.TEXTURE_2D, 0, s.x, s.y, gl.RGBA, gl.UNSIGNED_BYTE, s.img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  };
   const paintPatch = () => {
     gl.bindTexture(gl.TEXTURE_2D, sheetTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, sheetPatch.x, sheetPatch.y, gl.RGBA, gl.UNSIGNED_BYTE, sheetPatch.img);

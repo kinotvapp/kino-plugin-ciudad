@@ -21,7 +21,7 @@ import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
-const written = []; // every text painted; "rob", "wheel", "getout", "fist": the round button
+const written = []; // every text painted; "wheel", "getout", "fist": the round button
 let cleared = 0; // how much of `written` was there at the last clear of a canvas
 let talkButton = null; // the card's button as last painted (44 high)
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
@@ -694,44 +694,33 @@ test("a drowning that could not be written is written when the page is hidden", 
 // The fist button, pressed where it is drawn (bottom right of a 915x412 page).
 const punchButton = () => tapAt(__g.view.viewW - 46, __g.view.viewH - 46);
 
-test("a robbery: the hand beside who lies unconscious, one press takes it all, once, remembered and saved", async () => {
+test("a robbery: the bills beside who lies unconscious are taken by themselves, once, remembered and saved", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   here();
   city.fight.reset();
-  const p = faceOff(-20, 0), { money } = city.people;
+  const p = faceOff(-60, 0), { money } = city.people, { sfx } = __g, { play } = sfx, heard = [];
+  memory.note(p.id, "lost_to_kino", null); // as fight.mjs tells it: his blows
   p.pose = 4; p.energy = 0; p.out = 30000; // POSE.DOWN, out cold
-  const had = money.wallet.balance;
-  written.length = 0;
-  step(2);
-  assert.ok(!written.includes("rob"), "the rob button at once");
-  step(30); put(p.x - 20, p.y); step(15); // whoever is out slides to the kerb first
-  assert.ok(written.includes("rob"), "the button does not show it robs");
-  const carried = money.has(city.people.who(p.id));
+  const had = money.wallet.balance, carried = money.has(city.people.who(p.id));
   assert.ok(carried > 0);
-  punchButton();
-  step(2);
+  step(100); // out of his reach: the bills stay
+  assert.equal(money.wallet.balance, had);
+  assert.equal(city.purse.count, 1, "no bills");
+  sfx.play = (name, ...a) => { heard.push(name); play.call(sfx, name, ...a); };
+  written.length = 0;
+  put(p.x - 20, p.y); step(20);
+  sfx.play = play;
   assert.equal(money.wallet.balance, had + carried);
+  assert.equal(heard.filter((n) => n === "cash").length, 1);
   assert.equal(city.fight.busy, false, "it threw a punch");
-  const stood = centre();
-  hold(1, 0);
-  step(3);
-  hold(0, 0);
-  assert.deepEqual(centre(), stood, "walked off while bending");
-  const { gl } = __g, { hero } = gl, drawn = [];
-  gl.hero = (...a) => { drawn.push(`${a[5]} ${a[6]}`); hero(...a); };
-  step();
-  gl.hero = hero;
-  const guard = Array.from({ length: 5 }, (_, d) => `9 ${d}`); // the guard column of kino.png
-  assert.ok(guard.includes(drawn.at(-1)), `not bending: ${drawn.at(-1)}`);
   assert.ok(memory.of(p.id).some((e) => e.what === "robbed" && e.by === "kino"));
   assert.ok(written.includes(`+${pesos(carried)}`), "nothing floats");
   step(30);
-  written.length = 0;
   punchButton();
   step(2);
-  assert.equal(city.fight.busy, true, "the fist is back: it punches");
+  assert.equal(city.fight.busy, true, "the fist is the fist: it punches");
   assert.equal(money.wallet.balance, had + carried, "robbed twice");
-  assert.ok(!written.includes("rob") && !written.includes("0"));
+  assert.equal(city.purse.count, 0);
   assert.equal(memory.of(p.id).find((e) => e.what === "robbed").n, 1);
   for (const f of paused) f();
   await new Promise((r) => setTimeout(r, 5));
@@ -758,7 +747,7 @@ test("leaving writes the money even right after the last write", async () => {
   assert.equal(JSON.parse(store.get("ciudad.money")).balance, wallet.balance);
 });
 
-test("money read late: no balance and no hand until it is, then the balance is painted", async () => {
+test("money read late: no balance and no bills until it is, then the balance is painted", async () => {
   const kept = JSON.parse(store.get("ciudad.money")).balance;
   hung = true; // until it is told to answer
   written.length = 0;
@@ -768,7 +757,7 @@ test("money read late: no balance and no hand until it is, then the balance is p
   const p = faceOff(-20, 0);
   p.pose = 4; p.energy = 0;
   step(60);
-  assert.ok(written.includes("…") && !written.includes("$"), "robbed before the money was read");
+  assert.ok(written.includes("…") && !written.includes("$") && city.purse.count === 0, "robbed before the money was read");
   p.pose = 0; p.energy = 100; // nothing else is to change on the screen
   step(60);
   for (const answer of unanswered.splice(0)) answer();
@@ -1351,7 +1340,7 @@ test("at the wheel (?drive): the stick drives, the camera goes higher and ahead,
 test("a car whose driver is out: the wheel, in, off with its dents, out again, in again; a crash; and a parked one, with its alarm", async () => {
   ({ city, health, stick, clock, memory, card } = await open());
   ({ me, citizens, grid, dip } = city);
-  const { traffic, carhits, standing, driving, taking } = city, { view, gl, sfx } = __g, tap = () => tapAt(view.viewW - 46, view.viewH - 46), button = () => { step(2); return written.findLast((s) => ["fist", "rob", "wheel", "getout"].includes(s)); };
+  const { traffic, carhits, standing, driving, taking } = city, { view, gl, sfx } = __g, tap = () => tapAt(view.viewW - 46, view.viewH - 46), button = () => { step(2); return written.findLast((s) => ["fist", "wheel", "getout"].includes(s)); };
   const side = (c, k = 1) => ({ x: c.x - k * c.hy * (c.vehicle.width / 2 + 9), y: c.y + k * c.hx * (c.vehicle.width / 2 + 9) }), nobodyNear = () => { for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 90) p.x += 250; } city.fight.reset(); };
   const open2 = (at) => !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)];
   let car;
