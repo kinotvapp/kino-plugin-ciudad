@@ -556,7 +556,7 @@ const play = (() => {
       box.x = x - KINO_BOX / 2; box.y = y - KINO_BOX / 2;
       return !boxSolid(footGrid, box) && !boxSolid(wet, box) && !lit.some((c) => c.placed && carOverlaps(c, box));
     };
-    const taking = createTaking({ driving, standing, traffic, carhits, me, free: roomAt });
+    const taking = createTaking({ driving, standing, traffic, carhits, me, free: roomAt, still: shove.still });
     const robbed = Object.create(people, { rob: { value: (p) => { const amount = people.rob(p); if (amount > 0) offence("robbed", p); return amount; } } });
     const purse = createPurse({ people: robbed, untouchable, citizens, fight, kino: kinoState, clock });
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });

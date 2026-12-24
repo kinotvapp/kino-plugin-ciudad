@@ -9,14 +9,14 @@ const PUSH = 0.3; // so much of the stick and he thinks better of it
 const WAY = 24, STRIDE = 8, SHUT_MS = 3000; // he can get away if he can walk so many strides; so long shut in by a wreck and it is gone
 const NONE = 0, TO_DOOR = 1, LOCK = 2, IN = 3;
 
-/** driving: driving.mjs; standing: standing.mjs; traffic, carhits: theirs; me: Kino's box, moved when he gets out; free(x, y): can he stand there? */
-export function createTaking({ driving, standing, traffic, carhits, me, free }) {
+/** driving: driving.mjs; standing: standing.mjs; traffic, carhits: theirs; still(car): has a pushed one (shove.mjs) come to rest? me: Kino's box, moved when he gets out; free(x, y): can he stand there? */
+export function createTaking({ driving, standing, traffic, carhits, me, free, still = () => false }) {
   let phase = NONE, ms = 0, side = -1, leaving = false, shut = 0; // side: of the vehicle, -1 left; shut: for how long he has been by a wreck
   const mx = () => me.x + me.w / 2, my = () => me.y + me.h / 2, at = { x: 0, y: 0 };
   // The point a ahead of the middle of a vehicle and b to its right.
   const spot = (t, a, b) => { at.x = t.x + a * t.hx - b * t.hy; at.y = t.y + a * t.hy + b * t.hx; return at; };
   const across = (t) => (my() - t.y) * t.hx - (mx() - t.x) * t.hy;
-  const open = (t) => t.placed && !t.fade && !t.lifted && (t.empty || (t.halted && carhits.empty(t))) && !carhits.broken(t);
+  const open = (t) => t.placed && !t.fade && !t.lifted && (t.empty || ((t.halted || (t.loose && still(t))) && carhits.empty(t))) && !carhits.broken(t);
 
   function nearest() {
     let best = null, gap = REACH;

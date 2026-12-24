@@ -7,7 +7,7 @@ import { impulse, massOf } from "./impact.mjs";
 import { carry, createLaneBack } from "./lane-back.mjs";
 import { fades } from "./standing.mjs";
 
-const MOST = 4; // pushed at once
+const MOST = 6; // pushed at once: an empty one may be held for long
 const REST_MS = 700, LOST_MS = 20000; // at rest so long, a car sets out for its lane; not on it so long after it stopped, it is off the street
 const WAIT_MS = 2500, STRENGTH = 0.35; // lane-back.mjs: after so long it is eased over; how hard it steers
 const FAST = 400, SLACK = 4; // u/s and u: no more than this a frame moves it, or one deep in something would be seen to jump
