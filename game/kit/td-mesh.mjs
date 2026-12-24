@@ -1,9 +1,14 @@
 // Chunked static city meshes for the top-down WebGL renderer (MIT, no dependencies).
+import { sameWarp } from "./inset.mjs";
 // Vertex = 6 floats: x, y, z, u, v, shade + 8 * facing (0 flat; 1 to 4 a roof's slope to the north, east, south, west; 5 to 8 a wall):
 // the renderer lights each facing by the hour, and the shade is what is the piece's own. Every face winds counter-clockwise around its outward normal in world
 // space; lookDown mirrors the axes, so on screen camera-facing faces are clockwise (the renderer culls with frontFace CW).
 
 export const FACING = 8;
+// Facings of what is drawn flat in depth, so that people stand before it: a south wall, the sides of a box hung on it and its south face.
+export const FRONT = 10, FRONT_SIDE = 11, FRONT_BOX = 12;
+// A vertex keeps its true place; how far up the screen it is drawn rides on its shade, UP for each quarter unit.
+export const UP = 128;
 /** The shade of a roof's slope that faces n, e, s or w. */
 export const SLOPES = { n: 1 + FACING, e: 1 + 2 * FACING, s: 1 + 3 * FACING, w: 1 + 4 * FACING };
 const NORTH = 1 + 5 * FACING, EAST = 1 + 6 * FACING, SOUTH = 1 + 7 * FACING, WEST = 1 + 8 * FACING;
@@ -14,6 +19,7 @@ const TINT_MIN = 0.9, TINT_RANGE = 0.16;
 // All but the tank are photographs, which turn 90 degrees with their footprint.
 const DETAILS = [[9, 9, 4, "aircon", "plain"], [8, 8, 7, "tank", "tank"], [12, 8, 1, "skylight", "plain"], [17, 12, 3, "yagi"]];
 const EDGE_CLEAR = 4, INNER_CLEAR = 2;
+const HIGH = 20; // from this height up, eaves, beams and balconies are a building's even beyond its lot
 const QUAD = [0, 1, 2, 0, 2, 3];
 
 // Integer hash of a cell and a seed (deterministic, no state).
@@ -39,8 +45,9 @@ function hash(c, r, seed) {
  *  go in chunks of their own (`soft`), after the others, where they are, row by row; those
  *  that are `wear` come first in each, up to index `wear`, so that a slow device can leave them out.
  *  wallAt(c, r, side, floor): the uv of one floor of one side ("n", "s", "e", "w") of a building's cell, where it is not its `wall`.
+ *  inset (inset.mjs): draws each building inside its lot with its south front showing (see UP); null draws everything where it is.
  *  groundShade(x, y): how bright the ground is there; it also takes the decals on it that are of the ground's own texture (u over 1). */
-export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [], groundShade = () => ROOF, wallAt = null }) {
+export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [], groundShade = () => ROOF, wallAt = null, inset = null }) {
   // Whole-map pass first, so parapets, tints and details agree across chunk borders.
   const cells = new Array(cols * rows), fl = new Int32Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const b = buildingAt(c, r) ?? null; cells[r * cols + c] = b; fl[r * cols + c] = b ? b.floors : 0; }
@@ -68,7 +75,36 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       const c1 = Math.min(c0 + chunk, cols), r1 = Math.min(r0 + chunk, rows);
       const v = [], idx = [], upper = [];
       let maxZ = 0;
-      const vert = (x, y, z, u, w, s) => { v.push(x, y, z, u, w, s); };
+      // Whose warp the vertices take (null: none); `shift` moves a rigid piece instead; `lip` a parapet, `ridge` a gable.
+      let own = null, shift = 0, lip = false, ridge = null, hung = false, seen = Infinity; // seen: the furthest north a lifted vertex is drawn
+      const drawn = (y, z) => {
+        const top = own.n * floorH;
+        let at = inset.y(own, y, z);
+        if (lip && z > top) at -= (z - top) * 0.6 * Math.min(1, Math.max(0, (y - own.y0) / (own.y1 - own.y0)));
+        if (ridge && own.T) at = Math.max(at - 0.5 * Math.max(0, z - ridge.z), Math.min(at, own.y0 - own.N(top)));
+        return at;
+      };
+      const vert = (x, y, z, u, w, s) => {
+        const up = Math.round(4 * (own ? Math.max(0, y - drawn(y, z)) : -shift)) / 4;
+        if (up) seen = Math.min(seen, y - up);
+        v.push(x, y, z, u, w, (hung ? (s % FACING) + FACING * (s === SOUTH ? FRONT_BOX : FRONT_SIDE) : s) + UP * 4 * up);
+      };
+      // What stands on a roof is not squashed: it goes as far north as its middle does, and stays on the shortened roof.
+      const rigid = (rect, x0, y0, x1, y1, emit) => {
+        if (rect?.T) {
+          const top = rect.n * floorH, cy = (y0 + y1) / 2, by = inset.y(rect, cy, top) - cy;
+          shift = Math.min(0, Math.max(rect.y0 - rect.N(top) + 2 - y0, Math.min(by, rect.y1 - rect.S(top) - 2 - y1)));
+        }
+        emit();
+        shift = 0;
+      };
+      const rectOf = (x, y) => inset.rectAt(Math.floor(x / tile), Math.floor(y / tile));
+      // What is outside every lot hangs on the building it touches to its north, else west or east, within `reach`; [rect, on its south].
+      const hungOn = (b, reach) => {
+        const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, north = rectOf(cx, b.y0 - reach);
+        if (north && Math.abs(b.y0 - north.y1) <= reach) return [north, true];
+        return [rectOf(b.x0 - reach, cy) ?? rectOf(b.x1 + reach, cy), false];
+      };
       const quad = () => { const n = v.length / 6 - 4; idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
       // Upward-facing rectangle; `turned` a quarter, its picture goes with it.
       const flat = (x0, y0, x1, y1, z, uv, s = ROOF, turned = false) => {
@@ -88,7 +124,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
       // Floors `from`..floors-1, one quad per floor.
       const wall = (ax, ay, bx, by, from, floors, uv, s, c, r, face) => {
         for (let f = from; f < floors; f++) {
-          side(ax, ay, bx, by, f * floorH, f * floorH + floorH, wallAt?.(c, r, face, f) ?? uv, s);
+          side(ax, ay, bx, by, f * floorH, f * floorH + floorH, wallAt?.(c, r, face, f) ?? uv, inset && !f && face === "s" ? 1 + FRONT * FACING : s);
           if (f) upper.push(...idx.slice(-6));
         }
       };
@@ -98,7 +134,11 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
         vert(x1, y1, z, uv.u1, uv.v1, shadeAt(x1, y1)); vert(x0, y1, z, uv.u0, uv.v1, shadeAt(x0, y1));
         quad();
       };
-      const free = ({ quad: q, shade }) => { for (const [x, y, z, u, w] of q) { vert(x, y, z, u, w, shade); if (z > maxZ) maxZ = z; } quad(); };
+      const free = ({ quad: q, shade, up }) => { // up: of each corner of one already placed (frontSigns)
+        q.forEach(([x, y, z, u, w], i) => { if (up) shift = -up[i]; vert(x, y, z, u, w, shade); if (z > maxZ) maxZ = z; });
+        if (up) shift = 0;
+        quad();
+      };
       // A side that repeats its uv every `every` units along the ground, counted from the map's origin, so that neighbours join.
       const run = (ax, ay, bx, by, z0, z1, uv, s, every) => {
         const alongX = ay === by, a = alongX ? ax : ay, b = alongX ? bx : by, hi = Math.max(a, b);
@@ -167,11 +207,23 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           const n = b.floors, top = n * floorH, roofShade = ROOF * tint[r * cols + c];
           const fN = floorsAt(c, r - 1), fS = floorsAt(c, r + 1), fE = floorsAt(c + 1, r), fW = floorsAt(c - 1, r);
           if (top > maxZ) maxZ = top;
+          const rect = inset ? inset.rectAt(c, r) : null;
+          // Where the neighbour is drawn otherwise, the walls go down to where no gap is left.
+          let [wS, wN, wE, wW] = [fS, fN, fE, fW];
+          if (rect) {
+            const other = (k, q) => { const o = inset.rectAt(k, q); return o && !sameWarp(rect, o); };
+            const north = inset.rectAt(c, r - 1);
+            if (rect.T && y1 === rect.y1) wS = 0;
+            if (north && north !== rect && north.T) wN = 0;
+            if (other(c + 1, r)) wE = 0;
+            if (other(c - 1, r)) wW = 0;
+          }
+          own = rect;
           if (!b.gable) flat(x0, y0, x1, y1, top, b.roof, roofShade);
-          wall(x0, y1, x1, y1, fS, n, b.wall, SOUTH, c, r, "s");
-          wall(x1, y0, x0, y0, fN, n, b.wall, NORTH, c, r, "n");
-          wall(x1, y1, x1, y0, fE, n, b.wall, EAST_WEST, c, r, "e");
-          wall(x0, y0, x0, y1, fW, n, b.wall, EAST_WEST, c, r, "w");
+          wall(x0, y1, x1, y1, wS, n, b.wall, SOUTH, c, r, "s");
+          wall(x1, y0, x0, y0, wN, n, b.wall, NORTH, c, r, "n");
+          wall(x1, y1, x1, y0, wE, n, b.wall, EAST_WEST, c, r, "e");
+          wall(x0, y0, x0, y1, wW, n, b.wall, EAST_WEST, c, r, "w");
           if (b.gable || H <= 0 || W <= 0) continue;
 
           // Parapet on the exterior edges (neighbour lower). North/south strips run the full cell width, east/west
@@ -179,9 +231,10 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           // crossing strip's inner face. Collinear edges of one building inside this chunk merge into one run (the
           // trim is constant along its rows, so a stretched run looks the same and costs a third of the triangles).
           const zt = top + H, trim = b.trim ?? b.wall;
+          lip = true;
           const eN = fN < n, eS = fS < n, eE = fE < n, eW = fW < n;
           const ix0 = eW ? x0 + W : x0, iy0 = eN ? y0 + W : y0;
-          const runs = (cc, rr, dc, dr) => { const k = rr * cols + cc; return fl[k] === n && !cells[k].gable && (cells[k].trim ?? cells[k].wall) === trim && floorsAt(cc + dc, rr + dr) < n; };
+          const runs = (cc, rr, dc, dr) => { const k = rr * cols + cc; return fl[k] === n && (!inset || inset.rectAt(cc, rr) === rect) && !cells[k].gable && (cells[k].trim ?? cells[k].wall) === trim && floorsAt(cc + dc, rr + dr) < n; };
           const open = (cc, rr) => floorsAt(cc, rr) === n && gableAt(cc, rr);
           const cap = (ax, ay, bx, by, s) => side(ax, ay, bx, by, top, zt, trim, s);
           if (eN && !(c > c0 && runs(c - 1, r, 0, -1))) {
@@ -229,6 +282,8 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           if (pSE) { flat(x1 - W, y1 - W, x1, y1, zt, trim, roofShade); side(x1 - W, y1 - W, x1 - W, y1, top, zt, trim, PARAPET_IN); side(x1, y1 - W, x1 - W, y1 - W, top, zt, trim, PARAPET_IN); }
           if (zt > maxZ) maxZ = zt;
 
+          lip = false;
+
           // Roof detail: EDGE_CLEAR from exterior edges (so clear of the parapet), INNER_CLEAR from the other
           // edges and beyond any corner post.
           if (!props) continue;
@@ -244,17 +299,51 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
           if (sx < 0 || sy < 0) continue;
           const bx0 = lx + (((h >>> 5) & 1023) % (sx + 1)), by0 = ly + (((h >>> 15) & 1023) % (sy + 1));
           const turned = turn === 1 && key !== "tank";
-          if (sides) block(bx0, by0, bx0 + dw, by0 + dd, top, top + dh, uv, props[sides] ?? uv, 0, turned);
-          else { flat(bx0, by0, bx0 + dw, by0 + dd, top + dh, uv, ROOF, turned); maxZ = Math.max(maxZ, top + dh); }
+          own = null;
+          rigid(rect, bx0, by0, bx0 + dw, by0 + dd, () => {
+            if (sides) block(bx0, by0, bx0 + dw, by0 + dd, top, top + dh, uv, props[sides] ?? uv, 0, turned);
+            else { flat(bx0, by0, bx0 + dw, by0 + dd, top + dh, uv, ROOF, turned); maxZ = Math.max(maxZ, top + dh); }
+          });
         }
       }
+      own = null; lip = false; // a cell may have left them set
       // The chunk's rect grows with its extras, or an overhang would vanish while still on screen.
       let bx0 = c0 * tile, by0 = r0 * tile, bx1 = c1 * tile, by1 = r1 * tile;
       const grow = (b) => { bx0 = Math.min(bx0, b.x0); by0 = Math.min(by0, b.y0); bx1 = Math.max(bx1, b.x1); by1 = Math.max(by1, b.y1); };
       const key = (r0 / chunk) * perRow + c0 / chunk;
-      for (const b of boxesBy[key] ?? []) { block(b.x0, b.y0, b.x1, b.y1, b.z0, b.z1, b.top, b.side, b.every); grow(b); }
-      for (const g of gablesBy[key] ?? []) { if (g.quad) free(g); else gable(g); grow(g); }
-      for (const d of decalsBy[key] ?? []) { if (d.quad) free(d); else (d.z < 1 && d.uv.u0 > 1 ? ground : flat)(d.x0, d.y0, d.x1, d.y1, d.z, d.uv); if (d.z > maxZ) maxZ = d.z; grow(d); }
+      for (const b of boxesBy[key] ?? []) {
+        const emit = () => block(b.x0, b.y0, b.x1, b.y1, b.z0, b.z1, b.top, b.side, b.every);
+        let rect = null, south = false;
+        if (inset) {
+          const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+          rect = rectOf(cx, cy);
+          // a brick wall (every) stands on the ground, whatever it touches
+          if (!rect && !b.every) [rect, south] = hungOn(b, b.z0 >= HIGH ? 8 : 1.5);
+        }
+        if (b.rigid) rigid(rect, b.x0, b.y0, b.x1, b.y1, emit);
+        else { own = rect; hung = south && b.z1 <= floorH; emit(); own = null; hung = false; }
+        grow(b);
+      }
+      for (const g of gablesBy[key] ?? []) {
+        let rect = inset && rectOf((g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2);
+        if (inset && !rect && g.quad && Math.min(...g.quad.map((p) => p[2])) >= HIGH) [rect] = hungOn(g, 8);
+        own = rect;
+        if (g.quad) free(g); else { ridge = g; gable(g); }
+        own = ridge = null;
+        grow(g);
+      }
+      for (const d of decalsBy[key] ?? []) {
+        const emit = () => { if (d.quad) free(d); else (d.z < 1 && d.uv.u0 > 1 ? ground : flat)(d.x0, d.y0, d.x1, d.y1, d.z, d.uv); };
+        // Only what is up on a building moves: patios, trees, posts and whatever stands on the ground do not.
+        const z = d.quad ? Math.min(...d.quad.map((p) => p[2])) : d.z, moves = inset && !d.placed; // placed: already where it is drawn
+        let rect = moves && z > 8 ? rectOf((d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2) : null;
+        if (moves && !rect && z >= HIGH) [rect] = hungOn(d, 8);
+        if (rect && z >= rect.n * floorH + 10) rigid(rect, d.x0, d.y0, d.x1, d.y1, emit);
+        else { own = rect; emit(); own = null; }
+        if (d.z > maxZ) maxZ = d.z;
+        grow(d);
+      }
+      by0 = Math.min(by0, seen); // or a tall front would vanish while its foot is off screen
       if (v.length / 6 > 65536) throw new Error(`td-mesh: chunk at ${c0},${r0} has more than 65536 vertices; use a smaller chunk`);
       chunks.push({
         x0: bx0, y0: by0, x1: bx1, y1: by1, maxZ,

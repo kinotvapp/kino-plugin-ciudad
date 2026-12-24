@@ -16,7 +16,7 @@ import * as GLSL from "./td-glsl.mjs";
 import { ripples } from "./td-water.mjs";
 
 // Camera z ~675..1066 and roofs up to 8 floors (256): a tight depth range keeps 16-bit phone depth buffers precise.
-const NEAR = 300, FAR = 1400;
+const NEAR = 300, FAR = 1400, TALLEST = 376, UNDER = 64; // the planes go with the camera: from TALLEST over the ground to UNDER below it
 export const CLIP = { NEAR, FAR };
 // A person in parts is three quads of the people's batch, and three of the casts'.
 const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
@@ -59,6 +59,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
   const stats = { drawCalls: 0, tris: 0 };
   const proj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16);
+  let folkCast = true; // whether people throw a shadow of their shape, by day and by the lamps
+  let seeX = 0, seeY = 0, seeBottom = 0, seeWest = 0, seeEast = 0, seeScale = 0;
   const rect = { x: 0, y: 0, w: 0, h: 0 }, reach = { x: 0, y: 0, w: 0, h: 0 }; // reach: with what stands south of it and leans in
   // A CPU-side batch of quads and its place (byte offset) in the dynamic buffer. filled[n] = view of the first n quads,
   // so bufferSubData uploads only those without allocating. n = quads queued this frame.
@@ -113,7 +115,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, setAtlas, setGround, setSprites, patchSprites, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, time, light, draw, destroy };
+  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, time, see, light, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -317,7 +319,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
 
   // (Re)create everything from what was last passed in: at start and after a context restore.
   const build = () => {
-    city = program(GLSL.CITY_VERT, GLSL.CITY_FRAG, "aShade", [...COMMON, "uGround", "uZenith", "uHorizon", "uEye", "uPx", "uDown", "uTime", "uLit"], CITY_UNITS);
+    city = program(GLSL.CITY_VERT, GLSL.CITY_FRAG, "aShade", [...COMMON, "uGround", "uZenith", "uHorizon", "uEye", "uPx", "uDown", "uTime", "uLit", "uSee", "uSide"], CITY_UNITS);
     crowd = program(GLSL.SPRITE_VERT, GLSL.SPRITE_FRAG, "aShade", [...COMMON, "uHalf", "uGlint", "uSheen"], SPRITE_UNITS);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
@@ -440,6 +442,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   function setCamera(x, y, z, fovYRad, up = 0) {
     camX = x; camY = y; camZ = z; fov = fovYRad; eyeUp = up; dirty = true;
   }
+  // The window through what is lifted from south of (x, y), Kino's feet, down to `bottom`; scale 0 shuts it (td-glsl.mjs).
+  function castFolk(on) { folkCast = on; }
+  function see(x, y, bottom, west, east, scale) { seeWest = west; seeEast = east; seeX = x; seeY = y; seeBottom = bottom; seeScale = scale; }
   // Ground-parallel quad centred on (x, y) at height z. h runs along the sprite's up (the v0 edge is the front), w across.
   // angle (radians) turns it clockwise on screen from facing up (-y): east = PI/2, i.e. atan2(hx, -hy). shade > 1 brightens; 4 to 5: it
   // dissolves, whole at 4 and gone at 5.
@@ -517,7 +522,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     // The heights of person() with main.js's lean. The part above the line stays at the line's: no gap between the two.
     const at = Math.max(cut, y0), t = (at - y0) / h, zc = 16 - 12 * t, vc = v0 + (v1 - v0) * t;
     if (at > y0) face(hero, x0, x1, y0, at, zc, zc, u0, v0, u1, vc, -2 - shade);
-    face(hero, x0, x1, at, y1, zc, 4, u0, vc, u1, v1, -6 - shade);
+    if (at === y0) face(hero, x0, x1, at, y1, zc, 4, u0, vc, u1, v1, -6 - shade); // all of him under a roof: faint; behind a building it hides his legs
     face(hero, x0, x1, at, y1, zc, 4, u0, vc, u1, v1, -2 - shade);
     heroDeep = 1;
     if (sway) lean(y1, h, sway);
@@ -592,7 +597,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // The figure of quads i to j of the people's batch or the hero's, laid down from its feet: they are a little over the picture's foot, and the shadow starts behind them, as turning lowers one of them.
   // How far down the picture the feet are is 0.93 of the people's, and of the hero's what setHero was told.
   function lay(batch, i, j = i) {
-    if (!casters()) return;
+    if (!folkCast || !casters()) return;
     const d = batch.data, p = i * SPRITE_FLOATS, q = j * SPRITE_FLOATS, foot = d[q + 13], size = foot - d[p + 1], soles = batch === people ? 0.93 : heroSoles, x = (d[p] + d[p + 6]) / 2, y = foot - size * (1.04 - soles), u0 = d[p + 3], v0 = d[p + 4], u1 = d[p + 9], v1 = d[q + 16];
     const o = casts.n++ * SPRITE_FLOATS, high = size * soles, under = v0 + (v1 - v0) * soles;
     const s = batch === people ? x - (d[q + 12] + d[q + 18]) / 2 : 0; // a swaying person's shadow keeps its feet; the hero's as it was
@@ -601,7 +606,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // The shadow of quad i of the people's batch when it is a part: as lay(), but of its square's figure, each row of the part
   // at its height over the feet, and nothing below them. One on another, the layers cast one shape: the casts write depth.
   function layPart(i) {
-    if (!casters()) return;
+    if (!folkCast || !casters()) return;
     const d = people.data, p = i * SPRITE_FLOATS, size = figures[i * 3 + 2], cx = figures[i * 3], foot = figures[i * 3 + 1], top = foot - size;
     const t0 = (d[p + 1] - top) / size, t1 = (d[p + 13] - top) / size;
     if (t0 >= 0.93) return;
@@ -894,7 +899,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (!ready()) { nCars = 0; return; }
     if (steps.length) stepNormals();
     if (dirty) {
-      perspective(proj, fov, aspect, NEAR, FAR);
+      perspective(proj, fov, aspect, Math.max(NEAR, camZ - TALLEST), camZ + UNDER);
       proj[9] = -eyeUp / (camZ * Math.tan(fov / 2));
       lookDown(view, camX, camY - eyeUp, camZ);
       mul(vp, proj, view);
@@ -915,6 +920,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.uniform2f(city.u.uPx, 6 / vw, 6 / vh);
     gl.uniform1f(city.u.uDown, 1 / rect.h);
     gl.uniform1f(city.u.uTime, clock); gl.uniform1f(city.u.uLit, lit);
+    gl.uniform4f(city.u.uSee, seeX, seeY, seeBottom, seeScale); gl.uniform2f(city.u.uSide, seeWest, seeEast);
     bindUnit(1, atlasNormals ?? flatTex); bindUnit(2, groundNormals ?? flatTex);
     bindUnit(5, shaded ? shading.soft.tex : zeroTex); bindUnit(6, glowing ? night.tex : zeroTex);
     bindUnit(7, rippleTex);
@@ -922,6 +928,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.bindTexture(gl.TEXTURE_2D, atlasTex);
     const n = visibleChunks(chunks, reach, vis);
     gl.uniform1f(city.u.uGround, 1);
+    gl.disable(gl.CULL_FACE); // fronts drawn leaning leave slits where a neighbour's wall is seen from behind
     for (let i = 0; i < n; i++) { const c = vis[i]; if (!c.soft && (c.phase === undefined || c.phase === step)) joinChunk(c); }
     flush();
     let soft = false;
@@ -939,6 +946,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       gl.disable(gl.BLEND);
       gl.depthMask(true);
     }
+    gl.enable(gl.CULL_FACE);
     if (written) { // the rest is the sprites' program's
       lightUp(crowd, shaded);
       gl.uniform3fv(crowd.u.uHalf, halfway); gl.uniform3fv(crowd.u.uGlint, glint); gl.uniform3fv(crowd.u.uSheen, sheen);

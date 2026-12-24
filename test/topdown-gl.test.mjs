@@ -360,7 +360,7 @@ test("people pass: chunks, shadows, people, then sprites, each with its state, a
   const m2 = gl.mark();
   td.draw();
   assert.equal(gl.since(m2, "drawElements").length, 4);
-  for (const fn of ["enable", "disable", "depthMask", "bufferSubData"]) assert.equal(gl.since(m2, fn).length, 0, fn);
+  for (const fn of ["enable", "disable", "depthMask", "bufferSubData"]) assert.equal(gl.since(m2, fn).filter((c) => c.args[0] !== gl.CULL_FACE).length, 0, fn); // culling is switched around the city every frame
 });
 
 // Vertex order of a quad: top-left, top-right, bottom-right, bottom-left.
@@ -1237,7 +1237,7 @@ test("the marks: after the city's chunks and before all else, blended premultipl
   td.setCamera(300, 300, 333, FOV); // out of view: no pass at all
   const m2 = gl.mark();
   td.draw();
-  assert.equal(gl.since(m2, "enable").length, 0);
+  assert.equal(gl.since(m2, "enable").filter((c) => c.args[0] !== gl.CULL_FACE).length, 0);
 });
 
 test("a lost context: the ground's texture comes back on its unit", () => {
@@ -1564,7 +1564,7 @@ test("a roof at z 64 is drawn north of its place and takes its light and its sha
   assert.match(vert, /vWorld = aPos;\n\s*vTrue = \(uVP \* vec4\(aPos, 1\.0\)\)\.xyw;/);
   assert.match(frag, /g = vWorld\.xy \+ vN\.xy \* 1\.5 \+ vWorld\.z \* uShift;/);
   assert.match(frag, /at = vTrue\.xy \/ vTrue\.z \* 0\.5 \+ 0\.5;/);
-  assert.ok(!frag.split("void main")[1].includes("gl_FragCoord"), "nothing of the city is read by where it is drawn");
+  assert.ok(!frag.split("void main")[1].replace("floor(gl_FragCoord.xy)", "").includes("gl_FragCoord"), "nothing of the city is read by where it is drawn, but for the window's dither");
   assert.equal(leanOf(64), LEAN_MOST);
   // and what is uploaded is the true place
   const m = gl.mark();

@@ -1,6 +1,6 @@
 // Is something built south of Kino, over his legs? Then what hangs below his box is drawn behind it (topdown-gl.mjs hero).
 // What is built is drawn leaning north (td-math.mjs). Buildings north of him or beside him never count. Pure; only createBehind allocates.
-import { LEAN_MOST, leanOf } from "./kit/td-math.mjs";
+import { LEAN_MOST, SEEN_HIGH, leanOf } from "./kit/td-math.mjs";
 const BOX = 4; // half of his 8x8 box, as in main.js: its south edge is where he is cut
 const HALF = 8, FEET = 16; // of his picture: half as wide as his figure, and down to its lower edge
 const REACH = 96, SIDE = 48; // how far south and aside a tall thing can stand and still lean over him, at the map's edges
@@ -19,7 +19,7 @@ export function createBehind(rects, floorsAt, { tile, floorH }) {
   // The eye sees what stands z high further from below itself, by k.
   const meet = (x0, y0, x1, z) => {
     if (y0 < y + BOX - 1) return; // it does not start south of him
-    const k = ez / (ez - z), top = ey + (y0 - leanOf(z) - ey) * k;
+    const k = ez / (ez - Math.min(z, SEEN_HIGH)), top = ey + (y0 - leanOf(z) - ey) * k;
     if (top < y + FEET && ex + (x1 - ex) * k > x - HALF && ex + (x0 - ex) * k < x + HALF) cut = Math.min(cut, top);
   };
   /** The height on the ground where his picture at (px, py) goes behind, Infinity: nowhere. The eye is over (eyeX, eyeY), eyeZ high. */

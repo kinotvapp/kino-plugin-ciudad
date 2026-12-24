@@ -37,7 +37,7 @@ const SHOPS = {
   banco: [0.95, 0.9, 0.7], taller: [1.15, 0.75, 0.42], gasolinera: [1.3, 1.05, 0.95],
 };
 for (const rgb of Object.values(SHOPS)) rgb.spill = rgb.map((v, i) => 0.6 * WARM[i] + 0.4 * v); // through the door and the windows
-const HEAD = [1.7, 1.6, 1.35], TAIL = [1, 0.05, 0.03], BLUE = [0, 0.35, 1.7], RED = [1.6, 0, 0.06], SCREEN = [0.2, 0.2, 0.21], CABIN = [0.75, 0.8, 0.85];
+const HEAD = [1.7, 1.6, 1.35], TAIL = [1, 0.05, 0.03], BLUE = [0, 0.35, 1.7], RED = [1.6, 0, 0.06], CABIN = [0.75, 0.8, 0.85];
 const SIGNAL = [[0.8, 1.6, 1], [1.6, 1.4, 0.6], [1.6, 0.7, 0.6]]; // green, yellow, red
 const JUNCTION = [0.75, 0.7, 0.6]; // what the lamps of its corners give together, in the middle of a junction
 const FLOOR_H = 32, SIGN_Z = 16, STATION_Z = 20, BEACON_MS = 260;
@@ -155,8 +155,7 @@ export function createLights(objects, PROPS, zoneAt) {
     if (h >= 7.2 && h < 17) return;
     view.camX = camX; view.camY = camY; view.w = camW; view.h = camH; view.x = camX - camW / 2; view.y = camY - camH / 2;
     n = 0;
-    const dusk = 1 - sunAt(hour, sun).strength; // his screen and the traffic lights do not show while the sun is out
-    if (dusk > 0) offer(kinoX, kinoY, 12, kinoSize * 2.6, kinoSize * 2.6, SCREEN[0] * dusk, SCREEN[1] * dusk, SCREEN[2] * dusk);
+    const dusk = 1 - sunAt(hour, sun).strength; // the traffic lights do not show while the sun is out
     for (let i = 0; i < cars.length; i++) if (cars[i].placed && !cars[i].inside && !cars[i].empty && !covered(cars[i])) car(cars[i], i, hour, clock);
     const c0 = Math.floor((view.x - margin) / CELL), c1 = Math.floor((view.x + view.w + margin) / CELL), r1 = Math.floor((view.y + view.h + margin) / CELL);
     for (let r = Math.floor((view.y - margin) / CELL); r <= r1; r++) for (let c = c0; c <= c1; c++) {

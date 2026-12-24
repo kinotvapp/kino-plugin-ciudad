@@ -1,14 +1,14 @@
 // The shaders of topdown-gl.mjs (MIT, no dependencies). World: x right, y down the screen, z up; normals the same way.
 // Frame: heights (how high the sun's ray passes over each point of the ground), soft (that, blurred by how high it is), lamps
 // (the lights alone, halved), then the city and the sprites, two programs that share LIGHT.
-import { LEAN_FROM, LEAN_MOST } from "./td-math.mjs";
-import { FACING } from "./td-mesh.mjs";
+import { SEEN_HIGH } from "./td-math.mjs";
+import { FACING, FRONT, FRONT_SIDE, UP } from "./td-mesh.mjs";
 
 // The facing the renderer gives the trees, posts and other single pictures that stand up from the ground (markStanding): lit as
 // what is flat, never moved off their foot.
 export const STANDS = 9;
-// Where what is built is drawn: td-math.mjs's leanOf.
-const LEAN = `vec3 lean(vec3 p) { return vec3(p.x, p.y - clamp(p.z - ${LEAN_FROM}.0, 0.0, ${LEAN_MOST}.0), p.z); }`;
+/** The facing of a business's sign on its front (shops.mjs): before every floor of the wall, always in the light. */
+export const SIGN = 13;
 
 export const HIGH = 320; // the height that the maps' 1.0 stands for
 export const TURNS = 256; // the steps of a turn that a vehicle's shade tells
@@ -63,12 +63,18 @@ varying vec4 vUv; // uv, the piece's own shade, uGround
 varying vec3 vWorld; // the true place, whatever is drawn
 varying vec3 vN, vT, vB; // the facing's normal, and which way its picture's x and y run (td-mesh.mjs's flat, side and slope)
 varying vec3 vTrue; // and where that place would be on the screen (x, y, w): the lamps' map is made of true places
-${LEAN}
+varying vec2 vAt; // where it is drawn on the ground's plane
 void main() {
-  float facing = max(0.0, floor(aShade / ${FACING}.0)), ground = uGround > 0.5 ? step(1.0, aUv.x) : 0.0;
-  vUv = vec4(aUv.x - ground, aUv.y, aShade - ${FACING}.0 * facing, uGround * ground);
-  bool stands = facing > ${STANDS}.0 - 0.5;
-  if (stands) facing = 0.0;
+  float up = floor(aShade / ${UP}.0) / 4.0, sh = aShade - ${4 * UP}.0 * up; // how far up the screen it is drawn (td-mesh.mjs)
+  float facing = max(0.0, floor(sh / ${FACING}.0)), ground = uGround > 0.5 ? step(1.0, aUv.x) : 0.0;
+  vUv = vec4(aUv.x - ground, aUv.y, sh - ${FACING}.0 * facing, uGround * ground);
+  bool sign = facing > ${SIGN}.0 - 0.5, front = !sign && facing > ${FRONT}.0 - 0.5;
+  // a front's depth: under the people's heads, its boxes over its wall
+  float deep = front ? 1.2 + 0.06 * aPos.z + (facing > ${FRONT}.0 + 0.5 ? 0.15 : 0.0) : aPos.z;
+  bool stands = abs(facing - ${STANDS}.0) < 0.5;
+  if (front) facing = abs(facing - ${FRONT_SIDE}.0) < 0.5 ? 0.0 : 7.0; // lit as a south wall, or as what is flat
+  if (sign || stands) facing = 0.0;
+  if (sign) { vUv.w = -1.0; deep = aPos.z + 10.0; }
   float side = mod(facing - 1.0, 4.0); // n, e, s, w
   vec2 d = side < 0.5 ? vec2(0.0, -1.0) : side < 1.5 ? vec2(1.0, 0.0) : side < 2.5 ? vec2(0.0, 1.0) : vec2(-1.0, 0.0);
   if (facing < 0.5) { vN = vec3(0.0, 0.0, 1.0); vT = vec3(1.0, 0.0, 0.0); vB = vec3(0.0, 1.0, 0.0); }
@@ -79,7 +85,13 @@ void main() {
   }
   vWorld = aPos;
   vTrue = (uVP * vec4(aPos, 1.0)).xyw;
-  gl_Position = uVP * vec4(stands ? aPos : lean(aPos), 1.0);
+  vec3 p = vec3(aPos.x, aPos.y - up, stands ? aPos.z : min(aPos.z, ${SEEN_HIGH}.0));
+  vAt = p.xy;
+  gl_Position = uVP * vec4(p, 1.0);
+  if (!stands) {
+    vec4 d = uVP * vec4(p.xy, deep, 1.0);
+    gl_Position.z = d.z / d.w * gl_Position.w;
+  }
 }`;
 
 export const CITY_FRAG = `${HEAD}
@@ -97,6 +109,10 @@ uniform float uLit;
 uniform sampler2D uRipple; // td-water.mjs
 vec2 ripple(P vec2 at) { return (texture2D(uRipple, at).rg * 255.0 - 128.0) / 127.0; }
 uniform P float uDown; // the lamps' map up the screen, per world unit of ground
+varying P vec2 vAt;
+uniform P vec2 uSide; // and its west and east ends: past them stand buildings with no street behind
+uniform P vec4 uSee; // the window round Kino: x, y of his feet, how far south it opens, its scale (0: shut)
+float two(vec2 p) { return 2.0 * abs(p.x - p.y) + p.y; } // a 2x2 ordered dither, 0 to 3
 // the lamps' light comes from where their map brightens
 vec3 lampsOn(vec3 n, vec2 at, float z, out vec3 glow) { // glow: unsoftened, for the air round a bulb
   vec4 l = texture2D(uLamps, at); float c = dot(l.rgb, LUM);
@@ -110,6 +126,12 @@ vec3 lampsOn(vec3 n, vec2 at, float z, out vec3 glow) { // glow: unsoftened, for
 float over(float h, float t) { return smoothstep(t, t + ${5 / HIGH}, h); }
 void main() {
   bool mark = vUv.w > 1.5, onGround = vUv.w > 0.5;
+  // what is lifted from south of him is cut open round him, dithered at its rim
+  if (uSee.w > 0.0 && !onGround && vWorld.y - vAt.y > 0.5 && vWorld.y > uSee.y && vAt.y < uSee.z && vAt.x > uSide.x && vAt.x < uSide.y) {
+    float k = length((vAt - vec2(uSee.x, uSee.y - 14.0)) / (vec2(150.0, 70.0) * uSee.w));
+    vec2 f = floor(gl_FragCoord.xy);
+    if (k < 0.8 + 0.2 * (4.0 * two(mod(f, 2.0)) + two(mod(floor(f / 2.0), 2.0)) + 0.5) / 16.0) discard;
+  }
   vec4 c, m;
   if (onGround) { c = texture2D(uGroundTex, vUv.xy); m = texture2D(uGroundNormals, vUv.xy); }
   else { c = texture2D(uTex, vUv.xy); m = texture2D(uNormals, vUv.xy); }
@@ -140,11 +162,23 @@ void main() {
 ${disc(8, 0, (at) => `    cover += over(softAt(g + ${at} * 3.0).a, t);`)}
     cover /= 8.0;
   }
-  float sunlit = 1.0 - uCast * cover;
+  bool sign = vUv.w < -0.5, faced = vN.y > 0.5 && vN.z < 0.5; // faced: a front, which is drawn as seen from the south
+  float sunlit = sign ? 1.0 : 1.0 - uCast * cover;
   float open = 1.0 - 0.55 * softAt(vWorld.xy).b * clamp(1.0 - vWorld.z / 14.0, 0.0, 1.0);
   P vec2 at = vTrue.xy / vTrue.z * 0.5 + 0.5; // where the lamps' map has this place, however far north it is drawn
-  vec3 glow, lamps = lampsOn(n, at, vWorld.z, glow);
-  vec3 col = base * light(n, sunlit, open, lamps) + air(glow);
+  vec3 glow, lamps;
+  if (faced) { // all of a front stands on one line of the lamps' map, which would streak it up to the roof: the higher, the further out
+    // on the pavement its light is read, blurred along the wall and fainter
+    at.y -= uDown * (3.0 + 0.4 * min(vWorld.z, 64.0));
+    vec3 l = vec3(0.0);
+${[-3, -2, -1, 0, 1, 2, 3].map((i) => `    l += texture2D(uLamps, at + vec2(${(1.5 * i).toFixed(1)} * uPx.x, 0.0)).rgb;`).join("\n")}
+    float fall = 1.0 - 0.6 * smoothstep(8.0, 72.0, vWorld.z);
+    glow = ${LAMP_RANGE}.0 / 7.0 * l * fall;
+    lamps = soften(${LAMP_RANGE}.0 / 7.0 * l) * fall;
+  } else lamps = lampsOn(n, at, vWorld.z, glow);
+  // The sun is always north of the fronts: the sunlit street before them gives back enough to tell their colours.
+  vec3 col = base * (light(n, sunlit, open, lamps) + (faced ? 0.42 * uSun : vec3(0.0))) + air(glow);
+  if (sign) col = max(col, 0.7 * base); // lit from inside at night
   // A window's number comes from its cell and its floor, a little inside its wall.
   P vec3 w = (vWorld - vec3(vN.xy * 4.0, 0.0)) / 32.0;
   P vec3 p = fract(floor(w) * vec3(0.1031, 0.1030, 0.0973));
@@ -152,6 +186,7 @@ ${disc(8, 0, (at) => `    cover += over(softAt(g + ${at} * 3.0).a, t);`)}
   float k = fract((p.x + p.y) * p.z), warm = fract((p.y + p.z) * p.x);
   if (gloss > 0.01) {
     P vec3 v = normalize(uEye - vWorld);
+    if (faced) v = normalize(v + vec3(0.0, 1.0, 0.0)); // or from straight above every pane and bar would be a mirror
     if (dot(n, uTo) > 0.0) {
       float at_ = max(dot(n, normalize(uTo + v)), 0.0);
       col += uSun * sunlit * (water ? 0.8 * pow(at_, 400.0) : gloss * 1.5 * pow(at_, mix(12.0, 160.0, gloss)));
