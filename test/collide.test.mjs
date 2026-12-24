@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boxSolid, solidGrid, isSolidCell, moveBox, withRects } from "../game/collide.mjs";
+import { boxSolid, solidGrid, isSolidCell, moveBox, touchesSolid, withRects } from "../game/collide.mjs";
 import { createWalker } from "../game/walker.mjs";
 
 const size = 32, cols = 16, rows = 16, DT = 1000 / 60, WALK = 80;
@@ -154,4 +154,9 @@ test("withRects: more rects and without some, the first grid as it was", () => {
   const at = (grid, x, y) => boxSolid(grid, { x, y, w: 2, h: 2 });
   assert.deepEqual([at(g, 44, 45), at(g, 44, 31), at(g, 51, 51)], [true, false, true]);
   assert.deepEqual([at(up, 44, 45), at(up, 44, 31), at(up, 51, 51)], [false, true, true]);
+});
+
+test("withRects: where the only rect goes, nothing is left that touches", () => {
+  const lone = { x: 40, y: 40, w: 10, h: 10 }, g = solidGrid(4, 4, 32, () => false, [lone, { x: 70, y: 70, w: 5, h: 5 }]), without = withRects(g, [], (q) => q === lone);
+  assert.deepEqual([touchesSolid(g, 1, 1), touchesSolid(without, 1, 1), touchesSolid(without, 2, 2)], [true, false, true]);
 });

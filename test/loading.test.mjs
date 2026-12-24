@@ -76,6 +76,7 @@ async function boot(slice) {
     ["createLoading(STEPS, {", "createLoading(STEPS, { slice: globalThis.__slice,"],
     ["gl.uploadSteps(chunks, shades)", "gl.uploadSteps(globalThis.__chunks = chunks, globalThis.__shades = shades)"],
     ["const places = createPlaces(", "const places = globalThis.__places = createPlaces("],
+    ["const walk = cityKinds(", "const walk = globalThis.__walk = cityKinds("],
     ["  return {\n    enter() {", "  globalThis.__g = { get city() { return city; }, get problem() { return problem; } };\n  return {\n    enter() {"],
   ]) { assert.equal(source.split(at).length, 2, `main.js moved: ${at}`); source = source.replace(at, () => to); }
   await import("data:text/javascript," + encodeURIComponent(`${source}\n// ${slice}`));
@@ -86,16 +87,17 @@ async function boot(slice) {
   assert.ifError(__g.problem);
   const { city } = __g, people = Array.from({ length: city.citizens.count }, (_, i) => { const p = city.citizens.at(i); return [p.id, p.x, p.y, p.dir, p.look, p.variant]; });
   globalThis.MessageChannel = Channel;
-  return { breaths, people, chunks: __chunks, shades: __shades, junctions: city.signals.junctions, homes: __places.homes, work: __places.workplaces() };
+  return { breaths, people, chunks: __chunks, shades: __shades, walk: __walk, junctions: city.signals.junctions, homes: __places.homes, work: __places.workplaces() };
 }
 
-test("the city made in steps is the one made at once: meshes, signals, places and the first people", async () => {
+test("the city made in steps is the one made at once: meshes, the ground people walk on, signals, places and the first people", async () => {
   const once = await boot(Infinity), steps = await boot(0);
   assert.equal(once.breaths, 0);
   assert.ok(steps.breaths > 200, `${steps.breaths} breaths`);
   assert.equal(steps.chunks.length, once.chunks.length);
   for (let i = 0; i < once.chunks.length; i++) { assert.deepEqual(steps.chunks[i].vertices, once.chunks[i].vertices, `chunk ${i}`); assert.deepEqual(steps.chunks[i].indices, once.chunks[i].indices, `chunk ${i}`); }
   assert.deepEqual(steps.shades, once.shades);
+  assert.deepEqual(steps.walk, once.walk);
   assert.deepEqual(steps.junctions, once.junctions);
   assert.deepEqual(steps.homes, once.homes);
   assert.deepEqual(steps.work, once.work);

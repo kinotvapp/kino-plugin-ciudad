@@ -11,7 +11,7 @@ const crowd = (...people) => ({ get count() { return people.length; }, at: (i) =
 const texts = (talk) => talk.said.filter((s) => s.on).map((s) => s.text);
 
 test("every phrase is there in both languages and fits a narrow screen", () => {
-  assert.deepEqual(Object.entries(PHRASES).map(([k, l]) => [k, l.length]), [["help", 12], ["dare", 12], ["reply", 10], ["give_up", 6]]);
+  assert.deepEqual(Object.entries(PHRASES).map(([k, l]) => [k, l.length]), [["help", 12], ["dare", 13], ["reply", 10], ["give_up", 6]]);
   for (const { es, en } of Object.values(PHRASES).flat()) for (const s of [es, en]) assert.ok(s && s.length * 7 <= 340, `${s}`);
 });
 
