@@ -8,6 +8,7 @@ import { createHealth } from "../game/health.mjs";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { createMoney } from "../game/money.mjs";
 import { createBody } from "../game/needs.mjs";
+import { entrancesOf } from "../game/entrances.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { PRICES, isOpen, pesos, priceOf } from "../game/prices.mjs";
 import { createShopping } from "../game/shopping.mjs";
@@ -205,7 +206,7 @@ test("the back key, the cross and leaving shut the panel, and so does walking aw
 });
 
 test("main.js with it: at the panel he stands still, a lunch is paid and eaten and kept, and the gym moves the clock", async () => {
-  const game = new URL("../game/", import.meta.url), noop = () => {}, written = [], listeners = {}, store = new Map(), settle = () => new Promise((r) => setTimeout(r, 5)), place = inBarrio("corrientazo", "Centro"), gym = of("gym");
+  const game = new URL("../game/", import.meta.url), noop = () => {}, written = [], listeners = {}, store = new Map(), settle = () => new Promise((r) => setTimeout(r, 5)), place = entrancesOf(map, walkKindsOf(map)).at.get(inBarrio("corrientazo", "Centro").key) ?? inBarrio("corrientazo", "Centro"), gym = of("gym"); // where the city has its door now
   const two = () => new Proxy({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: (s) => ({ width: 7 * String(s).length }), fillText: (s, x, y) => written.push({ s, x, y }) },
     { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
   const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null }, { get: (o, k) => (k in o ? o[k] : k === k.toUpperCase?.() ? 1 : () => ({})) });

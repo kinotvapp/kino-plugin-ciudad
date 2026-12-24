@@ -1023,7 +1023,7 @@ test("beaten, somebody on their way to work goes home instead, and is still at h
   here();
   assert.equal(city.people.change(id)?.what, "hurt");
   knowAll();
-  const later = city.routines.stageAt(city.people.who(id), clock.ms + 90000);
+  const later = city.routines.stageAt(city.people.who(id), clock.ms + 150000); // whoever lives across the city is still on the bus at 90000
   assert.ok(later.place.kind === "home" && !later.simple, `${later.what} at ${later.place.kind}`);
 });
 
