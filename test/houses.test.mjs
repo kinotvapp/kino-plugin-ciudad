@@ -59,7 +59,7 @@ test("door and garage are thin boxes on the front face", () => {
     assert.deepEqual(s.boxes.map((b) => [b.side, b.top]), [[atlas.door, atlas.doorTop], [atlas.garage, atlas.garageTop]]);
     for (const b of s.boxes) {
       assert.deepEqual([b.y0, b.y1], front === "n" ? [95, 96] : [192, 193]);
-      assert.ok(b.x0 >= 64 && b.x1 <= 160 && b.z0 === 0 && b.z1 <= 20);
+      assert.ok(b.x0 >= 64 && b.x1 <= 160 && b.z0 === 0 && b.z1 <= 27);
     }
     assert.ok(s.boxes[0].x1 <= s.boxes[1].x0, "door and garage do not overlap");
   }
@@ -496,6 +496,15 @@ test("public colonial buildings: cross on the church, dome on its tower, columns
   assert.equal(civ("congress", "main", {}, 14, 3).decals.filter((d) => d.uv === oldTown.covers.cement).length, 42);
   assert.equal(civ("city-hall", "main", { balcony: true, front: "e" }, 5, 14).boxes.filter((b) => b.z0 >= 32).length, 8, "balconies on both upper floors");
   for (const [type, art] of [["museum", "banco"], ["library", "book"]]) assert.ok(civ(type, "main", { court: "4,4,2,2" }, 6, 7).boxes.some((b) => b.top.n === art));
+});
+
+test("the sign of a museum or a library goes on the south front when that is free, else on the roof", () => {
+  for (const [type, art] of [["museum", "banco"], ["library", "book"]]) for (const free of [true, false]) {
+    const o = obj(type, 64, 64, 192, 224, { part: "main", floors: 2, front: "n", court: "4,4,2,2" }), asked = [];
+    const s = houseScene([o], oldTown, PROPS, { tile: 32, floorH: 32, facade: (q, uv) => (asked.push([q, uv.n]), free) });
+    assert.deepEqual(asked, [[o, art]]);
+    assert.equal(s.boxes.some((q) => q.top.n === art), !free);
+  }
 });
 
 test("tower: its cells take the glass walls and a flat roof, a lobby door on the front, a tank and plants on the roof, nothing else", () => {

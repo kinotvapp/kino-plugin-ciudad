@@ -192,7 +192,7 @@ test("an address in both languages, with the map's plate", () => {
     assert.equal(a.plate, h.kind === "tower" ? `${h.plate}, apto ${h.flat}` : h.plate);
     for (const lang of ["es", "en"]) assert.ok(a.text[lang] && !/undefined|null|NaN|\bde el\b|\ba el\b/.test(a.text[lang]), a.text[lang]);
   }
-  assert.match(places.address({ ...places.homes.find((h) => h.kind === "house"), floor: 1 }).text.en, /^the .+ (one|two|three)-storey house( with [a-z ]+)?, /);
+  assert.match(places.address({ ...places.homes.find((h) => h.kind === "house"), floor: 1 }).text.en, /^the .+ (one|two)-storey house( with [a-z ]+)?, /);
   assert.match(places.address({ ...places.homes.find((h) => h.kind === "flat"), floor: 2 }).text.es, /^un apartamento en el segundo piso, /);
 });
 
@@ -309,7 +309,7 @@ test("an address leaves out what it does not know", () => {
   assert.equal(p.address(home({ colour: null })).text.es, "la casa de dos pisos");
   assert.equal(p.address(home({ floors: undefined })).text.es, "la casa azul");
   assert.equal(p.address(home({ colour: null, floors: undefined })).text.en, "the house");
-  assert.equal(p.address(home({ floors: 7 })).text.en, "the blue 7-storey house");
+  assert.equal(p.address(home({ floors: 7 })).text.en, "the blue two-storey house"); // no more floors are drawn
 });
 
 test("opposite, next to, near and blocks away", () => {
@@ -328,7 +328,7 @@ test("a back room, an upper floor, a guest house in Chicó, a flat above a shop"
   assert.match(p.address(home({ ...bare, back: true, zone: "chico" })).text.es, /^la casita de huéspedes de la casa,/);
   assert.match(p.address(home({ ...bare, floor: 2 })).text.en, /^the second floor of the house,/);
   assert.equal(p.address(home({ kind: "flat", floor: 2, shop: "panaderia" })).text.es, "un apartamento en el segundo piso, encima de la panadería");
-  assert.equal(p.address(home({ kind: "flat", floor: 3, shop: "tienda" })).text.en, "a flat on the third floor, above the corner shop");
+  assert.equal(p.address(home({ kind: "flat", floor: 3, shop: "tienda" })).text.en, "a flat on the second floor, above the corner shop");
   assert.ok(places.homes.filter((h) => h.shop).length > 50);
 });
 
@@ -414,12 +414,11 @@ test("a tower, also in Chicó: the households it says, each with a flat number b
   assert.deepEqual([p.zoneAt(128, 176).key, p.homes.length, p.homes[0].kind, roomOf(p.homes[0])], ["chico", 1, "tower", 12]);
   const h = p.homeOf(4);
   assert.deepEqual([h.floor, h.flat, h.unit, h.back], [5, 502, 9, false]);
-  assert.deepEqual(p.address(h), { plate: `${plate}, apto 502`, text: { es: "el apartamento 502, en el quinto piso de la torre roja, cerca del lago", en: "apartment 502, on the fifth floor of the red tower, near the lake" } });
-  assert.equal(createPlaces(map({}, "Torre Los Cerezos")).address({ ...h, name: "Torre Los Cerezos" }).text.en, "apartment 502, on the fifth floor of the Los Cerezos tower, near the lake");
+  assert.deepEqual(p.address(h), { plate: `${plate}, apto 502`, text: { es: "el apartamento 502 de la torre roja, cerca del lago", en: "apartment 502 of the red tower, near the lake" } });
+  assert.equal(createPlaces(map({}, "Torre Los Cerezos")).address({ ...h, name: "Torre Los Cerezos" }).text.en, "apartment 502 of the Los Cerezos tower, near the lake");
   const say = (floor) => Object.values(p.address({ ...h, floor }).text).join(" | ");
-  assert.match(say(6), /en el sexto piso.*on the sixth floor/);
-  assert.match(say(10), /en el décimo piso.*on the tenth floor/);
-  assert.match(say(14), /en el piso 14 de.*on floor 14 of/);
+  assert.match(say(2), /502, en el segundo piso de la torre.*502, on the second floor of the/);
+  for (const floor of [3, 6, 14]) assert.doesNotMatch(say(floor), /piso|floor/);
   assert.equal(createPlaces(map({}, "Torre Los Cerezos"), { settled: { version: 2, people: { 4: ["128,160", 0, null, plate, 304] } } }).homeOf(4).floor, 3); // the number kept rules
   const named = createPlaces(map({}, "Torre Los Cerezos"), { settled: { version: 2, people: { 4: ["128,160", 0, null, plate] } } });
   assert.match(named.address(named.homeOf(4)).text.es, /de la torre Los Cerezos,/);
