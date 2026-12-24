@@ -1575,7 +1575,7 @@ test("running, the camera goes up and everybody keeps their size in the city: Ki
     for (let i = 0; i < 260; i++) { hold(1, 0); if (me.x > x + 60) me.x = x; step(); }
   } finally { hold(0, 0); Object.assign(gl, { hero, person, part, setCamera }); }
   assert.ok(Math.max(...seen.z) - Math.min(...seen.z) > 100, `the camera stays at ${[...seen.z].slice(0, 5)}`);
-  assert.deepEqual([[...seen.kino], [...seen.people].filter((s) => s !== KINO_SIZE * 0.8 && s !== KINO_SIZE * 0.6)], [[KINO_SIZE * 1.12], [KINO_SIZE]]); // but for a dog or a cat, always of that size; Kino's picture is HERO_SCALE of it
+  assert.deepEqual([[...seen.kino], [...seen.people].filter((s) => s !== KINO_SIZE * 0.8 && s !== KINO_SIZE * 0.6 && !(s >= KINO_SIZE * 0.88 && s < KINO_SIZE))], [[KINO_SIZE * 1.12], [KINO_SIZE]]); // but for a dog or a cat, or somebody going into a door (doors.mjs cross), always of that size; Kino's picture is HERO_SCALE of it
 });
 
 test("running west he is drawn with the east's run cells mirrored; standing again, with his own row", () => {

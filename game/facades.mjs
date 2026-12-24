@@ -66,7 +66,8 @@ export function woodenDoor(o, { tile, groundId, floorsAt }) {
   return centred && !floorsAt(c + dx, r + dy) && PAVED.has(groundId(c + dx, r + dy));
 }
 
-/** (c, r, side, floor) -> the uv of that floor of that side, or undefined where it is the building's plain wall. */
+/** (c, r, side, floor) -> the uv of that floor of that side, or undefined where it is the building's plain wall. Its nameAt, of
+ *  the same, -> { name, colour (of a house's) } of the picture there, or undefined. */
 export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, objects, atlas }) {
   const houses = new Map(), doors = new Set(), shops = new Set(), entries = new Set(); // entries: the shops' own doors
   for (const o of objects) {
@@ -94,7 +95,7 @@ export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, 
     const k = b.gable ? -1 : atlas.wall.indexOf(b.wall);
     return k < 0 ? null : { family: CITY[k], b };
   };
-  const found = new Map(); // side + floor * 4 + cell -> uv
+  const found = new Map(), names = new Map(); // side + floor * 4 + cell -> uv
   const key = (c, r, side, floor) => ((r * cols + c) * 4 + "nsew".indexOf(side)) * 64 + floor;
   for (const [s, side] of [..."nsew"].entries()) {
     const [dx, dy] = DIRS[side], along = dy !== 0; // a north or south side runs along the columns
@@ -109,7 +110,10 @@ export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, 
           front: family === "house" && side === (house.properties.front === "n" ? "n" : "s"),
         }));
         for (let floor = 0; floor < b.floors; floor++) facadeRun(family, floor, cells, [run[0].c, run[0].r, s]).forEach((name, i) => {
-          if (name) found.set(key(run[i].c, run[i].r, side, floor), family === "house" ? atlas.facade.house[name][house.properties.color] : atlas.facade.city[name]);
+          if (!name) return;
+          const at = key(run[i].c, run[i].r, side, floor), colour = house?.properties.color;
+          found.set(at, family === "house" ? atlas.facade.house[name][colour] : atlas.facade.city[name]);
+          names.set(at, { name, colour });
         });
         run = [];
       };
@@ -123,5 +127,7 @@ export function facadeWalls({ cols, rows, tile, groundId, floorsAt, buildingAt, 
       close();
     }
   }
-  return (c, r, side, floor) => found.get(key(c, r, side, floor));
+  const wallAt = (c, r, side, floor) => found.get(key(c, r, side, floor));
+  wallAt.nameAt = (c, r, side, floor) => names.get(key(c, r, side, floor));
+  return wallAt;
 }

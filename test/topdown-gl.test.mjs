@@ -1663,3 +1663,31 @@ test("turned: what is looked for is the box round the screen, not a circle", () 
   td.setCamera(w, w, 333, FOV, 0, a);
   for (const [gap, drawn] of [[-1, 1], [1, 0]]) { td.upload([at(w + far + gap)]); td.draw(); assert.equal(td.stats.drawCalls, drawn, `${gap} east`); }
 });
+
+test("panel: a vertical piece of the atlas, moved as the city moves what is lifted, drawn with the atlas and the rest with the sheet", () => {
+  const { gl, td } = setup(), turn = 7 * Math.PI / 180, sin = Math.sin(turn), cos = Math.cos(turn);
+  const frame = () => {
+    td.setCamera(...CENTRE, FOV, 0, turn);
+    td.quad(1000, 1000, 2, 10, 10, 0, 0, 1, 1);
+    td.panel(1000, 1040, 1010, 1042, 0, 30, 1.6, 20, 0.1, 0.2, 0.3, 0.4, 11);
+    const m = gl.mark();
+    td.draw();
+    return m;
+  };
+  const m = frame(), d = gl.since(m, "bufferSubData")[0].args[2].slice(24), want = [
+    [1000 - 30 * sin, 1040 - 30 * cos, 20, 0.1, 0.2, 11], [1010 - 30 * sin, 1042 - 30 * cos, 20, 0.3, 0.2, 11],
+    [1010, 1042, 1.6, 0.3, 0.4, 11], [1000, 1040, 1.6, 0.1, 0.4, 11]];
+  d.forEach((v, i) => assert.ok(Math.abs(v - want[i / 6 | 0][i % 6]) < 1e-3, `${i}: ${v}`));
+  // Which texture is bound at each draw of the sprites' batch.
+  const bound = [];
+  let tex = null;
+  for (const c of gl.calls.slice(m)) {
+    if (c.fn === "bindTexture") tex = c.args[1];
+    else if (c.fn === "drawElements") bound.push([tex, c.args[1]]);
+  }
+  const [first, second] = bound.slice(-2);
+  assert.notEqual(first[0], second[0]);
+  assert.deepEqual([first[1], second[1]], [6, 6]);
+  const n = frame();
+  assert.equal(gl.since(n, "drawElements").length, bound.length, "the marks are forgotten each frame");
+});

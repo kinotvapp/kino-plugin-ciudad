@@ -58,7 +58,7 @@ export function markStanding(v) {
 }
 
 /** Returns { available, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person,
- *  part, hero, ghost, page, shadow, puff, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
+ *  part, panel, hero, ghost, page, shadow, puff, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
@@ -76,7 +76,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     for (let n = 0; n <= max; n++) filled.push(data.subarray(0, n * floats));
     return { data, filled, offset, max, n: 0 };
   };
-  const sprites = makeBatch(MAX_SPRITES, 0);
+  const sprites = makeBatch(MAX_SPRITES, 0), onAtlas = new Uint8Array(MAX_SPRITES); // onAtlas: of the sprites, those drawn from the atlas (panel)
   const shadows = makeBatch(MAX_SHADOWS, sprites.data.byteLength);
   const people = makeBatch(MAX_PEOPLE, shadows.offset + shadows.data.byteLength);
   const screen = makeBatch(1, people.offset + people.data.byteLength); // the whole of a map, for the soft shadows
@@ -124,7 +124,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, page, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
+  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, panel, person, part, hero: putHero, ghost, page, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -329,7 +329,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // (Re)create everything from what was last passed in: at start and after a context restore.
   const build = () => {
     city = program(GLSL.CITY_VERT, GLSL.CITY_FRAG, "aShade", [...COMMON, "uGround", "uZenith", "uHorizon", "uEye", "uPx", "uDown", "uTime", "uLit", "uSee", "uSide", "uTurn"], CITY_UNITS);
-    crowd = program(GLSL.SPRITE_VERT, GLSL.SPRITE_FRAG, "aShade", [...COMMON, "uHalf", "uGlint", "uSheen"], SPRITE_UNITS);
+    crowd = program(GLSL.SPRITE_VERT, GLSL.SPRITE_FRAG, "aShade", [...COMMON, "uHalf", "uGlint", "uSheen", "uHorizon", "uDown"], SPRITE_UNITS);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
     // lookDown mirrors the axes: outward faces (CCW around their normal in world space) land clockwise on screen.
@@ -499,6 +499,18 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     upright(b, sprites.n - 1, sprites.n);
   }
   // Screen-aligned quad of sheet cell (col, row), never hidden: from the frame's first one on, nothing queued is.
+  // A vertical piece of the atlas standing on the ground line a -> b (a left of b on screen), from s0 to s1 units up the screen (z0
+  // and z1 there), moved exactly as the city moves what is lifted (CITY_VERT). shade over 8: lit as a south front, at shade - 10.
+  function panel(xa, ya, xb, yb, s0, s1, z0, z1, u0, v0, u1, v1, shade = 1) {
+    if (sprites.n >= MAX_SPRITES) return;
+    onAtlas[sprites.n] = 1;
+    const b = sprites.data;
+    let o = sprites.n++ * SPRITE_FLOATS;
+    b[o++] = xa - s1 * sin; b[o++] = ya - s1 * cos; b[o++] = z1; b[o++] = u0; b[o++] = v0; b[o++] = shade;
+    b[o++] = xb - s1 * sin; b[o++] = yb - s1 * cos; b[o++] = z1; b[o++] = u1; b[o++] = v0; b[o++] = shade;
+    b[o++] = xb - s0 * sin; b[o++] = yb - s0 * cos; b[o++] = z0; b[o++] = u1; b[o++] = v1; b[o++] = shade;
+    b[o++] = xa - s0 * sin; b[o++] = ya - s0 * cos; b[o++] = z0; b[o++] = u0; b[o++] = v1; b[o] = shade;
+  }
   function sprite(x, y, z, w, h, col, row, shade = 1) {
     if (top < 0) top = sprites.n;
     quad(x, y, z, w, h, col / cols, row / rows, (col + 1) / cols, (row + 1) / rows, 0, shade);
@@ -719,8 +731,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (haunted) gl.depthMask(false);
   };
   const drawSprites = (first, count) => {
-    gl.bindTexture(gl.TEXTURE_2D, sheetTex);
-    elements(sprites, first, count);
+    for (let i = first, j; i < first + count; i = j) { // those of the atlas and those of the sheet, run by run, in the queue's order
+      for (j = i + 1; j < first + count && onAtlas[j] === onAtlas[i]; j++);
+      gl.bindTexture(gl.TEXTURE_2D, onAtlas[i] ? atlasTex : sheetTex);
+      elements(sprites, i, j - i);
+    }
   };
   const use = (p) => gl.useProgram(p.prog);
   const bindUnit = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
@@ -960,7 +975,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const over = Math.min(mid, top < 0 ? queued : Math.max(early, top));
     split = top = late = -1;
     stats.drawCalls = 0; stats.tris = 0;
-    if (!ready()) { nCars = 0; return; }
+    if (!ready()) { nCars = 0; onAtlas.fill(0); return; }
     if (steps.length) stepNormals();
     if (dirty) {
       perspective(proj, fov, aspect, Math.max(NEAR, camZ - TALLEST), camZ + UNDER);
@@ -1025,7 +1040,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.enable(gl.CULL_FACE);
     if (written) { // the rest is the sprites' program's
       lightUp(crowd, shaded);
-      gl.uniform3fv(crowd.u.uHalf, halfway); gl.uniform3fv(crowd.u.uGlint, glint); gl.uniform3fv(crowd.u.uSheen, sheen);
+      gl.uniform3fv(crowd.u.uHalf, halfway); gl.uniform3fv(crowd.u.uHorizon, horizon); gl.uniform1f(crowd.u.uDown, 1 / screenH); gl.uniform3fv(crowd.u.uGlint, glint); gl.uniform3fv(crowd.u.uSheen, sheen);
       if (peopleTex) { bindUnit(1, dyeTex); bindUnit(2, colourTex); gl.activeTexture(gl.TEXTURE0); }
     }
     if (queued) send(sprites, queued);
@@ -1065,6 +1080,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       gl.disable(gl.BLEND);
     }
     if (written) gl.depthMask(true); // clear() needs it
+    onAtlas.fill(0);
   }
 
   const onLost = (e) => { e?.preventDefault?.(); lost = true; out.available = false; forget(); };
