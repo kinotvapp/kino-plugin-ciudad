@@ -12,6 +12,8 @@ export const liveZ = (z) => Math.min(Z_DRIVE, z * WIDE / LENS);
 /** At the wheel the camera goes ahead of the car by what it drives in so many seconds. */
 export const LEAD_S = 0.35;
 export const KINO_SIZE = 32; // his picture and everybody's, also when the camera goes up: else they grow beside the houses as he runs (owner)
+/** No building is drawn with more floors (owner). Only drawn: the map keeps its own, on which the homes were settled. */
+export const MOST_FLOORS = 2;
 /** Traffic ring radii from the visible half-diagonal: cars are placed past the screen corner (body + shake + margin), kept 160 u beyond. */
 export const placeRadius = (halfDiag) => halfDiag + 64;
 export const keepRadius = (halfDiag) => placeRadius(halfDiag) + 160;

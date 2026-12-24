@@ -9,10 +9,11 @@ import { t, kinoTheme } from "./kit/text.mjs";
 import { fpsMeter } from "./kit/debug.mjs";
 import { cameraFx } from "./kit/fx.mjs";
 import { buildChunks } from "./kit/td-mesh.mjs";
-import { createInset, roofDepth } from "./kit/inset.mjs";
+import { createInset, roofDepth, capped } from "./kit/inset.mjs";
+import { createCovered } from "./window.mjs";
 import { buildShadows } from "./kit/td-shadow.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
-import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, liveZ, placeRadius, keepRadius } from "./camera.mjs";
+import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, MOST_FLOORS, liveZ, placeRadius, keepRadius } from "./camera.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
 import { paintAtlas, paintNormals } from "./city-art.mjs";
 import { groundScene, groundShade } from "./ground.mjs";
@@ -126,6 +127,10 @@ const STORAGE_MS = 2000; // the longest the start waits for what was kept
 const START_STATES = 100000; // of the timetable, worked out before the first picture (presence.mjs)
 const TAP_NEAR = 22, SIGN_W = 14; // view units around a person that are theirs; the sign over a head, in world units
 const PET_SIZE = { dog: 0.8, cat: 0.6 }; // of a person's picture
+// A first floor is sized by its door, a person and a bit (owner). PERSON: how much of KINO_SIZE one is; DOOR_OVER: the door's height
+// over theirs; HOUSE_DOOR, TOWN_DOOR: the share of a first floor its door takes in a house's drawing and in the others';
+// UPPER_FLOOR: each floor over it, of the first.
+const PERSON = 0.9, DOOR_OVER = 1.12, HOUSE_DOOR = 0.72, TOWN_DOOR = 0.58, UPPER_FLOOR = 0.75;
 const LEAN = 12, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
 const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
@@ -348,16 +353,15 @@ const play = (() => {
     const atlasCtx = atlasCanvas.getContext("2d");
     const atlas = paintAtlas(atlasCtx, 1024, 2048, 2048, assets.images.roofs);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
-    // No building is drawn with more than MOST_FLOORS; places.mjs keeps the map's own, on which the homes were settled.
-    const MOST_FLOORS = Number(PREVIEW.get("pisos")) || 2, shown = map.objects.map((o) => (o.properties?.floors > MOST_FLOORS ? { ...o, properties: { ...o.properties, floors: MOST_FLOORS } } : o));
+    // What is drawn has MOST_FLOORS at most; places.mjs is given the map itself.
+    const shown = capped(map.objects, MOST_FLOORS);
     const groundId = (c, r) => map.tileAt("ground", c, r)?.id, low = (n) => Math.min(n, MOST_FLOORS), floorsAt = (c, r) => low(map.tileAt("buildings", c, r)?.properties.floors ?? 0);
-    // The 3/4 view: a building is one map object; ?piso=45&alto=34&tope=0.8 calibrate it (preview only).
-    const lots = new Map(), person = KINO_SIZE * 0.9;
+    // The 3/4 view: a building is one map object.
+    const lots = new Map(), person = KINO_SIZE * PERSON;
     for (const o of shown) if (o.properties?.floors) for (let y = o.y; y < o.y + o.h; y += TILE) for (let x = o.x; x < o.x + o.w; x += TILE) lots.set(`${x / TILE},${y / TILE}`, o);
-    // A first floor is sized by its door, a person and a bit: more of a house's drawing than of the others'.
-    const first = (c, r) => { const o = lots.get(`${c},${r}`); return Number(PREVIEW.get("piso")) || (1.12 * person) / (o?.type === "house" && o.properties.style !== "tower" ? 0.72 : 0.58); };
+    const first = (c, r) => { const o = lots.get(`${c},${r}`); return (DOOR_OVER * person) / (o?.type === "house" && o.properties.style !== "tower" ? HOUSE_DOOR : TOWN_DOOR); };
     const inset = createInset({ cols: map.cols, rows: map.rows, tile: TILE, floorH: FLOOR_H, floorsAt, sameAt: (c, r) => lots.get(`${c},${r}`) ?? map.tileAt("buildings", c, r).id,
-      ground: first, upper: Number(PREVIEW.get("alto")) || ((c, r) => 0.75 * first(c, r)), most: Number(PREVIEW.get("tope")) || 0.8 });
+      ground: first, upper: (c, r) => UPPER_FLOOR * first(c, r) });
     const hang = frontSigns(atlas, { tile: TILE, floorH: FLOOR_H, inset, person });
     const houses = (objects) => houseScene(objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H, facade: hang, wooden: (o) => woodenDoor(o, { tile: TILE, groundId, floorsAt }) }), barrio = houses(shown.filter((o) => o.type !== "sign")), shops = shopBoxes(shown, atlas, { tile: TILE, floorH: FLOOR_H, facade: hang, roofDepthAt: (x, y) => { const q = inset.rectAt(Math.floor(x / TILE), Math.floor(y / TILE)); return q ? roofDepth(q) : Infinity; } }), stations = stationScene(shown, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(shown, atlas, { tile: TILE, floorH: FLOOR_H });
     gl.castFolk?.(false); // people keep only the soft shadow under their feet (owner)
@@ -588,22 +592,7 @@ const play = (() => {
     const may = () => mayEnter(police, police.officerNear(kinoState, KEPT_OUT.officer), city.patrol.watching(kinoState, KEPT_OUT.patrol * TILE));
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me, may });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor, may });
-    // The street round (x, y) down to the first building south of it, the only place that a building may hide: beside it and further
-    // south they stand on their own lots, with nothing behind them to show.
-    const street = { on: false, west: 0, east: 0, bottom: 0 }, SIDES = 10, SOUTH = 8;
-    const covered = (x, y) => {
-      const c = Math.floor(x / TILE), r = Math.floor(y / TILE);
-      let a = c, b = c;
-      street.on = false;
-      if (floorsAt(c, r)) return street;
-      while (c - a < SIDES && !floorsAt(a - 1, r)) a--;
-      while (b - c < SIDES && !floorsAt(b + 1, r)) b++;
-      for (let k = 1; k <= SOUTH && !street.on; k++) for (let i = a; i <= b; i++) if (floorsAt(i, r + k)) {
-        street.on = true; street.west = a * TILE; street.east = (b + 1) * TILE; street.bottom = (r + k) * TILE;
-        break;
-      }
-      return street;
-    };
+    const covered = createCovered(floorsAt, TILE);
     city = { covered, walled: (p) => floorsAt(Math.floor(p.x / TILE), Math.floor((p.y + KINO_SIZE * 0.44) / TILE)) > 0, patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(shown, PROPS, places.zoneAt), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
@@ -872,8 +861,8 @@ const play = (() => {
       gl.wear(spare < 2);
       gl.windows(spare < 3 ? windowsLit(hour) : 0);
       const contact = Math.max(CONTACT, spare < 1 ? 1 - 2 * sun.strength : 1); // under their feet: faint while the sun lays a shadow of theirs
-      gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV, lift); // the eye stays over Kino: no roof leans over the two who talk
-      // The window through the tall fronts south of him, while the camera follows him.
+      gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV, lift); // the eye stays over Kino, the picture moved for the two who talk
+      // The window through the fronts south of him, while the camera follows him.
       const seeX = city.driving.on ? city.driving.x : x, seeY = city.driving.on ? city.driving.y : y + KINO_SIZE * 0.44;
       const over = city.covered(seeX, city.driving.on ? seeY : y); // where he stands: his shoes are drawn under it, over the lot of a building he touches
       gl.see(seeX, Math.min(seeY, over.bottom - 1), over.bottom, over.west, over.east, !over.on || city.ride.aboard || city.ride.away || city.movies.away ? 0 : camZ / Z_WALK);

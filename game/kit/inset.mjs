@@ -68,5 +68,7 @@ export function zAt({ n, H, S }, s) {
   }
   return n * H + (s - S(n * H));
 }
+/** The map's objects as they are drawn, none with more than `most` floors; the map's own are left as they are. */
+export const capped = (objects, most) => objects.map((o) => (o.properties?.floors > most ? { ...o, properties: { ...o.properties, floors: most } } : o));
 export const roofDepth = (rect) => rect.y1 - rect.y0 - (rect.T - rect.L);
 export const sameWarp = (a, b) => a.y0 === b.y0 && a.y1 === b.y1 && a.n === b.n && a.base === b.base && a.T === b.T && a.L === b.L && a.off === b.off;
