@@ -25,6 +25,7 @@ const written = []; // every text painted; "wheel", "getout", "fist": the round 
 let cleared = 0; // how much of `written` was there at the last clear of a canvas
 let talkButton = null; // the card's button as last painted (44 high)
 const store = new Map(), listeners = {}, paused = [], resumed = [], writes = [];
+const buzzes = []; // what the phone was asked to vibrate
 let broken = false, hung = false, slow = 0; // a storage that never answers, or takes its time (ms a read)
 const unanswered = []; // what a hung one was asked: each may still be answered
 
@@ -50,6 +51,7 @@ Object.assign(globalThis, {
   requestAnimationFrame: (f) => { frame = f; return 1; }, cancelAnimationFrame: () => { frame = null; },
   kino: {
     device: { width: 915, height: 412, dpr: 2, orientation: "landscape", onChange: noop },
+    haptics: { available: { device: true, gamepad: false }, vibrate: async (pattern, { strength }) => { buzzes.push([pattern, strength]); } },
     app: { exit: noop, onPause: (f) => paused.push(f), onResume: (f) => resumed.push(f), ready: noop }, input: { on: (f) => (listeners.input = f) },
     storage: { get: (k) => (hung ? new Promise((done) => unanswered.push(() => done(store.get(k) ?? null))) : slow ? new Promise((done) => setTimeout(() => done(store.get(k) ?? null), slow)) : Promise.resolve(store.get(k) ?? null)), set: async (k, v) => { if (broken) throw new Error("full"); writes.push(k); store.set(k, v); } },
   },
@@ -211,6 +213,33 @@ test("a car that reaches him right after a foe's blow hurts him", () => {
   Object.assign(car, { placed: false, x: -1e9, y: -1e9, speed: 0 });
   traffic.update = update;
   assert.ok(health.value < before, "the blow shielded him from the car");
+});
+
+test("what he feels: a punch that lands, a blow taken and a car that hits him vibrate once each", () => {
+  const p = meet(true); // the timid would run
+  step(150);
+  buzzes.length = 0;
+  city.fight.punch();
+  assert.ok(until(() => buzzes.length, 60), "the punch is not felt");
+  step(2);
+  assert.deepEqual(buzzes, [[20, 0.4]]);
+  buzzes.length = 0;
+  assert.ok(until(() => buzzes.length, 600), "the foe never hits");
+  step(2);
+  assert.deepEqual(buzzes, [[45, 0.9]]);
+  city.fight.reset();
+  assert.ok(until(() => !health.invulnerable, 300));
+  step(150);
+  const { traffic } = city, update = traffic.update, car = traffic.cars[0];
+  traffic.update = noop;
+  buzzes.length = 0;
+  Object.assign(car, { placed: true, ...centre(), speed: 100, hx: 1, hy: 0 });
+  step();
+  Object.assign(car, { placed: false, x: -1e9, y: -1e9, speed: 0 });
+  traffic.update = update;
+  step(30);
+  assert.equal(buzzes.length, 1, JSON.stringify(buzzes));
+  assert.ok(buzzes[0][0] > 100 && buzzes[0][1] > 0.6, JSON.stringify(buzzes));
 });
 
 // From the middle of a jetty, the way that ends in the water.
@@ -1403,9 +1432,11 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   driving.enter(vehicle, other.x - other.hx * 200, other.y - other.hy * 200, other.angle, uid);
   const { quad } = gl; let stars = 0;
   gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0) stars++; quad(...a); };
+  buzzes.length = 0;
   hold(other.hx, other.hy);
   assert.ok(until(() => { other.speed = 0; return driving.crashes.count; }, 200), "he drives through it");
-  step(5); hold(0, 0); gl.quad = quad;
+  step(5);
+  assert.ok(buzzes.length === 1 && buzzes[0][0] > 35, `the crash: ${JSON.stringify(buzzes)}`); hold(0, 0); gl.quad = quad;
   assert.ok(driving.speed < 30 && stars > 0 && carhits.driver(other) >= 0, `${driving.speed} ${stars}`);
   const gap = (other.x - driving.x) * other.hx + (other.y - driving.y) * other.hy;
   assert.ok(gap > (other.vehicle.length + vehicle.length) / 2 - 4, `${gap} apart`);
@@ -2490,6 +2521,23 @@ test("inside Kino the menu can be left, and its plugins are Kino's own", async (
   assert.equal(kino.plugins, own);
 });
 
+test("Vibración is in the menu only with a motor; with a Kino that has no haptics the game goes as before", async () => {
+  const shown = () => written.some((s) => s === "Vibración" || s === "Vibration");
+  written.length = 0;
+  await open();
+  atTitle(() => listeners.input({ type: "down", key: "b" }));
+  assert.ok(shown(), "no toggle");
+  const haptics = kino.haptics;
+  delete kino.haptics;
+  const g = await open();
+  g.city.fight.punch();
+  step(60);
+  written.length = 0;
+  atTitle(() => listeners.input({ type: "down", key: "b" }));
+  assert.ok(!shown(), "a toggle with no motor");
+  kino.haptics = haptics;
+});
+
 // Last: from here on there is no `kino`.
 test("in a browser: no way out of the menu, and leaving the page saves all of it before the handler returns", async () => {
   const kept = new Map(), on = {}, hear = (type, f) => (on[type] ??= []).push(f), fire = (type, e = {}) => { for (const f of on[type] ?? []) f({ preventDefault() {}, ...e }); };
@@ -2529,4 +2577,5 @@ test("in a browser: no way out of the menu, and leaving the page saves all of it
   written.length = 0;
   step(2);
   assert.ok(written.includes("Caminar"));
+  assert.ok(written.includes("Su partida se guarda en este navegador.") && !written.includes("Vibración"), "a computer: the line, and no toggle");
 });
