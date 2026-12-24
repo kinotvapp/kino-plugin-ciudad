@@ -603,3 +603,16 @@ test("a driver an ambulance has fetched is not put back at the wheel, nor let ou
   w.view = NOWHERE; w.run(1000);
   assert.ok(!car.placed && !w.citizens.ready(id));
 });
+
+test("struck: every punch and kick on a car, with the car; not on a bus, nor in the air", () => {
+  const w = world(), car = w.car(0, 4, 18, 2), bus = { x: 400, y: 400, hx: 1, hy: 0, angle: Math.PI / 2, placed: true, speed: 0, line: { name: "K" }, vehicle: { length: 205, width: 28, kind: "heavy" } };
+  const struck = [], hits = createCarhits({ traffic: w.traffic, vehicles: [...w.traffic.cars, bus], citizens: w.citizens, struck: (c) => struck.push(c) });
+  w.beside(0);
+  hits.hit("punch", w.kino.x, w.kino.y, w.kino.dir);
+  hits.hit("kick", w.kino.x, w.kino.y, w.kino.dir);
+  assert.deepEqual(struck.map((c) => c === car), [true, true]);
+  hits.hit("kick", 490, 378, 0); // the bus
+  hits.hit("punch", 200, 200, 0); // the air
+  hits.crash(car, 100, car.x, car.y); // not a blow of his
+  assert.equal(struck.length, 2);
+});
