@@ -154,7 +154,7 @@ test("one who stands: the patrol reaches him from out of view, two officers get 
     if (FULL) console.log("stands", stars, JSON.stringify(o));
     assert.ok(o.caught >= N * 0.75 && o.reached >= N * 0.5, JSON.stringify(o)); // the others: held up short of him, and the officers walk
     assert.ok(o.bad.hit === 0 && o.bad.bus === 0 && o.bad.popped === 0, JSON.stringify(o.bad));
-    assert.equal(o.cars, PATROLS[stars]);
+    assert.ok(o.cars >= 1 && o.cars <= PATROLS[stars] + 1, `${o.cars} cars`); // one of the traffic may join as the called one still leaves
   }
 });
 

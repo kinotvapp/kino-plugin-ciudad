@@ -28,9 +28,10 @@ test("uv rects stay in the vehicle area and never overlap", () => {
 });
 
 test("sizes in world units", () => {
-  for (const v of VEHICLES) assert.ok(v.length > v.width && v.width <= 30, v.id);
+  // the cars 1.2 times what they were, to the scale of the people; nothing over 31, or two would not clear each other in lanes of 32
+  for (const v of VEHICLES) assert.ok(v.length > v.width && v.width <= 31, v.id);
   const taxi = VEHICLES.find((v) => v.id === "taxi");
-  assert.ok(Math.abs(taxi.length - 48) <= 0.5);
+  assert.ok(Math.abs(taxi.length - 57.6) <= 0.5 && Math.abs(taxi.width - 31) <= 0.5);
 });
 
 test("sheet.png is 1024x1024", () => {

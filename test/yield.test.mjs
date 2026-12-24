@@ -104,10 +104,11 @@ test("Kino stands about on it: after some seconds the other lane drives on, and 
   const [[c, r0], [, r1]] = sides[1], top = Math.min(r0, r1), on = { x: c * T + 16, y: (top + 1.5) * T, vx: 0, vy: 0, dir: 0 }, passed = { near: 0, far: 0 }, before = new Map();
   let honks = 0, hit = 0;
   const m = cross(1, { every: 1e9, ms: 160000, seed: 4, kino: (t) => (t > 40000 ? on : null), each: ({ clock, traffic }) => {
+    // who brakes for him honks in the first seconds; then he is to them as something parked
+    for (const o of traffic.cars) if (clock > 40000 && o.placed && o.blockedByKino && o.kinoMs > 700 && o.kinoMs <= 716) honks++;
     if (clock < 43000) return; // who was driving there as he came is past
     for (const o of traffic.cars) {
       if (!o.placed) continue;
-      if (o.blockedByKino && o.kinoMs > 700 && o.kinoMs <= 716) honks++;
       if (o.speed > 5 && carOverlaps(o, { x: on.x - 4, y: on.y - 4, w: 8, h: 8 })) hit++;
       const was = before.get(o.uid), side = Math.sign(o.x - on.x);
       if (was && was !== side && Math.abs(o.x - on.x) < 40) passed[o.hx < 0 ? "near" : "far"]++;

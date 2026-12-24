@@ -10,13 +10,13 @@ const PLAN = 24, TAILS = 4, QUEUE = 320;
 const AREA = 8;
 // Going round a vehicle that stands in the lane (setParked). The rear axle, AXLE of the length behind the centre, follows two
 // arcs out and two back: the first tight (ARC) up to a heading of OUT or BACK, the second as wide as the shift asks for. From
-// GAP behind, that takes any car past anything as wide as a bus with some of CLEAR left, no corner more than 7 u over the kerb.
-const V_ROUND = 70, ARC = 12, OUT = 59 * Math.PI / 180, BACK = 45 * Math.PI / 180, AXLE = 0.15, CLEAR = 2.5;
+// GAP behind, that takes any car past anything as wide as a bus with some of CLEAR left, no corner more than 10 u over the kerb (57 long).
+const V_ROUND = 70, ARC = 12, OUT = 59 * Math.PI / 180, BACK = 45 * Math.PI / 180, AXLE = 0.15, CLEAR = 1; // CLEAR: a car 31 wide past another is then in the middle of the lane beside
 // It looks for LOOK_MS to LOOK_MS + LOOK_MORE before the first try, then tries every AGAIN_MS; after ASK_MS who comes lets it
 // out (asked). WAY: cells of one lane held at most. The body is in the lane beside from SWEEP of its length behind where its
 // centre starts to CLOSE before where it ends; it passes the far kerb by up to KERB until the way back, and the
 // near one with its tail setting off and with its nose on the way back.
-const LOOK_MS = 600, LOOK_MORE = 900, AGAIN_MS = 150, ASK_MS = 10000, WAY = 24, SWEEP = 0.24, CLOSE = 18, KERB = 7;
+const LOOK_MS = 600, LOOK_MORE = 900, AGAIN_MS = 150, ASK_MS = 10000, WAY = 24, SWEEP = 0.24, CLOSE = 18, KERB = 10;
 const HEAVY = 1, LIGHT = 2, LONG = 4; // who cannot get past (avoid); LONG: a heavy one of `extra`, which goes round what stands in its lane as the cars do
 const BACK_SPEED = 15; // u/s
 const SEES = 540, SHORT = 6, STARTS_MS = 6000; // from how far it sees who waits at a crosswalk (crossing.mjs looks as far for cars); how far before it stops; the longest it waits for who does not start
@@ -507,7 +507,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
         const ea = ex * Math.abs(ux) + ey * Math.abs(uy), ep = ex * Math.abs(uy) + ey * Math.abs(ux);
         let mid = 0, wide = half;
         const w = car.way, on = car.go + s0 + a - ea;
-        if (car.go >= 0 && on < w.end + half) { // both lanes, and the kerb it passes there
+        if (car.go >= 0 && on < w.end + nose) { // both lanes (its nose is so far ahead as it comes back in), and the kerb it passes there
           const far = on < w.back ? tile + KERB : on < w.end ? tile : 0, near = on < w.back ? 0 : KERB;
           mid = (w.nx * -uy + w.ny * ux) * (far - near) / 2; wide = half + (far + near) / 2;
         }
@@ -558,10 +558,10 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       far = a + ea; off = Math.max(off, l + el + wid / 2 + CLEAR);
       rOut = Math.max(ARC, off / (1 - Math.cos(OUT)) - ARC); lOut = Math.sqrt(off * (2 * (ARC + rOut) - off));
       rBack = Math.max(ARC, off / (1 - Math.cos(BACK)) - ARC); lBack = Math.sqrt(off * (2 * (ARC + rBack) - off));
-      back = Math.max(far + AXLE * len + 4, lOut, far + len / 2 + 2 - lBack / 2); end = back + lBack; // the last: past something small with a small shift the way back is short, and its tail would come in on it
+      back = Math.max(far + AXLE * len + 7, lOut, far + len / 2 + 2 - lBack / 2); end = back + lBack; // the last: past something small with a small shift the way back is short, and its tail would come in on it
       j = -1; // again with the new end
     }
-    if (!far || off > tile) return false;
+    if (!far || off > tile + 0.01) return false; // 0.01: two of 31 wide are 32 exactly, but for the rounding of the sines
     for (let j = 0; j < things.length; j++) { // nothing may stand in the lane beside
       const t = things[j], a = (t.x - x) * dx + (t.y - y) * dy, ea = t.ex * Math.abs(dx) + t.ey * Math.abs(dy);
       if (Math.abs((t.x - x) * nx + (t.y - y) * ny - tile) < half - 1 + t.ex * Math.abs(nx) + t.ey * Math.abs(ny) && a + ea > -SWEEP * len && a - ea < end + len / 2) return false;
@@ -615,7 +615,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     w.n = 0; // not ours yet
     if (ob) { // Kino in either lane, or where the body passes a kerb
       const dx = obX - w.x, dy = obY - w.y, a = dx * w.dx + dy * w.dy, ea = ob.w / 2 * Math.abs(w.dx) + ob.h / 2 * Math.abs(w.dy), el = ob.w / 2 * Math.abs(w.nx) + ob.h / 2 * Math.abs(w.ny);
-      const over = dx * w.nx + dy * w.ny, near = a - ea < len / 2 || (a + ea > w.back && a - ea < w.end + half) ? KERB : 0, far = a - ea < w.back ? KERB : 0;
+      const over = dx * w.nx + dy * w.ny, near = a - ea < len / 2 || (a + ea > w.back && a - ea < w.end + len / 2) ? KERB : 0, far = a - ea < w.back ? KERB : 0;
       if (over + el > -half - near && over - el < tile + half + far && a + ea > -len / 2 && a - ea < w.end + len / 2 + GAP) return;
     }
     // room to come back behind whoever is ahead (on its way round, leadRoom looks past the thing)

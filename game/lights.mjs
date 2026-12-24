@@ -110,9 +110,9 @@ export function createLights(objects, PROPS, zoneAt) {
 
   const margin = list.reduce((most, L) => Math.max(most, L.w, L.h), 0) / 2; // how far past the view a light still reaches it
 
-  // the halls that cars drive through; 24: half a car, whose tail is still under the roof
+  // the halls that cars drive through: half a car out, its tail is still under the roof
   const halls = objects.filter((o) => o.type === "portal" && o.properties.sign);
-  const covered = (c) => { for (let i = 0; i < halls.length; i++) { const o = halls[i]; if (c.x > o.x - 24 && c.x < o.x + o.w + 24 && c.y > o.y && c.y < o.y + o.h) return true; } return false; };
+  const covered = (c) => { for (let i = 0; i < halls.length; i++) { const o = halls[i]; if (c.x > o.x - c.vehicle.length / 2 && c.x < o.x + o.w + c.vehicle.length / 2 && c.y > o.y && c.y < o.y + o.h) return true; } return false; };
 
   // The nearest lights so far, nearest first; one more than are drawn, to know where to fade.
   const near = Array.from({ length: MAX_LIGHTS + 1 }, () => ({ d: 0, x: 0, y: 0, z: 0, w: 0, h: 0, r: 0, g: 0, b: 0, angle: 0, cone: 0, high: 0 }));

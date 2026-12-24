@@ -12,9 +12,10 @@ export const WAIT = [0, 0, 4000, 3000, 2500, 1500]; // from the chase to the cal
 export const SIGHT = 9 * 32, LOOSE = 6 * 32, BOXED_MS = 2000; // they see him from so far; the last stretch; so long stopped beside one and they get out
 const SHORT = 16 * 32, HELD_MS = 4000; // held up short of one who stands (a queue, no lane nearer) for so long: they get out and walk
 const FAR = 10 * 32, ASK_MS = 500, STUCK_MS = 4000, BACK_MS = 6000, SLOW = 25, HIM = 60; // off the lane; he is slow enough to be blocked
-const BLOCK = 44, FOOT = 52, DOOR = 9, BRAKE = 330; // at 2 stars they stop so far from him; on foot, so far
+const BLOCK = 54, FOOT = 58, DOOR = 9, BRAKE = 330; // at 2 stars they stop so far from him; on foot, so far
 const EXPECTED_MS = 30000; // the longest the chase waits for the first of them
 const HEARD = 28 * 32, WIDE = 6 * 32;
+const SHOVE = 4; // u a frame, at most, that what it runs into moves it
 const GLIDE = 40, SWING = 1.5; // u/s and rad/s: how a car that cannot steer onto a lane eases onto it
 const BESIDE_MS = 300, REST_MS = 10000; // stopped by one who stands, they get out; one that no unit is free for stands so long
 const WARY = 18, REACTS = 0.35; // beside its path, a person is in the way; s of its speed it looks further
@@ -97,8 +98,12 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     const { body } = u, dx = x - body.x, dy = y - body.y, d = Math.hypot(dx, dy) || 1;
     body.stopping = d <= short + body.speed * body.speed / (2 * BRAKE) || inPath(body, kino.car ? null : kino);
     u.car.placed = false; // or it would run into itself
+    const x0 = body.x, y0 = body.y, v0 = Math.abs(body.speed);
     body.update(dt, dx / d, dy / d, body.stopping && Math.abs(body.speed) < 5 ? 0 : push);
     u.car.placed = true;
+    // out of what it is in little by little: a long body is pushed far at once, and would be seen to jump
+    const moved = Math.hypot(body.x - x0, body.y - y0), most = Math.max(v0, Math.abs(body.speed)) * dt / 1000 + SHOVE;
+    if (moved > most) { body.x = x0 + (body.x - x0) * most / moved; body.y = y0 + (body.y - y0) * most / moved; }
     citizens.beware(body, dt);
     sync(u);
     u.stuck = !body.stopping && Math.abs(body.speed) < 8 ? u.stuck + dt : 0;

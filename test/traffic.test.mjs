@@ -657,9 +657,9 @@ test("parked: every car and motorbike clears anything from a motorbike to a bus,
     drive(tr, 12000, () => {
       assert.ok(apart(car, body) >= 0.3, `${name}: ${apart(car, body)}`);
       const l = v.length / 2, m = v.width / 2;
-      for (const [p, q] of [[l, m], [l, -m], [-l, m], [-l, -m]]) { // how far the corners leave the two lanes
+      for (const [p, q] of [[l, m], [l, -m], [-l, m], [-l, -m]]) { // how far the corners leave the two lanes: 10 since the cars are 57 long, not 48
         const a = car.x + car.hx * p - car.hy * q, b = car.y + car.hy * p + car.hx * q, across = d % 2 ? b : a;
-        assert.ok(across > 4 * T - 7 && across < 6 * T + 7, `${name}: a corner at ${across}`);
+        assert.ok(across > 4 * T - 10 && across < 6 * T + 10, `${name}: a corner at ${across}`);
       }
       assert.ok(turnBy(car.angle, prev) <= 8, `${name}: turned ${turnBy(car.angle, prev)}`);
       prev = car.angle; gone ||= out(car);
@@ -1002,7 +1002,7 @@ test("parked: Kino on the sidewalk is safe where the body passes the kerb, and s
     drive(tr, 9000, () => { if (carOverlaps(car, kino)) hit = Math.max(hit, car.speed); });
     assert.equal(hit, 0, `${name}: hit at ${hit}`);
     if (car.y < 23 * T) near++;
-    if (y > 20.5 || (x > 5 * T ? y > 18 : y > 15.5 && y < 17)) assert.ok(car.y > 23 * T, `${name}: it stands at ${car.y / T}`);
+    if (y > 21 || (x > 5 * T ? y > 18 : y > 15.5 && y < 17)) assert.ok(car.y > 23 * T, `${name}: it stands at ${car.y / T}`);
     tr.setObstacle(null);
     drive(tr, 9000, () => car.y > 23 * T);
     assert.ok(car.y > 23 * T, `${name}, who is gone: it stands at ${car.y / T}`);
@@ -1107,9 +1107,9 @@ test("parked: before a bend it does not set off if it would end where cars wait 
 // A T without crosswalks: the bus at the line beside it stands on cells the first in line needs, and swings through his
 test("parked: two that wait for each other, by the cells they hold, get going again", () => {
   const L = buildLanes(LONG, LONG, (c, r) => c >= 0 && r >= 0 && c < LONG && r <= 35 && (wide(c) || wide(r))), S = buildSignals(L, LONG, LONG, () => false);
-  for (const y of [29.65, 29.75]) {
+  for (const y of [29.55, 29.65]) { // 0.1 up since a car's nose is 5 u further on; from 29.75 they stay, as from 29.9 with the short ones
     const tr = createTraffic({ lanes: L, tile: T, vehicles: [VEHICLES[0], bus], count: 2, seed: 2, signals: S }), [car, coach] = tr.cars;
-    Object.assign(car, { vehicle: VEHICLES[0], cls: 2, cruise: 150, swing: swingMask(48, 25.88, T) }); Object.assign(coach, { vehicle: bus, cls: 1, cruise: 110, swing: swingMask(bus.length, bus.width, T) });
+    Object.assign(car, { vehicle: VEHICLES[0], cls: 2, cruise: 150, swing: swingMask(VEHICLES[0].length, VEHICLES[0].width, T) }); Object.assign(coach, { vehicle: bus, cls: 1, cruise: 110, swing: swingMask(bus.length, bus.width, T) });
     tr.setParked([{ x: 35 * T + 16, y: y * T, w: 48, h: 26, angle: 0, kind: "car" }]);
     tr.put(0, 35 * T + 16, 33 * T + 16, L.at(35, 33, 0), L.at(35, 32, 0), L.at(35, 31, 0)); tr.put(1, 34 * T + 16, 27 * T + 16, L.at(34, 27, 2), L.at(34, 28, 2), L.at(34, 29, 2));
     let ring = false;

@@ -177,9 +177,9 @@ test("into the back of a standing car: it bounces off and stops there, and says 
     let deep = 0, back = 0, far = 0;
     w.run(8000, E, 1, () => { deep = Math.max(deep, overlap(w.d, other)); far = Math.max(far, w.d.x); if (w.crashes.length) back = Math.max(back, far - w.d.x); return false; });
     assert.ok(back > 3 && back < 30, `it bounced ${back}`);
-    assert.ok(w.d.speed < 1 && w.d.x < 130 * T - 45 && deep < 1.5, `${w.d.speed}, ${deep} deep`);
+    assert.ok(w.d.speed < 1 && w.d.x < 130 * T - w.d.vehicle.length + 3 && deep < 1.5, `${w.d.speed}, ${deep} deep`);
     assert.ok(w.crashes.slice(1).every((c) => c.blow < 60), "it bounces off, and noses up to it again");
-    assert.ok(w.crashes[0].car === other && Math.abs(w.crashes[0].blow - 204) < 6 && Math.abs(w.crashes[0].x - (other.x - 24)) < 3);
+    assert.ok(w.crashes[0].car === other && Math.abs(w.crashes[0].blow - 204) < 6 && Math.abs(w.crashes[0].x - (other.x - other.vehicle.length / 2)) < 3);
     assert.equal(w.d.hit, 0, "not a wall");
   }
 });
@@ -188,7 +188,7 @@ test("head on, the speeds of both count; a brush along its side costs little and
   const coming = car("suv-black", 140 * T, 100.5 * T, W, 150), w = among("taxi", [coming]);
   w.run(6000, E, 1, () => { coming.x -= coming.speed * DT / 1000; return w.crashes.length; });
   assert.ok(w.crashes[0].blow > 320, `${w.crashes[0].blow}`);
-  const beside = car("delivery-truck", 125 * T, 100.5 * T + 26, E), s = among("taxi", [beside]);
+  const beside = car("delivery-truck", 125 * T, 100.5 * T + (vehicle("taxi").width + vehicle("delivery-truck").width) / 2 - 2, E), s = among("taxi", [beside]);
   s.run(9000, E, 1, () => s.d.x > 130 * T);
   assert.ok(s.d.x > 130 * T && s.d.speed > 120, `at ${s.d.x / T}, ${s.d.speed}`);
   assert.ok(s.crashes.length <= 2 && s.crashes.every((c) => c.blow < 120), JSON.stringify(s.crashes.map((c) => Math.round(c.blow))));

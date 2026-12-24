@@ -15,6 +15,10 @@ const QUARTER = "La Candelaria"; // on a stream of its own, after all the others
 // It used to share theirs. So that nothing outside it moves, theirs starts where it had taken its numbers for its lanes, and passes over the
 // two it took for each vehicle there, once this many others were parked.
 const STREAM = -447575368, PASSED = [56, 68, 70, 71, 71, 72];
+// The sizes the map was laid out with, before the cars were made larger: the map is frozen, so they go on being placed by these. A larger one
+// stands about the same point, 5 u further out at each end.
+const LAID = { "sedan-red": { length: 48, width: 25.69 }, "sedan-blue": { length: 48, width: 25.76 }, "sedan-silver": { length: 48, width: 25.5 }, "suv-black": { length: 51.2, width: 28.84 },
+  taxi: { length: 48, width: 25.88 }, "delivery-truck": { length: 74.67, width: 30 } };
 const TRUCK = 0.3, SHOP_NEAR = 4; // one in so many of those near a shop is a delivery truck
 
 // late: { x, y, w, h, most }: that many more in that rect of cells, among those the map has already, on a stream of their own.
@@ -28,7 +32,7 @@ export function parked(seed, tmj, tiles, { mulberry32, object, int, str }, late 
   const plain = nodes.map((n, i) => !inside(i) && n.next.length === 1 && n.prev.length === 1 && nodes[n.next[0]].dir === n.dir && nodes[n.prev[0]].dir === n.dir);
   const gap = (a, b) => Math.hypot(Math.max(a.x - b.x - b.w, b.x - a.x - a.w, 0), Math.max(a.y - b.y - b.h, b.y - a.y - a.h, 0)) / 32;
   const body = ({ c, r, dir }, v) => { const [w, h] = dir % 2 ? [v.length, v.width] : [v.width, v.length]; return { x: c * 32 + 16 - w / 2, y: r * 32 + 16 - h / 2, w, h }; };
-  const vehicle = (name) => VEHICLES.find((v) => v.id === name), at = (type) => objects.filter((o) => o.type === type);
+  const vehicle = (name) => ({ ...VEHICLES.find((v) => v.id === name), ...LAID[name] }), at = (type) => objects.filter((o) => o.type === type);
   const within = (o, n) => n.c * 32 >= o.x && n.c * 32 < o.x + o.w && n.r * 32 >= o.y && n.r * 32 < o.y + o.h;
 
   const streets = objects.filter((o) => o.layer === "streets"), barrios = at("barrio"), shops = objects.filter((o) => o.layer === "shops" && o.type !== "pump").concat(at("market"));
