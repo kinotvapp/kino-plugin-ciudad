@@ -54,7 +54,7 @@ def rects():
         block = re.match(r"export const (\w+)", line)
         if block:
             part = block[1]
-        if part not in ("VEHICLES", "BUSES", "AMBULANCE"):
+        if part not in ("VEHICLES", "BUSES", "AMBULANCE", "PATROL"):
             continue
         at = re.search(r"u0: ([\d.]+), v0: ([\d.]+), u1: ([\d.]+), v1: ([\d.]+)", line)
         if not at:

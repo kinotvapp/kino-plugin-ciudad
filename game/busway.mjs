@@ -26,7 +26,7 @@ export function createBusway({ lines, width }) {
       list.length = 0;
       if (driven) add(driven);
       for (let i = 0; i < standing.length; i++) if (!standing[i].parked) add(standing[i]); // the map parks none there
-      for (let i = 0; i < cars.length; i++) if (cars[i].placed && (cars[i].halted || cars[i].speed < SLOW)) add(cars[i]);
+      for (let i = 0; i < cars.length; i++) if (cars[i].placed && (cars[i].halted || cars[i].loose || cars[i].speed < SLOW)) add(cars[i]);
     },
   };
 }

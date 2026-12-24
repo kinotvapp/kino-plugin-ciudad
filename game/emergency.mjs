@@ -331,8 +331,25 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
     if (!run) return;
     drive(run, "leaving"); run.due = false; run.stop = car.steer = null;
   }
+  /** The car leaves its lane, for whoever drives it by hand: no way is kept for it until attach(). */
+  function detach(car) {
+    const run = find(car);
+    if (run) off(run);
+    return traffic.detach(car);
+  }
+  /** Back onto the lane it is on (traffic.attach, near as there), and on its way to the point as after call(); false: not yet. */
+  function attach(car, x, y, { speed = SPEED, near = false } = {}) {
+    if (!traffic.attach(car, near)) return false;
+    speed = Math.min(speed, Math.sqrt(2 * BRAKE * (2.25 * tile - long(car) / 2)));
+    const run = { car, x, y, speed, lane: laneBy(x, y), move: new Int8Array(nodes.length), goal: new Int32Array(nodes.length).fill(-1), state: "coming", stop: null, at: -1, J: null, ms: 0, still: 0, since: AGAIN_MS, due: true, lost: false, told: false, again: false, out: false, quiet: false, steer: null, clear: null };
+    run.move.fill(-1);
+    run.steer = (n) => run.move[n]; run.clear = () => clear(run.J);
+    car.cruise = speed; car.steer = run.steer;
+    runs.push(run);
+    return true;
+  }
   return {
-    call, aim, leave,
+    call, aim, leave, detach, attach,
     cancel(car) { const run = find(car); if (!run) return; leave(car); run.quiet = true; letGo(run); },
     state(car) { const run = find(car); return !run ? "off" : run.state === "there" && Math.hypot(car.x - run.x, car.y - run.y) > FAR ? "near" : run.state; },
     stop(car) { return find(car)?.stop ?? null; },

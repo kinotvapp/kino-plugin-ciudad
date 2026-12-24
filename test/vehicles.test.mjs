@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { VEHICLES, LIGHTS, SHEET, PIGEON, BALL, MOODS, EFFECTS, BUSES, AMBULANCE } from "../game/vehicles.mjs";
+import { VEHICLES, LIGHTS, SHEET, PIGEON, BALL, MOODS, EFFECTS, BUSES, AMBULANCE, PATROL } from "../game/vehicles.mjs";
 
 test("nine vehicles, unique ids, articulated bus not cut", () => {
   assert.equal(VEHICLES.length, 9);
@@ -256,6 +256,9 @@ const PIECES = [
   { name: "ambulance", of: AMBULANCE, ...px(AMBULANCE) },
   { name: "ambulance lit", of: AMBULANCE, ...px(AMBULANCE.lit) },
   ...STATES.filter((s) => AMBULANCE[s]).map((s) => ({ name: `ambulance ${s}`, state: s, of: AMBULANCE, ...AMBULANCE[s], ...px(AMBULANCE[s]) })),
+  { name: "patrol", of: PATROL, width: PATROL.width, ...px(PATROL) },
+  { name: "patrol lit", of: PATROL, width: PATROL.width, ...px(PATROL.lit) },
+  { name: "patrol dented", state: "dented", of: PATROL, ...PATROL.dented, ...px(PATROL.dented) },
   ...Object.entries({ ...EFFECTS, ...BUSES }).map(([name, r]) => ({ name, ...r, ...px(r) })),
 ];
 const CARS = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black", "police"];
@@ -476,4 +479,24 @@ test("the shine: half the sheet's size, on the vehicles' drawings and nowhere el
     assert.ok(most > 15, `nothing shines at ${d.u0}, ${d.v0}`);
   }
   for (const other of [BALL, ...PIGEON, ...Object.values(EFFECTS), ...LIGHTS.bar]) assert.equal(gloss((other.u0 + other.u1) / 2, (other.v0 + other.v1) / 2), 0);
+});
+
+test("the patrol car: the silver sedan's size, apart from the traffic, white and green, two light drawings that differ only in the bar", () => {
+  const sedan = VEHICLES.find((v) => v.id === "sedan-silver");
+  assert.deepEqual([PATROL.id, PATROL.kind, PATROL.length, PATROL.width, PATROL.beacon], ["patrol", "car", sedan.length, sedan.width, true]);
+  assert.ok(!VEHICLES.some((v) => v.id === "patrol"), "traffic would spawn it");
+  assert.deepEqual(STATES.filter((s) => PATROL[s]), ["dented"]);
+  const img = decode("sheet.png"), a = px(PATROL), b = px(PATROL.lit), w = a.x1 - a.x0, h = a.y1 - a.y0;
+  assert.deepEqual([b.x1 - b.x0, b.y1 - b.y0], [w, h]);
+  let changed = 0, white = 0, green = 0, solid = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    assert.equal(img.at(a.x0 + x, a.y0 + y), img.at(b.x0 + x, b.y0 + y), "another outline");
+    if (img.at(a.x0 + x, a.y0 + y) < 128) continue;
+    solid++;
+    const [r, g, bl] = img.rgb(a.x0 + x, a.y0 + y);
+    if (r > 180 && g > 180 && bl > 180) white++;
+    if (g > 70 && g > r * 1.6 && g > bl * 1.2) green++;
+    if (String([r, g, bl]) !== String([...img.rgb(b.x0 + x, b.y0 + y)])) changed++;
+  }
+  assert.ok(white > solid * 0.15 && green > solid * 0.1 && changed > 20 && changed < solid * 0.1, `${white} white, ${green} green, ${changed} of ${solid}`);
 });

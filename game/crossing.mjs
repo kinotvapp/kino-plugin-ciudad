@@ -102,7 +102,8 @@ export function createCrossing({ lanes, signals, cols, rows, isCross, tile = 32 
 
   // Can the car get to the strip meanwhile?
   function coming(car, strip, clock) {
-    const v = car.speed, half = car.vehicle.length / 2, { turns, lightMs, acrossS } = strips[strip];
+    const v = car.speed, half = car.vehicle.length / 2, { turns, lightMs, acrossS, box } = strips[strip];
+    if (car.loose) return v > 5 && Math.hypot(box.x + box.w / 2 - car.x, box.y + box.h / 2 - car.y) < 8 * tile; // off its lane (a patrol car): it may go anywhere
     const near = v < 5 ? 0 : v * lightMs / 1000 + half + tile;
     let look = Math.min(v * acrossS + ACCEL * acrossS * acrossS / 2, Math.max(v, car.cruise) * acrossS) + half + tile;
     let x = car.tx, y = car.ty, d = 0;
