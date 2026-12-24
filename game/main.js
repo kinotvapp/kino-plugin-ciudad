@@ -534,7 +534,7 @@ const play = (() => {
     const football = createFootball({ placer, courts: ofType("court"), balls: ofType("ball"), goals: ofType("goal"), backs: ofType("goal-back"), grid, gone: lost,
       words: { big: t({ es: "¡GOOOL!", en: "GOOOAL!" }), said: t({ es: ["¡GOOOL!", "¡Goooolazo!", "¡Golazo!", "¡Gol, gol, gol!"], en: ["GOOOAL!", "What a goal!", "Goal, goal, goal!"] }) } });
     let police = null; // made below, once there is everything it asks
-    const report = { what: "", p: null }, offence = (what, p) => { report.what = what; report.p = p; police?.report(report); };
+    const report = { what: "", p: null }, offence = (what, p) => { if (city?.hushed) return; report.what = what; report.p = p; police?.report(report); };
     // What Kino does to them is remembered, and the police may hear of it.
     const OFFENCE = { hit: "blow", run_over: "run_over", car: "vehicle", stole_car: "vehicle" };
     const nursing = (id) => !!city?.ambulance.crewOnDuty(id), inWard = (id) => { const c = people.change(id); return c?.what === "ward" && clock.ms < c.at; };
@@ -1178,6 +1178,7 @@ const play = (() => {
     if (cop) { wasAt.hx = driving.hx; wasAt.hy = driving.hy; ran = ranInto(car, wasAt, -c.nx, -c.ny); }
     if (blow >= CRASH) city.company.event("crash", x, y);
     if (car) {
+      city.hushed = driving.sliding && city.clock - bumpedAt < 1000; // rammed into it: not his offence
       if (!car.line && !car.empty) car.speed = 0;
       const before = carhits.look(car);
       carhits.crash(car, blow, x, y);
@@ -1186,6 +1187,7 @@ const play = (() => {
       else city.shove.hit(car, c, massOf(driving)); // after carhits.mjs, which may have told it to stop for its driver
       // he has dented it; or a hard blow on the police, or on anybody while they are after him, dent or no dent
       if (!ran && (carhits.look(car) !== before || (blow >= CRASH && (cop || police.state === "chase")))) city.offence("vehicle", { id: -1, x, y });
+      city.hushed = false;
       if (theirs && ran) return bumped(Math.max(blow, RAM[police.heat]), { x, y, nx: -c.nx, ny: -c.ny });
       if (theirs && city.clock - bumpedAt < BUMP_MS) return;
       if (theirs) bumpedAt = city.clock;

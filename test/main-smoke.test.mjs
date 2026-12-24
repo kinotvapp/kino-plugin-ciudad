@@ -2459,7 +2459,9 @@ test("a punch on somebody else's car, no police about: as before", async () => {
   put(car.x - car.hy * (car.vehicle.width / 2 + 10), car.y + car.hx * (car.vehicle.width / 2 + 10));
   for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 60) p.x += 200; }
   hold(car.hy, -car.hx); step(2); hold(0, 0); step(2);
-  city.fight.punch(); step(40);
+  city.fight.punch();
+  assert.ok(until(() => carhits.star, 40), "the punch never landed");
+  step(40);
   const id = carhits.driver(car);
   assert.ok(told.every(([, who]) => who === id) && told.length > 0 === id >= 0, `told of more than its driver: ${JSON.stringify(told)}`);
   store.clear();

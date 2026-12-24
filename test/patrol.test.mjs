@@ -66,7 +66,7 @@ function city(k, { stars = 2, how = "stops", dt = STEP } = {}) {
   const busway = createBusway({ lines: transit.lines, width: 28 });
   let patrol = null;
   const police = createPolice({ officers: () => OFFICERS.map((id, i) => ({ id, x: at.x + 2000, y: at.y + 40 * i, partner: OFFICERS[i ^ 1] })), citizens, see, seed, money, station: at, patrolSees: (q) => patrol.sees(q), summon: () => !!g.walkers });
-  patrol = createPatrol({ cars: traffic.cars, vehicle: PATROL, emergency, traffic, police, citizens, see, grids: [grid], others: [transit.buses], siren: { set: (id) => g.sirens.add(id), stop: (id) => g.sirens.delete(id) }, cutoff: createCutoff({ lanes, tile: T }), bump: (blow, c) => { g.bumps++; ram(blow, c); }, tile: T });
+  patrol = createPatrol({ cars: traffic.cars, vehicle: PATROL, emergency, traffic, police, citizens, see, grids: [grid], others: [transit.buses], wet: (x, y) => !!g.wet?.(x, y), siren: { set: (id) => g.sirens.add(id), stop: (id) => g.sirens.delete(id) }, cutoff: createCutoff({ lanes, tile: T }), bump: (blow, c) => { g.bumps++; ram(blow, c); }, tile: T });
   const env = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false, spotted: false, patrolled: false, expected: false }, clock, view, area, cars: traffic.cars };
   const chased = { kino: { x: 0, y: 0, alive: true, hidden: false, car: null, pace: 0 }, view }, pace = createPace();
   Object.assign(g, { traffic, emergency, police, patrol, driving, citizens, env, units: patrol.units, forget: (car) => was.delete(car) });
@@ -553,4 +553,26 @@ test("20 s on its way back with no lane: off the street out of view, dissolving 
   g.traffic.detach(beat); beat.reserved = true; beat.cruise = 196; u.car = beat; u.cruise = cruise; u.body.enter(beat.vehicle, beat.x, beat.y, beat.angle, beat.uid);
   for (let ms = 0; beat.placed && ms < 30000; ms += STEP) g.patrol.update(STEP, around(beat));
   assert.deepEqual([beat.placed, beat.reserved, beat.cruise, u.car === own, u.mode], [false, false, cruise, true, "off"]);
+});
+
+test("a unit that goes leaves emergency.mjs no run for its car", () => {
+  const g = city(1, { stars: 3 });
+  g.alarm();
+  until(g, 30000, () => g.units.some((u) => u.mode === "coming" && u.car.placed));
+  const u = g.units.find((x) => x.mode === "coming"), { car } = u;
+  assert.notEqual(g.emergency.state(car), "off");
+  g.traffic.remove(car);
+  g.patrol.update(STEP, { ...around(car), view: g.view });
+  assert.deepEqual([u.mode, g.emergency.state(car)], ["off", "off"]);
+});
+
+test("the water is a wall to a pushed patrol car", () => {
+  const g = upTo(), u = g.units.find((x) => x.mode === "loose"), { body, car } = u, edge = body.y + car.vehicle.length / 2 + 6;
+  g.wet = (x, y) => y > edge;
+  body.shove(0, 300, 0);
+  for (let i = 0; i < 30; i++) {
+    g.patrol.update(STEP, { ...around(car), kino: { x: car.x, y: car.y, alive: true, hidden: false, car: null, pace: 0 } });
+    const deepest = body.y + Math.abs(body.hy) * car.vehicle.length / 2 + Math.abs(body.hx) * car.vehicle.width / 2;
+    assert.ok(deepest <= edge + 1, `${deepest - edge} into the water at frame ${i}`);
+  }
 });

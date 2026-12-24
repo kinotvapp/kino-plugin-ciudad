@@ -6,7 +6,7 @@ import { ROLES } from "./cutoff.mjs";
 import { createDriving } from "./driving.mjs";
 import { threat } from "./hit.mjs";
 import { impulse, ranInto } from "./impact.mjs";
-import { carry, createLaneBack } from "./lane-back.mjs";
+import { carry, createLaneBack, soaked } from "./lane-back.mjs";
 import { fades } from "./standing.mjs";
 
 export const PATROLS = [0, 0, 1, 2, 3, 5]; // cars, by heat
@@ -77,7 +77,7 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     car.reserved = false; car.cruise = u.cruise; car.steer = null; car.siren = false;
     u.car = u.own;
   }
-  function gone(u) { quiet(u); u.body.leave(); u.car.fade = 0; release(u); u.mode = "off"; u.out = u.braked = u.stop = u.cut = u.taken = false; u.hang = u.past = u.pastMs = u.cutMs = u.halting = 0; u.nearest = Infinity; }
+  function gone(u) { quiet(u); u.body.leave(); emergency.drop(u.car); u.car.fade = 0; release(u); u.mode = "off"; u.out = u.braked = u.stop = u.cut = u.taken = false; u.hang = u.past = u.pastMs = u.cutMs = u.halting = 0; u.nearest = Infinity; }
   // One this has stopped drives on.
   function unbrake(u) { if (u.braked && u.car.placed) traffic.resume(u.car, true); u.braked = false; u.halting = 0; u.nearest = Infinity; }
   // It is over for this one: its own drives off, the traffic's goes back to its rounds.
@@ -126,13 +126,14 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     const { body } = u, dx = x - body.x, dy = y - body.y, d = Math.hypot(dx, dy) || 1;
     body.stopping = (short > 0 && d <= short + body.speed * body.speed / (2 * BRAKE)) || inPath(body, kino.car ? null : kino, short === 0); // short 0: it rams
     u.car.placed = false; // or it would run into itself
-    const x0 = body.x, y0 = body.y, v0 = Math.abs(body.speed);
+    const x0 = body.x, y0 = body.y, angle0 = body.angle, v0 = Math.abs(body.speed);
     mine.speed = body.speed;
     body.update(dt, dx / d, dy / d, body.stopping && Math.abs(body.speed) < 5 ? 0 : push);
     u.car.placed = true;
     // out of what it is in little by little: a long body is pushed far at once, and would be seen to jump
     const moved = Math.hypot(body.x - x0, body.y - y0), most = (body.sliding ? SLID : Math.max(v0, Math.abs(body.speed))) * dt / 1000 + SHOVE;
     if (moved > most) { body.x = x0 + (body.x - x0) * most / moved; body.y = y0 + (body.y - y0) * most / moved; }
+    if (body.sliding && soaked(body, wet)) body.enter(u.car.vehicle, x0, y0, angle0, u.car.uid); // the water is a wall to it, as to those of shove.mjs
     citizens.beware(body, dt);
     carry(u.car, body);
     u.stuck = !body.stopping && Math.abs(body.speed) < 8 ? u.stuck + dt : 0;

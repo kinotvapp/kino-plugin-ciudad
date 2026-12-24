@@ -8,7 +8,7 @@ import { carOverlaps } from "../game/hit.mjs";
 import { DIR, buildLanes } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
-import { VEHICLES } from "../game/vehicles.mjs";
+import { PATROL, VEHICLES } from "../game/vehicles.mjs";
 import { dirIndex } from "../game/walker.mjs";
 
 const N = 40, T = 32, DT = 1000 / 60, wide = (x) => x === 4 || x === 5 || x === 34 || x === 35, road = (c, r) => wide(c) || wide(r);
@@ -228,6 +228,17 @@ test("four cars stopped at most: a fifth only takes dents, and never breaks down
   for (let k = 0; k < 14; k++) { for (const p of w.people()) { w.citizens.hold(p, "police"); p.x = p.y = 900; } w.beside(4); w.blow(); }
   assert.deepEqual([cars[4].halted, w.hits.look(cars[4]).smoke], [false, 2], "it did not break down");
   assert.equal(w.people().length, 4);
+});
+
+test("police cars that stand do not count among the four", () => {
+  for (const id of ["police", "patrol"]) {
+    const w = world({ cars: 5 });
+    const cars = [12, 14, 16, 18, 20].map((r, i) => w.car(i, 4, r, 2));
+    for (const c of cars.slice(0, 4)) { c.vehicle = VEHICLES.find((v) => v.id === id) ?? PATROL; w.traffic.halt(c); }
+    w.beside(4); w.blow();
+    w.run(100);
+    assert.ok(cars[4].halted || cars[4].halting, id);
+  }
 });
 
 test("two drivers: the second waits by their car on guard until he is done with the first", () => {
