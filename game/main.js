@@ -130,7 +130,7 @@ const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
   metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
-const CAR_H = { car: 13, moto: 12, heavy: 24 }, BUS_H = 26; // for their shadows
+const CAR_H = { car: 13, moto: 12, heavy: 24 }, BUS_H = 26, BUS_WIDE = 1.1; // for their shadows
 const FALLEN = Math.atan2(157, 86); // how far the drawing of the bike on its side is turned from facing up
 // How fast some are played, so higher or lower.
 const WEIGHT = { car: 1, moto: 1.3, heavy: 0.75 }; // of a crash
@@ -1221,7 +1221,7 @@ const play = (() => {
     const { front, rear, bellows } = BUSES, half = b.vehicle.length / 2;
     part(b, (rear.length - front.length) / 2, bellows); part(b, half - front.length / 2, front); part(b, rear.length / 2 - half, rear);
   }
-  function part(b, along, u) { gl.cast(b.x + b.hx * along, b.y + b.hy * along, u.width * 0.94, u.length, b.angle, BUS_H); gl.quad(b.x + b.hx * along, b.y + b.hy * along, 2, u.width, u.length, u.u0, u.v0, u.u1, u.v1, b.angle, 1, true); }
+  function part(b, along, u) { gl.cast(b.x + b.hx * along, b.y + b.hy * along, u.width * BUS_WIDE * 0.94, u.length, b.angle, BUS_H); gl.quad(b.x + b.hx * along, b.y + b.hy * along, 2, u.width * BUS_WIDE, u.length, u.u0, u.v0, u.u1, u.v1, b.angle, 1, true); }
   // Birds face right in the sheet: mirrored by swapping u.
   function drawBird(b, size) {
     const u = PIGEON[b.cell];
