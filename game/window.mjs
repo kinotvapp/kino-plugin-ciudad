@@ -21,3 +21,10 @@ export function createCovered(floorsAt, tile) {
     return street;
   };
 }
+
+/** walled(p): is that person within a building, where a front would not hide them? feet: how far under them their shoes are drawn. Both
+ *  must be in it: who comes out shows in the doorway, and who stands behind a building, or fights there, has only the shoes on its lot. */
+export const createWalled = (floorsAt, tile, feet) => (p) => {
+  const c = Math.floor(p.x / tile);
+  return floorsAt(c, Math.floor(p.y / tile)) > 0 && floorsAt(c, Math.floor((p.y + feet) / tile)) > 0;
+};
