@@ -52,7 +52,14 @@ function hash(c, r, seed) {
  *  narrow: with the picture turned (camera.mjs TURNED) its sine, the part of a wall's width that an east or west side shows: it
  *  takes that much of its plain wall's picture, at its own scale, and no windows or doors. 1: not turned, everything as is.
  *  groundShade(x, y): how bright the ground is there; it also takes the decals on it that are of the ground's own texture (u over 1). */
-export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [], groundShade = () => ROOF, wallAt = null, inset = null, narrow = 1 }) {
+export function buildChunks(input) {
+  const steps = chunkSteps(input);
+  let s;
+  do s = steps.next(); while (!s.done);
+  return s.value;
+}
+/** buildChunks as a generator, which yields after each chunk, so that a slow device can let a frame through. */
+export function* chunkSteps({ cols, rows, tile, floorH, chunk, groundAt, buildingAt, parapetH = 3, parapetW = 2, seed = 7, props = null, boxes = [], gables = [], decals = [], groundShade = () => ROOF, wallAt = null, inset = null, narrow = 1 }) {
   const PIER = 0.1; // the walls' pictures are plain this far in from their left edge: brick's window frames begin past it
   const slice = (uv) => ({ u0: uv.u0, v0: uv.v0, u1: uv.u0 + (uv.u1 - uv.u0) * Math.min(narrow, PIER), v1: uv.v1 });
   // Whole-map pass first, so parapets, tints and details agree across chunk borders.
@@ -63,6 +70,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
   const bright = new Float32Array((cols + 1) * (rows + 1)); // the ground's brightness at each corner of the grid
   for (let r = 0, i = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) bright[i++] = groundShade(c * tile, r * tile);
   const shadeAt = (x, y) => { const c = x / tile, r = y / tile; return Number.isInteger(c) && Number.isInteger(r) && c >= 0 && r >= 0 && c <= cols && r <= rows ? bright[r * (cols + 1) + c] : groundShade(x, y); };
+  yield;
   const tint = buildingTints(cols, rows, fl, seed);
   const W = parapetW, H = parapetH;
 
@@ -77,8 +85,7 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
   const boxesBy = bucket(boxes), gablesBy = bucket(gables), decalsBy = bucket(decals.filter((d) => d.phase === undefined && !d.live && !d.soft));
 
   const chunks = [];
-  for (let r0 = 0; r0 < rows; r0 += chunk) {
-    for (let c0 = 0; c0 < cols; c0 += chunk) {
+  const bake = (r0, c0) => { // (a plain function: V8 runs a generator's own loops several times slower)
       const c1 = Math.min(c0 + chunk, cols), r1 = Math.min(r0 + chunk, rows);
       const v = [], idx = [], upper = [];
       let maxZ = 0;
@@ -360,9 +367,15 @@ export function buildChunks({ cols, rows, tile, floorH, chunk, groundAt, buildin
         vertices: new Float32Array(v), indices: topFirst(idx, v), tris: idx.length / 3,
         upper: new Uint16Array(upper), // the walls over the ground floor, whose windows light up
       });
+  };
+  for (let r0 = 0; r0 < rows; r0 += chunk) {
+    for (let c0 = 0; c0 < cols; c0 += chunk) {
+      bake(r0, c0);
+      yield;
     }
   }
   const softBy = new Map();
+  yield;
   for (const d of decals) if (d.soft) { const k = at((d.y0 + d.y1) / 2, rows) * perRow + at((d.x0 + d.x1) / 2, cols); (softBy.get(k) ?? softBy.set(k, []).get(k)).push(d); }
   for (const k of [...softBy.keys()].sort((a, b) => a - b)) {
     const all = softBy.get(k), worn = all.filter((d) => d.wear), list = worn.concat(all.filter((d) => !d.wear));

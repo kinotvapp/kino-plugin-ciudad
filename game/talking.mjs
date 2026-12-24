@@ -153,11 +153,15 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     const inside = (b) => q.x >= b.x && q.x < b.x + b.w && q.y >= b.y && q.y < b.y + b.h;
     const n = buttons.findIndex(inside);
     if (n >= 0 || inside(box)) q.claimed = true; // the box takes its finger; elsewhere the stick may have it
+    answer(n);
+  });
+  // The n-th option, or (-1) on: the line in full, then what comes after it.
+  function answer(n) {
     if (turn.state === "thinking") return;
     if (!full()) { chars = text.length; typed = 0; dirty = true; onHush(id); }
     else if (n >= 0 && typed >= ARM_MS) { const picked = options[n].text; buttons.length = 0; onHush(id); onSay(picked, "kino"); talk.choose(n); take(); }
     else if (turn.state === "over") more();
-  });
+  }
 
   // A panel as the card's (card.mjs).
   function panel(ctx, b, fill) {
@@ -197,6 +201,8 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
     can,
     call,
     stop,
+    /** A key: n as answer()'s. */
+    key(n) { if (talk && !(n >= 0 && full() && !buttons[n])) answer(n); },
     async load() {
       await (make ?? import("./talk.mjs").then((m) => { make = m.createTalk; }, (e) => console.warn("talk", e)));
     },

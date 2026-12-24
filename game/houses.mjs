@@ -3,6 +3,7 @@ import { civicScene } from "./civic.mjs";
 import { colonialScene } from "./colonial.mjs";
 import { paintLine } from "./ground.mjs";
 import { pathScene, waterScene } from "./banks.mjs";
+import { drain } from "./loading.mjs";
 const RISE = 14, ZINC_RISE = 5, COLUMN = 3, COLUMN_H = 12, WALL_H = 14, BOOTH_H = 24, DOOR_W = 12, DOOR_H = 24, GARAGE_W = 30, GARAGE_H = 27;
 const STEP_W = 14, STEP_H = 1.5, COLONIAL_W = 11, COLONIAL_H = 19; // the step before a door on bare ground; colonial.mjs's door
 const SLAB_Z = 0.42, COVER_Z = 0.3, PATIO_Z = 0.5, COURT_Z = 0.5, LINE_Z = 0.75, LINE = 2;
@@ -133,7 +134,9 @@ export function backDoors(objects, atlas) {
 
 /** wooden(o): whether that house's front door is drawn on its wall (facades.mjs), so that no door is put before it. live(o): for
  *  what comes and goes (stalls.mjs), the object that its drawing, its shadow and its solid carry as `live`. */
-export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () => false, facade, live = () => undefined }) {
+export const houseScene = (...args) => drain(houseSteps(...args));
+// houseScene in steps, for the loading (loading.mjs).
+export function* houseSteps(objects, atlas, PROPS, { tile, floorH, wooden = () => false, facade, live = () => undefined }) {
   const cells = new Map(), boxes = [], decals = [], gables = [], solids = [], circles = [], jetties = [], veils = [], casts = [], lakes = [], streams = [], paths = [];
   const { disc = {}, covers = {}, props = {} } = atlas;
   const box = (x0, y0, x1, y1, z1, uv, top = uv) => boxes.push({ x0, y0, x1, y1, z0: 0, z1, top, side: uv });
@@ -185,9 +188,9 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () =>
     return wall > top ? (foot - wall - 1) / (foot - top) : 1;
   };
   const civic = civicScene(objects, atlas, { tile, floorH, facade }); // the public buildings' layer
-  for (const o of [...objects, ...civic.flags]) {
+  const place = (o) => { // (a plain function: V8 runs a generator's own loops several times slower)
     const { type, x, y, w, h, properties: p, polyline } = o;
-    if (colonialScene(o, atlas, { tile, floorH, facade }, { cells, boxes, decals, gables, solids })) continue;
+    if (colonialScene(o, atlas, { tile, floorH, facade }, { cells, boxes, decals, gables, solids })) return;
     if (type === "house" && p.style === "tower") {
       tower(x, y, w, h, p);
     } else if (type === "house") {
@@ -300,7 +303,13 @@ export function houseScene(objects, atlas, PROPS, { tile, floorH, wooden = () =>
       if (p.z === undefined && d.solid) solids.push({ x: x + d.solid.dx, y: y + d.solid.dy, w: d.solid.w, h: d.solid.h, ...(alive && { live: alive }) });
     }
   }
+  for (const o of [...objects, ...civic.flags]) {
+    place(o);
+    yield;
+  }
+  yield;
   for (const d of paths.length ? pathScene(paths, atlas.surfaceAt) : []) decals.push(d);
+  yield;
   if (lakes.length || streams.length) for (const d of waterScene(lakes, streams)) decals.push(d);
   civic.cells.forEach((over, key) => cells.set(key, over));
   boxes.push(...civic.boxes);

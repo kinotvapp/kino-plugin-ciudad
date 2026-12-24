@@ -299,7 +299,8 @@ const WHEN = {
   saw_accident: (c) => { const e = c.recent("saw_run_over", 3); return e && { weight: 45, fresh: c.memory.age(e) < DAY, facts: [] }; },
   accident: (c) => { const e = c.recent("run_over", 3, (by, e) => !e.wheel); return e && { weight: 65, fresh: c.memory.age(e) < DAY, facts: [] }; },
   cheer: (c) => {
-    const h = !c.low && (c.ctx.cheer ?? cheer)(c.who, c.ms), done = h && hobbies.get(h.key)?.done;
+    const h = !c.low && (c.ctx.cheer ?? cheer)(c.who, c.ms);
+    const done = h && (h.key === "mass" && c.ctx.routines?.culto?.(c.who) ? both("Viene del culto", "Just back from the service") : hobbies.get(h.key)?.done);
     return done && { weight: 50, fresh: true, facts: [done], s: { done: myOwn(done) } };
   },
   broke: (c) => c.broke && { weight: 60, fresh: true, facts: [both("Le robaron hoy: no tiene un peso", "Was robbed today: has not a peso")] },
@@ -322,7 +323,7 @@ const WHEN = {
   animal: (c) => { const { animal } = c.who.favourites; return { weight: c.pet ? 6 : 12, facts: [both(`Su animal favorito: ${animal.es}`, `Favourite animal: ${animal.en}`)], s: { animals: animal }, sex: { animals: animal.es.startsWith("las") ? "f" : "m" } }; },
   colour: (c) => ({ weight: 9, facts: [both(`Su color favorito: ${c.who.favourites.colour.es}`, `Favourite colour: ${c.who.favourites.colour.en}`)], s: { colour: c.who.favourites.colour } }),
   hobby: (c) => {
-    const { weekend, weekdays: [a, b] } = likesOf(c.who), said = sayLikes(c.who), [note = "", noteEn = ""] = HOBBY_NOTES[a] ?? [], sunday = said.es.endsWith("domingos");
+    const { weekend, weekdays: [a, b] } = likesOf(c.who), said = sayLikes(c.who, c.ctx.routines?.culto?.(c.who)), [note = "", noteEn = ""] = HOBBY_NOTES[a] ?? [], sunday = said.es.endsWith("domingos");
     return { weight: 18, facts: [said], s: { a: hobbies.get(a), b: hobbies.get(b), w: hobbies.get(weekend), note: both(note, noteEn), weekend: sunday ? both("domingos", "Sundays") : both("sábados", "Saturdays") } };
   },
   hunger: (c) => { const { money } = c.ctx, said = sayHunger(c.who, c.ms, money && { missed: (m) => money.missed(c.who, m) }); return said && { weight: 55, fresh: true, facts: [said], s: { food: myOwn(c.who.favourites.food) } }; },

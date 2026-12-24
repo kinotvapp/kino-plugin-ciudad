@@ -10,6 +10,7 @@
 // neighbour of the block (`fills`), and once it is they go off to where they should be.
 import { DOORWAY, HABIT, KIND, hash, sectorOf } from "./citizens.mjs";
 import { habitOf } from "./habits.mjs";
+import { drain } from "./loading.mjs";
 const { WALK, CROSS } = KIND;
 
 const DAY = 1440000, UNIT_MS = 12.5; // of the timetable, for each unit of a way
@@ -478,6 +479,18 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     begin(r);
   }
 
+  function* filling(area, view) {
+    eager = true;
+    stages = states = Infinity;
+    gather(area);
+    for (const r of records) {
+      if (!r.p && !r.on) { r.look = 0; renew(r); search(r); }
+      yield;
+    }
+    comeAll(area, view);
+    eager = false;
+  }
+
   // Two who are together live one time: whoever is in the streets has the other come, too, where they are.
   function bring(r, area, view) {
     const id = r.s.with;
@@ -582,14 +595,9 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
       if (!table.ready(Math.floor(ms / DAY))) table.step(ms, n, x, y);
     },
     /** Everybody who is about in the area, at once and in view too: the camera has not been there. */
-    fill(area, view) {
-      eager = true;
-      stages = states = Infinity;
-      gather(area);
-      for (const r of records) if (!r.p && !r.on) { r.look = 0; renew(r); search(r); }
-      comeAll(area, view);
-      eager = false;
-    },
+    fill(area, view) { drain(filling(area, view)); },
+    /** fill in steps, for the loading (loading.mjs): nothing else may ask anything of this until it is done. */
+    filling,
     /** May this neighbour of a block walk about? Only while nobody knows where they should be, and not all of them. */
     fills(id) {
       if (table.ready(Math.floor(now / DAY)) || !all.has(id) || lives.has(id) || hash(1, id, 61) % 100 >= SHARE * 100 || passing() >= PASSING) return false;
@@ -602,6 +610,8 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     },
     /** Works out the days of those nearest to (x, y) while nothing moves on the screen: before the streets are first filled, on the title. */
     warm(ms, x, y, n = UNSEEN) { now = ms; table.step(ms, n, x, y); },
+    /** warm in steps, for the loading. */
+    warming(ms, x, y, n) { now = ms; return table.stepping(ms, n, x, y); },
     /** Something happened to them that changes their day (`changes` of routines.mjs says what): asked again as soon as it is worked out. */
     changed(id, at = now) {
       table.again(id);

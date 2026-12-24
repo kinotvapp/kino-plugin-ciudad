@@ -140,6 +140,11 @@ function faceOff(dx, dy, skip) {
 }
 const barOver = (p) => toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 }).y;
 
+test("inside Kino the UI is laid out as ever: nothing of the browser's", () => {
+  // globalThis has no window here: had main.js taken this for a browser it would not have booted
+  assert.deepEqual([__g.view.scale, __g.view.viewW, __g.view.viewH, els.ui.width, els.ui.height], [2, 915, 412, 1830, 824]);
+});
+
 test("a fight: the blow lands, he stands still while he throws it, and the bar stays off his face", () => {
   const p = faceOff(-11, 0); // still beside them after those 5 frames: no closing step
   const before = me.x;
@@ -710,8 +715,11 @@ test("a robbery: the bills beside who lies unconscious are taken by themselves, 
   const p = faceOff(-60, 0), { money } = city.people, { sfx } = __g, { play } = sfx, heard = [];
   memory.note(p.id, "lost_to_kino", null); // as fight.mjs tells it: his blows
   p.pose = 4; p.energy = 0; p.out = 30000; // POSE.DOWN, out cold
+  for (let i = 0; i < city.citizens.count; i++) { const q = city.citizens.at(i); if (q !== p && q.out > 0) q.out = 1; } // whoever else lies there, knocked down by the streets, gets up: his bills alone are asked about
   const had = money.wallet.balance, carried = money.has(city.people.who(p.id));
   assert.ok(carried > 0);
+  step(40); // who falls in the street, or where it is crossed, slides to the pavement: maybe to his feet
+  put(p.x - 60, p.y);
   step(100); // out of his reach: the bills stay
   assert.equal(money.wallet.balance, had);
   assert.equal(city.purse.count, 1, "no bills");
@@ -790,6 +798,8 @@ async function talkTo(skip = [], fits = () => true) {
   for (let round = 0; round < 60; round++, step(60)) for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i);
     if (skip.includes(p.id) || citizens.held(p) || citizens.inStreet(p) || p.pose || p.scared > 0 || p.sink || !fits(p)) continue;
+    const s = city.presence.lives.get(p.id)?.s, own = city.presence.time(p.id);
+    if (s && own !== null && s.to - own < 10000) continue; // about to get where they go, or in by a door: gone in the middle of the talk
     put(p.x - 24, p.y);
     step(1);
     if (!__g.talking.can(p.id)) continue;
@@ -1867,6 +1877,9 @@ test("a punch throws his drawing forward and lights a spark, gone after 160 ms",
 test("a blow: they shout over their head, help or a dare by their nerve, it goes, and #ui is cleared", () => {
   here(); home(); step(150);
   const p = faceOff(-20, 0), group = PHRASES[limitOf(p.id, 1) === 100 ? "help" : "dare"].map((w) => w.en);
+  // nobody else about: with another on him already, one of an old fight say, whoever is hit only calls for help
+  for (let i = 0; i < citizens.count; i++) if (citizens.at(i) !== p) citizens.at(i).x += 3000;
+  city.fight.reset(); citizens.hold(p);
   written.length = 0;
   punched(p);
   step();
@@ -2148,15 +2161,14 @@ test("in a barrio a neighbour who passes near him says good morning; among the o
   store.clear();
   ({ city, health, stick, clock, memory, card } = await open());
   const court = placed.find((o) => o.type === "court" && inBarrio("Restrepo", o));
-  const [p, q] = twoNeighbours({ c: Math.floor(court.x / 32), r: Math.floor(court.y / 32) }), heard = listen(), words = [...GOSSIP.morning, ...GOSSIP.morning_m, ...GOSSIP.morning_f, ...GOSSIP.afternoon, ...GOSSIP.night].map((w) => w.en);
+  const heard = listen(), words = [...GOSSIP.morning, ...GOSSIP.morning_m, ...GOSSIP.morning_f, ...GOSSIP.afternoon, ...GOSSIP.night].map((w) => w.en);
+  const [p, q] = twoNeighbours({ c: Math.floor(court.x / 32), r: Math.floor(court.y / 32) });
   citizens.keep(p, p.x, p.y, 0.5, 2, HABIT.POST); citizens.keep(q, p.x, p.y, 3, 2, HABIT.BEAT);
-  let hello = null;
-  assert.ok(until(() => (hello = heard.find((h) => words.includes(h.text))), 9000), "no greeting");
-  assert.equal(hello.as, "murmur");
-  assert.ok(city.company.said.some((s) => s.on && s.as === "greet" && s.text === hello.text));
-  written.length = 0;
-  step();
-  assert.ok(written.includes(hello.text), "not painted");
+  // Theirs or a passer-by's, there is one every 40 s in all: the first that is painted.
+  let hello;
+  assert.ok(until(() => { hello ??= city.company.said.find((s) => s.on && s.as === "greet" && written.includes(s.text))?.text; written.length = 0; return hello; }, 9000), "no greeting");
+  assert.ok(words.includes(hello), hello);
+  assert.ok(heard.some((h) => h.text === hello && h.as === "murmur"), "not heard");
   const [a, b] = twoNeighbours();
   assert.ok(inBarrio("Centro", a));
   citizens.keep(a, a.x, a.y, 0.5, 2, HABIT.POST); citizens.keep(b, a.x, a.y, 3, 2, HABIT.BEAT);
