@@ -710,6 +710,7 @@ test("a robbery: the bills beside who lies unconscious are taken by themselves, 
   const p = faceOff(-60, 0), { money } = city.people, { sfx } = __g, { play } = sfx, heard = [];
   memory.note(p.id, "lost_to_kino", null); // as fight.mjs tells it: his blows
   p.pose = 4; p.energy = 0; p.out = 30000; // POSE.DOWN, out cold
+  for (let i = 0; i < city.citizens.count; i++) { const q = city.citizens.at(i); if (q !== p && q.out > 0) q.out = 1; } // whoever else lies there, knocked down by the streets, gets up: his bills alone are asked about
   const had = money.wallet.balance, carried = money.has(city.people.who(p.id));
   assert.ok(carried > 0);
   step(100); // out of his reach: the bills stay
