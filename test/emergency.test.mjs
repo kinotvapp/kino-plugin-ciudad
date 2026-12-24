@@ -208,6 +208,14 @@ test("five aimed anew in the same frame: one way worked out in each", () => {
   assert.deepEqual([most, ever.size], [1, 5]);
 });
 
+test("five called in the same frame: one way worked out in each", () => {
+  const at = some(40, 1)[9], g = street(at, 10, { extra: [police, police, police, police, police], people: false }), { emergency, cars } = g;
+  const called = () => cars.filter((car) => car.placed).length, all = () => cars.filter((car) => !car.placed && emergency.call(car, at.x, at.y, g.view)).length;
+  assert.equal(all(), 1);
+  for (let i = 0; i < 300 && called() < 5; i++) { g.step(); assert.ok(all() <= 1); }
+  assert.equal(called(), 5);
+});
+
 test("speed by the call; a point that moves is followed, and the way looked for only when another lane is the nearest", () => {
   const at = some(40, 1)[9], g = street(at, 10, { extra: [police], people: false }), [car] = g.cars, { emergency } = g;
   let looked = 0;
