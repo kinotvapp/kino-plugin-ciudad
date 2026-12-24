@@ -441,3 +441,16 @@ test("Kino stays where he is as he raises his guard and punches", () => {
     }
   }
 });
+
+test("the shine: half the sheet's size, on the vehicles' drawings and nowhere else (tools/car_shine.py)", () => {
+  const shine = decode("sheet-shine.png");
+  assert.deepEqual([shine.w, shine.h], [SHEET.w / 2, SHEET.h / 2]);
+  const gloss = (u, v) => shine.rgb(Math.floor(u * shine.w), Math.floor(v * shine.h))[2];
+  const drawings = [...VEHICLES.flatMap((v) => [v, v.open, v.dented, v.dentedOpen, v.empty, v.fallen, v.kino]), ...Object.values(BUSES)].filter(Boolean);
+  for (const d of drawings) {
+    let most = 0;
+    for (let i = 1; i < 20; i++) for (let j = 1; j < 20; j++) most = Math.max(most, gloss(d.u0 + (d.u1 - d.u0) * i / 20, d.v0 + (d.v1 - d.v0) * j / 20));
+    assert.ok(most > 15, `nothing shines at ${d.u0}, ${d.v0}`);
+  }
+  for (const other of [BALL, ...PIGEON, ...Object.values(EFFECTS), ...LIGHTS.bar]) assert.equal(gloss((other.u0 + other.u1) / 2, (other.v0 + other.v1) / 2), 0);
+});

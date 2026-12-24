@@ -5,6 +5,8 @@
 // The marks of the city's ground (td-mesh.mjs's soft chunks) are blended over it before anything else, so that shadows fall on both.
 // At night a small light map (the hour's colour plus the queued lights) is drawn first, so a tiled GPU does not have to
 // leave the picture half way, and multiplied over the finished picture; then the lit windows are added. Its objects are made the first night.
+// The vehicles shine as paint does: a second picture of the sheet's layout (tools/car_shine.py: normals and gloss) is lit by the sun
+// of the hour, turned with each. A vehicle's quad says so in its shade, under -999, with how it is turned.
 // While the sun is out, shadows are laid on the ground before the people. All of them are at one height, where they write depth
 // and have to be nearer than what is there: where two overlap only the first is painted. (The camera looks straight down, so that
 // height is one exact depth; a stencil would do the same and ask every phone for one more buffer.)
@@ -25,6 +27,7 @@ const MAX_QUADS = Math.max(MAX_SPRITES, MAX_PEOPLE, MAX_SHADOWS, MAX_LIGHTS, MAX
 const LAYER_LIFT = 0.15;
 const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 4; // the light map is 1/MAP_SCALE of the canvas each way
 const DYE_ROWS = 256; // of the people's colour table, four colours a row
+const TURNS = 256; // the steps of a turn that a vehicle's shade tells
 
 // invariant: the lit windows are drawn again exactly where the walls are.
 const VERT = `invariant gl_Position;
@@ -33,15 +36,24 @@ attribute vec2 aUv;
 attribute float aShade;
 uniform mat4 uVP;
 uniform vec3 uFaces[9];
+uniform vec3 uHalf; // half way between the sun and the eye, which looks straight down
 uniform float uGround; // while the city is drawn, not 0: a u over 1 is then the ground's texture, at u - 1. 1: its surfaces, 2: the marks on them
 varying vec2 vUv;
 varying float vShade;
 varying float vGround;
 varying vec3 vSun;
+varying vec3 vShine; // of a vehicle, uHalf as its drawing sees it: x to its right, y to its rear. z 0: not one
 void main() {
-  float facing = max(0.0, floor(aShade / ${FACING}.0)), ground = uGround > 0.5 ? step(1.0, aUv.x) : 0.0;
+  float shade = aShade;
+  vShine = vec3(0.0);
+  if (aShade < -999.0) { // a vehicle: -1000 - 8 * its turn - its shade
+    float k = -aShade - 1000.0, turn = floor(k / 8.0), a = turn * ${(2 * Math.PI) / TURNS}, c = cos(a), s = sin(a);
+    shade = k - 8.0 * turn;
+    vShine = vec3(c * uHalf.x + s * uHalf.y, c * uHalf.y - s * uHalf.x, uHalf.z);
+  }
+  float facing = max(0.0, floor(shade / ${FACING}.0)), ground = uGround > 0.5 ? step(1.0, aUv.x) : 0.0;
   vGround = uGround * ground; vUv = vec2(aUv.x - ground, aUv.y);
-  vShade = aShade - ${FACING}.0 * facing; vSun = uFaces[int(facing + 0.5)];
+  vShade = shade - ${FACING}.0 * facing; vSun = uFaces[int(facing + 0.5)];
   gl_Position = uVP * vec4(aPos, 1.0);
 }`;
 const FRAG = `precision mediump float;
@@ -54,14 +66,31 @@ uniform sampler2D uTex;
 uniform sampler2D uGroundTex;
 uniform sampler2D uDye; // the people's: how much of each of its four colours a pixel shows
 uniform sampler2D uColours; // and the colours, a row each look
+uniform sampler2D uShine; // the vehicles': normal across, normal along, gloss
+uniform vec3 uGlint; // the sun's light on their paint
+uniform vec3 uSheen; // and the sky's
 varying UV vec2 vUv; // 16 bits would tell only half of a 2048 px texture's columns apart
 varying float vShade;
 varying float vGround;
 varying vec3 vSun;
+varying vec3 vShine;
 float bayer(vec2 p) { p = mod(floor(p), 2.0); return 2.0 * abs(p.x - p.y) + p.y; } // 0 to 3
 vec4 colour(float k, float row) { return texture2D(uColours, vec2(0.125 + 0.25 * k, (row + 0.5) / ${DYE_ROWS}.0)); }
 // w of a colour under the pixel's light: a very light one (its alpha) is shaded deeper, to keep its folds.
 vec3 lit(float w, vec4 k, float light) { return w * pow(light, 0.8 * k.a) * k.rgb; }
+// A vehicle's colour with what its paint and glass give back: the sun where the body turns it to the eye, wider and fainter the
+// less it shines, a little of the paint's colour in it; and the sky where the body curves away.
+vec3 shone(vec3 paint) {
+  vec3 m = texture2D(uShine, vUv).rgb;
+  vec2 xy = (m.rg * 255.0 - 128.0) / 127.0;
+  vec3 n = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy))));
+  float g = m.b, at = max(dot(n, vShine), 0.0), rim = 1.0 - n.z;
+  float spark = pow(at, 8.0 + 130.0 * g * g * g) * g * g * 1.5, broad = pow(at, 12.0) * g * 0.6; // the sun itself, and its light spread by the paint, of its colour
+  float deep = max(paint.r, max(paint.g, paint.b)); // a dark paint gives back less
+  vec3 back = spark * (0.6 + 0.4 * deep) * mix(vec3(1.0), paint, 0.35) * uGlint + broad * paint * uGlint + min(1.0, 2.0 * rim) * g * (0.4 + 0.6 * deep) * uSheen;
+  paint *= 1.0 - 0.38 * g * (1.0 - at * at * at) * uGlint.g; // metal: darker where it turns from the sun
+  return paint + back * (1.0 - 0.6 * paint);
+}
 void main() {
   if (vGround > 1.5) { // a mark on the ground, premultiplied: its shade is how much of it shows
     gl_FragColor = texture2D(uGroundTex, vUv) * vShade;
@@ -109,10 +138,11 @@ void main() {
   if (vShade > 3.5) { // 4 to 5: dissolves, pixel by pixel in 16 steps
     vec2 p = gl_FragCoord.xy / 2.0;
     if ((4.0 * bayer(p) + bayer(p / 2.0) + 0.5) / 16.0 < vShade - 4.0) discard;
-    gl_FragColor = vec4(c.rgb, 1.0);
+    gl_FragColor = vec4(vShine.z > 0.0 ? shone(c.rgb) : c.rgb, 1.0);
     return;
   }
-  gl_FragColor = vec4(c.rgb * vShade * vSun, 1.0);
+  vec3 seen = c.rgb * vShade * vSun;
+  gl_FragColor = vec4(vShine.z > 0.0 ? shone(seen) : seen, 1.0);
 }`;
 const FACES = new Float32Array([1, 0.75, 0.9, 1, 0.72, 0.55, 0.7, 0.85, 0.7].flatMap((v) => [v, v, v])); // until sun() says
 // td-shadow.mjs's vertices: x, y, height, u, v, side; all of them end at the shadows' height.
@@ -191,7 +221,7 @@ void main() {
   gl_FragColor = vec4(vColor * mix(pool * pool, cone, min(vUv.z, 1.0)), 1.0);
 }`;
 
-/** Returns { available, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero,
+/** Returns { available, setAtlas, setGround, setSprites, patchSprites, setShine, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero,
  *  ghost, shadow, puff, cast, sun, windows, wear, ambient, light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
@@ -221,11 +251,13 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   for (let i = 0, q = 0; i < MAX_QUADS; i++, q += 4) spriteIdx.set([q, q + 1, q + 2, q, q + 2, q + 3], i * 6);
   const vis = [], dark = [], sky = [1, 1, 1], faces = new Float32Array(FACES);
   let shiftX = 0, shiftY = 1, strength = 0, still = true, moving = true, lit = 0, shades = [];
+  const halfway = new Float32Array([0, 0, 1]), glint = new Float32Array(3), sheen = new Float32Array([0.2, 0.24, 0.32]);
 
   let gl = null, lost = false;
-  let prog = null, vs = null, fs = null, uVP = null, uFaces = null, uGround = null, atlasTex = null, sheetTex = null, peopleTex = null, spriteVB = null, spriteIB = null;
+  let prog = null, vs = null, fs = null, uVP = null, uFaces = null, uGround = null, uHalf = null, uGlint = null, uSheen = null, atlasTex = null, sheetTex = null, peopleTex = null, spriteVB = null, spriteIB = null;
   let heroTex = null, heroImg = null, heroCols = 1, heroRows = 1, heroSoles = 0.93, heroLies = false, heroDeep = 0; // heroDeep: its last quad is depth tested
   let dyeTex = null, colourTex = null, dyeImg = null, colourData = null;
+  let shineTex = null, shineImg = null; // the vehicles' shine; no texture: they are drawn without
   let groundTex = null, groundImg = null, worn = true; // worn: the marks of wear are drawn too, not only the paint
   let night = null, nightFailed = false; // night: { prog, vs, fs, uVP, vb, tex, fb, w, h }
   let casting = null, glass = null; // the programs of the shadows and of the windows, made when first needed; false: this device cannot
@@ -239,7 +271,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, setAtlas, setGround, setSprites, patchSprites, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, ambient, light, draw, destroy };
+  const out = { available: false, stats, setAtlas, setGround, setSprites, patchSprites, setShine, setPeople, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, ambient, light, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -287,6 +319,17 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
     gl.activeTexture(gl.TEXTURE0);
   };
+  // The shine's stays on unit 4: normals and amounts, not colours, and seen too small for its own mipmaps to matter. Too few
+  // units, and there is none.
+  const makeShine = () => {
+    if (gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) < 5) return;
+    gl.activeTexture(gl.TEXTURE4);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    shineTex = texture(shineImg, false, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+    gl.activeTexture(gl.TEXTURE0);
+  };
+  const lightPaint = () => { gl.uniform3fv(uHalf, halfway); gl.uniform3fv(uGlint, glint); gl.uniform3fv(uSheen, sheen); };
   // The ground's stays on unit 3, which nothing else uses. Premultiplied, for the marks' soft edges; its cells are small on the
   // screen from the wheel, where sharper filtering across helps a little.
   // The walls are seen nearly edge on: without it their windows run together.
@@ -341,12 +384,15 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.useProgram(prog); // stays bound: only the light map uses another
     uVP = gl.getUniformLocation(prog, "uVP");
     uFaces = gl.getUniformLocation(prog, "uFaces");
-    gl.uniform3fv(uFaces, faces);
     gl.uniform1i(gl.getUniformLocation(prog, "uTex"), 0);
     gl.uniform1i(gl.getUniformLocation(prog, "uDye"), 1);
     gl.uniform1i(gl.getUniformLocation(prog, "uColours"), 2);
     gl.uniform1i(gl.getUniformLocation(prog, "uGroundTex"), 3);
     uGround = gl.getUniformLocation(prog, "uGround");
+    gl.uniform1i(gl.getUniformLocation(prog, "uShine"), 4);
+    uHalf = gl.getUniformLocation(prog, "uHalf"); uGlint = gl.getUniformLocation(prog, "uGlint"); uSheen = gl.getUniformLocation(prog, "uSheen");
+    lightPaint();
+    gl.uniform3fv(uFaces, faces);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
     // lookDown mirrors the axes: outward faces (CCW around their normal in world space) land clockwise on screen.
@@ -359,12 +405,13 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (groundImg) makeGround();
     if (sheetImg) { sheetTex = texture(sheetImg); if (sheetPatch) paintPatch(); }
     if (heroImg) heroTex = texture(heroImg, true);
+    if (shineImg) makeShine();
     if (peopleImg) { peopleTex = texture(peopleImg, true, false); dyeing(); }
     makeChunks();
     gl.viewport(0, 0, vw, vh);
     dirty = true;
   };
-  const forget = () => { night = casting = glass = null; nightFailed = false; prog = vs = fs = uVP = uFaces = uGround = groundTex = atlasTex = sheetTex = peopleTex = dyeTex = colourTex = heroTex = spriteVB = spriteIB = null; packs.length = 0; entries.clear(); };
+  const forget = () => { night = casting = glass = null; nightFailed = false; prog = vs = fs = uVP = uFaces = uGround = uHalf = uGlint = uSheen = shineTex = groundTex = atlasTex = sheetTex = peopleTex = dyeTex = colourTex = heroTex = spriteVB = spriteIB = null; packs.length = 0; entries.clear(); };
   const dropNight = () => {
     if (!night) return;
     gl.deleteFramebuffer(night.fb); gl.deleteTexture(night.tex); gl.deleteBuffer(night.vb);
@@ -388,6 +435,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (groundTex) gl.deleteTexture(groundTex);
     if (peopleTex) { gl.deleteTexture(peopleTex); gl.deleteTexture(dyeTex); gl.deleteTexture(colourTex); }
     if (heroTex) gl.deleteTexture(heroTex);
+    if (shineTex) gl.deleteTexture(shineTex);
     gl.deleteShader(vs); gl.deleteShader(fs); gl.deleteProgram(prog);
     forget();
   };
@@ -427,6 +475,13 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (!ready() || !sheetImg) return;
     if (sheetPatch) paintPatch();
     else if (had) setSprites(sheetImg, cols, rows);
+  }
+  /** The vehicles' shine (tools/car_shine.py), of the sheet's layout at any size. */
+  function setShine(img) {
+    shineImg = img;
+    if (!ready()) return;
+    if (shineTex) { gl.deleteTexture(shineTex); shineTex = null; }
+    makeShine();
   }
   // img and dye: two sheets of one layout, c x r cells (tools/make_citizens.py); colours: RGBA bytes, four colours a row (A: how
   // light the colour is, see lit()).
@@ -469,9 +524,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // Ground-parallel quad centred on (x, y) at height z. h runs along the sprite's up (the v0 edge is the front), w across.
   // angle (radians) turns it clockwise on screen from facing up (-y): east = PI/2, i.e. atan2(hx, -hy). shade > 1 brightens; 4 to 5: it
   // dissolves, whole at 4 and gone at 5.
-  // A rotation keeps the winding, so the culling is the same as the roofs at every angle.
-  function quad(x, y, z, w, h, u0, v0, u1, v1, angle = 0, shade = 1) {
+  // A rotation keeps the winding, so the culling is the same as the roofs at every angle. metal: it is a vehicle's drawing,
+  // and shines.
+  function quad(x, y, z, w, h, u0, v0, u1, v1, angle = 0, shade = 1, metal = false) {
     if (sprites.n >= MAX_SPRITES) return;
+    if (metal && shineTex) shade = -1000 - 8 * (Math.round(angle * TURNS / (2 * Math.PI)) & (TURNS - 1)) - shade;
     const c = Math.cos(angle), s = Math.sin(angle), hw = w / 2, hh = h / 2;
     // corner (dx, dy) in the unrotated frame -> (x + dx*c - dy*s, y + dx*s + dy*c)
     const b = sprites.data;
@@ -570,7 +627,12 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   function sun(s, castStill = true, castMoving = true) {
     shiftX = s.dx; shiftY = s.dy; strength = s.strength; still = castStill; moving = castMoving;
     faces.set(s.faces);
-    if (ready()) gl.uniform3fv(uFaces, faces);
+    // Towards the sun is against its shadows, as high as they are short; half way from there to straight up.
+    const long = Math.hypot(s.dx, s.dy), far = Math.hypot(long, 1), x = -s.dx / far, y = -s.dy / far, z = 1 / far + 1, size = Math.hypot(x, y, z);
+    halfway[0] = x / size; halfway[1] = y / size; halfway[2] = z / size;
+    for (let i = 0; i < 3; i++) glint[i] = s.color[i] * s.strength;
+    sheen[0] = 0.07 + 0.13 * s.strength; sheen[1] = 0.085 + 0.155 * s.strength; sheen[2] = 0.11 + 0.21 * s.strength;
+    if (ready()) { lightPaint(); gl.uniform3fv(uFaces, faces); }
   }
   /** Whether the ground's marks of wear are drawn, or only its paint. */
   function wear(on) { worn = on; }
