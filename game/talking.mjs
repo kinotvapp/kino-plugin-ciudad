@@ -22,10 +22,11 @@ const LINE_H = 19, SAID_H = 17;
 /**
  * city(): main.js's city, or null. kino: { x, y, alive }. image: the sheet, for the mood.
  * make: createTalk, else load() brings talk.mjs behind the walk. While `on`, the stick and the fist rest.
+ * picker: talk-pick.mjs's, handed to every talk.
  * onSay(text, id | "kino"): a line starts, theirs, or Kino picks an option. onHush(id): what is heard of the talk with id stops.
  * speaking(id): are they still heard? named(id): is their name always shown (the story's people)?
  */
-export function createTalking({ pointers, city, kino, health, memory, clock, films = null, image, lang, make = null, onSay = () => {}, onHush = () => {}, speaking = () => false, named = () => false }) {
+export function createTalking({ pointers, city, kino, health, memory, clock, films = null, picker = null, image, lang, make = null, onSay = () => {}, onHush = () => {}, speaking = () => false, named = () => false }) {
   const heard = new Map(), buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
   let talk = null, scripted = false, story = false, p = null, id = -1, name = "", stranger = "", turn = null, text = "", options = [];
   let chars = 0, typed = 0, waited = 0, after = false, armed = false, hurt = 0, lift = 0, back = null; // back: where they step to, too close to him or too far
@@ -48,7 +49,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
   // The talk with them, made and asked to have its first line ready. Before they are held or turn to him: what he sees of them is as it is now.
   function prepare(q) {
     const c = city(), who = q.id, person = c.people.who(who), seen = beside(q, person, c), at = c.yards?.time(who) ?? c.presence.time(who); // the clock stands while they talk, and so does their day
-    const made = make({ who: person, lang, memory, now: () => clock.ms,
+    const made = make({ who: person, lang, memory, picker, now: () => clock.ms,
       ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, wears: c.wardrobe?.said(), here: c.people.here(q), about: (language, trust) => c.people.facts(who, language, trust),
         beside: seen, cheer: (o, ms) => cheer(o, ms, c.people), ...(at !== null && { routines: c.routines, at: () => at }) } });
     made.prepare?.(t(HELLO, lang));
