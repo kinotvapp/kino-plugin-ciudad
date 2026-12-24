@@ -263,8 +263,13 @@ uniform sampler2D uColours; // and the colours, a row each look
 uniform sampler2D uShine; // the vehicles': normal across, normal along, gloss
 uniform vec3 uGlint; // the sun's light on their paint
 uniform vec3 uSheen; // and the sky's
-uniform vec3 uHorizon; // what a door's glass gives back, as the windows beside it (CITY_FRAG)
-uniform P float uDown; // one unit down the screen, of the lamps' map
+uniform vec3 uZenith, uHorizon; // these and the next, CITY_FRAG's, for a door's pieces (front)
+uniform P vec3 uEye;
+uniform P vec2 uPx, uTurn;
+uniform P float uDown;
+uniform sampler2D uNormals; // the atlas's
+uniform P float uStand; // not 0: who is drawn now is shaded from the sun no further north than this (somebody in a doorway)
+uniform float uRoom; // and the light of a room on them by night, 0 to 1
 ${LIGHT}
 float bayer(vec2 p) { p = mod(floor(p), 2.0); return 2.0 * abs(p.x - p.y) + p.y; } // 0 to 3
 vec4 colour(float k, float row) { return texture2D(uColours, vec2(0.125 + 0.25 * k, (row + 0.5) / ${DYE_ROWS}.0)); }
@@ -272,9 +277,52 @@ vec4 colour(float k, float row) { return texture2D(uColours, vec2(0.125 + 0.25 *
 vec3 lit(float w, vec4 k, float light) { return w * pow(light, 0.8 * k.a) * k.rgb; }
 // What the hour, the shade of what stands (never their own) and the lamps give who is here. Never so little that they are lost.
 vec3 scene(out float sunlit, out vec3 lamps) {
-  sunlit = 1.0 - uCast * softAt(vWorld.xy + vWorld.z * uShift).r;
-  lamps = ${LAMP_RANGE}.0 * texture2D(uLamps, gl_FragCoord.xy * uScreen).rgb;
+  sunlit = 1.0 - uCast * softAt(vec2(vWorld.x, max(vWorld.y, uStand)) + vWorld.z * uShift).r;
+  lamps = ${LAMP_RANGE}.0 * texture2D(uLamps, gl_FragCoord.xy * uScreen).rgb + uRoom * vec3(0.5, 0.36, 0.2);
   return max(light(vec3(0.0, 0.0, 1.0), sunlit, 1.0, soften(lamps)), vec3(0.44, 0.47, 0.60));
+}
+// A door's piece of its front (doors.mjs), lit as CITY_FRAG lights a south face, or it would show as a patch on it: its normals,
+// shadows, lamps and glass. Its true place: z high (1.6 over it in the vertex), its foot on the wall's line, about 1.4 z up the screen.
+vec3 front(vec3 base) {
+  vec4 m = texture2D(uNormals, vUv);
+  vec2 xy = (m.rg * 255.0 - 128.0) / 127.0;
+  float gloss = m.b, z = max(0.0, vWorld.z - 1.6), up = 1.4 * z;
+  vec3 n = normalize(vec3(-xy.x, sqrt(max(0.0, 1.0 - dot(xy, xy))), -xy.y));
+  P vec3 at3 = vec3(vWorld.x + up * uTurn.x, floor((vWorld.y + up * (1.0 - uTurn.y)) / 32.0 + 0.5) * 32.0, z);
+  P vec2 g = at3.xy + vec2(0.0, 1.5) + z * uShift;
+  vec4 s = softAt(g);
+  float cover = max(s.r, s.g);
+  if (z >= 2.0) {
+    float t = (z + 2.0) / ${HIGH}.0;
+    cover = 0.0;
+${disc(4, 0, (at) => `    cover += smoothstep(t, t + ${5 / HIGH}, softAt(g + ${at} * 3.0).a);`)}
+    cover /= 4.0;
+  }
+  float sunlit = 1.0 - uCast * cover, open = 1.0 - 0.55 * softAt(at3.xy).b * clamp(1.0 - z / 14.0, 0.0, 1.0);
+  P vec2 at = gl_FragCoord.xy * uScreen;
+  at.y -= uDown * (up + 3.0 + 0.4 * z);
+  vec3 l = vec3(0.0);
+${[-3, -2, -1, 0, 1, 2, 3].map((i) => `  l += texture2D(uLamps, at + vec2(${(1.5 * i).toFixed(1)} * uPx.x, 0.0)).rgb;`).join("\n")}
+  float fall = 1.0 - 0.6 * smoothstep(8.0, 72.0, z);
+  vec3 glow = ${LAMP_RANGE}.0 / 7.0 * l * fall, lamps = soften(${LAMP_RANGE}.0 / 7.0 * l) * fall;
+  vec3 col = base * (light(n, sunlit, open, lamps) + 0.42 * uSun) + air(glow);
+  P vec3 w = (at3 - vec3(0.0, 4.0, 0.0)) / 32.0;
+  P vec3 p = fract(floor(w) * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yzx + 33.33);
+  float k = fract((p.x + p.y) * p.z);
+  if (gloss > 0.01) {
+    P vec3 v = normalize(normalize(uEye - at3) + vec3(0.0, 1.0, 0.0));
+    if (dot(n, uTo) > 0.0) col += uSun * sunlit * gloss * 1.5 * pow(max(dot(n, normalize(uTo + v)), 0.0), mix(12.0, 160.0, gloss));
+    if (gloss > 0.5) {
+      vec3 sky = mix(uHorizon, uZenith, clamp(reflect(-v, n).z, 0.0, 1.0));
+      float fresnel = pow(clamp(1.0 - dot(n, v), 0.0, 1.0), 5.0);
+      if (gloss > 0.75 && gloss < 0.85) col = mix(col, sky * mix(0.45, 1.0, fract(w.z)) * (0.6 + 0.4 * k), 0.5);
+      else col = mix(col, sky, smoothstep(0.5, 0.8, gloss) * (0.08 + 0.92 * fresnel));
+      vec3 bent = ${LAMP_RANGE}.0 * texture2D(uLamps, at + n.xy * vec2(4.0, -4.0) * uPx).rgb;
+      col += 0.5 * gloss * bent * bent;
+    }
+  }
+  return col;
 }
 // A vehicle's colour with what its paint and glass give back: the sun where the body turns it to the eye, wider and fainter the
 // less it shines, a little of the paint's colour in it; the sky where the body curves away; and the lamps overhead.
@@ -334,20 +382,14 @@ void main() {
   vec4 c = texture2D(uTex, vUv);
   if (c.a < 0.5) discard;
   float shade = vShade;
-  if (shade > 3.5 && shade < 8.0) { // 4 to 5: dissolves, pixel by pixel in 16 steps
+  if (vShade > 8.0) { gl_FragColor = vec4(graded(front(c.rgb * (vShade - 10.0))), 1.0); return; } // a door's piece of its front
+  if (shade > 3.5) { // 4 to 5: dissolves, pixel by pixel in 16 steps
     vec2 p = gl_FragCoord.xy / 2.0;
     if ((4.0 * bayer(p) + bayer(p / 2.0) + 0.5) / 16.0 < shade - 4.0) discard;
     shade = 1.0;
   }
   vec3 l = scene(sunlit, lamps);
-  if (shade > 8.0) { // a door's piece of its front (doors.mjs): lit as the city lights a south face, or it would show as a patch
-    shade -= 10.0;
-    // the lamps as a front reads them, on the pavement before it: about twice its height down the screen
-    lamps = ${LAMP_RANGE}.0 * texture2D(uLamps, gl_FragCoord.xy * uScreen - vec2(0.0, uDown * (3.0 + 2.0 * vWorld.z))).rgb * (1.0 - 0.6 * smoothstep(8.0, 72.0, vWorld.z));
-    l = light(vec3(0.0, 1.0, 0.0), sunlit, 1.0, soften(lamps)) + 0.42 * uSun;
-  }
   vec3 seen = c.rgb * shade * l;
-  if (vShade > 8.0 && c.a < 0.9) seen = mix(seen, uHorizon * 0.9 * mix(0.45, 1.0, clamp((vWorld.z - 1.6) / 32.0, 0.0, 1.0)), 0.5) + 0.25 * lamps * lamps; // its glass (alpha 0.8)
   if (shade > 2.5) seen = c.rgb * vec3(1.15, 1.08, 0.95); // a lamp that is on (a headlamp): its own warm white, whatever the hour
   if (vShine.z > 0.0) seen = shone(seen, sunlit, lamps);
   gl_FragColor = vec4(graded(seen) + air(lamps), 1.0);

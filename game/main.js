@@ -435,7 +435,7 @@ const play = (() => {
     mesh.wallAt = facadeWalls({ cols: map.cols, rows: map.rows, tile: TILE, groundId, floorsAt, buildingAt: mesh.buildingAt, objects: shown, atlas });
     gl.upload(buildChunks({ ...mesh, inset, narrow: Math.sin(TURNED) || 1 }), buildShadows({ ...mesh, casts: barrio.casts }));
     // Preview only: ?doors=0.5 holds every door on screen that much open.
-    const doors = createDoors(listDoors({ objects: shown, atlas, tile: TILE, floorH: FLOOR_H, nameAt: mesh.wallAt.nameAt, wallAt: mesh.wallAt, plain: (c, r) => mesh.buildingAt(c, r)?.wall ?? atlas.wall[0], floorsAt, lift: (c, r, z) => inset.rectAt(c, r)?.S(z) ?? z }),
+    const doors = createDoors(listDoors({ objects: shown, atlas, tile: TILE, floorH: FLOOR_H, nameAt: mesh.wallAt.nameAt, wallAt: mesh.wallAt, plain: (c, r) => mesh.buildingAt(c, r)?.wall, floorsAt, lift: (c, r, z) => inset.rectAt(c, r)?.S(z) ?? z }),
       { inside: atlas.facade.inside, held: PREVIEW.has("doors") ? Number(PREVIEW.get("doors")) : null });
     resize();
     // Kino on foot, and only he, walks round the goals and the street names' posts: the people's routes are frozen and the ball goes in.
@@ -1234,7 +1234,9 @@ const play = (() => {
     p.x = to.x; p.y = to.y;
     if (to.behind) p.z = 9.5;
     if (contact > 0.02) gl.shadow(p.x, p.y + large * 0.44, shadowW, shadowH, contact);
+    gl.stand?.(to.line + 2, to.room); // the shade of the pavement before the door; by night, the room's light
     drawPerson(p, large);
+    gl.stand?.();
     p.x = x; p.y = y; p.z = z;
   }
   // His walking or running cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell.

@@ -37,7 +37,7 @@ const REACH = 160; // the height up to which what stands in view can be shaded
 const DAY = { sun: [0.66, 0.62, 0.54], sky: [0.4, 0.45, 0.54], zenith: [0.33, 0.54, 0.88], horizon: [0.8, 0.88, 0.95] };
 // The units the textures of each program are on.
 const CITY_UNITS = { uTex: 0, uNormals: 1, uGroundNormals: 2, uGroundTex: 3, uSoft: 5, uLamps: 6, uRipple: 7 };
-const SPRITE_UNITS = { uTex: 0, uDye: 1, uColours: 2, uShine: 4, uSoft: 5, uLamps: 6 };
+const SPRITE_UNITS = { uTex: 0, uDye: 1, uColours: 2, uShine: 4, uSoft: 5, uLamps: 6, uNormals: 7 };
 const COMMON = ["uVP", "uTo", "uSun", "uSky", "uMap", "uShift", "uCast", "uScreen"];
 
 /** A picture that rises from under this height to over it in one piece stands up from the ground. */
@@ -58,7 +58,7 @@ export function markStanding(v) {
 }
 
 /** Returns { available, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person,
- *  part, panel, hero, ghost, page, shadow, puff, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
+ *  part, panel, stand, hero, ghost, page, shadow, puff, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
@@ -90,6 +90,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // Of each quad of the people's batch that is a part: the middle of its figure's square, the y of its feet and its size; size
   // 0: the quad is the whole square.
   const figures = new Float32Array(MAX_PEOPLE * 3);
+  const shadedAt = new Float32Array(MAX_PEOPLE); // of each part, stand()'s
+  const roomOn = new Float32Array(MAX_PEOPLE);
+  let standing = 0, room = 0;
   const spriteIdx = new Uint16Array(MAX_QUADS * 6);
   for (let i = 0, q = 0; i < MAX_QUADS; i++, q += 4) spriteIdx.set([q, q + 1, q + 2, q, q + 2, q + 3], i * 6);
   const vis = [], dark = [];
@@ -124,7 +127,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, panel, person, part, hero: putHero, ghost, page, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
+  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, panel, stand, person, part, hero: putHero, ghost, page, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -329,7 +332,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // (Re)create everything from what was last passed in: at start and after a context restore.
   const build = () => {
     city = program(GLSL.CITY_VERT, GLSL.CITY_FRAG, "aShade", [...COMMON, "uGround", "uZenith", "uHorizon", "uEye", "uPx", "uDown", "uTime", "uLit", "uSee", "uSide", "uTurn"], CITY_UNITS);
-    crowd = program(GLSL.SPRITE_VERT, GLSL.SPRITE_FRAG, "aShade", [...COMMON, "uHalf", "uGlint", "uSheen", "uHorizon", "uDown"], SPRITE_UNITS);
+    crowd = program(GLSL.SPRITE_VERT, GLSL.SPRITE_FRAG, "aShade", [...COMMON, "uHalf", "uGlint", "uSheen", "uZenith", "uHorizon", "uEye", "uPx", "uTurn", "uDown", "uStand", "uRoom"], SPRITE_UNITS);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
     // lookDown mirrors the axes: outward faces (CCW around their normal in world space) land clockwise on screen.
@@ -511,6 +514,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     b[o++] = xb - s0 * sin; b[o++] = yb - s0 * cos; b[o++] = z0; b[o++] = u1; b[o++] = v1; b[o++] = shade;
     b[o++] = xa - s0 * sin; b[o++] = ya - s0 * cos; b[o++] = z0; b[o++] = u0; b[o++] = v1; b[o] = shade;
   }
+  // Until stand() is called with nothing, the parts queued take the sun's shade no further north than y: who is in a doorway keeps
+  // the shade of the pavement before it, not the sunlit ground the building's footprint reads as. lit: 0 to 1, a room's light on them.
+  function stand(y = 0, lit = 0) { standing = y; room = lit; }
   function sprite(x, y, z, w, h, col, row, shade = 1) {
     if (top < 0) top = sprites.n;
     quad(x, y, z, w, h, col / cols, row / rows, (col + 1) / cols, (row + 1) / rows, 0, shade);
@@ -553,6 +559,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const u0 = sx / peopleImg.width, u1 = (sx + sw) / peopleImg.width, v0 = sy / peopleImg.height, v1 = (sy + sh) / peopleImg.height;
     const o = people.n * 3, up = z + layer * LAYER_LIFT;
     figures[o] = x; figures[o + 1] = y + size / 2; figures[o + 2] = size;
+    shadedAt[people.n] = standing; roomOn[people.n] = room;
     face(people, left, left + sw * k, top, top + sh * k, up + lean * (1 - dy / cell), up + lean * (1 - (dy + sh) / cell),
       mirror ? u1 : u0, v0, mirror ? u0 : u1, v1, -16 - dye);
     if (sway) bend(y + size / 2, size, sway);
@@ -727,7 +734,12 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // People [first, first + count). With ghosts they write depth, so that a ghost does not cover who stands before them.
   const drawPeople = (first, count, upload, haunted) => {
     if (haunted) gl.depthMask(true);
-    blended(peopleTex, people, first, count, upload);
+    for (let i = first, j; i < first + count; i = j) { // run by run of those shaded alike (stand)
+      for (j = i + 1; j < first + count && shadedAt[j] === shadedAt[i] && roomOn[j] === roomOn[i]; j++);
+      gl.uniform1f(crowd.u.uStand, shadedAt[i]); gl.uniform1f(crowd.u.uRoom, roomOn[i]);
+      blended(peopleTex, people, i, j - i, i === first ? upload : 0);
+    }
+    gl.uniform1f(crowd.u.uStand, 0); gl.uniform1f(crowd.u.uRoom, 0);
     if (haunted) gl.depthMask(false);
   };
   const drawSprites = (first, count) => {
@@ -1040,7 +1052,10 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.enable(gl.CULL_FACE);
     if (written) { // the rest is the sprites' program's
       lightUp(crowd, shaded);
-      gl.uniform3fv(crowd.u.uHalf, halfway); gl.uniform3fv(crowd.u.uHorizon, horizon); gl.uniform1f(crowd.u.uDown, 1 / screenH); gl.uniform3fv(crowd.u.uGlint, glint); gl.uniform3fv(crowd.u.uSheen, sheen);
+      gl.uniform3fv(crowd.u.uHalf, halfway); gl.uniform3fv(crowd.u.uZenith, zenith); gl.uniform3fv(crowd.u.uHorizon, horizon); gl.uniform1f(crowd.u.uDown, 1 / screenH);
+      gl.uniform3f(crowd.u.uEye, camX, camY - eyeUp, camZ); gl.uniform2f(crowd.u.uPx, 6 / vw, 6 / vh); gl.uniform2f(crowd.u.uTurn, sin, 1 - cos); gl.uniform1f(crowd.u.uStand, 0); gl.uniform1f(crowd.u.uRoom, 0);
+      bindUnit(7, atlasNormals ?? flatTex); gl.activeTexture(gl.TEXTURE0);
+      gl.uniform3fv(crowd.u.uGlint, glint); gl.uniform3fv(crowd.u.uSheen, sheen);
       if (peopleTex) { bindUnit(1, dyeTex); bindUnit(2, colourTex); gl.activeTexture(gl.TEXTURE0); }
     }
     if (queued) send(sprites, queued);
