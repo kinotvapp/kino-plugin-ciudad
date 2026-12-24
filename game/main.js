@@ -72,7 +72,7 @@ import { createDip } from "./water.mjs";
 import { createPolice } from "./police.mjs";
 import { createPoliceHud } from "./police-hud.mjs";
 import { createPlaces } from "./places.mjs";
-import { entrancesOf } from "./entrances.mjs";
+import { entrancesOf, movedDoors } from "./entrances.mjs";
 import { createYards } from "./yards.mjs";
 import { HAS } from "./identity-data.mjs";
 import { DAY, createMemory } from "./memory.mjs";
@@ -396,7 +396,7 @@ const play = (() => {
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     await go.step("houses");
     // What is drawn has MOST_FLOORS at most; places.mjs is given the map itself.
-    const base = capped(map.objects, MOST_FLOORS);
+    const base = capped(movedDoors(map.objects), MOST_FLOORS); // a house a site took the front of has its door aside
     const groundId = (c, r) => map.tileAt("ground", c, r)?.id, low = (n) => Math.min(n, MOST_FLOORS), floorsAt = (c, r) => low(map.tileAt("buildings", c, r)?.properties.floors ?? 0);
     // The 3/4 view: a building is one map object.
     const lots = new Map(), person = KINO_SIZE * PERSON;

@@ -103,7 +103,7 @@ export function* groundSteps({ cols, rows, tile, idAt, builtAt, objects, stops =
       const [dx, dy] = [[0, 1], [-1, 0], [0, -1], [1, 0]][side];
       before[key(Math.floor((x + dx * 4) / T), Math.floor((y + dy * 4) / T))] = 1;
     } else if (type === "house") {
-      const side = p.front === "n" ? 2 : 0, line = (p.front === "n" ? y : y + h) / T, at = x + (p.garage ? w / 4 : w / 2);
+      const side = p.front === "n" ? 2 : 0, line = (p.front === "n" ? y : y + h) / T, at = exit?.moved ? exit.x : x + (p.garage ? w / 4 : w / 2);
       gap(side, line, at, DOOR);
       before[key(Math.floor(at / T), side ? line - 1 : line)] = 1;
       if (exit) { gap(0, exit.r, exit.x, DOOR); before[key(exit.c, exit.r)] = 1; } // entrances.mjs

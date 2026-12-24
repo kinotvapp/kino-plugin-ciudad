@@ -54,8 +54,8 @@ export function facadeRun(family, floor, cells, seed) {
 }
 
 // Where a house's front door stands: the cell, and whether the door is in its middle.
-function frontDoor({ x, y, w, h, properties: p }, tile) {
-  const at = x + (p.garage ? w / 4 : w / 2), n = p.front === "n";
+function frontDoor({ x, y, w, h, properties: p, exit }, tile) {
+  const at = exit?.moved ? exit.x : x + (p.garage ? w / 4 : w / 2), n = p.front === "n";
   return { c: Math.floor(at / tile), r: n ? y / tile : (y + h) / tile - 1, side: n ? "n" : "s", centred: at % tile === tile / 2 };
 }
 
@@ -118,7 +118,10 @@ export function* facadeSteps({ cols, rows, tile, groundId, floorsAt, buildingAt,
           front: family === "house" && (side === (house.properties.front === "n" ? "n" : "s") || side === "s" && !!house.exit),
         }));
         for (let floor = 0; floor < b.floors; floor++) facadeRun(family, floor, cells, [run[0].c, run[0].r, s]).forEach((own, i) => {
-          const site = side === "s" && sites.get(`${run[i].c},${run[i].r}`), name = site ? site + (floor ? "Top" : cells[i].entrance ? "Door" : "Window") : own;
+          // over the ground floor a house stays the house's, but for the wall the sign hangs on
+          let site = side === "s" && sites.get(`${run[i].c},${run[i].r}`), name = own;
+          if (site && floor && family === "house") { if (cells[i].entrance) name = null; site = false; }
+          else if (site) name = site + (floor ? "Top" : cells[i].entrance ? "Door" : "Window");
           if (!name) return;
           const at = key(run[i].c, run[i].r, side, floor), colour = house?.properties.color;
           found.set(at, site ? atlas.facade.site[name] : family === "house" ? atlas.facade.house[name][colour] : atlas.facade.city[name]);

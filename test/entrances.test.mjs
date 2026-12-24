@@ -127,7 +127,8 @@ test("worked out as the game loads, in a moment", (t) => {
 });
 
 // ---- The houses that turn their back.
-const backs = objects.filter((o) => o.exit), houseKey = (o) => `${o.x / T},${o.y / T}`;
+const backs = objects.filter((o) => o.exit && !o.exit.moved), // those of a site's house: sites.test.mjs
+  houseKey = (o) => `${o.x / T},${o.y / T}`;
 
 test("a house that turns its back has a door on this side: onto the street, into its yard, or none", (t) => {
   const count = { turned: 0, street: 0, grass: 0, patio: 0, bare: 0, none: 0 };
