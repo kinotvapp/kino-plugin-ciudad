@@ -38,7 +38,8 @@ import { createTraffic } from "./traffic.mjs";
 import { createClear, createEmergency } from "./emergency.mjs";
 import { createAmbulance } from "./ambulance.mjs";
 import { KINDS, createOffences } from "./offences.mjs";
-import { createPatrol } from "./patrol.mjs";
+import { createPace, createPatrol, RAM } from "./patrol.mjs";
+import { createCutoff } from "./cutoff.mjs";
 import { NEAR as KEPT_OUT, hidden as unseen, indoors, mayEnter } from "./hiding.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
@@ -59,7 +60,7 @@ import { cellFor, createCarhits } from "./carhits.mjs";
 import { createDrivers } from "./drivers.mjs";
 import { createDriving, topOf } from "./driving.mjs";
 import { createShove } from "./shove.mjs";
-import { massOf } from "./impact.mjs";
+import { impulse, MASS, massOf, ranInto } from "./impact.mjs";
 import { engineOf } from "./engine-sound.mjs";
 import { createStanding, fades } from "./standing.mjs";
 import { createTaking } from "./taking.mjs";
@@ -261,6 +262,7 @@ const play = (() => {
   let bumpedAt = -Infinity; // the last touch with a patrol car
   const BUMP_MS = 500;
   const CRASH = 60; // u/s: a lighter blow is not spoken of
+  const pace = createPace(), pushed = { vx: 0, vy: 0, spin: 0 }, wasAt = { hx: 0, hy: 0, speed: 0 }; // how far he gets; a ram's push; how he drove before the touch
   const ROLLING = 25; // u/s: faster than this at the wheel, nobody can have him
   let refill = true; // fill the streets once the camera is known, and again when the device changes size
   // Reused: loud things the pigeons hear, a sound's place, where the foe's bar goes.
@@ -475,7 +477,7 @@ const play = (() => {
       }
       return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, both: J.buses === undefined ? 0 : 2 }; // padded: stop bars lie outside the cell bbox; both: its arrows are for left and right, beside the green
     });
-    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: fleetOf(VEHICLES), extra: [AMBULANCE, PATROL, PATROL, PATROL], signals, fits: (car) => !transit.hits(car) && !crossing.endangers(car, city.citizens, city.clock), walkers: () => crossing }); // no car appears on a bus, nor where it would run over somebody who is crossing
+    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: fleetOf(VEHICLES), extra: [AMBULANCE, PATROL, PATROL, PATROL, PATROL, PATROL], signals, fits: (car) => !transit.hits(car) && !crossing.endangers(car, city.citizens, city.clock), walkers: () => crossing }); // no car appears on a bus, nor where it would run over somebody who is crossing
     // The buses keep to their lights as strictly as the cars, so mayCross needs no word of them. vehicles: all that can run somebody over.
     const transit = createTransit({ objects: map.objects, signals, isCross: (c, r) => idAt(c, r) === 3, vehicle: BUS, tile: TILE }), vehicles = traffic.cars.concat(transit.buses), lit = vehicles.slice(); // lit: those, and the one Kino drives; both, and those he leaves standing
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
@@ -564,7 +566,7 @@ const play = (() => {
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy", "talking"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
-    const driving = createDriving({ grids: [driveGrid], cars: [lit, standing.list], weigh: (c) => city.shove.weigh(c) });
+    const driving = createDriving({ grids: [driveGrid], cars: [lit, standing.list], weigh: (c) => (city.patrol.after(c) ? massOf(c) : city.shove.weigh(c)) });
     const shove = createShove({ traffic, standing, citizens, grids: [driveGrid], others: [lit, standing.list], holds: carhits.holds, empty: carhits.idle, coming: carhits.coming, wet: (x, y) => dip.wet(x, y), tile: TILE });
     const wheels = VEHICLES.find((v) => v.id === PREVIEW.get("drive")); // preview only: at the wheel from the start, on the nearest lane, along it
     if (wheels) {
@@ -612,7 +614,8 @@ const play = (() => {
     const ambulance = createAmbulance({ citizens, emergency, traffic, car: traffic.cars.find((c) => c.vehicle === AMBULANCE), places, people, cast: story.isCast, hourOf: () => clock.hour, tile: TILE,
       siren: { set: (id, v) => { if (city.movies.watching) sfx.siren.stop(id); else sfx.siren.set(id, v); }, stop: sfx.siren.stop } }), rescue = { kino: kinoState, view: seen, area, cars: lit };
     const patrol = createPatrol({ cars: traffic.cars, vehicle: PATROL, emergency, traffic, police, citizens, see, grids: [driveGrid], others: [transit.buses, standing.list], wet: (x, y) => dip.wet(x, y), tile: TILE,
-      siren: { set: (id, v) => { if (city.movies.watching) sfx.siren.stop(id); else sfx.siren.set(id, v); }, stop: sfx.siren.stop }, bump: (blow, x, y) => bumped(blow, x, y) }), chased = { kino: { x: 0, y: 0, alive: true, hidden: false, car: null }, view: seen };
+      siren: { set: (id, v) => { if (city.movies.watching) sfx.siren.stop(id); else sfx.siren.set(id, v); }, stop: sfx.siren.stop }, bump: (blow, c) => bumped(blow, c),
+      cutoff: createCutoff({ lanes, tile: TILE }) }), chased = { kino: { x: 0, y: 0, alive: true, hidden: false, car: null, pace: 0 }, view: seen };
     const offences = createOffences({ lanes, signals, busways: busways(map), tile: TILE, pavement: (x, y) => idAt(Math.floor(x / TILE), Math.floor(y / TILE)) === 1,
       blocked: (x, y) => !!standing.at(x, y) || vehicles.some((c) => c.placed && c.speed <= 5 && Math.hypot(c.x - x, c.y - y) < 40) });
     const may = () => mayEnter(police, police.officerNear(kinoState, KEPT_OUT.officer), city.patrol.watching(kinoState, KEPT_OUT.patrol * TILE));
@@ -685,6 +688,7 @@ const play = (() => {
         moveBox(me, knockVx * dt / 1000, knockVy * dt / 1000, city.footGrid);
       } else if (driving.on) { // he goes along in the middle of it
         state = walker.update(0, 0, 0, dt);
+        wasAt.speed = driving.speed;
         driving.update(dt, stick.dx, stick.dy, strength);
         me.x = driving.x - KINO_BOX / 2; me.y = driving.y - KINO_BOX / 2;
         state.dir = dirIndex(driving.hx, driving.hy);
@@ -1098,12 +1102,14 @@ const play = (() => {
   }
   // After the fights: who is after him, and what they shout.
   function policing(dt) {
-    const { police, policeHud, copEnv, driving, ride, dip, fight } = city, k = copEnv.kino;
+    const { police, policeHud, copEnv, driving, ride, dip, fight, chased } = city, k = copEnv.kino;
     k.x = kinoState.x; k.y = kinoState.y; k.alive = health.phase === "alive";
     k.hurt = health.blink || dip.sinking || knockLeft > 0;
-    k.car = driving.on; k.rolling = driving.on && Math.abs(driving.speed) > ROLLING; k.hidden = unseen(ride, city.movies, city.shopping, police); k.indoors = indoors(city.movies, city.shopping, police);
+    chased.kino.pace = pace(k.x, k.y, dt);
+    k.car = driving.on; k.rolling = driving.on && chased.kino.pace > ROLLING; // by how far he gets: held between two cars he only shuttles
+    k.hidden = unseen(ride, city.movies, city.shopping, police); k.indoors = indoors(city.movies, city.shopping, police);
     if (fight.foe) city.offence("attack", fight.foe);
-    const { patrol, chased, offences } = city, wrong = offences.update(dt, driving.on ? driving : null, city.clock);
+    const { patrol, offences } = city, wrong = offences.update(dt, driving.on ? driving : null, city.clock);
     if (wrong && police.traffic(driving, wrong)) { offences.done(wrong); policeHud.notice(wrong); }
     k.spotted = patrol.spotted; k.patrolled = patrol.patrolled; k.expected = patrol.expected;
     police.update(dt, copEnv);
@@ -1153,25 +1159,34 @@ const play = (() => {
     sunk = { x, y, hx, hy, angle, vehicle, uid, speed, fade: 0 };
     city.driving.leave();
   }
-  // A patrol car has driven into his (patrol.mjs): his takes it. One touch is one bump, whichever of the two felt it first.
-  function bumped(blow, x, y) {
+  // A patrol car has rammed his (patrol.mjs): his takes it, and is pushed. One touch is one bump, whichever of the two felt it first.
+  // c: { x, y, nx, ny }, (nx, ny) from his to the patrol car.
+  function bumped(blow, c) {
     if (city.clock - bumpedAt < BUMP_MS) return;
     bumpedAt = city.clock;
-    city.carhits.crash(city.driving, blow, x, y);
+    const { driving } = city, { x, y, nx, ny } = c, { vx, vy, spin } = impulse(driving, { x, y, nx, ny, blow }, MASS.car, pushed);
+    city.carhits.crash(driving, blow, x, y);
+    driving.shove(vx, vy, spin);
     playAt("crash", x, y, Math.min(1, blow / 150), WEIGHT[city.driving.vehicle.kind]);
     shake.shake(Math.min(6, blow / 30), 150);
   }
   // His car against another one, or against something solid (car: null).
   function crash(car, blow, x, y, c) {
-    const theirs = !!car && city.patrol.after(car), ran = theirs && car.speed > 30; // it drove into him: nothing of his doing
-    const { carhits, driving } = city;
+    const { carhits, driving, police } = city;
+    const theirs = !!car && city.patrol.after(car), cop = theirs || (!!car && (car.vehicle === PATROL || car.vehicle.id === "police"));
+    let ran = false; // a car of the police drove into him: nothing of his doing
+    if (cop) { wasAt.hx = driving.hx; wasAt.hy = driving.hy; ran = ranInto(car, wasAt, -c.nx, -c.ny); }
     if (blow >= CRASH) city.company.event("crash", x, y);
     if (car) {
       if (!car.line && !car.empty) car.speed = 0;
       const before = carhits.look(car);
       carhits.crash(car, blow, x, y);
-      city.shove.hit(car, c, massOf(driving)); // after carhits.mjs, which may have told it to stop for its driver
-      if (carhits.look(car) !== before && !ran) city.offence("vehicle", { id: -1, x, y }); // he has dented it
+      if (theirs && ran) city.patrol.rammed(car); // felt here first: it hangs back all the same
+      else if (theirs) city.patrol.hit(car, c, massOf(driving));
+      else city.shove.hit(car, c, massOf(driving)); // after carhits.mjs, which may have told it to stop for its driver
+      // he has dented it; or a hard blow on the police, or on anybody while they are after him, dent or no dent
+      if (!ran && (carhits.look(car) !== before || (blow >= CRASH && (cop || police.state === "chase")))) city.offence("vehicle", { id: -1, x, y });
+      if (theirs && ran) return bumped(Math.max(blow, RAM[police.heat]), { x, y, nx: -c.nx, ny: -c.ny });
       if (theirs && city.clock - bumpedAt < BUMP_MS) return;
       if (theirs) bumpedAt = city.clock;
     } else blow *= 0.7; // walls are softer: a thumb runs into many

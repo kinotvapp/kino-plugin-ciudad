@@ -5,14 +5,16 @@ import assert from "node:assert/strict";
 import { KIND, createCitizens, hash } from "../game/citizens.mjs";
 import { solidGrid } from "../game/collide.mjs";
 import { createCrossing } from "../game/crossing.mjs";
+import { createCutoff } from "../game/cutoff.mjs";
 import { createDriving } from "../game/driving.mjs";
 import { createClear, createEmergency } from "../game/emergency.mjs";
 import { carOverlaps } from "../game/hit.mjs";
+import { impulse, massOf, ranInto } from "../game/impact.mjs";
 import { createBusway } from "../game/busway.mjs";
 import { buildLanes, busways, laneRoad, DIR } from "../game/lanes.mjs";
 import { createMoney } from "../game/money.mjs";
 import { createParked } from "../game/parked.mjs";
-import { createPatrol, PATROLS, WAIT } from "../game/patrol.mjs";
+import { createPace, createPatrol, PATROLS, RAM, WAIT } from "../game/patrol.mjs";
 import { createPolice } from "../game/police.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
@@ -38,31 +40,43 @@ const startOf = (k) => starts[hash(11, k, 3) % starts.length];
 const OFFICERS = [1, 2, 3, 4, 5, 6];
 const vehicle = VEHICLES.find((v) => v.id === "sedan-red");
 
-function city(k, { stars = 2, how = "stops" } = {}) {
+function city(k, { stars = 2, how = "stops", dt = STEP } = {}) {
   const n = startOf(k), at = { x: (n.c + 0.5) * T, y: (n.r + 0.5) * T }, seed = k + 1;
   const signals = signalsAt(seed), transit = realTransit(map), crossing = createCrossing({ lanes, signals, cols, rows, isCross });
   for (const l of transit.lines) for (const leg of l.legs) for (const gate of leg.gates) gate.J = signals.junctions.find((J) => J.cells[0].c === gate.J.cells[0].c && J.cells[0].r === gate.J.cells[0].r);
   const view = { x: 0, y: 0, w: 844, h: 434 }, area = { x: 0, y: 0, w: 1100, h: 690 }, kino = { x: at.x, y: at.y, vx: 0, vy: 0, running: false, alive: true, dir: 0 };
   const look = () => { view.x = kino.x - 422; view.y = kino.y - 217; area.x = view.x - 128; area.y = view.y - 128; };
   look();
-  const g = { t: 100000 + seed * 7919, kino, view, signals, bad: { hit: 0, bus: 0, overlap: 0, popped: 0 }, sirens: new Set(), bumps: 0, least: Infinity, jam: 0, caughtAt: 0 };
+  const g = { t: 100000 + seed * 7919, kino, view, signals, bad: { hit: 0, bus: 0, overlap: 0, popped: 0, wall: 0, more: 0 }, sirens: new Set(), bumps: 0, health: 100, rams: 0, bumpedAt: -Infinity, doneAt: Infinity, sides: false, least: Infinity, jam: 0, caughtAt: 0 };
   const citizens = createCitizens({ cols, rows, kinds, seed, max: 40, mayCross: (c, r) => crossing.safe(c, r, traffic.cars, g.t) });
-  const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count: 20, seed, signals, extra: [PATROL, PATROL, PATROL], fits: (car) => !transit.hits(car) && !crossing.endangers(car, citizens, g.t), walkers: () => crossing });
+  const traffic = createTraffic({ lanes, tile: T, vehicles: VEHICLES, count: 20, seed, signals, extra: [PATROL, PATROL, PATROL, PATROL, PATROL], fits: (car) => !transit.hits(car) && !crossing.endangers(car, citizens, g.t), walkers: () => crossing });
   traffic.setParked(parked);
   const clear = createClear({ lanes, signals, isCross, people: citizens, buses: transit.buses }), emergency = createEmergency({ traffic, lanes, signals, isCross, clear });
-  const driving = createDriving({ grids: [grid], cars: [traffic.cars, transit.buses] });
+  const driving = createDriving({ grids: [grid], cars: [traffic.cars, transit.buses], weigh: (c) => (patrol.after(c) ? massOf(c) : Infinity) });
+  // A patrol car's ram, as main.js takes it: it wears his car and pushes it.
+  const push = {}, ram = (blow, c) => {
+    if (g.t - g.bumpedAt < 500 || !driving.on) return;
+    g.bumpedAt = g.t; g.rams++;
+    g.health = Math.max(0, g.health - Math.max(0, Math.round((blow - 40) * 0.3)));
+    impulse(driving, { x: c.x, y: c.y, nx: c.nx, ny: c.ny, blow }, 1, push);
+    driving.shove(push.vx, push.vy, push.spin);
+  };
   driving.enter(vehicle, at.x, at.y, n.dir * Math.PI / 2, 1e9);
   const clock = { ms: 9 * 60000 }, money = createMoney({ storage: { get: async () => null, set: async () => {} }, now: () => clock.ms, start: 200000, person: (id) => ({ id, lives: { stratum: 3 }, job: {} }) });
   const busway = createBusway({ lines: transit.lines, width: 28 });
   let patrol = null;
   const police = createPolice({ officers: () => OFFICERS.map((id, i) => ({ id, x: at.x + 2000, y: at.y + 40 * i, partner: OFFICERS[i ^ 1] })), citizens, see, seed, money, station: at, patrolSees: (q) => patrol.sees(q), summon: () => !!g.walkers });
-  patrol = createPatrol({ cars: traffic.cars, vehicle: PATROL, emergency, traffic, police, citizens, see, grids: [grid], others: [transit.buses], siren: { set: (id) => g.sirens.add(id), stop: (id) => g.sirens.delete(id) }, bump: () => g.bumps++, tile: T });
+  patrol = createPatrol({ cars: traffic.cars, vehicle: PATROL, emergency, traffic, police, citizens, see, grids: [grid], others: [transit.buses], siren: { set: (id) => g.sirens.add(id), stop: (id) => g.sirens.delete(id) }, cutoff: createCutoff({ lanes, tile: T }), bump: (blow, c) => { g.bumps++; ram(blow, c); }, tile: T });
   const env = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false, spotted: false, patrolled: false, expected: false }, clock, view, area, cars: traffic.cars };
-  const chased = { kino: { x: 0, y: 0, alive: true, hidden: false, car: null }, view };
+  const chased = { kino: { x: 0, y: 0, alive: true, hidden: false, car: null, pace: 0 }, view }, pace = createPace();
   Object.assign(g, { traffic, emergency, police, patrol, driving, citizens, env, units: patrol.units, forget: (car) => was.delete(car) });
   // The driver who flees: along the lanes, taking at each fork the way that leads further from the patrols.
-  let goal = -1, turns = 0;
+  let goal = -1, turns = 0, stood = 0, backing = 0, side = 1;
   const flee = () => {
+    // Held by something: he backs off to one side, then to the other, as anybody would.
+    stood = Math.abs(driving.speed) < 20 ? stood + dt : 0;
+    if (stood > 600) { stood = 0; backing = 700; side = -side; goal = -1; }
+    if (backing > 0) { backing -= dt; return [-driving.hx - side * driving.hy, -driving.hy + side * driving.hx]; }
     const near = () => {
       const car = g.units.find((u) => u.car.placed)?.car;
       return car ?? { x: kino.x - driving.hx * 100, y: kino.y - driving.hy * 100 };
@@ -77,29 +91,48 @@ function city(k, { stars = 2, how = "stops" } = {}) {
       goal = next.reduce((a, b) => (end(b) > end(a) ? b : a));
     }
     const m = lanes.nodes[goal], dx = (m.c + 0.5) * T - driving.x, dy = (m.r + 0.5) * T - driving.y, d = Math.hypot(dx, dy);
-    return [dx / d, dy / d];
+    // Round whoever of the traffic is in the way (the game pushes them aside; here they are walls).
+    let by = 0;
+    const round = (x, y) => {
+      const rx = x - driving.x, ry = y - driving.y, on = rx * driving.hx + ry * driving.hy, off = ry * driving.hx - rx * driving.hy;
+      if (on > 0 && on < 110 && Math.abs(off) < 30) by = off > 0 ? -0.6 : 0.6;
+    };
+    for (const c of traffic.cars) if (c.placed && !patrol.after(c)) round(c.x, c.y);
+    for (const p of solids) round(p.x + p.w / 2, p.y + p.h / 2);
+    return [dx / d - by * dy / d, dy / d + by * dx / d];
   };
-  const stuck = [0, 0, 0], was = new Map(), box = { x: 0, y: 0, w: 8, h: 8 };
+  let allowed = 0;
+  const stuck = [0, 0, 0, 0, 0], was = new Map(), box = { x: 0, y: 0, w: 8, h: 8 };
   g.step = (ms = STEP) => { for (const end = g.t + ms - 1e-6; g.t < end;) {
-    g.t += STEP; clock.ms += STEP;
+    g.t += dt; clock.ms += dt;
     busway.update(driving.on ? driving : null, [], traffic.cars);
-    transit.update(STEP, g.t, 12, busway.list); crossing.watch(citizens, null, STEP);
+    transit.update(dt, g.t, 12, busway.list); crossing.watch(citizens, null, dt);
     traffic.setObstacle(driving.on ? { x: driving.x - 16, y: driving.y - 16, w: 32, h: 32 } : null);
-    traffic.update(STEP, kino.x, kino.y, 1000, 520, g.t);
-    emergency.update(STEP, g.t, view);
+    traffic.update(dt, kino.x, kino.y, 1000, 520, g.t);
+    emergency.update(dt, g.t, view);
     if (driving.on) {
       const [dx, dy] = how !== "stops" && police.state !== "caught" ? flee() : [0, 0];
-      driving.update(STEP, dx, dy, dx || dy ? (how === "crawls" ? 0.35 : 1) : 0);
+      const v0 = driving.speed;
+      driving.update(dt, dx, dy, dx || dy ? (how === "crawls" ? 0.35 : 1) : 0);
+      for (let i = 0; i < driving.crashes.count; i++) {
+        const c = driving.crashes[i], theirs = patrol.after(c.car), ran = theirs && ranInto(c.car, { hx: driving.hx, hy: driving.hy, speed: v0 }, -c.nx, -c.ny);
+        if (ran) ram(Math.max(c.blow, RAM[police.heat]), { x: c.x, y: c.y, nx: -c.nx, ny: -c.ny });
+        else if (theirs) patrol.hit(c.car, c, massOf(driving));
+        if (ran) patrol.rammed(c.car);
+        if (!ran && c.blow >= 60 && police.state === "chase") police.report({ what: "vehicle", p: { id: -1, x: c.x, y: c.y } });
+      }
       kino.x = driving.x; kino.y = driving.y;
+      if (!g.health) { g.doneAt = Math.min(g.doneAt, g.t); driving.dead = true; if (Math.abs(driving.speed) < 20) driving.leave(); }
     }
     look();
-    citizens.update(STEP, kino, area, view);
+    citizens.update(dt, kino, area, view);
     const k = env.kino, c = chased.kino;
     k.x = c.x = kino.x; k.y = c.y = kino.y; k.alive = c.alive = kino.alive; c.hidden = k.hidden;
-    k.car = driving.on; k.rolling = driving.on && Math.abs(driving.speed) > 25; k.spotted = patrol.spotted; k.patrolled = patrol.patrolled; k.expected = patrol.expected;
+    c.pace = pace(kino.x, kino.y, dt);
+    k.car = driving.on; k.rolling = driving.on && c.pace > 25; k.spotted = patrol.spotted; k.patrolled = patrol.patrolled; k.expected = patrol.expected;
     c.car = driving.on ? driving : null;
-    police.update(STEP, env);
-    patrol.update(STEP, chased);
+    police.update(dt, env);
+    patrol.update(dt, chased);
     // every police car there is: put on the street in the picture, gone from it, or jumping about in it
     for (const car of traffic.cars) {
       if (car.vehicle !== PATROL && car.vehicle.id !== "police") continue;
@@ -107,12 +140,20 @@ function city(k, { stars = 2, how = "stops" } = {}) {
       if (o !== undefined && kino.alive && (!!o !== car.placed ? seen(o || car) : car.placed && seen(car) && Math.hypot(o.x - car.x, o.y - car.y) > 30)) { g.bad.popped++; g.gone = `${car.vehicle.id} ${JSON.stringify(o)} -> ${car.placed ? `${car.x | 0},${car.y | 0}` : "off"} him ${kino.x | 0},${kino.y | 0} reserved ${car.reserved}`; }
       was.set(car, car.placed ? { x: car.x, y: car.y } : null);
     }
+    allowed = Math.max(allowed, PATROLS[police.heat]);
+    const out = g.units.filter((u) => u.car.placed);
+    if (out.length > allowed + 1) g.bad.more++;
+    for (const u of out) {
+      if (u.mode !== "off" && u.car.loose && built[Math.floor(u.car.y / T) * cols + Math.floor(u.car.x / T)]) g.bad.wall++;
+      const ax = u.car.x - kino.x, ay = u.car.y - kino.y;
+      if (Math.hypot(ax, ay) < 8 * T) for (const q of out) { const bx = q.car.x - kino.x, by = q.car.y - kino.y; if (Math.hypot(bx, by) < 8 * T && ax * bx + ay * by < 0) g.sides = true; }
+    }
     g.units.forEach((u, i) => {
       const { car } = u;
       if (!car.placed) { stuck[i] = 0; return; }
       const d = Math.hypot(car.x - kino.x, car.y - kino.y);
       g.least = Math.min(g.least, d);
-      stuck[i] = car.speed < 5 && d > 10 * T && g.emergency.state(car) === "coming" && police.state === "chase" ? stuck[i] + STEP : 0;
+      stuck[i] = car.speed < 5 && d > 10 * T && g.emergency.state(car) === "coming" && police.state === "chase" ? stuck[i] + dt : 0;
       g.jam = Math.max(g.jam, stuck[i]);
       if (car.speed > 30) {
         for (let j = 0; j < citizens.count; j++) { const p = citizens.at(j); box.x = p.x - 4; box.y = p.y - 4; if (p.by !== "police" && citizens.inStreet(p) && carOverlaps(car, box)) { g.bad.hit++; if (FULL) console.log("  hit", u.mode, g.emergency.state(car), Math.round(car.speed), p.move, p.pose); } }
@@ -128,25 +169,34 @@ const until = (g, ms, done) => { const from = g.t; while (!done() && g.t < from 
 
 // So many chases of one kind; what came of them.
 function chases(n, stars, how) {
-  const out = { caught: 0, away: 0, still: 0, reached: 0, seen: 0, times: [], jam: 0, bumps: 0, bad: { hit: 0, bus: 0, overlap: 0, popped: 0 }, cars: 0 };
+  const out = { caught: 0, away: 0, still: 0, reached: 0, seen: 0, times: [], jam: 0, bumps: 0, bad: { hit: 0, bus: 0, overlap: 0, popped: 0, wall: 0, more: 0 }, cars: 0, rammed: 0, done: [], sides: 0, two: 0 };
   for (let k = 0; k < n; k++) {
     const g = city(k, { stars, how });
     g.alarm();
     let most = 0;
+    const from = g.t;
     const took = until(g, 100000, () => { most = Math.max(most, g.units.filter((u) => u.car.placed).length); return g.police.state === "caught" || g.police.state === "calm"; });
     if (FULL && (g.least >= 6 * T || g.jam > 5000)) console.log("  start", k, stars, how, "least", Math.round(g.least / T), "jam", g.jam / 1000, g.police.state, g.units.map((u) => u.mode + " " + g.emergency.state(u.car) + (u.car.placed ? ` ${u.car.x / T | 0},${u.car.y / T | 0}` : "")).join(" | "), "him", g.kino.x / T | 0, g.kino.y / T | 0);
     if (g.police.state === "caught") { out.caught++; out.times.push(Math.round(took)); } else if (g.police.state === "calm") out.away++; else out.still++;
     if (g.least < 6 * T) out.reached++;
     out.cars = Math.max(out.cars, most);
+    if (process.env.DIAG) console.log("DIAG", k, stars, g.police.state, "took", took.toFixed(0), "rams", g.rams, "hp", g.health, "on", g.driving.on, "spd", g.driving.speed | 0, g.units.filter((u) => u.car.placed).map((u) => `${u.mode}:${Math.hypot(u.car.x - g.kino.x, u.car.y - g.kino.y) | 0}`).join(" "), "crew", g.police.crew.length);
+    if (g.rams) out.rammed++;
+    if (g.sides) out.sides++;
+    if (most >= 2) out.two++;
+    out.done.push(Math.round((g.doneAt - from) / 1000));
     out.jam = Math.max(out.jam, g.jam / 1000);
     out.bumps += g.bumps;
     if (FULL && g.hits) console.log("  bus", k, [...g.hits].slice(0, 3).join("; "), g.hits.size);
     for (const key in out.bad) out.bad[key] += g.bad[key];
   }
   out.times.sort((a, b) => a - b);
+  out.done.sort((a, b) => a - b);
   return out;
 }
 const N = FULL ? 60 : 12;
+// Those who flee at so many stars: run once, asked by several tests.
+const fled = new Map(), flees = (stars) => fled.get(stars) ?? fled.set(stars, chases(N, stars, "flees")).get(stars);
 
 test("one who stands: the patrol reaches him from out of view, two officers get out and he is had; nobody is run over", () => {
   for (const stars of [2, 5]) {
@@ -173,12 +223,38 @@ test("one who leaves his car and stands, far from any officer, is still come for
 });
 
 test("one who flees can get away at two stars; at five he is had far more often", () => {
-  const two = chases(N, 2, "flees"), five = chases(N, 5, "flees");
+  const two = flees(2), five = flees(5);
   if (FULL) console.log("flees 2", JSON.stringify(two), "\nflees 5", JSON.stringify(five));
   assert.ok(two.away >= N * 0.4, JSON.stringify(two));
   assert.ok(two.caught + two.away + two.still === N && five.reached >= N * 0.7, JSON.stringify(five));
   assert.ok(five.caught >= two.caught, `${five.caught} < ${two.caught}`);
   for (const o of [two, five]) assert.ok(o.bad.hit === 0 && o.bad.popped === 0 && o.jam < 60, JSON.stringify(o)); // s a patrol far from him may wait in a queue
+});
+
+// The bounds hold over 60 chases (KINO_SIM_FULL=1), with room to spare: there they gave 37 and 40 rammed, 28 done for, 29 from two sides.
+test("one who flees at full speed is rammed: at two stars in half of the chases, at five in 55 %", () => {
+  assert.ok(flees(2).rammed >= N * 0.5 && flees(5).rammed >= N * 0.55, `${flees(2).rammed} and ${flees(5).rammed} of ${N}`);
+});
+
+test("at five stars his car is done for within 60 s in 35 % of the chases", () => {
+  const { done } = flees(5);
+  assert.ok(done.filter((s) => s <= 60).length >= N * 0.35, `${done}`);
+});
+
+test("with two or more out they come from different sides", () => {
+  const o = flees(4);
+  if (FULL) console.log("flees 4", JSON.stringify(o), "\nflees 3", JSON.stringify(flees(3)));
+  assert.ok(o.sides >= N * 0.35, `${o.sides} of ${N}, ${o.two} with two out`);
+});
+
+test("at 33 and at 50 ms a frame: nobody run over, nothing popped, no patrol car through a wall, never more cars than PATROLS says and one", () => {
+  for (const o of [2, 3, 4, 5].map(flees)) assert.deepEqual([o.bad.hit, o.bad.popped, o.bad.wall, o.bad.more], [0, 0, 0, 0], JSON.stringify(o.bad));
+  for (let k = 0; k < N / 2; k++) {
+    const g = city(k, { stars: 5, how: "flees", dt: 50 });
+    g.alarm();
+    until(g, 60000, () => g.police.state === "caught" || g.police.state === "calm");
+    assert.deepEqual([g.bad.hit, g.bad.popped, g.bad.wall, g.bad.more], [0, 0, 0, 0], `${k} ${g.gone}`);
+  }
 });
 
 test("at five stars one who dawdles is bumped", () => {
@@ -205,6 +281,57 @@ test("off the lane it is an obstacle to the traffic, and back on it when the cha
   assert.equal(g.police.state, "calm");
   assert.ok(until(g, 90000, () => g.units.every((x) => x.mode === "off" && !x.car.placed)) < 90, g.units.map((x) => x.mode).join());
   assert.deepEqual([g.sirens.size, g.bad.popped], [0, 0]);
+});
+
+test("a ram that main.js feels first makes that unit hang back too", () => {
+  const g = upTo(), u = g.units.find((x) => x.mode === "loose");
+  assert.equal(u.hang <= 0, true);
+  g.patrol.rammed(u.car);
+  assert.ok(u.hang > 1000, `${u.hang}`);
+});
+
+test("he drives off: the unit beside him will let its officers out again, and what it counted starts over", () => {
+  const g = upTo(), u = g.units.find((x) => x.mode === "loose"), { driving } = g;
+  Object.assign(u, { out: true, halting: 900, nearest: 40 });
+  driving.enter(vehicle, driving.x, driving.y, driving.angle, 1e9);
+  const [hx, hy] = [driving.hx, driving.hy];
+  for (let i = 0; i < 40 && u.out; i++) { driving.update(STEP, hx, hy, 1); g.kino.x = driving.x; g.kino.y = driving.y; g.step(); }
+  assert.deepEqual([u.out, u.halting, u.nearest], [false, 0, Infinity]);
+});
+
+test("nobody gets out of a car that is still sliding", () => {
+  const g = upTo(), u = g.units.find((x) => x.mode === "loose");
+  u.still = 250;
+  u.body.shove(0, 0, 5);
+  g.step();
+  assert.ok(u.body.sliding && u.still === 0 && !u.out, `${u.still} ${u.out}`);
+});
+
+test("out of sight they drive to where he was heading, and on past it: never standing there while the chase is on", () => {
+  const g = city(3, { stars: 5 }), { emergency, police, kino } = g;
+  g.alarm();
+  until(g, 20000, () => police.state === "chase");
+  const guess = { x: kino.x + 8 * T, y: kino.y, vx: 180, vy: 0 };
+  for (const [key, value] of Object.entries({ state: "chase", heat: 5, guess })) Object.defineProperty(police, key, { get: () => value, configurable: true });
+  g.driving.leave();
+  Object.assign(kino, { x: kino.x > cols * T / 2 ? kino.x - 4000 : kino.x + 4000 });
+  g.env.kino.hidden = true;
+  const aimed = [], { aim, call } = emergency;
+  emergency.aim = (car, x, y) => { aimed.push([x - guess.x, y - guess.y]); aim(car, x, y); };
+  emergency.call = (car, x, y, ...a) => { aimed.push([x - guess.x, y - guess.y]); return call(car, x, y, ...a); };
+  g.step(60000);
+  assert.ok(aimed.some(([x, y]) => x === 0 && y === 0), "never to where he is taken to be");
+  assert.ok(aimed.some(([x, y]) => x >= 8 * T && y === 0), "never on past it");
+});
+
+test("a police car of the traffic that has seen him goes where they take him to be, not where he is", () => {
+  const g = passed(0, { stars: 5 }), { emergency, police, kino, beat } = g, guess = { x: kino.x + 40 * T, y: kino.y, vx: 0, vy: 0 };
+  Object.defineProperty(police, "guess", { get: () => guess, configurable: true });
+  const aimed = [], { aim, attach } = emergency;
+  emergency.aim = (car, x, y) => { if (car === beat) aimed.push(x === guess.x && y === guess.y); aim(car, x, y); };
+  emergency.attach = (car, x, y, o) => { if (car === beat) aimed.push(x === guess.x && y === guess.y); return attach(car, x, y, o); };
+  until(g, 6000, () => aimed.length > 3);
+  assert.ok(aimed.length && aimed.every(Boolean), `${aimed}`);
 });
 
 test("he faints, and wakes far away: they let him go, the patrols drive off, the officers are free, and nothing starts again there", () => {
@@ -244,8 +371,9 @@ test("no patrol is called at one star, nor at once", () => {
 });
 
 // Calm and wanted, on foot or stopped on the pavement by a lane, and a police car of the ordinary traffic coming down it.
-function passed(k, { stars = 5, how = "foot", back = 4 } = {}) {
-  const g = city(k, { stars, how: "stops" }), { traffic, driving, kino } = g, n = lanes.nodes.indexOf(startOf(k)), [hx, hy] = DIR[lanes.nodes[n].dir];
+function passed(k, { stars = 5, how = "foot", back = 4, node = startOf(k) } = {}) {
+  const g = city(k, { stars, how: "stops" }), { traffic, driving, kino } = g, n = lanes.nodes.indexOf(node), [hx, hy] = DIR[node.dir];
+  Object.assign(kino, { x: (node.c + 0.5) * T, y: (node.r + 0.5) * T });
   // to the right of its lane, on the pavement if there is one
   let side = 1;
   while (side < 3 && kinds[Math.floor(kino.y / T + hx * side) * cols + Math.floor(kino.x / T - hy * side)] !== KIND.WALK) side++;
@@ -342,3 +470,39 @@ test("driving past one at three stars: that very car goes after him, and goes ba
   assert.ok(tried >= 8 && followed >= tried * 0.5, `${followed} of ${tried}`);
 });
 
+
+// Where it may not stand (a crossing, a bend) a car told to halt rolls on: it must not drive away with its officers.
+test("one who stands with a police car of the traffic beside him at two stars: two officers out within 5 s in all of 20 places, and the car back to its rounds", () => {
+  const failed = [];
+  const crossings = lanes.nodes.filter((n) => isCross(n.c, n.r) && !n.wide && !n.oneWay && n.next.length === 1 && n.prev.length === 1 && n.c > 30 && n.c < cols - 30 && n.r > 30 && n.r < rows - 30);
+  for (let k = 0; k < 20; k++) {
+    const g = passed(k, { stars: 2, how: "stops", node: crossings[hash(17, k, 3) % crossings.length] }), { beat } = g;
+    if (until(g, 8000, () => g.police.state === "chase" || g.police.state === "caught") === Infinity) { failed.push(`${k} no chase`); continue; }
+    if (until(g, 5000, () => officers(g).length >= 2) === Infinity) failed.push(`${k} ${officers(g).length} out, car ${Math.hypot(beat.x - g.kino.x, beat.y - g.kino.y) | 0} off`);
+    g.police.slip(1e9);
+    g.driving.leave(); g.kino.x += 6 * T; // he is taken away: nobody is left in its way
+    if (until(g, 30000, () => !beat.reserved) === Infinity || beat.loose) failed.push(`${k} not back`);
+    assert.equal(g.bad.popped, 0, `${k}: ${g.gone}`);
+  }
+  assert.deepEqual(failed, []);
+});
+
+test("a chase ends and a unit beside him is leaving: hit, it stops and its two officers get out", () => {
+  const failed = [];
+  let tried = 0;
+  for (let k = 0; k < 40 && tried < 6; k++) {
+    const g = city(k, { stars: 2, how: "stops" });
+    g.alarm();
+    const near = () => g.units.find((u) => u.car.placed && Math.hypot(u.car.x - g.kino.x, u.car.y - g.kino.y) < 6 * T && see(u.car, g.kino));
+    if (until(g, 40000, near) === Infinity) continue;
+    g.police.slip(1e9);
+    if (until(g, 3000, () => near()?.mode === "leaving") === Infinity) continue;
+    const u = near(), { car } = u;
+    tried++;
+    g.police.report({ what: "vehicle", p: { id: -1, x: car.x, y: car.y } });
+    assert.equal(g.police.state, "chase", `${k}`);
+    if (until(g, 5000, () => officers({ police: g.police, beat: car }).length >= 2) === Infinity) failed.push(`${k} ${officers({ police: g.police, beat: car }).length} out, ${u.mode}, ${Math.hypot(car.x - g.kino.x, car.y - g.kino.y) | 0} off`);
+  }
+  assert.ok(tried >= 4, `${tried}`);
+  assert.deepEqual(failed, []);
+});

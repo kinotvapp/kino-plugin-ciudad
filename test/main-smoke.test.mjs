@@ -2379,6 +2379,35 @@ test("the patrol wrecks his car: he gets out by himself and they catch him", asy
   store.clear();
 });
 
+test("calm, he drives into an ordinary police car: two stars at once, and once he stands its two officers get out", async () => {
+  store.clear();
+  const { search } = location;
+  location.search = "?autostart&drive=taxi&at=60,228"; // Carrera 30, eastwards
+  ({ city, health, stick, clock } = await open());
+  ({ me, citizens } = city);
+  location.search = search;
+  const { police, driving, traffic } = city;
+  police.report = __g.report;
+  step(600);
+  assert.deepEqual([police.state, police.heat], ["calm", 0]);
+  const car = traffic.cars.find((c) => c.placed && !c.reserved && c.vehicle.kind === "car" && Math.abs(c.hx * c.hy) < 0.01);
+  car.vehicle = VEHICLES.find((v) => v.id === "police");
+  car.cruise = car.speed = 0;
+  driving.enter(driving.vehicle, car.x - car.hx * 200, car.y - car.hy * 200, car.angle, "his");
+  for (const c of traffic.cars) if (c !== car && c.placed && Math.hypot(c.x - driving.x, c.y - driving.y) < 300) traffic.remove(c); // the street between them is free
+  hold(car.hx, car.hy);
+  let fast = 0;
+  assert.ok(until(() => { car.speed = 0; if (driving.crashes.count) return true; fast = Math.abs(driving.speed); return false; }, 200), "he never reaches it");
+  hold(0, 0);
+  step(2);
+  assert.ok(fast >= 100, `${fast}`);
+  assert.deepEqual([police.state, police.heat], ["chase", 2]);
+  const near = () => police.crew.filter((m) => Math.hypot(m.p.x - car.x, m.p.y - car.y) < 96).length;
+  assert.ok(until(() => Math.abs(driving.speed) < 25, 300), "he never stands");
+  assert.ok(until(() => near() >= 2, 300), `${near()} out, ${police.crew.length} after him, ${police.state}, car ${car.placed} ${car.loose} ${car.halted}`);
+  store.clear();
+});
+
 // Calm, no stars, on foot beside an ordinary police car that stands, nobody else in the way of his blow.
 async function besidePolice(wait = 0, moving = false) {
   store.clear();
