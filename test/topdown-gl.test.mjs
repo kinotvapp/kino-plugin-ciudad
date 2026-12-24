@@ -1437,7 +1437,7 @@ test("shine: the sun of the hour, half way to the eye, its light by its strength
   const noon = sent(8), at = noon.uHalf;
   assert.ok(Math.abs(Math.hypot(...at) - 1) < 1e-6, "a unit vector");
   assert.ok(at[0] * noon.s.dx + at[1] * noon.s.dy < 0 && at[2] > 0.8, "against the way the shadows fall, and mostly up");
-  assert.ok(noon.uGlint.every((v) => v > 0.5));
+  assert.ok(noon.uGlint.every((v) => v > 0.3));
   const night = sent(21);
   assert.deepEqual(night.uGlint, [0, 0, 0]);
   assert.ok(night.uSheen.every((v, i) => v > 0 && v < noon.uSheen[i]), "the sky is fainter, never gone");

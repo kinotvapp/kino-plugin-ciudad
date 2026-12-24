@@ -47,6 +47,7 @@ TABLE = [
     ("police", "car", 1564, 1710, 176, 461, 48, 25.62, 1),
 ]
 ZOOM = {"motorbike": 1.2}  # Kino on it is as big as on foot (people are drawn large beside the cars); its body for the walls stays smaller
+BEACON = {"police"}  # its roof lights blink (lights.mjs)
 # Stop-bar cells at x 320.., y 240, index 0 red, 1 yellow, 2 green; 4 px pitch gutter.
 LIGHT_X, BAR_Y, BAR_W, BAR_H, PITCH = 322, 240, 32, 8, 36
 DAMAGE = ROOT / "tools" / "cars" / "damage-sheet.png"
@@ -344,6 +345,8 @@ def build():
             f'  {{ id: "{vid}", kind: "{kind}", u0: {l / W:.6f}, v0: {t / H:.6f}, u1: {r / W:.6f}, v1: {b / H:.6f}, '
             f"length: {length:.2f}, width: {width:.2f}, weight: {weight}"
         )
+        if vid in BEACON:
+            lines[-1] += ", beacon: true"
         if vid in ZOOM:
             lines[-1] += f", zoom: {ZOOM[vid]}"
         states = [f"    {name.split()[1]}: {e}," for name, e in entries.items() if name.split()[0] == vid]

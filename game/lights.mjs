@@ -27,13 +27,13 @@ const LANTERN = [1.25, 0.72, 0.28], UPLIGHT = [1.25, 0.9, 0.5], POOL = [0.45, 1,
 const PUMP = [1.05, 1.12, 1.19], STATION = [1.15, 0.95, 0.68], BULBS = [1.6, 1.15, 0.45], PLATE = [1.5, 1.35, 1.1];
 const SODIUM_ZONES = new Set(["sancristobal", "candelaria", "restrepo", "fontibon"]); // the rest (Chicó, the offices) is whiter
 // u, v: the bulb in the art box (v under 0: up in what rises above it); a mirrored variant has it on the other side. No rgb: by the neighbourhood.
-const LAMPS = { lamp: { size: 250, u: 0.34, v: 0.34 }, streetlamp: { size: 250, u: 0.26, v: 0.13 }, lantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, streetlantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, pole: { rgb: SODIUM, size: 250, u: 0.88, v: -0.52 } };
+const LAMPS = { lamp: { size: 340, u: 0.34, v: 0.34 }, streetlamp: { size: 340, u: 0.26, v: 0.13 }, lantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, streetlantern: { rgb: LANTERN, size: 210, u: 0.5, v: 0.33 }, pole: { rgb: SODIUM, size: 340, u: 0.88, v: -0.52 } };
 const SHOPS = {
   tienda: [0.5, 1.1, 0.6], panaderia: [1.25, 0.85, 0.4], drogueria: [0.45, 1, 1.25], corrientazo: [1.3, 0.62, 0.42],
   banco: [0.95, 0.9, 0.7], taller: [1.15, 0.75, 0.42], gasolinera: [1.3, 1.05, 0.95],
 };
 for (const rgb of Object.values(SHOPS)) rgb.spill = rgb.map((v, i) => 0.6 * WARM[i] + 0.4 * v); // through the door and the windows
-const HEAD = [1.7, 1.6, 1.35], TAIL = [1, 0.05, 0.03], BLUE = [0, 0.35, 1.7], RED = [1.6, 0, 0.06], SCREEN = [0.1, 0.13, 0.15], CABIN = [0.75, 0.8, 0.85];
+const HEAD = [1.7, 1.6, 1.35], TAIL = [1, 0.05, 0.03], BLUE = [0, 0.35, 1.7], RED = [1.6, 0, 0.06], SCREEN = [0.27, 0.372, 0.54], CABIN = [0.75, 0.8, 0.85];
 const SIGNAL = [[0.8, 1.6, 1], [1.6, 1.4, 0.6], [1.6, 0.7, 0.6]]; // green, yellow, red
 const FLOOR_H = 32, SIGN_Z = 16, STATION_Z = 20, BEACON_MS = 260;
 const LAST_SHOWING = 23.5;
@@ -64,7 +64,7 @@ export function createLights(objects, PROPS, zoneAt) {
     const lamp = LAMPS[type], art = PROPS[type] ?? { w: 0, h: 0 }, u = p.variant ? 1 - lamp.u : lamp.u;
     const bx = x + (u - 0.5) * art.w, by = y + (lamp.v - 0.5) * art.h, z = LEANING.has(type) ? leanZ((1 - lamp.v) * art.h) : 0;
     const rgb = lamp.rgb ?? (!zoneAt || SODIUM_ZONES.has(zoneAt(x, y).key) ? SODIUM : WARM), k = 0.94 + 0.06 * hash(id, 5), flicker = hash(id, 6) < 1 / 40;
-    add(id, bx, by + 8, z, lamp.size, lamp.size, rgb, k, 30, 0, 0, 0, 0, flicker); // a little below the bulb: the ground at the foot is lit
+    add(id, bx, by + 8, z, lamp.size, lamp.size, rgb, lamp.size > 300 ? 0.92 * k : k, 30, 0, 0, 0, 0, flicker); // a little below the bulb: the ground at the foot is lit
     add(id, bx, by, z, 34, 34, rgb, 1.6 * k, 30, 0, 0, 0, BULB_FAR, flicker);
   };
   // Uplights at the foot of a front, evenly along it.
