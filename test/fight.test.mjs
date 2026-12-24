@@ -1501,8 +1501,8 @@ test("one at a time, none while he fights, and only who has the energy, sees him
   assert.equal(never({}, -100, (w) => { w.kino.alive = false; }), 0, "switched off");
 });
 
-test("whoever he has just fought does not come back for more until they have parted", () => {
-  let again = 0;
+test("whom he left in the middle of a fight does not forget: not at once, but every time they see him after they have parted", () => {
+  let again = 0, seen = 0;
   for (let i = 0; i < 20; i++) {
     const w = world({ seed: i * 13 + 1, angry: () => true }), { p, fight, kino } = w;
     w.brawl();
@@ -1513,10 +1513,43 @@ test("whoever he has just fought does not come back for more until they have par
     w.run(8000, () => { kino.x = p.x + 100 * [0, 1, 1, 1, 0, -1, -1, -1][p.dir]; kino.y = p.y + 100 * [1, 1, 0, -1, -1, -1, 0, 1][p.dir]; assert.ok(!(p.after > 0), "at once"); });
     kino.x = -5000; w.run(100);
     w.put(-120, 0); kino.x = 400; kino.y = 400; w.put(-120, 0); p.dir = 2; w.citizens.release(p); p.wait = 500; // looking his way
+    w.log.length = 0;
     w.run(100);
-    if (p.after > 0) again++;
+    seen++;
+    if (p.after > 0 && w.log.some((e) => e.type === "again" && e.who === p && e.says === "dare")) again++;
   }
-  assert.ok(again > 4 && again < 16, `${again} of 20 the next time`);
+  assert.equal(again, seen, `${again} of ${seen} the next time`);
+});
+
+test("they have him again too when he comes back to them, without having been out of their sight", () => {
+  for (let i = 0; i < 12; i++) {
+    const w = world({ seed: i * 17 + 1, angry: () => true }), { p, fight, kino } = w;
+    w.brawl();
+    w.walk(60); w.run(9000, () => { if (fight.foe) kino.x = p.x + 90; });
+    assert.equal(fight.foe, null);
+    w.walk(0); w.run(4000, () => { kino.x = p.x + 100; kino.y = p.y; });
+    assert.ok(!(p.after > 0) && !fight.foe, "he only stood there");
+    w.run(3000, () => { if (!fight.foe && !(p.after > 0)) { kino.x = p.x + 38; kino.y = p.y; } });
+    assert.equal(fight.foe, p, `seed ${i}`);
+  }
+});
+
+test("who had enough and ran from him has nothing pending: by luck, as anybody angry", () => {
+  const back = (end) => {
+    let n = 0;
+    for (let i = 0; i < 20; i++) {
+      const w = world({ seed: i * 13 + 1, angry: () => true }), { p, fight, kino } = w;
+      w.brawl(); end(w); fight.reset();
+      kino.x = -5000; w.run(8000);
+      kino.x = 400; kino.y = 400; p.energy = 100; w.put(-120, 0); p.dir = 2; w.citizens.release(p); p.wait = 500;
+      w.run(100);
+      if (p.after > 0) n++;
+    }
+    return n;
+  };
+  assert.equal(back(() => {}), 20, "control: left in the middle");
+  const some = back((w) => { for (let k = 0; w.fight.foe && k < 20; k++) { w.offGuard(); w.fight.punch(); w.run(400); } assert.equal(w.fight.foe, null); });
+  assert.ok(some > 3 && some < 17, `${some} of 20`);
 });
 
 test("who cannot get to him gives up for good; who was not free to come is still asked", () => {
@@ -1600,7 +1633,7 @@ test("random play: one foe at most, nobody in a wall, nobody left behind, events
   let rnd = 5, left = 0, speed = 0, a = 0, mash = 0;
   const rand = (n) => { rnd ^= rnd << 13; rnd ^= rnd >>> 17; rnd ^= rnd << 5; return (rnd >>> 0) % n; };
   const solid = (x, y) => x < 0 || y < 0 || x >= 768 || y >= 768 || kinds[Math.floor(y / 32) * cols + Math.floor(x / 32)] === KIND.SOLID;
-  const n = { bump: 0, swing: 0, punch: 0, kick: 0, hurt: 0, down: 0, block: 0, fell: 0 }, events = fight.events, records = new Set();
+  const n = { bump: 0, swing: 0, punch: 0, kick: 0, hurt: 0, down: 0, block: 0, fell: 0, again: 0 }, events = fight.events, records = new Set();
   let deaths = 0, chases = 0, foes = new Set();
   const cars = [336, 720, 368, 720, 336, 690].map((y, i) => car(i * 250, y, 150, i % 2 ? BUS : SEDAN));
   let mostDown = 0;
