@@ -47,7 +47,7 @@ export function createCarhits({ traffic, citizens, still = () => false, driverOf
   const onRoad = (x, y) => { const k = citizens.kindAt(x, y); return k === KIND.ROAD || k === KIND.CROSS; };
   const stage = (h) => h >= DENTED ? 0 : h >= SMOKING ? 1 : h > 1 ? 2 : 3; // 3: done for, or about to be
   // Is there room for one more to stop? Those about to drive on still count.
-  const roomFor = (car) => { let n = 0; for (const c of traffic.cars) if (c !== car && (c.halted || c.halting)) n++; return n < MOST; };
+  const roomFor = (car) => { let n = 0; for (const c of traffic.cars) if (c !== car && (c.halted || c.halting) && c.vehicle.id !== "police" && c.vehicle.id !== "patrol") n++; return n < MOST; };
   const today = () => clock ? Math.floor(clock.ms / DAY) : 0;
 
   // ---- The blow

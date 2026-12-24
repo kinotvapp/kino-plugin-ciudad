@@ -7,9 +7,10 @@ import { KIND, createCitizens } from "../game/citizens.mjs";
 import { solidGrid } from "../game/collide.mjs";
 import { createDriving } from "../game/driving.mjs";
 import { createFight, limitOf } from "../game/fight.mjs";
-import { carOverlaps } from "../game/hit.mjs";
+import { carDeep, carOverlaps } from "../game/hit.mjs";
 import { massOf } from "../game/impact.mjs";
 import { DIR, buildLanes } from "../game/lanes.mjs";
+import { createLaneBack } from "../game/lane-back.mjs";
 import { createParked } from "../game/parked.mjs";
 import { createShove } from "../game/shove.mjs";
 import { buildSignals } from "../game/signals.mjs";
@@ -247,6 +248,26 @@ test("by weight: a motorbike goes far, a car less, a truck little; a TransmiKino
   assert.equal(moved("taxi", (c) => { c.reserved = true; }), 0);
 });
 
+test("eased over to its lane it goes no deeper into a car, a wall or the water; out of one it is in it may", () => {
+  const taxi = vehicle("taxi"), at = (x, y) => ({ vehicle: taxi, x, y, hx: 0, hy: 1, angle: Math.PI, speed: 0, placed: true });
+  const lane = { x: 100, y: 200, hx: 0, hy: 1 }, traffic = { lane: (car, out) => Object.assign(out, lane, { y: car.y }) };
+  const glide = (spoil, from = 140) => {
+    const o = { cars: [], grids: [], wet: () => false, ...spoil }, back = createLaneBack({ traffic, blocked: () => !!o.cars.length, ...o }), car = at(from, 200), body = at(from, 200);
+    for (let i = 0; i < 200; i++) back.step(car, body, 33, 9000, { wait: 0, attach: () => false, strength: 0, steer: () => {} });
+    return body;
+  };
+  assert.ok(Math.abs(glide({}).x - 100) < 1);
+  const other = at(100, 200), half = taxi.width / 2;
+  assert.ok(glide({ cars: [[other]] }).x >= 100 + taxi.width - 1.5, "into a car");
+  const grid = { size: 32, cols: 10, rows: 20, cells: new Uint8Array(200) };
+  for (let r = 0; r < 20; r++) grid.cells[r * 10 + 2] = 1; // x 64..96
+  lane.x = 80;
+  assert.ok(glide({ grids: [grid] }).x >= 96 + half - 1.5, "into a wall");
+  assert.ok(glide({ wet: (x) => x < 96 }).x >= 96 + half - 1.5, "into the water");
+  lane.x = 160;
+  assert.ok(glide({ cars: [[other]] }, 110).x > 159, "never out of the one it is in");
+});
+
 test("seven at once: the seventh stays", () => {
   const w = world({ cars: 7 }), cars = [8, 11, 14, 17, 20, 23, 26].map((r, i) => w.car(i, 4, r, 2)), six = [true, true, true, true, true, true, false];
   assert.deepEqual(cars.map((c) => w.shove.weigh(c) !== Infinity), six, "whoever is told a weight moves");
@@ -263,11 +284,14 @@ test("100 crashes at random among 20 cars, at 16 and 50 ms: none in a wall, none
     const w = world({ cars: 20, kinds: ["taxi", "sedan-red", "motorbike", "buseta"], dt, placeR: 0, view: { x: 0, y: 0, w: N * T / 2, h: N * T } });
     w.run(3000);
     let crashes = 0, faded = 0, removed = 0, back = 0;
-    const out = new Map(); // loose -> its uid then
+    const out = new Map(), inside = new Map(); // loose -> its uid then; -> ms deeper than 8 u in another
+    let fused = 0;
     const frame = jumps(w, dt);
     const watch = () => {
       frame();
       for (const c of w.traffic.cars) {
+        const ms = c.placed && c.loose && w.traffic.cars.some((o) => o !== c && o.placed && carDeep(c, o) > 8) ? (inside.get(c) ?? 0) + dt : 0;
+        inside.set(c, ms); fused = Math.max(fused, ms);
         if (c.loose) { out.set(c, c.uid); assert.ok(!inWall(w, c), `${c.vehicle.id} in a wall at ${c.x / T},${c.y / T}, ${dt} ms`); if (c.fade) c.faded = true; }
         else if (out.has(c)) { if (c.faded) faded++; else if (!c.placed || c.uid !== out.get(c)) removed++; else back++; out.delete(c); c.faded = false; }
       }
@@ -285,6 +309,7 @@ test("100 crashes at random among 20 cars, at 16 and 50 ms: none in a wall, none
     const moving = w.traffic.cars.filter((c, i) => c.placed && Math.hypot(c.x - from[i].x, c.y - from[i].y) > 100).length;
     console.log(`${dt} ms: ${back} back, ${removed} removed, ${faded} dissolved; ${moving} of 20 moving`);
     assert.ok(moving >= 12 && back > removed + faded, `${moving} moving`);
+    assert.ok(fused <= 1000, `${fused} ms inside another, ${dt} ms`);
   }
 });
 

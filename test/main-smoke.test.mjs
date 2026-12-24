@@ -2471,9 +2471,91 @@ test("a punch on somebody else's car, no police about: as before", async () => {
   put(car.x - car.hy * (car.vehicle.width / 2 + 10), car.y + car.hx * (car.vehicle.width / 2 + 10));
   for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 60) p.x += 200; }
   hold(car.hy, -car.hx); step(2); hold(0, 0); step(2);
-  city.fight.punch(); step(40);
+  city.fight.punch();
+  assert.ok(until(() => carhits.star, 40), "the punch never landed");
+  step(40);
   const id = carhits.driver(car);
   assert.ok(told.every(([, who]) => who === id) && told.length > 0 === id >= 0, `told of more than its driver: ${JSON.stringify(told)}`);
+  store.clear();
+});
+
+// At the wheel, nobody else on the move: a crash of his into that car, as driving.mjs would tell it, taken by main.js in the next frame.
+async function atWheel() {
+  store.clear();
+  const { search } = location;
+  location.search = "?autostart&drive=taxi&at=60,228"; // Carrera 30, eastwards
+  ({ city, health, stick, clock } = await open());
+  ({ me, citizens } = city);
+  location.search = search;
+  hold(0, 0); step(600);
+  city.traffic.update = noop;
+  return city;
+}
+// `ahead` of him, so far, and coming at him when `speed`.
+function ahead(car, { speed = 0, far = 50 } = {}) {
+  const { driving } = city;
+  Object.assign(car, { placed: true, x: driving.x + driving.hx * far, y: driving.y + driving.hy * far, hx: -driving.hx, hy: -driving.hy, angle: driving.angle + Math.PI, speed });
+  return car;
+}
+function crashInto(car, blow) {
+  const { driving } = city, { update } = driving;
+  driving.update = (...a) => {
+    update(...a);
+    driving.update = update;
+    driving.crashes[0] = { car, blow, x: driving.x + driving.hx * 25, y: driving.y + driving.hy * 25, nx: -driving.hx, ny: -driving.hy };
+    driving.crashes.count = 1;
+  };
+  step(1);
+  assert.equal(driving.update, update, "no update at the wheel");
+}
+const taxiAbout = () => city.traffic.cars.find((c) => c.placed && c.vehicle.id === "taxi");
+
+test("a hard crash into a car with a driver is told twice and drawn once", async () => {
+  await atWheel();
+  const { police, carhits, driving } = city, car = ahead(taxiAbout()), told = [], real = __g.report;
+  police.report = (r) => { told.push(r.what); real(r); };
+  city.patrol.sees = () => false;
+  let seer = null; // somebody who sees it, on the pavement or wherever beside him
+  for (let id = 1; !seer && id < 900; id++) seer = citizens.arrive(id, driving.x - driving.hx * 30, driving.y - driving.hy * 30);
+  assert.ok(seer, "nobody can be brought");
+  const draws = police.draws;
+  crashInto(car, 200);
+  assert.deepEqual(told, ["vehicle", "vehicle"], `driver ${carhits.driver(car)}`);
+  assert.equal(police.draws - draws, police.state === "coming" ? 2 : 1, police.state); // called in, there is one more draw: how long they take
+  store.clear();
+});
+
+test("theirs runs into him: patrol.rammed; the damage goes by no more than 1.5 RAM of the stars; and what he hits sliding from it is not his offence", async () => {
+  await atWheel();
+  const { police, carhits, patrol, driving, shove } = city, theirs = patrol.units[0].car, rammed = [];
+  patrol.rammed = (car) => rammed.push(car);
+  patrol.update = noop; police.update = noop;
+  const takes = { 2: [9, 20], 3: [14, 26], 4: [18, 33], 5: [24, 42] };
+  const health = () => { let h = 100; const { crash } = carhits; carhits.crash = (thing, blow, x, y) => { if (thing === driving) if (thing !== driving) return crash(thing, blow, x, y); h = 100 - Math.max(0, Math.round((blow - 40) * 0.3)); }; /* his is only read: twelve rams would end it */ return () => { carhits.crash = crash; return 100 - h; }; };
+  for (const [heat, [low, high]] of Object.entries(takes)) for (const blow of [60, 150, 350]) {
+    Object.defineProperty(police, "heat", { get: () => +heat, configurable: true });
+    step(40); // past the last bump
+    const taken = health();
+    driving.speed = 0;
+    crashInto(ahead(theirs, { speed: 120 }), blow);
+    const took = taken();
+    assert.ok(took >= low && took <= high && (blow > 60 || took === low) && (blow < 350 || took === high), `${heat} stars at ${blow}: ${took}`);
+  }
+  assert.equal(rammed.length, 12);
+  Object.assign(theirs, { placed: false, x: -1e9, y: -1e9 });
+  // sliding from that ram, into somebody's car
+  assert.ok(driving.sliding, "not pushed");
+  const told = [], car = ahead(taxiAbout()), dents = carhits.look(car).dents;
+  police.report = (r) => told.push(r.what);
+  let pushed = false;
+  const { hit } = shove;
+  shove.hit = (...a) => { pushed = true; return hit(...a); };
+  crashInto(car, 200);
+  assert.deepEqual([told, carhits.look(car).dents > dents, pushed], [[], true, true]);
+  // at rest again, it is
+  step(120);
+  crashInto(ahead(taxiAbout()), 200);
+  assert.ok(told.includes("vehicle"), `${told}`);
   store.clear();
 });
 

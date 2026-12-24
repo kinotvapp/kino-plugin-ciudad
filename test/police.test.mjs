@@ -1717,3 +1717,19 @@ test("the one behind is let go of after 3 s on end of it, not added up over seve
   w.run_up(2000);
   assert.notEqual(m(), cutter, "never let go of");
 });
+
+test("a crash told twice in one update is one draw: called in half of the times", () => {
+  const w = world(), witness = w.put(900, at(34, 34), 60000), p = { id: -1, x: w.kino.x, y: w.kino.y };
+  w.run(100);
+  assert.ok(witness);
+  let called = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    w.again(seed);
+    w.police.report({ what: "vehicle", p });
+    const once = w.police.state;
+    w.police.report({ what: "vehicle", p });
+    assert.equal(w.police.state, once, `${seed}: the second one changes nothing`);
+    if (once === "coming") called++;
+  }
+  assert.ok(called >= 168 && called <= 232, `${called} of 400`);
+});

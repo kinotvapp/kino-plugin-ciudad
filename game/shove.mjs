@@ -4,13 +4,14 @@
 import { createDriving } from "./driving.mjs";
 import { carOverlaps } from "./hit.mjs";
 import { impulse, massOf } from "./impact.mjs";
-import { carry, createLaneBack } from "./lane-back.mjs";
+import { carry, createLaneBack, soaked } from "./lane-back.mjs";
 import { fades } from "./standing.mjs";
 
 const MOST = 6; // pushed at once: an empty one may be held for long
 const REST_MS = 700, LOST_MS = 20000; // at rest so long, a car sets out for its lane; not on it so long after it stopped, it is off the street
 const WAIT_MS = 2500, STRENGTH = 0.35; // lane-back.mjs: after so long it is eased over; how hard it steers
-const FAST = 400, SLACK = 4; // u/s and u: no more than this a frame moves it, or one deep in something would be seen to jump
+const FAST = 400, SLACK = 4; // u/s and u: no more than this a frame moves it as it slides, or one deep in something would be seen to jump
+const CREEP = 72, ROUND = 3; // u/s and rad/s: not sliding, it gets out of what it is in little by little
 const BY = 6; // u: how far from its side somebody is moved
 
 /** traffic, standing, citizens: theirs; grids: solid for them, as for his car; others: the lists of vehicles they may run into. Of carhits.mjs:
@@ -45,21 +46,16 @@ export function createShove({ traffic, standing, citizens, grids, others = [], h
     if (r.lane) { carry(car, body); car.speed = 0; return; }
     car.x = body.x; car.y = body.y; car.hx = body.hx; car.hy = body.hy; car.angle = body.angle;
   }
-  function soaked({ x, y, hx, hy, vehicle: v }) {
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j += 2) {
-      const a = i * v.length / 2, b = j * v.width / 2;
-      if (wet(x + hx * a - hy * b, y + hy * a + hx * b)) return true;
-    }
-    return false;
-  }
   function move(r, dt, dx, dy, strength) {
-    const { car, body } = r, x = body.x, y = body.y, angle = body.angle;
+    const { car, body } = r, x = body.x, y = body.y, angle = body.angle, slid = body.sliding;
     car.placed = false; // or it would run into itself
     body.update(dt, dx, dy, strength);
     car.placed = true;
-    const moved = Math.hypot(body.x - x, body.y - y), most = FAST * dt / 1000 + SLACK;
+    const moved = Math.hypot(body.x - x, body.y - y), most = slid ? FAST * dt / 1000 + SLACK : CREEP * dt / 1000;
     if (moved > most) { body.x = x + (body.x - x) * most / moved; body.y = y + (body.y - y) * most / moved; }
-    if (soaked(body)) body.enter(car.vehicle, x, y, angle, car.uid); // back where it was, and still
+    const turn = Math.atan2(Math.sin(body.angle - angle), Math.cos(body.angle - angle)), round = ROUND * dt / 1000;
+    if (!slid && Math.abs(turn) > round) { body.angle = angle + Math.sign(turn) * round; body.hx = Math.sin(body.angle); body.hy = -Math.cos(body.angle); }
+    if (soaked(body, wet)) body.enter(car.vehicle, x, y, angle, car.uid); // back where it was, and still
     place(r);
   }
 
@@ -110,7 +106,7 @@ export function createShove({ traffic, standing, citizens, grids, others = [], h
     return false;
   }
 
-  const laneBack = createLaneBack({ traffic, blocked, tile });
+  const laneBack = createLaneBack({ traffic, blocked, tile, cars: others, grids, wet });
   const way = {
     wait: WAIT_MS, strength: STRENGTH,
     attach: () => traffic.attach(at.car),
