@@ -1,6 +1,6 @@
 // Kino buys: before a shop, a public place that sells, a stall or a hot dog cart a button opens what there is, at the prices of the neighbourhood.
 // Clothes and hair dye open a second screen of the panel with the colours (wardrobe.mjs); looking at one buys nothing.
-// At an outdoor gym he trains and at the library he reads, for nothing. Pure but for draw(), which paints it all on the #ui canvas. Modelled on movies.mjs.
+// At an outdoor gym he trains, at the library he reads and at the Pentecostal church he rests, for nothing. At a bank he saves and takes out. Pure but for draw(), which paints it all on the #ui canvas. Modelled on movies.mjs.
 //
 // createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me, wardrobe, tailor, may }): body, of needs.mjs; me, Kino's box.
 //   there(key) is that stall or cart there (stalls.mjs)? One that is not has no button
@@ -32,6 +32,8 @@ const CELL = 50, VIEW_W = 176, ACT_W = 140, OFF = "#4a4f5c"; // of the colours' 
 const css3 = (c) => `rgb(${(c.rgb ?? c.swatch).join(",")})`;
 
 const both = (es, en) => ({ es, en });
+// The bank's rows: how much of what he carries, or of what he has saved, in whole thousands.
+const BANK = [["save", 1, both("Guardar todo", "Save all")], ["save", 2, both("Guardar la mitad", "Save half")], ["take", 1, both("Sacar todo", "Take out all")], ["take", 2, both("Sacar la mitad", "Take out half")]];
 // What each does to him: `heal` of his battery; care: it is no food; gift: he keeps it in hand; wear: a colour of that part (no food, no care).
 const THINGS = {
   gaseosa: { name: both("Gaseosa", "Soda"), heal: 10 }, empanada: { name: both("Empanada", "Empanada"), heal: 10 }, tinto: { name: both("Tinto", "Black coffee"), heal: 10 }, pan: { name: both("Pan", "Bread"), heal: 10 },
@@ -44,9 +46,9 @@ const THINGS = {
   urgencias: { name: both("Urgencias", "Emergency care"), heal: 100, care: true }, consulta: { name: both("Consulta", "Check-up"), heal: 80, care: true }, recarga: { name: both("Recarga de batería", "Battery charge"), heal: 100, care: true },
   camiseta: { name: both("Camiseta", "T-shirt"), wear: "top" }, pantalon: { name: both("Pantalón", "Trousers"), wear: "legs" }, tinte: { name: both("Tinte de pelo", "Hair dye"), wear: "hair" },
 }; // no `mercado`: he has no kitchen to cook it in
-// The kinds where he can do something. Not yet: taller, hotel, airport, banco; the cinema is movies.mjs's.
+// The kinds where he can do something. Not yet: taller, hotel, airport; the cinema is movies.mjs's.
 const KINDS = {
-  super: both("D1", "D1"), iglesia: both("Descansar", "Rest"),
+  super: both("D1", "D1"), iglesia: both("Descansar", "Rest"), banco: both("Banco Kino", "Banco Kino"),
   tienda: both("Tienda", "Corner shop"), panaderia: both("Panadería", "Bakery"), drogueria: both("Droguería", "Drugstore"), corrientazo: both("Corrientazo", "Set lunches"), cafe: both("Café", "Café"),
   market: both("Plaza de mercado", "Market"), hospital: both("Hospital", "Hospital"), "health-post": both("Puesto de salud", "Health post"), gasolinera: both("Gasolinera", "Gas station"),
   gym: both("Entrenar", "Work out"), library: both("Leer", "Read"), crafts: both("Artesanías", "Crafts"),
@@ -62,9 +64,19 @@ export function attendant(citizens, seller) {
   return null;
 }
 
+/** The bank's rows for what he carries and what he has saved: { way, amount (0: cannot be done), why }. */
+export function bankRows(balance, savings, open = true) {
+  return BANK.map(([way, part, name]) => {
+    const from = way === "save" ? balance : savings, amount = open ? Math.floor(from / (1000 * part)) * 1000 : 0;
+    const why = amount ? null : !open ? both("El banco no responde", "The bank is not answering") : !from ? (way === "save" ? both("No tienes plata", "You have no money") : both("No tienes ahorros", "No savings"))
+      : from < 1000 ? both("Menos de $ 1.000", "Under $ 1.000") : both("No alcanza para la mitad", "Too little to halve");
+    return { way, name, amount, why };
+  });
+}
+
 export function createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me, wardrobe, tailor, may = () => true, there = () => true }) {
   const SAY = { trained: t(both("Ya entrenaste hoy", "Already worked out today")), hungry: t(both("Kino tiene hambre", "Kino is hungry")), some: t(both("Kino tiene algo de hambre", "Kino is a bit hungry")), full: t(both("Kino está lleno", "Kino is full")),
-    rested: t(both("Ya descansaste hoy", "Already rested today")),
+    rested: t(both("Ya descansaste hoy", "Already rested today")), saved: t(both("Guardado", "Saved")), taken: t(both("Aquí tienes", "Here you are")),
     fine: t(both("Kino no lo necesita: batería llena", "Kino does not need it: battery full")), held: t(both("Ya lo llevas en la mano", "You already have it in hand")), nobody: t(both("No hay nadie atendiendo", "Nobody is serving")), always: t(both("Abierto las 24 horas", "Open 24 hours")),
     food: t(both("¡Que aproveche!", "Enjoy!")), wear: t(both("¡Te queda muy bien!", "Looks great on you!")), care: t(both("¡Que te mejores!", "Get well soon!")), recarga: t(both("¡Batería llena!", "Fully charged!")), gift: t(both("¡Gracias por tu compra!", "Thank you!")), give: t(both("para regalar", "to give away")) };
   const money = (n) => pesos(n).replace(" ", "");
@@ -123,6 +135,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
   }
   function read() {
     const { kind, sells, x, y } = spot.place, barrio = places.zoneAt(x, y)?.name.es;
+    if (kind === "banco") return bankRead();
     list = (kind === "stall" ? [sells] : Object.keys(PRICES[kind]).filter((k) => THINGS[k])).map((thing) => {
       const { name, heal, gift: gives, care, wear } = THINGS[thing], price = priceOf(kind, thing, barrio);
       return { thing, heal, gives, wear, price, food: !care && !gives && !wear, name: t(name), cost: money(price), does: wear ? WORDS.colours : gives ? SAY.give : t(both(`+${heal} batería`, `+${heal} battery`)),
@@ -191,7 +204,8 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     if (n === 0) { if (x >= box.x + box.w - Math.max(box.row, TOUCH)) shut(); }
     else if (n <= list.length && stage(spot) === OPEN) {
       const q = list[n - 1];
-      if (q.wear) { picking = q; seen = wardrobe.worn(q.wear); say = null; box.act = null; } // the whole row: it only opens; nothing to tap until painted
+      if (q.way) { if (x >= box.buy) bank(q); }
+      else if (q.wear) { picking = q; seen = wardrobe.worn(q.wear); say = null; box.act = null; } // the whole row: it only opens; nothing to tap until painted
       else if (x >= box.buy) buy(q);
     }
   }
@@ -204,6 +218,9 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     if (kind === "gym") { // a dumbbell
       plate(ctx, x - 12, y - 2, 24, 4, 1, "#fff");
       for (const s of [-1, 1]) { plate(ctx, x + s * 11 - 3, y - 11, 6, 22, 2, RED); plate(ctx, x + s * 17 - 2, y - 7, 4, 14, 2, "#fff"); }
+    } else if (kind === "banco") { // a coin
+      ctx.beginPath(); ctx.arc(x, y, 14, 0, 2 * Math.PI); ctx.fillStyle = YELLOW; ctx.fill();
+      ctx.font = "bold 18px sans-serif"; text(ctx, "$", x, y + 1, DARK, "center");
     } else if (kind === "library" || kind === "iglesia") { // an open book
       plate(ctx, x - 18, y - 11, 36, 24, 3, RED); plate(ctx, x - 15, y - 13, 14, 23, 2, "#fff"); plate(ctx, x + 1, y - 13, 14, 23, 2, "#fff");
       for (const u of [x - 12, x + 4]) for (let k = 0; k < 3; k++) plate(ctx, u, y - 8 + 5 * k, 8, 2, 1, GREY);
@@ -236,12 +253,14 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
     ctx.font = "bold 16px sans-serif"; text(ctx, say && bad ? say : spot.label, x + 16, top, say && bad ? PINK : YELLOW);
     cross(ctx, k, top);
+    if (spot.place.kind === "banco") { ctx.font = ROW_FONT; text(ctx, t(both(`Ahorros: ${money(wallet.savings)}`, `Savings: ${money(wallet.savings)}`)), k - mid - 8, top, "#fff", "right"); }
     box.buy = right - 8 - wide;
     for (let i = 0; i < rows; i++) {
       const at = y + row * (i + 1), { name, does, cost } = list[i];
       ctx.fillStyle = BORDER; ctx.fillRect(x + 8, at, w - 16, 1);
-      plate(ctx, box.buy, at + 4, wide, row - 8, 6, RED);
-      ctx.font = FONT; text(ctx, cost, box.buy + wide / 2, at + mid, "#fff", "center"); text(ctx, does, box.buy - 14, at + mid, GREY, "right");
+      const off = list[i].amount === 0; // a bank's row that cannot be done
+      plate(ctx, box.buy, at + 4, wide, row - 8, 6, off ? OFF : RED);
+      ctx.font = FONT; text(ctx, cost, box.buy + wide / 2, at + mid, off ? GREY : "#fff", "center"); text(ctx, does, box.buy - 14, at + mid, GREY, "right");
       const { wear } = list[i];
       if (wear) plate(ctx, box.buy - 14 - ctx.measureText(does).width - 26, at + mid - 9, 18, 18, 4, css3(CATALOG[wear].find((c) => c.key === wardrobe.worn(wear))));
       ctx.font = ROW_FONT; text(ctx, name, x + 16, at + mid, "#fff");

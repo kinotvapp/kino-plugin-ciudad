@@ -22,6 +22,7 @@
 //   give(id, n)        a bribe; giveBack() what was taken today goes back -> [{ id, amount }]
 //   wallet             balance, has(n), pay(n, what), earn(n, what) (bools, whole pesos), lose(share of 0 to 1) -> amount,
 //                      last: { n (negative when it left), what, at } or null, for the display
+//     at the bank      savings, open (the saved money is read), deposit(n), withdraw(n) (bools): what is saved, nothing else takes
 //   load(), save(leaving)  like clock.mjs
 import { hash } from "./citizens.mjs";
 import { HOBBIES, hobbyOn, mealsOf } from "./needs.mjs";
@@ -51,7 +52,7 @@ const nameOf = (who) => `${who.first} ${who.last.split(" ")[0]}`;
 const list = (names, and) => names.join(", ").replace(/, ([^,]*)$/, ` ${and} $1`);
 
 export function createMoney({ storage, now, start = 20000, tenure: settled = {}, person = () => null, homeOf = () => null, drowned = () => false, did = hobbyOn, rides = () => false }) {
-  let balance = start, last = null, dirty = false, loading = false, unread = true, savedAt = -Infinity;
+  let balance = start, savings = 0, last = null, dirty = false, loading = false, unread = true, savedAt = -Infinity;
   const victims = new Map(); // id -> the last robbery of the month, { at, amount } (amount 0: none, only bills), and the month's sum, bills and all
 
   const thisMonth = (r, day) => r && monthOf(dayOf(r.at)) === monthOf(day);
@@ -165,6 +166,7 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
       const saved = JSON.parse(text);
       if (saved?.v === 1 && whole(saved.balance)) {
         balance = Math.max(0, saved.balance + (balance - start)); // plus what was earned and paid meanwhile
+        if (whole(saved.savings)) savings = saved.savings; // none in an older game
         for (const row of Array.isArray(saved.robbed) ? saved.robbed : []) {
           const [id, at, amount, sum] = Array.isArray(row) ? row : [];
           if (!Number.isInteger(id) || !Number.isFinite(at) || !whole(amount) || !Number.isSafeInteger(sum)) continue;
@@ -182,7 +184,7 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
     if (unread || !dirty) return;
     prune();
     dirty = false;
-    try { await storage.set(KEY, JSON.stringify({ v: 1, balance, robbed: [...victims].map(([id, r]) => [id, r.at, r.amount, r.sum]) })); }
+    try { await storage.set(KEY, JSON.stringify({ v: 1, balance, savings, robbed: [...victims].map(([id, r]) => [id, r.at, r.amount, r.sum]) })); }
     catch { dirty = true; }
   }
 
@@ -287,6 +289,21 @@ export function createMoney({ storage, now, start = 20000, tenure: settled = {},
       get balance() { return balance; },
       get last() { return last; },
       has: (n) => whole(n) && n <= balance,
+      get savings() { return savings; },
+      get open() { return !unread; },
+      // Not before the saved money is read: the merge of load() would count what was moved twice.
+      deposit(n) {
+        if (unread || !whole(n) || !n || n > balance) return false;
+        savings += n;
+        change(-n, "bank");
+        return true;
+      },
+      withdraw(n) {
+        if (unread || !whole(n) || !n || n > savings) return false;
+        savings -= n;
+        change(n, "bank");
+        return true;
+      },
       pay(n, what) {
         if (!whole(n) || n > balance) return false;
         change(-n, what);

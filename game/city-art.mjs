@@ -198,6 +198,11 @@ const JETTY = photo(PLANKS, PHOTOS.planks), JETTY_V = photo(PLANKS_V, PHOTOS.pla
 // Roof signs, one per business: dark rim, coloured frame, a background of its own and a big icon (no text).
 const sign = (frame, bg, icon) => (r) => { r("#14151a", 0, 0, N, N); r(frame, 3, 3, N - 6, N - 6); r(bg, 10, 10, N - 20, N - 20); icon(r, bg); };
 const W = "#ffffff";
+// A word in the plates' 5x7 font, `px` a font pixel, in the middle of the cell.
+const word = (r, text, y, px, c) => [...text].forEach((ch, k) => {
+  const g = glyph(ch), x = (N - (6 * text.length - 1) * px) / 2 + 6 * px * k;
+  for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++) if (parseInt(g[j], 32) & (16 >> i)) r(c, x + i * px, y + j * px, px, px);
+});
 const SIGNS = {
   tienda: sign(W, "#238636", (r, bg) => { // shopping basket
     r(W, 40, 24, 40, 9); r(W, 40, 24, 9, 30); r(W, 71, 24, 9, 30);
@@ -216,11 +221,10 @@ const SIGNS = {
     r(W, 14, 42, 16, 9); r(W, 19, 51, 6, 49);
     r(W, 97, 20, 10, 44); r(W, 99, 64, 6, 36);
   }),
-  banco: sign("#e8b923", "#17245c", (r) => { // columned temple front
-    for (let k = 0; k < 5; k++) r("#f4c53a", 52 - 9 * k, 18 + 5 * k, 16 + 18 * k, 5);
-    r("#f4c53a", 16, 46, 88, 8);
-    for (const x of [24, 44, 66, 86]) r("#f4c53a", x, 58, 10, 28);
-    r("#f4c53a", 19, 88, 82, 7); r("#f4c53a", 14, 95, 92, 8);
+  banco: sign("#e8b923", "#0f4a35", (r) => { // Banco Kino, the city's own
+    word(r, "BANCO", 22, 3, "#ffffff");
+    r("#e8b923", 16, 50, 88, 4);
+    word(r, "KINO", 64, 4, "#f4c53a");
   }),
   cine: sign("#ffd21e", "#1b1b20", (r, bg) => { // clapperboard
     r("#ffd21e", 20, 26, 80, 20); r("#ffd21e", 20, 50, 80, 48);
@@ -236,6 +240,14 @@ const SIGNS = {
     r("#d32024", 70, 58, 16, 7); r("#d32024", 82, 62, 7, 28); r("#d32024", 82, 86, 18, 7); r("#d32024", 94, 38, 7, 52); r("#d32024", 82, 28, 14, 14);
   }),
 };
+
+// The museum's: the columned temple the banks had before.
+const TEMPLE = sign("#e8b923", "#17245c", (r) => {
+  for (let k = 0; k < 5; k++) r("#f4c53a", 52 - 9 * k, 18 + 5 * k, 16 + 18 * k, 5);
+  r("#f4c53a", 16, 46, 88, 8);
+  for (const x of [24, 44, 66, 86]) r("#f4c53a", x, 58, 10, 28);
+  r("#f4c53a", 19, 88, 82, 7); r("#f4c53a", 14, 95, 92, 8);
+});
 
 // The supermarket's front and the Pentecostal church's, a floor by a cell as the other facades: the door, the windows beside it and the
 // wall over them, where the sign hangs. The top 30 rows of the ground floor stay plain: the sign comes down to them.
@@ -280,7 +292,7 @@ const SITE_FRONTS = {
 // edge and the cloth of a stall. The folds are the photographed canvas's, or soft bands along the stripes for whoever has no picture.
 const CLOTH = {
   tienda: ["#238636", "#f2f2ec"], panaderia: ["#e67a0c", "#ffe7bd"], drogueria: ["#0b7fab", "#f2f2ec"], corrientazo: ["#c62828", "#ffd54a"],
-  banco: ["#17245c", "#e8b923"], cine: ["#1b1b20", "#ffd21e"], taller: ["#f5871f", "#55524e"], gasolinera: ["#d32024", "#f2f2ec"],
+  banco: ["#0f4a35", "#e8b923"], cine: ["#1b1b20", "#ffd21e"], taller: ["#f5871f", "#55524e"], gasolinera: ["#d32024", "#f2f2ec"],
 };
 const AWNING = 30, VALANCE = 14, FOLDS = [-0.2, -0.06, 0.1, 0.2, 0.12, 0, -0.1, -0.16]; // light (over 0) and shade across a fold of 15 px
 const STRIPES = Object.fromEntries(Object.entries(CLOTH).map(([k, tones]) => [k, (r, photos) => {
@@ -601,6 +613,7 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null, desk = n
   for (let k = 0; k <= Object.keys(STRIPES).length; k++) free.push(n++); // the side awnings' old cells and the pump's
   // The square is full: what came after takes those free cells.
   const spare = (draw) => { const s = free.shift(); return paint(draw, (s % per) * CELL + GUT, Math.floor(s / per) * CELL + GUT, CELL); };
+  const temple = spare(TEMPLE);
   signs.super = spare(photo((r) => r(RED, 0, 0, N, N), SIGN_PHOTOS[0]));
   signs.iglesia = spare(photo((r) => r(W, 0, 0, N, N), SIGN_PHOTOS[1]));
   const site = Object.fromEntries(Object.entries(SITE_FRONTS).map(([name, draw]) => [name, spare(draw)]));
@@ -683,5 +696,5 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null, desk = n
   };
   const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, valances, cloths: rows(cloth, AWNING + VALANCE, N), houseWalls, houseRoofs, door, doorTop, garage, garageTop, fence, coping, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine, facade };
+  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, valances, cloths: rows(cloth, AWNING + VALANCE, N), houseWalls, houseRoofs, temple, door, doorTop, garage, garageTop, fence, coping, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine, facade };
 }
