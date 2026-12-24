@@ -24,7 +24,7 @@ const MAX_QUADS = Math.max(MAX_SPRITES, MAX_PEOPLE, MAX_SHADOWS, MAX_LIGHTS, MAX
 // people write depth (with ghosts) an equal depth would not pass. Some three steps of a 16-bit buffer at the far end.
 const LAYER_LIFT = 0.15;
 const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 4; // the light map is 1/MAP_SCALE of the canvas each way
-const DYE_ROWS = 128; // of the people's colour table, four colours a row
+const DYE_ROWS = 256; // of the people's colour table, four colours a row
 
 // invariant: the lit windows are drawn again exactly where the walls are.
 const VERT = `invariant gl_Position;

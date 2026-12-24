@@ -34,7 +34,8 @@ import { buildSignals } from "./signals.mjs";
 import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicles.mjs";
 import { BUBBLES as GOAL_BUBBLES, createFootball, goalSolids } from "./football.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
-import { DYES, PETS, PET_PARTS, PET_POSES, PEOPLE_CELL } from "./looks.mjs";
+import { PETS, PET_PARTS, PET_POSES, PEOPLE_CELL } from "./looks.mjs";
+import { COLOURS, dressAmong } from "./clothes.mjs";
 import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nearestFree, offBody, respawnCell } from "./hit.mjs";
 import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
@@ -337,7 +338,7 @@ const play = (() => {
     const atlas = paintAtlas(atlasCtx, 1024, 2048, 2048, assets.images.roofs);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const houses = (objects) => houseScene(objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), barrio = houses(map.objects.filter((o) => o.type !== "sign")), shops = shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, assets.images.dye, DYES, SHEET_COLS, SHEET_ROWS);
+    gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, assets.images.dye, COLOURS, SHEET_COLS, SHEET_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     // The street names' posts last: they keep clear of whatever else would hide them.
     settlePosts({ objects: map.objects, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r),
@@ -421,7 +422,7 @@ const play = (() => {
     const mayCross = (c, r) => crossing.safe(c, r, traffic.cars, city.clock);
     // People walk cell to cell, so a cell with any solid in it is closed to them.
     const berths = createBerths({ lanes, signals, isCross: (c, r) => idAt(c, r) === 3 }), stops = stopsOf(map, walk, (x, y) => berths(x, y).length > 0), ways = createWays({ cols, rows, kinds: walk, lawn: lawnOf(map), waits: waitsOf(map), stops });
-    const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, manner: (id) => city.people.manner(id), next: ways.nextCell, perSector: 3, fills: (id) => city.presence.fills(id),
+    const citizens = createCitizens({ cols, rows, kinds: walk, mayCross, dress: dressAmong, manner: (id) => city.people.manner(id), next: ways.nextCell, perSector: 3, fills: (id) => city.presence.fills(id),
       habits: createHabits({ kinds: walk, cols, rows, tile: TILE, sights: sightsOf(map.objects, walk, cols, rows, TILE) }) });
     // Nobody runs or is thrown through a parked car. Only now: to the citizens the pavement beside a wall would be a closed-in strip.
     const busway = createBusway({ lines: transit.lines, width: BUS.width });

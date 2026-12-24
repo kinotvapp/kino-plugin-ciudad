@@ -3,6 +3,7 @@
 // HEAD_PIECE, HEAD_AT).
 import * as looks from "./looks.mjs";
 import { POSE, walkStep } from "./citizens.mjs";
+import { dyeOf } from "./clothes.mjs";
 
 const CELL = looks.PEOPLE_CELL;
 // The sheet in cells, for the renderer: the grid of whole cells is at its top and the pieces are packed below.
@@ -23,8 +24,8 @@ function lay(out, parts, piece, mx, my, mirror) {
 // Of 45 + d * 4 + k.
 const BLOW = { [POSE.GUARD]: 0, [POSE.PUNCH]: 1, [POSE.KICK]: 2, [POSE.HURT]: 3 };
 
-/** p: { look, pose, dir, gait, run }; duty: { onDuty, stop: the arm held out, which is the punch held }. Fills and returns
- *  out: { pose: 0..109, mirror, dye: the row of DYES, layers: in the order they are drawn, each { x, y, w, h: its rect in the
+/** p: { look, variant, pose, dir, gait, run }; duty: { onDuty, stop: the arm held out, which is the punch held }. Fills and returns
+ *  out: { pose: 0..109, mirror, dye: the row of COLOURS (clothes.mjs), layers: in the order they are drawn, each { x, y, w, h: its rect in the
  *  sheet; dx, dy: its place in the 112 px cell } }; null for who has nothing to wear. */
 export function partsOf(p, duty, out, from = looks) {
   const uniform = duty?.onDuty ? from.UNIFORMS?.[from.POLICE?.[p.look]] : undefined;
@@ -38,7 +39,7 @@ export function partsOf(p, duty, out, from = looks) {
     if (k < 0 && uniform && duty.stop) k = BLOW[POSE.PUNCH];
     pose = k >= 0 ? 45 + d * 4 + k : step < 0 ? 40 + d : (p.run ? 70 : 0) + d * 8 + step;
   }
-  out.pose = pose; out.mirror = mirror; out.dye = uniform ? uniform.dye : p.look;
+  out.pose = pose; out.mirror = mirror; out.dye = uniform ? uniform.dye : dyeOf(p.look, p.variant ?? 0);
   // The head comes last, over the collar, the shoulders and the back. But for a fist or an arm before the face.
   const under = (k >= 0 && k < 2 && d < 3) || (k === 2 && d === 2), { layers } = out;
   lay(layers[0], from.PARTS, wear[0] + pose, 0, 0, mirror);
