@@ -545,3 +545,65 @@ test("a line that is over waits for its voice before it goes on or closes, 6 s m
     }
   }
 });
+
+test("from further off too, who is under a roof is brought to where they are seen, and no walk ends under one", () => {
+  const from100 = (roof, stuck = () => {}, script = false) => {
+    const s = setup();
+    s.city.hides = roof;
+    s.person.x = 100;
+    stuck(s);
+    s.talking.start(7, script ? story(s).script : null);
+    s.run(2500);
+    assert.ok(s.talking.on);
+    return [Math.round(s.person.x), Math.round(s.person.y)];
+  };
+  const blocked = (s) => (s.room = (x) => x < 60 || x > 70);
+  assert.deepEqual(from100((x) => x > 80), [40, 0], "they come up, out from under it");
+  assert.deepEqual(from100((x, y) => x > 80 && y > -10, blocked), [100, -28], "they cannot: aside, where they are seen");
+  assert.deepEqual(from100((x) => x < 50), [100, 0], "seen where they are, and not where they would end: they stay");
+  assert.deepEqual(from100(() => true), [100, 0], "nowhere to be seen");
+  assert.deepEqual(from100((x, y) => y > -10, blocked), [100, -28]);
+  assert.deepEqual(from100((x) => x > 80, undefined, true), [100, 0], "held by the story");
+});
+
+test("the story's people have their name on the box, a mission or not", () => {
+  const s = setup({ voice: { named: (id) => id === 7 }, turns: { open: { line: "Buenas." } } });
+  s.talking.call(7);
+  s.talk.trust = 0;
+  s.talking.start(7);
+  s.run(100);
+  assert.ok(s.draw().includes("Maritza Martínez"));
+});
+
+test("a talk made ahead does not outlive what happens next", () => {
+  for (const [what, happen] of Object.entries({
+    "an arrest or a new game": (s) => s.talking.stop(),
+    "they run off scared": (s) => { s.person.scared = 1; s.run(50); s.person.scared = 0; },
+  })) {
+    const s = setup();
+    s.talking.call(7);
+    happen(s);
+    assert.equal(s.left, 1, what);
+    s.talking.start(7);
+    assert.deepEqual([s.made, s.talking.on], [2, true], what);
+  }
+});
+
+test("something noted about them since the tap: a new talk is made", () => {
+  const s = setup();
+  s.talked = [{ what: "talked", by: "kino", n: 1, at: 0 }];
+  s.talking.call(7);
+  s.talked = [{ what: "hit", by: "kino", n: 1, at: 500 }, { what: "talked", by: "kino", n: 1, at: 0 }];
+  s.talking.start(7);
+  assert.deepEqual([s.made, s.left, s.talking.on], [2, 1, true]);
+});
+
+test("tapped as a neighbour, then the mission's before the press: the script plays and the talk made ahead is left", () => {
+  const s = setup();
+  s.talking.call(7);
+  const { script } = story(s);
+  s.talking.start(7, script);
+  s.run(200);
+  assert.deepEqual([s.made, s.left, s.talking.on], [1, 1, true]);
+  assert.ok(s.draw().includes("Oi"));
+});
