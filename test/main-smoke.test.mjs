@@ -712,6 +712,8 @@ test("a robbery: the bills beside who lies unconscious are taken by themselves, 
   p.pose = 4; p.energy = 0; p.out = 30000; // POSE.DOWN, out cold
   const had = money.wallet.balance, carried = money.has(city.people.who(p.id));
   assert.ok(carried > 0);
+  step(40); // who falls in the street, or where it is crossed, slides to the pavement: maybe to his feet
+  put(p.x - 60, p.y);
   step(100); // out of his reach: the bills stay
   assert.equal(money.wallet.balance, had);
   assert.equal(city.purse.count, 1, "no bills");
@@ -790,6 +792,8 @@ async function talkTo(skip = [], fits = () => true) {
   for (let round = 0; round < 60; round++, step(60)) for (let i = 0; i < citizens.count; i++) {
     const p = citizens.at(i);
     if (skip.includes(p.id) || citizens.held(p) || citizens.inStreet(p) || p.pose || p.scared > 0 || p.sink || !fits(p)) continue;
+    const s = city.presence.lives.get(p.id)?.s, own = city.presence.time(p.id);
+    if (s && own !== null && s.to - own < 10000) continue; // about to get where they go, or in by a door: gone in the middle of the talk
     put(p.x - 24, p.y);
     step(1);
     if (!__g.talking.can(p.id)) continue;
