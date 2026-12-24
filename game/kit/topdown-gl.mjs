@@ -29,6 +29,7 @@ const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 3; // the l
 const { DYE_ROWS, TURNS } = GLSL;
 const MAX_CARS = 96; // boxes that cast, a frame
 const HEIGHTS = 1024, SOFT = 768; // the shadow maps' texels a side
+const NORMAL_BAND = 256; // rows of a normal sheet uploaded in a frame
 const REACH = 160; // the height up to which what stands in view can be shaded
 // A plain day, for whatever sun() is not told.
 const DAY = { sun: [0.66, 0.62, 0.54], sky: [0.4, 0.45, 0.54], zenith: [0.33, 0.54, 0.88], horizon: [0.8, 0.88, 0.95] };
@@ -192,10 +193,46 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT);
     return t;
   };
+  // The normal sheets are 2048 px: made a step a frame (draw()), each swapped in only when whole. A canvas is uploaded in
+  // bands of NORMAL_BAND rows.
+  let steps = [], half = null; // half: the texture being made
+  const normalSteps = (img, swap) => {
+    const ctx = img.getContext?.("2d"), upload = [() => {
+      half = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, half);
+      if (ctx) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, img.width, img.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    }];
+    for (let y = 0; ctx && y < img.height; y += NORMAL_BAND) upload.push(() => {
+      gl.bindTexture(gl.TEXTURE_2D, half);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RGBA, gl.UNSIGNED_BYTE, ctx.getImageData(0, y, img.width, Math.min(NORMAL_BAND, img.height - y)));
+    });
+    upload.push(() => {
+      gl.bindTexture(gl.TEXTURE_2D, half);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+      swap(half);
+      half = null;
+    });
+    return upload;
+  };
   const makeNormals = () => {
-    gl.deleteTexture(atlasNormals); gl.deleteTexture(groundNormals);
-    atlasNormals = normalImgs.atlas ? bytes(normalImgs.atlas, true) : null;
-    groundNormals = normalImgs.ground ? bytes(normalImgs.ground, true) : null;
+    if (half) gl.deleteTexture(half);
+    half = null;
+    steps = [];
+    if (normalImgs.ground) steps.push(...normalSteps(normalImgs.ground, (t) => { gl.deleteTexture(groundNormals); groundNormals = t; }));
+    if (normalImgs.atlas) steps.push(...normalSteps(normalImgs.atlas, (t) => { gl.deleteTexture(atlasNormals); atlasNormals = t; }));
+  };
+  // One step of them. Normals and amounts, not colours: as they are (an ImageBitmap was already told so).
+  const stepNormals = () => {
+    try {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      steps.shift()();
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
+    } catch (err) { report(err); steps = []; gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL); }
   };
   // The ground's stays on unit 3, which nothing else uses. Premultiplied, for the marks' soft edges; its cells are small on the
   // screen from the wheel, where sharper filtering across helps a little.
@@ -304,10 +341,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.viewport(0, 0, vw, vh);
     dirty = true;
   };
-  const forget = () => { kept = false; shading = night = city = crowd = shineTex = groundTex = atlasNormals = groundNormals = flatTex = zeroTex = rippleTex = atlasTex = sheetTex = peopleTex = dyeTex = colourTex = heroTex = spriteVB = spriteIB = null; packs.length = 0; entries.clear(); };
+  const forget = () => { kept = false; steps = []; half = null; shading = night = city = crowd = shineTex = groundTex = atlasNormals = groundNormals = flatTex = zeroTex = rippleTex = atlasTex = sheetTex = peopleTex = dyeTex = colourTex = heroTex = spriteVB = spriteIB = null; packs.length = 0; entries.clear(); };
   const teardown = () => {
     dropChunks(); dropShading(); dropNight(); dropProgram(city); dropProgram(crowd);
     gl.deleteBuffer(spriteVB); gl.deleteBuffer(spriteIB);
+    if (half) gl.deleteTexture(half);
     for (const t of [atlasTex, sheetTex, flatTex, zeroTex, rippleTex, atlasNormals, groundNormals, groundTex, peopleTex, dyeTex, colourTex, heroTex, shineTex]) if (t) gl.deleteTexture(t);
     forget();
   };
@@ -855,6 +893,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     split = top = late = -1;
     stats.drawCalls = 0; stats.tris = 0;
     if (!ready()) { nCars = 0; return; }
+    if (steps.length) stepNormals();
     if (dirty) {
       perspective(proj, fov, aspect, NEAR, FAR);
       proj[9] = -eyeUp / (camZ * Math.tan(fov / 2));

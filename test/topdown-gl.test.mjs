@@ -1074,6 +1074,7 @@ test("the normals: as they are, on the city's units 1 and 2, and flat without th
   m = gl.mark();
   td.setNormals({ ground });
   td.setAtlas(atlas, roofs);
+  for (let i = 0; i < 4; i++) td.draw(); // a step a frame: each uploaded, then its mipmaps
   assert.ok(gl.since(m, "pixelStorei").some((c) => c.args[0] === gl.UNPACK_COLORSPACE_CONVERSION_WEBGL && c.args[1] === gl.NONE));
   m = gl.mark();
   td.draw();
@@ -1081,8 +1082,32 @@ test("the normals: as they are, on the city's units 1 and 2, and flat without th
   canvas.fire("webglcontextlost");
   m = gl.mark();
   canvas.fire("webglcontextrestored");
+  for (let i = 0; i < 4; i++) td.draw();
   const images = gl.since(m, "texImage2D").map((c) => c.args.at(-1));
   assert.ok(images.includes(ground) && images.includes(roofs));
+  assert.deepEqual(gl.errors, []);
+});
+test("the normals: a canvas goes up in bands, a step a frame, and is swapped in only when whole; a loss half way starts it again", () => {
+  const { canvas, gl, td } = setup();
+  const roofs = { width: 2048, height: 2048, getContext: () => ({ getImageData: (x, y, w, h) => ({ y, h }) }) };
+  td.setCamera(...CENTRE, FOV);
+  const frame = () => { const m = gl.mark(); td.draw(); return m; };
+  const flat = unit(gl, frame(), 1);
+  td.setNormals({ atlas: roofs });
+  frame(); frame(); // allocated, and a first band
+  canvas.fire("webglcontextlost");
+  td.draw();
+  canvas.fire("webglcontextrestored");
+  const from = gl.mark();
+  for (let i = 0; i < 9; i++) {
+    const m = frame();
+    assert.ok(gl.since(m, "texSubImage2D").length <= 1);
+    assert.equal(gl.since(m, "generateMipmap").length, 0);
+  }
+  assert.deepEqual(gl.since(from, "texSubImage2D").map((c) => [c.args[3], c.args[6].h]), [0, 256, 512, 768, 1024, 1280, 1536, 1792].map((y) => [y, 256]));
+  let m = frame(); // the mipmaps, and only now it is used
+  assert.equal(gl.since(m, "generateMipmap").length, 1);
+  assert.notEqual(unit(gl, m, 1), flat);
   assert.deepEqual(gl.errors, []);
 });
 test("night: the shadows' map is kept while its rect, the city and the sun stand; by day it is made each frame", () => {
