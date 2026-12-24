@@ -1872,6 +1872,9 @@ test("a punch throws his drawing forward and lights a spark, gone after 160 ms",
 test("a blow: they shout over their head, help or a dare by their nerve, it goes, and #ui is cleared", () => {
   here(); home(); step(150);
   const p = faceOff(-20, 0), group = PHRASES[limitOf(p.id, 1) === 100 ? "help" : "dare"].map((w) => w.en);
+  // nobody else about: with another on him already, one of an old fight say, whoever is hit only calls for help
+  for (let i = 0; i < citizens.count; i++) if (citizens.at(i) !== p) citizens.at(i).x += 3000;
+  city.fight.reset(); citizens.hold(p);
   written.length = 0;
   punched(p);
   step();
@@ -2153,16 +2156,14 @@ test("in a barrio a neighbour who passes near him says good morning; among the o
   store.clear();
   ({ city, health, stick, clock, memory, card } = await open());
   const court = placed.find((o) => o.type === "court" && inBarrio("Restrepo", o));
-  const [p, q] = twoNeighbours({ c: Math.floor(court.x / 32), r: Math.floor(court.y / 32) }), heard = listen(), words = [...GOSSIP.morning, ...GOSSIP.morning_m, ...GOSSIP.morning_f, ...GOSSIP.afternoon, ...GOSSIP.night].map((w) => w.en);
+  const heard = listen(), words = [...GOSSIP.morning, ...GOSSIP.morning_m, ...GOSSIP.morning_f, ...GOSSIP.afternoon, ...GOSSIP.night].map((w) => w.en);
+  const [p, q] = twoNeighbours({ c: Math.floor(court.x / 32), r: Math.floor(court.y / 32) });
   citizens.keep(p, p.x, p.y, 0.5, 2, HABIT.POST); citizens.keep(q, p.x, p.y, 3, 2, HABIT.BEAT);
-  let hello = null;
-  // from one of the two: a passer-by out of the picture may greet too
-  assert.ok(until(() => (hello = heard.find((h) => words.includes(h.text) && city.company.said.some((s) => s.on && s.text === h.text && (s.id === p.id || s.id === q.id)))), 9000), "no greeting");
-  assert.equal(hello.as, "murmur");
-  assert.ok(city.company.said.some((s) => s.on && s.as === "greet" && s.text === hello.text));
-  written.length = 0;
-  step();
-  assert.ok(written.includes(hello.text), "not painted");
+  // Theirs or a passer-by's, there is one every 40 s in all: the first that is painted.
+  let hello;
+  assert.ok(until(() => { hello ??= city.company.said.find((s) => s.on && s.as === "greet" && written.includes(s.text))?.text; written.length = 0; return hello; }, 9000), "no greeting");
+  assert.ok(words.includes(hello), hello);
+  assert.ok(heard.some((h) => h.text === hello && h.as === "murmur"), "not heard");
   const [a, b] = twoNeighbours();
   assert.ok(inBarrio("Centro", a));
   citizens.keep(a, a.x, a.y, 0.5, 2, HABIT.POST); citizens.keep(b, a.x, a.y, 3, 2, HABIT.BEAT);
