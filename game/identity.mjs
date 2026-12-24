@@ -3,7 +3,7 @@
 import { PER_SECTOR, hash, personId, random, sectorOf } from "./citizens.mjs";
 import { limitOf } from "./fight.mjs";
 import { LOOKS } from "./looks.mjs";
-import { ANIMALS, COATS, COLOURS, FAMOUS, FIRST, FOODS, HAS, JOBS, KIN, LAST, LIKES, PACES, PETS, POLICE, REASONS, RELATIVES, SEEKING, SOUGHT, STORIES, TRAITS, WISHES, WORDS, WORRIES } from "./identity-data.mjs";
+import { ANIMALS, COATS, COLOURS, CREW, FAMOUS, FIRST, FOODS, HAS, JOBS, KIN, LAST, LIKES, PACES, PETS, POLICE, REASONS, RELATIVES, SEEKING, SOUGHT, STORIES, TRAITS, WISHES, WORDS, WORRIES } from "./identity-data.mjs";
 
 const WORKING = [20, 62]; // the ages at which people look for a job
 const GAP = 12; // years between two who are married
@@ -174,8 +174,9 @@ function familyOf(c, home) {
  * the same (their sector's, not where they happen to be walking). house: homeOf(id), or null; its `visitor` says that seen is not home.
  * address: address(house). mate: { id, look } of whom they are married to, or null. officer: they are police, true or the key of their beat (which says where they report); nothing else about who they
  * are changes, only what they do and talk about. Whoever looks for a job has job.kind "seeking" and job.trade, what they know how to do.
+ * crew: places.crewOf(id), who works in an ambulance, or null: again only what they do and talk about changes.
  */
-export function whoIs({ id, look, home, seen = home, house = null, address = null, mate = null, officer = false, seed = 1 }) {
+export function whoIs({ id, look, home, seen = home, house = null, address = null, mate = null, officer = false, crew = null, seed = 1 }) {
   const shared = household({ id, look }, mate, home, seed), { pet, kids } = shared;
   const self = shared.adults.find((p) => p.id === id), spouse = shared.adults.find((p) => p !== self), { sex, age, first, last } = self;
   const people = { self: [self], spouse: spouse && [spouse], pet: pet && [pet], grandchild: shared.grandkids, child: kids.filter((k) => k.age < 18), childAway: kids.filter((k) => k.age >= 18) };
@@ -204,12 +205,14 @@ export function whoIs({ id, look, home, seen = home, house = null, address = nul
   // Of a married couple only one, the same whoever is asked, may be without a job; so that one is twice as likely to be.
   const sought = SOUGHT[trade.key] === undefined ? trade : SOUGHT[trade.key];
   const could = c.kind === "work" && within(age, WORKING) && sought && !["own", "street"].some((t) => trade.tags.includes(t)) && (!c.married || (c.home & 1) === c.half);
-  if (could && !officer && dice(seed, id, SEEK)(1000) < SEEKING[home.key] * (c.married ? 2 : 1)) {
+  if (could && !officer && !crew && dice(seed, id, SEEK)(1000) < SEEKING[home.key] * (c.married ? 2 : 1)) {
     const title = say(sought);
     c.trade = { key: trade.key, title, place: trade.place };
     employ({ key: "seeking", es: `busca trabajo de ${title.es}`, en: `looking for work as ${/^[aeiou](?!ni)/i.test(title.en) ? "an" : "a"} ${title.en}`, where: "home", shifts: ["none"], tags: ["seeking"] }, null);
   }
   if (officer) employ(POLICE, HAS["police-post"].includes(typeof officer === "string" ? officer : seen.key) ? "police-post" : "police");
+
+  if (crew) employ(CREW[crew[0]], "hospital");
 
   // What they say.
   const family = familyOf(c, shared), reason = c.visitor ? pick(REASONS, c) : null;
