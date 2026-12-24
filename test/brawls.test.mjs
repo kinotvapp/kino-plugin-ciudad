@@ -6,20 +6,21 @@ import { createFight, limitOf } from "../game/fight.mjs";
 import { placed } from "../game/stance.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
-const { NONE, PUNCH, HURT, DOWN, GUARD } = POSE;
+const { NONE, PUNCH, HURT, DOWN, GUARD, KICK } = POSE;
+const hitting = (p) => p.pose === PUNCH || p.pose === KICK;
 const grid = (rows) => Uint8Array.from(rows.join(""), (ch) => ({ "#": KIND.SOLID, ".": KIND.ROAD, w: KIND.WALK, X: KIND.CROSS, "~": KIND.WATER })[ch]);
 const PLAZA = Array(24).fill("w".repeat(24));
 const NOWHERE = { x: -9000, y: -9000, w: 0, h: 0 };
 const copy = (e) => ({ ...e });
 
 // Real citizens, Kino's fight and the brawls, updated as main.js does. The first two people stand at a and b.
-function world({ rows = PLAZA, max = 2, seed = 1, dt = 10, angry = () => true, kin, nerveOf = () => "brave", a = [400, 208], b = [434, 208], perSector = 2 } = {}) {
+function world({ rows = PLAZA, max = 2, seed = 1, dt = 10, angry = () => true, kin, nerveOf = () => "brave", a = [400, 208], b = [434, 208], perSector = 2, kicks } = {}) {
   const cols = rows[0].length, kinds = grid(rows), area = { x: 0, y: 0, w: cols * 32, h: rows.length * 32 };
   const citizens = createCitizens({ cols, rows: rows.length, kinds, max, perSector, seed });
   citizens.fill(area);
   const w = { citizens, kinds, cols, area, seen: area, ms: 0, log: [], told: [], asked: 0, kino: { x: -5000, y: -5000, vx: 0, vy: 0, running: false, alive: true, dir: 0 } };
-  w.brawls = createBrawls({ citizens, isAngry: (id) => { w.asked++; return angry(id); }, kin, nerveOf, seed, tell: (what, p, by) => w.told.push([what, p.id, by]) });
-  w.fight = createFight({ citizens, seed, hitKino: () => true, tell: (what, p, by = "kino") => w.told.push([what, p.id, by]) });
+  w.brawls = createBrawls({ citizens, isAngry: (id) => { w.asked++; return angry(id); }, kin, nerveOf, seed, kicks, tell: (what, p, by) => w.told.push([what, p.id, by]) });
+  w.fight = createFight({ citizens, seed, kicks, hitKino: () => true, tell: (what, p, by = "kino") => w.told.push([what, p.id, by]) });
   w.p = citizens.at(0); w.q = citizens.at(1);
   w.stand = (p, x, y, ms = 5000) => { citizens.hold(p); p.x = x; p.y = y; citizens.release(p); p.wait = ms; };
   w.stand(w.p, ...a); w.stand(w.q, ...b);
@@ -49,19 +50,19 @@ test("two angry people: they square up, trade blows, one falls and one stays on 
   assert.deepEqual([w.brawls.against(p.id), w.brawls.against(q.id), w.brawls.against(-1)], [q.id, p.id, -1]);
   assert.deepEqual([p.pose, q.pose, p.dir, q.dir], [GUARD, GUARD, 2, 6], "on guard, face to face");
   let guard = 0, pose = GUARD;
-  w.until(() => { if (p.pose === GUARD && q.pose === GUARD && !w.log.length) guard = w.ms - w.t0; return p.pose === PUNCH || q.pose === PUNCH; });
+  w.until(() => { if (p.pose === GUARD && q.pose === GUARD && !w.log.length) guard = w.ms - w.t0; return hitting(p) || hitting(q); });
   assert.ok(guard >= 550 && guard <= 610, `on guard for ${guard} ms`);
   const seen = new Set(), punches = [];
   let last = null;
   w.until(() => {
     seen.add(p.pose).add(q.pose);
-    const who = p.pose === PUNCH ? p : q.pose === PUNCH ? q : null;
-    assert.ok(p.pose !== PUNCH || q.pose !== PUNCH, "both hit at once");
+    const who = hitting(p) ? p : hitting(q) ? q : null;
+    assert.ok(!hitting(p) || !hitting(q), "both hit at once");
     if (who && who !== last) { punches.push([who.id, w.ms]); }
     if (who) last = who;
     return w.of("end").length > 0;
   });
-  assert.deepEqual([...seen].sort(), [PUNCH, HURT, DOWN, GUARD].sort());
+  assert.deepEqual([...seen].sort(), [PUNCH, KICK, HURT, DOWN, GUARD].sort());
   for (let i = 1; i < punches.length; i++) {
     const gap = punches[i][1] - punches[i - 1][1];
     assert.ok(gap >= 690 && gap <= 1110 && punches[i][0] !== punches[i - 1][0], `blow ${i} by ${punches[i]} after ${gap} ms`);
@@ -69,7 +70,7 @@ test("two angry people: they square up, trade blows, one falls and one stays on 
   const length = w.ms - w.t0, [end] = w.of("end"), winner = w.byId(end.winner), loser = w.byId(end.loser);
   assert.ok(length >= 5000 && length <= 12000, `${length} ms`);
   assert.notEqual(winner, loser);
-  assert.deepEqual([loser.pose, winner.pose, citizens.held(loser), citizens.held(winner)], [DOWN, PUNCH, true, true]);
+  assert.deepEqual([loser.pose, winner.pose, citizens.held(loser), citizens.held(winner)], [DOWN, hitting(winner) ? winner.pose : PUNCH, true, true]);
   assert.deepEqual(w.log.slice(-3).map((e) => e.type), ["blow", "down", "end"]);
   assert.equal(w.log.at(-3).on, loser.id);
   assert.deepEqual(w.told, [["hit", loser.id, winner.id], ["lost_to_kino", loser.id, winner.id], ["beat_kino", winner.id, loser.id]]);
@@ -95,7 +96,7 @@ test("blows land, are stopped or miss, and say where, which way and on whom", ()
     const w = world({ seed }), { p, q } = w;
     w.start();
     let was = false;
-    w.until(() => { const now = p.pose === PUNCH || q.pose === PUNCH; if (now && !was) swings++; was = now; return w.of("end").length; });
+    w.until(() => { const now = hitting(p) || hitting(q); if (now && !was) swings++; was = now; return w.of("end").length; });
     for (const e of w.log) {
       if (e.type === "end") { assert.equal(e.on, -1); continue; }
       const on = w.byId(e.on), from = w.other(on), d = Math.hypot(on.x - from.x, on.y - from.y);
@@ -123,19 +124,19 @@ test("they get side by side without leaving their own cells, and face each other
   }
 });
 
-test("a blow throws the striker 2 forward and the one hit 3 back; on guard, neither", () => {
+test("a blow throws the striker 1.8 forward and the one hit 2.7 back; on guard, neither", () => {
   const w = world(), { p, q } = w;
   w.start();
   assert.deepEqual([p.jab, q.jab], [0, 0]);
   let most = 0, least = 0;
   w.until(() => {
     for (const o of [p, q]) {
-      if (o.pose === PUNCH) most = Math.max(most, o.jab); else if (o.pose === HURT) least = Math.min(least, o.jab); else assert.equal(o.jab, 0, `pose ${o.pose}`);
+      if (o.pose === PUNCH) most = Math.max(most, o.jab); else if (o.pose === KICK) assert.ok(o.jab >= 0 && o.jab <= 7.21, `${o.jab}`); else if (o.pose === HURT) least = Math.min(least, o.jab); else assert.equal(o.jab, 0, `pose ${o.pose}`);
       if (o.pose === HURT) assert.ok(o.jab <= 0 && o.jab >= -3);
     }
     return w.of("end").length;
   });
-  assert.equal(most, 2);
+  assert.equal(most, 1.8);
   assert.ok(least < -2.5, `${least}`);
   w.run(3000);
   assert.deepEqual([p.jab, q.jab], [0, 0]);
@@ -562,4 +563,25 @@ test("who is hit has not recoiled at the contact", () => {
   assert.ok(on.jab <= 0 && on.jab > -0.6, `${on.jab}`); // told within 10 ms of the contact
   w.run(60);
   assert.ok(on.jab < -2.5, `${on.jab}`);
+});
+
+test("the third blow of each is a kick, and nothing else changes: the same blows, events and times", () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const run = (kicks) => {
+      const w = world({ seed, kicks }), { p, q } = w, blows = [];
+      let was = null;
+      w.start();
+      w.until(() => { const who = hitting(p) ? p : hitting(q) ? q : null; if (who && who !== was) blows.push([who.id, who.pose, w.ms]); was = who; return w.of("end").length; });
+      return { blows, log: w.log, officer: p.id };
+    };
+    const kicked = run(() => true), plain = run(() => false), thrown = {};
+    for (const [id, pose] of kicked.blows) assert.equal(pose, (thrown[id] = (thrown[id] ?? 0) + 1) % 3 === 0 ? KICK : PUNCH, `${seed}: ${thrown[id]} of ${id}`);
+    assert.ok(kicked.blows.some((b) => b[1] === KICK) && plain.blows.every((b) => b[1] === PUNCH));
+    const when = (r) => r.blows.map(([id, , ms]) => [id, ms]);
+    assert.deepEqual(when(kicked), when(plain));
+    assert.deepEqual(kicked.log, plain.log);
+    // an officer or a paramedic only punches, and whoever they fight still kicks
+    const half = run((id) => id !== kicked.officer);
+    assert.ok(half.blows.every(([id, pose]) => id !== kicked.officer || pose === PUNCH) && half.blows.some((b) => b[1] === KICK), `${seed}`);
+  }
 });

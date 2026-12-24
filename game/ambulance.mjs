@@ -1,6 +1,7 @@
 // The ambulance (no DOM, no GL): whoever is left without health is fetched, from the call to its doors closing. The driving is emergency.mjs's, the people
 // are citizens.mjs's: its crew are citizens taken only while they work, held under a name, moved here and given back, as police.mjs does. One ambulance, one
 // patient at a time; the rest are waited for on the ground. Whatever stops it, nobody is left held. With nobody to fetch it waits by the hospital. Times in ms of play, distances in units.
+import { BODY } from "./stance.mjs";
 import { KIND, walked } from "./citizens.mjs";
 import { threat } from "./hit.mjs";
 import { dirIndex } from "./walker.mjs";
@@ -9,8 +10,8 @@ const OURS = "ambulance", ID = "ambulance"; // who holds them; its siren
 const SEEN_MS = 1500, WAIT_MS = 90000, ASK_MS = 500; // before somebody calls; on the ground, from the fall on; between two questions to emergency.mjs
 const TRIP_MS = 40000, TRIPS = 2, AWAY_MS = 40000; // to get there, and the longest they are on foot; so many times for one patient; to be gone, or it goes as soon as nobody looks
 const REACH = 12 * 32, STUCK_MS = 10000, AGAIN_MS = 2000; // on foot from where it stands; without a step; held up, they look for another way
-const PACE = 64, LOADED = 42, LIFT_MS = 1000, GAP = 15; // u/s: briskly, no run; carrying; from the middle of who is carried to who carries
-const LOW = 12, HIGH = 21; // their z on the ground, and in the crew's arms
+const PACE = 64, LOADED = 42, LIFT_MS = 1000, GAP = 15 * BODY; // u/s: briskly, no run; carrying; from the middle of who is carried to who carries
+const LOW = 12, HIGH = LOW + 9 * BODY; // their z on the ground, and in the crew's arms
 const DOOR = 9, BACK = 12, CAB = 0.28, ROOM = 44; // out from its side, from its tail; how far ahead of its middle, of its length; kept free behind it
 const OUT_MS = 8000, UNSEEN_MS = 8000; // to find a door with room before it and nothing coming; what it takes where nobody sees it
 const EDGE = 16, INNER = 48; // of where the streets are: over it they are gone, and so far in they come

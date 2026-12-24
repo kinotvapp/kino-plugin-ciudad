@@ -14,6 +14,7 @@ import { createCovered, createWalled } from "./window.mjs";
 import { buildShadows } from "./kit/td-shadow.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
 import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, MOST_FLOORS, liveZ, placeRadius, keepRadius } from "./camera.mjs";
+import { BODY } from "./stance.mjs";
 import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
 import { paintAtlas, paintNormals } from "./city-art.mjs";
 import { groundScene, groundShade } from "./ground.mjs";
@@ -120,7 +121,7 @@ globalThis.kino ??= {
   storage: { get: async (k) => localStorage.getItem(k), set: async (k, v) => localStorage.setItem(k, v) },
 };
 
-const TILE = 32, FLOOR_H = 32, KINO_BOX = 8, FEET_UNDER = 10, STEP_BACK = 0.24; // his shoes are drawn so far under his box; u/ms he goes back when a car would be under them
+const TILE = 32, FLOOR_H = 32, KINO_BOX = 8, FEET_UNDER = 10 * BODY, STEP_BACK = 0.24; // his shoes are drawn so far under his box; u/ms he goes back when a car would be under them
 const ROUND = 160; // u/s, how fast who lies on the ground moves him off them: faster than he runs
 const KNOCK_MS = 250, FLASH_MS = 100, OFF_MS = 1000, FADE_IN_MS = 300;
 const STORAGE_MS = 2000; // the longest the start waits for what was kept
@@ -131,7 +132,7 @@ const PET_SIZE = { dog: 0.8, cat: 0.6 }; // of a person's picture
 // over theirs; HOUSE_DOOR, TOWN_DOOR: the share of a first floor its door takes in a house's drawing and in the others';
 // UPPER_FLOOR: each floor over it, of the first.
 const PERSON = 0.9, DOOR_OVER = 1.12, HOUSE_DOOR = 0.72, TOWN_DOOR = 0.58, UPPER_FLOOR = 0.75;
-const LEAN = 12, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
+const LEAN = 12 * BODY, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
 const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
 const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
@@ -519,8 +520,9 @@ const play = (() => {
     const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined && !carhits.onFoot(id) && !inWard(id) && !city?.ambulance.busy(id); };
     const drivers = createDrivers({ cars: traffic.cars, ids: Object.keys(settled.people).map(Number), who: (id) => people.glance(id), free });
     const carhits = createCarhits({ traffic, vehicles, street: lit, citizens, tell, clock, fetched: inWard, parked: standing, bill: (id) => people.repair(id), driverOf: drivers.of });
-    const fight = createFight({ citizens, hitKino, tell, metal: carhits, untouchable, angry: (id) => city.people.angry(id, "kino") });
-    const brawls = createBrawls({ citizens, tell, untouchable, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
+    const kicks = (id) => !city.onDuty(id) && !city.ambulance.crewOnDuty(id); // police and paramedics at work do not
+    const fight = createFight({ citizens, hitKino, tell, metal: carhits, untouchable, kicks, angry: (id) => city.people.angry(id, "kino") });
+    const brawls = createBrawls({ citizens, tell, untouchable, kicks, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
     const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure, spared: story.isCast, uniformed: nursing,
       days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id), liked: (id, day) => city.presence.liked(id, day), rides: (id) => routines.rides(people.who(id)) } });
     const riders = createRiders({ transit }), routines = createRoutines({ places, ways, stops, riders, person: people.who, drowned: people.gone, changes: people.change });
@@ -1150,8 +1152,8 @@ const play = (() => {
     if (e.type === "punch") shake.shake(1.2, 70);
     if (e.type === "kick") shake.shake(2, 120);
     if (SPARKS[e.type]) {
-      const s = sparks[nextSpark++ % sparks.length], reach = e.type === "punch" || e.type === "kick" ? 3 : 2; // at the fist, a little past their middle: told before the push
-      s.x = e.x + e.dx * reach; s.y = e.y + (e.type === "kick" ? 3 : -8); s.ms = SPARK_MS;
+      const s = sparks[nextSpark++ % sparks.length], reach = (e.type === "punch" || e.type === "kick" ? 3 : 2) * BODY; // at the fist, a little past their middle: told before the push
+      s.x = e.x + e.dx * reach; s.y = e.y + (e.type === "kick" ? 3 : -8) * BODY; s.ms = SPARK_MS;
     }
     if (e.type === "over") { // under his own car: it slows down, and at full speed gets a scratch
       const { driving, carhits } = city, fast = Math.abs(driving.speed) > FAST;
@@ -1180,7 +1182,7 @@ const play = (() => {
   function drawPerson(p, size) {
     duty.onDuty = city.onDuty(p.id); duty.crew = city.ambulance.crewOnDuty(p.id);
     const left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
-    const jab = p.pose === POSE.PUNCH || p.pose === POSE.HURT ? p.jab : 0;
+    const jab = p.pose === POSE.PUNCH || p.pose === POSE.HURT || p.pose === POSE.KICK ? p.jab : 0;
     const x = p.x + DX[p.dir] * jab, y = p.y + DY[p.dir] * jab, z = p.z - 8, lean = p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN;
     // Who stands sways: p.sway is the 0..1 phase of it.
     const sway = p.sway && p.pose === POSE.NONE && p.sink === 0 && walkStep(p) < 0 ? 0.5 * Math.sin(2 * Math.PI * p.sway) : 0;

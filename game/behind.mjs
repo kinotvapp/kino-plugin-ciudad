@@ -2,8 +2,10 @@
 // The eye looks nearly straight down, and a height is seen as no more than SEEN_HIGH (td-math.mjs): only what is close can reach him.
 // Buildings north of him or beside him never count. Pure; only createBehind allocates.
 import { SEEN_HIGH } from "./kit/td-math.mjs";
+import { BODY } from "./stance.mjs";
+
 const BOX = 4; // half of his 8x8 box, as in main.js: its south edge is where he is cut
-const HALF = 8, FEET = 16; // of his picture: half as wide as his figure, and down to its lower edge
+const HALF = 8 * BODY, FEET = 16 * BODY; // of his picture: half as wide as his figure, and down to its lower edge
 const REACH = 32, SIDE = 48; // how far south and aside a thing can stand and still be seen over him, at the map's edges
 
 /** rects: what is not a tile: { x0, y0, x1, y1 } and its top, z1 (boxes) or z + h (gables). floorsAt(c, r): of the building tile there, or 0. */

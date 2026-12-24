@@ -1,3 +1,4 @@
+import { BODY } from "../game/stance.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -1714,11 +1715,11 @@ test("standable: where a fighter may step; never a wall, water or off the map, a
   assert.equal(c.standable(-1, 16, true), false);
 });
 
-test("the walk in eight steps to the four of phase, a cycle every 31 units, and standing is no step", () => {
+test("the walk in eight steps to the four of phase, a cycle every 31 units of a man of 32, and standing is no step", () => {
   const p = { clock: 0 };
   assert.equal(walkStep(p), -1, "never walked");
   const steps = [];
-  for (let i = 0; i < 10; i++) { walked(p, i ? 31 / 8 + 1e-9 : 1e-9, 1000); steps.push([walkStep(p), p.phase]); }
+  for (let i = 0; i < 10; i++) { walked(p, i ? 31 * BODY / 8 + 1e-9 : 1e-9, 1000); steps.push([walkStep(p), p.phase]); }
   assert.deepEqual(steps, [[0, 0], [1, 0], [2, 1], [3, 1], [4, 2], [5, 2], [6, 3], [7, 3], [0, 0], [1, 0]]);
   stand(p);
   assert.deepEqual([walkStep(p), p.phase], [-1, 0]);
@@ -1728,7 +1729,7 @@ test("the walk in eight steps to the four of phase, a cycle every 31 units, and 
 const cadence = (speed) => { const p = { clock: 0 }; for (let i = 0; i < 60; i++) walked(p, speed / 60, 1000 / 60); return p.clock; };
 
 test("the legs go as fast as the ground they cover, up to 1.7 times a walk at 40", () => {
-  for (const speed of [20, 30, 40, 50]) assert.ok(Math.abs(cadence(speed) - speed * 4 / 31) < 1e-9, `at ${speed}`);
+  for (const speed of [20, 30, 40, 50]) assert.ok(Math.abs(cadence(speed) - speed * 4 / (31 * BODY)) < 1e-9, `at ${speed}`);
 });
 
 // Somebody who goes at `speed` for `ms`, at 60 frames; then what is asked of them.
@@ -1752,10 +1753,10 @@ test("one frame of a long stride is no run: the speed is smoothed", () => {
   assert.ok(!p.run);
 });
 
-test("running, a cycle every 50 units, none shorter than 0.5 s", () => {
+test("running, a cycle every 45 units, none shorter than 0.45 s", () => {
   const second = (speed) => { const p = go({ clock: 0 }, speed, 1000), { clock } = p; for (let i = 0; i < 60; i++) walked(p, speed / 60, 1000 / 60); return p.clock - clock; };
-  for (const speed of [80, 90, 100]) assert.ok(Math.abs(second(speed) - speed * 4 / 50) < 1e-9, `at ${speed}`);
-  for (const speed of [105, 130, 220]) assert.ok(Math.abs(second(speed) - 4 / 0.5) < 1e-9, `at ${speed}`);
+  for (const speed of [80, 90, 100]) assert.ok(Math.abs(second(speed) - speed * 4 / (50 * BODY)) < 1e-9, `at ${speed}`);
+  for (const speed of [105, 130, 220]) assert.ok(Math.abs(second(speed) - 4 / (0.5 * BODY)) < 1e-9, `at ${speed}`);
 });
 
 // A lone walker, on their way.
@@ -1773,7 +1774,7 @@ test("who walks goes through all eight steps by the ground covered; standing, af
     const { x, y, clock } = p;
     c.update(16, FAR, area, NONE);
     const ground = Math.hypot(p.x - x, p.y - y);
-    assert.ok(Math.abs(p.clock - clock - ground * 4 / 31) < 1e-9, "no more and no less than they walked");
+    assert.ok(Math.abs(p.clock - clock - ground * 4 / (31 * BODY)) < 1e-9, "no more and no less than they walked");
     idle = ground > 0 ? 0 : idle + 16;
     if (ground > 0) { seen.add(walkStep(p)); assert.ok(walkStep(p) >= 0 && walkStep(p) >> 1 === p.phase); }
     else if (idle > STILL_MS) assert.deepEqual([walkStep(p), p.phase], [-1, 0]);

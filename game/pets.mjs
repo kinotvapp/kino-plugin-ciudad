@@ -1,6 +1,7 @@
 // The dogs and cats near the camera (no DOM, no GL). A dog out with its owner walks in their steps, so it goes only where
 // they went and is never alone on the road; a cat keeps to the sidewalk by its house; a few dogs are nobody's. None
 // appears or vanishes on screen, except a cat that gets over a wall. Twelve at most, their objects made once.
+import { BODY } from "./stance.mjs";
 import { DOORWAY, hash, KIND, POSE } from "./citizens.mjs";
 import { PET_POSES } from "./looks.mjs";
 
@@ -21,7 +22,7 @@ const BARKS = 3, CALM_MS = 5000, STAY_MS = 15000, JUMP = 64; // barks an inciden
 const ON_TOP = 16, STANDS_MS = 200, BACK_AGAIN = 44; // too close to a standing owner; a lost owner is theirs again this near
 // Ground covered in one cycle of the legs; running, the stride grows so that there are CYCLES a second at most (under
 // 30 new drawings at 60 fps). Legs still for STILL_MS: standing, not between two steps.
-const STRIDE = { dog: 14, cat: 10 }, CYCLES = 4, STILL_MS = 120;
+const STRIDE = { dog: 14 * BODY, cat: 10 * BODY }, CYCLES = 4 / BODY, STILL_MS = 120;
 const BORED_MS = 30000, FOLLOW_MS = 8000, FILL_MS = 1000; // a stray's company and its not caring; the longest first fill
 const STRAY_COATS = ["brown", "black", "spotted", "golden", "grey"];
 const bucket = (bx, by) => by * 1024 + bx;
@@ -152,7 +153,7 @@ export function createPets({ petOf, people = {}, zoneAt = () => null, kinds, col
     const fighting = o.pose !== POSE.NONE;
     if (fighting) {
       p.calm = 0; p.mode = 0;
-      if (o.pose === POSE.DOWN || o.pose === POSE.HURT || o.pose === POSE.PUNCH) bark(p);
+      if (o.pose === POSE.DOWN || o.pose === POSE.HURT || o.pose === POSE.PUNCH || o.pose === POSE.KICK) bark(p);
     } else if ((p.calm += dt) > CALM_MS) p.barks = 0;
     p.t -= dt;
     if (p.t <= 0) {

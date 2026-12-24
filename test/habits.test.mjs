@@ -1,4 +1,5 @@
 // habits.mjs: the rule of each habit with its numbers, and citizens.mjs taking people about it on small grounds.
+import { BODY } from "../game/stance.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { KIND, POSE, createCitizens } from "../game/citizens.mjs";
@@ -127,7 +128,7 @@ test("laps on their feet: as fast as said, their legs by the ground they cover",
     g.run(12000, () => { const d = Math.hypot(p.x - x, p.y - y); if (p.move === 1 && d) { far += d; ms += 20; } x = p.x; y = p.y; });
     const v = far / ms * 1000, steps = (p.clock - clock) / ms * 1000;
     assert.ok(v > p.pace * haste * 0.93 && v < p.pace * haste * 1.01, `${v} for ${p.pace} x ${haste}`);
-    const legs = v > 75 ? Math.min(v * 4 / 50, 4 / 0.5) : Math.min(v * 4 / 31, 1.7 * 40 * 4 / 31); // who goes fast runs: a longer stride
+    const legs = (v > 75 ? Math.min(v * 4 / 50, 4 / 0.5) : Math.min(v * 4 / 31, 1.7 * 40 * 4 / 31)) / BODY; // who goes fast runs: a longer stride
     assert.ok(Math.abs(steps - legs) < 0.6, `${steps} steps at ${v}`);
     assert.equal(p.run, v > 75);
     assert.ok(ms > 11000, "stops at each waypoint");
