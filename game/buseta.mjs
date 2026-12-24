@@ -17,7 +17,7 @@ const SEARCH = 5, REACH = 3.5, ROWS = 2.7; // cells along the lane; cells from s
 const DOOR = 0.3 * LENGTH; // its front door, ahead of its middle
 const STAND_MS = 2500, BOARD_MS = 500, LONG_MS = 8000; // it stands for so long, one gets in every so often; at most
 const ROUND_MS = 10000, PATIENT_MS = 35000, AGAIN_MS = 1000, RETRY_MS = 300, PLACES = 3; // after so long one is sent for them; another, though one is on its way; the next after one was sent; tried again when it was no use, at so many places each time
-const AWAY = 160, UP = 24, ROOM = 220; // u: from the last stop on it may stop again; nodes up its way it is looked for a place (traffic.mjs knows 24 ahead); u to the nearest car there
+const AWAY = 160, UP = 24, GAP = 20; // u: from the last stop on it may stop again; nodes up its way it is looked for a place (traffic.mjs knows 24 ahead); u between two cars that stand, as traffic.mjs
 const SOON_MS = 6000;
 const BRAKE = 400; // u/s2, as traffic.mjs
 const PICTURE = [422, 217]; // u: half of what the camera shows round who waits, and a little: no car may appear in it
@@ -84,7 +84,8 @@ export function createBusetas({ traffic, lanes, berths, holds = () => false, fit
         const n = todo.shift(), [to] = nodes[n].next, x = (nodes[n].c + 0.5) * tile, y = (nodes[n].r + 0.5) * tile;
         for (const m of nodes[n].prev) if (!seen.has(m)) { seen.add(m); todo.push(m); }
         if (n === b.node || inside(view, x, y) || nodes[n].next.length > 1 || nodes[n].prev.length > 1 || nodes[to].next.length > 1 || nodes[to].dir !== nodes[n].dir) continue;
-        if (!traffic.cars.some((c) => c !== car && c.placed && Math.hypot(c.x - x, c.y - y) < ROOM)) places.push([b, n, to, x, y]);
+        // Room for either to stop behind the other from its speed, as when traffic.mjs puts one there: more, and in a full street there is none.
+        if (!traffic.cars.some((c) => c !== car && c.placed && Math.hypot(c.x - x, c.y - y) < (LENGTH + c.vehicle.length) / 2 + GAP + Math.max(car.cruise, c.speed) ** 2 / (2 * BRAKE) + 2)) places.push([b, n, to, x, y]);
       }
     }
     // A few at a time, as each costs a tenth of a frame: the next ones when it is tried again.
