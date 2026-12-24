@@ -111,6 +111,7 @@ const WORDS = {
     job: "Oficio", family: "Familia", is: "Es", likes: "Le gusta", worry: "Le preocupa", wish: "Quisiera", story: "Tiene en la cabeza",
     form: { tu: "Tutea", usted: "Trata de usted" }, says: "Suele decir", pace: "Ritmo al hablar", knows: "Conoce a sus vecinos",
     liveShort: (name, visitor) => visitor ? `De visita; vive en ${name}` : `Vive en ${name}`, withKino: "Con Kino",
+    unnamed: (woman, age) => `${woman ? "Mujer" : "Hombre"}${age ? ` de unos ${age} años` : ""}`, trusted: [["conocida", "conocido"], "de confianza", ["amiga", "amigo"]],
   },
   en: {
     doing: { walking: "walking", "waiting to cross": "waiting to cross", crossing: "crossing the street", standing: "standing", "fighting Kino": "fighting Kino", "running away": "running away", "on the floor": "on the floor", startled: "startled",
@@ -183,6 +184,7 @@ const WORDS = {
     job: "Job", family: "Family", is: "Character", likes: "Likes", worry: "Worried about", wish: "Wishes", story: "On their mind",
     form: { tu: "Speaks informally", usted: "Speaks formally" }, says: "Often says", pace: "Pace of speech", knows: "Knows the neighbours",
     liveShort: (name, visitor) => visitor ? `Visiting; lives in ${name}` : `Lives in ${name}`, withKino: "With Kino",
+    unnamed: (woman, age) => `${woman ? "Woman" : "Man"}${age ? `, about ${age}` : ""}`, trusted: ["knows him", "trusts him", "friend"],
   },
 };
 
@@ -201,15 +203,17 @@ function short(s, max = LINE_MAX) {
 /**
  * person: from citizens.mjs; who: what whoIs() of identity.mjs gives; look: LOOKS[person.look]; where: whereIs(); doing: doingOf(); rival: the id of whom they are "fighting";
  * stage: what they are at that hour, { es, en }, as sayStage() of routines.mjs, or null: said while nothing else is going on;
- * memory: from createMemory(); people: whoIs of their neighbours; dead: their spouse drowned; broke: robbed and not home yet; now: the clock of clock.mjs, or null. Returns { card: [lines], facts }.
+ * memory: from createMemory(); people: whoIs of their neighbours; dead: their spouse drowned; broke: robbed and not home yet; now: the clock of clock.mjs, or null.
+ * trust: how well they know Kino, as trustOf() of trust.mjs, or null: everything; named: the card names them all the same. Returns { card: [lines], facts }.
  */
-export function describe(person, { who, look, where, doing, stage = null, rival, memory, people, now, dead = false, broke = false }, lang) {
+export function describe(person, { who, look, where, doing, stage = null, rival, memory, people, now, dead = false, broke = false, trust = null, named = false }, lang) {
   const W = WORDS[t({ es: "es", en: "en" }, lang)];
   // A text of who or where, in this language, on one line and without its full stop; "" when there is none.
   const say = (v) => String((typeof v === "object" && v ? t(v, lang) : v) ?? "").replace(/\s+/g, " ").trim().replace(/\.+$/, "");
   const fullName = (p) => [say(p.first), say(p.last)].filter(Boolean).join(" ");
   const name = who ? fullName(who) : "";
   if (!name) return { card: [], facts: "" };
+  const tr = trust ?? 3; // a friend is told everything
   const woman = who.sex === "f", g = (v) => Array.isArray(v) ? v[woman ? 0 : 1] : v;
   // The calendar needs the clock: their age goes up on each birthday since day 0.
   const ms = now?.ms, dated = Number.isFinite(ms);
@@ -222,7 +226,7 @@ export function describe(person, { who, look, where, doing, stage = null, rival,
   // What Kino did, and what others did: somebody's first name when they are at hand.
   const aboutKino = (e) => e.by === "kino" || e.what === "saw_robbery"; // by: there, who was robbed
   const all = memory?.of(person.id) ?? [], events = all.filter(aboutKino), feels = memory?.feels(person.id) ?? 0;
-  const nameOf = (id) => say((people ?? []).find((n) => n.id === id)?.first) || W.stranger;
+  const nameOf = (id) => (tr < 2 && id === who.spouse ? "" : say((people ?? []).find((n) => n.id === id)?.first)) || W.stranger;
   const errand = CALM.has(doing) ? say(stage) : "";
   const doingNow = doing === "fighting" ? W.doing.fighting(nameOf(rival)) : g(W.doing[doing]);
 
@@ -233,6 +237,7 @@ export function describe(person, { who, look, where, doing, stage = null, rival,
   // Widowed once they know their partner drowned: nothing that is said after may suppose otherwise.
   const lost = who.spouse != null && (all.find((e) => e.what === "neighbour_drowned" && e.by === who.spouse) || (dead && {})); // dead: known even when forgotten
   const partnerName = spouse ? say(spouse.first) : "", partnerWord = spouse && W.partner[spouse.sex === "f" ? 0 : 1];
+  const toldName = tr < 2 ? "" : partnerName; // the partner's name, where it is shown: partnerName still filters what supposes them alive
   const gone = lost && [W.lost(partnerName, partnerWord, woman), say(lost.where) && `${W.at} ${say(lost.where)}`].filter(Boolean).join(partnerName ? ", " : " ");
   const supposes = (text) => lost && (/espos[oa]|pareja|husband|wife|partner/i.test(text) || (partnerName && text.includes(partnerName)));
   const own = (v) => { const text = say(v); return supposes(text) ? "" : text; };
@@ -259,12 +264,12 @@ export function describe(person, { who, look, where, doing, stage = null, rival,
   const onBirthday = moods.find((m) => (m.kind === "angry" || m.kind === "scared") && memory.records(person.id).some((e) =>
     (e.what === "hit" || e.what === "robbed") && e.by === m.by && memory.age(e) < SCARED_MS && Math.floor(e.at / DAY) % YEAR === yearDayOf(person.id)));
   const feeling = (m) => {
-    if (m.cause === "birthday") return m.by === person.id ? !joyless && W.mood.happy(woman) : !upset && !both && W.mood.glad(woman, partnerName, partnerWord);
+    if (m.cause === "birthday") return m.by === person.id ? !joyless && W.mood.happy(woman) : !upset && !both && W.mood.glad(woman, toldName, partnerWord);
     const text = told(m);
     return m === onBirthday ? `${text}${W.andToday(woman)}` : text;
   };
   const harm = (m) => ["run_over", "stole_car", "car"].find((what) => m[what]);
-  const told = (m) => m.cause === "loss" ? W.mood.loss(woman) : m.cause === "spouse" ? W.mood.spouse(partnerName, partnerWord, woman, m.blow)
+  const told = (m) => m.cause === "loss" ? W.mood.loss(woman) : m.cause === "spouse" ? W.mood.spouse(toldName, partnerWord, woman, m.blow)
     : harm(m) ? W.mood.harm(woman, m.kind === "scared", m.blow, harm(m))
     : m.robbed ? W.mood.robbed(woman, whom(m), say(m.where) && ` ${W.at} ${say(m.where)}`, m.kind === "scared", m.blow)
     : W.mood[m.kind](woman, whom(m), say(m.where) && ` ${W.at} ${say(m.where)}`, m.blow);
@@ -282,14 +287,14 @@ export function describe(person, { who, look, where, doing, stage = null, rival,
   for (const sentence of [
     W.who(name, age, woman),
     ...W.look(look ?? {}, woman, colour),
-    labelled(W.job, say(who.job?.title)),
+    tr >= 1 && labelled(W.job, say(who.job?.title)),
     labelled(W.is, [...(who.traits ?? []).map(say), g(W.nerve[who.nerve])].filter(Boolean).join(", ")),
-    lost ? gone : civil && W.civil(spouse ? fullName(spouse) : "", woman, civil === "married"),
-    home && W.lives(home, who.lives.stratum, who.visitor, house, plate),
-    labelled(W.family, kin),
-    petLine,
+    lost ? tr >= 3 && gone : tr >= 2 && civil && W.civil(spouse ? fullName(spouse) : "", woman, civil === "married"),
+    home && (tr >= 2 ? W.lives(home, who.lives.stratum, who.visitor, house, plate) : W.lives(home, undefined, who.visitor)),
+    tr >= 2 && labelled(W.family, kin),
+    tr >= 1 && petLine,
     now && (dated ? W.today(now.weekdayName(lang), sayDate(dateOf(ms), lang), time, part) : W.clock(now.weekdayName(lang), time, part)),
-    born && (both ? W.bothNow(age, woman) : birthday ? W.birthdayNow(age, woman) : W.birthdayOn(sayDate(born, lang), left)),
+    born && (tr >= 1 || birthday) && (both ? W.bothNow(age, woman) : birthday ? W.birthdayNow(age, woman) : W.birthdayOn(sayDate(born, lang), left)),
     here && W.here(here, woman),
     there && W.there(there.name, woman),
     around.length && labelled(W.near, around.map((n) => [n.name, n.metres != null && `(${[`${n.metres} m`, n.dir].filter(Boolean).join(" ")})`].filter(Boolean).join(" ")).join(", ")),
@@ -298,20 +303,20 @@ export function describe(person, { who, look, where, doing, stage = null, rival,
     ...moods.map(feeling),
     memory?.complete && !events.length && !feels && W.never, // not beside a feeling about him
     labelled(W.remembers, remembered.slice(0, 4).join("; ")),
-    labelled(W.also, others.slice(0, 3).join("; ")),
+    tr >= 2 && labelled(W.also, others.slice(0, 3).join("; ")),
     (events.length || feels !== 0) && !liked && g(W.feels[feels + 3][0]),
     feels >= 0 && events.some((e) => e.what === "beat_kino" && e.ago < PRIDE_MS) && g(W.proud),
-    labelled(W.story, own(who.story)),
-    labelled(W.worry, own(who.worry)),
-    labelled(W.wish, own(who.wish)),
+    tr >= 3 && labelled(W.story, own(who.story)),
+    tr >= 3 && labelled(W.worry, own(who.worry)),
+    tr >= 3 && labelled(W.wish, own(who.wish)),
     W.form[who.speech?.form],
     labelled(W.says, words.join(", ")),
     labelled(W.pace, say(who.speech?.pace)),
     top && !(top.kind === "happy" && spouseDay && !birthday) && W.manner[top.kind](top.cause === "fight" ? whom(top) : ""),
     favoured.length && W.favourites(favourites, woman),
-    labelled(W.likes, own(who.likes)),
+    tr >= 1 && labelled(W.likes, own(who.likes)),
     say(where?.zone?.about),
-    labelled(W.knows, known.join(", ")),
+    tr >= 1 && labelled(W.knows, known.join(", ")),
   ]) {
     if (!sentence) continue;
     const next = `${facts}${facts ? " " : ""}${sentence}${/[.?!…]$/.test(sentence) ? "" : "."}`;
@@ -321,25 +326,26 @@ export function describe(person, { who, look, where, doing, stage = null, rival,
   const nearest = there ?? near[0];
   const lives = home && W.liveShort(home, who.visitor), addressed = lives && plate && `${lives} · ${plate}`;
   const time_ = now?.text(lang), line = (...parts) => parts.filter(Boolean).join(" · "), fits = (text) => text.length <= LINE_MAX;
-  const at = errand ? (fits(errand) ? errand : errand.replace(/,[^,]*$/, "")) : line(doingNow, zone), timed = [errand && line(at, zone, time_), line(at, time_)].find((text) => text && fits(text)) ?? at;
+  const seen = tr >= 1 ? errand : ""; // a stranger shows only what is seen
+  const at = seen ? (fits(seen) ? seen : seen.replace(/,[^,]*$/, "")) : line(doingNow, zone), timed = [seen && line(at, zone, time_), line(at, time_)].find((text) => text && fits(text)) ?? at;
   // The mood that shows: a birthday of their own has its line, and leaves the mood's to fear, anger or grief.
   const shown = moods.find((m) => !(m.cause === "birthday" && (m.by === person.id || both)));
-  const moodLine = lost && moods.some((m) => m.cause === "loss") ? W.lost(partnerName, partnerWord, woman)
-    : !shown ? "" : shown.cause === "birthday" ? W.moodShort.glad(woman, partnerName)
-    : shown.cause === "spouse" ? W.moodShort.spouse(partnerName, shown.blow) 
+  const moodLine = lost && moods.some((m) => m.cause === "loss") ? (tr < 2 ? W.mood.loss(woman) : W.lost(partnerName, partnerWord, woman))
+    : !shown ? "" : shown.cause === "birthday" ? W.moodShort.glad(woman, toldName)
+    : shown.cause === "spouse" ? W.moodShort.spouse(toldName, shown.blow)
     : shown.run_over || shown.stole_car ? W.moodShort.harm(woman, shown.kind === "scared", g(W.events[shown.run_over ? "wheel" : "stole_car"])) : W.moodShort[shown.kind](woman, whom(shown));
   const card = [
-    age ? `${name}, ${W.years(age)}` : name,
-    both ? W.bothTurn : birthday && W.turns(age),
+    tr < 1 && !named ? W.unnamed(woman, age && Math.round(age / 10) * 10) : age ? `${name}, ${W.years(age)}` : name,
+    tr >= 1 && (both ? W.bothTurn : birthday && W.turns(age)),
     moodLine,
     broke && W.broke,
-    [say(who.job?.title), lost ? g(W.widowed) : civil && g(W[civil])].filter(Boolean).join(" · "),
-    addressed && addressed.length <= LINE_MAX ? addressed : lives,
+    [tr >= 1 && say(who.job?.title), tr >= 2 && (lost ? g(W.widowed) : civil && g(W[civil]))].filter(Boolean).join(" · "),
+    tr >= 1 && (tr >= 2 && addressed && addressed.length <= LINE_MAX ? addressed : lives),
     timed,
     nearest && (nearest === there ? W.thereShort(there.name) : `${W.near}: ${nearest.name}${nearest.metres != null ? ` (${nearest.metres} m)` : ""}`),
-    (events.length || feels !== 0) && !sore && `${W.withKino}: ${g(W.feels[feels + 3][1])}`,
-    favoured.length ? `${W.tastes}: ${favoured.join(" · ")}` : labelled(W.likes, own(who.likes)),
-  ].filter(Boolean).slice(0, CARD_LINES).map((line) => short(cap(line), errand && line === timed ? 2 * LINE_MAX : LINE_MAX)); // the activity goes on in a second line (card.mjs)
+    (events.length || feels !== 0) && !sore && `${W.withKino}: ${trust > 0 && feels >= 0 ? g(W.trusted[trust - 1]) : g(W.feels[feels + 3][1])}`,
+    tr >= 2 && (favoured.length ? `${W.tastes}: ${favoured.join(" · ")}` : labelled(W.likes, own(who.likes))),
+  ].filter(Boolean).slice(0, CARD_LINES).map((line) => short(cap(line), seen && line === timed ? 2 * LINE_MAX : LINE_MAX)); // the activity goes on in a second line (card.mjs)
 
   return { card, facts };
 }

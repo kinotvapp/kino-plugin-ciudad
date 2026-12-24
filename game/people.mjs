@@ -6,6 +6,7 @@ import { describe, doingOf } from "./describe.mjs";
 import { neighbours, whoIs } from "./identity.mjs";
 import { wornBy } from "./clothes.mjs";
 import { createMoney } from "./money.mjs";
+import { trustOf } from "./trust.mjs";
 import { moodOf } from "./moods.mjs";
 import { priceOf } from "./prices.mjs";
 import { hobbyOn } from "./needs.mjs";
@@ -154,20 +155,20 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
   }
 
   // describe()'s card and facts of p, who is in the streets.
-  function told(p, language) {
+  function told(p, language, trust, named) {
     const id = p.id, me = who(id), where = places.whereIs(p.x, p.y), others = new Set(neighbours(id)), rival = brawls?.against(id) ?? -1;
     if (me.spouse !== null) others.add(me.spouse);
     for (const e of memory.records(id)) if (Number.isInteger(e.by)) others.add(e.by);
     if (rival >= 0) others.add(rival);
-    return describe(p, { broke: !!money.robbed(id), who: me, look: wornBy(p.look, p.variant ?? 0, uniformed(id)), where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse) }, language);
+    return describe(p, { broke: !!money.robbed(id), who: me, look: wornBy(p.look, p.variant ?? 0, uniformed(id)), where, doing: doingOf(p, fight, where?.on), stage: days?.says(id), rival, memory, people: [...others].map(who), now: clock, dead: me.spouse !== null && gone.has(me.spouse), trust, named }, language);
   }
 
   return {
     who, note, saw, find, money, did,
     here: (p) => places.whereIs(p.x, p.y),
     home: places.homeOf,
-    /** What an AI may know of them, or "" when they are not there. */
-    facts(id, language) { const p = find(id); return p ? told(p, language).facts : ""; },
+    /** What an AI may know of them, or "" when they are not there. trust: as describe() takes it, from who calls. */
+    facts(id, language, trust = null) { const p = find(id); return p ? told(p, language, trust).facts : ""; },
     /** The drowned of earlier days, before the streets are first filled, and the money. A read that fails writes nothing over them. */
     load: () => Promise.all([load(), money.load()]),
     /** Writes the drowned that are owed (reading first if it could not: at most once every 5 s) and the money, `leaving` now. A promise only when it tries. */
@@ -236,11 +237,11 @@ export function createPeople({ places, memory, clock, citizens, fight = null, br
     knows: (a, b) => neighbours(a).includes(b) || mateOf(a) === b || (workOf(a) !== null && workOf(a) === workOf(b)),
     /** Would they fight now? Kino, if they are angry with him; else anybody, if anger is what shows. */
     angry: (id, by) => (by === "kino" ? !!manners.get(id)?.endsWith("angry") : felt.get(id) === "angry"),
-    /** { card, mood } for card.mjs, or null when they are not there. */
-    card(id) {
+    /** { card, mood } for card.mjs, or null when they are not there: what Kino has learnt of them, their name too if `named`. */
+    card(id, named = false) {
       const p = find(id);
       if (!p) return null;
-      const me = who(id), { card } = told(p, lang);
+      const me = who(id), { card } = told(p, lang, trustOf(me, { memory, ms: clock.ms }), named);
       look(id);
       // The colour of the card's second line: their own birthday or their mourning stand there when they have them.
       const widowed = me.spouse !== null && memory.records(id).some((e) => e.what === "neighbour_drowned" && e.by === me.spouse);

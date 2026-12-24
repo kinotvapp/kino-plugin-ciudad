@@ -296,7 +296,7 @@ test("a tap opens the card of the person under the finger", () => {
   tap(p);
   step(2);
   assert.equal(card.id, p.id, "no card");
-  assert.ok(written.some((s) => s.startsWith(city.people.who(p.id).first)), "the card is not painted");
+  assert.ok(written.includes(city.people.card(p.id).card[0]), "the card is not painted");
   tap(p);
   assert.equal(card.id, -1);
 });
@@ -999,6 +999,8 @@ test("in the morning somebody comes out of their door, goes to work and goes in;
   assert.ok(Math.hypot(p.x - way.start.x, p.y - way.start.y) < 90);
   assert.ok(until(() => p.move !== 6, 300));
   step(30);
+  memory.note(id, "talked");
+  memory.records(id).find((e) => e.what === "talked").n = 7; // of many days: a stranger's card tells no errand
   const text = city.people.card(id).card.join(" | ");
   assert.match(text, GOES, text);
   // How long they wait for the cars at a crosswalk hangs on the traffic, and then they go round by where nobody sees them: so no cars.
