@@ -37,7 +37,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
 
   function can(who, forScript = false) {
     const c = city(), q = !talk && (forScript || make) && c?.people.find(who);
-    return !!q && calm(c) && talkable(q, c, forScript) && (!c.citizens.held(q) || (forScript && q.by === "story")) && !c.citizens.inStreet(q) && apart(q) <= (who === called ? APART : NEAR);
+    return !!q && calm(c) && talkable(q, c, forScript) && (!c.citizens.held(q) || (forScript && q.by === "story") || q.by === "yard") && !c.citizens.inStreet(q) && apart(q) <= (who === called ? APART : NEAR);
   }
 
   // He tapped them: whoever is within reach stops at the next cell and looks at him for a while, which is time to press the button.

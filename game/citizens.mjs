@@ -335,7 +335,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     p.pace = 30 + hash(seed, id, 11) % 21;
     p.dir = hash(seed, id, 12) % 8;
     p.rng = hash(seed, id, 13) || 1;
-    p.real = p.there = p.lost = p.leads = p.leaving = p.gone = false; p.way = p.mate = null; p.mateId = p.refused = -1; p.haste = 1;
+    p.real = p.there = p.lost = p.leads = p.leaving = p.gone = p.yard = false; p.way = p.mate = null; p.mateId = p.refused = -1; p.haste = 1;
     p.roam = p.along = p.range = p.rest = p.still = p.alone = 0;
     quit(p); p.nth = p.miss = p.more = p.aside = 0; p.last = p.last2 = -1;
     return p;
@@ -1094,7 +1094,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       let best = null, bestD = reach * reach;
       for (let i = 0; i < count; i++) {
         const p = pool[i], d = (p.x - x) ** 2 + (p.y - y) ** 2;
-        if (d <= bestD && p !== skip && p.pose !== POSE.DOWN && !(p.out > 0) && p.move !== SINKING && p.move !== DOORWAY) { bestD = d; best = p; }
+        if (d <= bestD && p !== skip && !p.yard && p.pose !== POSE.DOWN && !(p.out > 0) && p.move !== SINKING && p.move !== DOORWAY) { bestD = d; best = p; }
       }
       return best;
     },
@@ -1197,7 +1197,9 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       p.leaving = false; p.tx = (Math.floor(x / tile) + 0.5) * tile + asideX(p.id); p.ty = (Math.floor(y / tile) + 0.5) * tile + asideY(p.id); p.dir = dirIndex(p.tx - p.x, p.ty - p.y);
     },
     hold(p, by = null) { if (p.id >= 0 && p.move !== SINKING && p.move !== DOORWAY) { stop(p, HELD); p.by = by; } },
-    release(p) { if (held(p)) stop(p, IDLE); },
+    release(p) { if (held(p)) { stop(p, p.yard ? HELD : IDLE); if (p.yard) p.by = "yard"; } }, // who is in a yard is never let go to walk
+    /** Through a door, to the point (x, y): leaving, in and gone; else out of it, and then theirs to hold (yards.mjs). */
+    through(p, x, y, leaving) { stop(p, DOORWAY); p.tx = x; p.ty = y; p.leaving = leaving; p.dir = dirIndex(x - p.x, y - p.y); },
     // Walking or standing, fit to brawl, where they may stay a while and others can go round: on sidewalk two cells wide or more, not on a jetty or a
     // bridge, no crosswalk beside their cell nor water within 40 of it, and nobody else in it or heading for it but maybe `other`, who
     // is in another one.
@@ -1269,7 +1271,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     },
     // Runs from the point (x, y) for ms, starting with their back to it.
     flee(p, x, y, ms) {
-      if (p.move === SINKING || p.move === DOORWAY) return;
+      if (p.move === SINKING || p.move === DOORWAY || p.yard) return;
       stop(p, IDLE);
       p.scared = ms; p.fromX = x; p.fromY = y;
       p.dir = dirIndex(p.x - x, p.y - y);
@@ -1298,7 +1300,7 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
     },
     // Pushed out of the way by that much, on their feet, if there is room.
     shove(p, dx, dy) {
-      if (p.move === SINKING || p.move === DOORWAY || !dry(p.x + dx, p.y + dy)) return false;
+      if (p.move === SINKING || p.move === DOORWAY || p.yard || !dry(p.x + dx, p.y + dy)) return false;
       p.x += dx; p.y += dy; p.chat = null;
       if (p.move !== HELD) { p.move = IDLE; p.wait = 500; p.curb = -1; p.pass = false; stand(p); p.z = 12; p.dir = dirIndex(-dx, -dy); }
       return true;

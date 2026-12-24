@@ -32,7 +32,7 @@ import { YEAR, yearDayOf } from "./calendar.mjs";
 import { hash, personId, sectorOf } from "./citizens.mjs";
 import { HOBBIES, SHIFTS, SHOWS, hobbyOn, likesOf, mealsOf } from "./needs.mjs";
 import { HOURS } from "./prices.mjs";
-import { BEATS, BUYS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, FRONT, HABITS, INDOORS, LENT, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK } from "./routines-data.mjs";
+import { BEATS, BUYS, CINEMA_FAR, CROWDS, COFFEE, ERRANDS, FRONT, HABITS, INDOORS, LENT, LIKES, LIKE_FAR, MEALS, MY_WAY, NEAR, ROUNDS, SAY, WORK, YARD } from "./routines-data.mjs";
 
 const MIN = 1000, DAY = 1440 * MIN, CELL = 32;
 const WALK = 80, BUS = 160; // units a game minute, out of sight. On screen they walk at half of it, faster when they are late: the streets make up for that
@@ -72,7 +72,7 @@ const PAUSE = Symbol("no more searches in this frame");
 
 export function createRoutines({ places, ways, stops = [], riders = null, person, drowned = () => false, changes = () => null }) {
   // ---- Who and where
-  const folk = new Map(), homePlace = (h) => ({ kind: "home", name: null, x: h.x, y: h.y, zone: h.zone, own: h.door }); // own: which of the doors on that bit of pavement
+  const folk = new Map(), homePlace = (h) => ({ kind: "home", name: null, x: h.x, y: h.y, zone: h.zone, own: h.door, yard: !!h.exit?.yard }); // own: which of the doors on that bit of pavement
   // What a day needs of whoIs, kept for good: the rest of it is several times as much.
   function keep({ id, sex, age, first, last, spouse, pet, job, lives, traits }) {
     const officer = places.officerOf(id), door = places.homeOf(id), at = places.postOf(id) ?? cartOf(id), rounds = ROUNDS[officer ? "police" : job.key];
@@ -846,6 +846,8 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
     if (!left.length) return null;
     const key = left[Math.floor(roll(p.id, day * 128 + k, 192) * left.length)];
     used.push(key);
+    // Half of the times, whoever has a patio spends in it what they would by their door (yards.mjs): indoors to the street.
+    if (p.home.yard && Object.hasOwn(YARD, key) && roll(p.id, day * 128 + k, 191) < 0.5) return at("near", p.home, from, to, { key, inside: true, yard: true });
     return at("near", p.home, from, to, { key, inside: false });
   }
   // At home and awake: a good while in, a while out, never out twice running.
@@ -1057,7 +1059,7 @@ export function createRoutines({ places, ways, stops = [], riders = null, person
       if (s.what === "host") return b.with == null ? SAY.home : SAY.host;
       if (s.what === "visit") return isThere(b.with, "host", s.place, ms) ? SAY.visit : SAY.wait;
       if (s.what === "party") return partyLine(p, s, ms);
-      return s.what === "work" ? (s.key === "front" ? FRONT[p.job.key] : s.key === "kids" ? WORK.kids.at : WORK[p.say].at) : s.what === "near" ? NEAR[s.key] : s.what === "goal" || s.key === "buy" ? (s.key === "outing" ? SAY.outing : SAY.like) : s.what === "break" && p.job.kind === "study" ? SAY.recess : s.what === "home" && free ? SAY.off : SAY[s.what];
+      return s.what === "work" ? (s.key === "front" ? FRONT[p.job.key] : s.key === "kids" ? WORK.kids.at : WORK[p.say].at) : s.what === "near" ? (s.yard ? YARD : NEAR)[s.key] : s.what === "goal" || s.key === "buy" ? (s.key === "outing" ? SAY.outing : SAY.like) : s.what === "break" && p.job.kind === "study" ? SAY.recess : s.what === "home" && free ? SAY.off : SAY[s.what];
     }
     if (same(b.place, p.home)) return SAY.to_home;
     if (b.what === "work" || (b.what === "break" && b.key !== "buy")) return b.key === "kids" ? WORK.kids.to : b.key !== "round" ? WORK[p.say].to : s.what === "bus" ? SAY.to_round : WORK[p.say].round;
