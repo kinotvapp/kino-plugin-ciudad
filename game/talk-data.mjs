@@ -20,7 +20,7 @@ const NEW = (c) => c.trust < 2, CLOSER = (c) => c.trust >= 1, OPENLY = (c) => c.
 // station, homeStation, trunk, rider } (`beside` of talk.mjs). Only who goes to work by TransmiKino (rider) says so, or waits for it (trunk).
 const is = (...traits) => (c) => c.who.traits.some((x) => traits.includes(x.en)), hour = (a, b) => (c) => (a < b ? c.hour >= a && c.hour < b : c.hour >= a || c.hour < b);
 const here = (f) => (c) => c.doing.way === false && f(c.doing, c), going = (f) => (c) => c.doing.way === true && f(c.doing, c);
-const home = (...keys) => here((d) => d.what === "near" && keys.includes(d.key)), job = (...keys) => here((d, c) => d.what === "work" && keys.includes(c.who.job.key));
+const home = (...keys) => here((d) => d.what === "near" && keys.includes(d.key)), job = (...keys) => Object.assign(here((d, c) => d.what === "work" && keys.includes(c.who.job.key)), { work: true }); // work: with it they have told their trade
 const resting = (...places) => here((d) => d.what === "goal" && places.includes(d.place)), food = (c) => !["flowers", "sweets"].includes(c.doing.sells);
 export const OPEN = {
   first: [

@@ -1340,3 +1340,59 @@ test("what they have just told is not asked: the dog that is with them, the work
   }
   assert.ok(named > 15 && second === named, `${second} of ${named}`);
 });
+
+test("a second question about what they have told comes only after the line that told it, fits it, and names nobody who was not named", async () => {
+  let offered = 0;
+  for (const [n, p] of everybody.filter((_, k) => k % 6 === 1).entries()) {
+    const c = city(at(40, 7 + n % 14, (n * 7) % 60), { routines: REAL }), moment = c.clock.ms, lang = n % 4 ? "es" : "en";
+    if (n % 3 === 0) befriend(c, p);
+    const talk = createTalk({ who: p, ctx: { ...c.ctx, at: () => moment, beside: { ...besideOf(p, moment), ...(n % 5 === 0 && { station: true }), ...(n % 7 === 0 && { curb: true }) } }, lang });
+    let turn = talk.open(), about = null;
+    for (let k = 0; turn.state === "open"; k++) {
+      for (const o of turn.options) if (o.kind === "more" && o.topic.key !== about) {
+        offered++;
+        const work = o.topic.group === "work", line = turn.line;
+        if (work && lang === "es") assert.match(line, /trabaj|turno|clase|estudi|barr|recicl|pedido|niños|pasto|motos|perros|tinto|flor|[Dd]ulces|[Mm]aíz|[Ll]ustrada|antoja|cliente|conversación|rebaja|orden|andén|perdió|[Cc]ircule?/, `${line} ${o.text}`);
+        if (!work && p.pet && o.text.includes(p.pet.name)) assert.ok(line.includes(p.pet.name), `${line} ${o.text}`);
+      }
+      const i = (n + k) % (turn.options.length - 1), o = turn.options[i];
+      if (o.topic && o.kind !== "pry") about = o.topic.key; else about = null;
+      turn = await after(talk, i);
+    }
+  }
+  assert.ok(offered > 20, `${offered}`);
+});
+
+test("another day Kino asks how it goes, not yesterday's question again", async () => {
+  let asked = 0, how = 0;
+  for (const p of everybody.filter((x) => x.pet?.kind === "dog" && !x.story.es.includes("cuadra por cuadra")).slice(0, 60)) {
+    const c = city(T0), first = new Set();
+    befriend(c, p);
+    const talk = talkWith(p, c);
+    if (!await reach(talk, "pet")) continue;
+    for (const o of talk.turn.options) if (o.kind === "more") { first.add(o.text); await after(talk, talk.turn.options.indexOf(o)); break; }
+    talk.leave();
+    c.clock.ms += DAY;
+    asked++;
+    let turn = talkWith(p, c), t_ = turn.open(), seen = false;
+    for (let k = 0; t_.state === "open" && k < 5; k++) {
+      for (const o of t_.options) { assert.ok(!first.has(o.text), `again: ${o.text}`); seen ||= /sigue|está/.test(o.text) && o.topic?.key === "pet"; }
+      t_ = await after(turn, pickKind(t_, "topic", "more"));
+    }
+    how += seen;
+  }
+  assert.ok(asked > 25 && how / asked > 0.4, `${how} of ${asked}`);
+});
+
+test("the greeting is made at the tap and said at the button, once", () => {
+  const c = city(T0), alone = talkWith(plainOne, { ctx: { ...c.ctx, heard: new Map() } }).open(), heard = new Map(), talk = talkWith(plainOne, { ctx: { ...c.ctx, heard } });
+  talk.prepare("¡Hola!");
+  const n = heard.get("n");
+  talk.prepare("¡Hola!");
+  assert.deepEqual([talk.turn.state, heard.get("n"), n], ["over", 1, 1]);
+  const turn = talk.open();
+  assert.deepEqual([turn.state, turn.line, turn.options.map((o) => o.text)], ["open", alone.line, alone.options.map((o) => o.text)]);
+  assert.equal(talk.open(), turn);
+  const gone = talkWith(plainOne, c); gone.prepare("¡Hola!"); gone.leave();
+  assert.deepEqual([gone.open().state, c.memory.of(plainOne.id)], ["over", []]);
+});

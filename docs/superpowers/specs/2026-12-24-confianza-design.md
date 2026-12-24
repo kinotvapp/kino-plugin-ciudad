@@ -68,8 +68,6 @@ Asked by the owner the same day: the button to talk takes long to appear; it sho
 - Every new text in Spanish (usted and tú) and English, within `MAX_LINE`, checked by the tests that read every line.
 - Tests: what each stage may say, for everybody in the city; the days for the three kinds; prying twice; a friend after 130 others and after a month; the card; the facts for ClaudIA.
 
-## Before ClaudIA is connected to the conversations
+## ClaudIA is not in the conversations
 
-- She is not today: `talking.mjs` passes no `plugins` and the manifest allows only `discover`, by the decision of 2026-12-22 that she chooses among true lines and does not write.
-- Then somebody who holds something against Kino needs a rule of their own instead of the stranger's.
-- And the requests by tap need a limit.
+Tried with the real one and decided by the owner on 2026-12-24: see 2026-12-24-claudia-escoge-design.md. What is said of her above did not come to be.

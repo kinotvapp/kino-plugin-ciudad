@@ -22,6 +22,7 @@ test("what is not asked out of the blue can be come to, from more than one side"
 test("the words just said lead on", () => {
   for (const [text, ...keys] of [["Voy a pasear el perro.", "pet"], ["Sueño con unas vacaciones de verdad, sin que me llamen.", "job", "wish"], ["Me gusta la gente. Lo demás lo hago tarareando.", "neighbour"],
     ["Un tinto en Chicó vale 3.000 pesos.", "prices", "food"], ["Los partidos, sí. Lo demás me arrulla.", "tv"], ["En Bogotá siempre va a llover.", "rain"], ["Nadie me esconde el control remoto.", "tv"]]) for (const key of keys) assert.ok(leads(text).has(key), `${text}: ${key}`);
+  for (const [text, key] of [["Ahí, en la lucha, como todos.", "food"], ["Con esa cara no necesita presentación.", "prices"], ["Le tengo el ojo puesto a una película.", "job"], ["Al final siempre gana el sueño.", "wish"], ["Voy por un perro caliente.", "pet"]]) assert.ok(!leads(text).has(key), `${text}: ${key}`);
   for (const text of ["Buenas tardes, Kino.", "¡Quiubo! ¿Qué más?", "Panela no, gracias.", "El encargado no está."]) assert.equal(leads(text).size, 0, `${text}: ${[...leads(text)]}`); // whole words: neither "pan" nor "cargado"
 });
 
@@ -36,4 +37,9 @@ test("what they have told", () => {
   const nanny = tells("Niños, saluden.", "Niños, saluden.", { doing: true, working: true });
   assert.ok(nanny.has("job") && !nanny.has("children"));
   assert.ok(tells("Con {spouse}. Llevamos {years}.", "Con Ana. Llevamos diez años.").has("spouse"));
+  for (const [text, ...keys] of [["Estoy cenando en la casa con mi esposo.", "spouse", "hunger", "home"], ["Mi hijo Juan José ya sabe leer.", "children", "grown"], ["Bigotes, mi gato, abre la nevera.", "pet"], ["Yo vivo en Chapinero.", "home"], ["Sacar a pasear al perro.", "pet"]]) {
+    const told = tells("{A}", text, { doing: true });
+    for (const key of keys) assert.ok(told.has(key), `${text}: ${key}`);
+  }
+  for (const [text, doing] of [["Voy por un perro caliente. Antojo es antojo.", true], ["Fanny, mira: alguien que saluda.", true], ["Su perro ladra, y su esposo también.", false]]) assert.equal(tells("{A}", text, { doing }).size, 0, text);
 });

@@ -408,7 +408,8 @@ export function createTalk({ who, ctx, memory = ctx.memory, lang = globalThis.ki
   let good = 0, evaded = 0, evadedAt = -1, greeting = null; // good: answers of this conversation; evaded: questions too soon, and the turn of the last; greeting: prepare()'s, until open()
   let there = null; // their topics as they are now, until look() looks again
   let words = ""; // the line just said, in Spanish: it leads to the next question
-  const told = new Set(); // the topics that need no first question: they have told it themselves
+  let lately = new Set(); // what that line has told of themselves
+  const told = new Set(); // and all the lines: these topics need no first question. How it goes since another day may still be asked
 
   // Their own order of the lines, those the player heard lately last. fixed: always the same.
   function choose(lines, own = c, fixed = false) {
@@ -421,8 +422,10 @@ export function createTalk({ who, ctx, memory = ctx.memory, lang = globalThis.ki
     if (!best) return null;
     [latest] = best.line;
     words = i ? fitting([best.line], own, 0)[0]?.text ?? "" : best.text;
-    const doing = OPEN.doing.includes(best.line) || /\{(?:Stage|Done)\b/i.test(latest);
-    for (const key of tells(latest, words, { doing, working: OPEN.doing.includes(best.line) && c.doing.what === "work" && !c.doing.way })) told.add(key);
+    lately = tells(latest, words, { doing: OPEN.doing.includes(best.line) || /\{(?:Stage|Done)\b/i.test(latest), working: !!best.line[2]?.work || /\{goods\b/i.test(latest) });
+    if (c.pet && words.includes(c.pet.name)) lately.add("pet");
+    if (c.partner && names(c, words)) lately.add("spouse");
+    for (const key of lately) told.add(key);
     heard.set("n", seen + 1); heard.set(best.line[0], seen);
     return best.text;
   }
@@ -482,7 +485,7 @@ export function createTalk({ who, ctx, memory = ctx.memory, lang = globalThis.ki
   // The questions there are, heaviest first, and which of them they may be asked now. With no line left that they can say (a film called as their
   // partner) it is not one of these: the box would close without a word.
   const spent = (text) => text.length > MAX_OPTION || spoken.some((x) => x.kino && alike(x.text, text)); // asked already, or too long for a button
-  const questions = () => (there ??= unused(c)).filter((x) => !today.has(x.key) && !told.has(x.key) && !(x.key === "job" && c.doing.sells && c.doing.what === "work") && !(c.low && x.tone === "up") && !(c.mourning && !GRIEF.has(x.key)));
+  const questions = () => (there ??= unused(c)).filter((x) => !today.has(x.key) && (!told.has(x.key) || (x.again && !!TOPICS[x.key].again)) && !(x.key === "job" && c.doing.sells && c.doing.what === "work") && !(c.low && x.tone === "up") && !(c.mourning && !GRIEF.has(x.key)));
   const may = (x) => (NEEDS[x.key] <= c.trust || (x.key === "job" && c.doing.what === "work" && c.doing.way === false) || (c.mourning && c.trust >= TRUSTED && GRIEF.has(x.key))) && [0, 1].every((i) => fitting(x.lines, x.c, i).length);
   // The lines there are for a first or a second question, as choose() takes them.
   function linesOf({ kind, topic, step }) {
@@ -490,12 +493,14 @@ export function createTalk({ who, ctx, memory = ctx.memory, lang = globalThis.ki
     const m = furtherOf(topic)[step];
     return [m.lines, topic.c, m.fixed];
   }
-  // The second question about what they have told without being asked: their dog, the work they are at. Not one that the line has answered.
+  // The second question about what they have just told without being asked: their dog, the work they are at. Not one that the line has answered, nor with a name
+  // that has not been said; "¿Y le gusta?" last: of a trade that they have not named it sounds as if it were of something else.
   function volunteered() {
-    const topic = (there ??= unused(c)).find((x) => told.has(x.key) && !today.has(x.key) && !(c.low && x.tone === "up") && (x.key === "pet" || x.group === "work") && NEEDS[x.key] <= Math.max(1, c.trust) && !(c.mourning && !GRIEF.has(x.key)));
+    const topic = (there ??= unused(c)).find((x) => lately.has(x.key) && !today.has(x.key) && !x.again && !(c.low && x.tone === "up") && (x.key === "pet" || x.group === "work") && NEEDS[x.key] <= Math.max(1, c.trust) && !(c.mourning && !GRIEF.has(x.key)));
     if (!topic) return null;
-    const all = furtherOf(topic), step = all.findIndex((m) => !(m.ask[0][0].match(/\p{Ll}{5,}/gu) ?? []).some((word) => words.includes(word)));
-    return step < 0 ? null : { kind: "more", text: kino(all[step].ask, topic.c), topic, step };
+    const all = furtherOf(topic).map((m, step) => ({ ask: m.ask, step, first: m.ask[0][0] })), fits = all.filter(({ first }) => (!first.includes("{pet}") || words.includes(c.pet?.name)) && !(first.match(/\p{Ll}{5,}/gu) ?? []).some((word) => words.includes(word)));
+    const m = topic.key === "pet" ? fits[0] : fits.at(-1);
+    return m ? { kind: "more", text: kino(m.ask, topic.c), topic, step: m.step } : null;
   }
 
   // What Kino can say now, three or four things.
@@ -532,8 +537,8 @@ export function createTalk({ who, ctx, memory = ctx.memory, lang = globalThis.ki
         out.push({ kind, text, topic });
       }
     };
-    // What follows from the words just said comes first, then what follows from the topic, small talk, and last what comes out of the blue.
-    const said = leads(words), next = followsOf(thread?.topic.key), tier = (x) => (said.has(x.key) ? 0 : next.has(x.key) ? 1 : LATER.has(x.key) ? 3 : 2);
+    // What follows from the words just said comes first, then what follows from the topic or goes on with another day's, small talk, and last what comes out of the blue.
+    const said = thread?.topic.tone === "grave" ? new Set() : leads(words), next = followsOf(thread?.topic.key), tier = (x) => (said.has(x.key) ? 0 : next.has(x.key) || (x.again && TOPICS[x.key].again) ? 1 : LATER.has(x.key) ? 3 : 2);
     if (count) rest.sort((a, b) => tier(a) - tier(b));
     const free = rest.filter(may), on = free.filter((x, k) => (count ? tier(x) < 2 : !k && news(x)));
     const follow = (upTo) => { fillUp(on, "topic", upTo, [1]); fillUp(free.filter((x) => tier(x) < 3), "topic", upTo); fillUp(free, "topic", upTo); }; // these may be about the same subject
