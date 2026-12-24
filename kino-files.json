@@ -582,8 +582,8 @@
     },
     {
       "path": "game/sprites/props.webp",
-      "bytes": 428084,
-      "sha256": "48a038eebd96fcc72150c164dfc0dd1bdd1eb86b63c9a8ada0c8b13909ad17c8"
+      "bytes": 428756,
+      "sha256": "8c54004b47cdaaace5c8ec1784bb17ebc1af64d35b64016ed32c539728cefed2"
     },
     {
       "path": "game/sprites/rob.png",
