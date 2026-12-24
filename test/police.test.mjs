@@ -1605,3 +1605,29 @@ test("unseen, who comes goes by where he was last seen heading, never by where h
   assert.ok(came >= 60, `${came} came`);
   assert.ok(cutting >= 30, `${cutting} of ${came} to cut him off`);
 });
+
+test("what they tell each other by radio: him while seen, then on the way he was going for so long, whatever he does", () => {
+  for (const [car, speed, ms] of [[false, RUN_SPEED, 3000], [true, 200, 5000]]) {
+    const w = world({ posts: [at(10, 10), at(12, 10)], kino: at(98, 162) });
+    w.police.alarm(2, w.kino);
+    w.kino.hurt = true; // never caught
+    Object.assign(w.env.kino, { car, rolling: car, spotted: true, patrolled: true });
+    const k = w.kino, guess = w.police.guess, step = speed / 10;
+    for (let t = 0; t < 3000; t += 100) { k.y -= step; w.step(); }
+    assert.equal(w.police.guess, guess, "one object, kept");
+    assert.deepEqual([guess.x, guess.y, guess.vx], [k.x, k.y, 0]);
+    assert.ok(Math.abs(guess.vy + speed) < 1, `${guess.vy}`);
+    w.env.kino.spotted = false;
+    w.seeing = () => false;
+    const last = { x: k.x, y: k.y }, vy = guess.vy;
+    for (let t = 100; t <= ms + 2000; t += 100) {
+      k.x += step; // round the corner: nothing of it reaches them
+      w.step();
+      assert.deepEqual([guess.x, guess.vx, guess.vy], [last.x, 0, vy], `${t} ms`);
+      assert.ok(Math.abs(guess.y - (last.y + vy * Math.min(t, ms) / 1000)) < 1e-6, `car ${car}, ${t} ms: ${last.y - guess.y}`);
+    }
+    w.env.kino.spotted = true; // seen again, standing
+    for (let t = 0; t < 3000; t += 100) w.step();
+    assert.deepEqual([guess.x, guess.y, guess.vx, guess.vy], [k.x, k.y, 0, 0]);
+  }
+});

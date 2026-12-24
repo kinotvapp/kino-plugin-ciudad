@@ -26,8 +26,8 @@ const SIDE = 9, APART = 14, BEYOND = 128; // a pair side by side; the streets go
 const STOP_AT = 20, AWAY_PACE = 45, REACH_MS = 20000, AWAY_MOST = 30000, MARGIN = 16;
 const WIDE = 49, HALF = 24, ROAD_COST = 3, FAR = 65535; // the way is looked for this many cells around
 // Cutting him off: while he flees faster than this (his moves smoothed over so long), half of them make for this many cells ahead of him, until this near.
-// Unseen, he is taken to go on as he was last seen, for GUESS_MS at most.
-const FLEES = 60, SMOOTH_MS = 300, GUESS_MS = 3000, AHEAD = 7, SLACK = 2, CLOSE = 4, JUMP = 1000; // the point is left while the new one is within SLACK of it; a move faster than JUMP is no running (a film, the station)
+// Unseen, he is taken to go on as he was last seen, for GUESS_MS at most on foot and DRIVE_MS at the wheel; slower than STOOD he was standing.
+const FLEES = 60, SMOOTH_MS = 300, GUESS_MS = 3000, DRIVE_MS = 5000, STOOD = 10, AHEAD = 7, SLACK = 2, CLOSE = 4, JUMP = 1000; // the point is left while the new one is within SLACK of it; a move faster than JUMP is no running (a film, the station)
 // A cutter left behind and out of the picture for so long is let go of. A side street: not behind him by more than SIDEWAYS of the distance.
 const BEHIND_MS = 3000, SIDEWAYS = 0.3, RETRY_MS = 1000; // nobody could be brought: tried again this much later, not at every frame
 // Told to pull over: so long to stand, so far from where he stood before it is running, so long for one of them to get there.
@@ -418,9 +418,11 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     chaseMs += dt;
     unseen = inSight || kino.expected ? 0 : unseen + dt;
     const seen = inSight && !kino.hidden;
-    if (seen || chaseMs <= dt) { trail.x = kino.x; trail.y = kino.y; radio.vx = vel.x; radio.vy = vel.y; radio.car = !!kino.car; gone = 0; } // the first: they are called for him
-    else gone += dt;
-    const on = Math.min(gone, GUESS_MS) / 1000;
+    if (seen || chaseMs <= dt) {
+      trail.x = kino.x; trail.y = kino.y; radio.vx = vel.x; radio.vy = vel.y; radio.car = !!kino.car; gone = 0; // the first: they are called for him
+      if (Math.hypot(vel.x, vel.y) < STOOD) radio.vx = radio.vy = 0;
+    } else gone += dt;
+    const on = Math.min(gone, radio.car ? DRIVE_MS : GUESS_MS) / 1000;
     radio.x = trail.x + radio.vx * on; radio.y = trail.y + radio.vy * on;
     if (OFFICERS[heat] > sent) send(OFFICERS[heat], kino, view, seen ? kino : trail, unseen < LOST_MS ? radio : null);
     const over = (!near && !after) || chaseMs >= CHASE_MOST;
@@ -553,6 +555,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     get crew() { return crew; },
     /** Where one who chases him last saw him. */
     get trail() { return trail; },
+    /** Where they take him to be, { x, y, vx, vy }, one object kept: him while he is seen, else on from there as he was going, for a while. */
+    get guess() { return radio; },
     /** He did `kind` (offences.mjs) at `at` while driving: false if neither an officer nor a police car saw it, and nothing comes of it. */
     traffic(at, kind) {
       if (state === "caught" || !(officers().some((o) => watches(o, at)) || patrolSees(at))) return false;
