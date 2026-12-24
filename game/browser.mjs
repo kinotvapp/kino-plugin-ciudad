@@ -51,7 +51,7 @@ export function createBrowser(win) {
 
   // The UI alone is laid out again: the city does not hear of it.
   function relayout() {
-    const at = layoutOf(kind, width(), height());
+    const at = layoutOf(kind, width(), height(), win.devicePixelRatio);
     ui.device.dpr = win.devicePixelRatio;
     setRound(at.round);
     for (const f of fits) f(ui.device);
