@@ -66,13 +66,13 @@ export function createDriving({ grids, cars = [], weigh = () => Infinity, least 
   const along = (k, n) => (k / (n - 1) - 0.5) * (body.vehicle.length - body.vehicle.width);
   function circles() { const n = rows(); return Array.from({ length: n }, (_, k) => [body.x + body.hx * along(k, n), body.y + body.hy * along(k, n), body.vehicle.width / 2]); }
 
-  // The box x0..x1, y0..y1 against a circle: into `hit` if it is deeper than what is there.
+  // The box x0..x1, y0..y1 against a circle: into `hit` if it is deeper than what is there. A tie is the car's: a parked one is in the grid too.
   function against(x, y, r, x0, y0, x1, y1) {
     const px = Math.max(x0, Math.min(x1, x)), py = Math.max(y0, Math.min(y1, y)), dx = x - px, dy = y - py, d = Math.hypot(dx, dy);
     if (d >= r) return;
-    if (d > 1e-6) { if (r - d > hit.d) { hit.d = r - d; hit.nx = dx / d; hit.ny = dy / d; hit.car = null; } return; }
+    if (d > 1e-6) { if (r - d > hit.d + 1e-6) { hit.d = r - d; hit.nx = dx / d; hit.ny = dy / d; hit.car = null; } return; }
     const l = x - x0, t = y - y0, m = Math.min(l, x1 - x, t, y1 - y); // its middle is inside: out by the nearest side
-    if (r + m > hit.d) { hit.car = null; hit.d = r + m; hit.nx = m === l ? -1 : m === x1 - x ? 1 : 0; hit.ny = hit.nx ? 0 : m === t ? -1 : 1; }
+    if (r + m > hit.d + 1e-6) { hit.car = null; hit.d = r + m; hit.nx = m === l ? -1 : m === x1 - x ? 1 : 0; hit.ny = hit.nx ? 0 : m === t ? -1 : 1; }
   }
   // The same against the turned box of another vehicle.
   function againstCar(x, y, r, c) {

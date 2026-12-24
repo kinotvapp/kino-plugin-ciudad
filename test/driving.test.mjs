@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { solidGrid } from "../game/collide.mjs";
 import { createDriving, straighten } from "../game/driving.mjs";
 import { impulse, massOf } from "../game/impact.mjs";
+import { createParked } from "../game/parked.mjs";
+import { loadMap } from "../tools/settle_people.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
 
 const T = 32, DT = 1000 / 60, FULL = !!process.env.KINO_SIM_FULL, deg = Math.PI / 180, vehicle = (id) => VEHICLES.find((v) => v.id === id);
@@ -335,4 +337,23 @@ test("a car that stays and one that moves touched at once, in either order: the 
     assert.equal(w.crashes.length, 2);
     assert.ok(w.d.speed <= 0, `${moving} moves: ${w.d.speed}`);
   }
+});
+
+test("into a parked car of the real map, its own solid in the grid too: always that car, never a wall", async () => {
+  const map = await loadMap(), parked = createParked(map.objects, VEHICLES);
+  let rams = 0;
+  const walls = [];
+  parked.list.forEach((p, i) => {
+    const grid = solidGrid(map.cols, map.rows, T, () => false, [parked.solids[i]]), hx = Math.sin(p.angle), hy = -Math.cos(p.angle);
+    const car = { vehicle: p.vehicle, x: p.x, y: p.y, angle: p.angle, hx, hy, placed: true, speed: 0 };
+    for (const way of [1, -1]) for (const k of [-1, 0, 1]) {
+      const d = createDriving({ grids: [grid], cars: [[car]], weigh: () => 1 }), off = k * p.vehicle.width / 3, fx = hx * way, fy = hy * way;
+      d.enter(vehicle("taxi"), p.x - fx * 100 - fy * off, p.y - fy * 100 + fx * off, angleOf([fx, fy]));
+      for (let n = 0; n < 200 && !d.crashes.count && !d.hit; n++) d.update(DT, fx, fy, 1);
+      rams++;
+      if (d.hit || d.crashes[0]?.car !== car) walls.push(`${p.id} ${way} ${k}`);
+    }
+  });
+  assert.ok(rams >= 500, `${rams}`);
+  assert.equal(walls.length, 0, `${walls.length} of ${rams} taken for a wall: ${walls.slice(0, 4)}`);
 });

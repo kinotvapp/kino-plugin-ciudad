@@ -1482,8 +1482,9 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     out.x = dx ? car.x : cx(n); out.y = dx ? cy(n) : car.y; out.hx = dx; out.hy = dy;
     return true;
   }
-  /** Back onto the lane under it, heading as it does, if it is on one and nothing is in the way there. */
-  function attach(car) {
+  /** Back onto the lane under it, heading as it does, if it is on one and nothing is in the way there. still: nobody is at the wheel, so it stands at
+   * once, just as it lies (halted); only told to drive on does it take the lane's line. */
+  function attach(car, still = false) {
     if (!car.loose) return false;
     const i = cars.indexOf(car), n = laneUnder(car, false);
     if (n < 0) return false;
@@ -1493,11 +1494,15 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
       const o = cars[j];
       if (o !== car && o.placed && Math.hypot(o.x - x, o.y - y) < (car.vehicle.length + o.vehicle.length) / 2 + 6) return false;
     }
-    const { uid } = car;
+    const { uid, x: atX, y: atY, hx, hy, angle } = car;
     unlist(car);
     car.tx = x; car.ty = y;
     start(car, i, n, to, pickNext(car, to, signals !== null && cellOf(to) === cellOf(n)));
     car.uid = uid; car.speed = 0; // the same one, with its dents
+    if (still) {
+      car.x = atX; car.y = atY; car.hx = hx; car.hy = hy; car.angle = angle;
+      halt(car); car.stuck = GIVE_UP_MS; settle(car, i, 0);
+    }
     return true;
   }
   /** It stands, the others can go round it, and no bus or truck is shut in behind any of those that stand: it may stay for good. */

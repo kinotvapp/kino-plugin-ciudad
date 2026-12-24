@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createCarhits } from "../game/carhits.mjs";
 import { KIND, createCitizens } from "../game/citizens.mjs";
 import { solidGrid } from "../game/collide.mjs";
+import { createDriving } from "../game/driving.mjs";
 import { createFight, limitOf } from "../game/fight.mjs";
 import { carOverlaps } from "../game/hit.mjs";
 import { massOf } from "../game/impact.mjs";
@@ -22,7 +23,7 @@ const built = (c, r) => ![-1, 0, 1].some((i) => [-1, 0, 1].some((j) => road(c + 
 const vehicle = (id) => VEHICLES.find((v) => v.id === id), NOWHERE = { x: -9000, y: -9000, w: 0, h: 0 }, VIEW = { x: 0, y: 0, w: N * T, h: N * T };
 const STUBBORN = Array.from({ length: 900 }, (_, i) => i).filter((id) => limitOf(id, 1) === 0);
 
-function world({ cars = 1, kinds = ["taxi"], drivers = [], parked = [], water = () => false, view = VIEW, dt = DT, seed = 7, placeR = 1e9 } = {}) {
+function world({ cars = 1, kinds = ["taxi"], drivers = [], parked = [], water = () => false, view = VIEW, dt = DT, seed = 7, placeR = 1e9, fetched } = {}) {
   const map = createParked(parked, VEHICLES), grid = solidGrid(N, N, T, built, map.solids);
   const ground = Uint8Array.from({ length: N * N }, (_, i) => { const c = i % N, r = Math.floor(i / N); return water(c, r) ? KIND.WATER : built(c, r) ? KIND.SOLID : road(c, r) ? KIND.ROAD : KIND.WALK; });
   const traffic = createTraffic({ lanes, tile: T, vehicles: kinds.map(vehicle), count: cars, seed, signals: green });
@@ -30,9 +31,9 @@ function world({ cars = 1, kinds = ["taxi"], drivers = [], parked = [], water = 
   traffic.setParked(standing.list);
   const citizens = createCitizens({ cols: N, rows: N, kinds: ground, perSector: 0 }), given = new Map();
   const w = { traffic, citizens, standing, grid, vehicles, view, ms: 0, kino: { x: -9000, y: -9000, vx: 0, vy: 0, running: false, alive: false, dir: 0 } };
-  w.hits = createCarhits({ traffic, citizens, vehicles, street: vehicles, parked: standing, driverOf: (car) => given.get(car) ?? (given.set(car, drivers[given.size] ?? -1), given.get(car)) });
+  w.hits = createCarhits({ traffic, citizens, vehicles, street: vehicles, parked: standing, fetched, still: (c) => w.shove.still(c), driverOf: (car) => given.get(car) ?? (given.set(car, drivers[given.size] ?? -1), given.get(car)) });
   w.fight = createFight({ citizens, metal: w.hits, hitKino: () => true });
-  w.shove = createShove({ traffic, standing, citizens, grids: [grid], others: [vehicles, standing.list], holds: (c) => w.hits.holds(c), wet: (x, y) => water(Math.floor(x / T), Math.floor(y / T)), tile: T });
+  w.shove = createShove({ traffic, standing, citizens, grids: [grid], others: [vehicles, standing.list], holds: (c) => w.hits.holds(c), empty: (c) => w.hits.idle(c), coming: (c) => w.hits.coming(c), wet: (x, y) => water(Math.floor(x / T), Math.floor(y / T)), tile: T });
   const area = { x: -64, y: -64, w: N * T + 128, h: N * T + 128 };
   w.people = () => Array.from({ length: citizens.count }, (_, i) => citizens.at(i));
   w.step = () => {
@@ -116,7 +117,7 @@ test("hit again with its driver out in the street: they stay its driver, and get
   w.run(50);
   assert.equal(w.hits.inCar(id), false);
   assert.ok(w.ram(car, 200));
-  w.run(20000, () => { if (car.loose) assert.notEqual(w.hits.inCar(id), true, "into a car that slides"); return w.hits.inCar(id); });
+  w.run(20000, () => { if (car.loose && !w.shove.still(car)) assert.notEqual(w.hits.inCar(id), true, "into a car that slides"); return w.hits.inCar(id); });
   assert.equal(w.hits.inCar(id), true, "they never get back");
   w.run(8000);
   assert.ok(!car.loose && !car.halted && w.people().length === 0);
@@ -272,4 +273,127 @@ test("far from the camera while it slides: traffic.mjs leaves it, it is shove.mj
   w.ram(car, 120);
   w.traffic.update(DT, -5000, -5000, 100, 1e9, w.ms);
   assert.ok(car.placed && car.loose && w.shove.has(car));
+});
+
+// Its driver out in the street by it, Kino beside them, and the car standing.
+function left(opts = {}) {
+  const w = world({ drivers: STUBBORN, ...opts }), car = w.car(0, 4, 18, 2);
+  car.cruise = 100;
+  Object.assign(w.kino, { x: 7 * T, y: 18 * T, alive: true });
+  w.ram(car, 100);
+  assert.ok(w.run(9000, () => car.halted && w.people().length) > 0, "nobody got out");
+  w.who = () => w.people()[0];
+  w.id = w.who().id;
+  return { w, car };
+}
+// Runs while watching that nobody's car moves by itself: with nobody in it and not sliding, no step longer than 1 u.
+function still(w, car, ms, until) {
+  let x = car.x, y = car.y, most = 0;
+  const t = w.run(ms, () => {
+    const moved = Math.hypot(car.x - x, car.y - y), nobody = w.hits.inCar(w.id) !== true && (!car.loose || w.shove.still(car));
+    if (nobody && car.placed) most = Math.max(most, moved);
+    x = car.x; y = car.y;
+    return until?.();
+  });
+  assert.ok(most <= 1, `it moved ${most.toFixed(1)} u by itself in a frame`);
+  return t;
+}
+
+test("an empty car hit off its middle stays askew, its driver walks to it, gets in and it drives to its lane, the same driver and the same car", () => {
+  for (const front of [false, true]) {
+    const { w, car } = left(), { uid } = car;
+    w.fight.reset(); // the fight they had is over
+    assert.ok(w.ram(car, 250, { side: 1, ahead: 20 }));
+    if (front) Object.assign(w.who(), { x: car.x, y: car.y + car.vehicle.length }); // on the road in front of it
+    let askew = 0;
+    const t = w.ms, x = car.x;
+    assert.ok(still(w, car, 15000, () => { assert.equal(w.fight.foe, null, "after him, not to their car"); if (w.hits.inCar(w.id) !== true && car.loose && w.shove.still(car)) askew = Math.abs(car.hx); return w.hits.inCar(w.id) === true; }) > 0, "they never get in");
+    assert.ok(askew > 0.3 && car.loose, `askew ${askew}, after ${w.ms - t} ms, ${car.x - x}`);
+    assert.ok(w.run(20000, () => !car.loose) > 0);
+    w.run(4000);
+    assert.ok(onLane(car) && !car.halted && car.uid === uid && car.y > 20 * T, `${car.x / T},${car.y / T}`);
+    assert.equal(w.hits.driver(car), w.id);
+  }
+});
+
+test("an empty one on its lane is halted just where it lies: the others go round it, and it does not step", () => {
+  const { w, car } = left();
+  w.kino.alive = false;
+  assert.ok(w.ram(car, 90, { off: 3 }));
+  assert.ok(still(w, car, 8000, () => !car.loose) > 0, "still loose");
+});
+
+test("a motorbike on its side stays on its side until its rider is back", () => {
+  const { w, car } = left({ kinds: ["motorbike"] });
+  assert.ok(w.hits.look(car).fallen);
+  w.fight.reset();
+  assert.ok(w.ram(car, 200, { side: 1, ahead: 6 }));
+  assert.ok(still(w, car, 15000, () => { if (w.hits.inCar(w.id) !== true) assert.ok(w.hits.look(car).fallen); return w.hits.inCar(w.id) === true; }) > 0, "never back");
+  assert.ok(!w.hits.look(car).fallen);
+});
+
+test("a wreck and one whose driver is gone: never moves by itself; off the street by 25 s", () => {
+  for (const gone of [false, true]) {
+    let drowned = false;
+    const { w, car } = left({ fetched: () => drowned });
+    w.kino.alive = false;
+    if (gone) { drowned = true; w.who().id = -5; } // fetched by an ambulance
+    else { w.hits.crash(car, 400, car.x, car.y); assert.ok(w.hits.broken(car), "no wreck"); }
+    assert.ok(w.ram(car, 200, { side: 1, ahead: 20 }));
+    w.id = -1;
+    assert.ok(still(w, car, 25000, () => !car.placed) > 0, `${gone}: still there at ${car.x},${car.y}, loose ${car.loose}`);
+  }
+});
+
+test("its driver in a fight: the car waits for them, however long", () => {
+  const { w, car } = left();
+  assert.ok(w.run(9000, () => w.fight.foe === w.who()) > 0, "no fight");
+  w.kino.alive = true;
+  assert.ok(w.ram(car, 250, { side: 1, ahead: 20 }));
+  const fighting = () => { Object.assign(w.kino, { x: w.who().x + 14, y: w.who().y }); return false; };
+  assert.equal(still(w, car, 25000, fighting), -1);
+  assert.ok(car.placed && car.loose && w.hits.inCar(w.id) === false, "it did not wait");
+  w.kino.alive = false;
+  assert.ok(still(w, car, 30000, () => w.hits.inCar(w.id) === true) > 0, "never back");
+  assert.ok(w.run(20000, () => !car.loose) > 0);
+});
+
+test("driven into, a parked one is dented and moves", () => {
+  const w = world({ cars: 0, parked: [{ id: 7, type: "parked", x: 6 * T + 16, y: 14 * T + 16, properties: { vehicle: "taxi", dir: 0 } }] }), t = w.standing.list[0], { y } = t;
+  const d = createDriving({ grids: [w.grid], cars: [w.standing.list], weigh: (c) => w.shove.weigh(c) });
+  d.enter(vehicle("taxi"), t.x + 4, y + 300, 0);
+  let walls = 0;
+  for (let n = 0; n < 200 && !w.shove.has(t); n++) {
+    d.update(DT, 0, -1, 1);
+    if (d.hit) walls++;
+    for (let i = 0; i < d.crashes.count; i++) { const c = d.crashes[i]; w.hits.crash(c.car, c.blow, c.x, c.y); w.shove.hit(c.car, c, 1); }
+  }
+  w.run(3000);
+  assert.ok(!walls && w.hits.look(t).dents === 1 && t.y < y - 20, `${walls} walls, ${t.y - y}, ${w.hits.look(t).dents}`);
+});
+
+test("a parked one that comes to rest where people stand: nobody is left inside what it shuts", () => {
+  const at = () => world({ cars: 0, parked: [{ id: 7, type: "parked", x: 6 * T + 16, y: 14 * T + 16, properties: { vehicle: "taxi", dir: 0 } }] });
+  const ahead = at(), first = ahead.standing.list[0];
+  ahead.ram(first, 150, { off: 8 });
+  ahead.run(4000);
+  const w = at(), t = w.standing.list[0];
+  w.ram(t, 150, { off: 8 });
+  const folk = [];
+  for (let i = -1; i <= 1; i++) for (let j = -3; j <= 3; j++) folk.push(w.citizens.arrive(100 + folk.length, first.x + i * 22, first.y + j * 12));
+  assert.ok(folk.filter(Boolean).length > 15);
+  w.run(5000);
+  const stuck = folk.filter((p) => p && [KIND.SOLID, KIND.WATER].includes(w.citizens.kindAt(p.x, p.y)));
+  assert.equal(stuck.length, 0, `${stuck.length} stuck`);
+});
+
+test("a wreck with its driver still in, askew: they get out where it lies, and it never finds its lane", () => {
+  const w = world({ drivers: STUBBORN }), car = w.car(0, 4, 18, 2);
+  Object.assign(w.kino, { x: 7 * T, y: 18 * T, alive: true });
+  car.cruise = 100; w.traffic.halt(car);
+  assert.ok(w.run(3000, () => car.halted) > 0);
+  assert.ok(w.ram(car, 450, { side: 1, ahead: 20 }));
+  assert.ok(w.hits.broken(car) && !w.people().length);
+  assert.ok(w.run(9000, () => w.people().length) > 0, "shut in");
+  assert.ok(car.loose && Math.abs(car.hx) > 0.3, "it has found its lane");
 });

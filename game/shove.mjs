@@ -13,11 +13,12 @@ const WAIT_MS = 2500, STRENGTH = 0.35; // lane-back.mjs: after so long it is eas
 const FAST = 400, SLACK = 4; // u/s and u: no more than this a frame moves it, or one deep in something would be seen to jump
 const BY = 6; // u: how far from its side somebody is moved
 
-/** traffic, standing, citizens: theirs; grids: solid for them, as for his car; others: the lists of vehicles they may run into; holds(car): has
- *  carhits.mjs stopped it, or is its driver out? wet(x, y): water is a wall to them. */
-export function createShove({ traffic, standing, citizens, grids, others = [], holds = () => false, wet = () => false, tile = 32 }) {
-  // lane: a car of the traffic; rest: since it came to rest; fading: it dissolves
-  const held = Array.from({ length: MOST }, () => ({ car: null, uid: 0, lane: false, rest: 0, fading: false, body: createDriving({ grids, cars: others }) }));
+/** traffic, standing, citizens: theirs; grids: solid for them, as for his car; others: the lists of vehicles they may run into. Of carhits.mjs:
+ *  holds(car): has it stopped it, or is its driver out? empty(car): is nobody at the wheel to drive it off? coming(car): is somebody on their way
+ *  back to it? wet(x, y): water is a wall to them. */
+export function createShove({ traffic, standing, citizens, grids, others = [], holds = () => false, empty = () => false, coming = () => false, wet = () => false, tile = 32 }) {
+  // lane: a car of the traffic; rest: since it came to rest; idle: at rest with nobody in it; lost: of that, with nobody coming either; fading: it dissolves
+  const held = Array.from({ length: MOST }, () => ({ car: null, uid: 0, lane: false, rest: 0, idle: 0, lost: 0, fading: false, body: createDriving({ grids, cars: others }) }));
   const promised = []; // told a weight this frame: there is room for them
   const push = { vx: 0, vy: 0, spin: 0 }, spot = { x: 0, y: 0, w: 2, h: 2 }, ahead = { x: 0, y: 0, w: 0, h: 0 };
   let at = null, atDt = 0, him = null; // whoever lane-back.mjs is moving now, and Kino if he is on foot
@@ -75,6 +76,25 @@ export function createShove({ traffic, standing, citizens, grids, others = [], h
     }
   }
 
+  // Who is in a cell the one just dropped has shut goes to the nearest open one, the pavement rather than the road.
+  function unstick(car) {
+    const reach = car.vehicle.length / 2 + tile;
+    for (let i = 0; i < citizens.count; i++) {
+      const p = citizens.at(i);
+      if (citizens.standable(p.x, p.y, true) || Math.abs(p.x - car.x) > reach || Math.abs(p.y - car.y) > reach) continue;
+      const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
+      let best = Infinity, bx = p.x, by = p.y;
+      for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) {
+        const x = Math.max((c + k) * tile + 1, Math.min((c + k + 1) * tile - 1, p.x)), y = Math.max((r + j) * tile + 1, Math.min((r + j + 1) * tile - 1, p.y));
+        spot.x = x - 1; spot.y = y - 1;
+        if (!citizens.standable(x, y, true) || carOverlaps(car, spot)) continue;
+        const d = Math.hypot(x - p.x, y - p.y) + (citizens.standable(x, y, false) ? 0 : tile);
+        if (d < best) { best = d; bx = x; by = y; }
+      }
+      citizens.shove(p, bx - p.x, by - p.y);
+    }
+  }
+
   // Is somebody or something just ahead of the one that steers?
   function blocked(body) {
     const { hx, hy, vehicle: v } = body;
@@ -103,6 +123,8 @@ export function createShove({ traffic, standing, citizens, grids, others = [], h
 
   const inView = (q, v) => q.x > v.x - 64 && q.x < v.x + v.w + 64 && q.y > v.y - 64 && q.y < v.y + v.h + 64;
   function remove(r) { r.car.fade = 0; traffic.remove(r.car); free(r); }
+  // It cannot stay: away with it, out of view at once, else dissolving.
+  function lose(r, view) { if (!inView(r.car, view)) remove(r); else r.fading = true; }
 
   function step(r, dt, view) {
     const { car, body } = r;
@@ -110,14 +132,21 @@ export function createShove({ traffic, standing, citizens, grids, others = [], h
     if (car.uid !== r.uid || !car.placed || (r.lane ? !car.loose : !standing.list.includes(car))) return free(r);
     if (r.fading) { if (fades(car, dt)) remove(r); return; }
     if (car.fade) { if (!r.lane) standing.drop(car); return free(r); } // somebody else is dissolving it
-    if (body.sliding) { r.rest = 0; move(r, dt, 0, 0, 0); return aside(car); }
-    if (!r.lane) { aside(car); standing.drop(car); return free(r); }
+    if (body.sliding) { r.rest = r.idle = r.lost = 0; move(r, dt, 0, 0, 0); return aside(car); }
+    if (!r.lane) { aside(car); standing.drop(car); unstick(car); return free(r); }
+    // Nobody in it: it stays as the push left it. Where that is on a lane it is the traffic's again, halted.
+    if (empty(car)) {
+      r.rest = 0; r.idle += dt;
+      r.lost = coming(car) ? 0 : r.lost + dt;
+      if (r.idle >= REST_MS && traffic.attach(car, true)) return free(r);
+      if (r.lost >= LOST_MS) lose(r, view);
+      return aside(car);
+    }
+    r.idle = r.lost = 0;
     r.rest += dt;
     if (r.rest < REST_MS) move(r, dt, 0, 0, 0);
-    else if (r.rest >= LOST_MS) {
-      if (!inView(car, view)) return remove(r);
-      r.fading = true;
-    } else {
+    else if (r.rest >= LOST_MS) return lose(r, view);
+    else {
       at = r; atDt = dt;
       if (laneBack.step(car, body, dt, r.rest - REST_MS, way)) {
         if (holds(car)) traffic.halt(car); // its driver was called out
@@ -130,6 +159,8 @@ export function createShove({ traffic, standing, citizens, grids, others = [], h
   return {
     weigh,
     has: (car) => !!mine(car),
+    /** Is it one of these, and no longer sliding? Then its driver can get into it. */
+    still(car) { const r = mine(car); return !!r && !r.body.sliding; },
     /** car takes the blow of c ({ x, y, nx, ny, blow }, as driving.mjs tells it) from one of the mass `by`. Does it move? */
     hit(car, c, by) {
       if (weigh(car) === Infinity) return false;
@@ -145,7 +176,7 @@ export function createShove({ traffic, standing, citizens, grids, others = [], h
       }
       impulse(car, c, by, push);
       r.body.shove(push.vx, push.vy, push.spin);
-      r.rest = 0;
+      r.rest = r.idle = r.lost = 0;
       return true;
     },
     /** Once a frame, after traffic.update. kino: { x, y, alive (on foot) }; view: what the camera shows, { x, y, w, h }. */
