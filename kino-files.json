@@ -47,8 +47,8 @@
     },
     {
       "path": "game/browser.mjs",
-      "bytes": 6384,
-      "sha256": "e4fba871234e619aba462fc63a722162e5a09cd32c586ba8bffbfe3ec18588fe"
+      "bytes": 8591,
+      "sha256": "995553e5b29c1a1b9a00e2f31c64968adb49288aba161130c5ec6f153b1bbdcb"
     },
     {
       "path": "game/bubbles.mjs",
@@ -64,6 +64,11 @@
       "path": "game/busway.mjs",
       "bytes": 1736,
       "sha256": "877b8527662abb37f6471d645d5084f24c3ed96e57b36e406cecd796e0a5623d"
+    },
+    {
+      "path": "game/buzz.mjs",
+      "bytes": 3526,
+      "sha256": "0c7966f23a273ce56f2b69ef816cba0c9d9cc681793fcd4d34c235abe8ff419b"
     },
     {
       "path": "game/calendar.mjs",
@@ -147,8 +152,8 @@
     },
     {
       "path": "game/device.mjs",
-      "bytes": 2796,
-      "sha256": "b716d6a562eab84e9b41610a44663790e0fe895705b3a3b6f2d36723419bbc7a"
+      "bytes": 3022,
+      "sha256": "ba8f200981c62a65c95d6fc9c763bdadd2748e885774f34cb6a0cfade7e031f6"
     },
     {
       "path": "game/doors.mjs",
@@ -207,8 +212,8 @@
     },
     {
       "path": "game/films.mjs",
-      "bytes": 11526,
-      "sha256": "a56fe65c32915513bbb8c08a7f44cddc164e9a781d98359529264f7fc9d344d4"
+      "bytes": 11895,
+      "sha256": "af26d8af6b344b7032412d3ad80905149e220e052d11544cbb3cbea5c307431f"
     },
     {
       "path": "game/football.mjs",
@@ -256,6 +261,16 @@
       "sha256": "ee894d069f927ebe4a4632ae70e8dff1a44a17baaacc73ebb2c5beb9f9b1a9fb"
     },
     {
+      "path": "game/icon-192.png",
+      "bytes": 30506,
+      "sha256": "45971c7374076ec5b73fc5a841f610fcb97f1f3f4b88b1891e86b137bd22c7a9"
+    },
+    {
+      "path": "game/icon-512.png",
+      "bytes": 121238,
+      "sha256": "e9c34bc9a3c07e4cd0624bda8f19fe84e28efa51e518f5a9cc45722e337cfca1"
+    },
+    {
       "path": "game/identity-data.mjs",
       "bytes": 136014,
       "sha256": "c9d4b03e2d1682e12ce6840f819ad10d09735730d3da075605b3d18e99d7cf2f"
@@ -272,8 +287,8 @@
     },
     {
       "path": "game/index.html",
-      "bytes": 1894,
-      "sha256": "1ccaa11e1e56e030d238bcc09865d9b2783f5553896126fde5d85d12e2f1a897"
+      "bytes": 2577,
+      "sha256": "f13bafa17f5a0d8375432324c7d5c1003c99b907a3d298a8f30c55f3b5091b56"
     },
     {
       "path": "game/kit/debug.mjs",
@@ -397,8 +412,13 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 122640,
-      "sha256": "3ce9befa188c482fdd4f65075de4409692684c2f16ad27c13d1784766ab3065b"
+      "bytes": 123905,
+      "sha256": "5b81bed44ff39e7fdf39634a30e5ecee37ccc83e905fef13d4cfcc14441f7970"
+    },
+    {
+      "path": "game/manifest.json",
+      "bytes": 509,
+      "sha256": "d47502eaf3f65bb70d1d112096261600aa2ab8b1ccc6b09a37b073062b05c34b"
     },
     {
       "path": "game/memory.mjs",
@@ -839,6 +859,16 @@
       "path": "game/ways.mjs",
       "bytes": 16125,
       "sha256": "d1052edcb831bfcbfa141ebd2d3170f29de4a1f257441a3111b713d8e1a87344"
+    },
+    {
+      "path": "game/web-ai.mjs",
+      "bytes": 3246,
+      "sha256": "0149a710b9a2a447a2dbdbf8e65ce1bc58954d1e13c6d17c4354348a5a361ea1"
+    },
+    {
+      "path": "game/web-films.mjs",
+      "bytes": 1851,
+      "sha256": "5af7a51cdb72564d818a76daff3acf353c8fd60a625cb5cb5f17d33b4af2d310"
     },
     {
       "path": "game/window.mjs",
