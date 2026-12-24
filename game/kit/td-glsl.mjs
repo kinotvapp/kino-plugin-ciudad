@@ -2,7 +2,7 @@
 // Frame: heights (how high the sun's ray passes over each point of the ground), soft (that, blurred by how high it is), lamps
 // (the lights alone, halved), then the city and the sprites, two programs that share LIGHT.
 import { SEEN_HIGH } from "./td-math.mjs";
-import { FACING, FRONT, FRONT_SIDE, UP } from "./td-mesh.mjs";
+import { FACING, FRONT, FRONT_EAST, FRONT_SIDE, FRONT_WEST, UP } from "./td-mesh.mjs";
 
 // The facing the renderer gives the trees, posts and other single pictures that stand up from the ground (markStanding): lit as
 // what is flat, never moved off their foot.
@@ -64,15 +64,18 @@ varying vec3 vWorld; // the true place, whatever is drawn
 varying vec3 vN, vT, vB; // the facing's normal, and which way its picture's x and y run (td-mesh.mjs's flat, side and slope)
 varying vec3 vTrue; // and where that place would be on the screen (x, y, w): the lamps' map is made of true places
 varying vec2 vAt; // where it is drawn on the ground's plane
+uniform vec2 uTurn; // the picture turned: its sine and 1 - its cosine; (0, 0): not
 void main() {
   float up = floor(aShade / ${UP}.0) / 4.0, sh = aShade - ${4 * UP}.0 * up; // how far up the screen it is drawn (td-mesh.mjs)
   float facing = max(0.0, floor(sh / ${FACING}.0)), ground = uGround > 0.5 ? step(1.0, aUv.x) : 0.0;
   vUv = vec4(aUv.x - ground, aUv.y, sh - ${FACING}.0 * facing, uGround * ground);
-  bool sign = facing > ${SIGN}.0 - 0.5, front = !sign && facing > ${FRONT}.0 - 0.5;
-  // a front's depth: under the people's heads, its boxes over its wall
-  float deep = front ? 1.2 + 0.06 * aPos.z + (facing > ${FRONT}.0 + 0.5 ? 0.15 : 0.0) : aPos.z;
+  bool sign = abs(facing - ${SIGN}.0) < 0.5, front = !sign && facing > ${FRONT}.0 - 0.5;
+  // a front's depth: under the people's heads, its boxes over its wall; so is the ground floor of an east side (seen when the
+  // picture is turned), and a west side, seen from behind, lies under both
+  bool east = abs(facing - ${FRONT_EAST}.0) < 0.5, west = abs(facing - ${FRONT_WEST}.0) < 0.5;
+  float deep = west ? 0.9 + 0.001 * aPos.z : front ? 1.2 + 0.06 * aPos.z + (facing > ${FRONT}.0 + 0.5 && !east ? 0.15 : 0.0) : aPos.z;
   bool stands = abs(facing - ${STANDS}.0) < 0.5;
-  if (front) facing = abs(facing - ${FRONT_SIDE}.0) < 0.5 ? 0.0 : 7.0; // lit as a south wall, or as what is flat
+  if (front) facing = east ? 6.0 : west ? 8.0 : abs(facing - ${FRONT_SIDE}.0) < 0.5 ? 0.0 : 7.0; // lit as its own wall, or as what is flat
   if (sign || stands) facing = 0.0;
   if (sign) { vUv.w = -1.0; deep = aPos.z + 10.0; }
   float side = mod(facing - 1.0, 4.0); // n, e, s, w
@@ -84,8 +87,10 @@ void main() {
     vB = normalize(vec3(abs(d.x), abs(d.y), -(d.x + d.y) * ${GABLE}));
   }
   vWorld = aPos;
-  vTrue = (uVP * vec4(aPos, 1.0)).xyw;
-  vec3 p = vec3(aPos.x, aPos.y - up, stands ? aPos.z : min(aPos.z, ${SEEN_HIGH}.0));
+  // What is built rises up the screen, which the turned picture has a little to the west of north. Of what stands, up is how high
+  // over its foot the vertex is drawn: that is turned back, and the foot goes with the ground.
+  vec3 p = stands ? vec3(aPos.x - up * uTurn.x, aPos.y + up * uTurn.y, aPos.z) : vec3(aPos.x - up * uTurn.x, aPos.y - up * (1.0 - uTurn.y), min(aPos.z, ${SEEN_HIGH}.0));
+  vTrue = (uVP * vec4(stands ? vec3(p.xy, aPos.z) : aPos, 1.0)).xyw; // the lamps are where a post is drawn
   vAt = p.xy;
   gl_Position = uVP * vec4(p, 1.0);
   if (!stands) {
@@ -130,7 +135,7 @@ void main() {
   if (uSee.w > 0.0 && !onGround && vWorld.y - vAt.y > 0.5 && vWorld.y > uSee.y && vAt.y < uSee.z && vAt.x > uSide.x && vAt.x < uSide.y) {
     float k = length((vAt - vec2(uSee.x, uSee.y - 14.0)) / (vec2(150.0, 70.0) * uSee.w));
     vec2 f = floor(gl_FragCoord.xy);
-    if (k < 0.8 + 0.2 * (4.0 * two(mod(f, 2.0)) + two(mod(floor(f / 2.0), 2.0)) + 0.5) / 16.0) discard;
+    if (k < 0.97 + 0.03 * (4.0 * two(mod(f, 2.0)) + two(mod(floor(f / 2.0), 2.0)) + 0.5) / 16.0) discard;
   }
   vec4 c, m;
   if (onGround) { c = texture2D(uGroundTex, vUv.xy); m = texture2D(uGroundNormals, vUv.xy); }

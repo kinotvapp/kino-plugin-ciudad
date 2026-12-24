@@ -10,8 +10,8 @@
 // The vehicles shine as paint does: a second picture of the sheet's layout (tools/car_shine.py: normals and gloss) is lit by the sun
 // of the hour, turned with each. A vehicle's quad says so in its shade, under -999, with how it is turned.
 // Nothing called per frame allocates.
-import { perspective, lookDown, mul, groundRect } from "./td-math.mjs";
-import { FACING, visibleChunks } from "./td-mesh.mjs";
+import { perspective, lookDown, mul, groundRect, boxRound } from "./td-math.mjs";
+import { FACING, UP, visibleChunks } from "./td-mesh.mjs";
 import { visibleShadows } from "./td-shadow.mjs";
 import * as GLSL from "./td-glsl.mjs";
 import { ripples } from "./td-water.mjs";
@@ -50,7 +50,8 @@ export function markStanding(v) {
     if (v[o + 5] >= FACING) continue;
     const a = v[o + 2], b = v[o + 14]; // two opposite corners
     if (Math.min(a, b) >= STANDING_Z || Math.max(a, b) <= STANDING_Z) continue;
-    for (let k = 5; k < SPRITE_FLOATS; k += FLOATS) v[o + k] += GLSL.STANDS * FACING;
+    const foot = Math.max(v[o + 1], v[o + 7], v[o + 13], v[o + 19]); // and how high over it each corner is drawn (UP a quarter unit)
+    for (let k = 5; k < SPRITE_FLOATS; k += FLOATS) v[o + k] += GLSL.STANDS * FACING + UP * Math.round(4 * (foot - v[o + k - 4]));
     n++;
   }
   return n;
@@ -65,7 +66,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const proj = new Float32Array(16), view = new Float32Array(16), vp = new Float32Array(16);
   let folkCast = true; // whether people throw a shadow of their shape, by day and by the lamps
   let seeX = 0, seeY = 0, seeBottom = 0, seeWest = 0, seeEast = 0, seeScale = 0;
-  const rect = { x: 0, y: 0, w: 0, h: 0 };
+  const rect = { x: 0, y: 0, w: 0, h: 0 }; // what may show: the screen's ground, or the box round it when the picture is turned
+  let angle = 0, sin = 0, cos = 1, screenH = 1;
+  let footX, footY = 0; // while set, what is queued stands upright over this point, the picture turned or not
   // A CPU-side batch of quads and its place (byte offset) in the dynamic buffer. filled[n] = view of the first n quads,
   // so bufferSubData uploads only those without allocating. n = quads queued this frame.
   const makeBatch = (max, offset, floats = SPRITE_FLOATS) => {
@@ -119,7 +122,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, time, see, light, draw, destroy };
+  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -323,7 +326,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
 
   // (Re)create everything from what was last passed in: at start and after a context restore.
   const build = () => {
-    city = program(GLSL.CITY_VERT, GLSL.CITY_FRAG, "aShade", [...COMMON, "uGround", "uZenith", "uHorizon", "uEye", "uPx", "uDown", "uTime", "uLit", "uSee", "uSide"], CITY_UNITS);
+    city = program(GLSL.CITY_VERT, GLSL.CITY_FRAG, "aShade", [...COMMON, "uGround", "uZenith", "uHorizon", "uEye", "uPx", "uDown", "uTime", "uLit", "uSee", "uSide", "uTurn"], CITY_UNITS);
     crowd = program(GLSL.SPRITE_VERT, GLSL.SPRITE_FRAG, "aShade", [...COMMON, "uHalf", "uGlint", "uSheen"], SPRITE_UNITS);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
@@ -443,8 +446,20 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   }
   // up: how far up from (x, y) the eye stands, the picture staying where it is: the ground shows the same, and what has a height leans
   // away from there.
-  function setCamera(x, y, z, fovYRad, up = 0) {
+  // turned: the picture, clockwise about the middle of the screen (rad).
+  function setCamera(x, y, z, fovYRad, up = 0, turned = 0) {
     camX = x; camY = y; camZ = z; fov = fovYRad; eyeUp = up; dirty = true;
+    if (turned !== angle) { angle = turned; sin = Math.sin(angle); cos = Math.cos(angle); }
+  }
+  // Until foot() is called with nothing, the quads of sprites and people (and the hero) are turned back about (x, y), their foot
+  // on the ground, so that on screen they stand upright.
+  function standOn(x, y) { footX = x; footY = y; }
+  function upright(data, from, to) {
+    if (!angle || footX === undefined) return;
+    for (let o = from * SPRITE_FLOATS; o < to * SPRITE_FLOATS; o += FLOATS) {
+      const dx = data[o] - footX, dy = data[o + 1] - footY;
+      data[o] = footX + cos * dx + sin * dy; data[o + 1] = footY - sin * dx + cos * dy;
+    }
   }
   // The window through what is lifted from south of (x, y), Kino's feet, down to `bottom`; scale 0 shuts it (td-glsl.mjs).
   function castFolk(on) { folkCast = on; }
@@ -466,6 +481,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     b[o++] = x + hw * c - hh * s; b[o++] = y + hw * s + hh * c; b[o++] = z; b[o++] = u1; b[o++] = v1; b[o++] = shade;
     b[o++] = x - hw * c - hh * s; b[o++] = y - hw * s + hh * c; b[o++] = z; b[o++] = u0; b[o++] = v1; b[o] = shade;
     sprites.n++;
+    upright(b, sprites.n - 1, sprites.n);
   }
   // Screen-aligned quad of sheet cell (col, row), never hidden: from the frame's first one on, nothing queued is.
   function sprite(x, y, z, w, h, col, row, shade = 1) {
@@ -492,6 +508,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     face(people, x - h, x + h, y - h, y + h, z + lean, z,
       mirror ? right : left, row / peopleRows, mirror ? left : right, (row + 1) / peopleRows, -16 - dye);
     if (sway && people.n > n) bend(y + h, size, sway);
+    upright(people.data, n, people.n);
   }
   // sway: units a head goes to the side while the feet stay. The corners of the last queued quad go aside by their height over
   // those feet (the bottom of the square), so the layers of a person drawn in parts never come apart.
@@ -512,6 +529,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     face(people, left, left + sw * k, top, top + sh * k, up + lean * (1 - dy / cell), up + lean * (1 - (dy + sh) / cell),
       mirror ? u1 : u0, v0, mirror ? u0 : u1, v1, -16 - dye);
     if (sway) bend(y + size / 2, size, sway);
+    upright(people.data, people.n - 1, people.n);
   }
   // Screen-aligned quad of cell (col, row) of the hero's own sheet, one a frame: drawn after everything, so nothing covers him,
   // but for what is south of the ground line `cut`: that stands as the people do, behind what the depth buffer holds. With the
@@ -522,7 +540,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     late = sprites.n; latePeople = people.n;
     if (split < 0) split = 0; // no ground marks: what comes after him must not make any of what came before
     const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, u0 = (mirror ? col + 1 : col) / heroCols, v0 = row / heroRows, u1 = (mirror ? col : col + 1) / heroCols, v1 = (row + 1) / heroRows;
-    if (cut >= y1) { face(hero, x0, x1, y0, y1, z, z, u0, v0, u1, v1, -2 - shade); if (sway) lean(y1, h, sway); return; }
+    if (cut >= y1) { face(hero, x0, x1, y0, y1, z, z, u0, v0, u1, v1, -2 - shade); if (sway) lean(y1, h, sway); upright(hero.data, 0, hero.n); return; }
     // The heights of person() with main.js's lean. The part above the line stays at the line's: no gap between the two.
     const at = Math.max(cut, y0), t = (at - y0) / h, zc = 16 - 12 * t, vc = v0 + (v1 - v0) * t;
     if (at > y0) face(hero, x0, x1, y0, at, zc, zc, u0, v0, u1, vc, -2 - shade);
@@ -530,6 +548,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     face(hero, x0, x1, at, y1, zc, 4, u0, vc, u1, v1, -2 - shade);
     heroDeep = 1;
     if (sway) lean(y1, h, sway);
+    upright(hero.data, 0, hero.n);
   }
   // The hero's corners go aside by their height over his feet, a twelfth of the picture above its foot.
   function lean(y1, h, sway) {
@@ -538,8 +557,14 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   }
   // A piece of the atlas drawn over everything queued, the hero too, alpha see-through: a leaning quad as the city's, z0 at
   // y0 and z1 at y1. Depth tested against the city, so what covers it there still does.
-  function ghost(x0, y0, x1, y1, z0, z1, u0, v0, u1, v1, alpha) {
+  // ground: the y of the foot of what stands, to lean exactly as the city draws it turned (CITY_VERT).
+  function ghost(x0, y0, x1, y1, z0, z1, u0, v0, u1, v1, alpha, ground) {
+    const from = ghosts.n * SPRITE_FLOATS;
     face(ghosts, x0, x1, y0, y1, z0, z1, u0, v0, u1, v1, -10 - alpha);
+    if (angle && ground !== undefined) for (let o = from; o < ghosts.n * SPRITE_FLOATS; o += FLOATS) {
+      const up = ground - ghosts.data[o + 1];
+      ghosts.data[o] -= up * sin; ghosts.data[o + 1] += up * (1 - cos);
+    }
   }
   // Ellipse of w x h on the ground, k of its full darkness (over 0, up to 1.5); the negative shade is what tells the fragment shader.
   function shadow(x, y, w, h, k = 1) {
@@ -908,6 +933,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       lookDown(view, camX, camY - eyeUp, camZ);
       mul(vp, proj, view);
       groundRect(rect, camX, camY, camZ, fov, aspect);
+      screenH = rect.h;
+      if (angle) {
+        for (let j = 0; j < 16; j += 4) { const x = vp[j], y = vp[j + 1]; vp[j] = cos * x + sin * y / aspect; vp[j + 1] = cos * y - sin * aspect * x; }
+        boxRound(rect, angle);
+      }
       dirty = false;
     }
     placeMap();
@@ -921,7 +951,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.uniform3fv(city.u.uZenith, zenith); gl.uniform3fv(city.u.uHorizon, horizon);
     gl.uniform3f(city.u.uEye, camX, camY - eyeUp, camZ);
     gl.uniform2f(city.u.uPx, 6 / vw, 6 / vh);
-    gl.uniform1f(city.u.uDown, 1 / rect.h);
+    gl.uniform1f(city.u.uDown, 1 / screenH);
+    gl.uniform2f(city.u.uTurn, sin, 1 - cos);
     gl.uniform1f(city.u.uTime, clock); gl.uniform1f(city.u.uLit, lit);
     gl.uniform4f(city.u.uSee, seeX, seeY, seeBottom, seeScale); gl.uniform2f(city.u.uSide, seeWest, seeEast);
     bindUnit(1, atlasNormals ?? flatTex); bindUnit(2, groundNormals ?? flatTex);

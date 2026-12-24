@@ -31,7 +31,7 @@ test("in the whole city the trees, posts and stalls are kept on their foot, all 
   const found = [];
   for (const { vertices } of chunks) {
     const v = Float32Array.from(vertices), n = markStanding(v), before = found.length;
-    for (let o = 0; o < v.length; o += 24) if (v[o + 5] !== vertices[o + 5]) { found.push(`${v[o]},${v[o + 1]},${v[o + 2]}`); assert.equal(v[o + 5] - 9 * FACING, vertices[o + 5], "its shade is kept"); }
+    for (let o = 0; o < v.length; o += 24) if (v[o + 5] !== vertices[o + 5]) { found.push(`${v[o]},${v[o + 1]},${v[o + 2]}`); assert.ok(vertices[o + 5] < UP, "none is lifted: the shader turns what stands about its foot"); assert.equal((v[o + 5] % UP) - 9 * FACING, vertices[o + 5], "its shade is kept"); }
     assert.equal(found.length - before, n);
   }
   assert.ok(tall.length > 1000, `${tall.length}`);

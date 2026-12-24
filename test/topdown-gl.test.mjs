@@ -1560,14 +1560,16 @@ test("shine: a lost context brings it back, and destroy frees it", () => {
 test("the city is drawn lifted by what each vertex says, in perspective no higher than one floor; what stands keeps its height", () => {
   const { gl } = setup();
   const [vert] = gl.named("shaderSource").map((c) => c.args[1]);
-  assert.match(vert, /vec3 p = vec3\(aPos\.x, aPos\.y - up, stands \? aPos\.z : min\(aPos\.z, 32\.0\)\);/);
+  // with the picture turned, up the screen is a little west of north; uTurn (0, 0): not turned, all as is
+  assert.match(vert, /vec3 p = stands \? vec3\(aPos\.x - up \* uTurn\.x, aPos\.y \+ up \* uTurn\.y, aPos\.z\) : vec3\(aPos\.x - up \* uTurn\.x, aPos\.y - up \* \(1\.0 - uTurn\.y\), min\(aPos\.z, 32\.0\)\);/);
   assert.match(vert, /gl_Position = uVP \* vec4\(p, 1\.0\);/);
 });
 
 test("a roof takes its light and its shadow at its true place, wherever it is drawn", () => {
   const { gl, td } = setup();
   const [vert, frag] = gl.named("shaderSource").map((c) => c.args[1]);
-  assert.match(vert, /vWorld = aPos;\n\s*vTrue = \(uVP \* vec4\(aPos, 1\.0\)\)\.xyw;/);
+  assert.match(vert, /vWorld = aPos;/);
+  assert.match(vert, /vTrue = \(uVP \* vec4\(stands \? vec3\(p\.xy, aPos\.z\) : aPos, 1\.0\)\)\.xyw;/); // a post: where it is drawn
   assert.match(frag, /g = vWorld\.xy \+ vN\.xy \* 1\.5 \+ vWorld\.z \* uShift;/);
   assert.match(frag, /at = vTrue\.xy \/ vTrue\.z \* 0\.5 \+ 0\.5;/);
   assert.ok(!frag.split("void main")[1].replace("floor(gl_FragCoord.xy)", "").includes("gl_FragCoord"), "nothing of the city is read by where it is drawn, but for the window's dither");
@@ -1590,3 +1592,58 @@ test("the lamps' sum is softened before it lights, in the city and on the sprite
   assert.match(SPRITE_FRAG, /light\(vec3\(0\.0, 0\.0, 1\.0\), sunlit, 1\.0, soften\(lamps\)\)/);
 });
 
+
+// The corners (x, y, z) of the last batch of `quads` quads sent since the mark.
+const corners = (gl, m, quads) => {
+  const d = gl.since(m, "bufferSubData").map((c) => c.args[2]).find((x) => x.length === 24 * quads);
+  return Array.from({ length: 4 * quads }, (_, i) => d.slice(6 * i, 6 * i + 3));
+};
+// Where on screen a ground point is from another, with the picture turned (the world's scale).
+const seen = (a, [x, y], [px, py]) => [Math.cos(a) * (x - px) - Math.sin(a) * (y - py), Math.sin(a) * (x - px) + Math.cos(a) * (y - py)];
+
+test("turned: who stands keeps their foot on its ground point, and the head is straight over it on screen", () => {
+  const { gl, td } = setup(), a = 0.12, foot = [100, 214];
+  td.setPeople({ width: 448, height: 112 }, {}, new Uint8Array(4), 4, 1);
+  const drawn = (turned) => {
+    td.setCamera(0, 0, 333, FOV, 0, turned);
+    const m = gl.mark();
+    td.foot(...foot);
+    td.person(100, 200, 4, 32, 0, 0, false, 12);
+    td.foot();
+    td.draw();
+    return corners(gl, m, 1);
+  };
+  const still = drawn(0), turned = drawn(a);
+  for (let i = 0; i < 4; i++) {
+    const [dx, dy] = seen(a, turned[i], foot);
+    assert.ok(Math.hypot(dx - (still[i][0] - foot[0]), dy - (still[i][1] - foot[1])) < 1e-3, `corner ${i}`);
+  }
+  assert.deepEqual(drawn(0), still, "not turned, as before");
+});
+
+test("turned: a see-through piece leans as the city draws what stands, and without its foot it does not", () => {
+  const { gl, td } = setup(), a = 0.12;
+  const drawn = (turned, ground) => {
+    td.setCamera(0, 0, 333, FOV, 0, turned);
+    const m = gl.mark();
+    td.ghost(10, 50, 30, 90, 40, 2, 0, 0, 1, 1, 1, ground);
+    td.draw();
+    return corners(gl, m, 1);
+  };
+  const flat = drawn(0, 90);
+  assert.deepEqual(drawn(a), flat, "no foot: it lies with the ground");
+  // CITY_VERT's for STANDS: x - up * sin, y + up * (1 - cos), with up the height drawn over the foot
+  drawn(a, 90).forEach(([x, y], i) => {
+    const up = 90 - flat[i][1];
+    assert.ok(Math.abs(x - (flat[i][0] - up * Math.sin(a))) < 1e-4 && Math.abs(y - (flat[i][1] + up * (1 - Math.cos(a)))) < 1e-4, `corner ${i}`);
+  });
+});
+
+test("turned: what is looked for is the box round the screen, not a circle", () => {
+  const { td } = setup(), a = 0.12, w = 1024, h = 2 * 333 * Math.tan(FOV / 2), aspect = 800 / 400, sw = h * aspect;
+  td.resize(800, 400, 1);
+  const far = (sw * Math.cos(a) + h * Math.sin(a)) / 2;
+  const at = (x0) => ({ ...centreChunks[0], x0, x1: x0 + 64, y0: 1000, y1: 1040 });
+  td.setCamera(w, w, 333, FOV, 0, a);
+  for (const [gap, drawn] of [[-1, 1], [1, 0]]) { td.upload([at(w + far + gap)]); td.draw(); assert.equal(td.stats.drawCalls, drawn, `${gap} east`); }
+});

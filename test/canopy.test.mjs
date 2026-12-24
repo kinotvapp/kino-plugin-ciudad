@@ -87,3 +87,10 @@ test("under: wherever a station's roof or wall, or a kiosk's roof, could reach h
     for (const [px, py] of [[x0 - 21, y0], [x1 + 21, y0], [x0, y0 - 21], [x0, y1 + 21]]) assert.ok(!s.under(px, py, SIZE), `${px},${py}`);
   }
 });
+
+test("what stands tells the renderer where its foot is, so that it leans as the city's; what lies flat does not", () => {
+  const [post] = run(createCanopy([{ x0: 480, y0: 440, x1: 520, y1: 500, sheer: true, uv: { u0: 0, v0: 0, u1: 1, v1: 1 }, quad: [[480, 440, 40], [520, 440, 40], [520, 500, 1.5], [480, 500, 1.5]] }]), 500, 460);
+  assert.equal(post.at(-1), 500);
+  const [low] = run(createCanopy([{ x0: 480, y0: 450, x1: 520, y1: 500, z: 16, uv: { u0: 0, v0: 0, u1: 1, v1: 1 } }]), 500, 470);
+  assert.equal(low.at(-1), undefined);
+});

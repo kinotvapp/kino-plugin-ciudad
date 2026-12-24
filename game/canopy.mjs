@@ -1,5 +1,6 @@
 // What stands over Kino while he is behind it (houses.mjs): drawn again over his picture, the crowns of trees and the
 // posts see-through, the rest whole. Pure; only createCanopy allocates.
+import { STANDING_Z } from "./kit/topdown-gl.mjs";
 const CELL = 128, MOST = 10; // MOST: what the renderer draws
 const SEEN = 0.6, BEHIND = 12, SIDE = 12; // BEHIND, SIDE: how far behind the foot and how far under a crown he is for all of it
 const BODY = 4; // half of his 8x8 box, as in main.js
@@ -46,7 +47,7 @@ export function createCanopy(veils) {
       const x0 = Math.max(q.x0, x - h - PAD), x1 = Math.min(q.x1, x + h + PAD), y0 = Math.max(q.y0, y - h - PAD), y1 = Math.min(q.y1, y + h + PAD);
       const s0 = (x0 - q.x0) / (q.x1 - q.x0), s1 = (x1 - q.x0) / (q.x1 - q.x0), t0 = (y0 - q.y0) / (q.y1 - q.y0), t1 = (y1 - q.y0) / (q.y1 - q.y0);
       gl.ghost(x0, y0, x1, y1, top + (foot - top) * t0 + LIFT, top + (foot - top) * t1 + LIFT,
-        u0 + (u1 - u0) * s0, v0 + (v1 - v0) * t0, u0 + (u1 - u0) * s1, v0 + (v1 - v0) * t1, veilOf(q, x, y, size));
+        u0 + (u1 - u0) * s0, v0 + (v1 - v0) * t0, u0 + (u1 - u0) * s1, v0 + (v1 - v0) * t1, veilOf(q, x, y, size), Math.min(top, foot) < STANDING_Z && Math.max(top, foot) > STANDING_Z ? q.y1 : undefined);
     }
   }
   return { draw };
