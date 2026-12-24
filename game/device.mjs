@@ -13,9 +13,13 @@ export const kindOf = (by) => (by === "touch" || by === "pen" ? "touch" : "keys"
  * The UI of a page of w x h css px: { u, round }. u: the css px of one of its units, drawn on the screen's own pixels; 0 on a
  * phone, which is fitScreen's 640 x 360 as inside Kino.
  */
-export function layoutOf(kind, w, h) {
+export function layoutOf(kind, w, h, dpr = 1) {
   const round = kind === "keys" ? PC_ROUND : ROUND;
-  if (kind === "touch" && Math.min(w, h) < TABLET) return { u: 0, round };
+  if (kind === "touch" && Math.min(w, h) < TABLET) {
+    // Whole scales, but where that loses much: a phone lying down with the browser's bars has the height of 1.8 of them.
+    const u = Math.min(w / 640, h / 360);
+    return { u: Math.floor(u * dpr) < 0.85 * u * dpr ? u : 0, round };
+  }
   // A tablet: 1, a button of some 11 mm. A computer: with the window's height, never under 1 nor over twice.
   return { u: Math.min(kind === "touch" ? 1 : Math.max(1, Math.min(2, h / 860)), w / 640, h / 360), round };
 }

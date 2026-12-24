@@ -16,6 +16,8 @@ test("fingers or keys: what it looks to have, then what is used", () => {
 test("the UI's size: a phone as before, a tablet's and a computer's buttons in css px", () => {
   const across = (kind, w, h) => { const { u, round } = layoutOf(kind, w, h); return Math.round(2 * round * u); };
   assert.deepEqual(layoutOf("touch", 873, 393), { u: 0, round: 30 }); // fitScreen's own, as inside Kino
+  assert.deepEqual(layoutOf("touch", 836, 393, 2.75), { u: 0, round: 30 });
+  assert.equal(layoutOf("touch", 835, 243, 2.75).u, 243 / 360); // lying down under Chrome's bars: whole, all would be half as large
   assert.equal(across("touch", 1024, 768), 60); // 11.5 mm on an iPad
   assert.equal(across("keys", 1366, 768), 50);
   assert.equal(across("keys", 1920, 1080), 63);
@@ -59,7 +61,7 @@ test("the keys held are a stick: diagonals as fast, Shift half, opposites nothin
 function fakeWindow({ w = 1366, h = 768, dpr = 1, coarse = false, upright = false } = {}) {
   const on = {}, win = {
     innerWidth: w, innerHeight: h, devicePixelRatio: dpr, navigator: { maxTouchPoints: coarse ? 5 : 0 }, localStorage: { getItem: () => null, setItem() {} },
-    document: { body: null, documentElement: {} },
+    document: { body: null, documentElement: {}, addEventListener() {} },
     matchMedia: (q) => ({ get matches() { return q === UPRIGHT ? upright : q.includes("coarse") ? coarse : !coarse; } }),
     addEventListener: (type, f) => (on[type] ??= []).push(f),
     fire(type, e = {}) { for (const f of on[type] ?? []) f({ preventDefault() {}, ...e }); },

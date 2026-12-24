@@ -2,7 +2,8 @@
 // director, genres and synopsis. Both are other plugins: all they answer, and what we saved of it, is untrusted, checked and
 // cut. No invented films, ever: the list is [] while nothing is known. Nothing here throws to the caller.
 //
-// createFilms({ plugins = kino.plugins, storage, now = Date.now (real time), lang })
+// createFilms({ plugins = kino.plugins, storage, now = Date.now (real time), lang, source })
+//   source      async (lang, year) -> films to be checked; the plugins' by default, web-films.mjs on the web page
 //   load()      gives what is saved; when older than 7 days (1 without IMDb's data) or of another language, asks again
 //               without being waited for
 //   list        up to 6 { title, year, genres, rating, director, overview }
@@ -128,7 +129,7 @@ export function sayFilm(who, seenFilm, { seen = false } = {}, lang) {
   return t({ es: `Vio ${what}${comma} y ${thought.es}`, en: `Saw ${what}${comma} and ${thought.en}` }, lang);
 }
 
-export function createFilms({ plugins = globalThis.kino?.plugins, storage, now = Date.now, lang = globalThis.kino?.device?.lang }) {
+export function createFilms({ plugins = globalThis.kino?.plugins, storage, now = Date.now, lang = globalThis.kino?.device?.lang, source = (language, year) => ask(plugins, language, year) }) {
   const language = String(lang || "es").slice(0, 2).toLowerCase();
   // at: when to count the next ask from. got, savedLang: of the list itself. asked: the language last asked for.
   let list = [], at = null, got = null, savedLang = null, asked = null, unread = true, reading = null, asking = false, dirty = false;
@@ -156,7 +157,11 @@ export function createFilms({ plugins = globalThis.kino?.plugins, storage, now =
 
   async function refresh() {
     asking = true;
-    const films = await ask(plugins, language, new Date(now()).getUTCFullYear());
+    const year = new Date(now()).getUTCFullYear();
+    let films = [];
+    try {
+      films = (await source(language, year)).map(film).filter((f) => f && !(f.year && f.year < year - 1)).slice(0, MAX); // one with no year stays
+    } catch { /* no films this time */ }
     if (films.length) {
       const full = hasGenres(films);
       // A list with genres is better than one without, but not for ever.

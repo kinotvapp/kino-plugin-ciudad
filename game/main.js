@@ -54,6 +54,7 @@ import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
 import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 import { createSfx } from "./sfx.mjs";
+import { createBuzz } from "./buzz.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents, HORN } from "./sound-events.mjs";
 import { createFistButton, drawEnergy, toView, fromView, MARGIN } from "./fight-hud.mjs";
@@ -160,6 +161,7 @@ const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the p
 const D = Math.SQRT1_2, DX = [0, D, 1, D, 0, -D, -1, -D], DY = [1, D, 0, -D, -1, -D, 0, D];
 const SPARK_MS = 160, SPARKS = { punch: true, kick: true, hurt: true, blow: true }; // the fight events that show one
 const SEEN = { punch: true, kick: true, hurt: true, blow: true, guard: true }; // those that make people say there is a fight
+const FELT = { punch: "punch", kick: "punch", metal: "punch", hurt: "hurt", block: "block" }; // what he feels of the fight
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, pc ? pc.sizes : { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" }, pc ? { kino: pc.ui } : {});
 pc?.bind(uiCanvas, view);
@@ -186,24 +188,27 @@ const assets = await loadAssets({ images: { sheet: "sprites/sheet.webp", kino: "
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
 for (const ev of ["pointerdown", "touchstart"]) uiCanvas.addEventListener(ev, () => sfx.unlock(), { passive: true }); // a real gesture: resume the context, start the ambience (again after a focus loss; else a no-op)
+const buzz = createBuzz({ haptics: kino.haptics, storage: kino.storage, now: () => performance.now() });
 const voices = createVoices({ play: (d, o) => sfx.playSamples(d, o) });
 const manager = scenes({ size: () => view });
 const FADE = { type: "fade", duration: 250 };
 
 // --- Title: Walk / Exit ---
 const title = (() => {
-  const m = menu({ fit: view, ...(pc && { toLogical: toUi }), style: kinoTheme(), onBack: () => kino.app.exit() });
+  const m = menu({ fit: view, ...(pc && { toLogical: toUi }), style: { ...kinoTheme(), ...(buzz.can && { padding: 8 }) }, gap: buzz.can ? 8 : 12, onBack: pc ? undefined : () => kino.app.exit() }); // a page is left by closing it; closer with one button more, to fit
   m.add(label(t({ es: "Kino Ciudad", en: "Kino Ciudad" })));
   m.add(button(t({ es: "Caminar", en: "Walk" }), () => { pc?.walk(); manager.switch("play", null, FADE); }));
   const soundOn = toggle(t({ es: "Sonido", en: "Sound" }), !sfx.muted, (v) => sfx.setMuted(!v));
   m.add(soundOn);
-  m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
+  const buzzOn = buzz.can && m.add(toggle(t({ es: "Vibración", en: "Vibration" }), buzz.on, (v) => { buzz.set(v); buzz.feel("punch"); }));
+  if (!pc) m.add(button(t({ es: "Salir", en: "Exit" }), () => kino.app.exit()));
+  else m.add(label(t({ es: "Su partida se guarda en este navegador.", en: "Your game is saved in this browser." }), { style: { font: "14px sans-serif" } }));
   sfx.ready.catch((e) => console.warn("sound", e));
   let goal = null; // of the mission he is on, under the name of the game
   return {
     update: (dt) => {
       if (play.goal !== goal) { m.items.splice(1, goal ? 1 : 0, ...(play.goal ? [label(t(play.goal))] : [])); goal = play.goal; }
-      soundOn.value = !sfx.muted; m.update(dt); play.idle();
+      soundOn.value = !sfx.muted; if (buzzOn) buzzOn.value = buzz.on; m.update(dt); play.idle();
     }, // the kit reads the saved mute after the menu is built
     draw() { ctx.fillStyle = "#10131c"; ctx.fillRect(0, 0, view.viewW, view.viewH); m.draw(ctx, view.viewW, view.viewH); play.bar(); },
     input: (e) => m.handle(e),
@@ -236,7 +241,7 @@ const play = (() => {
   const clock = createClock({ storage, start: timed ? (Number(PREVIEW.get("day")) || 0) * 1440 + (Number(PREVIEW.get("hour") ?? 7)) * 60 : undefined });
   const lightHour = PREVIEW.has("light") ? () => Number(PREVIEW.get("light")) : () => clock.hour; // the hour the city is lit for
   const memory = createMemory({ storage, now: () => clock.ms });
-  const films = createFilms({ storage });
+  const films = createFilms({ storage, source: pc?.films });
   const story = createStory({ storage, onEvent: onStory }), storyHud = createStoryHud();
   const mark = { id: -1, x: 0, y: 0, person: false }, told = { goal: null, carrying: null, target: null, cam: null, headY: null, platform: false }; // for storyHud
   let needed = null, storySeen = false, storyShown = -1; // whom the mission needs, if they are in the streets; is it read and were they put there; what #ui last showed of it
@@ -851,6 +856,7 @@ const play = (() => {
       for (let i = 0; i < city.vehicles.length; i++) { const c = city.vehicles[i]; if (c.placed && !c.empty && inView(c, cam, CAR_MARGIN)) dust.wheels(c, dt); }
       if (driving.on) dust.wheels(driving, dt, true);
       dust.update(dt);
+      if (canAct() && !away) buzz.near(dt, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, city.vehicles); // before the hits: who reaches him is not one that passes
       if (alive && !dip.sinking && !away) {
         for (let i = 0; i < city.vehicles.length; i++) {
           const car = city.vehicles[i];
@@ -861,7 +867,9 @@ const play = (() => {
             knockVx = kb.vx; knockVy = kb.vy; knockLeft = KNOCK_MS; flashLeft = FLASH_MS;
             shake.shake(6, 200);
             sfx.play("hurt");
+            buzz.feel("crash", dmg / 45);
             if (health.phase === "off") sfx.play("faint");
+            if (health.phase === "off") buzz.feel("down");
           } else if (dmg === 0 && !car.halted) sounds.touch(i); // a slow car pushing Kino: a horn
           const g = city.footGrid;
           if (!pushOut(car, me, g) && !nearestFree(g, me, city.clearOffLane)) nearestFree(g, me, city.clearOfCars);
@@ -882,6 +890,7 @@ const play = (() => {
         const ev = dip.update(dt, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2);
         if (ev === "splash") {
           if (driving.on) sinkCar();
+          buzz.feel("down");
           // He slides on the way he was going (this update's move), clear of the planks.
           const mx = me.x + KINO_BOX / 2 - kinoState.x, my = me.y + KINO_BOX / 2 - kinoState.y, k = 12 / (Math.hypot(mx, my) || 1);
           knockVx = mx * k; knockVy = my * k; knockLeft = 0;
@@ -1250,6 +1259,7 @@ const play = (() => {
     if (!health.hit(damage, false, 0)) return false;
     flashLeft = FLASH_MS;
     shake.shake(3, 150);
+    if (health.phase === "off") buzz.feel("down");
     if (health.phase === "off") { sfx.play("faint"); city.people.tell("beat_kino", city.fight.foe); }
     return true;
   }
@@ -1276,6 +1286,7 @@ const play = (() => {
   function arrest() {
     const { fight, ride, posts, station } = city, far = (w) => Math.hypot(w.x - kinoState.x, w.y - kinoState.y), near = posts.reduce((a, b) => (far(b) < far(a) ? b : a));
     station.x = near.x; station.y = near.y;
+    buzz.feel("down");
     fight.reset(); fightTalk.clear(); city.hawkers.clear(); city.company.clear(); talking.stop(); voices.hushAll(); sfx.siren.stopAll(); card.hide(); knockLeft = 0; flashLeft = 0;
     ride.update(0, false); city.movies.update(0, false); city.shopping.update(0, false); city.taking.stop(); // their buttons and panels too
   }
@@ -1321,6 +1332,7 @@ const play = (() => {
     city.carhits.crash(driving, Math.min(blow, 1.5 * RAM[Math.max(2, city.police.heat)]), x, y); // what wears it: harder with each star, however fast they meet
     driving.shove(vx, vy, spin);
     playAt("crash", x, y, Math.min(1, blow / 150), WEIGHT[city.driving.vehicle.kind]);
+    buzz.feel("crash", blow / 150);
     shake.shake(Math.min(6, blow / 30), 150);
   }
   // His car against another one, or against something solid (car: null).
@@ -1347,6 +1359,7 @@ const play = (() => {
     } else blow *= 0.7; // walls are softer: a thumb runs into many
     carhits.crash(driving, blow, x, y);
     playAt("crash", x, y, Math.min(1, blow / 150), WEIGHT[driving.vehicle.kind]);
+    buzz.feel("crash", blow / 150);
     shake.shake(Math.min(6, blow / 30), 150);
   }
   // A sound at (x, y): panned as the street sounds are, gone 12 tiles from Kino.
@@ -1361,6 +1374,7 @@ const play = (() => {
     if (SEEN[e.type]) city.company.event("fight", e.x, e.y);
     if (FIGHT_SOUND[e.type]) playAt(FIGHT_SOUND[e.type], e.x, e.y, 1, PITCH[e.type]);
     if (LOUD[e.type]) scares.push(e);
+    if (FELT[e.type]) buzz.feel(FELT[e.type]);
     if (PUSH[e.type]) { knockVx = e.dx * PUSH[e.type]; knockVy = e.dy * PUSH[e.type]; knockLeft = KNOCK_MS; }
     if (e.type === "punch") shake.shake(1.2, 70);
     if (e.type === "kick") shake.shake(2, 120);
