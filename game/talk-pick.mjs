@@ -6,7 +6,7 @@
 import { t } from "./kit/text.mjs";
 
 const BUSY = 2, REST = 5, SAID = 6, NEXT = 3;
-const SCHEMA = '{"picks":[{"answer":"number","next":["number"]}]}';
+const schema = (asks) => JSON.stringify({ picks: asks.map(() => ({ answer: "number", next: ["number"] })) }); // all of them written out: shown one, she answers for one
 const WORDS = {
   es: { who: "EL VECINO", talk: "CONVERSACIÓN", them: "Vecino", questions: "PREGUNTAS", says: "KINO DICE", answers: "Respuestas",
     system: `Ayudas a que una conversación de un juego para toda la familia siga el hilo. Hablan Kino, un muchacho curioso, y un vecino de Bogotá. No escribes frases: escoges de las listas y respondes solo con sus números.
@@ -21,7 +21,7 @@ const WORDS = {
 };
 
 const numbered = (list) => list.map((text, i) => `${i + 1}. ${text}`).join("\n");
-const index = (n, list) => (Number.isInteger(n) && n >= 1 && n <= list.length ? n - 1 : null);
+const index = (n, list) => (/^\d+$/.test(n) && !Array.isArray(n) && +n >= 1 && +n <= list.length ? n - 1 : null); // 3 or "3": she gives them as text
 
 function chosen(json, asks, questions) {
   let picks;
@@ -49,7 +49,7 @@ export function createPicker({ plugins = globalThis.kino?.plugins, lang = global
           ...asks.map((a, k) => `${W.says} ${k + 1}: "${a.says}"\n${W.answers}:\n${numbered(a.answers)}`),
         ].filter(Boolean).join("\n\n");
         // No timer: Kino cuts a call at 10 s, and nobody waits for this one.
-        const r = await plugins.call("claudia", "askJson", { system: W.system, prompt, schema: SCHEMA, language, maxTokens: 200 });
+        const r = await plugins.call("claudia", "askJson", { system: W.system, prompt, schema: schema(asks), language, maxTokens: 200 });
         return chosen(r?.json, asks, questions);
       } catch (e) { // without her installed or declared, not asked again
         rest = Math.max(rest, e?.code === "provider_missing" || e?.code === "not_declared" ? Infinity : REST);

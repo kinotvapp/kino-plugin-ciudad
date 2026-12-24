@@ -29,6 +29,7 @@ test("she is asked once, with numbered lists", async () => {
   const ask = (k) => ({ says: long(60, k), answers: Array.from({ length: 8 }, (_, i) => long(160, i)) });
   await createPicker({ plugins, lang: "es" }).pick({ facts: long(1400, 0), said: [], asks: [ask(1), ask(2), ask(3)], questions: Array.from({ length: 25 }, (_, i) => long(60, i)) });
   assert.ok(JSON.stringify(plugins.calls[0][2]).length < 64000);
+  assert.equal(JSON.parse(plugins.calls[0][2].schema).picks.length, 3, "shown one object only, she often answers for the first button alone");
 });
 
 test("her numbers", async () => {
@@ -38,8 +39,9 @@ test("her numbers", async () => {
 test("what is no use is left out, part by part", async () => {
   const got = (r) => createPicker({ plugins: door(() => r), lang: "es" }).pick(Q());
   const none = { answer: null, next: [] };
-  for (const answer of [0, 9, -1, 1.5, "2", null, {}]) assert.deepEqual(await got(reply([{ answer, next: [1] }])), [{ answer: null, next: [0] }, none], JSON.stringify(answer));
-  assert.deepEqual(await got(reply([{ answer: 1, next: [2, 2, 99, "1", 1, 3, 4] }])), [{ answer: 0, next: [1, 0, 2] }, none]);
+  for (const answer of [0, 9, -1, 1.5, "0", "9", "1.5", "", " ", "dos", "2. Regular", null, true, [1], {}]) assert.deepEqual(await got(reply([{ answer, next: [1] }])), [{ answer: null, next: [0] }, none], JSON.stringify(answer));
+  assert.deepEqual(await got(reply([{ answer: 1, next: [2, 2, 99, "x", 1, 3, 4] }])), [{ answer: 0, next: [1, 0, 2] }, none]);
+  assert.deepEqual(await got(reply([{ answer: "2", next: ["3", 3, "1"] }])), [{ answer: 1, next: [2, 0] }, none], "GPT-4o mini gives every number as text");
   assert.deepEqual(await got(reply([{ answer: "Hola", next: "Chao" }, { answer: 2, next: ["texto de ella", 4] }, { answer: 1 }])), [none, { answer: 1, next: [3] }]);
   for (const json of [undefined, 5, {}, "no", "[]", "5", "null", '{"picks":5}', '{"picks":[]}', '{"picks":[null,{"answer":9,"next":["x"]}]}']) assert.equal(await got({ json }), null, String(json));
   assert.equal(await got(undefined), null);
