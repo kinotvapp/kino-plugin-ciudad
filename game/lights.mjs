@@ -37,6 +37,7 @@ const SHOPS = {
   banco: [0.95, 0.9, 0.7], taller: [1.15, 0.75, 0.42], gasolinera: [1.3, 1.05, 0.95],
 };
 for (const rgb of Object.values(SHOPS)) rgb.spill = rgb.map((v, i) => 0.6 * WARM[i] + 0.4 * v); // through the door and the windows
+const DOOR_GLOW = [0.65, 0.46, 0.25], DOOR_WIDE = 44, DOOR_LONG = 64;
 const HEAD = [1.7, 1.6, 1.35], TAIL = [1, 0.05, 0.03], BLUE = [0, 0.35, 1.7], RED = [1.6, 0, 0.06], CABIN = [0.75, 0.8, 0.85];
 const SIGNAL = [[0.8, 1.6, 1], [1.6, 1.4, 0.6], [1.6, 0.7, 0.6]]; // green, yellow, red
 const JUNCTION = [0.75, 0.7, 0.6]; // what the lamps of its corners give together, in the middle of a junction
@@ -45,7 +46,7 @@ const LAST_SHOWING = 23.5;
 
 /** { list, draw }: list = the map's lights. zoneAt: places.mjs's, for the tone of the street lamps. fronted: the objects whose
  *  sign is on their south front (shops.mjs's frontSigns): no light on their roof. */
-export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle = 0) { // angle: of the camera (camera.mjs TURNED)
+export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle = 0, live = () => undefined) { // angle: of the camera (camera.mjs TURNED); live: of stalls.mjs, whose bulbs go with them
   const sin = Math.sin(angle), cos = Math.cos(angle);
   const list = [], grid = new Map();
   // until: the hour it goes out if that comes before dawn (over 24: after midnight), 30 = stays on till dawn.
@@ -96,7 +97,7 @@ export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle 
     else if (type === "pump") add(id, x + w / 2, y + h / 2, 14, 170, 170, PUMP);
     else if (type === "house") windows(id, x, y, w, h, p.front === "n" ? "n" : "s");
     else if (type === "door" && !p.shop && p.w) windows(id, p.x0, p.y0, p.w, p.h, p.face);
-    else if (type === "stall" || type === "cart") add(id, x, y, 20, 130, 130, BULB, 1, 21.5 + hash(id, 3));
+    else if (type === "stall" || type === "cart") { add(id, x, y, 20, 130, 130, BULB, 1, 21.5 + hash(id, 3)); list.at(-1).live = live(o); }
     else if (type === "court") for (let i = 0; i < 4; i++) add(id, x + w * (i & 1 ? 0.85 : 0.15), y + h * (i & 2 ? 0.85 : 0.15), 40, 220, 220, COOL, 0.8, 23);
     else if (type === "path") {
       let next = PATH_EVERY / 2;
@@ -155,20 +156,24 @@ export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle 
 
   /** Queues the lights on the renderer. The camera's centre and ground size, the cars (one that is `inside`, under a roof,
    *  shows no lights), the junctions on screen, their signals and clock (ms). In full day it queues nothing. */
-  function draw(gl, hour, camX, camY, camW, camH, cars, junctions, signals, clock) {
+  function draw(gl, hour, camX, camY, camW, camH, cars, junctions, signals, clock, spills = null) { // spills: of the open doors (doors.mjs)
     const h = wrap(hour), since = h < 12 ? h + 24 : h;
     if (h >= 7.2 && h < 17) return;
     view.camX = camX; view.camY = camY; view.w = camW; view.h = camH; view.x = camX - camW / 2; view.y = camY - camH / 2;
     n = 0;
     const dusk = 1 - sunAt(hour, sun).strength; // the traffic lights do not show while the sun is out
+    if (spills) for (let i = 0; i < spills.n; i++) { // a dim cone out of a door onto the pavement
+      const q = spills[i];
+      offer(q.x, q.y + DOOR_LONG / 2 - 6, 0, DOOR_WIDE, DOOR_LONG, DOOR_GLOW[0] * q.k, DOOR_GLOW[1] * q.k, DOOR_GLOW[2] * q.k, Math.PI, 1);
+    }
     for (let i = 0; i < cars.length; i++) if (cars[i].placed && !cars[i].inside && !cars[i].empty && !covered(cars[i])) car(cars[i], i, hour, clock);
     const c0 = Math.floor((view.x - margin) / CELL), c1 = Math.floor((view.x + view.w + margin) / CELL), r1 = Math.floor((view.y + view.h + margin) / CELL);
     for (let r = Math.floor((view.y - margin) / CELL); r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const cell = grid.get(r * 4096 + c);
       if (cell) for (let i = 0; i < cell.length; i++) {
         const L = cell[i];
-        if (since >= L.until || !lampsOn(hour, L.id)) continue;
-        const f = L.flicker && hash(L.id, Math.floor(clock / 110)) < 0.25 ? 0.45 : 1;
+        if (since >= L.until || !lampsOn(hour, L.id) || (L.live && !L.live.light)) continue;
+        const f = (L.live?.light ?? 1) * (L.flicker && hash(L.id, Math.floor(clock / 110)) < 0.25 ? 0.45 : 1);
         offer(L.x, L.y, L.z, L.w, L.h, L.r * f, L.g * f, L.b * f, L.angle, L.cone, L.high, L.far);
       }
     }

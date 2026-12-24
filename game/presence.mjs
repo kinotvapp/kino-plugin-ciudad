@@ -315,7 +315,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
   }
   // On their way, by a door or at a shop; not at a park, a court or a plaza, in a queue or at a stall. Nor whoever lies there.
   const passes = (r) => !r || (!r.lies && (!r.s || walks(r.s) || !(OPEN.has(r.s.place.kind) || r.s.place.kind === "stall" || r.s.what === "queue" || r.s.ride)));
-  const NOBODY = { far: 0 }, passing = () => { let n = 0; for (let i = 0; i < citizens.count; i++) if (passes(lives.get(citizens.at(i).id))) n++; return n; };
+  const NOBODY = { far: 0 }, passing = () => { let n = 0; for (let i = 0; i < citizens.count; i++) if (!citizens.at(i).yard && passes(lives.get(citizens.at(i).id))) n++; return n; };
   // Out of a door in view, or followed by Kino: before the limit and before the passers-by.
   const isFirst = (r) => r.held || r.id === followed;
   // Both walk, side by side or one behind the other; whoever stands at a door is only passed by.
@@ -348,7 +348,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     due.sort(nearest);
     let passers = passing();
     for (let i = 0; i < due.length; i++) {
-      const r = due[i], full = citizens.count >= citizens.limit, many = passers >= PASSING && passes(r), first = isFirst(r);
+      const r = due[i], full = citizens.count - citizens.extras >= citizens.limit, many = passers >= PASSING && passes(r), first = isFirst(r);
       over = first ? EXTRA : 0;
       if (!r.p && ((!full && !many) || (first && (r.id === followed || passers < PASSING + EXTRA)))) { enter(r, area, view); if (r.p && passes(r)) passers++; }
       if ((full || many) && now >= r.asked) { // once: there may be no room for them all the same
@@ -494,7 +494,7 @@ export function createPresence({ routines, ways, citizens, places, stops = [], i
     m.at = r.at;
     if (walks(m.s) && r.way && !r.tries) { m.way = r.way; m.ask = null; }
     m.far = r.far;
-    if (citizens.count < citizens.limit && (m.way || !walks(m.s))) enter(m, area, view);
+    if (citizens.count - citizens.extras < citizens.limit && (m.way || !walks(m.s))) enter(m, area, view);
   }
   function pairUp(r) {
     const m = mateOf(r), { p } = r, linked = p.mate && p.mate.id === p.mateId;

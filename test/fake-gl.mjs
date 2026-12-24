@@ -8,7 +8,7 @@ const CONSTANTS = {
   TEXTURE_2D: 3553, TEXTURE0: 33984, TEXTURE_MIN_FILTER: 10241, TEXTURE_MAG_FILTER: 10240,
   TEXTURE_WRAP_S: 10242, TEXTURE_WRAP_T: 10243, CLAMP_TO_EDGE: 33071, NEAREST: 9728, LINEAR: 9729,
   LINEAR_MIPMAP_LINEAR: 9987, COLOR_BUFFER_BIT: 16384, DEPTH_BUFFER_BIT: 256,
-  BLEND: 3042, SRC_ALPHA: 770, ONE_MINUS_SRC_ALPHA: 771,
+  BLEND: 3042, SRC_ALPHA: 770, ONE_MINUS_SRC_ALPHA: 771, CONSTANT_ALPHA: 32771, ONE_MINUS_CONSTANT_ALPHA: 32772,
   UNPACK_PREMULTIPLY_ALPHA_WEBGL: 37441,
   TEXTURE1: 33985, TEXTURE2: 33986, TEXTURE3: 33987, TEXTURE4: 33988, MAX_TEXTURE_IMAGE_UNITS: 34930, UNPACK_COLORSPACE_CONVERSION_WEBGL: 37443, BROWSER_DEFAULT_WEBGL: 37444, NONE: 0,
   ONE: 1, ZERO: 0, LESS: 513, EQUAL: 514, DST_COLOR: 774, FRAMEBUFFER: 36160, COLOR_ATTACHMENT0: 36064, FRAMEBUFFER_COMPLETE: 36053,
@@ -18,7 +18,7 @@ const CONSTANTS = {
 
 const PLAIN = ["shaderSource", "compileShader", "linkProgram", "bindAttribLocation", "uniform1i", "enable", "disable", "cullFace",
   "frontFace", "clearColor", "clear", "viewport", "enableVertexAttribArray", "vertexAttribPointer", "activeTexture",
-  "texParameteri", "pixelStorei", "generateMipmap", "texSubImage2D", "depthMask", "depthFunc", "blendFunc", "blendEquation", "renderbufferStorage"];
+  "texParameteri", "pixelStorei", "generateMipmap", "texSubImage2D", "depthMask", "depthFunc", "blendFunc", "blendColor", "blendEquation", "renderbufferStorage"];
 
 function fakeGL() {
   const gl = { ...CONSTANTS, calls: [], errors: [], gen: 0, lost: false, bound: {} };

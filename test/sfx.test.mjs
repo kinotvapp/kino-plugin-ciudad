@@ -57,12 +57,12 @@ test("code-made sounds have the right lengths and are not silent or clipped", ()
     let peak = 0; for (const v of b.getChannelData(0)) peak = Math.max(peak, Math.abs(v));
     assert.ok(peak > 0.05 && peak <= 1, `${name} peak ${peak}`);
   }
-  assert.deepEqual(Object.keys(MADE).sort(), ["bark", "blip", "bump", "crash", "faint", "fall", "flap", "hurt", "kick", "punch", "splash", "swing", "wake"]);
+  assert.deepEqual(Object.keys(MADE).sort(), ["bark", "blip", "bump", "cash", "crash", "faint", "fall", "flap", "hurt", "kick", "punch", "splash", "swing", "wake"]);
 });
 
 test("the fight sounds: their lengths, within +-1, the same on every load, starting and ending near 0", () => {
   const a = make().sfx.buffers, b = make().sfx.buffers;
-  for (const [name, secs] of [["swing", 0.12], ["punch", 0.14], ["kick", 0.2], ["bump", 0.12], ["splash", 0.5], ["flap", 0.35], ["bark", 0.24], ["crash", 0.4]]) {
+  for (const [name, secs] of [["swing", 0.12], ["punch", 0.14], ["kick", 0.2], ["bump", 0.12], ["splash", 0.5], ["flap", 0.35], ["bark", 0.24], ["crash", 0.4], ["cash", 0.35]]) {
     assert.equal(a[name]?.length, Math.round(secs * SR), name);
     assert.equal(a[name].sampleRate, SR, name);
     const d = a[name].getChannelData(0);

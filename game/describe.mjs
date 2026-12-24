@@ -7,7 +7,7 @@ import { DAY } from "./memory.mjs";
 import { moodOf, SCARED_MS } from "./moods.mjs";
 
 export const DOING = ["walking", "waiting to cross", "crossing", "standing", "fighting Kino", "running away", "on the floor", "startled", "fighting", "unconscious", "going after Kino", "by their vehicle"];
-const WALKING = 1, DODGING = 2, TUCKED = 3, HELD = 4; // p.move, private in citizens.mjs
+const WALKING = 1, DODGING = 2, HELD = 4; // p.move, private in citizens.mjs
 
 /** What they are doing now, or null (in the water). `on`: whereIs().on, without which crossing looks like walking. */
 export function doingOf(p, fight, on) {
@@ -17,7 +17,7 @@ export function doingOf(p, fight, on) {
   if (p.by === "brawl") return "fighting";
   if (p.by === "car") return "by their vehicle";
   if (p.after > 0) return "going after Kino";
-  if (p.pose || p.move === HELD || p.move === DODGING || p.move === TUCKED) return "startled";
+  if (p.pose || p.move === HELD || p.move === DODGING) return "startled";
   if (p.scared > 0) return "running away";
   if (p.curb >= 0) return "waiting to cross";
   if (p.move !== WALKING) return "standing";

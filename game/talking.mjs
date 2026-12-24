@@ -42,12 +42,12 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
 
   function can(who, forScript = false) {
     const c = city(), q = !talk && (forScript || make) && c?.people.find(who);
-    return !!q && calm(c) && talkable(q, c, forScript) && (!c.citizens.held(q) || (forScript && q.by === "story")) && !c.citizens.inStreet(q) && apart(q) <= CALL;
+    return !!q && calm(c) && talkable(q, c, forScript) && (!c.citizens.held(q) || (forScript && q.by === "story") || q.by === "yard") && !c.citizens.inStreet(q) && apart(q) <= CALL;
   }
 
   // The talk with them, made and asked to have its first line ready. Before they are held or turn to him: what he sees of them is as it is now.
   function prepare(q) {
-    const c = city(), who = q.id, person = c.people.who(who), seen = beside(q, person, c), at = c.presence.time(who); // the clock stands while they talk, and so does their day
+    const c = city(), who = q.id, person = c.people.who(who), seen = beside(q, person, c), at = c.yards?.time(who) ?? c.presence.time(who); // the clock stands while they talk, and so does their day
     const made = make({ who: person, lang, memory, now: () => clock.ms,
       ctx: { now: () => clock.ms, memory, person: c.people.who, gone: c.people.gone, money: c.people.money, films, heard, wears: c.wardrobe?.said(), here: c.people.here(q), about: (language, trust) => c.people.facts(who, language, trust),
         beside: seen, cheer: (o, ms) => cheer(o, ms, c.people), ...(at !== null && { routines: c.routines, at: () => at }) } });

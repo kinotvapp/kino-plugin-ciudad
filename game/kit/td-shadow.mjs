@@ -12,7 +12,8 @@ const SOLID = -1, CONTACT = -2, STRIP = 14;
 export function buildShadows({ cols, rows, tile, floorH, chunk, buildingAt, parapetH = 3, boxes = [], gables = [], casts = [] }) {
   const perRow = Math.ceil(cols / chunk), span = chunk * tile, out = [];
   const at = (p, n) => Math.min(Math.max(Math.floor(p / span), 0), Math.ceil(n / chunk) - 1);
-  const mine = (x, y) => (out[at(y, rows) * perRow + at(x, cols)] ??= { v: [], idx: [], x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, high: 0, contact: 0 });
+  const blank = () => ({ v: [], idx: [], x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, high: 0, contact: 0 });
+  const mine = (x, y) => (out[at(y, rows) * perRow + at(x, cols)] ??= blank());
   const quad = (o, points, r = 0) => {
     const n = o.v.length / 6;
     for (const [x, y, h, u = SOLID, w = 0, side = 0] of points) {
@@ -81,8 +82,13 @@ export function buildShadows({ cols, rows, tile, floorH, chunk, buildingAt, para
     else if (g.ridge === "y") { quad(o, [[x0, y0, z], [x, y0, top], [x, y1, top], [x0, y1, z]]); quad(o, [[x, y0, top], [x1, y0, z], [x1, y1, z], [x, y1, top]]); }
     else { quad(o, [[x0, y0, z], [x1, y0, z], [x1, y, top], [x0, y, top]]); quad(o, [[x0, y, top], [x1, y, top], [x1, y1, z], [x0, y1, z]]); }
   }
-  for (const c of casts) quad(mine(c.x, c.y), c.quad, c.r);
-  return out.filter(Boolean).map(({ v, idx, ...o }) => {
+  const own = []; // a `live` cast is a chunk of its own, whose shadow is live.tall of its length while not live.whole
+  for (const c of casts) {
+    const o = c.live ? { ...blank(), live: c.live } : mine(c.x, c.y);
+    if (c.live) own.push(o);
+    quad(o, c.quad, c.r);
+  }
+  return out.filter(Boolean).concat(own).map(({ v, idx, ...o }) => {
     if (v.length / 6 > 65536) throw new Error(`td-shadow: chunk at ${o.x0},${o.y0} has more than 65536 vertices; use a smaller chunk`);
     return { ...o, vertices: new Float32Array(v), indices: new Uint16Array(idx), tris: idx.length / 3 };
   });

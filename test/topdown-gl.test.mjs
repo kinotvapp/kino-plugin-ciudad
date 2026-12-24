@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createTopdown } from "../game/kit/topdown-gl.mjs";
-import { buildChunks } from "../game/kit/td-mesh.mjs";
+import { UP, buildChunks } from "../game/kit/td-mesh.mjs";
 import { buildShadows } from "../game/kit/td-shadow.mjs";
 import { sunAt } from "../game/sun.mjs";
 import { CITY_FRAG, SPRITE_FRAG } from "../game/kit/td-glsl.mjs";
@@ -911,6 +911,22 @@ test("ghosts: one more draw call after the hero, the atlas blended and depth tes
   assert.deepEqual(gl.since(m, "depthMask").map((c) => c.args[0]), [false, true], "no ghost, no depth from the people");
 });
 
+test("pages: by the city's program, its shade as what stands, the upright row on its foot and as much see-through as asked", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  const rows = Array.from({ length: 7 }, (_, i) => ({ y: 1060 - 5 * i, z: 1.5 + 2.5 * i, x0: 1000, x1: 1040, v: 0.1 - 0.01 * i }));
+  const m = gl.mark();
+  td.page(rows, 0, 0.1, 1, 0.5);
+  td.draw();
+  assert.equal(td.stats.drawCalls, centreChunks.length + 1);
+  assert.deepEqual(gl.since(m, "blendColor").map((c) => c.args), [[0, 0, 0, 0.5]]);
+  const data = gl.since(m, "bufferSubData").at(-1).args[2];
+  assert.equal(data.length, 6 * 4 * 6);
+  const up = (o) => Math.floor(data[o + 5] / UP) / 4;
+  assert.deepEqual([up(12), up(0)], [0, 5]);
+  assert.deepEqual(gl.errors, []);
+});
+
 test("the hero behind a building has his legs hidden by it; all of him under a roof, he shows faintly through it", () => {
   const { gl, td } = setup();
   td.setHero(sheet, 16, 8);
@@ -1210,7 +1226,7 @@ test("the ground's texture: on unit 3, premultiplied, mipmapped; the city's chun
   assert.equal(gl.since(m, "generateMipmap").length, 1);
   assert.ok(gl.since(m, "texParameteri").some((c) => c.args[1] === gl.TEXTURE_MIN_FILTER && c.args[2] === gl.LINEAR_MIPMAP_LINEAR));
   const units = gl.named("uniform1i").map((c) => [c.args[0].name, c.args[1]]);
-  assert.deepEqual(units, [["uTex", 0], ["uNormals", 1], ["uGroundNormals", 2], ["uGroundTex", 3], ["uSoft", 5], ["uLamps", 6], ["uRipple", 7], ["uTex", 0], ["uDye", 1], ["uColours", 2], ["uShine", 4], ["uSoft", 5], ["uLamps", 6]]);
+  assert.deepEqual(units, [["uTex", 0], ["uNormals", 1], ["uGroundNormals", 2], ["uGroundTex", 3], ["uSoft", 5], ["uLamps", 6], ["uRipple", 7], ["uTex", 0], ["uDye", 1], ["uColours", 2], ["uShine", 4], ["uSoft", 5], ["uLamps", 6], ["uNormals", 7]]);
   td.setCamera(...CENTRE, FOV);
   td.sprite(1024, 1024, 12, 32, 32, 0, 0);
   m = gl.mark();
@@ -1646,4 +1662,32 @@ test("turned: what is looked for is the box round the screen, not a circle", () 
   const at = (x0) => ({ ...centreChunks[0], x0, x1: x0 + 64, y0: 1000, y1: 1040 });
   td.setCamera(w, w, 333, FOV, 0, a);
   for (const [gap, drawn] of [[-1, 1], [1, 0]]) { td.upload([at(w + far + gap)]); td.draw(); assert.equal(td.stats.drawCalls, drawn, `${gap} east`); }
+});
+
+test("panel: a vertical piece of the atlas, moved as the city moves what is lifted, drawn with the atlas and the rest with the sheet", () => {
+  const { gl, td } = setup(), turn = 7 * Math.PI / 180, sin = Math.sin(turn), cos = Math.cos(turn);
+  const frame = () => {
+    td.setCamera(...CENTRE, FOV, 0, turn);
+    td.quad(1000, 1000, 2, 10, 10, 0, 0, 1, 1);
+    td.panel(1000, 1040, 1010, 1042, 0, 30, 1.6, 20, 0.1, 0.2, 0.3, 0.4, 11);
+    const m = gl.mark();
+    td.draw();
+    return m;
+  };
+  const m = frame(), d = gl.since(m, "bufferSubData")[0].args[2].slice(24), want = [
+    [1000 - 30 * sin, 1040 - 30 * cos, 20, 0.1, 0.2, 11], [1010 - 30 * sin, 1042 - 30 * cos, 20, 0.3, 0.2, 11],
+    [1010, 1042, 1.6, 0.3, 0.4, 11], [1000, 1040, 1.6, 0.1, 0.4, 11]];
+  d.forEach((v, i) => assert.ok(Math.abs(v - want[i / 6 | 0][i % 6]) < 1e-3, `${i}: ${v}`));
+  // Which texture is bound at each draw of the sprites' batch.
+  const bound = [];
+  let tex = null;
+  for (const c of gl.calls.slice(m)) {
+    if (c.fn === "bindTexture") tex = c.args[1];
+    else if (c.fn === "drawElements") bound.push([tex, c.args[1]]);
+  }
+  const [first, second] = bound.slice(-2);
+  assert.notEqual(first[0], second[0]);
+  assert.deepEqual([first[1], second[1]], [6, 6]);
+  const n = frame();
+  assert.equal(gl.since(n, "drawElements").length, bound.length, "the marks are forgotten each frame");
 });

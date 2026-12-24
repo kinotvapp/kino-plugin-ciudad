@@ -43,7 +43,7 @@ export function hidden(at, covers) {
 export function settlePosts({ objects, idAt, builtAt, covers, others }) {
   const doors = new Set();
   for (const { type, x, y, w, h, properties: p = {} } of objects) {
-    if (type === "door" && OUT[p.face]) doors.add(`${Math.floor((x + OUT[p.face][0] * 4) / T)},${Math.floor((y + OUT[p.face][1] * 4) / T)}`);
+    if ((type === "door" || type === "entrance") && OUT[p.face]) doors.add(`${Math.floor((x + OUT[p.face][0] * 4) / T)},${Math.floor((y + OUT[p.face][1] * 4) / T)}`);
     if (type === "house") doors.add(`${Math.floor((x + (p.garage ? w / 4 : w / 2)) / T)},${Math.floor((p.front === "n" ? y - 4 : y + h + 4) / T)}`);
   }
   let covered = 0, moved = 0;

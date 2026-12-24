@@ -113,6 +113,14 @@ function murmurOf(count, turn) {
 const OVER = 0.018, MURMUR = 1 / 3, MOST = 5; // s one breath of voice lies over the next; syllables said in one breath
 const restOf = (tone) => (/…|\.\./.test(tone) ? 0.36 : /[.!?]/.test(tone) ? 0.26 : tone ? 0.15 : 0.1); // s
 const TUNE = [0, 0.25, 0.5, 0.75, 1]; // where in a syllable its pitch is written down
+const HEATED = new Set(["angry", "scared"]), SOFT = 0.35, PEAK = 1.15; // SOFT: how loud a sentence begins, of its loudest
+
+/** How loud a sentence of n syllables is at its k-th (owner): who talks begins softly, swells and ends softly; who is `heated`, quarrelling
+ *  or shouting, begins softly and ends hard. A word or two hardly change. */
+export function swell(k, n, heated) {
+  const x = n > 1 ? k / (n - 1) : 1, up = heated ? x ** 0.8 : Math.sin(Math.PI * x ** 0.75) ** 0.8;
+  return PEAK * (1 - (1 - SOFT) * Math.min(1, (n - 1) / 6) * (1 - up));
+}
 
 /**
  * How a voice says a text: [{ at, secs, gain, hz (at each of TUNE), onset, vowels, coda, from, to (the sounds beside it, or
@@ -122,8 +130,16 @@ const TUNE = [0, 0.25, 0.5, 0.75, 1]; // where in a syllable its pitch is writte
 export function planPhrase(text, voice, mood = "calm", turn = 0) {
   const murmur = typeof text === "number", v = limited((MOODS[mood] || MOODS.calm)(limited(voice))), plan = [], seed = numberOf(text) + turn;
   const some = (k, salt) => hash(seed, k, salt) % 1000 / 500 - 1; // -1..1
+  const clauses = murmur ? murmurOf(text, turn) : syllablesOf(text), sentences = []; // of each clause: { n: the syllables of its sentence, from: those before it }
+  for (let c = 0, now = null; c < clauses.length; c++) {
+    now ||= { n: 0, heated: HEATED.has(mood) };
+    sentences.push({ whole: now, from: now.n });
+    now.n += clauses[c].all.length; now.heated ||= clauses[c].tone.includes("!");
+    if (/[.!?…]$/.test(clauses[c].tone)) now = null; // "!,": a comma inside a shout
+  }
   let at = 0;
-  (murmur ? murmurOf(text, turn) : syllablesOf(text)).forEach(({ tone, all }, c) => {
+  clauses.forEach(({ tone, all }, c) => {
+    const { whole, from } = sentences[c];
     const asks = tone.includes("?"), shouts = tone.includes("!"), trails = /…|\.\./.test(tone), n = all.length, first = plan.length, pace = (1 + 0.06 * some(c, 20)) * (shouts ? 0.9 : 1) * (trails ? 1.15 : 1) / v.speed;
     // the tune: points in semitones, through which one smooth line goes
     const points = [], point = (t, semitones) => points.push([t, semitones]);
@@ -143,7 +159,7 @@ export function planPhrase(text, voice, mood = "calm", turn = 0) {
       else point(at + 0.2 * secs, high);
       if (last) point(at + secs, asks ? high + 5.5 : /^[,;:]/.test(tone) ? down + 2 : trails ? down : down - 1.8 - Math.max(0, v.fall) * 0.4);
       plan.push({
-        at, secs: last ? secs + OVER : secs, gain: v.gain * (murmur ? MURMUR : 1) * (shouts ? 1.12 : 1) * (s.strong ? 1 : 0.82 - 0.15 * v.push) * (trails ? 1 - 0.35 * k / n : 1), hz: null,
+        at, secs: last ? secs + OVER : secs, gain: v.gain * (murmur ? MURMUR : 1) * (shouts ? 1.12 : 1) * swell(from + k, whole.n, whole.heated) * (s.strong ? 1 : 0.74 - 0.1 * v.push) * (trails ? 1 - 0.35 * k / n : 1), hz: null,
         onset: s.onset.map((o, i) => swap(o, s.key, i)), vowels: s.vowels, coda: s.coda && swap(s.coda, s.key, 9), from: "", to: "", joined, strong: s.strong, long: s.long,
         breaks: v.shake > 0 && s.strong && hash(seed, id, 23) % 3 === 0, voice: v,
       });

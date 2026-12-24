@@ -21,7 +21,7 @@ import { ripples } from "./td-water.mjs";
 const NEAR = 300, TALLEST = 376, UNDER = 64;
 export const CLIP = { NEAR, TALLEST, UNDER };
 // A person in parts is three quads of the people's batch, and three of the casts'.
-const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
+const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_PAGES = 24, PAGE_STRIPS = 6, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 // The batches are drawn with one list of indices, long enough for the longest.
 const MAX_QUADS = Math.max(MAX_SPRITES, MAX_PEOPLE, MAX_SHADOWS, MAX_LIGHTS, MAX_CASTS);
 // How much nearer the eye each layer of a person in parts is than the one under it: they are on one plane, and where the
@@ -37,7 +37,7 @@ const REACH = 160; // the height up to which what stands in view can be shaded
 const DAY = { sun: [0.66, 0.62, 0.54], sky: [0.4, 0.45, 0.54], zenith: [0.33, 0.54, 0.88], horizon: [0.8, 0.88, 0.95] };
 // The units the textures of each program are on.
 const CITY_UNITS = { uTex: 0, uNormals: 1, uGroundNormals: 2, uGroundTex: 3, uSoft: 5, uLamps: 6, uRipple: 7 };
-const SPRITE_UNITS = { uTex: 0, uDye: 1, uColours: 2, uShine: 4, uSoft: 5, uLamps: 6 };
+const SPRITE_UNITS = { uTex: 0, uDye: 1, uColours: 2, uShine: 4, uSoft: 5, uLamps: 6, uNormals: 7 };
 const COMMON = ["uVP", "uTo", "uSun", "uSky", "uMap", "uShift", "uCast", "uScreen"];
 
 /** A picture that rises from under this height to over it in one piece stands up from the ground. */
@@ -57,8 +57,8 @@ export function markStanding(v) {
   return n;
 }
 
-/** Returns { available, setAtlas, setGround, setSprites, patchSprites, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person,
- *  part, hero, ghost, shadow, puff, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
+/** Returns { available, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person,
+ *  part, panel, stand, hero, ghost, page, shadow, puff, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
@@ -76,7 +76,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     for (let n = 0; n <= max; n++) filled.push(data.subarray(0, n * floats));
     return { data, filled, offset, max, n: 0 };
   };
-  const sprites = makeBatch(MAX_SPRITES, 0);
+  const sprites = makeBatch(MAX_SPRITES, 0), onAtlas = new Uint8Array(MAX_SPRITES); // onAtlas: of the sprites, those drawn from the atlas (panel)
   const shadows = makeBatch(MAX_SHADOWS, sprites.data.byteLength);
   const people = makeBatch(MAX_PEOPLE, shadows.offset + shadows.data.byteLength);
   const screen = makeBatch(1, people.offset + people.data.byteLength); // the whole of a map, for the soft shadows
@@ -84,10 +84,15 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   const hero = makeBatch(3, screen.offset + screen.data.byteLength);
   const ghosts = makeBatch(MAX_GHOSTS, hero.offset + hero.data.byteLength);
   const casts = makeBatch(MAX_CASTS, ghosts.offset + ghosts.data.byteLength); // cars, then people, then the hero
+  const pages = makeBatch(MAX_PAGES * PAGE_STRIPS, casts.offset + casts.data.byteLength); // pieces of the city that turn (page())
+  const sheer = new Float32Array(MAX_PAGES); // how much of each shows
   const lights = makeBatch(MAX_LIGHTS, 0, 4 * LIGHT_FLOATS); // in a buffer of its own
   // Of each quad of the people's batch that is a part: the middle of its figure's square, the y of its feet and its size; size
   // 0: the quad is the whole square.
   const figures = new Float32Array(MAX_PEOPLE * 3);
+  const shadedAt = new Float32Array(MAX_PEOPLE); // of each part, stand()'s
+  const roomOn = new Float32Array(MAX_PEOPLE);
+  let standing = 0, room = 0;
   const spriteIdx = new Uint16Array(MAX_QUADS * 6);
   for (let i = 0, q = 0; i < MAX_QUADS; i++, q += 4) spriteIdx.set([q, q + 1, q + 2, q, q + 2, q + 3], i * 6);
   const vis = [], dark = [];
@@ -122,7 +127,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person, part, hero: putHero, ghost, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
+  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, panel, stand, person, part, hero: putHero, ghost, page, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -327,14 +332,14 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // (Re)create everything from what was last passed in: at start and after a context restore.
   const build = () => {
     city = program(GLSL.CITY_VERT, GLSL.CITY_FRAG, "aShade", [...COMMON, "uGround", "uZenith", "uHorizon", "uEye", "uPx", "uDown", "uTime", "uLit", "uSee", "uSide", "uTurn"], CITY_UNITS);
-    crowd = program(GLSL.SPRITE_VERT, GLSL.SPRITE_FRAG, "aShade", [...COMMON, "uHalf", "uGlint", "uSheen"], SPRITE_UNITS);
+    crowd = program(GLSL.SPRITE_VERT, GLSL.SPRITE_FRAG, "aShade", [...COMMON, "uHalf", "uGlint", "uSheen", "uZenith", "uHorizon", "uEye", "uPx", "uTurn", "uDown", "uStand", "uRoom"], SPRITE_UNITS);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);
     // lookDown mirrors the axes: outward faces (CCW around their normal in world space) land clockwise on screen.
     gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CW);
     gl.clearColor(0.1, 0.1, 0.12, 1);
     gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.enableVertexAttribArray(2);
-    spriteVB = buffer(gl.ARRAY_BUFFER, casts.offset + casts.data.byteLength, gl.DYNAMIC_DRAW);
+    spriteVB = buffer(gl.ARRAY_BUFFER, pages.offset + pages.data.byteLength, gl.DYNAMIC_DRAW);
     spriteIB = buffer(gl.ELEMENT_ARRAY_BUFFER, spriteIdx, gl.STATIC_DRAW);
     flatTex = blank(1, 1, new Uint8Array([128, 128, 0, 255]));
     zeroTex = blank(1, 1, new Uint8Array(4));
@@ -342,7 +347,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (atlasImg) { atlasTex = texture(atlasImg); sharp(8); }
     if (groundImg) makeGround();
     makeNormals();
-    if (sheetImg) { sheetTex = texture(sheetImg); if (sheetPatch) paintPatch(); }
+    if (sheetImg) { sheetTex = texture(sheetImg); paintStamps(); if (sheetPatch) paintPatch(); }
     if (heroImg) heroTex = texture(heroImg, true);
     if (shineImg) makeShine();
     if (peopleImg) { peopleTex = texture(peopleImg, true, false); dyeing(); }
@@ -388,8 +393,21 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (!ready()) return;
     gl.deleteTexture(sheetTex);
     sheetTex = texture(img);
+    paintStamps();
     if (sheetPatch) paintPatch();
   }
+  const stamps = [];
+  /** Paints img (as patchSprites') over a free part of the sheet for good: after a new sheet and a lost context too. */
+  function stamp(img, x, y) {
+    stamps.push({ img, x, y });
+    if (ready() && sheetImg) paintStamps();
+  }
+  const paintStamps = () => {
+    if (!stamps.length) return;
+    gl.bindTexture(gl.TEXTURE_2D, sheetTex);
+    for (const s of stamps) gl.texSubImage2D(gl.TEXTURE_2D, 0, s.x, s.y, gl.RGBA, gl.UNSIGNED_BYTE, s.img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  };
   const paintPatch = () => {
     gl.bindTexture(gl.TEXTURE_2D, sheetTex);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, sheetPatch.x, sheetPatch.y, gl.RGBA, gl.UNSIGNED_BYTE, sheetPatch.img);
@@ -484,6 +502,21 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     upright(b, sprites.n - 1, sprites.n);
   }
   // Screen-aligned quad of sheet cell (col, row), never hidden: from the frame's first one on, nothing queued is.
+  // A vertical piece of the atlas standing on the ground line a -> b (a left of b on screen), from s0 to s1 units up the screen (z0
+  // and z1 there), moved exactly as the city moves what is lifted (CITY_VERT). shade over 8: lit as a south front, at shade - 10.
+  function panel(xa, ya, xb, yb, s0, s1, z0, z1, u0, v0, u1, v1, shade = 1) {
+    if (sprites.n >= MAX_SPRITES) return;
+    onAtlas[sprites.n] = 1;
+    const b = sprites.data;
+    let o = sprites.n++ * SPRITE_FLOATS;
+    b[o++] = xa - s1 * sin; b[o++] = ya - s1 * cos; b[o++] = z1; b[o++] = u0; b[o++] = v0; b[o++] = shade;
+    b[o++] = xb - s1 * sin; b[o++] = yb - s1 * cos; b[o++] = z1; b[o++] = u1; b[o++] = v0; b[o++] = shade;
+    b[o++] = xb - s0 * sin; b[o++] = yb - s0 * cos; b[o++] = z0; b[o++] = u1; b[o++] = v1; b[o++] = shade;
+    b[o++] = xa - s0 * sin; b[o++] = ya - s0 * cos; b[o++] = z0; b[o++] = u0; b[o++] = v1; b[o] = shade;
+  }
+  // Until stand() is called with nothing, the parts queued take the sun's shade no further north than y: who is in a doorway keeps
+  // the shade of the pavement before it, not the sunlit ground the building's footprint reads as. lit: 0 to 1, a room's light on them.
+  function stand(y = 0, lit = 0) { standing = y; room = lit; }
   function sprite(x, y, z, w, h, col, row, shade = 1) {
     if (top < 0) top = sprites.n;
     quad(x, y, z, w, h, col / cols, row / rows, (col + 1) / cols, (row + 1) / rows, 0, shade);
@@ -526,6 +559,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const u0 = sx / peopleImg.width, u1 = (sx + sw) / peopleImg.width, v0 = sy / peopleImg.height, v1 = (sy + sh) / peopleImg.height;
     const o = people.n * 3, up = z + layer * LAYER_LIFT;
     figures[o] = x; figures[o + 1] = y + size / 2; figures[o + 2] = size;
+    shadedAt[people.n] = standing; roomOn[people.n] = room;
     face(people, left, left + sw * k, top, top + sh * k, up + lean * (1 - dy / cell), up + lean * (1 - (dy + sh) / cell),
       mirror ? u1 : u0, v0, mirror ? u0 : u1, v1, -16 - dye);
     if (sway) bend(y + size / 2, size, sway);
@@ -565,6 +599,18 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       const up = ground - ghosts.data[o + 1];
       ghosts.data[o] -= up * sin; ghosts.data[o + 1] += up * (1 - cos);
     }
+  }
+  // A picture of the atlas that stands on its foot line, rows[0], in strips up to its far edge (stalls.mjs), each row { y, z, x0, x1, v }.
+  // It is drawn by the city's own program, as what stands in its mesh (markStanding), so that upright it is that to the pixel; shade: its
+  // own, under 1 darker; alpha: how much of it shows.
+  function page(rows, u0, u1, shade, alpha) {
+    if (pages.n + PAGE_STRIPS > pages.max) return;
+    sheer[pages.n / PAGE_STRIPS] = alpha;
+    const b = pages.data, foot = rows[0].y;
+    let o = pages.n * SPRITE_FLOATS;
+    const vertex = (x, r, u) => { b[o++] = x; b[o++] = r.y; b[o++] = r.z; b[o++] = u; b[o++] = r.v; b[o++] = shade + GLSL.STANDS * FACING + UP * Math.round(4 * Math.max(0, foot - r.y)); };
+    for (let i = 0; i < PAGE_STRIPS; i++) { const a = rows[i + 1], c = rows[i]; vertex(a.x0, a, u0); vertex(a.x1, a, u1); vertex(c.x1, c, u1); vertex(c.x0, c, u0); }
+    pages.n += PAGE_STRIPS;
   }
   // Ellipse of w x h on the ground, k of its full darkness (over 0, up to 1.5); the negative shade is what tells the fragment shader.
   function shadow(x, y, w, h, k = 1) {
@@ -688,12 +734,20 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // People [first, first + count). With ghosts they write depth, so that a ghost does not cover who stands before them.
   const drawPeople = (first, count, upload, haunted) => {
     if (haunted) gl.depthMask(true);
-    blended(peopleTex, people, first, count, upload);
+    for (let i = first, j; i < first + count; i = j) { // run by run of those shaded alike (stand)
+      for (j = i + 1; j < first + count && shadedAt[j] === shadedAt[i] && roomOn[j] === roomOn[i]; j++);
+      gl.uniform1f(crowd.u.uStand, shadedAt[i]); gl.uniform1f(crowd.u.uRoom, roomOn[i]);
+      blended(peopleTex, people, i, j - i, i === first ? upload : 0);
+    }
+    gl.uniform1f(crowd.u.uStand, 0); gl.uniform1f(crowd.u.uRoom, 0);
     if (haunted) gl.depthMask(false);
   };
   const drawSprites = (first, count) => {
-    gl.bindTexture(gl.TEXTURE_2D, sheetTex);
-    elements(sprites, first, count);
+    for (let i = first, j; i < first + count; i = j) { // those of the atlas and those of the sheet, run by run, in the queue's order
+      for (j = i + 1; j < first + count && onAtlas[j] === onAtlas[i]; j++);
+      gl.bindTexture(gl.TEXTURE_2D, onAtlas[i] ? atlasTex : sheetTex);
+      elements(sprites, i, j - i);
+    }
   };
   const use = (p) => gl.useProgram(p.prog);
   const bindUnit = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
@@ -774,9 +828,17 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     // The contact strips come first in each chunk: they stay when the city casts nothing.
     for (let i = 0; i < n; i++) {
       const c = dark[i], e = entries.get(c);
-      if (e) join(e.pack, e.pack.ib, e.start, sunny && still ? e.count : c.contact ?? 0);
+      if (e && !(c.live && !c.live.whole)) join(e.pack, e.pack.ib, e.start, sunny && still ? e.count : c.contact ?? 0);
     }
     flush();
+    for (let i = 0; sunny && still && i < n; i++) { // what turns on its foot line: its shadow as much shorter
+      const c = dark[i], tall = c.live && !c.live.whole ? c.live.tall : 0;
+      if (!tall) continue;
+      gl.uniform4f(p.u.uShift, shiftX * tall, shiftY * tall, shiftY / long, -shiftX / long);
+      joinChunk(c);
+      flush();
+      gl.uniform4f(p.u.uShift, shiftX, shiftY, shiftY / long, -shiftX / long);
+    }
     if (all) {
       gl.uniform4f(p.u.uChannel, 0, 1, 0, 0);
       send(casts, all);
@@ -917,15 +979,15 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.uniform2f(p.u.uScreen, 1 / vw, 1 / vh);
   };
   function draw() {
-    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n, nHero = hero.n, nGhosts = ghosts.n;
+    const queued = sprites.n, nShadows = shadows.n, nPeople = people.n, nLights = lights.n, nHero = hero.n, nGhosts = ghosts.n, nPages = pages.n;
     const written = queued || nShadows || nPeople || nHero || nGhosts;
     const early = split < 0 ? 0 : split;
-    sprites.n = shadows.n = people.n = lights.n = hero.n = ghosts.n = 0;
+    sprites.n = shadows.n = people.n = lights.n = hero.n = ghosts.n = pages.n = 0;
     const mid = late < 0 ? queued : late, folk = late < 0 ? nPeople : latePeople;
     const over = Math.min(mid, top < 0 ? queued : Math.max(early, top));
     split = top = late = -1;
     stats.drawCalls = 0; stats.tris = 0;
-    if (!ready()) { nCars = 0; return; }
+    if (!ready()) { nCars = 0; onAtlas.fill(0); return; }
     if (steps.length) stepNormals();
     if (dirty) {
       perspective(proj, fov, aspect, Math.max(NEAR, camZ - TALLEST), camZ + UNDER);
@@ -963,7 +1025,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     const n = visibleChunks(chunks, rect, vis);
     gl.uniform1f(city.u.uGround, 1);
     gl.disable(gl.CULL_FACE); // fronts drawn lifted leave slits where a neighbour's wall is seen from behind
-    for (let i = 0; i < n; i++) { const c = vis[i]; if (!c.soft && (c.phase === undefined || c.phase === step)) joinChunk(c); }
+    for (let i = 0; i < n; i++) { const c = vis[i]; if (!c.soft && !(c.live && !c.live.whole) && (c.phase === undefined || c.phase === step)) joinChunk(c); }
     flush();
     let soft = false;
     for (let i = 0; i < n; i++) if (vis[i].soft && (worn || vis[i].wear < vis[i].indices.length)) {
@@ -980,10 +1042,20 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       gl.disable(gl.BLEND);
       gl.depthMask(true);
     }
+    if (nPages) { // after the ground's marks, writing depth: it hides what is behind it
+      gl.uniform1f(city.u.uGround, 1);
+      send(pages, nPages);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+      for (let i = 0; i < nPages; i += PAGE_STRIPS) { gl.blendColor(0, 0, 0, sheer[i / PAGE_STRIPS]); elements(pages, i, PAGE_STRIPS); }
+      gl.disable(gl.BLEND);
+    }
     gl.enable(gl.CULL_FACE);
     if (written) { // the rest is the sprites' program's
       lightUp(crowd, shaded);
-      gl.uniform3fv(crowd.u.uHalf, halfway); gl.uniform3fv(crowd.u.uGlint, glint); gl.uniform3fv(crowd.u.uSheen, sheen);
+      gl.uniform3fv(crowd.u.uHalf, halfway); gl.uniform3fv(crowd.u.uZenith, zenith); gl.uniform3fv(crowd.u.uHorizon, horizon); gl.uniform1f(crowd.u.uDown, 1 / screenH);
+      gl.uniform3f(crowd.u.uEye, camX, camY - eyeUp, camZ); gl.uniform2f(crowd.u.uPx, 6 / vw, 6 / vh); gl.uniform2f(crowd.u.uTurn, sin, 1 - cos); gl.uniform1f(crowd.u.uStand, 0); gl.uniform1f(crowd.u.uRoom, 0);
+      bindUnit(7, atlasNormals ?? flatTex); gl.activeTexture(gl.TEXTURE0);
+      gl.uniform3fv(crowd.u.uGlint, glint); gl.uniform3fv(crowd.u.uSheen, sheen);
       if (peopleTex) { bindUnit(1, dyeTex); bindUnit(2, colourTex); gl.activeTexture(gl.TEXTURE0); }
     }
     if (queued) send(sprites, queued);
@@ -1023,6 +1095,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       gl.disable(gl.BLEND);
     }
     if (written) gl.depthMask(true); // clear() needs it
+    onAtlas.fill(0);
   }
 
   const onLost = (e) => { e?.preventDefault?.(); lost = true; out.available = false; forget(); };
