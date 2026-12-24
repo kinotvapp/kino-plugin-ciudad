@@ -1321,3 +1321,64 @@ test("he stands: both come straight to him", () => {
   }
   assert.ok(tried >= 6, `${tried}`);
 });
+
+// Up a long straight street, two officers behind him on it and two more on duty at their post. Every update is looked over: who came, who went, how far each one moved.
+function straight(seed) {
+  let rng = (seed * 48271) % 2147483647;
+  const dice = (n) => (rng = (rng * 48271) % 2147483647) % n;
+  const w = world({ seed, kino: at(98, 162), posts: [at(98, 200), at(98, 202), at(98, 204), at(98, 206)] });
+  w.put(1, at(98, 165 + dice(3)), 600000);
+  w.put(2, at(98, 169 + dice(4)), 600000);
+  w.police.alarm(2, w.kino);
+  const k = w.kino, wrong = [], dt = 100, pace = POLICE_PACE * RUN_SPEED * dt / 1000 + 0.01;
+  const shows = (p) => p.x >= w.view.x - 16 && p.x <= w.view.x + w.view.w + 16 && p.y >= w.view.y - 16 && p.y <= w.view.y + w.view.h + 16;
+  let was = new Map(w.mine().concat(w.find(1), w.find(2)).map((p) => [p.id, { x: p.x, y: p.y }])), ahead = false, anew = 0, changed = false;
+  for (let t = 0; t < 20000 && w.police.state !== "caught"; t += dt) {
+    k.y -= RUN_SPEED * dt / 1000;
+    w.step();
+    const now = new Map();
+    for (let i = 0; i < w.citizens.count; i++) {
+      const p = w.citizens.at(i);
+      if (!OFFICERS.includes(p.id)) continue;
+      if (now.has(p.id)) wrong.push(`${t}: ${p.id} twice`);
+      now.set(p.id, { x: p.x, y: p.y });
+    }
+    for (const [id, p] of now) {
+      const old = was.get(id), put = !old || Math.hypot(p.x - old.x, p.y - old.y) > pace;
+      if (old && put) anew++;
+      if (put && (shows(p) || old && shows(old))) wrong.push(`${t}: ${id} put in the picture`);
+    }
+    for (const [id, p] of was) if (!now.has(id) && shows(p)) wrong.push(`${t}: ${id} gone from the picture`);
+    for (const m of w.police.crew) {
+      ahead ||= m.p.y < k.y && shows(m.p);
+      changed ||= m.id > 2;
+    }
+    was = now;
+  }
+  return { w, ahead, wrong, anew, changed };
+}
+const straights = [];
+const straightRuns = () => { if (!straights.length) for (let seed = 1; seed <= 30; seed++) straights.push(straight(seed)); return straights; };
+
+test("he runs down a long straight street: within 20 s one of them is ahead of him, in the picture", () => {
+  const ahead = straightRuns().filter((r) => r.ahead).length;
+  console.log(`ahead of him in the picture: ${ahead}/30, put in again ${straights.reduce((n, r) => n + r.anew, 0)} times`);
+  assert.ok(ahead >= 21, `${ahead} of 30`);
+});
+
+test("who is brought in, or in anew, does so out of the picture", () => {
+  for (const [i, r] of straightRuns().entries()) assert.deepEqual(r.wrong.filter((s) => !s.endsWith("twice")), [], `seed ${i + 1}`);
+});
+
+test("nobody is left behind held", () => {
+  let changed = 0;
+  for (const [i, r] of straightRuns().entries()) {
+    const { w, wrong } = r;
+    changed += r.changed;
+    assert.deepEqual(wrong.filter((s) => s.endsWith("twice")), [], `seed ${i + 1}`);
+    w.kino.alive = false;
+    w.step();
+    assert.equal(w.mine().length, 0, `seed ${i + 1}`);
+  }
+  assert.ok(changed > 0, "no cutter was ever changed for another");
+});

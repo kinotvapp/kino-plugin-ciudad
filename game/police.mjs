@@ -26,6 +26,8 @@ const STOP_AT = 20, AWAY_PACE = 45, REACH_MS = 20000, AWAY_MOST = 30000, MARGIN 
 const WIDE = 49, HALF = 24, ROAD_COST = 3, FAR = 65535; // the way is looked for this many cells around
 // Cutting him off: while he flees faster than this (his moves smoothed over so long), half of them make for this many cells ahead of him, until this near.
 const FLEES = 60, SMOOTH_MS = 300, AHEAD = 7, SLACK = 2, CLOSE = 4, JUMP = 1000; // the point is left while the new one is within SLACK of it; a move faster than JUMP is no running (a film, the station)
+// A cutter left behind and out of the picture for so long comes in anew from ahead, each once in ANEW_MS at most.
+const BEHIND_MS = 3000, ANEW_MS = 6000, RETRY_MS = 1000; // nowhere ahead: looked for again this much later, not at every frame
 // Told to pull over: so long to stand, so far from where he stood before it is running, so long for one of them to get there.
 export const PULL = { ms: 6000, far: 3, most: 30000 };
 export const FINE = 15000; // he sets out with 20.000
@@ -154,25 +156,34 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
 
   // The nearest cell of sidewalk, by walking from `from`, that the camera does not see (nor `more` beyond it) and where the
   // streets still are (`area`: whoever is out of it is dropped by citizens.mjs); null if there is none.
-  function outOfView(from, view, more = 0) {
-    toHim.to(from.x, from.y);
-    const { reached, c0, r0 } = toHim;
+  function outOfView(from, view, more = 0, way = toHim, fits = null) {
+    way.to(from.x, from.y);
+    const { reached, c0, r0 } = way;
     for (let k = 0; k < reached.length; k++) {
       const c = c0 + reached[k] % WIDE, r = r0 + Math.floor(reached[k] / WIDE), spot = { x: (c + 0.5) * tile, y: (r + 0.5) * tile };
-      if (kindOf(c, r) === KIND.WALK && !inView(spot, view, MARGIN + more) && inView(spot, view, BEYOND + more) && (!area || inView(spot, area, -MARGIN))) return spot;
+      if (kindOf(c, r) === KIND.WALK && !inView(spot, view, MARGIN + more) && inView(spot, view, BEYOND + more) && (!area || inView(spot, area, -MARGIN)) && (!fits || fits(spot))) return spot;
     }
     return null;
   }
 
-  // An officer for work near `at`: one in the streets if nobody has them, else one brought in out of view.
-  function take(o, at, view) {
+  const onward = (p, kino) => (p.x - kino.x) * vel.x + (p.y - kino.y) * vel.y; // over 0: on the side he is heading for
+  const running = (kino) => !kino.car && Math.hypot(vel.x, vel.y) > FLEES;
+  const pointAhead = (kino) => {
+    const far = AHEAD * tile / Math.hypot(vel.x, vel.y);
+    return { x: kino.x + vel.x * far, y: kino.y + vel.y * far };
+  };
+  // Where one who cuts him off comes in: out of view on the side he is heading for, the nearest by walking to the point ahead. null: nowhere there.
+  const cutIn = (kino, view, point = pointAhead(kino)) => outOfView(point, view, 0, toSpot, (p) => onward(p, kino) > 0);
+
+  // An officer for work near `at`: one in the streets if nobody has them, else one brought in out of view (at `from`, if given).
+  function take(o, at, view, from = null) {
     const seen = find(o.id);
     if (seen && (citizens.held(seen) || !awake(seen))) return null;
-    const spot = seen ?? outOfView(at, view);
+    const spot = seen ?? from ?? outOfView(at, view);
     if (!spot || !summon(o.id, spot.x, spot.y, OURS)) return null;
     const p = find(o.id);
     p.pose = POSE.NONE;
-    return { id: o.id, p, near: 0, wait: 0, x: 0, y: 0 };
+    return { id: o.id, p, near: 0, wait: 0, x: 0, y: 0, behind: 0, anew: -Infinity };
   }
 
   // The nearest first, each with their partner behind.
@@ -186,7 +197,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     for (const o of onDuty(at)) {
       if (crew.length >= want) break;
       if (crew.some((m) => m.id === o.id)) continue;
-      const m = take(o, crew[0]?.p ?? at, view); // a partner comes up from behind the first
+      const from = crew.length % 2 && running(at) ? cutIn(at, view) : null; // `at` is Kino whenever he is running
+      const m = take(o, crew[0]?.p ?? at, view, from); // a partner comes up from behind the first
       if (m) crew.push(m);
     }
     sent = want;
@@ -340,6 +352,23 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     was.x = kino.x; was.y = kino.y;
   }
 
+  // A cutter left behind, out of the picture, is let go of there and comes in anew from ahead: another on duty if one is free, else the same.
+  function comeRound(i, dt, kino, view) {
+    const m = crew[i];
+    m.behind = onward(m.p, kino) < 0 && !inView(m.p, view) ? m.behind + dt : 0;
+    if (m.behind < BEHIND_MS || now - m.anew < ANEW_MS) return;
+    const from = cutIn(kino, view, spot); // the map the others who cut him off walk by: not worked out twice
+    if (!from) { m.behind -= RETRY_MS; return; }
+    let next = null;
+    for (const o of onDuty(from)) if (!find(o.id) && !crew.some((c) => c.id === o.id) && (next = take(o, from, view, from))) break;
+    release(m);
+    citizens.dismiss(m.p, 0);
+    next ??= take(m, from, view, from);
+    if (!next) { crew.splice(i, 1); sent = crew.length; return; } // send() finds another
+    next.anew = now;
+    crew[i] = next;
+  }
+
   function chasing(dt, kino, view, cars) {
     for (let i = crew.length - 1; i >= 0; i--) if (!ours(crew[i])) crew.splice(i, 1);
     if (OFFICERS[heat] > sent) send(OFFICERS[heat], kino, view);
@@ -362,10 +391,11 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     if (lookMs > 0) return;
     if ((shoutMs -= dt) <= 0) { shoutMs = SHOUT_MS; say = ALTO; }
     const pace = Math.max(TIRED_PACE, POLICE_PACE - (POLICE_PACE - TIRED_PACE) * chaseMs / TIRE_MS);
-    const speed = Math.hypot(vel.x, vel.y), fleeing = inSight && !kino.car && speed > FLEES;
+    const fleeing = inSight && running(kino);
     if (fleeing) {
-      const x = kino.x + vel.x / speed * AHEAD * tile, y = kino.y + vel.y / speed * AHEAD * tile;
+      const { x, y } = pointAhead(kino);
       if (Math.hypot(x - spot.x, y - spot.y) > SLACK * tile) { spot.x = x; spot.y = y; } // its way is not worked out at every turn of his
+      for (let i = 1; i < crew.length; i += 2) comeRound(i, dt, kino, view);
     }
     for (let i = 0; i < crew.length; i++) {
       const m = crew[i];
@@ -507,7 +537,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
         if (!p) continue;
         citizens.hold(p, OURS);
         p.pose = POSE.NONE;
-        crew.push({ id: o.id, p, near: 0, wait: 0, x: 0, y: 0 });
+        crew.push({ id: o.id, p, near: 0, wait: 0, x: 0, y: 0, behind: 0, anew: -Infinity });
         n++;
         break;
       }
