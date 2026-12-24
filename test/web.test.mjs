@@ -1,9 +1,11 @@
-// The web page: its AI (game/web-ai.mjs against docs/web-api.md), and what the browser's `kino` does by itself (game/browser.mjs).
+// The web page: its AI and its films (game/web-ai.mjs and web-films.mjs against docs/web-api.md), and what the browser's `kino` does by itself (game/browser.mjs).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createWebAI } from "../game/web-ai.mjs";
 import { createBrowser } from "../game/browser.mjs";
+import { createWebFilms } from "../game/web-films.mjs";
+import { createFilms } from "../game/films.mjs";
 import { sound } from "../game/kit/engine.mjs";
 
 const ASK = { system: "a", prompt: "b", schema: "{\"picks\":[]}", language: "es", maxTokens: 50 };
@@ -63,6 +65,46 @@ test("after a 404 the server is not asked again; other plugins and methods are n
   await assert.rejects(ai.call("claudia", "askJson", ASK), code("provider_missing"));
   assert.equal(asked, 1);
   await assert.rejects(createWebAI({ fetch: said("{}") }).call("claudia", "askJson"), code("provider_failed"), "no argument: rejected, not thrown");
+});
+
+const TOP = [{ id: "tt0000001", title: "Uno", year: 2026 }, { id: "bad", title: "No" }, { id: "tt0000002", title: "Dos", year: null }, null];
+const NODE = {
+  id: "tt0000001", titleText: { text: "Dune: Part Three" }, releaseYear: { year: 2026 }, ratingsSummary: { aggregateRating: 7.8 }, plot: { plotText: { plainText: "La última parte..." } },
+  titleGenres: { genres: [{ genre: { text: "Acción" } }, { genre: { text: "Ciencia ficción" } }] },
+  principalCreditsV2: [{ grouping: { text: "Guionistas" }, credits: [{ name: { nameText: { text: "Otro Nombre" } } }] }, { grouping: { text: "Directores/as" }, credits: [{ name: { nameText: { text: "Denis Villeneuve" } } }] }],
+};
+const imdb = (gql, got = []) => async (url, o) => { got.push([url, o]); return url.startsWith("/api/imdb/top-grossing") ? reply(200, JSON.stringify(TOP))() : gql(); };
+const listed = async (fetch) => {
+  const films = createFilms({ source: createWebFilms({ fetch }), storage: { get: async () => null, set: async () => {} }, lang: "es", now: () => Date.UTC(2026, 11, 24) });
+  await films.load();
+  await new Promise((r) => setTimeout(r, 5));
+  return films.list;
+};
+
+test("the films: what is in cinemas, then one query for the rest of them, in the same order", async () => {
+  const got = [], list = await listed(imdb(reply(200, JSON.stringify({ data: { titles: [null, NODE] }, errors: [{}] })), got));
+  assert.deepEqual(list, [
+    { title: "Dune: Part Three", year: 2026, genres: ["action", "sci-fi"], rating: 7.8, director: "Denis Villeneuve", overview: "La última parte..." },
+    { title: "Dos", year: null, genres: [], rating: null, director: null, overview: null },
+  ]);
+  assert.deepEqual(got.map(([url, o]) => [url, o.method, o.credentials]), [["/api/imdb/top-grossing?n=8", undefined, "same-origin"], ["/api/imdb/gql", "POST", "same-origin"]]);
+  assert.deepEqual(JSON.parse(got[1][1].body).variables, { ids: ["tt0000001", "tt0000002"] });
+  assert.match(JSON.parse(got[1][1].body).query, /^query KinoCiudad/);
+});
+
+test("the films with every field null, one of long ago, and the second call failing", async () => {
+  const nulls = { id: "tt0000001", titleText: null, releaseYear: null, ratingsSummary: null, plot: null, titleGenres: { genres: null }, principalCreditsV2: [null, { grouping: null }] };
+  assert.deepEqual((await listed(imdb(reply(200, JSON.stringify({ data: { titles: [nulls, { id: "tt0000002", releaseYear: { year: 2024 } }] } }))))).map((f) => f.title), ["Uno"]);
+  for (const gql of [reply(502, ""), reply(200, "<html>"), reply(200, '{"data":null}')]) {
+    assert.deepEqual((await listed(imdb(gql))).map((f) => [f.title, f.year, f.genres.length]), [["Uno", 2026, 0], ["Dos", null, 0]]);
+  }
+});
+
+test("no films API, or a broken one: [], nothing thrown, and after a 404 not asked again", async () => {
+  let asked = 0;
+  const source = createWebFilms({ fetch: async () => (asked++, reply(404, "")()) });
+  assert.deepEqual([await source(), await source(), asked], [[], [], 1]);
+  for (const fetch of [reply(200, "{}"), reply(200, "x"), reply(429, ""), async () => { throw new Error("offline"); }]) assert.deepEqual(await createWebFilms({ fetch })(), []);
 });
 
 function page({ localStorage, navigator = {} } = {}) {

@@ -4,6 +4,7 @@ import { createKeys, firstKind, keyName, kindOf, layoutOf, pageXY } from "./devi
 import { setRound, R } from "./fight-hud.mjs";
 import { t } from "./kit/text.mjs";
 import { createWebAI } from "./web-ai.mjs";
+import { createWebFilms } from "./web-films.mjs";
 
 export const UPRIGHT = "(orientation: portrait) and (pointer: coarse)"; // as in index.html
 const HINT_MS = 8000;
@@ -96,6 +97,7 @@ export function createBrowser(win) {
 
   return {
     kino, ui, sizes,
+    films: createWebFilms({ fetch: win.fetch?.bind(win) }), // the source of films.mjs: there are no plugins for it
     get kind() { return kind; },
     /** The UI canvas and its layout, once fitScreen has them. */
     bind(el, laid) { canvas = el; view = laid; relayout(); },

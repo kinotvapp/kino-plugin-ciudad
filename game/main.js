@@ -233,7 +233,7 @@ const play = (() => {
   const clock = createClock({ storage, start: timed ? (Number(PREVIEW.get("day")) || 0) * 1440 + (Number(PREVIEW.get("hour") ?? 7)) * 60 : undefined });
   const lightHour = PREVIEW.has("light") ? () => Number(PREVIEW.get("light")) : () => clock.hour; // the hour the city is lit for
   const memory = createMemory({ storage, now: () => clock.ms });
-  const films = createFilms({ storage });
+  const films = createFilms({ storage, source: pc?.films });
   const story = createStory({ storage, onEvent: onStory }), storyHud = createStoryHud();
   const mark = { id: -1, x: 0, y: 0, person: false }, told = { goal: null, carrying: null, target: null, cam: null, headY: null, platform: false }; // for storyHud
   let needed = null, storySeen = false, storyShown = -1; // whom the mission needs, if they are in the streets; is it read and were they put there; what #ui last showed of it
