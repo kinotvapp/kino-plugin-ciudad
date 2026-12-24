@@ -16,6 +16,8 @@ const PICTURES = {
   portalCream: { kind: "portal", top: 51, leaves: [[33, 60, 1], [60, 88, -1]] },
   office: { kind: "office", top: 51, leaves: [[31, 60, 1], [60, 88, -1]] },
   shopBrick: { kind: "brick", top: 51, leaves: [[75, 106, 1]] },
+  superDoor: { kind: "super", top: 30, leaves: [[30, 60, 1], [60, 90, -1]] },
+  iglesiaDoor: { kind: "iglesia", top: 34, leaves: [[34, 60, 1], [60, 86, -1]] },
   wood: { kind: "wood", top: 16, leaves: [[40, 80, 1]], hinged: true },
   shop: { kind: "shop", top: 18, leaves: [[75, 108, -1]], borrowed: true }, // an open doorway: its leaf is office's, shut or not
 };
@@ -54,7 +56,7 @@ export function listDoors({ objects, atlas, tile, floorH, nameAt, wallAt, plain,
     if (!p || taken.has(key)) return;
     taken.add(key);
     const house = at.name === "wood" || at.name === "shop", high = house ? HOUSE_HIGH : CITY_HIGH;
-    const uv = house ? atlas.facade.house[at.name][at.colour] : atlas.facade.city[at.name], z = floorH * (high - p.top) / high;
+    const uv = house ? atlas.facade.house[at.name][at.colour] : atlas.facade.city[at.name] ?? atlas.facade.site[at.name], z = floorH * (high - p.top) / high;
     const worldX = (px) => (c + 1) * tile - px * tile / PICTURE;
     const leaves = p.leaves.map(([from, to, side]) => {
       const x0 = worldX(to), x1 = worldX(from);

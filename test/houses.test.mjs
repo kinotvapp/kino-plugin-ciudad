@@ -419,7 +419,7 @@ test("door points and the streets layer draw nothing", () => {
 const inks = { base: [..."01234567"].map((i) => uv("base" + i)), wood: [..."01234567"].map((i) => uv("wood" + i)), plaster: uv("plaster"), stone: uv("stone"), stoneDark: uv("stoneDark"), iron: uv("iron") };
 const cell01 = { u0: 0, v0: 0, u1: 1, v1: 1 };
 const oldTown = {
-  ...atlas, wall: [uv("wall0")], signs: { banco: uv("banco") }, civic: { signs: { school: uv("book") } },
+  ...atlas, wall: [uv("wall0")], signs: {}, temple: uv("banco"), civic: { signs: { school: uv("book") } },
   covers: { ...atlas.covers, cobble: cell01, slab: cell01, cement: uv("cement") },
   colonial: { wall: uv("whitewash"), teja: cell01, bloom: uv("bloom"), beams: uv("beams"), ink: inks },
 };

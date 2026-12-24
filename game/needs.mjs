@@ -206,12 +206,12 @@ export function strength(who, ms, { missed, did = hobbyOn } = {}) {
 
 // {o|a}: masculine | feminine, as in identity.
 const gender = (s, who) => s.replace(/\{([^{}|]*)\|([^{}]*)\}/g, (_, m, f) => who.sex === "f" ? f : m);
-export function sayLikes(who) {
+// culto: the church they go to is the Pentecostal one (routines.mjs), where there is no mass.
+export function sayLikes(who, culto = false) {
   const { weekend, weekdays } = likesOf(who), [a, b, w] = [...weekdays, weekend].map((k) => byKey.get(k)), sunday = weekendDay(who, weekend) === 6;
-  return {
-    es: gender(`Le gusta ${a.es} y ${b.es} entre semana, y ${w.es} los ${sunday ? "domingos" : "sábados"}`, who).replace(/ y (?=h?i(?![ae]))/g, " e "), // "e ir"
-    en: `Likes ${a.en} and ${b.en} on weekdays, and ${w.en} on ${sunday ? "Sundays" : "Saturdays"}`,
-  };
+  const es = gender(`Le gusta ${a.es} y ${b.es} entre semana, y ${w.es} los ${sunday ? "domingos" : "sábados"}`, who).replace(/ y (?=h?i(?![ae]))/g, " e "); // "e ir"
+  const en = `Likes ${a.en} and ${b.en} on weekdays, and ${w.en} on ${sunday ? "Sundays" : "Saturdays"}`;
+  return culto ? { es: es.replace("ir a misa", "ir al culto"), en: en.replace("going to mass", "going to the service") } : { es, en };
 }
 const NOT_YET = { breakfast: ["no ha desayunado", "no breakfast yet"], lunch: ["no ha almorzado", "no lunch yet"], supper: ["no ha cenado", "no supper yet"] };
 export function sayHunger(who, ms, opts) {
@@ -230,14 +230,14 @@ export function sayCheer(who, ms, opts) {
 }
 
 // createBody({ storage, now }), Kino's own: hunger 0 to 1, strength 0.7 to 1.3 (food, and the days of gym of the last three),
-// eat(thing of PRICES) -> whether it is food, train(), read() (at the library), cheer, load(), save(leaving) as money.mjs.
+// eat(thing of PRICES) -> whether it is food, train(), read() (at the library), rest() (at the church) and rested (today), cheer, load(), save(leaving) as money.mjs.
 const MEALS = new Set(["almuerzo", "desayuno"]);
 const BITES = new Set(["gaseosa", "empanada", "pan", "tinto", "sopa", "fruta", "jugo", "torta", "crispetas", "hot-dogs", "ice-cream", "arepas", "wafers", "fruit", "coffee", "empanadas", "sweets"]);
 const SAVE_MS = 10000, KEY = "ciudad.body", WAKE = 6 * HOUR;
 
 export function createBody({ storage, now }) {
   // h: the hunger at the moment `at`. gym: the last days trained. trained, studied: when, for the cheer.
-  let h = 0, at = now(), gym = [], trained = null, studied = null;
+  let h = 0, at = now(), gym = [], trained = null, studied = null, rested = null;
   let dirty = false, ate = false, unread = true, loading = false, savedAt = -Infinity;
   const hungerNow = () => Math.min(1, h + hungerSince(at, now(), WAKE));
   const today = () => Math.floor(now() / DAY);
@@ -257,6 +257,7 @@ export function createBody({ storage, now }) {
         gym = [...new Set([...(Array.isArray(s.gym) ? s.gym.filter((d) => Number.isInteger(d) && d <= today()) : []), ...gym])].slice(-3);
         if (Number.isFinite(s.trained) && s.trained <= now()) trained = latest(trained, s.trained);
         if (Number.isFinite(s.studied) && s.studied <= now()) studied = latest(studied, s.studied);
+        if (Number.isFinite(s.rested) && s.rested <= now()) rested = latest(rested, s.rested);
       } else { if (!ate) at = now(); dirty = true; } // a new game: from now, and kept
     } catch { /* not read: tried again at the next save */ }
     loading = false;
@@ -266,7 +267,7 @@ export function createBody({ storage, now }) {
     if (unread) await load();
     if (unread || !dirty) return;
     dirty = false;
-    try { await storage.set(KEY, JSON.stringify({ v: 1, h, at, gym, trained, studied })); } catch { dirty = true; }
+    try { await storage.set(KEY, JSON.stringify({ v: 1, h, at, gym, trained, studied, rested })); } catch { dirty = true; }
   }
 
   return {
@@ -291,6 +292,8 @@ export function createBody({ storage, now }) {
       trained = now(); dirty = true;
     },
     read() { studied = now(); dirty = true; },
+    rest() { rested = now(); dirty = true; },
+    get rested() { return rested !== null && Math.floor(rested / DAY) === today(); },
     load,
     /** Writes at most every 10 s, `leaving` writes now; a promise only when it writes. */
     save(leaving = false) {

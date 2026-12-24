@@ -59,7 +59,7 @@ function zonesOf(map, heart, north) {
 }
 
 const NAMES = {
-  gasolinera: both("la bomba de gasolina", "the gas station"), cine: both("el cine", "the cinema"), drogueria: both("la droguería", "the drugstore"),
+  gasolinera: both("la bomba de gasolina", "the gas station"), cine: both("el cine", "the cinema"), drogueria: both("la droguería", "the drugstore"), super: both("el D1", "the D1"), iglesia: both("la iglesia pentecostal", "the Pentecostal church"),
   police: both("la estación de policía", "the police station"), "police-post": both("el CAI", "the police post"), church: both("la iglesia", "the church"),
   congress: both("el Capitolio", "the Capitol"), "city-hall": both("la Alcaldía", "the town hall"), airport: both("el aeropuerto El Dorado", "El Dorado airport"), hotel: both("el hotel", "the hotel"), museum: both("el museo", "the museum"), library: both("la biblioteca", "the library"),
   "health-post": both("el puesto de salud", "the health post"), school: both("el colegio", "the school"), market: both("la plaza de mercado", "the market"),
@@ -99,7 +99,7 @@ const COLOURS = [["amarilla", "yellow"], ["azul", "blue"], ["rosada", "pink"], [
 const STOREYS = [null, both("de un piso", "one-storey"), both("de dos pisos", "two-storey")];
 const FLOORS = [null, both("primer", "ground"), both("segundo", "second")];
 // What a person would point at to say where they live.
-const REFERENCES = new Set(["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "banco", "taller", "hospital", "health-post", "school", "market", "police", "police-post", "church", "congress", "city-hall", "museum", "library", "airport", "hotel", "plaza", "park", "court", "playground"]);
+const REFERENCES = new Set(["gasolinera", "cine", "drogueria", "panaderia", "corrientazo", "tienda", "super", "iglesia", "banco", "taller", "hospital", "health-post", "school", "market", "police", "police-post", "church", "congress", "city-hall", "museum", "library", "airport", "hotel", "plaza", "park", "court", "playground"]);
 // Where those who work out of the map's places do it, in a building.
 const OFFICES = { office: both("una oficina", "an office"), salon: both("una peluquería", "a hairdresser's"), flowers: both("una floristería", "a flower shop"),
   bookshop: both("una librería", "a bookshop"), vet: both("una veterinaria", "a vet's"), class: both("un salón de clase", "a classroom") };
@@ -432,6 +432,11 @@ export function createPlaces(map, { kinds: walk = cityKinds(map), settled = null
       const door = { x: p.face === "w" ? p.x0 : p.face === "e" ? p.x0 + p.w : o.x, y: p.face === "n" ? p.y0 : p.face === "s" ? p.y0 + p.h : o.y };
       const floors = map.tileAt("buildings", p.x0 / CELL, p.y0 / CELL)?.properties.floors ?? 1;
       list.push({ key: `${kind} ${o.x},${o.y}`, kind, name: kind === "building" ? null : own ? named(USES[p.use] ?? NAMES[kind]?.es.split(" ")[0] ?? "el", own) : NAMES[kind], x: o.x, y: o.y, door, floors, plate: p.plate ?? null, zone: zoneOf(Math.floor(o.x / CELL), Math.floor(o.y / CELL)).key });
+    }
+    // the sites of entrances.mjs: they have no `door` of the map's, or they would be somebody's home too
+    for (const o of map.objects) if (o.type === "entrance" && o.properties.site) {
+      const p = o.properties, floors = map.tileAt("buildings", Math.floor(o.x / CELL), p.y0 / CELL)?.properties.floors ?? 1;
+      list.push({ key: p.key, kind: p.shop, name: NAMES[p.shop], x: o.x, y: o.y, door: null, floors, plate: null, zone: zoneOf(Math.floor(o.x / CELL), Math.floor(o.y / CELL)).key });
     }
     const doors = [...list];
     // People's ground on a landmark, in cells; but for a court and a plaza, with the three round it, where one walks and sits.

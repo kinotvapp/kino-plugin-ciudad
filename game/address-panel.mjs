@@ -20,7 +20,7 @@ const STEPS = 8, MOST = 3, M = 3 / 32; // STEPS: of the fade; MOST: places told;
 const WIDE = 270, PAD = 10, ROW = 18, TITLE = "bold 15px sans-serif", LINE = "13px sans-serif";
 const TOP = 64, EDGE = 8, BUTTONS = 92, GAP = 6; // kept clear: the health, money and mission above, the round buttons on the right
 const UP = 36, SIDE = 6; // of the post's art from its foot: up to its head, half its width
-const TOLD = new Set(["panaderia", "tienda", "drogueria", "corrientazo", "banco", "taller", "market", "park", "hospital", "health-post", "gasolinera"]);
+const TOLD = new Set(["panaderia", "tienda", "drogueria", "corrientazo", "banco", "taller", "market", "park", "hospital", "health-post", "gasolinera", "super", "iglesia"]);
 const ARROWS = ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"]; // on the screen, from east, clockwise
 const plain = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase();
 const bare = (name) => { const s = name.replace(/^(el|la|los|las|the) /i, ""); return s[0].toUpperCase() + s.slice(1); };

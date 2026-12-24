@@ -34,6 +34,7 @@ const LAMPS = { lamp: { size: 340, bulbs: [[0.225, 0.205]] }, streetlamp: { size
 const POOL_DOWN = 0.3;
 const SHOPS = {
   tienda: [0.5, 1.1, 0.6], panaderia: [1.25, 0.85, 0.4], drogueria: [0.45, 1, 1.25], corrientazo: [1.3, 0.62, 0.42],
+  super: [1.05, 1.15, 1.25], iglesia: [1.25, 0.9, 0.5],
   banco: [0.95, 0.9, 0.7], taller: [1.15, 0.75, 0.42], gasolinera: [1.3, 1.05, 0.95],
 };
 for (const rgb of Object.values(SHOPS)) rgb.spill = rgb.map((v, i) => 0.6 * WARM[i] + 0.4 * v); // through the door and the windows
@@ -89,7 +90,7 @@ export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle 
     const { id, type, x, y, w, h, polyline, properties: p } = o, shop = SHOPS[type];
     if (LAMPS[type]) lampPost(id, type, x, y, p);
     else if (shop) {
-      const until = type === "gasolinera" ? 30 : 21.7 + 0.6 * hash(id, 3), roof = (p.floors ?? 1) * FLOOR_H + SIGN_Z;
+      const until = type === "gasolinera" ? 30 : type === "super" ? 21 : type === "iglesia" ? 20.5 : 21.7 + 0.6 * hash(id, 3), roof = (p.floors ?? 1) * FLOOR_H + SIGN_Z;
       const onFront = fronted.has(o), faces = p.faces ?? "";
       if (!onFront) add(id, x + w / 2, y + h / 2, roof, 110, 110, shop, 1, until, 0, 0, 1);
       for (const f of onFront && !faces.includes("s") ? faces + "s" : faces) spill(id, x, y, w, h, f, (f === "n" || f === "s" ? w : h) + 60, 110, shop.spill, 1, until);

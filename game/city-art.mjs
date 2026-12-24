@@ -41,6 +41,8 @@ const HOUSE_PHOTOS = HOUSE_FACADES.map((_, m) => Array.from({ length: 8 }, (_, c
   const i = 8 * m + c;
   return { x: AFTER + 120 * CITY_FACADES.length + 120 * (i >> 1), y: (i % 2) * HALF, side: 120, high: HALF, glass: true };
 }));
+// The signs the owner drew (tools/signs), after the facades.
+const SIGN_PHOTOS = [0, 1].map((i) => ({ x: AFTER + 120 * (CITY_FACADES.length + 4 * HOUSE_FACADES.length + i), y: 0, side: 120, high: 120 }));
 const photo = (flat, piece) => (r) => { flat(r); r(piece, 0, 0, N, N); };
 // A facade with no photograph: its wall and a dark opening.
 const opening = (wallColour) => (r) => { r(wallColour, 0, 0, N, N); r("#35485c", 34, 30, 52, N - 30); };
@@ -196,6 +198,11 @@ const JETTY = photo(PLANKS, PHOTOS.planks), JETTY_V = photo(PLANKS_V, PHOTOS.pla
 // Roof signs, one per business: dark rim, coloured frame, a background of its own and a big icon (no text).
 const sign = (frame, bg, icon) => (r) => { r("#14151a", 0, 0, N, N); r(frame, 3, 3, N - 6, N - 6); r(bg, 10, 10, N - 20, N - 20); icon(r, bg); };
 const W = "#ffffff";
+// A word in the plates' 5x7 font, `px` a font pixel, in the middle of the cell.
+const word = (r, text, y, px, c) => [...text].forEach((ch, k) => {
+  const g = glyph(ch), x = (N - (6 * text.length - 1) * px) / 2 + 6 * px * k;
+  for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++) if (parseInt(g[j], 32) & (16 >> i)) r(c, x + i * px, y + j * px, px, px);
+});
 const SIGNS = {
   tienda: sign(W, "#238636", (r, bg) => { // shopping basket
     r(W, 40, 24, 40, 9); r(W, 40, 24, 9, 30); r(W, 71, 24, 9, 30);
@@ -214,11 +221,10 @@ const SIGNS = {
     r(W, 14, 42, 16, 9); r(W, 19, 51, 6, 49);
     r(W, 97, 20, 10, 44); r(W, 99, 64, 6, 36);
   }),
-  banco: sign("#e8b923", "#17245c", (r) => { // columned temple front
-    for (let k = 0; k < 5; k++) r("#f4c53a", 52 - 9 * k, 18 + 5 * k, 16 + 18 * k, 5);
-    r("#f4c53a", 16, 46, 88, 8);
-    for (const x of [24, 44, 66, 86]) r("#f4c53a", x, 58, 10, 28);
-    r("#f4c53a", 19, 88, 82, 7); r("#f4c53a", 14, 95, 92, 8);
+  banco: sign("#e8b923", "#0f4a35", (r) => { // Banco Kino, the city's own
+    word(r, "BANCO", 22, 3, "#ffffff");
+    r("#e8b923", 16, 50, 88, 4);
+    word(r, "KINO", 64, 4, "#f4c53a");
   }),
   cine: sign("#ffd21e", "#1b1b20", (r, bg) => { // clapperboard
     r("#ffd21e", 20, 26, 80, 20); r("#ffd21e", 20, 50, 80, 48);
@@ -235,12 +241,58 @@ const SIGNS = {
   }),
 };
 
+// The museum's: the columned temple the banks had before.
+const TEMPLE = sign("#e8b923", "#17245c", (r) => {
+  for (let k = 0; k < 5; k++) r("#f4c53a", 52 - 9 * k, 18 + 5 * k, 16 + 18 * k, 5);
+  r("#f4c53a", 16, 46, 88, 8);
+  for (const x of [24, 44, 66, 86]) r("#f4c53a", x, 58, 10, 28);
+  r("#f4c53a", 19, 88, 82, 7); r("#f4c53a", 14, 95, 92, 8);
+});
+
+// The supermarket's front and the Pentecostal church's, a floor by a cell as the other facades: the door, the windows beside it and the
+// wall over them, where the sign hangs. The top 30 rows of the ground floor stay plain: the sign comes down to them.
+const RED = "#d3222a", CREAM = "#efe7d4", PLINTH = "#c9bc9c", OAK = "#7a4a28";
+const superWall = (r) => { r(RED, 0, 0, N, N); r("#a8171e", 0, 24, N, 3); r("#a8171e", 0, 111, N, 9); };
+const churchWall = (r) => { r(CREAM, 0, 0, N, N); r("#d8cdb2", 0, 20, N, 5); r(PLINTH, 0, 108, N, 12); };
+const SITE_FRONTS = {
+  superWindow: (r) => { // a large pane onto the white light inside: the ceiling's lamps, low shelves and a poster
+    superWall(r);
+    r("#8d979f", 4, 30, 112, 81); r("#f7fbfc", 8, 34, 104, 73);
+    for (const x of [18, 74]) r("#ffffff", x, 38, 28, 5);
+    r("#dde6ea", 8, 46, 104, 2);
+    for (const y of [86, 104]) { for (let x = 12, i = 0; x < 104; x += 11, i++) r(["#d9c08a", "#a9bfae", "#d3a79c", "#aab6cc"][(i + (y >> 3)) % 4], x, y - 10, 8, 10); r("#aeb9c0", 8, y, 104, 3); }
+    r("#8d979f", 58, 34, 4, 73);
+    r("#ffffff", 18, 52, 28, 22); r(RED, 21, 55, 22, 7); r("#f0c419", 25, 65, 14, 6);
+  },
+  superDoor: (r) => { // two glass leaves
+    superWall(r);
+    r("#8d979f", 26, 28, 68, 92); r("#e8f1f5", 30, 32, 60, 88);
+    for (const x of [30, 62]) { r("#b9d4e2", x + 3, 36, 22, 80); r(RED, x, 72, 28, 8); }
+    r("#6d777f", 58, 32, 4, 88);
+  },
+  superTop: (r) => { r("#e9ebee", 0, 0, N, N); r("#c6cbd0", 0, 58, N, 3); r("#a8171e", 0, 112, N, 8); },
+  iglesiaWindow: (r) => { // a tall arched window, warm
+    churchWall(r);
+    disc(r, "#8a6b45", 60, 52, 22); r("#8a6b45", 38, 52, 44, 52);
+    disc(r, "#f2c46a", 60, 52, 17); r("#f2c46a", 43, 52, 34, 47);
+    r("#8a6b45", 58, 35, 4, 64); for (const y of [56, 76]) r("#8a6b45", 43, y, 34, 3);
+    r("#d8cdb2", 34, 104, 52, 4);
+  },
+  iglesiaDoor: (r) => { // a double door of wood
+    churchWall(r);
+    r("#8a6b45", 29, 29, 62, 91); r(OAK, 34, 34, 52, 86);
+    for (const x of [38, 64]) for (const y of [42, 78]) r("#63391d", x, y, 18, 30);
+    r("#4a2a14", 59, 34, 2, 86); r("#e8c252", 53, 76, 4, 6); r("#e8c252", 63, 76, 4, 6);
+  },
+  iglesiaTop: (r) => { r(CREAM, 0, 0, N, N); r("#d8cdb2", 0, 0, N, 8); r(PLINTH, 0, 112, N, 8); },
+};
+
 // Awning cloth, over a south face: stripes run from the wall outward. A cell holds three pieces, each as
 // long and as deep as it is drawn, or mipmaps blur the stripes: the awning (AWNING rows from the wall, which shades it, to the hem), its hanging
 // edge and the cloth of a stall. The folds are the photographed canvas's, or soft bands along the stripes for whoever has no picture.
 const CLOTH = {
   tienda: ["#238636", "#f2f2ec"], panaderia: ["#e67a0c", "#ffe7bd"], drogueria: ["#0b7fab", "#f2f2ec"], corrientazo: ["#c62828", "#ffd54a"],
-  banco: ["#17245c", "#e8b923"], cine: ["#1b1b20", "#ffd21e"], taller: ["#f5871f", "#55524e"], gasolinera: ["#d32024", "#f2f2ec"],
+  banco: ["#0f4a35", "#e8b923"], cine: ["#1b1b20", "#ffd21e"], taller: ["#f5871f", "#55524e"], gasolinera: ["#d32024", "#f2f2ec"],
 };
 const AWNING = 30, VALANCE = 14, FOLDS = [-0.2, -0.06, 0.1, 0.2, 0.12, 0, -0.1, -0.16]; // light (over 0) and shade across a fold of 15 px
 const STRIPES = Object.fromEntries(Object.entries(CLOTH).map(([k, tones]) => [k, (r, photos) => {
@@ -491,14 +543,15 @@ export function paintNormals(ctx, size = 1024, height = size, width = size, phot
 }
 
 /** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, planks and barrio cells into those right of it;
- *  `height` and `width` are the full canvas size (u and v are relative to it), `photos` is roofs.png. */
-export function paintAtlas(ctx, size = 1024, height = size, width = size, photos = null) {
-  return layAtlas(ctx, size, height, width, photos, false);
+ *  `height` and `width` are the full canvas size (u and v are relative to it), `photos` is roofs.png. later: as paintNormals's. */
+export function paintAtlas(ctx, size = 1024, height = size, width = size, photos = null, desk = null, later = null) {
+  return layAtlas(ctx, size, height, width, photos, false, later, desk);
 }
 
-function layAtlas(ctx, size, height, width, photos, flat, later = null) {
+function layAtlas(ctx, size, height, width, photos, flat, later = null, desk = null) {
   const per = size / CELL, smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false; // the gutter self-copies must repeat edge pixels exactly, not blend them
+  if (desk) desk.imageSmoothingEnabled = false;
   let n = 0;
   // The gutter of the normals, pixel by pixel: a canvas drawn onto itself is copied whole each time, seconds of it for 2048 px.
   const byPixels = flat && !!ctx.getImageData;
@@ -507,28 +560,32 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null) {
   const paint = (draw, x0, y0, side, bleed = true, high = side) => {
     const art = side - 2 * GUT, tall = high - 2 * GUT, uv = { u0: x0 / width, v0: y0 / height, u1: (x0 + art) / width, v1: (y0 + tall) / height };
     const cellNow = () => {
-      const at = (v) => Math.round((v * art) / N), down = (v) => Math.round((v * tall) / N);
+      const at = (v) => Math.round((v * art) / N), down = (v) => Math.round((v * tall) / N), on = desk ?? ctx, left = desk ? GUT : x0, top = desk ? GUT : y0;
+      if (desk) desk.clearRect(0, 0, side, high);
       draw((c, x, y, w, h) => {
-        const box = [x0 + at(x), y0 + down(y), at(x + w) - at(x), down(y + h) - down(y)];
+        const box = [left + at(x), top + down(y), at(x + w) - at(x), down(y + h) - down(y)];
         if (typeof c === "object") {
           if (!photos) return;
-          if (c.glass) ctx.clearRect(...box);
-          ctx.drawImage(photos, c.x, c.y, c.side, c.high, ...box);
+          if (c.glass) on.clearRect(...box);
+          on.drawImage(photos, c.x, c.y, c.side, c.high, ...box);
         }
-        else if (!flat) rect(ctx, c, ...box);
+        else if (!flat) rect(on, c, ...box);
       }, !!photos);
-      const cv = ctx.canvas;
-      if (!bleed) return; // the painter filled its own gutter
+      if (bleed) gutter(on, left, top);
+      if (desk) { ctx.clearRect(x0 - GUT, y0 - GUT, side, high); ctx.drawImage(desk.canvas, 0, 0, side, high, x0 - GUT, y0 - GUT, side, high); }
+    };
+    const gutter = (on, x0, y0) => { // (else the painter filled its own)
+      const cv = on.canvas;
       if (byPixels) {
         repeat(x0, y0, 1, tall, x0 - GUT, y0, 1, 0); repeat(x0 + art - 1, y0, 1, tall, x0 + art, y0, 1, 0);
         repeat(x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, 0, 1); repeat(x0 - GUT, y0 + tall - 1, side, 1, x0 - GUT, y0 + tall, 0, 1);
         return;
       }
       // Gutter: stretch the 1 px edge strips outward (sides first, then full rows so the corners fill too).
-      ctx.drawImage(cv, x0, y0, 1, tall, x0 - GUT, y0, GUT, tall);
-      ctx.drawImage(cv, x0 + art - 1, y0, 1, tall, x0 + art, y0, GUT, tall);
-      ctx.drawImage(cv, x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, side, GUT);
-      ctx.drawImage(cv, x0 - GUT, y0 + tall - 1, side, 1, x0 - GUT, y0 + tall, side, GUT);
+      on.drawImage(cv, x0, y0, 1, tall, x0 - GUT, y0, GUT, tall);
+      on.drawImage(cv, x0 + art - 1, y0, 1, tall, x0 + art, y0, GUT, tall);
+      on.drawImage(cv, x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, side, GUT);
+      on.drawImage(cv, x0 - GUT, y0 + tall - 1, side, 1, x0 - GUT, y0 + tall, side, GUT);
     };
     if (later) later.push(cellNow); else cellNow();
     return uv;
@@ -550,11 +607,16 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null) {
   ground[3] = ground[0]; ground[4] = ground[6] = ground[2];
   const props = {};
   for (const k of Object.keys(PROPS)) props[k] = cell(PROPS, k);
-  n++; // a free cell, as ground 3's: new ones go after the old ones, so none moves
+  const free = [n++]; // a free cell, as ground 3's: new ones go after the old ones, so none moves
   const named = (painters) => Object.fromEntries(Object.keys(painters).map((k) => [k, cell(painters, k)]));
   const signs = named(SIGNS), cloth = named(STRIPES);
-  n += Object.keys(STRIPES).length; // the side awnings' old cells, left free
-  n++; // the pump's old cell, left free
+  for (let k = 0; k <= Object.keys(STRIPES).length; k++) free.push(n++); // the side awnings' old cells and the pump's
+  // The square is full: what came after takes those free cells.
+  const spare = (draw) => { const s = free.shift(); return paint(draw, (s % per) * CELL + GUT, Math.floor(s / per) * CELL + GUT, CELL); };
+  const temple = spare(TEMPLE);
+  signs.super = spare(photo((r) => r(RED, 0, 0, N, N), SIGN_PHOTOS[0]));
+  signs.iglesia = spare(photo((r) => r(W, 0, 0, N, N), SIGN_PHOTOS[1]));
+  const site = Object.fromEntries(Object.entries(SITE_FRONTS).map(([name, draw]) => [name, spare(draw)]));
   const painted = all(HOUSE_WALLS), houseRoofs = all(HOUSE_ROOFS);
   const door = cell([DOOR], 0);
   const { grass, tile, earth, court, line, soil } = quarters(HOUSE_BITS);
@@ -582,6 +644,7 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null) {
       return paint(photo(opening(HOUSE_COLOURS[c]), piece), x + GUT, y + GUT, CELL, true, CELL / 2);
     })])),
   };
+  facade.site = site;
   facade.inside = quarter(INSIDE, 63, 3);
   /** The uv of the ground with this id in the cell (c, r). */
   const groundAt = (id, c, r) => surfaceAt(PHOTOGRAPHED[id], c, r) ?? ground[id];
@@ -633,5 +696,5 @@ function layAtlas(ctx, size, height, width, photos, flat, later = null) {
   };
   const covers = { earth: earthCover, stairs, cement, cobble, slab: flags, asphalt: ground[0], sidewalk: ground[1], grass: ground[2] };
   ctx.imageSmoothingEnabled = smooth;
-  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, valances, cloths: rows(cloth, AWNING + VALANCE, N), houseWalls, houseRoofs, door, doorTop, garage, garageTop, fence, coping, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine, facade };
+  return { ground, groundAt, surfaceAt, curtain, school, roof, wall, trim, props, signs, awnings, valances, cloths: rows(cloth, AWNING + VALANCE, N), houseWalls, houseRoofs, temple, door, doorTop, garage, garageTop, fence, coping, patios: { grass, tile, earth, soil, asphalt: ground[0], sidewalk: ground[1] }, court, line, disc, planks, planksV, zinc, slab, chalk, covers, civic: { signs: civicSigns, ...civicFlats }, colonial, signLine, facade };
 }

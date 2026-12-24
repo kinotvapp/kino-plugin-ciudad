@@ -13,12 +13,13 @@ const FRONT_SIGN_MOST = 48, FRAME = 1.5;
  *  facade.hung: the objects that got theirs there. */
 export function frontSigns(atlas, { tile, floorH, inset, person = 28 }) {
   const facade = (o, uv, shop = false) => {
-    const rect = inset.rectAt(Math.floor((o.x + o.w / 2) / tile), Math.floor((o.y + o.h - 1) / tile));
+    const mid = o.properties?.mid ?? o.x + o.w / 2; // a site's sign is over its door (entrances.mjs)
+    const rect = inset.rectAt(Math.floor(mid / tile), Math.floor((o.y + o.h - 1) / tile));
     if (!rect?.T || rect.base) return false;
     const side = shop ? person : Math.min(FRONT_SIGN_MOST, Math.max(person, 0.5 * rect.T)), foot = rect.S(shop ? AWN_SOUTH : floorH);
     const RISES = 0.7, z0 = zAt(rect, foot); // it hangs as from the first floor's wall, however squeezed the floors behind it are; the shader puts it before them
     const board = (grow, z, face) => {
-      const x0 = o.x + (o.w - side) / 2 - grow, x1 = x0 + side + 2 * grow;
+      const x0 = mid - side / 2 - grow, x1 = x0 + side + 2 * grow;
       const at = (x, s, u, v) => [x, rect.y1 + 0.5, z0 + (s - foot) * RISES + z, u, v], high = foot + side + grow, low = foot - grow;
       const quad = [at(x0, high, face.u0, face.v0), at(x1, high, face.u1, face.v0), at(x1, low, face.u1, face.v1), at(x0, low, face.u0, face.v1)];
       facade.decals.push({ x0, y0: rect.y1 + 0.5 - high, x1, y1: rect.y1 + 0.5, z: quad[0][2], quad, shade: 1 + BOARD * FACING, up: [high, high, low, low], placed: true });
@@ -43,7 +44,7 @@ export function shopBoxes(objects, atlas, { tile, floorH, roofDepthAt = () => In
     const fronted = facade(o, atlas.signs[type], true); // then the sign is on the south front, under an awning
     for (let i = 0; i < w; i += tile) {
       const a = x + i, b = Math.min(a + tile, x + w);
-      if (faces.includes("s") || fronted) add(a, y + h, b, y + h + OUT, LOW_Z0, LOW_Z1, cloth, edge);
+      if (cloth && (faces.includes("s") || fronted)) add(a, y + h, b, y + h + OUT, LOW_Z0, LOW_Z1, cloth, edge);
     }
     if (fronted) continue;
     const size = Math.min(SIGN, w - SIGN_MARGIN, h - SIGN_MARGIN, Math.max(16, roofDepthAt(x + w / 2, y + h / 2) - 6)), sx = x + (w - size) / 2, sy = y + (h - size) / 2, roof = (p.floors ?? 1) * floorH;

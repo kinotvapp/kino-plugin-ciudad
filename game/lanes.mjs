@@ -1,4 +1,6 @@
 // Lane graph for right-hand traffic, built once from the map's road cells.
+import { drain } from "./loading.mjs";
+
 export const DIR = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
 // The road predicate for buildLanes on a Tiled map: asphalt and crosswalk cells with no building, minus the corner aprons
@@ -15,7 +17,9 @@ const ISLAND = 11; // the most cells in a row without asphalt on a median: a por
 
 const FILTER = 3; // cells before a junction from which cars that turn off a busway's avenue wait apart: the crosswalk's 2 and the one at the line
 
-export function buildLanes(cols, rows, isRoad, oneWay = []) {
+export const buildLanes = (...args) => drain(laneSteps(...args));
+// buildLanes in steps, for the loading (loading.mjs).
+export function* laneSteps(cols, rows, isRoad, oneWay = []) {
   const road = new Uint8Array(cols * rows);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) road[r * cols + c] = isRoad(c, r) ? 1 : 0;
   const R = (c, r) => c >= 0 && r >= 0 && c < cols && r < rows && road[r * cols + c] === 1;
@@ -28,6 +32,7 @@ export function buildLanes(cols, rows, isRoad, oneWay = []) {
     if ([1, 2, -1, -2].every(across) && !across(3) && !across(-3) && along(1) && along(-1)) road[r * cols + c] = 1;
   }
 
+  yield;
   // run length and index inside the run, along one axis
   const wH = new Int16Array(cols * rows), iH = new Int16Array(cols * rows);
   const wV = new Int16Array(cols * rows), iV = new Int16Array(cols * rows);
@@ -45,6 +50,7 @@ export function buildLanes(cols, rows, isRoad, oneWay = []) {
   }
   const lanePair = (w) => (w <= 3 || w === 5 ? [0, w - 1] : [Math.floor(w / 2) - 1, Math.floor(w / 2)]);
 
+  yield;
   const nodes = [];
   const index = new Map(); // (r * cols + c) * 4 + dir -> node index
   const key = (c, r, d) => (r * cols + c) * 4 + d;
@@ -79,6 +85,7 @@ export function buildLanes(cols, rows, isRoad, oneWay = []) {
     }
     return false;
   }
+  yield;
   // junction extension: carry each lane through the crossing road cells; then, at a T junction, a stem lane that starts at
   // the cross street gets its entry cells carried back through it
   for (const [list, sgn] of [[fwd, 1], [back, -1]]) for (const s of seeds) {
@@ -129,9 +136,11 @@ export function buildLanes(cols, rows, isRoad, oneWay = []) {
     for (let i = 0; i < nodes.length; i++) for (const j of nodes[i].next) nodes[j].prev.push(i);
   };
 
+  yield;
   // prune nodes still lacking next or prev (link() already turned dead ends around)
   for (;;) {
     link();
+    yield;
     const kept = nodes.filter((n) => n.next.length && n.prev.length);
     if (kept.length === nodes.length) break;
     nodes.length = 0; nodes.push(...kept);
@@ -139,6 +148,7 @@ export function buildLanes(cols, rows, isRoad, oneWay = []) {
     nodes.forEach((n, i) => index.set(key(n.c, n.r, n.dir), i));
   }
 
+  yield;
   // On a one-way avenue whoever turns off waits for another light than who drives on, and the lamps are told apart by the stop
   // node alone. So the lane has two strands from there on, on the same cells: `at` finds the one that goes on; `turns`: the other.
   for (const b of oneWay) {

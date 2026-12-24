@@ -39,7 +39,7 @@ const CRAWL = 60; // u/s: slower than he walks, his car only pushes
 const FALL = 10, RUN_OVER_MS = 2000, SLIDE_MS = 250, SAFE_MS = 2000; // safe: not run over again, once up
 const BAR_MS = 2000, NO_CARS = [];
 const BLOW_MS = 3000; // run over this soon after his blow: his doing
-const SIGHT = 160, PARTED = 240, CHASE_MS = 8000, FIRST_STRIKE = 600; // of who is angry with him; the last: on guard before they hit
+const SIGHT = 160, PARTED = 240, BACK = 70, CHASE_MS = 8000, FIRST_STRIKE = 600; // of who is angry with him; BACK: so near, whom he left in the middle of a fight has him again; the last: on guard before they hit
 
 // His drawing in a fight, ms into his blow: [until when, column of kino.png]; after the last one, on guard. The fist and the foot
 // are out before the blow lands and stay so a while.
@@ -79,6 +79,7 @@ export const limitOf = (id, seed) => { const n = hash(seed, id, 14) % 100; retur
  *  point in front of him, or null, and hit(type, x, y, dir) is the blow.
  *  untouchable(id): an officer, who stops every blow and loses nothing. */
 export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angry = () => false, metal = null, untouchable = () => false, kicks = () => true }) {
+  const unsettled = new Set(); // ids of whom he left in the middle of a fight, neither beaten nor scared
   const events = [], states = new Map(), dice = { rng: hash(seed, 0, 15) || 1 };
   let count = 0, pose = NONE, dir = -1, kx = 0, ky = 0;
   // Kino: what he is doing, for how long, which way and to whom (null once it has landed).
@@ -142,13 +143,15 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   // With no energy left they are out, and nobody's foe.
   function knockOut(p) {
     stateOf(p).hold = 0;
+    unsettled.delete(p.id);
     if (p === foe) foe = null;
     citizens.knockOut(p);
   }
 
-  // They run for fleeMs, or just turn away from him and walk on.
+  // They run for fleeMs, or just turn away from him and walk on; a foe he got away from does not forget it.
   function letGo(p, fleeMs = 0) {
     const s = stateOf(p);
+    if (fleeMs) unsettled.delete(p.id); else if (p === foe && !spent(p)) unsettled.add(p.id);
     s.hold = 0; s.calm = fleeMs + CALM_MS; s.keen = 1;
     if (p === foe) foe = null;
     if (fleeMs) citizens.flee(p, kx, ky, fleeMs);
@@ -367,12 +370,16 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
   }
 
   // Who is angry with him, has the energy and sees him goes after him, half of the times they meet; one at a time, while he fights nobody.
+  // Whom he left in the middle of a fight does so every time (owner): once he has been out of their sight, or comes back to them.
   function seek(p) {
     const s = stateOf(p), d2 = (p.x - kx) ** 2 + (p.y - ky) ** 2;
-    if (d2 > PARTED * PARTED) s.keen = 0;
+    const again = unsettled.has(p.id);
+    if (d2 > (again ? SIGHT * SIGHT : PARTED * PARTED) || (again && s.keen === 1 && s.calm <= 0 && d2 < BACK * BACK)) s.keen = 0;
     if (s.keen === 1 || chaser || foe || d2 > SIGHT * SIGHT || spent(p) || !angry(p.id) || untouchable(p.id) || !citizens.sees(p, kx, ky)) return;
-    if (s.keen === 0) s.keen = 1 + random(dice) % 2;
-    if (s.keen === 2 && citizens.chase(p, CHASE_MS)) { s.keen = 1; chaser = p; }
+    if (s.keen === 0) s.keen = again ? 2 : 1 + random(dice) % 2;
+    if (s.keen !== 2 || !citizens.chase(p, CHASE_MS)) return;
+    s.keen = 1; chaser = p;
+    if (again) { const d = Math.sqrt(d2) || 1; emit("again", p.x, p.y, (kx - p.x) / d, (ky - p.y) / d, p, "dare"); }
   }
 
   function callOff() { if (chaser) chaser.after = 0; chaser = null; }
