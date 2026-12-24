@@ -54,7 +54,7 @@ def rects():
         block = re.match(r"export const (\w+)", line)
         if block:
             part = block[1]
-        if part not in ("VEHICLES", "BUSES"):
+        if part not in ("VEHICLES", "BUSES", "AMBULANCE"):
             continue
         at = re.search(r"u0: ([\d.]+), v0: ([\d.]+), u1: ([\d.]+), v1: ([\d.]+)", line)
         if not at:
@@ -148,11 +148,11 @@ def build():
         elif vid == "bellows":
             nx, ny, g = rubber(rgb, mask)
         else:
-            shape = {"suv-black": SUV, "buseta": BUSETA, "delivery-truck": TRUCK, **BUS}.get(vid, SEDAN)
+            shape = {"suv-black": SUV, "buseta": BUSETA, "delivery-truck": TRUCK, "ambulance": TRUCK, **BUS}.get(vid, SEDAN)
             cx, half = body_of(everyday)
             more = w - ew  # a drawing with a door open is wider on the left; its body stands on the right
             nx, ny, g = car(rgb, mask, shape, cx + more, half, vid == "suv-black")
-            if vid == "delivery-truck":
+            if vid in ("delivery-truck", "ambulance"):
                 t = (np.arange(h)[:, None] + 0.5) / h
                 g = np.where((t > BOX_FROM) & (g > PLASTIC), BOX, g)
             if "open" in state.lower():  # past the body on the left: the door, its inside to the sky

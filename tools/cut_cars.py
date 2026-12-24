@@ -5,7 +5,7 @@ Pigeons: tools/props/pigeon-sheet.png (3x2: stand, step, peck, wings up, level, 
 Signs over the heads: tools/ui/moods-sheet.png (4x2, see MOOD_NAMES).
 The football: tools/props/lamps-sheet.png, cell (0,2) of its 3x2.
 The photographs would band in 256 colours: the sheet is written as truecolour.
-Lower half: open and dented vehicles, effects, Kino on the motorbike and the trunk buses (see lower_half).
+Lower half: open and dented vehicles, effects, Kino on the motorbike, the trunk buses and the ambulance (see lower_half).
 Usage: python tools/cut_cars.py [--check]
 """
 import struct
@@ -14,7 +14,7 @@ import zlib
 from math import atan2, cos, sin
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 PIGEONS = ROOT / "tools" / "props" / "pigeon-sheet.png"
@@ -66,8 +66,12 @@ BUS_BOXES = {"front": (200, 40, 332, 499, 95.67), "rear": (682, 44, 818, 504, 93
 SHELVES = [
     [f"{v} {s}" for v in DAMAGED[:4] for s in STATES] + ["star"],
     [f"{v} {s}" for v in DAMAGED[4:] for s in STATES] + ["motorbike empty", "motorbike fallen", "motorbike kino", "delivery-truck open", "delivery-truck dented", "glass", "smoke", "smokeBig"],
-    ["front", "rear", "feeder", "bellows", "headlamp"],
+    ["front", "rear", "feeder", "bellows", "headlamp", "ambulance", "ambulance lit", "ambulance open", "ambulance dented"],
 ]
+# The ambulance is the delivery truck painted (a blue cross: the red one is a protected emblem). The box's roof in each of the
+# truck's source drawings (everyday, open, dented); the paint is placed in the everyday one and follows that roof in the others.
+AMB_ROOF = {"": (9, 98, 148, 268), "open": (49, 107, 200, 282), "dented": (8, 108, 157, 282)}
+AMB_BLUE = (20, 84, 170, 255)
 LAMPS = [((235, 50, 50), (70, 20, 20)), ((250, 200, 40), (80, 65, 15)), ((60, 220, 90), (20, 70, 30))]
 
 
@@ -187,6 +191,43 @@ def right_gap(g):
     return g.width - np.mean([np.where(row)[0][-1] + 1 for row in a if row.any()])
 
 
+def ambulance_paint(art, state="", lit=False):
+    """The truck's drawing at its source size, painted; lit: the blue half of the light bar is on instead of the red one."""
+    w, h = TABLE[7][3] - TABLE[7][2], TABLE[7][5] - TABLE[7][4]
+    (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = AMB_ROOF[""], AMB_ROOF[state]
+    kx, ky = (bx1 - bx0) / (ax1 - ax0), (by1 - by0) / (ay1 - ay0)
+    X = lambda f: round(bx0 + (f * w - ax0) * kx)  # f: a fraction of the everyday drawing
+    Y = lambda f: round(by0 + (f * h - ay0) * ky)
+    white = Image.new("RGBA", art.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(white)
+    for x in (.055, .875):  # the box's sides
+        d.rectangle((X(x), Y(.32), X(x + .07), Y(.79)), fill=AMB_BLUE)
+    cx, cy, r, t = X(.5), Y(.585), round(.27 * w * kx), round(.095 * w * kx)
+    d.rectangle((cx - r, cy - t, cx + r, cy + t), fill=AMB_BLUE)
+    d.rectangle((cx - t, cy - r, cx + t, cy + r), fill=AMB_BLUE)
+    d.rectangle((X(.2), Y(.045), X(.8), Y(.07)), fill=AMB_BLUE)  # the bonnet
+    d.rounded_rectangle((X(.16), Y(.325), X(.84), Y(.375)), round(.03 * w), fill=(40, 42, 48, 255))  # light bar, front of the box
+    red, blue = ((150, 25, 25, 255), (80, 150, 255, 255)) if lit else ((255, 60, 50, 255), (40, 70, 170, 255))
+    d.rounded_rectangle((X(.18), Y(.331), X(.44), Y(.369)), round(.025 * w), fill=red)
+    d.rounded_rectangle((X(.56), Y(.331), X(.82), Y(.369)), round(.025 * w), fill=blue)
+    d.rectangle((X(.45), Y(.334), X(.55), Y(.366)), fill=(225, 228, 232, 255))
+    # the light of the photo (and its dents) stays on the paint
+    light = art.convert("L").point(lambda v: min(255, int(v * 1.08)))
+    paint = ImageChops.multiply(white.convert("RGB"), Image.merge("RGB", (light,) * 3)).convert("RGBA")
+    paint.putalpha(ImageChops.multiply(white.getchannel("A"), art.getchannel("A")))
+    out = art.copy()
+    out.alpha_composite(paint)
+    return out
+
+
+def drawn(src, length, width):
+    """An everyday vehicle at the sheet's size: in the world's proportions, as it is drawn; the two that are capped (MAX_W) are
+    squeezed by the game."""
+    aspect = length / width if width < MAX_W else src.height / src.width
+    w = min(FIT_W, round(FIT_H / aspect))
+    return hard(src.resize((w, round(w * aspect)), Image.LANCZOS))
+
+
 def body_fit(art, table, everyday):
     """A vehicle in another state at the size of its everyday picture: the same top and bottom, the right side of the body in
     the same column, and on the left as many columns more as the door needs. Returns the picture and its width and dx in the world."""
@@ -220,6 +261,15 @@ def lower_half(sheet, rows):
     for col, state in ((2, "open"), (3, "dented")):
         g, w, dx = body_fit(cell(EFFECT_ART, 4, 2, col, 0), *old["delivery-truck"])
         out[f"delivery-truck {state}"] = g, {"width": w, "dx": dx}
+    truck = TABLE[7]
+    _, _, x0, x1, y0, y1, length, width, _ = truck
+    src = Image.open(CARS).convert("RGBA").crop((x0, y0, x1, y1))
+    for name, lit in (("ambulance", False), ("ambulance lit", True)):
+        g = drawn(ambulance_paint(src, lit=lit), length, width)
+        out[name] = g.crop(g.getbbox()), {}
+    for col, state in ((2, "open"), (3, "dented")):
+        g, w, dx = body_fit(ambulance_paint(cell(EFFECT_ART, 4, 2, col, 0), state), truck, out["ambulance"][0])
+        out[f"ambulance {state}"] = g, {"width": w, "dx": dx}
     moto, standing = old["motorbike"]
     length, tall = moto[6], standing.height
     rider = cut(RIDER_ART, (0, 670, 160, 800))
@@ -254,7 +304,7 @@ def shelve(sheet, pieces):
             assert x + g.width + GAP <= W and y + g.height + GAP <= H, f"{name} does not fit"
             sheet.paste(g, (x, y))
             uv = f"u0: {x / W:.6f}, v0: {y / H:.6f}, u1: {(x + g.width) / W:.6f}, v1: {(y + g.height) / H:.6f}"
-            entries[name] = f"{{ {uv}, {', '.join(f'{k}: {v:.2f}' if v else f'{k}: 0' for k, v in fields.items())} }}"
+            entries[name] = f"{{ {', '.join([uv, *(f'{k}: {v:.2f}' if v else f'{k}: 0' for k, v in fields.items())])} }}"
             x += g.width + GAP
         print(f"shelf at y {y}: free from x {x}")
         y += max(pieces[n][0].height for n in shelf) + GAP
@@ -294,11 +344,7 @@ def build():
     sheet = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     rows = []
     for i, (vid, kind, x0, x1, y0, y1, length, width, weight) in enumerate(TABLE):
-        src = cars.crop((x0, y0, x1, y1))
-        # in the world's proportions, as it is drawn; the two that are capped (MAX_W) are squeezed by the game
-        aspect = length / width if width < MAX_W else src.height / src.width
-        w = min(FIT_W, round(FIT_H / aspect))
-        g = hard(src.resize((w, round(w * aspect)), Image.LANCZOS))
+        g = drawn(cars.crop((x0, y0, x1, y1)), length, width)
         px, py = X0 + i * SLOT_W + (SLOT_W - g.width) // 2, (SLOT_H - g.height) // 2
         sheet.alpha_composite(g, (px, py))
         l, t, r, b = g.getbbox()
@@ -346,10 +392,20 @@ def build():
         )
         if vid in ZOOM:
             lines[-1] += f", zoom: {ZOOM[vid]}"
+        if vid == "police":
+            lines[-1] += ", beacon: true"
         states = [f"    {name.split()[1]}: {e}," for name, e in entries.items() if name.split()[0] == vid]
         lines[-1] += "," if states else " },"
         lines += [*states, "  },"] if states else []
     lines.append("];")
+    _, kind, _, _, _, _, length, width, weight = TABLE[7]
+    lines += [
+        "// The delivery truck as an ambulance; not in VEHICLES, or the traffic would spawn it. lit: the other half of its light bar on.",
+        "export const AMBULANCE = {",
+        f'  id: "ambulance", kind: "{kind}", {entries["ambulance"][2:-2]}, length: {length:.2f}, width: {width:.2f}, weight: {weight}, beacon: true,',
+        *[f"    {s}: {entries['ambulance ' + s]}," for s in ("lit", "open", "dented")],
+        "};",
+    ]
     for const, note, names in (("EFFECTS", "w, h: world size.", (*EFFECT_SIZES, *MADE)), ("BUSES", "Trunk buses, noses up; not in VEHICLES, or the traffic would spawn them.", BUS_BOXES)):
         lines += [f"// {note}", f"export const {const} = {{", *[f"  {n}: {entries[n]}," for n in names], "};"]
     lines.append("// Stop bars, 32x8 px strips: index 0 red, 1 yellow, 2 green; arrowBar: 0 green, 1 yellow left arrow.")
