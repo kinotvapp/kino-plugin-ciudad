@@ -475,10 +475,11 @@ const CIVIC_ROW = 7; // the public buildings take the extension's last row
 const FACADE_ROW = 4.5, CITY_ROW = 15, UNDER = "garage";
 
 /** The atlas's normal maps (tools/normals.py): paintAtlas's cells with `photos` = roofs-normal.png and no painted colour, flat
- *  (128, 128, 0) wherever there is no photograph. */
-export function paintNormals(ctx, size = 1024, height = size, width = size, photos = null) {
+ *  (128, 128, 0) wherever there is no photograph. later: an array the cells are left in, to be run in order (with
+ *  imageSmoothingEnabled off) a few a frame. */
+export function paintNormals(ctx, size = 1024, height = size, width = size, photos = null, later = null) {
   rect(ctx, "rgb(128,128,0)", 0, 0, width, height);
-  layAtlas(ctx, size, height, width, photos, true);
+  layAtlas(ctx, size, height, width, photos, true, later);
 }
 
 /** Paints the atlas into the top `size` x `size` px of the canvas, and the discs, planks and barrio cells into those right of it;
@@ -487,29 +488,41 @@ export function paintAtlas(ctx, size = 1024, height = size, width = size, photos
   return layAtlas(ctx, size, height, width, photos, false);
 }
 
-function layAtlas(ctx, size, height, width, photos, flat) {
+function layAtlas(ctx, size, height, width, photos, flat, later = null) {
   const per = size / CELL, smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false; // the gutter self-copies must repeat edge pixels exactly, not blend them
   let n = 0;
+  // The gutter of the normals, pixel by pixel: a canvas drawn onto itself is copied whole each time, seconds of it for 2048 px.
+  const byPixels = flat && !!ctx.getImageData;
+  const repeat = (x, y, w, h, toX, toY, dx, dy) => { const edge = ctx.getImageData(x, y, w, h); for (let k = 0; k < GUT; k++) ctx.putImageData(edge, toX + k * dx, toY + k * dy); };
   // Paints one cell of `side` px (gutter included) at (x0, y0), scaling the painter's 120 px box into its art.
   const paint = (draw, x0, y0, side, bleed = true, high = side) => {
-    const art = side - 2 * GUT, tall = high - 2 * GUT, at = (v) => Math.round((v * art) / N), down = (v) => Math.round((v * tall) / N);
-    draw((c, x, y, w, h) => {
-      const box = [x0 + at(x), y0 + down(y), at(x + w) - at(x), down(y + h) - down(y)];
-      if (typeof c === "object") {
-        if (!photos) return;
-        if (c.glass) ctx.clearRect(...box);
-        ctx.drawImage(photos, c.x, c.y, c.side, c.high, ...box);
+    const art = side - 2 * GUT, tall = high - 2 * GUT, uv = { u0: x0 / width, v0: y0 / height, u1: (x0 + art) / width, v1: (y0 + tall) / height };
+    const cellNow = () => {
+      const at = (v) => Math.round((v * art) / N), down = (v) => Math.round((v * tall) / N);
+      draw((c, x, y, w, h) => {
+        const box = [x0 + at(x), y0 + down(y), at(x + w) - at(x), down(y + h) - down(y)];
+        if (typeof c === "object") {
+          if (!photos) return;
+          if (c.glass) ctx.clearRect(...box);
+          ctx.drawImage(photos, c.x, c.y, c.side, c.high, ...box);
+        }
+        else if (!flat) rect(ctx, c, ...box);
+      }, !!photos);
+      const cv = ctx.canvas;
+      if (!bleed) return; // the painter filled its own gutter
+      if (byPixels) {
+        repeat(x0, y0, 1, tall, x0 - GUT, y0, 1, 0); repeat(x0 + art - 1, y0, 1, tall, x0 + art, y0, 1, 0);
+        repeat(x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, 0, 1); repeat(x0 - GUT, y0 + tall - 1, side, 1, x0 - GUT, y0 + tall, 0, 1);
+        return;
       }
-      else if (!flat) rect(ctx, c, ...box);
-    }, !!photos);
-    const cv = ctx.canvas, uv = { u0: x0 / width, v0: y0 / height, u1: (x0 + art) / width, v1: (y0 + tall) / height };
-    if (!bleed) return uv; // the painter filled its own gutter
-    // Gutter: stretch the 1 px edge strips outward (sides first, then full rows so the corners fill too).
-    ctx.drawImage(cv, x0, y0, 1, tall, x0 - GUT, y0, GUT, tall);
-    ctx.drawImage(cv, x0 + art - 1, y0, 1, tall, x0 + art, y0, GUT, tall);
-    ctx.drawImage(cv, x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, side, GUT);
-    ctx.drawImage(cv, x0 - GUT, y0 + tall - 1, side, 1, x0 - GUT, y0 + tall, side, GUT);
+      // Gutter: stretch the 1 px edge strips outward (sides first, then full rows so the corners fill too).
+      ctx.drawImage(cv, x0, y0, 1, tall, x0 - GUT, y0, GUT, tall);
+      ctx.drawImage(cv, x0 + art - 1, y0, 1, tall, x0 + art, y0, GUT, tall);
+      ctx.drawImage(cv, x0 - GUT, y0, side, 1, x0 - GUT, y0 - GUT, side, GUT);
+      ctx.drawImage(cv, x0 - GUT, y0 + tall - 1, side, 1, x0 - GUT, y0 + tall, side, GUT);
+    };
+    if (later) later.push(cellNow); else cellNow();
     return uv;
   };
   const slot = () => { const s = n++; if (s >= per * per) throw new Error("city-art: the painted atlas is full"); return [(s % per) * CELL, Math.floor(s / per) * CELL]; };

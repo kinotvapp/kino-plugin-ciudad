@@ -346,14 +346,31 @@ const play = (() => {
     // The vehicles' shine comes when it comes: the city does not wait for it, and without it they are drawn as they are.
     const shine = new Image(); shine.onload = () => gl.setShine(shine); shine.src = "sprites/sheet-shine.webp"; gl.setPeople(assets.images.people, assets.images.dye, COLOURS, SHEET_COLS, SHEET_ROWS);
     // The normal maps come when they come, like the shine: until then all is flat.
-    const late = (name) => new Promise((done) => { const image = new Image(); image.onload = () => done(image); image.src = `sprites/${name}-normal.webp`; });
-    Promise.all(["ground", "roofs", "props"].map(late)).then(([ground, roofs, props]) => {
+    // Decoded off the main thread where it can be, painted a step at a time and uploaded a step a frame (topdown-gl.mjs),
+    // or they freeze the game as they arrive.
+    const late = async (name) => {
+      const url = `sprites/${name}-normal.webp`;
+      if (typeof createImageBitmap !== "function") return new Promise((done, fail) => { const image = new Image(); image.onload = () => done(image); image.onerror = () => fail(new Error(url)); image.src = url; });
+      const got = await fetch(url);
+      if (!got.ok) throw new Error(`${url}: ${got.status}`);
+      return createImageBitmap(await got.blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    };
+    const breath = (ms = 50) => new Promise((done) => setTimeout(done, ms)); // some frames go by
+    Promise.all(["ground", "roofs", "props"].map(late)).then(async ([ground, roofs, props]) => {
       const canvas = document.createElement("canvas"); canvas.width = canvas.height = 2048;
-      const ctx = canvas.getContext("2d");
-      paintNormals(ctx, 1024, 2048, 2048, roofs);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true }); // uploaded band by band, read back from here
+      await breath(1000); // past the city's own first frames
+      const cells = [];
+      paintNormals(ctx, 1024, 2048, 2048, roofs, cells);
+      ctx.imageSmoothingEnabled = false;
+      while (cells.length) {
+        for (const t = performance.now(); cells.length && performance.now() - t < 25;) cells.shift()();
+        await breath();
+      }
       ctx.drawImage(props, 0, 0, 2048, 896, 0, 1024, 2048, 896); // where props.png is in the atlas; under it, the facades
+      await breath();
       gl.setNormals?.({ ground, atlas: canvas });
-    });
+    }).catch((e) => console.warn("no normal maps:", e)); // lit all the same, and flat
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     // The street names' posts last: they keep clear of whatever else would hide them.
     settlePosts({ objects: map.objects, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r),
@@ -1126,7 +1143,7 @@ const play = (() => {
   // Its headlamps, lit; how many sprites they took.
   function drawHeads(car) {
     const { hx, hy, angle, vehicle: v } = car, u = EFFECTS.headlamp, at = v.length / 2 - 2.5, w = v.kind === "moto" ? 0 : v.width * 0.33;
-    for (let s = w ? -1 : 1; s <= 1; s += 2) gl.quad(car.x + hx * at - hy * w * s, car.y + hy * at + hx * w * s, 2.4, u.w, u.h, u.u0, u.v0, u.u1, u.v1, angle);
+    for (let s = w ? -1 : 1; s <= 1; s += 2) gl.quad(car.x + hx * at - hy * w * s, car.y + hy * at + hx * w * s, 2.4, u.w, u.h, u.u0, u.v0, u.u1, u.v1, angle, 2.6); // lamps, as the traffic bars
     return w ? 2 : 1;
   }
   // Its smoke and, where there is no drawing of it (the small bus), its open door, in at most `room` sprites; how many it took.

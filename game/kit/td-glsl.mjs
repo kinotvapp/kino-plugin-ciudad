@@ -298,6 +298,7 @@ void main() {
   }
   vec3 l = scene(sunlit, lamps);
   vec3 seen = c.rgb * shade * l;
+  if (shade > 2.5) seen = c.rgb * vec3(1.15, 1.08, 0.95); // a lamp that is on (a headlamp): its own warm white, whatever the hour
   if (vShine.z > 0.0) seen = shone(seen, sunlit, lamps);
   gl_FragColor = vec4(graded(seen) + air(lamps), 1.0);
 }`;
@@ -335,12 +336,15 @@ const LOW = 1.5 / HIGH; // nothing covers under this
 export const SOFT_FRAG = `${HEAD}
 uniform sampler2D uTex; // the heights
 uniform vec2 uStep; // a world unit, in the map's uv
+uniform float uSunny; // 0: nothing covers, only the contact strips are there
 varying P vec2 vUv;
 void main() {
   vec3 here = texture2D(uTex, vUv).rgb;
   // What covers about here, and how high it is.
   float h = max(here.r, here.g), sum = h * step(${LOW}, h), n = step(${LOW}, h);
+  if (uSunny > 0.0) {
 ${disc(8, 0, (at) => `  { vec2 s = texture2D(uTex, vUv + ${at} * 9.0 * uStep).rg; h = max(s.r, s.g); } sum += h * step(${LOW}, h); n += step(${LOW}, h);`)}
+  }
   float shut = 0.2 * (here.b
 ${disc(4, 0.8, (at) => `    + texture2D(uTex, vUv + ${at} * 4.0 * uStep).b`)});
   vec2 cover = vec2(0.0);
@@ -393,7 +397,12 @@ uniform sampler2D uTex;
 varying vec2 vUv;
 varying float vShade;
 void main() {
-  float a = vUv.x >= 0.0 ? smoothstep(0.2, 0.6, texture2D(uTex, vUv).a) : 1.0; // a soft edge, not blocks
+  float a;
+  if (vUv.x >= 0.0) a = smoothstep(0.2, 0.6, texture2D(uTex, vUv).a); // a soft edge, not blocks
+  else { // a car's: a rounded box that fades over its outer quarter
+    vec2 q = max(abs(vec2(-vUv.x - 1.0, vUv.y) * 2.0 - 1.0) - 0.5, 0.0);
+    a = 1.0 - smoothstep(0.0, 0.5, length(q));
+  }
   if (a <= 0.0) discard;
   gl_FragColor = vec4(0.0, 0.0, 0.0, vShade * a);
 }`;

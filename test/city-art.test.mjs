@@ -276,6 +276,11 @@ test("paintNormals lays the same photographs on the same cells as paintAtlas, fl
   paintAtlas(albedo.ctx, 1024, 2048, 2048, photos);
   paintNormals(normal.ctx, 1024, 2048, 2048, photos);
   assert.deepEqual(normal.copies(), albedo.copies());
+  const sliced = log(), cells = [];
+  paintNormals(sliced.ctx, 1024, 2048, 2048, photos, cells);
+  assert.equal(sliced.copies().length, 0, "nothing painted yet");
+  cells.forEach((cell) => cell());
+  assert.deepEqual(sliced.copies(), normal.copies());
   assert.equal(normal.copies().length, 56 + 59); // the facades too
   assert.deepEqual([...normal.inks], ["rgb(128,128,0)"]);
 });
