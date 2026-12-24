@@ -99,6 +99,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let atlasNormals = null, groundNormals = null, flatTex = null, zeroTex = null, rippleTex = null; // flat, zero: stand-ins of 1 x 1
   // The shadow maps and the lamps' map, made when first needed; false: this device cannot.
   let shading = null, night = null;
+  // With no sun the shadows' maps hold only the contact strips, which do not move: kept from frame to frame while this stands.
+  let kept = false, keptStill = true;
+  const keptRect = { x: 0, y: 0, w: 0, h: 0 };
   const entries = new Map(), packs = []; // chunk -> { pack, base: its first vertex, start, count: its indices }; a pack: { vb, ib, chunks }
   let sheetPatch = null; // { img, x, y }: a piece of the sheet painted over
   let atlasImg = null, sheetImg = null, cols = 1, rows = 1, chunks = [], step = 0;
@@ -256,7 +259,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (!shading) return;
     for (const m of [shading.high, shading.soft]) if (m) { gl.deleteFramebuffer(m.fb); gl.deleteTexture(m.tex); }
     dropProgram(shading.heights); dropProgram(shading.blur);
-    shading = null;
+    shading = null; kept = false;
   };
   const dropNight = () => {
     if (!night) return;
@@ -301,7 +304,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.viewport(0, 0, vw, vh);
     dirty = true;
   };
-  const forget = () => { shading = night = city = crowd = shineTex = groundTex = atlasNormals = groundNormals = flatTex = zeroTex = rippleTex = atlasTex = sheetTex = peopleTex = dyeTex = colourTex = heroTex = spriteVB = spriteIB = null; packs.length = 0; entries.clear(); };
+  const forget = () => { kept = false; shading = night = city = crowd = shineTex = groundTex = atlasNormals = groundNormals = flatTex = zeroTex = rippleTex = atlasTex = sheetTex = peopleTex = dyeTex = colourTex = heroTex = spriteVB = spriteIB = null; packs.length = 0; entries.clear(); };
   const teardown = () => {
     dropChunks(); dropShading(); dropNight(); dropProgram(city); dropProgram(crowd);
     gl.deleteBuffer(spriteVB); gl.deleteBuffer(spriteIB);
@@ -381,7 +384,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   // list: td-mesh.mjs's chunks; cast: td-shadow.mjs's.
   function upload(list, cast = []) {
     if (ready()) dropChunks();
-    chunks = list; shades = cast;
+    chunks = list; shades = cast; kept = false;
     if (ready()) makeChunks();
   }
   // Which chunks with a `phase` are drawn; those without one always are.
@@ -391,7 +394,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     canvas.width = vw; canvas.height = vh;
     if (canvas.style) { canvas.style.width = cssW + "px"; canvas.style.height = cssH + "px"; }
     aspect = cssH > 0 ? cssW / cssH : 1;
-    dirty = true;
+    dirty = true; kept = false;
     if (ready()) gl.viewport(0, 0, vw, vh);
   }
   // up: how far up from (x, y) the eye stands, the picture staying where it is: the ground shows the same, and what has a height leans
@@ -651,11 +654,16 @@ export function createTopdown(canvas, { kino, onError } = {}) {
       complete();
     }
     shading.heights = program(GLSL.HEIGHT_VERT, GLSL.HEIGHT_FRAG, "aSide", ["uShift", "uMap", "uChannel"], { uTex: 0 });
-    shading.blur = program(GLSL.SOFT_VERT, GLSL.SOFT_FRAG, "aSide", ["uStep"], { uTex: 0 });
+    shading.blur = program(GLSL.SOFT_VERT, GLSL.SOFT_FRAG, "aSide", ["uStep", "uSunny"], { uTex: 0 });
   };
   // The heights' map covers the view, and on towards where the shadows of what stands in it are read. It moves in whole steps
   // that are whole texels of both maps, and its size in steps of 64, so that no shadow swims with the camera.
   const placeMap = () => {
+    if (!(strength > 0)) { // no sun: the view and 48 units a side, in steps of 64, so that it is seldom redrawn
+      mapRect.w = Math.ceil((rect.w + 160) / 64) * 64; mapRect.h = Math.ceil((rect.h + 160) / 64) * 64;
+      mapRect.x = Math.floor((rect.x - 48) / 64) * 64; mapRect.y = Math.floor((rect.y - 48) / 64) * 64;
+      return;
+    }
     const x = REACH * shiftX, y = REACH * shiftY;
     mapRect.w = Math.ceil((rect.w + Math.abs(x) + 24) / 64) * 64;
     mapRect.h = Math.ceil((rect.h + Math.abs(y) + 24 + LEAN_MOST) / 64) * 64;
@@ -668,6 +676,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (shading === false) return false;
     try { if (!shading) makeShading(); } catch (err) { report(err); gl.bindFramebuffer(gl.FRAMEBUFFER, null); dropShading(); shading = false; return false; }
     const sunny = strength > 0;
+    if (!sunny && kept && keptStill === still && mapRect.x === keptRect.x && mapRect.y === keptRect.y && mapRect.w === keptRect.w && mapRect.h === keptRect.h) return true;
+    kept = !sunny; keptStill = still; Object.assign(keptRect, mapRect);
     const n = shades.length ? visibleShadows(shades, mapRect, shiftX, shiftY, dark) : 0;
     let folk = 0;
     casts.n = 0;
@@ -706,6 +716,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     gl.viewport(0, 0, SOFT, SOFT);
     use(shading.blur);
     gl.uniform2f(shading.blur.u.uStep, 1 / mapRect.w, 1 / mapRect.h);
+    gl.uniform1f(shading.blur.u.uSunny, sunny ? 1 : 0);
     gl.bindTexture(gl.TEXTURE_2D, shading.high.tex);
     send(screen, 1);
     elements(screen, 0, 1);

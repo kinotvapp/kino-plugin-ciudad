@@ -335,12 +335,15 @@ const LOW = 1.5 / HIGH; // nothing covers under this
 export const SOFT_FRAG = `${HEAD}
 uniform sampler2D uTex; // the heights
 uniform vec2 uStep; // a world unit, in the map's uv
+uniform float uSunny; // 0: nothing covers, only the contact strips are there
 varying P vec2 vUv;
 void main() {
   vec3 here = texture2D(uTex, vUv).rgb;
   // What covers about here, and how high it is.
   float h = max(here.r, here.g), sum = h * step(${LOW}, h), n = step(${LOW}, h);
+  if (uSunny > 0.0) {
 ${disc(8, 0, (at) => `  { vec2 s = texture2D(uTex, vUv + ${at} * 9.0 * uStep).rg; h = max(s.r, s.g); } sum += h * step(${LOW}, h); n += step(${LOW}, h);`)}
+  }
   float shut = 0.2 * (here.b
 ${disc(4, 0.8, (at) => `    + texture2D(uTex, vUv + ${at} * 4.0 * uStep).b`)});
   vec2 cover = vec2(0.0);

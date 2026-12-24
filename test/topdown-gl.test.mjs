@@ -1022,8 +1022,10 @@ test("shadows: none without sun, of those who lie or swim, or of what is told no
   assert.equal(city(), whole);
   td.sun(sunAt(21));
   folk();
+  const dusk = city(); // a wider map at night: more chunks
+  assert.ok(dusk > 0 && dusk < whole, "at night, only contact");
+  folk();
   assert.deepEqual(pass(), []);
-  assert.equal(city(), strips, "at night, only contact");
   td.sun(sun, false, true);
   td.cast(9000, 1000, 24, 48, 0, 13); // off the screen
   assert.deepEqual(pass(), []);
@@ -1081,6 +1083,36 @@ test("the normals: as they are, on the city's units 1 and 2, and flat without th
   canvas.fire("webglcontextrestored");
   const images = gl.since(m, "texImage2D").map((c) => c.args.at(-1));
   assert.ok(images.includes(ground) && images.includes(roofs));
+  assert.deepEqual(gl.errors, []);
+});
+test("night: the shadows' map is kept while its rect, the city and the sun stand; by day it is made each frame", () => {
+  const { canvas, gl, td, sun } = sunny();
+  const night = sunAt(21);
+  let x = CENTRE[0];
+  const made = (move = 0) => {
+    td.setCamera((x += move), CENTRE[1], CENTRE[2], FOV);
+    const m = gl.mark();
+    td.draw();
+    const out = passed(gl, m).out.filter((d) => d.fb);
+    return [out.filter((d) => d.view[2] === 1024).length > 0, out.filter((d) => d.view[2] === 768).length];
+  };
+  td.sun(night);
+  assert.deepEqual(made(), [true, 1], "dusk");
+  for (let i = 0; i < 4; i++) assert.deepEqual(made(i % 2 ? -5 : 5), [false, 0]);
+  assert.deepEqual(made(100), [true, 1]);
+  td.upload(chunks, STILL);
+  assert.deepEqual(made(), [true, 1]);
+  td.sun(night, false);
+  assert.deepEqual(made(), [true, 1]);
+  td.resize(800, 400, 1);
+  assert.deepEqual(made(), [true, 1]);
+  canvas.fire("webglcontextlost");
+  canvas.fire("webglcontextrestored");
+  assert.deepEqual(made(), [true, 1]);
+  td.sun(sun);
+  assert.deepEqual([made(), made()], [[true, 1], [true, 1]], "by day");
+  td.sun(night);
+  assert.deepEqual([made(), made()], [[true, 1], [false, 0]]);
   assert.deepEqual(gl.errors, []);
 });
 test("the windows and the water: told to the city's program, with no pass of their own", () => {
