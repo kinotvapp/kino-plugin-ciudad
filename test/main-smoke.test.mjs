@@ -452,13 +452,20 @@ test("after a blow a sign over their head; not over the foe, and the first to be
   assert.ok(signsDrawn().length >= 2);
   const { cars, update } = city.traffic, n = cars.length, counts = [];
   city.traffic.update = noop;
-  for (let i = 0; i < 200; i++) cars.push({ ...cars[0], placed: true, x: -5000, y: -5000, speed: 0 });
-  assert.equal(signsDrawn().length, 0, "signs outside the budget");
-  while (cars.length > n && counts.at(-1) !== 1) { cars.pop(); counts.push(signsDrawn().length); if (counts.at(-1)) break; }
-  assert.equal(counts.at(-1), 1, "signs outside the budget");
-  cars.length = n;
-  city.traffic.update = update;
-  city.people.mood = mood;
+  try {
+    // Again when a light turns, or a bird leaves the picture, in that very frame: they share the batch, and make room for more than one.
+    for (let tries = 0; tries < 6 && counts.at(-1) !== 1; tries++) {
+      cars.length = n;
+      for (let i = 0; i < 200; i++) cars.push({ ...cars[0], placed: true, x: -5000, y: -5000, speed: 0 });
+      assert.equal(signsDrawn().length, 0, "signs outside the budget");
+      do { cars.pop(); counts.push(signsDrawn().length); } while (cars.length > n && !counts.at(-1));
+    }
+    assert.equal(counts.at(-1), 1, "signs outside the budget");
+  } finally {
+    cars.length = n;
+    city.traffic.update = update;
+    city.people.mood = mood;
+  }
 });
 
 test("what the fight does reaches their memory by way of main.js, a car's blow by nobody", () => {
