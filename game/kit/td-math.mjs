@@ -26,13 +26,9 @@ export function mul(out, a, b) {
   return out;
 }
 
-// The eye looks nearly straight down and a wall would hardly show: what is built is drawn north of its place by how far it is over
-// LEAN_FROM, up to LEAN_MOST. So a strip of every front shows, over the heads of whoever stands before it, and no tower covers a street.
-export const LEAN_FROM = 16, LEAN_MOST = 0;
 /** What is built is drawn in perspective as if no higher than this, one floor: the floors over it are squeezed on the front, and with their
  *  true height each would stick out aside of the one under it. Its light, its shadow and what it covers go by the true height. */
 export const SEEN_HIGH = 32;
-export const leanOf = (z) => Math.min(Math.max(z - LEAN_FROM, 0), LEAN_MOST);
 
 export function groundRect(out, camX, camY, camZ, fovYRad, aspect) {
   out.h = 2 * camZ * Math.tan(fovYRad / 2);

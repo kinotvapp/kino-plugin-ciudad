@@ -1,7 +1,6 @@
 // TransmiKino's stations, portals and red bus lanes (map layer `transit`, tools/transit.mjs) turned into mesh input. Pure, all static.
 import { glyph } from "./city-art.mjs";
 import { mark, paintLine } from "./ground.mjs";
-import { leanOf } from "./kit/td-math.mjs";
 
 const ROOF_Z = 44, ROOF_H = 4, HALL_Z = 46, HALL_H = 6, OPEN = 64, PANE_H = 20, POST = 2, SHADE = 14, WALL = 2, EDGE = 3, EAVE = 7; // OPEN: of a platform without a roof, by the turnstiles; SHADE: how deep the roof of a stop at the kerb is
 const DOT = 3, DASH = 16, DASH_W = 3, FLOOR_Z = 0.5, LINE_Z = 0.75, BAY = 32;
@@ -43,10 +42,10 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
   const plate = (s, x, y, z, k) => flat(x - k * s.w / 2, y - 6 * k, x + k * s.w / 2, y + 6 * k, z, s.uv);
   const sign = (name, x, y, z, k = 1) => plate(atlas.signLine(name, name.length > 9 ? undefined : 56, "#8e1717"), x, y, z, k);
 
-  // The ground a station's or a kiosk's boxes stand on and are drawn over, leaning north.
+  // The ground a station's or a kiosk's boxes stand on and are drawn over.
   const bounds = (from) => {
     const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-    for (let i = from; i < boxes.length; i++) { const b = boxes[i]; r.x0 = Math.min(r.x0, b.x0); r.y0 = Math.min(r.y0, b.y0 - leanOf(b.z1)); r.x1 = Math.max(r.x1, b.x1); r.y1 = Math.max(r.y1, b.y1); }
+    for (let i = from; i < boxes.length; i++) { const b = boxes[i]; r.x0 = Math.min(r.x0, b.x0); r.y0 = Math.min(r.y0, b.y0); r.x1 = Math.max(r.x1, b.x1); r.y1 = Math.max(r.y1, b.y1); }
     built.push(r);
   };
   for (const { type, name, x, y, w, h, properties: p } of objects) {
@@ -86,7 +85,7 @@ export function stationScene(objects, atlas, { tile, ground = () => 0 }) {
     // red, a yellow stripe along it and a dark seam at every bay: folded sheets, bolted, with dust along the edges
     const roof = (a, b, y0, y2, z, thick, stripes) => {
       const [c, d] = from(a, b), top = z + thick;
-      roofs.push({ x0: c, y0: y0 - leanOf(top), x1: d, y1: y2 - leanOf(top) }); // where it is seen
+      roofs.push({ x0: c, y0, x1: d, y1: y2 });
       box(c, y0, d, y2, z, top, red, redDark);
       if (real) {
         const long = d - c, n = Math.ceil(long / (3 * tile)), rim = Math.min(9, (y2 - y0) / 2), z = top + 0.6;
