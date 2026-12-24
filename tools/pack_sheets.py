@@ -9,8 +9,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 SHEETS, OUT = ROOT / "tools" / "sheets", ROOT / "game" / "sprites"
-# 0: without loss. The dye's channels are weights, not colours; the hero and the signs are seen large.
-QUALITY = {"people-dye": 0, "kino": 0, "kino-dye": 0, "kino-moto-dye": 0, "sheet": 0, "props": 95, "people": 92, "ground": 90, "roofs": 92}
+# 0: without loss. The shine's channels are normals and amounts. The dye's channels are weights, not colours; the hero and the signs are seen large.
+QUALITY = {"people-dye": 0, "kino": 0, "kino-dye": 0, "kino-moto-dye": 0, "sheet": 0, "sheet-shine": 0, "props": 95, "people": 92, "ground": 90, "roofs": 92}
 
 
 def rgba(f):

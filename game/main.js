@@ -337,7 +337,9 @@ const play = (() => {
     const atlas = paintAtlas(atlasCtx, 1024, 2048, 2048, assets.images.roofs);
     atlasCtx.drawImage(assets.images.props, 0, 1024); // houses.mjs maps prop uv to this spot
     const houses = (objects) => houseScene(objects, atlas, PROPS, { tile: TILE, floorH: FLOOR_H }), barrio = houses(map.objects.filter((o) => o.type !== "sign")), shops = shopBoxes(map.objects, atlas, { tile: TILE, floorH: FLOOR_H }), stations = stationScene(map.objects, atlas, { tile: TILE, ground: (c, r) => map.tileAt("ground", c, r)?.id }), cinema = cinemaScene(map.objects, atlas, { tile: TILE, floorH: FLOOR_H });
-    gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows); gl.setPeople(assets.images.people, assets.images.dye, DYES, SHEET_COLS, SHEET_ROWS);
+    gl.setAtlas(atlasCanvas); gl.setGround(assets.images.ground); gl.setSprites(assets.images.sheet, SHEET.cols, SHEET.rows);
+    // The vehicles' shine comes when it comes: the city does not wait for it, and without it they are drawn as they are.
+    const shine = new Image(); shine.onload = () => gl.setShine(shine); shine.src = "sprites/sheet-shine.webp"; gl.setPeople(assets.images.people, assets.images.dye, DYES, SHEET_COLS, SHEET_ROWS);
     const idAt = (c, r) => map.tileAt("ground", c, r)?.id; // undefined off the map
     // The street names' posts last: they keep clear of whatever else would hide them.
     settlePosts({ objects: map.objects, idAt, builtAt: (c, r) => !!map.tileAt("buildings", c, r),
@@ -1093,7 +1095,7 @@ const play = (() => {
     const v = car.vehicle, look = city.carhits.look(car), u = cell ?? cellFor(v, look, car.empty), { dx = 0, width = v.width, length = v.length } = u, { zoom = 1 } = v;
     const plain = look.dents && !v.dented; // no drawing of its dents (the small bus, the motorbike): darker
     if (!car.fade) gl.cast(car.x, car.y, v.width * 0.9, v.length * 0.94, car.angle, u === v.fallen ? 5 : CAR_H[v.kind]);
-    gl.quad(car.x + Math.cos(car.angle) * dx, car.y + Math.sin(car.angle) * dx, 2, width * zoom, length * zoom, u.u0, u.v0, u.u1, u.v1, car.angle - (u === v.fallen ? FALLEN : 0), car.fade ? 4 + car.fade : plain ? 0.75 : 1); // 4: it dissolves
+    gl.quad(car.x + Math.cos(car.angle) * dx, car.y + Math.sin(car.angle) * dx, 2, width * zoom, length * zoom, u.u0, u.v0, u.u1, u.v1, car.angle - (u === v.fallen ? FALLEN : 0), car.fade ? 4 + car.fade : plain ? 0.75 : 1, true); // 4: it dissolves; true: it shines
   }
   function drawEffect(u, x, y, z, k = 1) { gl.quad(x, y, z, u.w * k, u.h * k, u.u0, u.v0, u.u1, u.v1); }
   // Its headlamps, lit; how many sprites they took.
@@ -1121,7 +1123,7 @@ const play = (() => {
     const { front, rear, bellows } = BUSES, half = b.vehicle.length / 2;
     part(b, (rear.length - front.length) / 2, bellows); part(b, half - front.length / 2, front); part(b, rear.length / 2 - half, rear);
   }
-  function part(b, along, u) { gl.cast(b.x + b.hx * along, b.y + b.hy * along, u.width * 0.94, u.length, b.angle, BUS_H); gl.quad(b.x + b.hx * along, b.y + b.hy * along, 2, u.width, u.length, u.u0, u.v0, u.u1, u.v1, b.angle); }
+  function part(b, along, u) { gl.cast(b.x + b.hx * along, b.y + b.hy * along, u.width * 0.94, u.length, b.angle, BUS_H); gl.quad(b.x + b.hx * along, b.y + b.hy * along, 2, u.width, u.length, u.u0, u.v0, u.u1, u.v1, b.angle, 1, true); }
   // Birds face right in the sheet: mirrored by swapping u.
   function drawBird(b, size) {
     const u = PIGEON[b.cell];

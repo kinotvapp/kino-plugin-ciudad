@@ -1022,7 +1022,7 @@ test("the ground's texture: on unit 3, premultiplied, mipmapped; the city's chun
   assert.equal(gl.since(m, "generateMipmap").length, 1);
   assert.ok(gl.since(m, "texParameteri").some((c) => c.args[1] === gl.TEXTURE_MIN_FILTER && c.args[2] === gl.LINEAR_MIPMAP_LINEAR));
   const units = gl.named("uniform1i").map((c) => [c.args[0].name, c.args[1]]);
-  assert.deepEqual(units, [["uTex", 0], ["uDye", 1], ["uColours", 2], ["uGroundTex", 3]]);
+  assert.deepEqual(units, [["uTex", 0], ["uDye", 1], ["uColours", 2], ["uGroundTex", 3], ["uShine", 4]]);
   td.setCamera(...CENTRE, FOV);
   td.sprite(1024, 1024, 12, 32, 32, 0, 0);
   m = gl.mark();
@@ -1295,4 +1295,79 @@ test("part: who lies casts nothing, a whole person after a part keeps its own sh
     Real.prototype.subarray = sub;
   }
   assert.equal(made, 0);
+});
+
+// The vehicles' shine: a second picture of the sheet's layout on unit 4, and a shade that says the drawing and how it is turned.
+const shineImg = { width: 512, height: 512 };
+const queued = (td, gl) => { td.draw(); return gl.since(0, "bufferSubData").findLast((c) => c.args[1] === 0).args[2]; };
+// The shader's own reading of a shade under -999 (see VERT).
+const read = (code) => { const k = -code - 1000, turn = Math.floor(k / 8); return { angle: turn * 2 * Math.PI / 256, shade: k - 8 * turn }; };
+const car = (td, angle, shade) => td.quad(1024, 1024, 2, 26, 48, 0, 0, 0.1, 0.1, angle, shade, true);
+
+test("shine: on unit 4, not mipmapped, smooth, clamped, its bytes as they are, and back to unit 0", () => {
+  const { gl, td } = setup();
+  const m = gl.mark();
+  td.setShine(shineImg);
+  assert.deepEqual(gl.since(m, "activeTexture").map((c) => c.args[0]), [gl.TEXTURE4, gl.TEXTURE0]);
+  assert.deepEqual(gl.since(m, "pixelStorei").map((c) => c.args), [[gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE], [gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL]]);
+  assert.equal(gl.since(m, "generateMipmap").length, 0);
+  const params = Object.fromEntries(gl.since(m, "texParameteri").map((c) => [c.args[1], c.args[2]]));
+  assert.deepEqual([params[gl.TEXTURE_MIN_FILTER], params[gl.TEXTURE_WRAP_S], params[gl.TEXTURE_WRAP_T]], [gl.LINEAR, gl.CLAMP_TO_EDGE, gl.CLAMP_TO_EDGE]);
+});
+
+test("shine: a vehicle's shade says how it is turned and the shade it had: whole, broken and dissolving", () => {
+  const { gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.setShine(shineImg);
+  for (const angle of [0, 1, Math.PI, -Math.PI / 2, 7]) for (const shade of [1, 0.75, 4.5]) {
+    car(td, angle, shade);
+    const got = read(queued(td, gl)[5]), off = Math.atan2(Math.sin(got.angle - angle), Math.cos(got.angle - angle));
+    assert.ok(Math.abs(off) <= Math.PI / 256 + 1e-6, `angle ${angle}: ${got.angle}`);
+    assert.ok(Math.abs(got.shade - shade) < 1e-3, `shade ${shade}: ${got.shade}`);
+  }
+});
+
+test("shine: what is no vehicle keeps its shade, and so do vehicles with no picture of it or too few texture units", () => {
+  const plain = (prepare, metal) => {
+    const { gl, td } = setup();
+    td.setCamera(...CENTRE, FOV);
+    prepare(gl, td);
+    td.quad(1024, 1024, 2, 26, 48, 0, 0, 0.1, 0.1, 1, 0.75, metal);
+    return queued(td, gl)[5];
+  };
+  assert.equal(plain((gl, td) => td.setShine(shineImg), false), 0.75);
+  assert.equal(plain(() => {}, true), 0.75);
+  assert.equal(plain((gl, td) => { gl.units = 4; td.setShine(shineImg); }, true), 0.75);
+});
+
+test("shine: the sun of the hour, half way to the eye, its light by its strength, and the sky's; none of the sun's at night", () => {
+  const { gl, td } = setup();
+  const sent = (hour) => {
+    const m = gl.mark(), s = sunAt(hour);
+    td.sun(s);
+    return { s, ...Object.fromEntries(gl.since(m, "uniform3fv").map((c) => [c.args[0].name, c.args[1]])) };
+  };
+  const noon = sent(8), at = noon.uHalf;
+  assert.ok(Math.abs(Math.hypot(...at) - 1) < 1e-6, "a unit vector");
+  assert.ok(at[0] * noon.s.dx + at[1] * noon.s.dy < 0 && at[2] > 0.8, "against the way the shadows fall, and mostly up");
+  assert.ok(noon.uGlint.every((v) => v > 0.5));
+  const night = sent(21);
+  assert.deepEqual(night.uGlint, [0, 0, 0]);
+  assert.ok(night.uSheen.every((v, i) => v > 0 && v < noon.uSheen[i]), "the sky is fainter, never gone");
+});
+
+test("shine: a lost context brings it back, and destroy frees it", () => {
+  const { canvas, gl, td } = setup();
+  td.setCamera(...CENTRE, FOV);
+  td.setShine(shineImg);
+  canvas.fire("webglcontextlost");
+  const m = gl.mark();
+  canvas.fire("webglcontextrestored");
+  assert.ok(gl.since(m, "activeTexture").some((c) => c.args[0] === gl.TEXTURE4));
+  car(td, 0, 1);
+  assert.equal(read(queued(td, gl)[5]).shade, 1);
+  const d = gl.mark();
+  td.destroy();
+  assert.equal(gl.since(d, "deleteTexture").length, 3, "atlas, sheet and shine");
+  assert.deepEqual(gl.errors, []);
 });
