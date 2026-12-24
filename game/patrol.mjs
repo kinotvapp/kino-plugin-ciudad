@@ -4,6 +4,7 @@
 // it is, and goes back to its rounds when it is over: the same car, so that nothing appears, vanishes nor jumps. Whatever stops it, no car is left loose in view for ever. Times in ms, distances in units, speeds in u/s.
 import { createDriving } from "./driving.mjs";
 import { threat } from "./hit.mjs";
+import { carry, createLaneBack } from "./lane-back.mjs";
 
 export const PATROLS = [0, 0, 1, 2, 2, 3]; // cars, by heat
 export const SPEED = [0, 0, 165, 180, 180, 196]; // along the lanes, by heat (his car's top is 204; emergency.mjs lets nobody past 196)
@@ -16,7 +17,6 @@ const BLOCK = 54, FOOT = 58, DOOR = 9, BRAKE = 330; // at 2 stars they stop so f
 const EXPECTED_MS = 30000; // the longest the chase waits for the first of them
 const HEARD = 28 * 32, WIDE = 6 * 32;
 const SHOVE = 4; // u a frame, at most, that what it runs into moves it
-const GLIDE = 40, SWING = 1.5; // u/s and rad/s: how a car that cannot steer onto a lane eases onto it
 // With so many stars and more, a patrol car of the traffic that has seen him goes for so long after where he is, seen or not (it has his number).
 const KEEN = { heat: 3, ms: 8000 };
 const BESIDE_MS = 300, REST_MS = 10000; // stopped by one who stands, they get out; one that no unit is free for stands so long
@@ -28,7 +28,6 @@ const OFFSET = 2 * 32; // off its own line: he is not in its lane
  *  one of them has hit his car. */
 export function createPatrol({ cars, vehicle, emergency, traffic, police, citizens, see, grids, others = [], wet = () => false, siren, bump = () => {}, tile = 32 }) {
   const his = []; // what he drives, for them to run into
-  const beside = { x: 0, y: 0, hx: 0, hy: 0 };
   const units = cars.filter((c) => c.vehicle === vehicle).map((car, k) => ({ car, own: car, id: `patrol${k}`, mode: "off", body: createDriving({ grids, cars: [cars, his, ...others] }), ms: 0, ask: 0, stuck: 0, still: 0, away: false, out: false, braked: false, cruise: 0, keen: 0 }));
   const isPolice = (c) => c.vehicle === vehicle || c.vehicle.id === "police";
   const rest = []; // police cars no unit is free for, standing while their officers get out: { car, ms, out }
@@ -74,10 +73,6 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     u.mode = "loose"; u.stuck = u.ms = 0;
     return true;
   }
-  function sync(u) {
-    const { car, body } = u;
-    car.x = car.tx = body.x; car.y = car.ty = body.y; car.hx = body.hx; car.hy = body.hy; car.angle = body.angle < 0 ? body.angle + 2 * Math.PI : body.angle; car.speed = Math.abs(body.speed);
-  }
   // Is somebody in the way, within what it takes to stop?
   function inPath(body, kino) {
     const way = body.speed < 0 ? -1 : 1, v = Math.abs(body.speed), half = body.vehicle.length / 2, wide = body.vehicle.width / 2 + WARY, reach = half + 16 + v * v / (2 * BRAKE) + v * REACTS;
@@ -107,7 +102,7 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     const moved = Math.hypot(body.x - x0, body.y - y0), most = Math.max(v0, Math.abs(body.speed)) * dt / 1000 + SHOVE;
     if (moved > most) { body.x = x0 + (body.x - x0) * most / moved; body.y = y0 + (body.y - y0) * most / moved; }
     citizens.beware(body, dt);
-    sync(u);
+    carry(u.car, body);
     u.stuck = !body.stopping && Math.abs(body.speed) < 8 ? u.stuck + dt : 0;
     for (let i = 0; i < body.crashes.count; i++) {
       const c = body.crashes[i];
@@ -130,34 +125,23 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
   function back(u) { u.mode = "back"; u.ms = 0; }
   function remove(u) { traffic.remove(u.car); gone(u); }
 
-  // Sideways and round onto the lane, little by little: never a jump.
-  function glide(u, dt, kino) {
-    const { body } = u, by = GLIDE * dt / 1000, most = SWING * dt / 1000;
-    let turn = Math.atan2(beside.hx, -beside.hy) - body.angle;
-    turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI));
-    body.angle += Math.max(-most, Math.min(most, turn)); body.hx = Math.sin(body.angle); body.hy = -Math.cos(body.angle);
-    body.x += Math.max(-by, Math.min(by, beside.x - body.x)); body.y += Math.max(-by, Math.min(by, beside.y - body.y));
-    body.speed = 0;
-    // and on along it, out of a crossing where nobody may join, if nothing is there
-    if (!inPath(body, kino.car ? null : kino)) { body.x += beside.hx * by; body.y += beside.hy * by; }
-    sync(u);
-  }
-  // To the lane again: the point three cells on along the lane beside it that goes most its way.
+  // To the lane again (lane-back.mjs). What it asks is made once, for whichever unit is at it.
+  let him = null;
+  const laneBack = createLaneBack({ traffic, blocked: (body) => inPath(body, him), tile });
+  const way = {
+    u: null, dt: 0, kino: null, heat: 0, wait: BACK_MS, strength: 0.35,
+    attach: () => emergency.attach(way.u.car, police.trail.x, police.trail.y, { speed: SPEED[way.heat] || SPEED[2] }),
+    steer: (x, y, push) => steer(way.u, way.dt, x, y, 0, push, way.kino),
+  };
   function returning(u, dt, kino, view, heat) {
     const { car, body } = u;
     if (!inView(body, view, 64)) return remove(u);
     u.ms += dt;
     const after = heat > 1 && !u.away;
-    if (emergency.attach(car, police.trail.x, police.trail.y, { speed: SPEED[heat] || SPEED[2] })) {
-      body.leave(); u.mode = "coming";
-      if (!after) dismiss(u);
-      return;
-    }
-    if (u.ms > BACK_MS && traffic.lane(car, beside)) return glide(u, dt, kino);
-    const hx = Math.abs(car.hx) > Math.abs(car.hy) ? Math.sign(car.hx) : 0, hy = hx ? 0 : Math.sign(car.hy) || 1;
-    // the middle of the lane, on the grid: its own cell's, a few on
-    const x = hx ? car.x + hx * 2 * tile : (Math.floor(car.x / tile) + 0.5) * tile, y = hy ? car.y + hy * 2 * tile : (Math.floor(car.y / tile) + 0.5) * tile;
-    steer(u, dt, x, y, 0, u.ms > 2 * BACK_MS ? 0 : 0.35, kino);
+    way.u = u; way.dt = dt; way.kino = kino; way.heat = heat; him = kino.car ? null : kino;
+    if (!laneBack.step(car, body, dt, u.ms, way)) return;
+    body.leave(); u.mode = "coming";
+    if (!after) dismiss(u);
   }
 
   function dismount(car) {
