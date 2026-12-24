@@ -5,14 +5,23 @@ import { measure, t } from "./kit/text.mjs";
 import { pesos } from "./prices.mjs";
 
 const SAY_MS = 1200, EDGE = 14, FADE_MS = 500, NIGHT_MS = 2200, MORE_MS = 1500; // NIGHT_MS: black, the fade included, with the line read; MORE_MS: and what was given back
+// What he did at the wheel (offences.mjs), as it is told to him.
+export const WRONGS = {
+  red: { es: "Se pasó el semáforo en rojo.", en: "You ran a red light." },
+  wrong_way: { es: "Va en contravía.", en: "You are driving against the traffic." },
+  pavement: { es: "Por el andén no se anda en carro.", en: "Cars do not go on the pavement." },
+  bus_lane: { es: "Ese carril es solo de los buses.", en: "That lane is for buses only." },
+};
+const NOTICE_MS = 2500, NOTICE_Y = 72;
 const PAD = 10, GAP = 8, MARGIN = 6, MAX_W = 520, OPTION_H = 44, LINE_H = 19;
 const LINE = "15px sans-serif", SAID = "bold 14px sans-serif";
 
 /**
- * choose(key): "pay", "go" or "offer", for police.answer. onSay(text, officer's id | "kino", mood): somebody says what the screen
+ * choose(key): "pay", "go" or "offer" (and "warn" or "run" at a fine), for police.answer. onSay(text, officer's id | "kino", mood): somebody says what the screen
  * shows: the officer's line when the box comes up, the answer Kino picks, the offended officer at night.
  */
 export function createPoliceHud({ police, pointers, choose, onSay = () => {} }) {
+  let wrong = "", wrongMs = 0;
   let word = "", ms = 0, night = -1, offended = false, given = 0;
   let heard = null, officer = -1; // the offer whose line was said, and who made it: they may be gone by the night
   const buttons = [], box = { x: 0, y: 0, w: 0, h: 0 };
@@ -27,7 +36,12 @@ export function createPoliceHud({ police, pointers, choose, onSay = () => {} }) 
   });
   const offence = () => t({ es: "«¿Plata a mí? Peor para usted.»", en: "«Money, to me? So much the worse for you.»" });
   // What the officer says, and what Kino may answer.
-  function asked({ crooked, price, canPay }) {
+  function asked({ crooked, price, canPay, fine, kind }) {
+    if (fine) {
+      const n = pesos(price), what = WRONGS[kind], run = { key: "run", text: t({ es: "Arrancar", en: "Drive off" }) };
+      if (canPay) return { line: t({ es: `${what.es} Son ${n} de multa.`, en: `${what.en} The fine is ${n}.` }), options: [{ key: "pay", text: t({ es: `Pagar la multa de ${n}`, en: `Pay the ${n} fine` }) }, run] };
+      return { line: t({ es: `${what.es} Son ${n} de multa. Si no le alcanza, por esta vez es una advertencia.`, en: `${what.en} The fine is ${n}. If you cannot pay, this once it is a warning.` }), options: [{ key: "warn", text: t({ es: "No vuelve a pasar", en: "It won't happen again" }) }, run] };
+    }
     const go = { key: "go", text: t({ es: "Vamos a la estación", en: "Take me to the station" }) };
     if (!crooked) return { line: t({ es: "Hasta aquí llegó. Me acompaña a la estación.", en: "That is as far as you go. You are coming to the station." }), options: [go, { key: "offer", text: t({ es: "Ofrecerle plata", en: "Offer money" }) }] };
     const n = pesos(price);
@@ -96,7 +110,9 @@ export function createPoliceHud({ police, pointers, choose, onSay = () => {} }) 
     /** 0 to 1. */
     get dark() { return night < 0 ? 0 : Math.min(1, night / FADE_MS); },
     /** Something to draw, or to clear. */
-    get on() { return ms > 0 || night >= 0 || police.state === "chase" || police.state === "caught"; },
+    get on() { return ms > 0 || wrongMs > 0 || night >= 0 || police.state === "chase" || police.state === "pull" || police.state === "caught"; },
+    /** Somebody has seen him do that: said at the top for a moment. */
+    notice(kind) { wrong = t(WRONGS[kind]); wrongMs = NOTICE_MS; },
     /** Every frame, after police.update; "shout" when one begins, "there" when the night at the station has been shown. */
     update(dt) {
       if (police.state === "caught" && police.offer !== heard) {
@@ -104,7 +120,7 @@ export function createPoliceHud({ police, pointers, choose, onSay = () => {} }) 
         onSay(asked(heard).line, officer, heard.crooked ? "calm" : "angry");
       }
       if (night >= 0 && (night += dt) >= NIGHT_MS + (given ? MORE_MS : 0)) { night = -1; return "there"; }
-      ms -= dt;
+      ms -= dt; wrongMs -= dt;
       const say = police.say;
       if (!say) return null;
       word = t(say); ms = SAY_MS;
@@ -115,13 +131,20 @@ export function createPoliceHud({ police, pointers, choose, onSay = () => {} }) 
       buttons.length = 0;
       if (night >= 0) return drawNight(ctx, viewW, viewH);
       if (police.state === "caught") { ctx.save(); drawBox(ctx, viewW, viewH); ctx.restore(); return; }
+      if (wrongMs > 0) {
+        ctx.save();
+        ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.lineWidth = 4; ctx.strokeStyle = "#10131c"; ctx.fillStyle = "#ffd34d";
+        ctx.strokeText(wrong, viewW / 2, NOTICE_Y, viewW - 2 * MARGIN); ctx.fillText(wrong, viewW / 2, NOTICE_Y, viewW - 2 * MARGIN);
+        ctx.restore();
+      }
       const p = nearest(x, y);
       if (!p) return;
       toView(p.x, p.y - 26, cam, viewW, viewH, at);
       const seen = at.x >= 0 && at.x <= viewW && at.y >= 0 && at.y <= viewH;
       const ex = Math.max(EDGE, Math.min(viewW - EDGE, at.x)), ey = Math.max(EDGE, Math.min(viewH - EDGE, at.y));
       ctx.save();
-      if (!seen && police.state === "chase") { // an arrowhead, towards them
+      if (!seen && (police.state === "chase" || police.state === "pull")) { // an arrowhead, towards them
         ctx.translate(ex, ey);
         ctx.rotate(Math.atan2(at.y - viewH / 2, at.x - viewW / 2));
         ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-7, 7); ctx.lineTo(-3, 0); ctx.lineTo(-7, -7); ctx.closePath();

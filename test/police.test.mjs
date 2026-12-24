@@ -5,7 +5,7 @@ import { createFight } from "../game/fight.mjs";
 import { createMoney } from "../game/money.mjs";
 import { createMemory } from "../game/memory.mjs";
 import { describe } from "../game/describe.mjs";
-import { createPolice, crookedOf, CATCH, RUN_SPEED, POLICE_PACE } from "../game/police.mjs";
+import { createPolice, crookedOf, CATCH, FINE, PULL, RUN_SPEED, POLICE_PACE } from "../game/police.mjs";
 
 const TILE = 32, DAY = 1_440_000, COLS = 328;
 // Blocks of 4 x 4 houses, a sidewalk around each, streets two cells wide.
@@ -40,7 +40,8 @@ function world({ seed = 1, dt = 100, posts = [at(34, 50), at(36, 50), at(50, 34)
   w.find = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return citizens.at(i); return null; };
   w.officers = OFFICERS.slice(0, posts.length);
   const officers = () => w.officers.map((id, i) => { const p = w.stale ? null : w.find(id); return { id, x: p?.x ?? posts[i].x, y: p?.y ?? posts[i].y, partner: OFFICERS[i ^ 1], place: null }; });
-  w.police = createPolice({ officers, citizens, see, seed, money, station: at(10, 7), stop: stop ?? ((p) => w.fight?.foe === p && w.fight.reset()), tell: (what, p, by) => w.told.push([what, p.id, by]) });
+  w.patrol = false; // a police car that sees
+  w.police = createPolice({ officers, citizens, see, seed, money, patrolSees: () => w.patrol, station: at(10, 7), stop: stop ?? ((p) => w.fight?.foe === p && w.fight.reset()), tell: (what, p, by) => w.told.push([what, p.id, by]) });
   // Puts somebody in the streets: a neighbour, or an officer on his beat.
   w.put = (id, spot, stand = 0) => { const p = citizens.arrive(id, spot.x, spot.y); assert.ok(p, `${id} could not be put`); if (stand) p.wait = stand; return p; };
   const env = { kino: w.kino, clock, view: w.view, cars: [] };
@@ -858,4 +859,116 @@ test("what he goes on doing while they are after him makes it worse, one step at
   w.kino.hurt = false;
   w.run(60000, () => w.police.state === "caught");
   assert.deepEqual([w.police.state, w.police.offer?.crooked], ["caught", false]);
+});
+
+// At the wheel, seen by the officer up the street.
+function driver(o) {
+  const w = seen(o);
+  Object.assign(w.kino, { car: true, rolling: true });
+  return w;
+}
+const wrong = (w, kind = "red") => w.police.traffic({ x: w.kino.x, y: w.kino.y }, kind);
+
+test("a red light nobody of theirs sees is nothing; a neighbour does not call for that", () => {
+  const w = world();
+  w.put(900, at(34, 34), 60000);
+  w.run(100);
+  assert.equal(wrong(w), false);
+  assert.deepEqual([w.police.state, w.police.heat], ["calm", 0]);
+  w.patrol = true;
+  assert.equal(wrong(w), true);
+  assert.deepEqual([w.police.state, w.police.heat], ["pull", 1]);
+});
+
+test("the first small one: one star, told to pull over; if he stands, a fine, and paying it ends it", () => {
+  const w = driver();
+  assert.ok(wrong(w));
+  assert.deepEqual([w.police.state, w.police.heat], ["pull", 1]);
+  w.step();
+  assert.equal(w.police.say.en, "Pull over!");
+  w.run(2000);
+  w.kino.rolling = false;
+  assert.ok(w.run(PULL.most, () => w.police.state === "caught") < 15000);
+  assert.deepEqual([w.police.offer.fine, w.police.offer.kind, w.police.offer.price, w.police.offer.canPay], [true, "red", FINE, true]);
+  const had = w.money.wallet.balance, out = w.police.answer("pay");
+  assert.deepEqual([out.free, out.paid, out.station], [true, FINE, undefined]);
+  assert.deepEqual([w.money.wallet.balance, w.police.state, w.police.heat], [had - FINE, "calm", 0]);
+  assert.equal(w.mine().length, 0);
+});
+
+test("with no money for it he gets a warning", () => {
+  const w = driver();
+  w.money.wallet.pay(w.money.wallet.balance, "x");
+  wrong(w, "pavement");
+  w.kino.rolling = false;
+  w.run(PULL.most, () => w.police.state === "caught");
+  assert.equal(w.police.offer.canPay, false);
+  assert.deepEqual([w.police.answer("warn").paid, w.police.state, w.police.heat], [0, "calm", 0]);
+});
+
+test("if he does not stop within 6 s, or goes off, or drives off from the fine: a chase, two stars", () => {
+  const w = driver();
+  wrong(w);
+  w.run(PULL.ms - 200);
+  assert.equal(w.police.state, "pull");
+  w.run(400);
+  assert.deepEqual([w.police.state, w.police.heat], ["chase", 2]);
+
+  const off = driver();
+  wrong(off);
+  off.kino.rolling = false;
+  off.run(200);
+  Object.assign(off.kino, { rolling: true, x: off.kino.x + 8 * TILE });
+  off.step();
+  assert.deepEqual([off.police.state, off.police.heat], ["chase", 2]);
+
+  const paid = driver();
+  wrong(paid);
+  paid.kino.rolling = false;
+  paid.run(PULL.most, () => paid.police.state === "caught");
+  assert.equal(paid.police.answer("run").ran, true);
+  assert.deepEqual([paid.police.state, paid.police.heat], ["chase", 2]);
+  paid.run(4000);
+  assert.equal(paid.police.state, "chase", "he has a moment to get away");
+  paid.run(20000, () => paid.police.state === "caught");
+  assert.ok(paid.police.state !== "caught" || !paid.police.offer.fine, "no second fine");
+});
+
+test("while they are after him each wrong seen is a star more, once in 4 s", () => {
+  const w = driver();
+  wrong(w);
+  assert.equal(wrong(w, "pavement"), false, "not at once");
+  w.run(2500);
+  wrong(w, "pavement");
+  assert.deepEqual([w.police.state, w.police.heat], ["chase", 2]);
+  wrong(w);
+  assert.equal(w.police.heat, 2);
+  w.run(4100);
+  w.patrol = true;
+  wrong(w);
+  assert.equal(w.police.heat, 3);
+});
+
+test("officers get out of a car at its doors, only two, only while they are after him", () => {
+  const w = world(), doors = [at(34, 35), at(34, 33)];
+  assert.equal(w.police.dismount(doors), 0);
+  w.police.alarm(2, w.kino);
+  Object.assign(w.kino, { car: true });
+  w.police.update(100, w.env);
+  const before = w.police.crew.length, out = w.police.dismount(doors);
+  assert.ok(out >= 1 && out <= 2 && w.police.crew.length === before + out, `${out}`);
+});
+
+test("a patrol car that sees him keeps the chase on; lost by all, it ends", () => {
+  const w = world({ posts: [] });
+  Object.assign(w.kino, { car: true, rolling: true });
+  w.police.alarm(2, w.kino);
+  w.env.kino.spotted = w.env.kino.patrolled = true;
+  w.run(30000);
+  assert.equal(w.police.state, "chase");
+  w.env.kino.spotted = false;
+  w.run(9000);
+  assert.equal(w.police.state, "chase");
+  w.run(8000);
+  assert.equal(w.police.state, "calm");
 });
