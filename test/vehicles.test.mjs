@@ -256,8 +256,8 @@ const PIECES = [
   { name: "ambulance", of: AMBULANCE, ...px(AMBULANCE) },
   { name: "ambulance lit", of: AMBULANCE, ...px(AMBULANCE.lit) },
   ...STATES.filter((s) => AMBULANCE[s]).map((s) => ({ name: `ambulance ${s}`, state: s, of: AMBULANCE, ...AMBULANCE[s], ...px(AMBULANCE[s]) })),
-  { name: "patrol", of: PATROL, ...px(PATROL) },
-  { name: "patrol lit", of: PATROL, ...px(PATROL.lit) },
+  { name: "patrol", of: PATROL, width: PATROL.width, ...px(PATROL) },
+  { name: "patrol lit", of: PATROL, width: PATROL.width, ...px(PATROL.lit) },
   { name: "patrol dented", state: "dented", of: PATROL, ...PATROL.dented, ...px(PATROL.dented) },
   ...Object.entries({ ...EFFECTS, ...BUSES }).map(([name, r]) => ({ name, ...r, ...px(r) })),
 ];
