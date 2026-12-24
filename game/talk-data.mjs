@@ -671,7 +671,7 @@ export const TOPICS = {
   },
   worry: {
     group: "heart", tone: "down", about: ["de lo que le preocupa", "what worries {him|her}"],
-    ask: [["¿Hay algo que [le/te] preocupe?", "Is anything worrying you?"], ["¿[Tiene/Tienes] algún problema?", "Is something the matter?"]],
+    ask: [["¿Hay algo que [le/te] preocupe?", "Is anything worrying you?"], ["¿Algo [le/te] da vueltas en la cabeza?", "Is something going round in your head?"]],
     lines: [["Me tiene preocupad{o|a} {worry}.", "What worries me is {worry}."], ["{Worry}. Una bobada, pero a las tres de la mañana no parece.", "{Worry}. It's nothing, but at three in the morning it doesn't feel like it."], ["Lo que me quita el sueño es {worry}.", "What keeps me awake is {worry}."], ["Me preocupa {worry}. Ya, lo dije.", "I worry about {worry}. There, I've said it."]],
     more: [
       { ask: [["Todo va a salir bien.", "It's going to be fine."]], lines: [["Ojalá. Dicho por [usted/ti] suena a verdad.", "I hope so. When you say it, it sounds true."], ["Eso digo yo de día. De noche opino distinto.", "That's what I say by day. At night I think differently."], ["Gracias, Kino. A veces uno solo necesita que alguien lo diga.", "Thank you, Kino. Sometimes you just need somebody to say it."]] },

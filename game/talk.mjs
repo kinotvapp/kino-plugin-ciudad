@@ -551,7 +551,7 @@ export function createTalk({ who, ctx, picker = null, memory = ctx.memory, lang 
     const follow = (upTo) => { fillUp([...hers, ...on], "topic", upTo, [1]); fillUp(free.filter((x) => tier(x) < 3), "topic", upTo); fillUp(free, "topic", upTo); }; // these may be about the same subject
     follow(room - 1);
     // Third, and only after two others: a question one stage too soon.
-    if (out.length === room - 1 && !wary && !c.mourning && evaded < 2 && evadedAt !== count) fillUp(rest.filter((x) => PRIVATE.has(x.key) && NEEDS[x.key] === c.trust + 1 && tier(x) < 3 && !may(x)), "pry", room);
+    if (out.length === room - 1 && !wary && !c.mourning && evaded < 2 && evadedAt !== count) fillUp(rest.filter((x) => PRIVATE.has(x.key) && NEEDS[x.key] === c.trust + 1 && tier(x) < 3 && !may(x)), "pry", room, [0, 1]); // not the same one turn after turn
     follow(room);
     for (const o of out) if (o.topic) offered.set(o.topic.key, count);
     if (out.length) add({ kind: "bye", text: kino(KINO_BYE) ?? fill(KINO_BYE[0][i], c, i) });
