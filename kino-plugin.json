@@ -33,7 +33,8 @@
       "repo": "xuper-plugin/kino-plugin-claudia",
       "door": "ai",
       "calls": [
-        "discover"
+        "discover",
+        "askJson"
       ]
     },
     "imdb": {

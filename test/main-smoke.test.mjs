@@ -817,7 +817,7 @@ async function options() {
 }
 const press = (b) => { tapAt(b.x + b.w / 2, b.y + 4); step(2); };
 
-test("a whole talk with ClaudIA at hand and never asked: the city's clock and Kino stand, and it is remembered after a reload", async () => {
+test("a whole talk with ClaudIA's door failing, ours to the end: the city's clock and Kino stand, and it is remembered after a reload", async () => {
   const asked = [];
   kino.plugins = { call: async (alias, call) => { asked.push(`${alias} ${call}`); throw new Error("no"); } };
   const p = await talkTo(), at = clock.ms, stood = centre();
@@ -855,7 +855,7 @@ test("a whole talk with ClaudIA at hand and never asked: the city's clock and Ki
   ({ city, health, stick, clock, memory, card } = await open());
   assert.ok(memory.records(p.id).some((e) => e.what === "talked" && e.about.topics.length), "forgotten after a reload");
   delete kino.plugins;
-  assert.ok(asked.length && asked.every((call) => call === "claudia discover"), `only the films are asked for: ${asked}`);
+  assert.ok(asked.includes("claudia askJson") && asked.every((call) => call === "claudia discover" || call === "claudia askJson"), `only the films and her choice are asked for: ${asked}`);
 });
 
 test("a talk with somebody on their way: it is about the moment of the day they live, which waits with the clock, and then they go on", async () => {

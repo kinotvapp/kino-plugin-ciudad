@@ -607,3 +607,12 @@ test("tapped as a neighbour, then the mission's before the press: the script pla
   assert.deepEqual([s.made, s.left, s.talking.on], [1, 1, true]);
   assert.ok(s.draw().includes("Oi"));
 });
+
+test("the picker is handed to every talk", () => {
+  const picker = { pick: async () => null };
+  for (const [voice, is] of [[{ picker }, picker], [{}, null]]) {
+    const s = setup({ voice });
+    s.talking.start(7);
+    assert.equal(s.given.picker, is);
+  }
+});
