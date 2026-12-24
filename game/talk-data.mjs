@@ -20,7 +20,7 @@ const NEW = (c) => c.trust < 2, CLOSER = (c) => c.trust >= 1, OPENLY = (c) => c.
 // station, homeStation, trunk, rider } (`beside` of talk.mjs). Only who goes to work by TransmiKino (rider) says so, or waits for it (trunk).
 const is = (...traits) => (c) => c.who.traits.some((x) => traits.includes(x.en)), hour = (a, b) => (c) => (a < b ? c.hour >= a && c.hour < b : c.hour >= a || c.hour < b);
 const here = (f) => (c) => c.doing.way === false && f(c.doing, c), going = (f) => (c) => c.doing.way === true && f(c.doing, c);
-const home = (...keys) => here((d) => d.what === "near" && keys.includes(d.key)), job = (...keys) => here((d, c) => d.what === "work" && keys.includes(c.who.job.key));
+const home = (...keys) => here((d) => d.what === "near" && keys.includes(d.key)), job = (...keys) => Object.assign(here((d, c) => d.what === "work" && keys.includes(c.who.job.key)), { work: true }); // work: with it they have told their trade
 const resting = (...places) => here((d) => d.what === "goal" && places.includes(d.place)), food = (c) => !["flowers", "sweets"].includes(c.doing.sells);
 export const OPEN = {
   first: [
@@ -671,7 +671,7 @@ export const TOPICS = {
   },
   worry: {
     group: "heart", tone: "down", about: ["de lo que le preocupa", "what worries {him|her}"],
-    ask: [["¿Hay algo que [le/te] preocupe?", "Is anything worrying you?"], ["¿Por qué [suspira/suspiras]?", "Why the sigh?"]],
+    ask: [["¿Hay algo que [le/te] preocupe?", "Is anything worrying you?"], ["¿Algo [le/te] da vueltas en la cabeza?", "Is something going round in your head?"]],
     lines: [["Me tiene preocupad{o|a} {worry}.", "What worries me is {worry}."], ["{Worry}. Una bobada, pero a las tres de la mañana no parece.", "{Worry}. It's nothing, but at three in the morning it doesn't feel like it."], ["Lo que me quita el sueño es {worry}.", "What keeps me awake is {worry}."], ["Me preocupa {worry}. Ya, lo dije.", "I worry about {worry}. There, I've said it."]],
     more: [
       { ask: [["Todo va a salir bien.", "It's going to be fine."]], lines: [["Ojalá. Dicho por [usted/ti] suena a verdad.", "I hope so. When you say it, it sounds true."], ["Eso digo yo de día. De noche opino distinto.", "That's what I say by day. At night I think differently."], ["Gracias, Kino. A veces uno solo necesita que alguien lo diga.", "Thank you, Kino. Sometimes you just need somebody to say it."]] },
@@ -1098,7 +1098,7 @@ export const TOPICS = {
   },
   hunger: {
     group: "now", tone: "down", about: ["del hambre que tenía", "being hungry"],
-    ask: [["¿Ya [comió/comiste]?", "Have you eaten?"], ["¿Qué es ese ruido?", "What's that noise?"]],
+    ask: [["¿Ya [comió/comiste]?", "Have you eaten?"], ["¿[Tiene/Tienes] hambre?", "Are you hungry?"]],
     lines: [["Mi barriga ya habla sola. Hace rato no como.", "My stomach is talking to itself. It's been a while since I ate."], ["Llevo horas sin comer. Si contesto corto, no es [con usted/contigo]: es el hambre.", "I haven't eaten for hours. If I'm short with you, it's not you: it's the hunger."], ["Con el hambre que tengo me como hasta el recibo de la luz.", "I'm so hungry I could eat the electricity bill."],
       ["Es el hambre, que ya tiene voz propia. Todavía no como.", "That's my hunger, it has its own voice by now. I haven't eaten yet."],
       ["Todavía no como. Lo que suena es la barriga, reclamando.", "I haven't eaten yet. That noise is my stomach, complaining."]],
@@ -1140,7 +1140,7 @@ export const TOPICS = {
       ["Más o menos. Me gusta más mirar por la ventana: ahí no repiten.", "So-so. I'd rather look out of the window: there are no repeats."],
       ["Los partidos, sí. Lo demás me arrulla.", "The football, yes. The rest sends me to sleep."]],
     more: [
-      { ask: [["¿No [le/te] parece raro hablar con un desconocido?", "Isn't it odd, talking to a stranger?"]], lines: [["Raro es quien no saluda. [Usted saluda/Tú saludas].", "What's odd is not saying hello. You do."], ["Al principio. Pero he hablado con gente más rara.", "At first. But I've talked to odder people."], ["Un poquito. Se me pasó cuando [se rio/te reíste].", "A little. I got over it when you laughed."]] },
+      { ask: [["¿Y qué [prefiere/prefieres] ver?", "And what do you like to watch?"]], lines: [["Lo que haya. Al final siempre gana el sueño.", "Whatever is on. In the end sleep always wins."], ["Concursos. Me sé todas las respuestas, y nadie me llama.", "Quiz shows. I know all the answers, and nobody rings me."], ["Novelas. Al malo le digo de todo, a ver si cambia.", "Soap operas. I tell the villain what I think of him, in case he changes."], ["Los de cocina. Después como cualquier cosa, pero con ganas.", "The cooking ones. Then I eat any old thing, but gladly."]] },
       { ask: [["¿Qué programa [haría/harías]?", "What programme would you make?"]], lines: [["Uno de gente conversando en un andén. Este, casi.", "One about people chatting on a sidewalk. This one, nearly."], ["Uno sin propagandas. Soñar es gratis.", "One without commercials. Dreaming is free."], ["Uno donde el perro resuelve el crimen y nadie le da las gracias.", "One where the dog solves the crime and nobody thanks him."]] },
     ],
   },

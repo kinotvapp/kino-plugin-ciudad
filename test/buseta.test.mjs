@@ -182,3 +182,14 @@ test("one that is run into while people get on is off its stop: whoever was show
   assert.equal(g.busetas.door(w.x, w.y), null);
   assert.ok(g.traffic.attach(c), "back where it stood");
 });
+
+test("in a full street one is sent, too: there is room for it where traffic.mjs would put a car itself", () => {
+  const waits = [];
+  for (const [k, stop] of some(12, 1).entries()) {
+    const g = street(stop, k + 1, { count: 45 });
+    while (!g.boarded && g.t < 90000) g.step();
+    waits.push(g.boarded ? g.t / 1000 : Infinity);
+    assert.deepEqual([g.popped, g.traffic.stats.redEntries, g.traffic.stats.breakerFires], [[], 0, 0]);
+  }
+  assert.ok(waits.filter((s) => s <= 90).length >= 11, waits.map((s) => s.toFixed(0)).join(" "));
+});

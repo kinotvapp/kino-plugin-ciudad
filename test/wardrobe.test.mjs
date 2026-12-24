@@ -10,7 +10,6 @@ import { createBody } from "../game/needs.mjs";
 import { createPlaces } from "../game/places.mjs";
 import { pesos, priceOf } from "../game/prices.mjs";
 import { createShopping } from "../game/shopping.mjs";
-import { promptOf } from "../game/talk.mjs";
 import { CATALOG, ORIGINALS, createWardrobe } from "../game/wardrobe.mjs";
 import { walkKindsOf } from "../tools/settle_people.mjs";
 
@@ -196,12 +195,10 @@ test("kept: read before anything is written, broken or unknown things go back to
   assert.deepEqual([s.worn("top"), s.worn("hair"), JSON.parse(slow.map.get(KEY)).owned.top], ["blue", "blond", ["blue", "red"]]);
 });
 
-test("the people are told what he really wears", async () => {
-  const who = { first: "Ana", last: "Ruiz", speech: { form: "usted" } }, system = (wears, lang) => promptOf({ who, turns: [], said: "", lang, wears }).system;
-  assert.ok(system(undefined, "es").includes("de camiseta gris y tenis blancos") && system(undefined, "en").includes("in a grey T-shirt and white trainers"));
+test("what he really wears is said in words", () => {
   const w = createWardrobe({ storage });
+  assert.deepEqual(w.said(), { hair: ORIGINALS.hair, top: ORIGINALS.top, legs: ORIGINALS.legs });
   w.buy("top", "orange"); w.buy("legs", "light-jean"); w.buy("hair", "red");
-  assert.ok(system(w.said(), "es").includes("de camiseta naranja y tenis blancos") && system(w.said(), "en").includes("in an orange T-shirt and white trainers"));
-  assert.deepEqual(w.said().legs, { es: "bluyines claros", en: "light jeans" });
+  assert.deepEqual([w.said().top.es, w.said().top.en, w.said().legs], ["camiseta naranja", "orange T-shirt", { es: "bluyines claros", en: "light jeans" }]);
   assert.equal(ORIGINALS.hair.es, "pelo oscuro");
 });

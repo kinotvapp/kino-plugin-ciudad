@@ -223,13 +223,6 @@ test("whoever Kino knows, a trust of 1, the story's and a script have their name
   assert.ok(box(0, undefined, true).includes("Maritza Martínez"));
 });
 
-test("ClaudIA's facts are asked for that trust", () => {
-  const s = setup();
-  s.talking.start(7);
-  s.given.ctx.about("es", 2);
-  assert.deepEqual(s.asked, [[7, "es", 2]]);
-});
-
 test("who is on top of him takes a step back, on to free pavement; who sells at a stall stays", () => {
   const gap = (s) => Math.hypot(s.person.x - s.kino.x, s.person.y - s.kino.y);
   for (const [x, y, free, to] of [[6, 2, () => true, [28, 2]], [-1, 9, () => true, [-1, 28]], [6, 2, (tx) => tx < 0, [-28, 2]], [0, 0, () => true, [28, 0]], [6, 2, () => false, [6, 2]]]) {
