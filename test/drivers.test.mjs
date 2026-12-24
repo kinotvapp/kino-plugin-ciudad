@@ -64,3 +64,11 @@ test("hit before one was found, or with theirs out for a walk: whoever was seen 
   nobody.run(100);
   assert.equal(nobody.drivers.of(nobody.cars[0]), -1);
 });
+
+test("nobody gets out of a car kept for a crew of its own (ambulance.mjs)", () => {
+  const s = streets(["delivery-truck", "taxi"]);
+  s.cars[0].reserved = true;
+  s.run(1000);
+  assert.equal(s.drivers.of(s.cars[0]), -1);
+  assert.ok(s.drivers.of(s.cars[1]) >= 0);
+});

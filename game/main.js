@@ -30,9 +30,11 @@ import { solidGrid, withRects, moveBox, boxSolid, isSolidCell, touchesSolid, cov
 import { createScaler } from "./res-scale.mjs";
 import { buildLanes, busways, laneCells, laneRoad } from "./lanes.mjs";
 import { createTraffic } from "./traffic.mjs";
+import { createClear, createEmergency } from "./emergency.mjs";
+import { createAmbulance } from "./ambulance.mjs";
 import { createParked } from "./parked.mjs";
 import { buildSignals } from "./signals.mjs";
-import { BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicles.mjs";
+import { AMBULANCE, BUSES, EFFECTS, SHEET, VEHICLES, LIGHTS, PIGEON, BALL } from "./vehicles.mjs";
 import { BUBBLES as GOAL_BUBBLES, createFootball, goalSolids } from "./football.mjs";
 import { createPets, farToNear, poseOf, strayHomes } from "./pets.mjs";
 import { PETS, PET_PARTS, PET_POSES, PEOPLE_CELL } from "./looks.mjs";
@@ -237,7 +239,7 @@ const play = (() => {
   let nextSpark = 0;
   const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1 + COMPANY_BUBBLES); // one for the shouts of fights and goals, the sellers' cries and what people say to each other: none over another
   const fightTalk = createFightTalk({ placer, words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
-  const duty = { onDuty: false, stop: false }; // partsOf's
+  const duty = { onDuty: false, stop: false, crew: false }; // partsOf's
   const dressed = newParts(); // partsOf's
   const CRASH = 60; // u/s: a lighter blow is not spoken of
   const ROLLING = 25; // u/s: faster than this at the wheel, nobody can have him
@@ -402,7 +404,7 @@ const play = (() => {
       }
       return { x0: x0 - 3 * TILE, y0: y0 - 3 * TILE, x1: x1 + 3 * TILE, y1: y1 + 3 * TILE, bars, both: J.buses === undefined ? 0 : 2 }; // padded: stop bars lie outside the cell bbox; both: its arrows are for left and right, beside the green
     });
-    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: fleetOf(VEHICLES), signals, fits: (car) => !transit.hits(car) && !crossing.endangers(car, city.citizens, city.clock), walkers: () => crossing }); // no car appears on a bus, nor where it would run over somebody who is crossing
+    const lane = laneCells(lanes), traffic = createTraffic({ lanes, tile: TILE, vehicles: fleetOf(VEHICLES), extra: [AMBULANCE], signals, fits: (car) => !transit.hits(car) && !crossing.endangers(car, city.citizens, city.clock), walkers: () => crossing }); // no car appears on a bus, nor where it would run over somebody who is crossing
     // The buses keep to their lights as strictly as the cars, so mayCross needs no word of them. vehicles: all that can run somebody over.
     const transit = createTransit({ objects: map.objects, signals, isCross: (c, r) => idAt(c, r) === 3, vehicle: BUS, tile: TILE }), vehicles = traffic.cars.concat(transit.buses), lit = vehicles.slice(); // lit: those, and the one Kino drives; both, and those he leaves standing
     // A cell is clear when no placed car overlaps it (the unpin fallback); the probe box is reused.
@@ -462,14 +464,15 @@ const play = (() => {
     const report = { what: "", p: null }, offence = (what, p) => { report.what = what; report.p = p; police?.report(report); };
     // What Kino does to them is remembered, and the police may hear of it.
     const OFFENCE = { hit: "blow", run_over: "run_over", car: "vehicle", stole_car: "vehicle" };
-    const tell = (what, p, by = "kino", wheel) => { city.people.tell(what, p, by, wheel); if (what === "run_over") city.company.event("crash", p.x, p.y); if (p && by === "kino" && OFFENCE[what]) offence(OFFENCE[what], p); };
+    const nursing = (id) => !!city?.ambulance.crewOnDuty(id), inWard = (id) => { const c = people.change(id); return c?.what === "ward" && clock.ms < c.at; };
+    const tell = (what, p, by = "kino", wheel) => { city.people.tell(what, p, by, wheel); if (what === "run_over") city.company.event("crash", p.x, p.y); if (p && by === "kino" && OFFENCE[what]) offence(what === "hit" && nursing(p.id) ? "medic" : OFFENCE[what], p); }; // medic: the police know no such word, and take it as grave
     const untouchable = (id) => !!police?.untouchable(id);
-    const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined && !carhits.onFoot(id); };
+    const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined && !carhits.onFoot(id) && !inWard(id) && !city?.ambulance.busy(id); };
     const drivers = createDrivers({ cars: traffic.cars, ids: Object.keys(settled.people).map(Number), who: (id) => people.glance(id), free });
-    const carhits = createCarhits({ traffic, vehicles, street: lit, citizens, tell, clock, parked: standing, bill: (id) => people.repair(id), driverOf: drivers.of });
+    const carhits = createCarhits({ traffic, vehicles, street: lit, citizens, tell, clock, fetched: inWard, parked: standing, bill: (id) => people.repair(id), driverOf: drivers.of });
     const fight = createFight({ citizens, hitKino, tell, metal: carhits, untouchable, angry: (id) => city.people.angry(id, "kino") });
     const brawls = createBrawls({ citizens, tell, untouchable, isAngry: (id) => city.people.angry(id), kin: (a, b) => city.people.kin(a, b), nerveOf: (id) => city.people.who(id).nerve });
-    const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure, spared: story.isCast,
+    const people = createPeople({ places, memory, clock, citizens, fight, brawls, storage, seen, tenure: settled.tenure, spared: story.isCast, uniformed: nursing,
       days: { changed: (id, at) => city.presence.changed(id, at), says: (id) => city.presence.says(id), liked: (id, day) => city.presence.liked(id, day), rides: (id) => routines.rides(people.who(id)) } });
     const riders = createRiders({ transit }), routines = createRoutines({ places, ways, stops, riders, person: people.who, drowned: people.gone, changes: people.change });
     const busetas = createBusetas({ traffic, lanes, berths, holds: (car) => city.carhits.holds(car), fits: (car) => !transit.hits(car) && !crossing.endangers(car, citizens, city.clock) });
@@ -529,9 +532,13 @@ const play = (() => {
       stop: (p) => { if (fight.foe === p) fight.reset(); brawls.stop(p); }, tile: TILE });
     storage.get(HEAT).then((v) => { if (!police.heat) { police.restore(Number(v)); keptHeat = police.heat; } }, () => {});
     const policeHud = createPoliceHud({ police, pointers: P, choose: answered, onSay: policeSays }), copEnv = { kino: { x: 0, y: 0, alive: true, hurt: false, car: false, rolling: false, hidden: false }, clock, view: seen, area, cars: traffic.cars };
+    const emergency = createEmergency({ traffic, lanes, signals, isCross: (c, r) => idAt(c, r) === 3, clear: createClear({ lanes, signals, isCross: (c, r) => idAt(c, r) === 3, buses: transit.buses,
+      people: { get count() { return citizens.count + (kinoState.alive ? 1 : 0); }, at: (i) => (i < citizens.count ? citizens.at(i) : kinoState) } }) }); // he is on the crosswalks too
+    const ambulance = createAmbulance({ citizens, emergency, traffic, car: traffic.cars.find((c) => c.reserved), places, people, cast: story.isCast, hourOf: () => clock.hour, tile: TILE,
+      siren: { set: (id, v) => { if (city.movies.watching) sfx.siren.stop(id); else sfx.siren.set(id, v); }, stop: sfx.siren.stop } }), rescue = { kino: kinoState, view: seen, area, cars: lit };
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor });
-    city = { bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(map.objects, PROPS), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
@@ -601,6 +608,7 @@ const play = (() => {
       city.inWay.update(dt, driving.on ? boxOf(driving) : alive && !dip.sinking && !away ? me : null); // cars brake for Kino in their way, or for his car; switched off, under water or on a bus, he is not there
       city.crossing.watch(city.citizens, alive && !dip.sinking && !away ? kinoState : null, dt); // where there are no lights the cars give way
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
+      city.emergency.update(dt, city.clock, seen);
       city.busetas.update(dt, city.presence.waiting(waiting), seen);
       for (let i = 0; i < city.vehicles.length; i++) { const c = city.vehicles[i]; if (c.placed && !c.empty && inView(c, cam, CAR_MARGIN)) dust.wheels(c, dt); }
       if (driving.on) dust.wheels(driving, dt, true);
@@ -724,6 +732,7 @@ const play = (() => {
       brawls.update(dt, kinoState, seen); // after the fight, which may have taken one of them
       for (let i = 0; i < brawls.count; i++) onFight(brawls.events[i]);
       policing(dt);
+      city.ambulance.update(dt, city.rescue);
       city.standing.update(dt);
       if ((sinceTidy += dt) >= 500) { city.standing.tidy((t) => inView(t, cam, 2 * CAR_MARGIN), Math.floor(clock.ms / DAY), sinceTidy); sinceTidy = 0; }
       talking.update(dt, stick);
@@ -970,7 +979,7 @@ const play = (() => {
   function arrest() {
     const { fight, ride, posts, station } = city, far = (w) => Math.hypot(w.x - kinoState.x, w.y - kinoState.y), near = posts.reduce((a, b) => (far(b) < far(a) ? b : a));
     station.x = near.x; station.y = near.y;
-    fight.reset(); fightTalk.clear(); city.hawkers.clear(); city.company.clear(); talking.stop(); voices.hushAll(); card.hide(); knockLeft = 0; flashLeft = 0;
+    fight.reset(); fightTalk.clear(); city.hawkers.clear(); city.company.clear(); talking.stop(); voices.hushAll(); sfx.siren.stopAll(); card.hide(); knockLeft = 0; flashLeft = 0;
     ride.update(0, false); city.movies.update(0, false); city.shopping.update(0, false); city.taking.stop(); // their buttons and panels too
   }
   function answered(choice) {
@@ -1064,7 +1073,7 @@ const play = (() => {
       p.mirror ? PEOPLE_CELL - dx - wide : dx, PET_PARTS[o + 5], p.mirror);
   }
   function drawPerson(p, size) {
-    duty.onDuty = city.onDuty(p.id);
+    duty.onDuty = city.onDuty(p.id); duty.crew = city.ambulance.crewOnDuty(p.id);
     const left = size * Math.max(0, 1 - p.sink); // shrinking as they drown
     const jab = p.pose === POSE.PUNCH || p.pose === POSE.HURT ? p.jab : 0;
     const x = p.x + DX[p.dir] * jab, y = p.y + DY[p.dir] * jab, z = p.z - 8, lean = p.pose === POSE.DOWN || p.sink > 0 ? 0 : LEAN;

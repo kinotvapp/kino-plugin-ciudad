@@ -1143,10 +1143,12 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       left.delete(id);
       return enlist(id, x, y, 0, 0);
     },
-    // Takes them off the streets for ms.
+    /** Can they come into the streets: neither there, nor drowned, nor kept off them, nor lying where the streets were left behind? */
+    ready: (id) => !active[id] && !(left.get(id)?.until > now),
+    // Takes them off the streets for ms; also whoever was left behind with them, { id }.
     dismiss(p, ms) {
       const i = pool.indexOf(p);
-      if (i < 0 || i >= count) return;
+      if (i < 0 || i >= count) { if (left.has(p.id)) left.set(p.id, { until: now + ms }); return; }
       left.set(p.id, { until: now + ms });
       leave(i);
     },

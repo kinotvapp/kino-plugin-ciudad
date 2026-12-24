@@ -81,6 +81,8 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
     return before;
   }
 
+  for (const c of traffic.cars) if (c.reserved) graphs[+(c.vehicle.kind === "heavy")] ??= graphOf(c.vehicle.kind === "heavy"); // while the city is made: the first call would stop a frame for it
+
   const long = (car) => car.vehicle.length, cost = new Int32Array(nodes.length), cells = new Int32Array(nodes.length);
   // With its nose in that node's cell, all of it on plain lane, and a cell more at each end? A bend there would swing the others over it.
   function room(car, n) {
@@ -253,7 +255,7 @@ export function createEmergency({ traffic, lanes, signals, clear = () => true, i
     for (let q = -1; q < car.ahead.length && g < 0; q++) { const n = inFront(car, q); if (goal[n] >= 0) known = true; if (goal[n] === n) g = n; }
     if (!known && !run.due) run.lost = run.due = true;
     if (g < 0) return;
-    if (g !== run.at) { run.at = g; run.stop = stopAt(car, g); }
+    if (g !== run.at || !run.stop) { run.at = g; run.stop = stopAt(car, g); }
     const [hx, hy] = DIR[run.stop.dir], dx = run.stop.x - car.x, dy = run.stop.y - car.y, d = dx * hx + dy * hy;
     if (car.hx * hx + car.hy * hy < 0.999 || Math.abs(dx * hy - dy * hx) > 2 || d < -tile / 2) return;
     // there, or in a queue just short of it

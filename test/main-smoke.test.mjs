@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { HABIT, POSE } from "../game/citizens.mjs";
+import { dyeOf } from "../game/clothes.mjs";
 import { boxSolid, isSolidCell } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { KINO_SIZE } from "../game/camera.mjs";
@@ -511,6 +512,8 @@ function wideSidewalk(n) {
 
 test("two who are angry fight: it is heard, one is out for half a minute, and both remember it", () => {
   here();
+  const { ambulance } = city, rescue = ambulance.update;
+  ambulance.update = () => {}; // none comes: they get up by themselves
   const at = wideSidewalk(3), [p, ...others] = braves(), q = others.find((o) => !city.people.kin(p.id, o.id)); // two who are married never do
   citizens.hold(p); citizens.hold(q);
   const open = onlyThese(p, q);
@@ -559,6 +562,7 @@ test("two who are angry fight: it is heard, one is out for half a minute, and bo
   assert.ok(down.id === id && Math.abs(clock.ms - from - 30000) < 2600, `${clock.ms - from} ms on the floor`);
   assert.ok(until(() => !citizens.held(down), 80), "does not get up");
   open();
+  ambulance.update = rescue;
 });
 
 test("who is angry with him comes for him, with the sign over their head, and the fight is on; not who is angry with another", () => {
@@ -2153,4 +2157,46 @@ test("leaving a fight he runs at once: his foe comes after him with no guard up"
   hold(0, 0);
   assert.ok(fight.pursued && p.pose === POSE.NONE, `pose ${p.pose}`);
   assert.ok((me.x - from) * off > 75, `${me.x - from} units: walking it is 60`);
+});
+
+test("somebody lies out cold where he set out: an ambulance comes and takes them, in hospital within 90 s; the wheel is not offered, a blow on its crew is grave", async () => {
+  ({ city, clock } = await open());
+  ({ me, citizens } = city);
+  home(); hold(0, 0);
+  const { ambulance, people, traffic, taking } = city, car = traffic.cars.at(-1), told = [], sirens = [], { set } = __g.sfx.siren;
+  assert.ok(car.reserved && city.vehicles.includes(car), "it runs people over as any other");
+  city.police.report = ({ what, p }) => told.push([what, p.id]);
+  __g.sfx.siren.set = (id, v) => { sirens.push(ambulance.state); set(id, v); };
+  about(1);
+  const near = (p) => Math.hypot(p.x - centre().x, p.y - centre().y), all = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).filter((p) => p.move < 2 && !p.sink && !people.change(p.id));
+  const p = all.sort((a, b) => near(a) - near(b))[0], { id } = p, crew = new Set(), from = clock.ms;
+  citizens.knockOut(p);
+  let dyed = false;
+  const { part } = __g.gl;
+  __g.gl.part = (...a) => { for (const c of crew) { const q = people.find(c); if (q && Math.abs(q.x - a[0]) < 1 && Math.abs(q.y - a[1]) < 1 && a[13] === 0 && a[12] === dyeOf(q.look, q.variant, true)) dyed = true; } part(...a); };
+  assert.ok(until(() => {
+    for (let i = 0; i < citizens.count; i++) if (ambulance.busy(citizens.at(i).id)) crew.add(citizens.at(i).id);
+    assert.notEqual(taking.can, car);
+    return people.change(id)?.what === "ward";
+  }, 90 * 60), `still ${ambulance.state}`);
+  __g.gl.part = part;
+  assert.ok(clock.ms - from < 90000 && !people.find(id));
+  assert.equal(crew.size, 2);
+  assert.ok(dyed, "drawn in what they wear at work");
+  assert.ok(until(() => ambulance.state === "off", 60 * 60), `still ${ambulance.state}`);
+  for (const c of crew) assert.ok(!people.find(c) && !ambulance.busy(c));
+  for (let i = 0; i < citizens.count; i++) assert.notEqual(citizens.at(i).by, "ambulance");
+  assert.deepEqual([...new Set(sirens)], ["coming", "leaving"]);
+  // again, and he hits one of them
+  about(1);
+  citizens.knockOut(Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).filter((q) => q.move < 2 && !q.sink).sort((a, b) => near(a) - near(b))[0]);
+  const one = () => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).by === "ambulance" && ambulance.busy(citizens.at(i).id)) return citizens.at(i); return null; };
+  assert.ok(until(one, 90 * 60));
+  const m = one();
+  for (let i = 0; i < 120 && !told.some(([what]) => what === "medic"); i++) { put(m.x - 18, m.y); if (i % 40 === 0) city.fight.punch(); step(); }
+  assert.ok(told.some(([what, who]) => what === "medic" && ambulance.crewOnDuty(who)), JSON.stringify(told));
+  __g.sfx.siren.set = set;
+  city.fight.reset(); home();
+  assert.ok(until(() => ambulance.state === "off", 200 * 60), `still ${ambulance.state}`);
+  for (let i = 0; i < citizens.count; i++) assert.notEqual(citizens.at(i).by, "ambulance");
 });

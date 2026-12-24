@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { dyeOf } from "../game/clothes.mjs";
 import { partsOf, newParts } from "../game/parts.mjs";
 import { POSE } from "../game/citizens.mjs";
 
@@ -49,6 +50,7 @@ test("on duty: the uniform's pieces and row of colours; stop is the punch held; 
   assert.equal(of(who({ look: 2, dir: 0, pose: POSE.GUARD }), { onDuty: true, stop: true }).pose, 45, "a blow is a blow");
   assert.equal(of(who({ look: 2, dir: 0, gait: 3, run: true }), { onDuty: true, angry: true }).pose, 73);
   assert.equal(of(who({ look: 0 }), { onDuty: true }).dye, 0, "no uniform: as ever");
+  assert.equal(partsOf(who({ look: 30, variant: 2 }), { crew: true }, newParts()).dye, dyeOf(30, 2, true), "an ambulance's");
 });
 
 test("nobody without a WEAR entry, or while looks.mjs has none", () => {
