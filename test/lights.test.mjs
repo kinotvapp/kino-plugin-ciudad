@@ -5,7 +5,7 @@ import { leanZ } from "../game/houses.mjs";
 import { PROPS } from "../game/props.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
 
-const recorder = () => { const gl = { lights: [], light: (x, y, z, w, h, r, g, b, angle = 0, cone = 0, high = 0) => gl.lights.push({ x, y, z, w, h, r, g, b, angle, cone, high }) }; return gl; };
+const recorder = () => { const gl = { lights: [], light: (x, y, z, w, h, r, g, b, angle = 0, cone = 0, high = 0, flat = 0) => gl.lights.push({ x, y, z, w, h, r, g, b, angle, cone, high, flat }) }; return gl; };
 const signals = { stateOf: (n) => n % 3, leftStateOf: () => 2 };
 // One frame at (0, 0) seeing 900 x 440, Kino far off unless given.
 function frame(night, hour, { cars = [], junctions = [], x = 0, y = 0, kinoX = -9e5, clock = 0 } = {}) {
@@ -186,3 +186,14 @@ test("a traffic light glows on the asphalt around its bar, in its colour", () =>
   const [bar, glow] = frame(createLights([], PROPS), 21, { junctions }).lights;
   assert.ok(glow.w === 110 && glow.h === 110 && glow.r < bar.r && Math.abs(glow.g / bar.g - 0.35) < 1e-9);
 });
+
+test("a junction has one light of its own at its centre, after dark, on top of MAX_LIGHTS, that throws no shadow", () => {
+  const night = createLights(Array.from({ length: 100 }, (_, i) => lampAt(i, i, 0)), PROPS);
+  const own = (junctions, hour) => frame(night, hour, { junctions }).lights.filter((q) => q.flat);
+  const small = { x0: -50, y0: -40, x1: 50, y1: 40, bars: [] }, big = { x0: 0, y0: 0, x1: 256, y1: 192, bars: [] };
+  const [a, b] = own([small, big], 21);
+  assert.deepEqual([a.x, a.y, a.z, a.w, a.h, a.r, a.g, a.b], [0, 0, 0, 300, 300, 0.62, 0.58, 0.5]);
+  assert.deepEqual([b.x, b.y, b.w, b.h], [128, 96, 1.9 * 256, 1.9 * 256]);
+  assert.deepEqual([own([small, big], 12).length, own([small, big], 17.5).length], [0, 0]);
+});
+

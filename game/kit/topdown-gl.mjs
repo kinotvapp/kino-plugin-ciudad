@@ -561,11 +561,11 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     corner(o, cx, y, high, u0, v0, x0); corner(o + 6, cx, y, high, u1, v0, x1); corner(o + 12, cx, y, low, u1, v1, x1 + lean); corner(o + 18, cx, y, low, u0, v1, x0 + lean);
   }
   // Light of w x h around (x, y) at height z, added to the sun's and the sky's. angle as in quad(); cone 1: the light leaves
-  // the back edge and widens to the front. high 1: it is on a roof and lights roofs too.
-  function light(x, y, z, w, h, r, g, b, angle = 0, cone = 0, high = 0) {
+  // the back edge and widens to the front. high 1: it is on a roof and lights roofs too. flat 1: a round one that throws no shadow.
+  function light(x, y, z, w, h, r, g, b, angle = 0, cone = 0, high = 0, flat = 0) {
     if (lights.n >= MAX_LIGHTS) return;
     const m = lights.n * 5;
-    lamps[m] = x; lamps[m + 1] = y; lamps[m + 2] = w / 2; lamps[m + 3] = 0.3 * r + 0.6 * g + 0.1 * b; lamps[m + 4] = cone || high ? 1 : 0;
+    lamps[m] = x; lamps[m + 1] = y; lamps[m + 2] = w / 2; lamps[m + 3] = 0.3 * r + 0.6 * g + 0.1 * b; lamps[m + 4] = cone || high || flat ? 1 : 0;
     const c = Math.cos(angle), s = Math.sin(angle), d = lights.data;
     let o = lights.n++ * 4 * LIGHT_FLOATS;
     for (let k = 0; k < 4; k++) { // same corners as quad(): so the same winding

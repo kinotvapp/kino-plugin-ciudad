@@ -35,6 +35,7 @@ const SHOPS = {
 for (const rgb of Object.values(SHOPS)) rgb.spill = rgb.map((v, i) => 0.6 * WARM[i] + 0.4 * v); // through the door and the windows
 const HEAD = [1.7, 1.6, 1.35], TAIL = [1, 0.05, 0.03], BLUE = [0, 0.35, 1.7], RED = [1.6, 0, 0.06], SCREEN = [0.27, 0.372, 0.54], CABIN = [0.75, 0.8, 0.85];
 const SIGNAL = [[0.8, 1.6, 1], [1.6, 1.4, 0.6], [1.6, 0.7, 0.6]]; // green, yellow, red
+const JUNCTION = [0.62, 0.58, 0.5]; // what the lamps of its corners give together, in the middle of a junction
 const FLOOR_H = 32, SIGN_Z = 16, STATION_Z = 20, BEACON_MS = 260;
 const LAST_SHOWING = 23.5;
 
@@ -166,8 +167,12 @@ export function createLights(objects, PROPS, zoneAt) {
       if (k > 0) gl.light(q.x, q.y, q.z, q.w, q.h, q.r * k, q.g * k, q.b * k, q.angle, q.cone, q.high);
     }
     if (dusk > 0) for (let j = 0; j < junctions.length; j++) {
-      const { bars } = junctions[j];
+      const { bars, x0, y0, x1, y1 } = junctions[j];
       for (let i = 0; i < bars.length; i++) signal(gl, bars[i], shown(signals, bars[i], clock), dusk);
+      if (lampsOn(hour, y0 * 4096 + x0)) { // its place is its id; the last 1: it throws no shadow
+        const s = Math.max(300, 1.9 * Math.max(x1 - x0, y1 - y0));
+        gl.light((x0 + x1) / 2, (y0 + y1) / 2, 0, s, s, JUNCTION[0], JUNCTION[1], JUNCTION[2], 0, 0, 0, 1);
+      }
     }
   }
   return { list, draw };
