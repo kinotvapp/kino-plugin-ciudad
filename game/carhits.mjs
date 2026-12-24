@@ -293,6 +293,8 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
     }
     if (broken(r)) return giveUp(r);
     if (!mine(p) && !takes(r)) return;
+    if (car.loose || car.halting) { r.way = null; stand(p); return; } // they wait for it to be at rest
+    if (!r.way) wayBack(r);
     r.back += dt;
     const at = doorOf(r, true), seen = inView(p, view) || inView(car, view);
     if (at && dist(p, at) <= AT_DOOR) return getIn(r);
@@ -306,11 +308,13 @@ export function createCarhits({ traffic, citizens, driverOf = () => -1, tell = (
   function step(r, dt, kino, view, fight) {
     const { car } = r;
     const gone = bodies.get(r.uid) !== r.body;
-    if (gone || (r.state >= OUT && !car.halted)) { // or somebody else has taken it: whoever is out has no car to go back to
+    const pushed = car.loose || car.halting; // by a crash (shove.mjs): nobody gets out or in until it is at rest
+    if (gone || (r.state >= OUT && !car.halted && !pushed)) { // or somebody else has taken it: whoever is out has no car to go back to
       if (r.p && mine(r.p)) citizens.release(r.p);
       r.body.open = r.body.fallen = false;
       return forget(r);
     }
+    if (pushed && r.state === LOOKING) r.state = CALLED;
     if (r.state === OUT || r.state === BACK) return outside(r, dt, kino, view, fight);
     if (r.state === LEFT) {
       r.jam = jam(r.jam, car, traffic, dt);

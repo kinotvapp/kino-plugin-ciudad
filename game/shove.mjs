@@ -1,0 +1,158 @@
+// What Kino runs into is pushed (no DOM, no GL): a car of the traffic leaves its lane, one that stands leaves its place, and a body of driving.mjs
+// moves it until it is at rest. Then the car goes back to its lane (lane-back.mjs) and the standing one stays where it is (standing.mjs). It hurts
+// nobody: its speed is 0 to everybody, and who is under it is moved aside. Times in ms, distances in units.
+import { createDriving } from "./driving.mjs";
+import { carOverlaps } from "./hit.mjs";
+import { impulse, massOf } from "./impact.mjs";
+import { carry, createLaneBack } from "./lane-back.mjs";
+import { fades } from "./standing.mjs";
+
+const MOST = 4; // pushed at once
+const REST_MS = 700, LOST_MS = 20000; // at rest so long, a car sets out for its lane; not on it so long after it stopped, it is off the street
+const WAIT_MS = 2500, STRENGTH = 0.35; // lane-back.mjs: after so long it is eased over; how hard it steers
+const FAST = 400, SLACK = 4; // u/s and u: no more than this a frame moves it, or one deep in something would be seen to jump
+const BY = 6; // u: how far from its side somebody is moved
+
+/** traffic, standing, citizens: theirs; grids: solid for them, as for his car; others: the lists of vehicles they may run into; holds(car): has
+ *  carhits.mjs stopped it, or is its driver out? wet(x, y): water is a wall to them. */
+export function createShove({ traffic, standing, citizens, grids, others = [], holds = () => false, wet = () => false, tile = 32 }) {
+  // lane: a car of the traffic; rest: since it came to rest; fading: it dissolves
+  const held = Array.from({ length: MOST }, () => ({ car: null, uid: 0, lane: false, rest: 0, fading: false, body: createDriving({ grids, cars: others }) }));
+  const promised = []; // told a weight this frame: there is room for them
+  const push = { vx: 0, vy: 0, spin: 0 }, spot = { x: 0, y: 0, w: 2, h: 2 }, ahead = { x: 0, y: 0, w: 0, h: 0 };
+  let at = null, atDt = 0, him = null; // whoever lane-back.mjs is moving now, and Kino if he is on foot
+
+  const mine = (car) => { for (let i = 0; i < MOST; i++) if (held[i].car === car && held[i].uid === car.uid) return held[i]; return null; };
+  function count() { let n = 0; for (let i = 0; i < MOST; i++) if (held[i].car) n++; return n; }
+
+  function weigh(car) {
+    if (car.fade) return Infinity;
+    if (mine(car)) return massOf(car);
+    if (car.line || car.reserved || !car.placed || car.loose || (!traffic.cars.includes(car) && !standing.list.includes(car))) return Infinity;
+    if (!promised.includes(car)) {
+      if (count() + promised.length >= MOST) return Infinity;
+      promised.push(car);
+    }
+    return massOf(car);
+  }
+
+  function free(r) { r.car = null; r.fading = false; r.body.leave(); }
+
+  // It is where its body is. A standing one keeps only its place and heading.
+  function place(r) {
+    const { car, body } = r;
+    if (r.lane) { carry(car, body); car.speed = 0; return; }
+    car.x = body.x; car.y = body.y; car.hx = body.hx; car.hy = body.hy; car.angle = body.angle;
+  }
+  function soaked({ x, y, hx, hy, vehicle: v }) {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j += 2) {
+      const a = i * v.length / 2, b = j * v.width / 2;
+      if (wet(x + hx * a - hy * b, y + hy * a + hx * b)) return true;
+    }
+    return false;
+  }
+  function move(r, dt, dx, dy, strength) {
+    const { car, body } = r, x = body.x, y = body.y, angle = body.angle;
+    car.placed = false; // or it would run into itself
+    body.update(dt, dx, dy, strength);
+    car.placed = true;
+    const moved = Math.hypot(body.x - x, body.y - y), most = FAST * dt / 1000 + SLACK;
+    if (moved > most) { body.x = x + (body.x - x) * most / moved; body.y = y + (body.y - y) * most / moved; }
+    if (soaked(body)) body.enter(car.vehicle, x, y, angle, car.uid); // back where it was, and still
+    place(r);
+  }
+
+  // Who is under it goes out by the nearest side, else by the other one, else off an end.
+  function aside(car) {
+    const { hx, hy, x, y } = car, w = car.vehicle.width / 2 + BY, l = car.vehicle.length / 2 + BY;
+    for (let i = 0; i < citizens.count; i++) {
+      const p = citizens.at(i);
+      spot.x = p.x - 1; spot.y = p.y - 1;
+      if (!carOverlaps(car, spot)) continue;
+      const a = (p.x - x) * hx + (p.y - y) * hy, b = (p.y - y) * hx - (p.x - x) * hy, side = b < 0 ? -1 : 1, end = a < 0 ? -1 : 1;
+      const out = w - Math.abs(b), over = w + Math.abs(b), along = l - Math.abs(a);
+      if (!citizens.shove(p, -hy * side * out, hx * side * out) && !citizens.shove(p, hy * side * over, -hx * side * over)) citizens.shove(p, hx * end * along, hy * end * along);
+    }
+  }
+
+  // Is somebody or something just ahead of the one that steers?
+  function blocked(body) {
+    const { hx, hy, vehicle: v } = body;
+    ahead.w = ahead.h = v.width - 4;
+    for (let s = v.length / 2 + ahead.w / 2 + 1; s <= v.length / 2 + ahead.w / 2 + 17; s += 8) {
+      const x = body.x + hx * s, y = body.y + hy * s;
+      if (wet(x, y)) return true;
+      ahead.x = x - ahead.w / 2; ahead.y = y - ahead.h / 2;
+      if (him && Math.abs(him.x - x) < ahead.w / 2 + 4 && Math.abs(him.y - y) < ahead.h / 2 + 4) return true;
+      for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.abs(p.x - x) < ahead.w / 2 && Math.abs(p.y - y) < ahead.h / 2) return true; }
+      for (let k = 0; k < others.length; k++) for (let i = 0; i < others[k].length; i++) { const c = others[k][i]; if (c !== at.car && c.placed && carOverlaps(c, ahead)) return true; }
+    }
+    return false;
+  }
+
+  const laneBack = createLaneBack({ traffic, blocked, tile });
+  const way = {
+    wait: WAIT_MS, strength: STRENGTH,
+    attach: () => traffic.attach(at.car),
+    steer(x, y, strength) {
+      const { body } = at, dx = x - body.x, dy = y - body.y, d = Math.hypot(dx, dy) || 1;
+      body.stopping = blocked(body);
+      move(at, atDt, dx / d, dy / d, body.stopping && Math.abs(body.speed) < 5 ? 0 : strength);
+    },
+  };
+
+  const inView = (q, v) => q.x > v.x - 64 && q.x < v.x + v.w + 64 && q.y > v.y - 64 && q.y < v.y + v.h + 64;
+  function remove(r) { r.car.fade = 0; traffic.remove(r.car); free(r); }
+
+  function step(r, dt, view) {
+    const { car, body } = r;
+    // taken, removed or made another one meanwhile: it is not this one's any more
+    if (car.uid !== r.uid || !car.placed || (r.lane ? !car.loose : !standing.list.includes(car))) return free(r);
+    if (r.fading) { if (fades(car, dt)) remove(r); return; }
+    if (car.fade) { if (!r.lane) standing.drop(car); return free(r); } // somebody else is dissolving it
+    if (body.sliding) { r.rest = 0; move(r, dt, 0, 0, 0); return aside(car); }
+    if (!r.lane) { aside(car); standing.drop(car); return free(r); }
+    r.rest += dt;
+    if (r.rest < REST_MS) move(r, dt, 0, 0, 0);
+    else if (r.rest >= LOST_MS) {
+      if (!inView(car, view)) return remove(r);
+      r.fading = true;
+    } else {
+      at = r; atDt = dt;
+      if (laneBack.step(car, body, dt, r.rest - REST_MS, way)) {
+        if (holds(car)) traffic.halt(car); // its driver was called out
+        return free(r);
+      }
+    }
+    aside(car);
+  }
+
+  return {
+    weigh,
+    has: (car) => !!mine(car),
+    /** car takes the blow of c ({ x, y, nx, ny, blow }, as driving.mjs tells it) from one of the mass `by`. Does it move? */
+    hit(car, c, by) {
+      if (weigh(car) === Infinity) return false;
+      let r = mine(car);
+      if (!r) {
+        r = held.find((q) => !q.car);
+        if (!r) return false; // only for one that was never weighed
+        const k = promised.indexOf(car);
+        if (k >= 0) promised.splice(k, 1);
+        r.car = car; r.uid = car.uid; r.lane = traffic.cars.includes(car);
+        r.body.enter(car.vehicle, car.x, car.y, car.angle, car.uid);
+        if (r.lane) { traffic.detach(car); car.speed = 0; } else standing.lift(car);
+      }
+      impulse(car, c, by, push);
+      r.body.shove(push.vx, push.vy, push.spin);
+      r.rest = 0;
+      return true;
+    },
+    /** Once a frame, after traffic.update. kino: { x, y, alive (on foot) }; view: what the camera shows, { x, y, w, h }. */
+    update(dt, kino, view) {
+      promised.length = 0;
+      him = kino.alive ? kino : null;
+      for (let i = 0; i < MOST; i++) if (held[i].car) step(held[i], dt, view);
+    },
+  };
+}

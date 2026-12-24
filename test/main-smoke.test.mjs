@@ -1390,12 +1390,15 @@ test("a car whose driver is out: the wheel, in, off with its dents, out again, i
   driving.enter(vehicle, other.x - other.hx * 200, other.y - other.hy * 200, other.angle, uid);
   const { quad } = gl; let stars = 0;
   gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0) stars++; quad(...a); };
+  const was = { x: other.x, y: other.y, hx: other.hx, hy: other.hy };
   hold(other.hx, other.hy);
   assert.ok(until(() => { other.speed = 0; return driving.crashes.count; }, 200), "he drives through it");
   step(5); hold(0, 0); gl.quad = quad;
   assert.ok(driving.speed < 30 && stars > 0 && carhits.driver(other) >= 0, `${driving.speed} ${stars}`);
   const gap = (other.x - driving.x) * other.hx + (other.y - driving.y) * other.hy;
   assert.ok(gap > (other.vehicle.length + vehicle.length) / 2 - 4, `${gap} apart`);
+  const pushed = (other.x - was.x) * was.hx + (other.y - was.y) * was.hy;
+  assert.ok(city.shove.has(other) && other.loose && pushed > 3, `pushed ${pushed}`);
   tap(); assert.ok(until(() => !driving.on, 200));
 
   // A parked one.

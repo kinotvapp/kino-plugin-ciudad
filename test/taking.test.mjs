@@ -139,3 +139,15 @@ test("stopped from outside: whatever he was at by the door is over", () => {
   w.run(100, () => w.taking.busy);
   assert.ok(!w.driving.on);
 });
+
+test("one that was pushed: not to be entered while it slides; left locked, it is broken into like a parked one", () => {
+  const sliding = world({ empty: true });
+  sliding.thing.lifted = true; sliding.step();
+  assert.equal(sliding.taking.can, null);
+  const w = world({ empty: true }), free = world({ empty: true });
+  w.thing.locked = true;
+  w.taking.press(); free.taking.press();
+  const a = w.run(6000, () => w.driving.on), b = free.run(6000, () => free.driving.on);
+  assert.ok(Math.abs(a - b - 1500) < 60, `${a} ${b}`);
+  assert.deepEqual(w.said, ["locked", "in"]);
+});

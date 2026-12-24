@@ -876,7 +876,7 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
       if (car.reserved) continue;
-      if (car.placed && !car.halted && !car.halting && Math.hypot(car.x - camX, car.y - camY) > keepR) { // a halted one is the caller's (remove)
+      if (car.placed && !car.halted && !car.halting && !car.loose && Math.hypot(car.x - camX, car.y - camY) > keepR) { // a halted or loose one is the caller's (remove)
         releaseAll(car, i); car.placed = false; car.x = car.y = -1e9;
       }
       if (!car.placed) place(car, i, camX, camY, keepR, placeR);
@@ -1455,8 +1455,10 @@ export function createTraffic({ lanes, tile = 32, vehicles, count = 20, seed = 1
   /** It leaves its lane where it is: it holds nothing, and the caller moves it (x, y, hx, hy, angle, speed, and tx, ty as x, y) until attach() or remove(). */
   function detach(car) {
     if (!car.placed || car.loose) return car.loose;
+    const was = car.halted;
     stand(car); releaseAll(car, cars.indexOf(car));
     car.loose = true; loose.push(car);
+    if (was) renew(); // or the others would go on round where it stood
     return true;
   }
   // The node of the lane under a loose car, or -1. near: any lane within a cell and a half, whatever way it looks.

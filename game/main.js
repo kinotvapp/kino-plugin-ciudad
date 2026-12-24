@@ -56,6 +56,8 @@ import { createFistButton, drawEnergy, toView, fromView } from "./fight-hud.mjs"
 import { cellFor, createCarhits } from "./carhits.mjs";
 import { createDrivers } from "./drivers.mjs";
 import { createDriving, topOf } from "./driving.mjs";
+import { createShove } from "./shove.mjs";
+import { massOf } from "./impact.mjs";
 import { engineOf } from "./engine-sound.mjs";
 import { createStanding, fades } from "./standing.mjs";
 import { createTaking } from "./taking.mjs";
@@ -542,7 +544,8 @@ const play = (() => {
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
     for (const kind of ["sad", "angry", "scared", "happy", "talking"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
-    const driving = createDriving({ grids: [driveGrid], cars: [lit, standing.list] });
+    const driving = createDriving({ grids: [driveGrid], cars: [lit, standing.list], weigh: (c) => city.shove.weigh(c) });
+    const shove = createShove({ traffic, standing, citizens, grids: [driveGrid], others: [lit, standing.list], holds: carhits.holds, wet: (x, y) => dip.wet(x, y), tile: TILE });
     const wheels = VEHICLES.find((v) => v.id === PREVIEW.get("drive")); // preview only: at the wheel from the start, on the nearest lane, along it
     if (wheels) {
       const far = (n) => Math.hypot((n.c + 0.5) * TILE - me.x, (n.r + 0.5) * TILE - me.y) + (parked.at((n.c + 0.5) * TILE, (n.r + 0.5) * TILE) ? 1e9 : 0), n = lanes.nodes.reduce((a, b) => (far(b) < far(a) ? b : a));
@@ -595,7 +598,7 @@ const play = (() => {
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me, may });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor, may });
     const covered = createCovered(floorsAt, TILE);
-    city = { covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(shown, PROPS, places.zoneAt, hang.hung, TURNED), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { shove, covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(shown, PROPS, places.zoneAt, hang.hung, TURNED), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
@@ -665,7 +668,7 @@ const play = (() => {
         me.x = driving.x - KINO_BOX / 2; me.y = driving.y - KINO_BOX / 2;
         state.dir = dirIndex(driving.hx, driving.hy);
         if (driving.hit) crash(null, driving.hit, driving.x + driving.hx * driving.vehicle.length / 2, driving.y + driving.hy * driving.vehicle.length / 2);
-        for (let i = 0; i < driving.crashes.count; i++) { const c = driving.crashes[i]; crash(c.car, c.blow, c.x, c.y); }
+        for (let i = 0; i < driving.crashes.count; i++) { const c = driving.crashes[i]; crash(c.car, c.blow, c.x, c.y, c); }
       } else if (alive && knockLeft > 0) {
         const k = knockLeft / KNOCK_MS;
         state = walker.update(0, 0, 0, dt);
@@ -687,6 +690,7 @@ const play = (() => {
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
       city.emergency.update(dt, city.clock, seen);
       city.busetas.update(dt, city.presence.waiting(waiting), seen);
+      city.shove.update(dt, kinoState, seen); // what he has run into slides, and finds its lane
       for (let i = 0; i < city.vehicles.length; i++) { const c = city.vehicles[i]; if (c.placed && !c.empty && inView(c, cam, CAR_MARGIN)) dust.wheels(c, dt); }
       if (driving.on) dust.wheels(driving, dt, true);
       dust.update(dt);
@@ -1124,7 +1128,7 @@ const play = (() => {
     shake.shake(Math.min(6, blow / 30), 150);
   }
   // His car against another one, or against something solid (car: null).
-  function crash(car, blow, x, y) {
+  function crash(car, blow, x, y, c) {
     const theirs = !!car && city.patrol.after(car), ran = theirs && car.speed > 30; // it drove into him: nothing of his doing
     const { carhits, driving } = city;
     if (blow >= CRASH) city.company.event("crash", x, y);
@@ -1132,6 +1136,7 @@ const play = (() => {
       if (!car.line && !car.empty) car.speed = 0;
       const before = carhits.look(car);
       carhits.crash(car, blow, x, y);
+      city.shove.hit(car, c, massOf(driving)); // after carhits.mjs, which may have told it to stop for its driver
       if (carhits.look(car) !== before && !ran) city.offence("vehicle", { id: -1, x, y }); // he has dented it
       if (theirs && city.clock - bumpedAt < BUMP_MS) return;
       if (theirs) bumpedAt = city.clock;

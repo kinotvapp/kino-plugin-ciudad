@@ -181,7 +181,7 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
   function join(kino, heat) {
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
-      if (car.reserved || car.vehicle.id !== "police" || !car.placed || rest.some((r) => r.car === car) || !sees(car, kino)) continue;
+      if (car.reserved || car.vehicle.id !== "police" || !car.placed || car.loose || rest.some((r) => r.car === car) || !sees(car, kino)) continue;
       const u = units.find((q) => q.mode === "off" && !q.car.placed);
       if (u && adopt(u, car, heat)) met = true;
       else if (dist(car, kino) < LOOSE && standing(kino)) { traffic.halt(car); rest.push({ car, ms: 0, out: false }); }

@@ -16,7 +16,7 @@ export function createTaking({ driving, standing, traffic, carhits, me, free }) 
   // The point a ahead of the middle of a vehicle and b to its right.
   const spot = (t, a, b) => { at.x = t.x + a * t.hx - b * t.hy; at.y = t.y + a * t.hy + b * t.hx; return at; };
   const across = (t) => (my() - t.y) * t.hx - (mx() - t.x) * t.hy;
-  const open = (t) => t.placed && !t.fade && (t.empty || (t.halted && carhits.empty(t))) && !carhits.broken(t);
+  const open = (t) => t.placed && !t.fade && !t.lifted && (t.empty || (t.halted && carhits.empty(t))) && !carhits.broken(t);
 
   function nearest() {
     let best = null, gap = REACH;
@@ -108,7 +108,7 @@ export function createTaking({ driving, standing, traffic, carhits, me, free }) 
       if (phase === TO_DOOR) {
         if (!toDoor(t)) return null;
         api.dx = api.dy = ms = 0;
-        phase = t.parked ? LOCK : IN;
+        phase = t.parked || t.locked ? LOCK : IN;
         if (phase === IN) return null;
         carhits.alarm(t);
         return "locked";
