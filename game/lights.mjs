@@ -45,7 +45,8 @@ const LAST_SHOWING = 23.5;
 
 /** { list, draw }: list = the map's lights. zoneAt: places.mjs's, for the tone of the street lamps. fronted: the objects whose
  *  sign is on their south front (shops.mjs's frontSigns): no light on their roof. */
-export function createLights(objects, PROPS, zoneAt, fronted = new Set()) {
+export function createLights(objects, PROPS, zoneAt, fronted = new Set(), angle = 0) { // angle: of the camera (camera.mjs TURNED)
+  const sin = Math.sin(angle), cos = Math.cos(angle);
   const list = [], grid = new Map();
   // until: the hour it goes out if that comes before dawn (over 24: after midnight), 30 = stays on till dawn.
   // high: it is on a roof and lights roofs too. far: see BULB_FAR.
@@ -72,9 +73,11 @@ export function createLights(objects, PROPS, zoneAt, fronted = new Set()) {
     const rgb = lamp.rgb ?? (!zoneAt || SODIUM_ZONES.has(zoneAt(x, y).key) ? SODIUM : WARM), k = 0.94 + 0.06 * hash(id, 5), flicker = hash(id, 6) < 1 / 40;
     const z = (up) => (LEANING.has(type) ? leanZ(up) : 0), mid = at.reduce((sum, b) => sum + b.x, 0) / at.length, pool = lamp.size > 300 ? 0.92 * k : k;
     // A pole's lamp hangs from its arm: its light falls a little below the bulb, at the bulb's height, as it was.
-    if (lamp.hung) add(id, mid, foot - at[0].up + 8, z(at[0].up), lamp.size, lamp.size, rgb, pool, 30, 0, 0, 0, 0, flicker);
-    else add(id, mid, foot - POOL_DOWN * high, 0, lamp.size, lamp.size, rgb, pool, 30, 0, 0, 0, 0, flicker);
-    for (const b of at) add(id, b.x, foot - b.up, z(b.up), lamp.core ?? 34, lamp.core ?? 34, rgb, 1.6 * k, 30, 0, 0, 0, BULB_FAR, flicker);
+    // Turned, the post still rises up the screen from its foot (CITY_VERT): what is `up` over the foot goes west as much as north.
+    const up = (L, x, u, more = 0) => add(id, x - u * sin, foot - u * cos + more, ...L);
+    if (lamp.hung) up([z(at[0].up), lamp.size, lamp.size, rgb, pool, 30, 0, 0, 0, 0, flicker], mid, at[0].up, 8);
+    else up([0, lamp.size, lamp.size, rgb, pool, 30, 0, 0, 0, 0, flicker], mid, POOL_DOWN * high);
+    for (const b of at) up([z(b.up), lamp.core ?? 34, lamp.core ?? 34, rgb, 1.6 * k, 30, 0, 0, 0, BULB_FAR, flicker], b.x, b.up);
   };
   // Uplights at the foot of a front, evenly along it.
   const front = (id, x, y, w, h, face, rgb) => {

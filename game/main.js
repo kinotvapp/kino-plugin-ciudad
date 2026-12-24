@@ -13,9 +13,9 @@ import { createInset, roofDepth, capped } from "./kit/inset.mjs";
 import { createCovered, createWalled } from "./window.mjs";
 import { buildShadows } from "./kit/td-shadow.mjs";
 import { createTopdown } from "./kit/topdown-gl.mjs";
-import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, MOST_FLOORS, liveZ, placeRadius, keepRadius } from "./camera.mjs";
+import { FOV, LEAD_S, Z_DRIVE, Z_WALK, Z_RUN, KINO_SIZE, MOST_FLOORS, TURNED, liveZ, placeRadius, keepRadius } from "./camera.mjs";
 import { BODY } from "./stance.mjs";
-import { easeTo, clampCamera, groundRect } from "./kit/td-math.mjs";
+import { easeTo, clampCamera, groundRect, boxRound } from "./kit/td-math.mjs";
 import { paintAtlas, paintNormals } from "./city-art.mjs";
 import { groundScene, groundShade } from "./ground.mjs";
 import { cityKinds, createCitizens, POSE, DOORWAY, walkStep } from "./citizens.mjs";
@@ -52,7 +52,7 @@ import { drawHealthMeter, meterKey } from "./health-hud.mjs";
 import { createSfx } from "./sfx.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents, HORN } from "./sound-events.mjs";
-import { createFistButton, drawEnergy, toView } from "./fight-hud.mjs";
+import { createFistButton, drawEnergy, toView, fromView } from "./fight-hud.mjs";
 import { cellFor, createCarhits } from "./carhits.mjs";
 import { createDrivers } from "./drivers.mjs";
 import { createDriving, topOf } from "./driving.mjs";
@@ -314,11 +314,11 @@ const play = (() => {
   // A tap shows who somebody is. After the buttons, which claim their fingers, and before the stick, which claims the left half.
   const at2 = { x: 0, y: 0 };
   function personAt(vx, vy) {
+    const tap = fromView(vx, vy, cam, view.viewW, view.viewH, at2), tx = tap.x, ty = tap.y, k = view.viewW / (cam.vw ?? cam.w);
     let best = -1, bestD = TAP_NEAR;
     for (let i = 0; i < city.citizens.count; i++) {
       const p = city.citizens.at(i);
-      toView(p.x, p.y, cam, view.viewW, view.viewH, at2);
-      const d = Math.hypot(at2.x - vx, at2.y - vy);
+      const d = Math.hypot(p.x - tx, p.y - ty) * k;
       if (d < bestD && p.sink === 0) { bestD = d; best = p.id; }
     }
     return best;
@@ -333,7 +333,7 @@ const play = (() => {
     toView(p.x, p.y, cam, view.viewW, view.viewH, at2);
     const x = at2.x, y = at2.y;
     if (x < 0 || y < 0 || x > view.viewW || y > view.viewH) return card.hide();
-    toView(p.x, p.y - KINO_SIZE / 2, cam, view.viewW, view.viewH, at2);
+    toView(p.x, p.y, cam, view.viewW, view.viewH, at2, KINO_SIZE / 2);
     const head = at2.y;
     toView(kinoState.x, kinoState.y, cam, view.viewW, view.viewH, at2);
     card.place(x, y, head, at2.x, at2.y);
@@ -415,7 +415,7 @@ const play = (() => {
       buildingAt: (c, r) => { const b = map.tileAt("buildings", c, r); if (!b) return null; const p = b.properties; return { floors: low(p.floors), roof: atlas.roof[p.style], wall: atlas.wall[p.style], trim: atlas.trim[p.style], ...barrio.houseAt(c, r), ...cinema.cells.get(`${c},${r}`) }; },
     };
     mesh.wallAt = facadeWalls({ cols: map.cols, rows: map.rows, tile: TILE, groundId, floorsAt, buildingAt: mesh.buildingAt, objects: shown, atlas });
-    gl.upload(buildChunks({ ...mesh, inset }), buildShadows({ ...mesh, casts: barrio.casts }));
+    gl.upload(buildChunks({ ...mesh, inset, narrow: Math.sin(TURNED) || 1 }), buildShadows({ ...mesh, casts: barrio.casts }));
     resize();
     // A cell blocks Kino when its tile in any tile layer has the property solid (every building tile). Not
     // the water tile (id 4): he can walk into the lake, and falls in (water.mjs).
@@ -595,7 +595,7 @@ const play = (() => {
     const movies = createMovies({ objects: map.objects, films, wallet: people.money.wallet, clock, health, me, may });
     const shopping = createShopping({ objects: map.objects, places, citizens, transit, wallet: people.money.wallet, body, clock, health, me, wardrobe, tailor, may });
     const covered = createCovered(floorsAt, TILE);
-    city = { covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(shown, PROPS, places.zoneAt, hang.hung), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
+    city = { covered, walled: createWalled(floorsAt, TILE, KINO_SIZE * 0.44), patrol, chased, offences, emergency, ambulance, rescue, bodies: [vehicles, standing.list], hides: stations.hides, under: stations.under, behind, police, policeHud, copEnv, offence, posts, station, wards, onDuty, ride, movies, body, wardrobe, shopping, presence, busetas, stops, routines, driving, taking, standing, busway, onBusway: busway.list, crossing, inWay: createInWay(traffic), lit, pets, purse, night: createLights(shown, PROPS, places.zoneAt, hang.hung, TURNED), canopy: createCanopy(barrio.veils), people, citizens, drivers, carhits, fight, brawls, pigeons, football, dip, lights, parked, grid, footGrid, me, mapW: cols * TILE, mapH: rows * TILE, cols, rows, traffic, transit, vehicles, signals, clock: Number(PREVIEW.get("t")) || 0, clearOfCars, clearOffLane, isSidewalk, isLane, spawn };
     city.hawkers = createHawkers({ places, citizens, clock, placer, seed: Date.now(), words: Object.fromEntries(Object.entries(CRIES).map(([k, list]) => [k, list.map((p) => t(p))])),
       say: (b) => speak(b.text, b.id, AS_CALL, "happy"), hush: (id) => { if (!talking.on && !fightTalk.has(id)) voices.hush(id); } }); // not over the words of a fight or a talk
     shopping.onBuy = (place) => city.hawkers.thank(place);
@@ -679,9 +679,9 @@ const play = (() => {
       camZ = easeTo(camZ, driving.on ? Z_DRIVE : state.running || ride.aboard ? Z_RUN : Z_WALK, dt, 300);
       ahead.x = easeTo(ahead.x, driving.hx * driving.speed * LEAD_S, dt, 500); ahead.y = easeTo(ahead.y, driving.hy * driving.speed * LEAD_S, dt, 500);
       // The camera stops at the map edge (no void beyond it); Kino keeps walking up to the edge.
-      lift = easeTo(lift, talking.lift * cam.h + talking.middle, dt, 200);
-      clampCamera(cam, me.x + KINO_BOX / 2 + ride.lead.x + ahead.x, me.y + KINO_BOX / 2 + ride.lead.y + ahead.y + lift, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
-      const halfDiag = Math.hypot(cam.w, cam.h) / 2 * liveZ(camZ) / camZ;
+      lift = easeTo(lift, talking.lift * (cam.vh ?? cam.h) + talking.middle, dt, 200);
+      clampCamera(cam, me.x + KINO_BOX / 2 + ride.lead.x + ahead.x, me.y + KINO_BOX / 2 + ride.lead.y + ahead.y + lift, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH, TURNED);
+      const halfDiag = Math.hypot(cam.vw, cam.vh) / 2 * liveZ(camZ) / camZ;
       city.inWay.update(dt, driving.on ? boxOf(driving) : alive && !dip.sinking && !away ? me : null); // cars brake for Kino in their way, or for his car; switched off, under water or on a bus, he is not there
       city.crossing.watch(city.citizens, alive && !dip.sinking && !away ? kinoState : null, dt); // where there are no lights the cars give way
       traffic.update(dt, cam.x, cam.y, keepRadius(halfDiag), placeRadius(halfDiag), city.clock);
@@ -755,7 +755,7 @@ const play = (() => {
         me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
         knockLeft = 0; fadeIn = FADE_IN_MS;
         // He may be far away: move the camera now and fill the streets there, under the fade from black.
-        clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
+        clampCamera(cam, me.x + KINO_BOX / 2, me.y + KINO_BOX / 2, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH, TURNED);
         refill = true;
         city.pets.reset(); // a new place: its animals are there at once
         fight.reset();
@@ -863,7 +863,7 @@ const play = (() => {
       gl.wear(spare < 2);
       gl.windows(spare < 3 ? windowsLit(hour) : 0);
       const contact = Math.max(CONTACT, spare < 1 ? 1 - 2 * sun.strength : 1); // under their feet: faint while the sun lays a shadow of theirs
-      gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV, lift); // the eye stays over Kino, the picture moved for the two who talk
+      gl.setCamera(cam.x + shake.offsetX, cam.y + shake.offsetY, camZ, FOV, lift, TURNED); // the eye stays over Kino, the picture moved for the two who talk
       // The window through the fronts south of him, while the camera follows him.
       const seeX = city.driving.on ? city.driving.x : x, seeY = city.driving.on ? city.driving.y : y + KINO_SIZE * 0.44;
       const over = city.covered(seeX, city.driving.on ? seeY : y); // where he stands: his shoes are drawn under it, over the lot of a building he touches
@@ -912,6 +912,7 @@ const play = (() => {
       // No blinking while he goes under, nor while he fights (his guard must be seen: drawKino flickers his shade instead).
       const hidden = city.ride.aboard || city.driving.on || city.indoors || health.blink && !city.dip.sinking && !city.fight.foe;
       if (!hidden && afloat === 1 && contact > 0.02) gl.shadow(x, y + feet, shadowW, shadowH, contact);
+      // Who stands is kept upright on the turned picture, over their feet (gl.foot); who lies goes with the ground.
       const order = city.citizens.order(kinoState), { pets } = city;
       late.length = 0;
       farToNear(queue, order, pets.list, pets.count);
@@ -956,11 +957,13 @@ const play = (() => {
       for (let i = 0; i < order.length && room > 0; i++) {
         const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id) && (p.pose === POSE.NONE || p.pose === POSE.DOWN) && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
         if (!sign || city.walled(p) || !inView(p, cam, BIRD_MARGIN)) continue;
+        gl.foot?.(p.x, p.y + feet);
         gl.quad(p.x, p.y - size * 0.55 + Math.sin(city.clock / 300 + p.id), p.z + 4, SIGN_W, SIGN_W * 38 / 32, sign.u0, sign.v0, sign.u1, sign.v1);
+        gl.foot?.();
         room--;
       }
       const speaker = talking.sign, bubble = signs.talking;
-      if (speaker) gl.quad(speaker.x, speaker.y - size * 0.55, 16, SIGN_W, SIGN_W * 38 / 32, bubble.u0, bubble.v0, bubble.u1, bubble.v1);
+      if (speaker) { gl.foot?.(speaker.x, speaker.y + feet); gl.quad(speaker.x, speaker.y - size * 0.55, 16, SIGN_W, SIGN_W * 38 / 32, bubble.u0, bubble.v0, bubble.u1, bubble.v1); gl.foot?.(); }
       if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
       for (let i = 0; i < late.length; i++) drawPerson(late[i], size);
       for (let i = 0; i < sparks.length && room > 0; i++) {
@@ -992,7 +995,7 @@ const play = (() => {
         uiDirty = show; lastKey = key;
         if (foe) {
           // Over their head, or under their feet when they are below him: there it would cover his face.
-          toView(foe.x, foe.y + (foe.y > y ? size / 2 + 2 : -size / 2 - 6), cam, view.viewW, view.viewH, barAt);
+          toView(foe.x, foe.y, cam, view.viewW, view.viewH, barAt, foe.y > y ? -size / 2 - 2 : size / 2 + 6);
           drawEnergy(ctx, barAt.x, barAt.y, city.fight.energy);
         }
         placer.clear();
@@ -1035,7 +1038,7 @@ const play = (() => {
     if (!to) return told;
     const at = needed?.id === to.id ? needed : to;
     mark.id = to.id; mark.person = to.person; mark.x = at.x; mark.y = at.y;
-    if (at === needed) { toView(at.x, at.y - KINO_SIZE / 2, cam, view.viewW, view.viewH, at2); told.headY = at2.y; }
+    if (at === needed) { toView(at.x, at.y, cam, view.viewW, view.viewH, at2, KINO_SIZE / 2); told.headY = at2.y; }
     return told;
   }
   // Within a talk: nothing here may end it. The story is written before the money: cut off in between, it is not paid twice (it is if only the story could not be written).
@@ -1098,7 +1101,7 @@ const play = (() => {
     presence.clear(clock.ms, at.x, at.y, START_STATES);
     pets.reset();
     dropSparks();
-    clampCamera(cam, at.x, at.y, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH);
+    clampCamera(cam, at.x, at.y, camZ, FOV, kino.device.width / kino.device.height, city.mapW, city.mapH, TURNED);
     kinoState.x = at.x; kinoState.y = at.y;
   }
   // Is its middle over the water, but neither its nose nor its tail? Then it does not sink yet.
@@ -1177,8 +1180,10 @@ const play = (() => {
       gl.shadow(p.x, p.y + feet - long * 0.4, w * (slant ? 0.8 : 1.1), long);
     }
     const o = n * 6, wide = PET_PARTS[o + 2], dx = PET_PARTS[o + 4];
+    gl.foot?.(p.x, p.y + feet);
     gl.part(p.x, p.y + feet * (1 - small), 4, own, PET_PARTS[o], PET_PARTS[o + 1], wide, PET_PARTS[o + 3],
       p.mirror ? PEOPLE_CELL - dx - wide : dx, PET_PARTS[o + 5], p.mirror);
+    gl.foot?.();
   }
   function drawPerson(p, size) {
     duty.onDuty = city.onDuty(p.id); duty.crew = city.ambulance.crewOnDuty(p.id);
@@ -1189,10 +1194,12 @@ const play = (() => {
     const sway = p.sway && p.pose === POSE.NONE && p.sink === 0 && walkStep(p) < 0 ? 0.5 * Math.sin(2 * Math.PI * p.sway) : 0;
     const parts = partsOf(p, duty, dressed);
     if (!parts) return;
+    if (lean) gl.foot?.(x, y + size * 0.44);
     for (let i = 0; i < parts.layers.length; i++) {
       const l = parts.layers[i];
       gl.part(x, y, z, left, l.x, l.y, l.w, l.h, l.dx, l.dy, parts.mirror, lean, parts.dye, i, sway);
     }
+    gl.foot?.();
   }
   // His walking or running cell, facing whoever he fights; in a fight pose (or switched off: down) the fight cell.
   function drawKino(x, y, size) {
@@ -1207,8 +1214,10 @@ const play = (() => {
     // Breathing in he is a little taller, his feet where they are.
     const large = size * HERO_SCALE, tall = large * (1 + BREATHES * chest);
     const drop = size * HERO_GROUND - tall * (HERO_FEET / 128 - 0.5); // the picture's middle below his
+    if (!lies) gl.foot?.(x, y + size * HERO_GROUND);
     gl.hero(x + DX[dir] * jab, y + DY[dir] * jab + drop, 12, large, tall, heroCell.col, heroCell.row, shade,
       city.under(x, y, size) ? y + drop - tall / 2 : city.behind(x, y, cam.x + shake.offsetX, cam.y + shake.offsetY - lift, camZ), lies, sway, heroCell.mirror);
+    gl.foot?.();
   }
   // A car, or a parked one, as Kino has left it. An open door makes the drawing wider: its centre is dx to the right of the car's.
   // cell: its drawing, if it is to be another (Kino on the motorbike).
@@ -1249,7 +1258,9 @@ const play = (() => {
   // Birds face right in the sheet: mirrored by swapping u.
   function drawBird(b, size) {
     const u = PIGEON[b.cell];
+    gl.foot?.(b.x, b.y + size * 0.3);
     gl.quad(b.x, b.y, 2 + b.z, size, size, b.mirror ? u.u1 : u.u0, u.v0, b.mirror ? u.u0 : u.u1, u.v1);
+    gl.foot?.();
   }
   // The box along the axes around a car.
   function boxOf({ x, y, hx, hy, vehicle: v }) {
@@ -1259,7 +1270,7 @@ const play = (() => {
   }
   // Ground rect at height z around the camera centre (clamped to the map, not Kino), grown by margin; written into out.
   function around(out, z, margin) {
-    groundRect(out, cam.x, cam.y, z, FOV, kino.device.width / kino.device.height);
+    boxRound(groundRect(out, cam.x, cam.y, z, FOV, kino.device.width / kino.device.height), TURNED);
     out.x -= margin; out.y -= margin; out.w += 2 * margin; out.h += 2 * margin;
   }
   // Real frame time feeds the HUD meter and the resolution governor (res-scale.mjs).

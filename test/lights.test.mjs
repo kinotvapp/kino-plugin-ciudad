@@ -235,3 +235,12 @@ test("no light whose box touches the view is missed, wherever the camera is", ()
   }
   assert.ok(seen > 400, `${seen}`);
 });
+
+test("turned, a lamp's lights go with its post, which rises straight up the screen from its foot", () => {
+  const post = [{ ...lampAt(1, 100, 100), type: "streetlamp", properties: { variant: 0 } }], a = 0.12, foot = 100 + PROPS.streetlamp.h / 2;
+  const still = createLights(post, PROPS).list, turned = createLights(post, PROPS, undefined, undefined, a).list;
+  still.forEach((l, i) => {
+    const up = foot - l.y; // how high over the foot it is, not turned
+    assert.ok(Math.abs(turned[i].x - (l.x - up * Math.sin(a))) < 1e-9 && Math.abs(turned[i].y - (foot - up * Math.cos(a))) < 1e-9, `light ${i}`);
+  });
+});
