@@ -1,7 +1,23 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<style>html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}canvas{position:absolute;left:0;top:0;display:block}</style>
+<style>
+html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}
+canvas{position:absolute;left:0;top:0;display:block}
+/* Seen before any script: the name, a bar and a line, until the title is drawn (main.js). */
+#cover{position:fixed;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#10131c;color:#fff;font:13px sans-serif;text-align:center}
+#cover h1{margin:auto;font-size:28px}
+#cover p{margin:0 0 6px}
+#cover div{width:37.5%;height:3px;margin-bottom:5vh;background:#3a4156}
+#cover i{display:block;width:calc(var(--done,0)*100%);height:100%;background:#ffd34d}
+#cover[data-failed] p,#cover[data-failed] div{display:none}
+#cover[data-failed]::after{content:attr(data-failed);margin:0 16px 5vh}
+</style>
 <canvas id="city"></canvas>
 <canvas id="ui"></canvas>
+<div id="cover" role="status"><h1>Kino Ciudad</h1><p>Armando la ciudad…</p><div><i></i></div></div>
+<script>
+const cover = document.getElementById("cover");
+if (/^en/i.test(navigator.language)) cover.querySelector("p").textContent = "Building the city…";
+</script>
 <script type="module" src="main.js"></script>
