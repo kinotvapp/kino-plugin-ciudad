@@ -14,7 +14,6 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from cut_kino import RUN  # the run sheets share Kino's poses: his order of steps, a view each, -n drawing n mirrored
 
 SRC = Path(__file__).resolve().parent / "citizens" / "alto"
 VIEWS = ("s", "se", "e", "ne", "n")
@@ -31,6 +30,7 @@ NECK = 0.13  # of a figure's height: under the head's top by this the torso keep
 # Poses of a set: d * 8 + step walking; 40 + d standing; 45 + d * 4 + k guard, punch, kick, hurt; 65 + d down;
 # 70 + d * 8 + step running.
 POSES = 110
+RUN = [tuple(range(1, 9))] * 5  # the run sheets were drawn over Kino's cells as they are played (cut_kino.RUN is already in them)
 # The px of the cell a px of a sheet takes, times "across": the poses' cells are larger and their bodies squatter, so theirs
 # take fewer across (their heads as wide as walking) and, down, what makes each view stand "height" tall. The walking and
 # running drawings keep their shape ("fit", a body each).
