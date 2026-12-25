@@ -266,7 +266,7 @@ export function createTalking({ pointers, city, kino, health, memory, clock, fil
       p.dir = dirIndex(kino.x - p.x, kino.y - p.y);
       if (talk.turn !== turn) take();
       if (!talk) return;
-      const now = heartsNow(them);
+      const now = talk.trust ?? level; // a script has no count of its own, and nothing is read each frame for it
       if (now !== level) { if (now > level && !still()) beat = 0; level = now; dirty = true; }
       if (beat >= 0) { if ((beat += dt) >= BEAT_MS) beat = -1; dirty = true; }
       if (turn.state === "thinking") waited += dt;
