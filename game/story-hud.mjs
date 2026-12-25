@@ -1,7 +1,7 @@
 // The mission on the #ui canvas: the goal at the top right, the arrow or mark of its target, and a passing banner.
 // createStoryHud({ lang }) -> { show(text, note), update(dt), key(state), draw(ctx, state, viewW, viewH) }.
 //   state: { goal: {es,en}|null, carrying: {es,en}|null, target: {id,x,y,person}|null (world), cam: as toView takes it,
-//            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer, the arrow or a "!" over whom makes it.
+//            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer, a "!" over whom makes it while they are in view.
 //            platform: he stands on one, with ride.mjs's buttons up the right side. noArrow: another arrow is on the screen (a taxi's).
 //   show: text and note are {es,en} or strings; note optional. key: changes when draw() would paint something else.
 import { measure, t } from "./kit/text.mjs";
@@ -68,10 +68,11 @@ export function createStoryHud({ lang } = {}) {
     if (target) arrowTo(target, cam, w, h, mark);
     if (!target) { mark.x = mark.y = 0; return; } // nothing painted: nothing for key() to follow
     if (!mark.on) {
-      if (noArrow) return; // somebody else's arrow is up: two alike would not be told apart
+      // Only a mission he has taken on points the way (owner); and not while somebody else's arrow is up: two alike would not be told apart.
+      if (!goal || noArrow) { mark.x = mark.y = 0; return; }
       mark.kind = ARROW;
       const boxLeft = w - MARGIN - boxWidth();
-      if (goal && mark.x + ARROW_R > boxLeft && mark.y < bottom + ARROW_R) mark.y = bottom + ARROW_R;
+      if (mark.x + ARROW_R > boxLeft && mark.y < bottom + ARROW_R) mark.y = bottom + ARROW_R;
       if (platform && mark.x > w - LABELS) { // between two labels, left of the buttons
         mark.x = Math.min(mark.x, w - FIST);
         for (let k = 1; k <= 3; k++) { const row = h - CORNER - k * ROW; if (Math.abs(mark.y - row) < LABEL) { mark.y = row + ROW / 2; break; } }

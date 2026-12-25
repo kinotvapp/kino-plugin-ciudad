@@ -2752,7 +2752,8 @@ test("chased on foot: they hit him, he falls, the box opens with him lying there
   assert.deepEqual([health.value, health.phase], [0, "off"], "caught on his feet");
   assert.ok(heard.filter((n) => n === "hit").length >= 8, "they never hit him"); // their blows, as fight.mjs's are heard
   gl.hero = (...a) => { lies = a[9]; hero(...a); };
-  ui.createRadialGradient = (...a) => { darkened++; return shade(...a); };
+  const { viewW, viewH } = __g.view;
+  ui.createRadialGradient = (...a) => { if (a[0] === viewW / 2 && a[1] === viewH / 2) darkened++; return shade(...a); }; // the dark about the whole screen, not the glow of a panel's picture
   const at = clock.ms;
   step(120);
   assert.deepEqual([lies, darkened, health.phase, clock.ms - at], [true, 0, "off", 0], "not lying there, in the light, with the clock standing");
@@ -3044,17 +3045,20 @@ async function fare() {
   location.search = "?autostart";
   ({ me, citizens, grid, dip } = city);
   const { driving, taxi } = city;
-  step(2);
+  written.length = 0; step(2);
   assert.ok(workAt && !driving.working, "off when he gets in");
-  tapAt(workAt.x, workAt.y); step(2);
+  assert.ok(written.some((w) => /^(Con este taxi podría trabajar un rato\.|I could work a while with this taxi\.)$/.test(w)), "Kino says nothing of the taxi");
+  written.length = 0; tapAt(workAt.x, workAt.y); step(2);
+  assert.ok(written.some((w) => /^(A ver quién necesita taxi\.|Let's see who needs a taxi\.)$/.test(w)), "nothing said as he puts it on");
   assert.ok(driving.working, "the button does not put it on");
+  assert.ok(written.some((w) => /^(Trabajando|Working)$/.test(w)), "the button does not say he is at it");
   assert.ok(until(() => taxi.state === "hailing", 3600), `nobody calls: ${taxi.state}`);
   const p = taxi.client.p, id = taxi.client.id, seen = toView(p.x, p.y, __g.cam, __g.view.viewW, __g.view.viewH, { x: 0, y: 0 });
   assert.ok(seen.x >= 40 && seen.x <= __g.view.viewW - 40 && seen.y >= 40 && seen.y <= __g.view.viewH - 40, `who calls is not in sight: ${seen.x},${seen.y} of ${__g.view.viewW}x${__g.view.viewH}`);
   written.length = 0; step(2);
   assert.ok(written.some((w) => /Taxi!/.test(w)), "no mark over who calls");
   // Stopped on the road beside them.
-  const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32), [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0]].find(([x, y]) => citizens.kindAt((c + x + 0.5) * 32, (r + y + 0.5) * 32) === 1);
+  const c = Math.floor(p.x / 32), r = Math.floor(p.y / 32), [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0], [0, 2], [0, -2], [2, 0], [-2, 0]].find(([x, y]) => citizens.kindAt((c + x + 0.5) * 32, (r + y + 0.5) * 32) === 1);
   driving.x = (c + dx + 0.5) * 32; driving.y = (r + dy + 0.5) * 32; driving.speed = 0;
   assert.ok(until(() => taxi.state === "riding", 600), `not in: ${taxi.state}`);
   return { driving, taxi, id };
@@ -3079,6 +3083,12 @@ test("at the wheel of a taxi: somebody calls, gets in, is taken there on time an
   assert.ok(until(() => !taxi.client, 60), "not there");
   assert.equal(wallet.balance - had, meter + Math.round(meter / 4 / 500) * 500 - meter / 10);
   assert.ok(inStreet(id), "not out into the street");
+  // One after another, without touching the button; with two stars and the police only on their way too.
+  assert.ok(driving.working);
+  const law = Object.getOwnPropertyDescriptor(city.police, "state");
+  Object.defineProperty(city.police, "state", { configurable: true, enumerable: true, get: () => "coming" });
+  assert.ok(until(() => taxi.state === "hailing", 3600), `nobody after the first: ${taxi.state}`);
+  Object.defineProperty(city.police, "state", law);
   driving.leave(); step(2);
   driving.enter(VEHICLES.find((v) => v.id === "taxi"), driving.x, driving.y, 0, "again"); step(2);
   assert.ok(!driving.working, "still on after getting in again");

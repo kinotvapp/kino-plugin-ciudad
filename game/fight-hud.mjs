@@ -61,7 +61,7 @@ export function createFistButton({ pointers, onPunch, visible = () => true, imag
   };
 }
 
-const W = 64, H = 30, HIT = 44, TOP = CORNER.h; // of the button over a vehicle. W: room for the longest of its words; HIT: how high a finger hits it; TOP: under health, money and the stars
+const W = 64, PAD = 16, H = 30, HIT = 44, TOP = CORNER.h; // of the button over a vehicle. W: its width, unless its word asks for more (PAD around it); HIT: how high a finger hits it; TOP: under health, money and the stars
 
 /**
  * The button over the car or motorbike Kino can take: what it is for, said where the vehicle is.
@@ -70,10 +70,10 @@ const W = 64, H = 30, HIT = 44, TOP = CORNER.h; // of the button over a vehicle.
  */
 export function createCarButton({ pointers, onPress, visible, label, lit = () => true }) {
   const at = { x: -1e4, y: -1e4 }; // its middle; nowhere until it is put
-  let finger = null;
+  let finger = null, w = W, said = null, wide = Infinity; // w: for the word it last drew; wide: the screen it was last put on
   const offs = [
     pointers.onDown((q) => {
-      if (q.claimed || !visible() || Math.abs(q.x - at.x) > W / 2 || Math.abs(q.y - at.y) > HIT / 2) return;
+      if (q.claimed || !visible() || Math.abs(q.x - at.x) > w / 2 || Math.abs(q.y - at.y) > HIT / 2) return;
       q.claimed = true; // a second finger on a held button is the button's too
       if (finger !== null) return;
       finger = q.id;
@@ -86,9 +86,10 @@ export function createCarButton({ pointers, onPress, visible, label, lit = () =>
     get held() { return finger !== null; },
     /** Its middle at (x, y), or as near as it is whole on the screen and off the fist button's circle. */
     place(x, y, viewW, viewH) {
-      at.x = Math.min(viewW - W / 2, Math.max(W / 2, x));
+      wide = viewW;
+      at.x = Math.min(viewW - w / 2, Math.max(w / 2, x));
       at.y = Math.min(viewH - HIT / 2, Math.max(TOP + HIT / 2, y));
-      const left = viewW - MARGIN - R - W / 2;
+      const left = viewW - MARGIN - R - w / 2;
       if (at.x > left && at.y + HIT / 2 > viewH - MARGIN - R) at.x = left;
     },
     /** Over the fist button, with room for its key between the two: where the buttons at the wheel go. */
@@ -96,15 +97,18 @@ export function createCarButton({ pointers, onPress, visible, label, lit = () =>
     draw(ctx) {
       if (!visible()) return;
       ctx.save();
-      const gold = lit();
-      if (gold) goldButton(ctx, at.x - W / 2, at.y - H / 2, W, H, H / 2, finger !== null);
+      const gold = lit(), text = label();
+      ctx.font = font(13, true);
+      if (text !== said) { said = text; w = Math.max(W, Math.ceil(ctx.measureText(text).width) + PAD); }
+      at.x = Math.min(at.x, wide - w / 2); // it may have grown since it was put
+      if (gold) goldButton(ctx, at.x - w / 2, at.y - H / 2, w, H, H / 2, finger !== null);
       else { // off: dark, so that it is read over a light pavement too, with a thin gold edge
-        capsule(ctx, at.x - W / 2, at.y - H / 2, W, H);
+        capsule(ctx, at.x - w / 2, at.y - H / 2, w, H);
         if (finger !== null) { ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.fill(); }
         ctx.strokeStyle = GOLD; ctx.stroke();
       }
-      ctx.font = font(13, true); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = gold ? INK : TEXT;
-      ctx.fillText(label(), at.x, at.y);
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = gold ? INK : TEXT;
+      ctx.fillText(text, at.x, at.y);
       ctx.restore();
     },
     dispose() { offs.forEach((f) => f()); },

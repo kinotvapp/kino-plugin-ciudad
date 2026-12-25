@@ -249,6 +249,20 @@ test("a second button of the car's says its own word: dark with light letters an
   assert.equal(painted().style, INK);
 });
 
+test("a long word widens the button, drawn and touched, and it stays whole on the screen", () => {
+  let press = null, presses = 0, word = "Trabajar";
+  const P = { onDown: (f) => { press = f; return () => {}; }, onUp: () => () => {} }, ctx = drawing(), W = 915, H = 412;
+  const b = createCarButton({ pointers: P, onPress: () => presses++, visible: () => true, label: () => word });
+  const widest = () => { ctx.points.length = 0; b.above(W, H); b.draw(ctx); const xs = ctx.points.map((p) => p[0]); return [Math.min(...xs), Math.max(...xs)]; };
+  const tap = (x) => { const q = { x, y: b.at.y, id: 1, claimed: false }; press(q); return q.claimed; };
+  widest();
+  assert.ok(!tap(b.at.x + 36), "wider than its word asks");
+  word = "Trabajando"; // 60 units here
+  const [left, right] = widest();
+  assert.ok(right - left >= 70 && right <= W, `${left}..${right}`);
+  assert.ok(tap(b.at.x + 36), "what is drawn is not touched");
+});
+
 test("over a vehicle: it is where it is put, whole, and off the corners", () => {
   const s = carSetup(), { at } = s.button, W = 915, H = 412;
   s.button.place(300, 200, W, H);

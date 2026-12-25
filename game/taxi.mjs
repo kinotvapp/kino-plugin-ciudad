@@ -12,12 +12,14 @@ import { GOLD, HEART, INK, PANEL_END, SOFT, TEXT, font, glassButton, goldButton,
 import { dirIndex } from "./walker.mjs";
 
 const OURS = "taxi";
-const CALL = 8000, CALL_MORE = 6001, AGAIN_MS = 500, PATIENCE_MS = 20000; // AGAIN_MS: nobody to call, look again
-const NEAREST = 3, FARTHEST = 9, GIVEN_UP = 12, LEFT_BEHIND = 3; // cells
-const STILL = 8, BESIDE = 56, PACE = 70, DOOR = 9, AT_DOOR = 6, ARRIVED = 96;
+const FIRST_CALL = 1500, FIRST_MORE = 2501, NEXT_CALL = 3000, NEXT_MORE = 3001; // the first comes soon, or he thinks nobody wants one
+const AGAIN_MS = 500, PATIENCE_MS = 20000, PASSED_MS = 1500; // AGAIN_MS: nobody to call, look again
+const NEAREST = 3, FARTHEST = 9, GIVEN_UP = 12, LEFT_BEHIND = 3, PASSED = 6, AIM_NEAR = 4, AIM_FAR = 8, REACH = 2; // cells; AIM: room to brake; REACH: from the road
+const STILL = 8, BESIDE = 96, PACE = 70, DOOR = 9, AT_DOOR = 6, ARRIVED = 96;
 const SHORT = 40, LONG = 110, HARD = 70, APART_MS = 1000, MOST_KNOCKS = 5;
 const HURRY_MS = 10000, PANEL_W = 228, PANEL_H = 50, TOP = 6, MISSION = 206, PAST_IT = 13, ARROW_R = 14; // MISSION: the width story-hud.mjs takes, top right; PAST_IT: it hangs so much lower than the corner
 
+export const WORK = [{ es: "Trabajar", en: "Work" }, { es: "Trabajando", en: "Working" }]; // the button's word, off and on
 const CALLING = { es: "¡Taxi!", en: "Taxi!" }, KNOCKS = { es: "Golpes", en: "Knocks" };
 
 const round500 = (n) => Math.round(n / 500) * 500;
@@ -67,7 +69,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
   const events = [], later = []; // later: told between two updates, by knock() and end()
   const seat = { x: 0, y: 0, hx: 0, hy: -1, width: 31, length: 57.5 }; // the car as it was last, for who gets out when he has left it
   const door = { x: 0, y: 0 }, at = { x: 0, y: 0, angle: 0, on: false };
-  let state = "off", count = 0, queued = 0, updating = false, wait = 0, ms = 0, apart = 0;
+  let state = "off", count = 0, queued = 0, updating = false, wait = 0, ms = 0, apart = 0, past = 0, was = 0; // past: how long he has been driving away from who calls, was: how far they were
 
   const below = (n) => random(rng) % n;
   function line(kind, list) { // never the one before
@@ -81,7 +83,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
     const e = updating ? (events[count++] ??= {}) : (later[queued++] ??= {});
     e.type = type; e.x = x; e.y = y; e.id = client.id; e.n = n; e.say = say;
   }
-  const nextCall = () => { wait = CALL + below(CALL_MORE); };
+  const nextCall = () => { wait = NEXT_CALL + below(NEXT_MORE); };
   function done() { client.id = -1; client.p = null; state = "free"; nextCall(); } // update() makes it "off" if he is not working
   const mine = () => client.p.id === client.id && citizens.held(client.p) && client.p.by === OURS;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -96,24 +98,32 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
     p.pose = POSE.PUNCH; p.blowMs = -1; p.jab = 0; p.dir = dirIndex(cab.x - p.x, cab.y - p.y);
   }
   function call(cab, view) {
-    let best = null, n = 0;
+    let best = null, top = -Infinity, n = 0;
     const still = Math.abs(cab.speed) < STILL; // standing, he sees all around; driving, what is ahead
     for (let i = 0; i < citizens.count; i++) {
       const p = citizens.at(i), dx = p.x - cab.x, dy = p.y - cab.y, d = Math.hypot(dx, dy);
       if (d < NEAREST * tile || d > FARTHEST * tile || (!still && dx * cab.hx + dy * cab.hy < 0)) continue;
       if (p.x < view.x || p.x > view.x + view.w || p.y < view.y || p.y > view.y + view.h) continue;
       if (p.yard || p.out > 0 || !citizens.atEase(p) || !kerb(p) || !fits(p) || !see(cab, p)) continue;
+      const ahead = dx * cab.hx + dy * cab.hy, score = still ? -d : ahead >= AIM_NEAR * tile && ahead <= AIM_FAR * tile ? 1 : 0;
+      if (score < top) continue;
+      if (score > top) { top = score; n = 0; }
       if (below(++n) === 0) best = p;
     }
     if (!best) return false;
     citizens.hold(best, OURS);
-    client.id = best.id; client.p = best; state = "hailing"; ms = 0;
+    client.id = best.id; client.p = best; state = "hailing"; ms = past = 0; was = dist(cab, best);
     if (!mine()) { done(); return false; }
     hails(cab);
     emit("hail", best.x, best.y, line("hail", LINES.hail));
     return true;
   }
-  const kerb = (p) => citizens.kindAt(p.x + tile, p.y) === KIND.ROAD || citizens.kindAt(p.x - tile, p.y) === KIND.ROAD || citizens.kindAt(p.x, p.y + tile) === KIND.ROAD || citizens.kindAt(p.x, p.y - tile) === KIND.ROAD;
+  const road = (x, y) => citizens.kindAt(x, y) === KIND.ROAD;
+  function kerb(p) { // on the pavement, the road a step or two away in a straight line
+    if (citizens.kindAt(p.x, p.y) !== KIND.WALK) return false;
+    for (let d = tile; d <= REACH * tile; d += tile) if (road(p.x + d, p.y) || road(p.x - d, p.y) || road(p.x, p.y + d) || road(p.x, p.y - d)) return true;
+    return false;
+  }
 
   // The point by the door of that side into `door`; false where it cannot be stood on.
   function beside(side) {
@@ -204,17 +214,19 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
       } else if (client.p) {
         const p = client.p;
         ms += dt;
-        if (!mine() || !cab || !working || chased || ms >= PATIENCE_MS || dist(cab, p) >= GIVEN_UP * tile) letGo();
+        const d = cab ? dist(cab, p) : 0;
+        past = cab && Math.abs(cab.speed) >= STILL && d > was && d > PASSED * tile ? past + dt : 0; was = d;
+        if (!mine() || !cab || !working || chased || ms >= PATIENCE_MS || past >= PASSED_MS || d >= GIVEN_UP * tile) letGo();
         else if (state === "hailing") {
-          if (Math.abs(cab.speed) < STILL && dist(cab, p) <= BESIDE) { state = "boarding"; ms = 0; }
+          if (Math.abs(cab.speed) < STILL && d <= BESIDE) { state = "boarding"; ms = 0; }
           else hails(cab);
-        } else if (dist(cab, p) >= LEFT_BEHIND * tile) { state = "hailing"; ms = 0; hails(cab); }
+        } else if (d > LEFT_BEHIND * tile) { state = "hailing"; ms = 0; hails(cab); }
         if (state === "boarding") board(cab, dt);
       }
       if (!client.p && !inside()) {
         if (!cab || !working) state = "off";
         else {
-          if (state === "off") { state = "free"; nextCall(); }
+          if (state === "off") { state = "free"; wait = FIRST_CALL + below(FIRST_MORE); }
           if (calm && !cab.dead && stops.length && (wait -= dt) <= 0 && !call(cab, view)) wait = AGAIN_MS;
         }
       }
