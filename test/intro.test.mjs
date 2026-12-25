@@ -13,8 +13,8 @@ const ONE = ["codigo", "maquina", "arriendo", "calle"].reduce((s, name) => {
   return s.replace(`, "${name}"],`, "],");
 }, SOURCE);
 
-const ES = ["Hola, soy Kino.", "Ocho años escribiendo código.", "La IA me quitó el trabajo en once segundos.", "Debo tres meses de arriendo y tengo veinte mil pesos en el bolsillo.", "Pero esta ciudad es grande. Algo sale."];
-const EN = ["Hi, I'm Kino.", "Eight years writing code.", "The AI took my job in eleven seconds.", "I owe three months' rent and have twenty thousand pesos in my pocket.", "But this is a big city. Something will turn up."];
+const ES = ["Hola, soy Kino.", "Ocho años escribiendo código.", "La IA me quitó el trabajo en once segundos.", "Debo tres meses de arriendo y tengo veinte mil pesos en el bolsillo.", "Pero esta ciudad es grande.\nAlgo sale."];
+const EN = ["Hi, I'm Kino.", "Eight years writing code.", "The AI took my job in eleven seconds.", "I owe three months' rent and have twenty thousand pesos in my pocket.", "But this is a big city.\nSomething will turn up."];
 const stays = (s) => 2200 + 45 * s.length;
 
 test("the five sentences, each alone and for its length, in both languages; then black, then the title", async () => {

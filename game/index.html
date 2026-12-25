@@ -34,7 +34,7 @@ canvas{position:absolute;left:0;top:0;display:block}
 #slides img.on{opacity:1;transition:opacity .5s}
 #cover[data-state=kino]::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,transparent 36%,rgba(16,26,43,.82) 54%)}
 #cover[data-state=kino] #lines{display:flex;flex-direction:column;justify-content:center;position:absolute;z-index:2;left:50%;right:4%;top:14%;bottom:22%;text-align:left}
-#lines p{font-size:5.8vh;font-size:5.8cqh;font-weight:bold;line-height:1.35;margin:0;text-shadow:0 1px 4px #000;animation:come .6s both}
+#lines p{font-size:5.8vh;font-size:5.8cqh;font-weight:bold;line-height:1.35;margin:0;white-space:pre-line;text-wrap:balance;text-shadow:0 1px 4px #000;animation:come .6s both}
 #cover[data-state=kino] .bar{position:absolute;z-index:2;left:50%;right:4%;bottom:14%;width:auto;margin:0}
 #cover[data-state=kino] #wait{position:absolute;z-index:2;left:50%;bottom:6%;margin:0;font-size:max(11px,3.2cqh);opacity:.8}
 #cover[data-state=kino] #skip{display:block;position:absolute;z-index:2;top:max(3%,env(safe-area-inset-top));right:max(3%,env(safe-area-inset-right));min-width:44px;min-height:44px;padding:0 12px;border:0;background:none;color:#c9d0de;font:max(14px,3.6cqh) sans-serif;cursor:pointer}
@@ -120,9 +120,9 @@ canvas{position:absolute;left:0;top:0;display:block}
     ["Ocho años escribiendo código.", "Eight years writing code.", "codigo"],
     ["La IA me quitó el trabajo en once segundos.", "The AI took my job in eleven seconds.", "maquina"],
     ["Debo tres meses de arriendo y tengo veinte mil pesos en el bolsillo.", "I owe three months' rent and have twenty thousand pesos in my pocket.", "arriendo"],
-    ["Pero esta ciudad es grande. Algo sale.", "But this is a big city. Something will turn up.", "calle"],
+    ["Pero esta ciudad es grande.\nAlgo sale.", "But this is a big city.\nSomething will turn up.", "calle"],
   ];
-  const KEY = "ciudad.intro", STAYS = 2200, A_LETTER = 45, CROSS = 500, FADE = 600, LATE_SKIP = 150, MENU_AFTER = 2000, MENU_IN = 300, BACK = 250, READ = 150, DEAF = 400;
+  const KEY = "ciudad.intro", STAYS = 2200, A_LETTER = 45, CROSS = 500, FADE = 600, LATE_SKIP = 150, MENU_AFTER = 2000, SEEN_AFTER = 700, MENU_IN = 300, BACK = 250, READ = 150, DEAF = 400;
   const still = inKino ? !!window.kino.device?.reducedMotion : !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   // wait (for what was kept) -> kino -> ending (main.js not there yet) -> fading -> title; a preview: off, till a title is asked for
   let state = preview ? "off" : "wait", at = -1, timer, ready = false, skipped = false, gone = false, touched = false;
@@ -225,7 +225,7 @@ canvas{position:absolute;left:0;top:0;display:block}
   /** straight: to the title; else he speaks. */
   function decide(straight) {
     if (state !== "wait") return;
-    if (straight) return title();
+    if (straight) return title(SEEN_AFTER);
     state = "kino";
     cover.setAttribute("data-state", "kino");
     fetchPicture(SAY[0][2], "high", () => { if (ready) fetchRest(); else wantsRest = true; });
