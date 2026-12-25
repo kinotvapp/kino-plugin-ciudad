@@ -14,21 +14,27 @@
 //   gift     what he has in hand to give away: "flowers", "sweets" or null. Whoever takes it sets it to null
 //   at       the place of places.workplaces() where he stands to buy, or null
 //   onBuy    null, or a function (place of places.workplaces(), thing of PRICES), called after each purchase
+import { cut } from "./card.mjs";
 import { MARGIN, R, digit, shrunk } from "./fight-hud.mjs";
+import { goods, pictureOf } from "./goods.mjs";
 import { SEEN } from "./hiding.mjs";
 import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
 import { hourOf } from "./movies.mjs";
 import { PRICES, isOpen, pesos, priceOf, spansOf } from "./prices.mjs";
+import { BAD, GOLD, GREY_RING, SOFT, TEXT, UP, dimmed, font, glass, itemCard, pill, portrait, priceButton, roundButton, round, shownPicture } from "./ui-look.mjs";
 import { CATALOG } from "./wardrobe.mjs";
 import { BORDER, DARK, FONT, GREY, PANEL, RED, ROW_FONT, STEP, TOUCH, YELLOW, plate, text } from "./ride.mjs";
 
 const REACH = 48, BUYER = 24, HALF = 16; // from a door step or a pump; from the middle of a buyers' cell; half a cell
 const FADE_MS = 250, SAY_MS = 2000, AGAIN_MS = 500, SPENT = 30 * 1000, RESTS = 40; // AGAIN_MS: a double tap buys once; SPENT: 30 game minutes of gym, reading or rest; RESTS: of battery
 const HUNGRY = 0.7, FULL = 1 / 3; // over HUNGRY he hits less hard (needs.mjs)
-const WIDTH = 580, ROW = 36, BUY_W = 92, PINK = "#ff8a8a";
+const WIDTH = 580, PINK = "#ff8a8a"; // WIDTH: of the colours' screen
+const ROW = 36; // of the colours' screen
+const SHOP_W = 620, LEAST_W = 400, CARD_W = 134, SOLE_W = 150, NARROWEST = 100, GAP = 8, PAD = 16, SOON = 60; // of the panel and its cards; SOON: game minutes before closing when the hours are told
+const OFF_NAME = "rgba(255,255,255,0.45)", BARS = [["#ff5a5a", "#ff8a4d"], ["#ffb02e", "#ffd34d"], ["#5fe07f", "#b6f06a"]];
 const OPEN = 0, CLOSED = 1, NOBODY = 2;
-const CELL = 50, VIEW_W = 176, ACT_W = 140, OFF = "#4a4f5c"; // of the colours' screen: a swatch, Kino's column, its button
+const CELL = 50, VIEW_W = 176, ACT_W = 140; // of the colours' screen: a swatch, Kino's column, its button
 const css3 = (c) => `rgb(${(c.rgb ?? c.swatch).join(",")})`;
 
 const both = (es, en) => ({ es, en });
@@ -74,11 +80,12 @@ export function bankRows(balance, savings, open = true) {
   });
 }
 
-export function createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me, wardrobe, tailor, may = () => true, there = () => true }) {
+export function createShopping({ objects, places, citizens, transit, wallet, body, clock, health, me, wardrobe, tailor, may = () => true, there = () => true, face = () => null, says = () => "" }) {
   const SAY = { trained: t(both("Ya entrenaste hoy", "Already worked out today")), hungry: t(both("Kino tiene hambre", "Kino is hungry")), some: t(both("Kino tiene algo de hambre", "Kino is a bit hungry")), full: t(both("Kino está lleno", "Kino is full")),
     rested: t(both("Ya descansaste hoy", "Already rested today")), saved: t(both("Guardado", "Saved")), taken: t(both("Aquí tienes", "Here you are")),
     fine: t(both("Kino no lo necesita: batería llena", "Kino does not need it: battery full")), held: t(both("Ya lo llevas en la mano", "You already have it in hand")), nobody: t(both("No hay nadie atendiendo", "Nobody is serving")), always: t(both("Abierto las 24 horas", "Open 24 hours")),
     food: t(both("¡Que aproveche!", "Enjoy!")), wear: t(both("¡Te queda muy bien!", "Looks great on you!")), care: t(both("¡Que te mejores!", "Get well soon!")), recarga: t(both("¡Batería llena!", "Fully charged!")), gift: t(both("¡Gracias por tu compra!", "Thank you!")), give: t(both("para regalar", "to give away")) };
+  const BAR = { hunger: t(both("Comida", "Food")), battery: t(both("Batería", "Battery")) };
   const money = (n) => pesos(n).replace(" ", "");
   const spots = [];
   for (const place of places.workplaces()) {
@@ -94,10 +101,11 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
   }
   // the craft stalls are only drawings on the map: nobody works there
   for (const { type, x, y } of objects) if (type === "crafts") spots.push({ place: { kind: "crafts", key: `crafts ${Math.round(x)},${Math.round(y)}`, x, y }, label: t(KINDS.crafts), x, y, r: REACH });
-  const box = { x: 0, y: 0, w: 0, h: 0, row: 0, buy: 0 }, shown = [];
-  let can = false, spot = null, list = null, opens = "", hours = ""; // list: the rows while the panel is open
+  const box = { x: 0, y: 0, w: 0, h: 0, row: 0 }, shown = [];
+  const hits = [], cross = { x: 0, y: 0, s: 0 }; // of the panel, as last painted: its cards and its cross
+  let can = false, spot = null, list = null, opens = "", hours = ""; // list: the cards while the panel is open
   let picking = null, seen = ""; // the row whose colours are on screen, and the key of the one he looks at
-  const WORDS = { wear: t(both("Usar", "Wear")), worn: t(both("En uso", "Wearing")), colours: t(both("Colores ›", "Colours ›")) };
+  const WORDS = { wear: t(both("Usar", "Wear")), worn: t(both("En uso", "Wearing")) };
   const shut = () => { list = picking = null; };
   let say = null, bad = false, saying = 0, calm = 0; // a line for two seconds; bad: it is a no
   let going = null, dark = 0, trained = -1, gift = null, dirty = true; // going: the place he trains or reads at; trained: the last day he did
@@ -125,7 +133,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     hours = spans.length ? t(both(`Horario: ${said("y", "a")}`, `Hours: ${said("and", "to")}`)) : SAY.always;
   }
   function bankRead() {
-    list = bankRows(wallet.balance, wallet.savings, wallet.open).map(({ way, name, amount, why }) => ({ way, amount, name: t(name), cost: amount ? money(amount) : "—", does: why ? t(why) : "" }));
+    list = bankRows(wallet.balance, wallet.savings, wallet.open).map(({ way, name, amount, why }) => ({ way, amount, name: t(name), cost: amount ? money(amount) : "—", why: why ? t(why) : "" }));
   }
   function bank({ way, amount }) {
     if (calm > 0 || !amount) return;
@@ -138,7 +146,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     if (kind === "banco") return bankRead();
     list = (kind === "stall" ? [sells] : Object.keys(PRICES[kind]).filter((k) => THINGS[k])).map((thing) => {
       const { name, heal, gift: gives, care, wear } = THINGS[thing], price = priceOf(kind, thing, barrio);
-      return { thing, heal, gives, wear, price, food: !care && !gives && !wear, name: t(name), cost: money(price), does: wear ? WORDS.colours : gives ? SAY.give : t(both(`+${heal} batería`, `+${heal} battery`)),
+      return { thing, heal, gives, care, wear, price, food: !care && !gives && !wear, name: t(name), cost: money(price), tag: gives ? SAY.give : wear ? "" : `+${heal}`,
         poor: t(both(`No te alcanza: ${money(price)}`, `Not enough money: ${money(price)}`)), thanks: wear ? SAY.wear : gives ? SAY.gift : !care ? SAY.food : SAY[thing] ?? SAY.care };
     });
   }
@@ -170,17 +178,42 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     const { place } = spot;
     hoursOf(place);
     if (!free(place) && place.door && !may()) tell(t(SEEN), true);
-    else if (!free(place)) { say = null; picking = null; read(); }
+    else if (!free(place)) { say = null; picking = null; hits.length = 0; cross.s = 0; read(); }
     else if (stage(spot) === CLOSED) tell(opens, true);
     else if (place.kind === "gym" && hasTrained()) tell(SAY.trained, true);
     else if (place.kind === "iglesia" && body.rested) tell(SAY.rested, true);
     else { going = place; dark = 0; }
   }
 
+  const seller = () => (spot.place.seller ? attendant(citizens, spot.place.seller) : null);
+  // Is closing near enough to tell the hours?
+  function soon() {
+    const { kind, sells } = spot.place, m = clock.minuteOfDay;
+    return spansOf(kind, sells, clock.day).some(([a, b]) => (m >= a && m < b && b - m <= SOON) || (m + 1440 < b && b - m - 1440 <= SOON));
+  }
+  // Which of the two what is sold here mends: food his hunger, care his battery.
+  const barOf = () => (list.some((q) => q.food) ? "hunger" : list.some((q) => q.care) ? "battery" : null);
+  // Cannot be had now: dimmed, and a tap says why. Colours open even so: what is his is free there.
+  function off(q, now) {
+    if (now !== OPEN) return true;
+    if (q.way) return !q.amount;
+    if (q.wear) return wallet.balance < q.price;
+    return (q.gives && gift === q.thing) || (!q.food && !q.gives && health.value >= health.max) || wallet.balance < q.price;
+  }
+  function tapped(q) {
+    const now = stage(spot);
+    if (now !== OPEN) return tell(now === CLOSED ? opens : SAY.nobody, true);
+    if (q.way) return q.amount ? bank(q) : tell(q.why, true);
+    if (q.wear) { picking = q; seen = wardrobe.worn(q.wear); say = null; box.act = null; return; } // it only opens; nothing to tap until painted
+    buy(q);
+  }
+
   const mark = (i, v) => { if (shown[i] !== v) { shown[i] = v; dirty = true; } };
   function look() {
     mark(0, can && !going && spot); mark(1, list); mark(7, picking); mark(8, seen); mark(9, picking && wardrobe.worn(picking.wear)); mark(2, held); mark(3, say); mark(4, gift);
     mark(5, list && stage(spot)); mark(6, list && hunger());
+    mark(10, list && Math.round(body.hunger * 100)); mark(11, list && Math.round(health.value)); mark(12, list && wallet.balance); mark(13, list && wallet.savings); mark(14, list && wallet.open);
+    mark(15, list && soon()); mark(16, list && seller()?.id); mark(17, list && says(spot.place)); mark(18, list && goods.ready);
   }
 
   const atX = () => W - MARGIN, atY = () => H - MARGIN - STEP; // over the fist, as the cinema's
@@ -199,15 +232,8 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
   }
   function choose(x, y) {
     if (picking) return pick(x, y);
-    const n = Math.floor((y - box.y) / box.row);
-    if (x < box.x || x >= box.x + box.w || y < box.y || y >= box.y + box.h) return;
-    if (n === 0) { if (x >= box.x + box.w - Math.max(box.row, TOUCH)) shut(); }
-    else if (n <= list.length && stage(spot) === OPEN) {
-      const q = list[n - 1];
-      if (q.way) { if (x >= box.buy) bank(q); }
-      else if (q.wear) { picking = q; seen = wardrobe.worn(q.wear); say = null; box.act = null; } // the whole row: it only opens; nothing to tap until painted
-      else if (x >= box.buy) buy(q);
-    }
+    if (Math.abs(x - cross.x) <= cross.s / 2 && Math.abs(y - cross.y) <= cross.s / 2) return shut();
+    for (let i = 0; i < hits.length && i < list.length; i++) if (inside(x, y, hits[i])) return tapped(list[i]);
   }
 
   function line(ctx, points, colour, width) {
@@ -244,37 +270,79 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     text(ctx, label, right - 10, y + 1, say && bad ? PINK : "#fff", "right");
   }
 
-  function panel(ctx, css) {
-    const now = stage(spot), rows = now === OPEN ? list.length : 0, row = box.row = Math.min(Math.max(TOUCH * css, ROW), Math.floor((H - 8) / (rows + 2))), mid = row / 2; // a long list: thinner rows, all in sight
-    box.w = Math.min(WIDTH, W - 16); box.h = row * (rows + 2); box.x = (W - box.w) / 2; box.y = (H - box.h) / 2;
-    const { x, y, w } = box, right = x + w, k = right - mid, top = y + mid, low = y + box.h - mid, wide = Math.max(BUY_W, TOUCH * css);
-    ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(0, 0, W, H);
-    plate(ctx, x, y, w, box.h, 10, PANEL);
-    ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
-    ctx.font = "bold 16px sans-serif"; text(ctx, say && bad ? say : spot.label, x + 16, top, say && bad ? PINK : YELLOW);
-    cross(ctx, k, top);
-    if (spot.place.kind === "banco") { ctx.font = ROW_FONT; text(ctx, t(both(`Ahorros: ${money(wallet.savings)}`, `Savings: ${money(wallet.savings)}`)), k - mid - 8, top, "#fff", "right"); }
-    box.buy = right - 8 - wide;
-    for (let i = 0; i < rows; i++) {
-      const at = y + row * (i + 1), { name, does, cost } = list[i];
-      ctx.fillStyle = BORDER; ctx.fillRect(x + 8, at, w - 16, 1);
-      const off = list[i].amount === 0; // a bank's row that cannot be done
-      plate(ctx, box.buy, at + 4, wide, row - 8, 6, off ? OFF : RED);
-      ctx.font = FONT; text(ctx, cost, box.buy + wide / 2, at + mid, off ? GREY : "#fff", "center"); text(ctx, does, box.buy - 14, at + mid, GREY, "right");
-      const { wear } = list[i];
-      if (wear) plate(ctx, box.buy - 14 - ctx.measureText(does).width - 26, at + mid - 9, 18, 18, 4, css3(CATALOG[wear].find((c) => c.key === wardrobe.worn(wear))));
-      ctx.font = ROW_FONT; text(ctx, name, x + 16, at + mid, "#fff");
-      digit(ctx, i + 1, x + 8, at + mid);
+  // Its head: the seller's face when somebody attends, the place's name, what he has and the cross.
+  function head(ctx, css, x, y, w, h, who) {
+    const cy = y + h / 2, line = who && stage(spot) === OPEN ? says(spot.place) : "";
+    let left = x + PAD;
+    if (who) { portrait(ctx, left + 23, cy, 22, GOLD, face(who.id)); left += 56; }
+    cross.x = x + w - PAD - 16; cross.y = cy; cross.s = Math.max(44 * css, 32);
+    roundButton(ctx, cross.x, cy, "×");
+    let right = pill(ctx, cross.x - 24, cy, money(wallet.balance));
+    if (spot.place.kind === "banco") right = pill(ctx, right - 8, cy, t(both(`Ahorros: ${money(wallet.savings)}`, `Savings: ${money(wallet.savings)}`)), TEXT);
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.font = font(18, true); ctx.fillStyle = GOLD; ctx.fillText(cut(ctx, spot.label, right - 8 - left), left, line ? cy - 8 : cy);
+    if (line) { ctx.font = font(12); ctx.fillStyle = SOFT; ctx.fillText(cut(ctx, `«${line}»`, right - 8 - left), left, cy + 12); }
+  }
+  function need(ctx, which, x, y, w) {
+    const hungry = which === "hunger", part = hungry ? 1 - body.hunger : health.value / health.max;
+    const tone = hungry ? (body.hunger > HUNGRY ? 0 : body.hunger > FULL ? 1 : 2) : part < 0.3 ? 0 : part < 0.7 ? 1 : 2;
+    const word = hungry ? hunger() : `${Math.round(part * 100)} %`;
+    ctx.font = font(12); ctx.textBaseline = "middle"; ctx.textAlign = "left"; ctx.fillStyle = TEXT;
+    ctx.fillText(BAR[which], x, y);
+    const from = x + ctx.measureText(BAR[which]).width + 8, to = x + w - ctx.measureText(word).width - 8;
+    ctx.fillStyle = hungry && tone === 0 ? BAD : TEXT; ctx.textAlign = "right"; ctx.fillText(word, x + w, y);
+    round(ctx, from, y - 4.5, to - from, 9, 4.5); ctx.fillStyle = "rgba(255,255,255,0.12)"; ctx.fill();
+    const g = ctx.createLinearGradient(from, 0, to, 0);
+    g.addColorStop(0, BARS[tone][0]); g.addColorStop(1, BARS[tone][1]);
+    round(ctx, from, y - 4.5, Math.max(9, (to - from) * Math.min(1, Math.max(0, part))), 9, 4.5); ctx.fillStyle = g; ctx.fill();
+  }
+  function card(ctx, q, i, r, img, now) {
+    const no = off(q, now), { x, y, w, h } = r, mid = x + w / 2;
+    itemCard(ctx, x, y, w, h);
+    const colour = q.wear && q.wear !== "hair" ? CATALOG[q.wear].find((c) => c.key === wardrobe.worn(q.wear)).rgb : null;
+    const down = q.gives ? 16 : 0; // a gift's words are long: its picture goes under them
+    shownPicture(ctx, pictureOf(q.way ? "savings" : q.thing, colour), mid - (img - down) / 2, y + 7 + down, img - down, no);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = font(13, true); ctx.fillStyle = no ? OFF_NAME : TEXT; ctx.fillText(cut(ctx, q.name, w - 8), mid, y + img + 18);
+    priceButton(ctx, x + 7, y + h - 37, w - 14, 30, q.cost, !no);
+    if (q.tag) {
+      ctx.font = font(11, true);
+      const tw = ctx.measureText(q.tag).width + 12;
+      round(ctx, x + w - 6 - tw, y + 6, tw, 17, 8.5); ctx.fillStyle = "rgba(12,42,25,0.85)"; ctx.fill();
+      ctx.fillStyle = UP; ctx.textAlign = "center"; ctx.fillText(q.tag, x + w - 6 - tw / 2, y + 15);
     }
-    ctx.fillStyle = BORDER; ctx.fillRect(x + 8, low - mid, w - 16, 1);
-    ctx.font = ROW_FONT;
-    if (now === OPEN) text(ctx, say && !bad ? say : hours, x + 16, low, say && !bad ? YELLOW : GREY);
-    else { text(ctx, now === CLOSED ? opens : SAY.nobody, x + 16, low, PINK); text(ctx, hours, right - 16, low, GREY, "right"); }
-    if (now === OPEN && list.some((q) => q.food)) text(ctx, hunger(), right - 16, low, body.hunger > HUNGRY ? PINK : "#fff", "right");
+    digit(ctx, i + 1, x + 10, y + 10);
+  }
+  function panel(ctx, css) {
+    const now = stage(spot), n = list.length, bar = barOf(), who = seller();
+    let cols = n > 4 ? 4 : n, cardW = n === 1 ? SOLE_W : CARD_W;
+    const most = Math.min(SHOP_W, W - 16);
+    while (cols > 1 && (most - 2 * PAD - (cols - 1) * GAP) / cols < NARROWEST) cols--;
+    cardW = Math.min(cardW, Math.floor((most - 2 * PAD - (cols - 1) * GAP) / cols));
+    const rows = Math.ceil(n / cols), headH = Math.max(46, 44 * css), foot = (bar ? 18 : 0) + 14, fixed = 10 + headH + 7 + (rows - 1) * GAP + 7 + foot + 7;
+    const img = Math.max(20, Math.min(n === 1 ? 76 : 62, Math.floor((H - 8 - fixed) / rows) - 66)), cardH = img + 66;
+    const w = Math.min(most, Math.max(LEAST_W, cols * cardW + (cols - 1) * GAP + 2 * PAD)), h = fixed + rows * cardH;
+    const x = (W - w) / 2, y = (H - h) / 2, top = y + 10 + headH + 7;
+    box.x = x; box.y = y; box.w = w; box.h = h;
+    dimmed(ctx, W, H);
+    glass(ctx, x, y, w, h);
+    head(ctx, css, x, y + 10, w, headH, who);
+    hits.length = n;
+    for (let i = 0; i < n; i++) {
+      const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols), r = (hits[i] ??= {});
+      r.x = x + (w - inRow * cardW - (inRow - 1) * GAP) / 2 + (i % cols) * (cardW + GAP); r.y = top + row * (cardH + GAP); r.w = cardW; r.h = cardH;
+      card(ctx, list[i], i, r, img, now);
+    }
+    let low = top + rows * cardH + (rows - 1) * GAP + 7 + 9;
+    if (bar) { need(ctx, bar, x + PAD, low, w - 2 * PAD); low += 18; }
+    const why = now === CLOSED ? opens : now === NOBODY ? SAY.nobody : spot.place.kind === "banco" && !wallet.open ? list[0].why : "";
+    const note = say ?? why, told = now === CLOSED || soon() ? hours : "";
+    ctx.font = font(12); ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    if (note) { ctx.fillStyle = say ? (bad ? BAD : GOLD) : BAD; ctx.fillText(note, x + PAD, low); }
+    if (told) { ctx.fillStyle = SOFT; ctx.textAlign = note ? "right" : "left"; ctx.fillText(told, note ? x + w - PAD : x + PAD, low); }
   }
 
-  function cross(ctx, k, top) { line(ctx, [k - 7, top - 7, k + 7, top + 7], "#fff", 3); line(ctx, [k + 7, top - 7, k - 7, top + 7], "#fff", 3); }
-  function ring(ctx, x, y, w, colour) { ctx.strokeStyle = colour; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, w); }
+  function ring(ctx, x, y, w, colour) { round(ctx, x, y, w, w, 9); ctx.strokeStyle = colour; ctx.lineWidth = 3; ctx.stroke(); }
   // Kino with the colour he looks at, and the colours of the part, the original first: ticked if his, ringed in yellow the one he wears.
   function colours(ctx, css) {
     const part = picking.wear, all = CATALOG[part], row = box.row = Math.max(TOUCH * css, ROW), mid = row / 2;
@@ -283,23 +351,24 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     const rows = Math.ceil(all.length / cols), tall = Math.max(rows * cell, Math.min(column, H - 16 - 2 * row));
     box.h = 2 * row + tall + 8; box.x = (W - box.w) / 2; box.y = (H - box.h) / 2;
     const { x, y, w } = box, top = y + mid, low = y + box.h - mid;
-    ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(0, 0, W, H);
-    plate(ctx, x, y, w, box.h, 10, PANEL);
-    ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
-    line(ctx, [x + mid + 5, top - 8, x + mid - 4, top, x + mid + 5, top + 8], "#fff", 3); cross(ctx, x + w - mid, top);
-    ctx.font = "bold 16px sans-serif"; text(ctx, picking.name, x + row + 8, top, YELLOW);
+    dimmed(ctx, W, H);
+    glass(ctx, x, y, w, box.h);
+    const r = Math.min(16, mid - 2), c = all.find((q) => q.key === seen);
+    roundButton(ctx, x + mid, top, "‹", r); roundButton(ctx, x + w - mid, top, "×", r);
+    pill(ctx, x + w - row - 4, top, money(wallet.balance));
+    shownPicture(ctx, pictureOf(picking.thing, part === "hair" ? null : c.rgb), x + row + 6, top - 15, 30);
+    ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.font = font(18, true); ctx.fillStyle = GOLD; ctx.fillText(picking.name, x + row + 42, top);
     ctx.fillStyle = BORDER; ctx.fillRect(x + 8, y + row, w - 16, 1); ctx.fillRect(x + 8, low - mid, w - 16, 1);
     const size = Math.min(column, tall) - 8, px = x + 8 + (column - size) / 2, py = y + row + (tall - size) / 2 + 4;
-    plate(ctx, px, py, size, size, 8, DARK);
-    const c = all.find((q) => q.key === seen);
+    itemCard(ctx, px, py, size, size);
     tailor.preview(ctx, px, py, size, { ...wardrobe.look(), [part]: c.rgb });
     const gx = box.gx = x + column + 16, gy = box.gy = y + row + 4 + (tall - rows * cell) / 2;
     ctx.font = FONT;
     all.forEach((q, i) => {
       const u = gx + (i % cols) * cell, v = gy + Math.floor(i / cols) * cell;
-      plate(ctx, u + 5, v + 5, cell - 10, cell - 10, 6, css3(q));
+      plate(ctx, u + 5, v + 5, cell - 10, cell - 10, 9, css3(q));
       ctx.strokeStyle = BORDER; ctx.lineWidth = 1; ctx.stroke();
-      if (wardrobe.worn(part) === q.key) ring(ctx, u + 5, v + 5, cell - 10, YELLOW);
+      if (wardrobe.worn(part) === q.key) ring(ctx, u + 5, v + 5, cell - 10, GOLD);
       if (q.key === seen) ring(ctx, u + 2, v + 2, cell - 4, "#fff");
       digit(ctx, i + 1, u + 12, v + cell - 12);
       if (!wardrobe.owns(part, q.key)) return;
@@ -308,10 +377,9 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
     });
     const worn = wardrobe.worn(part) === seen, wide = Math.max(ACT_W, TOUCH * css);
     box.act = { x: x + w - 8 - wide, y: low - mid + 4, w: wide, h: row - 4 };
-    plate(ctx, box.act.x, box.act.y, wide, box.act.h - 4, 6, worn ? OFF : RED);
-    text(ctx, worn ? WORDS.worn : wardrobe.owns(part, seen) ? WORDS.wear : picking.cost, box.act.x + wide / 2, box.act.y + (box.act.h - 4) / 2, worn ? GREY : "#fff", "center");
+    priceButton(ctx, box.act.x, box.act.y, wide, box.act.h - 4, worn ? WORDS.worn : wardrobe.owns(part, seen) ? WORDS.wear : picking.cost, !worn);
     ctx.font = ROW_FONT;
-    text(ctx, say ?? t(c.name), x + 16, low, !say ? "#fff" : bad ? PINK : YELLOW);
+    text(ctx, say ?? t(c.name), x + 16, low, !say ? TEXT : bad ? BAD : GOLD);
   }
 
   // What he has in hand, to the right of his money (purse.mjs).
@@ -384,8 +452,7 @@ export function createShopping({ objects, places, citizens, transit, wallet, bod
         if (c) { seen = c.key; say = null; }
         return true;
       }
-      const q = stage(spot) === OPEN && list[i];
-      if (q) choose(box.buy, box.y + box.row * (i + 1.5)); // as a finger on that row's button
+      if (list[i]) tapped(list[i]); // as a finger on that card
       return true;
     },
     /** css: a css px in view units. */

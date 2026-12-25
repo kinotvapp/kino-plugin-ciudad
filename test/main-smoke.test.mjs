@@ -2123,7 +2123,7 @@ test("a seller of the street cries as Kino walks up, in their own voice; he buys
   written.length = 0;
   heard.length = 0;
   const { viewW, viewH } = __g.view, had = city.people.money.wallet.balance;
-  tapAt((viewW + Math.min(580, viewW - 16)) / 2 - 8 - 46, viewH / 2); // the price of the only row
+  tapAt(viewW / 2, viewH / 2); // the only card, in the middle
   step(2);
   assert.ok(city.people.money.wallet.balance < had, "not bought");
   const thanks = CRIES.thanks.map((p) => p.en);
@@ -2390,8 +2390,8 @@ test("chased into the cinema: the film ends the chase, nobody waits at the door 
     patrol.watching = () => false;
     theButton();
     assert.ok(movies.busy, "no listings");
-    // the ticket, at the right of the first film on sale
-    for (let y = __g.view.viewH / 2 - 60; y < __g.view.viewH && !movies.away; y += 8) if (movies.busy) tapAt((__g.view.viewW + Math.min(580, __g.view.viewW - 16)) / 2 - 8 - 10, y);
+    // the card of the film on sale
+    for (let y = __g.view.viewH / 2; y < __g.view.viewH && !movies.away; y += 8) for (let x = __g.view.viewW / 2 - 280; x <= __g.view.viewW / 2 + 140 && !movies.away; x += 60) if (movies.busy) tapAt(x, y);
     assert.ok(movies.away, "no ticket");
     assert.ok(until(() => movies.watching, 120));
     assert.deepEqual([police.state, police.heat < 2, patrol.units.every((u) => !u.car.placed && !u.car.siren)], ["calm", true, true]);
