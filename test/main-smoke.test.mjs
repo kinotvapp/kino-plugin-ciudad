@@ -2476,6 +2476,7 @@ test("calm, he drives into an ordinary police car: two stars at once, and once h
   const near = () => police.crew.filter((m) => Math.hypot(m.p.x - car.x, m.p.y - car.y) < 96).length;
   assert.ok(until(() => Math.abs(driving.speed) < 25, 300), "he never stands");
   assert.ok(until(() => near() >= 2, 300), `${near()} out, ${police.crew.length} after him, ${police.state}, car ${car.placed} ${car.loose} ${car.halted}`);
+  assert.ok(until(() => !driving.on, 600), `still at the wheel, ${police.state}`); // they pull him out of it
   store.clear();
 });
 
@@ -2516,6 +2517,66 @@ test("he hits a police car: two officers get out of it and come after him", asyn
   assert.ok(until(() => officersBy(car) === 2, 300), `${police.crew.length} out`);
   assert.equal(fromCars, 2, "not out of the car");
   assert.ok(until(() => police.state === "caught", 900), police.state);
+  store.clear();
+});
+
+// A new page at home, calm, and two officers sent for him.
+async function soughtOnFoot() {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens } = city);
+  hold(0, 0);
+  city.police.alarm(2, centre());
+}
+
+test("chased on foot: they hit him, he falls, the box opens with him lying there; he pays and is on his feet with 30", async () => {
+  await soughtOnFoot();
+  const { police, policeHud } = city, { gl, sfx } = __g, { hero } = gl, { play } = sfx, ui = els.ui.getContext("2d"), shade = ui.createRadialGradient;
+  const heard = [];
+  let lies = null, darkened = 0;
+  sfx.play = (name, at) => { heard.push(name); play(name, at); };
+  assert.ok(until(() => police.state === "caught", 5400), `${police.state}, ${health.value}`);
+  assert.deepEqual([health.value, health.phase], [0, "off"], "caught on his feet");
+  assert.ok(heard.filter((n) => n === "punch").length >= 8, "they never hit him"); // their blows, as fight.mjs's are heard
+  gl.hero = (...a) => { lies = a[9]; hero(...a); };
+  ui.createRadialGradient = (...a) => { darkened++; return shade(...a); };
+  const at = clock.ms;
+  step(120);
+  assert.deepEqual([lies, darkened, health.phase, clock.ms - at], [true, 0, "off", 0], "not lying there, in the light, with the clock standing");
+  assert.ok(!heard.includes("fall"), "heard as a fall to the hospital");
+  gl.hero = hero; ui.createRadialGradient = shade; sfx.play = play;
+  police.offer.crooked = police.offer.canPay = true; // whoever got there: one who takes money
+  step(2);
+  const pay = policeHud.buttons.find((b) => b.key === "pay") ?? assert.fail(JSON.stringify(policeHud.buttons.map((b) => b.key)));
+  tapAt(pay.x + pay.w / 2, pay.y + pay.h / 2);
+  step(2);
+  assert.deepEqual([police.state, health.phase, Math.floor(health.value)], ["calm", "alive", 30]);
+  store.clear();
+});
+
+test("he knocks one out, runs, and gets away", async () => {
+  await soughtOnFoot();
+  const { police, cops, fight } = city;
+  police.report = __g.report;
+  assert.ok(until(() => cops.rival(centre().x, centre().y), 3600), "nobody at him");
+  const { update } = city.taking, free = new Set(); // what taking was told while officers were at him
+  city.taking.update = (dt, ready, push) => { if (!fight.foe && cops.rival(centre().x, centre().y)) free.add(ready); return update(dt, ready, push); };
+  const met = new Set();
+  for (let i = 0; i < 3600 && !police.lull && police.state === "chase"; i++) {
+    for (const m of police.crew) met.add(m.id);
+    if (i % 24 === 0) fight.punch();
+    step();
+  }
+  assert.deepEqual([police.state, police.heat, police.lull, health.value > 0], ["chase", 4, 1, true]);
+  assert.ok([...met].some((id) => memory.records(id).some((e) => e.what === "lost_to_kino" && e.by === "kino")), "not remembered");
+  assert.deepEqual([...free], [false], "his hands are free with officers at him");
+  city.taking.update = update;
+  const from = centre().x;
+  hold(1, 0); // east, down the street
+  assert.ok(until(() => police.state !== "chase", 90 * 60), "no end to it");
+  assert.deepEqual([police.state, police.heat, health.phase], ["calm", 4, "alive"]);
+  assert.ok(centre().x - from > 1000, `${centre().x - from} units run`);
+  hold(0, 0);
   store.clear();
 });
 
