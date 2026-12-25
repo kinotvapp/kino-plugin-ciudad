@@ -2214,7 +2214,7 @@ test("an officer out cold can be stamped on, and one who only fell does not beco
   const v = world({ limit: STUBBORN, untouchable: () => true });
   v.put(-10, 0); v.citizens.release(v.p); v.walk(-120, 0, true); v.citizens.hold(v.p); v.p.pose = DOWN;
   v.walk(0); v.fight.punch(); v.run(320);
-  assert.deepEqual([v.types(), v.fight.foe], [["swing", "stomp"], null]);
+  assert.deepEqual([v.types(), v.fight.foe, v.p.energy], [["swing", "stomp"], null, 100 - STOMP_DMG]);
 });
 
 test("on guard facing the nearest officer who fights him, and he hits him first", () => {
@@ -2232,6 +2232,22 @@ test("on guard facing the nearest officer who fights him, and he hits him first"
   v.put(0, 15, q); v.p.x = v.kino.x + 30;
   v.fight.punch(); v.run(400);
   assert.deepEqual([v.calls.length, q.energy], [1, 100]);
+});
+
+test("he stays on the officer he is at, though another comes nearer; out of reach or out of the fight, he takes the nearest", () => {
+  const hit = [], out = new Set(), cops = {
+    takes: (q) => !out.has(q),
+    blow: (q) => { hit.push(q); return "block"; },
+    rival: () => w.people.filter((q) => !out.has(q)).sort((a, b) => w.dist(a) - w.dist(b))[0] ?? null,
+  };
+  const w = world({ max: 2, officers: cops, untouchable: () => true }), [p, q] = w.people;
+  const blow = (dp, dq) => { w.put(dp, 0, p); w.put(dq, 0, q); w.fight.punch(); w.run(400); return hit.at(-1); };
+  assert.equal(blow(20, -30), p);
+  assert.equal(blow(30, -20), p, "another comes nearer");
+  assert.equal(blow(40, -20), q, "out of reach");
+  assert.equal(blow(20, -30), q);
+  out.add(q);
+  assert.equal(blow(30, -20), p, "out of the fight");
 });
 
 test("flinch: hurt 250 ms, his blow cancelled", () => {

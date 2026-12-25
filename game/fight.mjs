@@ -262,9 +262,11 @@ export function createFight({ citizens, hitKino, seed = 1, tell = () => {}, angr
     closing += dt; before = left;
   }
 
-  // His foe, else the officer fighting him who is near enough to be on guard against.
+  // His foe, else the officer he is at while in reach, or his blows are shared out and nobody falls; else the nearest one fighting him,
+  // near enough to be on guard against.
   function opponent() {
     if (foe) return foe;
+    if (last?.id === lastId && officers?.takes(last) && (last.x - kx) ** 2 + (last.y - ky) ** 2 <= REACH * REACH) return last;
     const p = officers?.rival(kx, ky);
     return p && (p.x - kx) ** 2 + (p.y - ky) ** 2 <= ON_GUARD * ON_GUARD ? p : null;
   }
