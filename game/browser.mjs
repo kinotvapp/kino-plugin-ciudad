@@ -114,6 +114,10 @@ export function createBrowser(win) {
     /** f: the UI has another size. */
     onRelay(f) { relaid.push(f); },
     onKey(f) { onKey = f; },
+    /** f(deltaY, x, y), x and y as page() gives them; true when it took the wheel: then the page does not scroll. */
+    onWheel(f) {
+      win.addEventListener("wheel", (e) => { if (f(e.deltaY, ...pageXY(e.clientX, e.clientY, upright.matches, height()))) e.preventDefault(); }, { passive: false });
+    },
     push: () => keys.push(),
     /** A clientX, clientY where it is on the page. */
     page: (x, y) => pageXY(x, y, upright.matches, height()),
