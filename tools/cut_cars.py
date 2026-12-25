@@ -1,11 +1,11 @@
 """Compose tools/sheets/sheet.png (the vehicles, the stop bars, the pigeons and the signs) and game/vehicles.mjs.
 
-Reads tools/cars/vehicles-sheet.png (owner art).
+Reads tools/cars/vehicles-sheet.png and models-{closed,open,crashed}.jpeg (owner art); what takes a colour is painted green (car_paint.py).
 Pigeons: tools/props/pigeon-sheet.png (3x2: stand, step, peck, wings up, level, down; all facing right).
 Signs over the heads: tools/ui/moods-sheet.png (4x2, see MOOD_NAMES).
 The football: tools/props/lamps-sheet.png, cell (0,2) of its 3x2.
 The photographs would band in 256 colours: the sheet is written as truecolour.
-Lower half: open and dented vehicles, effects, Kino on the motorbike, the trunk buses, the ambulance and the patrol car (see lower_half).
+The vehicles in every state, the effects, Kino on the motorbike, the trunk buses, the ambulance and the patrol car are packed (pack).
 Usage: python tools/cut_cars.py [--check]
 """
 import struct
@@ -15,6 +15,8 @@ from math import atan2, cos, sin
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw
+
+import car_paint
 
 ROOT = Path(__file__).resolve().parent.parent
 PIGEONS = ROOT / "tools" / "props" / "pigeon-sheet.png"
@@ -30,24 +32,28 @@ CARS = ROOT / "tools" / "cars" / "vehicles-sheet.png"
 SHEET_PNG = ROOT / "tools" / "sheets" / "sheet.png"
 VEHICLES_MJS = ROOT / "game" / "vehicles.mjs"
 W, H, CELL, COLS, ROWS = 1024, 1024, 64, 16, 16
-HALF = 512  # where the lower half starts
-X0, SLOT_W, SLOT_H, FIT_W, FIT_H = 320, 64, 192, 60, 184
+FIT_W, FIT_H = 60, 184
+# Of the upper half, what is not packed: the ball, the stop bars, the signs and the pigeons.
+RESERVED = [(0, 0, 40, 40), (320, 236, 540, 252), (896, 0, 1024, 224), (768, 448, 960, 480)]
 # World units, 32 per 3 m tile. No vehicle is wider than 31: a lane is 32, and two of them side by side are to clear each other. The cars are 1.2
 # times as long and wide as they first were, to the scale of the people (the owner's choice); the widest, the SUV, only up to 31.
 # id, kind, x0, x1, y0, y1 (source box on the owner sheet), length and width in world units, spawn weight. The traffic is
 # made with those sizes: the drawing is fitted to them, not they to the drawing. The seventh figure, a red bus, is not used.
 TABLE = [
     ("taxi", "car", 24, 170, 173, 459, 57.50, 31.00, 4),
-    ("sedan-red", "car", 193, 337, 175, 459, 57.60, 30.83, 3),
-    ("sedan-blue", "car", 361, 505, 176, 459, 57.60, 30.91, 3),
-    ("sedan-silver", "car", 527, 670, 176, 459, 57.60, 30.60, 3),
-    ("suv-black", "car", 688, 857, 163, 473, 55.04, 31.00, 2),
+    ("sedan", "car", 527, 670, 176, 459, 57.60, 30.60, 3),  # the silver one: every car of those is painted
+    ("suv", "car", 688, 857, 163, 473, 55.04, 31.00, 1.5),
     ("buseta", "heavy", 883, 1045, 92, 526, 85.33, 30, 1),
     ("motorbike", "moto", 1245, 1360, 212, 441, 28, 15.03, 2),  # drawn larger than its body: ZOOM
     ("delivery-truck", "heavy", 1382, 1538, 163, 494, 74.67, 30, 1),
     ("police", "car", 1564, 1710, 176, 461, 57.60, 30.74, 1),  # its box is not used: it is drawn as PATROL_BASE, painted
 ]
 POLICE = TABLE[-1]
+TRUCK_ROW = [t[0] for t in TABLE].index("delivery-truck")
+# The new models (car_paint.CELLS): id, length in world units, spawn weight. As wide as their drawing gives.
+MODELS = [("hatchback", 49, 3), ("classic", 59.5, 0.6), ("pickup", 61.5, 1), ("sport", 57, 0.3), ("jeep", 60, 0.8), ("minivan", 60.5, 1), ("crossover", 56.7, 2), ("convertible", 57.6, 0.3)]
+PX_UNIT = 1.96  # sheet px of a world unit, as the sedan is drawn
+PAINTED = {"sedan", "suv", "motorbike", "delivery-truck", *(m[0] for m in MODELS)}  # the game gives each its colour
 SQUEEZED = {"buseta", "delivery-truck"}  # drawn as wide for their length as on the owner sheet: the game squeezes them to their width
 ZOOM = {"motorbike": 1.08}  # Kino on it is as big as on foot (people are drawn large beside the cars); its body for the walls stays smaller
 BEACON = {"police"}  # its roof lights blink (lights.mjs)
@@ -58,7 +64,6 @@ EFFECT_ART = ROOT / "tools" / "cars" / "effects-sheet.png"
 RIDER_ART = ROOT / "tools" / "kino" / "poses-art.png"  # its sixth row: Kino on the motorbike
 BUS_ART = ROOT / "tools" / "cars" / "trunk-buses-sheet.png"
 GAP = 4
-DAMAGED = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black", "police"]
 STATES = ["open", "dented", "dentedOpen"]
 FALLEN_TILT = atan2(86, 157)  # radians the lying bike's wheels rise to the right
 EFFECT_SIZES = {"smoke": (0, 10, 40), "smokeBig": (1, 26, 72), "glass": (2, 16, 48), "star": (3, 20, 64)}  # column, world width, px width
@@ -66,19 +71,14 @@ MADE = ("headlamp",)  # made here: a lamp that is on
 BUS_W, BUS_PX = 28, 60
 # x0, y0, x1, y1 on the owner sheet, without the mirrors, and the length in world units
 BUS_BOXES = {"front": (200, 40, 332, 499, 95.67), "rear": (682, 44, 818, 504, 93.66), "bellows": (167, 699, 358, 843, 21.52), "feeder": (682, 566, 819, 978, 81.76)}
-# Shelves of the lower half, top to bottom.
-SHELVES = [
-    [f"{v} {s}" for v in DAMAGED[:4] for s in STATES] + ["star"],
-    [f"{v} {s}" for v in DAMAGED[4:] for s in STATES] + ["motorbike empty", "motorbike fallen", "motorbike kino", "delivery-truck open", "delivery-truck dented", "glass", "smoke", "smokeBig"],
-    ["front", "rear", "feeder", "bellows", "headlamp", "ambulance", "ambulance lit", "ambulance open", "ambulance dented", "patrol lit"],
-]
 # The ambulance is the delivery truck painted (a blue cross: the red one is a protected emblem). The box's roof in each of the
 # truck's source drawings (everyday, open, dented); the paint is placed in the everyday one and follows that roof in the others.
 AMB_ROOF = {"": (9, 98, 148, 268), "open": (49, 107, 200, 282), "dented": (8, 108, 157, 282)}
 AMB_BLUE = (20, 84, 170, 255)
 # The police's cars (the traffic's "police" and the chases' PATROL, one drawing) are the silver sedan painted: white with a broad green stripe and a light bar, with no letters, shield nor the
 # colours of any real force's badge.
-PATROL_BASE = 3  # in TABLE, and its column of the damage sheet
+PATROL_BASE = 1  # in TABLE: the sedan
+DAMAGE_COLUMN = {"taxi": 0, "sedan": 3, "suv": 4, "police": 3}  # of the damage sheet
 PATROL_GREEN = (34, 150, 86)
 LAMPS = [((235, 50, 50), (70, 20, 20)), ((250, 200, 40), (80, 65, 15)), ((60, 220, 90), (20, 70, 30))]
 
@@ -201,7 +201,7 @@ def right_gap(g):
 
 def ambulance_paint(art, state="", lit=False):
     """The truck's drawing at its source size, painted; lit: the blue half of the light bar is on instead of the red one."""
-    w, h = TABLE[7][3] - TABLE[7][2], TABLE[7][5] - TABLE[7][4]
+    w, h = TABLE[TRUCK_ROW][3] - TABLE[TRUCK_ROW][2], TABLE[TRUCK_ROW][5] - TABLE[TRUCK_ROW][4]
     (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = AMB_ROOF[""], AMB_ROOF[state]
     kx, ky = (bx1 - bx0) / (ax1 - ax0), (by1 - by0) / (ay1 - ay0)
     X = lambda f: round(bx0 + (f * w - ax0) * kx)  # f: a fraction of the everyday drawing
@@ -261,8 +261,8 @@ def patrol_source(cars):
 
 def patrol_damage(state):
     """The silver sedan of the damage sheet in that state, painted."""
-    art = cell(DAMAGE, 6, 3, PATROL_BASE, STATES.index(state))
-    closed = cell(DAMAGE, 6, 3, PATROL_BASE, STATES.index("dented"))
+    art = cell(DAMAGE, 6, 3, DAMAGE_COLUMN["police"], STATES.index(state))
+    closed = cell(DAMAGE, 6, 3, DAMAGE_COLUMN["police"], STATES.index("dented"))
     return patrol_paint(art, body=closed.width if "open" in state.lower() else None)
 
 
@@ -295,18 +295,68 @@ def whole(art, px_w, px_h=None):
     return g, g.height / g.width
 
 
-def lower_half(sheet, rows):
-    """Pictures of the lower half, {name: (image, fields for vehicles.mjs)}. rows: the everyday vehicles, as placed on sheet."""
-    old = {t[0]: (t, sheet.crop(r[2])) for t, r in zip(TABLE, rows)}
+def damaged(vid):
+    """The sedan's or SUV's drawings of the damage sheet, painted; the taxi's as they are."""
+    col = DAMAGE_COLUMN[vid]
+    art = {state: cell(DAMAGE, 6, 3, col, row) for row, state in enumerate(STATES)}
+    if vid == "taxi":
+        return art
+    paint, polys = (car_paint.grey_paint, (car_paint.SILVER_OPEN, car_paint.SILVER_DENTED)) if vid == "sedan" else (car_paint.black_paint, (car_paint.SUV_OPEN, car_paint.SUV_DENTED))
+    door = art["open"].width - art["dented"].width
+    roof = paint(art["dented"], polys[1], door)[1]  # one light for the three: a car keeps its colour
+    return {"open": paint(art["open"], polys[0], 0, roof)[0], "dented": paint(art["dented"], polys[1], door, roof)[0],
+            "dentedOpen": paint(art["dentedOpen"], polys[1], 0, roof)[0]}
+
+
+def everyday(cars, vid, x0, x1, y0, y1):
+    """A vehicle's box on the owner sheet, painted if it is to take a colour."""
+    art = cars.crop((x0, y0, x1, y1))
+    if vid not in PAINTED:
+        return art
+    at = art.getchannel("A").point(lambda v: 255 if v >= 128 else 0).getbbox()
+    solid = art.crop(at)
+    if vid == "motorbike":
+        solid = car_paint.red_paint(solid)
+    elif vid == "delivery-truck":
+        solid = car_paint.grey_paint(solid, car_paint.TRUCK, below=car_paint.BOX_AT[""])[0]
+    else:
+        solid = (car_paint.grey_paint(solid, car_paint.SILVER) if vid == "sedan" else car_paint.black_paint(solid, car_paint.SUV))[0]
+    art.paste(solid, at[:2])
+    return art
+
+
+def model_pieces(name, length, weight, states):
+    """A new model: its everyday picture and the three others, all cut by the closed one's box, the door's side further out."""
+    box = lambda g: g.getchannel("A").point(lambda v: 255 if v >= 128 else 0).getbbox()
+    left, top, right, bottom = box(states[""])
+    h = round(length * PX_UNIT)
+    w = round(h * (right - left) / (bottom - top))
+    unit = length / h
     out = {}
-    for col, vid in enumerate(DAMAGED):
-        for row, state in enumerate(STATES):
-            g, w, dx = body_fit(patrol_damage(state) if vid == "police" else cell(DAMAGE, 6, 3, col, row), *old[vid])
+    for state, art in states.items():
+        out_left = min(left, box(art)[0])
+        wide = w if left - out_left <= 2 else round((right - out_left) * w / (right - left))  # up to 2 px is the ragged edge of a dent
+        out_left = left if wide == w else out_left
+        t, b = (box(art)[1], box(art)[3]) if "dented" in state else (top, bottom)  # a crumpled nose is shorter: as long as ever, as body_fit does
+        g = hard(car_paint.green_paint(art.crop((out_left, t, right, b))).resize((wide, h), Image.LANCZOS))
+        fields = {"width": wide * unit, "dx": (w - wide) / 2 * unit} if state else {}
+        out[f"{name} {state}".strip()] = g, fields
+    return out, w * unit
+
+
+def lower_half(old):
+    """Pictures of the other states and of what is not in the traffic, {name: (image, fields for vehicles.mjs)}. old: the everyday
+    vehicles, {id: (its row of TABLE, its picture)}."""
+    out = {}
+    for vid in DAMAGE_COLUMN:
+        for state, art in ({s: patrol_damage(s) for s in STATES} if vid == "police" else damaged(vid)).items():
+            g, w, dx = body_fit(art, *old[vid])
             out[f"{vid} {state}"] = g, {"width": w, "dx": dx}
-    for col, state in ((2, "open"), (3, "dented")):
-        g, w, dx = body_fit(cell(EFFECT_ART, 4, 2, col, 0), *old["delivery-truck"])
+    for col, state, polys in ((2, "open", car_paint.TRUCK_OPEN), (3, "dented", car_paint.TRUCK_DENTED)):
+        art = car_paint.grey_paint(cell(EFFECT_ART, 4, 2, col, 0), polys, below=car_paint.BOX_AT[state])[0]
+        g, w, dx = body_fit(art, *old["delivery-truck"])
         out[f"delivery-truck {state}"] = g, {"width": w, "dx": dx}
-    truck = TABLE[7]
+    truck = TABLE[TRUCK_ROW]
     _, _, x0, x1, y0, y1, length, width, _ = truck
     src = Image.open(CARS).convert("RGBA").crop((x0, y0, x1, y1))
     for name, lit in (("ambulance", False), ("ambulance lit", True)):
@@ -323,12 +373,12 @@ def lower_half(sheet, rows):
     length, tall = moto[6], standing.height
     rider = cut(RIDER_ART, (0, 670, 160, 800))
     for state, art in (("empty", cell(EFFECT_ART, 4, 2, 0, 0)), ("kino", rider)):  # both as long as the everyday one
-        g, ratio = whole(art, tall * art.width / art.height, tall)
+        g, ratio = whole(car_paint.red_paint(art), tall * art.width / art.height, tall)
         out[f"motorbike {state}"] = g, {"width": length / ratio, "dx": 0}
     art = cell(EFFECT_ART, 4, 2, 1, 0)
     ys, xs = np.nonzero(np.asarray(art)[:, :, 3] >= 128)
     k = length / np.ptp(xs * cos(FALLEN_TILT) - ys * sin(FALLEN_TILT))  # as long from wheel to wheel as the standing one
-    g, ratio = whole(art, art.width * k * tall / length)
+    g, ratio = whole(car_paint.red_paint(art), art.width * k * tall / length)
     out["motorbike fallen"] = g, {"length": art.width * k * ratio, "width": art.width * k}
     for name, (col, w, px) in EFFECT_SIZES.items():
         g, ratio = whole(cell(EFFECT_ART, 4, 2, col, 1), px)
@@ -343,22 +393,28 @@ def lower_half(sheet, rows):
     return out
 
 
-def shelve(sheet, pieces):
-    """Paste the pieces on their shelves; returns {name: "{ u0.. }" for vehicles.mjs}."""
-    entries, y = {}, HALF + GAP
-    for shelf in SHELVES:
-        x = GAP
-        for name in shelf:
-            g, fields = pieces[name]
-            assert x + g.width + GAP <= W and y + g.height + GAP <= H, f"{name} does not fit"
-            sheet.paste(g, (x, y))
-            uv = f"u0: {x / W:.6f}, v0: {y / H:.6f}, u1: {(x + g.width) / W:.6f}, v1: {(y + g.height) / H:.6f}"
-            entries[name] = f"{{ {', '.join([uv, *(f'{k}: {v:.2f}' if v else f'{k}: 0' for k, v in fields.items())])} }}"
-            x += g.width + GAP
-        print(f"shelf at y {y}: free from x {x}")
-        y += max(pieces[n][0].height for n in shelf) + GAP
-    print(f"free from y {y}")
-    return entries
+def pack(sheet, pieces):
+    """Paste the pieces where they first fit, the tallest first, GAP px from each other and from the edges; returns
+    {name: (x0, y0, x1, y1)}."""
+    taken = np.zeros((H, W), np.int32)
+    for x0, y0, x1, y1 in RESERVED:
+        taken[y0:y1, x0:x1] = 1
+    at = {}
+    for name, (g, _) in sorted(pieces.items(), key=lambda p: (-p[1][0].height, -p[1][0].width)):
+        bw, bh = g.width + 2 * GAP, g.height + 2 * GAP
+        total = np.pad(taken, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+        free = np.argwhere(total[bh:, bw:] - total[:-bh, bw:] - total[bh:, :-bw] + total[:-bh, :-bw] == 0)
+        assert len(free), f"{name} does not fit"
+        x, y = int(free[0][1]) + GAP, int(free[0][0]) + GAP
+        sheet.paste(g, (x, y))
+        taken[y:y + g.height, x:x + g.width] = 1
+        at[name] = (x, y, x + g.width, y + g.height)
+    print(f"packed {len(at)} pictures, down to y {max(b[3] for b in at.values())}")
+    return at
+
+
+def uv_of(box):
+    return ", ".join(f"{k}: {v / n:.6f}" for k, v, n in zip(("u0", "v0", "u1", "v1"), box, (W, H, W, H)))
 
 
 def png_bytes(a):
@@ -391,13 +447,23 @@ def bleed(sheet, reach=8):
 def build():
     cars = Image.open(CARS).convert("RGBA")
     sheet = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    rows = []
-    for i, (vid, kind, x0, x1, y0, y1, length, width, weight) in enumerate(TABLE):
-        g = drawn(patrol_source(cars) if vid == "police" else cars.crop((x0, y0, x1, y1)), length, width, vid in SQUEEZED)
-        px, py = X0 + i * SLOT_W + (SLOT_W - g.width) // 2, (SLOT_H - g.height) // 2
-        sheet.alpha_composite(g, (px, py))
-        l, t, r, b = g.getbbox()
-        rows.append((vid, kind, (px + l, py + t, px + r, py + b), length, width, weight))
+    pieces, rows, old = {}, [], {}
+    for t in TABLE:
+        vid, kind, x0, x1, y0, y1, length, width, weight = t
+        g = drawn(patrol_source(cars) if vid == "police" else everyday(cars, vid, x0, x1, y0, y1), length, width, vid in SQUEEZED)
+        g = g.crop(g.getbbox())
+        pieces[vid], old[vid] = (g, {}), (t, g)
+        rows.append((vid, kind, length, width, weight))
+    pieces.update(lower_half(old))
+    art = car_paint.models()
+    for vid, length, weight in MODELS:
+        got, width = model_pieces(vid, length, weight, art[vid])
+        pieces.update(got)
+        rows.append((vid, "car", length, width, weight))
+    at = pack(sheet, pieces)
+    entries = {}
+    for name, (_, fields) in pieces.items():
+        entries[name] = f"{{ {', '.join([uv_of(at[name]), *(f'{k}: {v:.2f}' if v else f'{k}: 0' for k, v in fields.items())])} }}"
     light_rects = {"bar": [], "arrowBar": []}
     for i in range(3):
         x = LIGHT_X + i * PITCH
@@ -413,7 +479,6 @@ def build():
         sheet.alpha_composite(sign, (x, y))
     ball, _ = whole(cell(BALL_ART, 3, 2, 2, 0), BALL_PX - 2, BALL_PX - 2)
     sheet.alpha_composite(ball, (BALL_X + (BALL_PX - ball.width) // 2, BALL_Y + (BALL_PX - ball.height) // 2))
-    entries = shelve(sheet, lower_half(sheet, rows))
     bleed(sheet).save(SHEET_PNG, optimize=True)
     lines = [
         "// GENERATED by tools/cut_cars.py from tools/cars/*.png. Do not edit.",
@@ -431,25 +496,24 @@ def build():
         "};",
         "// open, dented, dentedOpen (motorbike: empty, fallen, kino): the vehicle in another state. width: world width to draw it, as long as",
         "// the vehicle unless it has a length; dx: the picture's centre from the vehicle's, across it (negative: left, facing up). zoom: all of its",
-        "// pictures are drawn that much larger.",
+        "// pictures are drawn that much larger. paint: the game gives each one its colour, where its drawings are green (car_paint.py).",
         "export const VEHICLES = [",
     ]
-    for vid, kind, (l, t, r, b), length, width, weight in rows:
-        lines.append(
-            f'  {{ id: "{vid}", kind: "{kind}", u0: {l / W:.6f}, v0: {t / H:.6f}, u1: {r / W:.6f}, v1: {b / H:.6f}, '
-            f"length: {length:.2f}, width: {width:.2f}, weight: {weight}"
-        )
+    for vid, kind, length, width, weight in rows:
+        lines.append(f'  {{ id: "{vid}", kind: "{kind}", {uv_of(at[vid])}, length: {length:.2f}, width: {width:.2f}, weight: {weight}')
+        if vid in PAINTED:
+            lines[-1] += ", paint: true"
         if vid in BEACON:
             lines[-1] += ", beacon: true"
         if vid in ZOOM:
             lines[-1] += f", zoom: {ZOOM[vid]}"
-        states = [f"    {name.split()[1]}: {e}," for name, e in entries.items() if name.split()[0] == vid]
+        states = [f"    {name.split()[1]}: {e}," for name, e in entries.items() if name.startswith(vid + " ")]
         if vid == "police":
             states.insert(0, f"    lit: {entries['patrol lit']},")
         lines[-1] += "," if states else " },"
         lines += [*states, "  },"] if states else []
     lines.append("];")
-    _, kind, _, _, _, _, length, width, weight = TABLE[7]
+    _, kind, _, _, _, _, length, width, weight = TABLE[TRUCK_ROW]
     lines += [
         "// The delivery truck as an ambulance; not in VEHICLES, or the traffic would spawn it. lit: the other half of its light bar on.",
         "export const AMBULANCE = {",
@@ -457,11 +521,11 @@ def build():
         *[f"    {s}: {entries['ambulance ' + s]}," for s in ("lit", "open", "dented")],
         "};",
     ]
-    _, kind, (l, t, r, b), length, width, weight = next(q for q in rows if q[0] == "police")
+    _, kind, length, width, weight = next(q for q in rows if q[0] == "police")
     lines += [
         "// The police's car as the chases bring it (patrol.mjs): the drawing of the traffic's \"police\". lit: the other half of its light bar on.",
         "export const PATROL = {",
-        f'  id: "patrol", kind: "{kind}", u0: {l / W:.6f}, v0: {t / H:.6f}, u1: {r / W:.6f}, v1: {b / H:.6f}, length: {length:.2f}, width: {width:.2f}, weight: {weight}, beacon: true,',
+        f'  id: "patrol", kind: "{kind}", {uv_of(at["police"])}, length: {length:.2f}, width: {width:.2f}, weight: {weight}, beacon: true,',
         f"    lit: {entries['patrol lit']},",
         f"    dented: {entries['police dented']},",
         "};",

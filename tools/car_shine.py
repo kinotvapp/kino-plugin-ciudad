@@ -26,6 +26,16 @@ SEDAN = dict(tilt=[(0, -0.75), (0.05, -0.4), (0.1, -0.16), (0.2, -0.08), (0.24, 
              screens=[(0.2, 0.37), (0.68, 0.84)], sides=(0.3, 0.76, 0.6))
 SUV = dict(tilt=[(0, -0.75), (0.05, -0.4), (0.1, -0.16), (0.2, -0.08), (0.25, -0.48), (0.34, -0.4), (0.38, -0.12), (0.57, 0), (0.77, 0.12), (0.81, 0.45), (0.9, 0.55), (1, 0.8)],
            screens=[(0.21, 0.37), (0.78, 0.91)], sides=(0.3, 0.8, 0.6))
+HATCH = dict(tilt=[(0, -0.75), (0.05, -0.4), (0.12, -0.14), (0.17, -0.48), (0.33, -0.4), (0.38, -0.08), (0.6, 0), (0.8, 0.12), (0.86, 0.5), (0.95, 0.6), (1, 0.8)],
+             screens=[(0.18, 0.41), (0.83, 0.92)], sides=(0.3, 0.82, 0.62))
+PICKUP = dict(tilt=[(0, -0.75), (0.06, -0.3), (0.18, -0.1), (0.23, -0.46), (0.32, -0.38), (0.37, -0.05), (0.62, 0), (0.66, 0.2), (0.7, 0), (0.95, 0.05), (1, 0.6)],
+              screens=[(0.21, 0.34)], sides=(0.26, 0.6, 0.62))
+SPORT = dict(tilt=[(0, -0.7), (0.1, -0.35), (0.26, -0.15), (0.31, -0.5), (0.42, -0.4), (0.48, -0.05), (0.6, 0.02), (0.68, 0.3), (0.85, 0.35), (0.9, 0.1), (1, 0.7)],
+             screens=[(0.28, 0.45), (0.66, 0.86)], sides=(0.34, 0.7, 0.62))
+JEEP = dict(tilt=[(0, -0.6), (0.06, -0.15), (0.27, -0.1), (0.31, -0.4), (0.36, -0.3), (0.39, 0), (0.88, 0), (0.93, 0.4), (1, 0.7)],
+            screens=[(0.29, 0.37)], sides=(0.35, 0.86, 0.68))
+CONVERTIBLE = dict(tilt=[(0, -0.75), (0.05, -0.4), (0.12, -0.15), (0.26, -0.1), (0.3, -0.48), (0.4, -0.38), (0.43, 0), (0.7, 0), (0.76, 0.1), (0.9, 0.2), (1, 0.75)],
+                   screens=[(0.29, 0.42)], sides=(0.42, 0.75, 0.66))
 BUSETA = dict(tilt=[(0, -0.7), (0.05, -0.45), (0.17, -0.35), (0.22, -0.05), (0.5, 0), (0.93, 0.05), (1, 0.6)], screens=[(0.05, 0.2)], sides=(0.2, 0.95, 0.86))
 BUS = {
     "front": dict(tilt=[(0, -0.7), (0.05, -0.45), (0.16, -0.3), (0.2, -0.03), (1, 0)], screens=[(0.04, 0.18)], sides=(0.18, 0.99, 0.86)),
@@ -48,8 +58,9 @@ def blur(a, sigma):
 
 
 def rects():
-    """{(vehicle, state): (x0, y0, x1, y1)} of every drawing, in sheet px, from vehicles.mjs; state "" is the everyday one."""
-    out, vid, part = {}, None, None
+    """{(vehicle, state): (x0, y0, x1, y1)} of every drawing, in sheet px, from vehicles.mjs; state "" is the everyday one.
+    And the vehicles that are painted."""
+    out, vid, part, painted = {}, None, None, set()
     for line in VEHICLES_MJS.read_text(encoding="utf-8").splitlines():
         block = re.match(r"export const (\w+)", line)
         if block:
@@ -63,11 +74,13 @@ def rects():
         named = re.search(r'id: "([\w-]+)"', line)
         if named:
             vid = named[1]
+            if "paint: true" in line:
+                painted.add(vid)
             out[vid, ""] = box
         else:
             name = re.match(r"\s*(\w+):", line)[1]
             out[(name, "") if part == "BUSES" else (vid, name)] = box
-    return out
+    return out, painted
 
 
 def body_of(mask):
@@ -77,8 +90,8 @@ def body_of(mask):
     return (left + right) / 2, (right - left) / 2
 
 
-def car(rgb, mask, shape, cx, half, dark_paint):
-    """The large shape and the gloss of a car, a bus or the truck: (nx, ny, gloss)."""
+def car(rgb, mask, shape, cx, half, paint):
+    """The large shape and the gloss of a car, a bus or the truck: (nx, ny, gloss). paint: where its paint is, any colour."""
     h, w = mask.shape
     x = np.arange(w)[None, :] + 0.5
     t = (np.arange(h) + 0.5) / h
@@ -98,8 +111,7 @@ def car(rgb, mask, shape, cx, half, dark_paint):
     chroma = rgb.max(axis=2) - rgb.min(axis=2)
     dark, grey = lum < 70, chroma < 40
     gloss = np.full((h, w), PAINT)
-    if not dark_paint:
-        gloss[dark & grey] = PLASTIC
+    gloss[dark & grey] = PLASTIC
     gloss[grey & (chroma < 25) & (lum > 90) & (lum < 175)] = METAL  # grilles, vents, rails
     screen = np.zeros((h, w), bool)
     for a, b in shape["screens"]:
@@ -110,11 +122,12 @@ def car(rgb, mask, shape, cx, half, dark_paint):
     gloss[(t >= a) & (t <= b) & (np.abs(s) > out_from) & (lum < 90) & grey] = GLASS * 0.8
     red = (rgb[..., 0] > 110) & (rgb[..., 0] > 2 * rgb[..., 1]) & (np.abs(s) > 0.45)
     gloss[red & ((t > 0.9) | (t < 0.08))] = LAMP_GLASS
+    gloss[paint] = PAINT
     gloss[np.abs(s) > 1.04] = PLASTIC  # mirrors, and what sticks out
     return nx, ny, gloss
 
 
-def blob(rgb, mask, rider):
+def blob(rgb, mask, rider, paint):
     """The motorbike, standing, lying or ridden: rounded where it is wide; its paint and the helmet shine, the rest hardly."""
     soft = blur(mask.astype(float), 3.0)
     dy, dx = np.gradient(soft)
@@ -124,7 +137,16 @@ def blob(rgb, mask, rider):
     gloss = np.full(mask.shape, RUBBER)
     gloss[(chroma < 30) & (lum > 120)] = PAINT * (0.6 if rider else 1.0)  # chrome, the helmet's stripe
     gloss[(chroma > 70) & (rgb[..., 0] == rgb.max(axis=2))] = PAINT
+    gloss[paint] = PAINT
     return nx, ny, gloss
+
+
+def decoded(rgb):
+    """A painted drawing (car_paint.py) as a mid grey car, so that its relief and its glass read as a photo's; and where the paint is."""
+    w = np.maximum(rgb[..., 1] - np.maximum(rgb[..., 0], rgb[..., 2]), 0)
+    out = rgb + 1.2 * w[..., None]
+    out[..., 1] -= w
+    return np.minimum(out, 255), w > 20
 
 
 def rubber(rgb, mask):
@@ -134,24 +156,29 @@ def rubber(rgb, mask):
 
 def build():
     sheet = np.asarray(Image.open(SHEET_PNG).convert("RGBA"), float)
-    boxes = rects()
+    boxes, painted = rects()
     normal_x, normal_y, gloss = np.zeros((H, W)), np.zeros((H, W)), np.zeros((H, W))
     cut = lambda b: (sheet[b[1]:b[3], b[0]:b[2], :3], sheet[b[1]:b[3], b[0]:b[2], 3] >= 128)
     for (vid, state), box in boxes.items():
         rgb, mask = cut(box)
         h, w = mask.shape
         everyday_rgb, everyday = cut(boxes[vid, ""])
+        paint = np.zeros(mask.shape, bool)
+        if vid in painted:
+            rgb, paint = decoded(rgb)
+            everyday_rgb = decoded(everyday_rgb)[0]
         eh, ew = everyday.shape
         inside = dented = None
         if vid == "motorbike":
-            nx, ny, g = blob(rgb, mask, state in ("", "kino"))
+            nx, ny, g = blob(rgb, mask, state in ("", "kino"), paint)
         elif vid == "bellows":
             nx, ny, g = rubber(rgb, mask)
         else:
-            shape = {"suv-black": SUV, "buseta": BUSETA, "delivery-truck": TRUCK, "ambulance": TRUCK, **BUS}.get(vid, SEDAN)
+            shape = {"suv": SUV, "buseta": BUSETA, "delivery-truck": TRUCK, "ambulance": TRUCK, "hatchback": HATCH, "pickup": PICKUP, "sport": SPORT,
+                     "jeep": JEEP, "minivan": SUV, "crossover": SUV, "convertible": CONVERTIBLE, **BUS}.get(vid, SEDAN)
             cx, half = body_of(everyday)
             more = w - ew  # a drawing with a door open is wider on the left; its body stands on the right
-            nx, ny, g = car(rgb, mask, shape, cx + more, half, vid == "suv-black")
+            nx, ny, g = car(rgb, mask, shape, cx + more, half, paint)
             if vid in ("delivery-truck", "ambulance"):
                 t = (np.arange(h)[:, None] + 0.5) / h
                 g = np.where((t > BOX_FROM) & (g > PLASTIC), BOX, g)
