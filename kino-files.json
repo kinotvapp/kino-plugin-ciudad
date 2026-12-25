@@ -112,8 +112,8 @@
     },
     {
       "path": "game/city-map.mjs",
-      "bytes": 21568,
-      "sha256": "e4259a2fe3ec5b345ab27396d64ea93d7cde214c3d92b8e8c9310d080776dd0d"
+      "bytes": 21811,
+      "sha256": "72cf25a14a01c882ecc05d0893a8eaf0a10905c4ea5564d8c0aab27048b600fc"
     },
     {
       "path": "game/civic.mjs",
@@ -242,8 +242,8 @@
     },
     {
       "path": "game/guide.mjs",
-      "bytes": 15548,
-      "sha256": "98580fb9031bd04583a2e0e19cca370ff0c94a7c1c6c54a3dd711d12afe5bbdb"
+      "bytes": 15566,
+      "sha256": "c03b287d1cfc9dd864f612118b75b26e6500a334a9aec03b396b368a4919c3f9"
     },
     {
       "path": "game/habits.mjs",

@@ -141,7 +141,7 @@ test("every place can be reached", (t) => {
     // within 12 cells; where no lane passes that near (the old centre, the parks) as near as the lanes go
     const cells = (x, y) => Math.abs(Math.floor(x / T) - Math.floor(s.x / T)) + Math.abs(Math.floor(y / T) - Math.floor(s.y / T));
     const nearest = lanes.nodes.reduce((a, n) => Math.min(a, cells(n.c * T, n.r * T)), Infinity), end = way(car, s, true)?.points.at(-1);
-    assert.ok(end && cells(end.x, end.y) <= nearest <= 12 ? 12 : nearest + 1, `at the wheel to ${s.id}: ${end && cells(end.x, end.y)} cells, a lane at ${nearest}`);
+    assert.ok(end && cells(end.x, end.y) <= (nearest <= 12 ? 12 : nearest + 1), `at the wheel to ${s.id}: ${end && cells(end.x, end.y)} cells, a lane at ${nearest}`);
     if (cells(end.x, end.y) > 12) far.push(`${s.name.es} ${cells(end.x, end.y)}`);
   }
   t.diagnostic(`further than 12 cells from any lane: ${far.join(", ")}`);

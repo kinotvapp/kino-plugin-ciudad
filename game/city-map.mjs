@@ -14,6 +14,7 @@
 //                    the ways, a little each time
 //   draw(ctx, viewW, viewH, px)   the whole view, only when dirty; px: view units a css px takes
 import { cut } from "./card.mjs";
+import { THERE } from "./guide.mjs";
 import { FILTERS, distance, drawMe, drawMission, drawPin, drawSign, drawWay, metres, spread } from "./map-marks.mjs";
 import { GOLD, INK, SOFT, TEXT, font, glass, goldButton, round, roundButton } from "./ui-look.mjs";
 
@@ -184,7 +185,12 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
 
   // ---- the drawing
 
-  const farTo = (e) => (e.q ? "…" : e.route ? distance(metres(e.route.length), lang) : ""); // "": no way there is known
+  function farTo(e) {
+    if (e.q) return "…";
+    if (!e.route) return ""; // no way there is known
+    const end = me.driving && e.route.points.at(-1), rest = end ? Math.hypot(e.x - end.x, e.y - end.y) : 0; // walked, as guide.left counts it
+    return distance(metres(e.route.length + (rest > THERE ? rest : 0)), lang);
+  }
   // What a finger may hit: never under 44 css px either way. go: null where the map is only covered.
   function hit(x, y, w, h, go) {
     const hw = Math.max(w, 44 * px), hh = Math.max(h, 44 * px);

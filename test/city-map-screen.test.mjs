@@ -392,3 +392,14 @@ test("keys held when it opens move it only once they have been let go", () => {
   s.draw();
   near(s.view().cx, 200);
 });
+
+test("by car, a way that ends further than 160 short of the place counts the walk too, as the box does", () => {
+  for (const [driving, short, words] of [[true, 320, "240 m"], [true, 160, "210 m"], [false, 320, "210 m"]]) {
+    const s = setup({ me: { ...ME, driving }, missions: [] });
+    s.tap(...s.screen(210, 136));
+    const q = s.asked.at(-1); // 2240 long, ending `short` before the place
+    q.run = () => { q.route = { points: [{ x: ME.x, y: ME.y, s: 0 }, { x: q.dest.x - short, y: q.dest.y, s: 2240 }], length: 2240 }; return true; };
+    s.solve();
+    assert.ok(s.texts().some((t) => t.endsWith(`${words} ${driving ? "en carro" : "a pie"}`)), s.texts().join("|"));
+  }
+});

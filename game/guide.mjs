@@ -195,6 +195,7 @@ export function createPaths({ cols, rows, kinds, ways, lanes, open, tile = 32 })
 }
 
 const CELL = 32, THERE = 160, AFOOT = 96, JUMP = 320, AHEAD = 40 * CELL; // units
+export { THERE };
 const ASTRAY = 4 * CELL, ASTRAY_DRIVING = 6 * CELL, MOVED = 2 * CELL, OFF_MS = 700, AGAIN_MS = 1000, NODES = 800; // NODES: a frame
 const heading = (a, b) => Math.atan2(b.x - a.x, a.y - b.y);
 
