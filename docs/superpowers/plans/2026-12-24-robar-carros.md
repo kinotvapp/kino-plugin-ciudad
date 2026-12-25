@@ -128,3 +128,12 @@ report({ what: "patrol_car", p })   // he has driven off in one: MOST of 4 stars
 The first time in a game it is the first one: it says what to do
 - Once for each time he comes up to one (again after he has been 120 u from all of them), and never twice in 20 s. Not in a chase, a fight, a talk, a panel, at the wheel or on a bus.
 - [ ] Smoke: "beside a TransmiKino in the street he says that he has to go to a station; once; on a platform, not". Commit: `feat: Kino says where a TransmiKino is boarded`
+
+### Task 5: The patrol cars parked at the stations (asked for by the owner, 2026-12-24)
+
+**Depends on the taxi being merged.** **Files:** `game/parked.mjs`, `test/parked.test.mjs`, `test/main-smoke.test.mjs`; `game/main.js` only if a police car of a lot is told apart somewhere.
+
+- Today they are props of the map (`patrol`): scenery. As the `car` and `moto` of the lots (`DRAWN`, `fromLots`), each becomes a real vehicle, the traffic's `police`, where it stands: "Robar" over it, locked and with its alarm as any parked one, the siren at its wheel, `patrol_car` when he drives off (four stars, a chase at once). One that has no room at its vehicle's own size, or no way out to a road, stays a prop.
+- Taken, it is back the next day, as any of the lots.
+- `patrol-moto` stays scenery: there is no drawing of Kino on one.
+- [ ] Tests: as `test/parked.test.mjs` has for the lots (each has a way out, none on something solid, the grid people walk on does not change); smoke: "a patrol car at the station: alarm, off in it, four stars, siren". Commit: `feat: the patrol cars at the station can be stolen`
