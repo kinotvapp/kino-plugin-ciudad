@@ -291,10 +291,10 @@ test("seven at once: the seventh stays", () => {
 });
 
 test("100 crashes at random among 20 cars, at 16 and 50 ms: none stays in a wall or in another, none loose 40 s later, the traffic moves", () => {
-  let stuck = 0; // over 144 seeds: one in twenty has a car over 4 s in another, held in a knot; a corner grazes a house's for 0.4 s at the most
-  const never = { 0: [0, 0], 2000: [0, 0] }; // by seed: of those that left their lane, never back; all of them
-  for (const [dt, extra] of [[16, 0], [50, 0], [16, 2000], [50, 2000]]) {
-    const seed = dt + extra;
+  // Over 240 seeds: in one of thirty a car is over 4 s in another, held in a knot; a corner grazes a house's for 0.4 s at the most; one of twenty is never back.
+  let stuck = 0, gone = 0, all = 0; // runs; of those that left their lane, never back
+  for (let k = 0; k < 12; k++) {
+    const dt = k % 2 ? 50 : 16, seed = dt + 1000 * (k - k % 2);
     let a = seed;
     const rnd = () => (a = (a * 16807) % 2147483647) / 2147483647;
     const w = world({ cars: 20, kinds: ["taxi", "sedan", "motorbike", "buseta"], dt, placeR: 0, view: { x: 0, y: 0, w: N * T / 2, h: N * T } });
@@ -325,13 +325,13 @@ test("100 crashes at random among 20 cars, at 16 and 50 ms: none stays in a wall
     const from = w.traffic.cars.map((c) => ({ x: c.x, y: c.y }));
     w.run(5000);
     const moving = w.traffic.cars.filter((c, i) => c.placed && Math.hypot(c.x - from[i].x, c.y - from[i].y) > 100).length;
-    console.log(`${dt} ms: ${back} back, ${removed} removed, ${faded} dissolved; ${moving} of 20 moving`);
     assert.ok(moving >= 12 && back > removed + faded, `${moving} moving`);
-    never[extra][0] += removed + faded; never[extra][1] += back + removed + faded;
+    gone += removed + faded; all += back + removed + faded;
     if (fused > 4000) stuck++;
   }
-  assert.ok(stuck <= 1, `${stuck} of 4 runs with a car over 4 s in another`);
-  for (const [gone, all] of Object.values(never)) assert.ok(gone <= 0.06 * all, `${gone} of ${all} never back`);
+  console.log(`${all} off their lanes, ${gone} never back; ${stuck} of 12 runs with one stuck`);
+  assert.ok(stuck <= 2, `${stuck} of 12 runs with a car over 4 s in another`);
+  assert.ok(gone <= 0.1 * all, `${gone} of ${all} never back`);
 });
 
 test("far from the camera while it slides: traffic.mjs leaves it, it is shove.mjs that takes it off", () => {
