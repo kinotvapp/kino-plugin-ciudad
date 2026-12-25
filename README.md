@@ -1,4 +1,4 @@
-# Kino Ciudad
+# Bogotá City (Kino Ciudad)
 
 A game for [Kino](https://kinotvapp.github.io/kino-plugins/): a local HTML/canvas page (`game/`) that runs offline.
 

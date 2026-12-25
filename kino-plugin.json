@@ -1,11 +1,11 @@
 {
   "id": "kino-ciudad",
-  "name": "Kino Ciudad",
+  "name": "Bogotá City",
   "version": "0.15.0",
   "apiVersion": 41,
   "entry": "plugin.js",
   "icon": "icon.png",
-  "description": "Experimento: Kino pasea por una ciudad vista desde arriba.",
+  "description": "Te quedaste sin trabajo y con veinte mil pesos en Bogotá. Recorre la ciudad, conversa con los vecinos, gánate la vida en un taxi y cuídate de la policía.",
   "hosts": [],
   "capabilities": [
     "screen"
@@ -15,8 +15,8 @@
   ],
   "discoverable": false,
   "screen": {
-    "label": "Kino Ciudad",
-    "labelEn": "Kino Ciudad",
+    "label": "Bogotá City",
+    "labelEn": "Bogotá City",
     "icon": "play",
     "web": {
       "entry": "game/index.html",

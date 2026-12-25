@@ -1,7 +1,7 @@
 {
-  "name": "Kino Ciudad",
-  "short_name": "Kino Ciudad",
-  "description": "Una Bogotá pequeña vista desde arriba para pasear, hablar con sus vecinos y manejar.",
+  "name": "Bogotá City",
+  "short_name": "Bogotá City",
+  "description": "Te quedaste sin trabajo y con veinte mil pesos en Bogotá. Recorre la ciudad, conversa con los vecinos, gánate la vida en un taxi y cuídate de la policía.",
   "lang": "es",
   "start_url": "./index.html",
   "scope": "./",
