@@ -231,6 +231,11 @@
       "sha256": "12ef1e5234df35ddce8b3def42d01dfae7eb78a86c9fbad9cb3470e42b4c0f66"
     },
     {
+      "path": "game/guide.mjs",
+      "bytes": 14735,
+      "sha256": "c58a48e89ca2be09ef062d3bef1052919fdced913df4309fe29c86035c454acf"
+    },
+    {
       "path": "game/habits.mjs",
       "bytes": 15405,
       "sha256": "0bfd13b30c70f3492cc192d86f2510ecdc02d312add0b8d383559014d22eccaa"
@@ -867,8 +872,8 @@
     },
     {
       "path": "game/ways.mjs",
-      "bytes": 16125,
-      "sha256": "d1052edcb831bfcbfa141ebd2d3170f29de4a1f257441a3111b713d8e1a87344"
+      "bytes": 16103,
+      "sha256": "5d48a2e2d5a2539561fe0c226af2c524bcb0a32c9bd1a72df2800d5b627cd66b"
     },
     {
       "path": "game/web-ai.mjs",
