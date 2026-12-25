@@ -1,6 +1,7 @@
-// Fight controls on the #ui canvas: the fist button, a foe's energy bar and the ground-to-screen mapping.
+// Fight controls on the #ui canvas: the fist button, the button over a vehicle he can take, a foe's energy bar and the ground-to-screen mapping.
 import { touchButton } from "./kit/touch.mjs";
 import { COLOURS, colourIndex } from "./health-hud.mjs";
+import { font, goldButton, INK } from "./ui-look.mjs";
 
 export let R = 30; // of the round buttons on the right
 export const MARGIN = 46; // theirs from the corner (ride.mjs has its own)
@@ -28,7 +29,7 @@ const CELL = 192; // CELL: one state in sprites/fist.png (tools/cut_fist.py)
  * The punch button, bottom right. layout(viewW, viewH) places it, draw(ctx) paints it, `held` while a finger is on it.
  * onPunch fires once per touch, at touch down. visible(): false hides it and ignores touches.
  * image: sprites/fist.png, the normal cell then the pressed one. other(): a sheet of the same layout to show instead
- * (sprites/wheel.png beside a car), or null; what a press began with stays until the finger is up.
+ * (sprites/getout.png at the wheel), or null; what a press began with stays until the finger is up.
  */
 export function createFistButton({ pointers, onPunch, visible = () => true, image, other = () => null }) {
   let pressed = null;
@@ -56,6 +57,47 @@ export function createFistButton({ pointers, onPunch, visible = () => true, imag
       ctx.restore();
     },
     dispose: button.dispose,
+  };
+}
+
+const W = 64, H = 30, HIT = 44, TOP = 40; // of the button over a vehicle. W: room for the longest of its words; HIT: how high a finger hits it; TOP: under health, money and the stars
+
+/**
+ * The button over the car or motorbike Kino can take: what it is for, said where the vehicle is.
+ * onPress fires once per touch, at touch down; visible(): false hides it and ignores touches. label(): what it says.
+ */
+export function createCarButton({ pointers, onPress, visible, label }) {
+  const at = { x: -1e4, y: -1e4 }; // its middle; nowhere until it is put
+  let finger = null;
+  const offs = [
+    pointers.onDown((q) => {
+      if (q.claimed || !visible() || Math.abs(q.x - at.x) > W / 2 || Math.abs(q.y - at.y) > HIT / 2) return;
+      q.claimed = true; // a second finger on a held button is the button's too
+      if (finger !== null) return;
+      finger = q.id;
+      onPress();
+    }),
+    pointers.onUp((q) => { if (q.id === finger) finger = null; }),
+  ];
+  return {
+    at,
+    get held() { return finger !== null; },
+    /** Its middle at (x, y), or as near as it is whole on the screen and off the fist button's circle. */
+    place(x, y, viewW, viewH) {
+      at.x = Math.min(viewW - W / 2, Math.max(W / 2, x));
+      at.y = Math.min(viewH - HIT / 2, Math.max(TOP + HIT / 2, y));
+      const left = viewW - MARGIN - R - W / 2;
+      if (at.x > left && at.y + HIT / 2 > viewH - MARGIN - R) at.x = left;
+    },
+    draw(ctx) {
+      if (!visible()) return;
+      ctx.save();
+      goldButton(ctx, at.x - W / 2, at.y - H / 2, W, H, H / 2, finger !== null);
+      ctx.font = font(13, true); ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = INK;
+      ctx.fillText(label(), at.x, at.y);
+      ctx.restore();
+    },
+    dispose() { offs.forEach((f) => f()); },
   };
 }
 

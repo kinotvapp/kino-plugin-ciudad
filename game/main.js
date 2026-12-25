@@ -57,7 +57,7 @@ import { createTitleSiren } from "./title-siren.mjs";
 import { createBuzz } from "./buzz.mjs";
 import { formatAudioDiag } from "./audio-diag.mjs";
 import { createSoundEvents, HORN } from "./sound-events.mjs";
-import { createFistButton, drawEnergy, toView, fromView, MARGIN } from "./fight-hud.mjs";
+import { createFistButton, createCarButton, drawEnergy, toView, fromView, MARGIN, R } from "./fight-hud.mjs";
 import { createBrowser } from "./browser.mjs";
 import { cellFor, createCarhits } from "./carhits.mjs";
 import { createDrivers } from "./drivers.mjs";
@@ -159,12 +159,13 @@ const BUSY_ZONES = new Set([...HAS.offices, ...HAS.airport]); // offices, tall b
 const NO_CREW = []; // out of a chase nobody fights him
 const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur", loud: 0.5 }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
 const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" };
+const ROB = { es: "Robar", en: "Steal" }, GET_IN = { es: "Subir", en: "Get in" }; // over a vehicle he can take; the second, one he has driven
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
 // The unit vector of each of the 8 directions (walker.mjs DIRS), along which a fighter's drawing is thrown.
 const D = Math.SQRT1_2, DX = [0, D, 1, D, 0, -D, -1, -D], DY = [1, D, 0, -D, -1, -D, 0, D];
 // The fight events that show a spark: how large, how far past the middle of who is hit, along the blow, and how far below it. Of a
 // blow that is stopped, at their hands.
-const SPARK_MS = 160, SPARKS = { punch: [1, 3, -8], kick: [1, 3, 3], stomp: [1, 0, 7], hurt: [1, 2, -8], blow: [1, 2, -8], block: [0.6, -6, -8], guard: [0.6, -6, -8] };
+const SPARK_MS = 160, SPARKS = { punch: [1, 3, -8], kick: [1, 3, 3], stomp: [1, 0, 7], hurt: [1, 2, -8], blow: [1, 2, -8], block: [0.6, -4, -8], guard: [0.6, -4, -8] };
 const HIS = { punch: true, kick: true, stomp: true }; // his blows that hurt somebody
 const HIT_LIGHT = 2.5; // of who has just been hit by him, as a room's light (gl.stand)
 const SEEN = { punch: true, kick: true, stomp: true, hurt: true, blow: true, guard: true }; // those that make people say there is a fight
@@ -193,7 +194,7 @@ const STEPS = { images: 10, map: 3, atlas: 6, houses: 12, textures: 8, posts: 4,
 const go = createLoading(STEPS, { slow: Number(PREVIEW.get("slow")) || 0 });
 const IMAGES = STEPS.images / Object.values(STEPS).reduce((a, b) => a + b);
 // Only what the title and the still city need: the ground's and the people's sheets come with the city (play's load).
-const assets = await loadAssets({ images: { sheet: "sprites/sheet.webp", kino: "sprites/kino.webp", props: "sprites/props.webp", roofs: "sprites/roofs.webp", fist: "sprites/fist.png", rob: "sprites/rob.png", wheel: "sprites/wheel.png", getout: "sprites/getout.png" } }, (done, total) => cover?.style.setProperty("--done", IMAGES * done / total))
+const assets = await loadAssets({ images: { sheet: "sprites/sheet.webp", kino: "sprites/kino.webp", props: "sprites/props.webp", roofs: "sprites/roofs.webp", fist: "sprites/fist.png", rob: "sprites/rob.png", getout: "sprites/getout.png" } }, (done, total) => cover?.style.setProperty("--done", IMAGES * done / total))
   .catch((e) => { cover?.setAttribute("data-failed", failed()); throw e; });
 // Sound loads in the background: the title does not wait for it, and a sound that failed to load just stays silent.
 const sfx = createSfx({ kino });
@@ -373,10 +374,14 @@ const play = (() => {
   const canPunch = () => canAct() && !city.ride.away && !city.indoors && !talking.on;
   P.onDown((q) => { if (!q.claimed && (city?.ride.down(q.x, q.y, q.id) || city?.movies.down(q.x, q.y, q.id) || city?.shopping.down(q.x, q.y, q.id))) q.claimed = true; }); // the cinema, boarding and fast travel, before the fist: the panel covers it
   P.onUp((q) => { city?.ride.up(q.id); city?.movies.up(q.id); city?.shopping.up(q.id); });
+  // Over the car or motorbike he can take; at the wheel the way out is the round button's.
+  const carShown = () => canPunch() && !city.driving.on && !!city.taking.can && !city.taking.busy && !fought() && card.id === -1 && !city.ride.busy && !city.movies.busy && !city.shopping.busy;
+  const take = () => city.taking.press(); // false, nobody to have out of it: it honks, and the touch is spent
+  const carButton = createCarButton({ pointers: P, onPress: take, visible: carShown, label: () => t(city.taking.kind === "own" ? GET_IN : ROB) });
   const fist = createFistButton({ pointers: P, image: assets.images.fist, visible: canPunch, onPunch: press, other: () => assets.images[buttonNow()] ?? null });
-  // What the round button is for: out of the car he drives, into a car, or his fists.
-  const buttonNow = () => city.driving.on ? "getout" : city.taking.can ? "wheel" : "fist";
-  function press() { if (!city.taking.press()) city.fight.punch(); }
+  // What the round button is for: out of the car he drives, or his fists.
+  const buttonNow = () => city.driving.on ? "getout" : "fist";
+  function press() { if (city.driving.on) city.taking.press(); else city.fight.punch(); }
   fist.layout(view.viewW, view.viewH);
   let pesosShown = null;
   let fistShown = 0; // 0 hidden, 1 up, 2 held: what #ui last showed
@@ -407,6 +412,12 @@ const play = (() => {
     toView(kinoState.x, kinoState.y, cam, view.viewW, view.viewH, at2);
     card.place(x, y, head, at2.x, at2.y);
   }
+  // Its middle 8 over the vehicle's drawing: half of what the drawing takes up and down the screen, above its middle.
+  function placeCarButton() {
+    const car = city.taking.can, { vehicle: v, hx, hy } = car, c = Math.cos(cam.angle ?? 0), s = Math.sin(cam.angle ?? 0);
+    toView(car.x, car.y, cam, view.viewW, view.viewH, at2, (v.zoom ?? 1) * (v.length * Math.abs(hx * s + hy * c) + v.width * Math.abs(hy * s - hx * c)) / 2);
+    carButton.place(at2.x, at2.y - 8, view.viewW, view.viewH);
+  }
   const stick = joystick({ pointers: P, side: "left", viewW: () => view.viewW, radius: 48 });
 
   // The screen has more pixels than the page: up to twice as many a side are drawn, fewer on a slow device.
@@ -415,7 +426,7 @@ const play = (() => {
   pc?.onRelay(() => { fist.layout(view.viewW, view.viewH); uiDirty = true; stillAt = -Infinity; }); // fingers or keys: only the UI
   // E is for the other button: the round one by the corner has Space, and is E's too only when there is no other.
   const other = () => city.ride.act ?? city.movies.act ?? city.shopping.act ?? card.act;
-  const moment = () => other() ?? (canPunch() && buttonNow() !== "fist" ? { go: press } : null);
+  const moment = () => other() ?? (canPunch() && city.driving.on ? { go: press } : carShown() ? { go: take } : null);
 
   let started = false, wanted = Number(PREVIEW.get("police")) || 0, fined = PREVIEW.get("fine"); // preview only: ?fine=red (or wrong_way, pavement, bus_lane): told to pull over for it
   const held = PREVIEW.get("go")?.split(",").map(Number); // preview only: ?go=1,0 holds the stick
@@ -622,7 +633,8 @@ const play = (() => {
     // What Kino does to them is remembered, and the police may hear of it.
     const OFFENCE = { hit: "blow", run_over: "run_over", car: "vehicle", stole_car: "vehicle" };
     const nursing = (id) => !!city?.ambulance.crewOnDuty(id), inWard = (id) => { const c = people.change(id); return c?.what === "ward" && clock.ms < c.at; };
-    const tell = (what, p, by = "kino", wheel) => { city.people.tell(what, p, by, wheel); if (what === "run_over") city.company.event("crash", p.x, p.y); if (p && by === "kino" && OFFENCE[what]) offence(what === "hit" && nursing(p.id) ? "medic" : OFFENCE[what], p); if (what === "lost_to_kino" && by === "kino" && police?.untouchable(p.id)) offence("felled", p); }; // medic: the police know no such word, and take it as grave
+    const tell = (what, p, by = "kino", wheel) => { city.people.tell(what, p, by, wheel); if (what === "run_over") city.company.event("crash", p.x, p.y); if (p && by === "kino" && OFFENCE[what]) offence(what === "hit" && nursing(p.id) ? "medic" : OFFENCE[what], p); // medic: the police know no such word, and take it as grave
+      if (what === "lost_to_kino" && by === "kino" && police?.untouchable(p.id)) offence("felled", p); };
     const untouchable = (id) => !!police?.untouchable(id);
     const free = (id) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === id) return false; return !people.gone(id) && carhits.inCar(id) === undefined && !carhits.onFoot(id) && !inWard(id) && !city?.ambulance.busy(id); };
     await go.pause();
@@ -853,7 +865,7 @@ const play = (() => {
       if (went === "moved" || film === "moved" || did === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
       const took = taking.update(dt, canAct() && !away && !talking.on && !ride.busy && !movies.busy && !shopping.busy && !fought() && !fight.busy && knockLeft <= 0, pc?.push()?.strength ?? stick.strength);
       if (took === "out") state.dir = dirIndex(me.x + KINO_BOX / 2 - driving.x, me.y + KINO_BOX / 2 - driving.y);
-      if (took && took !== "locked") playAt(FIGHT_SOUND.door, me.x, me.y);
+      if (took && took !== "locked" && took !== "fight") playAt(FIGHT_SOUND.door, me.x, me.y);
       if (took === "in") city.offence("vehicle", { id: -1, x: driving.x, y: driving.y });
       if (held) { stick.dx = held[0]; stick.dy = held[1]; stick.strength = 1; }
       const pad = pc?.push() ?? stick; // the keys held are a stick pushed all the way
@@ -1204,16 +1216,18 @@ const play = (() => {
       const key = meterKey(health.value, health.max, health.blink), stars = starsKey(city.police.heat, city.police.state, city.clock);
       const foe = city.fight.bar;
       const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = telling || performance.now() - readyAt < BAR_MS || stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.moving || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing;
-      const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "wheel", "getout"].indexOf(buttonNow()) : 0;
+      const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "getout"].indexOf(buttonNow()) : 0;
       placeCard();
+      const carUp = carShown(); // it follows its vehicle: repainted while up, and once more when gone
+      if (carUp) placeCarButton();
       city.address.place(ctx, cam, view.viewW, view.viewH, x, y, size);
       if (city.pill.dirty || city.address.dirty) uiDirty = true;
       const storyNow = storyOn() ? storyHud.key(tellStory()) : -1;
-      if (show || uiDirty || storyNow !== storyShown || key !== lastKey || stars !== starsShown || fistNow !== fistShown || card.dirty || talking.dirty || city.policeHud.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
+      if (show || carUp || uiDirty || storyNow !== storyShown || key !== lastKey || stars !== starsShown || fistNow !== fistShown || card.dirty || talking.dirty || city.policeHud.dirty || city.ride.dirty || city.movies.dirty || city.shopping.dirty || city.purse.balance !== pesosShown) {
         pesosShown = city.purse.balance;
         fistShown = fistNow; storyShown = storyNow;
         ctx.clearRect(0, 0, view.viewW, view.viewH);
-        uiDirty = show; lastKey = key;
+        uiDirty = show || carUp; lastKey = key;
         if (foe) {
           // Over their head, or under their feet when they are below him: there it would cover his face.
           toView(foe.x, foe.y, cam, view.viewW, view.viewH, barAt, foe.y > y ? -size / 2 - 2 : size / 2 + 6);
@@ -1224,6 +1238,7 @@ const play = (() => {
         city.football.draw(ctx, cam, view.viewW, view.viewH);
         if (off) drawFaint();
         if (stick.active && !talking.on && pc?.kind !== "keys") stick.draw(ctx); // no thumb to show where it pushes
+        carButton.draw(ctx);
         fist.draw(ctx);
         drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
         city.purse.draw(ctx, assets.images.rob);
@@ -1329,7 +1344,7 @@ const play = (() => {
     const { fight, ride, posts, station } = city, far = (w) => Math.hypot(w.x - kinoState.x, w.y - kinoState.y), near = posts.reduce((a, b) => (far(b) < far(a) ? b : a));
     station.x = near.x; station.y = near.y;
     buzz.feel("down");
-    fight.reset(); city.cops.reset(); offT = 0; fightTalk.clear(); city.hawkers.clear(); city.company.clear(); talking.stop(); voices.hushAll(); sfx.siren.stopAll(); card.hide(); knockLeft = 0; flashLeft = 0;
+    fight.reset(); city.cops.reset(); offT = 0; dropSparks(); talking.stop(); voices.hushAll(); sfx.siren.stopAll(); card.hide(); knockLeft = 0; flashLeft = 0;
     ride.update(0, false); city.movies.update(0, false); city.shopping.update(0, false); city.taking.stop(); // their buttons and panels too
   }
   function answered(choice) {
@@ -1564,6 +1579,7 @@ const play = (() => {
     if (canPunch()) pc.tag(ctx, view.viewW - MARGIN, view.viewH - MARGIN, "Space");
     const at = other();
     if (at && at.x >= 0 && !(card.act && at.x === card.act.x && at.y === card.act.y)) pc.tag(ctx, at.x, at.y, "E"); // the card's is no round button
+    if (!at && carShown()) pc.tag(ctx, carButton.at.x, carButton.at.y + 15 - R, "E"); // tag() writes under a round button: here, under the pill
     if (telling && !talking.on && city.police.state !== "caught" && !city.shopping.busy && !city.movies.busy && !city.ride.busy) pc.drawHint(ctx, view.viewW, view.viewH);
   }
   function drawHud() {
