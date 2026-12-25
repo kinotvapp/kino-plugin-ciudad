@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "build": "node sdk/game/build-files.mjs .",
-    "sign": "node sdk/game/build-files.mjs . --sign kino-author-key.pem --repo your-user/your-repo",
+    "build": "node tools/build-kino.mjs",
+    "sign": "node tools/build-kino.mjs --sign kino-author-key.pem --repo your-user/your-repo",
     "validate": "node sdk/validate.mjs .",
     "push": "node sdk/dev.mjs push"
   },
