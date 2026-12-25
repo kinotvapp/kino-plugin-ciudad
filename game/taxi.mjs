@@ -24,7 +24,9 @@ const CALLING = { es: "¡Taxi!", en: "Taxi!" }, KNOCKS = { es: "Golpes", en: "Kn
 
 const round500 = (n) => Math.round(n / 500) * 500;
 export const fareOf = (cells) => round500(4000 + 120 * cells);
-export const timeOf = (cells) => 15000 + cells * 32 / 80 * 1000;
+const MEAN_SPEED = 80; // u/s a ride is timed at
+const timeFor = (units) => 15000 + units / MEAN_SPEED * 1000;
+export const timeOf = (cells) => timeFor(cells * 32);
 
 const lines = (...pairs) => pairs.map(([es, en]) => ({ es, en }));
 export const LINES = {
@@ -45,8 +47,10 @@ export const LINES = {
     ["Hasta aquí llegamos, y no pago", "This is as far as we go, and I'm not paying"], ["¡Qué tal la gracia! Me tocó a pie", "Very funny! Walking it is"], ["Así no hay quien llegue, vecino", "Nobody gets anywhere like this, neighbour"]),
 };
 
-/** Which of the city's places a cab can be told to go to: those with a road cell within 3 cells of their door, and where to stop there. */
-export function stopsOf(workplaces, kindAt, tile = 32) {
+// A "road" here is a car's lane, isLane(c, r): the ground nobody walks on is grass and earth too, where no ride can end.
+
+/** Which of the city's places a cab can be told to go to: those with a lane within 3 cells of their door, and where to stop there. */
+export function stopsOf(workplaces, isLane, tile = 32) {
   const out = [];
   for (const { key, name, x, y } of workplaces) {
     if (!name) continue;
@@ -54,22 +58,30 @@ export function stopsOf(workplaces, kindAt, tile = 32) {
     let best = null, least = Infinity;
     for (let j = r - 3; j <= r + 3; j++) for (let i = c - 3; i <= c + 3; i++) {
       const sx = (i + 0.5) * tile, sy = (j + 0.5) * tile, d = Math.hypot(sx - x, sy - y);
-      if (d < least && kindAt(sx, sy) === KIND.ROAD) { least = d; best = { key, name, x: sx, y: sy }; }
+      if (d < least && isLane(i, j)) { least = d; best = { key, name, x: sx, y: sy }; }
     }
     if (best) out.push(best);
   }
   return out;
 }
 
+/** May one hail from there: on the pavement, a lane a step or two away in a straight line. */
+export function atKerb(p, kindAt, isLane, tile = 32) {
+  if (kindAt(p.x, p.y) !== KIND.WALK) return false;
+  const c = Math.floor(p.x / tile), r = Math.floor(p.y / tile);
+  for (let d = 1; d <= REACH; d++) if (isLane(c + d, r) || isLane(c - d, r) || isLane(c, r + d) || isLane(c, r - d)) return true;
+  return false;
+}
+
 /** citizens: createCitizens'; stops: [{ key, name: { es, en }, x, y }], doors that can be driven to; earn(n): into his pocket;
  *  fits(p): may this one hail a cab (not an officer, nor who the story needs); see(a, b): nothing built between; seed: of its luck. */
-export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see = () => true, seed = 1, tile = 32 }) {
+export function createTaxi({ citizens, stops, isLane, earn, tell, fits = () => true, see = () => true, seed = 1, tile = 32 }) {
   const rng = { rng: hash(seed, 0, 41) || 1 }, said = {};
   const client = { id: -1, p: null }, ride = { to: null, left: 0, total: 0, fare: 0, knocks: 0 };
   const events = [], later = []; // later: told between two updates, by knock() and end()
   const seat = { x: 0, y: 0, hx: 0, hy: -1, width: 31, length: 57.5 }; // the car as it was last, for who gets out when he has left it
   const door = { x: 0, y: 0 }, at = { x: 0, y: 0, angle: 0, on: false };
-  let state = "off", count = 0, queued = 0, updating = false, wait = 0, ms = 0, apart = 0, past = 0, was = 0; // past: how long he has been driving away from who calls, was: how far they were
+  let state = "off", last = -1, timed = false, count = 0, queued = 0, updating = false, wait = 0, ms = 0, apart = 0, past = 0, was = 0; // past: how long he has been driving away from who calls, was: how far they were
 
   const below = (n) => random(rng) % n;
   function line(kind, list) { // never the one before
@@ -84,7 +96,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
     e.type = type; e.x = x; e.y = y; e.id = client.id; e.n = n; e.say = say;
   }
   const nextCall = () => { wait = NEXT_CALL + below(NEXT_MORE); };
-  function done() { client.id = -1; client.p = null; state = "free"; nextCall(); } // update() makes it "off" if he is not working
+  function done() { last = client.id; client.id = -1; client.p = null; state = "free"; nextCall(); } // update() makes it "off" if he is not working
   const mine = () => client.p.id === client.id && citizens.held(client.p) && client.p.by === OURS;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -104,7 +116,7 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
       const p = citizens.at(i), dx = p.x - cab.x, dy = p.y - cab.y, d = Math.hypot(dx, dy);
       if (d < NEAREST * tile || d > FARTHEST * tile || (!still && dx * cab.hx + dy * cab.hy < 0)) continue;
       if (p.x < view.x || p.x > view.x + view.w || p.y < view.y || p.y > view.y + view.h) continue;
-      if (p.yard || p.out > 0 || !citizens.atEase(p) || !kerb(p) || !fits(p) || !see(cab, p)) continue;
+      if (p.id === last || p.yard || p.out > 0 || !citizens.atEase(p) || !atKerb(p, citizens.kindAt, isLane, tile) || !fits(p) || !see(cab, p)) continue;
       const ahead = dx * cab.hx + dy * cab.hy, score = still ? -d : ahead >= AIM_NEAR * tile && ahead <= AIM_FAR * tile ? 1 : 0;
       if (score < top) continue;
       if (score > top) { top = score; n = 0; }
@@ -118,13 +130,6 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
     emit("hail", best.x, best.y, line("hail", LINES.hail));
     return true;
   }
-  const road = (x, y) => citizens.kindAt(x, y) === KIND.ROAD;
-  function kerb(p) { // on the pavement, the road a step or two away in a straight line
-    if (citizens.kindAt(p.x, p.y) !== KIND.WALK) return false;
-    for (let d = tile; d <= REACH * tile; d += tile) if (road(p.x + d, p.y) || road(p.x - d, p.y) || road(p.x, p.y + d) || road(p.x, p.y - d)) return true;
-    return false;
-  }
-
   // The point by the door of that side into `door`; false where it cannot be stood on.
   function beside(side) {
     const off = seat.width / 2 + DOOR, on = -0.2 * seat.length; // as a driver's (carhits.mjs)
@@ -163,15 +168,18 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
     citizens.absent(client.id, true);
     emit("door", cab.x, cab.y);
     client.p = null; state = "riding"; apart = 0;
-    ride.to = to; ride.fare = fareOf(cells); ride.total = ride.left = timeOf(cells); ride.knocks = 0;
+    ride.to = to; ride.fare = fareOf(cells); ride.total = ride.left = timeOf(cells); ride.knocks = 0; timed = false;
     emit("board", cab.x, cab.y, line("to", LINES.to(to.name)));
   }
 
-  // Back into the streets by one door or the other. With no room at all they are still nobody's prisoner.
+  // Back into the streets: by the door onto the pavement, else the right one and then the left, which gives onto the other lane.
+  // With no room at all they are still nobody's prisoner.
   function getOut() {
     citizens.absent(client.id, false);
     let p = null;
-    for (let side = 1; side >= -1 && !p; side -= 2) if (beside(side)) p = citizens.arrive(client.id, door.x, door.y);
+    for (let any = 0; any < 2 && !p; any++) for (let side = -1; side <= 1 && !p; side += 2) { // -1: the right one
+      if (beside(side) && (any || citizens.kindAt(door.x, door.y) === KIND.WALK)) p = citizens.arrive(client.id, door.x, door.y);
+    }
     emit("door", p?.x ?? seat.x, p?.y ?? seat.y);
     return p;
   }
@@ -238,6 +246,13 @@ export function createTaxi({ citizens, stops, earn, tell, fits = () => true, see
       if (++ride.knocks < MOST_KNOCKS) return;
       frighten("scared");
       tell("bad_ride", { id: client.id, x: seat.x, y: seat.y });
+    },
+    /** The way found to where they go is so long: the time of the ride is for no less, once. */
+    reach(length) {
+      if (state !== "riding" || timed) return;
+      timed = true;
+      const more = Math.max(0, timeFor(length) - ride.total);
+      ride.total += more; ride.left += more;
     },
     end() {
       if (inside()) { getOut(); done(); } else if (client.p) letGo();

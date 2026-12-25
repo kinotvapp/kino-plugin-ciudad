@@ -119,7 +119,7 @@ import { createStreetPill } from "./street-pill.mjs";
 import { createAddressPanel } from "./address-panel.mjs";
 import { createStory } from "./story.mjs";
 import { createStoryCast } from "./story-cast.mjs";
-import { createStoryHud } from "./story-hud.mjs";
+import { BOX_END, MINI, createStoryHud } from "./story-hud.mjs";
 import { createScript } from "./script.mjs";
 import { pesos, PRICES } from "./prices.mjs";
 import { WORK, createTaxi, stopsOf as cabStops } from "./taxi.mjs";
@@ -810,9 +810,9 @@ const play = (() => {
     shopping.onBuy = (place) => city.hawkers.thank(place);
     // Who may hail a cab: nobody the story, a talk or a bubble has, nor who would shut their stall by going; and in sight.
     const sellers = places.workplaces().filter((w) => w.seller);
-    city.mayHail = (p) => !untouchable(p.id) && !story.isCast(p.id) && !isNeeded(p.id) && !busy(p) && card.id !== p.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id)
+    city.mayHail = (p) => !untouchable(p.id) && !story.isCast(p.id) && !isNeeded(p.id) && !busy(p) && card.id !== p.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id) && !carhits.onFoot(p.id)
       && !sellers.some((w) => attendant(citizens, w.seller) === p) && inSight(p);
-    city.taxi = createTaxi({ citizens, stops: cabStops(places.workplaces(), citizens.kindAt), see, seed: Date.now(), earn: (n) => people.money.wallet.earn(n, "taxi"), tell,
+    city.taxi = createTaxi({ citizens, stops: cabStops(places.workplaces(), isLane), isLane, see, seed: Date.now(), earn: (n) => people.money.wallet.earn(n, "taxi"), tell,
       fits: city.mayHail });
     // Who is about talks: two who stop, who greets in passing, who has seen something, the couples who walk together. Its dice, as those of the habits, are always the same: they move people.
     city.company = createCompany({ citizens, placer, words: Object.fromEntries(Object.entries(GOSSIP).map(([k, list]) => [k, list.map((p) => t(p))])),
@@ -947,7 +947,7 @@ const play = (() => {
       const went = ride.update(dt, canAct() && !driving.on && !talking.on && !city.cops.rival(kinoState.x, kinoState.y)), handsFree = canAct() && !driving.on && !talking.on && !ride.busy && !taking.busy && !fought() && !fight.busy, film = movies.update(dt, handsFree && !shopping.busy), did = shopping.update(dt, handsFree && !movies.busy), inside = city.indoors = indoors(movies, shopping, city.police), away = ride.away || inside || driving.on; // before he gets in or out in this frame
       if (went) { knockLeft = 0; state.dir = ride.dir; }
       if (film) { knockLeft = 0; state.dir = movies.dir; fadeIn = FADE_IN_MS + dt; }
-      if (film === "moved") { city.taxi.end(); city.police.slip(clock.ms - wound); city.patrol.clear(); } // lost for good while the film ran; nobody waits at the door
+      if (film === "moved") { city.police.slip(clock.ms - wound); city.patrol.clear(); } // lost for good while the film ran; nobody waits at the door
       if (went === "moved" || film === "moved" || did === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
       const took = taking.update(dt, canAct() && !away && !talking.on && !ride.busy && !movies.busy && !shopping.busy && !fought() && !fight.busy && knockLeft <= 0, pc?.push()?.strength ?? stick.strength);
       if (took === "out") state.dir = dirIndex(me.x + KINO_BOX / 2 - driving.x, me.y + KINO_BOX / 2 - driving.y);
@@ -1502,6 +1502,7 @@ const play = (() => {
     // The way on the ground leads where who rides goes (guide.mjs), however the ride ends: a place of its own for each one.
     const ride = taxi.ride;
     if (!ride !== !errand) guide.errand(errand = ride && { x: ride.to.x, y: ride.to.y, name: ride.to.name });
+    if (ride && guide.route) taxi.reach(guide.route.length);
     const on = shift.working ? 1 : 0; // the button is up: he has a taxi under him, and nothing else going on
     if (!cabSaid[on] && !shift.chased && workShown()) { cabSaid[on] = true; kinoSaysUp(AT_CAB[on], true); }
     if (fare.ms > 0) { fare.ms -= dt; fare.t += dt; }
@@ -1519,7 +1520,7 @@ const play = (() => {
   function inSight(p) {
     const { viewW: w, viewH: h } = view, { x, y } = toView(p.x, p.y, cam, w, h, at2), top = toView(p.x, p.y, cam, w, h, at2, 26 * BODY).y - 30;
     return x >= 40 && x <= w - 40 && top >= 0 && y <= h - 40
-      && !(top < CORNER.h && x < CORNER.w + 28) && !(top < 69 && x > w - 234) // health and money; the mission
+      && !(top < CORNER.h && x < CORNER.w + 28) && !(top < BOX_END && x > w - MINI) // health and money; the minimap and its box
       && !(x > w - 120 && y > h - 150); // the round button and the one over it
   }
   // Over them; over the car while they are in it; over the gold mark while they call.
@@ -1558,7 +1559,6 @@ const play = (() => {
     const { me, driving, presence, pets, night0: at } = city;
     voices.hushAll();
     clock.skipTo(at.until);
-    city.taxi.end(); // whoever waited out a fine does not wait the night
     if (driving.on) driving.leave(); // a stolen car goes back
     me.x = at.x - KINO_BOX / 2; me.y = at.y - KINO_BOX / 2;
     health.restore(); knockLeft = 0; fadeIn = FADE_IN_MS; refill = true; uiDirty = true;
