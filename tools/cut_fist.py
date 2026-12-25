@@ -2,8 +2,8 @@
 two 192x192 cells.
 And the rob sheet (tools/ui/rob-sheet.png, 2x2: button, pressed, bundle of notes, coin) into game/sprites/rob.png, four
 cells; the fourth holds Kino's face for the corner of the screen instead of the coin (health-hud.mjs): the head and shoulders
-of his large drawing, as make_web_icons.py, in its marker colours. And the wheel and the way out (tools/ui/drive-sheet.png, 2x2: wheel, pressed, way out, Kino on the bike) into
-game/sprites/wheel.png and getout.png, two cells each. Everything outside each circle (loose specks, ragged rim) is dropped under a clean round mask.
+of his large drawing, as make_web_icons.py, in its marker colours. And the way out (tools/ui/drive-sheet.png, 2x2: wheel, pressed, way out, Kino on the bike; only the way out is
+drawn) into game/sprites/getout.png, two cells. Everything outside each circle (loose specks, ragged rim) is dropped under a clean round mask.
 Of the buttons only the white drawing is kept (and the green notes): the game draws the disc under it (ui-look.mjs orb).
 
 Usage: python tools/cut_fist.py [--check]   (--check compares in memory and never writes)
@@ -20,7 +20,7 @@ OUT = ROOT / "game" / "sprites" / "fist.png"
 ROB_SRC = ROOT / "tools" / "ui" / "rob-sheet.png"
 ROB_OUT = ROOT / "game" / "sprites" / "rob.png"
 DRIVE_SRC = ROOT / "tools" / "ui" / "drive-sheet.png"
-WHEEL_OUT, GETOUT_OUT = ROOT / "game" / "sprites" / "wheel.png", ROOT / "game" / "sprites" / "getout.png"
+GETOUT_OUT = ROOT / "game" / "sprites" / "getout.png"
 CELL, SS = 192, 4  # cell size, supersample of the mask edge
 FACE_SRC, FACE_BOX = ROOT / "tools" / "kino" / "alto" / "kino-stand.png", (128, 52, 272, 196)  # FACE_BOX: as make_web_icons.py
 
@@ -122,7 +122,7 @@ def build_rob():
 
 
 def pressed(g):
-    """The way out has no pressed drawing: its dark disc turns red like the wheel's, the lines stay black."""
+    """The way out has no pressed drawing: its dark disc turns red, the lines stay black."""
     a = np.array(g).astype(float)
     grey = a[:, :, :3].mean(axis=2)
     for c, red in enumerate((231, 48, 48)):
@@ -130,23 +130,19 @@ def pressed(g):
     return Image.fromarray(a.astype(np.uint8))
 
 
-def build_drive():
-    """The bytes of wheel.png and getout.png."""
+def build_getout():
+    """getout.png's bytes."""
     src = Image.open(DRIVE_SRC).convert("RGBA")
-    w, h, cells = src.width // 2, src.height // 2, []
-    for x, y in ((0, 0), (1, 0), (0, 1)):
-        a = np.array(src.crop((x * w, y * h, (x + 1) * w, (y + 1) * h)))
-        a[a[:, :, 3] < 200] = 0  # the glow
-        cells.append(cell(Image.fromarray(a)))
-    pngs = []
-    for pair in (cells[:2], (cells[2], pressed(cells[2]))):
-        out = Image.new("RGBA", (CELL * 2, CELL), (0, 0, 0, 0))
-        for i, c in enumerate(pair):
-            out.paste(bare(c), (i * CELL, 0))
-        png = io.BytesIO()
-        out.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(png, "PNG", optimize=True)
-        pngs.append(png.getvalue())
-    return pngs
+    w, h = src.width // 2, src.height // 2
+    a = np.array(src.crop((0, h, w, 2 * h)))
+    a[a[:, :, 3] < 200] = 0  # the glow
+    way = cell(Image.fromarray(a))
+    out = Image.new("RGBA", (CELL * 2, CELL), (0, 0, 0, 0))
+    out.paste(bare(way), (0, 0))
+    out.paste(bare(pressed(way)), (CELL, 0))
+    png = io.BytesIO()
+    out.quantize(colors=256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(png, "PNG", optimize=True)
+    return png.getvalue()
 
 
 def rgba(data):
@@ -157,14 +153,12 @@ if __name__ == "__main__":
     if "--check" in sys.argv:
         assert np.array_equal(rgba(OUT.read_bytes()), rgba(build())), "game/sprites/fist.png is stale"
         assert np.array_equal(rgba(ROB_OUT.read_bytes()), rgba(build_rob())), "game/sprites/rob.png is stale"
-        for path, data in zip((WHEEL_OUT, GETOUT_OUT), build_drive()):
-            assert np.array_equal(rgba(path.read_bytes()), rgba(data)), f"{path.name} is stale"
+        assert np.array_equal(rgba(GETOUT_OUT.read_bytes()), rgba(build_getout())), "game/sprites/getout.png is stale"
         print("check ok")
     else:
         OUT.write_bytes(build())
         print(f"wrote {OUT} ({OUT.stat().st_size} bytes)")
         ROB_OUT.write_bytes(build_rob())
         print(f"wrote {ROB_OUT} ({ROB_OUT.stat().st_size} bytes)")
-        for path, data in zip((WHEEL_OUT, GETOUT_OUT), build_drive()):
-            path.write_bytes(data)
-            print(f"wrote {path} ({len(data)} bytes)")
+        GETOUT_OUT.write_bytes(build_getout())
+        print(f"wrote {GETOUT_OUT} ({GETOUT_OUT.stat().st_size} bytes)")

@@ -21,7 +21,7 @@ import { ripples } from "./td-water.mjs";
 const NEAR = 300, TALLEST = 376, UNDER = 64;
 export const CLIP = { NEAR, TALLEST, UNDER };
 // A person in parts is three quads of the people's batch, and three of the casts'.
-const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 110, MAX_GHOSTS = 10, MAX_PAGES = 24, PAGE_STRIPS = 6, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
+const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 192, MAX_GHOSTS = 10, MAX_PAGES = 24, PAGE_STRIPS = 6, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 // The batches are drawn with one list of indices, long enough for the longest.
 const MAX_QUADS = Math.max(MAX_SPRITES, MAX_PEOPLE, MAX_SHADOWS, MAX_LIGHTS, MAX_CASTS);
 // How much nearer the eye each layer of a person in parts is than the one under it: they are on one plane, and where the
@@ -30,6 +30,7 @@ const LAYER_LIFT = 0.15;
 const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 3; // the light map is 1/MAP_SCALE of the canvas each way
 const { DYE_ROWS, TURNS } = GLSL;
 const MAX_CARS = 96; // boxes that cast, a frame
+const UNDER_CAR = 0.32; // how dark it is under one
 const HEIGHTS = 1024, SOFT = 768; // the shadow maps' texels a side
 const NORMAL_BAND = 256; // rows of a normal sheet uploaded in a frame
 const REACH = 160; // the height up to which what stands in view can be shaded
@@ -676,6 +677,17 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (nCars >= MAX_CARS || x + reach < rect.x || x - reach > rect.x + rect.w || y + reach < rect.y || y - reach > rect.y + rect.h) return;
     const o = nCars++ * 6;
     cars[o] = x; cars[o + 1] = y; cars[o + 2] = w; cars[o + 3] = h; cars[o + 4] = angle; cars[o + 5] = high;
+    under(x, y, w * GLSL.UNDER_W / 2, h * GLSL.UNDER_L / 2, Math.cos(angle), Math.sin(angle));
+  }
+  // The dark between it and the ground, all round it whatever the light: with only the sun's shadow it floats.
+  function under(x, y, w, h, c, s) {
+    if (shadows.n >= shadows.max) return;
+    const b = shadows.data;
+    let o = shadows.n++ * SPRITE_FLOATS;
+    b[o++] = x - w * c + h * s; b[o++] = y - w * s - h * c; b[o++] = 1; b[o++] = -1; b[o++] = 0; b[o++] = -UNDER_CAR;
+    b[o++] = x + w * c + h * s; b[o++] = y + w * s - h * c; b[o++] = 1; b[o++] = -2; b[o++] = 0; b[o++] = -UNDER_CAR;
+    b[o++] = x + w * c - h * s; b[o++] = y + w * s + h * c; b[o++] = 1; b[o++] = -2; b[o++] = 1; b[o++] = -UNDER_CAR;
+    b[o++] = x - w * c - h * s; b[o++] = y - w * s + h * c; b[o++] = 1; b[o++] = -1; b[o++] = 1; b[o] = -UNDER_CAR;
   }
   // The shadow of box j under a light that shifts it by (sx, sy) a unit of height: what it covers itself is left out, so the two
   // sides that look away from the light, swept.
@@ -684,7 +696,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     for (let i = 0; i < 2 && casters(); i++) { // half its width and length along the ground
       const k = (i ? -s * sx + c * sy : c * sx + s * sy) < 0 ? -0.5 : 0.5;
       const nx = (i ? -s * h : c * w) * k, ny = (i ? c * h : s * w) * k, ax = (i ? c * w : -s * h) / 2, ay = (i ? s * w : c * h) / 2, o = casts.n++ * SPRITE_FLOATS;
-      corner(o, x + nx - ax, y + ny - ay, 0, -1, 0, 0); corner(o + 6, x + nx + ax, y + ny + ay, 0, -1, 0, 0);
+      // From SOLE up, and as much nearer the light: from 0 the map reads no shadow along its foot, and a strip of sun parts it from the car.
+      const fx = x + nx - GLSL.SOLE * sx, fy = y + ny - GLSL.SOLE * sy;
+      corner(o, fx - ax, fy - ay, GLSL.SOLE, -1, 0, 0); corner(o + 6, fx + ax, fy + ay, GLSL.SOLE, -1, 0, 0);
       corner(o + 12, x + nx + ax, y + ny + ay, high, -1, 0, 0); corner(o + 18, x + nx - ax, y + ny - ay, high, -1, 0, 0);
     }
   }

@@ -24,7 +24,7 @@ const WIDE = 760, SIDE_W = 186, FILTERS_X = 212, BOX_W = 360, BIN = 6, AROUND = 
 const NUDGES = [0, -24, 24, -48, 48, -72, 72].flatMap((x) => [0, -16, 16, -32, 32, -48, 48, -64, 64, -80, 80].map((y) => [x, y])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 const LAND = "#101b30", TURQUOISE = "#4fe0d6", EDGE = "rgba(8,12,24,0.9)";
 const both = (es, en) => ({ es, en });
-const WORDS = { main: both("PRINCIPAL", "MAIN"), side: both("SECUNDARIAS", "SIDE"), take: both("Llévame", "Take me there"), remove: both("Quitar", "Remove"), foot: both("a pie", "on foot"), car: both("en carro", "by car") };
+const WORDS = { main: both("PRINCIPAL", "MAIN"), side: both("SECUNDARIAS", "SIDE"), take: both("Llévame", "Take me there"), remove: both("Quitar", "Remove"), rider: both("Primero deja a tu pasajero", "Drop your rider off first"), foot: both("a pie", "on foot"), car: both("en carro", "by car") };
 
 export function createCityMap({ sites, signs, zones, places, paths, guide, cols, rows, lang: given }) {
   const lang = /^es\b/i.test(given) ? "es" : "en"; // as t() does: Kino may say es-419, or a tongue there are no words in
@@ -99,7 +99,7 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
 
   const isTo = (e) => !!guide.to && (e.mission ? !!guide.to.mission : guide.to.x === e.x && guide.to.y === e.y);
   function golden() {
-    if (!pick) return;
+    if (!pick || guide.onErrand) return;
     if (isTo(pick)) guide.drop();
     else guide.set({ x: pick.x, y: pick.y, name: pick.name, box: pick.box, mission: !!pick.mission });
     close();
@@ -371,17 +371,21 @@ export function createCityMap({ sites, signs, zones, places, paths, guide, cols,
     if (pick.main !== undefined) drawMission(ctx, x + 26, mid, 28, pick.main);
     else if (pick.sign) drawSign(ctx, signs.get(pick.sign), x + 26, mid, 30);
     else drawPin(ctx, x + 26, mid + 13, 26);
-    const words = word(isTo(pick) ? WORDS.remove : WORDS.take);
-    ctx.font = font(14, true);
-    const bw = Math.max(100, Math.ceil(ctx.measureText(words).width) + 24), bx = x + w - bw - 8, room = bx - x - 56;
-    goldButton(ctx, bx, mid - 17, bw, 34, 9);
-    say(ctx, words, bx + bw / 2, mid + 1, font(14, true), INK, "center");
-    tag(ctx, "E", bx + bw - 3, mid - 17);
-    hit(bx, mid - 17, bw, 34, golden);
+    let room = w - 60; // with a rider the way is theirs: nothing to take on or off until they are there
+    if (!guide.onErrand) {
+      const words = word(isTo(pick) ? WORDS.remove : WORDS.take);
+      ctx.font = font(14, true);
+      const bw = Math.max(100, Math.ceil(ctx.measureText(words).width) + 24), bx = x + w - bw - 8;
+      room = bx - x - 56;
+      goldButton(ctx, bx, mid - 17, bw, 34, 9);
+      say(ctx, words, bx + bw / 2, mid + 1, font(14, true), INK, "center");
+      tag(ctx, "E", bx + bw - 3, mid - 17);
+      hit(bx, mid - 17, bw, 34, golden);
+    }
     ctx.font = font(14, true);
     say(ctx, cut(ctx, word(pick.name), room), x + 48, mid - 8, font(14, true), TEXT);
     const zone = word(places.zoneAt(pick.x, pick.y).name), far = farTo(pick);
-    const line = [zone === word(pick.name) ? "" : zone, far && `${far} ${word(me.driving ? WORDS.car : WORDS.foot)}`].filter(Boolean).join(" · ");
+    const line = guide.onErrand ? word(WORDS.rider) : [zone === word(pick.name) ? "" : zone, far && `${far} ${word(me.driving ? WORDS.car : WORDS.foot)}`].filter(Boolean).join(" · ");
     ctx.font = font(11);
     say(ctx, cut(ctx, line, room), x + 48, mid + 9, font(11), SOFT);
   }

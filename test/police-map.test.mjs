@@ -27,7 +27,7 @@ const free = (c, r) => { const k = kinds[r * cols + c]; return k === KIND.WALK |
 const run = (c, r, [dc, dr], most = 14) => { let n = 0; while (n < most && free(c + dc * (n + 1), r + dr * (n + 1))) n++; return n; };
 
 // One chase from an officer 3 to 8 cells off who saw him. who: "walks", "runs" (away, a corner now and then) or "zigzags".
-function chase(seed, who) {
+function chase(seed, who, four = false) {
   let s = seed * 2654435761 >>> 0 || 1;
   const R = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
   let c0, r0;
@@ -57,14 +57,18 @@ function chase(seed, who) {
   const [c, r] = spots[Math.floor(R() * spots.length)], id = officerIds[Math.floor(R() * officerIds.length)], mate = homes.officers[id][2];
   citizens.arrive(id, c * T + 16, r * T + 16);
   citizens.arrive(mate, c * T + 16, r * T + 16);
+  const extra = four ? officerIds.filter((o) => o !== id && o !== mate).slice(0, 2) : [];
+  for (const o of extra) citizens.arrive(o, c * T + 16, r * T + 16);
   const find = (who) => { for (let i = 0; i < citizens.count; i++) if (citizens.at(i).id === who) return citizens.at(i); return null; };
-  const officers = () => [id, mate].map((o, i) => ({ id: o, x: find(o)?.x ?? k.x, y: find(o)?.y ?? k.y, partner: i ? id : mate }));
+  const officers = () => [id, mate].map((o, i) => ({ id: o, x: find(o)?.x ?? k.x, y: find(o)?.y ?? k.y, partner: i ? id : mate })).concat(extra.map((o, i) => ({ id: o, x: find(o)?.x ?? k.x, y: find(o)?.y ?? k.y, partner: extra[i ^ 1] })));
   const police = createPolice({ officers, citizens, see, seed, money: { wallet: { balance: 0, has: () => false }, giveBack: () => [] }, station: { x: 0, y: 0 }, tell: () => {} });
-  police.report({ what: "blow", p: { id: -2, x: k.x, y: k.y } });
+  if (four) police.restore(4);
+  police.report({ what: "robbed", p: { id: -2, x: k.x, y: k.y } }); // seen, so the chase starts at once (a fight would have to go on)
   if (police.state !== "chase") return null;
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 });
   let dir = -1, next = 0;
   const cops = () => { const out = []; for (let i = 0; i < citizens.count; i++) if (citizens.at(i).by === "police") out.push(citizens.at(i)); return out; };
+  let fought = 0;
   for (let t = 0; t < 100000; t += DT) {
     const kc = Math.floor(k.x / T), kr = Math.floor(k.y / T), cs = cops();
     const toward = (d) => cs.some((p) => { const dx = p.x - k.x, dy = p.y - k.y, l = Math.hypot(dx, dy); return l < 260 && (dx * D[d][0] + dy * D[d][1]) / l > 0.6; });
@@ -102,16 +106,18 @@ function chase(seed, who) {
     drive();
     citizens.update(DT, k, area, view);
     police.update(DT, { kino: k, clock: { ms }, view, cars: traffic.cars });
-    if (police.state === "caught") return "caught";
+    // "caught": reached, somebody has fought him for 400 ms (cops.mjs is not here to put him down).
+    if (police.crew.some((m) => m.fights)) fought += DT;
+    if (fought >= 400 || police.drags) return "caught";
     if (police.state === "calm") return "away";
   }
   return "no end";
 }
 
-function tally(who, chases) {
+function tally(who, chases, four) {
   const out = { caught: 0, away: 0 };
   for (let seed = 1, n = 0; n < chases && seed < chases * 4; seed++) {
-    const end = chase(seed, who);
+    const end = chase(seed, who, four);
     if (!end) continue;
     assert.notEqual(end, "no end", `seed ${seed}`);
     out[end]++; n++;
@@ -127,4 +133,12 @@ test("on the real streets: who walks is caught, who runs mostly gets away, who z
   assert.equal(walks.away, 0);
   assert.ok(share(runs) >= 0.6, `runs ${share(runs)}`);
   assert.ok(share(zigzags) <= 0.4, `zigzags ${share(zigzags)}`);
+});
+
+test("on the real streets: with the officers made up for, four catch a runner more often than two", () => {
+  // Of 60 chases, over three blocks of 60 seeds: 8, 6 and 8 with two officers, 12, 11 and 21 with four. Unseen they go by where he was last seen heading.
+  const two = tally("runs", 60), four = tally("runs", 60, true);
+  console.log(JSON.stringify({ two, four }));
+  assert.ok(two.caught >= 2 && two.caught <= 18, `two: ${two.caught} of 60`);
+  assert.ok(four.caught >= 6 && four.caught > two.caught && four.caught <= 30, `four: ${four.caught} of 60, two: ${two.caught}`);
 });

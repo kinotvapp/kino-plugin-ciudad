@@ -11,6 +11,7 @@ export const STANDS = 9;
 export const SIGN = 13;
 
 export const HIGH = 320; // the height that the maps' 1.0 stands for
+export const UNDER_W = 1.6, UNDER_L = 1.28; // the soft shadow under a car, in its own widths and lengths
 export const TURNS = 256; // the steps of a turn that a vehicle's shade tells
 export const LAMP_RANGE = 4; // the lamps' map holds their light divided by this: from 0 to it
 export const DYE_ROWS = 256; // of the people's colour table, four colours a row
@@ -378,6 +379,11 @@ void main() {
     return;
   }
   if (vShade < 0.0) { // ground shadow: uv runs 0..1 over the quad; dark in the middle, gone at the rim of the inscribed ellipse
+    if (vUv.x < -0.5) { // under a car (u -1 to -2 across it): whole as far as its sides, gone at the rim
+      vec2 q = max((abs(vec2(-vUv.x - 1.0, vUv.y) * 2.0 - 1.0) - 1.0 / vec2(${UNDER_W}, ${UNDER_L})) / (1.0 - 1.0 / vec2(${UNDER_W}, ${UNDER_L})), 0.0);
+      gl_FragColor = vec4(0.0, 0.0, 0.0, -vShade * (1.0 - smoothstep(0.0, 1.0, length(q))));
+      return;
+    }
     vec2 d = vUv - 0.5;
     float in_ = max(0.0, 1.0 - 4.0 * dot(d, d));
     gl_FragColor = vec4(0.0, 0.0, 0.0, -0.45 * vShade * in_);
@@ -428,7 +434,9 @@ export const SOFT_VERT = `attribute vec3 aPos;
 attribute vec2 aUv;
 varying vec2 vUv;
 void main() { vUv = aUv; gl_Position = vec4(aPos.xy, 0.0, 1.0); }`;
-const LOW = 1.5 / HIGH; // nothing covers under this
+export const SOLE = 3; // what covers does so wholly from this height on
+const LOW = SOLE / 2 / HIGH; // nothing covers under this
+const FAINT = 0.5; // of the whole shade, what a car throws: as dark as a building's it looks too strong round something so low (owner)
 export const SOFT_FRAG = `${HEAD}
 uniform sampler2D uTex; // the heights
 uniform vec2 uStep; // a world unit, in the map's uv
@@ -437,19 +445,19 @@ varying P vec2 vUv;
 void main() {
   vec3 here = texture2D(uTex, vUv).rgb;
   // What covers about here, and how high it is.
-  float h = max(here.r, here.g), sum = h * step(${LOW}, h), n = step(${LOW}, h);
+  float h = max(here.r, here.g), sum = h * step(${LOW}, h), n = step(${LOW}, h), moves = here.g;
   if (uSunny > 0.0) {
-${disc(8, 0, (at) => `  { vec2 s = texture2D(uTex, vUv + ${at} * 9.0 * uStep).rg; h = max(s.r, s.g); } sum += h * step(${LOW}, h); n += step(${LOW}, h);`)}
+${disc(8, 0, (at) => `  { vec2 s = texture2D(uTex, vUv + ${at} * 9.0 * uStep).rg; h = max(s.r, s.g); moves = max(moves, s.g); } sum += h * step(${LOW}, h); n += step(${LOW}, h);`)}
   }
   float shut = 0.2 * (here.b
 ${disc(4, 0.8, (at) => `    + texture2D(uTex, vUv + ${at} * 4.0 * uStep).b`)});
   vec2 cover = vec2(0.0);
   if (n > 0.0) {
-    vec2 r = clamp(0.08 * ${HIGH}.0 * sum / n, 0.8, 14.0) * uStep; // sharp at the foot, soft far from it
+    vec2 r = clamp(0.08 * ${HIGH}.0 * sum / n, moves > ${LOW} ? 3.5 : 0.8, 14.0) * uStep; // sharp at the foot, soft far from it; a car's soft all round (owner)
 ${disc(12, 0.4, (at) => `    cover += smoothstep(0.0, ${2 * LOW}, texture2D(uTex, vUv + ${at} * r).rg);`)}
     cover /= 12.0;
   }
-  gl_FragColor = vec4(cover, shut, here.r);
+  gl_FragColor = vec4(cover.r, cover.g * ${FAINT}, shut, here.r);
 }`;
 
 export const LIGHT_VERT = `attribute vec3 aPos;
