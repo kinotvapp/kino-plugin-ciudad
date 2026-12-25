@@ -24,6 +24,7 @@ const game = new URL("../game/", import.meta.url), noop = () => {};
 const bars = []; // the y of every energy bar painted (a 34x6 box)
 const written = []; // every text painted; "getout", "fist": the round button
 const CAR_WORDS = ["Robar", "Steal", "Subir", "Get in"]; // the button over a vehicle
+let sirenAt = null; // where the word of the button of a patrol car was last painted
 let carAt = null; // where its word was last painted
 let cleared = 0; // how much of `written` was there at the last clear of a canvas
 let talkButton = null; // the card's button as last painted (44 high)
@@ -35,7 +36,7 @@ const unanswered = []; // what a hung one was asked: each may still be answered
 const ctx2d = () => new Proxy({
   createRadialGradient: () => ({ addColorStop() {} }), createLinearGradient: () => ({ addColorStop() {} }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }), createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), measureText: () => ({ width: 10 }),
   clearRect: () => { cleared = written.length; },
-  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
+  fillRect: (x, y, w, h) => { if (w === 34 && h === 6) bars.push(y); }, fillText: (s, x, y) => { written.push(s); if (CAR_WORDS.includes(s)) carAt = { x, y }; if (s === "Sirena" || s === "Siren") sirenAt = { x, y }; if (/^(Saludar|Hablar|Say hello|Talk)$/.test(s)) talkButton = { x: x - 50, y: y - 22, w: 100, h: 44 }; },
   drawImage: (img, ...a) => { if (a.length === 8 && a[6] === 60) written.push(img.url?.match(/(\w+)\.(?:png|webp)$/)?.[1]); }, // a 60 px button
 }, { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
 const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null },
@@ -1548,6 +1549,27 @@ test("a patrol car whose officers are after him: Robar over it, off with it, fou
   assert.ok(driving.on && driving.uid === uid && Math.hypot(driving.x - x, driving.y - y) < 40, "it goes off by itself");
   assert.ok(!traffic.cars.some((c) => c.placed && c.uid === uid), "somebody else has it too");
   assert.match(driving.vehicle.id, /^(patrol|police)$/);
+  store.clear();
+});
+
+test("its siren: on and off by the button, silent once he is out of it", async () => {
+  await intoPatrol();
+  const { police, driving, patrol } = city, { siren } = __g.sfx, { set, stop } = siren, on = new Set();
+  police.report = () => {};
+  siren.set = (id) => on.add(id); siren.stop = (id) => on.delete(id);
+  step(2);
+  assert.ok(sirenAt && !driving.siren && !on.has("own"), "off when he gets in");
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(driving.siren && on.has("own"));
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(!driving.siren && !on.has("own"));
+  tapAt(sirenAt.x, sirenAt.y); step(2);
+  assert.ok(driving.on && driving.siren && on.has("own"));
+  tapAt(__g.view.viewW - 46, __g.view.viewH - 46);
+  assert.ok(until(() => !driving.on, 300), "still in");
+  step(2);
+  assert.ok(!driving.siren && !on.has("own"), "still wailing");
+  siren.set = set; siren.stop = stop;
   store.clear();
 });
 
