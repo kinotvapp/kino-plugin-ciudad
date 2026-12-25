@@ -138,7 +138,7 @@ const PERSON = 0.9, DOOR_OVER = 1.12, HOUSE_DOOR = 0.72, TOWN_DOOR = 0.58, UPPER
 const LEAN = 12 * BODY, MAX_CITIZENS = 16, BIRD_MARGIN = 16, CAR_MARGIN = 48, BUS_MARGIN = 110; // u past the camera's ground: the shake and half a bird, half a truck, half a bus of two parts
 const BUS = { length: 205, width: BUSES.front.width, kind: "heavy" };
 // The sound of each event of his fights and of the brawls, how far Kino is pushed (u/s) by those that hit him, what the pigeons hear.
-const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", fell: "fall", splash: "splash", block: "bump", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
+const FIGHT_SOUND = { swing: "swing", punch: "punch", kick: "kick", bump: "bump", fell: "fall", splash: "splash", block: "bump", stomp: "kick", down: "kick", hurt: "punch", blow: "punch", guard: "bump", over: "kick",
   metal: "kick", glass: "splash", breakdown: "kick", door: "bump", alarm: "horn-car", "horn-car": "horn-car", "horn-bus": "horn-bus" };
 const CAR_H = { car: 13, moto: 12, heavy: 24 }, BUS_H = 26, BUS_WIDE = 1.1; // for their shadows
 const FALLEN = Math.atan2(157, 86); // how far the drawing of the bike on its side is turned from facing up
@@ -151,7 +151,7 @@ const CONTACT = 0.7; // how much of the soft shadow under their feet is left by 
 const HERO_SCALE = 1.12, HERO_FEET = 113, HERO_GROUND = 0.4375;
 const BREATHES = 0.012; // how much taller he stands with his chest full
 const FAST = 180; // u/s
-const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
+const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, stomp: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
 // How who speaks takes their place (voice.mjs), and the mood their voice has for the one on their card.
 const BUSY_ZONES = new Set([...HAS.offices, ...HAS.airport]); // offices, tall buildings and travellers: nobody greets there in passing
 const AS_FIGHT = { as: "fight" }, AS_CALL = { as: "call" }, AS_MURMUR = { as: "murmur", loud: 0.5 }, AFTER_KINO = { after: "kino" }, KINO_SAYS = { ms: 700 };
@@ -159,9 +159,13 @@ const TONE = { angry: "angry", scared: "scared", happy: "happy", love: "happy" }
 const NOBODY = { x: -1e9, y: -1e9, vx: 0, vy: 0, running: false }; // whom the people see while Kino is on a bus or at the wheel
 // The unit vector of each of the 8 directions (walker.mjs DIRS), along which a fighter's drawing is thrown.
 const D = Math.SQRT1_2, DX = [0, D, 1, D, 0, -D, -1, -D], DY = [1, D, 0, -D, -1, -D, 0, D];
-const SPARK_MS = 160, SPARKS = { punch: true, kick: true, hurt: true, blow: true }; // the fight events that show one
-const SEEN = { punch: true, kick: true, hurt: true, blow: true, guard: true }; // those that make people say there is a fight
-const FELT = { punch: "punch", kick: "punch", metal: "punch", hurt: "hurt", block: "block" }; // what he feels of the fight
+// The fight events that show a spark: how large, how far past the middle of who is hit, along the blow, and how far below it. Of a
+// blow that is stopped, at their hands.
+const SPARK_MS = 160, SPARKS = { punch: [1, 3, -8], kick: [1, 3, 3], stomp: [1, 0, 7], hurt: [1, 2, -8], blow: [1, 2, -8], block: [0.6, -6, -8], guard: [0.6, -6, -8] };
+const HIS = { punch: true, kick: true, stomp: true }; // his blows that hurt somebody
+const HIT_LIGHT = 2.5; // of who has just been hit by him, as a room's light (gl.stand)
+const SEEN = { punch: true, kick: true, stomp: true, hurt: true, blow: true, guard: true }; // those that make people say there is a fight
+const FELT = { punch: "punch", kick: "punch", stomp: "punch", metal: "punch", hurt: "hurt", block: "block" }; // what he feels of the fight
 const uiCanvas = document.getElementById("ui"), ctx = uiCanvas.getContext("2d");
 const view = fitScreen(uiCanvas, pc ? pc.sizes : { landscape: { w: 640, h: 360 }, portrait: { w: 360, h: 640 }, mode: "fill" }, pc ? { kino: pc.ui } : {});
 pc?.bind(uiCanvas, view);
@@ -261,7 +265,7 @@ const play = (() => {
   let hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0;
   // Hits: knockback velocity decays to zero over KNOCK_MS; the shake offsets the camera, not Kino.
   const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
-  let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, offT = 0, fadeIn = 0, lastKey = null, starsShown = 0, face = null;
+  let knockVx = 0, knockVy = 0, knockLeft = 0, flashLeft = 0, hitLeft = 0, hitId = -1, offT = 0, fadeIn = 0, lastKey = null, starsShown = 0, face = null;
   const sounds = createSoundEvents({ tile: TILE }), rest = { chest: 0, sway: 0 }, heroCell = { col: 0, row: 0, mirror: false }, dust = createDust();
   // His colours: tailor.wear({ hair, top, legs }), tailor.preview(ctx, x, y, h, colours).
   const tailor = createTailor({ gl, hero: assets.images.kino, sheet: assets.images.sheet, rider: VEHICLES.find((v) => v.id === "motorbike").kino, report,
@@ -280,7 +284,7 @@ const play = (() => {
   const seen = { x: 0, y: 0, w: 0, h: 0 }, area = { x: 0, y: 0, w: 0, h: 0 };
   const queue = []; // people and animals of a frame, far to near
   const late = []; // those of them drawn after Kino, so over him
-  const sparks = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, ms: 0 })); // where blows landed
+  const sparks = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, ms: 0, size: 1 })); // where blows landed
   let nextSpark = 0;
   const placer = createBubbles(FIGHT_BUBBLES + GOAL_BUBBLES + 1 + COMPANY_BUBBLES); // one for the shouts of fights and goals, the sellers' cries and what people say to each other: none over another
   const fightTalk = createFightTalk({ placer, words: Object.fromEntries(Object.entries(PHRASES).map(([k, list]) => [k, list.map((p) => t(p))])), seed: Date.now() }); // what the hit shout
@@ -907,7 +911,7 @@ const play = (() => {
         sunk.x += sunk.hx * sunk.speed * dt / 1000; sunk.y += sunk.hy * sunk.speed * dt / 1000; sunk.speed *= Math.exp(-dt / 150);
         if (fades(sunk, dt)) sunk = null;
       }
-      flashLeft -= dt; shake.update(dt);
+      flashLeft -= dt; hitLeft -= dt; shake.update(dt);
       const offBefore = offT;
       offT = health.phase === "off" ? offT + dt : 0;
       if (!offBefore && offT) fight.reset(); // switched off just now, by a car, a blow or the lake
@@ -1151,7 +1155,7 @@ const play = (() => {
       for (let i = 0; i < sparks.length && room > 0; i++) {
         const s = sparks[i];
         if (s.ms <= 0 || !inView(s, cam, BIRD_MARGIN)) continue;
-        drawEffect(EFFECTS.star, s.x, s.y, 20, 0.2 + 0.25 * (1 - s.ms / SPARK_MS)); // over a crown, which is at 16
+        drawEffect(EFFECTS.star, s.x, s.y, 20, s.size * (0.2 + 0.25 * s.ms / SPARK_MS)); // largest at the contact; over a crown, which is at 16
         room--;
       }
       // What he stands behind is drawn again over him, the crowns of trees see-through. Also while he blinks.
@@ -1377,10 +1381,11 @@ const play = (() => {
     if (FELT[e.type]) buzz.feel(FELT[e.type]);
     if (PUSH[e.type]) { knockVx = e.dx * PUSH[e.type]; knockVy = e.dy * PUSH[e.type]; knockLeft = KNOCK_MS; }
     if (e.type === "punch") shake.shake(1.2, 70);
-    if (e.type === "kick") shake.shake(2, 120);
+    if (e.type === "kick" || e.type === "stomp") shake.shake(2, 120);
+    if (e.who && HIS[e.type]) { hitId = e.who.id; hitLeft = FLASH_MS; }
     if (SPARKS[e.type]) {
-      const s = sparks[nextSpark++ % sparks.length], reach = (e.type === "punch" || e.type === "kick" ? 3 : 2) * BODY; // at the fist, a little past their middle: told before the push
-      s.x = e.x + e.dx * reach; s.y = e.y + (e.type === "kick" ? 3 : -8) * BODY; s.ms = SPARK_MS;
+      const s = sparks[nextSpark++ % sparks.length], [large, past, below] = SPARKS[e.type]; // told before the push
+      s.x = e.x + e.dx * past * BODY; s.y = e.y + below * BODY; s.ms = SPARK_MS; s.size = large;
     }
     if (e.type === "over") { // under his own car: it slows down, and at full speed gets a scratch
       const { driving, carhits } = city, fast = Math.abs(driving.speed) > FAST;
@@ -1417,11 +1422,14 @@ const play = (() => {
     const sway = p.sway && p.pose === POSE.NONE && p.sink === 0 && walkStep(p) < 0 ? 0.5 * Math.sin(2 * Math.PI * p.sway) : 0;
     const parts = partsOf(p, duty, dressed);
     if (!parts) return;
+    const hit = hitLeft > 0 && p.id === hitId;
+    if (hit) gl.stand?.(0, HIT_LIGHT);
     if (lean) gl.foot?.(x, y + size * 0.44);
     for (let i = 0; i < parts.layers.length; i++) {
       const l = parts.layers[i];
       gl.part(x, y, z, left, l.x, l.y, l.w, l.h, l.dx, l.dy, parts.mirror, lean, parts.dye, i, sway);
     }
+    if (hit) gl.stand?.();
     gl.foot?.();
   }
   // Somebody going through a door (doors.mjs cross): past the wall's line they stand on it, a little smaller, and low in depth, so

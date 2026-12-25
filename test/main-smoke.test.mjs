@@ -219,6 +219,7 @@ test("a car that reaches him right after a foe's blow hurts him", () => {
 test("what he feels: a punch that lands, a blow taken and a car that hits him vibrate once each", () => {
   const p = meet(true); // the timid would run
   step(150);
+  health.heal(health.max); // it comes back slowly (health.mjs): with what the tests before leave him he would faint, and that is felt too
   buzzes.length = 0;
   city.fight.punch();
   assert.ok(until(() => buzzes.length, 60), "the punch is not felt");
@@ -862,7 +863,9 @@ const press = (b) => { tapAt(b.x + b.w / 2, b.y + 4); step(2); };
 test("a whole talk with ClaudIA at hand and never asked: the city's clock and Kino stand, and it is remembered after a reload", async () => {
   const asked = [];
   kino.plugins = { call: async (alias, call) => { asked.push(`${alias} ${call}`); throw new Error("no"); } };
-  const p = await talkTo(), at = clock.ms, stood = centre();
+  const p = await talkTo();
+  step(20); // the push of a blow he took just before is over
+  const at = clock.ms, stood = centre();
   assert.equal(citizens.held(p), true);
   const quad = __g.gl.quad, signs = [];
   __g.gl.quad = (...a) => { if (a[5] === MOODS.talking.x / 64 && a[6] === MOODS.talking.y / 64) signs.push(a); quad(...a); };
@@ -1895,20 +1898,39 @@ test("a punch goes through its drawings, the fist out as it lands", () => {
   assert.deepEqual(cols.slice(cols.indexOf(14), cols.indexOf(14) + 5), [14, 15, 10, 15, 9], `${cols}`);
 });
 
-test("a punch throws his drawing forward and lights a spark, gone after 160 ms", () => {
+test("a punch throws his drawing forward, lights up whom it hits for 100 ms and leaves a spark, gone after 160 ms", () => {
   here(); home(); step(150);
-  const p = faceOff(-20, 0), { gl } = __g, { quad, hero } = gl;
-  let sparks = [], thrown = 0, at = null, on = 0;
+  const p = faceOff(-20, 0), { gl } = __g, { quad, hero, stand } = gl;
+  let sparks = [], thrown = 0, at = null, on = 0, flash = false, lit = 0;
+  gl.stand = (...a) => { flash ||= a[1] > 1; stand(...a); };
   gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0 && a[2] === 20) { sparks.push(a[3]); at ??= a[0]; on ||= p.x; } quad(...a); };
   gl.hero = (...a) => { thrown = a[0] - centre().x; hero(...a); };
   punched(p);
   assert.ok(Math.abs(thrown - 2) < 0.5, `${thrown}: not thrown forward`);
   const sizes = [];
-  for (let n = 0; n < 30; n++, sparks = [], step()) if (sparks.length) sizes.push(sparks[0]);
-  gl.quad = quad; gl.hero = hero;
+  for (let n = 0; n < 30; n++, sparks = [], flash = false, step()) { if (sparks.length) sizes.push(sparks[0]); lit += flash; }
+  gl.quad = quad; gl.hero = hero; gl.stand = stand;
+  assert.equal(lit, 6, `lit for ${lit} frames of 16.7 ms`);
   assert.ok(at > on - 2 && at < on + 2, `the spark at ${at - on} of them: not at the fist`); // pushed 4 since, so 3 ahead of where they were
   assert.equal(sizes.length, 10, `${sizes.length} frames of 16.7 ms`);
-  assert.ok(sizes[0] < sizes.at(-1), "it does not grow");
+  assert.ok(sizes[0] > sizes.at(-1), "largest as it lands, not once the fist is back");
+});
+
+test("a blow they stop leaves a spark too, smaller than one that lands", () => {
+  const p = meet(true), { gl } = __g, { quad } = gl, most = {};
+  let spark = 0;
+  gl.quad = (...a) => { if (a[5] === EFFECTS.star.u0 && a[2] === 20) spark = Math.max(spark, a[3]); quad(...a); };
+  for (let n = 0; n < 1500 && !(most.punch && most.block); n++) {
+    __g.health.restore(); p.energy = 100;
+    if (!city.fight.busy) city.fight.punch();
+    spark = 0;
+    step();
+    const { events, count } = city.fight;
+    for (let i = 0; i < count; i++) most[events[i].type] ??= spark;
+  }
+  gl.quad = quad;
+  city.fight.reset();
+  assert.ok(most.block > 0 && most.block < 0.7 * most.punch, `${most.block} stopped, ${most.punch} landed`);
 });
 
 test("a blow: they shout over their head, help or a dare by their nerve, it goes, and #ui is cleared", () => {
@@ -1916,6 +1938,9 @@ test("a blow: they shout over their head, help or a dare by their nerve, it goes
   const p = faceOff(-20, 0), group = PHRASES[limitOf(p.id, 1) === 100 ? "help" : "dare"].map((w) => w.en);
   // nobody else about: with another on him already, one of an old fight say, whoever is hit only calls for help
   for (let i = 0; i < citizens.count; i++) if (citizens.at(i) !== p) citizens.at(i).x += 3000;
+  // nor does whom an earlier test left in the middle of a fight come back with a dare of their own
+  const { angry } = city.people;
+  city.people.angry = () => false;
   city.fight.reset(); citizens.hold(p);
   written.length = 0;
   punched(p);
@@ -1925,6 +1950,7 @@ test("a blow: they shout over their head, help or a dare by their nerve, it goes
   step(150);
   const at = written.findLastIndex((s) => group.includes(s)), after = written.length;
   step(3);
+  city.people.angry = angry;
   assert.equal(written.slice(after).some((s) => group.includes(s)), false, "it never goes");
   assert.ok(cleared > at, "left on the screen");
 });
