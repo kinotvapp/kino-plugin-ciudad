@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { KIND } from "../game/citizens.mjs";
-import { createPaths } from "../game/guide.mjs";
+import { createGuide, createPaths, wayMarks } from "../game/guide.mjs";
 import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { createWays, lawnOf, waitsOf } from "../game/ways.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
@@ -121,4 +121,188 @@ test("nowhere to go from", () => {
   const off = [...kinds.keys()].find((i) => kinds[i] === ROAD), question = shut.ask(mid(off % cols, Math.floor(off / cols)), mid(377, 129), false);
   assert.equal(question.run(Infinity), true);
   assert.equal(question.route, null);
+});
+
+// A paths by hand that counts its questions: the way goes east and then north or south, from where he asks. `slow`: unanswered.
+function fake() {
+  const asked = [], paths = {
+    slow: false,
+    ask(from, to, driving) {
+      asked.push({ x: from.x, y: from.y, tx: to.x, ty: to.y, driving });
+      const a = { x: from.x, y: from.y, s: 0 }, b = { x: to.x, y: from.y, s: Math.abs(to.x - from.x) }, c = { x: to.x, y: to.y, s: b.s + Math.abs(to.y - from.y) };
+      const question = { route: null, run() { if (!paths.slow) question.route = { points: c.s > b.s ? [a, b, c] : [a, b], length: c.s }; return !paths.slow; } };
+      return question;
+    },
+  };
+  return { paths, asked };
+}
+const START = { x: 1000, y: 1000 };
+function setup() {
+  const { paths, asked } = fake(), guide = createGuide({ paths }), me = { ...START, angle: 0, driving: false, away: false };
+  return { guide, asked, me, paths, go: (dt = 100, mission = null) => guide.update(dt, me, mission) };
+}
+const place = (x, y, more) => ({ x, y, name: { es: "Sitio", en: "Place" }, ...more });
+const MISSION = { id: "uno.0", x: 3000, y: 1000, name: { es: "Don Carlos", en: "Don Carlos" } };
+
+test("a chosen place wins over the mission, and the mission comes back when it is reached or dropped", () => {
+  const { guide, me, go } = setup(), park = place(2000, 2000);
+  go(100, MISSION);
+  assert.deepEqual([guide.to.x, guide.to.y, guide.to.mission], [3000, 1000, true]);
+  guide.set(park);
+  assert.equal(guide.to, park);
+  go(100, MISSION);
+  assert.equal(guide.to, park);
+  guide.drop();
+  assert.equal(guide.to.x, 3000);
+  guide.set(park);
+  Object.assign(me, { x: 1900, y: 2000 });
+  assert.equal(go(100, MISSION), null, "set down there this very update");
+  assert.equal(go(100, MISSION), "there");
+  assert.equal(guide.to.x, 3000);
+  assert.ok(guide.route);
+});
+
+test("dropping the mission's way keeps it off until its next step", () => {
+  const { guide, asked, go } = setup();
+  go(100, MISSION);
+  guide.drop();
+  assert.equal(guide.to, null);
+  assert.equal(guide.route, null);
+  go(100, MISSION);
+  assert.equal(guide.to, null);
+  assert.equal(guide.left, 0);
+  assert.equal(asked.length, 1);
+  go(100, { ...MISSION, id: "uno.1" });
+  assert.equal(guide.to.x, 3000);
+  guide.drop();
+  guide.set({ ...MISSION, id: "uno.1", mission: true });
+  go(100, { ...MISSION, id: "uno.1" });
+  assert.equal(guide.to.x, 3000);
+  assert.ok(guide.route);
+});
+
+test("there at 160 units, or once inside the box", () => {
+  const { guide, me, go } = setup();
+  guide.set(place(START.x + 161, START.y));
+  assert.equal(go(), null);
+  me.x += 1;
+  assert.equal(go(), "there");
+  assert.equal(guide.to, null);
+  assert.equal(go(), null);
+  guide.set(place(2000, 2000, { box: { x0: 900, y0: 900, x1: 1500, y1: 1500 } }));
+  assert.equal(go(), "there");
+  me.x = 2900;
+  me.y = 1000;
+  for (let k = 0; k < 3; k++) assert.equal(go(100, MISSION), null);
+});
+
+test("a little aside is not astray", () => {
+  const { guide, asked, me, go } = setup();
+  guide.set(place(3000, 1000));
+  go();
+  me.y += 3 * T;
+  for (let k = 0; k < 50; k++) go();
+  assert.equal(asked.length, 1);
+  me.y += 2 * T;
+  for (let k = 0; k < 6; k++) go();
+  assert.equal(asked.length, 1, "not yet 700 ms");
+  go();
+  assert.equal(asked.length, 2);
+  go();
+  assert.equal(guide.version, 2, "answered the next frame");
+  for (let k = 0; k < 20; k++) go();
+  assert.equal(asked.length, 2);
+  // running away from every new route: never two within 1000 ms
+  const times = [];
+  for (let k = 1; k <= 60; k++) { me.y += 3 * T; const n = asked.length; go(); if (asked.length > n) times.push(k * 100); }
+  assert.ok(times.length > 3);
+  times.forEach((t, k) => k && assert.ok(t - times[k - 1] >= 1000, `${times}`));
+});
+
+test("getting into the car and out of it asks at once, and the old route is gone the same update", () => {
+  const { guide, asked, me, paths, go } = setup();
+  guide.set(place(3000, 1000));
+  go();
+  for (const driving of [true, false]) {
+    paths.slow = true;
+    me.driving = driving;
+    go(16);
+    assert.equal(asked.at(-1).driving, driving);
+    assert.equal(guide.route, null);
+    assert.equal(guide.turn, null);
+    assert.equal(guide.left, 2000);
+    paths.slow = false;
+    go(16);
+    assert.ok(guide.route);
+  }
+  assert.equal(asked.length, 3);
+});
+
+test("put elsewhere asks at once, and is not \"there\"", () => {
+  const { guide, asked, me, go } = setup();
+  guide.set(place(3000, 1000));
+  go();
+  me.x = 2950;
+  assert.equal(go(16), null);
+  assert.equal(asked.length, 2);
+  assert.equal(asked[1].x, 2950);
+});
+
+test("away: no route, no questions, not there", () => {
+  const { guide, asked, me, go } = setup();
+  guide.set(place(3000, 1000));
+  go();
+  me.away = true;
+  for (let k = 0; k < 30; k++) { me.x = 1000 + k * 70; assert.equal(go(), null); assert.equal(guide.route, null); }
+  assert.equal(asked.length, 1);
+  me.away = false;
+  me.x = 1500;
+  for (let k = 0; k < 30; k++) go();
+  assert.equal(asked.length, 2);
+  assert.ok(guide.route);
+});
+
+test("the mission's person walks about", () => {
+  for (const [step, most] of [[T, 5], [0, 1]]) {
+    const { asked, go } = setup();
+    for (let k = 0; k <= 100; k++) go(100, { ...MISSION, x: MISSION.x + step * Math.floor(k / 10) });
+    assert.ok(asked.length <= most && asked.length >= Math.min(most, 2), `${asked.length}`);
+  }
+});
+
+test("how far along, what is left and the turn ahead", () => {
+  const { guide, me, go } = setup(), out = {};
+  guide.set(place(2000, 1600));
+  go();
+  assert.deepEqual([guide.at, guide.left, guide.turn], [0, 1600, Math.PI]);
+  me.x = 1300;
+  go();
+  assert.deepEqual([guide.at, guide.left], [300, 1300]);
+  me.x = 1600; go(); me.x = 1900; go(); me.x = 2000; me.y = 1200; go();
+  assert.deepEqual([guide.at, guide.left, guide.turn], [1200, 400, Math.PI]);
+  assert.equal(guide.along(500, out), out);
+  assert.deepEqual(out, { x: 1500, y: 1000, angle: Math.PI / 2 });
+});
+
+test("the arrows stay put on the ground", () => {
+  for (const [driving, near, gap] of [[false, 18, 22], [true, 30, 40]]) {
+    const { guide, me, go } = setup(), out = Array.from({ length: 14 }, () => ({ x: 0, y: 0, angle: 0 }));
+    me.driving = driving;
+    assert.equal(wayMarks(guide, driving, out), 0);
+    guide.set(place(1601, 1000));
+    go();
+    const marks = () => out.slice(0, wayMarks(guide, driving, out)).map((p) => p.x);
+    const first = marks();
+    me.x += 10;
+    go();
+    const second = marks();
+    assert.equal(first.length, 14);
+    assert.ok(first[0] - START.x >= near && second[0] - me.x >= near);
+    first.slice(1).forEach((x, k) => assert.equal(x - first[k], gap));
+    assert.deepEqual(second.filter((x) => first.includes(x)), first.slice(first.indexOf(second[0])));
+    assert.ok(first.indexOf(second[0]) <= 1);
+    me.x = 1500;
+    go();
+    assert.equal(marks().at(-1), 1601);
+  }
 });

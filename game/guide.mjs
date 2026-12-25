@@ -6,6 +6,16 @@
 //   ask(from, to, driving) from { x, y, angle }, to { x, y, box? }: { run(nodes), route }. run looks at so many cells more at most
 //                          and says whether it is done; then `route` is { points: [{ x, y, s }], length } or null: only the ends
 //                          and the corners, s the units from the start. On foot it ends on reaching `box` { x0, y0, x1, y1 }.
+// createGuide({ paths }): where he is being led: the place he chose, or else the mission's.
+//   set(place)             { x, y, name: { es, en }, box?, mission? }: chosen; with `mission` it is the mission's own mark
+//   drop()                 the chosen place or, with none, the mission's way until its next step
+//   update(dt, me, mission) me { x, y, angle, driving, away }, away: on a bus, travelling, indoors, fainted or caught; mission
+//                          { id, x, y, name } or null. "there" once when a chosen place is reached, else null
+//   to, route              the place led to and the way there, or null; version grows with each new answer
+//   at, left, turn         units gone along the route and to go (as the crow flies without one); the angle he takes at the next
+//                          corner, or that of the last stretch; null without a route
+//   along(s, out)          out { x, y, angle } so many units along the route, or null
+// wayMarks(guide, driving, out): fills `out` with the arrows ahead of him, counted back from the end: how many.
 import { KIND } from "./citizens.mjs";
 const { WALK, CROSS } = KIND;
 
@@ -180,4 +190,126 @@ export function createPaths({ cols, rows, kinds, ways, lanes, open, tile = 32 })
     snap,
     ask: (from, to, driving) => (driving ? atWheel(from.x, from.y, from.angle, to) : onFoot(from.x, from.y, to)),
   };
+}
+
+const CELL = 32, THERE = 160, JUMP = 320, AHEAD = 40 * CELL; // units
+const ASTRAY = 4 * CELL, ASTRAY_DRIVING = 6 * CELL, MOVED = 2 * CELL, OFF_MS = 700, AGAIN_MS = 1000, NODES = 800; // NODES: a frame
+const heading = (a, b) => Math.atan2(b.x - a.x, a.y - b.y);
+
+export function createGuide({ paths }) {
+  const ours = { x: 0, y: 0, name: null, mission: true }; // the mission's place
+  const from = { x: 0, y: 0 }, sought = { x: 0, y: 0 }; // where he was and where it was at the last question
+  const last = { x: NaN, y: NaN };
+  let chosen = null, mission = null, dropped = null, key = null, driving = false, asked = false, pending = null, since = 0, offMs = 0;
+
+  const guide = { to: null, route: null, at: 0, left: 0, turn: null, version: 0, set, drop, update, along };
+
+  function forget() {
+    guide.route = guide.turn = pending = null;
+    guide.at = offMs = 0;
+    asked = false;
+  }
+  function aim() {
+    if (chosen) guide.to = chosen;
+    else if (mission && mission.id !== dropped) { ours.x = mission.x; ours.y = mission.y; ours.name = mission.name; guide.to = ours; }
+    else guide.to = null;
+  }
+  function set(place) {
+    chosen = place.mission ? null : place;
+    if (place.mission) dropped = null;
+    forget();
+    guide.to = place;
+  }
+  function drop() {
+    if (chosen) chosen = null;
+    else if (mission) dropped = mission.id;
+    forget();
+    aim();
+  }
+
+  const reached = ({ x, y }, { x: px, y: py, box }) => Math.hypot(px - x, py - y) <= THERE || (!!box && x >= box.x0 && x < box.x1 && y >= box.y0 && y < box.y1);
+
+  function ask(me) {
+    from.x = me.x; from.y = me.y; sought.x = guide.to.x; sought.y = guide.to.y;
+    pending = paths.ask(me, guide.to, me.driving);
+    asked = true;
+    since = offMs = 0;
+  }
+
+  // The nearest point of the route in the stretch ahead of `at`, which moves there: how far he is from it.
+  function follow({ x, y }) {
+    const { points } = guide.route;
+    let best = Math.hypot(x - points[0].x, y - points[0].y), at = guide.at;
+    if (points.length > 1) best = Infinity;
+    for (let k = 1; k < points.length; k++) {
+      const a = points[k - 1], b = points[k], long = b.s - a.s, low = Math.max(0, guide.at - a.s), high = Math.min(long, guide.at + AHEAD - a.s);
+      if (high < low) continue;
+      const ux = (b.x - a.x) / long, uy = (b.y - a.y) / long, t = Math.max(low, Math.min(high, (x - a.x) * ux + (y - a.y) * uy));
+      const far = Math.hypot(x - a.x - ux * t, y - a.y - uy * t);
+      if (far < best) { best = far; at = a.s + t; }
+    }
+    guide.at = at;
+    return best;
+  }
+
+  // The stretch of the route that s is on: the index of its end.
+  function stretch(points, s) {
+    let k = 1;
+    while (k < points.length - 1 && points[k].s <= s) k++;
+    return k;
+  }
+
+  function along(s, out) {
+    if (!guide.route) return null;
+    const { points } = guide.route;
+    if (points.length < 2) { out.x = points[0].x; out.y = points[0].y; out.angle = 0; return out; }
+    const k = stretch(points, s), a = points[k - 1], b = points[k], t = Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s)));
+    out.x = a.x + (b.x - a.x) * t; out.y = a.y + (b.y - a.y) * t; out.angle = heading(a, b);
+    return out;
+  }
+
+  function update(dt, me, now) {
+    const jumped = Math.hypot(me.x - last.x, me.y - last.y) > JUMP; // false the first time: NaN
+    last.x = me.x; last.y = me.y;
+    mission = now;
+    aim();
+    let said = null;
+    if (!me.away && !jumped && chosen && reached(me, chosen)) { said = "there"; chosen = null; aim(); }
+    const want = chosen ?? (guide.to && mission.id);
+    if (want !== key || me.driving !== driving || jumped || me.away) forget();
+    key = want; driving = me.driving;
+    const { to } = guide;
+    if (to && !me.away) {
+      since += dt;
+      if (!asked) ask(me);
+      if (pending?.run(NODES)) {
+        guide.route = pending.route; guide.at = 0; guide.version++;
+        pending = null;
+      }
+      const off = guide.route ? follow(me) : Infinity;
+      // astray: far from the way, and from where it was asked for (a car park may be further from its lane than that)
+      const limit = driving ? ASTRAY_DRIVING : ASTRAY;
+      offMs = !pending && off > limit && Math.hypot(me.x - from.x, me.y - from.y) > limit ? offMs + dt : 0;
+      if (!pending && since >= AGAIN_MS && (offMs >= OFF_MS || Math.hypot(to.x - sought.x, to.y - sought.y) > MOVED)) ask(me);
+    }
+    const { route } = guide;
+    guide.left = !to ? 0 : route ? route.length - guide.at : Math.hypot(to.x - me.x, to.y - me.y);
+    guide.turn = null;
+    if (route && route.points.length > 1) {
+      const { points } = route, k = stretch(points, guide.at), next = Math.min(k + 1, points.length - 1);
+      guide.turn = heading(points[next - 1], points[next]);
+    }
+    return said;
+  }
+
+  return guide;
+}
+
+export function wayMarks(guide, driving, out) {
+  const { route } = guide;
+  if (!route) return 0;
+  const gap = driving ? 40 : 22, first = guide.at + (driving ? 30 : 18);
+  let n = 0;
+  for (let k = Math.floor((route.length - first) / gap); k >= 0 && n < out.length; k--) guide.along(route.length - k * gap, out[n++]);
+  return n;
 }
