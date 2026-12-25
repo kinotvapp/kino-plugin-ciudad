@@ -34,6 +34,13 @@ test("the errand from the offer to the pay", async () => {
   assert.deepEqual([s.mission, s.target, s.carrying, s.isDone("mandado")], [null, null, null, true]);
 });
 
+test("offered", async () => {
+  const { s } = await setup();
+  assert.deepEqual(s.offered, { id: "mandado", name: { es: "El mandado", en: "The errand" }, who: 2416 });
+  s.talked(2416, 0);
+  assert.equal(s.offered, null);
+});
+
 test("the target is one object, and where to go is not a person", async () => {
   const { s } = await setup();
   const target = s.target;

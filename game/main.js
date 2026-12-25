@@ -123,6 +123,10 @@ import { createStoryHud } from "./story-hud.mjs";
 import { createScript } from "./script.mjs";
 import { pesos, PRICES } from "./prices.mjs";
 import { WORK, createTaxi, stopsOf as cabStops } from "./taxi.mjs";
+import { createGuide, createPaths, wayMarks } from "./guide.mjs";
+import { ARROW, arrowGlow, arrowPicture, sitesOf, signPictures } from "./map-marks.mjs";
+import { createBoxWords, createMinimap } from "./minimap.mjs";
+import { CAST } from "./story-data.mjs";
 
 // Kino's WebView always provides `kino`; a browser does not, and there browser.mjs stands in for it and for what the app does by itself.
 const pc = globalThis.kino ? null : createBrowser(window);
@@ -289,8 +293,16 @@ const play = (() => {
   const memory = createMemory({ storage, now: () => clock.ms });
   const films = createFilms({ storage, source: pc?.films });
   const story = createStory({ storage, onEvent: onStory }), storyHud = createStoryHud();
-  const mark = { id: -1, x: 0, y: 0, person: false }, told = { goal: null, carrying: null, target: null, cam: null, headY: null, platform: false, noArrow: false }; // for storyHud
+  const mark = { id: -1, x: 0, y: 0, person: false }, told = { goal: null, target: null, cam: null, headY: null, platform: false, noArrow: false, guided: false }; // for storyHud
   let needed = null, storySeen = false, storyShown = -1; // whom the mission needs, if they are in the streets; is it read and were they put there; what #ui last showed of it
+  // The way to where he wants to go (guide.mjs), what the maps mark (map-marks.mjs) and the minimap top right. What it is told, reused.
+  let guide = null, sites = [], signs = null, arrived = 0; // arrived: ms left of saying he is there
+  const arrows = Array.from({ length: 14 }, () => ({ x: 0, y: 0, angle: 0 })); // of the way on the ground (wayMarks)
+  const mini = createMinimap({ canvas: document.getElementById("mini"), lang: kino.device.lang });
+  const going = { x: 0, y: 0, angle: 0, driving: false, away: false }, sought = { id: "", x: 0, y: 0, name: null };
+  let soughtOf = null, soughtStep = -1;
+  const marked = { x: 0, y: 0, main: true }, boxWords = createBoxWords({ lang: kino.device.lang });
+  const miniState = { x: 0, y: 0, angle: 0, driving: false, guide: null, sites: null, signs: null, missions: [], box: null, key: null };
   const saveAll = (leaving) => { if (leaving) { talking.stop(); voices.hushAll(); } clock.save(leaving); memory.save(leaving); story.save(leaving); city?.people.save(leaving); city?.body.save(leaving); city?.wardrobe.save(leaving); saveHeat(); };
   // How wanted he is, so that closing the page does not get him out of it: written when it changes.
   let keptHeat = 0;
@@ -303,7 +315,7 @@ const play = (() => {
   let sinceTidy = 0, sunk = null; // sunk: the vehicle he has driven into the lake, while it goes under
   const ahead = { x: 0, y: 0 }, box = { x: 0, y: 0, w: 0, h: 0 }; // where the camera looks ahead of the car he drives; the box around that car
   let camZ = Z_WALK, state = walker.update(0, 0, 0, 0);
-  const signs = {}; // the mood signs' places in the sheet
+  const moodSigns = {}; // the mood signs' places in the sheet
   let hud = PREVIEW.has("hud"), uiDirty = true, meter = fpsMeter(), lastDraw = 0;
   // Hits: knockback velocity decays to zero over KNOCK_MS; the shake offsets the camera, not Kino.
   const health = createHealth({ offMs: OFF_MS }), shake = cameraFx({ x: 0, y: 0 }, { kino, size: () => view });
@@ -436,6 +448,7 @@ const play = (() => {
   const buttonNow = () => city.driving.on ? "getout" : "fist";
   function press() { if (city.driving.on) city.taking.press(); else city.fight.punch(); }
   fist.layout(view.viewW, view.viewH);
+  mini.layout(view, dpr());
   let pesosShown = null;
   let fistShown = 0; // 0 hidden, 1 up, 2 held: what #ui last showed
   let sirenDrawn = 0; // the same of the siren's button or the taxi's, and whether it was on
@@ -476,8 +489,8 @@ const play = (() => {
 
   // The screen has more pixels than the page: up to twice as many a side are drawn, fewer on a slow device.
   const resize = () => gl.resize(kino.device.width, kino.device.height, scaler.scale);
-  kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); uiDirty = true; refill = true; stillAt = -Infinity; });
-  pc?.onRelay(() => { fist.layout(view.viewW, view.viewH); uiDirty = true; stillAt = -Infinity; }); // fingers or keys: only the UI
+  kino.device.onChange?.(() => { resize(); fist.layout(view.viewW, view.viewH); mini.layout(view, dpr()); uiDirty = true; refill = true; stillAt = -Infinity; });
+  pc?.onRelay(() => { fist.layout(view.viewW, view.viewH); mini.layout(view, dpr()); uiDirty = true; stillAt = -Infinity; }); // fingers or keys: only the UI
   // E is for the other button: the round one by the corner has Space, and is E's too only when there is no other.
   const other = () => city.ride.act ?? city.movies.act ?? city.shopping.act ?? card.act;
   const moment = () => other() ?? (sirenShown() ? { go: toggleSiren } : workShown() ? { go: toggleWork } : canPunch() && city.driving.on ? { go: press } : carShown() ? { go: take } : null);
@@ -674,6 +687,13 @@ const play = (() => {
     const pigeons = createPigeons({ spots: map.objects.filter((o) => o.type === "pigeons"), isFree, max: 60 });
     const dip = createDip({ rects: barrio.water });
     await go.pause();
+    // Kino crosses streets and lawns; into the water he would sink.
+    const paths = createPaths({ cols, rows, kinds: walk, ways, lanes, open: (c, r) => !isSolidCell(footGrid, c, r) && !dip.wet((c + 0.5) * TILE, (r + 0.5) * TILE) });
+    paths.snap(me.x, me.y); // its one flood of the city, here rather than at the first way asked for
+    guide = createGuide({ paths });
+    sites = sitesOf({ places, objects: map.objects });
+    signs = signPictures({ canvas: atlasCanvas, atlas, make: () => document.createElement("canvas") }); // the atlas's cells are painted by now
+    await go.pause();
     // Under a car or in the water a ball goes back to its spot.
     const spot = { x: 0, y: 0, w: 6, h: 6 }, lost = (x, y) => {
       spot.x = x - 3; spot.y = y - 3;
@@ -720,7 +740,7 @@ const play = (() => {
     await go.run(presence.warming(clock.ms, me.x, me.y, START_STATES));
     // clock: game time in ms (sum of the play scene's dt); the lights run on it, so they freeze while the game is paused
     const { width, height } = assets.images.sheet;
-    for (const kind of ["sad", "angry", "scared", "happy", "talking"]) { const s = MOODS[kind]; signs[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
+    for (const kind of ["sad", "angry", "scared", "happy", "talking"]) { const s = MOODS[kind]; moodSigns[kind] = { u0: s.x / width, v0: s.y / height, u1: (s.x + s.w) / width, v1: (s.y + s.h) / height }; }
     const driving = createDriving({ grids: [driveGrid], cars: [lit, standing.list], weigh: (c) => (city.patrol.after(c) ? massOf(c) : city.shove.weigh(c)) });
     const shove = createShove({ traffic, standing, citizens, grids: [driveGrid], others: [lit, standing.list], holds: carhits.holds, empty: carhits.idle, coming: carhits.coming, wet: (x, y) => dip.wet(x, y), tile: TILE });
     const wheels = VEHICLES.find((v) => v.id === PREVIEW.get("drive")); // preview only: at the wheel from the start, on the nearest lane, along it
@@ -736,6 +756,7 @@ const play = (() => {
     const robbed = Object.create(people, { rob: { value: (p, his) => { const amount = people.rob(p, his); if (amount > 0 && his) offence("robbed", p); return amount; } } });
     const purse = createPurse({ people: robbed, untouchable, citizens, kino: kinoState, clock });
     gl.stamp?.(billsPicture(document.createElement("canvas")), PICTURE.x, PICTURE.y);
+    gl.stamp?.(arrowPicture(document.createElement("canvas")), ARROW.x, ARROW.y);
     const ride = createRide({ transit, wallet: people.money.wallet, clock, citizens, me });
     await go.step("duty");
     const officers = new Set(places.officers()), onDuty = (id) => officers.has(id) && routines.onDuty(id, clock.ms);
@@ -833,6 +854,7 @@ const play = (() => {
     await go.pause();
     go.end();
     city = made; jumped = true; readyAt = performance.now();
+    picture("sprites/map.webp", { premultiplyAlpha: "premultiply" }).then((image) => { mini.picture = image; }, (e) => report("map", e));
     faces.load().then(() => { uiDirty = true; }); // behind the walk: until then a silhouette
     // The normal maps come when they come, like the shine: until then all is flat.
     // Decoded off the main thread where it can be, painted a step at a time and uploaded a step a frame (topdown-gl.mjs),
@@ -1064,6 +1086,11 @@ const play = (() => {
       needed = city.cast.update(dt, area, refill || !storySeen); // both times the screen is black; read late, once in view
       storySeen = story.read;
       if (alive) story.reach(kinoState.x, kinoState.y);
+      going.x = kinoState.x; going.y = kinoState.y; going.driving = driving.on;
+      going.angle = driving.on ? driving.angle : Math.atan2(DX[state.dir], -DY[state.dir]);
+      going.away = ride.away || inside || !canAct();
+      arrived -= dt;
+      if (guide.update(dt, going, missionNow()) === "there") { arrived = 2000; sfx.play("blip"); }
       if (storyOn()) storyHud.update(dt);
       city.drivers.update();
       city.carhits.update(dt, kinoState, seen, fight);
@@ -1144,6 +1171,7 @@ const play = (() => {
       lastDraw = now;
       voices.update(elapsed); // once a frame, not once a step: a syllable a frame at most; also while a talk or a catch holds the world
       if (!live) { drawStill(); drawBar(); return; } // until the first update of the living city
+      drawMini(now);
       const telling = pc?.telling(elapsed) ?? false;
       shown = true;
       if (problem) { overlayMessage(t({ es: "No se pudo dibujar la ciudad en este aparato.", en: "The city could not be drawn on this device." })); return; }
@@ -1184,7 +1212,16 @@ const play = (() => {
         if (inView(b, cam, BIRD_MARGIN)) gl.quad(b.x, b.y, 2, s, s, BALL.u0, BALL.v0, BALL.u1, BALL.v1, b.angle);
       }
       city.doors.under(gl);
-      city.purse.ground(gl, hour >= 18 || hour < 6 ? 1.5 : 1);
+      const glow = hour >= 18 || hour < 6 ? 1.5 : 1; // what is brighter than the hour leaves it
+      city.purse.ground(gl, glow);
+      const wide = city.driving.on ? 22 : 13, shine = arrowGlow(hour);
+      // z 1.25: under the bars of the lights (1.5), over the contact shadows (1)
+      for (let i = 0, n = wayMarks(guide, city.driving.on, arrows); i < n && room > 0; i++) {
+        const m = arrows[i];
+        if (!inView(m, cam, BIRD_MARGIN)) continue;
+        gl.quad(m.x, m.y, 1.25, wide, wide, ARROW.x / 1024, ARROW.y / 1024, (ARROW.x + ARROW.w) / 1024, (ARROW.y + ARROW.h) / 1024, m.angle, shine);
+        room--;
+      }
       const LAMP_BAR = 1.7; // the bars are lamps: brighter than what the hour's light leaves them
       // An arrow and its mirror image, side by side; left: where along the mark's own x the driver's left is.
       const turns = (m, z, w, h, u, left) => {
@@ -1255,14 +1292,14 @@ const play = (() => {
       for (let i = 0; i < pigeons.count; i++) { const b = pigeons.list[i]; if (b.flying && inView(b, cam, BIRD_MARGIN)) drawBird(b, bird); }
       // Signs over the heads, with what is left of the batch: the first to be left out.
       for (let i = 0; i < order.length && room > 0; i++) {
-        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && p.id !== city.taxi.client?.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id) && (p.pose === POSE.NONE || p.pose === POSE.DOWN) && p.sink === 0 && !(p.out > 0) && signs[city.people.mood(p.id)];
+        const p = order[i], sign = p !== kinoState && p !== city.fight.foe && p.id !== talking.id && p.id !== city.taxi.client?.id && !fightTalk.has(p.id) && !city.hawkers.has(p.id) && !city.company.has(p.id) && (p.pose === POSE.NONE || p.pose === POSE.DOWN) && p.sink === 0 && !(p.out > 0) && moodSigns[city.people.mood(p.id)];
         if (!sign || city.walled(p) || !inView(p, cam, BIRD_MARGIN)) continue;
         gl.foot?.(p.x, p.y + feet);
         gl.quad(p.x, p.y - size * 0.55 + Math.sin(city.clock / 300 + p.id), p.z + 4, SIGN_W, SIGN_W * 38 / 32, sign.u0, sign.v0, sign.u1, sign.v1);
         gl.foot?.();
         room--;
       }
-      const speaker = talking.sign, bubble = signs.talking;
+      const speaker = talking.sign, bubble = moodSigns.talking;
       if (speaker) { gl.foot?.(speaker.x, speaker.y + feet); gl.quad(speaker.x, speaker.y - size * 0.55, 16, SIGN_W, SIGN_W * 38 / 32, bubble.u0, bubble.v0, bubble.u1, bubble.v1); gl.foot?.(); }
       if (!hidden && afloat > 0) drawKino(x, y, size * afloat);
       for (let i = 0; i < late.length; i++) drawPerson(late[i], size);
@@ -1353,9 +1390,12 @@ const play = (() => {
       return true;
     },
     input(e) { if (e.type === "down" && e.key === "b") talking.on ? talking.stop() : city?.movies.back() || city?.shopping.back() || manager.switch("title", null, FADE); },
-    exit() { uiDirty = true; lastDraw = 0; dropSparks(); card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
+    exit() { mini.show(false); uiDirty = true; lastDraw = 0; dropSparks(); card.hide(); lift = 0; city?.ride.close(); city?.movies.close(); city?.shopping.close(); saveAll(true); sfx.ambience(false); sfx.stopAll(); },
     markDirty() { uiDirty = true; },
     get goal() { return story.goal; },
+    // For the map: the way, what it marks, whether the minimap may be there and the missions to show.
+    get guide() { return guide; }, get sites() { return sites; }, get signs() { return signs; },
+    miniOn, missionsNow,
     get failed() { return !!problem; },
     // On the title nothing moves: the city is made there, and the timetable goes on, faster.
     idle() { if (city) city.presence.warm(clock.ms, city.me.x, city.me.y); else start(); },
@@ -1368,12 +1408,43 @@ const play = (() => {
   function storyOn() { return canAct() && !talking.on && !city.ride.busy && !city.movies.busy && !city.shopping.busy; }
   function tellStory() {
     const to = story.target;
-    told.goal = story.goal; told.carrying = story.carrying; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark; told.noArrow = city.taxi.points(cam, view.viewW, view.viewH);
+    told.guided = !!(guide.route || guide.searching) && miniOn(); told.goal = story.goal; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark; told.noArrow = city.taxi.points(cam, view.viewW, view.viewH);
     if (!to) return told;
     const at = needed?.id === to.id ? needed : to;
     mark.id = to.id; mark.person = to.person; mark.x = at.x; mark.y = at.y;
     if (at === needed) { toView(at.x, at.y, cam, view.viewW, view.viewH, at2, KINO_SIZE / 2); told.headY = at2.y; }
     return told;
+  }
+  // Where the mission's way leads: after the person, once they are in the streets. A new step is a new way.
+  function missionNow() {
+    const m = story.mission, to = story.target;
+    if (!m || !to) return null;
+    if (soughtOf !== m || soughtStep !== story.step) { soughtOf = m; soughtStep = story.step; sought.id = `${m.id}.${story.step}`; sought.name = m.name; }
+    const at = needed?.id === to.id ? needed : to;
+    sought.x = at.x; sought.y = at.y;
+    return sought;
+  }
+  function missionsNow() {
+    const to = story.target, m = story.mission, o = story.offered;
+    if (!to || !(m || o)) return [];
+    const at = needed?.id === to.id ? needed : to, giver = m ? CAST[m.giver] : Object.values(CAST).find((q) => q.id === o.who);
+    return [{ id: (m ?? o).id, name: (m ?? o).name, who: giver.name, x: at.x, y: at.y, main: true, active: !!m }];
+  }
+  function miniOn() { return canAct() && !talking.on && !city.indoors && !city.movies.watching && !city.ride.platform; }
+  function drawMini(now) {
+    const on = !problem && miniOn();
+    mini.show(on);
+    if (!on) return;
+    const to = story.target, n = to ? 1 : 0;
+    if (to) {
+      const at = needed?.id === to.id ? needed : to;
+      marked.x = at.x; marked.y = at.y;
+    }
+    if (miniState.missions.length !== n) { if (n) miniState.missions[0] = marked; else miniState.missions.length = 0; }
+    miniState.box = boxWords(guide, story, arrived > 0);
+    miniState.x = city.me.x + KINO_BOX / 2; miniState.y = city.me.y + KINO_BOX / 2; miniState.angle = going.angle; miniState.driving = city.driving.on;
+    miniState.guide = guide; miniState.sites = sites; miniState.signs = signs;
+    mini.update(now, miniState);
   }
   // Within a talk: nothing here may end it. The story is written before the money: cut off in between, it is not paid twice (it is if only the story could not be written).
   function onStory({ type, mission }) {

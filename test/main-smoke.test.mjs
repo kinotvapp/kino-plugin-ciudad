@@ -18,6 +18,7 @@ import { isOpen, pesos } from "../game/prices.mjs";
 import { attendant } from "../game/shopping.mjs";
 import { dirIndex } from "../game/walker.mjs";
 import { EFFECTS, MOODS, VEHICLES } from "../game/vehicles.mjs";
+import { ARROW } from "../game/map-marks.mjs";
 import { open as introPage } from "./intro-page.mjs";
 
 const game = new URL("../game/", import.meta.url), noop = () => {};
@@ -46,7 +47,8 @@ const element = () => {
   const two = ctx2d(), el = { width: 300, height: 150, style: {}, addEventListener: (type, f) => (listeners[type] ??= []).push(f), removeEventListener: noop, getContext: (type) => (type === "2d" ? two : gl) };
   return el;
 };
-const els = { ui: element(), city: element() };
+const els = { ui: element(), city: element(), mini: element() };
+els.mini.getContext("2d").clearRect = noop; // `cleared` is about #ui
 let frame = null, now = 0;
 Object.assign(globalThis, {
   document: { getElementById: (id) => els[id], createElement: element },
@@ -69,7 +71,7 @@ const anchor = "  return {\n    enter() {";
 const source = readFileSync(new URL("main.js", game), "utf8").replaceAll('from "./', `from "${game.href}`);
 assert.equal(source.split(anchor).length, 2, "the play scene moved: fix the anchor");
 const hooked = source.replace(anchor,
-  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story };\n" + anchor);
+  "  globalThis.__g = { get city() { return city; }, get problem() { return problem; }, health, stick, cam, view, hitKino, clock, memory, card, gl, sfx, talking, voices, fightTalk, story, get guide() { return guide; }, get missionsNow() { return missionsNow; } };\n" + anchor);
 // index.html's title, as this opening of the page has it (intro-page.mjs).
 let shell = null;
 async function titlePage() {
@@ -1236,7 +1238,7 @@ test("TransmiKino: from the platform onto a bus, the next stop, off again; then 
   const next = bus.next;
   step(60);
   tapAt(x, view.viewH - 46); // no fist on a bus
-  tapAt(x, rideY); // he gets off at the next one
+  tapAt(x, travelY); // he gets off at the next one: the button is over the fist
   hold(1, 0);
   step(120);
   hold(0, 0);
@@ -1928,7 +1930,6 @@ test("the errand, from don Carlos to the pay: there at once if the page opens in
   await through();
   assert.deepEqual([saved().mission, saved().step], ["mandado", 0]);
   assert.ok(memory.of(2416).some((e) => e.what === "talked"), "not known the next day");
-  written.length = 0;
   step(30);
   assert.ok(written.some((w) => /^(Lleve el|Take the)/.test(w)), "the goal is not on the screen");
   assert.notEqual(carlos.by, "story", "his part is over");
@@ -3172,6 +3173,86 @@ test("vibration is on the title only with a motor; with a Kino that has no hapti
   atTitle(() => listeners.input({ type: "down", key: "b" }));
   assert.ok(!shell.el("buzz"), "a button with no motor");
   kino.haptics = haptics;
+});
+
+test("the minimap: the arrow to don Carlos from the start, the way once the errand is taken, hidden on a platform", async () => {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens } = city);
+  const { story } = __g, ui = els.ui.getContext("2d"), moved = [];
+  ui.translate = (x, y) => moved.push([x, y]);
+  step(30);
+  assert.ok(moved.length, "no arrow on the edge");
+  delete ui.translate;
+  assert.deepEqual([story.offered.who, __g.guide.to, __g.guide.route], [2416, null, null]);
+  assert.equal(els.mini.style.display, "block");
+  written.length = 0;
+  story.talked(2416, 0);
+  step(90);
+  assert.equal(__g.guide.to?.mission, true);
+  assert.ok(__g.guide.route, "no way");
+  assert.ok(written.some((w) => /^(Lleve el mercado|Take the groceries)/.test(w)), "the box does not say the goal");
+  // The arrows on the ground: how many of a frame's are queued before its first shadow, and how many in all.
+  const arrows = () => {
+    const { gl } = __g, { quad, shadow } = gl;
+    let under = 0, all = 0, shaded = false;
+    gl.quad = (...q) => { if (q[5] === ARROW.x / 1024 && q[6] === ARROW.y / 1024) { all++; if (!shaded) under++; } quad(...q); };
+    gl.shadow = (...q) => { shaded = true; shadow(...q); };
+    step();
+    Object.assign(gl, { quad, shadow });
+    return [under, all];
+  };
+  const [under, all] = arrows();
+  assert.ok(under >= 1 && under <= 14 && all === under, `${under} of ${all} arrows under the people`);
+  for (const [who, key] of [[city.ride, "away"], [city.movies, "away"]]) { // travelling, indoors
+    const own = Object.getOwnPropertyDescriptor(who, key);
+    Object.defineProperty(who, key, { get: () => true, configurable: true });
+    step();
+    assert.deepEqual(arrows(), [0, 0]);
+    Object.defineProperty(who, key, own);
+  }
+  step(90);
+  assert.ok(arrows()[0] > 0, "the arrows do not come back");
+  const at = city.transit.stops.find((s) => s.name === "Calle 16");
+  put(at.x, at.y);
+  step(3);
+  assert.equal(els.mini.style.display, "none");
+  store.clear();
+});
+
+test("the maps' missions: offered, then under way; the minimap hidden in a talk, fainted and on the title", async () => {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens } = city);
+  step(30);
+  const { story, talking } = __g, shown = () => els.mini.style.display;
+  const now = () => { const list = __g.missionsNow(); assert.equal(list.length, 1); return list[0]; };
+  const carlos = { es: "Don Carlos", en: "Don Carlos" }, at = (c, r) => [(c + 0.5) * 32, (r + 0.5) * 32];
+  const offered = now();
+  assert.deepEqual([offered.id, offered.name.es, offered.who, offered.main, offered.active], ["mandado", "El mandado", carlos, true, false]);
+  assert.deepEqual([offered.x, offered.y], at(230, 66));
+  story.talked(2416, 0);
+  step(2);
+  const under = now();
+  assert.deepEqual([under.id, under.who, under.main, under.active], ["mandado", carlos, true, true]);
+  assert.deepEqual([under.x, under.y], at(377, 129));
+  assert.equal(shown(), "block");
+  const on = Object.getOwnPropertyDescriptor(talking, "on");
+  Object.defineProperty(talking, "on", { get: () => true, configurable: true });
+  step(2);
+  assert.equal(shown(), "none", "in a talk");
+  Object.defineProperty(talking, "on", on);
+  step(2);
+  assert.equal(shown(), "block");
+  health.hit(health.max, true);
+  step(2);
+  assert.equal(shown(), "none", "fainted");
+  assert.ok(until(() => health.phase === "alive", 900));
+  step(60);
+  assert.equal(shown(), "block");
+  toStreets();
+  assert.equal(shown(), "none", "on the title");
+  store.clear();
 });
 
 // Last: from here on there is no `kino`.

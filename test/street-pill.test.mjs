@@ -93,12 +93,12 @@ test("while something else needs the place it is gone at once, and what is new b
   assert.equal(v.run(DT).text, "Carrera 11");
 });
 
-test("between the purse and the mission a long name is cut; on a narrow view it goes whole under them", () => {
-  const long = () => pillOver(() => [["Callejón de los Arrieros de San Cristóbal"], "Centro"]);
+test("between the purse and the minimap a long name is cut; on a narrow view it goes whole under them", () => {
+  const long = () => pillOver(() => [["Callejón de los Arrieros del barrio San Cristóbal"], "Centro"]);
   for (const viewW of [640, 800]) {
     const v = long().run(1500, { viewW });
     assert.equal(v.top, 6);
-    assert.ok(v.right <= viewW - 206 && viewW - v.right >= 206, `${v.right} of ${viewW}`);
+    assert.ok(v.right <= viewW - 156 && viewW - v.right >= 156, `${v.right} of ${viewW}`);
   }
   assert.match(long().run(1500, { viewW: 640 }).text, /^Callejón.*…\|Centro$/);
   const narrow = pillOver(() => [["Calle 13"], "Centro"]).run(1500, { viewW: 360 });

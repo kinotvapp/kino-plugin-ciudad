@@ -111,6 +111,11 @@
       "sha256": "66888004e69c1eebef2f9928966d4462898d3efa6e0ee821b36e10a7dca8ef02"
     },
     {
+      "path": "game/city-map.mjs",
+      "bytes": 20404,
+      "sha256": "e6b0d275a63b24eeef0f40eacee84b9fa02ec8a621d7c9a6d732d4d3c07d120b"
+    },
+    {
       "path": "game/civic.mjs",
       "bytes": 8445,
       "sha256": "7e760d9d5e3046df9f8ba64f7d3957d20c9606a65e22ebaed259d77dfee0ca89"
@@ -234,6 +239,11 @@
       "path": "game/ground.mjs",
       "bytes": 23278,
       "sha256": "12ef1e5234df35ddce8b3def42d01dfae7eb78a86c9fbad9cb3470e42b4c0f66"
+    },
+    {
+      "path": "game/guide.mjs",
+      "bytes": 14888,
+      "sha256": "6799d0b22751e724574ab215d53b5195cab6d5cf411305e3abbbe178eeba72aa"
     },
     {
       "path": "game/habits.mjs",
@@ -446,9 +456,19 @@
       "sha256": "6bf637ed65551bb3bd0e131da3d1677a030110b98b31a8c03e6be655bd5653a6"
     },
     {
+      "path": "game/map-marks.mjs",
+      "bytes": 12102,
+      "sha256": "ec3f9a9416edbb5be3d3cd8ceca88aff46c9c29fa22f773e3e8961886d3fc1da"
+    },
+    {
       "path": "game/memory.mjs",
       "bytes": 13655,
       "sha256": "d663892087bf9c9f30e1e37a6f15527c8ddad04602603b087f9207f34b0f7f74"
+    },
+    {
+      "path": "game/minimap.mjs",
+      "bytes": 10661,
+      "sha256": "9200b32ade42af92e8ab26d1752814d4eeb8aba1a11eb196a510a90a9cdaec1e"
     },
     {
       "path": "game/money.mjs",
@@ -669,6 +689,11 @@
       "path": "game/sprites/kino.webp",
       "bytes": 545412,
       "sha256": "dfa26f21f402c9c345e00136f6569ec198089aa587dc9bf8f447864e787f2b76"
+    },
+    {
+      "path": "game/sprites/map.webp",
+      "bytes": 93454,
+      "sha256": "039e5ce60d558f66612aa70c5c0457b7191ae52c5ff3207e3e7d0057a06078b4"
     },
     {
       "path": "game/sprites/people-dye.webp",
