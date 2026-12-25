@@ -811,7 +811,7 @@ test("money read late: no balance and no bills until it is, then the balance is 
   const p = faceOff(-20, 0);
   p.pose = 4; p.energy = 0;
   step(60);
-  assert.ok(written.includes("…") && !written.includes("$") && city.purse.count === 0, "robbed before the money was read");
+  assert.ok(written.includes("…") && !written.some((w) => String(w).startsWith("$ ")) && city.purse.count === 0, "robbed before the money was read");
   p.pose = 0; p.energy = 100; // nothing else is to change on the screen
   step(60);
   for (const answer of unanswered.splice(0)) answer();

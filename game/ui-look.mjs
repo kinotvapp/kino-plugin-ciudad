@@ -168,3 +168,41 @@ export function priceButton(ctx, x, y, w, h, words, on = true) {
   ctx.font = font(14, true); ctx.fillStyle = on ? INK : OFF_TEXT; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText(words, x + w / 2, y + h / 2 + 1);
 }
+
+// What is always on the screen: the corner's capsules, the street's sign, the round buttons and their labels, the thumb's circle.
+export const GLASS = "rgba(10,14,25,0.82)";
+
+export function capsule(ctx, x, y, w, h) {
+  fillRound(ctx, x, y + 2, w, h, h / 2, "rgba(0,0,0,0.25)");
+  fillRound(ctx, x, y, w, h, h / 2, GLASS);
+  ctx.strokeStyle = "rgba(255,255,255,0.14)"; ctx.lineWidth = 1; ctx.stroke();
+}
+
+const circle = (ctx, x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); };
+
+/** The disc of a round button of radius r; lit: the one of the moment, ringed in gold. */
+export function orb(ctx, x, y, r, lit = false) {
+  circle(ctx, x, y + 2, r - 1); ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.fill();
+  if (lit) { circle(ctx, x, y, r + 1.5); ctx.strokeStyle = "rgba(255,179,0,0.35)"; ctx.lineWidth = 3; ctx.stroke(); }
+  circle(ctx, x, y, r - 1); ctx.fillStyle = "rgba(10,14,25,0.74)"; ctx.fill();
+  ctx.strokeStyle = lit ? GOLD : "rgba(255,255,255,0.4)"; ctx.lineWidth = lit ? 2 : 1.5; ctx.stroke();
+}
+
+/** The words of a round button, their right end at `right`. */
+export function label(ctx, right, cy, words, colour = TEXT) {
+  ctx.font = font(12, true);
+  const w = ctx.measureText(words).width + 20;
+  capsule(ctx, right - w, cy - 12, w, 24);
+  ctx.fillStyle = colour; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  ctx.fillText(words, right - 10, cy + 1);
+}
+
+/** kit/touch.mjs's floating joystick, in the same glass. */
+export function thumb(ctx, s) {
+  if (!s.visible || !s.active) return;
+  ctx.save();
+  circle(ctx, s.x, s.y, s.radius); ctx.fillStyle = "rgba(10,14,25,0.3)"; ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 2; ctx.stroke();
+  circle(ctx, s.x + s.dx * s.radius, s.y + s.dy * s.radius, s.radius * 0.4); ctx.fillStyle = "rgba(255,255,255,0.4)"; ctx.fill();
+  ctx.restore();
+}

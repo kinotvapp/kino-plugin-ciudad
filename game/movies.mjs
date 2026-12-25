@@ -19,14 +19,14 @@ import { t } from "./kit/text.mjs";
 import { DAY } from "./memory.mjs";
 import { pesos, priceOf } from "./prices.mjs";
 import { DARK, FONT, GREY, PANEL, RED, ROW_FONT, STEP, TOUCH, YELLOW, plate, text } from "./ride.mjs";
-import { BAD, GOLD, OFF_TEXT, SOFT, TEXT, dimmed, font, glass, itemCard, pill, priceButton, roundButton, shownPicture } from "./ui-look.mjs";
+import { BAD, GOLD, OFF_TEXT, SOFT, TEXT, dimmed, font, glass, itemCard, pill, priceButton, roundButton, shownPicture, label as words, orb } from "./ui-look.mjs";
 import { dirIndex } from "./walker.mjs";
 
 const REACH = 48, MINUTE = 1000; // REACH: from the middle of the step
 const EARLY = 60, LATE = 20, LENGTH = 110; // game minutes: how long before a showing they sell, how late one still gets in, a film
 const FADE_MS = 250, WATCH_MS = 4000, ARM_MS = 500, POOR_MS = 2000; // ARM_MS: a double tap on the ticket does not skip the film
 const REST = 30, SNACK = 30; // of his battery: for the film, and more for the popcorn
-const WIDTH = 620, LEAST_W = 420, CARD_W = 134, CARD_H = 128, GAP = 8, PAD = 16, PINK = "#ff8a8a"; // of the panel and its cards
+const WIDTH = 620, LEAST_W = 420, CARD_W = 134, CARD_H = 128, GAP = 8, PAD = 16, PINK = "#ff8a8a", INK = "#10182a"; // of the panel and its cards; INK: cut into the reel
 const FACING = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] };
 const GENRES = { action: "acción", adventure: "aventura", animation: "animación", comedy: "comedia", crime: "crimen", documentary: "documental", drama: "drama", family: "familiar", fantasy: "fantasía",
   history: "historia", horror: "terror", music: "música", mystery: "misterio", romance: "romance", "sci-fi": "ciencia ficción", thriller: "suspenso", war: "guerra", western: "western" };
@@ -94,21 +94,18 @@ export function createMovies({ objects, films, wallet, clock, health, me, may = 
   }
 
   function button(ctx) {
-    const x = atX(), y = atY();
+    const x = atX(), y = atY() + (held ? 1.5 : 0);
     ctx.globalAlpha = held ? 1 : 0.85;
-    ctx.beginPath(); ctx.arc(x, y, R - 1, 0, 2 * Math.PI); ctx.fillStyle = held ? RED : DARK; ctx.fill();
-    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+    orb(ctx, x, y, R, true);
     shrunk(ctx, x, y, () => reel(ctx, x, y));
+    words(ctx, x - R - 6, y, warned > 0 ? t(WATCHED) : LABEL, warned > 0 ? PINK : "#fff");
     ctx.globalAlpha = 1;
-    const label = warned > 0 ? t(WATCHED) : LABEL, w = ctx.measureText(label).width + 20, right = x - R - 6;
-    plate(ctx, right - w, y - 13, w, 26, 13, PANEL);
-    text(ctx, label, right - 10, y + 1, warned > 0 ? PINK : "#fff", "right");
   }
   // a piece of film: its holes at both sides and two pictures
   function reel(ctx, x, y) {
-    plate(ctx, x - 17, y - 20, 34, 40, 4, "#000"); plate(ctx, x - 15, y - 18, 30, 36, 3, "#fff");
-    for (let k = 0; k < 4; k++) for (const u of [x - 13, x + 9]) plate(ctx, u, y - 15 + 8.5 * k, 4, 5, 1, "#000");
-    plate(ctx, x - 7, y - 15, 14, 14, 2, RED); plate(ctx, x - 7, y + 1, 14, 14, 2, YELLOW);
+    plate(ctx, x - 15, y - 18, 30, 36, 3, "#fff");
+    for (let k = 0; k < 4; k++) for (const u of [x - 13, x + 9]) plate(ctx, u, y - 15 + 8.5 * k, 4, 5, 1, INK);
+    plate(ctx, x - 7, y - 15, 14, 14, 2, INK); plate(ctx, x - 7, y + 1, 14, 14, 2, INK);
   }
 
   // A title on two lines at most: broken at a space, what still does not fit cut.

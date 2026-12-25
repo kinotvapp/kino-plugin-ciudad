@@ -50,7 +50,7 @@ import { COLOURS, dressAmong } from "./clothes.mjs";
 import { HIT_MIN_SPEED, carOverlaps, hitDamage, knockback, offFeet, pushOut, nearestFree, offBody, respawnCell } from "./hit.mjs";
 import { lightVisible } from "./light-cull.mjs";
 import { createHealth } from "./health.mjs";
-import { drawHealthMeter, meterKey } from "./health-hud.mjs";
+import { drawHealthMeter, meterKey, paintFace } from "./health-hud.mjs";
 import { createSfx } from "./sfx.mjs";
 import { createTitleSiren } from "./title-siren.mjs";
 import { createBuzz } from "./buzz.mjs";
@@ -103,7 +103,8 @@ import { createBusway } from "./busway.mjs";
 import { stationScene } from "./stations.mjs";
 import { SHEET_COLS, SHEET_ROWS, newParts, partsOf } from "./parts.mjs";
 import { createRide } from "./ride.mjs";
-import { createTailor, FACE } from "./tailor.mjs";
+import { createTailor } from "./tailor.mjs";
+import { thumb } from "./ui-look.mjs";
 import { coloursOf } from "./outfit.mjs";
 import { createRiders } from "./riders.mjs";
 import { createMovies } from "./movies.mjs";
@@ -282,12 +283,9 @@ const play = (() => {
   const sounds = createSoundEvents({ tile: TILE }), rest = { chest: 0, sway: 0 }, heroCell = { col: 0, row: 0, mirror: false }, dust = createDust();
   // His colours: tailor.wear({ hair, top, legs }), tailor.preview(ctx, x, y, h, colours).
   const tailor = createTailor({ gl, hero: assets.images.kino, sheet: assets.images.sheet, rider: VEHICLES.find((v) => v.id === "motorbike").kino, report,
-    changed: (own) => {
+    changed: (colours) => {
       uiDirty = true;
-      if (!face) return;
-      const g = face.getContext("2d");
-      g.clearRect(0, 0, 32, 32);
-      if (own) g.drawImage(own, 0, 0); else g.drawImage(assets.images.kino, FACE.x, FACE.y, FACE.s, FACE.s, 0, 0, 32, 32); // the head of cell 0, 0 of kino.png
+      if (face) paintFace(face, assets.images.rob, colours);
     } });
   if (PREVIEW.has("wear")) tailor.wear(coloursOf(PREVIEW.get("wear"))); // preview only: ?wear=hair:ffd34d,top:ffffff,legs:202020
   // Mutated in place: Kino at his centre, what the camera shows and where people live.
@@ -516,7 +514,7 @@ const play = (() => {
     me.x = at.c * TILE + TILE / 2 - KINO_BOX / 2; me.y = at.r * TILE + TILE / 2 - KINO_BOX / 2;
     const pv = PREVIEW.get("at")?.split(",").map(Number); if (pv?.length === 2) { me.x = pv[0] * TILE + TILE / 2 - KINO_BOX / 2; me.y = pv[1] * TILE + TILE / 2 - KINO_BOX / 2; } // preview only: ?at=col,row
     // Kino's face for the meter; the tailor draws it, with his sheet, in what he wears.
-    face = document.createElement("canvas"); face.width = face.height = 32;
+    face = document.createElement("canvas"); face.width = face.height = 96;
     tailor.dress();
     const settled = await (await fetch("assets/homes.json")).json();
     await go.pause();
@@ -1185,7 +1183,7 @@ const play = (() => {
       gl.draw();
       meter.drawEnd();
       // #ui is only repainted while something shows on it or the meter changes, plus once to clear it when that stops.
-      const key = meterKey(health.value, health.max, health.blink), stars = starsKey(city.police.heat, city.police.state, city.clock);
+      const key = meterKey(health.value, health.max, health.blink, city.clock), stars = starsKey(city.police.heat, city.police.state, city.clock);
       const foe = city.fight.bar;
       const off = health.phase === "off" || fadeIn > 0 || city.ride.dark > 0 || city.movies.dark > 0 || city.shopping.dark > 0, show = telling || performance.now() - readyAt < BAR_MS || stick.active || hud || off || !!foe || city.purse.moving || city.policeHud.moving || city.football.showing || fightTalk.showing || city.hawkers.showing || city.company.showing;
       const fistNow = canPunch() ? (fist.held ? 2 : 1) + 2 * ["fist", "wheel", "getout"].indexOf(buttonNow()) : 0;
@@ -1207,11 +1205,11 @@ const play = (() => {
         fightTalk.draw(ctx, cam, view.viewW, view.viewH, foe && foe.y <= y ? foe : null); // above the bar when that is over their head
         city.football.draw(ctx, cam, view.viewW, view.viewH);
         if (off) drawFaint();
-        if (stick.active && !talking.on && pc?.kind !== "keys") stick.draw(ctx); // no thumb to show where it pushes
+        if (stick.active && !talking.on && pc?.kind !== "keys") thumb(ctx, stick); // no thumb to show where it pushes
         fist.draw(ctx);
-        drawHealthMeter(ctx, 6, 6, health.value, health.max, face, health.blink);
-        city.purse.draw(ctx, assets.images.rob);
+        drawHealthMeter(ctx, 4, 4, health.value, health.max, face, health.blink);
         drawStars(ctx, starsShown = stars);
+        city.purse.draw(ctx, assets.images.rob, stars > 0);
         city.policeHud.draw(ctx, x, y, cam, view.viewW, view.viewH);
         city.pill.draw(ctx, view.viewW);
         city.address.draw(ctx);

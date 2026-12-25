@@ -1,8 +1,7 @@
-// Who dresses Kino: repaints his sheet, his cell on the motorbike and his face when his colours change (outfit.mjs). The dye
+// Who dresses Kino: repaints his sheet and his cell on the motorbike when his colours change, and tells them to who draws his face (outfit.mjs). The dye
 // is loaded the first time it is wanted and never goes to the GPU; with nothing dyed the pictures are the drawn ones.
 import { bleed, dyeInto, PARTS, plain } from "./outfit.mjs";
 
-export const FACE = { x: 48, y: 12, s: 32 }; // of cell 0, 0: the health meter's face
 const CELL = 128, COLS = 16, ROWS = 8, SOLES = 113 / CELL; // the row under his soles (cut_kino.py FEET): his shadow stands on it
 const DYES = ["sprites/kino-dye.webp", "sprites/kino-moto-dye.webp"];
 const KEPT = 32; // previews in cache
@@ -24,9 +23,9 @@ function pixels(img, x, y, w, h) {
 const keyOf = (colours) => PARTS.map((p) => colours[p]?.join(".") ?? "-").join("/");
 
 /** hero: sprites/kino.webp; sheet: sprites/sheet.webp; rider: vehicle.kino of the motorbike (uv); gl: the renderer;
- *  changed(face): after a new look; face: a 32 px canvas, or null for the drawn one; report(what, error). */
+ *  changed(colours): after a new look, or with the dye just here; colours: what he wears, null as drawn; report(what, error). */
 export function createTailor({ gl, hero, sheet, rider, changed, report, load = image }) {
-  let asked = 0, look = hero, patch = null, face = null; // what is worn now
+  let asked = 0, look = hero, patch = null, worn = null; // what is worn now
   let dyes = null, loaded = null, cell = null; // the dye pictures: the promise, then the pictures; cell 0, 0 for previews
   const previews = new Map();
   const at = { x: 0, y: 0, w: 0, h: 0 }; // the rider's cell in sheet px
@@ -41,7 +40,7 @@ export function createTailor({ gl, hero, sheet, rider, changed, report, load = i
   function dress() {
     gl.setHero(look, COLS, ROWS, SOLES);
     gl.patchSprites(patch, at.x, at.y);
-    changed(face);
+    changed(worn);
   }
 
   // In steps, with a frame's breath between them: all at once it is a tenth of a second on a PC, more on a phone.
@@ -61,10 +60,8 @@ export function createTailor({ gl, hero, sheet, rider, changed, report, load = i
     const bike = pixels(sheet, at.x, at.y, at.w, at.h);
     bleed(bike); // the canvas lost what was under the clear pixels
     dyeInto(bike, pixels(loaded[1], 0, 0, at.w, at.h), colours, bike);
-    const head = canvasOf(FACE.s, FACE.s);
-    head.getContext("2d").putImageData(base, -FACE.x, -FACE.y);
     if (!await next()) return false;
-    look = base; patch = bike; face = head;
+    look = base; patch = bike; worn = colours;
     return true;
   }
 
@@ -74,7 +71,7 @@ export function createTailor({ gl, hero, sheet, rider, changed, report, load = i
     const mine = ++asked, want = {};
     for (const p of PARTS) want[p] = colours?.[p] ? [...colours[p]] : null;
     if (plain(want)) {
-      if (look !== hero) { look = hero; patch = face = null; dress(); }
+      if (look !== hero) { look = hero; patch = worn = null; dress(); }
       return Promise.resolve(true);
     }
     return fetchDyes().then(async (got) => {
@@ -105,7 +102,7 @@ export function createTailor({ gl, hero, sheet, rider, changed, report, load = i
     let own = null;
     if (!plain(colours)) {
       own = portrait(colours);
-      if (!own && !dyes) fetchDyes().then((got) => got && changed(face));
+      if (!own && !dyes) fetchDyes().then((got) => got && changed(worn));
     }
     const smooth = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = true;
