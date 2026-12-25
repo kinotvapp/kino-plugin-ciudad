@@ -11,9 +11,9 @@ const TREE = [
 
 export const FOLDER = "https://game.test/v1/";
 /** cache: "hit", "miss", "slow" or "unknown" (a browser that does not know only-if-cached). kino: false for a browser. store: what was kept. get: another way to read it. load: the pictures come at once. */
-export function page({ kino = true, lang = "es", store = new Map(), get, search = "", still = false, load = true, source = SOURCE, cache = "hit" } = {}) {
+export function page({ kino = true, lang = "es", store = new Map(), get, search = "", still = false, load = true, source = SOURCE, cache = "hit", packs } = {}) {
   let now = 0, ids = 0;
-  const timers = new Map(), fetched = [], on = {}, hear = (into) => (type, f) => (into[type] ??= []).push(f);
+  const timers = new Map(), fetched = [], on = {}, captured = {}, hear = (into) => (type, f) => (into[type] ??= []).push(f);
   const document = { activeElement: null, baseURI: FOLDER + "index.html" };
   const probes = [];
   const fetch = (url, options) => {
@@ -22,7 +22,13 @@ export function page({ kino = true, lang = "es", store = new Map(), get, search 
     return cache === "hit" ? Promise.resolve({ ok: true, body: { cancel: noop } }) : Promise.reject(new TypeError("Failed to fetch"));
   };
   class Request { constructor() { if (cache === "unknown") throw new TypeError("not a RequestCache"); } }
-  const fire = (el, type, e = {}) => { for (const f of el.listeners[type] ?? []) f({ stopPropagation: noop, target: el, ...e }); };
+  // The window's capture listeners come first and may keep it from the rest.
+  const fire = (el, type, e = {}) => {
+    let stopped = false;
+    const event = { target: el, preventDefault: noop, ...e, stopPropagation: () => { stopped = true; } };
+    for (const f of captured[type] ?? []) f(event);
+    if (!stopped) for (const f of el ? el.listeners[type] ?? [] : on[type] ?? []) f(event);
+  };
   function element(tag, id = "") {
     const el = {
       tag, id, children: [], parent: null, attrs: {}, className: "", listeners: {}, style: { setProperty(k, v) { this[k] = v; } },
@@ -38,7 +44,7 @@ export function page({ kino = true, lang = "es", store = new Map(), get, search 
       get textContent() { return el.text ?? el.children.map((c) => c.textContent).join(""); },
       set textContent(v) { for (const c of [...el.children]) c.remove(); el.text = v || undefined; },
       get src() { return el.url; },
-      set src(url) { el.url = url; fetched.push({ url, priority: el.fetchPriority, at: now, el }); if (load) setTimer(() => el.onload?.(), 0); },
+      set src(url) { el.url = url; if (tag === "script") return; fetched.push({ url, priority: el.fetchPriority, at: now, el }); if (load) setTimer(() => el.onload?.(), 0); },
     };
     return el;
   }
@@ -47,12 +53,13 @@ export function page({ kino = true, lang = "es", store = new Map(), get, search 
   const build = (into, [tag, id, children = []]) => { const el = into.appendChild(element(tag, id)); for (const c of children) build(el, c); };
   for (const t of TREE) build(root, t);
   const find = (el, id) => (el.id === id ? el : el.children.reduce((got, c) => got ?? find(c, id), null));
+  find(root, "wait").textContent = "Armando la ciudad…"; // the page's own words
   const classes = new Set(), readies = [];
   Object.assign(document, { getElementById: (id) => find(root, id), createElement: (tag) => element(tag), body: root, documentElement: { classList: { add: (c) => classes.add(c) } } });
   const storage = { get: get ?? (async (k) => store.get(k) ?? null), set: async (k, v) => { store.set(k, v); } };
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-  const window = { addEventListener: hear(on), matchMedia: () => ({ matches: still }),
-    ...(kino && { kino: { device: { lang, reducedMotion: still }, app: { ready: () => readies.push(now) }, storage } }) };
+  const window = { addEventListener: (type, f, capture) => hear(capture ? captured : on)(type, f), matchMedia: () => ({ matches: still }),
+    ...(kino && { kino: { device: { lang, reducedMotion: still }, app: { ready: () => readies.push(now) }, storage, packs } }) };
   new Function("window", "document", "navigator", "location", "localStorage", "setTimeout", "clearTimeout", "performance", "fetch", "Request", source)(
     window, document, { language: lang }, { search }, localStorage, setTimer, (id) => timers.delete(id), { now: () => now }, fetch, Request);
   const settle = async () => { for (let i = 0; i < 6; i++) await null; };
@@ -68,7 +75,10 @@ export function page({ kino = true, lang = "es", store = new Map(), get, search 
     tap: () => fire(cover, "click"),
     skip: () => fire(find(root, "skip"), "click"),
     next: () => fire(find(root, "next"), "click"),
-    keydown: (key, e) => { for (const f of on.keydown ?? []) f({ key, preventDefault: noop, ...e }); },
+    keydown: (key, e) => fire(null, "keydown", { key, ...e }),
+    click: () => fire(null, "click"), // anywhere on the page
+    /** The scripts put on the page: [type, src]. */
+    get ran() { return root.children.filter((c) => c.tag === "script").map((c) => [c.type, c.url]); },
     touch: () => { for (const f of on.pointerdown ?? []) f({}); },
     /** ms go by, each timer at its time. */
     async wait(ms) {

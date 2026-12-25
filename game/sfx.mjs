@@ -2,6 +2,7 @@
 // made in code), positional play (pan, gain, playback-rate ramp) with an 8-voice cap, and the ambience as a looping
 // buffer with a level the play scene sets every frame. No media element: on Android, Chromium's media focus for an
 // <audio> takes Kino's game audio focus away for good (see docs/2026-12-22-sound-design.md, Ruling).
+import { art } from "./art.mjs";
 import { sound } from "./kit/engine.mjs";
 import { createSiren } from "./siren.mjs";
 import { createNature } from "./nature.mjs";
@@ -54,7 +55,7 @@ const silent = () => {
   return api;
 };
 
-export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fetchBytes, base = "sounds/", maxVoices = 8 } = {}) {
+export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fetchBytes, base = art("sounds/"), maxVoices = 8 } = {}) {
   if (!ac) return silent();
   // What the debug HUD shows (see audio-diag.mjs); a failed file is recorded by name.
   const diag = { bank: "pending", bankErr: "", started: 0, ambErr: "", focus: "", unlocked: false };

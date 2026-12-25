@@ -88,7 +88,8 @@ canvas{position:absolute;left:0;top:0;display:block}
 @keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
 @media (prefers-reduced-motion:reduce){#cover *,#enter *{animation:none!important;transition:none!important}}
 #cover[data-failed] #wait,#cover[data-failed] .bar{display:none}
-#cover[data-failed]::after{content:attr(data-failed);position:relative;z-index:6;margin:0 16px 5vh}
+/* On its own dark ground: it is read over the pictures too. */
+#cover[data-failed]::after{content:attr(data-failed);position:relative;z-index:6;margin:0 16px 5vh;padding:8px 14px;border-radius:10px;background:rgba(3,7,18,.85);font:bold max(13px,3.6cqh)/1.4 sans-serif}
 </style>
 <canvas id="city"></canvas>
 <canvas id="mini"></canvas>
@@ -129,7 +130,7 @@ canvas{position:absolute;left:0;top:0;display:block}
     ["Debo tres meses de arriendo y tengo veinte mil pesos en el bolsillo.", "I owe three months' rent and have twenty thousand pesos in my pocket.", "arriendo"],
     ["Pero esta ciudad es grande.\nAlgo sale.", "But this is a big city.\nSomething will turn up.", "calle"],
   ];
-  const KEY = "ciudad.intro", STAYS = 2200, A_LETTER = 45, CROSS = 500, FADE = 600, LATE_SKIP = 150, MENU_AFTER = 2000, SEEN_AFTER = 700, MENU_IN = 300, BACK = 250, READ = 150, DEAF = 400;
+  const KEY = "ciudad.intro", STAYS = 2200, A_LETTER = 45, CROSS = 500, FADE = 600, LATE_SKIP = 150, MENU_AFTER = 2000, SEEN_AFTER = 700, MENU_IN = 300, BACK = 250, READ = 150, READ_KINO = 400, DEAF = 400, WAITING = 5000;
   const still = inKino ? !!window.kino.device?.reducedMotion : !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   // wait (for what was kept) -> kino -> ending (main.js not there yet) -> fading -> title; a preview: off, till a title is asked for
   let state = preview ? "off" : "wait", at = -1, timer, ready = false, skipped = false, gone = false, touched = false;
@@ -146,7 +147,7 @@ canvas{position:absolute;left:0;top:0;display:block}
     img.src = `intro/${name}.webp`;
     pictures[name] = img;
   }
-  // The others, one after another, once the game's first files are in; the title's last.
+  // The others, one after another, once the game's first files are in (in Kino they are on the device: at once); the title's last.
   function fetchRest() {
     const name = SAY.map((s) => s[2]).find((n) => n && !pictures[n]);
     if (state === "title") return;
@@ -236,7 +237,7 @@ canvas{position:absolute;left:0;top:0;display:block}
     if (straight) return title(SEEN_AFTER);
     state = "kino";
     cover.setAttribute("data-state", "kino");
-    fetchPicture(SAY[0][2], "high", () => { if (ready) fetchRest(); else wantsRest = true; });
+    fetchPicture(SAY[0][2], "high", () => { if (ready || inKino) fetchRest(); else wantsRest = true; });
     show(0);
   }
   let wantsRest = false; // the first picture is in, main.js not yet
@@ -327,6 +328,76 @@ canvas{position:absolute;left:0;top:0;display:block}
   });
   window.addEventListener("pointerdown", () => { touched = true; enter.removeAttribute("data-keys"); if (!ready) reveal(); });
   if (!inKino) window.addEventListener("keyup", (e) => { if (state === "title" && e.key === " ") e.preventDefault?.(); }); // main.js presses it, not the browser too
+  // main.js, as a script of the page: beside it, or out of Kino's packs (docs/superpowers/specs/2026-12-25-carga-en-kino-design.md).
+  const run = (src) => { const s = document.createElement("script"); s.type = "module"; s.src = src; document.body.appendChild(s); };
+  const runPacks = () => { window.ciudadArt = "/packs/arte/"; run("/packs/juego/main.js"); };
+  const here = (p) => p.state === "ready";
+  // Both asked for and followed till they are here; the bar is by bytes over the two and never goes back.
+  function fetchPacks(two) {
+    const packs = window.kino.packs, wait = $("wait"), building = wait.textContent, size = (p) => p.bytes || 1;
+    let done = 0, lull = 0, stuck = false, broken = false, over = false, off;
+    const bar = (v) => { for (const el of [cover, enter]) el.style.setProperty("--done", v); };
+    function look() {
+      if (over) return;
+      if (two.every(here)) {
+        over = true; broken = false;
+        clearTimeout(lull);
+        off?.();
+        cover.removeAttribute("data-failed");
+        wait.textContent = building;
+        bar(0); // from here on it is main.js's
+        return runPacks();
+      }
+      broken = two.some((p) => p.state === "failed");
+      const idle = two.some((p) => p.state === "queued") && !two.some((p) => p.state === "downloading");
+      if (!idle) { clearTimeout(lull); lull = 0; stuck = false; }
+      else if (!lull) lull = setTimeout(() => { stuck = true; look(); }, WAITING); // queued and nothing moving: no network
+      done = Math.max(done, two.reduce((n, p) => n + size(p) * (here(p) ? 1 : p.progress || 0), 0) / two.reduce((n, p) => n + size(p), 0));
+      bar(done);
+      wait.textContent = stuck ? (en ? "Waiting for the internet…" : "Esperando internet…") : (en ? "Downloading the city…" : "Descargando la ciudad…");
+      if (broken) cover.setAttribute("data-failed", en ? "The city could not be downloaded. Check your internet and tap the screen to try again." : "No se pudo descargar la ciudad. Revise su internet y toque la pantalla para reintentar.");
+      else cover.removeAttribute("data-failed");
+    }
+    function see(e) {
+      const p = two.find((x) => x.id === e.id);
+      if (!p) return;
+      p.state = e.state;
+      p.progress = e.progress ?? p.progress;
+      look();
+    }
+    function ask(p) {
+      if (p.state !== "downloading") p.state = "queued";
+      packs.download(p.id, { background: false }).catch(() => see({ id: p.id, state: "failed" }));
+      look();
+    }
+    // The tap or key that asks again is only that: caught before it can tell the next sentence or press anything.
+    function again(e) {
+      if (!broken) return;
+      e.stopPropagation();
+      e.preventDefault?.();
+      broken = stuck = false;
+      clearTimeout(lull); lull = 0;
+      const missing = two.filter((p) => !here(p));
+      for (const p of missing) p.state = "queued";
+      look();
+      for (const p of missing) Promise.resolve().then(() => packs.cancel(p.id)).catch(() => {}).then(() => ask(p));
+    }
+    window.addEventListener("click", again, true);
+    window.addEventListener("keydown", again, true); // Kino's remote keys do not reach the page before main.js
+    off = packs.on(see);
+    two.filter((p) => !here(p)).forEach(ask);
+    packs.list().then((all) => all.filter(here).forEach(see), () => {}); // one that came in before anyone was listening
+  }
+  // Is the art on the device? (A copy without packs, pushed while developing, has it beside the page.)
+  function start(all) {
+    const two = ["juego", "arte"].map((id) => all.find((p) => p.id === id));
+    if (two.includes(undefined)) { run("main.js"); return true; }
+    const art = here(two[1]);
+    if (two.every(here)) runPacks(); else fetchPacks(two);
+    return art;
+  }
+  const art = inKino ? Promise.resolve().then(() => window.kino.packs.list()).then(start, () => { run("main.js"); return true; }) : run("main.js");
+
   if (preview) return;
   cover.setAttribute("data-state", "wait");
   window.kino?.app?.ready?.(); // this is the cover: Kino's own can go
@@ -339,10 +410,9 @@ canvas{position:absolute;left:0;top:0;display:block}
       setTimeout(() => decide(true), READ); // no answer: he has said it once
       atHand(seen).then(decide, () => decide(true));
     }
-  } else { // the files are always on the device
-    setTimeout(() => decide(false), READ); // a slow storage: he says it again rather than a screen that waits
-    Promise.resolve().then(() => window.kino.storage.get(KEY)).then((v) => decide(!!v), () => decide(false));
+  } else { // seen, and nothing to wait for but the code: the title
+    setTimeout(() => decide(false), READ_KINO); // a slow storage: he says it again rather than a screen that waits
+    Promise.all([Promise.resolve().then(() => window.kino.storage.get(KEY)), art]).then(([v, at]) => decide(!!v && at), () => decide(false));
   }
 })();
 </script>
-<script type="module" src="main.js"></script>
