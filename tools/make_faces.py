@@ -78,7 +78,7 @@ def dyed(a, beards):
     top = np.maximum(top, seen * ramp(s, 0.15, 0.25) * ((hue > 40) & (hue < 62)) * grown(top > 0.5, 2))
     # hair and caps: a red with far more red than green; lips are such a red too, but where a mouth is
     yy, xx = np.mgrid[0:PX, 0:PX]
-    mouth = (np.abs(xx - PX / 2) < 0.11 * PX) & (yy > 0.4 * PX) & (yy < 0.62 * PX)
+    lip = (np.abs(xx - PX / 2) < 0.09 * PX) & (yy > 0.54 * PX) & (yy < 0.64 * PX)
     sure = (alpha > 60) & (v > 30) & (s > 0.62) & (hue > -20) & (hue < 14) & (r > 1.8 * np.maximum(g, b))
     lab, _ = labels(sure)
     sizes = np.bincount(lab.ravel())
@@ -92,7 +92,7 @@ def dyed(a, beards):
     sk = (skin > 0.9) & (alpha >= 128) & (r > b * 1.15)
     mid = np.median(y[sk])
     redness = (r - g) / np.maximum(v, 1)
-    skin = skin * (1 - 0.85 * ramp(redness - np.median(redness[sk]), 0.07, 0.15) * mouth)  # lips
+    skin = skin * (1 - 0.85 * ramp(redness - np.median(redness[sk]), 0.09, 0.17) * lip)  # lips
     skin = skin * ramp(y / mid, *((0.28, 0.55) if beards else (0.08, 0.2)))  # beards; brows and eyes only when very dark
     w = np.zeros(c.shape)
     k = np.clip((y / mid) ** 0.95, 0.4, 1.3)

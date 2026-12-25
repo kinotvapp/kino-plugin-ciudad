@@ -76,7 +76,9 @@ export function createPoliceHud({ police, pointers, choose, onSay = () => {}, fa
     const cx = band.x + band.w - cw, beside = cx > band.textX + wide + 10 + STARS * (STAR + 2) + 8, cy = beside ? head - 11 : box.y - 26;
     round(ctx, cx, cy, cw, 22, 11); ctx.fillStyle = "rgba(7,11,22,0.8)"; ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,0.18)"; ctx.lineWidth = 1; ctx.stroke();
-    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = TEXT; ctx.fillText(has, cx + cw / 2, cy + 11.5);
+    ctx.textAlign = "right"; ctx.textBaseline = "middle"; ctx.fillStyle = TEXT; ctx.fillText(has, cx + cw - 10, cy + 11.5);
+    ctx.fillStyle = GOLD; ctx.fillText(cash(), cx + cw - 10, cy + 11.5); // the sum again, over itself, in gold
+    ctx.fillStyle = TEXT;
     ctx.font = band.line; ctx.textAlign = "left"; ctx.textBaseline = "top";
     said.forEach((s, i) => ctx.fillText(s, band.textX, head + 12 + i * band.lineH));
     const colW = (band.w - GAP * (options.length - 1)) / options.length, by = box.y + top + MIDDLE;
