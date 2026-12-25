@@ -627,3 +627,69 @@ test("struck: every punch and kick on a car, with the car; not on a bus, nor in 
   hits.crash(car, 100, car.x, car.y); // not a blow of his
   assert.equal(struck.length, 2);
 });
+
+// Car 0 standing, Kino at its door, its driver sought.
+function sought(opts) {
+  const w = world(opts), car = w.car(0, 4, 18, 2);
+  w.beside(0); w.step();
+  assert.ok(w.hits.robbable(car) && w.hits.rob(car));
+  return { w, car };
+}
+
+test("robbable: standing or nearly, with a driver known; not a fast one, a buseta, a police car or one of nobody's", () => {
+  const w = world(), car = w.car(0, 4, 18, 2);
+  car.speed = 24; assert.equal(w.hits.robbable(car), true);
+  car.speed = 25; assert.deepEqual([w.hits.robbable(car), w.hits.rob(car)], [false, false]);
+  assert.deepEqual([w.hits.inCar(STUBBORN[0]), w.hits.holds(car)], [undefined, false], "asking makes no record");
+  for (const opts of [{ kinds: ["buseta"] }, { drivers: [-1] }, { fetched: () => true }]) { const x = world(opts); assert.equal(x.hits.robbable(x.car(0, 4, 18, 2)), false); }
+  car.speed = 0; car.vehicle = PATROL; assert.equal(w.hits.robbable(car), false);
+});
+
+test("robbed: the driver does not get out until he is at the door, then at once, running or fighting by their nerve", () => {
+  for (const [drivers, how] of [[STUBBORN, "fights"], [SHY, "fled"]]) {
+    const { w, car } = sought({ drivers });
+    w.run(5000);
+    assert.deepEqual([car.halted, w.hits.holds(car), w.people().length, w.hits.robbable(car)], [true, true, 0, true]);
+    assert.equal(w.hits.haul(car), how);
+    assert.deepEqual([w.people().length, w.hits.empty(car), w.hits.robbable(car)], [1, true, false]);
+    w.step();
+    assert.ok(w.log.includes("door"));
+    assert.equal(w.told.some(([what]) => what === "ran_away"), how === "fled");
+  }
+});
+
+test("four stopped already: one more stops for him", () => {
+  const w = world({ cars: 5 }), cars = [12, 14, 16, 18, 20].map((r, i) => w.car(i, 4, r, 2));
+  for (let i = 0; i < 4; i++) { w.beside(i); w.blow(); }
+  w.beside(4); assert.ok(w.hits.rob(cars[4]));
+  w.run(100);
+  assert.ok(cars[4].halted && w.hits.haul(cars[4]));
+});
+
+test("no room by the doors: null, and `unrob` sends it on", () => {
+  const { w, car } = sought();
+  w.run(100);
+  w.citizens.arrive = () => null;
+  assert.equal(w.hits.haul(car), null);
+  assert.equal(w.hits.inCar(STUBBORN[0]), true);
+  car.pace = 150; w.hits.unrob(car); w.run(8000);
+  assert.deepEqual([w.hits.holds(car), car.halted, w.people().length], [false, false, 0]);
+});
+
+test("beaten, it can be taken; he loses or goes away, they get back in and drive on", () => {
+  const { w, car } = sought();
+  w.run(100);
+  assert.equal(w.hits.haul(car), "fights");
+  assert.ok(w.run(6000, () => w.fight.foe) > 0, "no fight");
+  w.kino.alive = false;
+  assert.ok(w.run(20000, () => w.hits.inCar(STUBBORN[0])) > 0);
+  assert.equal(w.hits.holds(car), false);
+});
+
+test("stole_car is told once, when he drives off", () => {
+  const { w, car } = sought({ drivers: SHY });
+  w.run(100); w.hits.haul(car); w.run(400);
+  assert.equal(w.told.some(([what]) => what === "stole_car"), false);
+  w.hits.take(car); w.traffic.take(car); w.run(100);
+  assert.deepEqual([w.told.filter(([what]) => what === "stole_car"), w.hits.onFoot(SHY[0])], [[["stole_car", SHY[0], "kino"]], true]);
+});

@@ -1,17 +1,18 @@
 // Kino gets into a vehicle that stands with nobody at the wheel, and out of it again. Pure. He walks to the door by himself (dx, dy: where to), opens it, and
-// driving.mjs has him; a parked one is locked, and its alarm goes off meanwhile.
+// driving.mjs has him; a parked one is locked, and its alarm goes off meanwhile. One with its driver in he has them out of first.
 import { gapTo } from "./hit.mjs";
 
 const REACH = 40, SIDE = 7, AT = 3, WALK_MS = 3000; // to its body; from its side to where he stands at the door; how near to that is there; the longest he walks
-const LOCK_MS = 1500, IN_MS = 400;
+const LOCK_MS = 1500, IN_MS = 400, HAUL_MS = 2000; // the longest he waits at the door for the driver to be out
 const CRAWL = 60; // u/s: as fast as he walks: slower than that he can get out
 const PUSH = 0.3; // so much of the stick and he thinks better of it
 const WAY = 24, STRIDE = 8, SHUT_MS = 3000; // he can get away if he can walk so many strides; so long shut in by a wreck and it is gone
-const NONE = 0, TO_DOOR = 1, LOCK = 2, IN = 3;
+const NONE = 0, TO_DOOR = 1, LOCK = 2, IN = 3, HAUL = 4;
 
 /** driving: driving.mjs; standing: standing.mjs; traffic, carhits: theirs; still(car): has a pushed one (shove.mjs) come to rest? me: Kino's box, moved when he gets out; free(x, y): can he stand there? */
 export function createTaking({ driving, standing, traffic, carhits, me, free, still = () => false }) {
-  let phase = NONE, ms = 0, side = -1, leaving = false, shut = 0; // side: of the vehicle, -1 left; shut: for how long he has been by a wreck
+  let phase = NONE, ms = 0, side = -1, leaving = false, shut = 0, robbing = false; // robbing: its driver is still in it; side: of the vehicle, -1 left; shut: for how long he has been by a wreck
+  const driven = new Set(); // the uids of those he has driven
   const mx = () => me.x + me.w / 2, my = () => me.y + me.h / 2, at = { x: 0, y: 0 };
   // The point a ahead of the middle of a vehicle and b to its right.
   const spot = (t, a, b) => { at.x = t.x + a * t.hx - b * t.hy; at.y = t.y + a * t.hy + b * t.hx; return at; };
@@ -22,7 +23,7 @@ export function createTaking({ driving, standing, traffic, carhits, me, free, st
     let best = null, gap = REACH;
     for (const list of [traffic.cars, standing.list]) for (let k = 0; k < list.length; k++) {
       const t = list[k];
-      if (Math.abs(t.x - mx()) > 120 || Math.abs(t.y - my()) > 120 || !open(t)) continue;
+      if (Math.abs(t.x - mx()) > 120 || Math.abs(t.y - my()) > 120 || !(open(t) || carhits.robbable(t))) continue;
       const d = gapTo(t, mx(), my());
       if (d <= gap && door(t)) { gap = d; best = t; }
     }
@@ -38,7 +39,10 @@ export function createTaking({ driving, standing, traffic, carhits, me, free, st
     return false;
   }
   const isWreck = (t) => !t.parked && Math.abs(t.x - mx()) < 120 && Math.abs(t.y - my()) < 120 && carhits.broken(t);
-  function stop() { phase = NONE; api.dx = api.dy = 0; }
+  function stop() {
+    if (robbing) carhits.unrob(api.can);
+    robbing = false; phase = NONE; api.dx = api.dy = 0;
+  }
   // The side with room to stand at its door, that which he is on first; 0: neither.
   function door(t) {
     for (let k = 0, s = across(t) > 0 ? 1 : -1; k < 2; k++, s = -s) { spot(t, 0, s * (t.vehicle.width / 2 + SIDE)); if (free(at.x, at.y, t)) return s; }
@@ -47,6 +51,7 @@ export function createTaking({ driving, standing, traffic, carhits, me, free, st
   function begin(t) {
     side = door(t);
     if (!side) return false;
+    if (!open(t)) { if (!carhits.rob(t)) return false; robbing = true; }
     phase = TO_DOOR; ms = 0; api.can = t;
     return true;
   }
@@ -63,6 +68,7 @@ export function createTaking({ driving, standing, traffic, carhits, me, free, st
     carhits.take(t);
     if (t.empty) standing.take(t); else traffic.take(t);
     driving.enter(vehicle, x, y, angle, uid);
+    driven.add(uid);
     stop();
     api.can = null;
   }
@@ -80,6 +86,8 @@ export function createTaking({ driving, standing, traffic, carhits, me, free, st
 
   const api = {
     can: null, dx: 0, dy: 0,
+    /** Of `can`: "rob", its driver is in it; "own", one he has driven before; else null. */
+    get kind() { const t = api.can; return !t ? null : driven.has(t.uid) ? "own" : open(t) ? null : "rob"; },
     /** Whatever he was at by the door of a car is over (he was caught). */
     stop() { stop(); api.can = null; },
     /** He is on his way in: the stick does not walk him. */
@@ -90,7 +98,7 @@ export function createTaking({ driving, standing, traffic, carhits, me, free, st
       return phase !== NONE || (!!api.can && begin(api.can));
     },
     /** ready: he is on his feet and has his hands free; push: how far the stick is pushed. What has happened: "locked" (an alarm), "in", "out", "stays" (no
-     *  room to get out) or null. */
+     *  room to get out), "fight" (the driver is out and wants one) or null. */
     update(dt, ready, push) {
       if (driving.on) {
         if (carhits.broken(driving)) { driving.dead = true; leaving = true; }
@@ -109,14 +117,22 @@ export function createTaking({ driving, standing, traffic, carhits, me, free, st
       }
       const t = api.can;
       ms += dt;
-      if (!ready || push > PUSH || !open(t) || (phase === TO_DOOR && ms > WALK_MS)) { stop(); return null; }
+      if (!ready || push > PUSH || !(robbing ? carhits.robbable(t) : open(t)) || (phase === TO_DOOR && ms > WALK_MS)) { stop(); return null; }
       if (phase === TO_DOOR) {
         if (!toDoor(t)) return null;
         api.dx = api.dy = ms = 0;
-        phase = t.parked || t.locked ? LOCK : IN;
-        if (phase === IN) return null;
+        phase = robbing ? HAUL : t.parked || t.locked ? LOCK : IN;
+        if (phase !== LOCK) return null;
         carhits.alarm(t);
         return "locked";
+      }
+      if (phase === HAUL) {
+        const how = carhits.haul(t);
+        if (!how) { if (ms > HAUL_MS) stop(); return null; }
+        robbing = false; // the driver is out: there is nothing to take back
+        if (how === "fled") { phase = IN; ms = 0; return null; }
+        stop();
+        return "fight";
       }
       if (ms < (phase === LOCK ? LOCK_MS : IN_MS)) return null;
       if (phase === LOCK) { phase = IN; ms = 0; return null; }

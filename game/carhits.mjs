@@ -12,6 +12,8 @@ const DAMAGE = { punch: 8, kick: 14 }, DENTED = 70, SMOKING = 40; // of 100; und
 const REACH = 24, FRONT = 0.38; // from his middle to the bodywork, and how much in front of him (a cosine)
 const MOST = 4; // cars stopped at once: one more only takes dents
 const SLOW = 5; // u/s: it stands
+const SLOW_MOST = 25; // u/s: slower than that he can have its driver out
+const CREWED = new Set(["police", "patrol", "ambulance", "buseta"]); // nobody is pulled out of these; drivers.mjs does give a buseta one
 const SOFT = 40, WEAR = 0.3; // a crash: from so many u/s on, and what every one more takes of the health
 const LOOK_MS = 2000, FAR = 12 * 32, OUT_MS = 40000; // before they open; Kino this far from the car, or this long out: back to it
 const PACE = 70, DAZED = 0.6, FLEE_MS = 2500, SIGHT = 160, KEEN_MS = 8000, NEAR = 64, CLOSE = 24; // keen: the longest they come after him
@@ -36,7 +38,7 @@ export function createCarhits({ traffic, citizens, still = () => false, driverOf
   // What a vehicle has taken, by its uid, whoever drives it; and who drives each car that has been hit.
   const events = [], bodies = new Map(), cars = new Map(), robbed = new Map(); // robbed: whose car Kino has taken -> the day he did
   const spot = { x: 0, y: 0 }, door = { x: 0, y: 0 }, aim = { x: 0, y: 0 }, star = { x: 0, y: 0 }, glass = { x: 0, y: 0 }, rest = [0, 0, 0, 0];
-  let count = 0, found = null, starMs = 0, glassMs = 0, honkMs = 0, kx = 0, ky = 0;
+  let count = 0, found = null, slam = null, starMs = 0, glassMs = 0, honkMs = 0, kx = 0, ky = 0;
 
   function emit(type, x, y, dx = 0, dy = 0) {
     const e = events[count++] ??= { type: "", x: 0, y: 0, dx: 0, dy: 0 };
@@ -85,7 +87,7 @@ export function createCarhits({ traffic, citizens, still = () => false, driverOf
   function recordOf(car) {
     let r = cars.get(car);
     if (r) return r;
-    cars.set(car, r = { car, uid: nameOf(car), body: bodyOf(car), id: driverOf(car), state: IN, told: false, inside: false, p: null, energy: 100, ms: 0, back: 0, fought: false, drowned: false, jam: 0, way: null, c0: 0, r0: 0 });
+    cars.set(car, r = { car, uid: nameOf(car), body: bodyOf(car), id: driverOf(car), state: IN, told: false, inside: false, sought: false, p: null, energy: 100, ms: 0, back: 0, fought: false, drowned: false, jam: 0, way: null, c0: 0, r0: 0 });
     keepIn(r);
     return r;
   }
@@ -220,7 +222,7 @@ export function createCarhits({ traffic, citizens, still = () => false, driverOf
   const spent = (p) => p.energy <= limitOf(p.id, seed);
   const mine = (p) => citizens.held(p) && p.by === OURS;
 
-  function driveOn(r) { r.state = IN; r.ms = r.back = 0; r.body.open = r.body.fallen = r.body.tipped = r.fought = r.pushed = false; r.p = r.way = null; traffic.resume(r.car); }
+  function driveOn(r) { r.state = IN; r.sought = false; r.ms = r.back = 0; r.body.open = r.body.fallen = r.body.tipped = r.fought = r.pushed = false; r.p = r.way = null; traffic.resume(r.car); }
   function giveUp(r) { if (r.p && mine(r.p)) citizens.release(r.p); r.state = LEFT; r.p = r.way = null; }
   // Out of what is known: whoever is still in it may be anywhere again.
   function forget(r) { cars.delete(r.car); if (r.inside && !fetched(r.id)) citizens.absent(r.id, false); }
@@ -229,20 +231,26 @@ export function createCarhits({ traffic, citizens, still = () => false, driverOf
   function getOut(r) {
     const at = doorOf(r);
     if (at && r.ms < LOOK_MS && threat(street, at.x, at.y, r.car, tile)) return;
+    if (letOut(r, at) || r.ms < 2 * LOOK_MS) return;
+    return broken(r) ? giveUp(r) : driveOn(r);
+  }
+  // Out by that door, to run or to stand up to him; false: there is no room, and they stay in.
+  function letOut(r, at) {
     citizens.absent(r.id, false);
     const p = at && citizens.arrive(r.id, at.x, at.y);
     if (!p) { // no room by the doors, or in the streets
       keepIn(r);
-      if (r.ms < 2 * LOOK_MS) return;
-      return broken(r) ? giveUp(r) : driveOn(r);
+      return false;
     }
     r.inside = false; r.body.open = true; r.p = p; r.state = OUT; r.ms = 0; r.pushed = false;
     p.energy = r.energy; p.dir = dirIndex(kx - p.x, ky - p.y);
     r.body.fallen = r.car.vehicle.kind === "moto" && (r.body.tipped || spent(p)); // knocked off it, or in a hurry
     emit("door", p.x, p.y);
-    if (!spent(p)) return;
-    citizens.flee(p, kx, ky, FLEE_MS);
-    tell("ran_away", p, "kino");
+    if (spent(p)) {
+      citizens.flee(p, kx, ky, FLEE_MS);
+      tell("ran_away", p, "kino");
+    }
+    return true;
   }
 
   function getIn(r) {
@@ -340,11 +348,42 @@ export function createCarhits({ traffic, citizens, still = () => false, driverOf
     r.ms += dt;
     // A wreck does not find its lane: they get out of it where it lies.
     if (r.state === CALLED) { if (car.halted || (car.loose && broken(r) && still(car))) { r.state = LOOKING; r.ms = 0; } return; }
-    getOut(r);
+    if (!r.sought) getOut(r); // else he opens that door himself (haul)
   }
 
   return {
     events, near, hit, crash,
+    /** Can he have the driver of that car of the traffic out? Asked every frame: it makes no record of it. */
+    robbable(car) {
+      const r = cars.get(car);
+      if (!car.placed || car.fade || car.lifted || car.reserved || CREWED.has(car.vehicle.id) || (car.speed >= SLOW_MOST && !r?.sought) || !traffic.cars.includes(car) || bodies.get(nameOf(car))?.health === 0) return false;
+      if (r) return r.state < OUT && r.inside;
+      const id = driverOf(car);
+      return id >= 0 && !fetched(id);
+    },
+    /** He goes for its door: it is told to stop, and its driver waits for him in it. False when it cannot be stopped. */
+    rob(car) {
+      if (!this.robbable(car) || !traffic.halt(car)) return false; // however many stand already
+      const r = recordOf(car);
+      if (r.state === IN) { r.state = CALLED; r.ms = 0; }
+      r.sought = true;
+      return true;
+    },
+    /** He is at the door: the driver is out, now. null: not at rest yet, or no room for them. */
+    haul(car) {
+      const r = cars.get(car);
+      if (!r?.sought || !car.halted || !settled(car) || !letOut(r, doorOf(r))) return null;
+      r.sought = false;
+      slam = r.p; // update() empties the events first
+      return spent(r.p) ? "fled" : "fights";
+    },
+    /** He has thought better of it: it drives on. */
+    unrob(car) {
+      const r = cars.get(car);
+      if (!r?.sought) return;
+      r.sought = false;
+      if (!broken(r)) driveOn(r); // out of a wreck they get by themselves
+    },
     /** A bump at (x, y) that costs it no more than n of its health. */
     bump(thing, x, y, n) { star.x = x; star.y = y; starMs = STAR_MS; if (n) wear(thing, n, false); },
     /** Its alarm goes off: somebody is at its door. */
@@ -390,6 +429,7 @@ export function createCarhits({ traffic, citizens, still = () => false, driverOf
     /** After citizens.update and before fight.update, whose blows land here. kino: { x, y, alive, wheel (he sits in a car) }; view: what the camera shows, { x, y, w, h }. */
     update(dt, kino, view, fight) {
       count = 0; starMs -= dt; glassMs -= dt; honkMs -= dt; kx = kino.x; ky = kino.y;
+      if (slam) { emit("door", slam.x, slam.y); slam = null; }
       for (const [uid, b] of bodies) if (b.car && (!b.car.placed || b.car.uid !== uid)) bodies.delete(uid); // off the street, or another one
       for (const r of cars.values()) step(r, dt, kino, view, fight);
       for (const b of bodies.values()) {
