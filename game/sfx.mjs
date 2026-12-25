@@ -1,4 +1,4 @@
-// Kino Ciudad's sound engine: the kit's sound() bank (street effects and the city ambience decoded from sounds/, others
+// Kino Ciudad's sound engine: the kit's sound() bank (street effects and the city ambience decoded from sounds/pack.bin, others
 // made in code), positional play (pan, gain, playback-rate ramp) with an 8-voice cap, and the ambience as a looping
 // buffer with a level the play scene sets every frame. No media element: on Android, Chromium's media focus for an
 // <audio> takes Kino's game audio focus away for good (see docs/2026-12-22-sound-design.md, Ruling).
@@ -29,6 +29,24 @@ const newContext = () => {
   try { return new AC(); } catch { return null; }
 };
 
+/** fetchBytes for the bank out of one file (tools/pack_sounds.mjs: Kino takes 200 files a game at most): `<base><name>.mp3` is
+ *  that sound's slice of `<base>pack.bin`, fetched once; a copy, as decodeAudioData takes the buffer away. */
+export function unpack(fetchOne, base) {
+  let pack = null;
+  const open = async () => {
+    try {
+      const buf = await fetchOne(`${base}pack.bin`), n = new DataView(buf).getUint32(0, true);
+      return { buf, at: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), from: 4 + n };
+    } catch (e) { throw new Error(`pack.bin: ${e && e.message || e}`); }
+  };
+  return async (u) => {
+    const { buf, at, from } = await (pack ??= open());
+    const [off, len] = at[u.slice(base.length, -4)] || [];
+    if (!(from + off + len <= buf.byteLength)) throw new Error("not in pack.bin");
+    return buf.slice(from + off, from + off + len);
+  };
+}
+
 // Same shape as createSfx, silent: a device without Web Audio still plays the game.
 const silent = () => {
   const api = { buffers: {}, muted: false, voices: 0, unlock() {}, diagState: () => ({ ctx: "none", sr: 0, bank: "ok", buffers: 0, voices: 0, started: 0, amb: "none", muted: false }), play() {}, playSamples: () => null, stopAll() {}, engine() {}, siren: createSiren(null), ambience() {}, ambienceLevel() {}, setMuted(v) { api.muted = !!v; return Promise.resolve(); } };
@@ -40,7 +58,7 @@ export function createSfx({ kino = globalThis.kino, audio: ac = newContext(), fe
   if (!ac) return silent();
   // What the debug HUD shows (see audio-diag.mjs); a failed file is recorded by name.
   const diag = { bank: "pending", bankErr: "", started: 0, ambErr: "", focus: "", unlocked: false };
-  const getBytes = fetchBytes || (async (u) => { const r = await fetch(u); if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); });
+  const getBytes = fetchBytes || unpack(async (u) => { const r = await fetch(u); if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); }, base);
   const tracked = async (u) => { try { return await getBytes(u); } catch (e) { diag.bankErr = `${u}: ${e && e.message || e}`; throw e; } };
   const bank = sound(Object.fromEntries(FILES.map((n) => [n, `${base}${n}.mp3`])), { kino, audio: ac, fetchBytes: tracked });
   for (const [name, s] of Object.entries(MADE)) bank.buffers[name] = madeSound(ac, name, s);
