@@ -2590,6 +2590,10 @@ test("the minimap: no arrow to don Carlos while he only offers, the way once the
   assert.equal(onEdge(), 0, "an arrow on the edge with a way on the ground");
   Object.defineProperty(__g.guide, "afoot", { get: () => true, set: noop, configurable: true }); // to be walked from here: it points at her again
   assert.ok(onEdge() > 0, "no arrow on the edge while he is to go on on foot");
+  const { x, y } = __g.guide.to;
+  __g.guide.set({ x, y, name: { es: "Sitio", en: "Place" } }); // a chosen place: the arrow would point at another thing
+  assert.equal(onEdge(), 0, "an arrow to the mission on the way to a chosen place");
+  __g.guide.drop();
   delete __g.guide.afoot;
   const at = city.transit.stops.find((s) => s.name === "Calle 16");
   put(at.x, at.y);

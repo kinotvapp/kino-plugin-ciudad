@@ -1322,7 +1322,7 @@ const play = (() => {
   function storyOn() { return canAct() && !talking.on && !city.ride.busy && !city.movies.busy && !city.shopping.busy; }
   function tellStory() {
     const to = story.target;
-    told.guided = !!(guide.route || guide.searching) && !guide.afoot && miniOn(); told.goal = story.goal; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark;
+    told.guided = !!(guide.route || guide.searching) && !(guide.afoot && guide.to.mission) && miniOn(); told.goal = story.goal; told.cam = cam; told.headY = null; told.platform = city.ride.platform; told.target = to && mark;
     if (!to) return told;
     const at = standsAt(to);
     mark.id = to.id; mark.person = to.person; mark.x = at.x; mark.y = at.y;

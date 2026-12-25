@@ -452,8 +452,8 @@
     },
     {
       "path": "game/main.js",
-      "bytes": 133024,
-      "sha256": "7650a7ff2071abfdf6de7eaef3070a7f64176643248ae28be6898f1696c76ba0"
+      "bytes": 133046,
+      "sha256": "71c504ca87c2408deb7b87edace5a84a9fae9fbd709197deded4c42c20e65fd1"
     },
     {
       "path": "game/map-marks.mjs",
