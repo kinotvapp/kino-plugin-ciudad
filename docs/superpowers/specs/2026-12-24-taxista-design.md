@@ -27,4 +27,5 @@ Asked for and approved by the owner in chat on 2026-12-24. Built after the steal
 - He did not know where to go once the ride began: golden arrows on the ground along the streets, as the map's guide lays them
   (`guide.mjs` of feat/mapa), lead to where the passenger goes. The ride's place goes over the one he chose and the mission's,
   which come back after it; "Quitar" on the map does not take it away; the ride alone says when he is there.
-- No arrow at the edge of the screen without a mission he has taken on: an offer is only the "!" over who makes it.
+- The arrow shows for a taxi's ride, a place he chose on the map, or a mission he has taken on, and for nothing else (asked again, his
+  answer): an offer is only the "!" over who makes it.
