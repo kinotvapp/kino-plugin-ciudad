@@ -492,3 +492,62 @@ test("the park goes with Sonido, the focus, the pause and the scene, and takes n
   }
 });
 
+
+// the pack, through the default fetch: what arrives as sounds/pack.bin
+const packOf = (sounds) => {
+  const head = {}, parts = Object.entries(sounds);
+  let at = 0;
+  for (const [n, b] of parts) { head[n] = [at, b.length]; at += b.length; }
+  const json = Buffer.from(JSON.stringify(head)), len = Buffer.alloc(4);
+  len.writeUInt32LE(json.length);
+  return new Uint8Array(Buffer.concat([len, json, ...parts.map(([, b]) => Buffer.from(b))])).buffer;
+};
+const NAMES = ["passby-car", "passby-bus", "horn-car", "horn-bus", "horn-moto", "brake", "step-1", "step-2", "ambience", "punch-1", "punch-2", "punch-3", "kick-1", "kick-2",
+  "step-tile-1", "step-tile-2", "step-grass-1", "step-grass-2", "step-earth-1", "step-earth-2", "bird-1", "bird-2", "bird-3"];
+const WHOLE = () => packOf(Object.fromEntries(NAMES.map((n) => [n, Buffer.from(n)])));
+async function fromPack(t, respond, bad) {
+  const asked = [], decoded = [], saved = globalThis.fetch;
+  t.after(() => { globalThis.fetch = saved; });
+  globalThis.fetch = async (u) => { asked.push(u); return respond(); };
+  const ac = fakeContext();
+  ac.decodeAudioData = async (bytes) => {
+    const text = Buffer.from(bytes).toString();
+    structuredClone(bytes, { transfer: [bytes] }); // as Web Audio: the buffer is taken away
+    if (text === bad) throw new Error("EncodingError");
+    decoded.push(text);
+    return ac.createBuffer(1, 2205, SR);
+  };
+  const sfx = createSfx({ kino: fakeKino(), audio: ac });
+  await sfx.ready.catch(() => {});
+  await new Promise((r) => setTimeout(r, 0));
+  return { asked, decoded, sfx, d: sfx.diagState() };
+}
+const ok = (buf) => () => ({ ok: true, status: 200, arrayBuffer: async () => buf });
+
+test("one request for the pack, and each sound is decoded from its own slice", async (t) => {
+  const { asked, decoded, d } = await fromPack(t, ok(WHOLE()));
+  assert.deepEqual(asked, ["sounds/pack.bin"]);
+  assert.deepEqual(decoded.sort(), [...NAMES].sort());
+  assert.deepEqual([d.bank, d.buffers], ["ok", NAMES.length]);
+});
+
+test("one bad sound in the pack is silent, named, and the rest are heard", async (t) => {
+  const { sfx, d } = await fromPack(t, ok(WHOLE()), "brake");
+  assert.deepEqual([d.bank, d.buffers, !!sfx.buffers.brake], ["error", NAMES.length - 1, false]);
+});
+
+test("a pack cut short: what is whole is heard, the cut sound is not decoded", async (t) => {
+  const { sfx, d } = await fromPack(t, ok(WHOLE().slice(0, -2)));
+  assert.deepEqual([d.bank, d.buffers, !!sfx.buffers["bird-3"]], ["error", NAMES.length - 1, false]);
+  assert.equal(d.bankErr, "sounds/bird-3.mp3: not in pack.bin");
+});
+
+for (const [what, respond] of [["a 404", () => ({ ok: false, status: 404 })], ["a broken header", ok(new TextEncoder().encode("<html>not a pack").buffer)], ["an empty pack", ok(new ArrayBuffer(0))]]) {
+  test(`${what} for the pack: all silent, the game goes on, one request`, async (t) => {
+    const { asked, sfx, d } = await fromPack(t, respond);
+    sfx.play("brake"); sfx.ambience(true); sfx.ambienceLevel(1);
+    assert.deepEqual(asked, ["sounds/pack.bin"]);
+    assert.deepEqual([d.bank, d.buffers, sfx.voices], ["error", 0, 0]);
+    assert.match(d.bankErr, /^sounds\/[\w-]+\.mp3: pack\.bin: /);
+  });
+}

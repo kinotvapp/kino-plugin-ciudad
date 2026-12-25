@@ -3,6 +3,7 @@
 import { createKeys, firstKind, keyName, kindOf, layoutOf, pageXY } from "./device.mjs";
 import { setRound, R } from "./fight-hud.mjs";
 import { t } from "./kit/text.mjs";
+import { capsule } from "./ui-look.mjs";
 import { createWebAI } from "./web-ai.mjs";
 import { createWebFilms } from "./web-films.mjs";
 
@@ -133,7 +134,7 @@ export function createBrowser(win) {
       else if (hint > 0) hint -= ms;
       return hint > 0 && kind === "keys";
     },
-    drawHint(ctx, viewW, viewH) { pill(ctx, t(HINT), viewW / 2, viewH - 16, "13px sans-serif", viewW - 16); },
+    drawHint(ctx, viewW, viewH) { pill(ctx, t(HINT), viewW / 2, viewH - 16, "bold 12px sans-serif", viewW - 16); },
     /** Under the round button at (x, y), the key that presses it. */
     tag(ctx, x, y, key) { if (kind === "keys") pill(ctx, key === "Space" ? t(SPACE) : key, x, y + R + 9, "bold 11px sans-serif"); },
   };
@@ -143,7 +144,7 @@ function pill(ctx, s, x, y, font, most = 1e4) {
   ctx.save();
   ctx.font = font; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const w = Math.min(most, ctx.measureText(s).width + 12);
-  ctx.fillStyle = "rgba(16,19,28,0.85)"; ctx.fillRect(x - w / 2, y - 8, w, 16);
+  capsule(ctx, x - w / 2, y - 8, w, 16);
   ctx.fillStyle = "#fff"; ctx.fillText(s, x, y + 1, w - 6);
   ctx.restore();
 }

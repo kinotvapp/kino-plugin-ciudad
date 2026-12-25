@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createCarButton, createFistButton, drawEnergy, MARGIN, R, fromView, toView } from '../game/fight-hud.mjs';
 import { INK } from '../game/ui-look.mjs';
+import { CORNER } from '../game/health-hud.mjs';
 import { fakeCtx as drawing } from './fake-2d.mjs';
 import { TURNED } from '../game/camera.mjs';
 import { clampCamera } from '../game/kit/td-math.mjs';
@@ -23,6 +24,9 @@ function fakeCtx() {
   for (const m of ['save', 'restore']) ctx[m] = () => calls.push([m]);
   ctx.drawImage = (...a) => calls.push(['drawImage', ...a, ctx.globalAlpha, ctx.imageSmoothingEnabled, ctx.imageSmoothingQuality]);
   ctx.fillRect = (x, y, w, h) => { rects.push({ style: ctx.fillStyle, x, y, w, h }); };
+  ctx.strokes = [];
+  for (const m of ['beginPath', 'arc', 'fill']) ctx[m] = () => {};
+  ctx.stroke = () => ctx.strokes.push(ctx.strokeStyle);
   return ctx;
 }
 const painted = (ctx) => ctx.calls.filter(([m]) => m === 'drawImage').map(([, ...a]) => a);
@@ -117,13 +121,13 @@ test('painted before any touch; hidden it neither paints nor punches', () => {
   assert.equal(punches(), 1);
 });
 
-test('draws its cell of the sheet at 60x60: see-through at rest, solid and the other cell while pressed, smoothed', () => {
+test('its drawing at 60x60 on a disc: see-through at rest, solid and a little down while pressed, smoothed', () => {
   const { target, button } = make();
   const idle = fakeCtx(); button.draw(idle);
   assert.deepEqual(painted(idle), [['fist', 0, 0, 192, 192, 564, 284, 60, 60, 0.85, true, 'high']]);
   target.down(1, 594, 314);
   const pressed = fakeCtx(); button.draw(pressed);
-  assert.deepEqual(painted(pressed), [['fist', 192, 0, 192, 192, 564, 284, 60, 60, 1, true, 'high']]);
+  assert.deepEqual(painted(pressed), [['fist', 0, 0, 192, 192, 564, 285.5, 60, 60, 1, true, 'high']]);
   assert.deepEqual([idle.calls[0], idle.calls.at(-1)], [['save'], ['restore']]);
 });
 
@@ -166,9 +170,20 @@ test('where the press would rob, the rob button is drawn, and stays so while tha
   other = 'rob';
   assert.deepEqual(drawn(), ['rob', 0, 0, 192, 192, 564, 284, 60, 60], 'same size and place');
   target.down(1, 594, 314); // the robbery itself takes the hand away
-  assert.deepEqual(drawn().slice(0, 2), ['rob', 192], 'its pressed cell');
+  assert.deepEqual(drawn().slice(0, 2), ['rob', 0], 'held');
   target.up(1, 594, 314);
   assert.deepEqual(drawn().slice(0, 2), ['fist', 0]);
+});
+
+test('the button of the moment is ringed in gold, the fist is not', () => {
+  let other = null;
+  const button = createFistButton({ pointers: pointers({ target: fakeTarget() }), onPunch() {}, image: 'fist', other: () => other });
+  const rings = () => { const ctx = fakeCtx(); button.draw(ctx); return ctx.strokes; };
+  assert.ok(!rings().includes('#ffd34d'));
+  other = 'fist'; // main.js hands the fist's own picture too
+  assert.ok(!rings().includes('#ffd34d'));
+  other = 'wheel';
+  assert.ok(rings().includes('#ffd34d'));
 });
 
 test('the rob sheet is four 192x192 cells in a small palette PNG', () => {
@@ -224,7 +239,7 @@ test("over a vehicle: it is where it is put, whole, and off the corners", () => 
   assert.deepEqual([at.x, at.y], [300, 200]);
   assert.deepEqual(s.draw(), [["Robar", 300, 200]]);
   s.button.place(-50, -50, W, H);
-  assert.deepEqual([at.x, at.y], [32, 62], "whole, and under the top 40");
+  assert.deepEqual([at.x, at.y], [32, CORNER.h + 22], "whole, and under the corner of health and money");
   s.button.place(2000, 100, W, H);
   assert.equal(at.x, W - 32);
   for (const [x, y] of [[W, H], [W - 46, H - 46], [W - 46, H - 80], [W - 90, H]]) {

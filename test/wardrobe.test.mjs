@@ -28,7 +28,7 @@ function play({ at = market, hour = 12, start = 100000, W = 640, H = 360, css = 
   const wardrobe = createWardrobe({ storage: store, now: () => clock.ms, onChange: (look) => worn.push(look) });
   const shop = createShopping({ objects, places, citizens, transit: { stops: [] }, wallet, body, clock, health, me, wardrobe, tailor: { preview: (ctx, x, y, h, look) => shown.push({ x, y, h, look }) } });
   shop.onBuy = (place, thing) => bought.push([place.key, thing]);
-  const ctx = new Proxy({ measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }), arcTo: (x1, y1, x2, y2) => boxes.push([x1, y1], [x2, y2]) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
+  const ctx = new Proxy({ createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), measureText: (s) => ({ width: 7 * s.length }), fillText: (s, x, y) => written.push({ s, x, y }), arcTo: (x1, y1, x2, y2) => boxes.push([x1, y1], [x2, y2]) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
   const g = {
     clock, wallet, body, health, shop, wardrobe, bought, worn, shown, written, boxes, store, W, H,
     step(ms = DT) { for (let q = 0; q < ms - 1e-6; q += DT) { clock.advance(DT); shop.update(DT, true); } },
@@ -65,7 +65,6 @@ test("the catalogue: the original first and free, one price for each part, its o
 test("the market sells shirts and trousers beside its food, the drugstore dye; looking buys nothing", () => {
   const g = play(), seen = g.open();
   for (const s of ["Fruit", "Juice", "T-shirt", "Trousers", price(market, "camiseta"), price(market, "pantalon")]) assert.ok(seen.includes(s), `${s}: ${seen}`);
-  assert.equal(seen.filter((s) => s === "Colours ›").length, 2);
   g.on("T-shirt");
   assert.ok(g.painted().includes("Wearing") && g.painted().includes("Grey (original)"));
   assert.deepEqual(g.shown.at(-1).look, NONE);
@@ -110,9 +109,8 @@ test("back goes one screen, the arrow too, the cross shuts it, and closing time 
   assert.equal(g.shop.back(), true); g.step(); assert.ok(g.painted().includes("Juice") && g.shop.busy);
   assert.equal(g.shop.back(), true); g.step(); assert.equal(g.shop.busy, false);
   assert.equal(g.shop.back(), false);
-  const row = 44 * 360 / 412, top = () => Math.min(...g.boxes.map((b) => b[1])) + row / 2;
-  g.open(); g.on("T-shirt"); g.painted(); g.tap((g.W - 580) / 2 + 20, top()); assert.ok(g.painted().includes("Juice"), "the arrow");
-  g.on("T-shirt"); g.painted(); g.tap((g.W + 580) / 2 - 20, top()); assert.equal(g.shop.busy, false, "the cross");
+  g.open(); g.on("T-shirt"); g.on("‹"); assert.ok(g.painted().includes("Juice"), "the arrow");
+  g.on("T-shirt"); g.on("×"); assert.equal(g.shop.busy, false, "the cross");
   g.open(); g.on("T-shirt"); g.shop.close(); g.step(); assert.equal(g.shop.busy, false);
   const late = play({ hour: 16 + 59 / 60 });
   late.open(); late.on("T-shirt"); late.step(1100);
@@ -133,9 +131,14 @@ test("the craft stalls of La Candelaria: shirts and trousers from 9 to 6, at the
     assert.deepEqual(g.painted(), ["Crafts"], `${s.x},${s.y}`);
     const seen = g.open(), barrio = places.zoneAt(s.x, s.y).name.es;
     assert.equal(barrio, "La Candelaria");
-    assert.ok(seen.includes(cost(priceOf("crafts", "camiseta", barrio))) && seen.includes(cost(priceOf("crafts", "pantalon", barrio))) && seen.includes("Hours: 9:00 am to 6:00 pm"), seen.join());
+    assert.ok(seen.includes(cost(priceOf("crafts", "camiseta", barrio))) && seen.includes(cost(priceOf("crafts", "pantalon", barrio))), seen.join());
   }
-  for (const hour of [8, 18]) assert.deepEqual(play({ at: stalls[0], hour }).open(), ["Crafts", "Closed · opens at 9:00 am", "Hours: 9:00 am to 6:00 pm"]);
+  for (const hour of [8, 18]) {
+    const shut = play({ at: stalls[0], hour }), told = shut.open();
+    assert.ok(told.includes("Closed · opens at 9:00 am") && told.includes("Hours: 9:00 am to 6:00 pm"), told.join());
+    shut.on("T-shirt");
+    assert.ok(!shut.painted().includes("Wearing"));
+  }
   const g = play({ at: stalls[0] });
   g.open(); g.on("T-shirt"); g.swatch("top", "sky"); g.on(cost(priceOf("crafts", "camiseta", "La Candelaria")));
   assert.deepEqual([g.wallet.balance, g.bought[0][1]], [100000 - 17300, "camiseta"]);

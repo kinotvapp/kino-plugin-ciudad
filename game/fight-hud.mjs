@@ -1,7 +1,7 @@
 // Fight controls on the #ui canvas: the fist button, the button over a vehicle he can take, a foe's energy bar and the ground-to-screen mapping.
 import { touchButton } from "./kit/touch.mjs";
-import { COLOURS, colourIndex } from "./health-hud.mjs";
-import { font, goldButton, INK } from "./ui-look.mjs";
+import { COLOURS, CORNER, colourIndex } from "./health-hud.mjs";
+import { font, goldButton, INK, orb } from "./ui-look.mjs";
 
 export let R = 30; // of the round buttons on the right
 export const MARGIN = 46; // theirs from the corner (ride.mjs has its own)
@@ -28,7 +28,7 @@ const CELL = 192; // CELL: one state in sprites/fist.png (tools/cut_fist.py)
 /**
  * The punch button, bottom right. layout(viewW, viewH) places it, draw(ctx) paints it, `held` while a finger is on it.
  * onPunch fires once per touch, at touch down. visible(): false hides it and ignores touches.
- * image: sprites/fist.png, the normal cell then the pressed one. other(): a sheet of the same layout to show instead
+ * image: sprites/fist.png, its first cell the drawing (the disc is ui-look.mjs's). other(): a sheet of the same layout to show instead
  * (sprites/getout.png at the wheel), or null; what a press began with stays until the finger is up.
  */
 export function createFistButton({ pointers, onPunch, visible = () => true, image, other = () => null }) {
@@ -49,18 +49,19 @@ export function createFistButton({ pointers, onPunch, visible = () => true, imag
     layout(viewW, viewH) { button.x = viewW - MARGIN; button.y = viewH - MARGIN; },
     draw(ctx) {
       if (!visible()) return;
-      const down = button.held;
+      const down = button.held, own = down ? pressed : other(), y = button.y + (down ? 1.5 : 0);
       ctx.save();
       ctx.globalAlpha = down ? 1 : 0.85;
+      orb(ctx, button.x, y, R, !!own && own !== image); // the fist itself is always there
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-      ctx.drawImage((down ? pressed : other()) ?? image, down ? CELL : 0, 0, CELL, CELL, button.x - R, button.y - R, 2 * R, 2 * R);
+      ctx.drawImage(own ?? image, 0, 0, CELL, CELL, button.x - R, y - R, 2 * R, 2 * R);
       ctx.restore();
     },
     dispose: button.dispose,
   };
 }
 
-const W = 64, H = 30, HIT = 44, TOP = 40; // of the button over a vehicle. W: room for the longest of its words; HIT: how high a finger hits it; TOP: under health, money and the stars
+const W = 64, H = 30, HIT = 44, TOP = CORNER.h; // of the button over a vehicle. W: room for the longest of its words; HIT: how high a finger hits it; TOP: under health, money and the stars
 
 /**
  * The button over the car or motorbike Kino can take: what it is for, said where the vehicle is.

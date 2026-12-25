@@ -6,12 +6,13 @@
 //   dirty    something of draw() has changed
 import { cut } from "./card.mjs";
 import { t } from "./kit/text.mjs";
-import { FONT, PANEL, PURSE, YELLOW, plate, text } from "./ride.mjs";
+import { FONT, PURSE, text } from "./ride.mjs";
+import { GOLD, capsule } from "./ui-look.mjs";
 
 export const SETTLE_MS = 800, SHOW_MS = 2500, FADE_MS = 400, AGAIN_MS = 20000;
 const LOOK_MS = 100, STEPS = 8; // STEPS: of the fade, each one a repaint
 const GOAL = 206, UNDER = 69, LEAST = 120, PAD = 28; // GOAL: the width of what is top right, the mission; UNDER: below it, where between it and the purse there is less than LEAST
-const SMALL = "11px sans-serif";
+const SMALL = "bold 11px sans-serif";
 
 export function createStreetPill({ places }) {
   const told = new Map(); // name -> when it was last shown
@@ -63,9 +64,9 @@ export function createStreetPill({ places }) {
       const zoneName = lines[1] && cut(ctx, lines[1], most), under = zoneName ? ctx.measureText(zoneName).width : 0;
       ctx.font = FONT;
       const name = cut(ctx, lines[0], most), w = Math.max(ctx.measureText(name).width, under) + PAD;
-      plate(ctx, (viewW - w) / 2, y, w, zoneName ? 38 : 26, 13, PANEL);
+      capsule(ctx, (viewW - w) / 2, y, w, zoneName ? 38 : 26);
       text(ctx, name, viewW / 2, y + 14, "#fff", "center");
-      if (zoneName) { ctx.font = SMALL; text(ctx, zoneName, viewW / 2, y + 28, YELLOW, "center"); }
+      if (zoneName) { ctx.font = SMALL; text(ctx, zoneName, viewW / 2, y + 28, GOLD, "center"); }
       ctx.restore();
     },
   };

@@ -20,7 +20,7 @@ size).
 
 ## Size and memory (owner: "mira bien el tamaño")
 
-- The originals stay in `tools/sounds/` (not shipped). A tool (ffmpeg) writes the shipped files to `game/sounds/`:
+- The originals stay in `tools/sounds/` (not shipped). A tool (ffmpeg) writes the files to `tools/sounds/made/`, and `tools/pack_sounds.mjs` joins them into the one shipped file, `game/sounds/pack.bin` (Kino takes 200 files a game at most):
   mono, 22.05 kHz, ~48 kbps; pass-bys trimmed to ~3 s around the loudest moment; horns and brake trimmed of silence
   (bus horn ~1.5 s); footsteps two single steps of ~0.3 s.
 - The ambience is a seamless ~12 s mono loop (the end crossfaded into the start), 22.05 kHz, ~48 kbps, decoded into the
