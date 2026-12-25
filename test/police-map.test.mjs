@@ -68,6 +68,7 @@ function chase(seed, who, four = false) {
   const walker = createWalker({ walkSpeed: 60, runSpeed: 120 });
   let dir = -1, next = 0;
   const cops = () => { const out = []; for (let i = 0; i < citizens.count; i++) if (citizens.at(i).by === "police") out.push(citizens.at(i)); return out; };
+  let fought = 0;
   for (let t = 0; t < 100000; t += DT) {
     const kc = Math.floor(k.x / T), kr = Math.floor(k.y / T), cs = cops();
     const toward = (d) => cs.some((p) => { const dx = p.x - k.x, dy = p.y - k.y, l = Math.hypot(dx, dy); return l < 260 && (dx * D[d][0] + dy * D[d][1]) / l > 0.6; });
@@ -105,7 +106,9 @@ function chase(seed, who, four = false) {
     drive();
     citizens.update(DT, k, area, view);
     police.update(DT, { kino: k, clock: { ms }, view, cars: traffic.cars });
-    if (police.state === "caught") return "caught";
+    // "caught": reached, somebody has fought him for 400 ms (cops.mjs is not here to put him down).
+    if (police.crew.some((m) => m.fights)) fought += DT;
+    if (fought >= 400 || police.drags) return "caught";
     if (police.state === "calm") return "away";
   }
   return "no end";

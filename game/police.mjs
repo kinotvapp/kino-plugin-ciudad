@@ -1,5 +1,5 @@
-// The police (no DOM, no GL): what is an offence, who calls them, the chase on foot, the catch, the bribe or the night at the
-// station, being told to pull over and fined for what he does at the wheel, and the angry one they take away. Officers are citizens: taken only when there is work, held under a name, moved here
+// The police (no DOM, no GL): what is an offence, who calls them, the chase on foot, who of them fights him (cops.mjs does the
+// fighting), the catch once he is on the ground, the bribe or the night at the station, being told to pull over and fined for what he does at the wheel, and the angry one they take away. Officers are citizens: taken only when there is work, held under a name, moved here
 // and given back, as fight.mjs and brawls.mjs do. Times in ms of play, distances in units.
 import { KIND, POSE, hash, walked } from "./citizens.mjs";
 import { threat } from "./hit.mjs";
@@ -32,6 +32,11 @@ const FLEES = 60, SMOOTH_MS = 300, GUESS_MS = 3000, DRIVE_MS = 5000, STOOD = 10,
 const BEHIND_MS = 3000, SIDEWAYS = 0.3, RETRY_MS = 1000; // nobody could be brought: tried again this much later, not at every frame
 // Told to pull over: so long to stand, so far from where he stood before it is running, so long for one of them to get there.
 export const PULL = { ms: 6000, far: 3, most: 30000 };
+// Reached on foot he is fought, not caught: so many at once by heat, one fewer for LULL_MS after each is knocked out.
+// On the ground, an officer within FELL_CELLS who sees it has him.
+export const FIGHTERS = [0, 2, 2, 2, 3, 3], LULL_MS = 15000, FELL_CELLS = 6;
+// One with a place among the fighters is at it from SWING units until SWING_OUT; the others stop BACK from him.
+const SWING = 30, SWING_OUT = 42, BACK = 44, DRAG_MS = 2000; // held in his standing car, so long after they got to him
 export const FINE = 15000; // he sets out with 20.000
 // A wanted man is recognised: with these stars and more, seen for so long; not for so long after they lost him, nor before he has been out of sight.
 export const KNOWN = { heat: 2, ms: 600, truce: 8000 };
@@ -60,7 +65,9 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   const radio = { x: 0, y: 0, vx: 0, vy: 0, car: false };
   let gone = 0; // since he was last seen
   let called = false; // the chase began because somebody called them: until one of them sees him they have the scene, not him
-  const crew = []; // those after Kino: { id, p, near }
+  const crew = []; // those after Kino: { id, p, near, fights }
+  const felled = []; // when each knocked out stops counting
+  let dragMs = -1, drags = false; // since they got to him in his standing car (-1: they have not); only in that update
   const met = new Map(); // id -> { first: "kino" | "them", until }: who started it, for a minute after the last of it
   const victims = new Map(); // id -> where, since he was last at the station
   const kept = new Map(); // id -> the clock at which the detained is home again. shortcut: not saved.
@@ -202,7 +209,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     if (!spot || !summon(o.id, spot.x, spot.y, OURS)) return null;
     const p = find(o.id);
     p.pose = POSE.NONE;
-    return { id: o.id, p, near: 0, wait: 0, x: 0, y: 0, behind: 0, cuts: false };
+    return { id: o.id, p, near: 0, wait: 0, x: 0, y: 0, behind: 0, cuts: false, fights: false, place: false, rank: 0 };
   }
 
   // The nearest first, each with their partner behind.
@@ -235,7 +242,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
 
   function end() {
     for (const m of crew) release(m);
-    crew.length = 0;
+    crew.length = 0; felled.length = 0;
     state = "calm"; offer = null; say = null; sent = 0; stood = null;
   }
 
@@ -258,7 +265,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   }
 
   function chase() {
-    state = "chase"; unseen = lookMs = chaseMs = shoutMs = graceMs = owedMs = 0; called = false;
+    state = "chase"; unseen = lookMs = chaseMs = shoutMs = graceMs = owedMs = 0; called = false; dragMs = -1;
   }
 
   const seesIt = (o, at) => !at.hidden && inCells(o, at, SIGHT_CELLS) && see(o, at);
@@ -331,7 +338,23 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   // He did not stop.
   function ran() { heat = Math.max(2, heat); heatMs = 0; worseAt = now; chase(); }
 
+  const stand = () => { for (const m of crew) m.fights = false; };
+
+  // Who has a place among those who fight him: those already at it first, then the nearest.
+  function places(kino, open) {
+    const most = open ? FIGHTERS[heat] - felled.length : 0;
+    for (const m of crew) m.rank = dist(m.p, kino) - (m.fights ? 1e9 : 0);
+    for (let i = 0; i < crew.length; i++) {
+      const m = crew[i];
+      let before = 0;
+      for (let j = 0; j < crew.length; j++) if (awake(crew[j].p) && (crew[j].rank < m.rank || (crew[j].rank === m.rank && j < i))) before++;
+      m.place = awake(m.p) && before < most;
+    }
+    for (const m of crew) m.fights = m.place && dist(m.p, kino) <= (m.fights ? SWING_OUT : SWING);
+  }
+
   function caught(m, fine = false) {
+    stand();
     if (fine) {
       state = "caught"; say = null;
       offer = { officer: m.id, fine: true, kind: wrong, crooked: false, price: FINE, canPay: money.wallet.has(FINE) };
@@ -397,7 +420,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
   // Those gone from the chase (dropped by the streets, let go, taken by others) are made up for, one at a time, while he has not been lost from
   // sight: from ahead of him while he runs, else as ever.
   function makeUp(dt, kino, view, seen) {
-    if (crew.length >= OFFICERS[heat] || unseen >= LOST_MS) { owedMs = 0; return; }
+    if (crew.length >= OFFICERS[heat] || unseen >= LOST_MS || felled.length) { owedMs = 0; return; }
     if ((owedMs += dt) < EVERY[heat]) return;
     const cuts = nextCuts(), from = running(radio) ? cutIn(radio, view) : null;
     for (const o of onDuty(from ?? (seen ? kino : trail))) {
@@ -431,13 +454,14 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     } else gone += dt;
     const on = Math.min(gone, radio.car ? DRIVE_MS : GUESS_MS) / 1000;
     radio.x = trail.x + radio.vx * on; radio.y = trail.y + radio.vy * on;
-    if (OFFICERS[heat] > sent) send(OFFICERS[heat], kino, view, his ? kino : trail, unseen < LOST_MS ? radio : null);
+    if (!kino.car || kino.rolling) dragMs = -1; else if (dragMs >= 0) dragMs += dt;
+    if (OFFICERS[heat] > sent && !felled.length) send(OFFICERS[heat], kino, view, his ? kino : trail, unseen < LOST_MS ? radio : null);
     const over = (!near && !after) || chaseMs >= CHASE_MOST;
     if (lookMs > 0) {
       if (inSight && !over) lookMs = 0;
       else if ((lookMs -= dt) <= 0) return lose();
     } else if (over || unseen >= LOST_MS) lookMs = LOOK_MS;
-    if (lookMs > 0) return;
+    if (lookMs > 0) return stand();
     if ((shoutMs -= dt) <= 0) { shoutMs = SHOUT_MS; say = ALTO; }
     const pace = Math.max(TIRED_PACE, POLICE_PACE - (POLICE_PACE - TIRED_PACE) * chaseMs / TIRE_MS);
     letGo(dt, kino, view, seen);
@@ -447,12 +471,16 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       const { x, y } = seen ? pointAhead(radio) : radio;
       if (Math.hypot(x - spot.x, y - spot.y) > SLACK * tile) { spot.x = x; spot.y = y; } // its way is not worked out at every turn of his
     }
+    const onFoot = !kino.car && seen;
+    places(kino, onFoot);
+    let busy = false;
+    for (const m of crew) busy ||= m.fights;
     for (let i = 0; i < crew.length; i++) {
       const m = crew[i];
       // Too close behind a colleague he lets them go first, on the sidewalk only: never standing in the street.
       let wait = false;
       for (let j = 0; j < i && !wait; j++) wait = dist(crew[j].p, m.p) < APART && kindOf(Math.floor(m.p.x / tile), Math.floor(m.p.y / tile)) === KIND.WALK;
-      if (!wait) {
+      if (!wait && !m.fights && m.p.pose === POSE.NONE) { // the rest are cops.mjs's to move
         let target = inSight ? kino : trail, way = toHim;
         // Every other one cuts him off, while there is a way there from where he is.
         // Seen and close, he goes for Kino himself; unseen, he goes where he was taken to be and stands there: not back.
@@ -460,13 +488,21 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
           toSpot.to(spot.x, spot.y);
           if (toSpot.at(Math.floor(m.p.x / tile), Math.floor(m.p.y / tile)) < FAR) { target = spot; way = toSpot; }
         }
-        walk(m.p, target, pace * RUN_SPEED * dt / 1000, cars, dt, i % 2 ? SIDE : -SIDE, way);
+        let len = pace * RUN_SPEED * dt / 1000;
+        if (onFoot && !m.place) len = Math.min(len, Math.max(0, dist(m.p, kino) - BACK));
+        walk(m.p, target, len, cars, dt, i % 2 ? SIDE : -SIDE, way);
       }
-      if (had(m, dt, kino, chaseMs < graceMs) && state === "chase") caught(m);
+      const spared = chaseMs < graceMs;
+      if (kino.car) { // he is got out of it first: there may be no room to
+        if (had(m, dt, kino, spared) && state === "chase") {
+          if (dragMs < 0) { dragMs = 0; drags = true; } else if (dragMs >= DRAG_MS) caught(m);
+        }
+      } else if (had(m, dt, kino, spared || busy || !m.place || dist(m.p, kino) <= SWING) && state === "chase") caught(m); // none can get to him
     }
   }
 
-  // Has this one got him? At the wheel he is had only when he stands.
+  // Has this one got him? At the wheel he is had only when he stands. On foot, `spared` also while anybody can get at him,
+  // which leaves only the wait.
   function had(m, dt, kino, spared = false) {
     const d = dist(m.p, kino), free = spared || kino.hurt || kino.rolling || kino.hidden;
     m.near = !free && d <= CATCH.near ? m.near + dt : 0;
@@ -535,6 +571,13 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     job = null;
   }
 
+  // The one who takes him off the ground: the nearest of them near enough who sees him there.
+  function taker(kino) {
+    let best = null;
+    for (const m of crew) if (ours(m) && awake(m.p) && inCells(m.p, kino, FELL_CELLS) && seesIt(m.p, kino) && !(best && dist(best.p, kino) <= dist(m.p, kino))) best = m;
+    return best;
+  }
+
   // Told to pull over for `kind`: one star, and officers walk up to him.
   function pullOver(kind) {
     heat = Math.max(1, heat); heatMs = 0; worseAt = now; wrong = kind;
@@ -559,8 +602,12 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     get offer() { return offer; },
     /** What is shouted this update, { es, en }, or null. */
     get say() { return say; },
-    /** Those after him: [{ id, p }]. */
+    /** Those after him: [{ id, p, fights }]; whoever `fights` is not walked here. */
     get crew() { return crew; },
+    /** True only in the update in which they get to him in his standing car: the caller puts him out of it. */
+    get drags() { return drags; },
+    /** How many were knocked out in the last LULL_MS. */
+    get lull() { return felled.length; },
     /** Where one who chases him last saw him. */
     get trail() { return trail; },
     /** Where they take him to be, { x, y, vx, vy }, one object kept: him while he is seen, else on from there as he was going, for a while. Kept up only during a chase. */
@@ -590,7 +637,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
         if (!p) continue;
         citizens.hold(p, OURS);
         p.pose = POSE.NONE;
-        crew.push({ id: o.id, p, near: 0, wait: 0, x: 0, y: 0, behind: 0, cuts: nextCuts() });
+        crew.push({ id: o.id, p, near: 0, wait: 0, x: 0, y: 0, behind: 0, cuts: nextCuts(), fights: false, place: false, rank: 0 });
         n++;
         break;
       }
@@ -599,7 +646,7 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     answer,
     /** How many draws there have been: for the tests. */
     get draws() { return calls; },
-    /** A blow to them takes no energy (fight.mjs). */
+    /** An officer: a blow to them takes no energy in fight.mjs. */
     untouchable: (id) => isOfficer(id),
     /** Kept at the station until the next morning: not in the streets. */
     detained: (id) => (kept.get(id) ?? 0) > clockMs,
@@ -608,8 +655,13 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
     /** ?police=n: heat n, and officers come for him at once. */
     alarm(level, at) { heat = level; heatMs = 0; state = "coming"; scene = { x: at.x, y: at.y }; comeMs = 0; },
     /** { what: "blow" (Kino hit p) | "robbed" (he took p's money) | "attack" (p came for him or hit him) | "vehicle" (dented or taken) |
-     *  "run_over", p: { id, x, y }, id -1 for nobody }. */
+     *  "run_over" | "felled" (he knocked out the officer p), p: { id, x, y }, id -1 for nobody }. */
     report({ what, p }) {
+      if (what === "felled") {
+        heat = Math.min(MOST_WANTED, heat + 1); heatMs = 0;
+        felled.push(now + LULL_MS);
+        return;
+      }
       const known = met.get(p.id), first = known && known.until > now ? known.first : null;
       if (what === "attack") {
         met.set(p.id, { first: first ?? "them", until: now + MINUTE_MS });
@@ -626,6 +678,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
         met.set(p.id, { first: what === "robbed" && first === "them" ? "them" : "kino", until: now + MINUTE_MS });
         victims.set(p.id, { x: p.x, y: p.y });
       }
+      // Fighting them as they take him is one offence, however many blows.
+      if (what === "blow" && officer && state === "chase") { heat = Math.max(3, heat); heatMs = 0; unseen = 0; return; }
       let level = officer && what !== "robbed" ? 3 : 2;
       if (what === "blow" && !officer) {
         let beaten = 0; // whom he has hit and had not come for him
@@ -636,14 +690,20 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
       if (spoils && !struck.get(p.id).counts) return;
       offence(level, p, what === "blow" && !officer, spoils);
     },
-    /** After citizens.update and fight.update. kino: { x, y, alive, hurt, car, rolling, hidden }: hurt, in the water or run over; car: at the
+    /** After citizens.update and fight.update. kino: { x, y, alive, hurt, car, rolling, hidden }: hurt, in the water or run over; wet: in the water; car: at the
      *  wheel; rolling: and moving; hidden: nobody sees him (hiding.mjs); indoors: and it is in a building; spotted: a patrol car sees him; patrolled: one is after him; expected: the first is on its way, and he is not lost meanwhile; view: what the camera sees. */
     update(dt, { kino, clock, view, cars = NO_CARS, area: streets = null }) {
-      area = streets; now += dt; clockMs = clock.ms; say = null;
+      area = streets; now += dt; clockMs = clock.ms; say = null; drags = false;
+      while (felled.length && felled[0] <= now) felled.shift();
       if (kept.size) for (const [id, until] of kept) if (clockMs >= until) { kept.delete(id); citizens.absent(id, false); }
       if (state === "calm" && heat > 0 && (heatMs += dt) >= HOUR_MS) { heat--; heatMs = 0; }
       if (dt > 0) follow(kino, dt);
-      if (!kino.alive) { if (state !== "calm") lose(); dropJob(); return; }
+      if (!kino.alive && state !== "caught") { // on the ground: taken if one of them is there to see it
+        const m = state === "chase" && !kino.car && !kino.wet ? taker(kino) : null;
+        if (m) caught(m); else if (state !== "calm") lose();
+        dropJob();
+        return;
+      }
       if (state === "coming") coming(dt, kino, view);
       if (state === "chase") { dropJob(); chasing(dt, kino, view, cars); }
       else if (state === "pull") { dropJob(); pulling(dt, kino, view, cars); }
