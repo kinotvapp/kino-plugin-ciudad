@@ -30,7 +30,7 @@ function depth(d, grid) {
 
 test("from standing to full speed, by the strength of the stick, and each kind its own", () => {
   const top = {}, to = {};
-  for (const id of ["taxi", "suv-black", "buseta", "delivery-truck", "motorbike", "police"]) {
+  for (const id of ["taxi", "suv", "buseta", "delivery-truck", "motorbike", "police"]) {
     const w = drive(id);
     w.run(8000, E);
     top[id] = w.d.speed;
@@ -132,7 +132,7 @@ test("held back in a street two cells wide: it brakes, backs up turning, and dri
 
 test("with its nose in a corner it comes out, whichever way the stick is held", () => {
   const grid = room(["##########", "#........#", "#........#", "#........#", "#........#", "#........#", "#........#", "##########"]);
-  for (const id of ["taxi", "motorbike", "suv-black", "delivery-truck"]) for (const stick of [S, W, [-0.7071, 0.7071]]) {
+  for (const id of ["taxi", "motorbike", "suv", "delivery-truck"]) for (const stick of [S, W, [-0.7071, 0.7071]]) {
     const w = drive(id, { grid, at: [5, 3], face: [0.7071, -0.7071] }); w.run(2500, [0.7071, -0.7071]);
     const { x, y } = w.d;
     assert.ok(w.run(6000, stick, 1, () => (w.d.x - x) * stick[0] + (w.d.y - y) * stick[1] > 60), `${id}, ${stick}: from ${x / T},${y / T} to ${w.d.x / T},${w.d.y / T} at ${w.d.angle / deg}`);
@@ -173,7 +173,7 @@ const overlap = (d, c) => Math.max(...d.circles().map(([x, y, r]) => { const rx 
 
 test("into the back of a standing car: it bounces off and stops there, and says whom it hit and how hard", () => {
   for (const dt of [1000 / 60, 50]) {
-    const other = car("sedan-red", 130 * T, 100.5 * T, E), w = among("taxi", [other], { dt });
+    const other = car("sedan", 130 * T, 100.5 * T, E), w = among("taxi", [other], { dt });
     let deep = 0, back = 0, far = 0;
     w.run(8000, E, 1, () => { deep = Math.max(deep, overlap(w.d, other)); far = Math.max(far, w.d.x); if (w.crashes.length) back = Math.max(back, far - w.d.x); return false; });
     assert.ok(back > 3 && back < 30, `it bounced ${back}`);
@@ -185,7 +185,7 @@ test("into the back of a standing car: it bounces off and stops there, and says 
 });
 
 test("head on, the speeds of both count; a brush along its side costs little and it slides past; an old touch is no new crash", () => {
-  const coming = car("suv-black", 140 * T, 100.5 * T, W, 150), w = among("taxi", [coming]);
+  const coming = car("suv", 140 * T, 100.5 * T, W, 150), w = among("taxi", [coming]);
   w.run(6000, E, 1, () => { coming.x -= coming.speed * DT / 1000; return w.crashes.length; });
   assert.ok(w.crashes[0].blow > 320, `${w.crashes[0].blow}`);
   const beside = car("delivery-truck", 125 * T, 100.5 * T + (vehicle("taxi").width + vehicle("delivery-truck").width) / 2 - 2, E), s = among("taxi", [beside]);

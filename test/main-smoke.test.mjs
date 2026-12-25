@@ -1123,7 +1123,7 @@ test("a parked car is drawn where it stands, stops Kino without hurting him, and
 test("a standing car: his blows show on it, its driver gets out and remembers, and it drives on when they are back", async () => {
   await open();
   ({ city, health, stick, clock, memory, card } = __g); ({ me, citizens, grid, dip } = city);
-  const { traffic, carhits } = city, kinds = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black"];
+  const { traffic, carhits } = city, kinds = ["taxi", "sedan", "suv", "hatchback", "crossover", "sport", "convertible", "classic", "pickup", "jeep", "minivan"];
   // A car whose right side is free of walls for Kino to stand at.
   const side = (c) => ({ x: c.x - c.hy * (c.vehicle.width / 2 + 10), y: c.y + c.hx * (c.vehicle.width / 2 + 10) });
   let car;

@@ -260,7 +260,7 @@ const PIECES = [
   { name: "patrol lit", of: PATROL, width: PATROL.width, ...px(PATROL.lit) },
   ...Object.entries({ ...EFFECTS, ...BUSES }).map(([name, r]) => ({ name, ...r, ...px(r) })),
 ];
-const CARS = ["taxi", "sedan-red", "sedan-blue", "sedan-silver", "suv-black", "police"];
+const CARS = ["taxi", "sedan", "suv", "hatchback", "classic", "pickup", "sport", "jeep", "minivan", "crossover", "convertible", "police"];
 
 test("the upper half: nothing drawn outside its pieces", () => {
   const img = decode("sheet.png"), inside = new Uint8Array(1024 * 512);

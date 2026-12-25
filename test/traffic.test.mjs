@@ -1058,7 +1058,7 @@ test("parked: a motorbike behind one that lies on the stop line does not hold th
 // cells round a bend shared two cells out ---
 const RING = 48, ringLanes = buildLanes(RING, RING, (c, r) => c >= 2 && r >= 2 && c < RING - 2 && r < RING - 2 && (c < 4 || c >= RING - 4 || r < 4 || r >= RING - 4 || c === 23 || c === 24)), ringSig = buildSignals(ringLanes, RING, RING, () => false);
 // a taxi and the black van, alone in a fleet of every kind
-const lone = ["taxi", "suv-black"].map((id) => { for (let seed = 1; ; seed++) if (createTraffic({ lanes: ringLanes, tile: T, vehicles: VEHICLES, count: 1, seed, signals: ringSig }).cars[0].vehicle.id === id) return seed; });
+const lone = ["taxi", "suv"].map((id) => { for (let seed = 1; ; seed++) if (createTraffic({ lanes: ringLanes, tile: T, vehicles: VEHICLES, count: 1, seed, signals: ringSig }).cars[0].vehicle.id === id) return seed; });
 const ringTraffic = (seed, count = 1) => createTraffic({ lanes: ringLanes, tile: T, vehicles: VEHICLES, count, seed, signals: ringSig });
 // the way along the top of the ring and round a corner, either way: its nodes, and the first one past the bend
 const bends = [[26, 1], [21, 3]].map(([c, d]) => {

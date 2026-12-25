@@ -32,7 +32,7 @@ const T = 32, LONG = 40, wide = (x) => x === 4 || x === 5 || x === 34 || x === 3
 const lanes = buildLanes(LONG, LONG, (c, r) => c >= 0 && r >= 0 && c < LONG && r < LONG && (wide(c) || wide(r))), lit = buildSignals(lanes, LONG, LONG, () => false), green = { ...lit, stateOf: (i) => (lit.stopOf[i] >= 0 ? 0 : -1), leftStateOf: (i) => (lit.stopOf[i] >= 0 ? 0 : -1) };
 test("whoever goes round him, wherever in the lane he stands, on foot or in a car, is past him with its tail before it comes back: nobody is touched", () => {
   const passed = {};
-  for (const id of ["taxi", "suv-black", "motorbike"]) for (const [w, h] of [[8, 8], [26, 48]]) for (let off = -14; off <= 17; off++) for (const dt of off % 5 ? [16] : [16, 50, 100]) {
+  for (const id of ["taxi", "suv", "motorbike"]) for (const [w, h] of [[8, 8], [26, 48]]) for (let off = -14; off <= 17; off++) for (const dt of off % 5 ? [16] : [16, 50, 100]) {
     const traffic = createTraffic({ lanes, tile: T, vehicles: [VEHICLES.find((v) => v.id === id)], count: 1, seed: 3, signals: green }), inWay = createInWay(traffic), [car] = traffic.cars;
     const x = 4 * T + 16 - off, y = 20 * T, box = { x: x - w / 2, y: y - h / 2, w, h }; // off: to the right of the lane's middle, which goes down
     if (box.x + w <= 4 * T + 1) continue; // on the pavement

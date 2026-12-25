@@ -36,7 +36,7 @@ const inJ = new Set(signalsAt(1).junctions.flatMap((J) => J.cells.map(({ c, r })
 const starts = lanes.nodes.filter((n) => !n.wide && !n.oneWay && n.next.length === 1 && n.prev.length === 1 && n.c > 30 && n.c < cols - 30 && n.r > 30 && n.r < rows - 30 && !inJ.has(n.r * cols + n.c));
 const startOf = (k) => starts[hash(11, k, 3) % starts.length];
 const OFFICERS = [1, 2, 3, 4, 5, 6];
-const vehicle = VEHICLES.find((v) => v.id === "sedan-red");
+const vehicle = VEHICLES.find((v) => v.id === "sedan");
 
 function city(k, { stars = 2, how = "stops" } = {}) {
   const n = startOf(k), at = { x: (n.c + 0.5) * T, y: (n.r + 0.5) * T }, seed = k + 1;
