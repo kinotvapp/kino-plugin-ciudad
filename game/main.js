@@ -679,7 +679,6 @@ const play = (() => {
       box.x = x - KINO_BOX / 2; box.y = y - KINO_BOX / 2;
       return !boxSolid(footGrid, box) && !boxSolid(wet, box) && !lit.some((c) => c.placed && carOverlaps(c, box));
     };
-    const taking = createTaking({ driving, standing, traffic, carhits, me, free: roomAt, still: shove.still });
     const robbed = Object.create(people, { rob: { value: (p, his) => { const amount = people.rob(p, his); if (amount > 0 && his) offence("robbed", p); return amount; } } });
     const purse = createPurse({ people: robbed, untouchable, citizens, kino: kinoState, clock });
     gl.stamp?.(billsPicture(document.createElement("canvas")), PICTURE.x, PICTURE.y);
@@ -718,6 +717,7 @@ const play = (() => {
     const patrol = createPatrol({ cars: traffic.cars, vehicle: PATROL, emergency, traffic, police, citizens, see, grids: [driveGrid], others: [transit.buses, standing.list], wet: (x, y) => dip.wet(x, y), tile: TILE,
       siren: { set: (id, v) => { if (city.movies.watching) sfx.siren.stop(id); else sfx.siren.set(id, v); }, stop: sfx.siren.stop }, bump: (blow, c) => bumped(blow, c),
       cutoff: createCutoff({ lanes, tile: TILE }) }), chased = { kino: { x: 0, y: 0, alive: true, hidden: false, car: null, pace: 0 }, view: seen };
+    const taking = createTaking({ driving, standing, traffic, carhits, me, free: roomAt, patrol, still: shove.still });
     const offences = createOffences({ lanes, signals, busways: busways(map), tile: TILE, pavement: (x, y) => idAt(Math.floor(x / TILE), Math.floor(y / TILE)) === 1,
       blocked: (x, y) => !!standing.at(x, y) || vehicles.some((c) => c.placed && c.speed <= 5 && Math.hypot(c.x - x, c.y - y) < 40) });
     const may = () => mayEnter(police, police.officerNear(kinoState, KEPT_OUT.officer), city.patrol.watching(kinoState, KEPT_OUT.patrol * TILE));
@@ -865,8 +865,9 @@ const play = (() => {
       if (went === "moved" || film === "moved" || did === "moved") { fadeIn = FADE_IN_MS + dt; refill = true; city.presence.clear(clock.ms, me.x, me.y, START_STATES); } // as after a respawn; dt: it is taken off below, and this frame is all black
       const took = taking.update(dt, canAct() && !away && !talking.on && !ride.busy && !movies.busy && !shopping.busy && !fought() && !fight.busy && knockLeft <= 0, pc?.push()?.strength ?? stick.strength);
       if (took === "out") state.dir = dirIndex(me.x + KINO_BOX / 2 - driving.x, me.y + KINO_BOX / 2 - driving.y);
-      if (took && took !== "locked" && took !== "fight") playAt(FIGHT_SOUND.door, me.x, me.y);
-      if (took === "in") city.offence("vehicle", { id: -1, x: driving.x, y: driving.y });
+      if (took === "honk") playAt("horn-car", me.x, me.y);
+      else if (took && took !== "locked" && took !== "fight") playAt(FIGHT_SOUND.door, me.x, me.y);
+      if (took === "in") city.offence(taking.patrolCar ? "patrol_car" : "vehicle", { id: -1, x: driving.x, y: driving.y });
       if (held) { stick.dx = held[0]; stick.dy = held[1]; stick.strength = 1; }
       const pad = pc?.push() ?? stick; // the keys held are a stick pushed all the way
       const strength = dip.steer(pad.strength); // asked every update, so that letting go is always seen

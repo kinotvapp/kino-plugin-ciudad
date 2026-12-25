@@ -1520,6 +1520,37 @@ test("a car waiting at a light: Robar over it, the fist still a fist; its driver
   driving.leave();
 });
 
+// A patrol car of the chase whose officers have got out of it beside him; he takes it.
+async function intoPatrol() {
+  store.clear();
+  ({ city, health, stick, clock, memory, card } = await open());
+  ({ me, citizens, grid, dip } = city);
+  city.police.report = __g.report;
+  const { patrol, police, taking, driving } = city, out = () => patrol.units.find((u) => u.out && patrol.empty(u.car));
+  police.alarm(2, centre());
+  assert.ok(until(() => { health.heal(health.max); return !!out(); }, 5400), `${police.state} ${patrol.units.map((u) => u.mode)}`);
+  const { car } = out(), { rival } = city.cops;
+  city.cops.rival = () => null; // whoever is at him does not get between
+  const side = [1, -1].map((s) => ({ x: car.x - s * car.hy * (car.vehicle.width / 2 + 9), y: car.y + s * car.hx * (car.vehicle.width / 2 + 9) })).find((p) => !isSolidCell(grid, Math.floor(p.x / 32), Math.floor(p.y / 32)));
+  const stay = () => { health.heal(health.max); city.fight.reset(); };
+  put(side.x, side.y);
+  assert.ok(until(() => { stay(); return taking.can === car && !!carWord(); }, 300), "not offered");
+  tapCar();
+  assert.ok(until(() => { stay(); return driving.on; }, 600), "not in");
+  city.cops.rival = rival;
+}
+
+test("a patrol car whose officers are after him: Robar over it, off with it, four stars, and it does not drive itself any more", async () => {
+  await intoPatrol();
+  const { police, driving, traffic } = city, { uid, x, y } = driving;
+  assert.ok(police.heat >= 4 && police.state === "chase", `${police.heat} ${police.state}`);
+  step(60);
+  assert.ok(driving.on && driving.uid === uid && Math.hypot(driving.x - x, driving.y - y) < 40, "it goes off by itself");
+  assert.ok(!traffic.cars.some((c) => c.placed && c.uid === uid), "somebody else has it too");
+  assert.match(driving.vehicle.id, /^(patrol|police)$/);
+  store.clear();
+});
+
 test("beside a vehicle that can be taken: in a talk there is no button and no getting in; at the wheel nobody can be talked to", async () => {
   const p = await talkTo([], (q) => q.move < 2), { standing, taking, driving } = city, { view } = __g;
   assert.ok(__g.talking.on);

@@ -9,10 +9,10 @@ import { VEHICLES } from "../game/vehicles.mjs";
 
 const T = 32, DT = 1000 / 60, vehicle = (id) => VEHICLES.find((v) => v.id === id);
 // One vehicle at (400, 400) and Kino beside it; what the other modules would do is written down.
-function world({ id = "taxi", angle = 0, empty = false, parked = false, driver = false, walls = () => false, at = [440, 400], room = () => true, taken = () => false } = {}) {
+function world({ id = "taxi", angle = 0, empty = false, parked = false, driver = false, walls = () => false, at = [440, 400], room = () => true, taken = () => false, patrol = null } = {}) {
   const grid = solidGrid(40, 40, T, walls), me = { x: at[0] - 4, y: at[1] - 4, w: 8, h: 8 }, w = { log: [], me, broken: false, driver, said: [] };
   const thing = w.thing = { vehicle: vehicle(id), x: 400, y: 400, angle, hx: Math.sin(angle), hy: -Math.cos(angle), uid: 7, placed: true, halted: true, speed: 0, empty: empty || parked, parked };
-  const traffic = { cars: thing.empty ? [] : [thing], take: (t) => { w.log.push("traffic.take"); t.placed = false; t.x = t.y = -1e9; } };
+  const traffic = { cars: thing.empty ? [] : [thing], take: (t) => { w.log.push("traffic.take"); t.placed = false; t.x = t.y = -1e9; }, halt: () => { w.log.push("halt"); return true; }, resume: () => w.log.push("resume") };
   const standing = w.standing = { list: thing.empty ? [thing] : [], take: (t) => { w.log.push("standing.take"); standing.list = standing.list.filter((o) => o !== t); }, put: (v, x, y, a, uid) => { const t = { ...thing, vehicle: v, x, y, angle: a, hx: Math.sin(a), hy: -Math.cos(a), uid, empty: true, parked: false, placed: true }; standing.list.push(t); return t; } };
   // Who can be robbed is carhits.mjs's own answer; what becomes of the driver is w.how: "fled", "fights" or null.
   const { robbable } = createCarhits({ traffic, citizens: {} });
@@ -21,7 +21,7 @@ function world({ id = "taxi", angle = 0, empty = false, parked = false, driver =
     robbable: (t) => w.driver && !w.broken && robbable(t), wants: () => w.wants, rob: () => { w.log.push("rob"); return true; }, unrob: () => w.log.push("unrob"), haul: () => { if (w.how) w.driver = false; w.wants = w.how === "fights"; return w.how; } };
   const driving = w.driving = createDriving({ grids: [grid] });
   const free = (x, y, own) => { const b = { x: x - 4, y: y - 4, w: 8, h: 8 }, c = Math.floor(x / T), r = Math.floor(y / T); return room() && !taken(x, y) && !grid.cells[r * 40 + c] && !carOverlaps(own, b); };
-  const taking = w.taking = createTaking({ driving, standing, traffic, carhits, me, free });
+  const taking = w.taking = createTaking({ driving, standing, traffic, carhits, me, free, patrol: patrol?.(w) });
   w.step = (push = 0, ready = true) => { const e = taking.update(DT, ready, push); if (e) w.said.push(e); if (taking.dx || taking.dy) { moveBox(me, taking.dx * 60 * DT / 1000, taking.dy * 60 * DT / 1000, grid); assert.ok(!thing.placed || !carOverlaps(thing, { x: me.x + 2, y: me.y + 2, w: 4, h: 4 }), "through the car"); } driving.update(DT, 0, 0, 0); };
   w.run = (ms, until) => { for (let t = 0; t < ms; t += DT) { w.step(); if (until?.()) return t; } return -1; };
   w.step();
@@ -213,4 +213,51 @@ test("the nearest has no door free: the one further off that has is offered", ()
   w.standing.list.push(further);
   w.step();
   assert.equal(w.taking.can, further);
+});
+
+// patrol.mjs, as far as taking.mjs asks it. w.in: its officers are in it; w.none: there are none to get out; w.mine: the police have nothing to do with it.
+const police = (officers) => (w) => {
+  w.in = officers; w.none = false; w.mine = true;
+  return { empty: (t) => !w.in && t.speed < 25, crewed: () => w.in, idle: () => w.mine, taken: (t) => w.log.push(`patrol.taken ${t.uid}`),
+    raid: () => { w.log.push("raid"); if (w.none) return false; w.in = w.mine = false; return true; } };
+};
+
+test("a patrol car whose officers are out: offered as an empty one; he drives off with it, and once only is it news", () => {
+  const w = world({ id: "police", patrol: police(false) });
+  assert.deepEqual([w.taking.can, w.taking.kind], [w.thing, null]);
+  w.taking.press();
+  assert.ok(w.run(4000, () => w.driving.on) > 0);
+  assert.deepEqual([w.said, w.log, w.taking.patrolCar], [["in"], ["carhits.take 7", "traffic.take", "patrol.taken 7"], true]);
+  w.taking.press(); w.run(500); w.step();
+  assert.equal(w.taking.kind, "own");
+  w.taking.press();
+  assert.ok(w.run(4000, () => w.driving.on) > 0);
+  assert.equal(w.taking.patrolCar, false);
+});
+
+test("one of the traffic with its officers in: offered as `rob` only nearly standing; at its door they get out, and it is a fight", () => {
+  const w = world({ id: "police", driver: true, patrol: police(true) });
+  assert.deepEqual([w.taking.can, w.taking.kind], [w.thing, "rob"]);
+  w.thing.speed = 25; w.step(); assert.equal(w.taking.can, null);
+  w.thing.speed = 0; w.thing.halted = false; w.step();
+  assert.ok(w.taking.press() && w.taking.busy);
+  w.run(1500);
+  assert.deepEqual([w.log, w.taking.busy], [["halt"], true], "not before it stands");
+  w.thing.halted = true; w.step();
+  assert.deepEqual([w.said, w.log, w.driving.on, w.taking.busy], [["fight"], ["halt", "raid"], false, false]);
+});
+
+test("no officers to get out of it: the touch is spent with a horn, and it drives on", () => {
+  const w = world({ id: "police", driver: true, patrol: police(true) });
+  w.thing.halted = false; w.taking.press(); w.thing.halted = true; w.none = true;
+  w.run(4000, () => !w.taking.busy);
+  assert.deepEqual([w.said, w.log], [["honk"], ["halt", "raid", "resume"]]);
+});
+
+test("he thinks better of it on his way to a patrol car: it drives on, unless the police have it by then", () => {
+  for (const mine of [true, false]) {
+    const w = world({ id: "police", driver: true, patrol: police(true), at: [445, 420] });
+    w.thing.halted = false; w.taking.press(); w.run(100); w.mine = mine; w.step(1);
+    assert.deepEqual(w.log, mine ? ["halt", "resume"] : ["halt"]);
+  }
 });
