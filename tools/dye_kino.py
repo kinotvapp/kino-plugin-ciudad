@@ -202,12 +202,13 @@ def moto_dye():
         return hit
 
     red = (r - np.maximum(g, b)) / np.maximum(r, 45)
-    hair = (((xx - 21.5) / 6.2) ** 2 + ((yy - 41) / 7.4) ** 2 <= 1) & solid & (red < 0.45) & (luma(a) < 80)
+    bike = g - np.maximum(r, b) > 4  # its paint is green on the sheet (car_paint.py)
+    hair = (((xx - 21.5) / 6.2) ** 2 + ((yy - 41) / 7.4) ** 2 <= 1) & solid & ~bike & (red < 0.45) & (luma(a) < 80)
     shirt_at = inside([(16, 46), (27, 46), (33, 45), (39, 49), (37, 54), (33, 56), (32, 66), (31, 75), (22, 76), (13, 75), (11, 66), (10, 56), (5, 54), (4, 49), (10, 45)])
     skin = (r - b > 28) & (r > 70)
-    shirt = shirt_at & solid & ~hair & ~skin & (red < 0.3) & (np.abs(r - b) < 30)
+    shirt = shirt_at & solid & ~hair & ~skin & ~bike & (red < 0.3) & (np.abs(r - b) < 30)
     legs_at = inside([(3, 54), (13, 55), (13, 75), (3, 75)]) | inside([(30, 55), (40, 54), (40, 75), (30, 75)])
-    legs = legs_at & solid & ~shirt & (b - r > 7) & (luma(a) < 90)
+    legs = legs_at & solid & ~bike & ~shirt & (b - r > 7) & (luma(a) < 90)
     soft = lambda m: m.astype(float)
     return paint(a, [soft(hair), soft(shirt), soft(legs)])
 

@@ -83,7 +83,9 @@ POST_CUT = (0.562, 0.933)
 # a net is mostly holes: kept from less cover, or its threads vanish
 THIN = {"yagi": 0.25, "goal": 0.2, "goal-back": 0.2, "pole": 0.25, "swing": 0.3, "bike": 0.35, "grill": 0.35}
 CAR_IDS = ("sedan-red", "sedan-blue", "sedan-silver", "taxi", "suv-black")
+# the parked cars of the props keep their own colours: the red and blue sedans are the owner sheet's, not the traffic's
 CAR_BOXES = {v[0]: v[2:6] for v in VEHICLES}
+CAR_BOXES |= {"sedan-red": (193, 337, 175, 459), "sedan-blue": (361, 505, 176, 459), "sedan-silver": CAR_BOXES["sedan"], "suv-black": CAR_BOXES["suv"]}
 # the police bike is the red one with a white tank and green ends
 TANK = [(0.25, 0.22), (0.75, 0.22), (0.75, 0.47), (0.25, 0.47)]
 
