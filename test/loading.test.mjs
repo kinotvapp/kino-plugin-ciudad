@@ -56,7 +56,7 @@ const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () =
 const element = () => { const two = ctx2d(); return { width: 300, height: 150, style: {}, addEventListener: noop, removeEventListener: noop, getContext: (type) => (type === "2d" ? two : gl) }; };
 
 async function boot(slice) {
-  const els = { ui: element(), city: element() }, store = new Map();
+  const els = { ui: element(), city: element(), mini: element() }, store = new Map();
   let frame = null, now = 0, breaths = 0;
   const Channel = globalThis.MessageChannel;
   Object.assign(globalThis, {

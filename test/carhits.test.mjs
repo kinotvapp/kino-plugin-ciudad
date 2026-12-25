@@ -8,7 +8,7 @@ import { carOverlaps } from "../game/hit.mjs";
 import { DIR, buildLanes } from "../game/lanes.mjs";
 import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
-import { VEHICLES } from "../game/vehicles.mjs";
+import { PATROL, VEHICLES } from "../game/vehicles.mjs";
 import { dirIndex } from "../game/walker.mjs";
 
 const N = 40, T = 32, DT = 1000 / 60, wide = (x) => x === 4 || x === 5 || x === 34 || x === 35, road = (c, r) => wide(c) || wide(r);
@@ -228,6 +228,17 @@ test("four cars stopped at most: a fifth only takes dents, and never breaks down
   for (let k = 0; k < 14; k++) { for (const p of w.people()) { w.citizens.hold(p, "police"); p.x = p.y = 900; } w.beside(4); w.blow(); }
   assert.deepEqual([cars[4].halted, w.hits.look(cars[4]).smoke], [false, 2], "it did not break down");
   assert.equal(w.people().length, 4);
+});
+
+test("police cars that stand do not count among the four", () => {
+  for (const id of ["police", "patrol"]) {
+    const w = world({ cars: 5 });
+    const cars = [12, 14, 16, 18, 20].map((r, i) => w.car(i, 4, r, 2));
+    for (const c of cars.slice(0, 4)) { c.vehicle = VEHICLES.find((v) => v.id === id) ?? PATROL; w.traffic.halt(c); }
+    w.beside(4); w.blow();
+    w.run(100);
+    assert.ok(cars[4].halted || cars[4].halting, id);
+  }
 });
 
 test("two drivers: the second waits by their car on guard until he is done with the first", () => {
@@ -602,4 +613,158 @@ test("a driver an ambulance has fetched is not put back at the wheel, nor let ou
   assert.ok(car.halted && w.hits.inCar(id) === undefined, "the car stands there, nobody's");
   w.view = NOWHERE; w.run(1000);
   assert.ok(!car.placed && !w.citizens.ready(id));
+});
+
+test("struck: every punch and kick on a car, with the car; not on a bus, nor in the air", () => {
+  const w = world(), car = w.car(0, 4, 18, 2), bus = { x: 400, y: 400, hx: 1, hy: 0, angle: Math.PI / 2, placed: true, speed: 0, line: { name: "K" }, vehicle: { length: 205, width: 28, kind: "heavy" } };
+  const struck = [], hits = createCarhits({ traffic: w.traffic, vehicles: [...w.traffic.cars, bus], citizens: w.citizens, struck: (c) => struck.push(c) });
+  w.beside(0);
+  hits.hit("punch", w.kino.x, w.kino.y, w.kino.dir);
+  hits.hit("kick", w.kino.x, w.kino.y, w.kino.dir);
+  assert.deepEqual(struck.map((c) => c === car), [true, true]);
+  hits.hit("kick", 490, 378, 0); // the bus
+  hits.hit("punch", 200, 200, 0); // the air
+  hits.crash(car, 100, car.x, car.y); // not a blow of his
+  assert.equal(struck.length, 2);
+});
+
+// Car 0 standing, Kino at its door, its driver sought.
+function sought(opts) {
+  const w = world(opts), car = w.car(0, 4, 18, 2);
+  w.beside(0); w.step();
+  assert.ok(w.hits.robbable(car) && w.hits.rob(car));
+  return { w, car };
+}
+
+test("robbable: standing or nearly; not a fast one, a pushed one, a buseta or a police car; who drives it is asked at the door", () => {
+  const w = world(), car = w.car(0, 4, 18, 2);
+  let asked = 0;
+  const hits = createCarhits({ traffic: w.traffic, citizens: w.citizens, driverOf: () => { asked++; return -1; } });
+  car.speed = 24; assert.equal(hits.robbable(car), true);
+  car.speed = 25; assert.deepEqual([hits.robbable(car), hits.rob(car)], [false, false]);
+  car.speed = 0; car.loose = true; assert.equal(hits.robbable(car), false);
+  car.loose = false; assert.deepEqual([hits.robbable(car), asked, hits.inCar(STUBBORN[0]), hits.holds(car)], [true, 0, undefined, false]);
+  const b = world({ kinds: ["buseta"] }); assert.equal(b.hits.robbable(b.car(0, 4, 18, 2)), false);
+  car.vehicle = PATROL; assert.equal(hits.robbable(car), false);
+});
+
+test("nobody known at the wheel, or they are in hospital: it honks and is not stopped", () => {
+  for (const opts of [{ drivers: [-1] }, { fetched: () => true }]) {
+    const w = world(opts), car = w.car(0, 4, 18, 2);
+    w.step(); w.log.length = 0;
+    assert.equal(w.hits.rob(car), false);
+    w.step();
+    assert.deepEqual([count(w.log, "horn-car"), w.hits.holds(car), car.halting], [1, false, false]);
+  }
+});
+
+test("robbed: the driver does not get out until he is at the door, then at once, running or fighting by their nerve", () => {
+  for (const [drivers, how] of [[STUBBORN, "fights"], [SHY, "fled"]]) {
+    const { w, car } = sought({ drivers });
+    w.run(5000);
+    assert.deepEqual([car.halted, w.hits.holds(car), w.people().length, w.hits.robbable(car)], [true, true, 0, true]);
+    assert.equal(w.hits.haul(car), how);
+    assert.deepEqual([w.people().length, w.hits.empty(car), w.hits.robbable(car)], [1, true, false]);
+    w.step();
+    assert.ok(w.log.includes("door"));
+    assert.equal(w.told.some(([what]) => what === "ran_away"), how === "fled");
+  }
+});
+
+test("four stopped already: one more stops for him", () => {
+  const w = world({ cars: 5 }), cars = [12, 14, 16, 18, 20].map((r, i) => w.car(i, 4, r, 2));
+  for (let i = 0; i < 4; i++) { w.beside(i); w.blow(); }
+  w.beside(4); assert.ok(w.hits.rob(cars[4]));
+  w.run(100);
+  assert.ok(cars[4].halted && w.hits.haul(cars[4]));
+});
+
+test("no room by the doors: null, and `unrob` sends it on", () => {
+  const { w, car } = sought();
+  w.run(100);
+  w.citizens.arrive = () => null;
+  assert.equal(w.hits.haul(car), null);
+  assert.equal(w.hits.inCar(STUBBORN[0]), true);
+  car.pace = 150; w.hits.unrob(car); w.run(8000);
+  assert.deepEqual([w.hits.holds(car), car.halted, w.people().length], [false, false, 0]);
+});
+
+test("beaten, it can be taken, and they remember it once", () => {
+  const { w, car } = sought();
+  w.run(100); w.hits.haul(car);
+  assert.ok(w.run(6000, () => w.fight.foe) > 0, "no fight");
+  const p = w.driver();
+  for (let n = 0; n < 60 && !(p.out > 0); n++) { w.kino.x = p.x - 24; w.kino.y = p.y; w.fight.punch(); w.run(260); }
+  assert.ok(p.out > 0, "still on her feet");
+  assert.equal(w.hits.wants(car), false);
+  w.hits.take(car); w.traffic.take(car); w.run(100);
+  assert.equal(count(w.told, "stole_car"), 1);
+});
+
+test("he falls or goes away: they get back in and drive on", () => {
+  for (const leave of [(w) => { w.kino.alive = false; }, (w) => { w.kino.x = 20 * T; w.kino.y = 30 * T; }]) {
+    const { w, car } = sought();
+    w.run(100); w.hits.haul(car);
+    assert.ok(w.run(6000, () => w.fight.foe) > 0, "no fight");
+    leave(w);
+    assert.ok(w.run(40000, () => w.hits.inCar(STUBBORN[0])) > 0);
+    car.pace = 150; w.run(8000);
+    assert.deepEqual([w.hits.holds(car), car.halted, w.hits.wants(car), count(w.told, "stole_car")], [false, false, false, 0]);
+  }
+});
+
+test("who fights wants their car until the fight is on", () => {
+  const { w, car } = sought();
+  w.run(100);
+  assert.equal(w.hits.wants(car), false);
+  w.hits.haul(car);
+  assert.equal(w.hits.wants(car), true);
+  w.run(6000, () => { if (!w.fight.foe) assert.equal(w.hits.wants(car), true); return w.fight.foe; });
+  assert.deepEqual([!!w.fight.foe, w.hits.wants(car)], [true, false]);
+});
+
+test("they give up wanting it: no fight in 8 s, scared, in other hands, dazed, or he is far", () => {
+  const spoils = [
+    [(w) => { w.fight.provoke = () => false; }, 9000],
+    [(w, p) => w.citizens.flee(p, w.kino.x, w.kino.y, 2500), 50],
+    [(w, p) => w.citizens.hold(p, "police"), 50],
+    [(w, p) => { p.dazed = 3000; }, 50],
+    [(w) => { w.kino.x = 20 * T; w.kino.y = 30 * T; }, 50],
+  ];
+  for (const [spoil, ms] of spoils) {
+    const { w, car } = sought();
+    w.run(100); w.hits.haul(car);
+    w.fight.provoke = () => false;
+    spoil(w, w.driver()); w.run(ms);
+    assert.equal(w.hits.wants(car), false, `${spoil}`);
+    if (ms > 8000) assert.equal(w.hits.empty(car), true, "still open: offered again, as an empty one");
+  }
+});
+
+test("given up at the door of one hit before: the driver still gets out, as after any blow", () => {
+  const w = world(), car = w.car(0, 4, 18, 2);
+  w.beside(0); w.kick(1); w.step();
+  assert.ok(w.hits.rob(car));
+  w.run(5000);
+  w.hits.unrob(car);
+  assert.equal(w.hits.holds(car), true);
+  assert.ok(w.run(4000, () => w.driver()) > 0);
+});
+
+test("stole_car is told once, when he drives off", () => {
+  const { w, car } = sought({ drivers: SHY });
+  w.run(100); w.hits.haul(car); w.run(400);
+  assert.equal(w.told.some(([what]) => what === "stole_car"), false);
+  w.hits.take(car); w.traffic.take(car); w.run(100);
+  assert.deepEqual([w.told.filter(([what]) => what === "stole_car"), w.hits.onFoot(SHY[0])], [[["stole_car", SHY[0], "kino"]], true]);
+});
+
+test("the taxi he drives takes three times as much to wreck, by soft blows and hard ones; another car of his, and a taxi he has left, take it all", () => {
+  // How many of those blows until it is wrecked.
+  const lasts = (thing, blow) => { const w = world(); let n = 0; while (!w.hits.broken(thing) && n < 1000) { blow(w, thing); n++; } return n; };
+  const taxi = () => his(300, 300, { vehicle: vehicle("taxi") }), others = [() => his(500, 300, { uid: "other" }), () => his(700, 300, { uid: "left", vehicle: vehicle("taxi"), on: false, empty: true })];
+  for (const [blow, n] of [[(w, c) => w.hits.bump(c, c.x, c.y, 1), 100], [(w, c) => w.hits.bump(c, c.x, c.y, 5), 20], [(w, c) => w.hits.crash(c, 123.4, c.x, c.y), 4]]) {
+    for (const other of others) assert.equal(lasts(other(), blow), n);
+    assert.equal(lasts(taxi(), blow), 3 * n);
+  }
 });

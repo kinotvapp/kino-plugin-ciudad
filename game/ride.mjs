@@ -138,7 +138,8 @@ export function createRide({ transit, wallet, clock, citizens, me, fare = PRICES
     say.pill = `${bus.line.name} · ${transit.terminal(bus).name} · ${shown[6] ? t({ es: `Llegando a ${name}`, en: `Arriving at ${name}` }) : t({ es: `Próxima: ${name}`, en: `Next: ${name}` })}`;
   }
 
-  const atX = () => W - MARGIN, atY = (which) => H - MARGIN - (TRAVEL + 1 - which) * STEP;
+  // on the bus the one to get off is over the fist, whichever he boarded by: higher up is the minimap
+  const atX = () => W - MARGIN, atY = (which) => H - MARGIN - (bus ? 1 : TRAVEL + 1 - which) * STEP;
   const visible = (which) => can && !to && !list && (which === TRAVEL ? stop !== null : bus ? which === side : openOn(which) !== null);
   // The place of the i-th station in the panel, under the title; as many columns as they need.
   const colOf = (i) => box.x + Math.floor(i / box.rows) * box.col, rowOf = (i) => box.y + (1 + i % box.rows) * box.row;

@@ -284,7 +284,7 @@ test("main.js with it: at the panel he stands still, a lunch is paid and eaten a
     { get: (o, k) => (k in o ? o[k] : noop), set: (o, k, v) => { o[k] = v; return true; } });
   const gl = new Proxy({ getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null }, { get: (o, k) => (k in o ? o[k] : k === k.toUpperCase?.() ? 1 : () => ({})) });
   const element = () => { const c = two(); return { width: 300, height: 150, style: {}, addEventListener: (type, f) => (listeners[type] ??= []).push(f), removeEventListener: noop, getContext: (type) => (type === "2d" ? c : gl) }; };
-  const els = { ui: element(), city: element() };
+  const els = { ui: element(), city: element(), mini: element() };
   let frame = null, now = 0, back = null;
   store.set("ciudad.clock", JSON.stringify({ v: 1, ms: 12 * HOUR })); store.set("ciudad.body", JSON.stringify({ v: 1, h: 0.5, at: 11 * HOUR, gym: [], trained: null, studied: null }));
   Object.assign(globalThis, {

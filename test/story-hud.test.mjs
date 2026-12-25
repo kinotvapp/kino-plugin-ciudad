@@ -36,34 +36,37 @@ function painted(state, lang = "es", w = 640, h = 360, hud = createStoryHud({ la
 }
 const words = (ctx) => ctx.texts.map((t) => t.s);
 
-test("the goal top right, clear of the meter in both orientations, with what he carries under it", () => {
-  for (const [w, h, width] of [[640, 360, 200], [360, 640, 164]]) {
-    const ctx = painted(at({ carrying: BAG }), "es", w, h);
-    const [box] = ctx.rects;
-    assert.deepEqual([box.x, box.w, box.style], [w - 6 - width, width, "rgba(16,19,28,0.92)"]);
-    assert.ok(box.x >= 190);
-    assert.equal(words(ctx).length, 3);
-    assert.equal(words(ctx)[2], "Lleva: un mercado");
-    assert.ok(ctx.texts[2].y > ctx.texts[1].y);
-  }
-  assert.equal(words(painted(at({ carrying: BAG }), "en")).at(-1), "Carrying: a bag of groceries");
+test("the goal is no longer painted: the minimap's box says it", () => {
+  const ctx = painted(at({ carrying: BAG }));
+  assert.deepEqual([ctx.texts, ctx.rects, ctx.fills], [[], [], []]);
 });
 
-test("a long goal takes two lines at most, cut with an ellipsis", () => {
-  const long = "palabra ".repeat(20) + "x".repeat(80);
-  for (const goal of [{ es: long }, { es: "y".repeat(90) }]) {
-    const lines = words(painted(at({ goal })));
-    assert.ok(lines.length <= 2 && lines.at(-1).endsWith("…"));
-    assert.ok(lines.every((s) => s.length * 6 <= 188));
+test("with a way on the ground there is no arrow on the edge, but the mark over the person stays", () => {
+  const away = { id: 1, x: 9000, y: 1000, person: true };
+  assert.deepEqual(painted(at({ target: away, guided: true })).fills, []);
+  assert.deepEqual(painted(at({ target: away, guided: false })).moves[0], [612, 184]);
+  assert.deepEqual(painted(at({ target: { ...away, x: 1100 }, headY: 150, guided: true })).moves, [[420, 148]]);
+  assert.deepEqual(painted(at({ goal: null, target: { ...away, x: 1100 }, headY: 150, guided: true })).texts.map((t) => t.s), ["!"]);
+});
+
+test("the arrow never goes under the minimap nor its box", () => {
+  for (const [w, h] of [[640, 360], [800, 360], [1600, 900]]) {
+    for (let a = 0; a < 360; a += 3) {
+      const target = { id: 1, x: 1000 + 90000 * Math.cos(a * Math.PI / 180), y: 1000 + 90000 * Math.sin(a * Math.PI / 180), person: false };
+      const [[x, y]] = painted(at({ target, cam: { x: 1000, y: 1000, w, h } }), "es", w, h).moves;
+      assert.ok(!(x > w - 156 && y < 170), `${w}x${h}, ${a} degrees: ${x},${y}`);
+    }
   }
 });
 
-test("an offer is only a mark over the giver, or the arrow to them out of view", () => {
+test("an offer is only a mark over the giver, and nothing out of view: no arrow without a mission", () => {
   const giver = { id: 1, x: 1100, y: 1000, person: true };
   const ctx = painted(at({ goal: null, target: giver, headY: 150 }));
   assert.deepEqual(ctx.texts, [{ s: "!", x: 420, y: 148, style: "#f5c518" }]);
   const away = painted(at({ goal: null, target: { ...giver, x: 9000 } }));
-  assert.deepEqual([away.texts, away.rects, away.fills, away.moves[0]], [[], [], ["#f5c518"], [612, 180]]);
+  assert.deepEqual([away.texts, away.rects, away.fills, away.moves], [[], [], [], []]);
+  const hud = createStoryHud({ lang: "es" }), key = (x) => hud.key(at({ goal: null, target: { ...giver, x } }));
+  assert.equal(key(9000), key(9400), "painted again for nothing");
 });
 
 test("a step: a down triangle over it in view, the arrow out of view", () => {
@@ -74,7 +77,13 @@ test("a step: a down triangle over it in view, the arrow out of view", () => {
     assert.ok(!words(ctx).includes("!"));
   }
   const ctx = painted(at({ target: { id: 1, x: 9000, y: 1000, person: true } }));
-  assert.deepEqual([ctx.fills, ctx.moves[0]], [["#f5c518"], [612, 180]]);
+  assert.deepEqual([ctx.fills, ctx.moves[0]], [["#f5c518"], [612, 184]]);
+});
+
+test("noArrow: no arrow out of view; the mark in view is as ever", () => {
+  const away = painted(at({ target: { id: 1, x: 9000, y: 1000, person: true }, noArrow: true }));
+  assert.deepEqual([away.fills, away.moves], [[], []]);
+  assert.equal(painted(at({ target: { id: 1, x: 1100, y: 1000, person: true }, headY: 150, noArrow: true })).fills.length, 1);
 });
 
 test("the banner lasts 3000 ms, a second show replaces the first", () => {
@@ -108,52 +117,8 @@ test("the key holds for a 1 px move and changes for 4 px, or when something pain
   state.headY = 155;
   const head = hud.key(state);
   assert.notEqual(head, moved);
-  state.carrying = BAG;
-  const carrying = hud.key(state);
-  assert.notEqual(carrying, head);
   state.goal = null;
-  assert.notEqual(hud.key(state), carrying);
-});
-
-test("the arrow of an offer keeps no room for the last mission's goal box, which is gone", () => {
-  const hud = createStoryHud({ lang: "es" }), target = { id: 1, x: 1000 + 10 * 292, y: 1000 - 10 * 124, person: true };
-  const [[, under]] = painted(at({ target, carrying: BAG }), "es", 640, 360, hud).moves;
-  assert.ok(under > 56);
-  assert.deepEqual(painted(at({ goal: null, target }), "es", 640, 360, hud).moves[0], [612, 56]);
-});
-
-test("the arrow to the north east goes under the goal box, and key() agrees with draw()", () => {
-  for (const [w, h] of [[640, 360], [360, 640]]) {
-    for (const goal of [{ es: "Ve" }, GOAL]) {
-      for (const carrying of [null, BAG]) {
-        const view = { x: 1000, y: 1000, w, h };
-        // view points on the top and right insets, round the box's corner
-        const aims = [[w - 120, 56], [w - 60, 56], [w - 28, 56], [w - 28, 64], [w - 28, 75]];
-        for (const [vx, vy] of aims) {
-          const target = { id: 1, x: 1000 + 10 * (vx - w / 2), y: 1000 + 10 * (vy - h / 2), person: true };
-          const state = at({ goal, carrying, target, cam: view }), hud = createStoryHud({ lang: "es" });
-          const before = hud.key(state), ctx = painted(state, "es", w, h, hud);
-          assert.equal(hud.key(state), before, "drawing moved nothing for the key");
-          const [box] = ctx.rects, [[x, y]] = ctx.moves, bottom = box.y + box.h;
-          const dx = x - Math.max(box.x, Math.min(x, box.x + box.w)), dy = y - Math.max(box.y, Math.min(y, bottom));
-          assert.ok(Math.hypot(dx, dy) > 12.1, `${w}x${h} at ${x},${y}, box down to ${bottom}`);
-          assert.ok(y <= Math.max(vy, bottom + 14) + 1e-9, "no lower than just under the box");
-        }
-      }
-    }
-  }
-});
-
-test("after the goal or what he carries changes, the key settles once drawn", () => {
-  const hud = createStoryHud({ lang: "es" }), state = at({ goal: { es: "Ve" }, target: { id: 1, x: 9000, y: -3000, person: true } });
-  let ctx = painted(state, "es", 640, 360, hud);
-  const [[, high]] = ctx.moves, first = hud.key(state);
-  Object.assign(state, { goal: GOAL, carrying: BAG });
-  const changed = hud.key(state);
-  assert.notEqual(changed, first);
-  ctx = painted(state, "es", 640, 360, hud);
-  assert.ok(ctx.moves[0][1] > high, "lower under the taller box");
-  assert.equal(hud.key(state), changed);
+  assert.notEqual(hud.key(state), head);
 });
 
 test("on a platform the arrow is clear of the three round buttons and of their labels", () => {

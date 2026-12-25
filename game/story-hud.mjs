@@ -1,21 +1,25 @@
-// The mission on the #ui canvas: the goal at the top right, the arrow or mark of its target, and a passing banner.
+// The mission on the #ui canvas: the arrow or mark of its target, and a passing banner. The goal is the minimap's (minimap.mjs).
 // createStoryHud({ lang }) -> { show(text, note), update(dt), key(state), draw(ctx, state, viewW, viewH) }.
-//   state: { goal: {es,en}|null, carrying: {es,en}|null, target: {id,x,y,person}|null (world), cam: as toView takes it,
-//            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer, the arrow or a "!" over whom makes it.
-//            platform: he stands on one, with ride.mjs's buttons up the right side.
+//   state: { goal: {es,en}|null, target: {id,x,y,person}|null (world), cam: as toView takes it,
+//            headY: view y of the top of the target's head, or null }. goal null with a target: only an offer, a "!" over whom makes it while they are in view.
+//            platform: he stands on one, with ride.mjs's buttons up the right side. noArrow: another arrow is on the screen (a taxi's).
+//            guided: there is a way to follow: no arrow on the edge.
 //   show: text and note are {es,en} or strings; note optional. key: changes when draw() would paint something else.
+// block(rows) -> (ctx, font, text, max) => { lines, width }
 import { measure, t } from "./kit/text.mjs";
 import { MARGIN as CORNER, toView } from "./fight-hud.mjs";
+import { MAP_CORNER } from "./health-hud.mjs";
 import { STEP as ROW } from "./ride.mjs";
 
 const EDGE = 28, TOP = 56, FIST = 90, BUTTONS = 168; // the arrow: inset from the edges, under the meter, clear of the fist and of the button over it
-const BOX_W = 200, METER_W = 190, MARGIN = 6, PAD = 6, LINE_H = 15, HEAD = 20;
+const LINE_H = 15, HEAD = 20;
+export const MINI = MAP_CORNER.w, BOX_END = 170; // the minimap and its box, top right (minimap.mjs): so wide, and down to here
+const UNDER = BOX_END + 14; // the arrow keeps off them; 14: itself
 const BANNER_MS = 3000, BANNER_PAD = 10, BANNER_Y = 0.22;
 const ARROW_R = 14; // the arrow and its outline
 const LABELS = 300, LABEL = 13 + ARROW_R; // how far left the labels of a platform's three buttons may go; half of one's height and the arrow's
 const PANEL = "rgba(16,19,28,0.92)", YELLOW = "#f5c518", DARK = "rgba(0,0,0,0.85)";
-const GOAL_FONT = "bold 12px sans-serif", SMALL_FONT = "11px sans-serif", BANNER_FONT = "bold 16px sans-serif";
-const CARRY = { es: "Lleva: ", en: "Carrying: " };
+const SMALL_FONT = "11px sans-serif", BANNER_FONT = "bold 16px sans-serif";
 const NONE = 0, ARROW = 1, GIVER = 2, STEP = 3;
 
 /** out { x, y, angle, on }: the target's place in view, else where the arrow to it goes on the edge. */
@@ -39,7 +43,7 @@ function cut(ctx, s, max) {
 }
 
 // At most `rows` lines of `text` within `max`, wrapped again only when the text or the width changes.
-function block(rows) {
+export function block(rows) {
   const b = { text: null, max: 0, lines: [], width: 0 };
   return (ctx, font, text, max) => {
     ctx.font = font;
@@ -55,22 +59,28 @@ function block(rows) {
   };
 }
 
+/** Moves an arrow of the edge off the minimap's corner, the shorter way. */
+export function offMini(at, viewW) {
+  const left = viewW - MINI - ARROW_R;
+  if (at.x > left && at.y < UNDER) { if (UNDER - at.y < at.x - left) at.y = UNDER; else at.x = left; }
+}
+
 export function createStoryHud({ lang } = {}) {
   const say = (v) => (typeof v === "string" ? v : v ? t(v, lang) : "");
-  const goalText = block(2), carryText = block(1), titleText = block(2), noteText = block(2);
+  const titleText = block(2), noteText = block(2);
   const mark = { kind: NONE, x: 0, y: 0, angle: 0, on: false };
-  const seen = { kind: NONE, x: 0, y: 0, es: undefined, en: undefined, ces: undefined, cen: undefined, banner: 0 };
+  const seen = { kind: NONE, x: 0, y: 0, banner: 0 };
   let title = "", note = "", left = 0, banner = 0, shows = 0, version = 0, w = 640, h = 360;
-  let carried = null, carriedLine = "", bottom = 0; // of the goal box as last drawn
 
-  function locate({ goal, target, cam, headY, platform }) {
+  function locate({ goal, target, cam, headY, platform, noArrow, guided }) {
     mark.kind = NONE;
     if (target) arrowTo(target, cam, w, h, mark);
     if (!target) { mark.x = mark.y = 0; return; } // nothing painted: nothing for key() to follow
     if (!mark.on) {
+      // Only a mission he has taken on points the way (owner); and not while somebody else's arrow is up: two alike would not be told apart.
+      if (!goal || noArrow || guided) { mark.x = mark.y = 0; return; }
       mark.kind = ARROW;
-      const boxLeft = w - MARGIN - boxWidth();
-      if (goal && mark.x + ARROW_R > boxLeft && mark.y < bottom + ARROW_R) mark.y = bottom + ARROW_R;
+      if (!platform) offMini(mark, w); // on one there is no minimap
       if (platform && mark.x > w - LABELS) { // between two labels, left of the buttons
         mark.x = Math.min(mark.x, w - FIST);
         for (let k = 1; k <= 3; k++) { const row = h - CORNER - k * ROW; if (Math.abs(mark.y - row) < LABEL) { mark.y = row + ROW / 2; break; } }
@@ -81,36 +91,12 @@ export function createStoryHud({ lang } = {}) {
     mark.y = target.person && headY !== null ? headY : mark.y - HEAD;
   }
 
-  const boxWidth = () => Math.min(BOX_W, w - METER_W - MARGIN);
-
   // What is painted now, as key() compares it.
-  function remember({ goal, carrying }) {
-    seen.kind = mark.kind; seen.x = mark.x; seen.y = mark.y; seen.banner = banner;
-    seen.es = goal?.es; seen.en = goal?.en; seen.ces = carrying?.es; seen.cen = carrying?.en;
-  }
+  function remember() { seen.kind = mark.kind; seen.x = mark.x; seen.y = mark.y; seen.banner = banner; }
 
   function lines(ctx, b, x, y, lh) {
     for (let i = 0; i < b.lines.length; i++) ctx.fillText(b.lines[i], x, y + lh * (i + 0.5));
     return y + lh * b.lines.length;
-  }
-
-  function drawGoal(ctx, goal, carrying) {
-    const boxW = boxWidth(), max = boxW - 2 * PAD, x = w - MARGIN - boxW;
-    const text = say(goal);
-    let extra = "";
-    if (carrying) {
-      const what = say(carrying);
-      if (what !== carried) { carried = what; carriedLine = say(CARRY) + what; }
-      extra = carriedLine;
-    }
-    const g = goalText(ctx, GOAL_FONT, text, max), c = carryText(ctx, SMALL_FONT, extra, max);
-    const boxH = 2 * PAD + LINE_H * (g.lines.length + c.lines.length);
-    bottom = MARGIN + boxH;
-    ctx.fillStyle = PANEL; ctx.fillRect(x, MARGIN, boxW, boxH);
-    ctx.font = GOAL_FONT; ctx.fillStyle = "#ffffff";
-    const y = lines(ctx, g, x + PAD, MARGIN + PAD, LINE_H);
-    ctx.font = SMALL_FONT; ctx.fillStyle = "#d5d9e4";
-    lines(ctx, c, x + PAD, y, LINE_H);
   }
 
   function drawMark(ctx) {
@@ -152,10 +138,8 @@ export function createStoryHud({ lang } = {}) {
     /** Positions are those of the last draw()'s view size. */
     key(state) {
       locate(state);
-      const { goal, carrying } = state;
-      if (mark.kind !== seen.kind || Math.abs(mark.x - seen.x) >= 2 || Math.abs(mark.y - seen.y) >= 2 || banner !== seen.banner
-        || goal?.es !== seen.es || goal?.en !== seen.en || carrying?.es !== seen.ces || carrying?.en !== seen.cen) {
-        remember(state);
+      if (mark.kind !== seen.kind || Math.abs(mark.x - seen.x) >= 2 || Math.abs(mark.y - seen.y) >= 2 || banner !== seen.banner) {
+        remember();
         version++;
       }
       return version;
@@ -164,9 +148,8 @@ export function createStoryHud({ lang } = {}) {
       w = viewW; h = viewH;
       ctx.save();
       ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      if (state.goal) drawGoal(ctx, state.goal, state.carrying);
-      locate(state); // after the box: the arrow goes under it
-      remember(state);
+      locate(state);
+      remember();
       if (banner) drawBanner(ctx);
       if (mark.kind !== NONE) drawMark(ctx); // last: the arrow rotates the canvas, and it must show over the panels
       ctx.restore();

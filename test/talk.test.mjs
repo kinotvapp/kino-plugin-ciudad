@@ -202,6 +202,7 @@ const PASTS = {
   won: (m, p) => m.note(p.id, "beat_kino"), ran: (m, p) => m.note(p.id, "ran_away"), bumped: (m, p) => m.note(p.id, "bumped"), saw: (m, p) => m.note(p.id, "saw_fight"), sawRobbery: (m, p) => m.note(p.id, "saw_robbery", "el parque", 109),
   spouse: (m, p) => p.spouse !== null && m.note(p.spouse, "hit"), spouseOther: (m, p) => p.spouse !== null && m.note(p.spouse, "hit", "x", 109), fought: (m, p) => m.note(p.id, "hit", "x", 109), others: (m, p) => m.note(p.id, "saw_fight", "x", 109),
   under: (m, p) => m.note(p.id, "run_over", "x", "kino", null, true), stolen: (m, p) => { m.note(p.id, "car"); m.note(p.id, "stole_car"); }, dented: (m, p) => m.note(p.id, "car"),
+  rode: (m, p) => m.note(p.id, "good_ride", "el parque"), jolted: (m, p) => m.note(p.id, "bad_ride", "el parque"),
   accident: (m, p) => m.note(p.id, "run_over", "x", null), both: (m, p) => { m.note(p.id, "run_over", "x", null); m.note(p.id, "hit", "x", 109); }, sawAccident: (m, p) => m.note(p.id, "saw_run_over", "x", null), drowned: (m, p) => m.note(p.id, "neighbour_drowned", "el lago", 109), widowed: (m, p) => p.spouse !== null && m.note(p.id, "neighbour_drowned", "el lago", p.spouse),
 };
 const texts = (turn) => [turn.line, turn.after].filter(Boolean);
@@ -1395,4 +1396,20 @@ test("the greeting is made at the tap and said at the button, once", () => {
   assert.equal(talk.open(), turn);
   const gone = talkWith(plainOne, c); gone.prepare("¡Hola!"); gone.leave();
   assert.deepEqual([gone.open().state, c.memory.of(plainOne.id)], ["over", []]);
+});
+
+test("the ride in his taxi comes up; after a bad one he may say sorry, and it counts as any apology", async () => {
+  const es = (list) => list.map(([a]) => a.replace(/\[([^\]/]*)\/[^\]]*\]/g, "$1"));
+  for (const what of ["good_ride", "bad_ride"]) {
+    assert.ok(T.TOPICS[what].lines.length >= 3 && T.TOPICS[what].more[0].lines.length >= 3, what);
+    const p = everybody.find((x) => x.nerve !== "shy" && x.speech.form === "usted"), c = city(T0);
+    c.memory.note(p.id, what, "el parque");
+    c.clock.ms = T0 + HOUR;
+    assert.ok(topicsOf(p, c.ctx).some((x) => x.key === what), what);
+    const talk = talkWith(p, c), turn = talk.open(), sorry = turn.options.findIndex((o) => o.kind === "sorry");
+    if (what === "good_ride") { assert.equal(sorry, -1); continue; }
+    assert.ok(es(T.SORRY.ask.bad_ride).includes(turn.options[sorry]?.text), turn.options.map((o) => o.text).join(" | "));
+    await after(talk, sorry);
+    assert.ok(c.memory.of(p.id).some((e) => e.what === "apologised"));
+  }
 });

@@ -278,3 +278,19 @@ test("parked: every vehicle of the lots has a way out to a road", async () => {
   assert.ok(lots.length >= 60, `${lots.length}`);
   assert.deepEqual(lots.filter((q) => !leaves(q)).map((q) => q.id), []);
 });
+
+test("parked: the patrol cars at the station are the police's, on nothing solid, and the grid people walk on is as with the props", async () => {
+  const map = await loadMap(), tiles = map.layers.filter((l) => l.type === "tilelayer"), pumps = pumpCells(map.objects, T);
+  const solid = (c, r) => pumps.has(`${c},${r}`) || tiles.some((l) => { const g = map.tileAt(l.name, c, r); return g?.properties.solid === true && g.id !== 4; });
+  const road = (c, r) => { const id = map.tileAt("ground", c, r)?.id; return id === 0 || id === 3; };
+  const { list, solids, lots } = createParked(map.objects, VEHICLES, { solid, road }), marked = map.objects.filter((o) => o.type === "patrol"), mine = lots.filter((q) => q.vehicle.id === "police");
+  assert.deepEqual(mine.map((q) => q.id), marked.map((o) => o.id)); // all five have room: side by side, none on another
+  for (const q of mine) {
+    const o = marked.find((o) => o.id === q.id), s = PROPS.patrol.solid, { x, y, w, h } = q.box;
+    assert.deepEqual(q.was, { x: o.x + s.dx, y: o.y + s.dy, w: s.w, h: s.h });
+    for (let r = Math.floor(y / T); r * T < y + h; r++) for (let c = Math.floor(x / T); c * T < x + w; c++) assert.ok(!solid(c, r) && !road(c, r), `${q.id} on ${c},${r}`);
+    for (const b of solids) assert.ok(b === q.box || !(b.x < x + w && x < b.x + b.w && b.y < y + h && y < b.y + b.h), `${q.id} on another`);
+    assert.equal(list.find((p) => p.id === q.id).vehicle, VEHICLES.find((v) => v.id === "police"));
+  }
+  assert.ok(!lots.some((q) => map.objects.find((o) => o.id === q.id).type === "patrol-moto"));
+});

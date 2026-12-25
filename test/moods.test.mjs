@@ -224,3 +224,11 @@ test("having heard Kino was caught, the anger at him lasts half as long", () => 
   records.shift();
   assert.equal(moodOf(1, { memory })[0].kind, "angry");
 });
+
+test("a ride in his taxi, good or bad, is no blow: nobody is angry or afraid for it", () => {
+  for (const what of ["good_ride", "bad_ride"]) {
+    const { memory, mood } = setup();
+    memory.note(1, what);
+    assert.deepEqual([mood(), mood(1, { flees: true })], [[], []], what);
+  }
+});

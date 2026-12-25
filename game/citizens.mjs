@@ -1101,6 +1101,15 @@ export function createCitizens({ cols, rows, kinds, tile = 32, looks = 60, max =
       }
       return best;
     },
+    /** The nearest one lying on the ground within reach of a point, in nobody's arms, or null. */
+    fallen(x, y, reach) {
+      let best = null, bestD = reach * reach;
+      for (let i = 0; i < count; i++) {
+        const p = pool[i], d = (p.x - x) ** 2 + (p.y - y) ** 2;
+        if (d <= bestD && p.pose === POSE.DOWN && held(p) && !lifted(p)) { bestD = d; best = p; }
+      }
+      return best;
+    },
     held, talks,
     lookOf,
     kindAt,

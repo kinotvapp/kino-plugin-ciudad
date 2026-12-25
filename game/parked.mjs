@@ -1,5 +1,5 @@
 // The vehicles parked in the streets: the map's `parked` points (tools/parked.mjs), which never move; and the `car` and `moto` points of the lots between
-// buildings, which the map was laid out with as props. Pure.
+// buildings and the `patrol` ones of the police station, which the map was laid out with as props. Pure.
 import { PROPS } from "./props.mjs";
 import { hashOf } from "./paint.mjs";
 
@@ -21,8 +21,8 @@ function standsFor(name, id, VEHICLES) {
   if (!soberly.has(v)) soberly.set(v, { ...v, sober: true });
   return soberly.get(v);
 }
-// Which vehicle each variant's drawing shows. All bikes are the one there is.
-const DRAWN = { car: ["sedan-red", "sedan-blue", "sedan-silver", "taxi", "suv-black"], moto: ["motorbike", "motorbike", "motorbike"] };
+// Which vehicle each variant's drawing shows. All bikes are the one there is. `patrol-moto` stays a prop: there is no drawing of Kino on one.
+const DRAWN = { car: ["sedan-red", "sedan-blue", "sedan-silver", "taxi", "suv-black"], moto: ["motorbike", "motorbike", "motorbike"], patrol: ["police"] };
 const T = 32, NEAR = 64; // NEAR: nothing further off than this from its point can be under it, moved as far as it may be
 
 const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

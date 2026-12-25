@@ -21,7 +21,7 @@ import { ripples } from "./td-water.mjs";
 const NEAR = 300, TALLEST = 376, UNDER = 64;
 export const CLIP = { NEAR, TALLEST, UNDER };
 // A person in parts is three quads of the people's batch, and three of the casts'.
-const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 96, MAX_GHOSTS = 10, MAX_PAGES = 24, PAGE_STRIPS = 6, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
+const MAX_SPRITES = 192, MAX_PEOPLE = 192, MAX_SHADOWS = 192, MAX_GHOSTS = 10, MAX_PAGES = 24, PAGE_STRIPS = 6, MAX_LIGHTS = 128, MAX_CASTS = 256, FLOATS = 6, STRIDE = FLOATS * 4, SPRITE_FLOATS = 4 * FLOATS;
 // The batches are drawn with one list of indices, long enough for the longest.
 const MAX_QUADS = Math.max(MAX_SPRITES, MAX_PEOPLE, MAX_SHADOWS, MAX_LIGHTS, MAX_CASTS);
 // How much nearer the eye each layer of a person in parts is than the one under it: they are on one plane, and where the
@@ -30,6 +30,7 @@ const LAYER_LIFT = 0.15;
 const LIGHT_FLOATS = 9, LIGHT_STRIDE = LIGHT_FLOATS * 4, MAP_SCALE = 3; // the light map is 1/MAP_SCALE of the canvas each way
 const { DYE_ROWS, TURNS, PAINT_SLOTS } = GLSL;
 const MAX_CARS = 96; // boxes that cast, a frame
+const UNDER_CAR = 0.32; // how dark it is under one
 const HEIGHTS = 1024, SOFT = 768; // the shadow maps' texels a side
 const NORMAL_BAND = 256; // rows of a normal sheet uploaded in a frame
 const REACH = 160; // the height up to which what stands in view can be shaded
@@ -58,7 +59,7 @@ export function markStanding(v) {
 }
 
 /** Returns { available, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPeople, setNormals, setHero, upload, phase, resize, setCamera, sprite, quad, person,
- *  part, panel, stand, hero, ghost, page, shadow, puff, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
+ *  part, panel, stand, hero, ghost, page, shadow, puff, mark, cast, sun, windows, wear, time, light, draw, stats, destroy, error? }.
  *  onError(err) is called when a lost context cannot be rebuilt on restore (the renderer then stays unavailable). */
 export function createTopdown(canvas, { kino, onError } = {}) {
   const ctxOpts = { alpha: false, antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false, depth: true, stencil: false };
@@ -124,11 +125,12 @@ export function createTopdown(canvas, { kino, onError } = {}) {
   let peopleImg = null, peopleCols = 1, peopleRows = 1;
   let vw = canvas.width || 1, vh = canvas.height || 1, aspect = vw / vh;
   let camX = 0, camY = 0, camZ = 333, fov = Math.PI / 3, eyeUp = 0, dirty = true;
+  let marked = false; // a mark() is among the shadows: they are drawn with the sheet bound
   let split = -1; // sprites queued before the frame's first person() or shadow(): ground marks, drawn under them
   let top = -1; // sprites queued before the frame's first sprite() (Kino, last in the queue): roofs hide those, never him
   let late = -1, latePeople = 0; // sprites and people queued before hero(): those queued after it are drawn over him
 
-  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPaints, setPeople, setNormals, setHero, upload, uploadSteps, phase, resize, setCamera, sprite, quad, panel, stand, person, part, hero: putHero, ghost, page, shadow, puff, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
+  const out = { available: false, stats, castFolk, setAtlas, setGround, setSprites, patchSprites, stamp, setShine, setPaints, setPeople, setNormals, setHero, upload, uploadSteps, phase, resize, setCamera, sprite, quad, panel, stand, person, part, hero: putHero, ghost, page, shadow, puff, mark, cast, sun, windows, wear, time, see, light, foot: standOn, draw, destroy };
   const ready = () => out.available && !lost;
   const report = (err) => { out.error = String(err?.message ?? err); kino?.log?.("topdown-gl: " + out.error); };
 
@@ -506,16 +508,18 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (sprites.n >= MAX_SPRITES) return;
     if (metal && shineTex) shade = -1000 - 8 * (Math.round(angle * TURNS / (2 * Math.PI)) & (TURNS - 1)) - shade;
     shade -= 4096 * paint; // SPRITE_VERT takes it off again
+    turned(sprites, x, y, z, w, h, u0, v0, u1, v1, angle, shade);
+    upright(sprites.data, sprites.n - 1, sprites.n);
+  }
+  function turned(batch, x, y, z, w, h, u0, v0, u1, v1, angle, shade) {
     const c = Math.cos(angle), s = Math.sin(angle), hw = w / 2, hh = h / 2;
     // corner (dx, dy) in the unrotated frame -> (x + dx*c - dy*s, y + dx*s + dy*c)
-    const b = sprites.data;
-    let o = sprites.n * SPRITE_FLOATS;
+    const b = batch.data;
+    let o = batch.n++ * SPRITE_FLOATS;
     b[o++] = x - hw * c + hh * s; b[o++] = y - hw * s - hh * c; b[o++] = z; b[o++] = u0; b[o++] = v0; b[o++] = shade;
     b[o++] = x + hw * c + hh * s; b[o++] = y + hw * s - hh * c; b[o++] = z; b[o++] = u1; b[o++] = v0; b[o++] = shade;
     b[o++] = x + hw * c - hh * s; b[o++] = y + hw * s + hh * c; b[o++] = z; b[o++] = u1; b[o++] = v1; b[o++] = shade;
     b[o++] = x - hw * c - hh * s; b[o++] = y - hw * s + hh * c; b[o++] = z; b[o++] = u0; b[o++] = v1; b[o] = shade;
-    sprites.n++;
-    upright(b, sprites.n - 1, sprites.n);
   }
   // Screen-aligned quad of sheet cell (col, row), never hidden: from the frame's first one on, nothing queued is.
   // A vertical piece of the atlas standing on the ground line a -> b (a left of b on screen), from s0 to s1 units up the screen (z0
@@ -638,6 +642,13 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (split < 0) split = sprites.n;
     face(shadows, x - w / 2, x + w / 2, y - h / 2, y + h / 2, 1.2, 1.2, 0, 0, 1, 1, -12 - alpha);
   }
+  /** A piece of the sprite sheet flat on the ground, turned as in quad(), as see-through as alpha: blended among the shadows, lit
+   *  as a lamp that is on. It does not set split: the ground marks queued around it stay under it. */
+  function mark(x, y, w, h, u0, v0, u1, v1, angle, alpha) {
+    if (shadows.n >= shadows.max) return;
+    marked = true;
+    turned(shadows, x, y, 1.25, w, h, u0, v0, u1, v1, angle, -14 - alpha);
+  }
   /** The sun (sun.mjs), kept until the next call. still, moving: whether the city, and what moves about it, cast their shadows. */
   function sun(s, castStill = true, castMoving = true) {
     shiftX = s.dx; shiftY = s.dy; strength = s.strength; still = castStill; moving = castMoving;
@@ -670,6 +681,17 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (nCars >= MAX_CARS || x + reach < rect.x || x - reach > rect.x + rect.w || y + reach < rect.y || y - reach > rect.y + rect.h) return;
     const o = nCars++ * 6;
     cars[o] = x; cars[o + 1] = y; cars[o + 2] = w; cars[o + 3] = h; cars[o + 4] = angle; cars[o + 5] = high;
+    under(x, y, w * GLSL.UNDER_W / 2, h * GLSL.UNDER_L / 2, Math.cos(angle), Math.sin(angle));
+  }
+  // The dark between it and the ground, all round it whatever the light: with only the sun's shadow it floats.
+  function under(x, y, w, h, c, s) {
+    if (shadows.n >= shadows.max) return;
+    const b = shadows.data;
+    let o = shadows.n++ * SPRITE_FLOATS;
+    b[o++] = x - w * c + h * s; b[o++] = y - w * s - h * c; b[o++] = 1; b[o++] = -1; b[o++] = 0; b[o++] = -UNDER_CAR;
+    b[o++] = x + w * c + h * s; b[o++] = y + w * s - h * c; b[o++] = 1; b[o++] = -2; b[o++] = 0; b[o++] = -UNDER_CAR;
+    b[o++] = x + w * c - h * s; b[o++] = y + w * s + h * c; b[o++] = 1; b[o++] = -2; b[o++] = 1; b[o++] = -UNDER_CAR;
+    b[o++] = x - w * c - h * s; b[o++] = y - w * s + h * c; b[o++] = 1; b[o++] = -1; b[o++] = 1; b[o] = -UNDER_CAR;
   }
   // The shadow of box j under a light that shifts it by (sx, sy) a unit of height: what it covers itself is left out, so the two
   // sides that look away from the light, swept.
@@ -678,7 +700,9 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     for (let i = 0; i < 2 && casters(); i++) { // half its width and length along the ground
       const k = (i ? -s * sx + c * sy : c * sx + s * sy) < 0 ? -0.5 : 0.5;
       const nx = (i ? -s * h : c * w) * k, ny = (i ? c * h : s * w) * k, ax = (i ? c * w : -s * h) / 2, ay = (i ? s * w : c * h) / 2, o = casts.n++ * SPRITE_FLOATS;
-      corner(o, x + nx - ax, y + ny - ay, 0, -1, 0, 0); corner(o + 6, x + nx + ax, y + ny + ay, 0, -1, 0, 0);
+      // From SOLE up, and as much nearer the light: from 0 the map reads no shadow along its foot, and a strip of sun parts it from the car.
+      const fx = x + nx - GLSL.SOLE * sx, fy = y + ny - GLSL.SOLE * sy;
+      corner(o, fx - ax, fy - ay, GLSL.SOLE, -1, 0, 0); corner(o + 6, fx + ax, fy + ay, GLSL.SOLE, -1, 0, 0);
       corner(o + 12, x + nx + ax, y + ny + ay, high, -1, 0, 0); corner(o + 18, x + nx - ax, y + ny - ay, high, -1, 0, 0);
     }
   }
@@ -1001,6 +1025,8 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     sprites.n = shadows.n = people.n = lights.n = hero.n = ghosts.n = pages.n = 0;
     const mid = late < 0 ? queued : late, folk = late < 0 ? nPeople : latePeople;
     const over = Math.min(mid, top < 0 ? queued : Math.max(early, top));
+    const sheeted = marked;
+    marked = false;
     split = top = late = -1;
     stats.drawCalls = 0; stats.tris = 0;
     if (!ready()) { nCars = 0; onAtlas.fill(0); return; }
@@ -1080,6 +1106,7 @@ export function createTopdown(canvas, { kino, onError } = {}) {
     if (early) drawSprites(0, early);
     if (nShadows) { // blended over the ground
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      if (sheeted) gl.bindTexture(gl.TEXTURE_2D, sheetTex);
       send(shadows, nShadows);
       elements(shadows, 0, nShadows);
       gl.disable(gl.BLEND);
