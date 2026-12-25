@@ -3103,6 +3103,30 @@ test("at the wheel of a taxi: somebody calls, gets in, is taken there on time an
   store.clear();
 });
 
+test("who may hail a taxi: not whoever goes about looking for the car he took, nor who is behind the minimap", async () => {
+  const { id } = await fare(), { viewW } = __g.view, p = Array.from({ length: citizens.count }, (_, i) => citizens.at(i)).find((q) => q.id !== id && city.mayHail(q));
+  assert.ok(p, "nobody to try with");
+  const { onFoot } = city.carhits, { x, y } = p;
+  city.carhits.onFoot = (who) => who === p.id;
+  assert.equal(city.mayHail(p), false, "the robbed driver hails him");
+  city.carhits.onFoot = onFoot;
+  // Somebody whose mark would be in that part of the screen, by the view's own measure.
+  const stand = (fits) => {
+    for (let dx = -700; dx <= 700; dx += 4) for (let dy = -500; dy <= 500; dy += 4) {
+      p.x = x + dx; p.y = y + dy;
+      const at = toView(p.x, p.y, __g.cam, viewW, __g.view.viewH, { x: 0, y: 0 }), top = toView(p.x, p.y, __g.cam, viewW, __g.view.viewH, { x: 0, y: 0 }, 26 * BODY).y - 30;
+      if (fits(at.x, top)) return true;
+    }
+    return false;
+  };
+  assert.ok(stand((vx, top) => vx > viewW - 150 && vx < viewW - 130 && top > 90 && top < 160));
+  assert.equal(city.mayHail(p), false, "under the minimap");
+  assert.ok(stand((vx, top) => vx > viewW - 220 && vx < viewW - 170 && top > 20 && top < 60));
+  assert.equal(city.mayHail(p), true, "left of the minimap, high up");
+  p.x = x; p.y = y;
+  store.clear();
+});
+
 test("the police come: they get out and do not pay", async () => {
   const { taxi, id } = await fare(), { wallet } = city.people.money, had = wallet.balance;
   city.police.alarm(2, centre()); step(3);

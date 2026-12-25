@@ -12,7 +12,8 @@ import { STEP as ROW } from "./ride.mjs";
 
 const EDGE = 28, TOP = 56, FIST = 90, BUTTONS = 168; // the arrow: inset from the edges, under the meter, clear of the fist and of the button over it
 const LINE_H = 15, HEAD = 20;
-const MINI = 156, UNDER = 170 + 14; // the arrow keeps off the minimap and its box, top right (minimap.mjs); 14: itself
+export const MINI = 156, BOX_END = 170; // the minimap and its box, top right (minimap.mjs): so wide, and down to here
+const UNDER = BOX_END + 14; // the arrow keeps off them; 14: itself
 const BANNER_MS = 3000, BANNER_PAD = 10, BANNER_Y = 0.22;
 const ARROW_R = 14; // the arrow and its outline
 const LABELS = 300, LABEL = 13 + ARROW_R; // how far left the labels of a platform's three buttons may go; half of one's height and the arrow's
