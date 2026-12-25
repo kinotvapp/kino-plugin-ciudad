@@ -1422,7 +1422,8 @@ const play = (() => {
     if (!driving.on) driving.working = false;
     shift.cab = driving.on && driving.vehicle.id === "taxi" ? driving : null;
     const { state: law, offer } = city.police;
-    shift.working = !!driving.working; shift.calm = law === "calm"; shift.chased = law === "chase" || law === "caught" && !offer?.fine; shift.view = seen;
+    shift.working = !!driving.working; shift.calm = law === "calm" || law === "coming"; // stealing the cab brings them: until they are at him he may work
+    shift.chased = law === "chase" || law === "caught" && !offer?.fine; shift.view = seen;
     taxi.update(dt, shift);
     const on = shift.working ? 1 : 0; // the button is up: he has a taxi under him, and nothing else going on
     if (!cabSaid[on] && !shift.chased && workShown()) { cabSaid[on] = true; kinoSaysUp(AT_CAB[on], true); }

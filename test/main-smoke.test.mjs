@@ -2752,7 +2752,8 @@ test("chased on foot: they hit him, he falls, the box opens with him lying there
   assert.deepEqual([health.value, health.phase], [0, "off"], "caught on his feet");
   assert.ok(heard.filter((n) => n === "hit").length >= 8, "they never hit him"); // their blows, as fight.mjs's are heard
   gl.hero = (...a) => { lies = a[9]; hero(...a); };
-  ui.createRadialGradient = (...a) => { darkened++; return shade(...a); };
+  const { viewW, viewH } = __g.view;
+  ui.createRadialGradient = (...a) => { if (a[0] === viewW / 2 && a[1] === viewH / 2) darkened++; return shade(...a); }; // the dark about the whole screen, not the glow of a panel's picture
   const at = clock.ms;
   step(120);
   assert.deepEqual([lies, darkened, health.phase, clock.ms - at], [true, 0, "off", 0], "not lying there, in the light, with the clock standing");
@@ -3082,6 +3083,12 @@ test("at the wheel of a taxi: somebody calls, gets in, is taken there on time an
   assert.ok(until(() => !taxi.client, 60), "not there");
   assert.equal(wallet.balance - had, meter + Math.round(meter / 4 / 500) * 500 - meter / 10);
   assert.ok(inStreet(id), "not out into the street");
+  // One after another, without touching the button; with two stars and the police only on their way too.
+  assert.ok(driving.working);
+  const law = Object.getOwnPropertyDescriptor(city.police, "state");
+  Object.defineProperty(city.police, "state", { configurable: true, enumerable: true, get: () => "coming" });
+  assert.ok(until(() => taxi.state === "hailing", 3600), `nobody after the first: ${taxi.state}`);
+  Object.defineProperty(city.police, "state", law);
   driving.leave(); step(2);
   driving.enter(VEHICLES.find((v) => v.id === "taxi"), driving.x, driving.y, 0, "again"); step(2);
   assert.ok(!driving.working, "still on after getting in again");
