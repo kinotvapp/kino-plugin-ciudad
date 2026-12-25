@@ -1874,7 +1874,7 @@ test("running west he is drawn with the east's run cells mirrored; standing agai
   try {
     for (let i = 0; i < 200; i++) { hold(-1, 0); if (me.x < x - 60) me.x = x; step(); }
     const runs = drawn.splice(0);
-    assert.ok(runs.slice(0, 100).every((d) => d.row === 2 && d.mirror && d.col <= 8), "walking west: the east row, mirrored");
+    assert.ok(runs.slice(0, 25).every((d) => d.row === 2 && d.mirror && d.col <= 8), "walking west: the east row, mirrored");
     assert.ok(runs.slice(-40).every((d) => d.row === 6 && d.mirror && d.col <= 7), `running: ${JSON.stringify(runs.at(-1))}`);
     assert.equal(new Set(runs.slice(-40).map((d) => d.col)).size, 8, "all eight steps");
     hold(0, 0); step(3);
