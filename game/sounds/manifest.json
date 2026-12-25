@@ -66,8 +66,8 @@
     "contentDuration": 0.3,
     "bytes": 2420,
     "peakDb": -6.8,
-    "rmsDb": -24.4,
-    "sha256": "f470ab34bd1a7976373365e785d08aace0d76132fdb7cea09d8fd029ea5fc03f"
+    "rmsDb": -24.5,
+    "sha256": "798256ae389fd7efc9f5f1666de82add980bb42681f0bfbd36e90c0b3ea1f4e0"
   },
   {
     "name": "step-2",
@@ -75,9 +75,9 @@
     "duration": 0.3,
     "contentDuration": 0.3,
     "bytes": 2420,
-    "peakDb": -6.7,
+    "peakDb": -8.3,
     "rmsDb": -24.5,
-    "sha256": "b628da353412a2bb9f2ec8a130165f62a1c5f7b72ae5f858fb86cbf1f7e3f29d"
+    "sha256": "56769a15f6f2c747acfd458fa14f328235582c9d6c5c2a1a57b90ce38633fcdb"
   },
   {
     "name": "ambience",
