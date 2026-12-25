@@ -1849,7 +1849,7 @@ test("one knocked out: nobody new for 15 s, one fewer fights, one star more; bot
   fought(both, both.victim);
   both.run(3000);
   for (const m of both.police.crew) both.police.report({ what: "felled", p: m.p });
-  both.kino.y -= 3 * TILE;
+  both.kino.y += 3 * TILE; // along the pavement: across a street they would come right up to him to get off it
   both.run(4000, () => (assert.equal(fighting(both).length, 0), false));
   assert.equal(both.police.state, "chase");
   for (const m of both.police.crew) assert.ok(away(both, m) >= 43.5 && away(both, m) < 56, `${away(both, m)}`);
@@ -1968,4 +1968,16 @@ test("when they get to him in his car what they had waited is forgotten: out of 
   assert.equal(held.police.state, "chase");
   held.run(200, held.pin);
   assert.equal(held.police.state, "caught");
+});
+
+test("whoever waits for their turn waits on the pavement, not in the street they came across", () => {
+  const w = world();
+  [33, 34, 35, 36].forEach((r, i) => w.put(i + 1, at(31, r), 60000)); // over the street from him
+  w.officers = [1, 2, 3, 4];
+  w.run(100);
+  w.hit(w.find(1));
+  w.run(8000);
+  const waiting = w.police.crew.filter((m) => !m.fights);
+  assert.ok(waiting.length >= 2, `${waiting.length} waiting`);
+  for (const m of waiting) assert.equal(w.citizens.kindAt(m.p.x, m.p.y), KIND.WALK, `${m.id} at ${Math.round(m.p.x - w.kino.x)},${Math.round(m.p.y - w.kino.y)}`);
 });

@@ -491,7 +491,8 @@ export function createPolice({ officers, citizens, see, seed = 1, tell = () => {
           if (toSpot.at(Math.floor(m.p.x / tile), Math.floor(m.p.y / tile)) < FAR) { target = spot; way = toSpot; }
         }
         let len = pace * RUN_SPEED * dt / 1000;
-        if (onFoot && !m.place) len = Math.min(len, Math.max(0, dist(m.p, kino) - BACK));
+        // who waits for a place stops short of him on the pavement only: in the street he goes on until he is off it
+        if (onFoot && !m.place && kindOf(Math.floor(m.p.x / tile), Math.floor(m.p.y / tile)) === KIND.WALK) len = Math.min(len, Math.max(0, dist(m.p, kino) - BACK));
         walk(m.p, target, len, cars, dt, i % 2 ? SIDE : -SIDE, way);
       }
       const spared = chaseMs < graceMs;
