@@ -47,8 +47,8 @@
     },
     {
       "path": "game/browser.mjs",
-      "bytes": 8598,
-      "sha256": "f386bef77e647aa71f2c554bb60ed84f442736a71ec060c394ada18116dbb0d1"
+      "bytes": 8906,
+      "sha256": "046831c7f972405bb82c093b2dd0b1e8e8eab830c51d2171d373a218159bdd9a"
     },
     {
       "path": "game/bubbles.mjs",
@@ -111,6 +111,11 @@
       "sha256": "66888004e69c1eebef2f9928966d4462898d3efa6e0ee821b36e10a7dca8ef02"
     },
     {
+      "path": "game/city-map.mjs",
+      "bytes": 20404,
+      "sha256": "e6b0d275a63b24eeef0f40eacee84b9fa02ec8a621d7c9a6d732d4d3c07d120b"
+    },
+    {
       "path": "game/civic.mjs",
       "bytes": 8445,
       "sha256": "7e760d9d5e3046df9f8ba64f7d3957d20c9606a65e22ebaed259d77dfee0ca89"
@@ -152,8 +157,8 @@
     },
     {
       "path": "game/device.mjs",
-      "bytes": 3022,
-      "sha256": "ba8f200981c62a65c95d6fc9c763bdadd2748e885774f34cb6a0cfade7e031f6"
+      "bytes": 3035,
+      "sha256": "68376805e389b4bd19a65e4d5986d76e7fdb5706edb8f25cefe87f8c05539e61"
     },
     {
       "path": "game/doors.mjs",
