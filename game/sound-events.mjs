@@ -3,7 +3,7 @@
 // Cars are traffic.cars entries ({ x, y, hx, hy, speed, wait, blockedByKino, kinoMs, placed, vehicle.kind }), indexed by
 // their slot.
 
-// PASS_LOOK: a moto at its top cruise (187 u/s) covers ~9 tiles in PASS_LEAD, so the approach is checked out to 10 tiles
+// PASS_LOOK: a moto at its top cruise (150 u/s) covers ~9 tiles in PASS_LEAD, so the approach is checked out to 10 tiles
 const PASS_NEAR = 3, PASS_LOOK = 10, PASS_REARM = 11, PASS_LEAD = 1.5, PASS_MIN_SPEED = 30, PAN_SPAN = 3; // tiles; s (clip peak); u/s; tiles
 const HORN_GAP_MS = 2000, HORN_WAIT_MS = 8000, HORN_NEAR = 8, TOUCH_REARM_MS = 3000, KINO_HORN_MS = 700, KINO_REPEAT_MS = 3000;
 const BRAKE_HARD = 350, BRAKE_CALM = 100, BRAKE_MIN_SPEED = 60, BRAKE_NEAR = 4, BRAKE_GAP_MS = 3000; // u/s^2, u/s, tiles

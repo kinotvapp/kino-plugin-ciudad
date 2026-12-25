@@ -10,7 +10,7 @@ import { buildSignals } from "../game/signals.mjs";
 import { createTraffic } from "../game/traffic.mjs";
 import { VEHICLES } from "../game/vehicles.mjs";
 import { createWalker } from "../game/walker.mjs";
-import { createPolice } from "../game/police.mjs";
+import { createPolice, RUN_SPEED } from "../game/police.mjs";
 import { loadMap, walkKindsOf } from "../tools/settle_people.mjs";
 
 const T = 32, DT = 50, D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -65,7 +65,7 @@ function chase(seed, who, four = false) {
   if (four) police.restore(4);
   police.report({ what: "robbed", p: { id: -2, x: k.x, y: k.y } }); // seen, so the chase starts at once (a fight would have to go on)
   if (police.state !== "chase") return null;
-  const walker = createWalker({ walkSpeed: 60, runSpeed: 120 });
+  const walker = createWalker({ walkSpeed: 60, runSpeed: RUN_SPEED });
   let dir = -1, next = 0;
   const cops = () => { const out = []; for (let i = 0; i < citizens.count; i++) if (citizens.at(i).by === "police") out.push(citizens.at(i)); return out; };
   let fought = 0;

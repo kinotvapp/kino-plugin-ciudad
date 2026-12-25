@@ -3,14 +3,14 @@
 // officers get out, and they drive off. A police car of the ordinary traffic that sees him while they are after him is taken into the chase where
 // it is, and goes back to its rounds when it is over: the same car, so that nothing appears, vanishes nor jumps. Whatever stops it, no car is left loose in view for ever. Times in ms, distances in units, speeds in u/s.
 import { ROLES } from "./cutoff.mjs";
-import { createDriving } from "./driving.mjs";
+import { createDriving, PACE } from "./driving.mjs";
 import { threat } from "./hit.mjs";
 import { impulse, ranInto } from "./impact.mjs";
 import { carry, createLaneBack, soaked } from "./lane-back.mjs";
 import { fades } from "./standing.mjs";
 
 export const PATROLS = [0, 0, 1, 2, 3, 5]; // cars, by heat
-export const SPEED = [0, 0, 165, 180, 180, 196]; // along the lanes, by heat (his car's top is 204; emergency.mjs lets nobody past 196)
+export const SPEED = [0, 0, 165, 180, 180, 196].map((v) => v * PACE); // along the lanes, by heat (before PACE, his car's top is 204; emergency.mjs lets nobody past 196)
 export const PUSH = [0, 0, 1.02, 1.06, 1.1, 1.15]; // of its top, off the lanes: more than his, or they never touch him
 export const RAM = [0, 0, 70, 85, 100, 120]; // u/s: the least blow of a ram, by heat
 export const WAIT = [0, 0, 4000, 3000, 2500, 1500]; // from the chase to the call

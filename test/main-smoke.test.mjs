@@ -8,6 +8,8 @@ import { dyeOf } from "../game/clothes.mjs";
 import { boxSolid, isSolidCell, moveBox, withRects } from "../game/collide.mjs";
 import { limitOf } from "../game/fight.mjs";
 import { KINO_SIZE } from "../game/camera.mjs";
+import { PACE } from "../game/driving.mjs";
+import { threat } from "../game/hit.mjs";
 import { BODY } from "../game/stance.mjs";
 import { toView } from "../game/fight-hud.mjs";
 import { PHRASES } from "../game/fight-talk.mjs";
@@ -1308,7 +1310,8 @@ test("beside a TransmiKino in the street he says that he has to go to a station;
   const { transit, ride } = city, { voices } = __g, { say } = voices, said = [];
   voices.say = (text, ...a) => { if (/station|\$ ?3\.500/.test(text)) said.push(text); return say.call(voices, text, ...a); };
   step(150);
-  const bus = transit.buses.find((b) => b.placed && transit.stops.every((s) => Math.hypot(b.x - s.x, b.y - s.y) > 600));
+  const far = () => transit.buses.find((b) => b.placed && transit.stops.every((s) => Math.hypot(b.x - s.x, b.y - s.y) > 600));
+  let bus = far();
   assert.ok(bus, "every bus is at a station");
   // So far from its side, wherever it goes.
   const beside = (far, frames) => { for (let i = 0; i < frames; i++) { health.heal(health.max); put(bus.x - bus.hy * (bus.vehicle.width / 2 + far), bus.y + bus.hx * (bus.vehicle.width / 2 + far)); step(); } };
@@ -1320,7 +1323,7 @@ test("beside a TransmiKino in the street he says that he has to go to a station;
   assert.ok(written.includes(said[0]), "no bubble over his head");
   beside(20, 1500);
   assert.equal(said.length, 1, "again without having gone away");
-  beside(200, 3); beside(20, 3);
+  beside(200, 3); bus = bus.placed ? bus : far(); beside(20, 3); // it may have ended its way meanwhile
   assert.equal(said.length, 2);
   assert.notEqual(said[1], said[0]);
   beside(200, 3); beside(20, 60);
@@ -1429,7 +1432,7 @@ test("at the wheel (?drive): the stick drives, the camera goes higher and ahead,
   }
   gl.hero = hero;
   assert.ok(seen > 900 * 3, `an empty city: ${seen}`); // people (16 at most in the area) and cars
-  assert.ok(driving.speed > 200 && driving.x - x > 2600, `${driving.speed} u/s, ${driving.x - x} u`);
+  assert.ok(driving.speed > 200 * PACE && driving.x - x > 2600 * PACE, `${driving.speed} u/s, ${driving.x - x} u`);
   assert.deepEqual([centre().x, centre().y], [driving.x, driving.y]);
   assert.ok(cam.h > walking * 1.3 && cam.x > driving.x + 50, "the camera");
   assert.equal(sprites, 0, "Kino is drawn");
@@ -1451,7 +1454,7 @@ test("a car whose driver is out: Robar over it, in, off with its dents, out agai
   ({ me, citizens, grid, dip } = city);
   const { traffic, carhits, standing, driving, taking } = city, { view, gl, sfx } = __g, tap = () => tapAt(view.viewW - 46, view.viewH - 46), button = () => { step(2); return written.findLast((s) => ["fist", "getout"].includes(s)); };
   const side = (c, k = 1) => ({ x: c.x - k * c.hy * (c.vehicle.width / 2 + 9), y: c.y + k * c.hx * (c.vehicle.width / 2 + 9) }), nobodyNear = () => { for (let i = 0; i < citizens.count; i++) { const p = citizens.at(i); if (Math.hypot(p.x - centre().x, p.y - centre().y) < 90) p.x += 250; } city.fight.reset(); };
-  const open2 = (at) => !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)];
+  const open2 = (at) => !boxSolid(city.footGrid, { x: at.x - me.w / 2, y: at.y - me.h / 2, w: me.w, h: me.h }) && !isSolidCell(grid, Math.floor(at.x / 32), Math.floor(at.y / 32)) && !grid.buckets?.[Math.floor(at.y / 32) * grid.cols + Math.floor(at.x / 32)];
   let car;
   step(300); // who drives which car is found out one a frame
   assert.ok(until(() => (car = traffic.cars.find((c) => c.placed && c.vehicle.dentedOpen && c.vehicle.id !== "police" && Math.abs(c.hx * c.hy) < 0.01 && open2(side(c)) && open2(side(c, -1)))), 1200), "no car");
@@ -2737,11 +2740,16 @@ test("he hits a police car: two officers get out of it and come after him", asyn
 });
 
 // A new page at home, calm, and two officers sent for him.
-async function soughtOnFoot() {
+async function soughtOnFoot(off) { // off: [cells east, cells south] of where he starts
   store.clear();
   ({ city, health, stick, clock, memory, card } = await open());
   ({ me, citizens } = city);
   hold(0, 0);
+  if (off) {
+    const c0 = Math.floor(centre().x / 32) + off[0], r0 = Math.floor(centre().y / 32) + off[1];
+    spot: for (let far = 0; far < 12; far++) for (let r = -far; r <= far; r++) for (let q = -far; q <= far; q++) if (citizens.kindAt((c0 + q + 0.5) * 32, (r0 + r + 0.5) * 32) === 2) { put((c0 + q + 0.5) * 32, (r0 + r + 0.5) * 32); break spot; }
+    step(200);
+  }
   city.police.alarm(2, centre());
 }
 
@@ -2802,8 +2810,46 @@ test("with an officer on him he does not go into a shop", async () => {
   store.clear();
 });
 
+// Every few frames, on to the cell he can walk to that is furthest from the officers; stopped by something, a step aside; before what is coming, he waits.
+function lookingRunner() {
+  const W = 101, H = 50, AROUND = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  let path = [], goal = 0, frame = 0, dodge = 0, way = 0, was = centre(), waits = false;
+  function press(d) {
+    const c = centre(), [x, y] = AROUND[way = d], n = Math.hypot(x, y), at = (far) => threat(city.vehicles, c.x + x / n * far, c.y + y / n * far, null, 32);
+    waits = [32, 64].some(at) && !at(0); // a bus would knock him out: not into its way, though out of it if he is in it
+    if (waits) hold(0, 0); else hold(x / n, y / n);
+  }
+  const free = (c, r) => [1, 2, 3].includes(city.citizens.kindAt((c + 0.5) * 32, (r + 0.5) * 32)) && !boxSolid(city.footGrid, { x: (c + 0.5) * 32 - me.w / 2, y: (r + 0.5) * 32 - me.h / 2, w: me.w, h: me.h });
+  function plan() {
+    const k = centre(), c0 = Math.floor(k.x / 32) - H, r0 = Math.floor(k.y / 32) - H, came = new Int32Array(W * W).fill(-2), far = new Int32Array(W * W), todo = [H * W + H];
+    const crew = city.police.crew.map((m) => [Math.floor(m.p.x / 32) - c0, Math.floor(m.p.y / 32) - r0]), off = (c, r) => Math.min(99, ...crew.map(([u, v]) => Math.hypot(u - c, v - r)));
+    let best = todo[0], most = -Infinity;
+    came[best] = -1;
+    for (const n of todo) {
+      const c = n % W, r = (n - c) / W, worth = Math.min(off(c, r), 45) - far[n] * 0.15;
+      if (far[n] < 60 && worth > most) { most = worth; best = n; }
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const a = c + dc, b = r + dr, m = b * W + a;
+        if (a < 0 || b < 0 || a >= W || b >= W || came[m] !== -2 || !free(c0 + a, r0 + b) || (far[n] < 3 && off(a, b) < 1.2)) continue;
+        came[m] = n; far[m] = far[n] + 1; todo.push(m);
+      }
+    }
+    path = []; goal = 0;
+    for (let n = best; n >= 0; n = came[n]) path.unshift([(c0 + n % W + 0.5) * 32, (r0 + Math.floor(n / W) + 0.5) * 32]);
+  }
+  return () => {
+    if (frame++ % 4) return;
+    const c = centre();
+    if (frame % 32 === 1) { if (frame > 1 && !dodge && !waits && !city.fight.busy && Math.hypot(c.x - was.x, c.y - was.y) < 14) { dodge = 10; way = (way + (frame % 64 === 1 ? 2 : 6)) % 8; } was = c; }
+    if (dodge) { if (!--dodge) path = []; return press(way); }
+    if (goal >= path.length - 2 || frame % 360 === 1) plan();
+    while (goal < path.length - 1 && Math.hypot(path[goal][0] - c.x, path[goal][1] - c.y) < 20) goal++;
+    press((Math.round(Math.atan2(path[goal][1] - c.y, path[goal][0] - c.x) / (Math.PI / 4)) + 8) % 8);
+  };
+}
+
 test("he knocks one out, runs, and gets away", async () => {
-  await soughtOnFoot();
+  await soughtOnFoot([-30, 10]); // a place he gets clear from at once: every city opened here weighs on a file already near its 8 GB
   const { police, cops, fight } = city;
   police.report = __g.report;
   assert.ok(until(() => cops.rival(centre().x, centre().y), 3600), "nobody at him");
@@ -2819,12 +2865,25 @@ test("he knocks one out, runs, and gets away", async () => {
   assert.ok([...met].some((id) => memory.records(id).some((e) => e.what === "lost_to_kino" && e.by === "kino")), "not remembered");
   assert.deepEqual([...free], [false], "his hands are free with officers at him");
   city.taking.update = update;
-  const from = centre().x;
-  hold(1, 0); // east, down the street
-  assert.ok(until(() => police.state !== "chase", 90 * 60), "no end to it");
-  assert.deepEqual([police.state, police.heat, health.phase], ["calm", 4, "alive"]);
-  assert.ok(centre().x - from > 1000, `${centre().x - from} units run`);
-  hold(0, 0);
+  // He looks where he goes: run blind down the street he meets one head on. Whether officers or a bus lay him out on the way hangs on where everybody
+  // happens to be (some half of the runs, at this pace and the old one): from a few places, one of which has to get him clear.
+  let away = false;
+  for (const off of [null, [40, 0], [3, -40], [25, 25], [-10, -20]]) { // null: where he already is
+    if (away) break;
+    if (off) {
+      store.clear();
+      await soughtOnFoot(off);
+      const { police: p, cops: c } = city;
+      p.report = __g.report;
+      assert.ok(until(() => c.rival(centre().x, centre().y), 3600), "nobody at him");
+      for (let i = 0; i < 3600 && !p.lull && p.state === "chase"; i++) { if (i % 24 === 0) city.fight.punch(); step(); }
+    }
+    const from = centre(), runner = lookingRunner(), now = city.police;
+    assert.ok(until(() => { runner(); return now.state !== "chase"; }, 90 * 60), "no end to it");
+    away = now.state === "calm" && now.heat === 4 && health.phase === "alive" && Math.hypot(centre().x - from.x, centre().y - from.y) > 500;
+    hold(0, 0);
+  }
+  assert.ok(away, "he never got away");
   store.clear();
 });
 

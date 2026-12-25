@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { loadTiled } from "../game/kit/tiled.mjs";
 import { KIND } from "../game/citizens.mjs";
 import { createCrossing } from "../game/crossing.mjs";
+import { PACE } from "../game/driving.mjs";
 import { carOverlaps } from "../game/hit.mjs";
 import { buildLanes, busways, laneRoad } from "../game/lanes.mjs";
 import { createLights } from "../game/lights.mjs";
@@ -152,7 +153,7 @@ for (const [seed, from] of [[7, 777777], [8, 12345]]) test(`24 hours of buses (s
       const b = tr.buses[i], w = was[i], x0 = b.x - L / 2, x1 = b.x + L / 2, line = of[b.line.name], way = b.hx > 0 ? 0 : 1;
       if (b.placed) {
         line.on++;
-        assert.ok(b.y === line.y[way] && Math.abs(b.hx) === 1 && b.speed >= 0 && b.speed <= 170.001);
+        assert.ok(b.y === line.y[way] && Math.abs(b.hx) === 1 && b.speed >= 0 && b.speed <= 170 * PACE + 0.001);
         if (w.placed) {
           assert.ok(Math.abs(b.x - w.x) <= Math.max(b.speed, w.speed) * DAY_DT / 1000 + 0.6 && b.y === w.y && (b.x - w.x) * b.hx >= -1e-6, `jumped from ${w.x} to ${b.x}`);
           assert.ok(Math.abs(b.speed - w.speed) < 25, `speed ${w.speed} to ${b.speed}`);
@@ -187,7 +188,7 @@ for (const [seed, from] of [[7, 777777], [8, 12345]]) test(`24 hours of buses (s
   }
   // K: 331 to 365 at most, 222 to 243 on average, over ten starts of the lights; B: 147 to 149 and 134 to 136. Carrera 23's three lights gave all that are
   // numbered after them another start: 376 with seed 8
-  assert.ok(Math.max(...of.K.trips) < 385 && Math.max(...of.B.trips) < 160, `${Math.max(...of.K.trips)}, ${Math.max(...of.B.trips)} s one way`);
+  assert.ok(Math.max(...of.K.trips) < 385 / PACE && Math.max(...of.B.trips) < 160, `${Math.max(...of.K.trips)}, ${Math.max(...of.B.trips)} s one way`);
   assert.deepEqual([of.K.calls.size, of.B.calls.size], [7, 6], "every stop is served");
   // From the portal in the east one bus leaves with each green of its first light: 6 or 7 of the 9 due in three rush hours.
   for (const list of of.K.left) for (const [a, b, least, most] of [[6, 9, 6, 10], [16, 19, 6, 10], [9, 16, 9, 13], [0, 4.5, 2, 4]]) assert.ok(between(list, a, b) >= least && between(list, a, b) <= most, `${between(list, a, b)} buses from ${a} to ${b}`);

@@ -22,7 +22,7 @@ canvas{position:absolute;left:0;top:0;display:block}
 #cover p{margin:0 0 6px}
 #cover .bar{width:37.5%;height:3px;margin-bottom:5vh;overflow:hidden;background:#3a4156}
 #cover i{display:block;width:calc(var(--done,0)*100%);height:100%;background:#ffd34d}
-#cover h2,#slides,#town-pic,#lines,#skip,#veil{display:none}
+#cover h2,#slides,#town-pic,#lines,#next,#skip,#veil{display:none}
 #cover[data-state]{background:#101a2b}
 #cover[data-state] h1{display:none}
 #cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -32,11 +32,17 @@ canvas{position:absolute;left:0;top:0;display:block}
 #slides img{object-position:0 30%;transform-origin:20% 35%;opacity:0;animation:drift linear both}
 #slides img.on{opacity:1;transition:opacity .5s}
 #cover[data-state=kino]::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,transparent 36%,rgba(16,26,43,.82) 54%)}
-#cover[data-state=kino] #lines{display:flex;flex-direction:column;justify-content:center;position:absolute;z-index:2;left:50%;right:4%;top:14%;bottom:22%;text-align:left}
+#cover[data-state=kino] #lines{display:flex;flex-direction:column;justify-content:center;position:absolute;z-index:2;left:50%;right:4%;top:14%;bottom:36%;text-align:left}
 #lines p{font-size:5.8vh;font-size:5.8cqh;font-weight:bold;line-height:1.35;margin:0;white-space:pre-line;text-wrap:balance;text-shadow:0 1px 4px #000;animation:come .6s both}
 #cover[data-state=kino] .bar{position:absolute;z-index:2;left:50%;right:4%;bottom:14%;width:auto;margin:0}
 #cover[data-state=kino] #wait{position:absolute;z-index:2;left:50%;bottom:6%;margin:0;font-size:max(11px,3.2cqh);opacity:.8}
 #cover[data-state=kino] #skip{display:block;position:absolute;z-index:2;top:max(3%,env(safe-area-inset-top));right:max(3%,env(safe-area-inset-right));min-width:44px;min-height:44px;padding:0 12px;border:0;background:none;color:#c9d0de;font:max(14px,3.6cqh) sans-serif;cursor:pointer}
+/* It says that he waits for a tap (owner); not once the last sentence is over and it is the city that is awaited. */
+#cover[data-state=kino]:not([data-over]) #next{display:flex;align-items:center;justify-content:center;gap:.6em;position:absolute;z-index:2;left:50%;bottom:20%;min-height:44px;height:11cqh;padding:0 max(22px,5cqh);border:0;border-radius:12px;color:#1a1203;background:linear-gradient(#ffe27a,#ffc21f 55%,#f0a500);box-shadow:0 6px 24px rgba(255,179,0,.35);font:bold max(15px,4.4cqh) sans-serif;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#next svg{width:.75em;height:.75em;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+#next:active{transform:translateY(2px)}
+#next:focus{outline:none}
+#next:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #cover[data-state]:not([style*="--done"]) .bar{background:linear-gradient(90deg,#3a4156 35%,#59627c 50%,#3a4156 65%) 0 0/300% 100%;animation:shimmer 1.8s linear infinite}
 #veil{position:absolute;inset:0;z-index:5;background:#000;opacity:0;pointer-events:none}
 #cover[data-state] #veil{display:block}
@@ -91,6 +97,7 @@ canvas{position:absolute;left:0;top:0;display:block}
 <div id="slides"></div><img id="town-pic" alt=""><h2 id="name"><small></small><b>BOGOTÁ CITY</b></h2>
 <div id="lines" aria-live="polite"></div>
 <h1>Kino Ciudad</h1><p id="wait" role="status">Armando la ciudad…</p><div class="bar"><i></i></div>
+<button id="next" type="button"><span id="next-name"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4l9 8-9 8"/></svg></button>
 <button id="skip" type="button"></button>
 <div id="veil"></div>
 </div>
@@ -178,6 +185,7 @@ canvas{position:absolute;left:0;top:0;display:block}
   function end() {
     clearTimeout(timer);
     state = "ending";
+    cover.setAttribute("data-over", "");
     if (ready) fade(FADE);
   }
   function skip() {
@@ -306,6 +314,8 @@ canvas{position:absolute;left:0;top:0;display:block}
   $("go-name").textContent = en ? "SURVIVE" : "SOBREVIVIR";
   icons.sound.setAttribute("aria-label", en ? "Sound" : "Sonido");
   icons.buzz.setAttribute("aria-label", en ? "Vibration" : "Vibración");
+  $("next-name").textContent = en ? "Continue" : "Continuar";
+  $("next").addEventListener("click", (e) => { e.stopPropagation(); next(); });
   button.addEventListener("click", (e) => { e.stopPropagation(); skip(); });
   cover.addEventListener("click", next);
   if (!inKino) window.addEventListener("keydown", (e) => {
@@ -313,7 +323,7 @@ canvas{position:absolute;left:0;top:0;display:block}
     if (e.key !== "Escape") touched = true; // Escape is no gesture to a browser
     if (state === "title") { if (e.key === " ") e.preventDefault?.(); if (!ready) reveal(); return; } // once drawn, main.js hears it
     if (e.key === "Escape") return skip();
-    if (e.target !== button || (e.key !== "Enter" && e.key !== " ")) next(); // on the button they are its click
+    if ((e.target !== button && e.target !== $("next")) || (e.key !== "Enter" && e.key !== " ")) next(); // on a button they are its click
   });
   window.addEventListener("pointerdown", () => { touched = true; enter.removeAttribute("data-keys"); if (!ready) reveal(); });
   if (!inKino) window.addEventListener("keyup", (e) => { if (state === "title" && e.key === " ") e.preventDefault?.(); }); // main.js presses it, not the browser too

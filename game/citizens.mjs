@@ -58,7 +58,7 @@ export const STILL_MS = 150; // without moving that long, they stand: less would
 // The legs of a walk go no faster than this many times those of a walk at 40 u/s, and above that the feet slide. Who goes
 // faster than RUN_ON runs (and goes on running down to RUN_OFF): a longer stride, and no cycle shorter than RUN_MS.
 const RUN_CADENCE = 1.7, TOP_CLOCK = RUN_CADENCE * 40 * 4 / CYCLE; // a second
-const RUN_ON = 75, RUN_OFF = 65, RUN_CYCLE = 50 * BODY, RUN_MS = 500 * BODY; // units a second, units a second, units of ground, ms
+const RUN_ON = 70, RUN_OFF = 61, RUN_CYCLE = 50 * BODY, RUN_MS = 500 * BODY; // units a second, units a second, units of ground, ms
 const SPEED_MS = 200; // their speed is smoothed over this long
 const WARM_MS = 3000; // who goes for a run sets off walking, and is at full speed after so long without a stop
 export function stand(p) { p.phase = 0; p.gait = -1; p.speed = 0; p.run = false; p.warm = 0; }
@@ -80,7 +80,7 @@ const SECTOR = 8, DX = [0, 1, 1, 1, 0, -1, -1, -1], DY = [1, 1, 0, -1, -1, -1, 0
 const ASK_MS = 300, GIVE_UP_MS = 4000; // at a crosswalk that is not safe
 const STUCK_MS = 1200; // behind somebody before turning back: longer than the slowest take to come a cell nearer
 const NEAR = 72; // no more than two others this close, seen from where they are going: 64 on their way there
-const FLEE_SPEED = 130, SINK_MS = 900;
+export const FLEE_SPEED = 104, SINK_MS = 900;
 const SAD_PACE = 0.75, SCARED_AT = 90, NOTICE = 40, ANGRY_AT = 60, WARY_MS = 2500, LOOK_MS = 1200, MIND_MS = 5000;
 const GREETED_AT = 60, STOP_MS = 3000, STOP_AGAIN_MS = 15000; // Kino walks up to somebody at ease: from how far they notice, and how long they stop for him; until they do it anew
 const AFTER_PACE = 55; // going after Kino: slower than he walks

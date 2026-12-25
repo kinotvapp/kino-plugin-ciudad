@@ -61,7 +61,7 @@ import { createFistButton, createCarButton, drawEnergy, toView, fromView, MARGIN
 import { createBrowser } from "./browser.mjs";
 import { cellFor, createCarhits } from "./carhits.mjs";
 import { createDrivers } from "./drivers.mjs";
-import { createDriving, topOf } from "./driving.mjs";
+import { createDriving, topOf, PACE } from "./driving.mjs";
 import { createShove } from "./shove.mjs";
 import { impulse, MASS, massOf, ranInto } from "./impact.mjs";
 import { engineOf } from "./engine-sound.mjs";
@@ -74,7 +74,7 @@ import { PHRASES as CRIES, createHawkers } from "./hawkers.mjs";
 import { createBrawls } from "./brawls.mjs";
 import { createPigeons, createFlap, inView } from "./pigeons.mjs";
 import { createDip } from "./water.mjs";
-import { createPolice } from "./police.mjs";
+import { createPolice, RUN_SPEED } from "./police.mjs";
 import { createCops } from "./cops.mjs";
 import { createPoliceHud } from "./police-hud.mjs";
 import { ZONES, createPlaces } from "./places.mjs";
@@ -159,7 +159,7 @@ const CONTACT = 0.7; // how much of the soft shadow under their feet is left by 
 // FEET), which are drawn HERO_GROUND of KINO_SIZE below where he is.
 const HERO_SCALE = 1.12, HERO_FEET = 113, HERO_GROUND = 0.4375;
 const BREATHES = 0.012; // how much taller he stands with his chest full
-const FAST = 180; // u/s
+const FAST = 180 * PACE; // u/s
 const PUSH = { bump: 60, hurt: 90 }, LOUD = { punch: true, kick: true, stomp: true, down: true, splash: true, blow: true, over: true, metal: true, alarm: true };
 // How who speaks takes their place (voice.mjs), and the mood their voice has for the one on their card.
 const BUSY_ZONES = new Set([...HAS.offices, ...HAS.airport]); // offices, tall buildings and travellers: nobody greets there in passing
@@ -312,7 +312,7 @@ const play = (() => {
   let keptHeat = 0;
   const HEAT = "ciudad.police", saveHeat = () => { const h = city?.police.heat ?? keptHeat; if (h !== keptHeat) { keptHeat = h; storage.set(HEAT, String(h)).catch(() => {}); } };
   kino.app.onPause?.(() => { lastDraw = 0; saveAll(true); }); // the pause is no time gone by
-  const walker = createWalker({ walkSpeed: 60, runSpeed: 120 }), scaler = createScaler({ max: Math.max(1, Math.min(2, dpr())) }), cam = { x: 0, y: 0, w: 0, h: 0 };
+  const walker = createWalker({ walkSpeed: 60, runSpeed: RUN_SPEED }), scaler = createScaler({ max: Math.max(1, Math.min(2, dpr())) }), cam = { x: 0, y: 0, w: 0, h: 0 };
   const sun = createSun();
   const motor = { hz: 0, cut: 0, gain: 0 };
   let hornMs = 0, brakeMs = 0; // until his horn, and his brakes, are heard again

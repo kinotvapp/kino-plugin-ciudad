@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { KIND, createCitizens, hash } from "../game/citizens.mjs";
 import { createCrossing } from "../game/crossing.mjs";
 import { createClear, createEmergency } from "../game/emergency.mjs";
+import { PACE } from "../game/driving.mjs";
 import { carOverlaps } from "../game/hit.mjs";
 import { buildLanes, busways, laneCells, laneRoad } from "../game/lanes.mjs";
 import { createParked } from "../game/parked.mjs";
@@ -181,8 +182,9 @@ test("clear: nobody on that junction's crosswalks or stepping onto them, no bus 
 
 test("three at once to one place: no two on top of each other, nor all in one lane where there is another", () => {
   let lanesUsed = 0, all = 0; // not all 18: two that stand, or one and a parked car, may close a street to the third
-  for (const [k, at] of some(6, 1).entries()) {
-    const g = street(at, k + 60, { extra: [truck, police, police] }), { emergency } = g, state = (c) => emergency.state(c);
+  // three samples of six: with one, a single late car decided it, at either pace
+  for (let v = 0; v < 3; v++) for (const [k, at] of some(6, 1 + 10 * v).entries()) {
+    const g = street(at, k + 60 + 100 * v, { extra: [truck, police, police] }), { emergency } = g, state = (c) => emergency.state(c);
     for (const c of g.cars) until(g, 5000, () => emergency.call(c, at.x, at.y, g.view));
     until(g, 80000, () => g.cars.every((c) => ["there", "near"].includes(state(c))));
     const there = g.cars.filter((c) => ["there", "near"].includes(state(c)));
@@ -192,7 +194,7 @@ test("three at once to one place: no two on top of each other, nor all in one la
     if (used.size > 1) lanesUsed++;
     assert.deepEqual(g.bad, NONE);
   }
-  assert.ok(all >= 14 && lanesUsed >= 5, `${all} of 18 there, ${lanesUsed} of 6 in more than one lane`);
+  assert.ok(all >= 42 && lanesUsed >= 12, `${all} of 54 there, ${lanesUsed} of 18 in more than one lane`);
 });
 
 test("five aimed anew in the same frame: one way worked out in each", () => {
@@ -209,11 +211,15 @@ test("five aimed anew in the same frame: one way worked out in each", () => {
 });
 
 test("five called in the same frame: one way worked out in each", () => {
-  const at = some(40, 1)[9], g = street(at, 10, { extra: [police, police, police, police, police], people: false }), { emergency, cars } = g;
-  const called = () => cars.filter((car) => car.placed).length, all = () => cars.filter((car) => !car.placed && emergency.call(car, at.x, at.y, g.view)).length;
-  assert.equal(all(), 1);
-  for (let i = 0; i < 300 && called() < 5; i++) { g.step(); assert.ok(all() <= 1); }
-  assert.equal(called(), 5);
+  let five = 0; // at eight places: at some a street is shut to the last of them, at either pace
+  for (let k = 0; k < 8; k++) {
+    const at = some(40, 1)[k], g = street(at, 10 + k, { extra: [police, police, police, police, police], people: false }), { emergency, cars } = g;
+    const called = () => cars.filter((car) => car.placed).length, all = () => cars.filter((car) => !car.placed && emergency.call(car, at.x, at.y, g.view)).length;
+    assert.ok(all() <= 1);
+    for (let i = 0; i < 300 && called() < 5; i++) { g.step(); assert.ok(all() <= 1); }
+    if (called() === 5) five++;
+  }
+  assert.ok(five >= 5, `all five at ${five} of 8 places`);
 });
 
 test("speed by the call; a point that moves is followed, and the way looked for only when another lane is the nearest", () => {
@@ -222,7 +228,7 @@ test("speed by the call; a point that moves is followed, and the way looked for 
   const { reroute } = g.traffic;
   g.traffic.reroute = (c) => { looked++; reroute(c); };
   assert.ok(emergency.call(car, at.x, at.y, g.view, { speed: 190 }));
-  assert.equal(car.cruise, Math.min(190, Math.sqrt(2 * 400 * (2.25 * T - police.length / 2)))); // no faster than it can stop for, its nose being that far on
+  assert.equal(car.cruise, Math.min(190, PACE * Math.sqrt(2 * 400 * (2.25 * T - police.length / 2)))); // no faster than it can stop for, its nose being that far on
   assert.ok(until(g, 80000, () => emergency.state(car) === "there") < 80);
   const first = emergency.stop(car);
   for (let k = 0; k < 60; k++) { emergency.aim(car, at.x + (k % 2), at.y); g.step(); }

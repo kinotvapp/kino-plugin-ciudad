@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { solidGrid } from "../game/collide.mjs";
-import { createDriving, straighten } from "../game/driving.mjs";
+import { createDriving, PACE, straighten } from "../game/driving.mjs";
 import { impulse, massOf } from "../game/impact.mjs";
 import { createParked } from "../game/parked.mjs";
 import { loadMap } from "../tools/settle_people.mjs";
@@ -43,7 +43,7 @@ test("from standing to full speed, by the strength of the stick, and each kind i
     assert.ok(Math.abs(w.d.y - 100.5 * T) < 1e-6, "it does not go straight");
   }
   if (FULL) console.log("full speed", top, "ms to 95 %", to);
-  assert.ok(Math.abs(top.taxi - 204) < 3, "1.7 of his run");
+  assert.ok(Math.abs(top.taxi - 204 * PACE) < 3, "1.7 of his run");
   assert.ok(top.motorbike > top.taxi && top.buseta < top.taxi && top["delivery-truck"] < top.taxi);
   assert.ok(to.taxi > 900 && to.taxi < 2500 && to.motorbike < to.taxi && to.buseta > to.taxi);
 });
@@ -79,7 +79,7 @@ test("a D-pad: from east to south at full speed it ends exactly south, without s
   for (const id of ["taxi", "motorbike", "delivery-truck"]) for (const dt of [1000 / 60, 1000 / 30, 50]) {
     const w = drive(id, { dt }); w.run(5000, E);
     const { x } = w.d; let over = 0;
-    w.run(3000, S, 1, () => { over = Math.max(over, wrap(w.d.angle - angleOf(S))); return false; });
+    w.run(3000 / PACE, S, 1, () => { over = Math.max(over, wrap(w.d.angle - angleOf(S))); return false; });
     assert.ok(Math.abs(wrap(w.d.angle - angleOf(S))) < 1e-5);
     assert.ok(over < 6 * deg, `${id}, step ${dt}: ${over / deg} degrees too far`);
     assert.ok(w.d.x - x < (id === "delivery-truck" ? 110 : 85), `${id}, step ${dt}: ${w.d.x - x} u to turn`);
@@ -105,7 +105,7 @@ test("a wall at a slant: it lines up, slides along and keeps most of its speed; 
     assert.ok(worst < 1.5, `${id}, step ${dt}: ${worst} u in the wall`);
     assert.ok(Math.abs(wrap(w.d.angle - angleOf(E))) < 12 * deg, `${id}: at ${w.d.angle / deg}`);
     assert.ok(w.d.speed > 0.6 * top && w.hits.length < 6, `${id}: ${w.d.speed} of ${top}, ${w.hits.length} blows`);
-    const h = drive(id, { grid, at: [80, 15], face: E, dt }); h.run(9000, E);
+    const h = drive(id, { grid, at: [80, 15], face: E, dt }); h.run(9000 / PACE, E);
     assert.equal(h.d.speed, 0);
     assert.ok(h.hits.length === 1 && h.hits[0] > 0.9 * top, `${id}: ${h.hits}`);
     assert.ok(Math.abs(h.d.x + h.d.vehicle.length / 2 - 119 * T) < 2, "its nose at the wall");
@@ -182,18 +182,18 @@ test("into the back of a standing car: it bounces off and stops there, and says 
     assert.ok(back > 3 && back < 30, `it bounced ${back}`);
     assert.ok(w.d.speed < 1 && w.d.x < 130 * T - w.d.vehicle.length + 3 && deep < 1.5, `${w.d.speed}, ${deep} deep`);
     assert.ok(w.crashes.slice(1).every((c) => c.blow < 60), "it bounces off, and noses up to it again");
-    assert.ok(w.crashes[0].car === other && Math.abs(w.crashes[0].blow - 204) < 6 && Math.abs(w.crashes[0].x - (other.x - other.vehicle.length / 2)) < 3);
+    assert.ok(w.crashes[0].car === other && Math.abs(w.crashes[0].blow - 204 * PACE) < 6 && Math.abs(w.crashes[0].x - (other.x - other.vehicle.length / 2)) < 3);
     assert.equal(w.d.hit, 0, "not a wall");
   }
 });
 
 test("head on, the speeds of both count; a brush along its side costs little and it slides past; an old touch is no new crash", () => {
-  const coming = car("suv-black", 140 * T, 100.5 * T, W, 150), w = among("taxi", [coming]);
+  const coming = car("suv-black", 140 * T, 100.5 * T, W, 150 * PACE), w = among("taxi", [coming]);
   w.run(6000, E, 1, () => { coming.x -= coming.speed * DT / 1000; return w.crashes.length; });
-  assert.ok(w.crashes[0].blow > 320, `${w.crashes[0].blow}`);
+  assert.ok(w.crashes[0].blow > 320 * PACE, `${w.crashes[0].blow}`);
   const beside = car("delivery-truck", 125 * T, 100.5 * T + (vehicle("taxi").width + vehicle("delivery-truck").width) / 2 - 2, E), s = among("taxi", [beside]);
   s.run(9000, E, 1, () => s.d.x > 130 * T);
-  assert.ok(s.d.x > 130 * T && s.d.speed > 120, `at ${s.d.x / T}, ${s.d.speed}`);
+  assert.ok(s.d.x > 130 * T && s.d.speed > 120 * PACE, `at ${s.d.x / T}, ${s.d.speed}`);
   assert.ok(s.crashes.length <= 2 && s.crashes.every((c) => c.blow < 120), JSON.stringify(s.crashes.map((c) => Math.round(c.blow))));
 });
 

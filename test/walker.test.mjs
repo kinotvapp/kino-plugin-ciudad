@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { RUN_SPEED } from "../game/police.mjs";
 import { DIRS, dirIndex, createWalker, restOf, kinoCell, KNEE, RAMP_MS } from "../game/walker.mjs";
 
 test("dirIndex covers the 8 unit directions", () => {
@@ -97,7 +98,7 @@ test("standing he breathes and sways: softly from rest, by little, smoothly, and
 });
 
 // A walker that has walked ms in one direction (east), at the real speeds, dt a frame.
-function held(ms, dt = 10, w = createWalker({ walkSpeed: 60, runSpeed: 120 })) {
+function held(ms, dt = 10, w = createWalker({ walkSpeed: 60, runSpeed: RUN_SPEED })) {
   let s;
   for (let t = 0; t < ms; t += dt) s = w.update(1, 0, 1, dt);
   return { w, s };
@@ -107,17 +108,17 @@ test("walking to running: the speed climbs straight over RAMP_MS, the running ce
   assert.equal(RAMP_MS, 220);
   const { w } = held(1990), seen = [];
   for (let t = 0; t <= 300; t += 10) { const s = w.update(1, 0, 1, 10); seen.push([s.vx, s.strides, s.running]); }
-  assert.ok(seen.every(([v, , r]) => r && v > 60 && v <= 120), "running is told at the same moment as ever");
-  assert.ok(Math.abs(seen[10][0] - 90) < 1e-9 && Math.abs(seen[11][0] - seen[10][0] - 60 * 10 / 220) < 1e-9, "straight");
-  assert.equal(seen.at(-1)[0], 120);
-  for (const [v, strides] of seen) assert.equal(strides, v >= 90 - 1e-9);
+  assert.ok(seen.every(([v, , r]) => r && v > 60 && v <= RUN_SPEED), "running is told at the same moment as ever");
+  assert.ok(Math.abs(seen[10][0] - (60 + RUN_SPEED) / 2) < 1e-9 && Math.abs(seen[11][0] - seen[10][0] - (RUN_SPEED - 60) * 10 / 220) < 1e-9, "straight");
+  assert.equal(seen.at(-1)[0], RUN_SPEED);
+  for (const [v, strides] of seen) assert.equal(strides, v >= (60 + RUN_SPEED) / 2 - 1e-9);
   assert.equal(seen.filter(([, s], i) => i && s !== seen[i - 1][1]).length, 1, "one threshold, no flicker");
 });
 
 test("a quick turn while running: down to walking by the same ramp, not at once", () => {
   const { w } = held(2500), seen = [];
   for (let t = 0; t < 300; t += 10) { const s = w.update(0, 1, 1, 10); seen.push([s.vy, s.strides, s.running]); }
-  assert.ok(!seen[0][2] && seen[0][0] > 110 && seen[0][1], "still nearly at a run");
+  assert.ok(!seen[0][2] && seen[0][0] > RUN_SPEED - 10 && seen[0][1], "still nearly at a run");
   assert.ok(seen.every(([v], i) => !i || v <= seen[i - 1][0]), "only down");
   assert.deepEqual([seen.at(-1)[0], seen.at(-1)[1]], [60, false]);
   assert.equal(seen.filter(([, s], i) => i && s !== seen[i - 1][1]).length, 1);
@@ -128,9 +129,9 @@ test("letting go stops him at once and he sets off walking at once, chased or no
   const s = w.update(0, 0, 0, 10);
   assert.deepEqual([s.vx, s.vy, s.strides, s.running], [0, 0, false, false]);
   assert.equal(w.update(1, 0, 1, 10).vx, 60);
-  const c = createWalker({ walkSpeed: 60, runSpeed: 120 });
+  const c = createWalker({ walkSpeed: 60, runSpeed: RUN_SPEED });
   assert.equal(c.update(1, 0, 1, 16, true).vx, 60);
-  assert.equal(c.update(1, 0, 1, RAMP_MS, true).vx, 120);
+  assert.equal(c.update(1, 0, 1, RAMP_MS, true).vx, RUN_SPEED);
 });
 
 test("the step goes on across the change, a run cycle of 8 steps in 450 ms", () => {
@@ -150,7 +151,7 @@ test("the step goes on across the change, a run cycle of 8 steps in 450 ms", () 
 
 test("at 16 ms and at 33 ms a frame he gets as far", () => {
   const gone = (dt) => {
-    const w = createWalker({ walkSpeed: 60, runSpeed: 120 });
+    const w = createWalker({ walkSpeed: 60, runSpeed: RUN_SPEED });
     let x = 0, t = 0;
     for (; t + dt <= 3000; t += dt) x += w.update(1, 0, 1, dt).vx * dt / 1000;
     return x + w.update(1, 0, 1, 3000 - t).vx * (3000 - t) / 1000;
