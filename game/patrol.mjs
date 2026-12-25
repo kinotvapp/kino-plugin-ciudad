@@ -56,7 +56,7 @@ export function createPace() {
  *  one of them has rammed his car, c: { x, y, nx, ny, blow } as driving.mjs tells it, (nx, ny) from his to it. */
 export function createPatrol({ cars, vehicle, emergency, traffic, police, citizens, see, cutoff, grids, others = [], wet = () => false, siren, bump = () => {}, tile = 32 }) {
   const his = []; // what he drives, for them to run into
-  const units = cars.filter((c) => c.vehicle === vehicle).map((car, k) => ({ car, own: car, id: `patrol${k}`, mode: "off", body: createDriving({ grids, cars: [cars, his, ...others], least: 8 }), hang: 0, past: 0, pastMs: 0, halting: 0, nearest: Infinity, stop: false, astray: false, left: { x: 0, y: 0 }, cutMs: 0, cut: false, point: { x: 0, y: 0 }, ms: 0, ask: 0, stuck: 0, still: 0, away: false, taken: false, out: false, braked: false, cruise: 0 }));
+  const units = cars.filter((c) => c.vehicle === vehicle).map((car, k) => ({ car, own: car, id: `patrol${k}`, mode: "off", body: createDriving({ grids, cars: [cars, his, ...others], least: 8 }), hang: 0, past: 0, pastMs: 0, halting: 0, nearest: Infinity, stop: false, astray: false, left: { x: 0, y: 0 }, cutMs: 0, cut: false, point: { x: 0, y: 0 }, ms: 0, ask: 0, stuck: 0, still: 0, away: false, taken: false, out: false, emptied: false, braked: false, cruise: 0 }));
   const isPolice = (c) => c.vehicle === vehicle || c.vehicle.id === "police";
   const rest = []; // police cars no unit is free for, standing while their officers get out: { car, ms, out }
   const unitOf = (car) => units.find((u) => u.car === car), restOf = (car) => rest.find((r) => r.car === car);
@@ -195,10 +195,11 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     if (!after) dismiss(u);
   }
 
-  function dismount(car) {
+  // inIt: Kino is at its door (raid). `out`: they were told to get out; `emptied`: somebody did.
+  function dismount(car, inIt) {
     const off = car.vehicle.width / 2 + DOOR;
     for (let s = 0; s < 2; s++) { doors[s].x = car.x + (s ? -1 : 1) * car.hy * off; doors[s].y = car.y - (s ? -1 : 1) * car.hx * off; }
-    return police.dismount(doors);
+    return police.dismount(doors, inIt);
   }
   const standing = (kino) => !kino.car || kino.pace < SLOW;
   function getOut(u, dt, kino) {
@@ -220,7 +221,7 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     }
     if (u.out || u.still < (by ? BESIDE_MS : d < LOOSE ? BOXED_MS : HELD_MS) || police.state !== "chase") return;
     u.out = true;
-    dismount(car);
+    u.emptied = dismount(car) > 0;
   }
 
   // Those no unit is free for: they stop, their officers get out, and they go on.
@@ -230,7 +231,7 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
       r.ms += dt;
       car.siren = chase && car.placed;
       if (chase && car.placed && r.ms < REST_MS && standing(kino)) {
-        if (!r.out && !car.loose && car.speed < SLOW) { r.out = true; dismount(car); } // pushed, it reads 0 as it slides
+        if (!r.out && !car.loose && car.speed < SLOW) { r.out = true; r.emptied = dismount(car) > 0; } // pushed, it reads 0 as it slides
         continue;
       }
       if (car.placed && !car.loose) traffic.resume(car, true);
@@ -289,21 +290,21 @@ export function createPatrol({ cars, vehicle, emergency, traffic, police, citize
     empty(car) {
       const u = unitOf(car);
       if (!car.placed || car.fade || car.speed >= SLOW) return false;
-      return u ? u.out && !(car.loose && u.body.sliding) : !!restOf(car)?.out && !car.loose; // pushed, it reads 0 as it slides
+      const r = u ?? restOf(car);
+      return !!r?.out && r.emptied && !(car.loose && (u ? u.body.sliding : true)); // pushed, it reads 0 as it slides
     },
     /** One of the traffic with its officers in it, in no chase. */
-    crewed: (car) => car.vehicle.id === "police" && car.placed && !unitOf(car) && !restOf(car)?.out,
+    crewed: (car) => car.vehicle.id === "police" && car.placed && !unitOf(car) && !restOf(car)?.emptied,
     /** Have the police nothing to do with it just now? */
     idle: (car) => !unitOf(car) && !restOf(car),
     /** Kino is at the door of a crewed one: both get out, now. False when there is nobody to. */
     raid(car) {
-      if (!this.crewed(car)) return false;
-      if (police.state !== "chase") police.report({ what: "blow", p: { id: -1, x: car.x, y: car.y, officer: true } });
-      if (!dismount(car)) return false;
+      if (!this.crewed(car) || !dismount(car, true)) return false;
+      police.report({ what: "blow", p: { id: -1, x: car.x, y: car.y, officer: true } }); // as one to an officer: three stars, and a chase
       traffic.halt(car);
       let r = restOf(car);
       if (!r) rest.push(r = { car });
-      r.ms = -Infinity; r.out = true; // he has had them out: it stands for as long as they are after him
+      r.ms = -Infinity; r.out = r.emptied = true; // no end to its wait: it goes when the chase does, or when he drives off (resting)
       return true;
     },
     /** Kino drives it from now on: its unit, or its place among those resting, is given up. */
